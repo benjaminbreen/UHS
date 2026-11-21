@@ -579,7 +579,7 @@ const TOKENS: Record<TokenFace, string[]> = {
   ],
 };
 const tokenPixels = (face: TokenFace) => TOKENS[face];
-/** Over a street game: a bone-white die where the game is thrown, an Ur rosette where it is raced. */
+/** Over a street game, what is played there: a bone die, an Ur rosette, the chō-han cup, two dice, a tables board, an oware board. */
 const GAME_TOKENS = {
   knucklebones: [
     ".kkkkkkkkkk.", "kwLLLLLLLLGk", "kLkkLLLLkkGk", "kLkkLLLLkkGk", "kLLLLLLLLLGk", "kLLLLkkLLLGk",
@@ -588,6 +588,22 @@ const GAME_TOKENS = {
   ur: [
     "kkkkkkkkkkkk", "kLLLLbbLLLLk", "kLLLLbbLLLLk", "kLLrLLLLrLLk", "kLLLLrrLLLLk", "kbbLrrrrLbbk",
     "kbbLrrrrLbbk", "kLLLLrrLLLLk", "kLLrLLLLrLLk", "kLLLLbbLLLLk", "kMMMMbbMMMMk", "kkkkkkkkkkkk",
+  ],
+  chohan: [
+    ".kkkkkkkkkk.", "kLLLLLLLLLLk", "kLLLkkkkLLLk", "kLLkDaaDkLLk", "kLkDaDDaDkLk", "kLkaDaaDakLk",
+    "kLkDaDDaDkLk", "kLkaDaaDakLk", "kLkkkkkkkkLk", "kLLLLLLLLLLk", "kGGGGGGGGGMk", ".kkkkkkkkkk.",
+  ],
+  hazard: [
+    ".kkkkkkkkkk.", "kwLLLGaaaaak", "kLkLLGaaaaak", "kLLkLGaaaaak", "kLLLkGaaaaak", "kGGGGMaaaaak",
+    "kaaaaawLLLGk", "kaaaaaLkLkGk", "kaaaaaLLLLGk", "kaaaaaLkLkGk", "kaaaaaGGGGMk", ".kkkkkkkkkk.",
+  ],
+  tables: [
+    "kkkkkkkkkkkk", "krbrbaarbrbk", "krbrbaarbrbk", "krLrLaarLrLk", "kLLLLaaLLLLk", "kLkkLaaLLLLk",
+    "kLkkLaaLwwLk", "kLLLLaaLwwLk", "kbLbLaabLbLk", "kbrbraabrbrk", "kbrbraabrbrk", "kkkkkkkkkkkk",
+  ],
+  oware: [
+    "............", ".kkkkkkkkkk.", "kDDDDDDDDDDk", "kDkkDkkDkkDk", "kDkMDkGDkMDk", "kDDDDDDDDDDk",
+    "kDkkDkkDkkDk", "kDkGDkMDkGDk", "kDDDDDDDDDDk", "kaaaaaaaaaak", ".kkkkkkkkkk.", "............",
   ],
 };
 /** Draws a token centred on x, y; `sx` below 1 is the token turned toward
@@ -2165,9 +2181,29 @@ export class WorldScene extends Phaser.Scene {
         for (let col = 0; col < 8; col++)
           for (let row = 0; row < 3; row++)
             if (row === 1 || col < 4 || col > 5) boards.fillStyle((col + row) % 3 ? 0xf2e6c8 : 0x3d5aa6, 1).fillRect(x - 8 + col * 2, y - 2 + row * 2, 1, 1);
+      } else if (c.game.engine === "tables") {
+        // A folding board: two quarters a side of the bar, points in alternating colours along both edges.
+        boards.fillStyle(0x3a2414, 1).fillRect(x - 9, y - 4, 18, 9);
+        boards.fillStyle(0xd9c49a, 1).fillRect(x - 8, y - 3, 16, 7);
+        boards.fillStyle(0x6b4427, 1).fillRect(x - 1, y - 3, 2, 7);
+        for (let k = 0; k < 6; k++)
+          for (const row of [y - 3, y + 2]) boards.fillStyle(k % 2 ? 0x7c2f22 : 0x2f4a3a, 1).fillRect(x - 8 + k, row, 1, 2).fillRect(x + 2 + k, row, 1, 2);
+      } else if (c.game.engine === "oware") {
+        boards.fillStyle(0x3a2414, 1).fillRect(x - 8, y - 3, 16, 6);
+        boards.fillStyle(0x8a5a30, 1).fillRect(x - 7, y - 2, 14, 4);
+        for (let k = 0; k < 6; k++) for (const row of [y - 2, y + 1]) boards.fillStyle(0x3a2312, 1).fillRect(x - 7 + k * 2 + 1, row, 1, 1);
+      } else if (c.game.engine === "chohan") {
+        // A straw mat, the cup turned down on it and the stake beside.
+        boards.fillStyle(0xcdb26e, 1).fillRect(x - 8, y - 3, 16, 7);
+        boards.fillStyle(0xa88a4a, 1).fillRect(x - 8, y - 1, 16, 1).fillRect(x - 8, y + 2, 16, 1);
+        boards.fillStyle(0x6a4520, 1).fillRect(x - 1, y - 2, 3, 3);
+        boards.fillStyle(0x3a2410, 1).fillRect(x - 1, y + 1, 3, 1);
+        boards.fillStyle(0xd9d4c4, 1).fillRect(x + 4, y, 2, 1);
       } else {
+        // Knucklebones and hazard: bones or dice tossed on a patch of beaten ground.
         boards.fillStyle(0x5a3a22, 0.45).fillEllipse(x, y, 16, 6);
-        for (const [dx, dy] of [[-4, -1], [-1, 1], [2, -1], [4, 1]]) boards.fillStyle(0xf6efda, 1).fillRect(x + dx, y + dy, 2, 1);
+        const dice = c.game.engine === "hazard";
+        for (const [dx, dy] of dice ? [[-3, -1], [1, 0]] : [[-4, -1], [-1, 1], [2, -1], [4, 1]]) boards.fillStyle(0xf6efda, 1).fillRect(x + dx, y + dy, 2, dice ? 2 : 1);
       }
       const bob = Math.abs(Math.sin(time / 420 + c.at.x)) * 2;
       const head = seated.map((a) => this.entities.get(a.id)).filter((im) => im?.visible).map((im) => this.headTop(im!));
