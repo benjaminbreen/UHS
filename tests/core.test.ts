@@ -85,6 +85,20 @@ describe("exposure, symptoms and care", () => {
     expect(conditionBody("asked", player, { ...setting, year: 1980 }).look).toBe("wheelchair");
     expect(conditionBody("asked", player, { ...setting, year: 1350 }).look).toBe("trolley");
   });
+  it("a start can ask to begin ill, and the plague goes to a plague year", () => {
+    const pick = (q: string) => { const r = resolveSetting(q, "asked"); if ("error" in r) throw Error(r.error); return r.setting; };
+    const plague = pick("black death");
+    expect(plague).toMatchObject({ ailment: "plague" });
+    expect(plague.year).toBeGreaterThanOrEqual(1347);
+    expect(plague.year).toBeLessThanOrEqual(1352);
+    expect(pick("a weaver in Florence with the plague")).toMatchObject({ ailment: "plague", year: 1348, role: "Weaver" });
+    expect(pick("smallpox in Kyoto 1350")).toMatchObject({ ailment: "smallpox", year: 1350 });
+    expect(pick("plague doctor in Venice 1630").ailment).toBeUndefined();
+    const e = createSettingSession(plague, "asked");
+    const ill = e.state.ailments?.find((a) => a.who === "player");
+    expect(ill?.id).toBe("plague");
+    expect(severity(ill!, e.state.clock)).toBeGreaterThan(0);
+  });
   function clinic() {
     const e = smallSession(setting, "disease-fixture");
     delete e.state.plot;

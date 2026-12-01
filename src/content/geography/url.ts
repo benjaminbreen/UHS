@@ -20,6 +20,7 @@ import {
   requestableConditions,
   type RequestedCondition,
 } from "../health/conditions";
+import { requestableAilments, type RequestedAilment } from "../health/ailments";
 import { broadEnvironment } from "../../world/geography/atlas";
 import { resolveMapEnvironment } from "../../world/travel/environment";
 
@@ -52,6 +53,7 @@ const WEATHERS = new Set<NonNullable<WorldSetting["weather"]>>([
   "dust",
 ]);
 const CONDITIONS = new Set<string>(requestableConditions);
+const AILMENTS = new Set<string>(requestableAilments);
 
 /** Human URL year (no year zero: -395 is 395 BCE) from internal astronomical year. */
 export const urlYear = (year: number) => (year > 0 ? year : -(1 - year));
@@ -103,6 +105,7 @@ type Modifiers = {
   season?: WorldSetting["season"];
   weather?: WorldSetting["weather"];
   condition?: RequestedCondition;
+  ailment?: RequestedAilment;
 };
 
 function applyModifiers(s: WorldSetting, mod: Modifiers): WorldSetting {
@@ -110,11 +113,13 @@ function applyModifiers(s: WorldSetting, mod: Modifiers): WorldSetting {
   const season =
     mod.season ?? (mod.weather ? weatherSeason[mod.weather] : undefined) ?? s.season;
   const condition = mod.condition ?? s.condition;
+  const ailment = mod.ailment ?? s.ailment;
   return {
     ...s,
     season,
     ...(weather ? { weather } : {}),
     ...(condition ? { condition } : {}),
+    ...(ailment ? { ailment } : {}),
   };
 }
 
@@ -122,6 +127,7 @@ function readModifiers(q: URLSearchParams): Modifiers {
   const rawSeason = q.get("season")?.toLowerCase();
   const rawWeather = q.get("weather")?.toLowerCase();
   const rawCondition = q.get("condition")?.toLowerCase();
+  const rawAilment = q.get("ailment")?.toLowerCase();
   return {
     season:
       rawSeason && SEASONS.has(rawSeason as WorldSetting["season"])
@@ -135,6 +141,10 @@ function readModifiers(q: URLSearchParams): Modifiers {
     condition:
       rawCondition && CONDITIONS.has(rawCondition)
         ? (rawCondition as RequestedCondition)
+        : undefined,
+    ailment:
+      rawAilment && AILMENTS.has(rawAilment)
+        ? (rawAilment as RequestedAilment)
         : undefined,
   };
 }
@@ -383,6 +393,7 @@ export function scenarioUrl(
   if (options.pace === "quick") params.set("pace", "quick");
   if (setting.weather) params.set("weather", setting.weather);
   if (setting.condition) params.set("condition", setting.condition);
+  if (setting.ailment) params.set("ailment", setting.ailment);
   if (options.autoStart) params.set("go", "1");
   const qs = params.toString();
   return `/${year}/${placeSeg}${roleSlug}${qs ? `?${qs}` : ""}`;

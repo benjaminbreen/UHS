@@ -36,15 +36,20 @@ const WEST_EURASIA = [-12, 25, 50, 62] as const;
 const MEDITERRANEAN = [-10, 28, 40, 46] as const;
 const AMERICAS = [-170, -56, -34, 72] as const;
 
-/** Plague years, from the pandemics that reached each place. */
-function plagueYear(p: HealthPerson) {
-  const y = p.setting?.year ?? 0;
-  return (box(p, MEDITERRANEAN) && y >= 541 && y <= 544) ||
-    (box(p, WEST_EURASIA) && y >= 1347 && y <= 1352) ||
-    (box(p, [-8, 49.5, 2, 59]) && y >= 1665 && y <= 1666) ||
-    (box(p, [2, 42, 8, 46]) && y >= 1720 && y <= 1722) ||
-    (box(p, [68, 8, 120, 35]) && y >= 1894 && y <= 1910);
-}
+/** Plague years, from the pandemics that reached each place: Justinian's, the Black Death, London, Marseille, the Third Pandemic in India. */
+export const PLAGUES: readonly { bounds: readonly [number, number, number, number]; years: readonly [number, number] }[] = [
+  { bounds: WEST_EURASIA, years: [1347, 1352] },
+  { bounds: MEDITERRANEAN, years: [541, 544] },
+  { bounds: [-8, 49.5, 2, 59], years: [1665, 1666] },
+  { bounds: [2, 42, 8, 46], years: [1720, 1722] },
+  { bounds: [68, 8, 120, 35], years: [1894, 1910] },
+];
+const plagueYear = (p: HealthPerson) =>
+  PLAGUES.some((x) => box(p, x.bounds) && p.setting!.year >= x.years[0] && p.setting!.year <= x.years[1]);
+
+/** What a start can ask to begin ill with: "a plague victim", "with smallpox". */
+export const requestableAilments = ["plague", "smallpox", "measles", "fever", "flux", "cough", "break"] as const;
+export type RequestedAilment = (typeof requestableAilments)[number];
 
 export const AILMENTS: readonly AilmentDef[] = [
   {

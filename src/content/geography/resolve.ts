@@ -25,6 +25,7 @@ import { curatedStarts } from "./curated-starts";
 import { livelihoodById, livelihoodIds } from "../characters/livelihoods";
 import { encodeTheatreRoom, resolveTheatreVenueId, THEATER_VIEWER_PRESETS, theatreStartFromPrompt, type TheatreStartMode } from "../interiors/performances";
 import type { RequestedCondition } from "../health/conditions";
+import { PLAGUES, type RequestedAilment } from "../health/ailments";
 export { normalize } from "./situation";
 const has = (q: string, word: string) =>
   ` ${q} `.includes(` ${normalize(word)} `);
@@ -261,6 +262,22 @@ const CONDITION_WORDS: [string, RequestedCondition | undefined][] = [
   ["disabled|handicapped|invalid", undefined],
 ];
 const ANY_CONDITION: RequestedCondition[] = ["paralysed", "lost-leg", "clubfoot", "blind", "lost-arm", "deaf"];
+const AILMENT_WORDS: [string, RequestedAilment | undefined][] = [
+  ["black death|(?:bubonic )?plague(?: victim)?|pestilence|buboes", "plague"],
+  ["small ?pox|variola", "smallpox"],
+  ["measles", "measles"],
+  ["(?:bloody )?flux|dysentery|cholera|diarrh(?:o)?ea", "flux"],
+  ["fever(?:ish)?|malaria|ague|typh(?:us|oid)|influenza|flu|grippe", "fever"],
+  ["cough(?:ing)?|pneumonia|bronchitis|(?:head|chest) cold", "cough"],
+  ["broken (?:arm|bone|wrist)", "break"],
+  ["sick(?:ly|ness)?|ill(?:ness)?|unwell|ailing|diseased", undefined],
+];
+const ANY_AILMENT: RequestedAilment[] = ["fever", "cough", "flux"];
+// "A plague doctor" treats it rather than has it.
+const NOT_A_PATIENT = "(?!\\s*(?:doctors?|physicians?|nurses?|healers?|surgeons?|hospitals?|wards?|pits?|carts?))";
+/** Where "the plague" starts when the prompt names no place. */
+const PLAGUE_PLACES = ["Florence 1348", "Venice 1348", "Paris 1348", "London 1349", "London 1665", "Marseille 1720", "Mumbai 1897", "Constantinople 542 CE"];
+const BLACK_DEATH = /\bblack death\b/i;
 
 type AskedWeather = NonNullable<WorldSetting["weather"]>;
 const WEATHER_WORDS: [string, AskedWeather][] = [
@@ -315,12 +332,14 @@ export function theaterViewerSetting(
  * a role, gets a place and year where they fit. */
 export function resolveSetting(input: string, seed = "earth-2"): ReturnType<typeof resolvePrompt> {
   const ill = CONDITION_WORDS.map(([w, c]) => [words(w), c] as const).filter(([w]) => w.test(input));
+  const sick = AILMENT_WORDS.map(([w, c]) => [words(`(?:${w})${NOT_A_PATIENT}`), c] as const).filter(([w]) => w.test(input));
+  const ailment = !sick.length ? undefined : sick.find(([, c]) => c)?.[1] ?? ANY_AILMENT[Math.floor(random(seed, "ailment", input) * ANY_AILMENT.length)];
   const sky = WEATHER_WORDS.map(([w, c]) => [words(w), c] as const).filter(([w]) => w.test(input));
   const theatre = !OVERLOOK_PROMPT.test(input) ? theatreStartFromPrompt(input) : undefined;
   if (theatre) {
     const condition = !ill.length ? undefined : ill.find(([, c]) => c)?.[1] ?? ANY_CONDITION[Math.floor(random(seed, "condition", input) * ANY_CONDITION.length)];
     const weather = sky[0]?.[1], season = weather && weatherSeason[weather];
-    const cleaned = [...ill, ...sky]
+    const cleaned = [...ill, ...sick, ...sky]
       .reduce((t, [w]) => t.replace(w, " "), input)
       .replace(new RegExp(theatre.match.source, "gi"), " ")
       .replace(/\b(?:watching|seeing|going\s+to|listening\s+to|at|in|on|a|an|the)\b/gi, " ")
@@ -384,6 +403,7 @@ export function resolveSetting(input: string, seed = "earth-2"): ReturnType<type
     setting = {
       ...setting,
       ...(condition ? { condition } : {}),
+      ...(ailment ? { ailment } : {}),
       ...(weather ? { weather } : {}),
       ...(season && !named ? { season } : {}),
       startIn: "theatre",
@@ -393,25 +413,40 @@ export function resolveSetting(input: string, seed = "earth-2"): ReturnType<type
     return { setting, description: describeSetting(setting), needsInterpretation: false };
   }
   const room = ROOM_WORDS.map(([w, c]) => [words(w), c] as const).filter(([w]) => w.test(input)).slice(0, 1);
-  if (!ill.length && !sky.length && !room.length) {
+  if (!ill.length && !sick.length && !sky.length && !room.length) {
     const found = resolvePrompt(input, seed);
     return "error" in found ? roleStart(input, seed) : found;
   }
   const condition = !ill.length ? undefined : ill.find(([, c]) => c)?.[1] ?? ANY_CONDITION[Math.floor(random(seed, "condition", input) * ANY_CONDITION.length)];
   const weather = sky[0]?.[1], season = weather && weatherSeason[weather];
-  const text = [...ill, ...sky, ...room].reduce((t, [w]) => t.replace(w, " "), input).replace(/\s+/g, " ").trim() || "person";
+  let text = [...ill, ...sick, ...sky, ...room].reduce((t, [w]) => t.replace(w, " "), input).replace(/\s+/g, " ").trim() || "person";
+  const bare = normalize(text).split(" ").every((w) => /^(?:a|an|the|in|on|at|of|with|from|day|morning|person|someone|me|i|guy|man|woman|during|victim|patient|dying|survivor)$/.test(w));
+  if (ailment === "plague") {
+    // The plague comes with its own places and years: a bare ask goes to one, and a place without a date to its plague year.
+    const pool = PLAGUE_PLACES.filter((p) => !BLACK_DEATH.test(input) || / 134\d$/.test(p));
+    const somewhere = pool[Math.floor(random(seed, "plague-start", input) * pool.length)];
+    const first = bare ? undefined : resolvePrompt(text, seed, !room.length);
+    if (!first) text = somewhere;
+    else if ("error" in first) text += ` in ${somewhere}`;
+    else if (dateFromPrompt(text, -1000001) === -1000001) {
+      const at = first.setting;
+      const inside = (b: readonly number[]) => at.lon >= b[0] && at.lat >= b[1] && at.lon <= b[2] && at.lat <= b[3];
+      const hit = PLAGUES.filter((x) => inside(x.bounds) && (!BLACK_DEATH.test(input) || x.years[0] === 1347));
+      if (hit.length && !hit.some((x) => at.year >= x.years[0] && at.year <= x.years[1])) text += ` ${hit[0].years[0] + 1} CE`;
+    }
+  }
   let found = resolvePrompt(text, seed, !room.length);
   if ("error" in found) found = roleStart(text, seed);
   // Only a prompt with nothing else in it ("a snowy day") gets a curated start; "hail in Kansas" stays an error.
-  if ("error" in found && normalize(text).split(" ").every((w) => /^(?:a|an|the|in|on|at|of|day|morning|person|someone|me|i|guy|man|woman|during)$/.test(w))) {
-    const pool = curatedStarts.filter((s) => (!room.length || s.year >= 0) && places.some((p) => p.id === s.placeId && (weather !== "snow" && weather !== "blizzard" || COLD.includes(p.climate))));
+  if ("error" in found && bare) {
+    const pool = curatedStarts.filter((s) => (!room.length && !ailment || s.year >= 0) && places.some((p) => p.id === s.placeId && (weather !== "snow" && weather !== "blizzard" || COLD.includes(p.climate))));
     const start = pool[Math.floor(random(seed, "asked-start", input) * pool.length)];
     const setting = populateCharacter({ ...settingFor(places.find((p) => p.id === start.placeId)!, start.year), role: start.role, characterName: start.role }, seed);
     found = { setting, description: describeSetting(setting), needsInterpretation: false };
   }
   if ("error" in found) return found;
   const named = /\b(?:spring|summer|autumn|fall|winter)\b/i.test(input);
-  const setting = { ...found.setting, ...(condition ? { condition } : {}), ...(weather ? { weather } : {}), ...(season && !named ? { season } : {}), ...(room.length ? { startIn: room[0][1] } : {}) };
+  const setting = { ...found.setting, ...(condition ? { condition } : {}), ...(ailment ? { ailment } : {}), ...(weather ? { weather } : {}), ...(season && !named ? { season } : {}), ...(room.length ? { startIn: room[0][1] } : {}) };
   return { ...found, setting, description: describeSetting(setting) };
 }
 

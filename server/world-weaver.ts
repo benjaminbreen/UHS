@@ -19,6 +19,7 @@ import { cultures } from "../src/content/history/types";
 import { hulls } from "../src/content/ships";
 import { livelihoodIds } from "../src/content/characters/livelihoods";
 import { requestableConditions } from "../src/content/health/conditions";
+import { requestableAilments } from "../src/content/health/ailments";
 import { featuredPlaces, places } from "../src/content/geography/places";
 import { normalize, settingFor, weatherSeason } from "../src/content/geography/resolve";
 type Environment = Record<string, string | undefined>;
@@ -58,6 +59,7 @@ const weaverSchema = z
     work: z.enum(livelihoodIds as [string, ...string[]]).optional(),
     age: z.number().int().min(18).max(90).optional(),
     condition: z.enum(requestableConditions).optional(),
+    ailment: z.enum(requestableAilments).optional(),
     weather: z.enum(askedWeathers).optional(),
     below: z.enum(["cave", "sewer", "mine"]).optional(),
     vessel: z.enum(vessels).optional(),
@@ -153,6 +155,7 @@ THE PERSON.
 - work: the closest id from the list in the schema for what their days are spent doing. Rulers are ruler, generals commander, a pharaoh's minister statesman, a cosmonaut or pilot aviator; ordinary trades are what they say.
 - characterName: the stated name exactly; otherwise a period- and culture-appropriate personal name. sex and age (18 to 90) as recorded, or plausible.
 - condition: a lasting condition the person lives with, when the description asks for one or a named person is known to have had it (Homer blind, Byron's club foot, Roosevelt paralysed by polio). "paralysed" is someone who uses a wheelchair; the game shows the means of the era (a wheeled board before 1850, crutches and leg irons until 1930). "withered-legs" is childhood polio; "falling" is epilepsy. When the description asks for one, choose a place and year where it fits the person's life (a leper near a leper house in thirteenth-century France). Otherwise null; never add one to an ordinary start.
+- ailment: an illness the person starts the game already sick with, only when the description asks for one ("the Black Death", "dying of smallpox", "a plague victim"). "plague" is bubonic plague; "flux" is dysentery or cholera; "fever" covers malaria, typhus, typhoid and influenza; "cough" is a chest cold or pneumonia; "break" is a broken arm. For plague choose a place and year it struck (Florence or London 1348, London 1665, Marseille 1720, Bombay 1897) unless the description names others. Otherwise null; a plague doctor treats the plague and does not have it.
 - weather: the weather of the first morning, only when the description asks for it or the moment is known for it: "snow", "blizzard", "hail", "storm" (thunder), "rain", "dust" (a dust or sand storm), "clear". Choose a place where it can happen; snow and blizzards open in winter, hail in spring, storms in summer, and it is granted only where the local weather can produce it. Otherwise null.
 - community: one short phrase for their household or group, or "".
 - hook: one or two sentences, second person, present tense, on what makes this particular day matter.
@@ -231,6 +234,7 @@ User description: ${input.prompt}`;
       : [q, chosen.role.toLowerCase(), chosen.work === "ruler" ? "king" : chosen.work === "courtier" ? "courtier" : ""].map((text) => text && venueFor(text, chosen.year, "earth-2", place.lon, place.lat)).find((v) => !!v) || undefined;
     const below = venue ? "fair" : asked === "fair" ? undefined : asked;
     const condition = chosen.condition ?? ("setting" in local ? local.setting.condition : undefined);
+    const ailment = chosen.ailment ?? ("setting" in local ? local.setting.ailment : undefined);
     const weather = chosen.weather ?? ("setting" in local ? local.setting.weather : undefined);
     const setting = settingSchema.parse({
       ...settingFor(place, chosen.year),
@@ -242,6 +246,7 @@ User description: ${input.prompt}`;
       ...(venue ? { venue: venue.id } : {}),
       ...(chosen.vessel ? { ship: chosen.vessel } : {}),
       ...(condition ? { condition } : {}),
+      ...(ailment ? { ailment } : {}),
       ...(weather ? { weather } : {}),
       ...(weather && weatherSeason[weather] ? { season: weatherSeason[weather] } : {}),
       ...(chosen.age ? { character: { age: chosen.age, hunger: 10, fatigue: 2 } } : {}),

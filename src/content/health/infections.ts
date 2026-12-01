@@ -16,6 +16,8 @@ export const infections: Record<string, {
   cough: { route: "air", incubation: [24, 72], before: 12, immunity: 30, symptoms: ["cough", "feverishness", "tiredness"] },
   flux: { route: "provisions", incubation: [12, 48], before: 0, immunity: 14, symptoms: ["diarrhea", "stomach cramps", "weakness"] },
   wound: { route: "wound", incubation: [24, 72], before: 0, immunity: 0, symptoms: ["increasing wound pain", "redness and swelling", "feverishness"] },
+  // Bubonic plague from flea bites; 2-6 days to the first fever (WHO plague fact sheet).
+  plague: { route: "wound", incubation: [48, 144], before: 0, immunity: 0, symptoms: ["high fever", "painful swellings in the groin and armpits", "weakness"] },
   venom: { route: "wound", incubation: [0, 0], before: 0, immunity: 0, symptoms: ["swelling and pain spreading from the bite", "vomiting and sweating", "drooping eyelids and weakness"] },
 };
 

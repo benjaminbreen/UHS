@@ -11,6 +11,7 @@ import { z } from "zod";
 import { patterns } from "../settlements/profiles";
 import { cultures } from "../history/types";
 import { requestableConditions } from "../health/conditions";
+import { requestableAilments } from "../health/ailments";
 export const climates = [
   "temperate",
   "mediterranean",
@@ -195,6 +196,8 @@ export const settingSchema = z
     weather: z.enum(askedWeathers).optional(),
     /** A lasting condition the start asked for: "a blind beggar", "a leper". */
     condition: z.enum(requestableConditions).optional(),
+    /** An illness the start asked to begin with: "the Black Death", "smallpox". */
+    ailment: z.enum(requestableAilments).optional(),
     character: z
       .object({
         appearanceSeed: z.string().max(100).optional(),

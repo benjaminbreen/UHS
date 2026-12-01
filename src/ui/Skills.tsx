@@ -1,6 +1,6 @@
 import type { Engine } from "../core/engine";
 import type { PlayerCommand } from "../core/types";
-import { bodySummary } from "../core/health";
+import { bodySummary, severity } from "../core/health";
 import { INJURY_SCENE_MS, injuryDef, type InjuryPart } from "../content/health/injuries";
 import { dangerSummary } from "../core/danger";
 import { useEffect, useRef, useState } from "react";
@@ -21,6 +21,7 @@ import {
   ShieldAlert,
   Swords,
   Target,
+  Thermometer,
   Soup,
   Wheat,
   type LucideIcon,
@@ -94,6 +95,7 @@ export function Vitals({
   const [details, setDetails] = useState(false);
   const danger = engine?.danger();
   const player = engine?.state.player;
+  const ill = !!player && engine!.state.ailments?.some((a) => a.who === player.id && severity(a, clock) > 0);
   const days = injury ? Math.ceil((injury.until - clock) / 86400) : 0;
   const was = useRef(health);
   const [flash, setFlash] = useState<{ kind: "hurt" | "heal"; n: number }>();
@@ -127,6 +129,7 @@ export function Vitals({
       )}
       {engine && player && danger && <>
         <button className="survival-toggle" aria-expanded={details} aria-label="Body and danger" onClick={() => setDetails(!details)}>
+          {ill && <span className="pip" data-warn><Thermometer size={13} /><span>Ill</span></span>}
           <span className="pip" data-warn={player.hunger >= 70 || undefined}><Soup size={13} /><span>{player.hunger >= 70 ? "Hungry" : "Fed"}</span></span>
           <span className="pip" data-warn={player.fatigue >= 70 || undefined}><Moon size={13} /><span>{player.fatigue >= 70 ? "Tired" : "Rested"}</span></span>
           <span className="pip" data-warn={danger.level === "raised" || undefined} data-alarm={danger.level === "high" || danger.level === "immediate" || undefined}>

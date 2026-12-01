@@ -165,7 +165,7 @@ import { biomeNames, ecoregionNear } from "../content/geography/ecoregions";
 import { fromAtlas, toAtlas } from "../world/geography/coordinates";
 import { ensureLifeAim, lifeAimOf } from "../core/life-aim";
 import { startPlot, type PlotCard } from "../core/plot";
-import { ailmentDef, seedAilments, severity } from "../core/health";
+import { ailmentDef, infect, seedAilments, severity, start as startAilment } from "../core/health";
 import { bondsFor } from "../core/bonds";
 import { GOAL_TEMPLATES } from "../content/goals/templates";
 import { readQuick, writeQuick } from "../ui/start-mode";
@@ -282,7 +282,14 @@ export function createSession(
   // A staged opening is the day's story: no drawn plot, and nobody down with a fever beside it.
   const moment = pack.setting?.brief?.moment;
   const plot = moment || (snapshot && !snapshot.plot) ? undefined : startPlot(engine.state, pack.setting, undefined, undefined, world.activitySites);
-  engine.state.ailments ??= moment ? [] : seedAilments(engine.state, pack.setting, new Set(Object.values(engine.state.plot?.cast ?? {})));
+  if (!engine.state.ailments) {
+    const s = engine.state, asked = pack.setting?.ailment;
+    s.ailments = moment ? [] : seedAilments(s, pack.setting, new Set(Object.values(s.plot?.cast ?? {})));
+    // A start that asked to be ill ("the Black Death") begins a day or two into it.
+    if (asked) s.ailments = [...s.ailments.filter((a) => a.who !== s.player.id), s.manifest.disease
+      ? infect(s, asked, s.player, pack.setting, s.clock, "initial", "outside", true)
+      : startAilment(seed, ailmentDef(asked), s.player, healthPerson(s.player, pack.setting), s.clock, true, false)];
+  }
   if (!snapshot) engine.runEconomy();
   engine.state.bonds ??= bondsFor(engine.state, pack.setting);
   if (plot && !plot.ended && !plot.aim?.revision) {

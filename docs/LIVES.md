@@ -60,6 +60,17 @@ fevers, flux, coughs, childbed, smallpox, measles, plague in plague years,
 broken bones. Residents too ill to work rest in an available ward bed if a hospital is within 60 tiles of home. Otherwise they rest at home. A death removes the person and writes
 `died` into the household's history, with its cause.
 
+A start can also ask to begin ill. The setting's `ailment` (one of
+`requestableAilments`) puts the player a day or two into that illness, under
+the same rules as anyone else's case, so it can kill them. The procedural
+parser reads "black death", "plague", "smallpox", "measles", "dysentery" or
+"cholera" (the flux), "malaria", "typhus" or "influenza" (fever), "pneumonia"
+(cough), "broken arm", and "sick" or "ill" (one picked at random). "A plague
+doctor" is not ill. Plague with no place goes to a plague city and year;
+plague at a place with no date goes to that place's plague year, and "black
+death" to 1348. World Weaver sets it when asked. The vitals row shows "Ill"
+while any illness is on the player.
+
 Every `died` in a household's history has a grave (`src/core/graves.ts`). A
 household buries in the nearest ground. The ground fills in order of death and
 is then reused, so the newest dead keep their markers and the oldest markers
