@@ -529,13 +529,25 @@ The street door opens into the shop even when its floor plan is mirrored. A gene
 ### Inside a house
 
 A building's rooms are planned from its profile (`content/interiors/`) and
-from the building as it stands on the map: `buildInterior` passes its storeys
-(the model's `stories`) and the ground it covers to `planBuilding`
-(`src/render/interiors/building.ts`).
+from the sprite it stands in: `buildInterior` passes the model's `stories`,
+its width, the column of its door and whether it is built round a court to
+`planBuilding` (`src/render/interiors/building.ts`).
 
-- A household's rooms are its profile's sizes and a little over (more for a
-  richer household), and larger again, never smaller, in a building that
-  covers more ground. Shops and public rooms keep the size their trade needs.
+- The interior is always roomier than the small sprite, but follows it. The
+  rooms are planned at their profile's sizes (a little over for a richer
+  household), then scaled, between 0.85× and 1.6×, so the floor of each
+  storey comes to about 0.6 × (4 + 1.5 × the sprite's width)² tiles: some
+  100 tiles behind a front six tiles wide, 290 behind one twelve wide. The
+  sprite's depth is not counted; sprites draw it too unevenly. Shops and
+  public rooms keep at least the size their trade needs.
+- A sprite with a court (a courtyard `roofPlan`, or a description of "a
+  court", "the first court", an atrium) is entered through one. A profile
+  without a courtyard room is given a plain court in front of its rooms.
+- A front seven tiles wide or less has its rooms one behind another from the
+  street door, and its upper floors' chambers behind their landing.
+- The plan is turned round where that puts the street door on the side of
+  the building it is on outside; a one-room interior has its door at the same
+  place along the wall.
 - Rooms stand apart. Neighbours are three columns from one another with dark
   between, joined by a short neck two rows wide with a post at each mouth.
   Rooms round a court still share a wall, as do a room and the one behind it.
@@ -562,7 +574,8 @@ from the building as it stands on the map: `buildInterior` passes its storeys
 
 `npm run capture:interiors -- storeys` draws the same houses and an inn in
 buildings of one, two and three storeys; `-- homes` draws four European
-houses room by room.
+houses room by room; `-- outside` fits houses and temples to sprites of
+different sizes.
 
 ### Shop signs
 

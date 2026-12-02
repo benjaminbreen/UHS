@@ -8,6 +8,7 @@
  *        UHS_STATUS=0,2 npm run capture:interiors -- ... (finishes; default common)
  *        npm run capture:interiors -- homes            (four European houses, every room)
  *        npm run capture:interiors -- storeys          (houses and an inn in buildings of one, two and three storeys)
+ *        npm run capture:interiors -- outside          (houses and temples fitted to the sprite they stand in)
  *        npm run capture:interiors -- shops            (a shop of each kind, in a fitting house)
  *        npm run capture:interiors -- serving          (cafés, bars and diners, modern and period)
  *        npm run capture:interiors -- henhouse         (the henhouse in three regions; UHS_HOUR=21 for the roost)
@@ -305,6 +306,22 @@ await withPage({}, async (page) => {
         ];
         groups.push({ name: "storeys", profiles: cases.map(([pr, storeys, plot, seed]) => ({ ...pr, label: `${pr.label} · ${storeys} storey${storeys > 1 ? "s" : ""} · ${plot} tiles · seed ${seed}`, _storeys: storeys, _plot: plot, _seed: seed })) });
       }
+      if (ids.includes("outside")) {
+        // The same profiles fitted to sprites of different size and shape outside.
+        const { interiorProfile } = await import("/src/content/interiors/index.ts" as string);
+        const { buildingModels } = await import("/src/content/graphics/models.ts" as string);
+        const cases: [string, string, number][] = [
+          ["mesopotamian-temple", "religious-mesopotamian-temple-small-0", 1], ["mesopotamian-temple", "religious-mesopotamian-temple-medium-0", 1],
+          ["roman-domus", "roman-domus-roman-italian-medium-0", 1], ["roman-domus", "roman-domus-roman-italian-large-0", 2],
+          ["medieval-cottage", "house-med-1", 1], ["european-townhouse", "euro-paris-1-urban-cottage", 1],
+          ["mesoamerican-house", "casa-oaxaca-0", 1], ["maghrebi-dar", "westasian-courtyard-maghrebi-small-0", 1], ["maghrebi-dar", "westasian-courtyard-maghrebi-large-1", 2],
+        ];
+        groups.push({ name: "outside", profiles: cases.map(([id, frame, status]) => {
+          const m = buildingModels[frame];
+          const court = /courtyard/.test(m.roofPlan ?? "") || /\b(a|the|its|first|inner|central) (court|courtyard|atrium)\b/i.test(m.description ?? "");
+          return { ...interiorProfile(id), label: `${id} in ${frame} (${m.footprint.join("×")})`, _storeys: m.stories, _plot: m.footprint[0] * m.footprint[1], _status: status, _outside: { w: m.footprint[0], door: m.entrance[0], court } };
+        }) });
+      }
       if (ids.includes("shops") || ids.includes("serving")) {
         const { shopFor, shopKinds } = await import("/src/content/interiors/shops.ts" as string);
         const { interiorProfile } = await import("/src/content/interiors/index.ts" as string);
@@ -327,7 +344,7 @@ await withPage({}, async (page) => {
       const { T, FLOOR_X, FLOOR_Y } = await import("/src/render/interiors/pixel.ts" as string);
       const render = (pr: any, status: number, firstRoom = false) => {
         const size = pr.rooms?.[0].size ?? pr.size;
-        const b = planBuilding(pr, { seed: pr._seed ?? 7, status, colorway: 0, w: size[0], d: size[1], hour: hour as number, storeys: pr._storeys, plot: pr._plot });
+        const b = planBuilding(pr, { seed: pr._seed ?? 7, status, colorway: 0, w: size[0], d: size[1], hour: hour as number, storeys: pr._storeys, plot: pr._plot, outside: pr._outside });
         const cv = document.createElement("canvas");
         const room = new PixelRoom(cv);
         // As the game lights a room (WorldScene), so the sheet looks like play.
@@ -343,7 +360,7 @@ await withPage({}, async (page) => {
         return out;
       };
       return groups.map((g) => {
-        const cells = g.profiles.flatMap((pr) => (statuses as number[]).map((status) => ({ pr, status, cv: render(pr, status, g.name === "shops" || g.name === "serving") })));
+        const cells = g.profiles.flatMap((pr) => (pr._status !== undefined ? [pr._status] : statuses as number[]).map((status) => ({ pr, status, cv: render(pr, status, g.name === "shops" || g.name === "serving") })));
         const k = 2, pad = 16, head = 34, colW = Math.max(...cells.map((c) => c.cv.width)) * k + pad;
         const cols = 3, rows = Math.ceil(cells.length / cols);
         const rowH = Array.from({ length: rows }, (_, r) => Math.max(...cells.slice(r * cols, r * cols + cols).map((c) => c.cv.height)) * k + head + pad);

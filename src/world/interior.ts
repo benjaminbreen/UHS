@@ -177,6 +177,8 @@ export function buildInterior(place: Place, site: InteriorSite, o: { childReside
   const [tw, td] = profile.rooms?.[0].size ?? profile.size;
   const k = [1, 1.15, 1.3][status];
   const shapes = profile.shapes;
+  const whole = o.storey === undefined && !o.lift;
+  const model = buildingModels[place.sprite] as { stories?: number; footprint?: number[]; entrance?: number[]; roofPlan?: string; description?: string } | undefined;
   const building = planBuilding(profile, {
     seed: (profile.institutionPlan || profile.observance) && o.seed ? seedOf(o.seed + "/" + place.id) : seed,
     status,
@@ -187,7 +189,8 @@ export function buildInterior(place: Place, site: InteriorSite, o: { childReside
     trade: tradeFor(o.activity),
     hour: o.hour ?? 12,
     // A floor of a tower is one storey of it; any other building is planned whole.
-    storeys: o.storey === undefined && !o.lift ? (buildingModels[place.sprite] as { stories?: number } | undefined)?.stories : 1,
+    storeys: whole ? model?.stories : 1,
+    outside: whole && model?.footprint ? { w: model.footprint[0], door: model.entrance?.[0] ?? model.footprint[0] >> 1, court: /courtyard/.test(model.roofPlan ?? "") || /\b(a|the|its|first|inner|central) (court|courtyard|atrium)\b/i.test(model.description ?? "") } : undefined,
     childResident: o.childResident,
     plot: place.w * place.h,
     site: { lon: site.lon, lat: site.lat, year: site.year, settlement: site.settlement, camp: site.camp, use: site.use },

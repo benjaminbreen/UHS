@@ -415,6 +415,7 @@ export const worship: InteriorProfile[] = [
   {
     id: "mesopotamian-temple", institution: "worship", observance: offering,
     uses: ["religious.mesopotamian-temple", "religious.hittite-temple"],
+    rooms: [{...court, label:"Temple court", furnish:["plant","plant","basin","jars"]}, {id:"hall", label:"Temple cella", role:"sanctum", shapes:["rect"], size:[11,8], program:"rows"}],
     program: "rows",
     regulars: { hours: [7, 11], fill: 0.15 },
     styles: { altar: "mesopotamian" },
