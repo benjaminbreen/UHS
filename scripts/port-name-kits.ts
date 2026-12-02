@@ -136,16 +136,16 @@ for (const [key, set] of Object.entries(CHARACTER_NAMES) as [string, any][]) {
    * so they carry place names, ethnonyms, deities, titles and living people.
    * Weeding happens here rather than in the snapshot, which stays a faithful
    * copy: the rule lives in one place and re-vendoring cannot undo it. */
-  const usable = (n: string) => {
+  const usable = (n: string, given = false) => {
     if (!n) return false;
-    const reason = barredNameEntry(n, slug(key));
+    const reason = barredNameEntry(n, slug(key), given);
     if (reason) weeded.push(`${key}: ${n} (${reason})`);
     return !reason;
   };
   const surnames: string[] = (set.surname ?? []).filter(usable);
   const real = surnames.filter((n) => n && !PLACEHOLDER.test(n));
-  const masculine = (set.male ?? []).filter(usable);
-  const feminine = (set.female ?? []).filter(usable);
+  const masculine = (set.male ?? []).filter((n: string) => usable(n, true));
+  const feminine = (set.female ?? []).filter((n: string) => usable(n, true));
   if (!masculine.length && !feminine.length) {
     console.error(`skipped empty tradition: ${key}`);
     continue;

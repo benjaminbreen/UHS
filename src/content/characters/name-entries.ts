@@ -60,7 +60,7 @@ const TITLES = [
   "kunwar", "thakur", "rawat", "micco", "harjo", "emathla", "yahola", "hadjo",
   "fixico", "holata", "tustunnuggee", "beg", "khan", "tegin", "yabgu", "shad",
   "elteber", "tarkan", "baghatur", "boyla", "tudun", "maripgan", "wonhwa",
-  "cacica", "angakok", "hosteen", "hastiin", "nguyen", "selassie", "mariam",
+  "cacica", "angakok", "hosteen", "hastiin", "selassie", "mariam",
   "nahnken", "hopoithle", "hillis",
 ];
 
@@ -104,6 +104,9 @@ const REASONS: readonly [string, readonly string[]][] = [
   ["a person who died after 1900", MODERN_PEOPLE],
 ];
 
+/** Family names the upstream sets also listed as given names. */
+const SURNAMES_ONLY = new Set(["nguyen"]);
+
 const index = new Map<string, string>();
 for (const [reason, words] of REASONS)
   for (const w of words) index.set(w, reason);
@@ -119,9 +122,11 @@ const ALLOWED = new Set(["levantine:rana", "arabic-levant:rana"]);
 export function barredNameEntry(
   entry: string,
   tradition?: string,
+  given = false,
 ): string | undefined {
   const key = entry.trim().toLowerCase();
   if (tradition && ALLOWED.has(`${tradition}:${key}`)) return undefined;
+  if (given && SURNAMES_ONLY.has(key)) return "a family name";
   const reason = index.get(key);
   if (reason) return reason;
   // English glosses reached the family-name lists as "Wolf-Clan", "Blue-Corn".

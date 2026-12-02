@@ -80,6 +80,8 @@ export const carriedItems: Record<string, ItemDef> = Object.fromEntries(([
   ["game-handheld", "Pocket game", "lcd-game", 15, "An electronic game that fits in the hand."],
   ["khipu", "Khipu", "cord", 3, "A bundle of knotted cords hanging from a master cord, whose colours and knots record counts of people, llamas and tribute."],
 ] as const).map(([id, name, sprite, value, description]) => [id, { id, name, sprite, value, description }]));
+// A knife is worked with, not into the thing made (`make` in core/intents.ts).
+for (const id of ["knife", "stone-knife"]) carriedItems[id].hand = { edge: true };
 
 const row = (item: string, years: readonly [number, number], share: number, rest: Partial<Row> = {}): Row => ({ item, years, share, ...rest });
 

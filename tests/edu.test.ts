@@ -73,7 +73,8 @@ it("forwards the classroom route query through the local and deployed HTTP adapt
   const res = {
     on: () => {},
     writeHead: () => {},
-    end: (text: string) => { body = text; },
+    write: (chunk: Uint8Array) => { body += new TextDecoder().decode(chunk); },
+    end: (text?: string) => { body += text ?? ""; },
   } as unknown as ServerResponse;
   await handleEdu(req, res);
   expect(JSON.parse(body)).toHaveProperty("available");

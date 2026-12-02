@@ -639,6 +639,8 @@ describe("provoked householders", () => {
       e.advance(12);
       expect(watcher.offRoutine).toBe(false);
       watcher.word = [{ act: "struck", victim: actor.id, tone: -6, at: s.clock, hops: 1 }];
+      // Free again, they may have gone to pet the house cat.
+      watcher.pos = { ...s.player.pos, y: s.player.pos.y + 2 };
       e.advance(12);
       expect(s.events.some((x) => x.text.includes("gives you a hard look"))).toBe(true);
     } finally { runtime.dispose(); }

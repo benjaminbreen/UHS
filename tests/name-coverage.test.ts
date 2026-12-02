@@ -55,8 +55,8 @@ describe("naming atlas", () => {
   it("holds no place names, ethnonyms, deities or titles as personal names", () => {
     // The porter weeds these, so the shipped table should hold none at all.
     const barred = nameTraditions.flatMap((t) =>
-      [...t.masculine, ...t.feminine, ...t.familyNames].flatMap((n) => {
-        const reason = barredNameEntry(n, t.id);
+      [...t.masculine, ...t.feminine, ...t.familyNames].flatMap((n, i) => {
+        const reason = barredNameEntry(n, t.id, i < t.masculine.length + t.feminine.length);
         return reason ? [`${t.id}: ${n} (${reason})`] : [];
       }),
     );

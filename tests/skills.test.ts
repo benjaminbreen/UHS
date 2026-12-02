@@ -358,7 +358,6 @@ it("makes a new thing from two carried things, by its shape and what went in", (
   // A beginner who succeeds gets the model's own name for a beginner's work, and keeps the knife.
   p.skills = {};
   p.inventory = { wood: 8, knife: 1 };
-  engine.state.catalog!.knife = { id: "knife", name: "Knife", sprite: "", value: 2, hand: { edge: true } } as never;
   const goddess = { type: "make" as const, from: ["wood", "knife"] as [string, string], name: "carved goddess", description: "", form: "figure" as const,
     difficulty: 1, crude: { name: "Goddess, approximately", description: "She has a face, of a kind." }, flop: { name: "Stick with a notch", description: "", form: "pole" as const } };
   for (let n = 0; n < 8 && !engine.item("x-goddess-approximately"); n++) engine.execute({ type: "narrate", intents: [goddess] });

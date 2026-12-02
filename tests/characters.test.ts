@@ -202,6 +202,8 @@ describe("character recipes", () => {
       const wild = propDefs[p.id as keyof typeof propDefs].family === "boulder";
       // Palace furniture is painted on demand (render/fair/palace.ts), not cut from an atlas.
       if (propDefs[p.id as keyof typeof propDefs].family.startsWith("palace-")) continue;
+      // So is room furniture (roomPropCanvas in render/interiors/pixel.ts), which needs a canvas.
+      if (p.sprite.startsWith("made:room:")) continue;
       if (wild)
         expect(
           Object.keys(natureAtlas.frames).some((f) =>

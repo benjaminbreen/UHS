@@ -531,7 +531,8 @@ export function tickRoomProps(host: RoomPropHost, space: string, room: InteriorL
 
   // Where the household is in, it keeps its own lamps and fire, not its customers.
   const home = awake.filter((a) => host.livesIn(a, space));
-  const freeActors = (home.length ? home : awake).filter((a) => !host.mindsCounter(a, space, a.activity.toLowerCase()));
+  // Someone dealing with the player, frightened or on an errand is not free to potter.
+  const freeActors = (home.length ? home : awake).filter((a) => !a.offRoutine && !a.terror && !a.errand && !host.mindsCounter(a, space, a.activity.toLowerCase()));
   const helper = freeActors[0] ?? home[0] ?? awake[0];
 
   // Dusk / dawn lamp switching first, then hearth tending and storm/dusk shutters.
