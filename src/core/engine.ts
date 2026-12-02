@@ -37,6 +37,7 @@ import { burials, graveLine } from "./graves";
 import { atWork, briefText, personBrief, sexOf } from "./brief";
 import { placeBrief } from "./place-brief";
 import { propAffordances, heldObject, lowProp } from "./props";
+import { senseLine, senseRange, sensed } from "../content/props/senses";
 import { hasShutters, initialRoomPropState, performRoomAct, reactRoomProp, roomPropVerb, tickRoomProps, type RoomPropHost } from "./room-props";
 import type { InstrumentId } from "../audio/instruments";
 import {
@@ -3617,6 +3618,32 @@ export class Engine {
     return complexMap(this.complex);
   }
   private interiors = new Map<string, InteriorLayout | null>();
+  /** When each line of what the player smelled or heard was last given, by room and text. */
+  private senses = new Map<string, number>();
+  private lastSense = -Infinity;
+  /** On coming near something in a room with a smell or a sound, one line about it:
+   * at most one a minute, and the same line in the same room once in six hours. */
+  private sense(p: Actor) {
+    const clock = this.state.clock, space = p.pos.space;
+    if (clock - this.lastSense < 60) return;
+    const room = this.interiors.get(space);
+    if (!room) return;
+    const hour = ((clock / 3600) % 24 + 24) % 24, year = this.world.pack.setting?.year ?? 1700;
+    // What carries furthest wins: the incense before the bread on the table.
+    let best: { text: string; o: WorldObject; range: number } | undefined;
+    for (const o of this.state.objects) {
+      if (o.pos.space !== space || !o.prop || !sensed(o.prop) || o.carriedBy || o.broken) continue;
+      const [w, d] = o.size ?? [1, 1], range = senseRange(o.prop);
+      if (range <= (best?.range ?? 0) || Math.max(o.pos.x - p.pos.x, p.pos.x - (o.pos.x + w - 1), o.pos.y - p.pos.y, p.pos.y - (o.pos.y + d - 1)) > range) continue;
+      const q = room.props[Number(o.id.slice(space.length + 6))];
+      const text = senseLine({ prop: o.prop, lit: !!o.open, style: q && room.plan.rooms[q.room ?? 0]?.styles[q.kind], profile: room.profileId, tradition: room.observance?.tradition, year, hour });
+      if (text && clock - (this.senses.get(`${space}|${text}`) ?? -Infinity) >= 21600) best = { text, o, range };
+    }
+    if (!best) return;
+    this.senses.set(`${space}|${best.text}`, clock);
+    this.lastSense = clock;
+    this.event(best.text, "world", best.o.pos);
+  }
   private forcedProfiles = new Map<string, InteriorProfile>();
   private wallIndex?: {
     cells: Set<string>;
@@ -13602,6 +13629,7 @@ export class Engine {
       const steps = c.run && this.lastStep.run && this.state.clock - this.lastStep.clock <= 4 &&
         c.dx === this.lastStep.dx && c.dy === this.lastStep.dy ? this.lastStep.steps + 1 : 1;
       this.lastStep = { clock: this.state.clock, run: !!c.run, dx: c.dx, dy: c.dy, steps: c.run ? steps : 0 };
+      if (p.pos.space !== "outside") this.sense(p);
       if (p.pos.space === "outside" && !aloft && !p.afloat) this.onIce(c, from);
       if (p.pos.space === "outside")
         this.grantXp(

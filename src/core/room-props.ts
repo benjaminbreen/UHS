@@ -79,6 +79,8 @@ export function initialRoomPropState(
   const hour = ((clock / 3600) % 24 + 24) % 24;
   const dark = hour < 6 || hour >= 18 || room.params.windows === 0;
   const roll = random(seed, "room-init", key, q?.id ?? 0);
+  // A temple's incense burns from morning to night, whatever the light.
+  if (key === "room-brazier" && q && room.plan.rooms[q.room ?? 0]?.styles.brazier === "stand") return { open: hour >= 6 && hour < 21 };
   if (LIGHT_PROPS.has(key)) return { open: dark };
   if (FIRE_PROPS.has(key)) return { open: hour < 10 || hour >= 16 };
   if (key === "room-window") return { open: !hasShutters(room) || (hour >= 6 && hour < 19 && rain < 0.4) };
