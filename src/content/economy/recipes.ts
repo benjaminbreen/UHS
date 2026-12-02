@@ -5,6 +5,7 @@ import type { Institution } from "../characters/workplace";
 import type { Step } from "./processes";
 import { futureRecipes } from "./future-recipes";
 import { streetRecipes } from "./street-recipes";
+import type { HouseKindId } from "./houses";
 
 /** Where a day or a piece belongs; unset, it belongs everywhere. */
 type When = {
@@ -35,6 +36,8 @@ export type Recipe = {
   /** How the day turns into coin: a hired hand's wage, a seller's takings,
    * or a fee from the household served. */
   paid?: "wage" | "takings" | "fee";
+  /** Coin for the day against a labourer's 1: a porter's 0.7, a scribe's 2. */
+  rate?: number;
   /** Who pays a wage, where it is not a foreman. */
   boss?: string;
   /** The hour the trade's day began; dawn work at 5, a baker at 3. */
@@ -43,6 +46,9 @@ export type Recipe = {
    * house gets the first its place and period has, else works at its fire. */
   bench?: string[];
   stations?: string[];
+  /** The day is whoever comes through the door and what they ask for
+   * (`src/core/hosting.ts`), not a list of steps: the kind of house. */
+  hosts?: HouseKindId;
   /** One day, several to vary between, or one for each season. */
   day: Day | Day[] | Record<SeasonId, Day>;
   /** What the trade turns out, by place and period: `{piece}` in a day's words. */
@@ -69,6 +75,7 @@ const recipes: Recipe[] = [
   ...streetRecipes,
   {
     ids:["boatwright"],skill:"crafting",wiki:["Boat building"],stations:["bench","woodpile"],
+    rate: 1.5,
     day:{title:"A day building and repairing boats",steps:[
       {name:"timber",task:"Select timber and shape replacement pieces",at:"workplace",scene:"craft",hours:2},
       {name:"fit",task:"Fit planks and frames to the boat",at:"workplace",scene:"craft",hours:4},
@@ -77,6 +84,7 @@ const recipes: Recipe[] = [
   },
   {
     ids:["potter"],skill:"crafting",wiki:["Pottery"],stations:["earthen-pot","bench"],
+    rate: 1.2,
     day:{title:"A day at the pottery",steps:[
       {name:"shape",task:"Prepare clay and shape the next batch",at:"workplace",scene:"craft",hours:3},
       {name:"fire",task:"Tend the kiln and its fuel",at:"workplace",scene:"warm",hours:3},
@@ -191,6 +199,7 @@ const recipes: Recipe[] = [
   },
   {
     ids: ["tax-collector"],
+    rate: 1.5,
     skill: "speech",
     wiki: ["Tax collector"],
     paid: "wage",
@@ -219,6 +228,7 @@ const recipes: Recipe[] = [
   },
   {
     ids: ["baker"],
+    rate: 1.3,
     rises: 3,
     // Where the kit has no bread oven: flatbread on a tannur's wall, maize dough on the metate.
     bench: ["oven", "tannur", "earth-oven", "metate"],
@@ -277,6 +287,7 @@ const recipes: Recipe[] = [
   },
   {
     ids: ["healer", "herbalist", "nurse"],
+    rate: 1.3,
     rises: 7,
     skill: "foraging",
     wiki: ["Traditional medicine", "Folk medicine"],
@@ -501,6 +512,7 @@ const recipes: Recipe[] = [
   },
   {
     activities: ["Working metal"],
+    rate: 1.5,
     bench: ["anvil"],
     skill: "crafting",
     wiki: ["Blacksmith", "Forge"],
@@ -552,6 +564,7 @@ const recipes: Recipe[] = [
   },
   {
     activities: ["Working wood", "Working timber"],
+    rate: 1.5,
     skill: "woodcraft",
     wiki: ["Carpentry", "Woodworking"],
     pieces: [
@@ -588,6 +601,7 @@ const recipes: Recipe[] = [
   },
   {
     ids: ["carver"],
+    rate: 1.5,
     skill: "woodcraft",
     wiki: ["Carving", "Bone carving"],
     pieces: [
@@ -666,6 +680,7 @@ const recipes: Recipe[] = [
   },
   {
     ids: ["wheelwright"],
+    rate: 1.5,
     skill: "woodcraft",
     wiki: ["Wheelwright"],
     day: {
@@ -693,6 +708,7 @@ const recipes: Recipe[] = [
   },
   {
     ids: ["cabinetmaker"],
+    rate: 1.8,
     skill: "woodcraft",
     wiki: ["Cabinetry"],
     pieces: [{ names: ["a chest of drawers", "a writing desk", "a bookcase", "a dining table"] }],
@@ -737,6 +753,7 @@ const recipes: Recipe[] = [
   },
   {
     activities: ["Exchanging goods", "Exchanging supplies", "Minding the stall"],
+    rate: 1.5,
     rises: 5,
     skill: "trade",
     wiki: ["Marketplace", "Merchant"],
@@ -785,6 +802,7 @@ const recipes: Recipe[] = [
   },
   {
     ids: ["hawker", "street-hawker", "costermonger", "street-vendor"],
+    rate: 0.8,
     rises: 5,
     skill: "trade",
     wiki: ["Street vendor"],
@@ -800,6 +818,7 @@ const recipes: Recipe[] = [
   },
   {
     ids: ["money-changer"],
+    rate: 1.8,
     skill: "trade",
     wiki: ["Money changer"],
     paid: "takings",
@@ -813,17 +832,26 @@ const recipes: Recipe[] = [
     },
   },
   {
+    ids: ["bartender", "waiter"],
+    skill: "trade",
+    wiki: ["Bartender", "Waiting staff"],
+    paid: "wage",
+    hosts: "service",
+    day: {
+      title: "Serving the house",
+      steps: [{ name: "keep", task: "Serve whoever comes in until your shift ends", at: "workplace", scene: "market", hours: 0 }],
+    },
+  },
+  {
     ids: ["innkeeper", "publican"],
+    rate: 1.5,
     skill: "trade",
     wiki: ["Inn", "Tavern"],
     paid: "takings",
+    hosts: "taproom",
     day: {
       title: "Keeping the inn",
-      steps: [
-        { name: "stock", task: "Buy in food and drink", barter: "Trade for food and drink", at: "market", scene: "market", hours: 2 },
-        { name: "cook", task: "Cook and draw drink for the guests", at: "home", scene: "cook", card: "house-pot", hours: 5 },
-        { name: "count", task: "Take the guests' money and close up", at: "home", scene: "market", card: "market-count", hours: 1 },
-      ],
+      steps: [{ name: "keep", task: "Serve whoever comes in, then count the till", at: "home", scene: "market", hours: 0 }],
     },
   },
   {
@@ -874,6 +902,7 @@ const recipes: Recipe[] = [
       "clerk", "bank-clerk", "typist", "office-worker", "civil-servant", "programmer", "secretary", "receptionist", "stenographer",
       "office-assistant", "office-lady", "accountant", "insurance-agent", "draughtsman", "telemarketer", "software-developer", "manager", "bank-manager",
     ],
+    rate: 1.3,
     rises: 7,
     paid: "wage",
     boss: "supervisor",
@@ -920,6 +949,7 @@ const recipes: Recipe[] = [
   },
   {
     activities: ["Keeping the record"],
+    rate: 2,
     rises: 8,
     skill: "speech",
     wiki: ["Scribe", "Literacy"],
@@ -984,6 +1014,7 @@ const recipes: Recipe[] = [
   },
   {
     ids: ["schoolteacher"],
+    rate: 1.3,
     rises: 7,
     skill: "speech",
     wiki: ["Teacher"],
@@ -1061,6 +1092,7 @@ const recipes: Recipe[] = [
   },
   {
     ids: ["porter"],
+    rate: 0.7,
     rises: 5,
     skill: "wayfaring",
     wiki: ["Porter (carrier)"],
@@ -1075,6 +1107,7 @@ const recipes: Recipe[] = [
   },
   {
     ids: ["carter", "muleteer"],
+    rate: 0.9,
     rises: 5,
     skill: "wayfaring",
     wiki: ["Carter", "Muleteer"],
@@ -1113,6 +1146,7 @@ const recipes: Recipe[] = [
   },
   {
     ids: ["butcher"],
+    rate: 1.3,
     rises: 4,
     skill: "crafting",
     wiki: ["Butcher"],
@@ -1186,6 +1220,7 @@ const recipes: Recipe[] = [
   },
   {
     ids: ["leatherworker", "saddler"],
+    rate: 1.3,
     skill: "crafting",
     wiki: ["Leather crafting", "Saddler"],
     pieces: [
@@ -1294,6 +1329,7 @@ const recipes: Recipe[] = [
   },
   {
     ids: ["midwife"],
+    rate: 1.3,
     rises: 6,
     skill: "foraging",
     wiki: ["Midwife", "History of childbirth"],
@@ -1433,6 +1469,7 @@ const recipes: Recipe[] = [
   },
   {
     activities: ["Working underground"],
+    rate: 1.3,
     rises: 5,
     skill: "stonework",
     wiki: ["Mining"],
@@ -1479,6 +1516,7 @@ const recipes: Recipe[] = [
   {
     // In Edo and in Chinese cities, night soil was collected from houses and sold to farmers as fertiliser.
     ids: ["night-soil-collector"],
+    rate: 0.7,
     rises: 3,
     skill: "wayfaring",
     wiki: ["Night soil"],
@@ -1493,6 +1531,7 @@ const recipes: Recipe[] = [
   },
   {
     ids: ["sweeper"],
+    rate: 0.7,
     rises: 5,
     skill: "wayfaring",
     wiki: ["Street sweeper"],
@@ -1507,6 +1546,7 @@ const recipes: Recipe[] = [
   },
   {
     ids: ["apprentice"],
+    rate: 0.3,
     rises: 5,
     skill: "crafting",
     wiki: ["Apprenticeship"],
@@ -1531,6 +1571,7 @@ const recipes: Recipe[] = [
   },
   {
     ids: ["printer"],
+    rate: 1.5,
     skill: "crafting",
     wiki: ["Printing press"],
     day: {
@@ -1572,6 +1613,7 @@ export function pieceOf(recipe: Recipe | undefined, season: SeasonId, at: Today 
 
 const wardShift: Recipe = {
   rises: 7, paid: "wage", skill: "speech", wiki: ["Nursing"],
+  rate: 1.3,
   day: { title: "A shift on the ward", steps: [
     { name: "supplies", task: "Collect clean cloths and fresh water", at: "supplies", scene: "haul", hours: 0.5 },
     { name: "rounds", task: "Take water round the ward", at: "workplace", scene: "talk", hours: 2 },

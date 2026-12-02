@@ -595,7 +595,21 @@ it("shakes a tree's hidden find loose once, into the player's hands", () => {
   expect(runtime.treeFindEffect?.kind).toBe(kind);
   const got = runtime.treeFindEffect!.loot[0];
   expect(engine.state.player.inventory[got.item]).toBe((before[got.item] ?? 0) + got.n);
+  // The find shows its own loot, so the pack's gain is not shown twice.
+  expect(runtime.gainEffect).toBeUndefined();
   expect(engine.treeFind(x, 0)).toBeUndefined();
+});
+
+it("shows what an action put in the pack, popped from the thing it came from", () => {
+  const engine = createSession("roman", "gain-show");
+  const runtime = new Runtime(engine, { cacheTerrain: false });
+  const p = engine.state.player;
+  const at = { ...p.pos, x: p.pos.x + 1 };
+  engine.state.objects.push({ id: "basket", name: "Basket", kind: "container", sprite: "basket", pos: at, inventory: { bread: 2 } });
+  const before = p.inventory.bread ?? 0;
+  expect(runtime.command({ type: "interact", target: "basket", action: "take" })?.status).toBe("completed");
+  expect(p.inventory.bread).toBe(before + 2);
+  expect(runtime.gainEffect).toMatchObject({ from: { x: at.x, y: at.y }, touched: "basket", gained: [{ item: "bread", n: 2 }], spent: [] });
 });
 
 it("knocks a wild hive down, takes its comb on F, and is stung until the bees are shaken off", () => {

@@ -113,6 +113,27 @@ it("brings passers-by in over one border and out over another", () => {
   }
 });
 
+it("brings kin and commuters in from a named place to a door, and home the same way", () => {
+  const setting = { ...at("london", 1900), settlement: "city" } as ReturnType<typeof at>;
+  const pack = packForSetting(setting);
+  const line = (side: number) => Array.from({ length: 191 }, (_, i) => ({ x: 0, y: i * side }));
+  const ways = [["N", "Hertford", line(-1)], ["S", "Croydon", line(1)]].map(([bearing, name, path]) => ({
+    id: String(bearing), to: String(name), bearing, mode: "land", name, settlement: "town",
+    path, point: (path as Point[]).at(-1)!, shore: false, walkable: true,
+  })) as Way[];
+  const door = (id: string, access: string, x: number) => ({ id, access, claim: id, entrance: { x, y: 20 } });
+  const town = { ...world, settlements: [{ id: "t", name: "Town", x: 0, y: 0, size: 30 }], initialObjects: [],
+    places: [door("house", "household", 6), door("office", "public", -6)] } as unknown as WorldModel;
+  const callers = wayfarerDay(town, "seed", pack, ways, 2).filter((p) => /-(kin|work)-\d$/.test(p.actor.id));
+  expect(callers.some((c) => c.actor.id.includes("-work-"))).toBe(true);
+  for (const { itinerary } of callers) {
+    const walks = itinerary.segments.filter((s) => s.path);
+    const inside = itinerary.segments.find((s) => !s.path && s.activity === "rest" && s.label !== "Gone on")!;
+    expect(Math.abs(inside.pos.x)).toBe(6);
+    expect(walks[0].pos).toEqual(walks.at(-1)!.path!.at(-1));
+  }
+});
+
 it("sends people off for days past the border and brings them back loaded", () => {
   const setting = { ...at("london", 1400), environment: { ...at("london", 1400).environment, population: "settled" } } as ReturnType<typeof at>;
   const pack = packForSetting(setting);

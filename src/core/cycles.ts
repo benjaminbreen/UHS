@@ -207,6 +207,40 @@ export function cycleLabel(look: CycleLook) {
 }
 
 
+const CYCLE_ABOUT: Record<CycleKind, string> = {
+  draisine: "A wooden running machine with no pedals. You push it along with your feet.",
+  boneshaker: "An early pedal bicycle with iron tyres and a stiff, jolting ride.",
+  penny: "A high-wheeler: one huge front wheel, a tiny rear one, and a long way to fall.",
+  roadster: "A sturdy upright bicycle for everyday errands.",
+  loop: "An upright town bicycle with a low frame you can step through.",
+  cruiser: "A heavy bicycle with wide tyres and swept-back handlebars, built for comfort.",
+  racer: "A light road bicycle with drop handlebars, built for speed.",
+  chopper: "A kid's bicycle with long handlebars and a banana seat.",
+  bmx: "A small, tough bicycle for jumps and tricks.",
+  mtb: "A mountain bike with knobbly tyres for rough ground.",
+  folder: "A small-wheeled bicycle that folds in half.",
+  "moto-early": "An early motorcycle: a bicycle frame with a small engine.",
+  "moto-classic": "A motorcycle with a petrol engine.",
+  scooter: "A motor scooter with a step-through floor and a leg shield.",
+  cub: "A small step-through motorbike, cheap to run.",
+  dirtbike: "A light motorcycle with knobbly tyres for dirt tracks and jumps.",
+  sportbike: "A fast motorcycle with a low, leaning riding position.",
+};
+const FRONT = { wicker: "a wicker basket", wire: "a wire basket", crate: "a crate on the front", lamp: "a lamp" };
+const REAR = { rack: "a rear rack", box: "a box on the back", panniers: "saddlebags" };
+
+export function cycleDescription(look: CycleLook, tipped?: boolean) {
+  const fit = [look.front && FRONT[look.front], look.rear && REAR[look.rear], look.fenders && "mudguards"].filter(Boolean);
+  const last = fit.pop();
+  return [
+    CYCLE_ABOUT[look.kind],
+    last && `It has ${fit.length ? `${fit.join(", ")} and ${last}` : last}.`,
+    look.cargo && `It is carrying ${look.cargo === "parcel" ? "parcels" : look.cargo}.`,
+    tipped && "It is lying on its side.",
+  ].filter(Boolean).join(" ");
+}
+
+
 export type CyclePose = "cycle" | "cycle-tuck" | "cycle-high" | "cycle-ape" | "cycle-scoot" | "cycle-stand" | "moto";
 
 /** How the rider sits in each pose, in pixels, shared by the doll and the

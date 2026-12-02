@@ -188,7 +188,7 @@ function group(speciesId: string, x: number, y: number): FaunaGroup {
 }
 
 describe("fauna behaviour", () => {
-  it("a yard dog walks out at its owner's heel and goes home when they go in", () => {
+  it("a yard dog walks out at its owner's heel, waits at the door they go in by, then goes home", () => {
     const dog = group("dog", 10, 10);
     dog.owner = "ana";
     dog.nextDecisionAt = 0;
@@ -202,6 +202,8 @@ describe("fauna behaviour", () => {
     world.owners = new Map();
     world.humans = [{ x: -1e6, y: -1e6, space: "outside" }];
     for (let t = 126; t <= 600; t += 6) advanceFauna([dog], world, t);
+    expect(Math.hypot(dog.pos.x - ana.x, dog.pos.y - ana.y)).toBeLessThanOrEqual(2);
+    for (let t = 606; t <= 7800; t += 6) advanceFauna([dog], world, t);
     expect(Math.hypot(dog.pos.x - 10, dog.pos.y - 10)).toBeLessThanOrEqual(dog.homeRadius + 2);
   });
   it("hens scatter together from someone walking through them", () => {

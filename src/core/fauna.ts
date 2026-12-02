@@ -167,6 +167,8 @@ export type FaunaGroup = {
   owner?: string;
   /** A hunting dog: it keeps to its owner and runs down game near them. */
   hound?: boolean;
+  /** A yard dog whose owner went indoors: where it waits for them, and since when. */
+  waiting?: { x: number; y: number; since: number };
   gateId?: string;
   pasture?: Position;
   /** Burrowers: clock until which they are down the hole, out of sight.

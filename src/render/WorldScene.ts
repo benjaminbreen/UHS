@@ -2122,6 +2122,46 @@ export class WorldScene extends Phaser.Scene {
     if (im.angle) return Math.round(im.y - HEAD_ROWS / 2);
     return Math.round(im.y - (im.height - this.crownOf(im.texture.key)) * im.scaleY);
   }
+  private wantMark?: Phaser.GameObjects.Graphics;
+  /** A small bubble over each caller in the player's house who is waiting:
+   * a mug, a bowl, a bed, a coin for someone selling, or a warning. It reddens
+   * once they have grumbled. */
+  private drawWants(time: number) {
+    const mark = (this.wantMark ??= this.add.graphics());
+    mark.clear();
+    const wants = this.runtime.engine.houseMarks();
+    if (!wants.length) return;
+    const still = (this.reducedMotion ??= matchMedia("(prefers-reduced-motion: reduce)")).matches;
+    const ink = 0x1a1410, paper = 0xfff4d0;
+    mark.setDepth(1e7);
+    wants.forEach((w, i) => {
+      const x = w.pos.x * 16 + 8, foot = w.pos.y * 16 + 16;
+      const y = foot - 46 - this.lift(x, foot) - (still ? 0 : Math.round(Math.abs(Math.sin(time / 320 + i)) * 2));
+      const fill = w.sore ? 0xf0a070 : paper;
+      mark.fillStyle(ink, 1).fillRect(x - 7, y - 7, 14, 13).fillRect(x - 6, y - 8, 12, 15).fillRect(x - 1, y + 7, 3, 2);
+      mark.fillStyle(fill, 1).fillRect(x - 6, y - 7, 12, 13).fillRect(x, y + 6, 1, 2);
+      if (w.kind === "bar") {
+        mark.fillStyle(ink, 1).fillRect(x - 4, y - 4, 6, 8).fillRect(x + 2, y - 2, 3, 4);
+        mark.fillStyle(0xc98a3a, 1).fillRect(x - 3, y - 2, 4, 5);
+        mark.fillStyle(paper, 1).fillRect(x - 3, y - 4, 4, 2);
+        mark.fillStyle(fill, 1).fillRect(x + 2, y - 1, 2, 2);
+      } else if (w.kind === "pot") {
+        mark.fillStyle(ink, 1).fillRect(x - 5, y - 1, 10, 3).fillRect(x - 4, y + 2, 8, 1).fillRect(x - 3, y + 3, 6, 1);
+        mark.fillStyle(0xb5562f, 1).fillRect(x - 4, y, 8, 1);
+        mark.fillStyle(ink, 1).fillRect(x - 2, y - 5, 1, 2).fillRect(x + 1, y - 4, 1, 2);
+      } else if (w.kind === "bed") {
+        mark.fillStyle(ink, 1).fillRect(x - 5, y - 2, 1, 6).fillRect(x - 5, y + 1, 10, 2).fillRect(x + 4, y + 1, 1, 3);
+        mark.fillStyle(0x6d8fc4, 1).fillRect(x - 1, y - 1, 5, 2);
+        mark.fillStyle(paper, 1).fillRect(x - 4, y - 1, 3, 2);
+      } else if (w.kind === "sell") {
+        mark.fillStyle(ink, 1).fillRect(x - 3, y - 4, 6, 8).fillRect(x - 4, y - 3, 8, 6);
+        mark.fillStyle(0xf2cf6b, 1).fillRect(x - 3, y - 3, 6, 6);
+        mark.fillStyle(0xfff4d0, 1).fillRect(x - 2, y - 2, 2, 2);
+      } else {
+        mark.fillStyle(0xb5332f, 1).fillRect(x - 1, y - 5, 2, 6).fillRect(x - 1, y + 3, 2, 2);
+      }
+    });
+  }
   private guideMark?: Phaser.GameObjects.Graphics;
   private guideAt?: { x: number; y: number };
   private guideChecked = 0;
@@ -8772,6 +8812,7 @@ export class WorldScene extends Phaser.Scene {
     this.toolEffects.consumeSwing(swing);
     this.toolEffects.consumeThrow(this.runtime.throwEffect);
     this.toolEffects.consumeShove(this.runtime.shoveEffect);
+    this.toolEffects.consumeGain(this.runtime.gainEffect);
     const heave = this.runtime.heaveEffect;
     if (heave && heave.serial !== this.heaveSerial) {
       this.heaveSerial = heave.serial;
@@ -8838,6 +8879,7 @@ export class WorldScene extends Phaser.Scene {
     }
     this.drawTarget(time);
     this.drawGuide(time);
+    this.drawWants(time);
     this.drawTraders(time);
     this.drawGames(time);
     this.drawCastMarks(time);

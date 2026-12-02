@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useSheets } from "./sprite-atlas";
+import type { CycleLook } from "../core/cycles";
+import { CYCLE_H, CYCLE_W, paintCycle } from "../render/cycles/paint";
 import { parseCloth } from "../content/characters/wardrobe/cloth";
 import {
   drawGarmentIcon,
@@ -12,6 +14,35 @@ import {
   voxelIcon,
   voxelItemsReady,
 } from "../render/voxel-items";
+
+/** A cycle has no atlas frame: the scene paints it, and so does this. */
+export function CycleThumb({ look }: { look: CycleLook }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const ctx = ref.current?.getContext("2d");
+    if (!ctx) return;
+    const art = paintCycle(look, "side", { parked: true });
+    const scratch = new OffscreenCanvas(CYCLE_W, CYCLE_H), sc = scratch.getContext("2d")!;
+    let x0 = CYCLE_W, y0 = CYCLE_H, x1 = 0, y1 = 0;
+    for (const layer of [art.under, art.over]) {
+      for (let i = 3; i < layer.length; i += 4)
+        if (layer[i]) {
+          const x = ((i - 3) / 4) % CYCLE_W, y = Math.floor((i - 3) / 4 / CYCLE_W);
+          x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+        }
+      const one = new OffscreenCanvas(CYCLE_W, CYCLE_H);
+      one.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(layer), CYCLE_W, CYCLE_H), 0, 0);
+      sc.drawImage(one, 0, 0);
+    }
+    if (x1 < x0) return;
+    // Whole-pixel scale, centred, so the pixels stay square.
+    const w = x1 - x0 + 1, h = y1 - y0 + 1, k = Math.max(1, Math.floor(Math.min(64 / w, 64 / h)));
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, 72, 72);
+    ctx.drawImage(scratch, x0, y0, w, h, Math.floor((72 - w * k) / 2), Math.floor((72 - h * k) / 2), w * k, h * k);
+  }, [look]);
+  return <canvas ref={ref} width={72} height={72} style={{ width: 72, imageRendering: "pixelated" }} aria-hidden="true" />;
+}
 
 export function Sprite({ name, scale = 2, maxSize }: { name: string; scale?: number; maxSize?: number }) {
   const sheets = useSheets();

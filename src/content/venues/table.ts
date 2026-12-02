@@ -6,6 +6,8 @@ const JAPAN: [number, number, number, number] = [128, 30, 146, 46];
 const WEST_ASIA: [number, number, number, number] = [-12, 20, 62, 45];
 const EAST_ASIA: [number, number, number, number] = [98, 18, 146, 46];
 const MESOAMERICA: [number, number, number, number] = [-106, 12, -84, 24];
+const SOUTH_EUROPE: [number, number, number, number] = [-10, 35, 28, 45];
+const LATIN_AMERICA: [number, number, number, number] = [-118, -56, -34, 33];
 const ANDES: [number, number, number, number] = [-82, -25, -62, 2];
 
 /**
@@ -91,6 +93,34 @@ export const venues: readonly Venue[] = [
     weight: 10,
     open: true,
     note: "A walk taken to be seen taking it, on the one street built for it.",
+    sources: [],
+  },
+  {
+    id: "venue.passeggiata",
+    label: "The square",
+    kind: "promenade",
+    scope: { years: [1500, 10001], bounds: SOUTH_EUROPE },
+    minBuildings: 10,
+    slot: "evening",
+    minutes: 50,
+    activity: "visit",
+    weight: 80,
+    open: true,
+    note: "Documented: the passeggiata, paseo and volta, the whole town walking the square or the main street at dusk, from the Renaissance corso to now.",
+    sources: [],
+  },
+  {
+    id: "venue.paseo",
+    label: "The square",
+    kind: "promenade",
+    scope: { years: [1600, 10001], bounds: LATIN_AMERICA },
+    minBuildings: 10,
+    slot: "evening",
+    minutes: 50,
+    activity: "visit",
+    weight: 80,
+    open: true,
+    note: "Documented: the evening paseo round the plaza, men and women circling in opposite directions, often to a band on Sundays.",
     sources: [],
   },
   /* --- drink and talk ----------------------------------------------- */

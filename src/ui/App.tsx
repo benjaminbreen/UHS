@@ -147,7 +147,7 @@ import { plotKnown, type PlotCard as PlotCardData } from "../core/plot";
 import { happyYoungChildNear, markOf } from "../core/kin";
 import { WorldSetup } from "./WorldSetup";
 import { MapModal } from "./MapModal";
-import { ItemIcon, Sprite, Minimap, timeLabel } from "./components";
+import { CycleThumb, ItemIcon, Sprite, Minimap, timeLabel } from "./components";
 import { AreaMap } from "./Minimap";
 import { ItemInspect, itemKind } from "./ItemInspect";
 import { MakePanel } from "./MakePanel";
@@ -1395,6 +1395,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
           ? `${focusActor.sprite}-2-0`
           : `${focusActor.sprite}0`
         : undefined));
+  const focusCycle = selection && runtime.engine.state.objects.find((o) => o.id === selection.id)?.cycle;
   const doAction = (c: PlayerCommand) => {
     if (c.type === "interact" && c.action === "talk") {
       openDialogue(c.target);
@@ -2352,6 +2353,10 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                         facing={npcFacing(focusActor.id)}
                       />
                     </div>
+                  ) : focusCycle ? (
+                    <div className="focus-thumbnail">
+                      <CycleThumb look={focusCycle} />
+                    </div>
                   ) : (
                     focusSprite && (
                       <div className="focus-thumbnail">
@@ -2407,7 +2412,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                     ))}
                   </div>
                 )}
-                {distance(p.pos, selection.pos) > 2.5 && (
+                {distance(p.pos, selection.pos) > 2.5 && !selection.affordances.some((a) => a.approach) && (
                   <button
                     className="action primary"
                     onClick={() => runtime.approach(selection.id)}
@@ -2441,7 +2446,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                       className="action"
                       disabled={!a.enabled}
                       title={a.reason}
-                      onClick={() => doAction(a.command)}
+                      onClick={() => a.approach ? runtime.approach(selection.id, () => doAction(a.command)) : doAction(a.command)}
                     >
                       {a.command.type === "trade" ? (
                         <ShoppingBag size={16} />

@@ -941,6 +941,16 @@ describe("shared deterministic foundation", () => {
     expect(e.state.clock).toBe(clock);
     expect(e.hash()).toBe(hash);
   });
+  it("offers what only needs the player nearer as a walk over, and keeps real refusals", () => {
+    const e = createSession("roman", "walk-over");
+    const p = e.state.player;
+    const person = e.state.actors.find((a) => a.kind === "human" && a.pos.space === "outside")!;
+    p.pos = { ...person.pos, x: person.pos.x + 5 };
+    expect(e.inspect(person.id)!.affordances.find((a) => a.label === "Talk")!.enabled).toBe(false);
+    expect(e.focus(person.id)!.affordances.find((a) => a.label === "Talk")).toMatchObject({ enabled: true, approach: true });
+    p.pos = { ...person.pos, x: person.pos.x + 1 };
+    expect(e.focus(person.id)!.affordances.find((a) => a.label === "Talk")!.approach).toBeUndefined();
+  });
   it("shows the same building description beyond sight and behind its walls", () => {
     const e = createSession("roman", "building-inspection");
     const place = e.world.places[0];
@@ -959,6 +969,7 @@ describe("shared deterministic foundation", () => {
       expect(inspected.description).toBe(seen.description);
       expect(inspected.brief).toEqual(seen.brief);
       expect(inspected.affordances.find((a) => a.command.type === "interact" && a.command.action === "enter")?.enabled).toBe(false);
+      expect(e.focus(place.id)!.affordances.find((a) => a.command.type === "interact" && a.command.action === "enter")?.approach).toBe(true);
       expect(act(e, { type: "interact", target: place.id, action: "enter" }).status).toBe("rejected");
     }
     expect(e.state.clock).toBe(clock);

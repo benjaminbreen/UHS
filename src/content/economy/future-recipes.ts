@@ -13,6 +13,7 @@ export const futureRecipes: Recipe[] = [
   },
   {
     ids: ["appeals-advocate"],
+    rate: 2,
     rises: 8, paid: "fee", skill: "speech", wiki: ["Administrative law"],
     day: { title: "An appeal", steps: [
       { name: "hear", task: "Hear out a client the software turned down", at: "client", client: true, scene: "talk", card: "appeal-client", hours: 2 },
@@ -22,6 +23,7 @@ export const futureRecipes: Recipe[] = [
   },
   {
     ids: ["identity-witness"],
+    rate: 1.3,
     rises: 8, paid: "wage", boss: "supervisor", skill: "speech", wiki: ["Notary public", "Deepfake"],
     day: { title: "A day at the witness desk", steps: [
       { name: "open", task: "Open the witness desk", at: "workplace", scene: "craft", hours: 1 },
@@ -40,6 +42,7 @@ export const futureRecipes: Recipe[] = [
   },
   {
     ids: ["robot-mechanic"],
+    rate: 1.5,
     rises: 7, paid: "fee", skill: "crafting", wiki: ["Robotics"], bench: ["workbench"],
     day: { title: "A robot in for repair", steps: [
       { name: "fetch", task: "Collect a robot that has broken down", at: "client", client: true, scene: "haul", hours: 1 },
@@ -58,6 +61,7 @@ export const futureRecipes: Recipe[] = [
   },
   {
     ids: ["robot-fleet-owner"],
+    rate: 2,
     rises: 8, paid: "takings", skill: "trade", wiki: ["Fleet management"],
     day: { title: "Minding the fleet", steps: [
       { name: "numbers", task: "Go over what each robot earned overnight", at: "home", scene: "craft", hours: 2 },
@@ -103,6 +107,7 @@ export const futureRecipes: Recipe[] = [
   },
   {
     ids: ["data-labeller"],
+    rate: 0.7,
     rises: 8, paid: "wage", skill: "crafting", wiki: ["Labeled data"],
     day: { title: "A day at the queue", steps: [
       { name: "login", task: "Log in to the labelling queue", at: "home", scene: "craft", hours: 1 },

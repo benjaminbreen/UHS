@@ -69,6 +69,14 @@ export type SwingEffect = {
   contactMs?: number;
 };
 /** A thrown prop in the air, and what it found where it came down. */
+export type GainEffect = {
+  serial: number;
+  from?: { x: number; y: number };
+  touched?: string;
+  gained: { item: string; n: number }[];
+  spent: { item: string; n: number }[];
+};
+
 export type ThrowEffect = {
   serial: number;
   from: { x: number; y: number };
@@ -365,10 +373,38 @@ export class ToolEffects {
     });
   }
   spill(at: { x: number; y: number }, loot: NonNullable<Hit["loot"]>) {
-    this.loot ??= new LootEffects(this.scene, {
-      entityAt: this.view.entityAt,
+    this.lootEffects().spill(at, loot);
+  }
+  private playedGain = 0;
+  consumeGain(effect: GainEffect | undefined) {
+    if (!effect || effect.serial === this.playedGain) return;
+    this.playedGain = effect.serial;
+    const touched = effect.touched ? this.view.entityAt(effect.touched) : undefined;
+    if (touched) this.squash(touched);
+    if (effect.gained.length || effect.spent.length)
+      this.lootEffects().gain(effect.from && this.point(effect.from), effect.gained, effect.spent);
+  }
+  private lootEffects() {
+    return (this.loot ??= new LootEffects(this.scene, { entityAt: this.view.entityAt }));
+  }
+  /** A quick squash and spring back on whatever the player just used. */
+  private squashing = new WeakSet<Phaser.GameObjects.Image>();
+  private squash(im: Phaser.GameObjects.Image) {
+    if (this.squashing.has(im)) return;
+    this.squashing.add(im);
+    const sx = im.scaleX, sy = im.scaleY, s = { t: 1 };
+    this.scene.tweens.add({
+      targets: s,
+      t: 0,
+      duration: 220,
+      ease: "Back.easeOut",
+      easeParams: [3],
+      onUpdate: () => im.active && im.setScale(sx * (1 + 0.1 * s.t), sy * (1 - 0.1 * s.t)),
+      onComplete: () => {
+        this.squashing.delete(im);
+        if (im.active) im.setScale(sx, sy);
+      },
     });
-    this.loot.spill(at, loot);
   }
   /** The struck thing goes white for a frame or two. */
   private flash(hit: Hit) {

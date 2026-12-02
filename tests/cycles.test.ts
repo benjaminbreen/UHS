@@ -116,6 +116,19 @@ describe("cycles: riding in the world", () => {
     expect(bike[0].carriedBy).toBeUndefined();
     expect(bike[0].pos).toMatchObject({ x: at.x, y: at.y });
   });
+  it("describes the machine and walks over to ride it from the focus panel", () => {
+    const { rt, e, p } = withBike();
+    const bike = e.state.objects.find((o) => o.id === "bike")!;
+    bike.pos = { ...bike.pos, x: p.pos.x + 5 };
+    const seen = e.focus("bike")!;
+    expect(seen.description).toMatch(/^A sturdy upright bicycle/);
+    expect(seen.inventory).toBeUndefined();
+    const ride = seen.affordances.find((a) => a.label === "Ride it")!;
+    expect(ride).toMatchObject({ enabled: true, approach: true });
+    rt.approach("bike", () => rt.command(ride.command));
+    for (let n = 0; n < 200 && rt.autopilot; n++) rt.tick();
+    expect(p.riding?.cycle?.id).toBe("bike");
+  });
   it("lays the machine down in a spill and lets it be picked up again", () => {
     const { rt, e, p } = withBike("penny");
     rt.command({ type: "interact", action: "mount-cycle", target: "bike" });

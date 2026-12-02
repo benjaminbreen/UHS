@@ -55,6 +55,7 @@ export const PER_LEVEL = {
   watercraftPace: 0.05,
   armsDamage: 0.03,
   craftingYield: 0.03,
+  tradePay: 0.05,
 };
 
 export const SKILLS: Record<SkillId, SkillDef> = {

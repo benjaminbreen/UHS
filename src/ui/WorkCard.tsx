@@ -55,22 +55,24 @@ export function WorkCard({ runtime, onDetails, carded, onFieldAction }: { runtim
   const station = plan.station;
   const now = Math.min(plan.done, plan.steps.length - 1);
   const near = (at: { x: number; y: number; space: string }) => at.space === p.space && Math.hypot(at.x - p.x, at.y - p.y) < 1.6;
-  const field = plan.field, gather = plan.gather, pass = field?.selected;
+  const field = plan.field, gather = plan.gather, pass = field?.selected, house = finished ? undefined : plan.house;
+  const hostAct = house?.here ? engine.workHere() : undefined;
   const round = pass?.id ?? (gather && !gather.choosing ? gather.id : undefined);
   const here = gather ? gather.here : field ? field.here : garden ? near(garden.pos) : !!engine.workHere() || (!!station && near(station.pos));
   // Indoors, Go goes through the door to the bench itself.
   const target = garden ? garden.pos : station && station.pos.space !== "outside" ? station.pos : plan.door;
   const place = garden ? "your garden" : plan.where;
-  const task = gather ? gather.title : field ? field.words?.title ?? (here ? "Choose fieldwork" : "Work your field") : finished ? "Done for today" : garden ? garden.task : plan.steps[now].task;
+  const first = house?.wants[0];
+  const task = house ? (first ? `${first.name}: ${first.dish}${house.wants.length > 1 ? ` +${house.wants.length - 1}` : ""}` : house.closed ? "Closed for the night" : house.guests ? `${house.guests} in the house` : "A quiet house") : gather ? gather.title : field ? field.words?.title ?? (here ? "Choose fieldwork" : "Work your field") : finished ? "Done for today" : garden ? garden.task : plan.steps[now].task;
   const hours = gather || field || finished || garden || plan.steps[now].scene === "hunt" ? undefined : plan.hours[now] || undefined;
   const late = hours !== undefined && plan.deadline !== undefined && engine.state.clock < plan.deadline &&
     engine.state.clock + hours * 3600 > plan.deadline;
   const coarse = matchMedia("(pointer: coarse)").matches;
-  const progress = plan.coming ? `${plan.coming} is coming over` : gather && !gather.choosing ? `${gather.count}/${BASKET_SIZE} handfuls · ${gather.label}` : pass && field?.words && (coarse
+  const progress = house?.here ? [house.tray.length ? `In hand: ${house.tray.join(", ").toLowerCase()}` : undefined, typeof house.pot === "number" ? `pot ready in ${house.pot} min` : `pot ${house.pot}`, `till ${house.till}`].filter(Boolean).join(" · ") : plan.coming ? `${plan.coming} is coming over` : gather && !gather.choosing ? `${gather.count}/${BASKET_SIZE} handfuls · ${gather.label}` : pass && field?.words && (coarse
     ? `${pass.count}/${pass.count + pass.cells.length} ${field.words.unit.split(" ")[0]}`
     : `${pass.count} of ${pass.count + pass.cells.length} ${field.words.unit}`);
   const walking = runtime.autopilot?.plan.kind === "go";
-  const hint = finished || walking || carded || field || gather ? undefined
+  const hint = finished || walking || carded || field || gather || house ? undefined
     : here ? (seen("hold") || plan.done > 0 ? undefined : "hold")
     : target && !seen("go") ? "go" : undefined;
   if (plan.done > 0 && !seen("hold")) see("hold");
@@ -108,6 +110,7 @@ export function WorkCard({ runtime, onDetails, carded, onFieldAction }: { runtim
         Tend
       </button>
     )
+    : house?.here ? (hostAct?.command.type === "interact" ? <button className="primary" title={hostAct.label} onClick={() => runtime.command(hostAct.command)}>{hostAct.label.split(" ")[0]}</button> : undefined)
     : here && engine.fishingHere() ? <button className="primary" onClick={() => runtime.openFishing()}>Fish</button>
     : here && coarse ? (
       <button className="primary" data-hint={hint === "hold" || undefined} aria-pressed={runtime.workHold !== undefined} onClick={() => runtime.toggleWork()}>
@@ -149,7 +152,28 @@ export function WorkCard({ runtime, onDetails, carded, onFieldAction }: { runtim
       {hint && <p className="work-hint" role="status">{hint === "go" ? "Start here" : coarse ? "Tap Work to start" : "Hold F to work"}</p>}
       <div className="work-body">
         <ol className="work-steps" aria-label={`${plan.done} of ${plan.stages.length} done`}>
-          {plan.steps.map((s, i) => (
+          {house?.wants.map((w) => (
+            <li key={w.id} data-now={w.sore || undefined}>
+              <i />
+              <span>{w.name}: {w.dish}</span>
+              {w.minutes > 0 && <em>{w.minutes} min</em>}
+              <small>{w.kind === "pot" ? "from the pot" : w.kind === "bar" ? "from the bar" : w.kind === "bed" ? "show them a place" : w.kind === "sell" ? "at the door" : "go to them"}</small>
+            </li>
+          ))}
+          {house && (
+            <li>
+              <i />
+              <span>{house.served} served{house.lost ? `, ${house.lost} left wanting` : ""}{house.owner ? ` · board ${house.board}${house.watered ? ", drink watered" : ""} · ${house.repute}` : ""}</span>
+              <small>{house.drink !== undefined && `${house.drink} measures of drink · `}{house.larder} in the larder{house.fire ? "" : " · the fire is out"}</small>
+            </li>
+          )}
+          {house?.chores.map((c) => (
+            <li key={c}>
+              <i />
+              <span>{c[0].toUpperCase() + c.slice(1)}</span>
+            </li>
+          ))}
+          {!house && plan.steps.map((s, i) => (
             <li key={s.name} data-done={i < plan.done || undefined} data-now={(i === plan.done && !garden) || undefined}>
               <i />
               <span>{s.task}</span>

@@ -17,7 +17,7 @@ import { parseSewerSpace } from "../world/sewer";
  */
 export type Plan =
   | { kind: "forage"; item?: ItemId }
-  | { kind: "go"; to: Point & { space?: string }; label: string; field?: boolean; use?: string }
+  | { kind: "go"; to: Point & { space?: string }; label: string; field?: boolean }
   | { kind: "workday"; workPass?: string; single?: boolean }
   | { kind: "roam"; run: boolean }
   | { kind: "seek"; actor: string; label: string };
@@ -62,12 +62,8 @@ export class Autopilot {
     if (this.stuck > 4) return { done: "You cannot find a way on." };
     if (p.fatigue >= TIRED) return { done: "You are too tired to go on." };
     switch (this.plan.kind) {
-      case "go": {
-        const step = this.go(this.plan.to, this.plan.label, this.plan.field);
-        return this.plan.use && "done" in step && step.done.startsWith("You reach")
-          ? { command: { type: "interact", target: this.plan.use, action: "use-prop" }, end: true }
-          : step;
-      }
+      case "go":
+        return this.go(this.plan.to, this.plan.label, this.plan.field);
       case "forage":
         return this.forage(this.plan.item);
       case "workday":
@@ -259,6 +255,16 @@ export class Autopilot {
       return { done: this.plan.single ? "One patch worked." : this.plan.workPass.startsWith("gather:") ? "The gathering round is finished." : "The field pass is finished." };
     if (work?.steps[work.done]?.scene === "hunt") return this.hunt();
     if (work?.waiting) return { wait: true };
+    if (work?.house?.here) {
+      const next = e.hostNext();
+      if (!next) return { done: work.house.closed ? "The house is shut for the night." : "Nobody is waiting on you." };
+      if (next.ready) {
+        this.pause = 6;
+        return { command: { type: "interact", target: next.id, action: "host" } };
+      }
+      const route = this.routeNear(next.pos, 1);
+      return route.length ? { route } : { done: "You cannot get across the room." };
+    }
     if (work?.gather?.target && !work.gather.here)
       return this.go(work.gather.target, work.gather.label, true);
     if (work?.gather?.choosing && this.plan.kind === "workday" && this.plan.workPass) return { done: "Choose a fresh patch." };

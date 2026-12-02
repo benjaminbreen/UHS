@@ -32,6 +32,7 @@ export const streetRecipes: Recipe[] = [
   },
   {
     ids: ["organ-grinder"],
+    rate: 0.7,
     rises: 9, paid: "takings", skill: "speech", wiki: ["Organ grinder", "Barrel organ"],
     day: { title: "Grinding out tunes", steps: [
       { name: "ready", task: "Feed the monkey and change the tune on the barrel", at: "home", scene: "craft", hours: 1 },
@@ -76,6 +77,7 @@ export const streetRecipes: Recipe[] = [
   },
   {
     ids: ["rag-and-bone"],
+    rate: 0.7,
     rises: 6, paid: "takings", skill: "trade", wiki: ["Rag-and-bone man"],
     day: { title: "Any old iron", steps: [
       { name: "harness", task: "Harness the pony to the cart", at: "yard", scene: "herd", hours: 1 },
@@ -85,6 +87,7 @@ export const streetRecipes: Recipe[] = [
   },
   {
     ids: ["lamplighter"],
+    rate: 0.8,
     rises: 4, paid: "wage", boss: "lamp inspector", skill: "wayfaring", wiki: ["Lamplighter", "Gas lighting"],
     day: { title: "Dawn and dusk on the round", steps: [
       { name: "dawn", task: "Walk the round at first light putting out the lamps", at: "market", label: "the streets", scene: "walk", hours: 2 },
@@ -112,6 +115,7 @@ export const streetRecipes: Recipe[] = [
   },
   {
     ids: ["chimney-sweep"],
+    rate: 0.6,
     rises: 5, paid: "fee", skill: "crafting", wiki: ["Chimney sweep"],
     day: { title: "Sweeping before the fires are lit", steps: [
       { name: "pack", task: "Pack your rods, brushes and sheets", at: "home", scene: "craft", hours: 1 },

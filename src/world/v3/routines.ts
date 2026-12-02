@@ -1709,3 +1709,53 @@ export function dayStations(
   }
   return { stations, once };
 }
+
+/** Where someone goes first thing out of the house: the yard's privy, which
+ * hides them while they are in it, or in a town without one the slops tipped
+ * into the gutter. Where there are neither (water closets, or the fields
+ * outside a village) there is no stop. */
+export function relief(plan: SettlementPlan, seed: string, id: string, world: WorldModel): Station | undefined {
+  const home = plan.work.get(id)?.home;
+  if (!home) return undefined;
+  const privy = world.initialObjects
+    .filter((o) => o.pos.space === "outside" && !o.broken && propDefs[o.prop ?? ""]?.where === "privy" &&
+      Math.hypot(o.pos.x - home.x, o.pos.y - home.y) <= 12)
+    .sort((a, b) => Math.hypot(a.pos.x - home.x, a.pos.y - home.y) - Math.hypot(b.pos.x - home.x, b.pos.y - home.y))[0];
+  if (privy) {
+    // Its door, and the pad the plan paints, are on the south side.
+    const stand = [{ x: privy.pos.x, y: privy.pos.y + 1 }, { x: privy.pos.x - 1, y: privy.pos.y }, { x: privy.pos.x + 1, y: privy.pos.y }]
+      .find((p) => !world.blocked(p.x, p.y, "outside"));
+    if (stand) return { pos: stand, activity: "rest", label: "At the privy", toward: "the privy", minutes: 5,
+      target: { id: privy.id, x: privy.pos.x, y: privy.pos.y, family: propDefs[privy.prop!].family } };
+  }
+  const setting = world.pack.setting;
+  const town = setting?.settlement === "city" || setting?.settlement === "port";
+  if (!town) return undefined;
+  // Night soil was collected and sold to farmers in China and Japan into the
+  // 1950s; in Europe the slops went in the gutter until mains drainage.
+  const nightSoil = setting.culture === "east-asian";
+  // One of a household empties the pots, not each of them.
+  if (world.pack.year >= (nightSoil ? 1955 : 1880) || random(seed, id, "slops") > 0.3) return undefined;
+  return { pos: nearby(plan, seed, `${id}-slops`, home), activity: "haul", minutes: 3,
+    label: nightSoil ? "Setting out the night-soil pail" : "Emptying the slops into the gutter",
+    toward: nightSoil ? "the collector's cart" : "the gutter", carry: carryKit(world.pack).vessel };
+}
+
+/** From about 1900 a city dog is walked in the evening: to the nearest square,
+ * or to the end of the street and back. It follows on its own. */
+export function dogWalk(plan: SettlementPlan, seed: string, id: string, pack: Pack): Station | undefined {
+  const s = pack.setting;
+  if ((s?.settlement !== "city" && s?.settlement !== "port") || pack.year < 1900) return undefined;
+  const home = plan.work.get(id)?.home;
+  if (!home || !plan.fauna?.some((g) => g.speciesId === "dog" && g.owner === id)) return undefined;
+  const away = (p: Point) => Math.hypot(p.x - home.x, p.y - home.y);
+  const square = (plan.gatherings ?? []).filter((p) => away(p) <= 40).sort((a, b) => away(a) - away(b))[0];
+  const street = square ? undefined : [...plan.traffic].map((k) => {
+    const [x, y] = k.split(",");
+    return { x: +x, y: +y };
+  }).filter((p) => away(p) >= 10 && away(p) <= 18);
+  const pos = square ?? street?.[Math.floor(random(seed, id, "dog-walk") * street.length)];
+  if (!pos) return undefined;
+  return { pos: nearby(plan, seed, `${id}-dog`, pos), activity: "visit", label: "Walking the dog",
+    toward: square ? "the square" : "the end of the street", minutes: 20, part: "evening" };
+}

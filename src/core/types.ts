@@ -648,6 +648,8 @@ export type PlayerCommand =
       target: string;
       action:
         | "talk"
+        /** Keeping your own house: serve a caller, draw at the bar, see to the pot, count the till. */
+        | "host"
         /** Whatever a way into a cave, sewer or mine offers, or a thing inside one: go in, climb, take, read. */
         | "complex"
         /** A ladder or hatch aboard ship, the rail, or the way ashore. */
@@ -898,6 +900,8 @@ export type Snapshot = {
   /** The account of the day just slept on. */
   evening?: Evening;
   /** The day's work places and people, fixed at its first command. */
+  /** The player's own inn or taproom today: who is in it and what they want. */
+  house?: import("./hosting").House;
   workday?: { day: number; field?: import("./work-places").FieldPass; patch?: string; patchChoices?: { card: string; ids: string[] }; places: Record<string, { pos: Position; label: string; patient?: string; crop?: string; board?: string } | null> };
   /** Everything the player has made by hand, with what they said they were doing. */
   made?: { item: ItemId; clock: number; said: string }[];
@@ -985,6 +989,8 @@ export type Affordance = {
   command: PlayerCommand;
   enabled: boolean;
   reason?: string;
+  /** The player walks to the target first, then runs the command. */
+  approach?: boolean;
 };
 export type Inspection = {
   sprite?: string;

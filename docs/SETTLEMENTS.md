@@ -401,6 +401,21 @@ counter on the left.
   at once; anything else the graph cannot do falls back to the boxed cell search
   in `leg`. The routes depend only on the plan and the resident, so they come
   out the same whoever asks first. `npm run bench:routines` measures this.
+- **Privies, slops and dogs.** A resident's first stop out of the house is the
+  nearest privy prop within 12 cells, where they are out of sight for a few
+  minutes, and again at six in the evening (`relief` in `world/v3/routines.ts`).
+  A city with no privy near gives about one in three of its people the slops
+  to tip in the gutter at dawn until 1880, or, in East Asia, the night-soil
+  pail to set out for the collector until 1955. From 1900 a city dog's owner
+  walks it to the nearest square in the evening (`dogWalk`).
+- **The square at dusk.** Southern Europe from 1500 and Latin America from
+  1600 have an open evening venue, the square (`venue.passeggiata`,
+  `venue.paseo` in `content/venues/table.ts`), weighted to draw most people
+  of every rank in towns of ten buildings or more.
+- **Callers.** A map with a named place past one of its borders gets a visitor
+  or two calling on family at a house, and from 1850 in a city, commuters who
+  come in by the road at seven, are inside a workplace till about four, and
+  go home the way they came (`callers` in `world/v3/wayfarers.ts`).
 - **Street trades.** Cities, ports and, now and then, villages get the day's
   street trades from `src/content/street-trades.ts` (lamplighters, watchmen,
   grinders, water and licorice sellers, goldfish, tofu, muffins, criers,

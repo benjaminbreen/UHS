@@ -50,7 +50,9 @@ Review sheet: `npm run capture:characters -- cyclists`.
 ## Riding
 
 - `E`/`F` beside a machine gets on; the alternate verb gets off. Beside a rack
-  it is locked there.
+  it is locked there. Selecting a machine shows what kind it is and offers
+  "Ride it" (and "Buy it" at a shop); from a distance the player walks over
+  first.
 - Holding a direction builds speed toward the kind's cruise; `Shift` sprints
   (or opens the throttle). Tapping `Shift` in rhythm is the same cadence burst
   as spurring a horse and costs breath on a pedal machine.

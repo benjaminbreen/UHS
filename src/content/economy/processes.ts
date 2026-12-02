@@ -214,7 +214,9 @@ export type Process = {
   skill?: SkillId;
   wiki?: string[];
   paid?: Recipe["paid"];
+  rate: number;
   boss?: string;
+  hosts?: Recipe["hosts"];
   rises: number;
   bench?: string[];
   steps: Step[];
@@ -263,7 +265,7 @@ export function processFor(kit: Livelihood, revision = 0, season: SeasonId = "sp
       ...(i && !dockPorter && !today?.terminal && !(today?.employer === "hospital" && kit.activity === "Tending the sick") && (hunting || !st.card && !gathersPlants(kit)) ? { card: hunting ? `hunt-${i + 1}` : `${family}-${i + 1}` } : {}),
     }));
   return {
-    family, ...processFamilies[family], title: day?.title, skill: hunting ? "hunting" : recipe?.skill, wiki: recipe?.wiki, paid: recipe?.paid, boss: recipe?.boss, rises: recipe?.rises ?? 6, bench: recipe?.bench,
+    family, ...processFamilies[family], title: day?.title, skill: hunting ? "hunting" : recipe?.skill, wiki: recipe?.wiki, paid: recipe?.paid, rate: recipe?.rate ?? 1, boss: recipe?.boss, hosts: recipe?.hosts, rises: recipe?.rises ?? 6, bench: recipe?.bench,
     steps, stages: steps.map((s) => s.name),
     stations:recipe?.stations ?? stations, makes: goodsOf(kit, revision), indoors: indoors.has(kit.activity),
   };

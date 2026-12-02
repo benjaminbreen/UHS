@@ -744,6 +744,7 @@ export const playerCommandSchema = z.discriminatedUnion("type", [
         "guide-plough",
         "yoke",
         "use-prop",
+        "host",
         "participate",
         "capture",
         "herd",
@@ -1046,6 +1047,7 @@ export const snapshotSchema = z.object({
     })
     .strict()
     .optional(),
+  house: z.custom<import("../core/hosting").House>((v) => typeof v === "object" && v !== null).optional(),
   workday: z
     .object({
       patch: z.string().optional(),

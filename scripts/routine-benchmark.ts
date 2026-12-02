@@ -28,7 +28,8 @@ const unboxed = flags.includes("--unboxed");
 const real = new URL("../src/core/routing.ts", import.meta.url).href;
 const wrapper =
   "data:text/javascript," +
-  encodeURIComponent(`import { route as real } from ${JSON.stringify(real + "?real")};
+  encodeURIComponent(`export * from ${JSON.stringify(real + "?real")};
+import { route as real } from ${JSON.stringify(real + "?real")};
 const s = globalThis.__routeBench, unboxed = ${unboxed};
 export function route(start, goal, cost, options = {}) {
   const t = performance.now(), r = real(start, goal, cost, options);

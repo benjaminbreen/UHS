@@ -19,6 +19,9 @@ import { resolveSetting, settingFor } from "../src/content/geography/resolve";
 import { places } from "../src/content/geography/places";
 import { createSettingSession, Runtime, WORK_STAGE_MS } from "../src/runtime/session";
 import { sexOf } from "../src/core/brief";
+import { reckoning, reputeAfter, travellers } from "../src/core/hosting";
+import { houseKinds } from "../src/content/economy/houses";
+import { wayfarersAt } from "../src/content/wayfarers";
 
 const village = (): Household[] => {
   const h = (id: string, x: number, makes: string[], buys: [string, string][]) => ({
@@ -1079,3 +1082,88 @@ it("has the keeper settle a quarrel between two households and tell the town", (
   expect(s.actors.find((a: any) => a.id === by.members[0]).word[0]).toMatchObject({ about: against.members[0], conduct: true });
   expect(worstGrievance(s, s.player.householdId)).toBeUndefined();
 });
+
+it("pays a trade by its rate against a labourer's day", () => {
+  const rate = (id: string) => processFor(commonLivelihoods.find((k) => k.id === id)!)!.rate;
+  expect(rate("apprentice")).toBeLessThan(rate("porter"));
+  expect(rate("porter")).toBeLessThan(rate("carter"));
+  expect(rate("quarryman")).toBe(1);
+  expect(rate("carter")).toBeLessThan(rate("scribe"));
+});
+
+it("draws a house its travellers by day and settles a tab by how they were kept", () => {
+  const setting = resolveSetting("Innkeeper in Canterbury 1380", "inn1");
+  if ("error" in setting) throw Error(setting.error);
+  const kinds = wayfarersAt(setting.setting);
+  const day = (n: number, busy = 1) => travellers("inn", "h1", n, kinds, busy);
+  expect(day(3)).toEqual(day(3));
+  expect(Object.keys(day(3))).not.toEqual(Object.keys(day(4)));
+  const many = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => Object.values(day(n, 1.4)));
+  for (const callers of many) {
+    expect(callers.length).toBeGreaterThanOrEqual(2);
+    // Some trade before the evening on every day.
+    expect(callers.some((c) => (c.from / 3600) % 24 < 15)).toBe(true);
+  }
+  expect(new Set(many.map((c) => c.length)).size).toBeGreaterThan(1);
+  expect(many.flat().some((c) => c.quirk)).toBe(true);
+  const kept = { from: 0, until: 1, next: 0, tab: 2, had: 2, mood: 0 };
+  expect(reckoning({ ...kept, mood: 2 })).toBeGreaterThan(2);
+  expect(reckoning({ ...kept, mood: -2 })).toBeLessThan(2);
+  expect(reckoning({ ...kept, quirk: "generous" })).toBe(4);
+  // A day of people sent away, a filthy floor and a dear board costs the house its name.
+  const fair = { repute: 0.5, served: 10, lost: 0, dirt: 0, price: 0 as const };
+  expect(reputeAfter(fair)).toBeGreaterThan(0.5);
+  expect(reputeAfter({ ...fair, served: 2, lost: 8, dirt: 8, price: 1 })).toBeLessThan(0.45);
+  expect(Object.keys(houseKinds)).toContain(recipeFor({ id: "bartender", activity: "Keeping the house" } as never)!.hosts);
+});
+
+it("keeps an inn: people ask, the keeper draws and serves, and the till is counted at closing", () => {
+  const resolved = resolveSetting("Innkeeper in Canterbury 1380", "inn1");
+  if ("error" in resolved) throw Error(resolved.error);
+  const e = createSettingSession(resolved.setting, "inn1"), s = e.state;
+  const home = s.households!.find((h) => h.members.includes("player"))!.residence!;
+  const room = e.interiorOf(home)!;
+  let n = 0;
+  const act = (command: Parameters<typeof e.act>[0]["command"]) => e.act({ actionId: `inn${n++}`, expectedRevision: s.revision, command });
+  const beside = (id: string) => {
+    const at = (s.actors.find((a) => a.id === id) ?? s.objects.find((o) => o.id === id))!.pos;
+    const [x, y] = [...room.walk].map((k) => k.split(",").map(Number)).filter(([x, y]) => x !== at.x || y !== at.y)
+      .sort((a, b) => Math.hypot(a[0] - at.x, a[1] - at.y) - Math.hypot(b[0] - at.x, b[1] - at.y))[0];
+    s.player.pos = { x, y, space: home };
+  };
+  const host = (id: string) => {
+    beside(id);
+    const a = e.inspect(id, true)?.affordances.find((a) => a.command.type === "interact" && a.command.action === "host" && a.enabled);
+    return a && act(a.command).status === "completed" ? a.label : undefined;
+  };
+  s.player.pos = { ...room.entry, space: home };
+  expect(e.workPlan()?.steps.map((st) => st.name)).toEqual(["keep"]);
+  const bar = s.objects.find((o) => o.pos.space === home && o.prop === "room-casks")!;
+  const did: string[] = [];
+  let walked = 0;
+  // Morning: the floor swept and the board chalked dear before anyone comes.
+  act({ type: "wait", seconds: 600 });
+  did.push(host(s.objects.find((o) => o.pos.space === home && o.prop === "room-broom")!.id) ?? "");
+  expect(s.house!.dirt).toBe(0);
+  did.push(host(`${home}-work`) ?? "");
+  expect(s.house!.price).toBe(1);
+  for (let i = 0; i < 1500 && !s.house?.closed; i++) {
+    // Short steps while someone is on their way in, to catch them on their feet.
+    const coming = Object.values(s.house!.callers).some((c) => c.walk || (!c.seen && Math.abs(c.from - s.clock) < 240));
+    act({ type: "wait", seconds: coming ? 20 : (s.clock / 3600) % 24 < 16 ? 600 : 120 });
+    const view = e.workPlan()!.house!;
+    walked += Object.values(s.house!.callers).filter((c) => c.walk).length;
+    if (view.wants.some((w) => w.kind === "bar") && view.tray.length === 0) did.push(host(bar.id) ?? "");
+    for (const w of e.workPlan()!.house!.wants) did.push(host(w.id) ?? "");
+    if ((s.clock / 3600) % 24 >= 22) did.push(host(`${home}-work`) ?? "");
+  }
+  expect(did[0]).toBe("Sweep the floor");
+  expect(did[1]).toMatch(/^Chalk the board dear/);
+  expect(walked).toBeGreaterThan(0);
+  expect(did.some((l) => l.startsWith("Draw "))).toBe(true);
+  expect(did.some((l) => l.startsWith("Serve "))).toBe(true);
+  expect(s.house!.closed).toBe(true);
+  expect(s.house!.served).toBeGreaterThan(3);
+  expect(s.today?.made.coin ?? 0).toBeGreaterThan(0);
+  expect(s.economy!.work!.done).toBe(true);
+}, 120000);

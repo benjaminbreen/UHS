@@ -83,6 +83,7 @@ export function wayfarerDay(
     for (let d = day - 4; d <= day; d++)
       for (let n = 0; n < 2; n++)
         out.push(...(trip(world, seed, setting, context, ways, d, n, day, kit) ?? []));
+  out.push(...callers(world, seed, setting, ways, day));
   return [...stalls, ...out];
 }
 
@@ -426,6 +427,56 @@ function across(world: WorldModel, from: Point, to: Point) {
     { maxNodes: 4000, minCost: 1 },
   );
   return result.status === "found" ? [from, ...result.path] : undefined;
+}
+
+/** People from a named place over the border who have business at a door
+ * here: kin come to visit, and from the railway age people who come in to
+ * work and go home at dusk. They walk in by the road, go in, and leave the
+ * way they came. */
+function callers(world: WorldModel, seed: string, setting: NonNullable<Pack["setting"]>, ways: Way[], day: number): Passing[] {
+  const town = setting.settlement === "city" || setting.settlement === "port";
+  if (!world.settlements.length || ways.length < 2) return [];
+  const named = ways.filter((w) => w.name && w.settlement && w.settlement !== "none");
+  if (!named.length) return [];
+  const step = (at: Point) => [at, { x: at.x, y: at.y + 1 }].find((p) => !world.blocked(p.x, p.y, "outside"));
+  const doors = (access: "household" | "public") => world.places
+    .filter((p) => p.access === access && !p.claim?.startsWith("yard-"))
+    .map((p) => step(p.entrance)).filter((p): p is Point => !!p);
+  const homes = doors("household"), works = doors("public");
+  const commute = setting.year >= 1850 && town && works.length;
+  const plans = [
+    ...Array.from({ length: town ? 2 : 1 }, (_, k) => ({ k: `kin-${k}`, to: homes, work: false })),
+    ...Array.from({ length: commute ? 3 : 0 }, (_, k) => ({ k: `work-${k}`, to: works, work: true })),
+  ];
+  const out: Passing[] = [];
+  for (const { k, to, work } of plans) {
+    const r = (...key: (string | number)[]) => random(seed, "callers", day, k, ...key);
+    if (!to.length || r("comes") > (work ? 0.8 : 0.5)) continue;
+    const from = named[Math.floor(r("from") * named.length)];
+    const through = road(world, from, ways.find((w) => w !== from)!) ?? joined(from, ways.find((w) => w !== from)!);
+    const door = to[Math.floor(r("door") * to.length)];
+    let near = 0;
+    through.forEach((p, i) => { if (dist(p, door) < dist(through[near], door)) near = i; });
+    if (dist(through[near], door) > 40) continue;
+    const last = across(world, through[near], door);
+    if (!last) continue;
+    const there = [...through.slice(0, near), ...last];
+    const back = [...there].reverse();
+    const year = setting.year;
+    const dress = work ? (year >= 1900 && r("desk") < 0.5 ? "office-worker" : r("desk") < 0.3 ? "clerk" : "factory-hand") : "traveler";
+    const label = work ? `Coming in from ${from.name} to work` : `Come from ${from.name} to see family`;
+    const stay = work ? 510 + r("late") * 30 : 90 + r("long") * 150;
+    const start = day * DAY_MINUTES + Math.round((work ? 6.6 + r("arrive") * 0.8 : 9 + r("arrive") * 4) * 60);
+    const itinerary = journey([
+      { path: there, label, stop: { activity: "rest", label: work ? "At work" : "Visiting family", minutes: Math.round(stay) } },
+      { path: back, label: `Going home to ${from.name}` },
+    ], start, PACE);
+    const done = itinerary.segments[itinerary.segments.length - 1].from;
+    const sex = r("sex") < (work && year < 1900 ? 0.3 : 0.5) ? "female" : "male";
+    const actor = person(seed, setting, `wayfarer-${day}-${k}`, dress, undefined, sex, 18 + Math.floor(r("age") * 45), there[0], (start + done + 10) * 60);
+    out.push({ actor, itinerary });
+  }
+  return out;
 }
 
 const STEP = 3;

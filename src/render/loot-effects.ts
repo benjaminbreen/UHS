@@ -11,6 +11,7 @@ const REST_MS = 380;
 const PULL_MS = 240;
 /** Glyphs past the ten digits: a plus. */
 const PLUS = 0b000010111010000;
+const MINUS = 0b000000111000000;
 
 type View = {
   entityAt: (id: string) => Phaser.GameObjects.Image | undefined;
@@ -49,6 +50,26 @@ export class LootEffects {
       this.piece(at, piece.item, piece.label, angle, i);
     });
     if (shown.length) this.sparkle(at.x, at.y - 10, 0xfff4b8, 6, 10);
+  }
+
+  /** Whatever an ordinary action put in the pack: popped out of the thing it
+   * came from, or straight onto the player when it came from nowhere in
+   * particular. What it cost rises off the player in a duller colour. */
+  gain(from: { x: number; y: number } | undefined, gained: { item: string; n: number }[], spent: { item: string; n: number }[]) {
+    const player = this.view.entityAt("player");
+    if (!player) return;
+    if (from && Math.hypot(from.x - player.x, from.y - player.y) > 12) this.spill(from, gained);
+    else
+      gained.forEach(({ item, n }, i) =>
+        this.scene.time.delayedCall(i * 140, () => {
+          const p = this.view.entityAt("player");
+          if (p) this.collected(p.x, p.y - 14, item, n);
+        }));
+    spent.forEach(({ item, n }, i) =>
+      this.scene.time.delayedCall(i * 140 + (gained.length ? 260 : 0), () => {
+        const p = this.view.entityAt("player");
+        if (p) this.label(p.x, p.y - 20, n, item, true);
+      }));
   }
 
   private texture(item: string) {
@@ -218,19 +239,19 @@ export class LootEffects {
   }
 
   /** "+N" beside a small copy of the icon, rising off the player. */
-  private label(x: number, y: number, n: number, item: string) {
+  private label(x: number, y: number, n: number, item: string, spent = false) {
     const px = 1;
-    const text = `+${n}`;
+    const text = `${spent ? "-" : "+"}${n}`;
     const g = this.scene.add.graphics().setDepth(y + 4800);
     const glyph = (ch: string) =>
-      ch === "+" ? PLUS : (DIGITS[Number(ch)] ?? 0);
+      ch === "+" ? PLUS : ch === "-" ? MINUS : (DIGITS[Number(ch)] ?? 0);
     const width = text.length * 4 - 1;
     const icon = this.scene.add
       .image(-width / 2 - 5, 2, this.texture(item))
       .setScale(8 / GARMENT_ICON);
     for (const [pass, color] of [
       [1, 0x1a1410],
-      [0, 0xfff4d0],
+      [0, spent ? 0xe0a890 : 0xfff4d0],
     ] as const)
       [...text].forEach((ch, i) => {
         const bits = glyph(ch);

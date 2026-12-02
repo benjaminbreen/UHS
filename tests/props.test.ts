@@ -1077,6 +1077,11 @@ it("supports indoor fires with cooking, shuttered windows, spinning craft wheels
   // 4. Bed lets player lie down under the covers (indoorUse role === "bed").
   const bed = addProp("test-bed", "room-bed", false);
   expect(e.inspect(bed.id)!.affordances.map((a) => a.label)).toEqual(expect.arrayContaining(["Lie down", "Sleep until morning"]));
+  // From across the room the panel still offers it, as a walk over.
+  const beside = e.state.player.pos;
+  e.state.player.pos = { ...beside, x: beside.x + 4 };
+  expect(e.focus(bed.id)!.affordances.find((a) => a.label === "Lie down")).toMatchObject({ enabled: true, approach: true });
+  e.state.player.pos = beside;
   expect(interaction(e, bed, "attend").status).toBe("completed");
   expect(e.indoorUse("player", e.state.player.pos)?.role).toBe("bed");
   expect(e.state.player.seated?.on).toBe(bed.id);

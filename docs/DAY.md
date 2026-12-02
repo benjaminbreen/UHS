@@ -42,6 +42,73 @@ In mainland Southeast Asian rice basins from 1200 onward, a rice holding with a 
 
 European pony carts can appear from 1100 through 1924. Where a pony or buffalo cart can reach a grain holding, its lane joins the farm to the market. The carter loads up to twelve measures of surplus grain on a working trip, leaving a week’s grain per household member at home. Delivery transfers the load to a local household, with bakers preferred. Their grain is available for bread or household consumption. Inspect a stopped cart’s driver to take the reins, load at the farm, drive the lane, and unload at market. On a carter’s hauling day the three Work steps use the same cart and stocks. Carts without a reachable grain holding still run their ordinary routes.
 
+## Keeping a house
+
+Some trades have no steps. Their recipe names a kind of house in `hosts`
+(`src/content/economy/houses.ts`) and the day is whoever comes in and what
+they ask for. The rules are in `src/core/hosting.ts`; the engine only lends it
+the room through `HouseHost`. Nothing in it asks a question: the keeper
+decides by what they fetch, clean, buy and charge.
+
+Two kinds exist. An innkeeper or publican keeps a `taproom`: their own house,
+with its prices, cask, larder, till and name to mind. A bartender or waiter
+gives `service` in a house that is not theirs: the same callers and the same
+serving, for a wage and whatever people leave over their tabs.
+
+- **Who comes.** Travellers drawn each day from the place's wayfarers, in
+  three swells (first light, midday, dusk), more on a market day, in rain, in
+  a city and at a house that is well spoken of. One day in five a party
+  arrives together. The neighbours who fill any taproom in the evening come
+  in one by one and stay for different lengths of time. Everyone walks in
+  from the door to a seat and out again when they have paid. Nobody is
+  simulated while the keeper is out.
+- **What they ask for.** Dishes off the house's own menu (`menuFor`). A drink
+  or cold food comes from the bar, a hot dish from the pot, and after dark a
+  traveller staying the night asks for a place to sleep. A bubble over their
+  head shows which, and reddens once they have grumbled.
+- **Serving.** F at the casks draws what is being asked for, up to four in
+  hand. F at the fire puts the pot on (two measures from the larder or the
+  keeper's hands and one of water; forty minutes; eight bowls) and later
+  ladles from it. Meat, fish, eggs, herbs or salt make a good pot, which sells
+  for a quarter more. F beside a caller serves them or shows them where to
+  sleep.
+- **Waiting.** A caller grumbles after half an hour and gives up after an
+  hour, sooner in a cold room with no fire. Someone kept waiting twice leaves
+  and pays short; someone served quickly tips.
+- **Chores.** Each is a prop and none is required. The floor gets dirtier
+  with every arrival, faster in rain, and a filthy floor sours people as they
+  sit down; the broom clears it. A bed a lodger has left is unmade until the
+  keeper shakes out the bedding, and an unmade bed lets for half. The pot
+  needs water carried in. The work panel lists what wants doing.
+- **The keeper's levers** (their own house only). At the work station before
+  closing time the board can be chalked cheap, fair or dear: dear takes more
+  on every cup, slows the drinking and costs the house its name. Before noon
+  the cask can be watered for ten more measures; some drinkers notice.
+- **The cask and the larder.** A house that brews fills its cask overnight
+  and each measure drawn costs its grain at today's price. A house that does
+  not buys a barrel from the drayman, who calls in the morning when the cask
+  is low. Other mornings a seller comes to the door (`hawkers`) with fish,
+  meat, eggs, grain, herbs or salt for less than the market asks. What the
+  purse cannot cover goes on account until the till is counted.
+- **Things that happen** (`HouseKind.events`), at most once a day each: the
+  inspector of measures (`inspectorFor`: an ale-conner, a muhtasib, a market
+  warden) wants a cup and fines watered drink or a dear board; two people
+  who have had enough strong drink square up, and the keeper has eight
+  minutes to step between them or lose both unpaid; the dice come out and a
+  table stays late; a rat gets at the larder unless there is a cat. About a
+  third of travellers have a quirk of their own: a singer with no money, one
+  with news of tomorrow, one who pays double, one who leaves something
+  behind, one who makes for the door unpaid, one who is hard to please.
+- **Closing.** From four hours before the house shuts, F at the work station
+  ends the day. Everyone still in pays and goes; lodgers stay till morning.
+  An owner keeps the till less what was drawn and bought. The day's served
+  and unserved, the floor and the board move how the house is spoken of
+  (`reputeAfter`), which sets how many come tomorrow.
+
+To give another trade this day, name a kind in its recipe's `hosts`; it needs
+a house whose interior program is `serve` or `inn` and a menu for its bar. A
+new kind of house is a row in `houseKinds` with the events it can have.
+
 ## Work: recipes and family steps
 
 Each kind of work has a **recipe** (`Recipe` in `recipes.ts`): three steps,
@@ -58,6 +125,12 @@ and chimney sweep, have theirs in `street-recipes.ts` and `cards/street.ts`. Off
 their supervisor (a recipe's `boss` names who pays, where it is not the
 local foreman). Scholars and scribes keep the
 older day of writing for whoever needs it.
+
+A recipe's `paid` says how the day turns into coin: a wage (3), takings (2,
+plus the goods made) or a client's fee (2 to 5, more from a richer house).
+Its `rate` scales that base against a labourer's 1: an apprentice 0.3, a
+porter 0.7, a smith or merchant 1.5, a scribe or advocate 2. Each level in the
+trade's skill adds 5%. The day's cards then add or take whole coins.
 
 A trade with no recipe falls back to its **process family** (`processFor` in
 `processes.ts`): tend, gather, transform, carry or serve, each with three

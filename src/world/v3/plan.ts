@@ -6909,12 +6909,13 @@ export function planSettlement(
       ...(pinnedForm ? { form: pinnedForm } : {}),
     } satisfies FaunaGroup);
   }
-  // Most places have a dog or two about, whatever else they keep: lying by a
+  // Most places have dogs about, whatever else they keep: lying by a
   // door, or a pair of them together.
   if (dog) {
     let dogs = 0;
     for (const owner of owners) {
-      if (dogs >= 2) break;
+      // About one household in ten keeps one; a city's worth would crowd the fauna sim.
+      if (dogs >= Math.min(12, Math.max(2, Math.round(owners.length / 10)))) break;
       if (owner === "player" || random(seed, owner, "dog") > 0.35) continue;
       const yard = plan.slots.get(owner)?.yard.at(-1);
       if (!yard) continue;

@@ -70,6 +70,7 @@ import type {
   ToolEffect,
   SwingEffect,
   ThrowEffect,
+  GainEffect,
   ShoveEffect,
 } from "../render/tool-effects";
 import { allowedHeights, type BodyRecord, type CharacterAppearance } from "../core/character";
@@ -78,7 +79,8 @@ import { heldObject, nearbyProp } from "../core/props";
 import { withProps } from "../content/props/place";
 import { amountIn } from "../content/economy/money";
 import { propDefs } from "../content/props/catalog";
-import { Engine } from "../core/engine";
+import { Engine, nearestCell } from "../core/engine";
+import { doorApproach } from "../core/doors";
 import { caveMouthsNear } from "../core/cave";
 import {
   axeWork,
@@ -609,6 +611,9 @@ export class Runtime {
   };
   /** The last thrown prop's flight, read once by serial. */
   throwEffect?: ThrowEffect;
+  /** What the last action put in or took out of the player's pack, and the
+   * object it was done to, for the scene to show. Read once by serial. */
+  gainEffect?: GainEffect;
   /** The last shove, or the last one that came to nothing. */
   shoveEffect?: ShoveEffect;
   /** A tree's hidden find knocked loose, read once by serial. */
@@ -934,6 +939,7 @@ export class Runtime {
         pay: "pay",
         work: workPose ?? "work",
         "use-prop": usePose ?? "give",
+        host: "give",
         participate: command.type === "interact" && command.target.endsWith("/meal") ? "give" : undefined,
         cook: "work-stir",
         // A knife in hand makes it close, careful work.
@@ -951,6 +957,9 @@ export class Runtime {
         drink: "drink",
         trade: "trade",
         deal: "trade",
+        pay: "trade",
+        give: "use",
+        store: "drop",
         use: "use",
         rest: "rest",
         talk: "talk",
@@ -1053,7 +1062,7 @@ export class Runtime {
             : actor,
         ),
       },
-      selection: this.selected ? this.engine.inspect(this.selected) : undefined,
+      selection: this.selected ? this.engine.focus(this.selected) : undefined,
       // Drives the C prompt. Recomputed per view so it follows the player.
       climbable: this.engine.climbable(),
       // A wall walk is not a perch, but it offers the same way back down.
@@ -1315,7 +1324,11 @@ export class Runtime {
       if (result?.status === "rejected") this.finish(result.reason ?? "You can go no further.");
       else if (step.end) this.stop();
     } else if ("done" in step) {
-      const plan = this.autopilot!.plan;
+      const plan = this.autopilot!.plan, arrive = this.arrival;
+      if (arrive && step.done.startsWith("You reach")) {
+        this.stop(false);
+        return arrive();
+      }
       this.finish(step.done);
       // Arriving at someone the sick card sent you to asks it again.
       if (plan.kind === "seek" && this.engine.state.care) {
@@ -1497,6 +1510,7 @@ export class Runtime {
   private async workStage(request: CommandRequest) {
     const engine = this.engine;
     const work = this.work = { clock: engine.state.clock };
+    const pack = { ...engine.state.player.inventory }, mark = this.characterSerial;
     try {
       this.emit(false);
       const result = await engine.actSliced(request, async () => {
@@ -1507,6 +1521,7 @@ export class Runtime {
       this.work = undefined;
       this.syncAmbient();
       this.animateCommand(request.command, result.status !== "rejected");
+      if (result.status === "completed") this.showGains(request.command, pack, mark);
       if (result.status === "rejected" && this.autopilot) this.finish(result.reason ?? "You can go no further.");
       this.completeDispatch(request.command, result);
     } catch (error) {
@@ -1609,8 +1624,10 @@ export class Runtime {
       : undefined;
     const wasOpen = !!door?.open;
     const unset = !player.injury?.set;
+    const pack = { ...player.inventory }, mark = this.characterSerial;
     const result = this.engine.act(request);
     this.animateCommand(command, result.status !== "rejected", previousProp, previousPlant);
+    if (result.status === "completed") this.showGains(command, pack, mark);
     const audio = gameAudio();
     if (result.status === "rejected" && result.reason?.startsWith("Not with "))
       void audio?.sound(() => bodily.wince(voiceOf(player)), "wince", 0, 6000);
@@ -2110,7 +2127,7 @@ export class Runtime {
         : undefined;
     let primary: Verb | undefined;
     const nearbyWork = this.engine.workHere();
-    const here = held || item ? (nearbyWork?.command.action === "fieldwork" || nearbyWork?.command.action === "gather-work") && !held ? nearbyWork : undefined : nearbyWork;
+    const here = held || item ? (nearbyWork?.command.action === "fieldwork" || nearbyWork?.command.action === "gather-work" || nearbyWork?.command.action === "host") && !held ? nearbyWork : undefined : nearbyWork;
     const work = here ? { ...here, enabled: true } : held || item ? undefined : this.engine.state.objects
       .filter((o) => distance(o.pos, p.pos) < 1.6)
       .flatMap((o) => this.engine.inspect(o.id)?.affordances ?? [])
@@ -2174,7 +2191,7 @@ export class Runtime {
     else if (tiller && tiller.command.type==="interact" && !(here && !p.afloat && p.origin?.livelihood==="porter"))primary={kind:"use",label:tiller.label,command:tiller.command};
     else if (train) primary = { kind: "board", label: `Board the ${train.label} train` };
     // At the day's place F does the day's work; whoever is there is still on Enter.
-    else if (here?.command.action === "fieldwork" || here?.command.action === "gather-work") primary = {kind:"use", label:here.label, command:here.command};
+    else if (here?.command.action === "fieldwork" || here?.command.action === "gather-work" || here?.command.action === "host") primary = {kind:"use", label:here.label, command:here.command};
     else if (this.engine.state.workday?.field && !held && this.engine.workPlan()?.field?.here)
       primary = {kind:"use", label:"Walk to the next patch"};
     else if (farm) primary = farm;
@@ -2329,7 +2346,8 @@ export class Runtime {
       const ride: Verb = { kind: "use", label: cycle.down ? `Pick up ${cycle.label}` : `Ride ${cycle.label}`, command: { type: "interact", action: "mount-cycle", target: cycle.target } };
       if (price) alternate = { kind: "use", label: `Buy ${cycle.label} (${price})`, command: { type: "interact", action: "buy-cycle", target: cycle.target } };
       if (primary?.kind === "strike" && !primary.command) primary = ride;
-      else if (!price && (!alternate || alternate.kind === "talk" || alternate.kind === "look")) alternate = ride;
+      // A machine at your elbow is more likely wanted than the roof behind it.
+      else if (!price && (!alternate || alternate.kind === "talk" || alternate.kind === "look" || alternate.kind === "climb")) alternate = ride;
     }
     if (mountVerb && (!alternate || alternate.kind === "talk" || alternate.kind === "look" || alternate.kind === "set-down" || alternate.kind === "pickup")) alternate = mountVerb;
     const stablekeeper = !mountVerb && !fighting && !descend && !p.afloat && p.pos.space === "outside" ? this.engine.nearbyStablekeeper() : undefined;
@@ -2820,10 +2838,21 @@ export class Runtime {
     this.emit();
     return false;
   }
-  approach(id: string) {
+  /** Walks up to a thing. With `arrive`, does it there: the focus panel's
+   * actions that only need the player nearer. */
+  approach(id: string, arrive?: () => void) {
     this.flushAmbient();
     const target = this.engine.inspect(id);
     if (!target) return;
+    if (arrive) {
+      const s = this.engine.state;
+      const object = s.objects.find((o) => o.id === id);
+      const place = !object && this.engine.world.places.find((pl) => pl.id === id);
+      const to = object ? nearestCell(object, s.player.pos) : place ? { ...doorApproach(place), space: "outside" } : target.pos;
+      this.setOff({ kind: "go", to, label: `the ${target.name.toLowerCase()}`, field: true });
+      this.arrival = arrive;
+      return void this.emit();
+    }
     const p = this.engine.state.player.pos;
     const candidates = [];
     for (let dy = -2; dy <= 2; dy++)
@@ -2857,7 +2886,8 @@ export class Runtime {
       this.notice = "There is no privy nearby.";
       return void this.emit();
     }
-    this.setOff({ kind: "go", to: privy.pos, label: `the ${privy.name.toLowerCase()}`, field: true, use: privy.id });
+    this.setOff({ kind: "go", to: privy.pos, label: `the ${privy.name.toLowerCase()}`, field: true });
+    this.arrival = () => this.command({ type: "interact", target: privy.id, action: "use-prop" });
   }
   startFollow(id: string) {
     this.flushAmbient();
@@ -3027,7 +3057,10 @@ export class Runtime {
     }
     if (!this.route.length && !this.follow && !this.autopilot) this.stop();
   }
+  /** What to do on reaching the end of a `go` errand. */
+  private arrival?: () => void;
   stop(emit = true) {
+    this.arrival = undefined;
     this.route = [];
     this.follow = undefined;
     this.autopilot = undefined;
@@ -3160,6 +3193,38 @@ export class Runtime {
       "Your journey continues from this point. The imported recording is unchanged.";
     this.onChange?.();
     this.emit();
+  }
+  private showGains(command: PlayerCommand, pack: Partial<Record<string, number>>, mark: number) {
+    // Moving things between hand, body and pack is not gaining them, and eating has its own show.
+    if (["hold", "stow", "wear", "remove", "drop", "use"].includes(command.type)) return;
+    const shown: Record<string, number> = {};
+    const fresh = <T extends { serial: number }>(e: T | undefined) => (e && e.serial > mark ? e : undefined);
+    const loot = [
+      ...(fresh(this.swingEffect)?.hits ?? []).flatMap((h) => h.loot ?? []),
+      ...(fresh(this.throwEffect)?.hit.loot ?? []),
+      ...(fresh(this.heaveEffect)?.loot ?? []),
+      ...(fresh(this.treeFindEffect)?.loot ?? []),
+    ];
+    for (const { item, n } of loot) shown[item] = (shown[item] ?? 0) + n;
+    const now = this.engine.state.player.inventory;
+    const gained: { item: string; n: number }[] = [], spent: { item: string; n: number }[] = [];
+    for (const item of new Set([...Object.keys(pack), ...Object.keys(now)])) {
+      const d = (now[item] ?? 0) - (pack[item] ?? 0);
+      if (d > 0 && d > (shown[item] ?? 0)) gained.push({ item, n: d - (shown[item] ?? 0) });
+      else if (d < 0) spent.push({ item, n: -d });
+    }
+    const id = "target" in command && typeof command.target === "string" ? command.target : undefined;
+    const object = id ? this.engine.state.objects.find((o) => o.id === id) : undefined;
+    const source = object ?? (id ? this.engine.state.actors.find((a) => a.id === id) : undefined);
+    const touched = command.type === "interact" && object && !object.carriedBy && object.pos.space === this.engine.state.player.pos.space ? object.id : undefined;
+    if (!gained.length && !spent.length && !touched) return;
+    this.gainEffect = {
+      serial: ++this.characterSerial,
+      from: source && source.pos.space === this.engine.state.player.pos.space ? { x: source.pos.x, y: source.pos.y } : undefined,
+      touched,
+      gained: gained.sort((a, b) => b.n - a.n).slice(0, 3),
+      spent: spent.sort((a, b) => b.n - a.n).slice(0, 2),
+    };
   }
   /** The action's sound, told what was handled, eaten or paid where it matters. */
   private confirm(command: PlayerCommand, event: EventId) {

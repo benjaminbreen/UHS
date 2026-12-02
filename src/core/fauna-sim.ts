@@ -86,6 +86,8 @@ const NEIGHBOURS: readonly Point[] = [
   { x: 1, y: -1 },
   { x: -1, y: -1 },
 ];
+/** Two hours outside a tavern or a church, then home. */
+const DOOR_WAIT = 7200;
 const TICK = 6;
 /** How far a hunter looks for prey, as a multiple of its alert radius. */
 const HUNT_RADIUS = 2.5;
@@ -1866,7 +1868,22 @@ export function advanceFauna(
       g.state = want;
       g.target = want === "chase" || want === "wander" ? { x: heel.x, y: heel.y, space: "outside" } : undefined;
       g.nextDecisionAt = clock + TICK;
+      g.waiting = { x: heel.x, y: heel.y, since: clock };
+    } else if (g.waiting && !master && !quarry && g.state !== "flee" && clock - g.waiting.since < DOOR_WAIT) {
+      // Its owner went in somewhere: it lies by the door until they come out.
+      const by: Position = { x: g.waiting.x, y: g.waiting.y, space: "outside" };
+      if (hyp(g.pos, by) > 1.5) {
+        if (g.state !== "wander") g.since = clock;
+        g.state = "wander";
+        g.target = by;
+      } else if (g.target) {
+        g.state = "idle";
+        g.since = clock;
+        g.target = undefined;
+      }
+      g.nextDecisionAt = clock + TICK;
     } else if (g.speciesId === "dog" && !g.hound && g.owner && !quarry && !g.target && g.state !== "flee" && hyp(g.pos, g.home) > g.homeRadius + 2) {
+      g.waiting = undefined;
       g.state = "wander";
       g.target = { ...g.home };
       g.since = clock;

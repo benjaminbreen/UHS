@@ -11,7 +11,7 @@ import type { HouseholdCondition } from "../../core/household";
 import { lifeAimOf } from "../../core/life-aim";
 import { carryKit } from "../../content/economy/carrying";
 import { commutes, isVisitor, railDay } from "./rail-travellers";
-import { bindWorkStations, dayStations, livelihoodOf, placeFor } from "./routines";
+import { bindWorkStations, dayStations, dogWalk, livelihoodOf, placeFor, relief } from "./routines";
 import { kinGraves } from "../../core/graves";
 import { adjacentTerrain } from "../travel/terrain-preview";
 import { waterDepthAt, MAX_WADING_DEPTH, QUAY_APRON } from "../../core/water-field";
@@ -3149,6 +3149,8 @@ export function createSettlementWorld(
   /** Where the walking residents are counted from once the player has left
    * home: re-ranked each time they have come this far, so the high street
    * they walk to is as busy as the one they started in. */
+  // Prop placement and newly active settlements add objects; the count says when.
+  let furnitureCells: { count: number; cells: Set<string> } | undefined;
   let focus: Point | undefined;
   const FOCUS_STEP = 24;
   /** Out of the window but still on their way: they finish the walk home. */
@@ -3331,13 +3333,20 @@ export function createSettlementWorld(
       once = [...stations.filter((s) => s.part), ...once];
       stations = stations.filter((s) => !s.part);
       stations = bindWorkStations(plan, id, self, stations, world, today);
+      const morning = relief(plan, seed, id, world);
+      if (morning) {
+        stations = [morning, ...stations];
+        if (morning.activity === "rest") once.push({ ...morning, part: "evening" });
+      }
+      const walk = dogWalk(plan, seed, id, pack);
+      if (walk) once.push(walk);
       once = bindWorkStations(plan, id, self, once, world, today);
     }
     if (stations && site && stations.length > 1) {
       // Buildings and terrain are in world.blocked; the furniture the plan puts
       // in a yard is not, and a routine that walked through a loom would be
       // worse than one that goes round it.
-      const furniture = new Set(
+      if (furnitureCells?.count !== world.initialObjects.length) furnitureCells = { count: world.initialObjects.length, cells: new Set(
         world.initialObjects
           .filter(
             (o) =>
@@ -3347,7 +3356,8 @@ export function createSettlementWorld(
                 o.kind === "fire"),
           )
           .map((o) => cellKey(o.pos.x, o.pos.y)),
-      );
+      ) };
+      const furniture = furnitureCells.cells;
       let failed = false;
       const leg = (from: Point, to: Point) => {
         if (from.x === to.x && from.y === to.y) return [];

@@ -127,7 +127,10 @@ import { biting, collectDried, cureFish, trophyFish, fishItemId, fishOf, catchFa
 import { dangerOf, gameOf, GIVE_UP_HOURS, huntFate, huntWeapon, huntWords, keepsTraps } from "../content/economy/hunting";
 import { itineraryAt, type Itinerary, DAY_MINUTES } from "./itinerary";
 import { goalDone, heldCount, pickGoals } from "./goals";
-import { calendarOf, commissionFor } from "./agenda";
+import { calendarOf, commissionFor, marketDay } from "./agenda";
+import { fareOf, houseAction, houseMarks, houseNext, houseTick, houseView, settle as settleHouse, type HouseHost, type Hosting } from "./hosting";
+import { houseKinds } from "../content/economy/houses";
+import { wayfarersAt } from "../content/wayfarers";
 import { advanceLifeAim, ensureLifeAim } from "./life-aim";
 import { stanceOf } from "../content/plots/stance";
 import { endPlot, plotKnown, plotLine, plotTemplate, startPlot, stepPlot, syncPlotAim, type PlotCard, type PlotState } from "./plot";
@@ -207,7 +210,7 @@ import { smokingFrom } from "../content/characters/smoking";
 import { capabilitiesFor, matchesCharacterScope } from "../content/characters/resolve";
 import { amountIn, moneyFor } from "../content/economy/money";
 import { coinsFor, menuFor, type Dish } from "../content/economy/menus";
-import { CYCLE_SPECS, cycleLabel } from "./cycles";
+import { CYCLE_SPECS, cycleDescription, cycleLabel } from "./cycles";
 import { openGameFor, tableGames } from "../content/games";
 import { venueOfClaim } from "../content/venues";
 import { beastOf } from "../content/economy/carrying";
@@ -469,7 +472,7 @@ const covers = (o: WorldObject, x: number, y: number) => {
     ? Math.abs(o.pos.x - x) <= span[0] && Math.abs(o.pos.y - y) <= span[1]
     : o.pos.x === x && o.pos.y === y;
 };
-const nearestCell = (o: WorldObject, at: Position): Position =>
+export const nearestCell = (o: WorldObject, at: Position): Position =>
   o.size
     ? {
         x: Math.max(o.pos.x, Math.min(o.pos.x + o.size[0] - 1, at.x)),
@@ -977,7 +980,7 @@ export class Engine {
   private workAt(o: WorldObject, close: boolean, t = this.trade()): Affordance[] {
     if (!t) return [];
     const { process, stage } = t;
-    if (this.placeStep(t)) return [];
+    if (this.placeStep(t) || this.hosting(t)) return [];
     const clientStore = process.steps[stage]?.client ? this.client(t)?.storeId : undefined;
     // The bench in your own house, or a tool or hearth that is no one else's.
     // The store is not a forge: work with no tool here goes to the house.
@@ -1059,10 +1062,11 @@ export class Engine {
       boss: t.process.paid === "wage" ? t.process.boss ?? bossTitle(this.world.pack.setting) : undefined,
       hours: t.process.steps.map((st) => st.hours ?? t.process.hours / t.process.stages.length),
       deadline: this.state.plot && !this.state.plot.ended ? this.state.plot.deadline : undefined,
-      expect: t.process.paid === "wage" || t.process.paid === "takings"
-        ? Math.max(0, (t.process.paid === "wage" ? 3 : 2) + (work?.quality ?? 0) + (work?.pay ?? 0)) : undefined,
+      expect: this.hosting(t) ? undefined : t.process.paid === "wage" || t.process.paid === "takings"
+        ? Math.max(0, Math.round((t.process.paid === "wage" ? 3 : 2) * this.payRate(t)) + (work?.quality ?? 0) + (work?.pay ?? 0)) : undefined,
       skill: t.process.skill,
       wiki: t.process.wiki,
+      house: this.houseView(),
     };
     const ps = this.placeStep(t);
     // Out on the water is reached by the boat, from the water's edge.
@@ -1095,6 +1099,140 @@ export class Engine {
       side: this.sideJob(),
       ...today,
     };
+  }
+  /** The player's own serving house, or the one they work in, where the
+   * trade's day is whoever comes in (`src/core/hosting.ts`). */
+  private hosting(t = this.trade()): Hosting | undefined {
+    const setting = this.world.pack.setting, kind = t?.process.hosts && houseKinds[t.process.hosts];
+    if (!t || !kind || !setting) return;
+    const space = [t.household.residence, this.world.activitySites?.("player")?.employment?.id]
+      .find((id) => id && ["serve", "inn"].includes(this.interiorOf(id)?.params.program ?? ""));
+    const room = space && this.interiorOf(space);
+    const menu = room && menuFor(setting, room.params.styles.bar ?? served({ id: "pub" }, setting)[0]);
+    if (!space || !room || !menu) return;
+    return { household: t.household, space, room, menu, fare: fareOf(menu), kind, here: this.state.player.pos.space === space,
+      owner: t.process.paid === "takings", working: t.stage < t.process.stages.length };
+  }
+  private houseWalks = new Map<string, { seat?: Position; to?: Position; direction?: Actor["direction"]; use?: ReturnType<Engine["indoorUses"]["get"]>; steps: number }>();
+  /** One step across the room; false once there, or once the way has stayed shut for a few steps. */
+  private houseStep(a: Actor, w: { steps: number }, to: Position) {
+    if (a.pos.x === to.x && a.pos.y === to.y) return false;
+    const { x, y } = a.pos;
+    this.stepToward(a, to);
+    w.steps = a.pos.x === x && a.pos.y === y ? w.steps + 1 : 0;
+    return w.steps < 8;
+  }
+  private hostFor?: { space: string; host: HouseHost };
+  /** What the house module needs of the engine, for the house `h`. */
+  private houseHost(h: Hosting): HouseHost {
+    if (this.hostFor?.space === h.space) return this.hostFor.host;
+    const setting = this.world.pack.setting!, engine = this;
+    const sky = (clock: number) => weatherAt(skySeed(this.state.manifest), setting.climate ?? "temperate", setting.season ?? "spring", clock);
+    const door = { ...h.room.entry, space: h.space };
+    const kinds = wayfarersAt(setting);
+    const host: HouseHost = {
+      get state() { return engine.state; },
+      setting,
+      event: (text, kind, at) => this.event(text, kind, at),
+      say: (who, text) => this.signal({ kind: "say", who, text }),
+      cue: (id, kind, at) => this.cue(id, kind, at),
+      actor: (id) => this.actorsById?.get(id) ?? this.state.actors.find((a) => a.id === id),
+      regard: (a, delta) => this.regard(a, delta),
+      grantXp: (skill, n) => this.grantXp(skill, n),
+      skill: (skill) => this.skillLevel(skill),
+      advance: (seconds) => this.advance(seconds),
+      face: (a) => this.faceEachOther(a),
+      arrive: (a) => {
+        if (a.pos.space !== h.space) return false;
+        let w = this.houseWalks.get(a.id);
+        if (!w) {
+          // The room has seated them already: keep the seat and start them at the door.
+          // A seat is a piece of furniture: walk to the floor beside it.
+          const seat = { ...a.pos }, beside = [[0, 0], [0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]
+            .map(([x, y]) => ({ ...seat, x: seat.x + x, y: seat.y + y })).find((p) => !this.blocked(p.x, p.y, p.space));
+          w = { seat, to: beside ?? seat, direction: a.direction, use: this.indoorUses.get(a.id), steps: 0 };
+          this.houseWalks.set(a.id, w);
+          this.indoorUses.delete(a.id);
+          this.moveActor(a, { ...door });
+          return false;
+        }
+        const seat = w.seat!, to = w.to!;
+        if (this.houseStep(a, w, to)) return false;
+        this.moveActor(a, seat);
+        a.direction = w.direction!;
+        if (w.use) this.indoorUses.set(a.id, w.use);
+        this.houseWalks.delete(a.id);
+        return true;
+      },
+      depart: (a) => {
+        const w = this.houseWalks.get(a.id) ?? { steps: 0 };
+        this.houseWalks.set(a.id, w);
+        this.indoorUses.delete(a.id);
+        if (a.pos.space === h.space && Math.max(Math.abs(a.pos.x - door.x), Math.abs(a.pos.y - door.y)) > 1 && this.houseStep(a, w, door)) return false;
+        this.houseWalks.delete(a.id);
+        return true;
+      },
+      place: (a, label) => {
+        this.moveActor(a, this.indoorSpot(a, h.space, label, Object.keys(this.state.house?.callers ?? {}).indexOf(a.id)));
+        return this.indoorUse(a.id, a.pos)?.role === "bed";
+      },
+      stand: (a, at) => {
+        this.indoorUses.delete(a.id);
+        this.moveActor(a, { ...at, space: h.space });
+      },
+      refresh: () => {
+        this.staffed = undefined;
+        this.regulars = undefined;
+      },
+      regulars: () => (this.regularsAt(), this.regulars?.raw ?? []),
+      worth: (item) => (this.item(item) ? this.value(item) : 0),
+      itemName: (item) => this.item(item)?.name,
+      money: (coins) => {
+        const written = Math.round(coins * h.menu.coin * 100) / 100;
+        if (h.menu.money) return written > 0 ? h.menu.money(written) : undefined;
+        return coins < 1 ? undefined : amountIn(setting, Math.round(coins), this.coined());
+      },
+      cold: (clock) => sky(clock).tempC < 8,
+      wet: (clock) => sky(clock).rain > 0.25,
+      market: (clock) => !!marketDay(setting, clock),
+      wayfarers: () => kinds,
+      brews: () => !!h.household.makes?.includes("drink"),
+      sound: (kind) => void (this.lastRoomSound = kind),
+    };
+    this.hostFor = { space: h.space, host };
+    return host;
+  }
+  private houseMinute?: number;
+  private keeps?: { day: number; hosts: boolean };
+  private tickHouse() {
+    // Asked once a day: most players keep no house, and the trade is not cheap to work out.
+    const today = Math.floor(this.state.clock / 86400);
+    if (this.keeps?.day !== today) this.keeps = { day: today, hosts: !!this.trade()?.process.hosts };
+    const h = this.keeps.hosts ? this.hosting() : undefined;
+    if (h) this.houseMinute = houseTick(this.houseHost(h), h, this.houseMinute);
+  }
+  private houseCell = (o: WorldObject) => nearestCell(o, this.state.player.pos);
+  private hostAction(target: string) {
+    const h = this.state.house && this.hosting();
+    return h ? houseAction(this.houseHost(h), h, target, this.houseCell) : undefined;
+  }
+  /** The nearest thing the keeper can do from where they stand. */
+  private hostHere() {
+    const h = this.state.house && this.hosting(), next = h && houseNext(this.houseHost(h), h, this.houseCell, true);
+    return next && { label: next.label, command: { type: "interact" as const, target: next.id, action: "host" as const } };
+  }
+  /** What the keeper should see to next and where, for the autopilot. */
+  hostNext() {
+    const h = this.state.house && this.hosting();
+    return h ? houseNext(this.houseHost(h), h, this.houseCell) : undefined;
+  }
+  houseMarks() {
+    const h = this.state.house && this.state.player.pos.space === this.state.house.space ? this.hosting() : undefined;
+    return h ? houseMarks(this.houseHost(h)) : [];
+  }
+  private houseView() {
+    const h = this.state.house && this.hosting();
+    return h ? houseView(this.houseHost(h), h) : undefined;
   }
   private holdings = new Map<string, ReturnType<typeof fieldParcels>>();
   private farmParcels(h: Household) {
@@ -1539,6 +1677,7 @@ export class Engine {
   workHere() {
     if (tunnelRun(this.state)?.peril || tunnelRun(this.state)?.trapped) return;
     const t = this.trade(), ps = this.placeStep(t);
+    if (this.hosting(t)) return this.hostHere();
     const p = this.state.player.pos;
     if (ps && (ps.step.name==="lift-load" || ps.step.name==="stack-load")) {
       const dock=this.world.anchorage?.();
@@ -2547,15 +2686,23 @@ export class Engine {
     const skill = process.skill ?? workSkill[process.family];
     const craft = skill === "crafting" ? 1 + this.skillLevel("crafting") * PER_LEVEL.craftingYield : 1;
     const physicalCatch = work?.catch !== undefined && this.object(household.storeId+"-counter")?.prop==="fishCounter";
-    const made: Record<string, number> = physicalCatch ? {} : process.steps.at(-1)?.name==="stack-load" ? {coin:1} : gathersPlants(kit) ? {} : kit.activity === "Looking for game" ? this.settleHunt(t) : process.paid === "wage" ? this.takings(3, (amount) => this.mineWords(t).mine ? `At the office window the pay clerk counts out ${amount} for your ${work?.tubs ?? "day's"} ${work?.tubs ? `${this.mineWords(t).tub}s` : "work"}.` : `The ${process.boss ?? bossTitle(this.world.pack.setting)} pays you ${amount}.`)
+    const made: Record<string, number> = physicalCatch ? {} : process.steps.at(-1)?.name==="stack-load" ? {coin:1} : gathersPlants(kit) ? {} : kit.activity === "Looking for game" ? this.settleHunt(t) : process.paid === "wage" ? this.takings(3 * this.payRate(t), (amount) => this.mineWords(t).mine ? `At the office window the pay clerk counts out ${amount} for your ${work?.tubs ?? "day's"} ${work?.tubs ? `${this.mineWords(t).tub}s` : "work"}.` : `The ${process.boss ?? bossTitle(this.world.pack.setting)} pays you ${amount}.`)
       : process.paid === "fee" ? this.pay(t, this.patientHousehold(t))
       : process.steps.some((st) => st.client) ? this.pay(t)
       : this.farming(t) ? this.settleHarvest(t)
       : dayOfWork(s.economy, household, craft * (1 + 0.25 * (work?.quality ?? 0)) * (work?.catch ?? 1) * (1 - this.catchOwed()));
+    const shift = process.hosts && process.paid === "wage" && s.house?.closed ? this.hosting(t) : undefined, tips = shift && settleHouse(this.houseHost(shift), shift);
+    if (tips?.coins) {
+      s.player.inventory.coin = (s.player.inventory.coin ?? 0) + tips.coins;
+      made.coin = (made.coin ?? 0) + tips.coins;
+      this.event(tips.line!);
+    }
     if (physicalCatch) this.event("You bring your basket to the sorting trays. Keep the fish, sell them at the counter, or take them to the curing shed.");
     else if (work?.catch !== undefined) Object.assign(made, this.settleCatch(t));
     if (process.paid === "takings") {
-      const coin = this.takings(2, (amount) => `You took ${amount} over the day.`);
+      const kept = process.hosts && s.house?.closed ? this.hosting(t) : undefined, due = kept && settleHouse(this.houseHost(kept), kept);
+      if (due?.line) this.event(due.line);
+      const coin = due ? (due.coins ? this.takings(due.coins, (amount) => `That leaves you ${amount}.`) : {}) : this.takings(2 * this.payRate(t), (amount) => `You took ${amount} over the day.`);
       for (const [g, n] of Object.entries(dayOfWork(s.economy, household, craft * (1 + 0.25 * (work?.quality ?? 0))))) made[g] = n;
       Object.assign(made, coin);
     }
@@ -2683,10 +2830,14 @@ export class Engine {
     const s = this.state, setting = this.world.pack.setting;
     const work = s.economy?.work;
     if (!setting || !capabilitiesFor(setting).has("coinage") || !this.item("coin")) return {};
-    const n = Math.max(0, base + (work?.quality ?? 0) + (work?.pay ?? 0));
+    const n = Math.max(0, Math.round(base) + (work?.quality ?? 0) + (work?.pay ?? 0));
     s.player.inventory.coin = (s.player.inventory.coin ?? 0) + n;
     this.event(say(amountIn(setting, n, true)));
     return n ? { coin: n } : {};
+  }
+  /** The trade's pay against a labourer's, rising with the player's skill in it. */
+  private payRate(t: NonNullable<ReturnType<Engine["trade"]>>) {
+    return t.process.rate * (1 + PER_LEVEL.tradePay * (t.process.skill ? this.skillLevel(t.process.skill) : 0));
   }
   /** The household of whoever the day's sick call was to. */
   private patientHousehold(t: NonNullable<ReturnType<Engine["trade"]>>) {
@@ -2705,7 +2856,7 @@ export class Engine {
     const setting = this.world.pack.setting;
     if (setting && capabilitiesFor(setting).has("coinage") && this.item("coin")) {
       // A labourer's day, a few small coins; a better-off client pays a little more.
-      const n = Math.max(0, 2 + Math.floor(this.rng("wage") * 2) + Math.round((client?.fortune ?? 0.5) * 2) + bonus);
+      const n = Math.max(0, Math.round((2 + Math.floor(this.rng("wage") * 2) + Math.round((client?.fortune ?? 0.5) * 2)) * this.payRate(t)) + bonus);
       if (!n) return {};
       s.player.inventory.coin = (s.player.inventory.coin ?? 0) + n;
       this.event(`${name} pays you ${amountIn(setting, n, true)} for the work.`);
@@ -2719,7 +2870,7 @@ export class Engine {
       return {};
     }
     const [item, have] = kind;
-    const n = Math.min(have!, Math.max(0, 2 + Math.sign(bonus)));
+    const n = Math.min(have!, Math.max(0, Math.round(2 * this.payRate(t)) + Math.sign(bonus)));
     if (!n) return {};
     store.inventory![item] = have! - n;
     s.player.inventory[item] = (s.player.inventory[item] ?? 0) + n;
@@ -4320,6 +4471,10 @@ export class Engine {
       for (let i = 0; floor.stay && i < 2 + Math.floor(r("stay") * 3); i++)
         want.set(`staff-${space}-h${i}`, { work: "", doing: floor.stay === "home" ? "At home" : `Staying at ${name}` });
     }
+    if (s.house?.space === space)
+      for (const [id, c] of Object.entries(s.house.callers))
+        if (c.guest && c.seen) want.set(id, { work: c.guest.dress, role: c.guest.label, sex: c.guest.sex, age: c.guest.age,
+          doing: c.lodged && s.clock < c.until - 3600 ? "Sleeping" : `Stopping at ${this.world.place(space)?.name ?? "the house"}` });
     for (const a of s.actors.filter((a) => a.staff && !want.has(a.id))) this.folk.part(a.id);
     [...want].forEach(([id, w], index) => {
       const known = s.actors.find((a) => a.id === id);
@@ -8783,15 +8938,17 @@ export class Engine {
     this.event(row ? "You take an open place in the row and face the prayer niche." : a.spot ? "You take a seat and listen." : "You stand quietly and listen.");
   }
   /** The nearest prop within reach that can be used, and how. */
-  usable() {
+  /** The thing beside the player to use, or with `target` that one thing;
+   * `anywhere` asks as if the player stood beside it. */
+  usable(target?: string, anywhere = false) {
     const p = this.state.player;
     if (p.perch) return undefined;
     const chore = (o: WorldObject) => /^(collect|roost|milk|fodder)$/.test(useOf(propDefs[o.prop ?? ""]?.family)?.use ?? "");
     const object = this.state.objects
       .filter((o) => {
-        if (o.pos.space !== p.pos.space || o.carriedBy || o.broken || o.depleted) return false;
+        if ((target && o.id !== target) || o.pos.space !== p.pos.space || o.carriedBy || o.broken || o.depleted) return false;
         const at = nearestCell(o, p.pos);
-        return Math.max(Math.abs(at.x - p.pos.x), Math.abs(at.y - p.pos.y)) <= 1 &&
+        return (anywhere || Math.max(Math.abs(at.x - p.pos.x), Math.abs(at.y - p.pos.y)) <= 1) &&
           (!!useOf(propDefs[o.prop ?? ""]?.family) || this.attendable(o)) && !this.workAt(o, true).length;
       })
       // The stall or the nest box before the stool that stands beside it.
@@ -8804,7 +8961,7 @@ export class Engine {
       ? this.state.fauna?.find((g) => g.house === p.pos.space)?.shut ? "Let the hens out" : "Shut the hens in"
       : use && `${use.verb} the ${object.name.toLowerCase()}`;
     if (object && use && label) return { id: object.id, label, ...use };
-    if (p.pos.space !== "outside") {
+    if (p.pos.space !== "outside" && (!target || target.startsWith("room-seat:"))) {
       const room = this.interiorOf(p.pos.space);
       if (room) {
         const moved = this.movedFurnishings(room, p.pos.space);
@@ -8982,8 +9139,8 @@ export class Engine {
     }
     delete p.seated;
   }
-  private useProp() {
-    const u = this.usable();
+  private useProp(target?: string) {
+    const u = this.usable(target);
     if (!u) return;
     const p = this.state.player;
     if (u.id.startsWith("room-seat:")) {
@@ -9957,7 +10114,18 @@ export class Engine {
         n.set(g.speciesId, (n.get(g.speciesId) ?? 0) + g.members.length);
     return [...n].map(([species, k]) => ({ species, n: k }));
   }
-  inspect(id: string): Inspection | undefined {
+  /** The focus panel's view: an action that only needs the player nearer is
+   * offered anyway, marked to walk over first. */
+  focus(id: string): Inspection | undefined {
+    const seen = this.inspect(id);
+    if (!seen || seen.affordances.every((a) => a.enabled)) return seen;
+    const near = this.inspect(id, true)?.affordances;
+    if (near) seen.affordances = seen.affordances.map((a, i) =>
+      !a.enabled && near[i]?.enabled && near[i].label === a.label ? { ...near[i], approach: true } : a);
+    return seen;
+  }
+  /** `near` answers as if the player stood beside it. */
+  inspect(id: string, near = false): Inspection | undefined {
     if (isComplexId(id)) return complexInspect(this.complex, id);
     if (id.startsWith("ship-")) return shipInspect(this.ships, id);
     const coordinates = /^decor-(-?\d+)-(-?\d+)$/.exec(id);
@@ -10118,7 +10286,7 @@ export class Engine {
       (object?.carriedBy === "player" ? this.state.player.pos : object?.pos) ??
       (place ? { ...place.entrance, space: "outside" } : undefined);
     if (!pos || (!place && !this.visible(pos))) return;
-    const close = distance(this.state.player.pos, object?.size ? nearestCell(object, this.state.player.pos) : pos) <= 2.5;
+    const close = near || distance(this.state.player.pos, object?.size ? nearestCell(object, this.state.player.pos) : pos) <= 2.5;
     const affordances: Affordance[] = [];
     const add = (
       label: string,
@@ -10140,8 +10308,13 @@ export class Engine {
     ) => add(label, { type: "interact", target: id, action }, enabled, reason);
     const reachable = this.climbable();
     if (reachable?.id === id) interact("climb", `Climb ${reachable.label}`);
-    const use = this.usable();
-    if (use?.id === id) interact("use-prop", use.label);
+    const host = this.hostAction(id);
+    if (host) interact("host", host.label, host.enabled, host.reason);
+    const use = object && !object.carriedBy ? this.usable(id, near) : undefined;
+    if (use) {
+      const at = nearestCell(object!, this.state.player.pos);
+      interact("use-prop", use.label, near || Math.max(Math.abs(at.x - this.state.player.pos.x), Math.abs(at.y - this.state.player.pos.y)) <= 1, "Walk closer");
+    }
     if (actor && actor.pos.space === this.state.player.pos.space && actor.pos.space !== "outside" &&
       worshipAct(this.interiorOf(actor.pos.space)?.observance,actor.activity,this.state.clock)) {
       const join = this.worshipAction();
@@ -10333,7 +10506,7 @@ export class Engine {
           .filter(Boolean)
           .join(" "),
         affordances: [
-          ...affordances.filter(a => a.command.type === "interact" && a.command.action === "use-prop" && use?.use !== "attend"),
+          ...affordances.filter(a => a.command.type === "interact" && (a.command.action === "host" || a.command.action === "use-prop" && use?.use !== "attend")),
           ...propAffordances(this.state, object, close, def?.act ? roomPropVerb(object, def, this.interiorOf(object.pos.space), this.world.pack.year) : undefined),
           ...this.workAt(object, close),
           ...(this.state.households?.some(
@@ -10423,6 +10596,17 @@ export class Engine {
       interact("launch", "Take the boat out", this.atBoat(object) && !object.away && !p.afloat,
         object.away ? "It is out on the water" : p.afloat ? "You are already afloat" : "Walk down to the water's edge");
     }
+    if (object.cycle && !object.carriedBy) {
+      const p = this.state.player;
+      const why = p.riding ? "You are already riding." : object.pos.space !== p.pos.space ? "It is outside." : heldObject(this.state) ? "Put down what you are carrying first." : undefined;
+      const reach = near || Math.max(Math.abs(object.pos.x - p.pos.x), Math.abs(object.pos.y - p.pos.y)) <= 1;
+      const ride = (label: string, action: "mount-cycle" | "buy-cycle") =>
+        interact(action, label, !why && reach, why ?? "Walk closer");
+      ride(object.tipped ? "Pick it up and ride" : "Ride it", "mount-cycle");
+      const setting = this.world.pack.setting;
+      if (object.price && object.owner !== "player")
+        ride(`Buy it (${setting ? amountIn(setting, object.price, true) : `${object.price} coin`})`, "buy-cycle");
+    }
     if (object.kind === "well") interact("drink", "Drink and refill water");
     if (object.kind === "fire")
       interact("rest", "Warm yourself for 20 minutes");
@@ -10472,6 +10656,8 @@ export class Engine {
           ? `${object.description} ${object.inventory.cloth ? `${object.inventory.cloth} cloth bale${object.inventory.cloth===1 ? "" : "s"} aboard.` : "The hold is empty."}`
           : object.motor
           ? [object.description, object.inventory["steel-coil"] ? `The truck carries ${object.inventory["steel-coil"]} steel coil${object.inventory["steel-coil"]===1 ? "" : "s"}.` : object.inventory.grain ? `The truck carries ${object.inventory.grain} ${object.inventory.grain===1 ? "sack" : "sacks"} of grain.` : "The freight body is empty."].join(" ")
+          : object.cycle
+          ? [cycleDescription(object.cycle, object.tipped), this.belongsTo(object.owner)].filter(Boolean).join(" ")
           : object.description
           ? object.description
           : object.kind === "tree"
@@ -10495,7 +10681,7 @@ export class Engine {
       pos,
       claim: object.claim,
       affordances,
-      inventory: object.owner ? undefined : copy(object.inventory),
+      inventory: object.owner || object.cycle ? undefined : copy(object.inventory),
     };
   }
   act(request: CommandRequest): CommandResult {
@@ -10793,8 +10979,12 @@ export class Engine {
       return this.lightProblem(c.target);
     if (c.type === "interact" && c.action === "burn")
       return this.burnProblem(c.target);
+    if (c.type === "interact" && c.action === "host") {
+      const act = this.hostAction(c.target);
+      return act?.enabled ? undefined : act?.reason ?? "There is nothing to do for the house there.";
+    }
     if (c.type === "interact" && c.action === "use-prop")
-      return this.usable()?.id === c.target ? undefined : "There is nothing here to use.";
+      return this.usable(c.target)?.id === c.target ? undefined : "There is nothing here to use.";
     if (c.type === "interact" && c.action === "participate")
       return this.worshipAction()?.command.target === c.target ? undefined : "That activity is no longer within reach.";
     if (c.type === "interact" && c.action === "gather") {
@@ -14135,7 +14325,7 @@ export class Engine {
         break;
       }
       case "use-prop":
-        this.useProp();
+        this.useProp(c.target);
         break;
       case "participate":
         this.participate(c.target);
@@ -14188,6 +14378,9 @@ export class Engine {
         break;
       case "work":
         yield* this.doWork();
+        break;
+      case "host":
+        if (this.hostAction(c.target)?.run() === "close") yield* this.doWork(false, true);
         break;
       case "passage":
         if(o?.passage){
@@ -15444,7 +15637,7 @@ export class Engine {
     const a = this.state.actors.find((a) => a.id === id && a.kind === "human" && !a.dead), setting = this.world.pack.setting;
     if (!a || !setting || a.pos.space === "outside") return undefined;
     const room = this.interiorOf(a.pos.space), bar = room?.params.styles.bar ?? served({ id: "pub" }, setting)[0];
-    if (room?.params.program !== "serve" || (a.staff !== a.pos.space && this.shopKeeper(a.pos.space) !== a.id)) return undefined;
+    if (room?.params.program !== "serve" || this.state.house?.callers[a.id] || (a.staff !== a.pos.space && this.shopKeeper(a.pos.space) !== a.id)) return undefined;
     if (!this.counterOpen(a.pos.space, this.state.clock / 3600 % 24) || /sleep|^resting/i.test(a.activity)) return undefined;
     const menu = menuFor(setting, bar);
     return menu && { actor: a, menu };
@@ -15453,7 +15646,7 @@ export class Engine {
   private mindsCounter(a: Actor, space: string, label: string) {
     const hour = this.state.clock / 3600 % 24;
     if (this.world.place(space)?.owner === a.id && this.interiorOf(space)?.craft.length && label.toLowerCase() === livelihoodOf(this.world.pack,a)?.activity.toLowerCase()) return false;
-    return this.counterOpen(space, hour) && !/sleep|^resting|\bbed\b/i.test(label) && this.shopKeeper(space, a) === a.id;
+    return this.counterOpen(space, hour) && !/sleep|^resting|\bbed\b/i.test(label) && !this.laidUp(a.id) && this.shopKeeper(space, a) === a.id;
   }
   /** A shop's counter is kept 08:00 to 18:00; a serving room's while its regulars come in. */
   private counterOpen(space: string, hour: number) {
@@ -17245,7 +17438,7 @@ export class Engine {
       this.moveActor(a, copy(a.home));
     }
   }
-  private regulars?: { key: string; seated?: Map<string, { space: string; label: string; index: number }> };
+  private regulars?: { key: string; seated?: Map<string, { space: string; label: string; index: number }>; raw?: string[] };
   /** Who is in the communal room the player stands in, beyond those whose
    * day is simulated: grown neighbours off the routine budget, a fresh draw
    * each day and hour, enough to fill the room's share of seats. Only while
@@ -17318,6 +17511,15 @@ export class Engine {
         doing = /clerk|scribe|registrar/i.test(a.role) ? "Writing in the register" : "Waiting to be heard";
       seated.set(a.id, {space,label:doing,index});
     });
+    // In the player's own house the neighbours come in one by one and go when they have paid.
+    const house = this.state.house;
+    if (house?.space === space) {
+      this.regulars.raw = [...seated.keys()];
+      for (const id of this.regulars.raw) {
+        const c = house.callers[id];
+        if (!c || c.gone || c.from > this.state.clock) seated.delete(id);
+      }
+    }
     return seated;
   }
   /** Seconds from now until the next morning, for a night's sleep. */
@@ -17728,6 +17930,7 @@ export class Engine {
         } else delete player.drivingCart;
       }
       complexTime(this.complex, elapsed);
+      this.tickHouse();
       this.indoorStaff();
       this.tickPerformance();
       if (this.state.voyage) shipTime(this.ships);
