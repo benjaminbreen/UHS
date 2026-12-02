@@ -5,6 +5,7 @@ import { shopFor, shopKind } from "./shops";
 import { regionalHall } from "./civic";
 import { worksiteInterior } from "./worksites";
 import { interiorProfile, type InteriorProfile } from "./index";
+import type { RoomTemplate } from "./types";
 
 export type InteriorSite = {
   worshipSchool?: string;
@@ -232,11 +233,11 @@ export function publicInteriorFor(site: InteriorSite): InteriorProfile | undefin
     if (r.from !== undefined && site.year < r.from) continue;
     if (r.to !== undefined && site.year > r.to) continue;
     const found = interiorProfile(r.pick(site));
-    if (found?.uses?.includes(use)) return found.observance ? localWorship(found, use, site) : found;
+    if (found?.uses?.includes(use)) return found.observance ? localWorship(localProfile(found, use, site), use) : localProfile(found, use, site);
   }
   if (use.startsWith("religious.")) {
     const claimed = worship.find(p => p.uses?.includes(use));
-    if (claimed) return localWorship(claimed, use, site);
+    if (claimed) return localWorship(localProfile(claimed, use, site), use);
     const hall = meetingHall(site);
     return {...hall, label:"Gathering place", institution:"worship", styles:{}, furnish:[], regulars:{hours:[7,16],fill:.1},
       observance:{gathering:{label:"Gathering quietly",room:"entry"}, visit:{label:"Visiting the shrine",room:"entry"}}};
@@ -291,4 +292,26 @@ function formOf(frame: string, year: number) {
   if (/^(house-(round|rondavel|dome)|enkang-house)/.test(frame)) return "round-hut";
   if (/^house-mud/.test(frame) && year < -5000) return "catalhoyuk-house";
   if (/longhouse/.test(frame)) return year < 0 ? "lbk-longhouse" : "norse-longhouse";
+}
+
+/** A profile with the variants that fit this site applied, and its god named. */
+export function localProfile(profile: InteriorProfile, use: string, site: InteriorSite): InteriorProfile {
+  const { year, lon, lat } = site;
+  let p = profile;
+  const patch = <T extends { styles?: object; looks?: object[] }>(a: T, b: Partial<T>): T => ({
+    ...a, ...b, styles: { ...a.styles, ...b.styles },
+    ...(a.looks || b.looks ? { looks: (a.looks ?? b.looks)!.map((l, i) => ({ ...l, ...b.looks?.[i] })) } : {}),
+  });
+  for (const v of profile.variants ?? []) {
+    if ((v.from !== undefined && year < v.from) || (v.before !== undefined && year >= v.before) || (v.use && !v.use.test(use)) ||
+      (v.north !== undefined && lat <= v.north) || (v.school !== undefined && site.worshipSchool !== v.school)) continue;
+    p = patch(p, { ...v.set, looks: v.looks } as Partial<InteriorProfile>);
+    if (v.room) p = { ...p, rooms: p.rooms?.map((r) => (v.room![r.id] ? patch(r, v.room![r.id]) : r)) };
+  }
+  const gods = (p.dedications ?? []).filter((g) => (g.from ?? -1e9) <= year);
+  if (!gods.length) return p;
+  const near = gods.map((g) => ({ g, km: Math.min(Infinity, ...(g.at ?? []).map(([x, y]) => Math.hypot((x - lon) * 92, (y - lat) * 111))) })).sort((a, b) => a.km - b.km)[0];
+  const god = near.km < 120 ? near.g : gods[Math.abs(Math.round(lon * 7 + lat * 13)) % gods.length];
+  const name = god.before && year < god.before[0] ? god.before[1] : god.name, named = (s: string) => s.replace("{god}", name);
+  return { ...p, label: named(p.label), rooms: p.rooms?.map((r): RoomTemplate => ({ ...r, label: named(r.label), ...(r.role === "sanctum" ? { styles: { ...r.styles, ...god.styles } } : {}) })) };
 }

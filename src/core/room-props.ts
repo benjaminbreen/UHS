@@ -3,6 +3,7 @@ import type { PropAct, PropDef } from "../content/props/catalog";
 import { instrumentForProp, type InstrumentId } from "../audio/instruments";
 import type { Prop } from "../render/interiors/room";
 import type { InteriorLayout } from "../world/interior";
+import { INCENSE } from "../content/props/senses";
 import { random } from "./random";
 import type { Actor, Inventory, Place, Point, Position, WorldObject } from "./types";
 
@@ -80,7 +81,7 @@ export function initialRoomPropState(
   const dark = hour < 6 || hour >= 18 || room.params.windows === 0;
   const roll = random(seed, "room-init", key, q?.id ?? 0);
   // A temple's incense burns from morning to night, whatever the light.
-  if (key === "room-brazier" && q && room.plan.rooms[q.room ?? 0]?.styles.brazier === "stand") return { open: hour >= 6 && hour < 21 };
+  if (key === "room-brazier" && q && INCENSE.includes(room.plan.rooms[q.room ?? 0]?.styles.brazier ?? "")) return { open: hour >= 6 && hour < 21 };
   if (LIGHT_PROPS.has(key)) return { open: dark };
   if (FIRE_PROPS.has(key)) return { open: hour < 10 || hour >= 16 };
   if (key === "room-window") return { open: !hasShutters(room) || (hour >= 6 && hour < 19 && rain < 0.4) };

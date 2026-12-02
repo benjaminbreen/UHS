@@ -13,8 +13,12 @@ export type SenseContext = {
 
 const meal = (h: number) => (h >= 6 && h < 8) || (h >= 11 && h < 13) || (h >= 17 && h < 20);
 
+/** Brazier styles that burn incense rather than heat a room. */
+export const INCENSE = ["stand", "censer", "effigy"];
+
 function incense(c: SenseContext) {
   if (c.profile === "mesopotamian-temple") return "Smoke from the incense stands smells of cedar and juniper.";
+  if (c.style === "effigy") return "Copal smoke rises thick and resinous from the censers.";
   const t = c.tradition ?? "";
   if (/hindu/i.test(t)) return "Sandalwood and camphor smoke hang in the air.";
   if (/buddh/i.test(t)) return "Sandalwood incense drifts from the altar.";
@@ -23,14 +27,20 @@ function incense(c: SenseContext) {
 }
 
 const LINES: Record<string, (c: SenseContext) => string | undefined> = {
-  "room-brazier": (c) => !c.lit ? undefined : c.style === "stand" ? incense(c) : "The brazier gives off a dry heat and a faint smell of charcoal.",
+  "room-brazier": (c) => !c.lit ? undefined : INCENSE.includes(c.style ?? "") ? incense(c) : "The brazier gives off a dry heat and a faint smell of charcoal.",
   "room-hearth": (c) => !c.lit ? undefined : meal(c.hour) ? "Woodsmoke, and something cooking over the fire." : "The room smells of woodsmoke.",
   "room-firepit": (c) => !c.lit ? undefined : meal(c.hour) ? "Smoke from the fire pit carries the smell of something cooking." : "Smoke from the fire pit hangs under the roof.",
   "room-irori": (c) => c.lit ? "Smoke from the sunken hearth drifts up into the rafters." : undefined,
   "room-stove": (c) => c.lit ? "The stove ticks as it heats." : undefined,
   "room-range": (c) => c.lit && meal(c.hour) ? "Something is cooking on the range." : undefined,
   "room-tapers": (c) => c.lit ? "The candles give off a warm smell of wax." : undefined,
-  "room-offering": () => "The god's table smells of fresh bread and beer.",
+  "room-offering": (c) =>
+    c.style === "fruit" ? "The offering table smells of ripe fruit." :
+    c.style === "flowers" ? "Marigolds and jasmine on the offering tray scent the air." :
+    c.style === "libation" ? "The altar smells of spilt wine." :
+    c.style === "chicha" ?"The offering jar smells of sour maize beer." :
+    c.style === "kola" || c.style === "maize" || c.style === "spondylus" ? undefined :
+    "The god's table smells of fresh bread and beer.",
   "room-well": () => "Cool, damp air rises from the well.",
   "room-fountain": () => "Water splashes in the fountain.",
   "room-clock": () => "A clock ticks on the wall.",

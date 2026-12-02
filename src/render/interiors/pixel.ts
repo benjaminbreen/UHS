@@ -24,7 +24,18 @@ type Hit = { u: number; v: number; hits: number; seed: number; base: number };
 type Debris = { x: number; y: number; vx: number; vy: number; c: number; floor: number; rest: boolean };
 type Light = { x: number; y: number; c: number; rad: number; k: number; phase: number };
 // Lain on the floor: whoever crosses the room walks over these, never behind them.
-const LOW: Kind[] = ["rug", "cat", "clutter", "mat", "cushions", "ladder"];
+/** Statues by the room's votive style: the sprites, how many to a piece, and whether they share a shelf. */
+const VOTIVES: Record<string, [string[], number, boolean]> = {
+  saints: [["votive-saint"], 2, false],
+  icon: [["votive-icon"], 2, false],
+  arhat: [["votive-arhat"], 3, true],
+  egypt: [["votive-egypt"], 3, true],
+  kii: [["votive-kii"], 2, false],
+  carved: [["votive-carved"], 3, true],
+  gold: [["votive-gold"], 4, true],
+  terracotta: [["votive-terracotta"], 5, true],
+};
+const LOW: Kind[] =["rug", "cat", "clutter", "mat", "cushions", "ladder"];
 /** A standing piece's place in the cut-out sheet. */
 export type Cutout = { id: number; ax: number; ay: number; w: number; h: number };
 
@@ -1808,6 +1819,79 @@ export class PixelRoom {
     }
     this.zz.push({ x: hx + 3, y: hy - 13 });
   }
+  /** The day's offering for a god of another tradition, on its table or tray. */
+  private offering(style: string, cx: number, base: number) {
+    const { P } = this, W = P.wood;
+    const dot = (x: number, y: number, c: number, hi: number) => (this.r(x, y, 2, 2, c), this.s(x, y, hi));
+    if (style === "egypt") {
+      // A stone offering table heaped with loaves, a trussed duck and lettuces.
+      this.r(cx - 7, base - 6, 15, 6, (i, j) => (j === 0 ? P.stone[5] : j === 5 ? P.stone[1] : i === 0 ? P.stone[4] : P.stone[3]));
+      this.r(cx - 1, base - 3, 3, 2, P.stone[1]);
+      this.sprite("loaf", cx - 7, base - 10);
+      this.r(cx - 1, base - 11, 5, 4, (i, j) => (j === 0 ? 0xc8946a : i === 4 ? 0x7a4a2a : 0xa87048));
+      this.s(cx + 4, base - 11, 0x6a3a1a);
+      for (const [x, y] of [[cx + 5, base - 9], [cx + 3, base - 13]]) this.r(x, y, 3, 3, (i, j) => (i + j < 2 ? 0x6ab04a : 0x3a7a2a));
+      return;
+    }
+    const tray = style === "flowers" || style === "kola";
+    if (tray) this.r(cx - 7, base - 3, 15, 3, (i, j) => (j === 0 ? P.brass[5] : i === 0 || i === 14 ? P.brass[2] : P.brass[3]));
+    else if (style === "fruit") {
+      // A red lacquer table on short legs.
+      for (const lx of [cx - 6, cx + 5]) this.r(lx, base - 5, 2, 5, 0x5a1410);
+      this.r(cx - 7, base - 7, 15, 2, (_i, j) => (j ? 0x8a2018 : 0xb83a2a));
+    } else this.r(cx - 7, base - 5, 15, 5, (i, j) => (j === 0 ? P.stone[5] : j === 4 ? P.stone[1] : i === 0 ? P.stone[4] : P.stone[3]));
+    const top = base - (tray ? 3 : style === "fruit" ? 7 : 5);
+    switch (style) {
+      case "fruit":
+        // A stacked pyramid of oranges and peaches on a plate, and a cup of tea.
+        this.r(cx - 6, top - 1, 8, 1, 0xe0e0d8);
+        for (const [i, j] of [[0, 0], [2, 0], [4, 0], [1, 1], [3, 1], [2, 2]]) dot(cx - 5 + i, top - 3 - j * 2, (i + j) % 3 ? 0xe0801a : 0xe89a6a, 0xf8c060);
+        this.r(cx + 3, top - 3, 3, 3, (i) => (i ? 0xd0d0c8 : 0xf0f0e8));
+        return;
+      case "flowers":
+        // Marigold heads and jasmine strung in a garland, a small lamp burning.
+        for (let i = 0; i < 12; i++) this.s(cx - 6 + i, top - 1 - (i % 3 === 1 ? 1 : 0), [0xf0a020, 0xe06020, 0xf8f0e0][i % 3]);
+        for (const [x, y] of [[-5, -3], [-3, -4], [-1, -3], [1, -4]]) dot(cx + x, top + y, 0xe8901a, 0xf8c040);
+        this.r(cx + 4, top - 2, 3, 2, P.brass[4]);
+        this.g(cx + 5, top - 3, 0xffd060);
+        return;
+      case "maize":
+        // Ears of maize laid on the stone, husks still green.
+        for (let k = 0; k < 3; k++) {
+          const x = cx - 6 + k * 4;
+          this.r(x, top - 3, 4, 2, (i) => (i === 3 ? 0x5a8a3a : (i + k) % 2 ? 0xe8c040 : 0xd0a020));
+          this.s(x + 4, top - 2, 0x7aaa4a);
+        }
+        this.r(cx - 4, top - 5, 4, 2, (i) => (i === 3 ? 0x5a8a3a : i % 2 ? 0xc84a3a : 0x8a2a3a));
+        return;
+      case "spondylus":
+        // Red thorny-oyster shells, the most precious gift on the Andean coast.
+        for (const [x, y] of [[-6, -2], [-2, -3], [2, -2], [-4, -5]]) {
+          this.r(cx + x, top + y, 4, 2, (i) => (i === 0 ? 0xf0a080 : 0xd04a2a));
+          this.s(cx + x + 1, top + y - 1, 0xe86040);
+        }
+        return;
+      case "libation":
+        // A wine jug, a shallow bowl for pouring, and figs and cakes laid by.
+        this.vase(cx - 3, top, 9, (t) => 3 - Math.abs(t - 0.35) * 3 + (t > 0.8 ? 0.4 : 0), P.clay);
+        this.r(cx + 1, top - 1, 5, 1, P.brass[4]);
+        this.r(cx + 2, top - 2, 3, 1, P.brass[5]);
+        for (const [x, c] of [[5, 0x5a2a4a], [3, 0xc8a050]] as const) dot(cx + x - 1, top - 4, c, c === 0x5a2a4a ? 0x8a4a6a : 0xe8c880);
+        return;
+      case "chicha":
+        // A jar of maize beer and a cup poured out for the god.
+        this.vase(cx - 2, top, 9, (t) => 3.6 - Math.abs(t - 0.4) * 3 + (t > 0.85 ? 0.6 : 0), P.clay);
+        this.r(cx + 3, top - 4, 3, 4, (i) => (i ? 0x9a6a2a : 0xc8a050));
+        this.r(cx + 3, top - 4, 3, 1, 0xe0c890);
+        return;
+      case "kola":
+        // A carved wooden bowl of kola nuts beside a gourd of palm wine.
+        this.vase(cx - 2, top, 4, (t) => 4.5 - t * 1.5 - (t < 0.3 ? (0.3 - t) * 6 : 0), W, true);
+        for (const [x, c] of [[-4, 0xc06a5a], [-2, 0xe0c8a0], [0, 0xb05a4a]] as const) this.r(cx + x, top - 5, 2, 1, c);
+        this.vase(cx + 5, top, 7, (t) => 2.6 - Math.abs(t - 0.35) * 3.6 + (t > 0.7 ? 0.2 : 0), P.straw);
+        return;
+    }
+  }
   /** A sprite rocked to one side, or lying where it fell. */
   private fallen(name: string, x: number, y: number, q: Prop) {
     const rows = SPRITES[name], h = rows.length, P = this.P as unknown as Record<string, number[]>;
@@ -3357,6 +3441,50 @@ export class PixelRoom {
           }
           break;
         }
+        if (p.styles.brazier === "censer") {
+          // A bronze cauldron on three legs, a sheaf of incense sticks in its ash.
+          const B = P.brass;
+          for (const lx of [cx - 5, cx - 1, cx + 4]) this.r(lx, base - 3, 2, 3, (i) => B[i ? 1 : 3]);
+          this.vase(cx, base - 3, 8, (t) => 6 - t * 1.2 - (t < 0.25 ? (0.25 - t) * 8 : 0), B, false);
+          this.r(cx - 6, base - 12, 13, 2, (i, j) => (j ? B[2] : i === 0 || i === 12 ? B[3] : B[5]));
+          for (const ex of [cx - 7, cx + 7]) this.r(ex, base - 15, 1, 4, B[4]);
+          this.r(cx - 4, base - 12, 9, 1, 0x6a6058);
+          for (let k = 0; k < 5; k++) {
+            const sx = cx - 3 + k * 2 - (k > 2 ? 1 : 0), top = base - 19 - (k % 2) * 2;
+            this.r(sx, top, 1, base - 12 - top, 0x8a3a22);
+            if (q.on) this.g(sx, top, k % 2 ? 0xffa040 : 0xff7030);
+          }
+          if (q.on) this.smoke.push({ x: cx, y: base - 22 });
+          break;
+        }
+        if (p.styles.brazier === "effigy") {
+          // A Maya clay censer: a god's face on a tall hourglass stand, copal burning in its bowl.
+          const C = P.clay;
+          this.vase(cx, base, 20, (t) => 3.6 - Math.sin(t * Math.PI) * 1.4 + (t > 0.85 ? 1.4 : 0), C, false);
+          this.r(cx - 3, base - 15, 7, 7, (i, j) => (j === 0 ? C[5] : i === 0 || i === 6 ? C[2] : C[3]));
+          for (const ex of [cx - 2, cx + 2]) (this.s(ex, base - 13, 0xe8e0c8), this.s(ex, base - 12, 0x1a1008));
+          this.r(cx - 1, base - 10, 3, 1, 0xa83a22);
+          for (const ex of [cx - 5, cx + 5]) this.r(ex, base - 14, 1, 5, C[4]);
+          this.r(cx - 4, base - 21, 9, 2, (_i, j) => (j ? C[2] : q.on ? 0xffb040 : C[1]));
+          if (q.on) {
+            this.smoke.push({ x: cx, y: base - 23 });
+            this.lights.push({ x: cx, y: base - 22, c: 0xffa050, rad: 24, k: 0.6, phase: q.seed % 80 });
+          }
+          break;
+        }
+        if (p.styles.brazier === "tripod") {
+          // A tall bronze tripod with a fire bowl, as before a Greek or Roman altar.
+          const B = P.brass;
+          for (let j = 0; j < 18; j++) {
+            const spread = Math.round(j / 4);
+            this.s(cx - 1 - spread, base - j, B[3]);
+            this.s(cx + 1 + spread, base - j, B[2]);
+            this.s(cx, base - j, B[j % 6 === 0 ? 5 : 4]);
+          }
+          this.vase(cx, base - 18, 4, (t) => 3 + t * 3, B, true);
+          this.fire(cx, base - 22, 5, q.on, q.seed, 1);
+          break;
+        }
         for (const lx of [cx - 4, cx + 3]) this.r(lx, base - 8, 1, 8, P.brass[2]);
         this.vase(cx, base - 7, 5, (t) => 5 - (1 - t) * 1.5, P.brass, true);
         for (let i = -3; i <= 3; i++) (q.on ? this.g.bind(this) : this.s.bind(this))(cx + i, base - 11, q.on ? [0xffb040, 0xff6a20, 0xffd060][(i + 9) % 3] : P.iron[1]);
@@ -4099,7 +4227,18 @@ export class PixelRoom {
         this.effigy(p.styles.effigy ?? "", X + 8, Y + PD - 2);
         break;
       case "votive": {
-        const base = Y + PD - 3, Wl = P.wall;
+        const base = Y + PD - 3, Wl = P.wall, kit = VOTIVES[p.styles.votive ?? ""];
+        if (kit) {
+          // Statues on their own plinths, or a row of small figures along a shelf.
+          const [names, n, shelf] = kit, step = Math.floor((PW - 2) / n), lift = shelf ? 4 : 0;
+          if (shelf) this.r(X + 1, base - 4, PW - 2, 4, (i, j) => (j === 0 ? P.stone[4] : j === 3 ? P.stone[1] : i === 0 ? P.stone[3] : P.stone[2]));
+          for (let k = 0; k < n; k++) {
+            if (n > 2 && hash(k, 2, q.seed) < 0.1) continue;
+            const name = names[Math.floor(hash(k, 4, q.seed) * names.length)], rows = SPRITES[name];
+            this.sprite(name, X + 1 + k * step + ((step - rows[0].length) >> 1), base - lift - rows.length);
+          }
+          break;
+        }
         this.r(X + 1, base - 6, PW - 2, 6, (i, j) => (j === 0 ? Wl[5] : j === 5 ? Wl[1] : i === 0 ? Wl[4] : i === PW - 3 ? Wl[2] : Wl[3]));
         for (let k = 0; k < 4; k++) {
           const h = hash(k, 2, q.seed);
@@ -4119,8 +4258,12 @@ export class PixelRoom {
         break;
       }
       case "offering": {
+        const cx = X + 8, base = Y + PD - 3, Wl = P.wall, style = p.styles.offering;
+        if (style) {
+          this.offering(style, cx, base);
+          break;
+        }
         // Bread, dates and a jar of beer with its drinking straws, on a mudbrick table.
-        const cx = X + 8, base = Y + PD - 3, Wl = P.wall;
         this.r(cx - 6, base - 7, 13, 7, (i, j) => (j === 0 ? Wl[5] : j === 6 ? Wl[1] : i === 0 ? Wl[4] : i === 12 ? Wl[2] : Wl[3]));
         this.sprite("loaf", cx - 6, base - 11);
         for (const [dx, dy] of [[3, -8], [4, -9], [5, -8], [4, -8]]) this.s(cx + dx, base + dy, dx === 4 && dy === -9 ? 0x8a3a22 : 0x5a2216);
@@ -4128,9 +4271,11 @@ export class PixelRoom {
         for (let k = 0; k < 6; k++) (this.s(cx + 1 - (k >> 1), base - 13 - k, P.straw[4]), this.s(cx + 2 + (k >> 2), base - 13 - k, P.straw[3]));
         break;
       }
-      case "guardian":
-        this.sprite("guardian-lion", X + 2, Y + PD - 3 - SPRITES["guardian-lion"].length, {}, p.styles.guardian === "stone" ? { 6: "1", 7: "2", 8: "3", 9: "4", "+": "5" } : {});
+      case "guardian": {
+        const g = p.styles.guardian, name = g === "dvarapala" ? "guardian-dvarapala" : "guardian-lion";
+        this.sprite(name, X + 8 - (SPRITES[name][0].length >> 1), Y + PD - 3 - SPRITES[name].length, {}, g === "stone" || g === "shishi" ? { 6: "1", 7: "2", 8: "3", 9: "4", "+": "5" } : {});
         break;
+      }
       case "well": {
         // A round well-head of baked brick, its bucket on the rim.
         const cx = X + 8, base = Y + PD - 2, C = P.clay;

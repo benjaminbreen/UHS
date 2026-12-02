@@ -9,7 +9,8 @@
  *        npm run capture:interiors -- homes            (four European houses, every room)
  *        npm run capture:interiors -- storeys          (houses and an inn in buildings of one, two and three storeys)
  *        npm run capture:interiors -- outside          (houses and temples fitted to the sprite they stand in)
- *        npm run capture:interiors -- temples          (Mesopotamian and Hittite temples by period and city)
+ *        npm run capture:interiors -- temples          (a temple of each tradition, by period and city)
+ *        npm run capture:interiors -- bare             (prints how much floor each profile furnishes; draws the barest)
  *        npm run capture:interiors -- shops            (a shop of each kind, in a fitting house)
  *        npm run capture:interiors -- serving          (cafés, bars and diners, modern and period)
  *        npm run capture:interiors -- henhouse         (the henhouse in three regions; UHS_HOUR=21 for the roost)
@@ -26,7 +27,7 @@ await withPage({}, async (page) => {
   await page.goto(`${base}/interior-lab`);
   await page.waitForTimeout(1200);
   await page.evaluate("window.__name = (fn) => fn");
-  const sheets: { name: string; url: string }[] = await page.evaluate(
+  const sheets: { name: string; url: string; text?: string }[] = await page.evaluate(
     async ([asked, hour, statuses]) => {
       const ids = asked as string[];
       if (ids.includes("films")) {
@@ -239,7 +240,7 @@ await withPage({}, async (page) => {
       const { planBuilding } = await import("/src/render/interiors/building.ts" as string);
       const { PixelRoom } = await import("/src/render/interiors/pixel.ts" as string);
       const slug = (s: string) => s.toLowerCase().replace(/[^a-z]+/g, "-");
-      const groups = (publicInteriorGroups as { label: string; profiles: any[] }[])
+      const groups: { name: string; profiles: any[]; text?: string }[] = (publicInteriorGroups as { label: string; profiles: any[] }[])
         .map((g) => ({ name: slug(g.label), profiles: g.profiles.filter((p) => !ids.length || ids.includes(slug(g.label)) || ids.includes(p.id)) }))
         .filter((g) => g.profiles.length);
       if (ids.includes("worksites")) {
@@ -324,20 +325,46 @@ await withPage({}, async (page) => {
         }) });
       }
       if (ids.includes("temples")) {
-        // Mesopotamian and Hittite temples across their periods, each for its city's god, in the medium sprite.
+        // Each tradition's temple, named for its place's god, in the medium Mesopotamian sprite.
         const { interiorProfile } = await import("/src/content/interiors/index.ts" as string);
-        const { localWorship } = await import("/src/content/interiors/worship.ts" as string);
+        const { localProfile } = await import("/src/content/interiors/select.ts" as string);
         const { buildingModels } = await import("/src/content/graphics/models.ts" as string);
         const m = buildingModels["religious-mesopotamian-temple-medium-0"];
-        const cases: [string, number, number, number, string][] = [
-          ["Ur", 46.1, 30.96, -2600, "mesopotamian"], ["Eshnunna", 44.73, 33.48, -2700, "mesopotamian"], ["Ctesiphon", 44.58, 33.09, -1590, "mesopotamian"],
-          ["Uruk", 45.64, 31.32, -1800, "mesopotamian"], ["Nippur", 45.23, 32.13, -1200, "mesopotamian"], ["Babylon", 44.42, 32.54, -580, "mesopotamian"],
-          ["Nineveh", 43.15, 36.36, -700, "mesopotamian"], ["Assur", 43.26, 35.46, -900, "mesopotamian"], ["Hattusa", 34.61, 40.02, -1300, "hittite"],
+        const cases: [string, string, string, number, number, number][] = [
+          ["Ur", "mesopotamian-temple", "mesopotamian-temple", 46.1, 30.96, -2600], ["Babylon", "mesopotamian-temple", "mesopotamian-temple", 44.42, 32.54, -580],
+          ["Nineveh", "mesopotamian-temple", "mesopotamian-temple", 43.15, 36.36, -700], ["Hattusa", "mesopotamian-temple", "hittite-temple", 34.61, 40.02, -1300],
+          ["Thebes", "nile-temple", "pharaonic-temple", 32.65, 25.72, -1300], ["Athens", "classical-temple", "greek-temple", 23.73, 37.97, -430],
+          ["Rome", "classical-temple", "roman-temple", 12.48, 41.89, 100], ["Chartres", "gothic-church", "gothic-parish", 1.49, 48.45, 1300],
+          ["Novgorod", "orthodox-church", "rus-church", 31.27, 58.52, 1200], ["Seville", "baroque-church", "spanish-american-church", -5.99, 37.39, 1700],
+          ["Chang'an", "chinese-temple", "chinese-temple", 108.94, 34.26, 750], ["Kyoto", "japanese-temple", "japanese-temple", 135.77, 35.01, 1400],
+          ["Thanjavur", "hindu-temple", "dravida-temple", 79.13, 10.79, 1050], ["Ayutthaya", "wat", "wat", 100.57, 14.35, 1600],
+          ["Tikal", "maya-temple", "maya-temple-pyramid", -89.62, 17.22, 700], ["Cusco", "inca-temple", "andean-platform-temple", -71.97, -13.52, 1500],
+          ["Ile-Ife", "orisha-shrine", "orisha-shrine", 4.56, 7.48, 1300], ["Kona", "heiau", "heiau", -155.99, 19.64, 1700],
         ];
-        groups.push({ name: "temples", profiles: cases.map(([city, lon, lat, year, kind], n) => {
-          const pr = localWorship(interiorProfile("mesopotamian-temple"), `religious.${kind}-temple`, { lon, lat, year });
-          return { ...pr, label: `${pr.label} · ${city}`, period: `${-year} BCE`, _seed: 7 + n, _storeys: m.stories, _plot: m.footprint[0] * m.footprint[1], _outside: { w: m.footprint[0], door: m.entrance[0], court: true } };
+        groups.push({ name: "temples", profiles: cases.map(([city, id, use, lon, lat, year], n) => {
+          const pr = localProfile(interiorProfile(id), `religious.${use}`, { lon, lat, year });
+          return { ...pr, label: `${pr.label} · ${city}`, period: year < 0 ? `${-year} BCE` : String(year), _seed: 7 + n, _storeys: m.stories, _plot: m.footprint[0] * m.footprint[1], _outside: { w: m.footprint[0], door: m.entrance[0], court: true } };
         }) });
+      }
+      if (ids.includes("bare")) {
+        // Advice, not a gate: the share of floor that standing furniture covers, barest first.
+        const { interiorProfiles } = await import("/src/content/interiors/index.ts" as string);
+        const flat = new Set(["rug", "clutter", "door", "window", "cat", "pegs", "plates", "frame", "map", "clock", "tapestry", "shrine", "horns", "mat"]);
+        const rows = interiorProfiles.flatMap((pr: any) => {
+          const size = pr.rooms?.[0].size ?? pr.size;
+          try {
+            const b = planBuilding(pr, { seed: 7, status: 1, colorway: 0, w: size[0], d: size[1], hour: hour as number, outside: { w: 12, door: 6, court: false } });
+            const floor = b.rooms.reduce((a: number, r: any) => a + r.w * r.d, 0);
+            const used = b.props.filter((q: any) => !q.wall && !flat.has(q.kind)).reduce((a: number, q: any) => a + q.w * Math.max(1, q.d), 0);
+            return [{ pr, kind: pr.institution ?? (pr.uses ? "public" : "home"), share: used / floor }];
+          } catch { return []; }
+        }).sort((a: any, b: any) => a.share - b.share);
+        const by = new Map<string, number[]>();
+        for (const r of rows) by.set(r.kind, [...(by.get(r.kind) ?? []), r.share]);
+        const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
+        const text = [...[...by].map(([k, v]) => `${k.padEnd(12)} ${String(v.length).padStart(3)} profiles, median ${pct(v[v.length >> 1])}`), "--- barest 20",
+          ...rows.slice(0, 20).map((r: any) => `${r.pr.id.padEnd(28)} ${r.kind.padEnd(10)} ${pct(r.share)}`)].join("\n");
+        groups.push({ name: "bare", text, profiles: rows.slice(0, 9).map((r: any) => ({ ...r.pr, label: `${r.pr.id} · ${pct(r.share)}` })) });
       }
       if (ids.includes("shops") || ids.includes("serving")) {
         const { shopFor, shopKinds } = await import("/src/content/interiors/shops.ts" as string);
@@ -395,10 +422,13 @@ await withPage({}, async (page) => {
           g2.fillText(`${c.pr.label} · ${["humble", "common", "elite"][c.status]} · ${c.pr.period}`, x, y + 22);
           g2.drawImage(c.cv, x, y + head, c.cv.width * k, c.cv.height * k);
         });
-        return { name: g.name, url: sheet.toDataURL() };
+        return { name: g.name, url: sheet.toDataURL(), text: g.text };
       });
     },
     [asked, hour, statuses] as const,
   );
-  for (const s of sheets) await writeDataUrl(s.url, `artifacts/interiors/${s.name}.png`);
+  for (const s of sheets) {
+    if (s.text) console.log(s.text);
+    await writeDataUrl(s.url, `artifacts/interiors/${s.name}.png`);
+  }
 });

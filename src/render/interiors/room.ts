@@ -6,7 +6,7 @@ export type WallPattern =
   | "plaster" | "brick" | "timber" | "panel" | "stripe" | "zellige" | "mud" | "stone"
   | "bark" | "hide" | "felt" | "canvas" | "shoji" | "reed" | "deco" | "wallpaper" | "fresco" | "whakairo" | "spathe" | "band" | "ashlar" | "frieze" | "niched" | "pointed" | "round-arched" | "horseshoe" | "tile-arch" | "bracketed" | "painted-brackets";
 export type FloorPattern =
-  | "plank" | "tile" | "parquet" | "earth" | "mat" | "rushes" | "sand" | "flag" | "carpet" | "paper" | "terrazzo" | "linoleum" | "broadloom" | "overlook-hex" | "snow-ground" | "brick";
+  | "plank" | "tile" | "parquet" | "earth" | "mat" | "rushes" | "sand" | "flag" | "carpet" | "paper" | "terrazzo" | "linoleum" | "broadloom" | "overlook-hex" | "snow-ground" | "brick" | "lime" | "signinum";
 /** "lift": an upper floor of a tower, reached by its lift; no door and no ladder. */
 export type Door = "door" | "flap" | "curtain" | "opening" | "none" | "lift";
 export type WindowStyle = "shutter" | "glazed" | "lattice" | "shoji" | "stained" | "none";
@@ -702,7 +702,9 @@ export function carpetColor(u: number, v: number, w: number, h: number, seed: nu
 }
 
 /** Open-air floor is paved whatever the rooms around it are floored with. */
-export const courtParams = (p: RoomParams): RoomParams => p.shape === "terrace" ? p : ({ ...p, floorPattern: p.floorPattern === "tile" || p.floorPattern === "brick" ? p.floorPattern : "flag", wear: p.wear * 0.5 });
+const OPEN_FLOORS: FloorPattern[] = ["earth", "sand", "flag", "terrazzo", "tile", "brick", "lime", "signinum"];
+/** An open court keeps a floor that can lie under the sky; boards, mats and carpets become paving. */
+export const courtParams = (p: RoomParams): RoomParams => p.shape === "terrace" ? p : ({ ...p, floorPattern: OPEN_FLOORS.includes(p.floorPattern) ? p.floorPattern : p.floorPattern === "rushes" ? "earth" : "flag", wear: p.wear * 0.5 });
 
 /** Signed pixel distance from the outside edge of the processional path. */
 export function stupaPathEdge(p: RoomParams, u: number, v: number) {
@@ -735,6 +737,18 @@ export function floorColor(p: RoomParams, P: Palette, u: number, v: number) {
         c = soft(0.3 + k * 0.35);
         if (k < 0.05 && lu >= 3 && lu <= 5 && lv >= 3 && lv <= 4) c = mix(c, F[1], 0.3);
       }
+      break;
+    }
+    case "lime": {
+      // Lime plaster laid wet and trowelled smooth, with the odd hairline crack.
+      c = mix(mix(F[3], 0xe8dcc0, 0.45), F[4], vnoise(u, v, 22, p.seed) * 0.3);
+      if (Math.abs(vnoise(u, v, 40, p.seed + 9) - 0.5) < 0.008) c = mix(c, F[1], 0.18);
+      break;
+    }
+    case "signinum": {
+      // Opus signinum: crushed tile in lime, set with white tesserae in a lattice.
+      c = mix(mix(F[2], 0xa8583c, 0.5), F[3], vnoise(u, v, 14, p.seed) * 0.35 + (hash(u, v, p.seed) < 0.1 ? 0.2 : 0));
+      if ((u + v) % 12 === 0 && (u - v + 1200) % 24 === 0) c = mix(c, 0xe8e0d0, 0.75);
       break;
     }
     case "parquet": {
@@ -873,17 +887,28 @@ const RULES: Partial<Record<Kind, Rule>> = {
   stall: { w: 2, d: 1, place: "wall" }, manger: { w: 2, d: 1, place: "wall" },
   armchair: { w: 1, d: 1, place: "any" }, sofa: { w: 3, d: 1, place: "side" }, radio: { w: 1, d: 1, place: "wall" },
   bench: { w: 2, d: 1, place: "wall" },
+  offering: { w: 1, d: 1, place: "wall" }, votive: { w: 2, d: 1, place: "wall" },
   range: { w: 2, d: 1, place: "wall" }, icebox: { w: 1, d: 1, place: "wall" }, counter: { w: 3, d: 1, place: "centre" },
   loom: { w: 3, d: 2, place: "wall" }, spinwheel: { w: 1, d: 1, place: "any" }, throw: { w: 1, d: 1, place: "any" },
   claybin: { w: 1, d: 1, place: "wall" }, desk: { w: 2, d: 1, place: "wall" }, table: { w: 2, d: 1, place: "centre" },
   settle: { w: 2, d: 1, place: "side" }, casks: { w: 3, d: 1, place: "wall" }, basin: { w: 1, d: 1, place: "wall" }, tapers: { w: 1, d: 1, place: "wall" },
 };
+/** How much of a room's floor its furniture covers, by what the room is for. */
+const FULL: Partial<Record<NonNullable<RoomParams["role"]>, number>> = { store: 0.3, kitchen: 0.2, work: 0.2, sleep: 0.16, hall: 0.14, entry: 0.12, sanctum: 0.1, lobby: 0.08 };
+// Lain on the floor or hung up: not furniture that fills a room.
+/** Pieces a room has only as many of as it asks for: filling a bare floor never repeats them. */
+const ONCE: Kind[] = ["offering", "font", "pulpit", "lectern", "well", "standard", "guardian", "fountain", "altar"];
+const FLOORED: Kind[] = ["rug", "cat", "clutter", "mat", "cushions", "ladder", "prayer", "door", "window"];
+/** What a shrine sets out round its altar, placed before anything else. */
+const SHRINE: Kind[] = ["offering", "standard", "votive", "guardian"];
+// Statues that stand along the side walls, as saints, arhats and icons do, not in rows down the floor.
+const SIDE_VOTIVES = ["saints", "arhat", "icon"];
 const HUNG: Kind[] = ["tapestry", "pegs", "plates", "map", "shrine", "horns", "clock", "elevator", "frame", "tankards", "tally"];
 
 export function planRoom(p: RoomParams): Prop[] {
   const r = rng(p.seed * 7919 + ["household", "weaver", "merchant", "potter", "scholar", "hunter", "host", "shopkeep"].indexOf(p.trade));
   const { w, d } = p;
-  const mask = roomMask(p);
+  const mask = roomMask(p), has = (k: Kind) => p.furnish.includes(k);
   const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < d && mask[y * w + x] > 0;
   const props: Prop[] = [];
   const add = (kind: Kind, x: number, y: number, pw: number, pd: number, wall = false, on = false) => {
@@ -1026,6 +1051,25 @@ export function planRoom(p: RoomParams): Prop[] {
     altar = place("altar", aw, ad, (x, y) => (y === top[x] && top[x + aw - 1] === y ? 6 - Math.abs(x + aw / 2 - w / 2) : -9), false, true);
     if (altar) for (let i = altar.x; i < altar.x + aw; i++) used[i] = true;
   }
+  // A god's house: the offering table before the image with incense either side, its emblems on standards
+  // flanking it, statues along the walls or in rows facing it, and guardians at the way in.
+  if (altar && SHRINE.some(has)) {
+    const head = altar.y + Math.max(1, altar.d), aisle = altar.x + Math.floor(altar.w / 2);
+    const at = (k: Kind, x: number, y: number, on = false, pw = 1) => place(k, pw, 1, (cx, cy) => (cx === x && cy === y ? 1 : -1), on, true);
+    if (has("offering")) at("offering", aisle, head + 1);
+    if (has("brazier")) for (const x of p.styles.brazier === "censer" ? [aisle] : [aisle - 2, aisle + 2]) at("brazier", x, head + (p.styles.brazier === "censer" ? 3 : 1), true);
+    if (has("standard")) for (const x of [altar.x - 1, altar.x + altar.w]) at("standard", x, altar.y);
+    // Two benches against the back wall; the rest down the side walls, or in rows facing the god.
+    let votives = p.furnish.filter((k) => k === "votive").length;
+    for (const left of [true, false])
+      if (votives && place("votive", 2, 1, (x, y) => (y === top[x] && top[x + 1] === y && (left ? x + 2 < altar.x - 1 : x > altar.x + altar.w) ? 9 - Math.abs(x + 1 - aisle) * 0.3 : -1), false, true)) votives--;
+    const sides = SIDE_VOTIVES.includes(p.styles.votive ?? "") || p.seating === "chair";
+    for (let y = head + (sides ? 2 : 3); votives > 0 && y < d - 3; y += sides ? 2 : 3)
+      for (const x of sides ? [1, w - 3] : [aisle - 3, aisle + 2]) if (votives && at("votive", x, y, false, 2)) votives--;
+    if (has("rug") && p.styles.rug === "reed" && d - head > 6) props.unshift({ id: -1, kind: "rug", x: aisle, y: head + 2, w: 1, d: d - head - 3, wall: false, on: false, seed: Math.floor(r() * 1e9) });
+    if (has("guardian"))
+      for (const [px, py] of ports) if (!inside(px, py + 1)) for (const x of [px - 2, px + 2]) at("guardian", x, py);
+  }
   // A taproom sets its casks and bar first and fits the fire round them.
   if (p.program === "serve") {
     // The casks along the back wall, the bar a pace in front of them with the
@@ -1111,7 +1155,6 @@ export function planRoom(p: RoomParams): Prop[] {
     // A column of bare wall to either side of whatever hangs in a house.
     if (!p.program) for (const n of [hx - 1, hx + 1]) if (hx >= 0 && n >= 0 && n < w) used[n] = true;
   }
-  const has = (k: Kind) => p.furnish.includes(k);
   if (has("dresser") || has("shelf") || p.trade === "merchant" || p.trade === "scholar") {
     // One on the back wall of a house; any more stand end-on along the sides (below).
     const nShelf = has("dresser") || !p.program ? (p.trade === "merchant" || p.trade === "scholar" ? 2 : 1) : p.trade === "merchant" || p.trade === "scholar" ? 3 : p.finish + 1;
@@ -1287,23 +1330,6 @@ export function planRoom(p: RoomParams): Prop[] {
     const head = (altar?.y ?? 0) + Math.max(1, altar?.d ?? 1);
     const deepStage = (altar?.d ?? 1) >= 3;
     const aisle = altar ? altar.x + Math.floor(altar.w / 2) : p.entrance ?? Math.floor(w / 2);
-    // A god's house: the offering table before the image with incense either side, its emblems on standards
-    // flanking it, statues of worshippers on benches along the back wall, and guardians at the way in.
-    if (altar) {
-      const at = (k: Kind, x: number, y: number, on = false, pw = 1) => place(k, pw, 1, (cx, cy) => (cx === x && cy === y ? 1 : -1), on, true);
-      if (has("offering")) at("offering", aisle, head + 1);
-      if (has("brazier")) for (const x of [aisle - 2, aisle + 2]) at("brazier", x, head + 1, true);
-      if (has("standard")) for (const x of [altar.x - 1, altar.x + altar.w]) at("standard", x, altar.y);
-      // Two benches against the back wall; the rest stand in rows down the floor, facing the god.
-      let votives = p.furnish.filter((k) => k === "votive").length;
-      for (const left of [true, false])
-        if (votives && place("votive", 2, 1, (x, y) => (y === top[x] && top[x + 1] === y && (left ? x + 2 < altar.x - 1 : x > altar.x + altar.w) ? 9 - Math.abs(x + 1 - aisle) * 0.3 : -1), false, true)) votives--;
-      for (let y = head + 3; votives > 0 && y < d - 3; y += 3)
-        for (const x of [aisle - 3, aisle + 2]) if (votives && at("votive", x, y, false, 2)) votives--;
-      if (has("rug") && d - head > 6) props.unshift({ id: -1, kind: "rug", x: aisle, y: head + 2, w: 1, d: d - head - 3, wall: false, on: false, seed: Math.floor(r() * 1e9) });
-      if (has("guardian"))
-        for (const [px, py] of ports) if (!inside(px, py + 1)) for (const x of [px - 2, px + 2]) at("guardian", x, py);
-    }
     for (let y = head; y < head + (deepStage ? 1 : 2); y++) for (let x = 1; x < w - 1; x++) clear(x, y);
     // A council sits round a long table before the dais; the public sits behind.
     let first = head + (deepStage ? 1 : 2);
@@ -1490,11 +1516,21 @@ export function planRoom(p: RoomParams): Prop[] {
   // A public room's layout has already placed what it is for.
   // A broom leans on the back wall, in a corner where one is free.
   if (has("broom") && !p.program) place("broom", 1, 1, (x, y) => (y === top[x] ? 1 + (x === 0 || x === w - 1 ? 2 : 0) : -1), false, true);
-  const pool = p.furnish.filter((k) => RULES[k] && k !== "lowtable" && !(k === "broom" && !p.program) && !(k === "chest" && bed) && !(k === "loom" && p.program === "shop") && !(p.program && ["table", "cushions", "prayer", "throw"].includes(k)));
-  const keep = Math.ceil(pool.length * [0.5, 0.8, 1][p.finish]);
-  // Large rooms furnish again from the same list rather than stay bare.
-  const rounds = Math.max(1, Math.round((w * d) / 120));
-  for (const k of Array.from({ length: rounds }, () => pool.slice(0, keep)).flat()) {
+  const pool = p.furnish.filter((k) => RULES[k] && !(altar && SHRINE.includes(k)) && k !== "lowtable" && !(k === "broom" && !p.program) && !(k === "chest" && bed) && !(k === "loom" && p.program === "shop") && !(p.program && ["table", "cushions", "prayer", "throw"].includes(k)));
+  const keep = Math.ceil(pool.length * [0.5, 0.8, 1][p.finish]), list = pool.slice(0, keep);
+  // The list once over, then again until the room is as full as rooms for its use are: a store
+  // crowded, a sanctum or a court mostly open floor. No more than a few of any one thing.
+  let area = 0;
+  for (const m of mask) if (m) area++;
+  const want = area * (FULL[p.role ?? "hall"] ?? 0.12) * (p.shape === "courtyard" ? 0.4 : 1) * [0.75, 1, 1.15][p.finish];
+  const count = new Map<Kind, number>();
+  const filled = () => props.reduce((a, q) => a + (q.wall || FLOORED.includes(q.kind) ? 0 : q.w * Math.max(1, q.d)), 0);
+  for (let i = 0, misses = 0; list.length && misses < list.length && (i < list.length || filled() < want); i++) {
+    const k = list[i % list.length];
+    if (i >= list.length && ((count.get(k) ?? 0) >= 2 || ONCE.includes(k))) {
+      misses++;
+      continue;
+    }
     const rule = RULES[k]!;
     const score = (x: number, y: number) => {
       const wl = walls(x, y, rule.w, rule.d);
@@ -1508,7 +1544,8 @@ export function planRoom(p: RoomParams): Prop[] {
         default: return r();
       }
     };
-    place(k, rule.w, rule.d, score, lit.includes(k));
+    if (place(k, rule.w, rule.d, score, lit.includes(k))) (count.set(k, (count.get(k) ?? 0) + 1), (misses = 0));
+    else misses++;
   }
   if (p.finish === 2) {
     if (has("plant")) place("plant", 1, 1, (x, y) => walls(x, y, 1, 1) * 1.4);

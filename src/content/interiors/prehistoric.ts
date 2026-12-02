@@ -23,8 +23,8 @@ export const prehistoric: InteriorProfile[] = [
     furnish: ["horns", "basket", "quern", "jars", "hides"],
     looks: [
       { wall: "mud", floor: "earth", wear: 0.5, soot: 0.5 },
-      { wall: "plaster", floor: "earth", wear: 0.25, soot: 0.3 },
-      { wall: "plaster", floor: "earth", dado: "stripe", wear: 0.1, soot: 0.15, furnish: ["horns"] },
+      { wall: "plaster", floor: "lime", wear: 0.25, soot: 0.3 },
+      { wall: "plaster", floor: "lime", dado: "stripe", wear: 0.1, soot: 0.15, furnish: ["horns"] },
     ],
     colorways: [
       { name: "Lime white and red ochre", wall: "#e6dccb", trim: "#8a3a2a", floor: "#b8a080", wood: "#6a4a30", accent: "#a8302a" },

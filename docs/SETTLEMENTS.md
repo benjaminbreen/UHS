@@ -438,6 +438,10 @@ China’s yamen, Korea’s dongheon, Japan’s town magistracy and the Mughal ko
 
 The building’s regional and dated worship profile determines where its street door leads. A Gothic parish opens through a porch into a nave. A Maghrebi mosque has a washing court and rows facing a prayer niche. In a Sephardi synagogue the court leads to a prayer hall and a room for study. A Punjabi gurdwara has a canopied scripture and a kitchen for the shared meal. At a Buddhist stupa the player walks around the solid relic mound under the open sky. A Mesopotamian temple belongs to the god of the nearest known cult city, Nanna at Ur or Marduk at Babylon, and shows that god's emblem on its standards and in the niche. Before about 2100 BCE it is a court and a broad cella filled with benches of worshippers' statues. From Ur III on it has the Babylonian plan: a court with a well, then an antecella and the cella on one axis, clay lions at the cella door, and storerooms of jars and tablets. Assyrian cellae are long rooms lined with gypsum slabs, and Hittite temples have a pillared court and a cella lit by windows.
 
+Every sanctum with an altar is laid out the same way, whatever its tradition: an offering table before the altar, incense or fire either side, standards flanking it, statues along the walls, a reed runner down the aisle, guardians at the door. Each tradition styles those pieces. A church has saints on plinths and candles, an Orthodox church icons on stands, a Chinese hall a table of fruit, a bronze censer, arhats and stone lions, a Hindu shrine a tray of marigolds and door guardians, a Greek temple a bronze tripod, a libation table and terracotta figurines, a Maya shrine effigy censers and maize, an Inca temple chicha and small gold figures, a Nile temple loaves and block statues under the god's standard.
+
+What changes with period, place and building use is data on the profile. `variants` patch styles, looks and rooms where they match a date range, a latitude, a use or a worship school; later ones win (the Orthodox templon before 1000, the Sahel mosque's mud walls and mats, the Pure Land nembutsu). `dedications` name the god of the nearest cult city within 120 km, or one chosen by the spot, put the name in the labels (`Temple of {god}`) and give the sanctum its emblem. Mesopotamian, Nile and classical temples have them. Code in `localWorship` is left only for rules that cross profiles: the churchyard's tradition and London's adapted buildings.
+
 Cities and ports can reserve street plots for one or two more congregations. The planner considers the local population shares, the worship buildings and schools attested for that place and year, and the size of the built district. Each congregation needs a plot with a street approach. A smaller community in modern London can use an adapted hall. Two temples in medieval Japan can belong to different schools. A large district can also support another parish church or neighbourhood mosque serving the same tradition. Residents choose the nearer suitable door for personal worship.
 
 A sanctuary hires from compatible religious offices. Residents with a matching tradition can take part in its rites, and other visitors can stay quietly or share an open meal. In medieval Japan a temple’s school determines which monks can work there and whether the congregation chants the nembutsu or hears the Lotus Sutra.
@@ -564,17 +568,28 @@ its width, the column of its door and whether it is built round a court to
   profile of four rooms or more, the poorest excepted, have a passage from
   the street door with the rooms opening off either side, the kitchen and
   stores at the far end. The others keep their rooms in a row.
+- A room is furnished to a share of its floor set by what it is for: a store
+  most, then kitchens and workrooms, bedrooms, halls, sanctums least, an open
+  court less than half its role's share. After one pass of its list, a room
+  short of its share takes up to two more of each piece, but never a second
+  of a one-off such as an offering table, font, pulpit or well.
+  `npm run capture:interiors -- bare` prints the share each profile reaches,
+  barest first, and draws the barest; it is advice, not a test.
 - A room is furnished for what it is. The household eats in its kitchen or
   hall, so only that room has the laid table; a front room has a settle, a
   rug and a writing desk; a hearth has its firewood and a seat to either
   side. Each room is planned from its own seed, so two rooms of one kind
   differ. A small piece shut in by others on every side is left out.
+- An open court keeps its floor if it can lie under the sky: beaten earth,
+  sand, flags, tiles, baked brick, lime plaster (Çatalhöyük, Maya shrines,
+  Levantine houses) or opus signinum (Roman rooms). Boards, mats and carpets
+  become paving.
 - Courtyard houses, temples, hospitals and the grand inns with their own
   corridor plans are not given upper floors yet.
 
 `npm run capture:interiors -- storeys` draws the same houses and an inn in
 buildings of one, two and three storeys; `-- homes` draws four European
-houses room by room; `-- temples` shows Mesopotamian and Hittite temples across periods and cities; `-- outside` fits houses and temples to sprites of
+houses room by room; `-- temples` shows a temple of each tradition, named for its city's god; `-- outside` fits houses and temples to sprites of
 different sizes.
 
 ### Shop signs

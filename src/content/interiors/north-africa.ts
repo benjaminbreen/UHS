@@ -93,7 +93,7 @@ export const northAfrica: InteriorProfile[] = [
     furnish: ["jars", "quern", "basket", "chest", "pegs", "rug", "cat"],
     looks: [
       { wall: "mud", floor: "earth", wear: 0.55, soot: 0.5, windows: 0 },
-      { wall: "mud", floor: "earth", wear: 0.35, soot: 0.35, windows: 1 },
+      { wall: "mud", floor: "lime", wear: 0.35, soot: 0.35, windows: 1 },
       { wall: "plaster", floor: "carpet", wear: 0.15, soot: 0.2, windows: 1, furnish: ["tapestry"] },
     ],
     colorways: [

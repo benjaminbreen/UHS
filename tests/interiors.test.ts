@@ -391,7 +391,7 @@ describe("interior profiles", () => {
     expect(east(135.77, 35.01, 1700)).toBe("japanese-temple");
   });
 
-  it("builds a Mesopotamian temple for its period and its city's god", () => {
+  it("builds a temple for its period, its tradition and its city's god", () => {
     const temple = (lon: number, lat: number, year: number, use = "religious.mesopotamian-temple") => {
       const pr = interiorProfileFor({ lon, lat, year, use });
       const b = planBuilding(pr, { seed: 3, status: 1, colorway: 0, w: 11, d: 8, hour: 11 });
@@ -406,6 +406,11 @@ describe("interior profiles", () => {
     expect(babylon.rooms).toEqual(expect.arrayContaining(["Temple court", "Antecella", "Cella of Marduk", "Temple storeroom"]));
     expect(babylon.kinds).toEqual(expect.arrayContaining(["standard", "offering", "guardian", "well"]));
     expect(temple(34.61, 40.02, -1300, "religious.hittite-temple").pr.rooms!.map((r) => r.id)).toEqual(["court", "hall", "store"]);
+    const athens = temple(23.73, 37.97, -430, "religious.greek-temple");
+    expect(athens.pr.label).toBe("Temple of Athena");
+    expect(athens.kinds).toEqual(expect.arrayContaining(["offering", "brazier", "votive"]));
+    expect(temple(32.65, 25.72, -1300, "religious.pharaonic-temple").pr.label).toBe("Temple of Amun");
+    expect(interiorProfileFor({ lon: 28.9, lat: 41, year: 800, use: "religious.byzantine-church" })!.styles!.altar).toBe("screen-templon");
   });
 
   it("builds each faith's own sanctuary where it was the town's", () => {
