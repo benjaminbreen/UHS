@@ -96,6 +96,7 @@ const FURNITURE: Partial<Record<Kind, string>> = {
   basket: "room-basket", sacks: "room-sacks", pack: "room-pack",
   coolamon: "coolamon",
   bench: "room-bench", screen: "palace-screen", stock: "room-stock", display: "room-goods", effigy: "room-effigy",
+  well: "room-well", votive: "room-votive", standard: "room-standard", offering: "room-offering", guardian: "room-guardian",
   nestbox: "room-nestbox", roost: "room-roost", stall: "room-stall", manger: "room-manger",
 };
 const BUILTIN_PROPS: Partial<Record<Kind, string>> = {

@@ -424,7 +424,7 @@ export const worship: InteriorProfile[] = [
     period: "3000 – 500 BCE",
     when: { start: { year: -3000 }, end: { year: -500 } },
     basis: "archaeological",
-    note: "The broad cella of a Mesopotamian temple, as at Tell Asmar and Ur: buttressed mudbrick, the god's statue in a niche with its horned crown, an offering table of bread and beer. The worshipper statues that stood along the benches are not drawn.",
+    note: "The house of a city's god, as at Tell Asmar, Ur and Babylon: recessed and buttressed mudbrick, the statue on a stepped podium in its niche, the god's emblem on standards, an offering table of bread, dates and beer, and benches of worshippers' statues. `localWorship` sets the period's plan and the city's god; which god a town without a known temple had is a guess.",
     shapes: ["rect"],
     size: [11, 8],
     door: "door",
@@ -700,7 +700,55 @@ for (const [id,label,region,from,to] of [
   });
 }
 
-export function localWorship(profile: InteriorProfile, use: string, year: number, school?: string): InteriorProfile {
+/** Each city's own god, whose house its great temple was: Sumerian names before 2000 BCE, Akkadian after. */
+const CITY_GODS: { names: [string, string]; emblem: string; from?: number; at: [number, number][] }[] = [
+  { names: ["Nanna", "Sin"], emblem: "crescent", at: [[46.1, 30.96], [39.03, 36.86]] },
+  { names: ["Inanna", "Ishtar"], emblem: "star", at: [[45.64, 31.32], [43.15, 36.36], [44.01, 36.19], [40.89, 34.55]] },
+  { names: ["Utu", "Shamash"], emblem: "sun", at: [[44.25, 33.06], [45.85, 31.29]] },
+  { names: ["Enlil", "Enlil"], emblem: "crown", at: [[45.23, 32.13]] },
+  { names: ["Enki", "Ea"], emblem: "goatfish", at: [[45.99, 30.82]] },
+  { names: ["Ningirsu", "Ningirsu"], emblem: "anzu", at: [[46.15, 31.55], [46.41, 31.41]] },
+  { names: ["Marduk", "Marduk"], emblem: "spade", from: -1900, at: [[44.42, 32.54]] },
+  { names: ["Nabu", "Nabu"], emblem: "stylus", from: -1900, at: [[44.34, 32.39], [43.33, 36.1]] },
+  { names: ["Ashur", "Ashur"], emblem: "disc", from: -1400, at: [[43.26, 35.46]] },
+];
+type WorshipSite = { year: number; lon: number; lat: number; worshipSchool?: string };
+
+/** A temple of Mesopotamia or Hatti as it stood in its period, for the god of its city. Early Dynastic
+ * shrines, as at Tell Asmar, are a court and a broad cella lined with worshippers' statues. From Ur III on,
+ * the Babylonian plan: court, antecella and cella on one axis, clay lions at the cella door, storerooms off
+ * the court, a baked-brick pavement. Assyria's cellae are long rooms lined with gypsum slabs; Hittite
+ * temples, as Temple I at Hattusa, have a pillared court, storerooms of tablets and jars, and a lit cella. */
+function mesopotamianTemple(profile: InteriorProfile, use: string, site: WorshipSite): InteriorProfile {
+  const { year, lon, lat } = site;
+  const hittite = use === "religious.hittite-temple", assyria = !hittite && lat > 34.8 && year >= -1400, early = !hittite && year < -2100;
+  const near = CITY_GODS.filter((g) => (g.from ?? -9999) <= year)
+    .map((g) => ({ g, km: Math.min(...g.at.map(([x, y]) => Math.hypot((x - lon) * 92, (y - lat) * 111))) }))
+    .sort((a, b) => a.km - b.km)[0];
+  const spot = Math.abs(Math.round(lon * 7 + lat * 13));
+  const god = hittite ? (spot % 3 ? { names: ["the Storm God", "the Storm God"], emblem: "bull" } : { names: ["the Sun Goddess", "the Sun Goddess"], emblem: "sun" })
+    : near.km < 120 ? near.g : CITY_GODS[spot % 5];
+  const name = god.names[year < -2000 && !hittite ? 0 : 1];
+  const floor = early ? "earth" : hittite ? "flag" : "brick";
+  const entry: RoomTemplate = {...court, label:"Temple court", styles:hittite ? {pole:"stone", fountain:"none"} : {fountain:"well"},
+    furnish:hittite ? ["basin", "jars", "plant", "jars", "plant"] : ["offering", "basin", "jars", "plant", "jars", "plant"], looks:[{floor:early ? "earth" : floor}, {floor}, {floor}]};
+  const cella: RoomTemplate = {id:"hall", label:`Cella of ${name}`, role:"sanctum", shapes:["rect"], size:assyria ? [8, 12] : hittite ? [9, 8] : [11, 8], program:"rows",
+    furnish:["offering", "brazier", "standard", "rug", "lamp", ...Array<"votive">(early ? 8 : 4).fill("votive"), ...(early ? [] : ["guardian"] as const)],
+    styles:{altar:"mesopotamian", standard:god.emblem, brazier:"stand", rug:"reed", guardian:assyria ? "stone" : "clay"},
+    ...(hittite ? {windowStyle:"shutter", windows:2} as const : {})};
+  const ante: RoomTemplate = {id:"antecella", label:"Antecella", role:"hall", size:[11, 5], program:"passage", windowStyle:"none", furnish:["basin", "lamp", "jars", "lamp", "jars"], clutter:[]};
+  const store: RoomTemplate = {id:"store", label:"Temple storeroom", role:"store", size:[6, 6], windowStyle:"none", fire:"none", sleep:"none",
+    furnish:["jars", "jars", "scrolls", "sacks", "jars"], styles:{scrolls:"tablets"}, clutter:[]};
+  const wall = hittite ? "mud" : "niched", dado = assyria || hittite ? "ashlar" : undefined;
+  return {...profile, label:`Temple of ${name}`,
+    rooms:early ? [entry, cella] : hittite ? [entry, cella, store] : [entry, ante, cella, store],
+    looks:profile.looks.map((l, i) => ({...l, wall, floor, dado:dado ?? (i === 2 ? l.dado : undefined)})) as InteriorProfile["looks"],
+    colorways:[profile.colorways[year >= -1000 && !assyria ? 1 : 0]]};
+}
+
+export function localWorship(profile: InteriorProfile, use: string, site: WorshipSite): InteriorProfile {
+  const { year, worshipSchool: school } = site;
+  if (profile.id === "mesopotamian-temple") return mesopotamianTemple(profile, use, site);
   if (use === "venue.churchyard" && profile.observance) {
     const tradition = profile.id === "orthodox-church" ? "Orthodox Christian" : profile.id === "reformed-church" ? "Protestant" :
       profile.id === "modern-parish" ? "Christian" : "Latin Christian";

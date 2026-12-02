@@ -4,9 +4,9 @@ export type Trade = "household" | "weaver" | "merchant" | "potter" | "scholar" |
 export type Shape = "rect" | "L" | "round" | "oval" | "apse" | "courtyard" | "terrace";
 export type WallPattern =
   | "plaster" | "brick" | "timber" | "panel" | "stripe" | "zellige" | "mud" | "stone"
-  | "bark" | "hide" | "felt" | "canvas" | "shoji" | "reed" | "deco" | "wallpaper" | "fresco" | "whakairo" | "spathe" | "band" | "ashlar" | "frieze" | "pointed" | "round-arched" | "horseshoe" | "tile-arch" | "bracketed" | "painted-brackets";
+  | "bark" | "hide" | "felt" | "canvas" | "shoji" | "reed" | "deco" | "wallpaper" | "fresco" | "whakairo" | "spathe" | "band" | "ashlar" | "frieze" | "niched" | "pointed" | "round-arched" | "horseshoe" | "tile-arch" | "bracketed" | "painted-brackets";
 export type FloorPattern =
-  | "plank" | "tile" | "parquet" | "earth" | "mat" | "rushes" | "sand" | "flag" | "carpet" | "paper" | "terrazzo" | "linoleum" | "broadloom" | "overlook-hex" | "snow-ground";
+  | "plank" | "tile" | "parquet" | "earth" | "mat" | "rushes" | "sand" | "flag" | "carpet" | "paper" | "terrazzo" | "linoleum" | "broadloom" | "overlook-hex" | "snow-ground" | "brick";
 /** "lift": an upper floor of a tower, reached by its lift; no door and no ladder. */
 export type Door = "door" | "flap" | "curtain" | "opening" | "none" | "lift";
 export type WindowStyle = "shutter" | "glazed" | "lattice" | "shoji" | "stained" | "none";
@@ -89,7 +89,8 @@ export type Kind =
   | "armchair" | "sofa" | "radio" | "range" | "icebox" | "clock" | "elevator" | "clutter" | "frame"
   | "bar" | "casks" | "bench" | "settle" | "tankards" | "tally" | "ledge" | "sipapu" | "pool" | "slab" | "basin"
   | "altar" | "pew" | "prayer" | "font" | "pulpit" | "lectern"
-  | "stock" | "shopcounter" | "fixture" | "anvil" | "machine" | "furnace" | "tapers" | "display" | "effigy";
+  | "stock" | "shopcounter" | "fixture" | "anvil" | "machine" | "furnace" | "tapers" | "display" | "effigy"
+  | "votive" | "standard" | "offering" | "guardian" | "well";
 export type Prop = {
   id: number;
   kind: Kind;
@@ -322,7 +323,7 @@ export function wallColor(p: RoomParams, P: Palette, u: number, v: number) {
   if (v < 5) return v === 4 ? Tr[5] : v === 3 ? Tr[4] : v === 0 ? Tr[1] : Tr[2];
   let c = wallPattern(p.wallPattern, p, P, u, v);
   if (p.finish >= 1 && p.dado && v < 17) c = v >= 15 ? Tr[v === 16 ? 5 : 3] : wallPattern(p.dado, p, P, u, v);
-  if (p.finish === 2 && v >= 40 && !["pointed","round-arched","tile-arch","horseshoe","bracketed","painted-brackets","whakairo", "spathe", "ashlar", "frieze"].includes(p.wallPattern)) {
+  if (p.finish === 2 && v >= 40 && !["pointed","round-arched","tile-arch","horseshoe","bracketed","painted-brackets","whakairo", "spathe", "ashlar", "frieze", "niched"].includes(p.wallPattern)) {
     const band = v - 40;
     if (band === 0 || band === 7) c = Tr[4];
     else if (band === 1) c = Tr[1];
@@ -376,6 +377,15 @@ function wallPattern(pat: WallPattern, p: RoomParams, P: Palette, u: number, v: 
       if (a <= tier) return v === 35 || v === 31 || v === 27 ? (painted ? 0xb89a62 : P.wood[4]) :
         painted && v > 26 ? (a < tier-2 ? 0x47796a : 0x31544d) : P.wood[a < tier-1 ? 3 : 1];
       return wash;
+    }
+    case "niched": {
+      // Recess and buttress, the temple wall from Uruk on: each recess stepped in twice, its left side in shadow.
+      const x = ((u % 24) + 24) % 24, inner = x >= 11 && x < 19;
+      if (x < 8 || x >= 22 || v > (inner ? 38 : 41)) return v === 42 && x >= 8 && x < 22 ? W[1] : wash;
+      if (v === (inner ? 38 : 41)) return W[1];
+      if (x === 8 || x === 11 && inner) return W[1];
+      if (x === 21 || x === 18 && inner) return W[4];
+      return mix(wash, inner ? W[1] : W[2], inner ? 0.5 : 0.35);
     }
     case "brick": {
       const row = v >> 2, bu = (u + (row & 1 ? 4 : 0)) & 7, bv = (v - 3) & 3;
@@ -692,7 +702,7 @@ export function carpetColor(u: number, v: number, w: number, h: number, seed: nu
 }
 
 /** Open-air floor is paved whatever the rooms around it are floored with. */
-export const courtParams = (p: RoomParams): RoomParams => p.shape === "terrace" ? p : ({ ...p, floorPattern: p.floorPattern === "tile" ? "tile" : "flag", wear: p.wear * 0.5 });
+export const courtParams = (p: RoomParams): RoomParams => p.shape === "terrace" ? p : ({ ...p, floorPattern: p.floorPattern === "tile" || p.floorPattern === "brick" ? p.floorPattern : "flag", wear: p.wear * 0.5 });
 
 /** Signed pixel distance from the outside edge of the processional path. */
 export function stupaPathEdge(p: RoomParams, u: number, v: number) {
@@ -714,6 +724,16 @@ export function floorColor(p: RoomParams, P: Palette, u: number, v: number) {
         if (hash(tu, tv, p.seed) < 0.07) c = mix(c, P.acc[3], 0.3);
         if (lu === 1 || lv === 1) c = mix(c, F[4], 0.18);
         else if (lu === 15 || lv === 15) c = mix(c, F[1], 0.12);
+      }
+      break;
+    }
+    case "brick": {
+      // Square baked bricks set in bitumen, now and then one stamped with a king's name.
+      const lu = ((u % 8) + 8) % 8, lv = ((v % 8) + 8) % 8, k = hash(Math.floor(u / 8), Math.floor(v / 8), p.seed);
+      if (lu === 0 || lv === 0) c = mix(F[1], F[2], 0.7);
+      else {
+        c = soft(0.3 + k * 0.35);
+        if (k < 0.05 && lu >= 3 && lu <= 5 && lv >= 3 && lv <= 4) c = mix(c, F[1], 0.3);
       }
       break;
     }
@@ -1266,8 +1286,25 @@ export function planRoom(p: RoomParams): Prop[] {
     // The altar at the head, the floor before it kept clear, an aisle from the door.
     const head = (altar?.y ?? 0) + Math.max(1, altar?.d ?? 1);
     const deepStage = (altar?.d ?? 1) >= 3;
-    for (let y = head; y < head + (deepStage ? 1 : 2); y++) for (let x = 1; x < w - 1; x++) clear(x, y);
     const aisle = altar ? altar.x + Math.floor(altar.w / 2) : p.entrance ?? Math.floor(w / 2);
+    // A god's house: the offering table before the image with incense either side, its emblems on standards
+    // flanking it, statues of worshippers on benches along the back wall, and guardians at the way in.
+    if (altar) {
+      const at = (k: Kind, x: number, y: number, on = false, pw = 1) => place(k, pw, 1, (cx, cy) => (cx === x && cy === y ? 1 : -1), on, true);
+      if (has("offering")) at("offering", aisle, head + 1);
+      if (has("brazier")) for (const x of [aisle - 2, aisle + 2]) at("brazier", x, head + 1, true);
+      if (has("standard")) for (const x of [altar.x - 1, altar.x + altar.w]) at("standard", x, altar.y);
+      // Two benches against the back wall; the rest stand in rows down the floor, facing the god.
+      let votives = p.furnish.filter((k) => k === "votive").length;
+      for (const left of [true, false])
+        if (votives && place("votive", 2, 1, (x, y) => (y === top[x] && top[x + 1] === y && (left ? x + 2 < altar.x - 1 : x > altar.x + altar.w) ? 9 - Math.abs(x + 1 - aisle) * 0.3 : -1), false, true)) votives--;
+      for (let y = head + 3; votives > 0 && y < d - 3; y += 3)
+        for (const x of [aisle - 3, aisle + 2]) if (votives && at("votive", x, y, false, 2)) votives--;
+      if (has("rug") && d - head > 6) props.unshift({ id: -1, kind: "rug", x: aisle, y: head + 2, w: 1, d: d - head - 3, wall: false, on: false, seed: Math.floor(r() * 1e9) });
+      if (has("guardian"))
+        for (const [px, py] of ports) if (!inside(px, py + 1)) for (const x of [px - 2, px + 2]) at("guardian", x, py);
+    }
+    for (let y = head; y < head + (deepStage ? 1 : 2); y++) for (let x = 1; x < w - 1; x++) clear(x, y);
     // A council sits round a long table before the dais; the public sits behind.
     let first = head + (deepStage ? 1 : 2);
     if (has("table")) {
@@ -1482,7 +1519,14 @@ export function planRoom(p: RoomParams): Prop[] {
     place("firewood", 1, 1, (x, y) => (y === h.y && (x === h.x - 1 || x === h.x + 2) ? 5 : y === h.y + 1 ? -Math.abs(x - h.x) : -9));
   }
   if (doorX >= 0 && p.door === "door" && !p.program && !props.some((q) => q.kind === "broom")) place("broom", 1, 1, (x, y) => (y === top[x] ? 1 + (x === 0 || x === w - 1 ? 2 : 0) : -1), false, true);
-  if (p.shape === "courtyard" && p.styles.fountain !== "none") {
+  if (p.shape === "courtyard" && p.styles.fountain === "well") {
+    // A temple court: its well to one side of the way through, an offering table on the other.
+    const cy = Math.floor((3 + d - 2) / 2);
+    for (const [k, side] of [["well", -1], ["offering", 1]] as const) {
+      const x = [3, 2, 4].map((n) => Math.floor(w / 2) + side * n).find((x) => inside(x, cy) && mask[cy * w + x] === 2 && occ[cy][x] !== 1);
+      if (x !== undefined && (k === "well" || has(k))) (add(k, x, cy, 1, 1), (occ[cy][x] = 1));
+    }
+  } else if (p.shape === "courtyard" && p.styles.fountain !== "none") {
     const court = { x: Math.floor(w / 2) - 1, y: Math.floor((3 + d - 2) / 2) - 1, w: 2, d: 2 };
     for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) if (inside(court.x + i, court.y + j)) occ[court.y + j][court.x + i] = 0;
     add("fountain", court.x, court.y, 2, 2);

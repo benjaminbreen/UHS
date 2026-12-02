@@ -596,6 +596,8 @@ function aroundCourt(boxes: Box[], court: Box, sacred: boolean) {
   const east = others.find((b) => b !== west && (b.role === "sleep" || b.role === "kitchen" || b.role === "store" || sacred && b.role === "work"));
   const north = others.filter((b) => b !== west && b !== east);
   for (const side of [west, east]) if (side) side.d = Math.min(side.d, court.d);
+  // A temple's antechamber and sanctum go one behind the other, on the court's axis.
+  const shrine = sacred && north.length === 2 && north[1].role === "sanctum" ? north.pop() : undefined;
   const top = north.length ? Math.max(...north.map((b) => b.d)) + BEHIND : 0;
   court.x = west ? west.w + BESIDE : 0;
   court.y = top;
@@ -612,6 +614,12 @@ function aroundCourt(boxes: Box[], court: Box, sacred: boolean) {
   if (east) doorways.push(beside(court, east));
   for (const b of north) doorways.push(through(below(b, front), b));
   for (let n = 1; n < north.length; n++) doorways.push(beside(north[n - 1], north[n]));
+  if (shrine) {
+    const ante = north[0];
+    shrine.x = ante.x + ((ante.w - shrine.w) >> 1);
+    shrine.y = ante.y - BEHIND - shrine.d;
+    doorways.push(through(ante, shrine));
+  }
   return { doorways, entry: court };
 }
 

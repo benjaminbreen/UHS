@@ -436,7 +436,7 @@ China’s yamen, Korea’s dongheon, Japan’s town magistracy and the Mughal ko
 
 ### Sacred buildings
 
-The building’s regional and dated worship profile determines where its street door leads. A Gothic parish opens through a porch into a nave. A Maghrebi mosque has a washing court and rows facing a prayer niche. In a Sephardi synagogue the court leads to a prayer hall and a room for study. A Punjabi gurdwara has a canopied scripture and a kitchen for the shared meal. At a Buddhist stupa the player walks around the solid relic mound under the open sky.
+The building’s regional and dated worship profile determines where its street door leads. A Gothic parish opens through a porch into a nave. A Maghrebi mosque has a washing court and rows facing a prayer niche. In a Sephardi synagogue the court leads to a prayer hall and a room for study. A Punjabi gurdwara has a canopied scripture and a kitchen for the shared meal. At a Buddhist stupa the player walks around the solid relic mound under the open sky. A Mesopotamian temple belongs to the god of the nearest known cult city, Nanna at Ur or Marduk at Babylon, and shows that god's emblem on its standards and in the niche. Before about 2100 BCE it is a court and a broad cella filled with benches of worshippers' statues. From Ur III on it has the Babylonian plan: a court with a well, then an antecella and the cella on one axis, clay lions at the cella door, and storerooms of jars and tablets. Assyrian cellae are long rooms lined with gypsum slabs, and Hittite temples have a pillared court and a cella lit by windows.
 
 Cities and ports can reserve street plots for one or two more congregations. The planner considers the local population shares, the worship buildings and schools attested for that place and year, and the size of the built district. Each congregation needs a plot with a street approach. A smaller community in modern London can use an adapted hall. Two temples in medieval Japan can belong to different schools. A large district can also support another parish church or neighbourhood mosque serving the same tradition. Residents choose the nearer suitable door for personal worship.
 
@@ -574,7 +574,7 @@ its width, the column of its door and whether it is built round a court to
 
 `npm run capture:interiors -- storeys` draws the same houses and an inn in
 buildings of one, two and three storeys; `-- homes` draws four European
-houses room by room; `-- outside` fits houses and temples to sprites of
+houses room by room; `-- temples` shows Mesopotamian and Hittite temples across periods and cities; `-- outside` fits houses and temples to sprites of
 different sizes.
 
 ### Shop signs

@@ -232,11 +232,11 @@ export function publicInteriorFor(site: InteriorSite): InteriorProfile | undefin
     if (r.from !== undefined && site.year < r.from) continue;
     if (r.to !== undefined && site.year > r.to) continue;
     const found = interiorProfile(r.pick(site));
-    if (found?.uses?.includes(use)) return found.observance ? localWorship(found, use, site.year, site.worshipSchool) : found;
+    if (found?.uses?.includes(use)) return found.observance ? localWorship(found, use, site) : found;
   }
   if (use.startsWith("religious.")) {
     const claimed = worship.find(p => p.uses?.includes(use));
-    if (claimed) return localWorship(claimed, use, site.year, site.worshipSchool);
+    if (claimed) return localWorship(claimed, use, site);
     const hall = meetingHall(site);
     return {...hall, label:"Gathering place", institution:"worship", styles:{}, furnish:[], regulars:{hours:[7,16],fill:.1},
       observance:{gathering:{label:"Gathering quietly",room:"entry"}, visit:{label:"Visiting the shrine",room:"entry"}}};

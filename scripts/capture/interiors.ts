@@ -9,6 +9,7 @@
  *        npm run capture:interiors -- homes            (four European houses, every room)
  *        npm run capture:interiors -- storeys          (houses and an inn in buildings of one, two and three storeys)
  *        npm run capture:interiors -- outside          (houses and temples fitted to the sprite they stand in)
+ *        npm run capture:interiors -- temples          (Mesopotamian and Hittite temples by period and city)
  *        npm run capture:interiors -- shops            (a shop of each kind, in a fitting house)
  *        npm run capture:interiors -- serving          (cafés, bars and diners, modern and period)
  *        npm run capture:interiors -- henhouse         (the henhouse in three regions; UHS_HOUR=21 for the roost)
@@ -320,6 +321,22 @@ await withPage({}, async (page) => {
           const m = buildingModels[frame];
           const court = /courtyard/.test(m.roofPlan ?? "") || /\b(a|the|its|first|inner|central) (court|courtyard|atrium)\b/i.test(m.description ?? "");
           return { ...interiorProfile(id), label: `${id} in ${frame} (${m.footprint.join("×")})`, _storeys: m.stories, _plot: m.footprint[0] * m.footprint[1], _status: status, _outside: { w: m.footprint[0], door: m.entrance[0], court } };
+        }) });
+      }
+      if (ids.includes("temples")) {
+        // Mesopotamian and Hittite temples across their periods, each for its city's god, in the medium sprite.
+        const { interiorProfile } = await import("/src/content/interiors/index.ts" as string);
+        const { localWorship } = await import("/src/content/interiors/worship.ts" as string);
+        const { buildingModels } = await import("/src/content/graphics/models.ts" as string);
+        const m = buildingModels["religious-mesopotamian-temple-medium-0"];
+        const cases: [string, number, number, number, string][] = [
+          ["Ur", 46.1, 30.96, -2600, "mesopotamian"], ["Eshnunna", 44.73, 33.48, -2700, "mesopotamian"], ["Ctesiphon", 44.58, 33.09, -1590, "mesopotamian"],
+          ["Uruk", 45.64, 31.32, -1800, "mesopotamian"], ["Nippur", 45.23, 32.13, -1200, "mesopotamian"], ["Babylon", 44.42, 32.54, -580, "mesopotamian"],
+          ["Nineveh", 43.15, 36.36, -700, "mesopotamian"], ["Assur", 43.26, 35.46, -900, "mesopotamian"], ["Hattusa", 34.61, 40.02, -1300, "hittite"],
+        ];
+        groups.push({ name: "temples", profiles: cases.map(([city, lon, lat, year, kind], n) => {
+          const pr = localWorship(interiorProfile("mesopotamian-temple"), `religious.${kind}-temple`, { lon, lat, year });
+          return { ...pr, label: `${pr.label} · ${city}`, period: `${-year} BCE`, _seed: 7 + n, _storeys: m.stories, _plot: m.footprint[0] * m.footprint[1], _outside: { w: m.footprint[0], door: m.entrance[0], court: true } };
         }) });
       }
       if (ids.includes("shops") || ids.includes("serving")) {

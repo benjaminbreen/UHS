@@ -391,6 +391,23 @@ describe("interior profiles", () => {
     expect(east(135.77, 35.01, 1700)).toBe("japanese-temple");
   });
 
+  it("builds a Mesopotamian temple for its period and its city's god", () => {
+    const temple = (lon: number, lat: number, year: number, use = "religious.mesopotamian-temple") => {
+      const pr = interiorProfileFor({ lon, lat, year, use });
+      const b = planBuilding(pr, { seed: 3, status: 1, colorway: 0, w: 11, d: 8, hour: 11 });
+      return { pr, kinds: b.props.map((q) => q.kind), rooms: b.rooms.map((r) => r.label) };
+    };
+    const ur = temple(46.1, 30.96, -2600);
+    expect(ur.pr.label).toBe("Temple of Nanna");
+    expect(ur.rooms).toEqual(["Temple court", "Cella of Nanna"]);
+    expect(ur.kinds.filter((k) => k === "votive").length).toBeGreaterThan(2);
+    const babylon = temple(44.42, 32.54, -580);
+    expect(babylon.pr.label).toBe("Temple of Marduk");
+    expect(babylon.rooms).toEqual(expect.arrayContaining(["Temple court", "Antecella", "Cella of Marduk", "Temple storeroom"]));
+    expect(babylon.kinds).toEqual(expect.arrayContaining(["standard", "offering", "guardian", "well"]));
+    expect(temple(34.61, 40.02, -1300, "religious.hittite-temple").pr.rooms!.map((r) => r.id)).toEqual(["court", "hall", "store"]);
+  });
+
   it("builds each faith's own sanctuary where it was the town's", () => {
     const at = (culture: WorldSetting["culture"], lon: number, lat: number, year: number) =>
       religiousProfile({ culture, lon, lat, year } as WorldSetting)?.id;

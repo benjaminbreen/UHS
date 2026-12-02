@@ -602,26 +602,13 @@ def mesopotamian():
         "..SS...SS..",
         "ccccccccccc",
     ]
-    cv.stamp(god, 18, 14)
-    # Moon and star on their standards.
-    for x in (3, 44):
-        for y in range(14, 58): cv.set(x, y, 'g' if y % 5 else 'h')
-    ellipse(cv, 3, 11, 2.6, 2.6, lambda e, x, y: 'G' if e > 0.55 and x <= 3 else None)
-    for (dx, dy) in ((0, -3), (0, 3), (-3, 0), (3, 0), (-2, -2), (2, 2), (-2, 2), (2, -2), (0, 0), (-1, 0), (1, 0), (0, -1), (0, 1)):
-        cv.set(44 + dx, 11 + dy, 'G')
-    # Worshippers with wide inlaid eyes along the benches.
-    worshipper = ["vvv", "SWS", "Sks", "WWW", "WSW", "WWW", "www"]
-    for x in (7, 11, 34, 38):
-        cv.stamp(worshipper, x, 43)
-    for y in range(50, 53):
-        for x in list(range(5, 16)) + list(range(32, 43)): cv.set(x, y, 'C' if y == 50 else 'c')
-    # Offering table: loaves, dates, a beer jar with drinking straws.
-    for y in range(48, 59):
-        for x in range(17, 31): cv.set(x, y, 'C' if y == 48 else ('c' if x < 24 else 'd'))
-    for x in (19, 22): ellipse(cv, x, 46, 1.6, 1.2, lambda e, xx, yy: 'B')
-    for (x, y) in ((25, 46), (26, 47), (26, 46)): cv.set(x, y, 'N')
-    ellipse(cv, 28.5, 44, 2, 3.5, lambda e, x, y: 'c' if x > 28 else 'C')
-    for k in range(4): cv.set(28 + k, 39 + k // 2, 'B')
+    # The god on a stepped brick podium, the niche above left dark for the emblem the room paints in.
+    cv.stamp(god, 18, 22)
+    for y in range(46, 59):
+        top, lim = (46, 6) if y < 50 else (50, 9) if y < 54 else (54, 12)
+        for x in range(W):
+            a = cv.a(x)
+            if a <= lim: cv.set(x, y, 'C' if y == top else ('c' if x < cv.c else 'd'))
     for y in range(59, 62):
         for x in range(48): cv.set(x, y, ('C', 'c', 'd')[y - 59])
     cv.right(shade={'C': 'c'})
