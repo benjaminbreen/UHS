@@ -216,6 +216,14 @@ and draw the doll. The scene passes
   glare, agape, blush, glum; style A falls back to its four held faces), its
   own particles and a squash on each bounce (`felt` in `cue-effects.ts`), and
   onlookers' reactions spread outward, the nearest first.
+  The player's character acts them too, while standing still and never
+  holding up input: abashed when seen doing wrong, told to leave a house or
+  pulled over by the police; shock when robbed or when a stranger dies
+  nearby; sag at a death in the household or when the day's work is as bad
+  as it gets; joy when it is as good as it gets or a debt is collected; fear
+  when an animal winds up to charge. A hop or a leap lifts the player's
+  sprite off the ground while the camera stays level (`cueLift`, taken off
+  the follow offset).
 - `poses.ts` holds the shared pose list and `heldFrame` timing.
 - `world.ts` caches composed frames per scene.
 - `v2/pixels.ts` holds the ramps and sprite light the doll paints with.

@@ -61,6 +61,16 @@ Wild food patches hold finite amounts. Temperate greens come up in spring and su
   `habitat_plants.py` and `world_plants.py`. Deciduous trees have autumn,
   bare and blossom frames. Plants are inspectable by clicking their opaque
   pixels.
+- **Root fungi.** `mycorrhiza.ts` gives each tree its partnership (ecto,
+  arbuscular, both or none), likely named fungi for its host and region, the
+  neighbours that share them, and sizes drawn inside measured ranges.
+  `engine.underground(x, y)` feeds both the focus panel (`src/ui/Underground.tsx`)
+  and the web drawn under a selected tree (`src/render/mycelium.ts`), so the
+  two always agree. A tree sprite missing from its table counts as arbuscular,
+  which is right for most of the world's trees; add ecto hosts there. The
+  generic broadleaf art takes a regional species from its `natives` list
+  (mahua in central India, hornbeam in Europe, meranti in Borneo), hashed by
+  cell, which names the tree on the card and in climb labels.
 
 ## Where to extend
 

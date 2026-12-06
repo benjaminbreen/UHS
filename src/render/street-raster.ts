@@ -105,8 +105,16 @@ function kerbTone(
   if (d <= 4 + front + shade) return lit(road, -4);
   return undefined;
 }
+const EDGE_LINE: RGB = [214, 212, 198];
 /** No kerb past a street's last corner, where it is already the highway. */
-const kerbedHere = (s: StreetStroke) => !(s.to !== undefined && !s.walk);
+const kerbedHere = (s: StreetStroke, ax: number, ay: number) => {
+  if (s.to === undefined) return true;
+  if (!s.walk) return false;
+  // Its far end is open: the carriageway runs on as the highway.
+  const dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1], len = Math.hypot(dx, dy) || 1;
+  const along = ((ax - s.a[0]) * dx + (ay - s.a[1]) * dy) / len, across = Math.abs((ax - s.a[0]) * dy - (ay - s.a[1]) * dx) / len;
+  return along - len - 0.5 < across - s.to;
+};
 /** Unit vector from a point toward the footway: the way a kerb there faces. */
 function outward(strokes: StreetStroke[], ax: number, ay: number): [number, number] {
   const gx = streetUnionDistance(strokes, ax + 0.25, ay) - streetUnionDistance(strokes, ax - 0.25, ay),
@@ -119,7 +127,7 @@ function outward(strokes: StreetStroke[], ax: number, ay: number): [number, numb
  * shadow on the road. Undefined where there is none. */
 function kerbAt(strokes: StreetStroke[], closest: StreetStroke, d: number, ax: number, ay: number, wx: number, wy: number, under: RGB, dropped = false): RGB | undefined {
   const road = closest.material ?? "slab";
-  if (road === "cobble" || road === "slab" || d >= 4 || d <= -6 || !kerbedHere(closest)) return undefined;
+  if (road === "cobble" || road === "slab" || d >= 4 || d <= -6 || !kerbedHere(closest, ax, ay)) return undefined;
   if (dropped) return d > -1 && d < 3 ? lit(kerbStone(road), -1) : undefined;
   const [nx, ny] = outward(strokes, ax, ay);
   return kerbTone(nx, ny, Math.floor(4 - d), Math.abs(ny) >= Math.abs(nx) ? wx : wy, kerbStone(road), under, false);
@@ -433,7 +441,8 @@ export function rasterStreetTile(
         if (d > 0 && d / 16 > strokeSection(closest, ax, ay).walk &&
           !strokes.some((o) => streetDistance(o, ax, ay) <= strokeSection(o, ax, ay).walk)) {
           // A paved cell's own stone, where the walk's curve leaves a corner of it.
-          if (c.pavement && c.streetMaterial)
+          // Not beside a narrowing street: its footway is cut on the slant and the ground shows.
+          if (c.pavement && c.streetMaterial && closest.to === undefined)
             pixels.set([...pavingStonePixel(wx, wy, c.streetMaterial, pavingGrade(c.pavement)), 255], (py * 16 + px) * 4);
           continue;
         }
@@ -458,11 +467,14 @@ export function rasterStreetTile(
               { axis: f.xlike ? "x" : "y", at: 0, span: half / 8, junction: crossed,
                 marks: closest.to === undefined ? closest.marks : { ...closest.marks, parking: false, lanes: false } },
               Math.floor(f.across * 16) + half, Math.floor(f.along * 16), Math.round((f.along - f.across) * 16), none, smooth);
+            // Past the last kerb the road carries the highway's white edge line.
+            const inset = half - Math.abs(f.across * 16);
+            if (closest.to !== undefined && !closest.walk && inset >= 4 && inset < 6) colour = EDGE_LINE;
           }
           // The channel follows the kerb round its corners: measured from the
           // kerb line itself, not from the lane's straight edge.
           const marks = c.lane?.marks ?? closest.marks;
-          if (marks && marks.gutter !== "none" && kerbedHere(closest) && strokeSection(closest, ax, ay).radius * 32 >= 28) {
+          if (marks && marks.gutter !== "none" && kerbedHere(closest, ax, ay) && strokeSection(closest, ax, ay).radius * 32 >= 28) {
             const [nx, ny] = outward(strokes, ax, ay), flat = Math.abs(ny) >= Math.abs(nx);
             const g = gutterPixel(colour, Math.floor(-d), flat ? wx : wy, Math.round((flat ? wy : wx) - d * (flat ? ny : nx)),
               marks.gutter, smooth, !!c.lane && !c.lane.junction && Math.abs(c.lane.toJunction ?? 9) > 3 && Math.min(Math.abs(nx), Math.abs(ny)) < 0.05);
@@ -565,7 +577,9 @@ export function rasterStreetTile(
       for (const m of meets) {
         if (rim.length) break;
         const d = (m.dx ? (m.dx < 0 ? px : 15 - px) : m.dy < 0 ? py : 15 - py) + 0.5;
-        const jag = (jitter(wx, wy) - 0.5) * 9;
+        // Asphalt and concrete are poured to a straight edge.
+        const poured = [material, m.material].some((v) => v === "asphalt" || v === "concrete");
+        const jag = poured ? 0 : (jitter(wx, wy) - 0.5) * 9;
         if (d < (m.first ? jag : -jag)) {
           tone = pavingStonePixel(wx, wy, m.material, m.grade, (north || south) && !(west || east));
           break;

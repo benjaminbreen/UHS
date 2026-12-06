@@ -278,7 +278,7 @@ export type Actor = {
   knownResources?: string[];
   task?: { target: string; until: number };
   /** Somewhere they have taken themselves off to, off their routine until `until`. */
-  errand?: { to: Position; label: string; until: number; /** An actor to walk to wherever they have got to. */ chase?: string; pose?: "sit" | "sit-seat" | "idle" | "sway" | "work"; face?: Point };
+  errand?: { to: Position; label: string; until: number; /** An actor to walk to wherever they have got to. */ chase?: string; pose?: "sit" | "sit-seat" | "idle" | "sway" | "work"; face?: Point; /** `shelter`: out of the weather, held until it clears. `wander`: gone off for a look at something. `chat`: stopped to talk with `chase`. */ why?: "shelter" | "wander" | "chat" };
   id: string;
   name: string;
   role: string;
@@ -1008,6 +1008,8 @@ export type Inspection = {
   claim?: string;
   affordances: Affordance[];
   inventory?: Inventory;
+  /** A tree's root fungi and the web they make. */
+  underground?: import("../content/ecology/mycorrhiza").Underground;
 };
 export type NearbyThing = {
   /** Absent for things that cannot be selected, such as wild animals. */

@@ -272,7 +272,7 @@ export class CueEffects {
     };
     if (act.mark) p.mark = this.scene.add.graphics();
     this.playing.set(who, p);
-    if (p.pose && who === "player") this.view.playerPose(p.pose);
+    if (p.pose && who === "player" && !this.feels(who)) this.view.playerPose(p.pose);
     if (act.pass && toward) this.pass(toward.x * 16 + 8, toward.y * 16 + 16, image, act.pass, 180);
     if (act.sound && !beast(image)) void gameAudio()?.event(act.sound);
     if (kind === "struck" || kind === "block") this.view.hit(who, kind === "block");
@@ -286,15 +286,29 @@ export class CueEffects {
     if (!p) return;
     p.mark?.destroy();
     const image = this.view.entityAt(who);
-    if (image?.active) image.setPosition(image.x - p.dx, image.y - p.dy);
+    if (image?.active) {
+      image.setPosition(image.x - p.dx, image.y - p.dy);
+      if (who === "player") this.lift(image, 0);
+    }
     this.playing.delete(who);
   }
 
+  /** The camera rides the player's sprite. The scene takes `cueLift` off its follow offset each frame; the
+   * change is taken off here as well, so the world holds still whichever of the two runs first. */
+  private lift(image: Sprite, lift: number) {
+    this.scene.cameras.main.followOffset.y -= lift - ((image.getData("cueLift") as number) ?? 0);
+    image.setData("cueLift", lift);
+  }
   greetingOf(who: string) {
     return this.view.greeting(who);
   }
 
-  /** The pose and facing a cue asks of somebody other than the player. */
+  /** Acting out a feeling, which the scene draws for the player as it does for anyone. */
+  feels(id: string) {
+    const kind = this.playing.get(id)?.kind;
+    return !!kind && (FELT.has(kind) || kind === "cry" || kind === "fury" || kind === "celebrate");
+  }
+  /** The pose and facing a cue asks for. */
   poseFor(id: string) {
     // The scene clock, which is what cues are stamped with. The time handed
     // to `update` by the game loop is a different one.
@@ -356,12 +370,9 @@ export class CueEffects {
             ? 1
             : -1
           : Math.round((lean + lunge) * p.ux);
-      // The camera rides the player's sprite, so the player's start shows in
-      // the pose alone; a hop would bob the whole world.
-      const dy =
-        who === "player"
-          ? 0
-          : act.move === "hop"
+      // Whole pixels: the scene rounds the player's position each frame, which would eat a fraction.
+      const dy = Math.round(
+        act.move === "hop"
             ? -Math.sin(Math.PI * early) * 5
             : act.move === "bounce"
               ? -Math.abs(Math.sin(t * Math.PI * (act.loop ?? 2))) * 3
@@ -371,12 +382,13 @@ export class CueEffects {
               ? Math.sin(Math.PI * early) * 2
               : act.move === "stomp" && t < 0.55
                 ? -Math.abs(Math.sin(t * Math.PI * 4 / 0.55)) * 4
-                : Math.round((lean + lunge) * p.uy);
+                : (lean + lunge) * p.uy);
       // An animal is placed afresh every frame, so it takes no offset.
       if (!beast(image)) {
         image.setPosition(image.x - p.dx + dx, image.y - p.dy + dy);
         p.dx = dx;
         p.dy = dy;
+        if (who === "player") this.lift(image, -dy);
       }
       if (p.mark && act.mark)
         this.mark(p.mark, image, act.mark, time - p.from, p.until - time);

@@ -11,6 +11,9 @@ export type StreetStroke = {
   walkTo?: number;
   /** Footway on the north or west side and on the south or east, where they differ. */
   walks?: [number, number];
+  /** At an end (`a`, `b`) where the street runs on as a taper, the cells its
+   * footway stops short of that end: the run-on past its last stamped cell. */
+  runsOn?: [number, number];
   /** How the carriageway is painted, where the town marks its roads. */
   marks?: import("../../content/settlements/streets/markings").RoadMarkings;
 };
@@ -48,8 +51,10 @@ export function streetDistance(s: StreetStroke, x: number, y: number) {
 /** A street's half-width and footway where a point lies along it. */
 export function strokeSection(s: StreetStroke, x: number, y: number) {
   const dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1], len2 = dx * dx + dy * dy || 1;
-  const t = s.to === undefined ? 0 : Math.max(0, Math.min(1, ((x - s.a[0]) * dx + (y - s.a[1]) * dy) / len2));
-  const walk = s.walks ? s.walks[strokeFrame(s, x, y).across < 0 ? 0 : 1] : s.walk ?? 2;
+  const u = ((x - s.a[0]) * dx + (y - s.a[1]) * dy) / len2, len = Math.sqrt(len2), along = u * len;
+  const t = s.to === undefined ? 0 : Math.max(0, Math.min(1, u));
+  const past = (s.runsOn?.[0] && along < s.runsOn[0] - 0.5) || (s.runsOn?.[1] && along > len - s.runsOn[1] + 0.5);
+  const walk = past ? 0 : s.walks ? s.walks[strokeFrame(s, x, y).across < 0 ? 0 : 1] : s.walk ?? 2;
   return { radius: s.radius + ((s.to ?? s.radius) - s.radius) * t, walk: walk + ((s.walkTo ?? walk) - walk) * t };
 }
 
@@ -80,6 +85,16 @@ export function streetUnionDistance(strokes: StreetStroke[], x: number, y: numbe
 /** Whose surface a point takes: where carriageways cross, the wider street
  * runs through and the narrower butts into it; elsewhere the nearest. */
 export function throughStroke(strokes: StreetStroke[], x: number, y: number) {
+  // Beside a street that has not yet ended, the street and not its taper.
+  if (strokes.some((s) => s.to !== undefined)) {
+    const made = strokes.filter((s) => {
+      if (s.to !== undefined) return false;
+      const dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1], len = Math.hypot(dx, dy) || 1;
+      const along = ((x - s.a[0]) * dx + (y - s.a[1]) * dy) / len;
+      return along >= -0.5 && along <= len + 0.5;
+    });
+    if (made.length) strokes = made;
+  }
   let best = strokes[0], bestD = streetDistance(best, x, y);
   for (const s of strokes.slice(1)) {
     const d = streetDistance(s, x, y);
@@ -161,9 +176,15 @@ export function composeStreetGeometry(
         if (strokes.some((o) => o !== s && o.tier === s.tier && Math.hypot(o.a[0] - end[0], o.a[1] - end[1]) < s.radius * 2 + 1 ||
           o !== s && o.tier === s.tier && Math.hypot(o.b[0] - end[0], o.b[1] - end[1]) < s.radius * 2 + 1)) continue;
         const off = Number.isInteger(s.radius) ? 0.5 : 0;
-        const run = narrow ? 4 : 8;
-        strokes.push({ ...s, a: [end[0], end[1]], b: [end[0] + dx * run - (dy ? off : 0), end[1] + dy * run - (dx ? off : 0)],
-          to: 2.6, walkTo: 0, walks: undefined, ...(narrow && { walk: 0 }) });
+        const run = narrow ? 4 : 12;
+        // The square end falls on a cell's edge, so no sliver of the last cell is left as grass.
+        const snap = (v: number) => Math.round(v - 0.5) + 0.5;
+        // Started inside the street: two square ends that only touch leave a
+        // gutter's width of kerb line across the road between them.
+        const back = Math.max(1.5, s.radius - 0.5);
+        strokes.push({ ...s, a: [end[0] - dx * back, end[1] - dy * back], b: [dx ? snap(end[0] + dx * run) : end[0] - off, dy ? snap(end[1] + dy * run) : end[1] - off],
+          to: 2.6, walk: 0, walkTo: 0, walks: undefined, runsOn: undefined });
+        (s.runsOn ??= [0, 0])[end === s.a ? 0 : 1] = back;
       }
     }
   }
@@ -206,7 +227,17 @@ export function composeStreetGeometry(
       if (d > 0 && d <= 0.75) geometry.set(k, { strokes: list, edge: true });
       continue;
     }
-    if (d > strokeSection(closest, x + 0.5, y + 0.5).walk) continue;
+    // A narrowing footway is cut on the slant inside its last cells, so a
+    // cell it only clips still belongs to the street.
+    // Along its sides only: past its end the highway's own ground shows.
+    const slack = (o: StreetStroke) => {
+      if (o.to === undefined) return 0;
+      const dx = o.b[0] - o.a[0], dy = o.b[1] - o.a[1];
+      const u = ((x + 0.5 - o.a[0]) * dx + (y + 0.5 - o.a[1]) * dy) / (dx * dx + dy * dy || 1);
+      return u >= 0 && u <= 1 ? 0.71 : 0;
+    };
+    if (d - slack(closest) > strokeSection(closest, x + 0.5, y + 0.5).walk &&
+      !list.some((o) => streetDistance(o, x + 0.5, y + 0.5) - slack(o) <= strokeSection(o, x + 0.5, y + 0.5).walk)) continue;
     geometry.set(k, { strokes: list, edge: false });
     if (fixed) continue;
     plan.surface.set(k, "paving");

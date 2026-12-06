@@ -175,6 +175,7 @@ import { BagFlights, KeyPrompt } from "./motion";
 import { TouchControls } from "./TouchControls";
 import { SettleScene } from "./SettleScene";
 import { WikiFocus } from "./WikiFocus";
+import { Underground } from "./Underground";
 import {
   ACCENTS,
   ACCENT_KEY,
@@ -197,6 +198,7 @@ import {
   storedDisplaySettings,
   type LiveGraphicsSettings,
 } from "../render/live-graphics";
+import { dollStyle, setDollStyle, type DollStyle } from "../render/characters/doll/hybrid";
 import type { FaunaState } from "../core/fauna";
 // The task screen carries two megabytes of history; it loads when first opened.
 const TaskSky = lazy(() => import("./TaskSky").then((m) => ({ default: m.TaskSky })));
@@ -507,6 +509,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     setNarratorError(turn.error ?? "");
   };
   const [settingsTab, setSettingsTab] = useState("Display");
+  const [dollArt, setDollArt] = useState<DollStyle>(dollStyle);
   const [linkCopied, setLinkCopied] = useState(false);
   useEffect(() => {
     const setting = obs.manifest.setting;
@@ -2468,6 +2471,9 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                     <BookOpen size={15} /> Historical context
                   </button>
                 )}
+                {selection.underground && selection.pos.space === "outside" && (
+                  <Underground at={selection.underground} x={selection.pos.x} y={selection.pos.y} />
+                )}
               </>
             ) : (
               <>
@@ -3262,6 +3268,23 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                         runtime.emit();
                       }}
                     />
+                  </label>
+                  <label className="settings-row">
+                    <span>Character art</span>
+                    <select
+                      aria-label="Character art"
+                      value={dollArt}
+                      onChange={(e) => {
+                        const next = e.target.value as DollStyle;
+                        setDollStyle(next, true);
+                        setDollArt(next);
+                        runtime.emit();
+                      }}
+                    >
+                      <option value="a">A · current</option>
+                      <option value="b">B · new bodies, current heads</option>
+                      <option value="c">C · new bodies and heads</option>
+                    </select>
                   </label>
                   {import.meta.env.DEV && (
                     <button

@@ -104,7 +104,13 @@ export type PathField = {
   along?: number;
   /** True where a side road or gravel lane joins a blacktop shoulder. */
   junction?: true;
+  /** Native pixels to the edge of the road this one gives way to, and the
+   * sign of `side` on the lane approaching it. */
+  toStop?: number;
+  lane?: 1 | -1;
 };
+/** Radius in cells of the kerbless corner where a side road meets a highway. */
+const MOUTH = 2;
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 /** A worn road is not a constant-width ribbon. One slow wave sampled on the
  * center line rather than at the pixel widens and narrows the whole corridor
@@ -206,7 +212,17 @@ export function pathField(
         len = Math.hypot(dx, dy) || 1;
       // Blacktop is graded to a line: it neither breathes nor wanders.
       const paved = s.paved;
-      const radius = paved ? s.radius : s.radius * width * breathe(cx, cy, ox, oy);
+      let toStop: number | undefined, flare = 0;
+      if (s.stop) {
+        const sx = ix + s.stop.at[0], sy = iy + s.stop.at[1];
+        const along = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1);
+        // Past its end the road it meets is the only road there.
+        if ((Math.hypot(ax - sx, ay - sy) < 0.01 && along < 0) || (Math.hypot(ax + dx - sx, ay + dy - sy) < 0.01 && along > 1)) continue;
+        toStop = Math.hypot(cx - sx, cy - sy) - s.radius;
+        // The mouth opens in a quarter circle either side.
+        if (toStop < MOUTH) flare = MOUTH - Math.sqrt(MOUTH * MOUTH - (MOUTH - Math.max(0, toStop)) ** 2);
+      }
+      const radius = paved ? s.radius + flare : s.radius * width * breathe(cx, cy, ox, oy);
       const drift = paved
         ? 0
         : wander(cx, cy, ox, oy) * Math.min(1.2, s.radius) * pathWobble;
@@ -250,6 +266,7 @@ export function pathField(
                 ? (s.offset + t * len) * 16
                 : (((x + ox) * dx + (y + oy) * dy) / len) * 16,
           }),
+          ...(toStop !== undefined && { toStop: toStop * 16, lane: s.stop!.lane }),
         };
       }
     }

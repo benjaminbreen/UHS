@@ -472,5 +472,10 @@
     "name": "wroclaw-1932",
     "query": "Market gardener in Wrocław, 1932",
     "radius": 40
+  },
+  {
+    "name": "heze-2003",
+    "query": "A cook in Heze, 2003",
+    "radius": 45
   }
 ]

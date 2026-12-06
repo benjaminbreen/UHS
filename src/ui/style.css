@@ -11006,3 +11006,117 @@ svg.lucide :is(circle, rect, ellipse, polygon) { fill: color-mix(in srgb, curren
   from { opacity: 0.72; transform: scale(0.98); }
   to { opacity: 1; transform: scale(1.04); }
 }
+.underground {
+  margin: 4px 0 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+  font-family: var(--prose);
+}
+.underground-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.underground-guild {
+  color: var(--teal);
+  font-size: 13px;
+  cursor: help;
+}
+.context-section .underground p {
+  font-size: 14px;
+  color: var(--text);
+  margin: 6px 0 8px;
+}
+.underground h3 {
+  font-size: 14px;
+  color: var(--cream);
+  margin: 10px 0 4px;
+}
+.underground-plan {
+  display: block;
+  width: 100%;
+  max-width: 220px;
+  margin: 4px auto 8px;
+  background: radial-gradient(#3a2a1e, #1c140f 75%);
+  border: 1px solid var(--line);
+}
+.underground-plan .reach { fill: #f2e8c80d; stroke: #f2e8c860; stroke-dasharray: 3 3; }
+.underground-plan .roots { fill: none; stroke: #a8764a90; }
+.underground-plan .strong { stroke: #f2e8c8; stroke-width: 1.6; }
+.underground-plan .weak { stroke: #f2e8c890; stroke-width: 0.8; }
+.underground-plan .joined { fill: #8fbf6a; }
+.underground-plan .apart { fill: none; stroke: #c8e4ec90; }
+.underground-plan .self { fill: var(--gold); }
+.underground-plan .bar { stroke: var(--cream); stroke-width: 1.5; }
+.underground-plan text { fill: var(--cream); font: 9px var(--pixel); }
+.underground-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 10px;
+  margin: 0 0 6px;
+}
+.underground-stats dt {
+  font-family: var(--serif);
+  font-size: 18px;
+  color: var(--gold);
+}
+.underground-stats dd {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--muted);
+}
+.underground-fungi,
+.underground-key,
+.underground-facts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.underground-fungi li {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 7px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--text);
+}
+.underground-fungi i,
+.underground-key i {
+  flex-shrink: 0;
+  width: 9px;
+  height: 9px;
+  margin-top: 4px;
+  border: 1px solid #0006;
+}
+.underground-fungi .hidden-fruit {
+  background: repeating-linear-gradient(45deg, #6a5040 0 2px, #2a1e16 2px 4px);
+}
+.underground-fungi em {
+  color: var(--muted);
+}
+.underground-fungi span {
+  display: block;
+  color: var(--muted);
+}
+.underground-key li {
+  display: flex;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.underground-facts li {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text);
+  margin: 6px 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+}
+.context-section .underground .underground-fruit {
+  color: var(--teal);
+}
+.context-section .underground .underground-evidence {
+  font-size: 12px;
+  color: var(--muted);
+}

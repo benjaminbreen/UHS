@@ -27,6 +27,8 @@ export function blacktopPixel(
     along?: number;
     paved?: "yellow" | "white" | "none" | "gravel";
     junction?: boolean;
+    toStop?: number;
+    lane?: 1 | -1;
   },
   wx: number,
   wy: number,
@@ -73,6 +75,12 @@ export function blacktopPixel(
   const flake = valueNoise(wx, wy, 2.5, 792);
   const paint = (c: RGB) => (flake > 0.74 ? mix(c, base, 0.72) : mix(c, base, Math.max(0, flake - 0.3) * 0.3));
   if (!f.junction && d >= r - 6 && d < r - 4) return paint(WHITE);
+  if (f.toStop !== undefined) {
+    // A side road's centre line ends a car's length short of the road it
+    // meets, with a stop line across the lane that approaches it.
+    if (f.toStop >= 14 && f.toStop < 17 && (f.side ?? 0) * (f.lane ?? 1) > 1 && d < r - 7) return paint(WHITE);
+    if (f.toStop < 30) return base;
+  }
   if (f.paved === "yellow" && d < 3 && d >= 1) return paint(YELLOW);
   if (f.paved === "white" && d < 1 && mod(along, 48) < 20) return paint(WHITE);
   return base;

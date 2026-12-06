@@ -46,7 +46,17 @@ New worlds pin `roadRevision: 1`: regional neighbours join by a sparse graph,
 routed in fixed batches so geometry does not depend on viewport order. Local
 lanes and doors join real road centrelines, so junctions are continuous.
 Bridges need land on both sides; open sea is never bridged. Generation
-searches have explicit budgets; player routing is unchanged.
+searches have explicit budgets; player routing is unchanged. A road leaves a
+town gate straight on, continuing the street it comes from (`lead` in
+`regional/transport.ts`): up to 64 cells for the first road from a gate, and
+up to 40 for a later one, which leaves the first at a plain T short of its
+bend. Corners of a routed road are laid as arcs of 12 cells' radius (`bends`);
+a corner at another road is a junction and stays square. Where three or four
+highways meet, the two most nearly in line are one through road and the
+others give way (`throughRoads` in `path-art.ts`): the through road keeps its
+centre line and breaks only its edge line across the mouth, and the joining
+road flares at the mouth, ends its centre line short and carries a stop line
+on its approach lane. Utility poles keep 9 cells clear of a junction.
 
 ## Towns
 
@@ -356,6 +366,17 @@ counter on the left.
   drawn with the street; ground that is not the street's own (a square, a
   grass verge, a garden) carries `edge` geometry and gets only the kerb's
   top where it falls there (`kerbEdgePixel`).
+- Where a motor-age main street leaves town it tapers to the highway's width
+  (`composeStreetGeometry`). The taper starts inside the street and its far
+  end is open: no kerb, gutter or footway crosses the carriageway there. The
+  street's own footway stops at its last stamped cell (`runsOn`). The taper
+  runs 12 cells (4 for a narrow street) with no kerb or footway, only white
+  edge lines, and ends on a cell edge.
+- Where a height step crosses a blacktop road the ramp is the road itself:
+  asphalt, edge lines and centre line carried up the grade (`rampStyleFor`,
+  the `graded` ramp in `terrain-contours.ts`).
+- Stone pavings interlock along a wandering line where they meet; asphalt and
+  concrete meet on a straight one (`meets` in `street-raster.ts`).
 - A city of rows has no diagonal avenues: they ran into the square and left
   scraps on both sides.
 - **Parked cars.** `vehicles.ts` holds a dated weighted pool per region; a
@@ -401,6 +422,34 @@ counter on the left.
   at once; anything else the graph cannot do falls back to the boxed cell search
   in `leg`. The routes depend only on the plan and the resident, so they come
   out the same whoever asks first. `npm run bench:routines` measures this.
+- **Bad weather.** Every ten minutes of rain, snow or blowing dust, people
+  out of doors make for cover (`runIndoors` in the engine). Someone caught
+  more than 30 cells from home, and four in ten of the rest, waits it out in
+  the nearest free cell they can walk to within ten: the row under a
+  building's front eaves (the doorstep stays clear), or beside a large tree
+  when it is not dust. They stand one to a cell facing the street. Everyone
+  else goes home. A drizzle moves only the nervous and a downpour nearly
+  everyone (`neuroticism`); the conscientious and the destitute sometimes
+  work on, stallholders always do. They stay while it lasts and leave over
+  the following twenty minutes, not together.
+- **Wandering off.** In daylight and fair weather, someone within 30 cells
+  of the player who is curious and not dutiful (`openness` high,
+  `conscientiousness` low) now and then drops their day and walks 25 to 50
+  cells out, clear of the houses, to a spot by water or on higher ground
+  (`wanderOff` and `prospect` in the engine). They stand or sit there for 20
+  to 45 minutes, then take up their routine again. At most two are out at
+  once, and nobody crosses the map border.
+- **Stopping to talk.** Every half minute by day, in fair weather, anyone
+  within 25 cells of the player who has moved since the last look and comes
+  within three cells of someone else may stop and talk (`stopToChat` in the
+  engine). The chance rises with both people's `extraversion`, with regard
+  between their households and for members of one house; households at odds
+  (`AT_ODDS`) never stop. They walk up to each other and talk for three to
+  ten minutes, drawn with the same turn-taking as a planned visit
+  (`together` in `WorldScene`). Each may tell the other one story they carry
+  (`pass`, the same rumours `spreadWord` moves hourly): the outgoing tell
+  more often, the agreeable less. A third passer-by may join a pair. If one
+  is called away the other gives it up.
 - **Privies, slops and dogs.** A resident's first stop out of the house is the
   nearest privy prop within 12 cells, where they are out of sight for a few
   minutes, and again at six in the evening (`relief` in `world/v3/routines.ts`).

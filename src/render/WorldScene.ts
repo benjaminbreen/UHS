@@ -1040,6 +1040,8 @@ export class WorldScene extends Phaser.Scene {
     }
   >();
   private nextInput = 0;
+  /** Until when a step just taken carries the stride over to the next one. */
+  private strideUntil = 0;
   private motionDuration = 140;
   private heldDirections = new Set<string>();
   private shiftHeld = false;
@@ -1830,8 +1832,6 @@ export class WorldScene extends Phaser.Scene {
           });
           return;
         }
-        const heavy = after !== "land";
-        if (isPlayer)
         if (after === "splash") {
           this.feel.puff(ex, ey - 2, [0xffffff, 0xc4f1f9, 0x58a3df], 18, 1.8);
           if (isPlayer) {
@@ -1843,7 +1843,7 @@ export class WorldScene extends Phaser.Scene {
           }
           return;
         }
-          void gameAudio()?.sound(
+        const heavy = after !== "land";
         // Flat on the ground: the fall plays out, the body lies there, then gets up.
         if (isPlayer && (after === "sprawl" || after === "supine")) {
           const up = after === "sprawl" ? "getup" as const : "getup-back" as const;
@@ -1851,6 +1851,8 @@ export class WorldScene extends Phaser.Scene {
           this.play({ pose: after, ms: poseTiming(after), first: 0, last: 3, then: { pose: up, ms: rise, first: 0, last: 3, for: rise * 4 } },
             poseTiming(after) * 4 + down);
         }
+        if (isPlayer)
+          void gameAudio()?.sound(
             landing(
               this.jumpSurface(),
               heavy ? 2 : 0.7 + arc.height / 40,
@@ -1895,8 +1897,6 @@ export class WorldScene extends Phaser.Scene {
     this.nextInput = time + this.motionDuration + this.afterHold();
     return true;
   }
-  /** From standing, a tap turns the player without a step, for lining up
-   * a lift or a swing. Holding on walks after TURN_MS. */
   private teetered?: { dx: number; dy: number; until: number };
   /** A walk up to a drop that could hurt stops on the lip, arms wheeling. A second step that way, or a run, goes over. */
   private teeter(dx: number, dy: number, time: number) {
@@ -1909,6 +1909,8 @@ export class WorldScene extends Phaser.Scene {
     this.nextInput = time + poseTiming("teeter") * 4 + 80;
     return true;
   }
+  /** From standing, a tap turns the player without a step, for lining up
+   * a lift or a swing. Holding on walks after TURN_MS. */
   private turnInPlace(dx: number, dy: number, time: number) {
     const p = this.runtime.engine.state.player;
     const direction = dx === 0 ? (dy < 0 ? 0 : 2) : dx > 0 ? 1 : 3;
@@ -8945,8 +8947,6 @@ export class WorldScene extends Phaser.Scene {
     if (this.injuryScene?.consume(this.runtime.engine.signals, time, air, fell?.landing === "sprawl" || fell?.landing === "supine" ? fell.landing : undefined, fell?.frail))
       this.nextInput = Math.max(this.nextInput, time + air + INJURY_SCENE_MS + 300);
     this.cues.consume(this.runtime.engine.signals);
-    this.cues.update();
-    this.cues.angry(this.runtime.engine.state.actors);
     // What the person being talked to feels shows on their body in the street, once per change of mood.
     const mood = this.runtime.engine.conversing ? this.runtime.conversingMood : undefined;
     if (mood !== this.shownMood) {
@@ -8954,6 +8954,8 @@ export class WorldScene extends Phaser.Scene {
       const kind = mood && MOOD_CUES[mood];
       if (kind) this.cues.react(this.runtime.engine.conversing!, kind, this.runtime.engine.state.player.pos);
     }
+    this.cues.update();
+    this.cues.angry(this.runtime.engine.state.actors);
     this.cues.sleeping(
       [...this.humanActors]
         .filter(([, a]) => /sleep/i.test(a.activity))
@@ -9146,10 +9148,10 @@ export class WorldScene extends Phaser.Scene {
           this.time.delayedCall(pivot / 2, () => this.runtime.face(dx, dy));
           const im = this.entities.get("player");
           if (im) this.kickDust(im.x - dx * 5, im.y, 5, 0.9);
-        } else if ((dx || dy) && this.turnInPlace(dx, dy, time)) {
-          // Turned without stepping; a held key walks on the next poll.
         } else if ((dx || dy) && this.teeter(dx, dy, time)) {
           // Stopped on the edge; pressing on goes over.
+        } else if ((dx || dy) && this.turnInPlace(dx, dy, time)) {
+          // Turned without stepping; a held key walks on the next poll.
         } else if (dx || dy) {
           const gait = this.runtime.engine.gait();
           if (!gait.run) this.shiftHeld = false;
@@ -9237,6 +9239,7 @@ export class WorldScene extends Phaser.Scene {
               this.pushingAt = undefined;
               // A walked drop can land as badly as a jumped one.
               this.nextInput += this.afterHold();
+              this.strideUntil = this.nextInput + 150;
               const at = this.runtime.engine.state.player.pos;
               this.toolEffects?.brush(at, dx, dy, this.shiftHeld ? 0.8 : 0.45);
               const impact = this.runtime.engine.lastImpact;
@@ -9340,7 +9343,7 @@ export class WorldScene extends Phaser.Scene {
         const aim = phoneLayout() && this.aimStarted !== undefined ? this.aimTarget : undefined;
         const x = aim ? Phaser.Math.Clamp((p.x - aim.x) * 8, -88, 88) : 0;
         const y = aim ? Phaser.Math.Clamp((p.y - aim.y) * 8, -88, 88) : 0;
-        this.cameras.main.setFollowOffset(x, y - arcLift);
+        this.cameras.main.setFollowOffset(x, y - arcLift - ((im.getData("cueLift") as number) ?? 0));
       }
       const human = this.humanActors.get(id);
       if (human && this.characters && perf.characterPoses) {
@@ -9354,7 +9357,9 @@ export class WorldScene extends Phaser.Scene {
           id === "player" &&
           this.pushingAt !== undefined &&
           time - this.pushingAt < PUSH_MS;
-        const moving = (!deck?.moving && (at ? at.moving : this.tweens.isTweening(im))) || pushing;
+        // A late frame between two steps of a held walk is not a stop: without this the stride halts and sets off again.
+        const striding = id === "player" && time < this.strideUntil && (this.direction().some(Boolean) || this.runtime.route.length > 0);
+        const moving = (!deck?.moving && (at ? at.moving : this.tweens.isTweening(im) || striding)) || pushing;
         const action =
           id === "player" ? this.runtime.characterAction : undefined;
         const elapsed = action ? performance.now() - action.at : Infinity;
@@ -9377,12 +9382,12 @@ export class WorldScene extends Phaser.Scene {
         const wet = action?.after === "splash";
         const after = action?.after && action.after !== "splash" ? action.after : "land";
         const landed =
+          !wet &&
           sinceLanding >= 0 &&
           sinceLanding <
             poseTiming(after) * (moving && after === "land" ? 1 : 4);
         let stunt = id === "player" ? this.stunt : undefined;
         if (stunt && this.time.now >= stunt.until) {
-          !wet &&
           const next = stunt.then;
           stunt = this.stunt = next && {
             ...next,
@@ -9453,7 +9458,8 @@ export class WorldScene extends Phaser.Scene {
         if (pilotSeat?.rowing) pose = "sit";
         else if (craft && craft !== "swimming") pose = boatPosture(boatType);
         // Someone reacting stops what they were doing to do it.
-        const cue = id !== "player" ? this.cues.poseFor(id) : undefined;
+        // The player's own feelings play out the same way, under anything they are doing.
+        const cue = id !== "player" || (!active && !landed && !stunt && this.cues.feels(id)) ? this.cues.poseFor(id) : undefined;
         const cued = cue && (!moving || cue.lying) ? cue : undefined;
         if (cued) pose = cued.pose;
         const asleep = use?.role === "bed" && this.pillows.has(id);
@@ -9711,13 +9717,13 @@ export class WorldScene extends Phaser.Scene {
         const passBy = moving && id !== "player" && !craft ? this.glanceAt(id, im, turn.facing, time) : 0;
         const body = id === "player" && !!this.runtime.engine.state.player.dead && !swimming;
         const hurting = id === "player" ? this.injuryScene?.pose(time) : undefined;
+        // The injury scene plays the lying and the getting up itself.
+        if (hurting?.lying) this.stunt = undefined;
         if (body) this.diedAt ??= time;
         else if (id === "player") this.diedAt = undefined;
         // Their own facing, or wherever a cue or a glance has turned them.
         const figure = asleep
           ? { ...human, facing: 4, appearance: this.bareHeaded(human.appearance) }
-        // The injury scene plays the lying and the getting up itself.
-        if (hurting?.lying) this.stunt = undefined;
           // Hurt, side on, so the stoop and the knee read.
           : hurting && !hurting.lying
             ? { ...human, facing: facingFromDirection(human.direction === 3 ? 3 : 1) }
@@ -9725,8 +9731,9 @@ export class WorldScene extends Phaser.Scene {
               ? human
               : { ...human, facing: turn.facing };
         const worn = asleep || body ? undefined : id === "player" ? this.runtime.engine.hurtLook() : this.bodyOf(id).hurt;
+        const ill = asleep || body ? undefined : this.illLook(id);
         const texture = this.characters.frame(
-          worn ? { ...figure, hurt: worn } : figure,
+          worn || ill ? { ...figure, hurt: worn, ill } : figure,
           body ? "hurt" : (hurting?.pose ?? pose),
           // Eyes shut: the blink frame.
           asleep ? 3 : body ? 1 : (hurting?.frame ?? index),
@@ -9735,14 +9742,14 @@ export class WorldScene extends Phaser.Scene {
           condition,
           asleep || body ? undefined : this.feeling(id, human),
         );
+        // What is drawn, for playtests and browser specs to read.
+        im.setData("pose", `${body ? "hurt" : (hurting?.pose ?? pose)}:${asleep ? 3 : body ? 1 : (hurting?.frame ?? index)}`);
         // A hit-stop holds the figures too, not only what is tweened.
         im.setVisible(!!texture);
         if (asleep) this.shadows.get(id)?.setVisible(false);
         const ridingMount = human.riding;
         const mountSpecNow = ridingMount ? mountSpec(ridingMount.speciesId, ridingMount.form) : undefined;
         if (id === "player") {
-        // What is drawn, for playtests and browser specs to read.
-        im.setData("pose", `${body ? "hurt" : (hurting?.pose ?? pose)}:${asleep ? 3 : body ? 1 : (hurting?.frame ?? index)}`);
           this.syncRideEvents(im);
           if (!ridingMount?.cycle && (this.cycle.speed || this.cycle.style)) {
             this.cycle.halt();
@@ -10177,22 +10184,19 @@ export class WorldScene extends Phaser.Scene {
       this,
       this.runtime.engine.world.topography ? -999 : -59999,
     );
-    const selected = this.selectedImage();
-    const trees = this.canopies.map((c) => c.image);
-    // The web reaches whatever roots nearby, not only other trees.
-    const plants = [...this.plantImages.values()]
-      .map((images) => images[0])
-      .filter((image) => image && !String(image.frame.name).includes("rock"));
+    const decor = /^decor-(-?\d+)-(-?\d+)$/.exec(this.preview?.id ?? this.runtime.selected ?? "");
+    const report = decor ? this.runtime.engine.underground(Number(decor[1]), Number(decor[2])) : undefined;
     this.mycelium.update(
       time,
       this.runtime.engine.state.manifest.seed,
-      selected &&
-        (trees.includes(selected) ||
-          natureTreeSprites.includes(selected.frame.name) ||
-          this.runtime.engine.world.pack.trees.includes(selected.frame.name))
-        ? selected
-        : undefined,
-      plants,
+      decor?.[0] ?? "",
+      report && this.selectedImage(),
+      report,
+      (x, y) => {
+        const image = this.plantImages.get(`${x},${y}`)?.[0];
+        return image ? { x: Math.round(image.x), y: Math.round(image.y) - 2 } : { x: x * 16 + 8, y: y * 16 + 14 };
+      },
+      (this.reducedMotion ??= matchMedia("(prefers-reduced-motion: reduce)")).matches,
     );
     this.syncRims();
     this.placeLodgedProjectiles();
@@ -10593,6 +10597,14 @@ export class WorldScene extends Phaser.Scene {
    * turns, and at a market one sells to the other. */
   /** The face someone wears for the moment: what they just said, how they
    * take the player standing near, or being ill. */
+  /** How an illness shows on the sprite: the pox marks, a fever's flush, or pallor. */
+  private illLook(id: string): CharacterAppearance["ill"] {
+    const s = this.runtime.engine.state;
+    if (!s.ailments?.some((a) => a.who === id)) return undefined;
+    if (s.ailments.some((a) => a.who === id && (a.id === "smallpox" || a.id === "measles"))) return "pox";
+    if ((this.symptoms.get(id)?.s.fever ?? 0) >= 0.4) return "fever";
+    return ailing(s, id, s.clock) > 0.3 ? "pale" : undefined;
+  }
   private feeling(id: string, human: Pick<Actor, "trust" | "pos">): RestingExpression | undefined {
     const engine = this.runtime.engine, s = engine.state;
     const said = id === engine.conversing ? this.runtime.conversingMood : undefined;
@@ -10613,7 +10625,11 @@ export class WorldScene extends Phaser.Scene {
     if (at && !at.moving && at.activity === "skate" && id !== "player") return this.skating(id, at, me, time);
     let other: string | undefined, kind: "chat" | "sale" = "chat", sells = false;
     if (talking && (id === talking || id === "player")) other = id === "player" ? talking : "player";
-    else if (at && !at.moving && (at.activity === "visit" || at.activity === "play" || keeps(at)) && id !== "player") {
+        else if (id !== "player" && this.humanActors.get(id)?.errand?.why === "chat") {
+      other = this.humanActors.get(id)!.errand!.chase;
+      const there = other && this.entities.get(other);
+      if (!there || Math.hypot(there.x - me.x, there.y - me.y) > 40) return undefined;
+    } else if (at && !at.moving && (at.activity === "visit" || at.activity === "play" || keeps(at)) && id !== "player") {
       other = this.partnerOf(id, at, time);
       const there = other && this.ambient.get(other);
       if (!there) return undefined;
@@ -10655,6 +10671,8 @@ export class WorldScene extends Phaser.Scene {
             : kin && roll < 0.3 ? "fond"
             : roll < 0.3 ? "chatter" : roll < 0.38 ? "wonder" : roll < 0.43 ? "laugh" : undefined;
           if (mark) this.cues.react(id, mark);
+          // A joke lands on both of them.
+          if (mark === "laugh") this.cues.react(other!, "laugh");
         }
       }
       if (speaking) return loop(quarrel ? (turn % 2 ? "point" : "gesture") : turn % 3 === 2 ? "gesture" : "talk");
@@ -10670,8 +10688,6 @@ export class WorldScene extends Phaser.Scene {
     }
     if (sells)
       return [loop("gesture"), loop("talk"), loop("gesture"), loop("talk"), once("receive"), once("give"), once("nod"), loop("listen")][step];
-          // A joke lands on both of them.
-          if (mark === "laugh") this.cues.react(other!, "laugh");
     return [once("point"), loop("listen"), loop("shake-head"), loop("fold-arms"), loop("pay"), once("receive"), loop("talk"), once("nod")][step];
   }
   /** The nearest other person stopped at an errand beside this one. A
@@ -10906,6 +10922,18 @@ export class WorldScene extends Phaser.Scene {
     if (held && time >= held.until) this.sickPose.delete(id);
     return held && time >= held.from && time < held.until ? held : undefined;
   }
+  /** Someone with a fresh injury puts a hand to it now and then while standing. */
+  private nursing(id: string, time: number) {
+    const b = id === "player" ? undefined : (this.bodyOf(id), this.bodies.get(id));
+    const hurt = id === "player" ? !!this.runtime.engine.injuryNow() : !!b?.fresh;
+    if (!hurt && !b?.grieving) return undefined;
+    const offset = this.poseOffset(id), cycle = 9000 + (offset % 6000);
+    const from = time - ((time + offset) % cycle);
+    // A household in mourning: its people sink, and now and then weep, where they stand.
+    const pose: CharacterPose = hurt ? "nurse" : Math.floor((time + offset) / cycle) % 3 === 0 ? "cry" : "sag";
+    const ms = poseTiming(pose) * (pose === "cry" ? 8 : 4);
+    return time - from < ms ? { pose, from, until: from + ms } : undefined;
+  }
   private idleGesture(id: string, time: number, held: boolean, hat: boolean, load: number, temperament?: () => Stats) {
     if (load >= 2) return undefined;
     const offset = this.poseOffset(id), cycle = 16000 + offset % 14000;
@@ -10921,18 +10949,6 @@ export class WorldScene extends Phaser.Scene {
       if (stats.conscientiousness > 60) habits.push("straighten", "straighten");
       if (stats.extraversion > 65) habits.push("shrug");
       if (stats.agreeableness > 65) habits.push("nod");
-  /** Someone with a fresh injury puts a hand to it now and then while standing. */
-  private nursing(id: string, time: number) {
-    const b = id === "player" ? undefined : (this.bodyOf(id), this.bodies.get(id));
-    const hurt = id === "player" ? !!this.runtime.engine.injuryNow() : !!b?.fresh;
-    if (!hurt && !b?.grieving) return undefined;
-    const offset = this.poseOffset(id), cycle = 9000 + (offset % 6000);
-    const from = time - ((time + offset) % cycle);
-    // A household in mourning: its people sink, and now and then weep, where they stand.
-    const pose: CharacterPose = hurt ? "nurse" : Math.floor((time + offset) / cycle) % 3 === 0 ? "cry" : "sag";
-    const ms = poseTiming(pose) * (pose === "cry" ? 8 : 4);
-    return time - from < ms ? { pose, from, until: from + ms } : undefined;
-  }
     } else habits.push("straighten");
     const pose = habits[(Math.floor((time + offset) / cycle) + offset) % habits.length];
     return { pose, index: heldFrame(pose, beat, 160) };

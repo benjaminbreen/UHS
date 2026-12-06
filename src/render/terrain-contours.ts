@@ -10,7 +10,8 @@ import type { TopographyCell, TopographySample } from "../core/topography";
 import type { TerrainRegion } from "./terrain-region";
 import type { GroundTileData } from "./habitat-raster";
 import { isCanal, type WaterTileData } from "./water-raster";
-import { paintedGround } from "./material-edges";
+import { paintedGround, pathField } from "./material-edges";
+import { blacktopPixel } from "./carriageway";
 import { contourSurfaces } from "./contour-surfaces";
 import {
   bankFor,
@@ -1677,6 +1678,9 @@ function rasterWallContours(
               margin === 0 ? [74,55,39] : margin === 1 ? [164,126,83] : timberLight;
           } else if (style === "graded") {
             // The street's own surface carried up the grade, a little darker.
+            const road = !cell.streetMaterial && cell.pathArt?.some((s) => s.paved)
+              ? pathField(sampleAt, (px + 0.5) / 16, (ty + 0.5) / 16, ox / 16, oy / 16)
+              : undefined;
             const c = cell.streetMaterial
               ? pavingStonePixel(
                   wx,
@@ -1684,8 +1688,11 @@ function rasterWallContours(
                   cell.streetMaterial,
                   pavingGrade(cell.pavement),
                 )
-              : soil[2];
-            const f = rise % 4 === 0 ? 0.84 : 0.92;
+              : road?.paved
+                ? blacktopPixel(road, wx, wy) ?? turf[0]
+                : soil[2];
+            // Blacktop keeps its lines up the grade; paving shows its courses.
+            const f = road?.paved ? 0.94 : rise % 4 === 0 ? 0.84 : 0.92;
             rgb = [c[0] * f, c[1] * f, c[2] * f];
           } else if (cut) rgb = cut;
           else if (bed) {

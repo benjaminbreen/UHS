@@ -3,7 +3,8 @@ import { createSession } from "../src/runtime/session";
 import type { PlayerCommand } from "../src/core/types";
 import { itineraryAt, type Itinerary } from "../src/core/itinerary";
 import type { TopographyCell } from "../src/core/topography";
-import { skySeed, weatherAt } from "../src/core/weather";
+import { skyFor, skySeed, weatherAt } from "../src/core/weather";
+import { rollStats } from "../src/core/stats";
 
 it("accepts all eight directions, charges longer diagonals and prevents corner cutting", () => {
   const e = createSession("roman", "movement");
@@ -354,4 +355,113 @@ it("does not interrupt a bridge or a world with the original hazard rules", () =
     expect(e.state.player.pos.x).toBe(1);
     expect(e.state.player.health).toBe(100);
   }
+});
+
+it("in rain, people in the street wait under eaves and trees, one to a cell", () => {
+  const e = createSession("roman", "shelter");
+  const noon = Math.floor(e.state.clock / 86400) * 86400 + 11 * 3600;
+  e.advance(noon - e.state.clock);
+  e.state.manifest.sky = skyFor("shelter", "temperate", "spring", "storm", noon - 7 * 3600);
+  const raining = () => weatherAt(skySeed(e.state.manifest), "temperate", "spring", e.state.clock).rain;
+  while (raining() < 0.75) e.advance(600);
+  const p = e.state.player.pos;
+  const near = (q: { x: number; y: number }) => Math.hypot(q.x - p.x, q.y - p.y);
+  const hall = e.world.places.filter((pl) => near(pl) < 40).sort((a, b) => b.w - a.w)[0];
+  // Caught in the open, a few cells out from the widest front in town.
+  const caught = e.state.actors.filter((a) => a.kind === "human" && a.id !== "player" && near(a.home) < 60).slice(0, 8);
+  caught.forEach((a, i) => {
+    a.pos = { x: hall.x + (i % hall.w), y: hall.y + hall.h + 5 + Math.floor(i / hall.w), space: "outside" };
+    a.home = { x: hall.x + 45, y: hall.y, space: "outside" };
+    delete a.errand;
+    a.offRoutine = false;
+  });
+  (e as unknown as { runIndoors(clock: number): void }).runIndoors(e.state.clock);
+  e.advance(590);
+  const waiting = caught.filter((a) => a.errand?.why === "shelter" && a.errand.pose);
+  expect(waiting.length).toBeGreaterThan(1);
+  expect(new Set(waiting.map((a) => `${a.errand!.to.x},${a.errand!.to.y}`)).size).toBe(waiting.length);
+  for (const a of waiting) {
+    const { x, y } = a.errand!.to;
+    expect(a.errand!.label).toMatch(/^Sheltering under (the eaves|a tree) from the rain$/);
+    if (a.errand!.label.includes("eaves")) expect(e.world.places.some((pl) => y === pl.y + pl.h && x >= pl.x && x < pl.x + pl.w)).toBe(true);
+    expect([a.pos.x, a.pos.y]).toEqual([x, y]);
+  }
+  // Nobody steps out and back while it lasts.
+  e.advance(1200);
+  if (raining()) for (const a of waiting) expect(a.errand?.why).toBe("shelter");
+});
+
+it("the curious and idle wander out of town for a look and come back; the dutiful never do", () => {
+  const e = createSession("roman", "wander");
+  const noon = Math.floor(e.state.clock / 86400) * 86400 + 11 * 3600;
+  e.advance(noon - e.state.clock);
+  e.state.manifest.sky = skyFor("wander", "temperate", "spring", "clear", noon);
+  const p = e.state.player.pos;
+  const folk = e.state.actors.filter((a) => a.kind === "human" && a.pos.space === "outside" && Math.hypot(a.pos.x - p.x, a.pos.y - p.y) < 30);
+  const set = (openness: number, conscientiousness: number) => folk.forEach((a) => {
+    a.stats = { ...rollStats("wander", a), openness, conscientiousness };
+    delete a.errand;
+    a.offRoutine = false;
+  });
+  const wanderOff = (clock: number) => (e as unknown as { wanderOff(clock: number): void }).wanderOff(clock);
+  const gone = () => folk.find((a) => a.errand?.why === "wander");
+  set(15, 90);
+  for (let h = 0; h < 200; h++) wanderOff(noon + h * 86400);
+  expect(gone()).toBeUndefined();
+  set(90, 10);
+  for (let h = 0; h < 40 && !gone(); h++) wanderOff(noon + h * 86400);
+  const a = gone()!;
+  expect(a).toBeDefined();
+  const { to, label } = a.errand!;
+  expect(label).toMatch(/^Gone (to look at the water|up to look at the view|for a walk out of town)$/);
+  expect(Math.hypot(to.x - a.pos.x, to.y - a.pos.y)).toBeGreaterThan(20);
+  expect(e.world.places.some((pl) => to.x >= pl.x && to.x < pl.x + pl.w && to.y >= pl.y && to.y < pl.y + pl.h)).toBe(false);
+  // Only two are ever out at once.
+  for (let h = 40; h < 200; h++) wanderOff(noon + h * 86400);
+  expect(folk.filter((b) => b.errand?.why === "wander").length).toBeLessThanOrEqual(2);
+  const far = () => Math.hypot(to.x - a.pos.x, to.y - a.pos.y), before = far();
+  a.errand!.until = e.state.clock + 600;
+  e.advance(590);
+  expect(far()).toBeLessThan(before);
+  e.advance(20);
+  expect(a.errand).toBeUndefined();
+});
+
+it("two people passing in the street stop to talk and pass on what they have heard, unless their houses are at odds", () => {
+  const e = createSession("roman", "chat");
+  const noon = Math.floor(e.state.clock / 86400) * 86400 + 11 * 3600;
+  e.advance(noon - e.state.clock);
+  e.state.manifest.sky = skyFor("chat", "temperate", "spring", "clear", noon);
+  const p = e.state.player.pos;
+  const [a, b] = e.state.actors.filter((x) => x.kind === "human" && x.id !== "player" && Math.hypot(x.home.x - p.x, x.home.y - p.y) < 60);
+  a.householdId = "chat-a";
+  b.householdId = "chat-b";
+  const stopToChat = (clock: number) => (e as unknown as { stopToChat(clock: number): void }).stopToChat(clock);
+  const meet = (clock: number) => {
+    for (const x of [a, b]) {
+      x.stats = { ...rollStats("chat", x), extraversion: 90, agreeableness: 20 };
+      delete x.errand;
+      x.offRoutine = false;
+    }
+    a.pos = { x: p.x + 3, y: p.y + 6, space: "outside" };
+    b.pos = { x: p.x + 5, y: p.y + 6, space: "outside" };
+    stopToChat(clock);
+    a.pos = { x: p.x + 4, y: p.y + 6, space: "outside" };
+    stopToChat(clock + 30);
+  };
+  a.word = [{ act: "sold short weight", tone: -4, at: noon, hops: 1 }];
+  delete b.word;
+  const pair = `${a.householdId}>${b.householdId}`;
+  e.state.houseRegard = { ...e.state.houseRegard, [pair]: -4 };
+  for (let i = 0; i < 60; i++) meet(noon + i * 600);
+  expect(a.errand).toBeUndefined();
+  e.state.houseRegard[pair] = 2;
+  for (let i = 0; i < 60 && !a.errand; i++) meet(noon + i * 600);
+  expect(a.errand).toMatchObject({ why: "chat", chase: b.id, label: `Talking with ${b.name}` });
+  expect(b.errand).toMatchObject({ why: "chat", chase: a.id });
+  expect((b as { word?: { act: string; from?: string }[] }).word?.some((w) => w.act === "sold short weight" && w.from === a.id)).toBe(true);
+  // Left alone, the other gives it up.
+  delete b.errand;
+  stopToChat(e.state.clock);
+  expect(a.errand!.until).toBeLessThanOrEqual(e.state.clock);
 });

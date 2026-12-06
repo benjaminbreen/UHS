@@ -16,6 +16,7 @@ import {
   crossing,
   planRoad,
   roadCells,
+  simplifyPath,
   type Sample,
 } from "../v3/roads";
 
@@ -68,15 +69,30 @@ export function regionalTransport(
     id: string,
     from: string,
     to: string,
-    a: Point,
-    b: Point,
+    gateA: Point,
+    gateB: Point,
     existing = new Set<string>(),
     crossingCells = new Set<string>(),
     knownBridges: Road[] = [],
     cardinal = false,
+    dirs: [Point | undefined, Point | undefined] = [undefined, undefined],
   ) {
     const old = cache.get(id);
     if (old) return old;
+    // A road leaves a gate straight on, as the street it continues. The
+    // first from a gate runs out long before it bends; a later one leaves
+    // that straight short of the bend, so the two meet at a plain T.
+    const lead = (gate: Point, dir?: Point): Point | undefined => {
+      if (!dir) return;
+      const used = existing.has(cellKey(gate.x + dir.x * 3, gate.y + dir.y * 3));
+      return (used ? [40, 28, 18, 10] : [64, 48, 36, 18, 10])
+        .map((n) => ({ x: gate.x + dir.x * n, y: gate.y + dir.y * n }))
+        .find((end) =>
+          !(map && (Math.abs(end.x) >= half - 8 || Math.abs(end.y) >= half - 8)) &&
+          line(gate, end).every((q) => sample(q.x, q.y).water >= 4));
+    };
+    const leads = [lead(gateA, dirs[0]), lead(gateB, dirs[1])];
+    const a = leads[0] ?? gateA, b = leads[1] ?? gateB;
     const middle = {
       x: Math.round((a.x + b.x) / 2),
       y: Math.round((a.y + b.y) / 2),
@@ -235,6 +251,18 @@ export function regionalTransport(
         }
       }
     } else road = search(a, b);
+    if (road && (leads[0] || leads[1]))
+      road = { ...road, points: [...line(gateA, a).slice(0, -1), ...road.points, ...line(b, gateB).slice(1)] };
+    if (road) {
+      // The search can overshoot a lead's end and come back; cut the loop.
+      const at = new Map<string, number>(), points: Point[] = [];
+      for (const p of road.points) {
+        const k = cellKey(p.x, p.y), i = at.get(k);
+        if (i !== undefined) for (const q of points.splice(i + 1)) at.delete(cellKey(q.x, q.y));
+        else at.set(k, points.push(p) - 1);
+      }
+      road = { ...road, points: bends(points, existing) };
+    }
     const result = {
       record: {
         id,
@@ -242,7 +270,7 @@ export function regionalTransport(
         to,
         mode: "road" as const,
         status: road ? ("routed" as const) : ("blocked" as const),
-        points: road?.points ?? [a, b],
+        points: road?.points ?? [gateA, gateB],
       },
       roads: road
         ? [
@@ -272,8 +300,66 @@ export function regionalTransport(
       from: from?.point ?? a.center,
       to: to?.point ?? b.center,
       cardinal: !!(from || to),
+      dirs: [from && outward(a, from.point), to && outward(b, to.point)] as [Point | undefined, Point | undefined],
     };
   };
+  /** The way a gate faces: out from the centre along the nearer axis. */
+  const outward = (s: Site, gate: Point): Point | undefined => {
+    const dx = gate.x - s.center.x, dy = gate.y - s.center.y;
+    if (!dx && !dy) return;
+    return Math.abs(dx) >= Math.abs(dy) ? { x: Math.sign(dx), y: 0 } : { x: 0, y: Math.sign(dy) };
+  };
+  /** Corners of a routed road laid as arcs of this radius, in cells. */
+  const BEND = 12;
+  /** Replace each corner of a route with an arc, cell for cell, so what is
+   * reserved and walked is what is drawn. A corner at another road is a
+   * junction and stays; so does one whose arc would leave dry ground. */
+  function bends(points: Point[], existing: Set<string>): Point[] {
+    const v = simplifyPath(points, 1.5);
+    if (v.length < 3) return points;
+    const own = new Set(points.map((q) => cellKey(q.x, q.y)));
+    const at = v.map((q) => points.indexOf(q));
+    const out: Point[] = [];
+    let cursor = 0;
+    for (let i = 1; i < v.length - 1; i++) {
+      const q = v[i], la = Math.hypot(q.x - v[i - 1].x, q.y - v[i - 1].y), lb = Math.hypot(v[i + 1].x - q.x, v[i + 1].y - q.y);
+      const ux = (v[i - 1].x - q.x) / la, uy = (v[i - 1].y - q.y) / la, wx = (v[i + 1].x - q.x) / lb, wy = (v[i + 1].y - q.y) / lb;
+      const halfAngle = Math.acos(Math.max(-1, Math.min(1, ux * wx + uy * wy))) / 2;
+      if (halfAngle > 1.45 || halfAngle < 0.3) continue;
+      const t = Math.min(BEND / Math.tan(halfAngle), la / 2, lb / 2);
+      if (t < 3) continue;
+      let joins = false;
+      for (let dy = -2; dy <= 2 && !joins; dy++)
+        for (let dx = -2; dx <= 2; dx++) if (existing.has(cellKey(q.x + dx, q.y + dy))) { joins = true; break; }
+      if (joins) continue;
+      const r = t * Math.tan(halfAngle), bl = Math.hypot(ux + wx, uy + wy);
+      const cx = q.x + ((ux + wx) / bl) * (r / Math.sin(halfAngle)), cy = q.y + ((uy + wy) / bl) * (r / Math.sin(halfAngle));
+      const nearest = (from: number, to: number, x: number, y: number) => {
+        let best = from;
+        for (let k = from; k <= to; k++)
+          if (Math.hypot(points[k].x - x, points[k].y - y) < Math.hypot(points[best].x - x, points[best].y - y)) best = k;
+        return best;
+      };
+      const ia = nearest(at[i - 1], at[i], q.x + ux * t, q.y + uy * t), ib = nearest(at[i], at[i + 1], q.x + wx * t, q.y + wy * t);
+      if (ia < cursor || ib <= ia) continue;
+      const a0 = Math.atan2(q.y + uy * t - cy, q.x + ux * t - cx);
+      let sweep = Math.atan2(q.y + wy * t - cy, q.x + wx * t - cx) - a0;
+      if (sweep > Math.PI) sweep -= 2 * Math.PI;
+      if (sweep < -Math.PI) sweep += 2 * Math.PI;
+      const n = Math.max(2, Math.ceil((Math.abs(sweep) * r) / 1.5));
+      const arc: Point[] = [points[ia]];
+      for (let k = 0; k <= n; k++) {
+        const next = { x: Math.round(cx + Math.cos(a0 + (sweep * k) / n) * r), y: Math.round(cy + Math.sin(a0 + (sweep * k) / n) * r) };
+        arc.push(...line(arc.at(-1)!, next).slice(1));
+      }
+      arc.push(...line(arc.at(-1)!, points[ib]).slice(1));
+      if (!arc.every((c) => own.has(cellKey(c.x, c.y)) || sample(c.x, c.y).water >= 4)) continue;
+      out.push(...points.slice(cursor, ia), ...arc.slice(0, -1));
+      cursor = ib;
+    }
+    out.push(...points.slice(cursor));
+    return out;
+  }
   /** A camp keeps no road to its neighbours: herders cross open grass. */
   const roadless = (s: Site) =>
     s.pack?.setting?.settlement === "camp" ||
@@ -389,6 +475,7 @@ export function regionalTransport(
         bridges,
         [...bridgeRoads.values()],
         e.cardinal,
+        e.dirs,
       );
       result.set(id, route);
       for (const road of route.roads)
@@ -469,6 +556,7 @@ export function regionalTransport(
         bridges,
         [...bridgeRoads.values()],
         e.cardinal,
+        e.dirs,
       );
       routes.set(id, route);
       for (const road of route.roads) {
@@ -518,6 +606,7 @@ export function regionalTransport(
                           new Set(),
                           [],
                           e.cardinal,
+                          e.dirs,
                         );
                       })(),
                 );

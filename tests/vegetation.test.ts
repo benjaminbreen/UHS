@@ -8,6 +8,7 @@ import {
   vegetationUnderstory,
   natureTreeSprites,
 } from "../src/content/ecology/vegetation";
+import { treeAt, underground } from "../src/content/ecology/mycorrhiza";
 import { settingFor } from "../src/content/geography/resolve";
 import { places } from "../src/content/geography/places";
 import type { WorldSetting } from "../src/content/geography/types";
@@ -170,4 +171,36 @@ it("keeps alpine ground treeless and uses low vegetation instead of forest under
   expect(vegetationTree(s, h, land, 0.2)).toBeUndefined();
   expect(vegetationUnderstory(s, h, land, 0.2)).toBe("nature-understory-low-heath");
   expect(vegetationUnderstory(s, h, { ...land, snow: true }, 0.2)).toBeUndefined();
+});
+
+it("joins a tree's root fungi only to neighbours that keep the same kind", () => {
+  const around = [
+    { x: 3, y: 0, sprite: "nature-silver-birch", tree: true },
+    { x: -4, y: 1, sprite: "nature-maple", tree: true },
+    { x: 0, y: 2, sprite: "grass-tuft", tree: false },
+    { x: 30, y: 0, sprite: "nature-oak", tree: true },
+  ];
+  const site = { seed: "s", x: 0, y: 0, region: "europe", ecology: "temperate-woodland", season: "autumn", moisture: 0.5, waterlogged: false, around } as const;
+  const oak = underground({ ...site, sprite: "nature-oak" });
+  expect(oak.guild).toBe("ecto");
+  expect(oak.links.map((l) => l.x)).toEqual([3]);
+  expect(oak.apart).toEqual([{ x: -4, y: 1 }]);
+  expect(oak.fruiting?.now).toBe(true);
+  expect(oak.fungi.length).toBeGreaterThan(0);
+  const maple = underground({ ...site, sprite: "nature-maple" });
+  expect(maple.guild).toBe("arbuscular");
+  expect(maple.links.map((l) => [l.x, l.y])).toEqual([[0, 2], [-4, 1]]);
+  expect(maple.apart).toEqual([{ x: 3, y: 0 }]);
+  expect(maple.fungi.every((f) => !f.cap)).toBe(true);
+  expect(underground({ ...site, sprite: "nature-protea", region: "safrica" }).links).toEqual([]);
+  expect(underground({ ...site, sprite: "nature-acacia", region: "africa" }).fixer).toBe("rhizobia");
+});
+
+it("names generic broadleaf art after the region's own trees", () => {
+  const names = (region: "southasia" | "europe", ecology: Ecology) =>
+    new Set(Array.from({ length: 200 }, (_, i) => treeAt("s", "nature-broadleaf-mature", region, ecology, i, 0).label));
+  expect(names("southasia", "tropical-woodland")).toContain("mahua");
+  expect(names("southasia", "tropical-woodland")).not.toContain("hornbeam");
+  expect(names("europe", "wetland")).toContain("alder");
+  expect(treeAt("s", "nature-broadleaf-young", "europe", "temperate-woodland", 3, 4)).toEqual(treeAt("s", "nature-broadleaf-giant", "europe", "temperate-woodland", 3, 4));
 });

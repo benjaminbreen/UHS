@@ -26,6 +26,10 @@ export type PathStroke = {
   paved?: "yellow" | "white" | "none" | "gravel";
   /** Cumulative arc length in cells from the road's start to `a`. */
   offset?: number;
+  /** Near the end where this road gives way to one it meets: the point they
+   * meet at, and which side of this stroke (the sign of a pixel's side of
+   * `a`→`b`) is the lane approaching it. */
+  stop?: { at: readonly [number, number]; lane: 1 | -1 };
 };
 export type TopographyCell = {
   parterre?: { plan: import("../world/fair").Parterre; u: number; v: number };

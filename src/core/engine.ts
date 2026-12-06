@@ -142,7 +142,7 @@ import { kinCall, kinOf } from "./kin";
 import { babyTime, canNurse, her, jolt, minded, minders, newBaby, she, tendOf, type Baby, type Motion, type Tend } from "./baby";
 import { composeIntro, introText, settlementName } from "./intro";
 import { type Ailment, bodilyLimits, ailing, ailmentDef, healthPerson, residentLook, conditionBody, nameFor, onsets, severity, start as startAilment, infect, exposure, diseaseTime, diseaseEvent, mealExposure, observedIllnesses, symptomsOf, updateCourse, resolvedInfection, practitioner, illnessProgress, bedridden } from "./health";
-import { householdConditions, houseTalk, seedHouseholds, settleRegard, swayRegard, worstGrievance } from "./household";
+import { householdConditions, houseTalk, seedHouseholds, settleRegard, AT_ODDS, regardBetween, swayRegard, worstGrievance } from "./household";
 import { standingOf } from "./standing";
 import { ranks } from "../content/characters/context-types";
 import { treatments, type Treatment } from "../content/health/infections";
@@ -408,6 +408,7 @@ import {
 } from "../content/ecology/flora";
 import { bloomsAt } from "../content/ecology/blooms";
 import { isGrassTuft } from "../content/ecology/vegetation";
+import { treeAt, underground, undergroundLine, WEB_REACH, type Underground, type UndergroundSite } from "../content/ecology/mycorrhiza";
 import { tideAt } from "../content/geography/waterscapes";
 
 const HEN_RAIDERS = ["red-fox", "grey-fox", "golden-jackal", "coyote"];
@@ -450,6 +451,12 @@ function reverseRelation(actor: Actor, relation: SocialRelation): SocialRelation
     default: return relation.kind;
   }
 }
+/** "Old mahua", "Young ash", "Hazel sapling": the species with its growth stage. */
+const treeLabel = (tree: string, sprite: string) => {
+  const stage = /-(sapling|young|giant)$/.exec(sprite)?.[1];
+  const label = stage === "sapling" ? `${tree} sapling` : stage === "giant" ? `old ${tree}` : stage === "young" ? `young ${tree}` : tree;
+  return label.replace(/^./, (c) => c.toUpperCase());
+};
 const treeName = (sprite: string) =>
   sprite
     .replace(/^(nature-understory|nature|ecology)-/, "")
@@ -1583,10 +1590,13 @@ export class Engine {
     }
     // The dairy trades work in the byre; a smallholder sees to the hens first.
     const kind = !t ? undefined : t.process.steps.some((s) => s.at === "byre") ? "byre" : t.kit.activity === "Working the smallholding" ? "henhouse" : undefined;
-    if (!t || !kind || random(this.state.manifest.seed, "start-at-work") > 0.5) return false;
-    const at = this.outbuildingSpot(t.household, kind);
-    if (!at) return false;
-    p.pos = at;
+    const at = t && kind && random(this.state.manifest.seed, "start-at-work") <= 0.5 && this.outbuildingSpot(t.household, kind);
+    if (at) { p.pos = at; return true; }
+    // Otherwise the day begins at home, not on the doorstep.
+    const home = this.world.place(this.household(p.householdId)?.residence ?? "");
+    if (!home || !this.interiorOf(home.id)) return false;
+    p.pos = this.indoorSpot(p, home.id);
+    p.activity = "Indoors";
     return true;
   }
   /** Fixes the day's places and people at its first command, so a replay that
@@ -2021,7 +2031,13 @@ export class Engine {
       { kind: "hurt", delta: sum("hurt") },
     ].filter((ch) => ch.delta);
     for (const e of effects)
-      if (e.type === "day") { if (work) work.quality = Math.max(-2, Math.min(2, (work.quality ?? 0) + e.delta)); }
+      if (e.type === "day") {
+        if (work) {
+          work.quality = Math.max(-2, Math.min(2, (work.quality ?? 0) + e.delta));
+          // The day turning out as good or as bad as it can shows on the player.
+          if (Math.abs(work.quality) === 2 && Math.sign(e.delta) === Math.sign(work.quality)) this.cue("player", work.quality > 0 ? "joy" : "sag");
+        }
+      }
       else if (e.type === "pay") { if (work) work.pay = (work.pay ?? 0) + e.delta; }
       else if (e.type === "risk") {
         if (s.manifest.disease) exposure(s, p, e.ailment, `activity:${id}:${s.clock}`, "activity", -Math.log1p(-Math.min(0.999, e.odds)), s.clock);
@@ -2037,6 +2053,7 @@ export class Engine {
           if (p.heldItem === item) delete p.heldItem;
           else p.inventory[item]!--;
           this.event(`They took your ${this.item(item)?.name.toLowerCase() ?? item}.`);
+          this.cue("player", "shock");
         }
       }
       else if (e.type === "hurt") this.hurt(e.n, e.cause, e.injury);
@@ -2070,6 +2087,7 @@ export class Engine {
         if (owed) {
           delete theirs!.credit;
           delete theirs!.owes;
+          this.cue("player", "joy");
           if (owed.repayment === "money") p.inventory.coin = (p.inventory.coin ?? 0) + owed.amount;
           else if (s.economy) addStock(s.economy, mine!, owed.good, owed.amount);
         }
@@ -3074,11 +3092,13 @@ export class Engine {
     /** Named when the owner should find out later if none of theirs saw. */
     lost?: { what: string; pos: Position };
   }) {
-    let seen = false;
+    let seen = false, caught = false;
     for (const w of this.witnesses(o.radius ?? 15, o.at)) {
       const theirs = this.minds(w, o.owner);
       seen ||= theirs;
       if (o.cost(theirs) <= 0) continue;
+      if (!caught) this.cue("player", "abashed", w.pos);
+      caught = true;
       this.witnessReaction(w, o.memory(theirs), o.cost(theirs));
       this.regard(w, -o.cost(theirs), theirs || !o.owner ? "anger" : "alarm", !theirs);
       if (o.cost(theirs) >= 3) this.provoke(w, `${o.story.act} ${o.story.object ?? "property"}`);
@@ -6386,6 +6406,7 @@ export class Engine {
     const line = familiar ? `${p.name.split(" ")[0]}, knock next time. I need you to leave.`
       : (a.age ?? 30) < 15 ? "Who are you? Get out!" : this.standsGround(a) ? "Get out of my house!" : "Who let you in? Please leave.";
     this.rememberExchange(a, `${a.name} spots you. “${line}”`, { actor: a.id, kind: "warning", place: space });
+    this.cue("player", "abashed", a.pos);
     hear(a, { act: "walked uninvited into", object: "home", victim: a.id, tone: -3, at: clock, hops: 0 });
     this.confronting = a.id;
   }
@@ -6508,35 +6529,172 @@ export class Engine {
       }
     }
   }
-  /** In rain, snow or a dust storm most people out of doors drop what they are
-   * doing and hurry home; a few work on regardless. */
+  /** In rain, snow or a dust storm people out of doors make for cover: the
+   * eaves of a house or a big tree if one is near, home if not. A drizzle
+   * moves only the nervous, and a few work on in anything. */
   private runIndoors(clock: number) {
-    const setting = this.world.pack.setting;
-    const sky = weatherAt(skySeed(this.state.manifest), setting?.climate ?? "temperate", setting?.season ?? "spring", clock).condition;
-    if (!foul(sky)) return;
+    const setting = this.world.pack.setting, seed = this.state.manifest.seed;
+    const sky = weatherAt(skySeed(this.state.manifest), setting?.climate ?? "temperate", setting?.season ?? "spring", clock);
+    if (!foul(sky.condition)) return;
+    const what = sky.condition;
+    // Rain runs from 0 to 1, a drizzle under 0.25; snow and dust have no such scale.
+    const hard = what === "rain" ? 0.2 + sky.rain * 1.6 : 1.2;
+    const taken = new Set<string>();
+    for (const a of this.state.actors) {
+      if (a.errand?.why !== "shelter") continue;
+      taken.add(`${a.errand.to.x},${a.errand.to.y}`);
+      // Held while it lasts, then let go a few at a time, not all at once.
+      a.errand.until = Math.max(a.errand.until, clock + 600 + Math.floor(random(seed, "shelter-leave", a.id) * 600));
+    }
     for (const a of this.state.actors) {
       if (a.kind !== "human" || a.dead || a.pos.space !== "outside" || a.offRoutine || a.errand || a.tends || a.guard || a.mount) continue;
       // A stall has its awning and a seller's living is the day's trade.
       if (keepsShop(this.world.pack, a)) continue;
-      const roll = random(this.state.manifest.seed, "shelter", a.id, Math.floor(clock / 3600));
+      const hour = Math.floor(clock / 3600), roll = random(seed, "shelter", a.id, hour);
       // The diligent and those who cannot afford a lost day work on in it; the well-off never do.
-      const rank = standingOf(this.state.manifest.seed, a)?.rank;
-      const stays = rank === "gentry" || rank === "elite" ? 0 : 0.03 + statsOf(this.state.manifest.seed, a).conscientiousness / 400 + (rank === "destitute" ? 0.1 : 0);
-      if (a.id === this.conversing || roll < stays) continue;
-      // Some only get as far as the nearest doorway and wait it out there.
-      const door = roll < 0.3 && this.world.places
-        .filter((pl) => pl.access === "public" || pl.door)
-        .map((pl) => ({ ...doorApproach(pl), space: "outside" as const }))
-        .filter((d) => distance(d, a.pos) < 12)
-        .sort((d1, d2) => distance(d1, a.pos) - distance(d2, a.pos))[0];
-      if (roll < 0.3 && !door) continue;
-      a.errand = door
-        ? { to: door, label: `Sheltering in a doorway from the ${sky}`, until: clock + 1200 }
-        : { to: copy(a.home), label: `Hurrying home out of the ${sky}`, until: clock + 1200 };
+      const rank = standingOf(seed, a)?.rank, t = statsOf(seed, a);
+      const stays = rank === "gentry" || rank === "elite" ? 0 : 0.03 + t.conscientiousness / 400 + (rank === "destitute" ? 0.1 : 0);
+      if (a.id === this.conversing || roll < stays || random(seed, "shelter-minds", a.id, hour) >= hard + (t.neuroticism - 50) / 200) continue;
+      const walk = distance(a.home, a.pos);
+      // Cover on the spot beats a long wet walk; otherwise most would sooner be home.
+      const cover = walk > 2 && (roll < 0.4 || walk > 30) ? this.coverNear(a, taken, what !== "dust") : undefined;
+      if (cover) taken.add(`${cover.to.x},${cover.to.y}`);
+      a.errand = cover
+        ? { to: cover.to, label: `Sheltering under ${cover.under} from the ${what}`, until: clock + 1200, pose: "idle", face: { x: cover.to.x, y: cover.to.y + 1 }, why: "shelter" }
+        : { to: copy(a.home), label: `Hurrying home out of the ${what}`, until: clock + 1200, why: "shelter" };
       a.activity = a.errand.label;
       a.offRoutine = true;
       this.routes.delete(a.id);
     }
+  }
+  /** The nearest dry standing room within ten cells: the row under a building's
+   * front eaves, or beside the trunk of a big tree. */
+  private coverNear(a: Actor, taken: Set<string>, trees: boolean) {
+    const free = (x: number, y: number) =>
+      !taken.has(`${x},${y}`) && !this.blocked(x, y, "outside") && !this.actorAt({ x, y, space: "outside" }, a.id) && !this.playerOn({ x, y, space: "outside" });
+    const spots: { x: number; y: number; under: string }[] = [];
+    for (const pl of this.world.places) {
+      const y = pl.y + pl.h;
+      if (Math.abs(y - a.pos.y) > 10 || pl.x > a.pos.x + 10 || pl.x + pl.w < a.pos.x - 10) continue;
+      const door = doorApproach(pl);
+      // The doorstep is left clear for people going in and out.
+      for (let x = pl.x; x < pl.x + pl.w; x++) if (!(x === door.x && y === door.y)) spots.push({ x, y, under: "the eaves" });
+    }
+    if (trees)
+      for (let dy = -6; dy <= 6; dy++)
+        for (let dx = -6; dx <= 6; dx++) {
+          const x = a.pos.x + dx, y = a.pos.y + dy, plant = this.world.decoration(x, y);
+          if (plant?.solid && plantClass(plant.sprite) === "large")
+            for (const [ox, oy] of [[0, 1], [-1, 1], [1, 1], [-1, 0], [1, 0]]) spots.push({ x: x + ox, y: y + oy, under: "a tree" });
+        }
+    const far = (q: Point) => Math.hypot(q.x - a.pos.x, q.y - a.pos.y);
+    const best = spots
+      .filter((q) => far(q) <= 10)
+      .sort((q, r) => far(q) - far(r))
+      // A row behind a yard fence is no use to someone in the street.
+      .find((q) => free(q.x, q.y) && this.findRoute(a.pos, q, a.id, 600).path.length > 0);
+    return best && { to: { x: best.x, y: best.y, space: "outside" as const }, under: best.under };
+  }
+  /** Free to be drawn off their day: on their routine, with no post, charge or stall to keep, and not in mourning. */
+  private atLeisure(a: Actor) {
+    return !(a.offRoutine || a.errand || a.tends || a.guard || a.mount || a.staff || a.task || a.post || a.watch || a.follows || a.perch || a.seated || a.figure) &&
+      !keepsShop(this.world.pack, a) && !this.conditions?.get(a.householdId ?? "")?.mourning;
+  }
+  /** Where each person near the player stood at the last look, to tell who is passing from who is standing about. */
+  private chatSeen = new Map<string, string>();
+  /** Two people who pass in the street may stop and talk a few minutes, the
+   * sociable and the friendly most; households at odds never do. A talker
+   * tells the other something they have heard, and a third may join. */
+  private stopToChat(clock: number) {
+    const s = this.state, p = s.player.pos, seed = s.manifest.seed, setting = this.world.pack.setting;
+    const chatting = s.actors.filter((a) => a.errand?.why === "chat");
+    // Whoever is left talking to someone called away gives it up.
+    for (const a of chatting) if (this.actorsById?.get(a.errand!.chase!)?.errand?.why !== "chat") a.errand!.until = clock;
+    const hour = Math.floor(clock / 3600) % 24;
+    if (p.space !== "outside" || hour < 6 || hour >= 22) return this.chatSeen.clear();
+    if (foul(weatherAt(skySeed(s.manifest), setting?.climate ?? "temperate", setting?.season ?? "spring", clock).condition)) return;
+    const near = s.actors.filter((a) => a.kind === "human" && !a.dead && a.pos.space === "outside" && (a.age ?? 30) >= 6 && a.id !== this.conversing && distance(a.pos, p) <= 25);
+    const was = this.chatSeen;
+    this.chatSeen = new Map(near.map((a) => [a.id, `${a.pos.x},${a.pos.y}`]));
+    const passing = (a: Actor) => was.has(a.id) && was.get(a.id) !== `${a.pos.x},${a.pos.y}`;
+    for (const a of near) {
+      if (!this.atLeisure(a) || !passing(a)) continue;
+      const mine = statsOf(seed, a);
+      for (const b of near) {
+        const joining = b.errand?.why === "chat";
+        if (b === a || distance(a.pos, b.pos) > 3 || !(joining ? chatting.filter((c) => c.errand!.chase === b.id).length < 2 : this.atLeisure(b))) continue;
+        const [ha, hb] = [a.householdId ?? "", b.householdId ?? ""];
+        const regard = Math.min(regardBetween(s, ha, hb), regardBetween(s, hb, ha));
+        if (regard <= AT_ODDS) continue;
+        const theirs = statsOf(seed, b);
+        const keen = ((mine.extraversion + theirs.extraversion) / 200) * (ha === hb ? 0.9 : 0.6) + regard / 12;
+        // One roll for the pair each ten minutes, however often they are looked at.
+        if (random(seed, "chat", a.id < b.id ? a.id : b.id, a.id < b.id ? b.id : a.id, Math.floor(clock / 600)) >= (joining ? keen / 2 : keen)) continue;
+        const until = joining ? b.errand!.until : clock + (3 + Math.floor((mine.extraversion + theirs.extraversion) / 25)) * 60;
+        for (const [x, y] of joining ? [[a, b]] : [[a, b], [b, a]]) {
+          x.errand = { to: copy(y.pos), chase: y.id, label: `Talking with ${y.name}`, until, why: "chat" };
+          x.activity = x.errand.label;
+          x.offRoutine = true;
+          this.routes.delete(x.id);
+          // The talkative tell; the kind keep a story to themselves more often.
+          const t = x === a ? mine : theirs;
+          if (x.word?.length && random(seed, "chat-tell", x.id, clock) < 0.3 + t.extraversion / 150 - Math.max(0, t.agreeableness - 60) / 100) this.pass(x, y, clock);
+        }
+        chatting.push(a, ...(joining ? [] : [b]));
+        break;
+      }
+    }
+  }
+  /** Now and then someone curious and in no hurry drops their day and walks out
+   * past the houses to high ground or the water, looks a while, and comes back. */
+  private wanderOff(clock: number) {
+    const s = this.state, p = s.player.pos, seed = s.manifest.seed, setting = this.world.pack.setting;
+    const hour = Math.floor(clock / 3600);
+    if (p.space !== "outside" || hour % 24 < 8 || hour % 24 >= 19) return;
+    if (foul(weatherAt(skySeed(s.manifest), setting?.climate ?? "temperate", setting?.season ?? "spring", clock).condition)) return;
+    if (s.actors.filter((a) => a.errand?.why === "wander").length >= 2) return;
+    for (const a of s.actors) {
+      if (a.kind !== "human" || a.dead || a.pos.space !== "outside" || (a.age ?? 30) < 12 || a.id === this.conversing || distance(a.pos, p) > 30 || !this.atLeisure(a)) continue;
+      const t = statsOf(seed, a);
+      // About one hour in five for the most curious and least dutiful; never for the incurious.
+      if (random(seed, "wander", a.id, hour) >= (t.openness - 55) / 180 + (50 - t.conscientiousness) / 500) continue;
+      const spot = this.prospect(a, hour);
+      if (!spot) continue;
+      const until = clock + (20 + Math.floor(random(seed, "wander-stay", a.id, hour) * 25)) * 60;
+      a.errand = {
+        to: spot.to, label: spot.label, until, why: "wander",
+        // The dreamier half sit down to it.
+        pose: t.conscientiousness < 45 ? "sit" : "idle",
+        face: { x: spot.to.x + Math.sign(spot.to.x - a.pos.x), y: spot.to.y + Math.sign(spot.to.y - a.pos.y) },
+      };
+      a.activity = spot.label;
+      a.offRoutine = true;
+      this.routes.delete(a.id);
+      return;
+    }
+  }
+  /** Somewhere worth walking out to, 25 to 50 cells off and clear of the
+   * houses: best by water, next best on higher ground. */
+  private prospect(a: Actor, hour: number) {
+    const seed = this.state.manifest.seed;
+    const height = (x: number, y: number) => this.world.topography?.(x, y)?.height ?? 0;
+    const water = (x: number, y: number) => [[0, -2], [2, 0], [0, 2], [-2, 0], [0, -4], [4, 0], [0, 4], [-4, 0]]
+      .some(([dx, dy]) => this.world.terrain(x + dx, y + dy) === "water");
+    const here = height(a.pos.x, a.pos.y);
+    const spots = Array.from({ length: 16 }, (_, i) => {
+      const turn = (i / 16 + random(seed, "wander-turn", a.id, hour)) * Math.PI * 2, far = 25 + random(seed, "wander-far", a.id, hour, i) * 25;
+      const x = Math.round(a.pos.x + Math.cos(turn) * far), y = Math.round(a.pos.y + Math.sin(turn) * far);
+      const wet = water(x, y), rise = height(x, y) - here;
+      return { x, y, wet, rise, worth: (wet ? 3 : 0) + Math.max(0, rise) + random(seed, "wander-worth", a.id, hour, i) };
+    })
+      .filter((q) => !this.blocked(q.x, q.y, "outside") && !this.world.places.some((pl) => q.x > pl.x - 6 && q.x < pl.x + pl.w + 6 && q.y > pl.y - 6 && q.y < pl.y + pl.h + 6))
+      .sort((q, r) => r.worth - q.worth);
+    // The three best only: each is a long search, and a walk nobody can make is not worth a fourth.
+    const best = spots.slice(0, 3).find((q) => this.findRoute(a.pos, q, a.id, 5000).path.length > 0);
+    return best && {
+      to: { x: best.x, y: best.y, space: "outside" as const },
+      label: best.wet ? "Gone to look at the water" : best.rise > 0 ? "Gone up to look at the view" : "Gone for a walk out of town",
+    };
   }
   /** Through the day a few idle people near the player sit down in the street
    * or at the dice pitch to the local game, two or three to a board. */
@@ -6570,8 +6728,7 @@ export class Engine {
       const keen = (a: Actor) => { const t = statsOf(s.manifest.seed, a); return distance(a.pos, at) + (t.conscientiousness - t.extraversion) / 10; };
       const players = s.actors
         .filter((a) => a.kind === "human" && !a.dead && a.pos.space === "outside" && (a.age ?? 30) >= 16 && a.id !== this.conversing &&
-          !(a.offRoutine || a.errand || a.tends || a.guard || a.mount || a.staff || a.task || a.post || a.watch || a.follows || a.perch || a.seated || a.figure) &&
-          !keepsShop(this.world.pack, a) && distance(a.pos, at) < 22 && !this.conditions?.get(a.householdId ?? "")?.mourning)
+          this.atLeisure(a) && distance(a.pos, at) < 22)
         // The sociable and the easygoing are the ones who stop for a game.
         .sort((a, b) => keen(a) - keen(b))
         .slice(0, size);
@@ -7115,6 +7272,103 @@ export class Engine {
       lame: Math.max(l.lame, b.lame, crooked ? 1 : 0) as 0 | 1 | 2,
     };
   }
+  /** Tiers the ground falls away in the next cell: what a step off this edge would drop. */
+  dropAhead(dx: number, dy: number) {
+    const p = this.state.player;
+    if (p.pos.space !== "outside" || p.perch || p.afloat) return 0;
+    const height = (x: number, y: number) => this.world.topography?.(x, y)?.height ?? (this.world.elevation?.(x, y) ?? 0) / TERRAIN_STEP;
+    return Math.max(0, height(p.pos.x, p.pos.y) - height(p.pos.x + dx, p.pos.y + dy));
+  }
+  /** The old, small children and the hurt fall harder: a drop a fit adult takes on bent legs can break them. */
+  private frailty(age: number, health: number, hurt: boolean) {
+    return (age >= 70 ? 1.6 : age >= 55 ? 1.3 : age < 10 ? 1.15 : 1) * (health < 30 ? 1.4 : health < 60 ? 1.2 : 1) * (hurt ? 1.2 : 1);
+  }
+  /** Two tiers is safe for the fit, three breaks something, four (about ten metres) kills. Deep water takes most of it.
+   * The nimble break a fall; the clumsy take it whole. */
+  private fallHarm(to: Position, drop: number, frail: number, agility: number) {
+    const ground = this.groundClass(to.x, to.y, to.space);
+    const cushion = ground === "sand" || ground === "snow" ? 0.8 : ground === "stone" || ground === "rock" ? 1.25 : 1;
+    const depth = to.space === "outside" && this.world.topography ? waterDepthAt(this.world.topography, to.x + 0.5, to.y + 0.5) : 0;
+    const deep = depth > MAX_WADING_DEPTH, reach = drop * frail;
+    const nimble = agility >= 70 ? 0.85 : agility < 35 ? 1.15 : 1;
+    const damage = reach <= 2.05 ? 0 : Math.round(22 * Math.pow(reach - 1.6, 1.75) * cushion * nimble * (deep ? 0.15 : depth > 0.05 ? 0.6 : 1));
+    return { damage, deep, nimble };
+  }
+  /** A running collision between two people. Either may go down, by how fast the player was going and how steady
+   * each is: age, health, an injury, strength and agility. Someone knocked down next to a drop may go over it. */
+  private knock(a: Actor, dx: number, dy: number) {
+    const s = this.state, p = s.player, seed = s.manifest.seed, now = s.clock, setting = this.world.pack.setting;
+    const mine = s.manifest.survival ? this.stats() : statsOf(seed, p), theirs = statsOf(seed, a);
+    const steady = (st: { strength: number; agility: number }) =>
+      (st.agility >= 70 ? 0.8 : st.agility < 35 ? 1.2 : 1) * (st.strength >= 70 ? 0.85 : st.strength < 35 ? 1.15 : 1);
+    const age = a.age ?? 30, look = residentLook(seed, a, setting, now);
+    const frail = this.frailty(age, a.health ?? 100, !!look.hurt || look.lame > 0);
+    const them = frail * steady(theirs) * (age < 12 ? 1.4 : 1);
+    const me = this.frailty(p.age ?? 30, p.health ?? 100, !!(this.injuryNow() || this.body().look)) * steady(mine) * ((p.age ?? 30) < 12 ? 1.4 : 1);
+    const push = 0.7 + Math.min(4, this.lastStep.steps) * 0.1 + (mine.strength - theirs.strength) / 200;
+    // Two fit adults at a full run: about one time in four they go down, one in eight the runner does.
+    const theyFall = this.rng("knock") < Math.min(0.95, 0.24 * push * them);
+    const iFall = this.rng("knock-self") < Math.min(0.9, (0.12 * me) / push);
+    if (!theyFall && !iFall) return false;
+    const height = (q: Point) => this.world.topography?.(q.x, q.y)?.height ?? (this.world.elevation?.(q.x, q.y) ?? 0) / TERRAIN_STEP;
+    const outside = p.pos.space === "outside";
+    const first = a.name.split(" ")[0];
+    let drop = 0, landing: "sprawl" | "supine" | undefined, self: "sprawl" | "supine" | undefined, seconds = 1.6;
+    if (theyFall) {
+      landing = this.rng("knock-way") < 0.6 ? "supine" : "sprawl";
+      const beyond = { ...a.pos, x: a.pos.x + dx, y: a.pos.y + dy };
+      const edge = outside ? Math.max(0, height(a.pos) - height(beyond)) : 0;
+      const open = !this.blocked(beyond.x, beyond.y, beyond.space) && !this.actorAt(beyond, a.id) || edge >= 2 && !this.offMap(beyond.x, beyond.y) && !this.actorAt(beyond, a.id);
+      // Sent a step back; over the lip if that is where the step is.
+      if (open && (edge >= 1 || this.rng("knock-back") < 0.5)) {
+        this.moveActor(a, beyond);
+        drop = edge;
+      }
+      const harm = drop >= 2 ? this.fallHarm(beyond, drop, frail, theirs.agility).damage : them >= 1.3 && this.rng("knock-hurt") < 0.35 * them ? Math.round(6 * them) : 0;
+      a.health = Math.max(0, (a.health ?? 100) - harm);
+      const id: InjuryId | undefined = !harm ? undefined : this.pickInjury(`knock:${a.id}`, harm >= 35
+        ? [["broken-leg", 0.45], ["broken-ankle", 0.2], ["broken-arm", 0.15], ["cracked-ribs", 0.2]]
+        : harm >= 15 ? [["sprained-ankle", 0.35], ["wrenched-knee", 0.2], ["broken-wrist", 0.2], ["cracked-ribs", 0.1]]
+        : [["broken-wrist", 0.25], ["wrenched-knee", 0.2], ["sprained-ankle", 0.2], ["bruised-knee", 0.35]]);
+      seconds = 1.6 + Math.min(3, harm / 12) + (them > 1.3 ? 0.8 : 0);
+      if (a.health <= 0) {
+        this.event(`${a.name} goes over the edge and does not get up.`, "social");
+        this.signal({ kind: "knocked", who: a.id, landing, drop, seconds: 6 });
+        this.dies(a, "of a fall");
+        landing = undefined;
+      } else {
+        const def = id && injuryDef(id);
+        if (def) {
+          const days = def.days[0] + this.rng("knock-days") * (def.days[1] - def.days[0]);
+          a.injury = { id, name: def.name, since: now, until: now + days * 86400 };
+        }
+        // Down for as long as the scene shows it; clock seconds run about seven to the real one.
+        a.errand ??= { to: { ...a.pos }, label: "Getting up", until: now + Math.ceil(seconds * 7) + 4, pose: "idle" };
+        this.regard(a, def ? -4 : -2, "fury");
+        this.event(drop >= 2 ? `You knock ${a.name} off the edge. ${first} falls ${Math.round(drop)} levels${def ? ` and is hurt: ${def.name}` : ""}.`
+          : `You knock ${a.name} to the ground${def ? `. ${first} is hurt: ${def.name}` : ""}.`, "social");
+      }
+    }
+    if (iFall) {
+      self = this.rng("knock-self-way") < 0.5 ? "supine" : "sprawl";
+      const damage = Math.round(3 * me + this.rng("knock-self-hurt") * 4);
+      const back = { ...p.pos, x: p.pos.x - dx, y: p.pos.y - dy };
+      const edge = outside && !p.perch && !p.afloat ? Math.max(0, height(p.pos) - height(back)) : 0;
+      this.event(theyFall ? "You both go down." : `You bounce off ${a.name} and go down.`, "social");
+      if (edge >= 2 && !this.offMap(back.x, back.y) && !this.actorAt(back, "player") && this.rng("knock-self-back") < 0.5) {
+        // Thrown back over the lip behind: the fall does the rest.
+        const from = { ...p.pos };
+        p.pos = back;
+        this.fall(from, back);
+        self = undefined;
+      } else {
+        this.lastFall = { drop: 0, damage, frail: me, landing: self };
+        this.hurt(damage, "a collision", me >= 1.3 ? this.pickInjury("knock-self", [["broken-wrist", 0.12 * me], ["sprained-ankle", 0.1 * me], ["bruised-knee", 0.2], ["bruises", 0.3]]) : this.pickInjury("knock-self", [["bruises", 0.25]]));
+      }
+    }
+    if (landing || self) this.signal({ kind: "knocked", who: a.id, landing, drop, self, seconds });
+    return theyFall;
+  }
   private fall(from: Position, to: Position, extra = 0, off?: string) {
     if (!this.state.manifest.hazards) return;
     const height = (q: Position) => q.space !== "outside" ? 0 :
@@ -7143,6 +7397,9 @@ export class Engine {
     this.lastStep.steps = 0;
     if (!this.state.player.dead) this.event(`${flat} and lose ${damage} health.`);
   }
+  /** How the last drop ended, for the scene: on the feet, on bent legs, staggering, rolled out of, flat on the front or
+   * back, or into deep water. */
+  lastFall?: { drop: number; damage: number; /** 1 for a fit adult; higher falls harder and gets up slower. */ frail: number; landing: "land" | "crouch" | "stumble" | "roll" | "sprawl" | "supine" | "splash" };
   fireUntil(now = this.state.clock) {
     if (!this.state.manifest.hazards) return 0;
     const p = this.state.player;
@@ -7270,103 +7527,6 @@ export class Engine {
     const dx = to.x - from.x,
       dy = to.y - from.y;
     return Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 1 : 3) : dy > 0 ? 2 : 0;
-  /** Tiers the ground falls away in the next cell: what a step off this edge would drop. */
-  dropAhead(dx: number, dy: number) {
-    const p = this.state.player;
-    if (p.pos.space !== "outside" || p.perch || p.afloat) return 0;
-    const height = (x: number, y: number) => this.world.topography?.(x, y)?.height ?? (this.world.elevation?.(x, y) ?? 0) / TERRAIN_STEP;
-    return Math.max(0, height(p.pos.x, p.pos.y) - height(p.pos.x + dx, p.pos.y + dy));
-  }
-  /** The old, small children and the hurt fall harder: a drop a fit adult takes on bent legs can break them. */
-  private frailty(age: number, health: number, hurt: boolean) {
-    return (age >= 70 ? 1.6 : age >= 55 ? 1.3 : age < 10 ? 1.15 : 1) * (health < 30 ? 1.4 : health < 60 ? 1.2 : 1) * (hurt ? 1.2 : 1);
-  }
-  /** Two tiers is safe for the fit, three breaks something, four (about ten metres) kills. Deep water takes most of it.
-   * The nimble break a fall; the clumsy take it whole. */
-  private fallHarm(to: Position, drop: number, frail: number, agility: number) {
-    const ground = this.groundClass(to.x, to.y, to.space);
-    const cushion = ground === "sand" || ground === "snow" ? 0.8 : ground === "stone" || ground === "rock" ? 1.25 : 1;
-    const depth = to.space === "outside" && this.world.topography ? waterDepthAt(this.world.topography, to.x + 0.5, to.y + 0.5) : 0;
-    const deep = depth > MAX_WADING_DEPTH, reach = drop * frail;
-    const nimble = agility >= 70 ? 0.85 : agility < 35 ? 1.15 : 1;
-    const damage = reach <= 2.05 ? 0 : Math.round(22 * Math.pow(reach - 1.6, 1.75) * cushion * nimble * (deep ? 0.15 : depth > 0.05 ? 0.6 : 1));
-    return { damage, deep, nimble };
-  }
-  /** A running collision between two people. Either may go down, by how fast the player was going and how steady
-   * each is: age, health, an injury, strength and agility. Someone knocked down next to a drop may go over it. */
-  private knock(a: Actor, dx: number, dy: number) {
-    const s = this.state, p = s.player, seed = s.manifest.seed, now = s.clock, setting = this.world.pack.setting;
-    const mine = s.manifest.survival ? this.stats() : statsOf(seed, p), theirs = statsOf(seed, a);
-    const steady = (st: { strength: number; agility: number }) =>
-      (st.agility >= 70 ? 0.8 : st.agility < 35 ? 1.2 : 1) * (st.strength >= 70 ? 0.85 : st.strength < 35 ? 1.15 : 1);
-    const age = a.age ?? 30, look = residentLook(seed, a, setting, now);
-    const frail = this.frailty(age, a.health ?? 100, !!look.hurt || look.lame > 0);
-    const them = frail * steady(theirs) * (age < 12 ? 1.4 : 1);
-    const me = this.frailty(p.age ?? 30, p.health ?? 100, !!(this.injuryNow() || this.body().look)) * steady(mine) * ((p.age ?? 30) < 12 ? 1.4 : 1);
-    const push = 0.7 + Math.min(4, this.lastStep.steps) * 0.1 + (mine.strength - theirs.strength) / 200;
-    // Two fit adults at a full run: about one time in four they go down, one in eight the runner does.
-    const theyFall = this.rng("knock") < Math.min(0.95, 0.24 * push * them);
-    const iFall = this.rng("knock-self") < Math.min(0.9, (0.12 * me) / push);
-    if (!theyFall && !iFall) return false;
-    const height = (q: Point) => this.world.topography?.(q.x, q.y)?.height ?? (this.world.elevation?.(q.x, q.y) ?? 0) / TERRAIN_STEP;
-    const outside = p.pos.space === "outside";
-    const first = a.name.split(" ")[0];
-    let drop = 0, landing: "sprawl" | "supine" | undefined, self: "sprawl" | "supine" | undefined, seconds = 1.6;
-    if (theyFall) {
-      landing = this.rng("knock-way") < 0.6 ? "supine" : "sprawl";
-      const beyond = { ...a.pos, x: a.pos.x + dx, y: a.pos.y + dy };
-      const edge = outside ? Math.max(0, height(a.pos) - height(beyond)) : 0;
-      const open = !this.blocked(beyond.x, beyond.y, beyond.space) && !this.actorAt(beyond, a.id) || edge >= 2 && !this.offMap(beyond.x, beyond.y) && !this.actorAt(beyond, a.id);
-      // Sent a step back; over the lip if that is where the step is.
-      if (open && (edge >= 1 || this.rng("knock-back") < 0.5)) {
-        this.moveActor(a, beyond);
-        drop = edge;
-      }
-      const harm = drop >= 2 ? this.fallHarm(beyond, drop, frail, theirs.agility).damage : them >= 1.3 && this.rng("knock-hurt") < 0.35 * them ? Math.round(6 * them) : 0;
-      a.health = Math.max(0, (a.health ?? 100) - harm);
-      const id: InjuryId | undefined = !harm ? undefined : this.pickInjury(`knock:${a.id}`, harm >= 35
-        ? [["broken-leg", 0.45], ["broken-ankle", 0.2], ["broken-arm", 0.15], ["cracked-ribs", 0.2]]
-        : harm >= 15 ? [["sprained-ankle", 0.35], ["wrenched-knee", 0.2], ["broken-wrist", 0.2], ["cracked-ribs", 0.1]]
-        : [["broken-wrist", 0.25], ["wrenched-knee", 0.2], ["sprained-ankle", 0.2], ["bruised-knee", 0.35]]);
-      seconds = 1.6 + Math.min(3, harm / 12) + (them > 1.3 ? 0.8 : 0);
-      if (a.health <= 0) {
-        this.event(`${a.name} goes over the edge and does not get up.`, "social");
-        this.signal({ kind: "knocked", who: a.id, landing, drop, seconds: 6 });
-        this.dies(a, "of a fall");
-        landing = undefined;
-      } else {
-        const def = id && injuryDef(id);
-        if (def) {
-          const days = def.days[0] + this.rng("knock-days") * (def.days[1] - def.days[0]);
-          a.injury = { id, name: def.name, since: now, until: now + days * 86400 };
-        }
-        // Down for as long as the scene shows it; clock seconds run about seven to the real one.
-        a.errand ??= { to: { ...a.pos }, label: "Getting up", until: now + Math.ceil(seconds * 7) + 4, pose: "idle" };
-        this.regard(a, def ? -4 : -2, "fury");
-        this.event(drop >= 2 ? `You knock ${a.name} off the edge. ${first} falls ${Math.round(drop)} levels${def ? ` and is hurt: ${def.name}` : ""}.`
-          : `You knock ${a.name} to the ground${def ? `. ${first} is hurt: ${def.name}` : ""}.`, "social");
-      }
-    }
-    if (iFall) {
-      self = this.rng("knock-self-way") < 0.5 ? "supine" : "sprawl";
-      const damage = Math.round(3 * me + this.rng("knock-self-hurt") * 4);
-      const back = { ...p.pos, x: p.pos.x - dx, y: p.pos.y - dy };
-      const edge = outside && !p.perch && !p.afloat ? Math.max(0, height(p.pos) - height(back)) : 0;
-      this.event(theyFall ? "You both go down." : `You bounce off ${a.name} and go down.`, "social");
-      if (edge >= 2 && !this.offMap(back.x, back.y) && !this.actorAt(back, "player") && this.rng("knock-self-back") < 0.5) {
-        // Thrown back over the lip behind: the fall does the rest.
-        const from = { ...p.pos };
-        p.pos = back;
-        this.fall(from, back);
-        self = undefined;
-      } else {
-        this.lastFall = { drop: 0, damage, frail: me, landing: self };
-        this.hurt(damage, "a collision", me >= 1.3 ? this.pickInjury("knock-self", [["broken-wrist", 0.12 * me], ["sprained-ankle", 0.1 * me], ["bruised-knee", 0.2], ["bruises", 0.3]]) : this.pickInjury("knock-self", [["bruises", 0.25]]));
-      }
-    }
-    if (landing || self) this.signal({ kind: "knocked", who: a.id, landing, drop, self, seconds });
-    return theyFall;
-  }
   }
   /** What the renderer should play: what the animals did and how people took
    * things, in the order it happened. */
@@ -7386,9 +7546,6 @@ export class Engine {
     const from = { x: p.pos.x, y: p.pos.y };
     for (let i = 0; i < 2; i++) {
       const next = { ...p.pos, x: p.pos.x + dir.x, y: p.pos.y + dir.y };
-  /** How the last drop ended, for the scene: on the feet, on bent legs, staggering, rolled out of, flat on the front or
-   * back, or into deep water. */
-  lastFall?: { drop: number; damage: number; /** 1 for a fit adult; higher falls harder and gets up slower. */ frail: number; landing: "land" | "crouch" | "stumble" | "roll" | "sprawl" | "supine" | "splash" };
       if (
         this.blocked(next.x, next.y, next.space) ||
         this.actorAt(next, "") ||
@@ -8123,6 +8280,41 @@ export class Engine {
     if (!t || edit?.cut || edit?.dug || edit?.stage) return undefined;
     const spots = bloomsAt((a, b) => t(a, b), x, y, 0, 0, 0, this.flora);
     return spots.length ? speciesById.get(spots[0].kind) : undefined;
+  }
+  private undergroundCache?: { key: string; at: Underground | undefined };
+  /** The fungi in a tree's roots and the neighbours they join it to. */
+  underground(x: number, y: number): Underground | undefined {
+    const setting = this.world.pack.setting;
+    const season = setting ? seasonAt(setting.season, this.state.clock) : "summer";
+    const key = `${x},${y},${season}`;
+    if (this.undergroundCache?.key === key) return this.undergroundCache.at;
+    const plant = this.world.decoration(x, y);
+    const cell = this.world.topography?.(x, y);
+    let at: Underground | undefined;
+    if (plant?.solid && !isWorkedGround(plant.sprite) && plantClass(plant.sprite) !== "none") {
+      const around: UndergroundSite["around"] = [];
+      for (let b = y - WEB_REACH; b <= y + WEB_REACH; b++)
+        for (let a = x - WEB_REACH; a <= x + WEB_REACH; a++) {
+          const d = this.world.decoration(a, b);
+          if (!d || isWorkedGround(d.sprite) || plantClass(d.sprite) === "none") continue;
+          around.push({ x: a, y: b, sprite: d.sprite, tree: d.solid && plantClass(d.sprite) !== "shrub" });
+        }
+      const habitat = cell?.habitat;
+      at = underground({
+        seed: this.state.manifest.seed,
+        sprite: plant.sprite,
+        x,
+        y,
+        region: this.flora,
+        ecology: habitat?.ecology ?? "temperate-woodland",
+        season,
+        moisture: cell?.moisture ?? 0.5,
+        waterlogged: habitat?.ecology === "wetland" && (habitat.wet ?? 0) > 0.6 || /mangrove|ahuehuete/.test(plant.sprite),
+        around,
+      });
+    }
+    this.undergroundCache = { key, at };
+    return at;
   }
   /** The named plant a decoration stands for, if it is one we name. */
   plantSpecies(sprite: string | undefined, x: number, y: number) {
@@ -9437,7 +9629,7 @@ export class Engine {
         if (plant?.solid && plant.sprite !== "rock")
           return {
             id: plant.id,
-            label: treeName(plant.sprite),
+            label: treeLabel(treeAt(this.state.manifest.seed, plant.sprite, this.flora, this.world.topography?.(q.x, q.y).habitat?.ecology ?? "temperate-woodland", q.x, q.y).label, plant.sprite),
             rise: 24,
             drop: plantClass(plant.sprite) === "large" ? 5 : plantClass(plant.sprite) === "small" ? 2 : 3,
             at: q,
@@ -10253,21 +10445,25 @@ export class Engine {
       const species = worked
         ? undefined
         : this.plantSpecies(plant.sprite, x, y);
+      const below = plant.solid && !worked ? this.underground(x, y) : undefined;
       const name = worked
         ? plantName(plant.sprite).replace(/^./, (c) => c.toUpperCase())
-        : (species?.common ?? treeName(plant.sprite));
+        : (species?.common ?? (below ? treeLabel(below.tree, plant.sprite) : treeName(plant.sprite)));
       return {
         id,
         pos,
         name,
-        latin: species?.latin,
+        latin: species?.latin ?? below?.latin,
         sprite: plant.sprite,
         kind: "vegetation",
         description: puddled ? (ready ? "The buffalo has finished. This soft mud can take rice seedlings in the planting season." : "The buffalo is mixing the submerged soil. The bund holds the water in.") : worked
           ? "Ground you have worked."
-          : plant.solid
+          : below
+            ? undergroundLine(below)
+            : plant.solid
             ? "A tree growing in the surrounding landscape."
             : "Low vegetation growing in the surrounding landscape.",
+        underground: below,
         affordances: planting ? [{ label: "Transplant rice seedlings", command: { type: "interact", action: "sow-strip", target: id }, enabled: distance(this.state.player.pos, pos) <= 1.5 && this.state.player.pos.space === "outside" }] : [],
       };
     }
@@ -12002,7 +12198,7 @@ export class Engine {
           // The moment to be somewhere else.
           if (event.kind === "windup") {
             const g = near.find((o) => o.id === event.group);
-            this.cue("player", "alarm", g?.pos);
+            this.cue("player", "fear", g?.pos);
           }
         },
       },
@@ -12466,6 +12662,7 @@ export class Engine {
         const fine = Math.min(p.inventory.coin ?? 0, stolen ? 8 : 4);
         if (fine) p.inventory.coin = (p.inventory.coin ?? 0) - fine;
         this.event(`The police pull you out of the ${o.name.toLowerCase()}${fine ? ` and fine you ${fine} coin` : ""}.`);
+        this.cue("player", "abashed");
         return;
       }
       if (c.action === "car-horn") {
@@ -12914,6 +13111,7 @@ export class Engine {
     if (c.type === "gamble") { this.gamble(c); return; }
     if (c.type === "fish") { this.landFish(c); return; }
     this.lastImpact = undefined;
+    this.lastFall = undefined;
     delete this.lastTreeFind;
     this.motion = c.type === "move" ? (c.run ? "run" : "walk") : c.type === "swing" || c.type === "interact" ? "work" : "still";
     if (c.type === "move" && c.run && this.state.baby && this.rng("jostle") < 0.2) jolt(this.state.baby, 12);
@@ -12923,6 +13121,7 @@ export class Engine {
       p.inventory[c.item]! -= 1;
       if (!p.inventory[c.item]) delete p.inventory[c.item];
       this.event(`A monkey snatches your ${(this.item(c.item)?.name ?? c.item).toLowerCase()} and is up a tree with it.`, "world");
+      this.cue("player", "shock");
       return;
     }
     if (c.type === "settle") {
@@ -13099,7 +13298,6 @@ export class Engine {
         if (reaped && !told) told = reaped;
       }
       this.lastSwing = {
-    this.lastFall = undefined;
         hits,
         tool,
         direction: p.direction,
@@ -14797,6 +14995,9 @@ export class Engine {
       return;
     }
     this.event(`You run full into ${a.name}, who rounds on you.`, "social");
+    // Someone knocked down holds it against the player more than someone jostled; either way, one show of it.
+    if (!(by === "player" && this.state.manifest.hazards && !a.mount && !a.seated &&
+        this.knock(a, Math.sign(a.pos.x - p.pos.x), Math.sign(a.pos.y - p.pos.y)))) this.affront(a);
   }
   private laid?: Map<string, string>;
   /** The hour's `householdConditions`, for what residents do between agenda rebuilds. */
@@ -14982,9 +15183,6 @@ export class Engine {
   }
 
   /** Those of the dead player's household who could go on as them: alive,
-    // Someone knocked down holds it against the player more than someone jostled; either way, one show of it.
-    if (!(by === "player" && this.state.manifest.hazards && !a.mount && !a.seated &&
-        this.knock(a, Math.sign(a.pos.x - p.pos.x), Math.sign(a.pos.y - p.pos.y)))) this.affront(a);
    * twelve or older, eldest first. */
   private motion: Motion = "still";
   private babyKey?: string;
@@ -15219,6 +15417,12 @@ export class Engine {
       h.mourning = { name: a.name, since: s.clock, until: s.clock + 3 * 86400 };
     }
     a.dead = how;
+    // Whoever is near sees it: the household and kin weep, anyone else starts back.
+    for (const x of s.actors)
+      if (x.id !== a.id && x.kind === "human" && x.pos.space === a.pos.space && Math.hypot(x.pos.x - a.pos.x, x.pos.y - a.pos.y) <= 9)
+        this.cue(x.id, x.householdId && x.householdId === a.householdId ? "cry" : "shock", a.pos);
+    if (own || home) this.cue("player", "sag", a.pos);
+    else if (s.player.pos.space === a.pos.space && Math.hypot(s.player.pos.x - a.pos.x, s.player.pos.y - a.pos.y) <= 9) this.cue("player", "shock", a.pos);
     s.actors = s.actors.filter((x) => x.id !== a.id);
     this.routes.delete(a.id);
     if (own || home) this.bring({ kind: "turn", title: "A Death", text: `${a.name}${word ? `, your ${word},` : ""} has died ${how}.` });
@@ -15404,11 +15608,6 @@ export class Engine {
         if (s.kin) s.kin.last = s.clock;
       }
       else if (e.type === "regard" && who) this.regard(who, e.delta);
-    // Whoever is near sees it: the household and kin weep, anyone else starts back.
-    for (const x of s.actors)
-      if (x.id !== a.id && x.kind === "human" && x.pos.space === a.pos.space && Math.hypot(x.pos.x - a.pos.x, x.pos.y - a.pos.y) <= 9)
-        this.cue(x.id, x.householdId && x.householdId === a.householdId ? "cry" : "shock", a.pos);
-    if (own || home) this.cue("player", "sag", a.pos);
       else if (e.type === "seize" && who) {
         const h = this.household(s.player.householdId);
         const store = h && s.objects.find((o) => o.id === h.storeId);
@@ -18103,6 +18302,8 @@ export class Engine {
       this.passersBy();
       if (next % 600 === 0) this.runIndoors(next);
       if (next % 600 === 0) this.sitDownToPlay(next);
+      if (next % 600 === 0) this.wanderOff(next);
+      if (next % 30 === 0) this.stopToChat(next);
       if (next % 30 === 0) this.noticeGames();
       this.confront(next);
       this.beeStep(next);
@@ -18248,7 +18449,7 @@ export class Engine {
               this.stepToward(a, a.errand.to);
               if (a.pos.x === bx && a.pos.y === by) break;
             }
-            const { to, pose, face } = a.errand;
+            const { to, pose } = a.errand, face = a.errand.face ?? (chased && !chased.dead ? chased.pos : undefined);
             // A seat is often a solid bench or stool, which walking stops short of.
             if (pose && distance(a.pos, to) < 1.5 && (a.pos.x !== to.x || a.pos.y !== to.y) && !this.actorAt(to, a.id) && !this.playerOn(to))
               this.moveActor(a, copy(to));

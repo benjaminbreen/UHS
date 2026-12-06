@@ -11,10 +11,12 @@ export function pathArt(
   dung?: false,
   /** Motor-age roads are blacktop, painted with this centre line. */
   paved?: PathStroke["paved"],
+  /** Traffic keeps left: which lane a stop line is painted across. */
+  keepLeft = false,
 ) {
   if (shared) roads = uniqueRoads(roads);
   const index = new Map<string, PathStroke[]>();
-  for (const road of roads) {
+  for (const road of paved && shared ? throughRoads(roads as Road[]) : (roads as Through[])) {
     if (road.kind === "bridge" || road.points.length < 2) continue;
     // A blacktop road is two car lanes wide whatever the track under it was.
     const blacktop = paved && road.width >= 1;
@@ -37,6 +39,8 @@ export function pathArt(
       selected = out;
     }
     let offset = 0;
+    const total = selected.reduce((n, q, i) => n + (i ? Math.hypot(q.x - selected[i - 1].x, q.y - selected[i - 1].y) : 0), 0);
+    const first = selected[0], last = selected[selected.length - 1];
     for (let i = 1; i < selected.length; i++) {
       const a = selected[i - 1],
         b = selected[i],
@@ -57,11 +61,17 @@ export function pathArt(
           ...(ruts === false && { ruts }),
           ...(dung === false && { dung }),
           ...(blacktop && { paved: gravel ? ("gravel" as const) : paved, offset }),
+          // Travelling a→b the right-hand lane is the negative side.
+          ...(highway && road.yields?.[0] && offset < 8
+            ? { stop: { at: [first.x + 0.5, first.y + 0.5] as const, lane: keepLeft ? (-1 as const) : (1 as const) } }
+            : highway && road.yields?.[1] && offset + segLen > total - 8
+              ? { stop: { at: [last.x + 0.5, last.y + 0.5] as const, lane: keepLeft ? (1 as const) : (-1 as const) } }
+              : {}),
         };
       offset += segLen;
       const count = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) * 2),
         seen = new Set<string>(),
-        pad = blacktop ? 4 : road.width + 1;
+        pad = stroke.stop ? 6 : blacktop ? 4 : road.width + 1;
       for (let j = 0; j <= count; j++) {
         const x = Math.floor(a.x + ((b.x - a.x) * j) / (count || 1)),
           y = Math.floor(a.y + ((b.y - a.y) * j) / (count || 1));
@@ -78,6 +88,68 @@ export function pathArt(
     }
   }
   return index;
+}
+
+type Through = Road & { yields?: [boolean, boolean] };
+/** Where three or four highways meet, the two most nearly in line are one
+ * road running through; the others end there and give way to it. */
+function throughRoads(roads: Road[]): Through[] {
+  const key = (p: Point) => `${p.x},${p.y}`;
+  const highways = roads.filter((r) => r.width >= 1 && !isGravel(r) && r.points.length >= 2);
+  const id = new Map(highways.map((r, i) => [r, i]));
+  const nodes = new Map<string, [Road, 0 | 1][]>();
+  for (const r of highways)
+    for (const e of [0, 1] as const) {
+      const k = key(e ? r.points[r.points.length - 1] : r.points[0]);
+      nodes.set(k, [...(nodes.get(k) ?? []), [r, e]]);
+    }
+  const heading = ([r, e]: [Road, 0 | 1]) => {
+    const n = r.points.length, from = r.points[e ? n - 1 : 0], to = r.points[e ? Math.max(0, n - 9) : Math.min(n - 1, 8)];
+    const l = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+    return [(to.x - from.x) / l, (to.y - from.y) / l];
+  };
+  const yields = new Map<Road, [boolean, boolean]>();
+  const link = new Map<string, [Road, 0 | 1]>();
+  const slot = ([r, e]: [Road, 0 | 1]) => `${id.get(r)}:${e}`;
+  for (const arms of nodes.values()) {
+    if (arms.length < 3) continue;
+    let pair: [number, number] | undefined, straightest = -0.5;
+    for (let i = 0; i < arms.length; i++)
+      for (let j = i + 1; j < arms.length; j++) {
+        if (arms[i][0] === arms[j][0]) continue;
+        const a = heading(arms[i]), b = heading(arms[j]), dot = a[0] * b[0] + a[1] * b[1];
+        if (dot < straightest) [straightest, pair] = [dot, [i, j]];
+      }
+    if (!pair) continue;
+    link.set(slot(arms[pair[0]]), arms[pair[1]]);
+    link.set(slot(arms[pair[1]]), arms[pair[0]]);
+    arms.forEach(([r, e], i) => {
+      if (i === pair![0] || i === pair![1]) return;
+      const y = yields.get(r) ?? [false, false];
+      y[e] = true;
+      yields.set(r, y);
+    });
+  }
+  const used = new Set<Road>(), out: Through[] = roads.filter((r) => !id.has(r));
+  const chain = (start: Road, from: 0 | 1) => {
+    let r = start, e = from;
+    const points: Point[] = [], y0 = yields.get(r)?.[e] ?? false;
+    for (;;) {
+      used.add(r);
+      const run = e ? [...r.points].reverse() : r.points;
+      points.push(...(points.length ? run.slice(1) : run));
+      const far = (1 - e) as 0 | 1, next = link.get(slot([r, far]));
+      if (!next || used.has(next[0])) {
+        out.push({ ...start, points, yields: [y0, yields.get(r)?.[far] ?? false] });
+        return;
+      }
+      [r, e] = next;
+    }
+  };
+  for (const r of highways)
+    for (const e of [0, 1] as const) if (!used.has(r) && !link.has(slot([r, e]))) chain(r, e);
+  for (const r of highways) if (!used.has(r)) chain(r, 0);
+  return out;
 }
 
 const isGravel = (road: Road) => road.kind === "lane" && road.width >= 1 && road.id.includes("-field");

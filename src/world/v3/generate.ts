@@ -798,7 +798,8 @@ export function createSettlementWorld(
         h: DISTRICT_SIZE + 16,
       };
       const made = countryRoads(area).filter((r) => r.kind !== "bridge" && r.kind !== "rail");
-      index = pathArt(made.filter((r) => !trunk?.motorways.has(r.id)), true, false, false, blacktop);
+      index = pathArt(made.filter((r) => !trunk?.motorways.has(r.id)), true, false, false, blacktop,
+        roadMarkings(pack.setting!).drive === "left");
       // A carriageway runs one way: its middle line divides two lanes.
       for (const [k, strokes] of pathArt(made.filter((r) => trunk?.motorways.has(r.id)), true, false, false, "white"))
         index.set(k, [...(index.get(k) ?? []), ...strokes]);
@@ -906,6 +907,8 @@ export function createSettlementWorld(
       const f = land.sample(x, y), k = cellKey(x, y);
       if (f.quay || Math.min(f.water, ...(f.seasonal ?? [])) < 0 || onStep(x, y)) return false;
       if (onBlacktop(x, y, pad)) return false;
+      // Nothing stands in the mouth of a junction.
+      if (strokesAt(x, y).some((s) => s.stop && Math.hypot(x + 0.5 - s.stop.at[0], y + 0.5 - s.stop.at[1]) < 9)) return false;
       if (nearby(x, y).some((p) => p.solid.has(k) || p.reserved.has(k) || p.built?.has(k))) return false;
       if (placed.some((p) => Math.hypot(p.x - x, p.y - y) < 5)) return false;
       return true;
@@ -2724,6 +2727,7 @@ export function createSettlementWorld(
           ...(s.ruts === false && { ruts: s.ruts }),
           ...(s.dung === false && { dung: s.dung }),
           ...(s.paved && { paved: s.paved }),
+          ...(s.stop && { stop: { at: [s.stop.at[0] - x, s.stop.at[1] - y] as const, lane: s.stop.lane } }),
         }));
     }
     if (terraces && cell.surface !== "water") {
@@ -2929,6 +2933,8 @@ export function createSettlementWorld(
     y: number,
   ): NonNullable<TopographyCell["rampStyle"]> {
     const eco = c.habitat?.ecology;
+    // A metalled road climbs a bank on its own surface.
+    if (use === "road" && c.pathArt?.some((s) => s.paved)) return "graded";
     if (eco === "desert") return "sand";
     if (use === "natural") return "slope";
     if (terraces) {

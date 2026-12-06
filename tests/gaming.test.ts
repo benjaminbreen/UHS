@@ -6,6 +6,7 @@ import { openGameFor, tableGameFor } from "../src/content/games";
 import { createSettingSession } from "../src/runtime/session";
 import { venuesFor } from "../src/content/venues";
 import { panelSetting } from "../scripts/review/panel";
+import { doorApproach } from "../src/core/doors";
 
 describe("knucklebones", () => {
   it("names the throws and lets Aphrodite beat a higher sum", () => {
@@ -71,6 +72,8 @@ describe("street games", () => {
   it("sits idle people down to the local game in the street, and lets the player in", () => {
     expect(openGameFor(panelSetting("london", 1700))).toBeUndefined();
     const e = createSettingSession(panelSetting("alexandria", -244), "games");
+    const home = e.world.place(e.state.player.pos.space);
+    if (home) e.state.player.pos = { ...doorApproach(home), space: "outside" };
     const noon = Math.floor(e.state.clock / 86400) * 86400 + 11 * 3600;
     e.advance(noon - e.state.clock);
     let circle;
