@@ -410,6 +410,12 @@ export function characterAppearance(
   const kit = context.appearance;
   a.browConnection = generateBrowConnection(`${seed}:character-v1:${id}`, 0, sex, kit.joinedBrowRate);
   a.skin = pick(kit.skin, seed, id, "skin");
+  if (kit.irises) {
+    const iris = pick(kit.irises, seed, id, "iris");
+    const value = (hex: string) => [1, 3, 5].reduce((sum, i) => sum + parseInt(hex.slice(i, i + 2), 16), 0) / 3;
+    // Light eyes go with the lighter skins of a mixed kit.
+    a.eyeColor = value(iris) > 80 && value(a.skin) < 150 ? "#3a2418" : iris;
+  }
   // Kit weights are art direction, not measured population frequencies.
   if (a.face)
     a.face = {
@@ -564,6 +570,7 @@ export function generateCharacter(
     id, age, sex, livelihood: livelihood.id, rank: livelihood.rank, roles: rolesFrom(requestedRole, role), community,
   };
   appearance.wearing = wardrobeFor(wearer, { year: s.year, setting: s }, appearance.wearing);
+  if (age < 6) appearance.wearing.headwear = "none";
   Object.assign(appearance, groomed(appearance));
   const cloth = clothFor(
     wearer,

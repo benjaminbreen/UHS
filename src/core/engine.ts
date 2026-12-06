@@ -141,7 +141,7 @@ import { groundFor, sceneFor, type Occasion, type Scene } from "../content/plots
 import { kinCall, kinOf } from "./kin";
 import { babyTime, canNurse, her, jolt, minded, minders, newBaby, she, tendOf, type Baby, type Motion, type Tend } from "./baby";
 import { composeIntro, introText, settlementName } from "./intro";
-import { type Ailment, bodilyLimits, ailing, ailmentDef, healthPerson, conditionBody, nameFor, onsets, severity, start as startAilment, infect, exposure, diseaseTime, diseaseEvent, mealExposure, observedIllnesses, symptomsOf, updateCourse, resolvedInfection, practitioner, illnessProgress, bedridden } from "./health";
+import { type Ailment, bodilyLimits, ailing, ailmentDef, healthPerson, residentLook, conditionBody, nameFor, onsets, severity, start as startAilment, infect, exposure, diseaseTime, diseaseEvent, mealExposure, observedIllnesses, symptomsOf, updateCourse, resolvedInfection, practitioner, illnessProgress, bedridden } from "./health";
 import { householdConditions, houseTalk, seedHouseholds, settleRegard, swayRegard, worstGrievance } from "./household";
 import { standingOf } from "./standing";
 import { ranks } from "../content/characters/context-types";
@@ -7121,18 +7121,27 @@ export class Engine {
       this.world.topography?.(q.x, q.y)?.height ?? (this.world.elevation?.(q.x, q.y) ?? 0) / TERRAIN_STEP;
     const drop = Math.max(0, height(from) + extra - height(to));
     if (drop <= 1) return;
-    const ground = this.groundClass(to.x, to.y, to.space);
-    const cushion = ground === "sand" || ground === "snow" ? 0.8 :
-      ground === "stone" || ground === "rock" ? 1.25 : 1;
-    // One storey hurts, two can cripple, three or more (about ten metres) kills.
-    const damage = Math.round(18 * Math.pow(drop - 1, 1.75) * cushion);
+    const p = this.state.player;
+    const frail = this.frailty(p.age ?? 30, p.health ?? 100, !!(this.injuryNow() || this.body().look)) * ((p.fatigue ?? 0) > 65 ? 1.1 : 1);
+    const agility = (this.state.manifest.survival ? this.stats() : statsOf(this.state.manifest.seed, p)).agility;
+    const { damage, deep, nimble } = this.fallHarm(to, drop, frail, agility);
+    const luck = this.rng("fall-landing");
+    // Every fall is a drop the scene can show, whatever step led to it.
+    this.lastLeap ??= { kind: "drop", distance: 1, seconds: 0, drop: Math.round(drop), reason: "You drop down." };
+    this.lastFall = {
+      drop, damage, frail,
+      landing: deep ? "splash" : !damage ? (drop >= 2 ? "crouch" : "land") : damage < 15 ? "stumble"
+        : damage < 35 && frail <= 1.2 && luck < (nimble < 1 ? 0.8 : nimble > 1 ? 0.35 : 0.6) ? "roll" : luck < 0.7 ? "sprawl" : "supine",
+    };
+    if (!damage) return;
+    const flat = this.lastFall.landing === "sprawl" ? "You go down flat on your front" : this.lastFall.landing === "supine" ? "You land on your back" : "You hit the ground hard";
     // A storey and you may turn an ankle; from higher something gives.
     this.hurt(damage, off ? `a fall from ${off}` : "a fall", this.pickInjury("fall", damage >= 35
       ? [["broken-leg", 0.4], ["broken-ankle", 0.2], ["broken-arm", 0.12], ["cracked-ribs", 0.12], ["concussion", 0.1], ["broken-wrist", 0.06]]
       : damage >= 15 ? [["sprained-ankle", 0.3], ["broken-ankle", 0.07], ["broken-wrist", 0.07], ["wrenched-knee", 0.08], ["bruises", 0.3]]
       : [["sprained-ankle", 0.08], ["bruised-knee", 0.25]]));
     this.lastStep.steps = 0;
-    if (!this.state.player.dead) this.event(`You hit the ground hard and lose ${damage} health.`);
+    if (!this.state.player.dead) this.event(`${flat} and lose ${damage} health.`);
   }
   fireUntil(now = this.state.clock) {
     if (!this.state.manifest.hazards) return 0;
@@ -7261,6 +7270,103 @@ export class Engine {
     const dx = to.x - from.x,
       dy = to.y - from.y;
     return Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 1 : 3) : dy > 0 ? 2 : 0;
+  /** Tiers the ground falls away in the next cell: what a step off this edge would drop. */
+  dropAhead(dx: number, dy: number) {
+    const p = this.state.player;
+    if (p.pos.space !== "outside" || p.perch || p.afloat) return 0;
+    const height = (x: number, y: number) => this.world.topography?.(x, y)?.height ?? (this.world.elevation?.(x, y) ?? 0) / TERRAIN_STEP;
+    return Math.max(0, height(p.pos.x, p.pos.y) - height(p.pos.x + dx, p.pos.y + dy));
+  }
+  /** The old, small children and the hurt fall harder: a drop a fit adult takes on bent legs can break them. */
+  private frailty(age: number, health: number, hurt: boolean) {
+    return (age >= 70 ? 1.6 : age >= 55 ? 1.3 : age < 10 ? 1.15 : 1) * (health < 30 ? 1.4 : health < 60 ? 1.2 : 1) * (hurt ? 1.2 : 1);
+  }
+  /** Two tiers is safe for the fit, three breaks something, four (about ten metres) kills. Deep water takes most of it.
+   * The nimble break a fall; the clumsy take it whole. */
+  private fallHarm(to: Position, drop: number, frail: number, agility: number) {
+    const ground = this.groundClass(to.x, to.y, to.space);
+    const cushion = ground === "sand" || ground === "snow" ? 0.8 : ground === "stone" || ground === "rock" ? 1.25 : 1;
+    const depth = to.space === "outside" && this.world.topography ? waterDepthAt(this.world.topography, to.x + 0.5, to.y + 0.5) : 0;
+    const deep = depth > MAX_WADING_DEPTH, reach = drop * frail;
+    const nimble = agility >= 70 ? 0.85 : agility < 35 ? 1.15 : 1;
+    const damage = reach <= 2.05 ? 0 : Math.round(22 * Math.pow(reach - 1.6, 1.75) * cushion * nimble * (deep ? 0.15 : depth > 0.05 ? 0.6 : 1));
+    return { damage, deep, nimble };
+  }
+  /** A running collision between two people. Either may go down, by how fast the player was going and how steady
+   * each is: age, health, an injury, strength and agility. Someone knocked down next to a drop may go over it. */
+  private knock(a: Actor, dx: number, dy: number) {
+    const s = this.state, p = s.player, seed = s.manifest.seed, now = s.clock, setting = this.world.pack.setting;
+    const mine = s.manifest.survival ? this.stats() : statsOf(seed, p), theirs = statsOf(seed, a);
+    const steady = (st: { strength: number; agility: number }) =>
+      (st.agility >= 70 ? 0.8 : st.agility < 35 ? 1.2 : 1) * (st.strength >= 70 ? 0.85 : st.strength < 35 ? 1.15 : 1);
+    const age = a.age ?? 30, look = residentLook(seed, a, setting, now);
+    const frail = this.frailty(age, a.health ?? 100, !!look.hurt || look.lame > 0);
+    const them = frail * steady(theirs) * (age < 12 ? 1.4 : 1);
+    const me = this.frailty(p.age ?? 30, p.health ?? 100, !!(this.injuryNow() || this.body().look)) * steady(mine) * ((p.age ?? 30) < 12 ? 1.4 : 1);
+    const push = 0.7 + Math.min(4, this.lastStep.steps) * 0.1 + (mine.strength - theirs.strength) / 200;
+    // Two fit adults at a full run: about one time in four they go down, one in eight the runner does.
+    const theyFall = this.rng("knock") < Math.min(0.95, 0.24 * push * them);
+    const iFall = this.rng("knock-self") < Math.min(0.9, (0.12 * me) / push);
+    if (!theyFall && !iFall) return false;
+    const height = (q: Point) => this.world.topography?.(q.x, q.y)?.height ?? (this.world.elevation?.(q.x, q.y) ?? 0) / TERRAIN_STEP;
+    const outside = p.pos.space === "outside";
+    const first = a.name.split(" ")[0];
+    let drop = 0, landing: "sprawl" | "supine" | undefined, self: "sprawl" | "supine" | undefined, seconds = 1.6;
+    if (theyFall) {
+      landing = this.rng("knock-way") < 0.6 ? "supine" : "sprawl";
+      const beyond = { ...a.pos, x: a.pos.x + dx, y: a.pos.y + dy };
+      const edge = outside ? Math.max(0, height(a.pos) - height(beyond)) : 0;
+      const open = !this.blocked(beyond.x, beyond.y, beyond.space) && !this.actorAt(beyond, a.id) || edge >= 2 && !this.offMap(beyond.x, beyond.y) && !this.actorAt(beyond, a.id);
+      // Sent a step back; over the lip if that is where the step is.
+      if (open && (edge >= 1 || this.rng("knock-back") < 0.5)) {
+        this.moveActor(a, beyond);
+        drop = edge;
+      }
+      const harm = drop >= 2 ? this.fallHarm(beyond, drop, frail, theirs.agility).damage : them >= 1.3 && this.rng("knock-hurt") < 0.35 * them ? Math.round(6 * them) : 0;
+      a.health = Math.max(0, (a.health ?? 100) - harm);
+      const id: InjuryId | undefined = !harm ? undefined : this.pickInjury(`knock:${a.id}`, harm >= 35
+        ? [["broken-leg", 0.45], ["broken-ankle", 0.2], ["broken-arm", 0.15], ["cracked-ribs", 0.2]]
+        : harm >= 15 ? [["sprained-ankle", 0.35], ["wrenched-knee", 0.2], ["broken-wrist", 0.2], ["cracked-ribs", 0.1]]
+        : [["broken-wrist", 0.25], ["wrenched-knee", 0.2], ["sprained-ankle", 0.2], ["bruised-knee", 0.35]]);
+      seconds = 1.6 + Math.min(3, harm / 12) + (them > 1.3 ? 0.8 : 0);
+      if (a.health <= 0) {
+        this.event(`${a.name} goes over the edge and does not get up.`, "social");
+        this.signal({ kind: "knocked", who: a.id, landing, drop, seconds: 6 });
+        this.dies(a, "of a fall");
+        landing = undefined;
+      } else {
+        const def = id && injuryDef(id);
+        if (def) {
+          const days = def.days[0] + this.rng("knock-days") * (def.days[1] - def.days[0]);
+          a.injury = { id, name: def.name, since: now, until: now + days * 86400 };
+        }
+        // Down for as long as the scene shows it; clock seconds run about seven to the real one.
+        a.errand ??= { to: { ...a.pos }, label: "Getting up", until: now + Math.ceil(seconds * 7) + 4, pose: "idle" };
+        this.regard(a, def ? -4 : -2, "fury");
+        this.event(drop >= 2 ? `You knock ${a.name} off the edge. ${first} falls ${Math.round(drop)} levels${def ? ` and is hurt: ${def.name}` : ""}.`
+          : `You knock ${a.name} to the ground${def ? `. ${first} is hurt: ${def.name}` : ""}.`, "social");
+      }
+    }
+    if (iFall) {
+      self = this.rng("knock-self-way") < 0.5 ? "supine" : "sprawl";
+      const damage = Math.round(3 * me + this.rng("knock-self-hurt") * 4);
+      const back = { ...p.pos, x: p.pos.x - dx, y: p.pos.y - dy };
+      const edge = outside && !p.perch && !p.afloat ? Math.max(0, height(p.pos) - height(back)) : 0;
+      this.event(theyFall ? "You both go down." : `You bounce off ${a.name} and go down.`, "social");
+      if (edge >= 2 && !this.offMap(back.x, back.y) && !this.actorAt(back, "player") && this.rng("knock-self-back") < 0.5) {
+        // Thrown back over the lip behind: the fall does the rest.
+        const from = { ...p.pos };
+        p.pos = back;
+        this.fall(from, back);
+        self = undefined;
+      } else {
+        this.lastFall = { drop: 0, damage, frail: me, landing: self };
+        this.hurt(damage, "a collision", me >= 1.3 ? this.pickInjury("knock-self", [["broken-wrist", 0.12 * me], ["sprained-ankle", 0.1 * me], ["bruised-knee", 0.2], ["bruises", 0.3]]) : this.pickInjury("knock-self", [["bruises", 0.25]]));
+      }
+    }
+    if (landing || self) this.signal({ kind: "knocked", who: a.id, landing, drop, self, seconds });
+    return theyFall;
+  }
   }
   /** What the renderer should play: what the animals did and how people took
    * things, in the order it happened. */
@@ -7280,6 +7386,9 @@ export class Engine {
     const from = { x: p.pos.x, y: p.pos.y };
     for (let i = 0; i < 2; i++) {
       const next = { ...p.pos, x: p.pos.x + dir.x, y: p.pos.y + dir.y };
+  /** How the last drop ended, for the scene: on the feet, on bent legs, staggering, rolled out of, flat on the front or
+   * back, or into deep water. */
+  lastFall?: { drop: number; damage: number; /** 1 for a fit adult; higher falls harder and gets up slower. */ frail: number; landing: "land" | "crouch" | "stumble" | "roll" | "sprawl" | "supine" | "splash" };
       if (
         this.blocked(next.x, next.y, next.space) ||
         this.actorAt(next, "") ||
@@ -12990,6 +13099,7 @@ export class Engine {
         if (reaped && !told) told = reaped;
       }
       this.lastSwing = {
+    this.lastFall = undefined;
         hits,
         tool,
         direction: p.direction,
@@ -14686,7 +14796,6 @@ export class Engine {
       this.event(`You collide with ${a.name}, who starts.`, "social");
       return;
     }
-    this.affront(a);
     this.event(`You run full into ${a.name}, who rounds on you.`, "social");
   }
   private laid?: Map<string, string>;
@@ -14873,6 +14982,9 @@ export class Engine {
   }
 
   /** Those of the dead player's household who could go on as them: alive,
+    // Someone knocked down holds it against the player more than someone jostled; either way, one show of it.
+    if (!(by === "player" && this.state.manifest.hazards && !a.mount && !a.seated &&
+        this.knock(a, Math.sign(a.pos.x - p.pos.x), Math.sign(a.pos.y - p.pos.y)))) this.affront(a);
    * twelve or older, eldest first. */
   private motion: Motion = "still";
   private babyKey?: string;
@@ -15292,6 +15404,11 @@ export class Engine {
         if (s.kin) s.kin.last = s.clock;
       }
       else if (e.type === "regard" && who) this.regard(who, e.delta);
+    // Whoever is near sees it: the household and kin weep, anyone else starts back.
+    for (const x of s.actors)
+      if (x.id !== a.id && x.kind === "human" && x.pos.space === a.pos.space && Math.hypot(x.pos.x - a.pos.x, x.pos.y - a.pos.y) <= 9)
+        this.cue(x.id, x.householdId && x.householdId === a.householdId ? "cry" : "shock", a.pos);
+    if (own || home) this.cue("player", "sag", a.pos);
       else if (e.type === "seize" && who) {
         const h = this.household(s.player.householdId);
         const store = h && s.objects.find((o) => o.id === h.storeId);

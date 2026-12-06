@@ -222,7 +222,7 @@ export function sceneDigest(engine: Engine, input: string, elsewhere = ""): stri
     dangerSummary(engine.danger()),
     nearbyDanger.length ? `Nearby ground (16 paces): ${nearbyDanger.map((d) => `${d.bearing} (${d.pos.x},${d.pos.y}): ${d.level}${d.reasons.length ? ` (${d.reasons.join(", ")})` : ""}`).join("; ")}.` : "",
     able.length ? `You are known to be good at: ${able.join(", ")}.` : "",
-    p.injury ? `You are nursing a ${p.injury.name}.` : "",
+    p.injury ? `You are nursing ${p.injury.name}.` : "",
     herd ? `Your own animals: ${herdCount(herd.speciesId, herd.members.length)}, ${inside ? "outside" : compass(p.pos, herd.pos)}${herd.gateId ? ", kept in your pen" : ""}.` : "",
     elsewhere,
     people.length ? `People nearby:\n${people.join("\n")}` : "Nobody in sight.",

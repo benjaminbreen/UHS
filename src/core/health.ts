@@ -1,4 +1,4 @@
-import { injuryDef, injuryLimits } from "../content/health/injuries";
+import { hurtLook, injuryDef, injuryLimits } from "../content/health/injuries";
 import { CONDITIONS, type ConditionDef, type HealthPerson } from "../content/health/conditions";
 import { AILMENTS, type AilmentDef, type Season } from "../content/health/ailments";
 import { matchesCharacterScope } from "../content/characters/resolve";
@@ -103,7 +103,11 @@ export function conditionBody(seed: string, a: Actor, setting: WorldSetting | un
 export function residentLook(seed: string, a: Actor, setting: WorldSetting | undefined, clock: number): { hurt?: HurtLook; lame: 0 | 1 | 2 } {
   const body = conditionBody(seed, a, setting), lame = body.lame;
   if (body.look && body.look !== "stick") return { hurt: body.look, lame };
-  if (a.injury && a.injury.until > clock) return { hurt: "arm", lame };
+  if (a.injury && a.injury.until > clock) {
+    const def = injuryDef(a.injury.id), since = a.injury.since ?? clock;
+    const mended = (clock - since) / Math.max(1, a.injury.until - since);
+    return { hurt: def ? hurtLook(def, mended) : "arm", lame: Math.max(lame, injuryLimits(def, mended).lame) as 0 | 1 | 2 };
+  }
   const p = healthPerson(a, setting), y = setting?.year ?? 1500;
   if (p.age < 6) return { lame, hurt: body.look };
   const spell = Math.floor(clock / (21 * DAY));

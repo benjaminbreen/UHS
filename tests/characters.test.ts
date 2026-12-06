@@ -139,7 +139,7 @@ describe("character recipes", () => {
     expect(people).toEqual(
       Array.from({ length: 192 }, (_, i) => generateAppearance("study", i)),
     );
-    expect(new Set(people.map((a) => a.build)).size).toBe(4);
+    expect(new Set(people.map((a) => a.build)).size).toBe(5);
     expect(people.every((a) => a.height >= -1)).toBe(true);
     expect(new Set(people.map((a) => a.wearing.garment)).size).toBe(8);
     expect(new Set(people.map((a) => a.hair)).size).toBe(8);
@@ -215,16 +215,16 @@ describe("character recipes", () => {
       else expect(p.sprite.startsWith("nature-") ? natureAtlas.frames : atlas.frames).toHaveProperty(p.sprite);
     }
   });
-  it("defaults adults to original height and reserves extremes for rare cases", () => {
+  it("keeps most adults at the original height, with a fifth short, a fifth tall and few tallest", () => {
     const heights = Array.from({ length: 10000 }, (_, i) =>
       heightForAge("height-study", i, 30),
     );
     const fraction = (height: number) =>
       heights.filter((h) => h === height).length / heights.length;
-    expect(fraction(0)).toBeGreaterThan(0.77);
-    expect(fraction(0)).toBeLessThan(0.83);
-    expect(fraction(1)).toBeLessThan(0.12);
-    expect(fraction(2)).toBeLessThan(0.025);
+    expect(fraction(0)).toBeGreaterThan(0.57);
+    expect(fraction(0)).toBeLessThan(0.63);
+    expect(fraction(1)).toBeLessThan(0.21);
+    expect(fraction(2)).toBeLessThan(0.06);
     expect(fraction(-2)).toBe(0);
     expect(actorAppearance({ id: "player", sprite: "human-0-0" }).height).toBe(
       0,
@@ -274,15 +274,16 @@ it("uses weighted rather than mandatory face traits, keeping the original option
   expect(elder.filter((j) => j === "small").length).toBeGreaterThan(600);
 });
 
-it("defaults to narrower builds while preserving all previous widths", () => {
+it("keeps most builds narrow, with a share slight, solid, stocky and heavy", () => {
   const people = Array.from({ length: 2000 }, (_, i) =>
     generateAppearance("widths", i),
   );
   expect(originalAppearance.build).toBe(-1);
   expect(
-    people.filter((a) => a.build === -1).length / people.length,
-  ).toBeGreaterThan(0.7);
-  for (const build of [-1, 0, 1, 2])
+    people.filter((a) => a.build < 0).length / people.length,
+  ).toBeGreaterThan(0.6);
+  expect(people.filter((a) => a.build >= 1).length / people.length).toBeGreaterThan(0.08);
+  for (const build of [-2, -1, 0, 1, 2])
     expect(
       characterAppearanceSchema.safeParse({ ...originalAppearance, build })
         .success,
@@ -372,6 +373,7 @@ it.runIf(!!process.env.FULL)("draws every garment, headwear and facing inside th
   const ctx = {
     clearRect: () => data.fill(0),
     getImageData: () => ({ data }),
+    createImageData: () => ({ data: new Uint8ClampedArray(80 * 80 * 4) }),
     putImageData: () => {},
   } as unknown as CanvasRenderingContext2D;
   const rows = () => {

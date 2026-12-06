@@ -297,6 +297,15 @@ export const cueKinds = [
   "sneak",
   /** Classic RPG victory hop and golden burst on breaking free. */
   "celebrate",
+  /** Feelings acted large, for moments that matter: a real laugh, grief, a bad shock, dread, great news, a heart
+   * sinking, being caught out. */
+  "laugh",
+  "cry",
+  "shock",
+  "fear",
+  "joy",
+  "sag",
+  "abashed",
   /** A fist drawn back: the blow lands when the wind-up ends. */
   "windup",
   /** A blow thrown at somebody. */
@@ -335,6 +344,19 @@ export type Signal = { serial: number } & (
       by: "player" | "actor";
       /** At a run: the harder knock, and the anger. */
       run: boolean;
+    }
+  | {
+      /** A running collision that put someone on the ground. */
+      kind: "knocked";
+      who: string;
+      /** How the other person went down, if they did. */
+      landing?: "sprawl" | "supine";
+      /** Tiers they fell, when they were sent over an edge. */
+      drop?: number;
+      /** How the player went down, if they did. */
+      self?: "sprawl" | "supine";
+      /** Real seconds each stays down. */
+      seconds: number;
     }
   | { kind: "windup"; group: string; n: number; seconds: number }
   | { kind: "charge" | "lunge"; group: string; n: number }

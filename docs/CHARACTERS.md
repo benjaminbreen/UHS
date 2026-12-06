@@ -117,9 +117,51 @@ re-export shim.
 There is one sprite renderer, `drawCharacterG`, the paper doll in `doll/`
 (`draw.ts`, `head.ts`, `paint.ts`, `extras.ts`). The scene draws it in a worker
 (`worker.ts`), the panel and labs call it directly.
+
+A second art style draws over it by default, switched in Settings → Developer →
+Character art (A the doll alone, B new bodies with the doll's heads, C new
+bodies and heads, the default). `doll/hybrid.ts` places hand-drawn garment, shoe and head grids
+(`doll/hybrid-parts.ts`) on the doll's own rig. Every garment maps to one of
+five drawn shapes (coat, kimono, boubou, gown, quechquemitl), bare chests and
+loincloths included; armour is worked into the torso rows. Each shape is cut
+to the garment's length (a tunic to the knee, a wrap or long tunic to the
+calf, a robe or dress to the ankle, a shirt, tee or suit at the hip), with the
+hem band moved up to the cut. Below it the legs show as skin, trousers, jeans
+in denim, shorts or breeches over stockings, and a sarong is the lower rows in
+the lower colour. Hoods, veils, headscarves, kerchiefs and wimples are C's own
+grids, one per kind: the hood has a point that folds down behind and a dagged
+cowl on the shoulders, the veil hangs open under the chin and long down the
+back, the wimple adds linen round the face in the inner colour, the headscarf
+knots under the chin, and the kerchief binds the crown over the hair and ties
+at the nape. A hat that covers the whole head goes over cropped hair, so the
+nape is not bare. Every other hat, with its band, cockade or plume, and every hair
+ornament is the doll's, drawn for a broad skull and set on the C head; a hat
+that sits on the crown rides two rows higher, clear of the brow, and is two
+columns wider so it spans the C head and its hair. Hair tucks
+under the hat's edge, and the hat shades the face and hair below it, two rows
+under a brim. Every hairdress is drawn as the nearest C hair. The eyes follow the stored face as the doll's do: iris colour
+from `irisOf` (a light eye's pupil takes it too), one row for small eyes and a two-row white for large, a dark lid
+line over narrow eyes and monolids, spacing a pixel in or out, and straight,
+arched, heavy or joined brows. Sitting, kneeling
+and riding cut the garment at the hip and draw the legs as cloth. Everything
+else comes from the doll's own painters in three layers around the body:
+behind it (a cloak's inside, scabbards, poles, shields, creels), between body
+and near arms (shawls, mantles, togas, a cloak from behind, tools at work, an
+infant) and on top (head loads, crutches, a wheelchair, dressings, jewellery).
+Only a shroud and a waistcoat fall back to the doll. Tests have no storage
+and draw the doll. The scene passes
+`appearance.ill` (pallor, a fever's flush, pox) for C to draw.
 - **Rig.** About a dozen joints in body space, turned to eight facings and
   projected onto the native grid, so nothing is resampled. The adult is 40px,
   and the head is over a third of that.
+- **Bodies.** `dims` in `doll/draw.ts` sizes the figure from the appearance:
+  four adult heights (about 18% short, 60% medium, 18% tall, 4% tallest), five
+  builds from mass (slight, narrow, solid, stocky, heavy; most are narrow, and
+  the old who were never heavy turn slight), a toddler under six, a child of
+  six to twelve, and a teenager who is narrower in the shoulder (`growth`). In
+  style C the drawn garments, skirts and cowls are let out or taken in by a
+  column or two each side for the build (`fit` in `hybrid.ts`), and a child's
+  head is two columns and a row smaller.
 - **Parts.** Every part is a pixel mask at final size. `paint.ts` records a
   material and one of five tones per pixel; colour comes from `ramp()` at the
   end.
@@ -127,13 +169,53 @@ There is one sprite renderer, `drawCharacterG`, the paper doll in `doll/`
   joints, so a new kit item works in every facing and pose.
 - **Fibre and wear.** Silk takes a sheen, fur takes pale tips. Worn cloth
   frays, and fine cloth is embroidered.
-- **Faces.** It draws the face's `adornment` and `injuryScar`.
+- **Faces.** The skin is flat with one shaded column. An eye is its pupil
+  with the white beside it and the iris below; small eyes are one row, large
+  ones have a two-row white, and narrow eyes and monolids have a dark lid
+  line over the white and iris. Heads fill the 14-column box unless the head
+  is long or oval. It draws the face's `adornment` and `injuryScar`.
+- **Lines.** Lines inside the figure and the lit side of the silhouette take
+  the material's own dark; only the shadow side goes a step toward ink.
 - **Motion.** Cloaks, sashes, braids and scabbards trail the stride.
 - **Actions** are keyframes in `doll/draw.ts` (`actions`): jump, land,
-  stumble, hurt, climb, roll, the tool families (chop, dig, rake, sickle,
-  scythe, thrust, throw, stick, cast) and the work motions.
+  stumble, hurt, climb, roll, the falls (fall, flail, crouch, sprawl, supine,
+  getup, getup-back, surface), the teeter on a lip, nursing an injury, the feelings (laugh, cry, rage, shock, tremble, cheer,
+  sag, abashed), the
+  pivot of a reversed run, the
+  tool families (chop,
+  dig, rake, sickle, scythe, thrust, throw, stick, cast) and the work motions.
+- **Lying down.** Frames listed in `LIE` are drawn standing and laid over a
+  quarter turn by `drawCharacterG`: along the facing when it is east or west,
+  across the view from north or south, back up when prone and face up when
+  supine. Their keys read up as along the ground and forward as into it.
+  The roll uses the same turn for a tumble: tucked, head down, right over
+  (a half turn), on the back, and up.
+- **Arms in profile.** The C head is wider than an arm is long, so a hand
+  above the shoulder hides behind it side on. Poses that must read from the
+  side throw the arms level, fore and aft. A raised near arm draws over the
+  head and over a poncho.
 - **Idle.** NPCs pick idle gestures by temperament (`WorldScene.idleGesture`)
   and breathe at idle (`WorldScene.poseFrame`). Elders stoop.
+- **Feelings.** The engine names how someone took something as a cue
+  (`cueKinds` in `core/combat.ts`); `ACTS` in `render/cue-effects.ts` is the one
+  table that says how each is acted: a pose, a mark over the head, a move, and
+  how many times the pose loops. Eight are acted large and kept for moments
+  that matter: laugh (head back, shaking, a note), cry (hands over the eyes,
+  tears thrown to each side), fury (fists down, stamping, steam), shock (a
+  leap with everything flung out), fear (hunched and trembling, a sweat drop),
+  joy (both arms up, hopping), sag (the whole body drops under a gloom mark)
+  and abashed (a hand to the head, a sweat drop). They fire from: a regard
+  change of four or more either way (`regardCue`); the mood of the person the
+  player is talking to, once per change (`MOOD_CUES` in `WorldScene.ts`:
+  laugh, sad, angry, surprised, worried); a death seen nearby (the household
+  weeps, others start back, the player sags); someone knocked down (onlookers
+  start); and now and then a joke between two people talking in the street.
+  A household in mourning sinks or weeps where it stands every ten seconds or
+  so, as the freshly injured nurse the hurt (`WorldScene.nursing`).
+  Each has its own face in style C (`feeling` in `hybrid.ts`: glee, wail,
+  glare, agape, blush, glum; style A falls back to its four held faces), its
+  own particles and a squash on each bounce (`felt` in `cue-effects.ts`), and
+  onlookers' reactions spread outward, the nearest first.
 - `poses.ts` holds the shared pose list and `heldFrame` timing.
 - `world.ts` caches composed frames per scene.
 - `v2/pixels.ts` holds the ramps and sprite light the doll paints with.
@@ -175,6 +257,12 @@ and disappears behind the waistcoat.
   brow connection, eye alignment and detail, injury scars and
   adornment each have their own seeded stream. Adding one never rerolls the
   others.
+- **Eye colour.** Each appearance kit lists its `irises`, weighted by region
+  as art direction: mostly blue, grey, green and hazel in Europe, a wide
+  spread in West Asia and Inner Eurasia, browns elsewhere. Generation stores
+  the pick as `eyeColor`, keeping light eyes to the kit's lighter skins.
+  Portraits and sprites read it through `irisOf`, which guesses from skin
+  tone when it is absent.
 - **Likeness.** The stored face seed keeps anatomy and eye colour stable when
   a person shaves or changes clothes.
 - **Ageing.** One stored recipe ages continuously: cheeks, jaw, lids, greying,

@@ -115,7 +115,9 @@ it("jumps down the far side of a tree and a wall", () => {
   expect(engine.state.player.perch).toBeUndefined();
   expect(engine.state.player.pos).toMatchObject({ x: -2, y: 0 });
   expect(engine.lastLeap?.kind).toBe("drop");
-  expect(engine.state.player.health).toBe(82);
+  // A fit adult takes a tree's height on bent legs.
+  expect(engine.state.player.health).toBe(100);
+  expect(engine.lastFall?.landing).toBe("crouch");
   // Whatever the drop did to an ankle, the next climb wants a sound body.
   delete engine.state.player.injury;
 
@@ -225,7 +227,7 @@ it("hurts far more jumping off a town wall than hopping a field wall", () => {
     return 100 - (engine.state.player.health ?? 100);
   };
   expect(jump("wall")).toBeLessThan(10);
-  expect(jump("wall-masonry-5-0")).toBeGreaterThanOrEqual(30);
+  expect(jump("wall-masonry-5-0")).toBeGreaterThanOrEqual(15);
 });
 
 it("lets the player talk, pay or step their way down from the watch", () => {
@@ -442,11 +444,12 @@ it("a jump off a three-storey roof kills", () => {
   expect(engine.state.player.dead).toBe("a fall from a roof");
 });
 
-it("a two-level drop often turns an ankle or breaks something, and never kills a well player", () => {
+it("a two-level drop often turns an older player's ankle or breaks something, and never kills a well one", () => {
   const hurt: string[] = [];
   for (let i = 0; i < 40; i++) {
     const engine = createSession("roman", `drop-${i}`);
     engine.state.player.health = 100;
+    engine.state.player.age = 60;
     const at = { ...engine.state.player.pos };
     (engine as unknown as { fall(a: unknown, b: unknown, extra: number): void }).fall(at, at, 2);
     expect(engine.state.player.dead).toBeUndefined();

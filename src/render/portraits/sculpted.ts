@@ -175,6 +175,7 @@ function portraitFace(a: CharacterAppearance): CharacterFace {
 }
 
 export function irisOf(a: CharacterAppearance, face = portraitFace(a)) {
+  if (a.eyeColor) return a.eyeColor;
   const lightness = [1, 3, 5].reduce((sum, i) => sum + parseInt(a.skin.slice(i, i + 2), 16), 0) / 3;
   const irises =
     lightness > 205 ? ["#3f5f7a", "#4a6a50", "#6a5030", "#3a2418", "#5a6a78"]

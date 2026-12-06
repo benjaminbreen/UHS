@@ -168,8 +168,8 @@ gives the renderer the pace and limp; `validate` refuses the run, the climb,
 the jump and the mount ("Not with a broken leg.").
 
 Where they come from (`hurt(damage, cause, injury)` and `pickInjury`):
-falls (a two-level drop turns an ankle about a third of the time and breaks
-something one time in seven; higher, a broken leg is likely), coming off a
+falls (a drop that costs some health turns an ankle about a third of the time
+and breaks something one time in seven; a hard one likely breaks a leg), coming off a
 cycle (collarbone and wrist when fast), a car crash (worse before 1970),
 being thrown by a mount, animals (horned beasts gore and crack ribs, the rest
 bite and maul), blows in a fight (a black eye, a split lip; a weapon cuts or
@@ -263,8 +263,35 @@ crash, a train, lightning, venom.
 A cycle or car that hits something fast enough may kill its rider
 (`crashKills` in `engine.ts`); the chance climbs with speed past a floor, and
 a car before seatbelts (1970) is worse.
-A fall's harm grows steeply with height (`fall` in `engine.ts`): one storey
-hurts and may injure (see Injuries), two cripple, three or more kill. Jumping
+A fall's harm grows steeply with height and with frailty (`fall` in
+`engine.ts`). A fit adult takes two tiers unhurt on bent legs, is hurt and may
+be injured from three (see Injuries), and dies from four. Age past 55 or 70, a
+child under ten, health under 60 or 30, and an injury or lasting impairment
+each multiply the height, as does being worn out, so the old or hurt can be
+injured by a two-tier drop or a field wall. High agility takes some of the
+damage off and makes a roll likelier; low agility adds to it. Sand and snow soften a landing, stone hardens it, shallow
+water takes some of it and deep water most. The engine records how the fall
+ended (`lastFall`): on the feet, a crouch, a stagger, a roll, flat on the
+front or the back, or a splash. The scene plays that: arms up in the air from
+two tiers and flailing from three, then the landing; a player flat on the
+ground lies there longer the worse the damage, and then gets up. The injury scene waits for the landing and plays over the player lying
+where they fell. Walking up to a drop of two tiers or more stops the player on
+the lip once, arms out (`dropAhead`); a second step, or a run, goes over.
+A fall into deep water ends under the surface and comes up with a gasp.
+
+Running full into someone can put either of you on the ground (`knock` in
+`engine.ts`). Two fit adults: they go down about one time in four, the runner
+one in eight. The odds rise with the runner's speed and strength and with the
+other's age, ill health, injury, low strength or low agility; a child goes
+over easily. Someone knocked down may be sent a step back, and over an edge if
+one is there, taking the fall rule above; the frail can be hurt by the
+knock-down alone. A resident hurt this way carries the injury until it mends
+(`Actor.injury`, shown by `residentLook` as a sling, splint or crutch with a
+limp), thinks worse of the player, and may die of a long fall. The player
+knocked down loses a little health, may be bruised or worse if frail, and may
+go back over a drop behind them. The scene plays both lying and getting up
+(the `knocked` signal). People with a fresh injury put a hand to it now and
+then while standing. Jumping
 off a town wall walk is about two storeys and off a tower three; a field wall
 or hedge is a hop. A jump mid-roof hops along it; only
 the edge drops to the street. An animal that takes the player's health to

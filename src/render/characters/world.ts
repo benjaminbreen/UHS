@@ -12,6 +12,8 @@ import {
   type HurtLook,
 } from "../../core/character";
 import { drawCharacterG } from "./doll/draw";
+import { dollStyle } from "./doll/hybrid";
+type Ill = CharacterAppearance["ill"];
 import { setSpriteLight, spriteLightFor } from "./v2/pixels";
 import { iconCarriedArt, loadCarriedArt, type CarriedArt } from "./props";
 import {
@@ -68,6 +70,7 @@ export class WorldCharacters {
       palette?: AppearancePalette;
       source?: CharacterAppearance;
       hurt?: HurtLook;
+      ill?: Ill;
       appearance: CharacterAppearance;
       signature: string;
       expression: RestingExpression;
@@ -250,7 +253,7 @@ export class WorldCharacters {
     actor: Pick<
       Actor,
       "id" | "sprite" | "appearance" | "age" | "direction" | "facing" | "stats"
-    > & { hurt?: HurtLook },
+    > & { hurt?: HurtLook; ill?: Ill },
     pose: CharacterPose,
     frame: number,
     prop?: string,
@@ -267,10 +270,11 @@ export class WorldCharacters {
       resolved.age !== actor.age ||
       resolved.stats !== actor.stats ||
       resolved.source !== actor.appearance ||
-      resolved.hurt !== actor.hurt
+      resolved.hurt !== actor.hurt ||
+      resolved.ill !== actor.ill
     ) {
       const plain = actorAppearance(actor, this.palette);
-      const appearance = actor.hurt ? { ...plain, hurt: actor.hurt } : plain;
+      const appearance = actor.hurt || actor.ill ? { ...plain, hurt: actor.hurt, ill: actor.ill } : plain;
       const stats = statsOf(this.seed, actor);
       const expression = restingExpressionOf(stats), sidelong = sidelongOf(stats);
       resolved = {
@@ -280,6 +284,7 @@ export class WorldCharacters {
         palette: this.palette,
         source: actor.appearance,
         hurt: actor.hurt,
+        ill: actor.ill,
         appearance,
         expression,
         sidelong,
@@ -292,7 +297,7 @@ export class WorldCharacters {
     const a = resolved.appearance,
       art = this.carried(prop);
     const expression = mood ?? resolved.expression;
-    const signatureFor = (pose: CharacterPose, frame: number) => `${resolved.signature}:${mood ?? ""}:${actor.facing === undefined ? actor.direction : `f${actor.facing}`}:${pose}:${frame}:${art?.sprite ?? ""}:${this.light}:${turn}:${condition}`;
+    const signatureFor = (pose: CharacterPose, frame: number) => `${resolved.signature}:${mood ?? ""}:${actor.facing === undefined ? actor.direction : `f${actor.facing}`}:${pose}:${frame}:${art?.sprite ?? ""}:${this.light}:${turn}:${condition}:${dollStyle}`;
     const signature = signatureFor(pose, frame);
     const cached = this.cache.get(signature);
     if (cached && this.wanted.get(actor.id) === signature) {
@@ -306,7 +311,7 @@ export class WorldCharacters {
       const preset = lightingPreset(this.light);
       const request: CharacterFrameRequest = {
         signature, appearance: a,
-        direction: actor.direction, facing: actor.facing, expression, sidelong: resolved.sidelong, pose, frame, turn, condition,
+        direction: actor.direction, facing: actor.facing, expression, sidelong: resolved.sidelong, pose, frame, turn, condition, style: dollStyle,
         light: {
           ...spriteLightFor(preset.cast, this.light === "night"),
           warm: `#${preset.tint}`,

@@ -553,7 +553,8 @@ export function bodyFromPhysique(
 ): Pick<CharacterAppearance, "build" | "bodyShape"> {
   const mass = physique.mass ?? 50;
   return {
-    build: age < 16 ? -1 : mass < 72 ? -1 : mass < 90 ? 0 : mass < 98 ? 1 : 2,
+    // Slight, the narrow default, solid, stocky, heavy. Age thins the old who were never heavy.
+    build: age < 16 ? -1 : mass < (age >= 68 ? 45 : 15) ? -2 : mass < 70 ? -1 : mass < 86 ? 0 : mass < 96 ? 1 : 2,
     bodyShape:
       physique.strength > 70
         ? "tapered"
@@ -880,6 +881,8 @@ export type HurtLook = "sling" | "crutch" | "splint" | "head" | "face" | "hand" 
 export type CharacterAppearance = {
   /** An injury being worn: a sling, a crutch, a bandage. */
   hurt?: HurtLook;
+  /** How an illness shows on the body today: pallor, a fever's flush, a pox. Set by the scene, never stored. */
+  ill?: "pale" | "fever" | "pox";
   physique?: CharacterPhysique;
   face?: CharacterFace;
   /** Shared by a family line, so kin share the small proportions that no face field names. */
@@ -890,6 +893,8 @@ export type CharacterAppearance = {
   eyeAlignment?: (typeof eyeAlignments)[number];
   eyeDetail?: EyeDetail;
   browConnection?: (typeof browConnections)[number];
+  /** Iris colour, from the community's kit. Absent, it is guessed from skin tone. */
+  eyeColor?: string;
   /** Derived for display from the actor's stats; never part of their generated anatomy. */
   restingPose?: { inner: number; outer: number; corners: [number, number] };
   /** Absent on saves written before ornaments and marks existed. */
@@ -901,7 +906,10 @@ export type CharacterAppearance = {
   bodyShape?: (typeof bodyShapes)[number];
   posture?: (typeof postures)[number];
   height: -2 | -1 | 0 | 1 | 2;
-  build: -1 | 0 | 1 | 2;
+  build: -2 | -1 | 0 | 1 | 2;
+  /** Not yet grown: a toddler under six, a teenager still narrow in the shoulder. Absent for children of six to
+   * twelve (height -2) and for adults. */
+  growth?: "toddler" | "teen";
   skin: string;
   hairColor: string;
   hair: (typeof hairStyles)[number];
@@ -1024,8 +1032,8 @@ export function heightForAge(
   if (age < 13) return -2;
   const roll = random(seed, "character-art", index, "height");
   if (age < 16) return roll < 0.7 ? -1 : 0;
-  // Adults: 10% short, 80% original, 9% tall, 1% tallest.
-  return roll < 0.1 ? -1 : roll < 0.9 ? 0 : roll < 0.99 ? 1 : 2;
+  // Adults: 18% short, 60% original, 18% tall, 4% tallest.
+  return roll < 0.18 ? -1 : roll < 0.78 ? 0 : roll < 0.96 ? 1 : 2;
 }
 const blendHex = (a: string, b: string, t: number) =>
   `#${[1, 3, 5]
@@ -1072,12 +1080,14 @@ export function inheritLikeness(
     lineage: from.find((p) => p.lineage)?.lineage ?? own.lineage,
   };
 }
+export const growthForAge = (age: number): CharacterAppearance["growth"] => (age < 6 ? "toddler" : age >= 13 && age < 18 ? "teen" : undefined);
 export function appearanceForAge(
   appearance: CharacterAppearance,
   age = 30,
 ): CharacterAppearance {
-  if (allowedHeights(age).includes(appearance.height)) return appearance;
-  return { ...appearance, height: age < 13 ? -2 : age < 16 ? -1 : 0 };
+  const growth = growthForAge(age);
+  if (allowedHeights(age).includes(appearance.height)) return appearance.growth === growth ? appearance : { ...appearance, growth };
+  return { ...appearance, growth, height: age < 13 ? -2 : age < 16 ? -1 : 0 };
 }
 export function generateAppearance(
   seed: string,
@@ -1133,6 +1143,7 @@ export function generateAppearance(
             ] as const
           )[n("posture", 6)],
     height: heightForAge(seed, index, age),
+    growth: growthForAge(age),
     ...bodyFromPhysique(physique, age, n("body-shape", 3) / 3),
     skin: skinColors[n("skin", skinColors.length)],
     hairColor: [

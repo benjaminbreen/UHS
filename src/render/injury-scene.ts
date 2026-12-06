@@ -16,20 +16,26 @@ export class InjuryScene {
   private seen = 0;
   private at = -Infinity;
   private part: InjuryPart = "skin";
+  /** Flat on the ground from a fall: the scene plays lying down, and ends getting up. */
+  private lying?: "sprawl" | "supine";
+  /** One frame of getting up; the frail take longer. */
+  private upMs = 175;
   private zoomFrom = 1;
   private shade?: Phaser.GameObjects.Image;
   private fx?: Phaser.GameObjects.Graphics;
 
   constructor(private scene: Phaser.Scene) {}
 
-  /** True when a scene starts. */
-  consume(signals: readonly Signal[], time: number) {
+  /** True when a scene starts. A fall holds it until the body lands, `delay` ms on. */
+  consume(signals: readonly Signal[], time: number, delay = 0, lying?: "sprawl" | "supine", slow = 1) {
     let started = false;
     for (const s of signals) {
       if (s.serial <= this.seen) continue;
       this.seen = s.serial;
       if (s.kind !== "injured") continue;
-      this.at = time;
+      this.at = time + delay;
+      this.lying = lying;
+      this.upMs = 175 * Math.min(2, Math.max(1, slow));
       this.part = injuryDef(s.id)?.part ?? "skin";
       this.zoomFrom = this.scene.cameras.main.zoom;
       this.scene.cameras.main.shake(140, 0.006);
@@ -45,9 +51,14 @@ export class InjuryScene {
 
   /** The player's pose while it plays: struck, doubled over, down on a knee,
    * shoulders heaving. */
-  pose(time: number): { pose: CharacterPose; frame: number } | undefined {
+  pose(time: number): { pose: CharacterPose; frame: number; lying?: boolean } | undefined {
     const t = time - this.at;
     if (t < 0 || t > INJURY_SCENE_MS + 700) return undefined;
+    if (this.lying) {
+      const up = this.lying === "sprawl" ? "getup" : "getup-back";
+      return t < INJURY_SCENE_MS ? { pose: this.lying, frame: Math.min(3, Math.floor(t / 95)), lying: true }
+        : { pose: up, frame: Math.min(3, Math.floor((t - INJURY_SCENE_MS) / this.upMs)), lying: true };
+    }
     if (t < 360) return { pose: "hurt", frame: Math.floor(t / 90) };
     if (t < 560) return { pose: "wince", frame: 0 };
     if (t < 800) return { pose: "wince", frame: 1 };
@@ -83,9 +94,9 @@ export class InjuryScene {
     const x = Math.round(player.x), foot = Math.round(player.y);
     // The hurt itself throbs: a red ring on the part, beating.
     const beat = ((t - 300) % 700) / 700;
-    const y = foot - PART_Y[this.part] + (t > 800 ? 4 : 0);
+    const y = this.lying ? foot - 4 : foot - PART_Y[this.part] + (t > 800 ? 4 : 0);
     g.lineStyle(1, 0xe04848, (1 - beat) * 0.9 * level).strokeCircle(x + 3, y, 2 + beat * 5);
-    if (this.part === "head") {
+    if (this.part === "head" && !this.lying) {
       // Stars round the head.
       for (let i = 0; i < 3; i++) {
         const a = (t / 380 + (i * Math.PI * 2) / 3) % (Math.PI * 2);
@@ -95,7 +106,7 @@ export class InjuryScene {
     }
     // A bead of sweat runs down the brow, and again.
     const drop = ((t - 900) % 1100) / 1100;
-    if (t > 900 && drop < 0.8) {
+    if (t > 900 && drop < 0.8 && !this.lying) {
       const dy = Math.round(foot - 28 + drop * 6);
       g.fillStyle(0xa8d8f0, level * (1 - drop)).fillRect(x - 5, dy, 1, 2).fillRect(x - 6, dy + 1, 1, 1);
     }

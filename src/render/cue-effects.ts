@@ -18,7 +18,9 @@ const ACTS: Record<
     pose?: CharacterPose;
     ms: number;
     mark?: { glyph: keyof typeof GLYPHS; color: number };
-    move?: "hop" | "shake" | "dip" | "stomp" | "lean" | "lunge";
+    move?: "hop" | "shake" | "dip" | "stomp" | "lean" | "lunge" | "bounce" | "tremble" | "leap";
+    /** Times the pose's four frames run through; once if absent. */
+    loop?: number;
     sound?: "alarm";
     /** What crosses from the other person's hands into these. */
     pass?: "coin" | "goods";
@@ -44,7 +46,14 @@ const ACTS: Record<
     mark: CUE_MARKS.anger,
     move: "shake",
   },
-  fury: { pose: "point", ms: 2200, mark: CUE_MARKS.fury, move: "stomp", sound: "alarm" },
+  fury: { pose: "rage", ms: 2200, mark: CUE_MARKS.fury, move: "stomp", sound: "alarm", loop: 5 },
+  laugh: { pose: "laugh", ms: 1600, mark: { glyph: "note", color: 0xe0a030 }, move: "bounce", loop: 4 },
+  cry: { pose: "cry", ms: 2600, loop: 3 },
+  shock: { pose: "shock", ms: 900, mark: { glyph: "bang", color: 0xd9523f }, move: "leap", sound: "alarm" },
+  fear: { pose: "tremble", ms: 1800, mark: { glyph: "sweat", color: 0x58a4e0 }, move: "tremble", loop: 6 },
+  joy: { pose: "cheer", ms: 1300, mark: { glyph: "note", color: 0xe0a030 }, move: "bounce", loop: 2 },
+  sag: { pose: "sag", ms: 2200, mark: { glyph: "gloom", color: 0x5a5a8a } },
+  abashed: { pose: "abashed", ms: 1500, mark: { glyph: "sweat", color: 0x58a4e0 }, loop: 2 },
   warm: { pose: "wave", ms: 650, mark: { glyph: "heart", color: 0xd9527a } },
   nod: { pose: "nod", ms: 390 },
   wave: { pose: "wave", ms: 650 },
@@ -67,7 +76,7 @@ const ACTS: Record<
   shove: { pose: "halt-hand", ms: 620, mark: { glyph: "bang", color: 0xe0402e }, move: "lunge", sound: "alarm" },
   rattle: { pose: "swing", ms: 720, mark: { glyph: "clang", color: 0xe8c458 }, move: "shake" },
   sneak: { pose: "idle", ms: 900, mark: { glyph: "sweat", color: 0x58a4e0 }, move: "dip" },
-  celebrate: { pose: "wave", ms: 1300, mark: { glyph: "star", color: 0xf4c842 }, move: "hop" },
+  celebrate: { pose: "cheer", ms: 1300, mark: { glyph: "star", color: 0xf4c842 }, move: "hop" },
   windup: { pose: "raise-hand", ms: 900, mark: { glyph: "bang", color: 0xe0402e }, move: "shake" },
   strike: { pose: "swing", ms: 480, move: "shake" },
   block: { pose: "halt-hand", ms: 700 },
@@ -92,6 +101,8 @@ const SAY_MS = 1800;
 /** Thrown apart by a collision, and settled again. */
 const RECOIL_MS = 320;
 const STEAM = [0xffffff, 0xe8e2d6];
+/** Feelings with their own particles and bounce (`felt`). */
+const FELT = new Set<CueKind>(["laugh", "joy", "shock", "fear", "sag", "abashed"]);
 
 type Playing = {
   kind: CueKind;
@@ -114,6 +125,8 @@ type Playing = {
 /** People showing how they take things. One cue a person at a time, the
  * newest winning; anyone off screen is skipped, since there is no sprite to
  * play it on. */
+/** One frame of getting up off the ground. */
+const UP_MS = 190;
 export class CueEffects {
   private seen = 0;
   private playing = new Map<string, Playing>();
@@ -133,6 +146,10 @@ export class CueEffects {
       playerPose: (pose: CharacterPose) => void;
       /** The player's half of a collision, and its sound. */
       collided: (who: string, dx: number, dy: number, run: boolean) => void;
+      /** Squash and stretch on a body: width and height factors that spring back. */
+      spring: (who: string, sx: number, sy: number) => void;
+      /** Someone went down in a collision; `self` is how the player did, if they did. */
+      knocked: (who: string, self: "sprawl" | "supine" | undefined, ms: number) => void;
       /** How this person greets someone, here and now. */
       greeting: (who: string) => CharacterPose;
       /** Flash and hold on a blow landed or caught. */
@@ -148,11 +165,19 @@ export class CueEffects {
       this.seen = s.serial;
       if (s.kind === "cue") this.play(s.who, s.cue, s.toward);
       else if (s.kind === "bump") this.bump(s.who, s.dx, s.dy, s.run);
+      else if (s.kind === "knocked") {
+        const now = this.scene.time.now;
+        const air = (s.drop ?? 0) >= 2 ? 90 * Math.min(4, s.drop!) : 0;
+        if (s.landing) this.floored.set(s.who, { pose: s.landing, from: now + 120 + air, lie: s.seconds * 1000, air });
+        this.view.knocked(s.who, s.self, s.seconds * 1000);
+      }
       else if (s.kind === "say") this.say(s.who, s.text);
     }
   }
 
   private said = new Map<string, { text: Phaser.GameObjects.Text; until: number }>();
+  /** People knocked off their feet: flat for `lie`, then getting up. */
+  private floored = new Map<string, { pose: "sprawl" | "supine"; from: number; lie: number; air: number }>();
   private say(who: string, line: string) {
     this.said.get(who)?.text.destroy();
     // Clear any nearby active speech bubble so consecutive stage/crowd lines never stack on top of each other.
@@ -274,16 +299,23 @@ export class CueEffects {
     // The scene clock, which is what cues are stamped with. The time handed
     // to `update` by the game loop is a different one.
     const time = this.scene.time.now;
+    const f = this.floored.get(id);
+    if (f) {
+      const t = time - f.from, up = f.pose === "sprawl" ? "getup" as const : "getup-back" as const;
+      if (t > f.lie + UP_MS * 4) this.floored.delete(id);
+      else if (t >= 0)
+        return t < f.lie ? { pose: f.pose, index: Math.min(3, Math.floor(t / 95)), facing: undefined, lying: true }
+          : { pose: up, index: Math.min(3, Math.floor((t - f.lie) / UP_MS)), facing: undefined, lying: true };
+      else if (t >= -f.air) return { pose: "flail" as const, index: Math.floor((t + f.air) / 80) & 3, facing: undefined, lying: false };
+    }
     const p = this.playing.get(id);
     const pose = p?.pose;
     if (!p || !pose || time >= p.until) return undefined;
     return {
       pose,
-      index: Math.min(
-        3,
-        Math.floor(((time - p.from) / (p.until - p.from)) * 4),
-      ),
+      index: Math.floor(((time - p.from) / (p.until - p.from)) * 4 * (ACTS[p.kind].loop ?? 1)) % 4,
       facing: p.facing,
+      lying: false,
     };
   }
 
@@ -319,7 +351,7 @@ export class CueEffects {
           ? (t < 0.28 ? t / 0.28 : t < 0.5 ? 1 : Math.max(0, 1 - (t - 0.5) / 0.5)) * 6
           : 0;
       const dx =
-        (act.move === "shake" && t < 0.5) || (act.move === "stomp" && t < 0.7)
+        (act.move === "shake" && t < 0.5) || (act.move === "stomp" && t < 0.7) || act.move === "tremble"
           ? Math.floor(time / 40) % 2
             ? 1
             : -1
@@ -331,6 +363,10 @@ export class CueEffects {
           ? 0
           : act.move === "hop"
             ? -Math.sin(Math.PI * early) * 5
+            : act.move === "bounce"
+              ? -Math.abs(Math.sin(t * Math.PI * (act.loop ?? 2))) * 3
+              : act.move === "leap"
+                ? -Math.sin(Math.PI * Math.min(1, t * 1.5)) * 8
             : act.move === "dip"
               ? Math.sin(Math.PI * early) * 2
               : act.move === "stomp" && t < 0.55
@@ -344,7 +380,9 @@ export class CueEffects {
       }
       if (p.mark && act.mark)
         this.mark(p.mark, image, act.mark, time - p.from, p.until - time);
-      if (p.kind === "fury") this.fury(p, image, time);
+      if (p.kind === "fury") this.fury(who, p, image, time);
+      else if (p.kind === "cry") this.tears(p, image, time);
+      else if (FELT.has(p.kind)) this.felt(who, p, image, time);
     }
     for (const [who, r] of this.recoils) {
       const image = this.view.entityAt(who);
@@ -365,7 +403,7 @@ export class CueEffects {
   }
 
   /** Steam jets from the ears; each stamp of the foot kicks up dust. */
-  private fury(p: Playing, image: Sprite, time: number) {
+  private fury(who: string, p: Playing, image: Sprite, time: number) {
     const age = time - p.from;
     if (p.mark) p.mark.setScale(p.mark.scaleX * (1 + 0.15 * Math.max(0, Math.sin(age / 80))));
     // A jet every 110ms, alternating ears, while the fit lasts.
@@ -390,6 +428,7 @@ export class CueEffects {
     const stamp = Math.floor(age / (p.until - p.from) / 0.1375);
     if (stamp !== p.stamp && stamp >= 1 && stamp <= 4) {
       p.stamp = stamp;
+      this.view.spring(who, 1.12, 0.88);
       for (const side of [-1, 1]) {
         const dust = this.scene.add
           .rectangle(image.x + side * 3, image.y - 1, 2, 2, 0xd8ccb0)
@@ -404,6 +443,67 @@ export class CueEffects {
           onComplete: () => dust.destroy(),
         });
       }
+    }
+  }
+
+  /** Small square bits thrown from a point: each flies `dx, dy` and fades. */
+  private bits(x: number, y: number, depth: number, list: { dx: number; dy: number; color: number; w?: number; h?: number; ms?: number; ease?: string }[]) {
+    for (const b of list) {
+      const bit = this.scene.add.rectangle(x, y, b.w ?? 2, b.h ?? 2, b.color).setDepth(depth);
+      this.scene.tweens.add({ targets: bit, x: x + b.dx, y: y + b.dy, alpha: 0, duration: b.ms ?? 420, ease: b.ease ?? "Quad.easeOut", onComplete: () => bit.destroy() });
+    }
+  }
+
+  /** What flies off each large feeling, on its own beat, and the squash of each bounce. */
+  private felt(who: string, p: Playing, image: Sprite, time: number) {
+    const age = time - p.from, span = p.until - p.from, depth = image.y + 4690;
+    const head = image.y - HEAD + 8, loops = ACTS[p.kind].loop ?? 1;
+    const beat = p.kind === "fear" ? Math.floor(age / 170) : p.kind === "sag" ? Math.floor(age / 500) : Math.floor((age / span) * loops);
+    if (beat === p.beat) return;
+    const first = p.beat === undefined;
+    p.beat = beat;
+    if (p.kind === "laugh") {
+      // Each shake throws a pair of short strokes off the head.
+      this.view.spring(who, 1.08, 0.92);
+      for (const side of [-1, 1])
+        this.bits(image.x + side * 8, head - 2, depth, [{ dx: side * 6, dy: -5, color: 0xfff4d6, w: 3, h: 1, ms: 300 }, { dx: side * 7, dy: -1, color: 0xf4c842, w: 2, h: 1, ms: 300 }]);
+    } else if (p.kind === "joy") {
+      this.view.spring(who, 0.9, 1.12);
+      const colors = [0xfff4a8, 0xf4c842, 0xffffff];
+      this.bits(image.x, head - 6, depth, [0, 1, 2, 3, 4].map((i) => ({ dx: (i - 2) * 6, dy: -10 - (i % 2) * 5, color: colors[i % 3], ms: 520 })));
+    } else if (p.kind === "shock" && first) {
+      // Lines burst out all round the head as the body stretches off the ground.
+      this.view.spring(who, 0.82, 1.24);
+      this.bits(image.x, head, depth, [...Array(8)].map((_, i) => {
+        const a = (i / 8) * Math.PI * 2;
+        return { dx: Math.cos(a) * 15, dy: Math.sin(a) * 12, color: i % 2 ? 0xffffff : 0xfff4b8, ms: 260 };
+      }));
+    } else if (p.kind === "fear") {
+      // Sweat off one side then the other, and shiver ticks beside the body.
+      const side = beat % 2 ? 1 : -1;
+      this.bits(image.x + side * 7, head, depth, [{ dx: side * 6, dy: -4, color: 0x7cc4ee, ms: 360 }]);
+      this.bits(image.x - side * 9, image.y - 14, depth, [{ dx: -side * 2, dy: 0, color: 0xffffff, w: 1, h: 4, ms: 200 }]);
+    } else if (p.kind === "sag") {
+      // The body sinks; gloom falls past the head and a sigh drifts off.
+      if (first) this.view.spring(who, 1.08, 0.9);
+      this.bits(image.x - 5 + (beat % 3) * 5, head - 10, depth, [{ dx: 0, dy: 12, color: 0x5a5a8a, w: 1, h: 5, ms: 900, ease: "Sine.easeIn" }]);
+      if (beat === 1) this.bits(image.x + 5, head + 6, depth, [{ dx: 8, dy: 5, color: 0xe8e2d6, w: 3, h: 2, ms: 800 }, { dx: 11, dy: 3, color: 0xffffff, ms: 900 }]);
+    } else if (p.kind === "abashed" && first) {
+      // One big drop slides down beside the head.
+      this.bits(image.x + 8, head - 4, depth, [{ dx: 0, dy: 11, color: 0x7cc4ee, w: 2, h: 3, ms: 1100, ease: "Sine.easeIn" }]);
+    }
+  }
+
+  /** Tears thrown out to each side in arcs, a pair every sob. */
+  private tears(p: Playing, image: Sprite, time: number) {
+    const beat = Math.floor((time - p.from) / 220);
+    if (beat === p.beat) return;
+    p.beat = beat;
+    for (const side of [-1, 1]) {
+      const drop = this.scene.add.rectangle(image.x + side * 5, image.y - HEAD + 12, 2, 2, beat % 2 ? 0xc4f1f9 : 0x7cc4ee).setDepth(image.y + 4690);
+      this.scene.tweens.add({ targets: drop, x: drop.x + side * (7 + Math.random() * 4), duration: 520, ease: "Sine.easeOut" });
+      this.scene.tweens.add({ targets: drop, y: drop.y - 6, duration: 200, ease: "Quad.easeOut", yoyo: false,
+        onComplete: () => this.scene.tweens.add({ targets: drop, y: drop.y + 16, alpha: 0, duration: 320, ease: "Quad.easeIn", onComplete: () => drop.destroy() }) });
     }
   }
 

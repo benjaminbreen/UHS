@@ -591,10 +591,32 @@ export class Runtime {
     arc?: { height: number; duration: number };
     /** What follows the arc. A fall of two tiers, or a long running jump,
      * staggers on; three tiers rolls out of it; a near miss hangs. */
-    after?: "land" | "stumble" | "roll" | "hang";
+    after?: "land" | "stumble" | "roll" | "hang" | "crouch" | "sprawl" | "supine" | "splash";
+    /** The body in the air off a drop, in place of the jump's own frames. */
+    air?: "fall" | "flail";
+    /** How long the player lies where they landed before getting up, in ms. */
+    down?: number;
+    /** The get-up takes this many times as long: the old and the hurt rise slowly. */
+    slow?: number;
     /** F came during the jump: it lands as a blow. */
     plunge?: boolean;
   };
+  /** How the engine says the last drop ended, or the scene's own guess when it kept no record. */
+  private landing(otherwise: "land" | "stumble" | "roll" | "hang") {
+    const f = this.engine.lastFall;
+    if (!f || otherwise === "hang") return { after: otherwise };
+    return {
+      after: f.landing === "land" ? otherwise : f.landing,
+      air: f.drop >= 3 ? "flail" as const : f.drop >= 2 ? "fall" as const : undefined,
+      down: f.landing === "sprawl" || f.landing === "supine" ? 500 + Math.min(1600, f.damage * 25) : undefined,
+      slow: f.frail,
+    };
+  }
+  /** A real drop hangs in the air longer than a hop. */
+  private fallArc(arc: { height: number; duration: number }) {
+    const f = this.engine.lastFall;
+    return f && f.drop >= 2 ? { height: arc.height, duration: arc.duration + Math.min(3, f.drop - 1) * 130 } : arc;
+  }
   private characterSerial = 0;
   /** What the last tool blow did, for the scene to throw chips and drop a
    * tree. Read once by serial, like `characterAction`. */
@@ -783,7 +805,7 @@ export class Runtime {
           // animating as a jump because there was no climb pose to play.
           pose: leap.kind === "climb" && !command.jump ? "climb" : "jump",
           at: performance.now(),
-          arc: {
+          arc: this.fallArc({
             height: command.jump
               ? 14 + leap.distance * 7 + this.leapLift + (this.engine.state.player.riding?.cycle ? 4 : this.engine.state.player.riding ? 10 : 0)
               : leap.kind === "leap"
@@ -800,14 +822,14 @@ export class Runtime {
                 : leap.distance === 2
                   ? 400
                   : 340,
-          },
-          after: leap.caught
+          }),
+          ...this.landing(leap.caught
             ? "hang"
             : (leap.drop ?? 0) >= 3
               ? "roll"
               : (leap.drop ?? 0) === 2 || (command.run && leap.distance >= 4)
                 ? "stumble"
-                : "land",
+                : "land"),
         };
       return;
     }
@@ -899,7 +921,7 @@ export class Runtime {
         ...(leap
           ? {
               arc: { height: 11 + (leap.drop ?? 1) * 5, duration: 280 },
-              after: ((leap.drop ?? 1) >= 2 ? "roll" : "land") as "roll" | "land",
+              ...this.landing((leap.drop ?? 1) >= 2 ? "roll" : "land"),
             }
           : {}),
       };
@@ -2654,7 +2676,7 @@ export class Runtime {
       pose: "jump" as const,
       at: performance.now(),
       arc: { height: 6 + leap.distance * 9, duration: 180 + leap.distance * 120 },
-      after: (leap.distance >= 4 ? "roll" : "land") as "roll" | "land",
+      ...this.landing(leap.distance >= 4 ? "roll" : "land"),
     };
   }
   /** The last step refused by something small enough to step over. */

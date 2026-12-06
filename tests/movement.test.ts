@@ -183,9 +183,50 @@ it("damages walked, traversed and jumped drops equally and leaves small steps sa
     const e = hazardField(`fall-${drop}-${JSON.stringify(style)}`);
     e.world.topography = (x) => ({ height: x <= 0 ? drop : 0, surface: "grass" });
     e.execute({ type: "move", dx: 1, dy: 0, ...style });
-    expect(e.state.player.health).toBe(drop === 1 ? 100 : 39);
+    expect(e.state.player.health).toBe(drop === 1 ? 100 : 60);
     expect(!!e.state.player.injury).toBe(drop > 1);
   }
+});
+
+it("lets the fit take a two-tier drop on bent legs and puts the old and the hurt on the ground", () => {
+  const fall = (drop: number, set: (e: ReturnType<typeof hazardField>) => void) => {
+    const e = hazardField(`fall-frail-${drop}`);
+    e.world.topography = (x) => ({ height: x <= 0 ? drop : 0, surface: "grass" });
+    set(e);
+    const before = e.state.player.health!;
+    e.execute({ type: "move", dx: 1, dy: 0 });
+    return { lost: before - e.state.player.health!, landing: e.lastFall?.landing };
+  };
+  expect(fall(2, () => {})).toEqual({ lost: 0, landing: "crouch" });
+  const old = fall(2, (e) => (e.state.player.age = 75));
+  expect(old.lost).toBeGreaterThan(15);
+  expect(["roll", "sprawl", "supine"]).toContain(old.landing);
+  expect(fall(2, (e) => (e.state.player.health = 50)).lost).toBeGreaterThan(0);
+  expect(["sprawl", "supine"]).toContain(fall(3, (e) => (e.state.player.age = 60)).landing);
+});
+
+it("knocks people down in a running collision, and off an edge with an injury", () => {
+  const run = (drop: number, roll: (purpose: string) => number) => {
+    const fresh = createSession("roman", `knock-${drop}`);
+    const them = { ...fresh.state.actors.find((a) => a.kind === "human")!, pos: { x: 1, y: 0, space: "outside" }, health: 100 };
+    const e = hazardField(`knock-${drop}`);
+    e.state.actors = [them];
+    if (drop) e.world.topography = (x) => ({ height: x <= 1 ? drop : 0, surface: "grass" });
+    (e as unknown as { lastStep: object }).lastStep = { steps: 3, dx: 1, dy: 0, clock: e.state.clock };
+    e.rng = roll;
+    e.execute({ type: "move", dx: 1, dy: 0, run: true });
+    return { e, them, knocked: e.signals.find((s) => s.kind === "knocked") };
+  };
+  expect(run(0, () => 0.99).knocked).toBeUndefined();
+  const both = run(0, () => 0.01);
+  expect(both.knocked).toMatchObject({ landing: "supine", self: "supine" });
+  expect(both.e.state.player.health).toBeLessThan(100);
+  expect(both.them.pos.x).toBe(2);
+  const over = run(3, (purpose) => (purpose === "knock-self" ? 0.99 : 0.01));
+  expect(over.knocked).toMatchObject({ drop: 3 });
+  expect(over.them.health).toBeLessThan(80);
+  expect(over.them.injury?.id).toBeDefined();
+  expect(over.e.state.player.health).toBe(100);
 });
 
 it("cushions falls onto sand and makes stone landings harder", () => {

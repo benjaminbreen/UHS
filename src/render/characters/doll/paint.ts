@@ -206,9 +206,10 @@ export class Sheet {
             this.part[j] = id;
             this.mat[j] = zone(x, y);
             // Selective outline: the lit side and top take the material's own
-            // dark, so only the shadow side and the feet keep the ink.
+            // dark, and so do lines inside the figure; only the shadow side
+            // of the silhouette and the feet go a step toward ink.
             const lit = !behind && (dx === key || dy === -1);
-            this.tone[j] = behind ? (ring === "line" ? 1 : 0) : lit ? 1 : 0;
+            this.tone[j] = behind || lit ? 1 : 0;
             this.soft[j] = lit ? 1 : 0;
           }
         }
@@ -239,6 +240,14 @@ export class Sheet {
     return id;
   }
 
+  /** How many parts are down; with `keepAfter`, lifts what was drawn from here on. */
+  get count() {
+    return this.n;
+  }
+  keepAfter(count: number) {
+    for (let i = 0; i < this.part.length; i++) if (this.part[i] <= count) this.part[i] = 0;
+  }
+
   /** One pixel, for faces and small marks. */
   px(x: number, y: number, mat: number, tone = 3) {
     if (x < 0 || y < 0 || x >= W || y >= H) return;
@@ -261,7 +270,7 @@ export class Sheet {
 
   resolve(palette: Ramp[], out: Uint8ClampedArray) {
     const cache = palette.map((r) =>
-      [mix(r.shadowEdge ?? r.edge, INK, 0.35), r.shadowEdge ?? r.edge, r.shade, r.base, r.light, r.edge].map(
+      [mix(r.shadowEdge ?? r.edge, INK, 0.15), r.shadowEdge ?? r.edge, r.shade, r.base, r.light, r.edge].map(
         (hex) => parseInt(hex.slice(1), 16),
       ),
     );

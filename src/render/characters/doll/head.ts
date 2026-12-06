@@ -42,22 +42,22 @@ type Cut = CharacterAppearance["hair"] | "queue" | "bun" | "shimada" | "heian" |
   | "mohawk" | "spikes" | "quiff" | "afro" | "locs";
 const styles: Record<Cut, Style | undefined> = {
   original: { line: 4, side: 3, back: 11, wide: 1, vol: 1 },
-  cropped: { line: 3, side: 2, back: 10, wide: 1, vol: 0 },
+  cropped: { line: 3, side: 2, back: 10, wide: 1, vol: 1 },
   curls: { line: 4, side: 6, back: 12, wide: 2, vol: 2 },
   bob: { line: 4, side: 9, back: 12, wide: 2, vol: 1 },
   long: { line: 4, side: 10, back: 13, wide: 1, vol: 1 },
-  braid: { line: 3, side: 3, back: 11, wide: 1, vol: 0 },
+  braid: { line: 3, side: 3, back: 11, wide: 1, vol: 1 },
   topknot: { line: 3, side: 2, back: 11, wide: 1, vol: 0 },
   bald: undefined,
   // Shaved to the crown, the rest grown long and plaited down the back.
   queue: { line: 1, side: 0, back: 11, wide: 0, vol: 0 },
-  bun: { line: 3, side: 3, back: 10, wide: 1, vol: 0 },
+  bun: { line: 3, side: 3, back: 10, wide: 1, vol: 1 },
   shimada: { line: 3, side: 3, back: 10, wide: 2, vol: 0 },
   heian: { line: 3, side: 10, back: 13, wide: 2, vol: 0 },
   crest: { line: 3, side: 2, back: 10, wide: 1, vol: 0 },
   beehive: { line: 3, side: 5, back: 11, wide: 1, vol: 0 },
   pouf: { line: 3, side: 4, back: 11, wide: 1, vol: 0 },
-  tied: { line: 3, side: 3, back: 10, wide: 1, vol: 0 },
+  tied: { line: 3, side: 3, back: 10, wide: 1, vol: 1 },
   tufts: { line: 0, side: 0, back: 0, wide: 0, vol: 0 },
   mohawk: { line: 0, side: 0, back: 0, wide: 0, vol: 0 },
   spikes: { line: 3, side: 2, back: 10, wide: 1, vol: 0 },
@@ -73,7 +73,7 @@ const hairOf = (a: CharacterAppearance): Cut => {
 
 /** Broad and round heads fill the 14-column box; the rest are two columns
  * narrower, so a face is not always the widest it could be. */
-const wideHead = (a: CharacterAppearance) => a.head === "broad" || a.head === "round";
+const wideHead = (a: CharacterAppearance) => a.head !== "long" && a.head !== "oval";
 /** The jaw's three rows, by jaw shape, facing the viewer, on a wide head. */
 const jaws: Record<NonNullable<CharacterAppearance["jaw"]>, [number, number][]> = {
   original: [[1, 12], [2, 11], [4, 9]],
@@ -83,7 +83,7 @@ const jaws: Record<NonNullable<CharacterAppearance["jaw"]>, [number, number][]> 
   small: [[2, 11], [3, 10], [5, 8]],
 };
 
-const hides = {
+export const hides = {
   all: new Set(["hood", "headscarf", "veil", "wrap", "turban", "wig", "helmet", "kabuto", "jaguar", "eagle", "nemes", "wimple", "hennin", "dastar"]),
   top: new Set(["cap", "bowler", "flat-cap", "ball-cap", "brimmed", "conical", "fez", "top-hat", "nasal", "kettle", "official-cap",
     "fedora", "boater", "cloche", "beret", "kerchief", "peaked-cap", "pith-helmet", "mian", "kanmuri", "tricorne", "bicorne", "gat", "capotain", "bork", "mobcap", "shako", "bearskin", "tam"]),
@@ -216,6 +216,7 @@ export function hairBehind(h: Head) {
   }
 }
 
+/** Returns the sheet's part count before the hair ornament and the hat, so a caller can lift those alone. */
 export function drawHead(h: Head) {
   const { s, a, view } = h;
   const { X, Y, m } = local(h);
@@ -236,7 +237,8 @@ export function drawHead(h: Head) {
     head.span(7, e0 - 1, e0 - 1).span(8, e0 - 1, e0 - 1).span(7, e1 + 1, e1 + 1).span(8, e1 + 1, e1 + 1);
   }
   if (view === "side") for (const [c, r] of profileNose(a)) head.set(c, 6 + r + lo);
-  s.put(head.mask, SKIN, { shade: 0.28, light: 0.22, cast: true, bottom: true });
+  // A flat face with one shaded column: a wider shadow narrows it.
+  s.put(head.mask, SKIN, { shade: 0.1, cast: true, bottom: true });
 
   // ---- the face
   const face = view === "front" || view === "q" || view === "side";
@@ -298,8 +300,10 @@ export function drawHead(h: Head) {
     s.put(cloth.mask, WHITE, { ring: "ink", shade: 0.35, light: 0.1, bottom: true });
   }
   ornaments(h, lo, earsShow && !covered);
+  const before = s.count;
   if (st && !hides.top.has(hat)) hairOrnament(h, st, lo);
   if (hat !== "none") headwear(h, lo);
+  return before;
 }
 
 /** Nose pixels as [column, row, tone], facing right; rows are relative to the eye line. */
@@ -363,23 +367,31 @@ function drawFace(h: Head, lo: number) {
       if (lash) s.px(X(flick), Y(er + 1), SKIN, 0);
       continue;
     }
-    const top = size === "large" && wide === 2 ? er - 1 : er;
-    for (let r = top; r <= er; r++) for (let i = 0; i < wide; i++) s.px(X(c0 + i), Y(r), EYE, 3);
-    // Small eyes have a short lid; narrow eyes and monolids a long flat one.
-    if (size === "small" && wide === 2) s.px(X(outer), Y(top), SKIN, 2);
-    if ((shape === "narrow" || f?.eyelid === "monolid") && !lash) s.px(X(flick), Y(top), EYE, 3);
-    if (lash) s.px(X(flick), Y(top), EYE, 3);
-    if (shape === "almond" && wide === 2 && size !== "small") s.px(X(outer), Y(top), SKIN, 1);
+    const lidded = shape === "narrow" || f?.eyelid === "monolid";
+    if (lash || (lidded && wide === 2)) s.px(X(flick), Y(er), EYE, 3);
     if (wide === 1) {
-      s.px(X(c0), Y(er + 1), IRIS, lightEye ? 2 : 3);
-      if (view !== "front") s.px(X(c0 + 1), Y(er + 1), WHITE, 3);
+      s.px(X(c0), Y(er), EYE, 3);
+      if (size !== "small") s.px(X(c0), Y(er + 1), IRIS, lightEye ? 2 : 3);
+      if (view !== "front") s.px(X(c0 + 1), Y(lidded ? er + 1 : er), WHITE, 3);
     } else {
       // Looking out, the whites sit outboard; on a turned head both sit ahead
       // of the pupil, matching the far eye, so the pair looks back at the viewer.
       const lit = view !== "front" ? c0 + 1 : h.sidelong ? (key < 0 !== flip ? c0 : c0 + 1) : outer;
-      s.px(X(lit), Y(er + 1), WHITE, 3);
+      const pupil = lit === c0 ? c0 + 1 : c0;
       // A light iris a tone down, or it washes out beside the white.
-      s.px(X(lit === c0 ? c0 + 1 : c0), Y(er + 1), IRIS, lightEye ? 2 : 3);
+      const iris = lightEye ? 2 : 3;
+      if (lidded) {
+        // A dark lid line over the white and iris.
+        s.px(X(c0), Y(er), EYE, 3), s.px(X(c0 + 1), Y(er), EYE, 3);
+        s.px(X(lit), Y(er + 1), WHITE, 3), s.px(X(pupil), Y(er + 1), IRIS, iris);
+      } else {
+        // The white beside the pupil and the iris under it; a small eye is
+        // one row, a large one a white two rows tall, an almond one tilted.
+        s.px(X(pupil), Y(er), EYE, 3);
+        if (!(shape === "almond" && size === "large")) s.px(X(lit), Y(er), WHITE, 3);
+        if (size !== "small") s.px(X(pupil), Y(er + 1), IRIS, iris);
+        if (size === "large") s.px(X(lit), Y(er + 1), WHITE, 3);
+      }
     }
     // Lines under the eyes with age.
     if (f?.detail === "lines" || f?.detail === "weathered") s.px(X(outer), Y(er + 2), SKIN, 2);
@@ -714,8 +726,8 @@ function beard(h: Head, lo: number) {
   s.put(b.mask, HAIR, { ring: "line", merge: true, shade: 0.3, light: 0.2 });
   // The mouth stays open through the beard.
   if (style !== "sideburns" && style !== "chinstrap" && view === "front") {
-    s.px(X(6), Y(mr), LIP, 1);
-    s.px(X(7), Y(mr), LIP, 1);
+    s.px(X(6), Y(mr), LIP, 3);
+    s.px(X(7), Y(mr), LIP, 3);
   }
 }
 
@@ -948,9 +960,10 @@ function hatTrim(h: Head) {
   const plume = m();
   const dir = back ? -1 : 1;
   // A curled feather whose drooping tip lags the head, up as a step lands, back as it walks.
-  const bob = Math.round(h.lag), trail = Math.round(h.drift);
-  plume.mask.line(X(c), Y(pr + 1), X(c + dir), Y(pr - 2), 2).line(X(c + dir), Y(pr - 2), X(c + dir * 3) + trail, Y(pr - 4) - bob, 2)
-    .line(X(c + dir * 3) + trail, Y(pr - 4) - bob, X(c + dir * 5) + trail, Y(pr - 3) - bob, 1);
+  // The quill follows the hat, the vane half a beat behind, and the tip whips furthest and dips as it swings.
+  const bob = Math.round(h.lag), trail = Math.round(h.drift), half = Math.round(h.drift / 2), whip = trail + Math.sign(trail);
+  plume.mask.line(X(c), Y(pr + 1), X(c + dir) + half, Y(pr - 2), 2).line(X(c + dir) + half, Y(pr - 2), X(c + dir * 3) + trail, Y(pr - 4) - bob, 2)
+    .line(X(c + dir * 3) + trail, Y(pr - 4) - bob, X(c + dir * 5) + whip, Y(pr - 3) - bob + Math.abs(half), 1);
   // The spine catches the light; the barbs sit in shade.
   s.put(plume.mask, PLUME, { ring: "ink", shade: 0.5, light: 0.3, top: true });
 }
@@ -973,7 +986,7 @@ function nape(h: Head, last: number) {
 }
 
 /** Brim row and how far its shade reaches down the face, counting the brim's own line. */
-const brims: Partial<Record<CharacterAppearance["wearing"]["headwear"], [number, number]>> = {
+export const brims: Partial<Record<CharacterAppearance["wearing"]["headwear"], [number, number]>> = {
   brimmed: [2, 4], conical: [2, 4], "top-hat": [2, 3], bowler: [3, 3], "flat-cap": [3, 3], "ball-cap": [3, 3], kettle: [2, 3], kabuto: [2, 2],
   fedora: [2, 3], boater: [2, 3], cloche: [4, 1], "pith-helmet": [2, 3], tricorne: [1, 3], bicorne: [1, 2], gat: [2, 2], capotain: [2, 3], shako: [3, 2],
 };
@@ -1024,7 +1037,9 @@ function headwear(h: Head, lo: number) {
     case "plume": {
       k.span(3, 0, 13);
       const bob = Math.round(h.lag), trail = Math.round(h.drift);
-      extra.mask.line(X(6), Y(2), X(4) + trail, Y(-6) - bob, 2).line(X(8), Y(2), X(9) + trail, Y(-7) - bob, 2).line(X(7), Y(2), X(7) + trail, Y(-5) - bob, 1);
+      // Three feathers: the tall outer pair swing wider than the short one between them.
+      const wide = trail + Math.sign(trail);
+      extra.mask.line(X(6), Y(2), X(4) + wide, Y(-6) - bob, 2).line(X(8), Y(2), X(9) + wide, Y(-7) - bob, 2).line(X(7), Y(2), X(7) + trail, Y(-5) - bob, 1);
       break;
     }
     case "cap":
@@ -1379,7 +1394,8 @@ function headwear(h: Head, lo: number) {
         : hat === "eagle"
           ? (x, y, t) => (t >= 3 && (x + y) % 3 === 0 ? 2 : t)
         : hat === "wig"
-          ? (_x, y, t) => (t >= 3 && y > Y(2) && (y - Y(0)) % 2 === 0 ? 2 : t)
+          // Rolls of curls, three rows to a roll.
+          ? (_x, y, t) => (t >= 3 && y > Y(1) && (y - Y(0)) % 3 === 0 ? 2 : t)
         : hat === "mobcap"
           ? (x, y, t) => (t >= 3 && (y === Y(1) || x === X(0) || x === X(13)) && (x + y) % 2 === 0 ? 2 : t)
         : hat === "bearskin"

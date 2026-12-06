@@ -4,7 +4,8 @@ import type { RestingExpression } from "../../../core/persona";
 import { frameCount, type CharacterPose } from "../poses";
 import type { CarriedArt } from "../props";
 import { flush, luma, mix, ramp, type Ramp } from "../v2/pixels";
-import { drawHead, hairBehind, headSpans, type Head, type View } from "./head";
+import { drawHead, hairBehind, headSpans, hides as hatHides, type Head, type View } from "./head";
+import { dollStyle, drawHybrid, hybridFigure, round as roundEven } from "./hybrid";
 import { irisOf } from "../../portraits/sculpted";
 import { clothColours } from "../cloth";
 import { apron, bag, bangles, creel, hoodDown, infant, neckwear, shawl, shoulderCloth, toga, type Figure } from "./extras";
@@ -62,7 +63,9 @@ type Rig = {
   cane?: boolean;
 };
 
-export type Face = "o" | "squint" | "grit" | "talk";
+export type Face = "o" | "squint" | "grit" | "talk" | "glee" | "wail" | "glare" | "agape" | "blush" | "glum";
+/** Style A draws four held faces; the large feelings fall back to the nearest. */
+const plainFace = (f?: Face) => (f === "glee" || f === "wail" || f === "blush" || f === "glum" ? "squint" : f === "glare" ? "grit" : f === "agape" ? "o" : f);
 /** Hand targets out from the shoulder, up from it, and forward; foot targets
  * out from the hip, up from the ground, and forward. One entry serves both sides. */
 type Rel = readonly [number, number, number];
@@ -516,11 +519,128 @@ const actions: Partial<Record<CharacterPose, readonly Key[]>> = {
     { rise: 2, lean: -1, feet: [[0, 3, -2], [0, 2, -1]], hands: [[1.6, 5, 0.5]], lift: 1 },
     { rise: 0, feet: [[0, 1, 0.5]], hands: [[1, 4, 2]] },
   ],
+  fall: [
+    { rise: 1, lean: 0.8, hands: [[3.4, 3, 8], [3.8, 1, -8]], feet: [[0.4, 2, -1.6], [0.4, 1, 1.4]], face: "o", lift: 1 },
+    { rise: 1, lean: 1, hands: [[3.8, 4, 7.4], [4.2, 2.5, -7.4]], feet: [[0.5, 1, 1.2], [0.5, 2.5, -1.4]], knee: 1.5, face: "o", lift: 2 },
+    { rise: 1, lean: 0.8, hands: [[3.8, 1, -8], [3.4, 3, 8]], feet: [[0.4, 1, 1.4], [0.4, 2, -1.6]], face: "o", lift: 1 },
+    { rise: 1, lean: 1, hands: [[4.2, 2.5, -7.4], [3.8, 4, 7.4]], feet: [[0.5, 2.5, -1.4], [0.5, 1, 1.2]], knee: 1.5, face: "o", lift: 2 },
+  ],
+  flail: [
+    { rise: 1, lean: 1.8, hands: [[3.6, 4, 8], [4.4, -3, -7.4]], feet: [[0.4, 4, 3], [0.4, 1, -3]], knee: 3, face: "o", lift: 2, smear: "hands" },
+    { rise: 1, lean: -1, hands: [[4.4, -1, -8.4], [3.6, 3, 8]], feet: [[0.4, 1.5, -2.4], [0.4, 5, 2.2]], knee: 3, face: "o", lift: 2 },
+    { rise: 1, lean: 2.2, hands: [[4.4, -3, -7.4], [3.6, 4, 8]], feet: [[0.4, 1, -3], [0.4, 4, 3]], knee: 3, face: "grit", lift: 2, smear: "feet" },
+    { rise: 1, lean: -0.6, hands: [[3.6, 3, 8], [4.4, -1, -8.4]], feet: [[0.4, 5, 2.2], [0.4, 1.5, -2.4]], knee: 3, face: "o", lift: 2 },
+  ],
+  crouch: [
+    { rise: -8, lean: 3, knee: 8, nod: 2, hands: [[1.6, -8, 3], [2.4, -3, -1.5]], face: "grit" },
+    { rise: -9, lean: 3.2, knee: 9, nod: 2, hands: [[1.4, -8.5, 3.2], [2.6, -2, -2]], face: "grit" },
+    { rise: -6, lean: 2.2, knee: 6, nod: 1, hands: [[1, -6, 2.4]] },
+    { rise: -2, lean: 0.8, knee: 2 },
+  ],
+  // The last three frames are drawn standing and laid flat: up is along the ground, forward is into it.
+  sprawl: [
+    { rise: -2, lean: 4, feet: [[0, 0, -2], [0, 2, -3.4]], hands: [[2, 3, 3.4]], face: "o" },
+    { hands: [[1.6, 7, 2.6], [2.2, 5, 3.2]], feet: [[0.8, 2, 0.6], [0.6, 0, -2.4]], knee: 2, face: "o" },
+    { hands: [[2, 7, 2.2], [2.6, 3, 2.8]], feet: [[0.8, 0, 0.6], [0.6, 0, -0.8]], face: "squint" },
+    { hands: [[2, 7, 2.2], [2.6, 3, 2.8]], feet: [[0.8, 0, 0.6], [0.6, 0, -0.8]], nod: 2, face: "squint" },
+  ],
+  // On the back, forward is up: the legs kick in the air as the body lands.
+  supine: [
+    { rise: -1, lean: -3.4, hands: [[3, 4, -2]], feet: [[0, 2, 2.6], [0, 0, 0.6]], face: "o" },
+    { hands: [[3.4, 3, -0.6]], feet: [[0.6, 0, 3.4], [0.4, 0, 1.6]], knee: 3, face: "o" },
+    { hands: [[3.2, 1, 0]], feet: [[0.8, 0, 0.8], [0.6, 0, 0]], face: "squint" },
+    { hands: [[3.2, 1, 0]], feet: [[0.8, 0, 0.8], [0.6, 0, 0]], nod: -1, face: "squint" },
+  ],
+  getup: [
+    { hands: [[1.8, -1, 1.6]], feet: [[0.8, 0, 0.6], [0.6, 0, -0.8]], face: "grit" },
+    { rise: -9, lean: 3.4, knee: 9, nod: 2, hands: [[1, -9, 3.4]], face: "grit" },
+    { rise: -6, lean: 2.4, knee: 6, hands: [[0.6, -5, 2.6], [1.6, -4, 0]] },
+    { rise: -2, lean: 1, knee: 2 },
+  ],
+  "getup-back": [
+    { hands: [[2.6, -2, -1]], feet: [[0.6, 0, 3]], knee: 4, face: "grit" },
+    { rise: -9, lean: -1, knee: 9, hands: [[2.4, -8, -2.4]], face: "grit" },
+    { rise: -6, lean: 2, knee: 6, hands: [[1, -6, 2.4]] },
+    { rise: -2, lean: 0.8, knee: 2 },
+  ],
+  teeter: [
+    { rise: 1, lean: 2.6, hands: [[3.4, 1, -8], [3.2, -1, -7]], face: "o" },
+    { rise: 1, lean: 3.2, hands: [[3.6, 3, -7.6], [3.4, 2, -8]], face: "o", smear: "hands" },
+    { lean: 1.6, hands: [[3.6, -1, -8.4], [3.2, 3, -7]], face: "o" },
+    { lean: -0.8, knee: 1, hands: [[2.4, -6, -3]] },
+  ],
+  pivot: [
+    { rise: -2, lean: -2.6, knee: 3, feet: [[0, 0, 3.4], [0, 0, -0.6]], hands: [[2.4, -1, -2.6], [2.2, 1, 2]], smear: "feet" },
+    { rise: -3, lean: -1, knee: 4, feet: [[0.6, 0, 2], [0.6, 0, -1]], hands: [[2.8, 0, 0]] },
+    { rise: -3, lean: 1.6, knee: 4, feet: [[0.4, 0, -1.6], [0.4, 1, 1.2]], hands: [[2, -2, 1.6], [2, -1, -2]] },
+    { rise: -1, lean: 2.4, knee: 2, feet: [[0, 0, -2.4], [0, 2, 1.6]], hands: [[1.6, -3, 2.6], [1.8, -2, -2.4]] },
+  ],
+  // Tucked: `LIE` turns the middle frames over, so the ball goes head down, right over, and comes up.
   roll: [
     { rise: -4, lean: 2.2, knee: 4, nod: 2, hands: [[0.4, -5, 2.6]] },
     { rise: -5, lean: 2.6, knee: 5, nod: 2, hands: [[0.2, -5.5, 2.8]] },
     { rise: -5, lean: 2.6, knee: 5, nod: 2, hands: [[0.2, -5.5, 2.8]] },
-    { rise: -2, lean: 1, knee: 2, hands: [[1, -5, 2]] },
+    { rise: -4, lean: 2, knee: 4, nod: 1, hands: [[1, -5, 2]] },
+  ],
+  surface: [
+    { rise: -6, hands: [[3, 5, 2]], face: "o", knee: 2 },
+    { rise: 2, hands: [[4.4, 4, 2]], face: "o", nod: -1 },
+    { rise: 0, hands: [[5, 0, 2]], face: "o" },
+    { rise: -1, hands: [[5, -2, 2]], face: "grit" },
+  ],
+  laugh: [
+    { rise: -1, lean: -1.4, nod: -2, knee: 1, hands: [[-3.4, -5, 2.4], [1.6, -6, 0.4]], face: "glee" },
+    { rise: 2, lean: -2.2, nod: -3, shoulders: 1, hands: [[-3.4, -4.4, 2.4], [2.6, -4.6, 0.4]], face: "glee" },
+    { rise: -1, lean: -1.4, nod: -2, knee: 1, hands: [[-3.4, -5, 2.4], [1.6, -6, 0.4]], face: "glee" },
+    { rise: 2, lean: -2.2, nod: -3, shoulders: 1, hands: [[-3.4, -4.4, 2.4], [2.6, -4.6, 0.4]], face: "glee" },
+  ],
+  cry: [
+    { lean: 1, nod: 2, hands: [[-2.4, 5.4, 2.6]], face: "wail" },
+    { rise: -2, lean: 1.6, nod: 3, shoulders: 1, knee: 1.4, hands: [[-2.6, 5, 2.6]], face: "wail" },
+    { lean: 1.2, nod: 2, hands: [[-2.4, 5.4, 2.6]], face: "wail" },
+    { rise: -2, lean: 1.6, nod: 3, shoulders: 1, knee: 1.4, hands: [[-2.6, 5, 2.6]], face: "wail" },
+  ],
+  rage: [
+    { rise: 2, lean: 1.2, hands: [[2.4, -6, -0.6]], feet: [[0.4, 3.4, 0.4], [0.3, 0, 0]], shoulders: 1, face: "glare" },
+    { rise: -2, lean: 1.6, knee: 2.2, hands: [[3, -7, -0.6]], face: "glare" },
+    { rise: 2, lean: 1.2, hands: [[2.4, -6, -0.6]], feet: [[0.3, 0, 0], [0.4, 3.4, 0.4]], shoulders: 1, face: "glare" },
+    { rise: -2, lean: 1.6, knee: 2.2, hands: [[3, -7, -0.6]], face: "glare" },
+  ],
+  shock: [
+    { rise: -1, lean: -1, knee: 2, hands: [[1, -3, 1]], face: "agape" },
+    { rise: 4, lean: -1.6, nod: -1, hands: [[5.6, 2.6, 0]], feet: [[2.2, 2.4, 0]], lift: 3, face: "agape" },
+    { rise: 3, lean: -1.6, nod: -1, hands: [[5.6, 3.2, 0]], feet: [[2.4, 2, 0]], lift: 2, face: "agape" },
+    { rise: -1, lean: -0.6, knee: 2, hands: [[3.4, -2, 1]], face: "agape" },
+  ],
+  tremble: [
+    { rise: -2, lean: -1, knee: 2.4, tilt: 0.6, shoulders: 1, hands: [[-3, 2.4, 2.4]], face: "agape" },
+    { rise: -2, lean: -1, knee: 3, tilt: -0.6, shoulders: 1, hands: [[-2.8, 2.8, 2.4]], face: "agape" },
+    { rise: -2, lean: -1.2, knee: 2.4, tilt: 0.6, shoulders: 1, hands: [[-3, 2.4, 2.4]], face: "agape" },
+    { rise: -2, lean: -1, knee: 3, tilt: -0.6, shoulders: 1, hands: [[-2.8, 2.8, 2.4]], face: "agape" },
+  ],
+  cheer: [
+    { rise: -1, knee: 2, hands: [[2, -4, 1]], face: "glee" },
+    { rise: 3, nod: -1, hands: [[4, 9, 0.6]], feet: [[0.6, 1.6, 0]], lift: 2, face: "glee" },
+    { rise: 2, nod: -1, hands: [[4.6, 8, 0.6]], feet: [[0.8, 1, 0]], lift: 1, face: "glee" },
+    { hands: [[4, 7, 0.6]], face: "glee" },
+  ],
+  sag: [
+    { lean: 0.8, nod: 2, hands: [[-0.4, -8.4, 0.6]], face: "glum" },
+    { rise: -2, lean: 1.6, nod: 3, knee: 1.4, hands: [[-0.8, -9, 1]], face: "glum" },
+    { rise: -3, lean: 2.2, nod: 4, knee: 2, hands: [[-0.8, -9.4, 1.4]], face: "glum" },
+    { rise: -3, lean: 2.2, nod: 4, knee: 2, hands: [[-0.8, -9.4, 1.4]], face: "glum" },
+  ],
+  abashed: [
+    { one: [1.4, 5.6, 0.2], nod: 1, face: "blush" },
+    { one: [2, 6.2, 0.2], nod: 1, tilt: 0.6, feet: [[0, 0, 0], [0.4, 0.6, 0.8]], face: "blush" },
+    { one: [1.2, 5.8, 0.2], nod: 1, tilt: 0.6, feet: [[0, 0, 0], [0.4, 0.6, 0.8]], face: "blush" },
+    { one: [2, 6.2, 0.2], nod: 1, face: "blush" },
+  ],
+  nurse: [
+    { one: [-1.6, -5.5, 2.2], lean: 0.4 },
+    { one: [-2, -5, 2.4], lean: 0.8, nod: 1, face: "grit", knee: 1 },
+    { one: [-2, -5, 2.4], lean: 0.8, nod: 1, face: "squint", knee: 1 },
+    { one: [-1.6, -5.5, 2.2], lean: 0.4 },
   ],
 };
 
@@ -540,18 +660,20 @@ type Dims = {
   bellyD: number;
   upper: number;
   fore: number;
+  wide: number;
 };
 
 function dims(a: CharacterAppearance): Dims {
   const child = a.height === -2;
+  const toddler = child && a.growth === "toddler", teen = !child && a.growth === "teen";
   const female = a.physique?.sex === "female" && !child;
-  // Short, medium, tall and tallest; children share one size.
+  // Short, medium, tall and tallest; a toddler and a child each have one size.
   const step = Math.max(0, a.height + 1);
-  const leg = (child ? 5 : (female ? [6, 7, 8, 9] : [7, 8, 9, 9])[step]) + (child ? 1 : 3);
-  const torso = child ? 7 : (female ? [9, 9, 10, 10] : [9, 10, 10, 11])[step];
-  const build = child ? 0 : [0, 0.5, 1, 1.5][a.build + 1];
+  const leg = (toddler ? 4 : child ? 5 : (female ? [6, 7, 8, 9] : [7, 8, 9, 9])[step]) + (child ? 1 : 3);
+  const torso = toddler ? 5 : child ? 7 : (female ? [9, 9, 10, 10] : [9, 10, 10, 11])[step];
+  const build = child ? 0 : [-0.5, 0, 0.5, 1, 1.5][a.build + 2] - (teen ? 0.5 : 0);
   const shape = a.bodyShape ?? "straight";
-  const shoulderW = (child ? 5 : female ? 6 : 7) + build + (shape === "tapered" ? 0.5 : 0);
+  const shoulderW = (toddler ? 4.5 : child ? 5 : female ? 6 : 7) + build + (shape === "tapered" ? 0.5 : 0);
   const hip = 2 + leg;
   return {
     child,
@@ -566,8 +688,10 @@ function dims(a: CharacterAppearance): Dims {
     hipW: (child ? 4.5 : female ? 6 : 5.75) + build,
     chestD: 3.5 + build / 2,
     bellyD: 3 + build / 2 + (shape === "rounded" ? 1 : 0),
-    upper: child ? 2.6 : 4,
-    fore: child ? 2.6 : 4,
+    upper: toddler ? 2 : child ? 2.6 : 4,
+    fore: toddler ? 2 : child ? 2.6 : 4,
+    // Columns style C adds to each side of its drawn garments, or takes away.
+    wide: child || teen && a.build < 1 ? -1 : a.build >= 2 ? 2 : a.build === 1 ? 1 : a.build === -2 ? -1 : 0,
   };
 }
 
@@ -619,7 +743,7 @@ const thrusts = new Set<CharacterPose>(["thrust", "spear-thrust", "spear-throw",
 const crouches = new Set<CharacterPose>(["pickup", "drop", "stoop", "kneel", "work-fish", "work-rinse", "work-tend", "work-throw"]);
 
 function posed(d: Dims, a: CharacterAppearance, pose: CharacterPose, frame: number, sx: 1 | -1, prop?: CarriedArt, condition = 0): Rig {
-  const hipX = d.child ? 2 : 2.5;
+  const hipX = d.child ? 2 : 2.5 + Math.max(0, d.wide) * 0.4;
   const sh = d.shoulder - 1;
   const shX = d.shoulderW - 0.6;
   let rise = 0,
@@ -1484,6 +1608,8 @@ function borne(s: Sheet, t: Turn, kind: string, x: number, sy: number, hy: numbe
 
 /** What a trade works with, drawn from where the hands are. `body` is a
  * point fixed to the body at waist height, for what does not move with the hands. */
+type Rest<F> = F extends (s: Sheet, ...rest: infer R) => void ? R : never;
+
 function implement(s: Sheet, t: Turn, pose: CharacterPose, frame: number, [hn, hf]: J[], [en, ef]: J[], body: J, held?: string) {
   const wood = { ring: "ink", shade: 0.3, light: 0.35 } as const;
   const beyond = (a: J, b: J, k: number) => {
@@ -1758,7 +1884,7 @@ function palette(a: CharacterAppearance): Ramp[] {
   const hat = w.headwear;
   const c = clothColours(w);
   const hatColor = c.hat;
-  // Dyes a fifth richer than the record's swatch: at this size a muted cloth
+  // Dyes a tenth richer than the record's swatch: at this size a muted cloth
   // reads as mud, and the ramp keeps the shadows honest.
   const vivid = (hex: string, k: number) => {
     const v = parseInt(hex.slice(1), 16),
@@ -1766,7 +1892,7 @@ function palette(a: CharacterAppearance): Ramp[] {
       l = 0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2];
     return `#${rgb.map((c) => Math.round(Math.max(0, Math.min(255, l + (c - l) * k))).toString(16).padStart(2, "0")).join("")}`;
   };
-  const dye = (hex: string, k = 1.22) => ramp(vivid(hex, k));
+  const dye = (hex: string, k = 1.1) => ramp(vivid(hex, k));
   const p: Ramp[] = new Array(MATS);
   p[SKIN] = ramp(a.skin, "skin");
   p[HAIR] = ramp(a.hairColor, "hair");
@@ -1851,7 +1977,52 @@ function palette(a: CharacterAppearance): Ramp[] {
 
 // ------------------------------------------------------------------ drawing
 
+/** Frames drawn lying down: 1 on the front, -1 on the back. */
+const LIE: Partial<Record<CharacterPose, readonly number[]>> = {
+  sprawl: [0, 1, 1, 1], supine: [0, -1, -1, -1], getup: [1, 0, 0, 0], "getup-back": [-1, 0, 0, 0],
+  roll: [0, 1, 2, -1],
+};
 export function drawCharacterG(
+  ctx: CanvasRenderingContext2D,
+  a: CharacterAppearance,
+  direction: number,
+  pose: CharacterPose,
+  frame: number,
+  prop?: CarriedArt,
+  facing?: number,
+  expression: RestingExpression = "neutral",
+  turn = 0,
+  condition = 0,
+  sidelong = false,
+) {
+  const lie = LIE[pose]?.[frame] ?? 0;
+  if (!lie) return drawUpright(ctx, a, direction, pose, frame, prop, facing, expression, turn, condition, sidelong);
+  // The figure is drawn standing and laid over a quarter turn. Facing east or west it falls along its facing, head
+  // first when prone; facing north or south it lies across the view, back up when prone and face up when supine.
+  const side = direction === 1 || direction === 3, way = direction === 3 ? -1 : 1;
+  drawUpright(ctx, a, side ? direction : lie > 0 ? 0 : 2, pose, frame, prop, undefined, expression, 0, condition);
+  const src = ctx.getImageData(0, 0, W, H), out = ctx.createImageData(W, H);
+  // Half a turn: upside down about the middle of a tucked body.
+  if (lie === 2) {
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const i = (y * W + x) * 4, ny = 2 * GY - 26 - y;
+        if (src.data[i + 3] && ny >= 0 && ny < H) out.data.set(src.data.subarray(i, i + 4), (ny * W + (W - 1 - x)) * 4);
+      }
+    return ctx.putImageData(out, 0, 0);
+  }
+  const head = side ? way * lie : 1, down = side ? way * lie : 1, half = side ? 5 : 8;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      if (!src.data[i + 3]) continue;
+      const nx = Math.floor(CX + head * (GY - y - 19)), ny = Math.floor(GY - half + down * (x - CX));
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      out.data.set(src.data.subarray(i, i + 4), (ny * W + nx) * 4);
+    }
+  ctx.putImageData(out, 0, 0);
+}
+function drawUpright(
   ctx: CanvasRenderingContext2D,
   a: CharacterAppearance,
   direction: number,
@@ -1910,7 +2081,7 @@ export function drawCharacterG(
     bodyC: 6.5 - (t.view === "side" || t.view === "q" ? headShift : 0),
     lag: prev.rise - r.rise + r.lift,
     drift: 0,
-    face: r.face,
+    face: plainFace(r.face),
     sidelong,
   };
   // The head sinks with the body and rises a frame late, so a step lands.
@@ -1931,7 +2102,144 @@ export function drawCharacterG(
   // Hair and a cloak swing wider than a sash end.
   const loose = (f: number) => drift(f * 1.6);
   headArgs.drift = loose(1);
+
   const cloakMask = a.wearing.cloak ? cloak(t, d, yOf, centre, loose) : undefined;
+  const behind = (z: number) => z < -1.2;
+  const arms = sidearmAt(d, a.wearing.sidearm, r, prev, pose === "run");
+  // A guard's pole in the working hand, a shield on the other forearm.
+  const carried = prop && upright(prop) && !r.tool && !tooled.has(pose) ? prop.sprite.slice(5) : undefined;
+  const shoulderLoad = shouldered(carried) ? carried : undefined;
+  const held = shoulderLoad ? undefined : carried ?? ((prop?.sprite === "icon:walking-cane" && !r.tool && !tooled.has(pose)) || r.cane ? "walking-cane" : undefined);
+  const poleHand = P(r.arms[r.near].end);
+  const crutchAt = r.crutch ? P(r.arms[1].end) : undefined;
+  const work = tooled.has(pose)
+    ? [t, pose, frame & 3, [r.near, 1 - r.near].map((i) => P(r.arms[i].end)), [r.near, 1 - r.near].map((i) => P(r.arms[i].mid)),
+      P([0, d.shoulder - 7.6 + r.rise, 3.8 + r.lean * 0.6]), prop?.sprite.slice(5)] as Rest<typeof implement>
+    : undefined;
+  const workBehind = work && Math.max(work[3][0][2], work[3][1][2]) < -1.2;
+  // What is held up in the hand goes over the arms and face; what the hands work on, under them.
+  const workOver = work && !workBehind && /^(work-write|work-pour|work-hammer|work-saw|work-crank|work-scrape|work-chisel|work-throw|play-strum|play-flute|cense|pray)$/.test(pose);
+  const shieldKind = a.wearing.shield && a.wearing.shield !== "none" && !d.child ? a.wearing.shield : undefined;
+  const offArm = r.arms[1 - r.near];
+  const shieldAt = [P(offArm.mid), P(offArm.end)] as const;
+  const flagFrom = a.wearing.backFlag && !d.child ? [centre(d.shoulder), yOf(d.shoulder - 3), yOf(d.shoulder + 26)] as const : undefined;
+  const kitName = prop?.sprite.startsWith("icon:") ? prop.sprite.slice(5) : "";
+  const kitAt = SETS_DOWN.has(kitName) && /^work-/.test(pose) ? "front" : BORNE[kitName];
+  const kitOver = kitAt === "back" ? backView : !backView;
+  const kitArgs = kitAt ? [t, kitName, centre(d.shoulder), yOf(d.shoulder), yOf(d.hip), pose, frame, r.arms.map((arm) => P(arm.end))] as Rest<typeof borne> : undefined;
+  const carrying = a.wearing.infant;
+  const bowDrawn = prop?.kind === "bow" && pose === "draw";
+  const levelled = pose === "draw" && r.tool && /^icon:(crossbow|musket|rifle|blowgun)$/.exec(prop?.sprite ?? "")?.[1];
+  const loose_ = prop && !held && !shoulderLoad && !kitAt && !work && !(pose === "spear-throw" && (frame & 3) >= 2);
+
+  // The B and C art, drawn with the doll's kit around it.
+  const trial = dollStyle !== "a" ? hybridFigure(a, dollStyle === "c") : undefined;
+  if (trial) {
+    const limb = (l: Limb) => ({ root: P(l.root), mid: P(l.mid), end: P(l.end) });
+    const layer = (draw: (s: Sheet) => void) => {
+      const sheet = new Sheet(), out = new Uint8ClampedArray(W * H * 4);
+      draw(sheet);
+      sheet.resolve(palette(a), out);
+      return out;
+    };
+    const ownHead = !trial.head;
+    const w = a.wearing;
+    const figOn = (sheet: Sheet): Figure => ({ s: sheet, cos: t.cos, sin: t.sin, sx: t.sx, yOf, centre, hip: d.hip, shoulder: d.shoulder, leg: d.cut,
+      shoulderW: d.shoulderW, waistW: d.waistW, bellyD: d.bellyD, chestD: d.chestD, drift });
+    const under = layer((sheet) => {
+      if (r.smear) smears(sheet, t, r, prev);
+      if (cloakMask && !backView) sheet.put(cloakMask, CLOAK, { shade: 0.4, bottom: true, dark: 1 });
+      arms.forEach((h, i) => drawSidearm(sheet, t, w.sidearm!, h, i > 0, "back"));
+      if (held && behind(poleHand[2])) pole(sheet, held, poleHand, held === "walking-cane" ? 0 : drift(2.4), prev.rise - r.rise);
+      if (crutchAt && behind(crutchAt[2])) crutch(sheet, t, r);
+      if (work && workBehind) implement(sheet, ...work);
+      if (shieldKind && behind(shieldAt[1][2])) shield(sheet, t, shieldKind, shieldAt[0], shieldAt[1], w.shieldMark);
+      if (flagFrom && !backView) backFlag(sheet, t, ...flagFrom, drift(1.5));
+      if (kitArgs && !kitOver) borne(sheet, ...kitArgs);
+      if (a.hurt === "trolley" && r.seated) board(sheet, t, d);
+      if (a.hurt === "wheelchair" && r.seated) wheelchair(sheet, t, d, r, false);
+      if (carrying) infant(figOn(sheet), backView ? "under" : "behind", w.infantMood, w.infantCarry);
+      if ((w.bag === "creel" || w.bag === "backpack") && !carrying) creel(figOn(sheet), "behind", w.bag);
+    });
+    // Over the body and under the near arms: what hangs from the shoulders or is held low.
+    const mid = layer((sheet) => {
+      const fig = figOn(sheet);
+      arms.forEach((h, i) => drawSidearm(sheet, t, w.sidearm!, h, i > 0, "front"));
+      if (held && !behind(poleHand[2])) pole(sheet, held, poleHand, held === "walking-cane" ? 0 : drift(2.4), prev.rise - r.rise);
+      if (work && !workBehind && !workOver) implement(sheet, ...work);
+      if (flagFrom && backView) backFlag(sheet, t, ...flagFrom, drift(1.5));
+      if (kitArgs && kitOver && kitAt === "back") borne(sheet, ...kitArgs);
+      if (w.kataginu) kataginu(sheet, t, d, yOf, centre);
+      if (w.mantle) mantle(sheet, t, d, yOf, centre, drift);
+      if (w.drape && w.drape !== "none") toga(fig, w.drape);
+      else if (w.shawl && w.shawl !== "none") shawl(fig, w.shawl, ["step", "strip", "chevron"].includes(w.trimPattern ?? ""));
+      else if (w.shoulderCloth && !w.cloak) shoulderCloth(fig);
+      if (cloakMask && backView) cloakBack(sheet, cloakMask, yOf(d.shoulder) + 3);
+      // From the front a cloak lies over the shoulders and falls past the arms, pinned at the throat.
+      else if (cloakMask) {
+        const top = yOf(d.shoulder), c = rnd(centre(d.shoulder)), front = new Mask();
+        for (let y = top; y < H; y++) {
+          let x0 = -1, x1 = -1;
+          for (let x = 0; x < W; x++) if (cloakMask.has(x, y)) (x0 = x0 < 0 ? x : x0), (x1 = x);
+          if (x0 < 0) continue;
+          for (let x = x0; x <= x1; x++)
+            if ((y - top < 3 && Math.abs(x - c) > 1 + (y - top)) || (t.cos > 0.5 && (x - x0 < 2 || x1 - x < 2)) || (t.cos <= 0.5 && x === (t.sx > 0 ? x0 : x1)))
+              front.set(x, y);
+        }
+        sheet.put(front, CLOAK, { shade: 0.35, light: 0.25, top: true, bottom: true });
+        sheet.px(c, top + 1, METAL, 4);
+      }
+      if (carrying) infant(fig, backView ? "behind" : "over", w.infantMood, w.infantCarry);
+      if ((w.bag === "creel" || w.bag === "backpack") && !carrying) creel(fig, "over", w.bag);
+    });
+    // Over everything: jewellery, neckwear, a bag, dressings, and what is held up or borne in front.
+    const over = layer((sheet) => {
+      const fig = figOn(sheet);
+      if (shoulderLoad) shoulderPole(sheet, t, shoulderLoad, centre(d.shoulder), yOf(d.shoulder) - 1, poleHand[0] >= CX ? 1 : -1, true, drift(1.4), prev.rise - r.rise);
+      if (shieldKind && !behind(shieldAt[1][2])) shield(sheet, t, shieldKind, shieldAt[0], shieldAt[1], w.shieldMark);
+      if (w.headLoad && w.headLoad !== "none") headLoad(sheet, w.headLoad, headArgs.x0, headArgs.y0);
+      if (carrying && backView) infant(fig, "over", w.infantMood, w.infantCarry);
+      if (kitArgs && kitOver && kitAt === "front") borne(sheet, ...kitArgs);
+      if (crutchAt && !behind(crutchAt[2])) crutch(sheet, t, r);
+      if (a.hurt === "wheelchair" && r.seated) wheelchair(sheet, t, d, r, true);
+      if (workOver) implement(sheet, ...work!);
+      if (w.necklace) necklace(sheet, t, d, yOf, centre, w.neckStyle === "chain");
+      if (w.bag === "purse" || w.bag === "satchel") bag(fig, w.bag);
+      if (w.neckwear && w.neckwear !== "none" && !["hood", "headscarf", "veil"].includes(w.headwear)) neckwear(fig, w.neckwear);
+      if (w.wrist === "bangles") bangles(fig, r.arms.map((arm) => project(t, arm.end)).map(([x, y]) => [x, y] as const));
+      if (a.hurt === "splint" && !behind(P(r.legs[0].mid)[2])) splint(sheet, t, r.legs[0]);
+      if (a.hurt) dressing(sheet, t, r, a.hurt, behind);
+    });
+    // The doll's hat and hair ornament, fitted to the C head: its face is two rows lower and as wide as a broad
+    // skull, and a hat that sits on the crown rides two rows higher, clear of the brow.
+    const hat = trial.hat ? layer((sheet) => {
+      const top = roundEven(yOf(d.shoulder)) - 11 - roundEven(headRise - r.rise) + roundEven(r.nod) - (hatHides.top.has(w.headwear) ? 2 : 0) + (d.child ? 1 : 0);
+      const visor = w.headwear === "visor";
+      sheet.keepAfter(drawHead({ ...headArgs, s: sheet,
+        a: { ...a, head: "broad", face: a.face && { ...a.face, chin: "average" }, wearing: visor ? { ...a.wearing, headwear: "none" } : a.wearing },
+        view: t.view, sx: t.sx, x0: roundEven(hx) - 7, y0: top }));
+      // The bubble clears the C head and its hair.
+      if (visor) {
+        const ring = new Mask(), cx = roundEven(hx) - 0.5, cy = top + 6;
+        for (let i = 0; i < 96; i++) ring.set(Math.round(cx + Math.cos((i / 48) * Math.PI) * 11), Math.round(cy + Math.sin((i / 48) * Math.PI) * 11));
+        sheet.put(ring, GLASS, { ring: "none", shade: 0, light: 0 });
+        sheet.px(Math.round(cx) - 6, cy - 8, WHITE, 3);
+        sheet.px(Math.round(cx) - 7, cy - 7, WHITE, 3);
+      }
+    }) : undefined;
+    drawHybrid(ctx, a, trial, {
+      view: t.view, sx: t.sx, rise: r.rise, prevRise: prev.rise, headRise, nod: r.nod, near: r.near, sway: r.sway, blink: r.blink, face: r.face, mood: expression,
+      arms: r.arms.map(limb), legs: r.legs.map(limb), shoulderY: yOf(d.shoulder), hipY: yOf(d.hip), groundY: yOf(0), cTop: centre(d.shoulder), cHip: centre(d.hip), hx, wide: d.wide, small: d.child,
+      folded: r.seated || pose === "kneel",
+      grip: [0, 1].map((i) => !!(r.tool || work || (crutchAt && i === 1) || (prop && !bowDrawn && (i === r.near || prop.kind === "both")))),
+    }, ownHead ? layer((sheet) => drawHead({ ...headArgs, s: sheet })) : undefined,
+    ownHead && !backView ? layer((sheet) => hairBehind({ ...headArgs, s: sheet })) : undefined, over, under, mid, hat);
+    if (bowDrawn) drawBow(ctx, t, r, frame & 3);
+    else if (levelled) drawLevelled(ctx, t, r, levelled);
+    else if (loose_) drawProp(ctx, prop, t, r, d);
+    if (held && /umbrella|banana-leaf/.test(held)) canopy(ctx, held, poleHand, headArgs.x0 + 6.5, headArgs.y0, t.view === "side" ? t.sx : 0, behind(poleHand[2]));
+    return;
+  }
   // Its inside, in the body's shadow: a step darker, or pale cloth reads as an outline.
   if (cloakMask && !backView) s.put(cloakMask, CLOAK, { shade: 0.4, bottom: true, dark: 1 });
   if (!backView) hairBehind(headArgs);
@@ -1940,43 +2248,20 @@ export function drawCharacterG(
   const legParts = r.legs.map((leg, i) => ({ leg, i, z: P(leg.end)[2] + P(leg.mid)[2] }));
   legParts.sort((p, q) => p.z - q.z);
   const armParts = r.arms.map((arm, i) => ({ arm, i, z: P(arm.end)[2] + P(arm.mid)[2] * 0.5, shoulder: P(arm.root)[2] }));
-  const behind = (z: number) => z < -1.2;
   const deep = t.view === "side" || t.view === "q" || t.view === "bq";
 
   // Arms go by depth in every view: facing away, a hand held forward is
   // behind the body, and the far arm of a diagonal is half hidden by it.
   // A sidearm's scabbard behind the body, where it hangs on the far side or out behind.
-  const arms = sidearmAt(d, a.wearing.sidearm, r, prev, pose === "run");
   arms.forEach((h, i) => drawSidearm(s, t, a.wearing.sidearm!, h, i > 0, "back"));
   const empty = (i: number) => a.hurt === "empty-sleeve" && i === 0;
   for (const { arm, z, i } of armParts) if (behind(z)) drawArm(s, t, arm, k, deep ? 1 : 0, empty(i), flare);
-  // A guard's pole in the working hand, a shield on the other forearm.
-  const carried = prop && upright(prop) && !r.tool && !tooled.has(pose) ? prop.sprite.slice(5) : undefined;
-  const shoulderLoad = shouldered(carried) ? carried : undefined;
-  const held = shoulderLoad ? undefined : carried ?? ((prop?.sprite === "icon:walking-cane" && !r.tool && !tooled.has(pose)) || r.cane ? "walking-cane" : undefined);
-  const poleHand = P(r.arms[r.near].end);
   if (held && behind(poleHand[2])) pole(s, held, poleHand, held === "walking-cane" ? 0 : drift(2.4), prev.rise - r.rise);
-  const crutchAt = r.crutch ? P(r.arms[1].end) : undefined;
   if (crutchAt && behind(crutchAt[2])) crutch(s, t, r);
-  const work = tooled.has(pose)
-    ? [s, t, pose, frame & 3, [r.near, 1 - r.near].map((i) => P(r.arms[i].end)), [r.near, 1 - r.near].map((i) => P(r.arms[i].mid)),
-      P([0, d.shoulder - 7.6 + r.rise, 3.8 + r.lean * 0.6]), prop?.sprite.slice(5)] as Parameters<typeof implement>
-    : undefined;
-  const workBehind = work && Math.max(work[4][0][2], work[4][1][2]) < -1.2;
-  // What is held up in the hand goes over the arms and face; what the hands work on, under them.
-  const workOver = work && !workBehind && /^(work-write|work-pour|work-hammer|work-saw|work-crank|work-scrape|work-chisel|work-throw|play-strum|play-flute|cense|pray)$/.test(pose);
-  if (work && workBehind) implement(...work);
-  const shieldKind = a.wearing.shield && a.wearing.shield !== "none" && !d.child ? a.wearing.shield : undefined;
-  const offArm = r.arms[1 - r.near];
-  const shieldAt = [P(offArm.mid), P(offArm.end)] as const;
+  if (work && workBehind) implement(s, ...work);
   if (shieldKind && behind(shieldAt[1][2])) shield(s, t, shieldKind, shieldAt[0], shieldAt[1], a.wearing.shieldMark);
-  const flagFrom = a.wearing.backFlag && !d.child ? [centre(d.shoulder), yOf(d.shoulder - 3), yOf(d.shoulder + 26)] as const : undefined;
   if (flagFrom && t.view !== "back" && t.view !== "bq") backFlag(s, t, ...flagFrom, drift(1.5));
-  const kitName = prop?.sprite.startsWith("icon:") ? prop.sprite.slice(5) : "";
-  const kitAt = SETS_DOWN.has(kitName) && /^work-/.test(pose) ? "front" : BORNE[kitName];
-  const kitOver = kitAt === "back" ? backView : !backView;
-  const kitArgs = kitAt ? [s, t, kitName, centre(d.shoulder), yOf(d.shoulder), yOf(d.hip), pose, frame, r.arms.map((arm) => P(arm.end))] as Parameters<typeof borne> : undefined;
-  if (kitArgs && !kitOver) borne(...kitArgs);
+  if (kitArgs && !kitOver) borne(s, ...kitArgs);
   if (a.hurt === "trolley" && r.seated) board(s, t, d);
   if (a.hurt === "wheelchair" && r.seated) wheelchair(s, t, d, r, false);
   legParts.forEach(({ leg, i }, n) => drawLeg(s, t, leg, k, deep && n === 0 ? 1 : 0, a.hurt === "peg" && i === 0));
@@ -2055,7 +2340,6 @@ export function drawCharacterG(
   }
   const fig: Figure = { s, cos: t.cos, sin: t.sin, sx: t.sx, yOf, centre, hip: d.hip, shoulder: d.shoulder, leg: d.cut,
     shoulderW: d.shoulderW, waistW: d.waistW, bellyD: d.bellyD, chestD: d.chestD, drift };
-  const carrying = a.wearing.infant;
   if (carrying && !backView) infant(fig, "behind", a.wearing.infantMood, a.wearing.infantCarry);
   if (carrying && backView) infant(fig, "under", a.wearing.infantMood, a.wearing.infantCarry);
   if ((a.wearing.bag === "creel" || a.wearing.bag === "backpack") && !carrying) creel(fig, "behind", a.wearing.bag);
@@ -2101,7 +2385,7 @@ export function drawCharacterG(
   arms.forEach((h, i) => drawSidearm(s, t, a.wearing.sidearm!, h, i > 0, "front"));
   if (held && !behind(poleHand[2])) pole(s, held, poleHand, held === "walking-cane" ? 0 : drift(2.4), prev.rise - r.rise);
   if (a.hurt === "splint" && !behind(P(r.legs[0].mid)[2])) splint(s, t, r.legs[0]);
-  if (work && !workBehind && !workOver) implement(...work);
+  if (work && !workBehind && !workOver) implement(s, ...work);
 
   // ---- near arms, then what goes over them
   for (const { arm, z, shoulder, i } of armParts)
@@ -2112,7 +2396,7 @@ export function drawCharacterG(
   if (flagFrom && (t.view === "back" || t.view === "bq")) backFlag(s, t, ...flagFrom, drift(1.5));
   if (shoulderLoad) shoulderPole(s, t, shoulderLoad, centre(d.shoulder), yOf(d.shoulder) - 1, poleHand[0] >= CX ? 1 : -1, true, drift(1.4), prev.rise - r.rise);
   // A back frame seen from behind goes over the coat but under the head.
-  if (kitArgs && kitOver && kitAt === "back") borne(...kitArgs);
+  if (kitArgs && kitOver && kitAt === "back") borne(s, ...kitArgs);
   if (k.g === "poncho") poncho(s, t, d, yOf, centre, a);
   if (a.wearing.kataginu) kataginu(s, t, d, yOf, centre);
   if (a.wearing.mantle) mantle(s, t, d, yOf, centre, drift);
@@ -2121,23 +2405,7 @@ export function drawCharacterG(
   else if (w.shawl && w.shawl !== "none") shawl(fig, w.shawl, ["step", "strip", "chevron"].includes(w.trimPattern ?? ""));
   else if (w.shoulderCloth && !a.wearing.cloak) shoulderCloth(fig);
   if (w.hood === "down" && w.headwear !== "hood") hoodDown(fig, k.g === "shirt" || k.g === "tee");
-  if (cloakMask && backView) {
-    // Two folds hanging from the shoulder blades, or the back is one flat slab.
-    const top = yOf(d.shoulder) + 3;
-    s.put(cloakMask, CLOAK, {
-      shade: 0.4,
-      light: 0.2,
-      bottom: true,
-      tone: (x, y, tone) => {
-        if (tone < 3 || y < top) return tone;
-        let x0 = x, x1 = x;
-        while (cloakMask.has(x0 - 1, y)) x0--;
-        while (cloakMask.has(x1 + 1, y)) x1++;
-        const w = x1 - x0;
-        return w >= 6 && (x - x0 === Math.round(w * 0.3) || x - x0 === Math.round(w * 0.68)) ? 2 : tone;
-      },
-    });
-  }
+  if (cloakMask && backView) cloakBack(s, cloakMask, yOf(d.shoulder) + 3);
   if (carrying && backView) infant(fig, "behind", a.wearing.infantMood, a.wearing.infantCarry);
   if (carrying && !backView) infant(fig, "over", a.wearing.infantMood, a.wearing.infantCarry);
   if ((w.bag === "creel" || w.bag === "backpack") && !carrying) creel(fig, "over", w.bag);
@@ -2150,7 +2418,7 @@ export function drawCharacterG(
   if (carrying && backView) infant(fig, "over", a.wearing.infantMood, a.wearing.infantCarry);
   if (w.neckwear && w.neckwear !== "none" && !["hood", "headscarf", "veil"].includes(w.headwear) && !w.shroud) neckwear(fig, w.neckwear);
   // Slung in front, it hangs over the coat and the tie; the hanging arms come after.
-  if (kitArgs && kitOver && kitAt === "front") borne(...kitArgs);
+  if (kitArgs && kitOver && kitAt === "front") borne(s, ...kitArgs);
   // Nder a street wrap the arms hold it shut from inside.
   if (!w.shroud) for (const { arm, z, i } of armParts) if (!behind(z) && arm.end[1] > d.shoulder + 1) drawArm(s, t, arm, k, 0, empty(i), flare);
   if (crutchAt && !behind(crutchAt[2])) crutch(s, t, r);
@@ -2158,17 +2426,33 @@ export function drawCharacterG(
   if (a.hurt) dressing(s, t, r, a.hurt, behind);
   if (w.wrist === "bangles") bangles(fig, r.arms.map((arm) => project(t, arm.end)).map(([x, y]) => [x, y] as const));
   if (w.handwork === "distaff" && !prop && !w.shroud) distaff(s, t, r, d);
-  if (workOver) implement(...work!);
+  if (workOver) implement(s, ...work!);
 
   const image = ctx.getImageData(0, 0, W, H);
   s.resolve(palette(a), image.data);
   ctx.putImageData(image, 0, 0);
   // A thrown spear has left the hand.
-  const levelled = pose === "draw" && r.tool && /^icon:(crossbow|musket|rifle|blowgun)$/.exec(prop?.sprite ?? "")?.[1];
-  if (prop?.kind === "bow" && pose === "draw") drawBow(ctx, t, r, frame & 3);
+  if (bowDrawn) drawBow(ctx, t, r, frame & 3);
   else if (levelled) drawLevelled(ctx, t, r, levelled);
-  else if (prop && !held && !shoulderLoad && !kitAt && !work && !(pose === "spear-throw" && (frame & 3) >= 2)) drawProp(ctx, prop, t, r, d);
+  else if (loose_) drawProp(ctx, prop, t, r, d);
   if (held && /umbrella|banana-leaf/.test(held)) canopy(ctx, held, poleHand, headArgs.x0 + 6.5, headArgs.y0, t.view === "side" ? t.sx : 0, behind(poleHand[2]));
+}
+
+/** A cloak seen from behind: two folds hanging from the shoulder blades, or the back is one flat slab. */
+function cloakBack(s: Sheet, cloakMask: Mask, top: number) {
+  s.put(cloakMask, CLOAK, {
+    shade: 0.4,
+    light: 0.2,
+    bottom: true,
+    tone: (x, y, tone) => {
+      if (tone < 3 || y < top) return tone;
+      let x0 = x, x1 = x;
+      while (cloakMask.has(x0 - 1, y)) x0--;
+      while (cloakMask.has(x1 + 1, y)) x1++;
+      const w = x1 - x0;
+      return w >= 6 && (x - x0 === Math.round(w * 0.3) || x - x0 === Math.round(w * 0.68)) ? 2 : tone;
+    },
+  });
 }
 
 /** An umbrella or a leaf held over the head: the shaft from the fist, the
