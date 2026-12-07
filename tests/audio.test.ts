@@ -270,6 +270,18 @@ describe("original soundtrack scores", () => {
         expect(family).toEqual([...direct, ...anywhereThemes]);
       }
     }
+    const tokyo = { lon: 139.7, lat: 35.7 };
+    const tokyo1984 = culturalMusic("east-asian", 1984, tokyo);
+    expect(tokyo1984.current.map((t) => t.id).sort()).toEqual([
+      "bus-stop-umbrella",
+      "red-lantern-last-order",
+      "rice-field-cassette",
+      "route-246",
+      "shotengai-shutters-up",
+    ]);
+    expect(tokyo1984.direct.map((t) => t.id)).toContain("moon-heian");
+    expect(tokyo1984.current.map((t) => t.id)).not.toContain("moon-heian");
+    expect(culturalMusic("east-asian", 1700, tokyo).current.map((t) => t.id)).toEqual(["moon-heian"]);
     expect(culturalMusic("european", 1969).direct.map((t) => t.id)).toContain(
       "houston-1969",
     );
@@ -296,20 +308,25 @@ describe("original soundtrack scores", () => {
     const local = culturalMusic("east-asian", 2026).direct;
     const shared = [...themes, ...anywhereThemes];
     const rotation = new MusicRotation(local, shared);
-    const heardLocal: string[] = [],
-      heardShared: string[] = [];
+    const heard: string[] = [];
     let previous: string | undefined;
-    for (let i = 0; i < local.length + shared.length; i++) {
+    for (let i = 0; i < (local.length + 2) * shared.length; i++) {
       const id = rotation.next(previous);
       expect(id).not.toBe(previous);
-      (i < local.length ? heardLocal : heardShared).push(id);
+      heard.push(id);
       previous = id;
     }
-    expect(new Set(heardLocal)).toEqual(new Set(local.map((t) => t.id)));
-    expect(new Set(heardShared)).toEqual(new Set(shared.map((t) => t.id)));
+    const ids = new Set(local.map((t) => t.id));
+    expect(new Set(heard.slice(0, local.length))).toEqual(ids);
+    expect(heard.slice(local.length, local.length + 2).some((id) => ids.has(id))).toBe(false);
+    expect(ids.has(heard[local.length + 2])).toBe(true);
+    for (const t of shared) expect(heard).toContain(t.id);
+    const rainy = new MusicRotation([{ id: "wet", rain: true }, { id: "dry" }], shared);
+    expect(rainy.next(undefined, (t) => !t.rain)).toBe("dry");
+    expect(rainy.nextLocal(undefined, (t) => !t.rain)).toBeUndefined();
     const fallback = new MusicRotation([], shared);
-    const heard = Array.from({ length: shared.length }, () => fallback.next());
-    expect(new Set(heard)).toEqual(new Set(shared.map((t) => t.id)));
+    const fell = Array.from({ length: shared.length }, () => fallback.next());
+    expect(new Set(fell)).toEqual(new Set(shared.map((t) => t.id)));
     const single = new MusicRotation([local[0]], shared);
     expect(single.next(local[0].id)).not.toBe(local[0].id);
     expect(single.next()).toBe(local[0].id);

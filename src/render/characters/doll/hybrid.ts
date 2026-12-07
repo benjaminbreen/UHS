@@ -520,7 +520,8 @@ class Painter {
     const collar = round(rig.shoulderY) - 1;
     const z = (i: number) => rig.arms[i].end[2] + rig.arms[i].mid[2] * 0.5;
     const arms = [0, 1].sort((p, q) => z(p) - z(q));
-    const behind = (i: number) => z(i) < -1.2;
+    // Seen from behind, only a hand reaching back toward the viewer is over the body; arms at the sides go under it.
+    const behind = (i: number) => z(i) < (v === "back" ? 1.2 : -1.2);
     const legs = [0, 1].sort((p, q) => rig.legs[p].end[2] + rig.legs[p].mid[2] - (rig.legs[q].end[2] + rig.legs[q].mid[2]));
     const flip = (g: readonly string[], anc: number) => (mir ? Math.max(...g.map((r) => r.length)) - 1 - anc : anc);
     const apron = f.apron ? undefined : NO_APRON;
@@ -919,8 +920,7 @@ class Painter {
       for (let x = 0; x < 20; x++) {
         const gx = col(x), gy = row(y);
         if (gx < 0 || gy < 0 || gx > 19) continue;
-        const sxp = mir ? 19 - gx : gx;
-        if (head.alpha(sxp, gy)) layer.set(x0 + (mir ? 19 - x : x), y0 + y, head.get(sxp, gy));
+        if (head.alpha(gx, gy)) layer.set(x0 + (mir ? 19 - x : x), y0 + y, head.get(gx, gy));
       }
     if (hat) layer.over(hat);
     outline(layer, this.pal.OUTLINE, hat);

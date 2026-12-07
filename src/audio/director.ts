@@ -602,24 +602,35 @@ export class AudioDirector {
       void this.cue(situationTheme("timeslip", culture, year));
       void this.sound(bodily.arrive, "arrive");
     }
-    const direct = culture && year !== undefined
-      ? culturalMusic(culture, year, location).direct
-      : [];
-    this.rotation = new MusicRotation(direct, shared);
+    const music = culture && year !== undefined
+      ? culturalMusic(culture, year, location)
+      : undefined;
+    const direct = music?.current ?? [];
+    this.rotation = new MusicRotation(direct, [
+      ...shared,
+      ...(music?.direct.filter((t) => !direct.includes(t)) ?? []),
+    ]);
     // Setting refreshes affect the next piece, not the one already underway.
     if (firstSetting && this.state.followWorld && this.inside === undefined &&
       !this.state.playing && !this.state.loading)
-      this.configure({ themeId: direct.length ? this.rotation.next() : this.nextTheme() });
+      this.configure({ themeId: this.nextTheme() });
   }
   setClock(seconds: number, playful: boolean) {
     this.clock = seconds;
     this.playful = playful;
   }
-  /** Exhaust dated regional music first, then mix eligible hour-of-day pieces randomly with shared themes. */
+  /** Regional music that fits the hour, weather and place first, then hour-of-day pieces mixed with shared themes. */
   private nextTheme(previous?: string) {
-    if (this.rotation.hasLocal()) return this.rotation.next(previous);
     const hours = this.clock / 3600,
       hour = hours % 24;
+    const local = this.rotation.nextLocal(
+      previous,
+      (t) =>
+        (!t.hours || (hour >= t.hours[0] && hour < t.hours[1])) &&
+        (t.rain === undefined || t.rain === this.scene.rain > 0.2) &&
+        (t.town === undefined || t.town === this.scene.town > 0.05),
+    );
+    if (local) return local;
     const due = timed.filter(
       (t) =>
         (!t.playful || this.playful) &&
@@ -633,7 +644,7 @@ export class AudioDirector {
       this.state = { ...this.state, arrangement: { ...this.state.arrangement, period: "day" } };
       return chosen.id;
     }
-    return this.rotation.next(previous);
+    return this.rotation.nextShared(previous);
   }
   /** Crossing a threshold swaps the score at once, as an RPG does at an inn door. */
   setInterior(music: InteriorMusic | null | undefined) {

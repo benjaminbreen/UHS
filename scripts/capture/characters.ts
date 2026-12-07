@@ -112,7 +112,7 @@ async function dollSheets(page: Page) {
       drawCharacterG(fc, a, [0, 1, 1, 2, 2, 2, 3, 3][facing], pose, f, undefined, facing, "neutral");
       return frame;
     };
-    const facings = [4, 3, 2, 1, 0];
+    const facings = [4, 3, 2, 1, 0, 7, 6, 5];
     const S = 3, cw = 46 * S, ch = 52 * S;
     const paint = (cols: number, rows: number, bg = "#9aa58c") => {
       const c = document.createElement("canvas");
@@ -125,7 +125,7 @@ async function dollSheets(page: Page) {
     const cell = (ctx: CanvasRenderingContext2D, src: HTMLCanvasElement, col: number, row: number) => {
       ctx.drawImage(src, 17, 27, 46, 52, col * cw, row * ch, cw, ch);
     };
-    const [ab, abx] = paint(5, people.length);
+    const [ab, abx] = paint(8, people.length);
     people.forEach((a: any, row: number) => facings.forEach((f, i) => cell(abx, sprite(a, f), i, row)));
     // Walks and a run, three facings.
     // The third walker wears something short, so the legs show.

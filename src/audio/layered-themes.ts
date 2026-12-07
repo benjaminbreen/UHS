@@ -12,6 +12,9 @@ import { noonTheme } from "./noon-theme";
 import { afternoonTheme } from "./afternoon-theme";
 import { southAsianThemes } from "./south-asian-themes";
 import { europeanThemes } from "./european-themes";
+import { eastAsianThemes } from "./east-asian-themes";
+import { americanThemes } from "./american-themes";
+import { westAsianThemes } from "./west-asian-themes";
 import { lastWinterTrain } from "./winter-train-theme";
 
 /** One repeating line. Its length is its own; it need not divide the bar. */
@@ -56,10 +59,17 @@ export interface LayeredTheme {
   swing?: [unit: number, amount: number];
   /** Only where the setting's longitude falls inside, when it is known. */
   lon?: [number, number];
+  lat?: [number, number];
+  /** Years in which it is also an era default: it plays anywhere that has fewer than three pieces of its own century. */
+  abroad?: [number, number];
   /** Plays in every shuffle, never as a direct hit. */
   anywhere?: boolean;
-  /** Hours of the world's day [from, to) it belongs to: played once in that window, and at no other time. */
+  /** Hours of the world's day [from, to) it belongs to. A shared piece plays once in that window. */
   hours?: [number, number];
+  /** Only while it rains (true) or only in the dry (false). */
+  rain?: boolean;
+  /** Only in a town (true) or only out in the country (false). */
+  town?: boolean;
   /** Only for a player character whose stats read as playful. */
   playful?: boolean;
   /** Reverb send and length in seconds; default a modest room. */
@@ -76,6 +86,9 @@ export const layeredThemes: LayeredTheme[] = [
   ...neolithicThemes,
   ...southAsianThemes,
   ...europeanThemes,
+  ...eastAsianThemes,
+  ...americanThemes,
+  ...westAsianThemes,
   lastWinterTrain,
   {
     id: "kumasi-horns",
@@ -1137,6 +1150,7 @@ export const layeredThemes: LayeredTheme[] = [
     place: "Suzhou, Qing China, c. 1780",
     culture: "east-asian",
     years: [1600, 10001],
+    lon: [73, 129.5],
     evidence:
       "Documented: Jiangnan sizhu ('silk and bamboo') teahouse ensembles of erhu, dizi, yangqin and pipa, built on heterophonic variation of one tune; the yangqin arrives from the West in the Ming–Qing period. Sizhu as a named genre is recorded from the late Qing; the tune is original.",
     bpm: 72,
@@ -1776,6 +1790,7 @@ export const layeredThemes: LayeredTheme[] = [
     place: "Tokyo, c. 1983",
     culture: "east-asian",
     years: [1970, 10001],
+    lon: [129.5, 146],
     evidence:
       "Documented: Japanese city pop (Tatsuro Yamashita, Mariya Takeuchi, Taeko Ohnuki) and its IV–V–iii–vi 'royal road' progression, electric piano, slap bass and analog synthesisers. The piece is original in that idiom.",
     bpm: 104,
@@ -3761,6 +3776,7 @@ export const layeredThemes: LayeredTheme[] = [
     place: "Shanghai, c. 1935",
     culture: "east-asian",
     years: [1920, 10001],
+    lon: [73, 124.5],
     evidence:
       "Documented: shidaiqu, the Shanghai popular song of the 1930s–40s (Li Jinhui, Li Jinguang, Zhou Xuan), set pentatonic tunes over the harmony, instruments and foxtrot rhythm of American dance bands, often with a Chinese instrument or two; the 32-bar AABA song form. Here the trumpet takes the singer's part. The song is original.",
     bpm: 126,
