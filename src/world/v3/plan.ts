@@ -76,6 +76,7 @@ import { propDefs, propVisualCells, spriteVisualCells } from "../../content/prop
 import { propKit, techFor } from "../../content/props/selection";
 import { processFor } from "../../content/economy/processes";
 import { shopKind, shopKinds } from "../../content/interiors/shops";
+import { isDeskJob } from "../../content/characters/city-work";
 import { keptSpecies } from "../../content/fauna/herding";
 import {
   penBoundary as localPen,
@@ -182,6 +183,8 @@ import {
 // Shops whose name is the trade's own, whoever keeps them.
 const NAMED_SHOPS = new Set(["bread", "meat", "tools", "pots", "apothecary", "candles", "music", "pet"]);
 function keeperShop(kit: Livelihood) {
+  // "Bookkeeper" would match the bookshop by name, and a power-loom weaver the weaver's shop.
+  if (isDeskJob(kit.id) || kit.id === "power-loom-weaver") return undefined;
   return kit.shopKind ? shopKinds.find(shop => shop.id === kit.shopKind) : shopKind(kit.label);
 }
 
@@ -4569,8 +4572,14 @@ export function planSettlement(
     // shopkeeping trades, and neither is a farmer's private house.
     // A downtown is office blocks: most lots offices, some a bank or a department store.
     const officeRoll = rand("office", i);
-    const art = lot.venue ? undefined : towerStyleFor(frame) ? "offices" : shopArt(frame) ??
-      (lot.use === "downtown" && (pack.setting?.year ?? 0) >= 1870 && officeRoll < 0.7
+    const business = lot.use === "downtown" && (pack.setting?.year ?? 0) >= 1870;
+    // Firms also take rooms behind a downtown shopfront, or a street of old fronts has no office in it.
+    // A few of a downtown's offices are the paper, the exchange and the wire, each in its years.
+    const year = pack.setting?.year ?? 0, officeSlot = officeRoll < 0.25 ? officeRoll - 0.13 : officeRoll - 0.33;
+    const kind = !business || officeSlot < 0 || officeSlot >= 0.12 || (officeRoll >= 0.25 && shopArt(frame)) ? -1 : Math.floor(officeSlot / 0.04);
+    const house = kind === 0 && year >= 1850 ? "newspaper office" : kind === 1 && year >= 1885 && year < 1975 ? "telephone exchange" : kind === 2 && year >= 1850 && year < 1965 ? "telegraph office" : undefined;
+    const art = lot.venue ? undefined : towerStyleFor(frame) ? "offices" : house ? house : business && officeRoll < 0.25 ? "offices" : shopArt(frame) ??
+      (business && officeRoll < 0.7
         ? officeRoll < 0.45 ? "offices" : officeRoll < 0.6 ? "bank" : "department store"
         : undefined);
     const has = (id: string) => !!characterContext?.livelihoods.some((l) => l.id === id);

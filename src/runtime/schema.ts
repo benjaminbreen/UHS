@@ -648,6 +648,7 @@ export const playerCommandSchema = z.discriminatedUnion("type", [
     })
     .strict(),
   z.object({ type: z.literal("stow") }).strict(),
+  z.object({ type: z.literal("deskwork"), right: z.number().int().min(0).max(12), of: z.number().int().min(1).max(12) }).strict(),
   z.object({ type: z.literal("care"), target: z.string().max(100), treatment: z.enum(treatments) }).strict(),
   z
     .object({

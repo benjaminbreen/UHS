@@ -26,7 +26,7 @@ import { requirementMet } from "./requirements";
 import { citySignatures } from "./signatures";
 import { commonLivelihoods } from "./livelihoods.generated";
 import { outlawLivelihoods } from "./outlaws";
-import { cityLivelihoods } from "./city-work";
+import { cityLivelihoods, deskShare, isDeskJob } from "./city-work";
 import { futureLivelihoods } from "./future-work";
 import { streetLivelihoods } from "./street-work";
 import { workplaceFor, type Workplace } from "./workplace";
@@ -352,7 +352,7 @@ function weighted(
   for (const l of pool) if (l.id !== "homemaker")
     mass.set(classOf(l), (mass.get(classOf(l)) ?? 0) + (l.weight ?? 1) * era(l));
   const signatures = citySignatures.filter((g) => matchesCharacterScope(g.scope, s, "*"));
-  return pool.map((l) => {
+  const byClass = pool.map((l) => {
     if (l.id === "homemaker") return { ...l, weight: keepingHouse * 100 };
     const c = classOf(l);
     const total = mass.get(c) || 1;
@@ -367,6 +367,12 @@ function weighted(
     // Share of the settlement for this class, split by weight within it.
     return { ...l, weight: (shares[c] * (l.weight ?? 1) * era(l) * boost * 100) / total };
   });
+  // Desk work takes its census share of an industrial town's paid work, whatever the table's length.
+  const desks = industrialized(s) ? deskShare(s.year) * (s.settlement === "city" || s.settlement === "port" ? 1 : s.settlement === "village" ? 0.3 : 0) : 0;
+  const paid = byClass.filter((l) => l.id !== "homemaker"), sum = (ls: Livelihood[]) => ls.reduce((n, l) => n + (l.weight ?? 0), 0);
+  const all = sum(paid), atDesks = sum(paid.filter((l) => isDeskJob(l.id)));
+  if (!desks || !atDesks || atDesks >= all) return byClass;
+  return byClass.map((l) => (l.id === "homemaker" ? l : { ...l, weight: l.weight! * (isDeskJob(l.id) ? (desks * all) / atDesks : ((1 - desks) * all) / (all - atDesks)) }));
 }
 /** Everything about a livelihood that depends on where and when it is. */
 function inScope(l: Livelihood, s: WorldSetting, localRequirements?: ReadonlySet<string>) {

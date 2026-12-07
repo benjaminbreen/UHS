@@ -14,6 +14,30 @@ const soviet = (label: string, weight = 1): NonNullable<Livelihood["labels"]>[nu
   { scope: { years: [1946, 1990], bounds: EAST_BLOC }, label, weight },
 ];
 
+/** Work done at an office desk: the people whose day is in `recipes.ts`'s office days. */
+export const DESK_JOBS = [
+  "clerk", "bank-clerk", "typist", "office-worker", "civil-servant", "programmer", "secretary", "receptionist", "stenographer",
+  "office-assistant", "office-lady", "accountant", "insurance-agent", "draughtsman", "telemarketer", "software-developer", "manager", "bank-manager",
+  "bookkeeper", "payroll-clerk", "data-entry-clerk", "computer-operator", "personnel-officer", "financial-analyst", "marketing-officer",
+  "commercial-artist", "paralegal", "customer-service-agent", "project-manager", "it-support", "systems-administrator", "web-designer", "data-analyst",
+  "telephone-operator", "telegraphist", "sub-editor", "translator", "technical-writer", "cad-technician", "desktop-publisher",
+  "content-moderator", "social-media-manager", "data-scientist", "site-reliability-engineer",
+] as const;
+export const isDeskJob = (id: string) => (DESK_JOBS as readonly string[]).includes(id);
+
+/** The share of a city's paid workers at an office desk, by year: clerical,
+ * managerial and desk-bound professional work together, after the occupational
+ * censuses of the industrial countries (a few in a hundred in 1870, about a
+ * quarter by 1960, nearly half by 2020). */
+const DESK_SHARE: readonly [number, number][] = [[1850, 0.02], [1900, 0.07], [1930, 0.14], [1960, 0.24], [1980, 0.33], [2000, 0.42], [2020, 0.48], [2060, 0.5]];
+export function deskShare(year: number): number {
+  if (year < DESK_SHARE[0][0]) return 0;
+  const i = DESK_SHARE.findIndex(([y]) => y > year);
+  if (i < 0) return DESK_SHARE.at(-1)![1];
+  const [y0, v0] = DESK_SHARE[i - 1], [y1, v1] = DESK_SHARE[i];
+  return v0 + ((v1 - v0) * (year - y0)) / (y1 - y0);
+}
+
 export const isDockworker = (role: string) => /^(dockworker|longshoreman|stevedore)$/i.test(role);
 
 export const cityLivelihoods: readonly Livelihood[] = [
@@ -184,6 +208,32 @@ export const cityLivelihoods: readonly Livelihood[] = [
     rank: "middling",
     inventory: { water: 1, coin: 3, briefcase: 1 },
   },
+  { id: "bookkeeper", label: "Bookkeeper", activity: "Keeping the record", tier: "industrial", years: [1850, 2010], requires: ["office"], weight: 0.6, rank: "middling", sex: "male", sexUntil: 1930, sexShare: 0.35, inventory: { water: 1, coin: 2, ledger: 1 } },
+  { id: "payroll-clerk", label: "Payroll Clerk", activity: "Keeping the record", tier: "industrial", years: [1900, 10001], requires: ["office"], weight: 0.3, rank: "middling", inventory: { water: 1, coin: 2, ledger: 1 } },
+  // Keypunch rooms were staffed almost wholly by women until terminals replaced the cards.
+  { id: "data-entry-clerk", label: "Data Entry Clerk", activity: "Keeping the record", tier: "industrial", years: [1950, 2035], requires: ["computers"], weight: 0.5, rank: "labouring", sex: "female", sexUntil: 1985, sexShare: 0.1, labels: [{ scope: { years: [1950, 1982] }, label: "Keypunch Operator" }], inventory: { water: 1, coin: 2 } },
+  { id: "computer-operator", label: "Computer Operator", activity: "Keeping the record", tier: "industrial", years: [1955, 2000], requires: ["computers"], weight: 0.25, rank: "middling", inventory: { water: 1, coin: 2 } },
+  { id: "personnel-officer", label: "Personnel Officer", activity: "Keeping the record", tier: "industrial", years: [1920, 10001], requires: ["office"], weight: 0.3, rank: "middling", labels: [{ scope: { years: [1990, 10001] }, label: "Human Resources Officer" }, ...soviet("Cadres Inspector")], inventory: { water: 1, coin: 2 } },
+  { id: "financial-analyst", label: "Financial Analyst", activity: "Keeping the record", tier: "industrial", years: [1960, 10001], requires: ["office"], weight: 0.3, rank: "middling", inventory: { water: 1, coin: 4, briefcase: 1 } },
+  { id: "marketing-officer", label: "Marketing Officer", activity: "Keeping the record", tier: "industrial", years: [1950, 10001], requires: ["office"], weight: 0.3, rank: "middling", labels: [{ scope: { years: [1950, 1985] }, label: "Advertising Copywriter" }], inventory: { water: 1, coin: 3 } },
+  { id: "commercial-artist", label: "Graphic Designer", activity: "Keeping the record", tier: "industrial", years: [1920, 10001], requires: ["office"], weight: 0.3, rank: "middling", labels: [{ scope: { years: [1920, 1980] }, label: "Commercial Artist" }], inventory: { water: 1, coin: 2, tool: 1 } },
+  { id: "paralegal", label: "Paralegal", activity: "Keeping the record", tier: "industrial", years: [1970, 10001], requires: ["office"], weight: 0.2, rank: "middling", labels: [{ scope: { years: [1970, 10001], bounds: BRITAIN }, label: "Legal Secretary" }], inventory: { water: 1, coin: 2, briefcase: 1 } },
+  { id: "customer-service-agent", label: "Customer Service Agent", activity: "Keeping the record", tier: "industrial", years: [1985, 10001], requires: ["office"], weight: 0.7, rank: "labouring", inventory: { water: 1, coin: 1 } },
+  { id: "project-manager", label: "Project Manager", activity: "Keeping the record", tier: "industrial", years: [1985, 10001], requires: ["office"], weight: 0.4, rank: "middling", inventory: { water: 1, coin: 4, briefcase: 1 } },
+  { id: "it-support", label: "IT Support Technician", activity: "Keeping the record", tier: "industrial", years: [1990, 10001], requires: ["computers"], weight: 0.4, rank: "middling", inventory: { water: 1, coin: 2 } },
+  { id: "telegraphist", label: "Telegraph Operator", activity: "Keeping the record", tier: "industrial", years: [1850, 1965], requires: ["office"], weight: 0.4, rank: "middling", inventory: { water: 1, coin: 2 } },
+  { id: "sub-editor", label: "Sub-editor", activity: "Keeping the record", tier: "industrial", years: [1850, 10001], requires: ["office"], weight: 0.2, rank: "middling", inventory: { water: 1, coin: 2 } },
+  { id: "translator", label: "Translator", activity: "Keeping the record", tier: "industrial", years: [1900, 10001], requires: ["office"], weight: 0.15, rank: "middling", inventory: { water: 1, coin: 2 } },
+  { id: "technical-writer", label: "Technical Writer", activity: "Keeping the record", tier: "industrial", years: [1960, 10001], requires: ["office"], weight: 0.15, rank: "middling", inventory: { water: 1, coin: 2 } },
+  { id: "cad-technician", label: "CAD Technician", activity: "Keeping the record", tier: "industrial", years: [1985, 10001], requires: ["computers"], weight: 0.25, rank: "middling", inventory: { water: 1, coin: 2 } },
+  { id: "desktop-publisher", label: "Desktop Publisher", activity: "Keeping the record", tier: "industrial", years: [1986, 2015], requires: ["computers"], weight: 0.15, rank: "middling", inventory: { water: 1, coin: 2 } },
+  { id: "content-moderator", label: "Content Moderator", activity: "Keeping the record", tier: "industrial", years: [2008, 10001], requires: ["computers"], weight: 0.2, rank: "labouring", inventory: { water: 1, coin: 1 } },
+  { id: "social-media-manager", label: "Social Media Manager", activity: "Keeping the record", tier: "industrial", years: [2010, 10001], requires: ["computers"], weight: 0.15, rank: "middling", inventory: { water: 1, coin: 2 } },
+  { id: "data-scientist", label: "Data Scientist", activity: "Keeping the record", tier: "industrial", years: [2012, 10001], requires: ["computers"], weight: 0.2, rank: "middling", inventory: { water: 1, coin: 3 } },
+  { id: "site-reliability-engineer", label: "Site Reliability Engineer", activity: "Keeping the record", tier: "industrial", years: [2012, 10001], requires: ["computers"], weight: 0.15, rank: "middling", inventory: { water: 1, coin: 3 } },
+  { id: "systems-administrator", label: "Systems Administrator", activity: "Keeping the record", tier: "industrial", years: [1990, 10001], requires: ["computers"], weight: 0.25, rank: "middling", inventory: { water: 1, coin: 3 } },
+  { id: "web-designer", label: "Web Designer", activity: "Keeping the record", tier: "industrial", years: [1996, 10001], requires: ["computers"], weight: 0.25, rank: "middling", inventory: { water: 1, coin: 2 } },
+  { id: "data-analyst", label: "Data Analyst", activity: "Keeping the record", tier: "industrial", years: [2005, 10001], requires: ["computers"], weight: 0.35, rank: "middling", inventory: { water: 1, coin: 3 } },
   {
     id: "manager",
     label: "Manager",

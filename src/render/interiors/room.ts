@@ -52,6 +52,8 @@ export type RoomParams = {
   furnish: Kind[];
   /** Which form a kind takes here: a shelf as a niche, a tansu or a bookcase; a bed as a charpai. */
   styles: Partial<Record<Kind, string>>;
+  /** Where and when the house stands, for what is on its television and its walls. */
+  era?: { lon: number; lat: number; year: number };
   /** Film id playing on a cinema screen in this room. */
   film?: string;
   /** This household's work pieces, replacing the trade's default kit. */
@@ -86,10 +88,10 @@ export type Kind =
   | "plant" | "lamp" | "lantern" | "rug" | "cat" | "nestbox" | "roost" | "stall" | "manger"
   | "firepit" | "irori" | "brazier" | "stove" | "pole" | "ladder"
   | "quern" | "hides" | "coolamon" | "screen" | "fountain" | "pack"
-  | "armchair" | "sofa" | "radio" | "range" | "icebox" | "clock" | "elevator" | "clutter" | "frame"
+  | "armchair" | "sofa" | "radio" | "range" | "icebox" | "tv" | "fridge" | "cooker" | "sink" | "clock" | "elevator" | "clutter" | "frame"
   | "bar" | "casks" | "bench" | "settle" | "tankards" | "tally" | "ledge" | "sipapu" | "pool" | "slab" | "basin"
   | "altar" | "pew" | "prayer" | "font" | "pulpit" | "lectern"
-  | "stock" | "shopcounter" | "fixture" | "anvil" | "machine" | "furnace" | "tapers" | "display" | "effigy";
+  | "stock" | "shopcounter" | "fixture" | "anvil" | "machine" | "furnace" | "mainframe" | "tapers" | "display" | "effigy";
 export type Prop = {
   id: number;
   kind: Kind;
@@ -115,6 +117,8 @@ export type Prop = {
   sleepers?: number;
   /** Which room of a building it stands in. */
   room?: number;
+  /** For a television: the channel it is turned to. */
+  channel?: number;
   /** For clutter: which small thing. */
   item?: string;
   seed: number;
@@ -127,6 +131,8 @@ export const interactive: Partial<Record<Kind, [string, string]>> = {
   hearth: ["Light the fire", "Bank the fire"],
   range: ["Stoke the range", "Let it cool"],
   radio: ["Switch on the radio", "Switch it off"],
+  tv: ["Switch on the television", "Switch it off"],
+  cooker: ["Light the cooker", "Turn it off"],
   firepit: FIRE, irori: FIRE, brazier: FIRE, stove: FIRE,
   chest: ["Open the chest", "Close the chest"],
   lamp: ["Light the lamp", "Snuff the lamp"],
@@ -140,7 +146,7 @@ export const interactive: Partial<Record<Kind, [string, string]>> = {
   throw: ["Turn the wheel", "Stop the wheel"],
 };
 /** Kinds that give light while on; the hammer can break the small ones. */
-export const lit: Kind[] = ["tapers", "range", "hearth", "firepit", "irori", "brazier", "stove", "lamp", "lantern", "shrine", "desk"];
+export const lit: Kind[] = ["tapers", "range", "hearth", "firepit", "irori", "brazier", "stove", "lamp", "lantern", "shrine", "desk", "tv"];
 
 export function rng(seed: number) {
   let a = seed >>> 0 || 1;
@@ -853,6 +859,7 @@ const RULES: Partial<Record<Kind, Rule>> = {
   stall: { w: 2, d: 1, place: "wall" }, manger: { w: 2, d: 1, place: "wall" },
   armchair: { w: 1, d: 1, place: "any" }, sofa: { w: 3, d: 1, place: "side" }, radio: { w: 1, d: 1, place: "wall" },
   bench: { w: 2, d: 1, place: "wall" },
+  tv: { w: 2, d: 1, place: "wall" }, fridge: { w: 1, d: 1, place: "wall" }, cooker: { w: 1, d: 1, place: "wall" }, sink: { w: 2, d: 1, place: "wall" },
   range: { w: 2, d: 1, place: "wall" }, icebox: { w: 1, d: 1, place: "wall" }, counter: { w: 3, d: 1, place: "centre" },
   loom: { w: 3, d: 2, place: "wall" }, spinwheel: { w: 1, d: 1, place: "any" }, throw: { w: 1, d: 1, place: "any" },
   claybin: { w: 1, d: 1, place: "wall" }, desk: { w: 2, d: 1, place: "wall" }, table: { w: 2, d: 1, place: "centre" },
@@ -953,8 +960,11 @@ export function planRoom(p: RoomParams): Prop[] {
     return 0;
   })();
   const connected = () => {
-    const seen = new Set([start]);
-    const q = [start];
+    // A room entered by lift has no door cell, and the corner that stands in for it can be furnished over.
+    const from = occ[(start / w) | 0][start % w] === 1 ? occ.flat().findIndex((o) => o !== 1) : start;
+    if (from < 0) return true;
+    const seen = new Set([from]);
+    const q = [from];
     while (q.length) {
       const c = q.pop()!, x = c % w, y = (c / w) | 0;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -1134,7 +1144,7 @@ export function planRoom(p: RoomParams): Prop[] {
       }
   } else if (p.program === "corridor") {
     // Hotel / grand inn hallway: runner carpet down the spine and spaced warm sconces along the walls.
-    const lightKind: Kind = p.sleep === "mat" ? "lantern" : "lamp";
+    const lightKind: Kind = p.sleep === "mat" && !p.styles.lamp ? "lantern" : "lamp";
     const addRunner = p.floorPattern !== "carpet" && p.floorPattern !== "mat" && p.floorPattern !== "broadloom" && p.floorPattern !== "overlook-hex" && p.floorPattern !== "snow-ground";
     if (w >= d) {
       // One runner down the length of it.
@@ -1152,7 +1162,7 @@ export function planRoom(p: RoomParams): Prop[] {
     const kind = p.sleep === "mat" ? "mat" : "bed";
     const mid = Math.floor(w / 2);
     const addRugs = p.floorPattern !== "carpet" && p.floorPattern !== "mat" && p.floorPattern !== "broadloom" && p.floorPattern !== "overlook-hex" && p.floorPattern !== "snow-ground";
-    const lightKind: Kind = p.sleep === "mat" ? "lantern" : "lamp";
+    const lightKind: Kind = p.sleep === "mat" && !p.styles.lamp ? "lantern" : "lamp";
     if (w <= 7) {
       // Individual private guest room: one cozy bed/mat on a rug in a seeded corner, bedside chest, and a seeded room accent.
       const leftBed = (p.seed & 1) === 0;
@@ -1207,6 +1217,8 @@ export function planRoom(p: RoomParams): Prop[] {
     // Machines in rows across the floor, a gangway down the middle and at the
     // walls, the furnace at the head of a foundry.
     const mw = p.styles.machine === "frame" ? 3 : 2;
+    const wide = p.styles.mainframe === "tape" ? 4 : 2;
+    if (p.styles.mainframe) place("mainframe", wide, 1, (x, y) => (y === top[x] && top[x + wide - 1] === y ? 4 - Math.abs(x + wide / 2 - w / 2) : -1), true, true);
     if (p.styles.machine === "moulds") place("furnace", 2, 1, (x, y) => (y === top[x] && top[x + 1] === y ? 4 - Math.abs(x + 1 - w / 2) : -1), true, true);
     const mid = Math.floor(w / 2);
     for (let x = 0; x < w; x++) clear(x, (top[x] ?? 0) + 1);
@@ -1329,8 +1341,15 @@ export function planRoom(p: RoomParams): Prop[] {
       place(p.seating === "chair" ? "ledge" : "cushions", 1, 1, (x, y) => (x === cx && y === cy ? 1 : -1), false, true);
     }
   } else if (p.kit) {
+    let run: Prop | undefined;
     for (const k of p.kit) {
       const rule = RULES[k] ?? { w: 1, d: 1, place: "any" };
+      // Fitted kitchen pieces stand side by side along the back wall.
+      if (k === "cooker" || k === "fridge" || k === "sink") {
+        const last = run;
+        run = place(k, rule.w, 1, (x, y) => (y !== top[x] || top[x + rule.w - 1] !== y ? 0.1 : 9 - (last ? Math.min(Math.abs(x - last.x - last.w), Math.abs(x + rule.w - last.x)) * 3 : x * 0.3))) ?? run;
+        continue;
+      }
       place(k, rule.w, rule.d, (x, y) => (rule.place === "wall" ? walls(x, y, rule.w, rule.d) * 1.5 : rule.place === "centre" ? near(x, y, rule.w, rule.d, centre) : underWindow(x, y, rule.w) * 0.3), lit.includes(k));
     }
   } else if (p.trade === "weaver") {
@@ -1459,8 +1478,11 @@ export function planRoom(p: RoomParams): Prop[] {
   const rounds = Math.max(1, Math.round((w * d) / 120));
   for (const k of Array.from({ length: rounds }, () => pool.slice(0, keep)).flat()) {
     const rule = RULES[k]!;
+    if ((k === "tv" || k === "fridge") && props.some((q) => q.kind === k)) continue;
     const score = (x: number, y: number) => {
       const wl = walls(x, y, rule.w, rule.d);
+      // The set stands against the back wall, where the room can see it.
+      if (k === "tv") return y === top[x] && top[x + 1] === y ? 4 - Math.abs(x + 1 - w / 2) * 0.2 : wl * 0.5;
       // A room in rows keeps its floor for the congregation.
       switch (p.program === "rows" ? "wall" : rule.place) {
         case "wall": return wl * 1.5;
@@ -1519,8 +1541,8 @@ export function planRoom(p: RoomParams): Prop[] {
   // Clutter lies near what it belongs to and never blocks a path.
   const near1 = (item: string) => {
     const want: Record<string, Kind[]> = {
-      shoes: ["door"], grain: ["sacks", "quern", "basket"], bowl: ["firepit", "irori", "hearth", "brazier", "range"],
-      pot: ["firepit", "irori", "hearth", "range", "stove"], cloth: [sleepKind, "chest"], cup: ["table", "lowtable"],
+      shoes: ["door"], grain: ["sacks", "quern", "basket"], bowl: ["firepit", "irori", "hearth", "brazier", "range", "sink"],
+      pot: ["firepit", "irori", "hearth", "range", "stove", "cooker"], cloth: [sleepKind, "chest"], cup: ["table", "lowtable"],
       toy: [sleepKind, "cushions"], yarn: ["loom", "spinwheel", "basket", "armchair"], book: ["desk", "armchair", "shelf"],
       books: ["desk", "armchair", "shelf", "table"], bottles: ["table", "bar", "counter", "shelf"],
       candles: ["table", "desk", "hearth", "lowtable"], "potted-herb": ["window", "table", "counter"],

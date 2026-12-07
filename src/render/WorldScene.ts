@@ -7623,9 +7623,10 @@ export class WorldScene extends Phaser.Scene {
       if ((q.kind === "lamp" || q.kind === "lantern") && (!o || o.broken)) (q.broken = true), (q.on = false);
       q.tipped = !!o?.tipped;
       q.lean = o?.lean;
+      if (q.kind === "tv") q.channel = o?.channel ?? 0;
       if (
         q.kind === "chest" || q.kind === "stock" || q.kind === "lamp" || q.kind === "lantern" ||
-        q.kind === "tapers" || q.kind === "brazier" || q.kind === "shrine" || q.kind === "radio" ||
+        q.kind === "tapers" || q.kind === "brazier" || q.kind === "shrine" || q.kind === "radio" || q.kind === "tv" || q.kind === "cooker" ||
         q.kind === "cat" || q.kind === "hearth" || q.kind === "firepit" || q.kind === "irori" ||
         q.kind === "stove" || q.kind === "range" || q.kind === "window" ||
         (q.kind === "fixture" && !!q.item && (q.item.startsWith("quirk:") || q.item.startsWith("backroom:") || q.item.startsWith("overlook:")))

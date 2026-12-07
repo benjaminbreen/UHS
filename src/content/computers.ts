@@ -1,0 +1,333 @@
+/** The machines a person could sit down at, by date and where they stood: the
+ * machine room, an office desk, a desk at home, and before them the
+ * typewriter, the ledger desk, the telegraph, the switchboard and the type case. `ui/devices/ComputerPanel.tsx`
+ * draws a model's `shell`; everything a screen says is made here. */
+
+import { random } from "../core/random";
+import type { DeviceMessage, DeviceWorld } from "./devices";
+import { en } from "./device-text";
+import { CN, JP, UK, USSR, inRegion, type Box } from "./interiors/regions";
+
+export type ComputerSite = "mainframe" | "office" | "home" | "typewriter" | "adding" | "telegraph" | "switchboard" | "press" | "keypunch" | "loom";
+/** console: lamps, card decks and a line printer. tty: a video terminal on a shared machine.
+ * basic: a home micro that starts in BASIC. dos: a command prompt. desk: windows and a pointer.
+ * typewriter: paper and a keyboard. adding: figures keyed and totalled. telegraph: a key and a tape.
+ * switchboard: jacks and cords. composing: type set letter by letter and proofed.
+ * keypunch: records punched into cards. loom: a pattern woven row by row from punched cards. */
+export type ComputerShell = "console" | "tty" | "basic" | "dos" | "desk" | "typewriter" | "adding" | "telegraph" | "switchboard" | "composing" | "keypunch" | "loom";
+export type ComputerApp = "work" | "files" | "notes" | "sheet" | "mail" | "web" | "call" | "game" | "assistant";
+export type ComputerGame = "worm" | "catch" | "runner";
+
+export type ComputerModel = {
+  site: ComputerSite;
+  from: number;
+  where?: Box[];
+  name: string;
+  description: string;
+  shell: ComputerShell;
+  /** Phosphor or paper colour for the text shells; the window dressing for a desk. */
+  look: "green" | "amber" | "white" | "blue" | "mono" | "bevel" | "gloss" | "flat"
+    /** Typewriters: capitals only and the line hidden under the roller; visible writing; electric; one that can lift a mistake off. */
+    | "caps" | "manual" | "electric" | "correcting"
+    /** Figures: pen and ledger, the crank arithmometer, the key-driven comptometer, the adding machine with its paper roll, the desk calculator. */
+    | "book" | "crank" | "keys" | "tape" | "calc"
+    | "key" | "needle" | "teleprinter" | "cord" | "case" | "lino" | "photo"
+    /** A tray of thousands of characters picked one at a time; a card punch; a loom worked by cords, then by cards. */
+    | "tray" | "punch" | "draw" | "cards";
+  apps?: readonly ComputerApp[];
+  /** The line is a telephone call: it has to dial first. */
+  dialup?: boolean;
+};
+
+/** In date order within a site; among the models that fit a date and place, the last one wins. */
+export const computerModels: readonly ComputerModel[] = [
+  { site: "mainframe", from: 1952, name: "Electronic computer", shell: "console", look: "white",
+    description: "A room of valve cabinets and a console of lamps and switches. Work goes in as decks of punched cards and comes out on the printer." },
+  { site: "mainframe", from: 1964, name: "Mainframe computer", shell: "console", look: "green",
+    description: "Transistor cabinets, tape drives and a line printer in an air-conditioned room. Operators load the decks; the answers come back on striped paper." },
+
+  { site: "office", from: 1960, name: "Teleprinter terminal", shell: "tty", look: "white",
+    description: "A keyboard and a roll of paper wired to the computer in the machine room. It types back what you ask, ten characters a second." },
+  { site: "office", from: 1972, name: "Video terminal", shell: "tty", look: "green",
+    description: "A screen and keyboard on a line to the computer, shared with everyone else in the building. Green letters, twenty-four lines." },
+  { site: "office", from: 1984, name: "Office computer", shell: "dos", look: "amber",
+    description: "A beige box with two disk drives and an amber screen. It keeps the letters and the accounts, and waits at a prompt for a command." },
+  { site: "office", from: 1989, name: "Office computer", shell: "desk", look: "mono", apps: ["files", "notes", "sheet", "game"],
+    description: "A small computer with a black-and-white screen, a mouse and little pictures to point at in place of commands." },
+  { site: "office", from: 1993, name: "Office computer", shell: "desk", look: "bevel", apps: ["files", "notes", "sheet", "mail", "game"],
+    description: "A desktop computer with a mouse, grey windows and electronic mail inside the building." },
+  { site: "office", from: 1998, name: "Office computer", shell: "desk", look: "bevel", apps: ["files", "notes", "sheet", "mail", "web", "game"],
+    description: "A desktop computer on the office network, with electronic mail and the World Wide Web." },
+  { site: "office", from: 2003, name: "Office computer", shell: "desk", look: "gloss", apps: ["files", "notes", "sheet", "mail", "web", "game"],
+    description: "A flat-screen computer on the office network. Most of the day's work arrives by e-mail." },
+  { site: "office", from: 2013, name: "Office computer", shell: "desk", look: "flat", apps: ["files", "notes", "sheet", "mail", "web", "call", "game"],
+    description: "A thin screen and a keyboard. The files are kept somewhere else and everything is done in the browser." },
+  { site: "office", from: 2021, name: "Office laptop", shell: "desk", look: "flat", apps: ["call", "mail", "files", "notes", "sheet", "web", "game"],
+    description: "A laptop on a stand with a camera in the lid. Half the people in every meeting are somewhere else." },
+  { site: "office", from: 2035, name: "Office laptop", shell: "desk", look: "flat", apps: ["assistant", "call", "mail", "files", "notes", "sheet", "web", "game"],
+    description: "A laptop that an assistant mostly drives. The work is saying what is wanted and checking what came back." },
+
+  { site: "typewriter", from: 1874, name: "Type-writer", shell: "typewriter", look: "caps",
+    description: "The first writing machine sold in numbers. It prints capitals only, and the type strikes under the roller, so the line cannot be seen until the carriage is lifted." },
+  { site: "typewriter", from: 1895, name: "Typewriter", shell: "typewriter", look: "manual",
+    description: "A front-strike typewriter: the line is in sight as it is written, a bell rings near the margin, and a mistake stays on the paper." },
+  { site: "typewriter", from: 1935, name: "Electric typewriter", shell: "typewriter", look: "electric",
+    description: "A motor drives the type bars, so every letter prints equally black however lightly the key is touched." },
+  { site: "typewriter", from: 1973, name: "Correcting typewriter", shell: "typewriter", look: "correcting",
+    description: "A typewriter with a ball of type in place of bars and a second ribbon that lifts a wrong letter off the page." },
+
+  { site: "typewriter", from: 1916, where: [CN, JP], name: "Character typewriter", shell: "typewriter", look: "tray",
+    description: "A typewriter for a script of thousands of characters: a flat tray of metal type, and an arm that picks up one character at a time and strikes it on the paper. A good typist manages twenty or thirty a minute." },
+
+  { site: "keypunch", from: 1928, name: "Card punch", shell: "keypunch", look: "punch",
+    description: "A keyboard that punches holes in a card, one column for each character. The cards are the only form in which the tabulators and the computer can read anything." },
+  { site: "keypunch", from: 1949, name: "Printing card punch", shell: "keypunch", look: "punch",
+    description: "A card punch that also prints each character along the top edge of the card, so the operator can read what was keyed." },
+
+  { site: "loom", from: 1700, name: "Draw loom", shell: "loom", look: "draw",
+    description: "A loom for figured cloth. For every row of the pattern the right cords must be drawn to lift the right threads before the shuttle is thrown." },
+  { site: "loom", from: 1805, name: "Jacquard loom", shell: "loom", look: "cards",
+    description: "A loom whose pattern is held on a chain of punched cards, after Jacquard: a hole lifts a thread, no hole leaves it down. One card is one row of the cloth." },
+
+  { site: "adding", from: 1700, name: "Ledger and pen", shell: "adding", look: "book",
+    description: "A ruled ledger on a sloping desk. Columns are cast up in the head and on a scrap of paper, and checked twice." },
+  { site: "adding", from: 1851, name: "Arithmometer", shell: "adding", look: "crank",
+    description: "A brass calculating machine in a wooden box, after Thomas de Colmar: set the figures on the slides and turn the crank to add them in." },
+  { site: "adding", from: 1887, name: "Comptometer", shell: "adding", look: "keys",
+    description: "A key-driven adding machine. Each key adds as it is pressed and the total shows in the windows along the front." },
+  { site: "adding", from: 1914, name: "Adding machine", shell: "adding", look: "tape",
+    description: "A listing adding machine: key the figure, pull the handle, and it prints on a paper roll with the total at the foot." },
+  { site: "adding", from: 1972, name: "Desk calculator", shell: "adding", look: "calc",
+    description: "An electronic calculator with glowing figures and a paper roll, plugged in at the wall." },
+
+  { site: "telegraph", from: 1845, name: "Telegraph key and sounder", shell: "telegraph", look: "key",
+    description: "A brass key that makes and breaks the line, and a sounder that clicks out what the far end sends. Messages go letter by letter in dots and dashes." },
+  { site: "telegraph", from: 1846, where: [UK], name: "Needle telegraph", shell: "telegraph", look: "needle",
+    description: "The telegraph of the British railways, after Cooke and Wheatstone: a needle on a dial that swings left or right, and a code of swings for each letter." },
+  { site: "telegraph", from: 1872, where: [UK], name: "Telegraph key and sounder", shell: "telegraph", look: "key",
+    description: "A brass key and a sounder, which the Post Office put in place of the needle instruments. Messages go letter by letter in dots and dashes." },
+  { site: "telegraph", from: 1925, name: "Teleprinter", shell: "telegraph", look: "teleprinter",
+    description: "A keyboard on the telegraph line. What is typed here prints on a paper strip at the other end, in capitals." },
+
+  { site: "switchboard", from: 1878, name: "Telephone switchboard", shell: "switchboard", look: "cord",
+    description: "A board of jacks, one for each line. A lamp or a shutter shows who is calling, and the operator joins two lines with a cord." },
+
+  { site: "press", from: 1800, name: "Type case and hand press", shell: "composing", look: "case",
+    description: "Cases of metal type, a composing stick to set it in, and an iron hand press. The type reads backwards and prints the right way round." },
+  { site: "press", from: 1890, name: "Linotype", shell: "composing", look: "lino",
+    description: "A composing machine with a keyboard: brass matrices drop into a line, and the machine casts the whole line as one slug of hot metal." },
+  { site: "press", from: 1975, name: "Phototypesetter", shell: "composing", look: "photo",
+    description: "A keyboard and a one-line screen. The type is set on film by light, and comes out of the processor as a strip to be pasted up." },
+  { site: "press", from: 1988, name: "Page make-up computer", shell: "desk", look: "mono", apps: ["files", "notes", "game"],
+    description: "A computer with a large black-and-white screen that shows the page as it will print. The type case has gone to the scrapyard." },
+  { site: "press", from: 2003, name: "Page make-up computer", shell: "desk", look: "gloss", apps: ["files", "notes", "mail", "web", "game"],
+    description: "A computer that makes up the pages and sends them straight to the platemaker." },
+
+  { site: "home", from: 1977, name: "Home computer", shell: "basic", look: "blue",
+    description: "A keyboard that plugs into the television and loads programs from cassette tape. It starts up ready for a line of BASIC." },
+  { site: "home", from: 1979, where: [JP], name: "Personal computer", shell: "basic", look: "green",
+    description: "A home computer with its own green screen and a cassette deck, sold with a thick manual of BASIC." },
+  { site: "home", from: 1984, where: [USSR], name: "Home computer", shell: "basic", look: "white",
+    description: "A home computer built from a kit or a magazine's plans, with a television for a screen and a tape recorder for storage." },
+  { site: "home", from: 1987, name: "Personal computer", shell: "dos", look: "green",
+    description: "A beige box with a disk drive and a green screen. It waits at a prompt for a command." },
+  { site: "home", from: 1993, name: "Family computer", shell: "desk", look: "bevel", apps: ["files", "notes", "game"],
+    description: "A desktop computer with a mouse, grey windows and a few games. The family shares it." },
+  { site: "home", from: 1996, name: "Family computer", shell: "desk", look: "bevel", apps: ["files", "notes", "mail", "web", "game"], dialup: true,
+    description: "A desktop computer with a modem. It rings up over the telephone line to fetch the mail and the Web, and nobody can use the telephone while it does." },
+  { site: "home", from: 2003, name: "Home computer", shell: "desk", look: "gloss", apps: ["files", "notes", "mail", "web", "game"],
+    description: "A desktop computer with a flat screen and a line that is always connected." },
+  { site: "home", from: 2013, name: "Home computer", shell: "desk", look: "flat", apps: ["files", "notes", "mail", "web", "game"],
+    description: "A thin screen on the desk. Nearly everything on it happens in the browser." },
+  { site: "home", from: 2035, name: "Home computer", shell: "desk", look: "flat", apps: ["assistant", "files", "notes", "mail", "web", "game"],
+    description: "A screen that an assistant mostly drives. You say what you want and check what it did." },
+];
+
+/** The room props that open a machine, and the machines each can stand for; the first is what it is by default.
+ * A bookkeeper's typewriter desk has an adding machine on it, and a teleprinter sits on a desk like a typewriter. */
+export const MACHINE_SITES: Record<string, readonly ComputerSite[]> = {
+  "room-computer": ["home", "office"], "room-terminal": ["office"], "room-mainframe": ["mainframe", "office"],
+  "room-typewriter": ["typewriter", "adding", "telegraph", "keypunch"], "room-ledger-desk": ["adding"], "room-power-loom": ["loom"],
+  "room-telegraph": ["telegraph"], "room-switchboard": ["switchboard"], "room-type-case": ["press"],
+};
+
+export function computerModel(site: ComputerSite, at: { lon: number; lat: number; year: number }): ComputerModel {
+  const fits = computerModels.filter((m) => m.site === site && at.year >= m.from && (!m.where || inRegion(at, m.where)));
+  return fits.at(-1) ?? computerModels.find((m) => m.site === site)!;
+}
+
+export type ComputerWorld = DeviceWorld & {
+  /** The player's first name. */
+  user: string;
+  /** The time of day as the game shows it. */
+  time: string;
+  /** Today, tomorrow and the day after, a line each. */
+  forecast: readonly string[];
+  /** The script a typewriter here types in, where it is not the Latin one. */
+  script?: "cyrillic" | "ja" | "hant" | "hans";
+};
+export type ComputerFile = { name: string; lines: string[] };
+
+const stamp = (w: ComputerWorld) => `DAY ${w.day + 1}, ${w.year}  ${w.time}`;
+
+/** What is in the mailbox today. The same day always shows the same mail. */
+export function computerMail(model: ComputerModel, w: ComputerWorld): DeviceMessage[] {
+  const roll = (...keys: (string | number)[]) => random(w.seed, "computer-mail", w.day, ...keys);
+  const out: DeviceMessage[] = w.asks.slice(0, 2).map((ask) => ({ from: ask.from, text: en.messages.askLong.replace("{what}", ask.what) }));
+  for (const [i, name] of w.people.slice(0, 3).entries())
+    if (roll("chat", i) < 0.7) out.push({ from: name, text: en.messages.chatLong[Math.floor(roll("line", i) * en.messages.chatLong.length)] });
+  out.push(
+    model.site !== "home" ? { from: model.shell === "tty" ? "Operator" : "Computer room", text: "The system will be down from 22:00 tonight for the backup. Save your work before you go home." }
+    : w.year < 2003 ? { from: w.people[1] ?? "A friend", text: "FWD: FWD: FWD: Send this to ten people before midnight or you will have seven years of bad luck. It worked for my cousin." }
+    : w.year < 2013 ? { from: "Prize office", text: "Congratulations! You have won a prize in a draw you did not enter. Reply with your bank details to claim it." }
+    : { from: "Updates", text: `Your week in ${w.place}: three people looked at your profile and one of them was you.` },
+  );
+  return out;
+}
+
+/** What is saved on the machine. Names are as the system of the day wrote them. */
+export function computerFiles(model: ComputerModel, w: ComputerWorld): ComputerFile[] {
+  const friend = w.people[0] ?? "a friend";
+  const todo = w.asks.length ? w.asks.map((a, i) => `${i + 1}. ${a.what} (for ${a.from})`) : ["Nothing is waiting on you today."];
+  const docs: [string, string, string[]][] = [
+    ["TODO", "To do", todo],
+    ["LETTER", `Letter to ${friend}`, [`Dear ${friend},`, "", `Things in ${w.place} go on much as they were.`, ...(w.news[0] ? [`People here are talking about this: ${w.news[0]}`] : []), "Write when you can.", "", w.user]],
+    ...(w.balance ? [["ACCOUNTS", "Household accounts", ["In hand:", `  ${w.balance}`, "", "Rent, food and fuel still to come out of it."]] as [string, string, string[]]] : []),
+    ["README", "Read me", [`${model.name}.`, model.description]],
+  ];
+  return docs.map(([short, long, lines]) => ({
+    name: model.shell === "dos" ? `${short}.TXT` : model.shell === "tty" ? short.toLowerCase() : model.shell === "basic" ? short : long,
+    lines,
+  }));
+}
+
+export function computerBoot(model: ComputerModel, w: ComputerWorld): string[] {
+  if (model.shell === "tty")
+    return [`${w.place.toUpperCase()} COMPUTING SERVICE`, "TIME-SHARING SYSTEM", "", `LOGIN: ${w.user.toUpperCase()}`, "PASSWORD: ", `LAST LOGIN ${stamp(w)}`, `${computerMail(model, w).length ? "YOU HAVE MAIL." : "NO MAIL."}`, "", "TYPE HELP FOR A LIST OF COMMANDS."];
+  if (model.shell === "basic") return ["", ` **** ${model.name.toUpperCase()} BASIC ****`, "", " 16K RAM SYSTEM  14511 BYTES FREE", "", "READY."];
+  if (model.shell === "dos") return ["640K OK", "", "Starting...", "", `Current date is day ${w.day + 1}, ${w.year}`, `Current time is ${w.time}`, "", "Type HELP for a list of commands."];
+  return [];
+}
+
+export const computerPrompt = (model: ComputerModel) => (model.shell === "tty" ? "$ " : model.shell === "dos" ? "C:\\>" : "");
+
+/** The commands worth offering as buttons, for people without a keyboard to hand. */
+export const computerHints = (model: ComputerModel): string[] =>
+  model.shell === "tty" ? ["help", "who", "mail", "news", "weather", "ls", "worm", "logout"]
+  : model.shell === "dos" ? ["HELP", "DIR", "TYPE TODO.TXT", "NEWS", "WORM", "CLS", "EXIT"]
+  : ["LIST", "RUN", "PRINT 6*7", 'LOAD "WORM"', 'LOAD "CATCH"', "CATALOG", "BYE"];
+
+/** Sums as BASIC did them: numbers, + - * / and brackets. */
+function sum(text: string): number | undefined {
+  const s = text.replace(/\s+/g, "");
+  let i = 0;
+  const atom = (): number => {
+    if (s[i] === "(") { i++; const v = expr(); i++; return v; }
+    if (s[i] === "-") { i++; return -atom(); }
+    const m = /^\d+(\.\d+)?/.exec(s.slice(i));
+    if (!m) throw new Error("syntax");
+    i += m[0].length;
+    return Number(m[0]);
+  };
+  const term = (): number => { let v = atom(); while (s[i] === "*" || s[i] === "/") v = s[i++] === "*" ? v * atom() : v / atom(); return v; };
+  const expr = (): number => { let v = term(); while (s[i] === "+" || s[i] === "-") v = s[i++] === "+" ? v + term() : v - term(); return v; };
+  try {
+    const v = expr();
+    return i === s.length && Number.isFinite(v) ? v : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** `loaded` is a tape read into a BASIC machine, to keep in its memory until RUN. */
+export type ComputerReply = { out: string[]; clear?: boolean; off?: boolean; game?: ComputerGame; loaded?: ComputerGame };
+/** The program a BASIC machine has in memory: typed in, or the last one loaded from tape. */
+export type BasicMemory = { loaded?: ComputerGame };
+
+const GAMES: readonly ComputerGame[] = ["worm", "catch", "runner"];
+
+/** What a text machine answers to one typed line. */
+export function computerCommand(model: ComputerModel, w: ComputerWorld, line: string, memory: BasicMemory = {}): ComputerReply {
+  const text = line.trim(), word = text.split(/\s+/)[0].toLowerCase(), rest = text.slice(word.length).trim();
+  const files = computerFiles(model, w);
+  const file = (name: string) => files.find((f) => f.name.toLowerCase() === name.toLowerCase() || f.name.toLowerCase().replace(/\.txt$/, "") === name.toLowerCase());
+  const mail = () => {
+    const ms = computerMail(model, w);
+    return ms.length ? ms.flatMap((m, i) => [`${i + 1}. FROM ${m.from || "UNKNOWN"}`, `   ${m.text}`]) : ["No mail."];
+  };
+  const news = () => (w.news.length ? w.news.map((n) => `* ${n}`) : ["No news on the wire."]);
+  const game = GAMES.find((g) => g === word);
+  if (!text) return { out: [] };
+
+  if (model.shell === "basic") {
+    const up = text.toUpperCase();
+    if (up === "LIST") return { out: memory.loaded ? [`10 REM ${memory.loaded.toUpperCase()}`, "20 REM MACHINE CODE FOLLOWS", "30 SYS 2064", "READY."] : [`10 PRINT "HELLO ${w.user.toUpperCase()} "; `, "20 GOTO 10", "READY."] };
+    if (up === "RUN")
+      return memory.loaded
+        ? { out: [], game: memory.loaded }
+        : { out: [...Array.from({ length: 6 }, () => `HELLO ${w.user.toUpperCase()} `.repeat(3)), "", "BREAK IN 10", "READY."] };
+    if (up === "NEW") return { out: ["READY."], clear: true };
+    if (up === "BYE") return { out: [], off: true };
+    if (up === "CATALOG" || up === "DIR") return { out: ["TAPES IN THE BOX:", ...GAMES.map((g) => `  "${g.toUpperCase()}"`), "READY."] };
+    const load = /^LOAD\s*"?(\w+)"?$/.exec(up);
+    if (load) {
+      const found = GAMES.find((g) => g.toUpperCase() === load[1]);
+      return found ? { out: ["PRESS PLAY ON TAPE", "SEARCHING", `FOUND ${load[1]}`, "LOADING", "READY."], loaded: found } : { out: ["PRESS PLAY ON TAPE", "SEARCHING", "?FILE NOT FOUND ERROR", "READY."] };
+    }
+    const print = /^(?:PRINT|\?)\s*(.*)$/.exec(up);
+    if (print) {
+      const quoted = /^"(.*)"?$/.exec(text.replace(/^(print|\?)\s*/i, ""));
+      const value = quoted ? quoted[1].replace(/"$/, "") : sum(print[1]);
+      return { out: value === undefined ? ["?SYNTAX ERROR", "READY."] : [` ${value}`, "", "READY."] };
+    }
+    return { out: ["?SYNTAX ERROR", "READY."] };
+  }
+
+  if (game) return { out: [], game };
+  if (model.shell === "tty") {
+    switch (word) {
+      case "help": return { out: ["COMMANDS:", "  date      the time and day", "  who       who is logged in", "  mail      read your mail", "  news      the wire", "  weather   the forecast", "  ls        list your files", "  cat FILE  print a file", "  worm      a game, if nobody is looking", "  logout    finish"] };
+      case "date": return { out: [stamp(w)] };
+      case "who": return { out: [w.user, ...w.people.slice(0, 4)].map((n, i) => `${n.toLowerCase().padEnd(12)} tty${String(i + 2).padStart(2, "0")}  ${i ? "idle" : w.time}`) };
+      case "mail": return { out: mail() };
+      case "news": return { out: news() };
+      case "weather": return { out: [...w.forecast] };
+      case "ls": return { out: [files.map((f) => f.name).join("   ")] };
+      case "cat": return { out: file(rest)?.lines ?? [`cat: ${rest || "?"}: no such file`] };
+      case "logout": case "bye": case "exit": return { out: [], off: true };
+      default: return { out: [`${word}: command not found`] };
+    }
+  }
+  switch (word) {
+    case "help": return { out: ["DIR        list the files on the disk", "TYPE FILE  show a file", "DATE TIME  the day and the hour", "NEWS       headlines from the bulletin board", "MAIL       messages left for you", "WEATHER    the forecast", "WORM       a game", "CLS        clear the screen", "EXIT       switch off"] };
+    case "dir": return { out: [" Volume in drive C has no label", " Directory of C:\\", "", ...files.map((f) => `${f.name.replace(".", " ".repeat(Math.max(1, 9 - f.name.indexOf("."))))}  ${String(f.lines.join(" ").length).padStart(6)}`), ...GAMES.map((g) => `${g.toUpperCase().padEnd(9)}EXE   ${String(8000 + Math.floor(random(w.seed, "exe", g) * 9000))}`), `        ${files.length + 3} file(s)`] };
+    case "type": return { out: file(rest)?.lines ?? [rest ? `File not found - ${rest.toUpperCase()}` : "Required parameter missing"] };
+    case "date": case "time": return { out: [stamp(w)] };
+    case "ver": return { out: [`${model.name}, disk operating system`] };
+    case "news": return { out: news() };
+    case "mail": return { out: mail() };
+    case "weather": return { out: [...w.forecast] };
+    case "cls": return { out: [], clear: true };
+    case "exit": return { out: [], off: true };
+    default: return { out: ["Bad command or file name"] };
+  }
+}
+
+export type ComputerJob = { deck: string; label: string; lines: string[] };
+
+/** The decks waiting by the card reader, and what each prints. */
+export function computerJobs(w: ComputerWorld): ComputerJob[] {
+  const known = [w.user, ...w.people].slice(0, 6);
+  const staff = [...known, ...Array.from({ length: 6 - known.length }, (_, i) => `CLERK ${String(210 + Math.floor(random(w.seed, "clerk", i) * 700))}`)];
+  const pay = staff.map((name, i) => {
+    const hours = 38 + Math.floor(random(w.seed, "hours", name, w.day) * 9), rate = 2 + Math.floor(random(w.seed, "rate", i) * 30) / 10;
+    return `${String(i + 1).padStart(3, "0")}  ${name.toUpperCase().padEnd(14).slice(0, 14)} ${String(hours).padStart(3)} HRS  ${(hours * rate).toFixed(2).padStart(8)}`;
+  });
+  const head = (title: string) => [`JOB ${String(1000 + Math.floor(random(w.seed, "job", title, w.day) * 9000))}   ${title}`, `RUN ${stamp(w)}`, "-".repeat(40)];
+  return [
+    { deck: "PAYROLL", label: "Payroll", lines: [...head("WEEKLY PAYROLL"), "NO.  NAME           TIME       GROSS", ...pay, "-".repeat(40), `${staff.length} RECORDS READ, ${staff.length} PRINTED`, "END OF JOB"] },
+    { deck: "FORECAST", label: "Forecast", lines: [...head("NUMERICAL FORECAST"), `STATION ${w.place.toUpperCase()}`, ...w.forecast.map((f) => f.toUpperCase()), "GRID 19 X 19, 3 LEVELS, 24 STEPS", "END OF JOB"] },
+    { deck: "WIRE", label: "News wire", lines: [...head("WIRE SERVICE DIGEST"), ...(w.news.length ? w.news.map((n) => n.toUpperCase()) : ["NOTHING RECEIVED"]), "END OF JOB"] },
+    { deck: "PRIMES", label: "Test deck", lines: [...head("ENGINEER'S TEST"), "PRIMES BELOW 100", "02 03 05 07 11 13 17 19 23 29 31 37 41", "43 47 53 59 61 67 71 73 79 83 89 97", "STORE CHECK   PASS", "TAPE UNITS    PASS", "END OF JOB"] },
+  ];
+}

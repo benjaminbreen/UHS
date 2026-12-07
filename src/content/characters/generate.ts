@@ -497,6 +497,8 @@ export function generateCharacter(
   inheritedTradition?: string,
   familyNaming?: FamilyNaming,
   localContext?: CharacterContext,
+  /** Set on the one retry below, so two one-sex trades cannot hand a person back and forth. */
+  sexSettled = false,
 ) {
   if (id === "player" && s.brief?.sex) sex = s.brief.sex;
   // Where a plural population is authored, each person draws their own
@@ -527,9 +529,9 @@ export function generateCharacter(
     system,
   );
   // Asking for work done by one sex asks for someone of it.
-  if (requestedRole && drawn.sex && drawn.sex !== sex && !(id === "player" && s.brief?.sex) &&
+  if (requestedRole && !sexSettled && drawn.sex && drawn.sex !== sex && !(id === "player" && s.brief?.sex) &&
     random(seed, "character-v1", id, "work-sex") >= (drawn.sexShare ?? 0))
-    return generateCharacter(s, seed, id, age, requestedRole, explicitName, inheritedFamilies, drawn.sex, inheritedTradition, familyNaming, localContext);
+    return generateCharacter(s, seed, id, age, requestedRole, explicitName, inheritedFamilies, drawn.sex, inheritedTradition, familyNaming, localContext, true);
   const livelihood = graded(drawn, s, seed, id, age);
   const recognized =
     !requestedRole ||

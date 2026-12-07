@@ -86,6 +86,10 @@ import {
   type WorldObject,
 } from "./types";
 import { canonical, random, stateHash } from "./random";
+import { isDeskJob } from "../content/characters/city-work";
+import { officeFor } from "../content/interiors/offices";
+import { DESK_TASK_NAMES, MACHINE_WORK, deskMachine, deskTaskFor } from "../content/desk-work";
+import { MACHINE_SITES, type ComputerSite } from "../content/computers";
 import { askLines, hear, telling, tidings } from "./word";
 import { orderKeeper, type Penalty } from "../content/history/order";
 import { rockFrame } from "../content/ecology/rocks";
@@ -558,6 +562,9 @@ const workSkill: Record<ProcessFamily, SkillId> = {
   carry: "wayfaring",
   serve: "speech",
 };
+
+/** Trades outside the office whose first step of the day is at a machine. */
+const FLOOR_JOBS = new Set(["printer", "power-loom-weaver", "mill-worker"]);
 
 export class Engine {
   state: Snapshot;
@@ -1583,6 +1590,7 @@ export class Engine {
   /** Some trades begin the first morning inside their workplace. */
   startAtWork() {
     const p = this.state.player, t = this.trade();
+    if (this.startAtDesk()) { p.activity = "Indoors"; return true; }
     if (t?.process.steps.some(st => st.at === "supplies") ||
       t?.process.steps[0]?.at === "workplace" && this.world.activitySites?.("player")?.employment?.kind === "worship") {
       const station = this.jobStation("workplace");
@@ -4270,13 +4278,15 @@ export class Engine {
     const s = (entrance && this.world.geography?.packAt(entrance.x,entrance.y)?.setting) ?? this.world.pack.setting;
     const houses = this.state.households?.filter(h => h.residence === space);
     const household = houses?.find(h => h.members.includes(place?.owner ?? "")) ?? houses?.[0];
-    if (!place || (storey.n && !floor) || (!floor && place.access !== "household" && !household && !buildingUse(place.claim)) || !s) {
+    // An office block or a works is a workplace whether or not a household keeps it.
+    const office = place?.landUse === "industrial" || (place?.landUse === "downtown" && !!s && !!officeFor(place.name, s.year));
+    if (!place || (storey.n && !floor) || (!floor && place.access !== "household" && !household && !buildingUse(place.claim) && !office) || !s) {
       this.interiors.set(space, null);
       return undefined;
     }
     const head = [this.state.player, ...this.state.actors].find((a) => a.id === (household?.members[0] ?? place.owner));
     const kit = head && livelihoodOf(this.world.pack, head);
-    const bench = propDefs[this.object(`${space}-work`)?.prop ?? ""]?.family ?? (kit && processFor(kit)?.stations[0]);
+    const bench = kit?.id === "printer" ? "press" : propDefs[this.object(`${space}-work`)?.prop ?? ""]?.family ?? (kit && processFor(kit)?.stations[0]);
     const exit = this.state.objects.find((o) => o.kind === "exit" && o.pos.space === space);
     const room = buildInterior(
       floor ? { ...place, id: space, name: floor.name } : place,
@@ -9291,6 +9301,56 @@ export class Engine {
   }
   lastRoomSound?: "switch" | "radio" | "fire" | "shutter" | "drink" | "cat" | "rest" | "bird";
   pendingInstrument?: { objectId: string; instrument: InstrumentId; name: string };
+  get pendingComputer() { return this.state.computer; }
+  set pendingComputer(site: ComputerSite | undefined) { this.state.computer = site; }
+  /** The step of the day a desk worker or a printer can do at their machine now, if any, and which machine. */
+  deskJob() {
+    const t = this.trade(), year = this.world.pack.setting?.year ?? 0;
+    // A printer sets the type at the case; inking and hanging the sheets are done on the floor.
+    const site = t && (isDeskJob(t.kit.id) || (FLOOR_JOBS.has(t.kit.id) && t.stage === 0)) ? deskMachine(t.kit.id, year) : undefined;
+    if (!t || !site) return undefined;
+    const step = t.process.steps[t.stage];
+    // On a computer the first hour is the inbox whatever the job; a step spent talking is not done at the machine.
+    return step && step.scene !== "talk" && (step.at === "workplace" || site === "loom")
+      ? { job: t.kit.id, stage: t.stage, step: ["telegraph", "switchboard", "keypunch"].includes(site) ? DESK_TASK_NAMES[deskTaskFor(t.kit.id, year)].title : step.task, site, task: t.stage === 0 && year >= 1985 && site === "office" ? "triage" as const : deskTaskFor(t.kit.id, year) }
+      : undefined;
+  }
+  /** A desk worker's first day opens at the desk at nine, the machine ready. False where the workplace has no machine for the job. */
+  private startAtDesk() {
+    // Their employer's, or the shop they keep themselves.
+    const at = this.world.activitySites?.("player")?.employment ?? this.world.places.find((p) => p.owner === "player" && p.access === "public");
+    const room = at && this.interiorOf(at.id), want = this.deskJob()?.site;
+    if (!room || !want) return false;
+    const machines = room.furniture.filter((f) => MACHINE_SITES[f.def]?.includes(want));
+    const spots = machines.flatMap((f) => {
+      const seat = [...room.seats, ...room.work].find((s) => s.propId === f.propId);
+      const beside = seat ?? [[0, 1], [1, 1], [-1, 0], [f.size[0], 0]].map(([dx, dy]) => ({ x: f.pos.x + dx, y: f.pos.y + dy })).find((c) => room.floor.has(`${c.x},${c.y}`));
+      return beside ? [{ x: beside.x, y: beside.y, site: f.def === "room-mainframe" ? "mainframe" as const : want }] : [];
+    });
+    if (!spots.length) return false;
+    const spot = spots[Math.floor(random(this.state.manifest.seed, "own-desk") * spots.length)];
+    this.state.player.pos = { space: at.id, x: spot.x, y: spot.y };
+    this.state.computer = spot.site;
+    this.state.clock = 9 * 3600;
+    for (const e of this.state.events) e.time = this.state.clock;
+    return true;
+  }
+  /** A step of the day done at the screen: the clock moves on by the step's hours and the score moves how the day is going. */
+  private deskWork(c: Extract<PlayerCommand, { type: "deskwork" }>) {
+    const t = this.trade()!, s = this.state, job = this.deskJob()!;
+    const hours = t.process.steps[t.stage].hours ?? t.process.hours / t.process.stages.length;
+    this.advance(hours * 3600);
+    s.economy ??= { hour: Math.floor(s.clock / 3600), stock: {}, short: {} };
+    const was = s.economy.work?.day === t.day ? s.economy.work : undefined;
+    const share = c.right / Math.max(1, c.of), delta = share >= 0.8 ? 1 : share < 0.5 ? -1 : 0;
+    const line = `${DESK_TASK_NAMES[job.task].title}: ${c.right} of ${c.of} right.`;
+    s.economy.work = { ...was, day: t.day, stage: t.stage + 1, quality: Math.max(-2, Math.min(2, (was?.quality ?? 0) + delta)), lines: [...(was?.lines ?? []), line] };
+    this.event(`${line} ${delta > 0 ? "A good spell of work." : delta < 0 ? "Someone will have to go over it again." : "It will do."}`);
+    this.grantXp(t.process.skill ?? "speech", 4 + c.right);
+    const card = this.drawCard(t, t.stage);
+    if (t.stage + 1 < t.process.stages.length) return;
+    if (!card) this.finishWork({ ...t, stage: t.stage + 1 });
+  }
   private roomPropSlots = new Map<string, number>();
   private lieDown(o: WorldObject) {
     const p = this.state.player, space = o.pos.space, room = this.interiorOf(space);
@@ -9352,6 +9412,10 @@ export class Engine {
       if (res.openInstrument) {
         this.pendingInstrument = { objectId: o.id, instrument: res.openInstrument, name: o.name };
         return;
+      }
+      if (res.openComputer) {
+        const want = this.deskJob()?.site;
+        this.pendingComputer = want && want !== "office" && MACHINE_SITES[o.prop ?? ""]?.includes(want) ? want : res.openComputer;
       }
       if (res.sound) this.lastRoomSound = res.sound;
       if (res.water) p.inventory.water = Math.max(p.inventory.water ?? 0, this.carriesMade("vessel") ? 4 : 2);
@@ -10792,7 +10856,7 @@ export class Engine {
             : !object.broken && def?.act?.room === "light"
               ? (object.open ? "It is lit." : "It is out.")
               : !object.broken && def?.act?.room === "fire"
-                ? (object.open ? "A fire burns inside." : "The ashes are banked cold.")
+                ? (object.prop === "room-cooker" ? (object.open ? "A ring is on." : "It is off.") : object.open ? "A fire burns inside." : "The ashes are banked cold.")
                 : !object.broken && def?.act?.room === "window" && hasShutters(this.interiorOf(object.pos.space))
                   ? (object.open ? "The shutters stand open." : "The shutters are closed.")
                   : !object.broken && def?.act?.room === "wheel" && object.open
@@ -11228,6 +11292,7 @@ export class Engine {
       if (!tableGames.some((g) => g.id === c.game && g.kinds.includes(kind!)) && this.gameCircleHere()?.game.id !== c.game) return "There is no game here.";
       return -c.net > (p.inventory.coin ?? 0) ? "You can't lose more than you have." : undefined;
     }
+    if (c.type === "deskwork") return !this.deskJob() ? "There is no desk work waiting." : c.right > c.of || c.of > 12 ? "That is not a score." : undefined;
     if (c.type === "fish")
       return !this.fishingHere() ? "You are not at your fishing grounds."
         : c.caught.length > c.minutes * 3 + 6 ? "That is more fish than the time allows."
@@ -13110,6 +13175,7 @@ export class Engine {
     }
     if (c.type === "gamble") { this.gamble(c); return; }
     if (c.type === "fish") { this.landFish(c); return; }
+    if (c.type === "deskwork") { this.deskWork(c); return; }
     this.lastImpact = undefined;
     this.lastFall = undefined;
     delete this.lastTreeFind;
@@ -14192,7 +14258,7 @@ export class Engine {
             this.event(res.text);
           } else {
             prop.open = true;
-            if (prop.prop === "room-icebox" || prop.prop === "room-dresser" || prop.prop === "room-chest")
+            if (prop.prop === "room-icebox" || prop.prop === "room-fridge" || prop.prop === "room-dresser" || prop.prop === "room-chest")
               reactRoomProp(this.roomPropHost(), prop, "rummage");
             const contents = Object.entries(prop.inventory)
               .filter(([, n]) => n! > 0)
@@ -17794,7 +17860,7 @@ export class Engine {
         (rite ? !(a.staff || a.task || a.underground || a.post || a.watch || a.mount || a.tends || a.errand || this.laidUp(a.id)) : this.world.dormant?.(a.id)) &&
         this.household(a.householdId)?.residence !== space && Math.hypot(a.home.x - place.entrance.x, a.home.y - place.entrance.y) <= 60)
       .sort((a, b) => random(this.state.manifest.seed, "regular", a.id, day) - random(this.state.manifest.seed, "regular", b.id, day));
-    const label = classrooms ? "At school" : `At ${(floor?.name ?? place.name).replace(/^The /, "the ")}`;
+    const label = classrooms ? "At school" : MACHINE_WORK[room.params.styles.machine ?? ""] ?? `At ${(floor?.name ?? place.name).replace(/^The /, "the ")}`;
     // Where people stand, as in a medieval nave or a playhouse pit, the floor sets the count.
     const places = Math.max(room.seats.length, Math.floor(room.walk.size / 6));
     const pewCount = room.seats.filter((s) => s.kind === "pew").length;

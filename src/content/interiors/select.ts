@@ -58,8 +58,9 @@ const RULES: Rule[] = [
   { lon: [92, 130], lat: [-11, 23], from: -2000, to: 1960, pick: () => "stilt-house" },
   { lon: [68, 80], lat: [22, 31], from: 1500, pick: (s) => (urban(s) ? "rajasthani-haveli" : "gangetic-village-house") },
   { lon: [68, 92], lat: [8, 32], from: 1500, pick: () => "gangetic-village-house" },
-  { lon: [-130, -60], lat: [25, 55], from: 1900, to: 1960, pick: (s) => (urban(s) ? "art-deco-apartments" : "farmhouse-1930s") },
-  { lon: [-180, 180], lat: [-85, 85], from: 1920, to: 1960, pick: (s) => (urban(s) ? "art-deco-apartments" : "farmhouse-1930s") },
+  { lon: [-130, -60], lat: [25, 55], from: 1900, to: 1945, pick: (s) => (urban(s) ? "art-deco-apartments" : "farmhouse-1930s") },
+  { lon: [-180, 180], lat: [-85, 85], from: 1920, to: 1945, pick: (s) => (urban(s) ? "art-deco-apartments" : "farmhouse-1930s") },
+  { lon: [-180, 180], lat: [-85, 85], from: 1946, pick: (s) => (s.year < 1980 ? "postwar-home" : "contemporary-home") },
 ];
 
 // Where each public interior stands; it serves only the venues its profile lists.

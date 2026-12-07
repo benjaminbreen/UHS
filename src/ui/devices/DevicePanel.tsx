@@ -18,7 +18,7 @@ type DeviceAudio = {
   cue(themeId: string): Promise<void>;
 };
 /** The piezo beeper every one of these had: square waves, one note at a time. */
-const beeps = (notes: number[], each = 0.15): Sound =>
+export const beeps = (notes: number[], each = 0.15): Sound =>
   notes.map((midi, i) => tone(i * each, each * 0.85, 0.12, 440 * 2 ** ((midi - 69) / 12), { wave: "square" }));
 
 const fill = (text: string, values: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ""));
@@ -27,7 +27,7 @@ const TONES = [[88, 84, 88, 84, 88, 84], [72, 76, 79, 84, 88], [91, 91, 86, 91, 
 const NATIVE = "uhs-device-native";
 const STATIONS = 6;
 
-function GameScreen({ game, mono, pad, help, gameOver }: { game: Game; mono: boolean; pad: { current: Pad }; help: string; gameOver: string }) {
+export function GameScreen({ game, mono, pad, help, gameOver }: { game: Game; mono: boolean; pad: { current: Pad }; help: string; gameOver: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [score, setScore] = useState(0);
   const [over, setOver] = useState(false);

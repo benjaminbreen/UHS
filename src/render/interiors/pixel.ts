@@ -1,6 +1,10 @@
 import type { LightField } from "./voxel";
 import { ALTARS } from "./altars";
 import { paintFilmScreen } from "./film";
+import { paintTv } from "./tv";
+import { paintPoster } from "./posters";
+import { counterTopFor, wallArtFor } from "../../content/interiors/wall-art";
+import { tvInColour, tvShowAt } from "../../content/interiors/television";
 import { paintOverlookAltar, paintOverlookClutter, paintOverlookFixture } from "./overlook-art";
 import { paintBackroomAltar, paintBackroomFixture, paintQuirkClutter } from "./backroom-art";
 import { FIXED, LETTERS, SPRITES } from "./sprites";
@@ -19,6 +23,8 @@ export const FLOOR_X = S, FLOOR_Y = CAP + WH;
 const WIDE = new Map<string, string[]>();
 const FIT_GRIDS: Record<string, string[]> = Object.assign({}, ...Object.values(FITS).map((f) => f.grids));
 const CHROME = [0x2a2e34, 0x4a5058, 0x7a828c, 0xa8b0b8, 0xd0d6dc, 0xf4f6f8];
+const ENAMEL = [0x7c858c, 0x9ea8ae, 0xc2cacd, 0xdbe1e0, 0xeef1ec, 0xfcfdf8];
+const PLASTIC = [0x121418, 0x1e2228, 0x2c3138, 0x40464e, 0x5a626c, 0x808890];
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 type Hit = { u: number; v: number; hits: number; seed: number; base: number };
 type Debris = { x: number; y: number; vx: number; vy: number; c: number; floor: number; rest: boolean };
@@ -1034,10 +1040,59 @@ export class PixelRoom {
         this.r(X + 1, top + 4, PW - 2, 1, 0x8a8680);
         for (const lx of [X + 2, X + PW - 4]) this.r(lx, top + 5, 2, 7, 0x6a6a6e);
         // A beige terminal, green characters on its screen, the keyboard before it.
-        this.r(X + 8, top - 11, 13, 11, (i, j) => (j === 0 || i === 0 ? 0xe8e0cc : i === 12 || j === 10 ? 0xa89e88 : 0xd4cab4));
-        this.r(X + 10, top - 9, 9, 6, (i, j) => (j % 2 === 1 && i < 3 + ((seed + j) % 6) ? 0x6ae08a : 0x14281a));
-        this.r(X + 9, top + 1, 11, 2, (i, j) => (j === 0 ? 0xe0d8c4 : i % 2 ? 0xb4aa96 : 0xc8bea8));
+        const year = this.p.era?.year ?? 1985;
+        if (year >= 2003) {
+          // A flat screen on a stand, a window open on it.
+          this.r(X + 7, top - 11, 15, 9, (i, j) => (i === 0 || j === 0 || i === 14 || j === 8 ? 0x1e1e24 : j === 1 ? 0x3a6ad0 : i < 4 ? 0xd8dce8 : 0xf4f4f8));
+          this.r(X + 13, top - 2, 3, 2, 0x2a2a30);
+          this.r(X + 9, top + 1, 11, 2, (i, j) => (j === 0 ? 0x3a3a40 : i % 2 ? 0x1e1e24 : 0x2a2a30));
+        } else {
+          this.r(X + 8, top - 11, 13, 11, (i, j) => (j === 0 || i === 0 ? 0xe8e0cc : i === 12 || j === 10 ? 0xa89e88 : 0xd4cab4));
+          const [ink, glass] = year >= 1993 ? [0xe8ecf4, 0x2a8a8a] : [0x6ae08a, 0x14281a];
+          this.r(X + 10, top - 9, 9, 6, (i, j) => (j % 2 === 1 && i < 3 + ((seed + j) % 6) ? ink : glass));
+          this.r(X + 9, top + 1, 11, 2, (i, j) => (j === 0 ? 0xe0d8c4 : i % 2 ? 0xb4aa96 : 0xc8bea8));
+        }
         chair(X + 15, true);
+        return true;
+      }
+      case "switchboard": {
+        const top = base - 40, tick = Math.floor(this.t * 6);
+        // An upright cord board: the jack field, a lamp over each line, cords hanging to the key shelf.
+        const wood = 0x5a3420;
+        this.r(X + 2, top + 2, 28, 38, (i, j) => (j === 0 ? mix(wood, 0xffffff, 0.3) : i === 0 ? mix(wood, 0xffffff, 0.12) : i === 27 || j === 37 ? mix(wood, 0x000000, 0.4) : wood));
+        this.r(X + 4, top + 5, 24, 17, (i, j) => (i === 0 || j === 0 ? 0x14100c : 0x241c16));
+        for (let j = 0; j < 4; j++)
+          for (let i = 0; i < 7; i++) {
+            const x = X + 6 + i * 3, y = top + 7 + j * 4;
+            if (hash(i * 5 + (tick >> 3), j * 3, seed) > 0.86) this.g(x, y, 0xffd060);
+            else this.s(x, y, 0x6a5a3a);
+            this.s(x, y + 2, 0x0a0806);
+          }
+        this.r(X + 3, top + 24, 26, 4, (i, j) => (j === 0 ? mix(wood, 0xffffff, 0.4) : i % 3 === 1 && j === 1 ? 0xd8c890 : mix(wood, 0x000000, 0.1)));
+        for (const [i, len, c] of [[3, 9, 0x7a2a22], [9, 6, 0x2a5a3a], [16, 11, 0x7a2a22], [22, 7, 0x2a3a6a]] as const) {
+          for (let k = 0; k < len; k++) this.s(X + 5 + i + (k > len - 3 ? 1 : 0), top + 13 + k, c);
+          this.s(X + 5 + i, top + 12, 0xd8c890);
+        }
+        this.lights.push({ x: X + 16, y: top + 12, c: 0xffc860, rad: 14, k: 0.3, phase: seed % 100 });
+        chair(X + 16, false);
+        return true;
+      }
+      case "telegraph": {
+        const top = base - 40, tick = Math.floor(this.t * 6);
+        // A table with the key, the sounder on its board, the tape reel and a battery jar beneath.
+        const wood = 0x6a4428;
+        this.r(X + 2, top + 22, 28, 3, (i, j) => (j === 0 ? mix(wood, 0xffffff, 0.3) : i === 27 ? mix(wood, 0x000000, 0.3) : wood));
+        for (const x of [X + 3, X + 27]) this.r(x, top + 25, 2, 15, (i) => (i ? mix(wood, 0x000000, 0.3) : wood));
+        this.r(X + 5, top + 20, 9, 2, 0x3a2a1a);
+        const down = tick % 7 < 2 ? 1 : 0;
+        this.r(X + 6, top + 18 + down, 7, 1, 0xd8b050);
+        this.s(X + 12, top + 17 + down, 0x1a1410);
+        this.r(X + 16, top + 16, 5, 6, (i, j) => (j === 0 || i === 0 ? 0xe8c060 : 0xa87a30));
+        this.disc(X + 25, top + 15, 4, [0, 0x8a7a5a, 0xc8bc98, 0xe4dcc0, 0xf0ecd8, 0xf8f4e4]);
+        this.r(X + 14, top + 19, 10, 1, 0xf0ecd8);
+        this.r(X + 9, top + 31, 6, 9, (i, j) => (j === 0 ? 0xc8e0e8 : j < 3 ? 0x88a8b8 : i === 0 || i === 5 ? 0x88a8b8 : 0x4a7a9a));
+        this.r(X + 11, top + 28, 2, 3, 0x8a8a90);
+        chair(X + 20, false);
         return true;
       }
       case "showcase": {
@@ -1728,7 +1783,7 @@ export class PixelRoom {
   private dresser(q: Prop, X: number, oy: number, PW: number) {
     const name = q.w === 1 ? "dresser1" : "dresser", y = oy + 12 - SPRITES[name].length;
     this.sprite(name, X, y);
-    const ware = [["bowl", "jug", "mug", "loaf"], ["plate-pewter", "jug", "mug", "bowl"], ["plate", "jug", "plate", "candlestick"]][this.p.finish];
+    const ware = this.p.styles.lamp ? ["plate", "mugm", "can", "jarm", "plate", "cereal"] : [["bowl", "jug", "mug", "loaf"], ["plate-pewter", "jug", "mug", "bowl"], ["plate", "jug", "plate", "candlestick"]][this.p.finish];
     for (const foot of [16, 30]) this.stand(ware, X + 3, X + PW - 4, y + foot, q.seed + foot * 7);
   }
   /** Goods stood along a shelf or board, singly or in pairs of a kind, as a shelf is stacked. */
@@ -2582,7 +2637,7 @@ export class PixelRoom {
             // A kitchen's rack: crocks, bowls and mugs stood along each board.
             const name = q.w === 1 ? "rack1" : "rack", y = oy + 6 - SPRITES[name].length;
             this.sprite(name, X, y);
-            for (const foot of [12, 26, 40]) this.stand(["jug", "bowl", "mug", "bowl", "loaf"], X + 3, X + PW - 4, y + foot, q.seed + foot * 7);
+            for (const foot of [12, 26, 40]) this.stand(p.styles.lamp ? ["can", "cereal", "mugm", "jarm", "bottlem", "mugm"] : ["jug", "bowl", "mug", "bowl", "loaf"], X + 3, X + PW - 4, y + foot, q.seed + foot * 7);
             break;
           }
           const h = 40;
@@ -2952,6 +3007,42 @@ export class PixelRoom {
       case "desk": {
         const writing = p.styles.desk === "brush" || p.styles.desk === "reed";
         const top = Y + 2, h = writing && p.seating === "floor" ? 6 : 13;
+        if (q.w === 2 && (p.styles.desk === "lamp" || p.styles.desk === "computer")) {
+          this.sprite("writingdesk", X + 1, top - h - 1);
+          const y = top - h;
+          // An anglepoise lamp at the left end, its head turned over the work.
+          this.r(X + 3, y + 5, 4, 1, PLASTIC[2]);
+          for (let i = 0; i < 6; i++) this.s(X + 5 - (i > 2 ? i - 3 : 0), y + 4 - i, CHROME[3]);
+          for (let i = 0; i < 4; i++) this.s(X + 3 + i, y - 2 - (i >> 1), CHROME[3]);
+          this.r(X + 6, y - 4, 4, 2, (i, j) => (j === 0 ? P.acc[4] : P.acc[i === 3 ? 1 : 2]));
+          if (q.on) {
+            this.r(X + 7, y - 2, 3, 1, 0xfff2c0);
+            this.g(X + 8, y - 2, 0xfffbe6);
+            this.lights.push({ x: X + 9, y: y + 2, c: 0xffe8c0, rad: 30, k: 1, phase: -1 });
+          }
+          if (p.styles.desk === "computer") {
+            const flat = p.styles.tv === "flat", mx = X + 11, C = flat ? PLASTIC : [0x8a8068, 0xa89e88, 0xc0b6a0, 0xd4cab4, 0xe2dac6, 0xf0ead8];
+            if (flat) {
+              this.r(mx, y - 8, 13, 9, (i, j) => (i === 0 || j === 0 || i === 12 || j === 8 ? C[1] : C[0]));
+              this.r(mx + 5, y + 1, 3, 2, C[2]);
+              this.r(mx + 3, y + 3, 7, 1, C[3]);
+            } else {
+              this.r(mx, y - 8, 13, 11, (i, j) => (j === 0 || i === 0 ? C[5] : i === 12 || j === 10 ? C[1] : C[3]));
+              this.r(mx + 2, y - 6, 9, 7, 0x16201c);
+            }
+            const sx = mx + (flat ? 1 : 2), sy = y - (flat ? 7 : 6), sw = flat ? 11 : 9, sh = 7;
+            if (q.on) {
+              for (let j = 0; j < sh; j++) for (let i = 0; i < sw; i++) this.g(sx + i, sy + j, j === 0 ? 0x4a78c8 : j % 2 === 0 && i > 0 && i < 2 + ((q.seed + j * 5) % (sw - 3)) ? 0x2a3440 : 0xe8eef4);
+              this.lights.push({ x: mx + 6, y: y, c: 0xb8d0ff, rad: 26, k: 0.8, phase: -1 });
+            } else this.r(sx + 1, sy + 1, 3, 1, flat ? C[2] : 0x2c3a34);
+            this.r(X + 13, y + 5, 10, 3, (i, j) => (j === 0 ? C[flat ? 4 : 5] : (i + j) % 2 ? C[flat ? 2 : 3] : C[flat ? 3 : 4]));
+            this.r(X + 25, y + 6, 2, 2, C[flat ? 3 : 4]);
+          } else {
+            this.r(X + 13, y + 3, 9, 7, (i, j) => (j === 0 ? P.paper[5] : j % 2 === 1 && i > 0 && i < 7 ? P.paper[2] : P.paper[4]));
+            for (let k = 0; k < 3; k++) this.r(X + 24, y + 6 - k * 2, 5, 2, [P.acc, P.acc2, P.acc3][k][3]);
+          }
+          break;
+        }
         if (!writing && q.w === 2) this.sprite("writingdesk", X + 1, top - h - 1);
         else {
           this.r(X + 1, top - h, PW - 2, PD - 4, (i, j) => (j === 0 ? W[5] : i === 0 ? W[4] : W[3]));
@@ -3094,10 +3185,15 @@ export class PixelRoom {
         // The table laid: bread and a jug, a bowl, and a candle that burns after dark.
         const foot = ty + 8, cx = X + (PW >> 1) - 3;
         const set = (name: string, x: number) => this.sprite(name, x, foot - SPRITES[name].length);
+        if (p.styles.lamp) {
+          set("fruitbowl", X + 3);
+          if (fin > 0) set("mugm", X + PW - 21);
+          set("bottlem", X + PW - 10);
+          break;
+        }
         set("loaf", X + 3);
         if (fin > 0) set("bowl", X + PW - 23);
         set("jug", X + PW - 12);
-        if (p.styles.lamp === "electric") break;
         set("candlestick", cx);
         if (p.hour >= 17 || p.hour < 7) {
           this.flames.push({ x: cx + 3, y: foot - 14 });
@@ -3455,12 +3551,12 @@ export class PixelRoom {
       }
       case "armchair": {
         const U = p.finish === 0 ? P.acc2 : P.acc;
-        this.sprite("armchair", X + (-2), Y + PD - 24, { acc: U });
+        this.sprite(p.styles.armchair === "modern" ? "armchair-modern" : "armchair", X + (-2), Y + PD - 24, { acc: U });
         break;
       }
       case "sofa": {
         const U = p.finish === 0 ? P.acc2 : P.acc;
-        this.sprite("sofa", X + (0), Y + PD - 24, { acc: U });
+        this.sprite(p.styles.sofa === "modern" ? "sofa-modern" : "sofa", X + (0), Y + PD - 24, { acc: U });
         break;
       }
       case "radio": {
@@ -3501,6 +3597,132 @@ export class PixelRoom {
         this.box(x0, base - 6, 12, 6, 26, W, W);
         for (const [dy2, dh] of [[-28, 10], [-16, 12]]) this.r(x0 + 1, base + dy2, 10, dh, (i, j) => (i === 0 || j === 0 ? W[4] : i === 9 || j === dh - 1 ? W[1] : W[3]));
         for (const yy of [base - 24, base - 11]) this.r(x0 + 8, yy, 2, 3, P.brass[4]);
+        break;
+      }
+      case "tv": {
+        const x0 = X + 2, base = Y + PD - 3, on = q.on, kind = p.styles.tv ?? "crt";
+        const era = p.era ?? { lon: 0, lat: 45, year: kind === "flat" ? 2015 : kind === "crt" ? 1990 : 1965 };
+        // The picture: whatever is on there and then, on this set's channel.
+        const show = (sx: number, sy: number, sw: number, sh: number) => {
+          if (!on) {
+            this.r(sx, sy, sw, sh, kind === "flat" ? PLASTIC[0] : 0x28322e);
+            for (let i = 0; i < 4; i++) this.s(sx + 1 + i, sy + 4 - i, kind === "flat" ? PLASTIC[2] : 0x48564e);
+            return;
+          }
+          const glow = paintTv((x, y, c) => this.g(x, y, c), tvShowAt(era, p.hour, q.channel ?? q.seed % 5).visual, this.t, sx, sy, sw, sh, q.seed, tvInColour(era));
+          this.lights.push({ x: sx + sw / 2, y: sy + sh, c: glow, rad: 54, k: 0.9, phase: q.seed % 40 });
+        };
+        if (kind === "flat") {
+          // A low unit with a flat screen stood on it.
+          this.box(x0, base - 5, 28, 5, 6, W, W);
+          this.r(x0 + 1, base - 4, 26, 3, (i, j) => (i === 13 ? W[1] : j === 0 ? W[4] : W[3]));
+          for (const hx of [x0 + 6, x0 + 20]) this.r(hx, base - 3, 2, 1, CHROME[3]);
+          this.r(x0 + 12, base - 12, 4, 2, PLASTIC[2]);
+          this.r(x0 + 9, base - 11, 10, 1, PLASTIC[3]);
+          this.r(x0, base - 29, 28, 17, (i, j) => (j === 0 || i === 0 ? PLASTIC[3] : PLASTIC[1]));
+          show(x0 + 1, base - 28, 26, 15);
+          this.s(x0 + 26, base - 13, on ? 0x58e078 : 0xd83030);
+          break;
+        }
+        if (kind === "crt") {
+          // A plastic set on a low stand, a video recorder on the shelf under it, its clock never set.
+          this.box(x0 + 1, base - 5, 26, 5, 8, W, W);
+          this.r(x0 + 3, base - 7, 22, 5, W[0]);
+          this.r(x0 + 6, base - 6, 16, 3, (i, j) => (j === 0 ? PLASTIC[4] : i === 0 || i === 15 ? PLASTIC[1] : PLASTIC[2]));
+          this.r(x0 + 8, base - 5, 6, 1, PLASTIC[0]);
+          if (era.year >= 1982 && Math.floor(this.t * 1.2) % 2) for (const i of [0, 1, 3, 4]) this.g(x0 + 16 + i, base - 5, 0x58f0a0);
+          this.r(x0 + 3, base - 26, 22, 15, (i, j) => (j === 0 ? PLASTIC[5] : i === 0 ? PLASTIC[4] : i === 21 || j === 14 ? PLASTIC[1] : PLASTIC[3]));
+          this.r(x0 + 4, base - 25, 16, 12, PLASTIC[0]);
+          show(x0 + 5, base - 24, 14, 10);
+          for (let k = 0; k < 4; k++) this.r(x0 + 21, base - 24 + k * 2, 3, 1, PLASTIC[k === 0 ? 5 : 2]);
+          (on ? this.g.bind(this) : this.s.bind(this))(x0 + 22, base - 14, on ? 0xff4030 : PLASTIC[1]);
+          break;
+        }
+        // A wooden console on splayed legs: the screen, a cloth speaker and two knobs beside it, an aerial on top.
+        for (const [lx, d] of [[x0 + 3, -1], [x0 + 24, 1]] as const) for (let j = 0; j < 5; j++) this.s(lx + (j > 2 ? d : 0), base - 4 + j, W[j < 2 ? 3 : 2]);
+        this.r(x0, base - 22, 28, 3, (i, j) => (j === 0 ? W[5] : i === 0 ? W[5] : W[4]));
+        this.r(x0, base - 19, 28, 15, (i, j) => (i === 0 || j === 0 ? W[4] : i === 27 || j === 14 ? W[1] : W[3]));
+        this.r(x0 + 2, base - 18, 18, 12, (i, j) => ((i === 0 || i === 17) && (j === 0 || j === 11) ? W[2] : 0x28322e));
+        show(x0 + 3, base - 17, 16, 10);
+        this.r(x0 + 21, base - 18, 5, 7, (i, j) => ((i + j) % 2 ? P.linen[2] : P.linen[4]));
+        for (const ky of [base - 9, base - 7]) (this.s(x0 + 22, ky, P.brass[5]), this.s(x0 + 24, ky, P.brass[3]));
+        for (let i = 0; i < 6; i++) (this.s(x0 + 13 - i, base - 23 - i, CHROME[3]), this.s(x0 + 14 + i, base - 23 - i, CHROME[3]));
+        this.r(x0 + 12, base - 23, 4, 1, PLASTIC[2]);
+        break;
+      }
+      case "fridge": {
+        const x0 = X + 2, base = Y + PD - 3, tall = p.styles.fridge !== "round", E = tall && p.finish === 2 ? CHROME : ENAMEL, h = tall ? 30 : 26;
+        this.box(x0, base - 6, 12, 6, h, E, E);
+        this.r(x0, base - h, 12, h - 2, (i, j) => (i === 0 || j === 0 ? E[5] : i === 11 ? E[2] : E[4]));
+        this.r(x0, base - 2, 12, 2, PLASTIC[2]);
+        if (tall) {
+          // A freezer over a fridge, a long handle on each door.
+          this.r(x0, base - h + 10, 12, 1, E[2]);
+          this.r(x0 + 9, base - h + 3, 1, 5, E[1]);
+          this.r(x0 + 9, base - h + 13, 1, 10, E[1]);
+          // Magnets, and a child's drawing held up by one.
+          for (let k = 0; k < 3; k++) this.s(x0 + 2 + ((hash(q.seed, k, 4) * 6) | 0), base - h + 3 + ((hash(q.seed, k, 5) * 5) | 0), [0xe84a3a, 0xf8c830, 0x3a8ae0][k]);
+          if (q.seed % 3) (this.r(x0 + 3, base - h + 14, 4, 4, P.paper[5]), this.s(x0 + 4, base - h + 14, 0xe84a3a), this.r(x0 + 4, base - h + 16, 2, 1, [0x4a9a4a, 0x3a8ae0, 0xf08a30][q.seed % 3]));
+        } else {
+          // One door with rounded shoulders, a chrome pull and the maker's badge.
+          for (const cx of [x0, x0 + 11]) (this.s(cx, base - h - 6, W[0]), this.s(cx, base - h, E[2]));
+          this.r(x0 + 9, base - h + 8, 2, 5, (i) => CHROME[i ? 2 : 5]);
+          this.r(x0 + 2, base - h + 3, 4, 1, P.brass[4]);
+          this.r(x0 + 1, base - 5, 10, 1, E[2]);
+        }
+        break;
+      }
+      case "cooker": {
+        const x0 = X + 1, base = Y + PD - 3, hob = p.styles.cooker === "hob", E = hob && p.finish === 2 ? CHROME : ENAMEL, on = q.on;
+        this.box(x0, base - 6, 14, 6, 14, hob ? PLASTIC : E, E);
+        this.r(x0, base - 14, 14, 12, (i, j) => (i === 0 || j === 0 ? E[5] : i === 13 ? E[2] : E[4]));
+        this.r(x0, base - 2, 14, 2, PLASTIC[2]);
+        // The upstand behind the rings, then four rings seen from above.
+        this.r(x0, base - 23, 14, 3, (i, j) => (j === 0 ? E[5] : i % 4 === 2 && j === 1 && !hob ? PLASTIC[1] : E[3]));
+        for (const [rx, ry, lit] of [[x0 + 2, base - 19, false], [x0 + 8, base - 19, false], [x0 + 2, base - 16, on], [x0 + 8, base - 16, false]] as const)
+          for (let i = 0; i < 4; i++) (lit ? this.g.bind(this) : this.s.bind(this))(rx + i, ry, lit ? (hob ? [0xd84028, 0xff7848][i % 2] : [0x6ab0ff, 0xb8dcff][i % 2]) : hob ? PLASTIC[i === 0 || i === 3 ? 2 : 3] : PLASTIC[i % 2]);
+        // Knobs, the oven door with its window, a rail to pull it by.
+        for (let k = 0; k < 4; k++) this.s(x0 + 2 + k * 3, base - 12, hob ? PLASTIC[3] : PLASTIC[1]);
+        this.r(x0 + 2, base - 10, 10, 1, CHROME[4]);
+        this.r(x0 + 2, base - 8, 10, 5, (i, j) => (i === 0 || j === 0 ? PLASTIC[1] : i + j === 4 || i + j === 5 ? PLASTIC[4] : PLASTIC[2]));
+        if (on) {
+          // A pan on the lit ring.
+          this.r(x0 + 1, base - 19, 6, 2, (i, j) => CHROME[j === 0 ? 4 : i === 0 ? 3 : 2]);
+          this.r(x0 + 7, base - 19, 3, 1, PLASTIC[1]);
+          this.smoke.push({ x: x0 + 4, y: base - 21 });
+          this.lights.push({ x: x0 + 4, y: base - 16, c: hob ? 0xff9060 : 0x9cc4ff, rad: 16, k: 0.6, phase: q.seed % 60 });
+        }
+        break;
+      }
+      case "sink": {
+        // Fitted cupboards under a worktop: a steel sink and drainer at one end, a kettle at the other.
+        const x0 = X + 1, base = Y + PD - 3, w = PW - 2, old = p.styles.cooker !== "hob", D = old ? P.acc2 : ENAMEL, T2 = old ? ENAMEL : W;
+        this.box(x0, base - 6, w, 6, 14, T2, D);
+        this.r(x0, base - 14, w, 12, (i, j) => (j === 0 ? T2[2] : i % 10 === 0 ? D[1] : i % 10 === 1 || j === 1 ? D[5] : D[old ? 3 : 4]));
+        for (let i = 7; i < w; i += 10) this.r(x0 + i, base - 11, 1, 3, old ? CHROME[5] : CHROME[2]);
+        this.r(x0, base - 2, w, 2, PLASTIC[2]);
+        this.r(x0 + 2, base - 19, 14, 5, (i, j) => (j === 0 || i === 0 ? CHROME[5] : i > 8 ? (i % 2 ? CHROME[3] : CHROME[4]) : j === 4 || i === 8 ? CHROME[4] : CHROME[1]));
+        this.r(x0 + 4, base - 17, 5, 1, 0x6a98b8);
+        // The tap: up from the back edge and over the bowl.
+        this.r(x0 + 6, base - 24, 1, 5, CHROME[4]);
+        this.r(x0 + 6, base - 25, 4, 1, CHROME[5]);
+        this.s(x0 + 9, base - 24, CHROME[3]);
+        this.r(x0 + 4, base - 20, 2, 1, old ? 0xc04838 : CHROME[3]);
+        this.r(x0 + 8, base - 20, 2, 1, old ? 0x3868b0 : CHROME[3]);
+        const kx = x0 + w - 9;
+        if (p.era && counterTopFor(p.era) === "rice-cooker") {
+          // A rice cooker: a white drum, a lid with a knob, its light on.
+          this.r(kx, base - 21, 7, 6, (i, j) => (j === 0 ? ENAMEL[5] : i === 0 ? ENAMEL[5] : i === 6 || j === 5 ? ENAMEL[1] : ENAMEL[4]));
+          this.r(kx + 1, base - 22, 5, 1, ENAMEL[3]);
+          this.s(kx + 3, base - 23, PLASTIC[1]);
+          this.g(kx + 3, base - 18, 0xff8a30);
+          if (Math.floor(this.t / 3) % 2) this.smoke.push({ x: kx + 3, y: base - 24 });
+        } else {
+          this.vase(kx + 3, base - 16, 6, (t) => 2.2 + t * 1.2, old ? CHROME : ENAMEL, false);
+          this.r(kx + 6, base - 21, 2, 1, PLASTIC[2]);
+          this.s(kx - 1, base - 20, old ? CHROME[4] : ENAMEL[3]);
+          this.r(kx + 2, base - 23, 3, 1, PLASTIC[1]);
+        }
         break;
       }
       case "clock": {
@@ -3566,6 +3788,12 @@ export class PixelRoom {
           this.s(x0 + w + 1, top + h + 2, W[4]);
           break;
         }
+        // A modern household pins up what its place and year printed; the better off keep more paintings.
+        const art = style === "painting" && !p.program && p.era && p.era.year >= 1946 && hash(q.seed, 7, 3) >= (fin === 2 ? 0.5 : 0.2) ? wallArtFor(p.era) : [];
+        if (art.length) {
+          paintPoster((x, y, c) => this.s(x, y, c), art[Math.floor(hash(q.seed, 3, 7) * art.length)], X + 8, oy - 43);
+          break;
+        }
         const x0 = X + 1, top = oy - 40, w = 14, h = 12, F = fin === 2 || style === "miniature" ? P.brass : W;
         const portrait = hash(q.seed, 5, 1) < 0.35;
         for (let j = 0; j < h; j++)
@@ -3601,9 +3829,15 @@ export class PixelRoom {
           this.s(cx + 9, base - 1, P.iron[1]);
           break;
         }
-        if (p.styles.lamp === "electric") {
-          this.sprite("floorlamp", cx - 5, base - 21);
-          if (q.on) this.lights.push({ x: cx, y: base - 18, c: 0xffd890, rad: 50, k: 1.2, phase: 0 });
+        if (p.styles.lamp) {
+          const modern = p.styles.lamp === "modern";
+          this.sprite(modern ? "floorlamp-modern" : "floorlamp", cx - 5, base - 21);
+          if (q.on) {
+            // The shade itself shines.
+            for (let j = 0; j < (modern ? 7 : 4); j++)
+              for (let i = modern ? -3 : -3 + (j < 2 ? 1 : 0); i <= (modern ? 3 : 3 - (j < 2 ? 1 : 0)); i++) this.g(cx + i, base - 20 + j, j === 0 || Math.abs(i) === 3 ? 0xffe6a8 : 0xfff6d8);
+            this.lights.push({ x: cx, y: base - 16, c: modern ? 0xffe8c0 : 0xffd890, rad: modern ? 110 : 70, k: modern ? 1.35 : 1.25, phase: -1 });
+          }
           break;
         }
         this.sprite("candlestand", cx - 4, base - 21);
@@ -4027,11 +4261,45 @@ export class PixelRoom {
           s: this.s.bind(this), g: this.g.bind(this), r: this.r.bind(this),
           lights: this.lights, fires: this.fires, flames: this.flames, smoke: this.smoke, notes: this.notes, birds: this.birds, t: this.t,
         }, q.item, X, Y, PW, PD, q.seed, q.on)) break;
-        this.fixture(p.styles.stock ?? "general", X, Y + PD - 2, PW, q.seed, p.styles.fixture);
+        if (p.styles.fixture === "press") this.machine("press", X, Y + PD - 2, PW, q.seed);
+        else this.fixture(p.styles.stock ?? "general", X, Y + PD - 2, PW, q.seed, p.styles.fixture);
         break;
       case "machine":
         this.machine(p.styles.machine ?? "loom", X, Y + PD - 2, PW, q.seed);
         break;
+      case "mainframe": {
+        const base = Y + PD - 2, top = base - 40, tick = Math.floor(this.t * 6);
+        if (p.styles.mainframe !== "tape") { this.desk(p.styles.mainframe!, X, base, PW, q.seed); break; }
+        // Tape drive, processor and operator's console in a row: reels turn, lamps count.
+        const cab = (x: number, w: number, c: number) => this.r(x, top, w, 40, (i, j) => (j === 0 ? mix(c, 0xffffff, 0.35) : i === 0 ? mix(c, 0xffffff, 0.15) : i === w - 1 || j === 39 ? mix(c, 0x000000, 0.35) : j > 35 ? mix(c, 0x000000, 0.2) : c));
+        for (const dx of [0, 21]) {
+          cab(X + 1 + dx, 20, 0x5a7a9a);
+          this.r(X + 4 + dx, top + 3, 14, 20, (i, j) => (i === 0 || j === 0 ? 0x1a2028 : 0x2a3440));
+          for (const [k, cy] of [[0, top + 8], [1, top + 18]] as const) {
+            const cx = X + 11 + dx, spin = (tick + k * 2 + dx) % 4;
+            this.disc(cx, cy, 4, [0, 0x5a3a24, 0x7a4e30, 0x8a5a3a, 0x9a6a46, 0xb07e56]);
+            this.disc(cx, cy, 2, [0, 0xa8a498, 0xc0bcb0, 0xd8d4c8, 0xe4e0d4, 0xf0ecdc]);
+            const [sx, sy] = [[0, -3], [3, 0], [0, 3], [-3, 0]][spin];
+            this.s(cx + sx, cy + sy, 0xf0ecdc);
+            this.s(cx - sx, cy - sy, 0xf0ecdc);
+          }
+          this.r(X + 4 + dx, top + 26, 14, 3, (i) => (i % 3 === 0 ? 0xc8c4b8 : 0x3a4450));
+        }
+        cab(X + 43, 20, 0xc8402a);
+        this.r(X + 45, top + 3, 16, 12, 0x1a1c20);
+        for (let j = 0; j < 5; j++)
+          for (let i = 0; i < 7; i++) {
+            const lit = hash(i + tick * 3, j + (tick >> 1), q.seed) > 0.55;
+            if (lit) this.g(X + 46 + i * 2, top + 4 + j * 2, j === 0 ? 0xff5a3a : 0xffc850);
+            else this.s(X + 46 + i * 2, top + 4 + j * 2, 0x5a3a1a);
+          }
+        // The console desk: switches, and fan-fold paper coming out of the printer.
+        this.r(X + 45, top + 18, 16, 3, (i, j) => (j === 0 ? 0xe4e0d4 : i % 2 ? 0x3a3a40 : 0xc8c4b8));
+        this.r(X + 47, top + 23, 12, 9, (_i, j) => (j % 4 < 2 ? 0xf4f2e8 : 0xd4e8d0));
+        this.r(X + 46, top + 22, 14, 1, 0x2a2a30);
+        this.lights.push({ x: X + 53, y: top + 8, c: 0xffb050, rad: 26, k: 0.5, phase: q.seed % 100 });
+        break;
+      }
       case "furnace": {
         // A cupola: a brick shaft banded with iron, the tap glowing, the runner below.
         const cx = X + (PW >> 1), base = Y + PD - 2;
@@ -4312,13 +4580,20 @@ export class PixelRoom {
       case "grain":
         for (let k = 0; k < 14; k++) this.s(ox + hash(k, 0, q.seed) * 8, oy + hash(k, 1, q.seed) * 4 + (k % 3), P.straw[k % 3 ? 4 : 5]);
         break;
-      case "bowl":
-        this.r(ox, oy + 1, 6, 2, (i, j) => (j === 0 ? P.clay[4] : P.clay[i === 0 ? 3 : 2]));
-        this.r(ox + 1, oy, 4, 1, P.clay[1]);
+      case "bowl": {
+        const B = this.p.styles.lamp ? ENAMEL : P.clay;
+        this.r(ox, oy + 1, 6, 2, (i, j) => (j === 0 ? B[4] : B[i === 0 ? 3 : 2]));
+        this.r(ox + 1, oy, 4, 1, B[1]);
         this.s(ox + 2, oy, P.straw[4]);
         break;
+      }
       case "pot":
-        this.vase(ox + 2, oy + 4, 5, (t) => 2.2 - Math.abs(t - 0.4) * 1.5, P.clay);
+        if (this.p.styles.lamp) {
+          // A steel saucepan with its lid on and a black handle.
+          this.r(ox, oy + 1, 6, 4, (i, j) => (j === 0 ? CHROME[5] : i === 0 ? CHROME[4] : i === 5 || j === 3 ? CHROME[1] : CHROME[3]));
+          this.s(ox + 2, oy, PLASTIC[1]), this.s(ox + 3, oy, PLASTIC[1]);
+          this.r(ox + 6, oy + 2, 3, 1, PLASTIC[1]);
+        } else this.vase(ox + 2, oy + 4, 5, (t) => 2.2 - Math.abs(t - 0.4) * 1.5, P.clay);
         break;
       case "cloth":
         this.r(ox, oy, 7, 4, (i, j) => (j === 0 ? P.acc2[5] : j === 3 ? P.acc2[1] : i % 3 === 0 ? P.acc2[4] : P.acc2[3]));

@@ -20,13 +20,20 @@ import type { Place } from "../src/core/types";
 import { towerStyles } from "../src/content/towers";
 import { towerPlan } from "../src/world/tower";
 import { resolveCharacterContext } from "../src/content/characters/resolve";
+import { officeFor } from "../src/content/interiors/offices";
 import { createSettingSession } from "../src/runtime/session";
+import { integratedSetting } from "../src/content/geography/defaults";
 import { beliefsForActor } from "../src/content/beliefs";
 import { officeAtSanctuary } from "../src/content/characters/officiant";
 import { sanctuaryAt, religiousProfile } from "../src/content/settlements/religious";
 import type { WorldSetting } from "../src/content/geography/types";
 import { panelSetting } from "../scripts/review/panel";
 import { shopKinds } from "../src/content/interiors/shops";
+import { DESK_ROUNDS, DESK_TASK_NAMES, MORSE, cardHoles, deskAside, deskMachine, deskRounds, deskTaskFor, trayOf, typedRight, usesComputer, weaveDesign, type DeskTask, type DeskWorld } from "../src/content/desk-work";
+import { MACHINE_SITES, computerCommand, computerJobs, computerModel, type ComputerSite, type ComputerWorld } from "../src/content/computers";
+import { tvInColour, tvShowAt } from "../src/content/interiors/television";
+import { WALL_ART, wallArtFor } from "../src/content/interiors/wall-art";
+import { posterIds } from "../src/render/interiors/posters";
 import { SECRET_BACKROOMS, pickBackroom, pickHouseholdQuirk } from "../src/content/interiors/backrooms";
 import { INSTRUMENTS, instrumentForProp } from "../src/audio/instruments";
 import { synthesize } from "../src/audio/synth";
@@ -175,12 +182,39 @@ describe("interior profiles", () => {
     }
   });
 
+  it("puts the region's programmes and posters in a modern home", () => {
+    const tokyo = { lon: 139.7, lat: 35.7, year: 1985 }, mumbai = { lon: 72.9, lat: 19.1, year: 1975 };
+    const on = (site: typeof tokyo) => Array.from({ length: 48 }, (_, i) => tvShowAt(site, 6 + i / 2).id);
+    expect(on(tokyo)).toContain("anime-robot");
+    expect(on(mumbai)).toContain("film-song");
+    expect(tvShowAt(mumbai, 3).id).toBe("test-card");
+    expect(tvInColour(mumbai)).toBe(false);
+    expect(tvInColour(tokyo)).toBe(true);
+    for (const a of WALL_ART) expect(posterIds, a.id).toContain(a.id);
+    expect(wallArtFor(tokyo)).toContain("robot");
+    expect(wallArtFor(mumbai)).not.toContain("robot");
+  });
+
   it("picks a dwelling that belongs to the place and date", () => {
     expect(interiorProfileFor({ lon: 135.8, lat: 35, year: 1700, settlement: "city" }).id).toBe("japanese-minka");
     expect(interiorProfileFor({ lon: 0.5, lat: 49, year: 1350, settlement: "village" }).id).toBe("medieval-cottage");
     expect(interiorProfileFor({ lon: 32.8, lat: 37.7, year: -7000 }).id).toBe("catalhoyuk-house");
     expect(interiorProfileFor({ lon: 106, lat: 47, year: 1600, camp: true }).id).toBe("mongol-ger");
     expect(interiorProfileFor({ lon: -90, lat: 41, year: 1935, settlement: "village" }).id).toBe("farmhouse-1930s");
+    expect(interiorProfileFor({ lon: -90, lat: 41, year: 1962, settlement: "village" }).id).toBe("postwar-home");
+    expect(interiorProfileFor({ lon: 113, lat: 22.6, year: 2010, settlement: "village" }).id).toBe("contemporary-home");
+    // A home after 1945 has electric light and a kitchen of its year, and so does an older regional house lived in now.
+    const kinds = (id: string, year: number) => {
+      const b = planBuilding(interiorProfiles.find((p) => p.id === id)!, { seed: 7, status: 2, colorway: 0, w: 11, d: 8, shape: "rect", trade: "household", hour: 20, site: { lon: 0, lat: 40, year, settlement: "city" } });
+      return { kinds: new Set(b.props.map((q) => q.kind)), lamp: b.plan.rooms[0].styles.lamp };
+    };
+    const now = kinds("contemporary-home", 2010);
+    for (const k of ["tv", "fridge", "cooker", "sink", "lamp"] as const) expect(now.kinds.has(k), k).toBe(true);
+    expect(now.lamp).toBe("modern");
+    const dar = kinds("maghrebi-dar", 2010);
+    expect(dar.kinds.has("tv") && dar.kinds.has("fridge")).toBe(true);
+    expect(kinds("farmhouse-1930s", 1935).kinds.has("icebox")).toBe(true);
+    expect(kinds("farmhouse-1930s", 1970).kinds.has("icebox")).toBe(false);
     expect(interiorProfileFor({ lon: -0.1, lat: 51.5, year: 1700, settlement: "city", use: "venue.alehouse" }).id).toBe("english-tavern");
     expect(interiorProfileFor({ lon: -0.1, lat: 51.5, year: 1700, settlement: "city", use: "venue.town-hall" }).id).not.toBe("english-tavern");
     expect(interiorProfileFor({ lon: 135.8, lat: 35, year: 1700, settlement: "city", use: "venue.alehouse" }).id).toBe("japanese-minka");
@@ -718,6 +752,103 @@ describe("interior profiles", () => {
     expect(kept).toBeGreaterThan(shops.length / 2);
   });
 
+  it("gives each date its computer, in the office and at home", () => {
+    const at = (year: number, lon = -74, lat = 40.7) => ({ lon, lat, year });
+    expect(computerModel("mainframe", at(1968)).shell).toBe("console");
+    expect(computerModel("office", at(1976)).shell).toBe("tty");
+    expect(computerModel("home", at(1982)).shell).toBe("basic");
+    expect(computerModel("home", at(1989)).shell).toBe("dos");
+    expect(computerModel("home", at(1998)).dialup).toBe(true);
+    expect(computerModel("home", at(2010)).look).toBe("gloss");
+    expect(computerModel("home", at(1985, 37.6, 55.7)).shell).toBe("basic");
+
+    const w: ComputerWorld = { seed: "t", day: 2, year: 1982, place: "Leeds", user: "Ann", time: "09:00", people: ["Bo"], asks: [{ from: "Bo", what: "bring the ledger" }], news: ["The mill is closing."], forecast: ["Today: Rain, 9°"] };
+    const basic = computerModel("home", at(1982)), dos = computerModel("home", at(1989)), tty = computerModel("office", at(1976));
+    expect(computerCommand(basic, w, "PRINT (2+3)*4").out[0].trim()).toBe("20");
+    expect(computerCommand(basic, w, 'LOAD "WORM"').loaded).toBe("worm");
+    expect(computerCommand(basic, w, "RUN", { loaded: "worm" }).game).toBe("worm");
+    expect(computerCommand(basic, w, "hello").out[0]).toBe("?SYNTAX ERROR");
+    expect(computerCommand(dos, w, "type todo.txt").out.join(" ")).toContain("bring the ledger");
+    expect(computerCommand(dos, w, "dir").out.join(" ")).toContain("LETTER");
+    expect(computerCommand(tty, w, "news").out[0]).toContain("mill");
+    expect(computerCommand(tty, w, "logout").off).toBe(true);
+    expect(computerJobs(w).find((j) => j.deck === "PAYROLL")!.lines.join(" ")).toContain("ANN");
+
+    expect([["typewriter", 1880, "caps"], ["typewriter", 1925, "manual"], ["typewriter", 1975, "correcting"], ["adding", 1820, "book"], ["adding", 1860, "crank"], ["adding", 1930, "tape"],
+      ["telegraph", 1860, "key"], ["telegraph", 1940, "teleprinter"], ["switchboard", 1930, "cord"], ["press", 1840, "case"], ["press", 1900, "lino"], ["press", 1995, "mono"], ["office", 1990, "mono"]]
+      .filter(([site, year, look]) => computerModel(site as ComputerSite, at(year as number)).look !== look)).toEqual([]);
+    expect(computerModel("office", at(2022)).apps).toContain("call");
+
+    const office = (year: number) => buildInterior({ id: `t-office-${year}`, name: "Offices", access: "public", claim: "landscape", landUse: "downtown" } as Place, { lon: -74, lat: 40.7, year, settlement: "city" }, {});
+    expect(office(1970).furniture.some((f) => f.def === "room-mainframe")).toBe(true);
+    expect(office(1935).furniture.some((f) => f.def === "room-mainframe" || f.def === "room-terminal")).toBe(false);
+    expect(office(1990).furniture.filter((f) => f.def === "room-terminal").length).toBeGreaterThanOrEqual(6);
+    const has = (year: number, def: string) => office(year).furniture.some((f) => f.def === def);
+    expect([has(1925, "room-typewriter"), has(1925, "room-switchboard"), has(1870, "room-ledger-desk"), has(1870, "room-telegraph"), has(1830, "room-telegraph")]).toEqual([true, true, true, true, false]);
+    const works = buildInterior({ id: "t-print", name: "Printing works", access: "public", claim: "landscape", landUse: "industrial" } as Place, { lon: -0.1, lat: 51.5, year: 1860, settlement: "city" }, {});
+    expect(works.furniture.some((f) => f.def === "room-type-case")).toBe(true);
+    for (const def of Object.keys(MACHINE_SITES)) expect(propDefs[def]?.act?.room, def).toBe("computer");
+    expect([computerModel("telegraph", at(1855, -0.1, 51.5)).look, computerModel("telegraph", at(1855)).look, computerModel("telegraph", at(1880, -0.1, 51.5)).look]).toEqual(["needle", "key", "key"]);
+    expect([computerModel("typewriter", at(1935, 139.7, 35.7)).look, computerModel("typewriter", at(1900, 139.7, 35.7)).look, computerModel("typewriter", at(1930)).look]).toEqual(["tray", "manual", "manual"]);
+    expect([computerModel("keypunch", at(1965)).shell, computerModel("loom", at(1780)).look, computerModel("loom", at(1850)).look]).toEqual(["keypunch", "draw", "cards"]);
+    const named = (name: string, year: number) => buildInterior({ id: `t-${name}-${year}`, name, access: "public", claim: "landscape", landUse: "downtown" } as Place, { lon: -0.1, lat: 51.5, year, settlement: "city" }, {}).furniture.map((f) => f.def);
+    expect(named("Telegraph office", 1890).filter((d) => d === "room-telegraph").length).toBeGreaterThanOrEqual(3);
+    expect(named("Telephone exchange", 1935).filter((d) => d === "room-switchboard").length).toBeGreaterThanOrEqual(3);
+    expect(named("Newspaper office", 1925)).toEqual(expect.arrayContaining(["room-typewriter", "room-telegraph"]));
+    const shed = buildInterior({ id: "t-shed", name: "Weaving shed", access: "public", claim: "landscape", landUse: "industrial" } as Place, { lon: -0.1, lat: 51.5, year: 1880, settlement: "city" }, {});
+    expect(shed.furniture.some((f) => f.def === "room-power-loom")).toBe(true);
+    const home = buildInterior({ id: "t-home-2010", name: "House", access: "public", claim: "landscape" } as Place, { lon: -74, lat: 40.7, year: 2010, settlement: "city" }, {});
+    expect(home.furniture.some((f) => f.def === "room-computer")).toBe(true);
+  });
+
+  it("starts an office worker at the desk with the day's work on the screen", () => {
+    const w: DeskWorld = { seed: "t", day: 1, year: 2010, place: "Leeds", user: "Ann", people: ["Bo", "Cy", "Di"] };
+    for (const task of Object.keys(DESK_TASK_NAMES) as DeskTask[]) for (const stage of [0, 1, 2]) {
+      const rounds = deskRounds(task, w, stage);
+      expect(rounds).toHaveLength(DESK_ROUNDS);
+      expect(deskRounds(task, w, stage)).toEqual(rounds);
+      for (const r of rounds) {
+        if (r.pick === "type") expect(String(r.answer).length, task).toBeGreaterThan(0);
+        else expect((r.pick === "line" ? r.lines : r.choices!)[r.answer as number], `${task} ${r.heading}`).toBeTruthy();
+      }
+    }
+    expect(typedRight("  dear  sir. ", "Dear sir")).toBe(true);
+    for (const r of deskRounds("exchange", w, 0)) expect(r.lamp).not.toBe(r.answer);
+    expect(deskRounds("morse", w, 0).every((r) => [...String(r.answer)].every((c) => MORSE[c]))).toBe(true);
+    expect([1850, 1925, 1925, 1880, 1935, 1860, 2010].map((y, i) => deskMachine(["clerk", "typist", "bookkeeper", "telegraphist", "telephone-operator", "printer", "typist"][i], y)))
+      .toEqual(["adding", "typewriter", "adding", "telegraph", "switchboard", "press", "office"]);
+    expect(deskTaskFor("data-analyst", 2010)).toBe("sheet");
+    expect([deskMachine("data-entry-clerk", 1965), deskTaskFor("data-entry-clerk", 1965), deskMachine("data-entry-clerk", 1990), deskMachine("power-loom-weaver", 1880), deskTaskFor("mill-worker", 1880)])
+      .toEqual(["keypunch", "punch", "office", "loom", "weave"]);
+    expect([cardHoles("7"), cardHoles("A"), cardHoles("R"), cardHoles("Z"), cardHoles(" ")]).toEqual([[9], [0, 3], [1, 11], [2, 11], []]);
+    for (const script of ["ja", "hant", "hans"] as const) for (const r of deskRounds("typing", { ...w, script }, 0)) expect([...String(r.answer)].every((c) => trayOf(script).includes(c)), `${script} ${r.answer}`).toBe(true);
+    for (const r of deskRounds("typing", { ...w, script: "cyrillic" }, 0)) expect(String(r.answer)).toMatch(/^[А-Яа-я ]+$/);
+    expect(deskRounds("weave", w, 0).map((r) => r.answer)).toEqual(weaveDesign(w, 0));
+    const asides = Array.from({ length: 60 }, (_, n) => deskAside(w, 0, n)).filter(Boolean);
+    expect(asides.length).toBeGreaterThan(5);
+    expect(asides.length).toBeLessThan(35);
+    expect(asides.every((a) => w.people.some((p) => a!.startsWith(p)))).toBe(true);
+    expect(deskRounds("sheet", { ...w, year: 1985 }, 0)[0].choices![0]).toMatch(/^@/);
+    expect(usesComputer("bookkeeper", 1970)).toBe(false);
+    expect(usesComputer("computer-operator", 1970)).toBe(true);
+
+    const e = createSettingSession(integratedSetting({ ...panelSetting("london", 1988), role: "Bookkeeper" }), "a"), s = e.state;
+    expect(s.computer).toBe("office");
+    expect(s.clock).toBe(9 * 3600);
+    expect(e.interiorOf(s.player.pos.space)!.furniture.some((f) => f.def === "room-terminal")).toBe(true);
+    expect(e.deskJob()).toMatchObject({ stage: 0, task: "triage" });
+    e.execute({ type: "deskwork", right: 6, of: 6 });
+    expect(s.clock).toBeGreaterThan(9 * 3600);
+    expect(s.economy!.work).toMatchObject({ stage: 1, quality: 1 });
+    expect(e.deskJob()!.task).toBe("ledger");
+    expect(e.world.places.some((p) => p.owner === "player" && p.shopKind)).toBe(false);
+
+    for (let n = 1; n <= 8; n++) {
+      const floor = buildInterior({ id: `t-tower@${n}`, name: "Offices", access: "public", claim: "landscape", landUse: "downtown" } as Place, { lon: -74, lat: 40.7, year: 2010, settlement: "city" }, {});
+      expect(floor.furniture.some((f) => f.def === "room-terminal"), `floor ${n}`).toBe(true);
+    }
+  });
+
   it("fills a works with rows of its machines, named or drawn by date", () => {
     const works = [["Sawtooth weaving shed", 1900, "loom"], ["Works", 1760, "moulds"], ["Iron foundry", 1880, "moulds"], ["Works", 1900, undefined]] as const;
     for (const [name, year, machine] of works)
@@ -1116,7 +1247,10 @@ describe("towers", () => {
       expect(tower.floors[0].kind).toBe("lobby");
       expect(tower.floors[n - 1].kind, style.id).toMatch(/suite|lounge/);
       for (const f of tower.floors) {
-        expect(style.rooms[f.kind] ?? style.lobby, `${style.id} ${f.kind}`).toBe(f.profile);
+        const built = style.rooms[f.kind] ?? style.lobby, year = officeFor("Offices", s.year)!;
+        // From 1960 an office floor has the year's desks, whatever the tower was built with.
+        if (f.kind === "offices" && s.year >= 1960 && !built.id.startsWith(year.id)) expect(f.profile).toMatchObject({ id: year.id, door: "lift", colorways: built.colorways });
+        else expect(built, `${style.id} ${f.kind}`).toBe(f.profile);
         expect(f.staff.length, f.name).toBeGreaterThan(0);
         for (const w of f.staff) expect(here.has(w.work), `${prompt}: ${w.work}`).toBe(true);
         expect(f.name, f.tenant).not.toMatch(/[{}[\]]/);

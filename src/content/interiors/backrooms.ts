@@ -484,6 +484,8 @@ export function pickHouseholdQuirk(
       fixtures: [{ item: "quirk:birdcage", w: 1, d: 1 }],
     });
   }
+  if (year >= 1955 && chair) pool.push({ id: "aquarium", clutter: ["books", "shoes"], fixtures: [{ item: "quirk:fishtank", w: 1, d: 1 }] });
+  if (year >= 1950) pool.push({ id: "breezy", clutter: ["shoes", "flowers"], fixtures: [{ item: "quirk:fan", w: 1, d: 1 }] });
   if (year >= 1100) {
     pool.push({
       id: "games",

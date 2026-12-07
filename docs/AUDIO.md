@@ -83,6 +83,13 @@ cast (`birdCast`) follows climate, woodland, town and coast. A dawn chorus is
 more birds singing more often. Insects are loops: chirping crickets on a warm
 night, a tree-cricket trill on a hot one, cicadas in the heat of the day.
 
+The machines of the computer panel (typewriter keys, bell and carriage, the
+telegraph sounder and needle, a jack going into a switchboard, type and
+Linotype matrices, the hand press, adding machines, the card punch, the loom)
+are `machineSound` in `sfx.ts`, played from `src/ui/devices/machines.tsx`.
+They were written from descriptions of the machines and have not been judged
+by ear.
+
 The interface has its own quiet sounds (`interfaceClick` in `sfx.ts`, played
 by `GameAudio.interfaceSound`). `App.tsx` picks one per panel as it opens: a
 rising pair of notes for a conversation, a purse settling on the counter for a

@@ -88,7 +88,7 @@ export type PropAct = {
   /** On/off labels `[whenOff, whenOn]` for toggleable props (lamps, radios, braziers). */
   toggle?: readonly [string, string];
   /** Specialised indoor prop behaviour handled by `core/room-props.ts`. */
-  room?: "radio" | "light" | "fire" | "window" | "wheel" | "bed" | "shrine" | "map" | "clock" | "book" | "desk" | "drink" | "cat" | "birdcage" | "terrarium" | "instrument";
+  room?: "radio" | "light" | "fire" | "window" | "wheel" | "bed" | "shrine" | "map" | "clock" | "book" | "desk" | "drink" | "cat" | "birdcage" | "terrarium" | "instrument" | "computer";
   /** Told when done. Left out, the thing's own description is told: a sign says what is written on it. */
   text?: string;
   minutes?: number;

@@ -10,7 +10,8 @@ import { beliefsForActor } from "../../content/beliefs";
 import { sanctuaryAt } from "../../content/settlements/religious";
 import { communityForWork, officeAtSanctuary } from "../../content/characters/officiant";
 import { livelihoodById } from "../../content/characters/livelihoods";
-import { officeFor } from "../../content/interiors/offices";
+import { DESK_JOBS, isDeskJob } from "../../content/characters/city-work";
+import { OFFICE_NAME, officeFor } from "../../content/interiors/offices";
 import { worksitesFor } from "../../content/settlements/worksites";
 import type { SettlementPlan, WorkSite } from "./types";
 import { floorName, floorSpace, towerPlan } from "../tower";
@@ -64,14 +65,14 @@ export function workplacesIn(
     const tower = seed && pack.setting ? towerPlan(p, seed, pack.setting) : undefined;
     // Flats keep a cleaner, not a staff to hire.
     for (const f of tower?.floors ?? []) if (f.staff.length && f.stay !== "home")
-      add(floorSpace(p.id, f.n), f.kind === "bank" ? "bank" : "administration", f.n ? `${f.name}, ${floorName(f.n)}` : p.name, p.entrance, 2,
-        [...new Set(f.staff.filter((w) => !w.night).map((w) => w.work))]);
+      add(floorSpace(p.id, f.n), f.kind === "bank" ? "bank" : "administration", f.n ? `${f.name}, ${floorName(f.n)}` : p.name, p.entrance, f.kind === "offices" ? 6 : 2,
+        [...new Set([...f.staff.filter((w) => !w.night).map((w) => w.work), ...(f.kind === "offices" ? DESK_JOBS : [])])]);
     const office = !tower && officeFor(p.name, pack.year);
     if (office) {
       if (office.id === "banking-hall")
         add(p.id, "bank", p.name, p.entrance, 4);
-      else if (p.name.startsWith("Offices"))
-        add(p.id, "administration", p.name, p.entrance, 6);
+      else if (OFFICE_NAME.test(p.name))
+        add(p.id, "administration", p.name, p.entrance, Math.max(6, Math.min(24, Math.floor((p.w * p.h) / 8))));
     }
     if (
       p.claim.startsWith("civic-") &&
@@ -135,9 +136,14 @@ function availableWork(plan: SettlementPlan, id: string) {
     (!o.owner || id === o.owner || id.startsWith(`${o.owner}-member-`)) &&
     (occupied.get(o.id)?.get(o.kind) ?? 0) < o.capacity,
   );
-  return (kind: Institution, role?: string) => vacancies.filter((o) =>
-    o.kind === kind && (!o.roles || !role || o.roles.includes(role)),
-  );
+  // Asked once for every trade a person might hold, and every office floor takes every desk trade.
+  const asked = new Map<string, WorkplaceOffer[]>();
+  return (kind: Institution, role?: string) => {
+    const key = `${kind}|${role ?? ""}`;
+    let open = asked.get(key);
+    if (!open) asked.set(key, open = vacancies.filter((o) => o.kind === kind && (!o.roles || !role || o.roles.includes(role))));
+    return open;
+  };
 }
 
 /** Whoever keeps a shop or workshop of their own works in it; no other place has to take them on. */
@@ -246,9 +252,18 @@ export function assignLocalWork(
   }
   const owns = (id: string) => plan.plots.some(p => p.id === id && p.owner === actor.id) ||
     plan.places.some(p => p.id === id && p.owner === actor.id);
-  const options = available(kind, kit!.id).sort(
+  // A desk job takes a desk in an office before a place at the town hall.
+  // A plain office block is furnished for its year; a tower floor keeps its tenant's rooms.
+  // The wire, the exchange, the paper and the weaving shed take their own trades first.
+  const own = ({ telegraphist: /^Telegraph office/, "telephone-operator": /^Telephone exchange/, "sub-editor": /^Newspaper office/, "power-loom-weaver": /weaving shed/i, "mill-worker": /weaving shed/i } as Record<string, RegExp>)[kit!.id];
+  const desk = isDeskJob(kit!.id), office = (o: WorkplaceOffer) => own?.test(o.label) ? -1 : OFFICE_NAME.test(o.label) ? 0 : o.id.includes("@") ? 1 : 2;
+  const open = available(kind, kit!.id);
+  // The player's job is the one they asked for: a full office still finds them a desk.
+  const options = (open.length || actor.id !== "player" ? [...open]
+    : (plan.employment ?? []).filter((o) => o.kind === kind && !o.owner && (!o.roles || o.roles.includes(kit!.id)))).sort(
     (a, b) =>
       Number(!owns(a.id)) - Number(!owns(b.id)) ||
+      (desk || own ? office(a) - office(b) : 0) ||
       Math.hypot(a.pos.x - site.home.x, a.pos.y - site.home.y) -
         Math.hypot(b.pos.x - site.home.x, b.pos.y - site.home.y) ||
       a.id.localeCompare(b.id),

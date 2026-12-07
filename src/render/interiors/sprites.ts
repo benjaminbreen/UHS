@@ -868,9 +868,48 @@ SPRITES.floorlamp = [
   "..uMMMMmu..",
   "..uuuuuuu..",
 ];
+// A floor lamp of the later twentieth century: a drum shade on a thin steel stem.
+SPRITES["floorlamp-modern"] = [
+  "..jkkkkkj..",
+  ".klllllllk.",
+  ".kllllllkj.",
+  ".kllllllkj.",
+  ".kllllllkj.",
+  ".kllllllkj.",
+  ".jkkkkkkjj.",
+  "..jjjjjjj..",
+  ...Array<string>(13).fill(".....N....."),
+  "....LNL....",
+  "..LNRRRNL..",
+  "...LLLLL...",
+];
+// A low square-armed seat on short wooden legs: back cushions, seat cushions, no skirt.
+const modernSeat = (w: number, cushions: number) => Array.from({ length: 24 }, (_, j) => Array.from({ length: w }, (_, i) => {
+  const arm = i < 5 || i >= w - 5, edge = i === 0 || i === w - 1, cw = (w - 10) / cushions, ci = (i - 5) % cw, seam = !arm && (ci < 0.5 || ci >= cw - 1);
+  if (j < 5 || j === 23) return ".";
+  if (j >= 21) return (i >= 3 && i <= 4) || (i >= w - 5 && i <= w - 4) ? (j === 21 ? "e" : "w") : ".";
+  if (j === 20) return "#";
+  if (arm) return j < 9 ? "." : j === 9 ? (edge ? "." : "#") : edge ? "#" : j === 10 ? "g" : i === 4 || i === w - 5 ? "d" : j > 17 ? "s" : "f";
+  if (j === 5) return "#";
+  if (j < 12) return seam ? "d" : j === 6 || ci < 1.5 ? "g" : j === 11 ? "s" : "f";
+  if (j < 16) return seam ? "d" : j === 12 ? "h" : "g";
+  if (j < 18) return seam ? "s" : j === 16 ? "f" : "d";
+  return j === 18 ? "s" : "a";
+}).join(""));
+SPRITES["sofa-modern"] = modernSeat(48, 2);
+SPRITES["armchair-modern"] = modernSeat(20, 1);
 SPRITES["plate-pewter"] = recolor(SPRITES.plate, { K: "R", f: "N", p: "L" });
 // Outlined in dark wood, so they keep their shape on a table top of the same brown.
-for (const name of ["plate", "plate-pewter", "jug", "mug", "bowl", "loaf", "candlestick"]) SPRITES[name] = outlined(SPRITES[name], "q");
+// A modern kitchen's shelf and table: a mug, a tin, a cereal box, a jar, a bottle, a bowl of fruit.
+Object.assign(SPRITES, {
+  mugm: ["nnnn.", "bvvcx", "bvvcx", "bvvc.", "cccc."],
+  can: ["RRRR", "BCCB", "KKKo", "BCCB", "BCCB", "NLLL"],
+  cereal: ["hhhhg", "hggfd", "hKKfd", "hKofd", "hggfd", "hggfd", "hggfd", "ddddd"],
+  jarm: ["BCCB", "ZEZY", "AQQA", "AQQA", "AQQA", "ZZZY"],
+  bottlem: [".Z.", ".Z.", "ZEZ", "A*Q", "AQQ", "AQQ", "AQQ", "ZZY"],
+  fruitbowl: ["..BC.GH..", ".BCCBGGH.", "lllkkkkkj", ".lkkkkkj.", "..kkkkj..", "..jjjjj.."],
+});
+for (const name of ["plate", "plate-pewter", "jug", "mug", "bowl", "loaf", "candlestick", "mugm", "can", "cereal", "jarm", "bottlem", "fruitbowl"]) SPRITES[name] = outlined(SPRITES[name], "q");
 
 // A fireplace of dressed stone under a timber mantel: coursed blocks each lit along its top and left, the jambs
 // standing a step proud of the breast, an arched mouth ringed with voussoirs and a keystone, a slab at its foot.

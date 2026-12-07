@@ -7,8 +7,12 @@ const made = new Map<string, InteriorProfile>();
 /** A room on an upper floor of a tower, reached by the lift, not from the street. */
 export const withLift = (p: InteriorProfile): InteriorProfile => ({ ...p, door: "lift", furnish: ["elevator", ...p.furnish] });
 
+/** The buildings that are offices by name, whoever's they are. */
+export const OFFICE_NAME = /^(Offices|Telegraph office|Telephone exchange|Newspaper office)/;
 export function officeFor(name: string, year: number): InteriorProfile | undefined {
-  const kind = /^Bank/.test(name) ? "bank" : /^Department store/.test(name) ? "store" : /^Offices/.test(name) ? (year < 1900 ? "counting" : year < 1980 ? "typing" : "open") : undefined;
+  const desk = year < 1900 ? "desk-high" : year < 1980 ? "typewriter" : "terminal";
+  const kind = /^Bank/.test(name) ? "bank" : /^Department store/.test(name) ? "store" : /^Telegraph office/.test(name) ? "telegraph" : /^Telephone exchange/.test(name) ? "exchange"
+    : /^Newspaper office/.test(name) ? `news-${desk}` : /^Offices/.test(name) ? (year < 1850 ? "counting" : year < 1900 ? "wire" : year < 1960 ? "typing" : year < 1980 ? "data" : "open") : undefined;
   if (!kind) return;
   const known = made.get(kind);
   if (known) return known;
@@ -50,8 +54,18 @@ export function officeFor(name: string, year: number): InteriorProfile | undefin
   const profile: InteriorProfile =
     kind === "counting"
       ? desks("desk-high", "Counting house", 1700, 1900, "A merchant's or a lawyer's office before the typewriter: clerks on tall stools at sloping desks along the windows, the ledgers and letter-books copied out by hand, as in Scrooge and Marley's and in the City's counting houses.", "plank", "plaster")
+      : kind === "telegraph"
+        ? desks("telegraph", "Telegraph office", 1850, 1965, "A telegraph office: instruments in rows on long tables, an operator at each sending and taking down messages, and a counter where the public hand in their forms and pay by the word.", "plank", "plaster")
+      : kind === "exchange"
+        ? desks("switchboard", "Telephone exchange", 1885, 1975, "A manual telephone exchange: a long row of cord boards, an operator seated at each answering the lamps and joining lines by hand, a supervisor walking behind them.", "linoleum", "plaster")
+      : kind.startsWith("news")
+        ? { ...desks(desk, "Newspaper office", 1850, 2100, "A newspaper's editorial room: reporters and sub-editors at desks piled with copy and proofs, and by the wall the wire that brings the news from everywhere else.", desk === "terminal" ? "broadloom" : "plank", "plaster"), id: `office-${kind}`, styles: { machine: desk, ...(year < 1980 ? { mainframe: "telegraph" } : {}) } }
+      : kind === "wire"
+        ? { ...desks("desk-high", "Counting house with the telegraph", 1850, 1900, "A counting house once the wire reached it: clerks at sloping desks as before, and by the wall a telegraph instrument that brings the day's prices and takes the firm's orders.", "plank", "plaster"), id: "office-wire", styles: { machine: "desk-high", mainframe: "telegraph" } }
       : kind === "typing"
-        ? desks("typewriter", "General office", 1900, 1980, "The office of the typewriter and the filing cabinet: rows of desks facing one way under the windows, a typist at each, the clock over them, after the Remington and the scientific management of the 1910s.", "linoleum", "plaster")
+        ? ((o) => ({ ...o, styles: { ...o.styles, mainframe: "switchboard" } }))(desks("typewriter", "General office", 1900, 1980, "The office of the typewriter and the filing cabinet: rows of desks facing one way under the windows, a typist at each, the clock over them, after the Remington and the scientific management of the 1910s.", "linoleum", "plaster"))
+        : kind === "data"
+          ? { ...desks("typewriter", "Data-processing office", 1960, 1980, "An office with its own computer: typists' desks in rows and, along the back wall, the cabinets, tape drives and operator's console of a mainframe that runs the payroll and the accounts from punched cards overnight.", "linoleum", "plaster"), id: "office-data", styles: { machine: "typewriter", mainframe: "tape" } }
         : kind === "open"
           ? desks("terminal", "Open-plan office", 1980, 2100, "Desks in rows under strip lights, a terminal on each, after the open plan of the 1960s and the personal computer of the 1980s.", "broadloom", "plaster")
           : kind === "bank"

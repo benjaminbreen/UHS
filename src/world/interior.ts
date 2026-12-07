@@ -87,7 +87,7 @@ const FLAT: Kind[] = ["prayer", "sipapu", "rug", "cat", "clutter", "mat", "cushi
 const FURNITURE: Partial<Record<Kind, string>> = {
   stool: "room-stool", table: "room-table", lowtable: "room-lowtable", desk: "room-desk", counter: "room-counter",
   chest: "room-chest", dresser: "room-dresser", crate: "room-crate", armchair: "room-armchair", sofa: "room-sofa", divan: "room-divan", settle: "room-settle",
-  loom: "room-loom", spinwheel: "room-spinwheel", throw: "room-throw", radio: "room-radio", icebox: "room-icebox",
+  loom: "room-loom", spinwheel: "room-spinwheel", throw: "room-throw", radio: "room-radio", icebox: "room-icebox", tv: "room-tv", fridge: "room-fridge", sink: "room-sink",
   potrack: "room-potrack", firewood: "room-firewood", broom: "room-broom", bolts: "room-bolts", hides: "room-hides", vat: "room-vat", scrolls: "room-scrolls",
   quern: "room-quern", jars: "room-jars", claybin: "room-claybin",
   plant: "room-plant", lamp: "room-lamp", lantern: "room-lantern", tapers: "room-tapers", brazier: "room-brazier",
@@ -99,12 +99,14 @@ const FURNITURE: Partial<Record<Kind, string>> = {
   nestbox: "room-nestbox", roost: "room-roost", stall: "room-stall", manger: "room-manger",
 };
 const BUILTIN_PROPS: Partial<Record<Kind, string>> = {
-  hearth: "room-hearth", firepit: "room-firepit", irori: "room-irori", stove: "room-stove", range: "room-range",
-  window: "room-window", bed: "room-bed", boxbed: "room-boxbed", mat: "room-mat",
+  hearth: "room-hearth", firepit: "room-firepit", irori: "room-irori", stove: "room-stove", range: "room-range", cooker: "room-cooker",
+  mainframe: "room-mainframe", window: "room-window", bed: "room-bed", boxbed: "room-boxbed", mat: "room-mat",
 };
 const FIXTURE_PROPS: Record<string, string> = {
   "quirk:birdcage": "room-birdcage",
   "quirk:terrarium": "room-terrarium",
+  "quirk:fishtank": "room-fishtank",
+  "quirk:fan": "room-fan",
   "quirk:piano": "room-piano",
   "backroom:speakeasy-piano": "room-piano",
   "overlook:piano": "room-piano",
@@ -115,7 +117,7 @@ const WALL_FURNITURE: Kind[] = ["shrine", "map", "clock", "tankards", "window"];
 // Shops whose stock is kept in banks of drawers.
 const DRAWERS = /^(tobacco|apothecary|tea)$/;
 const SEATS: Kind[] = ["stool", "cushions", "armchair", "sofa", "divan", "bench", "settle", "ledge", "slab", "pew", "prayer"];
-const FIRES: Kind[] = ["hearth", "firepit", "irori", "brazier", "stove", "range"];
+const FIRES: Kind[] = ["hearth", "firepit", "irori", "brazier", "stove", "range", "cooker"];
 const WORK: Record<Trade, Kind[]> = {
   weaver: ["loom", "spinwheel", "basket"],
   potter: ["throw", "claybin", "potrack"],
@@ -158,6 +160,13 @@ function wheelThrown({ lon, lat, year }: InteriorSite) {
   if (lon < 15 && lat > 44) return year >= -400;
   return year >= -3500;
 }
+
+/** The desk machines and wall machines of an office or works that can be sat down at. */
+const MACHINE_PROPS: Record<string, string> = {
+  terminal: "room-terminal", typewriter: "room-typewriter", "desk-high": "room-ledger-desk", press: "room-type-case",
+  telegraph: "room-telegraph", switchboard: "room-switchboard", loom: "room-power-loom",
+};
+const WALL_MACHINES: Record<string, string> = { switchboard: "room-switchboard", telegraph: "room-telegraph" };
 
 /** Builds the room a household lives in: its profile from place and date, its
  * finish from the household's fortune, its furniture from the trade. Rooms
@@ -343,12 +352,13 @@ export function buildInterior(place: Place, site: InteriorSite, o: { childReside
       if (bound.has(q.id)) return false;
       if (BUILTIN_PROPS[q.kind]) return canReach(q);
       if (q.kind === "fixture" && q.item && FIXTURE_PROPS[q.item]) return canReach(q);
-      if (q.kind === "cat") return canReach(q);
+      if (q.kind === "mainframe" || (q.kind === "fixture" && params.styles.fixture === "press")) return canReach(q);
+      if (q.kind === "cat" || (q.kind === "machine" && MACHINE_PROPS[params.styles.machine ?? ""])) return canReach(q);
       return loose(q) || ((q.wall && (WALL_FURNITURE.includes(q.kind) || q.kind === "dresser")) && canReach(q));
     })
     .map((q) => ({
       propId: q.id,
-      def: (q.kind === "fixture" && q.item ? FIXTURE_PROPS[q.item] : undefined) ?? BUILTIN_PROPS[q.kind] ?? (q.kind === "stool" && params.styles.stool === "chair" ? "room-chair" : q.kind === "stock" && DRAWERS.test(params.styles.stock ?? "") ? "room-drawers" : FURNITURE[q.kind]!),
+      def: (q.kind === "fixture" && q.item ? FIXTURE_PROPS[q.item] : undefined) ?? (q.kind === "mainframe" ? WALL_MACHINES[params.styles.mainframe ?? ""] : undefined) ?? (q.kind === "fixture" && params.styles.fixture === "press" ? "room-type-case" : undefined) ?? BUILTIN_PROPS[q.kind] ?? (q.kind === "machine" ? MACHINE_PROPS[params.styles.machine ?? ""] ?? "room-terminal" : q.kind === "desk" && params.styles.desk === "computer" ? "room-computer" : q.kind === "stool" && params.styles.stool === "chair" ? "room-chair" : q.kind === "stock" && DRAWERS.test(params.styles.stock ?? "") ? "room-drawers" : FURNITURE[q.kind]!),
       pos: at(q.x, q.y),
       size: [q.w, Math.max(1, q.d)] as [number, number],
     }));

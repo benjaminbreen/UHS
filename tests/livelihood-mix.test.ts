@@ -19,6 +19,7 @@ import { livelihoodById, livelihoods } from "../src/content/characters/livelihoo
 import { commonLivelihoods } from "../src/content/characters/livelihoods.generated";
 import { processFor } from "../src/content/economy/processes";
 import { propDefs } from "../src/content/props/catalog";
+import { deskShare, isDeskJob } from "../src/content/characters/city-work";
 import { requirementMet } from "../src/content/characters/requirements";
 import { citySignatures } from "../src/content/characters/signatures";
 import { localLabels } from "../src/content/characters/livelihood-labels.generated";
@@ -49,6 +50,23 @@ describe("who does what in a settlement", () => {
       }
       expect(fed / 60, q).toBeGreaterThan(0.4);
     }
+  });
+
+  it("fills more of a city's work with desk jobs as the years go on", () => {
+    const share = (q: string) => {
+      const ls = resolveCharacterContext(settingFor(q)).livelihoods.filter((l) => l.id !== "homemaker");
+      const sum = (xs: typeof ls) => xs.reduce((n, l) => n + (l.weight ?? 0), 0);
+      return sum(ls.filter((l) => isDeskJob(l.id))) / sum(ls);
+    };
+    const years = [1900, 1960, 1990, 2015].map((y) => share(`London ${y}`));
+    years.forEach((got, i) => expect(got).toBeCloseTo(deskShare([1900, 1960, 1990, 2015][i]), 2));
+    expect([...years].sort((a, b) => a - b)).toEqual(years);
+    expect(share("London 1700")).toBeLessThan(0.05);
+    const ids = (q: string) => new Set(resolveCharacterContext(settingFor(q)).livelihoods.map((l) => l.id));
+    expect(ids("New York 1970").has("computer-operator")).toBe(true);
+    expect(ids("New York 2015").has("computer-operator")).toBe(false);
+    expect(ids("New York 1970").has("web-designer")).toBe(false);
+    expect(ids("New York 2015").has("data-analyst")).toBe(true);
   });
 
   it("has women keep house and men hunt, mostly", () => {

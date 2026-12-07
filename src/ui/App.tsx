@@ -154,6 +154,8 @@ import { MakePanel } from "./MakePanel";
 import { GamingTable, type Seat } from "./gaming/GamingTable";
 import { InstrumentPanel } from "./InstrumentPanel";
 import { DevicePanel } from "./devices/DevicePanel";
+import { ComputerPanel } from "./devices/ComputerPanel";
+import { computerModel, type ComputerModel } from "../content/computers";
 import { MenuPanel } from "./MenuPanel";
 import { deviceModel, type DeviceModel } from "../content/devices";
 import { PHONE_CALL } from "../narrator/dialogue";
@@ -393,6 +395,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   const [gaming, setGaming] = useState<{ place: string; where: string; game: TableGame; seed: string; seats: Seat[] }>();
   const [instrument, setInstrument] = useState<{ objectId: string; instrument: InstrumentId; name: string }>();
   const [device, setDevice] = useState<DeviceModel>();
+  const [computer, setComputer] = useState<ComputerModel>();
   setMadeItems(runtime.engine.state.catalog);
   const [modal, setModal] = useState<
     | "time"
@@ -759,7 +762,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   // A card waits under anything opened over the world, rather than sitting on top of it.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const fishingStarted = useMemo(() => runtime.fishing && (fishingTest.current ?? fishingStart(runtime)), [runtime.fishing]);
-  const covered = runtime.workInProgress || !!runtime.fishing || !!instrument || !!modal || !!task || !!sky || audioOpen || characterOpen || portraitOpen || !!bedtime;
+  const covered = runtime.workInProgress || !!runtime.fishing || !!instrument || !!computer || !!runtime.engine.pendingComputer || !!modal || !!task || !!sky || audioOpen || characterOpen || portraitOpen || !!bedtime;
   useEffect(() => {
     const next = runtime.engine.pendingInstrument;
     if (!next) return;
@@ -767,6 +770,14 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     runtime.stop();
     setInstrument(next);
   }, [runtime, obs.revision]);
+  useEffect(() => {
+    const site = runtime.engine.pendingComputer, at = runtime.engine.world.pack.setting;
+    // Not over the arrival screen: a day that opens at the desk waits until the player has entered.
+    if (!site || !active) return;
+    runtime.engine.pendingComputer = undefined;
+    runtime.stop();
+    setComputer(computerModel(site, { lon: at?.lon ?? 0, lat: at?.lat ?? 0, year: at?.year ?? 2000 }));
+  }, [runtime, obs.revision, active]);
   useEffect(() => {
     if (card || covered) return;
     const engine = runtime.engine;
@@ -2859,6 +2870,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
           }}
         />
       )}
+      {computer && <ComputerPanel runtime={runtime} model={computer} audio={audio} onClose={() => setComputer(undefined)} />}
       {instrument && (
         <InstrumentPanel
           instrument={instrument.instrument}

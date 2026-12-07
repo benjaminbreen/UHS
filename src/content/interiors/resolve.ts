@@ -79,6 +79,7 @@ export function resolveRoom(base: InteriorProfile, c: RoomChoice): RoomParams {
     // Only the room that names it: a taproom's program is not its kitchen's.
     program: t ? t.program : base.program,
     styles: pr.styles ?? {},
+    era: c.site && { lon: c.site.lon, lat: c.site.lat, year: c.site.year },
     kit: pr.kits?.[trade],
     clutter: pr.clutter ?? [],
     hour: c.hour,

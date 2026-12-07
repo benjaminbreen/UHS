@@ -3,7 +3,7 @@ import { buildOverlookBuilding } from "../../content/interiors/overlook";
 import { pickBackroom, pickHouseholdQuirk, varyRoomPalette, type HouseholdQuirk, type SecretBackroom } from "../../content/interiors/backrooms";
 import { resolveRoom, type RoomChoice } from "../../content/interiors/resolve";
 import type { InteriorProfile, RoomRole, RoomTemplate } from "../../content/interiors/types";
-import { planRoom, roomMask, type Prop, type RoomParams, type Shape } from "./room";
+import { planRoom, roomMask, type Fire, type Kind, type Prop, type RoomParams, type Shape } from "./room";
 
 /** Rooms laid out on one grid: which room each cell belongs to, and each
  * room's own look. Cells of a doorway between rooms are floor too. */
@@ -59,12 +59,55 @@ function applyQuirk(params: RoomParams, quirk: HouseholdQuirk | undefined, withF
   if (withFixture && quirk.fixtures?.length) params.quirkFixtures = quirk.fixtures;
 }
 
+/** A profile used in a later year than it describes gets that year's light and
+ * appliances, so a courtyard house or a tower flat in 2010 has them too. */
+function ofItsTime(profile: InteriorProfile, site: RoomChoice["site"]): InteriorProfile {
+  const year = site?.year ?? 0;
+  if (year < 1950 || site?.camp) return profile;
+  const town = site?.settlement === "city" || site?.settlement === "town" || site?.settlement === "port";
+  const wired = town && year >= 1975;
+  const swap = (k: Kind): Kind =>
+    k === "icebox" ? "fridge" : k === "range" && year >= 1960 && !profile.observance ? "cooker" : k === "radio" && year >= 1965 ? "tv"
+    : wired && k === "lantern" ? "lamp" : wired && k === "quern" ? "cooker" : k;
+  // A town kitchen on the mains: a sink where the water jars stood, a fridge for the sacks.
+  const fitted = (k: Kind): Kind => (wired && k === "jars" ? "sink" : wired && k === "sacks" ? "fridge" : swap(k));
+  const list = (ks?: Kind[], cook = false) => ks?.map(cook ? fitted : swap);
+  const kits = (ks?: InteriorProfile["kits"]) => ks && (Object.fromEntries(Object.entries(ks).map(([t, v]) => [t, v.map(swap)])) as InteriorProfile["kits"]);
+  const unlit = <F extends Fire | undefined>(f: F) => (wired && (f === "brazier" || f === "firepit") ? ("none" as const) : f);
+  const rooms = profile.rooms?.map((r) => ({ ...r, furnish: list(r.furnish, r.role === "kitchen"), kits: kits(r.kits), fire: unlit(r.fire) }));
+  // A town household that had neither by its profile has a set and a fridge by now.
+  const dwelling = !profile.uses && !profile.institution && !profile.program && !rooms?.some((r) => r.program) && profile.trades.includes("household");
+  const has = (k: Kind) => [list(profile.furnish), ...(rooms ?? []).flatMap((r) => [r.furnish, ...Object.values(r.kits ?? {})])].some((l) => l?.includes(k));
+  const more: Kind[] = dwelling && town && year >= 1985 ? (["tv", "fridge"] as Kind[]).filter((k) => !has(k)) : [];
+  // In a room, not out in the court.
+  const at = rooms?.findIndex((r) => r.shapes?.[0] !== "courtyard" && r.role !== "lobby") ?? -1;
+  if (more.length && at >= 0 && rooms![at].furnish) rooms![at] = { ...rooms![at], furnish: [...more, ...rooms![at].furnish!] };
+  return {
+    ...profile,
+    furnish: [...list(profile.furnish)!, ...more],
+    kits: kits(profile.kits),
+    rooms,
+    fire: unlit(profile.fire),
+    looks: profile.looks?.map((l) => ({ ...l, furnish: list(l.furnish) })) as InteriorProfile["looks"],
+    styles: {
+      lamp: year >= 1975 ? "modern" : "electric",
+      desk: year >= 1995 ? "computer" : "lamp",
+      tv: year >= 2005 ? "flat" : year >= 1978 ? "crt" : "console",
+      fridge: year >= 1975 ? "tall" : "round",
+      cooker: year >= 1985 ? "hob" : "enamel",
+      ...profile.styles,
+    },
+  };
+}
+
 /** The rooms of a household laid out on one grid, entered from below: round
  * a court where the house opens on one, else in rows. */
-export function planBuilding(profile: InteriorProfile, c: RoomChoice): Building {
-  if (profile.institutionPlan === "overlook") return buildOverlookBuilding(profile, c);
+export function planBuilding(given: InteriorProfile, c: RoomChoice): Building {
+  if (given.institutionPlan === "overlook") return buildOverlookBuilding(given, c);
+  const profile = ofItsTime(given, c.site);
   const backroom = pickBackroom(profile, c.site, c.seed, c.status, c.secretRoom, c.ownerRole);
-  const quirk = pickHouseholdQuirk(profile, c.site?.year ?? 1700, c.seed, c.status, c.ownerRole);
+  const found = pickHouseholdQuirk(profile, c.site?.year ?? 1700, c.seed, c.status, c.ownerRole);
+  const quirk = found && profile.styles?.lamp ? { ...found, clutter: found.clutter.filter((k) => k !== "candles") } : found;
   const chosen = roomsFor(profile, c.status, c.storeys);
   if (chosen.length < 2) return single(profile, c, chosen[0]?.i, quirk, backroom);
   // A public room is sized for its trade, not its keeper's means; a house's rooms grow a little with the house outside.

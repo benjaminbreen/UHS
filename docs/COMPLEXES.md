@@ -68,5 +68,5 @@ Entrances show in Nearby: cave and tomb mouths, the Roman stairs, and the church
 Tower storeys are ordinary interiors (`<place>@<n>`, `src/world/tower.ts`: `floorSpace`, `parseFloor`) built on demand by `interiorOf`:
 
 - `TowerStyle` (`src/content/towers/`) defines skyscraper frames (`mod-deco`, `mod-vysotka`, `mod-bubble`), storey count, lift, lobby, and room styles; ordinary buildings of 4+ storeys use `blockStyle` (`src/content/towers/blocks.ts`).
-- `src/content/towers/tenants.ts` scopes firms by era and region; each floor is a real workplace (`workplacesIn` in `src/world/v3/employment.ts`) with its own hours, overtime, night shifts, and seeded `towerStaff`.
+- `src/content/towers/tenants.ts` scopes firms by era and region; each floor is a real workplace (`workplacesIn` in `src/world/v3/employment.ts`) with its own hours, overtime, night shifts, and seeded `towerStaff`. An office floor also takes any of the desk trades (`DESK_JOBS`), six to a floor. From 1960 an office floor is furnished for the year (`officeFor`: the data-processing room, then open-plan desks with terminals) in the tower's own colours, whatever the tower was built with.
 - Beside a lift door, the action key opens `src/ui/TowerSection.tsx` to choose a floor (`lift` action).

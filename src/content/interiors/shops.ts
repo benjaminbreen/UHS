@@ -143,8 +143,8 @@ function servingHouse(home: InteriorProfile, kind: ShopKind, site: { lon: number
 export function shopFor(home: InteriorProfile, kind: ShopKind, site: { lon: number; lat: number; year: number }, bench?: string): InteriorProfile {
   if (kind.serves) return servingHouse(home, kind, site);
   const form = counterForm(site.lon, site.lat, site.year);
-  const fixture = kind.id === "bread" ? breadFixture(site, bench) : undefined;
-  const tool: Kind | undefined = bench?.includes("loom") ? "loom" : bench === "workbench" ? "fixture" : undefined;
+  const fixture = kind.id === "bread" ? breadFixture(site, bench) : bench === "press" ? "press" : undefined;
+  const tool: Kind | undefined = bench?.includes("loom") ? "loom" : bench === "workbench" || bench === "press" ? "fixture" : undefined;
   const figure = shopFigure(kind, site);
   // The fitted shops (`FITS`): a Roman bar, and the grocer of packets and tins.
   const stock = form === "taberna" && (kind.id === "drink" || kind.id === "tea")

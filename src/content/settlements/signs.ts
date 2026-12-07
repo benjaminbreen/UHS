@@ -370,6 +370,7 @@ export const KEEPERS: Record<string, string[]> = {
   motel: ["innkeeper", "publican"], hotel: ["innkeeper", "publican"],
   bakery: ["baker", "confectioner"], bookshop: ["printer"], pub: ["publican", "innkeeper"],
   bank: ["bank-clerk", "clerk"], offices: ["clerk", "bank-clerk"], "department store": ["shopkeeper", "trader"],
+  "telegraph office": ["telegraphist", "clerk"], "telephone exchange": ["telephone-operator", "clerk"], "newspaper office": ["sub-editor", "journalist", "printer", "clerk"],
   supermarket: ["grocer", "shopkeeper"],
   cinema: ["theatre-owner", "concession-seller", "ticket-taker", "projectionist"],
 };

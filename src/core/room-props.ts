@@ -1,5 +1,7 @@
+import { MACHINE_SITES, type ComputerSite } from "../content/computers";
 import type { WorldSetting } from "../content/geography/types";
 import type { PropAct, PropDef } from "../content/props/catalog";
+import { tvShowAt } from "../content/interiors/television";
 import { instrumentForProp, type InstrumentId } from "../audio/instruments";
 import type { Prop } from "../render/interiors/room";
 import type { InteriorLayout } from "../world/interior";
@@ -32,12 +34,16 @@ export type RoomPropHost = {
 };
 
 const LIGHT_PROPS = new Set(["room-lamp", "room-lantern", "room-tapers", "room-brazier"]);
-const FIRE_PROPS = new Set(["room-hearth", "room-firepit", "room-irori", "room-stove", "room-range"]);
+const FIRE_PROPS = new Set(["room-hearth", "room-firepit", "room-irori", "room-stove", "room-range", "room-cooker"]);
 const NPC_PROPS = new Set([
   "room-radio",
+  "room-tv",
+  "room-fridge",
+  "room-sink",
   "room-shrine",
   "room-scrolls",
   "room-desk",
+  "room-computer",
   "room-icebox",
   "room-jars",
   "room-casks",
@@ -49,7 +55,7 @@ const NPC_PROPS = new Set([
 ]);
 
 const isElectricLamp = (o: WorldObject, room: InteriorLayout | undefined, year: number) =>
-  o.prop === "room-lamp" && (room?.params.styles.lamp === "electric" || year >= 1910);
+  o.prop === "room-lamp" && (!!room?.params.styles.lamp || (!room && year >= 1910));
 
 export const hasShutters = (room: InteriorLayout | undefined) => room?.params.windowStyle === "shutter";
 
@@ -80,18 +86,21 @@ export function initialRoomPropState(
   const dark = hour < 6 || hour >= 18 || room.params.windows === 0;
   const roll = random(seed, "room-init", key, q?.id ?? 0);
   if (LIGHT_PROPS.has(key)) return { open: dark };
+  if (key === "room-cooker") return { open: (hour >= 6 && hour < 8) || (hour >= 17 && hour < 19) };
   if (FIRE_PROPS.has(key)) return { open: hour < 10 || hour >= 16 };
   if (key === "room-window") return { open: !hasShutters(room) || (hour >= 6 && hour < 19 && rain < 0.4) };
   if (key === "room-shrine") return { open: !!q?.on || dark };
   if (key === "room-radio") return { open: hour >= 7 && hour < 22 && roll < 0.35 };
+  if (key === "room-tv") return { open: hour >= 7 && hour < 23 && roll < (hour >= 18 ? 0.7 : 0.2) };
   if (key === "room-cat") return { open: hour >= 7 && hour < 21 && roll < 0.35 };
-  if (key === "room-terrarium") return { open: hour >= 6 && hour < 22 };
+  if (key === "room-terrarium" || key === "room-fishtank") return { open: hour >= 6 && hour < 22 };
+  if (key === "room-fan") return { open: hour >= 10 && hour < 21 && roll < 0.7 };
   if (key === "room-birdcage") return { open: false };
   if (key === "room-piano" || key === "room-lute" || key === "room-guitar") return { open: q?.item === "backroom:speakeasy-piano" };
-  if (key === "room-icebox" || key === "room-dresser") {
+  if (key === "room-icebox" || key === "room-fridge" || key === "room-dresser") {
     const inv: Inventory = {};
     if (hasItem("bread")) inv.bread = 1;
-    if (key === "room-icebox" && hasItem("milk") && roll < 0.6) inv.milk = 1;
+    if (key !== "room-dresser" && hasItem("milk") && roll < 0.6) inv.milk = 1;
     else if (hasItem("fish") && roll < 0.5) inv.fish = 1;
     if (hasItem("water") && roll > 0.4) inv.water = 1;
     return { open: false, inventory: inv };
@@ -116,6 +125,12 @@ function formatClockTime(clock: number) {
   if (min >= 27 && min <= 33) return `half past ${words[h12]} ${part}`;
   if (min >= 42 && min <= 48) return `quarter to ${next} ${part}`;
   return `${h12}:${String(min).padStart(2, "0")} ${h24 < 12 ? "in the morning" : h24 < 18 ? "in the afternoon" : "at night"}`;
+}
+
+/** What a television shows now, told in a sentence: the same programme the room draws. */
+export function tvBroadcast(setting: WorldSetting | undefined, clock: number, channel: number): string {
+  const hour = ((clock / 3600) % 24 + 24) % 24;
+  return tvShowAt({ lon: setting?.lon ?? 0, lat: setting?.lat ?? 45, year: setting?.year ?? 1970 }, hour, channel).line;
 }
 
 /** Period- and place-aware broadcast line from a working radio. */
@@ -303,9 +318,9 @@ export function reactRoomProp(
     kind === "light-off"
       ? "Leave the light on, it's dark in here."
       : kind === "radio-off"
-        ? "Hey, I was listening to that."
+        ? o.prop === "room-tv" ? "Hey, I was watching that." : "Hey, I was listening to that."
         : kind === "fire-off"
-          ? "Don't put the fire out—we're still using it."
+          ? o.prop === "room-cooker" ? "Leave that on, I'm cooking." : "Don't put the fire out—we're still using it."
           : kind === "shutter-shut"
             ? "Leave the shutters open, we need the daylight."
             : `Keep out of our ${o.name.toLowerCase()}.`;
@@ -320,9 +335,20 @@ export function performRoomAct(
   o: WorldObject,
   act: PropAct,
   secondary = false,
-): { text: string; seconds: number; water?: boolean; rest?: number; sound?: "switch" | "radio" | "fire" | "shutter" | "drink" | "cat" | "rest" | "bird"; openInstrument?: InstrumentId } {
+): { text: string; seconds: number; water?: boolean; rest?: number; sound?: "switch" | "radio" | "fire" | "shutter" | "drink" | "cat" | "rest" | "bird"; openInstrument?: InstrumentId; openComputer?: ComputerSite } {
   const room = host.interiorOf(o.pos.space);
   const kind = act.room!;
+  if (kind === "radio" && o.prop === "room-tv") {
+    if (secondary && o.open) {
+      o.channel = (o.channel ?? 0) + 1;
+      return { text: `You change the channel. ${tvBroadcast(host.setting, host.clock, o.channel)}`, seconds: 60, rest: 2, sound: "switch" };
+    }
+    o.open = !o.open;
+    o.fired = host.clock;
+    if (o.open) return { text: `You turn the television on. ${tvBroadcast(host.setting, host.clock, o.channel ?? 0)}`, seconds: 60, rest: 2, sound: "switch" };
+    reactRoomProp(host, o, "radio-off");
+    return { text: "You turn the television off.", seconds: 10, sound: "switch" };
+  }
   if (kind === "radio") {
     if (secondary && o.open) {
       o.fired = host.clock;
@@ -380,6 +406,12 @@ export function performRoomAct(
       sound: "fire",
     };
   }
+  if (kind === "fire" && o.prop === "room-cooker") {
+    o.open = !o.open;
+    o.fired = host.clock;
+    if (!o.open) reactRoomProp(host, o, "fire-off");
+    return { text: o.open ? "You turn a ring on. It ticks and catches." : "You turn the cooker off.", seconds: 10, sound: "switch" };
+  }
   if (kind === "fire") {
     if (secondary && o.open) {
       return { text: `You hold your hands out to the ${o.name.toLowerCase()}. Warmth sinks into your bones.`, seconds: 90, rest: 5, sound: "fire" };
@@ -423,6 +455,11 @@ export function performRoomAct(
     o.fired = host.clock;
     return { text: shrineLine(room, host.setting, wasLit), seconds: 120, rest: 4, sound: wasLit ? undefined : "fire" };
   }
+  if (kind === "computer") {
+    const site = MACHINE_SITES[o.prop ?? ""]?.[0] ?? "home";
+    const text = site === "mainframe" ? "You go to the operator's console." : site === "home" || site === "office" ? "You sit down at the screen." : `You sit down at the ${(o.name ?? "machine").toLowerCase()}.`;
+    return { text, seconds: 60, openComputer: site };
+  }
   if (kind === "map") {
     return { text: mapLine(host), seconds: 60 };
   }
@@ -438,6 +475,8 @@ export function performRoomAct(
   if (kind === "terrarium") {
     o.open = !o.open;
     o.fired = host.clock;
+    if (o.prop === "room-fishtank") return { text: o.open ? "You switch on the tank light. The goldfish come up to the glass." : "You switch off the tank light. The fish drift down among the weed.", seconds: 10, sound: "switch" };
+    if (o.prop === "room-fan") return { text: o.open ? "You switch on the fan. It starts to turn its head from side to side." : "You switch off the fan. The blades slow and stop.", seconds: 10, sound: "switch" };
     return {
       text: o.open
         ? "You click the brass heat lamp on. Warm golden light floods the glass terrarium, and a small green frog creeps onto the stone to bask."
@@ -521,7 +560,7 @@ export function tickRoomProps(host: RoomPropHost, space: string, room: InteriorL
   // Bedtime: if everyone in the house is asleep, shut off unattended lamps, fires, shutters, and radios.
   if (!awake.length) {
     for (const o of props) {
-      if ((LIGHT_PROPS.has(o.prop!) || FIRE_PROPS.has(o.prop!) || o.prop === "room-radio" || (o.prop === "room-window" && hasShutters(room))) && o.open && untouched(o)) {
+      if ((LIGHT_PROPS.has(o.prop!) || FIRE_PROPS.has(o.prop!) || o.prop === "room-radio" || o.prop === "room-tv" || (o.prop === "room-window" && hasShutters(room))) && o.open && untouched(o)) {
         o.open = false;
         o.fired = host.clock;
       }
@@ -607,15 +646,22 @@ export function tickRoomProps(host: RoomPropHost, space: string, room: InteriorL
     } else if (target.open) {
       actor.activity = "Listening to the radio";
     }
+  } else if (target.prop === "room-tv") {
+    if (!target.open && hour >= 7 && hour < 23 && untouched(target)) {
+      target.open = true;
+      target.fired = host.clock;
+      host.event(`${actor.name} turns on the television. ${tvBroadcast(host.setting, host.clock, target.channel ?? 0)}`);
+    }
+    if (target.open) actor.activity = "Watching television";
   } else if (target.prop === "room-shrine") {
     target.open = true;
     target.fired = host.clock;
     actor.activity = "Praying at the shrine";
-  } else if (target.prop === "room-scrolls" || target.prop === "room-desk") {
-    actor.activity = target.prop === "room-desk" ? "Looking over papers" : "Reading";
-  } else if (target.prop === "room-icebox") {
-    actor.activity = "Checking the icebox";
-  } else if (target.prop === "room-jars" || target.prop === "room-casks" || target.prop === "room-fountain" || target.prop === "room-basin") {
+  } else if (target.prop === "room-scrolls" || target.prop === "room-desk" || target.prop === "room-computer") {
+    actor.activity = target.prop === "room-computer" ? "At the computer" : target.prop === "room-desk" ? "Looking over papers" : "Reading";
+  } else if (target.prop === "room-icebox" || target.prop === "room-fridge") {
+    actor.activity = target.prop === "room-fridge" ? "Looking in the fridge" : "Checking the icebox";
+  } else if (target.prop === "room-sink" || target.prop === "room-jars" || target.prop === "room-casks" || target.prop === "room-fountain" || target.prop === "room-basin") {
     actor.activity = "Getting a drink";
   } else if (target.prop === "room-map") {
     actor.activity = "Studying the map";

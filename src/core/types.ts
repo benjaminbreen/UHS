@@ -477,6 +477,8 @@ export type WorldObject = {
   projectile?: { dx: number; dy: number; lodgedIn?: { group: string; n: number } };
   owner?: string;
   open?: boolean;
+  /** The channel a television is turned to. */
+  channel?: number;
   /** When the player last made up this oven or stove's fire. */
   fired?: number;
   depleted?: boolean;
@@ -634,6 +636,8 @@ export type PlayerCommand =
   | { type: "gamble"; game: string; net: number; minutes: number; outcome?: "caught" | "thrown-out" }
   /** A spell at the fishing grounds, settled when the player stops: what came out of the water and the time it took. */
   | { type: "fish"; caught: { id: ItemId; kg: number }[]; minutes: number }
+  /** A spell of desk work at a computer: how many of its rounds were answered right. */
+  | { type: "deskwork"; right: number; of: number }
   /** Time passing while the player stands still. Logged so a replay keeps the
    * same clock, but it raises no event of its own. */
   | { type: "pass"; seconds: number }
@@ -889,6 +893,8 @@ export type Snapshot = {
   economy?: Economy;
   /** Every kind of fish the player has landed: how many, and the heaviest. */
   fishLog?: Record<ItemId, { n: number; best: number }>;
+  /** A computer the player has sat down at and the screen has not yet opened for. */
+  computer?: import("../content/computers").ComputerSite;
   /** What the player's day has held so far, for the evening's account. */
   today?: {
     day: number;
