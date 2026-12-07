@@ -214,53 +214,55 @@ export function TouchControls({
         />
       </div>
       <div className="touch-actions">
+        <div className="touch-tools">
+          {holding && primary?.kind !== "shoot" && (
+            <button
+              className="touch-small"
+              aria-label="Throw. Hold to aim"
+              {...aimHold(
+                () => scene()?.touchThrow(true),
+                () => scene()?.touchThrow(false),
+              )}
+            >
+              <Target size={18} />
+            </button>
+          )}
+          {onExchange && <button className="touch-small touch-exchange" aria-label="Trade at market" onClick={()=>{buzz();onExchange();}}>
+            <Coins size={17}/><small>Trade</small>
+          </button>}
+          {tend && (
+            <button key={tend} className="touch-small touch-tend" aria-label={tend} onClick={() => { buzz(); onTend(); }}>
+              <Baby size={18} />
+            </button>
+          )}
+          {alternate && (
+            <button
+              key={alternate.label}
+              className="touch-small touch-alternate"
+              aria-label={alternate.label}
+              onClick={() => {
+                buzz();
+                onAlternate();
+              }}
+            >
+              <Alternate size={18} />
+            </button>
+          )}
+        </div>
         <button className="touch-small touch-run" aria-label="Run. Hold while moving" aria-pressed={running}
           {...hold(() => setSprint(true), () => setSprint(false))}>
           <PersonStanding size={18} /><span>Run</span>
         </button>
         <button
-          className="touch-small"
+          className="touch-small touch-jump"
           aria-label="Jump"
           {...hold(
             () => scene()?.touchJump(true),
             () => scene()?.touchJump(false),
           )}
         >
-          <ChevronsUp size={18} />
+          <ChevronsUp size={18} /><span>Jump</span>
         </button>
-        {holding && primary?.kind !== "shoot" && (
-          <button
-            className="touch-small"
-            aria-label="Throw. Hold to aim"
-            {...aimHold(
-              () => scene()?.touchThrow(true),
-              () => scene()?.touchThrow(false),
-            )}
-          >
-            <Target size={18} />
-          </button>
-        )}
-        {onExchange && <button className="touch-small touch-exchange" aria-label="Trade at market" onClick={()=>{buzz();onExchange();}}>
-          <Coins size={17}/><small>Trade</small>
-        </button>}
-        {tend && (
-          <button key={tend} className="touch-small touch-tend" aria-label={tend} onClick={() => { buzz(); onTend(); }}>
-            <Baby size={18} />
-          </button>
-        )}
-        {alternate && (
-          <button
-            key={alternate.label}
-            className="touch-small touch-alternate"
-            aria-label={alternate.label}
-            onClick={() => {
-              buzz();
-              onAlternate();
-            }}
-          >
-            <Alternate size={18} />
-          </button>
-        )}
         {primary && (
           <button
             key={primary.label}

@@ -431,7 +431,7 @@ function baseView(runtime: Runtime, source: TaskSource): TaskView | undefined {
       facts.push({ label: "Next step", text: `${aim.step.text}${aim.step.type === "work" ? ` (${aim.step.progress} of ${aim.step.target})` : aim.step.done ? " (done)" : ""}` });
     const subjects = aim.subjects.map((id) => s.actors.find((a) => a.id === id)).filter((a): a is Actor => !!a);
     for (const other of subjects) {
-      const it = world.itinerary?.(other.id);
+      const it = world.itinerary?.(other.id, 0);
       const now = it ? itineraryAt(it, s.clock) : undefined;
       facts.push({
         label: other.name.split(" ")[0],
@@ -491,7 +491,7 @@ function baseView(runtime: Runtime, source: TaskSource): TaskView | undefined {
   if (f && source.label === `Keeping ${f.label}`) return festivalView(f, { key });
   const item = agenda?.items.find((i) => asDoing(i.text, self) === source.label);
   if (item) return occasionView(item, { key, kicker: self ? "Your day" : `${actor.name.split(" ")[0]}'s day`, minute });
-  const it = world.itinerary?.(actor.id);
+  const it = world.itinerary?.(actor.id, self ? undefined : 0);
   const pos = it?.segments.find((g) => !g.path && g.label === source.label)?.pos;
   const workish = ["work", "tend", "gather", "graze", "haul", "haul-catch"].includes(source.activity);
   const [, skill] = WORKPLACE[kit ? (kit.workplace ?? workplaceFor(kit.activity)) : "workshop"] ?? WORKPLACE.workshop;
@@ -570,7 +570,7 @@ export function tasksOf(runtime: Runtime, actorId: string): { source: TaskSource
       ...runtime.dayGoals().map((g) => ({ source: { kind: "goal", id: g.id } as const, label: g.text })),
       ...(s.plot && !s.plot.ended && plotKnown(s.plot) ? [{ source: { kind: "plot" } as const, label: s.plot.title }] : []),
     ];
-  const it = runtime.engine.world.itinerary?.(actorId);
+  const it = runtime.engine.world.itinerary?.(actorId, 0);
   return it
     ? dayPlan(it, s.clock).map((e) => ({
         source: { kind: "plan", actorId, label: e.label, activity: e.activity, minute: e.minute } as const,

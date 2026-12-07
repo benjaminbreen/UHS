@@ -24,22 +24,35 @@ const [place = "london", year = "1850", seed = "routine-bench"] = process.argv
   .filter((a) => !a.startsWith("--"));
 const unboxed = flags.includes("--unboxed");
 
-// Every importer of core/routing gets a wrapper that times the real `route`.
+// Time only active search work between generator yields.
 const real = new URL("../src/core/routing.ts", import.meta.url).href;
 const wrapper =
   "data:text/javascript," +
   encodeURIComponent(`export * from ${JSON.stringify(real + "?real")};
-import { route as real } from ${JSON.stringify(real + "?real")};
+import { route as unmeasuredRoute, routeSteps as search, finishSteps } from ${JSON.stringify(real + "?real")};
 const s = globalThis.__routeBench, unboxed = ${unboxed};
-export function route(start, goal, cost, options = {}) {
-  const t = performance.now(), r = real(start, goal, cost, options);
-  s.ms += performance.now() - t; s.calls++; s.visited += r.visited; s.status[r.status]++;
-  if (unboxed && r.status !== "found" && options.bounds) {
-    s.failedBoxed++;
-    const wide = real(start, goal, cost, { ...options, bounds: undefined, maxNodes: 400000 });
-    if (wide.status === "found") s.reachableUnboxed++;
+export function* routeSteps(start, goal, cost, options = {}) {
+  const steps = search(start, goal, cost, options);
+  let ms = 0;
+  for (;;) {
+    const t = performance.now(), step = steps.next();
+    ms += performance.now() - t;
+    if (!step.done) {
+      yield;
+      continue;
+    }
+    const r = step.value;
+    s.ms += ms; s.calls++; s.visited += r.visited; s.status[r.status]++;
+    if (unboxed && r.status !== "found" && options.bounds) {
+      s.failedBoxed++;
+      const wide = unmeasuredRoute(start, goal, cost, { ...options, bounds: undefined, maxNodes: 400000 });
+      if (wide.status === "found") s.reachableUnboxed++;
+    }
+    return r;
   }
-  return r;
+}
+export function route(...args) {
+  return finishSteps(routeSteps(...args));
 }`);
 registerHooks({
   resolve(spec, ctx, next) {

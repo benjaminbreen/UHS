@@ -1,5 +1,6 @@
 import { frostCover, setFrost, setSnowCover, snowCover } from "./snow-cover";
-import { usesLivingWater } from "./living-water/game";
+import { addLivingWater, usesLivingWater } from "./living-water/game";
+import { rasterLivingWaterSteps } from "./living-water/mask";
 import { smallMemoryDevice, workerBudget } from "../runtime/device";
 import { worldWorker } from "../runtime/world-worker";
 import { resumeSurveyInline, peekTerrainWorker, takeSpareTerrainWorkers, takeTerrainWorker } from "../runtime/terrain-worker-owner";
@@ -26,7 +27,7 @@ import {
   type TerrainRequest,
   type TerrainResponse,
 } from "./terrain-worker";
-import { previewChunk, type TerrainPreview } from "./terrain-preview";
+import { previewChunkSteps, type TerrainPreview } from "./terrain-preview";
 import { groundStyle, setGroundStyle, type GroundStyle } from "./ground-style";
 import { rasterBankShadows } from "./bank-shadows";
 import { TERRAIN_RISE } from "./terrain-projection";
@@ -86,7 +87,9 @@ export class TerrainStream {
   private pool: Rasterizer[] = [];
   private chunks = new Map<string, Chunk>();
   /** Flat stand-ins, one per chunk, until the real pixels land. */
-  private previews = new Map<string, Phaser.GameObjects.Image>();
+  private previews = new Map<string, { image: Phaser.GameObjects.Image; water: boolean; surface?: RenderResources }>();
+  private inlinePreviews = new Map<string, Generator<void, TerrainPreview>>();
+  private inlineWater = new Map<string, Generator<void>>();
   private wanted = new Map<string, TerrainRegion>();
   private completed: TerrainResponse[] = [];
   private entryKey?: string;
@@ -116,6 +119,8 @@ export class TerrainStream {
   private prepared?: PreparedSettlement;
   private hidden = false;
   private center = { x: 0, y: 0 };
+  private standing?: string;
+  private ahead?: string;
   private reach = { x: 0, y: 0 };
   private sun: SunPhase = NO_SUN;
   private tint = 0xffffff;
@@ -281,7 +286,18 @@ export class TerrainStream {
       } satisfies TerrainRequest);
     }
   }
-  setView(x: number, y: number, halfX: number, halfY: number) {
+  setView(x: number, y: number, halfX: number, halfY: number, player?: Point, route?: readonly Point[]) {
+    if (!this.pool.length && player) {
+      this.standing = `${Math.floor(player.x / SIZE)},${Math.floor(player.y / SIZE)}`;
+      this.ahead = undefined;
+      for (let i = 0; route && i < Math.min(2 * SIZE, route.length); i++) {
+        const step = route[i], key = `${Math.floor(step.x / SIZE)},${Math.floor(step.y / SIZE)}`;
+        if (key !== this.standing && !this.chunks.has(key)) {
+          this.ahead = key;
+          break;
+        }
+      }
+    }
     this.asked = { x: halfX, y: halfY };
     if (reachLimit) {
       halfX = Math.min(halfX, reachLimit);
@@ -340,10 +356,20 @@ export class TerrainStream {
         this.dropPreview(id);
       }
     }
-    for (const key of [...this.previews.keys()])
-      if (!this.wanted.has(key)) this.dropPreview(key);
+    for (const [key, preview] of this.previews) {
+      const region = this.wanted.get(key);
+      if (!region) this.dropPreview(key);
+      else if (preview.water && !this.pool.length && this.styling.living) {
+        if (this.priority(region) >= 100000) this.dropWater(key);
+        else if (!preview.surface && !this.inlineWater.has(key) && this.job?.key !== key)
+          this.inlineWater.set(key, this.previewWater(key, region));
+      }
+    }
     if (this.job && !this.wanted.has(this.job.key)) this.abort();
-    if (this.rasterJob && !this.wanted.has(this.rasterJob.key)) this.rasterJob = undefined;
+    if (this.rasterJob) {
+      const region = this.wanted.get(this.rasterJob.key);
+      if (!region || (this.rasterJob.key !== this.ahead && this.priority(region) >= 100000 && !this.visibleReady())) this.rasterJob = undefined;
+    }
     this.queue = [...this.wanted]
       .filter(
         ([id]) =>
@@ -360,22 +386,21 @@ export class TerrainStream {
   /** Flat colours for every wanted chunk, ahead of the raster queue, so the
    * view is covered in about the time one chunk takes to raster properly. */
   private sweep() {
+    const visibleOnly = !this.pool.length || (this.entry && !this.playable);
     const pending = [...this.wanted]
       .filter(([id, region]) => !this.chunks.has(id) && !this.previews.has(id) &&
-        (!this.entry || this.playable || this.priority(region) < 100000))
+        (!visibleOnly || this.priority(region) < 100000))
       .sort(([, a], [, b]) => this.priority(a) - this.priority(b))
       .map(([id, region]) => ({ id: `${this.generation}:${id}`, region }));
-    if (!pending.length) {
-      for (const r of this.pool) r.reserved = false;
+    if (!this.pool.length) {
+      if (this.world.topography)
+        this.inlinePreviews = new Map(pending.map(({ id, region }) => [
+          id, this.inlinePreviews.get(id) ?? previewChunkSteps((x, y) => this.world.topography!(x + region.x, y + region.y)),
+        ]));
       return;
     }
-    if (!this.pool.length) {
-      if (!this.world.topography) return;
-      for (const { id, region } of pending)
-        this.showPreview(
-          id,
-          previewChunk((x, y) => this.world.topography!(x + region.x, y + region.y)),
-        );
+    if (!pending.length) {
+      for (const r of this.pool) r.reserved = false;
       return;
     }
     const free =
@@ -388,7 +413,7 @@ export class TerrainStream {
   }
   update() {
     if (this.hidden) return;
-    if (!this.job && !this.rasterJob && !this.completed.length && !this.queue.length) return;
+    if (!this.job && !this.rasterJob && !this.completed.length && !this.queue.length && !this.inlinePreviews.size && !this.inlineWater.size) return;
     // A chunk costs several frames' budget to compose, so it is spent in
     // slices: the generator stops between ground rows and the walk keeps its
     // frame. Draining whole chunks was the hitch on walking into new ground.
@@ -408,6 +433,20 @@ export class TerrainStream {
           this.rasterJob = undefined;
           break;
         }
+        if (this.inlinePreviews.size) {
+          const [id, preview] = this.inlinePreviews.entries().next().value!;
+          const step = preview.next();
+          if (step.done) {
+            this.inlinePreviews.delete(id);
+            this.showPreview(id, step.value);
+          }
+          continue;
+        }
+        if (this.inlineWater.size && (this.playable || this.ahead || this.standing !== this.entryKey)) {
+          const [key, steps] = this.inlineWater.entries().next().value!;
+          if (steps.next().done) this.inlineWater.delete(key);
+          continue;
+        }
         if (!this.rasterJob && !this.beginRaster()) break;
         const step = this.rasterJob!.steps.next();
         if (step.done) {
@@ -424,6 +463,16 @@ export class TerrainStream {
   }
   private beginRaster() {
     if (!this.world.topography) return false;
+    if (this.playable || this.ahead || this.standing !== this.entryKey) {
+      const priority = ([key, region]: [string, TerrainRegion]) => {
+        if (key === this.standing) return -3;
+        if (key === this.ahead) return -2;
+        const distance = this.priority(region);
+        if (distance >= 100000) return distance;
+        return this.previews.get(key)?.water ? -1 : distance;
+      };
+      this.queue.sort((a, b) => priority(a) - priority(b));
+    }
     while (this.queue.length) {
       const [id, region] = this.queue.shift()!;
       if (this.chunks.has(id) || this.job?.key === id) continue;
@@ -432,6 +481,7 @@ export class TerrainStream {
         key: id,
         steps: rasterRegionSteps(this.world, region, {
           livingEnabled: !!this.styling.living,
+          shadows: this.shadows,
           polish: this.styling.polish,
         }),
       };
@@ -448,21 +498,29 @@ export class TerrainStream {
         Number(gen) === this.generation ? this.wanted.get(key) : undefined;
       if (!region || this.chunks.has(key)) continue;
       const cells = done.cells;
+      const sample = (x: number, y: number) => cells[(y + PAD) * (SIZE + PAD * 2) + x + PAD];
       const resources = renderResources();
+      this.inlineWater.delete(key);
+      let water = done.living ?? null;
+      if (this.previews.get(key)?.surface) {
+        this.dropWater(key);
+        if (water) addLivingWater(this.scene, sample, SIZE, SIZE, region, resources, water);
+        water = null;
+      }
       this.job = {
         key,
         region,
         done,
         steps: topographySteps(
           this.scene,
-          (x, y) => cells[(y + PAD) * (SIZE + PAD * 2) + x + PAD],
+          sample,
           SIZE,
           SIZE,
           region,
           done.bridges,
           done.waterTiles,
           done.groundTiles,
-          done.living,
+          water,
           done.groundPage,
           resources,
         ),
@@ -609,21 +667,50 @@ export class TerrainStream {
     addPixelTexture(this.scene, name, SIZE, SIZE, preview.pixels);
     // One pixel per cell, blown up: nearest keeps the cell edges square.
     this.scene.textures.get(name).setFilter(1);
-    this.previews.set(
-      key,
-      this.scene.add
+    this.previews.set(key, {
+      water: preview.water,
+      image: this.scene.add
         .image(region.x * 16, region.y * 16 - preview.tier * TERRAIN_RISE, name)
         .setOrigin(0)
         .setDisplaySize(SIZE * 16, SIZE * 16)
         .setTint(this.tint)
         .setDepth(PREVIEW_DEPTH)
         .setVisible(!this.hidden),
-    );
+    });
+    if (preview.water && !this.pool.length && this.styling.living && this.job?.key !== key)
+      this.inlineWater.set(key, this.previewWater(key, region));
     if (this.entry && !this.playable) this.dirty = true;
   }
+  private *previewWater(key: string, region: TerrainRegion) {
+    const cells: TopographyCell[] = [];
+    const sample = (x: number, y: number) => {
+      const i = (y + PAD) * (SIZE + 2 * PAD) + x + PAD;
+      return cells[i] ??= this.world.topography!(region.x + x, region.y + y);
+    };
+    const mask = yield* rasterLivingWaterSteps(sample, SIZE, SIZE, region, this.styling.polish, [], undefined, 4);
+    const resources = renderResources();
+    this.previews.get(key)!.surface = resources;
+    const patch = addLivingWater(this.scene, sample, SIZE, SIZE, region, resources, mask);
+    if (patch) {
+      patch.x += region.x * 16;
+      patch.y += region.y * 16;
+      patch.depth += region.y * 16;
+      patch.setTint(this.tint);
+    }
+  }
+  private dropWater(key: string) {
+    this.inlineWater.delete(key);
+    const preview = this.previews.get(key);
+    if (!preview?.surface) return;
+    for (const object of preview.surface.objects) object.destroy();
+    for (const texture of preview.surface.textures) releaseTexture(this.scene, texture);
+    preview.surface = undefined;
+  }
   private dropPreview(key: string) {
-    const image = this.previews.get(key);
-    if (!image) return;
+    const preview = this.previews.get(key);
+    if (!preview) return;
+    const { image } = preview;
+    this.dropWater(key);
     const texture = image.texture.key;
     image.destroy();
     releaseTexture(this.scene, texture);
@@ -689,8 +776,9 @@ export class TerrainStream {
     if (tint === this.tint) return;
     this.tint = tint;
     const all = [...this.chunks.values()].flatMap((c) => [...c.objects, ...c.shade]);
-    for (const o of [...all, ...this.previews.values()])
+    for (const o of all)
       (o as Partial<Phaser.GameObjects.Image>).setTint?.(tint);
+    for (const { image } of this.previews.values()) image.setTint(tint);
   }
   /** Snow fell or thawed: re-raster under the new cover. */
   setSnow(cover: number) {
@@ -733,6 +821,7 @@ export class TerrainStream {
     }
     this.abort();
     this.rasterJob = undefined;
+    this.inlinePreviews.clear();
     for (const chunk of this.chunks.values()) this.release(chunk);
     this.chunks.clear();
     for (const key of [...this.previews.keys()]) this.dropPreview(key);
@@ -761,7 +850,10 @@ export class TerrainStream {
         (object as Partial<Phaser.GameObjects.Image>).setVisible?.(!hidden);
       for (const shade of chunk.shade) shade.setVisible(!hidden);
     }
-    for (const preview of this.previews.values()) preview.setVisible(!hidden);
+    for (const { image, surface } of this.previews.values()) {
+      image.setVisible(!hidden);
+      for (const patch of surface?.objects ?? []) (patch as Phaser.GameObjects.Image).setVisible(!hidden);
+    }
     // The chunk part-way through installing is not in `chunks` yet, and its
     // ground and tufts were showing round the room.
     for (const object of this.job?.resources.objects ?? [])
@@ -775,6 +867,7 @@ export class TerrainStream {
     live.delete(this);
     this.abort();
     this.rasterJob = undefined;
+    this.inlinePreviews.clear();
     resumeSurveyInline(this.world);
     for (const r of this.pool) r.worker.terminate();
     this.pool = [];

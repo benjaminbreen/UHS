@@ -169,7 +169,7 @@ import { buildInterior, ROOM_ORIGIN, roomAt, spotsAt, type InteriorLayout, type 
 import { buildingUse } from "../content/interiors/select";
 import { deliveryAt, motorBody, truckBody, truckOffset, besideTeam, vehicleAt, vehicleSchedule, type Vehicle } from "../world/v3/conveyances";
 import type { DailyGoal, GoalContext } from "../content/goals/types";
-import { route, type RouteResult } from "./routing";
+import { finishSteps, routeSteps, type RouteResult } from "./routing";
 import { acrossFieldRow, terrainJump, terrainLeap, type LeapResult } from "./topography";
 import { boundaryGraph } from "../render/fence-pass";
 import { advanceFauna, stepAllowed } from "./fauna-sim";
@@ -483,6 +483,18 @@ const covers = (o: WorldObject, x: number, y: number) => {
     ? Math.abs(o.pos.x - x) <= span[0] && Math.abs(o.pos.y - y) <= span[1]
     : o.pos.x === x && o.pos.y === y;
 };
+function indexObstacle(cells: Map<string, WorldObject[]>, o: WorldObject) {
+  if (o.kind !== "gate" && o.kind !== "door" && !o.prop) return;
+  const [sx, sy] = (o.prop && propDefs[o.prop]?.span) || [0, 0];
+  const [w, h] = o.size ?? [sx + 1, sy + 1];
+  for (let dy = o.size ? 0 : -sy; dy < h; dy++)
+    for (let dx = o.size ? 0 : -sx; dx < w; dx++) {
+      const key = `${o.pos.space}:${o.pos.x + dx},${o.pos.y + dy}`;
+      const here = cells.get(key);
+      if (here) here.push(o);
+      else cells.set(key, [o]);
+    }
+}
 export const nearestCell = (o: WorldObject, at: Position): Position =>
   o.size
     ? {
@@ -3218,9 +3230,6 @@ export class Engine {
     if (events.length > 4) events.shift();
   }
   private tickObstacles?: Map<string, typeof this.state.objects>;
-  // Per-advance indexes. All undefined outside advance(), where the callers
-  // fall back to the linear scans they replace.
-  private barriersAt?: Map<string, WorldObject[]>;
   private actorsAt?: Map<string, Actor[]>;
   private actorCell?: Map<string, string>;
   private actorsById?: Map<string, Actor>;
@@ -10175,25 +10184,24 @@ export class Engine {
     });
   }
   barrierAt(p: Point, space = this.state.player.pos.space) {
-    if (this.barriersAt)
-      return this.barriersAt
-        .get(`${space}:${p.x},${p.y}`)
-        ?.find((o) => !o.open);
-    return this.state.objects.find(
+    const here = this.tickObstacles ? this.tickObstacles.get(`${space}:${p.x},${p.y}`) : this.state.objects;
+    return here?.find(
       (o) =>
-        (o.kind === "gate" || o.kind === "door") &&
-        !o.open &&
+        isShutBarrier(o) &&
         o.pos.space === space &&
         o.pos.x === p.x &&
         o.pos.y === p.y,
     );
   }
-  findRoute(
+  findRoute(...args: Parameters<Engine["findRouteSteps"]>): RouteResult {
+    return finishSteps(this.findRouteSteps(...args));
+  }
+  *findRouteSteps(
     start: Position,
     target: Point,
     actorId = "player",
     maxNodes = 18000,
-  ): RouteResult {
+  ): Generator<void, RouteResult> {
     // Hoisted out of the cost callback: both were rescanning the whole actor
     // list at every explored node.
     const human =
@@ -10214,57 +10222,63 @@ export class Engine {
           occupied.add(`${a.pos.x},${a.pos.y}`);
     const outdoors = actorId === "player" && start.space === "outside";
     if (outdoors && this.onWall() && this.walkAt(target.x, target.y))
-      return route(start, target, to => this.walkAt(to.x, to.y) ? (cellOccupied(to) ? 40 : 1) : Infinity, { maxNodes });
+      return yield* routeSteps(start, target, to => this.walkAt(to.x, to.y) ? (cellOccupied(to) ? 40 : 1) : Infinity, { maxNodes });
     if (outdoors) this.doorOf("");
-    return route(
+    const costAt = (to: Point) => {
+      // Crossing this threshold would end the outdoor leg inside a house.
+      if (outdoors && (to.x !== target.x || to.y !== target.y) && this.doorsByCell?.has(tileKey(to.x,to.y))) return Infinity;
+      if (actorId === "player" ? this.playerBlocked(to.x, to.y, start.space) : this.blocked(to.x, to.y, start.space)) {
+        const gate = this.barrierAt(to, start.space);
+        // Humans can open a gate; animals must wait for an actual open gate.
+        if (
+          !gate ||
+          !human ||
+          (actorId !== "player" && gate.owner && gate.owner !== actorId) ||
+          this.ground(to.x, to.y, start.space)
+        )
+          return Infinity;
+        return 5;
+      }
+      if (
+        actorId !== "player" &&
+        (occupied ? occupied.has(`${to.x},${to.y}`) : cellOccupied(to))
+      )
+        return Infinity;
+      // The player steps round anyone close by; farther off they will have moved.
+      if (actorId === "player" && Math.abs(to.x - start.x) + Math.abs(to.y - start.y) <= 6 &&
+        cellOccupied(to))
+        return 40;
+      // Round the player where that is cheap; through them, and a
+      // collision, where it is the only way.
+      if (actorId !== "player" && this.playerOn({ ...to, space: start.space }))
+        return 12;
+      if (actorId === "player" && start.space === "outside" && afloatAt(this.world, this.state.player, to.x, to.y)) return this.state.player.afloat === "swimming" ? 2.5 : 1.4;
+      // People give a snake a wide berth and never step on one.
+      const snake = human && start.space === "outside" ? this.snakeNear(to.x, to.y, 1, -1) : undefined;
+      if (snake) return snake.m.x === to.x && snake.m.y === to.y ? Infinity : 30;
+      return start.space === "outside"
+        ? (this.world.navigationCost?.(to.x, to.y, actorId) ?? 1) *
+            (this.world.topography
+              ? wadingCost(
+                  waterDepthAt(this.world.topography, to.x + 0.5, to.y + 0.5),
+                )
+              : 1)
+        : 1;
+    };
+    const costs = new Map<string, number>();
+    const search = routeSteps(
       start,
       target,
       (to, from) => {
-        // Crossing this threshold would end the outdoor leg inside a house.
-        if (outdoors && (to.x !== target.x || to.y !== target.y) && this.doorsByCell?.has(tileKey(to.x,to.y))) return Infinity;
-        if (
-          start.space === "outside" &&
-          this.world.canCross &&
-          !(actorId === "player" ? this.playerCanCross(from, to) : this.world.canCross(from, to))
-        )
-          return Infinity;
-        if (actorId === "player" ? this.playerBlocked(to.x, to.y, start.space) : this.blocked(to.x, to.y, start.space)) {
-          const gate = this.barrierAt(to, start.space);
-          // Humans can open a gate; animals must wait for an actual open gate.
-          if (
-            !gate ||
-            !human ||
-            (actorId !== "player" && gate.owner && gate.owner !== actorId) ||
-            this.ground(to.x, to.y, start.space)
-          )
-            return Infinity;
-          return 5;
+        const key = tileKey(to.x, to.y);
+        let cost = costs.get(key);
+        if (cost === undefined) {
+          cost = costAt(to);
+          costs.set(key, cost);
         }
-        if (
-          actorId !== "player" &&
-          (occupied ? occupied.has(`${to.x},${to.y}`) : cellOccupied(to))
-        )
-          return Infinity;
-        // The player steps round anyone close by; farther off they will have moved.
-        if (actorId === "player" && Math.abs(to.x - start.x) + Math.abs(to.y - start.y) <= 6 &&
-          cellOccupied(to))
-          return 40;
-        // Round the player where that is cheap; through them, and a
-        // collision, where it is the only way.
-        if (actorId !== "player" && this.playerOn({ ...to, space: start.space }))
-          return 12;
-        if (actorId === "player" && start.space === "outside" && afloatAt(this.world, this.state.player, to.x, to.y)) return this.state.player.afloat === "swimming" ? 2.5 : 1.4;
-        // People give a snake a wide berth and never step on one.
-        const snake = human && start.space === "outside" ? this.snakeNear(to.x, to.y, 1, -1) : undefined;
-        if (snake) return snake.m.x === to.x && snake.m.y === to.y ? Infinity : 30;
-        return start.space === "outside"
-          ? (this.world.navigationCost?.(to.x, to.y, actorId) ?? 1) *
-              (this.world.topography
-                ? wadingCost(
-                    waterDepthAt(this.world.topography, to.x + 0.5, to.y + 0.5),
-                  )
-                : 1)
-          : 1;
+        if (cost !== Infinity && start.space === "outside" && this.world.canCross &&
+          !(actorId === "player" ? this.playerCanCross(from, to) : this.world.canCross(from, to))) return Infinity;
+        return cost;
       },
       {
         maxNodes,
@@ -10276,6 +10290,19 @@ export class Engine {
         },
       },
     );
+    // A room's first collision check can place its furniture.
+    if (this.tickObstacles || (start.space !== "outside" && !this.interiors.has(start.space))) return yield* search;
+    const cells = new Map<string, WorldObject[]>();
+    for (const o of this.state.objects) if (o.pos.space === start.space) indexObstacle(cells, o);
+    while (true) {
+      // Rendering and simulation between slices must see their own obstacles.
+      this.tickObstacles = cells;
+      let step;
+      try { step = search.next(); }
+      finally { this.tickObstacles = undefined; }
+      if (step.done) return step.value;
+      yield;
+    }
   }
   private routes = new Map<
     string,
@@ -11734,7 +11761,8 @@ export class Engine {
     });
     for (const key of stale) this.world.forgetFauna?.(key);
     const known = new Set(this.state.fauna.map((g) => g.id));
-    for (const g of this.world.fauna(p.x, p.y))
+    const unchangedTerrain = !Object.keys(this.state.tiles ?? {}).length && !Object.keys(this.state.places ?? {}).length;
+    for (const g of this.world.fauna(p.x, p.y, unchangedTerrain))
       if (!known.has(g.id)) {
         known.add(g.id);
         this.state.fauna.push(copy(g));
@@ -15987,19 +16015,21 @@ export class Engine {
   private caravanIn?: { day: number; minute: number; at?: { hour: number; name: string } };
   /** Everyone who would trade now, and where they show: themselves, or the
    * door of the building they sell in. Rechecked once a game minute. */
-  traders() {
+  traders(include?: (actor: Actor, at: Point, door?: string) => boolean) {
     const s = this.state, minute = Math.floor(s.clock / 60);
-    if (this.tradersAt?.minute === minute && this.tradersAt.count === s.actors.length) return this.tradersAt.list;
-    const setting = this.world.pack.setting, claim = setting && claimFor(setting);
-    const collector = claim?.share ? this.collector(claim) : undefined;
-    const list = s.actors.filter((a) => this.sellsNow(a) || (a === collector && this.granary(a) > 0)).map((a) => {
-      const place = a.pos.space && a.pos.space !== "outside" ? this.world.place(a.pos.space) : undefined;
-      return { actor: a, at: place ? place.door ?? place.entrance : a.pos, door: place?.id, merchant: isWayfarer(a.id) && !isStallholder(a.id) };
-    });
-    this.tradersAt = { minute, count: s.actors.length, list };
-    return list;
+    if (this.tradersAt?.minute !== minute || this.tradersAt.count !== s.actors.length) {
+      const setting = this.world.pack.setting, claim = setting && claimFor(setting);
+      const list = s.actors.map(actor => {
+        const place = actor.pos.space !== "outside" ? this.world.place(actor.pos.space) : undefined;
+        return { actor, at: place?.door ?? place?.entrance ?? actor.pos, door: place?.id, merchant: isWayfarer(actor.id) && !isStallholder(actor.id) };
+      });
+      this.tradersAt = { minute, count: s.actors.length, list, collector: claim?.share ? this.collector(claim) : undefined };
+    }
+    const { list, collector } = this.tradersAt;
+    return list.filter(t => (!include || include(t.actor, t.at, t.door)) &&
+      (t.open ??= this.sellsNow(t.actor) || (t.actor === collector && this.granary(t.actor) > 0)));
   }
-  private tradersAt?: { minute: number; count: number; list: { actor: Actor; at: Point; door?: string; merchant: boolean }[] };
+  private tradersAt?: { minute: number; count: number; collector?: Actor; list: { actor: Actor; at: Point; door?: string; merchant: boolean; open?: boolean }[] };
   shopKeeper(space: string, placing?: Actor) {
     const room = this.interiorOf(space);
     if ((room?.params.program !== "shop" && room?.params.program !== "serve") || room.institution) return undefined;
@@ -16068,7 +16098,7 @@ export class Engine {
       const store = this.object(a.stockroom), hour = this.state.clock / 3600 % 24;
       return !!store && !store.broken && hour >= 6 && hour < 18 && distance(a.pos, store.pos) <= 2.5;
     }
-    const day = this.world.itinerary?.(a.id);
+    const day = this.world.itinerary?.(a.id, 0);
     if (day && itineraryAt(day, this.state.clock).activity === "rest" && a.activity !== "At home") return false;
     if (keepsShop(this.world.pack, a)) return a.activity !== "At home";
     const hour = Math.floor(this.state.clock / 3600) % 24;
@@ -16086,7 +16116,7 @@ export class Engine {
   private marketCall() {
     const s = this.state, p = s.player;
     if (this.conversing || this.confronting || this.working || s.encounter || p.dead || this.fighting()) return;
-    const traders = this.traders().map(t => t.actor).filter(a => !a.terror && a.trust >= 0 && this.withinEarshot(a, 8));
+    const traders = this.traders(a => !a.terror && a.trust >= 0 && this.withinEarshot(a, 8)).map(t => t.actor);
     const near = traders.filter(a => distance(p.pos, a.pos) <= 5);
     const fresh = near.filter(a => !this.heardStalls.has(a.id));
     this.heardStalls = new Set(traders.filter(a => near.includes(a) || this.heardStalls.has(a.id)).map(a => a.id));
@@ -18177,7 +18207,6 @@ export class Engine {
     this.routes.clear();
     this.failedWatchRoutes.clear();
     this.tickObstacles = new Map();
-    this.barriersAt = new Map();
     this.objectsById = new Map();
     this.resourceObjects = [];
     const slings:WorldObject[]=[], lighterLandings:WorldObject[]=[], quayCounters:WorldObject[]=[];
@@ -18187,23 +18216,7 @@ export class Engine {
       if(o.quayStock)quayCounters.push(o);
       if (!this.objectsById.has(o.id)) this.objectsById.set(o.id, o);
       if (o.resource) this.resourceObjects.push(o);
-      if (o.kind !== "gate" && o.kind !== "door" && !o.prop) continue;
-      const key = `${o.pos.space}:${o.pos.x},${o.pos.y}`;
-      const [sx, sy] = (o.prop && propDefs[o.prop]?.span) || [0, 0];
-      const [w, d] = o.size ?? [sx + 1, sy + 1];
-      for (let dy = o.size ? 0 : -sy; dy < d; dy++)
-        for (let dx = o.size ? 0 : -sx; dx < w; dx++) {
-          const k =
-            dx || dy ? `${o.pos.space}:${o.pos.x + dx},${o.pos.y + dy}` : key;
-          const at = this.tickObstacles.get(k) ?? [];
-          at.push(o);
-          this.tickObstacles.set(k, at);
-        }
-      if (o.kind === "gate" || o.kind === "door") {
-        const gates = this.barriersAt.get(key) ?? [];
-        gates.push(o);
-        this.barriersAt.set(key, gates);
-      }
+      indexObstacle(this.tickObstacles, o);
     }
     this.householdsById = new Map();
     for (const h of this.state.households ?? [])
@@ -18544,7 +18557,8 @@ export class Engine {
           }
           // A resident on their routine costs a binary search, not a path
           // search. Needs pull them off it; everything else is the day's round.
-          const routine = this.world.itinerary?.(a.id);
+          const routine = this.world.itinerary?.(a.id, 16);
+          if (!routine && this.world.routinePending?.(a.id)) continue;
           // A house short of bread goes hungry on its round rather than off it.
           if (routine && a.hunger <= (this.conditions?.get(a.householdId ?? "")?.short ? 80 : 45) && !a.task) {
             if (next % 12 === 0) this.followRoutine(a, routine, next);
@@ -18725,7 +18739,6 @@ export class Engine {
     updateRelationships(this.state);
     this.snakesAt = undefined;
     this.tickObstacles = undefined;
-    this.barriersAt = undefined;
     this.actorsAt = undefined;
     this.actorCell = undefined;
     this.actorsById = undefined;

@@ -175,5 +175,6 @@ export const floodReach = (ws: Waterscape, floodplain: number, climate: WorldSet
  * high, the foot of the salt marsh. A 12.42-hour tide in three steps, so the
  * shore is redrawn a few times a tide rather than every frame; low water at
  * nine on the first morning, when the game opens. */
+export const tideLevels = [0, 0.3, 0.6] as const;
 export const tideAt = (s: Parameters<typeof waterscape>[0], clock: number) =>
-  waterscape(s).tide >= 0.3 ? Math.round(1 - Math.cos(((clock - 32400) / 44712) * 2 * Math.PI)) * 0.3 : 0;
+  waterscape(s).tide >= 0.3 ? tideLevels[Math.round(1 - Math.cos(((clock - 32400) / 44712) * 2 * Math.PI))] : 0;

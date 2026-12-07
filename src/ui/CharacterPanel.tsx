@@ -637,7 +637,7 @@ export function CharacterPanel({
   // prosperity theology for "wealth is a sign of favour" — so it is offered
   // as a link and not quoted.
   const excerpt = useWikiSummary(stance?.fallback ? undefined : stance?.wiki);
-  const routine = runtime.engine.world.itinerary?.(actor.id);
+  const routine = runtime.engine.world.itinerary?.(actor.id, isPlayer ? undefined : 0);
   const plan = routine ? dayPlan(routine, state.clock) : [];
   const agenda = runtime.engine.world.agenda?.(actor, state.clock);
   const doings = new Map(

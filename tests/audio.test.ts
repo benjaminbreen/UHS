@@ -24,6 +24,7 @@ import { interiorThemes } from "../src/audio/interior-themes";
 import { situationTheme, situationThemes, threatMusic, tunes } from "../src/audio/situation-themes";
 import type { FaunaGroup } from "../src/core/fauna";
 import { AudioDirector } from "../src/audio/director";
+import * as synth from "../src/audio/synth";
 import { catalog } from "../src/audio/sfx";
 import { ambienceFor, bellFor, townKindFor } from "../src/audio/ambience";
 import { listeningScenes } from "../src/audio/ambience-scenes";
@@ -509,6 +510,58 @@ describe("soundtrack setting updates", () => {
     expect(threatMusic(0, [animal], { ...pos, x: 30 }, 100)).toBeUndefined();
     expect(threatMusic(0, [animal], { ...pos, space: "house" }, 100)).toBeUndefined();
     expect(threatMusic(0, [{ ...animal, members: [] }], pos, 100)).toBeUndefined();
+  });
+
+  it("plays a score larger than the note cache from worker buffers as the music advances", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("window", { addEventListener() {}, removeEventListener() {} });
+    vi.stubGlobal("document", { addEventListener() {}, removeEventListener() {} });
+    let requests = 0, resetWorker: (() => void) | undefined;
+    vi.stubGlobal("Worker", class {
+      onmessage?: (message: unknown) => void;
+      onerror?: (error: { message: string }) => void;
+      constructor() { resetWorker = () => this.onerror?.({ message: "finished" }); }
+      postMessage({ id, midi }: { id: number; midi: number }) {
+        requests++;
+        queueMicrotask(() => this.onmessage?.({ data: { id, data: Float32Array.of(midi) } }));
+      }
+      terminate() {}
+    });
+    const gain = { setValueAtTime() {}, linearRampToValueAtTime() {}, cancelAndHoldAtTime() {} };
+    const ctx = {
+      currentTime: 0, state: "running", sampleRate: 48000, close() {},
+      createGain: () => ({ gain, connect() {}, disconnect() {} }),
+      createBuffer: () => ({ midi: 0, copyToChannel(data: Float32Array) { this.midi = data[0]; } }),
+    };
+    vi.spyOn(synth, "createMix").mockReturnValue({ stems: {}, disconnect() {} } as synth.MixBus);
+    const scheduled = vi.spyOn(synth, "scheduleNote").mockReturnValue({
+      addEventListener() {}, stop() {},
+    } as unknown as AudioBufferSourceNode);
+    const director = new AudioDirector();
+    const transport = director as unknown as { ctx: typeof ctx; tick(): void };
+    transport.ctx = ctx;
+    try {
+      director.configure({ ...defaultArrangement, themeId: "chartres-stone-bridge", period: "day" });
+      const score = director.score;
+      expect(new Set(score.notes.map(n => [n.voice, n.midi, n.cents, n.bend].join())).size).toBeGreaterThan(128);
+      Object.assign(director.getSnapshot(), { music: true });
+      await director.play();
+      expect(requests).toBeGreaterThan(0);
+      expect(requests).toBeLessThan(128);
+      for (ctx.currentTime = 0; ctx.currentTime < score.beats * 60 / score.bpm; ctx.currentTime += 0.1) {
+        transport.tick();
+        await Promise.resolve();
+      }
+      expect(requests).toBeGreaterThan(128);
+      expect(scheduled.mock.calls.map(([, , , , , buffer]) => (buffer as unknown as { midi: number }).midi))
+        .toEqual(score.notes.map(n => n.midi));
+    } finally {
+      director.dispose();
+      resetWorker?.();
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
   });
 
   it("queues danger until a track ends, plays it through safety, and lets combat interrupt", () => {

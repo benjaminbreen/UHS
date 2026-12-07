@@ -1,3 +1,4 @@
+import type { WorldSetting } from "../../content/geography/types";
 import { gathersPlants } from "../../content/characters/livelihoods";
 import { assignLocalWork, localWorkContext } from "./employment";
 import { inheritLikeness } from "../../core/character";
@@ -581,18 +582,8 @@ export function populateHouseholds(
     if (kin) (kin.relations ??= []).push({ other: "player", kind: "ritual-kin", reciprocal: "ritual-kin" });
   }
 }
-const populated = new WeakMap<WorldModel, Set<string>>();
-export function addWildResources(
-  world: WorldModel,
-  seed: string,
-  x: number,
-  y: number,
-) {
-  let done = populated.get(world);
-  if (!done) {
-    done = new Set();
-    populated.set(world, done);
-  }
+export function newWildernessBlocks(done: Set<string>, x: number, y: number) {
+  const blocks: Point[] = [];
   const gx = Math.floor(x / 64),
     gy = Math.floor(y / 64);
   for (let cy = gy - 1; cy <= gy + 1; cy++)
@@ -600,81 +591,92 @@ export function addWildResources(
       const k = `${cx},${cy}`;
       if (done.has(k)) continue;
       done.add(k);
-      for (let iy = 0; iy < 4; iy++)
-        for (let ix = 0; ix < 4; ix++) {
-          const px =
-              cx * 64 +
-              ix * 16 +
-              3 +
-              Math.floor(random(seed, k, ix, iy, "rx") * 9),
-            py =
-              cy * 64 +
-              iy * 16 +
-              3 +
-              Math.floor(random(seed, k, ix, iy, "ry") * 9);
-          const localPack = world.geography?.packAt(px, py) ?? world.pack;
-          const eco = ecologyProfiles[localPack.setting!.environment!.ecology];
-          if (
-            world.blocked(px, py, "outside") ||
-            world.protectedCell?.(px, py) ||
-            world.terrain(px, py) === "dirt" ||
-            world.places.some(
-              (p) => Math.hypot(px - p.entrance.x, py - p.entrance.y) < 8,
-            )
-          )
-            continue;
-          if (
-            random(seed, k, ix, iy, "present") >
-            (localPack.setting!.environment!.ecology === "desert" ? 0.12 : 0.72)
-          )
-            continue;
-          const ground = world.topography?.(px, py);
-          if (ground?.waterVisual?.quay || ground?.feature === "paving") continue;
-          const local = ground?.biome;
-          const resourceSet =
-            local && local in ecologyProfiles
-              ? ecologyProfiles[local as keyof typeof ecologyProfiles].resources
-              : eco.resources;
-          const type =
-            resourceSet[
-              Math.floor(random(seed, k, ix, iy, "type") * resourceSet.length)
-            ];
-          const item = type === "grazing" ? "fodder" : type;
-          const tropical = eco === ecologyProfiles["tropical-woodland"];
-          const availability = tropical ? seasons
-            : type === "fruit" || type === "berries" ? ["summer", "autumn"]
-            : type === "greens" ? ["spring", "summer"]
-            : type === "acorn" ? ["autumn"]
-            : seasons;
-          const available = availability.includes(localPack.setting!.season);
-          const [name, sprite] = {
-            fruit: ["Wild fruit tree", "ecology-fruit-tree"], berries: ["Berry patch", "ecology-berry-bush"],
-            wood: ["Fallen branches", "ecology-branches"], reeds: ["Reed bed", "reeds"],
-            grazing: ["Grazing patch", "ecology-grazing"], greens: ["Wild greens", "ecology-greens"],
-            roots: ["Edible root bed", "ecology-roots"], acorn: ["Fallen acorns", "ecology-acorns"],
-          }[type];
-          if (localPack.setting?.placementRevision === 1 && type === "fruit" &&
-            treePlacementEnvelope(sprite, { x: px, y: py }).clearance.some(p => world.protectedCell?.(p.x, p.y)))
-            continue;
-          const o: WorldObject = {
-            id: `resource-${px}-${py}`,
-            name,
-            kind: "tree",
-            pos: { x: px, y: py, space: "outside" },
-            sprite,
-            inventory: available ? { [item]: 6 } : {},
-            depleted: !available,
-            resource: {
-              item,
-              capacity: 6,
-              regrowSeconds: type === "wood" ? 86400 : 3 * 86400,
-              seasons: availability,
-              readyAt: 0,
-            },
-          };
-          world.initialObjects.push(o);
-        }
+      blocks.push({ x: cx, y: cy });
     }
+  return blocks;
+}
+export function addWildResources(
+  world: WorldModel,
+  seed: string,
+  blocks: Point[],
+  settingAt?: (x: number, y: number) => WorldSetting,
+) {
+  for (const { x: cx, y: cy } of blocks) {
+    const k = `${cx},${cy}`;
+    for (let iy = 0; iy < 4; iy++)
+      for (let ix = 0; ix < 4; ix++) {
+        const px =
+            cx * 64 +
+            ix * 16 +
+            3 +
+            Math.floor(random(seed, k, ix, iy, "rx") * 9),
+          py =
+            cy * 64 +
+            iy * 16 +
+            3 +
+            Math.floor(random(seed, k, ix, iy, "ry") * 9);
+        const roll = random(seed, k, ix, iy, "present");
+        if (roll > 0.72) continue;
+        if (
+          world.blocked(px, py, "outside") ||
+          world.protectedCell?.(px, py) ||
+          world.terrain(px, py) === "dirt" ||
+          world.places.some(
+            (p) => Math.hypot(px - p.entrance.x, py - p.entrance.y) < 8,
+          )
+        )
+          continue;
+        const setting = settingAt?.(px, py) ?? world.pack.setting!;
+        const ecology = setting.environment!.ecology;
+        if (ecology === "desert" && roll > 0.12) continue;
+        const eco = ecologyProfiles[ecology];
+        const ground = world.topography?.(px, py);
+        if (ground?.waterVisual?.quay || ground?.feature === "paving") continue;
+        const local = ground?.biome;
+        const resourceSet =
+          local && local in ecologyProfiles
+            ? ecologyProfiles[local as keyof typeof ecologyProfiles].resources
+            : eco.resources;
+        const type =
+          resourceSet[
+            Math.floor(random(seed, k, ix, iy, "type") * resourceSet.length)
+          ];
+        const item = type === "grazing" ? "fodder" : type;
+        const tropical = eco === ecologyProfiles["tropical-woodland"];
+        const availability = tropical ? seasons
+          : type === "fruit" || type === "berries" ? ["summer", "autumn"]
+          : type === "greens" ? ["spring", "summer"]
+          : type === "acorn" ? ["autumn"]
+          : seasons;
+        const available = availability.includes(setting.season);
+        const [name, sprite] = {
+          fruit: ["Wild fruit tree", "ecology-fruit-tree"], berries: ["Berry patch", "ecology-berry-bush"],
+          wood: ["Fallen branches", "ecology-branches"], reeds: ["Reed bed", "reeds"],
+          grazing: ["Grazing patch", "ecology-grazing"], greens: ["Wild greens", "ecology-greens"],
+          roots: ["Edible root bed", "ecology-roots"], acorn: ["Fallen acorns", "ecology-acorns"],
+        }[type];
+        if (setting.placementRevision === 1 && type === "fruit" &&
+          treePlacementEnvelope(sprite, { x: px, y: py }).clearance.some(p => world.protectedCell?.(p.x, p.y)))
+          continue;
+        const o: WorldObject = {
+          id: `resource-${px}-${py}`,
+          name,
+          kind: "tree",
+          pos: { x: px, y: py, space: "outside" },
+          sprite,
+          inventory: available ? { [item]: 6 } : {},
+          depleted: !available,
+          resource: {
+            item,
+            capacity: 6,
+            regrowSeconds: type === "wood" ? 86400 : 3 * 86400,
+            seasons: availability,
+            readyAt: 0,
+          },
+        };
+        world.initialObjects.push(o);
+      }
+  }
 }
 
 /** Up to two friends each, outside the household: near in age, living close,

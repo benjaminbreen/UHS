@@ -1076,7 +1076,8 @@ export interface WorldModel {
   /** A resident's whole day as a route. Built on demand and cached by the
    * world: sampling it costs a binary search, not a path search. */
   outing?: { actor: string; route: import("./itinerary").Itinerary; tick: (clock: number) => void };
-  itinerary?(actorId: string): import("./itinerary").Itinerary | undefined;
+  /** Zero reads a cached route. A positive budget advances an unfinished search by that many slices. */
+  itinerary?(actorId: string, searchSlices?: number): import("./itinerary").Itinerary | undefined;
   /** A vehicle working a settlement, by id, and warded ground by id. */
   vehicle?(id: string): import("../world/v3/conveyances").Vehicle | undefined;
   ward?(id: string): import("../world/v3/conveyances").Ward | undefined;
@@ -1123,7 +1124,7 @@ export interface WorldModel {
   moisture?(x: number, y: number): number;
   activate?(x: number, y: number): void;
   /** Animal groups for the districts round (x, y); ids repeat, the engine keeps the first. */
-  fauna?(x: number, y: number): import("./fauna").FaunaGroup[];
+  fauna?(x: number, y: number, unchangedTerrain?: boolean): import("./fauna").FaunaGroup[];
   /** Let a 64-cell block spawn its wild groups again after the engine has
    * dropped them for being far away. */
   forgetFauna?(block: string): void;

@@ -22,6 +22,22 @@ const cell = (distance = -2): TopographyCell => ({
 });
 
 describe("living water map presentation", () => {
+  it("draws the phone preview from the same shoreline and leaves bridge decks dry", () => {
+    const sample: TopographySample = (x, y) => ({ ...cell(x - 3), bridge: y === 1 });
+    const full = rasterLivingWater(sample, 6, 3);
+    const preview = rasterLivingWater(sample, 6, 3, undefined, undefined, [], undefined, 4);
+    expect(preview.width * preview.height * 16).toBe(full.width * full.height);
+    expect(preview.bends.length).toBe(0);
+    const expected = new Uint8ClampedArray(preview.pixels.length);
+    for (let y = 0; y < preview.height; y++)
+      for (let x = 0; x < preview.width; x++) {
+        const i = ((y * 4 + 2) * full.width + x * 4 + 2) * 4;
+        expected.set(full.pixels.subarray(i, i + 4), (y * preview.width + x) * 4);
+      }
+    expect(preview.count).toBeGreaterThan(0);
+    expect(preview.pixels).toEqual(expected);
+    expect(preview.pixels.slice(28 * preview.width * 4, 32 * preview.width * 4).some(Boolean)).toBe(false);
+  });
   it("polished arctic shores never place plants, while tropical shallows do", () => {
     const options = {
       enabled: true,

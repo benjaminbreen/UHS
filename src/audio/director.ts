@@ -6,6 +6,7 @@ import {
   themes,
   type Arrangement,
   type Era,
+  type Note,
   type Score,
   type Stem,
   type Voice as SynthVoice,
@@ -16,7 +17,7 @@ import {
   culturalMusic,
   MusicRotation,
 } from "./cultural-themes";
-import { createMix, scheduleNote, prepareScore, synthesize, type MixBus } from "./synth";
+import { createMix, scheduleNote, prepareInstrument, type MixBus } from "./synth";
 import { bodily, events, interfaceClick, noise, playSound, ring, tone, type EventId, type InterfaceKind, type Sound } from "./sfx";
 import { applyTuning, tuning } from "./sfx-tuning";
 import { Ambience, Room, UndergroundBed, silence, type AmbienceMix, type UndergroundLevels } from "./ambience";
@@ -47,6 +48,9 @@ interface Run {
   start: number;
   offset: number;
   cursor: number;
+  nextBuffer: number;
+  opening: Map<Note, AudioBuffer>;
+  buffers: Map<Note, AudioBuffer>;
   score: Score;
 }
 const PREF_KEY = "uhs-audio-v1";
@@ -60,6 +64,7 @@ const defaultLevels: Record<Stem, number> = {
 };
 // Calm pacing: a wait before the first piece, silence between pieces, long fades.
 const FIRST_DELAY = 12000;
+const NOTE_LOOKAHEAD_SECONDS = 4;
 const GAP_MIN = 20000,
   GAP_SPREAD = 25000;
 const SLOW_FADE_IN = 8;
@@ -430,16 +435,17 @@ export class AudioDirector {
     this.patch({ loading: true, error: "" });
     try {
       const ctx = await this.unlock();
-      await prepareScore(
-        ctx,
-        this.score,
-        () => generation === this.generation && !this.disposed,
-      );
+      const score = this.score, offset = this.state.beat;
+      const ahead = NOTE_LOOKAHEAD_SECONDS * score.bpm / 60;
+      const opening = new Map<Note, AudioBuffer>();
+      // Keep the opening ready for loops, including when resuming in the middle.
+      await Promise.all(score.notes.filter(n => n.beat <= ahead || (n.beat >= offset && n.beat <= offset + ahead))
+        .map(async note => opening.set(note, await prepareInstrument(ctx, note))));
       if (generation !== this.generation || this.state.playing) return;
       this.patch({ playing: true, loading: false, error: "" });
-      this.begin(this.state.beat, fadeIn);
+      this.begin(score, opening, offset, fadeIn);
     } catch (error) {
-      if (!this.disposed)
+      if (!this.disposed && generation === this.generation)
         this.patch({
           playing: false,
           loading: false,
@@ -447,10 +453,9 @@ export class AudioDirector {
         });
     }
   }
-  private begin(offset = 0, fadeIn = 0.8) {
+  private begin(score: Score, opening: Map<Note, AudioBuffer>, offset = 0, fadeIn = 0.8) {
     this.retire();
-    const ctx = this.ctx!,
-      score = this.score;
+    const ctx = this.ctx!;
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, ctx.currentTime);
     gain.gain.linearRampToValueAtTime(1, ctx.currentTime + fadeIn);
@@ -461,6 +466,8 @@ export class AudioDirector {
       ? levels
       : { ...levels, melody: Math.max(levels.melody, 1) };
     const mix = createMix(ctx, gain, score.bpm, lead, score.reverb);
+    const index = score.notes.findIndex(n => n.beat >= offset);
+    const cursor = index < 0 ? score.notes.length : index;
     this.run = {
       mix,
       gain,
@@ -468,9 +475,11 @@ export class AudioDirector {
       score,
       start: ctx.currentTime + 0.06,
       offset,
-      cursor: score.notes.findIndex((n) => n.beat >= offset),
+      cursor,
+      nextBuffer: cursor,
+      opening,
+      buffers: new Map(opening),
     };
-    if (this.run.cursor < 0) this.run.cursor = score.notes.length;
     this.timer = setInterval(() => this.tick(), 40);
     this.tick();
   }
@@ -495,7 +504,7 @@ export class AudioDirector {
       }
       if (this.held && this.heldLoops) {
         this.patch({ beat: 0 });
-        this.begin(0, 0.04);
+        this.begin(run.score, run.opening, 0, 0.04);
         return;
       }
       if (this.held) {
@@ -514,25 +523,43 @@ export class AudioDirector {
         });
         return;
       } else this.patch({ beat: 0 });
-      this.begin();
+      this.begin(run.score, run.opening);
       return;
+    }
+    while (run.nextBuffer < run.score.notes.length) {
+      const index = run.nextBuffer, note = run.score.notes[index];
+      const at = run.start + (note.beat - run.offset) * secondsPerBeat;
+      if (at > ctx.currentTime + NOTE_LOOKAHEAD_SECONDS) break;
+      run.nextBuffer++;
+      if (at < ctx.currentTime - 0.04 || run.buffers.has(note)) continue;
+      void prepareInstrument(ctx, note).then(buffer => {
+        if (this.run === run && run.cursor <= index) run.buffers.set(note, buffer);
+      }).catch(error => {
+        if (this.run !== run) return;
+        this.pause();
+        this.patch({ error: String(error) });
+      });
     }
     while (run.cursor < run.score.notes.length) {
       const note = run.score.notes[run.cursor];
       const at = run.start + (note.beat - run.offset) * secondsPerBeat;
       if (at > ctx.currentTime + 0.2) break;
       // On an interrupted main thread, skip stale attacks instead of playing a burst.
+      const buffer = run.buffers.get(note);
       if (at >= ctx.currentTime - 0.04) {
+        if (!buffer) break;
         const source = scheduleNote(
           ctx,
           run.mix.stems[note.stem],
           note,
           Math.max(ctx.currentTime, at),
           secondsPerBeat,
+          buffer,
         );
         run.sources.add(source);
         source.addEventListener("ended", () => run.sources.delete(source));
       }
+      run.buffers.delete(note);
       run.cursor++;
     }
     this.patch({ beat });
@@ -670,8 +697,14 @@ export class AudioDirector {
     const ctx = this.ctx;
     if (!ctx || this.disposed || this.held || !this.state.followWorld || !this.state.music) return;
     const score = compose({ ...this.state.arrangement, themeId, period: "day" });
-    await prepareScore(ctx, score, () => !this.disposed);
-    if (this.disposed || this.held) return;
+    let buffers: AudioBuffer[];
+    try {
+      buffers = await Promise.all(score.notes.map(note => prepareInstrument(ctx, note)));
+    } catch (error) {
+      if (!this.disposed) this.patch({ error: String(error) });
+      return;
+    }
+    if (this.disposed || this.held || !this.state.music) return;
     const secondsPerBeat = 60 / score.bpm,
       seconds = score.beats * secondsPerBeat,
       now = ctx.currentTime + 0.05;
@@ -683,8 +716,8 @@ export class AudioDirector {
       under.linearRampToValueAtTime(1, now + seconds + 3);
     }
     const mix = createMix(ctx, this.music!, score.bpm, { melody: 1, harmony: 1, bass: 1, percussion: 1 }, score.reverb);
-    for (const note of score.notes)
-      scheduleNote(ctx, mix.stems[note.stem], note, now + note.beat * secondsPerBeat, secondsPerBeat);
+    score.notes.forEach((note, i) =>
+      scheduleNote(ctx, mix.stems[note.stem], note, now + note.beat * secondsPerBeat, secondsPerBeat, buffers[i]));
     setTimeout(() => mix.disconnect(), (seconds + (score.reverb?.[1] ?? 2.6) + 1) * 1000);
   }
   /** F held at a work station starts the work dance. It runs on between
@@ -794,7 +827,6 @@ export class AudioDirector {
       this.duck?.gain.setTargetAtTime(this.instrumentDuck ? mix.music * 0.12 : mix.music, this.ctx.currentTime, this.instrumentDuck ? 0.25 : 1.2);
   }
   private instrumentDuck = false;
-  private instrumentBuffers = new Map<string, AudioBuffer>();
   /** Ducks background music while the player plays an interactive instrument panel. */
   setInstrumentDuck(active: boolean) {
     if (this.instrumentDuck === active) return;
@@ -810,18 +842,8 @@ export class AudioDirector {
     try {
       const ctx = await this.unlock();
       if (this.disposed || this.state.muted) return;
-      const key = `${voice}:${midi}:${ctx.sampleRate}`;
-      let buf = this.instrumentBuffers.get(key);
-      if (!buf) {
-        const samples = synthesize(voice, midi, 0, 0, ctx.sampleRate);
-        buf = ctx.createBuffer(1, samples.length, ctx.sampleRate);
-        buf.getChannelData(0).set(samples);
-        if (this.instrumentBuffers.size > 128) {
-          const first = this.instrumentBuffers.keys().next().value;
-          if (first) this.instrumentBuffers.delete(first);
-        }
-        this.instrumentBuffers.set(key, buf);
-      }
+      const buf = await prepareInstrument(ctx, { voice, midi });
+      if (this.disposed || this.state.muted) return;
       const src = ctx.createBufferSource();
       const gain = ctx.createGain();
       const now = ctx.currentTime;

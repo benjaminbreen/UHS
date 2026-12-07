@@ -10,14 +10,59 @@ import type { TerrainRegion } from "../terrain-region";
 import { waterRamps } from "./surface";
 import { bankStyle } from "./banks";
 import { ecologyOrder, livingProfile, livingTints } from "./profile";
-import { livingFragment } from "./shader";
+import { livingFragment, livingVertex } from "./shader";
 import type { LightingId } from "../lighting";
 import { lightingPreset } from "../lighting";
 import { canvasStat } from "../canvas-stat";
 import { inRoom } from "../crops";
 import { beachTint } from "../habitat-raster";
 const LUT = "living-water-colors-4";
-const shaders = new WeakMap<Phaser.Scene, Set<Phaser.GameObjects.Shader>>();
+const FLAT_BEND = "living-water-flat-bend";
+const WATER = "LivingWater";
+const patches = new WeakMap<Phaser.Scene, Set<Phaser.GameObjects.Image>>();
+
+type WaterPatch = {
+  originX: number;
+  originY: number;
+  ocean: number[];
+  polish: number[];
+  textures: Phaser.Renderer.WebGL.Wrappers.WebGLTextureWrapper[];
+  time: number;
+  sun: number[];
+  light: number[];
+};
+
+class WaterPipeline extends Phaser.Renderer.WebGL.Pipelines.SinglePipeline {
+  onBind(image?: Phaser.GameObjects.Image) {
+    if (!image) return;
+    // The next patch uses its own mask, art, bends and world coordinates.
+    this.flush();
+    const p = image.pipelineData as WaterPatch;
+    this.set2f("resolution", image.displayWidth, image.displayHeight);
+    this.set2f("worldOrigin", p.originX, p.originY);
+    this.set1f("waterTime", p.time);
+    this.set3f("sun", p.sun[0], p.sun[1], p.sun[2]);
+    this.set4fv("lightTint", p.light);
+    this.set4fv("oceanParams", p.ocean);
+    this.set4fv("polishParams", p.polish);
+    this.set4f("bankParams", defaults.wetEdgeWidth, 0.75, defaults.bankGradientSteps, defaults.boundaryOpacity);
+    this.set4f("waveParams", defaults.foamOpacity, defaults.foamWidth, defaults.foamBreakup, defaults.clarity);
+    for (let i = 0; i < p.textures.length; i++) {
+      this.set1i(`iChannel${i + 1}`, i + 1);
+      this.bindTexture(p.textures[i], i + 1);
+    }
+    this.gl.activeTexture(this.gl.TEXTURE0);
+  }
+}
+
+export function prepareLivingWater(scene: Phaser.Scene) {
+  if (!usesLivingWater(scene)) return;
+  const renderer = scene.game.renderer as Phaser.Renderer.WebGL.WebGLRenderer;
+  if (renderer.pipelines.has(WATER)) return;
+  const start = performance.now();
+  renderer.pipelines.add(WATER, new WaterPipeline({ game: scene.game, vertShader: livingVertex, fragShader: livingFragment }));
+  scene.game.canvas.dataset.livingCompileMs = (performance.now() - start).toFixed(1);
+}
 let sequence = 0;
 export function usesLivingWater(scene: Phaser.Scene) {
   return (
@@ -127,28 +172,35 @@ export function addLivingWater(
   const W = mask.width,
     H = mask.height,
     shift = 96;
+  const displayWidth = width * 16, displayHeight = height * 16 + shift;
+  const preview = W < displayWidth;
   colors(scene);
   const key = `living-water-mask-${sequence++}`;
   addPixelTexture(scene, key, W, H, mask.pixels);
   resources.textures.push(key);
-  const art = document.createElement("canvas");
-  art.width = W;
-  art.height = H;
-  const artCtx = art.getContext("2d", { willReadFrequently: true })!;
-  drawScenery(
-    artCtx,
-    mask.items,
-    { ...defaults, kind: "lake" },
-    0,
-    new Float32Array(384 * 256),
-  );
-  const artKey = `${key}-art`;
-  addPixelTexture(scene, artKey, W, H, artCtx.getImageData(0, 0, W, H).data);
-  releaseCanvas(art);
-  resources.textures.push(artKey);
-  const bendKey = `${key}-bends`;
-  addPixelTexture(scene, bendKey, W, H, mask.bends);
-  resources.textures.push(bendKey);
+  let artKey = "__DEFAULT", bendKey = FLAT_BEND;
+  if (preview) {
+    if (!scene.textures.exists(FLAT_BEND))
+      addPixelTexture(scene, FLAT_BEND, 1, 1, new Uint8Array([128, 128, 0, 255]));
+  } else {
+    const art = document.createElement("canvas");
+    art.width = W;
+    art.height = H;
+    const artCtx = art.getContext("2d", { willReadFrequently: true })!;
+    drawScenery(
+      artCtx,
+      mask.items,
+      { ...defaults, kind: "lake" },
+      0,
+      new Float32Array(384 * 256),
+    );
+    artKey = `${key}-art`;
+    addPixelTexture(scene, artKey, W, H, artCtx.getImageData(0, 0, W, H).data);
+    releaseCanvas(art);
+    bendKey = `${key}-bends`;
+    addPixelTexture(scene, bendKey, W, H, mask.bends);
+    resources.textures.push(artKey, bendKey);
+  }
   let tint: number[] | undefined;
   let frogs = 1;
   for (let y = 0; y < height && !tint; y += 2)
@@ -157,90 +209,41 @@ export function addLivingWater(
       if (c) tint = beachTint(c);
       if (c?.habitat?.season === "winter" && c.habitat.ecology !== "tropical-woodland") frogs = 0;
     }
-  const compiling = performance.now();
-  const base = new Phaser.Display.BaseShader(
-    "living-water-1",
-    livingFragment,
-    undefined,
-    {
-      worldOrigin: {
-        type: "2f",
-        value: { x: (region?.x ?? 0) * 16, y: (region?.y ?? 0) * 16 - shift },
-      },
-      waterTime: { type: "1f", value: 0 },
-      oceanParams: {
-        type: "4fv",
-        value: [polish?.offshoreCalm ?? 0.95, ...(tint ?? [0, 0, 0])],
-      },
-      polishParams: {
-        type: "4fv",
-        value: [
-          polish?.enabled ? polish.blend : 0,
-          polish?.enabled ? polish.ripples : 0,
-          polish?.enabled ? 1 : 0,
-          frogs,
-        ],
-      },
-      bankParams: {
-        type: "4fv",
-        value: [
-          defaults.wetEdgeWidth,
-          // The lab study's faint wet edge vanished on a world's wide beaches.
-          0.75,
-          defaults.bankGradientSteps,
-          defaults.boundaryOpacity,
-        ],
-      },
-      waveParams: {
-        type: "4fv",
-        value: [
-          defaults.foamOpacity,
-          defaults.foamWidth,
-          defaults.foamBreakup,
-          defaults.clarity,
-        ],
-      },
-      sun: { type: "3f", value: { x: 1, y: 1, z: 1 } },
-      lightTint: { type: "4fv", value: [1, 1, 1, 1] },
-    },
-  );
-  const shader = own(
-    resources,
-    scene.add
-      .shader(base, W / 2, H / 2 - shift, W, H, [key, LUT, artKey, bendKey], {
-        repeat: false,
-        wrapS: "clamp_to_edge",
-        wrapT: "clamp_to_edge",
-        minFilter: "nearest",
-        magFilter: "nearest",
-      })
-      .setDepth(-9999),
-  );
-  Object.assign(scene.game.canvas.dataset, {
-    livingPrepMs: (compiling - begin).toFixed(1),
-    livingCompileMs: (performance.now() - compiling).toFixed(1),
-  });
-  let set = shaders.get(scene);
+  prepareLivingWater(scene);
+  const data: WaterPatch = {
+    originX: (region?.x ?? 0) * 16, originY: (region?.y ?? 0) * 16 - shift,
+    ocean: [polish?.offshoreCalm ?? 0.95, ...(tint ?? [0, 0, 0])],
+    polish: [polish?.enabled ? polish.blend : 0, polish?.enabled ? polish.ripples : 0, polish?.enabled ? 1 : 0, frogs],
+    textures: [LUT, artKey, bendKey].map(k => scene.textures.getFrame(k).glTexture),
+    time: 0, sun: [1, 1, 1], light: [1, 1, 1, 1],
+  };
+  const patch = own(resources, scene.add.image(displayWidth / 2, displayHeight / 2 - shift, key)
+    .setDisplaySize(displayWidth, displayHeight)
+    .setPipeline(WATER, data, false).setDepth(-9999));
+  scene.game.canvas.dataset.livingPrepMs = (performance.now() - begin).toFixed(1);
+  let set = patches.get(scene);
   if (!set) {
     set = new Set();
-    shaders.set(scene, set);
-    scene.events.once("shutdown", () => shaders.delete(scene));
+    patches.set(scene, set);
+    scene.events.once("shutdown", () => patches.delete(scene));
   }
-  shader.setData("shoreObjects", mask.items);
+  patch.setData("shoreObjects", mask.items);
   // Open water only, not the bank the shader also paints: what a reflection
   // may show on. Skipped on small-memory devices where reflections are off.
-  if (!smallMemoryDevice()) {
+  if (!preview && !smallMemoryDevice()) {
     const od = new Uint8ClampedArray(W * H * 4);
     for (let i = 0; i < W * H; i++)
       if (mask.pixels[i * 4 + 1] > 0 && mask.pixels[i * 4] >= 128) od[i * 4 + 3] = 255;
     const openKey = `${key}-open`;
     addPixelTexture(scene, openKey, W, H, od);
     resources.textures.push(openKey);
-    shader.setData("openWater", openKey);
+    patch.setData("openWater", openKey);
   }
-  shader.setData("waterTiles", Math.ceil(mask.count / 256));
-  set.add(shader);
-  shader.once("destroy", () => set!.delete(shader));
+  patch.setData("waterTiles", Math.ceil(mask.count / 256));
+  patch.setData("waterPreview", preview);
+  set.add(patch);
+  patch.once("destroy", () => set!.delete(patch));
+  return patch;
 }
 export function updateLivingWater(
   scene: Phaser.Scene,
@@ -252,42 +255,45 @@ export function updateLivingWater(
 ) {
   const start = performance.now(),
     color = lightingPreset(phase).tint,
-    set = shaders.get(scene);
+    set = patches.get(scene);
   if (!set) return;
-  const sun = {
-    x: parseInt(color.slice(0, 2), 16) / 255,
-    y: parseInt(color.slice(2, 4), 16) / 255,
-    z: parseInt(color.slice(4, 6), 16) / 255,
-  };
+  const sun = [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16) / 255);
   const lightTint =
     tint !== undefined
       ? [((tint >> 16) & 255) / 255, ((tint >> 8) & 255) / 255, (tint & 255) / 255, sunStrength]
-      : [sun.x, sun.y, sun.z, phase === "night" ? 0 : sunStrength];
+      : [...sun, phase === "night" ? 0 : sunStrength];
   const view = scene.cameras.main.worldView;
   // Rooms are drawn near the world origin, over whatever water is there.
   const indoors = inRoom(scene);
   let visible = 0,
-    tiles = 0;
-  for (const shader of set) {
+    tiles = 0, previewPatches = 0, previewTiles = 0;
+  for (const patch of set) {
     const inView =
       !indoors &&
-      shader.x + shader.width / 2 > view.x &&
-      shader.x - shader.width / 2 < view.right &&
-      shader.y + shader.height / 2 > view.y &&
-      shader.y - shader.height / 2 < view.bottom;
-    shader.setVisible(inView);
+      patch.x + patch.displayWidth / 2 > view.x &&
+      patch.x - patch.displayWidth / 2 < view.right &&
+      patch.y + patch.displayHeight / 2 > view.y &&
+      patch.y - patch.displayHeight / 2 < view.bottom;
+    patch.setVisible(inView);
     if (!inView) continue;
     visible++;
-    tiles += shader.getData("waterTiles");
-    shader.setUniform("waterTime.value", freeze ? 0 : time / 1000);
-    shader.setUniform("sun.value", sun);
-    shader.setUniform("lightTint.value", lightTint);
+    tiles += patch.getData("waterTiles");
+    if (patch.getData("waterPreview")) {
+      previewPatches++;
+      previewTiles += patch.getData("waterTiles");
+    }
+    const data = patch.pipelineData as WaterPatch;
+    data.time = freeze ? 0 : time / 1000;
+    data.sun = sun;
+    data.light = lightTint;
   }
   const canvas = scene.game.canvas;
   canvasStat(canvas, "waterRenderer", "living-c");
   canvasStat(canvas, "waterTiles", tiles);
   canvasStat(canvas, "waterMotifs", 0);
   canvasStat(canvas, "waterPatches", visible);
+  canvasStat(canvas, "waterPreviewPatches", previewPatches);
+  canvasStat(canvas, "waterPreviewTiles", previewTiles);
   canvasStat(canvas, "waterFrame", freeze ? 0 : Math.floor(time / 100));
   // One decimal: finer than that and the value changes every frame.
   canvasStat(canvas, "waterUpdateMs", (performance.now() - start).toFixed(1));
@@ -296,18 +302,19 @@ export function updateLivingWater(
 /** A mask of the open water under a world point, for clipping what is drawn
  * on the water to the water. Built once per water chunk. */
 export function openWaterMask(scene: Phaser.Scene, x: number, y: number) {
-  for (const shader of shaders.get(scene) ?? []) {
-    const left = shader.x - shader.width / 2,
-      top = shader.y - shader.height / 2;
-    if (x < left || y < top || x >= left + shader.width || y >= top + shader.height) continue;
-    let mask = shader.getData("openMask") as Phaser.Display.Masks.BitmapMask | undefined;
+  for (const patch of patches.get(scene) ?? []) {
+    if (patch.getData("waterPreview")) continue;
+    const left = patch.x - patch.width / 2,
+      top = patch.y - patch.height / 2;
+    if (x < left || y < top || x >= left + patch.width || y >= top + patch.height) continue;
+    let mask = patch.getData("openMask") as Phaser.Display.Masks.BitmapMask | undefined;
     if (!mask) {
-      const openWater = shader.getData("openWater") as string | undefined;
+      const openWater = patch.getData("openWater") as string | undefined;
       if (!openWater) return undefined;
-      const image = scene.make.image({ x: shader.x, y: shader.y, key: openWater }, false);
+      const image = scene.make.image({ x: patch.x, y: patch.y, key: openWater }, false);
       mask = image.createBitmapMask();
-      shader.setData("openMask", mask);
-      shader.once("destroy", () => {
+      patch.setData("openMask", mask);
+      patch.once("destroy", () => {
         mask!.destroy();
         image.destroy();
       });

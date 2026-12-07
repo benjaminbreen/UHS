@@ -69,7 +69,7 @@ type Cover = { x: number; y: number; width: number; height: number };
 /** Rasterize the UNION of elevated ground, swept down to the lower surface.
  * No tile owns a decorative end cap: touching faces share the same silhouette,
  * bevel and world-coordinate earth texture, including concave/convex turns. */
-export function rasterTerrainContours(
+export function* rasterTerrainContourSteps(
   sample: TopographySample,
   width: number,
   height: number,
@@ -79,11 +79,11 @@ export function rasterTerrainContours(
   rims?: number[],
   receivers?: Partial<TerrainReceivers>,
   waterTiles?: readonly WaterTileData[],
-): ContourLayer[] {
+): Generator<void, ContourLayer[]> {
   const R = TERRAIN_RISE;
   const styled = groundStyle();
   if (styled)
-    return rasterWallContours(
+    return yield* rasterWallContours(
       sample,
       width,
       height,
@@ -237,7 +237,8 @@ export function rasterTerrainContours(
     layer.pixels.set(colors[color], (iy * w + ix) * 4);
   };
   for (let tier = 1; tier <= maxTier; tier++)
-    for (const [py, intervals] of spans.get(tier)!)
+    for (const [py, intervals] of spans.get(tier)!) {
+      yield;
       for (const [left, right] of intervals)
         for (let px = left; px < right; px++) {
           const worldX = px + (region?.x ?? 0) * 16,
@@ -360,6 +361,7 @@ export function rasterTerrainContours(
           }
           paint(row, tier, px, py, color);
         }
+    }
   return cropLayers([...layers.values()].map((layer) => ({ layer })));
 }
 
@@ -431,7 +433,7 @@ export function wallOwnsCell(sample: TopographySample, x: number, y: number) {
   return false;
 }
 
-function rasterWallContours(
+function* rasterWallContours(
   sample: TopographySample,
   width: number,
   height: number,
@@ -442,24 +444,29 @@ function rasterWallContours(
   rims?: number[],
   receivers?: Partial<TerrainReceivers>,
   waterTiles?: readonly WaterTileData[],
-): ContourLayer[] {
+): Generator<void, ContourLayer[]> {
   const { bank, contour } = style;
-  const PX = receivers ? 128 : 16,
-    PY = receivers ? 128 : 64;
+  // Raised ground beyond a chunk can hide its lower rows even without shadows.
+  const padded = !!region || !!receivers;
+  const PX = padded ? 128 : 16,
+    PY = padded ? 128 : 64;
   const FW = width * 16 + PX * 2,
     FH = height * 16 + PY * 2;
 
   // Cell tiers first: the interpolation below reads each of them four times.
-  const cpad = receivers ? 10 : 4,
+  const cpad = padded ? 10 : 4,
     cstride = width + cpad * 2;
   const tiers = new Int8Array(cstride * (height + cpad * 2));
-  for (let y = -cpad; y < height + cpad; y++)
+  for (let y = -cpad; y < height + cpad; y++) {
+    yield;
     for (let x = -cpad; x < width + cpad; x++) {
       const c = sample(region ? x : Math.max(0, Math.min(width - 1, x)), y);
       tiers[(y + cpad) * cstride + x + cpad] = c && !c.bridge ? c.height : 0;
     }
+  }
   const owns = new Uint8Array(cstride * (height + cpad * 2));
-  for (let y = -cpad; y < height + cpad; y++)
+  for (let y = -cpad; y < height + cpad; y++) {
+    yield;
     for (let x = -cpad; x < width + cpad; x++)
       owns[(y + cpad) * cstride + x + cpad] = wallOwnsCell(
         (a, b) => sample(region ? a : Math.max(0, Math.min(width - 1, a)), b),
@@ -468,6 +475,7 @@ function rasterWallContours(
       )
         ? 1
         : 0;
+  }
   const R = TERRAIN_RISE;
   const rampNear = new Uint8Array(cstride * (height + cpad * 2));
   for (let y = -cpad; y < height + cpad; y++)
@@ -482,6 +490,7 @@ function rasterWallContours(
             if (i >= 0 && i < rampNear.length) rampNear[i] = 1;
           }
     }
+  if (!receivers && tiers.every(t => t === tiers[0]) && !owns.some(Boolean) && !rampNear.some(Boolean)) return [];
   const ownsAt = (x: number, y: number) =>
     owns[
       Math.max(0, Math.min(height + cpad * 2 - 1, y + cpad)) * cstride +
@@ -503,7 +512,8 @@ function rasterWallContours(
   // Only the edge zone the wall pass owns leaves its tier, so the noise and
   // interpolation below are spent there alone; everywhere else the level is
   // the cell's own, and a flat chunk costs nothing.
-  for (let i = 0; i < FH; i++)
+  for (let i = 0; i < FH; i++) {
+    if (!(i & 7)) yield;
     for (let j = 0; j < FW; j++) {
       const px = j - PX,
         py = i - PY;
@@ -545,13 +555,15 @@ function rasterWallContours(
       for (const t of [b, c, d]) if (Math.abs(t - h) < Math.abs(near - h)) near = t;
       levels[i * FW + j] = Math.max(0, Math.min(maxTier, near));
     }
+  }
 
   // Wobble on its own throws off single-pixel islands that read as artefacts.
   if (contour.smoothing) {
     const src = levels.slice();
     const counts = new Int32Array(maxTier + 1);
     const r = contour.smoothing;
-    for (let i = 0; i < FH; i++)
+    for (let i = 0; i < FH; i++) {
+      if (!(i & 7)) yield;
       for (let j = 0; j < FW; j++) {
         const cx = Math.floor((j - PX) / 16),
           cy = Math.floor((i - PY) / 16);
@@ -573,6 +585,7 @@ function rasterWallContours(
           if (counts[t] > counts[best]) best = t;
         levels[i * FW + j] = best;
       }
+    }
   }
   const lvl = (px: number, py: number) =>
     levels[
@@ -586,7 +599,8 @@ function rasterWallContours(
     const tiers = new Int8Array(FW * height).fill(-1);
     const rows = new Int16Array(FW * height).fill(-32768);
     const surfaceTiers = new Int8Array(FW * height);
-    for (let py = -PY; py < FH - PY; py++)
+    for (let py = -PY; py < FH - PY; py++) {
+      if (!(py & 7)) yield;
       for (let px = -PX; px < FW - PX; px++) {
         const L = lvl(px, py);
         const row = Math.floor(py / 16);
@@ -614,6 +628,7 @@ function rasterWallContours(
           rows[i + k * FW] = row;
         }
       }
+    }
     Object.assign(receivers, {
       x: -PX,
       y: top,
@@ -1038,17 +1053,17 @@ function rasterWallContours(
   ];
   const lo = region ? -1 : 0,
     hi = region ? height * 16 + 1 : height * 16;
-  for (let px = -PX; px < width * 16 + PX; px++)
+  // Only side faces can paint horizontally across a chunk boundary.
+  const overhang = region ? Math.min(PX, Math.max(7, sideFace + 3)) : PX;
+  for (let px = -overhang; px < width * 16 + overhang; px++) {
     for (let py = lo - 16; py < hi + 16; py++) {
+      if (!(px & 1) && !(py & 31)) yield;
       const L = lvl(px, py);
       const row = Math.floor(py / 16);
-      const cell = sample(Math.floor(px / 16), row);
-      const owner = surfaces.owner(px, py, L);
-      const material = owner?.cell ?? cell;
-      const dry = material?.surface === "dry" || material?.surface === "sand";
-      const snow = material?.surface === "snow";
-      const sy = py - L * R;
       const cx = Math.floor(px / 16);
+      const sy = py - L * R;
+      const cell = sample(cx, row);
+      if (cell?.ramp) continue;
       // A ramp joins its plateau flush: no rim line, strip or face there.
       const west =
           lvl(px - 1, py) < L && !rampInto(cx - 1, row, "e")
@@ -1063,7 +1078,14 @@ function rasterWallContours(
             ? lvl(px, py - 1)
             : L;
       const rim = west < L || east < L || north < L;
-      if (cell?.ramp) continue;
+      const below = rampInto(cx, row + 1, "n") ? L : lvl(px, py + 1);
+      const sides = contour.sides && (lvl(px - contour.sides, py) < L || lvl(px + contour.sides, py) < L);
+      const flat = ownsAt(cx, row) && !clipped(row, px, sy) && !hidden(px, py, L);
+      if (!flat && !rim && !sides && below >= L) continue;
+      const owner = surfaces.owner(px, py, L);
+      const material = owner?.cell ?? cell;
+      const dry = material?.surface === "dry" || material?.surface === "sand";
+      const snow = material?.surface === "snow";
       const cap = snow ? 25 : dry ? 9 : 4;
       const trim = trimOf(material);
       const rgba = owner && surfaces.pixel(owner, px, py, L, lvl);
@@ -1075,7 +1097,7 @@ function rasterWallContours(
         wet && north < L && sample(cx, Math.floor((py - 1) / 16))?.surface === "water";
       // Water is the living-water layer's to draw; a baked copy here sat
       // over it as a flat, contact-shaded rectangle beside every drop.
-      if (material?.surface !== "water" && ownsAt(Math.floor(px / 16), row) && !clipped(row, px, sy) && !hidden(px, py, L)) {
+      if (flat && material?.surface !== "water") {
         if (rgba) {
           const spot = at(row, px, sy, true, L);
           if (spot) spot.layer.pixels.set(rgba, spot.i);
@@ -1143,10 +1165,7 @@ function rasterWallContours(
                     : lit(tone)
                   : trim.edge,
         );
-      else if (
-        contour.sides &&
-        (lvl(px - contour.sides, py) < L || lvl(px + contour.sides, py) < L)
-      )
+      else if (sides)
         paintRgb(
           row,
           L,
@@ -1154,7 +1173,6 @@ function rasterWallContours(
           sy,
           stone ? [122, 120, 110] : tone ? scale(tone, 0.78) : trim.sides,
         );
-      const below = rampInto(cx, row + 1, "n") ? L : lvl(px, py + 1);
       const bareBrink = below < L && natural(material) && capped(material!);
       const tuft = below < L && rim && !bareBrink ? tuftsFor(material) : undefined;
       if (bareBrink) {
@@ -1366,7 +1384,9 @@ function rasterWallContours(
       }
       feet.push([px, py + 1, below, material, trim]);
     }
+  }
   for (let i = 0; i < returns.length; i += 2) {
+    if (!(i & 127)) yield;
     const [row, tier, x, top, rgb] = returns[i];
     const bottom = returns[i + 1][3];
     for (let y = top; y <= bottom; y++)
@@ -1374,7 +1394,9 @@ function rasterWallContours(
   }
   // The foot of a face: weeds or scree on earth, a gutter on paving, and a
   // contact shadow where the ground page, not this pass, owns the ground.
-  for (const [px, py, tier, upper, trim] of feet) {
+  for (let i = 0; i < feet.length; i++) {
+    if (!(i & 127)) yield;
+    const [px, py, tier, upper, trim] = feet[i];
     const lower = sample(Math.floor(px / 16), Math.floor(py / 16));
     if (!lower || lower.surface === "water" || lower.ramp) continue;
     const paved = lower.feature === "paving";
@@ -1414,6 +1436,7 @@ function rasterWallContours(
       const cell = sampleAt(cx, cy);
       const dir = cell?.ramp;
       if (!cell || !dir) continue;
+      yield;
       const t = cell.height;
       const soil = soilFor(cell.habitat?.ecology, cell.habitat?.colorway);
       const landing = cell.rampStyle === "landing";
@@ -1843,6 +1866,13 @@ function rasterWallContours(
   return cropLayers(
     [...layers].map(([key, layer]) => ({ layer, box: bounds.get(key)! })),
   );
+}
+
+export function rasterTerrainContours(...args: Parameters<typeof rasterTerrainContourSteps>) {
+  const steps = rasterTerrainContourSteps(...args);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
 }
 
 export function drawTerrainContours(

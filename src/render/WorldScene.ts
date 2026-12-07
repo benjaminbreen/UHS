@@ -40,7 +40,7 @@ import {
 } from "../core/water-field";
 import { WadingEffects } from "./characters/wading";
 import { shorePolishDefaults } from "./living-water/polish";
-import { updateLivingWater } from "./living-water/game";
+import { prepareLivingWater, updateLivingWater } from "./living-water/game";
 import { addPixelTexture, releaseCanvas, releaseTexture } from "./resources";
 import { perf, open, mark, span, timed } from "./perf-switches";
 import { isGrassTuft, natureTreeSprites } from "../content/ecology/vegetation";
@@ -141,7 +141,7 @@ import { terrainVariant, type RenderOptions } from "./appearance";
 import { phoneLayout, smallMemoryDevice } from "../runtime/device";
 import Phaser from "phaser";
 import { CYCLE_AIR, jumpMs, JUMP_CHARGE_MS, type Runtime } from "../runtime/session";
-import type { Position, WorldModel, WorldObject } from "../core/types";
+import type { Point, Position, WorldModel, WorldObject } from "../core/types";
 import { surfaceAt, hasQuay } from "./materials";
 import { gameAudio } from "../audio/director";
 import { slingWhirl, streetSound } from "../audio/sfx";
@@ -402,9 +402,6 @@ const CROWD_LIMIT = 24;
 /** Tiles of slack beyond the view for routine lookups. `entityInView` allows
  * 8 on x and 12 on y, so this must clear 12. */
 const AMBIENT_MARGIN = 16;
-/** Milliseconds of a frame spent building routines. A build is around 3ms but
- * varies with the path search, so the budget is time rather than a count. */
-const ROUTINE_BUILD_BUDGET_MS = 2;
 /** Tiles of elbow room between drawn people. */
 const SPACING = 0.95;
 /** Where someone up on a town wall stands, in pixels above the ground: a
@@ -822,10 +819,6 @@ export class WorldScene extends Phaser.Scene {
   private workBeats = new Map<string, string>();
   /** Not drawn: indoors, or waiting on a routine. */
   private indoors = new Set<string>();
-  /** Residents in range with no routine yet, nearest first. */
-  private pendingRoutines: string[] = [];
-  /** A routine was built since the last full pass, so someone is undrawn. */
-  private routinesBuilt = false;
   private drawnCrowd = new Set<string>();
   private ambientDrawn = -Infinity;
   private modalOpen = false;
@@ -1102,6 +1095,7 @@ export class WorldScene extends Phaser.Scene {
     this.options.shorePolish ??= { ...shorePolishDefaults };
   }
   preload() {
+    prepareLivingWater(this);
     const { atlases, images, sheets } = sceneAssets(
       this.options.shadows !== false,
     );
@@ -1427,7 +1421,7 @@ export class WorldScene extends Phaser.Scene {
       // phone a tap goes where it points instead of opening a panel over the
       // world. The Inspect button and the Around you list still select.
       if (phoneLayout()) {
-        this.runtime.select(undefined);
+        if (this.runtime.selected) this.runtime.select(undefined);
         this.walkFromPointer(x, y);
         return;
       }
@@ -1450,7 +1444,7 @@ export class WorldScene extends Phaser.Scene {
       if (actor || object || place)
         this.runtime.select((actor || object || place)!.id);
       else {
-        this.runtime.select(undefined);
+        if (this.runtime.selected) this.runtime.select(undefined);
         this.walkFromPointer(x, y);
       }
     });
@@ -1537,6 +1531,11 @@ export class WorldScene extends Phaser.Scene {
     });
     const cleanup = () => {
       this.ready = false;
+      this.walkTasks?.port1.close();
+      this.walkTasks?.port2.close();
+      this.walkTasks = undefined;
+      this.walkTaskQueued = false;
+      if (this.runtime.pendingWalkTarget) this.runtime.stop(false);
       this.scale.off("resize", onResize);
       this.unsubscribe?.();
       this.courtyardLighting.dispose();
@@ -1933,11 +1932,31 @@ export class WorldScene extends Phaser.Scene {
   private targetImage?: Phaser.GameObjects.Image;
   private targetShown = false;
   private walkGoal?: number;
+  private markedTap?: Point;
+  private walkTasks?: MessageChannel;
+  private walkTaskQueued = false;
   private missedWalk?: { x: number; y: number; at: number; space: string };
   private walkFromPointer(x: number, y: number) {
-    const reached = this.runtime.walkTo({ x, y });
-    this.walkGoal = reached ? this.time.now : undefined;
-    this.missedWalk = reached ? undefined : { x, y, at: this.time.now, space: this.runtime.engine.state.player.pos.space };
+    this.runtime.tapToWalk({ x, y });
+    this.walkGoal = this.time.now;
+    this.missedWalk = undefined;
+  }
+  private scheduleWalkSearch() {
+    if (this.walkTaskQueued || this.modalOpen || !this.markedTap || this.markedTap !== this.runtime.pendingWalkTarget) return;
+    if (!this.walkTasks) {
+      this.walkTasks = new MessageChannel();
+      this.walkTasks.port1.onmessage = () => {
+        this.walkTaskQueued = false;
+        const target = this.runtime.pendingWalkTarget;
+        if (!this.ready || this.modalOpen || !target || target !== this.markedTap) return;
+        if (this.runtime.advanceTapWalk(performance.now() + 4) === false)
+          this.missedWalk = { ...target, at: this.time.now, space: this.runtime.engine.state.player.pos.space };
+        else this.scheduleWalkSearch();
+      };
+    }
+    // Phaser paints the tap before this task runs. Messages avoid nested timer delays between slices.
+    this.walkTaskQueued = true;
+    this.walkTasks.port2.postMessage(null);
   }
   /** Corner brackets on the cell F or E would act on. */
   private drawTarget(time: number) {
@@ -1999,8 +2018,9 @@ export class WorldScene extends Phaser.Scene {
     this.targetShown = settled;
     // A clicked walk marks where it ends until the player arrives.
     const route = this.runtime.route;
-    if (!route.length) this.walkGoal = undefined;
-    const end = this.walkGoal !== undefined ? route[route.length - 1] : undefined;
+    this.markedTap = this.runtime.pendingWalkTarget;
+    if (!route.length && !this.markedTap) this.walkGoal = undefined;
+    const end = this.walkGoal !== undefined ? this.markedTap ?? route[route.length - 1] : undefined;
     if (this.missedWalk && (time - this.missedWalk.at > 480 || this.missedWalk.space !== engine.state.player.pos.space)) this.missedWalk = undefined;
     const at = this.missedWalk ?? (end
       ? { ...end, at: this.walkGoal! }
@@ -2015,10 +2035,10 @@ export class WorldScene extends Phaser.Scene {
     const r = 9 + (1 - settle) * 5 + Math.sin(time / 180) * 0.8;
     const miss = this.missedWalk ? Math.min(1, (time - at.at) / 160) : 0;
     const arm = 3;
-    mark.setDepth(cy + 8 + 4050).setAlpha(this.missedWalk ? 1 - Math.max(0, time - at.at - 300) / 180 : 0.35 + 0.55 * settle);
+    mark.setDepth(cy + 8 + 4050).setAlpha(this.missedWalk ? 1 - Math.max(0, time - at.at - 300) / 180 : end ? 0.9 : 0.35 + 0.55 * settle);
     for (const [color, w] of [
       [0x1a1410, 3],
-      [this.missedWalk ? 0xffab83 : 0xfff4d0, 1],
+      [this.missedWalk ? 0xffab83 : this.markedTap ? 0xffd56e : 0xfff4d0, 1],
     ] as const) {
       mark.lineStyle(w, color, 1);
       for (const [sx, sy] of [
@@ -2276,13 +2296,11 @@ export class WorldScene extends Phaser.Scene {
     if (time - this.tradersChecked > 600) {
       this.tradersChecked = time;
       const p = engine.state.player.pos;
-      this.traders = engine.traders()
-        .filter((t) => {
-          // Indoors `at` is the street door, in the town's coordinates, not the room's.
-          const at = t.actor.pos.space === p.space ? t.actor.pos : t.at;
-          return Math.abs(at.x - p.x) + Math.abs(at.y - p.y) < 24 &&
-            (t.actor.pos.space === p.space || (!!t.door && (p.space ?? "outside") === "outside"));
-        })
+      this.traders = engine.traders((actor, doorAt, door) => {
+        const sameSpace = actor.pos.space === p.space;
+        const at = sameSpace ? actor.pos : doorAt;
+        return (sameSpace || (!!door && p.space === "outside")) && Math.abs(at.x - p.x) + Math.abs(at.y - p.y) < 24;
+      })
         .map((t) => ({ id: t.actor.id, door: t.actor.pos.space === p.space ? undefined : t.at, house: t.actor.householdId ?? t.actor.id, keeps: keepsShop(engine.world.pack, t.actor),
           counter: t.actor.pos.space !== "outside" && engine.shopKeeper(t.actor.pos.space) === t.actor.id }))
         // A shop reads as one seller, not a family each with a coin: one per household, two indoors at most.
@@ -5732,6 +5750,8 @@ export class WorldScene extends Phaser.Scene {
         viewY,
         Math.ceil(this.scale.width / rt.zoom / 32),
         Math.ceil(this.scale.height / rt.zoom / 32),
+        p,
+        rt.route,
       );
       this.terrainStream.setTint(this.tint);
       this.terrainStream.setSun({
@@ -6729,8 +6749,6 @@ export class WorldScene extends Phaser.Scene {
     this.ambientDrawn = drawnClock;
     this.ambient.clear();
     this.indoors.clear();
-    this.routinesBuilt = false;
-    const pending: { id: string; d2: number }[] = [];
     // Must cover everything `visible` accepts, or a resident between the two
     // is drawn from a stale simulated position and never placed indoors. The
     // margin lets people walk in from off screen rather than appear at the edge.
@@ -6757,22 +6775,9 @@ export class WorldScene extends Phaser.Scene {
         Math.abs(a.pos.y - p.y) > range
       )
         continue;
-      // Asked before itinerary(), because itinerary() builds one on demand at
-      // around 3ms. Queued for buildRoutines to spend a couple per frame; until
-      // then the resident is held back rather than drawn standing still.
       this.mounted.delete(a.id);
       this.mountedActors.delete(a.id);
-      if (w.routinePending?.(a.id)) {
-        this.indoors.add(a.id);
-        pending.push({
-          id: a.id,
-          d2: (a.pos.x - p.x) ** 2 + (a.pos.y - p.y) ** 2,
-        });
-        continue;
-      }
-      // The routine decides who is out, not a.pos: the engine barely ticks
-      // while the player stands still.
-      const routine = w.itinerary?.(a.id);
+      const routine = w.itinerary?.(a.id, 0);
       // Past the routine budget a resident stays indoors rather than loitering
       // at the door on the needs loop.
       if (!routine) {
@@ -6783,8 +6788,6 @@ export class WorldScene extends Phaser.Scene {
       if (at.activity === "rest" && !at.moving) this.indoors.add(a.id);
       else this.ambient.set(a.id, at);
     }
-    pending.sort((x, y) => x.d2 - y.d2);
-    this.pendingRoutines = pending.map((r) => r.id);
     const where = (a: Actor): Position => {
       const at = this.ambient.get(a.id);
       return at ? { x: at.x, y: at.y, space: "outside" } : a.pos;
@@ -8725,11 +8728,7 @@ export class WorldScene extends Phaser.Scene {
     mark("terrain");
     if (!this.options.lab && this.ready && perf.ambientPeople && !this.runtime.timeTravelLocked && !this.runtime.workInProgress) {
       const clock = this.runtime.displayClock();
-      this.buildRoutines(clock);
-      // A full pass now and then lets people walk into and out of view; in
-      // between, the ones on screen are just repositioned. Someone whose routine
-      // was just built has no sprite until the next full pass, so redraw sooner.
-      if (clock - this.ambientDrawn > (this.routinesBuilt ? 20 : 90))
+      if (clock - this.ambientDrawn > 90)
         this.draw();
       else this.moveAmbient(clock);
     }
@@ -8933,6 +8932,7 @@ export class WorldScene extends Phaser.Scene {
       if (!lit) this.actorTorches.delete(a.id);
     }
     this.drawTarget(time);
+    if (this.markedTap) this.scheduleWalkSearch();
     this.drawGuide(time);
     this.drawWants(time);
     this.drawTraders(time);
@@ -10264,37 +10264,6 @@ export class WorldScene extends Phaser.Scene {
         }
       }
   }
-  /** Builds queued routines within a frame's budget. A build is a path search
-   * per station, and a city wants a couple of hundred of them, so they are
-   * spent a frame at a time from the nearest resident outward. This is
-   * presentation: the engine builds its own on a fixed per-tick budget, and the
-   * result is the same itinerary whoever asks first. */
-  private buildRoutines(clock: number) {
-    if (!this.pendingRoutines.length || !perf.routineBuilding) return;
-    const w = this.runtime.engine.world,
-      p = this.runtime.engine.state.player.pos,
-      range =
-        Math.max(this.scale.width, this.scale.height) / this.runtime.zoom / 32 +
-        AMBIENT_MARGIN,
-      start = performance.now();
-    do {
-      const id = this.pendingRoutines.shift();
-      if (id === undefined) return;
-      // Already built by the engine: drop it and let the next frame continue.
-      if (!w.routinePending?.(id)) continue;
-      const routine = w.itinerary?.(id);
-      if (!routine) continue;
-      // Only a build that actually puts someone on screen needs the early full
-      // pass; most resolve to resting indoors or out of range.
-      const at = itineraryAt(routine, clock);
-      if (
-        (at.activity !== "rest" || at.moving) &&
-        Math.abs(at.x - p.x) <= range &&
-        Math.abs(at.y - p.y) <= range
-      )
-        this.routinesBuilt = true;
-    } while (performance.now() - start < ROUTINE_BUILD_BUDGET_MS);
-  }
   /** Moves the people already on screen along their routines. The full pass is
    * driven by player commands, which is far too rare a beat for a village that
    * keeps going while the player stands still. */
@@ -10312,7 +10281,7 @@ export class WorldScene extends Phaser.Scene {
         if (at) this.ambient.set(id, at);
         continue;
       }
-      const routine = this.runtime.engine.world.itinerary?.(id);
+      const routine = this.runtime.engine.world.itinerary?.(id, 0);
       if (!routine) continue;
       const at = itineraryAt(routine, clock);
       this.ambient.set(id, at);

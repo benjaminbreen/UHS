@@ -18,7 +18,6 @@ export type PerfSwitches = {
   ambientPeople: boolean;
   /** The O(n²) crowd-spacing pass. */
   crowdSeparation: boolean;
-  routineBuilding: boolean;
   characterPoses: boolean;
   fauna: boolean;
   wind: boolean;
@@ -38,7 +37,6 @@ export const defaultPerfSwitches: PerfSwitches = {
   livingWater: true,
   ambientPeople: true,
   crowdSeparation: true,
-  routineBuilding: true,
   characterPoses: true,
   fauna: true,
   wind: true,

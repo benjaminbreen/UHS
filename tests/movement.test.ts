@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { createSession } from "../src/runtime/session";
+import { createSession, Runtime } from "../src/runtime/session";
 import type { PlayerCommand } from "../src/core/types";
 import { itineraryAt, type Itinerary } from "../src/core/itinerary";
 import type { TopographyCell } from "../src/core/topography";
@@ -130,6 +130,55 @@ function hazardField(seed: string) {
   e.state.player.health = 100;
   return e;
 }
+
+it("slices a tapped route, replaces it on the next tap and cancels it on manual movement", () => {
+  const engine = hazardField("tap-walk");
+  engine.state.manifest.simulation = 2;
+  const runtime = new Runtime(engine);
+  const goal = { x: 12, y: 0 };
+  const expected = engine.findRoute(engine.state.player.pos, goal).path;
+  expect(expected.at(-1)).toEqual(goal);
+  runtime.tapToWalk({ x: 30, y: 5 });
+  expect(runtime.advanceTapWalk(0)).toBeUndefined();
+  expect(runtime.route).toEqual([]);
+  engine.state.objects.push({ id: "boulder", name: "Boulder", kind: "monument", prop: "boulder", sprite: "", inventory: {}, pos: { x: 20, y: 8, space: "outside" } });
+  expect(engine.blocked(20, 8)).toBe(true);
+  runtime.tapToWalk(goal);
+  expect(runtime.pendingWalkTarget).toEqual(goal);
+  while (runtime.pendingWalkTarget) runtime.advanceTapWalk(0);
+  expect(runtime.route).toEqual(expected);
+  const first = runtime.route[0];
+  engine.state.objects[0].pos = { ...first, space: "outside" };
+  runtime.tick();
+  expect(runtime.pendingWalkTarget).toEqual(goal);
+  expect(runtime.advanceTapWalk(Infinity)).toBe(true);
+  expect(runtime.route).not.toContainEqual(first);
+  expect(runtime.route.at(-1)).toEqual(goal);
+  runtime.tapToWalk({ x: -10, y: 0 });
+  runtime.advanceTapWalk(0);
+  runtime.move(0, 1);
+  expect(runtime.pendingWalkTarget).toBeUndefined();
+  expect(runtime.route).toEqual([]);
+  runtime.dispose();
+});
+
+it("distinguishes a tap route that exhausted its search from a destination surrounded by walls", () => {
+  const engine = hazardField("tap-budget");
+  engine.state.manifest.simulation = 2;
+  const runtime = new Runtime(engine);
+  const search = engine.findRouteSteps.bind(engine);
+  const limited = vi.spyOn(engine, "findRouteSteps").mockImplementation((from, to) => search(from, to, "player", 1));
+  const goal = { x: 10, y: 0 };
+  runtime.tapToWalk(goal);
+  expect(runtime.advanceTapWalk(Infinity)).toBe(false);
+  expect(runtime.notice).toMatch(/limit/);
+  limited.mockRestore();
+  vi.spyOn(engine, "playerBlocked").mockImplementation((x, y) => Math.abs(x - goal.x) + Math.abs(y - goal.y) === 1);
+  runtime.tapToWalk(goal);
+  expect(runtime.advanceTapWalk(Infinity)).toBe(false);
+  expect(runtime.notice).toMatch(/No walkable route/);
+  runtime.dispose();
+});
 
 it("hurts a runner on impact once, without hurting walking bumps or repeated wall presses", () => {
   for (const run of [false, true]) {

@@ -85,7 +85,9 @@ export function Vitals({
   clock,
   engine,
   onCare,
+  compact,
 }: {
+  compact?: boolean;
   health: number;
   injury?: { name: string; until: number };
   clock: number;
@@ -107,6 +109,18 @@ export function Vitals({
   }, [health]);
   const hp = Math.round(health);
   const tip = `Health ${hp} / 100${injury && days > 0 ? ` · ${injury.name}` : ""}`;
+  const hearts = <>
+    <span className="hearts" data-tip={details ? undefined : tip}>
+      {HEARTS.map((i) => (
+        <HeartContainer key={i} fill={Math.max(0, Math.min(1, (health - i * 20) / 20))} />
+      ))}
+    </span>
+    {injury && days > 0 && (
+      <span className="vitals-injury">
+        <Bandage size={12} /> {days}d
+      </span>
+    )}
+  </>;
   return (
     <div
       key={flash?.n}
@@ -117,18 +131,10 @@ export function Vitals({
       role="status"
       aria-label={`Health ${hp} of 100`}
     >
-      <span className="hearts" data-tip={details ? undefined : tip}>
-        {HEARTS.map((i) => (
-          <HeartContainer key={i} fill={Math.max(0, Math.min(1, (health - i * 20) / 20))} />
-        ))}
-      </span>
-      {injury && days > 0 && (
-        <span className="vitals-injury">
-          <Bandage size={12} /> {days}d
-        </span>
-      )}
+      {(!compact || !engine || !player || !danger) && hearts}
       {engine && player && danger && <>
         <button className="survival-toggle" aria-expanded={details} aria-label="Body and danger" onClick={() => setDetails(!details)}>
+          {compact && hearts}
           {ill && <span className="pip" data-warn><Thermometer size={13} /><span>Ill</span></span>}
           <span className="pip" data-warn={player.hunger >= 70 || undefined}><Soup size={13} /><span>{player.hunger >= 70 ? "Hungry" : "Fed"}</span></span>
           <span className="pip" data-warn={player.fatigue >= 70 || undefined}><Moon size={13} /><span>{player.fatigue >= 70 ? "Tired" : "Rested"}</span></span>

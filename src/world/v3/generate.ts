@@ -10,7 +10,7 @@ import { agendaOf, festivalOf, type Person } from "../../core/agenda";
 import type { HouseholdCondition } from "../../core/household";
 import { lifeAimOf } from "../../core/life-aim";
 import { carryKit } from "../../content/economy/carrying";
-import { commutes, isVisitor, railDay } from "./rail-travellers";
+import { commutes, isVisitor, railDaySteps } from "./rail-travellers";
 import { bindWorkStations, dayStations, dogWalk, livelihoodOf, placeFor, relief } from "./routines";
 import { kinGraves } from "../../core/graves";
 import { adjacentTerrain } from "../travel/terrain-preview";
@@ -64,9 +64,9 @@ import { createEnvironment, localEcology } from "./environment";
 import { ecologyProfiles } from "../../content/ecology/profiles";
 import { floraRegion, speciesAt } from "../../content/ecology/flora";
 import { rockAt } from "../../content/geography/rock";
-import { populateHouseholds, addWildResources } from "./population";
+import { populateHouseholds, newWildernessBlocks, addWildResources } from "./population";
 import { addBoulders } from "./boulders";
-import { forgetFaunaBlock, spawnFauna } from "./fauna";
+import { forgetFaunaBlock, prepareWildlife, spawnFauna } from "./fauna";
 import { faunaAt, faunaProfile } from "../../content/fauna";
 import type { FaunaGroup } from "../../core/fauna";
 import {
@@ -87,7 +87,7 @@ import {
   type Itinerary,
   type Station,
 } from "../../core/itinerary";
-import { route } from "../../core/routing";
+import { route, routeSteps } from "../../core/routing";
 import { CHUNK_SIZE } from "../../core/types";
 import { random } from "../../core/random";
 import { waterscape, type Waterscape } from "../../content/geography/waterscapes";
@@ -96,7 +96,7 @@ import { settlementProfile } from "../../content/settlements/profiles";
 import { noise } from "../geography/noise";
 import { cellKey, type Road, type SettlementPlan, type Site } from "./types";
 import { crossing, planRoad, roadCells, simplifyPath, spanOffsets } from "./roads";
-import { streetsOf, streetWalk } from "./streets";
+import { streetsOf, streetWalkSteps } from "./streets";
 import { planSettlement, terraceBox, townTerraces } from "./plan";
 import { siteForm, siteGate } from "./urban";
 import { earthFinish } from "../../content/settlements/urban-form";
@@ -152,7 +152,8 @@ export function prepareSettlement(pack: Pack, seed: string, cached?: PreparedSet
   const town = retire ? world : createSettlementWorld(pack, seed, structuredClone(cached ?? world.prepare()));
   const props = propState();
   const placed = (withProps(town, seed, props) as SettlementWorld).prepare();
-  return { world, prepared: { ...placed, props } };
+  const wildlife = !pack.setting?.situation ? prepareWildlife(town, seed) : undefined;
+  return { world, prepared: { ...placed, props, wildlife } };
 }
 export function createSettlementWorld(
   pack: Pack,
@@ -162,6 +163,7 @@ export function createSettlementWorld(
 ): SettlementWorld {
   // Routines already searched around the props: withProps need not search again.
   let routedAroundProps = !!prepared?.props;
+  let openingWildlife = prepared?.wildlife && new Map(prepared.wildlife);
   const regional = pack.setting?.geographyRevision && !pack.setting.situation
     ? createRegionalContext(pack.setting)
     : undefined;
@@ -172,6 +174,7 @@ export function createSettlementWorld(
     plans = new Map<string, SettlementPlan>(prepared?.plans),
     links = new Map<string, Road[]>(prepared?.links),
     active = new Set<string>(prepared?.active);
+  const wildernessBlocks = new Set(prepared?.wildernessBlocks);
   let terminalSite=prepared?.plans.find(([,p])=>p.terminal)?.[0];
   const half = pack.setting?.playableMap
     ? pack.setting.playableMap.size / 2
@@ -582,6 +585,7 @@ export function createSettlementWorld(
     return result;
   }
   const routines = new Map<string, Itinerary | undefined>();
+  const routineSearches = new Map<string, Generator<void, Itinerary | undefined>>();
   /** The game day each built routine was built for. */
   const routineDay = new Map<string, number>();
   /** Each built routine's dayKey, so a death or an illness since shows as a change. */
@@ -653,7 +657,7 @@ export function createSettlementWorld(
   function dayKey(actor: Actor | undefined, plan: SettlementPlan | undefined, day: number) {
     if (!actor || !plan) return "";
     const d = dayOf(actor, plan, day * 86400 + 43200);
-    return [d?.festival?.id ?? "", ...(d?.items.map((i) => i.id) ?? [])].join("|");
+    return [d?.festival?.id ?? "", ...(d?.items.map((i) => `${i.id}:${i.subject ?? ""}`) ?? [])].join("|");
   }
   function getPlan(
     cx: number,
@@ -3098,7 +3102,8 @@ export function createSettlementWorld(
    * vanishing mid-street. One swap per settlement per call. */
   function rotateRoutines(clock: number, live?: Map<string, HouseholdCondition>, opening = false) {
     const day = Math.floor(clock / 86400);
-    conditions = live;
+    routineSearches.clear();
+    const openingKeys = new Map<string, string>();
     for (const h of new Set([...conditionSeen.keys(), ...(live?.keys() ?? [])])) {
       const now = JSON.stringify(live?.get(h) ?? "");
       if (now === (conditionSeen.get(h) ?? '""')) continue;
@@ -3106,12 +3111,19 @@ export function createSettlementWorld(
       else conditionSeen.delete(h);
       for (const id of dependantsOf(h)) {
         if (!opening) recheck.add(id);
-        else if (routines.get(id)) {
-          routines.delete(id);
-          routineDay.delete(id);
-          routineKey.delete(id);
+        else if (routines.get(id) && !openingKeys.has(id)) {
+          const actor = world.initialActors.find(a => a.id === id);
+          openingKeys.set(id, routineKey.get(id) ?? dayKey(actor, planForEntity(id), today));
         }
       }
+    }
+    conditions = live;
+    for (const [id, before] of openingKeys) {
+      const actor = world.initialActors.find(a => a.id === id);
+      if (before === dayKey(actor, planForEntity(id), day)) continue;
+      routines.delete(id);
+      routineDay.delete(id);
+      routineKey.delete(id);
     }
     if (day !== today) {
       // Yesterday's routine is kept until they are home for the night, so
@@ -3164,6 +3176,7 @@ export function createSettlementWorld(
   function focusRoutines(x: number, y: number, clock: number) {
     if (focus && Math.abs(x - focus.x) + Math.abs(y - focus.y) < FOCUS_STEP) return;
     focus = { x, y };
+    routineSearches.clear();
     for (const key of [...routineRank.keys()]) {
       const plan = plans.get(key);
       if (!plan) continue;
@@ -3229,7 +3242,33 @@ export function createSettlementWorld(
    * a routine every tick and moves the resident differently when there is none,
    * so a clock-based budget decided how a world evolved by how busy the machine
    * was, and `offRoutine` then wrote that into the saved state. */
-  function routineFor(id: string) {
+  function routineFor(id: string, slices = Infinity) {
+    if (routines.has(id) || slices === 0) return routines.get(id);
+    const steps = routineSteps(id);
+    for (let i = 0; i < slices; i++) {
+      const step = steps.next();
+      if (step.done) return step.value;
+    }
+  }
+  function* routineSteps(id: string): Generator<void, Itinerary | undefined> {
+    if (routines.has(id)) return routines.get(id);
+    let search = routineSearches.get(id);
+    if (!search) {
+      search = buildRoutine(id);
+      routineSearches.set(id, search);
+    }
+    while (!routines.has(id)) {
+      const step = search.next();
+      if (step.done) {
+        routineSearches.delete(id);
+        routines.set(id, step.value);
+        return step.value;
+      }
+      yield;
+    }
+    return routines.get(id);
+  }
+  function* buildRoutine(id: string): Generator<void, Itinerary | undefined> {
     if (routines.has(id)) return routines.get(id);
     const plan =
       id === "player"
@@ -3260,7 +3299,7 @@ export function createSettlementWorld(
       const sites=plan.work.get(id), stand=sites?.work;
       if ((store || resident?.stockroom && id.includes("-river-market-")) && stand && sites) {
         const door=resident?.householdId || !store ? sites.home : store.entrance;
-        const walk=route(door,stand,p=>plan.solid.has(cellKey(p.x,p.y)) || land.sample(p.x,p.y).water<1
+        const walk=yield* routeSteps(door,stand,p=>plan.solid.has(cellKey(p.x,p.y)) || land.sample(p.x,p.y).water<1
           ? Infinity : plan.traffic.has(cellKey(p.x,p.y)) ? 1 : 1.4,{maxNodes:4500});
         if (walk.status==="found") {
           const rest={pos:door,activity:"rest" as const,label:"Resting for the night",placeId:resident?.householdId ? undefined : store?.id};
@@ -3277,7 +3316,7 @@ export function createSettlementWorld(
           if (counter && counter.quayStock) {
             const source=plan.objects.find(o=>o.id===counter.quayStock!.source);
             const pickup=source && {x:source.pos.x,y:source.pos.y+1};
-            const walk=pickup && route(stand,pickup,p=>plan.solid.has(cellKey(p.x,p.y)) || land.sample(p.x,p.y).water<0 ? Infinity : 1,{maxNodes:500});
+            const walk=pickup && (yield* routeSteps(stand,pickup,p=>plan.solid.has(cellKey(p.x,p.y)) || land.sample(p.x,p.y).water<0 ? Infinity : 1,{maxNodes:500}));
             if (walk?.status==="found" && pickup) {
               const retail=it.segments[2],reverse=[stand,...walk.path].slice(0,-1).reverse();
               it.segments.splice(2,1,{...retail,to:420},
@@ -3365,26 +3404,32 @@ export function createSettlementWorld(
       ) };
       const furniture = furnitureCells.cells;
       let failed = false;
-      const leg = (from: Point, to: Point) => {
+      const costs = new Map<string, number>();
+      function* leg(from: Point, to: Point): Generator<void, Point[] | undefined> {
         if (from.x === to.x && from.y === to.y) return [];
         const goal = cellKey(to.x, to.y);
-        const cost = (p: Point) =>
-          world.blocked(p.x, p.y, "outside") ||
-          (furniture.has(cellKey(p.x, p.y)) && cellKey(p.x, p.y) !== goal)
-            ? Infinity
-            : (world.navigationCost?.(p.x, p.y, id) ?? 1);
+        const cost = (p: Point) => {
+          const key = cellKey(p.x, p.y);
+          if (key !== goal && furniture.has(key)) return Infinity;
+          let value = costs.get(key);
+          if (value === undefined) {
+            value = world.blocked(p.x, p.y, "outside") ? Infinity : world.navigationCost?.(p.x, p.y, id) ?? 1;
+            costs.set(key, value);
+          }
+          return value;
+        };
         failed = true;
         if (!Number.isFinite(cost(to))) return undefined;
         // Next door is quicker searched cell by cell than by way of the street.
         if (Math.abs(from.x - to.x) + Math.abs(from.y - to.y) > 16) {
-          const streets = streetWalk(streetsOf(plan!), from, to, cost);
+          const streets = yield* streetWalkSteps(streetsOf(plan!), from, to, cost);
           if (streets === null) return undefined;
           if (streets) {
             failed = false;
             return streets;
           }
         }
-        const result = route(
+        const result = yield* routeSteps(
           from,
           to,
           cost,
@@ -3412,17 +3457,17 @@ export function createSettlementWorld(
         : world.terrain(x, y, "outside") === "water";
       // Out across the water from a landing and back to it: a few dry steps
       // at the ends, the rest afloat.
-      const boatLeg = (from: Point, to: Point) => {
-        const result = route(from, to,
+      function* boatLeg(from: Point, to: Point) {
+        const result = yield* routeSteps(from, to,
           (p) => wet(p.x, p.y) ? 1 : world.blocked(p.x, p.y, "outside") ? Infinity : 4,
           { maxNodes: 12000, minCost: 1, bounds: {
             x: Math.min(from.x, to.x) - 30, y: Math.min(from.y, to.y) - 30,
             w: Math.abs(from.x - to.x) + 60, h: Math.abs(from.y - to.y) + 60 } });
         return result.status === "found" ? result.path : undefined;
       };
-      const reach = (from: Point, station: Station, returnHome = false, afloat = false) => {
+      function* reach(from: Point, station: Station, returnHome = false, afloat = false) {
         if (afloat || station.boat) {
-          const there = boatLeg(from, station.pos);
+          const there = yield* boatLeg(from, station.pos);
           if (there) return { station, there, back: [] as Point[] };
           plan!.diagnostics.routineDrops = (plan!.diagnostics.routineDrops ?? 0) + 1;
           return undefined;
@@ -3436,8 +3481,8 @@ export function createSettlementWorld(
           const pos = { x: at.x + dx, y: at.y + dy };
           if (world.blocked(pos.x, pos.y, "outside") ||
               station.target && Math.hypot(pos.x - station.target.x, pos.y - station.target.y) > 2.5) continue;
-          const there = leg(from, pos);
-          const back = returnHome && there ? leg(pos, from) : [];
+          const there = yield* leg(from, pos);
+          const back = returnHome && there ? yield* leg(pos, from) : [];
           if (there && (!returnHome || back))
             return { station: dx || dy ? { ...station, pos } : station, there, back: back ?? [] };
           // A search that ran out of budget or found no way runs the same one
@@ -3450,7 +3495,7 @@ export function createSettlementWorld(
       };
       // A traveller's day is the timetable's, not a round of errands.
       if (isVisitor(id) || commutes(plan!, seed, pack.year, self)) {
-        const rail = railDay(plan!, seed, pack, id, site.home, leg);
+        const rail = yield* railDaySteps(plan!, seed, pack, id, site.home, leg);
         if (rail || isVisitor(id)) {
           routines.set(id, rail);
           routineDay.set(id, today);
@@ -3486,7 +3531,7 @@ export function createSettlementWorld(
         });
       // They walk the friend's own route, two tiles behind, as far as the
       // point on it nearest their own work, and turn off there.
-      const theirDay = lead ? routineFor(lead) : undefined;
+      const theirDay = lead ? yield* routineSteps(lead) : undefined;
       // Someone already walking behind a friend does not lead another.
       const shared = theirDay?.segments.some((seg) => seg.label.startsWith("Calling for"))
         ? undefined
@@ -3496,7 +3541,7 @@ export function createSettlementWorld(
       for (const [i, p] of route0.entries())
         if (split < 0 || Math.hypot(p.x - stations[0].pos.x, p.y - stations[0].pos.y) < Math.hypot(route0[split].x - stations[0].pos.x, route0[split].y - stations[0].pos.y))
           split = i;
-      const leader = shared && split >= 6 ? routineFor(lead!) : undefined;
+      const leader = shared && split >= 6 ? theirDay : undefined;
       const door = lead ? plan!.work.get(lead)!.home : undefined;
       const name = lead ? (person(lead)?.name ?? "a friend") : "";
       const meet: Station | undefined =
@@ -3523,7 +3568,7 @@ export function createSettlementWorld(
       for (const station of meet && parting ? [meet, parting, ...stations] : stations) {
         const found = station === parting
           ? { station, there: route0.slice(0, split + 1) }
-          : reach(at, station, false, afloat);
+          : yield* reach(at, station, false, afloat);
         if (!found) continue;
         afloat = !!station.boat;
         reachable.push(found.station);
@@ -3534,7 +3579,7 @@ export function createSettlementWorld(
         onceBack = new Map<Point, Point[]>();
       const walked: Station[] = [];
       for (const station of once) {
-        const found = reach(bed, station, true);
+        const found = yield* reach(bed, station, true);
         if (!found) continue;
         walked.push(found.station);
         onceOut.set(found.station.pos, found.there);
@@ -3603,31 +3648,28 @@ export function createSettlementWorld(
         )
       : []);
   const keptFauna: FaunaGroup[] = [];
-  const passing = new Map<number, Passing[]>();
+  const passing = new Map<number, { people: Passing[]; waitingForExits: boolean }>();
   const journeys = new Map<string, Itinerary>();
-  let waitingForRoads = false;
   /** The day's passers-by, made once and kept with yesterday's, who may
    * still be on the road. */
   function passersBy(day: number) {
     const exits = pack.setting?.situation ? [] : entrances();
     const pending = exits.length < (pack.setting?.playableMap?.exits.length ?? 0);
-    if (waitingForRoads && !pending) passing.clear();
-    waitingForRoads = pending;
-    let list = passing.get(day);
-    if (list) return list;
+    const cached = passing.get(day);
+    if (cached && (!cached.waitingForExits || pending)) return cached.people;
     const ways = !pending
       ? exits.filter((e): e is Way => e.walkable && !!e.point && e.path.length > 1)
       : [];
-    list = wayfarerDay(world, seed, pack, ways, day);
+    const list = wayfarerDay(world, seed, pack, ways, day, cached?.people);
     for (const [key, old] of passing)
       if (key < day - 1) {
-        for (const p of old) {
+        for (const p of old.people) {
           journeys.delete(p.actor.id);
           p.animals?.forEach((_, k) => journeys.delete(`${p.actor.id}-train-${k}`));
         }
         passing.delete(key);
       }
-    passing.set(day, list);
+    passing.set(day, { people: list, waitingForExits: pending });
     for (const p of list) {
       journeys.set(p.actor.id, p.itinerary);
       p.animals?.forEach((it, k) => journeys.set(`${p.actor.id}-train-${k}`, it));
@@ -3668,6 +3710,7 @@ export function createSettlementWorld(
         return Math.abs(x - world.spawn.x) < CHUNK_SIZE / 2 && Math.abs(y - world.spawn.y) < CHUNK_SIZE / 2;
       }),
       active: [...active],
+      wildernessBlocks: [...wildernessBlocks],
       initial: {
         spawn: world.spawn,
         settlements: world.settlements,
@@ -3876,10 +3919,11 @@ export function createSettlementWorld(
         )?.work.get(id);
       return planForEntity(id)?.work.get(id);
     },
-    itinerary(id) {
-      return this.outing?.actor === id ? this.outing.route : isWayfarer(id)
-        ? (journeys.get(id) ?? (passersBy(Number(id.split("-")[1])), journeys.get(id)))
-        : routineFor(id);
+    itinerary(id, searchSlices) {
+      if (this.outing?.actor === id) return this.outing.route;
+      if (!isWayfarer(id)) return routineFor(id, searchSlices);
+      if (searchSlices !== 0 && !journeys.has(id)) passersBy(Number(id.split("-")[1]));
+      return journeys.get(id);
     },
     wayfarers: (clock) => {
       const day = Math.floor(clock / 86400),
@@ -3893,6 +3937,7 @@ export function createSettlementWorld(
     refreshRoutines: () => {
       if (routedAroundProps) return void (routedAroundProps = false);
       routines.clear();
+      routineSearches.clear();
       routineDay.clear();
       routineKey.clear();
       routineRank.clear();
@@ -3954,14 +3999,17 @@ export function createSettlementWorld(
     activate: (x, y) => {
       for (const p of nearby(x, y)) activate(p);
       if (!pack.setting?.situation) {
-        addWildResources(world, seed, x, y);
-        addBoulders(world, seed, x, y);
+        const blocks = newWildernessBlocks(wildernessBlocks, x, y);
+        addWildResources(world, seed, blocks, regional?.settingAt);
+        addBoulders(world, seed, blocks);
       }
     },
-    fauna: (x, y) => [
-      ...keptFauna,
-      ...(!pack.setting?.situation ? attended(spawnFauna(world, seed, x, y)) : []),
-    ],
+    fauna: (x, y, unchanged = !decorationEdit) => {
+      if (pack.setting?.situation) return [...keptFauna];
+      if (!unchanged || liveSeason !== pack.setting?.season || active.size !== prepared?.active.length)
+        openingWildlife = undefined;
+      return [...keptFauna, ...attended(spawnFauna(world, seed, x, y, openingWildlife, liveTide))];
+    },
     forgetFauna: (block) => forgetFaunaBlock(world, block),
     restoreDistricts: (ids) => {
       for (const id of ids) {

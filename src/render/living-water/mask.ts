@@ -20,7 +20,7 @@ export type LivingMask = {
   items: WaterObject[];
   bends: Uint8ClampedArray;
 };
-export function rasterLivingWater(
+export function* rasterLivingWaterSteps(
   sample: TopographySample,
   width: number,
   height: number,
@@ -28,18 +28,21 @@ export function rasterLivingWater(
   polish?: ShorePolish,
   existingRocks: readonly { x: number; y: number }[] = [],
   receivers?: TerrainReceivers,
-): LivingMask {
+  stride: 1 | 4 = 1,
+): Generator<void, LivingMask> {
   const refined = !!polish?.enabled;
   const W = width * 16,
     H = height * 16 + 96,
     shift = 96;
-  const pixels = { data: new Uint8ClampedArray(W * H * 4) };
+  const maskWidth = W / stride, maskHeight = H / stride;
+  const pixels = { data: new Uint8ClampedArray(maskWidth * maskHeight * 4) };
   let count = 0;
   const murkGrid = new Float32Array((width + 2) * (height + 2));
   const beachGrid = new Float32Array(murkGrid.length);
   const wearGrid = new Float32Array(murkGrid.length);
   for (let ty = -1; ty <= height; ty++)
     for (let tx = -1; tx <= width; tx++) {
+      if (stride > 1 && !(tx & 3)) yield;
       const cell = sample(tx, ty), h = cell?.habitat;
       const i = (ty + 1) * (width + 2) + tx + 1;
       murkGrid[i] =
@@ -81,6 +84,7 @@ export function rasterLivingWater(
         (cell.feature === "paving" && !cell.waterVisual.quay)
       )
         continue;
+      yield;
       const visual = cell.waterVisual,
         profile = livingProfile(cell);
       let beach = 0, nearWorn = false;
@@ -126,8 +130,9 @@ export function rasterLivingWater(
           : (profile.direction * Math.PI) / 180;
       const special = visual.ice || visual.icebergs || visual.shelf !== undefined || visual.reef ? waterStyle(cell) : undefined;
       const shoreTiers = new Map<number, boolean>();
-      for (let py = 0; py < 16; py++)
-        for (let px = 0; px < 16; px++) {
+      const start = Math.floor(stride / 2);
+      for (let py = start; py < 16; py += stride)
+        for (let px = start; px < 16; px += stride) {
           // A quay's stone and wall face are the raster's, and its line is
           // ruled: no scallop.
           const berth = visual.quay && quayWater(sample, tx + (px + 0.5) / 16, ty + (py + 0.5) / 16);
@@ -195,7 +200,8 @@ export function rasterLivingWater(
           } else if ((contact < 0 || (visual.shelf !== undefined && contact < 0.5)) && special && specialWater(cell, special, contact, (region?.x ?? 0) * 16 + sx, (region?.y ?? 0) * 16 + sy, 0, true)) continue;
           const y: number = sy - lift + shift;
           if (y < 0 || y >= H) continue;
-          const i = (y * W + tx * 16 + px) * 4;
+          const i = stride === 1 ? (y * W + sx) * 4 :
+            (Math.floor(y / stride) * maskWidth + Math.floor(sx / stride)) * 4;
           const sea = visual.kind === "sea";
           const level = sea && -d > 4 ? 64 + (-d - 4) * 4 : -d * 16;
           pixels.data[i] =
@@ -245,10 +251,11 @@ export function rasterLivingWater(
             pixels.data[i + 2] = turn * 4 + murkLevel;
           }
           pixels.data[i + 3] = 255;
-          count++;
+          count += stride * stride;
         }
     }
   const items: WaterObject[] = [];
+  if (stride > 1) return { width: maskWidth, height: maskHeight, pixels: pixels.data, count, items, bends: new Uint8ClampedArray(0) };
   const ox = (region?.x ?? 0) * 16,
     oy = (region?.y ?? 0) * 16;
   const spacing = refined ? 24 : 64;
@@ -389,7 +396,8 @@ export function rasterLivingWater(
         });
     }
   const bd = { data: new Uint8ClampedArray(W * H * 4) };
-  for (let y = 0; y < H; y++)
+  for (let y = 0; y < H; y++) {
+    if (!(y & 7)) yield;
     for (let x = 0; x < W; x++) {
       const i = (y * W + x) * 4;
       if (!pixels.data[i + 1]) continue;
@@ -418,6 +426,7 @@ export function rasterLivingWater(
       bd.data[i + 2] = Math.round(Math.min(127, delay * 8)) + solid * 128;
       bd.data[i + 3] = 255;
     }
+  }
   return {
     width: W,
     height: H,
@@ -426,4 +435,11 @@ export function rasterLivingWater(
     items,
     bends: bd.data,
   };
+}
+
+export function rasterLivingWater(...args: Parameters<typeof rasterLivingWaterSteps>) {
+  const steps = rasterLivingWaterSteps(...args);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
 }

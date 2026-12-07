@@ -1,7 +1,8 @@
-import { random } from "../../core/random";
+import { prefix, random, randomFrom } from "../../core/random";
 import type { WorldModel } from "../../core/types";
 import type { FaunaGroup } from "../../core/fauna";
 import { subsistenceFor } from "../../content/characters/resolve";
+import { tideLevels } from "../../content/geography/waterscapes";
 import {
   faunaAt,
   faunaProfile,
@@ -11,7 +12,7 @@ import {
 } from "../../content/fauna";
 
 /** What the cell offers an animal, read off the topography it already has. */
-export function habitatTagsAt(world: WorldModel, x: number, y: number) {
+export function habitatTagsAt(world: WorldModel, x: number, y: number, surveyEdge = true) {
   const tags = new Set<HabitatTag>();
   const cell = world.topography?.(x, y);
   if (!cell) return tags;
@@ -37,7 +38,7 @@ export function habitatTagsAt(world: WorldModel, x: number, y: number) {
     if (h.kind === "exposed") tags.add("rock");
     // An edge is where cover changes within a few cells either way.
     const wooded = h.kind === "woodland";
-    for (const [dx, dy] of [
+    if (surveyEdge) for (const [dx, dy] of [
       [3, 0],
       [-3, 0],
       [0, 3],
@@ -134,124 +135,164 @@ export function forgetFaunaBlock(world: WorldModel, key: string) {
   spawned.get(world)?.delete(key);
 }
 
-/** Wild and commensal groups for the 64-cell blocks round (x, y) that have
- * not been visited yet. Same seed, same block, same animals. */
-export function spawnFauna(
-  world: WorldModel,
-  seed: string,
-  x: number,
-  y: number,
-) {
+function* faunaBlocks(x: number, y: number) {
+  const gx = Math.floor(x / 64), gy = Math.floor(y / 64);
+  for (let cy = gy - 1; cy <= gy + 1; cy++)
+    for (let cx = gx - 1; cx <= gx + 1; cx++)
+      yield { cx, cy, key: `${cx},${cy}` };
+}
+
+export type PreparedWildlife = Map<string, FaunaGroup[] | Map<number, FaunaGroup[]>>;
+export function prepareWildlife(world: WorldModel, seed: string) {
+  const blocks: PreparedWildlife = new Map();
+  const season = world.pack.setting!.season;
+  let shelf = false;
+  const survey = { ...world, blocked(x: number, y: number, space: string) {
+    if (!shelf && world.topography?.(x, y)?.waterVisual?.shelf !== undefined) shelf = true;
+    return world.blocked(x, y, space);
+  } };
+  for (const block of faunaBlocks(world.spawn.x, world.spawn.y)) {
+    shelf = false;
+    const low = wildBlock(survey, seed, block);
+    if (!shelf || !world.setSeason) blocks.set(block.key, low);
+    else {
+      const tides = new Map([[0, low]]);
+      try {
+        for (const tide of tideLevels.slice(1)) {
+          world.setSeason(season, tide);
+          tides.set(tide, wildBlock(world, seed, block));
+        }
+      } finally { world.setSeason(season, 0); }
+      blocks.set(block.key, tides);
+    }
+  }
+  return blocks;
+}
+
+/** Wild and commensal groups for previously unseen blocks around the player. */
+export function spawnFauna(world: WorldModel, seed: string, x: number, y: number, prepared?: PreparedWildlife, tide = 0) {
   let done = spawned.get(world);
   if (!done) spawned.set(world, (done = new Set()));
   const groups: FaunaGroup[] = [];
-  const gx = Math.floor(x / 64),
-    gy = Math.floor(y / 64);
-  for (let cy = gy - 1; cy <= gy + 1; cy++)
-    for (let cx = gx - 1; cx <= gx + 1; cx++) {
-      const k = `${cx},${cy}`;
-      if (done.has(k)) continue;
-      done.add(k);
-      const setting = (
-        world.geography?.packAt(cx * 64 + 32, cy * 64 + 32) ?? world.pack
-      ).setting;
-      if (!setting?.environment) continue;
-      // Herding as a share of how people here live: where it is most of it,
-      // the country round a settlement is full of stock.
-      const shares = subsistenceFor(setting)?.shares;
-      const herding = Math.min(1, (shares?.herding ?? 0) / 0.25);
-      // Farmed country is hunted out and fenced: its deer and boar keep to
-      // what woods are left. Herders hunt too, but share the grass with them.
-      const hunted = Math.max(
-        0.25,
-        1 - (shares?.farming ?? 0) * 1.3 - (shares?.herding ?? 0) * 0.5,
+  for (const block of faunaBlocks(x, y)) {
+    if (done.has(block.key)) continue;
+    done.add(block.key);
+    const ready = prepared?.get(block.key);
+    const cached = ready instanceof Map ? ready.get(tide) : ready;
+    prepared?.delete(block.key);
+    groups.push(...(cached ? structuredClone(cached) : wildBlock(world, seed, block)));
+  }
+  return groups;
+}
+
+function wildBlock(world: WorldModel, seed: string, { cx, cy, key: k }: { cx: number; cy: number; key: string }) {
+  const groups: FaunaGroup[] = [];
+  const setting = (
+    world.geography?.packAt(cx * 64 + 32, cy * 64 + 32) ?? world.pack
+  ).setting;
+  if (!setting?.environment) return groups;
+  // Herding as a share of how people here live: where it is most of it,
+  // the country round a settlement is full of stock.
+  const shares = subsistenceFor(setting)?.shares;
+  const herding = Math.min(1, (shares?.herding ?? 0) / 0.25);
+  // Farmed country is hunted out and fenced: its deer and boar keep to
+  // what woods are left. Herders hunt too, but share the grass with them.
+  const hunted = Math.max(
+    0.25,
+    1 - (shares?.farming ?? 0) * 1.3 - (shares?.herding ?? 0) * 0.5,
+  );
+  for (const p of faunaAt(setting)) {
+    const ranging =
+      p.density <= 0 ? (p.keeping?.ranging ?? 0) * herding : 0;
+    if (p.density <= 0 && !ranging) continue;
+    const rate = (ranging || p.density) / ATTEMPTS;
+    const best = Math.max(0, ...p.habitats.map(h => h.weight));
+    const edge = p.habitats.some(h => h.tag === "forest-edge");
+    const rolls = prefix(seed, "fauna", k, p.id);
+    const chance = (score: number, d: number) => {
+      let value = rate * score;
+      if (ranging && d < 0) value *= 0.5;
+      if (p.category === "wild" && p.prey === "ungulate") value *= hunted;
+      if (p.category === "commensal" && d > 6) value *= 0.15;
+      return value;
+    };
+    for (let i = 0; i < ATTEMPTS; i++) {
+      const present = randomFrom(rolls, i, "present");
+      if (present >= rate * best) continue;
+      const px =
+          cx * 64 +
+          4 +
+          Math.floor(randomFrom(rolls, i, "x") * 56),
+        py =
+          cy * 64 +
+          4 +
+          Math.floor(randomFrom(rolls, i, "y") * 56);
+      const d = settlementDistance(world, px, py);
+      if (d < p.minimumSettlementDistance) continue;
+      // Kept animals graze near home, no further than they can be walked
+      // out and back in a day. Within the bounds too: a place's commons,
+      // fallow and waste were grazed, and its radius takes them all in.
+      if (ranging && d > 70) continue;
+      if (present >= chance(best, d)) continue;
+      if (world.blocked(px, py, "outside") || world.protectedCell?.(px, py)) continue;
+      const tags = habitatTagsAt(world, px, py, edge);
+      if (ranging && tags.has("field")) continue;
+      if (present >= chance(suitability(p, tags), d)) continue;
+      const members = placeMembers(
+        world,
+        seed,
+        `${k}:${p.id}:${i}`,
+        p,
+        px,
+        py,
       );
-      for (const p of faunaAt(setting)) {
-        const ranging =
-          p.density <= 0 ? (p.keeping?.ranging ?? 0) * herding : 0;
-        if (p.density <= 0 && !ranging) continue;
-        for (let i = 0; i < ATTEMPTS; i++) {
-          const px =
-              cx * 64 +
-              4 +
-              Math.floor(random(seed, "fauna", k, p.id, i, "x") * 56),
-            py =
-              cy * 64 +
-              4 +
-              Math.floor(random(seed, "fauna", k, p.id, i, "y") * 56);
-          if (world.blocked(px, py, "outside") || world.protectedCell?.(px, py))
-            continue;
-          const d = settlementDistance(world, px, py);
-          if (d < p.minimumSettlementDistance) continue;
-          // Kept animals graze near home, no further than they can be walked
-          // out and back in a day. Within the bounds too: a place's commons,
-          // fallow and waste were grazed, and its radius takes them all in.
-          if (ranging && d > 70) continue;
-          const tags = habitatTagsAt(world, px, py);
-          if (ranging && tags.has("field")) continue;
-          let chance =
-            ((ranging || p.density) / ATTEMPTS) * suitability(p, tags);
-          if (ranging && d < 0) chance *= 0.5;
-          if (p.category === "wild" && p.prey === "ungulate") chance *= hunted;
-          // Town birds keep to the town: far from one they are a rare stray.
-          if (p.category === "commensal" && d > 6) chance *= 0.15;
-          if (random(seed, "fauna", k, p.id, i, "present") >= chance) continue;
-          const members = placeMembers(
-            world,
-            seed,
-            `${k}:${p.id}:${i}`,
-            p,
-            px,
-            py,
-          );
-          if (!members.length) continue;
-          const bird = p.locomotion === "ground-and-flight";
+      if (!members.length) continue;
+      const bird = p.locomotion === "ground-and-flight";
+      groups.push({
+        id: `fauna-${p.id}-${cx}-${cy}-${i}`,
+        speciesId: p.id,
+        members,
+        pos: { x: px, y: py, space: "outside" },
+        home: { x: px, y: py, space: "outside" },
+        homeRadius: bird ? 10 : p.cohesionRadius * 3,
+        state: bird ? "perch" : ranging && p.art.graze ? "graze" : "idle",
+        nextDecisionAt: 0,
+        stride: 0,
+        since: 0,
+      });
+      // Young keep to the adults: a colony of kits with no doe is wrong.
+      const young = p.young && faunaProfile(p.young.id);
+      if (
+        young &&
+        random(seed, "fauna", k, p.id, i, "young") < p.young!.chance
+      ) {
+        const yx = px + 2,
+          yy = py + 1;
+        const kits = placeMembers(
+          world,
+          seed,
+          `${k}:${young.id}:${i}`,
+          young,
+          yx,
+          yy,
+        );
+        if (kits.length)
           groups.push({
-            id: `fauna-${p.id}-${cx}-${cy}-${i}`,
-            speciesId: p.id,
-            members,
-            pos: { x: px, y: py, space: "outside" },
+            id: `fauna-${young.id}-${cx}-${cy}-${i}`,
+            speciesId: young.id,
+            members: kits,
+            pos: { x: yx, y: yy, space: "outside" },
             home: { x: px, y: py, space: "outside" },
-            homeRadius: bird ? 10 : p.cohesionRadius * 3,
-            state: bird ? "perch" : ranging && p.art.graze ? "graze" : "idle",
+            homeRadius: young.cohesionRadius * 2,
+            follows: `fauna-${p.id}-${cx}-${cy}-${i}`,
+            state: "idle",
             nextDecisionAt: 0,
             stride: 0,
             since: 0,
           });
-          // Young keep to the adults: a colony of kits with no doe is wrong.
-          const young = p.young && faunaProfile(p.young.id);
-          if (
-            young &&
-            random(seed, "fauna", k, p.id, i, "young") < p.young!.chance
-          ) {
-            const yx = px + 2,
-              yy = py + 1;
-            const kits = placeMembers(
-              world,
-              seed,
-              `${k}:${young.id}:${i}`,
-              young,
-              yx,
-              yy,
-            );
-            if (kits.length)
-              groups.push({
-                id: `fauna-${young.id}-${cx}-${cy}-${i}`,
-                speciesId: young.id,
-                members: kits,
-                pos: { x: yx, y: yy, space: "outside" },
-                home: { x: px, y: py, space: "outside" },
-                homeRadius: young.cohesionRadius * 2,
-                follows: `fauna-${p.id}-${cx}-${cy}-${i}`,
-                state: "idle",
-                nextDecisionAt: 0,
-                stride: 0,
-                since: 0,
-              });
-          }
-        }
       }
     }
+  }
   return groups;
 }
 

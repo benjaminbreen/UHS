@@ -40,7 +40,7 @@ export function* topographySteps(
   bridges?: BridgeSpan[],
   waterTiles?: WaterTileData[],
   groundTiles?: GroundTileData[],
-  livingMask?: LivingMask,
+  livingMask?: LivingMask | null,
   groundPage?: GroundPage,
   /** Passed in when the caller spends the install over several frames: it
    * needs a handle on the objects built so far, not only the finished set. */
@@ -409,7 +409,7 @@ export function* topographySteps(
   groundScratch = undefined;
   waterScratch = undefined;
   yield;
-  if (usesLivingWater(scene))
+  if (livingMask !== null && usesLivingWater(scene))
     addLivingWater(scene, sample, width, height, region, resources, livingMask);
   const water = usesLivingWater(scene)
     ? undefined

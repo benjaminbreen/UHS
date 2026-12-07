@@ -11,13 +11,14 @@ export const preparedSite = ({
  * synchronous generation; functions are reconstructed by the receiving world. */
 /** Bump when generation output changes shape or content, so a cached
  * prepared settlement from an older build is not reused. */
-export const PREPARED_VERSION = 148;
+export const PREPARED_VERSION = 149;
 export type PreparedSettlement = {
   entrances?: import("../travel/entrances").MapEntrance[];
   /** The starting town's daily routines, built where the plan was, and the
    * residents the routine budget left at home. */
   routines?: [string, import("../../core/itinerary").Itinerary | undefined][];
   dormant?: string[];
+  wildlife?: import("./fauna").PreparedWildlife;
   /** Props are placed in `initial` and the routines above were searched
    * around them; this is what placement has done so far. */
   props?: import("../../content/props/place").PropState;
@@ -28,6 +29,7 @@ export type PreparedSettlement = {
   roads: [string, Map<string, import("../../core/types").Terrain>][];
   relief: [string, TopographyCell][];
   active: string[];
+  wildernessBlocks: string[];
   initial: Pick<
     WorldModel,
     | "spawn"

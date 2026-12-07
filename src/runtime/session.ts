@@ -131,7 +131,7 @@ const TOOL_POSES: Record<ToolAction, CharacterPose> = {
   mine: "pick-strike",
 };
 import { DAY, timetable, trainsAt } from "../world/v3/railway";
-import { findPath } from "../core/pathfinding";
+import { finishSteps, routeSteps, type RouteResult } from "../core/routing";
 import {
   distance,
   type CommandRequest,
@@ -351,6 +351,7 @@ export function restoreSession(value: unknown) {
  * trimmed, so this trades log growth against how coarsely an actor the engine
  * rather than a routine moves steps across the screen. */
 const IDLE_BLOCK = 12;
+const ROUTE_LIMIT_NOTICE = "Route search reached its limit. Try a closer spot.";
 export const JUMP_MS = 260;
 export const LONG_JUMP_MS = 300;
 export const JUMP_CHARGE_MS = 240;
@@ -492,6 +493,12 @@ export class Runtime {
   running = false;
   zoom = 2;
   route: Point[] = [];
+  private tappedWalk?: {
+    target: Point;
+    from: Position;
+    replan: boolean;
+    search?: Generator<void, Pick<RouteResult, "status" | "path">>;
+  };
   /** A standing errand typed into the narrator: roam, walk far, work. */
   autopilot?: Autopilot;
   private follow?: string;
@@ -1038,7 +1045,7 @@ export class Runtime {
    * keeps them, so the first step does not stall on the pathfinding. Reads
    * only: the snapshot is untouched and replays are unaffected. */
   private warmRoads(engine: Engine) {
-    if (engine.state.player.pos.space === "outside") engine.world.wayfarers?.(engine.state.clock);
+    engine.world.wayfarers?.(engine.state.clock);
   }
   private attachChronicle(engine: Engine) {
     this.chronicle = startChronicle(engine, "human");
@@ -1484,6 +1491,7 @@ export class Runtime {
       this.emit();
       return;
     }
+    if (this.tappedWalk?.search) this.stop(false);
     if (parsed.data.type !== "pass") this.flushAmbient();
     const result = this.dispatch(parsed.data);
     this.syncAmbient();
@@ -2823,42 +2831,75 @@ export class Runtime {
     this.engine.event(`Cell ${x},${y}: ${parts.join(" · ")}`, "action");
     this.emit(false);
   }
-  private pathTo(target: Point) {
-    const p = this.engine.state.player.pos;
+  private walkSteps(start: Position, target: Point) {
     return this.engine.state.manifest.simulation === 2
-      ? this.engine.findRoute(p, target).path
-      : findPath(p, target, (x, y) => this.engine.playerBlocked(x, y));
+      ? this.engine.findRouteSteps(start, target)
+      : routeSteps(start, target, p => this.engine.playerBlocked(p.x, p.y, start.space) ? Infinity : 1);
   }
-  walkTo(target: Point) {
-    this.stop(false);
-    const here = this.engine.state.player.pos;
-    if (here.x === target.x && here.y === target.y) {
-      this.notice = "";
-      this.emit();
-      return true;
-    }
+  private pathTo(target: Point) {
+    return finishSteps(this.walkSteps(this.engine.state.player.pos, target)).path;
+  }
+  private *walkPath(here: Position, target: Point, adjacent: boolean): Generator<void, Pick<RouteResult, "status" | "path">> {
+    if (here.x === target.x && here.y === target.y) return { status: "found", path: [] };
     let candidates = [target];
-    if (this.engine.playerBlocked(target.x, target.y))
+    if (adjacent && this.engine.playerBlocked(target.x, target.y))
       candidates = [
         { x: target.x, y: target.y + 1 },
         { x: target.x + 1, y: target.y },
         { x: target.x - 1, y: target.y },
         { x: target.x, y: target.y - 1 },
       ];
+    let status: RouteResult["status"] = "unreachable";
     for (const end of candidates) {
-      if (this.engine.playerBlocked(end.x, end.y)) continue;
-      const path = this.pathTo(end);
-      if (path.length) {
-        this.route = path;
-        this.running = true;
-        this.notice = "";
-        this.emit();
-        return true;
-      }
+      if (adjacent && this.engine.playerBlocked(end.x, end.y)) continue;
+      const result = yield* this.walkSteps(here, end);
+      if (result.path.length) return result;
+      if (result.status === "budget") status = "budget";
     }
-    this.notice = "No walkable route to that spot.";
-    this.emit();
-    return false;
+    return { status, path: [] };
+  }
+  private acceptWalk({ status, path }: Pick<RouteResult, "status" | "path">, replan = false) {
+    this.route = path;
+    this.running = !!path.length;
+    this.notice = status === "found" ? "" : status === "budget" ? ROUTE_LIMIT_NOTICE
+      : replan ? "The route is now blocked." : "No walkable route to that spot.";
+    this.emit(false);
+    return status === "found";
+  }
+  walkTo(target: Point) {
+    this.stop(false);
+    return this.acceptWalk(finishSteps(this.walkPath(this.engine.state.player.pos, target, true)));
+  }
+  tapToWalk(target: Point) {
+    this.stop(false);
+    this.startTapSearch(target, false);
+  }
+  private startTapSearch(target: Point, replan: boolean) {
+    const from = { ...this.engine.state.player.pos };
+    this.route = [];
+    this.tappedWalk = { target, from, replan, search: this.walkPath(from, target, !replan) };
+  }
+  get pendingWalkTarget() {
+    return this.tappedWalk?.search ? this.tappedWalk.target : undefined;
+  }
+  advanceTapWalk(deadline: number) {
+    const tap = this.tappedWalk;
+    if (!tap?.search) return;
+    const p = this.engine.state.player.pos;
+    if (p.space !== tap.from.space || p.x !== tap.from.x || p.y !== tap.from.y) {
+      this.stop(false);
+      return;
+    }
+    do {
+      const result = tap.search.next();
+      if (!result.done) continue;
+      tap.search = undefined;
+      if (!result.value.path.length) this.tappedWalk = undefined;
+      const found = this.acceptWalk(result.value, tap.replan);
+      if (tap.replan && this.route[0] && this.engine.inPlayerWay({ ...this.route[0], space: p.space }))
+        this.command({ type: "wait", seconds: 1 });
+      return found;
+    } while (performance.now() < deadline);
   }
   /** Walks up to a thing. With `arrive`, does it there: the focus panel's
    * actions that only need the player nearer. */
@@ -2957,6 +2998,7 @@ export class Runtime {
   }
   tick() {
     if (this.timeTravelLocked || this.workInProgress || this.passing || this.fishing || this.engine.state.player.dead) return;
+    if (this.tappedWalk?.search) return;
     if (this.replay) {
       if (this.replay.playing) this.stepReplay();
       return;
@@ -3013,11 +3055,7 @@ export class Runtime {
         return;
       }
       if (distance(p, a.pos) > 2.2) {
-        this.route = (
-          this.engine.state.manifest.simulation === 2
-            ? this.engine.findRoute(p, a.pos).path
-            : findPath(p, a.pos, (x, y) => this.engine.playerBlocked(x, y))
-        ).slice(0, 1);
+        this.route = this.pathTo(a.pos).slice(0, 1);
       } else {
         this.command({ type: "wait", seconds: 6 });
         return;
@@ -3037,8 +3075,10 @@ export class Runtime {
       }
       if (this.engine.playerBlocked(upcoming.x, upcoming.y) || this.engine.inPlayerWay({ ...upcoming, space: p.space })) {
         const goal = this.route.at(-1)!;
-        this.route = this.engine.findRoute(p, goal).path;
-        if (!this.route.length) this.notice = "The route is now blocked.";
+        if (this.tappedWalk) return this.startTapSearch(goal, true);
+        const result = this.engine.findRoute(p, goal);
+        this.route = result.path;
+        if (!this.route.length) this.notice = result.status === "budget" ? ROUTE_LIMIT_NOTICE : "The route is now blocked.";
         else if (this.engine.inPlayerWay({ ...this.route[0], space: p.space })) {
           // An errand re-plans from here, and is done if it is already beside its person.
           if (this.autopilot) this.route = [];
@@ -3069,6 +3109,7 @@ export class Runtime {
     if (result?.status === "completed" && this.running && reached.space === p.space &&
         (reached.x !== step.x || reached.y !== step.y)) {
       const end = this.route.at(-1) ?? step;
+      if (this.tappedWalk) return this.startTapSearch(end, true);
       this.route = this.pathTo(end);
     }
     if (result?.status === "rejected") {
@@ -3082,6 +3123,7 @@ export class Runtime {
   /** What to do on reaching the end of a `go` errand. */
   private arrival?: () => void;
   stop(emit = true) {
+    this.tappedWalk = undefined;
     this.arrival = undefined;
     this.route = [];
     this.follow = undefined;

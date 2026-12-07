@@ -6473,16 +6473,18 @@ button:disabled {
   }
   .touch-actions {
     display: grid;
-    grid-template-columns: repeat(2, 44px) 72px;
-    grid-auto-flow: dense;
+    grid-template-columns: 44px 44px 72px;
+    grid-template-areas: "tools tools primary" "jump run primary";
     align-items: end;
     justify-items: center;
-    gap: 8px;
-    direction: rtl;
+    gap: 6px;
     pointer-events: none;
   }
-  .touch-actions > * {
-    direction: ltr;
+  .touch-tools { grid-area: tools; display: grid; grid-template-columns: repeat(2, 44px); gap: 6px; }
+  .touch-tools:empty { display: none; }
+  .touch-jump { grid-area: jump; }
+  .touch-run { grid-area: run; }
+  .touch-actions button {
     pointer-events: auto;
     touch-action: none;
   }
@@ -6502,8 +6504,7 @@ button:disabled {
       box-shadow 0.06s;
   }
   .touch-primary {
-    grid-column: 1;
-    grid-row: 1 / span 2;
+    grid-area: primary;
     width: 72px;
     height: 72px;
     gap: 0;
@@ -6511,7 +6512,6 @@ button:disabled {
     color: var(--ink);
     border-color: var(--gold-hi);
     background: linear-gradient(var(--gold-hi), color-mix(in srgb, var(--gold) 85%, #000));
-    animation: prompt-in 0.18s cubic-bezier(0.2, 1.3, 0.4, 1);
   }
   .touch-primary small {
     max-width: 62px;
@@ -6526,9 +6526,6 @@ button:disabled {
   .touch-small {
     width: 44px;
     height: 44px;
-  }
-  .touch-alternate {
-    animation: prompt-in 0.18s cubic-bezier(0.2, 1.3, 0.4, 1);
   }
   .touch-primary:active,
   .touch-small:active {
@@ -6688,13 +6685,13 @@ button:disabled {
 
   /* The map lives over the world, not in the sheet. */
   .world-minimap {
-    position: absolute;
-    right: 10px;
-    top: 10px;
+    grid-area: map;
+    position: relative;
     z-index: 4;
-    width: 88px;
-    height: 68px;
-    padding: 3px;
+    width: 100%;
+    height: clamp(64px, 19vw, 80px);
+    padding: 2px;
+    pointer-events: auto;
     overflow: hidden;
     border: 1px solid var(--line);
     border-radius: 8px;
@@ -6708,25 +6705,19 @@ button:disabled {
     border-radius: 5px;
     image-rendering: pixelated;
   }
-  .minimap-expand,
-  .minimap-north {
+  .minimap-expand {
     position: absolute;
-    display: grid;
-    place-items: center;
-    width: 20px;
-    height: 20px;
+    bottom: 3px;
+    right: 3px;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    height: 18px;
+    padding: 0 4px;
     border-radius: 4px;
     background: color-mix(in srgb, var(--bg) 80%, transparent);
     color: var(--gold);
-    font-size: 10px;
-  }
-  .minimap-expand {
-    right: 6px;
-    top: 6px;
-  }
-  .minimap-north {
-    right: 6px;
-    bottom: 6px;
+    font: 10px/1 var(--sans);
   }
   .sky-card .map-button {
     display: none;
@@ -9634,18 +9625,23 @@ button:disabled {
     box-shadow: 0 -12px 40px #0006;
   }
   .quick-actions .rest-options button { width: 100%; min-height: 48px; font-size: 17px; padding: 10px; }
-  .touch-controls { bottom: calc(var(--bottom-bar-h) + 14px); padding: 0 12px; }
+  .touch-controls { bottom: calc(var(--bottom-bar-h) + 12px); padding: 0 10px; }
   .touch-controls[hidden] { display: none; }
   .touch-stick { width: 96px; height: 96px; opacity: 0.8; }
   .touch-run {
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
     min-width: 44px; min-height: 44px; border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent);
     border-radius: 22px; background: color-mix(in srgb, var(--bg-2) 90%, transparent); color: var(--cream);
     font: 10px var(--sans); pointer-events: auto; touch-action: none;
   }
   .touch-run[aria-pressed="true"] { background: var(--gold); color: var(--ink); }
   .touch-run[aria-pressed="true"] svg { color: var(--ink); }
-  .touch-actions { grid-template-columns: repeat(2, 44px) 72px; gap: 6px; }
+  .touch-small:is(.touch-run, .touch-jump) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+  .touch-small:is(.touch-run, .touch-jump) span { font: 10px/1 var(--sans); color: inherit; }
+  .touch-primary[data-kind="strike"]:not(:active) {
+    background: color-mix(in srgb, var(--bg-2) 92%, transparent);
+    color: var(--gold-hi);
+    border: 1px solid color-mix(in srgb, var(--gold) 68%, transparent);
+  }
   .touch-primary small { font: 10px/1.1 var(--sans); }
   .narrator-tools button { display: grid; place-items: center; width: 44px; height: 44px; }
   .narrator-body { min-height: 0; max-height: min(38dvh, 260px); overscroll-behavior: contain; }
@@ -9665,29 +9661,63 @@ button:disabled {
   .app[data-phone-overlay] .world-status, .app[data-phone-overlay] .world-minimap,
   .app[data-world-input-blocked] .world-tooltip { visibility: hidden; pointer-events: none; }
   .world-status {
-    display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
-    position: absolute; top: 58px; left: 10px; right: 10px; z-index: 4;
-    max-height: calc(100% - var(--bottom-bar-h) - 76px); overflow-y: auto;
-    overscroll-behavior: contain; pointer-events: none;
+    --mini-width: clamp(76px, 23vw, 100px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--mini-width);
+    grid-template-areas: "vitals map" "work map" "events events";
+    align-items: start; justify-items: start; gap: 4px 8px;
+    position: absolute; top: 8px; left: 8px; right: 8px; z-index: 4;
+    pointer-events: none;
   }
-  .world-status .toasts, .world-status .world-notice, .world-status > .work-card {
-    position: static; transform: none; margin: 0; max-width: 100%; width: auto;
+  .world-status > .vitals {
+    grid-area: vitals; position: relative; inset: auto; pointer-events: auto;
+    align-self: start; gap: 0; padding: 0;
   }
-  .world-status .toasts { width: 100%; justify-items: start; }
-  .toasts:empty { display: none; }
-  .toasts .toast:not(:first-child) { display: none; }
-  .toast { border-radius: 12px; padding: 9px 12px; font-size: 13px; }
-  .world-status .world-notice { pointer-events: auto; font-size: 13px; padding: 8px 12px; animation: none; }
-  .world-notice button { min-height: 32px; }
-  .world-status > .work-card { pointer-events: auto; flex-shrink: 0; }
-  /* One line until tapped, and clear of the minimap beside it. */
-  .world-status > .work-card:not([data-open]) { max-width: calc(100% - 96px); }
-  .world-status:has(> .work-card[data-open]) { z-index: 5; }
-  .world-status > .work-card:not([data-open]) :is(.work-sub, .work-span) { display: none; }
+  .world-status .vitals .survival-toggle { min-width: 44px; min-height: 44px; padding-inline: 10px; justify-content: center; gap: 6px; }
+  .world-status .survival-toggle .pip:not([data-warn], [data-alarm]) { display: none; }
+  .world-status > .work-card {
+    grid-area: work; position: relative; inset: auto; margin: 0;
+    max-width: 100%; width: fit-content; pointer-events: auto;
+    border-radius: 9px; background: color-mix(in srgb, var(--bg-2) 95%, transparent);
+    box-shadow: 0 2px 6px #0004; backdrop-filter: none;
+  }
+  .world-status > .work-card[data-open] {
+    grid-column: 1 / -1; z-index: 5; width: min(100%, 360px);
+    max-height: calc(100dvh - var(--phone-top-h) - var(--bottom-bar-h) - 85px);
+    overflow-y: auto; overscroll-behavior: contain;
+  }
+  .world-status > .work-card:not([data-open]) :is(.work-sub, .work-span, .work-hint) { display: none; }
   .world-status > .work-card[data-field]:not([data-open]) .work-sub { display: block; font-size: 11px; }
-  .work-card[data-field] .work-quick button { min-height: 44px; }
-  .world-status > .work-card:not([data-open]) .work-title b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .work-card-head { min-height: 44px; }
+  .world-status .work-card .work-card-head { min-height: 44px; gap: 6px; padding: 4px 6px; }
+  .world-status .work-title b { font: 600 13px/1.22 var(--sans); white-space: normal; overflow-wrap: anywhere; }
+  .world-status .work-quick { margin: 0; align-self: stretch; }
+  .world-status .work-quick button { min-height: 44px; min-width: 44px; height: 100%; padding-inline: 8px; }
+  .world-status > .work-card .work-quick .primary {
+    border: 0; border-left: 1px solid color-mix(in srgb, var(--gold) 35%, transparent); border-radius: 0;
+    color: var(--gold-hi); background: color-mix(in srgb, var(--gold) 14%, var(--bg-2)); box-shadow: none;
+  }
+  .world-status > .hud-top {
+    grid-area: events; display: grid; justify-items: start; gap: 4px;
+    width: min(100%, 420px); min-width: 0;
+  }
+  .world-status .toasts, .world-status .world-notice, .world-status .time-passing {
+    position: static; transform: none; margin: 0; max-width: 100%; width: fit-content;
+  }
+  .world-status .toasts {
+    display: flex; align-items: center; gap: 0; overflow: hidden;
+    border-radius: 7px; background: color-mix(in srgb, var(--bg-2) 95%, transparent);
+  }
+  .world-status .toast-list { min-width: 0; }
+  .world-status .toast:not(:first-child) { display: none; }
+  .world-status .toast { padding: 0; }
+  .world-status .toast-body { min-height: 44px; align-items: center; gap: 6px; border: 0; padding: 2px 3px 2px 9px; background: none; font: 13px/1.3 var(--sans); }
+  .world-status .toast-icon { width: 14px; margin: 0; }
+  .world-status .toast-dismiss, .world-status .toast-action { min-width: 44px; height: 44px; margin: 0; opacity: 0.8; }
+  .world-status .toasts-history { flex: none; justify-content: center; width: 44px; height: 44px; color: var(--muted); }
+  .world-status .toasts-history svg { width: 16px; height: 16px; }
+  .world-status .toasts-history span { display: none; }
+  .world-status .world-notice { pointer-events: auto; font: 13px/1.3 var(--sans); padding: 4px 8px; animation: none; }
+  .world-notice button { min-height: 44px; }
   .work-more { width: 40px; height: 40px; }
   .modal-backdrop { top: var(--viewport-top, 0px); bottom: auto; height: var(--viewport-height, 100dvh); padding: 10px; }
   .modal {
@@ -9750,17 +9780,24 @@ button:disabled {
 @media (hover: none) and (pointer: coarse) {
   [data-tip]::after { display: none; }
 }
+@media (min-width: 640px) and (max-width: 1024px) and (pointer: coarse) {
+  .topbar:not(.desktop-topbar) > .world-selector { flex: 0 1 260px; }
+  .topbar:not(.desktop-topbar) > .header-actions { margin-left: auto; }
+  .bottom-bar .quick-actions { width: min(100%, 600px); justify-self: center; }
+}
 @media (max-height: 500px) and (max-width: 1024px) and (pointer: coarse) {
   .app, .app[data-phone-overlay="narrator"] { --phone-top-h: 40px; --bottom-bar-h: 50px; }
-  .bottom-bar { grid-template-columns: 220px minmax(0, 1fr); grid-template-rows: 40px; padding-block: 4px; }
-  .quick-actions > button, .rest-menu > button { min-height: 40px; }
-  .quick-actions button span { display: none; }
+  .bottom-bar { grid-template-columns: minmax(0, 1fr); grid-template-rows: 44px; padding-block: 2px; }
+  .app[data-phone-overlay="narrator"] .bottom-bar { grid-template-columns: minmax(0, 1fr) minmax(190px, 32%); }
+  .quick-actions > button, .rest-menu > button { min-height: 44px; }
+  .quick-actions button, .rest-menu > button { flex-direction: row; gap: 6px; }
   .touch-controls { bottom: calc(var(--bottom-bar-h) + 8px); }
   .touch-stick { width: 80px; height: 80px; }
-  .world-minimap { width: 96px; height: 62px; }
-  /* A short screen has no room for a card across the middle of it. */
-  .world-status { top: 54px; right: auto; width: min(44%, 280px); max-height: calc(100% - var(--bottom-bar-h) - 64px); }
-  .world-status > .work-card:not([data-open]) { max-width: 100%; }
+  .world-status {
+    grid-template-columns: max-content minmax(0, 270px) 1fr 90px;
+    grid-template-areas: "vitals work . map" "events events . map";
+  }
+  .world-status > .work-card[data-open] { grid-column: 2 / 4; }
   .character-panel .character-header { min-height: 68px; padding-block: 8px; }
   .map-stage { max-height: 38dvh; }
 }
@@ -10666,7 +10703,11 @@ button:disabled {
     box-shadow: inset 0 3px 7px #000a, inset 0 -1px 0 #ffffff08;
   }
   .topbar:not(.desktop-topbar) .world-selector span { text-align: left; }
-  .topbar:not(.desktop-topbar) .world-selector small { color: var(--muted); }
+  .topbar:not(.desktop-topbar) .world-selector small {
+    display: flex; flex-wrap: wrap; column-gap: 3px; align-items: baseline;
+    height: 1.2em; overflow: hidden; color: var(--muted); font: 11px/1.2 var(--prose);
+  }
+  .topbar:not(.desktop-topbar) .world-selector small > * { flex: none; white-space: nowrap; }
   .topbar:not(.desktop-topbar) .world-selector .time-year { font-weight: 400; }
   .topbar:not(.desktop-topbar) .world-selector svg {
     display: block;
@@ -10881,15 +10922,15 @@ svg.lucide :is(circle, rect, ellipse, polygon) { fill: color-mix(in srgb, curren
   .map-title h2 { font-size: 20px; }
   .map-toggle button, .map-period button { min-height: 38px; padding-inline: 9px; font-size: 11px; }
 }
-@media (max-width: 360px) {
-  .topbar:not(.desktop-topbar) :is(.icon-button, .topbar-avatar) { width: 38px; }
-  .topbar:not(.desktop-topbar) > .header-actions { gap: 0; }
+@media (max-width: 430px) {
   .topbar:not(.desktop-topbar) > .world-selector { padding: 0 10px; }
   .topbar:not(.desktop-topbar) .world-selector svg { display: none; }
-  .world-minimap { width: 72px; height: 58px; }
+}
+@media (max-width: 360px) {
+  .topbar:not(.desktop-topbar) :is(.icon-button, .topbar-avatar) { width: 44px; }
+  .topbar:not(.desktop-topbar) > .header-actions { gap: 0; }
   .vitals { gap: 4px; padding-left: 8px; }
   .vitals .survival-toggle { gap: 5px; padding: 0 2px; }
-  .world-status > .work-card:not([data-open]) { max-width: calc(100% - 80px); }
 }
 
 /* The trade a person arrived with, above the skills that play moves. */

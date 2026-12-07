@@ -48,10 +48,11 @@ export function wayfarerDay(
   pack: Pack,
   ways: Way[],
   day: number,
+  locals?: Passing[],
 ): Passing[] {
   const setting = pack.setting;
   if (!setting?.environment) return [];
-  const stalls = [...stallholders(world, seed, setting, day), ...streetTraders(world, seed, setting, day)];
+  const stalls = locals ?? [...stallholders(world, seed, setting, day), ...streetTraders(world, seed, setting, day)];
   if (!ways.length) return stalls;
   const roll = (...k: (string | number)[]) => random(seed, "wayfarers", day, ...k);
   const population = setting.environment.population ?? "none";
@@ -592,9 +593,10 @@ export function person(
   until: number,
 ): Actor {
   const pos = { ...at, space: "outside" as const };
+  const character = setting.characterRevision ? generateCharacter(setting, seed, id, age, dress, undefined, undefined, sex) : undefined;
   const actor: Actor = {
     id,
-    name: proceduralName(setting, seed, id),
+    name: character?.name ?? proceduralName(setting, seed, id),
     role: label ?? dress,
     age,
     kind: "human",
@@ -611,8 +613,8 @@ export function person(
     direction: 2,
     wayfarer: { until },
   };
-  if (setting.characterRevision) {
-    Object.assign(actor, generateCharacter(setting, seed, id, age, dress, undefined, undefined, sex));
+  if (character) {
+    Object.assign(actor, character);
     const origin = (actor as { origin?: { roleLabel?: string } }).origin;
     if (label) actor.role = label;
     if (origin && label) origin.roleLabel = label;

@@ -518,11 +518,6 @@ const perfToggles: { key: ToggleKey; label: string; hint: string }[] = [
     hint: "The periodic full redraw of everyone in range.",
   },
   {
-    key: "routineBuilding",
-    label: "Routine building",
-    hint: "Path searches for residents, spent a frame at a time.",
-  },
-  {
     key: "crowdSeparation",
     label: "Crowd spacing",
     hint: "O(n\u00b2) over the drawn crowd, every frame.",
@@ -675,7 +670,6 @@ function PerformanceTab() {
                 sceneryRebuilds: false,
                 bankShadows: false,
                 ambientPeople: false,
-                routineBuilding: false,
                 crowdSeparation: false,
                 characterPoses: false,
                 livingWater: false,

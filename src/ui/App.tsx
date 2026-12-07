@@ -7,6 +7,7 @@ import { TimeModal } from "./time/TimeModal";
 import { Years } from "./time/Years";
 import { CharacterSprite, npcFacing } from "./CharacterSprite";
 import { usePhoneLayout } from "./use-phone";
+import { phoneLayout } from "../runtime/device";
 import { abilitiesOf } from "../content/characters/abilities";
 import { livelihoodById } from "../content/characters/livelihoods";
 import { rolesFrom } from "../content/characters/wardrobe/roles";
@@ -844,7 +845,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       antialias: false,
       disablePreFX: true,
       scale: {
-        mode: Phaser.Scale.RESIZE,
+        mode: Phaser.Scale.NONE,
         width: mount.current.clientWidth,
         height: mount.current.clientHeight,
       },
@@ -864,10 +865,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     };
     g.events.on(Phaser.Core.Events.POST_RENDER, ready);
     watchGame(g);
-    // iOS collapses and expands the URL bar as the page scrolls, and RESIZE
-    // mode reallocates the drawing buffer for every one of those. A phone
-    // session that was killed had logged 34 in 36 seconds, so the size is
-    // followed here instead, once the run of events has settled.
+    // Height-only changes from the phone's browser bars can arrive every frame.
     g.scale.stopListeners();
     let settle: number | undefined;
     const fit = () => {
@@ -883,7 +881,9 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     };
     const follow = new ResizeObserver(() => {
       window.clearTimeout(settle);
-      settle = window.setTimeout(fit, RESIZE_SETTLE_MS);
+      const width = mount.current?.clientWidth;
+      if (width && g.scale.canvas && phoneLayout() && Math.abs(g.scale.width - width) >= 2) fit();
+      else settle = window.setTimeout(fit, RESIZE_SETTLE_MS);
     });
     follow.observe(mount.current);
     // The observer misses some changes when a phone's keyboard or bars come
@@ -1608,7 +1608,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
           >
             <NotebookPen size={19} />
           </button>
-          {obs.manifest.setting && (
+          {!phone && obs.manifest.setting && (
             <button
               aria-label={linkCopied ? "Link copied" : "Copy link to this start"}
               data-tip={linkCopied ? "Link copied" : "Copy link"}
@@ -1734,13 +1734,6 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
             />
             </Suspense>
           )}
-          {phone && <Vitals
-            engine={runtime.engine}
-            onCare={(command) => runtime.command(command)}
-            health={p.health ?? 100}
-            injury={p.injury}
-            clock={obs.clock}
-          />}
           {!phone && <SkillToast
             gains={runtime.engine.skillGains}
             onOpen={() => setSky({})}
@@ -1807,6 +1800,24 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
             onExchange={atExchange ? ()=>setModal("exchange") : undefined}
           />
           <div className="world-status">
+            {phone && <Vitals compact
+              engine={runtime.engine}
+              onCare={(command) => runtime.command(command)}
+              health={p.health ?? 100}
+              injury={p.injury}
+              clock={obs.clock}
+            />}
+            {phone && active && (
+              <button
+                className="world-minimap"
+                aria-label="Open regional map"
+                onClick={() => setModal("map")}
+              >
+                {areaMap ? <AreaMap map={areaMap} /> : <Minimap runtime={runtime} regional={mapRegion} route={guide?.pos.space === "outside" ? guide.pos : undefined} highlight={preview && { pos: preview.pos.space === "outside" ? preview.pos : runtime.engine.world.place(preview.pos.space)?.entrance ?? preview.pos, label: preview.label }} />}
+                <span className="minimap-expand" aria-hidden="true"><Maximize2 size={12} /> Map</span>
+              </button>
+            )}
+            {phone && workCard}
             <div className="hud-top">
             <Toasts actionFor={event => {
               const hit = event.interaction;
@@ -1851,7 +1862,6 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
               </div>
             )}
             </div>
-            {phone && workCard}
           </div>
           <div className="map-controls">
             <button
@@ -1916,21 +1926,6 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                 Continue from here <ArrowRight size={14} />
               </button>
             </div>
-          )}
-          {phone && active && (
-            <button
-              className="world-minimap"
-              aria-label="Open regional map"
-              onClick={() => setModal("map")}
-            >
-              {areaMap ? <AreaMap map={areaMap} /> : <Minimap runtime={runtime} regional={mapRegion} route={guide?.pos.space === "outside" ? guide.pos : undefined} highlight={preview && { pos: preview.pos.space === "outside" ? preview.pos : runtime.engine.world.place(preview.pos.space)?.entrance ?? preview.pos, label: preview.label }} />}
-              <span className="minimap-expand" aria-hidden="true">
-                <Maximize2 size={13} />
-              </span>
-              <span className="minimap-north" aria-hidden="true">
-                N
-              </span>
-            </button>
           )}
           <NarratorPanel
             anchor={commandForm}
@@ -2065,11 +2060,11 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                 <span>Inspect</span>
                 <kbd>R</kbd>
               </button>
-              <button onClick={() => setModal("map")} aria-label="Travel" data-tip="Travel · M">
+              {!phone && <button onClick={() => setModal("map")} aria-label="Travel" data-tip="Travel · M">
                 <MapIcon size={17} />
                 <span>Travel</span>
                 <kbd>M</kbd>
-              </button>
+              </button>}
               <button onClick={() => setMaking({})} aria-label="Make something" data-tip="Make something">
                 <Hammer size={17} />
                 <span>Make</span>
@@ -3833,6 +3828,12 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                   </a>
                   <h3>Journeys & sources</h3>
                   <div className="settings-actions">
+                    {phone && obs.manifest.setting && (
+                      <button className="action" onClick={copyStartLink}>
+                        {linkCopied ? <Check size={16} /> : <Link2 size={16} />}
+                        {linkCopied ? "Link copied" : "Copy link to this start"}
+                      </button>
+                    )}
                     <button
                       className="action"
                       onClick={() => setModal("narration")}

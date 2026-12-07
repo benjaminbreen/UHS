@@ -114,13 +114,15 @@ export function* routeSteps(
       const ny = current.p.y + dirs[di][1] * step;
       if (b && (nx < b.x || ny < b.y || nx > b.x + b.w || ny > b.y + b.h))
         continue;
+      const nk = cellKey(nx, ny), best = scores.get(nk) ?? Infinity;
+      // Even the cheapest legal edge cannot improve this cell.
+      if (current.g + 1 >= best) continue;
       const p = { x: nx, y: ny };
       const edge = cost(p, current.p, prev);
       if (!Number.isFinite(edge)) continue;
       if (edge < 1) throw Error("Routing costs must be at least one.");
-      const g = current.g + edge,
-        nk = cellKey(nx, ny);
-      if (g >= (scores.get(nk) ?? Infinity)) continue;
+      const g = current.g + edge;
+      if (g >= best) continue;
       scores.set(nk, g);
       parents.set(nk, current.p);
       push({
@@ -145,7 +147,10 @@ export function* routeSteps(
 }
 
 export function route(...args: Parameters<typeof routeSteps>): RouteResult {
-  const steps = routeSteps(...args);
+  return finishSteps(routeSteps(...args));
+}
+
+export function finishSteps<T>(steps: Generator<void, T>): T {
   let result = steps.next();
   while (!result.done) result = steps.next();
   return result.value;
