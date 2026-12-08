@@ -2210,6 +2210,16 @@ export class Runtime {
       target: Engine.tileTarget(facing.x, facing.y),
       action: "burn" as const,
     };
+    const buildCamp = {
+      type: "interact" as const,
+      target: Engine.tileTarget(facing.x, facing.y),
+      action: "light" as const,
+    };
+    const cookFire = {
+      type: "interact" as const,
+      target: Engine.tileTarget(facing.x, facing.y),
+      action: "cook" as const,
+    };
     const light = [
       ...this.engine.state.objects
         .filter((o) => o.pos.space === p.pos.space && isFlameSource(o, this.engine.state.clock))
@@ -2217,6 +2227,7 @@ export class Runtime {
       ...(this.engine.state.fires ?? [])
         .filter((f) => (f.space ?? "outside") === p.pos.space)
         .map((f) => ({ type: "interact" as const, target: Engine.tileTarget(f.x, f.y), action: "light" as const })),
+      buildCamp,
     ].find((command) => !this.engine.validate(command));
     const douse = { ...burn, action: "douse" as const };
     const fill = [
@@ -2229,8 +2240,8 @@ export class Runtime {
       primary = { kind: "strike", label: "Douse the fire", command: douse };
     else if (hive)
       primary = { kind: "pickup", label: "Take the honeycomb", command: { type: "interact", target: hive, action: "rob" } };
-    else if (this.engine.holdingFlame() && !this.engine.validate(burn))
-      primary = { kind: "strike", label: "Set it alight", command: burn };
+    else if ((this.engine.holdingFlame() || p.heldItem === "flint") && !this.engine.validate(burn))
+      primary = { kind: "strike", label: this.engine.holdingFlame() ? "Set it alight" : "Strike fire with flint", command: burn };
     else if (item?.id === "bow")
       primary = { kind: "shoot", label: (p.inventory.arrow ?? 0) > 0 ? "Draw bow" : "No arrows" };
     else if (item && launchers[item.id])
@@ -2363,9 +2374,16 @@ export class Runtime {
     else if (light)
       alternate = {
         kind: "look",
-        label: held && !/stick|branch/.test(held.prop ?? "") ? `Light ${held.name.toLowerCase()} in the fire` : "Light the stick in the fire",
+        label:
+          light === buildCamp
+            ? "Build a campfire"
+            : held && !/stick|branch/.test(held.prop ?? "")
+              ? `Light ${held.name.toLowerCase()} in the fire`
+              : "Light the stick in the fire",
         command: light,
       };
+    else if (!this.engine.validate(cookFire))
+      alternate = { kind: "look", label: "Roast meat over the flames", command: cookFire };
     else if (c.secondary?.action === "cook")
       alternate = {
         kind: "look",

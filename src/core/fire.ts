@@ -1,4 +1,6 @@
 import { propDefs, type PropDef } from "../content/props/catalog";
+import type { InteriorLayout } from "../world/interior";
+import { isElectricLamp } from "./room-props";
 import type { Actor, Fire, WorldObject } from "./types";
 
 export type BurnKind = NonNullable<PropDef["burns"]>;
@@ -68,4 +70,28 @@ export function carriedLightOf(
   if (held.sprite.startsWith("made:palace:") && /(candle|lamp|torchere|lantern)/.test(held.sprite))
     return { kind: "lamp", radius: 56, tone: [255, 202, 138] };
   return undefined;
+}
+
+/** True when an object is a lit flame-based light (candle stand, oil lamp,
+ * paper lantern, brazier, palace candlestick) that can spill fire if knocked
+ * over. Modern electric lamps return false. */
+export function isOpenFlameLight(
+  o: WorldObject,
+  room: InteriorLayout | undefined,
+  year: number,
+  clock: number,
+): boolean {
+  if (o.carriedBy || o.broken || o.tipped || o.submerged) return false;
+  if (o.lit !== undefined && o.lit > clock) return true;
+  if (o.prop === "room-lamp") return !!o.open && !isElectricLamp(o, room, year);
+  if (o.prop === "room-lantern" || o.prop === "room-tapers" || o.prop === "room-brazier") return !!o.open;
+  if (o.sprite.startsWith("made:palace:") && /(candle|lamp|torchere|lantern)/.test(o.sprite)) return true;
+  return false;
+}
+
+export function flameFuelWord(o: WorldObject): string {
+  if (o.prop === "room-brazier") return "coals";
+  if (o.prop === "room-tapers" || o.sprite.includes("candle")) return "tallow and flame";
+  if (o.prop === "room-lantern" || o.sprite.includes("lantern")) return "burning paper and oil";
+  return "lamp oil";
 }

@@ -94,7 +94,7 @@ import { askLines, hear, telling, tidings } from "./word";
 import { orderKeeper, type Penalty } from "../content/history/order";
 import { rockFrame } from "../content/ecology/rocks";
 import { BUILDING_BURN, BURN_SECONDS, oreAt, TORCH_SECONDS } from "../content/ecology/metals";
-import { BURN_PROPS, fireSpace, isFlameSource, propBurnKind, windSpreadBias } from "./fire";
+import { BURN_PROPS, fireSpace, flameFuelWord, isFlameSource, isOpenFlameLight, propBurnKind, windSpreadBias } from "./fire";
 import { caveAct, caveBeastAt, caveMouthsNear, caveLevelOf, caveStrike } from "./cave";
 import { caveLight } from "../content/caves";
 import { fairEnter } from "./fair";
@@ -4451,6 +4451,7 @@ export class Engine {
       const place = this.world.place(space);
       const trades = new Set(room.staff.map(st => benshiFilm && st.work === "musician" && st.spot === "stage" ? "benshi" : st.work));
       const assigned = [s.player, ...s.actors].filter(a => a.kind === "human" && !a.dead && !a.staff &&
+        (a === s.player || a.pos.space === space) &&
         trades.has(a.origin?.livelihood ?? "") &&
         (a.id === place?.owner || this.world.activitySites?.(a.id)?.employment?.id === space));
       room.staff.forEach((st, i) => {
@@ -5295,9 +5296,14 @@ export class Engine {
       return this.tiltProp(prop, dx, dy);
     }
     if (def.breakable && !prop.broken) {
+      const wasFlame = isOpenFlameLight(prop, this.interiorOf(prop.pos.space), this.world.pack.setting?.year ?? 0, this.state.clock);
       this.propOwnership(prop, "break");
       prop.damage = (prop.damage ?? 0) + blows;
       if (prop.damage < (toughness(hit) ?? 2)) return "damaged";
+      if (wasFlame) {
+        this.spillFlameLight(prop, "break");
+        return "broke";
+      }
       prop.broken = true;
       prop.open = true;
       prop.depleted = false;
@@ -5305,7 +5311,12 @@ export class Engine {
       return "broke";
     }
     if (def.tips && !prop.tipped) {
+      const wasFlame = isOpenFlameLight(prop, this.interiorOf(prop.pos.space), this.world.pack.setting?.year ?? 0, this.state.clock);
       this.propOwnership(prop, "break");
+      if (wasFlame) {
+        this.spillFlameLight(prop, "topple");
+        return "tipped";
+      }
       prop.tipped = true;
       prop.open = true;
       return "tipped";
@@ -9017,10 +9028,31 @@ export class Engine {
     const fire = this.fireAt(at.x, at.y, p.pos.space);
     return fire ? { kind: "fire", fire } : undefined;
   }
+  private holdingFlint() {
+    const p = this.state.player;
+    return p.heldItem === "flint";
+  }
+  private canBuildCampfire() {
+    const p = this.state.player;
+    const hasFlint = p.heldItem === "flint" || (p.inventory.flint ?? 0) > 0;
+    const hasFuel = p.heldItem === "wood" || p.heldItem === "stick" || (p.inventory.wood ?? 0) > 0 || (p.inventory.stick ?? 0) > 0;
+    return hasFlint && hasFuel;
+  }
   private lightProblem(target: string) {
     const p = this.state.player;
     const source = this.flameTarget(target);
-    if (!source) return "There is no fire there.";
+    if (!source) {
+      const at = this.tileAt(target);
+      if (at && p.pos.space === "outside" && this.canBuildCampfire()) {
+        if (Math.max(Math.abs(at.x - p.pos.x), Math.abs(at.y - p.pos.y)) > 1) return "Stand next to the spot.";
+        if (this.blocked(at.x, at.y, "outside") || this.state.objects.some((o) => o.pos.space === "outside" && o.pos.x === at.x && o.pos.y === at.y))
+          return "There is no clear room for a campfire there.";
+        const surface = this.world.topography?.(at.x, at.y)?.surface ?? this.world.terrain(at.x, at.y);
+        if (surface === "water") return "You cannot build a fire on water.";
+        return undefined;
+      }
+      return "There is no fire there.";
+    }
     if (!this.holdingBrand()) return "Hold a stick or something flammable to the fire to light it.";
     if (this.holdingStick() && p.torchOut !== undefined) return "You already have a torch alight.";
     if (source.kind === "object") {
@@ -9029,10 +9061,37 @@ export class Engine {
       return "Stand by the fire.";
     }
   }
-  /** A stick or flammable prop held to any flame catches fire. */
+  /** A stick or flammable prop held to any flame catches fire; or flint + wood
+   * on clear outdoor ground strikes up a new campfire. */
   private lightTorch(target: string) {
     const p = this.state.player;
     const source = this.flameTarget(target);
+    if (!source) {
+      const at = this.tileAt(target)!;
+      if (p.heldItem === "wood" || p.heldItem === "stick") {
+        delete p.heldItem;
+      } else if ((p.inventory.wood ?? 0) > 0) {
+        p.inventory.wood!--;
+        if (!p.inventory.wood) delete p.inventory.wood;
+      } else if ((p.inventory.stick ?? 0) > 0) {
+        p.inventory.stick!--;
+        if (!p.inventory.stick) delete p.inventory.stick;
+      }
+      this.state.objects.push({
+        id: `campfire-${this.state.revision}`,
+        name: "Camp fire",
+        kind: "fire",
+        prop: "threeStoneHearth",
+        pos: { x: at.x, y: at.y, space: "outside" },
+        sprite: "study-prop-three-stone-hearth-0",
+        inventory: {},
+        fired: this.state.clock,
+      });
+      this.advance(45);
+      this.grantXp("wayfaring", 3);
+      this.event("You strike sparks from the flint into dry kindling. A small campfire catches.");
+      return;
+    }
     const sourceName =
       source?.kind === "object"
         ? source.obj.name.toLowerCase()
@@ -9091,7 +9150,7 @@ export class Engine {
   }
   private burnProblem(target: string) {
     const p = this.state.player;
-    if (!this.holdingFlame()) return "You need a lit torch or flame in hand.";
+    if (!this.holdingFlame() && !this.holdingFlint()) return "You need a lit torch, flame, or flint in hand.";
     const at = this.tileAt(target);
     if (!at) return "Aim at something nearby.";
     if (Math.max(Math.abs(at.x - p.pos.x), Math.abs(at.y - p.pos.y)) > 1) return "Stand next to it.";
@@ -9422,6 +9481,199 @@ export class Engine {
     if (!(this.state.fires ?? []).some((f) => fireSpace(f) === "outside") && this.brigade.size)
       this.releaseBrigade();
   }
+  /** Indoor smoke density by space (0 clear .. 1 choking). Built from active
+   * indoor fires and vented by opening shuttered windows. */
+  private roomSmoke = new Map<string, number>();
+  private lastSmokeNotice = -Infinity;
+  private chill = 0;
+  private lastThermalNotice = -Infinity;
+  smokeIn(space: string): number {
+    return this.roomSmoke.get(space) ?? 0;
+  }
+  /** True when the player holds a flame or stands close to any live fire or hearth. */
+  nearHeat(pos = this.state.player.pos): boolean {
+    if (this.holdingFlame()) return true;
+    const now = this.state.clock;
+    if (this.state.objects.some((o) => o.pos.space === pos.space && isFlameSource(o, now) && distance(o.pos, pos) <= 3.2))
+      return true;
+    return (this.state.fires ?? []).some(
+      (f) => f.until > now && fireSpace(f) === pos.space && Math.hypot(f.x - pos.x, f.y - pos.y) <= 3.5,
+    );
+  }
+  /** Knocking over a lit candle, oil lamp, lantern, or brazier spills burning
+   * oil/tallow/coals onto the floor and catches nearby furniture. */
+  private spillFlameLight(lamp: WorldObject, cause: "swing" | "jump" | "run" | "collision" | "topple" | "break") {
+    const space = lamp.pos.space;
+    const year = this.world.pack.setting?.year ?? 0;
+    if (!isOpenFlameLight(lamp, this.interiorOf(space), year, this.state.clock)) return false;
+    const fuel = flameFuelWord(lamp);
+    const name = lamp.name.toLowerCase();
+    lamp.tipped = true;
+    lamp.open = false;
+    delete lamp.lit;
+    if (lamp.prop === "room-lamp" || lamp.prop === "room-lantern") lamp.broken = true;
+    // Find the nearest flammable furniture within spill reach; otherwise ignite the floor itself.
+    const near = this.state.objects
+      .filter(
+        (o) =>
+          o.id !== lamp.id &&
+          o.pos.space === space &&
+          !o.carriedBy &&
+          !o.broken &&
+          !o.submerged &&
+          !!propBurnKind(o.prop) &&
+          Math.hypot(o.pos.x - lamp.pos.x, o.pos.y - lamp.pos.y) <= 2.6,
+      )
+      .sort((a, b) => Math.hypot(a.pos.x - lamp.pos.x, a.pos.y - lamp.pos.y) - Math.hypot(b.pos.x - lamp.pos.x, b.pos.y - lamp.pos.y))[0];
+    const fires = (this.state.fires ??= []);
+    let caughtWhat: string | undefined;
+    if (near && !this.burningAt(near.pos.x, near.pos.y, undefined, near.id, space)) {
+      const kind = propBurnKind(near.prop)!;
+      fires.push({
+        x: near.pos.x,
+        y: near.pos.y,
+        ...(space !== "outside" ? { space } : {}),
+        object: near.id,
+        until: this.state.clock + BURN_PROPS[kind].seconds,
+      });
+      caughtWhat = near.name.toLowerCase();
+    } else if (!this.burningAt(lamp.pos.x, lamp.pos.y, undefined, undefined, space)) {
+      fires.push({
+        x: lamp.pos.x,
+        y: lamp.pos.y,
+        ...(space !== "outside" ? { space } : {}),
+        until: this.state.clock + 180,
+      });
+    }
+    if (space !== "outside") {
+      this.roomSmoke.set(space, Math.min(1, this.smokeIn(space) + 0.18));
+      this.alarmRoom(space, lamp.name);
+    }
+    this.propOwnership(lamp, "break");
+    const caughtTail = caughtWhat ? ` and sets the ${caughtWhat} alight!` : " and sets the floorboards alight!";
+    const line =
+      cause === "swing"
+        ? `Your swing knocks over the lit ${name} — burning ${fuel} splashes out${caughtTail}`
+        : cause === "jump"
+          ? `Landing hard, you knock over the lit ${name} — burning ${fuel} flares up${caughtTail}`
+          : cause === "run"
+            ? `Running indoors, you clip the lit ${name} and send it crashing over — burning ${fuel} spills out${caughtTail}`
+            : cause === "collision"
+              ? `You slam into the lit ${name} and send it flying — burning ${fuel} spills out${caughtTail}`
+              : `You knock over the lit ${name}! Burning ${fuel} spills out${caughtTail}`;
+    this.event(line);
+    this.cue("player", "alarm", lamp.pos);
+    return true;
+  }
+  /** Reckless indoor movement (running, jumping, swinging weapons/tools, or
+   * colliding) frequently clips nearby lit candles, oil lamps, lanterns, and braziers. */
+  private indoorFlameMishap(cause: "run" | "jump" | "swing" | "collision", cells: Point[]): boolean {
+    const p = this.state.player;
+    if (p.pos.space === "outside") return false;
+    const space = p.pos.space;
+    const room = this.interiorOf(space);
+    const year = this.world.pack.setting?.year ?? 0;
+    const radius = cause === "run" ? 1.8 : 2.3;
+    const baseOdds = cause === "collision" ? 0.85 : cause === "swing" ? 0.7 : cause === "jump" ? 0.68 : 0.48;
+    const lamps = this.state.objects.filter(
+      (o) =>
+        o.pos.space === space &&
+        isOpenFlameLight(o, room, year, this.state.clock) &&
+        cells.some((c) => Math.hypot(o.pos.x - c.x, o.pos.y - c.y) <= radius),
+    );
+    for (const lamp of lamps) {
+      const direct = cause === "swing" && cells.some((c) => covers(lamp, c.x, c.y));
+      if (direct || this.rng("indoor-mishap") < baseOdds) {
+        if (this.spillFlameLight(lamp, cause)) return true;
+      }
+    }
+    return false;
+  }
+  /** Indoor smoke accumulates from burning furniture/spills, vents through open
+   * shuttered windows, and chokes anyone staying in thick smoke. */
+  private smokeStep() {
+    const now = this.state.clock;
+    const spaces = new Set<string>(this.roomSmoke.keys());
+    for (const f of this.state.fires ?? []) if (fireSpace(f) !== "outside") spaces.add(fireSpace(f));
+    for (const o of this.state.objects)
+      if (o.pos.space !== "outside" && !o.carriedBy && o.lit !== undefined && o.lit > now) spaces.add(o.pos.space);
+    for (const space of spaces) {
+      const fires = (this.state.fires ?? []).filter((f) => fireSpace(f) === space);
+      const brands = this.state.objects.filter((o) => o.pos.space === space && !o.carriedBy && o.lit !== undefined && o.lit > now);
+      let added = brands.length * 0.05;
+      for (const f of fires) {
+        const obj = f.object ? this.state.objects.find((o) => o.id === f.object) : undefined;
+        const kind = obj ? propBurnKind(obj.prop) : undefined;
+        added += kind === "oil" || kind === "thatch" || kind === "cloth" ? 0.22 : 0.16;
+      }
+      const room = this.interiorOf(space);
+      const windows = this.state.objects.filter((o) => o.pos.space === space && o.prop === "room-window" && !o.broken);
+      const shuttered = hasShutters(room);
+      const openVents = windows.reduce((n, w) => n + (shuttered ? (w.open ? 1 : 0) : 0.4), 0);
+      const vented = 0.025 + openVents * 0.14;
+      const next = Math.max(0, Math.min(1, this.smokeIn(space) + added - vented));
+      if (next < 0.01) this.roomSmoke.delete(space);
+      else this.roomSmoke.set(space, next);
+    }
+    const p = this.state.player;
+    if (p.pos.space === "outside" || p.dead) return;
+    const smoke = this.smokeIn(p.pos.space);
+    if (smoke >= 0.45 && this.state.manifest.hazards) {
+      const dmg = smoke >= 0.8 ? 5 : 2;
+      this.hurt(dmg, "smoke inhalation");
+      this.cue("player", "alarm");
+      if (now - this.lastSmokeNotice >= 18) {
+        this.lastSmokeNotice = now;
+        const room = this.interiorOf(p.pos.space);
+        const closedShutter =
+          hasShutters(room) &&
+          this.state.objects.some((o) => o.pos.space === p.pos.space && o.prop === "room-window" && !o.open);
+        this.event(
+          closedShutter
+            ? "Thick smoke fills the room and makes you cough. Open a shuttered window or get outside!"
+            : "Thick smoke chokes the room and makes you cough. Get outside!",
+        );
+      }
+    }
+  }
+  /** Every minute: freezing cold, blizzards, or cold rain chill an exposed
+   * player; carrying a torch or standing beside a fire warms and dries them. */
+  private thermalStep(now: number) {
+    const p = this.state.player;
+    const setting = this.world.pack.setting;
+    if (!setting || p.dead) return;
+    if (p.pos.space !== "outside") {
+      this.chill = Math.max(0, this.chill - 25);
+      return;
+    }
+    const sky = weatherAt(skySeed(this.state.manifest), setting.climate, setting.season, now);
+    const freezing = sky.tempC <= 0 || sky.blizzard >= 0.35;
+    const chillyWet = sky.tempC < 8 && sky.rain >= 0.35;
+    if (!freezing && !chillyWet) {
+      this.chill = Math.max(0, this.chill - 20);
+      return;
+    }
+    if (this.nearHeat(p.pos)) {
+      const wasChilled = this.chill >= 20;
+      this.chill = Math.max(0, this.chill - 35);
+      p.fatigue = Math.max(0, p.fatigue - 1.5);
+      if (wasChilled && now - this.lastThermalNotice >= 600) {
+        this.lastThermalNotice = now;
+        this.cue("player", "warm", p.pos);
+        this.event("The warmth of the fire eases the chill and dries the damp from your clothes.");
+      }
+      return;
+    }
+    if (p.drivingVehicle) return;
+    this.chill = Math.min(100, this.chill + (sky.blizzard >= 0.35 ? 18 : sky.tempC <= -8 ? 14 : 8));
+    if (this.chill >= 60 && this.state.manifest.hazards) {
+      this.hurt(sky.blizzard >= 0.35 ? 4 : 2, "cold exposure");
+      if (now - this.lastThermalNotice >= 300) {
+        this.lastThermalNotice = now;
+        this.event("The freezing cold cuts through your clothes. Get beside a fire, carry a lit torch, or step indoors.");
+      }
+    }
+  }
   /** Residents inside a room where furniture catches fire flee outside. */
   private alarmRoom(space: string, what: string) {
     const place = this.world.place(space);
@@ -9495,6 +9747,7 @@ export class Engine {
     const fires = this.state.fires;
     if (!fires?.length) {
       for (const [x, y, sp] of caught) this.ignite(x, y, sp);
+      this.smokeStep();
       return;
     }
     const kept: typeof fires = [];
@@ -9567,6 +9820,18 @@ export class Engine {
         }
         continue;
       }
+      if (sp !== "outside") {
+        // Indoor floor spill fire (e.g. knocked-over oil lamp or candle): spreads
+        // to neighbouring furniture and can escalate to catch the building.
+        if (now >= f.until) continue;
+        kept.push(f);
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          if (this.rng("spill-spread") < 0.08) caught.push([f.x + dx, f.y + dy, sp]);
+        }
+        const place = this.world.place(sp);
+        if (place && this.rng("spill-escalate") < 0.025) caught.push([place.x, place.y, "outside"]);
+        continue;
+      }
       if (rain > 0.55 && sp === "outside") f.until -= Math.round(rain * 18);
       if (now >= f.until) {
         this.burnOut(f.x, f.y);
@@ -9591,6 +9856,7 @@ export class Engine {
     }
     this.state.fires = kept;
     for (const [x, y, sp] of caught) this.ignite(x, y, sp);
+    this.smokeStep();
   }
   private burnOut(x: number, y: number) {
     const edit = this.editAt(x, y);
@@ -9636,11 +9902,12 @@ export class Engine {
       (o) => o.pos.space === space && !o.carriedBy && o.lit !== undefined && o.lit > this.state.clock && o.pos.x === x && o.pos.y === y,
     );
   }
-  /** The fire on a cell: a burning prop, the cell's own, or the building standing on it. */
+  /** The fire on a cell: a burning prop, a floor spill fire, the cell's own, or the building standing on it. */
   private fireAt(x: number, y: number, space = "outside") {
     const propFire = this.state.fires?.find((f) => f.object && fireSpace(f) === space && f.x === x && f.y === y);
     if (propFire) return propFire;
-    if (space !== "outside") return undefined;
+    if (space !== "outside")
+      return this.state.fires?.find((f) => !f.place && !f.object && fireSpace(f) === space && f.x === x && f.y === y);
     const place = this.buildingAt(x, y)?.id;
     return this.state.fires?.find((f) => (place ? f.place === place : !f.place && !f.object && fireSpace(f) === "outside" && f.x === x && f.y === y));
   }
@@ -10146,6 +10413,7 @@ export class Engine {
         const setting = this.world.pack.setting;
         return weatherAt(skySeed(this.state.manifest), setting?.climate ?? "temperate", setting?.season ?? "spring", this.state.clock).storm;
       },
+      smoke: (space) => this.smokeIn(space),
       say: (who, text) => this.signal({ kind: "say", who, text }),
       lieDown: (o) => this.lieDown(o),
       event: (text) => this.event(text),
@@ -10156,7 +10424,11 @@ export class Engine {
     const act = propDefs[o.prop ?? ""]?.act, p = this.state.player;
     if (!act) return;
     if (act.room) {
+      const wasClosedWindow = o.prop === "room-window" && !o.open;
       const res = performRoomAct(this.roomPropHost(), o, act);
+      if (wasClosedWindow && o.open && this.smokeIn(o.pos.space) > 0) {
+        this.roomSmoke.set(o.pos.space, Math.max(0, this.smokeIn(o.pos.space) - 0.18));
+      }
       if (res.openInstrument) {
         this.pendingInstrument = { objectId: o.id, instrument: res.openInstrument, name: o.name };
         return;
@@ -12116,6 +12388,18 @@ export class Engine {
       return this.lightProblem(c.target);
     if (c.type === "interact" && c.action === "burn")
       return this.burnProblem(c.target);
+    if (c.type === "interact" && c.action === "cook" && c.target.startsWith("tile:")) {
+      const at = this.tileAt(c.target);
+      if (!at || Math.max(Math.abs(at.x - p.pos.x), Math.abs(at.y - p.pos.y)) > 1) return "Stand by the flames.";
+      const hasFlame =
+        !!this.fireAt(at.x, at.y, p.pos.space) ||
+        !!this.litObjectAt(at.x, at.y, p.pos.space) ||
+        this.state.objects.some(
+          (o) => o.pos.space === p.pos.space && !o.carriedBy && o.pos.x === at.x && o.pos.y === at.y && isFlameSource(o, this.state.clock),
+        );
+      if (!hasFlame) return "There is no fire burning there.";
+      return (p.inventory.meat ?? 0) > 0 ? undefined : "You have no raw meat.";
+    }
     if (c.type === "interact" && c.action === "host") {
       const act = this.hostAction(c.target);
       return act?.enabled ? undefined : act?.reason ?? "There is nothing to do for the house there.";
@@ -14108,6 +14392,7 @@ export class Engine {
         const lit = this.ignite(cone[0].x, cone[0].y, p.pos.space, true);
         if (lit) told = lit;
       }
+      if (p.pos.space !== "outside") this.indoorFlameMishap("swing", [p.pos, ...cone]);
       if (p.pos.space === "outside" && !holdingFlame) {
         const cut: Species[] = [];
         let changed = false;
@@ -14651,18 +14936,21 @@ export class Engine {
         this.lastStep.steps = 0;
         this.hurt(damage, "a collision");
         this.event(`You slam into the obstacle and lose ${damage} health.`);
+        if (p.pos.space !== "outside") this.indoorFlameMishap("collision", [p.pos, { x: p.pos.x + c.dx, y: p.pos.y + c.dy }]);
         this.advance(2);
         return;
       }
       const from = { ...p.pos };
       const toppling = !c.jump && !c.traverse && this.toppleTarget(c.dx, c.dy, c.run);
       if (toppling) {
-        const outcome = this.tiltProp(toppling, c.dx, c.dy);
         p.direction = c.dy < 0 ? 0 : c.dx > 0 ? 1 : c.dy > 0 ? 2 : 3;
         p.facing = facingFromStep(c.dx, c.dy, p.direction);
-        this.event(outcome === "leaned"
-          ? `You shoulder ${toppling.name.toLowerCase()}. It tilts and stays at a slant.`
-          : `You push ${toppling.name.toLowerCase()} over.`);
+        if (!this.spillFlameLight(toppling, "topple")) {
+          const outcome = this.tiltProp(toppling, c.dx, c.dy);
+          this.event(outcome === "leaned"
+            ? `You shoulder ${toppling.name.toLowerCase()}. It tilts and stays at a slant.`
+            : `You push ${toppling.name.toLowerCase()} over.`);
+        }
         this.advance(2);
         return;
       }
@@ -14685,6 +14973,7 @@ export class Engine {
         p.activity = p.afloat ? p.afloat === "swimming" ? "Swimming" : "Paddling" : depth > 0 ? "Wading" : "Exploring";
         this.populateNearby();
         this.fall(from, p.pos);
+        if (p.pos.space !== "outside" && c.jump) this.indoorFlameMishap("jump", [from, p.pos]);
         this.advance(leap.seconds);
         if (p.dead) return;
         const key = `${Math.floor(p.pos.x / 64)},${Math.floor(p.pos.y / 64)}`;
@@ -14784,6 +15073,7 @@ export class Engine {
       const steps = c.run && this.lastStep.run && this.state.clock - this.lastStep.clock <= 4 &&
         c.dx === this.lastStep.dx && c.dy === this.lastStep.dy ? this.lastStep.steps + 1 : 1;
       this.lastStep = { clock: this.state.clock, run: !!c.run, dx: c.dx, dy: c.dy, steps: c.run ? steps : 0 };
+      if (p.pos.space !== "outside" && c.run) this.indoorFlameMishap("run", [from, p.pos]);
       if (p.pos.space === "outside" && !aloft && !p.afloat) this.onIce(c, from);
       if (p.pos.space === "outside")
         this.grantXp(
@@ -15103,7 +15393,11 @@ export class Engine {
           delete prop.lean;
           this.event(`You stand ${prop.name.toLowerCase()} back up.`);
         } else if (c.action === "topple") {
-          // Knocked over, not broken: it empties where it lies.
+          // Knocked over, not broken: it empties where it lies (or spills flame if a lit light).
+          if (this.spillFlameLight(prop, "topple")) {
+            this.advance(2);
+            return;
+          }
           this.propOwnership(prop, "break");
           prop.tipped = true;
           delete prop.lean;
@@ -15693,26 +15987,34 @@ export class Engine {
       }
       case "burn": {
         const at = this.tileAt(c.target)!;
-        this.advance(20);
-        this.event(this.ignite(at.x, at.y, p.pos.space, true) ?? "It will not catch.");
+        const flint = !this.holdingFlame() && this.holdingFlint();
+        this.advance(flint ? 35 : 20);
+        const res = this.ignite(at.x, at.y, p.pos.space, true);
+        this.event(res ? (flint ? `You strike sparks off the flint. ${res}` : res) : "It will not catch.");
         break;
       }
-      case "cook":
+      case "cook": {
+        const raw = Math.min(4, p.inventory.meat ?? 0);
+        if (!raw) break;
         if (o) {
           if (o.prop && propDefs[o.prop]?.act?.room === "fire" && !o.open) {
             this.event("Kindle the fire first.");
             break;
           }
-          const raw = Math.min(4, p.inventory.meat ?? 0);
-          if (!raw) break;
           p.inventory.meat = (p.inventory.meat ?? 0) - raw;
           p.inventory["cooked-meat"] = (p.inventory["cooked-meat"] ?? 0) + raw;
           this.advance(240 * raw);
           this.event(
             `You cook ${raw} ${raw === 1 ? "piece" : "pieces"} of meat over ${o.name.toLowerCase()}.`,
           );
+        } else if (this.tileAt(c.target)) {
+          p.inventory.meat = (p.inventory.meat ?? 0) - raw;
+          p.inventory["cooked-meat"] = (p.inventory["cooked-meat"] ?? 0) + raw;
+          this.advance(240 * raw);
+          this.event(`You roast ${raw} ${raw === 1 ? "piece" : "pieces"} of meat over the open flames.`);
         }
         break;
+      }
       case "harvest":
         if (o) {
           if (!harvestResource(p, o, this.state.clock)) break;
@@ -18928,7 +19230,11 @@ export class Engine {
       }
     } else if (covered && hours >= 5 && !canMend) this.event("You rest, but need a meal before your body can mend.");
 
-    if (rough && (cold || wet)) {
+    const warmFire = this.nearHeat(p.pos);
+    if (rough && (cold || wet) && warmFire) {
+      this.cue("player", "warm", p.pos);
+      this.event("The warmth of the fire keeps the chill off while you rest.");
+    } else if (rough && (cold || wet)) {
       const harm = Math.round(4 + (cold ? 4 : 0) + (wet ? 3 : 0));
       if (this.state.manifest.survival) this.hurt(harm, "exposure");
       else p.health = Math.max(0, Math.min(100, (p.health ?? 100) - harm));
@@ -19168,6 +19474,7 @@ export class Engine {
       if (next % 300 === 0) this.syncWayfarers(next);
       this.burnStep();
       this.brigadeStep();
+      if (next % 60 === 0) this.thermalStep(next);
       this.brawl();
       this.sideWith(this.state.clock);
       this.watch();

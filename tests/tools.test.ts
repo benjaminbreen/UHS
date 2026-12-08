@@ -6,6 +6,7 @@ import { commandSchema, snapshotSchema } from "../src/runtime/schema";
 import { editedDecoration, tileKey } from "../src/core/tile-edits";
 import { fellingSwings } from "../src/content/ecology/vegetation";
 import { BURN_SECONDS, oreAt, TORCH_SECONDS } from "../src/content/ecology/metals";
+import { isOpenFlameLight } from "../src/core/fire";
 import type { Engine } from "../src/core/engine";
 import type { Decoration } from "../src/core/types";
 
@@ -928,4 +929,183 @@ it("raises an arson alarm with witnesses and files an urgent complaint, while he
   engine.execute({ type: "interact", target: `tile:${place.x},${place.y}`, action: "douse" });
   expect(bystander.trust).toBeGreaterThan(0);
   expect(engine.signals.some((s) => s.kind === "splash")).toBe(true);
+});
+
+it("knocks over lit indoor flame lamps and candles on reckless swings, jumps, or running — never electric lamps", () => {
+  const engine = createSession("roman", "indoor-mishap");
+  const place = engine.world.places[0];
+  const space = place.id;
+  const p = engine.state.player;
+  p.pos = { x: 3, y: 3, space };
+  p.direction = 1;
+  p.facing = 1;
+  holding(engine, "axe");
+
+  // Lit oil lamp next to a flammable crate indoors.
+  engine.state.objects.push(
+    {
+      id: "mishap-lamp",
+      name: "Oil lamp",
+      kind: "container",
+      prop: "room-lamp",
+      open: true,
+      pos: { x: p.pos.x + 1, y: p.pos.y, space },
+      sprite: "study-prop-crate-0",
+      inventory: {},
+    },
+    {
+      id: "mishap-crate",
+      name: "Wooden crate",
+      kind: "container",
+      prop: "crate",
+      pos: { x: p.pos.x + 2, y: p.pos.y, space },
+      sprite: "study-propb-crate-0",
+      inventory: {},
+    },
+  );
+  engine.execute({ type: "swing", direction: 1 });
+  const lamp = engine.state.objects.find((o) => o.id === "mishap-lamp")!;
+  expect(lamp.tipped).toBe(true);
+  expect(lamp.open).toBe(false);
+  expect(lamp.broken).toBe(true);
+  expect(engine.state.fires?.some((f) => f.space === space && f.object === "mishap-crate")).toBe(true);
+  expect(engine.smokeIn(space)).toBeGreaterThan(0);
+  expect(engine.state.events.some((e) => /lamp oil/i.test(e.text))).toBe(true);
+
+  // Jumping or running past a lit candle stand indoors frequently knocks it over too.
+  engine.state.fires = [];
+  engine.state.objects.push({
+    id: "mishap-tapers",
+    name: "Candlestick",
+    kind: "container",
+    prop: "room-tapers",
+    open: true,
+    pos: { x: p.pos.x, y: p.pos.y - 1, space },
+    sprite: "study-prop-crate-0",
+    inventory: {},
+  });
+  for (let i = 0; i < 6 && !engine.state.objects.find((o) => o.id === "mishap-tapers")?.tipped; i++) {
+    engine.execute({ type: "move", dx: 1, dy: 0, jump: "short" });
+    p.pos = { x: 3, y: 3, space };
+  }
+  expect(engine.state.objects.find((o) => o.id === "mishap-tapers")?.tipped).toBe(true);
+  expect(engine.state.fires?.some((f) => f.space === space)).toBe(true);
+
+  // Modern electric lamps are never open-flame hazards.
+  const electricLamp = {
+    id: "modern-lamp",
+    name: "Floor lamp",
+    kind: "container" as const,
+    prop: "room-lamp",
+    open: true,
+    pos: { x: p.pos.x + 1, y: p.pos.y, space },
+    sprite: "study-prop-crate-0",
+    inventory: {},
+  };
+  expect(isOpenFlameLight(electricLamp, undefined, 1980, engine.state.clock)).toBe(false);
+  expect(isOpenFlameLight(electricLamp, { params: { styles: { lamp: "drum" } } } as never, 1950, engine.state.clock)).toBe(false);
+});
+
+it("accumulates indoor smoke from fires, harms breathing, and vents faster when shutters open", () => {
+  const engine = createSession("roman", "indoor-smoke-vent");
+  const place = engine.world.places[0];
+  const space = place.id;
+  const p = engine.state.player;
+  engine.interiorOf = () => ({ params: { windowStyle: "shutter", styles: {} } } as never);
+  p.pos = { x: 3, y: 3, space };
+  const at = { ...p.pos };
+  p.health = 100;
+  engine.state.actors = [];
+  engine.state.objects = [
+    {
+      id: "smoke-win",
+      name: "Shuttered window",
+      kind: "container",
+      prop: "room-window",
+      open: false,
+      pos: { x: at.x + 1, y: at.y, space },
+      sprite: "study-prop-crate-0",
+      inventory: {},
+    },
+    {
+      id: "smoke-crate",
+      name: "Crate",
+      kind: "container",
+      prop: "crate",
+      pos: { x: at.x - 1, y: at.y, space },
+      sprite: "study-propb-crate-0",
+      inventory: {},
+    },
+  ];
+  engine.ignite(at.x - 1, at.y, space);
+  for (let i = 0; i < 10; i++) engine.advance(6);
+  const peakSmoke = engine.smokeIn(space);
+  expect(peakSmoke).toBeGreaterThanOrEqual(0.45);
+  expect(p.health).toBeLessThan(100);
+  expect(engine.state.events.some((e) => /cough|smoke/i.test(e.text))).toBe(true);
+
+  // Opening shutters immediately vents smoke and clears it much faster once the fire is out.
+  engine.execute({ type: "interact", target: "smoke-win", action: "attend" });
+  expect(engine.state.objects.find((o) => o.id === "smoke-win")?.open).toBe(true);
+  expect(engine.smokeIn(space)).toBeLessThan(peakSmoke);
+  expect(engine.state.events.some((e) => /Smoke streams out/i.test(e.text))).toBe(true);
+
+  engine.state.fires = [];
+  const beforeClear = engine.smokeIn(space);
+  for (let i = 0; i < 6; i++) engine.advance(6);
+  expect(engine.smokeIn(space)).toBeLessThan(beforeClear - 0.35);
+});
+
+it("warms near fire or torches and supports improvised cooking and flint campfires", () => {
+  const engine = createSession("roman", "firecraft-and-warmth");
+  const p = engine.state.player;
+  ground(engine);
+  p.pos = { x: 0, y: 0, space: "outside" };
+  p.direction = 1;
+  p.facing = 1;
+
+  expect(engine.nearHeat(p.pos)).toBe(false);
+  p.inventory.torch = 1;
+  p.heldItem = "torch";
+  p.torchOut = engine.state.clock + 1800;
+  expect(engine.nearHeat(p.pos)).toBe(true);
+  delete p.heldItem;
+  delete p.torchOut;
+
+  // Strike a campfire on clear outdoor ground using flint + wood.
+  p.inventory.flint = 1;
+  p.inventory.wood = 2;
+  p.heldItem = "flint";
+  const campCmd = { type: "interact" as const, target: "tile:1,0", action: "light" as const };
+  expect(engine.validate(campCmd)).toBeUndefined();
+  engine.execute(campCmd);
+  expect(p.inventory.wood).toBe(1);
+  const camp = engine.state.objects.find((o) => o.prop === "threeStoneHearth");
+  expect(camp).toBeDefined();
+  expect(camp?.fired).toBeDefined();
+  expect(engine.nearHeat(p.pos)).toBe(true);
+
+  // Cook raw meat directly over the burning campfire tile.
+  p.inventory.meat = 2;
+  const cookCmd = { type: "interact" as const, target: "tile:1,0", action: "cook" as const };
+  expect(engine.validate(cookCmd)).toBeUndefined();
+  engine.execute(cookCmd);
+  expect(p.inventory.meat ?? 0).toBe(0);
+  expect(p.inventory["cooked-meat"]).toBe(2);
+
+  // Flint can also strike sparks directly onto a flammable crate.
+  engine.state.objects.push({
+    id: "flint-crate",
+    name: "Crate",
+    kind: "container",
+    prop: "crate",
+    pos: { x: -1, y: 0, space: "outside" },
+    sprite: "study-propb-crate-0",
+    inventory: {},
+  });
+  const sparkCmd = { type: "interact" as const, target: "tile:-1,0", action: "burn" as const };
+  expect(engine.validate(sparkCmd)).toBeUndefined();
+  engine.execute(sparkCmd);
+  expect(engine.state.fires?.some((f) => f.object === "flint-crate")).toBe(true);
+  expect(snapshotSchema.safeParse(engine.snapshot()).success).toBe(true);
 });

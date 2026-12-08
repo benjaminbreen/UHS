@@ -28,6 +28,7 @@ export type RoomPropHost = {
   livesIn(a: Actor, space: string): boolean;
   rain(): number;
   storm(): number;
+  smoke?(space: string): number;
   say(who: string, text: string): void;
   lieDown(o: WorldObject): string;
   event(text: string): void;
@@ -54,7 +55,7 @@ const NPC_PROPS = new Set([
   "room-cat",
 ]);
 
-const isElectricLamp = (o: WorldObject, room: InteriorLayout | undefined, year: number) =>
+export const isElectricLamp = (o: WorldObject, room: InteriorLayout | undefined, year: number) =>
   o.prop === "room-lamp" && (!!room?.params.styles.lamp || (!room && year >= 1910));
 
 export const hasShutters = (room: InteriorLayout | undefined) => room?.params.windowStyle === "shutter";
@@ -434,7 +435,14 @@ export function performRoomAct(
       reactRoomProp(host, o, "shutter-shut");
       return { text: "You pull the wooden shutters closed and drop the latch.", seconds: 15, sound: "shutter" };
     }
-    return { text: `You throw the shutters open. ${windowView(host, room)}`, seconds: 15, sound: "shutter" };
+    const smoky = (host.smoke?.(o.pos.space) ?? 0) > 0.15;
+    return {
+      text: smoky
+        ? "You throw the shutters open. Smoke streams out into the open air."
+        : `You throw the shutters open. ${windowView(host, room)}`,
+      seconds: 15,
+      sound: "shutter",
+    };
   }
   if (kind === "wheel") {
     o.open = true;
