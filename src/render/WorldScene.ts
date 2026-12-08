@@ -13,6 +13,8 @@ import { FishingGear, type Gear } from "./fishing-gear";
 import { fishingWaterfront } from "../content/settlements/waterfronts";
 import { HarborLayer } from "./harbor";
 import { TrainLayer } from "./trains";
+import { TramLayer } from "./trams";
+import { TramSim } from "../core/trams";
 import { Lightning } from "./lightning";
 import { InjuryScene } from "./injury-scene";
 import { INJURY_SCENE_MS } from "../content/health/injuries";
@@ -175,6 +177,7 @@ import {
   ice as iceSound,
   motorPutt,
   trickChime,
+  railway as railSounds,
 } from "../audio/sfx";
 import { mountSpec, type MountGait } from "../core/riding";
 import { CYCLE_SPECS, cycleStep, cycleTrick, type CycleLook } from "../core/cycles";
@@ -954,11 +957,14 @@ export class WorldScene extends Phaser.Scene {
   }
   private harbor = new HarborLayer(this, frame => this.texture(frame));
   private trains = new TrainLayer(this, (frame) => this.texture(frame));
+  private trams = new TramLayer(this, (frame) => this.texture(frame));
+  private tramRun?: { plan: unknown; sim: TramSim; heard: Map<number, number> };
   private cabs = new CabLayer(this, (frame) => this.texture(frame));
   private robots = new StreetRobots(this);
   private cars = new CarLayer(this, (frame) => this.texture(frame));
   private trafficCars = new CarLayer(this, (frame) => this.texture(frame));
   private traffic?: { plan: unknown; sim: Traffic; want: number; passed: Map<number, number>; heard: Map<number, number> };
+  private trafficPlan?: unknown;
   /** A passenger hailing from the kerb, then the door they want to be taken to. */
   private fare?: { riding: boolean; x: number; y: number; name: string; until: number; pay: number; look: Actor; marks: Phaser.GameObjects.Shape[]; figure?: Phaser.GameObjects.Image };
   private fareAt = 0;
@@ -1547,6 +1553,8 @@ export class WorldScene extends Phaser.Scene {
       this.crafts.clear();
       this.harbor.dispose();
       this.trains.dispose();
+      this.trams.dispose();
+      gameAudio()?.setRail(undefined);
       this.cabs.dispose();
       this.robots.dispose();
       this.cars.dispose();
@@ -3288,30 +3296,51 @@ export class WorldScene extends Phaser.Scene {
       void gameAudio()?.sound(mountLand(false), "land");
     }
   }
-  /** Motor traffic near the player: stepped in real time, drawn, and made solid to the engine. */
+  /** Motor traffic and streetcars near the player: stepped in real time, drawn, and made solid to the engine. */
   private updateTraffic(plan: { lanes?: Map<string, import("../world/v3/types").Lane> } | undefined, setting: import("../content/geography/types").WorldSetting | undefined, time: number) {
     const e = this.runtime.engine, p = e.state.player, seen = new Set<string>();
     // Indoors there is no plan in hand: the street's traffic waits as it was.
-    if (plan && this.traffic?.plan !== plan) {
+    if (plan && this.trafficPlan !== plan) {
+      this.trafficPlan = plan;
       this.traffic = undefined;
+      this.tramRun = undefined;
       const pool = setting && plan?.lanes?.size ? vehiclePool(setting) : [];
       if (pool.length && plan?.lanes) {
         const sim = new Traffic(plan.lanes, (roll, paint) => parkedCar(pool, roll, paint));
         this.traffic = { plan, sim, want: Math.round(Math.min(22, plan.lanes.size / 320) * parkingShare(setting!)), passed: new Map(), heard: new Map() };
       }
-      e.trafficAt = this.traffic && ((x, y) => this.traffic!.sim.occupied(x, y));
+      if (setting && plan?.lanes?.size) {
+        const sim = new TramSim(plan.lanes, setting);
+        if (sim.corridors.length) this.tramRun = { plan, sim, heard: new Map() };
+      }
+      e.trafficAt = (this.traffic || this.tramRun)
+        ? (x, y) => (this.traffic?.sim.occupied(x, y) ?? false) || (this.tramRun?.sim.occupied(x, y) ?? false)
+        : undefined;
     }
     const t = this.traffic;
+    const tr = this.tramRun;
+    const still = this.runtime.held || !!this.options.freeze || !!p.dead;
+    const view = this.cameras.main.worldView;
+    const dt = Math.min(50, this.game.loop.delta) / 1000;
+    const walkers = new Set<string>();
+    const tramPeople: { id: string; x: number; y: number; player?: boolean }[] = [];
+    if ((t || tr) && p.pos.space === "outside") {
+      if (!p.dead && !p.drivingVehicle) tramPeople.push({ id: "player", x: p.pos.x, y: p.pos.y, player: true });
+      for (const a of e.state.actors)
+        if (a.pos.space === "outside" && Math.abs(a.pos.x - p.pos.x) < 90 && Math.abs(a.pos.y - p.pos.y) < 90) {
+          walkers.add(`${a.pos.x},${a.pos.y}`);
+          if (a.kind === "human" && !a.dead) tramPeople.push({ id: a.id, x: a.pos.x, y: a.pos.y });
+        }
+    }
+    const mine = p.drivingVehicle ? e.state.objects.find((o) => o.id === p.drivingVehicle) : undefined;
+    const lit = this.nightLevel > 0.4;
+    const carLight = lightingPreset(this.shadowPhase);
+    const carShadowOpacity = this.options.shadows === false ? 0 : Math.min(1, carLight.opacity * this.sunStrength() * this.liveGraphics.shadowStrength);
+
     if (t && p.pos.space === "outside") {
-      const still = this.runtime.held || !!this.options.freeze || !!p.dead;
-      const walkers = new Set<string>();
-      for (const a of e.state.actors) if (a.pos.space === "outside" && Math.abs(a.pos.x - p.pos.x) < 90 && Math.abs(a.pos.y - p.pos.y) < 90) walkers.add(`${a.pos.x},${a.pos.y}`);
-      const mine = p.drivingVehicle ? e.state.objects.find((o) => o.id === p.drivingVehicle) : undefined;
-      const view = this.cameras.main.worldView;
-      const dt = Math.min(50, this.game.loop.delta) / 1000;
       const horns = still ? [] : t.sim.step(dt, p.pos, {
         want: t.want,
-        obstacle: (x, y) => (x === p.pos.x && y === p.pos.y) || walkers.has(`${x},${y}`) || (!!mine && Math.abs(mine.pos.x - x) <= 3 && Math.abs(mine.pos.y - y) <= 3 && e.blocked(x, y, "outside") && !t.sim.occupied(x, y)),
+        obstacle: (x, y) => (x === p.pos.x && y === p.pos.y) || walkers.has(`${x},${y}`) || (tr?.sim.occupied(x, y) ?? false) || (!!mine && Math.abs(mine.pos.x - x) <= 3 && Math.abs(mine.pos.y - y) <= 3 && e.blocked(x, y, "outside") && !t.sim.occupied(x, y)),
         hidden: (x, y) => x * 16 < view.x - 48 || x * 16 > view.right + 48 || y * 16 < view.y - 48 || y * 16 > view.bottom + 48,
       });
       for (const c of horns)
@@ -3342,9 +3371,7 @@ export class WorldScene extends Phaser.Scene {
           void gameAudio()?.sound(trickChime(4), "trick");
         }
       }
-      const lit = this.nightLevel > 0.4, d = this.driving, fast = mine?.car && Math.abs(d.speed) > carSpec(mine.car.model).cruise * 0.8;
-      const carLight = lightingPreset(this.shadowPhase);
-      const carShadowOpacity = this.options.shadows === false ? 0 : Math.min(1, carLight.opacity * this.sunStrength() * this.liveGraphics.shadowStrength);
+      const d = this.driving, fast = mine?.car && Math.abs(d.speed) > carSpec(mine.car.model).cruise * 0.8;
       for (const c of t.sim.cars) {
         const id = `traffic-${c.id}`, x = c.x * 16 + 8, y = c.y * 16 + 8;
         seen.add(id);
@@ -3367,6 +3394,69 @@ export class WorldScene extends Phaser.Scene {
       }
     }
     this.trafficCars.sweep(seen);
+
+    if (tr && p.pos.space === "outside") {
+      const events = still ? [] : tr.sim.step(dt, {
+        near: p.pos,
+        people: tramPeople,
+        obstacle: (x, y) => t?.sim.occupied(x, y) ?? false,
+      });
+      for (const ev of events) {
+        const dist = Math.hypot(ev.x - p.pos.x, ev.y - p.pos.y);
+        const near = Math.max(0.15, 1 - dist / 26);
+        const pan = Math.max(-1, Math.min(1, (ev.x - p.pos.x) / 14));
+        if (ev.kind === "depart" || ev.kind === "warn") {
+          if (dist < 26)
+            void gameAudio()?.sound(railSounds.tramBell(near, true), "tram-bell", pan, 220);
+        } else if (ev.kind === "brake") {
+          if (dist < 22) void gameAudio()?.sound(railSounds.tramBrake(near), "tram-brake", pan, 300);
+        } else if (ev.kind === "hit") {
+          if (dist < 28) {
+            void gameAudio()?.sound(railSounds.tramBell(Math.min(1, near * 1.2), true), "tram-bell", pan, 120);
+            void gameAudio()?.sound(railSounds.tramBrake(near), "tram-brake", pan, 120);
+            void gameAudio()?.sound(carCrash(ev.speed >= 3.6), "crash", pan, 150);
+          }
+          if (ev.player) this.cameras.main.shake(200, 0.007);
+          this.runtime.command({
+            type: "interact",
+            action: "tram-hit",
+            target: ev.targetId,
+            dx: ev.pushX,
+            dy: ev.pushY,
+            speed: ev.speed,
+          });
+        }
+      }
+      gameAudio()?.setRail(still ? { tram: 0, tramSpeed: 0 } : tr.sim.nearest(p.pos));
+      this.trams.update({
+        corridors: tr.sim.corridors,
+        cars: tr.sim.cars,
+        electric: tr.sim.profile.electric,
+        view,
+        tint: this.tint,
+        lamps: this.options.colorGrade !== false ? washAt(this.runtime.displayClock()).lamps : 0,
+        lit,
+        cast: carLight.cast as [number, number],
+        shadowOpacity: carShadowOpacity,
+        snow: this.snowyCasts,
+        lift: (x, y) => this.lift(x, y),
+      });
+    } else {
+      gameAudio()?.setRail({ tram: 0, tramSpeed: 0 });
+      this.trams.update({
+        corridors: [],
+        cars: [],
+        electric: false,
+        view,
+        tint: this.tint,
+        lamps: 0,
+        lit: false,
+        cast: carLight.cast as [number, number],
+        shadowOpacity: 0,
+        snow: false,
+        lift: () => 0,
+      });
+    }
   }
   private endFare() {
     for (const m of this.fare?.marks ?? []) m.destroy();
@@ -3932,6 +4022,12 @@ export class WorldScene extends Phaser.Scene {
     const harbor = p.space === "outside" ? w.harbor?.() : undefined;
     this.harbor.update(harbor,w.pack.setting,clock,this.tint,this.cameras.main.worldView,e.state.objects,
       light.cast,this.options.shadows === false ? 0 : Math.min(1, light.opacity*this.sunStrength()*this.liveGraphics.shadowStrength),plan?.anchorage ?? (p.space==="outside" ? w.anchorage?.() : undefined),e.state.player.boat,p.space==="outside" ? w.terminal?.() : undefined);
+    const trainPeople = p.space === "outside"
+      ? [
+          p,
+          ...e.state.actors.filter((a) => a.kind === "human" && !a.dead && a.pos.space === "outside" && Math.abs(a.pos.x - p.x) < 60 && Math.abs(a.pos.y - p.y) < 60).map((a) => a.pos),
+        ]
+      : [];
     this.trains.update(
       lines,
       w.pack.setting,
@@ -3943,6 +4039,7 @@ export class WorldScene extends Phaser.Scene {
       !!this.options.freeze,
       this.options.colorGrade !== false ? washAt(this.runtime.displayClock()).lamps : 0,
       p,
+      trainPeople,
     );
     this.cabs.update(plan, w.pack.setting, e.state.manifest.seed, this.runtime.displayClock(), this.cameras.main.worldView, this.tint);
     this.updateTraffic(plan, w.pack.setting, time);
@@ -4188,17 +4285,20 @@ export class WorldScene extends Phaser.Scene {
     setting: WorldSetting | undefined,
     top: number,
   ) {
-    const model = placement.model as typeof placement.model & { shopSigns?: SignSlot[]; business?: string; signPaint?: string };
+    const model = placement.model as typeof placement.model & { shopSigns?: SignSlot[]; business?: string; signPaint?: string; theatre?: boolean };
     if (!model.shopSigns?.length || !setting) return;
-    // A lot nobody keeps, a ruin among them, has no boards up.
+    // A lot nobody keeps, a ruin among them, has no boards up; public landmarks with explicit sign hints still sign.
     const keeper = this.ownerRole(place);
-    if (!keeper) return;
+    if (!keeper && !(place.access === "public" && model.shopSigns.some((s) => !!s[5]))) return;
     const first = signLanguage(setting);
     if (!first) return;
     const second = secondLanguage(setting);
     const paints = signPaints(setting);
     const seed = this.runtime.engine.state.manifest.seed;
+    let placed = 0;
     model.shopSigns.forEach(([sx, sy, w, h, kind, hint], i) => {
+      // Theatres list a primary vertical blade plus a horizontal marquee fallback for RTL/Indic scripts.
+      if (model.theatre && placed > 0) return;
       const r = (k: string) => random(seed, "shop-sign", k, place.id, i);
       // The first board is the keeper's own: the business the art names, or
       // what the keeper's work is. A private house hangs none.
@@ -4206,7 +4306,7 @@ export class WorldScene extends Phaser.Scene {
       const art = shopArt(place.sprite);
       // The town's cycle shop is an ordinary front; its name is what says what it sells.
       const own = i === 0 ? (/\b(bicycle|cycle)\b/i.test(place.name) ? "bicycles" : model.business ?? (art && art !== "shop" ? art : keeperTrade(keeper))) : undefined;
-      if (own?.startsWith("residential") || r("bare") < (i === 0 ? 0 : 0.12)) return;
+      if (own?.startsWith("residential") || (!hint && r("bare") < (i === 0 ? 0 : 0.12))) return;
       const year = this.runtime.engine.world.pack.year;
       const trade = hint || own || streetTrade(year, r("trade"));
       const language = second && r("language") < second[1] ? second[0] : first;
@@ -4216,19 +4316,20 @@ export class WorldScene extends Phaser.Scene {
       const paint = kind === "band" && model.signPaint ? model.signPaint : paints[Math.floor(r("paint") * paints.length)];
       const made = drawShopSign(this, w, h, kind, paint, language, fit.word, fit.text, Math.floor(r("accent") * 15));
       if (!made) return;
+      placed++;
       const x = Math.round(placement.x - model.anchor[0] + sx), y = Math.round(top - model.anchor[1] + sy);
       const image = this.add.image(x, y, made.key).setOrigin(0, 0).setTint(this.tint).setDepth(placement.depth + 1);
       this.layers.push(image);
       // Signs go off when the shop shuts, a few burn on into the night.
-      const off = 21.5 + r("off") * 3;
+      const off = trade === "cinema" ? 24 : 21.5 + r("off") * 3;
       const lit = (h: number) => (h >= 17.5 || h < 6) && (h >= 12 ? h : h + 24) < off;
       const ground = Math.round(top + 3);
-      // From mid-century a shopfront is lit for passers-by, whatever its sign.
-      if (!made.lit && year >= 1950) {
+      // From mid-century a shopfront is lit for passers-by; cinema blades light from dusk onward.
+      if (!made.lit && (year >= 1950 || trade === "cinema")) {
         const pool = this.make.image({ x: x + w / 2, y: ground, key: ensureLightMask(this, Math.min(36, Math.max(16, Math.round((w * 0.6) / 4) * 4)), PORCH_TONE), frame: "0" }, false);
         const quiet = this.add.image(x, y, made.key).setOrigin(0, 0).setDepth(placement.depth + 1.1).setVisible(false);
         this.layers.push(pool, quiet);
-        this.lamps.push({ pane: quiet, pools: [pool], glass: 0.25, spill: 0.55, lit });
+        this.lamps.push({ pane: quiet, pools: [pool], glass: trade === "cinema" ? 0.95 : 0.25, spill: 0.55, lit });
         this.washKey = "";
       }
       if (!made.lit) return;

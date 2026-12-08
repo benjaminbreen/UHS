@@ -811,5 +811,139 @@
    "sideHeight": 46,
    "steam": false
   }
+ },
+ "trams": {
+  "horse-cream": {
+   "kind": "tram",
+   "length": 72,
+   "topLength": 45,
+   "height": 46,
+   "width": 24,
+   "sideHeight": 51,
+   "topHeight": 81,
+   "electric": false,
+   "steam": false
+  },
+  "clerestory-ochre": {
+   "kind": "tram",
+   "length": 88,
+   "topLength": 55,
+   "height": 57,
+   "width": 24,
+   "sideHeight": 63,
+   "topHeight": 93,
+   "electric": true,
+   "steam": false
+  },
+  "clerestory-crimson": {
+   "kind": "tram",
+   "length": 88,
+   "topLength": 55,
+   "height": 57,
+   "width": 24,
+   "sideHeight": 63,
+   "topHeight": 93,
+   "electric": true,
+   "steam": false
+  },
+  "vintage-crimson": {
+   "kind": "tram",
+   "length": 92,
+   "topLength": 57,
+   "height": 54,
+   "width": 24,
+   "sideHeight": 61,
+   "topHeight": 95,
+   "electric": true,
+   "steam": false
+  },
+  "vintage-green": {
+   "kind": "tram",
+   "length": 92,
+   "topLength": 57,
+   "height": 54,
+   "width": 24,
+   "sideHeight": 61,
+   "topHeight": 95,
+   "electric": true,
+   "steam": false
+  },
+  "vintage-ochre": {
+   "kind": "tram",
+   "length": 92,
+   "topLength": 57,
+   "height": 54,
+   "width": 24,
+   "sideHeight": 61,
+   "topHeight": 95,
+   "electric": true,
+   "steam": false
+  },
+  "double-crimson": {
+   "kind": "tram",
+   "length": 88,
+   "topLength": 55,
+   "height": 69,
+   "width": 24,
+   "sideHeight": 77,
+   "topHeight": 109,
+   "electric": true,
+   "steam": false
+  },
+  "double-green": {
+   "kind": "tram",
+   "length": 88,
+   "topLength": 55,
+   "height": 69,
+   "width": 24,
+   "sideHeight": 77,
+   "topHeight": 109,
+   "electric": true,
+   "steam": false
+  },
+  "pcc-burgundy": {
+   "kind": "tram",
+   "length": 98,
+   "topLength": 61,
+   "height": 52,
+   "width": 24,
+   "sideHeight": 60,
+   "topHeight": 98,
+   "electric": true,
+   "steam": false
+  },
+  "pcc-teal": {
+   "kind": "tram",
+   "length": 98,
+   "topLength": 61,
+   "height": 53,
+   "width": 24,
+   "sideHeight": 60,
+   "topHeight": 98,
+   "electric": true,
+   "steam": false
+  },
+  "lrv-silver": {
+   "kind": "tram",
+   "length": 108,
+   "topLength": 67,
+   "height": 49,
+   "width": 24,
+   "sideHeight": 56,
+   "topHeight": 101,
+   "electric": true,
+   "steam": false
+  },
+  "lrv-teal": {
+   "kind": "tram",
+   "length": 108,
+   "topLength": 67,
+   "height": 49,
+   "width": 24,
+   "sideHeight": 56,
+   "topHeight": 101,
+   "electric": true,
+   "steam": false
+  }
  }
 }

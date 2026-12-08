@@ -289,3 +289,51 @@ it("places gutter storm grates clear of the kerb foot and keeps shadow hexes in 
   }
   expect(foundGrate).toBe(true);
 });
+
+it("paints grooved tram rails through junctions and resolves 90-degree crossings cleanly", () => {
+  const marks = roadMarkings({ lon: -58.4, lat: -34.6, year: 1955 } as WorldSetting)!;
+  const base = [60, 62, 68];
+  // span=6 -> W=96, centre=48, rails at 28, 40, 56, 68.
+  const crossLane = {
+    axis: "x" as const,
+    at: 1, // u = 16..31 (rail at u=28, groove at u=29)
+    span: 6,
+    junction: true,
+    tram: true,
+    tramCross: { at: 1, span: 6 }, // crossing rail at mod(v,16)=12 -> uCross=28
+    marks,
+  };
+  // Along-axis rail head & groove.
+  expect(carriagewayPixel(base, crossLane, 28, 3, 28, { low: false, high: false })).toEqual([176, 178, 176]);
+  expect(carriagewayPixel(base, crossLane, 29, 3, 29, { low: false, high: false })).toEqual([46, 46, 52]);
+  // Perpendicular rail head & groove inside the junction.
+  expect(carriagewayPixel(base, crossLane, 20, 12, 20, { low: false, high: false })).toEqual([176, 178, 176]);
+  expect(carriagewayPixel(base, crossLane, 20, 13, 20, { low: false, high: false })).toEqual([46, 46, 52]);
+  // Where a steel rail head crosses a dark groove, the steel head wins.
+  expect(carriagewayPixel(base, crossLane, 29, 12, 29, { low: false, high: false })).toEqual([176, 178, 176]);
+});
+
+it("renders regional civic paving seamlessly and adds 3D shadowed curbs around urban grass beds", () => {
+  for (const material of ["baldosa", "calcada", "ashlar", "terracotta"] as const)
+    for (const pavement of ["footway", "square", "court"] as const) {
+      const sample: TopographySample = () => ({ height: 0, surface: "gravel", feature: "paving", streetMaterial: material, pavement });
+      expect(rasterStreetTile(sample, 0, 0, -13, -11).pixels).toEqual(rasterStreetTile(sample, -13, -11, 0, 0).pixels);
+    }
+
+  // A grass planting bed south of a dressed baldosa footway gets a 3D vertical curb riser & cast shadow.
+  const openGrass: TopographySample = () => ({
+    height: 0,
+    surface: "grass",
+    habitat: { ecology: "grassland", kind: "meadow", wet: 0.4, cover: 0.5, exposed: 0, season: "spring" },
+  });
+  const curbedGrass: TopographySample = (x, y) =>
+    y < 0
+      ? { height: 0, surface: "gravel", feature: "paving", pavement: "footway", streetMaterial: "baldosa" }
+      : openGrass(x, y);
+  const plain = rasterHabitatTile(openGrass, 0, 0, 0, 0)!.pixels;
+  const curbed = rasterHabitatTile(curbedGrass, 0, 0, 0, 0)!.pixels;
+  // Row 3 is the dark curb foot line [38, 40, 52]; row 0 is the stone riser, distinct from bare grass.
+  const footIdx = (3 * 16 + 7) * 4;
+  expect([curbed[footIdx], curbed[footIdx + 1], curbed[footIdx + 2]]).toEqual([38, 40, 52]);
+  expect(curbed.slice(0, 64)).not.toEqual(plain.slice(0, 64));
+});

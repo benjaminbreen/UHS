@@ -1,5 +1,6 @@
 import type { WorldSetting } from "../../geography/types";
 import { modernity } from "../modernity";
+import { tramways } from "./trams";
 
 /** The small things a street of this place and date had standing on it, as
  * sprites of the kerbside prop families. Absent, the place had none then.
@@ -9,6 +10,7 @@ export type Kerbside = {
   postBox?: string;
   phone?: string;
   busStop?: string;
+  tramStop?: string;
   shelter?: string;
   meter?: string;
   nameSign?: string;
@@ -56,7 +58,9 @@ export function kerbsideFor(s: WorldSetting): Kerbside {
   else if (continental && between(y, 1950, 2010)) k.phone = at("phone-box", 1);
   else if (between(y, 1975, 2012)) k.phone = at("phone-box", 3);
 
-  if (y >= 1930) k.busStop = at("bus-stop", id === "north-america" || id === "latin-america" ? 0 : id === "japan" || id === "east-asia" ? 2 : 1);
+  const stopVariant = id === "north-america" || id === "latin-america" ? 0 : id === "japan" || id === "east-asia" ? 2 : 1;
+  if (y >= 1930) k.busStop = at("bus-stop", stopVariant);
+  if (tramways(s) && y >= 1890) k.tramStop = at("bus-stop", stopVariant);
   if (y >= 1975) k.shelter = at("bus-stop", 3);
 
   if (id === "north-america" && y >= 1935) k.meter = at("parking-meter", y >= 2005 ? 2 : y >= 1960 ? 1 : 0);

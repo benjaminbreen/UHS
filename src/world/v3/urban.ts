@@ -1687,8 +1687,10 @@ export function urbanNeighborhood(
     const pool = colouring(fabric, "look-colour", mixed);
     if (mixed && looks.blocks.length > 1) {
       const others = looks.blocks.filter((b) => b.look !== fabric);
-      const second = others[Math.floor(rand("second-look", block.x, block.y) * others.length)];
-      if (second) pool.push(...colouring(second.look, "second-colour", false));
+      const total = others.reduce((t, b) => t + b.share, 0);
+      let roll = rand("second-look", block.x, block.y) * total;
+      const second = others.find((b) => (roll -= b.share) < 0) ?? others[0];
+      if (second) pool.push(...colouring(second.look, "second-colour", true));
     }
     const odds = looks.accents.reduce((t, a) => t + a.share, 0);
     let pick = rand("accent", block.x, block.y);
@@ -3206,17 +3208,23 @@ export function urbanNeighborhood(
     let cursor = start,
       depth = 0;
     const lookOf = (frame: string) => /^mod-([a-z-]+?)-\d+-urban-/.exec(frame)?.[1];
+    const cornerLooks = new Set(["cornertavern", "moderne", "porteno", "deptstore", "pub", "emporium", "habana"]);
     while (cursor < end - 2 && lots.length < capacity) {
       const density = Math.max(0, 1 - block.reach);
       const prevBase = out.at(-1)?.frame.replace(/-(north|east|west)$/, "");
       const prevLook = prevBase ? lookOf(prevBase) : undefined;
-      const atCorner = cursor === start;
+      const atStart = cursor === start;
       const nearby = new Map<string, number>();
       for (const lot of lots)
         if (Math.abs(lot.point.x - (vertical ? edge : cursor)) + Math.abs(lot.point.y - (vertical ? cursor : edge)) < 20) {
           const base = lot.frame.replace(/-(north|east|west)$/, "");
           nearby.set(base, (nearby.get(base) ?? 0) + 1);
         }
+      const isCornerFor = (f: string) => {
+        if (atStart) return true;
+        const span = buildingModel(f).footprint[vertical ? 1 : 0];
+        return cursor + span >= end - 1 && cursor + span <= end;
+      };
       const choices = [...pool].sort((a, b) => {
         const remaining = end - cursor + spacing;
         const aSpan = buildingModel(a).footprint[vertical ? 1 : 0] + spacing;
@@ -3226,10 +3234,12 @@ export function urbanNeighborhood(
         if (!open && aGap !== bGap) return aGap - bGap;
         const penalty = (f: string) => {
           const fl = lookOf(f);
+          const corner = isCornerFor(f);
           let p = 1 + (nearby.get(f) ?? 0) * 0.45;
           if (prevBase && f === prevBase) p *= 6;
           else if (prevLook && fl === prevLook) p *= 2.2;
-          if (atCorner && (fl === "cornertavern" || fl === "moderne" || fl === "porteno")) p *= 0.45;
+          if (corner && fl && cornerLooks.has(fl)) p *= 0.35;
+          if (corner && (use === "downtown" || use === "commercial") && buildingModel(f).footprint[1] <= 3) p *= 2.4;
           return p;
         };
         const aKey =
@@ -3247,11 +3257,14 @@ export function urbanNeighborhood(
         if (/^mod-[a-z-]+-\d+-urban-[a-z]+$/.test(frame)) return `mod:${m.footprint.join(",")}`;
         return m.regionalHouse ? `${m.regionalHouse}:${m.regionalProfile}:${m.footprint.join(",")}` : frame;
       };
-      // Reorder only interchangeable house sizes, retaining the row's fit and wealth choices.
+      // Reorder only interchangeable house sizes, retaining the row's fit, corner and wealth choices.
       const variants = new Map<string, string[]>();
       for (const frame of choices) variants.set(family(frame), [...(variants.get(family(frame)) ?? []), frame]);
       for (const group of variants.values())
         group.sort((a, b) => {
+          const aCorner = isCornerFor(a) && cornerLooks.has(lookOf(a) ?? "") ? 0 : 1;
+          const bCorner = isCornerFor(b) && cornerLooks.has(lookOf(b) ?? "") ? 0 : 1;
+          if (aCorner !== bCorner) return aCorner - bCorner;
           const aRep = a === prevBase ? 4 : prevLook && lookOf(a) === prevLook ? 2 : 0;
           const bRep = b === prevBase ? 4 : prevLook && lookOf(b) === prevLook ? 2 : 0;
           return (aRep - bRep) || ((nearby.get(a) ?? 0) - (nearby.get(b) ?? 0));

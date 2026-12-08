@@ -267,9 +267,12 @@ export function carriagewayPixel(
 ): RGB {
   const m = lane.marks;
   const W = lane.span * 16;
-  if (lane.tram) {
-    const rail = tramRail(u, W);
-    if (rail) return rail;
+  const railA = lane.tram ? tramRail(u, W) : undefined;
+  const railB = lane.tramCross ? tramRail(lane.tramCross.at * 16 + mod(v, 16), lane.tramCross.span * 16) : undefined;
+  if (railA || railB) {
+    // At a 90-degree tram diamond crossing, a steel rail head takes priority over a dark groove.
+    if (railA && railB) return railA[0] >= railB[0] ? railA : railB;
+    return (railA ?? railB)!;
   }
   if (lane.junction) return base;
   const edge = ax - u;

@@ -44,8 +44,8 @@ TIN = ramp(240, 0.014, lift=-0.02)
 RUST = ramp(40, 0.09, lift=-0.12)
 ROOM = ramp(320, 0.03, lift=-0.16)
 GLASS = op.GLASS
-TINT = {'blue': ramp(232, 0.06, lift=-0.06), 'bronze': ramp(58, 0.045, lift=-0.16),
-        'green': ramp(185, 0.055, lift=-0.08), 'sky': ramp(225, 0.06, lift=0.02)}
+TINT = {'blue': ramp(230, 0.048, lift=-0.09), 'bronze': ramp(56, 0.048, lift=-0.15),
+        'green': ramp(180, 0.044, lift=-0.10), 'sky': ramp(222, 0.044, lift=-0.02)}
 BRICK = RAMPS['brick']
 BUFF = ramp(72, 0.065, lift=0.02)
 CHOCOLATE = ramp(36, 0.075, lift=-0.1)
@@ -66,11 +66,11 @@ SALMON = ramp(36, 0.075, lift=0.03)
 BUTTER = ramp(92, 0.085, lift=0.04)
 SKY = ramp(228, 0.05, lift=0.03)
 RED = ramp(27, 0.16, lift=-0.04)
-BLUE = ramp(258, 0.13, lift=-0.06)
+BLUE = ramp(248, 0.082, lift=-0.08)
 GREEN = ramp(150, 0.12, lift=-0.08)
 YELLOW = ramp(92, 0.15, lift=0.03)
 ORANGE = ramp(55, 0.15, lift=0.0)
-TEAL = ramp(195, 0.09, lift=-0.04)
+TEAL = ramp(192, 0.064, lift=-0.07)
 INK = ramp(280, 0.02, lift=-0.3)
 GOLD = ramp(80, 0.11, lift=-0.04)
 SHAKE = ramp(48, 0.07, lift=-0.1)
@@ -78,14 +78,14 @@ TILES = [ramp(75, 0.035, lift=0.03), ramp(48, 0.045, lift=-0.05), ramp(165, 0.02
 JTILES = [ramp(36, 0.1, lift=-0.06), ramp(160, 0.075, lift=-0.1), ramp(90, 0.014, lift=0.05), ramp(250, 0.08, lift=-0.08)]
 HOTPINK = ramp(355, 0.15, lift=0.0)
 LIME = ramp(122, 0.15, lift=0.02)
-TURQ = ramp(192, 0.12, lift=0.0)
+TURQ = ramp(186, 0.076, lift=-0.04)
 VIOLET = ramp(300, 0.12, lift=-0.04)
 SAFFRON = ramp(68, 0.16, lift=0.03)
 CRIMSON = ramp(22, 0.16, lift=-0.1)
-JADE = ramp(165, 0.1, lift=-0.12)
-COBALT = ramp(262, 0.15, lift=-0.12)
+JADE = ramp(162, 0.072, lift=-0.11)
+COBALT = ramp(248, 0.088, lift=-0.12)
 TANGERINE = ramp(48, 0.16, lift=0.02)
-AZURE = ramp(238, 0.11, lift=0.02)
+AZURE = ramp(232, 0.068, lift=-0.02)
 OCHRE = ramp(74, 0.12, lift=0.0)
 REDGRAN = ramp(25, 0.06, lift=-0.14)       # the red granite of a Moscow plinth
 YBRICK = ramp(80, 0.085, lift=0.05)        # Tehran's yellow brick
@@ -318,8 +318,9 @@ def cast_right(c, x, y, h, n=3, k0=0.62):
                 c.p(x + i, yy, (int(q[0] * t * 0.96), int(q[1] * t * 0.95), int(min(255, q[2] * t * 1.04)), 255))
 
 
-def reflect(c, x, y, w, h, g=GLASS, seed=0):
+def reflect(c, x, y, w, h, g=None, seed=0):
     """Sky caught on plate glass: one broad diagonal streak and a thin one."""
+    g = g or TINT['blue']
     for yy in range(y, y + h):
         for xx in range(x, x + w):
             d = (xx - x) + (yy - y) - (seed % 7)
@@ -500,7 +501,7 @@ def glass_door(b, cx, base, w=20, h=44, frame=ALU, kind='shop'):
     c.rect(x, y, w, 1, frame[1])
     c.rect(x, y, 1, h, frame[1])
     interior(c, x + 3, y + 3, w - 6, h - 9, 'empty', b.seed)
-    reflect(c, x + 3, y + 3, w - 6, h - 9, GLASS, b.seed + 3)
+    reflect(c, x + 3, y + 3, w - 6, h - 9, TINT['blue'], b.seed + 3)
     c.rect(x + 3, y + h * 11 // 20, w - 6, 2, frame[1])
     c.rect(x + 3, y + h * 11 // 20 + 2, w - 6, 1, frame[4])
     c.rect(x, base - 6, w, 6, frame[3])
@@ -533,7 +534,7 @@ def shopfront(b, x, y, w, h, frame=ALU, kick=None, goods='shelves', letters=None
         c.rect(gx, gy + transom, gw, 2, frame[2])
         c.rect(gx, gy + transom, gw, 1, frame[1])
     interior(c, gx, main, gw, gh, goods, b.seed + x)
-    reflect(c, gx, main, gw, gh, GLASS, b.seed + x)
+    reflect(c, gx, main, gw, gh, TINT['blue'], b.seed + x)
     bars(c, gx, (main, main + gh), gw, max(1, round(gw / pitch)), frame)
     op.reveal(c, gx, main, gw, gh, 2)
     c.rect(x, y, w, 1, frame[1])
@@ -1470,7 +1471,7 @@ class Motel(Block):
             for xx in range(wx, wx + ww):
                 if not (wx + ww // 2 - gap // 2 <= xx < wx + ww // 2 + gap // 2):
                     c.rect(xx, base - 41, 1, 22, dr[2] if (xx - wx) % 3 else dr[3])
-            reflect(c, wx, base - 41, ww, 22, GLASS, k)
+            reflect(c, wx, base - 41, ww, 22, TINT['blue'], k)
             self.panes.append((wx, base - 41, ww, 22, 'warm', h2(k, 1, self.seed) < 0.65))
             raised(c, wx - 2, base - 18, ww + 4, 3, CONCRETE, 2)
             unit(c, wx + 4, base - 6, 12, 8, 2, DOVE, louvres=True)

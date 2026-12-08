@@ -7644,7 +7644,7 @@ export class Engine {
     let runs = this.timetables.get(plan.site.id);
     if (!runs) this.timetables.set(plan.site.id, (runs = timetable(s.manifest.seed, plan.site.id, setting, line)));
     for (const a of s.actors)
-      if (a.kind === "human" && !a.dead && (a.terror || a.offRoutine) && a.pos.space === "outside" && trainOver(line, runs, started, now, a.pos))
+      if (a.kind === "human" && !a.dead && a.pos.space === "outside" && trainOver(line, runs, started, now, a.pos))
         this.dies(a, "after being hit by a train");
     const p = s.player;
     if (p.dead || p.perch || p.afloat || !trainOver(line, runs, started, now, p.pos)) return;
@@ -12290,7 +12290,7 @@ export class Engine {
       if (c.type === "move" && o?.car && this.carFuel(o) <= 0) return "The tank is dry.";
       if (c.type === "move")
         return !c.jump && o?.motor && !this.driveBlocked(o, c.dx, c.dy, c.heading) ? undefined : o?.car ? "The car cannot pass there." : "The truck cannot pass there.";
-      if (c.type === "interact" && (c.action === "car-horn" || c.action === "car-crash" || c.action === "car-fare" || c.action === "car-busted")) return undefined;
+      if (c.type === "interact" && (c.action === "car-horn" || c.action === "car-crash" || c.action === "tram-hit" || c.action === "car-fare" || c.action === "car-busted")) return undefined;
       if (c.type === "interact" && c.action === "car-fuel")
         return !o?.car ? "It does not take petrol from a pump." : !this.carPump(o) ? "Pull up to a pump." : (p.inventory.coin ?? 0) < this.fuelPrice(o) ? "You don't have the coin." : this.fuelPrice(o) ? undefined : "The tank is full.";
       if (c.type !== "pass" && c.type !== "wait" && c.type !== "choose") return o?.car ? "Get out of the car first." : "Step out of the cab first.";
@@ -13824,6 +13824,45 @@ export class Engine {
       const motor = CYCLE_SPECS[o.cycle.kind].motor;
       this.event(down ? `You pick the ${label} up and get on.` : motor ? `You swing a leg over the ${label} and kick it into life.` : `You get on the ${label}.`);
       this.advance(1);
+      return;
+    }
+    if (c.type === "interact" && c.action === "tram-hit") {
+      const dx = Math.sign(c.dx ?? 0), dy = Math.sign(c.dy ?? 1);
+      const speed = Math.max(1, c.speed ?? 3.5);
+      const knockOff = (pos: Position) => {
+        for (const step of [2, 1]) {
+          const nx = pos.x + dx * step, ny = pos.y + dy * step;
+          if (!this.blocked(nx, ny, "outside")) return { x: nx, y: ny, space: "outside" };
+        }
+        for (const step of [2, 1]) {
+          const nx = pos.x - dx * step, ny = pos.y - dy * step;
+          if (!this.blocked(nx, ny, "outside")) return { x: nx, y: ny, space: "outside" };
+        }
+        return pos;
+      };
+      if (c.target === "player") {
+        if (p.dead || p.pos.space !== "outside") return;
+        p.pos = knockOff(p.pos);
+        const damage = Math.min(28, Math.round(7 + speed * 4));
+        const injury = this.pickInjury(
+          "tram",
+          speed >= 3.8
+            ? [["cracked-ribs", 0.3], ["concussion", 0.25], ["bruises", 0.45]]
+            : [["bruises", 0.75], ["concussion", 0.15]],
+        );
+        this.hurt(damage, "being struck by a streetcar", injury);
+        if (!p.dead) this.event("A streetcar catches you on the rails and knocks you clear.");
+        for (const w of this.witnesses(10, p.pos)) this.cue(w.id, "alarm", p.pos);
+      } else {
+        const a = this.state.actors.find((x) => x.id === c.target && !x.dead && x.pos.space === "outside");
+        if (!a) return;
+        a.pos = knockOff(a.pos);
+        a.terror = { until: this.state.clock + 20, place: a.pos.space, fight: false, cause: "fright" };
+        this.cue(a.id, "alarm", a.pos);
+        for (const w of this.witnesses(10, a.pos)) this.cue(w.id, "alarm", a.pos);
+        if (Math.hypot(a.pos.x - p.pos.x, a.pos.y - p.pos.y) < 18)
+          this.event(`A streetcar catches ${a.name} on the rails and knocks them aside.`);
+      }
       return;
     }
     if (c.type === "interact" && (c.action === "car-horn" || c.action === "car-crash" || c.action === "car-fuel" || c.action === "car-fare" || c.action === "car-busted")) {

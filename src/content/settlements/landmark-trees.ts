@@ -146,3 +146,58 @@ export function landmarkTree(
     if (r[role]) return r[role];
   }
 }
+
+type ParkRule = {
+  bounds: readonly [number, number, number, number];
+  shade: readonly string[];
+  accent?: string;
+};
+
+// Ornamental shade and flowering species planted in formal urban parks by region.
+const parkRules: readonly ParkRule[] = [
+  // Rio de la Plata and the Southern Cone: planes, oaks and blooming jacarandas.
+  { bounds: [-74, -42, -52, -24], shade: ["nature-plane", "nature-oak", "nature-broadleaf-mature"], accent: "nature-jacaranda" },
+  // Southern Africa: Pretoria/Johannesburg/Cape Town avenues and parks.
+  { bounds: [16, -35, 34, -20], shade: ["nature-plane", "nature-oak", "nature-broadleaf-mature"], accent: "nature-jacaranda" },
+  // Eastern Australia and New Zealand.
+  { bounds: [140, -45, 179, -20], shade: ["nature-plane", "nature-fig", "nature-broadleaf-mature"], accent: "nature-jacaranda" },
+  // Central Mexico and southern California.
+  { bounds: [-122, 16, -96, 35], shade: ["nature-plane", "nature-ahuehuete", "nature-oak"], accent: "nature-jacaranda" },
+  // Iberia: Lisbon, Seville, Madrid, Barcelona.
+  { bounds: [-10, 36, 4, 44], shade: ["nature-plane", "nature-olive", "nature-stone-pine"], accent: "nature-jacaranda" },
+  // Japan, Korea and China.
+  { bounds: [128, 30, 146, 46], shade: ["nature-ginkgo", "nature-japanese-maple", "nature-plane"], accent: "nature-cherry" },
+  { bounds: [124, 33, 131, 43], shade: ["nature-ginkgo", "nature-plane", "nature-oak"], accent: "nature-cherry" },
+  { bounds: [97, 18, 125, 45], shade: ["nature-plane", "nature-ginkgo", "nature-banyan"], accent: "nature-cherry" },
+  // Caribbean, Brazil and tropical Latin America.
+  { bounds: [-90, -25, -34, 25], shade: ["nature-ceiba", "nature-fig", "nature-coconut-palm"], accent: "nature-flamboyant" },
+  // Sub-Saharan and East Africa.
+  { bounds: [-18, -20, 52, 16], shade: ["nature-fig", "nature-umbrella-tree", "nature-acacia"], accent: "nature-flamboyant" },
+  // South Asia: banyan, neem and gulmohar.
+  { bounds: [65, 5, 97, 35], shade: ["nature-banyan", "nature-neem", "nature-fig"], accent: "nature-flamboyant" },
+  // Southeast Asia.
+  { bounds: [92, -11, 141, 23], shade: ["nature-banyan", "nature-fig", "nature-coconut-palm"], accent: "nature-flamboyant" },
+  // Middle East and North Africa.
+  { bounds: [-18, 15, 65, 38], shade: ["nature-date-palm", "nature-plane", "nature-olive"], accent: "nature-cypress" },
+  // Mediterranean Europe.
+  { bounds: [4, 35, 29, 46], shade: ["nature-plane", "nature-stone-pine", "nature-chestnut"], accent: "nature-cypress" },
+  // Temperate and northern Europe.
+  { bounds: [-11, 44, 60, 65], shade: ["nature-plane", "nature-oak", "nature-chestnut", "nature-beech"], accent: "nature-maple" },
+  // North America.
+  { bounds: [-140, 25, -52, 60], shade: ["nature-oak", "nature-maple", "nature-plane", "nature-chestnut"], accent: "nature-cherry" },
+];
+
+export function parkTrees(
+  s: WorldSetting | undefined,
+): { shade: readonly string[]; accent?: string } | undefined {
+  if (!s) return;
+  for (const r of parkRules) {
+    const [w, south, e, n] = r.bounds;
+    if (s.lon >= w && s.lon <= e && s.lat >= south && s.lat <= n)
+      return { shade: r.shade, accent: r.accent };
+  }
+  if (s.climate === "arid") return { shade: ["nature-date-palm", "nature-olive"] };
+  if (s.climate === "tropical" || s.climate === "monsoon")
+    return { shade: ["nature-fig", "nature-coconut-palm"], accent: "nature-flamboyant" };
+  return { shade: ["nature-plane", "nature-oak", "nature-broadleaf-mature"] };
+}

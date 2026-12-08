@@ -31,6 +31,7 @@ export class TrainLayer {
   private runs = new Map<string, Run[]>();
   private puffs: Puff[] = [];
   private lastPuff = new Map<string, number>();
+  private warnedAt = new Map<string, number>();
   constructor(
     private scene: Phaser.Scene,
     private texture: (frame: string) => string,
@@ -47,19 +48,70 @@ export class TrainLayer {
     freeze: boolean,
     lamps: number,
     ear: { x: number; y: number },
+    people: readonly { x: number; y: number }[] = [],
   ) {
     this.lamps = lamps;
     this.ear = ear;
     const seen = new Set<string>();
+    let bestNear = 0, bestPan = 0, bestSpeed = 0, bestSteam = false, bestApproach = 0;
     if (setting)
       for (const { key, line } of lines) {
         let runs = this.runs.get(key);
         if (!runs) this.runs.set(key, (runs = timetable(seed, key, setting, line)));
-        for (const train of trainsAt(line, runs, clock))
+        const active = trainsAt(line, runs, clock);
+        for (const train of active) {
           this.drawTrain(line, train, seen, view, tint, now, freeze);
+          if (freeze || train.speed <= 0.01) continue;
+          const across = trackCentre(line, train.run.track);
+          const alongX = line.axis === "x";
+          const totalLen = train.run.cars.reduce((s, k) => s + (trainPart(train.run.set, k)?.length ?? 100) / 16, 0);
+          const tail = train.head - train.run.dir * totalLen;
+          const lo = Math.min(train.head, tail), hi = Math.max(train.head, tail);
+          const earAlong = alongX ? ear.x : ear.y;
+          const nearAlong = Math.max(lo, Math.min(hi, earAlong));
+          const tx = alongX ? nearAlong : across;
+          const ty = alongX ? across : nearAlong;
+          const dx = tx - ear.x, dy = ty - ear.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 56) {
+            const near = Math.max(0, 1 - dist / 56);
+            if (near > bestNear) {
+              bestNear = near;
+              bestPan = Math.max(-1, Math.min(1, dx / 22));
+              bestSpeed = Math.min(1, train.speed / Math.max(0.25, train.run.speed));
+              bestSteam = trainPart(train.run.set, "loco")?.kind === "steam";
+              const vx = alongX ? train.run.dir : 0;
+              const vy = alongX ? 0 : train.run.dir;
+              bestApproach = dist > 0.3 ? -(dx * vx + dy * vy) / dist : 0;
+            }
+          }
+          // Urgent warning horn/whistle if anyone stands on the tracks ahead of the approaching locomotive.
+          const lastWarn = this.warnedAt.get(train.run.id) ?? -1e9;
+          if (now - lastWarn > 3500) {
+            const danger = people.some((pt) => {
+              const pAlong = alongX ? pt.x : pt.y;
+              const pAcross = alongX ? pt.y : pt.x;
+              if (Math.abs(pAcross - across) > 1.4) return false;
+              const ahead = (pAlong - train.head) * train.run.dir;
+              return ahead > 1 && ahead < 18;
+            });
+            if (danger) {
+              this.warnedAt.set(train.run.id, now);
+              const steam = trainPart(train.run.set, "loco")?.kind === "steam";
+              const wNear = Math.max(0.25, Math.min(1, 1 - dist / 48));
+              const wPan = Math.max(-1, Math.min(1, dx / 22));
+              void gameAudio()?.sound(steam ? railSounds.whistle(wNear) : railSounds.horn(wNear), "train-warn", wPan, 300);
+            }
+          }
+        }
         this.drawSignals(key, line, runs, clock, setting.year, seen, tint);
         if (!freeze) this.listen(line, runs, clock);
       }
+    gameAudio()?.setRail(
+      bestNear > 0
+        ? { train: bestNear, trainPan: bestPan, trainSpeed: bestSpeed, trainSteam: bestSteam, trainApproach: bestApproach }
+        : { train: 0, trainPan: 0, trainSpeed: 0, trainSteam: false, trainApproach: 0 },
+    );
     this.heard = clock;
     for (const [id, image] of this.cars)
       if (!seen.has(id)) {

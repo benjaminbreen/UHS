@@ -106,16 +106,17 @@ export class CarLayer {
     let e = this.entries.get(id);
     const plan = CarLayer.plan(o.frame);
     const shadow = carShadowTexture(this.scene, plan.w, plan.h, plan.turned, o.cast ?? [0.06, 0.12], o.shadowOpacity ?? 0.25);
+    const tex = this.texture(o.frame);
     if (!e) {
-      const car = this.scene.add.image(o.x, o.y, this.texture(o.frame), o.frame);
+      const car = this.scene.add.image(o.x, o.y, tex, o.frame);
       const shade = this.scene.add.image(o.x, o.y, shadow.key).setOrigin(shadow.ox, shadow.oy);
       e = { car, shade, frame: "", shadeKey: shadow.key, cx: o.x, cy: o.y };
       this.entries.set(id, e);
       fresh?.(car);
     }
-    if (e.frame !== o.frame) {
+    if (e.frame !== o.frame || e.car.texture.key === "__DEFAULT") {
       e.frame = o.frame;
-      e.car.setTexture(this.texture(o.frame), o.frame);
+      e.car.setTexture(tex, o.frame);
       // A diagonal stands on the middle of its plan; a square-on frame is kerb-anchored, so place it by its size.
       if (plan.turned) e.car.setOriginFromFrame();
       else e.car.setOrigin(0.5, (e.car.height - 2 - plan.h / 2) / e.car.height);
@@ -127,12 +128,13 @@ export class CarLayer {
     e.cx = o.x;
     e.cy = o.y;
     const x = Math.round(o.x), y = Math.round(o.y);
-    e.car.setPosition(x, y).setDepth(y + plan.h / 2 + 2).setAngle(o.roll ?? 0).setVisible(true);
+    const ready = tex !== "__DEFAULT";
+    e.car.setPosition(x, y).setDepth(y + plan.h / 2 + 2).setAngle(o.roll ?? 0).setVisible(ready);
     const worn = Math.min(6, o.dents ?? 0), dim = (c: number) => Math.round(c * (1 - worn * 0.045));
     e.car.setTint(worn ? ((dim((o.tint >> 16) & 255) << 16) | (dim((o.tint >> 8) & 255) << 8) | dim(o.tint & 255)) : o.tint);
     if (o.snow) e.shade.setTintFill(SNOW_SHADOW);
     else e.shade.clearTint();
-    e.shade.setPosition(x, y + 2).setDepth(y - plan.h / 2 - 4).setVisible(true);
+    e.shade.setPosition(x, y + 2).setDepth(y - plan.h / 2 - 4).setVisible(ready);
     if (o.lit) {
       const facing = Math.max(0, CAR_HEADINGS.indexOf(o.frame.slice(o.frame.lastIndexOf("-") + 1) as "n"));
       const [fx, fy] = CAR_WAYS[facing], n = Math.hypot(fx, fy), ux = fx / n, uy = (fy / n) * 0.5;

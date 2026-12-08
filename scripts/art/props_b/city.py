@@ -3,7 +3,7 @@ from art.city_kit import plane_tree
 
 
 def city_plane(variant):
-    return plane_tree(3 + variant * 5, r=(16, 19, 22)[variant])
+    return plane_tree(3 + variant * 5, r=(19, 22, 25)[variant])
 
 
 def city_willow(variant):

@@ -1037,6 +1037,28 @@ export const railway = {
     noise(0, 0.16 + 0.1 * (1 - hard), 0.09 * near * (0.4 + hard * 0.6), 700 + hard * 500, { q: 0.7, to: 300, attack: 0.008 }),
     noise(0, 0.06, 0.04 * near * hard, 2200, { q: 1.2 }),
   ],
+  /** A streetcar's brass foot-gong: one or two crisp metallic clangs. */
+  tramBell: (near: number, double = true): Sound => {
+    const f = vary(920, 0.04);
+    const strike = (at: number, g: number): Sound => [
+      noise(at, 0.012, 0.04 * g, 3400, { q: 1.5, attack: 0.001 }),
+      ...bell(at, f, 0.72, 0.08 * g),
+    ];
+    return double ? [...strike(0, near * 0.9), ...strike(0.19, near)] : strike(0, near);
+  },
+  /** Steel wheels rolling over grooved street rails, with soft motor hum when electric. */
+  tramPass: (near: number, electric: boolean): Sound => [
+    noise(0, 0.7, 0.045 * near, 260, { filter: "lowpass", attack: 0.18 }),
+    noise(0.16, 0.03, 0.035 * near, 1500, { q: 1.8 }),
+    noise(0.32, 0.03, 0.03 * near, 1380, { q: 1.8 }),
+    ...(electric ? [tone(0, 0.6, 0.018 * near, vary(215, 0.05), { to: 265, wave: "triangle", attack: 0.16 })] : []),
+  ],
+  /** Steel brake shoes biting the tyres on a sudden stop. */
+  tramBrake: (near: number): Sound => [
+    noise(0, 0.42, 0.055 * near, 2900, { to: 1800, q: 4.5, attack: 0.02 }),
+    tone(0, 0.36, 0.022 * near, vary(2150, 0.05), { to: 1620, wave: "triangle", attack: 0.03 }),
+    noise(0, 0.25, 0.04 * near, 340, { filter: "lowpass", attack: 0.01 }),
+  ],
 };
 
 /** Fire. `near` is 0 at the edge of hearing, 1 standing beside it. */

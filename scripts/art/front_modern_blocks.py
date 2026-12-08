@@ -1285,7 +1285,7 @@ class FrontCurtainTower(Block):
         for sx in range(lx0 + 6, lx0 + lw - 10, 14):
             c.rect(sx, ly0 + 5, 8, 2, CREAM[0])
         c.rect(lx0 + 6, base - 16, 16, 12, OAK[4]); c.rect(lx0 + 6, base - 16, 16, 2, TRAV[1])
-        reflect(c, lx0 + 2, ly0 + 2, lw - 4, lh - 4, GLASS, self.seed + 7)
+        reflect(c, lx0 + 2, ly0 + 2, lw - 4, lh - 4, G, self.seed + 7)
         dx0, dw, dh = cx - 12, 24, 44
         dy0 = base - dh
         for mx_l in (dx0 - 2, dx0 + dw):

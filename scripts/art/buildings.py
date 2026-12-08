@@ -650,6 +650,7 @@ def build_buildings(root, sprites, only=()):
             **({'goldScale':r['goldScale'],'wealthTier':r['wealthTier']} if r.get('frontFamily') and r.get('goldScale') else {}),
             **({'overlays':artist.overlays} if getattr(artist,'overlays',None) else {}),
             **({'shopSigns':artist.shop_signs} if getattr(artist,'shop_signs',None) else {}),
+            **({'signPaint':artist.sign_paint} if getattr(artist,'sign_paint',None) and not getattr(artist,'sign_band',None) else {}),
             **({'glow':re.sub(r'-(north|east|west)$','',name)+'-glow'} if getattr(artist,'night',None) is not None else {}),
             # Painters that mark their glass, and tents with none: nothing for the game to guess at.
             **({'unglazed':True} if getattr(artist,'night',None) is None and any(r.get(k) for k in

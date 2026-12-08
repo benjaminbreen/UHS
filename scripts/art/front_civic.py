@@ -680,6 +680,8 @@ class FrontCivicPainter:
         self.bottom = b.base + 1
         self.smoke = getattr(b, 'smoke', None) or None
         self.overlays = getattr(b, 'overlays', None) or None
+        self.shop_signs = getattr(b, 'shop_signs', None) or None
+        self.sign_paint = getattr(b, 'sign_paint', None)
 
     @staticmethod
     def painted_by(r):

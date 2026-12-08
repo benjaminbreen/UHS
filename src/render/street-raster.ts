@@ -1,6 +1,6 @@
 import { asphaltPixel, curbRiseAt, platformSection, wharfInset, dustOf, pavingGrade, pavingStonePixel, sandBank, sunAndSand } from "./paving-stones";
 import { carriagewayPixel, concreteRoadPixel, gutterPixel, levelCrossing, railPixel } from "./carriageway";
-import { kerbCorner, kerbed, paved, pavingMask, roadwayMaterial, wornEdge } from "./paving-edge";
+import { dressedUrban, kerbCorner, kerbed, paved, pavingMask, roadwayMaterial, wornEdge } from "./paving-edge";
 import { SHADOW } from "./shadow-style";
 import type { TopographyCell, TopographySample } from "../core/topography";
 import type { StreetMaterial } from "../content/settlements/streets";
@@ -39,6 +39,10 @@ const COURSE: Record<StreetMaterial, RGB> = {
   brick: [150, 100, 70],
   asphalt: [150, 152, 148],
   concrete: [186, 180, 164],
+  baldosa: [194, 182, 160],
+  calcada: [192, 185, 170],
+  ashlar: [182, 180, 172],
+  terracotta: [182, 148, 118],
   plank: [120, 90, 60],
   macadam: [168, 156, 132],
 };
@@ -53,8 +57,8 @@ const TACTILE: Record<string, RGB> = {
  * reads as the one crisp line in the street. */
 const KERB: RGB = [214, 204, 182];
 // Made streets were kerbed in dressed granite, whatever they were paved in.
-const kerbStone = (m: StreetMaterial) =>
-  m === "brick" || m === "asphalt" || m === "sett" || m === "concrete" ? KERB : COURSE[m];
+const DRESSED_KERB = new Set<StreetMaterial>(["brick", "asphalt", "sett", "concrete", "baldosa", "calcada", "ashlar", "terracotta"]);
+const kerbStone = (m: StreetMaterial) => (DRESSED_KERB.has(m) ? KERB : COURSE[m]);
 
 type Side = "n" | "s" | "w" | "e";
 /** Where paving simply ends: an outline, a lit lip on the sides that face the
@@ -273,11 +277,44 @@ export function rasterStreetTile(
       n.pavement !== "dais" &&
       n.height === c.height &&
       // A paved verge is the footway's own tree strip: kerbed to the road only.
-      ((n.pavement === "verge" && (!!c.lane || n.feature !== "paving")) ||
+      ((n.pavement === "verge" && !!c.lane) ||
         // A carriageway is kerbed where it meets a square, as at a footway.
         (!!c.lane && !c.pavement && n.pavement === "square") ||
         ((!!c.lane || !c.pavement || c.pavement === "lane" || c.pavement === "square") && kerbed(sample, x + dx, y + dy)))
     );
+  };
+  // Dressed footways and plazas frame neighbouring urban grass/planting beds with a 3D stone curb rim.
+  const bedCurbCell =
+    !dais &&
+    !c.lane &&
+    (DRESSED_KERB.has(material) || (!!c.streetGeometry && !c.streetGeometry.edge)) &&
+    (kerb || c.pavement === "footway" || c.pavement === "square" || c.pavement === "court" || c.pavement === "verge");
+  const bedCurbAt = (dx: number, dy: number) => {
+    if (!bedCurbCell) return false;
+    const n = at(dx, dy);
+    return !!n && !paved(n) && n.surface !== "water" && n.height === c.height;
+  };
+  const bedN = bedCurbAt(0, -1), bedS = bedCurbAt(0, 1), bedW = bedCurbAt(-1, 0), bedE = bedCurbAt(1, 0);
+  const bedDiag = bedCurbCell
+    ? ([[-1, -1], [1, -1], [-1, 1], [1, 1]] as const).filter(([dx, dy]) => !bedCurbAt(dx, 0) && !bedCurbAt(0, dy) && bedCurbAt(dx, dy))
+    : [];
+  const bedCurbPixel = (px: number, py: number, wx: number, wy: number): RGB | undefined => {
+    if (!(bedN || bedS || bedW || bedE || bedDiag.length)) return undefined;
+    let bd = 99, bAlong = wx, bOutwardLight = false;
+    if (bedN && py < bd) { bd = py; bAlong = wx; bOutwardLight = false; }
+    if (bedS && 15 - py < bd) { bd = 15 - py; bAlong = wx; bOutwardLight = true; }
+    if (bedW && px < bd) { bd = px; bAlong = wy; bOutwardLight = false; }
+    if (bedE && 15 - px < bd) { bd = 15 - px; bAlong = wy; bOutwardLight = true; }
+    for (const [dx, dy] of bedDiag) {
+      const r = Math.hypot(dx < 0 ? px + 0.5 : 15.5 - px, dy < 0 ? py + 0.5 : 15.5 - py);
+      if (r < bd) { bd = Math.floor(r); bAlong = wx + wy; bOutwardLight = dx + dy > 0; }
+    }
+    if (bd >= 4) return undefined;
+    const joint = mod(bAlong, 13) === 0;
+    if (bd === 0) return lit(KERB, -11);
+    if (bd === 1) return lit(KERB, joint ? -4 : bOutwardLight ? 7 : 5);
+    if (bd === 2) return lit(KERB, joint ? -4 : 4);
+    return lit(KERB, -7);
   };
   const kerbN = kerbTo(0, -1),
     kerbS = kerbTo(0, 1),
@@ -301,14 +338,14 @@ export function rasterStreetTile(
     : [];
   // A raised footway keeps a cut kerb; every other street edge wears into the
   // ground beside it, along the mask's contour rather than the cell's.
-  const mask = kerb || dais ? undefined : pavingMask(sample, x, y, ox, oy);
+  const mask = dressedUrban(sample, x, y) || dais ? undefined : pavingMask(sample, x, y, ox, oy);
   const worn = (dx: number, dy: number) => !kerb && wornEdge(at(dx, dy));
   const cut = (dx: number, dy: number) =>
     edge(dx, dy) && !(mask && worn(dx, dy));
-  const north = cut(0, -1) && !kerbN,
-    south = cut(0, 1) && !kerbS,
-    west = cut(-1, 0) && !kerbW,
-    east = cut(1, 0) && !kerbE;
+  const north = cut(0, -1) && !kerbN && !bedN,
+    south = cut(0, 1) && !kerbS && !bedS,
+    west = cut(-1, 0) && !kerbW && !bedW,
+    east = cut(1, 0) && !kerbE && !bedE;
   const stepN = step(0, -1),
     stepS = step(0, 1),
     stepW = step(-1, 0),
@@ -404,12 +441,11 @@ export function rasterStreetTile(
     ? sides.filter(([dx, dy]) => {
         const n = at(dx, dy);
         if (n?.feature !== "paving" || n.height !== c.height || n.pavement === "square" || n.pavement === "dais") return false;
-        // Only where streets are kerbed: an older square runs into its lanes.
-        const made = (m?: StreetMaterial) => m === "asphalt" || m === "concrete" || m === "sett" || m === "brick";
         if (n.pavement && n.pavement !== "footway" && n.pavement !== "verge") return false;
+        if (DRESSED_KERB.has(material)) return true;
         for (let k = 1; k <= 5; k++) {
           const o = at(dx * k, dy * k);
-          if (o?.feature === "paving" && !o.pavement) return made(o.streetMaterial);
+          if (o?.feature === "paving" && !o.pavement) return !!o.streetMaterial && DRESSED_KERB.has(o.streetMaterial);
         }
         return false;
       })
@@ -510,12 +546,16 @@ export function rasterStreetTile(
           const along = closest.a[1] === closest.b[1] ? wx : wy;
           colour = d >= -1 ? lit(COURSE[road], -3) : mod(along, 7) === 0 ? lit(COURSE[road], -2) : lit(COURSE[road], d >= -2 ? 2 : 0);
         }
-        // Where the footway ends against open ground it is cut, not kerbed.
+        // Where the footway ends against open ground it gets a dressed bed curb (if made) or a cut edge.
         if (d >= 0) {
-          const out = Math.min(north ? py : 99, south ? 15 - py : 99, west ? px : 99, east ? 15 - px : 99);
-          if (out < 3)
-            colour = cutEdge(out === (north ? py : 99) ? "n" : out === (south ? 15 - py : 99) ? "s" : out === (west ? px : 99) ? "w" : "e",
-              out, COURSE[walk], colour);
+          const bed = DRESSED_KERB.has(walk) ? bedCurbPixel(px, py, wx, wy) : undefined;
+          if (bed) colour = bed;
+          else {
+            const out = Math.min(north ? py : 99, south ? 15 - py : 99, west ? px : 99, east ? 15 - px : 99);
+            if (out < 3)
+              colour = cutEdge(out === (north ? py : 99) ? "n" : out === (south ? 15 - py : 99) ? "s" : out === (west ? px : 99) ? "w" : "e",
+                out, COURSE[walk], colour);
+          }
         }
         if (dust) colour = sunAndSand(colour as Color, dust, wx, wy, road === "asphalt" && d < -2);
         pixels.set([...colour, 255], (py * 16 + px) * 4);
@@ -610,9 +650,16 @@ export function rasterStreetTile(
       for (const [dx, dy] of rim) {
         const d = dx ? (dx < 0 ? px : 15 - px) : dy < 0 ? py : 15 - py;
         if (d > 5) continue;
-        // A dark joint against the walk, the stone's lit top, its inner joint.
-        tone = d === 0 ? lit(KERB, -7) : d === 5 ? lit(course, -5) : mod(dx ? wy : wx, 13) === 0 ? lit(KERB, -3) : lit(KERB, d === 4 ? 1 : 3);
+        // Raised dressed-stone square border: crisp outer joint, sunlit coping top, subtle inner bevel.
+        const joint = mod(dx ? wy : wx, 14) === 0;
+        if (d === 0) tone = lit(KERB, -10);
+        else if (d === 1) tone = lit(KERB, joint ? -4 : dy > 0 || dx > 0 ? 1 : 6);
+        else if (d < 4) tone = lit(KERB, joint ? -4 : 4);
+        else if (d === 4) tone = lit(KERB, -3);
+        else tone = lit(course, -6);
       }
+      const bed = bedCurbPixel(px, py, wx, wy);
+      if (bed) tone = bed;
       const kerbSide = (
         [
           [kerbN && !rounded(0, -1, px, py), "n", py, wx],

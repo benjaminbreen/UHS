@@ -911,7 +911,7 @@ class Mission(Block):
                 lift = round(math.sqrt(max(0, r * r - d * d)) * 0.45)
                 c.rect(xx, ay + 10 - lift, 1, base - 10 - ay - 10 + lift, ROOM[6])
             interior(c, wx + 2, ay + 12, ww - 4, base - ay - 22, goods, self.seed + k)
-            reflect(c, wx + 2, ay + 12, ww - 4, base - ay - 22, GLASS, k)
+            reflect(c, wx + 2, ay + 12, ww - 4, base - ay - 22, TINT['blue'], k)
             op.reveal(c, wx, ay + 6, ww, base - ay - 16, 2)
             self.panes.append((wx + 2, ay + 12, ww - 4, base - ay - 22, 'shop', True))
             for xx in range(wx, wx + ww, 4):
@@ -1254,7 +1254,7 @@ def _chicago_window(b, cx, sill, w, h, frame=BRONZE, trim=LIMESTONE):
     c.rect(x, y, w, 2, frame[5])
     c.rect(x, y, 2, h, frame[5])
     side = max(4, w // 4)
-    g = op.GLASS
+    g = TINT['blue']
     panes = [(x + 2, side - 2), (x + side + 1, w - 2 * side - 2), (x + w - side, side - 2)]
     for pi, (px, pw) in enumerate(panes):
         if pw < 2:
@@ -1823,7 +1823,7 @@ class Googie(Block):
             c.rect(gx0 - 2, gy0 - 2, gx1 - gx0 + 4, gy1 - gy0 + 4, ALU[3])
             c.rect(gx0 - 2, gy0 - 2, gx1 - gx0 + 4, 1, ALU[0])
             interior(c, gx0, gy0, gx1 - gx0, gy1 - gy0, s['goods'], self.seed)
-            reflect(c, gx0, gy0, gx1 - gx0, gy1 - gy0, GLASS, self.seed + 5)
+            reflect(c, gx0, gy0, gx1 - gx0, gy1 - gy0, TINT['blue'], self.seed + 5)
             for mx in range(gx0 + 22, gx1 - 10, 22):
                 c.rect(mx, gy0, 2, gy1 - gy0, ALU[1])
                 c.rect(mx + 1, gy0, 1, gy1 - gy0, ALU[4])
@@ -2121,6 +2121,8 @@ class BriseSoleil(Block):
         c, s = self.c, self.s
         x0, x1, W, base, top = self.x0, self.x1, self.W, self.base, self.top
         conc, tile, mode = s['conc'], s['tile'], s.get('mode', 'eggcrate')
+        glass = TINT[s.get('glass', 'blue')]
+        mull = BRONZE if s.get('glass') == 'bronze' else ALU
         t0 = self.floor(0)[0]
         self.deck(None, GRAVEL, conc, y=top, hvac=True)
         # Main concrete volume above the raised pilotis ground loggia
@@ -2130,21 +2132,23 @@ class BriseSoleil(Block):
         op.cast(c, x0 + 2, t0, W - 4, 10, 0.48)
         # Recessed plate-glass lobby & shops behind the pilotis columns
         dx = self.door_x
-        c.rect(x0 + 8, t0 + 10, W - 16, base - t0 - 10, ALU[4])
+        c.rect(x0 + 8, t0 + 10, W - 16, base - t0 - 10, mull[4])
         interior(c, x0 + 10, t0 + 12, W - 20, base - t0 - 16, 'shelves', self.seed + 3)
-        reflect(c, x0 + 10, t0 + 12, W - 20, base - t0 - 16, GLASS, self.seed + 5)
+        reflect(c, x0 + 10, t0 + 12, W - 20, base - t0 - 16, glass, self.seed + 5)
         self.panes.append((x0 + 10, t0 + 12, W - 20, base - t0 - 16, 'office', True))
-        glass_door(self, dx, base, 24, 44, ALU, kind='office')
+        glass_door(self, dx, base, 24, 44, mull, kind='office')
         # Structural concrete pilotis columns framing the open shaded colonnade
         for a, _ in self.bays:
             cx_p = a - 2
             c.rect(cx_p, t0, 6, base - t0, conc[2])
             c.rect(cx_p, t0, 2, base - t0, conc[0])
             c.rect(cx_p + 4, t0, 2, base - t0, conc[4])
+            c.rect(cx_p - 1, base - 4, 8, 4, CONCRETE[4])
             cast_right(c, cx_p + 6, t0 + 2, base - t0 - 2, 4, 0.56)
         c.rect(x1 - 8, t0, 6, base - t0, conc[2])
         c.rect(x1 - 8, t0, 2, base - t0, conc[0])
         c.rect(x1 - 4, t0, 2, base - t0, conc[4])
+        c.rect(x1 - 9, base - 4, 8, 4, CONCRETE[4])
         # Heavy overhanging transfer slab between pilotis and brise-soleil upper block
         c.rect(x0 - 3, t0 - 4, W + 6, 5, conc[1])
         c.rect(x0 - 3, t0 - 4, W + 6, 1, conc[0])
@@ -2162,11 +2166,18 @@ class BriseSoleil(Block):
             # Recessed window ribbon behind the sun-screen
             gy, gh = t + 4, b - t - 14
             gx0, gx1 = x0 + 6, x1 - 6
-            c.rect(gx0, gy, gx1 - gx0, gh, op.GLASS[5])
+            c.rect(gx0, gy, gx1 - gx0, gh, glass[5])
             for yy in range(gy, gy + gh):
                 by = yy - gy
-                col = op.GLASS[6] if by < 4 else op.GLASS[2] if by in (6, 7) else op.GLASS[4]
-                c.rect(gx0, yy, gx1 - gx0, 1, col)
+                for xx in range(gx0, gx1):
+                    col = glass[6] if by < 3 else glass[5] if by < 5 else glass[4] if by < gh - 4 else glass[5]
+                    if by >= 4 and ((xx - gx0) + by + i * 7 + self.seed) % 29 in (5, 6):
+                        col = glass[3]
+                    elif by >= 5 and ((xx - gx0) + by + i * 7 + self.seed) % 29 == 7:
+                        col = glass[2]
+                    c.p(xx, yy, col)
+            for mx in range(gx0 + 14, gx1 - 4, 14):
+                c.rect(mx, gy, 1, gh, mull[4])
             self.panes.append((gx0 + 2, gy + 2, gx1 - gx0 - 4, gh - 4, 'office', h2(i, self.seed, 17) < 0.65))
             # Brise-soleil concrete fins (egg-crate grid or rhythmic vertical/horizontal louvres)
             if mode == 'eggcrate':
@@ -2589,9 +2600,9 @@ NEW = {
         dict(wall=BUFF, stone=LIMESTONE, cap=SLATE, awning=OXBLOOD, transom=TURQ, word='PHARMACY', blade='DRUGS', ghost='SODA', neon='red', goods='shelves', shift=2),
         dict(wall=CHOCOLATE, stone=CREAM, cap=BRONZE, awning=COBALT, transom=SAFFRON, word='DELI', blade='DELI', ghost='DELI', neon='blue', goods='counter', shift=4)]),
     'brise': (BriseSoleil, 'Tropical Modernist brise-soleil block', [
-        dict(conc=CREAM, tile=COBALT, mode='eggcrate'),
-        dict(conc=SAND, tile=JADE, mode='vertical', shift=2),
-        dict(conc=CONCRETE, tile=TERRACOTTA, mode='horizontal', shift=4)]),
+        dict(conc=CREAM, tile=COBALT, glass='blue', mode='eggcrate'),
+        dict(conc=SAND, tile=JADE, glass='green', mode='vertical', shift=2),
+        dict(conc=CONCRETE, tile=TERRACOTTA, glass='bronze', mode='horizontal', shift=4)]),
     'duka': (Duka, 'East African stone-arcade duka', [
         dict(wall=NAIROBI_STONE, stone=True, roof=IRONROOF['red'], fascia=OXBLOOD, fg=CREAM, word='DUKA  HOTELI', goods='shelves'),
         dict(wall=CORAL_STUCCO, roof=TIN, fascia=JADE, fg=YELLOW, word='CHAI  BAZAAR', goods='counter', shift=2),

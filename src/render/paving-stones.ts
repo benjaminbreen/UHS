@@ -177,10 +177,10 @@ export function sidewalkPixel(wx: number, wy: number): Color {
   const x = mod(wx, S),
     y = mod(wy, S);
   const pour = hash(col, row, 761);
-  if (x === 0 || y === 0) return x === 0 && y === 0 ? [98, 92, 82] : [116, 108, 96];
-  let face: Color = tint([202, 193, 174], Math.round((pour - 0.5) * 11));
-  if (x === 1 || y === 1) face = tint(face, 11);
-  else if (x === S - 1 || y === S - 1) face = tint(face, -7);
+  if (x === 0 || y === 0) return x === 0 && y === 0 ? [126, 118, 106] : [144, 136, 124];
+  let face: Color = tint([204, 195, 176], Math.round((pour - 0.5) * 11));
+  if (x === 1 || y === 1) face = tint(face, 10);
+  else if (x === S - 1 || y === S - 1) face = tint(face, -6);
   // Broom lines run across the pour.
   if (mod(wy, 2) === 0 && hash(wx >> 1, wy, 762) < 0.30) face = tint(face, -2);
   const grime = valueNoise(wx, wy, 9, 763);
@@ -219,6 +219,98 @@ function basaltPixel(wx: number, wy: number, lift: number): Color {
   return face;
 }
 
+/** Warm dressed limestone & travertine baldosas: crisp sunlit footway tiles,
+ * and generous plaza flagstones with periodic inlaid diamond medallions. */
+function baldosaPixel(wx: number, wy: number, grade: PavingGrade): Color {
+  const plaza = grade === "broad" || grade === "court" || grade === "dais";
+  const S = plaza ? 24 : 12;
+  const col = Math.floor(wx / S), row = Math.floor(wy / S);
+  const x = mod(wx, S), y = mod(wy, S);
+  const slab = hash(col, row, 781);
+  if (x === 0 || y === 0) return x === 0 && y === 0 ? [132, 120, 102] : [152, 140, 120];
+  let face: Color = tint(
+    plaza ? [204, 190, 166] : [206, 194, 172],
+    Math.round((slab - 0.5) * 13) + (grade === "dais" ? 6 : 0),
+  );
+  // Periodic inlaid travertine diamond medallion across broad plazas (every 4x4 slabs = 96px bay).
+  if (plaza) {
+    const mx = mod(wx, 96) - 48, my = mod(wy, 96) - 48;
+    const md = Math.abs(mx) + Math.abs(my);
+    if (md <= 21) {
+      if (md === 21) return [142, 128, 108];
+      if (md === 20) return [218, 206, 184];
+      face = md <= 12 ? [174, 156, 132] : [188, 172, 148];
+      if (md === 12) return [148, 134, 114];
+    }
+  }
+  if (x === 1 || y === 1) face = tint(face, 9);
+  else if (x === S - 1 || y === S - 1) face = tint(face, -5);
+  const grain = valueNoise(wx, wy, 10, 782);
+  if (grain > 0.72) face = tint(face, -Math.round((grain - 0.72) * 14));
+  else if (hash(wx, wy, 783) > 0.99) face = tint(face, 6);
+  return face;
+}
+
+/** Mosaic limestone-and-basalt calcada: compact pale tesserae with dark basalt
+ * geometric inlay diamonds on plazas. */
+function calcadaPixel(wx: number, wy: number, grade: PavingGrade): Color {
+  const w = 6, h = 5;
+  const row = Math.floor(wy / h);
+  const off = mod(row, 2) * 3;
+  const col = Math.floor((wx + off) / w), x = mod(wx + off, w), y = mod(wy, h);
+  const id = hash(col, row, 785);
+  const plaza = grade === "broad" || grade === "court" || grade === "dais";
+  let dark = false;
+  if (plaza) {
+    const u = Math.abs(mod(wx, 48) - 24), v = Math.abs(mod(wy, 48) - 24);
+    const d = u + v;
+    dark = (d >= 16 && d <= 20) || d <= 5;
+  }
+  if (x === 0 || y === 0) return dark ? [56, 59, 66] : [140, 134, 122];
+  const base: Color = dark ? [90, 94, 102] : [208, 200, 184];
+  let face = tint(base, Math.round((id - 0.5) * 10));
+  if (y === 1 && x > 0) face = tint(face, 6);
+  else if (y === h - 1 || x === w - 1) face = tint(face, -5);
+  return face;
+}
+
+/** Fine dressed granite ashlar flagstones in running bond, with subtle darker
+ * slate border bands on broad squares. */
+function ashlarPixel(wx: number, wy: number, grade: PavingGrade): Color {
+  const plaza = grade === "broad" || grade === "court" || grade === "dais";
+  const w = plaza ? 22 : 16, h = plaza ? 16 : 12;
+  const row = Math.floor(wy / h);
+  const off = mod(row, 2) * (w >> 1);
+  const col = Math.floor((wx + off) / w), x = mod(wx + off, w), y = mod(wy, h);
+  const id = hash(col, row, 788);
+  const accent = plaza && (mod(col, 5) === 0 && mod(row, 5) === 0);
+  if (x === 0 || y === 0) return [118, 120, 122];
+  let face: Color = tint(accent ? [164, 166, 168] : [188, 186, 178], Math.round((id - 0.5) * 12));
+  if (y === 1 || x === 1) face = tint(face, 8);
+  else if (y === h - 1 || x === w - 1) face = tint(face, -5);
+  const mottle = valueNoise(wx, wy, 12, 789);
+  if (mottle > 0.74) face = tint(face, -5);
+  return face;
+}
+
+/** Sun-baked terracotta & buff clay courtyard tiles with limestone corner cabochons. */
+function terracottaPixel(wx: number, wy: number, grade: PavingGrade): Color {
+  const S = grade === "broad" || grade === "court" || grade === "dais" ? 16 : 12;
+  const col = Math.floor(wx / S), row = Math.floor(wy / S);
+  const x = mod(wx, S), y = mod(wy, S);
+  const id = hash(col, row, 791);
+  // Inset pale limestone corner diamond cabochons on plazas.
+  if (S === 16) {
+    const cx = Math.min(x, S - x), cy = Math.min(y, S - y);
+    if (cx + cy <= 3) return cx + cy === 3 ? [136, 118, 96] : [208, 196, 172];
+  }
+  if (x === 0 || y === 0) return [134, 116, 94];
+  let face: Color = tint([188, 146, 112], Math.round((id - 0.5) * 14));
+  if (x === 1 || y === 1) face = tint(face, 8);
+  else if (x === S - 1 || y === S - 1) face = tint(face, -6);
+  return face;
+}
+
 /** World-addressed surfaces: narrow joints and short accents keep paving flat. */
 export function pavingStonePixel(
   wx: number,
@@ -230,6 +322,10 @@ export function pavingStonePixel(
   const g = grades[grade];
   if (material === "asphalt") return asphaltPixel(wx, wy);
   if (material === "macadam") return macadamPixel(wx, wy);
+  if (material === "baldosa") return baldosaPixel(wx, wy, grade);
+  if (material === "calcada") return calcadaPixel(wx, wy, grade);
+  if (material === "ashlar") return ashlarPixel(wx, wy, grade);
+  if (material === "terracotta") return terracottaPixel(wx, wy, grade);
   if (material === "basalt" && grade !== "court") return basaltPixel(wx, wy, g.lift);
   if (material === "plank") {
     const u = across ? wx : wy, v = across ? wy : wx;

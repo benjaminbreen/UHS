@@ -698,6 +698,7 @@ export type PlayerCommand =
         | "buy-cycle"
         | "car-horn"
         | "car-crash"
+        | "tram-hit"
         | "car-fuel"
         | "car-fare"
         | "car-busted"

@@ -1297,52 +1297,104 @@ def bench():
 
 
 def plane_tree(seed=0, r=28):
-    """A London plane, pollarded high: clumped canopy shaded as balls, the
-    mottled trunk, an iron grate at its foot."""
+    """A street plane tree: organic scalloped Stardew foliage clusters, warm
+    mottled bole with root flare, and a 3D square stone-curbed urban tree pit."""
+    leaf = ['#13261b', '#1c3a23', '#2c5828', '#447630', '#679a3b', '#93be4c', '#c5df72']
+    bark = ['#2b1e1a', '#483228', '#6a4d3c', '#8f6c53', '#b38f70']
+    stone = ['#302e36', '#726a5b', '#988e79', '#beb39b', '#dad0b8', '#ece4cf']
     W = r * 2 + 8
-    c = C(W, int(r * 2.9) + 10)
+    c = C(W, int(r * 2.85) + 12)
     cx = W // 2
-    base = c.h - 1
-    c.ellipse(cx, base - 2, 11, 3, IRON[1])
-    for x in range(cx - 10, cx + 11):
-        if x % 2 == 0:
-            for y in range(base - 4, base + 1):
-                c.px(x, y, IRON[2] if abs(x - cx) > 3 else IRON[0])
-    c.ellipse(cx, base - 2, 3.5, 1.5, '#3d2d22')
-    ty = base - int(r * 1.35)
-    for y in range(ty, base - 2):
-        for x in range(cx - 3, cx + 3):
+    base = c.h - 2
+    # Square 3D stone-curbed tree pit: sunlit limestone top rim, dark recessed
+    # soil bed, and a 2px shaded south-facing riser.
+    pw = min(13, max(10, int(r * 0.52)))
+    ptop = base - 8
+    pbot = base - 1
+    # South-facing vertical stone riser & dark foot line.
+    c.rect(cx - pw, pbot - 1, cx + pw, pbot, stone[1])
+    c.hl(cx - pw + 1, cx + pw - 1, pbot - 2, stone[2])
+    c.hl(cx - pw, cx + pw, pbot, stone[0])
+    # Top stone surround frame (sunlit top-left, slightly shaded right).
+    c.rect(cx - pw, ptop, cx + pw, pbot - 2, stone[3])
+    c.hl(cx - pw, cx + pw, ptop, stone[5])
+    c.hl(cx - pw, cx + pw, ptop + 1, stone[4])
+    c.vl(cx - pw, ptop, pbot - 2, stone[4])
+    c.vl(cx - pw + 1, ptop + 1, pbot - 3, stone[4])
+    c.vl(cx + pw, ptop, pbot - 1, stone[1])
+    c.vl(cx + pw - 1, ptop + 1, pbot - 2, stone[2])
+    # Subtle stone corner joints on the surround.
+    for jx in (cx - pw + 2, cx + pw - 2):
+        c.px(jx, ptop, stone[2])
+        c.px(jx, pbot - 2, stone[1])
+    # Recessed rich soil interior with inner top shadow and peat texture.
+    c.rect(cx - pw + 3, ptop + 2, cx + pw - 3, pbot - 3, '#3b2b20')
+    c.hl(cx - pw + 3, cx + pw - 3, ptop + 2, '#241913')
+    c.vl(cx - pw + 3, ptop + 2, pbot - 3, '#281c15')
+    for x in range(cx - pw + 4, cx + pw - 3, 3):
+        c.px(x, ptop + 4, '#523d2d')
+        if (x + seed) % 2:
+            c.px(x + 1, ptop + 3, '#493628')
+
+    # Sturdy trunk with root flare gripping the soil and sunlit left bark.
+    ty = base - int(r * 1.24)
+    tw = 3 if r >= 22 else 2
+    for y in range(ty, pbot - 2):
+        flare = 2 if y >= pbot - 4 else 1 if y >= pbot - 6 else 0
+        for x in range(cx - tw - flare, cx + tw + flare):
             k = h2(x // 2, y // 3, seed)
-            col = BARK[3] if k < 0.4 else BARK[2] if k < 0.75 else BARK[4]
-            if x == cx + 2:
-                col = BARK[1]
+            if x == cx - tw - flare:
+                col = bark[3] if k > 0.3 else bark[4]
+            elif x >= cx + tw + flare - 1:
+                col = bark[0] if x == cx + tw + flare - 1 else bark[1]
+            else:
+                col = bark[2] if k < 0.52 else bark[3]
             c.px(x, y, col)
+    # Main scaffold boughs fanning cleanly into the underside of the crown.
     for i in range(6):
-        c.px(cx - 3 - i // 2, ty + 4 - i, BARK[2])
-        c.px(cx + 3 + i // 2, ty + 3 - i, BARK[1])
-    ccy = ty - r * 0.55
+        c.px(cx - tw - i // 2, ty + 4 - i, bark[3])
+        c.px(cx - tw - i // 2 + 1, ty + 4 - i, bark[1])
+        c.px(cx + tw - 1 + i // 2, ty + 3 - i, bark[1])
+
+    # Scalloped multi-lobe Stardew canopy: airy irregular leaf tufts rather than
+    # one heavy ball, with deep shadowed underside and bright olive-lime top puffs.
+    ccy = ty - r * 0.56
+    lobes = [
+        # Deep shaded underside boughs
+        (-0.58, 0.28, 0.34, 0, 2), (-0.18, 0.36, 0.36, 0, 2),
+        (0.24, 0.34, 0.35, 0, 2), (0.58, 0.24, 0.33, 0, 2),
+        # Irregular scalloped outer shoulder tufts
+        (-0.74, -0.02, 0.32, 1, 4), (0.72, -0.04, 0.31, 0, 3),
+        (-0.46, 0.08, 0.38, 1, 4), (0.04, 0.12, 0.40, 1, 4), (0.46, 0.06, 0.37, 1, 3),
+        # Upper-left sunlit leaf puffs & scalloped crown top
+        (-0.60, -0.30, 0.33, 2, 6), (-0.28, -0.46, 0.35, 2, 6),
+        (0.10, -0.50, 0.36, 2, 6), (0.48, -0.34, 0.32, 1, 5),
+        (-0.26, -0.18, 0.36, 2, 6), (0.18, -0.22, 0.34, 2, 5),
+        (-0.04, -0.34, 0.32, 3, 6),
+    ]
     clumps = []
-    for k in range(24):
-        a = h2(k, 1, seed) * math.tau
-        d = h2(k, 2, seed) ** 0.6
-        clumps.append((cx + math.cos(a) * r * 0.62 * d, ccy + math.sin(a) * r * 0.52 * d,
-                       r * (0.32 + 0.14 * h2(k, 3, seed))))
-    clumps.sort(key=lambda t: t[1] + t[0] * 0.3)
+    for k, (ox, oy, sr, lo, hi) in enumerate(lobes):
+        jx = (h2(k, 1, seed) - 0.5) * 0.14
+        jy = (h2(k, 2, seed) - 0.5) * 0.10
+        jr = (h2(k, 3, seed) - 0.5) * 0.06
+        clumps.append((cx + (ox + jx) * r, ccy + (oy + jy) * r * 0.86, r * (sr + jr), lo, hi))
     shadow = C(c.w, c.h)
-    for x_, y_, rr in clumps:
-        sphere(shadow, x_ + 1.5, y_ + 2, rr, [LEAF[0]] * 2)
+    for x_, y_, rr, _, _ in clumps:
+        sphere(shadow, x_ + 1.0, y_ + 2.4, rr * 0.96, [leaf[0]] * 2)
     c.blit(shadow.im, 0, 0)
-    for x_, y_, rr in clumps:
-        tilt = (x_ - cx) / r * 0.8 + (y_ - ccy) / r
-        lo = 1 if tilt > 0.2 else 2
-        sphere(c, x_, y_, rr, LEAF, lo=lo, hi=6 if tilt < -0.2 else 5)
-    for k in range(40):
-        x = int(cx + (h2(k, 5, seed) - 0.5) * r * 1.6)
-        y = int(ccy + (h2(k, 6, seed) - 0.7) * r * 1.2)
+    for x_, y_, rr, lo, hi in clumps:
+        sphere(c, x_, y_, rr, leaf, lo=lo, hi=hi)
+    # Crisp 2x2 sunlit leaf-cluster glints along upper-left crown puffs.
+    for k in range(22):
+        x = int(cx + (h2(k, 5, seed) - 0.60) * r * 1.5)
+        y = int(ccy + (h2(k, 6, seed) - 0.72) * r * 1.1)
         p = c.get(x, y)
-        if p[3] and p[:3] == rgba(LEAF[5])[:3]:
-            c.px(x, y, LEAF[6])
-            c.px(x + 1, y + 1, LEAF[4])
+        if p[3] and p[:3] in (rgba(leaf[4])[:3], rgba(leaf[5])[:3]):
+            c.px(x, y, leaf[6])
+            if c.get(x + 1, y)[3]:
+                c.px(x + 1, y, leaf[5])
+            if c.get(x, y + 1)[3]:
+                c.px(x, y + 1, leaf[5])
     return outline(c.im)
 
 

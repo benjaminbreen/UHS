@@ -20,7 +20,7 @@ import {
 import { createMix, scheduleNote, prepareInstrument, type MixBus } from "./synth";
 import { bodily, events, interfaceClick, noise, playSound, ring, tone, type EventId, type InterfaceKind, type Sound } from "./sfx";
 import { applyTuning, tuning } from "./sfx-tuning";
-import { Ambience, Room, UndergroundBed, silence, type AmbienceMix, type UndergroundLevels } from "./ambience";
+import { Ambience, RailBed, railSilence, Room, UndergroundBed, silence, type AmbienceMix, type RailLevels, type UndergroundLevels } from "./ambience";
 import { sung, voiceGain, type Voice } from "./wildlife";
 import { interiorThemes, type InteriorMusic } from "./interior-themes";
 import { situationTheme, type Situation, type ThreatMusic } from "./situation-themes";
@@ -300,6 +300,9 @@ export class AudioDirector {
   private under?: UndergroundLevels;
   private underKey = "";
   private underBed?: UndergroundBed;
+  private railBed?: RailBed;
+  private rail: RailLevels = { ...railSilence };
+  private railEnd?: ReturnType<typeof setTimeout>;
   private underEnd?: ReturnType<typeof setTimeout>;
   private setting = "";
   /** The building's piece; null for a room kept quiet, undefined outdoors. */
@@ -1003,6 +1006,23 @@ export class AudioDirector {
     }
     if (u) (this.underBed = new UndergroundBed(this.ctx!, this.sfx!, u.place)).set(u);
   }
+  /** Continuous approaching/receding sound for the nearest moving streetcar and train. */
+  setRail(patch: Partial<RailLevels> | undefined) {
+    this.rail = patch ? { ...this.rail, ...patch } : { ...railSilence };
+    const active = Math.max(this.rail.tram, this.rail.train) > 0.015;
+    if (!this.ctx || !this.sfx || this.disposed) return;
+    if (active) {
+      clearTimeout(this.railEnd);
+      this.railEnd = undefined;
+      this.railBed ??= new RailBed(this.ctx, this.sfx);
+      this.railBed.set(this.rail);
+    } else if (this.railBed) {
+      const bed = this.railBed;
+      this.railBed = undefined;
+      bed.set(railSilence);
+      this.railEnd = setTimeout(() => bed.dispose(), 1800);
+    }
+  }
   /** Underground the world above comes through the rock or the cover:
    * muffled, no birds or wind, and the space's echo on every sound. */
   private heard(mix: AmbienceMix): AmbienceMix {
@@ -1098,6 +1118,8 @@ export class AudioDirector {
     this.ambience?.dispose();
     clearTimeout(this.underEnd);
     this.underBed?.dispose();
+    clearTimeout(this.railEnd);
+    this.railBed?.dispose();
     void this.ctx?.close();
     this.listeners.clear();
   }

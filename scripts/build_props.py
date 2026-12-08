@@ -29,35 +29,85 @@ def trim(image):
     if 'shadowMinY' in image.info:cut.info['shadowMinY']=image.info['shadowMinY']-box[1]
     return cut
 
+def _unpack(name):
+    atlas=Image.open(OUT/f'{name}.png').convert('RGBA')
+    frames=json.loads((OUT/f'{name}.json').read_text())['frames'];images={}
+    for key,f in frames.items():
+        r=f['frame'];im=atlas.crop((r['x'],r['y'],r['x']+r['w'],r['y']+r['h']))
+        p=f.get('pivot',{'x':.5,'y':1});im.info['anchor']=[p['x']*im.width,p['y']*im.height]
+        images[key]=im
+    return images
+
+if '--vehicles' in sys.argv or '--trains' in sys.argv:
+    if '--vehicles' in sys.argv:
+        from art.props_b.vehicles import vehicle_sprites, vehicle_shadows, vehicle_catalog
+        vehicles=vehicle_sprites()
+        pack_atlas(vehicles,OUT,'vehicles',1024)
+        pack_atlas(vehicle_shadows(vehicles,json.loads((ROOT/'src/content/graphics/lighting.json').read_text())),OUT,'vehicle-shadows',1024)
+        (ROOT/'src/content/graphics/vehicles.generated.json').write_text(json.dumps(vehicle_catalog(),indent=1))
+    if '--trains' in sys.argv:
+        from art.trains import build as build_trains
+        build_trains(OUT,ROOT/'src/content/graphics')
+    from art.stamp import write_stamp
+    print(f'Incremental prop bake done; art stamp {write_stamp(ROOT)}')
+    sys.exit(0)
+
+only_families=None
 if '--equipment-only' in sys.argv:
-    def unpack(name):
-        atlas=Image.open(OUT/f'{name}.png').convert('RGBA')
-        frames=json.loads((OUT/f'{name}.json').read_text())['frames'];images={}
-        for key,f in frames.items():
-            r=f['frame'];im=atlas.crop((r['x'],r['y'],r['x']+r['w'],r['y']+r['h']))
-            p=f.get('pivot',{'x':.5,'y':1});im.info['anchor']=[p['x']*im.width,p['y']*im.height]
-            images[key]=im
-        return images
-    sprites=unpack('atlas');shadows=unpack('shadows');updates={}
+    only_families={'hearth','three-stone-hearth','oven','kiln','bloomery','lever-press'}
+elif '--only' in sys.argv:
+    i=sys.argv.index('--only')
+    only_families={k for arg in sys.argv[i+1:] if not arg.startswith('--') for k in arg.split(',') if k}
+
+if only_families is not None:
+    sprites=_unpack('atlas');updates={};over=[]
     for family in catalog['families']:
         key=family['id']
-        if key not in ('hearth','three-stone-hearth','oven','kiln','bloomery','lever-press'):continue
+        if key not in only_families:continue
         for v in range(len(family['variants'])):
-            base=f'study-prop{"b" if key in DRAW_B else ""}-{key}-{v}'
-            frames=ANIMATED.get(key,1) if key in DRAW_B else family.get('frames',1)
-            for f in range(frames):
-                im=(DRAW_B[key](v,f) if frames>1 else DRAW_B[key](v)) if key in DRAW_B else draw_prop(key,v,f)
-                updates[base+(f'-m{f}' if key in DRAW_B else f'-f{f}') if f else base]=trim(im)
-    updates.update({k:trim(v) for k,v in second_equipment_sprites().items()})
+            if key in DRAW_B:
+                drawn=DRAW_B[key](v)
+                over+=audit(f'{key}-{v} (B)',drawn,family.get('size'))
+                base=f'study-propb-{key}-{v}'
+                updates[base]=trim(drawn)
+                if key in TOPPLING:
+                    for side,direction in [('left',-1),('right',1)]:
+                        updates[f'{base}-lean-{side}']=trim(leaning(drawn,direction))
+                for layer in LAYERED.get(key,()):
+                    updates[f'{base}-{layer}']=trim(DRAW_B[key](v,layer))
+                for motion in range(1,ANIMATED.get(key,1)):
+                    updates[f'{base}-m{motion}']=trim(DRAW_B[key](v,motion))
+                for state,draw in STATES.get(key,{}).items():
+                    updates[f'{base}-{state}']=trim(draw(v))
+            else:
+                for f in range(family.get('frames',1)):
+                    im=draw_prop(key,v,f)
+                    if not im.info.get('own'):im.info['anchor']=[24,48]
+                    im=trim(im)
+                    if key in SHADOW_FROM and not im.info.get('own'):im.info['shadowMinY']=SHADOW_FROM[key]
+                    base=f'study-prop-{key}-{v}'
+                    updates[f'{base}-f{f}' if f else base]=im
+    if '--equipment-only' in sys.argv:
+        updates.update({k:trim(v) for k,v in second_equipment_sprites().items()})
     sprites.update(updates)
     pack_atlas(sprites,OUT,'atlas',512)
-    with tempfile.TemporaryDirectory() as temp:
-        shadows.update(build_shadows(ROOT,updates,{},output=Path(temp),atlas_name='shadows'))
-    pack_atlas(shadows,OUT,'shadows',2048)
+    casting={k:v for k,v in updates.items() if not re.search(r'-[fm]\d$|-hang$',k)}
+    second=lambda k:k.startswith('study-propb-statuary-')
+    for sheet,subset in [('shadows',{k:v for k,v in casting.items() if not second(k)}),
+                        ('shadows-2',{k:v for k,v in casting.items() if second(k)})]:
+        if not subset:continue
+        existing=_unpack(sheet)
+        with tempfile.TemporaryDirectory() as temp:
+            existing.update(build_shadows(ROOT,subset,{},output=Path(temp),atlas_name=sheet))
+        pack_atlas(existing,OUT,sheet,2048)
+    (ROOT/'src/render/generated/props-b.json').write_text(json.dumps(sorted(DRAW_B)))
     for source,target in [('atlas','props'),('shadows','prop-shadows')]:
         (ROOT/f'src/render/generated/{target}.json').write_bytes((OUT/f'{source}.json').read_bytes())
+    if over:
+        print(f'{len(over)} audit notes:')
+        for line in over:print(f'  {line}')
     from art.stamp import write_stamp
-    print(f'Updated {len(updates)} equipment frames; art stamp {write_stamp(ROOT)}')
+    print(f'Updated {len(updates)} prop frames ({", ".join(sorted(only_families))}); art stamp {write_stamp(ROOT)}')
     sys.exit(0)
 
 sprites={};over=[]

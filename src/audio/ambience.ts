@@ -1348,3 +1348,154 @@ export class UndergroundBed {
     this.out.disconnect();
   }
 }
+
+/** Continuous proximity telemetry for the nearest active streetcar and train. */
+export interface RailLevels {
+  tram: number;
+  tramPan: number;
+  tramSpeed: number;
+  tramElectric: boolean;
+  tramApproach: number;
+  train: number;
+  trainPan: number;
+  trainSpeed: number;
+  trainSteam: boolean;
+  trainApproach: number;
+}
+
+export const railSilence: RailLevels = {
+  tram: 0, tramPan: 0, tramSpeed: 0, tramElectric: true, tramApproach: 0,
+  train: 0, trainPan: 0, trainSpeed: 0, trainSteam: false, trainApproach: 0,
+};
+
+function railRollLoop(ctx: BaseAudioContext, seconds: number, heavy: boolean) {
+  const sr = ctx.sampleRate, n = Math.floor(sr * seconds), buffer = ctx.createBuffer(1, n, sr);
+  const data = buffer.getChannelData(0);
+  // Warm brown/pink steel rolling noise + periodic rail-joint double clacks.
+  let lp = 0;
+  for (let i = 0; i < n; i++) {
+    const w = Math.random() * 2 - 1;
+    lp += (heavy ? 0.04 : 0.07) * (w - lp);
+    data[i] = lp * (heavy ? 2.4 : 1.7) + w * (heavy ? 0.09 : 0.05);
+  }
+  const jointEvery = heavy ? 0.68 : 0.92;
+  for (let t = 0.08; t < seconds - 0.12; t += jointEvery) {
+    for (const off of [0, heavy ? 0.095 : 0.13]) {
+      const s0 = Math.floor((t + off) * sr);
+      for (let k = 0; k < sr * 0.045 && s0 + k < n; k++) {
+        const dt = k / sr;
+        const env = Math.exp(-dt * (heavy ? 75 : 95));
+        data[s0 + k] += env * (heavy ? 0.42 : 0.24) * (Math.sin(2 * Math.PI * (heavy ? 185 : 310) * dt) + (Math.random() * 2 - 1) * 0.45);
+      }
+    }
+  }
+  return buffer;
+}
+
+const railLoops = new WeakMap<BaseAudioContext, { tram?: AudioBuffer; train?: AudioBuffer }>();
+
+/** Continuous distance-attenuated sound bed for approaching/receding streetcars
+ * and mainline trains, with stereo panning, lowpass distance muffling, and subtle Doppler shift. */
+export class RailBed {
+  private out: GainNode;
+  private tramGain: GainNode;
+  private tramFilter: BiquadFilterNode;
+  private tramPan: StereoPannerNode;
+  private tramRoll: AudioBufferSourceNode;
+  private tramMotor: OscillatorNode;
+  private tramMotorGain: GainNode;
+  private trainGain: GainNode;
+  private trainFilter: BiquadFilterNode;
+  private trainPan: StereoPannerNode;
+  private trainRoll: AudioBufferSourceNode;
+  private trainEngine: OscillatorNode;
+  private trainEngineGain: GainNode;
+  private sources: AudioScheduledSourceNode[] = [];
+
+  constructor(private ctx: BaseAudioContext, into: AudioNode) {
+    this.out = ctx.createGain();
+    this.out.connect(into);
+    let cache = railLoops.get(ctx);
+    if (!cache) railLoops.set(ctx, (cache = {}));
+
+    // Streetcar voice: grooved-rail roll + subtle electric traction motor harmonic.
+    this.tramGain = ctx.createGain();
+    this.tramGain.gain.value = 0;
+    this.tramFilter = ctx.createBiquadFilter();
+    this.tramFilter.type = "lowpass";
+    this.tramFilter.frequency.value = 300;
+    this.tramPan = ctx.createStereoPanner();
+    this.tramFilter.connect(this.tramGain).connect(this.tramPan).connect(this.out);
+
+    this.tramRoll = ctx.createBufferSource();
+    this.tramRoll.buffer = (cache.tram ??= railRollLoop(ctx, 4.6, false));
+    this.tramRoll.loop = true;
+    this.tramRoll.connect(this.tramFilter);
+    this.tramRoll.start();
+    this.sources.push(this.tramRoll);
+
+    this.tramMotor = ctx.createOscillator();
+    this.tramMotor.type = "triangle";
+    this.tramMotor.frequency.value = 185;
+    this.tramMotorGain = ctx.createGain();
+    this.tramMotorGain.gain.value = 0;
+    this.tramMotor.connect(this.tramMotorGain).connect(this.tramFilter);
+    this.tramMotor.start();
+    this.sources.push(this.tramMotor);
+
+    // Mainline train voice: deep heavy rail clatter/thunder + locomotive throb.
+    this.trainGain = ctx.createGain();
+    this.trainGain.gain.value = 0;
+    this.trainFilter = ctx.createBiquadFilter();
+    this.trainFilter.type = "lowpass";
+    this.trainFilter.frequency.value = 260;
+    this.trainPan = ctx.createStereoPanner();
+    this.trainFilter.connect(this.trainGain).connect(this.trainPan).connect(this.out);
+
+    this.trainRoll = ctx.createBufferSource();
+    this.trainRoll.buffer = (cache.train ??= railRollLoop(ctx, 5.44, true));
+    this.trainRoll.loop = true;
+    this.trainRoll.connect(this.trainFilter);
+    this.trainRoll.start();
+    this.sources.push(this.trainRoll);
+
+    this.trainEngine = ctx.createOscillator();
+    this.trainEngine.type = "sawtooth";
+    this.trainEngine.frequency.value = 64;
+    this.trainEngineGain = ctx.createGain();
+    this.trainEngineGain.gain.value = 0;
+    this.trainEngine.connect(this.trainEngineGain).connect(this.trainFilter);
+    this.trainEngine.start();
+    this.sources.push(this.trainEngine);
+  }
+
+  set(l: RailLevels) {
+    const now = this.ctx.currentTime;
+    const g = (p: AudioParam, v: number, tau = 0.14) => p.setTargetAtTime(v, now, tau);
+    const tramNear = Math.max(0, Math.min(1, l.tram));
+    const tramDrive = tramNear * tramNear * (0.2 + 0.8 * Math.max(0, Math.min(1, l.tramSpeed)));
+    const tramDoppler = 1 + Math.max(-1, Math.min(1, l.tramApproach)) * 0.035;
+    g(this.tramGain.gain, 0.16 * tramDrive);
+    g(this.tramFilter.frequency, 220 + 1150 * tramNear);
+    g(this.tramPan.pan, Math.max(-1, Math.min(1, l.tramPan)));
+    g(this.tramRoll.playbackRate, (0.72 + 0.55 * l.tramSpeed) * tramDoppler);
+    g(this.tramMotor.frequency, (145 + 105 * l.tramSpeed) * tramDoppler);
+    g(this.tramMotorGain.gain, l.tramElectric ? 0.14 * l.tramSpeed : 0);
+
+    const trainNear = Math.max(0, Math.min(1, l.train));
+    const trainDrive = trainNear * trainNear * (0.18 + 0.82 * Math.max(0, Math.min(1, l.trainSpeed)));
+    const trainDoppler = 1 + Math.max(-1, Math.min(1, l.trainApproach)) * 0.055;
+    g(this.trainGain.gain, 0.28 * trainDrive);
+    g(this.trainFilter.frequency, 180 + 1650 * trainNear);
+    g(this.trainPan.pan, Math.max(-1, Math.min(1, l.trainPan)));
+    g(this.trainRoll.playbackRate, (0.65 + 0.75 * l.trainSpeed) * trainDoppler);
+    g(this.trainEngine.frequency, (l.trainSteam ? 48 : 66 + 26 * l.trainSpeed) * trainDoppler);
+    g(this.trainEngineGain.gain, (l.trainSteam ? 0.06 : 0.11) * (0.3 + 0.7 * l.trainSpeed));
+  }
+
+  dispose() {
+    for (const s of this.sources)
+      try { s.stop(); } catch { /* Already stopped. */ }
+    this.out.disconnect();
+  }
+}

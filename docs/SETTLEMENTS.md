@@ -189,10 +189,11 @@ counter on the left.
   what stands beside it (`planLot` with a `LotNeighbour`): a goods yard or
   cab stand by the station, a coal or timber yard by the works, a
   tradesman's yard or railed garden among shops, a drying court, allotment
-  or garden square among houses, a green or waste ground where nothing is
-  near. Unbuilt ground is grass, never street stone. An old core the city
-  grew round keeps its lanes, and older towns are laid as before (streets
-  first, blocks read off the ground).
+  (before 1920) or garden square among houses, a green or waste ground where
+  nothing is near. Dense industrial blocks after 1910 omit raised vegetable
+  beds behind apartment and commercial rows. Unbuilt ground is grass, never
+  street stone. An old core the city grew round keeps its lanes, and older
+  towns are laid as before (streets first, blocks read off the ground).
 - A row takes the land use of its ring (`ringOf`), so its houses fit its
   depth; a house whose roof would stand more than a cell over the walk
   behind is not offered to it, and a block none fit stays open ground. A
@@ -218,8 +219,12 @@ counter on the left.
   lawns in most regions. Works take the region's share of blocks along the
   railway, nearest the edge first, or a sector toward the water where there
   is no line (`worksBlocks`). Shops follow the main streets and thin
-  outward. A city of any size has a park or two, and the housing blocks
-  beside one, away from the works, are `villa`. Villa and suburb blocks
+  outward. A city of any size has a park or two — once industrialized, laid
+  with paved cross-walks, a central roundel and planter, benches, and regional
+  shade and ornamental trees (`parkTrees` in `landmark-trees.ts`) — and the
+  housing blocks beside one, away from the works, are `villa`. Wide commercial
+  pavements outside cafés, bakeries and taverns can carry regional sidewalk
+  terrace tables (`kerbFixtures`). Villa and suburb blocks
   build houses in gardens (`front_homes.py`): one kind of house to a block
   in all its colours, the kind chosen by place and date in
   `street-looks.ts`, a drive's width between neighbours, and nothing else
@@ -340,9 +345,26 @@ counter on the left.
 
 ### Streets and paint
 
-- `streets/` chooses surface by place and date (`industrial.ts`, `europe.ts`,
-  `italy.ts`, `north-america.ts`), tram windows (`trams.ts`), signals and signs
-  (`control.ts`), kerbs (`kerbside.ts`).
+- `streets/` chooses surface by place and date (`industrial.ts` selects
+  regional civic paving including `baldosa`, `calcada`, `ashlar`, `terracotta`,
+  and `concrete`; `europe.ts`, `italy.ts`, `north-america.ts`), tram windows
+  and regional streetcar fleets (`trams.ts`), signals and signs (`control.ts`),
+  kerbs (`kerbside.ts`).
+- Streetcars (`src/core/trams.ts`, `src/render/trams.ts`, sprites in
+  `scripts/art/trains.py` packed into `public/props/trains.png`) run along both
+  east–west and north–south arterial `Lane` corridors (`tram` and `tramCross`
+  in junctions), riding flush grooved rails (`carriageway.ts`) on the regional
+  driving side, pausing at stops, yielding and ringing a brass foot-gong
+  (`railway.tramBell`) for pedestrians/cars (or knocking aside anyone who steps
+  directly into their path via `"tram-hit"`), with continuous distance-attenuated
+  and stereo-panned approaching/receding audio (`RailBed` in
+  `src/audio/ambience.ts`, shared with mainline trains) and subtle overhead
+  catenary wires on electric systems.
+- Dressed urban footways and squares (`baldosa`, `calcada`, `ashlar`,
+  `terracotta`, `concrete`, `sett`, `brick`) frame neighbouring grass planting
+  beds with a 3D dressed-stone coping rim, rounded inner stone corners, a
+  south-facing stone riser, and a soft cast shadow over the turf
+  (`street-raster.ts`, `habitat-raster.ts`).
 - `streets/markings.ts`: `MOTOR_SPANS` sets lane widths for motor-age
   streets, `BOULEVARD` for planted-median boulevards. Each paved cell records a
   `Lane`; `roadMarkings` picks the paint by place and date (driving side,

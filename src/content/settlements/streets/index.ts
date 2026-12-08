@@ -5,6 +5,10 @@ import { industrialStreets } from "./industrial";
 export type StreetMaterial =
   | "asphalt"
   | "concrete"
+  | "baldosa"
+  | "calcada"
+  | "ashlar"
+  | "terracotta"
   | "basalt"
   | "cobble"
   | "slab"

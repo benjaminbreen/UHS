@@ -40,6 +40,11 @@ POSTER = [ramp(28, 0.14, lift=-0.04), ramp(250, 0.1, lift=-0.08), ramp(80, 0.13)
 glazes(BULB, NEON_RED)
 FLAG = ramp(28, 0.16, lift=-0.04)
 TEAL = ramp(190, 0.06, lift=-0.06)
+CREAM_FA = ramp(82, 0.045, lift=0.04)
+CINEMA_TRIM = ramp(178, 0.052, lift=-0.16)
+BRONZE_FR = ramp(56, 0.06, lift=-0.14)
+CINEMA_GLASS = ramp(225, 0.045, lift=-0.08)
+VERDIGRIS = ramp(168, 0.072, lift=-0.07)
 
 
 def flat(c, x, y, w, h, col):
@@ -1000,12 +1005,13 @@ class Playhouse:
 # ================================================================== Picture house
 
 class PictureHouse:
-    """The cinema. Look 0: an Art Deco front in cream faience, stepped to a
-    central fin carrying the blade sign. Look 1: Streamline, horizontal bands
-    in cream and green, a rounded canopy. Look 2: an Edwardian brick picture
-    house with a curved gable, terracotta dressings and a pair of cupolas.
-    All with a canopy over the doors, poster cases either side and the name
-    in lights."""
+    """The cinema. Look 0: an Art Deco front in warm cream travertine faience,
+    fluted pilasters and a stepped central fin carrying the runtime blade sign.
+    Look 1: Streamline Moderne in warm render and vintage jade bands with a
+    corner drum tower and rounded canopy. Look 2: an Edwardian brick picture
+    house with a curved gable, limestone dressings and copper cupolas.
+    All leave their sign board clean for runtime localised lettering, with a
+    lit canopy over bronze-framed doors and backlit poster cases."""
 
     def __init__(self, size='medium', look=0, W=None, seed=0):
         self.size, self.look, self.seed = size, look % 3, seed
@@ -1018,13 +1024,20 @@ class PictureHouse:
         self.c = C(self.x0 + self.W + 30, self.base + 8)
         self.door_size = (22, 40)
         self.roof_px = set()
+        self.shop_signs = []
+        self.sign_paint = '#163532'
+        self._bulbs = []
+        self._posters = []
+        self._doors = []
+        self._windows = []
+        self._marquee_lit = []
         L = self.look
-        self.wr = RAMPS['marble'] if L == 0 else RAMPS['render'] if L == 1 else RAMPS['brick']
-        self.dr = RAMPS['marble'] if L != 2 else RAMPS['tufa']
+        self.wr = CREAM_FA if L == 0 else RAMPS['render'] if L == 1 else RAMPS['brick']
+        self.dr = RAMPS['limestone'] if L != 2 else RAMPS['tufa']
 
     def build(self):
         c, x0, W, base = self.c, self.x0, self.W, self.base
-        r, d, L = self.wr, self.dr, self.look
+        d, L = self.dr, self.look
         top = base - self.fh
         cx = x0 + W // 2
         # the auditorium roof behind the front
@@ -1034,7 +1047,7 @@ class PictureHouse:
             wall(c, x0, top, W, self.fh, 'brick')
         else:
             self.faience(x0, top, W, self.fh)
-        cy = base - 46
+        cy = base - 48
         if L == 0:
             self.deco(x0, W, top, cx, cy)
         elif L == 1:
@@ -1042,83 +1055,138 @@ class PictureHouse:
         else:
             self.edwardian(x0, W, top, cx, cy)
         self.entrance(x0, W, cx, cy, base)
-        c.rect(x0 - 2, base - 4, W + 4, 4, d[3]); c.rect(x0 - 2, base - 4, W + 4, 1, d[1])
+        # Warm stone plinth + terracotta/terrazzo cinema threshold apron
+        c.rect(x0 - 2, base - 4, W + 4, 4, d[3])
+        c.rect(x0 - 2, base - 4, W + 4, 1, d[1])
+        apron_w = 40 if self.size == 'small' else 82
+        c.rect(cx - apron_w // 2, base - 4, apron_w, 4, CREAM_FA[2])
+        c.rect(cx - apron_w // 2, base - 4, apron_w, 1, CREAM_FA[0])
+        c.rect(cx - apron_w // 2 + 4, base - 2, apron_w - 8, 1, BRONZE_FR[2])
         self.door_x = cx
-        finish(c, base, x0, W, top, self.roof_px, 0.15, self.seed)
+        finish(c, base, x0, W, top, self.roof_px, 0.12, self.seed)
+        self.night = self._build_night()
         return c.im
 
     def faience(self, x, y, w, h):
-        """Glazed faience blocks: one face colour, a lit top edge on each
-        course, fine joints."""
+        """Warm glazed travertine/faience blocks with lit upper arrises and fine joints."""
         c, r = self.c, self.wr
         for yy in range(y, y + h):
             k = (yy - y) % 8
+            row = (yy - y) // 8
             for xx in range(x, x + w):
+                u = (xx - x + row * 12) % 24
                 col = r[0] if k == 0 else r[2] if k == 7 else r[1]
-                if k and (xx - x + (yy - y) // 8 * 12) % 24 == 0:
+                if k and u == 0:
+                    col = r[2]
+                elif k in (3, 4) and u in (6, 7) and h2(xx // 12, row, self.seed + 13) < 0.28:
                     col = r[2]
                 c.p(xx, yy, col)
 
     def parapet_steps(self, x0, W, top, steps):
-        c, r, d = self.c, self.wr, self.dr
-        for k, (inset, hgt) in enumerate(steps):
+        c, d = self.c, self.dr
+        for inset, hgt in steps:
             x, w = x0 + inset, W - 2 * inset
-            self.faience(x, top - hgt, w, hgt + 1)
-            c.rect(x - 1, top - hgt - 1, w + 2, 2, d[0]); c.rect(x - 1, top - hgt + 1, w + 2, 1, d[3])
-            cast_right(c, x + w, top - hgt, top, 3, 0.3)
+            if hgt > 0:
+                self.faience(x, top - hgt, w, hgt + 1)
+            c.rect(x - 1, top - hgt - 2, w + 2, 2, d[0])
+            c.rect(x - 1, top - hgt, w + 2, 1, d[3])
+            c.rect(x + 2, top - hgt + 2, w - 4, 1, BRONZE_FR[3])
+            if hgt > 0:
+                cast_right(c, x + w, top - hgt, top, 3, 0.32)
 
-    def blade(self, cx, y0, y1, word):
-        """The vertical sign: letters stacked on a dark field, a bulb border."""
+    def blade_box(self, cx, y0, y1):
+        """Clean vertical Art Deco blade cabinet with brass rim and perimeter chaser
+        bulbs; left blank so runtime localised signage letters it by language."""
         c = self.c
-        w = 13
+        w = 20
         x = cx - w // 2
-        raised(c, x - 1, y0 - 1, w + 2, y1 - y0 + 2, TEAL, 4)
-        c.rect(x + 1, y0 + 1, w - 2, y1 - y0 - 2, TEAL[6])
+        h = y1 - y0
+        raised(c, x - 2, y0 - 2, w + 4, h + 4, BRONZE_FR, 2)
+        c.rect(x - 1, y0 - 1, w + 2, 1, GOLD[0])
+        c.rect(x - 1, y0 - 1, 1, h + 2, GOLD[1])
+        c.rect(x, y0, w, h, CINEMA_TRIM[5])
+        c.rect(x + 1, y0 + 1, w - 2, h - 2, CINEMA_TRIM[6])
+        # Stepped Art Deco crown crest on top of the blade
+        c.rect(cx - 6, y0 - 5, 12, 3, BRONZE_FR[2])
+        c.rect(cx - 6, y0 - 5, 12, 1, GOLD[0])
+        c.rect(cx - 3, y0 - 7, 6, 2, GOLD[1])
         for yy in range(y0 + 1, y1 - 1, 3):
             c.p(x, yy, BULB[1]); c.p(x + w - 1, yy, BULB[1])
-        n = len(word)
-        gap = (y1 - y0 - 6) // n
-        for k, ch in enumerate(word):
-            text(c, x + 4, y0 + 4 + k * gap, ch, BULB[1], NEON_RED[4])
-        cast_right(c, x + w + 1, y0 + 2, y1, 2, 0.3)
+            self._bulbs.append((x, yy))
+            self._bulbs.append((x + w - 1, yy))
+        cast_right(c, x + w + 2, y0, y1, 3, 0.34)
+        # Inner runtime slot (w=18 -> room=12px fits 2x CINE/KINO/КИНО and 10pt/12pt CJK/Hangul).
+        self.shop_signs.append([x + 1, y0 + 1, w - 2, h - 2, 'band', 'cinema'])
+
+    def _fluted_pilaster(self, x, y0, y1, w=8):
+        """Vertical Art Deco reeded stone pilaster with brass cap."""
+        c, d = self.c, self.dr
+        for i in range(w):
+            col = d[0] if i in (0, 3, 6) else d[3] if i in (2, 5, w - 1) else d[1]
+            c.rect(x + i, y0, 1, y1 - y0, col)
+        c.rect(x - 1, y0, w + 2, 2, d[0])
+        c.rect(x, y0 + 2, w, 2, BRONZE_FR[2])
+        cast_right(c, x + w, y0 + 1, y1, 2, 0.26)
 
     def deco(self, x0, W, top, cx, cy):
-        c, r, d = self.c, self.wr, self.dr
-        self.parapet_steps(x0, W, top, [(0, 0), (W // 6, 10), (W // 3, 20)])
-        # the fin
-        fw = 20
-        fy = top - 46 if self.size != 'small' else top - 30
-        self.faience(cx - fw // 2, fy, fw, top - fy + 2)
+        c, d = self.c, self.dr
+        self.parapet_steps(x0, W, top, [(0, 0), (W // 6, 11), (W // 3, 22)])
+        # Corner fluted pilasters grounding the wings
+        self._fluted_pilaster(x0 + 3, top + 2, cy - 10, 7)
+        self._fluted_pilaster(x0 + W - 10, top + 2, cy - 10, 7)
+        # Central stepped Art Deco tower fin
+        fw = 28
+        fy = top - 50 if self.size == 'large' else top - 44
+        self.faience(cx - fw // 2, fy, fw, top - fy + 4)
+        # Vertical reeding along the outer edges of the central fin
+        for ox in (cx - fw // 2 + 1, cx + fw // 2 - 3):
+            c.rect(ox, fy + 8, 1, top - fy - 6, d[0])
+            c.rect(ox + 1, fy + 8, 1, top - fy - 6, d[3])
         for k, yy in enumerate(range(fy, fy + 12, 4)):
             c.rect(cx - fw // 2 - 2 + k, yy, fw + 4 - 2 * k, 2, d[0])
-        cast_right(c, cx + fw // 2, fy, top, 3, 0.32)
-        self.blade(cx, fy + 12, cy - 12, 'CINEMA')
-        # tall windows either side, between vertical fins
+            c.rect(cx - fw // 2 - 2 + k, yy + 2, fw + 4 - 2 * k, 1, BRONZE_FR[3])
+        cast_right(c, cx + fw // 2, fy, top, 3, 0.34)
+        bh = 48 if self.size == 'large' else 44
+        by1 = cy - 12
+        by0 = min(fy + 14, by1 - bh)
+        self.blade_box(cx, by0, by1)
+        # Tall frosted Art Deco windows between fluted piers on both wings
         for side in (-1, 1):
-            for k in range(2 if self.size != 'small' else 1):
-                wx = cx + side * (fw // 2 + 16 + k * 22) - 6
-                c.rect(wx, top + 8, 12, cy - top - 24, op.GLASS[4])
-                c.rect(wx, top + 8, 4, cy - top - 24, op.GLASS[3])
-                for yy in range(top + 8, cy - 16, 5):
-                    c.rect(wx, yy, 12, 1, op.GLASS[1])
-                c.rect(wx + 6, top + 8, 1, cy - top - 24, d[2])
-                op.reveal(c, wx, top + 8, 12, cy - top - 24, 2)
-                raised(c, wx - 2, cy - 16, 16, 3, d, 1)
-                lesene(c, wx + (15 if side > 0 else -6), top + 2, cy - 14, d, 4)
-        # speed lines on the wings
-        for yy in (top + 10, top + 14, top + 18):
-            for x in (x0 + 4, x0 + W - 22):
-                c.rect(x, yy, 18, 1, d[3])
+            n_win = 3 if self.size == 'large' else 2
+            step = 24 if self.size == 'large' else 22
+            for k in range(n_win):
+                wx = cx + side * (fw // 2 + 18 + k * step) - 6
+                if wx < x0 + 14 or wx + 12 > x0 + W - 14:
+                    continue
+                wy, wh = top + 9, cy - top - 25
+                c.rect(wx - 1, wy - 1, 14, wh + 2, BRONZE_FR[4])
+                c.rect(wx, wy, 12, wh, CINEMA_GLASS[4])
+                c.rect(wx + 1, wy + 1, 3, wh - 2, CINEMA_GLASS[3])
+                for yy in range(wy + 4, wy + wh - 2, 5):
+                    c.rect(wx, yy, 12, 1, CINEMA_GLASS[2])
+                    c.rect(wx, yy + 1, 12, 1, BRONZE_FR[4])
+                c.rect(wx + 6, wy, 1, wh, BRONZE_FR[3])
+                op.reveal(c, wx, wy, 12, wh, 2)
+                raised(c, wx - 2, wy + wh, 16, 3, d, 1)
+                c.rect(wx - 1, wy - 3, 14, 2, BRONZE_FR[2])
+                self._windows.append((wx + 1, wy + 1, 10, wh - 2))
+                px_l = wx + (15 if side > 0 else -7)
+                if x0 + 11 < px_l < x0 + W - 15:
+                    self._fluted_pilaster(px_l, top + 3, cy - 13, 5)
+        # Subtle stepped bronze speed-lines along the wing frieze
+        for yy in (top + 4, top + 7):
+            c.rect(x0 + 12, yy, cx - fw // 2 - x0 - 16, 1, BRONZE_FR[3])
+            c.rect(cx + fw // 2 + 4, yy, x0 + W - 12 - (cx + fw // 2 + 4), 1, BRONZE_FR[3])
 
     def streamline(self, x0, W, top, cx, cy):
         c, r, d = self.c, self.wr, self.dr
-        green = ramp(160, 0.06, lift=-0.1)
+        green = ramp(162, 0.062, lift=-0.11)
         for yy in range(top + 8, cy - 14, 9):
             c.rect(x0, yy, W, 3, green[2]); c.rect(x0, yy, W, 1, green[1]); c.rect(x0, yy + 3, W, 1, green[5])
-        # a drum tower at the left corner, banded, a mast on top
-        tw = 28
+        # Curved drum tower at the left corner with banded speed-fins and mast
+        tw = 30
         tx = x0 + 10
-        ty = top - 40
+        ty = top - 42
         for xx in range(tx, tx + tw):
             t = (xx - tx) / tw
             q = 0 if t < 0.2 else 1 if t < 0.5 else 2 if t < 0.8 else 3
@@ -1128,20 +1196,31 @@ class PictureHouse:
                 c.p(xx, yy, green[q + 1]); c.p(xx, yy + 1, green[q + 1]); c.p(xx, yy + 2, green[q + 2])
         for xx in range(tx - 2, tx + tw + 2):
             c.p(xx, ty - 1, d[0]); c.p(xx, ty, d[2])
-        c.rect(tx + tw // 2, ty - 18, 1, 18, IRON[2])
-        cast_right(c, tx + tw, ty, cy - 14, 3, 0.3)
-        # the name along the frieze, in lights
-        word = 'CINEMA'
-        tx2 = cx + 10 - text_w(word) // 2
-        raised(c, tx2 - 4, top - 12, text_w(word) + 8, 11, TEAL, 4)
-        c.rect(tx2 - 2, top - 10, text_w(word) + 4, 7, TEAL[6])
-        text(c, tx2, top - 9, word, BULB[1], NEON_RED[4])
-        for x in range(x0 + 44, x0 + W - 8, 16):
-            c.rect(x, top + 22, 10, 8, op.GLASS[3]); c.rect(x, top + 22, 10, 1, op.GLASS[1])
+        c.rect(tx + tw // 2, ty - 20, 1, 20, BRONZE_FR[2])
+        c.rect(tx + tw // 2 - 2, ty - 14, 5, 1, GOLD[1])
+        c.rect(tx + tw // 2 - 1, ty - 18, 3, 1, GOLD[0])
+        cast_right(c, tx + tw, ty, cy - 14, 3, 0.32)
+        # Clean illuminated horizontal frieze cabinet for runtime localised lettering
+        bw = min(W - 60, 86)
+        bx = max(tx + tw + 8, cx + 10 - bw // 2)
+        by = top - 15
+        raised(c, bx - 2, by - 2, bw + 4, 17, BRONZE_FR, 2)
+        c.rect(bx - 1, by - 1, bw + 2, 1, GOLD[0])
+        c.rect(bx, by, bw, 13, CINEMA_TRIM[6])
+        for xx in range(bx + 2, bx + bw - 1, 4):
+            c.p(xx, by - 1, BULB[1]); c.p(xx, by + 13, BULB[1])
+            self._bulbs.append((xx, by - 1))
+            self._bulbs.append((xx, by + 13))
+        self.shop_signs.append([bx, by, bw, 13, 'band', 'cinema'])
+        for x in range(tx + tw + 10, x0 + W - 12, 18):
+            c.rect(x - 1, top + 20, 12, 10, BRONZE_FR[4])
+            c.rect(x, top + 21, 10, 8, CINEMA_GLASS[3])
+            c.rect(x, top + 21, 10, 1, CINEMA_GLASS[1])
+            self._windows.append((x, top + 21, 10, 8))
 
     def edwardian(self, x0, W, top, cx, cy):
-        c, r, d = self.c, self.wr, self.dr
-        gw = min(W - 30, 110)
+        c, d = self.c, self.dr
+        gw = min(W - 26, 114)
         rise = 30 if self.size != 'small' else 18
         for yy in range(top - rise - 2, top + 1):
             for xx in range(cx - gw // 2, cx + gw // 2):
@@ -1153,62 +1232,178 @@ class PictureHouse:
         c.rect(x0 - 2, top - 2, W + 4, 3, d[1]); c.rect(x0 - 2, top + 1, W + 4, 1, d[4])
         if self.size != 'small':
             window(c, 'oculus', cx, top - rise + 8, 14, 14, d, self.seed, 'clear')
+            self._windows.append((cx - 5, top - rise + 10, 10, 10))
             for qx in (x0, x0 + W - 18):
                 wall(c, qx, top - 12, 18, 12, 'brick')
-                dome(c, qx + 9, top - 12, 8, RAMPS['zinc'] if False else ramp(170, 0.07, lift=-0.04), courses=2, ribs=4,
-                     lantern=(2, 5))
+                dome(c, qx + 9, top - 12, 8, VERDIGRIS, courses=2, ribs=4, lantern=(2, 5))
                 self.roof_px |= {(x, y) for x in range(qx, qx + 18) for y in range(top - 34, top - 12)}
-        word = 'PICTURES' if self.size != 'small' else 'CINEMA'
-        bw = text_w(word) + 10
-        raised(c, cx - bw // 2, top + 4, bw, 11, d, 1)
-        text(c, cx - text_w(word) // 2, top + 7, word, RAMPS['brick'][5], d[2])
-        for k, side in enumerate((-1, 1)):
+        # Clean stone-and-bronze frieze tablet left blank for runtime localised cinema lettering
+        bw = min(W - 14, 72 if self.size != 'small' else 58)
+        bx = cx - bw // 2
+        by = top + 3
+        raised(c, bx - 2, by - 1, bw + 4, 16, d, 1)
+        c.rect(bx, by + 1, bw, 12, CINEMA_TRIM[6])
+        c.rect(bx, by + 1, bw, 1, BRONZE_FR[2])
+        self.shop_signs.append([bx, by + 1, bw, 12, 'band', 'cinema'])
+        for side in (-1, 1):
             if self.size == 'small':
                 break
+            off, step = (48, 26) if self.size == 'large' else (44, 22)
             for j in range(2):
-                wx = cx + side * (24 + j * 22)
+                wx = cx + side * (off + j * step)
+                if wx - 8 < x0 + 4 or wx + 8 > x0 + W - 4:
+                    continue
                 op.window(c, wx - 6, top + 20, 12, 18, 'stone', 'sash', 'keystone')
+                self._windows.append((wx - 4, top + 22, 8, 14))
+
+    def _poster_case(self, px, py, pw, ph, k):
+        """Recessed burnished-bronze backlit film poster case."""
+        c = self.c
+        raised(c, px - 2, py - 2, pw + 4, ph + 4, BRONZE_FR, 2)
+        c.rect(px - 1, py - 1, pw + 2, 1, GOLD[0])
+        c.rect(px - 1, py - 1, 1, ph + 2, GOLD[1])
+        c.rect(px, py, pw, ph, CREAM_FA[0])
+        p = POSTER[(k + self.look) % len(POSTER)]
+        ix, iy, iw, ih = px + 1, py + 1, pw - 2, ph - 2
+        # Rich film poster composition: painted backdrop, warm title band, silhouette figure
+        c.rect(ix, iy, iw, ih, p[2])
+        c.rect(ix, iy, iw, 5, p[4])
+        c.rect(ix + 2, iy + 2, iw - 4, 1, CREAM_FA[0])
+        c.rect(ix, iy + ih - 5, iw, 5, p[1])
+        c.rect(ix + 2, iy + ih - 3, iw - 4, 1, GOLD[0])
+        fx_c = ix + iw // 2
+        c.rect(fx_c - 2, iy + 7, 4, 4, CREAM_FA[1])
+        c.rect(fx_c - 3, iy + 11, 6, ih - 17, p[4])
+        c.rect(fx_c - 1, iy + 11, 2, ih - 17, p[0])
+        # Subtle glass sheen across the glazed case
+        for i in range(min(iw, ih) - 4):
+            if i % 5 in (1, 2):
+                c.p(ix + 1 + i, iy + 3 + i, CREAM_FA[0])
+        cast_right(c, px + pw + 2, py, py + ph + 2, 2, 0.28)
+        self._posters.append((ix, iy, iw, ih))
 
     def entrance(self, x0, W, cx, cy, base):
-        """Doors in a row, poster cases either side, the canopy over them with
-        the bulbs along its edge."""
-        c, d = self.c, self.dr
+        """Recessed warm bronze foyer doors, backlit poster cases either side,
+        and a classic projecting chaser-bulb cinema marquee canopy."""
+        c = self.c
         n = 2 if self.size == 'small' else 4
         dw = 14
         span = n * dw + (n - 1) * 3
         dx0 = cx - span // 2
-        shade_box(c, dx0 - 4, cy, dx0 + span + 4, base - 4, 0.3)
+        # Deep shadowed cinema vestibule framing the bronze doors
+        c.rect(dx0 - 6, cy + 4, span + 12, base - cy - 8, BRONZE_FR[5])
+        shade_box(c, dx0 - 5, cy + 4, dx0 + span + 5, base - 4, 0.36)
+        c.rect(dx0 - 6, cy + 4, span + 12, 2, BRONZE_FR[2])
         for k in range(n):
             dx = dx0 + k * (dw + 3)
-            raised(c, dx, base - 42, dw, 38, RAMPS['brick'] if self.look == 2 else TEAL, 3)
-            c.rect(dx + 2, base - 40, dw - 4, 22, op.GLASS[3]); c.rect(dx + 2, base - 40, 2, 22, op.GLASS[1])
-            c.rect(dx + dw // 2, base - 30, 1, 6, GOLD[1])
-        # poster cases
+            raised(c, dx, base - 42, dw, 38, BRONZE_FR, 3)
+            c.rect(dx + 1, base - 41, dw - 2, 1, GOLD[1])
+            # Glazed upper panel showing warm amber foyer light + brass kickplate
+            c.rect(dx + 2, base - 39, dw - 4, 23, CINEMA_GLASS[4])
+            c.rect(dx + 3, base - 38, dw - 6, 21, BRONZE_FR[2])
+            c.rect(dx + 3, base - 38, 2, 21, CREAM_FA[1])
+            c.rect(dx + 2, base - 27, dw - 4, 2, GOLD[1])
+            c.rect(dx + 2, base - 15, dw - 4, 10, BRONZE_FR[4])
+            c.rect(dx + 3, base - 14, dw - 6, 8, BRONZE_FR[3])
+            self._doors.append((dx + 2, base - 39, dw - 4, 23))
+        # Flanking backlit poster display cases
         if self.size != 'small':
-            for k, px in enumerate((dx0 - 24, dx0 + span + 10)):
-                raised(c, px - 1, base - 39, 16, 26, GOLD, 3)
-                p = POSTER[(k + self.look) % len(POSTER)]
-                c.rect(px + 1, base - 37, 12, 22, p[2])
-                c.rect(px + 1, base - 37, 12, 6, p[4])
-                c.rect(px + 3, base - 29, 8, 10, p[1])
-                c.rect(px + 4, base - 28, 3, 4, p[0])
-        # the canopy
-        L, R = (x0 + 6, x0 + W - 6) if self.size != 'small' else (x0 + 4, x0 + W - 4)
-        y = cy - 6
-        top_col = RAMPS['zinc'] if self.look != 1 else RAMPS['marble']
+            pw, ph = (18, 28) if self.size == 'large' else (15, 26)
+            margin = (dx0 - 6 - (x0 + 6) - pw) // 2
+            left_px = x0 + 6 + max(4, margin)
+            right_px = x0 + W - 6 - max(4, margin) - pw
+            for k, px in enumerate((left_px, right_px)):
+                self._poster_case(px, base - 39, pw, ph, k)
+        # Classic projecting Art Deco / Streamline / Edwardian marquee canopy
+        L, R = (x0 + 8, x0 + W - 8) if self.size != 'small' else (x0 + 4, x0 + W - 4)
+        y = cy - 7
+        mw = R - L
+        top_col = RAMPS['zinc'] if self.look != 0 else CREAM_FA
         if self.look == 1:
-            for yy in range(y - 5, y + 6):
-                k = abs(yy - y) / 6
+            for yy in range(y - 5, y + 11):
+                k = abs(yy - (y + 2)) / 9
                 inset = round(6 - 6 * math.sqrt(max(0, 1 - k * k)))
-                c.rect(L + inset, yy, R - L - 2 * inset, 1, top_col[1] if yy < y else TEAL[3] if yy < y + 4 else TEAL[5])
+                col = top_col[1] if yy < y else BRONZE_FR[2] if yy in (y, y + 9) else CINEMA_TRIM[5] if yy < y + 9 else CINEMA_TRIM[6]
+                c.rect(L + inset, yy, mw - 2 * inset, 1, col)
+            c.rect(L + 8, y + 3, mw - 16, 4, CREAM_FA[0])
+            c.rect(L + 10, y + 4, mw - 20, 1, BRONZE_FR[3])
+            self._marquee_lit.append((L + 8, y + 3, mw - 16, 4))
+            bot_y = y + 11
         else:
-            c.rect(L, y - 5, R - L, 5, top_col[1]); c.rect(L, y - 5, R - L, 1, top_col[0])
-            c.rect(L, y, R - L, 6, TEAL[3] if self.look == 0 else op.PAINT['green'][3])
-            c.rect(L, y, R - L, 1, TEAL[1] if self.look == 0 else op.PAINT['green'][1])
-            c.rect(L, y + 5, R - L, 1, TEAL[5])
-        for xx in range(L + 3, R - 2, 4):
-            c.p(xx, y + 2, BULB[1]); c.p(xx, y + 3, BULB[3])
-        cast_down(c, L, R, y + 6, 6, 0.42)
+            # Canopy roof seen from above
+            c.rect(L - 1, y - 5, mw + 2, 5, top_col[2])
+            c.rect(L - 1, y - 5, mw + 2, 1, top_col[0])
+            c.rect(L - 1, y - 1, mw + 2, 1, BRONZE_FR[3])
+            # Projecting bronze-trimmed dark slate-teal marquee fascia (12px inner slot fits RTL/Indic scripts)
+            c.rect(L, y, mw, 14, BRONZE_FR[3])
+            c.rect(L, y, mw, 1, GOLD[0])
+            c.rect(L + 2, y + 1, mw - 4, 12, CINEMA_TRIM[5])
+            c.rect(L + 3, y + 2, mw - 6, 10, CINEMA_TRIM[6])
+            c.rect(L, y + 13, mw, 2, BRONZE_FR[5])
+            c.rect(L + 6, y + 5, mw - 12, 1, BRONZE_FR[2])
+            c.rect(L + 6, y + 9, mw - 12, 1, BRONZE_FR[2])
+            self._marquee_lit.append((L + 4, y + 2, mw - 8, 10))
+            if self.look == 0:
+                self.shop_signs.append([L + 4, y + 1, mw - 8, 12, 'band', 'cinema'])
+            bot_y = y + 15
+        # Top and bottom marquee chaser bulbs
+        for xx in range(L + 4, R - 3, 4):
+            c.p(xx, y + 1, BULB[0])
+            c.p(xx, bot_y - 3, BULB[1])
+            self._bulbs.append((xx, y + 1))
+            self._bulbs.append((xx, bot_y - 3))
+        cast_down(c, L, R, bot_y, 7, 0.44)
+
+    def _build_night(self):
+        """Warm golden night illumination for marquee bulbs, backlit poster cases,
+        glazed foyer doors and upper Art Deco windows."""
+        c = self.c
+        im = Image.new('RGBA', (c.w, c.h))
+        g, p = im.load(), c.px
+
+        def warm_blend(x0, y0, w, h, target, alpha):
+            for yy in range(max(0, y0), min(c.h, y0 + h)):
+                for xx in range(max(0, x0), min(c.w, x0 + w)):
+                    q = p[xx, yy]
+                    if not q[3]:
+                        continue
+                    g[xx, yy] = (
+                        min(255, int(q[0] * (1 - alpha) + target[0] * alpha)),
+                        min(255, int(q[1] * (1 - alpha) + target[1] * alpha)),
+                        min(255, int(q[2] * (1 - alpha) + target[2] * alpha)),
+                        255,
+                    )
+
+        for x0, y0, w, h in self._windows:
+            warm_blend(x0, y0, w, h, (255, 212, 128), 0.62)
+        for x0, y0, w, h in self._doors:
+            warm_blend(x0, y0, w, h, (255, 224, 152), 0.72)
+        for x0, y0, w, h in self._marquee_lit:
+            warm_blend(x0, y0, w, h, (255, 226, 158), 0.42)
+        # Backlit poster showcases glow brightly with their poster colours lifted
+        for x0, y0, w, h in self._posters:
+            for yy in range(max(0, y0), min(c.h, y0 + h)):
+                for xx in range(max(0, x0), min(c.w, x0 + w)):
+                    q = p[xx, yy]
+                    if q[3]:
+                        g[xx, yy] = (
+                            min(255, int(q[0] * 1.24 + 46)),
+                            min(255, int(q[1] * 1.18 + 38)),
+                            min(255, int(q[2] * 1.04 + 18)),
+                            255,
+                        )
+        # Chaser bulbs: luminous core + warm 1px amber bloom
+        for bx, by in self._bulbs:
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    xx, yy = bx + dx, by + dy
+                    if not (0 <= xx < c.w and 0 <= yy < c.h):
+                        continue
+                    if dx == 0 and dy == 0:
+                        g[xx, yy] = (255, 246, 196, 255)
+                    elif abs(dx) + abs(dy) == 1 and g[xx, yy][3] < 160:
+                        g[xx, yy] = (255, 206, 108, 160)
+        return im
 
 
 class CastleHall:
