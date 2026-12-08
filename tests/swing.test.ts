@@ -41,12 +41,11 @@ it("accepts a swing as a command of its own", () => {
   ).toBe(false);
 });
 
-it("always swings, and reports what the arc found", () => {
+it("always swings on the swing command, and reports what the arc found", () => {
   const engine = createSession("roman", "swing");
   ground(engine);
-  // Empty hands over open grass: still a swing, and nothing is hurt.
   const runtime = new Runtime(engine, { cacheTerrain: false });
-  runtime.propAction("KeyF");
+  runtime.command({ type: "swing" });
   expect(engine.lastSwing?.hits).toHaveLength(3);
   expect(engine.lastSwing?.hits.every((h) => !h.damaged)).toBe(true);
   expect(engine.lastSwing?.hits[0].hit).toBe("grass");
@@ -337,5 +336,88 @@ it("one hand: picking a prop up puts the held item away", () => {
   expect(engine.state.player.held).toBe(stick.id);
   expect(engine.state.player.heldItem).toBeUndefined();
   expect(engine.state.player.inventory.tool).toBe(1);
+  runtime.dispose();
+});
+
+it("offers Wave by default when empty-handed and scales NPC approach by relationship and personality", () => {
+  const engine = createSession("roman", "wave-test");
+  const existing = engine.state.actors.find((a) => a.kind === "human")!;
+  ground(engine);
+  engine.state.actors = [];
+  const runtime = new Runtime(engine, { cacheTerrain: false });
+  expect(runtime.verbs().primary).toMatchObject({ kind: "wave", label: "Wave" });
+
+  const makeActor = (id: string, name: string, overrides: Partial<(typeof engine.state.actors)[number]> = {}) => ({
+    ...existing,
+    id,
+    name,
+    role: "Baker",
+    activity: "Walking",
+    pos: { x: 4, y: 0, space: "outside" },
+    home: { x: 4, y: 0, space: "outside" },
+    direction: 3,
+    trust: 0,
+    relations: undefined,
+    terror: undefined,
+    guard: undefined,
+    watch: undefined,
+    mount: undefined,
+    tends: undefined,
+    ...overrides,
+  });
+
+  const baseStats = existing.stats ?? {
+    strength: 50,
+    agility: 50,
+    endurance: 50,
+    wit: 50,
+    openness: 50,
+    conscientiousness: 50,
+    extraversion: 50,
+    agreeableness: 50,
+    neuroticism: 50,
+  };
+  const shyStranger = makeActor("shy", "Gaius Quiet", {
+    stats: { ...baseStats, extraversion: 15, agreeableness: 35, neuroticism: 80 },
+  });
+  const outgoingStranger = makeActor("out", "Marcus Bold", {
+    stats: { ...baseStats, extraversion: 90, agreeableness: 85, neuroticism: 20 },
+  });
+  const partner = Object.assign(existing, {
+    name: "Livia Close",
+    role: "Baker",
+    activity: "Walking",
+    pos: { x: 4, y: 0, space: "outside" },
+    direction: 3,
+    trust: 3,
+    relations: [{ other: "player" as const, kind: "partner" as const }],
+    terror: undefined,
+    guard: undefined,
+    watch: undefined,
+    mount: undefined,
+    tends: undefined,
+    stats: { ...baseStats, extraversion: 85, agreeableness: 80, neuroticism: 25 },
+  });
+  const hostile = makeActor("cold", "Brutus Cold", { trust: -3 });
+
+  expect(engine.waveApproachChance(hostile)).toBe(0);
+  expect(engine.waveApproachChance(outgoingStranger)).toBeGreaterThan(engine.waveApproachChance(shyStranger));
+  expect(engine.waveApproachChance(partner)).toBeGreaterThan(engine.waveApproachChance(outgoingStranger));
+
+  engine.state.actors = [hostile];
+  expect(runtime.verbs().primary).toMatchObject({ kind: "wave", label: "Wave to Brutus", actor: "cold" });
+  expect(engine.wave("cold")).toBe("cold");
+
+  engine.state.actors = [partner];
+  expect(runtime.verbs().primary).toMatchObject({ kind: "wave", label: "Wave to Livia", actor: partner.id });
+  let outcome = "";
+  for (let i = 0; i < 6 && outcome !== "approaching"; i++) {
+    engine.state.clock += 120;
+    outcome = engine.wave(partner.id);
+  }
+  expect(outcome).toBe("approaching");
+  for (let i = 0; i < 12 && !engine.approacher; i++) runtime.command({ type: "wait", seconds: 2 });
+  expect(engine.cards.some((c) => c.kind === "speech" && c.speaker === partner.id)).toBe(true);
+  expect(engine.approacher?.id).toBe(partner.id);
   runtime.dispose();
 });

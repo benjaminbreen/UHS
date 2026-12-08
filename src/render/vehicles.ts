@@ -3,6 +3,7 @@ import { crewHands } from "./characters/doll/draw";
 import type { Actor } from "../core/types";
 import art from "../content/graphics/conveyances.generated.json" with { type: "json" };
 import { vehicleAt, type Vehicle } from "../world/v3/conveyances";
+import { SHADOW_CONTACT_HEX, SHADOW_HEX } from "./shadow-style";
 
 type Art = { size: [number, number]; anchor: [number, number]; crew: Record<string, [number, number, number, string, boolean][]> };
 const models = art as unknown as Record<string, Art>;
@@ -93,14 +94,14 @@ export class VehicleLayer {
       };
       const shade = parts.contact.clear().setVisible(shadows).setDepth(pose.depth - 46);
       const shadow = (x: number, y: number, w: number, h: number) => {
-        shade.fillStyle(0x272833, opacity * 0.64).fillEllipse(x + Math.round(cast[0] * 7), y + Math.round(cast[1] * 7), w + 3, h + 2);
-        shade.fillStyle(0x28252a, 0.22).fillEllipse(x, y, w, h);
+        shade.fillStyle(SHADOW_HEX, opacity * 0.9).fillEllipse(x + Math.round(cast[0] * 7), y + Math.round(cast[1] * 7), w + 3, h + 2);
+        shade.fillStyle(SHADOW_CONTACT_HEX, 0.34).fillEllipse(x, y, w, h);
       };
       const bed = point(ox ? -17 : -21, 0);
       shadow(bed.x, bed.y, ox ? 12 : 27, ox ? 5 : 11);
       if (!ox) for (const side of [-1, 1]) {
         const wheel = point(-21, side * 13);
-        shade.fillStyle(0x28252a, 0.32).fillEllipse(wheel.x, wheel.y, 5, 2);
+        shade.fillStyle(SHADOW_CONTACT_HEX, 0.42).fillEllipse(wheel.x, wheel.y, 5, 2);
       }
       const tack = parts.tack.clear().setDepth(pose.depth + 0.35);
       const facing = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"][pose.facing];

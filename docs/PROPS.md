@@ -379,7 +379,7 @@ A prop definition may carry three things beyond handling:
 
 - `act`: something to do at it, offered as its own button (`attend`): its words, what is told when it is done (the object's own description when none is given), how long it takes, and whether it fills your water or rests you. Signposts and wall signs have "Read it", which tells what the sign says. In palaces a desk and a writing table are read, a globe is turned, a marble basin is drunk from.
 - `seat`: how many it seats. The palace seats (stools, chairs, benches, sofas, couches, the high seat) are in the `sit` use, so the use key sits you on them as on a bench outdoors. People in the room do not use these seats yet.
-- `burns`: what it would burn as (cloth, wood, thatch, paper, oil, leaf). Nothing reads this yet: fire on the map lights buildings and plants, has no `space`, and is refused indoors. It is there for the work on torches.
+- `burns`: what it would burn as (cloth, wood, thatch, paper, oil, leaf). Read by `core/fire.ts` alongside `breakable` wood/fiber/paper: flammable props catch fire from lit torches, burning brands, thrown flames, or spreading fires (both outdoors and indoors), burn pixel-by-pixel via `Burning`, and leave charred remains when spent.
 
 An act may also cost coin (`price`), hand you things (`gives`), restore health (`heal`), refuel an underground lamp (`fuel`), take an exact duration (`seconds`), be done only once (`once`; the object's `open` records that it has been), unblock its cells once done (`clears`), disappear once taken (`vanishes`), and be told as a world event or a small action (`told`). The use key offers a prop's act like any other use, and the click menu lists it.
 
@@ -391,7 +391,7 @@ household's fire is not in, the same schedule that sends smoke up the
 chimneys. It stays lit while a neighbour works at it, and for two hours after
 you cook, bake or tend at it (`fired` on the object).
 
-A prop that carries a flame gives light through the map's lamp code (`lampLight` in `render/fire.ts`): palace candlesticks, candle stands and lamp stands are lit by day at half strength and fully after dark, flicker, and are lit again where they are put down. A lamp being carried gives no light.
+A prop that carries a flame gives light through the map's lamp code (`lampLight` in `render/fire.ts`): palace candlesticks, candle stands and lamp stands are lit by day at half strength and fully after dark, flicker, and are lit again where they are put down. Carried torches, lit burning brands, and lit portable lamps (`carriedLightOf` in `core/fire.ts`) also cast moving warm pools into the night wash outdoors and illuminate dark interiors.
 
 ## One system for every interior
 

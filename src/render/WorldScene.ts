@@ -28,6 +28,7 @@ import type { CharacterAppearance } from "../core/character";
 import type { SettlementPlan } from "../world/v3/types";
 import { ruinTexture, releaseRuins } from "./ruins";
 import { Burning, TorchFlame } from "./burning";
+import { carriedLightOf, fireSpace } from "../core/fire";
 import { BUILDING_BURN } from "../content/ecology/metals";
 import { oreOverlay } from "./ore-art";
 import { showsWear, stillStanding, StructureDecay } from "./structure-decay";
@@ -989,6 +990,7 @@ export class WorldScene extends Phaser.Scene {
   /** Town gates' leaves, shown while the gates are shut for the night. */
   private gateDoors: Phaser.GameObjects.Graphics[] = [];
   private actorTorches = new Map<string, TorchFlame>();
+  private groundFlames = new Map<string, TorchFlame>();
   /** One leaf per drawn building, hidden while shut. */
   private doors = new Map<
     string,
@@ -3341,11 +3343,13 @@ export class WorldScene extends Phaser.Scene {
         }
       }
       const lit = this.nightLevel > 0.4, d = this.driving, fast = mine?.car && Math.abs(d.speed) > carSpec(mine.car.model).cruise * 0.8;
+      const carLight = lightingPreset(this.shadowPhase);
+      const carShadowOpacity = this.options.shadows === false ? 0 : carLight.opacity * this.sunStrength();
       for (const c of t.sim.cars) {
         const id = `traffic-${c.id}`, x = c.x * 16 + 8, y = c.y * 16 + 8;
         seen.add(id);
         if (x < view.x - 120 || x > view.right + 120 || y < view.y - 120 || y > view.bottom + 120) continue;
-        this.trafficCars.pose(id, { frame: `vehicle-${c.model}-${c.paint}-${CAR_HEADINGS[trafficFacing(c)]}`, x, y: y - this.lift(x, y), tint: this.tint, lit });
+        this.trafficCars.pose(id, { frame: `vehicle-${c.model}-${c.paint}-${CAR_HEADINGS[trafficFacing(c)]}`, x, y: y - this.lift(x, y), tint: this.tint, lit, cast: carLight.cast as [number, number], shadowOpacity: carShadowOpacity, snow: this.snowyCasts });
         // A car passed close at speed without touching it.
         const near = Math.hypot(c.x - p.pos.x, c.y - p.pos.y);
         if (!mine && near < 7 && c.speed > 1 && time - (t.heard.get(c.id) ?? -1e9) > 5000) {
@@ -3504,7 +3508,9 @@ export class WorldScene extends Phaser.Scene {
     const spec = carSpec(o.car.model), rev = Math.min(1, Math.abs(d.speed) / spec.top);
     // Stiff springs on a rough road.
     const jolt = rev > 0.2 && e.groundClass(p.pos.x, p.pos.y, "outside") !== "stone" ? Math.round(Math.sin(time / 38)) : 0;
-    this.cars.pose(o.id, { frame: o.sprite, x: im.x, y: im.y - 8 + jolt, tint: this.tint, roll: d.roll, lit: this.nightLevel > 0.4, dents: o.car.dents }, (c) => this.makeSelectable(c, o.id));
+    const carLight = lightingPreset(this.shadowPhase);
+    const carShadowOpacity = this.options.shadows === false ? 0 : carLight.opacity * this.sunStrength();
+    this.cars.pose(o.id, { frame: o.sprite, x: im.x, y: im.y - 8 + jolt, tint: this.tint, roll: d.roll, lit: this.nightLevel > 0.4, dents: o.car.dents, cast: carLight.cast as [number, number], shadowOpacity: carShadowOpacity, snow: this.snowyCasts }, (c) => this.makeSelectable(c, o.id));
     this.updateFare(time);
     // Taken in front of people: someone has rung the police.
     if (o.car.hot && !this.hotSeen.has(o.id)) {
@@ -7124,13 +7130,15 @@ export class WorldScene extends Phaser.Scene {
       ? new Set([...["exit", "bed", "chest", "work"].map((k) => `${p.space}-${k}`), ...room.furniture.map((f) => `${p.space}-room-${f.propId}`)])
       : undefined;
     const cycleSeen = new Set<string>(), carSeen = new Set<string>();
+    const carLight = lightingPreset(this.shadowPhase);
+    const carShadowOpacity = this.options.shadows === false ? 0 : carLight.opacity * this.sunStrength();
     for (const o of obs.objects) {
       if (o.carriedBy || o.id === flying) continue;
       if (o.car && o.motor) {
         carSeen.add(o.id);
         if (o.id !== e.state.player.drivingVehicle || !this.cars.has(o.id)) {
           const cx = o.pos.x * 16 + 8, cy = o.pos.y * 16 + 8;
-          this.cars.pose(o.id, { frame: o.sprite, x: cx, y: cy - this.lift(cx, cy), tint: this.tint, dents: o.car.dents }, (im) => this.makeSelectable(im, o.id));
+          this.cars.pose(o.id, { frame: o.sprite, x: cx, y: cy - this.lift(cx, cy), tint: this.tint, dents: o.car.dents, cast: carLight.cast as [number, number], shadowOpacity: carShadowOpacity, snow: this.snowyCasts }, (im) => this.makeSelectable(im, o.id));
         }
         continue;
       }
@@ -7243,6 +7251,7 @@ export class WorldScene extends Phaser.Scene {
         this.entities.get(o.id)?.setScale(ITEM_SCALE);
         this.shadows.get(o.id)?.setScale(ITEM_SCALE);
       }
+      if (o.charred) this.entities.get(o.id)?.setTint(0x5c544e);
       if (o.projectile) {
         const im = this.entities.get(o.id);
         if (im) {
@@ -7737,6 +7746,36 @@ export class WorldScene extends Phaser.Scene {
       this.pillows.set(a.id, { x: v.image.x + at.x, y: v.image.y + at.y, upright: "upright" in at, depth: (ROOM_ORIGIN + row) * 16 + 9 - k * 0.1 });
       stamp += `sleep:${q?.id ?? "f"}:${k};`;
     }
+    v.pixel.extraLights = [];
+    v.pixel.extraFires = [];
+    const heldLight = carriedLightOf(e.state.player, e.state.objects, e.state.clock);
+    if (heldLight) {
+      const pim = this.entities.get("player");
+      const px = pim ? pim.x - v.image.x : (e.state.player.pos.x - ROOM_ORIGIN) * 16 + 8 + FLOOR_X;
+      const py = pim ? pim.y - v.image.y - 10 : (e.state.player.pos.y - ROOM_ORIGIN) * 16 + 6 + FLOOR_Y;
+      v.pixel.extraLights.push({
+        x: px,
+        y: py,
+        c: heldLight.kind === "torch" ? 0xff9a40 : 0xffbe68,
+        rad: heldLight.kind === "torch" ? 72 : 58,
+        k: heldLight.kind === "torch" ? 1.25 : 1.05,
+        phase: 17,
+      });
+    }
+    for (const o of e.state.objects) {
+      if (o.pos.space !== space || o.carriedBy || o.lit === undefined || o.lit <= e.state.clock) continue;
+      const ox = (o.pos.x - ROOM_ORIGIN) * 16 + 8 + FLOOR_X;
+      const oy = (o.pos.y - ROOM_ORIGIN) * 16 + 10 + FLOOR_Y;
+      v.pixel.extraFires.push({ x: ox - 3, y: oy, w: 6, h: 9, lit: true });
+      v.pixel.extraLights.push({ x: ox, y: oy - 3, c: 0xff963c, rad: 56, k: 1.15, phase: (o.pos.x * 13 + o.pos.y * 7) % 100 });
+    }
+    for (const f of e.state.fires ?? []) {
+      if (fireSpace(f) !== space || !f.object) continue;
+      const fx = (f.x - ROOM_ORIGIN) * 16 + 8 + FLOOR_X;
+      const fy = (f.y - ROOM_ORIGIN) * 16 + 10 + FLOOR_Y;
+      v.pixel.extraFires.push({ x: fx - 6, y: fy, w: 12, h: 16, lit: true });
+      v.pixel.extraLights.push({ x: fx, y: fy - 5, c: 0xff7e2e, rad: 82, k: 1.4, phase: (f.x * 19 + f.y * 11) % 100 });
+    }
     const hour = (this.runtime.displayClock() / 3600) % 24;
     room.params.hour = hour;
     const relit = v.litAt === -99 || stamp !== v.stamp;
@@ -8090,6 +8129,10 @@ export class WorldScene extends Phaser.Scene {
       ...[...this.fires.values()].map((f) => f.pool),
       ...[...this.streetLights.values()].map((l) => l.pool),
       ...this.lamps.flatMap((l) => l.pools ?? []),
+      ...(this.burning?.lightPools() ?? []),
+      ...(this.torchFlame?.lightPool() ? [this.torchFlame.lightPool()!] : []),
+      ...[...this.actorTorches.values()].flatMap((t) => (t.lightPool() ? [t.lightPool()!] : [])),
+      ...[...this.groundFlames.values()].flatMap((t) => (t.lightPool() ? [t.lightPool()!] : [])),
     ];
     for (const pool of pools) {
       if (!pool.visible || !pool.alpha) continue;
@@ -8939,11 +8982,14 @@ export class WorldScene extends Phaser.Scene {
     this.smallLife?.update(time);
     this.monkeys?.update(time);
     mark("small life");
-    const fires = this.runtime.engine.state.fires ?? [];
-    if (fires.length || this.burning)
+    const bearer = this.runtime.engine.state.player;
+    const outdoors = bearer.pos.space === "outside";
+    const outdoorFires = outdoors ? (this.runtime.engine.state.fires ?? []).filter((f) => fireSpace(f) === "outside") : [];
+    const windX = this.weather ? Math.cos(this.weather.wind.angle) * this.weather.wind.strength * 0.65 : 0.2;
+    if (outdoorFires.length || this.burning)
       (this.burning ??= new Burning(this)).update(
-        fires,
-        (f) => (f.place ? this.buildings.get(f.place) : this.plantImages.get(`${f.x},${f.y}`)?.at(-1)),
+        outdoorFires,
+        (f) => (f.place ? this.buildings.get(f.place) : f.object ? this.entities.get(f.object) : this.plantImages.get(`${f.x},${f.y}`)?.at(-1)),
         (f) => {
           const s = f.place ? this.runtime.engine.world.place(f.place)?.structure : undefined;
           if (!s) return undefined;
@@ -8956,18 +9002,22 @@ export class WorldScene extends Phaser.Scene {
         time,
         delta,
         lightAlpha[this.light.id],
+        windX,
       );
     this.structureDecay?.update();
-    const bearer = this.runtime.engine.state.player;
-    if (bearer.heldItem === "torch" || this.torchFlame)
+    const objects = this.runtime.engine.state.objects;
+    const clock = this.runtime.engine.state.clock;
+    const carried = bearer.pos.space === "outside" ? carriedLightOf(bearer, objects, clock) : undefined;
+    if (carried || this.torchFlame)
       (this.torchFlame ??= new TorchFlame(this)).update(
         this.entities.get("player"),
-        bearer.heldItem === "torch",
+        !!carried,
         bearer.direction,
         lightAlpha[this.light.id],
+        carried ? { kind: carried.kind, radius: carried.radius, tone: carried.tone } : undefined,
       );
     for (const a of this.runtime.engine.state.actors) {
-      const lit = a.heldItem === "torch" && !a.dead;
+      const lit = a.pos.space === "outside" && a.heldItem === "torch" && !a.dead;
       const flame = this.actorTorches.get(a.id);
       if (!lit && !flame) continue;
       const holder = this.entities.get(a.id);
@@ -8975,6 +9025,20 @@ export class WorldScene extends Phaser.Scene {
         .update(lit && holder?.visible ? holder : undefined, lit, a.direction, lightAlpha[this.light.id]);
       if (!lit) this.actorTorches.delete(a.id);
     }
+    const activeGround = new Set<string>();
+    for (const o of objects) {
+      if (o.pos.space !== "outside" || o.carriedBy || o.lit === undefined || o.lit <= clock) continue;
+      const im = this.entities.get(o.id);
+      if (!im || !im.visible) continue;
+      activeGround.add(o.id);
+      (this.groundFlames.get(o.id) ?? this.groundFlames.set(o.id, new TorchFlame(this, true)).get(o.id)!)
+        .update(im, true, 0, lightAlpha[this.light.id], { kind: "torch", ground: true, radius: 60 });
+    }
+    for (const [id, flame] of this.groundFlames)
+      if (!activeGround.has(id)) {
+        flame.destroy();
+        this.groundFlames.delete(id);
+      }
     this.drawTarget(time);
     if (this.markedTap) this.scheduleWalkSearch();
     this.drawGuide(time);

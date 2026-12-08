@@ -96,6 +96,8 @@ export type ThrowEffect = {
   launchMs?: number;
   /** What loosed it, when it was not a bow: crossbow, musket, rifle, blowgun, hawk. */
   launcher?: string;
+  lit?: boolean;
+  quenched?: boolean;
 };
 /** A pile shifting one cell, or refusing to. */
 export type ShoveEffect = {
@@ -513,6 +515,14 @@ export class ToolEffects {
       }
       this.react(effect.hit, effect.arrow || effect.straight ? 0.65 : 1.2);
       if (effect.hit.loot?.length) this.spill(to, effect.hit.loot);
+      if (effect.lit) {
+        this.burst(
+          { x: to.x, y: to.y - 3 },
+          effect.quenched ? [0xe8eff5, 0xcad6e2, 0xffffff] : [0xfff4b0, 0xffc43d, 0xf07a1c, 0xb8321a],
+          effect.quenched ? 10 : 12,
+          effect.quenched ? 0.55 : 0.9,
+        );
+      }
       if (effect.arrow || effect.straight) {
         if (effect.hit.hit !== "creature" && effect.hit.hit !== "water")
           this.burst({ x: to.x, y: to.y - 2 }, DEBRIS[effect.hit.hit] ?? SOIL, 3, 0.35);
@@ -585,6 +595,22 @@ export class ToolEffects {
           if (!effect.straight) image.setRotation(spin * t.v);
           // A slung stone is too quick to see; what shows is the streak it leaves.
           if ((effect.sling || effect.arrow) && a === from && (gun || ++streak % 2)) this.streak(image.x, image.y, image.depth);
+          if (effect.lit && ++streak % 2) {
+            const spark = this.scene.add
+              .rectangle(image.x + (Math.random() - 0.5) * 4, image.y + (Math.random() - 0.5) * 3, 2, 2, streak % 4 ? 0xffc43d : 0xfff4b0)
+              .setDepth(image.depth + 1);
+            this.live.add(spark);
+            this.scene.tweens.add({
+              targets: spark,
+              y: spark.y - 6 - Math.random() * 6,
+              alpha: 0,
+              duration: 180 + Math.random() * 140,
+              onComplete: () => {
+                this.live.delete(spark);
+                spark.destroy();
+              },
+            });
+          }
         },
         onComplete: done,
       });

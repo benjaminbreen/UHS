@@ -24,6 +24,7 @@ import type { Verb } from "../runtime/session";
 
 const ICONS: Record<Verb["kind"], LucideIcon> = {
   talk: MessageCircle,
+  wave: Hand,
   pickup: Hand,
   strike: Sword,
   shoot: Target,

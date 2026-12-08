@@ -133,6 +133,7 @@ const fitOutlook = (words: string[]) => fit(words, 2, 25, " · ");
 const RESIZE_SETTLE_MS = 250;
 import { narratorProvider, PROVIDER_KEY } from "../narrator/turn";
 import { NarratorPanel, turnTime } from "./NarratorPanel";
+import { narratorPrompts } from "../narrator/prompts";
 import { ExchangeModal } from "./ExchangeModal";
 import { ShopModal } from "./ShopModal";
 import { TowerSection } from "./TowerSection";
@@ -500,8 +501,8 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   const [narratorError, setNarratorError] = useState("");
   const [dialogueActorId, setDialogueActorId] = useState<string | null>(null);
   const commandForm = useRef<HTMLFormElement>(null);
-  const say = async () => {
-    const text = command.trim();
+  const say = async (override?: string) => {
+    const text = (override ?? command).trim();
     if (!text || narratorBusy) return;
     setNarratorOpen(true);
     setNarratorBusy(true);
@@ -512,8 +513,16 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     setNarratorBusy(false);
     setNarratorError(turn.error ?? "");
   };
+  const [promptIdx, setPromptIdx] = useState(0);
   const [settingsTab, setSettingsTab] = useState("Display");
   const [dollArt, setDollArt] = useState<DollStyle>(dollStyle);
+  const [altUi, setAltUi] = useState(() => {
+    try {
+      return localStorage.getItem("uhs.altUi") === "1";
+    } catch {
+      return false;
+    }
+  });
   const [linkCopied, setLinkCopied] = useState(false);
   useEffect(() => {
     const setting = obs.manifest.setting;
@@ -809,11 +818,24 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     if (goal.done) return setPreview(undefined);
     if (goal.check.type === "talk-to") return previewThing(goal.check.actor);
     const plan = goal.slot === "work" ? runtime.engine.workPlan() : undefined;
+    let visitPos: Position | undefined;
+    let visitName: string | undefined;
+    if (goal.check.type === "visit") {
+      const needle = goal.check.place.toLowerCase();
+      const match = runtime.engine.world.places.find(
+        (pl) => pl.name.toLowerCase().includes(needle) || pl.sprite?.toLowerCase().includes(needle),
+      );
+      if (match?.entrance) {
+        visitPos = { ...match.entrance, space: "outside" };
+        visitName = match.name;
+      }
+    }
     const pos = plan?.station?.pos ?? (plan?.door ? { ...plan.door, space: "outside" } : undefined) ??
-      (goal.check.type === "reach" ? { x: goal.check.x, y: goal.check.y, space: "outside" } : undefined);
+      (goal.check.type === "reach" ? { x: goal.check.x, y: goal.check.y, space: "outside" } : undefined) ??
+      visitPos;
     const entrance = pos && pos.space !== p.pos.space && pos.space !== "outside" ? runtime.engine.world.place(pos.space)?.entrance : undefined;
     const target = entrance ? { ...entrance, space: "outside" } : pos;
-    setPreview(target ? { pos: target, label: plan?.where ?? goal.text } : undefined);
+    setPreview(target ? { pos: target, label: plan?.where ?? visitName ?? goal.text } : undefined);
   };
   const mount = useRef<HTMLDivElement>(null);
   const bagButton = useRef<HTMLButtonElement>(null);
@@ -1505,11 +1527,41 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
         weather={weather}
         lighting={lighting}
         period={period}
+        clock={timeLabel(obs.clock)}
+        day={day}
       />
     </>
   );
+  const minimapHighlight = useMemo(() => {
+    if (!preview) return undefined;
+    const pos = preview.pos.space === "outside"
+      ? preview.pos
+      : runtime.engine.world.place(preview.pos.space)?.entrance ?? preview.pos;
+    const from = p.pos.space === "outside"
+      ? p.pos
+      : runtime.engine.world.place(p.pos.space)?.entrance ?? p.pos;
+    const dx = pos.x - from.x, dy = pos.y - from.y;
+    const meters = Math.round(Math.hypot(dx, dy) * 2);
+    const dirs = ["E", "SE", "S", "SW", "W", "NW", "N", "NE"];
+    const dir = dirs[(Math.round((Math.atan2(dy, dx) * 4) / Math.PI) + 8) % 8];
+    const mins = Math.round(meters / 80);
+    const detail = meters < 6 ? "Here" : mins >= 1 ? `${meters} m ${dir} · ~${mins}m` : `${meters} m ${dir}`;
+    return { pos, label: preview.label, detail };
+  }, [preview, p.pos, runtime]);
+  const promptHints = useMemo(
+    () => (active ? narratorPrompts(runtime.engine, weather.condition) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [active, runtime, obs.manifest.seed, p.pos.space, Math.round(p.pos.x / 6), Math.round(p.pos.y / 6), weather.condition, Math.floor(obs.clock / 3600)],
+  );
+  useEffect(() => {
+    if (!active || promptHints.length < 2 || command || narratorOpen || modal) return;
+    const id = window.setInterval(() => setPromptIdx((i) => (i + 1) % promptHints.length), 8500);
+    return () => window.clearInterval(id);
+  }, [active, promptHints.length, command, narratorOpen, modal]);
+  const activePrompt = promptHints.length ? promptHints[promptIdx % promptHints.length] : undefined;
   return (
     <div className={`app ${!sidebar ? "sidebar-hidden" : ""}`}
+      data-alt-ui={altUi ? "true" : undefined}
       data-world-input-blocked={touchBlocked || undefined}
       data-phone-overlay={phone && (sheetOpen ? "sheet" : restOpen ? "rest" : narratorOpen ? "narrator" : undefined)}>
       {!phone && <SkyScene className="topbar-sky" weather={weather} lighting={lighting} />}
@@ -1836,7 +1888,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                 aria-label="Open regional map"
                 onClick={() => setModal("map")}
               >
-                {areaMap ? <AreaMap map={areaMap} /> : <Minimap runtime={runtime} regional={mapRegion} route={guide?.pos.space === "outside" ? guide.pos : undefined} highlight={preview && { pos: preview.pos.space === "outside" ? preview.pos : runtime.engine.world.place(preview.pos.space)?.entrance ?? preview.pos, label: preview.label }} />}
+                {areaMap ? <AreaMap map={areaMap} /> : <Minimap runtime={runtime} regional={mapRegion} route={guide?.pos.space === "outside" ? guide.pos : undefined} highlight={minimapHighlight} />}
                 <span className="minimap-expand" aria-hidden="true"><Maximize2 size={12} /> Map</span>
               </button>
             )}
@@ -1957,6 +2009,8 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
             asked={narratorAsked}
             error={narratorError}
             last={runtime.engine.state.narration?.at(-1)}
+            suggestions={promptHints.slice(0, 3)}
+            onPick={(text) => { void say(text); }}
             onClose={() => setNarratorOpen(false)}
             onLog={() => setModal("narration")}
           />
@@ -2176,8 +2230,13 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                 onFocus={() => { setRestOpen(false); setNarratorOpen(true); }}
                 onKeyDown={(e) => {
                   if (e.key === "Escape") setNarratorOpen(false);
+                  if (e.key === "Tab" && !command && activePrompt) {
+                    e.preventDefault();
+                    setCommand(activePrompt);
+                  }
                 }}
-                placeholder="What do you want to do?"
+                placeholder={activePrompt ? `${activePrompt}…` : "What do you want to do?"}
+                title={activePrompt ? `Press Tab to fill: "${activePrompt}"` : undefined}
               />
               <button aria-label="Tell the narrator" disabled={narratorBusy}>
                 <ArrowRight size={19} />
@@ -2255,6 +2314,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
               aria-label={`Open ${p.name}'s profile`}
               onClick={() => openCharacter(p.id)}
             >
+              <span className="character-cue" aria-hidden="true">Profile ↗</span>
               <div className={eminent ? "portrait eminent" : "portrait"} title={eminent ? "Of the elite" : undefined}>
                 <CharacterSprite
                   appearance={runtime.appearanceFor(p)}
@@ -2349,8 +2409,9 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
               aria-label="Open regional map"
               onClick={() => setModal("map")}
             >
-              {!phone && active && (areaMap ? <AreaMap map={areaMap} /> : <Minimap runtime={runtime} regional={mapRegion} route={guide?.pos.space === "outside" ? guide.pos : undefined} highlight={preview && { pos: preview.pos.space === "outside" ? preview.pos : runtime.engine.world.place(preview.pos.space)?.entrance ?? preview.pos, label: preview.label }} />)}
+              {!phone && active && (areaMap ? <AreaMap map={areaMap} /> : <Minimap runtime={runtime} regional={mapRegion} route={guide?.pos.space === "outside" ? guide.pos : undefined} highlight={minimapHighlight} />)}
               <span className="north">N ↑</span>
+              {!minimapHighlight && <span className="map-open-cue" aria-hidden="true">Open map ↗</span>}
               <span className="map-scale" style={areaMap ? { display: "none" } : undefined}>
                 <i />
                 {mapRegion
@@ -3283,6 +3344,22 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                   className="settings-tools"
                 >
                   <p>Inspect artwork and content in the development labs.</p>
+                  <label className="settings-row">
+                    <span>Alternative UI (decluttered layout)</span>
+                    <input
+                      type="checkbox"
+                      checked={altUi}
+                      onChange={(e) => {
+                        const next = e.target.checked;
+                        setAltUi(next);
+                        try {
+                          localStorage.setItem("uhs.altUi", next ? "1" : "0");
+                        } catch {
+                          /* A private window keeps it for the session. */
+                        }
+                      }}
+                    />
+                  </label>
                   <label className="settings-row">
                     <span>Become a horse</span>
                     <input

@@ -378,6 +378,8 @@ export type Signal = { serial: number } & (
   | { kind: "injured"; id: string; grade: number }
   /** A pest has taken the crop off a cell. */
   | { kind: "eaten"; at: Point; species: string }
+  /** Water thrown onto a fire (from an NPC firefighter or player pail). */
+  | { kind: "splash"; at: Point; from?: Point; steam?: boolean }
 );
 /** Distributive, so each variant keeps its own fields. */
 export type SignalInput = Signal extends infer E

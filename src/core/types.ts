@@ -219,8 +219,12 @@ export type CharacterOrigin = {
 export type Fire = {
   x: number;
   y: number;
+  /** Space the fire burns in; `"outside"` when omitted. */
+  space?: string;
   /** A building alight; a cell of vegetation when absent. */
   place?: string;
+  /** A specific prop/object alight. */
+  object?: string;
   until: number;
 };
 export type Actor = {
@@ -481,6 +485,10 @@ export type WorldObject = {
   channel?: number;
   /** When the player last made up this oven or stove's fire. */
   fired?: number;
+  /** Clock when a lit torch or burning brand left on the ground goes out. */
+  lit?: number;
+  /** Scorched or charred by fire. */
+  charred?: boolean;
   depleted?: boolean;
   claim?: string;
   /** Seasons when this object stands on the map. */

@@ -3,7 +3,8 @@ import { pathArt } from "../src/world/v3/path-art";
 import { streetMaterial } from "../src/content/settlements/streets";
 import { rasterHabitatTile } from "../src/render/habitat-raster";
 import { rasterStreetTile } from "../src/render/street-raster";
-import { carriagewayPixel } from "../src/render/carriageway";
+import { carriagewayPixel, gutterPixel } from "../src/render/carriageway";
+import { SHADOW, SHADOW_CONTACT, SHADOW_CONTACT_HEX, SHADOW_HEX } from "../src/render/shadow-style";
 import { roadMarkings } from "../src/content/settlements/streets/markings";
 import type { WorldSetting } from "../src/content/geography/types";
 import type { TopographySample } from "../src/core/topography";
@@ -269,4 +270,22 @@ it("carries cart wear and drain slots over the same wharf stones across chunk or
     expect(tile).toEqual(rasterStreetTile(yard,x+16,-16,-16,16).pixels);
     expect(tile).not.toEqual(rasterStreetTile(base,x,0,0,0).pixels);
   }
+});
+
+it("places gutter storm grates clear of the kerb foot and keeps shadow hexes in sync", () => {
+  expect(SHADOW_HEX).toBe((SHADOW[0] << 16) | (SHADOW[1] << 8) | SHADOW[2]);
+  expect(SHADOW_CONTACT_HEX).toBe((SHADOW_CONTACT[0] << 16) | (SHADOW_CONTACT[1] << 8) | SHADOW_CONTACT[2]);
+  const base = [74, 77, 84];
+  let foundGrate = false;
+  for (let bay = 0; bay < 64 && !foundGrate; bay++) {
+    const v = bay * 32 + 5;
+    const slot = gutterPixel(base, 9, v, 0, "concrete", true, true, 8);
+    if (slot && slot[0] === 22 && slot[1] === 24 && slot[2] === 34) {
+      foundGrate = true;
+      // Grate sits strictly at/past the kerb foot (d = 8..12) and never in the adjacent odd 16px tile.
+      expect(gutterPixel(base, 7, v, 0, "concrete", true, true, 8)).not.toEqual([22, 24, 34]);
+      expect(gutterPixel(base, 9, v + 16, 0, "concrete", true, true, 8)).not.toEqual([22, 24, 34]);
+    }
+  }
+  expect(foundGrate).toBe(true);
 });

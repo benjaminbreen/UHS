@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { gameAudio } from "../audio/director";
+import { work as workSound } from "../audio/sfx";
 import type { Actor } from "../core/types";
 import type { CueKind, Signal } from "../core/combat";
 import { facingFromStep } from "../core/facing";
@@ -172,6 +173,7 @@ export class CueEffects {
         this.view.knocked(s.who, s.self, s.seconds * 1000);
       }
       else if (s.kind === "say") this.say(s.who, s.text);
+      else if (s.kind === "splash") this.splash(s.at, s.from, s.steam ?? true);
     }
   }
 
@@ -231,6 +233,51 @@ export class CueEffects {
       },
       onComplete: () => g.destroy(),
     });
+  }
+
+  /** A pailful of water thrown onto flames: blue-white droplets arcing into
+   * the fire, then white steam rising off the wet embers. */
+  private splash(at: { x: number; y: number }, from?: { x: number; y: number }, steam = true) {
+    const tx = at.x * 16 + 8, ty = at.y * 16 + 8;
+    const fx = from ? from.x * 16 + 8 : tx, fy = from ? from.y * 16 + 2 : ty - 10;
+    void gameAudio()?.sound(workSound("douse"), "fire-douse");
+    const drops = [0x9bd8ff, 0xc8eeff, 0x66b2e8, 0xe8f6ff];
+    for (let k = 0; k < 10; k++) {
+      const r = this.scene.add.rectangle(fx, fy - 4, 2, 2, drops[k % drops.length]).setDepth(ty + 4900);
+      const sx = (Math.random() - 0.5) * 14, sy = (Math.random() - 0.5) * 10;
+      const t = { v: 0 };
+      const arc = 6 + Math.random() * 10;
+      this.scene.tweens.add({
+        targets: t,
+        v: 1,
+        delay: k * 14,
+        duration: 210 + Math.random() * 120,
+        onUpdate: () => {
+          const x = fx + (tx + sx - fx) * t.v;
+          const y = fy + (ty + sy - fy) * t.v - Math.sin(Math.PI * t.v) * arc;
+          r.setPosition(x, y).setAlpha(1 - t.v * 0.45);
+        },
+        onComplete: () => r.destroy(),
+      });
+    }
+    if (!steam) return;
+    for (let k = 0; k < 7; k++) {
+      const w = 3 + (k % 3);
+      const puff = this.scene.add
+        .rectangle(tx + (Math.random() - 0.5) * 12, ty + (Math.random() - 0.5) * 6, w, w, k % 2 ? 0xf2f4f8 : 0xd8dfe8, 0.85)
+        .setDepth(ty + 4905);
+      this.scene.tweens.add({
+        targets: puff,
+        x: puff.x + (Math.random() - 0.5) * 10,
+        y: puff.y - 14 - Math.random() * 14,
+        scaleX: 1.8,
+        scaleY: 1.8,
+        alpha: 0,
+        delay: 90 + k * 35,
+        duration: 480 + Math.random() * 240,
+        onComplete: () => puff.destroy(),
+      });
+    }
   }
 
   /** A reaction the scene asks for itself: someone watching the player land

@@ -360,7 +360,7 @@ export class CombatEffects {
       if (e.serial <= this.seen) continue;
       this.seen = e.serial;
       // How people took things is `CueEffects`' business.
-      if (e.kind === "cue" || e.kind === "bump" || e.kind === "knocked" || e.kind === "say" || e.kind === "lightning" || e.kind === "injured") continue;
+      if (e.kind === "cue" || e.kind === "bump" || e.kind === "knocked" || e.kind === "say" || e.kind === "lightning" || e.kind === "injured" || e.kind === "splash") continue;
       if (e.kind === "eaten") {
         // Torn leaf and husk where the crop went.
         const at = this.cell(e.at);

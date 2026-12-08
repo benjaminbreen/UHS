@@ -449,6 +449,8 @@ it("empties a burning house, and a household burnt out of it lives there no more
     { id: "h", members: [inside.id], residence: place.id, home: { x: 3, y: 3, space: place.id }, storeId: "s" },
   ];
   inside.householdId = "h";
+  // No nearby water or brigade here: test what happens when a house burns right out.
+  engine.state.objects = [];
   engine.ignite(place.x, place.y);
   expect(inside.pos.space).toBe("outside");
   expect(engine.validate({ type: "interact", target: place.id, action: "enter" })).toBe("It is on fire.");
@@ -675,4 +677,255 @@ it("gathers a fallen log from the woodland floor into firewood", () => {
   expect(runtime.command(verb!.command!)?.status).toBe("completed");
   expect(engine.state.player.inventory.wood).toBeGreaterThanOrEqual(2);
   expect(engine.world.decoration(1, 0)).toBeUndefined();
+});
+
+it("lights flammable props at any flame, keeps dropped torches burning, and throws flaming torches that ignite or quench", () => {
+  const engine = createSession("roman", "fire-physics");
+  ground(engine);
+  const p = engine.state.player;
+  // Light a wooden broom at an outdoor fire, then drop it still burning.
+  holding(engine, "room-broom");
+  engine.state.objects.push({
+    id: "hearth",
+    name: "Camp fire",
+    kind: "fire",
+    prop: "hearth",
+    pos: { x: 0, y: 1, space: "outside" },
+    sprite: "study-prop-hearth-0",
+    inventory: {},
+  });
+  const lightCmd = { type: "interact" as const, target: "hearth", action: "light" as const };
+  expect(engine.validate(lightCmd)).toBeUndefined();
+  engine.execute(lightCmd);
+  const broom = engine.state.objects.find((o) => o.id === p.held)!;
+  expect(broom.lit).toBeGreaterThan(engine.state.clock);
+  expect(engine.holdingFlame()).toBe(true);
+
+  // Use the blazing broom to light a hay rick on fire.
+  engine.state.objects.push({
+    id: "hay",
+    name: "Hay rick",
+    kind: "container",
+    prop: "hayRick",
+    pos: { x: 1, y: 0, space: "outside" },
+    sprite: "study-prop-hay-rick-0",
+    inventory: {},
+  });
+  const burnHay = { type: "interact" as const, target: "tile:1,0", action: "burn" as const };
+  expect(engine.validate(burnHay)).toBeUndefined();
+  engine.execute(burnHay);
+  expect(engine.state.fires?.some((f) => f.object === "hay")).toBe(true);
+
+  // Drop a lit torch: stays lit on the ground and resumes burning when picked up.
+  p.held = undefined;
+  delete broom.carriedBy;
+  p.inventory.torch = 1;
+  p.heldItem = "torch";
+  p.torchOut = engine.state.clock + 1200;
+  engine.execute({ type: "drop" });
+  const dropped = engine.state.objects.find((o) => o.item === "torch")!;
+  expect(dropped.lit).toBeGreaterThan(engine.state.clock);
+  expect(p.torchOut).toBeUndefined();
+  engine.execute({ type: "interact", target: dropped.id, action: "pickup" });
+  expect(p.heldItem).toBe("torch");
+  expect(p.torchOut).toBeGreaterThan(engine.state.clock);
+
+  // Throw the lit torch into a crate: trails fire and ignites the crate on impact.
+  engine.state.objects.push({
+    id: "crate-far",
+    name: "Crate",
+    kind: "container",
+    prop: "crate",
+    pos: { x: 0, y: -3, space: "outside" },
+    sprite: "study-prop-crate-0",
+    inventory: {},
+  });
+  engine.execute({ type: "throw", dx: 0, dy: -1, reach: 3 });
+  expect(engine.lastThrow?.lit).toBe(true);
+  expect(engine.lastThrow?.quenched).toBeUndefined();
+  expect(engine.state.fires?.some((f) => f.object === "crate-far")).toBe(true);
+  expect(snapshotSchema.safeParse(engine.snapshot()).success).toBe(true);
+});
+
+it("quenches a thrown torch in water and douses fires with a thrown full pail", () => {
+  const engine = createSession("roman", "fire-water-physics");
+  ground(engine);
+  const baseTerrain = engine.world.terrain;
+  engine.world.terrain = (x, y) => (x === 3 && y === 0 ? "water" : baseTerrain(x, y));
+  const p = engine.state.player;
+  p.inventory.torch = 1;
+  p.heldItem = "torch";
+  p.torchOut = engine.state.clock + 1200;
+  engine.execute({ type: "throw", dx: 1, dy: 0, reach: 3 });
+  expect(engine.lastThrow?.lit).toBe(true);
+  expect(engine.lastThrow?.quenched).toBe(true);
+  expect(engine.state.objects.some((o) => o.item === "torch" && o.lit)).toBe(false);
+
+  // Throwing a full bucket onto a burning crate douses it.
+  holding(engine, "bucket");
+  const pail = engine.state.objects.find((o) => o.id === p.held)!;
+  pail.inventory.water = 1;
+  engine.state.objects.push({
+    id: "crate-fire",
+    name: "Crate",
+    kind: "container",
+    prop: "crate",
+    pos: { x: 2, y: 0, space: "outside" },
+    sprite: "study-prop-crate-0",
+    inventory: {},
+  });
+  engine.ignite(2, 0, "outside");
+  expect(engine.state.fires?.some((f) => f.object === "crate-fire")).toBe(true);
+  engine.execute({ type: "throw", dx: 1, dy: 0, reach: 2 });
+  expect(pail.inventory.water).toBeUndefined();
+  expect(engine.state.fires?.some((f) => f.object === "crate-fire")).toBe(false);
+  expect(engine.state.objects.find((o) => o.id === "crate-fire")?.charred).toBe(true);
+});
+
+it("supports lighting sticks off indoor hearths, kindling cold hearths, and burning indoor furniture", () => {
+  const engine = createSession("roman", "indoor-fire-physics");
+  const place = engine.world.places[0];
+  const p = engine.state.player;
+  p.pos = { x: 3, y: 3, space: place.id };
+  p.direction = 1;
+  p.inventory.stick = 1;
+  p.heldItem = "stick";
+  engine.state.objects = [
+    {
+      id: "in-hearth",
+      name: "Hearth",
+      kind: "fire",
+      prop: "room-hearth",
+      open: true,
+      pos: { x: 3, y: 2, space: place.id },
+      sprite: "fire",
+      inventory: {},
+    },
+    {
+      id: "in-lamp",
+      name: "Lamp",
+      kind: "container",
+      prop: "room-lamp",
+      open: false,
+      pos: { x: 4, y: 3, space: place.id },
+      sprite: "fire",
+      inventory: {},
+    },
+    {
+      id: "in-bed",
+      name: "Bed",
+      kind: "bed",
+      prop: "room-bed",
+      pos: { x: 2, y: 3, space: place.id },
+      sprite: "bed",
+      inventory: {},
+    },
+  ];
+  // Light stick off the lit indoor hearth.
+  engine.execute({ type: "interact", target: "in-hearth", action: "light" });
+  expect(p.heldItem).toBe("torch");
+  // Touch flame to the unlit lamp -> kindles it!
+  engine.execute({ type: "interact", target: "tile:4,3", action: "burn" });
+  expect(engine.state.objects.find((o) => o.id === "in-lamp")?.open).toBe(true);
+  // Set the indoor bed alight -> alarms residents & starts an indoor Fire.
+  const resident = engine.state.actors[0];
+  resident.pos = { x: 3, y: 4, space: place.id };
+  engine.execute({ type: "interact", target: "tile:2,3", action: "burn" });
+  expect(engine.state.fires?.some((f) => f.object === "in-bed" && f.space === place.id)).toBe(true);
+  expect(resident.pos.space).toBe("outside");
+  expect(snapshotSchema.safeParse(engine.snapshot()).success).toBe(true);
+});
+
+it("forms a live NPC bucket brigade that hauls water from a well, splashes flames, and puts out a fire", () => {
+  const engine = createSession("roman", "bucket-brigade");
+  const helpers = engine.state.actors.filter((a) => a.kind === "human").slice(0, 3);
+  ground(engine);
+  engine.state.actors = helpers;
+  for (const [i, a] of helpers.entries()) {
+    Object.assign(a, { age: 25, health: 100, dead: undefined, terror: undefined, post: undefined, watch: undefined, guard: undefined, offRoutine: false, activity: "Idle" });
+    a.pos = { x: 4 + i, y: 1, space: "outside" };
+    a.heldItem = undefined;
+  }
+  engine.state.objects = [
+    {
+      id: "brigade-well",
+      name: "Communal well",
+      kind: "well",
+      prop: "well",
+      pos: { x: 8, y: 0, space: "outside" },
+      sprite: "study-prop-well-0",
+      inventory: {},
+    },
+    {
+      id: "brigade-crate",
+      name: "Crate",
+      kind: "container",
+      prop: "crate",
+      pos: { x: 2, y: 0, space: "outside" },
+      sprite: "study-propb-crate-0",
+      inventory: {},
+    },
+  ];
+  engine.ignite(2, 0, "outside");
+  expect(engine.state.fires?.some((f) => f.object === "brigade-crate")).toBe(true);
+
+  engine.advance(6);
+  expect(helpers.some((a) => a.heldItem?.startsWith("prop:"))).toBe(true);
+  expect(helpers.some((a) => /water/i.test(a.activity))).toBe(true);
+  expect(engine.signals.some((s) => s.kind === "say" && /Fire!/.test(s.text))).toBe(true);
+
+  // Let the brigade run to the well and back to douse the crate before it burns out on its own (420s).
+  let splashed = false;
+  for (let t = 0; t < 20 && engine.state.fires?.length; t++) {
+    engine.advance(6);
+    if (engine.signals.some((s) => s.kind === "splash")) splashed = true;
+  }
+  expect(splashed).toBe(true);
+  expect(engine.state.fires).toHaveLength(0);
+  expect(engine.state.objects.find((o) => o.id === "brigade-crate")?.charred).toBe(true);
+  // Once the fire is out, recruited volunteers immediately release back to their normal routines.
+  expect(helpers.every((a) => !/Running for water|Carrying water|Drawing water/.test(a.activity))).toBe(true);
+  expect(helpers.slice(0, 2).every((a) => !a.offRoutine)).toBe(true);
+});
+
+it("raises an arson alarm with witnesses and files an urgent complaint, while helping douse earns regard", () => {
+  const engine = createSession("roman", "arson-and-hero");
+  const place = engine.world.places[0];
+  const p = engine.state.player;
+  p.pos = { x: place.x - 1, y: place.y, space: "outside" };
+  p.inventory.torch = 1;
+  p.heldItem = "torch";
+  p.torchOut = engine.state.clock + 1800;
+
+  const [witness, watchman, bystander] = engine.state.actors.filter((a) => a.kind === "human");
+  witness.pos = { x: place.x - 2, y: place.y + 1, space: "outside" };
+  witness.trust = 0;
+  witness.memories = [];
+  watchman.pos = { x: place.x - 3, y: place.y + 1, space: "outside" };
+  watchman.guard = { ward: place.id };
+  watchman.memories = [];
+  // Keep bystander far away so they don't witness the arson.
+  bystander.pos = { x: place.x + 40, y: place.y + 40, space: "outside" };
+  bystander.trust = 0;
+  bystander.memories = [];
+
+  // Deliberately burn the building in front of witnesses.
+  const burn = { type: "interact" as const, target: `tile:${place.x},${place.y}`, action: "burn" as const };
+  expect(engine.validate(burn)).toBeUndefined();
+  engine.execute(burn);
+  expect(witness.trust).toBeLessThan(0);
+  expect(witness.memories.some((m) => m.startsWith("Saw player set fire"))).toBe(true);
+  expect(engine.state.complaints?.some((c) => c.seen && c.story.act === "set fire to")).toBe(true);
+  expect(engine.signals.some((s) => s.kind === "say" && /Arson/i.test(s.text))).toBe(true);
+
+  // Move the uninvolved bystander nearby and have the player help douse the fire with a full pail.
+  bystander.pos = { x: place.x - 2, y: place.y, space: "outside" };
+  p.pos = { x: place.x - 1, y: place.y, space: "outside" };
+  delete p.heldItem;
+  delete p.torchOut;
+  holding(engine, "bucket");
+  engine.state.objects.find((o) => o.id === p.held)!.inventory.water = 1;
+  engine.execute({ type: "interact", target: `tile:${place.x},${place.y}`, action: "douse" });
+  expect(bystander.trust).toBeGreaterThan(0);
+  expect(engine.signals.some((s) => s.kind === "splash")).toBe(true);
 });

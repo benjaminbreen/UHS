@@ -601,6 +601,8 @@ const object = z.object({
   owner: z.string().optional(),
   open: z.boolean().optional(),
   fired: z.number().optional(),
+  lit: z.number().optional(),
+  charred: z.boolean().optional(),
   depleted: z.boolean().optional(),
   claim: z.string().optional(),
   seasons: z.array(z.string()).optional(),
@@ -1260,7 +1262,18 @@ export const snapshotSchema = z.object({
     .optional(),
   tilesRevision: z.number().int().nonnegative().optional(),
   fires: z
-    .array(z.object({ x: z.number().int(), y: z.number().int(), place: z.string().max(100).optional(), until: z.number() }).strict())
+    .array(
+      z
+        .object({
+          x: z.number().int(),
+          y: z.number().int(),
+          space: z.string().max(100).optional(),
+          place: z.string().max(100).optional(),
+          object: z.string().max(120).optional(),
+          until: z.number(),
+        })
+        .strict(),
+    )
     .max(400)
     .optional(),
   places: z

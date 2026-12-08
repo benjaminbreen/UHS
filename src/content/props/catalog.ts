@@ -76,7 +76,7 @@ export type PropDef = {
   seats?: "log" | "stone" | "mat";
   /** It can be sat on, by this many. */
   seat?: number;
-  /** It would burn, and as what. Nothing lights props yet; this is for whatever does. */
+  /** It would burn, and as what. Read by the fire system (`core/fire.ts`). */
   burns?: "cloth" | "wood" | "thatch" | "paper" | "oil" | "leaf";
   /** Something to do at it beyond handling it: read it, listen, drink from it. */
   act?: PropAct;
@@ -275,6 +275,7 @@ export const propDefs: Record<string, PropDef> = {
     family: "sack",
     portable: true,
     container: true,
+    burns: "cloth",
   },
   shellMidden: {
     solid: false,
@@ -311,6 +312,7 @@ export const propDefs: Record<string, PropDef> = {
     family: "hay-rick",
     span: [1, 0],
     container: true,
+    burns: "thatch",
     visualClearance: [1, 1, 3, 0],
   },
   dovecote: {
@@ -331,6 +333,7 @@ export const propDefs: Record<string, PropDef> = {
     name: "Grain sacks",
     family: "grain-sacks",
     container: true,
+    burns: "cloth",
     contents: { grain: 2 },
   },
   flowerTub: {
@@ -495,6 +498,7 @@ export const propDefs: Record<string, PropDef> = {
     solid: true,
     name: "Drying rack",
     family: "drying-rack",
+    burns: "wood",
     visualClearance: [2, 2, 3, 0],
     container: true,
     variants: 4,
@@ -556,12 +560,14 @@ export const propDefs: Record<string, PropDef> = {
     solid: true,
     name: "Upright loom",
     family: "loom",
+    burns: "wood",
   },
   bench: {
     shove: { as: "free", mass: 1.2 },
     solid: true,
     name: "Bench",
     family: "bench",
+    burns: "wood",
   },
   stool: {
     topples: true,
@@ -570,6 +576,7 @@ export const propDefs: Record<string, PropDef> = {
     name: "Stool",
     family: "stool",
     portable: true,
+    burns: "wood",
     tips: true,
   },
   privyShed: {
@@ -578,6 +585,7 @@ export const propDefs: Record<string, PropDef> = {
     family: "privy-shed",
     where: "privy",
     door: true,
+    burns: "wood",
   },
   privyScreen: {
     solid: true,
@@ -1159,6 +1167,7 @@ export const propDefs: Record<string, PropDef> = {
     solid: true,
     name: "Firewood stack",
     family: "woodpile",
+    burns: "wood",
     visualClearance: [1, 1, 2, 0],
     container: true,
     contents: { wood: 3 },
@@ -1310,6 +1319,7 @@ export const propDefs: Record<string, PropDef> = {
     solid: true,
     name: "Washing line",
     family: "washing-line",
+    burns: "cloth",
     variants: 6,
   },
   plastic: {
@@ -1355,12 +1365,14 @@ export const propDefs: Record<string, PropDef> = {
     family: "stick",
     portable: true,
     strike: true,
+    burns: "wood",
     variants: 1,
   },
   stick: {
     solid: false,
     name: "Stout stick",
     family: "stick",
+    burns: "wood",
     portable: true,
     strike: true,
     variants: 1,

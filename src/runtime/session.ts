@@ -79,6 +79,7 @@ import { heldObject, nearbyProp } from "../core/props";
 import { withProps } from "../content/props/place";
 import { amountIn } from "../content/economy/money";
 import { propDefs } from "../content/props/catalog";
+import { isFlameSource } from "../core/fire";
 import { Engine, nearestCell } from "../core/engine";
 import { doorApproach } from "../core/doors";
 import { caveMouthsNear } from "../core/cave";
@@ -93,6 +94,7 @@ import {
 export type Verb = {
   kind:
     | "talk"
+    | "wave"
     | "pickup"
     | "strike"
     | "shoot"
@@ -1739,6 +1741,34 @@ export class Runtime {
       )
       .sort((a, b) => distance(a.pos, p.pos) - distance(b.pos, p.pos))[0];
   }
+  /** Nearest visible human in waving range (across the street, not right in
+   * front of you where Talk applies), preferring someone roughly ahead. */
+  waveTarget() {
+    const s = this.engine.state, p = s.player;
+    const f = [
+      [0, -1],
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+    ][p.direction];
+    return s.actors
+      .filter(
+        (a) =>
+          a.kind === "human" &&
+          !a.dead &&
+          !a.terror &&
+          a.pos.space === p.pos.space &&
+          distance(a.pos, p.pos) > 1.6 &&
+          distance(a.pos, p.pos) <= 10 &&
+          this.engine.visible(a.pos),
+      )
+      .sort((a, b) => {
+        const da = distance(a.pos, p.pos), db = distance(b.pos, p.pos);
+        const fa = ((a.pos.x - p.pos.x) * f[0] + (a.pos.y - p.pos.y) * f[1]) / da;
+        const fb = ((b.pos.x - p.pos.x) * f[0] + (b.pos.y - p.pos.y) * f[1]) / db;
+        return (da - fa * 2.5) - (db - fb * 2.5);
+      })[0];
+  }
   /** Two prop scans over everything the player can see. The UI asks on every
    * React render, which is every step; the answer only changes when the view
    * does. */
@@ -2180,10 +2210,14 @@ export class Runtime {
       target: Engine.tileTarget(facing.x, facing.y),
       action: "burn" as const,
     };
-    const light = this.engine.state.objects
-      .filter((o) => o.kind === "fire")
-      .map((o) => ({ type: "interact" as const, target: o.id, action: "light" as const }))
-      .find((command) => !this.engine.validate(command));
+    const light = [
+      ...this.engine.state.objects
+        .filter((o) => o.pos.space === p.pos.space && isFlameSource(o, this.engine.state.clock))
+        .map((o) => ({ type: "interact" as const, target: o.id, action: "light" as const })),
+      ...(this.engine.state.fires ?? [])
+        .filter((f) => (f.space ?? "outside") === p.pos.space)
+        .map((f) => ({ type: "interact" as const, target: Engine.tileTarget(f.x, f.y), action: "light" as const })),
+    ].find((command) => !this.engine.validate(command));
     const douse = { ...burn, action: "douse" as const };
     const fill = [
       { type: "interact" as const, target: Engine.tileTarget(facing.x, facing.y), action: "fill" as const },
@@ -2195,7 +2229,7 @@ export class Runtime {
       primary = { kind: "strike", label: "Douse the fire", command: douse };
     else if (hive)
       primary = { kind: "pickup", label: "Take the honeycomb", command: { type: "interact", target: hive, action: "rob" } };
-    else if (p.heldItem === "torch" && !this.engine.validate(burn))
+    else if (this.engine.holdingFlame() && !this.engine.validate(burn))
       primary = { kind: "strike", label: "Set it alight", command: burn };
     else if (item?.id === "bow")
       primary = { kind: "shoot", label: (p.inventory.arrow ?? 0) > 0 ? "Draw bow" : "No arrows" };
@@ -2284,8 +2318,15 @@ export class Runtime {
         label: use.label,
         command: { type: "interact", target: use.id, action: "use-prop" },
       };
-    // Empty hands swing first; lifting and climbing go to E.
-    else primary = { kind: "strike", label: "Take a swing" };
+    else if (fighting) primary = { kind: "strike", label: "Take a swing" };
+    else {
+      const waver = this.waveTarget();
+      primary = {
+        kind: "wave",
+        label: waver ? `Wave to ${waver.name.split(" ")[0]}` : "Wave",
+        actor: waver?.id,
+      };
+    }
     const ahead = this.engine.facingCell();
     const pickup: Verb | undefined =
       !held && !item && (c.primary?.action === "pickup" || c.primary?.action === "gather")
@@ -2318,9 +2359,13 @@ export class Runtime {
     else if (ship)
       alternate = { kind: "climb", label: ship.label, command: { type: "interact", target: ship.target, action: "ship" } };
     else if (worship) alternate = {kind:"use",label:worship.label,command:worship.command};
-    else if (light)
-      alternate = { kind: "look", label: "Light the stick in the fire", command: light };
     else if (fill) alternate = { kind: "look", label: "Fill the pail", command: fill };
+    else if (light)
+      alternate = {
+        kind: "look",
+        label: held && !/stick|branch/.test(held.prop ?? "") ? `Light ${held.name.toLowerCase()} in the fire` : "Light the stick in the fire",
+        command: light,
+      };
     else if (c.secondary?.action === "cook")
       alternate = {
         kind: "look",
@@ -2421,6 +2466,16 @@ export class Runtime {
       return verb;
     }
     if (verb.kind === "talk" || verb.kind === "lift") return verb;
+    if (verb.kind === "wave") {
+      this.engine.wave(verb.actor);
+      this.characterAction = {
+        serial: ++this.characterSerial,
+        pose: "wave",
+        at: performance.now(),
+      };
+      this.emit();
+      return verb;
+    }
     if (verb.kind === "guard") {
       this.engine.guard();
       this.emit();

@@ -330,11 +330,15 @@ export function WeatherPanel({
   weather,
   lighting,
   period,
+  clock,
+  day,
   bare,
 }: {
   weather: Weather;
   lighting: LightingId;
   period: string;
+  clock?: string;
+  day?: number;
   /** Labels in a row; the sky fills the whole header behind them. */
   bare?: boolean;
 }) {
@@ -356,10 +360,12 @@ export function WeatherPanel({
   };
   const temp =
     unit === "C" ? `${weather.tempC}°C` : `${toFahrenheit(weather.tempC)}°F`;
+  const summary = [day ? `Day ${day}` : undefined, clock, period, weather.label, temp].filter(Boolean).join(" · ");
   return (
     <div
       className="sky"
       data-lighting={lighting}
+      title={summary}
       style={bare ? undefined : { background: skyGradient(weather, lighting) }}
     >
       {bare ? (
@@ -369,16 +375,22 @@ export function WeatherPanel({
       ) : (
         <Scene weather={weather} lighting={lighting} />
       )}
-      <span className="sky-period">{period}</span>
-      <span className="sky-condition">{weather.label}</span>
-      <button
-        className="sky-temp"
-        onClick={toggle}
-        title={`Show in °${unit === "C" ? "F" : "C"}`}
-        aria-label={`Temperature ${temp}. Click to switch units.`}
-      >
-        {temp}
-      </button>
+      <span className="sky-now">
+        {clock && <span className="sky-clock">{clock}</span>}
+        <button
+          key={unit}
+          className="sky-temp"
+          onClick={toggle}
+          title={`Show in °${unit === "C" ? "F" : "C"}`}
+          aria-label={`Temperature ${temp}. Click to switch units.`}
+        >
+          {temp}
+        </button>
+      </span>
+      <span className="sky-meta">
+        <span className="sky-period">{period}</span>
+        <span className="sky-condition">{weather.label}</span>
+      </span>
     </div>
   );
 }

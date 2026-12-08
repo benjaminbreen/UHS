@@ -1,5 +1,5 @@
 import { lightingPreset, type LightingId } from "../lighting";
-import { SHADOW } from "../shadow-style";
+import { SHADOW, SHADOW_CONTACT } from "../shadow-style";
 /** The cast anchors at the feet and runs one way. Its length is the body's
  * height times the preset's vector; this trims that to the reach the presets
  * were tuned against, when the silhouette also straddled the feet. */
@@ -15,15 +15,17 @@ export function characterShadow(source: HTMLCanvasElement, phase: LightingId, fe
   const pixels = source.getContext("2d")!.getImageData(0, 0, 80, 80).data;
   const light = lightingPreset(phase),
     [vx, vy] = light.cast;
-  const mark = (x: number, y: number, alpha: number) => {
+  const wide = Math.abs(vx) > 0.65 ? 1 : 0;
+  const mark = (x: number, y: number, alpha: number, rgb: readonly [number, number, number] = SHADOW) => {
     x = Math.round(x);
     y = Math.round(y);
     if (x < 0 || x >= 160 || y < 0 || y >= 96) return;
     const i = (y * 160 + x) * 4;
-    data.data[i] = SHADOW[0];
-    data.data[i + 1] = SHADOW[1];
-    data.data[i + 2] = SHADOW[2];
-    data.data[i + 3] = Math.max(data.data[i + 3], alpha);
+    if (alpha <= data.data[i + 3]) return;
+    data.data[i] = rgb[0];
+    data.data[i + 1] = rgb[1];
+    data.data[i + 2] = rgb[2];
+    data.data[i + 3] = alpha;
   };
   for (let y = 0; y < 80; y++)
     for (let x = 0; x < 80; x++) {
@@ -31,18 +33,14 @@ export function characterShadow(source: HTMLCanvasElement, phase: LightingId, fe
       if (light.opacity) {
         const px = 80 + (x - 40) + (feet - y) * vx * CAST;
         const py = 32 - (79 - feet) + (feet - y) * vy * CAST;
-        for (let dx = 0; dx < 2; dx++)
-          for (let dy = 0; dy < 2; dy++)
-            mark(px + dx, py + dy, Math.round(light.opacity * 255));
+        const a = Math.round(light.opacity * 255);
+        for (let dx = 0; dx <= wide; dx++) mark(px + dx, py, a);
       }
       if (y >= feet - 1 && y <= feet)
-        for (let dx = -2; dx <= 2; dx++) {
+        for (let dx = -1; dx <= 1; dx++) {
           const c = 32 - (79 - feet);
-          // Contact as dark as a baked prop's (alpha 83-91), not a blot.
-          mark(80 + x - 40 + dx, c - 1, 40);
-          mark(80 + x - 40 + dx, c, 92);
-          mark(80 + x - 40 + dx, c + 1, 72);
-          mark(80 + x - 40 + dx, c + 2, 40);
+          mark(80 + x - 40 + dx, c, 102, SHADOW_CONTACT);
+          mark(80 + x - 40 + dx, c + 1, 68, SHADOW);
         }
     }
   ctx.putImageData(data, 0, 0);
@@ -62,6 +60,7 @@ export function spriteShadow(
 ) {
   const light = lightingPreset(phase),
     [vx, vy] = light.cast;
+  const wide = Math.abs(vx) > 0.65 ? 1 : 0;
   const R = Math.ceil(w / 2 + h * Math.abs(vx) * CAST + 6),
     V = Math.ceil(w / 2 + h * Math.abs(vy) * CAST + 6);
   const W = R * 2,
@@ -71,15 +70,16 @@ export function spriteShadow(
     y0 = H,
     x1 = -1,
     y1 = -1;
-  const mark = (x: number, y: number, alpha: number) => {
+  const mark = (x: number, y: number, alpha: number, rgb: readonly [number, number, number] = SHADOW) => {
     x = Math.round(x);
     y = Math.round(y);
     if (x < 0 || x >= W || y < 0 || y >= H) return;
     const i = (y * W + x) * 4;
-    data[i] = SHADOW[0];
-    data[i + 1] = SHADOW[1];
-    data[i + 2] = SHADOW[2];
-    data[i + 3] = Math.max(data[i + 3], alpha);
+    if (alpha <= data[i + 3]) return;
+    data[i] = rgb[0];
+    data[i + 1] = rgb[1];
+    data[i + 2] = rgb[2];
+    data[i + 3] = alpha;
     if (x < x0) x0 = x;
     if (x > x1) x1 = x;
     if (y < y0) y0 = y;
@@ -91,15 +91,13 @@ export function spriteShadow(
       if (light.opacity) {
         const px = R + (x - w / 2) + (feet - y) * vx * CAST;
         const py = V + (feet - y) * vy * CAST;
-        for (let dx = 0; dx < 2; dx++)
-          for (let dy = 0; dy < 2; dy++)
-            mark(px + dx, py + dy, Math.round(light.opacity * 255));
+        const a = Math.round(light.opacity * 255);
+        for (let dx = 0; dx <= wide; dx++) mark(px + dx, py, a);
       }
       if (contact && y >= feet - 1)
         for (let dx = -1; dx <= 1; dx++) {
-          mark(R + x - w / 2 + dx, V - 1, 40);
-          mark(R + x - w / 2 + dx, V, 92);
-          mark(R + x - w / 2 + dx, V + 1, 60);
+          mark(R + x - w / 2 + dx, V, 102, SHADOW_CONTACT);
+          mark(R + x - w / 2 + dx, V + 1, 68, SHADOW);
         }
     }
   const canvas = document.createElement("canvas");

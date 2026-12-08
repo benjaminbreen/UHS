@@ -913,7 +913,7 @@ describe("animal riding", () => {
     expect(hitched.rt.command({ type: "interact", action: "mount-animal", target: "fauna:test-water-buffalo:0" })?.status).toBe("rejected");
   });
 
-  it("keeps cattle unrideable, keeps F as swing near mounts, and resolves default-form art stems", () => {
+  it("keeps cattle unrideable, keeps F peaceful near mounts, and resolves default-form art stems", () => {
     expect(isRideableSpecies("cattle")).toBe(false);
     const ox = withBeast("cattle", { owner: "player" });
     expect(ox.e.mountableNear()).toBeUndefined();
@@ -921,7 +921,7 @@ describe("animal riding", () => {
 
     const { rt } = withBeast("donkey", { owner: "player" });
     const verbs = rt.verbs();
-    expect(verbs.primary?.kind).toBe("strike");
+    expect(verbs.primary?.kind).toBe("wave");
     expect(verbs.alternate?.command?.action).toBe("mount-animal");
 
     expect(faunaArtStem("camel", "dromedary")).toBe("camel");
@@ -1007,9 +1007,9 @@ describe("animal riding", () => {
       inventory: {},
     });
 
-    // Near an ostler, F stays strike and E offers Hire a mount.
+    // Near an ostler, F offers Wave and E offers Hire a mount.
     const ostlerVerbs = rt.verbs();
-    expect(ostlerVerbs.primary?.kind).toBe("strike");
+    expect(ostlerVerbs.primary?.kind).toBe("wave");
     expect(ostlerVerbs.alternate?.command?.action).toBe("stable-service");
 
     // Hire a war horse from the ostler.

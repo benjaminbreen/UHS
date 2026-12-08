@@ -63,6 +63,9 @@ export class PixelRoom {
   private t = 0;
   private lights: Light[] = [];
   private fires: { x: number; y: number; w: number; h: number; lit: boolean }[] = [];
+  /** Dynamic lights and flames injected by the live scene (carried torches, burning furniture). */
+  extraLights: { x: number; y: number; c: number; rad: number; k: number; phase: number }[] = [];
+  extraFires: { x: number; y: number; w: number; h: number; lit: boolean }[] = [];
   private flames: { x: number; y: number }[] = [];
   private beams: { x0: number; x1: number; top: number; floor: number; len: number; skew: number; k: number; c: number; sill?: number; style?: number }[] = [];
   private mask = new Uint8Array(0);
@@ -4952,7 +4955,8 @@ export class PixelRoom {
     L.filter = "none";
     L.globalCompositeOperation = "lighter";
     const t = this.t;
-    for (const l of this.lights) {
+    const allLights = this.extraLights.length ? [...this.lights, ...this.extraLights] : this.lights;
+    for (const l of allLights) {
       const flick = l.phase < 0 ? 1 : 0.9 + 0.07 * Math.sin(t * 7 + l.phase) + 0.03 * Math.sin(t * 19 + l.phase * 2);
       const r = l.rad * 2.1 * flick, a = Math.min(1, l.k * 0.85);
       const g = L.createRadialGradient(l.x, l.y, 0, l.x, l.y, r);
@@ -5002,7 +5006,7 @@ export class PixelRoom {
       A.closePath();
       A.fill();
     }
-    for (const l of this.lights) {
+    for (const l of allLights) {
       if (l.phase < 0) continue;
       const r = l.rad * 0.45, g = A.createRadialGradient(l.x, l.y, 0, l.x, l.y, r);
       g.addColorStop(0, hex(l.c, 0.28 * (1 - day * 0.6)));
@@ -5246,7 +5250,8 @@ export class PixelRoom {
 
   private particles(beamMotes: boolean) {
     const t = this.t;
-    for (const f of this.fires) {
+    const allFires = this.extraFires.length ? [...this.fires, ...this.extraFires] : this.fires;
+    for (const f of allFires) {
       if (!f.lit) {
         for (let i = 0; i < f.w; i += 3) if (Math.sin(t * 2 + i) > 0.2) this.put(f.x + i, f.y + 1, 0xc0401c);
         continue;

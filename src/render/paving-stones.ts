@@ -122,10 +122,10 @@ export function sandBank(c: Color, dust: number, d: number, along: number, seed:
  * sealant that catches the light along one edge. */
 export function asphaltPixel(wx: number, wy: number): Color {
   const mottle = valueNoise(wx, wy, 11, 741) * 0.6 + valueNoise(wx, wy, 4, 742) * 0.4;
-  let c: Color = tint([56, 60, 63], Math.round((mottle - 0.5) * 9));
+  let c: Color = tint([74, 77, 84], Math.round((mottle - 0.5) * 8));
   const grain = hash(wx, wy, 720);
-  if (grain > 0.994) c = tint(c, 7);
-  else if (grain < 0.02) c = tint(c, -4);
+  if (grain > 0.992) c = tint(c, 8);
+  else if (grain < 0.02) c = tint(c, -5);
   // Utility cuts: rectangles of newer, blacker binder with a sealed seam.
   const px = Math.floor(wx / 40),
     py = Math.floor(wy / 32);
@@ -139,15 +139,15 @@ export function asphaltPixel(wx: number, wy: number): Color {
       iy = wy - y0;
     if (ix >= 0 && iy >= 0 && ix < w && iy < h) {
       if (ix === 0 || iy === 0 || ix === w - 1 || iy === h - 1)
-        return iy === 0 || ix === 0 ? [42, 45, 49] : [64, 67, 69];
-      return grain > 0.985 ? tint(c, 8) : tint([49, 52, 57], Math.round((mottle - 0.5) * 5));
+        return iy === 0 || ix === 0 ? [54, 57, 65] : [86, 89, 96];
+      return grain > 0.985 ? tint(c, 8) : tint([63, 66, 73], Math.round((mottle - 0.5) * 5));
     }
   }
   // Sealed cracks follow one contour of a slow field, broken into runs.
   const crack = valueNoise(wx, wy, 23, 748);
   if (Math.abs(crack - 0.5) < 0.008 && valueNoise(wx, wy, 37, 749) > 0.62) {
     const above = valueNoise(wx, wy - 1, 23, 748);
-    return (above - 0.5) * (crack - 0.5) < 0 && above > crack ? [66, 70, 73] : [43, 46, 49];
+    return (above - 0.5) * (crack - 0.5) < 0 && above > crack ? [88, 91, 98] : [54, 57, 64];
   }
   return c;
 }
@@ -177,20 +177,20 @@ export function sidewalkPixel(wx: number, wy: number): Color {
   const x = mod(wx, S),
     y = mod(wy, S);
   const pour = hash(col, row, 761);
-  if (x === 0 || y === 0) return x === 0 && y === 0 ? [118, 119, 114] : [132, 134, 128];
-  let face: Color = tint([174, 175, 167], Math.round((pour - 0.5) * 9));
-  if (x === 1 || y === 1) face = tint(face, 5);
-  else if (x === S - 1 || y === S - 1) face = tint(face, -3);
+  if (x === 0 || y === 0) return x === 0 && y === 0 ? [108, 102, 94] : [126, 120, 110];
+  let face: Color = tint([190, 184, 168], Math.round((pour - 0.5) * 10));
+  if (x === 1 || y === 1) face = tint(face, 8);
+  else if (x === S - 1 || y === S - 1) face = tint(face, -5);
   // Broom lines run across the pour.
   if (mod(wy, 2) === 0 && hash(wx >> 1, wy, 762) < 0.35) face = tint(face, -2);
   const grime = valueNoise(wx, wy, 9, 763);
-  if (grime > 0.68) face = tint(face, -Math.round((grime - 0.68) * 30));
+  if (grime > 0.74) face = tint(face, -Math.round((grime - 0.74) * 20));
   // One panel in twenty-five has settled and cracked corner to corner.
   if (pour < 0.04) {
     const d = pour < 0.02 ? x - y : x + y - S;
-    if (d === Math.floor(hash(col, row, 764) * 3) - 1) return [120, 121, 116];
+    if (d === Math.floor(hash(col, row, 764) * 3) - 1) return [114, 109, 100];
   }
-  if (hash(wx, wy, 765) > 0.994) return [138, 136, 128];
+  if (hash(wx, wy, 765) > 0.994) return [144, 138, 126];
   return face;
 }
 
@@ -264,9 +264,10 @@ export function pavingStonePixel(
     const row = Math.floor(wy / 18), col = Math.floor(wx / 26);
     const x = mod(wx, 26), y = mod(wy, 18);
     const tone = Math.floor(hash(col, row, 766) * 3) * 3 - 3;
-    const face: Color = [172 + tone, 174 + tone, 163 + tone];
-    if (x === 0 || y === 0) return tint(face, -15);
-    if (y === 1 && x > 2 && x < 16) return tint(face, 3);
+    const face: Color = [184 + tone, 178 + tone, 162 + tone];
+    if (x === 0 || y === 0) return tint(face, -24);
+    if (y === 1 || x === 1) return tint(face, 6);
+    if (y === 17 || x === 25) return tint(face, -5);
     return face;
   }
   if (material === "cobble" || material === "sett" || material === "brick") {

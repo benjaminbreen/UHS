@@ -1,6 +1,7 @@
 import { asphaltPixel, curbRiseAt, platformSection, wharfInset, dustOf, pavingGrade, pavingStonePixel, sandBank, sunAndSand } from "./paving-stones";
 import { carriagewayPixel, concreteRoadPixel, gutterPixel, levelCrossing, railPixel } from "./carriageway";
 import { kerbCorner, kerbed, paved, pavingMask, roadwayMaterial, wornEdge } from "./paving-edge";
+import { SHADOW } from "./shadow-style";
 import type { TopographyCell, TopographySample } from "../core/topography";
 import type { StreetMaterial } from "../content/settlements/streets";
 import type { GroundTileData } from "./habitat-raster";
@@ -37,7 +38,7 @@ const COURSE: Record<StreetMaterial, RGB> = {
   sett: [146, 153, 155],
   brick: [150, 100, 70],
   asphalt: [150, 152, 148],
-  concrete: [170, 172, 164],
+  concrete: [186, 180, 164],
   plank: [120, 90, 60],
   macadam: [168, 156, 132],
 };
@@ -50,7 +51,7 @@ const TACTILE: Record<string, RGB> = {
 };
 /** Dressed granite, paler and warmer than the setts it retains, so the kerb
  * reads as the one crisp line in the street. */
-const KERB: RGB = [182, 178, 166];
+const KERB: RGB = [196, 190, 174];
 // Made streets were kerbed in dressed granite, whatever they were paved in.
 const kerbStone = (m: StreetMaterial) =>
   m === "brick" || m === "asphalt" || m === "sett" || m === "concrete" ? KERB : COURSE[m];
@@ -60,14 +61,14 @@ type Side = "n" | "s" | "w" | "e";
  * light, and on the south side the slab's own thickness. */
 function cutEdge(side: Side, d: number, course: RGB, face: RGB): RGB {
   if (side === "s")
-    return d === 0 ? lit(course, -4) : d === 1 ? lit(course, -2) : lit(face, 1);
-  if (d === 0) return lit(course, -3);
-  if (d === 1) return lit(course, side === "e" ? -1 : 2);
+    return d === 0 ? lit(course, -5) : d === 1 ? lit(course, -2) : lit(face, 1);
+  if (d === 0) return lit(course, -4);
+  if (d === 1) return lit(course, side === "e" ? -1 : 3);
   return side === "e" ? face : lit(face, 1);
 }
 
 /** The dark line where a kerb stands on the road. */
-const KERB_FOOT: RGB = [62, 66, 74];
+const KERB_FOOT: RGB = [44, 46, 62];
 const NORMAL: Record<Side, readonly [number, number]> = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] };
 /** A raised kerb of long dressed stones (or a timber sill), `d` pixels out
  * from the footway it retains, which lies toward (`nx`, `ny`). Seen from
@@ -92,17 +93,17 @@ function kerbTone(
     ? hash(Math.floor(along / 3), d, 955) > 0.75 ? -1 : 0
     : 0;
   const top = (v: number) =>
-    joint ? lit(stone, Math.min(v, 0) - 3) : lit(stone, v + texture);
+    joint ? lit(stone, Math.min(v, 0) - 4) : lit(stone, v + texture);
   // A timber sill is pegged to its posts where each length meets the next.
   if (timber && d === 1 && (at === 3 || at === span - 3)) return lit(stone, -4);
-  const front = Math.round(3 * Math.max(0, -ny)), shade = Math.round(2 * Math.max(0, -(nx + ny) * 0.7));
-  if (d === 0) return lit(stone, -6);
-  if (d < 3) return top(3);
+  const front = Math.round(3 * Math.max(0, -ny)), shade = Math.round(4 * Math.max(0, -(nx + ny) * 0.72));
+  if (d === 0) return lit(stone, -8);
+  if (d < 3) return top(4);
   // The arris catches the light where the kerb's edge turns toward it.
-  if (d === 3) return top(nx + ny > 0.3 ? 5 : 3);
-  if (d < 4 + front) return lit(stone, joint ? -13 : -8 - (d - 4));
+  if (d === 3) return top(nx + ny > 0.2 ? 6 : 4);
+  if (d < 4 + front) return lit(stone, joint ? -16 : -9 - (d - 4) * 2);
   if (d === 4 + front) return KERB_FOOT;
-  if (d <= 4 + front + shade) return lit(road, -4);
+  if (d <= 4 + front + shade) return mix(road, SHADOW, d === 4 + front + shade ? 0.26 : 0.38);
   return undefined;
 }
 const EDGE_LINE: RGB = [214, 212, 198];
@@ -127,7 +128,7 @@ function outward(strokes: StreetStroke[], ax: number, ay: number): [number, numb
  * shadow on the road. Undefined where there is none. */
 function kerbAt(strokes: StreetStroke[], closest: StreetStroke, d: number, ax: number, ay: number, wx: number, wy: number, under: RGB, dropped = false): RGB | undefined {
   const road = closest.material ?? "slab";
-  if (road === "cobble" || road === "slab" || d >= 4 || d <= -6 || !kerbedHere(closest, ax, ay)) return undefined;
+  if (road === "cobble" || road === "slab" || d >= 4 || d <= -9 || !kerbedHere(closest, ax, ay)) return undefined;
   if (dropped) return d > -1 && d < 3 ? lit(kerbStone(road), -1) : undefined;
   const [nx, ny] = outward(strokes, ax, ay);
   return kerbTone(nx, ny, Math.floor(4 - d), Math.abs(ny) >= Math.abs(nx) ? wx : wy, kerbStone(road), under, false);
@@ -139,7 +140,7 @@ export function kerbEdgePixel(strokes: StreetStroke[], wx: number, wy: number): 
   return d > 0 ? kerbAt(strokes, throughStroke(strokes, ax, ay), d, ax, ay, wx, wy, [0, 0, 0]) : undefined;
 }
 /** Pixels of kerb and cast shadow `kerbTone` draws on the road, past which sand banks. */
-const KERB_REACH: Record<Side, number> = { n: 9, s: 5, w: 6, e: 5 };
+const KERB_REACH: Record<Side, number> = { n: 11, s: 5, w: 8, e: 5 };
 const SQUARE_LIP: Record<Side, number[]> = { n: [1], s: [-2, 1], w: [1], e: [-1] };
 const PLATFORM_WALL: RGB = [166, 160, 146];
 const PLATFORM_FOOT: RGB = [62, 58, 52];
@@ -427,7 +428,7 @@ export function rasterStreetTile(
         const bay = c.loadingBay, bx = wx - bay.x * 16, by = wy - bay.y * 16;
         const edge = bx < 2 || bx >= bay.w * 16 - 2 || by < 2;
         const colour = edge && hash(wx, wy, 793) > 0.07
-          ? [222, 211, 161] : pavingStonePixel(wx, wy, "concrete", "broad");
+          ? [228, 202, 98] : pavingStonePixel(wx, wy, "concrete", "broad");
         pixels.set([...colour, 255], (py * 16 + px) * 4);
         continue;
       }
@@ -476,8 +477,9 @@ export function rasterStreetTile(
           const marks = c.lane?.marks ?? closest.marks;
           if (marks && marks.gutter !== "none" && kerbedHere(closest, ax, ay) && strokeSection(closest, ax, ay).radius * 32 >= 28) {
             const [nx, ny] = outward(strokes, ax, ay), flat = Math.abs(ny) >= Math.abs(nx);
+            const foot = Math.round(3 * Math.max(0, -ny)) + 1;
             const g = gutterPixel(colour, Math.floor(-d), flat ? wx : wy, Math.round((flat ? wy : wx) - d * (flat ? ny : nx)),
-              marks.gutter, smooth, !!c.lane && !c.lane.junction && Math.abs(c.lane.toJunction ?? 9) > 3 && Math.min(Math.abs(nx), Math.abs(ny)) < 0.05);
+              marks.gutter, smooth, !!c.lane && !c.lane.junction && Math.abs(c.lane.toJunction ?? 9) > 3 && Math.min(Math.abs(nx), Math.abs(ny)) < 0.05, foot);
             if (g) colour = g;
           }
         }

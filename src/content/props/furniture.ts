@@ -1,6 +1,6 @@
 import type { PropDef } from "./catalog";
 
-const seat = { topples: true, portable: true, shove: { as: "free", mass: 0.5 }, solid: true } as const;
+const seat = { topples: true, portable: true, shove: { as: "free", mass: 0.5 }, solid: true, burns: "wood" } as const;
 const wood = { solid: true, breakable: "wood" } as const;
 
 /** What stands in a generated room. The room draws these itself; the families
@@ -32,9 +32,9 @@ export const furnitureProps: Record<string, PropDef> = {
   "room-stove": { solid: true, fire: true, name: "Stove", family: "hearth", act: { verb: "Light the stove", toggle: ["Light the stove", "Bank the stove"], room: "fire", minutes: 1 } },
   "room-range": { solid: true, fire: true, name: "Kitchen range", family: "hearth", act: { verb: "Light the range", toggle: ["Light the range", "Bank the range"], room: "fire", minutes: 1 } },
   "room-window": { name: "Window", family: "room-cabinet", underfoot: true, act: { verb: "Look out the window", room: "window", seconds: 20 } },
-  "room-bed": { solid: true, name: "Bed", family: "bed", act: { verb: "Lie down", room: "bed", minutes: 1 } },
-  "room-boxbed": { solid: true, name: "Box bed", family: "bed", act: { verb: "Lie down", room: "bed", minutes: 1 } },
-  "room-mat": { name: "Sleeping mat", family: "bed", underfoot: true, act: { verb: "Lie down", room: "bed", minutes: 1 } },
+  "room-bed": { solid: true, burns: "cloth", name: "Bed", family: "bed", act: { verb: "Lie down", room: "bed", minutes: 1 } },
+  "room-boxbed": { solid: true, burns: "wood", name: "Box bed", family: "bed", act: { verb: "Lie down", room: "bed", minutes: 1 } },
+  "room-mat": { burns: "cloth", name: "Sleeping mat", family: "bed", underfoot: true, act: { verb: "Lie down", room: "bed", minutes: 1 } },
   "room-radio": { ...wood, portable: true, shove: { as: "free", mass: 0.5 }, name: "Cabinet radio", family: "room-cabinet", act: { verb: "Turn on the radio", toggle: ["Turn on the radio", "Turn off the radio"], room: "radio", minutes: 1 } },
   "room-icebox": { ...wood, container: true, lid: ["Open the icebox", "Shut the icebox"], name: "Icebox", family: "room-cabinet" },
   "room-computer": { solid: true, breakable: "wood", name: "Computer", family: "room-table", act: { verb: "Use the computer", room: "computer", minutes: 1 } },
@@ -85,7 +85,7 @@ export const furnitureProps: Record<string, PropDef> = {
   "room-bolts": { solid: true, portable: true, breakable: "fiber", shove: { as: "free", mass: 0.9 }, name: "Bolts of cloth", family: "room-basket" },
   "room-hides": { solid: true, portable: true, breakable: "fiber", shove: { as: "free", mass: 0.8 }, name: "Tanned hides", family: "room-basket" },
   "room-vat": { solid: true, breakable: "wood", name: "Dye vat", family: "room-jars", act: { verb: "Work the vat", room: "computer", minutes: 1 } },
-  "room-scrolls": { ...wood, name: "Books and scrolls", family: "room-cabinet", act: { verb: "Read a volume", room: "book", minutes: 3 } },
+  "room-scrolls": { ...wood, burns: "paper", name: "Books and scrolls", family: "room-cabinet", act: { verb: "Read a volume", room: "book", minutes: 3 } },
   "room-quern": { solid: true, shove: { as: "free", mass: 2.4 }, name: "Millstones", family: "quern", act: { verb: "Work the millstones", room: "computer", minutes: 1 } },
   "room-jars": { solid: true, portable: true, breakable: "clay", shove: { as: "free", mass: 1.2 }, name: "Storage jars", family: "room-jars", act: { verb: "Dip a drink", room: "drink", water: true, minutes: 1 } },
   "room-claybin": { solid: true, portable: true, shove: { as: "free", mass: 1 }, breakable: "clay", name: "Clay bin", family: "room-jars" },
