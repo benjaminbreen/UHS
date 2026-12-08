@@ -501,6 +501,8 @@ def build_buildings(root, sprites, only=()):
     sprites.update(industrial_animations())
     from art.front_farm_parts import farm_animations
     sprites.update(farm_animations())
+    from art.front_market_parts import market_animations
+    sprites.update(market_animations())
     from art.front_sacred import flag_frames
     sprites.update(flag_frames())
     from art.precincts import PrecinctPiece, build_precinct_sprites, precinct_recipes
@@ -513,6 +515,7 @@ def build_buildings(root, sprites, only=()):
     from art.front_worksites import worksite_recipes, FrontWorksitePainter
     from art.front_industrial import industrial_recipes, FrontIndustrialPainter
     from art.front_farms import farm_recipes, FrontFarmPainter
+    from art.front_markets import market_recipes, FrontMarketPainter
     from art.front_family import recipes as family_recipes, adopt as adopt_family, FrontFamilyPainter
     build_banner(sprites)
     recipes={**camp_recipes(), **source['buildings'], **gold_master_recipes(source), **service_kit_recipes(source),
@@ -521,7 +524,7 @@ def build_buildings(root, sprites, only=()):
              **urban_recipes(root, source),
              **religious_recipes(root, source), **theatre_recipes(root, source),
              **hall_recipes(root, source), **period_recipes(root, source),
-             **modern_recipes(), **industrial_recipes(), **farm_recipes(), **sacred_recipes(), **worksite_recipes(root, source),
+             **modern_recipes(), **industrial_recipes(), **farm_recipes(), **market_recipes(), **sacred_recipes(), **worksite_recipes(root, source),
              **family_recipes(root, source)}
     # Pre-industrial European houses are drawn front-on, from specs.
     from art.front_houses import adopt, FrontHousePainter
@@ -539,7 +542,7 @@ def build_buildings(root, sprites, only=()):
     for name,r in list(recipes.items()):
         # Tents and shelters draw their door on the front whatever the facing,
         # and camps pitch them all opening south, so turned copies would lie.
-        if r['roof']=='shelter' or r.get('family') == 'palace' or r.get('precinctPiece') or r.get('forager') or r.get('steppe') or r.get('frontIndustrial') or r.get('frontFarm'): continue
+        if r['roof']=='shelter' or r.get('family') == 'palace' or r.get('precinctPiece') or r.get('forager') or r.get('steppe') or r.get('frontIndustrial') or r.get('frontFarm') or r.get('frontMarket'): continue
         fw,fh=r['footprint']
         for facing,entrance in [('north',[fw//2,-1]),('east',[fw,fh//2]),('west',[-1,fh//2])]:
             recipes[name+'-'+facing]={**r,'facing':facing,'entrance':entrance,'label':r['label']+' · '+facing,
@@ -549,6 +552,7 @@ def build_buildings(root, sprites, only=()):
         return (FrontWorksitePainter if r.get('frontWorksite') else
                  FrontIndustrialPainter if r.get('frontIndustrial') else
                  FrontFarmPainter if r.get('frontFarm') else
+                 FrontMarketPainter if r.get('frontMarket') else
                  FrontFamilyPainter if r.get('frontFamily') else
                  FrontAncientPainter if r.get('frontAncient') else
                  FrontHousePainter if r.get('frontHouse') else

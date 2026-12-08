@@ -64,8 +64,9 @@ export const exhibitProps: Record<string, PropDef> = {
     name: f.name,
     family: "exhibit",
     act: {
-      verb: f.verb, text: f.text, minutes: Math.max(1, Math.round((f.time ?? 60) / 60)), price: f.price, heal: f.heal, once: !f.keeps && !f.price, told: f.tier === "common" ? "action" : "world",
+      verb: f.verb, text: f.text, minutes: Math.max(1, Math.round((f.time ?? 60) / 60)), price: f.price, heal: f.heal, once: !f.keeps && !f.price && !f.station, told: f.tier === "common" ? "action" : "world",
       gives: staticLoot(f.loot),
+      ...(f.station ? { station: f.station } : {}),
     },
   } satisfies PropDef])),
   ...Object.fromEntries(tombFinds.map((f) => [`tomb-${f.id}`, findDef(f, "tomb", { solid: f.on === "floor" && !f.flat, underfoot: f.on === "wall" || !!f.flat, vanishes: true })])),

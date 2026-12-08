@@ -7,7 +7,9 @@ import type { Terrain } from "../../core/types";
 import type { WorldSetting } from "../geography/types";
 import type { Venue } from "../venues/types";
 import { mesoamericanHouseProfile } from "../graphics/regional-houses";
-import { industrialized, motorized } from "./modernity";
+import { buildingModels } from "../graphics/models";
+import { industrialized } from "./modernity";
+import { marketComplexFor, type MarketComplexId } from "./markets";
 
 export type PrecinctSiting = {
   position: "square" | "outer" | "wall" | "rise" | "garden";
@@ -23,6 +25,9 @@ export type PrecinctPiece = {
   footprint: readonly [number, number];
   /** The venue's own building. */
   main?: boolean;
+  /** Optional building claim (e.g. `market-complex-bazaar-qaysariyya`) for interior selection. */
+  claim?: string;
+  about?: string;
 };
 
 export type PrecinctPlan = {
@@ -31,6 +36,7 @@ export type PrecinctPlan = {
   venue: Venue;
   siting: PrecinctSiting;
   surface: Terrain;
+  marketId?: MarketComplexId;
   /** Largest first; the layout takes the first that fits. */
   options: {
     scale: PrecinctScale;
@@ -93,10 +99,14 @@ const NAMES: Record<string, string> = {
 /** Rows of pitches with aisles between, clear of whatever stands at the head. */
 function pitches(w: number, h: number, top: number): [number, number, number][] {
   const out: [number, number, number][] = [];
-  const centre = Math.floor(w / 2), middle = Math.floor((top + h) / 2);
-  for (let y = top + 3, row = 0; y < h - 3 && out.length < 12; y += 6, row++) {
+  const centre = Math.floor(w / 2);
+  const startY = top > 0 ? top + 3 : 3;
+  const usableH = h - startY;
+  const middle = usableH >= 12 ? Math.floor((startY + h) / 2) : -99;
+  const stepY = usableH >= 14 ? 5 : 4;
+  for (let y = startY, row = 0; y <= h - 2 && out.length < 16; y += stepY, row++) {
     if (Math.abs(y - middle) < 2) continue;
-    for (let x = 3; x < w - 3 && out.length < 12; x += 5)
+    for (let x = 3; x < w - 3 && out.length < 16; x += 5)
       if (Math.abs(x - centre) >= 3) out.push([x, y, row]);
   }
   return out;
@@ -116,26 +126,28 @@ export function precinctPlans(
     if (!kind) continue;
     if (kind === "market" && s.settlement !== "city" && s.settlement !== "port")
       continue;
-    if (kind === "market" && motorized(s)) continue;
     const spec = data[kind];
-    // Shops and covered halls took over from open pitches once industry came.
+    const judges =
+      kind === "market" && s.culture === "mesoamerican" && s.year < 1540;
     const copies =
       kind === "market" && !industrialized(s) && radius >= 110 ? 2 : 1;
     for (let n = 0; n < copies; n++) {
       // Later markets are a step smaller than the first.
-      // An industrial city's open market is what the halls left: the
-      // smallest ground on the ladder.
-      const scales = kind === "market" && industrialized(s)
-        ? allowed.slice(-1)
-        : allowed.slice(Math.min(n, allowed.length - 1));
+      const scales = allowed.slice(Math.min(n, allowed.length - 1));
+      const hero =
+        kind === "market" && !judges
+          ? marketComplexFor(s, n)
+          : undefined;
+      const heroReady = hero && buildingModels[hero.frame] ? hero : undefined;
       plans.push({
         kind,
-        label: spec.label,
+        label: heroReady ? heroReady.spec.label : spec.label,
         venue,
         siting: kind === "ballcourt" ? { position: "square", entries: ["east", "west"] } :
           kind === "amphitheatre" ? { position: "outer", entries: ["south"] } :
           { position: industrialized(s) ? "outer" : "square", entries: ["south", "east", "west"] },
         surface: spec.surface as Terrain,
+        ...(heroReady ? { marketId: heroReady.spec.id } : {}),
         options: scales.map((scale) => {
           const shape = spec.scales[scale];
           const [w, h] = shape.size as [number, number];
@@ -146,10 +158,9 @@ export function precinctPlans(
             footprint: p.footprint as [number, number],
             main: "main" in p && p.main,
           }));
+          let headDepth = 0;
           // Tlatelolco's market had its judges; the house stands at the head.
-          const judges =
-            kind === "market" && s.culture === "mesoamerican" && s.year < 1540;
-          if (judges)
+          if (judges) {
             pieces.push({
               frame: "meso-telpochcalli-small-0",
               name: NAMES.judges,
@@ -157,6 +168,22 @@ export function precinctPlans(
               footprint: [6, 3],
               main: true,
             });
+            headDepth = 3;
+          } else if (heroReady) {
+            const [fw, fh] = heroReady.spec.footprint;
+            if (w >= fw + 2 && h >= fh + 6) {
+              pieces.push({
+                frame: heroReady.frame,
+                name: heroReady.spec.label,
+                about: heroReady.spec.description,
+                claim: `market-complex-${heroReady.spec.id}`,
+                at: [Math.floor((w - fw) / 2), 0],
+                footprint: [fw, fh],
+                main: true,
+              });
+              headDepth = fh;
+            }
+          }
           const mid = Math.floor(
             (shape.pieces.find((p) => p.key === "north")?.footprint[1] ?? 0) +
               (h -
@@ -169,7 +196,7 @@ export function precinctPlans(
             scale,
             size: [w, h] as const,
             pieces,
-            stalls: kind === "market" ? pitches(w, h, judges ? 3 : 0) : [],
+            stalls: kind === "market" ? pitches(w, h, headDepth) : [],
             markers:
               kind === "ballcourt"
                 ? [0.32, 0.5, 0.68].map(

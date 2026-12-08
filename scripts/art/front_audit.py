@@ -269,6 +269,14 @@ def farms():
         yield name, b.im, b, b.door_size[1], []
 
 
+def markets():
+    """Modular 3/4 top-down covered markets and bazaars across eras and regions."""
+    from art.front_markets import BUILDERS, build_market
+    for name in sorted(BUILDERS):
+        b = build_market(name)
+        yield name, b.im, b, b.door_size[1], []
+
+
 def families(prefixes=None):
     """Every look of the registered house families, at every street form."""
     from art.front_family import subjects as registered
@@ -277,7 +285,7 @@ def families(prefixes=None):
 
 
 GROUPS = dict(subjects=subjects, east_asian=east_asian, vernacular=vernacular, huts=huts, mudbrick=mudbrick,
-              meso=meso, worksites=worksites, sacred=sacred, modern_blocks=modern_blocks, industrial=industrial, farms=farms)
+              meso=meso, worksites=worksites, sacred=sacred, modern_blocks=modern_blocks, industrial=industrial, farms=farms, markets=markets)
 
 
 def _check(job):

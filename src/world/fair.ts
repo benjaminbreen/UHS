@@ -78,7 +78,7 @@ const SIZE: Partial<Record<FairArea["kind"], [number, number]>> = {
 function sizeOf(fair: Fair, plan: FairArea): [number, number] {
   if (!plan.at) return SIZE[plan.kind] ?? [40, 28];
   // A palace has small rooms as well as great ones; an exhibition has none.
-  const k = fair.scale ?? 3, small = plan.kind === "gallery" && (plan.look ?? fair.look) === "palace";
+  const k = fair.scale ?? 3, small = plan.kind === "gallery" && ((plan.look ?? fair.look) === "palace" || !!fair.market);
   return [Math.max(small ? 14 : 32, Math.min(84, Math.round(plan.at[2] * k))), Math.max(small ? 13 : 24, Math.min(52, Math.round(plan.at[3] * k)))];
 }
 export const fairIndoor = (kind: FairArea["kind"]) => kind === "hall" || kind === "pavilion" || kind === "machines" || kind === "gallery";
@@ -166,10 +166,10 @@ export function fairLevel(seed: string, fair: Fair, id: string): FairLevel | und
     }
     if (plan.kind === "court") court(L, plan, rng, fill, set, at, edge, open);
     else gallery(L, fill, edge, open);
-    // A Roman room built round an opening in its roof: a shallow pool under it, or a garden.
-    if ((L.palace?.order === "roman" || L.palace?.columns === "moorish") && ["atrium", "peristyle", "bath"].includes(L.palace.room)) {
+    // A room built round an opening in its roof: a shallow pool under it (Roman atrium, Islamic Chaharsu, or market fountain court), or a peristyle garden.
+    if ((L.palace?.order === "roman" || L.palace?.columns === "moorish" || !!fair.market) && L.palace && ["atrium", "peristyle", "bath"].includes(L.palace.room)) {
       const pool = L.palace.room !== "peristyle", cx = w >> 1, my = (h >> 1) + 1;
-      const c = L.palace.room === "bath" ? { x0: cx - 2, y0: my - 1, x1: cx + 1, y1: my + 1 } : pool ? { x0: cx - 3, y0: my - 2, x1: cx + 2, y1: my + 1 } : { x0: 5, y0: 8, x1: w - 6, y1: h - 5 };
+      const c = L.palace.room === "bath" ? { x0: cx - 2, y0: my - 1, x1: cx + 1, y1: my + 1 } : pool ? (fair.market && w >= 48 ? { x0: cx - 5, y0: my - 2, x1: cx + 4, y1: my + 2 } : { x0: cx - 3, y0: my - 2, x1: cx + 2, y1: my + 1 }) : { x0: 5, y0: 8, x1: w - 6, y1: h - 5 };
       fill(c.x0, c.y0, c.x1, c.y1, pool ? WALL : LAWN);
       L.court = { ...c, kind: pool ? "pool" : "garden" };
     }
@@ -597,28 +597,38 @@ function furnish(L: FairLevel, plan: FairArea, rng: () => number, seed: string, 
         bedchamber: ["wardrobe", "", "chest", "console", "", "washstand"], antechamber: ["bench", "console", "bench", "bust", "", "console"], guard: ["armsrack", "bench", "", "armsrack", "bench", ""],
         vestibule: ["bust", "", "bench", "bust", "", ""], chapel: ["bench", "", "", "bench", "", ""], kitchen: ["dresser", "barrel", "", "dresser", "", "barrel"],
         bath: ["washstand", "", "screen", "closestool", "", "chest"], closet: ["console", "", "chest", "bust", "", ""],
+        bazaar: ["bench", "", "console", "", "bench", ""], arcade: ["bench", "", "bust", "", "bench", ""],
+        weighhouse: ["chest", "", "console", "bench", "", "chest"], teahouse: ["console", "bench", "", "console", "bench", ""], exchange: ["bench", "console", "", "bench", "bust", ""],
       },
       timber: {
         hall: rude ? ["platform", "pots", "platform", "loom", "", "quern"] : ["platform", "rack", "platform", "", "loom", "pots"], store: ["pots", "rack", "pots", "loom", "quern", "pots"],
         bedchamber: ["chest", "pots", "", "loom", "chest", ""], kitchen: ["oven", "barrel", "pots", "quern", "barrel", "pots"],
         vestibule: ["platform", "pots", "", "platform", "", ""], guard: ["rack", "platform", "", "rack", "platform", ""], bath: ["pots", "", "platform", "", "pots", ""], antechamber: ["platform", "", "chest", "platform", "", ""],
+        bazaar: ["pots", "barrel", "", "pots", "barrel", ""], arcade: ["pots", "", "barrel", "pots", "", "barrel"],
+        weighhouse: ["chest", "pots", "barrel", "chest", "pots", ""], teahouse: ["barrel", "pots", "", "barrel", "pots", ""], exchange: ["chest", "barrel", "", "chest", "pots", ""],
       },
       roman: {
         atrium: ["bust", "arca", "", "sella", "bust", ""], peristyle: ["bust", "", "labrum", "", "bust", ""], triclinium: ["cartibulum", "", "lampstand", "", "", "lampstand"],
         tablinum: ["arca", "", "lampstand", "sella", "", "arca"], cubiculum: ["lectus", "arca", "", "lampstand", "", "sella"], kitchen: ["focus", "", "pots", "oven", "", "pots"],
         bath: ["sella", "", "lampstand", "", "sella", ""], vestibule: ["sella", "", "bust", "sella", "", ""],
+        bazaar: ["pots", "arca", "", "lampstand", "pots", ""], arcade: ["pots", "", "lampstand", "sella", "", "pots"],
+        weighhouse: ["arca", "lampstand", "", "sella", "arca", ""], teahouse: ["cartibulum", "pots", "", "lampstand", "pots", ""], exchange: ["arca", "sella", "", "lampstand", "arca", ""],
       },
       pillared: {
         hall: ["brazier", "", "sella", "lampstand", "", "sella"], vestibule: ["sella", "", "lampstand", "pots", "", "sella"], store: ["pots", "chest", "pots", "pots", "chest", "pots"],
         bedchamber: ["chest", "", "lampstand", "sella", "", "chest"], guard: ["rack", "sella", "", "rack", "", "sella"], kitchen: ["oven", "pots", "", "oven", "pots", ""],
         bath: ["labrum", "", "sella", "pots", "", "lampstand"], chapel: ["brazier", "", "", "brazier", "", ""],
         atrium: ["bench", "", "lampstand", "bench", "", ""], peristyle: ["bench", "", "", "bench", "", ""], drawing: ["bench", "lampstand", "", "bench", "chest", ""], office: ["chest", "", "lampstand", "bench", "", "chest"],
+        bazaar: ["pots", "lampstand", "", "chest", "pots", ""], arcade: ["pots", "", "brazier", "chest", "", "pots"],
+        weighhouse: ["chest", "lampstand", "", "sella", "chest", ""], teahouse: ["brazier", "pots", "", "lampstand", "pots", ""], exchange: ["chest", "sella", "", "lampstand", "chest", ""],
       },
       screened: {
         hall: ["lantern", sit, "brazier", "", sit, "lantern"], vestibule: ["lantern", sit, "", sit, "", "lantern"], antechamber: ["screen", sit, "", "lantern", sit, ""],
         bedchamber: ["chest", "lantern", "", "screen", "chest", ""], office: ["chest", "lantern", "", "screen", "", sit], drawing: ["lantern", "", "screen", "", "lantern", ""],
         store: ["chest", "pots", "barrel", "chest", "pots", "barrel"], kitchen: ["oven", "pots", "barrel", "oven", "pots", ""], bath: ["pots", "", sit, "lantern", "", ""],
         guard: ["rack", sit, "", "rack", "", sit], chapel: ["", "lantern", "", "", "lantern", ""],
+        bazaar: ["lantern", "pots", "", "chest", "lantern", ""], arcade: ["lantern", "", "pots", "screen", "", "lantern"],
+        weighhouse: ["chest", "lantern", "", sit, "chest", ""], teahouse: ["screen", "lantern", "", sit, "lantern", ""], exchange: ["chest", "screen", "", "lantern", sit, ""],
       },
     } as Record<string, Record<string, string[]>>)[order][room] ?? [];
     // The room's own piece: the bed, the altar, the lord's seat; in an older state room, a stand of what the room shows.
@@ -761,12 +771,73 @@ function furnish(L: FairLevel, plan: FairArea, rng: () => number, seed: string, 
         taken[y * w + x] = 1;
         L.decor.push({ type: room === "kitchen" ? "palace:barrel" : k % 2 ? "palace:stool" : "palace:torchere", x: k % 2 && x === 1 ? 2 : x, y, solid: true, v: rng() });
       }
-      if (!plain && room !== "antechamber") for (let k = 0; k <= bays.n; k += 2) {
+      if (!plain && room !== "antechamber" && !["bazaar", "arcade", "weighhouse", "teahouse", "exchange"].includes(room)) for (let k = 0; k <= bays.n; k += 2) {
         const x = Math.min(w - 2, bays.b0 + 3 * k), y = h - 3;
         if (L.cells[y * w + x] !== FLOOR || taken[y * w + x] || taken[(y + 1) * w + x]) continue;
         taken[y * w + x] = 1;
         L.decor.push({ type: "palace:orange", x, y, solid: true, v: rng() });
       }
+    }
+    // Covered market & bazaar zones inside any cultural architectural order: bustling rows of trade stalls,
+    // loaded merchant tables, cozy teahouse tables, or clerk weighhouse/exchange fittings clear of central aisles.
+    if (room === "bazaar" || room === "arcade" || (fair.market && room === "atrium")) {
+      const mcls = cls || "spices";
+      const aisleHalf = w >= 28 ? 2 : 1;
+      const keepAisle = (x: number, fw: number) =>
+        (x + fw - 1 < hx - aisleHalf || x > hx + aisleHalf) &&
+        !(c && x + fw > c.x0 - 2 && x <= c.x1 + 2);
+      let k = Math.floor(rng() * 3);
+      for (let y = 7; y < h - 4; y += 6) {
+        for (let x = 3; x < w - 5; ) {
+          const isStall = room === "arcade" ? k % 2 === 0 : k % 3 !== 1;
+          const fw = isStall ? 3 : 4, fh = isStall ? 1 : 2;
+          if (x + fw > w - 3 || !keepAisle(x, fw) || !free(x, y, fw, fh)) { x++; continue; }
+          block(x, y, fw, fh);
+          L.decor.push({ type: isStall ? `stall:${mcls}` : `table:${mcls}:${fw}x${fh}`, x, y: y + fh - 1, solid: true, v: rng() });
+          if (srng() < 0.55) post(standStaff, [{ x: x + (fw >> 1), y: y + fh }, { x: x - 1, y: y + fh - 1 }]);
+          k++;
+          x += fw + 3;
+        }
+      }
+      for (const x of [1, w - 2]) for (let y = 6; y + 2 < h - 3; y += 6) {
+        if ([0, 1, 2].some((j) => L.cells[(y + j) * w + x] !== FLOOR || taken[(y + j) * w + x])) continue;
+        block(x, y, 1, 3);
+        L.decor.push({ type: `table:${mcls}:1x3`, x, y: y + 2, solid: true, v: rng() });
+      }
+    } else if (room === "teahouse") {
+      const low = order === "pillared" || order === "screened";
+      const seatType = low ? "palace:zabuton" : order === "classical" ? "palace:chair" : "palace:stool";
+      const rows = h >= 22 ? [Math.max(8, my - 4), Math.min(h - 5, my + 3)] : [my];
+      for (const gy of rows) {
+        for (let gx = 4; gx <= w - (low ? 5 : 7); gx += low ? 6 : 7) {
+          if (low ? put("palace:lowtable", gx, gy) : put("palace:trestle", gx, gy, 3, 1)) {
+            if (low) {
+              stand(seatType, gx - 2, gy);
+              stand(seatType, gx + 2, gy);
+              stand(seatType, gx, gy + 2);
+            } else {
+              stand(seatType, gx, gy + 1);
+              stand(seatType, gx + 2, gy + 1);
+            }
+          }
+        }
+      }
+      for (const x of [1, w - 2]) {
+        if (![0, 1, 2].some((j) => L.cells[(my - 1 + j) * w + x] !== FLOOR || taken[(my - 1 + j) * w + x])) {
+          block(x, my - 1, 1, 3);
+          L.decor.push({ type: `table:${cls || "tea"}:1x3`, x, y: my + 1, solid: true, v: rng() });
+          break;
+        }
+      }
+    } else if (room === "weighhouse" || room === "exchange") {
+      const deskType = order === "classical" ? "palace:desk" : order === "roman" || order === "pillared" || order === "screened" ? "palace:tabula" : "palace:trestle";
+      const seatType = order === "classical" ? "palace:chair" : order === "roman" || order === "pillared" ? "palace:sella" : `palace:${sit}`;
+      for (const gx of [3, w - 6]) {
+        if (gx > 1 && gx + 3 < w - 1 && put(deskType, gx, my + 2, 3, 1)) {
+          stand(seatType, gx + 1, my + 3);
+        }
+      }
+      if (cls && w >= 22) put(`table:${cls}:3x2`, Math.min(w - 6, Math.max(3, hx - 1)), Math.min(h - 4, my + 4), 3, 2);
     }
   } else if (plan.kind === "gallery") {
     // Display tables laid with the area's class of thing, a stand between every two, in rows with open floor between.
@@ -830,6 +901,7 @@ function furnish(L: FairLevel, plan: FairArea, rng: () => number, seed: string, 
     (L.props ??= []).push({
       key: `exhibit-${f.id}`, x: t.x, y: t.y + tall - 1, description: `${f.look}${f.price ? ` ${f.price} ${fair.coin[f.price === 1 ? 0 : 1]}.` : ""}`,
       sprite: `made:exhibit:${fair.id}:${plan.id}:${f.id}:${t.w ?? 1}x${tall}:${(t.x * 7 + t.y) % 10}${t.wall ? ":wall" : ""}`,
+      ...((t.w ?? 1) * tall > 1 ? { size: [t.w ?? 1, tall] as [number, number] } : {}),
     });
     t.prop = true;
   }

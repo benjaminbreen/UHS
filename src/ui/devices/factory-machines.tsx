@@ -2254,3 +2254,418 @@ export function SluiceMachine({ model, audio, onClose, onOutcome }: Shell) {
     </div>
   );
 }
+
+/** Assay & market balance scale across eras: bronze Roman scales -> bazaar brass pans -> Victorian dial -> digital counter. */
+export function ScaleMachine({ model, audio, onClose, onOutcome }: Shell) {
+  const digital = model.look === "digital";
+  const bazaar = model.look === "bazaar";
+  const orders = bazaar
+    ? [
+        { good: "Saffron threads", unit: "drams", target: 17, col: "#e8a82e" },
+        { good: "Raw silk hank", unit: "drams", target: 23, col: "#d65d62" },
+        { good: "Green cardamom", unit: "drams", target: 14, col: "#72b05b" },
+        { good: "Frankincense resin", unit: "drams", target: 29, col: "#d8bd84" },
+      ]
+    : [
+        { good: "Black pepper", unit: "oz", target: 13, col: "#574d44" },
+        { good: "Orchard figs", unit: "oz", target: 19, col: "#8d587c" },
+        { good: "Fine wheat meal", unit: "oz", target: 26, col: "#e4d2a8" },
+        { good: "Salted butter", unit: "oz", target: 16, col: "#f0c854" },
+      ];
+  const [idx, setIdx] = useState(0);
+  const [weights, setWeights] = useState(0);
+  const [done, setDone] = useState(0);
+  const [badge, setBadge] = useState<{ id: number; text: string; fail?: boolean } | null>(null);
+  const order = orders[idx % orders.length];
+  const [msg, setMsg] = useState(
+    `Weigh ${order.target} ${order.unit} of ${order.good.toLowerCase()}: add +1 [1], +5 [2], +10 [3], clear [4], then seal the parcel [5].`
+  );
+
+  const diff = weights - order.target;
+  const balanced = diff === 0;
+  const tilt = clamp(diff * 2.2, -20, 20);
+
+  const addW = (n: number) => {
+    const next = Math.min(45, weights + n);
+    play(audio, "tick", next);
+    setWeights(next);
+    const d = next - order.target;
+    setMsg(
+      d === 0
+        ? `Pointer dead vertical at ${next} ${order.unit} — seal the parcel [5]!`
+        : d < 0
+          ? `Light by ${-d} ${order.unit} (${next}/${order.target}). Add more brass weights.`
+          : `Heavy by ${d} ${order.unit} (${next}/${order.target}). Clear [4] and rebalance.`
+    );
+  };
+
+  const clearW = () => {
+    play(audio, "sort", 0);
+    setWeights(0);
+    setMsg(`Pan cleared — balance ${order.target} ${order.unit} of ${order.good.toLowerCase()}.`);
+  };
+
+  const seal = () => {
+    if (!balanced) {
+      play(audio, "craft-fail");
+      const label = diff < 0 ? "Short weight caught at the market scales!" : "Overweight parcel — lost profit at the scales!";
+      setBadge({ id: Date.now(), text: label, fail: true });
+      setMsg(diff < 0 ? "Short weight! The buyer noticed the beam tipping — rebalance accurately." : "Too heavy! Clear the pan [4] and match the exact order.");
+      onOutcome?.(false, label);
+      return;
+    }
+    play(audio, "craft-win");
+    const nextIdx = (idx + 1) % orders.length;
+    const nextOrder = orders[nextIdx];
+    setDone((n) => n + 1);
+    setIdx(nextIdx);
+    setWeights(0);
+    const label = `True measure: ${order.target} ${order.unit} ${order.good.toLowerCase()} sealed!`;
+    setBadge({ id: Date.now(), text: label });
+    setMsg(`Order #${done + 1} paid! Next customer wants ${nextOrder.target} ${nextOrder.unit} of ${nextOrder.good.toLowerCase()}.`);
+    onOutcome?.(true, label);
+  };
+
+  useKeys((e) => {
+    if (e.key === "Escape") return onClose(), true;
+    if (e.key === "1") return addW(1), true;
+    if (e.key === "2") return addW(5), true;
+    if (e.key === "3") return addW(10), true;
+    if (e.key === "4" || e.key === "Backspace") return clearW(), true;
+    if (e.key === "5" || e.key === "Enter" || e.key === " ") return seal(), true;
+    return false;
+  });
+
+  const leftY = 46 - Math.round(tilt * 0.72);
+  const rightY = 46 + Math.round(tilt * 0.72);
+  return (
+    <div className={`fm-panel fm-scale is-${model.look}`}>
+      <Celebrate badge={badge} />
+      <div className="fm-header">
+        <span>{model.name}</span>
+        <b>{done} parcels sealed · Order: {order.target} {order.unit}</b>
+      </div>
+      <p className="fm-status">{msg}</p>
+      <div className="fm-scene fm-hearth">
+        <svg className="fm-svg" viewBox="0 0 360 112" aria-hidden="true">
+          <rect x="0" y="88" width="360" height="24" fill="#4f3826" />
+          {/* Center brass pillar & needle */}
+          <rect x="175" y="16" width="10" height="68" rx="2" fill={digital ? "#8e9ba6" : "#c59843"} stroke="#3b2c1a" strokeWidth="1.5" />
+          <rect x="150" y="80" width="60" height="8" rx="2" fill={digital ? "#63727e" : "#9c742e"} />
+          <polygon points="180,7 176,16 184,16" fill={balanced ? "#7be37d" : "#e36954"} />
+          {/* Tilting balance beam */}
+          <g transform={`translate(180, 20) rotate(${tilt})`}>
+            <rect x="-102" y="-3" width="204" height="6" rx="3" fill={digital ? "#b6c2cc" : "#ddb45a"} stroke="#46331a" strokeWidth="1.5" />
+            <circle cx="0" cy="0" r="6" fill={balanced ? "#7ee382" : "#e2b24a"} stroke="#3b2b15" strokeWidth="1.5" />
+          </g>
+          {/* Left pan: customer's goods */}
+          <g>
+            <line x1="88" y1={20 - Math.round(tilt * 0.72)} x2="64" y2={leftY} stroke="#c8a862" strokeWidth="1.5" />
+            <line x1="88" y1={20 - Math.round(tilt * 0.72)} x2="112" y2={leftY} stroke="#c8a862" strokeWidth="1.5" />
+            <path d={`M58,${leftY} Q88,${leftY + 13} 118,${leftY} Z`} fill="#cf9f48" stroke="#5c421a" strokeWidth="1.5" />
+            <ellipse cx="88" cy={leftY - 4} rx="20" ry="8" fill={order.col} />
+            <text x="88" y={leftY + 21} textAnchor="middle" fill="#f0e4cc" fontSize="9">{order.good}</text>
+          </g>
+          {/* Right pan: stamped brass counterweights */}
+          <g>
+            <line x1="272" y1={20 + Math.round(tilt * 0.72)} x2="248" y2={rightY} stroke="#c8a862" strokeWidth="1.5" />
+            <line x1="272" y1={20 + Math.round(tilt * 0.72)} x2="296" y2={rightY} stroke="#c8a862" strokeWidth="1.5" />
+            <path d={`M242,${rightY} Q272,${rightY + 13} 302,${rightY} Z`} fill="#cf9f48" stroke="#5c421a" strokeWidth="1.5" />
+            {weights > 0 && (
+              <g>
+                {Array.from({ length: Math.min(6, Math.ceil(weights / 5)) }).map((_, wi) => (
+                  <rect key={wi} x={252 + (wi % 3) * 14} y={rightY - 10 - Math.floor(wi / 3) * 10} width="11" height="9" rx="1.5" fill="#706253" stroke="#e5c87e" strokeWidth="1" />
+                ))}
+              </g>
+            )}
+            <text x="272" y={rightY + 21} textAnchor="middle" fill={balanced ? "#8cf08e" : "#f0e4cc"} fontSize="9">
+              {weights} {order.unit}
+            </text>
+          </g>
+        </svg>
+        <div className="fm-hearth-stats">
+          <span>Target: <b>{order.target} {order.unit}</b></span>
+          <span>Weights: <b>{weights} {order.unit}</b></span>
+          <span>Beam: <b>{balanced ? "LEVEL" : diff < 0 ? "LIGHT" : "HEAVY"}</b></span>
+        </div>
+      </div>
+      <div className="fm-meter"><i style={{ width: `${clamp(Math.round((weights / order.target) * 100), 0, 100)}%` }} /></div>
+      <div className="fm-controls">
+        <button onClick={() => addW(1)}>[1] +1 {order.unit}</button>
+        <button onClick={() => addW(5)}>[2] +5 {order.unit}</button>
+        <button onClick={() => addW(10)}>[3] +10 {order.unit}</button>
+        <button onClick={clearW}>[4] Clear</button>
+        <button className="fm-primary" data-ready={balanced || undefined} onClick={seal}>[5] Seal Parcel</button>
+      </div>
+    </div>
+  );
+}
+
+/** Wholesale market auction & tally board: inspect quality, call rising bids, and strike the gavel before buyers fold. */
+export function AuctionMachine({ model, audio, onClose, onOutcome }: Shell) {
+  const lots = [
+    { name: "Early tulips & roses", floor: 14, cap: 28, col: "#e06478" },
+    { name: "Spiced silk bales", floor: 20, cap: 38, col: "#4296a8" },
+    { name: "Prime orchard crates", floor: 12, cap: 24, col: "#d99b38" },
+    { name: "First-press olive casks", floor: 18, cap: 34, col: "#7ba85a" },
+  ];
+  const [lotIdx, setLotIdx] = useState(0);
+  const lot = lots[lotIdx % lots.length];
+  const [bid, setBid] = useState(lot.floor);
+  const [inspected, setInspected] = useState(false);
+  const [patience, setPatience] = useState(100);
+  const [gavelDown, setGavelDown] = useState(false);
+  const [sold, setSold] = useState(0);
+  const [badge, setBadge] = useState<{ id: number; text: string; fail?: boolean } | null>(null);
+  const [msg, setMsg] = useState(
+    `Lot #1 (${lot.name}): inspect sample [1] to raise appraisal, call higher [2], and strike the gavel [3] before buyers walk.`
+  );
+
+  const ceiling = lot.cap + (inspected ? 6 : 0);
+  const sweetSpot = bid >= Math.round(lot.floor + (ceiling - lot.floor) * 0.55);
+
+  const inspectLot = () => {
+    if (inspected) { play(audio, "sort", 0); setMsg("Sample already shown to the floor — call a higher bid [2] or strike [3]."); return; }
+    play(audio, "stamp", 1);
+    setInspected(true);
+    setBid((b) => b + 3);
+    setMsg(`You hold up a crisp sample of ${lot.name.toLowerCase()} — buyers lean forward! Ceiling climbs to ${lot.cap + 6} coin.`);
+  };
+
+  const callBid = () => {
+    const step = 3 + ((bid + lotIdx) % 3);
+    const nextBid = bid + step;
+    const nextPatience = patience - (nextBid > ceiling - 4 ? 42 : 22);
+    if (nextBid > ceiling || nextPatience <= 0) {
+      play(audio, "craft-fail");
+      setBadge({ id: Date.now(), text: "Pushed too high — buyers walked!", fail: true });
+      const nextLotIdx = (lotIdx + 1) % lots.length;
+      const nextLot = lots[nextLotIdx];
+      setLotIdx(nextLotIdx);
+      setBid(nextLot.floor);
+      setInspected(false);
+      setPatience(100);
+      setMsg(`Too steep! The bidders shook their heads and moved on. Next up: ${nextLot.name} at ${nextLot.floor} coin.`);
+      onOutcome?.(false, `Overbid on ${lot.name.toLowerCase()} — lot passed unsold`);
+      return;
+    }
+    play(audio, "sort", nextBid);
+    setBid(nextBid);
+    setPatience(nextPatience);
+    setMsg(
+      nextPatience <= 36
+        ? `Bid hits ${nextBid} coin! Paddles wavering — strike the gavel [3] now!`
+        : `Two buyers raise their paddles — bidding climbs to ${nextBid} coin.`
+    );
+  };
+
+  const strike = () => {
+    play(audio, "craft-win");
+    setGavelDown(true);
+    setTimeout(() => setGavelDown(false), 320);
+    const nextLotIdx = (lotIdx + 1) % lots.length;
+    const nextLot = lots[nextLotIdx];
+    const ok = sweetSpot;
+    setSold((n) => n + 1);
+    setLotIdx(nextLotIdx);
+    setBid(nextLot.floor);
+    setInspected(false);
+    setPatience(100);
+    const label = ok ? `Sold ${lot.name.toLowerCase()} for ${bid} coin!` : `Sold ${lot.name.toLowerCase()} early at ${bid} coin.`;
+    setBadge({ id: Date.now(), text: label, fail: !ok });
+    setMsg(`${label} Next lot: ${nextLot.name} opening at ${nextLot.floor} coin.`);
+    onOutcome?.(ok, label);
+  };
+
+  useKeys((e) => {
+    if (e.key === "Escape") return onClose(), true;
+    if (e.key === "1") return inspectLot(), true;
+    if (e.key === "2" || e.key === " ") return callBid(), true;
+    if (e.key === "3" || e.key === "Enter") return strike(), true;
+    return false;
+  });
+
+  const fillPct = clamp(Math.round(((bid - lot.floor) / Math.max(1, ceiling - lot.floor)) * 100), 8, 100);
+  return (
+    <div className={`fm-panel fm-auction is-${model.look}`}>
+      <Celebrate badge={badge} />
+      <div className="fm-header">
+        <span>{model.name}</span>
+        <b>{sold} lots sold · Bid: {bid} coin</b>
+      </div>
+      <p className="fm-status">{msg}</p>
+      <div className="fm-scene fm-hearth">
+        <svg className="fm-svg" viewBox="0 0 360 112" aria-hidden="true">
+          <rect x="0" y="94" width="360" height="18" fill="#473324" />
+          {/* Left: chalk tally slate showing lot & live bid */}
+          <rect x="26" y="16" width="132" height="72" rx="4" fill="#242c30" stroke="#9d7448" strokeWidth="3" />
+          <text x="92" y="34" textAnchor="middle" fill="#e9d8b4" fontSize="9">{lot.name}</text>
+          <text x="92" y="60" textAnchor="middle" fill={sweetSpot ? "#8ff08e" : "#f5cf64"} fontSize="22" fontWeight="bold">{bid}</text>
+          <text x="92" y="76" textAnchor="middle" fill="#b4bec4" fontSize="8">{inspected ? "Sample verified ★" : "Uninspected lot"}</text>
+          {/* Center: wholesale lot crate */}
+          <rect x="178" y="48" width="56" height="44" rx="3" fill="#8f633a" stroke="#cfa46f" strokeWidth="2" />
+          <ellipse cx="206" cy="46" rx="22" ry="10" fill={lot.col} />
+          <line x1="178" y1="68" x2="234" y2="68" stroke="#593c22" strokeWidth="2" />
+          {/* Right: auctioneer's oak gavel & buyer mood */}
+          <g transform={`translate(292, 62) rotate(${gavelDown ? 26 : -24})`}>
+            <rect x="-4" y="-26" width="8" height="32" rx="2" fill="#8b5a34" />
+            <rect x="-18" y="-32" width="36" height="14" rx="3" fill="#a86f3e" stroke="#e4bc82" strokeWidth="1.5" />
+          </g>
+          <rect x="268" y="84" width="52" height="10" rx="2" fill="#5e3e26" stroke="#c89a64" strokeWidth="1.5" />
+          <text x="294" y="24" textAnchor="middle" fill={patience <= 36 ? "#f2745c" : "#dfd4be"} fontSize="9">
+            Buyers {patience}%
+          </text>
+        </svg>
+        <div className="fm-hearth-stats">
+          <span>Bid: <b>{bid} coin</b></span>
+          <span>Buyers: <b>{patience}%</b></span>
+          <span>Status: <b>{sweetSpot ? "STRONG PRICE" : "OPENING"}</b></span>
+        </div>
+      </div>
+      <div className="fm-meter"><i style={{ width: `${fillPct}%` }} /></div>
+      <div className="fm-controls">
+        <button data-active={inspected || undefined} onClick={inspectLot}>[1] Show Sample</button>
+        <button onClick={callBid}>[2] Call Higher Bid</button>
+        <button className="fm-primary" data-ready={sweetSpot || undefined} onClick={strike}>[3] Strike Gavel</button>
+      </div>
+    </div>
+  );
+}
+
+/** Regional market tea, coffee & spice bar (qahwa cezve, East Asian cha kettle, Indian masala chai, espresso urn). */
+export function TeahouseMachine({ model, audio, onClose, onOutcome }: Shell) {
+  const qahwa = model.look === "qahwa";
+  const cha = model.look === "cha";
+  const chai = model.look === "chai";
+  const drinkName = qahwa ? "cardamom coffee" : cha ? "steeped green tea" : chai ? "spiced masala chai" : "fresh espresso";
+  const garnishLabel = qahwa ? "Add cardamom" : cha ? "Whisk matcha" : chai ? "Add ginger & milk" : "Steam crema";
+  const [heat, setHeat] = useState(42);
+  const [steep, setSteep] = useState(0);
+  const [garnished, setGarnished] = useState(false);
+  const [served, setServed] = useState(0);
+  const [badge, setBadge] = useState<{ id: number; text: string; fail?: boolean } | null>(null);
+  const [msg, setMsg] = useState(
+    `Warm the pot [1] into the golden zone (65–88°), ${garnishLabel.toLowerCase()} [2], cool if boiling [3], and pour ${drinkName} [4].`
+  );
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      setHeat((h) => {
+        const next = Math.max(30, h - 3);
+        if (next >= 65 && next <= 88) setSteep((s) => Math.min(100, s + 14));
+        return next;
+      });
+    }, 650);
+    return () => clearInterval(id);
+  }, []);
+
+  const inZone = heat >= 65 && heat <= 88;
+  const ready = steep >= 100 && garnished && heat <= 92;
+
+  const stoke = () => {
+    const next = Math.min(100, heat + 18);
+    play(audio, "splash", next);
+    setHeat(next);
+    if (next > 94) {
+      play(audio, "craft-fail");
+      setSteep((s) => Math.max(0, s - 35));
+      setBadge({ id: Date.now(), text: "Boiled over — bitter brew!", fail: true });
+      setMsg("Too hot! The pot boiled over — lift off the coals [3] before it scorches.");
+      onOutcome?.(false, `Boiled over the ${drinkName} pot at the market bar`);
+      return;
+    }
+    if (next >= 65 && next <= 88) setSteep((s) => Math.min(100, s + 22));
+    setMsg(next >= 65 && next <= 88 ? `Right in the aromatic sweet spot (${next}°) — steeping richly!` : `Warming the vessel (${next}°).`);
+  };
+
+  const garnish = () => {
+    play(audio, "chime", 2);
+    setGarnished(true);
+    setSteep((s) => Math.min(100, s + 18));
+    setMsg(`${garnishLabel} folded in cleanly — rich fragrance rising over the counter!`);
+  };
+
+  const cool = () => {
+    play(audio, "creak", 0);
+    setHeat((h) => Math.max(38, h - 16));
+    setMsg("Lifted the pot clear of the flame to steady the steep.");
+  };
+
+  const pour = () => {
+    if (!ready) {
+      play(audio, "sort", 0);
+      setMsg(!garnished ? `Don't forget to ${garnishLabel.toLowerCase()} [2] before pouring.` : "Hold the pot in the golden heat zone until steeped to 100%.");
+      return;
+    }
+    play(audio, "craft-win");
+    setServed((n) => n + 1);
+    setSteep(0);
+    setGarnished(false);
+    setHeat(55);
+    const label = `Served steaming ${drinkName} to the market crowd!`;
+    setBadge({ id: Date.now(), text: label });
+    setMsg(`Cup #${served + 1} served — ${label}`);
+    onOutcome?.(true, label);
+  };
+
+  useKeys((e) => {
+    if (e.key === "Escape") return onClose(), true;
+    if (e.key === "1" || e.key === " ") return stoke(), true;
+    if (e.key === "2") return garnish(), true;
+    if (e.key === "3") return cool(), true;
+    if (e.key === "4" || e.key === "Enter") return pour(), true;
+    return false;
+  });
+
+  const potColor = qahwa || chai ? "#d4a142" : cha ? "#5d6e62" : "#b8673e";
+  const brewColor = cha ? "#78a654" : chai ? "#c98e4f" : "#4a2a19";
+  return (
+    <div className={`fm-panel fm-teahouse is-${model.look}`}>
+      <Celebrate badge={badge} />
+      <div className="fm-header">
+        <span>{model.name}</span>
+        <b>{served} cups poured · Steep {steep}%</b>
+      </div>
+      <p className="fm-status">{msg}</p>
+      <div className="fm-scene fm-hearth">
+        <svg className="fm-svg" viewBox="0 0 360 112" aria-hidden="true">
+          <rect x="0" y="84" width="360" height="28" fill="#4c3626" />
+          {/* Left: glowing coal brazier & brass pot / iron kettle */}
+          <ellipse cx="96" cy="82" rx="34" ry="7" fill={heat > 88 ? "#f06244" : inZone ? "#eb9b38" : "#804328"} />
+          <path d="M72,46 L120,46 L114,78 L78,78 Z" fill={potColor} stroke="#f0d592" strokeWidth="1.5" />
+          <line x1="120" y1="52" x2="152" y2="38" stroke="#c89a44" strokeWidth="4" strokeLinecap="round" />
+          {inZone && (
+            <g opacity="0.85">
+              <path d="M86,38 Q82,26 88,16" fill="none" stroke="#f5eee0" strokeWidth="2" className="fm-wave" />
+              <path d="M102,38 Q106,24 100,14" fill="none" stroke="#f5eee0" strokeWidth="2" className="fm-wave" />
+            </g>
+          )}
+          {/* Center: heat gauge with golden steep zone */}
+          <rect x="174" y="16" width="16" height="62" rx="4" fill="#1e1714" stroke="#7d6954" strokeWidth="1.5" />
+          <rect x="176" y="25" width="12" height="16" fill="#529e58" opacity="0.35" />
+          <rect x="176" y={76 - Math.round((heat / 100) * 58)} width="12" height={Math.round((heat / 100) * 58)} rx="2" fill={heat > 88 ? "#e85844" : inZone ? "#f0ba42" : "#5e92ba"} />
+          <text x="182" y="12" textAnchor="middle" fill="#dfd4be" fontSize="8">{heat}°</text>
+          {/* Right: glazed market serving cup filling as steep climbs */}
+          <path d="M242,48 L294,48 L286,80 L250,80 Z" fill="#e5d9c3" stroke="#7d6955" strokeWidth="2" />
+          <path d="M294,54 Q306,54 306,64 Q306,74 290,74" fill="none" stroke="#e5d9c3" strokeWidth="3" />
+          {steep > 0 && (
+            <ellipse cx="268" cy={75 - Math.round((steep / 100) * 22)} rx="20" ry="5" fill={brewColor} />
+          )}
+          {garnished && <circle cx="268" cy="44" r="4" fill="#f5d56b" className="fm-glow-pulse" />}
+        </svg>
+        <div className="fm-hearth-stats">
+          <span>Heat: <b>{heat}° {inZone ? "(Sweet spot)" : heat > 88 ? "(Too hot!)" : ""}</b></span>
+          <span>Garnish: <b>{garnished ? "Added ★" : "Pending"}</b></span>
+          <span>Steep: <b>{steep}%</b></span>
+        </div>
+      </div>
+      <div className="fm-meter"><i style={{ width: `${steep}%` }} /></div>
+      <div className="fm-controls">
+        <button onClick={stoke}>[1] Warm Pot</button>
+        <button data-active={garnished || undefined} onClick={garnish}>[2] {garnishLabel}</button>
+        <button onClick={cool}>[3] Lift Off Heat</button>
+        <button className="fm-primary" data-ready={ready || undefined} onClick={pour}>[4] Pour & Serve</button>
+      </div>
+    </div>
+  );
+}

@@ -518,6 +518,70 @@ describe("a palace planned as rooms and courts", () => {
     if (!("setting" in modern)) throw new Error(modern.error);
     expect(modern.setting.below).toBeUndefined();
   });
+
+  it("populates covered markets with authentic professions and starts market workers inside their matching zone", async () => {
+    const { marketPeople } = await import("../src/content/markets/people");
+    const { marketRoomForRole } = await import("../src/content/fairs");
+    const { randomStartFromDraws } = await import("../src/content/geography/random-start");
+    for (const p of marketPeople)
+      expect(commonLivelihoods.some((l) => l.id === p.dress), `${p.id}: ${p.dress}`).toBe(true);
+
+    const at = (prompt: string, seed: string) => {
+      const r = resolveSetting(prompt, seed);
+      if (!("setting" in r)) throw new Error(r.error);
+      return r.setting;
+    };
+    // Unprompted historic city starts open in covered market roles in a realistic minority of seeds.
+    const fair = (id: string) => fairs.find((f) => f.id === id)!;
+    for (const city of ["Rome, 100 CE", "York, 1380", "Delhi, 1700", "Oaxaca, 1650"]) {
+      const hits = Array.from({ length: 60 }, (_, i) => at(city, `mkt${i}`)).filter((s) => s.below === "fair" && fair(s.venue!)?.market);
+      expect(hits.length, city).toBeGreaterThanOrEqual(2);
+      expect(hits.length, city).toBeLessThanOrEqual(18);
+      for (const s of hits) {
+        const v = fair(s.venue!);
+        expect(v.posts!.map((p) => p[0])).toContain(s.role);
+        expect(v.areas.some((a) => a.id === s.venueRoom), `${city}/${s.role}`).toBe(true);
+      }
+    }
+    // Random starts include covered market spawns among urban starts without skewing sex balance.
+    let towns = 0, directMkt = 0;
+    for (let i = 0; i < 400; i++) {
+      const d = new Uint32Array([(i * 2654435761) >>> 0, (i * 1597334677) >>> 0, (i * 2246822519) >>> 0, (i * 3266489917) >>> 0]);
+      const { setting } = randomStartFromDraws(d, "any", `rmkt-${i}`);
+      if (setting.settlement === "city" || setting.settlement === "port") {
+        towns++;
+        if (setting.below === "fair" && setting.venue && fair(setting.venue)?.market) directMkt++;
+      }
+    }
+    expect(directMkt).toBeGreaterThanOrEqual(1);
+    expect(directMkt / Math.max(1, towns)).toBeLessThan(0.25);
+
+    // Explicit specialty professions resolve cleanly and map to their specialized market zone.
+    const specs = [
+      ["A caravan merchant in Isfahan, 1650", "Caravan merchant", "bazaar-qaysariyya", "caravanserai"],
+      ["A flower seller in London, 1890", "Flower seller", "victorian-hall", "flower-conservatory"],
+      ["A fishmonger in Rome, 100 CE", "Fishmonger", "macellum", "fish-portico"],
+      ["A tea merchant in Kyoto, 1750", "Tea merchant", "asian-arcade", "tea-pavilion"],
+      ["A butcher in the covered shambles in York, 1380", "Shambles butcher", "guild-hall", "fish-vault"],
+    ] as const;
+    for (const [prompt, role, marketId, roomId] of specs) {
+      const s = at(prompt, "mrole");
+      expect(s.role, prompt).toBe(role);
+      const sample = fairs.find((f) => f.market === marketId)!;
+      expect(marketRoomForRole(sample, s.role, s.brief?.work), prompt).toBe(roomId);
+    }
+
+    // Live full session: a caravan merchant in Isfahan begins right inside the Grand Bazaar's Caravanserai,
+    // anchored to the placed market building's real plaza doorstep.
+    const { createSettingSession } = await import("../src/runtime/session");
+    const isf = at("A caravan merchant in Isfahan, 1650", "khan-start");
+    const e = createSettingSession(isf, "khan-start");
+    expect(e.state.player.pos.space).toMatch(/^fair:market-bazaar-qaysariyya-\d:caravanserai$/);
+    const run = e.state.complex?.kind === "fair" ? e.state.complex : undefined;
+    const placed = e.world.places.find((b) => b.venueRoom?.venue === run?.fair);
+    expect(placed, "spawned bazaar matches a real building on the city map").toBeTruthy();
+    expect(Math.hypot(run!.out.x - placed!.entrance.x, run!.out.y - placed!.entrance.y)).toBeLessThanOrEqual(3);
+  });
 });
 
 describe("tombs", () => {

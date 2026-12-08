@@ -432,6 +432,12 @@
 .fm-panel.is-astrolabe, .fm-panel.is-foliot, .fm-panel.is-watch, .fm-panel.is-chronometer { background: linear-gradient(180deg, #3c2e22, #221912); border-color: #c69a44; }
 .fm-panel.is-joiner, .fm-panel.is-shipwright { background: linear-gradient(180deg, #4b3522, #2b1e13); border-color: #9e6e40; }
 .fm-panel.is-mason { background: linear-gradient(180deg, #44423e, #272522); border-color: #8c867c; }
+.fm-panel.is-roman, .fm-panel.is-medieval { background: linear-gradient(180deg, #4c3b28, #2c2116); border-color: #b88c4a; }
+.fm-panel.is-bazaar, .fm-panel.is-qahwa { background: linear-gradient(180deg, #253d44, #142429); border-color: #5ea29e; }
+.fm-panel.is-victorian, .fm-panel.is-exchange, .fm-panel.is-hall { background: linear-gradient(180deg, #2b3c32, #17231c); border-color: #6b9e7e; }
+.fm-panel.is-cha, .fm-panel.is-chai { background: linear-gradient(180deg, #4d3024, #2b1912); border-color: #c27848; }
+.fm-panel.is-espresso { background: linear-gradient(180deg, #3c2820, #201410); border-color: #b87c46; }
+.fm-panel.is-digital { background: linear-gradient(180deg, #263138, #161d22); border-color: #648292; }
 
 /* Live SVG scenes, floating celebration badge & tactile craft animations. */
 .fm-scene { position: relative; height: 122px; overflow: hidden; }

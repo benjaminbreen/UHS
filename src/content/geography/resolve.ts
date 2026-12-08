@@ -1,7 +1,7 @@
 import { sailingPort } from "../settlements/waterfronts";
 import { nearestBankPoint, toAtlas, fromAtlas } from "../../world/geography/atlas";
 import { applySituation, normalize, situationFromPrompt } from "./situation";
-import { courtStart, fairFromPrompt, postFor, residentFromPrompt, requestedRoom, venueFor } from "../fairs";
+import { courtStart, fairFromPrompt, marketStart, postFor, residentFromPrompt, requestedRoom, venueFor } from "../fairs";
 import { formatHistoricalYear } from "../../core/calendar";
 import { tombAt, tombStyle, type TombStyle } from "../tombs";
 import { catacombKindAt, catacombRole } from "../catacombs";
@@ -638,6 +638,20 @@ function resolvePrompt(
       [/\bfarmer\b|\bpeasant\b/, "Farmer"],
       [/\bshaman\b/, "Shaman"],
       [/\bfisher(?:man|woman)?\b/, "Fisher"],
+      [/\bspice\s+(?:merchant|seller|dealer|trader)\b|\bspicer\b/, "Spice merchant"],
+      [/\bsilk\s+(?:merchant|broker|draper|dealer)\b/, "Silk merchant"],
+      [/\bcaravan\s+(?:merchant|driver|trader|leader)\b|\bcaravaneer\b|\bcameleer\b/, "Caravan merchant"],
+      [/\bflower\s+(?:seller|girl|vendor)\b|\bflorist\b/, "Flower seller"],
+      [/\bfishmonger\b|\bfish\s+(?:seller|vendor|merchant)\b/, "Fishmonger"],
+      [/\bmarket\s+(?:seller|vendor|stallkeeper|stallholder)\b|\bstallkeeper\b|\bstallholder\b/, "Market seller"],
+      [/\btea\s+(?:merchant|seller|master|dealer)\b/, "Tea merchant"],
+      [/\bcoffee\s*(?:house\s+keeper|seller|roaster)\b|\bbarista\b/, s.year >= 1950 ? "Barista" : "Coffee seller"],
+      [/\bcarpet\s+(?:dealer|merchant|seller)\b|\brug\s+(?:dealer|merchant)\b/, "Carpet dealer"],
+      [/\b(?:wool\s+)?draper\b|\bcloth\s+(?:merchant|dealer)\b/, "Draper"],
+      [/\bauctioneer\b/, "Auctioneer"],
+      [/\bweighmaster\b|\bmarket\s+inspector\b|\bmuhtasib\b/, "Market inspector"],
+      [/\bgreengrocer\b|\bfruit\s+seller\b|\bcostermonger\b/, s.year >= 1500 && s.year <= 1950 && s.culture === "european" ? "Costermonger" : "Market seller"],
+      [/\bmoney\s*changer\b|\bsarraf\b/, "Moneychanger"],
       [/\bbroker\b/, "Broker"],
       [/\bmoneylender\b/, "Moneylender"],
       [/\bmerchant\b|\btrader\b/, "Merchant"],
@@ -668,7 +682,9 @@ function resolvePrompt(
     const post = venue ? postFor(venue, title?.toLowerCase() ?? q) : undefined;
     const underRole = !inside ? undefined : below === "mine" ? (coal ? "Coal miner" : "Miner") : below === "sewer" ? (/\btosher/.test(q) ? "Tosher" : "Sewer flusher") : below === "cave" ? (s.year < -8000 ? "Hunter" : "Hermit")
       : below === "ship" ? vesselOf(q)?.[4] ?? (/\bstokers?\b/.test(q) ? "Stoker" : /\b(?:passengers?|emigrants?|steerage|pilgrims?)\b/.test(q) ? "Passenger" : "Sailor") : below === "fair" ? post?.role ?? venue?.role ?? "Visitor" : below === "tomb" ? (/\brobb/.test(q) ? "Tomb robber" : tombRole(tombFromPrompt(q) ?? tombAt(s.lon, s.lat, s.year), s.year)) : below === "catacomb" ? catacombRole(catacombKindAt(s.lon, s.lat, s.year), s.year) : below === "prison" ? (/\b(?:political|lifer|for life|forgotten)\b/.test(q) ? "Political prisoner" : /\bdebtor\b/.test(q) ? "Debtor" : /\bconvict\b/.test(q) ? "Convict" : "Prisoner") : undefined;
-    s.role = title ?? post?.role ?? namedRole ?? office ?? roles.find(([pattern]) => pattern.test(q))?.[1] ?? underRole ?? "Traveler";
+    const roleHit = roles.map(([pattern, label]) => ({ hit: pattern.exec(q)?.[0], label })).find((x) => x.hit);
+    const pickedRole = roleHit?.hit && (!namedRole || roleHit.hit.length > namedRole.length) ? roleHit.label : namedRole ?? roleHit?.label;
+    s.role = title ?? post?.role ?? pickedRole ?? office ?? underRole ?? "Traveler";
     if (inside) {
       s.below = below;
       if (venue) s.venue = venue.id;
@@ -680,10 +696,14 @@ function resolvePrompt(
       if (post) s.brief = { ...s.brief, work: post.work, sex: sex ?? post.sex, figure };
       s.venueRoom = room?.area.id ?? homeRoom ?? post?.room;
       if (born !== undefined) s.character = { age: year - born, appearanceSeed: figure, hunger: 10, fatigue: 0 };
-    } else if (court && !below && s.role === "Traveler" && s.settlement === "city") {
-      // Much of a capital lived in and around its ruler's house: some who name no work start there, in a post of the household.
-      const court = courtStart(q, s.year, seed, s.lon, s.lat);
+    } else if (court && !below && s.role === "Traveler" && (s.settlement === "city" || s.settlement === "port")) {
+      // Much of a capital lived around its ruler's house; much of every historic city ran through its covered market.
+      const court = s.settlement === "city" ? courtStart(q, s.year, seed, s.lon, s.lat) : undefined;
       if (court) { s.below = "fair"; s.venue = court.venue.id; s.role = court.role; s.brief = { ...s.brief, work: court.work }; }
+      else {
+        const market = marketStart(s, q, seed);
+        if (market) { s.below = "fair"; s.venue = market.venue.id; s.venueRoom = market.room; s.role = market.role; s.brief = { ...s.brief, work: market.work }; }
+      }
     }
     if (has(q, "free black")) s.community = "Free Black household";
     s.characterName = figure ?? s.role;

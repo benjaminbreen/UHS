@@ -63,7 +63,7 @@ function palaceRoomRestricted(h: ComplexHost, run: FairRun, toSpace: string) {
   const s = h.world.pack.setting;
   if (s?.below === "fair" && s.venue === run.fair) return false;
   const at = parseFairSpace(toSpace), fair = at && fairById(at.fair);
-  if (!at || !fair?.palace) return false;
+  if (!at || !fair?.palace || fair.market) return false;
   const area = fair.areas.find((a) => a.id === at.area);
   const room = area?.palace?.room ?? fair.palace.room;
   if (!room || !PRIVATE_ROOMS.has(room)) return false;
@@ -106,11 +106,11 @@ function arrive(h: ComplexHost, space: string, from?: string) {
 }
 
 /** In at the gate, paying unless `free`. */
-export function fairEnter(h: ComplexHost, fair: Fair, free = false, room = fair.entry) {
+export function fairEnter(h: ComplexHost, fair: Fair, free = false, room = fair.entry, out?: Point) {
   const p = h.state.player;
   if (!free && (p.inventory.coin ?? 0) < fair.ticket) return void h.event(fair.words.short);
   if (!free) p.inventory.coin = (p.inventory.coin ?? 0) - fair.ticket;
-  h.state.complex = { kind: "fair", fair: fair.id, name: fair.name, entry: fairSpace(fair.id, fair.entry), out: { x: p.pos.x, y: p.pos.y } };
+  h.state.complex = { kind: "fair", fair: fair.id, name: fair.name, entry: fairSpace(fair.id, fair.entry), out: out ? { x: out.x, y: out.y } : { x: p.pos.x, y: p.pos.y } };
   const level = arrive(h, fairSpace(fair.id, room));
   if (!level) return void delete h.state.complex;
   h.event(`${free ? "" : `${fair.words.gate ?? "You push through the turnstile."} `}${fair.name[0].toUpperCase()}${fair.name.slice(1)}: ${level.name}, ${fair.words.enter}`, "world");
@@ -118,11 +118,13 @@ export function fairEnter(h: ComplexHost, fair: Fair, free = false, room = fair.
 
 function leave(h: ComplexHost, message?: string) {
   const run = fairRun(h)!, p = h.state.player;
-  const isPalace = !!fairById(run.fair)?.palace;
+  const fair = fairById(run.fair);
+  const isPalace = !!fair?.palace;
+  const isMarket = !!fair?.market;
   for (const a of [...h.state.actors]) if (a.underground) h.folk.part(a.id);
   p.pos = { ...run.out, space: "outside" };
   delete h.state.complex;
-  h.event(message ?? (isPalace ? "You step back outside." : "You go out through the gate into the street."), message ? "world" : "action");
+  h.event(message ?? (isMarket ? "You step back out into the market square." : isPalace ? "You step back outside." : "You go out through the gate into the street."), message ? "world" : "action");
 }
 
 const thingOf = (level: FairLevel, id: string) => level.things.find((t) => `fair-thing:${t.id}` === id);

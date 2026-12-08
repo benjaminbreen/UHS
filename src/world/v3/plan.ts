@@ -2512,6 +2512,30 @@ export function planSettlement(
         stall: (at, i, trade) => {
           marketPitch(at, `${site.id}-pitch-${at.x}-${at.y}`, i, trade);
         },
+        marketProp: (at, propKey, label, tag) => {
+          const sprite = propSprite(propKey);
+          if (!sprite) return;
+          const k = cellKey(at.x, at.y);
+          if (
+            !dry({ x: at.x, y: at.y, w: 1, h: 1 }, false) ||
+            plan.solid.has(k) ||
+            plan.lanes?.has(k) ||
+            plan.objects.some((o) => Math.abs(o.pos.x - at.x) < 2 && Math.abs(o.pos.y - at.y) < 3)
+          )
+            return;
+          plan.solid.add(k);
+          plan.reserved.add(k);
+          plan.objects.push({
+            id: `${site.id}-market-prop-${tag}`,
+            name: label,
+            kind: "monument",
+            prop: propKey,
+            sprite,
+            pos: pos(at),
+            inventory: {},
+            claim: "landscape",
+          });
+        },
         marker: (at, i) =>
           plan.objects.push({
             id: `${site.id}-court-marker-${at.x}-${at.y}`,
@@ -3352,7 +3376,7 @@ export function planSettlement(
     // the mark at the door, which is better than the venue not existing.
     // Not a building whose own art names another business: a chapel behind a cafe front.
     const named = (frame?: string) => !!frame && (shopArt(frame) ?? "shop") !== "shop";
-    const lot = central.find((candidate) => candidate !== residence && !taken.has(candidate) && !named(candidate.frame));
+    const lot = central.find((candidate) => candidate !== residence && !taken.has(candidate) && candidate.use !== "industrial" && !named(candidate.frame));
     if (!lot) continue;
     taken.add(lot);
     lot.venue = venue;
@@ -4737,7 +4761,8 @@ export function planSettlement(
       continue;
     }
     if (lot.piece) {
-      const id = lot.piece.claim ? `${site.id}-${lot.piece.claim}` : `${site.id}-piece-${i}`;
+      const baseId = lot.piece.claim ? `${site.id}-${lot.piece.claim}` : `${site.id}-piece-${i}`;
+      const id = plan.places.some((p) => p.id === baseId) ? `${baseId}-${i}` : baseId;
       eachCell(rect, (x, y) => {
         plan.solid.add(cellKey(x, y));
         plan.built!.add(cellKey(x, y));
@@ -4787,6 +4812,7 @@ export function planSettlement(
         entrance: door,
         access: "public",
         claim: `civic-${lot.civic.id}`,
+        ...(lot.venueRoom && { venueRoom: lot.venueRoom }),
         entranceLabel: "Enter",
       });
       plan.objects.push({
@@ -6282,9 +6308,17 @@ export function planSettlement(
       const needH = bh + 6;
       let targetRect: Rect | undefined;
       let roadJoin: Point | undefined;
-      let chosenSlot = slotOrder.find(
-        (s) => !s.taken && s.rect.w >= needW && s.rect.h >= needH,
-      );
+      const slotRoadFree = (r: Rect) => {
+        for (let y = r.y; y < r.y + r.h; y++)
+          for (let x = r.x; x < r.x + r.w; x++) {
+            const k = cellKey(x, y);
+            if (roads.has(k) || plan.traffic.has(k)) return false;
+          }
+        return true;
+      };
+      let chosenSlot =
+        slotOrder.find((s) => !s.taken && s.rect.w >= needW && s.rect.h >= needH && slotRoadFree(s.rect)) ??
+        slotOrder.find((s) => !s.taken && s.rect.w >= needW && s.rect.h >= needH);
       if (chosenSlot) {
         targetRect = chosenSlot.rect;
         roadJoin = chosenSlot.road;
@@ -6323,8 +6357,10 @@ export function planSettlement(
         farmPlace.entrance = { x: door.x, y: door.y + 1 };
       }
 
-      // Reserve solid footprint temporarily to verify road connectivity cleanly.
+      // Reserve solid footprint + yard perimeter temporarily so the approach lane routes cleanly
+      // outside the fenced compound rather than cutting through the north fence or barn roof.
       const footKeys: string[] = [];
+      const tempYardKeys: string[] = [];
       eachCell(farmPlace, (x, y) => {
         const k = cellKey(x, y);
         if (!plan.solid.has(k)) {
@@ -6339,9 +6375,34 @@ export function planSettlement(
         x: Math.max(targetRect.x + 2, Math.min(targetRect.x + targetRect.w - 3, farmPlace.entrance.x)),
         y: targetRect.y + targetRect.h - 1,
       };
+      const innerYard: Rect = {
+        x: targetRect.x + 1,
+        y: targetRect.y + 1,
+        w: Math.max(1, targetRect.w - 2),
+        h: Math.max(1, targetRect.h - 2),
+      };
+      eachCell(innerYard, (x, y) => {
+        const k = cellKey(x, y);
+        if (plan.solid.has(k)) return;
+        if (x === farmPlace.entrance.x && y >= farmPlace.entrance.y) return;
+        if (x === yardGate.x && y >= farmPlace.entrance.y) return;
+        if (Math.abs(x - farmPlace.entrance.x) <= 1 && y === farmPlace.entrance.y) return;
+        if (Math.abs(x - roadJoin.x) <= 1 && Math.abs(y - roadJoin.y) <= 1) return;
+        plan.solid.add(k);
+        tempYardKeys.push(k);
+      });
+      const laneBox: Rect = {
+        x: Math.max(farmArea.x, Math.min(yardGate.x, roadJoin.x) - 24),
+        y: Math.max(farmArea.y, Math.min(yardGate.y, roadJoin.y) - 24),
+        w: 0,
+        h: 0,
+      };
+      laneBox.w = Math.min(farmArea.x + farmArea.w, Math.max(yardGate.x, roadJoin.x) + 25) - laneBox.x;
+      laneBox.h = Math.min(farmArea.y + farmArea.h, Math.max(yardGate.y, roadJoin.y) + 25) - laneBox.y;
       const linked =
-        connect(farmPlace.entrance, yardGate, `farm-drive-${fi}`, 0, farmArea) &&
-        connect(yardGate, roadJoin, `farm-lane-${fi}`, 0, farmArea);
+        connect(farmPlace.entrance, yardGate, `farm-drive-${fi}`, 0, targetRect) &&
+        connect(yardGate, roadJoin, `farm-lane-${fi}`, 0, laneBox);
+      for (const k of tempYardKeys) plan.solid.delete(k);
       if (!linked) {
         for (const k of footKeys) plan.solid.delete(k);
         continue;
@@ -6359,6 +6420,10 @@ export function planSettlement(
         plan.fields?.delete(k);
         plan.reserved.add(k);
         noRoad.add(k);
+        if (!(x === yardGate.x && y >= farmPlace.entrance.y)) {
+          roads.delete(k);
+          plan.traffic.delete(k);
+        }
         setSurface(k, "grass", 3);
       });
       const apronRect: Rect = {
@@ -6419,12 +6484,12 @@ export function planSettlement(
       const yardY0 = farmPlace.y + farmPlace.h + 1;
       const yardY1 = targetRect.y + targetRect.h - 2;
       const propSpots: Point[] = [
-        { x: targetRect.x + 3, y: yardY0 + 1 },
-        { x: targetRect.x + targetRect.w - 4, y: yardY0 + 1 },
+        { x: targetRect.x + 4, y: yardY0 + 1 },
+        { x: targetRect.x + targetRect.w - 5, y: yardY0 + 1 },
         ...(yardY1 >= yardY0 + 4
           ? [
-              { x: targetRect.x + 3, y: yardY1 },
-              { x: targetRect.x + targetRect.w - 4, y: yardY1 },
+              { x: targetRect.x + 4, y: yardY1 },
+              { x: targetRect.x + targetRect.w - 5, y: yardY1 },
             ]
           : []),
       ];

@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import { interiorProfiles, resolveRoom } from "../src/content/interiors";
 import { buildingUse, interiorProfileFor } from "../src/content/interiors/select";
 import { FARM_COMPLEXES, farmComplexesFor, farmSystem } from "../src/content/agriculture";
+import { MARKET_COMPLEXES, marketComplexFor, type MarketComplexId } from "../src/content/settlements/markets";
+import { marketVenueFor, palaceFor, worldsFairAt } from "../src/content/fairs";
+import { fairLevel } from "../src/world/fair";
+import { propSprite } from "../src/content/props/place";
 import { buildingModels } from "../src/content/graphics/models";
 import { worshipAct, worshipHours } from "../src/content/interiors/worship";
 import { aarti, passageOn } from "../src/content/interiors/scripture";
@@ -1032,6 +1036,89 @@ describe("interior profiles", () => {
     expect(e.craftFeedback?.payoff).toContain("+6 farming");
   });
 
+  it("selects era/region covered markets, dresses courts with real props, and wires interactive market interiors", () => {
+    const regions: [Parameters<typeof marketComplexFor>[0], string | undefined][] = [
+      [{ culture: "european", lon: 12.5, lat: 41.9, year: 100, settlement: "city" }, "macellum"],
+      [{ culture: "north-african-west-asian", lon: 51.7, lat: 32.6, year: 1650, settlement: "city" }, "bazaar-qaysariyya"],
+      [{ culture: "european", lon: -1.1, lat: 53.9, year: 1380, settlement: "city" }, "guild-hall"],
+      [{ culture: "east-asian", lon: 135.7, lat: 35.0, year: 1750, settlement: "city" }, "asian-arcade"],
+      [{ culture: "south-asian", lon: 77.2, lat: 28.6, year: 1700, settlement: "city" }, "south-asian-chowk"],
+      [{ culture: "mesoamerican", lon: -96.7, lat: 17.0, year: 1750, settlement: "city" }, "colonial-portales"],
+      [{ culture: "west-central-african", lon: 8.5, lat: 12.0, year: 1500, settlement: "city" }, "african-court"],
+      [{ culture: "european", lon: -0.1, lat: 51.5, year: 1890, settlement: "city" }, "victorian-hall"],
+      [{ culture: "mesoamerican", lon: -99.1, lat: 19.4, year: 1950, settlement: "city" }, "municipal-mercado"],
+      [{ culture: "european", lon: -0.1, lat: 51.5, year: 2020, settlement: "city" }, "modern-hall"],
+      [{ culture: "mesoamerican", lon: -99.1, lat: 19.4, year: 1480, settlement: "city" }, undefined],
+    ];
+    for (const [setting, expectedId] of regions) {
+      expect(marketComplexFor(setting)?.spec.id, String(expectedId)).toBe(expectedId);
+    }
+
+    for (const [id, spec] of Object.entries(MARKET_COMPLEXES)) {
+      for (const frame of spec.frames) expect(buildingModels[frame], frame).toBeDefined();
+      for (const cp of spec.courtProps) expect(propSprite(cp.prop), `${id}:${cp.prop}`).toBeTruthy();
+      const venue = marketVenueFor(id as MarketComplexId, "test-seed");
+      expect(venue.market, id).toBe(id);
+      expect(venue.areas.length, id).toBeGreaterThanOrEqual(7);
+      const entry = fairLevel("test-seed", venue, venue.entry)!;
+      expect(entry.exits.some((ex) => ex.to === "outside"), `${id} gate`).toBe(true);
+      const stationSites = new Set(venue.finds.map((f) => f.station).filter(Boolean));
+      expect(stationSites.has(spec.primaryStation), `${id} missing primary ${spec.primaryStation}`).toBe(true);
+      if (spec.secondaryStation) {
+        expect(stationSites.has(spec.secondaryStation), `${id} missing secondary ${spec.secondaryStation}`).toBe(true);
+      }
+      for (const f of venue.finds) {
+        const def = propDefs[`exhibit-${f.id}`];
+        expect(def, `${id} exhibit-${f.id}`).toBeDefined();
+        if (f.station) expect(def.act?.station, f.id).toBe(f.station);
+      }
+    }
+
+    // Covered markets never leak into palace or world's fair selection.
+    expect(palaceFor(51.7, 32.6, 1650, "mkt-iso")?.market).toBeUndefined();
+    expect(worldsFairAt(-0.1, 51.5, 1890)?.market).toBeUndefined();
+
+    // Fallback civic-bazaar hall (towns without a hero facade) exposes assay scales and tea/coffee counter.
+    const bazaar = buildInterior(
+      { id: "t-civic-bazaar", name: "Covered bazaar", access: "public", claim: "civic-bazaar" } as Place,
+      { lon: 51.7, lat: 32.6, year: 1650, settlement: "city", use: buildingUse("civic-bazaar") },
+      {},
+    );
+    expect(bazaar.rooms.length).toBeGreaterThanOrEqual(2);
+    expect(bazaar.furniture.some((f) => f.def === "room-market-scale")).toBe(true);
+    expect(bazaar.furniture.some((f) => f.def === "room-market-tea")).toBe(true);
+
+    // Market station era/region model resolution across all 3 shells.
+    expect(computerModel("marketscale", { lon: 12.5, lat: 41.9, year: 100 }).look).toBe("roman");
+    expect(computerModel("marketscale", { lon: 51.7, lat: 32.6, year: 1650 }).look).toBe("bazaar");
+    expect(computerModel("marketscale", { lon: -1.1, lat: 53.9, year: 1380 }).look).toBe("medieval");
+    expect(computerModel("marketscale", { lon: -0.1, lat: 51.5, year: 1890 }).look).toBe("victorian");
+    expect(computerModel("marketscale", { lon: -0.1, lat: 51.5, year: 2020 }).look).toBe("digital");
+    expect(computerModel("marketauction", { lon: 12.5, lat: 41.9, year: 100 }).look).toBe("bazaar");
+    expect(computerModel("marketauction", { lon: -1.1, lat: 53.9, year: 1700 }).look).toBe("exchange");
+    expect(computerModel("marketauction", { lon: -0.1, lat: 51.5, year: 1890 }).look).toBe("hall");
+    expect(computerModel("markettea", { lon: 135.7, lat: 35.0, year: 1750 }).look).toBe("cha");
+    expect(computerModel("markettea", { lon: 51.7, lat: 32.6, year: 1650 }).look).toBe("qahwa");
+    expect(computerModel("markettea", { lon: 77.2, lat: 28.6, year: 1700 }).look).toBe("chai");
+    expect(computerModel("markettea", { lon: -0.1, lat: 51.5, year: 1900 }).look).toBe("espresso");
+
+    // Market craftwork payoffs: trade/speech XP, coins, and live feedback.
+    const e = createSettingSession(integratedSetting({ ...panelSetting("london", 1450), role: "Merchant" }), "mktpay");
+    const s = e.state;
+    const xpTrade0 = s.player.skills?.trade ?? 0;
+    const xpSpeech0 = s.player.skills?.speech ?? 0;
+    const coin0 = s.player.inventory.coin ?? 0;
+    e.execute({ type: "craftwork", site: "marketscale", ok: true, label: "Three parcels weighed to the grain!" });
+    expect(s.player.skills?.trade ?? 0).toBeGreaterThan(xpTrade0);
+    expect(s.player.inventory.coin ?? 0).toBeGreaterThan(coin0);
+    expect(e.craftFeedback?.payoff).toContain("+6 trade");
+    e.execute({ type: "craftwork", site: "marketauction", ok: true, label: "Wholesale lots hammered down cleanly!" });
+    expect(e.craftFeedback?.payoff).toContain("+6 trade");
+    e.execute({ type: "craftwork", site: "markettea", ok: true, label: "Three cups poured piping hot!" });
+    expect(s.player.skills?.speech ?? 0).toBeGreaterThan(xpSpeech0);
+    expect(e.craftFeedback?.payoff).toContain("+6 speech");
+  });
+
   it.runIf(!!process.env.FULL)("opens a downtown block as offices by date, a banking hall or a department store", () => {
     const blocks = [["Offices", 1880, "desk-high"], ["Offices", 1930, "typewriter"], ["Offices", 1995, "terminal"], ["Department store", 1910, "showcase"]] as const;
     for (const [name, year, machine] of blocks) {
@@ -1151,7 +1238,7 @@ describe("interior profiles", () => {
     const start = resolveSetting("A clerk in Orlando, 1987", "cinema-staff");
     if ("error" in start) throw Error(start.error);
     const e = createSettingSession(start.setting, "cinema-staff");
-    const cinema = e.world.places.find((p) => e.interiorOf(p.id)?.staff?.length);
+    const cinema = e.world.places.find((p) => e.interiorOf(p.id)?.staff?.length && e.interiorOf(p.id)?.films);
     if (cinema) {
       e.state.clock = Math.floor(e.state.clock / 86400) * 86400 + 20 * 3600;
       const layout = e.interiorOf(cinema.id)!;
