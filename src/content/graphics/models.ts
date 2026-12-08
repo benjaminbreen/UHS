@@ -118,7 +118,8 @@ export function walkableRoof(frame: string) {
 
 /** Street looks drawn for one business, by family name. */
 const LOOK_BUSINESS: Record<string, string> = {
-  pub: "pub", bank: "bank", chambers: "offices", office: "offices", emporium: "department store", diner: "diner",
+  pub: "pub", bank: "bank", chambers: "offices", office: "offices", chicagoloft: "offices", brise: "offices",
+  emporium: "department store", deptstore: "department store", diner: "diner",
   drivein: "burger drive-in", market: "supermarket", motel: "motel", gas: "gas station", theatre: "cinema",
 };
 /** What a frame's art shows at its street door: a named business ("cafe"),

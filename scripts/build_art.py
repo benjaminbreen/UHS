@@ -237,22 +237,27 @@ for x,y in [(11,12),(16,8),(22,6),(29,7),(35,10)]:d.line((x,y,x+1,y+3),fill='#81
 d.rectangle((0,0,47,3),fill='#d5cdb1');d.line((0,4,47,4),fill='#616b60')
 add('bridge-arch',im)
 from art.atlas import pack_atlas, timed, report_times, save_png, write_text
-from art_world import paint_world
-with timed('world'):paint_world(S)
+ONLY_SHEETS = set(sys.argv[sys.argv.index('--sheets') + 1].split(',')) if '--sheets' in sys.argv else None
+def _want(sheet): return ONLY_SHEETS is None or sheet in ONLY_SHEETS
+if _want('atlas') or _want('terrain'):
+    from art_world import paint_world
+    with timed('world'):paint_world(S)
 from art.buildings import build_buildings
 from art.shadows import build_shadows
 with timed('buildings (incl. paint)'):buildings = build_buildings(ROOT, S, sys.argv[sys.argv.index('--only')+1].split(',') if '--only' in sys.argv else ())
-with timed('lighting masks'):build_shadows(ROOT, S, buildings)
-from art.fields import build_fields
-with timed('fields'):S.update(build_fields())
+if ONLY_SHEETS is None or ONLY_SHEETS & {'atlas', 'lighting-shadows', 'modern-buildings', 'buildings', 'worksites', 'civic', 'sacred-buildings', 'regional-buildings', 'camp-buildings', 'modern-shadows', 'building-shadows', 'worksite-shadows', 'landmark-shadows'}:
+    with timed('lighting masks'):build_shadows(ROOT, S, buildings, only_sheets=ONLY_SHEETS)
+if _want('atlas'):
+    from art.fields import build_fields
+    with timed('fields'):S.update(build_fields())
 # Voxel buildings cast their own shadows, from their geometry, on a page of their own.
 from art.voxel_kit import SHADOWS
 # Temples and mosques are drawn from the civic page and are the largest casts
 # of all; their shadows take a page that only the towns that have them load.
 civic_shadows={k:SHADOWS.pop(k) for k in list(SHADOWS) if re.match(r'[a-z-]+:religious-[a-z]+-(temple|mosque)-',k)}
 with timed('pack'):
-    pack_atlas(SHADOWS, OUT, 'street-shadows', 2048)
-    pack_atlas(civic_shadows, OUT, 'civic-shadows', 2048)
+    if _want('street-shadows'): pack_atlas(SHADOWS, OUT, 'street-shadows', 2048)
+    if _want('civic-shadows'): pack_atlas(civic_shadows, OUT, 'civic-shadows', 2048)
 # Buildings pack separately. They are the largest sprites in the game and the
 # one family still growing; sharing a page with everything else is what put
 # the main atlas against its 4096px ceiling. The renderer already routes by
@@ -300,48 +305,55 @@ street_frames={k:S.pop(k) for k in list(S) if _voxel(k)}
 worksite_frames=_with_glow({k:S.pop(k) for k in list(buildings) if k in S and k.startswith('worksite-')})
 building_frames=_with_glow({k:S.pop(k) for k in list(buildings) if k in S})
 with timed('pack'):
-    atlas=pack_atlas(S,OUT,'atlas')
-    buildings_atlas=pack_atlas(building_frames,OUT,'buildings',paged=True)
-    pack_atlas(worksite_frames,OUT,'worksites',paged=True)
-from art.boats import build as build_boats
-with timed('boats'):build_boats()
+    atlas=pack_atlas(S,OUT,'atlas') if _want('atlas') else None
+    buildings_atlas=pack_atlas(building_frames,OUT,'buildings',paged=True) if _want('buildings') else None
+    if _want('worksites'): pack_atlas(worksite_frames,OUT,'worksites',paged=True)
+if _want('harbor'):
+    from art.boats import build as build_boats
+    with timed('boats'):build_boats()
 with timed('pack'):
-    regional_atlas=pack_atlas(regional_frames,OUT,'regional-buildings',paged=True)
-    camp_atlas=pack_atlas(camp_frames,OUT,'camp-buildings',paged=True)
-    modern_atlas=pack_atlas(modern_frames,OUT,'modern-buildings',paged=True)
-    street_atlas=pack_atlas(street_frames,OUT,'street-buildings',paged=True)
-    pack_atlas(weather_frames,OUT,'street-weather',paged=True)
-    civic_atlas=pack_atlas(civic_frames,OUT,'civic',paged=True)
-    sacred_atlas=pack_atlas(sacred_frames,OUT,'sacred-buildings',paged=True)
-    precinct_atlas=pack_atlas(precinct_frames,OUT,'precincts',paged=True)
-print(f'Buildings atlas {buildings_atlas.size} ({len(building_frames)} frames); '
-      f'regional atlas {regional_atlas.size} ({len(regional_frames)} frames); '
-      f'camp atlas {camp_atlas.size} ({len(camp_frames)} frames); '
-      f'modern atlas {modern_atlas.size} ({len(modern_frames)} frames); '
-      f'street atlas {street_atlas.size} ({len(street_frames)} frames); '
-      f'civic atlas {civic_atlas.size} ({len(civic_frames)} frames); '
-      f'sacred atlas {sacred_atlas.size} ({len(sacred_frames)} frames); '
-      f'precinct atlas {precinct_atlas.size} ({len(precinct_frames)} frames).')
-# Reviewable original-asset proof at exactly 3x nearest-neighbor scaling.
-proof=Image.new('RGB',(1120,900),'#202127');d=ImageDraw.Draw(proof)
-d.text((30,20),'UHS / ORIGINAL PIXEL LANGUAGE / 16px terrain / multi-cell silhouettes / graphics polish',fill='#d8c9a5')
-for n,x,y in [('house-roman-0',20,55),('house-roman-2',285,55),('house-mud-0',565,95),('house-mud-1',820,95),('hall',20,440),('olive',390,490),('cypress',550,490),('hackberry',690,490),('amphora',380,775),('basket',450,775),('sheep0',520,775),('human-0-0-2-0',630,775),('human-1-3-2-0',715,775)]:
- im=ALL[n].resize((ALL[n].width*3,ALL[n].height*3),Image.Resampling.NEAREST);proof.paste(im,(x,y),im);d.text((x,y+im.height+6),{'human-0-0-2-0':'traveler','human-1-3-2-0':'farmer'}.get(n,n),fill='#b9b5aa')
-(ROOT/'artifacts').mkdir(exist_ok=True);proof.save(ROOT/'artifacts/art-proof.png')
-from art.page_sheets import SHEETS, page, write_tones
+    regional_atlas=pack_atlas(regional_frames,OUT,'regional-buildings',paged=True) if _want('regional-buildings') else None
+    camp_atlas=pack_atlas(camp_frames,OUT,'camp-buildings',paged=True) if _want('camp-buildings') else None
+    modern_atlas=pack_atlas(modern_frames,OUT,'modern-buildings',paged=True) if _want('modern-buildings') else None
+    street_atlas=pack_atlas(street_frames,OUT,'street-buildings',paged=True) if _want('street-buildings') else None
+    if _want('street-weather'): pack_atlas(weather_frames,OUT,'street-weather',paged=True)
+    civic_atlas=pack_atlas(civic_frames,OUT,'civic',paged=True) if _want('civic') else None
+    sacred_atlas=pack_atlas(sacred_frames,OUT,'sacred-buildings',paged=True) if _want('sacred-buildings') else None
+    precinct_atlas=pack_atlas(precinct_frames,OUT,'precincts',paged=True) if _want('precincts') else None
+if ONLY_SHEETS is None:
+    print(f'Buildings atlas {buildings_atlas.size} ({len(building_frames)} frames); '
+          f'regional atlas {regional_atlas.size} ({len(regional_frames)} frames); '
+          f'camp atlas {camp_atlas.size} ({len(camp_frames)} frames); '
+          f'modern atlas {modern_atlas.size} ({len(modern_frames)} frames); '
+          f'street atlas {street_atlas.size} ({len(street_frames)} frames); '
+          f'civic atlas {civic_atlas.size} ({len(civic_frames)} frames); '
+          f'sacred atlas {sacred_atlas.size} ({len(sacred_frames)} frames); '
+          f'precinct atlas {precinct_atlas.size} ({len(precinct_frames)} frames).')
+    # Reviewable original-asset proof at exactly 3x nearest-neighbor scaling.
+    proof=Image.new('RGB',(1120,900),'#202127');d=ImageDraw.Draw(proof)
+    d.text((30,20),'UHS / ORIGINAL PIXEL LANGUAGE / 16px terrain / multi-cell silhouettes / graphics polish',fill='#d8c9a5')
+    for n,x,y in [('house-roman-0',20,55),('house-roman-2',285,55),('house-mud-0',565,95),('house-mud-1',820,95),('hall',20,440),('olive',390,490),('cypress',550,490),('hackberry',690,490),('amphora',380,775),('basket',450,775),('sheep0',520,775),('human-0-0-2-0',630,775),('human-1-3-2-0',715,775)]:
+     im=ALL[n].resize((ALL[n].width*3,ALL[n].height*3),Image.Resampling.NEAREST);proof.paste(im,(x,y),im);d.text((x,y+im.height+6),{'human-0-0-2-0':'traveler','human-1-3-2-0':'farmer'}.get(n,n),fill='#b9b5aa')
+    (ROOT/'artifacts').mkdir(exist_ok=True);proof.save(ROOT/'artifacts/art-proof.png')
+from art.page_sheets import BUILD_ART_SHEETS, page, write_tones
 with timed('pages'):
-    for n in SHEETS:page(n)
+    for n in BUILD_ART_SHEETS:
+        if ONLY_SHEETS is None or n in ONLY_SHEETS or n.endswith('-shadows'):
+            page(n)
 with timed('tones'):write_tones()
 from art.stamp import write_stamp
 print(f'Art stamp {write_stamp(ROOT)}')
-print(f'Built {len(S)} original frames; atlas {atlas.size}.')
-with timed('terrain'):
- names=[n for n,im in S.items() if im.size==(16,16) and not n.startswith(('edge-','bank-','ripple-','quay-','shadow-'))]
- tiles=Image.new('RGBA',(16*len(names),16))
- for i,n in enumerate(names):tiles.paste(S[n],(16*i,0))
- save_png(tiles,OUT/'terrain.png');write_text(OUT/'terrain.json',json.dumps({n:i for i,n in enumerate(names)}))
+if atlas is not None:
+    print(f'Built {len(S)} original frames; atlas {atlas.size}.')
+if _want('terrain'):
+    with timed('terrain'):
+     names=[n for n,im in S.items() if im.size==(16,16) and not n.startswith(('edge-','bank-','ripple-','quay-','shadow-'))]
+     tiles=Image.new('RGBA',(16*len(names),16))
+     for i,n in enumerate(names):tiles.paste(S[n],(16*i,0))
+     save_png(tiles,OUT/'terrain.png');write_text(OUT/'terrain.json',json.dumps({n:i for i,n in enumerate(names)}))
 
 # Vite imports source manifests; Phaser fetches public copies. Both are generated here.
 generated=ROOT/'src/render/generated';generated.mkdir(exist_ok=True,parents=True)
-for name in ['atlas.json','worksites.json','buildings.json','regional-buildings.json','camp-buildings.json','modern-buildings.json','street-buildings.json','street-weather.json','civic.json','sacred-buildings.json','precincts.json','terrain.json']:write_text(generated/name,(OUT/name).read_text())
+for name in ['atlas.json','worksites.json','buildings.json','regional-buildings.json','camp-buildings.json','modern-buildings.json','street-buildings.json','street-weather.json','civic.json','sacred-buildings.json','precincts.json','terrain.json']:
+    if _want(name[:-5]): write_text(generated/name,(OUT/name).read_text())
 report_times()

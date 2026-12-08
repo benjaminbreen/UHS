@@ -477,5 +477,29 @@
     "name": "heze-2003",
     "query": "A cook in Heze, 2003",
     "radius": 45
+  },
+  {
+    "name": "chicago-1935",
+    "query": "Chicago 1935",
+    "seed": "chicago-1935",
+    "radius": 40
+  },
+  {
+    "name": "seoul-1955",
+    "query": "Seoul 1955",
+    "radius": 56,
+    "centre": "square"
+  },
+  {
+    "name": "nairobi-1955",
+    "query": "Nairobi 1955",
+    "radius": 56,
+    "centre": "square"
+  },
+  {
+    "name": "buenos-aires-1955",
+    "query": "Buenos Aires 1955",
+    "radius": 56,
+    "centre": "square"
   }
 ]

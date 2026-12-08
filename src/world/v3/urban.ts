@@ -1612,17 +1612,26 @@ export function urbanNeighborhood(
     if (!fabric) return undefined;
     // Houses in gardens: a block is one kind of house in all its colours.
     if (use === "villa" || use === "suburb") return streetFrames(fabric as Parameters<typeof streetFrames>[0]);
-    const colouring = (look: string, key: string) => {
+    const colouring = (look: string, key: string, all = false) => {
       const frames = streetFrames(look as Parameters<typeof streetFrames>[0]);
+      if (all) return [...frames];
       const n = new Set(frames.map((f) => f.split("-urban-")[0])).size;
       const v = Math.floor(rand(key, block.x, block.y) * n);
       return frames.filter((f) => f.startsWith(`mod-${look}-${v}-urban-`));
     };
-    const pool = colouring(fabric, "look-colour");
+    // Downtown, commercial, and mixed apartment blocks vary colours and blend a neighbouring
+    // fabric look so one street never stamps five identical clones shoulder-to-shoulder.
+    const mixed = use === "downtown" || use === "commercial" || use === "tenement" || use === "rowhouse";
+    const pool = colouring(fabric, "look-colour", mixed);
+    if (mixed && looks.blocks.length > 1) {
+      const others = looks.blocks.filter((b) => b.look !== fabric);
+      const second = others[Math.floor(rand("second-look", block.x, block.y) * others.length)];
+      if (second) pool.push(...colouring(second.look, "second-colour", false));
+    }
     const odds = looks.accents.reduce((t, a) => t + a.share, 0);
     let pick = rand("accent", block.x, block.y);
-    if (pick < Math.min(0.7, odds * 3)) {
-      pick *= odds / Math.min(0.7, odds * 3);
+    if (pick < Math.min(0.75, odds * 3.2)) {
+      pick *= odds / Math.min(0.75, odds * 3.2);
       const accent = looks.accents.find(({ share }) => (pick -= share) < 0)?.look;
       if (accent) pool.push(...colouring(accent, "accent-colour"));
     }
@@ -3134,8 +3143,18 @@ export function urbanNeighborhood(
         if (length <= n) gaps[n] = Math.min(gaps[n], gaps[n - length]);
     let cursor = start,
       depth = 0;
+    const lookOf = (frame: string) => /^mod-([a-z-]+?)-\d+-urban-/.exec(frame)?.[1];
     while (cursor < end - 2 && lots.length < capacity) {
       const density = Math.max(0, 1 - block.reach);
+      const prevBase = out.at(-1)?.frame.replace(/-(north|east|west)$/, "");
+      const prevLook = prevBase ? lookOf(prevBase) : undefined;
+      const atCorner = cursor === start;
+      const nearby = new Map<string, number>();
+      for (const lot of lots)
+        if (Math.abs(lot.point.x - (vertical ? edge : cursor)) + Math.abs(lot.point.y - (vertical ? cursor : edge)) < 20) {
+          const base = lot.frame.replace(/-(north|east|west)$/, "");
+          nearby.set(base, (nearby.get(base) ?? 0) + 1);
+        }
       const choices = [...pool].sort((a, b) => {
         const remaining = end - cursor + spacing;
         const aSpan = buildingModel(a).footprint[vertical ? 1 : 0] + spacing;
@@ -3143,30 +3162,38 @@ export function urbanNeighborhood(
         const aGap = aSpan <= remaining ? gaps[remaining - aSpan] ?? remaining : remaining;
         const bGap = bSpan <= remaining ? gaps[remaining - bSpan] ?? remaining : remaining;
         if (!open && aGap !== bGap) return aGap - bGap;
+        const penalty = (f: string) => {
+          const fl = lookOf(f);
+          let p = 1 + (nearby.get(f) ?? 0) * 0.45;
+          if (prevBase && f === prevBase) p *= 6;
+          else if (prevLook && fl === prevLook) p *= 2.2;
+          if (atCorner && (fl === "cornertavern" || fl === "moderne" || fl === "porteno")) p *= 0.45;
+          return p;
+        };
         const aKey =
-          scaleKey(a, quarter, density, rand(block.x, edge, cursor, a)) /
+          (scaleKey(a, quarter, density, rand(block.x, edge, cursor, a)) * penalty(a)) /
           (a === dominant ? 1.8 : 1);
         const bKey =
-          scaleKey(b, quarter, density, rand(block.x, edge, cursor, b)) /
+          (scaleKey(b, quarter, density, rand(block.x, edge, cursor, b)) * penalty(b)) /
           (b === dominant ? 1.8 : 1);
         return aKey - bKey;
       });
-      const nearby = new Map<string, number>();
-      for (const lot of lots)
-        if (Math.abs(lot.point.x - (vertical ? edge : cursor)) + Math.abs(lot.point.y - (vertical ? cursor : edge)) < 20) {
-          const base = lot.frame.replace(/-(north|east|west)$/, "");
-          nearby.set(base, (nearby.get(base) ?? 0) + 1);
-        }
       const family = (frame: string) => {
         const m = buildingModel(frame) as typeof buildingModels[string] & { regionalHouse?: string; regionalProfile?: string };
         const shop = /^(casa-[a-z-]+)-\d+-urban-shop$/.exec(frame);
         if (shop) return `${shop[1]}-urban-shop:${m.footprint.join(",")}`;
+        if (/^mod-[a-z-]+-\d+-urban-[a-z]+$/.test(frame)) return `mod:${m.footprint.join(",")}`;
         return m.regionalHouse ? `${m.regionalHouse}:${m.regionalProfile}:${m.footprint.join(",")}` : frame;
       };
       // Reorder only interchangeable house sizes, retaining the row's fit and wealth choices.
       const variants = new Map<string, string[]>();
       for (const frame of choices) variants.set(family(frame), [...(variants.get(family(frame)) ?? []), frame]);
-      for (const group of variants.values()) group.sort((a, b) => (nearby.get(a) ?? 0) - (nearby.get(b) ?? 0));
+      for (const group of variants.values())
+        group.sort((a, b) => {
+          const aRep = a === prevBase ? 4 : prevLook && lookOf(a) === prevLook ? 2 : 0;
+          const bRep = b === prevBase ? 4 : prevLook && lookOf(b) === prevLook ? 2 : 0;
+          return (aRep - bRep) || ((nearby.get(a) ?? 0) - (nearby.get(b) ?? 0));
+        });
       const varied = choices.map((frame) => variants.get(family(frame))!.shift()!);
       let span = 1,
         tried = 0;

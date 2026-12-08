@@ -204,22 +204,23 @@ def corrugated_sheet(c, x, y, w, h, r=STEEL_SHEET, pitch=4, panel_h=22, rust=0.3
                             c.p(xx, ly + k, RUST_STAIN[3 if k < 3 else 4])
 
 
-def soot_brick(c, x, y, w, h, r=BRICK, soot_top=0.30, seed=0):
-    fm.brick(c, x, y, w, h, r, bond='flemish')
-    for xx in range(x, x + w):
-        if soot_top > 0:
-            drop = int(h * soot_top * (0.35 + 0.65 * h2(xx // 7, 1, seed + 3)))
-            for k in range(drop):
-                if h2(xx, k, seed + 5) < 0.70 - (k / max(1, drop)) * 0.60:
-                    q = c.g(xx, y + k)
+def soot_brick(c, x, y, w, h, r=BRICK, soot_top=0.30, seed=0, bond='flemish'):
+    fm.brick(c, x, y, w, h, r, bond=bond)
+    top_rows = max(0, round(h * soot_top * 0.35 / 4))
+    for row in range(top_rows):
+        ry0 = y + row * 4
+        for yy in range(ry0, min(y + h, ry0 + 3)):
+            for xx in range(x, x + w):
+                if row == 0 or h2(xx // 8, row, seed + 5) < 0.65 - row * 0.22:
+                    q = c.g(xx, yy)
                     if q in r:
-                        c.p(xx, y + k, r[min(7, r.index(q) + 1)])
-        rise = 4 + int(7 * h2(xx // 6, 2, seed + 11))
-        for k in range(rise):
-            if h2(xx, k, seed + 13) < 0.76 - (k / max(1, rise)) * 0.55:
-                q = c.g(xx, y + h - 1 - k)
+                        c.p(xx, yy, r[min(7, r.index(q) + 1)])
+    for yy in range(max(y, y + h - 8), y + h):
+        for xx in range(x, x + w):
+            if yy >= y + h - 4 or h2(xx // 8, yy // 4, seed + 13) < 0.55:
+                q = c.g(xx, yy)
                 if q in r:
-                    c.p(xx, y + h - 1 - k, r[min(7, r.index(q) + 1)])
+                    c.p(xx, yy, r[min(7, r.index(q) + 1)])
 
 
 def flat_industrial_deck(b, x0, x1, front_y, depth=60, membrane=ROOF_TAR, coping=LIMESTONE,
@@ -587,10 +588,8 @@ def cylinder(c, cx, foot_y, rx, h, r, rings=(), cap=True, seam_step=14, rust=0.2
             pal = (SAFETY_RED if ((y_surf - top_y) // 12) % 2 == 0 else WHITE) if stripes else r
             if seam_step and (y_surf - top_y) % seam_step == 0:
                 st = min(7, st + 1)
-            elif seam_step and (y_surf - top_y) % seam_step == 1 and nx < 0.2:
+            elif seam_step and (y_surf - top_y) % seam_step == 1 and nx < 0.25:
                 st = max(0, st - 1)
-            if seam_step and (x - (cx - rx) + ((y_surf - top_y) // seam_step) * 7) % 16 == 0 and h2(x // 16, y_surf // seam_step, seed) < 0.7:
-                st = min(7, st + 1)
             if y >= foot_y + arc - 2:
                 st = min(7, st + 2)
             c.p(x, y, pal[max(0, min(7, st))])
@@ -614,7 +613,8 @@ def cylinder(c, cx, foot_y, rx, h, r, rings=(), cap=True, seam_step=14, rust=0.2
             if abs(nx) > 1:
                 continue
             dy = round(ey * math.sqrt(max(0.0, 1.0 - nx * nx)))
-            c.p(x, ry_px + dy, r[1 if nx < 0.2 else 4])
+            c.p(x, ry_px + dy - 1, r[0 if nx < 0.15 else 3])
+            c.p(x, ry_px + dy, r[2 if nx < 0.25 else 5])
             c.p(x, ry_px + dy + 1, r[6])
 
     if cap:
@@ -1096,13 +1096,35 @@ def arched_cathedral_window(b, x, y, w, h, frame=IRON, trim=LIMESTONE, mullions=
 
 
 def conveyor_bridge(c, x0, y0, x1, y1, h=11, r=STEEL_SHEET, roof_r=ROOF_SLATE, supports=True, foot_y=None, trestle_fracs=(0.35, 0.68)):
-    steps = max(1, abs(x1 - x0))
+    dx, dy = abs(x1 - x0), abs(y1 - y0)
+    steps = max(1, dx, dy)
     if supports and foot_y is not None:
         for frac in trestle_fracs:
             tx = round(x0 + (x1 - x0) * frac)
             ty = round(y0 + (y1 - y0) * frac) + h
             if foot_y - ty > 16:
                 truss_v(c, tx, ty, foot_y, hw_top=3, hw_bot=7, r=IRON)
+    # Steep grain chutes draw as a smooth enclosed duct perpendicular to the run instead of vertical slices.
+    if dy > dx:
+        half = max(3, h // 2)
+        for i in range(steps + 1):
+            u = i / steps
+            xx = round(x0 + (x1 - x0) * u)
+            yy = round(y0 + (y1 - y0) * u)
+            collar = (i % 18) in (0, 1)
+            for ox in range(-half, half + 1):
+                if ox == -half:
+                    col = r[0] if not collar else IRON[2]
+                elif ox < 0:
+                    col = r[1] if not collar else IRON[3]
+                elif ox < half - 1:
+                    col = r[3] if not collar else IRON[4]
+                elif ox == half - 1:
+                    col = r[5]
+                else:
+                    col = IRON[5]
+                c.p(xx + ox, yy, col)
+        return
     for i in range(steps + 1):
         u = i / steps
         xx = round(x0 + (x1 - x0) * u)

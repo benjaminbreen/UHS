@@ -14,6 +14,7 @@ import json
 import sys
 from pathlib import Path
 from PIL import Image, ImageDraw
+Image.MAX_IMAGE_PIXELS = None
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 OUT = ROOT / 'artifacts/towns'

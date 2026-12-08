@@ -809,12 +809,14 @@ def paint_grain_elevator(size='large', style='prairie', seed=707):
         # Staggered rear row of 4 slip-formed concrete silos
         for i in range(4):
             sx = 74 + i * 44
-            cylinder(c, sx, base - 64, 21, 158, CONC_RAW, rings=(0.30, 0.65), cap=True, seam_step=18, rust=0.06, seed=seed + i)
+            cylinder(c, sx, base - 64, 21, 158, CONC_RAW, rings=(0.30, 0.65), cap=True, seam_step=18, rust=0.0, seed=seed + i)
         # Front battery of 5 towering cream-concrete silos
         for i in range(5):
             sx = 54 + i * 44
             ground_shadow_ellipse(c, sx + 5, base - 34, 24, 10, 0.56)
-            cylinder(c, sx, base - 38, 22, 166, CONC_DUST, rings=(0.25, 0.55, 0.85), cap=True, seam_step=16, rust=0.05, seed=seed + 20 + i)
+            cylinder(c, sx, base - 38, 22, 166, CONC_DUST, rings=(0.25, 0.55, 0.85), cap=True, seam_step=16, rust=0.0, seed=seed + 20 + i)
+            if i > 0:
+                op.cast(c, sx - 22, base - 202, 3, 166, 0.58)
         # Overhead horizontal conveyor gallery spanning the silo tops
         gal_x0, gal_x1, gal_y, gal_h = 34, 250, base - 226, 26
         op.cast(c, gal_x0 + 4, gal_y + gal_h, gal_x1 - gal_x0, 5, 0.54)
@@ -846,11 +848,26 @@ def paint_grain_elevator(size='large', style='prairie', seed=707):
         ann_y = ann_foot - ann_h
         ground_shadow_rect(c, ax0 + 6, ann_foot, ax1 - ax0 + 4, 10, 0.56)
         flat_industrial_deck(b, ax0, ax1, ann_y, depth=38, membrane=ROOF_TAR, coping=LIMESTONE,
-                             skylights=0, fans=1, turbines=0, pipes=False, seed=seed + 40)
-        soot_brick(c, ax0, ann_y, ax1 - ax0, ann_h, BRICK, soot_top=0.18, seed=seed + 41)
+                             skylights=0, fans=0, turbines=0, pipes=False, seed=seed + 40)
+        soot_brick(c, ax0, ann_y, ax1 - ax0, ann_h, BRICK, soot_top=0.14, seed=seed + 41, bond='stretcher')
         _monumental_door(b, (ax0 + ax1) // 2, ann_foot, w=32, h=42, frame_r=LIMESTONE, door_r=IRON)
-        # Diagonal enclosed steel grain-leg chute descending from gallery to annex
-        conveyor_bridge(c, gal_x1 - 8, gal_y + 10, ax0 + 28, ann_y - 4, h=10, r=TANK_SILVER, roof_r=ROOF_SLATE, supports=False)
+        # Compact 1935 skylight on right half of annex roof + receiving hopper on left for the grain chute
+        sx_sky, sy_sky, sw_sky, sh_sky = ax0 + 38, ann_y - 24, max(22, ax1 - ax0 - 48), 11
+        op.cast(c, sx_sky + 2, sy_sky + 3, sw_sky, sh_sky + 2, 0.56)
+        c.rect(sx_sky, sy_sky + sh_sky - 3, sw_sky, 4, IRON[4])
+        for dy_ in range(sh_sky - 2):
+            c.rect(sx_sky + 1, sy_sky + dy_, sw_sky - 2, 1, TURQ_GLASS[1 if dy_ < 3 else 2 if dy_ < 6 else 3])
+        c.rect(sx_sky, sy_sky, sw_sky, 2, ALU[1])
+        for mx in range(sx_sky + 5, sx_sky + sw_sky - 3, 6):
+            c.rect(mx, sy_sky + 1, 1, sh_sky - 3, IRON[4])
+        c.rect(sx_sky, sy_sky, 1, sh_sky, IRON[2]); c.rect(sx_sky + sw_sky - 1, sy_sky, 1, sh_sky, IRON[5])
+        b.panes.append((sx_sky + 2, sy_sky + 2, sw_sky - 4, sh_sky - 5, 'warm', True))
+        hx, hy_hop = ax0 + 18, ann_y - 18
+        c.rect(hx - 6, hy_hop - 4, 14, 10, IRON[4])
+        c.rect(hx - 6, hy_hop - 4, 14, 2, TANK_SILVER[1])
+        c.rect(hx - 5, hy_hop - 2, 12, 6, TANK_SILVER[3])
+        op.cast(c, hx - 5, hy_hop + 6, 14, 3, 0.56)
+        conveyor_bridge(c, gal_x1 - 6, gal_y + 12, hx + 1, hy_hop - 2, h=8, r=TANK_SILVER, roof_r=ROOF_SLATE, supports=False)
         rail_crossing(c, (ax0 + ax1) // 2, base - 17, w=48)
         rail_boxcar(c, 36, base - 15, w=62, r=OXBLOOD, seed=seed + 45)
         rail_ore_car(c, 122, base - 15, w=44, cargo='limestone', seed=seed + 46)
@@ -863,12 +880,14 @@ def paint_grain_elevator(size='large', style='prairie', seed=707):
     # Rear staggered row of 6 towering concrete cylinders
     for i in range(6):
         sx = 70 + i * 44
-        cylinder(c, sx, base - 72, 22, 188, CONC_RAW, rings=(0.25, 0.55, 0.85), cap=True, seam_step=18, rust=0.05, seed=seed + i)
+        cylinder(c, sx, base - 72, 22, 188, CONC_RAW, rings=(0.25, 0.55, 0.85), cap=True, seam_step=18, rust=0.0, seed=seed + i)
     # Front battery of 7 monumental cream-concrete cylinders
     for i in range(7):
         sx = 50 + i * 44
         ground_shadow_ellipse(c, sx + 5, base - 38, 25, 11, 0.56)
-        cylinder(c, sx, base - 42, 23, 198, CONC_DUST, rings=(0.22, 0.48, 0.74), cap=True, seam_step=16, rust=0.05, seed=seed + 25 + i)
+        cylinder(c, sx, base - 42, 23, 198, CONC_DUST, rings=(0.22, 0.48, 0.74), cap=True, seam_step=16, rust=0.0, seed=seed + 25 + i)
+        if i > 0:
+            op.cast(c, sx - 23, base - 238, 3, 198, 0.58)
     # Full-length top distribution gallery spanning all 7 silos
     gal_x0, gal_x1, gal_y, gal_h = 30, 336, base - 262, 28
     op.cast(c, gal_x0 + 4, gal_y + gal_h, gal_x1 - gal_x0, 6, 0.54)
@@ -882,7 +901,7 @@ def paint_grain_elevator(size='large', style='prairie', seed=707):
     hx0, hw, hh = 148, 72, 102
     hy = gal_y - hh + 4
     flat_industrial_deck(b, hx0, hx0 + hw, hy, depth=28, membrane=ROOF_TAR, coping=CONC_RAW,
-                         skylights=0, fans=1, turbines=1, pipes=False, seed=seed + 40)
+                         skylights=0, fans=0, turbines=1, pipes=False, seed=seed + 40)
     board_concrete(c, hx0, hy, hw, hh, CONC_DUST, lift_h=12, seed=seed + 41)
     cast_right(c, hx0 + hw, hy, 6, hh, 0.52)
     # Upper penthouse cupola atop headhouse
@@ -905,14 +924,29 @@ def paint_grain_elevator(size='large', style='prairie', seed=707):
     ann_y = ann_foot - ann_h
     ground_shadow_rect(c, ax0 + 6, ann_foot, ax1 - ax0 + 4, 10, 0.56)
     flat_industrial_deck(b, ax0, ax1, ann_y, depth=44, membrane=ROOF_TAR, coping=LIMESTONE,
-                         skylights=0, fans=1, turbines=0, pipes=True, seed=seed + 50)
-    soot_brick(c, ax0, ann_y, ax1 - ax0, ann_h, BRICK, soot_top=0.18, seed=seed + 51)
+                         skylights=0, fans=0, turbines=0, pipes=True, seed=seed + 50)
+    soot_brick(c, ax0, ann_y, ax1 - ax0, ann_h, BRICK, soot_top=0.14, seed=seed + 51, bond='stretcher')
     arched_cathedral_window(b, ax0 + 14, ann_y + 12, ax1 - ax0 - 28, 22, frame=IRON, trim=LIMESTONE,
                             mullions=4, transoms=1, arch=False, glass=TURQ_GLASS, seed=seed + 52)
     roll_door(b, ax0 + 26, ann_foot, w=28, h=42, open_frac=0.40, number=1)
     _monumental_door(b, ax1 - 28, ann_foot, w=32, h=44, frame_r=LIMESTONE, door_r=IRON)
-    # Inclined grain conveyor bridge from gallery down into scale house
-    conveyor_bridge(c, gal_x1 - 6, gal_y + 12, ax0 + 36, ann_y - 4, h=11, r=TANK_SILVER, roof_r=ROOF_SLATE, supports=False)
+    # Compact skylight on right of scale-house roof + receiving hopper on left for the grain chute
+    sx_sky, sy_sky, sw_sky, sh_sky = ax0 + 44, ann_y - 26, max(24, ax1 - ax0 - 56), 12
+    op.cast(c, sx_sky + 2, sy_sky + 3, sw_sky, sh_sky + 2, 0.56)
+    c.rect(sx_sky, sy_sky + sh_sky - 3, sw_sky, 4, IRON[4])
+    for dy_ in range(sh_sky - 2):
+        c.rect(sx_sky + 1, sy_sky + dy_, sw_sky - 2, 1, TURQ_GLASS[1 if dy_ < 3 else 2 if dy_ < 6 else 3])
+    c.rect(sx_sky, sy_sky, sw_sky, 2, ALU[1])
+    for mx in range(sx_sky + 5, sx_sky + sw_sky - 3, 6):
+        c.rect(mx, sy_sky + 1, 1, sh_sky - 3, IRON[4])
+    c.rect(sx_sky, sy_sky, 1, sh_sky, IRON[2]); c.rect(sx_sky + sw_sky - 1, sy_sky, 1, sh_sky, IRON[5])
+    b.panes.append((sx_sky + 2, sy_sky + 2, sw_sky - 4, sh_sky - 5, 'warm', True))
+    hx, hy_hop = ax0 + 20, ann_y - 22
+    c.rect(hx - 6, hy_hop - 4, 15, 10, IRON[4])
+    c.rect(hx - 6, hy_hop - 4, 15, 2, TANK_SILVER[1])
+    c.rect(hx - 5, hy_hop - 2, 13, 6, TANK_SILVER[3])
+    op.cast(c, hx - 5, hy_hop + 6, 15, 3, 0.56)
+    conveyor_bridge(c, gal_x1 - 6, gal_y + 12, hx + 1, hy_hop - 2, h=9, r=TANK_SILVER, roof_r=ROOF_SLATE, supports=False)
     rail_crossing(c, ax1 - 28, base - 18, w=52)
     rail_boxcar(c, 34, base - 16, w=64, r=OXBLOOD, seed=seed + 55)
     rail_boxcar(c, 114, base - 16, w=64, r=IRON_BLUE, seed=seed + 56)

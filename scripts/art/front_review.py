@@ -11,7 +11,7 @@ When new work beats a gold master, re-pin it by name: --pin <name>. A bare
 --pin lists the masters and how far each has drifted.
 """
 from pathlib import Path
-import sys
+import json, sys
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
@@ -110,10 +110,59 @@ def pin(names):
         print(f'pinned {name}')
 
 
+def baked(frame):
+    """Crop a baked frame from public/packs/ for before/after A/B review."""
+    packs = ROOT / 'public/packs'
+    for name in ('modern-buildings', 'buildings', 'worksites', 'regional-buildings', 'civic', 'sacred-buildings'):
+        meta = packs / f'{name}.json'
+        if not meta.exists():
+            continue
+        frames = json.loads(meta.read_text())['frames']
+        if frame in frames:
+            r = frames[frame]['frame']
+            with Image.open(packs / f'{name}.png') as im:
+                return im.crop((r['x'], r['y'], r['x'] + r['w'], r['y'] + r['h'])).convert('RGBA')
+    return None
+
+
+def live_frame(frame):
+    """Paint one modern-family or industrial frame directly without baking atlases."""
+    if frame.startswith('modern-ind-'):
+        from art.front_industrial import build_industrial
+        return build_industrial(frame).im.convert('RGBA')
+    import re, zlib
+    from art.front_family import load, parse
+    fams = load()
+    got = parse(frame)
+    if got:
+        prefix, look, variant, form = got
+        fam = fams[prefix]
+        models = json.loads((ROOT / 'src/content/graphics/models.generated.json').read_text())
+        cells = models[frame]['footprint'][0] if frame in models else dict(row=12, tall=10, shop=7, cottage=6, hut=4, stall=4, wide=16, hall=14).get(form, 10)
+        seed = zlib.crc32(re.sub(r'-(north|east|west)$', '', frame).encode()) % 997
+        return fam['build'](look, variant, form, cells, seed).build().convert('RGBA')
+    raise KeyError(f'Unsupported live frame: {frame}')
+
+
+def ab_frames(out, frames, zoom=2):
+    """Side-by-side BEFORE (packed on disk) vs AFTER (live painted) at zoom."""
+    items = []
+    for f in frames:
+        old = baked(f)
+        new = live_frame(f)
+        if old is not None:
+            items.append((f'{f} BEFORE', old))
+        pct = f' · {drift(old, new) * 100:.1f}%' if old is not None else ''
+        items.append((f'{f} AFTER{pct}', new))
+    sheet(items, out, zoom=zoom, masters=False, columns=2)
+
+
 if __name__ == '__main__':
     args = sys.argv[1:]
     if args and args[0] == '--pin':
         pin(args[1:])
+    elif args and args[0] == '--ab':
+        ab_frames(args[1], args[2:])
     else:
         out = args[0] if args else 'artifacts/front-review.png'
         sheet([(Path(p).stem, Image.open(p).convert('RGBA')) for p in args[1:]], out)
