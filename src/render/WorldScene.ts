@@ -4125,6 +4125,7 @@ export class WorldScene extends Phaser.Scene {
         kind === "flare" ||
         kind === "molten-pour" ||
         kind === "hv-arc" ||
+        kind === "bazaar-lanterns" ||
         light ||
         kind === "led";
       if (!emissive) image.setTint(this.tint);
@@ -4146,9 +4147,15 @@ export class WorldScene extends Phaser.Scene {
               ? 700
               : kind === "flapboard"
                 ? 420
-                : kind === "pennant" || kind.startsWith("flag-")
+                : kind === "pennant" || kind === "market-pennant" || kind.startsWith("flag-")
                   ? 170
-                  : kind === "acfan"
+                  : kind === "market-bunting"
+                    ? 230
+                    : kind === "bazaar-lanterns"
+                      ? 290
+                      : kind === "tholos-fountain"
+                        ? 145
+                        : kind === "acfan"
                     ? 70
                     : kind === "windpump"
                       ? 110
@@ -8232,7 +8239,10 @@ export class WorldScene extends Phaser.Scene {
     const year = this.runtime.engine.world.pack.year;
     const [evening, bed, early, late] =
       year < 1700 ? [0.45, 21, 0.45, 0.06] : year < 1860 ? [0.55, 22, 0.5, 0.08] : year < 1910 ? [0.7, 22.5, 0.45, 0.12] : [0.8, 23.5, 0.5, 0.15];
-    const share = h >= 17 && h < bed ? evening : h >= 4.5 && h < 8 ? early : late;
+    const marketLit =
+      (place.claim?.startsWith("market-complex-") || place.claim === "civic-bazaar") &&
+      ((h >= 17 && h < bed) || (h >= 4.5 && h < 8));
+    const share = marketLit ? 1 : h >= 17 && h < bed ? evening : h >= 4.5 && h < 8 ? early : late;
     if (random(this.runtime.engine.state.manifest.seed, "lamp", place.id) >= share) return;
     // A painter that draws its own lit rooms ships them as a frame beside the
     // building's; the rest are found in the art's glass.

@@ -126,7 +126,7 @@ placement, wall material, storey cap. Each entry names its evidence and is
 marked `inferred`. A family with no entry gets an explicitly generic fabric.
 `scale.ts` turns a site's radius into a building count. `civic/` chooses
 dated civic buildings; `yards.ts` and `wayside.ts` cover yards and roadside
-features; `precincts.ts` courts, arenas and markets; `terraces.ts` how a town
+features; `precincts.ts` courts, arenas and markets (`markets.ts` chooses dated regional covered market complexes); `terraces.ts` how a town
 holds up a step; `boundaries.ts` how walls and fences are built.
 `lots.ts` gives ground a block left unbuilt a use from the place's facts
 (gardens, fuel, drying, threshing, pens, burial ground, ruins) and lays its
@@ -481,7 +481,7 @@ counter on the left.
 
 Hospital interiors share the palace row planner. The regional worksite determines whether the entrance leads into an infirmary hall, a corridor serving wards, or a courtyard with rooms on several sides. Edo wards have sleeping mats, Sri Lankan monastic hospitals have individual patient rooms, and modern wards have wheeled beds and a clean utility room. Board schools and modern day schools use the corridor plan for classrooms and a teachers’ room. The rooms share one walkable floor behind the building’s street door.
 
-China’s yamen, Korea’s dongheon, Japan’s town magistracy and the Mughal kotwali open onto a public court with a hearing hall or watch office, a clerks’ room and records. A covered bazaar has a shared lane, raised counters for cloth and pottery, and a goods store. These use the town square’s dated civic building. Where the regional building set has no separate hall facade, a local compound houses it. Visitors come during opening hours.
+China’s yamen, Korea’s dongheon, Japan’s town magistracy and the Mughal kotwali open onto a public court with a hearing hall or watch office, a clerks’ room and records. Covered markets and bazaars place an era- and region-dated market complex (`src/content/settlements/markets.ts`) at the head of the paved market court (with outdoor stalls and curated court props in front), whose street door opens via `venueRoom` into a multi-area procedural bazaar/market complex (`src/content/markets/plan.ts`, `docs/COMPLEXES.md`) with specialized guild lanes, central fountain courts, regional NPCs, and interactive `[E]` stations (`marketscale`, `marketauction`, `markettea`). Visitors and shoppers come during opening hours.
 
 ### Sacred buildings
 

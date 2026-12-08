@@ -4,6 +4,8 @@ import population from "./population.generated.json" with { type: "json" };
 import { settingFor, tillersHome, watersidePlace } from "./resolve";
 import { populateCharacter } from "./character";
 import { resolveCharacterContext, sexOdds } from "../characters/resolve";
+import { livelihoodById } from "../characters/livelihoods";
+import { pickMarketStart } from "../fairs";
 import { workplaceFor } from "../characters/workplace";
 import { characterSex } from "../characters/generate";
 import { asOfficiant } from "../characters/officiant";
@@ -275,16 +277,31 @@ export function randomStartFromDraws(
     ...crew.map((p) => ({ who: p, below: "ship" as const, odds: 0.38 / crew.length })),
   ].filter(({ who }) => (sex === "female" ? who.women > 0 : who.women < 1));
   const sum = under.reduce((n, u) => n + u.odds, 0);
-  let odd = random(seed, "underground-start") / (sum && sum < 0.003 ? 0.003 / sum : 1);
+  const udraw = random(seed, "underground-start");
+  let odd = udraw / (sum && sum < 0.003 ? 0.003 / sum : 1);
   const life = under.find((u) => (odd -= u.odds) < 0);
   if (life) {
     const { who, below } = life;
     const setting = populateCharacter({ ...base, role: who.label, characterName: who.label, below, ship: below === "ship" ? hull?.id : undefined, brief: { ...base.brief, work: who.dress } }, seed);
     return { seed, setting };
   }
+  const workingBerth = port && base.placeId === port.siteId;
+  // About one in eleven urban/port random starts opens inside the city's covered market or bazaar.
+  if (town && !workingBerth && udraw >= sum && udraw < sum + 0.09) {
+    const market = pickMarketStart(base, base.placeId, seed, (work) => {
+      const liv = livelihoodById(work);
+      return !liv || sexOdds(liv, sex) > 0;
+    });
+    if (market) {
+      const setting = populateCharacter(
+        { ...base, role: market.role, characterName: market.role, below: "fair", venue: market.venue.id, venueRoom: market.room, brief: { ...base.brief, work: market.work, ...(sex !== "unspecified" ? { sex } : {}) } },
+        seed,
+      );
+      return { seed, setting };
+    }
+  }
   // The work available here, rather than a fixed five; a Kyoto start can be a
   // dyer and a Manchester one a match worker.
-  const workingBerth=port && base.placeId===port.siteId;
   const work = resolveCharacterContext(base).livelihoods.flatMap(l => {
     const kit = l.fromBeliefs ? asOfficiant(l,base,seed,"player") : l;
     return kit ? [kit] : [];

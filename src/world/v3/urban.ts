@@ -1,5 +1,6 @@
 import { civicProfile, royalGround } from "../../content/settlements/civic";
-import { palaceFor, worldsFairAt } from "../../content/fairs";
+import { MARKET_COMPLEXES, marketComplexFor } from "../../content/settlements/markets";
+import { marketVenueFor, palaceFor, worldsFairAt } from "../../content/fairs";
 import type { StreetMaterial } from "../../content/settlements/streets";
 import { regionalLook } from "../../content/graphics/regional-looks";
 import { mediterraneanShrineFrame, watchtowerFrame, retainedTowerStyle } from "../../content/graphics/mediterranean-buildings";
@@ -94,6 +95,7 @@ export type UrbanLot = {
   /** The ground between a grand house and its street. */
   forecourt?: Rect;
   civic?: CivicProfile;
+  venueRoom?: import("../../core/types").Place["venueRoom"];
   religious?: ReligiousProfile & { scale: "small" | "medium" | "large"; secondary?: boolean; label?: string; school?: NonNullable<ReligiousProfile["schools"]>[number] };
   /** Somewhere people go after work. Stage one gives it no building of its
    * own: it is an ordinary house with a public door and a different name. */
@@ -170,6 +172,8 @@ export type UrbanSurface = {
   wardDitch(grounds: Rect, ward: Rect, gate: Point, outward: Point, wet: boolean): void;
   /** A market pitch, trading like the square's counters. */
   stall(at: Point, index: number, trade: number): void;
+  /** Curated court dressing prop flanking a covered market hall entrance. */
+  marketProp?(at: Point, prop: string, label: string, id: string): void;
   /** A marker set in a court's floor. */
   marker(at: Point, index: number): void;
   /** Where a venue's people gather when it is ground rather than a door. */
@@ -523,11 +527,20 @@ export function urbanNeighborhood(
       Math.max(...[near, (near + far) / 2, far].map((reach) => depth[ringOf(reach)][low ? "low" : "main"]));
   })() : undefined;
   const civic = civicProfile(pack.setting!);
+  const civicMarketHero =
+    civic.id === "bazaar" || civic.id === "english-market-hall"
+      ? marketComplexFor(pack.setting!, 0)
+      : undefined;
+  const civicMarketFrame =
+    civicMarketHero && buildingModels[civicMarketHero.frame]
+      ? civicMarketHero.frame
+      : undefined;
   const civicBase = modernCivicBuilding(pack.setting!, site.profile.radius >= 100) ?? pack.buildings
     .map((base) => `${base}-urban-${civic.form}`)
     .find((frame) => buildingModels[frame]);
-  const ranges = civicBase ? [civicBase] : civic.interior || civic.forecourt ? ["large","medium"].flatMap(size =>
+  const fallbackRanges = civicBase ? [civicBase] : civic.interior || civic.forecourt ? ["large","medium"].flatMap(size =>
     pack.buildings.filter(f => buildingScale(f) === size && buildingModels[f]).slice(0,1)) : [];
+  const ranges = civicMarketFrame ? [civicMarketFrame, ...fallbackRanges] : fallbackRanges;
   const central = !decodeURIComponent(site.id).includes("@");
   const seat = central && royalGround(pack.setting!, site.name ?? (site.home ? pack.setting!.location : ""),
     site.profile.radius >= 58 ? rand("castle-seat") : 1);
@@ -1141,6 +1154,7 @@ export function urbanNeighborhood(
 
   const watchtowers: UrbanLot[] = [];
   const precinctVenues = new Set<string>();
+  const placedMarketFrames = new Set<string>();
   for (const [n, precinct] of precincts.entries()) {
     const ground = layout.grounds[venueIndex + n];
     if (!ground) continue;
@@ -1153,28 +1167,61 @@ export function urbanNeighborhood(
       x: ground.x + x,
       y: ground.y + y,
     });
+    let headPiece: { rect: Rect; point: Point } | undefined;
     for (const piece of option.pieces) {
-      if (!buildingModels[piece.frame]) continue;
-      const model = buildingModel(piece.frame);
+      let frame = piece.frame;
+      if (piece.claim && placedMarketFrames.has(frame) && precinct.marketId) {
+        const frames = MARKET_COMPLEXES[precinct.marketId].frames;
+        if (frames.length > 1 && buildingModels[frames[1]]) frame = frames[1];
+      }
+      if (!buildingModels[frame]) continue;
+      if (precinct.marketId) placedMarketFrames.add(frame);
+      const model = buildingModel(frame);
       const rect = { ...at(piece.at), w: model.footprint[0], h: model.footprint[1] };
       const point = {
         x: rect.x + model.entrance[0],
         y: rect.y + model.entrance[1],
       };
+      if (piece.main) headPiece = { rect, point };
+      const marketVenue =
+        precinct.marketId && piece.main
+          ? marketVenueFor(precinct.marketId, `${site.id}:${n}:${piece.frame}`)
+          : undefined;
       claimLandmark({
         point,
         nx: 0,
         ny: 1,
-        frame: piece.frame,
+        frame,
         rect,
         yard: rect,
         workPoint: point,
-        piece: { name: piece.name, about: precinct.venue.note ?? precinct.label },
+        piece: {
+          name: piece.name,
+          about: piece.about ?? precinct.venue.note ?? precinct.label,
+          ...(piece.claim ? { claim: piece.claim } : {}),
+          ...(marketVenue ? { venueRoom: { venue: marketVenue.id, room: marketVenue.entry } } : {}),
+        },
       });
     }
     option.stalls.forEach(([x, y, row], i) =>
       api.stall(at([x, y]), i, row + n * 3),
     );
+    if (precinct.marketId && headPiece && api.marketProp) {
+      const props = MARKET_COMPLEXES[precinct.marketId].courtProps;
+      const apronY = Math.min(ground.y + ground.h - 3, headPiece.rect.y + headPiece.rect.h + 2);
+      const doorX = headPiece.point.x;
+      const spots: Point[] = [
+        { x: Math.max(ground.x + 1, headPiece.rect.x), y: apronY },
+        { x: Math.min(ground.x + ground.w - 2, headPiece.rect.x + headPiece.rect.w - 1), y: apronY },
+        { x: ground.x + 2, y: ground.y + ground.h - 2 },
+        { x: ground.x + ground.w - 3, y: ground.y + ground.h - 2 },
+      ];
+      props.forEach((p, pi) => {
+        const spot = spots[pi];
+        if (!spot || Math.abs(spot.x - doorX) < 4) return;
+        api.marketProp!(spot, p.prop, p.label, `${precinct.marketId}-${n}-${pi}`);
+      });
+    }
     option.markers.forEach((p, i) => api.marker(at(p), i));
     api.venueAt(precinct.venue, {
       x: ground.x + (ground.w >> 1),
@@ -1188,6 +1235,16 @@ export function urbanNeighborhood(
   // The civic range takes the plaza's head before the square is painted, so the
   // square keeps its full depth in front of the building rather than behind it.
   if (ranges.length) {
+    // If a market precinct already placed variant 0, vary the main square's civic hall when variant 1 exists.
+    if (
+      civicMarketFrame &&
+      placedMarketFrames.has(civicMarketFrame) &&
+      civicMarketHero &&
+      civicMarketHero.spec.frames.length > 1 &&
+      buildingModels[civicMarketHero.spec.frames[1]]
+    ) {
+      ranges[0] = civicMarketHero.spec.frames[1];
+    }
     // Sides in the order this fabric prefers, each tried at the middle of the
     // plaza edge and then to either side of it: an arterial meets the plaza at
     // its middle, so a range that insists on the centre never fits. The frame
@@ -1248,6 +1305,10 @@ export function urbanNeighborhood(
     if (court) api.paintGround(court, "paving", civic.id, civic.label);
     if (chosen) {
       const point = door(chosen);
+      const civicMarketVenue =
+        civicMarketHero && chosen.frame.startsWith("worksite-market-")
+          ? marketVenueFor(civicMarketHero.spec.id, `${site.id}:civic:${chosen.frame}`)
+          : undefined;
       claimLandmark({
         point,
         nx: chosen.nx,
@@ -1257,6 +1318,7 @@ export function urbanNeighborhood(
         yard: chosen.rect,
         workPoint: point,
         civic,
+        ...(civicMarketVenue ? { venueRoom: { venue: civicMarketVenue.id, room: civicMarketVenue.entry } } : {}),
       }, { apron: chosen.ny < 0
         ? { x: chosen.rect.x, y: chosen.rect.y + chosen.rect.h, w: chosen.rect.w, h: 1 }
         : undefined });

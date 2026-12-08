@@ -308,6 +308,56 @@ export function paintFairThing(art: string, w: number, h: number, v: number, tin
       r.fill(X, ry, W, 2, BRASS[0]); r.fill(X, ry + 9, W, 2, BRASS[2]); for (let x = X + 1; x < X + W; x += 4) r.fill(x, ry + 2, 2, 7, BRASS[1]);
       return done(s, false);
     }
+    case "scale": {
+      // A market assay and weighing counter: sturdy timber bench, tall chased brass beam, twin suspended pans & stamped weights.
+      const s = make(26), { r, X, Y } = s, cx = X + W / 2, metal = t ?? BRASS;
+      ground(s);
+      box(r, X + 1, Y - 2, W - 2, 6, 11, WOOD, DARKWOOD);
+      r.fill(X + 3, Y - 1, W - 6, 3, "#e8c47a"); r.fill(X + 3, Y + 1, W - 6, 1, "#b48a46");
+      // Central pillar & cross-beam.
+      r.fill(cx - 1, Y - 21, 3, 21, metal[1]); r.fill(cx - 1, Y - 21, 1, 21, metal[0]); r.fill(cx + 1, Y - 20, 1, 20, metal[3]);
+      r.fill(cx - 4, Y - 2, 9, 2, metal[2]);
+      r.fill(cx - 11, Y - 19, 23, 2, metal[1]); r.fill(cx - 11, Y - 19, 23, 1, metal[0]);
+      r.fill(cx - 1, Y - 23, 3, 3, metal[0]);
+      // Left & right cords + brass pans (one holding saffron/spice, one stamped weights).
+      for (const [px, spice] of [[cx - 9, true], [cx + 9, false]] as const) {
+        r.fill(px - 2, Y - 17, 1, 8, metal[2]); r.fill(px + 2, Y - 17, 1, 8, metal[2]);
+        r.fill(px - 4, Y - 9, 9, 2, metal[1]); r.fill(px - 3, Y - 7, 7, 1, metal[3]);
+        if (spice) { r.fill(px - 2, Y - 11, 5, 2, "#e89834"); r.fill(px - 1, Y - 12, 3, 1, "#f8c852"); }
+        else { r.fill(px - 2, Y - 12, 2, 3, IRON[2]); r.fill(px + 1, Y - 11, 2, 2, IRON[1]); }
+      }
+      return done(s, false);
+    }
+    case "rostrum": {
+      // A wholesale auctioneer's desk: panelled oak podium, chalk tally slate, brass bell, oak mallet & sample basket.
+      const s = make(26), { r, X, Y } = s, cx = X + W / 2, cloth = t ?? RED;
+      ground(s);
+      box(r, X + 1, Y - 4, W - 2, 6, 13, DARKWOOD, WOOD);
+      r.fill(X + 3, Y + 3, W - 6, 6, cloth[2]); r.fill(X + 3, Y + 3, W - 6, 1, BRASS[1]);
+      // Chalk tally slate on left side of desk.
+      r.fill(X + 3, Y - 19, 12, 13, DARKWOOD[2]); r.fill(X + 4, Y - 18, 10, 11, "#2a3238");
+      r.fill(X + 6, Y - 15, 6, 1, "#f0e6cc"); r.fill(X + 6, Y - 12, 4, 1, "#f4cc5a"); r.fill(X + 6, Y - 9, 5, 1, "#cfd6da");
+      // Brass bell & oak gavel on right.
+      r.fill(cx + 3, Y - 8, 5, 4, BRASS[1]); r.fill(cx + 4, Y - 10, 3, 2, BRASS[0]);
+      r.fill(cx + 9, Y - 7, 4, 3, WOOD[1]); r.fill(cx + 8, Y - 5, 5, 1, DARKWOOD[2]);
+      return done(s, false);
+    }
+    case "brazier": {
+      // A bazaar tea/coffee/chai counter: tiled or timber stand, glowing charcoal brazier, tall brass pots & porcelain cups.
+      const s = make(24), { r, X, Y } = s, metal = t ?? BRASS;
+      ground(s);
+      box(r, X + 1, Y - 3, W - 2, 6, 12, WOOD, DARKWOOD);
+      // Glowing charcoal sand pit on the left with copper/brass cezve & kettle.
+      r.fill(X + 3, Y - 4, 12, 4, "#3c261c"); r.fill(X + 4, Y - 3, 10, 2, "#eb7a30"); r.fill(X + 6, Y - 3, 6, 1, "#ffd468");
+      drum(r, X + 8, Y - 4, 3, 1.5, 9, metal);
+      r.fill(X + 11, Y - 11, 5, 1, metal[0]);
+      // Rising steam wisps.
+      r.set(X + 7, Y - 16, "#f8f4ec"); r.set(X + 8, Y - 19, "#f8f4ec"); r.set(X + 9, Y - 17, "#e8e2d6");
+      // Serving tray and cups on the right.
+      r.fill(X + 17, Y - 4, 11, 3, metal[1]); r.fill(X + 18, Y - 3, 9, 1, metal[0]);
+      for (const cx of [X + 19, X + 23, X + 26]) { r.fill(cx, Y - 7, 2, 3, "#f8f4ea"); r.set(cx, Y - 7, "#ffffff"); }
+      return { ...done(s, false), glow: [{ x: X + 9, y: Y - 4 }] };
+    }
     case "bath": {
       const s = make(18), { r, X, Y } = s;
       const en = t ?? (v < 1 / 3 ? STONE : v < 2 / 3 ? ["#efc5a0", "#ce9367", "#ac7048", "#805036", "#56372c"] : IRON);
@@ -1034,6 +1084,11 @@ const CLASSES: Record<string, { screen: number; cloth: number; side: string }> =
   baths: { screen: 1, cloth: 2, side: "towels" }, india: { screen: 0, cloth: 3, side: "vase" }, china: { screen: 0, cloth: 3, side: "vase" },
   japan: { screen: 0, cloth: 1, side: "vase" }, belgium: { screen: 3, cloth: 0, side: "stove" }, france: { screen: 1, cloth: 0, side: "barrel" },
   refreshments: { screen: 3, cloth: 0, side: "barrel" }, cocoa: { screen: 3, cloth: 2, side: "barrel" }, garden: { screen: 2, cloth: 3, side: "vase" },
+  spices: { screen: 0, cloth: 3, side: "barrel" }, silk: { screen: 4, cloth: 0, side: "mannequin" }, carpets: { screen: 0, cloth: 1, side: "vase" },
+  goldsmith: { screen: 1, cloth: 0, side: "vase" }, copper: { screen: 0, cloth: 2, side: "stove" }, pottery: { screen: 2, cloth: 3, side: "vase" },
+  produce: { screen: 2, cloth: 3, side: "barrel" }, flowers: { screen: 2, cloth: 0, side: "vase" }, fish: { screen: 1, cloth: 2, side: "barrel" },
+  bakery: { screen: 3, cloth: 0, side: "barrel" }, tea: { screen: 0, cloth: 1, side: "vase" }, books: { screen: 3, cloth: 1, side: "globe" },
+  salt: { screen: 1, cloth: 3, side: "barrel" },
 };
 
 /** Something standing beside a stand, its foot at `base`: what the stand's trade keeps to hand. */

@@ -463,6 +463,19 @@ const BY_CLASS: Record<string, readonly ExhibitIcon[]> = {
   kitchen: ["ham", "loaf", "fish", "eggs", "kettle", "jar", "apples", "sack", "pie"],
   treasury: ["crown", "coffer", "chalice", "idol", "decanter", "lacquer"],
   office: ["book", "inkwell", "candlestick", "clock", "book", "bell"],
+  spices: ["sack", "jar", "teachest", "sugarloaf", "bottle", "lamp", "kettle"],
+  silk: ["bolt", "carpet", "lace", "parasol", "fan", "hat", "glove"],
+  carpets: ["carpet", "bolt", "lamp", "vase", "lacquer", "candlestick"],
+  goldsmith: ["necklace", "chalice", "coffer", "crown", "decanter", "clock", "candlestick"],
+  copper: ["kettle", "teapot", "lamp", "candlestick", "bellows", "plate", "vase"],
+  pottery: ["vase", "jar", "tiles", "plate", "teapot", "decanter", "flowerpot"],
+  produce: ["apples", "loaf", "cheese", "eggs", "sack", "seeds", "flowerpot", "jar"],
+  flowers: ["flowerpot", "seeds", "vase", "parasol", "bonnet", "jar"],
+  fish: ["fish", "shell", "fishbowl", "barrel", "sack", "jar", "bottle"],
+  bakery: ["loaf", "pie", "cheese", "eggs", "sugarloaf", "chocolates", "teapot"],
+  tea: ["teapot", "teachest", "kettle", "jar", "lacquer", "plate", "sugarloaf"],
+  books: ["book", "inkwell", "slate", "abacus", "lantern", "fan", "bell"],
+  salt: ["sack", "jar", "bolt", "carpet", "necklace", "vase", "plate"],
 };
 
 const cache = new Map<string, Raster>();

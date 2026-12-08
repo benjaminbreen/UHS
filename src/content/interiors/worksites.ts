@@ -504,3 +504,4 @@ export function farmComplexInterior(id: string, home: InteriorProfile): Interior
   farmMade.set(key, pr);
   return pr;
 }
+

@@ -101,7 +101,7 @@ import { fairEnter } from "./fair";
 import { churchBelow, tombEnter, tombMouthAt, tombMouthsNear } from "./tomb";
 import { prisonDailyGoals, prisonEnter, prisonNight, prisonServe } from "./prison";
 import { prisonAt, prisonFromPrompt, prisonStyles } from "../content/prisons";
-import { fairAt, fairById } from "../content/fairs";
+import { fairAt, fairById, marketRoomForRole } from "../content/fairs";
 import { tombAt, tombStyle } from "../content/tombs";
 import { complexAct, complexGround, complexInspect, complexMap, complexTime, complexVerb, isComplexId, walkedArea, type ComplexHost } from "./complex";
 import { folkOffer, folkRobbed, type FolkHost } from "./tunnel-folk";
@@ -1600,10 +1600,30 @@ export class Engine {
     const at = room?.work[0] ?? room?.entry;
     return place && at ? { x: at.x, y: at.y, space: place.id } : undefined;
   }
+  /** Market stallkeepers, butchers, caravan merchants and bazaar trades in a city with a covered market begin at their stall. */
+  private startInMarket(): boolean {
+    const placed = this.world.places.find((b) => b.venueRoom && fairById(b.venueRoom.venue)?.market);
+    if (!placed?.venueRoom) return false;
+    const fair = fairById(placed.venueRoom.venue);
+    if (!fair) return false;
+    const p = this.state.player, t = this.trade(), work = t?.kit.id ?? "";
+    const role = `${p.role} ${this.world.pack.setting?.role ?? ""}`;
+    const specialty = /\b(?:spice\s+merchant|silk\s+(?:merchant|broker)|caravan\s+(?:merchant|driver|trader)|flower\s+seller|fishmonger|market\s+(?:seller|inspector|butcher|greengrocer)|stallkeeper|costermonger|tea\s+(?:merchant|master)|coffee\s*(?:seller|house)|barista|carpet\s+dealer|draper|auctioneer|weighmaster|shambles|sarraf|money\s*changer)\b/i.test(role);
+    const primary = specialty || ["market-seller", "costermonger", "caravaneer", "butcher", "money-changer"].includes(work);
+    const secondary = ["merchant", "grocer", "shopkeeper", "hawker", "street-vendor", "trader"].includes(work);
+    if (!primary && !secondary) return false;
+    const share = specialty ? 1 : primary ? 0.7 : 0.35;
+    if (share < 1 && random(this.state.manifest.seed, "market-work-start", p.role) >= share) return false;
+    const host = { ...this.complex, advance() {} };
+    const room = marketRoomForRole(fair, role, work);
+    fairEnter(host, fair, true, room, doorApproach(placed));
+    return !!this.state.complex;
+  }
   /** Some trades begin the first morning inside their workplace. */
   startAtWork() {
     const p = this.state.player, t = this.trade();
     if (this.startAtDesk()) { p.activity = "Indoors"; return true; }
+    if (this.startInMarket()) return true;
     if (t?.process.steps.some(st => st.at === "supplies") ||
       t?.process.steps[0]?.at === "workplace" && this.world.activitySites?.("player")?.employment?.kind === "worship") {
       const station = this.jobStation("workplace");
@@ -3572,8 +3592,20 @@ export class Engine {
       return;
     }
     if (where === "fair") {
-      const s = this.world.pack.setting, fair = s && ((s.venue ? fairById(s.venue) : undefined) ?? fairAt(s.lon, s.lat, s.year));
-      if (fair) fairEnter(host, fair, true, s?.venueRoom);
+      const s = this.world.pack.setting;
+      let fair = s && ((s.venue ? fairById(s.venue) : undefined) ?? fairAt(s.lon, s.lat, s.year));
+      let out: Point | undefined;
+      if (fair?.market) {
+        const placed =
+          this.world.places.find((b) => b.venueRoom && fairById(b.venueRoom.venue)?.market === fair!.market) ??
+          this.world.places.find((b) => b.venueRoom && fairById(b.venueRoom.venue)?.market);
+        if (placed?.venueRoom) {
+          fair = fairById(placed.venueRoom.venue) ?? fair;
+          out = doorApproach(placed);
+        }
+      }
+      const room = s?.venueRoom && fair?.areas.some((a) => a.id === s.venueRoom) ? s.venueRoom : fair?.entry;
+      if (fair) fairEnter(host, fair, true, room, out);
       return;
     }
     if (where === "tomb") {
@@ -10267,6 +10299,8 @@ export class Engine {
     const skill: SkillId = c.site === "joinery" || c.site === "shipyard" ? "woodcraft"
       : c.site === "dairy" ? "animals"
       : ["thresh", "nursery", "sluice"].includes(c.site) ? "farming"
+      : ["marketscale", "marketauction"].includes(c.site) ? "trade"
+      : c.site === "markettea" ? "speech"
       : ["mason", "minehoist", "potterykiln", "limekiln", "glasskiln", "kiln"].includes(c.site) ? "stonework"
       : "crafting";
     this.grantXp(skill, c.ok ? 6 : 2);
@@ -10306,6 +10340,19 @@ export class Engine {
         const give = this.item("herbs") ? "herbs" : "vegetables";
         p.inventory[give] = (p.inventory[give] ?? 0) + 1;
         bits.push(`+1 ${give}`);
+      } else if ((c.site === "marketscale" || c.site === "marketauction") && this.item("coin")) {
+        const commission = c.site === "marketauction" ? 4 : 3;
+        p.inventory.coin = (p.inventory.coin ?? 0) + commission;
+        bits.push(`+${commission} coin`);
+      } else if (c.site === "markettea" && (this.item("drink") || this.item("coin"))) {
+        if (this.item("drink")) {
+          p.inventory.drink = (p.inventory.drink ?? 0) + 1;
+          bits.push("+1 drink");
+        }
+        if (this.item("coin")) {
+          p.inventory.coin = (p.inventory.coin ?? 0) + 2;
+          bits.push("+2 coin");
+        }
       } else if (this.item("coin") && this.world.place(p.pos.space)?.owner !== "player") {
         const tip = 2;
         p.inventory.coin = (p.inventory.coin ?? 0) + tip;
@@ -10339,6 +10386,9 @@ export class Engine {
       thresh: ["Clean grain, hardly a speck of chaff left.", "Dry, bright kernels ready for the bin."],
       nursery: ["Healthy roots and bright blooms — crisp glasshouse work.", "Lush tray — you kept the beds right in the sweet spot."],
       sluice: ["Every terrace drank its fill without a breach.", "Even water across all three basins — well timed."],
+      marketscale: ["Dead level to the grain — fair measure every customer trusts.", "True weights and a steady beam — the market inspector would nod."],
+      marketauction: ["Sharp call — you drew every last coin out of the floor!", "Clean strike of the gavel — the whole hall heard that sale."],
+      markettea: ["Fragrant to the last drop — best cup in the whole market.", "Perfect steep — brings half the merchants straight to the counter."],
     };
     const badLines: Record<string, readonly string[]> = {
       bake: ["That batch is black as coal — pull it sooner!", "Burnt through — watch the hearth heat!"],
@@ -10351,6 +10401,9 @@ export class Engine {
       dairy: ["Easy there! You startled the cow and spilt the pail.", "Give her hay next time before you rush the milking!"],
       thresh: ["Too hot in the dryer — you scorched the grain!", "Watch the burner heat before you auger the bin!"],
       sluice: ["Shut the sluice! You washed out the earth bund!", "Too much headwater — close the gate before a basin tops over!"],
+      marketscale: ["Watch the pointer! A short weight gets you fined by the market clerk.", "The beam is tipping — check your weights before you tie the parcel."],
+      marketauction: ["Pushed them a shilling too far — the buyers walked out!", "Watch the crowd's mood before calling another raise."],
+      markettea: ["Boiled right over the lip — bitter as gall!", "Lift the pot off the coals once the foam rises!"],
     };
     let remark: string | undefined;
     if (witness && !witness.dead) {
@@ -10442,6 +10495,12 @@ export class Engine {
       if (res.rest) p.fatigue = Math.max(0, p.fatigue - res.rest);
       this.advance(res.seconds);
       this.event(res.text);
+      return;
+    }
+    if (act.station) {
+      this.pendingComputer = act.station;
+      this.advance(60);
+      this.event(act.text ?? `You step up to ${o.name.toLowerCase()}.`);
       return;
     }
     if ((p.inventory.coin ?? 0) < (act.price ?? 0)) return void this.event("You don't have the money.");
@@ -15710,7 +15769,7 @@ export class Engine {
           const venue = fairById(b.venueRoom.venue);
           if (venue) {
             this.advance(10);
-            fairEnter(this.complex, venue, !!venue.palace, b.venueRoom.room);
+            fairEnter(this.complex, venue, !!venue.palace || venue.ticket === 0, b.venueRoom.room);
             break;
           }
         }

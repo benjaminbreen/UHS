@@ -13,7 +13,8 @@ export type ComputerSite =
   | "lathe" | "spin" | "foundry" | "turbine" | "refinery" | "retort" | "kiln"
   | "mill" | "potterykiln" | "glasskiln" | "limekiln" | "dyevat" | "tanpit" | "boiler" | "oilpress" | "papermill" | "sugarpress" | "minehoist"
   | "bake" | "apothecary" | "clockmaker" | "joinery" | "shipyard" | "mason"
-  | "dairy" | "thresh" | "nursery" | "sluice";
+  | "dairy" | "thresh" | "nursery" | "sluice"
+  | "marketscale" | "marketauction" | "markettea";
 /** console: lamps, card decks and a line printer. tty: a video terminal on a shared machine.
  * basic: a home micro that starts in BASIC. dos: a command prompt. desk: windows and a pointer.
  * typewriter: paper and a keyboard. adding: figures keyed and totalled. telegraph: a key and a tape.
@@ -26,7 +27,8 @@ export type ComputerShell =
   | "lathe" | "spin" | "foundry" | "turbine" | "refinery" | "kiln"
   | "mill" | "craftkiln" | "vat" | "beampress"
   | "bake" | "apothecary" | "clockmaker" | "joinery"
-  | "dairy" | "thresh" | "nursery" | "sluice";
+  | "dairy" | "thresh" | "nursery" | "sluice"
+  | "marketscale" | "marketauction" | "markettea";
 export type ComputerApp = "work" | "files" | "notes" | "sheet" | "mail" | "web" | "call" | "game" | "assistant";
 export type ComputerGame = "worm" | "catch" | "runner";
 
@@ -55,7 +57,8 @@ export type ComputerModel = {
     | "mortar" | "alembic" | "yaofang" | "apothecary" | "pharmacy"
     | "astrolabe" | "foliot" | "watch" | "chronometer"
     | "joiner" | "shipwright" | "mason"
-    | "churn" | "milker" | "flail" | "kura" | "combine" | "victorian" | "hydroponic" | "noria" | "acequia";
+    | "churn" | "milker" | "flail" | "kura" | "combine" | "victorian" | "hydroponic" | "noria" | "acequia"
+    | "roman" | "bazaar" | "medieval" | "digital" | "exchange" | "hall" | "arcade" | "qahwa" | "cha" | "chai" | "espresso";
   apps?: readonly ComputerApp[];
   /** The line is a telephone call: it has to dial first. */
   dialup?: boolean;
@@ -257,6 +260,37 @@ export const computerModels: readonly ComputerModel[] = [
   { site: "sluice", from: -1000, where: [LATAM, MX], name: "Stone acequia weir and terrace sluices", shell: "sluice", look: "acequia",
     description: "Fitted mountain stone channels stepping water across hillside agricultural terraces. Open the upper and lower weirs evenly to saturate each bench." },
 
+  { site: "marketscale", from: -500, name: "Bronze balance scales and stone weights", shell: "marketscale", look: "roman",
+    description: "A suspended bronze balance beam with stamped stone and lead weights. Match the merchant's order to the exact ounce so neither buyer nor seller is cheated." },
+  { site: "marketscale", from: 650, where: [ARAB, PERSIA, IN], name: "Muhtasib's brass assay scales", shell: "marketscale", look: "bazaar",
+    description: "Chased brass pans and stamped mithqal weights checked daily by the market inspector. Balance saffron, cardamom and raw silk cleanly to the mark." },
+  { site: "marketscale", from: 1100, where: [EU, UK], name: "Town beam-scale and iron weights", shell: "marketscale", look: "medieval",
+    description: "A wrought-iron market weigh-beam with civic-stamped troy and avoirdupois weights. Bring the pointer needle dead vertical before sealing the parcel." },
+  { site: "marketscale", from: 1840, name: "Enamel dial market scale", shell: "marketscale", look: "victorian",
+    description: "A cast-iron and white-enamel market counter balance with brass pans and graduated weights for produce, spices and fine provisions." },
+  { site: "marketscale", from: 1975, name: "Digital market counter scale", shell: "marketscale", look: "digital",
+    description: "A stainless-steel digital price-computing scale with tare memory and glowing readout for fresh food-hall produce." },
+
+  { site: "marketauction", from: -500, name: "Wholesale market tally and auction board", shell: "marketauction", look: "bazaar",
+    description: "Chalked lot tallies, sample baskets and an auctioneer's call. Inspect the goods, drive rival buyers' bids upward and strike before they walk away." },
+  { site: "marketauction", from: 1600, where: [EU, UK], name: "Market hall exchange and tally board", shell: "marketauction", look: "exchange",
+    description: "A ruled slate exchange board and oak gavel for calling wholesale cloth, grain and flower consignments under the market bell." },
+  { site: "marketauction", from: 1835, name: "Wholesale hall auction rostrum", shell: "marketauction", look: "hall",
+    description: "A raised timber auction desk beneath the iron-and-glass nave where early-morning crates of blooms, fish and fruit go to the sharpest bidder." },
+
+  { site: "markettea", from: -500, name: "Market refreshment stall and brazier", shell: "markettea", look: "qahwa",
+    description: "Warm clay pitchers, spiced infusions and honeyed drinks ladled over a glowing charcoal brazier for market-goers." },
+  { site: "markettea", from: 500, where: [CN, JP, KR], name: "Market tea brazier and porcelain bar", shell: "markettea", look: "cha",
+    description: "Charcoal-warmed iron kettle, stoneware teapot and lacquered trays serving fragrant green tea to market merchants and shoppers." },
+  { site: "markettea", from: 1450, where: [ARAB, PERSIA], name: "Bazaar coffee brazier and brass cezve", shell: "markettea", look: "qahwa",
+    description: "Hot sand bed and long-handled brass pots brewing cardamom-scented coffee and mint tea beneath the vaulted bazaar domes." },
+  { site: "markettea", from: 1500, where: [IN], name: "Chowk masala chai brass kettle", shell: "markettea", look: "chai",
+    description: "A simmering brass cauldron steeped with crushed ginger, green cardamom and sweet milk, poured high into clay cups for the bazaar crowd." },
+  { site: "markettea", from: 1620, where: [LATAM, MX], name: "Plaza cacao and spice brazier", shell: "markettea", look: "chai",
+    description: "Frothing hot drinking chocolate whisked with cinnamon, vanilla and toasted maize over glowing market coals." },
+  { site: "markettea", from: 1885, name: "Brass espresso and market coffee bar", shell: "markettea", look: "espresso",
+    description: "A gleaming copper and brass steam bar pulling hot morning coffee and chocolate for market porters, stallholders and early shoppers." },
+
   { site: "turbine", from: 1882, name: "Steam dynamo switchboard", shell: "turbine", look: "dynamo",
     description: "A marble switchboard with brass rheostat, steam throttle wheel and synchronizing glow lamps feeding the town's first electric mains." },
   { site: "turbine", from: 1930, name: "Turbine hall control desk", shell: "turbine", look: "panel",
@@ -350,6 +384,7 @@ export const MACHINE_SITES: Record<string, readonly ComputerSite[]> = {
   "room-carpentry-bench": ["joinery"], "room-shipyard-bench": ["shipyard"], "room-mason-bench": ["mason"],
   "room-dairy-bench": ["dairy"], "room-thresh-floor": ["thresh"], "room-grain-control": ["thresh"],
   "room-nursery-bench": ["nursery"], "room-sluice-gate": ["sluice"],
+  "room-market-scale": ["marketscale"], "room-market-auction": ["marketauction"], "room-market-tea": ["markettea"],
 };
 
 export function computerModel(site: ComputerSite, at: { lon: number; lat: number; year: number }): ComputerModel {

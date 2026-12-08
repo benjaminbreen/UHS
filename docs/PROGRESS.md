@@ -25,6 +25,24 @@ The owner keeps this list.
 
 ## Recent milestones
 
+- December 8: covered markets, bazaars and commercial hubs (500 BCE to 2060).
+  Sixteen 3/4 top-down Stardew-style hero market sprites across ten regional
+  and era families (Roman macellum with animated tholos fountain, vaulted
+  Islamic qaysariyya bazaar, medieval timber/Flemish guild market hall, East
+  Asian noren-hung arcade, Mughal chowk pavilion, colonial portales, Sahelian
+  earthen market court, Victorian iron-and-glass hall, mid-century municipal
+  mercado and modern solar-roofed food hall in `scripts/art/front_markets.py`
+  and `front_market_parts.py`), live animated overlays (swaying lanterns,
+  pennants, bunting, tholos fountain) and warm dusk `-glow` layers, dressed
+  paved market courts with curated catalog props and stall rows
+  (`src/content/settlements/markets.ts`, `precincts.ts`, `urban.ts`),
+  labyrinthine multi-area procedural bazaar & market complexes built on the
+  shared `Fair` complex architecture (`src/content/markets/plan.ts`, `people.ts`,
+  `finds.ts` — 40 seeded 7–10-zone layouts with guild lanes, fountain hubs,
+  caravanserai/garden courts, regional merchants & trade deals, and `AreaMap`
+  navigation), and three tactile animated `[E]` market station modals
+  (`ScaleMachine`, `AuctionMachine`, `TeahouseMachine`) wired to `trade`/`speech`
+  XP, coin rewards and witness remarks.
 - December 7: industrial complexes, yards, multi-room workshops and interactive
   craft/factory stations from 3500 BCE to 2060. Twenty-four modular 3/4
   top-down industrial plants across ten era-dated families (power stations,
