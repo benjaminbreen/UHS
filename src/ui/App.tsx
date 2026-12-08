@@ -1229,6 +1229,20 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
         : undefined,
       townDistance: town.d,
       townSize: town.size,
+      industrialDistance:
+        p.pos.space !== "outside"
+          ? world.place(p.pos.space)?.landUse === "industrial" ? 0 : undefined
+          : Math.min(
+              ...world.places
+                .filter((b) => b.landUse === "industrial")
+                .map((b) =>
+                  Math.hypot(
+                    Math.max(b.x - p.pos.x, 0, p.pos.x - (b.x + b.w)),
+                    Math.max(b.y - p.pos.y, 0, p.pos.y - (b.y + b.h)),
+                  ),
+                ),
+              Infinity,
+            ),
       peopleNear: people.length,
       night: lighting === "night",
       season: season.id,
@@ -1271,11 +1285,20 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     const stageStyle = layout?.plan.rooms.find((r) => r.styles.altar?.startsWith("stage-"))?.styles.altar;
     if (stageStyle) return audio?.setInterior(stageMusic(stageStyle));
     const place = runtime.engine.world.place(p.pos.space);
+    if (computer) {
+      const heavy = ["lathe", "spin", "turbine", "refinery", "kiln"].includes(computer.shell)
+        || (computer.shell === "foundry" && ["cupola", "bessemer", "arc"].includes(computer.look));
+      const craft = ["mill", "craftkiln", "vat", "beampress", "bake", "apothecary", "clockmaker", "joinery", "loom", "foundry", "composing"].includes(computer.shell);
+      if (heavy) return audio?.setInterior("factory");
+      if (craft) return audio?.setInterior("workshop");
+    }
     const base = place
-      ? interiorMusic(buildingUse(place.claim) && `${buildingUse(place.claim)} ${place.name.toLowerCase()}`, place.access === "household") ?? null
+      ? place.landUse === "industrial"
+        ? "factory"
+        : interiorMusic(buildingUse(place.claim) && `${buildingUse(place.claim)} ${place.name.toLowerCase()}`, place.access === "household") ?? null
       : "home";
     audio?.setInterior(base === "home" && homePlay ? "home-play" : base);
-  }, [audio, runtime, p.pos.space, setting, homePlay]);
+  }, [audio, runtime, p.pos.space, setting, homePlay, computer]);
   // Set during render, not in an effect: the inventory's first paint already needs it.
   setArtEra(setting?.year ?? 0, setting?.culture);
   useEffect(

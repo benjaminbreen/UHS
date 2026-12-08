@@ -122,7 +122,7 @@ export type UrbanSurface = {
   paintFootway(rect: Rect): void;
   /** A small public green or deliberately undeveloped lot. */
   paintPark(rect: Rect, index: number): void;
-  paintIndustrial?(rect: Rect, buildings: Rect[], index: number): void;
+  paintIndustrial?(rect: Rect, buildings: (Rect & { sprite?: string })[], index: number): void;
   /** A tree on open ground inside a block. */
   plant?(at: Point, key: number): boolean;
   /** A walled yard round a church, with its trees and stones. */
@@ -1568,9 +1568,15 @@ export function urbanNeighborhood(
       industry.bearing + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
     const able = layout.blocks.filter((b) => b !== station && !b.open && !b.low && (!b.row || (b.w >= 20 && b.h >= 14)) &&
       b.reach > rings!.centre + 0.08 && !(form.oldCore && b.district === 0));
+    const bigFirst = (a: Block, b: Block) =>
+      Number(b.w >= 23 && b.h >= 14) - Number(a.w >= 23 && a.h >= 14) ||
+      b.w * b.h - a.w * a.h;
     const order = rail
-      ? [...able.filter((b) => gap(b) <= 12).sort((a, b) => b.reach - a.reach), ...able.filter((b) => gap(b) > 12 && gap(b) <= 45).sort((a, b) => gap(a) - gap(b))]
-      : able.filter((b) => off(b) < industry.spread).sort((a, b) => b.reach - a.reach);
+      ? [
+          ...able.filter((b) => gap(b) <= 14).sort((a, b) => bigFirst(a, b) || b.reach - a.reach),
+          ...able.filter((b) => gap(b) > 14 && gap(b) <= 50).sort((a, b) => bigFirst(a, b) || gap(a) - gap(b)),
+        ]
+      : able.filter((b) => off(b) < industry.spread).sort((a, b) => bigFirst(a, b) || b.reach - a.reach);
     for (const b of order.slice(0, Math.max(1, Math.round(able.length * zoning.industry)))) worksBlocks.add(b);
   }
   for (const block of layout.blocks) {
@@ -1688,11 +1694,15 @@ export function urbanNeighborhood(
         b.rect.y < a.rect.y + a.rect.h && a.rect.y - behind < b.rect.y + b.rect.h;
     };
     if (roofed && lots.some((o) => sideOver(lot, o) || sideOver(o, lot))) return false;
-    // A tall range hides whatever stands in the eight rows behind it.
-    if (tallKit(lot.frame) && lots.some((o) => tallKit(o.frame) &&
+    // A tall range hides whatever stands in the eight rows behind it, and
+    // tall residential slabs must never bury an industrial plant immediately to their north.
+    const lotUse = lot.use ?? uses.get(rank.block);
+    const tallBldg = tallKit(lot.frame) || (lot.frame.startsWith("mod-") && buildingModel(lot.frame).bounds[3] >= 180);
+    if (tallBldg && lots.some((o) =>
       o.rect.x < lot.rect.x + lot.rect.w && lot.rect.x < o.rect.x + o.rect.w &&
       o.rect.y !== lot.rect.y &&
-      (Math.abs(o.rect.y + o.rect.h - lot.rect.y) < 9 || Math.abs(lot.rect.y + lot.rect.h - o.rect.y) < 9)))
+      ((tallKit(lot.frame) && tallKit(o.frame) && (Math.abs(o.rect.y + o.rect.h - lot.rect.y) < 9 || Math.abs(lot.rect.y + lot.rect.h - o.rect.y) < 9)) ||
+        (o.use === "industrial" && lotUse !== "downtown" && lot.rect.y >= o.rect.y + o.rect.h && lot.rect.y - (o.rect.y + o.rect.h) < 14))))
       return false;
     if (!free(door) || !free(work) || !api.dry(door, false)) return false;
     // A threshold or work pocket outside the wall has no route back in.
@@ -1711,18 +1721,25 @@ export function urbanNeighborhood(
     else lot.garden = undefined;
     return true;
   };
-  if (pack.setting?.employmentRevision && zoning) {
-    const frames = modernBuildings(pack.setting, "industrial").filter(f => buildingModels[f]);
-    const fitsWorks = (block: Block) => frames.some(f => {
+  if (zoning && pack.setting) {
+    const frames = modernBuildings(pack.setting, "industrial").filter((f) => buildingModels[f]);
+    const fitsMajor = (block: Block) => frames.some((f) => {
+      if (!f.startsWith("modern-ind-")) return false;
       const [w, h] = buildingModel(f).footprint;
-      return block.w >= w + 6 && block.h >= h + 6;
+      return block.w >= w + 2 && block.h >= h + 2;
     });
-    const industrial = ranks.filter(r => uses.get(r.block) === "industrial");
-    if (industrial.length && !industrial.some(r => fitsWorks(r.block))) {
+    const fitsWorks = (block: Block) => frames.some((f) => {
+      const [w, h] = buildingModel(f).footprint;
+      return block.w >= w + 2 && block.h >= h + 2;
+    });
+    const industrial = ranks.filter((r) => uses.get(r.block) === "industrial");
+    if (industrial.length && (!industrial.some((r) => fitsMajor(r.block)) || !industrial.some((r) => fitsWorks(r.block)))) {
       const target = industrial[0].block;
-      const alternative = ranks.filter(r => r.block.reach > 0.25 && fitsWorks(r.block) &&
-        ["commercial", "rowhouse", "tenement"].includes(uses.get(r.block) ?? ""))
-        .sort((a, b) => Math.hypot(a.block.x - target.x, a.block.y - target.y) -
+      const alternative = ranks.filter((r) => r.block.reach > 0.25 && (fitsMajor(r.block) || fitsWorks(r.block)) &&
+        ["commercial", "rowhouse", "tenement", "estate"].includes(uses.get(r.block) ?? ""))
+        .sort((a, b) =>
+          Number(fitsMajor(b.block)) - Number(fitsMajor(a.block)) ||
+          Math.hypot(a.block.x - target.x, a.block.y - target.y) -
           Math.hypot(b.block.x - target.x, b.block.y - target.y))[0]?.block;
       if (alternative) {
         uses.set(alternative, "industrial");
@@ -1738,8 +1755,8 @@ export function urbanNeighborhood(
     zoning && !outlying ? (site.profile.radius >= 100 ? 3 : site.profile.radius >= 50 ? 1 : 0) : 0);
   const parkRanks = new Set(
     ranks
-      // Not a block a landmark already stands on, nor one the works have.
-      .filter((rank) => rank.block.reach > 0.3 && !rank.block.low && uses.get(rank.block) !== "industrial" && !lots.some(({ rect: r }) =>
+      // Not a block a landmark already stands on, nor downtown or the works.
+      .filter((rank) => rank.block.reach > 0.3 && !rank.block.low && !["industrial", "downtown"].includes(uses.get(rank.block) ?? "") && !lots.some(({ rect: r }) =>
         r.x < rank.block.x + rank.block.w && rank.block.x < r.x + r.w &&
         r.y < rank.block.y + rank.block.h && rank.block.y < r.y + r.h))
       .sort(
@@ -1763,12 +1780,23 @@ export function urbanNeighborhood(
         blockKits.delete(b);
         for (const k of cells(b)) useAt.set(k, "villa");
       }
-  let seededIndustry: (typeof ranks)[number] | undefined;
-  if (pack.setting?.employmentRevision && zoning) {
-    for (const rank of ranks) {
-      if (parkRanks.has(rank) || uses.get(rank.block) !== "industrial") continue;
+  const builtIndustry = new Set<(typeof ranks)[number]>();
+  const usedPlantFamilies = new Set<string>();
+  const usedPlantFrames = new Set<string>();
+  // Build industrial blocks first (largest superblocks first) so monumental
+  // plants claim their compounds and subsequent tall apartments stay clear
+  // of their southern skyline.
+  if (zoning) {
+    const indRanks = ranks
+      .filter((r) => !parkRanks.has(r) && uses.get(r.block) === "industrial")
+      .sort((a, b) => b.block.w * b.block.h - a.block.w * a.block.h);
+    for (const rank of indRanks) {
+      if (lots.length >= capacity) break;
       blockLots(rank.block);
-      if (rank.built) { seededIndustry = rank; reserve(rank.block); break; }
+      if (rank.built) {
+        builtIndustry.add(rank);
+        reserve(rank.block);
+      }
     }
   }
   // Once there are cars a house stands back from the sidewalk behind a lawn;
@@ -1782,7 +1810,7 @@ export function urbanNeighborhood(
   roadsideSites();
   inset(2);
   for (const rank of ranks) {
-    if (rank === seededIndustry || parkRanks.has(rank) || lots.length >= capacity) continue;
+    if (builtIndustry.has(rank) || parkRanks.has(rank) || lots.length >= capacity) continue;
     blockLots(rank.block);
     if (uses.get(rank.block) === "industrial" && rank.built) reserve(rank.block);
   }
@@ -1844,7 +1872,7 @@ export function urbanNeighborhood(
       // without it would run through its walls.
       api.paintIndustrial?.(rank.block, lots.filter((l) =>
         l.rect.x + l.rect.w > rank.block.x && l.rect.x < rank.block.x + rank.block.w &&
-        l.rect.y + l.rect.h > rank.block.y && l.rect.y < rank.block.y + rank.block.h).map((l) => l.rect), i);
+        l.rect.y + l.rect.h > rank.block.y && l.rect.y < rank.block.y + rank.block.h).map((l) => ({ ...l.rect, sprite: l.frame })), i);
   // Open ground in a plotted town grows trees: singly and in twos and
   // threes, never in a house's overhang or its garden.
   if ((plotted || uses.size) && api.plant)
@@ -2731,19 +2759,80 @@ export function urbanNeighborhood(
    * separate range. */
   function industrialLots(block: Block): UrbanLot[] {
     const out: UrbanLot[] = [];
-    const pool = framesForBlock(block).sort((a, b) => {
-      const am = buildingModel(a), bm = buildingModel(b);
-      return Number(b.startsWith("modern-works")) - Number(a.startsWith("modern-works")) ||
-        bm.footprint[0] * bm.footprint[1] - am.footprint[0] * am.footprint[1];
-    });
+    const pool = framesForBlock(block);
+    const plantFamily = (f: string) => {
+      const m = /^modern-ind-([a-z]+)-/.exec(f);
+      return m ? m[1] : "";
+    };
+    const major = pool
+      .filter((f) => {
+        if (!f.startsWith("modern-ind-")) return false;
+        const [w, h] = buildingModel(f).footprint;
+        return block.w >= w + 2 && block.h >= h + 2;
+      })
+      .sort((a, b) => {
+        const fa = plantFamily(a), fb = plantFamily(b);
+        const fresh = Number(!usedPlantFamilies.has(fb)) - Number(!usedPlantFamilies.has(fa));
+        if (fresh) return fresh;
+        const freshFrame = Number(!usedPlantFrames.has(b)) - Number(!usedPlantFrames.has(a));
+        if (freshFrame) return freshFrame;
+        const am = buildingModel(a), bm = buildingModel(b);
+        const area = bm.footprint[0] * bm.footprint[1] - am.footprint[0] * am.footprint[1];
+        if (area) return area;
+        return rand("ind-pick", block.x, block.y, a) - rand("ind-pick", block.x, block.y, b);
+      });
+
+    if (major.length) {
+      const frame = major[0];
+      const model = buildingModel(frame), [w, h] = model.footprint;
+      const x = block.x + Math.max(1, Math.floor((block.w - w) / 2));
+      // Stand the plant toward the north of its compound so the south apron
+      // stays open for loading bays, gates, and yard traffic.
+      const y = block.y + 1;
+      const rect = { x, y, w, h };
+      const point = { x: x + model.entrance[0], y: y + model.entrance[1] };
+      out.push({
+        frame, rect, yard: rect, point, workPoint: { x: point.x + 1, y: point.y },
+        nx: 0, ny: -1, quarter: "craft", use: "industrial",
+      });
+      // If a wide block still has room on the east side, tuck one smaller shed beside it.
+      const eastX = x + w + 3;
+      const smallShed = pool.find((f) => {
+        if (f.startsWith("modern-ind-")) return false;
+        const [sw, sh] = buildingModel(f).footprint;
+        return eastX + sw <= block.x + block.w - 2 && block.y + 1 + sh + 1 <= block.y + block.h;
+      });
+      if (smallShed) {
+        const sm = buildingModel(smallShed), [sw, sh] = sm.footprint;
+        const sy = block.y + 1;
+        const srect = { x: eastX, y: sy, w: sw, h: sh };
+        const spoint = { x: eastX + sm.entrance[0], y: sy + sm.entrance[1] };
+        out.push({
+          frame: smallShed, rect: srect, yard: srect, point: spoint,
+          workPoint: { x: spoint.x + 1, y: spoint.y },
+          nx: 0, ny: -1, quarter: "craft", use: "industrial",
+        });
+      }
+      return out;
+    }
+
+    const legacy = pool
+      .filter((f) => !f.startsWith("modern-ind-"))
+      .sort((a, b) => {
+        const am = buildingModel(a), bm = buildingModel(b);
+        return Number(b.startsWith("modern-works")) - Number(a.startsWith("modern-works")) ||
+          bm.footprint[0] * bm.footprint[1] - am.footprint[0] * am.footprint[1];
+      });
+    const shift = Math.floor(rand("works-rot", block.x, block.y) * Math.max(1, legacy.length));
+    const rotated = legacy.length ? [...legacy.slice(shift), ...legacy.slice(0, shift)] : legacy;
     for (let y = block.y + 1, row = 0; y + 11 <= block.y + block.h && row < 5; row++) {
       let x = block.x + 1, depth = 0;
-      for (let n = 0; n < 5 && x < block.x + block.w - 5; n++) {
+      for (let n = 0; n < 5 && x < block.x + block.w - 3; n++) {
         const choices = n || row || rand("works-kind", block.x, block.y) < 0.35
-          ? [...pool].sort((a, b) => Number(b.includes("sawtooth")) - Number(a.includes("sawtooth"))) : pool;
+          ? [...rotated].sort((a, b) => Number(b.includes("sawtooth")) - Number(a.includes("sawtooth"))) : rotated;
         const frame = choices.find((f) => {
           const [w, h] = buildingModel(f).footprint;
-          return x + w <= block.x + block.w - 5 && y + h + 5 <= block.y + block.h;
+          return x + w <= block.x + block.w - 3 && y + h + 3 <= block.y + block.h;
         });
         if (!frame) break;
         const model = buildingModel(frame), [w, h] = model.footprint;
@@ -2850,7 +2939,17 @@ export function urbanNeighborhood(
     }
     if (uses.get(block) === "industrial") {
       const works = industrialLots(block);
-      if (works.length) return works.filter((lot) => lots.length < capacity && place(rank, lot));
+      if (works.length) {
+        const placed = works.filter((lot) => lots.length < capacity && place(rank, lot));
+        for (const lot of placed) {
+          const m = /^modern-ind-([a-z]+)-/.exec(lot.frame);
+          if (m) {
+            usedPlantFamilies.add(m[1]);
+            usedPlantFrames.add(lot.frame);
+          }
+        }
+        return placed;
+      }
     }
     if (block.row) return terrace(block, block.y + block.h, "south", 0, block.h).lots;
     const out: UrbanLot[] = [];
@@ -2862,7 +2961,11 @@ export function urbanNeighborhood(
     // in front of the shops across the street.
     // Its back is walled with yard ranges of one storey, low
     // enough to leave the roofs behind in view.
-    if (kit.length && kit.every(tallKit)) {
+    const southOfWorks = lots.some((o) =>
+      o.use === "industrial" &&
+      o.rect.x < block.x + block.w && block.x < o.rect.x + o.rect.w &&
+      block.y >= o.rect.y + o.rect.h && block.y - (o.rect.y + o.rect.h) < 14);
+    if (kit.length && kit.every(tallKit) && !southOfWorks) {
       const south = terrace(block, block.y + block.h, "south", 0,
         Math.min(Math.max(...kit.map((f) => buildingModel(f).footprint[1])), block.h));
       out.push(...south.lots);

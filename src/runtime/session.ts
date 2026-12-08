@@ -2333,7 +2333,9 @@ export class Runtime {
         label: `Give ${item.name.toLowerCase()} to ${speaker.name}`,
         actor: speaker.id,
       };
-    // E lifts or climbs; F is always the swing.
+    // E lifts or climbs; operating a fixed machine/craft station beats picking up a loose basket beside it.
+    else if (use && "station" in use && use.station)
+      alternate = { kind: "use", label: use.label, command: { type: "interact", target: use.id, action: "use-prop" } };
     else if (pickup) alternate = pickup;
     else if (use) alternate = { kind: "use", label: use.label, command: { type: "interact", target: use.id, action: "use-prop" } };
     else if (climb) alternate = climb;

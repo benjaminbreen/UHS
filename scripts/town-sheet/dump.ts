@@ -107,16 +107,28 @@ for (const { name, query, seed, radius, settlementLayout, centre, precinct } of 
           w: b.w,
           h: b.h,
         })),
-      objects: e.state.objects
-        .filter((o: any) => o.pos.space === "outside" && near(o.pos))
-        .map((o: any) => ({
-          id: o.id,
-          prop: o.prop,
-          sprite: o.sprite,
-          kind: o.kind,
-          x: o.pos.x,
-          y: o.pos.y,
-        })),
+      objects: [
+        ...e.state.objects
+          .filter((o: any) => o.pos.space === "outside" && near(o.pos))
+          .map((o: any) => ({
+            id: o.id,
+            prop: o.prop,
+            sprite: o.sprite,
+            kind: o.kind,
+            x: o.pos.x,
+            y: o.pos.y,
+          })),
+        ...[...plans].flatMap((p) => p.enclosures ?? [])
+          .flatMap((enc: any) => enc.parts ?? [])
+          .filter((pt: any) => pt.frame && pt.frame !== "wall-none" && near(pt))
+          .map((pt: any, i: number) => ({
+            id: `enc-${i}`,
+            sprite: pt.frame,
+            kind: "enclosure",
+            x: pt.x,
+            y: pt.y,
+          })),
+      ],
       actors: e.state.actors
         .filter((a: any) => a.pos.space === "outside" && near(a.pos))
         .map((a: any) => ({

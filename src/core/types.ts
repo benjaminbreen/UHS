@@ -638,6 +638,8 @@ export type PlayerCommand =
   | { type: "fish"; caught: { id: ItemId; kg: number }[]; minutes: number }
   /** A spell of desk work at a computer: how many of its rounds were answered right. */
   | { type: "deskwork"; right: number; of: number }
+  /** A batch finished or botched at a workshop/factory station: grants XP, work quality, pay and NPC reactions. */
+  | { type: "craftwork"; site: string; ok: boolean; label: string }
   /** Time passing while the player stands still. Logged so a replay keeps the
    * same clock, but it raises no event of its own. */
   | { type: "pass"; seconds: number }

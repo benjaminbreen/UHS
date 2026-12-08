@@ -4112,15 +4112,27 @@ export class WorldScene extends Phaser.Scene {
         .setOrigin(0, 0)
         .setDepth(placement.depth + 1);
       const light = kind === "beacon" || kind.startsWith("chase-");
-      if (!kind.startsWith("flame") && !light && kind !== "led") image.setTint(this.tint);
+      const emissive =
+        kind.startsWith("flame") ||
+        kind === "flare" ||
+        kind === "molten-pour" ||
+        kind === "hv-arc" ||
+        light ||
+        kind === "led";
+      if (!emissive) image.setTint(this.tint);
       if (light) image.setVisible(false);
       this.layers.push(image);
       this.buildingAnimations.set(`${id}-overlay-${i}`, {
         image,
         kind,
-        period: kind.startsWith("flame")
-          ? 110
-          : kind === "ball"
+        period:
+          kind.startsWith("flame") || kind === "flare"
+            ? 110
+            : kind === "molten-pour"
+              ? 120
+              : kind === "hv-arc"
+                ? 170
+                : kind === "ball"
             ? 150
             : kind === "pigeons"
               ? 700
@@ -4285,20 +4297,21 @@ export class WorldScene extends Phaser.Scene {
       ? model.smoke
       : [[model.bounds[2] * 0.62, -2, "vent"]];
     const strength = this.hearthStrength();
-    const puffs = points.flatMap(([x, y, kind], n) =>
-      // A second stack draws only when the house is cooking.
-      n > 0 && strength < 0.5
+    const puffs = points.flatMap(([x, y, kind], n) => {
+      const industrial = kind === "steam" || kind === "stack";
+      // A second household stack draws only when cooking; industrial plants run full bore.
+      return !industrial && n > 0 && strength < 0.5
         ? []
         : addPlume(
             this,
             left + x,
             top + y,
             kind,
-            strength,
+            industrial ? 1 : strength,
             placement.depth + 2,
             this.tint,
-          ),
-    );
+          );
+    });
     for (const puff of puffs) this.layers.push(puff);
     this.hearths.set(id, puffs);
     this.game.canvas.dataset.hearths = String(this.hearths.size);
@@ -6614,10 +6627,12 @@ export class WorldScene extends Phaser.Scene {
             );
             this.addChurchBanner(b, placement, w.pack.setting, image.y);
             this.addShopSigns(b, placement, w.pack.setting, image.y);
+            const smokePts = (placement.model as { smoke?: [number, number, SmokeKind][] }).smoke;
+            const alwaysSmoking = smokePts?.some(([, , k]) => k === "steam" || k === "stack");
             if (
-              (b.access === "household" ||
-                (placement.model as { smoke?: unknown[] }).smoke?.length) &&
-              this.hearthLit(b.id)
+              alwaysSmoking ||
+              ((b.access === "household" || smokePts?.length) &&
+                this.hearthLit(b.id))
             )
               this.lightHearth(b.id, placement);
           }

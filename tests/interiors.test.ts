@@ -36,6 +36,7 @@ import { WALL_ART, wallArtFor } from "../src/content/interiors/wall-art";
 import { posterIds } from "../src/render/interiors/posters";
 import { SECRET_BACKROOMS, pickBackroom, pickHouseholdQuirk } from "../src/content/interiors/backrooms";
 import { INSTRUMENTS, instrumentForProp } from "../src/audio/instruments";
+import { interiorMusic } from "../src/audio/interior-themes";
 import { synthesize } from "../src/audio/synth";
 import { performRoomAct } from "../src/core/room-props";
 import { propDefs } from "../src/content/props/catalog";
@@ -850,7 +851,16 @@ describe("interior profiles", () => {
   });
 
   it("fills a works with rows of its machines, named or drawn by date", () => {
-    const works = [["Sawtooth weaving shed", 1900, "loom"], ["Works", 1760, "moulds"], ["Iron foundry", 1880, "moulds"], ["Works", 1900, undefined]] as const;
+    const works = [
+      ["Sawtooth weaving shed", 1900, "loom"],
+      ["Works", 1760, "moulds"],
+      ["Iron foundry", 1880, "moulds"],
+      ["Thermal Power Station", 1955, "turbine"],
+      ["Integrated Petrochemical Refinery", 1965, "still"],
+      ["Town Gasworks", 1900, "retort"],
+      ["Rotary-Kiln Cement Works", 1970, "kiln"],
+      ["Works", 1900, undefined],
+    ] as const;
     for (const [name, year, machine] of works)
       for (let n = 0; n < 6; n++) {
         const where = `${name} ${year} #${n}`;
@@ -859,7 +869,96 @@ describe("interior profiles", () => {
         if (machine) expect(room.params.styles.machine, where).toBe(machine);
         expect(room.props.filter((q) => q.kind === "machine").length, where).toBeGreaterThanOrEqual(6);
         expect(room.seats.some((s) => s.kind === "machine"), where).toBe(true);
+        if (machine === "turbine" || machine === "still")
+          expect(room.props.some((q) => q.kind === "mainframe"), where).toBe(true);
+        if (machine === "moulds" || machine === "retort" || machine === "kiln")
+          expect(room.props.some((q) => q.kind === "furnace"), where).toBe(true);
+        for (const f of room.furniture) expect(propDefs[f.def], `${where} def=${f.def}`).toBeDefined();
       }
+  });
+
+  it("builds multi-room pre-20th century industrial worksites with cultural and era machine modals", () => {
+    const cases: readonly [string, number, number, number, string, string, string][] = [
+      // [worksiteProfileId, year, lon, lat, expectedDef, expectedShell, expectedLook]
+      ["european-watermill", 1450, -0.1, 51.5, "room-quern", "mill", "windmill"],
+      ["roman-mill", 100, 12.5, 41.9, "room-quern", "mill", "watermill"],
+      ["chinese-dragon-kiln", 1350, 135.7, 35.0, "room-pottery-kiln", "craftkiln", "dragon"],
+      ["colonial-pottery", 1650, -96.7, 17.0, "room-pottery-kiln", "craftkiln", "updraft"],
+      ["edo-dyehouse", 1650, 135.7, 35.0, "room-vat", "vat", "dye"],
+      ["fez-tannery", 1400, -5.0, 34.0, "room-tan-pit", "vat", "tan"],
+      ["mediterranean-olive-mill", 100, 12.5, 41.9, "room-oil-press", "beampress", "oilpress"],
+      ["caribbean-sugar-works", 1700, -76.8, 18.0, "room-sugar-press", "beampress", "sugar"],
+      ["bengal-indigo-works", 1830, 88.3, 22.6, "room-vat", "vat", "dye"],
+    ];
+    for (const [id, year, lon, lat, expectedDef, expectedShell, expectedLook] of cases) {
+      const room = buildInterior(
+        { id: `t-ws-${id}`, name: id, access: "public", claim: `worksite-${id}` } as Place,
+        { lon, lat, year, settlement: "town", use: `worksite.${id}` },
+        {},
+      );
+      expect(room.rooms.length, id).toBeGreaterThanOrEqual(2);
+      expect(room.furniture.some((f) => f.def === expectedDef), `${id} missing ${expectedDef}`).toBe(true);
+      for (const f of room.furniture) expect(propDefs[f.def], `${id} def=${f.def}`).toBeDefined();
+      const site = MACHINE_SITES[expectedDef]![0];
+      const model = computerModel(site, { lon, lat, year });
+      expect([model.shell, model.look], id).toEqual([expectedShell, expectedLook]);
+    }
+    // Regional & chronological metallurgy, milling, glass, paper & weaving variation across eras.
+    expect(computerModel("foundry", { lon: 135.7, lat: 35.0, year: 1600 }).look).toBe("tatara");
+    expect(computerModel("foundry", { lon: 36.3, lat: 33.5, year: 1100 }).look).toBe("crucible");
+    expect(computerModel("foundry", { lon: 116.4, lat: 39.9, year: 300 }).look).toBe("cupola");
+    expect(computerModel("foundry", { lon: 12.5, lat: 41.9, year: -500 }).look).toBe("bloomery");
+    expect(computerModel("mill", { lon: 61.5, lat: 31.0, year: 1000 }).look).toBe("windmill");
+    expect(computerModel("mill", { lon: 12.5, lat: 41.9, year: -1000 }).look).toBe("quern");
+    expect(computerModel("glasskiln", { lon: 12.3, lat: 45.4, year: 1450 }).look).toBe("glass");
+    expect(computerModel("papermill", { lon: 108.9, lat: 34.3, year: 800 }).look).toBe("paper");
+    expect(computerModel("minehoist", { lon: -65.7, lat: -19.6, year: 1650 }).look).toBe("mine");
+    expect(computerModel("loom", { lon: 135.7, lat: 35.0, year: 1350 }).name).toBe("Silk drawloom");
+    expect(computerModel("loom", { lon: 77.2, lat: 28.6, year: 1600 }).name).toBe("Pit treadle loom");
+    // Expanded shop & craft professions: bakehouses, apothecaries, clockmakers, shipyards, joiners & masons.
+    expect(computerModel("bake", { lon: 12.5, lat: 41.9, year: 100 }).look).toBe("brickoven");
+    expect(computerModel("bake", { lon: 44.4, lat: 33.3, year: 1000 }).look).toBe("tannur");
+    expect(computerModel("bake", { lon: 116.4, lat: 39.9, year: 1200 }).look).toBe("steamer");
+    expect(computerModel("apothecary", { lon: 36.3, lat: 33.5, year: 1100 }).look).toBe("alembic");
+    expect(computerModel("apothecary", { lon: 135.7, lat: 35.0, year: 1650 }).look).toBe("yaofang");
+    expect(computerModel("clockmaker", { lon: -0.1, lat: 51.5, year: 1450 }).look).toBe("foliot");
+    expect(computerModel("clockmaker", { lon: -0.1, lat: 51.5, year: 1750 }).look).toBe("watch");
+    expect(computerModel("shipyard", { lon: 12.3, lat: 45.4, year: 1500 }).look).toBe("shipwright");
+    expect(computerModel("mason", { lon: 12.5, lat: 41.9, year: 100 }).look).toBe("mason");
+    // Shops expose their craft fixture as an interactive station in room.furniture.
+    const baker = buildInterior({ id: "t-baker", name: "Bakehouse", access: "public", claim: "landscape" } as Place, { lon: -0.1, lat: 51.5, year: 1650, settlement: "city" }, { ownerRole: "Baker" });
+    expect(baker.furniture.some((f) => f.def === "room-bread-oven")).toBe(true);
+    const apoth = buildInterior({ id: "t-apoth", name: "Apothecary", access: "public", claim: "landscape" } as Place, { lon: 36.3, lat: 33.5, year: 1100, settlement: "city" }, { ownerRole: "Apothecary" });
+    expect(apoth.furniture.some((f) => f.def === "room-apothecary-bench")).toBe(true);
+    const watch = buildInterior({ id: "t-watch", name: "Clockmaker", access: "public", claim: "landscape" } as Place, { lon: -0.1, lat: 51.5, year: 1750, settlement: "city" }, { ownerRole: "Clockmaker" });
+    expect(watch.furniture.some((f) => f.def === "room-clockmaker-bench")).toBe(true);
+
+    // Music routing: pre-modern worksites play "workshop", heavy industrial halls play "factory".
+    expect(interiorMusic("worksite.japanese-pottery pottery", false)).toBe("workshop");
+    expect(interiorMusic("worksite.northern-windmill windmill", false)).toBe("workshop");
+    expect(interiorMusic("worksite.japanese-filature silk-reeling mill", false)).toBe("factory");
+    expect(interiorMusic("industrial petrochemical refinery", false)).toBe("factory");
+
+    // Craftwork simulation payoff: grants skill XP, updates work quality, rewards coin/bread, and triggers witness trust & speech.
+    const e = createSettingSession(integratedSetting({ ...panelSetting("london", 1700), role: "Baker" }), "craftpay");
+    const s = e.state;
+    s.clock = 10 * 3600;
+    const witness = s.actors.find((a) => a.kind === "human" && !a.dead && a.id !== s.player.id)!;
+    witness.pos = { ...s.player.pos };
+    witness.activity = "minding the oven";
+    witness.offRoutine = true;
+    const trust0 = witness.trust, xp0 = s.player.skills?.crafting ?? 0, clock0 = s.clock;
+    e.execute({ type: "craftwork", site: "bake", ok: true, label: "Golden crusted loaves pulled!" });
+    expect(s.clock).toBeGreaterThan(clock0);
+    expect(s.player.skills?.crafting ?? 0).toBeGreaterThan(xp0);
+    expect(witness.trust).toBe(trust0 + 1);
+    expect(e.craftFeedback?.ok).toBe(true);
+    expect(e.craftFeedback?.who).toBe(witness.name);
+    expect(e.craftFeedback?.payoff).toContain("+6 crafting");
+    witness.pos = { ...s.player.pos };
+    e.execute({ type: "craftwork", site: "bake", ok: false, label: "Burnt a batch in the bakehouse oven" });
+    expect(witness.trust).toBe(trust0);
+    expect(e.craftFeedback?.ok).toBe(false);
   });
 
   it.runIf(!!process.env.FULL)("opens a downtown block as offices by date, a banking hall or a department store", () => {

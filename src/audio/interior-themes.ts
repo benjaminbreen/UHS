@@ -10,6 +10,7 @@ export type InteriorMusic =
   | "home"
   | "home-play"
   | "workshop"
+  | "factory"
   | "hall"
   | "cave"
   | "sewer"
@@ -374,6 +375,25 @@ export const interiorThemes: Record<InteriorMusic, LayeredTheme> = {
       { voice: "shaker", stem: "percussion", loop: "C4:.5:1 C4:.5:.4", velocity: 0.03, enter: 16, exit: 24 },
     ],
   },
+  factory: {
+    ...everywhere,
+    id: "inside-iron-and-steam",
+    title: "Iron and steam",
+    subtitle: "Steady four-square industrial cadence: driving bass piston, clacking wood-and-hat pulse, warm organ chords and brass motif.",
+    evidence: "Fiction: an original rhythmic industrial working piece in D minor.",
+    bpm: 118,
+    meter: 4,
+    bars: 32,
+    key: "D minor",
+    reverb: [0.24, 1.8],
+    layers: [
+      { voice: "bass", stem: "bass", loop: "D2:1 A1:1 D2:1 F2:1 C2:1 G1:1 C2:1 E2:1 Bb1:1 F1:1 Bb1:1 D2:1 A1:1 E1:1 A1:2", velocity: 0.22 },
+      { voice: "wood", stem: "percussion", loop: "C5:.5 -:.5 G4:.5 C5:.5 -:.5 G4:.5 C5:.5 -:.5", velocity: 0.09, pan: 0.25 },
+      { voice: "hat", stem: "percussion", loop: "-:.5 C5:.5 -:.5 C5:.5", velocity: 0.05, pan: -0.25, enter: 4 },
+      { voice: "organ", stem: "harmony", loop: "D3+F3+A3:4 C3+E3+G3:4 Bb2+D3+F3:4 A2+C#3+E3:4", velocity: 0.14, enter: 4 },
+      { voice: "reed", stem: "melody", loop: "-:4 A4:1 G4:1 F4:1 E4:1 D4:2 F4:2 E4:3 -:1 G4:1 F4:1 E4:1 D4:1 C4:2 E4:2 D4:4", velocity: 0.17, pan: 0.1, enter: 8, exit: 28 },
+    ],
+  },
   hall: {
     ...everywhere,
     id: "inside-order-of-business",
@@ -565,5 +585,7 @@ export function interiorMusic(use: string | undefined, home: boolean): InteriorM
   if (/noh-stage|kabuki/.test(use)) return "stage-japan";
   if (/playhouse|theatre|theater/.test(use)) return "playhouse";
   if (/cinema|nickelodeon|multiplex/.test(use)) return "cinema-classic";
+  if (/factory|filature|refinery|turbine|power|gasworks|cement|steel|foundry|sawtooth|works\b/.test(use)) return "factory";
+  if (use.startsWith("worksite.") || /mill|pottery|kiln|dyehouse|fullery|tannery|smithy|forge|press|paper|sugar|weav|sericult|boatyard|carpent|stoneworks|bake|apothecar|clock|watch/.test(use)) return "workshop";
   return "hall";
 }

@@ -40,6 +40,43 @@ export function worksiteInterior(use: string, home: InteriorProfile): InteriorPr
     ...(hospital && site.ward ? {wall:site.ward.wall,floor:site.ward.floor,windows:4,soot:0,wear:.25} : {}),
     ...(inn && site.inn ? {wall:site.inn.wall,floor:site.inn.floor,windows:3,soot:.08,wear:.2} : {}),
   })) as InteriorProfile["looks"];
+  // Spacious multi-room pre-industrial workshops with interactive cultural craft stations.
+  if (!hospital && !inn && !store) {
+    const k = site.kind;
+    type Kit = { hall: InteriorProfile["furnish"]; store: InteriorProfile["furnish"]; styles?: InteriorProfile["styles"]; role: string; doing: string; storeLabel: string };
+    const kit: Kit | undefined =
+      k === "mill" ? { hall: ["quern", "quern", "sacks", "sacks", "crate", "basket", "lamp"], store: ["sacks", "crate", "basket", "counter", "broom"], role: "Miller", doing: "minding the millstones", storeLabel: "Flour & Grain Store" }
+      : ["pottery", "brickworks", "limeworks", "glassworks", "charcoal"].includes(k)
+        ? { hall: ["furnace", ...(k === "pottery" ? ["throw" as const, "claybin" as const, "potrack" as const] : ["crate" as const, "sacks" as const]), "firewood", "jars", "lamp"], store: ["shelf", "jars", "crate", "sacks", "broom"], styles: { furnace: k === "pottery" ? "potterykiln" : k === "glassworks" ? "glasskiln" : "limekiln", shelf: "open" }, role: k === "glassworks" ? "Glassblower" : k === "pottery" ? "Potter" : "Kiln burner", doing: "tending the kiln", storeLabel: k === "pottery" ? "Drying & Glaze Shed" : "Fuel & Stock Shed" }
+      : ["forge", "foundry"].includes(k)
+        ? { hall: ["furnace", "anvil", "anvil", "firewood", "crate", "sacks", "lamp"], store: ["sacks", "crate", "shelf", "broom"], styles: { furnace: "foundry", shelf: "open" }, role: k === "foundry" ? "Smelter" : "Smith", doing: "working the bellows", storeLabel: "Charcoal & Ore Store" }
+      : ["dyehouse", "fullery", "tannery", "soapworks", "saltworks", "brewhouse"].includes(k)
+        ? { hall: ["vat", "vat", "vat", "basin", "jars", ...(k === "tannery" ? ["hides" as const] : ["bolts" as const]), "firewood", "lamp"], store: ["jars", "crate", "sacks", ...(k === "tannery" ? ["hides" as const] : ["bolts" as const]), "broom"], styles: { vat: k === "dyehouse" ? "dyevat" : k === "fullery" || k === "tannery" ? "tanpit" : "boiler" }, role: k === "tannery" ? "Tanner" : k === "dyehouse" ? "Dyer" : k === "fullery" ? "Fuller" : "Boiler hand", doing: "stirring the vats", storeLabel: "Drying & Curing Room" }
+      : ["oilpress", "papermill", "sugarworks", "mine"].includes(k)
+        ? { hall: ["counter", ...(k === "sugarworks" ? ["vat" as const] : []), ...(k === "papermill" ? ["vat" as const, "scrolls" as const] : ["jars" as const]), "sacks", "crate", "lantern"], store: ["sacks", "crate", "jars", "shelf", "broom"], styles: { counter: k === "oilpress" ? "oilpress" : k === "papermill" ? "papermill" : k === "sugarworks" ? "sugarpress" : "minehoist", ...(k === "sugarworks" || k === "papermill" ? { vat: "boiler" } : {}), shelf: "open" }, role: k === "mine" ? "Miner" : k === "papermill" ? "Papermaker" : "Press hand", doing: k === "mine" ? "working the ore hoist" : "working the press", storeLabel: k === "mine" ? "Ore & Tool Shed" : "Cask & Stock Store" }
+      : ["weaving", "sericulture", "ropewalk", "factory"].includes(k)
+        ? { hall: ["loom", "loom", "spinwheel", ...(k === "sericulture" || site.id.includes("filature") ? ["vat" as const] : []), "bolts", "basket", "lamp"], store: ["bolts", "basket", "shelf", "crate", "broom"], styles: { ...(k === "sericulture" || site.id.includes("filature") ? { vat: "boiler" } : {}), shelf: "open" }, role: k === "sericulture" || site.id.includes("filature") ? "Silk reeler" : "Weaver", doing: "working the loom", storeLabel: "Yarn & Cloth Store" }
+      : k === "plantation"
+        ? site.id.includes("indigo")
+          ? { hall: ["vat", "vat", "vat", "basin", "crate", "sacks", "lamp"], store: ["crate", "sacks", "jars", "broom"], styles: { vat: "dyevat" }, role: "Indigo worker", doing: "beating the indigo vats", storeLabel: "Indigo Drying House" }
+          : { hall: ["counter", "crate", "sacks", "basket", "lantern"], store: ["crate", "sacks", "shelf", "broom"], styles: { counter: "oilpress", shelf: "open" }, role: "Tobacco hand", doing: "prizing leaf into hogsheads", storeLabel: "Curing & Packing Shed" }
+      : ["boatyard", "carpentry", "stoneworks"].includes(k)
+        ? { hall: ["counter", "anvil", "crate", "sacks", "firewood", "lamp"], store: ["crate", "sacks", "shelf", "broom"], styles: { counter: k === "boatyard" ? "shipyard" : k === "stoneworks" ? "mason" : "joinery", shelf: "open" }, role: k === "stoneworks" ? "Mason" : k === "boatyard" ? "Shipwright" : "Joiner", doing: k === "stoneworks" ? "dressing ashlar stone" : k === "boatyard" ? "caulking hull timbers" : "planing timber joints", storeLabel: k === "stoneworks" ? "Stone & Tool Shed" : "Timber & Tool Shed" }
+      : undefined;
+    if (kit) {
+      pr.size = [16, 12];
+      pr.furnish = kit.hall;
+      pr.styles = { ...pr.styles, ...(kit.styles ?? {}) };
+      pr.regulars = { hours: [6, 19], fill: 0.45 };
+      pr.staff = [
+        { work: kit.role, role: kit.role, doing: kit.doing, room: "entry", spot: "work", count: 2, hours: [6, 19] },
+      ];
+      pr.rooms = [
+        { id: "workfloor", label: site.label, role: "entry", size: [16, 12], furnish: kit.hall, styles: pr.styles },
+        { id: "store", label: kit.storeLabel, role: "store", size: [8, 6], furnish: kit.store, styles: { shelf: "open" } },
+      ];
+    }
+  }
   if (inn && site.inn) {
     const { plan, rooms: count = 2, bedding, fire, seating, modern, endowment } = site.inn;
     pr.door = "door";

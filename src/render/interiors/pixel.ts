@@ -989,7 +989,10 @@ export class PixelRoom {
     for (const lx of [X + 2, X + PW - 5]) this.r(lx, base - 9, 3, 9, (i) => W[i ? 1 : 3]);
     this.r(X + 4, base - 5, PW - 8, 2, W[2]);
     this.r(X + 3, base - 18, 4, 4, P.iron[3]);
-    const tools = style === "leather" ? [0x6a4224, P.iron[3], 0x8a5a32] : style === "fine" ? [0xb02a20, 0x1a1210, P.brass[4]] : [P.iron[3], W[4], P.iron[2]];
+    const tools = style === "leather" ? [0x6a4224, P.iron[3], 0x8a5a32]
+      : style === "fine" ? [0xb02a20, 0x1a1210, P.brass[4]]
+      : style === "apothecary" ? [0x3ea868, 0xd89838, 0x4288c8]
+      : [P.iron[3], W[4], P.iron[2]];
     for (let k = 0; k < 3; k++) this.r(X + 10 + k * 6, base - 16, 4 + (k & 1) * 2, 2, tools[k]);
     for (let k = 0; k < 6; k++) this.s(X + 4 + hash(k, 2, seed) * (PW - 8), base - 1, style === "timber" ? P.straw[4] : W[4]);
   }
@@ -1230,13 +1233,95 @@ export class PixelRoom {
   private machine(style: string, X: number, base: number, PW: number, seed: number) {
     const { P } = this, W = P.wood, I = P.iron;
     if (this.desk(style, X, base, PW, seed)) return;
-    // The line shaft over the row, hung from the beams, a pulley over each machine.
+    // Heavy 20th-century plant equipment is direct-driven; Victorian workshops use overhead shafting.
     const sy = base - 46;
-    this.r(X - 4, sy, PW + 8, 2, (_i, j) => I[j ? 1 : 3]);
-    for (let x = X; x < X + PW + 4; x += 16) this.r(x, sy - 6, 1, 6, I[2]);
     const px = X + PW - 6;
-    for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (i * i + j * j <= 10) this.s(px + i, sy + 1 + j, i * i + j * j > 5 ? I[1] : (i + j) % 2 ? I[3] : I[4]);
+    if (!["turbine", "still", "retort", "kiln", "moulds"].includes(style)) {
+      this.r(X - 4, sy, PW + 8, 2, (_i, j) => I[j ? 1 : 3]);
+      for (let x = X; x < X + PW + 4; x += 16) this.r(x, sy - 6, 1, 6, I[2]);
+      for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (i * i + j * j <= 10) this.s(px + i, sy + 1 + j, i * i + j * j > 5 ? I[1] : (i + j) % 2 ? I[3] : I[4]);
+    }
     switch (style) {
+      case "turbine": {
+        // Giant 4x2 steam-turbine generator: concrete plinth with hazard corners, ribbed teal-steel HP/LP casing, copper stator & steam crossover pipe.
+        const top = base - 28;
+        // Concrete plinth with subtle yellow safety corner bands.
+        this.r(X + 1, base - 7, PW - 2, 7, (i, j) => (j === 0 ? P.stone[4] : j === 6 ? I[0] : (i < 5 || i > PW - 7) && j >= 2 && j <= 4 ? ((i + j) % 2 ? 0xd8a828 : 0x222628) : P.stone[2]));
+        // Main ribbed HP/LP steel turbine casing.
+        this.r(X + 3, top + 6, PW - 18, 16, (i, j) => {
+          const rib = i % 5 === 0 ? 1 : i % 5 === 1 ? -1 : 0;
+          const t = j < 3 ? 4 : j < 7 ? 3 : j < 11 ? 2 : 1;
+          return j === 0 ? 0x769aa2 : j === 15 ? I[0] : [0x213238, 0x314952, 0x45636c, 0x5c7f88, 0x7aa0a8][Math.max(0, Math.min(4, t + rib))];
+        });
+        // Bolted central casing flange & pressure gauges.
+        this.r(X + (PW >> 1) - 6, top + 5, 4, 18, (i, j) => (j % 3 === 0 ? I[4] : i === 0 ? I[3] : I[1]));
+        // Copper-wound exciter / generator end-bell on right.
+        this.r(X + PW - 15, top + 8, 12, 13, (i, j) => (j === 0 ? P.brass[5] : j === 12 ? P.brass[0] : i % 3 === 0 ? P.brass[4] : i % 3 === 1 ? P.brass[3] : P.brass[2]));
+        // Overhead insulated steam header & valve wheel.
+        this.r(X + 6, top, PW - 24, 4, (_i, j) => (j === 0 ? I[5] : j === 3 ? I[1] : I[3]));
+        for (const vx of [X + 8, X + PW - 22]) this.r(vx, top + 3, 3, 4, (i) => I[i === 0 ? 4 : 1]);
+        this.disc(X + 12, top + 12, 3, [0, 0x1c2226, 0xd8d4c4, 0xf2eee0, 0xffffff, 0xffffff]);
+        this.g(X + 12, top + 12, 0x48e880);
+        this.disc(X + PW - 24, top + 12, 2, [0, 0x1c2226, 0xd8d4c4, 0xf2eee0, 0xffffff, 0xffffff]);
+        this.g(X + PW - 24, top + 12, 0xffc040);
+        break;
+      }
+      case "still": {
+        // Heavy 3x2 refinery transfer-pump & heat-exchanger skid with dual vessels, manifold pipes, red handwheel valves & sight glass.
+        const top = base - 28;
+        this.r(X + 1, base - 6, PW - 2, 6, (i, j) => (j === 0 ? P.stone[4] : i === 0 || i === PW - 3 ? I[0] : P.stone[2]));
+        // Twin vertical/horizontal insulated process drums on saddle mounts.
+        this.r(X + 3, top + 2, 13, 21, (i, j) => (i === 0 || i === 12 ? I[0] : j % 6 === 0 ? I[4] : i < 4 ? I[4] : i > 9 ? I[1] : I[3]));
+        this.r(X + 4, top, 11, 2, (_i, j) => (j === 0 ? I[5] : I[3]));
+        // Horizontal heat-exchanger barrel & yellow/steel manifold pipes.
+        this.r(X + 16, top + 11, PW - 20, 10, (i, j) => (j === 0 ? I[5] : j === 9 ? I[0] : i % 6 === 0 ? I[4] : j < 4 ? I[4] : I[2]));
+        this.r(X + 15, top + 4, PW - 18, 3, (_i, j) => (j === 0 ? 0xe8c448 : j === 2 ? 0x7c6018 : 0xc69e28));
+        // Red cast-iron gate valve handwheels + glowing sight-glass telemetry lamp.
+        for (const vx of [X + 20, X + 30, X + PW - 8]) {
+          if (vx >= X + PW - 4) continue;
+          this.disc(vx, top + 5, 3, [0, 0x5c1814, 0x98241c, 0xc8382c, 0xe85848, 0xf47c68]);
+          this.s(vx, top + 5, I[4]);
+        }
+        this.r(X + 8, top + 7, 3, 9, (_i, j) => (j < 4 ? 0x263844 : 0x58a8c8));
+        this.g(X + 9, top + 12, 0x60d8ff);
+        this.g(X + 9, top + 5, 0xffa838);
+        break;
+      }
+      case "retort": {
+        // Heavy 3x2 iron-buckstayed brick coal-gas retort bank with 3 glowing arched charging doors & iron ascension pipes.
+        const top = base - 28;
+        this.r(X + 1, top + 3, PW - 2, 25, (i, j) => (i === 0 || i === PW - 3 ? I[1] : j % 4 === 0 || (i + (j >> 2) * 3) % 6 === 0 ? P.clay[1] : P.clay[j < 7 ? 4 : 3]));
+        for (const bx of [X + 1, X + Math.floor(PW / 3), X + Math.floor((PW * 2) / 3), X + PW - 3]) this.r(bx, top, 2, 28, I[2]);
+        for (let k = 0; k < 3; k++) {
+          const mx = X + 5 + k * Math.floor((PW - 14) / 2);
+          this.r(mx, top + 8, 7, 7, I[1]);
+          this.r(mx + 1, top + 9, 5, 5, 0x24120e);
+          if ((seed + k) % 3 !== 2) {
+            this.g(mx + 2, top + 11, 0xff7818);
+            this.g(mx + 3, top + 11, 0xffd048);
+            this.g(mx + 4, top + 11, 0xff8a24);
+          }
+          this.r(mx + 2, top - 7, 3, 15, (i) => I[i === 0 ? 4 : i === 2 ? 1 : 3]);
+        }
+        this.r(X + 2, top - 8, PW - 4, 3, (_i, j) => I[j === 0 ? 4 : j === 2 ? 1 : 3]);
+        this.lights.push({ x: X + (PW >> 1), y: top + 11, c: 0xff8228, rad: 28, k: 0.45, phase: seed % 100 });
+        break;
+      }
+      case "kiln": {
+        // Heavy 3x2 rotary tube ball mill on concrete piers with toothed girth gear ring, limestone hopper & bagged cement sacks.
+        const top = base - 26;
+        for (const px0 of [X + 2, X + PW - 7]) this.r(px0, base - 9, 5, 9, (i) => P.stone[i === 0 ? 4 : 2]);
+        this.r(X + 4, top + 6, PW - 8, 14, (i, j) => {
+          const gear = i >= 6 && i <= 10 ? 1 : 0;
+          const t = j < 3 ? 4 : j < 7 ? 3 : j < 11 ? 2 : 1;
+          return gear && j % 2 === 0 ? I[5] : I[Math.min(4, t + (i === PW - 13 ? 1 : 0))];
+        });
+        this.r(X + (PW >> 1) - 7, top - 2, 14, 9, (i, j) => (j === 0 ? P.stone[5] : i === 0 || i === 13 ? I[1] : P.stone[4]));
+        // Pale lime-dusted cement sacks stacked beside the discharge chute.
+        for (let k = 0; k < 3; k++)
+          this.r(X + 3 + k * 7, base - 5, 6, 5, (i, j) => (j === 0 ? 0xe8e4d8 : i === 0 ? 0xd8d2c4 : 0xbcb6a6));
+        break;
+      }
       case "frame": {
         // A spinning frame: an iron bed, a long row of white bobbins on their spindles.
         const top = base - 16;
@@ -1274,14 +1359,22 @@ export class PixelRoom {
         break;
       }
       case "moulds": {
-        // Sand moulds in their wooden flasks, a ladle beside them.
-        for (let k = 0; k < PW / 16; k++) {
-          const x = X + 2 + k * 16;
-          this.r(x, base - 8, 12, 8, (i, j) => (j === 0 ? W[4] : i === 0 || i === 11 || j === 7 ? W[1] : j < 3 ? 0x3a302a : 0x2a221e));
-          if ((seed + k) % 2) this.g(x + 4, base - 7, 0xff9a30), this.g(x + 5, base - 7, 0xffc040);
+        // Wide 3x2 foundry sand-mould casting bed with freshly-poured glowing molten ingots and suspended chain ladle.
+        const top = base - 16;
+        this.r(X + 1, top, PW - 2, 16, (i, j) => (j === 0 ? W[4] : i === 0 || i === PW - 3 || j === 15 ? W[1] : (i + j) % 3 === 0 ? 0x3b312b : 0x2b231f));
+        const bays = Math.max(2, Math.floor((PW - 10) / 14));
+        for (let k = 0; k < bays; k++) {
+          const x = X + 4 + k * 13;
+          this.r(x, top + 3, 10, 10, (i, j) => (i === 0 || j === 0 || i === 9 || j === 9 ? W[2] : 0x221b18));
+          if ((seed + k) % 3 !== 2) {
+            this.r(x + 2, top + 5, 6, 5, (_i, j) => (j === 2 ? 0xffd24c : 0xff7e20));
+            this.g(x + 4, top + 7, 0xffe478);
+            this.g(x + 5, top + 7, 0xffa030);
+          }
         }
-        this.r(X + PW - 8, base - 22, 1, 16, I[3]);
-        this.vase(X + PW - 8, base - 3, 4, () => 2.5, I);
+        this.r(X + PW - 7, top - 14, 1, 20, I[3]);
+        this.vase(X + PW - 7, base - 3, 5, () => 3, I);
+        this.lights.push({ x: X + (PW >> 1), y: top + 7, c: 0xff8a2c, rad: 26, k: 0.4, phase: seed % 100 });
         break;
       }
       default: {
@@ -2431,6 +2524,22 @@ export class PixelRoom {
       case "window": {
         if (p.windowStyle === "stained") {
           this.lancet(X + 1, oy - 46, 14, 38, q.seed, sunNow);
+          break;
+        }
+        if (p.styles.window === "factory") {
+          // Tall cast-iron multi-pane industrial factory clerestory window (no shutters or curtains).
+          const x0 = X + 1, top = oy - 42, w0 = 14, h0 = 30;
+          this.r(x0 - 1, top - 2, w0 + 2, h0 + 4, P.trim[1]);
+          this.r(x0 - 2, top - 3, w0 + 4, 2, P.stone[4]);
+          for (let j = 0; j < h0; j++)
+            for (let i = 0; i < w0; i++) {
+              const mullion = i === 0 || i === w0 - 1 || j === 0 || j === h0 - 1 || i === 4 || i === 9 || j === 9 || j === 19;
+              if (mullion) { this.s(x0 + i, top + j, P.iron[2]); continue; }
+              let c = sky(p.hour, j / h0);
+              if ((i - j + 40) % 11 === 0) c = mix(c, 0xffffff, 0.25);
+              this.g(x0 + i, top + j, c);
+            }
+          this.r(x0 - 2, top + h0 + 1, w0 + 4, 3, (_i, j) => P.stone[[5, 3, 2][j]]);
           break;
         }
         const x0 = X + 3, top = oy - 38, h = 22;
@@ -4269,6 +4378,34 @@ export class PixelRoom {
         break;
       case "mainframe": {
         const base = Y + PD - 2, top = base - 40, tick = Math.floor(this.t * 6);
+        if (p.styles.mainframe === "switchgear") {
+          // Panoramic industrial control & mimic-diagram wall spanning PW pixels: slate cabinets, flow mimic lines, analog dials & telemetry lamps.
+          const count = Math.max(3, Math.floor((PW - 2) / 22));
+          const cw = Math.floor((PW - 2 - (count - 1)) / count);
+          for (let k = 0; k < count; k++) {
+            const cx = X + 1 + k * (cw + 1);
+            this.r(cx, top, cw, 40, (i, j) => (j === 0 ? 0x6a7c82 : i === 0 ? 0x52646a : i === cw - 1 || j === 39 ? 0x1a2226 : j > 30 ? 0x263034 : 0x38484e));
+            // Colored horizontal mimic-diagram bus/pipe schematic across top half.
+            this.r(cx + 2, top + 14, cw - 4, 2, k % 2 === 0 ? 0x3c9e8a : 0xd4a438);
+            // Twin analog circular frequency/pressure dials with live moving needles.
+            for (const dx of [Math.floor(cw * 0.28), Math.floor(cw * 0.72)]) {
+              this.disc(cx + dx, top + 7, 3, [0, 0x1a2024, 0xd8d4c4, 0xf0ece0, 0xffffff, 0xffffff]);
+              this.s(cx + dx + ((tick + k) % 3) - 1, top + 6, 0x181c20);
+            }
+            // Blinking telemetry indicator lamps.
+            for (let i = 0; i < 4; i++) {
+              const lx = cx + 3 + i * Math.max(3, Math.floor((cw - 6) / 4));
+              const on = hash(i + k * 5 + (tick >> 1), k, q.seed) > 0.3;
+              const col = i === 0 ? 0xff4838 : i === 3 ? 0xffc040 : 0x48e878;
+              if (on) this.g(lx, top + 20, col);
+              else this.s(lx, top + 20, 0x22282a);
+            }
+            // Sloped operator control desk with knife switches & chart recorder.
+            this.r(cx + 2, top + 25, cw - 4, 6, (i, j) => (j === 0 ? 0x1c2226 : i % 3 === 1 ? 0xd8c8a0 : 0x2c363a));
+          }
+          this.lights.push({ x: X + (PW >> 1), y: top + 16, c: 0x8ef0b4, rad: Math.min(54, Math.floor(PW * 0.6)), k: 0.45, phase: q.seed % 100 });
+          break;
+        }
         if (p.styles.mainframe !== "tape") { this.desk(p.styles.mainframe!, X, base, PW, q.seed); break; }
         // Tape drive, processor and operator's console in a row: reels turn, lamps count.
         const cab = (x: number, w: number, c: number) => this.r(x, top, w, 40, (i, j) => (j === 0 ? mix(c, 0xffffff, 0.35) : i === 0 ? mix(c, 0xffffff, 0.15) : i === w - 1 || j === 39 ? mix(c, 0x000000, 0.35) : j > 35 ? mix(c, 0x000000, 0.2) : c));

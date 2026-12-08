@@ -828,6 +828,14 @@ export const playerCommandSchema = z.discriminatedUnion("type", [
       sleep: z.boolean().optional(),
     })
     .strict(),
+  z
+    .object({
+      type: z.literal("craftwork"),
+      site: z.string().min(1).max(80),
+      ok: z.boolean(),
+      label: z.string().min(1).max(160),
+    })
+    .strict(),
 ]);
 export const commandSchema = z.discriminatedUnion("type", [
   ...playerCommandSchema.options,

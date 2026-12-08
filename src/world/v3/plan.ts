@@ -1997,58 +1997,364 @@ export function planSettlement(
         paintFootway,
         paintPark,
         paintIndustrial: (rect, buildings, index) => {
+          const year = pack.setting?.year ?? 1950;
           const built = (x: number, y: number) => buildings.some((b) => inside(b, x, y));
+          const sited = [...buildings]
+            .map((b) => {
+              const door = b.sprite ? paintedDoor({ ...b, sprite: b.sprite }) : undefined;
+              const entrance = door ? { x: door.x, y: door.y + 1 } : { x: b.x + (b.w >> 1), y: b.y + b.h };
+              return { ...b, entrance };
+            })
+            .sort((a, b) => b.w * b.h - a.w * a.h);
+          const main = sited[0];
+          const kindMatch = /^modern-ind-(power|refinery|steelworks|gasworks|cement)-/.exec(main?.sprite ?? "");
+          const plantKind = kindMatch ? kindMatch[1] : "works";
+          const yardMat = year < 1920 ? "sett" : "concrete";
+          const driveMat = year < 1920 ? "cobble" : "asphalt";
+          const gateX = Math.max(
+            rect.x + 3,
+            Math.min(rect.x + rect.w - 4, main ? Math.round(main.entrance.x) : rect.x + (rect.w >> 1)),
+          );
+          const gateY = rect.y + rect.h - 1;
           const access = rect.x + rect.w - 2;
+
+          // Keep every plant entrance, its loading apron, and a drive aisle to the street clear.
+          const keepClear = new Set<string>();
+          for (let dx = -2; dx <= 2; dx++)
+            for (let dy = -2; dy <= 0; dy++) keepClear.add(cellKey(gateX + dx, gateY + dy));
+          // Keep a continuous service aisle along the east drive so multi-building yards stay routable.
+          const driveX = rect.x + rect.w - 2;
+          for (let y = rect.y; y <= gateY; y++) {
+            keepClear.add(cellKey(driveX, y));
+            if (rect.w >= 22) keepClear.add(cellKey(driveX - 1, y));
+          }
+          for (const b of sited) {
+            const ex = Math.round(b.entrance.x), ey = Math.round(b.entrance.y);
+            for (let dx = -1; dx <= 1; dx++) {
+              for (let dy = 0; dy <= 2; dy++) keepClear.add(cellKey(ex + dx, ey + dy));
+              for (let y = ey; y <= gateY; y++) keepClear.add(cellKey(ex + dx, y));
+            }
+            // Horizontal connector from each building's door apron to the east service aisle and main gate.
+            const yWalk = Math.min(gateY - 1, Math.max(rect.y + 1, ey));
+            const loX = Math.min(ex, gateX, driveX), hiX = Math.max(ex, gateX, driveX);
+            for (let x = loX; x <= hiX; x++) {
+              keepClear.add(cellKey(x, yWalk));
+              keepClear.add(cellKey(x, Math.min(gateY - 1, yWalk + 1)));
+            }
+          }
+
+          // Paint compound yard concrete/sett and access lanes asphalt/cobble.
           eachCell(rect, (x, y) => {
             const k = cellKey(x, y);
-            if (plan.solid.has(k) || plan.lanes?.has(k)) return;
+            if (plan.solid.has(k) || plan.lanes?.has(k) || plan.tracks?.has(k)) return;
             setSurface(k, "paving", 12);
             plan.pavement!.set(k, "yard");
-            plan.streetSurfaces!.set(k, x >= access - 2 && !built(x, y) ? "asphalt" : "concrete");
+            const inDrive = (x >= access - 2 || (Math.abs(x - gateX) <= 2 && y >= gateY - 4)) && !built(x, y);
+            plan.streetSurfaces!.set(k, inDrive ? driveMat : yardMat);
             plan.reserved.add(k);
           });
-          const compound = buildings.every((b) => b.x > rect.x && b.y > rect.y &&
-            b.x + b.w <= rect.x + rect.w - 5 && b.y + b.h <= rect.y + rect.h - 5);
-          if (compound) {
-            // The gate is the open cell of the east fence nearest its middle.
-            const gx = rect.x + rect.w - 1, mid = rect.y + (rect.h >> 1);
-            const gate = { x: gx, y: Array.from({ length: rect.h }, (_, i) => rect.y + i)
-              .sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid))
-              .find((y) => !plan.solid.has(cellKey(gx, y))) ?? mid };
-            const parts: { x: number; y: number; frame: string }[] = [];
-            eachCell(rect, (x, y) => {
-              const horizontal = y === rect.y || y === rect.y + rect.h - 1;
-              if (!horizontal && x !== rect.x && x !== rect.x + rect.w - 1) return;
-              if (built(x, y) || (horizontal && x >= access - 3) ||
-                (x === gate.x && Math.abs(y - gate.y) <= 2)) return;
-              parts.push({ x, y, frame: `study-propb-works-fence-${horizontal ? 0 : 1}` });
-              plan.solid.add(cellKey(x, y));
-            });
-            plan.enclosures.push({ ...rect, gate, parts });
-          }
+
+          // Loading bays south of each industrial building.
           plan.loadingBays ??= new Map();
-          for (const [i, b] of buildings.entries()) {
-            const bay = { x: b.x + 2, y: b.y + b.h + 1, w: Math.min(5, b.w - 4), h: 3 };
-            if (bay.y + bay.h < rect.y + rect.h)
+          for (const b of buildings) {
+            const avail = rect.y + rect.h - (b.y + b.h + 1);
+            const bayH = Math.min(3, Math.max(0, avail));
+            const bay = { x: b.x + 2, y: b.y + b.h + 1, w: Math.min(5, Math.max(1, b.w - 4)), h: bayH };
+            if (bay.h > 0 && bay.y + bay.h <= rect.y + rect.h)
               eachCell(bay, (x, y) => {
-                if (!built(x, y) && !plan.solid.has(cellKey(x, y))) plan.loadingBays!.set(cellKey(x, y), bay);
+                const k = cellKey(x, y);
+                if (!built(x, y) && !plan.solid.has(k)) {
+                  plan.loadingBays!.set(k, bay);
+                  keepClear.add(k);
+                }
               });
-            const at = { x: b.x + b.w - 2, y: b.y + b.h + 2 };
-            if (at.y >= rect.y + rect.h - 1 || built(at.x, at.y) || plan.solid.has(cellKey(at.x, at.y))) continue;
-            for (let n = 0; n < 2; n++) {
-              const p = { x: at.x + n, y: at.y };
-              if (p.x >= access - 2 || built(p.x, p.y)) continue;
-              plan.objects.push({ id: `${site.id}-works-${index}-drum-${i}-${n}`, name: "Factory oil drum", kind: "monument",
-                sprite: `study-propb-steel-drum-${(i + n) % 3}`, pos: pos(p), inventory: {} });
-              plan.solid.add(cellKey(p.x, p.y));
+          }
+
+          // Short single-track freight spur when the compound borders the city railway.
+          const rail = plan.railway;
+          if (rail && year >= 1845) {
+            const tracks = (plan.tracks ??= new Map());
+            if (rail.axis === "x" && rect.x + rect.w > rail.lo + 4 && rect.x < rail.hi - 4) {
+              const northDist = rect.y - (rail.level + rail.span);
+              const southDist = rail.level - (rect.y + rect.h);
+              const fromNorth = northDist >= 0 && northDist <= 10;
+              const fromSouth = !fromNorth && southDist >= 0 && southDist <= 10;
+              if (fromNorth || fromSouth) {
+                const candidates = [rect.x + rect.w - 4, rect.x + 2, rect.x + rect.w - 6, rect.x + 4];
+                for (const sx of candidates) {
+                  if (sx <= rect.x || sx + 1 >= rect.x + rect.w - 1) continue;
+                  const yStart = fromNorth ? rail.level + rail.span : rect.y + rect.h - Math.min(rect.h - 2, 10);
+                  const yEnd = fromNorth ? rect.y + Math.min(rect.h - 2, 10) : rail.level - 1;
+                  let ok = true;
+                  for (let y = yStart; y <= yEnd && ok; y++)
+                    for (let a = 0; a < 2; a++) {
+                      const k = cellKey(sx + a, y);
+                      if (built(sx + a, y) || plan.solid.has(k) || keepClear.has(k) || plan.lanes?.has(k)) ok = false;
+                    }
+                  if (!ok) continue;
+                  for (let y = yStart; y <= yEnd; y++)
+                    for (let a = 0; a < 2; a++) {
+                      const k = cellKey(sx + a, y);
+                      tracks.set(k, { axis: "y", at: a });
+                      setSurface(k, "paving", 7);
+                      plan.pavement!.set(k, "rail");
+                      plan.streetSurfaces!.delete(k);
+                      keepClear.add(k);
+                    }
+                  break;
+                }
+              }
+            } else if (rail.axis === "y" && rect.y + rect.h > rail.lo + 4 && rect.y < rail.hi - 4) {
+              const westDist = rect.x - (rail.level + rail.span);
+              const eastDist = rail.level - (rect.x + rect.w);
+              const fromWest = westDist >= 0 && westDist <= 10;
+              const fromEast = !fromWest && eastDist >= 0 && eastDist <= 10;
+              if (fromWest || fromEast) {
+                const candidates = [rect.y + rect.h - 4, rect.y + 2, rect.y + (rect.h >> 1)];
+                for (const sy of candidates) {
+                  if (sy <= rect.y || sy + 1 >= rect.y + rect.h - 1) continue;
+                  const xStart = fromWest ? rail.level + rail.span : rect.x + rect.w - Math.min(rect.w - 2, 12);
+                  const xEnd = fromWest ? rect.x + Math.min(rect.w - 2, 12) : rail.level - 1;
+                  let ok = true;
+                  for (let x = xStart; x <= xEnd && ok; x++)
+                    for (let a = 0; a < 2; a++) {
+                      const k = cellKey(x, sy + a);
+                      if (built(x, sy + a) || plan.solid.has(k) || keepClear.has(k) || plan.lanes?.has(k)) ok = false;
+                    }
+                  if (!ok) continue;
+                  for (let x = xStart; x <= xEnd; x++)
+                    for (let a = 0; a < 2; a++) {
+                      const k = cellKey(x, sy + a);
+                      tracks.set(k, { axis: "x", at: a });
+                      setSurface(k, "paving", 7);
+                      plan.pavement!.set(k, "rail");
+                      plan.streetSurfaces!.delete(k);
+                      keepClear.add(k);
+                    }
+                  break;
+                }
+              }
             }
-            const stack = { x: b.x + b.w + 1, y: at.y };
-            if (stack.x + 1 < access - 2 && !built(stack.x, stack.y) && !built(stack.x + 1, stack.y)) {
-              plan.objects.push({ id: `${site.id}-works-${index}-load-${i}`, name: "Packed factory supplies", kind: "monument",
-                sprite: `study-propb-crate-stack-${i % 3}`, pos: pos(stack), inventory: {} });
-              plan.solid.add(cellKey(stack.x, stack.y));
-              plan.solid.add(cellKey(stack.x + 1, stack.y));
+          }
+
+          // Perimeter chain-link fence (1920+) or Victorian brick perimeter wall (<1920).
+          const fenceFamily = year < 1920 ? "brick-works-wall" : "works-fence";
+          const midY = rect.y + (rect.h >> 1);
+          const eastGateOpen = rect.w >= 24 && !built(rect.x + rect.w - 1, midY);
+          const parts: { x: number; y: number; frame: string }[] = [];
+          eachCell(rect, (x, y) => {
+            const horizontal = y === rect.y || y === gateY;
+            if (!horizontal && x !== rect.x && x !== rect.x + rect.w - 1) return;
+            const k = cellKey(x, y);
+            if (built(x, y) || plan.solid.has(k) || keepClear.has(k) || plan.tracks?.has(k)) return;
+            if (y === gateY && Math.abs(x - gateX) <= 2) return;
+            if (eastGateOpen && x === rect.x + rect.w - 1 && Math.abs(y - midY) <= 1) return;
+            parts.push({ x, y, frame: `study-propb-${fenceFamily}-${horizontal ? 0 : 1}` });
+            plan.solid.add(k);
+          });
+          if (parts.length > 0) plan.enclosures.push({ ...rect, gate: { x: gateX, y: gateY }, parts });
+
+          const interior = (x: number, y: number) =>
+            x > rect.x && x < rect.x + rect.w - 1 && y > rect.y && y < gateY;
+          const canPlace = (x0: number, y0: number, w: number, h: number, pad = 0) => {
+            for (let y = y0 - pad; y < y0 + h + pad; y++)
+              for (let x = x0 - pad; x < x0 + w + pad; x++) {
+                if (!interior(x, y)) return false;
+                const k = cellKey(x, y);
+                if (built(x, y) || plan.solid.has(k) || keepClear.has(k) || plan.tracks?.has(k)) return false;
+              }
+            return true;
+          };
+          const claim = (x0: number, y0: number, w: number, h: number) => {
+            for (let y = y0; y < y0 + h; y++)
+              for (let x = x0; x < x0 + w; x++) plan.solid.add(cellKey(x, y));
+          };
+          let propSeq = 0;
+          const placeProp = (name: string, sprite: string, x0: number, y0: number, w: number, h: number, pad = 0) => {
+            if (!canPlace(x0, y0, w, h, pad)) return false;
+            plan.objects.push({
+              id: `${site.id}-works-${index}-p${propSeq++}`,
+              name,
+              kind: "monument",
+              sprite,
+              pos: pos({ x: x0 + (w >> 1), y: y0 + h - 1 }),
+              inventory: {},
+              claim: "landscape",
+            });
+            claim(x0, y0, w, h);
+            return true;
+          };
+
+          // Gatehouse & striped boom barrier guarding the main south vehicle gate or drive throat.
+          const gateVariant = year < 1920 ? 0 : year < 1975 ? 1 : 2;
+          const gateTries: [number, number][] = [
+            [gateX - 5, gateY - 2],
+            [gateX + 3, gateY - 2],
+            ...(main ? [[main.x - 4, gateY - 2] as [number, number], [main.x + main.w + 1, gateY - 2] as [number, number]] : []),
+            [rect.x + rect.w - 5, midY - 3],
+            [gateX - 6, gateY - 3],
+          ];
+          for (const [gx, gy] of gateTries) {
+            if (placeProp("Factory gatehouse", `study-propb-gatehouse-${gateVariant}`, gx, gy, 3, 2)) break;
+          }
+
+          // Worker parking bay with era-matched vehicles (1925+) and commuter bike racks.
+          const pool = year >= 1925 && pack.setting ? vehiclePool(pack.setting) : [];
+          if (pool.length) {
+            let parked = 0;
+            const maxCars = rect.w >= 34 ? 5 : rect.w >= 24 ? 4 : 2;
+            const tryParkRow = (xStart: number, xEnd: number, yBase: number) => {
+              for (let x = xStart; x + 2 <= xEnd && parked < maxCars; x += 3) {
+                const car = parkedCar(pool, rand("works-car", index, x, yBase), rand("works-paint", index, x, yBase));
+                if (!car) continue;
+                const len = carLength(car.model, "y");
+                const yTop = yBase - len + 1;
+                if (!canPlace(x, yTop, 2, len)) continue;
+                for (let py = yTop - 1; py <= yBase + 1; py++)
+                  for (let px = x - 1; px <= x + 2; px++)
+                    if (interior(px, py) && !built(px, py) && !plan.tracks?.has(cellKey(px, py)))
+                      plan.streetSurfaces!.set(cellKey(px, py), "asphalt");
+                plan.objects.push({
+                  id: `${site.id}-works-${index}-car-${parked++}`,
+                  name: car.label,
+                  description: car.about,
+                  kind: "monument",
+                  sprite: `vehicle-${car.model}-${car.paint}-n`,
+                  pos: pos({ x, y: yBase }),
+                  inventory: {},
+                  claim: "landscape",
+                  car: { model: car.model, paint: car.paint, rect: [x, yTop, x + 1, yBase] },
+                });
+                claim(x, yTop, 2, len);
+              }
+            };
+            // Prefer open south apron flanks, then east/west flanks.
+            tryParkRow(rect.x + 2, gateX - 6, gateY - 1);
+            tryParkRow(gateX + 4, rect.x + rect.w - 3, gateY - 1);
+            if (parked < 2) tryParkRow(rect.x + 2, rect.x + rect.w - 3, rect.y + 5);
+          }
+          if (year >= 1920 && year <= 1995) {
+            let racks = 0;
+            for (const [bx, by] of [
+              [gateX + 3, gateY - 1],
+              [gateX - 6, gateY - 1],
+              [gateX + 3, gateY - 3],
+              [gateX - 6, gateY - 3],
+            ] as [number, number][]) {
+              if (racks >= 2) break;
+              if (placeProp("Workers' bicycle rack", `study-propb-bike-rack-${racks % 2}`, bx, by, 3, 1)) racks++;
             }
+          }
+
+          // Compact yard outbuilding (substation, corrugated tool shed, or Victorian boiler annex).
+          const shedVariant = plantKind === "power" ? 1 : (plantKind === "gasworks" || year < 1920) ? 2 : index % 2;
+          const shedName = shedVariant === 1 ? "Electrical substation" : shedVariant === 2 ? "Boiler annex" : "Maintenance shed";
+          const shedCandidates: [number, number][] = [
+            [rect.x + rect.w - 6, rect.y + 2],
+            [rect.x + 2, rect.y + 2],
+            [rect.x + rect.w - 6, gateY - 5],
+            [rect.x + 2, gateY - 5],
+            [rect.x + rect.w - 6, midY - 1],
+            [rect.x + 2, midY - 1],
+          ];
+          for (const [sx, sy] of shedCandidates) {
+            if (placeProp(shedName, `study-propb-yard-shed-${shedVariant}`, sx, sy, 4, 3, 1)) break;
+          }
+
+          // Plant-tailored yard staging props (stockpiles, containers, pipes, skips, drums, crates).
+          type StageSpec = { name: string; sprite: string; w: number; h: number };
+          const staging: StageSpec[] = [];
+          const containerV = (index + Math.floor(rand("cont", index) * 3)) % 3;
+          if (plantKind === "power") {
+            staging.push(
+              { name: "Coal stockpile", sprite: "study-propb-bulk-heap-0", w: 3, h: 2 },
+              { name: "Armoured cable reels", sprite: "study-propb-pipe-stack-2", w: 3, h: 2 },
+              { name: "Yard waste skip", sprite: "study-propb-industrial-dumpster-0", w: 3, h: 2 },
+              { name: "Stacked crates", sprite: "study-propb-crate-stack-0", w: 2, h: 2 },
+            );
+          } else if (plantKind === "steelworks") {
+            staging.push(
+              { name: "Iron ore and scrap heap", sprite: "study-propb-bulk-heap-1", w: 3, h: 2 },
+              { name: "Rolled steel I-beams", sprite: "study-propb-pipe-stack-1", w: 3, h: 2 },
+              { name: "Scrap metal skip", sprite: "study-propb-industrial-dumpster-1", w: 3, h: 2 },
+              { name: "Stacked crates", sprite: "study-propb-crate-stack-1", w: 2, h: 2 },
+            );
+          } else if (plantKind === "refinery") {
+            staging.push(
+              { name: "Flanged steel pipes", sprite: "study-propb-pipe-stack-0", w: 3, h: 2 },
+              ...(year >= 1960 ? [{ name: "Shipping container", sprite: `study-propb-shipping-container-${containerV}`, w: 3, h: 2 }] : []),
+              { name: "Industrial waste skip", sprite: "study-propb-industrial-dumpster-2", w: 3, h: 2 },
+              { name: "Steel oil drum", sprite: "study-propb-steel-drum-0", w: 1, h: 1 },
+              { name: "Steel oil drum", sprite: "study-propb-steel-drum-1", w: 1, h: 1 },
+            );
+          } else if (plantKind === "cement") {
+            staging.push(
+              { name: "Limestone aggregate mound", sprite: "study-propb-bulk-heap-2", w: 3, h: 2 },
+              ...(year >= 1960 ? [{ name: "Shipping container", sprite: `study-propb-shipping-container-${containerV}`, w: 3, h: 2 }] : []),
+              { name: "Stacked cement pallets", sprite: "study-propb-crate-stack-2", w: 2, h: 2 },
+              { name: "Yard waste skip", sprite: "study-propb-industrial-dumpster-0", w: 3, h: 2 },
+            );
+          } else if (plantKind === "gasworks") {
+            staging.push(
+              { name: "Gas coal stockpile", sprite: "study-propb-bulk-heap-0", w: 3, h: 2 },
+              { name: "Cast-iron gas mains", sprite: "study-propb-pipe-stack-0", w: 3, h: 2 },
+              { name: "Coal sacks", sprite: "study-propb-coal-sacks-0", w: 2, h: 1 },
+              { name: "Tar drum", sprite: "study-propb-steel-drum-1", w: 1, h: 1 },
+            );
+          } else {
+            staging.push(
+              ...(year >= 1960 ? [{ name: "Shipping container", sprite: `study-propb-shipping-container-${containerV}`, w: 3, h: 2 }] : []),
+              { name: "Stacked steel pipes", sprite: `study-propb-pipe-stack-${index % 2}`, w: 3, h: 2 },
+              { name: "Factory waste skip", sprite: `study-propb-industrial-dumpster-${index % 3}`, w: 3, h: 2 },
+              { name: "Packed factory supplies", sprite: `study-propb-crate-stack-${index % 3}`, w: 2, h: 2 },
+            );
+          }
+          // Add extra shipping container + pipe/beam rack on wide yards so east & west aprons feel active.
+          if (year >= 1965 && rect.w >= 30) {
+            staging.push(
+              { name: "Shipping container", sprite: `study-propb-shipping-container-${(containerV + 1) % 3}`, w: 3, h: 2 },
+              { name: "Stacked steel pipes", sprite: `study-propb-pipe-stack-${(index + 1) % 3}`, w: 3, h: 2 },
+            );
+          }
+          staging.push(
+            { name: "Factory oil drum", sprite: `study-propb-steel-drum-${index % 3}`, w: 1, h: 1 },
+            { name: "Factory oil drum", sprite: `study-propb-steel-drum-${(index + 1) % 3}`, w: 1, h: 1 },
+          );
+
+          // Scan open interior slots so yard clusters breathe cleanly; relax padding only if needed.
+          const slots: [number, number][] = [];
+          for (let y = rect.y + 2; y <= gateY - 2; y += 2)
+            for (let x = rect.x + 2; x <= rect.x + rect.w - 4; x += 3)
+              slots.push([x, y]);
+          // Deterministic shuffle per compound so every yard reads organically.
+          slots.sort((a, b) => rand("stage", index, a[0], a[1]) - rand("stage", index, b[0], b[1]));
+          for (const item of staging) {
+            let placedItem = false;
+            for (const pad of item.w >= 3 ? [1, 0] : [0]) {
+              for (const [sx, sy] of slots) {
+                if (placeProp(item.name, item.sprite, sx, sy, item.w, item.h, pad)) {
+                  placedItem = true;
+                  break;
+                }
+              }
+              if (placedItem) break;
+            }
+          }
+
+          // Tall corner yard floodlight towers (illuminated at night via fire.ts).
+          const mastSprite = `study-propb-floodlight-mast-${year < 1920 ? 1 : 0}`;
+          const mastName = year < 1920 ? "Factory arc-lamp mast" : "Yard floodlight tower";
+          let masts = 0;
+          for (const [lx, ly] of [
+            [rect.x + 1, rect.y + 1],
+            [rect.x + rect.w - 2, rect.y + 1],
+            [rect.x + 1, gateY - 1],
+            [rect.x + rect.w - 2, gateY - 1],
+            [rect.x + 2, gateY - 1],
+            [rect.x + rect.w - 3, gateY - 1],
+          ] as [number, number][]) {
+            if (masts >= 4) break;
+            if (placeProp(mastName, mastSprite, lx, ly, 1, 1)) masts++;
           }
         },
         churchyard: (yard, church) => churchyards.push({ yard, church }),
@@ -4809,7 +5115,7 @@ export function planSettlement(
       h,
       sprite: frame,
       entrance: door,
-      access: lot.venue || shopfront ? "public" : "household",
+      access: lot.venue || shopfront || lot.use === "industrial" ? "public" : "household",
       owner,
       claim: lot.venue ? `venue-${lot.venue.id}` : "landscape",
       ...(pack.setting?.employmentRevision && !lot.venue && shopfront && livelihood?.id === "printer"

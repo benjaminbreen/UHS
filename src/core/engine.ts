@@ -9275,12 +9275,13 @@ export class Engine {
       .sort((a, b) => +!chore(a) - +!chore(b) || distance(p.pos, nearestCell(a, p.pos)) - distance(p.pos, nearestCell(b, p.pos)))[0];
     const act = object && propDefs[object.prop!].act;
     const actVerb = object && act ? roomPropVerb(object, propDefs[object.prop!], this.interiorOf(p.pos.space), this.world.pack.year) : undefined;
-    // A prop's own act goes by the use key like any other use.
-    const use = object && (useOf(propDefs[object.prop!].family) ?? (act && { use: "attend" as const, verb: actVerb!, pose: "work-tend" as const, minutes: act.minutes ?? 1, families: [] }));
+    // A prop's own interactive station (`computer` modal) takes precedence over generic family uses like warming at a hearth.
+    const attend = act && { use: "attend" as const, verb: actVerb!, pose: "work-tend" as const, minutes: act.minutes ?? 1, families: [] };
+    const use = object && (act?.room === "computer" ? attend : useOf(propDefs[object.prop!].family) ?? attend);
     const label = use?.use === "attend" ? use.verb : use?.use === "roost"
       ? this.state.fauna?.find((g) => g.house === p.pos.space)?.shut ? "Let the hens out" : "Shut the hens in"
       : use && `${use.verb} the ${object.name.toLowerCase()}`;
-    if (object && use && label) return { id: object.id, label, ...use };
+    if (object && use && label) return { id: object.id, label, ...use, ...(act?.room === "computer" ? { station: true } : {}) };
     if (p.pos.space !== "outside" && (!target || target.startsWith("room-seat:"))) {
       const room = this.interiorOf(p.pos.space);
       if (room) {
@@ -9359,6 +9360,100 @@ export class Engine {
     const card = this.drawCard(t, t.stage);
     if (t.stage + 1 < t.process.stages.length) return;
     if (!card) this.finishWork({ ...t, stage: t.stage + 1 });
+  }
+  private lastCraftNote?: { who?: string; text: string; ok: boolean; payoff: string };
+  get craftFeedback() { return this.lastCraftNote; }
+  /** A batch completed or botched at a workshop/factory station: moves time,
+   * grants craft XP, shapes the day's work quality/pay, and draws live remarks & trust from witnesses. */
+  private craftWork(c: Extract<PlayerCommand, { type: "craftwork" }>) {
+    const s = this.state, p = s.player;
+    const witness = s.actors
+      .filter((a) => a.kind === "human" && !a.dead && a.id !== p.id && a.pos.space === p.pos.space && !this.asleep(a, p.pos.space, a.activity ?? ""))
+      .sort((a, b) => distance(a.pos, p.pos) - distance(b.pos, p.pos))[0];
+    this.advance((c.ok ? 15 : 8) * 60);
+    p.fatigue = Math.min(100, p.fatigue + (c.ok ? 2 : 3));
+    p.hunger = Math.min(100, p.hunger + 1);
+    const skill: SkillId = c.site === "joinery" || c.site === "shipyard" ? "woodcraft"
+      : ["mason", "minehoist", "potterykiln", "limekiln", "glasskiln", "kiln"].includes(c.site) ? "stonework"
+      : "crafting";
+    this.grantXp(skill, c.ok ? 6 : 2);
+
+    const bits: string[] = [`+${c.ok ? 6 : 2} ${skill}`];
+    // Feed into today's work card quality (and advance the shift if at the player's own workplace).
+    const t = this.trade();
+    if (t) {
+      s.economy ??= { hour: Math.floor(s.clock / 3600), stock: {}, short: {} };
+      const was = s.economy.work?.day === t.day ? s.economy.work : undefined;
+      if (!was?.done) {
+        const atOwnWork = t.household.residence === p.pos.space || this.world.activitySites?.("player")?.employment?.id === p.pos.space || this.world.place(p.pos.space)?.owner === "player";
+        const delta = c.ok ? 1 : -1;
+        const quality = Math.max(-2, Math.min(2, (was?.quality ?? 0) + delta));
+        const nextStage = c.ok && atOwnWork && t.stage < t.process.stages.length ? t.stage + 1 : (was?.stage ?? t.stage);
+        s.economy.work = { ...was, day: t.day, stage: nextStage, quality, lines: [...(was?.lines ?? []), c.label] };
+        bits.push(c.ok ? "work quality +1" : "work quality −1");
+        if (nextStage > t.stage) {
+          bits.push("shift advanced");
+          if (nextStage >= t.process.stages.length) this.finishWork({ ...t, stage: nextStage });
+        }
+      }
+    }
+    if (c.ok) {
+      // Piece-rate coin tip when helping at a workshop, plus a fresh loaf from a bakehouse.
+      if (c.site === "bake" && this.item("bread")) {
+        p.inventory.bread = (p.inventory.bread ?? 0) + 1;
+        bits.push("+1 bread");
+      } else if (this.item("coin") && this.world.place(p.pos.space)?.owner !== "player") {
+        const tip = 2;
+        p.inventory.coin = (p.inventory.coin ?? 0) + tip;
+        bits.push(`+${tip} coin`);
+      }
+    }
+
+    const goodLines: Record<string, readonly string[]> = {
+      bake: ["That crust has a proper ring to it.", "Clean bake — smells like a good morning."],
+      potterykiln: ["Clear glaze, not a hairline crack.", "Sound firing — those pots will ring true."],
+      glasskiln: ["Bright clear gather — fine annealing.", "Not a bubble in that glass."],
+      limekiln: ["Even calcine through the whole shaft.", "Hard clinker, well fired."],
+      foundry: ["Good heat — clean grain on that metal.", "Solid draw off the hearth."],
+      mill: ["Fine flour, not a hint of scorch.", "Steady stone work — clean meal."],
+      dyevat: ["Deep, even shade — well steeped.", "Clean vat work, not a streak on it."],
+      tanpit: ["Supple cure — well turned in the pit.", "Clean hide, evenly tanned."],
+      boiler: ["Skimmed clear and drawn right on the strike.", "Not a trace of scorch in the copper."],
+      oilpress: ["Clear first-press oil — steady hand on the screw.", "Not a mat split — fine yield."],
+      papermill: ["Even sheet, pressed smooth between the felts.", "Clean deckle edge on that ream."],
+      sugarpress: ["Steady crush — the trough is brimming.", "Clean run through the rollers."],
+      minehoist: ["Clean skip off the shaft — solid ore.", "Good wash on that concentrate."],
+      apothecary: ["Measured to the grain — fine compounding.", "Clear distillation, well sealed."],
+      clockmaker: ["Dead on the beat — steady hand.", "Not a second off true time."],
+      joinery: ["Flush fit, tight as a drum.", "Clean joint — well planed."],
+      shipyard: ["Tight seam — she'll keep the sea out.", "Clean adze work on that strake."],
+      mason: ["True to the square — clean ashlar.", "Fine chisel draft on that block."],
+      turbine: ["Right on phase — clean tie to the grid.", "Steady hand on the governor."],
+      refinery: ["Right on spec — clean distillate cut.", "Steady column pressure, good run."],
+      lathe: ["Dead on gauge — clean turn.", "Smooth finish right to the mark."],
+    };
+    const badLines: Record<string, readonly string[]> = {
+      bake: ["That batch is black as coal — pull it sooner!", "Burnt through — watch the hearth heat!"],
+      lathe: ["Too deep on the cut — that blank is scrap.", "Undersize! Ease off the feed next time."],
+      oilpress: ["Easy on the screw — you split the frails!", "Too fast on the capstan!"],
+      papermill: ["Too hard on the press — you tore the sheet!", "Easy — that pulp needs a lighter hand."],
+      sugarpress: ["Jammed the rollers! Feed the cane slower.", "Easy — you'll strip the gears!"],
+      minehoist: ["Steady on the windlass — the cable slipped!", "Watch the tension on that hoist!"],
+      turbine: ["Out of phase! Watch the synchroscope before closing!", "Wait for twelve o'clock on the dial!"],
+    };
+    let remark: string | undefined;
+    if (witness && !witness.dead) {
+      const pool = c.ok
+        ? (goodLines[c.site] ?? ["Solid work at the station.", "Clean run — well handled."])
+        : (badLines[c.site] ?? ["Careful! That lot is ruined.", "Easy there — watch your gauge!"]);
+      remark = pool[Math.floor(random(s.manifest.seed, "craft-remark", s.clock, witness.id) * pool.length)];
+      this.regard(witness, c.ok ? 1 : -1);
+      witness.memories = [...witness.memories.slice(-14), c.ok ? `saw clean craft: ${c.label}` : `saw mishap: ${c.label}`];
+      this.signal({ kind: "say", who: witness.id, text: remark });
+    }
+    const payoff = bits.join(" · ");
+    this.lastCraftNote = { who: witness?.name, text: remark ?? c.label, ok: c.ok, payoff };
+    this.event(`${c.label} (${payoff})${witness && remark ? ` ${witness.name}: "${remark}"` : ""}`, "action");
   }
   private roomPropSlots = new Map<string, number>();
   private lieDown(o: WorldObject) {
@@ -11320,6 +11415,7 @@ export class Engine {
       return -c.net > (p.inventory.coin ?? 0) ? "You can't lose more than you have." : undefined;
     }
     if (c.type === "deskwork") return !this.deskJob() ? "There is no desk work waiting." : c.right > c.of || c.of > 12 ? "That is not a score." : undefined;
+    if (c.type === "craftwork") return !c.label.trim() ? "Nothing was worked." : undefined;
     if (c.type === "fish")
       return !this.fishingHere() ? "You are not at your fishing grounds."
         : c.caught.length > c.minutes * 3 + 6 ? "That is more fish than the time allows."
@@ -13204,6 +13300,7 @@ export class Engine {
     if (c.type === "gamble") { this.gamble(c); return; }
     if (c.type === "fish") { this.landFish(c); return; }
     if (c.type === "deskwork") { this.deskWork(c); return; }
+    if (c.type === "craftwork") { this.craftWork(c); return; }
     this.lastImpact = undefined;
     this.lastFall = undefined;
     delete this.lastTreeFind;

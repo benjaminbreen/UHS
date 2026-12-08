@@ -864,6 +864,7 @@ const RULES: Partial<Record<Kind, Rule>> = {
   loom: { w: 3, d: 2, place: "wall" }, spinwheel: { w: 1, d: 1, place: "any" }, throw: { w: 1, d: 1, place: "any" },
   claybin: { w: 1, d: 1, place: "wall" }, desk: { w: 2, d: 1, place: "wall" }, table: { w: 2, d: 1, place: "centre" },
   settle: { w: 2, d: 1, place: "side" }, casks: { w: 3, d: 1, place: "wall" }, basin: { w: 1, d: 1, place: "wall" }, tapers: { w: 1, d: 1, place: "wall" },
+  furnace: { w: 2, d: 1, place: "wall" }, anvil: { w: 1, d: 1, place: "fire" },
 };
 const HUNG: Kind[] = ["tapestry", "pegs", "plates", "map", "shrine", "horns", "clock", "elevator", "frame", "tankards", "tally"];
 
@@ -1214,17 +1215,27 @@ export function planRoom(p: RoomParams): Prop[] {
       place(lightKind, 1, 1, (cx, cy) => (cx === mid && cy === Math.min(d - 2, 4) ? 1 : -1), true, true);
     }
   } else if (p.program === "works") {
-    // Machines in rows across the floor, a gangway down the middle and at the
-    // walls, the furnace at the head of a foundry.
-    const mw = p.styles.machine === "frame" ? 3 : 2;
-    const wide = p.styles.mainframe === "tape" ? 4 : 2;
+    // Machines in spacious rows across the hall with a wide central gangway;
+    // panoramic switchgear board or monumental furnace hearth at the north wall.
+    const mach = p.styles.machine ?? "loom";
+    const heavy = ["turbine", "still", "retort", "kiln", "moulds"].includes(mach);
+    const mw = mach === "turbine" ? 4 : heavy || mach === "frame" ? 3 : 2;
+    const md = heavy ? 2 : 1;
+    const wide = p.styles.mainframe === "switchgear" ? Math.min(6, Math.max(4, w - 8)) : p.styles.mainframe === "tape" ? 4 : 2;
     if (p.styles.mainframe) place("mainframe", wide, 1, (x, y) => (y === top[x] && top[x + wide - 1] === y ? 4 - Math.abs(x + wide / 2 - w / 2) : -1), true, true);
-    if (p.styles.machine === "moulds") place("furnace", 2, 1, (x, y) => (y === top[x] && top[x + 1] === y ? 4 - Math.abs(x + 1 - w / 2) : -1), true, true);
+    if (mach === "moulds" || mach === "retort" || mach === "kiln") {
+      const fw = Math.min(4, Math.max(2, w - 10));
+      place("furnace", fw, 1, (x, y) => (y === top[x] && top[x + fw - 1] === y ? 4 - Math.abs(x + fw / 2 - w / 2) : -1), true, true);
+    }
     const mid = Math.floor(w / 2);
     for (let x = 0; x < w; x++) clear(x, (top[x] ?? 0) + 1);
-    for (let y = 2; y < d - 2; y += 3)
-      for (const [x0, x1] of [[1, mid - 1], [mid + 1, w - 1]] as const)
-        for (let x = x0; x + mw <= x1; x += mw) place("machine", mw, 1, (cx, cy) => (cx === x && cy === y ? 1 : -1), false, true);
+    const aisle = heavy ? 2 : 1;
+    const rowStep = mach === "turbine" ? md + 1 : md + 2;
+    const colGap = heavy ? 1 : 0;
+    for (let y = mach === "turbine" ? 2 : 3; y + md <= d - 2; y += rowStep)
+      for (const [x0, x1] of [[1, mid - aisle], [mid + aisle, w - 1]] as const)
+        for (let x = x0; x + mw <= x1; x += mw + colGap)
+          place("machine", mw, md, (cx, cy) => (cx === x && cy === y ? 1 : -1), false, true);
   } else if (p.program === "shop") {
     // As shops were fitted: stock along the back wall, broken where a window lets the light in; a long
     // counter across the room two rows before it, the keeper's walk between and a flap at one end; the
@@ -1478,11 +1489,11 @@ export function planRoom(p: RoomParams): Prop[] {
   const rounds = Math.max(1, Math.round((w * d) / 120));
   for (const k of Array.from({ length: rounds }, () => pool.slice(0, keep)).flat()) {
     const rule = RULES[k]!;
-    if ((k === "tv" || k === "fridge") && props.some((q) => q.kind === k)) continue;
+    if ((k === "tv" || k === "fridge" || k === "furnace") && props.some((q) => q.kind === k)) continue;
     const score = (x: number, y: number) => {
       const wl = walls(x, y, rule.w, rule.d);
-      // The set stands against the back wall, where the room can see it.
-      if (k === "tv") return y === top[x] && top[x + 1] === y ? 4 - Math.abs(x + 1 - w / 2) * 0.2 : wl * 0.5;
+      // The set or workshop furnace stands against the back wall, centred in sight of the floor.
+      if (k === "tv" || k === "furnace") return y === top[x] && top[x + 1] === y ? 4 - Math.abs(x + 1 - w / 2) * 0.2 : wl * 0.5;
       // A room in rows keeps its floor for the congregation.
       switch (p.program === "rows" ? "wall" : rule.place) {
         case "wall": return wl * 1.5;
@@ -1493,7 +1504,7 @@ export function planRoom(p: RoomParams): Prop[] {
         default: return r();
       }
     };
-    place(k, rule.w, rule.d, score, lit.includes(k));
+    place(k, rule.w, rule.d, score, lit.includes(k) || k === "furnace");
   }
   if (p.finish === 2) {
     if (has("plant")) place("plant", 1, 1, (x, y) => walls(x, y, 1, 1) * 1.4);

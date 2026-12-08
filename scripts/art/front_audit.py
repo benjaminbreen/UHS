@@ -245,6 +245,22 @@ def sacred():
     yield from studies()
 
 
+def modern_blocks():
+    from art.front_modern_blocks import MODERN_VARIANTS, build_modern_block
+    for name, sp in sorted(MODERN_VARIANTS.items()):
+        b = build_modern_block(sp)
+        im = b.build()
+        yield name, im, b, b.door_h, []
+
+
+def industrial():
+    """Modular 3/4 top-down industrial complexes (power, refinery, steelworks, gasworks, cement)."""
+    from art.front_industrial import PLANTS, build_industrial
+    for name in sorted(PLANTS):
+        b = build_industrial(name)
+        yield name, b.im, b, b.door_size[1], []
+
+
 def families(prefixes=None):
     """Every look of the registered house families, at every street form."""
     from art.front_family import subjects as registered
@@ -253,7 +269,7 @@ def families(prefixes=None):
 
 
 GROUPS = dict(subjects=subjects, east_asian=east_asian, vernacular=vernacular, huts=huts, mudbrick=mudbrick,
-              meso=meso, worksites=worksites, sacred=sacred)
+              meso=meso, worksites=worksites, sacred=sacred, modern_blocks=modern_blocks, industrial=industrial)
 
 
 def _check(job):

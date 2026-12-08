@@ -430,7 +430,7 @@ it.runIf(!!process.env.FULL)("zones an industrial-age city into a downtown, fact
   // downtown once the date allows them.
   const built = (use: string, name: string) =>
     richmond.places.some((q) => q.landUse === use && q.sprite.startsWith(name));
-  expect(richmond.places.some((q) => q.landUse === "industrial" && /^modern-(works|sawtooth-shed)/.test(q.sprite))).toBe(true);
+  expect(richmond.places.some((q) => q.landUse === "industrial" && /^modern-(ind-|works|sawtooth-shed)/.test(q.sprite))).toBe(true);
   expect(built("commercial", "mod-")).toBe(true);
   expect(built("commercial", "candidate-modern-")).toBe(true);
   expect(built("downtown", "mod-")).toBe(true);

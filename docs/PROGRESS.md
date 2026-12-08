@@ -25,6 +25,18 @@ The owner keeps this list.
 
 ## Recent milestones
 
+- December 7: industrial complexes, yards, multi-room workshops and interactive
+  craft/factory stations from 3500 BCE to the present. Fourteen modular 3/4
+  top-down industrial building families (`scripts/art/front_industrial.py`),
+  live smoke plumes and night floodlights, fenced industrial yards with
+  gatehouses, stockpiles, parking and rail spurs (`scripts/art/props_b/industrial.py`,
+  `paintIndustrial` in `src/world/v3/plan.ts`), localized industrial ambience and
+  a dedicated `factory` music theme (`Iron and steam`), spacious multi-room
+  factory halls and pre-modern craft worksites, and tactile animated `[E]`
+  work-station modals across mills, kilns, forges, dye/tan/boil vats, presses,
+  mine hoists, bakehouses, apothecaries, clockmakers, shipyards, lathes,
+  spinning frames, steam turbines, refineries and gasworks — wired to real
+  skill XP, workday quality/pay, inventory output and live witness reactions.
 - November 17: everyday rooms and period layouts for palaces. Bedchambers,
   antechambers, guard rooms, chapels, kitchens, baths and closets in all
   three orders, in rooms as small as 14 by 13 cells; private rooms open only

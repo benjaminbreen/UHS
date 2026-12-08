@@ -22,6 +22,8 @@ Breaking preserves the original object ID, replaces the sprite with material-spe
 ## Modules
 
 - `src/content/props/catalog.ts`: definitions, shared art family, portability, container/material/strike/drink capabilities.
+- `src/content/props/furniture.ts`: interior props standing in generated rooms, including interactive work-station fixtures (`act.room === "computer"`) across modern factories, pre-modern worksites (mills, kilns, forges, vats, presses, mine hoists, shipyards, joinery/mason benches) and craft shops (bakehouses, apothecaries, clockmakers). Interactive stations take `[E]` priority over generic family uses and loose nearby pickups.
+- `scripts/art/props_b/industrial.py`: 3/4 top-down industrial yard prop families (fencing, gatehouses, floodlight towers, shipping containers, storage tanks, pipe racks, skips, raw-material stockpiles) placed by `paintIndustrial()` around modern industrial complexes.
 - `src/content/props/selection.ts`: flat household, yard, work and water kits selected from date, culture family and settlement form. Existing historical resolver exclusions/context/capability rules override the provisional defaults. Unknown entries remain qualified prototype selections, not researched historical presence.
 - `src/content/props/place.ts`: deterministic content overlay on both world generators, including newly activated districts. Existing storage/water sites receive eligible objects; sparse work/yard pockets are placed beside buildings, avoiding blocked tiles, entrances, and other props.
 - `src/core/props.ts`: facing/distance target selection and shared affordances; engine commands own all mutations.

@@ -1,24 +1,55 @@
-import type { InteriorProfile } from "./types";
+import type { InteriorProfile, RoomStaff, RoomTemplate } from "./types";
 import { hash } from "../../render/interiors/room";
 
 /**
- * The works of an industrial-age town: one floor of machines in rows, each
- * belted to the line shaft overhead (`program: "works"`, `styles.machine`).
- * What the works makes is read from its name where it says (a weaving
- * shed), else drawn from what was common at the date.
+ * The works of an industrial-age town: spacious multi-room factory halls from
+ * 17th-century manufactories and Victorian mills to 20th-century power
+ * stations, oil refineries, steelworks, gasworks and cement plants.
  */
-type Works = { machine: string; label: string; from: number; weight: number; match?: RegExp; floor: "plank" | "flag"; note: string };
+type Works = {
+  machine: string;
+  label: string;
+  from: number;
+  to?: number;
+  weight: number;
+  match?: RegExp;
+  floor: "plank" | "flag" | "terrazzo";
+  size: [number, number];
+  console?: string;
+  officeLabel: string;
+  storeLabel: string;
+  staffRole: string;
+  staffDoing: string;
+  note: string;
+};
 const WORKS: Works[] = [
-  { machine: "loom", label: "Weaving shed", from: 1785, weight: 3, match: /weav|cotton|textile|mill/, floor: "plank",
-    note: "A weaving shed of power looms in rows, after Cartwright's loom of 1785 and the sheds of Lancashire, Lowell and Bombay, each loom driven by a belt from the line shaft under the roof." },
-  { machine: "frame", label: "Spinning room", from: 1770, weight: 2, match: /spin/, floor: "plank",
+  { machine: "turbine", label: "Turbine hall", from: 1882, to: 2050, weight: 0.6, match: /power|generat|electr|turbine/, floor: "terrazzo", size: [22, 15], console: "switchgear",
+    officeLabel: "Control & Dispatch Office", storeLabel: "Switchgear & Tool Store", staffRole: "Turbine engineer", staffDoing: "checking the steam gauges",
+    note: "A thermal power station turbine hall: giant steel steam-turbine generators along a concrete walkway, tall iron-mullioned clerestory windows, and a panoramic switchgear and synchroscope board at the head." },
+  { machine: "still", label: "Control and pump house", from: 1910, to: 2050, weight: 0.5, match: /refin|petro|oil|distill|chemical/, floor: "terrazzo", size: [22, 15], console: "switchgear",
+    officeLabel: "Testing Lab & Log Office", storeLabel: "Valve & Pipe Store", staffRole: "Refinery operator", staffDoing: "reading column pressures",
+    note: "A refinery pump and control house: pressurized transfer-pump skids, red handwheel gate valves, a panoramic mimic-diagram telemetry board, and an adjoining sample-testing office." },
+  { machine: "retort", label: "Retort house", from: 1812, to: 1975, weight: 0.5, match: /gasworks|gas|coke/, floor: "flag", size: [22, 15],
+    officeLabel: "Governor & Meter Room", storeLabel: "Coal & Coke Store", staffRole: "Gasworks stoker", staffDoing: "tending the coal retorts",
+    note: "A town gasworks retort house: iron-bound brick benches of horizontal coal-gas retorts glowing at the mouth, tall ascension pipes, and an adjoining meter and governor office." },
+  { machine: "kiln", label: "Mill and kiln floor", from: 1885, to: 2050, weight: 0.5, match: /cement|kiln|lime/, floor: "terrazzo", size: [22, 15],
+    officeLabel: "Quarry & Dispatch Office", storeLabel: "Bagging & Sack Bay", staffRole: "Kiln burner", staffDoing: "watching the clinker firing",
+    note: "A cement works grinding and firing floor: ribbed cast-iron tube ball mills on concrete piers, limestone-dusted hoppers, a glowing rotary kiln burner hood, and a bagging bay." },
+  { machine: "loom", label: "Weaving shed", from: 1785, weight: 3, match: /weav|cotton|textile|mill/, floor: "plank", size: [20, 14],
+    officeLabel: "Overseer's Counting House", storeLabel: "Yarn & Cloth Store", staffRole: "Power-loom weaver", staffDoing: "minding the warps",
+    note: "A weaving hall of draw looms or belt-driven power looms in long rows under tall factory windows, with an overseer's counting house and cloth store." },
+  { machine: "frame", label: "Spinning room", from: 1770, weight: 2, match: /spin/, floor: "plank", size: [20, 14],
+    officeLabel: "Overseer's Office", storeLabel: "Bale & Bobbin Store", staffRole: "Spinner", staffDoing: "piecing broken ends",
     note: "A spinning room of frames and mules after Arkwright and Crompton: long rows of bobbins turning, belted to the shafting overhead." },
-  { machine: "lathe", label: "Machine shop", from: 1800, weight: 2, match: /engine|machine|tool/, floor: "plank",
-    note: "An engineering shop of belt-driven lathes, after Maudslay's screw-cutting lathe, the bays lit by the high windows." },
-  { machine: "moulds", label: "Foundry", from: 1750, weight: 1.5, match: /foundr|iron|steel/, floor: "flag",
-    note: "A foundry floor: the cupola furnace tapped into ladles, the iron poured into sand moulds in their wooden flasks." },
-  { machine: "press", label: "Printing works", from: 1800, weight: 1, match: /print|press/, floor: "plank",
-    note: "A printing works of iron hand presses after the Stanhope and Columbian, inked and pulled by hand before steam cylinders took over." },
+  { machine: "lathe", label: "Machine shop", from: 1800, to: 2050, weight: 2, match: /engine|machine|tool|lathe|turn/, floor: "plank", size: [20, 14],
+    officeLabel: "Draughtsman's Office", storeLabel: "Stock & Tool Crib", staffRole: "Machinist", staffDoing: "turning an iron shaft",
+    note: "A turning and engineering shop of treadle, belt-driven engine, or CNC lathes in long rows lit by high factory windows, with a tool crib and draughting room." },
+  { machine: "moulds", label: "Foundry", from: 1709, to: 2050, weight: 1.5, match: /foundr|iron|steel|smelt/, floor: "flag", size: [22, 15],
+    officeLabel: "Weigh & Tally Office", storeLabel: "Pattern & Coke Store", staffRole: "Foundryman", staffDoing: "skimming molten iron",
+    note: "A foundry and steelworks casting hall: a towering iron-banded furnace hearth tapped into runners, wide sand-mould casting beds, and a pattern shop." },
+  { machine: "press", label: "Printing works", from: 1800, to: 2050, weight: 1, match: /print|press/, floor: "plank", size: [20, 14],
+    officeLabel: "Proofreader's Desk", storeLabel: "Paper & Ink Store", staffRole: "Compositor", staffDoing: "setting lines of type",
+    note: "A printing works of type cases, composing frames and iron presses, lit by tall factory windows, with an adjoining paper store and proofreader's office." },
 ];
 
 const made = new Map<string, InteriorProfile>();
@@ -26,25 +57,68 @@ export function factoryFor(name: string, year: number, seed: number): InteriorPr
   const fits = WORKS.filter((w) => year >= w.from);
   const named = fits.find((w) => w.match?.test(name.toLowerCase()));
   let roll = hash(seed, 3, 11) * fits.reduce((n, w) => n + w.weight, 0);
-  const works = named ?? fits.find((w) => (roll -= w.weight) < 0) ?? WORKS[0];
-  const known = made.get(works.machine);
+  const works = named ?? fits.find((w) => (roll -= w.weight) < 0) ?? WORKS[4];
+  const modern = works.machine === "turbine" || works.machine === "still" || works.machine === "kiln";
+  const key = `${works.machine}:${year >= 1950 ? 2 : year >= 1880 ? 1 : 0}`;
+  const known = made.get(key);
   if (known) return known;
+  const end = works.to ?? 1960;
+  const wallLook = modern ? "plaster" : "brick";
+  const rooms: RoomTemplate[] = [
+    {
+      id: "hall",
+      label: works.label,
+      role: "entry",
+      size: works.size,
+      program: "works",
+      windowStyle: "glazed",
+      windows: 6,
+      furnish: ["clock", "crate", "sacks"],
+      styles: { window: "factory", machine: works.machine, ...(works.console ? { mainframe: works.console } : {}) },
+    },
+    {
+      id: "office",
+      label: works.officeLabel,
+      role: "hall",
+      size: [9, 7],
+      windowStyle: "glazed",
+      windows: 2,
+      furnish: ["desk", "stool", "shelf", "clock", ...(year >= 1928 ? ["radio" as const] : ["lantern" as const])],
+      styles: { window: "factory", desk: year >= 1990 ? "computer" : year >= 1890 ? "typewriter" : "desk-high", shelf: "bookcase" },
+    },
+    {
+      id: "store",
+      label: works.storeLabel,
+      role: "store",
+      size: [9, 7],
+      windowStyle: "glazed",
+      windows: 1,
+      furnish: ["crate", "sacks", "shelf", "counter", "broom"],
+      styles: { window: "factory" },
+    },
+  ];
+  const staff: RoomStaff[] = [
+    { work: works.staffRole, role: works.staffRole, doing: works.staffDoing, room: "entry", spot: "seat", count: 3, hours: [6, 20] },
+    { work: "Shift foreman", role: "Foreman", doing: "checking the shift log", room: "hall", spot: "work", count: 1, hours: [7, 19] },
+  ];
   const profile: InteriorProfile = {
     id: `works-${works.machine}`,
     uses: ["works"],
     program: "works",
-    regulars: { hours: [7, 18], fill: 0.8 },
-    styles: { machine: works.machine },
+    regulars: { hours: [6, 20], fill: 0.7 },
+    staff,
+    rooms,
+    styles: { window: "factory", machine: works.machine, ...(works.console ? { mainframe: works.console } : {}) },
     label: works.label,
     region: "Industrial world",
-    period: `${works.from} – 1960`,
-    when: { start: { year: works.from }, end: { year: 1960 } },
+    period: `${works.from} – ${end >= 2050 ? "present" : end}`,
+    when: { start: { year: works.from }, end: { year: end } },
     basis: "documented",
     note: works.note,
     shapes: ["rect"],
-    size: [16, 12],
+    size: works.size,
     door: "door",
-    windowStyle: "shutter",
+    windowStyle: "glazed",
     fire: "none",
     smokehole: false,
     seating: "chair",
@@ -52,15 +126,20 @@ export function factoryFor(name: string, year: number, seed: number): InteriorPr
     trades: ["household"],
     furnish: ["clock", "crate", "sacks"],
     looks: [
-      { wall: "brick", floor: works.floor, wear: 0.6, soot: 0.6, windows: 4 },
-      { wall: "brick", floor: works.floor, wear: 0.45, soot: 0.45, windows: 4 },
-      { wall: "plaster", dado: "brick", floor: works.floor, wear: 0.3, soot: 0.3, windows: 5 },
+      { wall: wallLook, dado: modern ? "brick" : undefined, floor: works.floor, wear: 0.5, soot: modern ? 0.22 : 0.55, windows: 6 },
+      { wall: wallLook, dado: modern ? "brick" : undefined, floor: works.floor, wear: 0.35, soot: modern ? 0.16 : 0.4, windows: 6 },
+      { wall: "plaster", dado: "brick", floor: works.floor, wear: 0.25, soot: 0.18, windows: 6 },
     ],
-    colorways: [
-      { name: "Soot and brick", wall: "#8a4a36", trim: "#2a2420", floor: "#6a5a48", wood: "#5a4030", accent: "#3a4a5a" },
-      { name: "Limewashed shed", wall: "#c8c0b0", trim: "#3a3630", floor: "#7a6a54", wood: "#5a4632", accent: "#5a2a2a" },
-    ],
+    colorways: modern
+      ? [
+          { name: "Concrete and enamel", wall: "#96a0a6", trim: "#2d373f", floor: "#6c7276", wood: "#4c565e", accent: "#2d6d66" },
+          { name: "Turbine tile and steel", wall: "#a8b0ae", trim: "#2a343a", floor: "#787e7c", wood: "#52585c", accent: "#3a5c78" },
+        ]
+      : [
+          { name: "Soot and brick", wall: "#8a4a36", trim: "#2a2420", floor: "#6a5a48", wood: "#5a4030", accent: "#3a4a5a" },
+          { name: "Limewashed mill", wall: "#c6beb0", trim: "#383430", floor: "#786854", wood: "#5a4632", accent: "#5a2a2a" },
+        ],
   };
-  made.set(works.machine, profile);
+  made.set(key, profile);
   return profile;
 }

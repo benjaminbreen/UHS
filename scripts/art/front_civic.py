@@ -551,6 +551,10 @@ def civic_spec(name, r):
     got = landmark_spec(name, r)
     if got:
         return got
+    from art.front_modern_blocks import modern_block_spec
+    got = modern_block_spec(name, r)
+    if got:
+        return got
     m = re.match(r'(religious|hall)-(.+)-(small|medium|large)-(\d+)(?:-(north|east|west))?$', name)
     if not m:
         return None
@@ -601,8 +605,10 @@ def adopt(recipes):
         r['front'] = True
         # City-kit churches arrive as modern gold masters with a lit-room
         # layer; drawn front-on they have none, and they belong on the sacred
-        # page with the other churches.
-        r.pop('obliqueModern', None)
+        # page with the other churches. Adopted modernBlock frames keep
+        # obliqueModern so they stay on the modern-buildings atlas page.
+        if 'modernBlock' not in spec:
+            r.pop('obliqueModern', None)
         if 'landmark' in spec:
             r.pop('oblique', None)
         if 'church' in spec:
@@ -611,9 +617,14 @@ def adopt(recipes):
             r.setdefault('family', fam)
             r.setdefault('recipe', 'gothic' if name.startswith('religious-gothic') else r.get('recipe'))
         r['footprint'] = [fw, fh]
-        door = fw // 2
-        if r.get('family') == 'castle' and r['form'] != 'audience-hall':
-            door = fw - 3 if spec['landmark']['look'] else 2
+        if 'modernBlock' in spec:
+            from art.front_modern_blocks import build_modern_block
+            mb = build_modern_block(spec['modernBlock'])
+            door = max(0, min(fw - 1, (mb.door_x - mb.x0) // 16))
+        else:
+            door = fw // 2
+            if r.get('family') == 'castle' and r['form'] != 'audience-hall':
+                door = fw - 3 if spec['landmark']['look'] else 2
         r['entrance'] = [fw, fh // 2] if r.get('form') == 'palace-residence' else [door, fh]
         n += 1
     return n
@@ -637,7 +648,13 @@ class FrontCivicPainter:
     def _paint(self, r):
         from art.front_church import Church
         spec = r['frontCivic']
-        if 'landmark' in spec:
+        if 'modernBlock' in spec:
+            from art.front_modern_blocks import build_modern_block
+            b = build_modern_block(spec['modernBlock'])
+            im = b.build()
+            self.door_x, self.door_size = b.door_x, b.door_size
+            self.anchor_x = b.x0 + b.W // 2
+        elif 'landmark' in spec:
             from art.front_landmarks import landmark
             b = landmark(spec['landmark'])
             im = b.build()
@@ -655,12 +672,28 @@ class FrontCivicPainter:
             self.door_x, self.door_size = b.door_x, (22, 44)
             self.anchor_x = b.x0 + b.W // 2
         self.image = im
-        self.night = lit(im)
+        self.night = getattr(b, 'night', None)
+        if self.night is None:
+            self.night = lit(im)
         self.w, self.h = im.size
         self.door_ground = getattr(b, 'door_ground', b.base + 1)
         self.bottom = b.base + 1
         self.smoke = getattr(b, 'smoke', None) or None
         self.overlays = getattr(b, 'overlays', None) or None
+
+    @staticmethod
+    def painted_by(r):
+        spec = r['frontCivic']
+        if 'modernBlock' in spec:
+            from art.front_modern_blocks import build_modern_block
+            return build_modern_block
+        if 'landmark' in spec:
+            from art.front_landmarks import landmark
+            return landmark
+        if 'church' in spec:
+            from art.front_church import Church
+            return Church
+        return CivicHall
 
     def render(self):
         return self.image

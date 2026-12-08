@@ -6,15 +6,25 @@
 import { random } from "../core/random";
 import type { DeviceMessage, DeviceWorld } from "./devices";
 import { en } from "./device-text";
-import { CN, JP, UK, USSR, inRegion, type Box } from "./interiors/regions";
+import { ARAB, CN, EU, IN, JP, KR, LATAM, MX, PERSIA, UK, USSR, inRegion, type Box } from "./interiors/regions";
 
-export type ComputerSite = "mainframe" | "office" | "home" | "typewriter" | "adding" | "telegraph" | "switchboard" | "press" | "keypunch" | "loom";
+export type ComputerSite =
+  | "mainframe" | "office" | "home" | "typewriter" | "adding" | "telegraph" | "switchboard" | "press" | "keypunch" | "loom"
+  | "lathe" | "spin" | "foundry" | "turbine" | "refinery" | "retort" | "kiln"
+  | "mill" | "potterykiln" | "glasskiln" | "limekiln" | "dyevat" | "tanpit" | "boiler" | "oilpress" | "papermill" | "sugarpress" | "minehoist"
+  | "bake" | "apothecary" | "clockmaker" | "joinery" | "shipyard" | "mason";
 /** console: lamps, card decks and a line printer. tty: a video terminal on a shared machine.
  * basic: a home micro that starts in BASIC. dos: a command prompt. desk: windows and a pointer.
  * typewriter: paper and a keyboard. adding: figures keyed and totalled. telegraph: a key and a tape.
  * switchboard: jacks and cords. composing: type set letter by letter and proofed.
- * keypunch: records punched into cards. loom: a pattern woven row by row from punched cards. */
-export type ComputerShell = "console" | "tty" | "basic" | "dos" | "desk" | "typewriter" | "adding" | "telegraph" | "switchboard" | "composing" | "keypunch" | "loom";
+ * keypunch: records punched into cards. loom: a pattern woven row by row from punched cards.
+ * lathe / spin / foundry / turbine / refinery / kiln: industrial factory-floor stations.
+ * mill / craftkiln / vat / beampress: pre-modern mills, kilns, dye/tan/boil vats, presses and mine hoists. */
+export type ComputerShell =
+  | "console" | "tty" | "basic" | "dos" | "desk" | "typewriter" | "adding" | "telegraph" | "switchboard" | "composing" | "keypunch" | "loom"
+  | "lathe" | "spin" | "foundry" | "turbine" | "refinery" | "kiln"
+  | "mill" | "craftkiln" | "vat" | "beampress"
+  | "bake" | "apothecary" | "clockmaker" | "joinery";
 export type ComputerApp = "work" | "files" | "notes" | "sheet" | "mail" | "web" | "call" | "game" | "assistant";
 export type ComputerGame = "worm" | "catch" | "runner";
 
@@ -33,7 +43,16 @@ export type ComputerModel = {
     | "book" | "crank" | "keys" | "tape" | "calc"
     | "key" | "needle" | "teleprinter" | "cord" | "case" | "lino" | "photo"
     /** A tray of thousands of characters picked one at a time; a card punch; a loom worked by cords, then by cards. */
-    | "tray" | "punch" | "draw" | "cards";
+    | "tray" | "punch" | "draw" | "cards"
+    /** Factory machinery eras from antiquity and 17th-century craft works to modern SCADA/CNC consoles. */
+    | "treadle" | "engine" | "cnc" | "mule" | "ring" | "bloomery" | "crucible" | "tatara" | "cupola" | "bessemer" | "arc"
+    | "dynamo" | "panel" | "scada" | "manifold" | "mimic" | "dcs" | "retort" | "kiln"
+    | "quern" | "watermill" | "windmill" | "updraft" | "dragon" | "glass" | "lime"
+    | "dye" | "tan" | "boil" | "oilpress" | "paper" | "sugar" | "mine"
+    | "brickoven" | "tannur" | "steamer" | "deckoven"
+    | "mortar" | "alembic" | "yaofang" | "apothecary" | "pharmacy"
+    | "astrolabe" | "foliot" | "watch" | "chronometer"
+    | "joiner" | "shipwright" | "mason";
   apps?: readonly ComputerApp[];
   /** The line is a telephone call: it has to dial first. */
   dialup?: boolean;
@@ -84,10 +103,153 @@ export const computerModels: readonly ComputerModel[] = [
   { site: "keypunch", from: 1949, name: "Printing card punch", shell: "keypunch", look: "punch",
     description: "A card punch that also prints each character along the top edge of the card, so the operator can read what was keyed." },
 
-  { site: "loom", from: 1700, name: "Draw loom", shell: "loom", look: "draw",
+  { site: "loom", from: -2000, name: "Backstrap and frame loom", shell: "loom", look: "draw",
+    description: "A hand loom for patterned cloth: lift the heddles for each row of the figure and pass the weft through by hand." },
+  { site: "loom", from: 1200, name: "Draw loom", shell: "loom", look: "draw",
     description: "A loom for figured cloth. For every row of the pattern the right cords must be drawn to lift the right threads before the shuttle is thrown." },
+  { site: "loom", from: 200, where: [CN, JP, KR], name: "Silk drawloom", shell: "loom", look: "draw",
+    description: "A tall two-person drawloom for figured silk brocade: the draw-boy lifts the pattern cords overhead before each throw of the shuttle." },
+  { site: "loom", from: 1000, where: [IN], name: "Pit treadle loom", shell: "loom", look: "draw",
+    description: "A loom set over an earthen pit so cool ground humidity keeps fine cotton and muslin warp threads from snapping." },
   { site: "loom", from: 1805, name: "Jacquard loom", shell: "loom", look: "cards",
     description: "A loom whose pattern is held on a chain of punched cards, after Jacquard: a hole lifts a thread, no hole leaves it down. One card is one row of the cloth." },
+
+  { site: "lathe", from: 1650, name: "Pole and treadle lathe", shell: "lathe", look: "treadle",
+    description: "A wooden-bed lathe driven by a foot treadle and an overhead ash spring pole. Pump the treadle to build turn speed and take light cuts with the gouge." },
+  { site: "lathe", from: 1800, name: "Screw-cutting engine lathe", shell: "lathe", look: "engine",
+    description: "A cast-iron engine lathe with a geared lead screw and slide-rest after Maudslay, belt-driven from the shop's overhead shafting." },
+  { site: "lathe", from: 1968, name: "CNC turning centre", shell: "lathe", look: "cnc",
+    description: "A numerically controlled turning lathe with a digital coordinate readout, powered turret and flood coolant." },
+
+  { site: "spin", from: 1770, name: "Spinning mule", shell: "spin", look: "mule",
+    description: "A long carriage of spindles after Arkwright and Crompton, drawing roving into fine yarn. Catch every snapped end before it tangles the frame." },
+  { site: "spin", from: 1880, name: "Ring spinning frame", shell: "spin", look: "ring",
+    description: "A continuous high-speed ring frame winding bobbins without pause. Keep tension steady and piece broken ends as they drop." },
+
+  { site: "foundry", from: -1200, name: "Charcoal bloomery furnace", shell: "foundry", look: "bloomery",
+    description: "A clay-shaft bloomery smelting iron ore with hardwood charcoal and leather bellows into a white-hot iron bloom." },
+  { site: "foundry", from: 100, where: [CN, KR], name: "Water-powered blast furnace", shell: "foundry", look: "cupola",
+    description: "A tall stone blast furnace blown by hydraulic double-acting box bellows, tapping fluid cast iron straight into clay moulds." },
+  { site: "foundry", from: 100, where: [IN, PERSIA, ARAB], name: "Crucible steel furnace", shell: "foundry", look: "crucible",
+    description: "Sealed clay crucibles packed with wrought iron, charcoal and green leaf, fired in a forced-draft hearth into watered crucible steel ingots." },
+  { site: "foundry", from: 1400, where: [JP], name: "Tatara steel furnace", shell: "foundry", look: "tatara",
+    description: "A low clay box furnace fed with black river iron-sand and pine charcoal, blown by foot-pumped fuigo bellows to smelt tamahagane steel." },
+  { site: "foundry", from: 1709, name: "Coke cupola furnace", shell: "foundry", look: "cupola",
+    description: "A brick-lined iron furnace fired with coke and limestone flux. Build the blast heat, skim the slag and tap molten iron into the sand moulds." },
+  { site: "foundry", from: 1856, name: "Bessemer steel converter", shell: "foundry", look: "bessemer",
+    description: "A pear-shaped vessel blowing air through molten pig iron. Watch the flame shift from cherry to roaring white, then drop to pale straw as carbon burns off." },
+  { site: "foundry", from: 1955, name: "Electric arc furnace", shell: "foundry", look: "arc",
+    description: "Three graphite electrodes melting scrap steel under thermocouple pyrometry. Balance power and lime flux, then tilt to pour." },
+
+  { site: "mill", from: -3000, name: "Rotary quern and millstones", shell: "mill", look: "quern",
+    description: "Paired gritstone millstones turned by hand to grind grain into meal. Keep the hopper feed steady so the stones never glaze or scorch." },
+  { site: "mill", from: 100, name: "Overshot watermill", shell: "mill", look: "watermill",
+    description: "A timber waterwheel geared to heavy burrstones. Set the sluice gate, dress the stone gap with the tentering screw and feed grain evenly." },
+  { site: "mill", from: 900, where: [PERSIA, ARAB], name: "Vertical-axle Persian windmill", shell: "mill", look: "windmill",
+    description: "A mudbrick wind-tower with reed-mat sails catching the steady summer wind to drive millstones on the floor below." },
+  { site: "mill", from: 1185, where: [EU, UK], name: "Post and tower windmill", shell: "mill", look: "windmill",
+    description: "Canvas-sailed sweeps turning heavy French burrstones. Reef the sails to match gusts and keep the tentering gap set for fine flour." },
+
+  { site: "potterykiln", from: -3500, name: "Updraft pottery kiln", shell: "craftkiln", look: "updraft",
+    description: "A domed clay kiln fired from the stoke-hole below. Bring wares slowly through water-smoking to vitrification without thermal shock." },
+  { site: "potterykiln", from: 500, where: [CN, JP, KR], name: "Climbing dragon kiln", shell: "craftkiln", look: "dragon",
+    description: "A long hillside tunnel kiln stoked in sequence from foot to crown. Close the damper at peak heat for a smoky celadon reduction glaze." },
+
+  { site: "glasskiln", from: -1500, name: "Core-glass melting furnace", shell: "craftkiln", look: "glass",
+    description: "A domed clay furnace melting silica sand and desert plant-ash flux into glowing gatherable glass rods and vessels." },
+  { site: "glasskiln", from: 1100, where: [EU, ARAB, PERSIA], name: "Glassblowing furnace", shell: "craftkiln", look: "glass",
+    description: "A beehive glasshouse furnace holding molten crystal glass in fireclay crucibles, with an upper annealing chamber." },
+
+  { site: "limekiln", from: -1000, name: "Lime kiln and brick clamp", shell: "craftkiln", look: "lime",
+    description: "A stone-shaft kiln or stacked clamp firing limestone into quicklime or clay bricks to hard red clinker by steady draft control." },
+
+  { site: "dyevat", from: -2000, name: "Dye vat and copper", shell: "vat", look: "dye",
+    description: "A deep heated vat of indigo, madder or woad liquor. Hold the bath warm, dip the cloth cleanly and lift to oxidize in open air." },
+  { site: "dyevat", from: 600, where: [CN, JP, KR], name: "Indigo dye vat", shell: "vat", look: "dye",
+    description: "Sunken earthenware dye vats set in clay beds warmed by charcoal ash, steeping silk and hemp in fermented sukumo indigo." },
+  { site: "dyevat", from: 1500, where: [MX, LATAM], name: "Cochineal and indigo dye vat", shell: "vat", look: "dye",
+    description: "Brick-set dye vats simmering crushed cochineal crimson and fermented indigo for fine woven wool and cotton." },
+
+  { site: "tanpit", from: -1500, name: "Fullery and tannery pit", shell: "vat", look: "tan",
+    description: "Stone-lined pits of fuller's earth, lime or oak-bark tannin liquor. Agitate and turn hides or woollen cloth evenly through each bath." },
+  { site: "tanpit", from: 800, where: [EU, ARAB, PERSIA], name: "Lime and bark tanning pit", shell: "vat", look: "tan",
+    description: "Stepped masonry tanning pits steeping hides through lime, bate and oak-bark or sumac liquor into supple leather." },
+
+  { site: "boiler", from: -500, name: "Boiling cauldron and pan", shell: "vat", look: "boil",
+    description: "Brick-set boiling coppers reducing brine, brewer's wort, cane juice or olive-oil soap lye. Skim the dross and draw before it scorches." },
+
+  { site: "oilpress", from: -1500, name: "Lever and screw press", shell: "beampress", look: "oilpress",
+    description: "A heavy oak beam and capstan screw pressing stacked woven frails of crushed olives or grapes. Increase pressure steadily so the mats hold." },
+
+  { site: "papermill", from: 100, name: "Paper vat and sheet press", shell: "beampress", look: "paper",
+    description: "A bamboo mould screen dipped into beaten mulberry or hemp pulp, couched onto felt and squeezed under a heavy timber press." },
+  { site: "papermill", from: 1250, where: [EU, ARAB, PERSIA], name: "Rag-paper vat and screw press", shell: "beampress", look: "paper",
+    description: "A wire-laid deckle mould dipping water-stamped linen rag pulp, pressed in tall stacks between woollen felts." },
+
+  { site: "sugarpress", from: 1000, where: [IN, ARAB, PERSIA], name: "Sugarcane crusher mill", shell: "beampress", look: "sugar",
+    description: "A heavy timber mortar-and-roller mill crushing cut cane stalks for the boiling coppers." },
+  { site: "sugarpress", from: 1550, name: "Sugarcane trapiche mill", shell: "beampress", look: "sugar",
+    description: "Three upright hardwood or iron rollers crushing freshly cut cane stalks. Keep the drive steady and feed cane evenly without jamming." },
+
+  { site: "minehoist", from: -1000, name: "Mine shaft windlass", shell: "beampress", look: "mine",
+    description: "A timber windlass hoisting ore baskets from the mine shaft for cobbing and washing on the floor." },
+  { site: "minehoist", from: 1500, name: "Mine hoist and ore stamp", shell: "beampress", look: "mine",
+    description: "A timber headframe windlass and water-driven stamp battery hoisting ore buckets from the shaft and crushing vein rock for washing." },
+
+  { site: "bake", from: -3000, name: "Brick bread oven", shell: "bake", look: "brickoven",
+    description: "A domed masonry bakehouse oven heated with faggots and swept clean before loaves go in on a long wooden peel." },
+  { site: "bake", from: -2500, where: [PERSIA, ARAB, IN], name: "Clay tannur oven", shell: "bake", look: "tannur",
+    description: "A sunken clay tandoor glowing with charcoal embers: slap stretched flatbread onto the hot inner wall and lift it off blistered and crisp." },
+  { site: "bake", from: -200, where: [CN, JP, KR], name: "Bamboo wheat steamer", shell: "bake", look: "steamer",
+    description: "Stacked woven bamboo baskets over a boiling cauldron, steaming soft buns and wheat loaves in steady rising vapour." },
+  { site: "bake", from: 1920, name: "Steam-deck bakery oven", shell: "bake", look: "deckoven",
+    description: "An insulated multi-deck hearth oven with a steam-injection valve for crisp golden crusts." },
+
+  { site: "apothecary", from: -1500, name: "Herbalist's mortar and bench", shell: "apothecary", look: "mortar",
+    description: "Stone mortars, dried roots, resin jars and a hand balance for grinding and steeping household remedies." },
+  { site: "apothecary", from: 800, where: [ARAB, PERSIA, IN], name: "Glass alembic and attar still", shell: "apothecary", look: "alembic",
+    description: "A copper bath and long-beaked glass alembic distilling rosewater, aromatic oils and compounded electuaries." },
+  { site: "apothecary", from: 1000, where: [CN, JP, KR], name: "Herb cabinet and brass balance", shell: "apothecary", look: "yaofang",
+    description: "Labelled cedar drawers of dried roots, bark and seeds weighed out to the grain on a hanging ivory-beam steelyard." },
+  { site: "apothecary", from: 1550, where: [EU, UK, MX, LATAM], name: "Apothecary compounding bench", shell: "apothecary", look: "apothecary",
+    description: "Tin-glazed drug jars, a brass grain balance and glass flasks for compounding tinctures and cordials." },
+  { site: "apothecary", from: 1880, name: "Compounding pharmacy bench", shell: "apothecary", look: "pharmacy",
+    description: "Precision apothecary scales, porcelain mortars and graduated glass measures for preparing prescriptions." },
+
+  { site: "clockmaker", from: -200, name: "Astrolabe and water-clock bench", shell: "clockmaker", look: "astrolabe",
+    description: "Brass sighting plates, dividing compasses and geared water-clock escapements calibrated by hand." },
+  { site: "clockmaker", from: 1350, where: [EU, UK], name: "Verge-and-foliot clock bench", shell: "clockmaker", look: "foliot",
+    description: "Wrought-iron lantern-clock gears regulated by shifting small lead weights along a swinging foliot bar." },
+  { site: "clockmaker", from: 1675, name: "Watch and pendulum bench", shell: "clockmaker", look: "watch",
+    description: "Brass gear trains, hairspring balance wheels and fine screwdrivers for regulating pocket watches to true beat." },
+  { site: "clockmaker", from: 1920, name: "Precision watchmaker's bench", shell: "clockmaker", look: "chronometer",
+    description: "A lit horologist's bench with jewelled escapements, hairspring tweezers and a beat-rate regulator." },
+
+  { site: "joinery", from: -1500, name: "Timber-framer and joiner's bench", shell: "joinery", look: "joiner",
+    description: "A heavy workbench with frame saw, jack plane and mortise chisels for truing boards and fitting flush timber joints." },
+  { site: "shipyard", from: -2500, name: "Shipwright's adze and caulking bench", shell: "joinery", look: "shipwright",
+    description: "Curved hull strakes shaped with the adze and caulked watertight with spun oakum and hot pine pitch." },
+  { site: "mason", from: -2000, name: "Stonemason's banker and chisel bench", shell: "joinery", look: "mason",
+    description: "A heavy banker block for pitching, boasting and squaring dressed ashlar stone to the plumb rule." },
+
+  { site: "turbine", from: 1882, name: "Steam dynamo switchboard", shell: "turbine", look: "dynamo",
+    description: "A marble switchboard with brass rheostat, steam throttle wheel and synchronizing glow lamps feeding the town's first electric mains." },
+  { site: "turbine", from: 1930, name: "Turbine hall control desk", shell: "turbine", look: "panel",
+    description: "Analog steam pressure, frequency and voltage dials beside a rotating synchroscope. Match the grid cycle and close the breaker in phase." },
+  { site: "turbine", from: 1985, name: "SCADA grid dispatch console", shell: "turbine", look: "scada",
+    description: "A digital load-dispatch console balancing steam governor, excitation and grid frequency across the regional transmission tie." },
+
+  { site: "refinery", from: 1915, name: "Thermal cracking still manifold", shell: "refinery", look: "manifold",
+    description: "A bank of iron gate valves, furnace dampers and condenser gauges drawing naphtha, kerosene and fuel oil from crude." },
+  { site: "refinery", from: 1948, name: "Catalytic cracker mimic panel", shell: "refinery", look: "mimic",
+    description: "A panoramic process-flow board tracking fractionator tray temperatures, reflux ratio, tower pressure and overhead gas flare relief." },
+  { site: "refinery", from: 1985, name: "DCS refinery process console", shell: "refinery", look: "dcs",
+    description: "A distributed control console regulating column heat, feed rate, reflux and pressure relief across the distillation train." },
+
+  { site: "retort", from: 1812, name: "Coal-gas retort bench", shell: "kiln", look: "retort",
+    description: "Horizontal fireclay retorts distilling illuminating gas from coal. Rake incandescent coke, shovel fresh coal, clamp the lid and balance the hydraulic main." },
+  { site: "kiln", from: 1885, name: "Rotary cement kiln console", shell: "kiln", look: "kiln",
+    description: "A long inclined steel kiln firing crushed limestone and clay at 1450°C into Portland clinker. Balance burner fuel, kiln rotation and feed." },
 
   { site: "adding", from: 1700, name: "Ledger and pen", shell: "adding", look: "book",
     description: "A ruled ledger on a sloping desk. Columns are cast up in the head and on a scrap of paper, and checked twice." },
@@ -112,6 +274,10 @@ export const computerModels: readonly ComputerModel[] = [
   { site: "switchboard", from: 1878, name: "Telephone switchboard", shell: "switchboard", look: "cord",
     description: "A board of jacks, one for each line. A lamp or a shutter shows who is calling, and the operator joins two lines with a cord." },
 
+  { site: "press", from: 1050, where: [CN, JP, KR], name: "Woodblock and type table", shell: "composing", look: "case",
+    description: "Carved printing blocks and movable type trays inked with pine-soot ink and rubbed onto mulberry paper with a baren pad." },
+  { site: "press", from: 1450, name: "Wooden screw printing press", shell: "composing", look: "case",
+    description: "Cases of cast metal type, a composing stick and a heavy oak screw press pulled by a wooden bar." },
   { site: "press", from: 1800, name: "Type case and hand press", shell: "composing", look: "case",
     description: "Cases of metal type, a composing stick to set it in, and an iron hand press. The type reads backwards and prints the right way round." },
   { site: "press", from: 1890, name: "Linotype", shell: "composing", look: "lino",
@@ -149,6 +315,14 @@ export const MACHINE_SITES: Record<string, readonly ComputerSite[]> = {
   "room-computer": ["home", "office"], "room-terminal": ["office"], "room-mainframe": ["mainframe", "office"],
   "room-typewriter": ["typewriter", "adding", "telegraph", "keypunch"], "room-ledger-desk": ["adding"], "room-power-loom": ["loom"],
   "room-telegraph": ["telegraph"], "room-switchboard": ["switchboard"], "room-type-case": ["press"],
+  "room-lathe": ["lathe"], "room-spinning-frame": ["spin"], "room-foundry": ["foundry"],
+  "room-turbine": ["turbine"], "room-switchgear": ["turbine"], "room-still": ["refinery"],
+  "room-retort": ["retort"], "room-kiln": ["kiln"],
+  "room-loom": ["loom"], "room-quern": ["mill"], "room-vat": ["dyevat"], "room-tan-pit": ["tanpit"], "room-boiler": ["boiler"],
+  "room-pottery-kiln": ["potterykiln"], "room-glass-kiln": ["glasskiln"], "room-lime-kiln": ["limekiln"],
+  "room-anvil": ["foundry"], "room-oil-press": ["oilpress"], "room-paper-vat": ["papermill"], "room-sugar-press": ["sugarpress"], "room-mine-hoist": ["minehoist"],
+  "room-bread-oven": ["bake"], "room-apothecary-bench": ["apothecary"], "room-clockmaker-bench": ["clockmaker"],
+  "room-carpentry-bench": ["joinery"], "room-shipyard-bench": ["shipyard"], "room-mason-bench": ["mason"],
 };
 
 export function computerModel(site: ComputerSite, at: { lon: number; lat: number; year: number }): ComputerModel {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Runtime } from "../../runtime/session";
 import {
@@ -17,12 +17,20 @@ import { beeps, GameScreen } from "./DevicePanel";
 import { games, type Pad } from "./games";
 import { JP, USSR, inRegion } from "../../content/interiors/regions";
 import { Adding, Composing, Keypunch, Loom, Switchboard, Telegraph, Typewriter } from "./machines";
+import { ApothecaryMachine, BakeMachine, BeamPressMachine, ClockmakerMachine, CraftKilnMachine, FoundryMachine, JoineryMachine, KilnMachine, LatheMachine, MillMachine, RefineryMachine, SpinMachine, TurbineMachine, VatMachine } from "./factory-machines";
 import "./devices.css";
 
 export type ComputerAudio = { sound(cue: Sound, key?: string): Promise<void> };
 /** The step of the day's work waiting at this screen, and what to do with the score. */
 export type Job = { job: string; stage: number; step: string; task: DeskTask; done: (right: number, of: number) => void };
-export type Shell = { model: ComputerModel; world: ComputerWorld; audio?: ComputerAudio | null; onClose: () => void; job?: Job };
+export type Shell = {
+  model: ComputerModel;
+  world: ComputerWorld;
+  audio?: ComputerAudio | null;
+  onClose: () => void;
+  job?: Job;
+  onOutcome?: (ok: boolean, label: string) => void;
+};
 
 /** Keys go to the computer while it is open, not to the game behind it. `on` says whether it used the key. */
 export function useKeys(on: (e: KeyboardEvent) => boolean) {
@@ -459,20 +467,44 @@ export function ComputerPanel({ runtime, model, audio, onClose }: { runtime: Run
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runtime, model]);
   const [, refresh] = useState(0);
+  const [feedback, setFeedback] = useState<{ who?: string; text: string; ok: boolean; payoff: string }>();
   const waiting = runtime.engine.deskJob();
   const fits = waiting && (waiting.site === model.site || (waiting.site === "office" && model.site === "mainframe"));
   const job: Job | undefined = waiting && fits ? { ...waiting, done: (right, of) => { runtime.command({ type: "deskwork", right, of }); refresh((n) => n + 1); } } : undefined;
-  const shell = { model, world, audio, onClose, job };
+  const onOutcome = useCallback((ok: boolean, label: string) => {
+    // Defer out of child setState updaters so App never updates mid-render.
+    queueMicrotask(() => {
+      runtime.command({ type: "craftwork", site: model.site, ok, label });
+      const fb = runtime.engine.craftFeedback;
+      if (fb) setFeedback({ ...fb });
+      refresh((n) => n + 1);
+    });
+  }, [runtime, model.site]);
+  const shell = { model, world, audio, onClose, job, onOutcome };
   return createPortal(
     <div className="device-backdrop" role="dialog" aria-modal="true" data-modal="true" aria-label={model.name} onClick={onClose}>
       <div className={`computer computer-${model.shell} is-${model.look}`} onClick={(e) => e.stopPropagation()}>
         {model.shell === "console" ? <Console {...shell} /> : model.shell === "desk" ? <Desk {...shell} />
           : model.shell === "typewriter" ? <Typewriter {...shell} /> : model.shell === "adding" ? <Adding {...shell} /> : model.shell === "telegraph" ? <Telegraph {...shell} />
           : model.shell === "switchboard" ? <Switchboard {...shell} /> : model.shell === "composing" ? <Composing {...shell} />
-          : model.shell === "keypunch" ? <Keypunch {...shell} /> : model.shell === "loom" ? <Loom {...shell} /> : <TextShell {...shell} />}
+          : model.shell === "keypunch" ? <Keypunch {...shell} /> : model.shell === "loom" ? <Loom {...shell} />
+          : model.shell === "lathe" ? <LatheMachine {...shell} /> : model.shell === "spin" ? <SpinMachine {...shell} />
+          : model.shell === "foundry" ? <FoundryMachine {...shell} /> : model.shell === "turbine" ? <TurbineMachine {...shell} />
+          : model.shell === "refinery" ? <RefineryMachine {...shell} /> : model.shell === "kiln" ? <KilnMachine {...shell} />
+          : model.shell === "mill" ? <MillMachine {...shell} /> : model.shell === "craftkiln" ? <CraftKilnMachine {...shell} />
+          : model.shell === "vat" ? <VatMachine {...shell} /> : model.shell === "beampress" ? <BeamPressMachine {...shell} />
+          : model.shell === "bake" ? <BakeMachine {...shell} /> : model.shell === "apothecary" ? <ApothecaryMachine {...shell} />
+          : model.shell === "clockmaker" ? <ClockmakerMachine {...shell} /> : model.shell === "joinery" ? <JoineryMachine {...shell} />
+          : <TextShell {...shell} />}
+        {feedback && (
+          <div className="fm-feedback" data-ok={feedback.ok ? "yes" : "no"} role="status">
+            <b>{feedback.ok ? "★" : "✕"} {feedback.payoff}</b>
+            {feedback.who && <span>{feedback.who}: “{feedback.text}”</span>}
+          </div>
+        )}
         <p className="computer-name">
           <span>{model.name} · {world.year}</span>
-          <button onClick={onClose}>{["console", "tty", "basic", "dos", "desk"].includes(model.shell) || model.look === "electric" || model.look === "calc" ? "Switch off" : "Get up"}</button>
+          <button onClick={onClose}>{["console", "tty", "basic", "dos", "desk", "turbine", "refinery"].includes(model.shell) || model.look === "electric" || model.look === "calc" || model.look === "cnc" || model.look === "arc" ? "Step away" : "Get up"}</button>
         </p>
       </div>
     </div>,
