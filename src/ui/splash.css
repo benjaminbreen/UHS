@@ -21,7 +21,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: var(--splash-bg);
+  background: linear-gradient(180deg, #0f1526 0%, #141b2f 48%, #18233c 100%);
   border: 1px solid #c9a865;
   outline: 1px solid #c9a86540;
   outline-offset: 3px;
@@ -45,9 +45,9 @@
 }
 .splash-frame::after {
   background:
-    linear-gradient(var(--splash-bg), var(--splash-bg)) 6px 6px / 4px 4px
+    linear-gradient(#0f1526, #0f1526) 6px 6px / 4px 4px
       no-repeat,
-    linear-gradient(var(--splash-bg), var(--splash-bg)) calc(100% - 6px) 6px /
+    linear-gradient(#0f1526, #0f1526) calc(100% - 6px) 6px /
       4px 4px no-repeat,
     linear-gradient(var(--splash-bg), var(--splash-bg)) 6px calc(100% - 6px) /
       4px 4px no-repeat,
@@ -135,11 +135,7 @@
   line-height: 1.4;
 }
 .splash form {
-  /* Grows with the start line and stops: "Bismarck Archipelago, Indonesian and
-     Melanesian Islands" does not fit the width a one-word place needs. */
-  width: fit-content;
-  min-width: min(100%, 760px);
-  max-width: min(100%, 1140px);
+  width: min(100%, 760px);
   margin: 0 auto;
 }
 .splash-eyebrow {
@@ -154,19 +150,31 @@
   position: relative;
   display: flex;
   align-items: center;
+  gap: 14px;
   border: 2px solid var(--splash-gold);
   outline: 1px solid #d9b47770;
   outline-offset: -7px;
   background: #1c2a38;
-  min-height: clamp(56px, 9vh, 84px);
-  padding: 0 18px 0 30px;
+  min-height: clamp(64px, 8.8vh, 82px);
+  padding: 11px 14px 11px 12px;
   box-shadow: 0 0 0 1px #0b111f;
+  transition:
+    border-color 0.16s ease,
+    outline-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+.splash-input:focus-within {
+  border-color: #f3d48c;
+  outline-color: #f3d48c88;
+  box-shadow:
+    0 0 0 1px #0b111f,
+    0 0 22px #d9b4772e;
 }
 .splash-cursor {
   width: 18px;
   height: 18px;
   flex-shrink: 0;
-  margin-right: 16px;
+  margin: 0 4px 0 8px;
 }
 .splash-input input {
   flex: 1;
@@ -175,16 +183,19 @@
   background: none;
   color: var(--splash-cream);
   font:
-    clamp(17px, 2.6vh, 23px) "Baskervville",
+    clamp(17px, 2.5vh, 22px) "Baskervville",
     Georgia,
     serif;
-  padding: 12px 0;
+  padding: 2px 0;
+}
+.splash .splash-input input:focus-visible {
+  outline: none;
 }
 .splash-input input[data-length="long"] {
-  font-size: clamp(15px, 2.2vh, 20px);
+  font-size: clamp(15px, 2.1vh, 19px);
 }
 .splash-input input[data-length="longest"] {
-  font-size: clamp(13px, 1.9vh, 17px);
+  font-size: clamp(13px, 1.8vh, 16.5px);
 }
 .splash-input input::placeholder {
   color: #9aa6ba;
@@ -193,30 +204,76 @@
   background: none;
   border: 0;
   color: var(--splash-gold);
-  width: 48px;
-  height: 48px;
+  width: 40px;
+  height: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
+  transition: color 0.14s ease, opacity 0.14s ease;
+}
+.splash-input button:hover:not(:disabled) {
+  color: #f5d896;
+  background-color: transparent;
 }
 .splash-input button svg {
-  width: 22px;
-  height: 22px;
-  stroke-width: 3;
-  fill: var(--splash-gold);
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.9;
+  fill: none;
+  color: inherit;
+}
+.splash-input button.splash-clear-btn {
+  width: 30px;
+  height: 30px;
+  color: #8c9cb8;
+  opacity: 0;
+}
+.splash-input button.splash-clear-btn svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.8;
+}
+.splash-input:hover button.splash-clear-btn,
+.splash-input:focus-within button.splash-clear-btn,
+.splash-input button.splash-clear-btn:focus-visible {
+  opacity: 0.72;
+}
+.splash-input button.splash-clear-btn:hover:not(:disabled) {
+  opacity: 1;
+  color: #f6eedb;
 }
 .splash-input button.splash-link-btn {
-  width: 38px;
+  position: relative;
+  width: 36px;
   color: #c9b584;
 }
 .splash-input button.splash-link-btn:hover:not(:disabled) {
-  color: var(--splash-gold);
+  color: #f5d896;
 }
 .splash-input button.splash-link-btn svg {
   width: 18px;
   height: 18px;
-  stroke-width: 2;
+  stroke-width: 1.9;
   fill: none;
+}
+.splash-copied-toast {
+  position: absolute;
+  bottom: calc(100% + 26px);
+  left: 50%;
+  transform: translateX(-50%) translateY(3px);
+  color: #e9c785;
+  font: 10px var(--splash-pixel);
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+.splash-copied-toast.is-visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
 }
 .splash-actions {
   display: flex;
@@ -618,17 +675,17 @@
   height: auto;
   image-rendering: pixelated;
 }
-/* Tint the art toward the page blue so every banner sits in the same night. */
+/* Softly veil the upper silhouette into the night sky without leaving a top seam. */
 .splash-banner-art::after {
   content: "";
   position: absolute;
   inset: 0;
   background: linear-gradient(
     180deg,
-    #141b2fcc 0%,
-    #141b2f90 25%,
-    #141b2f40 60%,
-    #141b2f20 100%
+    #16203700 0%,
+    #16203758 26%,
+    #141b2f20 62%,
+    #141b2f00 100%
   );
   pointer-events: none;
 }
@@ -647,7 +704,7 @@
   padding: 8px 0 6px;
   background: var(--splash-bg);
   font: 12px var(--splash-pixel);
-  color: #7f8fab;
+  color: #95a5bf;
   letter-spacing: 3px;
   text-transform: uppercase;
 }
@@ -664,7 +721,7 @@
   gap: 6px;
   background: none;
   border: 0;
-  color: #8a9ab5;
+  color: #a2b2cc;
   font: inherit;
   letter-spacing: inherit;
   text-transform: inherit;
@@ -674,7 +731,7 @@
   color: #e9c785;
 }
 .splash-footer nav span {
-  color: #5c6a86;
+  color: #677796;
 }
 .about-chevron {
   color: inherit;
@@ -739,10 +796,10 @@
   font-size: 0.78rem;
 }
 @media (prefers-reduced-motion: reduce) {
-  .about-chevron {
-    transition: none;
-  }
-  .splash-more-panel {
+  .about-chevron,
+  .splash-more-panel,
+  .splash-input,
+  .splash-copied-toast {
     transition: none;
   }
 }
@@ -758,8 +815,19 @@
     padding: 7px 14px;
   }
   .splash-input {
-    min-height: 76px;
-    padding: 0 8px 0 16px;
+    min-height: 70px;
+    padding: 9px 10px;
+    gap: 8px;
+  }
+  .splash-input button {
+    width: 32px;
+    height: 36px;
+  }
+  .splash-input button.splash-link-btn {
+    width: 30px;
+  }
+  .splash-input:not(:focus-within) button.splash-clear-btn {
+    display: none;
   }
   .splash-input input {
     font-size: 18px;
@@ -767,7 +835,7 @@
   .splash-cursor {
     width: 16px;
     height: 16px;
-    margin-right: 10px;
+    margin: 0 2px 0 6px;
   }
   .splash-actions {
     gap: 14px;
@@ -800,11 +868,13 @@
 }
 .splash-person {
   flex: none;
-  align-self: stretch;
-  width: 62px;
-  margin: 9px 18px 9px -21px;
-  border-right: 1px solid #d9b47770;
-  background: #172332;
+  align-self: center;
+  width: 56px;
+  height: 56px;
+  margin: 0;
+  border: 1px solid #d9b47768;
+  background: radial-gradient(circle at 50% 42%, #29394f 0%, #152131 84%);
+  box-shadow: inset 0 0 8px #090e1a80;
   overflow: hidden;
 }
 .splash-person .arrival-portrait {
@@ -818,13 +888,14 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  padding: 10px 0;
+  gap: 2px;
+  padding: 0;
 }
 .splash-input-text input {
   padding: 2px 0;
 }
 .splash-person-line {
-  color: #9aa6ba;
+  color: #adbcd2;
   font: 10px var(--splash-pixel);
   letter-spacing: 2px;
   text-transform: uppercase;
@@ -844,6 +915,12 @@
 }
 /* A start line longer than a phone is wide ends in an ellipsis, not mid-word. */
 .splash-input input { text-overflow: ellipsis; }
+@media (max-width: 760px) {
+  .splash-person {
+    width: 48px;
+    height: 48px;
+  }
+}
 @media (max-width: 520px) {
   .splash-input input { font-size: 17px; }
   .splash-random-mode label { font-size: 11px; letter-spacing: 1px; color: #a9b6cc; }

@@ -96,6 +96,7 @@ export function Splash({
   const controller = useRef<AbortController | null>(null);
   const dialog = useRef<HTMLElement>(null);
   const bannerImg = useRef<HTMLImageElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => () => controller.current?.abort(), []);
   useEffect(() => {
     if (!panel) return;
@@ -196,6 +197,14 @@ export function Splash({
       `${next.setting.role} in ${placeLabel(next.setting)}, ${formatHistoricalYear(next.setting.year)}`,
     );
     setError("");
+  };
+  const clearPrompt = () => {
+    randomizeCall.current++;
+    cancelWarm();
+    setSelected(undefined);
+    setPrompt("");
+    setError("");
+    inputRef.current?.focus();
   };
   const randomize = async (mode = startMode) => {
     // Draw synchronously once loaded so a click lands before the next read;
@@ -393,37 +402,45 @@ export function Splash({
                 </svg>
               )}
               <div className="splash-input-text">
-              <input
-                id="opening-prompt"
-                value={prompt}
-                disabled={!!busy}
-                maxLength={2000}
-                // Gives the field an intrinsic width, so the box around it
-                // grows to the start line instead of scrolling it.
-                size={Math.min(92, Math.max(30, prompt.length + 1))}
-                // Past the width the box can reach, the type gives way
-                // instead: a clipped year reads as a bug.
-                data-length={
-                  prompt.length > 74
-                    ? "longest"
-                    : prompt.length > 56
-                      ? "long"
-                      : "short"
-                }
-                onChange={(e) => {
-                  randomizeCall.current++;
-                  cancelWarm();
-                  setSelected(undefined);
-                  setPrompt(e.target.value);
-                }}
-                placeholder={hint}
-              />
+                <input
+                  ref={inputRef}
+                  id="opening-prompt"
+                  value={prompt}
+                  disabled={!!busy}
+                  maxLength={2000}
+                  data-length={
+                    prompt.length > 68
+                      ? "longest"
+                      : prompt.length > 50
+                        ? "long"
+                        : "short"
+                  }
+                  onChange={(e) => {
+                    randomizeCall.current++;
+                    cancelWarm();
+                    setSelected(undefined);
+                    setPrompt(e.target.value);
+                  }}
+                  placeholder={hint}
+                />
                 {(selected || person) && (
                   <span className="splash-person-line" aria-live="polite">
                     {person ? `${person.name}, ${person.age}` : "Meeting someone…"}
                   </span>
                 )}
               </div>
+              {prompt && (
+                <button
+                  type="button"
+                  className="splash-clear-btn"
+                  aria-label="Clear prompt"
+                  title="Clear and type your own start"
+                  disabled={!!busy}
+                  onClick={clearPrompt}
+                >
+                  <X aria-hidden="true" />
+                </button>
+              )}
               <button
                 type="button"
                 className="splash-link-btn"
@@ -432,15 +449,22 @@ export function Splash({
                 disabled={!!busy || (!selected && !prompt.trim())}
                 onClick={() => void copyStartLink()}
               >
-                {copied ? <Check /> : <Link2 />}
+                {copied ? <Check aria-hidden="true" /> : <Link2 aria-hidden="true" />}
+                <span
+                  className={copied ? "splash-copied-toast is-visible" : "splash-copied-toast"}
+                  aria-hidden="true"
+                >
+                  Copied
+                </span>
               </button>
               <button
                 type="button"
                 aria-label="Choose starting details"
+                title="Atlas & World Weaver"
                 disabled={!!busy}
                 onClick={() => setPanel("world")}
               >
-                <ChevronDown />
+                <ChevronDown aria-hidden="true" />
               </button>
             </div>
             <div className="splash-actions">
