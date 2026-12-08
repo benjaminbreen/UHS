@@ -26,8 +26,11 @@ The owner keeps this list.
 ## Recent milestones
 
 - December 7: industrial complexes, yards, multi-room workshops and interactive
-  craft/factory stations from 3500 BCE to the present. Fourteen modular 3/4
-  top-down industrial building families (`scripts/art/front_industrial.py`),
+  craft/factory stations from 3500 BCE to 2060. Twenty-four modular 3/4
+  top-down industrial plants across ten era-dated families (power stations,
+  refineries, steelworks, gasworks, cement works, railway freight depots,
+  grain elevators, daylight auto plants, portal-frame logistics hubs and
+  solar-roofed clean-room/data campuses in `scripts/art/front_industrial.py`),
   live smoke plumes and night floodlights, fenced industrial yards with
   gatehouses, stockpiles, parking and rail spurs (`scripts/art/props_b/industrial.py`,
   `paintIndustrial` in `src/world/v3/plan.ts`), localized industrial ambience and

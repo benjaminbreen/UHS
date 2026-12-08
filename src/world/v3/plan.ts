@@ -2007,7 +2007,7 @@ export function planSettlement(
             })
             .sort((a, b) => b.w * b.h - a.w * a.h);
           const main = sited[0];
-          const kindMatch = /^modern-ind-(power|refinery|steelworks|gasworks|cement)-/.exec(main?.sprite ?? "");
+          const kindMatch = /^modern-ind-(power|refinery|steelworks|gasworks|cement|freight|grain|auto|logistics|tech)-/.exec(main?.sprite ?? "");
           const plantKind = kindMatch ? kindMatch[1] : "works";
           const yardMat = year < 1920 ? "sett" : "concrete";
           const driveMat = year < 1920 ? "cobble" : "asphalt";
@@ -2214,12 +2214,13 @@ export function planSettlement(
                   for (let px = x - 1; px <= x + 2; px++)
                     if (interior(px, py) && !built(px, py) && !plan.tracks?.has(cellKey(px, py)))
                       plan.streetSurfaces!.set(cellKey(px, py), "asphalt");
+                const face = parked % 2 === 0 ? "n" : "s";
                 plan.objects.push({
                   id: `${site.id}-works-${index}-car-${parked++}`,
                   name: car.label,
                   description: car.about,
                   kind: "monument",
-                  sprite: `vehicle-${car.model}-${car.paint}-n`,
+                  sprite: `vehicle-${car.model}-${car.paint}-${face}`,
                   pos: pos({ x, y: yBase }),
                   inventory: {},
                   claim: "landscape",
@@ -2247,7 +2248,7 @@ export function planSettlement(
           }
 
           // Compact yard outbuilding (substation, corrugated tool shed, or Victorian boiler annex).
-          const shedVariant = plantKind === "power" ? 1 : (plantKind === "gasworks" || year < 1920) ? 2 : index % 2;
+          const shedVariant = (plantKind === "power" || plantKind === "tech") ? 1 : (plantKind === "gasworks" || plantKind === "freight" || year < 1920) ? 2 : index % 2;
           const shedName = shedVariant === 1 ? "Electrical substation" : shedVariant === 2 ? "Boiler annex" : "Maintenance shed";
           const shedCandidates: [number, number][] = [
             [rect.x + rect.w - 6, rect.y + 2],
@@ -2300,6 +2301,39 @@ export function planSettlement(
               { name: "Cast-iron gas mains", sprite: "study-propb-pipe-stack-0", w: 3, h: 2 },
               { name: "Coal sacks", sprite: "study-propb-coal-sacks-0", w: 2, h: 1 },
               { name: "Tar drum", sprite: "study-propb-steel-drum-1", w: 1, h: 1 },
+            );
+          } else if (plantKind === "freight") {
+            staging.push(
+              { name: "Crated railway freight", sprite: "study-propb-crate-stack-0", w: 2, h: 2 },
+              { name: "Crated goods", sprite: "study-propb-crate-stack-1", w: 2, h: 2 },
+              { name: "Coal sacks", sprite: "study-propb-coal-sacks-0", w: 2, h: 1 },
+              { name: "Iron rail pipes", sprite: "study-propb-pipe-stack-0", w: 3, h: 2 },
+            );
+          } else if (plantKind === "grain") {
+            staging.push(
+              { name: "Grain & chaff hopper mound", sprite: "study-propb-bulk-heap-2", w: 3, h: 2 },
+              { name: "Bagged grain pallets", sprite: "study-propb-crate-stack-2", w: 2, h: 2 },
+              { name: "Yard waste skip", sprite: "study-propb-industrial-dumpster-0", w: 3, h: 2 },
+            );
+          } else if (plantKind === "auto") {
+            staging.push(
+              ...(year >= 1960 ? [{ name: "Parts shipping container", sprite: `study-propb-shipping-container-${containerV}`, w: 3, h: 2 }] : []),
+              { name: "Stamped chassis steel", sprite: "study-propb-pipe-stack-1", w: 3, h: 2 },
+              { name: "Crated engine assemblies", sprite: "study-propb-crate-stack-1", w: 2, h: 2 },
+              { name: "Press-shop scrap skip", sprite: "study-propb-industrial-dumpster-1", w: 3, h: 2 },
+            );
+          } else if (plantKind === "logistics") {
+            staging.push(
+              { name: "Intermodal shipping container", sprite: `study-propb-shipping-container-${containerV}`, w: 3, h: 2 },
+              { name: "Intermodal shipping container", sprite: `study-propb-shipping-container-${(containerV + 1) % 3}`, w: 3, h: 2 },
+              { name: "Palletized freight", sprite: "study-propb-crate-stack-2", w: 2, h: 2 },
+              { name: "Dock compactor skip", sprite: "study-propb-industrial-dumpster-2", w: 3, h: 2 },
+            );
+          } else if (plantKind === "tech") {
+            staging.push(
+              { name: "Clean-room supply container", sprite: "study-propb-shipping-container-1", w: 3, h: 2 },
+              { name: "Chilled-water conduit stack", sprite: "study-propb-pipe-stack-2", w: 3, h: 2 },
+              { name: "Sealed equipment crates", sprite: "study-propb-crate-stack-0", w: 2, h: 2 },
             );
           } else {
             staging.push(

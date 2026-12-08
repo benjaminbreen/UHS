@@ -52,6 +52,10 @@ ROOF_SLATE = ramp(248, 0.040, lift=-0.11)
 ROOF_RUST = ramp(30, 0.090, lift=-0.14)
 YARD_ASPHALT = ramp(258, 0.016, lift=-0.11)
 YARD_CONC = ramp(78, 0.018, lift=-0.01)
+CLAD_BLUE = ramp(242, 0.068, lift=-0.06)
+SOLAR_BLUE = ramp(252, 0.095, lift=-0.20)
+GLASS_DARK = ramp(224, 0.048, lift=-0.18)
+ROOF_WHITE = ramp(86, 0.010, lift=0.05)
 
 
 def ground_shadow_rect(c, x, y, w, h, strength=0.64):
@@ -604,13 +608,14 @@ def cylinder(c, cx, foot_y, rx, h, r, rings=(), cap=True, seam_step=14, rust=0.2
                             c.p(sx, yy, RUST_STAIN[3 if sx < cx else 5] if rust > 0.35 else r[min(7, 4 + (sx > cx))])
 
     for ry in rings:
+        ry_px = top_y + round(ry * h) if isinstance(ry, float) and 0 < ry < 1 else int(ry)
         for x in range(cx - rx - 1, cx + rx + 2):
             nx = (x - cx) / max(1.0, rx + 1)
             if abs(nx) > 1:
                 continue
             dy = round(ey * math.sqrt(max(0.0, 1.0 - nx * nx)))
-            c.p(x, ry + dy, r[1 if nx < 0.2 else 4])
-            c.p(x, ry + dy + 1, r[6])
+            c.p(x, ry_px + dy, r[1 if nx < 0.2 else 4])
+            c.p(x, ry_px + dy + 1, r[6])
 
     if cap:
         for dy in range(-ey, ey + 1):
@@ -980,9 +985,24 @@ def roll_door(b, cx, base, w=32, h=46, open_frac=0.0, number=None, furnace=False
         c.rect(bx, base - 13, 3, 13, SAFETY_YELLOW[2]); c.rect(bx, base - 13, 1, 13, SAFETY_YELLOW[0])
         c.rect(bx, base - 10, 3, 2, IRON[5])
     if number is not None:
-        c.rect(cx - 6, y - 10, 12, 7, SAFETY_YELLOW[1])
-        c.rect(cx - 5, y - 9, 10, 5, IRON[4])
-        c.rect(cx - 1, y - 8, 2, 3, WHITE[0])
+        c.rect(cx - 6, y - 10, 12, 8, SAFETY_YELLOW[1])
+        c.rect(cx - 5, y - 9, 10, 6, IRON[5])
+        glyphs = {
+            1: ('.#.', '##.', '.#.', '.#.', '###'),
+            2: ('###', '..#', '###', '#..', '###'),
+            3: ('###', '..#', '###', '..#', '###'),
+            4: ('#.#', '#.#', '###', '..#', '..#'),
+            5: ('###', '#..', '###', '..#', '###'),
+            6: ('###', '#..', '###', '#.#', '###'),
+            7: ('###', '..#', '..#', '.#.', '.#.'),
+            8: ('###', '#.#', '###', '#.#', '###'),
+            9: ('###', '#.#', '###', '..#', '###'),
+        }
+        g = glyphs.get(int(number) % 10, glyphs[1])
+        for gy, row in enumerate(g):
+            for gx, ch in enumerate(row):
+                if ch == '#':
+                    c.p(cx - 1 + gx, y - 8 + gy, WHITE[0])
     if not furnace:
         b.door_x = cx
         b.door_size = (w, h)
@@ -1369,6 +1389,119 @@ def industrial_animations():
         out[f'animation-hv-arc-{f}'] = im
 
     return out
+
+
+def rail_boxcar(c, x, rail_y, w=54, r=OXBLOOD, seed=0):
+    ground_shadow_rect(c, x + 2, rail_y + 4, w + 2, 7, 0.52)
+    for wx in (x + 7, x + 14, x + w - 16, x + w - 9):
+        c.rect(wx, rail_y + 3, 4, 4, IRON[6]); c.rect(wx + 1, rail_y + 4, 2, 2, IRON[3])
+    c.rect(x + 1, rail_y + 1, w - 2, 3, IRON[5])
+    body_h = 22
+    top_y = rail_y - body_h + 1
+    c.rect(x, top_y, w, body_h, r[3])
+    c.rect(x, top_y, 2, body_h, r[1]); c.rect(x + w - 2, top_y, 2, body_h, r[5])
+    c.rect(x, top_y + body_h - 2, w, 2, r[6])
+    for sx in range(x + 4, x + w - 3, 5):
+        c.rect(sx, top_y + 2, 1, body_h - 4, r[4])
+    # Sliding central freight door
+    dx, dw = x + w // 2 - 7, 14
+    c.rect(dx - 1, top_y + 1, dw + 2, 2, IRON[4])
+    c.rect(dx, top_y + 3, dw, body_h - 5, r[2])
+    c.rect(dx, top_y + 3, 1, body_h - 5, r[0])
+    c.rect(dx + dw - 1, top_y + 3, 1, body_h - 5, r[5])
+    c.rect(dx + 2, top_y + 7, dw - 4, 1, r[4]); c.rect(dx + 2, top_y + 13, dw - 4, 1, r[4])
+    # Top-down arched freight roof with catwalk board
+    roof_h = 9
+    c.rect(x - 1, top_y - roof_h, w + 2, roof_h, STEEL_SHEET[3])
+    c.rect(x - 1, top_y - roof_h, w + 2, 2, STEEL_SHEET[1])
+    c.rect(x - 1, top_y - 1, w + 2, 1, STEEL_SHEET[5])
+    c.rect(x + 2, top_y - roof_h // 2 - 1, w - 4, 3, OAK[3])
+    c.rect(x + 2, top_y - roof_h // 2 - 1, w - 4, 1, OAK[1])
+
+
+def solar_array(c, x0, y0, x1, y1, rows=3):
+    W, H = x1 - x0, y1 - y0
+    if W < 24 or H < 14:
+        return
+    gap = 4
+    rh = max(7, (H - (rows - 1) * gap) // rows)
+    for ri in range(rows):
+        ry = y0 + ri * (rh + gap)
+        if ry + rh > y1 + 1:
+            break
+        op.cast(c, x0 + 2, ry + rh, W, 3, 0.56)
+        c.rect(x0, ry, W, rh, SOLAR_BLUE[3])
+        c.rect(x0, ry, W, 1, ALU[1])
+        c.rect(x0, ry + 1, W, 2, SOLAR_BLUE[1])
+        c.rect(x0, ry + rh - 1, W, 1, SOLAR_BLUE[6])
+        c.rect(x0, ry, 1, rh, ALU[2]); c.rect(x1 - 1, ry, 1, rh, IRON[5])
+        # Horizontal cell string divider
+        if rh >= 8:
+            c.rect(x0 + 1, ry + rh // 2, W - 2, 1, SOLAR_BLUE[5])
+        # Individual panel dividers with bright aluminum rack seams
+        for px in range(x0 + 12, x1 - 4, 12):
+            c.rect(px, ry, 1, rh, ALU[2])
+            c.rect(px + 1, ry + 1, 2, rh - 2, SOLAR_BLUE[2])
+
+
+def water_tower_tank(c, cx, foot_y, rx=18, h=26, legs_h=24, body_r=OAK):
+    # Cross-braced steel trestle legs resting on the roof deck
+    for side in (-1, 1):
+        lx0 = cx + side * (rx - 4)
+        lx1 = cx + side * (rx + 1)
+        for dy in range(legs_h):
+            t = dy / max(1, legs_h - 1)
+            lx = round(lx0 + (lx1 - lx0) * t)
+            c.rect(lx - 1, foot_y - legs_h + dy, 2, 1, IRON[4 if side > 0 else 2])
+    c.rect(cx - 1, foot_y - legs_h, 2, legs_h, IRON[3])
+    for dy in range(legs_h):
+        t = dy / max(1, legs_h - 1)
+        span = round((rx - 3) * (1 - 2 * t))
+        c.p(cx + span, foot_y - legs_h + dy, IRON[4])
+        c.p(cx - span, foot_y - legs_h + dy, IRON[4])
+    # Timber/iron stave tank + conical cap
+    tank_foot = foot_y - legs_h + 2
+    cylinder(c, cx, tank_foot, rx, h, body_r, rings=(0.22, 0.52, 0.80), cap=False, seam_step=5, rust=0.18, seed=cx)
+    # Conical roof over the tank
+    cone_h = 13
+    for dy in range(cone_h):
+        t = dy / max(1, cone_h - 1)
+        hw = max(1, round((rx + 2) * t))
+        yy = tank_foot - h - cone_h + dy
+        for dx in range(-hw, hw + 1):
+            nx = dx / max(1.0, hw)
+            st = 1 if nx < -0.35 else 2 if nx < 0.1 else 3 if nx < 0.55 else 5
+            c.p(cx + dx, yy, ROOF_SLATE[st])
+    c.rect(cx - 1, tank_foot - h - cone_h - 4, 2, 4, ALU[2])
+
+
+def curtain_wall(b, x, y, w, h, cols=4, rows=2, glass=GLASS_DARK, frame=ALU, lit_prob=0.65, seed=0):
+    c = b.c
+    c.rect(x - 1, y - 1, w + 2, h + 2, IRON[5])
+    c.rect(x, y, w, h, glass[3])
+    cw = max(6, w // max(1, cols))
+    rh = max(6, h // max(1, rows))
+    for r in range(rows):
+        ry = y + r * rh
+        r_h = (y + h - ry) if r == rows - 1 else rh
+        for col in range(cols):
+            cx0 = x + col * cw
+            c_w = (x + w - cx0) if col == cols - 1 else cw
+            # Crisp diagonal sky reflection band
+            for yy in range(ry + 1, ry + r_h - 1):
+                for xx in range(cx0 + 1, cx0 + c_w - 1):
+                    d = (xx - cx0) + (yy - ry)
+                    st = 1 if (d % 15 in (3, 4)) else 2 if (yy - ry) < r_h // 2 else 3 if (yy - ry) < r_h - 3 else 4
+                    c.p(xx, yy, glass[st])
+            if h2(col, r, seed + 19) < lit_prob:
+                b.panes.append((cx0 + 2, ry + 2, max(2, c_w - 3), max(2, r_h - 3), 'cool' if glass is GLASS_DARK else 'warm', True))
+    for col in range(1, cols):
+        mx = x + col * cw
+        c.rect(mx, y, 2, h, frame[2]); c.rect(mx + 1, y, 1, h, frame[4])
+    for r in range(1, rows):
+        my = y + r * rh
+        c.rect(x, my, w, 2, frame[3]); c.rect(x, my, w, 1, frame[1])
+    c.rect(x, y, w, 1, frame[0]); c.rect(x, y + h - 1, w, 1, IRON[6])
 
 
 def apply_industrial_finish(b, deep_edge=True):

@@ -1,7 +1,8 @@
 """Monumental 3/4 top-down industrial complexes for modern eras.
 
-Composes 14 distinct Small, Medium, and Large industrial plants across 5 families
-(Thermal Power, Oil & Gas Refinery, Integrated Steelworks, Town Gasworks, Cement Works)
+Composes 24 distinct Small, Medium, and Large industrial plants across 10 families
+(Thermal Power, Oil & Gas Refinery, Integrated Steelworks, Town Gasworks, Cement Works,
+Railway Freight Depot, Grain Elevator, Daylight Auto Plant, Logistics Hub, Solar Tech Campus)
 from the modular parts library in `art.front_industrial_parts`.
 """
 import math
@@ -10,17 +11,18 @@ from art import front_materials as fm
 from art.front_materials import C
 from art import front_openings as op
 from art.front_modern import (
-    Block, CONCRETE, BRICK, BUFF, LIMESTONE, WHITE, INK, OXBLOOD, cast_right,
+    Block, CONCRETE, ALU, DOVE, BRICK, BUFF, LIMESTONE, WHITE, INK, OXBLOOD, cast_right, unit,
 )
 from art.front_industrial_parts import (
     OAK, BRICK_SOOT, IRON, IRON_WARM, IRON_BLUE,
     STEEL_SHEET, STEEL_DARK, RUST_STAIN, CONC_RAW, CONC_DUST, COOL_CONC,
     TANK_SILVER, TANK_WHITE, TANK_SAND,
     GASHOLDER_RED, GASHOLDER_SLATE, GASHOLDER_TEAL,
-    SAFETY_RED, PIPE_BLUE, PIPE_OCHRE, TURQ_GLASS, FURNACE,
-    ROOF_TAR, ROOF_SLATE, ROOF_RUST, YARD_CONC,
+    SAFETY_RED, SAFETY_YELLOW, PIPE_BLUE, PIPE_OCHRE, TURQ_GLASS, FURNACE,
+    ROOF_TAR, ROOF_SLATE, ROOF_RUST, ROOF_WHITE, YARD_CONC, YARD_ASPHALT,
+    CLAD_BLUE, SOLAR_BLUE, GLASS_DARK,
     ground_shadow_rect, ground_shadow_ellipse, industrial_yard_pad,
-    rail_crossing, rail_ore_car,
+    rail_crossing, rail_ore_car, rail_boxcar,
     board_concrete, corrugated_sheet, soot_brick,
     flat_industrial_deck, pitched_industrial_roof,
     truss_h, truss_v, pipe_h, pipe_v, pipe_rack, stair_flight, catwalk, curved_catwalk,
@@ -28,6 +30,7 @@ from art.front_industrial_parts import (
     rotary_kiln, switchyard_bay, roll_door, industrial_lamp,
     arched_cathedral_window, conveyor_bridge,
     gasholder_assembly, blast_furnace_tower, cyclone_preheater,
+    solar_array, water_tower_tank, curtain_wall,
     apply_industrial_finish,
 )
 
@@ -667,6 +670,579 @@ def paint_cement_works(size='large', style='postwar', seed=505):
     return b
 
 
+# ------------------------------------------------------------------ 6. Railway Goods Shed & Brick Freight Warehouses
+
+def _sliding_freight_door(b, cx, base, w=34, h=44, open_frac=0.35):
+    c = b.c
+    x, y = cx - w // 2, base - h
+    # Stone relieving arch & dressed quoins
+    c.rect(x - 4, y - 4, w + 8, h + 4, LIMESTONE[3])
+    c.rect(x - 4, y - 4, w + 8, 2, LIMESTONE[1])
+    c.rect(x - 1, y - 1, w + 2, h + 1, INK[6])
+    # Dark interior bay with stacked sacks/crates
+    c.rect(x, y, w, h, IRON[6])
+    c.rect(x + 3, base - 11, 11, 11, OAK[4]); c.rect(x + 3, base - 11, 11, 1, OAK[2])
+    c.rect(x + 15, base - 8, 10, 8, BUFF[3])
+    # Iron overhead sliding track & half-drawn timber door
+    c.rect(x - 4, y - 1, w + 12, 3, IRON[4]); c.rect(x - 4, y - 1, w + 12, 1, IRON[2])
+    door_w = round(w * (1.0 - open_frac))
+    dx = x + w - door_w
+    c.rect(dx, y + 2, door_w, h - 2, OAK[3])
+    c.rect(dx, y + 2, 2, h - 2, OAK[1]); c.rect(dx + door_w - 1, y + 2, 1, h - 2, OAK[5])
+    for px in range(dx + 4, dx + door_w - 1, 4):
+        c.rect(px, y + 2, 1, h - 2, OAK[4])
+    c.rect(dx, y + h // 2 - 1, door_w, 2, IRON[4])
+    if open_frac > 0.15:
+        b.panes.append((x + 2, y + 4, max(4, dx - x - 3), h - 10, 'warm', True))
+
+
+def paint_freight_depot(size='medium', style='victorian', seed=606):
+    if size == 'small':
+        b = IndustrialPlant(f'modern-ind-freight-small-{style}', 15, 10, 260, seed=seed)
+        c, W, base = b.c, b.c.w, b.base
+        industrial_yard_pad(c, 10, base - 76, W - 10, base, r=YARD_CONC, rail_y=base - 15, seed=seed)
+        hall_foot = base - 24
+        hx0, hx1 = 22, W - 22
+        hw, hh = hx1 - hx0, 84
+        hy = hall_foot - hh
+        ground_shadow_rect(c, hx0 + 6, hall_foot, hw + 6, 10, 0.56)
+        pitched_industrial_roof(b, hx0, hx1, hy, slope_h=56, roof_r=ROOF_SLATE, style='slate',
+                                monitor=True, furnace=False, skylights=0, vents=2, seed=seed + 2)
+        soot_brick(c, hx0, hy, hw, hh, BRICK, soot_top=0.26, seed=seed + 3)
+        # Raised stone freight platform & timber rubbing bumper
+        c.rect(hx0 - 4, hall_foot - 5, hw + 8, 7, LIMESTONE[2])
+        c.rect(hx0 - 4, hall_foot - 5, hw + 8, 2, LIMESTONE[0])
+        c.rect(hx0 - 4, hall_foot + 1, hw + 8, 2, OAK[4])
+        # Brick pilasters dividing 3 loading bays
+        for px in (hx0 + 4, hx0 + 74, hx1 - 78, hx1 - 10):
+            c.rect(px, hy + 4, 6, hh - 9, BRICK_SOOT[3]); c.rect(px, hy + 4, 2, hh - 9, BRICK[1])
+        # Projecting corrugated iron loading canopy over the freight doors
+        can_y = hall_foot - 49
+        op.cast(c, hx0 + 10, can_y + 10, hw - 20, 6, 0.55)
+        for dy in range(10):
+            c.rect(hx0 + 8, can_y + dy, hw - 16, 1, ROOF_SLATE[1 if dy < 2 else 2 if dy < 6 else 4])
+        for rx in range(hx0 + 14, hx1 - 12, 8):
+            c.rect(rx, can_y + 1, 1, 8, ROOF_SLATE[5])
+        # Freight bays + central monumental entrance
+        _sliding_freight_door(b, hx0 + 42, hall_foot - 4, w=32, h=40, open_frac=0.45)
+        _sliding_freight_door(b, hx1 - 42, hall_foot - 4, w=32, h=40, open_frac=0.25)
+        _monumental_door(b, W // 2, hall_foot - 4, w=32, h=42, frame_r=LIMESTONE, door_r=OAK)
+        # Upper clerestory sack-loft windows & projecting iron jib-crane hoist
+        for wx in (hx0 + 28, W // 2 - 14, hx1 - 56):
+            arched_cathedral_window(b, wx, hy + 5, 28, 18, frame=IRON, trim=LIMESTONE,
+                                    mullions=3, transoms=1, arch=True, seed=seed + wx)
+        # Jib crane arm & hanging chain on right loft
+        jx = hx1 - 34
+        c.rect(jx, hy + 12, 22, 3, IRON[4]); c.rect(jx, hy + 12, 22, 1, IRON[1])
+        for k in range(12):
+            c.p(jx + k, hy + 24 - k, IRON[4])
+        c.rect(jx + 19, hy + 15, 2, 16, IRON[5]); c.rect(jx + 18, hy + 30, 4, 4, IRON[3])
+        rail_crossing(c, W // 2, base - 15, w=48)
+        rail_ore_car(c, 18, base - 14, w=42, cargo='coal', seed=seed + 9)
+        apply_industrial_finish(b)
+        return b
+
+    b = IndustrialPlant(f'modern-ind-freight-medium-{style}', 21, 12, 314, seed=seed)
+    c, W, base = b.c, b.c.w, b.base
+    industrial_yard_pad(c, 10, base - 94, W - 10, base, r=YARD_CONC, rail_y=base - 17, seed=seed)
+    hall_foot = base - 25
+    hx0, hx1 = 20, W - 20
+    hw, hh = hx1 - hx0, 114
+    hy = hall_foot - hh
+    ground_shadow_rect(c, hx0 + 8, hall_foot, hw + 6, 11, 0.56)
+    pitched_industrial_roof(b, hx0, hx1, hy, slope_h=62, roof_r=ROOF_SLATE, style='slate',
+                            monitor=False, furnace=False, skylights=0, vents=3, seed=seed + 4)
+    soot_brick(c, hx0, hy, hw, hh, BRICK, soot_top=0.24, seed=seed + 5)
+    # Stone string-course separating upper warehouse loft from ground loading bays
+    c.rect(hx0 - 2, hy + 52, hw + 4, 4, LIMESTONE[2]); c.rect(hx0 - 2, hy + 52, hw + 4, 1, LIMESTONE[0])
+    op.cast(c, hx0, hy + 56, hw, 4, 0.52)
+    # Projecting central brick hoist gable rising cleanly into the slate slope
+    gx0, gw = W // 2 - 30, 60
+    gy = hy - 34
+    soot_brick(c, gx0, gy, gw, hh + 34, BRICK_SOOT, soot_top=0.22, seed=seed + 7)
+    for dy in range(24):
+        hw_t = max(2, round((gw // 2 + 2) * (dy / 23.0)))
+        c.rect(W // 2 - hw_t, gy - 24 + dy, hw_t * 2, 1, BRICK_SOOT[3 if dy < 10 else 4])
+        c.rect(W // 2 - hw_t - 2, gy - 24 + dy, 3, 2, LIMESTONE[1])
+        c.rect(W // 2 + hw_t - 1, gy - 24 + dy, 3, 2, LIMESTONE[4])
+    cast_right(c, gx0 + gw, gy, 5, hh + 34, 0.52)
+    # Hoist beam & hanging pulley hook projecting out of gable apex
+    c.rect(W // 2 - 2, gy - 12, 4, 14, OAK[3]); c.rect(W // 2 - 1, gy - 12, 1, 14, OAK[1])
+    c.rect(W // 2 - 1, gy + 2, 2, 16, IRON[4]); c.rect(W // 2 - 3, gy + 16, 6, 5, IRON[3])
+    # Double arched loft shutter doors inside hoist tower
+    c.rect(W // 2 - 14, gy + 22, 28, 34, LIMESTONE[2]); c.rect(W // 2 - 12, gy + 24, 24, 30, OAK[3])
+    c.rect(W // 2 - 1, gy + 24, 2, 30, OAK[6])
+    b.panes.append((W // 2 - 10, gy + 26, 20, 10, 'warm', True))
+    # Upper-storey arched warehouse windows flanking the hoist tower
+    for wx in (hx0 + 18, hx0 + 62, hx0 + 106, gx0 + gw + 14, gx0 + gw + 58, gx0 + gw + 102):
+        if wx + 26 < hx1 - 8:
+            arched_cathedral_window(b, wx, hy + 12, 26, 32, frame=IRON, trim=LIMESTONE,
+                                    mullions=3, transoms=2, arch=True, seed=seed + wx)
+    # Raised freight platform + iron loading canopy along flanking bays
+    c.rect(hx0 - 4, hall_foot - 5, hw + 8, 7, LIMESTONE[2]); c.rect(hx0 - 4, hall_foot - 5, hw + 8, 2, LIMESTONE[0])
+    c.rect(hx0 - 4, hall_foot + 1, hw + 8, 2, OAK[4])
+    for cx0, cx1 in ((hx0 + 8, gx0 - 2), (gx0 + gw + 2, hx1 - 8)):
+        can_y = hall_foot - 50
+        op.cast(c, cx0, can_y + 10, cx1 - cx0, 5, 0.56)
+        for dy in range(10):
+            c.rect(cx0, can_y + dy, cx1 - cx0, 1, ROOF_SLATE[1 if dy < 2 else 2 if dy < 6 else 4])
+    # Four recessed sliding timber freight bays + central monumental dispatch door
+    _sliding_freight_door(b, hx0 + 40, hall_foot - 4, w=32, h=42, open_frac=0.45)
+    _sliding_freight_door(b, hx0 + 96, hall_foot - 4, w=32, h=42, open_frac=0.20)
+    _sliding_freight_door(b, gx0 + gw + 40, hall_foot - 4, w=32, h=42, open_frac=0.35)
+    _sliding_freight_door(b, gx0 + gw + 96, hall_foot - 4, w=32, h=42, open_frac=0.50)
+    _monumental_door(b, W // 2, hall_foot - 4, w=34, h=44, frame_r=LIMESTONE, door_r=OAK)
+    rail_crossing(c, W // 2, base - 17, w=52)
+    rail_boxcar(c, hx1 - 82, base - 15, w=62, r=OXBLOOD, seed=seed + 11)
+    rail_ore_car(c, 22, base - 15, w=42, cargo='coal', seed=seed + 12)
+    apply_industrial_finish(b)
+    return b
+
+
+# ------------------------------------------------------------------ 7. Concrete Grain Elevator Complexes
+
+def paint_grain_elevator(size='large', style='prairie', seed=707):
+    if size == 'medium':
+        b = IndustrialPlant(f'modern-ind-grain-medium-{style}', 21, 12, 396, seed=seed)
+        c, W, base = b.c, b.c.w, b.base
+        industrial_yard_pad(c, 10, base - 96, W - 10, base, r=YARD_CONC, rail_y=base - 17, seed=seed)
+        # Staggered rear row of 4 slip-formed concrete silos
+        for i in range(4):
+            sx = 74 + i * 44
+            cylinder(c, sx, base - 64, 21, 158, CONC_RAW, rings=(0.30, 0.65), cap=True, seam_step=18, rust=0.06, seed=seed + i)
+        # Front battery of 5 towering cream-concrete silos
+        for i in range(5):
+            sx = 54 + i * 44
+            ground_shadow_ellipse(c, sx + 5, base - 34, 24, 10, 0.56)
+            cylinder(c, sx, base - 38, 22, 166, CONC_DUST, rings=(0.25, 0.55, 0.85), cap=True, seam_step=16, rust=0.05, seed=seed + 20 + i)
+        # Overhead horizontal conveyor gallery spanning the silo tops
+        gal_x0, gal_x1, gal_y, gal_h = 34, 250, base - 226, 26
+        op.cast(c, gal_x0 + 4, gal_y + gal_h, gal_x1 - gal_x0, 5, 0.54)
+        flat_industrial_deck(b, gal_x0, gal_x1, gal_y, depth=18, membrane=ROOF_TAR, coping=CONC_DUST,
+                             skylights=0, fans=0, turbines=0, pipes=False, seed=seed + 30)
+        corrugated_sheet(c, gal_x0, gal_y, gal_x1 - gal_x0, gal_h, CONC_DUST, pitch=5, rust=0.08, seed=seed + 31)
+        for wx in range(gal_x0 + 12, gal_x1 - 18, 26):
+            c.rect(wx, gal_y + 7, 16, 9, TURQ_GLASS[3]); c.rect(wx, gal_y + 7, 16, 1, IRON[4])
+            b.panes.append((wx + 1, gal_y + 8, 14, 7, 'warm', True))
+        # Central towering headhouse rising above the gallery
+        hx0, hw, hh = 114, 58, 92
+        hy = gal_y - hh + 4
+        flat_industrial_deck(b, hx0, hx0 + hw, hy, depth=26, membrane=ROOF_TAR, coping=CONC_RAW,
+                             skylights=0, fans=0, turbines=1, pipes=False, seed=seed + 33)
+        board_concrete(c, hx0, hy, hw, hh, CONC_DUST, lift_h=12, seed=seed + 34)
+        cast_right(c, hx0 + hw, hy, 5, hh, 0.50)
+        for row_y in (hy + 14, hy + 44):
+            arched_cathedral_window(b, hx0 + 10, row_y, hw - 20, 18, frame=IRON, trim=CONC_RAW,
+                                    mullions=4, transoms=1, arch=False, glass=TURQ_GLASS, seed=seed + row_y)
+        # Aviation beacon & dust-cyclone vent atop the headhouse
+        c.rect(hx0 + hw // 2 - 1, hy - 34, 2, 12, IRON[4])
+        c.rect(hx0 + hw // 2 - 2, hy - 36, 4, 3, SAFETY_RED[1])
+        b.beacons.append((hx0 + hw // 2, hy - 35))
+        b.smoke.append([hx0 + 14, hy - 22, 'vent'])
+        # Right-hand brick weigh-office & rail-loading annex + inclined grain chute
+        ax0, ax1 = 264, W - 18
+        ann_foot = base - 24
+        ann_h = 74
+        ann_y = ann_foot - ann_h
+        ground_shadow_rect(c, ax0 + 6, ann_foot, ax1 - ax0 + 4, 10, 0.56)
+        flat_industrial_deck(b, ax0, ax1, ann_y, depth=38, membrane=ROOF_TAR, coping=LIMESTONE,
+                             skylights=0, fans=1, turbines=0, pipes=False, seed=seed + 40)
+        soot_brick(c, ax0, ann_y, ax1 - ax0, ann_h, BRICK, soot_top=0.18, seed=seed + 41)
+        _monumental_door(b, (ax0 + ax1) // 2, ann_foot, w=32, h=42, frame_r=LIMESTONE, door_r=IRON)
+        # Diagonal enclosed steel grain-leg chute descending from gallery to annex
+        conveyor_bridge(c, gal_x1 - 8, gal_y + 10, ax0 + 28, ann_y - 4, h=10, r=TANK_SILVER, roof_r=ROOF_SLATE, supports=False)
+        rail_crossing(c, (ax0 + ax1) // 2, base - 17, w=48)
+        rail_boxcar(c, 36, base - 15, w=62, r=OXBLOOD, seed=seed + 45)
+        rail_ore_car(c, 122, base - 15, w=44, cargo='limestone', seed=seed + 46)
+        apply_industrial_finish(b)
+        return b
+
+    b = IndustrialPlant(f'modern-ind-grain-large-{style}', 27, 14, 456, seed=seed)
+    c, W, base = b.c, b.c.w, b.base
+    industrial_yard_pad(c, 10, base - 116, W - 10, base, r=YARD_CONC, rail_y=base - 18, seed=seed)
+    # Rear staggered row of 6 towering concrete cylinders
+    for i in range(6):
+        sx = 70 + i * 44
+        cylinder(c, sx, base - 72, 22, 188, CONC_RAW, rings=(0.25, 0.55, 0.85), cap=True, seam_step=18, rust=0.05, seed=seed + i)
+    # Front battery of 7 monumental cream-concrete cylinders
+    for i in range(7):
+        sx = 50 + i * 44
+        ground_shadow_ellipse(c, sx + 5, base - 38, 25, 11, 0.56)
+        cylinder(c, sx, base - 42, 23, 198, CONC_DUST, rings=(0.22, 0.48, 0.74), cap=True, seam_step=16, rust=0.05, seed=seed + 25 + i)
+    # Full-length top distribution gallery spanning all 7 silos
+    gal_x0, gal_x1, gal_y, gal_h = 30, 336, base - 262, 28
+    op.cast(c, gal_x0 + 4, gal_y + gal_h, gal_x1 - gal_x0, 6, 0.54)
+    flat_industrial_deck(b, gal_x0, gal_x1, gal_y, depth=20, membrane=ROOF_TAR, coping=CONC_DUST,
+                         skylights=0, fans=0, turbines=0, pipes=False, seed=seed + 35)
+    board_concrete(c, gal_x0, gal_y, gal_x1 - gal_x0, gal_h, CONC_DUST, lift_h=10, seed=seed + 36)
+    for wx in range(gal_x0 + 14, gal_x1 - 20, 28):
+        c.rect(wx, gal_y + 8, 18, 10, TURQ_GLASS[3]); c.rect(wx, gal_y + 8, 18, 1, IRON[4])
+        b.panes.append((wx + 1, gal_y + 9, 16, 8, 'warm', True))
+    # Monumental 2-tier central concrete headhouse
+    hx0, hw, hh = 148, 72, 102
+    hy = gal_y - hh + 4
+    flat_industrial_deck(b, hx0, hx0 + hw, hy, depth=28, membrane=ROOF_TAR, coping=CONC_RAW,
+                         skylights=0, fans=1, turbines=1, pipes=False, seed=seed + 40)
+    board_concrete(c, hx0, hy, hw, hh, CONC_DUST, lift_h=12, seed=seed + 41)
+    cast_right(c, hx0 + hw, hy, 6, hh, 0.52)
+    # Upper penthouse cupola atop headhouse
+    px0, pw, ph = hx0 + 14, hw - 28, 30
+    py = hy - 22 - ph
+    board_concrete(c, px0, py, pw, ph, CONC_RAW, lift_h=10, seed=seed + 42)
+    c.rect(px0 - 2, py - 2, pw + 4, 4, CONC_DUST[1])
+    for row_y in (hy + 14, hy + 46, hy + 74):
+        arched_cathedral_window(b, hx0 + 10, row_y, hw - 20, 18, frame=IRON, trim=CONC_RAW,
+                                mullions=5, transoms=1, arch=False, glass=TURQ_GLASS, seed=seed + row_y)
+    for bx in (px0 + 6, px0 + pw - 6):
+        c.rect(bx, py - 12, 2, 10, IRON[4])
+        c.rect(bx - 1, py - 14, 4, 3, SAFETY_RED[1])
+        b.beacons.append((bx, py - 13))
+    b.smoke.append([hx0 + hw - 12, hy - 22, 'vent'])
+    # Right-hand truck/rail scale house & bagging annex
+    ax0, ax1 = 352, W - 16
+    ann_foot = base - 24
+    ann_h = 88
+    ann_y = ann_foot - ann_h
+    ground_shadow_rect(c, ax0 + 6, ann_foot, ax1 - ax0 + 4, 10, 0.56)
+    flat_industrial_deck(b, ax0, ax1, ann_y, depth=44, membrane=ROOF_TAR, coping=LIMESTONE,
+                         skylights=0, fans=1, turbines=0, pipes=True, seed=seed + 50)
+    soot_brick(c, ax0, ann_y, ax1 - ax0, ann_h, BRICK, soot_top=0.18, seed=seed + 51)
+    arched_cathedral_window(b, ax0 + 14, ann_y + 12, ax1 - ax0 - 28, 22, frame=IRON, trim=LIMESTONE,
+                            mullions=4, transoms=1, arch=False, glass=TURQ_GLASS, seed=seed + 52)
+    roll_door(b, ax0 + 26, ann_foot, w=28, h=42, open_frac=0.40, number=1)
+    _monumental_door(b, ax1 - 28, ann_foot, w=32, h=44, frame_r=LIMESTONE, door_r=IRON)
+    # Inclined grain conveyor bridge from gallery down into scale house
+    conveyor_bridge(c, gal_x1 - 6, gal_y + 12, ax0 + 36, ann_y - 4, h=11, r=TANK_SILVER, roof_r=ROOF_SLATE, supports=False)
+    rail_crossing(c, ax1 - 28, base - 18, w=52)
+    rail_boxcar(c, 34, base - 16, w=64, r=OXBLOOD, seed=seed + 55)
+    rail_boxcar(c, 114, base - 16, w=64, r=IRON_BLUE, seed=seed + 56)
+    rail_ore_car(c, 212, base - 16, w=46, cargo='limestone', seed=seed + 57)
+    apply_industrial_finish(b)
+    return b
+
+
+# ------------------------------------------------------------------ 8. Albert Kahn Daylight Engineering & Auto Plants
+
+def paint_auto_plant(size='large', style='kahn', seed=808):
+    if size == 'medium':
+        b = IndustrialPlant(f'modern-ind-auto-medium-{style}', 21, 12, 316, seed=seed)
+        c, W, base = b.c, b.c.w, b.base
+        industrial_yard_pad(c, 10, base - 94, W - 10, base, r=YARD_CONC,
+                            hazard_zones=((30, base - 22, 84, base - 6), (W - 84, base - 22, W - 30, base - 6)), seed=seed)
+        hall_foot = base - 18
+        hx0, hx1 = 18, W - 18
+        hw, hh = hx1 - hx0, 110
+        hy = hall_foot - hh
+        ground_shadow_rect(c, hx0 + 8, hall_foot, hw + 6, 10, 0.56)
+        flat_industrial_deck(b, hx0, hx1, hy, depth=60, membrane=ROOF_TAR, coping=CONC_RAW,
+                             skylights=0, fans=2, turbines=1, pipes=False, seed=seed + 2)
+        # Raised full-length Albert Kahn glazed clerestory monitor roof
+        mx0, mx1 = hx0 + 34, hx1 - 28
+        my, mh = hy - 54, 24
+        op.cast(c, mx0 + 4, my + mh, mx1 - mx0, 6, 0.56)
+        flat_industrial_deck(b, mx0, mx1, my, depth=22, membrane=ROOF_TAR, coping=CONC_RAW,
+                             skylights=0, fans=0, turbines=0, pipes=False, seed=seed + 3)
+        board_concrete(c, mx0, my, mx1 - mx0, mh, CONC_RAW, lift_h=10, seed=seed + 4)
+        for wx in range(mx0 + 8, mx1 - 26, 36):
+            arched_cathedral_window(b, wx, my + 4, 28, 16, frame=IRON, trim=CONC_RAW,
+                                    mullions=4, transoms=1, arch=False, glass=TURQ_GLASS, seed=seed + wx)
+        # Iconic rooftop timber water tank on steel trestle legs
+        water_tower_tank(c, hx0 + 44, hy - 36, rx=16, h=24, legs_h=22, body_r=OAK)
+        # Reinforced-concrete daylight facade with continuous horizontal steel-sash bays
+        board_concrete(c, hx0, hy, hw, hh, CONC_RAW, lift_h=12, seed=seed + 6)
+        c.rect(hx0 - 2, hy, hw + 4, 7, LIMESTONE[2]); c.rect(hx0 - 2, hy, hw + 4, 2, LIMESTONE[0])
+        c.rect(hx0, hy + 54, hw, 8, CONC_RAW[2]); c.rect(hx0, hy + 54, hw, 1, CONC_RAW[0])
+        # Vertical concrete structural piers dividing 5 wide daylight bays
+        n_bays = 5
+        bay_w = (hw - 16) // n_bays
+        for i in range(n_bays + 1):
+            px = hx0 + 4 + i * bay_w
+            c.rect(px, hy + 7, 8, hh - 7, CONC_RAW[2]); c.rect(px, hy + 7, 2, hh - 7, CONC_RAW[0])
+            c.rect(px + 7, hy + 7, 2, hh - 7, CONC_RAW[5])
+        for i in range(n_bays):
+            bx = hx0 + 13 + i * bay_w
+            bw = bay_w - 10
+            # Upper continuous steel-sash daylight ribbon
+            arched_cathedral_window(b, bx, hy + 13, bw, 37, frame=IRON, trim=CONC_RAW,
+                                    mullions=5, transoms=3, arch=False, lit_always=True, glass=TURQ_GLASS, seed=seed + i * 7)
+            # Lower floor: bay 0 & 4 are truck loading bays, bay 2 is main entrance, 1 & 3 are lower daylight glass
+            if i in (1, 3):
+                arched_cathedral_window(b, bx, hy + 66, bw, 34, frame=IRON, trim=CONC_RAW,
+                                        mullions=5, transoms=2, arch=False, glass=TURQ_GLASS, seed=seed + 40 + i)
+        roll_door(b, hx0 + 13 + (bay_w - 10) // 2, hall_foot, w=32, h=42, open_frac=0.35, number=1)
+        roll_door(b, hx0 + 13 + 4 * bay_w + (bay_w - 10) // 2, hall_foot, w=32, h=42, open_frac=0.45, number=2)
+        _monumental_door(b, W // 2, hall_foot, w=34, h=44, frame_r=LIMESTONE, door_r=IRON)
+        apply_industrial_finish(b)
+        return b
+
+    b = IndustrialPlant(f'modern-ind-auto-large-{style}', 27, 14, 364, seed=seed)
+    c, W, base = b.c, b.c.w, b.base
+    industrial_yard_pad(c, 10, base - 116, W - 10, base, r=YARD_CONC, rail_y=base - 18,
+                        hazard_zones=((332, base - 30, W - 20, base - 8),), seed=seed)
+    hall_foot = base - 22
+    hx0, hx1 = 16, 322
+    hw, hh = hx1 - hx0, 132
+    hy = hall_foot - hh
+    ground_shadow_rect(c, hx0 + 8, hall_foot, hw + 6, 12, 0.56)
+    flat_industrial_deck(b, hx0, hx1, hy, depth=66, membrane=ROOF_TAR, coping=CONC_RAW,
+                         skylights=0, fans=2, turbines=1, pipes=True, seed=seed + 10)
+    # Full-length glazed clerestory monitor + rooftop water tank + boiler stack
+    mx0, mx1 = hx0 + 28, hx1 - 44
+    my, mh = hy - 58, 24
+    op.cast(c, mx0 + 4, my + mh, mx1 - mx0, 6, 0.56)
+    flat_industrial_deck(b, mx0, mx1, my, depth=22, membrane=ROOF_TAR, coping=CONC_RAW,
+                         skylights=0, fans=0, turbines=0, pipes=False, seed=seed + 11)
+    board_concrete(c, mx0, my, mx1 - mx0, mh, CONC_RAW, lift_h=10, seed=seed + 12)
+    for wx in range(mx0 + 10, mx1 - 28, 36):
+        arched_cathedral_window(b, wx, my + 4, 28, 16, frame=IRON, trim=CONC_RAW,
+                                mullions=4, transoms=1, arch=False, glass=TURQ_GLASS, seed=seed + wx)
+    water_tower_tank(c, hx0 + 50, hy - 38, rx=18, h=26, legs_h=24, body_r=OAK)
+    smokestack(b, hx1 - 24, hy - 34, height=138, r=CONC_RAW, style='concrete', top_w=5.5, beacon=True)
+
+    # Main 2-storey daylight concrete assembly facade
+    board_concrete(c, hx0, hy, hw, hh, CONC_RAW, lift_h=12, seed=seed + 15)
+    c.rect(hx0 - 2, hy, hw + 4, 8, LIMESTONE[2]); c.rect(hx0 - 2, hy, hw + 4, 2, LIMESTONE[0])
+    c.rect(hx0, hy + 64, hw, 8, CONC_RAW[2]); c.rect(hx0, hy + 64, hw, 1, CONC_RAW[0])
+
+    # Central projecting Art-Deco/Streamline entrance pylon
+    px0, pw = 138, 62
+    py = hy - 14
+    board_concrete(c, px0, py, pw, hh + 14, LIMESTONE, lift_h=12, seed=seed + 16)
+    c.rect(px0 - 2, py - 4, pw + 4, 5, LIMESTONE[1]); c.rect(px0 + 8, py - 10, pw - 16, 6, LIMESTONE[0])
+    for fl in (px0 + 4, px0 + 10, px0 + pw - 12, px0 + pw - 6):
+        c.rect(fl, py + 4, 3, hh - 46, LIMESTONE[4]); c.rect(fl, py + 4, 1, hh - 46, LIMESTONE[0])
+    # Factory clock medallion over the main door
+    cx_p = px0 + pw // 2
+    arched_cathedral_window(b, cx_p - 14, py + 18, 28, 42, frame=IRON, trim=LIMESTONE,
+                            mullions=3, transoms=3, arch=False, lit_always=True, glass=TURQ_GLASS, seed=seed + 17)
+    cast_right(c, px0 + pw, py, 5, hh + 14, 0.52)
+
+    # Continuous Albert Kahn daylight glass bays left & right of entrance pylon
+    for bx in (hx0 + 10, hx0 + 68, px0 + pw + 10, px0 + pw + 66):
+        bw = 48
+        arched_cathedral_window(b, bx, hy + 14, bw, 44, frame=IRON, trim=CONC_RAW,
+                                mullions=5, transoms=3, arch=False, lit_always=True, glass=TURQ_GLASS, seed=seed + bx)
+        arched_cathedral_window(b, bx, hy + 76, bw, 42, frame=IRON, trim=CONC_RAW,
+                                mullions=5, transoms=3, arch=False, glass=TURQ_GLASS, seed=seed + bx + 9)
+    _monumental_door(b, cx_p, hall_foot, w=38, h=46, frame_r=LIMESTONE, door_r=IRON)
+
+    # Right-hand sawtooth press-shop & shipping annex linked by elevated body-conveyor bridge
+    sx0, sx1 = hx1 + 6, W - 16
+    sh = 90
+    sy = hall_foot - sh
+    ground_shadow_rect(c, sx0 + 6, hall_foot, sx1 - sx0 + 4, 10, 0.56)
+    pitched_industrial_roof(b, sx0, sx1, sy, slope_h=46, roof_r=ROOF_SLATE, style='steel',
+                            monitor=False, skylights=2, vents=1, seed=seed + 22)
+    board_concrete(c, sx0, sy, sx1 - sx0, sh, CONC_RAW, lift_h=12, seed=seed + 23)
+    arched_cathedral_window(b, sx0 + 10, sy + 10, sx1 - sx0 - 20, 22, frame=IRON, trim=CONC_RAW,
+                            mullions=6, transoms=1, arch=False, glass=TURQ_GLASS, seed=seed + 24)
+    roll_door(b, sx0 + 30, hall_foot, w=30, h=42, open_frac=0.40, number=1)
+    roll_door(b, sx1 - 30, hall_foot, w=30, h=42, open_frac=0.25, number=2)
+    conveyor_bridge(c, hx1 - 8, hy + 30, sx0 + 16, sy + 6, h=14, r=STEEL_SHEET, roof_r=ROOF_SLATE, supports=False)
+    # Keep the plant's walkable entrance on the central Art-Deco main portal.
+    b.door_x = cx_p
+    b.door_size = (38, 46)
+    b.door_ground = hall_foot + 1
+
+    rail_crossing(c, cx_p, base - 18, w=54)
+    rail_boxcar(c, 26, base - 16, w=62, r=OXBLOOD, seed=seed + 30)
+    apply_industrial_finish(b)
+    return b
+
+
+# ------------------------------------------------------------------ 9. Modern Logistics & Portal-Frame Warehouses (1965-2060)
+
+def paint_logistics_hub(size='large', style='portal', seed=909):
+    if size == 'small':
+        b = IndustrialPlant(f'modern-ind-logistics-small-{style}', 15, 10, 246, seed=seed)
+        c, W, base = b.c, b.c.w, b.base
+        industrial_yard_pad(c, 10, base - 74, W - 10, base, r=YARD_ASPHALT,
+                            hazard_zones=((66, base - 20, W - 20, base - 4),), seed=seed)
+        # Concrete truck dock apron along building front
+        c.rect(14, base - 24, W - 28, 12, YARD_CONC[2]); c.rect(14, base - 24, W - 28, 1, YARD_CONC[0])
+        hall_foot = base - 18
+        hx0, hx1 = 16, W - 16
+        hw, hh = hx1 - hx0, 84
+        hy = hall_foot - hh
+        ground_shadow_rect(c, hx0 + 6, hall_foot, hw + 6, 10, 0.56)
+        pitched_industrial_roof(b, hx0, hx1, hy, slope_h=44, roof_r=ROOF_WHITE, style='steel',
+                                monitor=False, skylights=0, vents=0, seed=seed + 2)
+        # Two rooftop HVAC chiller units on the white ribbed roof
+        for ux in (hx0 + 42, hx1 - 68):
+            uy = hy - 14
+            op.cast(c, ux + 3, uy - 12, 22, 14, 0.56)
+            unit(c, ux, uy, 20, 8, 10, DOVE, louvres=True, fan=True)
+            b.overlays.append(['acfan', ux + 5, uy - 16])
+        # Blue corrugated steel upper cladding + precast concrete lower dado + bright fascia stripe
+        corrugated_sheet(c, hx0, hy, hw, hh - 32, CLAD_BLUE, pitch=4, rust=0.04, seed=seed + 3)
+        board_concrete(c, hx0, hy + hh - 32, hw, 32, CONC_RAW, lift_h=16, seed=seed + 4)
+        c.rect(hx0 - 1, hy, hw + 2, 5, WHITE[1]); c.rect(hx0 - 1, hy + 5, hw + 2, 4, SAFETY_RED[2])
+        # Modern glazed dispatch office door on left + 3 numbered truck dock bays
+        curtain_wall(b, hx0 + 10, hy + 16, 36, 20, cols=3, rows=1, glass=GLASS_DARK, frame=ALU, lit_prob=0.8, seed=seed + 5)
+        for bi, bx in enumerate((hx0 + 82, hx0 + 138, hx0 + 194), start=1):
+            # Black rubber dock seal collar around each roll-up door
+            c.rect(bx - 18, hall_foot - 44, 36, 44, INK[5])
+            roll_door(b, bx, hall_foot, w=30, h=42, open_frac=0.35 if bi == 2 else 0.0, number=bi)
+            industrial_lamp(b, bx, hall_foot - 52)
+        _monumental_door(b, hx0 + 28, hall_foot, w=28, h=42, frame_r=ALU, door_r=IRON)
+        apply_industrial_finish(b)
+        return b
+
+    b = IndustrialPlant(f'modern-ind-logistics-large-{style}', 26, 14, 298, seed=seed)
+    c, W, base = b.c, b.c.w, b.base
+    industrial_yard_pad(c, 10, base - 108, W - 10, base, r=YARD_ASPHALT,
+                        hazard_zones=((108, base - 24, W - 18, base - 4),), seed=seed)
+    c.rect(14, base - 26, W - 28, 12, YARD_CONC[2]); c.rect(14, base - 26, W - 28, 1, YARD_CONC[0])
+    hall_foot = base - 18
+    # Main cavernous portal-frame logistics warehouse (right 3/4)
+    hx0, hx1 = 104, W - 14
+    hw, hh = hx1 - hx0, 96
+    hy = hall_foot - hh
+    ground_shadow_rect(c, hx0 + 8, hall_foot, hw + 6, 10, 0.56)
+    flat_industrial_deck(b, hx0, hx1, hy, depth=68, membrane=ROOF_WHITE, coping=CLAD_BLUE,
+                         skylights=3, fans=3, turbines=1, pipes=False, seed=seed + 10)
+    corrugated_sheet(c, hx0, hy, hw, hh - 38, CLAD_BLUE, pitch=4, rust=0.04, seed=seed + 11)
+    board_concrete(c, hx0, hy + hh - 38, hw, 38, CONC_DUST, lift_h=18, seed=seed + 12)
+    c.rect(hx0, hy, hw, 5, WHITE[1]); c.rect(hx0, hy + 5, hw, 4, SAFETY_RED[2])
+    # Painted yellow truck lane stripes leading to 5 numbered dock bays
+    for bi in range(5):
+        bx = hx0 + 32 + bi * 62
+        c.rect(bx - 19, hall_foot - 45, 38, 45, INK[5])
+        roll_door(b, bx, hall_foot, w=30, h=42, open_frac=(0.45 if bi in (1, 3) else 0.0), number=bi + 1)
+        industrial_lamp(b, bx, hall_foot - 53)
+        c.rect(bx - 22, hall_foot + 3, 2, 12, SAFETY_YELLOW[1])
+    # Left two-storey glass-curtain dispatch & office wing
+    ox0, ox1 = 16, hx0 + 2
+    ow, oh = ox1 - ox0, 102
+    oy = hall_foot - oh
+    ground_shadow_rect(c, ox0 + 6, hall_foot, ow + 4, 10, 0.56)
+    flat_industrial_deck(b, ox0, ox1, oy, depth=56, membrane=ROOF_WHITE, coping=ALU,
+                         skylights=0, fans=1, turbines=0, pipes=False, seed=seed + 15)
+    board_concrete(c, ox0, oy, ow, oh, TANK_WHITE, lift_h=16, seed=seed + 16)
+    c.rect(ox0 - 1, oy, ow + 2, 5, CLAD_BLUE[2]); c.rect(ox0 - 1, oy + 5, ow + 2, 3, SAFETY_RED[2])
+    curtain_wall(b, ox0 + 8, oy + 14, ow - 16, 32, cols=4, rows=2, glass=GLASS_DARK, frame=ALU, lit_prob=0.80, seed=seed + 17)
+    # Cantilevered aluminum lobby canopy over modern glazed entrance
+    can_y = hall_foot - 47
+    op.cast(c, ox0 + 14, can_y + 6, ow - 28, 6, 0.56)
+    c.rect(ox0 + 12, can_y, ow - 24, 5, ALU[1]); c.rect(ox0 + 12, can_y + 4, ow - 24, 2, IRON[4])
+    _monumental_door(b, (ox0 + ox1) // 2, hall_foot, w=34, h=44, frame_r=ALU, door_r=IRON)
+    cast_right(c, ox1, oy, 5, oh, 0.50)
+    apply_industrial_finish(b)
+    return b
+
+
+# ------------------------------------------------------------------ 10. Clean-Room / Data-Center & Solar Tech Campuses (1995-2060)
+
+def paint_tech_campus(size='large', style='solar', seed=1010):
+    if size == 'medium':
+        b = IndustrialPlant(f'modern-ind-tech-medium-{style}', 21, 12, 290, seed=seed)
+        c, W, base = b.c, b.c.w, b.base
+        industrial_yard_pad(c, 10, base - 92, W - 10, base, r=YARD_CONC, seed=seed)
+        c.rect(14, base - 16, W - 28, 14, YARD_ASPHALT[3]); c.rect(14, base - 16, W - 28, 2, YARD_CONC[0])
+        hall_foot = base - 18
+        hx0, hx1 = 18, 286
+        hw, hh = hx1 - hx0, 96
+        hy = hall_foot - hh
+        ground_shadow_rect(c, hx0 + 8, hall_foot, hw + 6, 10, 0.56)
+        flat_industrial_deck(b, hx0, hx1, hy, depth=64, membrane=ROOF_WHITE, coping=ALU,
+                             skylights=0, fans=0, turbines=0, pipes=False, seed=seed + 2)
+        # Angled rooftop photovoltaic solar array spanning left & center roof deck
+        solar_array(c, hx0 + 12, hy - 54, hx1 - 58, hy - 8, rows=3)
+        # Clean-room rooftop chiller & HEPA scrubber units on the right roof bay
+        for uy in (hy - 38, hy - 14):
+            ux = hx1 - 44
+            op.cast(c, ux + 3, uy - 12, 22, 14, 0.54)
+            unit(c, ux, uy, 22, 8, 10, ALU, louvres=True, fan=True)
+            b.overlays.append(['acfan', ux + 6, uy - 16])
+        # Sleek white/silver architectural insulated composite panel facade
+        board_concrete(c, hx0, hy, hw, hh, TANK_WHITE, lift_h=16, seed=seed + 4)
+        for vx in range(hx0 + 24, hx1 - 12, 28):
+            c.rect(vx, hy + 4, 1, hh - 4, ALU[3])
+        c.rect(hx0 - 1, hy, hw + 2, 5, ALU[1]); c.rect(hx0 - 1, hy + 5, hw + 2, 2, GLASS_DARK[2])
+        # Upper horizontal architectural glass ribbon + lower clean-room louver wall
+        curtain_wall(b, hx0 + 12, hy + 14, hw - 24, 24, cols=8, rows=1, glass=GLASS_DARK, frame=ALU, lit_prob=0.75, seed=seed + 6)
+        # Brushed-aluminum sun-shade fins below upper ribbon
+        c.rect(hx0 + 10, hy + 40, hw - 20, 3, ALU[1]); op.cast(c, hx0 + 12, hy + 43, hw - 24, 4, 0.52)
+        # Central cantilevered architectural glass lobby
+        cx_l = (hx0 + hx1) // 2
+        curtain_wall(b, cx_l - 48, hy + 48, 96, 46, cols=4, rows=2, glass=GLASS_DARK, frame=ALU, lit_prob=0.90, seed=seed + 7)
+        c.rect(cx_l - 52, hy + 46, 104, 4, ALU[0]); op.cast(c, cx_l - 50, hy + 50, 100, 4, 0.55)
+        _monumental_door(b, cx_l, hall_foot, w=34, h=44, frame_r=ALU, door_r=IRON)
+        # Right-hand liquid-nitrogen / chilled-water clean-room utility compound
+        ux0 = hx1 + 6
+        ground_shadow_ellipse(c, ux0 + 20, base - 20, 15, 7, 0.54)
+        cylinder(c, ux0 + 20, base - 22, 13, 66, TANK_WHITE, rings=(0.35, 0.72), cap=True, seam_step=14, rust=0.02, seed=seed + 10)
+        ground_shadow_ellipse(c, ux0 + 46, base - 22, 13, 6, 0.54)
+        cylinder(c, ux0 + 46, base - 24, 11, 56, TANK_SILVER, rings=(0.45,), cap=True, seam_step=14, rust=0.02, seed=seed + 11)
+        pipe_h(c, hx1 - 2, base - 58, 38, d=4, r=TANK_SILVER, flanges=12)
+        pipe_h(c, hx1 - 2, base - 48, 38, d=3, r=PIPE_BLUE, flanges=12)
+        c.rect(ux0 + 19, base - 94, 2, 6, IRON[4]); b.beacons.append((ux0 + 20, base - 94))
+        apply_industrial_finish(b)
+        return b
+
+    b = IndustrialPlant(f'modern-ind-tech-large-{style}', 27, 14, 336, seed=seed)
+    c, W, base = b.c, b.c.w, b.base
+    industrial_yard_pad(c, 10, base - 114, W - 10, base, r=YARD_CONC, seed=seed)
+    c.rect(14, base - 18, W - 28, 16, YARD_ASPHALT[3]); c.rect(14, base - 18, W - 28, 2, YARD_CONC[0])
+    hall_foot = base - 18
+    hx0, hx1 = 16, 372
+    hw, hh = hx1 - hx0, 114
+    hy = hall_foot - hh
+    ground_shadow_rect(c, hx0 + 8, hall_foot, hw + 6, 12, 0.56)
+    flat_industrial_deck(b, hx0, hx1, hy, depth=74, membrane=ROOF_WHITE, coping=ALU,
+                         skylights=0, fans=0, turbines=0, pipes=False, seed=seed + 20)
+    # Left & right broad photovoltaic solar-panel banks flanking a central skylight spine
+    solar_array(c, hx0 + 12, hy - 64, hx0 + 138, hy - 10, rows=4)
+    solar_array(c, hx0 + 208, hy - 64, hx1 - 46, hy - 10, rows=4)
+    # Central raised architectural glass skylight spine + 3 modular cooling chillers
+    sx_c = hx0 + 148
+    op.cast(c, sx_c + 4, hy - 58, 52, 48, 0.52)
+    curtain_wall(b, sx_c, hy - 60, 50, 44, cols=3, rows=4, glass=TURQ_GLASS, frame=ALU, lit_prob=0.85, seed=seed + 22)
+    for cy_u in (hy - 54, hy - 34, hy - 14):
+        ux = hx1 - 36
+        op.cast(c, ux + 3, cy_u - 12, 22, 14, 0.54)
+        unit(c, ux, cy_u, 22, 8, 10, ALU, louvres=True, fan=True)
+        b.overlays.append(['acfan', ux + 6, cy_u - 16])
+    # Paired stainless clean-room scrubbed exhaust vents + rooftop safety beacons
+    for ex in (hx0 + 146, hx0 + 196):
+        cylinder(c, ex, hy - 60, 5, 22, TANK_SILVER, rings=(), cap=True, rust=0.02, seed=ex)
+        b.smoke.append([ex, hy - 84, 'vent'])
+    b.beacons.append((hx0 + 12, hy - 70))
+    b.beacons.append((hx1 - 12, hy - 70))
+
+    # Symmetrical composite white-aluminum & dark-slate facade
+    board_concrete(c, hx0, hy, hw, hh, TANK_WHITE, lift_h=18, seed=seed + 24)
+    for vx in range(hx0 + 28, hx1 - 16, 30):
+        c.rect(vx, hy + 4, 1, hh - 4, ALU[3])
+    c.rect(hx0 - 1, hy, hw + 2, 6, ALU[1]); c.rect(hx0 - 1, hy + 6, hw + 2, 3, GLASS_DARK[2])
+    # Left & right clean-room wings: upper ribbon glass + lower dark acoustic louver bays
+    for wx0, wx1 in ((hx0 + 12, hx0 + 124), (hx0 + 232, hx1 - 12)):
+        curtain_wall(b, wx0, hy + 16, wx1 - wx0, 28, cols=4, rows=1, glass=GLASS_DARK, frame=ALU, lit_prob=0.75, seed=seed + wx0)
+        c.rect(wx0 - 2, hy + 46, wx1 - wx0 + 4, 3, ALU[1]); op.cast(c, wx0, hy + 49, wx1 - wx0, 4, 0.52)
+        # Architectural acoustic louver bay
+        c.rect(wx0, hy + 58, wx1 - wx0, 42, IRON_BLUE[4])
+        for ly in range(hy + 61, hy + 98, 4):
+            c.rect(wx0 + 2, ly, wx1 - wx0 - 4, 1, IRON_BLUE[2])
+            c.rect(wx0 + 2, ly + 1, wx1 - wx0 - 4, 1, IRON[6])
+    # Central 2-storey structural glass atrium & cantilevered campus entrance
+    ax0, aw = hx0 + 132, 92
+    curtain_wall(b, ax0, hy + 14, aw, hh - 16, cols=4, rows=3, glass=GLASS_DARK, frame=ALU, lit_prob=0.92, seed=seed + 28)
+    c.rect(ax0 - 6, hall_foot - 50, aw + 12, 5, ALU[0]); op.cast(c, ax0 - 4, hall_foot - 45, aw + 8, 5, 0.56)
+    _monumental_door(b, ax0 + aw // 2, hall_foot, w=38, h=46, frame_r=ALU, door_r=IRON)
+
+    # Right-hand high-voltage substation & liquid-nitrogen storage yard
+    ux0 = hx1 + 6
+    ground_shadow_ellipse(c, ux0 + 22, base - 64, 14, 7, 0.54)
+    cylinder(c, ux0 + 22, base - 66, 12, 58, TANK_WHITE, rings=(0.40, 0.76), cap=True, seam_step=14, rust=0.02, seed=seed + 30)
+    cylinder(c, ux0 + 48, base - 66, 11, 50, TANK_SILVER, rings=(0.50,), cap=True, seam_step=14, rust=0.02, seed=seed + 31)
+    pipe_h(c, hx1 - 2, base - 94, 42, d=4, r=TANK_SILVER, flanges=12)
+    switchyard_bay(b, ux0, W - 14, base - 8, fenced=True)
+    industrial_lamp(b, ux0 + 18, base - 62)
+    industrial_lamp(b, W - 26, base - 62)
+    apply_industrial_finish(b)
+    return b
+
+
 # ------------------------------------------------------------------ Catalogue & Painter
 
 PLANTS = {
@@ -684,6 +1260,16 @@ PLANTS = {
     'modern-ind-gasworks-large-0':   ('Victorian Gasworks',                   paint_gasworks,      'large',  'victorian', 404, (26, 14), 210),
     'modern-ind-cement-medium-0':    ('Cement Mill & Kiln',                   paint_cement_works,  'medium', 'postwar',   512, (21, 12), 170),
     'modern-ind-cement-large-0':     ('Cement Works & Preheater Plant',       paint_cement_works,  'large',  'postwar',   505, (27, 14), 215),
+    'modern-ind-freight-small-0':    ('Brick Goods Shed',                     paint_freight_depot, 'small',  'victorian', 611, (15, 10), 115),
+    'modern-ind-freight-medium-0':   ('Railway Freight Warehouse',            paint_freight_depot, 'medium', 'victorian', 606, (21, 12), 150),
+    'modern-ind-grain-medium-0':     ('Concrete Grain Elevator',              paint_grain_elevator,'medium', 'prairie',   712, (21, 12), 195),
+    'modern-ind-grain-large-0':      ('Terminal Grain Elevator',              paint_grain_elevator,'large',  'prairie',   707, (27, 14), 235),
+    'modern-ind-auto-medium-0':      ('Daylight Engineering Works',           paint_auto_plant,    'medium', 'kahn',      812, (21, 12), 155),
+    'modern-ind-auto-large-0':       ('Automobile Assembly Plant',            paint_auto_plant,    'large',  'kahn',      808, (27, 14), 190),
+    'modern-ind-logistics-small-0':  ('Distribution Depot',                   paint_logistics_hub, 'small',  'portal',    911, (15, 10), 110),
+    'modern-ind-logistics-large-0':  ('Logistics & Fulfillment Center',       paint_logistics_hub, 'large',  'portal',    909, (26, 14), 145),
+    'modern-ind-tech-medium-0':      ('Solar-Roofed Clean-Room Plant',        paint_tech_campus,   'medium', 'solar',    1012, (21, 12), 140),
+    'modern-ind-tech-large-0':       ('Hyperscale Data & Fab Campus',         paint_tech_campus,   'large',  'solar',    1010, (27, 14), 175),
 }
 
 _CACHE = {}

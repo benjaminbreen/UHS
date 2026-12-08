@@ -10,7 +10,8 @@ import { civicProfile, royalGround } from "../src/content/settlements/civic";
 import { plazaKitFor } from "../src/content/settlements/plaza";
 import { inside } from "../src/world/v3/types";
 import { roadCells } from "../src/world/v3/roads";
-import { modernBuildingSince } from "../src/content/settlements/modern-buildings";
+import { modernBuildings, modernBuildingSince } from "../src/content/settlements/modern-buildings";
+import { factoryFor } from "../src/content/interiors/factories";
 import { streetMix } from "../src/content/settlements/street-looks";
 import { planLot } from "../src/content/settlements/lots";
 import { propDefs } from "../src/content/props/catalog";
@@ -679,4 +680,42 @@ it("keeps formal houses and external-worksite trades from being labelled home wo
       }
     }
   }
+});
+
+it("selects era- and region-specific industrial complexes from 1845 freight sheds to 2020 solar tech campuses", () => {
+  const expectedFrames = [
+    "modern-ind-freight-small-0", "modern-ind-freight-medium-0",
+    "modern-ind-grain-medium-0", "modern-ind-grain-large-0",
+    "modern-ind-auto-medium-0", "modern-ind-auto-large-0",
+    "modern-ind-logistics-small-0", "modern-ind-logistics-large-0",
+    "modern-ind-tech-medium-0", "modern-ind-tech-large-0",
+  ];
+  for (const frame of expectedFrames) {
+    expect(buildingModels[frame], frame).toBeDefined();
+    expect(modernBuildingSince(frame), frame).toBeDefined();
+  }
+  const chicago = (year: number) => {
+    const r = resolveSetting(`Chicago ${year}`);
+    if ("error" in r) throw Error(r.error);
+    return modernBuildings(integratedSetting(r.setting), "industrial");
+  };
+  expect(chicago(1885)).toContain("modern-ind-freight-medium-0");
+  expect(chicago(1885)).not.toContain("modern-ind-auto-large-0");
+  expect(chicago(1885)).not.toContain("modern-ind-tech-large-0");
+
+  const interwar = chicago(1930);
+  expect(interwar.slice(0, 3)).toContain("modern-ind-grain-large-0");
+  expect(interwar.slice(0, 3)).toContain("modern-ind-auto-large-0");
+  expect(interwar).not.toContain("modern-ind-logistics-large-0");
+
+  const contemporary = chicago(2020);
+  expect(contemporary.slice(0, 2)).toEqual(["modern-ind-tech-large-0", "modern-ind-logistics-large-0"]);
+  expect(contemporary).toContain("modern-ind-tech-medium-0");
+  expect(contemporary).toContain("modern-ind-logistics-small-0");
+
+  expect(factoryFor("Hyperscale Data & Fab Campus", 2020, 1).label).toBe("Clean-room and server hall");
+  expect(factoryFor("Logistics & Fulfillment Center", 2020, 1).styles?.machine).toBe("terminal");
+  expect(factoryFor("Railway Freight Warehouse", 1880, 1).styles?.machine).toBe("desk-high");
+  expect(factoryFor("Automobile Assembly Plant", 1935, 1).label).toBe("Assembly and machine hall");
+  expect(factoryFor("Terminal Grain Elevator", 1935, 1).label).toBe("Grain elevator and mill floor");
 });

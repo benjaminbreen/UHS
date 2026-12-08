@@ -2279,10 +2279,13 @@ export function urbanNeighborhood(
       let short = lowKits.get(block);
       if (!short) {
         const families = new Set(kitOf(block).map((f) => f.split("-urban-")[0]));
+        const margin = uses.get(block) === "downtown" ? 2 : 1;
         short = Object.keys(buildingModels).filter((f) => f.includes("-urban-") && families.has(f.split("-urban-")[0]) &&
-          !/-(north|east|west)$/.test(f) && drawn(f) <= block.h + 1);
-        // Houses where the family has small ones, workshops among them.
-        lowKits.set(block, short = short.length ? [...short, atelierFrames[0]].filter(Boolean) : atelierFrames);
+          !/-(north|east|west)$/.test(f) && drawn(f) <= block.h + margin);
+        // Houses where the family has small ones, workshops among them; downtown keeps its own look.
+        lowKits.set(block, short = short.length
+          ? (uses.get(block) === "downtown" ? short : [...short, atelierFrames[0]].filter(Boolean))
+          : atelierFrames);
       }
       return short;
     }
@@ -2776,10 +2779,11 @@ export function urbanNeighborhood(
         if (fresh) return fresh;
         const freshFrame = Number(!usedPlantFrames.has(b)) - Number(!usedPlantFrames.has(a));
         if (freshFrame) return freshFrame;
-        const am = buildingModel(a), bm = buildingModel(b);
-        const area = bm.footprint[0] * bm.footprint[1] - am.footprint[0] * am.footprint[1];
-        if (area) return area;
-        return rand("ind-pick", block.x, block.y, a) - rand("ind-pick", block.x, block.y, b);
+        const tier = (f: string) => (f.includes("-large-") ? 3 : f.includes("-medium-") ? 2 : 1);
+        const byTier = tier(b) - tier(a);
+        if (byTier) return byTier;
+        const score = (f: string) => pool.indexOf(f) + rand("ind-pick", block.x, block.y, f) * 1.5;
+        return score(a) - score(b);
       });
 
     if (major.length) {
@@ -3103,8 +3107,9 @@ export function urbanNeighborhood(
       );
     });
     // A row's roofs stay on its own block, at most a cell onto the walk
-    // behind; a block none of its houses fit stays open ground.
-    const pool = block.row ? fitting.filter((f) => drawn(f) <= block.h + 1) : fitting;
+    // behind (two on a downtown row); a block none of its houses fit stays open ground.
+    const rowMargin = use === "downtown" ? 2 : 1;
+    const pool = block.row ? fitting.filter((f) => drawn(f) <= block.h + rowMargin) : fitting;
     if (!pool.length) return { lots: out, depth: 0 };
     const dominant =
       pool[Math.floor(rand("range", block.x, block.y, key) * pool.length)];
