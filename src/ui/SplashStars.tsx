@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { interfaceSound } from "../audio/director";
 
 /** Pixel stars that fade in one by one, with an occasional shooting star. */
 export function SplashStars() {
@@ -17,6 +18,7 @@ export function SplashStars() {
       born: number;
       rise: number;
       phase: number;
+      planted?: boolean;
     };
     const gold = "233,199,133";
     const tints = [
@@ -39,13 +41,21 @@ export function SplashStars() {
     let nextShot = 0;
     const seed = (now: number) => {
       const count = Math.round((w * h) / 15000);
+      const early = Math.min(8, count);
       stars = Array.from({ length: count }, (_, i) => ({
         x: Math.floor(Math.random() * w),
         y: Math.floor(Math.random() * h * 0.62),
         size: Math.random() < 0.22 ? 1 : 0,
         color: gold,
-        born: now + (still ? 0 : (i / count) * 24000 + Math.random() * 3000),
-        rise: 2500 + Math.random() * 5000,
+        born:
+          now +
+          (still
+            ? 0
+            : i < early
+              ? i * 90 + Math.random() * 140
+              : ((i - early) / Math.max(1, count - early)) * 24000 +
+                Math.random() * 3000),
+        rise: i < early ? 900 + Math.random() * 700 : 2500 + Math.random() * 5000,
         phase: Math.random() * Math.PI * 2,
       }));
     };
@@ -65,6 +75,18 @@ export function SplashStars() {
     const drawStar = (s: Star, now: number) => {
       const age = now - s.born;
       if (age < 0) return;
+      if (s.planted && !still && age < 260) {
+        const p = age / 260;
+        const r = Math.max(1, Math.round(1 + p * 2.5));
+        const glint = (1 - p) * 0.75;
+        for (const [dx, dy] of [
+          [r, r],
+          [-r, r],
+          [r, -r],
+          [-r, -r],
+        ])
+          px(s.x + dx, s.y + dy, glint, "255,248,224");
+      }
       const fade = Math.min(1, age / s.rise);
       const twinkle = still ? 1 : 0.75 + 0.25 * Math.sin(now / 900 + s.phase);
       const a = fade * twinkle;
@@ -150,7 +172,9 @@ export function SplashStars() {
         born: performance.now(),
         rise: 1200,
         phase: Math.random() * Math.PI * 2,
+        planted: true,
       });
+      interfaceSound("prompt");
       if (still) draw(performance.now());
     };
     host.addEventListener("click", place);

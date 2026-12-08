@@ -89,6 +89,9 @@ export function Splash({
   const [arrival, setArrival] = useState<{ setting: WorldSetting; character?: StartingCharacter; engine?: Engine; cancel?: () => void }>();
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [warmReady, setWarmReady] = useState(false);
+  const [rolling, setRolling] = useState(false);
+  const [typedSetting, setTypedSetting] = useState<WorldSetting>();
   const [panel, setPanel] = useState<"world" | "about" | "sources" | null>(
     null,
   );
@@ -97,7 +100,14 @@ export function Splash({
   const dialog = useRef<HTMLElement>(null);
   const bannerImg = useRef<HTMLImageElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => () => controller.current?.abort(), []);
+  const aboutRef = useRef<HTMLDivElement>(null);
+  const moreRef = useRef<HTMLDivElement>(null);
+  const rollCount = useRef(0);
+  const rollTimer = useRef<number>(undefined);
+  useEffect(() => () => {
+    controller.current?.abort();
+    window.clearTimeout(rollTimer.current);
+  }, []);
   useEffect(() => {
     if (!panel) return;
     const previous = document.activeElement as HTMLElement | null;
@@ -149,6 +159,7 @@ export function Splash({
     const ready = warm.current;
     warm.current = undefined;
     setPerson(undefined);
+    setWarmReady(false);
     if (!ready) return;
     ready.abort.abort();
     void ready.engine.then((engine) => releaseTerrainWorker(engine.world)).catch(() => {});
@@ -186,22 +197,32 @@ export function Splash({
       }),
     ) };
     // A rejection here is never awaited unless the reader clicks Begin.
-    prepared.engine.catch(() => {});
+    prepared.engine.then(
+      () => { if (warm.current === prepared) setWarmReady(true); },
+      () => {},
+    );
     warm.current = prepared;
   };
   useEffect(() => cancelWarm, []);
   const applyStart = (next: ReturnType<typeof randomStart>) => {
     setSelected(next);
+    setTypedSetting(undefined);
     prewarm(next);
     setPrompt(
       `${next.setting.role} in ${placeLabel(next.setting)}, ${formatHistoricalYear(next.setting.year)}`,
     );
     setError("");
+    if (rollCount.current++ > 0) {
+      setRolling(true);
+      window.clearTimeout(rollTimer.current);
+      rollTimer.current = window.setTimeout(() => setRolling(false), 220);
+    }
   };
   const clearPrompt = () => {
     randomizeCall.current++;
     cancelWarm();
     setSelected(undefined);
+    setTypedSetting(undefined);
     setPrompt("");
     setError("");
     inputRef.current?.focus();
@@ -264,11 +285,94 @@ export function Splash({
     }
     void randomize();
   }, []);
-  const region = selected
-    ? regionAt(selected.setting.lon, selected.setting.lat)
+  useEffect(() => {
+    if (selected) {
+      setTypedSetting(undefined);
+      return;
+    }
+    const text = prompt.trim();
+    if (text.length < 3) {
+      setTypedSetting(undefined);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void import("../content/geography/resolve").then(({ resolveSetting }) => {
+        if (cancelled) return;
+        const resolved = resolveSetting(text, seed);
+        setTypedSetting("setting" in resolved ? resolved.setting : undefined);
+      });
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [prompt, selected, seed]);
+  useEffect(() => {
+    if (!aboutOpen) return;
+    const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    aboutRef.current?.scrollIntoView({ behavior, block: "end" });
+  }, [aboutOpen]);
+  useEffect(() => {
+    if (!moreOpen) return;
+    const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    const t = window.setTimeout(() => {
+      moreRef.current?.scrollIntoView({ behavior, block: "nearest" });
+    }, 180);
+    return () => window.clearTimeout(t);
+  }, [moreOpen]);
+  useEffect(() => {
+    if (panel || arrival || busy) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key !== "r" && e.key !== "R") return;
+      const active = document.activeElement as HTMLElement | null;
+      const isTextInput =
+        active?.tagName === "INPUT" &&
+        !["radio", "checkbox", "button", "submit"].includes(
+          (active as HTMLInputElement).type,
+        );
+      if (
+        active &&
+        (isTextInput ||
+          active.tagName === "TEXTAREA" ||
+          active.tagName === "SELECT" ||
+          active.isContentEditable)
+      )
+        return;
+      e.preventDefault();
+      interfaceSound("card");
+      void randomize();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [panel, arrival, busy, startMode]);
+  const previewSetting = selected?.setting ?? typedSetting;
+  const region = previewSetting
+    ? regionAt(previewSetting.lon, previewSetting.lat)
     : undefined;
   const culture = region?.culture;
-  const banner = bannerFor(culture, selected?.setting.year, region?.id);
+  const banner = bannerFor(culture, previewSetting?.year, region?.id);
+  const [prevBanner, setPrevBanner] = useState<string>();
+  const [bannerReady, setBannerReady] = useState(true);
+  const shownBanner = useRef(banner);
+  useEffect(() => {
+    if (banner === shownBanner.current) return;
+    setPrevBanner(shownBanner.current);
+    shownBanner.current = banner;
+    setBannerReady(false);
+  }, [banner]);
+  useEffect(() => {
+    if (!prevBanner) return;
+    if (bannerImg.current?.complete && bannerImg.current.naturalWidth > 0) {
+      setBannerReady(true);
+    }
+  }, [banner, prevBanner]);
+  useEffect(() => {
+    if (!prevBanner || !bannerReady) return;
+    const t = window.setTimeout(() => setPrevBanner(undefined), 380);
+    return () => window.clearTimeout(t);
+  }, [prevBanner, bannerReady]);
   const launch = async (
     request?: string,
     selection: typeof selected | null = selected,
@@ -348,7 +452,14 @@ export function Splash({
   };
   return (
     <main className={arrival ? "splash is-departing" : "splash"}
-      onClickCapture={(e) => { if ((e.target as Element).closest("button")) interfaceSound("tap"); }}
+      onClickCapture={(e) => {
+        const btn = (e.target as Element).closest("button");
+        if (!btn || btn.disabled) return;
+        if (btn.classList.contains("splash-begin")) interfaceSound("commit");
+        else if (btn.classList.contains("splash-random")) interfaceSound("card");
+        else if (btn.dataset.atlas) interfaceSound("map");
+        else interfaceSound("tap");
+      }}
       onChangeCapture={(e) => { if ((e.target as Element).matches("select, input[type=range], input[type=number]")) interfaceSound("tock"); }}>
       {arrival && <ArrivalScreen setting={arrival.setting} character={arrival.character} engine={arrival.engine} ready={ready} onEnter={() => { if (arrival.engine) void onStart(arrival.engine); }} onCancel={() => { arrival.cancel?.(); controller.current?.abort(); if (arrival.engine) releaseTerrainWorker(arrival.engine.world); onCancel?.(); controller.current = null; setArrival(undefined); setBusy(""); }} />}
       <div className="splash-frame">
@@ -401,7 +512,7 @@ export function Splash({
                   />
                 </svg>
               )}
-              <div className="splash-input-text">
+              <div className={rolling ? "splash-input-text is-rolling" : "splash-input-text"}>
                 <input
                   ref={inputRef}
                   id="opening-prompt"
@@ -459,6 +570,7 @@ export function Splash({
               </button>
               <button
                 type="button"
+                data-atlas="1"
                 aria-label="Choose starting details"
                 title="Atlas & World Weaver"
                 disabled={!!busy}
@@ -476,7 +588,10 @@ export function Splash({
               >
                 Someone else
               </button>
-              <button className="splash-begin" disabled={!!busy}>
+              <button
+                className={warmReady ? "splash-begin is-ready" : "splash-begin"}
+                disabled={!!busy}
+              >
                 Begin
               </button>
             </div>
@@ -493,8 +608,8 @@ export function Splash({
                     onChange={() => {
                       setStartMode(m.value);
                       writeStartMode(m.value);
-                      // Show the change rather than waiting for the next click.
-                      void randomize(m.value);
+                      // Reroll only when browsing random starts; never wipe a typed custom prompt.
+                      if (selected) void randomize(m.value);
                     }}
                   />
                   {m.label}
@@ -529,6 +644,7 @@ export function Splash({
             />
           </button>
           <div
+            ref={moreRef}
             id="splash-more"
             className="splash-more-panel"
             hidden={!moreOpen}
@@ -597,13 +713,35 @@ export function Splash({
           )}
           <div className="splash-banner" aria-hidden="true">
             <div className="splash-banner-art">
+              {prevBanner && (
+                <img
+                  className="splash-banner-prev"
+                  src={prevBanner}
+                  alt=""
+                  onError={(e) => {
+                    if (e.currentTarget.src.endsWith(defaultBanner)) return;
+                    e.currentTarget.src = defaultBanner;
+                  }}
+                />
+              )}
               <img
                 key={banner}
                 ref={bannerImg}
+                className={
+                  prevBanner
+                    ? bannerReady
+                      ? "is-entering"
+                      : "is-pending"
+                    : undefined
+                }
                 src={banner}
                 alt=""
+                onLoad={() => setBannerReady(true)}
                 onError={(e) => {
-                  if (e.currentTarget.src.endsWith(defaultBanner)) return;
+                  if (e.currentTarget.src.endsWith(defaultBanner)) {
+                    setBannerReady(true);
+                    return;
+                  }
                   e.currentTarget.src = defaultBanner;
                 }}
               />
@@ -638,11 +776,20 @@ export function Splash({
                 Sources
               </button>
               <span>·</span>
-              <button disabled={!!busy} onClick={() => setPanel("world")}>
+              <button
+                data-atlas="1"
+                disabled={!!busy}
+                onClick={() => setPanel("world")}
+              >
                 Atlas & World Weaver
               </button>
             </nav>
-            <div id="splash-about" className="splash-about" hidden={!aboutOpen}>
+            <div
+              ref={aboutRef}
+              id="splash-about"
+              className="splash-about"
+              hidden={!aboutOpen}
+            >
               <p>Designed by Benjamin Breen.</p>
               <a
                 href="https://github.com/benjaminbreen/UHS"
@@ -706,6 +853,11 @@ export function Splash({
             ) : panel === "about" ? (
               <>
                 <h2>One life in a generated world</h2>
+                <div className="splash-rule" aria-hidden="true">
+                  <span />
+                  <i />
+                  <span />
+                </div>
                 <p>
                   Take the person on the opening page, ask for someone else,
                   or type a role, a place and a year. Walk through the landscape, meet people, and interact
@@ -724,6 +876,11 @@ export function Splash({
             ) : (
               <>
                 <h2>Sources and method</h2>
+                <div className="splash-rule" aria-hidden="true">
+                  <span />
+                  <i />
+                  <span />
+                </div>
                 <p>
                   Geography anchors the landscape. Dated regional content and
                   procedural rules shape settlements, livelihoods, and everyday
