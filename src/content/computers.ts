@@ -12,7 +12,8 @@ export type ComputerSite =
   | "mainframe" | "office" | "home" | "typewriter" | "adding" | "telegraph" | "switchboard" | "press" | "keypunch" | "loom"
   | "lathe" | "spin" | "foundry" | "turbine" | "refinery" | "retort" | "kiln"
   | "mill" | "potterykiln" | "glasskiln" | "limekiln" | "dyevat" | "tanpit" | "boiler" | "oilpress" | "papermill" | "sugarpress" | "minehoist"
-  | "bake" | "apothecary" | "clockmaker" | "joinery" | "shipyard" | "mason";
+  | "bake" | "apothecary" | "clockmaker" | "joinery" | "shipyard" | "mason"
+  | "dairy" | "thresh" | "nursery" | "sluice";
 /** console: lamps, card decks and a line printer. tty: a video terminal on a shared machine.
  * basic: a home micro that starts in BASIC. dos: a command prompt. desk: windows and a pointer.
  * typewriter: paper and a keyboard. adding: figures keyed and totalled. telegraph: a key and a tape.
@@ -24,7 +25,8 @@ export type ComputerShell =
   | "console" | "tty" | "basic" | "dos" | "desk" | "typewriter" | "adding" | "telegraph" | "switchboard" | "composing" | "keypunch" | "loom"
   | "lathe" | "spin" | "foundry" | "turbine" | "refinery" | "kiln"
   | "mill" | "craftkiln" | "vat" | "beampress"
-  | "bake" | "apothecary" | "clockmaker" | "joinery";
+  | "bake" | "apothecary" | "clockmaker" | "joinery"
+  | "dairy" | "thresh" | "nursery" | "sluice";
 export type ComputerApp = "work" | "files" | "notes" | "sheet" | "mail" | "web" | "call" | "game" | "assistant";
 export type ComputerGame = "worm" | "catch" | "runner";
 
@@ -52,7 +54,8 @@ export type ComputerModel = {
     | "brickoven" | "tannur" | "steamer" | "deckoven"
     | "mortar" | "alembic" | "yaofang" | "apothecary" | "pharmacy"
     | "astrolabe" | "foliot" | "watch" | "chronometer"
-    | "joiner" | "shipwright" | "mason";
+    | "joiner" | "shipwright" | "mason"
+    | "churn" | "milker" | "flail" | "kura" | "combine" | "victorian" | "hydroponic" | "noria" | "acequia";
   apps?: readonly ComputerApp[];
   /** The line is a telephone call: it has to dial first. */
   dialup?: boolean;
@@ -232,6 +235,28 @@ export const computerModels: readonly ComputerModel[] = [
   { site: "mason", from: -2000, name: "Stonemason's banker and chisel bench", shell: "joinery", look: "mason",
     description: "A heavy banker block for pitching, boasting and squaring dressed ashlar stone to the plumb rule." },
 
+  { site: "dairy", from: -3000, name: "Milking stool and wooden dasher churn", shell: "dairy", look: "churn",
+    description: "An oak milking pail and stave-bound dasher churn. Draw milk in a calm rhythm so the cow stands easy, then churn steady until golden butter breaks." },
+  { site: "dairy", from: 1920, name: "Vacuum bucket milker and cream separator", shell: "dairy", look: "milker",
+    description: "A stainless-steel pulsator milker and hand-cranked centrifugal cream separator. Hold steady vacuum rhythm, then spin sweet cream clean from skim milk." },
+
+  { site: "thresh", from: -3000, name: "Barn threshing floor and winnowing fan", shell: "thresh", look: "flail",
+    description: "Swinging hardwood flails and a woven winnowing basket in the cross-draft between barn doors. Beat the sheaves cleanly and toss into the breeze to blow off chaff." },
+  { site: "thresh", from: 400, where: [CN, JP, KR], name: "Senbakoki rice comb and winnowing tray", shell: "thresh", look: "kura",
+    description: "A toothed wooden rice-threshing comb and shallow bamboo winnowing basket. Strip golden panicles cleanly and fan away the husks in the doorway breeze." },
+  { site: "thresh", from: 1955, name: "Grain-bin dryer and auger console", shell: "thresh", look: "combine",
+    description: "A steel bin-battery control panel balancing aeration airflow, dryer burner heat and auger feed to bring damp harvest grain safely down to storage moisture." },
+
+  { site: "nursery", from: 1830, name: "Glasshouse potting bench and boiler controls", shell: "nursery", look: "victorian",
+    description: "A terracotta potting bench with brass thermometer, coal-boiler damper and roof-vent crank for raising tender seedlings under curved glass." },
+  { site: "nursery", from: 1990, name: "Hydroponic LED and nutrient climate panel", shell: "nursery", look: "hydroponic",
+    description: "A solar-backed climate and nutrient dosing bench regulating magenta grow-light spectrum, humidity vents and mineral solution for high-yield bays." },
+
+  { site: "sluice", from: -3000, name: "Noria waterwheel and canal sluice", shell: "sluice", look: "noria",
+    description: "A turning timber waterwheel ringed with clay pots feeding terraced field channels. Balance the intake and lateral sluice gates so every basin drinks without washing out." },
+  { site: "sluice", from: -1000, where: [LATAM, MX], name: "Stone acequia weir and terrace sluices", shell: "sluice", look: "acequia",
+    description: "Fitted mountain stone channels stepping water across hillside agricultural terraces. Open the upper and lower weirs evenly to saturate each bench." },
+
   { site: "turbine", from: 1882, name: "Steam dynamo switchboard", shell: "turbine", look: "dynamo",
     description: "A marble switchboard with brass rheostat, steam throttle wheel and synchronizing glow lamps feeding the town's first electric mains." },
   { site: "turbine", from: 1930, name: "Turbine hall control desk", shell: "turbine", look: "panel",
@@ -323,6 +348,8 @@ export const MACHINE_SITES: Record<string, readonly ComputerSite[]> = {
   "room-anvil": ["foundry"], "room-oil-press": ["oilpress"], "room-paper-vat": ["papermill"], "room-sugar-press": ["sugarpress"], "room-mine-hoist": ["minehoist"],
   "room-bread-oven": ["bake"], "room-apothecary-bench": ["apothecary"], "room-clockmaker-bench": ["clockmaker"],
   "room-carpentry-bench": ["joinery"], "room-shipyard-bench": ["shipyard"], "room-mason-bench": ["mason"],
+  "room-dairy-bench": ["dairy"], "room-thresh-floor": ["thresh"], "room-grain-control": ["thresh"],
+  "room-nursery-bench": ["nursery"], "room-sluice-gate": ["sluice"],
 };
 
 export function computerModel(site: ComputerSite, at: { lon: number; lat: number; year: number }): ComputerModel {

@@ -3,7 +3,7 @@ import { localWorship, worship } from "./worship";
 import { waterfrontProfiles } from "../settlements/waterfronts";
 import { shopFor, shopKind } from "./shops";
 import { regionalHall } from "./civic";
-import { worksiteInterior } from "./worksites";
+import { farmComplexInterior, worksiteInterior } from "./worksites";
 import { interiorProfile, type InteriorProfile } from "./index";
 
 export type InteriorSite = {
@@ -159,6 +159,7 @@ export function buildingUse(claim: string) {
   if(claim==="grain-warehouse")return "waterfront.store";
   if (claim.startsWith("venue-")) return claim.slice(6);
   if (claim.startsWith("worksite-")) return claim.replace("-", ".");
+  if (claim.startsWith("farm-complex-")) return "farm." + claim.slice(13);
   if (claim==="waterfront-gear")return "waterfront.gear";
   if (claim==="yard-henhouse")return "yard.henhouse";
   if (claim==="yard-byre")return "yard.byre";
@@ -227,6 +228,7 @@ export function publicInteriorFor(site: InteriorSite): InteriorProfile | undefin
       looks: home.looks.map((l) => ({ ...l, windows: 2, furnish: [] })) as unknown as InteriorProfile["looks"] };
   }
   if (use.startsWith("worksite.")) return worksiteInterior(use, interiorProfileFor({ ...site, use: undefined }));
+  if (use.startsWith("farm.")) return farmComplexInterior(use.slice(5), interiorProfileFor({ ...site, use: undefined }));
   if (use === "civic.illustrative-public-hall") return meetingHall(site);
   for (const r of PUBLIC) {
     if (site.lon < r.lon[0] || site.lon > r.lon[1] || site.lat < r.lat[0] || site.lat > r.lat[1]) continue;

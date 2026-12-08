@@ -1,9 +1,10 @@
-/** Historical industrial, workshop and craft stations (3500 BCE to present)
+/** Historical industrial, workshop, agricultural and craft stations (3500 BCE to present)
  * rendered inside `ComputerPanel`: mills, pottery/dragon/glass/lime kilns,
  * bloomery/tatara/crucible/cupola/Bessemer/arc furnaces, dye/tan/boil vats,
  * oil/paper/cane presses & mine hoists, bakehouse ovens, apothecary benches,
- * clockmaker benches, joiner/shipwright/mason benches, lathes, spinning frames,
- * steam turbines, refineries, gas retorts and rotary cement kilns. */
+ * clockmaker benches, joiner/shipwright/mason benches, dairy churns & milkers,
+ * threshing floors & grain dryers, glasshouse/hydroponic nurseries, irrigation sluices,
+ * lathes, spinning frames, steam turbines, refineries, gas retorts and rotary cement kilns. */
 
 import { useEffect, useState } from "react";
 import { machineSound, type MachineCue } from "../../audio/sfx";
@@ -1713,6 +1714,542 @@ export function JoineryMachine({ model, audio, onClose, onOutcome }: Shell) {
         <button data-active={fit >= 2 || undefined} onClick={doFit}>[2] {ship ? "Bevel ribs" : mason ? "Plumb & square" : "Pare joint"}</button>
         <button data-active={caulked || undefined} onClick={doSeal}>[3] {ship ? "Caulk & pitch" : mason ? "Hone drafts" : "Drive oak peg"}</button>
         <button className="fm-primary" data-ready={ready || undefined} onClick={finish}>[4] Finish piece</button>
+      </div>
+    </div>
+  );
+}
+
+/** -3000 oak milking pail & wooden dasher churn -> 1920 stainless vacuum milker & cream separator. */
+export function DairyMachine({ model, audio, onClose, onOutcome }: Shell) {
+  const milker = model.look === "milker";
+  const [pail, setPail] = useState(0);
+  const [restless, setRestless] = useState(14);
+  const [churn, setChurn] = useState(0);
+  const [dashUp, setDashUp] = useState(false);
+  const [streamKey, setStreamKey] = useState(0);
+  const [done, setDone] = useState(0);
+  const [badge, setBadge] = useState<{ id: number; text: string; fail?: boolean } | null>(null);
+  const [msg, setMsg] = useState(
+    milker
+      ? "Pulse the vacuum bucket [1] smoothly without startling the cow, soothe with hay [2], spin the cream separator [3], and seal the can [4]."
+      : "Draw milk in a calm rhythm [1], toss fresh hay if the cow grows restless [2], pump the dasher churn [3], and press the golden butter [4]."
+  );
+
+  useEffect(() => {
+    const id = setInterval(() => setRestless((r) => Math.max(8, r - 6)), 700);
+    return () => clearInterval(id);
+  }, []);
+
+  const ready = pail >= 100 && churn >= 100;
+
+  const drawMilk = () => {
+    if (pail >= 100) { setMsg("Pail is brimming with warm milk — work the churn [3] next."); play(audio, "sort", 0); return; }
+    const nextRest = restless + (milker ? 18 : 22);
+    if (nextRest >= 92) {
+      play(audio, "craft-fail");
+      setRestless(55);
+      setPail((p) => Math.max(0, p - 45));
+      setBadge({ id: Date.now(), text: "Kicked the pail — milk spilt!", fail: true });
+      setMsg("Too fast! The cow kicked the bucket — toss hay [2] to calm her before milking again.");
+      onOutcome?.(false, "Spilt a milking pail in the dairy stall");
+      return;
+    }
+    play(audio, "splash", pail);
+    setStreamKey((k) => k + 1);
+    setRestless(nextRest);
+    setPail((p) => Math.min(100, p + 25));
+    setMsg(pail + 25 >= 100
+      ? (milker ? "Stainless bucket full — crank the De Laval cream separator [3]." : "Oak pail brimming with rich foam — pump the wooden dasher churn [3].")
+      : (milker ? `Vacuum pulse steady (${Math.min(100, pail + 25)}% full).` : `Warm milk frothing cleanly (${Math.min(100, pail + 25)}% full).`));
+  };
+
+  const soothe = () => {
+    play(audio, "feed", 1);
+    setRestless((r) => Math.max(5, r - 38));
+    setMsg("Tossed sweet clover hay into the manger — the cow settles calmly.");
+  };
+
+  const workChurn = () => {
+    if (pail < 100) { play(audio, "sort", 0); setMsg("Fill the milking pail [1] first before churning."); return; }
+    play(audio, milker ? "crank" : "creak", churn);
+    setDashUp((u) => !u);
+    setChurn((c) => Math.min(100, c + 25));
+    setMsg(churn + 25 >= 100
+      ? (milker ? "Golden cream separated clean from skim — seal the dairy can [4]!" : "Butter has broken in rich yellow curds — press the pat [4]!")
+      : (milker ? `Separator humming smoothly (${Math.min(100, churn + 25)}%).` : `Dasher thumping through thickening cream (${Math.min(100, churn + 25)}%).`));
+  };
+
+  const finish = () => {
+    if (!ready) { play(audio, "sort", 0); setMsg("Fill the pail [1] and finish churning [3] first."); return; }
+    play(audio, "craft-win");
+    setDone((n) => n + 1);
+    setPail(0);
+    setChurn(0);
+    setRestless(12);
+    const label = milker ? "Sweet cream and milk can sealed!" : "Golden butter churned and salted!";
+    setBadge({ id: Date.now(), text: label });
+    setMsg(`Batch #${done + 1} — ${label}`);
+    onOutcome?.(true, label);
+  };
+
+  useKeys((e) => {
+    if (e.key === "Escape") return onClose(), true;
+    if (e.key === "1" || e.key === " ") return drawMilk(), true;
+    if (e.key === "2") return soothe(), true;
+    if (e.key === "3") return workChurn(), true;
+    if (e.key === "4" || e.key === "Enter") return finish(), true;
+    return false;
+  });
+
+  const pailFill = Math.round((pail / 100) * 44);
+  const butterReady = churn >= 100;
+  return (
+    <div className={`fm-panel fm-dairy is-${model.look}`}>
+      <Celebrate badge={badge} />
+      <div className="fm-header">
+        <span>{model.name}</span>
+        <b>{done} {milker ? "cans sealed" : "butter pats"} · Calm {100 - restless}%</b>
+      </div>
+      <p className="fm-status">{msg}</p>
+      <div className="fm-scene fm-hearth">
+        <svg className="fm-svg" viewBox="0 0 360 112" aria-hidden="true">
+          <rect x="0" y="96" width="360" height="16" fill="#4f3826" />
+          {/* Left: oak milking pail or stainless Surge vacuum bucket */}
+          <g>
+            <path d="M58,44 L118,44 L112,96 L64,96 Z" fill={milker ? "#9aa6b0" : "#8f613b"} stroke={milker ? "#dce6ee" : "#c79a6b"} strokeWidth="2" />
+            {pailFill > 0 && (
+              <rect x="65" y={94 - pailFill} width="46" height={pailFill} rx="2" fill="#fbf5e4" />
+            )}
+            {pail > 0 && <ellipse cx="88" cy={94 - pailFill} rx="22" ry="4" fill="#fffdf6" />}
+            {streamKey > 0 && pail < 100 && (
+              <line key={streamKey} x1="88" y1="12" x2="88" y2={92 - pailFill} stroke="#fffcf0" strokeWidth="3" strokeDasharray="6 4" className="fm-flour" />
+            )}
+            {milker && <circle cx="88" cy="34" r="7" fill="#23303a" stroke="#e4edf5" strokeWidth="1.5" />}
+          </g>
+          {/* Center: herd calm meter bar */}
+          <g>
+            <rect x="148" y="34" width="64" height="12" rx="4" fill="#1e1712" stroke="#75614e" strokeWidth="1.5" />
+            <rect x="150" y="36" width={Math.round((restless / 100) * 60)} height="8" rx="3" fill={restless > 70 ? "#e25846" : restless > 45 ? "#e5b244" : "#68b86a"} />
+            <text x="180" y="60" textAnchor="middle" fill="#dfd3be" fontSize="9">{restless > 70 ? "Restless!" : "Calm herd"}</text>
+          </g>
+          {/* Right: wooden dasher churn or De Laval cream separator */}
+          <g>
+            <line x1="272" y1={dashUp ? 8 : 24} x2="272" y2="54" stroke={milker ? "#cfd8e0" : "#c99b68"} strokeWidth="4" />
+            <path d="M244,44 L300,44 L304,96 L240,96 Z" fill={milker ? "#5a7992" : "#9c6739"} stroke={milker ? "#bed4e6" : "#d8ad78"} strokeWidth="2" />
+            <line x1="242" y1="60" x2="302" y2="60" stroke="#473c36" strokeWidth="3" />
+            <line x1="241" y1="80" x2="303" y2="80" stroke="#473c36" strokeWidth="3" />
+            {butterReady && (
+              <ellipse cx="272" cy="40" rx="18" ry="6" fill="#f4cb4c" stroke="#fff0a8" strokeWidth="1.5" className="fm-glow-pulse" />
+            )}
+          </g>
+        </svg>
+        <div className="fm-hearth-stats">
+          <span>Pail: <b>{pail}%</b></span>
+          <span>Restless: <b>{restless}%</b></span>
+          <span>{milker ? "Separator" : "Churn"}: <b>{churn}%</b></span>
+        </div>
+      </div>
+      <div className="fm-meter"><i style={{ width: `${Math.round((pail + churn) / 2)}%` }} /></div>
+      <div className="fm-controls">
+        <button data-active={pail >= 100 || undefined} onClick={drawMilk}>[1] {milker ? "Pulse milker" : "Draw milk"}</button>
+        <button onClick={soothe}>[2] Feed hay</button>
+        <button data-active={churn >= 100 || undefined} onClick={workChurn}>[3] {milker ? "Spin separator" : "Pump churn"}</button>
+        <button className="fm-primary" data-ready={ready || undefined} onClick={finish}>[4] {milker ? "Seal cream can" : "Press butter"}</button>
+      </div>
+    </div>
+  );
+}
+
+/** -3000 barn threshing floor & winnowing fan / East Asian senbakoki rice comb -> 1955+ galvanized grain-bin dryer & auger panel. */
+export function ThreshMachine({ model, audio, onClose, onOutcome }: Shell) {
+  const combine = model.look === "combine";
+  const kura = model.look === "kura";
+  const [beat, setBeat] = useState(0);
+  const [winnow, setWinnow] = useState(0);
+  const [moisture, setMoisture] = useState(21.5);
+  const [temp, setTemp] = useState(44);
+  const [fanOn, setFanOn] = useState(true);
+  const [sparkKey, setSparkKey] = useState(0);
+  const [done, setDone] = useState(0);
+  const [badge, setBadge] = useState<{ id: number; text: string; fail?: boolean } | null>(null);
+  const [msg, setMsg] = useState(
+    combine
+      ? "Run aeration fan [1], tune dryer burner [2]/[3], and dry damp harvest grain down to 13.0–14.5% without scorching (>72°C)."
+      : kura
+        ? "Draw golden rice sheaves across the senbakoki teeth [1], toss husks in the bamboo winnowing basket [2], and pack the straw bale [3]."
+        : "Swing the oak flail across the sheaves [1], toss the winnowing basket into the cross-breeze [2], and sack the clean grain [3]."
+  );
+
+  useEffect(() => {
+    if (!combine) return;
+    const id = setInterval(() => {
+      setTemp((t) => clamp(t + (fanOn ? -1.2 : 0.8), 24, 84));
+      setMoisture((m) => {
+        const dryRate = fanOn ? Math.max(0.15, (temp - 30) * 0.032) : 0.06;
+        return Math.max(10.5, +(m - dryRate).toFixed(1));
+      });
+    }, 450);
+    return () => clearInterval(id);
+  }, [combine, fanOn, temp]);
+
+  const dryOk = moisture >= 13.0 && moisture <= 14.5 && temp <= 72;
+  const ready = combine ? dryOk : beat >= 4 && winnow >= 3;
+
+  const doBeat = () => {
+    play(audio, kura ? "saw" : "hammer", beat);
+    setSparkKey((k) => k + 1);
+    setBeat((b) => Math.min(4, b + 1));
+    setMsg(kura
+      ? `Combed panicles across the senbakoki (${Math.min(4, beat + 1)}/4).`
+      : `Flail beat kernels free on the barn floor (${Math.min(4, beat + 1)}/4).`);
+  };
+
+  const doWinnow = () => {
+    if (beat < 4) { play(audio, "sort", 0); setMsg("Finish threshing the sheaves [1] before winnowing."); return; }
+    play(audio, "bellows", winnow);
+    setSparkKey((k) => k + 1);
+    setWinnow((w) => Math.min(3, w + 1));
+    setMsg(`Tossed grain in the breeze — golden chaff blows clear (${Math.min(3, winnow + 1)}/3).`);
+  };
+
+  const finish = () => {
+    if (combine) {
+      if (temp > 72 || moisture < 12.2) {
+        play(audio, "craft-fail");
+        setMoisture(21.5);
+        setTemp(44);
+        setBadge({ id: Date.now(), text: "Over-dried grain scorched!", fail: true });
+        setMsg("Batch scorched in the dryer! Drop burner heat and load a fresh bin.");
+        onOutcome?.(false, "Scorched a grain-bin dryer batch");
+        return;
+      }
+      if (!dryOk) {
+        play(audio, "sort", 0);
+        setMsg(`Moisture is ${moisture.toFixed(1)}% — dry into the 13.0–14.5% safe storage band first.`);
+        return;
+      }
+      play(audio, "craft-win");
+      setDone((n) => n + 1);
+      setMoisture(21.5);
+      setTemp(44);
+      const label = "Bin augered at 13.8% safe storage moisture!";
+      setBadge({ id: Date.now(), text: label });
+      setMsg(`Bin #${done + 1} — ${label}`);
+      onOutcome?.(true, label);
+      return;
+    }
+    if (!ready) { play(audio, "sort", 0); setMsg("Complete threshing [1] and winnowing [2] first."); return; }
+    play(audio, "craft-win");
+    setDone((n) => n + 1);
+    setBeat(0);
+    setWinnow(0);
+    const label = kura ? "Clean rice hulled and baled!" : "Winnowed grain sacked clean!";
+    setBadge({ id: Date.now(), text: label });
+    setMsg(`Sack #${done + 1} — ${label}`);
+    onOutcome?.(true, label);
+  };
+
+  useKeys((e) => {
+    if (e.key === "Escape") return onClose(), true;
+    if (combine) {
+      if (e.key === "1") { play(audio, "button", 1); setFanOn((f) => !f); return true; }
+      if (e.key === "2") { play(audio, "crank", 2); setTemp((t) => clamp(t + 8, 28, 84)); return true; }
+      if (e.key === "3") { play(audio, "crank", 1); setTemp((t) => clamp(t - 8, 28, 84)); return true; }
+      if (e.key === "4" || e.key === "Enter" || e.key === " ") return finish(), true;
+      return false;
+    }
+    if (e.key === "1" || e.key === " ") return doBeat(), true;
+    if (e.key === "2") return doWinnow(), true;
+    if (e.key === "3" || e.key === "Enter") return finish(), true;
+    return false;
+  });
+
+  const pct = combine
+    ? clamp(Math.round(((21.5 - moisture) / (21.5 - 13.8)) * 100), 0, 100)
+    : Math.round(((beat + winnow) / 7) * 100);
+  return (
+    <div className={`fm-panel fm-thresh is-${model.look}`}>
+      <Celebrate badge={badge} />
+      <div className="fm-header">
+        <span>{model.name}</span>
+        <b>{done} {combine ? "bins stored" : kura ? "rice bales" : "sacks winnowed"} · {pct}%</b>
+      </div>
+      <p className="fm-status">{msg}</p>
+      {combine ? (
+        <div className="fm-dials">
+          <Dial label="Moisture" value={moisture} unit="%" min={10} max={24} targetLo={13.0} targetHi={14.5} />
+          <Dial label="Dryer Temp" value={temp} unit="°C" min={20} max={85} targetLo={46} targetHi={66} />
+        </div>
+      ) : (
+        <div className="fm-scene fm-hearth">
+          <svg className="fm-svg" viewBox="0 0 360 112" aria-hidden="true">
+            <rect x="0" y="92" width="360" height="20" fill="#6b5034" />
+            {/* Golden sheaves or rice panicles */}
+            <g>
+              <path d="M56,92 Q90,48 148,54 L164,92 Z" fill="#d4a644" stroke="#f4d57c" strokeWidth="1.5" />
+              <line x1="92" y1="60" x2="108" y2="92" stroke="#8a5e28" strokeWidth="3" />
+              {kura && <path d="M126,70 L166,70 L162,92 L130,92 Z" fill="#6e4b2c" stroke="#c89a64" strokeWidth="1.5" />}
+            </g>
+            {/* Winnowing breeze & rising golden grain heap */}
+            <path d={`M210,92 Q256,${92 - winnow * 10} 302,92 Z`} fill="#eac25a" />
+            <ellipse cx="256" cy="90" rx={22 + winnow * 8} ry={8 + winnow * 4} fill="#f2cf6c" stroke="#b98b34" strokeWidth="1.5" />
+            {winnow > 0 && [0, 1, 2].map((i) => (
+              <line key={i} x1={165 + i * 24} y1={28 + i * 14} x2={228 + i * 24} y2={24 + i * 14} stroke="#f5e3a6" strokeWidth="2" className="fm-wind-streak" />
+            ))}
+            {sparkKey > 0 && [0, 1, 2, 3].map((i) => (
+              <circle key={`${sparkKey}-${i}`} cx={120 + i * 32} cy={58} r="3" fill="#ffe48c" className={`fm-spark fm-spark-${i}`} />
+            ))}
+          </svg>
+          <div className="fm-hearth-stats">
+            <span>{kura ? "Comb" : "Flail"}: <b>{beat}/4</b></span>
+            <span>Winnow: <b>{winnow}/3</b></span>
+          </div>
+        </div>
+      )}
+      <div className="fm-meter"><i style={{ width: `${pct}%` }} /></div>
+      {combine ? (
+        <div className="fm-controls">
+          <button data-active={fanOn || undefined} onClick={() => { play(audio, "button", 1); setFanOn((f) => !f); }}>[1] Fan: {fanOn ? "ON" : "OFF"}</button>
+          <button onClick={() => { play(audio, "crank", 2); setTemp((t) => clamp(t + 8, 28, 84)); }}>[2] Heat +</button>
+          <button onClick={() => { play(audio, "crank", 1); setTemp((t) => clamp(t - 8, 28, 84)); }}>[3] Heat −</button>
+          <button className="fm-primary" data-ready={ready || undefined} onClick={finish}>[4] Auger to bin</button>
+        </div>
+      ) : (
+        <div className="fm-controls">
+          <button data-active={beat >= 4 || undefined} onClick={doBeat}>[1] {kura ? "Comb rice sheaves" : "Swing flail"}</button>
+          <button data-active={winnow >= 3 || undefined} onClick={doWinnow}>[2] Winnow chaff</button>
+          <button className="fm-primary" data-ready={ready || undefined} onClick={finish}>[3] {kura ? "Pack rice bale" : "Sack grain"}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 1830 Victorian iron-and-glass conservatory potting bench -> 1990+ solar hydroponic LED climate bay. */
+export function NurseryMachine({ model, audio, onClose, onOutcome }: Shell) {
+  const hydro = model.look === "hydroponic";
+  const [warmth, setWarmth] = useState(hydro ? 22 : 19);
+  const [humidity, setHumidity] = useState(55);
+  const [growth, setGrowth] = useState(0);
+  const [mistKey, setMistKey] = useState(0);
+  const [done, setDone] = useState(0);
+  const [badge, setBadge] = useState<{ id: number; text: string; fail?: boolean } | null>(null);
+  const [msg, setMsg] = useState(
+    hydro
+      ? "Hold grow bay between 20–26°C [1]/[2] and 60–80% humidity, dose nutrient mist [3], and harvest fresh greens [4]."
+      : "Keep conservatory warmth at 18–25°C with the boiler damper [1]/[2], water the terracotta beds [3], and cut ripe blooms [4]."
+  );
+
+  const inZone = warmth >= (hydro ? 20 : 18) && warmth <= (hydro ? 26 : 25) && humidity >= 55 && humidity <= 82;
+  const ready = growth >= 100;
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      setHumidity((h) => clamp(h - 2, 30, 95));
+      if (inZone) setGrowth((g) => Math.min(100, g + 7));
+    }, 550);
+    return () => clearInterval(id);
+  }, [inZone]);
+
+  const mist = () => {
+    play(audio, "splash", mistKey);
+    setMistKey((k) => k + 1);
+    setHumidity((h) => clamp(h + 16, 30, 95));
+    if (inZone) setGrowth((g) => Math.min(100, g + 14));
+    setMsg(hydro ? "Dosed balanced mineral mist across the hydroponic troughs." : "Watered the potting bench — warm glass fogs gently.");
+  };
+
+  const harvest = () => {
+    if (!ready) { play(audio, "sort", 0); setMsg(`Crop is at ${growth}% — keep warmth & humidity in the green zone until full bloom.`); return; }
+    play(audio, "craft-win");
+    setDone((n) => n + 1);
+    setGrowth(0);
+    const label = hydro ? "Hydroponic harvest tray packed!" : "Glasshouse seedlings and blooms cut!";
+    setBadge({ id: Date.now(), text: label });
+    setMsg(`Tray #${done + 1} — ${label}`);
+    onOutcome?.(true, label);
+  };
+
+  useKeys((e) => {
+    if (e.key === "Escape") return onClose(), true;
+    if (e.key === "1") { play(audio, "creak", 2); setWarmth((w) => clamp(w + 2, 10, 34)); return true; }
+    if (e.key === "2") { play(audio, "creak", 1); setWarmth((w) => clamp(w - 2, 10, 34)); return true; }
+    if (e.key === "3" || e.key === " ") return mist(), true;
+    if (e.key === "4" || e.key === "Enter") return harvest(), true;
+    return false;
+  });
+
+  const stemH = Math.round(12 + (growth / 100) * 38);
+  return (
+    <div className={`fm-panel fm-nursery is-${model.look}`}>
+      <Celebrate badge={badge} />
+      <div className="fm-header">
+        <span>{model.name}</span>
+        <b>{done} trays harvested · Growth {growth}%</b>
+      </div>
+      <p className="fm-status">{msg}</p>
+      <div className="fm-scene fm-hearth">
+        <svg className="fm-svg" viewBox="0 0 360 112" aria-hidden="true">
+          <rect x="0" y="0" width="360" height="112" fill={hydro ? "#221728" : "#1c2d25"} />
+          {/* Curved glasshouse ribs or glowing rose-magenta LED bars */}
+          {hydro ? (
+            [60, 150, 240].map((x) => <rect key={x} x={x} y="8" width="60" height="6" rx="3" fill="#ef6cc8" className="fm-glow-pulse" />)
+          ) : (
+            <path d="M24,96 Q180,-12 336,96" fill="none" stroke="#dce8e0" strokeWidth="2" opacity="0.45" />
+          )}
+          <rect x="34" y="88" width="292" height="16" rx="3" fill={hydro ? "#586874" : "#8e543a"} />
+          {/* 4 living plants growing taller and blooming */}
+          {[76, 146, 216, 286].map((x, i) => (
+            <g key={x}>
+              <rect x={x - 12} y="76" width="24" height="14" rx="2" fill={hydro ? "#d8e2e8" : "#b86442"} />
+              <line x1={x} y1="76" x2={x} y2={76 - stemH} stroke="#58b85e" strokeWidth="3" />
+              <ellipse cx={x - 9} cy={76 - Math.round(stemH * 0.55)} rx="9" ry="4" fill="#68cc6a" />
+              <ellipse cx={x + 9} cy={76 - Math.round(stemH * 0.72)} rx="9" ry="4" fill="#4fa858" />
+              {growth >= 75 && (
+                <circle cx={x} cy={74 - stemH} r={growth >= 100 ? 7 : 5} fill={i % 2 ? "#f8c84a" : "#f07298"} className="fm-glow-pulse" />
+              )}
+            </g>
+          ))}
+          {mistKey > 0 && [0, 1, 2, 3].map((i) => (
+            <circle key={`${mistKey}-${i}`} cx={76 + i * 70} cy="34" r="3" fill="#bce8ff" className={`fm-flour fm-flour-${i % 3}`} />
+          ))}
+        </svg>
+        <div className="fm-hearth-stats">
+          <span>Warmth: <b>{warmth}°C</b></span>
+          <span>Humidity: <b>{humidity}%</b></span>
+          <span>Zone: <b>{inZone ? "Optimal" : "Adjust"}</b></span>
+        </div>
+      </div>
+      <div className="fm-meter"><i style={{ width: `${growth}%` }} /></div>
+      <div className="fm-controls">
+        <button onClick={() => { play(audio, "creak", 2); setWarmth((w) => clamp(w + 2, 10, 34)); }}>[1] {hydro ? "LED Heat +" : "Damper +"}</button>
+        <button onClick={() => { play(audio, "creak", 1); setWarmth((w) => clamp(w - 2, 10, 34)); }}>[2] {hydro ? "Vent Cool" : "Open Roof Vent"}</button>
+        <button onClick={mist}>[3] {hydro ? "Dose Nutrients" : "Water & Mist"}</button>
+        <button className="fm-primary" data-ready={ready || undefined} onClick={harvest}>[4] Harvest Tray</button>
+      </div>
+    </div>
+  );
+}
+
+/** -3000 Nile/West Asian noria waterwheel & canal sluices / Andean stone acequia terrace weirs. */
+export function SluiceMachine({ model, audio, onClose, onOutcome }: Shell) {
+  const acequia = model.look === "acequia";
+  const [intake, setIntake] = useState(true);
+  const [gates, setGates] = useState<[boolean, boolean, boolean]>([true, false, false]);
+  const [beds, setBeds] = useState<[number, number, number]>([20, 15, 10]);
+  const [angle, setAngle] = useState(0);
+  const [done, setDone] = useState(0);
+  const [badge, setBadge] = useState<{ id: number; text: string; fail?: boolean } | null>(null);
+  const [msg, setMsg] = useState(
+    acequia
+      ? "Open terrace sluices [1]/[2]/[3] to fill all three stone benches into 65–95% moisture without washing out a terrace wall!"
+      : "Turn the noria intake [0] and balance lateral canal gates [1]/[2]/[3] so all three crop basins fill to 65–95% without overflowing!"
+  );
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (intake) setAngle((a) => (a + 18) % 360);
+      setBeds((prev) => {
+        const next: [number, number, number] = [...prev];
+        let washed = false;
+        for (let i = 0; i < 3; i++) {
+          const delta = intake && gates[i] ? 7 : -1;
+          next[i] = clamp(next[i] + delta, 0, 104);
+          if (next[i] >= 102) washed = true;
+        }
+        if (washed) {
+          play(audio, "craft-fail");
+          setBadge({ id: Date.now(), text: "Canal bund washed out!", fail: true });
+          setMsg("A basin overflowed and breached its earth bund! Shut a gate before it hits 100%.");
+          onOutcome?.(false, "Overflowed an irrigation basin bund");
+          return [20, 15, 10];
+        }
+        return next;
+      });
+    }, 520);
+    return () => clearInterval(id);
+  }, [intake, gates, audio, onOutcome]);
+
+  const toggleGate = (idx: number) => {
+    play(audio, "splash", idx);
+    setGates((g) => {
+      const next: [boolean, boolean, boolean] = [...g];
+      next[idx] = !next[idx];
+      return next;
+    });
+  };
+
+  const ready = beds.every((b) => b >= 65 && b <= 96);
+
+  const finish = () => {
+    if (!ready) { play(audio, "sort", 0); setMsg("Bring all three crop basins between 65% and 95% before closing the headgate."); return; }
+    play(audio, "craft-win");
+    setDone((n) => n + 1);
+    setBeds([20, 15, 10]);
+    const label = acequia ? "All three stone terraces watered evenly!" : "Canal basins watered on schedule!";
+    setBadge({ id: Date.now(), text: label });
+    setMsg(`Turn #${done + 1} — ${label}`);
+    onOutcome?.(true, label);
+  };
+
+  useKeys((e) => {
+    if (e.key === "Escape") return onClose(), true;
+    if (e.key === "0") { play(audio, "creak", 1); setIntake((v) => !v); return true; }
+    if (e.key === "1") return toggleGate(0), true;
+    if (e.key === "2") return toggleGate(1), true;
+    if (e.key === "3") return toggleGate(2), true;
+    if (e.key === "4" || e.key === "Enter" || e.key === " ") return finish(), true;
+    return false;
+  });
+
+  const avg = Math.round((beds[0] + beds[1] + beds[2]) / 3);
+  return (
+    <div className={`fm-panel fm-sluice is-${model.look}`}>
+      <Celebrate badge={badge} />
+      <div className="fm-header">
+        <span>{model.name}</span>
+        <b>{done} turns completed · Avg {avg}%</b>
+      </div>
+      <p className="fm-status">{msg}</p>
+      <div className="fm-scene fm-hearth">
+        <svg className="fm-svg" viewBox="0 0 360 112" aria-hidden="true">
+          <rect x="0" y="90" width="360" height="22" fill="#325870" />
+          {/* Left: turning noria waterwheel or stone diversion weir */}
+          <g transform={`translate(56, 56) rotate(${angle})`}>
+            <circle cx="0" cy="0" r="30" fill="none" stroke="#9e6d3d" strokeWidth="5" />
+            {[0, 45, 90, 135].map((deg) => (
+              <line key={deg} x1="-28" y1="0" x2="28" y2="0" stroke="#7a502a" strokeWidth="3" transform={`rotate(${deg})`} />
+            ))}
+          </g>
+          {/* Elevated aqueduct channel feeding 3 terraced crop basins */}
+          <rect x="86" y="24" width="246" height="9" fill={acequia ? "#7d7972" : "#b8966c"} />
+          {intake && <rect x="88" y="26" width="242" height="5" fill="#4fa8d8" className="fm-wave" />}
+          {beds.map((val, i) => {
+            const x = 114 + i * 76;
+            const ok = val >= 65 && val <= 96;
+            const warn = val > 88;
+            return (
+              <g key={i}>
+                {intake && gates[i] && <rect x={x + 22} y="31" width="6" height="44" fill="#68c6f2" className="fm-flour" />}
+                <rect x={x} y="54" width="54" height="36" rx="3" fill="#5e4933" stroke={ok ? "#82e078" : warn ? "#f06854" : "#b59b7c"} strokeWidth="2" />
+                <rect x={x + 2} y={88 - Math.round((Math.min(100, val) / 100) * 32)} width="50" height={Math.round((Math.min(100, val) / 100) * 32)} fill={warn ? "#d95b48" : "#4ca6d4"} opacity="0.85" />
+                <text x={x + 27} y="49" textAnchor="middle" fill="#e6ecf2" fontSize="9">{["Upper", "Middle", "Lower"][i]} {val}%</text>
+              </g>
+            );
+          })}
+        </svg>
+        <div className="fm-hearth-stats">
+          <span>Intake: <b>{intake ? "OPEN" : "SHUT"}</b></span>
+          <span>Gates: <b>{gates.map((g, i) => (g ? i + 1 : "·")).join(" ")}</b></span>
+        </div>
+      </div>
+      <div className="fm-meter"><i style={{ width: `${clamp(avg, 0, 100)}%` }} /></div>
+      <div className="fm-controls">
+        <button data-active={intake || undefined} onClick={() => { play(audio, "creak", 1); setIntake((v) => !v); }}>[0] Headgate</button>
+        <button data-active={gates[0] || undefined} onClick={() => toggleGate(0)}>[1] Upper {gates[0] ? "ON" : "OFF"}</button>
+        <button data-active={gates[1] || undefined} onClick={() => toggleGate(1)}>[2] Middle {gates[1] ? "ON" : "OFF"}</button>
+        <button data-active={gates[2] || undefined} onClick={() => toggleGate(2)}>[3] Lower {gates[2] ? "ON" : "OFF"}</button>
+        <button className="fm-primary" data-ready={ready || undefined} onClick={finish}>[4] Complete Turn</button>
       </div>
     </div>
   );

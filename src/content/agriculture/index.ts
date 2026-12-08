@@ -7,6 +7,14 @@ import { farmSystems, genericFarming } from "./systems";
 export * from "./types";
 export { crops } from "./crops";
 export { farmSystems, genericFarming } from "./systems";
+export {
+  FARM_COMPLEXES,
+  farmComplexesFor,
+  type FarmComplexId,
+  type FarmComplexSpec,
+  type FarmPick,
+  type FarmYardProp,
+} from "./complexes";
 
 /** Narrower date ranges win, so a specific period is not shadowed by a broad one. */
 const rules: FarmSystemRule[] = [...farmSystems].sort(

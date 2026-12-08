@@ -9374,6 +9374,8 @@ export class Engine {
     p.fatigue = Math.min(100, p.fatigue + (c.ok ? 2 : 3));
     p.hunger = Math.min(100, p.hunger + 1);
     const skill: SkillId = c.site === "joinery" || c.site === "shipyard" ? "woodcraft"
+      : c.site === "dairy" ? "animals"
+      : ["thresh", "nursery", "sluice"].includes(c.site) ? "farming"
       : ["mason", "minehoist", "potterykiln", "limekiln", "glasskiln", "kiln"].includes(c.site) ? "stonework"
       : "crafting";
     this.grantXp(skill, c.ok ? 6 : 2);
@@ -9402,6 +9404,17 @@ export class Engine {
       if (c.site === "bake" && this.item("bread")) {
         p.inventory.bread = (p.inventory.bread ?? 0) + 1;
         bits.push("+1 bread");
+      } else if (c.site === "dairy" && (this.item("milk") || this.item("cheese"))) {
+        const give = this.item("milk") ? "milk" : "cheese";
+        p.inventory[give] = (p.inventory[give] ?? 0) + 1;
+        bits.push(`+1 ${give}`);
+      } else if ((c.site === "thresh" || c.site === "sluice") && this.item("grain")) {
+        p.inventory.grain = (p.inventory.grain ?? 0) + 2;
+        bits.push("+2 grain");
+      } else if (c.site === "nursery" && (this.item("herbs") || this.item("vegetables"))) {
+        const give = this.item("herbs") ? "herbs" : "vegetables";
+        p.inventory[give] = (p.inventory[give] ?? 0) + 1;
+        bits.push(`+1 ${give}`);
       } else if (this.item("coin") && this.world.place(p.pos.space)?.owner !== "player") {
         const tip = 2;
         p.inventory.coin = (p.inventory.coin ?? 0) + tip;
@@ -9431,6 +9444,10 @@ export class Engine {
       turbine: ["Right on phase — clean tie to the grid.", "Steady hand on the governor."],
       refinery: ["Right on spec — clean distillate cut.", "Steady column pressure, good run."],
       lathe: ["Dead on gauge — clean turn.", "Smooth finish right to the mark."],
+      dairy: ["Sweet cream and rich yellow butter — calm hand in the stalls.", "Not a drop spilt — fine morning milking."],
+      thresh: ["Clean grain, hardly a speck of chaff left.", "Dry, bright kernels ready for the bin."],
+      nursery: ["Healthy roots and bright blooms — crisp glasshouse work.", "Lush tray — you kept the beds right in the sweet spot."],
+      sluice: ["Every terrace drank its fill without a breach.", "Even water across all three basins — well timed."],
     };
     const badLines: Record<string, readonly string[]> = {
       bake: ["That batch is black as coal — pull it sooner!", "Burnt through — watch the hearth heat!"],
@@ -9440,6 +9457,9 @@ export class Engine {
       sugarpress: ["Jammed the rollers! Feed the cane slower.", "Easy — you'll strip the gears!"],
       minehoist: ["Steady on the windlass — the cable slipped!", "Watch the tension on that hoist!"],
       turbine: ["Out of phase! Watch the synchroscope before closing!", "Wait for twelve o'clock on the dial!"],
+      dairy: ["Easy there! You startled the cow and spilt the pail.", "Give her hay next time before you rush the milking!"],
+      thresh: ["Too hot in the dryer — you scorched the grain!", "Watch the burner heat before you auger the bin!"],
+      sluice: ["Shut the sluice! You washed out the earth bund!", "Too much headwater — close the gate before a basin tops over!"],
     };
     let remark: string | undefined;
     if (witness && !witness.dead) {

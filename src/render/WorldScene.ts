@@ -4102,11 +4102,13 @@ export class WorldScene extends Phaser.Scene {
     const seed = this.runtime.engine.state.manifest.seed;
     overlays.forEach(([kind, x, y], i) => {
       const frame = `animation-${kind}-0`;
+      const tex = this.texture(frame);
+      if (tex === "__DEFAULT") return;
       const image = this.add
         .image(
           placement.x - placement.model.anchor[0] + x,
           placement.y - placement.model.anchor[1] + y,
-          this.texture(frame),
+          tex,
           frame,
         )
         .setOrigin(0, 0)
@@ -4142,7 +4144,15 @@ export class WorldScene extends Phaser.Scene {
                   ? 170
                   : kind === "acfan"
                     ? 70
-                    : kind === "turbine"
+                    : kind === "windpump"
+                      ? 110
+                      : kind === "noria"
+                        ? 210
+                        : kind === "vane"
+                          ? 260
+                          : kind === "doves"
+                            ? 220
+                            : kind === "turbine"
                       ? 130
                       : kind === "beacon"
                         ? 380
@@ -4650,6 +4660,7 @@ export class WorldScene extends Phaser.Scene {
     this.textures.addCanvas(frame, icon)?.add(frame, 0, 0, 0, icon.width, icon.height);
     return frame;
   }
+  private missingFrames = new Set<string>();
   private texture(frame: string) {
     if (HUNT_ICONS.includes(frame)) return frame;
     if (frame.startsWith("made:")) return this.madeTexture(frame);
@@ -4702,9 +4713,18 @@ export class WorldScene extends Phaser.Scene {
     }
     if (frame.startsWith("ecology-")) return "ecology";
     // "study-propb-" is the same atlas: match the prefix without the hyphen.
-    return frame.startsWith("study-prop") || frame.startsWith("prop-broken-")
-      ? "props"
-      : "atlas";
+    const sheet =
+      frame.startsWith("study-prop") || frame.startsWith("prop-broken-")
+        ? "props"
+        : "atlas";
+    // Never fall through to atlas frame 0 (gate-brick-11) when a frame is missing.
+    if (this.textures.exists(sheet) && this.textures.get(sheet).has(frame))
+      return sheet;
+    if (!this.missingFrames.has(frame)) {
+      this.missingFrames.add(frame);
+      console.warn(`[WorldScene] missing sprite frame: ${frame}`);
+    }
+    return "__DEFAULT";
   }
   /** A prop whose hangings are a separate frame: the entity draws the rigid
    * part and the hangings ride over it. The whole sprite stays in the atlas
@@ -8538,9 +8558,17 @@ export class WorldScene extends Phaser.Scene {
           f.art,
         );
       if (im.frame.name !== name) {
-        im.setFrame(name);
-        // Three clear rows under the hooves in every study frame.
-        im.setOrigin(0.5, (im.frame.height - 3) / im.frame.height);
+        if (im.texture.has(name)) {
+          im.setFrame(name);
+          // Three clear rows under the hooves in every study frame.
+          im.setOrigin(0.5, (im.frame.height - 3) / im.frame.height);
+        } else {
+          const nextTex = this.texture(name);
+          if (nextTex !== "__DEFAULT" && this.textures.exists(nextTex) && this.textures.get(nextTex).has(name)) {
+            im.setTexture(nextTex, name);
+            im.setOrigin(0.5, (im.frame.height - 3) / im.frame.height);
+          }
+        }
       }
       if (f.sunk && !pose.moving)
         im.setCrop(0, 0, im.frame.width, Math.round(im.frame.height * 0.6));
@@ -8819,7 +8847,8 @@ export class WorldScene extends Phaser.Scene {
           ? 0
           : Math.floor(time / animation.period + animation.phase) % 4;
         const name = `animation-${animation.kind}-${frame}`;
-        if (animation.image.frame.name !== name) animation.image.setFrame(name);
+        if (animation.image.texture.has(name) && animation.image.frame.name !== name)
+          animation.image.setFrame(name);
         if (animation.light) {
           if (animation.image.visible !== lampDark > 0) animation.image.setVisible(lampDark > 0);
           if (animation.image.alpha !== lampDark) animation.image.setAlpha(lampDark);

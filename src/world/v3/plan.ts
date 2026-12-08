@@ -106,7 +106,8 @@ import {
 import { faunaAt, faunaProfile } from "../../content/fauna";
 import type { FaunaGroup, FaunaMember } from "../../core/fauna";
 import { crops } from "../../content/agriculture/crops";
-import { cropStage, farmSystem } from "../../content/agriculture";
+import { cropStage, farmComplexesFor, farmSystem } from "../../content/agriculture";
+import { propSprite } from "../../content/props/place";
 import { farms } from "../../content/geography/onsets";
 import { route } from "../../core/routing";
 import { stallGood } from "../../content/economy/market";
@@ -6245,6 +6246,268 @@ export function planSettlement(
     }
   }
   if (farmed) layFarmland();
+  // Era- and region-authentic agricultural complexes placed on hinterland field slots
+  // (or an arable roadside clearing when valleys leave no wide spoke slot).
+  if (farmed && plan.territory && pack.setting) {
+    const system = farmSystem(pack.setting);
+    const desired = profile.pattern === "farmstead" ? 1 : 2;
+    const picks = farmComplexesFor(
+      pack.setting,
+      system,
+      (tag) => rand("farm-complex", tag),
+      desired,
+    );
+    const slotOrder = [...plan.territory.slots]
+      .filter((s) => !s.taken)
+      .sort(
+        (a, b) =>
+          Number(b.rect.w >= 23 && b.rect.h >= 19) -
+            Number(a.rect.w >= 23 && a.rect.h >= 19) ||
+          Math.hypot(a.at.x - c.x, a.at.y - c.y) -
+            Math.hypot(b.at.x - c.x, b.at.y - c.y),
+      );
+    const farmArea: Rect = {
+      x: c.x - plan.territory.outer - 20,
+      y: c.y - plan.territory.outer - 20,
+      w: (plan.territory.outer + 20) * 2,
+      h: (plan.territory.outer + 20) * 2,
+    };
+    let placedFarms = 0;
+    for (const [fi, pick] of picks.entries()) {
+      const { spec, frame } = pick;
+      if (!buildingModels[frame]) continue;
+      const model = buildingModel(frame);
+      const [bw, bh] = model.footprint;
+      const needW = bw + 2;
+      const needH = bh + 6;
+      let targetRect: Rect | undefined;
+      let roadJoin: Point | undefined;
+      let chosenSlot = slotOrder.find(
+        (s) => !s.taken && s.rect.w >= needW && s.rect.h >= needH,
+      );
+      if (chosenSlot) {
+        targetRect = chosenSlot.rect;
+        roadJoin = chosenSlot.road;
+      } else if (placedFarms === 0) {
+        // Fallback clearing along the nearest arable ring when steep terrain carved no wide slot.
+        const fallback = landPlot(needW + 2, needH + 2, `farm-complex-${fi}`);
+        if (fallback) {
+          targetRect = fallback;
+          roadJoin = c;
+        }
+      }
+      if (!targetRect || !roadJoin) continue;
+
+      const id = `${site.id}-farm-${spec.id}-${fi}`;
+      const bx = targetRect.x + Math.floor((targetRect.w - bw) / 2);
+      const by = targetRect.y + 2;
+      const owner = fieldOwners[fi % Math.max(1, fieldOwners.length)] ?? `${site.id}-community`;
+      const farmPlace: Place = {
+        id,
+        name: spec.label,
+        sprite: frame,
+        x: bx,
+        y: by,
+        w: bw,
+        h: bh,
+        entrance: { x: bx + model.entrance[0], y: by + model.entrance[1] },
+        owner,
+        access: "public",
+        claim: `farm-complex-${spec.id}`,
+        entranceLabel: "Enter",
+        description: spec.description,
+      };
+      const door = paintedDoor(farmPlace);
+      if (door) {
+        farmPlace.door = door;
+        farmPlace.entrance = { x: door.x, y: door.y + 1 };
+      }
+
+      // Reserve solid footprint temporarily to verify road connectivity cleanly.
+      const footKeys: string[] = [];
+      eachCell(farmPlace, (x, y) => {
+        const k = cellKey(x, y);
+        if (!plan.solid.has(k)) {
+          plan.solid.add(k);
+          footKeys.push(k);
+        }
+      });
+      for (let y = farmPlace.entrance.y; y < farmPlace.y + farmPlace.h; y++) {
+        plan.solid.delete(cellKey(farmPlace.entrance.x, y));
+      }
+      const yardGate = {
+        x: Math.max(targetRect.x + 2, Math.min(targetRect.x + targetRect.w - 3, farmPlace.entrance.x)),
+        y: targetRect.y + targetRect.h - 1,
+      };
+      const linked =
+        connect(farmPlace.entrance, yardGate, `farm-drive-${fi}`, 0, farmArea) &&
+        connect(yardGate, roadJoin, `farm-lane-${fi}`, 0, farmArea);
+      if (!linked) {
+        for (const k of footKeys) plan.solid.delete(k);
+        continue;
+      }
+
+      if (chosenSlot) chosenSlot.taken = id;
+      placedFarms++;
+
+      // Grade the whole farmyard compound flat so no elevation step cuts across the yard,
+      // keep natural meadow grass around the flanks, and paint a worn earth/gravel apron
+      // only in front of the main doors.
+      gradeGround(targetRect, undefined, true);
+      eachCell(targetRect, (x, y) => {
+        const k = cellKey(x, y);
+        plan.fields?.delete(k);
+        plan.reserved.add(k);
+        noRoad.add(k);
+        setSurface(k, "grass", 3);
+      });
+      const apronRect: Rect = {
+        x: Math.max(targetRect.x + 2, farmPlace.entrance.x - 3),
+        y: farmPlace.y + farmPlace.h,
+        w: Math.min(7, targetRect.x + targetRect.w - 2 - Math.max(targetRect.x + 2, farmPlace.entrance.x - 3)),
+        h: Math.max(1, targetRect.y + targetRect.h - (farmPlace.y + farmPlace.h)),
+      };
+      eachCell(apronRect, (x, y) => {
+        const k = cellKey(x, y);
+        setSurface(k, "dirt", 4);
+        plan.pavement?.set(k, "yard");
+        if (spec.apron === "gravel") (plan.earth ??= new Map()).set(k, "gravel");
+      });
+
+      // Frame the farmyard perimeter with a single clean era-appropriate yard fence,
+      // leaving the south driveway wide open.
+      const yardParcelId = 100200 + fi * 2;
+      eachCell(targetRect, (x, y) => {
+        const inBuilding =
+          x >= farmPlace.x &&
+          x < farmPlace.x + farmPlace.w &&
+          y >= farmPlace.y &&
+          y < farmPlace.y + farmPlace.h;
+        const k = cellKey(x, y);
+        if (inBuilding || plan.solid.has(k) || plan.traffic.has(k)) return;
+        let bits = 0;
+        if (y === targetRect.y) bits |= 1;
+        if (x === targetRect.x + targetRect.w - 1) bits |= 2;
+        if (y === targetRect.y + targetRect.h - 1 && Math.abs(x - yardGate.x) > 2) bits |= 4;
+        if (x === targetRect.x) bits |= 8;
+        if (bits) toftFields.push([k, { ...fenceCell(yardParcelId, bits), yard: true }]);
+      });
+
+      eachCell(farmPlace, (x, y) => plan.built?.add(cellKey(x, y)));
+      for (const at of buildingArtCells(frame, farmPlace)) {
+        plan.placement.clearance.add(cellKey(at.x, at.y));
+        plan.reserved.add(cellKey(at.x, at.y));
+      }
+      plan.places.push(farmPlace);
+      plan.plots.push({
+        ...targetRect,
+        id: `${id}-yard`,
+        kind: "public",
+        owner,
+        access: yardGate,
+      });
+      plan.objects.push({
+        id: `${id}-exit`,
+        name: "Return to the farmyard",
+        kind: "exit",
+        pos: { x: 6, y: 9, space: id },
+        sprite: "door-open",
+        inventory: {},
+      });
+
+      // Dress the south working yard with curated props clear of the doorway, barn wall, and one another.
+      const yardY0 = farmPlace.y + farmPlace.h + 1;
+      const yardY1 = targetRect.y + targetRect.h - 2;
+      const propSpots: Point[] = [
+        { x: targetRect.x + 3, y: yardY0 + 1 },
+        { x: targetRect.x + targetRect.w - 4, y: yardY0 + 1 },
+        ...(yardY1 >= yardY0 + 4
+          ? [
+              { x: targetRect.x + 3, y: yardY1 },
+              { x: targetRect.x + targetRect.w - 4, y: yardY1 },
+            ]
+          : []),
+      ];
+      const spotClear = (p: Point) => {
+        if (Math.abs(p.x - farmPlace.entrance.x) <= 3 || p.y > yardY1) return false;
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dx = -2; dx <= 2; dx++) {
+            const k = cellKey(p.x + dx, p.y + dy);
+            if (propCells.has(k) || plan.built?.has(k)) return false;
+          }
+        const k = cellKey(p.x, p.y);
+        return !plan.solid.has(k) && !plan.traffic.has(k) && !roads.has(k);
+      };
+      let placedProps = 0;
+      for (const item of spec.props) {
+        if (placedProps >= propSpots.length) break;
+        const sprite = propSprite(item.prop);
+        if (!sprite) continue;
+        const spot = propSpots[placedProps];
+        if (!spotClear(spot)) {
+          placedProps++;
+          continue;
+        }
+        plan.solid.add(cellKey(spot.x, spot.y));
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dx = -1; dx <= 1; dx++) propCells.add(cellKey(spot.x + dx, spot.y + dy));
+        plan.objects.push({
+          id: `${id}-prop-${placedProps}`,
+          name: item.label,
+          kind: "container",
+          prop: item.prop,
+          sprite,
+          pos: pos(spot),
+          inventory: item.inventory ? { ...item.inventory } : {},
+          owner,
+        });
+        placedProps++;
+      }
+
+      // Add a small grazing farmyard herd or flock where the region keeps livestock.
+      if (spec.livestock) {
+        const stockSpecies =
+          spec.id === "ranch-windpump"
+            ? paddockStock[0] ?? penStock[0] ?? yardStock[0]
+            : penStock[fi % Math.max(1, penStock.length)] ?? yardStock[0] ?? paddockStock[0];
+        if (stockSpecies) {
+          const grassSpots: Point[] = [];
+          for (let y = yardY0; y <= yardY1; y++)
+            for (let x = targetRect.x + 2; x <= targetRect.x + targetRect.w - 3; x++) {
+              const k = cellKey(x, y);
+              if (
+                Math.abs(x - farmPlace.entrance.x) >= 3 &&
+                !plan.solid.has(k) &&
+                !plan.traffic.has(k) &&
+                !propCells.has(k)
+              )
+                grassSpots.push({ x, y });
+            }
+          if (grassSpots.length >= 2) {
+            const count = Math.min(3, grassSpots.length);
+            const stride = Math.max(1, Math.floor(grassSpots.length / count));
+            const members: FaunaMember[] = Array.from({ length: count }, (_, j) => ({
+              ...grassSpots[(j * stride) % grassSpots.length],
+              direction: (j % 2 ? 1 : 3) as 1 | 3,
+            }));
+            (plan.fauna ??= []).push({
+              id: `${id}-stock`,
+              speciesId: stockSpecies.id,
+              members,
+              pos: pos(members[0]),
+              home: pos(members[0]),
+              homeRadius: 6,
+              state: "forage",
+              nextDecisionAt: 0,
+              stride: 0,
+              since: 0,
+              owner,
+            });
+          }
+        }
+      }
+    }
+  }
   // Wayside furniture, once every road is down: a waymark where three ways
   // meet, farthest out first, and a shrine beside the road into the place,
   // grounded on a worn/cobbled pocket with a regional companion or shade tree.

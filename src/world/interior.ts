@@ -371,7 +371,7 @@ export function buildInterior(place: Place, site: InteriorSite, o: { childReside
           : q.kind === "vat"
             ? (rs.vat === "tanpit" ? "room-tan-pit" : rs.vat === "boiler" ? "room-boiler" : undefined)
             : q.kind === "counter"
-              ? (rs.counter === "oilpress" ? "room-oil-press" : rs.counter === "papermill" ? "room-paper-vat" : rs.counter === "sugarpress" ? "room-sugar-press" : rs.counter === "minehoist" ? "room-mine-hoist" : rs.counter === "joinery" ? "room-carpentry-bench" : rs.counter === "shipyard" ? "room-shipyard-bench" : rs.counter === "mason" ? "room-mason-bench" : undefined)
+              ? (rs.counter === "oilpress" ? "room-oil-press" : rs.counter === "papermill" ? "room-paper-vat" : rs.counter === "sugarpress" ? "room-sugar-press" : rs.counter === "minehoist" ? "room-mine-hoist" : rs.counter === "joinery" ? "room-carpentry-bench" : rs.counter === "shipyard" ? "room-shipyard-bench" : rs.counter === "mason" ? "room-mason-bench" : rs.counter === "dairy" ? "room-dairy-bench" : rs.counter === "thresh" ? "room-thresh-floor" : rs.counter === "graincontrol" ? "room-grain-control" : rs.counter === "nursery" ? "room-nursery-bench" : rs.counter === "sluice" ? "room-sluice-gate" : undefined)
               : q.kind === "fixture" && !q.item
                 ? (rs.fixture === "press" ? "room-type-case" : rs.stock === "bread" ? "room-bread-oven" : rs.stock === "apothecary" ? "room-apothecary-bench" : rs.stock === "fine" ? "room-clockmaker-bench" : rs.stock === "timber" ? "room-carpentry-bench" : rs.stock === "tools" ? "room-anvil" : undefined)
                 : undefined;

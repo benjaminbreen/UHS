@@ -1,6 +1,7 @@
 import { formatHistoricalYear } from "../../core/calendar";
 import type { InteriorProfile, Look, RoomTemplate } from "./types";
 import { worksiteProfiles } from "../settlements/worksites";
+import { FARM_COMPLEXES, type FarmComplexId } from "../agriculture/complexes";
 
 const made = new Map<string, InteriorProfile>();
 export function worksiteInterior(use: string, home: InteriorProfile): InteriorProfile | undefined {
@@ -236,5 +237,213 @@ export function worksiteInterior(use: string, home: InteriorProfile): InteriorPr
       : [entry, rooms[0], work, ...rooms.slice(1)];
   }
   made.set(key,pr);
+  return pr;
+}
+
+const farmMade = new Map<string, InteriorProfile>();
+export function farmComplexInterior(id: string, home: InteriorProfile): InteriorProfile | undefined {
+  const spec = FARM_COMPLEXES[id as FarmComplexId];
+  if (!spec) return;
+  const key = `farm.${id}-${home.id}`;
+  if (farmMade.has(key)) return farmMade.get(key);
+
+  type FarmKit = {
+    wall: Look["wall"];
+    floor: Look["floor"];
+    windows: number;
+    windowStyle?: InteriorProfile["windowStyle"];
+    hallLabel: string;
+    storeLabel: string;
+    hall: InteriorProfile["furnish"];
+    store: InteriorProfile["furnish"];
+    styles?: InteriorProfile["styles"];
+    role: string;
+    doing: string;
+    colorways?: InteriorProfile["colorways"];
+  };
+
+  const kits: Record<FarmComplexId, FarmKit> = {
+    "tithe-barn": {
+      wall: "timber",
+      floor: "rushes",
+      windows: 2,
+      hallLabel: "Threshing floor and bays",
+      storeLabel: "Dovecote and grain loft",
+      hall: ["counter", "stall", "manger", "sacks", "quern", "crate", "lantern", "cat"],
+      store: ["sacks", "nestbox", "basket", "shelf", "broom", "lantern"],
+      styles: { counter: "thresh", shelf: "open" },
+      role: "Farmhand",
+      doing: "threshing sheaves on the barn floor",
+    },
+    fattoria: {
+      wall: "stone",
+      floor: "tile",
+      windows: 3,
+      hallLabel: "Oil and wine press hall",
+      storeLabel: "Cellar and amphora store",
+      hall: ["counter", "casks", "jars", "jars", "sacks", "basket", "lantern", "cat"],
+      store: ["casks", "jars", "crate", "shelf", "broom", "lantern"],
+      styles: { counter: "oilpress", shelf: "open" },
+      role: "Estate cellarer",
+      doing: "pressing olives and racking casks",
+    },
+    "noria-granary": {
+      wall: "mud",
+      floor: "earth",
+      windows: 2,
+      windowStyle: "lattice",
+      hallLabel: "Granary court and sluice hall",
+      storeLabel: "Seed and water-jar store",
+      hall: ["counter", "quern", "sacks", "jars", "jars", "basket", "lantern"],
+      store: ["jars", "sacks", "basket", "shelf", "broom"],
+      styles: { counter: "sluice", shelf: "open" },
+      role: "Granary keeper",
+      doing: "balancing the irrigation sluice and measuring grain",
+    },
+    "rice-kura": {
+      wall: "plaster",
+      floor: "plank",
+      windows: 2,
+      windowStyle: "lattice",
+      hallLabel: "Kura storehouse and hulling floor",
+      storeLabel: "Bale and seed room",
+      hall: ["counter", "quern", "sacks", "casks", "basket", "lantern", "cat"],
+      store: ["sacks", "crate", "shelf", "broom", "lantern"],
+      styles: { counter: "thresh", shelf: "tansu" },
+      role: "Rice storekeeper",
+      doing: "threshing rice panicles and stacking straw bales",
+    },
+    "andean-qullqa": {
+      wall: "stone",
+      floor: "earth",
+      windows: 2,
+      hallLabel: "Qullqa storehouse and acequia weir",
+      storeLabel: "Dried tuber and seed room",
+      hall: ["counter", "quern", "sacks", "jars", "basket", "lantern"],
+      store: ["sacks", "jars", "basket", "shelf"],
+      styles: { counter: "sluice", shelf: "open" },
+      role: "Storehouse keeper",
+      doing: "regulating the terrace canal and tallying maize",
+    },
+    "dairy-barn": {
+      wall: "timber",
+      floor: "plank",
+      windows: 4,
+      windowStyle: "glazed",
+      hallLabel: "Dairy stalls and hay bay",
+      storeLabel: "Milk house and feed room",
+      hall: ["counter", "stall", "manger", "stall", "sacks", "casks", "lantern", "cat"],
+      store: ["basin", "casks", "sacks", "shelf", "clock", "broom", "lamp"],
+      styles: { counter: "dairy", shelf: "open" },
+      role: "Dairy farmer",
+      doing: "tending the dairy stalls and churning cream",
+      colorways: [
+        { name: "Barn timber", wall: "#d4c3a6", trim: "#6b3328", floor: "#866242", wood: "#69462a", accent: "#a3382e" },
+      ],
+    },
+    "ranch-windpump": {
+      wall: "timber",
+      floor: "plank",
+      windows: 3,
+      windowStyle: "glazed",
+      hallLabel: "Ranch stalls and tack floor",
+      storeLabel: "Feed and harness room",
+      hall: ["counter", "stall", "manger", "stall", "sacks", "crate", "lantern", "cat"],
+      store: ["shelf", "sacks", "crate", "casks", "broom", "lantern"],
+      styles: { counter: "dairy", shelf: "open" },
+      role: "Ranch hand",
+      doing: "milking the barn stock and mending tack",
+    },
+    glasshouse: {
+      wall: "brick",
+      floor: "tile",
+      windows: 5,
+      windowStyle: "glazed",
+      hallLabel: "Glasshouse conservatory",
+      storeLabel: "Potting and boiler room",
+      hall: ["counter", "plant", "plant", "table", "basin", "crate", "lantern", "cat"],
+      store: ["table", "jars", "shelf", "firewood", "crate", "broom", "lamp"],
+      styles: { counter: "nursery", shelf: "open" },
+      role: "Nursery grower",
+      doing: "tending potted seedlings under the glass",
+      colorways: [
+        { name: "Conservatory white", wall: "#e2e7df", trim: "#4f6b56", floor: "#9e7c64", wood: "#6b5442", accent: "#4e8057" },
+      ],
+    },
+    "grain-bins": {
+      wall: "plaster",
+      floor: "terrazzo",
+      windows: 3,
+      windowStyle: "glazed",
+      hallLabel: "Machinery and auger control bay",
+      storeLabel: "Seed and parts store",
+      hall: ["counter", "sacks", "sacks", "crate", "clock", "lamp"],
+      store: ["shelf", "crate", "sacks", "casks", "broom", "lamp"],
+      styles: { counter: "graincontrol", shelf: "open" },
+      role: "Farm operator",
+      doing: "checking grain moisture and auger controls",
+      colorways: [
+        { name: "Steel barn", wall: "#d8dee2", trim: "#3c5448", floor: "#8c9398", wood: "#5d6870", accent: "#3d6e52" },
+      ],
+    },
+    hydroponic: {
+      wall: "plaster",
+      floor: "terrazzo",
+      windows: 5,
+      windowStyle: "glazed",
+      hallLabel: "Hydroponic grow bay",
+      storeLabel: "Climate control and packing room",
+      hall: ["counter", "plant", "plant", "basin", "crate", "clock", "lamp"],
+      store: ["shelf", "crate", "jars", "clock", "lamp"],
+      styles: { counter: "nursery", shelf: "open" },
+      role: "Hydroponic grower",
+      doing: "balancing nutrient trays under the grow lights",
+      colorways: [
+        { name: "Grow house", wall: "#e5eaec", trim: "#4b6978", floor: "#9ba7ad", wood: "#63727a", accent: "#c95ba8" },
+      ],
+    },
+  };
+
+  const k = kits[id as FarmComplexId];
+  const pr: InteriorProfile = {
+    ...home,
+    id: key,
+    label: spec.label,
+    uses: [`farm.${id}`],
+    basis: "reconstructed",
+    note: spec.description,
+    shapes: ["rect"],
+    size: [16, 12],
+    door: "door",
+    windowStyle: k.windowStyle ?? home.windowStyle,
+    fire: "none",
+    smokehole: false,
+    pole: false,
+    sleep: "none",
+    trades: ["household"],
+    kits: { household: [] },
+    clutter: [],
+    furnish: k.hall,
+    styles: k.styles ?? {},
+    ...(k.colorways ? { colorways: k.colorways } : {}),
+    looks: home.looks.map((l): Look => ({
+      ...l,
+      wall: k.wall,
+      floor: k.floor,
+      windows: k.windows,
+      soot: 0.04,
+      wear: 0.25,
+      furnish: [],
+    })) as InteriorProfile["looks"],
+    regulars: { hours: [6, 19], fill: 0.35 },
+    staff: [
+      { work: k.role, role: k.role, doing: k.doing, room: "entry", spot: "work", count: 1, hours: [6, 19] },
+    ],
+    rooms: [
+      { id: "main", label: k.hallLabel, role: "entry", size: [16, 12], furnish: k.hall, styles: k.styles },
+      { id: "store", label: k.storeLabel, role: "store", size: [8, 6], furnish: k.store, styles: { shelf: "open" } },
+    ],
+  };
+  farmMade.set(key, pr);
   return pr;
 }

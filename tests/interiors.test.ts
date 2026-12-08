@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { interiorProfiles, resolveRoom } from "../src/content/interiors";
-import { interiorProfileFor } from "../src/content/interiors/select";
+import { buildingUse, interiorProfileFor } from "../src/content/interiors/select";
+import { FARM_COMPLEXES, farmComplexesFor, farmSystem } from "../src/content/agriculture";
+import { buildingModels } from "../src/content/graphics/models";
 import { worshipAct, worshipHours } from "../src/content/interiors/worship";
 import { aarti, passageOn } from "../src/content/interiors/scripture";
 import { buildInterior, ROOM_ORIGIN, roomAt } from "../src/world/interior";
@@ -959,6 +961,75 @@ describe("interior profiles", () => {
     e.execute({ type: "craftwork", site: "bake", ok: false, label: "Burnt a batch in the bakehouse oven" });
     expect(witness.trust).toBe(trust0);
     expect(e.craftFeedback?.ok).toBe(false);
+  });
+
+  it("selects era/region farm complexes and builds walkable multi-room interiors for all 10 families", () => {
+    const pick = () => 0;
+    const regions: [Parameters<typeof farmComplexesFor>[0], string][] = [
+      [{ culture: "european", lon: -1.1, lat: 53.9, year: 1450, climate: "temperate", settlement: "village" }, "tithe-barn"],
+      [{ culture: "european", lon: 11.2, lat: 43.8, year: 1520, climate: "mediterranean", settlement: "city" }, "fattoria"],
+      [{ culture: "north-african-west-asian", lon: 31.2, lat: 30.0, year: 1200, climate: "arid", settlement: "village" }, "noria-granary"],
+      [{ culture: "east-asian", lon: 135.7, lat: 35.0, year: 1750, climate: "temperate", settlement: "city" }, "rice-kura"],
+      [{ culture: "andean", lon: -71.9, lat: -13.5, year: 1480, climate: "temperate", settlement: "village" }, "andean-qullqa"],
+      [{ culture: "other-indigenous-american", lon: -87.6, lat: 41.9, year: 1935, climate: "temperate", settlement: "city", role: "Dairy farmer" }, "dairy-barn"],
+      [{ culture: "other-indigenous-american", lon: -101.8, lat: 35.2, year: 1890, climate: "arid", settlement: "village", role: "Rancher" }, "ranch-windpump"],
+      [{ culture: "european", lon: -0.1, lat: 51.5, year: 1890, climate: "temperate", settlement: "city", role: "Nursery grower" }, "glasshouse"],
+      [{ culture: "other-indigenous-american", lon: -93.6, lat: 41.6, year: 1985, climate: "temperate", settlement: "city", role: "Wheat farmer" }, "grain-bins"],
+      [{ culture: "european", lon: 4.9, lat: 52.3, year: 2020, climate: "temperate", settlement: "city", role: "Hydroponic grower" }, "hydroponic"],
+    ];
+    for (const [setting, expectedId] of regions) {
+      const picks = farmComplexesFor(setting, farmSystem(setting), pick, 2);
+      expect(picks[0]?.spec.id, expectedId).toBe(expectedId);
+      if (picks.length > 1) expect(picks[1].frame).not.toBe(picks[0].frame);
+    }
+    const expectedStation: Record<string, string> = {
+      "tithe-barn": "room-thresh-floor",
+      fattoria: "room-oil-press",
+      "noria-granary": "room-sluice-gate",
+      "rice-kura": "room-thresh-floor",
+      "andean-qullqa": "room-sluice-gate",
+      "dairy-barn": "room-dairy-bench",
+      "ranch-windpump": "room-dairy-bench",
+      glasshouse: "room-nursery-bench",
+      "grain-bins": "room-grain-control",
+      hydroponic: "room-nursery-bench",
+    };
+    for (const [id, spec] of Object.entries(FARM_COMPLEXES)) {
+      for (const frame of spec.frames) expect(buildingModels[frame], frame).toBeDefined();
+      const use = buildingUse(`farm-complex-${id}`);
+      expect(use).toBe(`farm.${id}`);
+      const room = buildInterior(
+        { id: `t-farm-${id}`, name: spec.label, access: "public", claim: `farm-complex-${id}` } as Place,
+        { lon: -0.1, lat: 51.5, year: 1935, settlement: "town", use },
+        {},
+      );
+      expect(room.rooms.length, id).toBeGreaterThanOrEqual(2);
+      expect(room.walk.size, id).toBeGreaterThan(20);
+      expect(room.furniture.some((f) => f.def === expectedStation[id]), `${id} missing ${expectedStation[id]}`).toBe(true);
+      for (const f of room.furniture) expect(propDefs[f.def], `${id} def=${f.def}`).toBeDefined();
+    }
+    // Agricultural station era/region model resolution across all 4 new shells.
+    expect(computerModel("dairy", { lon: -87.6, lat: 41.9, year: 1880 }).look).toBe("churn");
+    expect(computerModel("dairy", { lon: -87.6, lat: 41.9, year: 1935 }).look).toBe("milker");
+    expect(computerModel("thresh", { lon: -1.1, lat: 53.9, year: 1450 }).look).toBe("flail");
+    expect(computerModel("thresh", { lon: 135.7, lat: 35.0, year: 1750 }).look).toBe("kura");
+    expect(computerModel("thresh", { lon: -93.6, lat: 41.6, year: 1985 }).look).toBe("combine");
+    expect(computerModel("nursery", { lon: -0.1, lat: 51.5, year: 1890 }).look).toBe("victorian");
+    expect(computerModel("nursery", { lon: 4.9, lat: 52.3, year: 2020 }).look).toBe("hydroponic");
+    expect(computerModel("sluice", { lon: 31.2, lat: 30.0, year: 1200 }).look).toBe("noria");
+    expect(computerModel("sluice", { lon: -71.9, lat: -13.5, year: 1480 }).look).toBe("acequia");
+
+    // Agricultural craftwork payoffs: grant animals/farming XP and live witness feedback.
+    const e = createSettingSession(integratedSetting({ ...panelSetting("london", 1450), role: "Farmer" }), "farmpay");
+    const s = e.state;
+    const xpAnimals0 = s.player.skills?.animals ?? 0;
+    const xpFarming0 = s.player.skills?.farming ?? 0;
+    e.execute({ type: "craftwork", site: "dairy", ok: true, label: "Golden butter churned and salted!" });
+    expect(s.player.skills?.animals ?? 0).toBeGreaterThan(xpAnimals0);
+    expect(e.craftFeedback?.payoff).toContain("+6 animals");
+    e.execute({ type: "craftwork", site: "thresh", ok: true, label: "Winnowed grain sacked clean!" });
+    expect(s.player.skills?.farming ?? 0).toBeGreaterThan(xpFarming0);
+    expect(e.craftFeedback?.payoff).toContain("+6 farming");
   });
 
   it.runIf(!!process.env.FULL)("opens a downtown block as offices by date, a banking hall or a department store", () => {

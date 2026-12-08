@@ -428,31 +428,77 @@ export function planFarmland(input: {
 
   // --- Slots ------------------------------------------------------------------
   const slots: Slot[] = [];
-  for (const [i, s] of spokes.entries())
-    for (const d of [24, 52, 84]) {
-      const p = s.points.find((q) => Math.abs(dist(q) - (edge + d)) <= 1);
+  const slotDistances = urban ? [22, 50, 82] : [14, 38, 66];
+  const overlapsSlot = (r: Rect) =>
+    slots.some(
+      (s) =>
+        r.x < s.rect.x + s.rect.w + 4 &&
+        r.x + r.w + 4 > s.rect.x &&
+        r.y < s.rect.y + s.rect.h + 4 &&
+        r.y + r.h + 4 > s.rect.y,
+    );
+  const slotFits = (rect: Rect) => {
+    if (overlapsSlot(rect)) return false;
+    for (let y = rect.y; y < rect.y + rect.h; y++)
+      for (let x = rect.x; x < rect.x + rect.w; x++)
+        if (
+          !ground(x, y) ||
+          !arable(x, y) ||
+          taken(x, y) ||
+          laneMargin.has(cellKey(x, y)) ||
+          foreign(x, y)
+        )
+          return false;
+    return true;
+  };
+  let largeSlots = 0;
+  for (const d of slotDistances)
+    for (const [i, s] of spokes.entries()) {
+      const p = s.points.find((q) => Math.abs(dist(q) - (edge + d)) <= 2);
       if (!p || edge + d > outer - 12) continue;
-      const side = rand("slot-side", i, d) < 0.5 ? 1 : -1;
-      const nx = -Math.sin(s.bearing) * side,
-        ny = Math.cos(s.bearing) * side;
-      const rect = {
-        x: Math.round(p.x + nx * 9) - 6,
-        y: Math.round(p.y + ny * 8) - 5,
-        w: 12,
-        h: 10,
-      };
-      let ok = true;
-      for (let y = rect.y; y < rect.y + rect.h && ok; y++)
-        for (let x = rect.x; x < rect.x + rect.w && ok; x++)
-          ok =
-            ground(x, y) &&
-            arable(x, y) &&
-            !laneMargin.has(cellKey(x, y)) &&
-            !foreign(x, y);
-      if (!ok) continue;
+      // Prefer placing farmyards north of east-west lanes so doors open south onto the road.
+      const northSide = Math.cos(s.bearing) >= 0 ? -1 : 1;
+      const prefSide =
+        Math.abs(Math.cos(s.bearing)) > 0.5
+          ? northSide
+          : rand("slot-side", i, d) < 0.5
+            ? 1
+            : -1;
+      const sizes: [number, number][] =
+        largeSlots < 4
+          ? [
+              [25, 21],
+              [23, 19],
+              [12, 10],
+            ]
+          : [[12, 10]];
+      let chosen: Rect | undefined;
+      outerSlot: for (const [w, h] of sizes) {
+        for (const side of [prefSide, -prefSide]) {
+          const nx = -Math.sin(s.bearing) * side;
+          const ny = Math.cos(s.bearing) * side;
+          const pushX = Math.ceil(w / 2) + 3;
+          const pushY = Math.ceil(h / 2) + 3;
+          const rect: Rect = {
+            x: Math.round(p.x + nx * pushX) - Math.floor(w / 2),
+            y: Math.round(p.y + ny * pushY) - Math.floor(h / 2),
+            w,
+            h,
+          };
+          if (slotFits(rect)) {
+            chosen = rect;
+            if (w >= 23) largeSlots++;
+            break outerSlot;
+          }
+        }
+      }
+      if (!chosen) continue;
       slots.push({
-        at: { x: rect.x + 6, y: rect.y + 5 },
-        rect,
+        at: {
+          x: chosen.x + Math.floor(chosen.w / 2),
+          y: chosen.y + Math.floor(chosen.h / 2),
+        },
+        rect: chosen,
         road: p,
         bearing: s.bearing,
       });
