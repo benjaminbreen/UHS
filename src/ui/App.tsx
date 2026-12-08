@@ -198,6 +198,8 @@ import {
 import { workIcon } from "./task-icons";
 import {
   DISPLAY_SETTINGS_KEY,
+  PALETTE_DEFAULT_VERSION,
+  STORED_DISPLAY_NUMBERS,
   defaultLiveGraphicsSettings,
   storedDisplaySettings,
   type LiveGraphicsSettings,
@@ -518,9 +520,9 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   const [dollArt, setDollArt] = useState<DollStyle>(dollStyle);
   const [altUi, setAltUi] = useState(() => {
     try {
-      return localStorage.getItem("uhs.altUi") === "1";
+      return localStorage.getItem("uhs.altUi") !== "0";
     } catch {
-      return false;
+      return true;
     }
   });
   const [linkCopied, setLinkCopied] = useState(false);
@@ -863,7 +865,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       parent: mount.current,
       backgroundColor: "#819253",
       pixelArt: true,
-      roundPixels: true,
+      roundPixels: liveGraphicsRef.current.roundPixels,
       antialias: false,
       disablePreFX: true,
       scale: {
@@ -944,13 +946,25 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       | WorldScene
       | undefined;
     scene?.applyLiveGraphics(patch);
-    if (patch.occlusion !== undefined || patch.tiltShift !== undefined || patch.roundPixels !== undefined)
+    if (
+      patch.occlusion !== undefined ||
+      patch.tiltShift !== undefined ||
+      patch.roundPixels !== undefined ||
+      patch.paletteGrade !== undefined ||
+      patch.rimLightMode !== undefined ||
+      STORED_DISPLAY_NUMBERS.some((k) => patch[k] !== undefined)
+    )
       try {
-        localStorage.setItem(DISPLAY_SETTINGS_KEY, JSON.stringify({
+        const payload: Record<string, unknown> = {
+          paletteV: PALETTE_DEFAULT_VERSION,
           occlusion: next.occlusion,
           tiltShift: next.tiltShift,
           roundPixels: next.roundPixels,
-        }));
+          paletteGrade: next.paletteGrade,
+          rimLightMode: next.rimLightMode,
+        };
+        for (const k of STORED_DISPLAY_NUMBERS) payload[k] = next[k];
+        localStorage.setItem(DISPLAY_SETTINGS_KEY, JSON.stringify(payload));
       } catch {}
   };
   const resetLiveGraphics = () => {
@@ -3345,7 +3359,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                 >
                   <p>Inspect artwork and content in the development labs.</p>
                   <label className="settings-row">
-                    <span>Alternative UI (decluttered layout)</span>
+                    <span>Compact UI (decluttered layout)</span>
                     <input
                       type="checkbox"
                       checked={altUi}
@@ -3360,6 +3374,26 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                       }}
                     />
                   </label>
+                  <label className="settings-row">
+                    <span>Warm palette (Stardew color grade)</span>
+                    <input
+                      type="checkbox"
+                      checked={liveGraphics.paletteGrade}
+                      onChange={(e) => updateLiveGraphics({ paletteGrade: e.target.checked })}
+                    />
+                  </label>
+                  <button
+                    className="action settings-featured"
+                    onClick={() => {
+                      setModal(null);
+                      setGraphicsOpen(true);
+                    }}
+                  >
+                    Open live visual dev menu
+                    <small>
+                      Tune palette, foliage/brick pop, bloom, crispness, shadows, rim light &amp; time-of-day preview live
+                    </small>
+                  </button>
                   <label className="settings-row">
                     <span>Become a horse</span>
                     <input
@@ -3783,10 +3817,27 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                       </button>
                     </div>
                   </div>
+                  <label className="settings-row">
+                    <span>Compact UI (decluttered layout)</span>
+                    <input
+                      type="checkbox"
+                      checked={altUi}
+                      onChange={(e) => {
+                        const next = e.target.checked;
+                        setAltUi(next);
+                        try {
+                          localStorage.setItem("uhs.altUi", next ? "1" : "0");
+                        } catch {
+                          /* A private window keeps it for the session. */
+                        }
+                      }}
+                    />
+                  </label>
                   {([
                     ["occlusion", "Fade buildings and trees hiding you"],
                     ["tiltShift", "Tilt-shift blur"],
-                    ["roundPixels", "Pixel rounding"],
+                    ["paletteGrade", "Warm palette (Stardew grade)"],
+                    ["roundPixels", "Pixel rounding (motion snap)"],
                   ] as const).map(([key, label]) => (
                     <label className="settings-row" key={key}>
                       <span>{label}</span>

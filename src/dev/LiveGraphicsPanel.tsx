@@ -12,12 +12,15 @@ import {
   type PerfSwitches,
 } from "../render/perf-switches";
 import { reshadeTerrain, setTerrainReach } from "../render/terrain-stream";
-import type {
-  FrameCap,
-  LitterPalette,
-  LiveGraphicsSettings,
-  TreePalette,
-  ZoomEase,
+import {
+  PALETTE_PRESETS,
+  type FrameCap,
+  type LightingPreview,
+  type LitterPalette,
+  type LiveGraphicsSettings,
+  type RimLightMode,
+  type TreePalette,
+  type ZoomEase,
 } from "../render/live-graphics";
 
 type Props = {
@@ -37,6 +40,16 @@ const zoomEases: { value: ZoomEase; label: string }[] = [
   { value: "Linear", label: "Linear" },
 ];
 
+const lightingModes: { value: LightingPreview; label: string }[] = [
+  { value: "live", label: "Live" },
+  { value: "early-morning", label: "Dawn" },
+  { value: "morning", label: "Morning" },
+  { value: "midday", label: "Midday" },
+  { value: "afternoon", label: "Golden" },
+  { value: "dusk", label: "Dusk" },
+  { value: "night", label: "Night" },
+];
+
 export function LiveGraphicsPanel({
   settings,
   zoom,
@@ -54,6 +67,7 @@ export function LiveGraphicsPanel({
   const [animalState, setAnimalState] = useState<FaunaState>(states[0]);
   const [animalCount, setAnimalCount] = useState(3);
   const [animalMessage, setAnimalMessage] = useState("");
+  const [copiedGrade, setCopiedGrade] = useState(false);
   const chooseSpecies = (id: string) => {
     setSpecies(id);
     const next = faunaProfiles.find((candidate) => candidate.id === id)!;
@@ -92,6 +106,7 @@ export function LiveGraphicsPanel({
         value={Number(settings[field])}
         onChange={(event) =>
           onChange({
+            ...(String(field).startsWith("palette") ? { paletteGrade: true } : {}),
             [field]: Number(event.currentTarget.value),
           } as Partial<LiveGraphicsSettings>)
         }
@@ -155,6 +170,113 @@ export function LiveGraphicsPanel({
         <PerformanceTab />
       ) : (
         <>
+          <details className="live-tuning-section" open>
+            <summary>Palette &amp; color grade</summary>
+            <label className="live-graphics-check">
+              <input
+                type="checkbox"
+                checked={settings.paletteGrade}
+                onChange={(event) =>
+                  onChange({ paletteGrade: event.currentTarget.checked })
+                }
+              />
+              Warm palette (Stardew default)
+            </label>
+            <div className="live-frame-cap" role="group" aria-label="Palette presets" style={{ flexWrap: "wrap", gap: 4 }}>
+              {PALETTE_PRESETS.map((preset) => {
+                const active = preset.patch.paletteGrade === false
+                  ? !settings.paletteGrade
+                  : settings.paletteGrade &&
+                    Object.entries(preset.patch).every(
+                      ([k, v]) => settings[k as keyof LiveGraphicsSettings] === v,
+                    );
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onChange(preset.patch)}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+            {tune("paletteWarmth", "Highlight warmth", -0.5, 1, 0.02)}
+            {tune("paletteShadowCool", "Shadow coolness", 0, 1, 0.02)}
+            {tune("paletteVibrance", "Smart vibrance", -0.5, 0.8, 0.02)}
+            {tune("paletteFoliagePop", "Foliage & turf pop", -0.5, 1, 0.02)}
+            {tune("paletteWarmPop", "Brick & terracotta pop", -0.5, 1, 0.02)}
+            {tune("paletteContrast", "S-curve contrast", -0.3, 0.5, 0.02)}
+            {tune("paletteExposure", "Midtone lift", -0.25, 0.25, 0.01)}
+            {tune("paletteBlackPoint", "Dark anchor", 0, 0.18, 0.005)}
+          </details>
+
+          <details className="live-tuning-section" open>
+            <summary>Crispness, light &amp; atmosphere</summary>
+            <div className="live-frame-cap" role="group" aria-label="Preview time of day" style={{ flexWrap: "wrap", gap: 4 }}>
+              <span>Time</span>
+              {lightingModes.map((mode) => (
+                <button
+                  key={mode.value}
+                  type="button"
+                  aria-pressed={settings.lightingPreview === mode.value}
+                  onClick={() => onChange({ lightingPreview: mode.value })}
+                >
+                  {mode.label}
+                </button>
+              ))}
+            </div>
+            {tune("gradeBloom", "Sunlight & lamp bloom", 0, 1, 0.02)}
+            {tune("gradeSharpen", "Pixel edge crispness", 0, 1, 0.02)}
+            {tune("gradeSunHaze", "Sunlit atmospheric haze", 0, 1, 0.02)}
+            {tune("gradeVignette", "Frame vignette", 0, 0.6, 0.02)}
+            {tune("shadowStrength", "Cast shadow strength", 0, 1.6, 0.05)}
+            <label>
+              Figure rim light
+              <select
+                value={settings.rimLightMode}
+                onChange={(event) =>
+                  onChange({ rimLightMode: event.currentTarget.value as RimLightMode })
+                }
+              >
+                <option value="auto">Auto (dawn, dusk, night)</option>
+                <option value="always">Always on outdoors</option>
+                <option value="off">Off</option>
+              </select>
+            </label>
+            {settings.rimLightMode !== "off" && tune("rimLightStrength", "Rim light strength", 0, 1.8, 0.05)}
+            <button
+              type="button"
+              className="live-graphics-reset"
+              onClick={() => {
+                const json = JSON.stringify({
+                  paletteGrade: settings.paletteGrade,
+                  paletteWarmth: settings.paletteWarmth,
+                  paletteShadowCool: settings.paletteShadowCool,
+                  paletteVibrance: settings.paletteVibrance,
+                  paletteFoliagePop: settings.paletteFoliagePop,
+                  paletteWarmPop: settings.paletteWarmPop,
+                  paletteContrast: settings.paletteContrast,
+                  paletteExposure: settings.paletteExposure,
+                  paletteBlackPoint: settings.paletteBlackPoint,
+                  gradeBloom: settings.gradeBloom,
+                  gradeSharpen: settings.gradeSharpen,
+                  gradeSunHaze: settings.gradeSunHaze,
+                  gradeVignette: settings.gradeVignette,
+                  shadowStrength: settings.shadowStrength,
+                  rimLightMode: settings.rimLightMode,
+                  rimLightStrength: settings.rimLightStrength,
+                }, null, 2);
+                navigator.clipboard?.writeText(json).catch(() => {});
+                setCopiedGrade(true);
+                setTimeout(() => setCopiedGrade(false), 1600);
+              }}
+            >
+              {copiedGrade ? "Copied visual JSON" : "Copy visual values"}
+            </button>
+          </details>
+
           <details className="live-tuning-section" open>
             <summary>Tilt-shift</summary>
             <label className="live-graphics-check">
@@ -306,7 +428,7 @@ export function LiveGraphicsPanel({
                   onChange({ roundPixels: event.currentTarget.checked })
                 }
               />
-              Round camera pixels
+              Round camera pixels (snaps scrolling while moving; integer zoom only)
             </label>
 
             <label>

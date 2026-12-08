@@ -294,7 +294,7 @@ import {
   type StationActivity,
 } from "../core/itinerary";
 import { SNOW_SHADOW } from "./shadow-style";
-import { cloudWash, gradeAt, lightingAt, lightingPreset, shadowFrame, tintAt, washAt } from "./lighting";
+import { cloudWash, gradeAt, lightingAt, lightingPreset, shadowFrame, tintAt, washAt, type LightingId } from "./lighting";
 import { windowGlow, windowHalo } from "./window-light";
 import { greetingFor, twoHanded } from "../content/characters/greetings";
 import { buildingSnowBank, buildingWear } from "./building-wear";
@@ -3344,7 +3344,7 @@ export class WorldScene extends Phaser.Scene {
       }
       const lit = this.nightLevel > 0.4, d = this.driving, fast = mine?.car && Math.abs(d.speed) > carSpec(mine.car.model).cruise * 0.8;
       const carLight = lightingPreset(this.shadowPhase);
-      const carShadowOpacity = this.options.shadows === false ? 0 : carLight.opacity * this.sunStrength();
+      const carShadowOpacity = this.options.shadows === false ? 0 : Math.min(1, carLight.opacity * this.sunStrength() * this.liveGraphics.shadowStrength);
       for (const c of t.sim.cars) {
         const id = `traffic-${c.id}`, x = c.x * 16 + 8, y = c.y * 16 + 8;
         seen.add(id);
@@ -3931,7 +3931,7 @@ export class WorldScene extends Phaser.Scene {
     const clock = this.runtime.displayClock(), light = lightingPreset(this.shadowPhase);
     const harbor = p.space === "outside" ? w.harbor?.() : undefined;
     this.harbor.update(harbor,w.pack.setting,clock,this.tint,this.cameras.main.worldView,e.state.objects,
-      light.cast,this.options.shadows === false ? 0 : light.opacity*this.sunStrength(),plan?.anchorage ?? (p.space==="outside" ? w.anchorage?.() : undefined),e.state.player.boat,p.space==="outside" ? w.terminal?.() : undefined);
+      light.cast,this.options.shadows === false ? 0 : Math.min(1, light.opacity*this.sunStrength()*this.liveGraphics.shadowStrength),plan?.anchorage ?? (p.space==="outside" ? w.anchorage?.() : undefined),e.state.player.boat,p.space==="outside" ? w.terminal?.() : undefined);
     this.trains.update(
       lines,
       w.pack.setting,
@@ -4005,7 +4005,7 @@ export class WorldScene extends Phaser.Scene {
         const g = teams.get(v.id), member = g?.members[i];
         return g && member ? this.animalArt(g, faunaSpriteId(g.id, member.n ?? i)) : undefined;
       }, clock, this.cameras.main.worldView, this.tint, (x, y) => this.lift(x, y),
-      light.cast, light.opacity * this.sunStrength(), this.options.shadows !== false,
+      light.cast, Math.min(1, light.opacity * this.sunStrength() * this.liveGraphics.shadowStrength), this.options.shadows !== false,
       (id, t) => e.cartClock(id, t),
       v => e.state.player.guidingPlough === v.crew[0] || e.state.player.drivingCart?.vehicle === v.id
         ? e.state.player : this.mountedActors.get(v.crew[0]));
@@ -4843,7 +4843,8 @@ export class WorldScene extends Phaser.Scene {
     }
     if (!this.cameras?.main || !this.game?.canvas) return;
     const camera = this.cameras.main;
-    camera.roundPixels = this.liveGraphics.roundPixels;
+    camera.setRoundPixels(this.liveGraphics.roundPixels);
+    this.cameras.roundPixels = this.liveGraphics.roundPixels;
     camera.setLerp(this.liveGraphics.followLerp);
     this.game.canvas.style.imageRendering = this.liveGraphics.canvasSampling;
     this.textures.each(
@@ -4874,19 +4875,62 @@ export class WorldScene extends Phaser.Scene {
       this.game.canvas.dataset.cameraZoom = String(this.zoomTarget);
     }
     this.applyTiltShift();
-    if (patch.occlusion !== undefined && this.ready && this.scene.isActive()) this.draw();
+    this.syncPaletteGrade();
+    if (patch.shadowStrength !== undefined) {
+      const alpha = this.castAlpha();
+      for (const layer of this.layers)
+        if (layer.name === "cast") (layer as Phaser.GameObjects.Image).setAlpha(alpha);
+      for (const shade of this.shadows.values()) shade.setAlpha(alpha);
+    }
+    if (patch.lightingPreview !== undefined) {
+      this.washKey = "";
+      this.staticKey = "";
+      if (this.ready && this.scene.isActive()) {
+        this.draw();
+        this.paintWash();
+      }
+    } else if (
+      (patch.occlusion !== undefined || patch.rimLightMode !== undefined || patch.rimLightStrength !== undefined) &&
+      this.ready &&
+      this.scene.isActive()
+    ) {
+      this.draw();
+      this.syncRims();
+    }
+  }
+  private lightingOverride(): LightingId | undefined {
+    return this.liveGraphics.lightingPreview !== "live"
+      ? this.liveGraphics.lightingPreview
+      : this.options.lighting;
+  }
+  private castAlpha() {
+    const sun = this.sunStrength();
+    const base = sun < 1 ? (sun < CLOUDED ? 0.6 : sun) : 1;
+    return Phaser.Math.Clamp(base * this.liveGraphics.shadowStrength, 0, 1);
   }
   private tiltShift?: TiltShiftPipeline;
   private nightGrade?: NightGradePipeline;
+  private lastGradeArgs: [number, number, ReturnType<typeof gradeAt> | undefined, number] = [0, 0, undefined, 1];
+  private syncPaletteGrade() {
+    this.applyGrade(...this.lastGradeArgs);
+  }
   /** The hour's grade outdoors, blue moonlight after dark, grey under cloud.
    * Off indoors, where a room has its own light. */
   private nightLevel = 0;
   private applyGrade(amount: number, dull = 0, grade?: ReturnType<typeof gradeAt>, floor = 1) {
+    this.lastGradeArgs = [amount, dull, grade, floor];
     this.nightLevel = amount;
     const renderer = this.game.renderer;
     if (!(renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer)) return;
     const camera = this.cameras.main;
-    if (amount <= 0 && dull <= 0 && !grade) {
+    const g = this.liveGraphics;
+    const hasPost =
+      g.paletteGrade ||
+      g.gradeBloom > 0.001 ||
+      g.gradeSharpen > 0.001 ||
+      g.gradeSunHaze > 0.001 ||
+      g.gradeVignette > 0.001;
+    if (amount <= 0 && dull <= 0 && !grade && !hasPost) {
       if (this.nightGrade) camera.removePostPipeline("NightGrade");
       this.nightGrade = undefined;
       return;
@@ -4908,6 +4952,19 @@ export class WorldScene extends Phaser.Scene {
     this.nightGrade.wash = [16, 8, 0].map(
       (shift) => (((this.washTint >> shift) & 255) * ((this.tint >> shift) & 255)) / 65025,
     );
+    this.nightGrade.gradeOn = g.paletteGrade;
+    this.nightGrade.warmth = g.paletteWarmth;
+    this.nightGrade.shadowCool = g.paletteShadowCool;
+    this.nightGrade.vibrance = g.paletteVibrance;
+    this.nightGrade.contrast = g.paletteContrast;
+    this.nightGrade.exposure = g.paletteExposure;
+    this.nightGrade.blackPoint = g.paletteBlackPoint;
+    this.nightGrade.foliagePop = g.paletteFoliagePop;
+    this.nightGrade.warmPop = g.paletteWarmPop;
+    this.nightGrade.bloom = g.gradeBloom;
+    this.nightGrade.sharpen = g.gradeSharpen;
+    this.nightGrade.sunHaze = g.gradeSunHaze;
+    this.nightGrade.vignette = g.gradeVignette;
   }
   private applyTiltShift() {
     const renderer = this.game.renderer;
@@ -5239,9 +5296,8 @@ export class WorldScene extends Phaser.Scene {
       .image(x, transient ? y : y - this.lift(x, y), texture, key)
       .setOriginFromFrame()
       .setDepth(this.runtime.engine.world.topography ? -1000 : -60000);
-    const sun = this.sunStrength();
-    // Under cloud the cast is the short midday one (see draw), kept dark enough to ground.
-    if (sun < 1) image.setAlpha(sun < CLOUDED ? 0.6 : sun);
+    const alpha = this.castAlpha();
+    if (alpha !== 1) image.setAlpha(alpha);
     if (!transient) this.layers.push(image);
     this.snowCast(image.setName("cast"));
     return image;
@@ -5382,11 +5438,19 @@ export class WorldScene extends Phaser.Scene {
   /** The edge light on people and animals: the low sun's, or after dark a pale
    * one, so a figure the night has greyed stands off ground of the same value. */
   private figureRim() {
+    const mode = this.liveGraphics.rimLightMode;
+    const boost = this.liveGraphics.rimLightStrength;
+    if (mode === "off" || boost <= 0.001) return undefined;
+    const outdoors = !this.roomView && !this.caveView && !this.sewerView && !this.shipView && !this.areaView;
     const side = this.rimSide();
-    if (side) return { side, colour: this.rimColour(side), alpha: 0.85 };
-    return !this.roomView && !this.caveView && !this.sewerView && !this.shipView && !this.areaView && (this.nightGrade?.night ?? 0) > 0.35
-      ? { side: -1, colour: 0xd4e2ff, alpha: 0.5 }
-      : undefined;
+    if (side) return { side, colour: this.rimColour(side), alpha: Math.min(1, 0.85 * boost) };
+    if (outdoors && (this.nightGrade?.night ?? 0) > 0.35)
+      return { side: -1, colour: 0xd4e2ff, alpha: Math.min(1, 0.5 * boost) };
+    if (mode === "always" && outdoors && this.options.shadows !== false) {
+      const sunSide = this.light.id === "early-morning" || this.light.id === "morning" ? 1 : -1;
+      return { side: sunSide, colour: 0xffe4b2, alpha: Math.min(1, 0.72 * boost) };
+    }
+    return undefined;
   }
   private rimLight(id: string, owner: Phaser.GameObjects.Image) {
     const entry = this.rims.get(id);
@@ -5521,13 +5585,14 @@ export class WorldScene extends Phaser.Scene {
       this.testFauna = [];
       this.game.canvas.dataset.testFaunaCount = "0";
     }
-    this.light = this.options.lighting
-      ? lightingPreset(this.options.lighting)
+    const override = this.lightingOverride();
+    this.light = override
+      ? lightingPreset(override)
       : lightingAt(rt.timeVisualClock ?? e.state.clock);
     this.tint =
       this.options.colorGrade === false
         ? 0xffffff
-        : this.options.lighting
+        : override
           ? parseInt(this.light.tint, 16)
           : tintAt(rt.timeVisualClock ?? e.state.clock);
     // A generated room lights its people with its own layer.
@@ -7770,12 +7835,14 @@ export class WorldScene extends Phaser.Scene {
       v.pixel.extraLights.push({ x: ox, y: oy - 3, c: 0xff963c, rad: 56, k: 1.15, phase: (o.pos.x * 13 + o.pos.y * 7) % 100 });
     }
     for (const f of e.state.fires ?? []) {
-      if (fireSpace(f) !== space || !f.object) continue;
+      if (fireSpace(f) !== space || f.place) continue;
       const fx = (f.x - ROOM_ORIGIN) * 16 + 8 + FLOOR_X;
       const fy = (f.y - ROOM_ORIGIN) * 16 + 10 + FLOOR_Y;
-      v.pixel.extraFires.push({ x: fx - 6, y: fy, w: 12, h: 16, lit: true });
-      v.pixel.extraLights.push({ x: fx, y: fy - 5, c: 0xff7e2e, rad: 82, k: 1.4, phase: (f.x * 19 + f.y * 11) % 100 });
+      const fw = f.object ? 12 : 10, fh = f.object ? 16 : 13;
+      v.pixel.extraFires.push({ x: fx - Math.floor(fw / 2), y: fy, w: fw, h: fh, lit: true });
+      v.pixel.extraLights.push({ x: fx, y: fy - 5, c: 0xff7e2e, rad: f.object ? 82 : 74, k: f.object ? 1.4 : 1.3, phase: (f.x * 19 + f.y * 11) % 100 });
     }
+    v.pixel.smokeLevel = e.smokeIn(space);
     const hour = (this.runtime.displayClock() / 3600) % 24;
     room.params.hour = hour;
     const relit = v.litAt === -99 || stamp !== v.stamp;
@@ -8047,8 +8114,9 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private paintWash() {
-    const clock = this.options.lighting
-      ? lightingPreset(this.options.lighting).hour * 3600
+    const override = this.lightingOverride();
+    const clock = override
+      ? lightingPreset(override).hour * 3600
       : this.runtime.displayClock();
     const w = washAt(clock);
     // Orbit, the deep and the mist keep their own light, whatever the hour at the port.
@@ -8843,15 +8911,16 @@ export class WorldScene extends Phaser.Scene {
         }
         fire.embers?.setVisible(alpha > 0);
       }
+    const lampOverride = this.lightingOverride();
     const lampClock = this.runtime.timeVisualClock ?? this.runtime.engine.state.clock;
     const lampHour = (((lampClock / 3600) % 24) + 24) % 24;
-    const lampDark = this.options.lighting ? lightAlpha[this.light.id] : washAt(lampClock).lamps;
+    const lampDark = lampOverride ? lightAlpha[this.light.id] : washAt(lampClock).lamps;
     if (perf.fires)
       for (const lamp of this.streetLights.values()) {
         const alpha = Math.max(lamp.lamp.power * (lamp.lamp.always ?? 0), lampDark
           ? lamp.lamp.power *
             lampDark *
-            (this.options.lighting ? 1 : lampOn(lamp.lamp.tech, lampHour, lamp.order))
+            (lampOverride ? 1 : lampOn(lamp.lamp.tech, lampHour, lamp.order))
           : 0);
         const { flicker } = lamp.lamp;
         const step = this.options.freeze

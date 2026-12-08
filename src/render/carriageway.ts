@@ -10,10 +10,10 @@ const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
 const tint = (c: RGB, v: number): RGB => [clamp(c[0] + v), clamp(c[1] + v), clamp(c[2] + v * 1.1)];
 const mix = (a: RGB, b: RGB, t: number): RGB => a.map((v, i) => v + (b[i] - v) * t);
 
-const WHITE: RGB = [226, 224, 210];
-const YELLOW: RGB = [228, 178, 50];
+const WHITE: RGB = [238, 234, 218];
+const YELLOW: RGB = [238, 188, 56];
 /** Poured gutter pan and its lip where it meets the binder. */
-const PAN: RGB = [114, 116, 122];
+const PAN: RGB = [104, 106, 114];
 // Wide enough for a south-facing kerb riser, shadow, and full storm grate.
 const GUTTER = 14;
 
@@ -332,9 +332,9 @@ export function carriagewayPixel(
   if (toJunction < 32 && inside && lane.crossing !== false && m.crossing !== "none") {
     const bars = m.crossing === "zebra" || m.crossing === "ladder";
     const edges = m.crossing === "ladder" || m.crossing === "lines";
-    if (edges && (toJunction <= 3 && toJunction >= 2 || toJunction >= 27 && toJunction <= 28))
+    if (edges && ((toJunction <= 4 && toJunction >= 2) || (toJunction >= 26 && toJunction <= 28)))
       return paint(WHITE);
-    if (bars && toJunction >= 5 && toJunction <= 25 && mod(u - GUTTER, 8) < 5)
+    if (bars && toJunction >= 6 && toJunction <= 24 && mod(u - GUTTER, 8) < 5)
       return paint(WHITE);
     return base;
   }
