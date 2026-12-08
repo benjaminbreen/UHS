@@ -227,7 +227,7 @@ export function publicInteriorFor(site: InteriorSite): InteriorProfile | undefin
       furnish: grand ? ["stall", "manger", "lantern", "stall", "manger", "stall", "sacks", "shelf", "lantern"] : stable ? ["stall", "manger", "lantern", "stall", "sacks", "shelf"] : byre ? ["stall", "manger", "lantern", "stall", "sacks"] : ["nestbox", "roost", "lantern", "basket", "sacks"],
       looks: home.looks.map((l) => ({ ...l, windows: 2, furnish: [] })) as unknown as InteriorProfile["looks"] };
   }
-  if (use.startsWith("worksite.")) return worksiteInterior(use, interiorProfileFor({ ...site, use: undefined }));
+  if (use.startsWith("worksite.")) return worksiteInterior(use, interiorProfileFor({ ...site, use: undefined }), site.year);
   if (use.startsWith("farm.")) return farmComplexInterior(use.slice(5), interiorProfileFor({ ...site, use: undefined }));
   if (use === "civic.illustrative-public-hall") return meetingHall(site);
   for (const r of PUBLIC) {

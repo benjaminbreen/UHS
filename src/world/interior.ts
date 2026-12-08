@@ -167,8 +167,11 @@ const MACHINE_PROPS: Record<string, string> = {
   telegraph: "room-telegraph", switchboard: "room-switchboard", loom: "room-power-loom",
   lathe: "room-lathe", frame: "room-spinning-frame", moulds: "room-foundry",
   turbine: "room-turbine", still: "room-still", retort: "room-retort", kiln: "room-kiln",
+  hydroponic: "room-nursery-bench", growbed: "room-nursery-bench",
 };
-const WALL_MACHINES: Record<string, string> = { switchboard: "room-switchboard", telegraph: "room-telegraph", switchgear: "room-switchgear" };
+const WALL_MACHINES: Record<string, string> = {
+  switchboard: "room-switchboard", telegraph: "room-telegraph", switchgear: "room-switchgear", climate: "room-nursery-bench",
+};
 
 /** Builds the room a household lives in: its profile from place and date, its
  * finish from the household's fortune, its furniture from the trade. Rooms
@@ -299,7 +302,8 @@ export function buildInterior(place: Place, site: InteriorSite, o: { childReside
     const role = building.rooms[q.room ?? 0].role;
     return role === "ward" ? ["bed","mat"].includes(q.kind) : role === "work" ? ["basin","desk","shopcounter"].includes(q.kind) :
       role === "hall" ? q.kind === "desk" : role === "classroom" && q.kind === "altar";
-  }) : profile.uses?.some((u) => u.startsWith("worksite.")) ? of(["furnace", "anvil", "vat", "quern", "loom", "throw", "counter", "table"])
+  }) : profile.uses?.some((u) => u.startsWith("worksite.") || u.startsWith("farm.")) ? of(["furnace", "anvil", "vat", "quern", "loom", "throw", "counter", "desk", "mainframe", "table"])
+    : profile.uses?.includes("works") ? of(["desk", "mainframe", "counter", "machine"])
     : props.filter(q => WORK[plan.rooms[q.room ?? 0].trade].includes(q.kind));
   const work = stations.flatMap((q) => (q.kind === "bar" || q.kind === "shopcounter" ? stands(q).sort((a, b) => +(b.facing === 2) - +(a.facing === 2)) : stands(q)));
   const fixtures = of(["fixture", "anvil", "throw"]).flatMap(stands);
@@ -338,7 +342,7 @@ export function buildInterior(place: Place, site: InteriorSite, o: { childReside
   // The pieces the household's bed, chest and work objects sit on stay put;
   // worksite craft stations stay loose/reachable in `furniture` so players can operate them.
   const station = work[0];
-  const isWorksite = !!profile.uses?.some((u) => u.startsWith("worksite."));
+  const isWorksite = !!profile.uses?.some((u) => u.startsWith("worksite.") || u.startsWith("farm.") || u === "works");
   const bound = new Set([
     beds[0]?.propId,
     isWorksite || station?.kind === "nestbox" || station?.kind === "stall" ? undefined : station?.propId,

@@ -42,6 +42,10 @@ import { interiorMusic } from "../src/audio/interior-themes";
 import { synthesize } from "../src/audio/synth";
 import { performRoomAct } from "../src/core/room-props";
 import { propDefs } from "../src/content/props/catalog";
+import { factoryFor } from "../src/content/interiors/factories";
+import { worksiteProfiles } from "../src/content/settlements/worksites";
+import { sellsTrade, stockFor } from "../src/core/shop";
+import type { Actor, Pack } from "../src/core/types";
 
 const shapes: Shape[] = ["rect", "L", "round", "oval", "apse", "courtyard"];
 
@@ -1032,6 +1036,84 @@ describe("interior profiles", () => {
     expect(e.craftFeedback?.payoff).toContain("+6 farming");
   });
 
+  it("routes worksite factories, greenhouses and workplace staff without domestic bleed or bogus trade stock", () => {
+    // Worksite factories (e.g. sawtooth light industry, silk filatures) use factoryFor with industrial rooms & staff.
+    const af = buildInterior(
+      { id: "t-af", name: "Factory", access: "public", claim: "worksite-african-factory" } as Place,
+      { lon: 4.55, lat: 7.49, year: 2023, settlement: "city", use: "worksite.african-factory" },
+      {},
+    );
+    expect(af.params.program).toBe("works");
+    expect(af.params.styles.window).toBe("factory");
+    expect(af.props.some((q) => q.kind === "machine")).toBe(true);
+    expect(af.props.some((q) => q.kind === "pegs")).toBe(false);
+    expect(af.work.some((w) => w.kind === "desk")).toBe(true);
+    expect(af.staff?.length).toBeGreaterThanOrEqual(2);
+    for (const st of af.staff ?? []) expect(livelihoodById(st.work), st.work).toBeDefined();
+
+    const afStore = buildInterior(
+      { id: "t-af-store", name: "Boiler house and stores", access: "public", claim: "worksite-african-factory-store" } as Place,
+      { lon: 4.55, lat: 7.49, year: 2023, settlement: "city", use: "worksite.african-factory-store" },
+      {},
+    );
+    expect(afStore.params.program).toBe("passage");
+    expect(afStore.params.styles.window).toBe("factory");
+    expect(afStore.props.some((q) => q.kind === "pegs" || q.kind === "table" || q.kind === "stool")).toBe(false);
+
+    // Every factory, worksite, and farm-complex staff entry uses a real livelihood ID.
+    for (const name of ["Clean-room campus", "Power station", "Oil refinery", "Gasworks", "Grain elevator", "Cement kiln", "Cotton mill", "Spinning mill", "Automobile assembly", "Machine shop", "Freight warehouse", "Steel foundry", "Printing works"]) {
+      const pr = factoryFor(name, 1950, 1);
+      for (const st of pr.staff ?? []) expect(livelihoodById(st.work), `${name}:${st.work}`).toBeDefined();
+    }
+    for (const ws of worksiteProfiles) {
+      if (ws.kind === "hospital" || ws.inn) continue;
+      const room = buildInterior(
+        { id: `t-ws-staff-${ws.id}`, name: ws.label, access: "public", claim: `worksite-${ws.id}` } as Place,
+        { lon: 4.55, lat: 7.49, year: Math.max(ws.scope.years[0], 1950), settlement: "city", use: `worksite.${ws.id}` },
+        {},
+      );
+      expect(room.props.some((q) => q.kind === "pegs"), ws.id).toBe(false);
+      for (const st of room.staff ?? []) expect(livelihoodById(st.work), `${ws.id}:${st.work}`).toBeDefined();
+    }
+
+    // Hydroponic greenhouse & glasshouse use grow-rack rows, factory glazing, wall clock, no domestic bleed, and 2+ staff.
+    const hydro = buildInterior(
+      { id: "t-hydro", name: "Solar hydroponic greenhouse", access: "public", claim: "farm-complex-hydroponic" } as Place,
+      { lon: 4.55, lat: 7.49, year: 2023, settlement: "city", use: "farm.hydroponic" },
+      {},
+    );
+    expect(hydro.params.program).toBe("works");
+    expect(hydro.params.styles.window).toBe("factory");
+    expect(hydro.params.styles.clock).toBe("wall");
+    expect(hydro.params.styles.machine).toBe("hydroponic");
+    expect(hydro.props.filter((q) => q.kind === "machine").length).toBeGreaterThanOrEqual(6);
+    expect(hydro.props.some((q) => q.kind === "mainframe")).toBe(true);
+    expect(hydro.props.some((q) => q.kind === "pegs" || q.kind === "broom" || q.kind === "table" || q.kind === "stool" || q.kind === "jars")).toBe(false);
+    expect(hydro.furniture.some((f) => f.def === "room-nursery-bench")).toBe(true);
+    expect((hydro.staff ?? []).reduce((n, st) => n + (st.count ?? 1), 0)).toBeGreaterThanOrEqual(3);
+    for (const st of hydro.staff ?? []) expect(livelihoodById(st.work), `hydro:${st.work}`).toBeDefined();
+
+    // Staff workers and mismatched-livelihood fallback characters never become random meat/hide sellers.
+    const pack = {
+      year: 2023,
+      commodities: ["grain", "meat"],
+      setting: integratedSetting({ ...panelSetting("london", 2023), lon: 4.55, lat: 7.49 }),
+    } as Pack;
+    const butcherFallback: Actor = {
+      id: "staff-hydro-0", name: "Femi Akintola", role: "Hydroponic grower", age: 37, kind: "human",
+      pos: { x: 5, y: 5, space: "t-hydro" }, home: { x: 5, y: 5, space: "t-hydro" }, work: { x: 5, y: 5, space: "t-hydro" },
+      sprite: "human-0-0", inventory: { water: 1 }, activity: "balancing nutrient trays", fatigue: 0, hunger: 5, trust: 1,
+      memories: [], direction: 2, staff: "t-hydro",
+      origin: { revision: 1, profile: "modern", community: "local", sex: "male", standing: "free", livelihood: "butcher", roleLabel: "Hydroponic grower", notes: [] },
+    };
+    expect(sellsTrade(pack, butcherFallback)).toBe(false);
+    expect(sellsTrade(pack, { ...butcherFallback, staff: undefined })).toBe(false);
+    const stock = stockFor(pack, "s", butcherFallback, 0, true, (id) => ({ id, name: id, sprite: id, value: 3, ...(id.includes("meat") ? { edible: 20 } : {}) }));
+    expect(stock.stock.meat).toBeUndefined();
+    expect(stock.stock["cooked-meat"]).toBeUndefined();
+    expect(stock.stock.hide).toBeUndefined();
+  });
+
   it.runIf(!!process.env.FULL)("opens a downtown block as offices by date, a banking hall or a department store", () => {
     const blocks = [["Offices", 1880, "desk-high"], ["Offices", 1930, "typewriter"], ["Offices", 1995, "terminal"], ["Department store", 1910, "showcase"]] as const;
     for (const [name, year, machine] of blocks) {
@@ -1151,7 +1233,7 @@ describe("interior profiles", () => {
     const start = resolveSetting("A clerk in Orlando, 1987", "cinema-staff");
     if ("error" in start) throw Error(start.error);
     const e = createSettingSession(start.setting, "cinema-staff");
-    const cinema = e.world.places.find((p) => e.interiorOf(p.id)?.staff?.length);
+    const cinema = e.world.places.find((p) => theatres.some((t) => t.id === e.interiorOf(p.id)?.profileId));
     if (cinema) {
       e.state.clock = Math.floor(e.state.clock / 86400) * 86400 + 20 * 3600;
       const layout = e.interiorOf(cinema.id)!;

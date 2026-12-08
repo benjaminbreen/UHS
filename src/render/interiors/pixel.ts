@@ -63,9 +63,10 @@ export class PixelRoom {
   private t = 0;
   private lights: Light[] = [];
   private fires: { x: number; y: number; w: number; h: number; lit: boolean }[] = [];
-  /** Dynamic lights and flames injected by the live scene (carried torches, burning furniture). */
+  /** Dynamic lights, flames, and smoke injected by the live scene. */
   extraLights: { x: number; y: number; c: number; rad: number; k: number; phase: number }[] = [];
   extraFires: { x: number; y: number; w: number; h: number; lit: boolean }[] = [];
+  smokeLevel = 0;
   private flames: { x: number; y: number }[] = [];
   private beams: { x0: number; x1: number; top: number; floor: number; len: number; skew: number; k: number; c: number; sill?: number; style?: number }[] = [];
   private mask = new Uint8Array(0);
@@ -1239,7 +1240,7 @@ export class PixelRoom {
     // Heavy 20th-century plant equipment is direct-driven; Victorian workshops use overhead shafting.
     const sy = base - 46;
     const px = X + PW - 6;
-    if (!["turbine", "still", "retort", "kiln", "moulds"].includes(style)) {
+    if (!["turbine", "still", "retort", "kiln", "moulds", "hydroponic", "growbed"].includes(style)) {
       this.r(X - 4, sy, PW + 8, 2, (_i, j) => I[j ? 1 : 3]);
       for (let x = X; x < X + PW + 4; x += 16) this.r(x, sy - 6, 1, 6, I[2]);
       for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (i * i + j * j <= 10) this.s(px + i, sy + 1 + j, i * i + j * j > 5 ? I[1] : (i + j) % 2 ? I[3] : I[4]);
@@ -1378,6 +1379,53 @@ export class PixelRoom {
         this.r(X + PW - 7, top - 14, 1, 20, I[3]);
         this.vase(X + PW - 7, base - 3, 5, () => 3, I);
         this.lights.push({ x: X + (PW >> 1), y: top + 7, c: 0xff8a2c, rad: 26, k: 0.4, phase: seed % 100 });
+        break;
+      }
+      case "hydroponic": {
+        const top = base - 27;
+        for (const lx of [X + 2, X + PW - 4]) this.r(lx, top + 2, 2, 25, (i) => (i === 0 ? 0xc8d4d8 : 0x6b7c84));
+        this.r(X + 2, top, PW - 4, 3, (_i, j) => (j === 0 ? 0xdde6ea : j === 1 ? 0x8ea0a8 : 0xf4c4ee));
+        for (let i = 4; i < PW - 4; i += 3) this.g(X + i, top + 2, (i + seed) % 2 === 0 ? 0xff9ce8 : 0xffeef8);
+        for (const ty of [top + 10, base - 9]) {
+          this.r(X + 3, ty, PW - 6, 4, (i, j) => (j === 0 ? 0xf2f6f8 : j === 3 ? 0x7a8c94 : i % 6 === 0 ? 0x9ab0b8 : 0xdbe6ea));
+          this.r(X + 4, ty - 1, PW - 8, 1, 0x2c6e78);
+          for (let px0 = X + 5; px0 < X + PW - 7; px0 += 6) {
+            const tall = 4 + ((px0 + ty + seed) % 3);
+            const lush = (px0 + seed) % 4 === 0;
+            for (let j = 0; j < tall; j++) {
+              const span = j === 0 ? 2 : j < tall - 1 ? 4 : 3;
+              for (let i = 0; i < span; i++) {
+                const c = j < 2 ? (lush ? 0x84d26c : 0x6ac058) : j < tall - 1 ? (i === 0 ? 0x52a648 : 0x3b863c) : 0x286430;
+                this.s(px0 + i + (j === 0 ? 1 : 0), ty - tall + j, c);
+              }
+            }
+            if ((px0 + seed) % 9 === 0) this.s(px0 + 2, ty - 2, 0xe84c3c);
+          }
+        }
+        this.r(X + PW - 6, top + 12, 2, 12, (i) => (i === 0 ? 0x6ad0e0 : 0x3894a8));
+        this.lights.push({ x: X + (PW >> 1), y: top + 6, c: 0xf4b6ec, rad: 22, k: 0.28, phase: seed % 100 });
+        break;
+      }
+      case "growbed": {
+        const top = base - 16;
+        for (const bx of [X + 2, X + PW - 6]) this.r(bx, top + 4, 4, 12, (i, j) => (j % 3 === 0 ? P.clay[1] : P.clay[i === 0 ? 4 : 3]));
+        this.r(X + 6, base - 5, PW - 12, 2, (_i, j) => W[j ? 2 : 4]);
+        this.r(X + 1, top, PW - 2, 4, (i, j) => (j === 0 ? W[5] : i % 4 === 0 ? W[1] : W[j === 3 ? 1 : 3]));
+        for (let px0 = X + 3; px0 < X + PW - 8; px0 += 8) {
+          if ((px0 + seed) % 16 < 8) {
+            this.r(px0, top - 3, 6, 3, (i, j) => (j === 0 ? 0x4c3626 : i === 0 ? W[4] : W[2]));
+            for (let i = 0; i < 5; i++) {
+              this.s(px0 + 1 + i, top - 4, i % 2 ? 0x62b44e : 0x438e3a);
+              if (i % 2 === 0) this.s(px0 + 1 + i, top - 5, 0x82cc64);
+            }
+          } else {
+            this.r(px0 + 1, top - 4, 4, 4, (i, j) => (j === 0 ? P.clay[4] : i === 0 ? P.clay[3] : P.clay[2]));
+            this.r(px0, top - 7, 6, 3, (i, j) => (j === 0 && (i === 0 || i === 5) ? 0x2f6c32 : (i + j) % 2 ? 0x5cb048 : 0x3b8438));
+            if ((px0 + seed) % 3 === 0) this.s(px0 + 2, top - 8, 0xe8b848);
+          }
+        }
+        this.r(X + (PW >> 1) - 3, base - 9, 5, 4, (i, j) => (j === 0 ? P.brass[5] : i === 0 ? P.brass[4] : P.brass[2]));
+        this.r(X + (PW >> 1) + 2, base - 8, 3, 1, P.brass[3]);
         break;
       }
       default: {
@@ -2967,7 +3015,8 @@ export class PixelRoom {
         break;
       }
       case "counter": {
-        if (p.styles.counter === "utility") {
+        const cs = p.styles.counter;
+        if (cs === "utility") {
           this.box(X+1, Y+3, PW-2, PD-5, 14, P.linen, P.iron);
           for (let dx = 4; dx+8 < PW; dx += 14) {
             this.r(X+dx, Y+PD-17, 10, 9, (i,j) => i===9 || j===8 ? P.iron[2] : P.linen[3]);
@@ -2977,7 +3026,86 @@ export class PixelRoom {
           this.r(X+PW-12,Y-14,5,6,(i,j) => i===0 || j===0 ? P.linen[5] : P.pale[3]);
           break;
         }
-        if (p.styles.counter === "deco") {
+        if (cs === "graincontrol") {
+          const base = Y + PD - 2, top = base - 22;
+          this.r(X + 1, top, PW - 2, 22, (i, j) => (j === 0 ? 0x9aa8b0 : i === 0 ? 0x809098 : i === PW - 3 || j === 21 ? 0x2c363c : j > 14 ? 0x48565e : 0x62727a));
+          for (let k = 0; k < 3; k++) {
+            this.disc(X + 8 + k * 12, top + 6, 3, [0, 0x1c2428, 0xd8d6c8, 0xf2f0e4, 0xffffff, 0xffffff]);
+            this.s(X + 8 + k * 12 + (k % 2 ? 1 : -1), top + 5, 0x1a1e22);
+          }
+          this.g(X + PW - 9, top + 5, 0x4ce878);
+          this.g(X + PW - 5, top + 5, 0xffc040);
+          this.r(X + 4, top + 12, PW - 8, 4, (i, j) => (j === 0 ? 0x242c30 : i % 4 === 1 ? 0xd8c894 : 0x38444a));
+          break;
+        }
+        if (cs === "dairy") {
+          const base = Y + PD - 2, top = base - 14;
+          this.box(X + 1, Y + 3, PW - 2, PD - 5, 14, P.pale, W);
+          for (const mx of [X + 7, X + 18]) {
+            this.r(mx, top - 10, 7, 10, (i, j) => (j === 0 ? 0xf2f6f8 : i === 0 ? 0xd4dce2 : i === 6 ? 0x6e7c84 : 0xaebbc4));
+            this.r(mx + 1, top - 12, 5, 2, 0xc8d4dc);
+          }
+          this.vase(X + PW - 10, top, 8, () => 4.2, P.brass, false);
+          this.r(X + PW - 11, top - 11, 2, 5, W[4]);
+          break;
+        }
+        if (cs === "thresh") {
+          const base = Y + PD - 2, top = base - 13;
+          this.r(X + 1, top, PW - 2, 4, (i, j) => (j === 0 ? W[5] : i === 0 ? W[4] : W[3]));
+          for (const lx of [X + 3, X + PW - 6]) this.r(lx, top + 4, 3, 9, W[1]);
+          for (let k = 0; k < 3; k++) this.r(X + 4 + k * 13, top - 5, 11, 5, (i, j) => (i === 5 ? W[1] : P.straw[j === 0 ? 5 : (i + j) % 2 ? 4 : 3]));
+          this.r(X + 6, base - 4, PW - 12, 2, (i) => P.straw[i % 2 ? 4 : 3]);
+          break;
+        }
+        if (cs === "sluice") {
+          const base = Y + PD - 2, top = base - 18;
+          this.r(X + 1, top + 4, PW - 2, 14, (i, j) => (j === 0 ? P.stone[5] : i === 0 ? P.stone[4] : j > 11 ? P.stone[1] : P.stone[3]));
+          this.r(X + 5, top + 8, PW - 10, 7, (i, j) => ((i + j) % 3 === 0 ? 0x5aa4c0 : 0x367a98));
+          this.r(X + (PW >> 1) - 5, top, 10, 12, (i, j) => (i === 0 || i === 9 ? W[1] : j % 3 === 0 ? P.iron[2] : W[3]));
+          this.disc(X + (PW >> 1), top - 2, 3, P.iron);
+          break;
+        }
+        if (cs === "oilpress" || cs === "sugarpress") {
+          const base = Y + PD - 2, top = base - 26;
+          for (const px0 of [X + 3, X + PW - 6]) this.r(px0, top, 3, 26, (i) => W[i === 0 ? 4 : i === 2 ? 1 : 3]);
+          this.r(X + 2, top, PW - 4, 4, (_i, j) => W[j === 0 ? 5 : j === 3 ? 1 : 3]);
+          this.r(X + (PW >> 1) - 2, top + 4, 4, 10, (_i, j) => W[j % 2 ? 4 : 2]);
+          this.r(X + 7, base - 12, PW - 14, 7, (_i, j) => (j % 2 === 0 ? P.straw[4] : P.straw[2]));
+          this.r(X + 4, base - 5, PW - 8, 5, (_i, j) => (j === 0 ? P.stone[4] : P.stone[2]));
+          break;
+        }
+        if (cs === "papermill") {
+          const base = Y + PD - 2, top = base - 15;
+          this.r(X + 1, top, PW - 2, 15, (i, j) => (j === 0 ? W[5] : i === 0 || i === PW - 3 ? W[1] : j % 5 === 0 ? P.iron[2] : W[3]));
+          this.r(X + 4, top + 2, PW - 16, 6, (i, j) => ((i + j) % 4 === 0 ? 0xf6f2e4 : 0xe4dec8));
+          this.r(X + PW - 11, top - 2, 8, 5, (_i, j) => (j === 0 ? 0xfaf6ec : j % 2 ? 0xdad4c4 : 0xeee8d8));
+          break;
+        }
+        if (cs === "minehoist") {
+          const base = Y + PD - 2, top = base - 22;
+          for (const px0 of [X + 3, X + PW - 6]) this.r(px0, top + 4, 3, 18, W[2]);
+          this.r(X + 6, top + 6, PW - 12, 8, (i, j) => (i % 2 === 0 ? P.straw[3] : P.straw[2] + (j === 0 ? 0x101010 : 0)));
+          this.r(X + PW - 3, top + 8, 3, 2, P.iron[3]);
+          this.r(X + PW - 1, top + 8, 1, 6, P.iron[4]);
+          this.r(X + 5, base - 5, PW - 10, 5, (i, j) => P.stone[(i + j) % 3 === 0 ? 4 : 2]);
+          break;
+        }
+        if (cs === "joinery" || cs === "shipyard" || cs === "mason") {
+          const base = Y + PD - 2, top = base - 15;
+          this.r(X + 1, top, PW - 2, 5, (i, j) => (j === 0 ? W[5] : i === 0 ? W[4] : j === 4 ? W[1] : W[3]));
+          for (const lx of [X + 3, X + PW - 6]) this.r(lx, top + 5, 3, 10, W[1]);
+          this.r(X + 5, top + 10, PW - 10, 2, W[2]);
+          if (cs === "mason") {
+            this.r(X + 8, top - 6, 14, 6, (i, j) => (j === 0 ? P.stone[5] : i === 0 ? P.stone[4] : P.stone[3]));
+            this.r(X + 26, top - 2, 6, 2, P.iron[4]);
+          } else {
+            this.r(X + 5, top - 2, PW - 14, 2, (_i, j) => W[j ? 3 : 5]);
+            this.r(X + PW - 9, top + 1, 4, 5, P.iron[2]);
+            for (let k = 0; k < 5; k++) this.s(X + 6 + k * 6, base - 1, P.straw[4]);
+          }
+          break;
+        }
+        if (cs === "deco") {
           const h = 18, y0 = Y + 3, d = PD - 5;
           this.box(X + 1, y0, PW - 2, d, h, P.stone, P.trim);
           for (let i = 3; i < PW - 4; i++) {
@@ -4381,6 +4509,27 @@ export class PixelRoom {
         break;
       case "mainframe": {
         const base = Y + PD - 2, top = base - 40, tick = Math.floor(this.t * 6);
+        if (p.styles.mainframe === "climate") {
+          // Greenhouse fertigation & LED climate telemetry panel: dosing reservoirs, pH/EC display, manifold pipes & status LEDs.
+          this.r(X + 1, top, PW - 2, 40, (i, j) => (j === 0 ? 0xdbe4e6 : i === 0 ? 0xc2d0d4 : i === PW - 3 || j === 39 ? 0x3b4c52 : j > 30 ? 0x5a6e74 : 0x9ab0b6));
+          this.r(X + 4, top + 4, Math.min(20, PW - 22), 14, (i, j) => (i === 0 || j === 0 ? 0x162426 : 0x1e383c));
+          for (let j = 0; j < 4; j++) this.r(X + 6, top + 6 + j * 3, Math.min(14, PW - 26) - (j % 2) * 4, 1, j === 0 ? 0x5cf0a8 : 0x62d8f0);
+          // Translucent blue/green nutrient dosing cylinders on the right half.
+          const tanks = Math.max(2, Math.floor((PW - 26) / 10));
+          for (let k = 0; k < tanks; k++) {
+            const tx = X + Math.min(26, PW - tanks * 10 - 2) + k * 10;
+            this.r(tx, top + 6, 7, 20, (i, j) => (i === 0 || i === 6 ? 0x42565c : j < 6 ? 0xcce0e4 : k % 2 === 0 ? 0x3ea8b8 : 0x4cb878));
+            this.r(tx + 1, top + 4, 5, 2, 0xdfe8ea);
+          }
+          this.r(X + 3, top + 28, PW - 6, 2, 0xe8f0f2);
+          for (let i = 0; i < 4; i++) {
+            const on = hash(i + (tick >> 2), 3, q.seed) > 0.25;
+            if (on) this.g(X + 6 + i * 5, top + 22, i === 0 ? 0xf290e0 : 0x58e888);
+            else this.s(X + 6 + i * 5, top + 22, 0x243034);
+          }
+          this.lights.push({ x: X + (PW >> 1), y: top + 14, c: 0x9ef0d4, rad: 34, k: 0.3, phase: q.seed % 100 });
+          break;
+        }
         if (p.styles.mainframe === "switchgear") {
           // Panoramic industrial control & mimic-diagram wall spanning PW pixels: slate cabinets, flow mimic lines, analog dials & telemetry lamps.
           const count = Math.max(3, Math.floor((PW - 2) / 22));
@@ -5025,6 +5174,62 @@ export class PixelRoom {
         dst[o + 3] = 255;
       }
     G.putImageData(lit, 0, 0);
+    if (this.smokeLevel > 0.02) {
+      const s = Math.min(1, this.smokeLevel);
+      G.save();
+      G.beginPath();
+      for (let cx = 0; cx < p.w; cx++) {
+        const topRow = this.top[cx];
+        if (topRow < 0) continue;
+        let botRow = topRow;
+        for (let cy = topRow; cy < p.d; cy++) if (this.mask[cy * p.w + cx] === 1) botRow = cy;
+        const y0 = Math.max(2, this.oy + topRow * T - 38);
+        const y1 = this.oy + (botRow + 1) * T + 4;
+        G.rect(S + cx * T, y0, T, y1 - y0);
+      }
+      G.clip();
+      // Draw main smoke haze behind self-lit flames so fires still blaze cleanly through it.
+      G.globalCompositeOperation = "destination-over";
+      const roomY0 = Math.max(2, this.oy - 36);
+      const roomY1 = this.oy + p.d * T;
+      const veil = G.createLinearGradient(0, roomY0, 0, roomY1);
+      veil.addColorStop(0, `rgba(48,44,42,${(0.62 * s).toFixed(3)})`);
+      veil.addColorStop(0.55, `rgba(68,62,58,${(0.42 * s).toFixed(3)})`);
+      veil.addColorStop(1, `rgba(82,76,72,${(0.2 * s).toFixed(3)})`);
+      G.fillStyle = veil;
+      G.fillRect(S, roomY0, p.w * T, roomY1 - roomY0);
+      for (let k = 0; k < 12; k++) {
+        const drift = (t * (8 + (k % 4) * 3) + k * 47) % (p.w * T + 64);
+        const cx = S - 32 + drift;
+        const cy = roomY0 + 12 + ((k * 29) % Math.max(24, roomY1 - roomY0 - 20)) + Math.sin(t * 0.9 + k * 1.7) * 5;
+        const r = (20 + (k % 3) * 11) * (0.75 + 0.35 * s);
+        const cg = G.createRadialGradient(cx, cy, 2, cx, cy, r);
+        cg.addColorStop(0, `rgba(116,110,104,${(0.32 * s).toFixed(3)})`);
+        cg.addColorStop(0.6, `rgba(88,82,78,${(0.16 * s).toFixed(3)})`);
+        cg.addColorStop(1, "rgba(88,82,78,0)");
+        G.fillStyle = cg;
+        G.fillRect(cx - r, cy - r, r * 2, r * 2);
+      }
+      // Pale drifting wisps over the whole room; if shutters are open, pull plumes toward each window.
+      G.globalCompositeOperation = "source-over";
+      const openWins = this.props.filter((q) => q.kind === "window" && (q.on || p.windowStyle !== "shutter"));
+      for (const w of openWins) {
+        const wx = S + (w.x + w.w * 0.5) * T;
+        const wy = this.oy + w.y * T - 14;
+        for (let k = 0; k < 6; k++) {
+          const life = (t * 0.45 + k / 6) % 1;
+          const px = wx + (1 - life) * (Math.sin(k * 2.3 + t) * 14 + (k % 2 ? -18 : 18));
+          const py = wy + (1 - life) * 38;
+          const r = 7 + life * 11;
+          const wg = G.createRadialGradient(px, py, 1, px, py, r);
+          wg.addColorStop(0, `rgba(210,204,196,${(0.38 * s * (1 - life * 0.65)).toFixed(3)})`);
+          wg.addColorStop(1, "rgba(210,204,196,0)");
+          G.fillStyle = wg;
+          G.fillRect(px - r, py - r, r * 2, r * 2);
+        }
+      }
+      G.restore();
+    }
     if (!own) return;
     ctx.globalCompositeOperation = "multiply";
     ctx.drawImage(L.canvas, 0, 0);
@@ -5238,14 +5443,15 @@ export class PixelRoom {
       }
   }
 
-  private put(x: number, y: number, c: number, a = 1) {
+  private put(x: number, y: number, c: number, a = 1, emit = false) {
     x |= 0;
     y |= 0;
     if (x < 0 || y < 0 || x >= this.W || y >= this.H) return;
-    const o = (y * this.W + x) * 4, d = this.img!.data;
+    const i = y * this.W + x, o = i * 4, d = this.img!.data;
     d[o] = d[o] * (1 - a) + ((c >> 16) & 255) * a;
     d[o + 1] = d[o + 1] * (1 - a) + ((c >> 8) & 255) * a;
     d[o + 2] = d[o + 2] * (1 - a) + (c & 255) * a;
+    if (emit) this.glow[i] = 1;
   }
 
   private particles(beamMotes: boolean) {
@@ -5253,7 +5459,7 @@ export class PixelRoom {
     const allFires = this.extraFires.length ? [...this.fires, ...this.extraFires] : this.fires;
     for (const f of allFires) {
       if (!f.lit) {
-        for (let i = 0; i < f.w; i += 3) if (Math.sin(t * 2 + i) > 0.2) this.put(f.x + i, f.y + 1, 0xc0401c);
+        for (let i = 0; i < f.w; i += 3) if (Math.sin(t * 2 + i) > 0.2) this.put(f.x + i, f.y + 1, 0xc0401c, 1, true);
         continue;
       }
       for (let i = 0; i < f.w; i++) {
@@ -5263,13 +5469,23 @@ export class PixelRoom {
           const v = j / Math.max(1, h);
           const c = v < 0.25 ? 0xfff2b0 : v < 0.55 ? 0xffc040 : v < 0.8 ? 0xf06a1c : 0xa82a14;
           if (v > 0.8 && hash(i, j, (t * 12) | 0) < 0.5) continue;
-          this.put(f.x + i, f.y - j, c);
+          this.put(f.x + i, f.y - j, c, 1, true);
         }
       }
       for (let k = 0; k < 6; k++) {
         const life = (t * 0.7 + k * 0.37) % 1;
         const x = f.x + f.w / 2 + Math.sin(k * 3.1 + t * 2) * 4 * life + (hash(k, 0, 1) - 0.5) * f.w * 0.6;
-        this.put(x, f.y - f.h * 0.6 - life * 18, life < 0.6 ? 0xffd070 : 0xe0501c, 1 - life);
+        this.put(x, f.y - f.h * 0.6 - life * 18, life < 0.6 ? 0xffd070 : 0xe0501c, 1 - life, life < 0.65);
+      }
+    }
+    for (const f of this.extraFires) {
+      if (!f.lit) continue;
+      for (let k = 0; k < 7; k++) {
+        const life = (t * 0.45 + k / 7) % 1;
+        const sx = f.x + f.w / 2 + Math.sin(life * 5 + k * 2.1) * (2 + life * 4);
+        const sy = f.y - f.h * 0.7 - life * 32;
+        this.put(sx, sy, 0x5c544e, 0.55 * (1 - life));
+        this.put(sx + 1, sy, 0x7c746c, 0.38 * (1 - life));
       }
     }
     for (const f of this.flames) {

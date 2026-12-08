@@ -81,6 +81,17 @@ const kin: Record<string, string[]> = {
   "miniature painter": ["craftsperson", "scribe"],
   navigator: ["navigator", "sailor", "boatman", "fisher"],
   "bronze caster": ["bronze-caster", "smith", "blacksmith"],
+  "market-gardener": ["market-gardener", "farmer", "cultivator", "yam-grower", "rice-farmer", "farm-labourer", "field-labourer", "agricultural-labourer", "farm-worker", "machine-operator", "factory-hand"],
+  "farm-worker": ["farm-worker", "farm-hand", "farm-labourer", "field-labourer", "agricultural-labourer", "farmer", "cultivator", "yam-grower", "machine-operator", "factory-hand"],
+  "farm-hand": ["farm-hand", "farm-worker", "farm-labourer", "field-labourer", "agricultural-labourer", "farmer", "cultivator", "yam-grower"],
+  farmer: ["farmer", "cultivator", "yam-grower", "rice-farmer", "millet-farmer", "potato-farmer", "terrace-farmer", "farm-labourer", "agricultural-labourer"],
+  "dairy-farmer": ["dairy-farmer", "dairymaid", "cattle-herder", "herder", "farmer", "farm-labourer", "agricultural-labourer"],
+  "ranch-hand": ["ranch-hand", "cattle-herder", "horse-herder", "herder", "farm-hand", "farm-labourer"],
+  "rice-farmer": ["rice-farmer", "farmer", "cultivator", "farm-labourer"],
+  "terrace-farmer": ["terrace-farmer", "potato-farmer", "farmer", "farm-worker", "farm-labourer"],
+  "oil-worker": ["oil-worker", "machine-operator", "factory-hand", "boilermaker", "engineer"],
+  "lime-burner": ["lime-burner", "brickmaker", "factory-hand", "machine-operator", "mason"],
+  "silk-farmer": ["silk-farmer", "weaver", "spinner", "mill-worker", "craftsperson"],
 };
 
 /** The local work closest to a title the tables do not list by that name:

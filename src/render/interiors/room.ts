@@ -1219,9 +1219,10 @@ export function planRoom(p: RoomParams): Prop[] {
     // panoramic switchgear board or monumental furnace hearth at the north wall.
     const mach = p.styles.machine ?? "loom";
     const heavy = ["turbine", "still", "retort", "kiln", "moulds"].includes(mach);
-    const mw = mach === "turbine" ? 4 : heavy || mach === "frame" ? 3 : 2;
+    const grow = mach === "hydroponic" || mach === "growbed";
+    const mw = mach === "turbine" ? 4 : heavy || grow || mach === "frame" ? 3 : 2;
     const md = heavy ? 2 : 1;
-    const wide = p.styles.mainframe === "switchgear" ? Math.min(6, Math.max(4, w - 8)) : p.styles.mainframe === "tape" ? 4 : 2;
+    const wide = p.styles.mainframe === "switchgear" ? Math.min(6, Math.max(4, w - 8)) : p.styles.mainframe === "climate" ? Math.min(4, Math.max(3, w - 10)) : p.styles.mainframe === "tape" ? 4 : 2;
     if (p.styles.mainframe) place("mainframe", wide, 1, (x, y) => (y === top[x] && top[x + wide - 1] === y ? 4 - Math.abs(x + wide / 2 - w / 2) : -1), true, true);
     if (mach === "moulds" || mach === "retort" || mach === "kiln") {
       const fw = Math.min(4, Math.max(2, w - 10));
@@ -1231,7 +1232,7 @@ export function planRoom(p: RoomParams): Prop[] {
     for (let x = 0; x < w; x++) clear(x, (top[x] ?? 0) + 1);
     const aisle = heavy ? 2 : 1;
     const rowStep = mach === "turbine" ? md + 1 : md + 2;
-    const colGap = heavy ? 1 : 0;
+    const colGap = heavy || grow ? 1 : 0;
     for (let y = mach === "turbine" ? 2 : 3; y + md <= d - 2; y += rowStep)
       for (const [x0, x1] of [[1, mid - aisle], [mid + aisle, w - 1]] as const)
         for (let x = x0; x + mw <= x1; x += mw + colGap)
@@ -1483,13 +1484,13 @@ export function planRoom(p: RoomParams): Prop[] {
   // A public room's layout has already placed what it is for.
   // A broom leans on the back wall, in a corner where one is free.
   if (has("broom") && !p.program) place("broom", 1, 1, (x, y) => (y === top[x] ? 1 + (x === 0 || x === w - 1 ? 2 : 0) : -1), false, true);
-  const pool = p.furnish.filter((k) => RULES[k] && k !== "lowtable" && !(k === "broom" && !p.program) && !(k === "chest" && bed) && !(k === "loom" && p.program === "shop") && !(p.program && ["table", "cushions", "prayer", "throw"].includes(k)));
+  const pool = p.furnish.filter((k) => RULES[k] && k !== "lowtable" && !(k === "broom" && !p.program) && !(k === "chest" && bed) && !(k === "loom" && p.program === "shop") && !(p.program && p.program !== "passage" && ["table", "cushions", "prayer", "throw"].includes(k)));
   const keep = Math.ceil(pool.length * [0.5, 0.8, 1][p.finish]);
   // Large rooms furnish again from the same list rather than stay bare.
   const rounds = Math.max(1, Math.round((w * d) / 120));
   for (const k of Array.from({ length: rounds }, () => pool.slice(0, keep)).flat()) {
     const rule = RULES[k]!;
-    if ((k === "tv" || k === "fridge" || k === "furnace") && props.some((q) => q.kind === k)) continue;
+    if ((k === "tv" || k === "fridge" || k === "furnace" || k === "counter") && props.some((q) => q.kind === k)) continue;
     const score = (x: number, y: number) => {
       const wl = walls(x, y, rule.w, rule.d);
       // The set or workshop furnace stands against the back wall, centred in sight of the floor.

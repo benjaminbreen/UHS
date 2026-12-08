@@ -373,6 +373,8 @@ function weave(n: number, w: DeskWorld, stage: number): DeskRound {
 export const MACHINE_WORK: Record<string, string> = {
   "desk-high": "Copying into the ledger", typewriter: "Typing letters", terminal: "Working at a screen", telegraph: "Sending telegrams",
   switchboard: "Connecting calls", press: "Setting type", loom: "Minding a loom", frame: "Minding a spinning frame", lathe: "Turning at a lathe", moulds: "Pouring moulds",
+  turbine: "Monitoring the turbines", still: "Checking the process lines", retort: "Tending the retorts", kiln: "Running the kiln floor",
+  hydroponic: "Tending the hydroponic racks", growbed: "Tending the propagation beds",
 };
 
 /** A word from the next desk, now and then: nothing depends on it. */
