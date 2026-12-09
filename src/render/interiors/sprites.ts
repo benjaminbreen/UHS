@@ -883,21 +883,147 @@ SPRITES["floorlamp-modern"] = [
   "..LNRRRNL..",
   "...LLLLL...",
 ];
-// A low square-armed seat on short wooden legs: back cushions, seat cushions, no skirt.
-const modernSeat = (w: number, cushions: number) => Array.from({ length: 24 }, (_, j) => Array.from({ length: w }, (_, i) => {
-  const arm = i < 5 || i >= w - 5, edge = i === 0 || i === w - 1, cw = (w - 10) / cushions, ci = (i - 5) % cw, seam = !arm && (ci < 0.5 || ci >= cw - 1);
-  if (j < 5 || j === 23) return ".";
-  if (j >= 21) return (i >= 3 && i <= 4) || (i >= w - 5 && i <= w - 4) ? (j === 21 ? "e" : "w") : ".";
-  if (j === 20) return "#";
-  if (arm) return j < 9 ? "." : j === 9 ? (edge ? "." : "#") : edge ? "#" : j === 10 ? "g" : i === 4 || i === w - 5 ? "d" : j > 17 ? "s" : "f";
-  if (j === 5) return "#";
-  if (j < 12) return seam ? "d" : j === 6 || ci < 1.5 ? "g" : j === 11 ? "s" : "f";
-  if (j < 16) return seam ? "d" : j === 12 ? "h" : "g";
-  if (j < 18) return seam ? "s" : j === 16 ? "f" : "d";
-  return j === 18 ? "s" : "a";
+// Compact modern square-armed seat on tapered wooden legs (3x1 sofa / 1x1 club armchair), proportioned to seated figures.
+const modernSeat = (w: number, cushions: number, h: number, armW: number) => Array.from({ length: h }, (_, j) => Array.from({ length: w }, (_, i) => {
+  const arm = i < armW || i >= w - armW, edge = i === 0 || i === w - 1;
+  const innerW = w - armW * 2, cw = innerW / cushions, lx = i - armW, ci = lx % cw;
+  const seam = !arm && (ci < 0.8 || ci >= cw - 0.8);
+  const legTop = h - 3, plinth = h - 4, skirt = h - 6, seatBot = h - 8, seatTop = h - 16, armTop = h - 22;
+  // Tapered wooden legs under the dark plinth.
+  if (j >= legTop) {
+    const legL = i >= 2 && i <= 4 - (j - legTop === 2 ? 1 : 0);
+    const legR = i >= w - 5 + (j - legTop === 2 ? 1 : 0) && i <= w - 3;
+    if (!legL && !legR) return ".";
+    return j === legTop ? "q" : (i === 2 || i === w - 5 + (j - legTop === 2 ? 1 : 0)) ? "t" : "w";
+  }
+  if (j === plinth) return i === 0 || i === w - 1 ? "." : "q";
+  // Rounded top edge of the tall plush backrest.
+  if (j === 0) return arm || lx < 2 || lx >= innerW - 2 || seam ? "." : "#";
+  if (j === 1) return arm ? "." : lx === 0 || lx === innerW - 1 ? "#" : seam ? "a" : "h";
+  if (arm) {
+    if (j < armTop) return ".";
+    if (j === armTop) return edge || i === armW - 1 || i === w - armW ? "." : "#";
+    if (j === armTop + 1) return edge ? "#" : i === armW - 1 || i === w - armW ? "s" : "h";
+    if (edge) return "#";
+    if (j === plinth - 1) return "a";
+    if (j >= skirt) return j === skirt ? "d" : "s";
+    if (i === armW - 1 || i === w - armW) return "d";
+    if (i === 1 || i === w - armW + 1) return j === armTop + 2 ? "h" : "g";
+    return j === armTop + 2 ? "g" : j > seatBot ? "d" : "f";
+  }
+  // Upper plush back cushions with soft lighting and subtle button tufts.
+  if (j < seatTop) {
+    // Contrasting accent throw pillow tucked into the left corner.
+    const pilW = Math.min(8, Math.floor(innerW * 0.42)), pilTop = seatTop - 7;
+    if (lx >= 1 && lx < 1 + pilW && j >= pilTop && j < seatTop) {
+      const px = lx - 1, py = j - pilTop, pe = px === 0 || px === pilW - 1 || py === 0 || py === 6;
+      if ((px === 0 || px === pilW - 1) && (py === 0 || py === 6)) return "d";
+      return pe ? "x" : py === 1 || px === 1 ? "n" : (px + py) % 3 === 0 ? "b" : "v";
+    }
+    if (seam) return j === 2 ? "s" : "d";
+    const midC = Math.abs(ci - cw / 2) < 0.9 && j === Math.floor(seatTop * 0.55);
+    if (midC) return "s";
+    return j === 2 ? "h" : j === 3 || ci < 2 ? "g" : j >= seatTop - 2 ? "d" : "f";
+  }
+  // Deep seat cushions: bright front-top bevel, shadowed crease against the backrest.
+  if (j <= seatBot) {
+    if (seam) return "s";
+    if (j === seatTop) return "d";
+    if (j === seatTop + 1) return "g";
+    if (j === seatBot - 1) return "h";
+    if (j === seatBot) return "d";
+    return ci < 2 ? "g" : "f";
+  }
+  // Front upholstered apron and welt seam.
+  if (j === seatBot + 1) return "a";
+  if (j < skirt) return "d";
+  return j === skirt ? "s" : "a";
 }).join(""));
-SPRITES["sofa-modern"] = modernSeat(48, 2);
-SPRITES["armchair-modern"] = modernSeat(20, 1);
+
+// Full-scale modern 3-seater plush sofa (4x2 tiles = 64x38px): sculpted cushions, twin throw pillows, draped blanket, walnut legs.
+const largeModernSofa = () => {
+  const w = 64, h = 38, armW = 8, innerW = w - armW * 2, cw = innerW / 3;
+  return Array.from({ length: h }, (_, j) => Array.from({ length: w }, (_, i) => {
+    const arm = i < armW || i >= w - armW, edge = i === 0 || i === w - 1;
+    const lx = i - armW, ci = lx % cw;
+    const seam = !arm && (ci < 0.9 || ci >= cw - 0.9);
+    // Four solid tapered walnut legs beneath a recessed plinth.
+    if (j >= 35) {
+      const k = j - 35;
+      const inLeg = (i >= 4 && i <= 7 - (k === 2 ? 1 : 0)) || (i >= w - 8 + (k === 2 ? 1 : 0) && i <= w - 5);
+      if (!inLeg) return ".";
+      return k === 0 ? "q" : (i === 4 || i === w - 8 + (k === 2 ? 1 : 0)) ? "t" : i === 5 || i === w - 7 + (k === 2 ? 1 : 0) ? "r" : "w";
+    }
+    if (j === 34) return i < 2 || i >= w - 2 ? "." : i === 2 || i === w - 3 ? "q" : "w";
+    if (j === 33) return i < 1 || i >= w - 1 ? "." : "#";
+    // Rounded sculpted crest of the three back cushions.
+    if (j === 0) return arm || lx < 2 || lx >= innerW - 2 || seam ? "." : "#";
+    if (j === 1) return arm ? "." : lx === 0 || lx === innerW - 1 ? "#" : seam ? "a" : "h";
+    if (arm) {
+      // Draped woven knit throw blanket over the right armrest (cols 55..62, rows 10..27).
+      if (i >= w - armW && i <= w - 2 && j >= 10 && j <= 27) {
+        const bx = i - (w - armW), by = j - 10;
+        if (j === 27) return bx % 2 === 0 ? "l" : "k";
+        if (j === 10) return bx === 0 || bx === 6 ? "x" : "n";
+        if (bx === 0 || bx === 6) return "z";
+        if (by === 4 || by === 12) return "l";
+        if (by === 5 || by === 13) return "k";
+        return by === 1 || bx === 1 ? "n" : (bx + by) % 2 === 0 ? "b" : "v";
+      }
+      if (j < 9) return ".";
+      if (j === 9) return edge || i === armW - 1 || i === w - armW ? "." : "#";
+      if (j === 10) return edge ? "#" : i === armW - 1 || i === w - armW ? "s" : "h";
+      if (edge) return "#";
+      if (j === 32) return "a";
+      if (j >= 29) return j === 29 ? "d" : "s";
+      if (i === armW - 1 || i === w - armW) return "d";
+      if (i === 1 || i === w - armW + 1) return j === 11 ? "h" : "g";
+      return j === 11 || j === 12 ? "g" : j >= 25 ? "d" : "f";
+    }
+    // Tall plush back cushions (rows 2..16) with accent pillows at left & right corners.
+    if (j < 17) {
+      // Left corner accent pillow (acc2 woven cushion).
+      if (lx >= 1 && lx <= 10 && j >= 8 && j <= 16) {
+        const px = lx - 1, py = j - 8;
+        if ((px === 0 || px === 9) && (py === 0 || py === 8)) return "d";
+        if (px === 0 || px === 9 || py === 0 || py === 8) return "x";
+        return py === 1 || px === 1 ? "n" : (px + py) % 4 === 0 ? "b" : "v";
+      }
+      // Right corner cream linen diamond-stitched pillow.
+      if (lx >= innerW - 10 && lx <= innerW - 2 && j >= 9 && j <= 16) {
+        const px = lx - (innerW - 10), py = j - 9;
+        if ((px === 0 || px === 8) && (py === 0 || py === 7)) return "d";
+        if (px === 0 || px === 8 || py === 0 || py === 7) return "j";
+        return py === 1 || px === 1 ? "l" : Math.abs(px - 4) + Math.abs(py - 3.5) <= 2 ? "l" : "k";
+      }
+      if (seam) return j === 2 ? "s" : "d";
+      const tuft = Math.abs(ci - cw / 2) < 1.0 && j === 9;
+      if (tuft) return "s";
+      const halo = Math.abs(ci - cw / 2) < 1.8 && j === 8;
+      if (halo) return "g";
+      return j === 2 ? "h" : j <= 4 || ci < 2.2 ? "g" : j >= 15 ? "d" : "f";
+    }
+    // Deep three-cushion plush seat deck (rows 17..28).
+    if (j <= 28) {
+      if (seam) return j === 17 || j === 28 ? "a" : "s";
+      if (j === 17) return "s";
+      if (j === 18) return "d";
+      if (j === 19) return "g";
+      if (j === 26) return "h";
+      if (j === 27) return "g";
+      if (j === 28) return "d";
+      return ci < 2.2 ? "g" : "f";
+    }
+    // Front upholstered base and piping (rows 29..32).
+    if (j === 29) return "a";
+    if (j === 30) return "d";
+    if (j === 31) return "s";
+    return "a";
+  }).join(""));
+};
+SPRITES["sofa-modern"] = modernSeat(48, 2, 28, 6);
+SPRITES["sofa-large"] = largeModernSofa();
+SPRITES["armchair-modern"] = modernSeat(24, 1, 30, 5);
 SPRITES["plate-pewter"] = recolor(SPRITES.plate, { K: "R", f: "N", p: "L" });
 // Outlined in dark wood, so they keep their shape on a table top of the same brown.
 // A modern kitchen's shelf and table: a mug, a tin, a cereal box, a jar, a bottle, a bowl of fruit.

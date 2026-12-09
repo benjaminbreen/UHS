@@ -107,6 +107,7 @@ const FIXTURE_PROPS: Record<string, string> = {
   "quirk:terrarium": "room-terrarium",
   "quirk:fishtank": "room-fishtank",
   "quirk:fan": "room-fan",
+  "quirk:dog": "room-dog",
   "quirk:piano": "room-piano",
   "backroom:speakeasy-piano": "room-piano",
   "overlook:piano": "room-piano",
@@ -176,7 +177,7 @@ const WALL_MACHINES: Record<string, string> = {
 /** Builds the room a household lives in: its profile from place and date, its
  * finish from the household's fortune, its furniture from the trade. Rooms
  * are larger than the building outside; that is deliberate. */
-export function buildInterior(place: Place, site: InteriorSite, o: { childResident?: boolean; seed?: string; fortune?: number; activity?: string; ownerRole?: string; hour?: number; good?: string; bench?: string; profile?: InteriorProfile; colorway?: number; storey?: number; lift?: "lift" | "stair"; secretRoom?: string }): InteriorLayout {
+export function buildInterior(place: Place, site: InteriorSite, o: { childResident?: boolean; residents?: number; children?: number; couples?: number; seed?: string; fortune?: number; activity?: string; ownerRole?: string; hour?: number; good?: string; bench?: string; profile?: InteriorProfile; colorway?: number; storey?: number; lift?: "lift" | "stair"; secretRoom?: string }): InteriorLayout {
   const seed = seedOf(place.id);
   const found = interiorProfileFor({...site, worshipSchool:place.worshipSchool});
   // Çatalhöyük's plan behind a street door, where the house outside has one.
@@ -202,7 +203,10 @@ export function buildInterior(place: Place, site: InteriorSite, o: { childReside
     hour: o.hour ?? 12,
     // A floor of a tower is one storey of it; any other building is planned whole.
     storeys: o.storey === undefined && !o.lift ? (buildingModels[place.sprite] as { stories?: number } | undefined)?.stories : 1,
-    childResident: o.childResident,
+    childResident: o.childResident ?? ((o.children ?? 0) > 0),
+    residents: o.residents,
+    children: o.children,
+    couples: o.couples,
     plot: place.w * place.h,
     site: { lon: site.lon, lat: site.lat, year: site.year, settlement: site.settlement, camp: site.camp, use: site.use },
     secretRoom: o.secretRoom,
@@ -292,7 +296,15 @@ export function buildInterior(place: Place, site: InteriorSite, o: { childReside
   const sleepers = of(["bed", "boxbed", "mat"]);
   const beside = (p: Point) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => open({ x: p.x + dx, y: p.y + dy }));
   // A bedstead two rows deep is got into from either side or its foot: the pillow's cell first, then the foot's.
-  const cells = (q: Prop) => Array.from({ length: q.w * (q.kind === "bed" ? Math.max(1, q.d) : 1) }, (_, i) => at(q.x + (i % q.w), q.y + Math.floor(i / q.w))).filter(beside);
+  // A deep modern sofa seats people on its front cushion row, centre cushions first inside the arms.
+  const cells = (q: Prop) => {
+    if ((q.kind === "sofa" || q.kind === "divan") && q.d >= 2) {
+      const seatY = q.y + q.d - 1;
+      const cols = q.w >= 4 ? [q.x + 1, q.x + 2, q.x, q.x + q.w - 1] : Array.from({ length: q.w }, (_, i) => q.x + i);
+      return cols.map((cx) => at(cx, seatY)).filter(beside);
+    }
+    return Array.from({ length: q.w * (q.kind === "bed" ? Math.max(1, q.d) : 1) }, (_, i) => at(q.x + (i % q.w), q.y + Math.floor(i / q.w))).filter(beside);
+  };
   // A bed sleeps two, as beds did; a mat or a box bed one.
   const beds = sleepers.flatMap((q) => cells(q).slice(0, q.kind === "bed" && building.rooms[q.room ?? 0].role !== "ward" && !(q.d > 1 && q.w < 3) ? 2 : 1).map((p): Spot => ({ ...p, facing: 2, kind: q.kind, propId: q.id, on: "bed" })));
   // The keeper works from behind the bar, facing the room.

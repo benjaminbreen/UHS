@@ -277,6 +277,14 @@ def markets():
         yield name, b.im, b, b.door_size[1], []
 
 
+def government():
+    """Modular 3/4 top-down monumental government and capital complexes across eras and regions."""
+    from art.front_government import BUILDERS, build_gov
+    for name in sorted(BUILDERS):
+        b = build_gov(name)
+        yield name, b.im, b, b.door_size[1], []
+
+
 def families(prefixes=None):
     """Every look of the registered house families, at every street form."""
     from art.front_family import subjects as registered

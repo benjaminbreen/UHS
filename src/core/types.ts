@@ -374,9 +374,30 @@ export type Actor = {
   /** On watch over warded ground. `since` is when they last saw a stranger
    * on it; `warned` when they last told one to go. */
   guard?: { ward: string; since?: number; warned?: number };
-  /** Keeping a town gate, or walking the streets by night. On shift they
+  /** Keeping a town gate, precinct post, or walking the streets by night. On shift they
    * stand at `at`, or go round `round`; off it they rest at `rest`. */
-  post?: { at: Point; rest: Point; night?: boolean; torch?: boolean; face?: number; round?: Point[]; leg?: number; called?: number; arrive?: number; doing?: string; with?: string; beside?: number };
+  post?: {
+    at: Point;
+    rest: Point;
+    night?: boolean;
+    torch?: boolean;
+    face?: number;
+    round?: Point[];
+    leg?: number;
+    called?: number;
+    arrive?: number;
+    doing?: string;
+    with?: string;
+    beside?: number;
+    precinct?: {
+      id: string;
+      name: string;
+      kind: "gov" | "palace" | "castle";
+      govId?: import("../content/settlements/government").GovComplexId;
+      strict?: boolean;
+      bureaucrat?: boolean;
+    };
+  };
   /** Terrified by someone breaking into their home: until when, which home,
    * whether they fight or cower, and when a blow last set them back. */
   /** Someone on the player's side of a fight: piling in on `foe`, or cheering. */

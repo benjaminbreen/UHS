@@ -25,6 +25,30 @@ The owner keeps this list.
 
 ## Recent milestones
 
+- December 9: procedural monumental government districts and walk-in civic
+  complexes (`-2600` to `2060`). Twenty 3/4 top-down Stardew-style hero and
+  ministry-wing sprites across ten global era × culture families (Capitol Mall,
+  Beaux-Arts Palais, Egyptian Karnak pylon, Imperial Sinitic audience hall,
+  Classical Forum, Islamic/Mughal Charbagh Divan, Mesoamerican/Andean ceremonial
+  pyramid-palace, Modernist civic plaza, Colonial Palacio Nacional, and African
+  royal court in `scripts/art/front_government.py`) with dusk `-glow` overlays
+  and live flag/brazier animations. Procedurally scaled by settlement radius and
+  historic standing (`src/content/settlements/government.ts`, `royalGround`,
+  `urban.ts`, `blocks.ts`, `paintGovDistrict` in `plan.ts`) into set-apart
+  superblocks with reflecting pools, parterres, sacred dromoi, bridged golden
+  water canals, charbagh channels, compact perimeter walls & 4-sided
+  wrought-iron grilles (also closing royal palaces), and elite surrounding
+  blocks. Outdoor hero and ministry doors open into forty seeded multi-area
+  complexes (`src/content/government/plan.ts`) on the shared `Fair` system with
+  interactive `[E]` state archive (`govarchive`) and assembly rostrum
+  (`govassembly`) stations, culture- and era-specific outdoor sentries and
+  protocol bureaucrats at government districts, palaces and castles
+  (`govSecurityFor`, `keepPost`), restricted indoor treasury/archive/guard
+  doorways with `fair-parley` / `fair-bribe` and prison/combat escalation, plus
+  fixing outdoor `post`/`watch` guard visibility in `WorldScene`. Also
+  includes the multi-room residential interior overhaul, larger Stardew-scale
+  furniture sprites, domestic family/pet AI, and era-appropriate public venue
+  interiors.
 - December 8: covered markets, bazaars and commercial hubs (500 BCE to 2060).
   Sixteen 3/4 top-down Stardew-style hero market sprites across ten regional
   and era families (Roman macellum with animated tholos fountain, vaulted

@@ -660,6 +660,13 @@ function resolvePrompt(
       [/\bthie(?:f|ves)\b/, "Pickpocket"],
       [/\bsailor\b/, "Sailor"],
       [/\b(?:stevedore|longshoreman|dockworker)\b/, s.year>=1850 ? "Dockworker" : "Porter"],
+      [/\bsenator\b/, "Senator"],
+      [/\bdeputy\b|\bcongress(?:man|woman|person)?\b|\brepresentative\b|\bparliamentarian\b/, "Deputy"],
+      [/\bminister\b|\bchancellor\b|\bvizier\b|\bstatesman\b/, "Minister"],
+      [/\bmagistrate\b|\bmandarin\b|\bcouncillor\b/, "Magistrate"],
+      [/\barchivist\b|\bchancery\s+clerk\b|\broyal\s+scribe\b|\bstate\s+clerk\b/, "Archivist"],
+      [/\btreasurer\b|\btax\s+collector\b/, "Treasurer"],
+      [/\bambassador\b|\bdiplomat\b|\benvoy\b/, "Diplomat"],
     ];
     // A generated palace exists only for some years: asked for outside them, the start is an ordinary one.
     const venue = resident?.venue ?? (below === "fair" ? venueFor(q, s.year, seed, s.lon, s.lat) : undefined), inside = below === "fair" && !venue ? undefined : below;

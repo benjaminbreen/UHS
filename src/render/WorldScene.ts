@@ -6998,6 +6998,8 @@ export class WorldScene extends Phaser.Scene {
       }
       if (
         a.offRoutine ||
+        a.post ||
+        a.watch ||
         a.kind !== "human" ||
         a.pos.space !== "outside" ||
         Math.abs(a.pos.x - p.x) > range ||
@@ -7864,6 +7866,7 @@ export class WorldScene extends Phaser.Scene {
         q.kind === "tapers" || q.kind === "brazier" || q.kind === "shrine" || q.kind === "radio" || q.kind === "tv" || q.kind === "cooker" ||
         q.kind === "cat" || q.kind === "hearth" || q.kind === "firepit" || q.kind === "irori" ||
         q.kind === "stove" || q.kind === "range" || q.kind === "window" ||
+        q.kind === "table" || q.kind === "lowtable" || q.kind === "bed" ||
         (q.kind === "fixture" && !!q.item && (q.item.startsWith("quirk:") || q.item.startsWith("backroom:") || q.item.startsWith("overlook:")))
       )
         q.on = !q.broken && !!o?.open;
@@ -9750,10 +9753,22 @@ export class WorldScene extends Phaser.Scene {
         else if (human.errand?.pose && human.pos.x === human.errand.to.x && human.pos.y === human.errand.to.y) pose = human.errand.pose;
         else if (pair) pose = pair.pose;
         else if (at) pose = work?.pose ?? this.ambientPose(id, at, time);
-        else if (use) pose = use.role === "bed" ? "idle" : this.indoorPose(use, human.activity, wetPos!.space);
+        else if (use) pose = use.role === "bed" ? "idle" : this.indoorPose(use, human.activity, wetPos!.space, id, time);
+        else if (wetPos && wetPos.space !== "outside" && /cooking|making (breakfast|lunch|supper|dinner)|fixing (breakfast|lunch|a snack)|checking the kitchen pot/i.test(human.activity)) pose = "work-stir";
+        else if (wetPos && wetPos.space !== "outside" && /pouring drinks|drawing fresh drinks|checking the bath water/i.test(human.activity)) pose = "work-pour";
+        else if (wetPos && wetPos.space !== "outside" && /serving drinks|clearing empty cups/i.test(human.activity)) pose = "give";
+        else if (wetPos && wetPos.space !== "outside" && /feeding|petting|playing with the (cat|dog)|tucking|watering|shrine|respects/i.test(human.activity)) pose = "stoop";
+        else if (wetPos && wetPos.space !== "outside" && /making the bed|showing .* craft|learning beside|polishing glasses|rinsing the cups|setting out fresh linens|wrapping parcels|stoking the bath/i.test(human.activity)) pose = "work-tend";
+        else if (wetPos && wetPos.space !== "outside" && /counting the household stores/i.test(human.activity)) pose = "sag";
+        else if (wetPos && wetPos.space !== "outside" && /playing with toys|building with blocks|listening to stories/i.test(human.activity)) pose = "sit";
+        else if (wetPos && wetPos.space !== "outside" && /playing together|playing a game|telling stories|listening to the music/i.test(human.activity)) pose = "sway";
+        else if (wetPos && wetPos.space !== "outside" && /sweeping|washing up|wiping down/i.test(human.activity)) pose = "work-scrub";
+        else if (wetPos && wetPos.space !== "outside" && /tidying|putting things|checking on|looking in|getting a drink|straightening the shelves|sorting the stock|checking the (stock|casks)/i.test(human.activity)) pose = "work-sort";
+        else if (wetPos && wetPos.space !== "outside" && /reading|homework|drawing|accounts|papers|computer|studying|browsing|examining|checking the ledger|minding the (bar|counter)/i.test(human.activity)) pose = "work-check";
+        else if (wetPos && wetPos.space !== "outside" && /playing the (piano|guitar|lute)/i.test(human.activity)) pose = "work-weave";
         else if (/rest|sleep/i.test(human.activity)) pose = "sit";
         else if (/gathering|working/i.test(human.activity)) pose = "work";
-        else if (/eating/i.test(human.activity)) pose = "give";
+        else if (/eating|having (breakfast|lunch|dinner)/i.test(human.activity)) pose = "give";
         // Breathing has no blink frame: the player stays plain idle for idle's blink.
         if (id === "player" && pose === "idle" && this.poseFrame(id, "idle", time) !== 3) pose = "breathe";
         if (moving && water > 0.025 && !active && !winding) pose = "wade";
@@ -11249,12 +11264,35 @@ export class WorldScene extends Phaser.Scene {
     return top;
   }
   /** What someone is doing at the piece of their room they are at. */
-  private indoorPose(use: NonNullable<ReturnType<Runtime["engine"]["indoorUse"]>>, activity: string, space: string): CharacterPose {
-    const meal = /eat|meal|supper|breakfast|dinner/i.test(activity);
-    if (use.role === "seat") return use.on === "seat" ? "sit-seat" : use.on === "floor" ? "sit" : meal ? "give" : "idle";
+  private indoorPose(use: NonNullable<ReturnType<Runtime["engine"]["indoorUse"]>>, activity: string, space: string, id = "", time = 0): CharacterPose {
+    const meal = /eat|meal|supper|breakfast|dinner|snack/i.test(activity);
+    const story = /telling stories|listening to stories|swapping stories|chatting in the steam/i.test(activity);
+    const toast = /toasting at the table/i.test(activity);
+    const tableGame = /playing (dice|cards) at the table/i.test(activity);
+    const music = /listening to the music/i.test(activity);
+    if (use.role === "seat") {
+      if (use.on === "seat" || use.on === "floor") {
+        // Periodic subtle animated beats while sharing meals, stories, toasts, or tavern games.
+        const beat = (Math.floor(time / 4200) + this.poseOffset(id)) % 7;
+        if (music) return "sway";
+        if (toast) return beat === 0 ? "cheer" : beat === 3 ? "give" : use.on === "seat" ? "sit-seat" : "sit";
+        if (tableGame) return beat === 0 ? "cheer" : beat === 2 ? "laugh" : beat === 5 ? "rage" : use.on === "seat" ? "sit-seat" : "sit";
+        if (story && /telling/i.test(activity)) return beat === 0 ? "laugh" : "sway";
+        if ((meal || story) && beat === 0) return "laugh";
+        return use.on === "seat" ? "sit-seat" : "sit";
+      }
+      return meal ? "give" : "idle";
+    }
     if (use.role === "fire")
-      return use.cooking || /cook|brew/i.test(activity) || meal ? "work-stir"
+      return use.cooking || /cook|brew|making|fixing/i.test(activity) || meal ? "work-stir"
         : this.runtime.engine.interiorOf(space)?.params.seating === "floor" ? "sit" : "idle";
+    if (use.kind === "bar" || use.kind === "shopcounter") {
+      if (/wiping down/i.test(activity)) return "work-scrub";
+      if (/pouring drinks/i.test(activity)) return "work-pour";
+      if (/polishing|rinsing|wrapping/i.test(activity)) return "work-tend";
+      if (/sorting/i.test(activity)) return "work-sort";
+      if (/ledger|minding/i.test(activity)) return "work-check";
+    }
     return INDOOR_WORK[use.kind] ?? "work-sort";
   }
   /** Idle draws only two things: eyes open, and the blink on frame three. Both

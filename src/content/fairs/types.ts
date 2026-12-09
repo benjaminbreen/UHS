@@ -107,6 +107,8 @@ export type Fair = {
   palace?: PalaceStyle;
   /** Set on procedurally planned covered market & bazaar complexes (distinguished from palaces and world's fairs). */
   market?: import("../settlements/markets").MarketComplexId;
+  /** Set on procedurally planned monumental government & civic complexes. */
+  gov?: import("../settlements/government").GovComplexId;
   /** What someone who starts here by a prompt is, when not a visitor. */
   role?: string;
   /** Cells to a plan unit, for areas placed by `at`. */

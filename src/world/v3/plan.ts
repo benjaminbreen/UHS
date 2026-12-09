@@ -16,6 +16,7 @@ import { composeStreetGeometry } from "./street-geometry";
 import { planCamp } from "./camps";
 import { railStaff, railVisitors } from "./rail-travellers";
 import { planConveyances, planSoldiers, watchman } from "./conveyances";
+import { govSecurityFor, type GovComplexId } from "../../content/settlements/government";
 import { religiousProfile, religiousScale, sanctuarySchool } from "../../content/settlements/religious";
 import {
   generateCharacter,
@@ -2140,9 +2141,10 @@ export function planSettlement(
           // Loading bays south of each industrial building.
           plan.loadingBays ??= new Map();
           for (const b of buildings) {
-            const avail = rect.y + rect.h - (b.y + b.h + 1);
+            const bayY = b.y + b.h + 1 < rect.y + rect.h ? b.y + b.h + 1 : b.y + b.h;
+            const avail = rect.y + rect.h - bayY;
             const bayH = Math.min(3, Math.max(0, avail));
-            const bay = { x: b.x + 2, y: b.y + b.h + 1, w: Math.min(5, Math.max(1, b.w - 4)), h: bayH };
+            const bay = { x: b.x + 2, y: bayY, w: Math.min(5, Math.max(1, b.w - 4)), h: bayH };
             if (bay.h > 0 && bay.y + bay.h <= rect.y + rect.h)
               eachCell(bay, (x, y) => {
                 const k = cellKey(x, y);
@@ -2526,6 +2528,15 @@ export function planSettlement(
                 put("gate-pier", gateX, py);
               }
             }
+            // Close the palace forecourt & garden grounds along north, south, and west edges with iron railings and stone piers.
+            for (let px = x; px < screen; px++) {
+              const pier = px === x || (px - x) % 8 === 0;
+              put(pier ? "gate-pier" : "grille-ew", px, y);
+              put(pier ? "gate-pier" : "grille-ew", px, y + h - 1);
+            }
+            for (let py = y + 1; py < y + h - 1; py++) {
+              put((py - y) % 8 === 0 ? "gate-pier" : "grille-ns", x, py);
+            }
             plan.enclosures.push({ ...rect, gate: ground.entry, parts });
             const ornament = (kind: "orange" | "bust", px: number, py: number) => {
               const prop = `palace-${kind}`;
@@ -2536,6 +2547,34 @@ export function planSettlement(
               for (let px = garden.x + garden.w + 2; px < screen - 1; px += garden.royal ? 5 : 6)
                 ornament("orange", px, py);
             for (const py of [cy - 2, cy + 2]) ornament("bust", garden.x + garden.w, py);
+
+            // Post royal/household sentries flanking the main palace iron gates + an usher inside the forecourt.
+            const sec = govSecurityFor(pack.setting, undefined, "palace");
+            const canPost = (q: Point) => {
+              const k = cellKey(q.x, q.y);
+              return !plan.solid.has(k) && plan.surface.get(k) !== "water" && dry({ ...q, w: 1, h: 1 }, false);
+            };
+            for (const [j, py] of [cy - 2, cy + 2].entries()) {
+              const at = [{ x: gateX - 1, y: py }, { x: screen - 1, y: py }].find(canPost);
+              if (!at) continue;
+              const rest = { x: Math.max(x + 2, at.x - 3), y: py };
+              for (const night of [false, true]) {
+                const sentry = watchman(seed, pack, `${site.id}-${id}-palace-sentry-${j}${night ? "-n" : ""}`, [at, at],
+                  { at, rest, night, torch: night && j === 0, face: 1, doing: "Guarding the palace gates",
+                    precinct: { id, name, kind: "palace", strict: true } }, false, true);
+                sentry.role = sec.guardTitle;
+                plan.actors.push(sentry);
+              }
+            }
+            const usherAt = [{ x: screen - 3, y: cy - 1 }, { x: screen - 3, y: cy + 1 }].find(canPost);
+            if (usherAt) {
+              const usher = person(seed, pack.setting!, `${site.id}-${id}-palace-usher`, "civil-servant", sec.bureaucratTitle,
+                characterSex(seed, `${site.id}-${id}-usher`) === "female" ? "female" : "male", 34 + Math.floor(rand("usher-age") * 22), usherAt, Number.MAX_SAFE_INTEGER);
+              delete usher.wayfarer;
+              usher.post = { at: usherAt, rest: { x: usherAt.x - 2, y: usherAt.y }, night: false, face: 1,
+                doing: "Attending callers at the forecourt", precinct: { id, name, kind: "palace", strict: true, bureaucrat: true } };
+              plan.actors.push(usher);
+            }
           }
           eachCell(rect, (x, y) => {
             const k = cellKey(x, y);
@@ -2567,6 +2606,584 @@ export function planSettlement(
           });
           plan.plots.push({ ...rect, id: `${site.id}-precinct-${id}-${x}-${y}`, kind: "public",
             access: ground.entry, precinct: { id, name, street: ground.street, garden } });
+        },
+        paintGovDistrict: ({
+          ground, ward, gate, id, govId, name, archetype, enclosure, paving,
+          heroRect, heroDoor, wingRects, wingDoors, courtProps, seed: gSeed,
+        }) => {
+          const rect: Rect = { x: ground.x, y: ground.y, w: ground.w, h: ground.h };
+          precinctGrounds.push(ground);
+          const inner: Rect = ward
+            ? { x: ward.x + 1, y: ward.y + 1, w: ward.w - 2, h: ward.h - 2 }
+            : { x: rect.x + 1, y: rect.y + 1, w: rect.w - 2, h: rect.h - 2 };
+          const cuts = (plan.canals ??= new Map());
+          const decks = (plan.culverts ??= new Set());
+          const baseStone = paving === "cobble" ? "cobble" : paving === "slab" ? "slab" : squareStone ?? "slab";
+          const entryPt = gate ?? ground.entry;
+          const axisX = heroDoor.x;
+
+          const buildingFoot = (px: number, py: number) =>
+            inside(heroRect, px, py) || wingRects.some((wr) => inside(wr, px, py));
+
+          // Walkable avenues connecting the street entry, hero door, and flanking wing doors.
+          const walk = new Set<string>();
+          const markWalk = (r: Rect) => eachCell(r, (x, y) => walk.add(cellKey(x, y)));
+          markWalk({ x: ground.entry.x - 2, y: ground.entry.y - 2, w: 5, h: 5 });
+          markWalk({ x: entryPt.x - 2, y: entryPt.y - 2, w: 5, h: 5 });
+          markWalk({ x: heroRect.x, y: heroDoor.y, w: heroRect.w, h: 2 });
+          markWalk({ x: axisX - 2, y: heroDoor.y, w: 5, h: Math.max(1, inner.y + inner.h - heroDoor.y) });
+          // Connect horizontal entry (east/west) to central axis cleanly.
+          const linkY = Math.min(inner.y + inner.h - 2, Math.max(heroDoor.y + 1, entryPt.y));
+          markWalk({
+            x: Math.min(entryPt.x, axisX) - 1,
+            y: linkY - 1,
+            w: Math.abs(entryPt.x - axisX) + 3,
+            h: 3,
+          });
+          // Connect outer ground entry to ward gate across the outer approach.
+          markWalk({
+            x: Math.min(ground.entry.x, entryPt.x) - 2,
+            y: Math.min(ground.entry.y, entryPt.y) - 2,
+            w: Math.abs(ground.entry.x - entryPt.x) + 5,
+            h: Math.abs(ground.entry.y - entryPt.y) + 5,
+          });
+          for (const wd of wingDoors) {
+            markWalk({ x: wd.x - 2, y: wd.y, w: 5, h: 2 });
+            markWalk({
+              x: Math.min(wd.x, axisX),
+              y: wd.y,
+              w: Math.abs(wd.x - axisX) + 1,
+              h: 2,
+            });
+          }
+
+          // 1. Paint base precinct ground and outer verge.
+          eachCell(rect, (x, y) => {
+            const k = cellKey(x, y);
+            plan.reserved.add(k);
+            if (ward && !inside(ward, x, y)) {
+              const onApproach = walk.has(k);
+              if (onApproach) {
+                roads.add(k);
+                if (setSurface(k, "paving", 10)) {
+                  plan.pavement!.set(k, "court");
+                  plan.streetSurfaces!.set(k, baseStone);
+                }
+              } else if (setSurface(k, openGround, 9)) {
+                plan.pavement!.set(k, openGround === "grass" ? "verge" : "yard");
+              }
+              return;
+            }
+            roads.add(k);
+            if (paving === "sand") {
+              if (setSurface(k, "sand", 10)) plan.pavement!.set(k, "court");
+            } else {
+              if (setSurface(k, "paving", 10)) {
+                plan.pavement!.set(k, "court");
+                plan.streetSurfaces!.set(k, baseStone);
+              }
+            }
+          });
+
+          // Helper to paint crisp lawn panels, marble paving, water basins, and bridges.
+          const paintLawn = (r: Rect) =>
+            eachCell(r, (x, y) => {
+              if (!inside(inner, x, y) || buildingFoot(x, y)) return;
+              const k = cellKey(x, y);
+              if (walk.has(k)) return;
+              roads.delete(k);
+              if (setSurface(k, "grass", 11)) {
+                plan.pavement!.set(k, "park");
+                plan.streetSurfaces?.delete(k);
+              }
+            });
+          const paintStone = (r: Rect, mat: "slab" | "cobble" | "basalt" = "slab") =>
+            eachCell(r, (x, y) => {
+              if (!inside(inner, x, y) || buildingFoot(x, y)) return;
+              const k = cellKey(x, y);
+              roads.add(k);
+              if (setSurface(k, "paving", 12)) {
+                plan.pavement!.set(k, "court");
+                plan.streetSurfaces!.set(k, mat);
+              }
+            });
+          const paintBasin = (r: Rect, asCanal: "wet" | "moat" = "moat") => {
+            // 1-cell dressed stone coping frame around the water.
+            paintStone({ x: r.x - 1, y: r.y - 1, w: r.w + 2, h: r.h + 2 }, "slab");
+            eachCell(r, (x, y) => {
+              if (!inside(inner, x, y) || buildingFoot(x, y)) return;
+              const k = cellKey(x, y);
+              roads.delete(k);
+              if (setSurface(k, "water", 12)) {
+                plan.pavement?.delete(k);
+                plan.streetSurfaces?.delete(k);
+                plan.solid.add(k);
+                cuts.set(k, asCanal);
+              }
+            });
+          };
+          const paintBridge = (r: Rect) =>
+            eachCell(r, (x, y) => {
+              if (!inside(inner, x, y)) return;
+              const k = cellKey(x, y);
+              cuts.delete(k);
+              plan.solid.delete(k);
+              roads.add(k);
+              if (setSurface(k, "bridge", 13)) {
+                decks.add(k);
+                plan.pavement!.set(k, "court");
+              }
+            });
+
+          const placedKeys = new Set<string>();
+          const placeMonument = (
+            px: number,
+            py: number,
+            sprite: string,
+            label: string,
+            tag: string,
+            prop?: string,
+            allowOnWalk = false,
+          ) => {
+            if (!inside(inner, px, py) || buildingFoot(px, py)) return false;
+            const k = cellKey(px, py);
+            if ((!allowOnWalk && walk.has(k)) || plan.solid.has(k) || placedKeys.has(k)) return false;
+            if (plan.objects.some((o) => Math.abs(o.pos.x - px) <= 1 && Math.abs(o.pos.y - py) <= 1)) return false;
+            placedKeys.add(k);
+            plan.solid.add(k);
+            plan.objects.push({
+              id: `${site.id}-gov-${id}-${tag}-${px}-${py}`,
+              name: label,
+              kind: "monument",
+              ...(prop ? { prop } : {}),
+              sprite,
+              pos: pos({ x: px, y: py }),
+              inventory: {},
+              claim: "landscape",
+            });
+            return true;
+          };
+
+          const plantGovTree = (px: number, py: number, key: number) => {
+            if (!pack.trees.length || !inside(inner, px, py) || buildingFoot(px, py)) return false;
+            const k = cellKey(px, py);
+            if (walk.has(k) || plan.solid.has(k) || placedKeys.has(k)) return false;
+            const sprite = pack.trees[Math.abs(key) % pack.trees.length];
+            const envelope = treePlacementEnvelope(sprite, { x: px, y: py });
+            if (envelopeConflicts(plan.placement, envelope)) return false;
+            claimEnvelope(plan.placement, envelope);
+            placedKeys.add(k);
+            plan.objects.push({
+              id: `${site.id}-gov-tree-${px}-${py}`,
+              name: "Tree",
+              kind: "tree",
+              pos: pos({ x: px, y: py }),
+              sprite,
+              inventory: {},
+            });
+            return true;
+          };
+
+          // 2. Ceremonial court region below hero steps (between wings and down to entrance).
+          const courtTop = heroDoor.y + 2;
+          const courtBot = inner.y + inner.h - 2;
+          const courtH = courtBot - courtTop + 1;
+          const courtLeft = wingRects.length
+            ? Math.max(inner.x + 2, ...wingRects.filter((w) => w.x + w.w <= axisX).map((w) => w.x + w.w + 2))
+            : inner.x + 3;
+          const courtRight = wingRects.length
+            ? Math.min(inner.x + inner.w - 3, ...wingRects.filter((w) => w.x >= axisX).map((w) => w.x - 2))
+            : inner.x + inner.w - 4;
+          const courtW = courtRight - courtLeft + 1;
+          const midY = courtTop + Math.floor(courtH / 2);
+
+          if (archetype === "mall-axis") {
+            // Flanking emerald mall lawns on left and right + central marble reflecting pool.
+            const lawnTop = wingRects.length ? Math.max(...wingRects.map((w) => w.y + w.h + 2)) : courtTop + 1;
+            const leftW = axisX - 5 - (inner.x + 1);
+            const rightX = axisX + 6;
+            const rightW = inner.x + inner.w - 2 - rightX;
+            if (courtBot - lawnTop >= 3) {
+              if (leftW >= 3) paintLawn({ x: inner.x + 1, y: lawnTop, w: leftW, h: courtBot - lawnTop });
+              if (rightW >= 3) paintLawn({ x: rightX, y: lawnTop, w: rightW, h: courtBot - lawnTop });
+            }
+            // Reflecting pool centered on axis with clear 2-cell marble promenades around all 4 sides.
+            const poolTop = courtTop + 1;
+            const poolBot = courtBot - 4;
+            const poolH = poolBot - poolTop + 1;
+            const poolW = courtW >= 11 ? 5 : courtW >= 9 ? 3 : 0;
+            if (poolW > 0 && poolH >= 4) {
+              const px0 = axisX - (poolW >> 1);
+              eachCell({ x: px0, y: poolTop, w: poolW, h: poolH }, (x, y) => walk.delete(cellKey(x, y)));
+              paintBasin({ x: px0, y: poolTop, w: poolW, h: poolH }, "moat");
+              markWalk({ x: px0 - 2, y: poolTop - 1, w: 2, h: poolH + 2 });
+              markWalk({ x: px0 + poolW, y: poolTop - 1, w: 2, h: poolH + 2 });
+            }
+            // Civic obelisk (Washington Monument / civic spire) or modernist sculpture on a paved plinth south of the pool.
+            const modernCivic = id.includes("modern");
+            const obeliskY = Math.min(courtBot - 1, Math.max(courtTop + 1, poolH >= 4 ? poolBot + 2 : midY));
+            paintStone({ x: axisX - 2, y: obeliskY - 1, w: 5, h: 3 }, "slab");
+            placeMonument(
+              axisX,
+              obeliskY,
+              modernCivic ? "study-propb-monument-11" : "study-propb-monument-25",
+              modernCivic ? "Civic monument" : "Civic obelisk",
+              "obelisk",
+              undefined,
+              true,
+            );
+            // Symmetrical shade trees set cleanly inside both green mall lawns.
+            const leftTreeX = inner.x + 1 + Math.max(2, Math.floor(leftW / 2));
+            const rightTreeX = rightX + Math.max(2, Math.floor(rightW / 2));
+            for (const ty of [lawnTop + 2, courtBot - 3]) {
+              if (ty < lawnTop + 1 || ty > courtBot - 2) continue;
+              if (leftW >= 5) plantGovTree(leftTreeX, ty, gSeed + ty);
+              if (rightW >= 5) plantGovTree(rightTreeX, ty, gSeed + ty + 3);
+            }
+          } else if (archetype === "cour-honneur") {
+            // Checkered marble & basalt Cour d'Honneur directly before the Palais.
+            const checkerBot = Math.min(courtBot - 1, courtTop + Math.max(4, Math.floor(courtH * 0.45)));
+            for (let y = courtTop; y <= checkerBot; y++) {
+              for (let x = courtLeft; x <= courtRight; x++) {
+                paintStone({ x, y, w: 1, h: 1 }, (x + y) % 2 === 0 ? "slab" : "basalt");
+              }
+            }
+            // Formal parterre lawn beds framing the lower esplanade + baroque fountain / equestrian statue.
+            const parTop = checkerBot + 2;
+            if (courtBot - parTop >= 3) {
+              const lw = axisX - 4 - (inner.x + 2);
+              if (lw >= 3) paintLawn({ x: inner.x + 2, y: parTop, w: lw, h: courtBot - parTop });
+              const rx = axisX + 5;
+              const rw = inner.x + inner.w - 3 - rx;
+              if (rw >= 3) paintLawn({ x: rx, y: parTop, w: rw, h: courtBot - parTop });
+            }
+            const monY = Math.min(courtBot - 1, checkerBot + 2);
+            placeMonument(
+              axisX,
+              monY,
+              gSeed % 2 === 0 ? "study-propb-monument-5" : "study-propb-monument-0",
+              gSeed % 2 === 0 ? "Grand state fountain" : "Equestrian monument",
+              "centrepiece",
+              undefined,
+              true,
+            );
+            // Potted orange trees and carved stone busts lining the Cour d'Honneur.
+            for (let ox = courtLeft + 1; ox <= courtRight - 1; ox += 4) {
+              if (Math.abs(ox - axisX) <= 3) continue;
+              placeMonument(ox, heroDoor.y + 1, `made:palace:${id}:forecourt:orange:${gSeed}`, "Potted orange tree", "orange", undefined, true);
+            }
+            placeMonument(axisX - 4, heroDoor.y + 1, `made:palace:${id}:forecourt:bust:${gSeed}`, "Marble bust", "bust-l", undefined, true);
+            placeMonument(axisX + 4, heroDoor.y + 1, `made:palace:${id}:forecourt:bust:${gSeed}`, "Marble bust", "bust-r", undefined, true);
+          } else if (archetype === "sacred-dromos") {
+            // Crisp sandstone-slab processional dromos bisecting the golden sand temenos court.
+            paintStone({ x: axisX - 2, y: heroDoor.y, w: 5, h: inner.y + inner.h - heroDoor.y }, "slab");
+            // Twin granite obelisks flanking the Great Pylon steps.
+            placeMonument(axisX - 5, heroDoor.y + 1, "study-propb-monument-24", "Granite obelisk", "obelisk-l", undefined, true);
+            placeMonument(axisX + 5, heroDoor.y + 1, "study-propb-monument-24", "Granite obelisk", "obelisk-r", undefined, true);
+            // Processional brazier columns lining the dromos.
+            for (let dy = courtTop + 2; dy <= courtBot - 1; dy += 4) {
+              placeMonument(axisX - 3, dy, "study-propb-brazier-post-0", "Temple brazier", `brazier-l-${dy}`);
+              placeMonument(axisX + 3, dy, "study-propb-brazier-post-0", "Temple brazier", `brazier-r-${dy}`);
+            }
+            // Stepped Sacred Lake off to one side of the inner temenos + date palms.
+            const lakeTop = wingRects.length ? Math.max(...wingRects.map((w) => w.y + w.h + 2)) : courtTop + 2;
+            const lakeH = Math.min(5, courtBot - lakeTop - 1);
+            const lakeW = Math.min(7, axisX - 5 - (inner.x + 2));
+            if (lakeW >= 4 && lakeH >= 3) {
+              const lx = inner.x + 2;
+              paintBasin({ x: lx, y: lakeTop, w: lakeW, h: lakeH });
+              plantGovTree(lx + lakeW + 1, lakeTop, gSeed + 1);
+              plantGovTree(lx + lakeW + 1, lakeTop + lakeH - 1, gSeed + 2);
+            }
+            for (let ty = courtTop + 1; ty <= courtBot - 1; ty += 5) {
+              plantGovTree(inner.x + inner.w - 3, ty, gSeed + ty);
+            }
+          } else if (archetype === "imperial-court") {
+            // Transverse Golden Water Canal bridged by 3 ceremonial marble bridges.
+            const canalY = Math.min(courtBot - 3, Math.max(courtTop + 3, midY + 1));
+            if (courtH >= 7 && inner.w >= 20) {
+              const cx0 = inner.x + 2, cw = inner.w - 4;
+              for (let y = canalY; y <= canalY + 1; y++) {
+                for (let x = cx0; x < cx0 + cw; x++) {
+                  if (buildingFoot(x, y)) continue;
+                  const k = cellKey(x, y);
+                  roads.delete(k);
+                  if (setSurface(k, "water", 12)) {
+                    plan.pavement?.delete(k);
+                    plan.streetSurfaces?.delete(k);
+                    plan.solid.add(k);
+                    cuts.set(k, "moat");
+                  }
+                }
+              }
+              // Central Imperial Bridge + left & right Minister Bridges.
+              paintBridge({ x: axisX - 1, y: canalY, w: 3, h: 2 });
+              if (axisX - 7 > cx0 + 1) paintBridge({ x: axisX - 7, y: canalY, w: 2, h: 2 });
+              if (axisX + 6 < cx0 + cw - 2) paintBridge({ x: axisX + 6, y: canalY, w: 2, h: 2 });
+            }
+            // Tortoise steles & stone lanterns flanking the marble terrace.
+            placeMonument(axisX - 5, heroDoor.y + 1, "study-propb-monument-20", "Imperial stele on a tortoise", "stele-l", undefined, true);
+            placeMonument(axisX + 5, heroDoor.y + 1, "study-propb-monument-20", "Imperial stele on a tortoise", "stele-r", undefined, true);
+            placeMonument(axisX - 3, courtBot - 1, "study-propb-monument-19", "Carved stone lantern", "lantern-l");
+            placeMonument(axisX + 3, courtBot - 1, "study-propb-monument-19", "Carved stone lantern", "lantern-r");
+            if (courtTop + 1 < canalY - 1) {
+              placeMonument(axisX - 5, courtTop + 1, "study-propb-street-planter-7", "Imperial pine jar", "pine-l");
+              placeMonument(axisX + 5, courtTop + 1, "study-propb-street-planter-7", "Imperial pine jar", "pine-r");
+            }
+          } else if (archetype === "charbagh-divan") {
+            // Classic four-fold Charbagh garden quadrants separated by stone-lined water channels.
+            const gTop = wingRects.length ? Math.max(...wingRects.map((w) => w.y + w.h + 2)) : courtTop + 1;
+            const gBot = courtBot - 1;
+            const gMidY = gTop + Math.floor((gBot - gTop) / 2);
+            if (gBot - gTop >= 5 && inner.w >= 18) {
+              const qLeftW = axisX - 3 - (inner.x + 2);
+              const qRightX = axisX + 4;
+              const qRightW = inner.x + inner.w - 3 - qRightX;
+              const qTopH = gMidY - 1 - gTop;
+              const qBotY = gMidY + 2;
+              const qBotH = gBot - qBotY + 1;
+              if (qLeftW >= 3 && qTopH >= 2) paintLawn({ x: inner.x + 2, y: gTop, w: qLeftW, h: qTopH });
+              if (qRightW >= 3 && qTopH >= 2) paintLawn({ x: qRightX, y: gTop, w: qRightW, h: qTopH });
+              if (qLeftW >= 3 && qBotH >= 2) paintLawn({ x: inner.x + 2, y: qBotY, w: qLeftW, h: qBotH });
+              if (qRightW >= 3 && qBotH >= 2) paintLawn({ x: qRightX, y: qBotY, w: qRightW, h: qBotH });
+              // Transverse water runnel bridged at the central axis.
+              for (let x = inner.x + 2; x <= inner.x + inner.w - 3; x++) {
+                if (Math.abs(x - axisX) <= 2 || buildingFoot(x, gMidY)) continue;
+                const k = cellKey(x, gMidY);
+                if (walk.has(k)) continue;
+                roads.delete(k);
+                if (setSurface(k, "water", 12)) {
+                  plan.pavement?.delete(k);
+                  plan.solid.add(k);
+                  cuts.set(k, "wet");
+                }
+              }
+              paintBridge({ x: axisX - 1, y: gMidY, w: 3, h: 1 });
+              // Cypress / citrus trees in the 4 quadrants.
+              for (const tx of [inner.x + 3, inner.x + inner.w - 4]) {
+                plantGovTree(tx, gTop + 1, gSeed + tx);
+                plantGovTree(tx, gBot - 1, gSeed + tx + 5);
+              }
+            }
+            const southAsian = pack.setting?.culture === "south-asian";
+            placeMonument(
+              axisX,
+              gMidY,
+              southAsian ? "study-propb-monument-21" : "study-propb-monument-18",
+              southAsian ? "Carved chhatri pavilion" : "Marble courtyard fountain",
+              "charbagh-focus",
+              undefined,
+              true,
+            );
+            placeMonument(axisX - 4, heroDoor.y + 1, "study-propb-street-planter-4", "Potted bitter-orange tree", "citrus-l", undefined, true);
+            placeMonument(axisX + 4, heroDoor.y + 1, "study-propb-street-planter-4", "Potted bitter-orange tree", "citrus-r", undefined, true);
+          } else if (archetype === "forum-plaza") {
+            // Broad sunlit forum / Plaza Mayor with green corner parterres + honorific column or statue fountain.
+            const classical = pack.year < 650;
+            const pTop = wingRects.length ? Math.max(...wingRects.map((w) => w.y + w.h + 2)) : courtTop + 2;
+            if (courtBot - pTop >= 4 && inner.w >= 20) {
+              paintLawn({ x: inner.x + 2, y: pTop, w: 4, h: Math.min(4, courtBot - pTop) });
+              paintLawn({ x: inner.x + inner.w - 6, y: pTop, w: 4, h: Math.min(4, courtBot - pTop) });
+              plantGovTree(inner.x + 3, pTop + 1, gSeed + 1);
+              plantGovTree(inner.x + inner.w - 5, pTop + 1, gSeed + 2);
+            }
+            placeMonument(
+              axisX,
+              midY,
+              classical ? "study-propb-monument-13" : "study-propb-monument-5",
+              classical ? "Honorific column" : "Civic plaza fountain",
+              "forum-centre",
+              undefined,
+              true,
+            );
+            placeMonument(
+              axisX - 5,
+              heroDoor.y + 1,
+              classical ? "study-propb-monument-14" : "study-propb-monument-2",
+              classical ? "Statue of a magistrate" : "Bronze civic statue",
+              "statue-l",
+              undefined,
+              true,
+            );
+            placeMonument(
+              axisX + 5,
+              heroDoor.y + 1,
+              classical ? "study-propb-monument-14" : "study-propb-monument-3",
+              classical ? "Statue of a magistrate" : "Bronze civic statue",
+              "statue-r",
+              undefined,
+              true,
+            );
+          } else {
+            // Ceremonial precinct (Mesoamerican / Andean stepped pyramid-palace & African royal court).
+            const african = pack.setting?.culture === "west-central-african" || pack.setting?.culture === "east-southern-african";
+            if (paving === "sand") {
+              paintStone({ x: axisX - 2, y: heroDoor.y, w: 5, h: inner.y + inner.h - heroDoor.y }, "slab");
+            }
+            placeMonument(
+              axisX,
+              midY,
+              african
+                ? "study-propb-square-focus-4"
+                : pack.setting?.culture === "andean"
+                  ? "study-propb-square-focus-6"
+                  : pack.year < 950
+                    ? "study-propb-monument-23"
+                    : "study-propb-square-focus-5",
+              african ? "Royal assembly tree" : "Ceremonial stone dais",
+              "ceremonial-focus",
+              undefined,
+              true,
+            );
+            // Four corner braziers framing the ceremonial axis.
+            for (const [bx, by, tag] of [
+              [axisX - 5, heroDoor.y + 1, "nw"],
+              [axisX + 5, heroDoor.y + 1, "ne"],
+              [axisX - 4, courtBot - 1, "sw"],
+              [axisX + 4, courtBot - 1, "se"],
+            ] as const) {
+              placeMonument(bx, by, "study-propb-brazier-post-0", "Ceremonial brazier", `brazier-${tag}`, undefined, true);
+            }
+          }
+
+          // 3. Full 4-sided wrought-iron grille & gate piers (or perimeter stone piers/bollards for open civic plazas).
+          if ((enclosure === "grille" || enclosure === "open-curb") && !ward) {
+            const parts: { x: number; y: number; frame: string }[] = [];
+            const putPart = (frame: string, px: number, py: number) => {
+              if (buildingFoot(px, py)) return;
+              const k = cellKey(px, py);
+              if (walk.has(k) || plan.solid.has(k)) return;
+              parts.push({ frame, x: px, y: py });
+              plan.solid.add(k);
+            };
+            const x0 = rect.x, x1 = rect.x + rect.w - 1, y0 = rect.y, y1 = rect.y + rect.h - 1;
+            if (enclosure === "grille") {
+              for (let px = x0; px <= x1; px++) {
+                const corner = px === x0 || px === x1;
+                const rhythm = (px - x0) % 8 === 0;
+                const gapS = Math.abs(px - ground.entry.x) <= 2 && ground.entry.y >= y1 - 1;
+                const gatePierS = Math.abs(px - ground.entry.x) === 3 && ground.entry.y >= y1 - 1;
+                if (!gapS) putPart(`made:palace:${id}:forecourt:${corner || gatePierS || rhythm ? "gate-pier" : "grille-ew"}:0`, px, y1);
+                putPart(`made:palace:${id}:forecourt:${corner || rhythm ? "gate-pier" : "grille-ew"}:0`, px, y0);
+              }
+              for (let py = y0 + 1; py < y1; py++) {
+                const rhythm = (py - y0) % 8 === 0;
+                const gapE = Math.abs(py - ground.entry.y) <= 2 && ground.entry.x >= x1 - 1;
+                const gapW = Math.abs(py - ground.entry.y) <= 2 && ground.entry.x <= x0 + 1;
+                const pierE = Math.abs(py - ground.entry.y) === 3 && ground.entry.x >= x1 - 1;
+                const pierW = Math.abs(py - ground.entry.y) === 3 && ground.entry.x <= x0 + 1;
+                if (!gapE) putPart(`made:palace:${id}:forecourt:${pierE || rhythm ? "gate-pier" : "grille-ns"}:0`, x1, py);
+                if (!gapW) putPart(`made:palace:${id}:forecourt:${pierW || rhythm ? "gate-pier" : "grille-ns"}:0`, x0, py);
+              }
+            } else {
+              // Architectural perimeter piers / civic bollards framing open plazas and forums cleanly.
+              const bollard = govId === "modern-civic" ? "study-propb-street-bollard-1" : `made:palace:${id}:forecourt:gate-pier:0`;
+              const step = govId === "modern-civic" ? 3 : 4;
+              for (let px = x0; px <= x1; px += step) {
+                const gapS = Math.abs(px - ground.entry.x) <= 3 && ground.entry.y >= y1 - 1;
+                if (!gapS) putPart(bollard, px, y1);
+                putPart(bollard, px, y0);
+              }
+              for (let py = y0 + step; py < y1; py += step) {
+                if (!(Math.abs(py - ground.entry.y) <= 3 && ground.entry.x >= x1 - 1)) putPart(bollard, x1, py);
+                if (!(Math.abs(py - ground.entry.y) <= 3 && ground.entry.x <= x0 + 1)) putPart(bollard, x0, py);
+              }
+            }
+            if (parts.length) plan.enclosures.push({ ...rect, gate: ground.entry, parts });
+          }
+
+          // 4. Period boulevard/court lighting along the approach + hero steps + notice kiosk + curated court props.
+          const lamp = lampFor(pack);
+          if (lamp) {
+            placeMonument(heroDoor.x - 3, heroDoor.y + 1, lamp.sprite, lamp.label, "lamp-l", undefined, true);
+            placeMonument(heroDoor.x + 3, heroDoor.y + 1, lamp.sprite, lamp.label, "lamp-r", undefined, true);
+            // Flanking gate & approach lights so the precinct reads unmistakably at dusk and dawn.
+            if (courtBot - courtTop >= 5) {
+              placeMonument(axisX - 3, courtBot - 1, lamp.sprite, lamp.label, "gate-lamp-l", undefined, true);
+              placeMonument(axisX + 3, courtBot - 1, lamp.sprite, lamp.label, "gate-lamp-r", undefined, true);
+            }
+          }
+          const propSpots: [number, number][] = [
+            [axisX - 5, courtTop + 2],
+            [axisX + 5, courtTop + 2],
+            [axisX - 5, courtBot - 2],
+            [axisX + 5, courtBot - 2],
+          ];
+          for (let i = 0; i < propSpots.length && courtProps.length; i++) {
+            const specProp = courtProps[i % courtProps.length];
+            const sp = propSprite(specProp.prop);
+            if (!sp) continue;
+            placeMonument(propSpots[i][0], propSpots[i][1], sp, specProp.label, `prop-${i}`, specProp.prop);
+          }
+
+          // 5. Post culture- and era-specific outdoor sentries at the gate and hero steps + a protocol bureaucrat.
+          const sec = govSecurityFor(pack.setting, govId, "gov");
+          const canStand = (q: Point) => {
+            if (!inside(rect, q.x, q.y) || buildingFoot(q.x, q.y)) return false;
+            const k = cellKey(q.x, q.y);
+            return !plan.solid.has(k) && plan.surface.get(k) !== "water" && dry({ ...q, w: 1, h: 1 }, false);
+          };
+          const postSentry = (tag: string, at: Point, rest: Point, face: number, doing: string, idx: number) => {
+            if (!canStand(at)) return;
+            const rPos = canStand(rest) ? rest : at;
+            for (const night of [false, true]) {
+              const sentry = watchman(seed, pack, `${site.id}-gov-${id}-${tag}${night ? "-n" : ""}`, [at, at],
+                {
+                  at, rest: rPos, night, torch: night && idx === 0, face, doing,
+                  precinct: { id, name, kind: "gov", govId, strict: sec.strictPrecinct },
+                }, false, true);
+              sentry.role = sec.guardTitle;
+              plan.actors.push(sentry);
+            }
+          };
+          // Gate sentries (for non-walled precincts; walled precincts already station day/night watchmen on the gatehouse jambs).
+          if (!ward) {
+            const sideGate = ground.entry.x <= rect.x + 1 || ground.entry.x >= rect.x + rect.w - 2;
+            if (sideGate) {
+              const gx = ground.entry.x <= rect.x + 1 ? rect.x + 1 : rect.x + rect.w - 2;
+              const face = ground.entry.x <= rect.x + 1 ? 3 : 1;
+              const rx = gx + (face === 3 ? 2 : -2);
+              postSentry("gate-l", { x: gx, y: ground.entry.y - 2 }, { x: rx, y: ground.entry.y - 2 }, face, `Guarding the entrance to ${name}`, 0);
+              postSentry("gate-r", { x: gx, y: ground.entry.y + 2 }, { x: rx, y: ground.entry.y + 2 }, face, `Guarding the entrance to ${name}`, 1);
+            } else {
+              postSentry("gate-l", { x: ground.entry.x - 2, y: Math.max(inner.y + 1, ground.entry.y - 1) },
+                { x: ground.entry.x - 4, y: Math.max(inner.y + 1, ground.entry.y - 2) }, 2, `Guarding the entrance to ${name}`, 0);
+              postSentry("gate-r", { x: ground.entry.x + 2, y: Math.max(inner.y + 1, ground.entry.y - 1) },
+                { x: ground.entry.x + 4, y: Math.max(inner.y + 1, ground.entry.y - 2) }, 2, `Guarding the entrance to ${name}`, 1);
+            }
+          }
+          // Hero edifice threshold honour guards.
+          postSentry("door-l", { x: heroDoor.x - 2, y: heroDoor.y + 1 }, { x: heroDoor.x - 4, y: heroDoor.y + 1 }, 2, `Standing watch before ${name}`, 0);
+          postSentry("door-r", { x: heroDoor.x + 2, y: heroDoor.y + 1 }, { x: heroDoor.x + 4, y: heroDoor.y + 1 }, 2, `Standing watch before ${name}`, 1);
+          // Culture-specific protocol bureaucrat / clerk greeting visitors and checking business at the steps.
+          const clerkSpot = [
+            { x: heroDoor.x + 4, y: heroDoor.y + 2 },
+            { x: heroDoor.x - 4, y: heroDoor.y + 2 },
+            { x: axisX + 2, y: courtTop + 1 },
+          ].find(canStand);
+          if (clerkSpot && pack.setting) {
+            const clerkJob = govId === "egyptian-karnak" || govId === "meso-ceremonial" ? "scribe" : "civil-servant";
+            const clerk = person(seed, pack.setting, `${site.id}-gov-${id}-bureaucrat`, clerkJob, sec.bureaucratTitle,
+              characterSex(seed, `${site.id}-gov-${id}-clerk`) === "female" ? "female" : "male", 30 + Math.floor(rand("gov-clerk-age") * 26), clerkSpot, Number.MAX_SAFE_INTEGER);
+            delete clerk.wayfarer;
+            clerk.post = {
+              at: clerkSpot,
+              rest: { x: clerkSpot.x, y: Math.max(inner.y + 1, clerkSpot.y - 1) },
+              night: false,
+              face: 2,
+              doing: `Checking petitioners at ${name}`,
+              precinct: { id, name, kind: "gov", govId, strict: sec.strictPrecinct, bureaucrat: true },
+            };
+            plan.actors.push(clerk);
+          }
+
+          plan.plots.push({
+            ...rect,
+            id: `${site.id}-precinct-${id}-${rect.x}-${rect.y}`,
+            kind: "public",
+            access: ground.entry,
+            precinct: { id, name, street: ground.street },
+          });
         },
         wardDitch: (grounds, ward, gate, out, wet) => {
           const frontage = out.x < 0 ? ward.x - grounds.x : out.x > 0 ? grounds.x + grounds.w - ward.x - ward.w :
@@ -2742,10 +3359,32 @@ export function planSettlement(
               if (!post) continue;
               const rest = [at(-3), at(-4), at(-2)].find(open) ?? post;
               rests.push(rest);
-              for (const night of [false, true])
-                plan.actors.push(watchman(seed, pack, `${circuit}-gate-${i}-${j}${night ? "-n" : ""}`, [post, post],
-                  { at: post, rest: night ? rest : [{ ...rest, x: rest.x + Math.abs(dx), y: rest.y + Math.abs(dy) }].find(open) ?? rest, night, torch: night && j === 0, face },
-                  !wall.precinct && !night && j === 0 && rests.length === 1));
+              for (const night of [false, true]) {
+                const isGovWall = !!wall.precinct && wall.precinct.startsWith("gov-");
+                const wallGovId = isGovWall ? (wall.precinct!.slice(4) as GovComplexId) : undefined;
+                const wallSec = wall.precinct ? govSecurityFor(pack.setting, wallGovId, isGovWall ? "gov" : "castle") : undefined;
+                const wActor = watchman(seed, pack, `${circuit}-gate-${i}-${j}${night ? "-n" : ""}`, [post, post],
+                  {
+                    at: post,
+                    rest: night ? rest : [{ ...rest, x: rest.x + Math.abs(dx), y: rest.y + Math.abs(dy) }].find(open) ?? rest,
+                    night,
+                    torch: night && j === 0,
+                    face,
+                    ...(wall.precinct ? {
+                      precinct: {
+                        id: wall.precinct,
+                        name: wall.precinct.replace(/^gov-/, "").replace(/-/g, " "),
+                        kind: isGovWall ? "gov" : "castle",
+                        govId: wallGovId,
+                        strict: true,
+                      },
+                    } : {}),
+                  },
+                  !wall.precinct && !night && j === 0 && rests.length === 1,
+                  !!wall.precinct);
+                if (wallSec) wActor.role = wallSec.guardTitle;
+                plan.actors.push(wActor);
+              }
             }
           }
           // The night watch goes round from gate to gate inside the walls.

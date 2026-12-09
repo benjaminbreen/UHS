@@ -1,6 +1,7 @@
 import { civicProfile, royalGround } from "../../content/settlements/civic";
 import { MARKET_COMPLEXES, marketComplexFor } from "../../content/settlements/markets";
-import { marketVenueFor, palaceFor, worldsFairAt } from "../../content/fairs";
+import type { GovComplexSpec, GovGroundArchetype } from "../../content/settlements/government";
+import { fairById, govRoomForRole, govVenueFor, marketVenueFor, palaceFor, worldsFairAt } from "../../content/fairs";
 import type { StreetMaterial } from "../../content/settlements/streets";
 import { regionalLook } from "../../content/graphics/regional-looks";
 import { mediterraneanShrineFrame, watchtowerFrame, retainedTowerStyle } from "../../content/graphics/mediterranean-buildings";
@@ -169,6 +170,23 @@ export type UrbanSurface = {
   elevation?(x: number, y: number): number;
   courtWell(at: Point, id: string): void;
   paintGround(ground: PrecinctGround, surface: Terrain, id: string, name: string, garden?: import("./types").SettlementPlan["parterre"], ward?: Rect): void;
+  paintGovDistrict?(spec: {
+    ground: PrecinctGround;
+    ward?: Rect;
+    gate?: Point;
+    id: string;
+    govId: GovComplexSpec["id"];
+    name: string;
+    archetype: GovGroundArchetype;
+    enclosure: GovComplexSpec["enclosure"];
+    paving: GovComplexSpec["paving"];
+    heroRect: Rect;
+    heroDoor: Point;
+    wingRects: readonly Rect[];
+    wingDoors: readonly Point[];
+    courtProps: GovComplexSpec["courtProps"];
+    seed: number;
+  }): void;
   wardDitch(grounds: Rect, ward: Rect, gate: Point, outward: Point, wet: boolean): void;
   /** A market pitch, trading like the square's counters. */
   stall(at: Point, index: number, trade: number): void;
@@ -543,17 +561,27 @@ export function urbanNeighborhood(
   const ranges = civicMarketFrame ? [civicMarketFrame, ...fallbackRanges] : fallbackRanges;
   const central = !decodeURIComponent(site.id).includes("@");
   const seat = central && royalGround(pack.setting!, site.name ?? (site.home ? pack.setting!.location : ""),
-    site.profile.radius >= 58 ? rand("castle-seat") : 1);
+    site.profile.radius >= 52 ? rand("castle-seat") : 1, site.profile.radius);
   const hall = central && civic.forecourt && ranges[0] ? (() => {
     const { footprint, entrance } = buildingModel(ranges[0]);
     return { footprint, entrance };
   })() : undefined;
   const requests: PrecinctRequest[] = [];
   const seatIndex = requests.length;
-  if (seat) requests.push({ position: seat.position, near: seat.castle ? api.shore : undefined, divertLane: true,
-    entries: seat.position === "garden" ? ["east"] : ["south", "west", "east"],
-    sizes: seat.palace === "royal" ? [[46, 30], [42, 28], [38, 26], [34, 24]] : seat.palace ? [[32, 22], [28, 20], [28, 18]] :
-      [[36, 27], [29, 22], [23, 26], [25, 19], [23, 17], [18, 21], [21, 16], [18, 18], [16, 20], [18, 15], [17, 14], [15, 12]] });
+  if (seat) requests.push({
+    position: seat.gov?.tier === "capital" && seat.position === "rise" && form.wall === "none" ? "garden" : seat.position,
+    near: seat.castle ? api.shore : undefined,
+    divertLane: true,
+    ...(seat.gov?.tier === "capital" ? { maxDivert: 4 } : {}),
+    entries: seat.gov ? ["south", "west", "east"] : seat.position === "garden" ? ["east"] : ["south", "west", "east"],
+    ...(seat.gov ? { preferEntryOrder: true } : {}),
+    sizes: seat.gov
+      ? (seat.gov.tier === "capital"
+          ? [[48, 32], [44, 28], [40, 26], [36, 24], [32, 22], [28, 20], [24, 18], [22, 16]]
+          : [[34, 24], [30, 22], [26, 20], [24, 18], [22, 16]])
+      : seat.palace === "royal" ? [[46, 30], [42, 28], [38, 26], [34, 24]] : seat.palace ? [[32, 22], [28, 20], [28, 18]] :
+        [[36, 27], [29, 22], [23, 26], [25, 19], [23, 17], [18, 21], [21, 16], [18, 18], [16, 20], [18, 15], [17, 14], [15, 12]],
+  });
   const hallIndex = requests.length;
   if (hall) requests.push({ position: "square", entries: ["south"],
     sizes: [7, 3].map(m => [hall.footprint[0] + m * 2, hall.footprint[1] + m + 2]) });
@@ -1031,6 +1059,7 @@ export function urbanNeighborhood(
       const garden = { x: estate.x + 1, y: estate.y + 1, h: estate.h - 2, royal, seed: Math.floor(rand("parterre") * 997),
         w: Math.floor(estate.w * (royal ? .38 : .32)) - (deep < .45 ? 0 : 1) };
       api.paintGround(estate, "paving", seat.id, seat.name, garden);
+      for (const k of cells({ x: estate.x, y: estate.y + estate.h - 2, w: estate.w, h: 2 })) bodies.add(k);
       const wingForm = royal ? "wing" : "pavilion";
       const wingFrame = `hall-palace-${wingForm}-${(royal ? estate.w >= 40 : wide > .5) ? "medium" : "small"}-0`;
       const wing = buildingModel(wingFrame);
@@ -1131,6 +1160,127 @@ export function urbanNeighborhood(
         lane({ x: wellX, y: wellY + 1 }, { x: point.x, y: wellY + 1 }, 1);
         lane({ x: point.x, y: wellY + 1 }, turn, 1);
         api.courtWell({ x: wellX, y: wellY }, seat.id);
+      }
+    } else if (seat.gov) {
+      const gov = seat.gov, spec = gov.spec;
+      const walledGov =
+        (spec.enclosure === "temenos" || spec.enclosure === "vermilion-wall" || spec.enclosure === "stone-wall") &&
+        estate.w >= 20 && estate.h >= 14;
+      const wallMat = spec.enclosure === "temenos" ? "mudbrick" : spec.enclosure === "vermilion-wall" ? "brick" : "limestone";
+      const rawWall = walledGov ? wardCircuit(estate, wallMat, seat.id, false, false, true) : undefined;
+      const wall = rawWall && rawWall.rect.w >= 18 && rawWall.rect.h >= 13 ? rawWall : undefined;
+      const ward = wall?.rect;
+      const gate = wall?.gates[0]?.opening[wall.gates[0].opening.length >> 1];
+      const inner: Rect = ward
+        ? { x: ward.x + 1, y: ward.y + 1, w: ward.w - 2, h: ward.h - 2 }
+        : { x: estate.x + 2, y: estate.y + 2, w: estate.w - 4, h: estate.h - 4 };
+      const mainCand = buildingModels[spec.mainFrame] ? spec.mainFrame : buildingModels[spec.wingFrame] ? spec.wingFrame : ranges[0];
+      const wingCand = buildingModels[spec.wingFrame] ? spec.wingFrame : mainCand;
+      if (mainCand) {
+        const mainModel0 = buildingModel(mainCand);
+        const heroFrame = mainModel0.footprint[0] <= inner.w - 2 ? mainCand : (wingCand ?? mainCand);
+        const heroModel = buildingModel(heroFrame);
+        const [hw, hh] = heroModel.footprint;
+        const hx = inner.x + Math.max(1, Math.floor((inner.w - hw) / 2));
+        const hy = inner.y + 1;
+        const heroRect: Rect = { x: hx, y: hy, w: hw, h: hh };
+        const heroDoor: Point = { x: hx + heroModel.entrance[0], y: hy + heroModel.entrance[1] };
+        const govVenue = govVenueFor(spec.id, `${site.id}:${seed}`);
+        const namedFair = gov.venueId ? fairById(gov.venueId) : undefined;
+        const heroFair = namedFair && year >= namedFair.years[0] && year <= namedFair.years[1] ? namedFair : govVenue;
+        claimLandmark({
+          rect: heroRect, yard: heroRect, frame: heroFrame, point: heroDoor, nx: 0, ny: -1, workPoint: heroDoor,
+          piece: {
+            name: gov.heroName,
+            about: spec.about,
+            claim: `gov-complex-${spec.id}`,
+            venueRoom: { venue: heroFair.id, room: heroFair.entry },
+          },
+        });
+        reserve({ x: heroDoor.x - 2, y: heroDoor.y, w: 5, h: 2 });
+
+        const wingRects: Rect[] = [];
+        const wingDoors: Point[] = [];
+        if (wingCand && buildingModels[wingCand] && inner.h >= hh + 9) {
+          const wingModel = buildingModel(wingCand);
+          const [ww, wh] = wingModel.footprint;
+          const gateAtY = (gate ?? estate.entry).y;
+          const entryEast = estate.entry.x >= estate.x + estate.w - 2;
+          const entryWest = estate.entry.x <= estate.x + 1;
+          const defaultWy = Math.min(inner.y + inner.h - wh - 3, hy + hh + (inner.h >= hh + 12 ? 3 : 2));
+          const clearRow = (y: number) => y + wh <= gateAtY - 2 || y >= gateAtY + 2;
+          const wy = (entryEast || entryWest) && !clearRow(defaultWy)
+            ? (clearRow(hy + hh + 1) ? hy + hh + 1 : defaultWy)
+            : defaultWy;
+          const blocksSide = (side: "left" | "right", y: number) =>
+            ((side === "right" && entryEast) || (side === "left" && entryWest)) &&
+            !clearRow(y);
+          const placeWing = (wx: number, y: number, idx: 0 | 1) => {
+            const wr: Rect = { x: wx, y, w: ww, h: wh };
+            const wd: Point = { x: wx + wingModel.entrance[0], y: y + wingModel.entrance[1] };
+            if (!free({ ...wr, h: wh + 1 })) return;
+            const label = gov.wingNames[idx];
+            const role = /treasur|granar|tribute/i.test(label) ? "treasury" : /archive|record|house of life|tabularium|secretariat|chancery|codex/i.test(label) ? "archive" : idx === 0 ? "archive" : "treasury";
+            claimLandmark({
+              rect: wr, yard: wr, frame: wingCand, point: wd, nx: 0, ny: -1, workPoint: wd,
+              piece: {
+                name: label,
+                about: `Flanking ministry and state chamber of ${seat.name}.`,
+                claim: `gov-wing-${spec.id}`,
+                venueRoom: { venue: govVenue.id, room: govRoomForRole(role) },
+              },
+            });
+            reserve({ x: wd.x - 1, y: wd.y, w: 3, h: 2 });
+            wingRects.push(wr);
+            wingDoors.push(wd);
+          };
+          if (inner.w >= ww * 2 + 10) {
+            if (!blocksSide("left", wy)) placeWing(inner.x + 1, wy, 0);
+            if (!blocksSide("right", wy)) placeWing(inner.x + inner.w - ww - 1, wy, 1);
+          } else if (inner.w >= ww + 12) {
+            const side = entryEast ? "left" : "right";
+            if (!blocksSide(side, wy)) placeWing(side === "left" ? inner.x + 1 : inner.x + inner.w - ww - 1, wy, 0);
+          }
+        }
+        if (wall) standCircuit(wall, "a");
+        if (api.paintGovDistrict) {
+          api.paintGovDistrict({
+            ground: estate,
+            ward,
+            gate,
+            id: seat.id,
+            govId: spec.id,
+            name: seat.name,
+            archetype: spec.archetype,
+            enclosure: spec.enclosure,
+            paving: spec.paving,
+            heroRect,
+            heroDoor,
+            wingRects,
+            wingDoors,
+            courtProps: spec.courtProps,
+            seed: Math.floor(rand("gov-ground") * 997),
+          });
+        } else {
+          api.paintGround(estate, spec.paving === "sand" ? "sand" : "paving", seat.id, seat.name, undefined, ward);
+        }
+        const stone = spec.paving === "cobble" ? "cobble" : "slab";
+        api.paintForecourt(estate.approach, stone);
+        // Protect the south fence/temenos wall and south monument vista from tall multi-story roofs across the street.
+        for (const k of cells({ x: estate.x, y: estate.y + estate.h - 2, w: estate.w, h: 2 })) bodies.add(k);
+        if (estate.street.y >= estate.y + estate.h) {
+          const gap = estate.street.y - (estate.y + estate.h);
+          if (gap > 0 && gap <= 8) {
+            const frontStrip = { x: estate.x, y: estate.y + estate.h, w: estate.w, h: gap };
+            reserve(frontStrip);
+            api.reserveGround(frontStrip);
+            api.paintForecourt(frontStrip, stone);
+          }
+          const vista = { x: Math.max(estate.x, estate.entry.x - 6), y: estate.y + estate.h, w: Math.min(estate.w, 13), h: Math.max(3, Math.min(6, gap + 2)) };
+          for (const k of cells(vista)) bodies.add(k);
+        }
+        api.paintForecourt({ x: heroDoor.x - 2, y: heroDoor.y, w: 5, h: 2 }, stone);
+        for (const wd of wingDoors) api.paintForecourt({ x: wd.x - 1, y: wd.y, w: 3, h: 2 }, stone);
       }
     }
   }
@@ -1628,8 +1778,14 @@ export function urbanNeighborhood(
       : Math.max(0, b.x - (rail.level + rail.span), rail.level - (b.x + b.w));
     const off = (b: Block) => Math.abs(((Math.atan2(b.y + b.h / 2 - site.center.y, b.x + b.w / 2 - site.center.x) -
       industry.bearing + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-    const able = layout.blocks.filter((b) => b !== station && !b.open && !b.low && (!b.row || (b.w >= 20 && b.h >= 14)) &&
+    const nearGov = (b: Block) =>
+      !!(estate && seat?.gov &&
+        b.x + b.w + 8 >= estate.x && b.x <= estate.x + estate.w + 8 &&
+        b.y + b.h + 8 >= estate.y && b.y <= estate.y + estate.h + 8);
+    const baseAble = layout.blocks.filter((b) => b !== station && !b.open && !b.low && (!b.row || (b.w >= 20 && b.h >= 14)) &&
       b.reach > rings!.centre + 0.08 && !(form.oldCore && b.district === 0));
+    const awayFromGov = baseAble.filter((b) => !nearGov(b));
+    const able = awayFromGov.some((b) => b.w >= 23 && b.h >= 14) ? awayFromGov : baseAble;
     const bigFirst = (a: Block, b: Block) =>
       Number(b.w >= 23 && b.h >= 14) - Number(a.w >= 23 && a.h >= 14) ||
       b.w * b.h - a.w * a.h;
@@ -2179,6 +2335,11 @@ export function urbanNeighborhood(
   /** Blocks nearest the square trade; the rest are craft rows, a few grander
    * ranges on the arterials, ordinary households, and a thin edge. */
   function quarterOf(block: Block): Quarter {
+    if (
+      estate && seat?.gov &&
+      block.x + block.w + 14 >= estate.x && block.x <= estate.x + estate.w + 14 &&
+      block.y + block.h + 14 >= estate.y && block.y <= estate.y + estate.h + 14
+    ) return "elite";
     if (block.reach < 0.38) return "market";
     if (block.reach > 0.82) return "edge";
     const roll = rand("quarter", block.x, block.y);
@@ -2224,6 +2385,11 @@ export function urbanNeighborhood(
     const ring = ringOf(block.reach), u = block.reach;
     if (ring === "centre") return downtown ? "downtown" : "commercial";
     if (worksBlocks.has(block)) return "industrial";
+    if (
+      estate && seat?.gov && !block.low &&
+      block.x + block.w + 8 >= estate.x && block.x <= estate.x + estate.w + 8 &&
+      block.y + block.h + 8 >= estate.y && block.y <= estate.y + estate.h + 8
+    ) return downtown ? "downtown" : "villa";
     // Shops follow the main streets, thinning toward the edge.
     if (!block.low && onArterial(block) && rand("main", block.x, block.y) < Math.max(0.08, 0.95 - u * 1.1))
       return "commercial";

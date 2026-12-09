@@ -2669,3 +2669,249 @@ export function TeahouseMachine({ model, audio, onClose, onOutcome }: Shell) {
     </div>
   );
 }
+
+/** Interactive State Archive & Seal Desk (from ancient papyrus/clay signets to modern digital registries). */
+export function GovArchiveMachine({ model, world, audio, onClose, onOutcome }: Shell) {
+  const digital = model.look === "digital";
+  const imperial = model.look === "imperial";
+  const papyrus = model.look === "papyrus" || model.look === "roman";
+  const dockets = [
+    { title: "Granary & Supply Charter", code: "IV-18", detail: "Regional grain reserve & river transport quota" },
+    { title: "Municipal Bridge & Canal Levy", code: "IX-42", detail: "Public works appropriation and stone contract" },
+    { title: "Census & Land Cadastre Roll", code: "II-07", detail: "District household count and boundary survey" },
+    { title: "Customs & Harbor Charter", code: "VI-31", detail: "Merchant port tariff and fair-weight warrant" },
+  ] as const;
+
+  const [idx, setIdx] = useState(0);
+  const [checked, setChecked] = useState(false);
+  const [indexed, setIndexed] = useState(false);
+  const [sealed, setSealed] = useState(false);
+  const [certified, setCertified] = useState(0);
+  const [badge, setBadge] = useState<{ id: number; text: string; fail?: boolean } | null>(null);
+  const docket = dockets[idx % dockets.length];
+  const [msg, setMsg] = useState(`Docket ${docket.code} (${docket.title}) awaits verification — inspect [1], index [2], and stamp the official seal [3].`);
+
+  const inspect = () => {
+    play(audio, "sort", 0);
+    setChecked(true);
+    setMsg(`Verified figures and signatories on ${docket.title}: "${docket.detail}".`);
+  };
+  const indexDocket = () => {
+    if (!checked) {
+      play(audio, "sort", 0);
+      setMsg("Inspect the docket [1] first so no forged figures enter the state register.");
+      return;
+    }
+    play(audio, "chime", 1);
+    setIndexed(true);
+    setMsg(digital ? `Logged docket ${docket.code} into the central registry database.` : `Entered docket ${docket.code} cleanly into the bound state ledger.`);
+  };
+  const stampSeal = () => {
+    if (!indexed) {
+      play(audio, "craft-fail");
+      setBadge({ id: Date.now(), text: "Unindexed docket!", fail: true });
+      setMsg("Never stamp the state seal before verifying [1] and indexing [2] the docket!");
+      onOutcome?.(false, `Stamped an unindexed state docket (${docket.code}) in the archive`);
+      return;
+    }
+    play(audio, "stamp", 2);
+    setSealed(true);
+    setMsg(imperial ? "Crisp vermilion cinnabar seal pressed squarely across the scroll!" : digital ? "Cryptographic civic certificate signed and timestamped." : "Warm wax and heavy brass state seal pressed cleanly onto the parchment!");
+  };
+  const certify = () => {
+    if (!sealed) {
+      play(audio, "sort", 0);
+      setMsg("Press the official state seal [3] before filing and certifying the decree.");
+      return;
+    }
+    play(audio, "craft-win");
+    const nextIdx = (idx + 1) % dockets.length;
+    const label = `Certified ${docket.title} (${docket.code}) in the state archive`;
+    setCertified((n) => n + 1);
+    setIdx(nextIdx);
+    setChecked(false);
+    setIndexed(false);
+    setSealed(false);
+    setBadge({ id: Date.now(), text: `Docket ${docket.code} Certified ★` });
+    setMsg(`Filed ${docket.title}! Next up: ${dockets[nextIdx].title} (${dockets[nextIdx].code}).`);
+    onOutcome?.(true, label);
+  };
+
+  useKeys((e) => {
+    if (e.key === "Escape") return onClose(), true;
+    if (e.key === "1") return inspect(), true;
+    if (e.key === "2") return indexDocket(), true;
+    if (e.key === "3" || e.key === " ") return stampSeal(), true;
+    if (e.key === "4" || e.key === "Enter") return certify(), true;
+    return false;
+  });
+
+  const progress = (checked ? 33 : 0) + (indexed ? 33 : 0) + (sealed ? 34 : 0);
+  const sheetFill = digital ? "#182430" : papyrus ? "#dec796" : "#ece2c8";
+  const sealFill = imperial ? "#c93828" : digital ? "#38b594" : "#9c2a2a";
+  return (
+    <div className={`fm-panel fm-govarchive is-${model.look}`}>
+      <Celebrate badge={badge} />
+      <div className="fm-header">
+        <span>{model.name}</span>
+        <b>{certified} dockets certified · {world.year}</b>
+      </div>
+      <p className="fm-status">{msg}</p>
+      <div className="fm-scene fm-hearth">
+        <svg className="fm-svg" viewBox="0 0 360 112" aria-hidden="true">
+          <rect x="0" y="88" width="360" height="24" fill="#3b2d22" />
+          {/* Official document / tablet / screen */}
+          <rect x="44" y="16" width="164" height="72" rx="4" fill={sheetFill} stroke="#7d6952" strokeWidth="2" />
+          <line x1="60" y1="30" x2="188" y2="30" stroke={digital ? "#66d1b6" : "#5a4632"} strokeWidth="2.5" />
+          <line x1="60" y1="42" x2="176" y2="42" stroke={digital ? "#4a9e8b" : "#786248"} strokeWidth="1.5" />
+          <line x1="60" y1="52" x2="168" y2="52" stroke={digital ? "#4a9e8b" : "#786248"} strokeWidth="1.5" />
+          <line x1="60" y1="62" x2="144" y2="62" stroke={digital ? "#4a9e8b" : "#786248"} strokeWidth="1.5" />
+          {checked && <circle cx="192" cy="30" r="5" fill="#54a85c" />}
+          {indexed && <rect x="60" y="70" width="52" height="10" rx="2" fill="#4f82b8" />}
+          {sealed && (
+            <g>
+              <circle cx="176" cy="70" r="11" fill={sealFill} stroke="#f0d588" strokeWidth="1.8" className="fm-glow-pulse" />
+              <circle cx="176" cy="70" r="6" fill="none" stroke="#f0d588" strokeWidth="1" />
+            </g>
+          )}
+          {/* Right: brass state seal press / signet */}
+          <rect x="242" y="64" width="76" height="24" rx="3" fill="#5e4c3a" stroke="#9e8768" strokeWidth="1.5" />
+          <rect x="268" y={sealed ? 48 : 30} width="24" height="26" rx="3" fill="#c99b44" stroke="#f0d88b" strokeWidth="1.5" />
+          <circle cx="280" cy={sealed ? 42 : 24} r="9" fill="#8f3228" stroke="#f0d88b" strokeWidth="1.5" />
+          <text x="280" y="102" textAnchor="middle" fill="#dfd4be" fontSize="8">DOCKET {docket.code}</text>
+        </svg>
+        <div className="fm-hearth-stats">
+          <span>Inspect: <b>{checked ? "Verified ★" : "Pending"}</b></span>
+          <span>Register: <b>{indexed ? "Indexed ★" : "Pending"}</b></span>
+          <span>State Seal: <b>{sealed ? "Stamped ★" : "Pending"}</b></span>
+        </div>
+      </div>
+      <div className="fm-meter"><i style={{ width: `${progress}%` }} /></div>
+      <div className="fm-controls">
+        <button data-active={checked || undefined} onClick={inspect}>[1] Inspect Docket</button>
+        <button data-active={indexed || undefined} onClick={indexDocket}>[2] Log in Register</button>
+        <button data-active={sealed || undefined} onClick={stampSeal}>[3] Stamp State Seal</button>
+        <button className="fm-primary" data-ready={sealed || undefined} onClick={certify}>[4] File & Certify</button>
+      </div>
+    </div>
+  );
+}
+
+/** Interactive Assembly / Council / Parliamentary Rostrum (weigh bills, hold quorum, pass civic decrees). */
+export function GovAssemblyMachine({ model, world, audio, onClose, onOutcome }: Shell) {
+  const bills = [
+    { name: "Public Water & Canal Repair", need: 62 },
+    { name: "Grain Reserve & Price Relief", need: 66 },
+    { name: "Harbor & Highway Works Bill", need: 64 },
+    { name: "Municipal Archive & School Grant", need: 60 },
+  ] as const;
+  const [billIdx, setBillIdx] = useState(0);
+  const [support, setSupport] = useState(34);
+  const [order, setOrder] = useState(72);
+  const [presented, setPresented] = useState(false);
+  const [passed, setPassed] = useState(0);
+  const [badge, setBadge] = useState<{ id: number; text: string; fail?: boolean } | null>(null);
+  const bill = bills[billIdx % bills.length];
+  const [msg, setMsg] = useState(`Floor motion: "${bill.name}" (quorum needs ${bill.need}%). Present the bill [1], answer objections [2], keep order [3], then call the vote [4].`);
+
+  const present = () => {
+    play(audio, "chime", 0);
+    setPresented(true);
+    setSupport((s) => Math.min(96, s + 20));
+    setOrder((o) => Math.max(30, o - 12));
+    setMsg(`You laid out "${bill.name}" clearly before the chamber — murmurings rise along the benches.`);
+  };
+  const answer = () => {
+    if (!presented) {
+      play(audio, "sort", 0);
+      setMsg("Present the motion [1] before taking objections from the floor.");
+      return;
+    }
+    play(audio, "chime", 2);
+    setSupport((s) => Math.min(98, s + 16));
+    setOrder((o) => Math.max(25, o - 10));
+    setMsg("Clean rebuttal on costs and oversight — undecided benches nod in agreement.");
+  };
+  const gavelOrder = () => {
+    play(audio, "hammer", 1);
+    setOrder((o) => Math.min(100, o + 24));
+    setMsg("Three crisp strikes of the gavel — the chamber settles back to quiet attention.");
+  };
+  const callVote = () => {
+    if (!presented) {
+      play(audio, "sort", 0);
+      setMsg("Open debate by presenting the motion [1] before calling a division.");
+      return;
+    }
+    if (order < 48 || support < bill.need) {
+      play(audio, "craft-fail");
+      setBadge({ id: Date.now(), text: order < 48 ? "Chamber in uproar!" : "Motion defeated!", fail: true });
+      setMsg(order < 48 ? "Too much shouting on the floor — restore order [3] before calling a vote!" : `Short of quorum (${support}% vs ${bill.need}%) — answer objections [2] first!`);
+      onOutcome?.(false, `Called an unsuccessful division on ${bill.name}`);
+      return;
+    }
+    play(audio, "craft-win");
+    const nextIdx = (billIdx + 1) % bills.length;
+    const label = `Carried "${bill.name}" with ${support}% support in the assembly`;
+    setPassed((n) => n + 1);
+    setBillIdx(nextIdx);
+    setSupport(34);
+    setOrder(74);
+    setPresented(false);
+    setBadge({ id: Date.now(), text: `Motion Carried (${support}%) ★` });
+    setMsg(`Ayes have it! Next item on the docket: "${bills[nextIdx].name}".`);
+    onOutcome?.(true, label);
+  };
+
+  useKeys((e) => {
+    if (e.key === "Escape") return onClose(), true;
+    if (e.key === "1") return present(), true;
+    if (e.key === "2") return answer(), true;
+    if (e.key === "3" || e.key === " ") return gavelOrder(), true;
+    if (e.key === "4" || e.key === "Enter") return callVote(), true;
+    return false;
+  });
+
+  const ready = presented && support >= bill.need && order >= 48;
+  const seats = 14;
+  const ayes = Math.round((support / 100) * seats);
+  return (
+    <div className={`fm-panel fm-govassembly is-${model.look}`}>
+      <Celebrate badge={badge} />
+      <div className="fm-header">
+        <span>{model.name}</span>
+        <b>{passed} decrees carried · {world.year}</b>
+      </div>
+      <p className="fm-status">{msg}</p>
+      <div className="fm-scene fm-hearth">
+        <svg className="fm-svg" viewBox="0 0 360 112" aria-hidden="true">
+          <rect x="0" y="88" width="360" height="24" fill="#3a2d24" />
+          {/* Hemicycle chamber seats turning green as support climbs */}
+          {Array.from({ length: seats }, (_, i) => {
+            const ang = Math.PI + (i / (seats - 1)) * Math.PI;
+            const cx = 180 + Math.cos(ang) * 96;
+            const cy = 78 + Math.sin(ang) * 52;
+            const lit = i < ayes;
+            return <circle key={i} cx={cx} cy={cy} r="7" fill={lit ? "#58a862" : "#6c5d52"} stroke="#dfd2ba" strokeWidth="1.2" />;
+          })}
+          {/* Speaker's rostrum */}
+          <rect x="150" y="64" width="60" height="26" rx="3" fill="#7a5637" stroke="#d8b97a" strokeWidth="1.6" />
+          <text x="180" y="80" textAnchor="middle" fill="#f2e6cf" fontSize="9" fontWeight="bold">{support}% AYE</text>
+          <text x="180" y="102" textAnchor="middle" fill="#dfd4be" fontSize="8">{bill.name}</text>
+        </svg>
+        <div className="fm-hearth-stats">
+          <span>Support: <b>{support}% (Need {bill.need}%)</b></span>
+          <span>Order: <b>{order}% {order < 48 ? "(Unruly!)" : "(Calm)"}</b></span>
+          <span>Status: <b>{ready ? "Quorum Ready ★" : "In Debate"}</b></span>
+        </div>
+      </div>
+      <div className="fm-meter"><i style={{ width: `${Math.min(100, Math.round((support / bill.need) * 100))}%` }} /></div>
+      <div className="fm-controls">
+        <button data-active={presented || undefined} onClick={present}>[1] Present Motion</button>
+        <button onClick={answer}>[2] Answer Objection</button>
+        <button onClick={gavelOrder}>[3] Strike Gavel (Order)</button>
+        <button className="fm-primary" data-ready={ready || undefined} onClick={callVote}>[4] Call Vote & Enact</button>
+      </div>
+    </div>
+  );
+}

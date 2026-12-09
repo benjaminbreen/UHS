@@ -14,7 +14,7 @@ import { cellKey, type Rect } from "./types";
 import { connectStreetComponents, streetComponents } from "./street-network";
 
 export type Gate = { point: Point; nx: number; ny: number; axis: "x" | "y" };
-export type PrecinctRequest = PrecinctSiting & { sizes: readonly (readonly [number, number])[]; near?: Point; divertLane?: boolean };
+export type PrecinctRequest = PrecinctSiting & { sizes: readonly (readonly [number, number])[]; near?: Point; divertLane?: boolean; maxDivert?: number; preferEntryOrder?: boolean };
 export type PrecinctGround = Rect & { entry: Point; street: Point; approach: Rect };
 export type Tier = 0 | 1 | 2;
 export type Segment = { a: Point; b: Point; tier: Tier };
@@ -52,9 +52,13 @@ export type Wall = {
   ring: Point[];
   bends: Point[];
 };
-export function wardCircuit(ground: PrecinctGround, material: CircuitMaterial, precinct: string, offset: boolean, moat: boolean): Wall {
+export function wardCircuit(ground: PrecinctGround, material: CircuitMaterial, precinct: string, offset: boolean, moat: boolean, compact = false): Wall {
   const outward = { x: Math.sign(ground.street.x - ground.entry.x), y: Math.sign(ground.street.y - ground.entry.y) };
   const margins = (space: number, minimum: number, dir: number) => {
+    if (compact) {
+      const front = dir ? (space >= 24 ? 3 : 1) : 0;
+      return [dir < 0 ? front : 0, dir > 0 ? front : 0];
+    }
     const both = Math.max(0, Math.min(moat ? 3 : 1, (space - minimum) >> 1, dir ? space - minimum - 2 : space));
     const front = Math.min(5, space - minimum - both);
     return [dir < 0 ? front : both, dir > 0 ? front : both];
@@ -1801,16 +1805,17 @@ export function composeUrban(
       const candidates: { ground: PrecinctGround; street: Segment; score: number }[] = [];
       for (const s of streets) {
         const horizontal = axisOf(s) === "x";
-        const frontages: { street: Point; dx: number; dy: number; kerb: number; terminal?: true }[] = [];
+        const frontages: { street: Point; dx: number; dy: number; kerb: number; terminal?: true; sideRank: number }[] = [];
         if (gardenEdge && horizontal && request.entries.includes("east"))
-          frontages.push({ street: point(s, lo(s)), dx: -1, dy: 0, kerb: 0, terminal: true });
+          frontages.push({ street: point(s, lo(s)), dx: -1, dy: 0, kerb: 0, terminal: true, sideRank: 0 });
         const step = Math.max(4, Math.floor((horizontal ? w : h) / 3));
         for (let v = lo(s) + 1; v < hi(s); v += step) for (const sign of [-1, 1]) {
           const side = horizontal ? (sign > 0 ? "north" : "south") : (sign > 0 ? "west" : "east");
-          if (request.entries.includes(side)) frontages.push({ street: point(s, v), dx: horizontal ? 0 : sign,
-            dy: horizontal ? sign : 0, kerb: spanOffsets(span(s.tier))[sign > 0 ? 1 : 0] + 1 });
+          const sideRank = request.entries.indexOf(side);
+          if (sideRank >= 0) frontages.push({ street: point(s, v), dx: horizontal ? 0 : sign,
+            dy: horizontal ? sign : 0, kerb: spanOffsets(span(s.tier))[sign > 0 ? 1 : 0] + 1, sideRank });
         }
-        for (const { street, dx, dy, kerb, terminal } of frontages) {
+        for (const { street, dx, dy, kerb, terminal, sideRank } of frontages) {
           const reach = terminal ? margin(s.tier) + 3 : kerb + Math.max(2, margin(s.tier));
           const entry = { x: street.x + reach * dx, y: street.y + reach * dy };
           const x = entry.x - (dx > 0 ? 0 : dx < 0 ? w - 1 : w >> 1);
@@ -1839,6 +1844,7 @@ export function composeUrban(
             ? Math.abs(edge(Math.atan2(my - center.y, mx - center.x)) - Math.hypot(mx - center.x, my - center.y) - Math.min(w, h) / 2 - wallMargin - 2)
             : Math.abs(distance - target);
           const score = boundary + slope * .4 + s.tier * 4 +
+            (request.preferEntryOrder ? sideRank * 18 : 0) +
             (request.near ? Math.hypot(mx - request.near.x, my - request.near.y) * .38 : 0) +
             (request.position === "square" ? behind : 0) - (request.position === "rise" ? altitude * .8 : 0);
           candidates.push({ ground, street: s, score: terminal ? s.tier * 6 + Math.abs(street.y - focus.y) * .3 + slope * .4 : score });
@@ -1846,12 +1852,13 @@ export function composeUrban(
       }
       for (const { ground: r, street } of candidates.sort((a, b) => a.score - b.score)) {
         // Keep road widths, including the shoulders of diagonal avenues.
-        let crossing: Segment | undefined;
+        const maxCross = request.divertLane ? (request.maxDivert ?? 1) : 0;
+        const crossings: Segment[] = [];
         const blocked = streets.some(s => {
           const pad = Math.ceil((span(s.tier) - 1) / 2);
           if (!overlaps(s, { x: r.x - pad, y: r.y - pad, w: w + 2 * pad, h: h + 2 * pad })) return false;
-          if (!request.divertLane || crossing || s === street || s.tier === 0) return true;
-          crossing = s;
+          if (!maxCross || crossings.length >= maxCross || s === street || s.tier === 0) return true;
+          crossings.push(s);
           return false;
         });
         if (blocked ||
@@ -1872,27 +1879,51 @@ export function composeUrban(
               if (!usable(x, y)) { ok = false; break; }
         }
         if (!ok) continue;
-        const lane = crossing;
-        if (lane) {
-          const horizontal = axisOf(lane) === "x", pad = Math.ceil(span(lane.tier) / 2) + 1;
-          const u = (horizontal ? r.x : r.y) - pad, v = u + (horizontal ? w : h) - 1 + pad * 2;
-          const sides = [(horizontal ? r.y : r.x) - pad, (horizontal ? r.y + h : r.x + w) - 1 + pad]
-            .sort((a, b) => Math.abs(a - across(lane)) - Math.abs(b - across(lane)));
-          // Keep both ends of a through street connected around the new precinct.
-          if (lo(lane) >= u || hi(lane) <= v) continue;
-          const at = (a: number, b: number) => horizontal ? { x: a, y: b } : { x: b, y: a };
-          const route = sides.map(side => [point(lane, u), at(u, side), at(v, side), point(lane, v)])
-            .find(points => points.slice(1).every((q, i) => line(points[i], q).every(p => {
-              const shoulder = { x: p.x - pad + 1, y: p.y - pad + 1, w: pad * 2 - 1, h: pad * 2 - 1 };
-              return holds(p.x, p.y, wallMargin + pad) && free(p, pad) &&
-                space(shoulder, plaza, 1) && squares.every(s => space(shoulder, s, 1)) &&
-                rowBlocks.every(b => !b.open || space(shoulder, b, 1)) &&
-                grounds.every(g => !g || space(shoulder, g, 1) && space(shoulder, g.approach)) &&
-                (!rail || (rail.axis === "x" ? Math.abs(p.y - rail.level) : Math.abs(p.x - rail.level)) > rail.span + pad);
-            })));
-          if (!route) continue;
-          const points = [point(lane, lo(lane)), ...route, point(lane, hi(lane))];
-          streets.splice(streets.indexOf(lane), 1, ...points.slice(1).map((b, i) => ({ a: points[i], b, tier: lane.tier })));
+        if (crossings.length) {
+          const edits: { lane: Segment; next: Segment[] }[] = [];
+          let divertOk = true;
+          for (const lane of crossings) {
+            const horizontal = axisOf(lane) === "x", pad = Math.ceil(span(lane.tier) / 2) + 1;
+            const u = (horizontal ? r.x : r.y) - pad, v = u + (horizontal ? w : h) - 1 + pad * 2;
+            const l0 = lo(lane), l1 = hi(lane);
+            if (l0 >= u || l1 <= v) {
+              // For superblock civic precincts, minor lanes that dead-end inside the ground trim cleanly at its border.
+              if (maxCross <= 1) { divertOk = false; break; }
+              const kept: Segment[] = [];
+              if (l0 < u - 3) kept.push({ a: point(lane, l0), b: point(lane, u), tier: lane.tier });
+              if (l1 > v + 3) kept.push({ a: point(lane, v), b: point(lane, l1), tier: lane.tier });
+              edits.push({ lane, next: kept });
+              continue;
+            }
+            const sides = [(horizontal ? r.y : r.x) - pad, (horizontal ? r.y + h : r.x + w) - 1 + pad]
+              .sort((a, b) => Math.abs(a - across(lane)) - Math.abs(b - across(lane)));
+            const at = (a: number, b: number) => horizontal ? { x: a, y: b } : { x: b, y: a };
+            const route = sides.map(side => [point(lane, u), at(u, side), at(v, side), point(lane, v)])
+              .find(points => points.slice(1).every((q, i) => line(points[i], q).every(p => {
+                const shoulder = { x: p.x - pad + 1, y: p.y - pad + 1, w: pad * 2 - 1, h: pad * 2 - 1 };
+                return holds(p.x, p.y, wallMargin + pad) && free(p, pad) &&
+                  space(shoulder, plaza, 1) && squares.every(s => space(shoulder, s, 1)) &&
+                  rowBlocks.every(b => !b.open || space(shoulder, b, 1)) &&
+                  grounds.every(g => !g || space(shoulder, g, 1) && space(shoulder, g.approach)) &&
+                  (!rail || (rail.axis === "x" ? Math.abs(p.y - rail.level) : Math.abs(p.x - rail.level)) > rail.span + pad);
+              })));
+            if (!route) {
+              if (maxCross <= 1) { divertOk = false; break; }
+              // Trim crossing side-street cleanly at both outer edges of the superblock rather than collapsing the whole district.
+              const kept: Segment[] = [];
+              if (l0 < u - 3) kept.push({ a: point(lane, l0), b: point(lane, u), tier: lane.tier });
+              if (l1 > v + 3) kept.push({ a: point(lane, v), b: point(lane, l1), tier: lane.tier });
+              edits.push({ lane, next: kept });
+              continue;
+            }
+            const points = [point(lane, l0), ...route, point(lane, l1)];
+            edits.push({ lane, next: points.slice(1).map((b, i) => ({ a: points[i], b, tier: lane.tier })) });
+          }
+          if (!divertOk) continue;
+          for (const { lane, next } of edits) {
+            const idx = streets.indexOf(lane);
+            if (idx >= 0) streets.splice(idx, 1, ...next);
+          }
           lines.clear();
           for (const s of streets) mark(s);
         }

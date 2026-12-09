@@ -44,7 +44,7 @@ import { SECRET_BACKROOMS, pickBackroom, pickHouseholdQuirk } from "../src/conte
 import { INSTRUMENTS, instrumentForProp } from "../src/audio/instruments";
 import { interiorMusic } from "../src/audio/interior-themes";
 import { synthesize } from "../src/audio/synth";
-import { performRoomAct } from "../src/core/room-props";
+import { performRoomAct, tickRoomProps } from "../src/core/room-props";
 import { propDefs } from "../src/content/props/catalog";
 import { factoryFor } from "../src/content/interiors/factories";
 import { worksiteProfiles } from "../src/content/settlements/worksites";
@@ -1855,5 +1855,308 @@ describe("towers", () => {
       const buf = synthesize(spec.voice, spec.baseMidi, 0, 0, 22050);
       expect(buf.some((v) => Math.abs(v) > 0.05), `${expected} synth audio`).toBe(true);
     }
+  });
+
+  it("scales bedrooms for large families, avoids kitchen-floor sleeping, and drives coordinated domestic routines", () => {
+    const italy1985 = { lon: 12.4, lat: 43.1, year: 1985, settlement: "town" };
+    const italy1952 = { lon: 12.4, lat: 43.1, year: 1952, settlement: "town" };
+    for (const [label, site] of [["1985 Italy", italy1985], ["1952 Umbria", italy1952]] as const) {
+      for (const fortune of [0.15, 0.55, 0.9]) {
+        const layout = buildInterior(
+          { id: `fam-${site.year}-${fortune}`, name: "Household", access: "household", claim: "", w: 5, h: 4 } as Place,
+          site,
+          { seed: "umbria-fam", fortune, residents: 5, children: 2, couples: 1 },
+        );
+        const sleepRooms = layout.rooms.filter((r) => r.role === "sleep");
+        expect(sleepRooms.length, `${label} fortune ${fortune} sleep rooms`).toBeGreaterThanOrEqual(3);
+        expect(layout.beds.length, `${label} fortune ${fortune} bed capacity for 5`).toBeGreaterThanOrEqual(5);
+        expect(sleepRooms.some((r) => r.label === "Children's bedroom"), label).toBe(true);
+        // Living rooms and bedrooms use warm wood flooring rather than loud kitchen linoleum, and no duplicate clocks or stacked kitchen tables.
+        const livingIdx = layout.rooms.findIndex((r) => r.role === "entry");
+        expect(layout.plan.rooms[livingIdx].floorPattern, `${label} living floor`).not.toBe("linoleum");
+        const sleepIdx = layout.rooms.findIndex((r) => r.role === "sleep");
+        expect(layout.plan.rooms[sleepIdx].floorPattern, `${label} bedroom floor`).not.toBe("linoleum");
+        expect(layout.props.filter((q) => q.kind === "clock").length, `${label} single clock`).toBeLessThanOrEqual(1);
+        const kitchenIdx = layout.rooms.findIndex((r) => r.role === "kitchen");
+        if (kitchenIdx >= 0) {
+          expect(layout.props.filter((q) => q.kind === "table" && q.room === kitchenIdx).length, `${label} single kitchen table`).toBeLessThanOrEqual(1);
+        }
+        // Every bedroom and bed must be reachable from the entrance on foot.
+        const seen = new Set<string>([`${layout.entry.x},${layout.entry.y}`]);
+        const q = [layout.entry];
+        while (q.length) {
+          const cur = q.shift()!;
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const k = `${cur.x + dx},${cur.y + dy}`;
+            if (!seen.has(k) && layout.walk.has(k)) { seen.add(k); q.push({ x: cur.x + dx, y: cur.y + dy }); }
+          }
+        }
+        for (const bed of layout.beds) {
+          const near = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => seen.has(`${bed.x + dx},${bed.y + dy}`));
+          expect(near, `${label} bed at ${bed.x},${bed.y} reachable`).toBe(true);
+        }
+      }
+    }
+
+    // Coordinated domestic routines: cooking breakfast for kids, family dinner together, kids playing, evening TV, and feeding pets.
+    const layout = buildInterior(
+      { id: "routine-home", name: "Household", access: "household", claim: "", w: 5, h: 4 } as Place,
+      italy1985,
+      { seed: "routine-home", fortune: 0.6, residents: 5, children: 2, couples: 1 },
+    );
+    const objs = layout.furniture.map((f) => ({
+      id: `routine-home-room-${f.propId}`,
+      name: propDefs[f.def]?.name ?? f.def,
+      kind: "monument" as const,
+      prop: f.def,
+      pos: { ...f.pos, space: "routine-home" },
+      open: false,
+      inventory: {},
+      ...(f.size[0] * f.size[1] > 1 ? { size: f.size } : {}),
+    }));
+    expect(objs.some((o) => o.prop === "room-tv")).toBe(true);
+    expect(objs.some((o) => o.prop === "room-cooker")).toBe(true);
+    expect(objs.some((o) => o.prop === "room-cat" || o.prop === "room-dog")).toBe(true);
+    // Spacious modern rooms place full-scale furniture proportioned to figures, with deep couch seats on the front row.
+    const bigSofa = layout.props.find((q) => q.kind === "sofa");
+    expect(bigSofa && bigSofa.w >= 4 && bigSofa.d >= 2).toBe(true);
+    const sofaSeats = layout.seats.filter((s) => s.propId === bigSofa!.id);
+    expect(sofaSeats.length).toBeGreaterThanOrEqual(2);
+    expect(sofaSeats.every((s) => s.y === bigSofa!.y + bigSofa!.d - 1 + 1)).toBe(true);
+    expect(layout.props.some((q) => q.kind === "tv" && q.w >= 3)).toBe(true);
+    expect(layout.props.some((q) => q.kind === "cooker" && q.w >= 2)).toBe(true);
+    expect(layout.props.some((q) => q.kind === "table" && q.d >= 2)).toBe(true);
+
+    const makeActor = (id: string, name: string, age: number, role: string, partner?: string): Actor => ({
+      id, name, role, kind: "human", age, sprite: "human-0-0", inventory: {}, hunger: 10, fatigue: 0,
+      activity: "At home", trust: 5, memories: [], direction: 2, householdId: "h1",
+      pos: { ...layout.entry, space: "routine-home" }, home: { ...layout.entry, space: "routine-home" }, work: { ...layout.entry, space: "routine-home" },
+      ...(partner ? { relations: [{ other: partner, kind: "partner", reciprocal: "partner" }] } : {}),
+    } as Actor);
+    const husband = makeActor("a1", "Marco", 40, "Craftsperson", "a2");
+    const wife = makeActor("a2", "Elena", 38, "Householder", "a1");
+    const mother = makeActor("a3", "Nonna Lucia", 67, "Householder");
+    const kid1 = makeActor("a4", "Giulia", 9, "Child");
+    const kid2 = makeActor("a5", "Sofia", 6, "Child");
+    const actors = [husband, wife, mother, kid1, kid2];
+
+    const runAtHour = (hour: number) => {
+      const slots = new Map<string, number>();
+      const host = {
+        seed: "routine-test",
+        clock: Math.round(hour * 3600),
+        year: 1985,
+        places: [],
+        objects: objs as any,
+        actors,
+        playerPos: { ...layout.exit, space: "routine-home" },
+        hasItem: () => false,
+        interiorOf: () => layout,
+        blocked: (x: number, y: number) => !layout.walk.has(`${x},${y}`),
+        actorAt: (pos: { x: number; y: number; space: string }, ignore: string) =>
+          actors.some((a) => a.id !== ignore && a.pos.space === pos.space && a.pos.x === pos.x && a.pos.y === pos.y),
+        moveActor: (a: Actor, pos: { x: number; y: number; space: string }) => { a.pos = pos; },
+        asleep: (a: Actor) => ((a.age ?? 30) < 14 ? hour < 6 || hour >= 21 : hour < 5.5 || hour >= 22),
+        mindsCounter: () => false,
+        livesIn: () => true,
+        rain: () => 0,
+        storm: () => 0,
+        say: () => {},
+        lieDown: () => "",
+        event: () => {},
+      };
+      tickRoomProps(host, "routine-home", layout, slots, true);
+    };
+
+    // 06:30 — fixing breakfast for the children; cooker comes on.
+    runAtHour(6.5);
+    expect(actors.some((a) => /fixing breakfast|making breakfast/i.test(a.activity)), actors.map((a) => a.activity).join(", ")).toBe(true);
+    expect(objs.find((o) => o.prop === "room-cooker")?.open).toBe(true);
+
+    // 14:30 — kids playing indoors!
+    runAtHour(14.5);
+    expect([kid1, kid2].some((k) => /playing|building|drawing|homework/i.test(k.activity)), [kid1.activity, kid2.activity].join(", ")).toBe(true);
+
+    // 19:00 — husband, wife, mother, and kids sitting down together for dinner!
+    runAtHour(19.0);
+    expect(actors.filter((a) => /dinner/i.test(a.activity)).length, actors.map((a) => a.activity).join(", ")).toBeGreaterThanOrEqual(3);
+    expect(husband.activity).toMatch(/dinner/i);
+    expect(wife.activity).toMatch(/dinner/i);
+
+    // 20:30 — family watching television together, TV switches on!
+    runAtHour(20.5);
+    expect(objs.find((o) => o.prop === "room-tv")?.open).toBe(true);
+    expect(actors.filter((a) => /television/i.test(a.activity)).length, actors.map((a) => a.activity).join(", ")).toBeGreaterThanOrEqual(2);
+
+    // House dog act works cleanly.
+    const dogObj = { id: "o-dog", name: "House dog", kind: "monument" as const, prop: "room-dog", pos: { x: 2, y: 2, space: "h1" }, open: false, inventory: {} };
+    const dogHost = {
+      seed: "t", clock: 43200, year: 1985, places: [], objects: [], actors: [],
+      playerPos: { x: 2, y: 2, space: "h1" }, hasItem: () => false, interiorOf: () => undefined,
+      blocked: () => false, actorAt: () => false, moveActor: () => {}, asleep: () => false,
+      mindsCounter: () => false, livesIn: () => true, rain: () => 0, storm: () => 0, say: () => {}, lieDown: () => "", event: () => {},
+    };
+    const petDog = performRoomAct(dogHost, dogObj as any, propDefs["room-dog"].act!);
+    expect(dogObj.open).toBe(true);
+    expect(petDog.text).toMatch(/dog|tail/i);
+  });
+
+  it("scales historical centerpiece furniture, drives pre-TV hearth life and shared meals, and animates public venues", () => {
+    // Phase 1: Historical centerpiece proportions across cultures.
+    const dar = buildInterior(
+      { id: "dar-1", name: "Merchant house", access: "private", claim: "house", x: 0, y: 0, w: 7, h: 6, entrance: { x: 3, y: 6 } } as unknown as Place,
+      { lon: -5, lat: 34, year: 1600, settlement: "city", culture: "north-african", location: "Fez", climate: "arid", season: "spring" } as any,
+      { seed: "dar-p1", fortune: 0.85, residents: 4 },
+    );
+    const bigDivan = dar.props.find((q) => q.kind === "divan" && q.w >= 3);
+    expect(bigDivan).toBeTruthy();
+    if (bigDivan && bigDivan.d >= 2) {
+      const divanSeats = dar.seats.filter((s) => s.propId === bigDivan.id);
+      expect(divanSeats.length).toBeGreaterThanOrEqual(2);
+      expect(divanSeats.every((s) => s.y === bigDivan.y + bigDivan.d - 1 + 1)).toBe(true);
+    }
+
+    const minka = buildInterior(
+      { id: "minka-1", name: "Weaver house", access: "private", claim: "house", x: 0, y: 0, w: 6, h: 5, entrance: { x: 3, y: 5 } } as unknown as Place,
+      { lon: 135.76, lat: 35.01, year: 1750, settlement: "city", culture: "east-asian", location: "Kyoto", climate: "temperate", season: "spring" } as any,
+      { seed: "minka-p1", fortune: 0.5, residents: 4, children: 1 },
+    );
+    expect(minka.props.some((q) => q.kind === "lowtable" && q.w >= 2)).toBe(true);
+    expect(minka.props.some((q) => q.kind === "irori" || q.kind === "hearth")).toBe(true);
+
+    // Phase 2: Pre-TV hearth storytelling, shared family meal act, bed-making, food-shortage worry, and roaming pets.
+    const flemish = buildInterior(
+      { id: "flem-1", name: "Townhouse", access: "private", claim: "house", x: 0, y: 0, w: 7, h: 6, entrance: { x: 3, y: 6 } } as unknown as Place,
+      { lon: 4.4, lat: 51.2, year: 1620, settlement: "city", culture: "western-european", location: "Antwerp", climate: "temperate", season: "winter" } as any,
+      { seed: "flem-p2", fortune: 0.5, residents: 4, children: 1, couples: 1 },
+    );
+    expect(flemish.props.some((q) => q.kind === "hearth" && q.w >= 3)).toBe(true);
+    const fObjs = flemish.furniture.map((f) => ({
+      id: `flem-1-room-${f.propId}`,
+      name: propDefs[f.def]?.name ?? f.def,
+      kind: "monument" as const,
+      prop: f.def,
+      pos: { ...f.pos, space: "flem-1" },
+      inventory: {},
+      open: f.def === "room-bed" ? false : undefined,
+      ...(f.size[0] * f.size[1] > 1 ? { size: f.size } : {}),
+    }));
+    const cat = fObjs.find((o) => o.prop === "room-cat" || o.prop === "room-dog") ?? (() => {
+      const cell = [...flemish.walk][0].split(",").map(Number);
+      const c = { id: "flem-1-room-cat", name: "House cat", kind: "monument" as const, prop: "room-cat", pos: { x: cell[0], y: cell[1], space: "flem-1" }, inventory: {}, open: false };
+      fObjs.push(c as any);
+      return c;
+    })();
+    const mkActor = (id: string, name: string, age: number, role: string, householdId = "h1"): Actor => ({
+      id, name, role, kind: "human", age, sprite: "human-0-0", inventory: {}, hunger: 10, fatigue: 0,
+      activity: "At home", trust: 10, memories: [], direction: 2, householdId,
+      pos: { ...flemish.entry, space: "flem-1" }, home: { ...flemish.entry, space: "flem-1" }, work: { ...flemish.entry, space: "flem-1" },
+    } as Actor);
+    const elder = mkActor("e1", "Willem", 62, "Householder");
+    const mother = mkActor("e2", "Katrijn", 36, "Householder");
+    const child = mkActor("e3", "Pieter", 9, "Child");
+    const fActors = [elder, mother, child];
+    const spoken: string[] = [];
+    const makeHost = (hour: number, short = false) => ({
+      seed: "flem-p2",
+      clock: Math.round(hour * 3600),
+      year: 1620,
+      places: [],
+      objects: fObjs as any,
+      actors: fActors,
+      playerPos: { ...flemish.exit, space: "flem-1" },
+      playerHouseholdId: "h1",
+      hasItem: () => false,
+      interiorOf: () => flemish,
+      blocked: (x: number, y: number) => !flemish.walk.has(`${x},${y}`),
+      actorAt: (pos: { x: number; y: number; space: string }, ignore: string) =>
+        fActors.some((a) => a.id !== ignore && a.pos.space === pos.space && a.pos.x === pos.x && a.pos.y === pos.y),
+      moveActor: (a: Actor, pos: { x: number; y: number; space: string }) => { a.pos = pos; },
+      asleep: (a: Actor) => ((a.age ?? 30) < 14 ? hour < 6 || hour >= 21 : hour < 5.5 || hour >= 22),
+      mindsCounter: () => false,
+      livesIn: () => true,
+      rain: () => 0,
+      storm: () => 0,
+      temp: () => 4,
+      shortOnFood: () => short,
+      eatHomeMeal: () => ({ ate: true, itemName: "stew", nutrition: 30 }),
+      say: (_who: string, text: string) => spoken.push(text),
+      lieDown: () => "",
+      event: () => {},
+    });
+
+    // Morning bed-making turns an unmade bed open=true.
+    const bed = fObjs.find((o) => o.prop === "room-bed");
+    if (bed) {
+      bed.open = false;
+      tickRoomProps(makeHost(8.5), "flem-1", flemish, new Map(), true);
+      expect(fActors.some((a) => a.activity === "Making the bed") || bed.open).toBe(true);
+    }
+
+    // Evening pre-TV hearth storytelling gathers elder + family around the fire.
+    tickRoomProps(makeHost(20.25), "flem-1", flemish, new Map(), true);
+    expect(fActors.some((a) => /telling stories by the fire/i.test(a.activity)), fActors.map((a) => a.activity).join(", ")).toBe(true);
+    expect(fActors.some((a) => /listening to stories by the fire/i.test(a.activity)), fActors.map((a) => a.activity).join(", ")).toBe(true);
+    expect(flemish.walk.has(`${cat.pos.x},${cat.pos.y}`)).toBe(true);
+    expect(`${cat.pos.x},${cat.pos.y}`).not.toBe(`${flemish.exit.x},${flemish.exit.y}`);
+
+    // Sitting down at the home table shares a warm meal, bumps trust, and speaks.
+    const tbl = fObjs.find((o) => o.prop === "room-table" || o.prop === "room-lowtable")!;
+    expect(tbl).toBeTruthy();
+    const beforeTrust = elder.trust;
+    const mealRes = performRoomAct(makeHost(19.0), tbl as any, propDefs[tbl.prop].act!);
+    expect(mealRes.feed).toBeGreaterThan(0);
+    expect(tbl.open).toBe(true);
+    expect(elder.trust).toBeGreaterThan(beforeTrust);
+    expect(spoken.length).toBeGreaterThan(0);
+
+    // Phase 3: Public tavern venue animates bar keeper, floor server, and lively table patrons.
+    const tavern = buildInterior(
+      { id: "tav-1", name: "Red Lion", access: "public", claim: "venue-venue.alehouse", x: 0, y: 0, w: 8, h: 6, entrance: { x: 4, y: 6 } } as unknown as Place,
+      { lon: -0.1, lat: 51.5, year: 1780, settlement: "city", use: "venue.alehouse", culture: "western-european", location: "London", climate: "temperate", season: "autumn" } as any,
+      { seed: "tav-p3", residents: 2 },
+    );
+    expect(tavern.params.program).toBe("serve");
+    const tObjs = tavern.furniture.map((f) => ({
+      id: `tav-1-room-${f.propId}`,
+      name: propDefs[f.def]?.name ?? f.def,
+      kind: "monument" as const,
+      prop: f.def,
+      pos: { ...f.pos, space: "tav-1" },
+      inventory: {},
+      ...(f.size[0] * f.size[1] > 1 ? { size: f.size } : {}),
+    }));
+    const keeper = { ...mkActor("k1", "Tom", 44, "Tavern keeper", "ht"), pos: { ...tavern.entry, space: "tav-1" } };
+    const server = { ...mkActor("k2", "Meg", 24, "Barmaid", "ht"), staff: "tav-1", pos: { ...tavern.entry, space: "tav-1" } };
+    const p1 = { ...mkActor("p1", "Jack", 32, "Porter", "h2"), pos: { ...tavern.entry, space: "tav-1" } };
+    const p2 = { ...mkActor("p2", "Ned", 29, "Cooper", "h3"), pos: { ...tavern.entry, space: "tav-1" } };
+    const tActors = [keeper, server, p1, p2];
+    const tHost = {
+      seed: "tav-p3",
+      clock: Math.round(20 * 3600),
+      year: 1780,
+      places: [],
+      objects: tObjs as any,
+      actors: tActors,
+      playerPos: { ...tavern.exit, space: "tav-1" },
+      hasItem: () => false,
+      interiorOf: () => tavern,
+      blocked: (x: number, y: number) => !tavern.walk.has(`${x},${y}`),
+      actorAt: (pos: { x: number; y: number; space: string }, ignore: string) =>
+        tActors.some((a) => a.id !== ignore && a.pos.space === pos.space && a.pos.x === pos.x && a.pos.y === pos.y),
+      moveActor: (a: Actor, pos: { x: number; y: number; space: string }) => { a.pos = pos; },
+      asleep: () => false,
+      mindsCounter: (a: Actor) => a.id === "k1",
+      livesIn: (a: Actor) => a.householdId === "ht",
+      rain: () => 0,
+      storm: () => 0,
+      say: () => {},
+      lieDown: () => "",
+      event: () => {},
+    };
+    tickRoomProps(tHost, "tav-1", tavern, new Map(), true);
+    expect(keeper.activity).toMatch(/pouring drinks|wiping down|polishing glasses|minding the bar/i);
+    expect(server.activity).toMatch(/serving drinks|clearing empty cups|drawing fresh drinks|checking the kitchen pot/i);
+    expect([p1.activity, p2.activity].some((act) => /toasting|playing cards|swapping stories|sipping|warming|watching/i.test(act))).toBe(true);
   });
 });

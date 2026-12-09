@@ -584,6 +584,41 @@ export function paintBackroomFixture(
       d.smoke.push({ x: cx, y: top + 1 });
       return true;
     }
+    case "quirk:dog": {
+      // Cozy house dog that roams the home; curled asleep when calm, sitting up wagging its tail when awake/fed.
+      const coats = [
+        [0x5a3418, 0x8c5628, 0xb8783c, 0xd8a05c], // golden chestnut
+        [0x3a261a, 0x62422e, 0x865e44, 0xb28a6c], // warm brown hound
+        [0x242022, 0x423a3a, 0x645852, 0xc89864], // black-and-tan
+        [0x6a5c4c, 0x9c8c78, 0xc8baa4, 0xe8dfd0], // cream sheepdog
+      ];
+      const C = coats[seed % coats.length];
+      // Soft ground shadow beneath the dog so it sits cleanly on wood planks, tiles, or rugs anywhere it wanders.
+      d.r(cx - 5, base - 2, 11, 3, (i, j) => ((j === 0 || j === 2) && (i === 0 || i === 10) ? -1 : 0x241a16));
+      if (!on) {
+        // Curled up sleeping, breathing gently.
+        const breath = Math.sin(d.t * 1.9 + seed) > 0.15 ? 1 : 0;
+        d.r(cx - 4, base - 7 - breath, 9, 5 + breath, (i, j) => (j === 0 ? C[3] : i === 0 || i === 8 ? C[0] : C[j > 3 ? 1 : 2]));
+        d.r(cx - 5, base - 7, 4, 4, (i, j) => (j === 0 ? C[3] : i === 0 ? C[1] : C[2]));
+        d.s(cx - 5, base - 5, 0x1a1414);
+        d.r(cx - 3, base - 6, 2, 2, C[0]);
+      } else {
+        // Sitting up alert, blinking eyes and wagging tail.
+        const wag = Math.round(Math.sin(d.t * 8 + seed) * 2);
+        d.r(cx - 3, base - 9, 6, 7, (i, j) => (i === 0 || i === 5 ? C[0] : i === 1 ? C[3] : C[j > 4 ? 1 : 2]));
+        d.r(cx - 2, base - 6, 3, 4, C[3]);
+        d.r(cx - 3, base - 13, 6, 5, (i, j) => (j === 0 ? C[3] : i === 0 || i === 5 ? C[0] : C[2]));
+        d.r(cx - 4, base - 12, 1, 4, C[0]);
+        d.r(cx + 3, base - 12, 1, 4, C[0]);
+        const blink = (d.t % 3.6) < 0.14;
+        d.s(cx - 2, base - 11, blink ? C[1] : 0x181414);
+        d.s(cx + 1, base - 11, blink ? C[1] : 0x181414);
+        d.s(cx - 1, base - 9, 0x1a1414);
+        d.s(cx, base - 9, 0xd86870);
+        for (let k = 0; k < 4; k++) d.s(cx + 3 + (k > 1 ? wag : 0), base - 4 - k, C[1]);
+      }
+      return true;
+    }
     case "quirk:herb-rack": {
       // Compact rustic kitchen rack of hanging dried herbs & garlic.
       const top = base - 18;

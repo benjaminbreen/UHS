@@ -4,6 +4,7 @@ import { italyCivic } from "./italy";
 import { europeCivic, europeanGround } from "./europe";
 import { asiaCivic, citadelGround } from "./asia";
 import { americasCivic } from "./americas";
+import { govComplexFor } from "../government";
 export const civicRules = [...italyCivic, ...europeCivic, ...asiaCivic, ...americasCivic];
 /** Dated regional content names institutions; the planner only sees shared forms.
  * An unresearched setting gets an explicitly illustrative meeting hall, never
@@ -38,6 +39,15 @@ export function civicProfile(s: WorldSetting): CivicProfile {
 }
 
 
-export function royalGround(s: WorldSetting, place: string, roll = 1) {
-  return europeanGround(s, place, roll) ?? citadelGround(s, place, roll);
+export function royalGround(s: WorldSetting, place: string, roll = 1, radius = 0) {
+  const legacy = europeanGround(s, place, roll) ?? citadelGround(s, place, roll);
+  if (legacy) return legacy;
+  const gov = govComplexFor(s, place, radius, roll);
+  if (!gov) return undefined;
+  return {
+    id: `gov-${gov.spec.id}`,
+    name: gov.districtName,
+    position: gov.spec.position,
+    gov,
+  };
 }

@@ -14,7 +14,8 @@ export type ComputerSite =
   | "mill" | "potterykiln" | "glasskiln" | "limekiln" | "dyevat" | "tanpit" | "boiler" | "oilpress" | "papermill" | "sugarpress" | "minehoist"
   | "bake" | "apothecary" | "clockmaker" | "joinery" | "shipyard" | "mason"
   | "dairy" | "thresh" | "nursery" | "sluice"
-  | "marketscale" | "marketauction" | "markettea";
+  | "marketscale" | "marketauction" | "markettea"
+  | "govarchive" | "govassembly";
 /** console: lamps, card decks and a line printer. tty: a video terminal on a shared machine.
  * basic: a home micro that starts in BASIC. dos: a command prompt. desk: windows and a pointer.
  * typewriter: paper and a keyboard. adding: figures keyed and totalled. telegraph: a key and a tape.
@@ -28,7 +29,8 @@ export type ComputerShell =
   | "mill" | "craftkiln" | "vat" | "beampress"
   | "bake" | "apothecary" | "clockmaker" | "joinery"
   | "dairy" | "thresh" | "nursery" | "sluice"
-  | "marketscale" | "marketauction" | "markettea";
+  | "marketscale" | "marketauction" | "markettea"
+  | "govarchive" | "govassembly";
 export type ComputerApp = "work" | "files" | "notes" | "sheet" | "mail" | "web" | "call" | "game" | "assistant";
 export type ComputerGame = "worm" | "catch" | "runner";
 
@@ -58,7 +60,8 @@ export type ComputerModel = {
     | "astrolabe" | "foliot" | "watch" | "chronometer"
     | "joiner" | "shipwright" | "mason"
     | "churn" | "milker" | "flail" | "kura" | "combine" | "victorian" | "hydroponic" | "noria" | "acequia"
-    | "roman" | "bazaar" | "medieval" | "digital" | "exchange" | "hall" | "arcade" | "qahwa" | "cha" | "chai" | "espresso";
+    | "roman" | "bazaar" | "medieval" | "digital" | "exchange" | "hall" | "arcade" | "qahwa" | "cha" | "chai" | "espresso"
+    | "papyrus" | "imperial" | "chancery" | "rostrum" | "senate" | "parliament";
   apps?: readonly ComputerApp[];
   /** The line is a telephone call: it has to dial first. */
   dialup?: boolean;
@@ -291,6 +294,30 @@ export const computerModels: readonly ComputerModel[] = [
   { site: "markettea", from: 1885, name: "Brass espresso and market coffee bar", shell: "markettea", look: "espresso",
     description: "A gleaming copper and brass steam bar pulling hot morning coffee and chocolate for market porters, stallholders and early shoppers." },
 
+  { site: "govarchive", from: -2600, name: "Royal archive and state seal table", shell: "govarchive", look: "papyrus",
+    description: "Reed pens, ink palettes, clay bullae and the royal signet stamp. Check each decree and tax tally before pressing the official state seal." },
+  { site: "govarchive", from: -200, where: [EU, UK], name: "Tabularium bronze-tablet & wax-seal desk", shell: "govarchive", look: "roman",
+    description: "Waxed diptychs, census rolls and brass civic seals kept under the magistrates' vault. Verify each petition and stamp it into the public register." },
+  { site: "govarchive", from: 600, where: [CN, JP, KR], name: "Grand Secretariat cinnabar-seal desk", shell: "govarchive", look: "imperial",
+    description: "Lacquered chests, carved jade seals and bright cinnabar paste. Inspect each memorial, log the docket number and affix the red official stamp." },
+  { site: "govarchive", from: 650, where: [ARAB, PERSIA, IN], name: "Divan chancery ledger and tughra desk", shell: "govarchive", look: "chancery",
+    description: "Ruled paper registers, reed calamus pens and brass seal rings for provincial firman decrees and treasury audits." },
+  { site: "govarchive", from: 1780, name: "National archive and great-seal press", shell: "govarchive", look: "chancery",
+    description: "Bound statutory ledgers, red sealing wax and a heavy brass embossing press certifying acts of state, land deeds and treaties." },
+  { site: "govarchive", from: 1990, name: "Digital national registry & certification console", shell: "govarchive", look: "digital",
+    description: "A networked government registry terminal verifying statutory filings, land deeds and certified public records." },
+
+  { site: "govassembly", from: -2600, name: "Royal council dais & petition staff", shell: "govassembly", look: "rostrum",
+    description: "A stepped ceremonial platform before the assembled nobles, priests and stewards. Weigh each public petition, answer objections and pronounce the decree." },
+  { site: "govassembly", from: -450, where: [EU, UK], name: "Classical forum rostrum & voting urn", shell: "govassembly", look: "senate",
+    description: "A marble speaker's rostrum facing the tiered council benches. State the motion clearly, hold the floor and call the assembly to a clean vote." },
+  { site: "govassembly", from: 650, where: [ARAB, PERSIA, IN], name: "Grand Divan audience & petition dais", shell: "govassembly", look: "imperial",
+    description: "A carpeted council gallery where viziers, judges and envoys hear grievances, debate fiscal orders and seal the council's decision." },
+  { site: "govassembly", from: 1780, name: "Parliamentary & congressional speaker's rostrum", shell: "govassembly", look: "parliament",
+    description: "A polished hardwood rostrum with gavel, dispatch box and division bell facing the legislative hemicycle. Present the bill, answer floor objections and call the division." },
+  { site: "govassembly", from: 1965, name: "Electronic chamber lectern & vote console", shell: "govassembly", look: "digital",
+    description: "A microphone-equipped parliamentary podium linked to the chamber's illuminated aye/nay voting board and quorum display." },
+
   { site: "turbine", from: 1882, name: "Steam dynamo switchboard", shell: "turbine", look: "dynamo",
     description: "A marble switchboard with brass rheostat, steam throttle wheel and synchronizing glow lamps feeding the town's first electric mains." },
   { site: "turbine", from: 1930, name: "Turbine hall control desk", shell: "turbine", look: "panel",
@@ -385,6 +412,7 @@ export const MACHINE_SITES: Record<string, readonly ComputerSite[]> = {
   "room-dairy-bench": ["dairy"], "room-thresh-floor": ["thresh"], "room-grain-control": ["thresh"],
   "room-nursery-bench": ["nursery"], "room-sluice-gate": ["sluice"],
   "room-market-scale": ["marketscale"], "room-market-auction": ["marketauction"], "room-market-tea": ["markettea"],
+  "room-gov-archive": ["govarchive"], "room-gov-rostrum": ["govassembly"],
 };
 
 export function computerModel(site: ComputerSite, at: { lon: number; lat: number; year: number }): ComputerModel {

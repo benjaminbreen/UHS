@@ -11,16 +11,18 @@ import { buckingham } from "../palaces/buckingham";
 import { plannedPalaces } from "../palaces/plan";
 import { marketRoomForRole, marketStart, marketVenueFor, pickMarketStart, plannedMarkets } from "../markets/plan";
 import { marketItems } from "../markets/finds";
+import { govRoomForRole, govVenueFor, plannedGovComplexes } from "../government/plan";
+import { govItems } from "../government/finds";
 import { versailles, versaillesItems } from "../palaces/versailles";
 import { whiteHouse, westWing } from "../palaces/white-house";
 import type { Fair } from "./types";
 
 export type { Fair, FairArchetype, FairArea, FairArt, FairBuilding, FairFind, FairPost, PavilionStyle } from "./types";
 export { FAIR_ART, FAIR_SIZES } from "./types";
-export { fairFinds, fairPeople, marketRoomForRole, marketStart, marketVenueFor, pickMarketStart };
+export { fairFinds, fairPeople, govRoomForRole, govVenueFor, marketRoomForRole, marketStart, marketVenueFor, pickMarketStart };
 
-/** Every venue planned as areas: the fairs, palaces and covered markets, which are laid out and walked the same way. */
-export const fairs: readonly Fair[] = [chicago1893, london1884, paris1889, versailles, buckingham, whiteHouse, westWing, capitol, ...plannedPalaces, ...plannedMarkets];
+/** Every venue planned as areas: the fairs, palaces, government complexes and covered markets, which are laid out and walked the same way. */
+export const fairs: readonly Fair[] = [chicago1893, london1884, paris1889, versailles, buckingham, whiteHouse, westWing, capitol, ...plannedPalaces, ...plannedMarkets, ...plannedGovComplexes];
 export const fairById = (id: string) => fairs.find((f) => f.id === id);
 const finds = new Map(fairs.flatMap((fair) => fair.finds).map((f) => [f.id, f]));
 export const fairFind = (id: string) => finds.get(id);
@@ -123,7 +125,7 @@ export function postFor(fair: Fair, q: string) {
     : /\b(?:nobleman|king|prince|duke|emperor|man|male)\b/.test(subject) ? "male" as const : undefined;
   const rooms = fair.areas.filter((a) => a.kind === "gallery");
   const office = fair.residents?.find((p) => p[1] === role)?.[6];
-  const room = office ?? (fair.market ? marketRoomForRole(fair, role, work) : undefined) ?? (roomForWork[work] ?? []).map((kind) =>
+  const room = office ?? (fair.market ? marketRoomForRole(fair, role, work) : fair.gov ? govRoomForRole(role) : undefined) ?? (roomForWork[work] ?? []).map((kind) =>
     rooms.find((a) => (a.palace?.room ?? fair.palace?.room) === kind || a.stands?.tags.includes(kind))?.id).find(Boolean)
     ?? rooms.find((a) => staff && a.people?.includes(staff.id))?.id ?? rooms[0]?.id;
   return { role, work, sex: sex ?? (staff?.women === 1 ? "female" : staff?.women === 0 ? "male" : undefined), room, match };
@@ -135,7 +137,7 @@ const COURT_SHARE = 0.25;
 /** A start in the ruler's household for someone in a city who named no work: now and then, where and when a palace of some kind stood. */
 export function courtStart(q: string, year: number, seed: string, lon: number, lat: number) {
   if (random(seed, "court-start", q) >= COURT_SHARE) return undefined;
-  const fit = fairs.filter((f) => f.generated && !f.market && f.within && f.posts && year >= f.years[0] && year <= f.years[1] && lon >= f.within[0] && lat >= f.within[1] && lon <= f.within[2] && lat <= f.within[3]);
+  const fit = fairs.filter((f) => f.generated && !f.market && !f.gov && f.within && f.posts && year >= f.years[0] && year <= f.years[1] && lon >= f.within[0] && lat >= f.within[1] && lon <= f.within[2] && lat <= f.within[3]);
   if (!fit.length) return undefined;
   const venue = fit[Math.floor(random(seed, "court-venue", q) * fit.length)], total = venue.posts!.reduce((n, p) => n + p[3], 0);
   let at = random(seed, "court-post", q) * total;
@@ -150,15 +152,15 @@ export function fairAt(lon: number, lat: number, year: number) {
 
 /** A world's fair (not a palace) open at this place and year, if there is one. */
 export function worldsFairAt(lon: number, lat: number, year: number) {
-  return fairs.find((f) => !f.palace && !f.market && year >= f.years[0] && year <= f.years[1] && contains(f.where, lon, lat));
+  return fairs.find((f) => !f.palace && !f.market && !f.gov && year >= f.years[0] && year <= f.years[1] && contains(f.where, lon, lat));
 }
 
 /** A palace complex matching this place and year (named first, else a generated plan by region and seed). */
 export function palaceFor(lon: number, lat: number, year: number, seed: string) {
-  const named = fairs.find((f) => f.palace && !f.market && !f.generated && year >= f.years[0] && year <= f.years[1] && contains(f.where, lon, lat));
+  const named = fairs.find((f) => f.palace && !f.market && !f.gov && !f.generated && year >= f.years[0] && year <= f.years[1] && contains(f.where, lon, lat));
   if (named) return named;
   const fit = fairs.filter(
-    (f) => f.palace && !f.market && f.generated && year >= f.years[0] && year <= f.years[1] && (!f.within || contains(f.within, lon, lat)),
+    (f) => f.palace && !f.market && !f.gov && f.generated && year >= f.years[0] && year <= f.years[1] && (!f.within || contains(f.within, lon, lat)),
   );
   return fit.length ? fit[Math.floor(random(seed, "palace-door") * fit.length)] : undefined;
 }
@@ -168,5 +170,5 @@ const EDIBLE_MARKET_ITEMS = new Set([
   "arcade-tea", "chowk-chai", "portales-cacao", "african-cakes", "victorian-coffee",
   "market-pastry", "market-espresso",
 ]);
-export const fairItemDefs: Record<string, ItemDef> = Object.fromEntries(Object.entries({ ...fairItems, ...londonItems, ...versaillesItems, ...marketItems }).map(([id, [name, sprite, value, description]]) =>
+export const fairItemDefs: Record<string, ItemDef> = Object.fromEntries(Object.entries({ ...fairItems, ...londonItems, ...versaillesItems, ...marketItems, ...govItems }).map(([id, [name, sprite, value, description]]) =>
   [id, { id, name, sprite, value, description, ...(EDIBLE_MARKET_ITEMS.has(id) ? { edible: 2 } : {}) }]));

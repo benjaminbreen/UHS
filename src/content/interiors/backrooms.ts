@@ -426,6 +426,12 @@ export function pickHouseholdQuirk(
       furnish: ["cat", "rug"],
     },
     {
+      id: "house-dog",
+      clutter: ["shoes", "yarn", "bowl"],
+      furnish: ["rug"],
+      fixtures: [{ item: "quirk:dog", w: 1, d: 1 }],
+    },
+    {
       id: "botanical",
       clutter: ["potted-herb", "flowers", "bottles"],
       furnish: ["plant"],

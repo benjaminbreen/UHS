@@ -4,6 +4,12 @@ import type { InteriorProfile } from "./types";
 
 export type RoomChoice = {
   childResident?: boolean;
+  /** Living residents sleeping in this dwelling; drives multi-bedroom scaling. */
+  residents?: number;
+  /** Living children (<14) sleeping in this dwelling. */
+  children?: number;
+  /** Partnered couples sharing a double bed in this dwelling. */
+  couples?: number;
   seed: number;
   /** Index into the profile's rooms, if it has several. */
   room?: number;

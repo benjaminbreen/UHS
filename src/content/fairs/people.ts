@@ -1,6 +1,7 @@
 import type { SewerPerson } from "../sewers/types";
 import { chicagoPeople } from "./chicago-1893";
 import { marketPeople } from "../markets/people";
+import { govPeople } from "../government/people";
 
 const PARIS_1889 = { years: [1889, 1889] as [number, number] };
 const alone: readonly [number, number, number] = [0.7, 0.25, 0.05];
@@ -696,4 +697,5 @@ export const fairPeople: readonly SewerPerson[] = [
     "When it closes in October, they say we go home. I hope they mean it.",
   ], { women: 0.5, note: "People from French colonies were brought to live in the villages for the season as an exhibit; some fell ill or died in Paris.", basis: "documented" }),
   ...marketPeople,
+  ...govPeople,
 ];

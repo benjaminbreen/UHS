@@ -17,7 +17,7 @@ import { beeps, GameScreen } from "./DevicePanel";
 import { games, type Pad } from "./games";
 import { JP, USSR, inRegion } from "../../content/interiors/regions";
 import { Adding, Composing, Keypunch, Loom, Switchboard, Telegraph, Typewriter } from "./machines";
-import { ApothecaryMachine, AuctionMachine, BakeMachine, BeamPressMachine, ClockmakerMachine, CraftKilnMachine, DairyMachine, FoundryMachine, JoineryMachine, KilnMachine, LatheMachine, MillMachine, NurseryMachine, RefineryMachine, ScaleMachine, SluiceMachine, SpinMachine, TeahouseMachine, ThreshMachine, TurbineMachine, VatMachine } from "./factory-machines";
+import { ApothecaryMachine, AuctionMachine, BakeMachine, BeamPressMachine, ClockmakerMachine, CraftKilnMachine, DairyMachine, FoundryMachine, GovArchiveMachine, GovAssemblyMachine, JoineryMachine, KilnMachine, LatheMachine, MillMachine, NurseryMachine, RefineryMachine, ScaleMachine, SluiceMachine, SpinMachine, TeahouseMachine, ThreshMachine, TurbineMachine, VatMachine } from "./factory-machines";
 import "./devices.css";
 
 export type ComputerAudio = { sound(cue: Sound, key?: string): Promise<void> };
@@ -499,6 +499,7 @@ export function ComputerPanel({ runtime, model, audio, onClose }: { runtime: Run
           : model.shell === "nursery" ? <NurseryMachine {...shell} /> : model.shell === "sluice" ? <SluiceMachine {...shell} />
           : model.shell === "marketscale" ? <ScaleMachine {...shell} /> : model.shell === "marketauction" ? <AuctionMachine {...shell} />
           : model.shell === "markettea" ? <TeahouseMachine {...shell} />
+          : model.shell === "govarchive" ? <GovArchiveMachine {...shell} /> : model.shell === "govassembly" ? <GovAssemblyMachine {...shell} />
           : <TextShell {...shell} />}
         {feedback && (
           <div className="fm-feedback" data-ok={feedback.ok ? "yes" : "no"} role="status">

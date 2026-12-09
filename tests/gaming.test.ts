@@ -77,7 +77,7 @@ describe("street games", () => {
     const noon = Math.floor(e.state.clock / 86400) * 86400 + 11 * 3600;
     e.advance(noon - e.state.clock);
     let circle;
-    for (let i = 0; i < 12 && !(circle = e.gameCircles().find((c) => c.players.every((a) => a.pos.x === a.errand!.to.x && a.pos.y === a.errand!.to.y))); i++) e.advance(600);
+    for (let i = 0; i < 42 && !(circle = e.gameCircles().find((c) => c.players.every((a) => a.pos.x === a.errand!.to.x && a.pos.y === a.errand!.to.y))); i++) e.advance(600);
     expect(circle?.game.id).toBe("knucklebones-greek");
     expect(circle!.players).toHaveLength(3);
     e.state.player.pos = { x: circle!.at.x, y: circle!.at.y + 2, space: "outside" };

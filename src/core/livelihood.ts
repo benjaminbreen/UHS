@@ -104,13 +104,11 @@ export function householdActivity(
   const home = { ...h.home };
   if (hour < 7 || hour >= 18) {
     a.task = undefined;
-    a.activity = "Returning home";
-    if (distance(a.pos, home) < 2.2 && h.residence) {
-      a.pos = indoors(a, h.residence, Math.max(0, h.members.indexOf(a.id)));
-      a.activity = "Sleeping at home";
+    a.activity = "Sleeping at home";
+    if ((a.pos.space === h.residence || distance(a.pos, home) < 2.2) && h.residence) {
+      if (a.pos.space !== h.residence) a.pos = indoors(a, h.residence, Math.max(0, h.members.indexOf(a.id)));
       a.fatigue = Math.max(0, a.fatigue - 0.1);
-    } else if (a.pos.space !== "outside") a.activity = "Sleeping at home";
-    else move(home);
+    } else if (a.pos.space === "outside") move(home);
     return true;
   }
   if (a.pos.space !== "outside") {
