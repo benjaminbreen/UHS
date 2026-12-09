@@ -100,7 +100,7 @@ export class WorldCharacters {
   }
   /** `icon:<item id>` is drawn from the icon art the first time it is asked
    * for, then cached beside the prop art. */
-  private carried(prop: string | undefined): CarriedArt | undefined {
+  carried(prop: string | undefined): CarriedArt | undefined {
     if (!prop) return undefined;
     // `sprite@style` is the same art borne another way: on the head or back.
     const [key, style] = prop.split("@");

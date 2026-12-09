@@ -97,7 +97,7 @@ function hash(s: string) {
 
 /** Head spans per row, authored facing right. A long head or chin adds a
  * row below the eyes; the jaw turns toward the face in the side views. */
-export function headSpans(h: Head): [number, number][] {
+export function headSpans(h: Pick<Head, "a" | "view">): [number, number][] {
   const { a, view } = h;
   const wide = wideHead(a);
   const pinch = (spans: [number, number][], n: number) =>
@@ -745,19 +745,29 @@ const markPixels: Record<string, { at: [number, number][]; pair: boolean }> = {
 };
 
 /** Ink, paint or raised scar, only where the face shows. */
+export function scarPixels(a: CharacterAppearance, view: View, sx: number): [number, number][] {
+  const scar = a.injuryScar;
+  if (!scar || scar.kind === "none" || view === "back" || view === "bq") return [];
+  const points: Record<Exclude<typeof scar.kind, "none">, [number, number][]> = {
+    brow: [[4, 4], [4, 5]], cheek: [[2, 8], [3, 9], [4, 10]],
+    temple: [[1, 4], [1, 5]], lip: [[5, 10], [5, 11]], burn: [[2, 9], [3, 9], [2, 10], [3, 11]],
+  };
+  const result: [number, number][] = [];
+  for (const [px, py] of points[scar.kind]) {
+    const c = (view === "front" ? scar.side : scar.side * sx) < 0 ? px : 13 - px;
+    const col = view === "front" ? c : view === "q" ? Math.round(4 + (c / 13) * 9) : c > 7 ? -1 : Math.round(7 + c * 0.8);
+    if (col < 0) continue;
+    result.push([col, py]);
+  }
+  return result;
+}
+
 function injuryScar(h: Head, lo: number) {
   const { s, a, view } = h;
   const scar = a.injuryScar;
   if (!scar || scar.kind === "none") return;
   const { X, Y } = local(h);
-  const points: Record<Exclude<typeof scar.kind, "none">, [number, number][]> = {
-    brow: [[4, 4], [4, 5]], cheek: [[2, 8], [3, 9], [4, 10]],
-    temple: [[1, 4], [1, 5]], lip: [[5, 10], [5, 11]], burn: [[2, 9], [3, 9], [2, 10], [3, 11]],
-  };
-  for (const [px, py] of points[scar.kind]) {
-    const c = scar.side < 0 ? px : 13 - px;
-    const col = view === "front" ? c : view === "q" ? Math.round(4 + (c / 13) * 9) : c > 7 ? -1 : Math.round(7 + c * 0.8);
-    if (col < 0) continue;
+  for (const [col, py] of scarPixels(a, view, h.sx)) {
     const row = py >= 8 ? py + lo : py;
     const mat = s.at(X(col), Y(row))?.mat;
     if (mat === SKIN || (scar.kind === "lip" && mat === LIP)) s.px(X(col), Y(row), SKIN, 4);

@@ -1,16 +1,11 @@
 import type { CharacterAppearance } from "../../../core/character";
-import { brims, hides, type View } from "./head";
+import { clothColours, fabricLight, jacketSleeves } from "../cloth";
+import { brims, hides, headSpans, profileNose, scarPixels, type View } from "./head";
 import * as G from "./hybrid-parts";
 import { spriteLight } from "../v2/pixels";
 import { irisOf } from "../../portraits/sculpted";
 
-// The B and C character art under trial beside the doll (A). Hand-drawn
-// garment, shoe and head grids are placed on the doll's own rig and coloured
-// from the person's clothes. B keeps the doll's head; C draws its own where
-// one of its head styles fits. People and poses neither covers stay A.
-// Letters: skin 1 S z Z, hair h H j J, garment v c C D d, lower l L m n,
-// trim t T r, inner q Q p, headwear y Y w, apron a A B, belt k u U,
-// shoes f F g, eyes E P, mouth M b; '=' is a band in the trim pattern.
+// Hand-drawn garment and head grids share the doll's rig. B uses its original head.
 
 export type DollStyle = "a" | "b" | "c";
 const STYLE_KEY = "uhs.dollStyle";
@@ -33,8 +28,6 @@ export function setDollStyle(style: DollStyle, remember = false) {
     }
 }
 
-/** Poses this body cannot take: seated, kneeling, lying, riding, swimming, and the
- * work poses whose tools the doll draws round the hands. Everything else rides the rig. */
 type P3 = readonly number[];
 type Limb = { root: P3; mid: P3; end: P3 };
 export type HybridRig = {
@@ -42,6 +35,8 @@ export type HybridRig = {
   /** The rig's held expression: talking, an "o" of effort, gritted teeth, a squint. */
   face?: "o" | "squint" | "grit" | "talk" | "glee" | "wail" | "glare" | "agape" | "blush" | "glum";
   mood?: string;
+  headTurn: { view: View; sx: number }; sidelong: boolean; drift: number;
+  feet: Uint8ClampedArray[]; palmIndex: number; palm?: "pay" | "give" | "receive";
   arms: Limb[]; legs: Limb[]; shoulderY: number; hipY: number; groundY: number; cTop: number; cHip: number; hx: number;
   /** Sitting, kneeling or riding: the garment stops at the hip and the legs are drawn as cloth. */
   folded?: boolean;
@@ -53,7 +48,7 @@ export type HybridRig = {
   wide?: number;
 };
 type Fig = {
-  garment: string; sleeves: string; feet: string;
+  garment: string; sleeves: string;
   /** What shows on the leg below the hem: cloth, bare skin, shorts or breeches to the knee; `wide` legs are a pixel wider. */
   legs: "cloth" | "bare" | "shorts" | "breeches"; wide: boolean;
   /** How far down the leg the garment falls, 0 at the hip to 1 at the ground; none for the drawn length. */
@@ -77,13 +72,12 @@ const SCARVES = new Set(["hood", "veil", "headscarf", "kerchief", "wimple"]);
 export function hybridFigure(a: CharacterAppearance, ownHead: boolean): Fig | undefined {
   const w = a.wearing;
   const g = w.garment;
-  const garment = g === "coat" || g === "tunic" || g === "shirt" || g === "tee" || g === "suit" || g === "none" || g === "loincloth" ? "coat"
-    : g === "open-robe" || g === "robe" || g === "long-tunic" || g === "wrap" ? (w.front === "cross" ? "kimono" : "boubou")
+  const garment = g === "shirt" || g === "tee" || g === "wrap" ? g : g === "coat" || g === "tunic" || g === "suit" || g === "none" || g === "loincloth" ? "coat"
+    : g === "open-robe" || g === "robe" || g === "long-tunic" ? (w.front === "cross" ? "kimono" : "boubou")
     : g === "dress" || g === "gown" || g === "skirt" ? "gown"
     : g === "poncho" ? "quechquemitl"
     : undefined;
-  // A shroud wraps the whole body and a waistcoat is cut into the doll's coat.
-  if (!garment || w.shroud || on(w.waistcoat)) return;
+  if (!garment || w.shroud) return;
   const poncho = garment === "quechquemitl";
   const lg = w.leggings ?? "none";
   // A top with no skirts of its own stops at the hip, over legs or a wrapped cloth.
@@ -98,11 +92,12 @@ export function hybridFigure(a: CharacterAppearance, ownHead: boolean): Fig | un
   if (ownHead && !["head", "face", "blind", "leper"].includes(a.hurt ?? "")) {
     const hw = w.headwear ?? "none", hd = w.hairdress ?? "none";
     const dressed: Record<string, string> = { shimada: "shimada", chonmage: "chonmage", bun: "bun", queue: "braid", tied: "braid", powdered: "braid", shaven: "bald",
-      tonsure: "bald", tufts: "bald", bob: "bob", heian: "long", locs: "long", long: "long", crest: "braid", beehive: "bun", pouf: "curls", afro: "curls",
+      tonsure: "bald", tufts: "bald", bob: "bob", heian: "long", locs: "locs", long: "long", crest: "crest", beehive: "bun", pouf: "curls", afro: "curls",
       mohawk: "cropped", spikes: "cropped", quiff: "cropped" };
     const cut: Record<string, string> = { cropped: "cropped", curls: "curls", bob: "bob", long: "long", braid: "braid", topknot: "topknot", bald: "bald",
       original: a.physique?.sex === "female" ? "bun" : "cropped" };
-    const hairdo = dressed[hd] ?? cut[a.hair] ?? "cropped";
+    const styleCut = dressed[hd] ?? cut[a.hair] ?? "cropped";
+    const hairdo = styleCut === "curls" && a.face?.hairTexture === "coiled" ? "coils" : styleCut;
     // The doll's own hat goes over this head; hair shows unless the hat covers the whole head.
     const style = hw === "kerchief" ? [hairdo, hw] : SCARVES.has(hw) ? [hw] : hides.all.has(hw) ? [hairdo === "bald" ? "bald" : "cropped"] : hw === "band" && (a.hair === "long" || a.hair === "braid") ? ["long-band"] : [hairdo];
     const chins: Record<string, string> = { none: "", sideburns: "", stubble: "stubble", short: "beard", long: "beard", forked: "beard", moustache: "moustache", handlebar: "moustache", goatee: "goatee", chinstrap: "goatee" };
@@ -112,12 +107,11 @@ export function hybridFigure(a: CharacterAppearance, ownHead: boolean): Fig | un
   return {
     garment,
     cut: g === "none" ? "chest" : g === "loincloth" ? "loin" : undefined,
-    drop: top ? (lg === "sarong" ? ankle : g === "suit" ? 0.16 : 0.1) : hooped ? undefined : drops[g],
+    drop: top ? (lg === "sarong" ? ankle : g === "suit" ? 0.16 : g === "shirt" ? 0.02 : g === "tee" ? 0.25 : 0.1) : hooped ? undefined : drops[g],
     wrap: lg === "sarong" && (top || g === "wrap" || g === "tunic" || g === "coat"),
     wide: ["trousers", "jeans", "wide", "shorts", "breeches"].includes(lg) || g === "suit",
     sleeves: g === "none" || g === "loincloth" || w.sleeves === "none" ? "bare" : w.sleeves === "loose" ? "loose" : w.sleeves === "short" ? "short" : "fitted",
     legs: g === "suit" ? "cloth" : lg === "none" || lg === "fishnet" || g === "loincloth" ? "bare" : lg === "shorts" || lg === "breeches" ? lg : "cloth",
-    feet: w.footwear === "sandals" ? "sandals" : "shoes",
     skirt: poncho,
     armsUnder: poncho,
     tail: head?.includes("long-band") ?? false,
@@ -126,9 +120,9 @@ export function hybridFigure(a: CharacterAppearance, ownHead: boolean): Fig | un
     distaff: w.handwork === "distaff",
     peg: a.hurt === "peg",
     emptySleeve: a.hurt === "empty-sleeve",
-    bow: garment === "kimono" ? "obi" : apron && garment === "gown" ? "apron" : undefined,
+    bow: w.belt === "obi" ? "obi" : apron && garment === "gown" ? "apron" : undefined,
     apron,
-    belt: w.belt === "sash" ? w.trim : "#5a3a28",
+    belt: w.belt === "sash" || w.belt === "obi" || w.belt === "cord" ? w.trim : "#5a3a28",
     head,
     hat: !!head && !SCARVES.has(w.headwear ?? "none") && (on(w.headwear) || on(w.hairOrnament)),
   };
@@ -200,7 +194,9 @@ function palette(a: CharacterAppearance, f: Fig) {
   ramp(hair, "hHjJ", [0.19, 0.04, -0.06, -0.14], 0.5);
   // Black hair shines blue, as in ukiyo-e and most pixel art.
   if (black) Object.assign(p, { h: mixed(hairHex, "#8a94b8", 0.55), H: mixed(hairHex, "#4a5068", 0.4), j: mixed(hairHex, "#2a2c3c", 0.3) });
-  ramp(rgb(w.color), "vcCDd", [0.1, 0.03, -0.05, -0.14, -0.24], 0.45);
+  const cloth = clothColours(w), sheen = fabricLight[w.material ?? "cotton"];
+  ramp(rgb(cloth.top), "vcCDd", [0.04 + sheen * 0.65, 0.02, -0.05, -0.10 - sheen * 0.2, -0.21], 0.45);
+  ramp(rgb(cloth.vest), "VXNg", [0.10, 0.02, -0.09, -0.19]);
   // Denim from raw indigo to stonewash, and black, picked as the doll picks it.
   const outfit = [...(w.color + w.trim)].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 3);
   const lower = w.leggings === "jeans" ? ["#3f5f8f", "#2f4468", "#6f8fb4", "#3f5f8f", "#2c2e38"][(outfit + 4) % 5] : w.lowerColor || w.color;
@@ -210,12 +206,13 @@ function palette(a: CharacterAppearance, f: Fig) {
   ramp(rgb(w.headColor || w.color), "yYw9", [0.08, 0, -0.12, -0.24]);
   ramp(rgb(f.apron ?? "#e6dcc4"), "aAB", [0.05, -0.02, -0.14]);
   ramp(rgb(f.belt), "kuU", [0.08, 0, -0.1]);
-  ramp(rgb("#5a3c30"), "fFg", [0.08, 0, -0.12]);
+
   // Quilted armour is undyed cotton or linen; the rest is the metal or lacquer it was made of.
   ramp(rgb(w.armour === "quilted" ? "#d9cfb2" : w.armourColor ?? "#8e959c"), "5678", [0.14, 0.03, -0.1, -0.22], 0.3, 0.6);
   p.e = rgb(irisOf(a));
   // A light eye's pupil takes the iris colour too, or one pixel of it is lost beside the white.
   if (toHls(p.e)[1] > 0.3) p.P = mixedRgb(p.e, p.P, 0.45);
+  p.E = mixedRgb(skin, rgb("#fbf8ed"), 0.86);
   p.M = tone(mixed(a.skin, "#a04850", 0.35), -0.12, 0, 0.2);
   p.b = tone(rgb(a.skin), -0.3, 0.3);
   p.R = tone(mixed(a.skin, "#e8706a", a.ill === "fever" ? 0.5 : a.ill === "pox" ? 0.45 : 0.28), a.ill === "pox" ? -0.08 : 0, 0);
@@ -385,15 +382,18 @@ class Painter {
   }
 
   arm(layer: Img, a: Limb, far: boolean, backView: boolean, empty = false, grip = false) {
-    const sl = this.f.sleeves;
+    const w = this.a.wearing;
+    const jacket = jacketSleeves(w);
+    const sl = jacket ? "fitted" : this.f.sleeves;
     // The edge toward the body is in its shadow, the outer edge catches the light.
     const outer = a.root[0] >= this.rig.cTop ? 1 : -1;
+    const cloth = jacket ? far ? "Ngg" : outer > 0 ? "gNX" : "VXN" : far ? "Cdd" : outer > 0 ? "DCc" : "cCD";
     if (empty) {
       const { root } = a;
-      this.limb(layer, root, [root[0], root[1] + 7], far ? "Cdd" : "cCD");
+      this.limb(layer, root, [root[0], root[1] + 7], cloth);
       return;
     }
-    const cloth = far ? "Cdd" : outer > 0 ? "DCc" : "cCD", skin = far ? "zZZ" : outer > 0 ? "zS1" : "1Sz";
+    const skin = far ? "zZZ" : outer > 0 ? "zS1" : "1Sz";
     const { root, mid, end } = a;
     const cuff = [mid[0] + (end[0] - mid[0]) * 0.72, mid[1] + (end[1] - mid[1]) * 0.72];
     if (sl === "bare") {
@@ -410,9 +410,9 @@ class Painter {
     } else {
       this.limb(layer, root, mid, cloth);
       this.limb(layer, mid, cuff, cloth);
-      this.limb(layer, cuff, end, far ? "rrr" : "tTr");
+      this.limb(layer, cuff, end, jacket ? far ? "Ngg" : "XNg" : far ? "rrr" : "tTr");
       // A sleeve gathers at the elbow.
-      if (!far && Math.abs(end[0] - root[0]) < 2) layer.set(round(mid[0]) + outer * 2, round(mid[1]), this.pal.C);
+      if (!far && Math.abs(end[0] - root[0]) < 2) layer.set(round(mid[0]) + outer * 2, round(mid[1]), this.pal[jacket ? "N" : "C"]);
     }
     this.hand(layer, end, mid, far || backView, grip);
   }
@@ -477,6 +477,12 @@ class Painter {
   /** A fist round what it holds, an open hand raised, the edge of a hanging hand side on, or the hand at rest. */
   hand(layer: Img, end: P3, mid: P3, away: boolean, grip: boolean) {
     const v = this.rig.view, x = round(end[0]), y = round(end[1]);
+    const palm = this.rig.palm;
+    if (palm && !grip && end === this.rig.arms[this.rig.palmIndex].end) {
+      const right = this.rig.sx > 0;
+      this.stamp(layer, palm === "receive" ? ["S...", "1SS1", ".zz."] : [".1S.", "SSz.", ".z.."], x - (right ? 0 : 3), y - 1, !right);
+      return;
+    }
     const raised = end[1] < mid[1] - 1;
     if (grip) this.stamp(layer, away ? G.HAND_BACK : G.FIST, x - 1, y);
     else if (raised && !away) this.stamp(layer, G.HAND_OPEN, x - 1, y - 1);
@@ -528,7 +534,7 @@ class Painter {
 
     const folded = !!rig.folded;
     // The garment's rows, cut to its length: the hem band and the shadow under it move up with the cut.
-    const [g0, anc0] = fit(G.GARMENTS[f.garment][v]!, v, rig.wide ?? 0);
+    const [g0, anc0] = fit(G.GARMENTS[f.garment][v]!, v, (rig.wide ?? 0) + (f.garment === "boubou" && this.a.wearing.cut === "full" ? 1 : 0));
     let g = g0;
     const hipRow = round(rig.hipY) - collar;
     const rowAt = (drop: number) => hipRow + Math.max(1, round(drop * (rig.groundY - rig.hipY)));
@@ -559,11 +565,7 @@ class Painter {
         this.limb(im, long ? l.mid : l.root, l.mid, upper);
         this.limb(im, l.mid, [l.end[0], l.end[1] + 1], lower);
       }
-      const shoe = G.SHOES[f.feet][v];
-      if (shoe) {
-        const [g, ac] = shoe;
-        this.stamp(im, g, round(l.end[0]) - (mir ? g[0].length - 1 - ac : ac), round(l.end[1]) + 1, mir, far ? { f: "F", S: "z", 1: "z" } : undefined);
-      }
+      im.over(new Img(FW, FW, rig.feet[i]));
     };
     const farLeg = (n: number) => n === 0 && v !== "front" && v !== "back";
     legs.forEach((i, n) => (!folded || farLeg(n) || backView) && leg(i, farLeg(n)));
@@ -647,10 +649,20 @@ class Painter {
     const body = "vcCD", darker: Record<string, string> = { v: "c", c: "C", C: "D", D: "d" };
     const trim: Record<string, string> = { v: "t", c: "t", C: "T", D: "r", d: "r" };
     const square = v === "front" || v === "back";
+    const hemWidth = this.f.garment === "wrap" && w.hem === "slanted" ? Math.max(1, ...g.map(row => row.length - 1)) : 0;
+    const jacketBack = jacketSleeves(w) &&
+      (w.garment === "shirt" || w.garment === "tee" || w.garment === "none") && (v === "back" || v === "bq");
     return g.map((row, r) => [...row].map((ch, x) => {
       const dx = x - anc, last = g.length - 1;
       const cut = this.f.cut;
       if (cut === "loin" && r > hip + 1) return Math.abs(dx) > 1 || r > hip + 5 ? "." : LOWER[ch] ?? ch;
+      if (ch === ".") return ch;
+      if (jacketBack && r <= hip) return dx < 0 ? "X" : "N";
+      if (hemWidth) {
+        const hem = last - Math.floor(3 * x / hemWidth);
+        if (r > hem) return ".";
+        if (r === hem) return r > wrap ? "m" : "D";
+      }
       if (r > wrap) return LOWER[ch] ?? ch;
       if ((cut === "chest" || cut === "loin") && r <= hip + 1 && !"UuIik".includes(ch)) return BARE[ch] ?? ch;
       if (r <= plate && r >= 1 && ch in metal) {
@@ -662,6 +674,21 @@ class Painter {
         else if (dx === 0 && v !== "side" && v !== "back") k = 0;
         return "5678"[Math.min(3, k)];
       }
+      const belt = w.belt ?? "none";
+      if (this.f.garment === "kimono") {
+        if (r >= 7 && r <= 9 && "kuUr".includes(ch) && belt !== "obi") {
+          if (belt !== "none" && (r === 8 || (belt === "wide" && r === 9)))
+            return v === "front" && dx === 0 && belt === "leather" ? "i" : "u";
+          return dx < 0 ? "c" : "C";
+        }
+        if (!this.f.apron && "aAB".includes(ch))
+          ch = dx === Math.max(1, 4 - ((r - 9) >> 2)) && (v === "q" || v === "front") ? "D" : dx < 0 ? "c" : "C";
+      }
+      if (this.f.garment === "coat" && r >= 7 && r <= 11 && "tTr".includes(ch))
+        return belt === "none" ? "c" : belt === "leather" ? dx === 0 && v === "front" ? "i" : "u" : ch;
+      if (this.f.garment === "wrap" && r === hip && belt !== "none") return "u";
+      if (this.f.garment === "boubou" && r > 2 && "qQpT".includes(ch))
+        ch = w.front === "open" && (v === "front" || v === "q") ? ch === "q" ? "Q" : "D" : dx < 0 ? "c" : "C";
       if (ch === "=" && quality >= 2 && x % 3 === 1) return "~";
       if (!body.includes(ch)) return ch;
       if (motif === "plaid") return x % 4 === 0 && r % 4 === 2 ? "T" : x % 4 === 0 || r % 4 === 2 ? darker[ch] : ch;
@@ -671,6 +698,15 @@ class Painter {
       if (motif === "collar" && v === "front" && r <= 1 && Math.abs(dx) <= 2) return "q";
       if (motif === "band" && (r === last - 2 || r === last - 3)) return trim[ch];
       if (motif === "stitch" && r === last - 1 && x % 2 === 0) return "q";
+      if (r > hip && last - r > 1 && dx === -2 - Math.min(2, (r - hip) >> 2)) {
+        if (w.material === "silk" && r < hip + 7) return "v";
+        if ((w.material === "linen" || w.material === "ramie") && r < hip + 5) return "C";
+      }
+      if ((w.material === "wool" || w.material === "felt") && r > 3) {
+        const fold = 1 + Math.min(2, Math.max(0, r - hip) >> 2);
+        if (r > hip && r < last - 1 && (dx === fold || dx === fold + 1)) return dx === fold ? "C" : "D";
+        if (ch === "v") return "c";
+      }
       // Worn cloth: a patch in another stuff and a frayed hem.
       if (quality < 0 && r === 11 && (dx === -2 || dx === -3)) return "p";
       if (quality < 0 && r === last && x % 3 === 0) return ".";
@@ -770,7 +806,7 @@ class Painter {
 
   /** The C head at the doll's size, placed on the rig and outlined on its own. */
   head(rig: HybridRig, parts: string[], hat?: Img) {
-    const { view: v, sx } = rig;
+    const { view: v, sx } = rig.headTurn;
     const mir = sx < 0 && (v === "q" || v === "side" || v === "bq");
     const blank = () => [...Array(22)].map(() => Array<string>(20).fill("."));
     const face = blank(), hair = blank();
@@ -780,6 +816,30 @@ class Painter {
       }));
     put(face, G.FACE[v] ?? [], 4, 5);
     const f = this.a.face;
+    const visible = v !== "back" && v !== "bq";
+    if (visible) {
+      const jaw = headSpans({ a: this.a, view: v }).slice(-3);
+      const low = this.a.head === "long" || this.a.head === "oval" || f?.chin === "long" ? 1 : 0;
+      for (let i = 0; i < 3; i++) {
+        const row = face[15 + low + i], [left, right] = jaw[i];
+        const l = 4 + Math.round(left * 0.85), r = 4 + Math.round(right * 0.85);
+        for (let x = 0; x < 20; x++)
+          if (x < l || x > r) row[x] = ".";
+          else if (row[x] === "." || i === 2) row[x] = x === l || x === r || i === 2 ? "z" : "S";
+      }
+      if (v === "side") {
+        face[13][16] = ".";
+        for (const [x, y] of profileNose(this.a)) face[11 + y][x + 2] = y === 3 ? "z" : "S";
+      }
+      const light = v === "front" ? 8 : v === "q" ? 11 : 13;
+      for (const [x, y] of [[light - 1, 13], [light, 13], [light + 2, 12]]) if (face[y][x] === "S") face[y][x] = "1";
+      if (f?.detail === "lines" || f?.detail === "weathered") face[13][light - 2] = "z";
+      for (const [col, row] of scarPixels(this.a, v, sx)) {
+        const x = col + 4, y = row + 5;
+        if (face[y] && "1SzZM".includes(face[y][x])) face[y][x] = "R";
+      }
+    }
+    const lenses: number[] = [];
     if (f && v !== "back" && v !== "bq") {
       // Each eye is its pupil P on row 11 with the white beside it; the brow runs sit on row 10.
       const eyes = face[11].flatMap((ch, x) => (ch === "P" ? [[x, face[11][x - 1] === "E" ? x - 1 : x + 1]] : []));
@@ -790,7 +850,8 @@ class Painter {
       eyes.forEach(([p, w], i) => {
         // Spacing moves both eyes in front, only the far one on a turned head.
         const d = v === "front" ? (p < 10 ? sp : -sp) : v === "q" && i === 0 ? sp : 0;
-        const P = p + d, W = w + d;
+        const P = rig.sidelong && v === "front" && p > w ? w + d : p + d, W = P === w + d ? p + d : w + d;
+        lenses.push(Math.min(P, W) - 1);
         // A narrow eye or monolid is a dark lid line over the white and iris; otherwise the white
         // beside the pupil, the iris below it, a taller white for large eyes and one row for small.
         if (lidded) [face[11][P], face[11][W], face[12][P], face[12][W]] = ["P", "P", "e", "E"];
@@ -830,9 +891,20 @@ class Painter {
       face.forEach((row, y) => row.forEach((ch, x) => {
         if (ch === "S" && y > 6 && (x * 7 + y * 5) % 9 === 0) row[x] = "R";
       }));
+    const eyewear = this.a.wearing.eyewear;
+    if (visible && eyewear && eyewear !== "none") {
+      if (!lenses.length) lenses.push(...(v === "front" ? [5, 11] : v === "q" ? [8, 13] : [13]));
+      const dark = eyewear === "sunglasses";
+      for (const l of lenses) for (let y = 11; y <= 12; y++) for (let x = l; x <= l + 3; x++)
+        if (dark || x === l || x === l + 3) face[y][x] = dark && !(y === 11 && x === l + 1) ? "P" : "K";
+      if (lenses.length > 1) for (let x = lenses[0] + 4; x < lenses[1]; x++) face[11][x] = "K";
+      if (v === "side") for (let x = lenses[0] - 3; x < lenses[0]; x++) face[11][x] = "K";
+    }
     for (const part of parts) {
       const chin = part in G.CHINS;
-      const rows = (chin ? G.CHINS : G.HEADS)[part]?.[v];
+      let rows = (chin ? G.CHINS : G.HEADS)[part === "locs" ? "long" : part]?.[v];
+      if (part === "locs" && rows) rows = rows.map((row, y) => [...row].map((ch, x) =>
+        ch === "." || y < 7 ? ch : y >= 15 + x % 5 && x % 3 === 2 ? "." : x % 3 === 1 ? "j" : ch).join(""));
       // A kerchief binds the crown: no hair stands above or beside its cloth.
       if (part === "kerchief") rows?.forEach((row, y) => row.replace(/\./g, "").length > 7 && hair[y].fill("."));
       if (rows) put(chin ? face : hair, rows);
@@ -889,9 +961,9 @@ class Painter {
     this.stamp(himg0, hair.map((r) => r.join("")), 0, 0);
     let himg = himg0;
     // Loose ends below the jaw swing with the stride; anything above it stays put, or it opens a seam.
-    if (Math.abs(rig.sway) >= 0.7 && parts.some((p) => ["long-band", "long", "braid", "headscarf", "bob", "hood", "veil", "wimple"].includes(p))) {
+    if (Math.abs(rig.drift) >= 0.7 && parts.some((p) => ["long-band", "long", "locs", "crest", "braid", "headscarf", "bob", "hood", "veil", "wimple"].includes(p))) {
       himg = new Img(20, 22);
-      const dx = rig.sway > 0 ? -1 : 1;
+      const dx = Math.sign(rig.drift) * (mir ? -1 : 1);
       for (let y = 0; y < 22; y++)
         for (let x = 0; x < 20; x++) {
           const sxp = y >= 15 ? x - dx : x;

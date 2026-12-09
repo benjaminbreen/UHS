@@ -68,6 +68,7 @@ import {
   sleeveStyles,
   hemStyles,
   wearSlots,
+  beltStyles,
 } from "../core/character";
 import { materials } from "../content/characters/wardrobe/cloth";
 import { z } from "zod";
@@ -333,6 +334,7 @@ export const characterAppearanceSchema = z.object({
     cut: z.enum(["straight", "fitted", "full"]).optional(),
     front: z.enum(["closed", "open", "cross"]).optional(),
     garment: z.enum(garments),
+    belt: z.enum(beltStyles).optional(),
     color: pixelColor,
     lowerColor: pixelColor,
     headColor: pixelColor.optional(),
@@ -361,6 +363,7 @@ export const characterAppearanceSchema = z.object({
     hairOrnament: z.enum(hairOrnaments).optional(),
     hatTrim: z.enum(hatTrims).optional(),
     waistcoat: z.enum(waistcoats).optional(),
+    vestColor: pixelColor.optional(),
     shawl: z.enum(shawls).optional(),
     drape: z.enum(drapes).optional(),
     hairdress: z.enum(hairdresses).optional(),

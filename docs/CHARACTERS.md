@@ -122,16 +122,15 @@ There is one sprite renderer, `drawCharacterG`, the paper doll in `doll/`
 
 A second art style draws over it by default, switched in Settings → Developer →
 Character art (A the doll alone, B new bodies with the doll's heads, C new
-bodies and heads, the default). `doll/hybrid.ts` places hand-drawn garment, shoe and head grids
-(`doll/hybrid-parts.ts`) on the doll's own rig. Every garment maps to one of
-five drawn shapes (coat, kimono, boubou, gown, quechquemitl), bare chests and
-loincloths included; armour is worked into the torso rows. Each shape is cut
-to the garment's length (a tunic to the knee, a wrap or long tunic to the
-calf, a robe or dress to the ankle, a shirt, tee or suit at the hip), with the
-hem band moved up to the cut. Below it the legs show as skin, trousers, jeans
-in denim, shorts or breeches over stockings, and a sarong is the lower rows in
-the lower colour. Hoods, veils, headscarves, kerchiefs and wimples are C's own
-grids, one per kind: the hood has a point that folds down behind and a dagged
+bodies and heads, the default). `doll/hybrid.ts` places hand-drawn garments
+and heads from `doll/hybrid-parts.ts` on the doll's rig. Shirts and T-shirts
+have separate collars, shoulders and hems. An unsewn wrap crosses the
+shoulder and can hang on a slant. A full robe spreads at the shoulder and hem.
+The kosode kit supplies a wearable obi. A leather belt on another cross-front
+robe has a buckle and no rear bow. The cloth's fibre determines how its dye
+takes the light. Each ankle uses the doll's shared footwear drawing.
+Hoods, veils, headscarves, kerchiefs and wimples each have their own grid.
+The hood has a point that folds down behind and a dagged
 cowl on the shoulders, the veil hangs open under the chin and long down the
 back, the wimple adds linen round the face in the inner colour, the headscarf
 knots under the chin, and the kerchief binds the crown over the hair and ties
@@ -141,7 +140,7 @@ ornament is the doll's, drawn for a broad skull and set on the C head; a hat
 that sits on the crown rides two rows higher, clear of the brow, and is two
 columns wider so it spans the C head and its hair. Hair tucks
 under the hat's edge, and the hat shades the face and hair below it, two rows
-under a brim. Every hairdress is drawn as the nearest C hair. The eyes follow the stored face as the doll's do: iris colour
+under a brim. Crests, side plaits, coiled curls and locs have distinct shapes. The eyes follow the stored face as the doll's do: iris colour
 from `irisOf` (a light eye's pupil takes it too), one row for small eyes and a two-row white for large, a dark lid
 line over narrow eyes and monolids, spacing a pixel in or out, and straight,
 arched, heavy or joined brows. Sitting, kneeling
@@ -150,9 +149,11 @@ else comes from the doll's own painters in three layers around the body:
 behind it (a cloak's inside, scabbards, poles, shields, creels), between body
 and near arms (shawls, mantles, togas, a cloak from behind, tools at work, an
 infant) and on top (head loads, crutches, a wheelchair, dressings, jewellery).
-Only a shroud and a waistcoat fall back to the doll. Tests have no storage
-and draw the doll. The scene passes
-`appearance.ill` (pallor, a fever's flush, pox) for C to draw.
+A shroud uses the older full-body drawing. Jackets, cardigans and waistcoats
+have their own dye and fit under a cloak. Removing them leaves the shirt and
+glasses in place. The face uses the shared jaw and nose shapes. Scars,
+glasses, hair and hats follow its turn. The scene passes `appearance.ill`
+(pallor, a fever's flush, pox) for C to draw.
 - **Rig.** About a dozen joints in body space, turned to eight facings and
   projected onto the native grid, so nothing is resampled. The adult is 40px,
   and the head is over a third of that.
@@ -196,8 +197,13 @@ and draw the doll. The scene passes
   above the shoulder hides behind it side on. Poses that must read from the
   side throw the arms level, fore and aft. A raised near arm draws over the
   head and over a poncho.
-- **Idle.** NPCs pick idle gestures by temperament (`WorldScene.idleGesture`)
-  and breathe at idle (`WorldScene.poseFrame`). Elders stoop.
+- **Idle.** An attentive person leans forward. A relaxed person settles onto
+  one leg. A free hand smooths a worn apron when straightening. NPCs pick
+  idle gestures by temperament (`WorldScene.idleGesture`) and breathe at idle
+  (`WorldScene.poseFrame`). Elders stoop.
+- **Exchange.** The buyer holds out the coin, then it crosses to the seller's
+  open hand. A parcel goes back the same way. The hand positions account for
+  the person's height, a wheelchair, a crutch and carried items.
 - **Feelings.** The engine names how someone took something as a cue
   (`cueKinds` in `core/combat.ts`); `ACTS` in `render/cue-effects.ts` is the one
   table that says how each is acted: a pose, a mark over the head, a move, and
@@ -338,6 +344,8 @@ scope rules as name kits, with wide era floors so every date lands somewhere.
   attested dress. `/portrait-lab` is the bust's lab.
 - **Review sheets.** `npm run capture:characters -- <preset>`. A wrong name
   lists them all. Useful ones:
+  - `likeness` shows the same dressed residents from four angles, with jacket,
+    glasses, child, wheelchair and crutch comparisons.
   - `doll`, `wardrobe`, `street`, `soldiers`, `professions`
   - `world`: 96 ordinary people drawn the way random starts are, by the
     people alive in each year and place. Start here when asking what most

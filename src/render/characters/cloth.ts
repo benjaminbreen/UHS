@@ -1,6 +1,5 @@
 import type { CharacterAppearance } from "../../core/character";
-import type { Material } from "../../content/characters/wardrobe/cloth";
-import { mix } from "./pixels";
+import { dyes, layerDye, type Material } from "../../content/characters/wardrobe/cloth";
 import { luma } from "./v2/pixels";
 
 /** How each fibre takes dye, against cotton: silk glows, wool and felt drink
@@ -21,11 +20,32 @@ const fibre: Record<Material, number> = {
 };
 const CLOTH_HATS = new Set(["headscarf", "veil", "hood", "turban", "wrap", "band", "kerchief"]);
 
+/** How each fibre takes the light: silk and linen are crisp, wool and felt
+ * drink it. How it takes dye is in `clothColours`. */
+export const fabricLight: Record<Material, number> = {
+  hide: 0.06,
+  fur: 0.1,
+  barkcloth: 0.1,
+  felt: 0.04,
+  wool: 0.08,
+  linen: 0.2,
+  hemp: 0.1,
+  jute: 0.08,
+  cotton: 0.14,
+  ramie: 0.2,
+  silk: 0.28,
+  synthetic: 0.24,
+};
+
 function saturate(hex: string, k: number) {
   const v = parseInt(hex.slice(1), 16),
     rgb = [v >> 16, (v >> 8) & 255, v & 255],
     l = 0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2];
   return `#${rgb.map((c) => Math.round(Math.max(0, Math.min(255, l + (c - l) * k))).toString(16).padStart(2, "0")).join("")}`;
+}
+
+export function jacketSleeves(w: CharacterAppearance["wearing"]) {
+  return (w.waistcoat === "jacket" || w.waistcoat === "cardigan") && !w.shroud && w.garment !== "coat" && w.garment !== "poncho";
 }
 
 /** The colours a look is painted in, resolved once so the sprite and the
@@ -46,13 +66,7 @@ export function clothColours(w: CharacterAppearance["wearing"]) {
     inner: w.innerColor ?? w.trim,
     hat,
     cloak: w.cloakColor,
-    // Figured waistcoats in the silks of the day; plain ones a shade off the breeches.
-    vest: w.waistcoat === "figured" ? pick(["#8e2234", "#c09a3a", "#2c6448", "#e2d6bc", "#34407e"], 5)
-      // Knitting wool in the shades the mills sold it in.
-      // Denim, black leather, olive and navy nylon, a red or a tan windcheater.
-      : w.waistcoat === "jacket" ? pick(["#4a6a9a", "#2a2a30", "#5a6240", "#2c3a5c", "#a8322e", "#a8875a", "#7a7e86"], 9)
-      : w.waistcoat === "cardigan" ? pick(["#8a3a3a", "#3a4a6a", "#5a6a4a", "#c8b896", "#7a5a7a", "#4a4a52", "#b07a3a"], 7)
-      : mix(w.lowerColor, "#2a2228", 0.25),
+    vest: w.vestColor ?? dyes[layerDye(w)].hex,
     apron: pick(["#e8e1cf", "#d9cdb0", "#ece7da"], 0),
     shawl: pick(["#6a2e4a", "#2e4a5e", "#8a3a28", "#4a5a34", "#d8c8a8", "#3a3040"], 6),
     // A hat's trim: a dark ribbon band, a pale cockade, or a white, black or dyed feather.

@@ -400,6 +400,7 @@ const EQUIP_SLOTS = [
   { slot: "face", label: "Face" },
   { slot: "neckwear", label: "Neckwear" },
   { slot: "neck", label: "Neck" },
+  { slot: "layer", label: "Jacket or vest" },
   { slot: "over", label: "Over" },
   { slot: "eyes", label: "Eyes" },
   { slot: "body", label: "Torso" },

@@ -143,6 +143,8 @@ export class CueEffects {
     private scene: Phaser.Scene,
     private view: {
       entityAt: (id: string) => Sprite | undefined;
+      personAt: (at: { x: number; y: number }, except: string) => string | undefined;
+      handAt: (who: string, pose: "pay" | "give" | "receive", facing: number, frame: number) => { x: number; y: number } | undefined;
       /** The player's poses are the runtime's to play. */
       playerPose: (pose: CharacterPose) => void;
       /** The player's half of a collision, and its sound. */
@@ -319,8 +321,19 @@ export class CueEffects {
     };
     if (act.mark) p.mark = this.scene.add.graphics();
     this.playing.set(who, p);
-    if (p.pose && who === "player" && !this.feels(who)) this.view.playerPose(p.pose);
-    if (act.pass && toward) this.pass(toward.x * 16 + 8, toward.y * 16 + 16, image, act.pass, 180);
+    if (p.pose && who === "player" && !this.playsOnPlayer(who)) this.view.playerPose(p.pose);
+    if (act.pass && toward) {
+      const giver = this.view.personAt(toward, who);
+      const from = giver && this.view.entityAt(giver);
+      if (giver && from) {
+        const facing = facingFromStep(image.x - from.x, image.y - from.y, 1);
+        this.stop(giver);
+        this.playing.set(giver, { kind: "pay", pose: act.pass === "coin" ? "pay" : "give", facing,
+          from: now, until: p.until, ux: 0, uy: 0, dx: 0, dy: 0 });
+        p.facing = (facing + 4) % 8;
+      }
+      this.pass(giver, who, act.pass, act.ms, 0, { x: toward.x * 16 + 8, y: toward.y * 16 + 16 });
+    }
     if (act.sound && !beast(image)) void gameAudio()?.event(act.sound);
     if (kind === "struck" || kind === "block") this.view.hit(who, kind === "block");
     if (kind === "rattle") this.rattleSparks(image);
@@ -350,10 +363,10 @@ export class CueEffects {
     return this.view.greeting(who);
   }
 
-  /** Acting out a feeling, which the scene draws for the player as it does for anyone. */
-  feels(id: string) {
+  /** The scene times these poses for both participants. Walking can interrupt them. */
+  playsOnPlayer(id: string) {
     const kind = this.playing.get(id)?.kind;
-    return !!kind && (FELT.has(kind) || kind === "cry" || kind === "fury" || kind === "celebrate");
+    return !!kind && (FELT.has(kind) || kind === "cry" || kind === "fury" || kind === "celebrate" || kind === "pay" || !!ACTS[kind].pass);
   }
   /** The pose and facing a cue asks for. */
   poseFor(id: string) {
@@ -624,12 +637,17 @@ export class CueEffects {
     }
   }
 
-  /** A coin or a bundle crossing from one pair of hands to another, from a
-   * point at the giver's feet to the taker's sprite. */
-  pass(fromX: number, fromY: number, to: Sprite, what: "coin" | "goods", delay = 0) {
-    // Hands at waist height, held out a little toward each other.
-    const HANDS = 17;
-    const dx = Math.sign(to.x - fromX) * 4;
+  pass(giver: string | undefined, taker: string, what: "coin" | "goods", ms: number, elapsed: number, origin?: { x: number; y: number }) {
+    const from = giver && this.view.entityAt(giver), to = this.view.entityAt(taker);
+    const start = from || origin;
+    if (!start || !to) return;
+    const facing = facingFromStep(to.x - start.x, to.y - start.y, 1);
+    const give = what === "coin" ? "pay" : "give";
+    const hands = (id: string | undefined, pose: "give" | "pay" | "receive", dir: number) => [0, 1, 2, 3].map(f =>
+      id ? this.view.handAt(id, pose, dir, f) : { x: 0, y: -6 });
+    const a = hands(giver, give, facing), b = hands(taker, "receive", (facing + 4) % 8);
+    if (!a[0] || !b[0]) return;
+    const x0 = start.x, y0 = start.y, x1 = to.x, y1 = to.y;
     const g = this.scene.add.graphics().setVisible(false);
     if (what === "coin") {
       g.fillStyle(0x8a6418, 1).fillRect(-1, -1, 3, 3);
@@ -640,18 +658,18 @@ export class CueEffects {
       g.fillStyle(0xb08a58, 1).fillRect(-2, -2, 4, 3);
       g.fillStyle(0xd8b884, 1).fillRect(-1, -2, 2, 1);
     }
-    const s = { t: 0 };
+    const state = { t: Math.min(1, elapsed / ms) };
     this.scene.tweens.add({
-      targets: s,
-      t: 1,
-      delay,
-      duration: 420,
-      ease: "Sine.easeInOut",
-      onStart: () => g.setVisible(true),
+      targets: state, t: 1, duration: Math.max(1, ms - elapsed),
       onUpdate: () => {
-        const x0 = fromX + dx, y0 = fromY - HANDS, x1 = to.x - dx, y1 = to.y - HANDS;
-        const x = x0 + (x1 - x0) * s.t, y = y0 + (y1 - y0) * s.t - Math.sin(Math.PI * s.t) * 3;
-        g.setPosition(Math.round(x), Math.round(y)).setDepth(Math.max(y0, y1) + HANDS + 4600);
+        const t = state.t, f = Math.min(3, Math.floor(4 * t));
+        const withinReach = (!from || from.active) && to.active && Math.hypot(start.x - x0, start.y - y0, to.x - x1, to.y - y1) < 8;
+        g.setVisible(withinReach && t >= 0.25 && t < 0.82);
+        const u = Phaser.Math.Clamp((t - 0.53) / 0.18, 0, 1);
+        const h = a[f]!, k = b[f]!;
+        const ax = start.x + h.x, ay = start.y + h.y - 1;
+        g.setPosition(Math.round(ax + (to.x + k.x - ax) * u), Math.round(ay + (to.y + k.y - ay) * u - Math.sin(Math.PI * u) * 1.5))
+          .setDepth(Math.max(start.y, to.y) + 4600);
       },
       onComplete: () => g.destroy(),
     });

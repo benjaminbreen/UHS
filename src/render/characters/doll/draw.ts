@@ -7,7 +7,7 @@ import { flush, luma, mix, ramp, type Ramp } from "../v2/pixels";
 import { drawHead, hairBehind, headSpans, hides as hatHides, type Head, type View } from "./head";
 import { dollStyle, drawHybrid, hybridFigure, round as roundEven } from "./hybrid";
 import { irisOf } from "../../portraits/sculpted";
-import { clothColours } from "../cloth";
+import { clothColours, fabricLight, jacketSleeves } from "../cloth";
 import { apron, bag, bangles, creel, hoodDown, infant, neckwear, shawl, shoulderCloth, toga, type Figure } from "./extras";
 import type { Material } from "../../../content/characters/wardrobe/cloth";
 import {
@@ -387,15 +387,6 @@ const social: Partial<Record<CharacterPose, readonly Key[]>> = {
     { one: [0.4, -4.6, 3.8], off: [0, -3.4, 4], face: "talk" },
   ],
   "shake-head": [-1, 1, -1, 0].map((look): Key => ({ look, off: [0.8, -4, 3.6] })),
-  receive: [
-    { hands: [[-2.5, -4, 4.6]], mid: 1.2 },
-    { hands: [[-2.5, -3.6, 5.8]], mid: 1, lean: 0.8 },
-    { hands: [[-2.8, -4.4, 3.4]], mid: 0.8, nod: 1 },
-    { one: [-1.5, -5, 2.4], off: [-2.8, -5, 2] },
-  ],
-  pay: [0, 1, 2, 3].map((i): Key => ({
-    one: i & 1 ? [-2, -3.4, 5.6] : [-3.4, -3.6, 3.2], off: [-3, -4, 3], lean: i & 1 ? 0.6 : 0.2, nod: 1,
-  })),
 };
 /** Poses whose tool the painter draws itself, so a held icon is put away. */
 const tooled = new Set<CharacterPose>(["work-stir", "work-pound", "work-hammer", "work-saw", "work-sweep", "work-write", "work-pour", "work-crank", "work-scrape", "work-chisel", "work-throw", "play-strum", "play-drum", "play-flute", "pray", "cense"]);
@@ -670,7 +661,7 @@ function dims(a: CharacterAppearance): Dims {
   // Short, medium, tall and tallest; a toddler and a child each have one size.
   const step = Math.max(0, a.height + 1);
   const leg = (toddler ? 4 : child ? 5 : (female ? [6, 7, 8, 9] : [7, 8, 9, 9])[step]) + (child ? 1 : 3);
-  const torso = toddler ? 5 : child ? 7 : (female ? [9, 9, 10, 10] : [9, 10, 10, 11])[step];
+  const torso = toddler ? 5 : child ? 7 : (female ? [8, 9, 10, 11] : [9, 10, 11, 12])[step];
   const build = child ? 0 : [-0.5, 0, 0.5, 1, 1.5][a.build + 2] - (teen ? 0.5 : 0);
   const shape = a.bodyShape ?? "straight";
   const shoulderW = (toddler ? 4.5 : child ? 5 : female ? 6 : 7) + build + (shape === "tapered" ? 0.5 : 0);
@@ -906,8 +897,14 @@ function posed(d: Dims, a: CharacterAppearance, pose: CharacterPose, frame: numb
     }
     if (posture === "hands-together") hands[0] = hands[1] = [0, sh - d.upper - 2, 1.8];
     if (posture === "hand-on-hip") hands[near] = [ns * (d.waistW + 1.2), d.hip + 1.5, 0];
+    if (posture === "attentive") { lean += 0.9; hands[near] = [ns * (d.shoulderW - 1), sh - 6, 2.4]; }
+    if (posture === "relaxed") { tilt -= 1.2; feet[near].at[2] += 1.6; hands[near] = [ns * (d.shoulderW + 1), sh - 7.3, 0.5]; }
+    if (pose === "straighten" && a.wearing.apron && a.wearing.apron !== "none" && !prop) {
+      hands[near] = [ns * [3, 1.5, 3, 4][frame & 3], d.hip + [1, 3, 1, 0][frame & 3], [2, 3.8, 4.5, 2][frame & 3]];
+      nod = frame === 1 || frame === 2 ? 1 : 0;
+    }
     if (posture === "stooped") (lean = 1), (nod = 1);
-  } else if (pose === "talk" || pose === "give" || pose === "point" || pose === "beckon" || pose === "inspect-held") {
+  } else if (pose === "talk" || pose === "point" || pose === "beckon" || pose === "inspect-held") {
     const up = frame === 1 || frame === 2;
     if (pose === "talk") hands[near] = up ? [ns * (1.5 + d.shoulderW * 0.5), sh - 3, 2.5] : hands[near];
     // A talker moves the mouth on alternate frames and nods on the stress.
@@ -915,11 +912,11 @@ function posed(d: Dims, a: CharacterAppearance, pose: CharacterPose, frame: numb
       if (frame & 1) face = "talk";
       if (frame === 2) nod = 1;
     }
-    else if (pose === "point" || pose === "give") hands[near] = [ns * d.shoulderW * 0.6, sh - (up ? 1 : 2.5), up ? 6 : 4];
+    else if (pose === "point") hands[near] = [ns * d.shoulderW * 0.6, sh - (up ? 1 : 2.5), up ? 6 : 4];
     else if (pose === "beckon") hands[near] = [ns * d.shoulderW * 0.7, sh - (frame & 1 ? 1 : 2.5), 4];
     else hands[near] = [ns * 1.5, sh - 3, 3];
   } else if (pose === "wave") {
-    hands[near] = [ns * (d.shoulderW + (frame & 1 ? 2.2 : 0.8)), sh + 4.5, 0.5];
+    hands[near] = [ns * (d.shoulderW + (frame & 1 ? 2.2 : 0.8)), sh + 3.5, frame & 1 ? 4.5 : 2];
   } else if (pose === "nod") {
     nod = frame === 1 || frame === 2 ? 1 : 0;
   } else if (pose === "adjust-hat" || pose === "touch-face") {
@@ -1104,6 +1101,15 @@ function posed(d: Dims, a: CharacterAppearance, pose: CharacterPose, frame: numb
     const p = (frame / 8) * Math.PI * 2;
     for (const [i, side] of [[0, 1], [1, -1]] as const)
       hands[i] = walking ? [side * (d.shoulderW + 1.2), 2 - rise + Math.max(0, Math.sin(p)) * 2.5, 2.5 * Math.cos(p)] : [side * (d.shoulderW + 1), 2 - rise, 1];
+  }
+  if (pose === "give" || pose === "pay" || pose === "receive") {
+    const b = frame & 3, hand = exchangeHand(a, near, !!prop), side = hand === 0 ? 1 : -1;
+    if (prop?.kind !== "both") {
+      const taking = pose === "receive";
+      hands[hand] = [side * (d.shoulderW - 1.3), sh - (taking ? [5.8, 5, 4.8, 6.5] : [6, 4.2, 3.8, 6.6])[b], [1, 4.6, 7.9, 1.3][b]];
+      lean += [0, 0.12, 0.28, 0][b];
+      nod = taking && b === 0 || !taking && b === 3 ? 1 : 0;
+    }
   }
   const legs = feet.map(({ at, knee = 0.6 }, i) => {
     const side = i === 0 ? 1 : -1;
@@ -1754,12 +1760,18 @@ function project(t: Turn, p: J): J {
   return [CX + p[0] * t.cos + p[2] * t.sx * t.sin, GY - p[1] + p[2] * t.cos * TILT + Math.max(0, -p[0] * t.sx * t.sin) * 0.3, z];
 }
 
+function exchangeHand(a: CharacterAppearance, near: number, held: boolean) {
+  return a.hurt === "crutch" ? 0 : a.hurt === "sling" || a.hurt === "empty-sleeve" ? 1
+    : held || a.hurt === "blind" || a.hurt === "stick" ? 1 - near : near;
+}
+
 /** Reins and handles end at the same projected joints that paint the fingers. */
-export function crewHands(a: CharacterAppearance, pose: "guide-plough" | "drive-cart", facing: number, frame: number) {
+export function projectedHands(a: CharacterAppearance, pose: CharacterPose, facing: number, frame: number, prop?: CarriedArt) {
   const t = turnOf(facing);
-  return posed(dims(a), a, pose, frame, t.sx).arms.map(arm => {
+  const r = posed(dims(a), a, pose, frame, t.sx, prop);
+  return r.arms.map((arm, i) => {
     const [x, y] = project(t, arm.end);
-    return { x: Math.round(x - W / 2), y: Math.round(y - H) };
+    return { x: Math.round(x - W / 2), y: Math.round(y - H), exchange: prop?.kind !== "both" && i === exchangeHand(a, r.near, !!prop) };
   });
 }
 
@@ -1775,7 +1787,7 @@ type Kit = {
   feet: CharacterAppearance["wearing"]["footwear"];
   guards: boolean;
   fishnet: boolean;
-  belt: "none" | "cord" | "sash" | "leather" | "wide";
+  belt: NonNullable<CharacterAppearance["wearing"]["belt"]>;
   motif: string;
   band: boolean;
   material?: Material;
@@ -1790,6 +1802,7 @@ type Kit = {
   silhouette: NonNullable<CharacterAppearance["wearing"]["silhouette"]>;
   breeches: boolean;
   jeans: boolean;
+  trouserHem: boolean;
   shorts: boolean;
   /** A coat cut full: nipped at the waist, its skirts standing out to the knee. */
   skirted: boolean;
@@ -1831,7 +1844,7 @@ function kit(a: CharacterAppearance, d: Dims): Kit {
   if (silhouette === "empire") [hem, flare] = [1, 0.8];
   const outfit = [...(w.color + w.trim + g + w.belt)].reduce((n, c) => (Math.imul(n, 31) + c.charCodeAt(0)) >>> 0, 7);
   const named = w.motif ?? (g === "tee" ? "plain" : "auto");
-  const cardigan = (w.waistcoat === "cardigan" || w.waistcoat === "jacket") && !bare && g !== "poncho";
+  const cardigan = jacketSleeves(w);
   return {
     g,
     sleeves: cardigan ? "long" : sleeves,
@@ -1855,6 +1868,7 @@ function kit(a: CharacterAppearance, d: Dims): Kit {
     silhouette,
     breeches: leggings === "breeches",
     jeans: leggings === "jeans",
+    trouserHem: leggings === "trousers" || leggings === "jeans" || leggings === "wide",
     shorts: leggings === "shorts",
     skirted,
     cuffs: w.wrist === "cuffs",
@@ -1862,22 +1876,6 @@ function kit(a: CharacterAppearance, d: Dims): Kit {
   };
 }
 
-/** How each fibre takes the light: silk and linen are crisp, wool and felt
- * drink it. How it takes dye is in `clothColours`. */
-const fabricLight: Record<Material, number> = {
-  hide: 0.06,
-  fur: 0.1,
-  barkcloth: 0.1,
-  felt: 0.04,
-  wool: 0.08,
-  linen: 0.2,
-  hemp: 0.1,
-  jute: 0.08,
-  cotton: 0.14,
-  ramie: 0.2,
-  silk: 0.28,
-  synthetic: 0.24,
-};
 
 function palette(a: CharacterAppearance): Ramp[] {
   const w = a.wearing;
@@ -2061,6 +2059,14 @@ function drawUpright(
   // Lean carries the shoulders forward; tilt carries them over to one side.
   const centre = (y: number) => CX + leanAt(y) * t.sx * t.sin + ((r.tilt * (y - d.hip)) / Math.max(1, d.torso)) * t.cos;
 
+  const top = d.shoulder,
+    hip = d.hip;
+  const width = (y: number) => {
+    const f = y >= top - 1 ? d.shoulderW - (y >= top ? 1 : 0) : y >= hip + 2 ? lerp(d.waistW, d.shoulderW, (y - hip - 2) / Math.max(1, top - 1 - hip - 2)) : lerp(d.hipW, d.waistW, (y - hip) / 2);
+    const dz = y >= top - 1 ? d.chestD - (y >= top ? 0.8 : 0) : y >= hip + 3 ? d.chestD : d.bellyD;
+    return Math.hypot(f * t.cos, dz * t.sin);
+  };
+
   // ---- the head box, which other parts need for hair and hoods
   const headShift = t.view === "side" ? t.sx : t.view === "q" ? t.sx * 0.5 : 0;
   const hx = CX + headShift + r.lean * t.sx * t.sin * 1.9 + r.tilt * t.cos;
@@ -2133,13 +2139,16 @@ function drawUpright(
   const loose_ = prop && !held && !shoulderLoad && !kitAt && !work && !(pose === "spear-throw" && (frame & 3) >= 2);
 
   // The B and C art, drawn with the doll's kit around it.
+  const vest = a.wearing.waistcoat;
+  const vested = vest && vest !== "none" && !a.wearing.shroud && !(k.g === "coat" && a.wearing.front === "closed") && k.g !== "poncho";
   const trial = dollStyle !== "a" ? hybridFigure(a, dollStyle === "c") : undefined;
   if (trial) {
     const limb = (l: Limb) => ({ root: P(l.root), mid: P(l.mid), end: P(l.end) });
+    const colours = palette(a);
     const layer = (draw: (s: Sheet) => void) => {
       const sheet = new Sheet(), out = new Uint8ClampedArray(W * H * 4);
       draw(sheet);
-      sheet.resolve(palette(a), out);
+      sheet.resolve(colours, out);
       return out;
     };
     const ownHead = !trial.head;
@@ -2164,6 +2173,7 @@ function drawUpright(
     // Over the body and under the near arms: what hangs from the shoulders or is held low.
     const mid = layer((sheet) => {
       const fig = figOn(sheet);
+      if (vested) waistcoat(sheet, k, t, d, yOf, centre, width, vest);
       arms.forEach((h, i) => drawSidearm(sheet, t, w.sidearm!, h, i > 0, "front"));
       if (held && !behind(poleHand[2])) pole(sheet, held, poleHand, held === "walking-cane" ? 0 : drift(2.4), prev.rise - r.rise);
       if (work && !workBehind && !workOver) implement(sheet, ...work);
@@ -2217,7 +2227,7 @@ function drawUpright(
       const visor = w.headwear === "visor";
       sheet.keepAfter(drawHead({ ...headArgs, s: sheet,
         a: { ...a, head: "broad", face: a.face && { ...a.face, chin: "average" }, wearing: visor ? { ...a.wearing, headwear: "none" } : a.wearing },
-        view: t.view, sx: t.sx, x0: roundEven(hx) - 7, y0: top }));
+        view: ht.view, sx: ht.sx, x0: roundEven(hx) - 7, y0: top }));
       // The bubble clears the C head and its hair.
       if (visor) {
         const ring = new Mask(), cx = roundEven(hx) - 0.5, cy = top + 6;
@@ -2228,8 +2238,11 @@ function drawUpright(
       }
     }) : undefined;
     drawHybrid(ctx, a, trial, {
-      view: t.view, sx: t.sx, rise: r.rise, prevRise: prev.rise, headRise, nod: r.nod, near: r.near, sway: r.sway, blink: r.blink, face: r.face, mood: expression,
+      view: t.view, sx: t.sx, headTurn: ht, sidelong, drift: headArgs.drift, rise: r.rise, prevRise: prev.rise, headRise, nod: r.nod, near: r.near, sway: r.sway, blink: r.blink, face: r.face, mood: expression,
       arms: r.arms.map(limb), legs: r.legs.map(limb), shoulderY: yOf(d.shoulder), hipY: yOf(d.hip), groundY: yOf(0), cTop: centre(d.shoulder), cHip: centre(d.hip), hx, wide: d.wide, small: d.child,
+      feet: r.legs.map((leg, i) => layer((sheet) => drawFoot(sheet, t, leg, k, Number(i !== r.near), true))),
+      palmIndex: exchangeHand(a, r.near, !!prop),
+      palm: (pose === "pay" || pose === "give" || pose === "receive") && (frame === 1 || frame === 2) ? pose : undefined,
       folded: r.seated || pose === "kneel",
       grip: [0, 1].map((i) => !!(r.tool || work || (crutchAt && i === 1) || (prop && !bowDrawn && (i === r.near || prop.kind === "both")))),
     }, ownHead ? layer((sheet) => drawHead({ ...headArgs, s: sheet })) : undefined,
@@ -2268,13 +2281,6 @@ function drawUpright(
 
   // ---- the garment: torso and anything hanging below it, as one silhouette
   const body = new Mask();
-  const top = d.shoulder,
-    hip = d.hip;
-  const width = (y: number) => {
-    const f = y >= top - 1 ? d.shoulderW - (y >= top ? 1 : 0) : y >= hip + 2 ? lerp(d.waistW, d.shoulderW, (y - hip - 2) / Math.max(1, top - 1 - hip - 2)) : lerp(d.hipW, d.waistW, (y - hip) / 2);
-    const dz = y >= top - 1 ? d.chestD - (y >= top ? 0.8 : 0) : y >= hip + 3 ? d.chestD : d.bellyD;
-    return Math.hypot(f * t.cos, dz * t.sin);
-  };
   for (let y = hip; y <= top; y++) {
     const c = centre(y),
       w = width(y);
@@ -2368,8 +2374,6 @@ function drawUpright(
     });
   }
   belt(s, k, t, d, yOf, centre, width, drift);
-  const vest = a.wearing.waistcoat;
-  const vested = vest && vest !== "none" && !bare && !(k.g === "coat" && a.wearing.front === "closed") && k.g !== "poncho";
   if (vested) waistcoat(s, k, t, d, yOf, centre, width, vest);
   if (k.g === "loincloth" || (bare && k.legs === SKIN)) loincloth(s, k, t, d, yOf, centre);
   if (a.wearing.necklace) necklace(s, t, d, yOf, centre, a.wearing.neckStyle === "chain");
@@ -2691,11 +2695,10 @@ function waistcoat(s: Sheet, k: Kit, t: Turn, d: Dims, yOf: (y: number) => numbe
   });
   if (front && kind === "cardigan") {
     for (let y = d.hip; y <= vee; y += 2) s.px(rnd(fc(y) - 1.2 * t.cos), yOf(y), METAL, 3);
-  } else if (knit) {
-  } else if (front) {
+  } else if (front && !knit) {
     for (let y = d.hip; y <= vee; y += 2) s.px(rnd(fc(y)), yOf(y), METAL, 4);
     if (!coat) for (const side of [-1, 1]) for (const dx of [2, 3]) s.px(rnd(fc(d.hip + 1) + side * dx * t.cos), yOf(d.hip + 1), VEST, 1);
-  } else if (back) {
+  } else if (back && !knit) {
     const c = centre(d.hip + 1);
     for (const dx of [-2, -1, 1, 2]) s.px(rnd(c + dx), yOf(d.hip + 1), INNER, 1);
     s.px(rnd(c), yOf(d.hip + 1), METAL, 4);
@@ -2715,23 +2718,6 @@ function drawLeg(s: Sheet, t: Turn, leg: Limb, k: Kit, dark: number, peg = false
     return;
   }
   m.line(hx, hy, kx, ky, w).line(kx, ky, ax, ay, w);
-  const foot = new Mask();
-  // The ankle is two rows up; the shoe fills the two below it.
-  const fy = Math.round(ay) + 2;
-  const along = t.sx * t.sin;
-  // The shoe: three wide head-on, reaching forward as the body turns.
-  const fx0 = rnd(ax - 1 + Math.min(0, along * 1.5)),
-    fx1 = rnd(ax + 1 + Math.max(0, along * 1.5));
-  const geta = k.feet === "geta";
-  foot.span(fy - 1, fx0, fx1);
-  // Geta stand on two teeth; clogs rise high over the instep.
-  if (geta) foot.span(fy - 2, fx0, fx1).set(fx0, fy).set(fx1, fy);
-  else foot.span(fy, fx0, fx1);
-  if (k.feet === "clogs") foot.span(fy - 2, rnd(ax - 1), rnd(ax + 1));
-  const tip = along > 0.5 ? fx1 + 1 : along < -0.5 ? fx0 - 1 : undefined;
-  if (k.feet === "slippers" && tip !== undefined) foot.set(tip, fy - 1).set(tip, fy - 2);
-  if (Math.abs(along) > 0.5 && !geta) foot.clear(along > 0 ? fx0 : fx1, fy - 1);
-  m.minus(foot);
   const boots = k.feet === "boots";
   const shin = (y: number) => y >= Math.round(ay) - 2;
   const wrapped = k.wrapped;
@@ -2753,10 +2739,40 @@ function drawLeg(s: Sheet, t: Turn, leg: Limb, k: Kit, dark: number, peg = false
       : boots && y === Math.round(ay) - 2 && tone >= 2 ? 4
       : tone,
   });
+  drawFoot(s, t, leg, k, dark);
+}
+
+function drawFoot(s: Sheet, t: Turn, leg: Limb, k: Kit, dark: number, outlined = false) {
+  const [ax, ay] = project(t, leg.end);
+  const foot = new Mask();
+  // The ankle is two rows up; the shoe fills the two below it.
+  const fy = Math.round(ay) + 2;
+  const along = t.sx * t.sin;
+  // The shoe: three wide head-on, reaching forward as the body turns.
+  const fx0 = rnd(ax - 1 + Math.min(0, along * 1.5)),
+    fx1 = rnd(ax + 1 + Math.max(0, along * 1.5));
+  const geta = k.feet === "geta";
+  foot.span(fy - 1, fx0, fx1);
+  // Geta stand on two teeth; clogs rise high over the instep.
+  if (geta) foot.span(fy - 2, fx0, fx1).set(fx0, fy).set(fx1, fy);
+  else foot.span(fy, fx0, fx1);
+  if (k.feet === "sneakers" && Math.abs(along) > 0.5) {
+    const toe = along > 0 ? fx1 + 1 : fx0 - 1;
+    foot.set(toe, fy).set(toe, fy - 1);
+  }
+  if (k.feet === "clogs") foot.span(fy - 2, rnd(ax - 1), rnd(ax + 1));
+  const tip = along > 0.5 ? fx1 + 1 : along < -0.5 ? fx0 - 1 : undefined;
+  if (k.feet === "slippers" && tip !== undefined) foot.set(tip, fy - 1).set(tip, fy - 2);
+  if (Math.abs(along) > 0.5 && !geta) foot.clear(along > 0 ? fx0 : fx1, fy - 1);
   const shoe = k.feet === "none" || k.feet === "sandals" || k.feet === "geta" || k.feet === "paduka" ? SKIN : k.feet === "boots" ? BOOT
     : k.feet === "sneakers" ? TOP : k.feet === "clogs" ? WOOD : k.feet === "slippers" ? TRIM : LEATHER;
   const toe = along > 0.3 ? fx1 : along < -0.3 ? fx0 : rnd(ax + 0.5 * s.key);
+  if (k.feet === "boots" && outlined) {
+    const sy = Math.round(ay);
+    s.put(new Mask().rect(rnd(ax) - 1, sy - 2, rnd(ax) + 1, sy + 1), BOOT, { ring: "none", dark, top: true });
+  }
   s.put(foot, shoe, {
+    ring: outlined ? "none" : "line",
     shade: 0.4,
     dark,
     // A glint on the toe of anything but bare feet.
@@ -2773,6 +2789,12 @@ function drawLeg(s: Sheet, t: Turn, leg: Limb, k: Kit, dark: number, peg = false
       : k.breeches && shoe === LEATHER && y === fy - 1 && x === rnd(ax) ? METAL
       : shoe,
   });
+  if (k.trouserHem && k.feet !== "boots") {
+    const edge = rnd(ax) + (along > 0.5 ? -1 : along < -0.5 ? 1 : 0);
+    s.px(edge - 1, fy - 2, k.legs, dark ? 1 : 2);
+    s.px(edge, fy - 2, k.legs, dark ? 2 : 3);
+    s.px(edge + 1, fy - 2, k.legs, 2);
+  }
 }
 
 function drawArm(s: Sheet, t: Turn, arm: Limb, k: Kit, dark: number, upperOnly = false, flare = 0) {
@@ -2987,13 +3009,13 @@ function hemDetail(s: Sheet, a: CharacterAppearance, t: Turn, row: number, c: nu
 function belt(s: Sheet, k: Kit, t: Turn, d: Dims, yOf: (y: number) => number, centre: (y: number) => number, width: (y: number) => number, drift: (f: number) => number) {
   if (k.belt === "none" || k.g === "dress" || k.g === "robe" && k.belt === "leather") return;
   const m = new Mask();
-  const rows = k.belt === "wide" || k.belt === "sash" ? [d.hip + 1, d.hip + 2] : [d.hip + 1];
+  const rows = k.belt === "wide" || k.belt === "sash" || k.belt === "obi" ? [d.hip + 1, d.hip + 2] : [d.hip + 1];
   for (const y of rows) {
     const c = centre(y),
       w = width(y);
     m.span(yOf(y), rnd(c - w + 0.5), rnd(c + w - 0.5));
   }
-  const mat = k.belt === "cord" || k.belt === "sash" ? TRIM : LEATHER;
+  const mat = k.belt === "cord" || k.belt === "sash" || k.belt === "obi" ? TRIM : LEATHER;
   s.put(m, mat, { ring: "none", shade: 0.4, light: 0.2 });
   if (t.cos > 0.1 && (k.belt === "leather" || k.belt === "wide")) {
     const bx = rnd(centre(d.hip + 1) + t.sx * t.sin * (d.waistW - 1.5));

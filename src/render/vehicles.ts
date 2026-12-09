@@ -1,5 +1,5 @@
 import type Phaser from "phaser";
-import { crewHands } from "./characters/doll/draw";
+import { projectedHands } from "./characters/doll/draw";
 import type { Actor } from "../core/types";
 import art from "../content/graphics/conveyances.generated.json" with { type: "json" };
 import { vehicleAt, type Vehicle } from "../world/v3/conveyances";
@@ -141,7 +141,7 @@ export class VehicleLayer {
       if (driver?.appearance && seat && parts.animals[0]?.visible) {
         const role = ox ? "guide-plough" : "drive-cart";
         const index = crewFrame(role, at.along, at.moving);
-        const hands = crewHands(driver.appearance, role, pose.facing, index);
+        const hands = projectedHands(driver.appearance, role, pose.facing, index);
         const height = lift(seat.x, seat.y);
         tack.setDepth(Math.max(seat.depth + 0.04, pose.depth + 0.36));
         for (const [i, hand] of hands.entries()) {

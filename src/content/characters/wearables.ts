@@ -116,6 +116,7 @@ const beltLabel: Record<
   string
 > = {
   cord: "Cord belt",
+  obi: "Obi sash",
   sash: "Sash",
   leather: "Leather belt",
   wide: "Wide belt",
@@ -248,6 +249,7 @@ const about: Record<ItemId, string> = {
     "A small, stiff, brimless hat pinned to the back of the hair for town.",
   "headwear-top-hat":
     "A tall, flat-crowned silk hat, worn by gentlemen who wish to be seen as such.",
+  "belt-obi": "A broad sash wrapped around the waist and tied in a knot at the back.",
   "belt-cord":
     "A twisted cord tied round the waist to gather a garment and hang a pouch.",
   "belt-sash":
@@ -289,6 +291,12 @@ export const wearableItems: Record<ItemId, ItemDef> = Object.fromEntries(([
           ...(sleeves[garment] && { sleeves: sleeves[garment] }),
         },
       },
+    },
+  ]),
+  ...(["plain", "figured", "cardigan", "jacket"] as const).map((waistcoat) => [
+    `layer-${waistcoat}`, {
+      id: `layer-${waistcoat}`, name: { plain: "Waistcoat", figured: "Figured waistcoat", cardigan: "Cardigan", jacket: "Jacket" }[waistcoat],
+      sprite: "wool", value: 4, wear: { slot: "layer", look: { waistcoat } },
     },
   ]),
   ...leggings

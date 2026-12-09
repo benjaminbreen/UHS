@@ -200,6 +200,7 @@ import { PlayerFeel } from "./player-feel";
 import { sexOf } from "../core/brief";
 import { kinOf } from "../core/kin";
 import { plotRoleKnown } from "../core/plot";
+import { projectedHands } from "./characters/doll/draw";
 import { CueEffects } from "./cue-effects";
 import { TIERS, type CueKind } from "../core/combat";
 import {
@@ -686,6 +687,20 @@ export class WorldScene extends Phaser.Scene {
   private get cues() {
     return (this.cueFx ??= new CueEffects(this, {
       entityAt: (id) => this.entities.get(id),
+      personAt: (at, except) => {
+        const space = this.humanActors.get(except)?.pos.space;
+        for (const [id, a] of this.humanActors) {
+          if (id === except || a.pos.space !== space) continue;
+          const pos = this.ambient.get(id) ?? a.pos;
+          if (Math.round(pos.x) === at.x && Math.round(pos.y) === at.y) return id;
+        }
+      },
+      handAt: (id, pose, facing, frame) => {
+        const a = this.humanActors.get(id)?.appearance;
+        const prop = this.characters?.carried(this.entities.get(id)?.getData("heldSprite") ?? this.heldSprites.get(id));
+        const hurt = id === "player" ? this.runtime.engine.hurtLook() : this.bodyOf(id).hurt;
+        return a && projectedHands(hurt ? { ...a, hurt } : a, pose, facing, frame, prop).find(h => h.exchange);
+      },
       playerPose: (pose) => this.runtime.playPose(pose),
       hit: (who, blocked) => {
         this.combat().personHit(who, blocked);
@@ -9748,7 +9763,7 @@ export class WorldScene extends Phaser.Scene {
         else if (craft && craft !== "swimming") pose = boatPosture(boatType);
         // Someone reacting stops what they were doing to do it.
         // The player's own feelings play out the same way, under anything they are doing.
-        const cue = id !== "player" || (!active && !landed && !stunt && this.cues.feels(id)) ? this.cues.poseFor(id) : undefined;
+        const cue = id !== "player" || (!active && !landed && !stunt && this.cues.playsOnPlayer(id)) ? this.cues.poseFor(id) : undefined;
         const cued = cue && (!moving || cue.lying) ? cue : undefined;
         if (cued) pose = cued.pose;
         const asleep = use?.role === "bed" && this.pillows.has(id);
@@ -9889,13 +9904,12 @@ export class WorldScene extends Phaser.Scene {
                       ? Math.min(3, Math.floor(recoveryAge / 55))
                     : work && pose === work.pose
                       ? work.index
+                    : cued ? cued.index
                     : pair && pose === pair.pose
                       ? pair.index
                     : this.options.freeze
                       ? 0
-                      : cued
-                        ? cued.index
-                        : sickPose
+                      : sickPose
                           ? Math.min(3, Math.floor(((time - sickPose.from) / (sickPose.until - sickPose.from)) * 4))
                         : npcGesture
                           ? npcGesture.index
@@ -10939,14 +10953,14 @@ export class WorldScene extends Phaser.Scene {
     // A sale: the buyer points at what they want, the two argue the price,
     // the coin goes over and the goods come back.
     const step = turn % 8;
-    if (sells && (step === 4 || step === 5) && into < 40 && this.saleBeat.get(id) !== turn) {
+    if (sells && (step === 4 || step === 5) && into < beat * 0.82 && this.saleBeat.get(id) !== turn) {
       this.saleBeat.set(id, turn);
-      if (step === 4) this.cues.pass(im.x, im.y, me, "coin");
-      else this.cues.pass(me.x, me.y, im, "goods");
+      if (step === 4) this.cues.pass(other!, id, "coin", beat, into);
+      else this.cues.pass(id, other!, "goods", beat, into);
     }
     if (sells)
       return [loop("gesture"), loop("talk"), loop("gesture"), loop("talk"), once("receive"), once("give"), once("nod"), loop("listen")][step];
-    return [once("point"), loop("listen"), loop("shake-head"), loop("fold-arms"), loop("pay"), once("receive"), loop("talk"), once("nod")][step];
+    return [once("point"), loop("listen"), loop("shake-head"), loop("fold-arms"), once("pay"), once("receive"), loop("talk"), once("nod")][step];
   }
   /** The nearest other person stopped at an errand beside this one. A
    * stall keeper only looks for customers. */
@@ -11202,6 +11216,8 @@ export class WorldScene extends Phaser.Scene {
     const stats = temperament?.();
     if (held && !load) habits.push("inspect-held");
     if (hat && !held) habits.push("adjust-hat");
+    const apron = this.humanActors.get(id)?.appearance?.wearing.apron;
+    if (!held && apron && apron !== "none") habits.push("straighten");
     if (stats) {
       if (stats.neuroticism > 60 && !held) habits.push("touch-face", "touch-face");
       if (stats.conscientiousness > 60) habits.push("straighten", "straighten");

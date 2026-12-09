@@ -360,7 +360,7 @@ export const shields = ["none", "round", "tall"] as const;
 export const shieldMarks = ["none", "cowhide", "lambda", "cross", "chevron", "tiger", "bands", "rim"] as const;
 export const trimPatterns = ["none", "cross-stitch", "meander", "chevron", "diamond", "step", "dots", "strip", "cloud"] as const;
 export const neckStyles = ["beads", "chain"] as const;
-export const beltStyles = ["none", "cord", "sash", "leather", "wide"] as const;
+export const beltStyles = ["none", "cord", "sash", "leather", "wide", "obi"] as const;
 export const headShapes = [
   "original",
   "round",
@@ -522,6 +522,7 @@ export const sleeveStyles = ["short", "long", "loose", "none"] as const;
 /** Where a wearable item sits. Composed in this order, later slots on top. */
 export const wearSlots = [
   "body",
+  "layer",
   "over",
   "belt",
   "head",
@@ -952,6 +953,7 @@ export type CharacterAppearance = {
     hairOrnament?: (typeof hairOrnaments)[number];
     hatTrim?: (typeof hatTrims)[number];
     waistcoat?: (typeof waistcoats)[number];
+    vestColor?: string;
     shawl?: (typeof shawls)[number];
     drape?: (typeof drapes)[number];
     hairdress?: (typeof hairdresses)[number];

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { composeWearing, wornFromWearing } from "../src/core/wearing";
 import { wearableItems } from "../src/content/characters/wearables";
 import {
@@ -23,19 +23,75 @@ import { greetingFor } from "../src/content/characters/greetings";
 import { places } from "../src/content/geography/places";
 import { settingFor } from "../src/content/geography/resolve";
 import { smokingFrom, smokingHabit } from "../src/content/characters/smoking";
-import { drawCharacterG } from "../src/render/characters/doll/draw";
+import { dollStyle, setDollStyle } from "../src/render/characters/doll/hybrid";
+import { clothId, parseCloth } from "../src/content/characters/wardrobe/cloth";
+import { drawCharacterG, projectedHands } from "../src/render/characters/doll/draw";
 
-it("carries the same healed cheek scar into the world sprite", () => {
-  const a = generateAppearance("sprite-scar", 4, 36, { sex: "male" });
-  a.hair = "bald"; a.beard = "none"; a.wearing.headwear = "none";
-  a.adornment = { ears: "none", nose: "none", marks: "none" };
-  const render = (kind: "none" | "cheek") => {
+describe("default world sprites", () => {
+  const previous = dollStyle;
+  beforeAll(() => {
+    setDollStyle("c");
+    vi.stubGlobal("ImageData", class { constructor(public data: Uint8ClampedArray) {} });
+  });
+  afterAll(() => { setDollStyle(previous); vi.unstubAllGlobals(); });
+  function pixels(a: typeof originalAppearance, v = 4, pose: typeof poses[number] = "idle", f = 0) {
     const data = new Uint8ClampedArray(80 * 80 * 4);
-    const ctx = { clearRect: () => data.fill(0), getImageData: () => ({ data }), putImageData: () => {} } as unknown as CanvasRenderingContext2D;
-    drawCharacterG(ctx, { ...a, injuryScar: { kind, side: -1 } }, 2, "idle", 0);
-    return data;
-  };
-  expect(render("cheek")).not.toEqual(render("none"));
+    const ctx = { clearRect: () => data.fill(0), getImageData: () => ({ data }),
+      putImageData: (im: ImageData) => data.set(im.data) } as unknown as CanvasRenderingContext2D;
+    drawCharacterG(ctx, a, 2, pose, f, undefined, v);
+    return new Uint32Array(data.buffer);
+  }
+  it("carries the same healed cheek scar into the world sprite", () => {
+    const a = generateAppearance("sprite-scar", 4, 36, { sex: "male" });
+    a.hair = "bald"; a.beard = "none"; a.wearing.headwear = "none";
+    expect(pixels({ ...a, injuryScar: { kind: "cheek", side: -1 } })).not.toEqual(pixels({ ...a, injuryScar: { kind: "none", side: -1 } }));
+  });
+  it("removes a jacket while keeping the head, glasses and shoes", () => {
+    const w = { ...originalAppearance.wearing, garment: "shirt" as const, waistcoat: "jacket" as const,
+      eyewear: "sunglasses" as const, footwear: "sneakers" as const };
+    const worn = wornFromWearing(w);
+    const dressed = (items: typeof worn) => ({ ...originalAppearance, wearing: composeWearing(w, items, id => wearableItems[id]) });
+    const a = dressed(worn), b = dressed({ ...worn, layer: undefined });
+    expect(worn.layer).toBe("layer-jacket");
+    const noShirt = dressed({ ...worn, body: undefined });
+    expect(pixels(noShirt, 0)).not.toEqual(pixels(dressed({ ...worn, layer: undefined, body: undefined }), 0));
+    const cloth = { dye: "undyed", material: "linen", quality: 0 } as const;
+    const dyed = wornFromWearing(w, cloth);
+    const look = (body?: string) => composeWearing(w, { ...dyed, body }, id => wearableItems[parseCloth(id)?.base ?? id]);
+    expect(parseCloth(dyed.layer!)?.cloth.material).toBe("linen");
+    expect(look().vestColor).toBe(look(clothId("garment-shirt", { ...cloth, dye: "madder" })).vestColor);
+    expect(b.wearing).toMatchObject({ waistcoat: "none", footwear: "sneakers", eyewear: "sunglasses" });
+    for (let v = 0; v < 8; v++) {
+      const on = pixels(a, v), off = pixels(b, v);
+      expect(on.slice(0, 80 * 53)).toEqual(off.slice(0, 80 * 53));
+      expect(on.slice(80 * 57)).not.toEqual(off.slice(80 * 57));
+    }
+    expect(pixels(b)).not.toEqual(pixels(dressed({ ...worn, layer: undefined, eyes: undefined })));
+  });
+  it("shows a head shake and different faces in profile", () => {
+    const a = generateAppearance("likeness", 4, 30);
+    a.wearing.headwear = "none";
+    expect(pixels(a, 2, "shake-head", 0)).not.toEqual(pixels(a, 2, "shake-head", 1));
+    expect(pixels({ ...a, face: { ...a.face!, nose: "hooked" } }, 2)).not.toEqual(pixels({ ...a, face: { ...a.face!, nose: "snub" } }, 2));
+  });
+  it("draws each sole, fastening and fibre independently", () => {
+    const a = originalAppearance;
+    const wear = (w: Partial<typeof a.wearing>, v: number, pose: typeof poses[number] = "idle", f = 0) =>
+      pixels({ ...a, wearing: { ...a.wearing, ...w } }, v, pose, f);
+    expect(wear({ footwear: "none" }, 2)).not.toEqual(wear({ footwear: "boots" }, 2));
+    const shoe = wear({ garment: "shirt", footwear: "sneakers" }, 2, "run"), bare = wear({ garment: "shirt", footwear: "none" }, 2, "run");
+    expect(shoe.slice(60 * 80, 75 * 80).some((c, i) => c !== bare[60 * 80 + i] &&
+      [c & 255, (c >>> 8) & 255, (c >>> 16) & 255].every(x => x >= 120))).toBe(true);
+    expect(wear({ material: "wool" }, 3)).not.toEqual(wear({ material: "silk" }, 3));
+    const robe = { garment: "open-robe", front: "cross" } as const;
+    expect(wear({ ...robe, belt: "obi" }, 1)).not.toEqual(wear({ ...robe, belt: "leather" }, 1));
+  });
+  it("projects the receiving hand at the wearer's height and leaves the crutch hand alone", () => {
+    const hand = (a: typeof originalAppearance) => projectedHands(a, "receive", 2, 2).find(h => h.exchange)!;
+    expect(projectedHands(originalAppearance, "give", 2, 2, { kind: "both", sprite: "bundle" } as Parameters<typeof projectedHands>[4]).some(h => h.exchange)).toBe(false);
+    expect(hand({ ...originalAppearance, height: -2 }).y).toBeGreaterThan(hand(originalAppearance).y);
+    expect(projectedHands({ ...originalAppearance, hurt: "crutch" }, "pay", 2, 2)[0].exchange).toBe(true);
+  });
 });
 
 it("smokes only where and when tobacco had come, in the local manner", () => {
