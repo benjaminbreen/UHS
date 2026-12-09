@@ -399,7 +399,7 @@ import { ailing, healthPerson, residentLook, symptomsShown, type Symptoms } from
 import type { RestingExpression } from "../core/persona";
 import { smokingFrom, smokingHabit, type SmokeForm } from "../content/characters/smoking";
 import { Smokers } from "./smoking";
-import { RainCovers, coverFor, coverItem, shawlTint, type Cover } from "./rain-cover";
+import { coverFor, coverItem, dripFromCover, raiseRainCloth, type Cover } from "./rain-cover";
 /** People drawn at once. Beyond roughly this many the per-head frame cache,
  * not the simulation, is what costs the frame. */
 const CROWD_LIMIT = 24;
@@ -744,17 +744,16 @@ export class WorldScene extends Phaser.Scene {
     ));
   }
   private habits = new Map<string, SmokeForm | null>();
-  private rainFx?: RainCovers;
   private lightning?: Lightning;
   private injuryScene?: InjuryScene;
-  private covers = new Map<string, { cover?: Cover; tint: number; item?: string }>();
+  private covers = new Map<string, { cover?: Cover; item?: string }>();
   private coverOf(id: string, age: number) {
     let c = this.covers.get(id);
     if (!c) {
       const { state, world } = this.runtime.engine, seed = state.manifest.seed, pack = world.pack;
       const cover = coverFor(pack.setting, pack.year, random(seed, "rain-cover", id), age < 13);
       const culture = pack.setting?.culture;
-      c = { cover, tint: shawlTint(random(seed, "rain-tint", id)), item: cover && coverItem(cover, culture, pack.year) };
+      c = { cover, item: cover && coverItem(cover, culture, pack.year) };
       this.covers.set(id, c);
     }
     return c;
@@ -1194,7 +1193,6 @@ export class WorldScene extends Phaser.Scene {
       this.feelFx?.dispose();
       this.smokersFx?.dispose();
       this.habits.clear();
-      this.rainFx?.dispose();
       this.covers.clear();
       this.cueFx?.dispose();
       this.babyFx?.dispose();
@@ -7064,6 +7062,7 @@ export class WorldScene extends Phaser.Scene {
     ) => {
       keep.add(id);
       frame = reviewedPropFrame(frame, random(e.state.manifest.seed, "reviewed-prop", id));
+      const doll = actor && this.humanActors.has(id) && this.characters && perf.characterPoses;
       let im = this.entities.get(id);
       const on = this.perchCell(id) ?? pos;
       const footing = this.perchCell(id) ? undefined : this.wallFooting(id);
@@ -7100,7 +7099,7 @@ export class WorldScene extends Phaser.Scene {
       }
       if (!im) {
         im = this.add
-          .image(tx, ty, this.texture(frame), frame)
+          .image(tx, ty, doll ? "__DEFAULT" : this.texture(frame), doll ? undefined : frame)
           .setOrigin(0.5, 1);
         this.entities.set(id, im);
         if (id === "player" && !this.options.lab)
@@ -7120,10 +7119,13 @@ export class WorldScene extends Phaser.Scene {
       const texture = this.texture(frame);
       const rigid = this.layerOf(frame, "frame");
       const drawn = rigid ?? frame;
-      if (im.texture.key !== texture || animatedBase(im.frame.name) !== drawn)
-        im.setTexture(texture, drawn);
-      if (im.frame.customPivot) im.setOriginFromFrame();
-      else im.setOrigin(0.5, 1);
+      // The pose pass owns the human texture and its origin between simulation updates.
+      if (!doll) {
+        if (im.texture.key !== texture || animatedBase(im.frame.name) !== drawn)
+          im.setTexture(texture, drawn);
+        if (im.frame.customPivot) im.setOriginFromFrame();
+        else im.setOrigin(0.5, 1);
+      }
       if(id==="player" || this.crafts.has(id))this.craftOf(id).placeCrew(im);
       const fire = frame === "fire" || this.fireFrames.has(frame);
       if (this.fireFrames.has(frame)) this.lightFire(id, im, frame, tx, ty);
@@ -9652,8 +9654,9 @@ export class WorldScene extends Phaser.Scene {
         const y = aim ? Phaser.Math.Clamp((p.y - aim.y) * 8, -88, 88) : 0;
         this.cameras.main.setFollowOffset(x, y - arcLift - ((im.getData("cueLift") as number) ?? 0));
       }
-      const human = this.humanActors.get(id);
-      if (human && this.characters && perf.characterPoses) {
+      const person = this.humanActors.get(id);
+      if (person && this.characters && perf.characterPoses) {
+        let human = person;
         // The live camera scrolls by fractions of a pixel; a figure on a
         // half pixel shimmers against the ground, which sits on whole ones.
         im.setPosition(Math.round(im.x), Math.round(im.y));
@@ -9787,13 +9790,17 @@ export class WorldScene extends Phaser.Scene {
           free && !asleep && !work && !use && !/work|gather|sleep/i.test(human.activity) && this.cameras.main.worldView.contains(im.x, im.y),
           this.emberGlow, time);
         const raining = this.weather?.condition === "rain" && (this.weather.rain ?? 0) >= 0.15 && wetPos?.space === "outside";
-        const cover = raining && free && !asleep && !work && !use && this.cameras.main.worldView.contains(im.x, im.y)
+        const cover = raining && free && !asleep
           ? this.coverOf(id, human.age ?? 30) : undefined;
         const headLoad = /@head$/.test(human.heldItem ?? "");
         const hands = !heldSprite && loadWeight === 0;
-        const over = cover?.cover && !headLoad && (cover.cover === "cloth" || hands) ? cover.cover : undefined;
-        (this.rainFx ??= new RainCovers(this)).update(id, over, cover?.tint ?? 0, im, this.headTop(im), human.direction, time);
-        const rainProp = over && over !== "cloth" ? `icon:${cover!.item}` : undefined;
+        const canopy = cover?.cover && cover.cover !== "cloth" && !headLoad && hands && !work && !use &&
+          this.cameras.main.worldView.contains(im.x, im.y) ? cover.cover : undefined;
+        if (cover?.cover === "cloth" && !headLoad && human.appearance) {
+          const appearance = raiseRainCloth(human.appearance);
+          if (appearance !== human.appearance) human = { ...human, appearance };
+        }
+        const rainProp = canopy ? `icon:${cover!.item}` : undefined;
         const sick = (free ? this.showSymptoms(id, human.direction, im, moving, asleep, time) : undefined) ?? smoking ?? this.nursing(id, time);
         const sickPose = sick && !moving && !cued && !asleep && (pose === "idle" || pose === "breathe") ? sick : undefined;
         if (sickPose) pose = sickPose.pose;
@@ -10247,6 +10254,11 @@ export class WorldScene extends Phaser.Scene {
             im.setOrigin(0.5, 1);
           }
           if(id==="player" || this.crafts.has(id))this.craftOf(id).placeCrew(im);
+        }
+        if (canopy && prop === rainProp) {
+          const rider = this.mountedRiders.get(id);
+          const wearer = rider?.visible ? rider : im;
+          if (wearer.visible) dripFromCover(canopy, wearer, this.headTop(wearer), human.direction, time);
         }
         // Mounted hoofbeats, hoofprints, dust plumes & water spray!
         if (id === "player" && ridingMount && !ridingMount.cycle && mountSpecNow && moving && !arcLift) {
@@ -11254,10 +11266,12 @@ export class WorldScene extends Phaser.Scene {
   private crownOf(key: string) {
     let top = this.crowns.get(key);
     if (top === undefined) {
-      const src = this.textures.get(key).getSourceImage() as HTMLCanvasElement;
-      const data = src.getContext?.("2d")?.getImageData(0, 0, src.width, src.height).data;
+      const texture = this.textures.get(key);
+      const src = texture.getSourceImage() as HTMLCanvasElement | Uint8Array;
+      const width = texture.source[0].width;
+      const data = src instanceof Uint8Array ? src : src.getContext?.("2d")?.getImageData(0, 0, src.width, src.height).data;
       top = 0;
-      if (data) for (let i = 3; i < data.length; i += 4) if (data[i]) { top = Math.floor((i >> 2) / src.width); break; }
+      if (data) for (let i = 3; i < data.length; i += 4) if (data[i]) { top = Math.floor((i >> 2) / width); break; }
       this.crowns.set(key, top);
       if (this.crowns.size > 512) this.crowns.delete(this.crowns.keys().next().value!);
     }

@@ -130,6 +130,8 @@ The kosode kit supplies a wearable obi. A leather belt on another cross-front
 robe has a buckle and no rear bow. The cloth's fibre determines how its dye
 takes the light. Each ankle uses the doll's shared footwear drawing.
 Hoods, veils, headscarves, kerchiefs and wimples each have their own grid.
+In rain, someone with a lowered hood or a shawl can draw it over a bare head.
+Hats and scarves already being worn stay as they are.
 The hood has a point that folds down behind and a dagged
 cowl on the shoulders, the veil hangs open under the chin and long down the
 back, the wimple adds linen round the face in the inner colour, the headscarf

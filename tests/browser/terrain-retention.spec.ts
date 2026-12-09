@@ -119,6 +119,32 @@ test("character workers preserve the synchronous sprite pixels", async ({ page }
   expect(result).toEqual({ frames: 120, mismatch: null });
 });
 
+test("a world redraw keeps the player and NPC head positions between animation frames", async ({ page }) => {
+  await page.goto("/?start=A%20tailor%20in%20London%2C%201400&seed=sprite-audit");
+  await page.getByRole("button", { name: "Begin", exact: true }).click();
+  await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });
+  await page.getByRole("button", { name: /^(Begin your day|Continue)$/ }).click();
+  await page.waitForFunction(() => {
+    const scene = (window as any).uhsGame?.scene.getScene("world");
+    return scene?.entities.get("player")?.texture.key.startsWith("character-") &&
+      [...scene.humanActors.keys()].some(id => id !== "player" && scene.entities.get(id)?.texture.key.startsWith("character-"));
+  });
+  const result = await page.evaluate(() => {
+    const scene = (window as any).uhsGame.scene.getScene("world");
+    const people = [...scene.humanActors.keys()].map(id => scene.entities.get(id)).filter(im => im?.texture.key.startsWith("character-"));
+    const sample = () => people.map(im => [im.texture.key, im.displayOriginY, scene.headTop(im) - im.y]);
+    const before = sample();
+    scene.draw();
+    const after = sample();
+    const pixels = new Uint8Array(12 * 24 * 4);
+    pixels[(7 * 12 + 4) * 4 + 3] = 255;
+    scene.textures.addUint8Array("test-crown", pixels, 12, 24);
+    return { before, after, rawCrown: scene.crownOf("test-crown") };
+  });
+  expect(result.after).toEqual(result.before);
+  expect(result.rawCrown).toBe(7);
+});
+
 test("rasterised terrain survives a trip indoors", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "More starts", exact: true }).click();

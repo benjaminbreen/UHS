@@ -26,6 +26,7 @@ import { smokingFrom, smokingHabit } from "../src/content/characters/smoking";
 import { dollStyle, setDollStyle } from "../src/render/characters/doll/hybrid";
 import { clothId, parseCloth } from "../src/content/characters/wardrobe/cloth";
 import { drawCharacterG, projectedHands } from "../src/render/characters/doll/draw";
+import { raiseRainCloth } from "../src/render/rain-cover";
 
 describe("default world sprites", () => {
   const previous = dollStyle;
@@ -41,6 +42,22 @@ describe("default world sprites", () => {
     drawCharacterG(ctx, a, 2, pose, f, undefined, v, mood, 0, 0, gaze);
     return new Uint32Array(data.buffer);
   }
+  it("keeps hats and bare heads clear in rain and raises cloth only when worn", () => {
+    for (const headwear of ["headscarf", "hood", "cap"] as const) {
+      const a = { ...originalAppearance, wearing: { ...originalAppearance.wearing, headwear, hood: "down" as const } };
+      expect(raiseRainCloth(a)).toBe(a);
+    }
+    expect(raiseRainCloth(originalAppearance)).toBe(originalAppearance);
+    for (const [garment, headwear] of [[{ hood: "down" }, "hood"], [{ shawl: "fringed" }, "headscarf"]] as const) {
+      const a = { ...originalAppearance, wearing: { ...originalAppearance.wearing, ...garment } };
+      const wet = raiseRainCloth(a);
+      expect(wet.wearing.headwear).toBe(headwear);
+      expect(wet.wearing.hood).toBe("none");
+      expect(wet).toBe(raiseRainCloth(a));
+      expect(a.wearing.headwear).toBe("none");
+      expect(pixels(wet, 3)).not.toEqual(pixels(a, 3));
+    }
+  });
   it("carries the same healed cheek scar into the world sprite", () => {
     const a = generateAppearance("sprite-scar", 4, 36, { sex: "male" });
     a.hair = "bald"; a.beard = "none"; a.wearing.headwear = "none";
