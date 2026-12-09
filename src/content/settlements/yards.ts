@@ -570,6 +570,8 @@ const croft: YardKit = {
   id: "croft",
   boundary: "era",
   ground: "beaten",
+  walk: ["beaten", "stepping"],
+  apron: 1,
   bed: "earth",
   front: [1, 2],
   styles: { wrap: 0.15, side: 0.4, open: 0.45 },
@@ -578,6 +580,13 @@ const croft: YardKit = {
   props: [
     byre("stone"),
     ...stores,
+    {
+      prop: "jar",
+      family: "storage-jar",
+      name: "Storage jar",
+      where: "door",
+      chance: 0.55,
+    },
     {
       prop: "trough",
       family: "trough",
