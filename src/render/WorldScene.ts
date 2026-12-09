@@ -10044,6 +10044,7 @@ export class WorldScene extends Phaser.Scene {
           turnMotion || passBy * 3,
           condition,
           asleep || body ? undefined : this.feeling(id, human),
+          pair?.im && !asleep && !body && !hurting ? Math.sign(pair.im.x - im.x) : undefined,
         );
         // What is drawn, for playtests and browser specs to read.
         im.setData("pose", `${body ? "hurt" : (hurting?.pose ?? pose)}:${asleep ? 3 : body ? 1 : (hurting?.frame ?? index)}`);

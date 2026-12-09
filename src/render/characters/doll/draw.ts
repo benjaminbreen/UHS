@@ -1991,10 +1991,10 @@ export function drawCharacterG(
   expression: RestingExpression = "neutral",
   turn = 0,
   condition = 0,
-  sidelong = false,
+  gaze = 0,
 ) {
   const lie = LIE[pose]?.[frame] ?? 0;
-  if (!lie) return drawUpright(ctx, a, direction, pose, frame, prop, facing, expression, turn, condition, sidelong);
+  if (!lie) return drawUpright(ctx, a, direction, pose, frame, prop, facing, expression, turn, condition, gaze);
   // The figure is drawn standing and laid over a quarter turn. Facing east or west it falls along its facing, head
   // first when prone; facing north or south it lies across the view, back up when prone and face up when supine.
   const side = direction === 1 || direction === 3, way = direction === 3 ? -1 : 1;
@@ -2031,7 +2031,7 @@ function drawUpright(
   expression: RestingExpression = "neutral",
   turn = 0,
   condition = 0,
-  sidelong = false,
+  gaze = 0,
 ) {
   ctx.clearRect(0, 0, W, H);
   const face8 = facing ?? [0, 2, 4, 6][direction & 3];
@@ -2088,7 +2088,7 @@ function drawUpright(
     lag: prev.rise - r.rise + r.lift,
     drift: 0,
     face: plainFace(r.face),
-    sidelong,
+    gaze,
   };
   // The head sinks with the body and rises a frame late, so a step lands.
   const headRise = Math.min(r.rise, prev.rise);
@@ -2238,7 +2238,7 @@ function drawUpright(
       }
     }) : undefined;
     drawHybrid(ctx, a, trial, {
-      view: t.view, sx: t.sx, headTurn: ht, sidelong, drift: headArgs.drift, rise: r.rise, prevRise: prev.rise, headRise, nod: r.nod, near: r.near, sway: r.sway, blink: r.blink, face: r.face, mood: expression,
+      view: t.view, sx: t.sx, headTurn: ht, gaze, drift: headArgs.drift, rise: r.rise, prevRise: prev.rise, headRise, nod: r.nod, near: r.near, sway: r.sway, blink: r.blink, face: r.face, mood: expression,
       arms: r.arms.map(limb), legs: r.legs.map(limb), shoulderY: yOf(d.shoulder), hipY: yOf(d.hip), groundY: yOf(0), cTop: centre(d.shoulder), cHip: centre(d.hip), hx, wide: d.wide, small: d.child,
       feet: r.legs.map((leg, i) => layer((sheet) => drawFoot(sheet, t, leg, k, Number(i !== r.near), true))),
       palmIndex: exchangeHand(a, r.near, !!prop),

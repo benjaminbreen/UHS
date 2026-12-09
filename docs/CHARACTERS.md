@@ -143,7 +143,10 @@ under the hat's edge, and the hat shades the face and hair below it, two rows
 under a brim. Crests, side plaits, coiled curls and locs have distinct shapes. The eyes follow the stored face as the doll's do: iris colour
 from `irisOf` (a light eye's pupil takes it too), one row for small eyes and a two-row white for large, a dark lid
 line over narrow eyes and monolids, spacing a pixel in or out, and straight,
-arched, heavy or joined brows. Sitting, kneeling
+arched, heavy or joined brows. An exposed hairline can be low, high or peaked.
+Sideburns follow the temples, a chinstrap runs under the jaw and a handlebar
+moustache turns up at the ends. Long and forked beards extend below the chin.
+Sitting, kneeling
 and riding cut the garment at the hip and draw the legs as cloth. Everything
 else comes from the doll's own painters in three layers around the body:
 behind it (a cloak's inside, scabbards, poles, shields, creels), between body
@@ -242,8 +245,14 @@ Resting expressions come from stats through `restingExpressionOf`
 (`src/core/persona.ts`); hurt and startle override them. `soft` is a half
 smile, one corner of the mouth lifted. Most people look straight out, the
 whites of the eyes outboard; the most anxious quarter (`sidelongOf`) look
-aside when facing the viewer, both whites on the lit side. On a turned head
-both whites sit ahead of the pupil.
+aside when facing the viewer. In a conversation or exchange, both people
+look toward their partner. Their brows and glasses stay in place as their
+pupils shift.
+
+The default sprite uses the person's mouth shape at rest and in speech.
+A half-smile lifts one corner, a smile lifts both, and worry raises the
+inner brows. A blink closes each eye to one line. Children's cheeks keep a
+little colour, and freckles and weathering follow the cheek as the head turns.
 
 Over the resting face the scene passes a passing one (`WorldScene.feeling`):
 the mood of the line just spoken in conversation, a smile or a hard look for

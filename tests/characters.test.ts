@@ -34,11 +34,11 @@ describe("default world sprites", () => {
     vi.stubGlobal("ImageData", class { constructor(public data: Uint8ClampedArray) {} });
   });
   afterAll(() => { setDollStyle(previous); vi.unstubAllGlobals(); });
-  function pixels(a: typeof originalAppearance, v = 4, pose: typeof poses[number] = "idle", f = 0) {
+  function pixels(a: typeof originalAppearance, v = 4, pose: typeof poses[number] = "idle", f = 0, mood: Parameters<typeof drawCharacterG>[7] = "neutral", gaze = 0) {
     const data = new Uint8ClampedArray(80 * 80 * 4);
     const ctx = { clearRect: () => data.fill(0), getImageData: () => ({ data }),
       putImageData: (im: ImageData) => data.set(im.data) } as unknown as CanvasRenderingContext2D;
-    drawCharacterG(ctx, a, 2, pose, f, undefined, v);
+    drawCharacterG(ctx, a, 2, pose, f, undefined, v, mood, 0, 0, gaze);
     return new Uint32Array(data.buffer);
   }
   it("carries the same healed cheek scar into the world sprite", () => {
@@ -73,6 +73,50 @@ describe("default world sprites", () => {
     a.wearing.headwear = "none";
     expect(pixels(a, 2, "shake-head", 0)).not.toEqual(pixels(a, 2, "shake-head", 1));
     expect(pixels({ ...a, face: { ...a.face!, nose: "hooked" } }, 2)).not.toEqual(pixels({ ...a, face: { ...a.face!, nose: "snub" } }, 2));
+  });
+  it("keeps the three-quarter nose and lets a short profile project beyond the bridge", () => {
+    const a = { ...originalAppearance, face: generateFace("nose"), eyeColor: "#493527" };
+    const short = { ...a, face: { ...a.face, nose: "short" as const } }, straight = { ...a, face: { ...a.face, nose: "straight" as const } };
+    expect(pixels(short, 3)).toEqual(pixels(straight, 3));
+    for (const side of [2, 6]) {
+      const old = pixels(straight, side), drawn = pixels(short, side);
+      expect(drawn.some((p, i) => p && !old[i] && (side === 2 ? i % 80 > 40 : i % 80 < 40))).toBe(true);
+    }
+  });
+  it("shows all four resting mouths and separates a half-smile from a worried expression", () => {
+    const a = { ...originalAppearance, face: generateFace("mouth"), eyeColor: "#493527" };
+    for (const v of [3, 4]) {
+      const mouths = (["narrow", "soft", "wide", "full"] as const).map(mouth => pixels({ ...a, face: { ...a.face, mouth } }, v));
+      expect(new Set(mouths.map(buf => Buffer.from(buf.buffer).toString("base64"))).size).toBe(4);
+      const moods = (["neutral", "concerned", "soft", "smile", "serious"] as const).map(mood => pixels(a, v, "idle", 0, mood));
+      expect(new Set(moods.map(buf => Buffer.from(buf.buffer).toString("base64"))).size).toBe(5);
+      expect(pixels(a, v, "hurt", 0, "smile")).toEqual(pixels(a, v, "hurt", 0, "concerned"));
+    }
+  });
+  it("moves the two pupils toward the same side of the screen, including on a mirrored head", () => {
+    const a = { ...originalAppearance, face: { ...generateFace("gaze"), eyeSize: "medium" as const, eyeShape: "round" as const, eyelid: "crease" as const }, eyeColor: "#204c56" };
+    for (const view of [3, 4, 5]) {
+      const left = pixels(a, view, "idle", 0, "neutral", -1), right = pixels(a, view, "idle", 0, "neutral", 1);
+      const irises = (frame: Uint32Array) => [...frame.keys()].filter(i => (frame[i] & 0xffffff) === 0x564c20);
+      const start = irises(left);
+      expect(start).toHaveLength(2);
+      expect(irises(right)).toEqual(start.map(i => i + 1));
+    }
+  });
+  it("gives each beard its own drawing and removes all of them for a clean shave", () => {
+    const a = { ...originalAppearance, hair: "bald" as const };
+    const styles = ["none", "sideburns", "chinstrap", "goatee", "moustache", "handlebar", "short", "long", "forked", "stubble"] as const;
+    for (const v of [2, 3, 4]) {
+      const faces = styles.map(beard => Buffer.from(pixels({ ...a, beard }, v).buffer).toString("base64"));
+      expect(new Set(faces).size).toBe(styles.length);
+      expect(pixels({ ...a, beard: "forked", wearing: { ...a.wearing, shave: "clean" } }, v)).toEqual(pixels(a, v));
+    }
+  });
+  it("fits the hairline to the forehead and leaves the view from behind alone", () => {
+    const a = { ...originalAppearance, hair: "cropped" as const, face: generateFace("hairline"), eyeColor: "#493527" };
+    const hair = (hairline: typeof a.face.hairline, v: number) => pixels({ ...a, face: { ...a.face, hairline } }, v);
+    expect(hair("widows-peak", 4)).not.toEqual(hair("high", 4));
+    expect(hair("high", 0)).toEqual(hair("low", 0));
   });
   it("draws each sole, fastening and fibre independently", () => {
     const a = originalAppearance;

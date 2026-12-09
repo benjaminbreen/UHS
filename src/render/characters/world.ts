@@ -261,6 +261,7 @@ export class WorldCharacters {
     condition = 0,
     /** A passing expression over the resting one. */
     mood?: RestingExpression,
+    lookToward?: number,
   ) {
     let resolved = this.appearances.get(actor.id);
     if (
@@ -297,7 +298,8 @@ export class WorldCharacters {
     const a = resolved.appearance,
       art = this.carried(prop);
     const expression = mood ?? resolved.expression;
-    const signatureFor = (pose: CharacterPose, frame: number) => `${resolved.signature}:${mood ?? ""}:${actor.facing === undefined ? actor.direction : `f${actor.facing}`}:${pose}:${frame}:${art?.sprite ?? ""}:${this.light}:${turn}:${condition}:${dollStyle}`;
+    const gaze = lookToward ?? (resolved.sidelong && (actor.facing ?? actor.direction * 2) === 4 ? -1 : 0);
+    const signatureFor = (pose: CharacterPose, frame: number) => `${resolved.signature}:${gaze}:${mood ?? ""}:${actor.facing === undefined ? actor.direction : `f${actor.facing}`}:${pose}:${frame}:${art?.sprite ?? ""}:${this.light}:${turn}:${condition}:${dollStyle}`;
     const signature = signatureFor(pose, frame);
     const cached = this.cache.get(signature);
     if (cached && this.wanted.get(actor.id) === signature) {
@@ -311,7 +313,7 @@ export class WorldCharacters {
       const preset = lightingPreset(this.light);
       const request: CharacterFrameRequest = {
         signature, appearance: a,
-        direction: actor.direction, facing: actor.facing, expression, sidelong: resolved.sidelong, pose, frame, turn, condition, style: dollStyle,
+        direction: actor.direction, facing: actor.facing, expression, gaze, pose, frame, turn, condition, style: dollStyle,
         light: {
           ...spriteLightFor(preset.cast, this.light === "night"),
           warm: `#${preset.tint}`,
@@ -322,7 +324,7 @@ export class WorldCharacters {
       if (!turn) {
         frames.push({ pose, frame: (frame + 1) % frameCount(pose) });
         // Prepare the player's whole stride while idle; NPCs need only the next frame.
-        if (actor.id === "player" && ["breathe", "idle", "walk", "run", "setoff", "halt", "wade", "swim", "tread"].includes(pose))
+        if (lookToward === undefined && actor.id === "player" && ["breathe", "idle", "walk", "run", "setoff", "halt", "wade", "swim", "tread"].includes(pose))
           for (const gait of (pose === "wade" ? ["wade"] : pose === "swim" || pose === "tread" ? ["swim", "tread"] : ["breathe", "idle", "walk", "run", "setoff", "halt"]) as CharacterPose[])
             for (let next = 0; next < frameCount(gait); next++) frames.push({ pose: gait, frame: next });
       }
@@ -396,7 +398,7 @@ export class WorldCharacters {
         expression,
         turn,
         condition,
-        resolved.sidelong,
+        gaze,
       );
       setSpriteLight(undefined);
       entry = !this.shadows

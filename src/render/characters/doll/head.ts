@@ -34,7 +34,7 @@ export type Head = {
   /** An expression the action forces: surprise, a wince, gritted teeth. */
   face?: "o" | "squint" | "grit" | "talk";
   /** Both whites on the lit side, so the eyes look aside rather than out. */
-  sidelong?: boolean;
+  gaze?: number;
 };
 
 type Style = { line: number; side: number; back: number; wide: number; vol: number };
@@ -352,7 +352,7 @@ function drawFace(h: Head, lo: number) {
   // Light irises show their colour where a dark eye shows a highlight; a dark
   // eye takes one white pixel on the side the light comes from.
   const lightEye = luma(irisOf(a)) > 0.28;
-  const flip = h.sx < 0 && view !== "front";
+  const gaze = (h.gaze ?? 0) * (h.sx < 0 && view !== "front" ? -1 : 1);
   for (const [c, w] of eyes) {
     // Every eye keeps its full width so it can carry a white; size, shape
     // and lid change the lid row above it instead.
@@ -370,13 +370,14 @@ function drawFace(h: Head, lo: number) {
     const lidded = shape === "narrow" || f?.eyelid === "monolid";
     if (lash || (lidded && wide === 2)) s.px(X(flick), Y(er), EYE, 3);
     if (wide === 1) {
-      s.px(X(c0), Y(er), EYE, 3);
-      if (size !== "small") s.px(X(c0), Y(er + 1), IRIS, lightEye ? 2 : 3);
-      if (view !== "front") s.px(X(c0 + 1), Y(lidded ? er + 1 : er), WHITE, 3);
+      const pupil = gaze > 0 ? c0 + 1 : c0;
+      s.px(X(pupil), Y(er), EYE, 3);
+      if (size !== "small") s.px(X(pupil), Y(er + 1), IRIS, lightEye ? 2 : 3);
+      if (view !== "front") s.px(X(pupil === c0 ? c0 + 1 : c0), Y(lidded ? er + 1 : er), WHITE, 3);
     } else {
       // Looking out, the whites sit outboard; on a turned head both sit ahead
       // of the pupil, matching the far eye, so the pair looks back at the viewer.
-      const lit = view !== "front" ? c0 + 1 : h.sidelong ? (key < 0 !== flip ? c0 : c0 + 1) : outer;
+      const lit = gaze > 0 ? c0 : gaze < 0 || view !== "front" ? c0 + 1 : outer;
       const pupil = lit === c0 ? c0 + 1 : c0;
       // A light iris a tone down, or it washes out beside the white.
       const iris = lightEye ? 2 : 3;

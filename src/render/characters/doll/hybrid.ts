@@ -35,7 +35,7 @@ export type HybridRig = {
   /** The rig's held expression: talking, an "o" of effort, gritted teeth, a squint. */
   face?: "o" | "squint" | "grit" | "talk" | "glee" | "wail" | "glare" | "agape" | "blush" | "glum";
   mood?: string;
-  headTurn: { view: View; sx: number }; sidelong: boolean; drift: number;
+  headTurn: { view: View; sx: number }; gaze: number; drift: number;
   feet: Uint8ClampedArray[]; palmIndex: number; palm?: "pay" | "give" | "receive";
   arms: Limb[]; legs: Limb[]; shoulderY: number; hipY: number; groundY: number; cTop: number; cHip: number; hx: number;
   /** Sitting, kneeling or riding: the garment stops at the hip and the legs are drawn as cloth. */
@@ -100,8 +100,7 @@ export function hybridFigure(a: CharacterAppearance, ownHead: boolean): Fig | un
     const hairdo = styleCut === "curls" && a.face?.hairTexture === "coiled" ? "coils" : styleCut;
     // The doll's own hat goes over this head; hair shows unless the hat covers the whole head.
     const style = hw === "kerchief" ? [hairdo, hw] : SCARVES.has(hw) ? [hw] : hides.all.has(hw) ? [hairdo === "bald" ? "bald" : "cropped"] : hw === "band" && (a.hair === "long" || a.hair === "braid") ? ["long-band"] : [hairdo];
-    const chins: Record<string, string> = { none: "", sideburns: "", stubble: "stubble", short: "beard", long: "beard", forked: "beard", moustache: "moustache", handlebar: "moustache", goatee: "goatee", chinstrap: "goatee" };
-    const chin = w.shave === "clean" ? "" : chins[a.beard];
+    const chin = w.shave === "clean" || a.beard === "none" ? "" : a.beard === "long" ? "long-beard" : a.beard;
     head = [...style, ...(chin ? [chin] : []), ...(w.earrings ? ["stud"] : [])];
   }
   return {
@@ -214,6 +213,8 @@ function palette(a: CharacterAppearance, f: Fig) {
   if (toHls(p.e)[1] > 0.3) p.P = mixedRgb(p.e, p.P, 0.45);
   p.E = mixedRgb(skin, rgb("#fbf8ed"), 0.86);
   p.M = tone(mixed(a.skin, "#a04850", 0.35), -0.12, 0, 0.2);
+  p[":"] = mixedRgb(skin, p.M, 0.46);
+  p[";"] = mixedRgb(skin, rgb("#221924"), 0.56);
   p.b = tone(rgb(a.skin), -0.3, 0.3);
   p.R = tone(mixed(a.skin, "#e8706a", a.ill === "fever" ? 0.5 : a.ill === "pox" ? 0.45 : 0.28), a.ill === "pox" ? -0.08 : 0, 0);
   // The scene's light, as the doll's ramps take it: shadows lean to its cool,
@@ -822,7 +823,7 @@ class Painter {
       const low = this.a.head === "long" || this.a.head === "oval" || f?.chin === "long" ? 1 : 0;
       for (let i = 0; i < 3; i++) {
         const row = face[15 + low + i], [left, right] = jaw[i];
-        const l = 4 + Math.round(left * 0.85), r = 4 + Math.round(right * 0.85);
+        const l = Math.max(4 + Math.round(left * 0.85), v === "q" ? face[14 + low + i].findIndex(c => c !== ".") : 0), r = 4 + Math.round(right * 0.85);
         for (let x = 0; x < 20; x++)
           if (x < l || x > r) row[x] = ".";
           else if (row[x] === "." || i === 2) row[x] = x === l || x === r || i === 2 ? "z" : "S";
@@ -830,17 +831,28 @@ class Painter {
       if (v === "side") {
         face[13][16] = ".";
         for (const [x, y] of profileNose(this.a)) face[11 + y][x + 2] = y === 3 ? "z" : "S";
+        if (f?.nose === "short") {
+          face[12][16] = face[13][17] = face[14][16] = "S";
+          face[13][16] = "1";
+          face[14][15] = "z";
+        }
       }
       const light = v === "front" ? 8 : v === "q" ? 11 : 13;
       for (const [x, y] of [[light - 1, 13], [light, 13], [light + 2, 12]]) if (face[y][x] === "S") face[y][x] = "1";
-      if (f?.detail === "lines" || f?.detail === "weathered") face[13][light - 2] = "z";
+      if (f?.detail === "lines" || f?.detail === "weathered") {
+        face[13][light - 2] = "z";
+        if (f.detail === "weathered" && face[14][light - 3] === "S") face[14][light - 3] = "z";
+      } else if (rig.small && face[14][light - 1] === "S") face[14][light - 1] = "R";
+      if (f?.detail === "freckles") {
+        for (const x of v === "front" ? [6, 8, 13] : [light - 2, light]) if (face[14][x] === "S") face[14][x] = ":";
+      }
       for (const [col, row] of scarPixels(this.a, v, sx)) {
         const x = col + 4, y = row + 5;
         if (face[y] && "1SzZM".includes(face[y][x])) face[y][x] = "R";
       }
     }
     const lenses: number[] = [];
-    if (f && v !== "back" && v !== "bq") {
+    if (f && visible) {
       // Each eye is its pupil P on row 11 with the white beside it; the brow runs sit on row 10.
       const eyes = face[11].flatMap((ch, x) => (ch === "P" ? [[x, face[11][x - 1] === "E" ? x - 1 : x + 1]] : []));
       const brows = face[10].flatMap((ch, x) => (ch === "j" ? [x] : []));
@@ -850,7 +862,8 @@ class Painter {
       eyes.forEach(([p, w], i) => {
         // Spacing moves both eyes in front, only the far one on a turned head.
         const d = v === "front" ? (p < 10 ? sp : -sp) : v === "q" && i === 0 ? sp : 0;
-        const P = rig.sidelong && v === "front" && p > w ? w + d : p + d, W = P === w + d ? p + d : w + d;
+        const gaze = mir ? -rig.gaze : rig.gaze;
+        const P = (gaze < 0 ? Math.min(p, w) : gaze > 0 ? Math.max(p, w) : p) + d, W = P === w + d ? p + d : w + d;
         lenses.push(Math.min(P, W) - 1);
         // A narrow eye or monolid is a dark lid line over the white and iris; otherwise the white
         // beside the pupil, the iris below it, a taller white for large eyes and one row for small.
@@ -862,26 +875,47 @@ class Painter {
           if (f.eyeSize === "large") face[12][W] = "E";
         }
         const [b0, b1] = [brows[2 * i] + d, brows[2 * i + 1] + d];
-        const [inner, outer] = W > P ? [b0, b1] : [b1, b0];
+        const [inner, outer] = w > p ? [b0, b1] : [b1, b0];
         face[10][inner] = face[10][outer] = f.brows === "heavy" ? "J" : "j";
         if (f.brows === "arched") [face[10][outer], face[9][outer]] = ["S", "j"];
+        if (!rig.face && rig.mood === "concerned") {
+          face[10][inner] = "S"; face[9][inner] = "j";
+          face[10][outer] = "j";
+        }
         if (f.brows === "heavy" && face[10][outer + (outer - inner)] === "S") face[10][outer + (outer - inner)] = "J";
       });
       if (v === "front" && this.a.browConnection === "joined") for (let x = brows[1] + sp; x < brows[2] - sp; x++) face[10][x] = "j";
     }
-    if (rig.blink) for (const row of face) row.forEach((ch, x) => (row[x] = ch === "E" ? "S" : ch === "P" || ch === "e" ? "b" : ch));
-    const look: Record<string, Record<string, string>> = { talk: { M: "b" }, o: { M: "b" }, grit: { M: "E" }, squint: { E: "S" } };
+    if (rig.blink) for (const y of [11, 12]) face[y] = face[y].map(ch => "PEe".includes(ch) ? y === 11 ? ";" : "S" : ch);
+    if (visible && f) {
+      const row = face[15];
+      let end = row.length - 1;
+      while (end > 0 && row[end] === ".") end--;
+      const x = Math.min(end - 1, v === "front" ? 9 : v === "q" ? 13 : 14);
+      for (let i = 0; i < row.length; i++) if (row[i] === "M") row[i] = "S";
+      const width = f.mouth === "narrow" || v === "side" ? 1 : 2;
+      for (let i = 0; i < width; i++) row[x + i] = "M";
+      if (f.mouth === "wide") row[x - 1] = "M";
+      if (f.mouth === "full" && !rig.face && face[16][x] !== ".") face[16][x] = ":";
+      if (rig.face === "talk" && face[16][x] !== ".") face[16][x] = ":";
+    }
+    const look: Record<string, Record<string, string>> = { talk: { M: ";" }, o: { M: "b" }, grit: { M: "E" }, squint: { E: "S" } };
     const swap = rig.face && look[rig.face];
     if (swap) for (const row of face) row.forEach((ch, x) => (row[x] = swap[ch] ?? ch));
-    const felt = !!rig.face && !swap && v !== "back" && v !== "bq" && this.feeling(face, rig.face);
-    // A smile lifts the corners of the mouth; a stern face sets it in a dark line.
+    if (rig.face && !swap && visible) this.feeling(face, rig.face);
     const mouth = face.findIndex((row) => row.includes("M"));
-    if (!swap && !felt && mouth > 0 && (rig.mood === "smile" || rig.mood === "soft")) {
+    if (!rig.face && mouth > 0) {
       const xs = face[mouth].flatMap((ch, x) => (ch === "M" ? [x] : []));
-      for (const x of [xs[0] - 1, xs[xs.length - 1] + 1]) if (face[mouth - 1][x] === "S") face[mouth - 1][x] = "b";
+      const left = xs[0] - 1, right = xs[xs.length - 1] + 1;
+      const corner = (x: number, y: number, ink: string) => {
+        if (["S", "z", "1", "R", ":"].includes(face[y][x])) face[y][x] = ink;
+      };
+      if (rig.mood === "soft" || rig.mood === "smile") {
+        corner(v === "front" ? right : left, mouth - 1, "M");
+        if (rig.mood === "smile") corner(v === "front" ? left : right, mouth - 1, ":");
+      } else if (rig.mood === "concerned") corner(left, mouth + 1, ":");
+      else if (rig.mood === "serious") for (const x of xs) face[mouth][x] = ";";
     }
-    if (!swap && !felt && mouth > 0 && rig.mood === "serious") face[mouth] = face[mouth].map((ch) => (ch === "M" ? "b" : ch));
-    // A fever flushes the cheeks under the eyes; a pox scatters marks over the face.
     const eyes = face.findIndex((row) => row.includes("P"));
     if (this.a.ill === "fever" && eyes >= 0)
       face[eyes].forEach((ch, x) => {
@@ -908,6 +942,16 @@ class Painter {
       // A kerchief binds the crown: no hair stands above or beside its cloth.
       if (part === "kerchief") rows?.forEach((row, y) => row.replace(/\./g, "").length > 7 && hair[y].fill("."));
       if (rows) put(chin ? face : hair, rows);
+      if (visible && f && f.hairline !== "average" && ["cropped", "bun", "braid", "topknot", "long"].includes(part)) {
+        const mid = v === "front" ? 9 : v === "q" ? 12 : 14;
+        for (let x = mid - 3; x <= Math.min(mid + 3, 15); x++) {
+          let y = 9;
+          while (y > 5 && hair[y][x] === ".") y--;
+          if (face[y][x] !== "S" || !["H", "j", "J", "h"].includes(hair[y][x])) continue;
+          if (f.hairline === "high") hair[y][x] = ".";
+          else if (y < 9 && face[y + 1][x] === "S" && (f.hairline === "low" || x === mid)) hair[y + 1][x] = "j";
+        }
+      }
     }
     const collar = round(rig.shoulderY) - 1;
     const y0 = collar - 15 - round(rig.headRise - rig.rise) + round(rig.nod);

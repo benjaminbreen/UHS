@@ -919,29 +919,31 @@ const presets: Record<string, (page: Page) => Promise<void>> = {
     await page.getByLabel("Generated character variants").waitFor();
     const sheet = await page.evaluate(async () => {
       const { drawCharacterG } = await import("/src/render/characters/doll/draw.ts" as string);
-      const { originalAppearance } = await import("/src/core/character.ts" as string);
+      const { originalAppearance, generateFace } = await import("/src/core/character.ts" as string);
+      const { setDollStyle } = await import("/src/render/characters/doll/hybrid.ts" as string);
+      setDollStyle("c");
       const expressions = ["neutral", "smile", "soft", "serious", "concerned"];
       const rows = [
-        ["Straight nose", "straight", "#f0ceb0", 4, "idle"],
-        ["Broad nose", "broad", "#f0ceb0", 4, "idle"],
-        ["Snub nose", "snub", "#f0ceb0", 3, "idle"],
-        ["Dark complexion", "straight", "#70472f", 4, "idle"],
-        ["Sidelong glance", "straight", "#f0ceb0", 4, "idle"],
-        ["Profile", "straight", "#f0ceb0", 2, "idle"],
-        ["Hurt overrides resting face", "straight", "#f0ceb0", 4, "hurt"],
-      ];
+        ["Soft mouth", "soft", "#f0ceb0", 4, "idle", 0],
+        ["Full mouth", "full", "#70472f", 4, "idle", 0],
+        ["Wide mouth, turning", "wide", "#bd8860", 3, "idle", 0],
+        ["Listening left", "narrow", "#a97143", 4, "listen", -1],
+        ["Listening right", "narrow", "#a97143", 4, "listen", 1],
+        ["Short nose in profile", "soft", "#f0ceb0", 2, "idle", 0],
+        ["Hurt overrides resting face", "soft", "#f0ceb0", 4, "hurt", 0],
+      ] as const;
       const sheet = document.createElement("canvas"), frame = document.createElement("canvas");
       sheet.width = 1100; sheet.height = rows.length * 190;
       frame.width = frame.height = 80;
       const ctx = sheet.getContext("2d")!, fc = frame.getContext("2d")!;
       ctx.imageSmoothingEnabled = false;
       ctx.fillStyle = "#c8cbc1"; ctx.fillRect(0, 0, sheet.width, sheet.height);
-      rows.forEach(([label, nose, skin, facing, pose], row) => {
+      rows.forEach(([label, mouth, skin, facing, pose, gaze], row) => {
         const a = { ...originalAppearance, skin, hair: "cropped", beard: "none", head: "original", jaw: "original",
-          face: { ...originalAppearance.face, nose, mouth: "soft", detail: "clear" },
+          eyeColor: "#493527", face: { ...generateFace("expressions"), nose: "short", mouth, detail: "clear" },
           wearing: { ...originalAppearance.wearing, headwear: "none", eyewear: "none" } };
         expressions.forEach((expression, col) => {
-          drawCharacterG(fc, a, 2, pose, 0, undefined, facing, expression, 0, 0, label === "Sidelong glance");
+          drawCharacterG(fc, a, 2, pose, 0, undefined, facing, expression, 0, 0, gaze);
           ctx.drawImage(frame, 22, 30, 36, 48, col * 220 + 6, row * 190 + 32, 108, 144);
           ctx.drawImage(frame, 30, 36, 20, 20, col * 220 + 120, row * 190 + 62, 80, 80);
           ctx.fillStyle = "#29332f"; ctx.font = "13px monospace";
