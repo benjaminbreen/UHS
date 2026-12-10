@@ -2,7 +2,8 @@ import type { Livelihood } from "./context-types";
 
 // Itinerant trades that walk a round through a town crying their wares or
 // their service. Their kit is in wardrobe/regions/street.ts, their days in
-// economy/street-recipes.ts.
+// economy/street-recipes.ts; the rat-catcher's and bath attendant's are in
+// economy/office-recipes.ts.
 
 const BRITAIN: Livelihood["bounds"] = [-8.5, 49.8, 2, 61];
 const GERMAN_LANDS: Livelihood["bounds"] = [5.8, 45.8, 17, 55];
@@ -60,4 +61,22 @@ export const streetLivelihoods: readonly Livelihood[] = [
     ] },
   { id: "rag-and-bone", label: "Rag-and-Bone Man", activity: "Clearing waste", tier: "town", years: [1800, 1975],
     cultures: ["european"], bounds: BRITAIN, weight: 0.2, sex: "male", rank: "destitute", inventory: { water: 1, coin: 2 } },
+  // Hired by the job with ferrets, terriers, traps and arsenic; Victorian
+  // London's sold live rats to the publicans' rat pits.
+  { id: "rat-catcher", label: "Rat-Catcher", activity: "Clearing waste", tier: "town", years: [1500, 1920],
+    cultures: ["european"], weight: 0.08, sex: "male", rank: "labouring", inventory: { water: 1, coin: 1, tool: 1 },
+    labels: [
+      { scope: { years: [1700, 1920], bounds: GERMAN_LANDS }, label: "Kammerjäger" },
+    ] },
+  // Scraped bathers with the strigil in the thermae, scrubbed them with a
+  // rough mitt in the hammam, their backs in the sento and with birch
+  // switches in the banya.
+  { id: "bath-attendant", label: "Bath Attendant", activity: "Attending on someone", tier: "town", years: [-300, 10001],
+    cultures: ["european", "north-african-west-asian", "east-asian"], weight: 0.05, rank: "labouring", inventory: { water: 2, coin: 1 },
+    labels: [
+      { scope: { years: [1300, 1700], bounds: GERMAN_LANDS }, label: "Bader" },
+      { scope: { years: [1400, 10001], bounds: ANATOLIA }, label: "Tellak" },
+      { scope: { years: [1700, 10001], bounds: [129, 30, 146, 46] }, label: "Sansuke" },
+      { scope: { years: [1000, 10001], bounds: [27, 44, 60, 66] }, label: "Banshchik" },
+    ] },
 ];

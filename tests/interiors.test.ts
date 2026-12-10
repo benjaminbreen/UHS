@@ -94,6 +94,18 @@ describe("interior profiles", () => {
     if (tradition === "Anglican") expect(residents.some(b => b.label === "No religious affiliation")).toBe(true);
   });
 
+  it.runIf(!!process.env.FULL)("keeps a sexton as the church's lay staff and starts the day inside", () => {
+    const seed = "a", start = resolveSetting("A sexton in York, 1400",seed);
+    if ("error" in start) throw Error(start.error);
+    const e = createSettingSession(start.setting,seed), p = e.state.player;
+    expect(p.role).toBe("Sexton");
+    const job = e.world.activitySites!("player")!.employment!;
+    expect(job.kind).toBe("foundation");
+    expect(p.pos.space).toBe(job.id);
+    const layout = e.interiorOf(job.id)!;
+    if (layout.rooms.some(r => r.role !== "sanctum")) expect(roomAt(layout,p.pos.x,p.pos.y)?.role).not.toBe("sanctum");
+  });
+
   it.runIf(!!process.env.FULL)("starts a granthi on duty inside and lets the player listen and serve in the proper rooms", () => {
     const seed = "service-2", start = resolveSetting("A granthi in Amritsar, 1750",seed);
     if ("error" in start) throw Error(start.error);

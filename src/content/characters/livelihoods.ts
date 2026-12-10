@@ -4,6 +4,8 @@ import { outlawLivelihoods } from "./outlaws";
 import { cityLivelihoods } from "./city-work";
 import { futureLivelihoods } from "./future-work";
 import { streetLivelihoods } from "./street-work";
+import { foundationLivelihoods } from "./foundation-work";
+import { countryLivelihoods } from "./country-work";
 
 /**
  * Shared playable activity kits. Quantities are gameplay choices, not
@@ -169,9 +171,10 @@ export const callingItems = ["walking-cane", "fan", "beads", "alms-bowl", "cense
   "hand-bell", "clappers", "lantern", "grinder-wheel", "grinder-bench", "fish-tubs", "juice-urn", "balloons", "barrel-organ", "water-skin", "haw-pole"];
 /** What comes off the land by hand. In an industrial age only people who work the land carry it or ask for it. */
 export const foraged = ["berries", "fruit", "greens", "roots", "acorn", "wood", "grain", "fodder", "reeds"];
-const index = new Map(
-  [...livelihoods, homemaker, ...commonLivelihoods, ...outlawLivelihoods, ...cityLivelihoods, ...futureLivelihoods, ...streetLivelihoods, ...notableLivelihoods].map((l) => [l.id, l]),
-);
+/** The ordinary work a town draws its people from, beside the playable kits. */
+export const tieredLivelihoods: readonly Livelihood[] = [homemaker, ...commonLivelihoods, ...outlawLivelihoods, ...cityLivelihoods,
+  ...futureLivelihoods, ...streetLivelihoods, ...foundationLivelihoods, ...countryLivelihoods];
+const index = new Map([...livelihoods, ...tieredLivelihoods, ...notableLivelihoods].map((l) => [l.id, l]));
 /** Every work id a start brief may name. */
 export const livelihoodIds = [...index.keys()];
 /** Lookup across both lists, for display of an origin already generated. */

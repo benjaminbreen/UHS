@@ -14,6 +14,12 @@ import { officeFor } from "../../content/interiors/offices";
 import { worksitesFor } from "../../content/settlements/worksites";
 import type { SettlementPlan, WorkSite } from "./types";
 import { floorName, floorSpace, towerPlan } from "../tower";
+import { random } from "../../core/random";
+
+/** Lay people a temple, church, mosque or monastery kept on: its scribes and
+ * illuminators and binders, teachers, kitchen, bakehouse and brewhouse, sweepers, porters and masons. */
+const FOUNDATION_STAFF = new Set(["scribe", "illuminator", "bookbinder", "scholar", "sweeper", "cleaner", "charwoman", "servant", "domestic-servant", "cook", "baker",
+  "brewer", "night-watchman", "musician", "porter", "mason", "stonemason", "candle-maker", "healer", "herbalist", "market-gardener"]);
 
 export type WorkplaceOffer = {
   id: string;
@@ -78,8 +84,10 @@ export function workplacesIn(
       p.claim !== "civic-illustrative-public-hall"
     )
       add(p.id, "administration", p.name, p.entrance, 4);
-    if (p.claim.startsWith("religious-"))
+    if (p.claim.startsWith("religious-")) {
       add(p.id, "worship", p.name, p.entrance, 2);
+      add(p.id, "foundation", p.name, p.entrance, 2);
+    }
   }
   for (const v of plan.venues ?? []) {
     if (!v.placeId || !plan.places.some((p) => p.id === v.placeId)) continue;
@@ -192,18 +200,22 @@ export function assignLocalWork(
   const offers = availableWork(plan, actor.id);
   const available: typeof offers = (kind,role) => {
     const open = offers(kind,role);
-    if (kind !== "worship") return open;
+    if (kind !== "worship" && kind !== "foundation") return open;
     const system = beliefsForActor(pack.setting,actor);
     return open.filter(o => {
-      const place = plan.places.find(p => p.id === o.id);
-      return officeAtSanctuary(pack.setting!,actor.role,system,sanctuaryAt(place),place?.worshipSchool);
+      const place = plan.places.find(p => p.id === o.id), site = sanctuaryAt(place);
+      // A sexton, and a fossor in the catacombs, served the church whatever the town's other gods.
+      const church = role === "sexton" || role === "fossor" && pack.year < 600;
+      return kind === "foundation" ? !!site && (church ? /Christian|Catholic|Orthodox|Anglican/i.test(site.faith) : !!system.worship?.includes(place?.worshipSchool ?? site.faith))
+        : officeAtSanctuary(pack.setting!,actor.role,system,site,place?.worshipSchool);
     });
   };
   let kit = livelihoodById(
     actor.origin?.specialty ?? actor.origin?.livelihood ?? "",
   );
-  const employer = () => kit?.fromBeliefs && available("worship",kit.id).length
-    ? "worship" as const : kit && institutionAt(kit,pack,plan,actor.id,available);
+  const employer = () => kit?.fromBeliefs && available("worship",kit.id).length ? "worship" as const
+    : kit && FOUNDATION_STAFF.has(kit.id) && random(seed, actor.id, "foundation") < 0.35 && available("foundation",kit.id).length ? "foundation" as const
+    : kit && institutionAt(kit,pack,plan,actor.id,available);
   let kind = employer();
   if (keepsShop(plan, actor.id)) kind = undefined;
   if (kind && !available(kind, kit!.id).length) {

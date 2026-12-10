@@ -7,6 +7,8 @@ import type { PlaceRole } from "../content/economy/processes";
 import { propDefs } from "../content/props/catalog";
 import type { Engine } from "./engine";
 import { random } from "./random";
+import { sanctuaryAt } from "../content/settlements/religious";
+import { beliefsForActor } from "../content/beliefs";
 import { distance, type Household, type Point, type Position, type Snapshot } from "./types";
 import { waterDepthAt } from "./water-field";
 import type { Railway } from "../world/v3/railway";
@@ -87,6 +89,13 @@ export function findPlace(role: PlaceRole, ask: Ask): StepPlace | null {
     const host = h && s.actors.find((a) => h.members.includes(a.id) && !a.dead && (a.age ?? 0) >= 16);
     return h ? { pos: doorOf(h), label: host ? `${host.name.split(" ")[0]}'s house` : "a neighbour's house" } : null;
   };
+  if (role === "shrine") {
+    const setting = world.pack.setting, faith = setting && beliefsForActor(setting, s.player).worship;
+    const own = world.places.filter((p) => { const site = sanctuaryAt(p); return site && faith?.includes(p.worshipSchool ?? site.faith); });
+    const place = (own.length ? own : world.places.filter((p) => sanctuaryAt(p)))
+      .sort((a, b) => Math.hypot(a.entrance.x - s.player.pos.x, a.entrance.y - s.player.pos.y) - Math.hypot(b.entrance.x - s.player.pos.x, b.entrance.y - s.player.pos.y))[0];
+    return place ? { pos: { ...place.entrance, space: "outside" }, label: place.name } : findPlace("workplace", ask);
+  }
   if (role === "workplace" || role === "supplies") {
     const station = ask.jobStation?.(role);
     if (station) return station;

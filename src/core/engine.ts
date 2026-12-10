@@ -1577,8 +1577,8 @@ export class Engine {
   /** Some trades begin the first morning inside their workplace. */
   startAtWork() {
     const p = this.state.player, t = this.trade();
-    if (t?.process.steps.some(st => st.at === "supplies") ||
-      t?.process.steps[0]?.at === "workplace" && this.world.activitySites?.("player")?.employment?.kind === "worship") {
+    const employer = this.world.activitySites?.("player")?.employment;
+    if (t?.process.steps.some(st => st.at === "supplies") || employer?.kind === "foundation" || employer?.kind === "worship") {
       const station = this.jobStation("workplace");
       if (station) { p.pos = station.pos; p.activity = "Indoors"; return true; }
     }
@@ -3593,12 +3593,12 @@ export class Engine {
     if (!b || !below) {
       const stair = catacombStairs(this.complex).sort((x, y) => d(x) - d(y))[0];
       if (!stair || d(stair) > 120) return undefined;
-      const text = /fossor/.test(role) ? "Cut a new grave in the catacombs under the burial ground." : /relic|archaeolog/.test(role) ? "Search the catacombs under the burial ground." : keen ? "Pray at the martyrs' graves in the catacombs." : "Take a lamp and food to the family grave in the catacombs.";
+      const text = /fossor|gravedigger/.test(role) ? "Cut a new grave in the catacombs under the burial ground." : /relic|archaeolog/.test(role) ? "Search the catacombs under the burial ground." : keen ? "Pray at the martyrs' graves in the catacombs." : "Take a lamp and food to the family grave in the catacombs.";
       return { id: "below", slot: "own", text, check: { type: "reach", x: stair.x, y: stair.y } };
     }
     const name = b.name;
     const text = below.kind === "catacomb"
-      ? /fossor/.test(role) ? `Cut a new grave in the galleries under ${name}.` : /relic|archaeolog/.test(role) ? `Search the catacombs under ${name}.` : /pilgrim|priest|monk|nun|deacon/.test(role) ? `Pray at the martyrs' graves in the catacombs under ${name}.` : `Light a lamp at the family grave in the catacombs under ${name}.`
+      ? /fossor|gravedigger/.test(role) ? `Cut a new grave in the galleries under ${name}.` : /relic|archaeolog/.test(role) ? `Search the catacombs under ${name}.` : /pilgrim|priest|monk|nun|deacon/.test(role) ? `Pray at the martyrs' graves in the catacombs under ${name}.` : `Light a lamp at the family grave in the catacombs under ${name}.`
       : /sexton/.test(role) ? `Trim the candles in the crypt under ${name}.` : keen ? `Pray at the saint's tomb in the crypt of ${name}.` : `Light a candle at the saint's tomb in the crypt of ${name}.`;
     return { id: "below", slot: "own", text, check: { type: "reach", x: b.entrance.x, y: b.entrance.y } };
   }
@@ -4359,6 +4359,13 @@ export class Engine {
         (!rite.service?.at || s.kind === rite.service.at) && !this.blocked(s.x,s.y,job) && !this.actorAt({...s,space:job},"player"));
       const at = station ?? layout.entry;
       return {pos:{x:at.x,y:at.y,space:job},label:roomAt(layout,at.x,at.y)?.label ?? employment.label};
+    }
+    if (employment.kind === "foundation" && role === "workplace") {
+      const layout = this.interiorOf(job);
+      if (!layout) return;
+      // Lay staff work in the stores, kitchen and side rooms, not before the altar.
+      const station = layout.work.find(s => roomAt(layout,s.x,s.y)?.role !== "sanctum" && !this.blocked(s.x,s.y,job)) ?? layout.entry;
+      return {pos:{x:station.x,y:station.y,space:job},label:roomAt(layout,station.x,station.y)?.label ?? employment.label};
     }
     if (employment.kind === "administration" && role === "workplace" && !at.n) {
       const room = this.interiorOf(job);

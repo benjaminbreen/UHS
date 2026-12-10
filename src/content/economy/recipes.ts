@@ -5,6 +5,10 @@ import type { Institution } from "../characters/workplace";
 import type { Step } from "./processes";
 import { futureRecipes } from "./future-recipes";
 import { streetRecipes } from "./street-recipes";
+import { craftRecipes } from "./craft-recipes";
+import { roadRecipes } from "./road-recipes";
+import { officeRecipes } from "./office-recipes";
+import { foundationRecipes } from "./foundation-recipes";
 import type { HouseKindId } from "./houses";
 
 /** Where a day or a piece belongs; unset, it belongs everywhere. */
@@ -73,6 +77,10 @@ const OLD_GODS = [
 const recipes: Recipe[] = [
   ...futureRecipes,
   ...streetRecipes,
+  ...craftRecipes,
+  ...roadRecipes,
+  ...officeRecipes,
+  ...foundationRecipes,
   {
     ids:["boatwright"],skill:"crafting",wiki:["Boat building"],stations:["bench","woodpile"],
     rate: 1.5,
@@ -965,9 +973,9 @@ const recipes: Recipe[] = [
       {
         title: "Copying a text",
         steps: [
-          { name: "prepare", task: "Rule the lines and mix the ink", at: "home", scene: "craft", hours: 1 },
-          { name: "copy", task: "Copy the text, line by line", at: "home", scene: "craft", hours: 6 },
-          { name: "check", task: "Read it back against the original", at: "home", scene: "craft", card: "scribe-fee", hours: 1 },
+          { name: "prepare", task: "Rule the lines and mix the ink", at: "workplace", scene: "craft", hours: 1 },
+          { name: "copy", task: "Copy the text, line by line", at: "workplace", scene: "craft", hours: 6 },
+          { name: "check", task: "Read it back against the original", at: "workplace", scene: "craft", card: "scribe-fee", hours: 1 },
         ],
       },
       {
