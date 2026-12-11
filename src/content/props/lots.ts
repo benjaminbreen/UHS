@@ -101,6 +101,7 @@ export const lotProps: Record<string, PropDef> = Object.fromEntries(
       sprite: `study-propb-${family}-${v}`,
       variants: 1,
       ...(fit === "solid" || fit === "wide" ? { solid: true } : {}),
+      ...(family === "wheelbarrow" ? { shove: { as: "axle" as const, axis: "x" as const, mass: 1.4 } } : {}),
       ...(fit === "wide" ? { span: [1, 0] as [number, number] } : {}),
       ...(fit === "flat" ? { underfoot: true } : {}),
       ...(family.startsWith("privy-") ? { door: true } : {}),

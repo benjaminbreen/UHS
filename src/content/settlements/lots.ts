@@ -119,10 +119,11 @@ function weights(s: Facts, beside?: LotNeighbour): [LotUse, number][] {
 
 /** What one open lot, w by h cells, becomes. `key` makes the choice stable
  * for that lot and different from its neighbour's. */
-export function planLot(s: Facts, w: number, h: number, key: string, beside?: LotNeighbour): LotPlan {
+export function planLot(s: Facts, w: number, h: number, key: string, beside?: LotNeighbour, useAs?: LotUse): LotPlan {
   const table = weights(s, beside).filter(([u, v]) => v > 0 && ((u !== "threshing" && u !== "sacred") || (w >= 6 && h >= 5)));
   let roll = hash(key, "use") * table.reduce((a, [, v]) => a + v, 0), use: LotUse = "waste";
   for (const [u, v] of table) if ((roll -= v) < 0) { use = u; break; }
+  use = useAs ?? use;
   const items: LotItem[] = [];
   const pick = (list: string[], i: number) => list[Math.floor(hash(key, "pick", i) * list.length)];
   const back = 1, front = h - 2;
@@ -144,7 +145,7 @@ export function planLot(s: Facts, w: number, h: number, key: string, beside?: Lo
       : ["lotCrates", "lotBarrel", "lotSacks", "lotCrate"];
     for (let x = 1, i = 0; x < w - 2; x += 3, i++) items.push({ prop: goods[i % goods.length], x, y: back });
     if (h >= 6) for (let y = back + 3, i = 1; y < h - 2; y += 3, i++) items.push({ prop: goods[i % goods.length], x: 1, y });
-    if (w >= 7 && h >= 5) items.push({ prop: s.year < 1930 ? (hash(key, "cart") < 0.5 ? "lotCart" : "lotHandcart") : "lotHandcart", x: w - 3, y: front });
+    if (w >= 7 && h >= 5) items.push({ prop: beside === "works" && s.year >= 1850 ? "lotWheelbarrow" : s.year < 1930 ? (hash(key, "cart") < 0.5 ? "lotCart" : "lotHandcart") : "lotHandcart", x: w - 3, y: front });
     return { use, items, fenced: true };
   }
   if (use === "court") {

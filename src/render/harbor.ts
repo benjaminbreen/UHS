@@ -234,7 +234,7 @@ export class HarborLayer {
           const key=id+"/bale"+i;
           if(i>=(boat.inventory[anchorage.cargo]??0)){this.images.get(key)?.setVisible(false);continue;}
           const at=deck((id==="merchant"?14:4)+(i%2)*15,(i===2?1:-1)*6,id==="merchant"?19:10);
-          draw(key,anchorage.cargo==="grain" ? "harbor-grain-sack" : "harbor-cloth-bale",at.x,at.y,y+7+i*.1)?.setVisible(true);
+          draw(key,(anchorage.cargoVisual === "sack" || anchorage.cargo==="grain") ? "harbor-grain-sack" : "harbor-cloth-bale",at.x,at.y,y+7+i*.1)?.setVisible(true);
         }
         const player=playerBoat===boat.id,helm=deck(-length*(id==="merchant"?.80:.52),id==="merchant"?6:0,id==="merchant"?26:12);
         const rowing=id==="lighter" && ship.moving;
@@ -340,11 +340,13 @@ export class HarborLayer {
       const alongside=id==="harbor-ferry" ? ferry && !ferry.moving && !ferry.back
         : Math.abs(freight.x-h.cargo.x)<.01 && !freight.moving;
       if (alongside) for (const dolphin of h.dolphins) {
-        if (Math.abs(dolphin.y-ship.y)>4) continue;
-        const ex=dolphin.x*16+8, ey=dolphin.y*16-23;
-        const side=Math.sign(ex-x), ax=x+side*110, ay=y+5;
-        g.lineStyle(2,0x5e4936).lineBetween(ax,ay,ax+side*8,ay+10).lineBetween(ax+side*8,ay+10,ex,ey);
-        g.lineStyle(1,0xc4a47b).lineBetween(ax,ay-1,ax+side*8,ay+9).lineBetween(ax+side*8,ay+9,ex,ey-1);
+        if (h.axis === "y" ? Math.abs(dolphin.x - ship.x) > 4 : Math.abs(dolphin.y - ship.y) > 4) continue;
+        const ex = dolphin.x * 16 + 8, ey = dolphin.y * 16 - 23;
+        const ax = h.axis === "y" ? x + 5 : x + Math.sign(ex - x) * 110;
+        const ay = h.axis === "y" ? y + Math.sign(ey - y) * 75 : y + 5;
+        const mx = (ax + ex) / 2, my = (ay + ey) / 2 + 6;
+        g.lineStyle(2, 0x5e4936).lineBetween(ax, ay, mx, my).lineBetween(mx, my, ex, ey);
+        g.lineStyle(1, 0xc4a47b).lineBetween(ax, ay - 1, mx, my - 1).lineBetween(mx, my - 1, ex, ey - 1);
       }
       draw(id, id + "-" + ship.heading, x, y, y + 6);
       const funnel = id === "harbor-ferry" ? 0 : -52;
@@ -364,23 +366,28 @@ export class HarborLayer {
     const cx = h.crane.x * 16 + 8, cy = h.crane.y * 16 + 8;
     if (objects[this.slingIndex]?.id !== h.manifest) this.slingIndex=objects.findIndex(o=>o.id===h.manifest);
     const sling=objects[this.slingIndex];
+    const good = h.cargoGood ?? "grain";
     const lift = freightLift(clock);
+    const stops = h.axis === "y" ? ([5, 7, 9] as const) : WHARF_STOPS;
+    const targetStop = stops[lift.index % 3];
+    const pose = h.axis === "y" ? Math.round(lift.travel * targetStop) : lift.pose;
     const landed = sling?.freight?.call === Math.floor(clock/3600)
-      ? Math.max(lift.landed, 6-(sling.inventory.grain ?? 0)) : lift.landed;
+      ? Math.max(lift.landed, 6-(sling.inventory[good] ?? 0)) : lift.landed;
     const loaded = lift.active && landed <= lift.index;
-    const crane = draw("crane", "wharf-crane-" + h.sign + "-" + lift.pose, cx, cy, cy+3, 92/185, 124/143);
+    const craneFacing = h.axis === "y" ? -1 : h.sign;
+    const crane = draw("crane", "wharf-crane-" + craneFacing + "-" + pose, cx, cy, cy+3, 92/185, 124/143);
     if (crane) {
-      const socket = (pose: number) => {
-        const frame = crane.texture.get("wharf-crane-"+h.sign+"-"+pose);
+      const socket = (p: number) => {
+        const frame = crane.texture.get("wharf-crane-"+craneFacing+"-"+p);
         return {x: cx+Math.round(frame.pivotX*frame.realWidth)-92, y: cy+Math.round(frame.pivotY*frame.realHeight)-124};
       };
-      const tip=socket(lift.pose), hatch=socket(0), target=socket(lift.target);
+      const tip=socket(pose), hatch=socket(0), target=socket(targetStop);
       const floor = (s: {y:number}, n:number) => s.y+103-Math.floor(n/3)*18;
-      const holdFloor = (h.cargo.y-h.crane.y)*16-28+cy;
+      const holdFloor = h.axis === "y" ? cy + 28 : (h.cargo.y-h.crane.y)*16-28+cy;
       const shadow=(this.cast ??= this.scene.add.graphics()).clear().setDepth(cy-45);
       if (opacity>0) {
         const project=(x:number,y:number,z:number)=>({x:Math.round(x+z*sun[0]),y:Math.round(y+z*sun[1])});
-        const heel=project(cx+7*h.sign,cy,48), crown=project(cx,cy,74), end=project(tip.x,tip.y+103,103);
+        const heel=project(cx+7*craneFacing,cy,48), crown=project(cx,cy,74), end=project(tip.x,tip.y+103,103);
         shadow.fillStyle(0x302d31,.22).fillEllipse(cx+2,cy-2,54,14);
         shadow.fillStyle(0x202254,opacity).fillTriangle(cx-20,cy-4,heel.x-14,heel.y,heel.x+13,heel.y);
         shadow.lineStyle(5,0x202254,opacity).lineBetween(heel.x,heel.y,end.x,end.y);
@@ -411,7 +418,7 @@ export class HarborLayer {
         const id="landed-"+n;
         const visible = n<landed && freight.phase<1320;
         if (visible) {
-          const at=socket(WHARF_STOPS[n%3]);
+          const at=socket(stops[n%3]);
           draw(id,"harbor-case",at.x,floor(at,n),at.y+104+Math.floor(n/3)*.1);
         }
         this.images.get(id)?.setVisible(visible);

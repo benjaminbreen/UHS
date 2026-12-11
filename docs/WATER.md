@@ -85,7 +85,10 @@ under `ICE_THIN` the ice is drawn as a dark outlined pool.
 
 - Mapped lakes and sea inlets carry their signed shoreline distance onto the dry bank. The sand, shallows and waterline follow the same polygon between cell centres.
 - **Quays.** Cells beside a city's bulkhead or pier carry
-  `waterVisual.quay` (`"sett"` or `"plank"`). `quayPixel` in
+  `waterVisual.quay` (`"sett"` or `"plank"`). `portQuay()` (`waterfronts.ts`)
+  engineers full masonry bulkheads with 4-way piers for industrial/modern ports
+  (`docklands`) and masonry or timber quays (without modern finger piers) for
+  pre-industrial major ports (`portProfileFor`). `quayPixel` in
   `material-edges.ts` draws individual coping stones, the wet foot of the masonry,
   timber edge beams and the laid apron. South-facing edges expose more wall.
   Ground and water tiles follow the same shoreline distance field. The

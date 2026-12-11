@@ -29,6 +29,9 @@ def trim(image):
     if 'shadowMinY' in image.info:cut.info['shadowMinY']=image.info['shadowMinY']-box[1]
     return cut
 
+def second_shadow(frame):
+    return frame.startswith(("study-propb-statuary-", "study-propb-batch-", "study-propb-folded-pitch-"))
+
 def _unpack(name):
     atlas=Image.open(OUT/f'{name}.png').convert('RGBA')
     frames=json.loads((OUT/f'{name}.json').read_text())['frames'];images={}
@@ -92,13 +95,15 @@ if only_families is not None:
     sprites.update(updates)
     pack_atlas(sprites,OUT,'atlas',512)
     casting={k:v for k,v in updates.items() if not re.search(r'-[fm]\d$|-hang$',k)}
-    second=lambda k:k.startswith('study-propb-statuary-')
-    for sheet,subset in [('shadows',{k:v for k,v in casting.items() if not second(k)}),
-                        ('shadows-2',{k:v for k,v in casting.items() if second(k)})]:
-        if not subset:continue
+    for sheet,subset in [('shadows',{k:v for k,v in casting.items() if not second_shadow(k)}),
+                        ('shadows-2',{k:v for k,v in casting.items() if second_shadow(k)})]:
         existing=_unpack(sheet)
-        with tempfile.TemporaryDirectory() as temp:
-            existing.update(build_shadows(ROOT,subset,{},output=Path(temp),atlas_name=sheet))
+        misplaced=[k for k in existing if second_shadow(k.split(":",1)[-1])!=(sheet=="shadows-2")]
+        if not subset and not misplaced:continue
+        for k in misplaced:del existing[k]
+        if subset:
+            with tempfile.TemporaryDirectory() as temp:
+                existing.update(build_shadows(ROOT,subset,{},output=Path(temp),atlas_name=sheet))
         pack_atlas(existing,OUT,sheet,2048)
     (ROOT/'src/render/generated/props-b.json').write_text(json.dumps(sorted(DRAW_B)))
     for source,target in [('atlas','props'),('shadows','prop-shadows')]:
@@ -169,11 +174,10 @@ pack_atlas(sprites,OUT,'atlas',512)
 # Animation frames share the base frame's shadow.
 # The hangings cast no shadow of their own; the frame is a state the renderer
 # draws on its own, so it keeps a mask.
-# The statues' casts have a sheet of their own: one page holds the rest.
-second=lambda k:k.startswith('study-propb-statuary-')
+# The second page has room for statues and workshop batches.
 casting={k:v for k,v in sprites.items() if not re.search(r'-[fm]\d$|-hang$',k)}
-shadows=build_shadows(ROOT,{k:v for k,v in casting.items() if not second(k)},{},output=OUT,atlas_name='shadows')
-build_shadows(ROOT,{k:v for k,v in casting.items() if second(k)},{},output=OUT,atlas_name='shadows-2')
+shadows=build_shadows(ROOT,{k:v for k,v in casting.items() if not second_shadow(k)},{},output=OUT,atlas_name='shadows')
+build_shadows(ROOT,{k:v for k,v in casting.items() if second_shadow(k)},{},output=OUT,atlas_name='shadows-2')
 generated=ROOT/'src/render/generated'
 # Parked cars have their own sheet: a world before the motor age never loads it.
 from art.props_b.vehicles import vehicle_sprites, vehicle_shadows, vehicle_catalog

@@ -94,7 +94,7 @@ import { askLines, hear, telling, tidings } from "./word";
 import { orderKeeper, type Penalty } from "../content/history/order";
 import { rockFrame } from "../content/ecology/rocks";
 import { BUILDING_BURN, BURN_SECONDS, oreAt, TORCH_SECONDS } from "../content/ecology/metals";
-import { BURN_PROPS, fireSpace, flameFuelWord, isFlameSource, isOpenFlameLight, propBurnKind, windSpreadBias } from "./fire";
+import { BURN_PROPS, cellDistToRect, fireSpace, flameFuelWord, isFlameSource, isOpenFlameLight, propBurnKind, roomCandleFlames, windSpreadBias, type RoomFlame } from "./fire";
 import { caveAct, caveBeastAt, caveMouthsNear, caveLevelOf, caveStrike } from "./cave";
 import { caveLight } from "../content/caves";
 import { fairEnter } from "./fair";
@@ -117,6 +117,7 @@ import { goodsOf } from "../content/economy/goods";
 import { keepsShop, sellsTrade, stockFor, TRADER } from "./shop";
 import { served, shopKinds } from "../content/interiors/shops";
 import { isStallholder, isWayfarer, person } from "../world/v3/wayfarers";
+import { outdoorTradeStop } from "./shop";
 import { periodLook, wares } from "../content/economy/wares";
 import { goodName } from "../content/economy/products";
 import { carryKit } from "../content/economy/carrying";
@@ -2436,16 +2437,20 @@ export class Engine {
     if (o.lighterage && !p.deliveryLoad && (o.inventory[o.lighterage.cargo]??0)>0) {
       o.inventory[o.lighterage.cargo]!--;
       p.deliveryLoad=o.lighterage.store;
-      this.event(o.lighterage.cargo==="grain" ? "You shoulder a grain sack. Take it to the warehouse hoist." : "You shoulder a cloth bale. Carry it to the cloth counter beside the shore store.");
+      const unit = o.lighterage.label ?? (o.lighterage.cargo === "grain" ? "grain sack" : "cloth bale");
+      const sack = o.lighterage.visual === "sack" || o.lighterage.cargo === "grain";
+      this.event(sack ? `You shoulder a ${unit}. Take it to the warehouse hoist.` : `You shoulder a ${unit}. Carry it to the counter beside the shore store.`);
       return "lift-load";
     }
     if (p.deliveryLoad===o.id) {
       delete p.deliveryLoad;
-      const good=o.prop==="grainHoist" ? "grain" : "cloth";
+      const dock = this.world.anchorage?.();
+      const good = dock?.cargo ?? (o.prop === "grainHoist" ? "grain" : "cloth");
+      const sack = dock?.cargoVisual === "sack" || o.prop === "grainHoist";
       o.inventory[good]=(o.inventory[good]??0)+1;
-      if (good==="grain") o.hoistedAt=this.state.clock;
+      if (sack) o.hoistedAt=this.state.clock;
       p.inventory.coin=(p.inventory.coin??0)+1;
-      this.event(good==="grain" ? "You hook the sack onto the rope. The crew hauls it into the loft and pays your carrying fee." : "You stack the bale under cover and collect your carrying fee.");
+      this.event(sack ? "You hook the load onto the rope. The crew hauls it into the loft and pays your carrying fee." : "You stack the load under cover and collect your carrying fee.");
       if(good==="grain"){const receipt=landedOrder(p,o,true);if(receipt)this.event(receipt);}
       return "stack-load";
     }
@@ -5387,6 +5392,7 @@ export class Engine {
     if (carried) {
       carried.pos = this.dropSpot() ?? copy(p.pos);
       delete carried.carriedBy;
+      this.checkPropPlacedOnFlame(carried, "drop");
     }
     delete p.held;
   }
@@ -6840,7 +6846,7 @@ export class Engine {
   }
   /** Free to be drawn off their day: on their routine, with no post, charge or stall to keep, and not in mourning. */
   private atLeisure(a: Actor) {
-    return !(a.offRoutine || a.errand || a.tends || a.guard || a.mount || a.staff || a.task || a.post || a.watch || a.follows || a.perch || a.seated || a.figure) &&
+    return !(a.offRoutine || a.errand || a.tends || a.guard || a.mount || a.staff || a.task || a.post || a.watch || a.follows || a.perch || a.seated || a.figure || a.wayfarer?.workshop) &&
       !keepsShop(this.world.pack, a) && !this.conditions?.get(a.householdId ?? "")?.mourning;
   }
   /** Where each person near the player stood at the last look, to tell who is passing from who is standing about. */
@@ -8457,6 +8463,7 @@ export class Engine {
       const o = this.object(move.id);
       if (!o) continue;
       o.pos = { ...o.pos, x: move.to.x, y: move.to.y };
+      this.checkPropPlacedOnFlame(o, "shove");
     }
     const rolled = rolls ? this.rollOn(first, dx, dy) : undefined;
     this.lastShove = {
@@ -9594,11 +9601,27 @@ export class Engine {
   /** Indoor smoke density by space (0 clear .. 1 choking). Built from active
    * indoor fires and vented by opening shuttered windows. */
   private roomSmoke = new Map<string, number>();
+  /** Decorative room props (`${space}:${propId}`) whose painted candle has been knocked over or snuffed. */
+  private snuffedRoomProps = new Set<string>();
   private lastSmokeNotice = -Infinity;
   private chill = 0;
   private lastThermalNotice = -Infinity;
   smokeIn(space: string): number {
     return this.roomSmoke.get(space) ?? 0;
+  }
+  isRoomPropSnuffed(space: string, propId: number): boolean {
+    return this.snuffedRoomProps.has(`${space}:${propId}`);
+  }
+  private roomFlames(space: string): RoomFlame[] {
+    if (space === "outside") return [];
+    return roomCandleFlames(
+      this.interiorOf(space),
+      this.state.objects,
+      space,
+      this.state.clock,
+      ROOM_ORIGIN,
+      (id) => this.isRoomPropSnuffed(space, id),
+    );
   }
   /** True when the player holds a flame or stands close to any live fire or hearth. */
   nearHeat(pos = this.state.player.pos): boolean {
@@ -9675,6 +9698,154 @@ export class Engine {
     this.cue("player", "alarm", lamp.pos);
     return true;
   }
+  /** Knocks over or catches fire from a painted room candle (floor beeswax candles,
+   * table candles, windowsill/desk/shrine/counter candles). */
+  private igniteRoomFlame(
+    flame: RoomFlame,
+    space: string,
+    cause: "swing" | "jump" | "run" | "collision" | "drop" | "throw" | "shove",
+    ontoProp?: WorldObject,
+  ): boolean {
+    this.snuffedRoomProps.add(`${space}:${flame.propId}`);
+    const fires = (this.state.fires ??= []);
+    const target =
+      ontoProp && propBurnKind(ontoProp.prop)
+        ? ontoProp
+        : this.state.objects
+            .filter(
+              (o) =>
+                o.pos.space === space &&
+                !o.carriedBy &&
+                !o.broken &&
+                !o.submerged &&
+                !!propBurnKind(o.prop) &&
+                cellDistToRect(o.pos.x, o.pos.y, flame.x, flame.y, flame.w, flame.d) <= 2.4,
+            )
+            .sort(
+              (a, b) =>
+                cellDistToRect(a.pos.x, a.pos.y, flame.x, flame.y, flame.w, flame.d) -
+                cellDistToRect(b.pos.x, b.pos.y, flame.x, flame.y, flame.w, flame.d),
+            )[0];
+    let caughtWhat: string | undefined;
+    if (target && !this.burningAt(target.pos.x, target.pos.y, undefined, target.id, space)) {
+      const kind = propBurnKind(target.prop)!;
+      fires.push({
+        x: target.pos.x,
+        y: target.pos.y,
+        ...(space !== "outside" ? { space } : {}),
+        object: target.id,
+        until: this.state.clock + BURN_PROPS[kind].seconds,
+      });
+      caughtWhat = target.name.toLowerCase();
+    } else if (!this.burningAt(flame.x, flame.y, undefined, undefined, space)) {
+      fires.push({
+        x: flame.x,
+        y: flame.y,
+        ...(space !== "outside" ? { space } : {}),
+        until: this.state.clock + 180,
+      });
+    }
+    if (space !== "outside") {
+      this.roomSmoke.set(space, Math.min(1, this.smokeIn(space) + 0.18));
+      this.alarmRoom(space, flame.name);
+    }
+    const caughtTail = caughtWhat ? ` and sets the ${caughtWhat} alight!` : " and sets the floorboards alight!";
+    const line =
+      cause === "drop" && ontoProp
+        ? `You set the ${ontoProp.name.toLowerCase()} right onto the lit ${flame.name} — it catches fire!`
+        : cause === "throw" && ontoProp
+          ? `The ${ontoProp.name.toLowerCase()} crashes into the lit ${flame.name} — ${flame.fuel} flares up${caughtTail}`
+          : cause === "shove" && ontoProp
+            ? `You shove the ${ontoProp.name.toLowerCase()} right into the lit ${flame.name} — it catches fire!`
+            : cause === "swing"
+              ? `Your swing knocks over the lit ${flame.name} — ${flame.fuel} splashes out${caughtTail}`
+              : cause === "jump"
+                ? `Landing hard, you kick over the lit ${flame.name} — ${flame.fuel} flares up${caughtTail}`
+                : cause === "run"
+                  ? `Running indoors, you clip the lit ${flame.name} — ${flame.fuel} spills out${caughtTail}`
+                  : `You slam into the lit ${flame.name} — ${flame.fuel} spills out${caughtTail}`;
+    this.event(line);
+    this.cue("player", "alarm", { x: flame.x, y: flame.y });
+    return true;
+  }
+  /** Setting, throwing, or shoving a prop onto or right against an open flame
+   * (floor/table candle, lit oil lamp, hearth, or active fire) ignites flammable
+   * props or tips the candle over. */
+  private checkPropPlacedOnFlame(prop: WorldObject, mode: "drop" | "throw" | "shove"): boolean {
+    if (prop.broken || prop.submerged || prop.carriedBy) return false;
+    const space = prop.pos.space;
+    const now = this.state.clock;
+    const room = this.interiorOf(space);
+    const year = this.world.pack.setting?.year ?? 0;
+    const itemFlammable =
+      !!prop.item && ["wood", "stick", "hay", "straw", "cloth", "paper", "oil", "fiber"].includes(prop.item);
+    const burnKind = propBurnKind(prop.prop) ?? (itemFlammable ? "wood" : undefined);
+    for (const flame of this.roomFlames(space)) {
+      if (cellDistToRect(prop.pos.x, prop.pos.y, flame.x, flame.y, flame.w, flame.d) <= 1.05) {
+        return this.igniteRoomFlame(flame, space, mode, burnKind ? prop : undefined);
+      }
+    }
+    const flameObj = this.state.objects.find(
+      (o) =>
+        o.id !== prop.id &&
+        o.pos.space === space &&
+        !o.carriedBy &&
+        !o.broken &&
+        !o.submerged &&
+        Math.hypot(o.pos.x - prop.pos.x, o.pos.y - prop.pos.y) <= 1.05 &&
+        (isOpenFlameLight(o, room, year, now) || (o.kind === "fire" && isFlameSource(o, now))),
+    );
+    if (flameObj) {
+      if (isOpenFlameLight(flameObj, room, year, now)) {
+        if (!burnKind) return this.spillFlameLight(flameObj, mode === "drop" ? "topple" : "collision");
+        flameObj.tipped = true;
+        flameObj.open = false;
+        delete flameObj.lit;
+        if (flameObj.prop === "room-lamp" || flameObj.prop === "room-lantern") flameObj.broken = true;
+      }
+      if (burnKind && !this.burningAt(prop.pos.x, prop.pos.y, undefined, prop.id, space)) {
+        const fires = (this.state.fires ??= []);
+        fires.push({
+          x: prop.pos.x,
+          y: prop.pos.y,
+          ...(space !== "outside" ? { space } : {}),
+          object: prop.id,
+          until: now + BURN_PROPS[burnKind].seconds,
+        });
+        if (space !== "outside") {
+          this.roomSmoke.set(space, Math.min(1, this.smokeIn(space) + 0.18));
+          this.alarmRoom(space, prop.name);
+        }
+        const verb = mode === "shove" ? "shove" : mode === "throw" ? "throw" : "set";
+        this.event(`You ${verb} the ${prop.name.toLowerCase()} right onto the lit ${flameObj.name.toLowerCase()} — it catches fire!`);
+        this.cue("player", "alarm", prop.pos);
+        return true;
+      }
+    }
+    if (burnKind && !this.burningAt(prop.pos.x, prop.pos.y, undefined, prop.id, space)) {
+      const activeFire = (this.state.fires ?? []).find(
+        (f) => f.until > now && fireSpace(f) === space && Math.hypot(f.x - prop.pos.x, f.y - prop.pos.y) <= 1.05,
+      );
+      if (activeFire) {
+        (this.state.fires ??= []).push({
+          x: prop.pos.x,
+          y: prop.pos.y,
+          ...(space !== "outside" ? { space } : {}),
+          object: prop.id,
+          until: now + BURN_PROPS[burnKind].seconds,
+        });
+        if (space !== "outside") {
+          this.roomSmoke.set(space, Math.min(1, this.smokeIn(space) + 0.14));
+          this.alarmRoom(space, prop.name);
+        }
+        const verb = mode === "shove" ? "shove" : mode === "throw" ? "throw" : "set";
+        this.event(`You ${verb} the ${prop.name.toLowerCase()} into the flames — it catches fire!`);
+        this.cue("player", "alarm", prop.pos);
+        return true;
+      }
+    }
+    return false;
+  }
   /** Reckless indoor movement (running, jumping, swinging weapons/tools, or
    * colliding) frequently clips nearby lit candles, oil lamps, lanterns, and braziers. */
   private indoorFlameMishap(cause: "run" | "jump" | "swing" | "collision", cells: Point[]): boolean {
@@ -9683,8 +9854,8 @@ export class Engine {
     const space = p.pos.space;
     const room = this.interiorOf(space);
     const year = this.world.pack.setting?.year ?? 0;
-    const radius = cause === "run" ? 1.8 : 2.3;
-    const baseOdds = cause === "collision" ? 0.85 : cause === "swing" ? 0.7 : cause === "jump" ? 0.68 : 0.48;
+    const radius = cause === "run" ? 1.9 : 2.4;
+    const baseOdds = cause === "collision" ? 0.9 : cause === "jump" ? 0.78 : cause === "swing" ? 0.75 : 0.55;
     const lamps = this.state.objects.filter(
       (o) =>
         o.pos.space === space &&
@@ -9692,9 +9863,19 @@ export class Engine {
         cells.some((c) => Math.hypot(o.pos.x - c.x, o.pos.y - c.y) <= radius),
     );
     for (const lamp of lamps) {
-      const direct = cause === "swing" && cells.some((c) => covers(lamp, c.x, c.y));
+      const direct =
+        cells.some((c) => covers(lamp, c.x, c.y) || Math.hypot(lamp.pos.x - c.x, lamp.pos.y - c.y) <= 1.05);
       if (direct || this.rng("indoor-mishap") < baseOdds) {
         if (this.spillFlameLight(lamp, cause)) return true;
+      }
+    }
+    const painted = this.roomFlames(space).filter((f) =>
+      cells.some((c) => cellDistToRect(c.x, c.y, f.x, f.y, f.w, f.d) <= radius),
+    );
+    for (const flame of painted) {
+      const direct = cells.some((c) => cellDistToRect(c.x, c.y, flame.x, flame.y, flame.w, flame.d) <= 1.05);
+      if (direct || this.rng("indoor-mishap") < baseOdds) {
+        if (this.igniteRoomFlame(flame, space, cause)) return true;
       }
     }
     return false;
@@ -11681,7 +11862,7 @@ export class Engine {
     for (const o of this.state.objects)
       if (
         !o.carriedBy &&
-        !o.submerged &&
+        !o.away && !o.submerged &&
         !o.depleted &&
         o.pos.space === p.space &&
         d(o.pos.x, o.pos.y) <= radius &&
@@ -12223,16 +12404,20 @@ export class Engine {
         if(object.vessel.form==="lighter"){
           const trader=this.object(object.vessel.site+"-merchant");
           const good=dock.cargo;
-          if(nearShore && object.inventory[good])interact("unload",good==="grain" ? "Land the grain sacks" : "Land the cloth bales",true);
+          const unit=dock.cargoUnit ?? (good==="grain" ? "grain sack" : "cloth bale");
+          if(nearShore && object.inventory[good])interact("unload",`Land the ${unit}s`,true);
           else if(trader && distance(object.pos,trader.pos)<=6 && (trader.inventory[good]??0)>0 && (object.inventory[good]??0)<3)
-            interact("unload",`Load ${good} from the ${trader.sprite.startsWith("harbor-fluyt-") ? "fluyt" : "dhow"}`,true);
+            interact("unload",`Load ${dock.cargoLabel ?? good} from the ${trader.name.toLowerCase()}`,true);
         }
       } else if(this.atBoat(object)) interact("launch","Take the tiller of the "+object.name.toLowerCase(),true);
     }
-    if(object.lighterage) interact("unload",object.lighterage.cargo==="grain" ? "Carry a sack to the grain warehouse" : "Take a bale to the shore store",close && !this.state.player.deliveryLoad && (object.inventory[object.lighterage.cargo]??0)>0,
+    if(object.lighterage) interact("unload",object.lighterage.visual === "sack" || object.lighterage.cargo==="grain" ? `Carry a ${object.lighterage.label ?? "sack"} to the warehouse` : `Take a ${object.lighterage.label ?? "bale"} to the shore store`,close && !this.state.player.deliveryLoad && (object.inventory[object.lighterage.cargo]??0)>0,
       this.state.player.deliveryLoad ? "Deliver the load you are carrying" : "Wait for the lighter to land its cargo");
     if(object.freight?.boxes)interact("unload","Read the vessel manifest",close,"Walk to the manifest desk");
-    else if(object.freight)interact("unload","Work the cargo sling",close && (object.inventory.grain??0)>0,"Waiting for the next consignment");
+    else if(object.freight){
+      const fg = object.freight.good ?? "grain";
+      interact("unload","Work the cargo sling",close && (object.inventory[fg]??0)>0,"Waiting for the next consignment");
+    }
     const boat = this.ownBoat(object);
     if (boat) {
       const p = this.state.player;
@@ -13042,14 +13227,30 @@ export class Engine {
   }
   /** Lets in whoever is coming down the road and drops whoever has gone on. */
   private syncWayfarers(clock: number) {
-    this.state.actors = this.state.actors.filter((a) => !a.wayfarer || a.wayfarer.until > clock);
-    if (!this.world.wayfarers) return;
+    let changed=false;
+    this.state.actors = this.state.actors.filter(a=>{
+      if(!a.wayfarer || a.wayfarer.until>clock) return true;
+      changed=true;
+      if(a.stockroom) {
+        const stall=this.object(a.stockroom);
+        if(stall?.marketDisplay) outdoorTradeStop(a,stall,"market-close",clock,id=>this.object(id));
+      }
+      this.actorsById?.delete(a.id);
+      const k=this.actorCell?.get(a.id), bucket=k && this.actorsAt?.get(k);
+      if(bucket) {const i=bucket.indexOf(a); if(i>=0) bucket.splice(i,1);}
+      this.actorCell?.delete(a.id);
+      return false;
+    });
+    if (!this.world.wayfarers) return changed;
     const leading = new Set(this.state.actors.map((a) => `${a.id}-train`));
     this.state.fauna = this.state.fauna?.filter((g) => !g.train || g.members.length || leading.has(g.id));
     const here = new Set(this.state.actors.map((a) => a.id));
     for (const actor of this.world.wayfarers(clock))
       if (!here.has(actor.id)) {
-        this.state.actors.push({ ...copy(actor), lastUpdated: clock });
+        const arriving={...copy(actor),lastUpdated:clock};
+        this.state.actors.push(arriving);
+        this.actorsById?.set(actor.id,arriving); this.syncActor(arriving);
+        changed=true;
         const train = actor.wayfarer!.train;
         if (!train) continue;
         const g: FaunaGroup = {
@@ -13069,6 +13270,7 @@ export class Engine {
         this.walkTrain(g, clock);
         (this.state.fauna ??= []).push(g);
       }
+    return changed;
   }
   private trainJoined = new Map<string, number>();
   /** Pack animals keep to their own day on the road, and are gone at the
@@ -13407,13 +13609,13 @@ export class Engine {
     if (hour >= 5 || !setting) return;
     const night = Math.floor(clock / 86400);
     for (const g of near) {
-      if (g.owner !== "player" || !g.house || g.shut || g.burrowed === undefined || g.members.length < 2) continue;
+      if (g.owner !== "player" || !g.house || g.shut || g.burrowed === undefined || g.members.length < 2 || faunaProfile(g.speciesId)?.social !== "flock") continue;
       const id = `remains-${g.id}-raid-${night}`;
       if (this.state.objects.some((o) => o.id === id) || random(this.state.manifest.seed, "night-raid", g.id, night) >= 0.25) continue;
       const raider = faunaAt(setting).find((f) => HEN_RAIDERS.includes(f.id));
       if (!raider) continue;
       g.members.pop();
-      const at = this.world.place(g.house)?.entrance ?? g.home, kind = remainsOf(g.speciesId);
+      const at = g.home, kind = remainsOf(g.speciesId);
       if (at && kind) this.state.objects.push(remainsObject(kind, g.speciesId, raider.id, { x: at.x, y: at.y, space: "outside" }, clock, id));
       const name = raider.id.includes("fox") ? "fox" : raider.id.includes("jackal") ? "jackal" : "coyote";
       this.event(`A ${name} got into the henhouse in the night. One hen is gone, and there are feathers by the door. Shut the pop-hole at dusk.`, "world");
@@ -14975,6 +15177,12 @@ export class Engine {
         delete prop.inventory.water;
         splashedFires = this.douseArea(landed, landed.space);
       }
+      if (!isLit && !splashedFires && !bursts && !crumbles && landing?.kind !== "sink") {
+        this.checkPropPlacedOnFlame(prop, "throw");
+      }
+      if (p.pos.space !== "outside" && !splashedFires && path.length) {
+        this.indoorFlameMishap("swing", path);
+      }
       this.lastThrow = {
         crumbles,
         creature: struck,
@@ -15248,7 +15456,11 @@ export class Engine {
         p.activity = p.afloat ? p.afloat === "swimming" ? "Swimming" : "Paddling" : depth > 0 ? "Wading" : "Exploring";
         this.populateNearby();
         this.fall(from, p.pos);
-        if (p.pos.space !== "outside" && c.jump) this.indoorFlameMishap("jump", [from, p.pos]);
+        if (p.pos.space !== "outside" && c.jump) {
+          const jumpCells: Point[] = [from];
+          for (let s = 1; s <= leap.distance; s++) jumpCells.push({ x: from.x + c.dx * s, y: from.y + c.dy * s });
+          this.indoorFlameMishap("jump", jumpCells);
+        }
         this.advance(leap.seconds);
         if (p.dead) return;
         const key = `${Math.floor(p.pos.x / 64)},${Math.floor(p.pos.y / 64)}`;
@@ -15348,7 +15560,7 @@ export class Engine {
       const steps = c.run && this.lastStep.run && this.state.clock - this.lastStep.clock <= 4 &&
         c.dx === this.lastStep.dx && c.dy === this.lastStep.dy ? this.lastStep.steps + 1 : 1;
       this.lastStep = { clock: this.state.clock, run: !!c.run, dx: c.dx, dy: c.dy, steps: c.run ? steps : 0 };
-      if (p.pos.space !== "outside" && c.run) this.indoorFlameMishap("run", [from, p.pos]);
+      if (p.pos.space !== "outside" && (c.run || c.jump)) this.indoorFlameMishap(c.jump ? "jump" : "run", [from, p.pos]);
       if (p.pos.space === "outside" && !aloft && !p.afloat) this.onIce(c, from);
       if (p.pos.space === "outside")
         this.grantXp(
@@ -15480,7 +15692,7 @@ export class Engine {
         p.inventory.torch = Math.max(0, (p.inventory.torch ?? 0) - 1);
         if (!p.inventory.torch) delete p.inventory.torch;
       }
-      this.state.objects.push({
+      const droppedObj: WorldObject = {
         id: `dropped-${id}-${this.state.revision}`,
         name: def.name,
         kind: "item",
@@ -15489,10 +15701,14 @@ export class Engine {
         pos: spot,
         inventory: {},
         ...(torchLit !== undefined ? { lit: torchLit } : {}),
-      });
+      };
+      this.state.objects.push(droppedObj);
       const caught = torchLit !== undefined ? this.ignite(spot.x, spot.y, spot.space, true) : undefined;
+      const caughtOnFlame = torchLit === undefined && this.checkPropPlacedOnFlame(droppedObj, "drop");
       this.advance(4);
-      this.event(caught ? `You set ${def.name.toLowerCase()} down. ${caught}` : `You set ${def.name.toLowerCase()} down.`);
+      if (!caughtOnFlame) {
+        this.event(caught ? `You set ${def.name.toLowerCase()} down. ${caught}` : `You set ${def.name.toLowerCase()} down.`);
+      }
       return;
     }
     if (c.type === "give") {
@@ -15616,7 +15832,7 @@ export class Engine {
           prop.carriedBy = "player";
           if (prop.prop === "room-radio") prop.open = false;
           // Lifted off a table, it is no longer drawn standing on one.
-          prop.sprite = prop.sprite.replace(/@\d+$/, "");
+          prop.sprite = prop.sprite.replace(/@\d+$/, "").replace(/^(study-propb-(?:spade|rake|pitchfork)-\d+)-(?:north|south|east|west)$/, "$1");
           p.held = prop.id;
           prop.pos = copy(p.pos);
           this.propOwnership(prop, "pick up");
@@ -15629,7 +15845,9 @@ export class Engine {
           prop.pos = spot;
           delete prop.carriedBy;
           delete p.held;
-          this.event(`You put down ${prop.name.toLowerCase()}.`);
+          if (!this.checkPropPlacedOnFlame(prop, "drop")) {
+            this.event(`You put down ${prop.name.toLowerCase()}.`);
+          }
         } else if (c.action === "look") {
           if (
             (def.act?.room === "radio" && prop.open) ||
@@ -16187,10 +16405,12 @@ export class Engine {
           this.event(o.freight.good ? `Berth manifest · ${count} of 3 steel coils received at row B.` : `Berth manifest · ${count} of 3 containers received at row B. Each holds three measures of bagged grain.`);
           const shift=this.trade();
           if(shift?.process.steps[shift.stage]?.name==="manifest")yield* this.doWork(false,true);
-        } else if(o?.freight && (o.inventory.grain??0)>0){
+        } else if(o?.freight){
+          const fg = o.freight.good ?? "grain";
+          const label = o.freight.label ?? fg.replace(/-/g, " ");
           const store=this.object(o.freight.store);
-          if(store){o.inventory.grain!--;store.inventory.grain=(store.inventory.grain??0)+1;
-            this.advance(60);this.event("You land a sling of grain and enter it in the warehouse tally.");}
+          if(store && (o.inventory[fg]??0)>0){o.inventory[fg]!--;store.inventory[fg]=(store.inventory[fg]??0)+1;
+            this.advance(60);this.event(`You land a sling of ${label} and enter it in the warehouse tally.`);}
         }
         break;
       case "launch":
@@ -17468,7 +17688,7 @@ export class Engine {
     if (!sellsTrade(this.world.pack, a)) return false;
     if (a.stockroom) {
       const store = this.object(a.stockroom), hour = this.state.clock / 3600 % 24;
-      return !!store && !store.broken && hour >= 6 && hour < 18 && distance(a.pos, store.pos) <= 2.5;
+      return !!store && !store.broken && (!store.marketDisplay || store.marketDisplay==="open") && hour >= 6 && hour < 18 && distance(a.pos, store.pos) <= 2.5;
     }
     const day = this.world.itinerary?.(a.id, 0);
     if (day && itineraryAt(day, this.state.clock).activity === "rest" && a.activity !== "At home") return false;
@@ -18717,6 +18937,14 @@ export class Engine {
     });
     a.direction = at.direction;
     a.activity = at.label;
+    if (tick && !at.moving && at.target?.id && (at.target.family.startsWith("market-") || at.target.family.startsWith("yard-") || at.target.family.startsWith("worksite-"))) {
+      const obj=this.object(at.target.id);
+      if(obj) {
+        const making=!!obj.workshop && at.target.family===obj.sprite;
+        outdoorTradeStop(a,obj,making ? "yard-work" : at.target.family,clock,id=>this.object(id));
+        if (making || at.target.family==="yard-deliver" || at.target.family==="yard-receive" || at.target.family==="yard-store") delete a.heldItem;
+      }
+    }
     if (tick && !at.moving && at.target?.family === "wild-food" && clock % 120 === 0) {
       const patch = this.object(at.target.id);
       if (patch) pickHandful(a, patch, clock, seasonAt(this.world.pack.setting?.season ?? "spring", clock));
@@ -19697,9 +19925,10 @@ export class Engine {
       if (!this.actorsById.has(a.id)) this.actorsById.set(a.id, a);
       this.syncActor(a);
     }
-    const actors = [...this.state.actors].sort((a, b) =>
+    const orderedActors = () => [...this.state.actors].sort((a, b) =>
       a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
     );
+    let actors=orderedActors();
     updateRelationships(this.state);
     this.syncBaby();
     this.snakesAt = undefined;
@@ -19842,7 +20071,7 @@ export class Engine {
       } else if (next % 60 === 0 && this.state.complaints?.[0]?.seen) this.keeperStep(next);
       if (this.approaching) this.approach(next);
       if (next % 60 === 0 && this.state.economy?.rounds) this.roundsStep(next);
-      if (next % 300 === 0) this.syncWayfarers(next);
+      if (next % 300 === 0 && this.syncWayfarers(next)) actors=orderedActors();
       this.burnStep();
       this.brigadeStep();
       if (next % 60 === 0) this.thermalStep(next);

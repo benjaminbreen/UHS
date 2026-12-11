@@ -131,7 +131,7 @@ export type UrbanSurface = {
   /** A walled yard round a church, with its trees and stones. */
   churchyard?(yard: Rect, church: Rect): void;
   /** A lamp, street tree or planter on the cell. */
-  furnish(piece: Furniture): void;
+  furnish(piece: Furniture, street?: boolean): void;
   /** Base ground of the built-up area: beaten earth or paving, with grass
    * left only where something plants it. */
   paintCity(holds: (x: number, y: number) => boolean): void;
@@ -2136,7 +2136,7 @@ export function urbanNeighborhood(
   for (const piece of layout.furniture) {
     if (form.motor && piece.x >= plaza.x - 1 && piece.x <= plaza.x + plaza.w &&
       piece.y >= plaza.y - 1 && piece.y <= plaza.y + plaza.h + 6) continue;
-    api.furnish(piece);
+    api.furnish(piece, true);
   }
   api.paintCity((x, y) => layout.holds(x, y, 1));
   return [...lots, ...watchtowers];

@@ -1660,6 +1660,7 @@ export function createSettlementWorld(
     // Mangroves stand out on tidal mud or shallow sea margins on their prop roots.
     if (
       waters?.mangrove &&
+      !f.quay &&
       f.kind === "sea" &&
       f.water < 0 &&
       (f.shelf !== undefined ? 1 + f.water / f.shelf > 0.2 : f.water > -2.6) &&

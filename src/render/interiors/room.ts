@@ -112,6 +112,8 @@ export type Prop = {
   /** Lifted or carried out of the room: omit without painting broken remains. */
   hidden?: boolean;
   tipped?: boolean;
+  /** Decorative candle or floor saucer candle knocked over / extinguished. */
+  snuffed?: boolean;
   lean?: -1 | 1;
   /** How many are asleep in it. */
   sleepers?: number;

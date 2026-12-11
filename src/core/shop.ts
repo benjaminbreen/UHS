@@ -5,7 +5,7 @@ import { livelihoodOf } from "../world/v3/routines";
 import { isStallholder, isWayfarer } from "../world/v3/wayfarers";
 import { BEASTS } from "../content/economy/carrying";
 import { random } from "./random";
-import type { Actor, Inventory, ItemDef, ItemId, Pack } from "./types";
+import type { Actor, Inventory, ItemDef, ItemId, Pack, WorldObject } from "./types";
 
 /** What each kind of good puts on a counter, from the items the game has. */
 const SHELF: Record<string, ItemId[]> = {
@@ -110,4 +110,61 @@ export function stockFor(
     stock[`hire-${train.species}-${day}`] = Math.min(2, train.count - 1);
   }
   return { day, stock, purse: coined ? 15 + Math.floor(roll("purse") * 40) : 0 };
+}
+
+export function outdoorTradeStop(a:Pick<Actor,"dead"|"inventory"|"workVisit"|"workedAt"|"workSeconds"|"workMaterial">,o:WorldObject,action:string,clock:number,find:(id:string)=>WorldObject|undefined) {
+  if (a.dead || o.broken) return;
+  if (o.marketDisplay && ["market-unpack","market-open","market-close"].includes(action)) {
+    const phase=action==="market-open" ? "open" : action==="market-unpack" ? "unpacking" : "packed";
+    const packed=o.marketReserve ??= {};
+    if (phase==="unpacking" && o.marketDisplay==="packed") {
+      for (const item of Object.keys(packed)) {
+        const n=Math.min(a.inventory[item]??0,Math.max(0,6-(packed[item]??0)-(o.inventory[item]??0)));
+        if(n) {a.inventory[item]!-=n; packed[item]=(packed[item]??0)+n;}
+      }
+    }
+    const from=phase==="packed" ? o.inventory : packed, to=phase==="packed" ? packed : o.inventory;
+    if (phase!=="unpacking" || o.marketDisplay!=="unpacking" || clock%180===0) {
+      for(const [item,n] of Object.entries(from)) if(n && item!=="coin") {
+        const count=phase==="unpacking" ? 1 : n;
+        from[item]!-=count; to[item]=(to[item]??0)+count;
+      }
+    }
+    o.marketDisplay=phase;
+    const reserve=find(o.id+"-stock");
+    if (reserve) reserve.away=phase!=="open";
+    return;
+  }
+  const job=o.workshop, store=job && find(job.store);
+  if (!job || !store || store.broken) return;
+  const visit=o.id+action+Math.floor(clock/86400), first=a.workVisit!==visit;
+  if (action==="yard-work") {
+    a.workSeconds=first ? 0 : (a.workSeconds??0)+Math.max(0,Math.min(12,clock-(a.workedAt??clock)));
+    a.workedAt=clock;
+    if (a.workSeconds>=1800 && (a.workMaterial??0)>0 && (a.inventory[job.input]??0)>0) {
+      a.inventory[job.input]!--; a.workMaterial!--;
+      o.inventory[job.output]=(o.inventory[job.output]??0)+1;
+      a.workSeconds-=1800;
+    }
+  } else if (first) {
+    const move=(from:Inventory,to:Inventory,item:string,limit:number)=>{
+      const n=Math.min(from[item]??0,limit);
+      if (n>0) { from[item]!-=n; to[item]=(to[item]??0)+n; }
+      return n;
+    };
+    if(action==="yard-deliver") {
+      const n=Math.min(8,a.inventory[job.input]??0);
+      a.inventory[job.input]=(a.inventory[job.input]??0)-n;
+      job.waiting=(job.waiting??0)+n;
+    }
+    if(action==="yard-unload") {
+      a.inventory[job.input]=(a.inventory[job.input]??0)+(job.waiting??0);
+      job.waiting=0;
+    }
+    if(action==="yard-receive") move(a.inventory,store.inventory,job.input,a.inventory[job.input]??0);
+    if(action==="yard-draw") a.workMaterial=(a.workMaterial??0)+move(store.inventory,a.inventory,job.input,Math.max(0,4-(a.workMaterial??0)));
+    if(action==="yard-lift") move(o.inventory,a.inventory,job.output,4);
+    if(action==="yard-store") move(a.inventory,store.inventory,job.output,4);
+  }
+  a.workVisit=visit;
 }

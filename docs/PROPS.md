@@ -37,8 +37,8 @@ A prop an NPC uses has to exist in the settlement plan, not in the prop
 overlay: `place.ts` runs after the plan is closed, and a routine can only walk
 to something the plan placed. The drying rack is the worked example.
 
-- `routines.ts` attaches one rack per household whose livelihood works the
-  water (`attachRack`), in their yard, or beside their work, or by the shore.
+- `routines.ts` attaches one rack per household whose waterside trade uses a drying rack
+  (`attachRack`). It stands on dry ground in their yard, beside their work or by the shore. Dockworkers and water carriers do not get fish racks.
   The id goes on the `WorkSite` as `rackId`, next to `gateId`.
 - Their day gains two stations: *Taking down the dry fish* before the boat goes
   out, and *Hanging the catch* on the way home. The second uses the
@@ -194,6 +194,8 @@ town's centre is small and a city's is not. Over half the buildings in a city
 are left with nothing outside at all: every house with its own bin and line is
 what made a street read as a back yard.
 
+The overlay adds at most one work object per building. Loose containers prefer the wall. Optional household props keep off marked loading bays, wharves and tracks. Household yard kits supply work groups such as a woodpile and chopping block or a mortar and basket. A companion tries the opposite side when the first side is blocked. A scarecrow stands in a planted bed and leaves the path between rows open.
+
 Regional storage (`regionalContainer` in `content/props/containers.ts`)
 swaps a planned sack, jar, crate or basket for the local vessel of its date
 and place. Where the plan is bulk storage (a grain-sack pile, a crate stack,
@@ -201,6 +203,10 @@ a vat, a barrel) the grain bin, hamper, taru, Andean sack and cloth bale come
 as their large fixed versions; elsewhere they are the small portable ones.
 
 ### Market stalls
+
+A seller arrives carrying a bundle, unpacks wares onto the trestle, sells from the counter inventory and packs the unsold stock when leaving. An unused pitch shows its tied cover.
+
+An outdoor pitch keeps the three cells in front open to customers. Its seller stands at an open end of the counter. Space behind that shoulder can hold the goods on sale, with the sign at the opposite end. In shops, customers browse the displays on their side of the counter while staff restock the shelves.
 
 `stallFor(pack, index)` picks one of five builds, and neighbouring pitches on
 the same square take different variants.
@@ -233,7 +239,7 @@ lamp. Broad defaults, not a history of public lighting:
 
 `composeUrban` takes the settlement's year: a modern fabric's `furniture` list
 still says it wants lamps, and any city from 1700 on gets them on its
-arterials regardless of fabric. The torch and the brazier are drawn burning,
+arterials regardless of fabric. Ordinary street posts leave five cells around existing lights of the same local type. Paired lights at a gate, station or pier keep their planned positions. The torch and the brazier are drawn burning,
 because that is what they are; the rest are drawn unlit, with the light itself
 left to the renderer.
 
@@ -343,6 +349,8 @@ From 1750 a wheelbarrow joins the work kit; from 1860 a galvanised bin and a
 washing line join the yard and a steel drum the work kit. The washing line is
 layered like the drying rack, so the washing lifts in the wind while the poles
 stand still.
+
+Outdoor spades, rakes and pitchforks can lean against an adjacent wall, a garden fence or the fixture they accompany. Garden tools come from the local kit. A wheelbarrow faces its work spot, a load in the same industrial yard, or the receiving door at a freight terminal. With no target the base drawing stays in use.
 
 A drying rack is placed by `routines.ts` and gated the same way: after 1900
 only a port, farm or village still cures its own catch in the open.

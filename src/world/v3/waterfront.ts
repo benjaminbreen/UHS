@@ -1,12 +1,12 @@
 import { loavesPerSack } from "../../content/economy/goods";
-import { stallFor } from "../../content/settlements/ornaments";
+import { lampFor, stallFor } from "../../content/settlements/ornaments";
 import { beurs } from "../../content/settlements/civic/europe";
 import type { Actor, Pack, Place, Point, Terrain } from "../../core/types";
 import { paintedDoor } from "../../core/doors";
-import { buildingModel, buildingArtCells } from "../../content/graphics/models";
+import { buildingModel, buildingModels, buildingArtCells } from "../../content/graphics/models";
 import { characterLivelihood, generateCharacter } from "../../content/characters/generate";
 import { resolveCharacterContext } from "../../content/characters/resolve";
-import { sailingPort, fishingWaterfront, riverMarket } from "../../content/settlements/waterfronts";
+import { sailingPort, portProfileFor, waterfrontFor, fishingWaterfront, riverMarket } from "../../content/settlements/waterfronts";
 import { boatArt, fishItemId, fishOf, fishingPractice, fishingWords, hullNames, preserveOf, preserveWords, waterOf, type FishingWater, type Hull } from "../../content/economy/fishing";
 import { propVisualCells } from "../../content/props/catalog";
 import { propSprite } from "../../content/props/place";
@@ -31,8 +31,38 @@ export function planWaterfront(
   const s=pack.setting,profile=s && fishingWaterfront(s);
   if(!s || plan.terminal || plan.harbor || plan.anchorage)return;
   const market=riverMarket(s);
-  const place=plan.site.namedId ?? (plan.site.home ? s.placeId : undefined), port=sailingPort(place,s.year);
+  const place=plan.site.namedId ?? (plan.site.home ? s.placeId : undefined);
+  const fisherPrompt=/\bfisher(man|woman)?\b/i.test(pack.role);
+  let portSetting = s;
+  if (s.water === "none" && (s.settlement === "city" || s.settlement === "port")) {
+    const c = plan.site.center;
+    const dirs: [number, number, "coast-e" | "coast-w" | "coast-s" | "coast-n"][] = [
+      [1, 0, "coast-e"], [-1, 0, "coast-w"], [0, 1, "coast-s"], [0, -1, "coast-n"],
+      [1, 1, "coast-s"], [-1, 1, "coast-s"], [1, -1, "coast-n"], [-1, -1, "coast-n"],
+    ];
+    let found: "coast-e" | "coast-w" | "coast-s" | "coast-n" | "river-ew" | undefined;
+    for (let r = 24; !found && r <= Math.min(plan.site.profile.radius + 64, 120); r += 24) {
+      for (const [dx, dy, coast] of dirs) {
+        const hit = sample(c.x + dx * r, c.y + dy * r);
+        if (hit.water < -4) {
+          if (hit.kind === "sea") { found = coast; break; }
+          if (hit.kind === "river" && !found) found = "river-ew";
+        }
+      }
+    }
+    if (found) portSetting = { ...s, water: found };
+  }
+  const rawPort=portProfileFor(portSetting,place,plan.site.profile.radius);
+  // Keep authored fishing-bank starts unobstructed when the player explicitly asks to be a fisher.
+  const port=rawPort?.mode==="sailing" && !(fisherPrompt && waterfrontFor(s) && !sailingPort(place,s.year)) ? rawPort : undefined;
   const amsterdam=place==="city-amsterdam";
+  const regionalFrame=(kind:"shop"|"cottage"|"hall", fallback:string, tag:string)=>{
+    if(amsterdam) return "euro-amsterdam-"+(kind==="hall" ? 0 : Math.floor(random(seed,tag)*3))+"-urban-"+kind;
+    const urban=pack.buildings.map(b=>`${b}-urban-${kind}`).filter(f=>buildingModels[f]);
+    if(urban.length) return urban[Math.floor(random(seed,tag)*urban.length)];
+    const plain=pack.buildings.filter(f=>buildingModels[f]);
+    return plain.length ? plain[Math.floor(random(seed,tag)*plain.length)] : fallback;
+  };
   if(market || port) {
     const center=plan.site.center, radius=plan.site.profile.radius+72, limit=(s.playableMap?.size ?? Infinity)/2-6;
     const area={x:center.x-radius-12,y:center.y-radius-12,w:2*radius+24,h:2*radius+24};
@@ -48,8 +78,10 @@ export function planWaterfront(
         const shore={x:launch.water.x-8*dx,y:launch.water.y-8*dy};
         if(port){
           const grain=port.cargo==="grain";
-          const id=plan.site.id+(grain ? "-grain-warehouse" : "-cloth-warehouse");
-          const sprite=amsterdam ? "euro-amsterdam-"+Math.floor(random(seed,id)*3)+"-urban-cottage" : profile?.gear ?? (port.hull==="dhow" ? "worksite-reed-gear-shelter" : "worksite-plank-fishing-store");
+          const sack=port.cargoVisual==="sack";
+          const id=plan.site.id+(grain ? "-grain-warehouse" : port.cargo==="cloth" ? "-cloth-warehouse" : "-port-warehouse");
+          const fallbackSprite=profile?.gear ?? (port.hull==="dhow" ? "worksite-reed-gear-shelter" : "worksite-plank-fishing-store");
+          const sprite=amsterdam ? "euro-amsterdam-"+Math.floor(random(seed,id)*3)+"-urban-cottage" : regionalFrame("cottage", fallbackSprite, id);
           const m=buildingModel(sprite), [w,h]=m.footprint;
           for(const side of [-6,6,-12,12]){
             const store={x:shore.x-dx*3-dy*side,y:shore.y-dy*3+dx*side};
@@ -58,12 +90,12 @@ export function planWaterfront(
             if(!dry(yard,true,yard,true) || yard.x<=-limit || yard.y<=-limit || yard.x+yard.w>=limit || yard.y+yard.h>=limit)continue;
             if(!connect(store,center,id+"-lane",0,area,true))continue;
             cells(r,(x,y)=>plan.solid.add(key(x,y)));
-            const a=planAnchorage(plan,launch,store,sample,limit,port.cargo,true);
+            const a=planAnchorage(plan,launch,store,sample,limit,port.cargo,port.moored);
             if(!a || a.porterPath.some(p=>plan.reserved.has(key(p.x,p.y)) && !plan.traffic.has(key(p.x,p.y)))){
               cells(r,(x,y)=>plan.solid.delete(key(x,y)));continue;
             }
-            const p:Place={...r,id,name:grain ? "Baltic grain warehouse" : "Cloth warehouse",sprite,access:"public",claim:grain ? "grain-warehouse" : "cloth-warehouse",owner:plan.site.id+"-quay-merchant",
-              entrance:{x:r.x+m.entrance[0],y:r.y+h},entranceLabel:"Enter",description:grain ? "Baltic grain comes ashore in sacks. A hoist under the gable lifts each delivery to the dry loft." : "Bales come ashore by lighter. Porters carry them inland to be opened and measured."};
+            const p:Place={...r,id,name:port.warehouseName,sprite,access:"public",claim:grain ? "grain-warehouse" : port.cargo==="cloth" ? "cloth-warehouse" : "port-warehouse",owner:plan.site.id+"-quay-merchant",
+              entrance:{x:r.x+m.entrance[0],y:r.y+h},entranceLabel:"Enter",description:port.warehouseAbout};
             p.door=paintedDoor(p);
             if(p.door)p.entrance={x:p.door.x,y:p.door.y+1};
             const quayExit=(place:Place)=>plan.objects.push({id:place.id+"-exit",kind:"exit",name:"Return to the quay",sprite:"door-open",
@@ -88,16 +120,47 @@ export function planWaterfront(
               level:Math.round(sample(landing.x,landing.y).elevation/14)};
             (plan.launches??=[]).push({...launch,origin:landing,water:a.shore,lane:deck,dry:[],pier:deck});
             cells(deck,(x,y)=>{plan.surface.set(key(x,y),"bridge");plan.reserved.add(key(x,y));});
-            installAnchorage(plan,a,direction.id,id,s,seed,sample,paint,port.hull,amsterdam);
-            if(!amsterdam)break search;
+            installAnchorage(plan,a,direction.id,id,s,seed,sample,paint,port.hull === "freighter" ? "fluyt" : port.hull,amsterdam,{
+              cargoVisual: port.cargoVisual,
+              cargoLabel: port.cargoLabel,
+              cargoUnit: port.cargoUnit,
+              merchantRole: port.merchantRole,
+              vesselName: port.vesselName,
+              vesselAbout: port.vesselAbout,
+              secondaryGood: port.secondaryGood,
+            });
+            // Dress the quay apron with bollards, period harbour lamps and stacked cargo.
+            const lamp=lampFor(pack);
+            const tx=-dy, ty=dx;
+            const tryDecor=(tag:string, name:string, spots:Point[], sp:string, allowDeck=false)=>{
+              for(const at of spots){
+                const k=key(at.x,at.y);
+                const onDeck=allowDeck && plan.surface.get(k)==="bridge";
+                if((!onDeck && sample(at.x,at.y).water<1) || plan.solid.has(k) || plan.traffic.has(k))continue;
+                if(plan.objects.some(o=>o.pos.space==="outside" && Math.abs(o.pos.x-at.x)<=1 && Math.abs(o.pos.y-at.y)<=1))continue;
+                plan.objects.push({id:`${id}-${tag}`,name,kind:"monument",pos:{...at,space:"outside"},sprite:sp,inventory:{}});
+                return;
+              }
+            };
+            const quaySpots=(sideSign:number)=>[[0,2],[1,2],[1,3],[2,3],[2,2],[0,3]].map(([back,across])=>({
+              x:landing.x-dx*back+tx*across*sideSign,
+              y:landing.y-dy*back+ty*across*sideSign,
+            }));
+            tryDecor("bollard-l","Mooring bollard",quaySpots(1),"harbor-bollard",true);
+            tryDecor("bollard-r","Mooring bollard",quaySpots(-1),"harbor-bollard",true);
+            if(lamp){
+              tryDecor("lamp-landing",lamp.label,[[2,2],[2,3],[3,2],[3,3],[2,-2],[3,-2]].map(([b,a])=>({x:landing.x-dx*b+tx*a,y:landing.y-dy*b+ty*a})),lamp.sprite);
+              tryDecor("lamp-store",lamp.label,[{x:r.x+w,y:r.y+h},{x:r.x+w,y:r.y+h+1},{x:r.x-1,y:r.y+h}],lamp.sprite);
+            }
+            tryDecor("cargo-stack",`Stacked ${port.cargoLabel}`,[{x:r.x-1,y:r.y+h},{x:r.x-1,y:r.y+h+1},{x:r.x+w,y:r.y+h},{x:r.x+w+1,y:r.y+h}],sack ? "study-propb-grain-sacks-0" : "study-propb-crate-stack-0");
+
             const businesses=[
-              ...(s.year>=beurs.from ? [{kind:"beurs",name:beurs.label,frame:"hall",about:beurs.about}] : []),
-              {kind:"bakery",name:"Quayside bakery",frame:"shop",about:"The baker buys Baltic grain from the warehouse and bakes bread for the neighbourhood."},
-              {kind:"grocer",name:"Pepper grocer",frame:"shop",about:"The grocer buys pepper from the East Indies consignments at the warehouse and sells it by measure."},
+              ...(amsterdam && s.year>=beurs.from ? [{kind:"beurs",name:beurs.label,frame:"hall" as const,about:beurs.about,shop:undefined as typeof port.shops[number] | undefined}] : []),
+              ...port.shops.slice(0,2).map(shop=>({kind:shop.kind,name:shop.name,frame:"shop" as const,about:shop.about,shop})),
             ];
-            for(const business of businesses){
+            for(const [bi,business] of businesses.entries()){
               const placeId=plan.site.id+"-"+business.kind;
-              const frame="euro-amsterdam-"+(business.frame==="hall" ? 0 : Math.floor(random(seed,placeId)*3))+"-urban-"+business.frame;
+              const frame=regionalFrame(business.frame, fallbackSprite, placeId);
               const model=buildingModel(frame),[wide,deep]=model.footprint;
               searchLot: for(let d=10;d<=72;d+=4)for(let j=0;j<24;j++){
                 const angle=j*Math.PI/12, x=store.x+Math.round(Math.cos(angle)*d), y=store.y+Math.round(Math.sin(angle)*d);
@@ -117,11 +180,11 @@ export function planWaterfront(
                 grade(apron);paint(apron,"paving",true,4,"yard");reserve(apron);
                 for(const t of buildingArtCells(frame,b))plan.placement.clearance.add(key(t.x,t.y));
                 cells(rect,(x,y)=>plan.built?.add(key(x,y)));
-                if(business.kind!=="beurs"){
-                  const bread=business.kind==="bakery",item=bread ? "bread" : "pepper";
-                  plan.objects.push({id:placeId+"-counter",name:bread ? "Bread counter" : "Grocer’s pepper counter",
-                    pos:{x:rect.x+1,y:y+2,space:"outside"},kind:"monument",prop:"marketCounter",owner:placeId+"-counter-seller",sprite:stallFor(pack,0,bread ? 0 : 6).sprite,
-                    inventory:{coin:25,[item]:bread ? 3 : 2},shopSupply:{source:id+"-store-stock",input:bread ? "grain" : "pepper",item,yield:bread ? loavesPerSack : 1,limit:bread ? 16 : 6}});
+                if(business.shop){
+                  const sh=business.shop, bread=sh.item==="bread";
+                  plan.objects.push({id:placeId+"-counter",name:bread ? "Bread counter" : sh.item==="pepper" ? "Grocer’s pepper counter" : `${sh.name} counter`,
+                    pos:{x:rect.x+1,y:y+2,space:"outside"},kind:"monument",prop:"marketCounter",owner:placeId+"-counter-seller",sprite:stallFor(pack,0,bread ? 0 : 6 - bi).sprite,
+                    inventory:{coin:25,[sh.item]:bread ? 3 : 2},shopSupply:{source:id+"-store-stock",input:sh.input,item:sh.item,yield:bread ? loavesPerSack : (sh.yield ?? 1),limit:sh.limit ?? (bread ? 16 : 8)}});
                 }
                 break searchLot;
               }

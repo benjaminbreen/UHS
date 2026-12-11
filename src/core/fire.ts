@@ -95,3 +95,64 @@ export function flameFuelWord(o: WorldObject): string {
   if (o.prop === "room-lantern" || o.sprite.includes("lantern")) return "burning paper and oil";
   return "lamp oil";
 }
+
+export type RoomFlame = {
+  propId: number;
+  x: number;
+  y: number;
+  w: number;
+  d: number;
+  name: string;
+  fuel: string;
+};
+
+/** Distance from cell `(x, y)` to the nearest tile of a `[rx..rx+rw-1] x [ry..ry+rd-1]` rectangle. */
+export function cellDistToRect(x: number, y: number, rx: number, ry: number, rw: number, rd: number): number {
+  const cx = Math.max(rx, Math.min(rx + Math.max(1, rw) - 1, x));
+  const cy = Math.max(ry, Math.min(ry + Math.max(1, rd) - 1, y));
+  return Math.hypot(x - cx, y - cy);
+}
+
+/** Painted open-flame candles in `room.props` (floor beeswax candles, table/counter/desk/shrine/windowsill candles)
+ * that do not have their own `room-tapers` world object. */
+export function roomCandleFlames(
+  room: InteriorLayout | undefined,
+  objects: WorldObject[],
+  space: string,
+  clock: number,
+  origin: number,
+  isSnuffed: (propId: number) => boolean,
+): RoomFlame[] {
+  if (!room) return [];
+  const hour = ((clock / 3600) % 24 + 24) % 24;
+  const afterDark = hour >= 17 || hour < 7;
+  const electric = !!room.params.styles.lamp;
+  const serve = room.params.program === "serve";
+  const byId = new Map<string, WorldObject>();
+  for (const o of objects) if (o.pos.space === space) byId.set(o.id, o);
+  const out: RoomFlame[] = [];
+  for (const q of room.props) {
+    if (isSnuffed(q.id)) continue;
+    const obj = byId.get(`${space}-room-${q.id}`);
+    if (obj && (obj.broken || obj.carriedBy || obj.tipped)) continue;
+    const x = (obj?.pos.x ?? q.x + origin);
+    const y = (obj?.pos.y ?? q.y + origin);
+    const w = Math.max(1, q.w), d = Math.max(1, q.d);
+    if (q.kind === "clutter" && q.item === "candles") {
+      out.push({ propId: q.id, x, y, w, d, name: "floor candle", fuel: "melted wax and flame" });
+    } else if (q.kind === "table" && !electric && (afterDark || serve)) {
+      out.push({ propId: q.id, x, y, w, d, name: "table candle", fuel: "tallow and flame" });
+    } else if (q.kind === "counter" && serve && room.params.styles.bar !== "tea") {
+      out.push({ propId: q.id, x, y, w, d, name: "counter candle", fuel: "tallow and flame" });
+    } else if (q.kind === "desk" && !electric && (obj ? !!obj.open : q.on)) {
+      out.push({ propId: q.id, x, y, w, d, name: "desk candle", fuel: "tallow and flame" });
+    } else if (q.kind === "shrine" && (obj ? !!obj.open : q.on)) {
+      out.push({ propId: q.id, x, y, w, d, name: "shrine candle", fuel: "tallow and flame" });
+    } else if (q.kind === "window" && room.params.windowStyle !== "shutter" && q.seed % 3 === 0 && q.seed % 2 === 1) {
+      out.push({ propId: q.id, x, y, w, d, name: "windowsill candle", fuel: "tallow and flame" });
+    } else if (q.kind === "fixture" && q.item === "backroom:press") {
+      out.push({ propId: q.id, x, y, w, d, name: "candle by the press", fuel: "tallow and flame" });
+    }
+  }
+  return out;
+}

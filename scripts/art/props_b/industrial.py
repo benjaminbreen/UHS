@@ -202,61 +202,52 @@ def steel_drum(v=0):
  return c.image()
 
 
-def wheelbarrow(v=0):
- """A barrow: planked tray, spoked wheel in an iron tyre, two handles."""
- from math import hypot
- c = Canvas(40, 28)
- steel = v == 2
- w = RAMPS['galvanised7'] if steel else RAMPS[WOOD7[v]]
+def wheelbarrow(v=0, facing='west'):
+ """The axle, tray and handles share a ground plane. u increases toward the wheel."""
+ from math import cos, sin, tau
+ c = Canvas(47, 37)
+ w = RAMPS['galvanised7'] if v == 2 else RAMPS[WOOD7[v]]
  m = RAMPS['blackiron7']
- tray = {}
- for y in range(3, 14):                           # the tray, flaring upward
-  t = (y - 3) / 10
-  tray[y] = (round(10 - t * 3), round(31 - t * 4))
- for y, (a, b) in tray.items():
-  tone = 5 if y < 6 else 4 if y < 11 else 3
-  c.hline(a, b, y, w[tone])
-  if not steel: streak(c, a, b, y, w, tone)
-  c.set(a, y, w[2]); c.set(b, y, w[2])
- c.hline(10, 31, 3, w[6])                         # the lip of the tray
- c.hline(8, 28, 13, w[1])
- if not steel:
-  for y in (7, 10):                               # plank joins across it
-   for x in range(9, 30):
-    if c.get(x, y): c.set(x, y, w[2])
- for bx in (13, 26):                              # iron straps over the tray
-  for y in range(4, 13):
-   if c.get(bx, y): c.set(bx, y, m[4] if bx < 20 else m[3])
-   if c.get(bx + 1, y): c.set(bx + 1, y, m[1])
- for i, x in enumerate(range(28, 40)):            # the handles, rising to the hand
-  y = 12 - (i * 7) // 11
-  c.set(x, y, w[5]); c.set(x, y + 1, w[3]); c.set(x, y + 2, w[1])
- c.rect(38, 4, 39, 6, w[4]); c.set(38, 4, w[6])   # the grips
- for lx in (20, 26):                              # the legs it stands on
-  for y in range(14, 19):
-   c.set(lx, y, w[3]); c.set(lx + 1, y, w[1])
-  c.set(lx, 19, m[3]); c.set(lx + 1, 19, m[1])
- for y in range(9, 23):                           # the wheel
-  for x in range(1, 17):
-   d = hypot((x + .5 - 8.5) / 7.4, (y + .5 - 16) / 6.8)
-   if d > 1: continue
-   c.set(x, y, w[3] if d > 0.55 else w[2])
-   if d > 0.80: c.set(x, y, m[4] if x < 9 else m[2])
- for dx, dy in [(0, -5), (0, 5), (-5, 0), (5, 0), (-4, -3), (4, 3), (-4, 3), (4, -3)]:
-  c.set(8 + dx, 16 + dy, w[5] if dx <= 0 else w[2])   # spokes
- for x, y in [(7, 15), (8, 15), (7, 16), (8, 16)]:    # the hub
-  c.set(x, y, m[4] if x < 8 else m[2])
- for x in range(10, 22):                          # the frame down to the axle
-  c.set(x, 14, w[2]); c.set(x, 15, w[1])
- c.px = {(x, y + 4): col for (x, y), col in c.px.items()}
- for y in range(1, 7):
-  a, b = 11 + (y < 3), 30 - (y < 3)
-  c.hline(a, b, y, w[5] if y == 1 else w[2] if y < 3 else w[1])
-  c.set(a - 1, y, w[4]); c.set(b + 1, y, w[2])
- c.hline(10, 31, 0, w[5])
- soft_outline(c, m[0] if steel else w[0], w[2])
- return c.image()
-
+ dx, dy = {'west':(-.97,-.24), 'east':(.97,.24), 'north':(.26,-.97), 'south':(-.26,.97)}[facing]
+ def pt(u, t, z):
+  return (round(23 + u*dx - t*dy), round(24 + (u*dy + t*dx)*.5 - z))
+ def rod(a, b, ramp):
+  x,y = pt(*a); X,Y = pt(*b)
+  for off,tone in [(2,1),(1,3),(0,5)]: c.line((x,y+off),(X,Y+off),ramp[tone])
+ def wheel():
+  near = 1 if dx > 0 else -1
+  for t in [-near,near]:
+   ring = [pt(12+6*cos(i*tau/24),t,6+6*sin(i*tau/24)) for i in range(24)]
+   for i,p in enumerate(ring): c.line(p,ring[(i+1)%24],m[4 if i<12 and t==near else 1])
+  hub = pt(12,near,6)
+  for i in range(8): c.line(hub,ring[i*3],w[4 if i<4 else 2])
+  c.set(*hub,m[6])
+ if dy < 0: wheel()
+ for side in sorted([-1,1],key=lambda t:t*dx):
+  rod((-7,5*side,8),(-8,6*side,1),m)
+  rod((12,1.5*side,6),(-18,5.5*side,14),w)
+  rod((-17,5.5*side,14),(-20,5.5*side,15),RAMPS['oak7'])
+ top=[(-10,-7,18),(10,-7,17),(10,7,17),(-10,7,18)]
+ foot=[(-7,-4,9),(7,-4,8),(7,4,8),(-7,4,9)]
+ c.poly([pt(*p) for p in top],w[2])
+ c.poly([pt(u*.7,t*.6,z-1) for u,t,z in top],w[1])
+ for i in sorted(range(4),key=lambda i:sum(u*dy+t*dx for u,t,_ in (top[i],top[(i+1)%4]))):
+  j=(i+1)%4
+  u,t,_=top[i]; U,T,_=top[j]
+  if (u+U)*dy+(t+T)*dx > 0:
+   face=[top[i],top[j],foot[j],foot[i]]
+   c.poly([pt(*p) for p in face],w[4 if (u+U)*dx-(t+T)*dy<0 else 3])
+   def point(a,b,f):return tuple(x+(y-x)*f for x,y in zip(a,b))
+   for f in (.33,.67) if v!=2 else (.82,):
+    c.line(pt(*point(top[i],foot[i],f)),pt(*point(top[j],foot[j],f)),w[2])
+   if v!=2:
+    for f in (.18,.82):
+     a=pt(*point(top[i],top[j],f)); c.line(a,pt(*point(foot[i],foot[j],f)),m[2]);c.set(*a,m[5])
+  c.line(pt(*top[i]),pt(*top[j]),w[6 if i in (0,3) else 4])
+ if dy >= 0: wheel()
+ soft_outline(c,m[0],w[2])
+ im=c.image(); im.info['anchor']=im.info['shadowAnchor']=[24,26]
+ return im
 
 
 # A wheeled bin square on, its lid seen from above: about 1.05m, so a head

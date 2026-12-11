@@ -7,8 +7,10 @@ import type { Pack, Place, Point, WorldObject } from "../../core/types";
 import { random } from "../../core/random";
 import { paintedDoor } from "../../core/doors";
 import { buildingModel } from "../../content/graphics/models";
+import { facingPropFrame } from "../../content/props/catalog";
 import { lampFor } from "../../content/settlements/ornaments";
 import { industrialized, modernity } from "../../content/settlements/modernity";
+import { portProfileFor } from "../../content/settlements/waterfronts";
 import { cellKey, type SettlementPlan, type Rect, type Road } from "./types";
 import { navigableHull } from "../../core/watercraft";
 import { route } from "../../core/routing";
@@ -24,6 +26,10 @@ export type FerryCrossing = {
 };
 export type Harbor = {
   sign: number;
+  axis?: "x" | "y";
+  cargoGood?: string;
+  cargoLabel?: string;
+  factorRole?: string;
   crossing?: FerryCrossing;
   yard: Rect[];
   platforms: WharfPlatform[];
@@ -74,14 +80,23 @@ export function freightAt(h: Harbor, clock: number) {
     progress = Math.min(1, (t - 1020) / 660);
   }
   const turn = Math.min(1, Math.max(0, (t - 915) / 230));
-  const approach = h.sign < 0 ? 2 : -2;
   const upriver =
     (Math.atan2(h.roadstead.x - h.lane.x, h.lane.y - h.roadstead.y) * 4) /
     Math.PI;
-  const riverHeading = outward ? upriver : (h.sign < 0 ? 4 : -4) + upriver;
-  let bearing = approach + (riverHeading - approach) * smooth(turn);
-  if (t >= 1680)
-    bearing = upriver + (h.sign < 0 ? 4 : -4) * smooth((phase - 1680) / 240);
+  let bearing: number;
+  if (h.axis === "y") {
+    const approach = h.sign > 0 ? 4 : 0;
+    const riverHeading = outward ? upriver : upriver + 4;
+    const delta = ((((riverHeading - approach) % 8) + 12) % 8) - 4;
+    bearing = approach + delta * smooth(turn);
+    if (t >= 1680) bearing = upriver + 4 * smooth((phase - 1680) / 240);
+  } else {
+    const approach = h.sign < 0 ? 2 : -2;
+    const riverHeading = outward ? upriver : (h.sign < 0 ? 4 : -4) + upriver;
+    bearing = approach + (riverHeading - approach) * smooth(turn);
+    if (t >= 1680)
+      bearing = upriver + (h.sign < 0 ? 4 : -4) * smooth((phase - 1680) / 240);
+  }
   return {
     ...between(a, b, smooth(Math.min(1, progress))),
     heading: ((Math.round(bearing) % 8) + 8) % 8,
@@ -285,21 +300,38 @@ export function planHarbor(
   const byTown=[...piers].sort((a,b)=>distanceToTown(a)-distanceToTown(b));
   const parkAtQuay=()=>parkLorry(byTown.flatMap(p=>[4,6,9].map(d=>shift(p.root,-p.outward.x*d,-p.outward.y*d+3))));
   if (!industrialized(s)) { parkAtQuay(); return; }
-  const candidates = byTown.filter(p=>p.w>=24);
+  const candidates = byTown.filter(p => (p.outward.x ? p.w : p.h) >= 24);
+  const pierWater = candidates[0]
+    ? candidates[0].outward.x > 0 ? "coast-e"
+      : candidates[0].outward.x < 0 ? "coast-w"
+      : candidates[0].outward.y > 0 ? "coast-s" : "coast-n"
+    : s.water;
+  const portSpec = portProfileFor(
+    s.water === "none" ? { ...s, water: pierWater } : s,
+    plan.site.namedId ?? (plan.site.home ? s.placeId : undefined),
+    plan.site.profile.radius,
+  );
+  const cargoGood = portSpec?.mode === "steam" ? portSpec.cargo : "grain";
+  const cargoLabel = portSpec?.mode === "steam" ? portSpec.cargoLabel : "grain";
+  const factorRole = portSpec?.mode === "steam" ? portSpec.factorRole : "Grain factor";
   const water = (p: Point) => sample(Math.round(p.x), Math.round(p.y)).water < 0;
   const limit=(s.playableMap?.size ?? Infinity)/2;
   const clear = (p: Point, rx: number, ry: number) =>
     Math.abs(p.x)+rx<limit && Math.abs(p.y)+ry<limit && [-rx,0,rx].every(x=>[-ry,0,ry].every(y=>water(shift(p,x,y))));
   const pairs: { freight: QuayPier; ferry?: QuayPier }[] = [];
   if (s.year<=1955) for (const ferry of candidates) {
+    if (!ferry.outward.x) continue;
     const freight=candidates.find(p=>p.outward.x===ferry.outward.x && p.root.y===ferry.root.y-28 && Math.abs(p.root.x-ferry.root.x)<22);
     if (freight) pairs.push({freight,ferry});
   }
   for (const freight of candidates) pairs.push({freight});
   for (const {freight,ferry} of pairs) {
-    const sign=freight.outward.x;
+    const axis: "x" | "y" = freight.outward.x ? "x" : "y";
+    const sign = axis === "x" ? freight.outward.x : freight.outward.y;
+    const at = (pier: QuayPier, inland: number, across: number): Point =>
+      axis === "x" ? shift(pier.root, -sign * inland, across) : shift(pier.root, across, -sign * inland);
     let crossing: FerryCrossing | undefined;
-    if (ferry) {
+    if (ferry && axis === "x") {
       const slip=shift(ferry.root,sign*13,5);
       let across=32;
       while (across<148 && water(shift(ferry.root,sign*across,5))) across++;
@@ -309,27 +341,41 @@ export function planHarbor(
       if (!Array.from({length:Math.abs(far.x-slip.x)+1},(_,i)=>shift(slip,sign*i,0)).every(p=>clear(p,9,2))) continue;
       crossing={sign,ferry:slip,gate:shift(ferry.root,sign*12,2),far,farGate};
     }
-    const cargo=shift(freight.root,sign*13,5),lane=shift(cargo,sign*24,0);
-    let roadstead=lane;
+    const cargo = at(freight, -13, 5), lane = at(freight, -37, 5);
+    let roadstead = lane;
     if (
       !Array.from({ length: 13 }, (_, i) => between(cargo, lane, i / 12)).every(
-        (p) => clear(p, 9, 2),
+        (p) => clear(p, axis === "x" ? 9 : 2, axis === "x" ? 2 : 9),
       )
     )
       continue;
-    for (let i = 2; i <= 76; i += 2) {
-      const p = shift(lane, sign * Math.round(i * 0.22), -i);
-      if (!clear(p, 4, 9)) break;
-      roadstead = p;
+    if (axis === "x") {
+      for (let i = 2; i <= 76; i += 2) {
+        const p = shift(lane, sign * Math.round(i * 0.22), -i);
+        if (!clear(p, 4, 9)) break;
+        roadstead = p;
+      }
+      if (lane.y - roadstead.y < 12) continue;
+    } else {
+      let best = lane, bestDist = 0;
+      for (const dir of [1, -1]) {
+        let cur = lane;
+        for (let i = 2; i <= 76; i += 2) {
+          const p = shift(lane, dir * i, sign * Math.round(i * 0.22));
+          if (!clear(p, 9, 4)) break;
+          cur = p;
+        }
+        const d = Math.abs(cur.x - lane.x);
+        if (d > bestDist) { bestDist = d; best = cur; }
+      }
+      roadstead = best;
+      if (bestDist < 12) continue;
     }
-    if (lane.y - roadstead.y < 12) continue;
-    const at = (pier: QuayPier, inland: number, dy: number) =>
-      shift(pier.root, -sign * inland, dy);
-    const terminal = ferry && building(
+    const terminal = ferry && axis === "x" ? building(
       at(ferry,10,1),
       "Municipal ferry house",
       "worksite-ferry-terminal",
-    );
+    ) : undefined;
     const buildable = (p: Place) => {
       for (let y=p.y;y<=p.y+p.h;y++)
         for (let x=p.x;x<p.x+p.w;x++)
@@ -344,6 +390,8 @@ export function planHarbor(
       rails = {x: at(freight,15,0).x, y: Math.max(warehouse.y+warehouse.h+3,freight.root.y-1)};
     const harbor: Harbor = {
       sign,
+      ...(axis === "y" ? { axis } : {}),
+      ...(cargoGood !== "grain" ? { cargoGood, cargoLabel, factorRole } : {}),
       yard: [],
       dolphins: [],
       platforms: [],
@@ -360,28 +408,54 @@ export function planHarbor(
     };
     plan.harbor = harbor;
     const levels=(plan.groundLevels ??= new Map()), quayLevel=Math.round(sample(freight.root.x,freight.root.y).elevation/14);
-    for (let y = Math.min(freight.root.y-10,warehouse.y-6); y <= (ferry ?? freight).root.y + 7; y++) {
-      const t = (y - freight.root.y) / 28;
-      const bank = Math.round(between(freight.root, (ferry ?? freight).root, t).x);
-      const inland = sign < 0 ? Math.max(warehouse.x+warehouse.w+2,terminal ? terminal.x+terminal.w+3 : warehouse.x+warehouse.w+2)
-        : Math.min(warehouse.x-3,(terminal ?? warehouse).x-3);
-      const left = Math.min(bank+sign*4,inland), right = Math.max(bank+sign*4,inland);
-      const width = right-left+1;
-      let start: number | undefined;
-      for (let xx = left; xx <= left + width; xx++) {
-        const ground = sample(xx,y);
-        const dry = xx < left + width && ground.water >= 0 && ground.quay !== "plank";
-        if (dry && start === undefined) start = xx;
-        if (!dry && start !== undefined) {
-          const row = { x: start, y, w: xx - start, h: 1 };
-          harbor.yard.push(row);
-          pave(row);
-          for (let u = start; u < xx; u++) {
-            const key=cellKey(u,y);
-            plan.streetSurfaces?.set(key,"sett");
-            levels.set(key,quayLevel);
+    if (axis === "x") {
+      for (let y = Math.min(freight.root.y-10,warehouse.y-6); y <= (ferry ?? freight).root.y + 7; y++) {
+        const t = (y - freight.root.y) / 28;
+        const bank = Math.round(between(freight.root, (ferry ?? freight).root, t).x);
+        const inland = sign < 0 ? Math.max(warehouse.x+warehouse.w+2,terminal ? terminal.x+terminal.w+3 : warehouse.x+warehouse.w+2)
+          : Math.min(warehouse.x-3,(terminal ?? warehouse).x-3);
+        const left = Math.min(bank+sign*4,inland), right = Math.max(bank+sign*4,inland);
+        const width = right-left+1;
+        let start: number | undefined;
+        for (let xx = left; xx <= left + width; xx++) {
+          const ground = sample(xx,y);
+          const dry = xx < left + width && ground.water >= 0 && ground.quay !== "plank";
+          if (dry && start === undefined) start = xx;
+          if (!dry && start !== undefined) {
+            const row = { x: start, y, w: xx - start, h: 1 };
+            harbor.yard.push(row);
+            pave(row);
+            for (let u = start; u < xx; u++) {
+              const key=cellKey(u,y);
+              plan.streetSurfaces?.set(key,"sett");
+              levels.set(key,quayLevel);
+            }
+            start = undefined;
           }
-          start = undefined;
+        }
+      }
+    } else {
+      const topY = Math.min(freight.root.y + sign * 4, sign < 0 ? warehouse.y + warehouse.h + 2 : warehouse.y - 3);
+      const botY = Math.max(freight.root.y + sign * 4, sign < 0 ? warehouse.y + warehouse.h + 2 : warehouse.y - 3);
+      const xLo = Math.min(freight.root.x - 10, warehouse.x - 4);
+      const xHi = Math.max(freight.root.x + 10, warehouse.x + warehouse.w + 4);
+      for (let y = topY; y <= botY; y++) {
+        let start: number | undefined;
+        for (let xx = xLo; xx <= xHi + 1; xx++) {
+          const ground = sample(xx, y);
+          const dry = xx <= xHi && ground.water >= 0 && ground.quay !== "plank";
+          if (dry && start === undefined) start = xx;
+          if (!dry && start !== undefined) {
+            const row = { x: start, y, w: xx - start, h: 1 };
+            harbor.yard.push(row);
+            pave(row);
+            for (let u = start; u < xx; u++) {
+              const k = cellKey(u, y);
+              plan.streetSurfaces?.set(k, "sett");
+              levels.set(k, quayLevel);
+            }
+            start = undefined;
+          }
         }
       }
     }
@@ -403,15 +477,23 @@ export function planHarbor(
       plan.objects.push(o);
       return o;
     };
+    const parkBarrow = (door: Point) => {
+      const p = [1,2,3,4].flatMap(dy => [-4,4,-3,3,-5,5].map(dx => shift(door,dx,dy))).find(q =>
+        sample(q.x,q.y).water >= 1 && !railbed(q.x,q.y) && !plan.solid.has(cellKey(q.x,q.y)) &&
+        !plan.objects.some(o => Math.abs(q.x-o.pos.x) < 2 && Math.abs(q.y-o.pos.y) < 2));
+      if (!p) return;
+      const frame = "study-propb-wheelbarrow-" + (s.year < 1950 ? 0 : 2);
+      object("barrow","Freight wheelbarrow",p,facingPropFrame(frame,p,door)).prop = "lotWheelbarrow";
+    };
     const sling = object(
       "manifest",
-      "Inbound cargo sling",
+      `Inbound ${cargoLabel} sling`,
       at(freight, -8, 1),
       "study-propb-crate-stack-0",
       "container",
     );
-    sling.freight = { store: plan.site.id + "-port-store", call: -1 };
-    sling.inventory.grain = 6;
+    sling.freight = { store: plan.site.id + "-port-store", call: -1, ...(cargoGood !== "grain" ? { good: cargoGood, label: cargoLabel } : {}) };
+    sling.inventory[cargoGood] = 6;
     object(
       "store",
       "Pier warehouse stock",
@@ -420,23 +502,32 @@ export function planHarbor(
       "container",
     );
     if (!ferry || !terminal || !crossing) {
-      warehouse.description="The crane lands cases on the pier. A tally clerk weighs the grain before it goes to local buyers.";
+      warehouse.description = `The crane lands ${cargoLabel} on the pier. A tally clerk weighs the consignment before it goes to local buyers.`;
       install(warehouse);
       sling.freight.local = true;
-      const buyer=object("wagon","Grain factor’s stock",shift(warehouse.entrance,-2,1),"study-propb-grain-sacks-0","container");
-      buyer.inventory.coin=30;
-      const hand=shift(warehouse.entrance,0,2);
-      harbor.cartways.push({id:plan.site.id+"-freight-way",kind:"lane",cost:0,width:2,
-        points:[at(freight,1,1),{x:at(freight,1,1).x,y:hand.y},hand]});
-      for (const u of [4,13,20]) for (const y of [-2,3])
-        object("pile-"+u+"-"+y,"Fender pile",at(freight,-u,y),"harbor-pile");
-      const mooring=at(freight,-18,8);
+      const buyer = object("wagon", `${factorRole}’s stock`, shift(warehouse.entrance, -2, 1), cargoGood === "grain" || cargoGood === "coffee" ? "study-propb-grain-sacks-0" : "study-propb-crate-stack-1", "container");
+      buyer.inventory.coin = 30;
+      const hand = shift(warehouse.entrance, 0, 2);
+      const dockEntry = at(freight, 1, 1);
+      harbor.cartways.push({
+        id: plan.site.id + "-freight-way", kind: "lane", cost: 0, width: 2,
+        points: axis === "x"
+          ? [dockEntry, { x: dockEntry.x, y: hand.y }, hand]
+          : [dockEntry, { x: hand.x, y: dockEntry.y }, hand],
+      });
+      for (const u of [4, 13, 20]) for (const y of [-2, 3])
+        object("pile-" + u + "-" + y, "Fender pile", at(freight, -u, y), "harbor-pile");
+      const mooring = at(freight, -18, 8);
       if (water(mooring)) {
         harbor.dolphins.push(mooring);
-        object("dolphin","Bound mooring piles",mooring,"harbor-dolphin");
+        object("dolphin", "Bound mooring piles", mooring, "harbor-dolphin");
       }
-      object("scales","Receiving scales",shift(warehouse.entrance,3,1),"harbor-platform-scale");
-      parkLorry([shift(hand,5,1),shift(hand,-5,2),shift(hand,4,5)]);
+      object("scales", "Receiving scales", shift(warehouse.entrance, 3, 1), "harbor-platform-scale");
+      parkBarrow(warehouse.entrance);
+      const lamp = lampFor(pack);
+      for (const [i, p] of [at(freight, 3, -3), at(freight, 3, 4)].entries())
+        object("lamp-" + i, lamp.label, p, lamp.sprite);
+      parkLorry([shift(hand, 5, 1), shift(hand, -5, 2), shift(hand, 4, 5)]);
       return;
     }
     const {gate,farGate}=crossing;
@@ -544,9 +635,7 @@ export function planHarbor(
     for (const [i,dy] of [1,3].entries()) {
       object("buffer-"+i,"Timber buffer stop",shift(rails,sign*9,dy),"harbor-buffer");
     }
-    const barrow=object("barrow","Freight wheelbarrow",shift(door,-4,3),
-      "study-propb-wheelbarrow-"+(s.year<1950 ? 0 : 2));
-    barrow.prop="lotWheelbarrow";
+    parkBarrow(door);
     object(
       "sacks",
       "Sacks awaiting dispatch",
@@ -646,42 +735,43 @@ export function serviceFreight(
     if (phase>=1320 && roadStock) releasePortStock(store,roadStock,good);
     return;
   }
+  const good = manifest.good ?? "grain";
   if (manifest.call !== call) {
     if (manifest.call >= 0 && !manifest.local) {
-      store.inventory.grain = 0;
-      wagon.inventory.grain = 0;
+      store.inventory[good] = 0;
+      wagon.inventory[good] = 0;
     }
     manifest.call = call;
-    sling.inventory.grain = 6;
+    sling.inventory[good] = 6;
   }
-  const left = sling.inventory.grain ?? 0,
+  const left = sling.inventory[good] ?? 0,
     waiting = 6 - freightLift(clock).landed;
   const moved = Math.max(0, left - waiting);
-  sling.inventory.grain = left - moved;
-  store.inventory.grain = (store.inventory.grain ?? 0) + moved;
+  sling.inventory[good] = left - moved;
+  store.inventory[good] = (store.inventory[good] ?? 0) + moved;
   if (manifest.local) {
     if (phase>=1320) {
-      const stock=store.inventory.grain ?? 0;
+      const stock=store.inventory[good] ?? 0;
       const road=roadStock ? Math.floor(stock/2) : 0;
-      if (roadStock && road) { roadStock.inventory.grain=(roadStock.inventory.grain??0)+road; roadStock.depleted=false; }
-      wagon.inventory.grain=(wagon.inventory.grain??0)+stock-road;
-      store.inventory.grain=0;
+      if (roadStock && road) { roadStock.inventory[good]=(roadStock.inventory[good]??0)+road; roadStock.depleted=false; }
+      wagon.inventory[good]=(wagon.inventory[good]??0)+stock-road;
+      store.inventory[good]=0;
     }
     return;
   }
   if (phase >= 1320) {
-    wagon.inventory.grain =
-      (wagon.inventory.grain ?? 0) + (store.inventory.grain ?? 0);
-    store.inventory.grain = 0;
+    wagon.inventory[good] =
+      (wagon.inventory[good] ?? 0) + (store.inventory[good] ?? 0);
+    store.inventory[good] = 0;
   }
   if (phase >= 1800) {
-    if(roadStock && wagon.inventory.grain) {
-      roadStock.inventory.grain=(roadStock.inventory.grain??0)+Math.min(3,wagon.inventory.grain);
+    if(roadStock && wagon.inventory[good]) {
+      roadStock.inventory[good]=(roadStock.inventory[good]??0)+Math.min(3,wagon.inventory[good]);
       roadStock.depleted=false;
     }
-    wagon.inventory.grain = 0;
+    wagon.inventory[good] = 0;
   }
-  wagon.sprite = wagon.inventory.grain ? "harbor-freight-truck-laden" : "harbor-freight-truck";
+  wagon.sprite = wagon.inventory[good] ? "harbor-freight-truck-laden" : "harbor-freight-truck";
 }
 
 export function harborStaff(plan: SettlementPlan, pack: Pack, seed: string) {
@@ -690,7 +780,17 @@ export function harborStaff(plan: SettlementPlan, pack: Pack, seed: string) {
   const terminal=plan.terminal;
   if ((!h && !terminal && !plan.anchorage) || !s) return;
   const shops=plan.objects.filter(o=>o.shopSupply);
-  for (const [i, old] of (h && !h.crossing ? ["Longshoreman","Freight tally clerk","Grain factor"] : h ? [
+  const shopRole = (o: WorldObject) => {
+    const it = o.shopSupply!.item;
+    if (it === "bread") return "Baker";
+    if (it === "pepper") return "Grocer";
+    if (it === "wine") return "Vintner";
+    if (it === "cloth-bolt" || it === "silk") return "Cloth merchant";
+    return "Merchant";
+  };
+  const harborFactor = h?.factorRole ?? "Grain factor";
+  const anchorageMerchant = plan.anchorage?.merchantRole ?? (plan.anchorage?.cargo === "grain" ? "Grain factor" : "Cloth merchant");
+  for (const [i, old] of (h && !h.crossing ? ["Longshoreman","Freight tally clerk",harborFactor] : h ? [
     "Longshoreman",
     "Freight tally clerk",
     "Railway porter",
@@ -698,7 +798,7 @@ export function harborStaff(plan: SettlementPlan, pack: Pack, seed: string) {
     "Seamstress",
     "Bookkeeper",
     "Messenger",
-  ] : terminal ? [terminal.automated ? "Remote crane operator" : "Crane operator","Freight tally clerk"] : ["Porter","Sailor","Boatman",plan.anchorage?.cargo==="grain" ? "Grain factor" : "Cloth merchant",...shops.map(o=>o.shopSupply!.item==="bread" ? "Baker" : "Grocer")]).entries()) {
+  ] : terminal ? [terminal.automated ? "Remote crane operator" : "Crane operator","Freight tally clerk"] : ["Porter","Sailor","Boatman",anchorageMerchant,...shops.map(shopRole)]).entries()) {
     const role = s.year < 1950 ? old : ({ "Grain factor": "Grain trader", "Freight tally clerk": "Shipping clerk", "Railway porter": "Freight handler", Seamstress: "Customs officer", Messenger: "Courier" }[old] ?? old);
     const shop=shops[i-4];
     const id = shop ? shop.id+"-seller" : plan.site.id + (terminal ? "-terminal-hand-"+i : h ? "-wharfhand-" + i : ["-lighter-porter","-merchant-pilot","-lighter-pilot","-quay-merchant"][i]),
@@ -724,14 +824,16 @@ export function harborStaff(plan: SettlementPlan, pack: Pack, seed: string) {
     };
     Object.assign(a, generateCharacter(s, seed, id, 24 + i * 4, role));
     if(shop){
-      a.stockroom=shop.id;a.activity=role==="Baker" ? "Selling bread at the bakery" : "Measuring pepper at the counter";
+      a.stockroom=shop.id;
+      const item = shop.shopSupply!.item;
+      a.activity = item === "bread" ? "Selling bread at the bakery" : item === "pepper" ? "Measuring pepper at the counter" : `Selling ${item.replace(/-/g, " ")} at the quay`;
     } else if(h && !h.crossing && i===2){
-      a.stockroom=plan.site.id+"-port-wagon";a.activity="Buying grain at the warehouse";
+      a.stockroom=plan.site.id+"-port-wagon";a.activity=`Buying ${h.cargoLabel ?? "grain"} at the warehouse`;
     } else if(terminal){
       a.activity=i ? "Checking the seals at row B" : "Supervising the quay crane";
     } else if(!h && i===3){
       a.stockroom=plan.objects.find(o=>o.lighterage?.site===plan.site.id)!.lighterage!.store;
-      a.activity=plan.anchorage?.cargo==="grain" ? "Weighing the Baltic grain" : "Measuring cloth at the counter";
+      a.activity=plan.anchorage?.cargoVisual === "sack" || plan.anchorage?.cargo==="grain" ? `Weighing the ${plan.anchorage?.cargoLabel ?? "Baltic grain"}` : `Measuring ${plan.anchorage?.cargoLabel ?? "cloth"} at the counter`;
     } else if(!h && i){
       const ship=plan.objects.find(o=>o.vessel?.skipper===id)!;
       a.boat=ship.id;a.afloat="boat";a.pos={...ship.pos};a.activity="At the tiller";
@@ -773,19 +875,19 @@ export function harborRoutine(h: Harbor, i: number): Itinerary {
     last = to;
   };
   if (!h.crossing && i===2) {
-    leg(period,shift(h.shed,-2,2),"Buying grain at the warehouse");
+    leg(period,shift(h.shed,-2,2),`Buying ${h.cargoLabel ?? "grain"} at the warehouse`);
   } else if (i < 3) {
-    const hook = shift(h.crane, -h.sign * (1 + i), 1),
+    const hook = h.axis === "y" ? shift(h.crane, 1, -h.sign * (1 + i)) : shift(h.crane, -h.sign * (1 + i), 1),
       at = shift(h.shed, 2 + i, 1);
-    const turn = shift(h.crane, -h.sign * 17, 1),
-      doorAisle = { x: turn.x, y: at.y };
+    const turn = h.axis === "y" ? shift(h.crane, 1, -h.sign * 15) : shift(h.crane, -h.sign * 17, 1),
+      doorAisle = h.axis === "y" ? { x: at.x, y: turn.y } : { x: turn.x, y: at.y };
     leg(2, hook, "Making fast the cargo sling");
     leg(
       5,
       hook,
       "Carrying freight to the warehouse",
       [turn, doorAisle, at],
-      "grain",
+      h.cargoGood ?? "grain",
     );
     leg(
       8,
@@ -831,7 +933,11 @@ export function harborRoutine(h: Harbor, i: number): Itinerary {
 }
 
 export type Anchorage = {
-  site: string; cargo: "grain" | "cloth";
+  site: string; cargo: string;
+  cargoVisual?: "sack" | "bale";
+  cargoLabel?: string;
+  cargoUnit?: string;
+  merchantRole?: string;
   anchor: Point; outward: Point; shore: Point; landing: Point; store: Point;
   radius: number; reach: number; porterPath: Point[];
 };
@@ -903,15 +1009,33 @@ export function planAnchorage(plan: SettlementPlan, launch: Launch, store: Point
   }
 }
 
-const shipload=(cargo:Anchorage["cargo"])=>cargo==="grain" ? 72 : 3;
+const shipload=(cargo:Anchorage["cargo"], visual?: "sack" | "bale")=>(visual === "sack" || cargo==="grain") ? 72 : 3;
+
+export type AnchorageMeta = {
+  cargoVisual?: "sack" | "bale";
+  cargoLabel?: string;
+  cargoUnit?: string;
+  merchantRole?: string;
+  vesselName?: string;
+  vesselAbout?: string;
+  secondaryGood?: string;
+};
 
 export function installAnchorage(plan:SettlementPlan,a:Anchorage,facing:string,id:string,s:NonNullable<Pack["setting"]>,seed:string,sample:Sample,
-  paint:(r:Rect,t:"dirt"|"paving",reserve?:boolean)=>void, form: "fluyt"|"dhow" = "dhow", spice = false) {
+  paint:(r:Rect,t:"dirt"|"paving",reserve?:boolean)=>void, form: "fluyt"|"dhow" = "dhow", spice = false, meta?: AnchorageMeta) {
+  const visual = meta?.cargoVisual ?? (a.cargo === "grain" ? "sack" : "bale");
+  const sack = visual === "sack";
+  const label = meta?.cargoLabel ?? (a.cargo === "grain" ? "Baltic grain" : a.cargo === "cloth" ? "cloth" : a.cargo.replace(/-/g, " "));
+  const unit = meta?.cargoUnit ?? (sack ? `${label} sack` : `${label} bale`);
+  a.cargoVisual = visual;
+  a.cargoLabel = label;
+  a.cargoUnit = unit;
+  if (meta?.merchantRole) a.merchantRole = meta.merchantRole;
   plan.anchorage=a;
-  const grain=a.cargo==="grain";
+  const grain = a.cargo === "grain";
   for(const p of a.porterPath) {
     plan.traffic.add(cellKey(p.x,p.y));
-    if((grain || sample(p.x,p.y).water>3) && !plan.surface.has(cellKey(p.x,p.y)))paint({...p,w:1,h:1},grain ? "paving" : "dirt",false);
+    if((sack || sample(p.x,p.y).water>3) && !plan.surface.has(cellKey(p.x,p.y)))paint({...p,w:1,h:1},sack ? "paving" : "dirt",false);
   }
   const fleet=anchorageAt(a,0);
   const canvas=Math.floor(3*(random(seed,id,"sailcloth-lot")<.65 ?
@@ -919,30 +1043,33 @@ export function installAnchorage(plan:SettlementPlan,a:Anchorage,facing:string,i
   for(const kind of ["merchant","lighter"] as const) {
     const ship=kind==="merchant", type=ship ? form : kind, point=fleet[kind];
     const finish=Math.floor(random(seed,id,type,"finish")*3);
-    plan.objects.push({id:a.site+"-"+kind,name:ship ? form==="fluyt" ? grain ? "Baltic grain fluyt" : "Cloth-laden fluyt" : "Lateen trading dhow" : "Harbour lighter",
+    plan.objects.push({id:a.site+"-"+kind,name:ship ? (meta?.vesselName ?? (form==="fluyt" ? grain ? "Baltic grain fluyt" : "Cloth-laden fluyt" : "Lateen trading dhow")) : "Harbour lighter",
       kind:"monument",pos:{x:Math.round(point.x),y:Math.round(point.y),space:"outside"},sprite:`harbor-${type}-${finish}-${point.heading}`,
-      inventory:ship ? {[a.cargo]:shipload(a.cargo)} : {},vessel:{form:kind,finish,canvas,heading:point.heading,site:a.site,skipper:a.site+"-"+kind+"-pilot"},
-      description:ship ? form==="fluyt" ? "Three masts carry furled canvas while the lighter comes alongside." :
-        "A trading vessel with a lateen yard and a deep cargo hold." : "An open boat ferrying cargo between ship and quay."});
+      inventory:ship ? {[a.cargo]:shipload(a.cargo, visual)} : {},vessel:{form:kind,finish,canvas,heading:point.heading,site:a.site,skipper:a.site+"-"+kind+"-pilot"},
+      description:ship ? (meta?.vesselAbout ?? (form==="fluyt" ? "Three masts carry furled canvas while the lighter comes alongside." :
+        "A trading vessel with a lateen yard and a deep cargo hold.")) : "An open boat ferrying cargo between ship and quay."});
   }
   const store=id+"-store-stock";
-  plan.objects.push({id:store,name:grain ? "Grain warehouse hoist" : "Cloth landing counter",kind:"monument",
-    prop:grain ? "grainHoist" : "clothCounter",sprite:grain ? "harbor-grain-hoist" : "harbor-cloth-counter-0",
-    pos:{...a.store,space:"outside"},inventory:grain ? {coin:18,grain:4,...(spice && {pepper:4})} : {coin:18},
-    ...(spice && {consignment:{item:"pepper",days:4,units:8}}),
-    description:grain ? "The porter hooks each sack onto the rope. The warehouse crew hauls it up to the loft." :
-      "Porters leave tied bales beside the timber store. The merchant opens them here and measures out cloth for sale."},
-    {id:id+"-lighter-landing",name:grain ? "Grain lighter landing" : "Lighter landing",kind:"monument",
-      sprite:`harbor-${grain ? "grain-" : ""}landing-${facing}-0`,pos:{...a.landing,space:"outside"},
-      inventory:!a.radius ? {[a.cargo]:1} : {},lighterage:{cargo:a.cargo,store,porter:a.site+"-lighter-porter",site:a.site,lift:-1},
-      description:grain ? "Grain sacks from the lighter wait on the timber skids. Carry a sack to the warehouse hoist for a fee." :
-        "The lighter brings bales ashore. Carry one to the shaded store to earn a porter's fee."});
+  const sec = spice ? "pepper" : meta?.secondaryGood;
+  const secSeed = sec && sec !== a.cargo ? { [sec]: 4 } : {};
+  plan.objects.push({id:store,name:sack ? `${label.replace(/^./, c => c.toUpperCase())} warehouse hoist` : `${label.replace(/^./, c => c.toUpperCase())} landing counter`,kind:"monument",
+    prop:sack ? "grainHoist" : "clothCounter",sprite:sack ? "harbor-grain-hoist" : "harbor-cloth-counter-0",
+    pos:{...a.store,space:"outside"},inventory:sack ? {coin:18,[a.cargo]:4,...secSeed} : {coin:18,...(a.cargo !== "cloth" ? { [a.cargo]: 4 } : {}),...secSeed},
+    ...(sec && {consignment:{item:sec,days:4,units:8}}),
+    description:sack ? `The porter hooks each ${unit} onto the rope. The warehouse crew hauls it up to the loft.` :
+      `Porters leave tied loads of ${label} beside the shore store. The merchant opens them here and measures them for sale.`},
+    {id:id+"-lighter-landing",name:sack ? `${label.replace(/^./, c => c.toUpperCase())} lighter landing` : "Lighter landing",kind:"monument",
+      sprite:`harbor-${sack ? "grain-" : ""}landing-${facing}-0`,pos:{...a.landing,space:"outside"},
+      inventory:!a.radius ? {[a.cargo]:1} : {},lighterage:{cargo:a.cargo,visual,label:unit,store,porter:a.site+"-lighter-porter",site:a.site,lift:-1},
+      description:sack ? `Landed ${unit}s from the lighter wait on the timber skids. Carry one to the warehouse hoist for a fee.` :
+        `The lighter brings ${unit}s ashore. Carry one to the shore store to earn a porter's fee.`});
 }
 
 export function porterRoutine(a: Anchorage): Itinerary {
+  const unit = a.cargoUnit ?? (a.cargo === "grain" ? "grain sack" : "bale");
   return {period:60,start:0,segments:[
     {from:0,to:28,pos:a.landing,activity:"work",label:"Waiting for the lighter"},
-    {from:28,to:30,pos:a.landing,activity:"work",label:a.cargo==="grain" ? "Sorting the grain sacks" : "Sorting the landed bales"},
+    {from:28,to:30,pos:a.landing,activity:"work",label:`Sorting the landed ${unit}s`},
     {from:30,to:36,pos:a.landing,path:a.porterPath.slice(1),activity:"haul",label:"Going to the shore store"},
     {from:36,to:45,pos:a.store,activity:"work",label:"Stacking the consignment"},
     {from:45,to:51,pos:a.store,path:a.porterPath.slice(0,-1).reverse(),activity:"haul",label:"Walking back to the landing"},
@@ -967,9 +1094,10 @@ export function openClothBale(store: WorldObject) {
 export function serviceAnchorage(pile: WorldObject, store: WorldObject, merchant: WorldObject, lighter: WorldObject, clock: number, porter: Pick<Actor,"pos"|"dead"|"deliveryLoad"> | undefined) {
   const job=pile.lighterage!,good=job.cargo,call=Math.floor(clock/3600),phase=clock-call*3600;
   const deep=merchant.vessel!,skiff=lighter.vessel!;
-  const supply=good==="grain" ? Math.floor(clock/86400) : call;
+  const sack = job.visual === "sack" || good === "grain";
+  const supply=sack ? Math.floor(clock/86400) : call;
   if(deep.loadCall!==supply && !deep.manual && (phase<720 || phase>=3240)){
-    deep.loadCall=supply;merchant.inventory[good]=shipload(good);
+    deep.loadCall=supply;merchant.inventory[good]=shipload(good, job.visual);
   }
   if(!skiff.manual && !deep.manual && phase>=1290 && phase<1326 && skiff.loadCall!==call &&
       Math.hypot(merchant.pos.x-lighter.pos.x,merchant.pos.y-lighter.pos.y)<=6){
@@ -983,6 +1111,6 @@ export function serviceAnchorage(pile: WorldObject, store: WorldObject, merchant
   }
   if(porter.deliveryLoad===store.id && Math.hypot(porter.pos.x-store.pos.x,porter.pos.y-store.pos.y)<=2.5){
     delete porter.deliveryLoad;store.inventory[good]=(store.inventory[good]??0)+1;
-    if(good==="grain")store.hoistedAt=clock;
+    if(sack)store.hoistedAt=clock;
   }
 }

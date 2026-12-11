@@ -1542,8 +1542,14 @@ export class WorldScene extends Phaser.Scene {
     const preRender = () => {
       renderStart = performance.now();
     };
-    const postRender = () =>
+    const postRender = () => {
       span("phaser render", performance.now() - renderStart);
+      if (!this.frameStart) return;
+      // Ten milliseconds of a sixty-hertz frame are the game's; the browser and the interface need the rest.
+      const spare = 10 - (performance.now() - this.frameStart);
+      this.frameStart = 0;
+      timed("terrain", () => this.terrainStream?.update(spare));
+    };
     this.game.events.on("prerender", preRender);
     this.game.events.on("postrender", postRender);
     this.events.once("shutdown", () => {
@@ -4604,6 +4610,7 @@ export class WorldScene extends Phaser.Scene {
   private sheetRetried = new Set<string>();
   private sheetUsed = new Map<string, number>();
   private lastSheetPrune = 0;
+  private frameStart = 0;
   private dynamicTextures = new Set<string>();
   private releaseDynamicTextures() {
     for (const k of this.dynamicTextures) releaseTexture(this, k);
@@ -7376,6 +7383,8 @@ export class WorldScene extends Phaser.Scene {
       }
       renderEntity(
         o.id,
+        o.marketDisplay==="packed" ? "study-propb-folded-pitch-"+Math.floor(random(e.state.manifest.seed,o.id,"cover")*3) :
+        o.marketDisplay==="unpacking" || o.marketDisplay==="open" && !Object.entries(o.inventory).some(([k,n])=>k!=="coin" && n!>0) ? "study-propb-trestle-table-0" :
         o.resource && o.depleted && o.sprite === "ecology-fruit-tree"
           ? "oak"
           : o.resource && (o.inventory[o.resource.item] ?? 0) <= 3 && ["ecology-greens", "ecology-roots", "ecology-acorns"].includes(o.sprite)
@@ -7397,7 +7406,7 @@ export class WorldScene extends Phaser.Scene {
                     : o.quayStock ? o.sprite.slice(0,-1)+Math.min(2,Math.ceil((o.inventory[o.quayStock.item]??0)/3))
                     : o.prop==="fishCounter" && o.sprite.startsWith("harbor-fish-") ? "harbor-fish-counter-"+Number(Object.entries(o.inventory).some(([id,n])=>id.startsWith("fish-") && n!>0))
                     : o.prop==="grainHoist" && o.hoistedAt!==undefined && e.state.clock-o.hoistedAt<42 ? "harbor-grain-hoist-"+(1+Math.min(6,Math.floor(Math.max(0,e.state.clock-o.hoistedAt)/6)))
-                    : o.prop==="clothCounter" ? "harbor-cloth-counter-"+(Number((o.inventory.cloth??0)>0)*2 + Number((o.inventory["cloth-bolt"]??0)>0))
+                    : o.prop==="clothCounter" ? "harbor-cloth-counter-"+(Number(Object.entries(o.inventory).some(([k,n])=>k!=="coin" && k!=="cloth-bolt" && (n??0)>0))*2 + Number((o.inventory["cloth-bolt"]??0)>0))
                     : o.lighterage ? o.sprite.slice(0,-1)+Math.min(3,o.inventory[o.lighterage.cargo]??0)
                     : worksiteVariantFrame(
                         mooredBoatFrame(o.sprite, random(e.state.manifest.seed, "boat-finish", o.owner ?? o.id)),
@@ -7411,6 +7420,11 @@ export class WorldScene extends Phaser.Scene {
             : o.pos,
       );
       if(o.motor)this.entities.get(o.id)?.setData("motor",o.motor);
+      if (o.workshop) {
+        const job=o.workshop, count=o.inventory[job.output]??0;
+        if(count) renderEntity(o.id+":batch",job.frame+"-"+Math.min(2,Math.floor(count/2)),{...job.pile,space:o.pos.space},false,o.id);
+        if(job.waiting) renderEntity(o.id+":delivery","study-propb-merchant-bale-0",{...job.receipt,space:o.pos.space},false,job.store);
+      }
       if (boatCraft(o.sprite) || o.sprite.startsWith("boat-")) {
         const hull = this.entities.get(o.id);
         if (hull) {
@@ -7792,7 +7806,7 @@ export class WorldScene extends Phaser.Scene {
       const canvas = document.createElement("canvas"), cut = document.createElement("canvas");
       const pixel = new PixelRoom(canvas, cut);
       pixel.lighting = "layer";
-      const layer = () => document.createElement("canvas").getContext("2d")!;
+      const layer = () => document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
       pixel.layers = { light: layer(), add: layer(), glow: layer() };
       const props = room.props.map((q) => ({ ...q }));
       pixel.set(room.params, props, room.plan);
@@ -7863,6 +7877,7 @@ export class WorldScene extends Phaser.Scene {
       q.tipped = !!o?.tipped;
       q.lean = o?.lean;
       if (q.kind === "tv") q.channel = o?.channel ?? 0;
+      stamp += `${q.lean ?? ""},${q.channel ?? ""},`;
       if (
         q.kind === "chest" || q.kind === "stock" || q.kind === "lamp" || q.kind === "lantern" ||
         q.kind === "tapers" || q.kind === "brazier" || q.kind === "shrine" || q.kind === "radio" || q.kind === "tv" || q.kind === "cooker" ||
@@ -7922,7 +7937,11 @@ export class WorldScene extends Phaser.Scene {
       stamp += `work:${q.x},${q.y},${q.external ? 1 : 0},${q.wrecked ? 1 : 0};`;
     }
     // Sleepers: the room draws them under the covers, and each head goes on its pillow.
-    for (const q of v.props) q.sleepers = undefined;
+    for (const q of v.props) {
+      q.sleepers = undefined;
+      q.snuffed = e.isRoomPropSnuffed(space, q.id);
+      if (q.snuffed) stamp += `snuff:${q.id};`;
+    }
     v.pixel.floorSleepers = [];
     this.pillows.clear();
     for (const a of [e.state.player, ...e.state.actors]) {
@@ -7937,7 +7956,7 @@ export class WorldScene extends Phaser.Scene {
       const at = v.pixel.pillow(q ? { propId: q.id, k } : cell);
       const row = q ? q.y + Math.max(1, q.d) - 1 : cell.y;
       this.pillows.set(a.id, { x: v.image.x + at.x, y: v.image.y + at.y, upright: "upright" in at, depth: (ROOM_ORIGIN + row) * 16 + 9 - k * 0.1 });
-      stamp += `sleep:${q?.id ?? "f"}:${k};`;
+      stamp += `sleep:${q?.id ?? `${cell.x},${cell.y}`}:${k};`;
     }
     v.pixel.extraLights = [];
     v.pixel.extraFires = [];
@@ -7974,6 +7993,7 @@ export class WorldScene extends Phaser.Scene {
     const hour = (this.runtime.displayClock() / 3600) % 24;
     room.params.hour = hour;
     const relit = v.litAt === -99 || stamp !== v.stamp;
+    if (relit) v.pixel.stale = true;
     v.litAt = hour;
     v.stamp = stamp;
     for (const c of v.pixel.cutouts) {
@@ -7999,10 +8019,10 @@ export class WorldScene extends Phaser.Scene {
         .setDepth((ROOM_ORIGIN + q.y + Math.max(1, q.d) - 1) * 16 + 8)
         .setVisible(!q.wrecked && !q.hidden);
     }
-    // Firelight flickers well at thirty frames a second, and the room is repainted whole.
+    // Firelight flickers well at thirty frames a second; a phone gets twelve.
     const dt = this.options.freeze ? 0 : Math.min(0.1, delta / 1000);
     v.wait += dt;
-    if (v.wait < 1 / 30 && !relit) return;
+    if (v.wait < (smallMemoryDevice() ? 1 / 12 : 1 / 30) && !relit) return;
     v.pixel.frame(v.wait);
     v.wait = 0;
     v.texture.refresh();
@@ -8942,6 +8962,7 @@ export class WorldScene extends Phaser.Scene {
   }
   update(time: number, delta = 16) {
     open();
+    this.frameStart = performance.now();
     this.pruneLazySheets(time);
     this.syncStableDoors(time);
     this.drift?.update(time, !!this.options.freeze);
@@ -8974,6 +8995,7 @@ export class WorldScene extends Phaser.Scene {
       const engine = this.runtime.engine, outside = engine.state.player.pos.space === "outside";
       this.ice?.update(time, outside ? engine.iceBreaks.values() : [], (x, y) => outside && engine.iceUnder(x, y) !== undefined, !!this.options.freeze);
     }
+    mark("weather");
     // The old view holds while it fades out; the room is built after.
     if (!this.fadingOut) this.syncRoom(delta);
     if (!this.fadingOut) this.syncCave(delta);
@@ -8983,6 +9005,7 @@ export class WorldScene extends Phaser.Scene {
     this.syncLids();
     this.syncChurchStair();
     this.syncGraveStairs();
+    mark("interior");
     this.reflect(time);
     this.glint(delta);
     this.afterRain(delta);
@@ -8991,7 +9014,7 @@ export class WorldScene extends Phaser.Scene {
       this.paintLight();
     }
     this.followTiltFocus();
-    mark("weather");
+    mark("light");
     if (perf.fauna)
       this.placeFauna(this.options.freeze ? 0 : Math.min(delta, 100) / 1000);
     mark("fauna");
@@ -9006,7 +9029,6 @@ export class WorldScene extends Phaser.Scene {
       this.light.id === "night" ? 0 : this.sunStrength(),
     );
     mark("water");
-    this.terrainStream?.update();
     const landing = this.terrainStream && this.runtime.journey?.landing();
     if (landing) this.terrainStream?.prefetchLanding(landing.world, landing.point, this.runtime.engine.state.clock);
     if (this.runtime.timeVisualClock !== undefined && lightingAt(this.runtime.timeVisualClock).id !== this.light.id) this.draw();
@@ -9239,6 +9261,7 @@ export class WorldScene extends Phaser.Scene {
         flame.destroy();
         this.groundFlames.delete(id);
       }
+    mark("flames");
     this.drawTarget(time);
     if (this.markedTap) this.scheduleWalkSearch();
     this.drawGuide(time);
@@ -9247,6 +9270,7 @@ export class WorldScene extends Phaser.Scene {
     this.drawGames(time);
     this.drawCastMarks(time);
     this.drawFightBars();
+    mark("markers");
     this.combat().consume(this.runtime.swingEffect);
     this.combat().consumeThrow(this.runtime.throwEffect);
     this.combat().consumeEvents(this.runtime.engine.signals);
@@ -9285,7 +9309,7 @@ export class WorldScene extends Phaser.Scene {
     this.whirl(time);
     this.combat().dazed(this.stunned, time);
     this.combat().update(time);
-    mark("wind");
+    mark("cues");
     const active = document.activeElement;
     const typing =
       (active instanceof HTMLInputElement && !walkableBox(active)) ||

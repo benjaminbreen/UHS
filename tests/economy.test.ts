@@ -1,3 +1,4 @@
+import { outdoorTradeStop } from "../src/core/shop";
 import { smallSession } from "./fixtures";
 import { items } from "../src/content/packs";
 import { it, expect, vi } from "vitest";
@@ -39,6 +40,37 @@ const village = (): Household[] => {
 };
 const everyone = (h: Household) => h.members.length;
 const ledger = (): Economy => ({ hour: 0, stock: {}, short: {} });
+
+it("moves the same market stock between its cover, the counter and its customers",()=>{
+  const a:Parameters<typeof outdoorTradeStop>[0]={inventory:{}}, p={x:0,y:0,space:"outside"};
+  const stall:WorldObject={id:"pitch",name:"Stall",pos:p,sprite:"stall",kind:"container",inventory:{},marketReserve:{bread:4},marketDisplay:"packed"};
+  a.inventory={bread:2};
+  const serve=(phase:string,t:number)=>outdoorTradeStop(a,stall,"market-"+phase,t,()=>undefined);
+  serve("unpack",12); expect([a.inventory.bread,stall.marketReserve!.bread,stall.inventory.bread]).toEqual([0,5,1]);
+  serve("open",600); expect(stall.inventory.bread).toBe(6);
+  stall.inventory.bread!-=2;
+  serve("close",3600); serve("close",3612);
+  expect(stall.inventory.bread).toBe(0); expect(stall.marketReserve!.bread).toBe(4);
+});
+
+it("carries a delivery through storage and makes each finished unit from one input",()=>{
+  const a:Parameters<typeof outdoorTradeStop>[0]={inventory:{}}, p={x:0,y:0,space:"outside"};
+  const bin:WorldObject={id:"bin",name:"Store",pos:p,sprite:"crate",kind:"container",inventory:{}};
+  const o:WorldObject={...bin,id:"vat",inventory:{},workshop:{input:"paper-fibre",output:"paper-quire",frame:"paper",store:"bin",door:p,gate:p,pile:p,receipt:p,stand:p,trade:"scribe"}};
+  a.inventory={"paper-fibre":8};
+  const stop=(phase:string,t:number)=>outdoorTradeStop(a,o,"yard-"+phase,t,id=>id===bin.id ? bin : undefined);
+  stop("deliver",0);stop("deliver",12);
+  expect(o.workshop!.waiting).toBe(8);expect(a.inventory["paper-fibre"]).toBe(0);
+  stop("unload",48);expect(a.inventory["paper-fibre"]).toBe(8);expect(bin.inventory).toEqual({});
+  stop("receive",60);stop("draw",120);stop("draw",132);
+  expect(bin.inventory["paper-fibre"]).toBe(4);
+  stop("work",300);stop("work",7200);
+  expect(o.inventory["paper-quire"]).toBeUndefined();
+  for(let t=7212;t<=16200;t+=12) stop("work",t);
+  expect(o.inventory["paper-quire"]).toBe(4);
+  stop("lift",16300);expect(a.inventory["paper-quire"]).toBe(4);expect(o.inventory["paper-quire"]).toBe(0);
+  stop("store",16500);stop("store",16512);expect(bin.inventory).toEqual({"paper-fibre":4,"paper-quire":4});
+});
 
 it("keeps basket weaving and cordage away from cloth looms", () => {
   const kit = (id: string) => commonLivelihoods.find((l) => l.id === id)!;

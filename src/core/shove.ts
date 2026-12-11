@@ -60,7 +60,8 @@ export function planShove(
   for (let depth = 0; ; depth++) {
     const def = world.shoveOf(o);
     if (!def) return { reason: `${o.name} will not budge.`, refused: "heavy" };
-    if (def.as === "axle" && (def.axis === "x" ? !dir.dx : !dir.dy))
+    const axis = /^study-propb-wheelbarrow-\d+-(north|south)$/.test(o.sprite) ? "y" : def.axis;
+    if (def.as === "axle" && (axis === "x" ? !dir.dx : !dir.dy))
       return {
         reason: "The wheels will not turn that way.",
         refused: "wheels",

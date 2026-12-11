@@ -44,6 +44,8 @@ it("placement revision keeps roofs, crops, trees and working approaches separate
     expect(after.solid.has(`${b.entrance.x},${b.entrance.y}`)).toBe(false);
     expect(route(after.spawn, b.entrance, p => after.solid.has(`${p.x},${p.y}`) ? Infinity : 1).status).toBe("found");
   }
+  for (const o of after.objects.filter(o => o.prop === "scarecrow" && o.id.includes("-yard-")))
+    expect(after.fields?.get(`${o.pos.x},${o.pos.y}`)?.garden, o.id).toBe(true);
   for (const tree of after.objects.filter(o => o.kind === "tree" && o.pos.space === "outside"))
     expect(treePlacementEnvelope(tree.sprite, tree.pos).clearance.some(p => cultivatedAt(after, p.x, p.y))).toBe(false);
 });

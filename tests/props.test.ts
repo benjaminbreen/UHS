@@ -23,6 +23,7 @@ import {
   Runtime,
 } from "../src/runtime/session";
 import {
+  facingPropFrame,
   propKit,
   propDefs,
   propVisualCells,
@@ -98,6 +99,20 @@ describe("interactive props", () => {
     expect(propDefs.ironPanBrazier.breakable).toBe("metal");
     expect(useOf(propDefs.brazier.family)?.use).toBe(useOf(propDefs.ironPanBrazier.family)?.use);
     expect(useOf(propDefs.joinerBench.family)?.use).toBe("craft");
+  });
+  it("faces a support or load without changing the construction or losing its shadow", () => {
+    const at = { x: 7, y: 3 };
+    for (const family of ["spade", "rake", "pitchfork", "wheelbarrow"]) for (const variant of [0, 1, 2]) {
+      const base = `study-propb-${family}-${variant}`;
+      for (const [x, y, side] of [[3, 2, "west"], [9, 3, "east"], [7, 8, "south"], [8, 0, "north"]] as const) {
+        const frame = facingPropFrame(base, at, { x, y });
+        expect(frame).toBe(`${base}-${side}`);
+        expect(propAtlas.frames).toHaveProperty(frame);
+        for (const phase of lighting) expect(propShadows.frames).toHaveProperty(`${phase.id}:${frame}`);
+      }
+      expect(facingPropFrame(base, at, at)).toBe(base);
+      expect(facingPropFrame(base, at)).toBe(base);
+    }
   });
   it("bounds named equipment by date and preserves both eligible constructions", () => {
     const s={culture:"european",year:100,settlement:"village"} as WorldSetting;
@@ -570,15 +585,16 @@ it("preserves planned market pitches and furniture while keeping optional stores
   const store: WorldObject = { id: "house-store", name: "Store", kind: "container", sprite: "basket",
     pos: { x: 12, y: 4, space: "outside" }, inventory: {} };
   const yardStore: WorldObject = { ...store, id: "yard-store", pos: { x: 24, y: 24, space: "outside" } };
+  const wharfStore = { ...store, id: "wharf-store", pos: { x: 40, y: 40, space: "outside" } };
   const workStore: WorldObject = { ...store, id: "work-store", pos: { x: 14, y: 4, space: "outside" }, inventory: { grain: 7 } };
   const world = { generatorVersion: 3, pack: { ...packs.roman, year: 1888,
     setting: { ...packs.roman.setting, settlement: "city" } },
-    settlements: [], places: [], initialActors: [], initialObjects: [pitch, bench, store, yardStore, workStore],
+    settlements: [], places: [], initialActors: [], initialObjects: [pitch, bench, store, yardStore, workStore, wharfStore],
     households: [{ storeId: workStore.id, residence: "home", members: ["smith"] }],
     spawn: { x: 0, y: 0, space: "outside" },
     terrain: () => "paving", decoration: () => undefined,
     topography: (x: number, y: number) => ({ height: 0, surface: "grass", feature: "paving",
-      pavement: x >= 18 && y >= 18 ? "yard" : "footway" }),
+      wharf: x >= 36 && y >= 36, pavement: x >= 18 && y >= 18 ? "yard" : "footway" }),
     blocked: (x: number, y: number) => x === 4 && y === 4,
   } as unknown as WorldModel;
   withProps(world, "public-ground");
@@ -705,9 +721,18 @@ it("houses a household's hens in a henhouse: in at dusk, eggs by morning", () =>
   e.syncFauna();
   const flock = e.state.fauna!.find((g) => g.house === mine!.id)!;
   expect(flock.members.length).toBeGreaterThan(1);
+  expect(flock.home).toMatchObject({x:mine.x+mine.w-1,y:mine.y+mine.h});
+  const own = e.state.fauna!.find((g) => g.speciesId === "chicken" && g.house && g.owner === "player")!;
+  expect(own, "the player keeps a flock at the henhouse").toBeDefined();
+  expect(own.members.length).toBeGreaterThan(1);
+  own.shut = true;
   const hour = () => (e.state.clock / 3600) % 24;
   for (let i = 0; i < 40 && !(hour() >= 23); i++) e.advance(1800);
   expect(flock.burrowed, "the hens have gone in").toBeGreaterThan(e.state.clock);
+  if (flock === own) {
+    while (hour() >= 23 || hour() < 5) e.advance(1800);
+    own.shut = false;
+  }
   for (let i = 0; i < 40 && !(hour() >= 8 && hour() < 9); i++) e.advance(1800);
   expect(flock.burrowed).toBeUndefined();
   expect(flock.eggs).toBeGreaterThan(0);
@@ -725,7 +750,6 @@ it("houses a household's hens in a henhouse: in at dusk, eggs by morning", () =>
   expect(e.state.player.inventory.eggs).toBe(laid);
   expect(flock.eggs).toBe(0);
   // The player's own: left open at night, sooner or later the fox gets one; shut, never.
-  const own = e.state.fauna!.find((g) => g.house && g.owner === "player")!;
   const coop = e.world.place(own.house!)!;
   e.state.player.pos = { x: coop.entrance.x, y: coop.entrance.y + 3, space: "outside" };
   const nights = (shut: boolean, most: number) => {

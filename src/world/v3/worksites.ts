@@ -1,3 +1,5 @@
+import { propDefs, propVisualCells, spriteVisualCells } from "../../content/props/catalog";
+import { route } from "../../core/routing";
 import { propSprite } from "../../content/props/place";
 import { random } from "../../core/random";
 import type { Pack, Place, Point, Terrain } from "../../core/types";
@@ -200,18 +202,21 @@ export function planWorksites(
         const mid = Math.round((minX + maxX) / 2);
         const xs = Array.from({ length: maxX - minX + 1 }, (_, i) => minX + i)
           .sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid));
-        const clear = (x: number, y: number, strict: boolean) =>
-          [-3, -2, -1, 0, 1, 2, 3].every((dx) => {
-            const k = key(x + dx, y);
-            const kAbove = key(x + dx, y - 1);
-            return (!strict || (!plan.traffic.has(k) && !plan.traffic.has(kAbove))) &&
-              (Math.abs(dx) > 2 || !plan.solid.has(k));
-          });
-        outer: for (const strict of [true, false]) {
-          for (const sy of rows) {
-            const sx = xs.find((x) => clear(x, sy, strict));
-            if (sx !== undefined) { stationAt = { x: sx, y: sy }; break outer; }
-          }
+        const routeTo = (from:Point,stand:Point,x:number,y:number) =>
+          route(from,stand,p => plan.solid.has(key(p.x,p.y)) || (p.y===y && Math.abs(p.x-x)<=2) ? Infinity : 1,
+            {bounds:r,maxNodes:r.w*r.h});
+        outer: for (const sy of rows) for (const sx of xs) {
+          if ([-2,-1,0,1,2].some(dx=>plan.solid.has(key(sx+dx,sy)) || plan.traffic.has(key(sx+dx,sy)))) continue;
+          const stand={x:sx,y:sy+1};
+          if (plan.solid.has(key(stand.x,stand.y))) continue;
+          const paths=buildings.map(p=>routeTo(p.entrance,stand,sx,sy));
+          if (paths.some(p=>p.status!=="found")) continue;
+          for (const path of paths) for (const p of path.path) plan.traffic.add(key(p.x,p.y));
+          const work=[stand,...[-1,1].map(dx=>({x:sx+dx,y:sy+1})).filter(p=>!plan.solid.has(key(p.x,p.y)))];
+          for (const p of work) plan.traffic.add(key(p.x,p.y));
+          plan.slots.set(hall.id,{yard:[buildings[1].entrance],work,furnished:true});
+          stationAt={x:sx,y:sy};
+          break outer;
         }
         if (stationAt) {
           for (let dx = -2; dx <= 2; dx++) {
@@ -229,12 +234,52 @@ export function planWorksites(
         [{prop:"grainSacks",label:"Stored grain"},{prop:"crate",label:"Mill supplies"}] :
         profile.kind === "mine" ? [{prop:"fieldStone",label:"Waste rock"},{prop:"pick",label:"Mining pick"},{prop:"bench",label:"Ore-sorting bench"}] :
         [{prop:"liddedBasket",label:"Linen store"}]);
+      const taken = new Set<string>();
+      for (const o of plan.objects) {
+        if (o.pos.space !== "outside" || o.pos.x<r.x-4 || o.pos.x>r.x+r.w+4 || o.pos.y<r.y-2 || o.pos.y>r.y+r.h+5) continue;
+        for (const q of spriteVisualCells(o.sprite,o.pos)) taken.add(key(q.x,q.y));
+      }
       for (const [i,{prop,label}] of supplies.entries()) {
-        const at = {x:r.x+Math.min(r.w-3,pad+2+i*4),y:r.y+top+mh+2};
-        if (stationAt && Math.abs(at.x - stationAt.x) <= 3 && Math.abs(at.y - stationAt.y) <= 2) continue;
-        if (plan.solid.has(key(at.x,at.y)) || plan.traffic.has(key(at.x,at.y))) continue;
+        const sprite=prop==="fieldStone" ? "rock" : propSprite(prop)!;
+        const storage=buildings[1].entrance, use=stationAt ?? hall.entrance;
+        const dest=propDefs[prop]?.container ? storage : use;
+        const spots:Point[]=[];
+        cells(r,(x,y)=>{
+          if (Math.hypot(x-dest.x,y-dest.y)<=6) spots.push({x,y});
+        });
+        spots.sort((a,b)=>Math.hypot(a.x-dest.x,a.y-dest.y)-Math.hypot(b.x-dest.x,b.y-dest.y));
+        const at=spots.find(p=>{
+          const visual=propVisualCells(prop,p,sprite);
+          return visual.every(q=>q.x>=r.x && q.x<r.x+r.w && q.y>=r.y && q.y<r.y+r.h &&
+            !plan.traffic.has(key(q.x,q.y)) && !plan.solid.has(key(q.x,q.y)) && !taken.has(key(q.x,q.y)) &&
+            !plan.placement.clearance.has(key(q.x,q.y))) &&
+            [[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>plan.traffic.has(key(p.x+dx,p.y+dy)));
+        });
+        if (!at) continue;
+        for (const q of propVisualCells(prop,at,sprite)) taken.add(key(q.x,q.y));
         plan.objects.push({id:`${id}-supplies-${i}`,name:label,prop,kind:"container",pos:{...at,space:"outside"},
-          sprite:prop==="fieldStone" ? "rock" : propSprite(prop)!,inventory:prop==="grainSacks" ? {grain:12} : {},owner:buildings[0].owner});
+          sprite,inventory:prop==="grainSacks" ? {grain:12} : {},owner:buildings[0].owner});
+      }
+      const batch = profile.kind === "papermill" ? ["paper-fibre","paper-quire","paper"] :
+        profile.kind === "weaving" ? [s.culture === "andean" ? "wool" : "cotton","cloth-bolt","cloth"] :
+        profile.kind === "forge" && s.year >= -800 ? ["iron-ore","nails","iron"] :
+        profile.kind === "carpentry" ? ["wood","wooden-bowl","bowls"] : undefined;
+      if (batch && stationAt) {
+        const fixture = plan.objects.find(o=>o.id===id+"-station")!;
+        const store = plan.objects.find(o=>o.id.startsWith(id+"-supplies-") && propDefs[o.prop ?? ""]?.container);
+        const stand = plan.slots.get(hall.id)!.work[0];
+        const pile = [-3,3,-4,4].flatMap(dx=>[0,1,-1].map(dy=>({x:stationAt!.x+dx,y:stationAt!.y+dy})))
+          .find(p=>p.x>=r.x && p.x<r.x+r.w && p.y>=r.y && p.y<r.y+r.h && !taken.has(key(p.x,p.y)) &&
+            !plan.traffic.has(key(p.x,p.y)) && !plan.solid.has(key(p.x,p.y)));
+        const door=buildings[1].entrance;
+        const receipt=[1,-1,2,-2].flatMap(dx=>[0,1].map(dy=>({x:door.x+dx,y:door.y+dy})))
+          .find(p=>p.x>=r.x && p.x<r.x+r.w && p.y>=r.y && p.y<r.y+r.h &&
+            !plan.traffic.has(key(p.x,p.y)) && !plan.solid.has(key(p.x,p.y)) && !taken.has(key(p.x,p.y)));
+        if (pile && store && receipt) {
+          for(const p of [pile,receipt])plan.reserved.add(key(p.x,p.y));
+          fixture.workshop={input:batch[0],output:batch[1],store:store.id,door:buildings[1].entrance,
+            gate,stand,pile,receipt,frame:"study-propb-batch-"+batch[2],trade:profile.roles?.[0] ?? "craftsperson"};
+        }
       }
       return true;
     };

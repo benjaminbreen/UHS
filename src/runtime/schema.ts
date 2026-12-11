@@ -552,7 +552,7 @@ const actor = z.object({
 });
 const object = z.object({
   vessel: z.object({form:z.enum(["merchant","lighter"]), site:z.string(), skipper:z.string(), finish:z.number(), canvas:z.number().optional(), heading:z.number().int().min(0).max(7), manual:z.boolean().optional(), underway:z.boolean().optional(), lastMove:z.number().optional(), loadCall:z.number().int().optional()}).optional(),
-  lighterage: z.object({cargo:z.enum(["grain","cloth"]),store:z.string(),porter:z.string(),site:z.string(),lift:z.number().int()}).optional(),
+  lighterage: z.object({cargo:item,visual:z.enum(["sack","bale"]).optional(),label:z.string().optional(),store:z.string(),porter:z.string(),site:z.string(),lift:z.number().int()}).optional(),
   shopSupply: z.object({source:z.string(),input:item,item,yield:z.number().int().positive(),limit:z.number().int().positive()}).optional(),
   market:z.object({kind:z.enum(marketKinds),store:z.string().optional()}).optional(),
   consignment: z.object({item,days:z.number().int().positive(),units:z.number().int().positive()}).optional(),
@@ -561,7 +561,7 @@ const object = z.object({
   motor: z.object({ facing:z.number().int().min(0).max(7), long:z.boolean(), slim:z.number().int().optional(), taken:z.boolean().optional(), lastCall:z.number().int().optional(), handled:z.number().int().optional(), intakeDay:z.number().int().optional(), delay:z.number().optional(), yielding:z.boolean().optional() }).optional(),
   passage: z.object({ destination: point, back:z.boolean() }).optional(),
   mooring: point.optional(),
-  freight: z.object({store:z.string(),call:z.number().int()}).optional(),
+  freight: z.object({store:z.string(),call:z.number().int(),local:z.boolean().optional(),good:item.optional(),label:z.string().optional()}).optional(),
   resource: z
     .object({
       item,

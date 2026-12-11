@@ -440,6 +440,11 @@ it("places a West African smithy as essential work and salt pans only beside the
   const forge=plan.places.find(p=>p.institution==="forge")!;
   expect(forge?.sprite).toBe("worksite-forge-westafrica");
   expect(plan.places.some(p=>p.id===`${forge.id}-store` && p.sprite==="worksite-store-westafrica")).toBe(true);
+  const station = plan.objects.find(o=>o.id===forge.id+"-station")!;
+  const stand = plan.slots.get(forge.id)?.work[0];
+  expect(stand).toEqual({x:station.pos.x,y:station.pos.y+1});
+  expect(plan.traffic.has(`${stand!.x},${stand!.y}`)).toBe(true);
+  expect(plan.solid.has(`${stand!.x},${stand!.y}`)).toBe(false);
   const coast={...setting("Venice 1500"),role:"Salt worker"};
   const shore={...site,id:"salt-bank",profile:{...settlementProfile(coast),radius:60}};
   const inland=planSettlement(shore,packForSetting(coast),"salt",()=>flat(),[]);

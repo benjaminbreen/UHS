@@ -354,7 +354,11 @@ export type Actor = {
   /** Passing through: off the map, and out of the snapshot, after `until`. */
   /** `train`: the pack animals the lead walker drives, as fauna. */
   /** `street`: the street trade whose round they walk. */
-  wayfarer?: { until: number; train?: { species: string; count: number }; street?: string };
+  workVisit?: string;
+  workedAt?: number;
+  workSeconds?: number;
+  workMaterial?: number;
+  wayfarer?: { until: number; workshop?:string; train?: { species: string; count: number }; street?: string };
   /** The bicycle or motorcycle they ride when out of doors. */
   cycle?: import("./cycles").CycleLook;
   plough?: { vehicle: string; step: number; at: number; resting?: boolean; sown?: number };
@@ -449,7 +453,7 @@ export type WorldObject = {
   motor?: { facing: number; long: boolean; slim?: number; taken?: boolean; lastCall?: number; handled?: number; intakeDay?: number; delay?: number; yielding?: boolean };
   terminalVehicle?: "feeder" | "carrier";
   passage?: { destination: Point; back: boolean };
-  freight?: { store: string; call: number; local?: boolean; good?:"steel-coil"; boxes?: { picked: number; landed: number; hook: number; delivered: number; inbound: number } };
+  freight?: { store: string; call: number; local?: boolean; good?: ItemId; label?: string; boxes?: { picked: number; landed: number; hook: number; delivered: number; inbound: number } };
   vessel?: { form: "merchant" | "lighter"; site: string; skipper: string; finish: number; canvas?: number; heading: number; manual?: boolean; underway?: boolean; lastMove?: number; loadCall?: number };
   curing?: { counter: string; fish?: ItemId; count?: number; ready?: number; keeper?: string; intakeDay?: number };
   quayGoods?: string[];
@@ -458,7 +462,7 @@ export type WorldObject = {
   consignment?: { item: ItemId; days: number; units: number };
   quayStock?: { item:ItemId; source:string; received:number; collected:number; carrying?:number };
   hoistedAt?: number;
-  lighterage?: { cargo: "grain" | "cloth"; store: string; porter: string; site: string; lift: number };
+  lighterage?: { cargo: ItemId; visual?: "sack" | "bale"; label?: string; store: string; porter: string; site: string; lift: number };
   resource?: Resource;
   prop?: string;
   carriedBy?: "player";
@@ -475,6 +479,11 @@ export type WorldObject = {
   description?: string;
   /** The good a market stall's keeper sells there. */
   sells?: string;
+  sellerStand?: Point;
+  marketReserve?: Inventory;
+  marketDisplay?: "packed" | "unpacking" | "open";
+  workshop?: { input:string; output:string; store:string; door:Point; gate:Point; stand:Point; pile:Point; receipt:Point; frame:string; trade:string; waiting?:number };
+
   placeId?: string;
   /** Clock at the last knock on this door; drives the rattle the scene draws. */
   knocked?: number;

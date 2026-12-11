@@ -270,7 +270,10 @@ export function assignLocalWork(
   );
   const offer = options[0];
   if (!offer) return;
-  site.work = { ...offer.pos };
+  const yard = plan.places.find(p=>p.id===offer.id)?.claim.startsWith("worksite-") && plan.slots.get(offer.id);
+  const stand = yard && yard.work.find(p=>![...plan.work.values()].some(other=>other!==site &&
+    other.employment?.id===offer.id && other.work.x===p.x && other.work.y===p.y));
+  site.work = { ...(stand || offer.pos) };
   if (kind === "pasture") {
     const plot = plan.plots.find((p) => p.id === offer.id);
     const keeper = plot?.owner && plan.work.get(plot.owner);
@@ -284,7 +287,7 @@ export function assignLocalWork(
   }
   site.label = kit!.activity;
   site.employment = { id: offer.id, kind, label: offer.label };
-  actor.work = { ...offer.pos, space: "outside" };
+  actor.work = { ...site.work, space: "outside" };
 }
 
 export function prepareLocalWork(

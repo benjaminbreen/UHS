@@ -22,7 +22,7 @@ import { toAtlas, atlasSample } from "../geography/atlas";
 import type { RegionalContext } from "../regional/context";
 import type { LandSample } from "../geography/landscape";
 import { urbanRadius } from "../../content/settlements/scale";
-import { docklands } from "../../content/settlements/waterfronts";
+import { portQuay } from "../../content/settlements/waterfronts";
 import { freightBerths } from "../../content/geography/regions/ports";
 import { bulkhead } from "./shoreline";
 import { QUAY_APRON } from "../../core/water-field";
@@ -532,10 +532,29 @@ export function createEnvironment(
       ? { kind: "qanat", strength: 1 }
       : undefined;
   };
-  const dockHome = regional && docklands(s) ? regional.placeAt(0, 0) : undefined;
-  // A metropolis fills its own map; elsewhere it is built out to its radius.
-  const docks = terminal ? undefined : dockHome && bulkhead((x, y) => nativeWater(x, y).water,
-    s.playableMap ? { x: 0, y: 0 } : regional!.local(dockHome), s.playableMap ? s.playableMap.size / 2 : dockHome.radius);
+  const quaySpec = regional ? portQuay(s) : undefined;
+  const dockHalf = (s.playableMap?.size ?? 256) / 2;
+  const dockHome = quaySpec
+    ? regional!.placeAt(0, 0) ??
+      regional!.activePlaces
+        .filter((p) => {
+          const c = regional!.local(p);
+          return Math.abs(c.x) < dockHalf && Math.abs(c.y) < dockHalf;
+        })
+        .sort((a, b) => {
+          const ca = regional!.local(a), cb = regional!.local(b);
+          return Math.hypot(ca.x, ca.y) - Math.hypot(cb.x, cb.y);
+        })[0]
+    : undefined;
+  // An industrial metropolis fills its map; a pre-industrial port builds its quay along the urban core.
+  const docks = terminal || !quaySpec || (!dockHome && !s.playableMap) ? undefined : bulkhead(
+    (x, y) => nativeWater(x, y).water,
+    quaySpec.piers && s.playableMap ? { x: 0, y: 0 } : dockHome ? regional!.local(dockHome) : { x: 0, y: 0 },
+    quaySpec.piers
+      ? (s.playableMap ? s.playableMap.size / 2 : dockHome!.radius)
+      : Math.min((dockHome?.radius ?? 80) + 16, s.playableMap ? s.playableMap.size / 2 : 96, 96),
+    quaySpec,
+  );
   const placePush = (x: number, y: number, scale = 1) => {
     if (!regional) return Math.max(0, 16 * scale - Math.hypot(x, y));
     let push = 0;

@@ -248,6 +248,13 @@ it("keeps market pitches in public courts, with clear aisles and bounded density
     expect(pitches.length, query).toBeLessThanOrEqual(14);
     expect(p.places.some((b) => b.sprite.includes("-urban-stall")), query).toBe(false);
     for (const pitch of pitches) {
+      if (pitch.sells) {
+        const stand = pitch.sellerStand!;
+        expect(p.placement.access.has(`${stand.x},${stand.y}`)).toBe(true);
+        expect(p.solid.has(`${stand.x},${stand.y}`)).toBe(false);
+        expect(route(p.spawn,stand,q=>p.solid.has(`${q.x},${q.y}`) ? Infinity : 1).status).toBe("found");
+        for (const dx of [-1,0,1]) expect(p.placement.access.has(`${pitch.pos.x+dx},${pitch.pos.y+1}`)).toBe(true);
+      }
       expect(["square", "court"]).toContain(p.pavement!.get(`${pitch.pos.x},${pitch.pos.y}`));
       for (let dx = -1; dx <= 1; dx++) {
         expect(p.solid.has(`${pitch.pos.x + dx},${pitch.pos.y}`)).toBe(true);

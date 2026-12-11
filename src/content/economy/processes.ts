@@ -234,14 +234,16 @@ export function processFor(kit: Livelihood, revision = 0, season: SeasonId = "sp
   if (["basket-maker", "basket-weaver"].includes(kit.id)) stations.splice(0, stations.length, "open-basket");
   const recipe = recipeFor(kit, today?.employer);
   const dockPorter = kit.id === "porter" && today?.lighterage;
-  const grain = dockPorter==="grain";
+  const grain = dockPorter === "grain";
+  const cloth = dockPorter === "cloth";
+  const cargoName = dockPorter ? dockPorter.replace(/-/g, " ") : "";
   const day = today?.terminal && kit.id==="dockworker" ? {title:today.steel ? "Working the steel wharf" : "Working the container berth",steps:[
     {name:"manifest",task:"Check the inbound vessel manifest",at:"shore",scene:"talk",hours:.025},
     {name:"transfer",task:"Supervise the discharge to row B",at:"shore",scene:"haul",hours:.5},
     {name:"release",task:today.steel ? "Check the coil numbers and release the load" : "Check the seals and release the load for collection",at:"workplace",scene:"craft",hours:.25},
-  ] satisfies Step[]} : dockPorter ? { title: grain ? "Landing Baltic grain" : "Landing the cloth consignment", steps: [
-    {name:"lift-load",task:grain ? "Shoulder a grain sack at the lighter landing" : "Collect a cloth bale from the lighter landing",at:"shore",scene:"haul",hours:0},
-    {name:"stack-load",task:grain ? "Take the sack to the warehouse hoist" : "Deliver the bale to the cloth counter",at:"workplace",scene:"haul",hours:0},
+  ] satisfies Step[]} : dockPorter ? { title: grain ? "Landing Baltic grain" : cloth ? "Landing the cloth consignment" : `Landing the ${cargoName} consignment`, steps: [
+    {name:"lift-load",task:grain ? "Shoulder a grain sack at the lighter landing" : cloth ? "Collect a cloth bale from the lighter landing" : `Collect a ${cargoName} load from the lighter landing`,at:"shore",scene:"haul",hours:0},
+    {name:"stack-load",task:grain ? "Take the sack to the warehouse hoist" : cloth ? "Deliver the bale to the cloth counter" : "Deliver the load to the quay store",at:"workplace",scene:"haul",hours:0},
   ] satisfies Step[] } : recipe && dayOf(recipe, season, today);
   // A step with no card of its own draws the general deck for its family at
   // the second and third steps.

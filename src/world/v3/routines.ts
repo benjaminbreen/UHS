@@ -579,7 +579,7 @@ function stall(plan: SettlementPlan, seed: string, id: string) {
     .sort((a, b) => Math.hypot(a.pos.x - home.x, a.pos.y - home.y) - Math.hypot(b.pos.x - home.x, b.pos.y - home.y));
   if (pitches.length) {
     const pitch = pitches[Math.floor(random(seed, "routine", id, "stall-slot") * Math.min(3, pitches.length))];
-    return { x: pitch.pos.x, y: pitch.pos.y + 1 };
+    return pitch.sellerStand ?? { x: pitch.pos.x, y: pitch.pos.y + 1 };
   }
   const pub = plan.plots.find((p) => p.kind === "public");
   if (!pub || pub.w < 5 || pub.h < 5) return undefined;
@@ -688,6 +688,7 @@ function attachRack(
   pack: Pack,
   id: string,
   site: WorkSite,
+  sample: Sample,
 ) {
   if (site.rackId) return;
   // Open-air racks belong to a waterside that still cures its own catch. A
@@ -712,7 +713,7 @@ function attachRack(
       taken.add(cellKey(p.x, p.y));
   const free = (p: Point) => {
     const anchor = cellKey(p.x, p.y);
-    if (plan.reserved.has(anchor)) return false;
+    if (plan.reserved.has(anchor) || sample(p.x, p.y).water < 1) return false;
     return propVisualCells("dryingRack", p).every((q) => {
       const k = cellKey(q.x, q.y);
       return !plan.solid.has(k) && !plan.traffic.has(k) && !taken.has(k);
@@ -768,8 +769,9 @@ export function planRoutines(
     const actor = plan.actors.find((a) => a.id === id);
     if (site.gateId && actor?.kind !== "human") continue;
     const kit = livelihoodOf(pack, actor);
-    if (kit && workplaceFor(kit.activity) === "water" && site.employment?.kind!=="fishery")
-      attachRack(plan, seed, pack, id, site);
+    if (kit && site.employment?.kind !== "fishery" && workplaceFor(kit.activity) === "water" &&
+      processFor(kit, pack.setting?.economyRevision)?.stations.includes("drying-rack"))
+      attachRack(plan, seed, pack, id, site, sample);
     plan.stations.set(
       id,
       withLoads(
@@ -1063,6 +1065,15 @@ export function routineFor(
       socialStop(plan, seed, id, home, actor, pack.setting), ...fireside(plan, seed, id, home, pack.year), night(home)];
   }
   if (site.employment && !["field", "pasture", "shore"].includes(site.employment.kind)) {
+    const yard = plan.slots.get(site.employment.id);
+    const station = yard?.furnished && plan.objects.find(o=>o.id===site.employment!.id+"-station");
+    if (station && yard?.work.some(p=>p.x===site.work.x && p.y===site.work.y) && yard.yard[0]) {
+      const bench: Station = {pos:site.work,activity:"work",label,minutes:135,
+        target:{id:station.id,x:station.pos.x,y:station.pos.y,family:worksiteStationFamily(station.sprite) ?? station.sprite}};
+      const stores: Station = {pos:yard.yard[0],activity:"haul",label:"Collecting supplies",minutes:15,carry:carryKit(pack).basket};
+      return [stores,bench,{...stores,label:"Taking finished work to the store"},bench,
+        socialStop(plan,seed,id,home,actor,pack.setting),...fireside(plan,seed,id,home,pack.year),night(home)];
+    }
     return [inside(plan, site.work, label, 300, site.employment.id),
       socialStop(plan, seed, id, home, actor, pack.setting), ...fireside(plan, seed, id, home, pack.year), night(home)];
   }
@@ -1215,6 +1226,13 @@ function workdayFor(
           doors.length >= 3 ? doors : [...doors, ...(plan.gatherings ?? [])];
         return circuit(plan, seed, id, stops.slice(0, 6), label, "visit");
       }
+      const yard=plan.plots.filter(p=>p.loading).sort((a,b)=>
+        Math.hypot(a.access.x-home.x,a.access.y-home.y)-Math.hypot(b.access.x-home.x,b.access.y-home.y))[0];
+      if (yard?.loading) return [
+        {pos:yard.access,activity:"haul",label:"Entering the goods yard",minutes:3},
+        {pos:yard.loading,activity:"haul",label:"Collecting a load",minutes:12},
+        ...haul,
+      ];
       return outdoors.roadOut
         ? [
             {

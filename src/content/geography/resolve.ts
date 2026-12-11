@@ -1,4 +1,4 @@
-import { sailingPort } from "../settlements/waterfronts";
+import { portProfileFor, sailingPort } from "../settlements/waterfronts";
 import { nearestBankPoint, toAtlas, fromAtlas } from "../../world/geography/atlas";
 import { applySituation, normalize, situationFromPrompt } from "./situation";
 import { courtStart, fairFromPrompt, marketStart, postFor, residentFromPrompt, requestedRoom, venueFor } from "../fairs";
@@ -628,8 +628,10 @@ function resolvePrompt(
       return { error: `${figure} is playable in ${places.find((p) => p.id === resident.venue.place)?.name}, ${formatHistoricalYear(first)}–${formatHistoricalYear(last)}.` };
     const port=/\b(dockworker|longshoreman|stevedore|docklands|docks|port|wharf|terminal|eemhaven|maasvlakte)\b/.test(q) && berthFor(place.id,year);
     const wantsBank=/\b(fisher|fisherman|fisherwoman|fishing|boatwright|boatman|stevedore|longshoreman|dockworker|waterfront|docks)\b/.test(q);
-    const sailingQuay=sailingPort(place.id,year) && /\b(porter|sailor|lighterman|quay|wharf|docklands|port|harbou?r|beurs|exchange|broker|moneylender|merchant|trader|baker|grocer)\b/.test(q);
-    const bank=!port && (wantsBank || sailingQuay) && watersidePlace(place,year);
+    const quayPrompt=/\b(porter|sailor|lighterman|quay|wharf|docklands|port|harbou?r|beurs|exchange|broker|moneylender|merchant|trader|baker|grocer|vintner|draper)\b/.test(q);
+    const bankPlace=!port && (wantsBank || quayPrompt) ? watersidePlace(place,year) : undefined;
+    const sailingQuay=quayPrompt && (!!sailingPort(place.id,year) || (!!bankPlace && portProfileFor(settingFor(bankPlace,year),place.id)?.mode==="sailing"));
+    const bank=(wantsBank || sailingQuay) ? bankPlace : undefined;
     const s = settingFor(port ? atBerth(place,port) : bank || place, year);
     if (port || bank) s.settlementPattern="waterfront";
     const roles: [RegExp, string][] = [

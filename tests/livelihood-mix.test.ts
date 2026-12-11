@@ -316,6 +316,7 @@ const workPlan = () =>
     actors: [],
     venues: [],
     work: new Map(),
+    slots: new Map(),
   }) as unknown as SettlementPlan;
 const school = {
   id: "school",

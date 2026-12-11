@@ -271,3 +271,49 @@ def workbench(v=0):
  c.set(28, 1, iron[5]); c.set(29, 1, iron[3])
  c.rim(w)
  return c.image()
+
+
+def finished_batch(kind, v):
+ from PIL import Image, ImageDraw
+ im = Image.new('RGBA', (25, 22))
+ d = ImageDraw.Draw(im)
+ piles = [(4, 18)] if v == 0 else [(10, 13), (2, 19)] if v == 1 else [(9, 9), (12, 15), (2, 20)]
+ for i, (x, y) in enumerate(piles):
+  if kind in ('paper', 'cloth'):
+   dark, edge, face, light = ('#735c48','#bc9f77','#dac8a2','#fff0cd') if kind=='paper' else ('#35334b','#51465a','#9a6570','#ca9284')
+   height = 3 if kind=='paper' else 5
+   d.polygon([(x,y-height),(x+3,y-height-3),(x+12,y-height-3),(x+12,y-1),(x+9,y+1),(x,y+1)],fill=dark)
+   d.polygon([(x+1,y-height),(x+3,y-height-2),(x+11,y-height-2),(x+9,y-height)],fill=light)
+   d.rectangle((x+1,y-height+1,x+9,y),fill=face)
+   d.line((x+1,y-1,x+8,y-1),fill=edge)
+   if kind=='cloth': d.line((x+5,y-height-2,x+3,y),fill='#e6bc79')
+  elif kind=='iron':
+   d.rectangle((x,y-4,x+10,y),fill='#6f5034',outline='#42352c')
+   for j in range(4):
+    a=x+1+2*j
+    d.line((a,y-4,a+3,y-8+j%2),fill='#41424b')
+    d.line((a+2,y-8+j%2,a+4,y-8+j%2),fill='#ada695')
+  else:
+   d.ellipse((x,y-6,x+11,y),fill='#9c673e',outline='#503b30')
+   d.ellipse((x,y-7,x+11,y-3),fill='#654631',outline='#d3a369')
+   d.line((x+2,y-1,x+7,y),fill='#bb8650')
+ im.info['anchor']=[12,21]
+ return im
+
+
+def folded_pitch(v=0):
+ from PIL import Image, ImageDraw
+ im=Image.new('RGBA',(40,23));d=ImageDraw.Draw(im)
+ for x in (5,26):
+  d.line((x,21,x+5,12,x+9,21),fill='#4b392f',width=3)
+  d.line((x+1,20,x+5,13),fill='#a37b50')
+ d.rectangle((2,10,37,14),fill='#835b3b',outline='#493a30')
+ d.line((3,11,36,11),fill='#c69a67')
+ dark,mid,light=[('#41463a','#777755','#a7a47b'),('#453d45','#886261','#be9680'),('#374650','#667b7a','#9ba697')][v]
+ d.rounded_rectangle((6,5,32,10),radius=2,fill=mid,outline=dark)
+ d.line((8,6,29,6),fill=light)
+ for x in (12,26):
+  d.line((x,5,x-1,10),fill='#56432e'); d.point((x,5),fill='#deb780')
+ d.rectangle((2,15,12,19),fill='#886341',outline='#513f31');d.line((3,16,11,16),fill='#b48b5c')
+ im.info['anchor']=[20,21]
+ return im

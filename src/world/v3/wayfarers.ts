@@ -52,7 +52,7 @@ export function wayfarerDay(
 ): Passing[] {
   const setting = pack.setting;
   if (!setting?.environment) return [];
-  const stalls = locals ?? [...stallholders(world, seed, setting, day), ...streetTraders(world, seed, setting, day)];
+  const stalls = locals ?? [...stallholders(world, seed, setting, day), ...yardHands(world,seed,setting,day), ...streetTraders(world, seed, setting, day)];
   if (!ways.length) return stalls;
   const roll = (...k: (string | number)[]) => random(seed, "wayfarers", day, ...k);
   const population = setting.environment.population ?? "none";
@@ -103,9 +103,9 @@ function stallholders(world: WorldModel, seed: string, setting: NonNullable<Pack
     .flatMap((o, k) => {
       const r = (...key: (string | number)[]) => random(seed, "stalls", day, o.id, ...key);
       const who = stallSeller(o.sells!, ground);
-      // Beside the counter, opposite its sign, where they are not hidden behind it.
-      const stand = [{ x: o.pos.x - 2, y: o.pos.y }, { x: o.pos.x - 2, y: o.pos.y + 1 }, { x: o.pos.x, y: o.pos.y + 1 }].find((p) => !world.blocked(p.x, p.y, "outside"));
-      if (!who || !stand || r("open") > taken) return [];
+      const stand = o.sellerStand ?? [{x:o.pos.x-2,y:o.pos.y},{x:o.pos.x-2,y:o.pos.y+1},{x:o.pos.x,y:o.pos.y+1}]
+        .find(p=>!world.blocked(p.x,p.y,"outside"));
+      if (!who || !stand || world.blocked(stand.x,stand.y,"outside") || r("open") > taken) return [];
       const from = [[0, 9], [9, 2], [-9, 2], [0, 12]].map(([dx, dy]) => ({ x: stand.x + dx, y: stand.y + dy }))
         .find((p) => !world.blocked(p.x, p.y, "outside"));
       const there = (from && across(world, from, stand)) ?? [stand];
@@ -116,11 +116,14 @@ function stallholders(world: WorldModel, seed: string, setting: NonNullable<Pack
       const close = siesta ? siesta[0] : (16 + r("close-at") * 1.5) * 60;
       const start = day * DAY_MINUTES + open;
       const selling = close - open - there.length * PACE * 2;
+      const target=(family:string)=>({id:o.id,x:o.pos.x,y:o.pos.y,family});
+      const bundle=carryKit(world.pack).bundle;
       const itinerary = journey(
         [
-          { path: there, label: `Bringing ${who.noun} to market` },
-          { path: [stand], label: `Selling ${who.noun}`, stop: { activity: "work", label: `Selling ${who.noun}`, minutes: Math.max(60, selling) } },
-          { path: [...there].reverse(), label: "Packing up and going home" },
+          { path: there, carry:bundle, label: `Bringing ${who.noun} to market`, stop:{activity:"haul",label:"Unpacking the stall",minutes:12,target:target("market-unpack")} },
+          { path: [stand], label: `Selling ${who.noun}`, stop: { activity: "work", label: `Selling ${who.noun}`, minutes: Math.max(30, selling-24),target:target("market-open") } },
+          { path:[stand], label:"Packing up",stop:{activity:"haul",label:"Packing unsold wares",minutes:12,target:target("market-close")} },
+          { path: [...there].reverse(),carry:bundle,label:"Taking the wares home" },
         ],
         start,
         PACE,
@@ -128,8 +131,48 @@ function stallholders(world: WorldModel, seed: string, setting: NonNullable<Pack
       const done = itinerary.segments[itinerary.segments.length - 1].from;
       const sex = who.dress === "smith" ? "male" : r("sex") < 0.5 ? "female" : "male";
       const actor = person(seed, setting, `wayfarer-stall-${day}-${k}`, who.dress, who.seller, sex, 20 + Math.floor(r("age") * 35), there[0], (start + done + 10) * 60);
+      if (o.marketDisplay) {
+        actor.stockroom=o.id;
+        const ware=Object.keys(o.marketReserve??{})[0];
+        if (ware) actor.inventory[ware]=(actor.inventory[ware]??0)+2;
+      }
       return [{ actor, itinerary }];
     });
+}
+
+function yardHands(world:WorldModel,seed:string,setting:NonNullable<Pack["setting"]>,day:number):Passing[] {
+  const objects=world.initialObjects ?? [];
+  return objects.flatMap(o=>{
+    const job=o.workshop;
+    if (!job) return [];
+    const store=objects.find(box=>box.id===job.store);
+    if (!store) return [];
+    const inbound=across(world,job.gate,job.door);
+    const shelf=[[0,1],[-1,0],[1,0],[0,-1]].map(([dx,dy])=>({x:store.pos.x+dx,y:store.pos.y+dy}))
+      .filter(p=>!world.blocked(p.x,p.y,"outside")).sort((a,b)=>Math.hypot(a.x-job.door.x,a.y-job.door.y)-Math.hypot(b.x-job.door.x,b.y-job.door.y))
+      .reduce<Point[]|undefined>((path,p)=>path??across(world,job.door,p),undefined);
+    const bin=shelf?.at(-1),toBench=bin && across(world,bin,job.stand);
+    if (!inbound || !shelf || !bin || !toBench) return [];
+    const bundle=carryKit(world.pack).bundle, back=[...toBench].reverse();
+    const stop=(path:Point[],label:string,activity:StationActivity,minutes:number,family:string,carry?:string)=>({
+      path,label,carry,stop:{activity,minutes,label,target:{x:o.pos.x,y:o.pos.y,id:o.id,family}},
+    });
+    const start=day*DAY_MINUTES+390+Math.floor(random(seed,o.id,"delivery-hour")*45);
+    const legs=[stop(inbound,"Delivering materials to the store","haul",20,"yard-deliver",bundle)];
+    legs.push(stop([job.door],"Lifting the delivery bundle","haul",2,"yard-unload",bundle));
+    legs.push(stop(shelf,"Putting the delivery into storage","haul",12,"yard-receive",bundle));
+    for(let shift=0;shift<2;shift++) legs.push(
+      stop([bin],"Collecting materials","haul",8,"yard-draw"),
+      stop(toBench,"Working at the "+o.name.toLowerCase(),"work",155,o.sprite,bundle),
+      stop([job.stand],"Bundling finished goods","haul",10,"yard-lift"),
+      stop(back,"Storing the finished goods","haul",shift ? 12 : 50,"yard-store",bundle));
+    const itinerary=journey([...legs,{path:[...shelf].reverse().concat([...inbound].reverse().slice(1)),label:"Leaving the yard"}],start,PACE);
+    const actor=person(seed,setting,`wayfarer-yard-${day}-${o.id}`,job.trade,job.output==="paper-quire" ? "Papermaker" : undefined,
+      random(seed,o.id,"yard-hand-sex")<.5?"female":"male",32,job.gate,(start+itinerary.segments.at(-1)!.from+5)*60);
+    actor.wayfarer!.workshop=o.id;
+    actor.inventory[job.input]=8;
+    return [{actor,itinerary}];
+  });
 }
 
 const GOODS = /(?<!small )goods/;

@@ -24,7 +24,7 @@ const householdVisits: Day = {title:"Household visits",steps:[
   {name:"receive",task:"Make time for people seeking advice",at:"home",scene:"talk",hours:2},
 ]};
 /** The day being worked and where: `pick` chooses among the days that fit. */
-export type Today = { pick: number; year: number; lon: number; lat: number; employer?: Institution; faith?: string; service?: string; lighterage?: "grain" | "cloth"; terminal?: boolean; steel?:boolean };
+export type Today = { pick: number; year: number; lon: number; lat: number; employer?: Institution; faith?: string; service?: string; lighterage?: string; terminal?: boolean; steel?:boolean };
 /** Work with a day of its own: steps in the trade's words, each somewhere,
  * and for the land a different day in each season. */
 export type Recipe = {

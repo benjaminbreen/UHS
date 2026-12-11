@@ -1,8 +1,10 @@
 import type { WorldModel, WorldObject, Position } from "../../core/types";
+import { route } from "../../core/routing";
 import { random } from "../../core/random";
 import { isRuin } from "../../core/time/structure";
 import { plantClass } from "../ecology/vegetation";
 import {
+  facingPropFrame,
   propDefs,
   propKit,
   propVisualCells,
@@ -223,8 +225,8 @@ export function withProps(world: WorldModel, seed: string, state = propState()):
   const actorsAt = new Set<string>();
   const actorById = new Map<string, (typeof world.initialActors)[number]>();
   const doorsAt = new Set<string>();
-  const occupied = (p: Position, ignore?: string, prop?: string) => {
-    const footprint = prop ? propVisualCells(prop, p) : [p];
+  const occupied = (p: Position, ignore?: string, prop?: string, sprite?: string) => {
+    const footprint = prop ? propVisualCells(prop, p, sprite) : [p];
     for (const q of footprint) {
       // A prop may stand in front of a wall and cover it, but its base may not
       // share a row with the wall, where the two are drawn through each other.
@@ -240,11 +242,22 @@ export function withProps(world: WorldModel, seed: string, state = propState()):
     }
     return false;
   };
-  const publicGround = (p: Position, prop?: string) => p.space === "outside" && urbanPack &&
+  const workFrame = (sprite: string, p: Position, work?: Position, owner?: string) => {
+    if (p.space !== "outside") return sprite;
+    if (sprite.startsWith("study-propb-wheelbarrow-")) return facingPropFrame(sprite, p, work);
+    if (!/^study-propb-(spade|rake|pitchfork)-\d+$/.test(sprite)) return sprite;
+    const neighbors = [[0,-1],[-1,0],[1,0],[0,1]].map(([dx,dy]) => ({...p,x:p.x+dx,y:p.y+dy})).filter(q => !doorsAt.has(at(q)));
+    const support = neighbors.find(q => buildingCells.has(at(q)) &&
+      world.places.some(b => (!owner || b.owner === owner) && q.x >= b.x && q.x < b.x + b.w && q.y >= b.y && q.y < b.y + b.h)) ??
+      neighbors.find(q => objectsAt.get(at(q))?.some(o => (!owner || !o.owner || o.owner === owner) &&
+        /(?:^|-)(?:bale|hay-rick|crate-stack|woodpile|grain-sacks|workbench)(?:-|$)/.test(o.sprite)));
+    return facingPropFrame(sprite, p, support);
+  };
+  const publicGround = (p: Position, prop?: string) => p.space === "outside" &&
     (prop ? propVisualCells(prop, p) : [p]).some((q) => {
       const c = world.topography?.(q.x, q.y);
-      return !!c?.lane || (c?.feature === "paving" && !c.pavement) ||
-        ["footway", "lane", "verge", "square", "dais", "court", "platform", "rail"].includes(c?.pavement ?? "");
+      return !!(c?.wharf || c?.loadingBay || c?.track || c?.lane) || urbanPack && ((c?.feature === "paving" && !c.pavement) ||
+        ["footway", "lane", "verge", "square", "dais", "court", "platform", "rail"].includes(c?.pavement ?? ""));
     });
   const onCliff = (p: Position, prop?: string) => {
     if (p.space !== "outside" || !world.topography) return false;
@@ -266,15 +279,15 @@ export function withProps(world: WorldModel, seed: string, state = propState()):
   const onPlatform = (p: Position, prop?: string) => p.space === "outside" && !!world.topography &&
     (prop ? propVisualCells(prop, p) : [p]).some((q) =>
       !!world.topography!(q.x, q.y)?.plinth || !!world.topography!(q.x, q.y - 1)?.plinth);
-  const usable = (p: Position, ignore?: string, prop?: string) =>
-    fits(p, ignore, prop) && !onPlatform(p, prop);
-  const fits = (p: Position, ignore?: string, prop?: string) =>
+  const usable = (p: Position, ignore?: string, prop?: string, sprite?: string) =>
+    fits(p, ignore, prop, sprite) && !onPlatform(p, prop);
+  const fits = (p: Position, ignore?: string, prop?: string, sprite?: string) =>
     !world.blocked(p.x, p.y, p.space) &&
     !onCliff(p, prop) &&
     !publicGround(p, prop) &&
     !reserved.has(at(p)) &&
     !(p.space === "outside" && world.protectedCell?.(p.x, p.y)) &&
-    !occupied(p, ignore, prop) &&
+    !occupied(p, ignore, prop, sprite) &&
     !actorsAt.has(at(p)) &&
     !doorsAt.has(at(p)) &&
     [
@@ -283,6 +296,17 @@ export function withProps(world: WorldModel, seed: string, state = propState()):
       [0, -1],
       [-1, 0],
     ].some(([x, y]) => !world.blocked(p.x + x, p.y + y, p.space));
+  const workingRoute = (p: Position, prop: string, sprite: string, work: {x:number;y:number}, door: {x:number;y:number}) => {
+    const footprint = propVisualCells(prop,p,sprite);
+    if (!footprint.some(q => Math.abs(q.x-work.x)+Math.abs(q.y-work.y) === 1) ||
+      footprint.some(q=>q.x===work.x && q.y===work.y)) return;
+    const access = { ...work,space:"outside" };
+    if (world.blocked(work.x,work.y,"outside") || Math.hypot(door.x-work.x,door.y-work.y)>18) return;
+    const blocked = (q:{x:number;y:number}) => footprint.some(v=>v.x===q.x && v.y===q.y) ||
+      world.blocked(q.x,q.y,"outside") || objectsAt.get(at({...q,space:"outside"}))?.some(o=>o.prop && propDefs[o.prop]?.solid);
+    const path = route(door,work,q=>blocked(q) ? Infinity : 1,{maxNodes:160});
+    return path.status === "found" ? [access,...path.path.map(q=>({...q,space:"outside"}))] : undefined;
+  };
   /** Everything the settlement drinks from. A privy is kept away from these,
    * which is the one siting rule people actually observed. */
   const waters = () =>
@@ -381,7 +405,7 @@ export function withProps(world: WorldModel, seed: string, state = propState()):
         if (o.prop === "leverPress" && variant === 1) o.name = "Screw press";
       }
       index(o);
-      if ((!planned || !!equipmentProps[o.prop ?? ""]) && o.prop && !usable(o.pos, o.id, o.prop)) {
+      if ((!planned || !!equipmentProps[o.prop ?? ""]) && o.prop && !usable(o.pos, o.id, o.prop, o.sprite)) {
         const original = { ...o.pos };
         const choices: Position[] = [];
         for (let r = 1; r <= (urbanPack ? 2 : 6); r++)
@@ -394,7 +418,7 @@ export function withProps(world: WorldModel, seed: string, state = propState()):
                   y: original.y + dy,
                 });
             }
-        const free = choices.find((p) => usable(p, o.id, o.prop));
+        const free = choices.find((p) => usable(p, o.id, o.prop, o.sprite));
         if (free) {
           unindex(o);
           o.pos = free;
@@ -403,7 +427,7 @@ export function withProps(world: WorldModel, seed: string, state = propState()):
           const household = world.households?.find((h) => h.storeId === o.id);
           const inside = household?.residence && [[2, 3], [8, 5], [2, 5], [2, 7], [8, 7], [4, 7]]
             .map(([x, y]) => ({ x, y, space: household.residence! }))
-            .find((p) => usable(p, o.id, o.prop) && propVisualCells(o.prop!, p)
+            .find((p) => usable(p, o.id, o.prop, o.sprite) && propVisualCells(o.prop!, p)
               .every((q) => !world.blocked(q.x, q.y, p.space)));
           if (inside) {
             unindex(o);
@@ -414,6 +438,10 @@ export function withProps(world: WorldModel, seed: string, state = propState()):
             world.initialObjects.splice(world.initialObjects.indexOf(o), 1);
           }
         }
+      }
+      const facing = workFrame(o.sprite, o.pos, undefined, o.owner);
+      if (facing !== o.sprite && !occupied(o.pos, o.id, o.prop, facing)) {
+        unindex(o); o.sprite = facing; index(o);
       }
     }
     // Seats round a big fire: a log behind and one in front, a stump or a
@@ -525,52 +553,40 @@ export function withProps(world: WorldModel, seed: string, state = propState()):
               candidates.push(p);
             }
       const domestic = b.access === "household";
-      for (
-        let slot = 0;
-        !bareYard && slot < (!planned?.furnished && random(seed, "yard-density", b.id) < 0.3 ? 2 : 1);
-        slot++
-      ) {
-        const o: WorldObject = {
-          id: `${b.id}-prop${slot}`,
-          name: "",
-          kind: "container",
-          pos: candidates[0],
-          sprite: "",
-          inventory: {},
-          owner: slot === 0 ? b.owner : undefined,
-        };
-        // The trade's own fitting goes in the work slot when the building
-        // names a trade that needs one; otherwise tools, otherwise the yard.
-        const slotFitting = slot === 0 && !alreadyFitted ? fitting : undefined;
+      if (!bareYard && candidates.length) {
+        const id = `${b.id}-prop0`;
         const works = worksite.test(`${b.name} ${b.entranceLabel}`);
         const trades = trading.test(`${b.name} ${b.entranceLabel} ${worker?.role ?? ""}`);
-        const tools =
-          slot !== 1 && (works || random(seed, "tool-slot", o.id) < 0.16);
-        const chosen = slotFitting
-          ? slotFitting
-          : pick(
-              o.id,
-              slot === 1 ? "yard" : tools ? "tool" : "work",
-              o.pos,
-              // A back yard is a household's own ground away from the middle
-              // of town; packing cases belong to a trade or the countryside.
-              (key) =>
-                !tradeWorks[key] &&
-                belongs(key, o.pos, works, trades) &&
-                (propDefs[key]?.where !== "backyard" || domestic),
-            );
-        if (!chosen) break;
-        // A storage pit is dug by the wall, not out front where the yard is crossed.
-        const pos = (chosen === "grainPit" &&
-          candidates.find((p) => p.y >= b.y && p.y < b.y + b.h && usable(p, undefined, chosen))) ||
-          candidates.find((p) => usable(p, undefined, chosen));
-        if (!pos) break;
-        o.pos = pos;
-        stamp(o, chosen);
-        if (chosen === "beamScale") scales.push(pos);
-        world.initialObjects.push(o);
-        index(o);
-        done.add(o.id);
+        const tools = works || random(seed, "tool-slot", id) < 0.16;
+        const chosen = (!alreadyFitted && fitting) || pick(id, tools ? "tool" : "work", candidates[0],
+          key => !tradeWorks[key] && belongs(key, candidates[0], works, trades) &&
+            (propDefs[key]?.where !== "backyard" || domestic));
+        if (chosen) {
+          const o: WorldObject = { id, name: "", kind: "container", pos: candidates[0], sprite: "", inventory: {}, owner: b.owner };
+          stamp(o, chosen);
+          const wallDistance = (p: Position) => Math.max(b.x - p.x, 0, p.x - (b.x + b.w - 1)) +
+            Math.max(b.y - p.y, 0, p.y - (b.y + b.h - 1));
+          const byWall = /^study-propb-(spade|rake|pitchfork)-/.test(o.sprite) || chosen === "grainPit" || (!fitting && propDefs[chosen].container);
+          const spots = byWall ? [...candidates].sort((a, c) => wallDistance(a) - wallDistance(c)) : candidates;
+          const work = planned?.work[0] ?? b.entrance;
+          const target = { ...work, space: "outside" };
+          const frameAt = (p: Position) => workFrame(o.sprite, p, p.x === target.x && p.y === target.y ? { ...b.entrance, space: "outside" } : target, b.owner);
+          const site = fitting === chosen && world.generatorVersion === 3 ? world.activitySites?.(b.owner) : undefined;
+          let approach: Position[] | undefined;
+          const pos = site ? spots.find(p => usable(p,undefined,chosen,frameAt(p)) &&
+            (approach=workingRoute(p,chosen,frameAt(p),site.work,b.entrance))) : (/^study-propb-(spade|rake|pitchfork)-/.test(o.sprite) &&
+            spots.find(p => frameAt(p) !== o.sprite && usable(p, undefined, chosen, frameAt(p)))) ||
+            spots.find(p => usable(p, undefined, chosen, frameAt(p)));
+          if (pos) {
+            approach?.forEach(q=>reserved.add(at(q)));
+            o.pos = pos;
+            o.sprite = frameAt(pos);
+            if (chosen === "beamScale") scales.push(pos);
+            world.initialObjects.push(o);
+            index(o);
+            done.add(o.id);
+          }
+        }
       }
       const venue = venueOfClaim(b.claim);
       const owner = actorById.get(b.owner);
@@ -869,17 +885,21 @@ export function withProps(world: WorldModel, seed: string, state = propState()):
           (site.home.x === world.activitySites?.(o.owner)?.home.x &&
            site.home.y === world.activitySites?.(o.owner)?.home.y)) &&
         Math.hypot(o.pos.x - site.work.x, o.pos.y - site.work.y) <= 7)) continue;
+      const entrance = site.employment && world.place(site.employment.id)?.entrance;
       const positions = [
-        [0, -2], [-2, 0], [2, 0], [0, 2],
+        [0,-1], [-1,0], [1,0], [0,1], [0, -2], [-2, 0], [2, 0], [0, 2],
         [-2, -1], [2, -1], [-1, 2], [1, 2],
         [0, -3], [-3, 0], [3, 0], [0, 3],
       ];
+      let approach: Position[] | undefined;
+      const fixture = propSprite(fitting)!;
       const pos = positions.map(([dx, dy]) => ({ x: site.work.x + dx, y: site.work.y + dy, space: "outside" }))
-        .find((p) => usable(p, undefined, fitting));
+        .find((p) => usable(p, undefined, fitting) && (approach=workingRoute(p,fitting,fixture,site.work,entrance || site.home)));
       if (!pos) continue;
       const o: WorldObject = { id: `${actor.id}-work-fitting`, name: "", kind: "container",
         pos, sprite: "", inventory: {} };
       stamp(o, fitting);
+      approach?.forEach(q=>reserved.add(at(q)));
       world.initialObjects.push(o);
       index(o);
       done.add(o.id);

@@ -194,6 +194,7 @@ counter on the left.
   beds behind apartment and commercial rows. Unbuilt ground is grass, never
   street stone. An old core the city grew round keeps its lanes, and older
   towns are laid as before (streets first, blocks read off the ground).
+  Loading yards, drying grounds, washing courts, pens and fuel stores that meet a street fit their goods around an open approach from that edge. A works yard prefers an entrance near its industrial neighbour. Carriers can stop at a goods yard where its open lane reaches the stock. Where a craft station fits, the worker collects supplies at the store, works at the station and takes the finished work back. In a fitted papermill, weaving yard, smithy or joiner’s yard, a day worker brings materials through the gate, unloads at the store, works a batch on the bench and carries the finished goods back. Paper, cloth, nails and bowls pile up beside their stations as they are made. Street lighting gives priority to crossing approaches and public doors. The crossing landing itself stays clear.
 - A row takes the land use of its ring (`ringOf`), so its houses fit its
   depth; a house whose roof would stand more than a cell over the walk
   behind is not offered to it, and a block none fit stays open ground. A

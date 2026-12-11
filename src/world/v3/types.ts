@@ -68,7 +68,8 @@ export type Road = {
 export type Plot = Rect & {
   precinct?: { id: string; name: string; street: Point; garden?: Rect };
   id: string;
-  kind: "household" | "field" | "pasture" | "public";
+  kind: "household" | "field" | "pasture" | "public" | "freight";
+  loading?: Point;
   owner?: string;
   access: Point;
   baselineYear?: number;

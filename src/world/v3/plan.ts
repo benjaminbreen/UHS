@@ -1,4 +1,5 @@
 import { plantParterre, GRAVEL, BED, WATER } from "../fair";
+import { wares } from "../../content/economy/wares";
 import { markets, squareMarket } from "../../content/economy/exchanges";
 import { person } from "./wayfarers";
 import { harborStaff, planHarbor } from "./harbor";
@@ -26,6 +27,7 @@ import {
 } from "../../content/characters/generate";
 import { atWork } from "../../core/brief";
 import {
+  matchesCharacterScope,
   subsistenceFor,
   characterCommunity,
   characterStanding,
@@ -73,7 +75,7 @@ import { waysideFor } from "../../content/settlements/wayside";
 import { yardKit, type WalkSurface, type YardCompanion, type YardProp } from "../../content/settlements/yards";
 import type { EarthFinish } from "../../content/settlements/urban-form/types";
 import { choose, treeMix } from "../../content/ecology/vegetation";
-import { propDefs, propVisualCells, spriteVisualCells } from "../../content/props/catalog";
+import { facingPropFrame, propDefs, propVisualCells, spriteVisualCells } from "../../content/props/catalog";
 import { propKit, techFor } from "../../content/props/selection";
 import { processFor } from "../../content/economy/processes";
 import { shopKind, shopKinds } from "../../content/interiors/shops";
@@ -143,6 +145,7 @@ import {
 } from "../../content/graphics/building-scale";
 import {
   crossing,
+  directLine,
   line,
   planRoad,
   planAccess,
@@ -951,6 +954,13 @@ export function planSettlement(
     level ??= Math.round(sample(rect.x + (rect.w >> 1), rect.y + (rect.h >> 1)).elevation / 14);
     eachCell(rect, (x, y) => plan.groundLevels!.set(cellKey(x, y), level!));
   };
+  const aisles = new Set<string>();
+  const keepOpen = (p: Point) => {
+    const k = cellKey(p.x,p.y);
+    aisles.add(k);
+    plan.traffic.add(k);
+    plan.reserved.add(k);
+  };
   const marketPitch = (at: Point, id: string, index: number, trade?: number) => {
     const body = { x: at.x - 1, y: at.y, w: 3, h: 1 };
     if (!dry({ ...body, h: 2 }, false)) return;
@@ -961,18 +971,43 @@ export function planSettlement(
     });
     if (blocked || plan.objects.some((o) => Math.abs(o.pos.x - at.x) < 4 && Math.abs(o.pos.y - at.y) < 3 &&
       (o.prop === "marketCounter" || o.kind === "monument" || o.kind === "tree"))) return;
+    const free = (p: Point) => {
+      const k = cellKey(p.x,p.y);
+      return !plan.solid.has(k) && !plan.lanes?.has(k) && !aisles.has(k) &&
+        dry({ ...p,w:1,h:1 },false) && !plan.objects.some(o => o.pos.space === "outside" && o.pos.x === p.x && o.pos.y === p.y);
+    };
+    const front = [-1,0,1].map(dx => ({x:at.x+dx,y:at.y+1}));
+    if (!front.every(free) || ![-1,0,1].every(dx => !aisles.has(cellKey(at.x+dx,at.y)))) return;
+    const outward = at.x < c.x ? -1 : 1;
+    const layouts = [outward,-outward].map(side => ({
+      stand:{x:at.x+2*side,y:at.y}, stock:{x:at.x+2*side,y:at.y-1}, sign:{x:at.x-2*side,y:at.y},
+    })).filter(l => free(l.stand));
+    layouts.sort((a,b) => Number(free(b.stock)) - Number(free(a.stock)));
+    const layout = layouts[0];
+    if (!layout) return;
+    [...front,layout.stand].forEach(keepOpen);
     const setting = pack.setting;
     const sells = setting && stallGood({ ...setting, ecology: setting.environment?.ecology }, seed, id, marketTrades(pack));
     const stall = stallFor(pack, index, sells?.trade ?? trade);
     eachCell(body, (x, y) => { plan.solid.add(cellKey(x, y)); plan.reserved.add(cellKey(x, y)); });
     gradeGround({ ...body, h: 2 }, plan.groundLevels?.get(cellKey(at.x, at.y)) ?? Math.round(sample(at.x, at.y).elevation / 14));
+    const staple = sells?.good ?? "grain";
+    const item = setting && wares.find(w => w.good === staple && matchesCharacterScope(w.scope,setting))?.id ||
+      (["grain","bread","fish","meat","milk","oil"].includes(staple) ? staple : undefined);
     plan.objects.push({ id, name: stall.label, prop: "marketCounter", kind: "container", sprite: stall.sprite,
-      pos: pos(at), inventory: characterContext ? eligibleInventory({ grain: 6 }, characterContext) : { grain: 6 },
-      owner: `${site.id}-community`, sells: sells?.good,
+      pos: pos(at), inventory: !sells && item ? { [item]:6 } : {},
+      owner: `${site.id}-community`, sells: sells?.good, sellerStand: layout.stand, ...(sells && {marketDisplay:"packed" as const, marketReserve:item ? {[item]:6} : {}}),
       ...(sells && { description: `Where the ${sells.seller.toLowerCase()} sets out the day's goods.` }) });
-    const sign = stallSignFor(pack, sells?.mark), post = { x: at.x + 2, y: at.y };
-    const free = !plan.solid.has(cellKey(post.x, post.y)) && !plan.lanes?.has(cellKey(post.x, post.y)) && dry({ ...post, w: 1, h: 1 }, false);
-    if (sign && sells && free) {
+    const stock = sells?.good === "grain" || sells?.good === "salt" ? ["grainSacks","study-propb-grain-sacks-0"] :
+      sells?.good === "pots" || sells?.good === "oil" ? ["pot","study-propb-earthen-pot-0"] :
+      sells?.good === "fish" || sells?.good === "bread" ? ["basket","study-propb-open-basket-0"] : undefined;
+    if (sells && stock && propVisualCells(stock[0],layout.stock,stock[1]).every(free)) {
+      plan.objects.push({id:id+"-stock",name:sells.good==="salt" ? "Salt sacks" : propDefs[stock[0]].name,prop:stock[0],kind:"container",sprite:stock[1],away:true,
+        inventory:item ? {[item]:3} : {},pos:pos(layout.stock),owner:`${site.id}-community`});
+      plan.reserved.add(cellKey(layout.stock.x,layout.stock.y));
+    }
+    const sign = stallSignFor(pack, sells?.mark), post = layout.sign;
+    if (sign && sells && free(post)) {
       plan.solid.add(cellKey(post.x, post.y));
       plan.reserved.add(cellKey(post.x, post.y));
       plan.objects.push({ id: `${id}-sign`, name: `${sign.label} sign · ${sells.seller}`, prop: sign.prop, kind: "monument",
@@ -1083,6 +1118,13 @@ export function planSettlement(
     inventory: {},
   });
   if (piers.length || terminal) planHarbor(plan,pack,piers,sample,r=>paint(r,"paving",true,13,"apron"),railbed,seed,terminal);
+  for (const way of plan.harbor?.cartways ?? []) {
+    for (let i=1;i<way.points.length;i++) {
+      const a=way.points[i-1], b=way.points[i];
+      for (const p of directLine({x:Math.round(a.x),y:Math.round(a.y)},{x:Math.round(b.x),y:Math.round(b.y)}))
+        if (!plan.solid.has(cellKey(p.x,p.y))) keepOpen(p);
+    }
+  }
   planWorksites(plan, pack, seed, sample, dry, paint, (rect) => gradeGround(rect, undefined, true), connect, (rect) =>
     eachCell(rect, (x, y) => noRoad.add(cellKey(x, y))));
   planWaterfront(plan, pack, seed, sample, dry, paint, (rect)=>gradeGround(rect,undefined,true),connect,(rect)=>
@@ -1990,10 +2032,14 @@ export function planSettlement(
           }
         }
     };
-    const furnish = (piece: Furniture) => {
+    const workGear = new Set(plan.objects.filter(o => o.freight || o.prop === "lotWheelbarrow")
+      .flatMap(o => spriteVisualCells(o.sprite, o.pos).map(p => cellKey(p.x, p.y))));
+    const streetLamps: Furniture[] = [];
+    const furnish = (piece: Furniture, street = false) => {
+      if (street && piece.kind === "lamp") { streetLamps.push(piece); return; }
       const k = cellKey(piece.x, piece.y);
       if (
-        plan.solid.has(k) ||
+        plan.solid.has(k) || aisles.has(k) ||
         !dry({ x: piece.x, y: piece.y, w: 1, h: 1 }, false)
       )
         return;
@@ -2004,6 +2050,12 @@ export function planSettlement(
       if (piece.kind === "tree") {
         if (plan.placement.clearance.has(k)) return;
         if (pavement !== "verge" && squareEdge.get(k) !== "verge") return;
+        const sprite = industrialAge && meiji
+          ? `study-propb-city-willow-${Math.floor(rand("plane", piece.x, piece.y) * 2)}`
+          : industrialAge && !plotted
+          ? `study-propb-city-plane-${Math.floor(rand("plane", piece.x, piece.y) * 3)}`
+          : pack.trees[0];
+        if (workGear.size && treePlacementEnvelope(sprite, piece).clearance.some(p => workGear.has(cellKey(p.x,p.y)))) return;
         plan.solid.add(k);
         plan.reserved.add(k);
         plan.objects.push({
@@ -2011,12 +2063,7 @@ export function planSettlement(
           name: "Street tree",
           kind: "tree",
           pos: pos(piece),
-          // An industrial city planted its own plane, smaller than the wild tree.
-          sprite: industrialAge && meiji
-            ? `study-propb-city-willow-${Math.floor(rand("plane", piece.x, piece.y) * 2)}`
-            : industrialAge && !plotted
-            ? `study-propb-city-plane-${Math.floor(rand("plane", piece.x, piece.y) * 3)}`
-            : pack.trees[0],
+          sprite,
           inventory: {},
         });
         return;
@@ -2033,6 +2080,7 @@ export function planSettlement(
         pos: pos(piece),
         inventory: {},
       });
+      return true;
     };
     const campuses = plan.plots.filter(p => p.id.includes("-worksite-") || p.id.includes("-waterfront-"));
     const urbanDry = (rect: Rect, occupied = true) => dry(rect, occupied) &&
@@ -3424,6 +3472,26 @@ export function planSettlement(
       if (lane.at === mid - 1 && (((lane.axis === "x" ? x : y) % 6) + 6) % 6 === 3)
         furnish({ kind: "tree", x, y });
     }
+    if (streetLamps.length) {
+      const lamp = lampFor(pack);
+      const lights = plan.objects.filter(o => o.pos.space === "outside" && (o.sprite === lamp.sprite || o.name === lamp.label)).map(o => o.pos as Point);
+      const landings = (plan.junctions ?? []).flatMap(j => j.approaches.filter(a=>a.crossing).flatMap(a=>a.landings));
+      const destinations = [...landings, ...plan.places.filter(p=>p.access === "public").map(p=>p.entrance)];
+      const priority = new Map<string,number>();
+      for (const p of destinations) for (let dy=-5;dy<=5;dy++) for (let dx=-5;dx<=5;dx++) {
+        const k=cellKey(p.x+dx,p.y+dy), d=dx*dx+dy*dy;
+        priority.set(k,Math.min(d,priority.get(k) ?? Infinity));
+      }
+      const landing = new Set(landings.map(p=>cellKey(p.x,p.y)));
+      const distance = (p:Point)=>priority.get(cellKey(p.x,p.y)) ?? Infinity;
+      for (const p of streetLamps.sort((a,b)=>distance(a)-distance(b))) {
+        if (!lamp.street || landing.has(cellKey(p.x,p.y))) continue;
+        const gap = distance(p)<=16 ? 6 : 10;
+        if (lights.some(q => (p.x-q.x)**2 + (p.y-q.y)**2 <= gap*gap)) continue;
+        if (furnish(p)) lights.push(p);
+      }
+      for (const p of landings) keepOpen(p);
+    }
     controlCrossings();
     parkCars();
     for (const lot of urbanLots)
@@ -4191,32 +4259,41 @@ export function planSettlement(
     id: string,
     i: number,
     n: number,
+    inYard?: (x: number, y: number) => boolean,
+    support?: Point,
   ): boolean => {
-    const visual = propVisualCells(item.prop, at);
-    const cells = visual.map((p) => cellKey(p.x, p.y));
-    if (
-      cells.some((k) => plan.solid.has(k) || roads.has(k) || propCells.has(k)) ||
-      visual.some((p) => onStep(p.x, p.y))
-    )
-      return false;
-    cells.forEach((k) => propCells.add(k));
     const variant =
       "variant" in item && item.variant !== undefined
         ? item.variant
         : Math.floor(rand("yard-art", i, n) * (propDefs[item.prop]?.variants ?? ("variants" in item ? item.variants : undefined) ?? 3));
+    const sprite = facingPropFrame(propDefs[item.prop]?.sprite ?? `study-propb-${item.family}-${variant}`, at, support);
+    if (inYard && !inYard(at.x, at.y)) return false;
+    const visual = propVisualCells(item.prop, at, sprite);
+    const cells = visual.map((p) => cellKey(p.x, p.y));
+    if (
+      cells.some((k) => plan.solid.has(k) || roads.has(k) || propCells.has(k)) ||
+      visual.some((p) => onStep(p.x, p.y) || sample(p.x, p.y).water < 1)
+    )
+      return false;
+    cells.forEach((k) => propCells.add(k));
     plan.objects.push({
       id: `${id}-yard-${item.family}-${n}`,
       name: item.name,
       kind: "container",
       prop: item.prop,
-      sprite: propDefs[item.prop]?.sprite ?? `study-propb-${item.family}-${variant}`,
+      sprite,
       inventory: item.contents ?? {},
       pos: pos(at),
     });
     const flip = rand("yard-flip", i, n) < 0.5 ? -1 : 1;
-    ("with" in item ? (item.with ?? []) : []).forEach((c, k) =>
-      yardProp(c, { x: at.x + c.dx * flip, y: at.y + c.dy }, id, i, n * 10 + 100 + k),
-    );
+    if ("with" in item) item.with?.forEach((c, k) => {
+      for (const side of c.dx ? [flip, -flip] : [1]) {
+        const spot = { x: at.x + c.dx * side, y: at.y + c.dy };
+        // A wide variant can occupy the neighbour named by the yard kit.
+        if (c.dx && cells.includes(cellKey(spot.x, spot.y))) spot.x += Math.sign(c.dx) * side;
+        if (yardProp(c, spot, id, i, n * 10 + 100 + k, inYard, at)) break;
+      }
+    });
     return true;
   };
   /** A walk-in henhouse or byre on free cells behind the house, its door to
@@ -4265,6 +4342,7 @@ export function planSettlement(
       const door = paintedDoor(p);
       if (door) (p.door = door), (p.entrance = { x: door.x, y: door.y + 1 });
       if (onStep(p.entrance.x, p.entrance.y)) continue;
+      if (kind === "henhouse" && !clear(p.x+p.w-1,p.y+p.h+1)) continue;
       const art = buildingArtCells(frame, p);
       if (art.some(({ x, y }) => plan.built?.has(cellKey(x, y)))) continue;
       if ((kind === "byre" || kind === "stable") && art.some(({ x, y }) => propCells.has(cellKey(x, y)) && !buildingClearance.has(cellKey(x, y)))) continue;
@@ -4296,6 +4374,12 @@ export function planSettlement(
         form === "bamboo" || form === "adobe" ? "daub" : "beaten";
       const apronCells: Point[] = [];
       for (let x = p.x; x < p.x + p.w; x++) apronCells.push({ x, y: p.y + p.h });
+      if (kind === "henhouse") {
+        const ramp = { x:p.x+p.w-1, y:p.y+p.h };
+        for (const q of [ramp,{...ramp,y:ramp.y+1}]) {
+          keepOpen(q); apronCells.push(q);
+        }
+      }
       if (kind === "byre" || kind === "stable") apronCells.push({ x: p.entrance.x, y: p.entrance.y + 1 });
       for (const q of apronCells) {
         const k = cellKey(q.x, q.y);
@@ -4308,6 +4392,13 @@ export function planSettlement(
         } else if (setSurface(k, "dirt", 4)) {
           plan.pavement!.set(k, "yard");
           (plan.earth ??= new Map()).set(k, earthApron);
+        }
+      }
+      if (kind === "henhouse") {
+        const x=p.x+p.w-1,y=p.y+p.h+1;
+        for (const dx of [0,1,-1]) if (!roads.has(cellKey(x+dx,y)) && !plan.solid.has(cellKey(x+dx,y)) &&
+          !cultivatedAt(plan,x+dx,y) && clear(x+dx,y) && setSurface(cellKey(x+dx,y),"dirt",5)) {
+          (plan.earth ??= new Map()).set(cellKey(x+dx,y),"beaten");
         }
       }
       plan.places.push(p);
@@ -4470,8 +4561,7 @@ export function planSettlement(
     items
       .filter((p) => p.where === "wall")
       .forEach((item, n) => {
-        const at = wallSpots[n];
-        if (at) yardProp(item, at, id, i, n);
+        wallSpots.some(at => yardProp(item, at, id, i, n));
       });
     if (southDoor)
       items
@@ -4689,16 +4779,15 @@ export function planSettlement(
             !propCells.has(cellKey(x, y)) &&
             !(gate && gate.x === x && gate.y === y);
           const rows = { x: plot.x + 1, y: plot.y + 1, w: plot.w - 2, h: plot.h - 3 };
+          const from = gate ?? work;
+          const alongX = rows.w >= rows.h;
+          const width = alongX ? rows.w : rows.h, depth = alongX ? rows.h : rows.w;
+          const cross = Math.max(1,Math.min(width-2,(alongX ? from.x-rows.x : from.y-rows.y)));
           const planted = (x: number, y: number) =>
-            x >= rows.x &&
-            x < rows.x + rows.w &&
-            y >= rows.y &&
-            y < rows.y + rows.h &&
-            // Trodden baulks the gardener works from: beds two rows deep
-            // with a path between, and one down a wide plot, so no plant is
-            // out of arm's reach.
-            !(rows.h >= 4 && (rows.h < 6 ? y === rows.y + (rows.h >> 1) : (y - rows.y) % 3 === 2)) &&
-            !(rows.w >= 6 && x === rows.x + (rows.w >> 1)) &&
+            x >= rows.x && x < rows.x+rows.w && y >= rows.y && y < rows.y+rows.h &&
+            !(depth >= 4 && (depth < 6 ? (alongX ? y-rows.y : x-rows.x) === (depth>>1) :
+              (alongX ? y-rows.y : x-rows.x)%3 === 2)) &&
+            !(width >= 6 && (alongX ? x-rows.x : y-rows.y) === cross) &&
             !open(x, y) &&
             !underRoof(x, y) &&
             !propCells.has(cellKey(x, y));
@@ -4711,6 +4800,8 @@ export function planSettlement(
             x <= rect.x + rect.w + er;
           const yardSkip = (x: number, y: number) =>
             inHouse(x, y) || (y < rect.y && underRoof(x, y));
+          const bedItem = items.find(p => p.where === "bed");
+          const bed: Point[] = [];
           const bnd = yardBoundary(i);
           encloseYard(
             style === "open" ? rows : area,
@@ -4718,6 +4809,7 @@ export function planSettlement(
             fenced,
             (x, y) => {
               if (!planted(x, y)) return undefined;
+              if (bedItem) bed.push({ x, y });
               const second =
                 rows.w >= 6
                   ? x > rows.x + (rows.w >> 1)
@@ -4839,15 +4931,29 @@ export function planSettlement(
             }
           }
           // What stands in the bed and the open yard.
-          const bedItem = items.find((p) => p.where === "bed");
-          if (bedItem)
-            yardProp(
-              bedItem,
-              { x: rows.x + (rows.w >> 1), y: rows.y + (rows.h >> 1) },
-              id,
-              i,
-              30,
-            );
+          if (bedItem) {
+            const cx = rows.x + (rows.w >> 1), cy = rows.y + (rows.h >> 1);
+            bed.sort((a, b) => Math.abs(a.x - cx) + Math.abs(a.y - cy) - Math.abs(b.x - cx) - Math.abs(b.y - cy));
+            bed.some(at => yardProp(bedItem, at, id, i, 30));
+          }
+          if (crop && style !== "open" && rand("garden-tool", i) < .45) {
+            const tools = ["rake", "spade"].filter(key => localProps.includes(key));
+            const tool = tools[Math.floor(rand("garden-tool-kind", i) * tools.length)];
+            if (tool) {
+              const store = { prop: tool, family: tool, name: propDefs[tool].name, where: "bed" as const, chance: 1 };
+              const edges: Point[] = [];
+              eachCell(area,(x,y) => {
+                if (inside(x,y) && !ring(x,y) && !inHouse(x,y) && !planted(x,y) && !open(x,y) &&
+                  !underRoof(x,y) && !plan.traffic.has(cellKey(x,y)) && Math.hypot(x-from.x,y-from.y)>1)
+                  edges.push({x,y});
+              });
+              edges.sort((a,b)=>Math.hypot(a.x-from.x,a.y-from.y)-Math.hypot(b.x-from.x,b.y-from.y));
+              edges.some(p=>{
+                const support=N4.map(([dx,dy])=>({x:p.x+dx,y:p.y+dy})).find(q=>fenceCells.has(cellKey(q.x,q.y)));
+                return !!support && yardProp(store,p,id,i,31,undefined,support);
+              });
+            }
+          }
           const free: Point[] = [],
             behind: Point[] = [],
             back: Point[] = [];
@@ -4862,6 +4968,7 @@ export function planSettlement(
           // Work things gather where the work is done; the coop and the hives
           // go to the far end of the back yard.
           const near = (a: Point, b: Point) => Math.hypot(a.x - work.x, a.y - work.y) - Math.hypot(b.x - work.x, b.y - work.y);
+          const yardCells = new Set(free.map(p => cellKey(p.x, p.y)));
           free.sort(near);
           behind.sort((a, b) => a.y - b.y || near(a, b));
           const serviceTargets: Point[] = [];
@@ -4876,7 +4983,8 @@ export function planSettlement(
               if (item.building) return;
               // A privy goes at the bottom of the back yard or not at all.
               const spots = item.where === "back" && (behind.length || propDefs[item.prop]?.where === "privy") ? behind : free;
-              const hit = spots.find((at) => (item.where !== "apron" || at.y >= rect.y + rect.h) && yardProp(item, at, id, i, 40 + n));
+              const inYard = (x: number, y: number) => yardCells.has(cellKey(x, y));
+              const hit = spots.find((at) => (item.where !== "apron" || at.y >= rect.y + rect.h) && yardProp(item, at, id, i, 40 + n, inYard));
               if (hit && /privy|oven/i.test(item.family)) serviceTargets.push(hit);
             });
           // Organic desire-line footpath from back-yard outbuildings downstream to the house door centerline.
@@ -7960,21 +8068,99 @@ export function planSettlement(
       if (lot.lawn)
         for (const [x, y] of pts)
           if (lot.lawn(y - y0) && setSurface(cellKey(x, y), "grass", 11)) plan.pavement!.set(cellKey(x, y), "garden");
-      lot.items.forEach((item, j) => {
-        const at = { x: x0 + item.x, y: y0 + item.y }, def = propDefs[item.prop];
-        const visual = propVisualCells(item.prop, at), span = def.span?.[0] ?? 0;
+      let items = lot.items.map(item => ({...item,x:x0+item.x,y:y0+item.y}));
+      const aisle = new Set<string>(), relief = new Map<string,boolean>();
+      const stepped = (x:number,y:number) => {
+        const k=cellKey(x,y);
+        if (!relief.has(k)) relief.set(k,onStep(x,y));
+        return relief.get(k)!;
+      };
+      let entry: Point | undefined;
+      if (["yard","court","fuel","drying","stand","pen"].includes(lot.use)) {
+        const mid = {x:x0+(w>>1),y:y0+(h>>1)};
+        const doors = (near ?? []).filter(b => b.landUse === "industrial" || b.name === "Railway station").map(b => b.entrance);
+        const gates = pts.flatMap(([x,y]) => N4.flatMap(([dx,dy]) => {
+          const k = cellKey(x+dx,y+dy);
+          if (cells.has(k) || plan.solid.has(k) || !(roads.has(k) || plan.pavement?.get(k) === "footway")) return [];
+          const distance = doors.length && lot.use === "yard" ? Math.min(...doors.map(p => Math.hypot(x-p.x,y-p.y))) : 0;
+          return [{x,y,dx,dy,score:distance + Math.abs(dx ? y-mid.y : x-mid.x)}];
+        })).sort((a,b) => a.score-b.score);
+        const tested = new Map<string,number>();
+        let best: {items:typeof items; path:Point[]; score:number} | undefined;
+        for (const gate of gates) {
+          const face=cellKey(gate.dx,gate.dy);
+          if ((tested.get(face) ?? 0)>=2) continue;
+          const strip: Point[] = [];
+          for (let n=0;n<Math.max(3,Math.ceil((gate.dx ? w : h)/2));n++) {
+            const p = {x:gate.x-gate.dx*n,y:gate.y-gate.dy*n}, k=cellKey(p.x,p.y);
+            if (!cells.has(k) || plan.solid.has(k) || propCells.has(k) || stepped(p.x,p.y)) break;
+            strip.push(p);
+          }
+          if (strip.length < 3) continue;
+          if (lot.use === "yard" || lot.use === "stand") {
+            const wide = [-1,1].map(side=>strip.map(p=>({x:p.x+gate.dy*side,y:p.y+gate.dx*side}))).find(row=>
+              row.every(p=>inLot(p.x,p.y) && !plan.solid.has(cellKey(p.x,p.y)) && !propCells.has(cellKey(p.x,p.y)) && !stepped(p.x,p.y)));
+            if (!wide) continue;
+            strip.push(...wide);
+          }
+          tested.set(face,(tested.get(face) ?? 0)+1);
+          const width = gate.dx ? h : w, depth = gate.dx ? w : h;
+          const template = planLot(pack.setting!,width,depth,`${seed}:${x0},${y0}`,beside,lot.use);
+          const lane = new Set(strip.map(p=>cellKey(p.x,p.y)));
+          const layouts = [false,true].map(mirror => {
+            const fitted: typeof items = [], used = new Set(lane);
+            for (const item of template.items) {
+              const u=mirror ? width-1-item.x : item.x, v=item.y;
+              const x=x0+(gate.dx ? gate.dx>0 ? v : w-1-v : u);
+              const y=y0+(gate.dy ? gate.dy>0 ? v : h-1-v : u);
+              const visual=propVisualCells(item.prop,{x,y},propDefs[item.prop].sprite);
+              if (visual.some(q=>!inLot(q.x,q.y) || used.has(cellKey(q.x,q.y)) || propCells.has(cellKey(q.x,q.y)) || stepped(q.x,q.y))) continue;
+              fitted.push({...item,x,y}); visual.forEach(q=>used.add(cellKey(q.x,q.y)));
+            }
+            return fitted;
+          });
+          const fitted=layouts.sort((a,b)=>b.length-a.length)[0];
+          const score=4*fitted.length-gate.score;
+          if (fitted.length && (!best || score>best.score)) best={items:fitted,path:strip,score};
+        }
+        if (best) {
+          items=best.items; entry=best.path[0];
+          for (const p of best.path) {
+            const k=cellKey(p.x,p.y);
+            aisle.add(k); keepOpen(p);
+            if (plan.surface.get(k)!=="paving" && setSurface(k,"dirt",5)) {
+              plan.pavement!.set(k,"yard");
+              (plan.earth ??= new Map()).set(k,"beaten");
+            }
+          }
+        } else if (lot.use === "yard" || lot.use === "stand") return;
+      }
+      const loads: Point[] = [];
+      items.forEach((item, j) => {
+        const at = { x: item.x, y: item.y }, def = propDefs[item.prop];
+        if (!def?.sprite) return;
+        const load = item.prop === "lotWheelbarrow" ? loads.sort((a,b)=>Math.hypot(a.x-at.x,a.y-at.y)-Math.hypot(b.x-at.x,b.y-at.y))[0] : undefined;
+        const sprite = facingPropFrame(def.sprite, at, load);
+        const visual = propVisualCells(item.prop, at, sprite), span = def.span?.[0] ?? 0;
         const own = Array.from({ length: span * 2 + 1 }, (_, d) => ({ x: at.x + d - span, y: at.y }));
-        if (!def || [...visual, ...own].some((p) => !inLot(p.x, p.y) || propCells.has(cellKey(p.x, p.y)) || onStep(p.x, p.y))) return;
+        if ([...visual, ...own].some((p) => !inLot(p.x, p.y) || aisle.has(cellKey(p.x,p.y)) || propCells.has(cellKey(p.x, p.y)) || onStep(p.x, p.y))) return;
         visual.forEach((p) => propCells.add(cellKey(p.x, p.y)));
         for (const p of own) {
           plan.reserved.add(cellKey(p.x, p.y));
-          if (def.solid) plan.solid.add(cellKey(p.x, p.y));
+          if (def.solid && !def.shove) plan.solid.add(cellKey(p.x, p.y));
         }
-        plan.objects.push({ id: `${id}-${j}`, name: def.name, kind: "monument", prop: item.prop, sprite: def.sprite!, inventory: {}, pos: pos(at) });
+        plan.objects.push({ id: `${id}-${j}`, name: def.name, kind: "monument", prop: item.prop, sprite, inventory: {}, pos: pos(at) });
+        if (lot.use === "yard" && !["lotCart","lotHandcart","lotWheelbarrow"].includes(item.prop)) loads.push(...own);
       });
+
+      if (lot.use === "yard" && entry && loads.length) {
+        const loading = loads.flatMap(p=>N4.map(([dx,dy])=>({x:p.x+dx,y:p.y+dy})))
+          .find(p=>aisle.has(cellKey(p.x,p.y)));
+        if (loading) plan.plots.push({id,kind:"freight",x:x0,y:y0,w,h,access:entry,loading});
+      }
       if (!lot.fenced && !lot.garden) return;
       // Fenced against its neighbours; a gap where it meets the street.
-      const fenced = (x: number, y: number) => inLot(x, y) &&
+      const fenced = (x: number, y: number) => inLot(x, y) && !aisle.has(cellKey(x,y)) &&
         [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => {
           if (inLot(x + dx, y + dy)) return false;
           if (!roads.has(cellKey(x + dx, y + dy))) return true;
@@ -8196,7 +8382,7 @@ export function planSettlement(
       // A household with a henhouse keeps hens, and they scratch about it.
       const house = plan.places.find((b) => b.owner === owner);
       const coop = roost
-        ? { pos: pos(roost.entrance) }
+        ? { pos: pos({x:roost.x+roost.w-1,y:roost.y+roost.h}) }
         : house && plan.objects.find((o) => propDefs[o.prop ?? ""]?.family === "chicken-coop" && o.id.startsWith(`${house.id}-yard-`));
       const hens = coop && yardStock.find((k) => k.id === "chicken");
       const yard = hens ? coop.pos : plan.slots.get(owner)?.yard[0];
@@ -8214,8 +8400,10 @@ export function planSettlement(
       }
       const most = species.groupSize[1];
       const members: FaunaMember[] = [];
-      for (let dy = -1; dy <= (hens ? 2 : 1) && members.length < most; dy++)
-        for (let dx = -1; dx <= 1 && members.length < most; dx++) {
+      const offsets = roost ? [0,-1,1,-2,2] : [-1,0,1];
+      for (const dy of roost ? [1,0,2,-1,3] : hens ? [-1,0,1,2] : [-1,0,1])
+        for (const dx of offsets) {
+          if (members.length >= most) break;
           const x = yard.x + dx,
             y = yard.y + dy;
           if (
@@ -8677,7 +8865,7 @@ export function planSettlement(
       const k = cellKey(x, y);
       const role = plan.pavement?.get(k);
       // The paved tree strip of a main street is part of its walk.
-      if (!sprite || !(role === "footway" || (role === "verge" && plan.surface.get(k) === "paving")) || plan.solid.has(k) || doors.has(k)) return false;
+      if (!sprite || aisles.has(k) || !(role === "footway" || (role === "verge" && plan.surface.get(k) === "paving")) || plan.solid.has(k) || doors.has(k)) return false;
       for (let dy = -clear; dy <= clear; dy++)
         for (let dx = -clear; dx <= clear; dx++) if (taken.has(cellKey(x + dx, y + dy))) return false;
       taken.add(k);
@@ -9096,6 +9284,7 @@ export function planSettlement(
     const boardAt=points.find(p=>roomy(p) && frontage(p)) ?? points.find(roomy) ??
       points.find(p=>free(p) && free({x:p.x,y:p.y+1}));
     if(boardAt){
+      keepOpen({x:boardAt.x,y:boardAt.y+1});
       const counter:WorldObject={id,kind:"monument",prop:"marketCounter",sprite:stallFor(pack,1,marketKind==="cloth" ? 5 : 0).sprite,
         pos:pos(boardAt),name:market.name,inventory:{}};
       plan.objects.push(counter);plan.solid.add(cellKey(boardAt.x,boardAt.y));
@@ -9120,7 +9309,7 @@ export function planSettlement(
       const stands:Point[]=[];
       for(let r=1;r<=5;r++)for(let dy=r;dy>=-r;dy--)for(let dx=-r;dx<=r;dx++){
         const at={x:boardAt.x+dx,y:boardAt.y+dy};
-        if(Math.max(Math.abs(dx),Math.abs(dy))===r && free(at))stands.push(at);
+        if(Math.max(Math.abs(dx),Math.abs(dy))===r && free(at) && !aisles.has(cellKey(at.x,at.y)))stands.push(at);
       }
       for(const [i,l] of market.listings.entries()){
         const want={x:boardAt.x+[-3,0,3][i],y:boardAt.y+1};

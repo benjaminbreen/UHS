@@ -48,9 +48,13 @@ export function placeSettlementDetails(world: WorldModel, seed: string, placemen
         if (existing.length >= target) break;
         const id = `${prefix}${b.id}`;
         if (ids.has(id)) continue;
-        const pos = edgeSpots(b).find(p => placement.free(p, rule.prop) &&
+        const anchor = rule.trade || rule.roadside ? b.entrance : world.propSlots?.(b.id)?.yard[0] ?? b.entrance;
+        const spots = edgeSpots(b).sort((a,c)=>gap(a,anchor)-gap(c,anchor));
+        const pos = spots.find(p => placement.free(p, rule.prop) &&
           (!rule.roadside || [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) =>
-            !!world.topography?.(p.x + dx, p.y + dy)?.pathArt?.length || ["dirt", "paving", "bridge"].includes(world.terrain(p.x + dx, p.y + dy)))) &&
+            !!world.topography?.(p.x + dx, p.y + dy)?.pathArt?.length ||
+            ["footway","lane","square"].includes(world.topography?.(p.x + dx,p.y + dy)?.pavement ?? "") ||
+            (!world.topography && ["dirt","paving","bridge"].includes(world.terrain(p.x+dx,p.y+dy))))) &&
           existing.every(o => gap(o.pos, p) >= rule.spacing));
         if (!pos) continue;
         const variant = rule.variants[Math.floor(random(seed, "street-detail-form", id) * rule.variants.length)];

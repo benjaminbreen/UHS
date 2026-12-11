@@ -162,6 +162,10 @@ it("works a freight pier and a cross-river ferry on one clock", async () => {
   for (const place of plan.places.filter(p=>p.id.includes("-port-")))
     for (let x=place.x;x<place.x+place.w;x++)
       for (let y=place.y;y<=place.y+place.h;y++) expect(railbed(x,y)).toBe(false);
+  const barrow = plan.objects.find(o => o.prop === "lotWheelbarrow")!;
+  const dispatch = plan.places.find(p => p.name === "Wharf dispatch office") ?? plan.places.find(p => p.sprite === "worksite-transit-shed")!;
+  const dx = dispatch.entrance.x - barrow.pos.x, dy = dispatch.entrance.y - barrow.pos.y;
+  expect(barrow.sprite.split("-").at(-1)).toBe(Math.abs(dx) > Math.abs(dy) ? dx < 0 ? "west" : "east" : dy < 0 ? "north" : "south");
   const gate=plan.objects.find(o=>o.sprite==="harbor-gate")!;
   expect(gate.kind).toBe("gate");
   expect(plan.solid.has(`${gate.pos.x},${gate.pos.y}`)).toBe(false);
@@ -501,4 +505,94 @@ it("kills whoever is on the line when a train runs over it, and no one beside it
   p.pos = { ...p.pos, y: line.level };
   e.advance(day + run.at + run.dwell + 1200 - e.state.clock);
   expect(p.dead).toBe("being hit by a train");
+});
+
+it("selects procedural global port profiles across eras, supports N/S piers, and lands regional cargoes", async () => {
+  const { portProfileFor, portQuay } = await import("../src/content/settlements/waterfronts");
+  const { serviceFreight, freightAt, harborRoutine, serviceAnchorage } = await import("../src/world/v3/harbor");
+  const { items } = await import("../src/content/packs");
+
+  const cases: [string, string, string, "stone" | "timber" | "modern"][] = [
+    ["A merchant in Alexandria, 100 BCE", "ancient-med-nile", "grain", "stone"],
+    ["A merchant in Athens, 400 BCE", "ancient-med-nile", "wine", "stone"],
+    ["A merchant in Venice, 1520", "medieval-euro", "pepper", "stone"],
+    ["A merchant in Guangzhou, 1650", "east-asian-junk", "silk", "stone"],
+    ["A merchant in Osaka, 1750", "east-asian-junk", "grain", "timber"],
+    ["A merchant in Aden, 1550", "indian-ocean-dhow", "coffee", "stone"],
+    ["A merchant in Havana, 1750", "atlantic-sail", "pipe-tobacco", "stone"],
+    ["A merchant in Boston, 1750", "atlantic-sail", "wood", "timber"],
+    ["A merchant in Lisbon, 1650", "atlantic-sail", "wine", "stone"],
+    ["A dockworker in Marseille, 1920", "industrial-steam", "wine", "modern"],
+    ["A dockworker in Yokohama, 1925", "industrial-steam", "tea", "modern"],
+    ["A dockworker in Santos, 1925", "industrial-steam", "coffee", "modern"],
+    ["A dockworker in New York, 1910", "industrial-steam", "grain", "modern"],
+  ];
+  for (const [prompt, family, cargo, bulkhead] of cases) {
+    const r = resolveSetting(prompt, "port-global");
+    if ("error" in r) throw Error(`${prompt}: ${r.error}`);
+    const s = { ...integratedSetting(r.setting), water: r.setting.water === "none" ? "coast-s" as const : r.setting.water, settlement: "port" as const };
+    const p = portProfileFor(s, s.placeId);
+    expect(p, prompt).toBeDefined();
+    expect(p!.family, prompt).toBe(family);
+    expect(p!.cargo, prompt).toBe(cargo);
+    expect(p!.bulkhead, prompt).toBe(bulkhead);
+    if (cargo !== "cloth") expect(items[cargo], `${prompt} cargo ${cargo}`).toBeDefined();
+    if (p!.secondaryGood) expect(items[p!.secondaryGood], `${prompt} secondary ${p!.secondaryGood}`).toBeDefined();
+    expect(portQuay(s, s.placeId)).toBeDefined();
+  }
+  // Rural villages, camps and inland towns do not become commercial ports.
+  const rural = resolveSetting("A farmer in Umbria, 1500", "port-rural");
+  if ("error" in rural) throw Error(rural.error);
+  expect(portProfileFor({ ...rural.setting, settlement: "village" })).toBeUndefined();
+  expect(portQuay({ ...rural.setting, settlement: "village" })).toBeUndefined();
+
+  // North/south-facing coastal pier (axis: "y") with non-grain regional cargo (Marseille 1920 wine).
+  const marsRes = resolveSetting("A dockworker in Marseille, 1920", "ns-pier");
+  if ("error" in marsRes) throw Error(marsRes.error);
+  const marsSet = { ...integratedSetting(marsRes.setting), settlement: "port" as const, water: "coast-s" as const };
+  const marsPack = packForSetting(marsSet);
+  const nsPier = { x: -2, y: -3, w: 5, h: 24, root: { x: 0, y: 0 }, outward: { x: 0, y: 1 } };
+  const nsSample = (x: number, y: number) => ({
+    ...flat(),
+    water: x >= -2 && x <= 2 && y >= -3 && y <= 20 ? 1 : -y,
+  });
+  const nsSite = { id: "mars", cx: 0, cy: 0, home: true, center: { x: 0, y: -30 }, profile: settlementProfile(marsSet) };
+  const nsPlan = planSettlement(nsSite, marsPack, "ns-pier", nsSample, [], undefined, undefined, [nsPier], () => false);
+  const nsHarbor = nsPlan.harbor!;
+  expect(nsHarbor).toBeDefined();
+  expect(nsHarbor.axis).toBe("y");
+  expect(nsHarbor.cargoGood).toBe("wine");
+  for (let t = 0; t < 3600; t += 60) {
+    const ship = freightAt(nsHarbor, t);
+    expect(nsSample(ship.x, ship.y).water).toBeLessThan(0);
+  }
+  const nsRoutine = harborRoutine(nsHarbor, 0);
+  expect(nsRoutine.segments.some((seg) => seg.carry === "wine")).toBe(true);
+  const nsSling = nsPlan.objects.find((o) => o.id === nsHarbor.manifest)!;
+  const nsStore = nsPlan.objects.find((o) => o.id === nsSling.freight!.store)!;
+  const nsBuyer = nsPlan.objects.find((o) => o.id === nsSite.id + "-port-wagon")!;
+  const nsRoad = { ...nsBuyer, inventory: { wine: 0 } };
+  for (const t of [720, 1320, 1320, 3600, 4320, 4920]) serviceFreight(nsSling, nsStore, nsBuyer, t, nsRoad);
+  expect([nsSling.inventory.wine, nsStore.inventory.wine, nsBuyer.inventory.wine, nsRoad.inventory.wine]).toEqual([0, 0, 6, 6]);
+
+  // Procedural pre-industrial sailing port (Guangzhou 1650 silk & porcelain) outside the legacy 9-city list.
+  const gzRes = resolveSetting("A merchant in Guangzhou, 1650", "gz-port");
+  if ("error" in gzRes) throw Error(gzRes.error);
+  const gzSet = { ...integratedSetting(gzRes.setting), settlement: "port" as const, water: "coast-s" as const };
+  const gzPack = packForSetting(gzSet);
+  const gzSample = (_x: number, y: number) => ({ ...flat(), water: 44 - y });
+  const gzSite = { id: "gz", cx: 0, cy: 0, home: true, center: { x: 0, y: 0 }, profile: settlementProfile(gzSet) };
+  const gzPlan = planSettlement(gzSite, gzPack, "gz-port", gzSample, []);
+  expect(gzPlan.anchorage).toBeDefined();
+  expect(gzPlan.anchorage!.cargo).toBe("silk");
+  expect(gzPlan.places.some((p) => p.claim === "port-warehouse")).toBe(true);
+  expect(gzPlan.objects.some((o) => o.shopSupply && (o.shopSupply.item === "porcelain-bowl" || o.shopSupply.item === "tea"))).toBe(true);
+  const gzPile = gzPlan.objects.find((o) => o.lighterage?.site === gzSite.id)!;
+  const gzStore = gzPlan.objects.find((o) => o.id === gzPile.lighterage!.store)!;
+  const gzMerchant = gzPlan.objects.find((o) => o.id === gzSite.id + "-merchant")!;
+  const gzLighter = gzPlan.objects.find((o) => o.id === gzSite.id + "-lighter")!;
+  const gzPorter = gzPlan.actors.find((a) => a.id === gzPile.lighterage!.porter)!;
+  gzLighter.pos = { ...gzMerchant.pos };
+  serviceAnchorage(gzPile, gzStore, gzMerchant, gzLighter, 1300, gzPorter);
+  expect(gzLighter.inventory.silk).toBeGreaterThan(0);
 });

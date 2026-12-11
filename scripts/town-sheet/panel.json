@@ -1,5 +1,10 @@
 [
   {
+    "name": "havana-1920",
+    "query": "A dockworker in Havana, 1920",
+    "radius": 22
+  },
+  {
     "name": "versailles-1750",
     "query": "A gardener in Versailles 1750",
     "seed": "parterres",

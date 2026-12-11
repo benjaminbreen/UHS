@@ -60,7 +60,19 @@ export class PixelRoom {
   private prog = new Map<number, number>();
   private turn = new Map<number, number>();
   private cur = -1;
-  private t = 0;
+  private clock = 0;
+  private clocked = false;
+  /** Reading the time marks the painting as one that moves by itself. */
+  private get t() {
+    this.clocked = true;
+    return this.clock;
+  }
+  /** Set when something the room draws has changed outside it. */
+  stale = true;
+  private animated = false;
+  private paintedAt = 0;
+  private paintedHour = -99;
+  private glowBase = new Uint8Array(0);
   private lights: Light[] = [];
   private fires: { x: number; y: number; w: number; h: number; lit: boolean }[] = [];
   /** Dynamic lights, flames, and smoke injected by the live scene. */
@@ -100,8 +112,10 @@ export class PixelRoom {
   private sheet?: { ctx: CanvasRenderingContext2D; img: ImageData };
 
   constructor(canvas: HTMLCanvasElement, sheet?: HTMLCanvasElement) {
-    this.ctx = canvas.getContext("2d")!;
-    if (sheet) this.sheet = { ctx: sheet.getContext("2d")!, img: new ImageData(1, 1) };
+    // Written from pixels every repaint and read back as textures: kept off the GPU,
+    // where WebKit would copy each one back before the upload.
+    this.ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+    if (sheet) this.sheet = { ctx: sheet.getContext("2d", { willReadFrequently: true })!, img: new ImageData(1, 1) };
   }
   /** Where a cut-out sits on the room's canvas now. */
   cutoutAt(c: Cutout) {
@@ -198,6 +212,8 @@ export class PixelRoom {
     this.col = new Uint32Array(n);
     this.ids = new Int16Array(n);
     this.glow = new Uint8Array(n);
+    this.glowBase = new Uint8Array(n);
+    this.stale = true;
     this.ctx.canvas.width = this.W;
     this.ctx.canvas.height = this.H;
     this.img = this.ctx.createImageData(this.W, this.H);
@@ -219,6 +235,7 @@ export class PixelRoom {
   }
 
   repair() {
+    this.stale = true;
     this.walls = [];
     this.tiles.clear();
     this.debris = [];
@@ -228,6 +245,7 @@ export class PixelRoom {
   /** Hammer blow at canvas pixel (x, y). Returns what changed so the caller
    * knows whether the traced light needs rebuilding. */
   hit(x: number, y: number): "prop" | "wall" | "floor" | undefined {
+    this.stale = true;
     const { P, oy } = this;
     const hung = ["tapestry", "pegs", "plates", "map"];
     let q: Prop | undefined = this.props[this.pick(x, y)];
@@ -291,14 +309,21 @@ export class PixelRoom {
 
   frame(dt: number, field?: LightField) {
     if (!this.img) return;
-    this.t += dt;
+    this.clock += dt;
+    // A sleeper's breath, a plant, a cat: what the painting animates moves eight times a second.
+    let moved = this.stale || (this.animated && this.clock - this.paintedAt >= 1 / 8) || Math.abs(this.p.hour - this.paintedHour) > 1 / 60;
     for (const q of this.props) {
       const cur = this.prog.get(q.id) ?? 0, to = q.on ? 1 : 0;
+      if (cur !== to) moved = true;
       this.prog.set(q.id, cur + Math.sign(to - cur) * Math.min(Math.abs(to - cur), dt * 3.2));
-      if (q.on && (q.kind === "spinwheel" || q.kind === "throw")) this.turn.set(q.id, (this.turn.get(q.id) ?? 0) + dt * 5);
+      if (q.on && (q.kind === "spinwheel" || q.kind === "throw")) {
+        this.turn.set(q.id, (this.turn.get(q.id) ?? 0) + dt * 5);
+        moved = true;
+      }
     }
     for (const d of this.debris) {
       if (d.rest) continue;
+      moved = true;
       d.vy += 320 * dt;
       d.x += d.vx * dt;
       d.y += d.vy * dt;
@@ -308,7 +333,17 @@ export class PixelRoom {
         else d.rest = true;
       }
     }
-    this.paint();
+    // Flames, motes and light are drawn over the painting each frame. The painting
+    // is kept until something in it changes, and the flames' glow marks wiped back.
+    if (moved) {
+      this.clocked = false;
+      this.paint();
+      this.animated = this.clocked;
+      this.stale = false;
+      this.paintedAt = this.clock;
+      this.paintedHour = this.p.hour;
+      this.glowBase.set(this.glow);
+    } else this.glow.set(this.glowBase);
     if (!field && this.lighting === "layer") {
       this.albedo();
       this.outline();
@@ -462,6 +497,7 @@ export class PixelRoom {
   }
   /** A tallow candle in a pricket dish, lit. */
   private candle(x: number, base: number, seed: number) {
+    if (this.props[this.cur]?.snuffed) return;
     const { P } = this;
     this.r(x - 2, base, 5, 1, P.brass[3]);
     this.s(x - 2, base, P.brass[5]);
@@ -2136,7 +2172,7 @@ export class PixelRoom {
     this.tileDamage();
     for (const q of this.props) if (q.kind === "rug") (this.inRoom(q.room), this.rug(q));
     for (const q of this.props)
-      if (q.kind === "clutter") {
+      if (q.kind === "clutter" && !q.snuffed && !q.wrecked) {
         this.cur = q.id;
         this.inRoom(q.room);
         this.clutterItem(q, S + q.x * T, oy + q.y * T);
@@ -2663,7 +2699,7 @@ export class PixelRoom {
               this.r(x0 + 3, top + h - 2, 4, 3, (i, j) => (j === 0 ? 0xd4784a : i === 3 ? 0x7c3620 : 0xb45634));
               this.r(x0 + 2, top + h - 5, 6, 3, (i, j) => ((i + j) & 1 ? P.leaf[3] : P.leaf[2]));
               this.s(x0 + 5, top + h - 5, P.acc[4]);
-            } else {
+            } else if (!q.snuffed) {
               this.r(x0 + 4, top + h - 3, 2, 4, 0xf2ead0);
               this.flames.push({ x: x0 + 4, y: top + h - 4 });
               this.lights.push({ x: x0 + 5, y: top + h - 3, c: 0xffc464, rad: 28, k: 0.42, phase: q.seed % 40 });
@@ -3392,7 +3428,7 @@ export class PixelRoom {
           this.r(X + 18, y + 8, 2, 1, P.iron[1]);
           this.r(X + 24, y + 9, 3, 2, P.acc[2]);
           this.r(X + 2, y + 1, 4, 2, P.brass[3]);
-          if (q.on) {
+          if (q.on && !q.snuffed) {
             this.flames.push({x:X + 3, y:y - 1});
             this.lights.push({x:X + 3, y:y - 1, c:0xffc070, rad:24, k:.8, phase:q.seed % 50});
           }
@@ -3404,7 +3440,7 @@ export class PixelRoom {
         this.r(X + 7, top - h - 2, 1, 5, P.linen[5]);
         this.r(X + PW - 7, top - h - 3, 2, 6, P.linen[5]);
         this.r(X + PW - 8, top - h + 2, 4, 1, P.brass[3]);
-        if (q.on) {
+        if (q.on && !q.snuffed) {
           this.flames.push({ x: X + PW - 7, y: top - h - 5 });
           this.lights.push({ x: X + PW - 6, y: top - h - 5, c: 0xffc070, rad: 28, k: 0.9, phase: q.seed % 50 });
         }
@@ -3562,7 +3598,7 @@ export class PixelRoom {
             this.smoke.push({ x: cx - 7, y: midY - 10 });
             if (!p.styles.lamp) {
               set("candlestick", cx + 2);
-              if (p.hour >= 17 || p.hour < 7) {
+              if (!q.snuffed && (p.hour >= 17 || p.hour < 7)) {
                 this.flames.push({ x: cx + 5, y: midY - 14 });
                 this.lights.push({ x: cx + 5, y: midY - 14, c: 0xffc070, rad: 40, k: 0.95, phase: q.seed % 50 });
               }
@@ -3573,7 +3609,7 @@ export class PixelRoom {
           } else {
             set("jug", x0 + tw - 14);
             set("candlestick", cx);
-            if (p.hour >= 17 || p.hour < 7) {
+            if (!q.snuffed && (p.hour >= 17 || p.hour < 7)) {
               this.flames.push({ x: cx + 3, y: midY - 14 });
               this.lights.push({ x: cx + 3, y: midY - 14, c: 0xffc070, rad: 38, k: 0.9, phase: q.seed % 50 });
             }
@@ -3612,7 +3648,7 @@ export class PixelRoom {
         if (fin > 0) set("bowl", X + PW - 23);
         set("jug", X + PW - 12);
         set("candlestick", cx);
-        if (p.hour >= 17 || p.hour < 7) {
+        if (!q.snuffed && (p.hour >= 17 || p.hour < 7)) {
           this.flames.push({ x: cx + 3, y: foot - 14 });
           this.lights.push({ x: cx + 3, y: foot - 14, c: 0xffc070, rad: 34, k: 0.9, phase: q.seed % 50 });
         }
@@ -3672,7 +3708,7 @@ export class PixelRoom {
         this.disc(x0 + 6, top + 7, 1, P.brass);
         this.vase(x0 + 2, top + 17, 3, () => 1.2, P.clay);
         for (let i = 0; i < 3; i++) this.s(x0 + 9 + (i % 2), top + 15 - i, [P.acc[4], 0xf2d24a, P.acc3[4]][i]);
-        if (q.on) {
+        if (q.on && !q.snuffed) {
           this.r(x0 + 9, top + 13, 1, 4, P.linen[5]);
           this.flames.push({ x: x0 + 9, y: top + 11 });
           this.lights.push({ x: x0 + 9, y: top + 11, c: 0xffc070, rad: 30, k: 0.8, phase: q.seed % 40 });
