@@ -5,6 +5,7 @@ import { tvShowAt } from "../content/interiors/television";
 import { instrumentForProp, type InstrumentId } from "../audio/instruments";
 import type { Prop } from "../render/interiors/room";
 import { ROOM_ORIGIN, roomAt, type InteriorLayout, type Spot, type SpotRole } from "../world/interior";
+import { INCENSE } from "../content/props/senses";
 import { random } from "./random";
 import type { Actor, Inventory, Place, Point, Position, WorldObject } from "./types";
 
@@ -118,6 +119,8 @@ export function initialRoomPropState(
   const hour = ((clock / 3600) % 24 + 24) % 24;
   const dark = hour < 6 || hour >= 18 || room.params.windows === 0;
   const roll = random(seed, "room-init", key, q?.id ?? 0);
+  // A temple's incense burns from morning to night, whatever the light.
+  if (key === "room-brazier" && q && INCENSE.includes(room.plan.rooms[q.room ?? 0]?.styles.brazier ?? "")) return { open: hour >= 6 && hour < 21 };
   if (LIGHT_PROPS.has(key)) return { open: dark };
   if (key === "room-cooker") return { open: (hour >= 6 && hour < 8) || (hour >= 17 && hour < 19) };
   if (FIRE_PROPS.has(key)) return { open: hour < 10 || hour >= 16 };

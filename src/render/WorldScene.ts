@@ -2556,7 +2556,7 @@ export class WorldScene extends Phaser.Scene {
         return footstep(
           floor === "earth" ? "soil"
           : floor === "sand" ? "sand"
-          : floor === "flag" || floor === "tile" || floor === "terrazzo" ? "stone"
+          : ["flag", "tile", "terrazzo", "brick", "lime", "signinum"].includes(floor) ? "stone"
           : floor === "plank" || floor === "parquet" ? "timber"
           : "fiber",
           running,

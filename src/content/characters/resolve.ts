@@ -21,14 +21,10 @@ import { nameKits, richerNameKits } from "./name-kits";
 import { nameTraditions } from "./profiles/traditions.generated";
 import { nameRegions } from "./profiles/name-regions.generated";
 import { parentNameForms } from "./profiles/anchor-names";
-import { homemaker, livelihoods } from "./livelihoods";
+import { livelihoods, tieredLivelihoods } from "./livelihoods";
 import { requirementMet } from "./requirements";
 import { citySignatures } from "./signatures";
-import { commonLivelihoods } from "./livelihoods.generated";
-import { outlawLivelihoods } from "./outlaws";
-import { cityLivelihoods, deskShare, isDeskJob } from "./city-work";
-import { futureLivelihoods } from "./future-work";
-import { streetLivelihoods } from "./street-work";
+import { deskShare, isDeskJob } from "./city-work";
 import { workplaceFor, type Workplace } from "./workplace";
 import { religiousProfile } from "../settlements/religious";
 import type { CharacterPhysique } from "../../core/character";
@@ -533,7 +529,7 @@ export function resolveCharacterContext(
     ? eligible.filter((l) => supported(l) && inScope(l, s, localRequirements))
     : eligible;
   const tiered = revised
-    ? [homemaker, ...commonLivelihoods, ...outlawLivelihoods, ...cityLivelihoods, ...futureLivelihoods, ...streetLivelihoods].filter(
+    ? tieredLivelihoods.filter(
         (l) =>
           (!l.tier || tierApplies(l.tier, s, capabilities) || l.fromBeliefs && s.settlement !== "camp" && s.year >= 1900) &&
           supported(l) &&

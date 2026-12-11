@@ -32,7 +32,7 @@ export const mediterranean: InteriorProfile[] = [
     furnish: ["shrine", "jars", "chest", "lamp", "basket", "plant", "shelf", "rug", "cat"],
     looks: [
       { wall: "plaster", floor: "earth", wear: 0.55, soot: 0.3 },
-      { wall: "panel", floor: "tile", wear: 0.3, soot: 0.12 },
+      { wall: "panel", floor: "signinum", wear: 0.3, soot: 0.12 },
       { wall: "panel", floor: "tile", dado: "stripe", wear: 0.05, soot: 0, furnish: ["tapestry"] },
     ],
     colorways: [

@@ -107,18 +107,37 @@ function ofItsTime(profile: InteriorProfile, site: RoomChoice["site"]): Interior
 }
 
 /** The rooms of a household laid out on one grid, entered from below: round
- * a court where the house opens on one, else in rows. */
+ * a court where the house opens on one, else in rows. Planned once at the
+ * rooms' own sizes, then again scaled to the building outside. */
 export function planBuilding(given: InteriorProfile, c: RoomChoice): Building {
   if (given.institutionPlan === "overlook") return buildOverlookBuilding(given, c);
   const profile = ofItsTime(given, c.site);
+  const first = laidOut(profile, c, 1);
+  if (!c.outside) return first;
+  // Roomier than the small sprite outside, but growing and shrinking with it: a front 6 tiles wide
+  // holds about 100 tiles of floor on each storey, 12 wide about 290. Sprites draw depth too
+  // unevenly to count it.
+  const floors = 1 + Math.max(0, ...first.plan.rooms.map((r) => r.storey ?? 0));
+  const floor = first.rooms.reduce((a, r) => a + r.w * r.d, 0);
+  // A public room or shop never shrinks below what its trade needs.
+  const s = Math.min(1.6, Math.max(profile.uses ? 1 : 0.85, Math.sqrt((0.6 * (4 + 1.5 * c.outside.w) ** 2 * floors) / floor)));
+  return Math.abs(s - 1) < 0.1 ? first : laidOut(profile, c, s);
+}
+
+function laidOut(profile: InteriorProfile, c: RoomChoice, s: number): Building {
   const backroom = pickBackroom(profile, c.site, c.seed, c.status, c.secretRoom, c.ownerRole);
   const found = pickHouseholdQuirk(profile, c.site?.year ?? 1700, c.seed, c.status, c.ownerRole);
   const quirk = found && profile.styles?.lamp ? { ...found, clutter: found.clutter.filter((k) => k !== "candles") } : found;
-  const chosen = roomsFor(profile, c.status, c.storeys);
-  if (chosen.length < 2) return single(profile, c, chosen[0]?.i, quirk, backroom);
-  // A public room is sized for its trade, not its keeper's means; a house's rooms grow a little with the house outside.
-  const k = profile.uses ? 1 : [1.05, 1.15, 1.25][c.status] * (c.plot ? Math.min(1.15, Math.max(1, Math.sqrt(c.plot / 40))) : 1);
-  // A shop, like a public room, is the size its trade needs.
+  const chosen: { t: RoomTemplate; i: number; role: RoomRole }[] = roomsFor(profile, c.status, c.storeys);
+  // A building with a court outside is entered through it, whether or not its household's rooms name one.
+  if (c.outside?.court && ![profile.shapes, ...(profile.rooms ?? []).map((t) => t.shapes)].some((sh) => sh?.[0] === "courtyard")) {
+    if (!chosen.length) chosen.push({ t: { id: profile.id, label: profile.label, role: profile.observance ? "sanctum" : "hall", size: profile.size, shapes: profile.shapes, program: profile.program }, i: -1, role: profile.observance ? "sanctum" : "hall" });
+    else if (chosen[0].role === "entry") chosen[0].role = "hall";
+    chosen.unshift({ t: COURT, i: -1, role: "entry" });
+  }
+  if (chosen.length < 2) return single(profile, { ...c, w: Math.max(6, Math.round(c.w * s)), d: Math.max(5, Math.round(c.d * s)) }, chosen[0]?.i, quirk, backroom);
+  // A public room or a shop is sized for its trade, not its keeper's means.
+  const k = s * (profile.uses ? 1 : [1.05, 1.15, 1.25][c.status]);
   const boxes: Box[] = chosen.map(({ t, i, role }) => {
     // Subtle seeded width/depth drift on residential rooms so neighbouring homes feel individually proportioned.
     const drift = !profile.uses && !t.program && t.shapes?.[0] !== "courtyard";
@@ -126,11 +145,12 @@ export function planBuilding(given: InteriorProfile, c: RoomChoice): Building {
     const dd = drift ? (t.size[1] >= 7 ? ((c.seed >>> (i * 3 + 2)) % 3) - 1 : (c.seed >>> (i * 3 + 2)) % 2) : 0;
     return {
       i,
+      ...(i < 0 ? { t } : {}),
       role,
       label: t.label,
       shape: t.shapes?.[0] ?? "rect",
-      w: Math.max(6, Math.round(t.size[0] * (t.program ? 1 : k)) + dw),
-      d: Math.max(5, Math.round(t.size[1] * (t.program ? 1 : k)) + dd),
+      w: Math.max(6, Math.round(t.size[0] * (t.program ? s : k)) + dw),
+      d: Math.max(5, Math.round(t.size[1] * (t.program ? s : k)) + dd),
       x: 0,
       y: 0,
     };
@@ -166,8 +186,8 @@ export function planBuilding(given: InteriorProfile, c: RoomChoice): Building {
     for (let n = up.length; n < want; n++) up.push({ ...up[n % up.length], label: up[0].label.replace(/ ?\d+$/, "") + " " + (n + 1) });
     up.length = want;
     for (const [n, b] of up.entries()) {
-      b.w = Math.min(Math.max(b.w, 8), 9);
-      b.d = Math.min(Math.max(b.d, 7), 7);
+      b.w = Math.min(Math.max(b.w, 8), Math.round(9 * Math.max(1, s)));
+      b.d = Math.min(Math.max(b.d, 7), Math.round(7 * Math.max(1, s)));
       // The household's own bed, then a room for the children / second adult, then the garret under the roof.
       if (!profile.uses) {
         const spec = n > 0 ? extraBeds[n - 1] : undefined;
@@ -198,8 +218,10 @@ export function planBuilding(given: InteriorProfile, c: RoomChoice): Building {
     }
   }
   const ground = boxes.filter((b) => !up.includes(b));
+  // A front of seven tiles or less has no width for two rooms abreast: they go one behind another.
+  const narrow = !!c.outside && c.outside.w <= 7 && !profile.institutionPlan && !court && !axial;
   // A passage is for a house of some size and means: four rooms or more in its profile, and not the poorest.
-  const hallway = !profile.institutionPlan && !court && !axial && ground.length >= 3 && (profile.rooms?.length ?? 0) >= 4 && c.status > 0 && profile.seating === "chair" && !ground.some((b) => profile.rooms?.[b.i].program) && c.seed % 3 !== 0;
+  const hallway = !narrow && !profile.institutionPlan && !court && !axial && ground.length >= 3 && (profile.rooms?.length ?? 0) >= 4 && c.status > 0 && profile.seating === "chair" && !ground.some((b) => (b.t ?? profile.rooms?.[b.i])?.program) && c.seed % 3 !== 0;
   const laid: { doorways: Link[]; entry: Box; more?: Box[] } = axial ? (() => {
     const [front, rear] = boxes;
     front.x = Math.max(0, (rear.w-front.w) >> 1);
@@ -208,12 +230,12 @@ export function planBuilding(given: InteriorProfile, c: RoomChoice): Building {
     return {entry:front,doorways:[through(front,rear)]};
   })() : ground.length === 1 ? { entry: ground[0], doorways: [] }
     : profile.institutionPlan === "corridor" ? corridorPlan(ground, c.seed) : profile.institutionPlan ? institutionRanges(ground, c.seed, profile.institutionPlan === "court")
-    : court ? aroundCourt(ground, court, !!profile.observance) : hallway ? alongPassage(ground, c.seed) : inRows(ground, up.length > 0, c.seed);
+    : court ? aroundCourt(ground, court, !!profile.observance) : hallway ? alongPassage(ground, c.seed) : narrow ? deep(ground) : inRows(ground, up.length > 0, c.seed);
   const { doorways, entry } = laid;
   boxes.length = 0;
   boxes.push(...ground, ...(laid.more ?? []));
   if (up.length) {
-    const above = upstairs(boxes, up, levels, c.seed);
+    const above = upstairs(boxes, up, levels, c.seed, narrow);
     doorways.push(...above.doorways);
     boxes.push(...above.boxes);
   }
@@ -263,6 +285,12 @@ export function planBuilding(given: InteriorProfile, c: RoomChoice): Building {
   for (const b of boxes) (b.x -= left), (b.y -= high);
   for (const dw of doorways) for (const cell of dw.cells) (cell[0] -= left), (cell[1] -= high);
   const w = Math.max(...boxes.map((b) => b.x + b.w)), d = Math.max(...boxes.map((b) => b.y + b.d));
+  // Turned round where that puts the street door on the side it has outside.
+  const door = c.outside && (c.outside.door + 0.5) / c.outside.w, mid = (entry.x + entry.w / 2) / w;
+  if (door !== undefined && Math.abs(1 - mid - door) + 0.15 < Math.abs(mid - door)) {
+    for (const b of boxes) b.x = w - b.x - b.w;
+    for (const dw of doorways) for (const cell of dw.cells) cell[0] = w - 1 - cell[0];
+  }
   const entrance = entry.x + Math.floor(entry.w / 2);
   // The household's trade is worked in one room, not at a bench in each: its workroom, else the front room.
   const works = boxes.find((b) => b.role === "work") ?? boxes.find((b) => b.role === "entry" && !b.t) ?? boxes[0];
@@ -367,6 +395,7 @@ export function planBuilding(given: InteriorProfile, c: RoomChoice): Building {
 /** `t` is the template of a room the plan adds itself: a passage, a landing. */
 type Box = { i: number; t?: RoomTemplate; role: RoomRole; label: string; shape: Shape; w: number; d: number; x: number; y: number; storey?: number; kind?: "shared" | "kids" | "guest" | "garret"; beds?: number; secret?: SecretBackroom };
 type Link = { a: Box; b: Box; cells: [number, number][]; stairs?: number; side?: boolean; secret?: boolean };
+const COURT: RoomTemplate = { id: "court", label: "Court", role: "entry", size: [12, 9], shapes: ["courtyard"], sleep: "none", fire: "none", windows: 0, furnish: ["plant", "plant", "jars"], clutter: [] };
 const PASSAGE: RoomTemplate = { id: "passage", label: "Passage", role: "hall", size: [4, 6], sleep: "none", fire: "none", windows: 0, program: "corridor", furnish: ["pegs", "frame"], clutter: [] };
 const LANDING: RoomTemplate = { id: "landing", label: "Landing", role: "hall", size: [6, 3], sleep: "none", fire: "none", windows: 1, program: "corridor", furnish: ["frame", "chest"], clutter: [] };
 
@@ -401,7 +430,7 @@ function alongPassage(rooms: Box[], seed: number) {
  * with a chamber to either side; a floor of more is a gallery with its
  * chambers in a row behind it, parted in the middle where the next flight
  * goes up between them. */
-function upstairs(ground: Box[], up: Box[], levels: number[], seed: number) {
+function upstairs(ground: Box[], up: Box[], levels: number[], seed: number, narrow = false) {
   const top = Math.min(...ground.map((b) => b.y));
   const tops = ground.filter((b) => b.y === top && b.shape === "rect");
   let below = ground.find((b) => b.t === PASSAGE) ?? tops.find((b) => b.role === "hall" || b.role === "entry") ?? tops[seed % tops.length] ?? ground[0];
@@ -414,7 +443,17 @@ function upstairs(ground: Box[], up: Box[], levels: number[], seed: number) {
     taken += count;
     const landing: Box = { i: -1, t: LANDING, role: "hall", label: LANDING.label, shape: "rect", w: 6, d: 5, x: px - 2, y: foot - 5, storey: f };
     let next = landing.x + 2;
-    if (rooms.length <= 2) {
+    if (narrow) {
+      // Each chamber behind the last, the next flight going up from the back one.
+      let under = landing;
+      for (const b of rooms) {
+        b.x = landing.x + ((landing.w - b.w) >> 1);
+        b.y = under.y - BEHIND - b.d;
+        doorways.push(through(under, b));
+        under = b;
+      }
+      next = under.x + 2;
+    } else if (rooms.length <= 2) {
       rooms.forEach((b, east) => {
         b.x = east ? landing.x + landing.w + BESIDE : landing.x - BESIDE - b.w;
         b.y = foot - b.d;
@@ -445,7 +484,7 @@ function upstairs(ground: Box[], up: Box[], levels: number[], seed: number) {
     for (let y = foot; y < below.y; y++) cells.push([px, y], [px + 1, y]);
     doorways.push({ a: below, b: landing, cells, stairs: RISE });
     boxes.push(landing, ...rooms);
-    below = landing;
+    below = narrow && rooms.length ? rooms[rooms.length - 1] : landing;
     px = next;
     roof = head;
   }
@@ -653,6 +692,22 @@ function inRows(boxes: Box[], flat = false, seed = 0) {
   return { doorways, entry };
 }
 
+/** A narrow house: the room off the street, then each of the others behind the last. */
+function deep(boxes: Box[]) {
+  const rank: Partial<Record<RoomRole, number>> = { entry: 0, hall: 1, work: 2, kitchen: 3, store: 5, sleep: 6 };
+  const order = [...boxes].sort((a, b) => (rank[a.role] ?? 4) - (rank[b.role] ?? 4));
+  const wide = Math.max(...order.map((b) => b.w));
+  const doorways: Link[] = [];
+  let foot = 0;
+  for (const [n, b] of order.entries()) {
+    b.x = (wide - b.w) >> 1;
+    b.y = foot - b.d;
+    foot = b.y - BEHIND;
+    if (n) doorways.push(through(order[n - 1], b));
+  }
+  return { entry: order[0], doorways };
+}
+
 /** A house turned inward on its court, as a domus on its atrium, a haveli on
  * its chowk, a dar on its wast: the court entered straight from the street,
  * a sleeping room to either side, and the rest across the back behind the
@@ -663,6 +718,8 @@ function aroundCourt(boxes: Box[], court: Box, sacred: boolean) {
   const east = others.find((b) => b !== west && (b.role === "sleep" || b.role === "kitchen" || b.role === "store" || sacred && b.role === "work"));
   const north = others.filter((b) => b !== west && b !== east);
   for (const side of [west, east]) if (side) side.d = Math.min(side.d, court.d);
+  // A temple's antechamber and sanctum go one behind the other, on the court's axis.
+  const shrine = sacred && north.length === 2 && north[1].role === "sanctum" ? north.pop() : undefined;
   const top = north.length ? Math.max(...north.map((b) => b.d)) + BEHIND : 0;
   court.x = west ? west.w + BESIDE : 0;
   court.y = top;
@@ -688,6 +745,12 @@ function aroundCourt(boxes: Box[], court: Box, sacred: boolean) {
   }
   if (north.length && linkedNorth === 0) doorways.push(through(below(north[0], front), north[0]));
   for (let n = 1; n < north.length; n++) doorways.push(beside(north[n - 1], north[n]));
+  if (shrine) {
+    const ante = north[0];
+    shrine.x = ante.x + ((ante.w - shrine.w) >> 1);
+    shrine.y = ante.y - BEHIND - shrine.d;
+    doorways.push(through(ante, shrine));
+  }
   return { doorways, entry: court };
 }
 
@@ -701,7 +764,8 @@ function single(profile: InteriorProfile, c: RoomChoice, room?: number, quirk?: 
   if (!profile.uses && !profile.program && params.sleep !== "none" && (c.residents ?? 0) > 2) {
     params.beds = Math.min(5, Math.max(2, (c.residents ?? 2) - (c.couples ?? 0)));
   }
-  if (params.door !== "none" && params.door !== "lift") params.entrance = Math.floor(params.w / 2);
+  const o = c.outside;
+  if (params.door !== "none" && params.door !== "lift") params.entrance = o ? Math.min(params.w - 3, Math.max(2, Math.floor(((o.door + 0.5) / o.w) * params.w))) : Math.floor(params.w / 2);
   if (!backroom) {
     const props = planRoom(params).filter((q) => params.entrance === undefined || q.kind !== "door");
     props.forEach((q, i) => ((q.id = i), (q.room = 0)));

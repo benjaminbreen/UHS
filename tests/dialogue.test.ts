@@ -605,9 +605,10 @@ describe("provoked householders", () => {
       const s = e.state, p = s.player;
       e.conversing = undefined;
       const ally = { ...structuredClone(actor), id: "ally", name: "Ally", trust: 5, terror: undefined, offRoutine: false, householdId: p.householdId };
-      ally.pos = { ...p.pos, y: p.pos.y + 1 };
+      const free = [[-1, 0], [0, 1], [1, 0], [0, -1]].map(([dx, dy]) => ({ ...p.pos, x: p.pos.x + dx, y: p.pos.y + dy })).filter((q) => !e.blocked(q.x, q.y, q.space));
+      ally.pos = free[1];
       s.actors.push(ally);
-      actor.pos = { ...p.pos, x: p.pos.x - 1 };
+      actor.pos = free[0];
       actor.terror = { until: s.clock + 600, place: actor.pos.space, fight: true, strikeAfter: s.clock + 600, cause: "anger" };
       e.combatUntil = s.clock + 600;
       e.advance(6);

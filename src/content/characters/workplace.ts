@@ -99,6 +99,7 @@ export type Institution =
   | "mine"
   | "hospital"
   | "worship"
+  | "foundation"
   | "field"
   | "pasture"
   | "shore";
@@ -115,7 +116,7 @@ export function institutionFor(
   if (l.id === "stationmaster") return "railway";
   if (l.id === "printer") return "printing";
   if (l.id === "miller") return "mill";
-  if (l.id === "sexton") return "worship";
+  if (l.id === "sexton" || l.id === "fossor") return "foundation";
   if (l.activity === "Working underground" && !l.requires?.includes("oil")) return "mine";
   if (l.requires?.includes("factories")) return "factory";
   if (l.id === "tax-collector" || isDeskJob(l.id)) return "administration";

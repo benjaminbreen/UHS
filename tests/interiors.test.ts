@@ -112,6 +112,18 @@ describe("interior profiles", () => {
     if (tradition === "Anglican") expect(residents.some(b => b.label === "No religious affiliation")).toBe(true);
   });
 
+  it.runIf(!!process.env.FULL)("keeps a sexton as the church's lay staff and starts the day inside", () => {
+    const seed = "a", start = resolveSetting("A sexton in York, 1400",seed);
+    if ("error" in start) throw Error(start.error);
+    const e = createSettingSession(start.setting,seed), p = e.state.player;
+    expect(p.role).toBe("Sexton");
+    const job = e.world.activitySites!("player")!.employment!;
+    expect(job.kind).toBe("foundation");
+    expect(p.pos.space).toBe(job.id);
+    const layout = e.interiorOf(job.id)!;
+    if (layout.rooms.some(r => r.role !== "sanctum")) expect(roomAt(layout,p.pos.x,p.pos.y)?.role).not.toBe("sanctum");
+  });
+
   it.runIf(!!process.env.FULL)("starts a granthi on duty inside and lets the player listen and serve in the proper rooms", () => {
     const seed = "service-2", start = resolveSetting("A granthi in Amritsar, 1750",seed);
     if ("error" in start) throw Error(start.error);
@@ -434,6 +446,28 @@ describe("interior profiles", () => {
     expect(east(116.4, 39.9, 1600)).toBe("chinese-temple");
     expect(east(126.98, 37.57, 1600)).toBe("korean-temple");
     expect(east(135.77, 35.01, 1700)).toBe("japanese-temple");
+  });
+
+  it("builds a temple for its period, its tradition and its city's god", () => {
+    const temple = (lon: number, lat: number, year: number, use = "religious.mesopotamian-temple") => {
+      const pr = interiorProfileFor({ lon, lat, year, use });
+      const b = planBuilding(pr, { seed: 3, status: 1, colorway: 0, w: 11, d: 8, hour: 11 });
+      return { pr, kinds: b.props.map((q) => q.kind), rooms: b.rooms.map((r) => r.label) };
+    };
+    const ur = temple(46.1, 30.96, -2600);
+    expect(ur.pr.label).toBe("Temple of Nanna");
+    expect(ur.rooms).toEqual(["Temple court", "Cella of Nanna"]);
+    expect(ur.kinds.filter((k) => k === "votive").length).toBeGreaterThan(2);
+    const babylon = temple(44.42, 32.54, -580);
+    expect(babylon.pr.label).toBe("Temple of Marduk");
+    expect(babylon.rooms).toEqual(expect.arrayContaining(["Temple court", "Antecella", "Cella of Marduk", "Temple storeroom"]));
+    expect(babylon.kinds).toEqual(expect.arrayContaining(["standard", "offering", "guardian", "well"]));
+    expect(temple(34.61, 40.02, -1300, "religious.hittite-temple").pr.rooms!.map((r) => r.id)).toEqual(["court", "hall", "store"]);
+    const athens = temple(23.73, 37.97, -430, "religious.greek-temple");
+    expect(athens.pr.label).toBe("Temple of Athena");
+    expect(athens.kinds).toEqual(expect.arrayContaining(["offering", "brazier", "votive"]));
+    expect(temple(32.65, 25.72, -1300, "religious.pharaonic-temple").pr.label).toBe("Temple of Amun");
+    expect(interiorProfileFor({ lon: 28.9, lat: 41, year: 800, use: "religious.byzantine-church" })!.styles!.altar).toBe("screen-templon");
   });
 
   it("builds each faith's own sanctuary where it was the town's", () => {

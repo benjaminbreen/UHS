@@ -16,6 +16,7 @@ import type { WorldSetting } from "../src/content/geography/types";
 import { eras } from "../src/content/history/dates";
 import { describe, it, expect } from "vitest";
 import { about } from "../src/content/props/about";
+import { senseLine } from "../src/content/props/senses";
 import {
   createSession,
   createSettingSession,
@@ -1149,4 +1150,15 @@ it("supports indoor fires with cooking, shuttered windows, spinning craft wheels
   expect(interaction(e, icebox, "look").status).toBe("completed");
   expect(e.signals.some((s) => s.kind === "say" && s.who === witness.id && /icebox/i.test(s.text))).toBe(true);
   expect(witness.trust).toBe(trustBefore - 1);
+});
+
+it("gives what a room smells or sounds like, by the piece, its state and the place", () => {
+  const at = { year: -580, hour: 10 };
+  expect(senseLine({ ...at, prop: "room-brazier", lit: true, style: "stand", profile: "mesopotamian-temple" })).toMatch(/cedar and juniper/);
+  expect(senseLine({ ...at, prop: "room-brazier", lit: true, style: "stand", tradition: "Hindu" })).toMatch(/Sandalwood and camphor/);
+  expect(senseLine({ ...at, prop: "room-brazier", lit: false, style: "stand" })).toBeUndefined();
+  expect(senseLine({ ...at, prop: "room-hearth", lit: true, hour: 12 })).toMatch(/cooking/);
+  expect(senseLine({ ...at, prop: "room-stock", lit: false, style: "fish" })).toMatch(/fish/);
+  expect(senseLine({ ...at, prop: "room-stool", lit: false })).toBeUndefined();
+  for (const prop of ["room-brazier", "room-offering", "room-well", "room-stock", "room-clock"]) expect(propDefs[prop], prop).toBeDefined();
 });
