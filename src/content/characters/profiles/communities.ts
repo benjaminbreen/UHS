@@ -349,6 +349,23 @@ const profileEvidence = (note: string, sources: string[]) => ({
 
 const fallbackEvidence = (note: string) => ({ sources: [], note });
 
+/** Immigrant groups, named from `us-immigrant-names.ts`; the box takes in Hawaii. */
+function usImmigrants(groups: readonly (readonly [string, string, string])[]): CommunityProfile[] {
+  return groups.map(([key, label, palette]) => ({
+    id: `community.us-${key}`,
+    label: `${label} community, 1750–2026`,
+    scope: { years: [1750, 10001], bounds: [-161, 18, -66, 52], communities: [`us-${key}`] },
+    priority: 93,
+    appearance: `appearance.${palette}-broad`,
+    livelihoods: ["farmer", "herder", "craftsperson", "trader", "fisher", "gatherer", "traveler"],
+    allowedItems: [
+      "water", "fruit", "berries", "wood", "fish", "tool", "obsidian",
+      "grain", "bread", "flax", "wool", "fodder", "coin",
+    ],
+    ...profileEvidence(`${label} families who settled in the United States and Hawaii.`, ["https://doi.org/10.1017/CHOL9780521382892"]),
+  }));
+}
+
 export const communityProfiles: CommunityProfile[] = [
   {
     id: "community.haitian-rural",
@@ -1004,7 +1021,7 @@ export const communityProfiles: CommunityProfile[] = [
     label: "Latino community in the United States, 1848–2026",
     scope: {
       years: [1848, 10001],
-      bounds: [-125, 25, -93, 42],
+      bounds: [-161, 18, -66, 52],
       communities: ["us-latino"],
     },
     priority: 93,
@@ -1022,7 +1039,7 @@ export const communityProfiles: CommunityProfile[] = [
     label: "Chinese-American community, 1850–2026",
     scope: {
       years: [1850, 10001],
-      bounds: [-125, 32, -114, 49],
+      bounds: [-161, 18, -66, 52],
       communities: ["us-chinese"],
     },
     priority: 93,
@@ -1035,6 +1052,39 @@ export const communityProfiles: CommunityProfile[] = [
     ],
     ...profileEvidence("Chinese settlement on the Pacific coast from the gold rush, concentrated in the cities and the railway towns.", ["https://doi.org/10.1017/CHOL9780521382892"]),
   },
+  ...usImmigrants([
+    ["irish", "Irish-American", "europe"],
+    ["italian", "Italian-American", "europe"],
+    ["polish", "Polish-American", "europe"],
+    ["jewish", "American Ashkenazi Jewish", "europe"],
+    ["armenian", "Armenian-American", "west-asia"],
+    ["portuguese", "Portuguese-American", "europe"],
+    ["japanese", "Japanese-American", "east-asia"],
+    ["acadian", "Cajun", "europe"],
+    ["czech", "Czech-American", "europe"],
+    ["filipino", "Filipino-American", "southeast-asia"],
+    ["french-canadian", "Franco-American", "europe"],
+    ["greek", "Greek-American", "europe"],
+    ["korean", "Korean-American", "east-asia"],
+    ["levantine", "Lebanese and Syrian American", "west-asia"],
+    ["lithuanian", "Lithuanian-American", "europe"],
+    ["okinawan", "Okinawan-American", "east-asia"],
+    ["russian", "Russian-American", "europe"],
+    ["rusyn", "Rusyn-American", "europe"],
+    ["sikh", "Punjabi American", "south-asia"],
+    ["finnish", "Finnish-American", "europe"],
+    ["hungarian", "Hungarian-American", "europe"],
+    ["slovak", "Slovak-American", "europe"],
+    ["croatian", "Croatian and Slovene American", "europe"],
+    ["danish", "Danish-American", "europe"],
+    ["basque", "Basque-American", "europe"],
+    ["assyrian", "Assyrian-American", "west-asia"],
+    ["west-indian", "West Indian American", "africa"],
+    ["haitian", "Haitian-American", "africa"],
+    ["vietnamese", "Vietnamese-American", "southeast-asia"],
+    ["hmong", "Hmong-American", "southeast-asia"],
+    ["asian-indian", "Indian-American", "south-asia"],
+  ]),
   {
     id: "community.ottoman-muslim",
     label: "Ottoman Muslim community, 1450–1923",

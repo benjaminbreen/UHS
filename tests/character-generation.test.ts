@@ -77,6 +77,18 @@ describe("contextual character generation", () => {
     }
   });
 
+  it("names immigrant families in the US and gives the player the typed surname", () => {
+    const fresno = settingSchema.parse({ ...settingFor(place("london"), 1925), lon: -119.7, lat: 36.7,
+      characterCommunity: "us-armenian", familyName: "Kazarian" });
+    for (const community of ["irish", "italian", "polish", "jewish", "armenian", "portuguese", "japanese"])
+      expect(resolveCharacterContext(fresno, `us-${community}`).names?.id).toBe(`names-us-${community}`);
+    const player = generateCharacter(fresno, "family", "player", 34);
+    const kit = resolveCharacterContext(fresno, "us-armenian").names!;
+    expect(player.origin.nameFamilies).toEqual(["Kazarian"]);
+    expect([...kit.masculine, ...kit.feminine]).toContain(player.origin.namePersonal);
+    expect(generateCharacter(fresno, "family", "neighbour", 34).name).not.toBe(player.name);
+  });
+
   it("weights anatomy by background while retaining overlapping individual features", () => {
     const european = settingFor(place("london"), 2026);
     const eastAsian = settingFor(place("beijing"), 2026);

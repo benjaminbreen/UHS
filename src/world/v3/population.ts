@@ -252,8 +252,14 @@ export function populateHouseholds(
           : lineage?.nameFamilies;
         const twoParents = revised && year < 2000 && holderSex === "female"
           ? [partner?.origin, parent] : [parent, partner?.origin];
-        const inherited =
-          lineal && (format === "family-personal" || format === "personal-family")
+        // A typed family surname also reaches the player's spouse and mother. Under
+        // two surnames the others keep the usual rule below.
+        const surname = owner === "player" && (format === "personal-two-families"
+          ? m.fromHead === "parent" && m.sex === "male"
+          : kin || m.fromHead === "parent" || m.fromHead === "partner")
+          ? pack.setting.familyName : undefined;
+        const inherited = surname ? [surname]
+          : lineal && (format === "family-personal" || format === "personal-family")
             ? father
             : kin &&
                 format === "personal-two-families" &&

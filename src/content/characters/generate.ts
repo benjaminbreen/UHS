@@ -142,16 +142,17 @@ export function characterNameParts(
   inheritedTradition?: string,
   naming?: FamilyNaming,
 ): GeneratedName {
+  const given = s.familyName && (id === "player" || inheritedFamilies?.[0] === s.familyName) ? s.familyName : undefined;
   const drawn = context.traditions;
   if (!drawn) {
     let personal = inventedName(seed, id);
     for (let retry = 1; naming?.avoid?.has(personal) && retry < 12; retry++)
       personal = inventedName(seed, `${id}~name-${retry}`);
     return {
-      display: personal,
+      display: given ? `${personal} ${given}` : personal,
       personal,
-      families: [] as string[],
-      format: "invented",
+      families: given ? [given] : [],
+      format: given ? "personal-family" : "invented",
     };
   }
   const total = drawn.options.reduce((n, o) => n + o.weight, 0);
@@ -180,7 +181,15 @@ export function characterNameParts(
   let ending: string | undefined;
   let parentPersonal: string | undefined;
   let note = tradition.note;
-  if (tradition.format === "personal-patronymic" && tradition.patronymic) {
+  if (given) {
+    families.push(given);
+    format = tradition.format === "family-personal" || tradition.format === "personal-two-families"
+      ? tradition.format : "personal-family";
+    if (format === "personal-two-families")
+      families.push(inheritedFamilies?.[1] ?? pick(
+        tradition.secondFamilyNames ?? tradition.familyNames, seed, id, "second-family-name",
+      ));
+  } else if (tradition.format === "personal-patronymic" && tradition.patronymic) {
     const forms = tradition.patronymic.forms;
     parentPersonal = naming?.parentPersonal;
     if (!parentPersonal && s.namingRevision && forms)
