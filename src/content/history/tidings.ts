@@ -79,6 +79,8 @@ export const TIDINGS: readonly Tiding[] = [
   { scope: { years: [1279, 1281], bounds: CHINA }, text: "The last Song emperor has drowned, and the Mongols hold all of China." },
   { scope: { years: [1324, 1327], bounds: SAHEL_WEST }, text: "{Mansa Musa} has gone to Mecca with so much gold that he has spoiled its price in Cairo.", note: "The pilgrimage of Musa I of Mali, 1324–1325." },
   { scope: { years: [1347, 1352], bounds: WEST_EURASIA }, text: "A {sickness} is moving along the roads from the ports, and where it comes it kills half the people.", note: "The Black Death, plague, which reached the Mediterranean in 1347." },
+  { scope: { years: [1337, 1392], bounds: JAPAN }, text: "There are two emperors, one in Kyoto and one in the southern mountains, and the war between their sides never quite stops.", note: "The Northern and Southern Courts (Nanboku-chō), from Go-Daigo's flight to Yoshino in 1336 until their reunion in 1392." },
+  { scope: { years: [1350, 1351], bounds: JAPAN }, text: "The shogun's brother {Tadayoshi} and the shogun's steward Kō no Moronao have fallen out, and both are calling up men.", note: "Ashikaga Tadayoshi; their quarrel, the Kannō disturbance, became open war in 1350." },
   { scope: { years: [1381, 1382], bounds: BRITAIN }, text: "The commons of Kent and Essex have risen and marched on London." },
   { scope: { years: [1453, 1455], bounds: ANATOLIA }, text: "The sultan {Mehmed} has taken Constantinople.", note: "Mehmed II took the city on 29 May 1453." },
   { scope: { years: [1492, 1494], bounds: CARIBBEAN }, text: "Strange ships have come to the islands from the east, full of hungry men." },
@@ -99,6 +101,8 @@ export const TIDINGS: readonly Tiding[] = [
   { scope: { years: [1853, 1855], bounds: JAPAN }, text: "Black ships from America have anchored off Edo and will not leave." },
   { scope: { years: [1853, 1865], bounds: CHINA }, text: "The {Taiping} rebels hold Nanjing.", note: "The Taiping Heavenly Kingdom, led by Hong Xiuquan, 1851–1864." },
   { scope: { years: [1857, 1859], bounds: INDIA }, text: "The sepoys have risen against the Company." },
+  { scope: { years: [1923, 1928], bounds: [2.7, 6.3, 4, 6.8] }, text: "Herbert Macaulay's party has won every Lagos seat on the {Legislative Council}.", note: "The Nigerian National Democratic Party won all three elected Lagos seats in 1923, the first elections under the Clifford constitution." },
+  { scope: { years: [1925, 1928], bounds: [2.7, 6.3, 4, 6.8] }, text: "The government has deposed the {Eleko} and sent him away to Oyo, and Macaulay's people are furious.", note: "Eshugbayi, the Eleko or king of Lagos, was deposed and exiled in 1925 and restored in 1931." },
   // Projection from here: trends, not events, and no names.
   { scope: { years: [2030, 2037] }, text: "People say the new AI can do a week of office work in an afternoon, and nobody is sure what the offices will do.", note: "Projection." },
   { scope: { years: [2035, 2045], bounds: [-10, 36, 30, 60] }, text: "No new petrol cars can be sold here any more.", note: "The EU and UK set 2035 as the end of new petrol and diesel car sales." },

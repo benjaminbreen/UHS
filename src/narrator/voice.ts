@@ -67,7 +67,7 @@ const REGISTERS: Register[] = [
   { say: "Proper: correct and a little stiff, minds rank and manners, dislikes loose talk.", lean: { conscientiousness: 1, extraversion: -1 }, lines: [
     'Asked about a neighbour\'s quarrel: "That\'s their business, and I\'d thank you to leave it there."',
     'Asked how they are: "Well, thank you. And your family?"',
-    'Asked something personal: "We don\'t know each other well enough for that."',
+    'Asked something personal: "That\'s not something I talk about out here."',
   ] },
   { say: "A grumbler: everything is too dear, too late or badly made, and they enjoy saying so.", lean: { agreeableness: -1, neuroticism: 1 }, lines: [
     'Asked about the bread: "Half air. And they want more for it than last year."',

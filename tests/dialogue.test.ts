@@ -26,7 +26,7 @@ const post = (ip: string) =>
   new Request("http://localhost/api/dialogue", {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-forwarded-for": ip },
-    body: JSON.stringify({ user: "NPC: someone." }),
+    body: JSON.stringify({ user: "NPC: someone.", provider: "haiku" }),
   });
 
 describe("dialogue endpoint", () => {
@@ -104,7 +104,7 @@ describe("dialogue endpoint", () => {
     const request = new Request("http://localhost/api/dialogue", {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-forwarded-for": "198.51.100.70" },
-      body: JSON.stringify({ user: "Setting: prehistoric Britain.\nOn their mind: food.", realLanguage: true, explain: { dialogue: "Come eat.", original: "An invented reconstruction." } }),
+      body: JSON.stringify({ user: "Setting: prehistoric Britain.\nOn their mind: food.", provider: "haiku", realLanguage: true, explain: { dialogue: "Come eat.", original: "An invented reconstruction." } }),
     });
     const response = await dialogue(request, { OPENAI_API_KEY: "test", OPENROUTER_API_KEY: "test" }, async (_url, init) => {
       sent = JSON.parse(String((init as RequestInit).body));
@@ -192,7 +192,7 @@ describe("dialogue endpoint", () => {
     const request = new Request("http://localhost/api/dialogue", {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-forwarded-for": "198.51.100.71" },
-      body: JSON.stringify({ user: "Setting: Paris, 1200 CE.", realLanguage: true }),
+      body: JSON.stringify({ user: "Setting: Paris, 1200 CE.", provider: "haiku", realLanguage: true }),
     });
     await dialogue(request, { OPENAI_API_KEY: "test", OPENROUTER_API_KEY: "test" }, async (_url, init) => {
       sent = JSON.parse(String((init as RequestInit).body));

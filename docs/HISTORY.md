@@ -63,7 +63,7 @@ Files in `src/content/history/` built this way:
 
 - `deaths.ts`: causes of death by place and date, for the years.
 - `households.ts`: who marries whom, at what age, and where the couple lives.
-- `tidings.ts`: one-line news of the wider world; after 2026 only trends, no named events or people. `talkOf` hands the same lines (or World Weaver's) to NPC dialogue as common talk.
+- `tidings.ts`: one-line news of the wider world; after 2026 only trends, no named events or people. `talkOf` hands the same lines (or World Weaver's) to NPC dialogue as common talk. Dialogue also gets up to four items of local news from the other households' records this year and last (deaths, births, weddings, fires, robberies, good and bad years) and the goods two or more households are short of, and is told not to invent wars, rulers or disasters.
 - `order.ts`: who keeps order and what penalties they use (engine, plots,
   dialogue).
 - `languages/`: what language people speak, by region and date (narrator).

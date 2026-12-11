@@ -25,6 +25,10 @@ import { evaluateHostileSpeech, isAuthorityRole } from "../core/prison";
 import { voiceBrief } from "./voice";
 import { AT_ODDS, regardBetween } from "../core/household";
 import { talkOf } from "../content/history/tidings";
+import { householdWays } from "../content/history/households";
+import { residenceFor } from "../content/households/residence";
+import { stapleOf } from "../content/agriculture";
+import { religiousPractice } from "./prompt";
 import { isVisitor } from "../world/v3/rail-travellers";
 // Dialogue has no Gemini path; it follows the setting otherwise.
 const dialogueProvider = () => (narratorProvider() === "haiku" ? "haiku" : "openai");
@@ -166,9 +170,11 @@ function acquaintance(runtime: Runtime, actor: Actor) {
   if (actor.trust < 0)
     return `${kin ? `The player is your ${kin.kind}, but you` : "You know the player but"} ${actor.trust < -4 ? "are hostile toward" : "distrust"} them. Past familiarity does not erase this ill feeling.`;
   if (kin?.kind === "friend")
-    return "The player is a friend of yours. Talk to them as a friend would.";
-  if (kin || actor.householdId === p.householdId)
-    return `The player is family${kin ? `: your ${kin.kind}` : ", of your own household"}. You know them as well as anyone.`;
+    return "The player is a friend of yours. Talk to them as a friend would: by name, no introductions, picking up where you left off, with things only friends say.";
+  if (kin || actor.householdId === p.householdId) {
+    const tie = !kin || kin.kind === "co-resident" ? "of your own household, under the same roof" : `your ${kin.kind}`;
+    return `The player is family: ${tie}. You know them as well as anyone. Talk as people who live together do: by name or kin term, no greetings or introductions, about the house, the meals, the work and the others in it, with the ease or the irritation that comes of it.`;
+  }
   const households = state.households ?? [];
   const mine = households.find((h) => h.members.includes(p.id));
   const theirs = households.find((h) => h.id === actor.householdId);
@@ -180,7 +186,7 @@ function acquaintance(runtime: Runtime, actor: Actor) {
     return "The player is a friend of yours, from the same street, for years. Talk to them as a friend would.";
   if (near) return "Neighbours: you have lived near the player's household for years and know them and their family by name.";
   if (mine.buys?.some((b) => b.from === theirs.id) || theirs.buys?.some((b) => b.from === mine.id))
-    return "Your households trade with each other, so you know the player by name and through their household's work.";
+    return "Your households do business with each other, so you know the player by name.";
   if (setting && ["village", "farm", "camp"].includes(setting.settlement))
     return "Everyone knows everyone in a place this size: you know the player by sight and name, and their family.";
   if (actor.origin?.community && actor.origin.community === p.origin?.community)
@@ -236,7 +242,7 @@ function onTheirMind(seed: string, clock: number, actor: Actor, exchange: number
   ].filter(Boolean).join("; ");
 }
 
-function now(runtime: Runtime) {
+function now(runtime: Runtime, heard: string) {
   const { state, world } = runtime.engine;
   const setting = world.pack.setting;
   const clock = state.clock;
@@ -244,10 +250,72 @@ function now(runtime: Runtime) {
   const part = hour < 5 ? "night" : hour < 8 ? "early morning" : hour < 12 ? "morning" : hour < 14 ? "midday" : hour < 18 ? "afternoon" : hour < 21 ? "evening" : "night";
   const weather = weatherAt(skySeed(state.manifest), setting?.climate ?? "temperate", setting?.season ?? "spring", clock);
   const before = [2, 1].map((days) => weatherAt(skySeed(state.manifest), setting?.climate ?? "temperate", setting?.season ?? "spring", clock - days * 86400).label.toLowerCase());
-  return `${part}, ${seasonAt(setting?.season ?? "spring", clock)}, ${weather.label.toLowerCase()}, about ${Math.round(weather.tempC)}°C (${before[0] === before[1] ? `${before[0]} the last two days` : `${before[0]} two days ago, ${before[1]} yesterday`})`;
+  // The last days' weather is sent only when the talk turns to it: given every time, every opening line was about the rain.
+  const past = /weather|rain|snow|wind|storm|sun|cold|hot|heat|dry|wet|mud|road|street|crop|harvest|field|season|week|yesterday|these last days/i.test(heard)
+    ? ` (${before[0] === before[1] ? `${before[0]} the last two days` : `${before[0]} two days ago, ${before[1]} yesterday`})`
+    : "";
+  return `${part}, ${seasonAt(setting?.season ?? "spring", clock)}, ${weather.label.toLowerCase()}, about ${Math.round(weather.tempC)}°C${past}`;
 }
 
 /** Small, local-only context: enough to ground a voice without resending the world card. */
+/** The local particulars a small model will not reach for unprompted: without them a Kyoto dyer and a Lagos fisher talk alike. */
+function wayOfLife(runtime: Runtime, actor: Actor) {
+  const { state, world } = runtime.engine;
+  const setting = world.pack.setting;
+  if (!setting) return "";
+  const ways = householdWays(setting, actor.role);
+  const staple = stapleOf(setting);
+  const custom = [
+    staple ? `${staple} is the everyday food` : "",
+    residenceFor(setting) ? `where a married couple lives: ${residenceFor(setting)!.label}`
+      : ways.stays === "daughter" ? "a man who marries moves into his wife's family's house"
+      : ways.stays === "son" ? "a bride moves into her husband's family's house"
+      : "a married couple sets up a house of its own",
+    ways.wives > 1 ? "a well-off man may have more than one wife" : "",
+  ].filter(Boolean);
+  return [
+    `How people live here: ${custom.join("; ")}.`,
+    religiousPractice(state.manifest.seed, actor, setting),
+    `Speak from inside ${setting.location} in ${world.pack.date}: its own foods, tools, houses, work, kin terms, forms of address and customs, named as someone here would name them (a local word gets a gloss of a few words). Nothing that would do for any village anywhere. All this is background that shows in a passing word now and then, not a subject to bring up.`,
+  ].join("\n");
+}
+
+const NEWS: Partial<Record<string, (who: string, e: { as?: string; name?: string; cause?: string }) => string>> = {
+  died: (who, e) => `${e.as ? `${who}'s ${e.as}` : `someone in ${who}'s household`}${e.name ? `, ${e.name},` : ""} died${e.cause ? ` (${e.cause})` : ""}`,
+  born: (who, e) => `${who}'s household had a ${e.as === "son" || e.as === "daughter" ? e.as : "baby"}`,
+  wed: (who, e) => e.name ? `${e.name} married into ${who}'s house${e.as ? ` as ${e.as}` : ""}` : `there was a wedding in ${who}'s household`,
+  fire: (who) => `${who}'s house caught fire`,
+  robbed: (who) => `${who}'s household was robbed`,
+  "bad-year": (who, e) => `${who}'s household had a bad year${e.as ? `: ${e.as}` : ""}`,
+  "good-year": (who) => `${who}'s household did well`,
+  left: (who, e) => (e.name ? `${e.name} left ${who}'s household` : ""),
+};
+/** What neighbours would be saying about each other, from the households' own records: news that is true of this world. */
+function localNews(runtime: Runtime, actor: Actor) {
+  const { state, world } = runtime.engine;
+  const year = world.pack.setting?.year;
+  if (year === undefined) return [];
+  const items = (state.households ?? []).flatMap((household) => {
+    if (household.id === actor.householdId) return [];
+    const head = state.actors.find((a) => a.householdId === household.id && !/-member-/.test(a.id) && a.id !== state.player.id);
+    if (!head) return [];
+    return (household.history ?? []).flatMap((e) => {
+      const say = NEWS[e.kind];
+      const said = say && e.year >= year - 1 ? say(head.name, e) : "";
+      return said ? [`${said} ${e.year === year ? "this year" : "last year"}`] : [];
+    });
+  });
+  const short = new Map<string, number>();
+  for (const goods of Object.values(state.economy?.short ?? {})) for (const good of goods) short.set(good, (short.get(good) ?? 0) + 1);
+  for (const [good, n] of short) if (n >= 2) items.push(`${goodName(good)} is hard to come by just now`);
+  // Each person has heard some of it, not all, so two neighbours do not recite the same list.
+  return items
+    .map((item, i) => ({ item, order: random(state.manifest.seed, "news", actor.id, i) }))
+    .sort((a, b) => a.order - b.order)
+    .slice(0, 4)
+    .map((n) => n.item);
+}
+
 /** What this household has lately gone short of, and from whom. */
 function goingWithout(runtime: Runtime, household?: Household) {
   const state = runtime.engine.state;
@@ -309,7 +377,8 @@ function forSale(runtime: Runtime, actor: Actor, stats: ReturnType<typeof statsO
   return `${call ? `You recently called to passers-by: ${call.text} ` : ""}${shop.coined ? "Your current prices" : "Goods you offer for barter"}: ${goods.join(", ")}. If the player wants to buy or sell, agree and set "trade". ${pitch} How hard anyone sells also follows the custom of this place and date: haggling and calling out to strangers is normal in some markets and unseemly in others.`;
 }
 
-export function dialogueContext(runtime: Runtime, actor: Actor, exchange = 0) {
+/** `heard` is the player's line and this turn's cue, which decide what is worth sending. */
+export function dialogueContext(runtime: Runtime, actor: Actor, exchange = 0, heard = "") {
   const engine = runtime.engine;
   const state = engine.state;
   const place = actor.pos.space !== "outside" ? engine.world.place(actor.pos.space) : undefined;
@@ -319,12 +388,15 @@ export function dialogueContext(runtime: Runtime, actor: Actor, exchange = 0) {
     ? state.households?.find((h) => h.id === actor.householdId)
     : undefined;
   const intruding = engine.trespassing(actor);
-  const family = (actor.relations ?? [])
-    .map((relation) => {
-      const other = [state.player, ...state.actors].find((candidate) => candidate.id === relation.other);
-      return other ? `${relation.kind} ${other.name}` : undefined;
-    })
-    .filter(Boolean);
+  const ties = (actor.relations ?? []).flatMap((relation) => {
+    const other = [state.player, ...state.actors].find((candidate) => candidate.id === relation.other);
+    if (!other || other.id === actor.id) return [];
+    return [{ kind: relation.kind, name: other.id === state.player.id ? `${other.name} (the player)` : other.name }];
+  });
+  const tied = (kinds: string[]) => ties.filter((t) => kinds.includes(t.kind)).map((t) => (t.kind === "co-resident" ? t.name : `${t.kind} ${t.name}`));
+  const family = tied(["partner", "parent", "child", "parent-in-law", "child-in-law", "ritual-kin"]);
+  const house = tied(["co-resident", "servant", "apprentice", "master"]);
+  const friends = tied(["friend"]);
   const stats = statsOf(state.manifest.seed, actor);
   const rude = engine.nuisance.get(actor.id);
   const temperament = describeStats(stats).filter((word) => !["frail", "strong", "clumsy", "nimble", "easily spent", "tireless"].includes(word));
@@ -421,6 +493,7 @@ export function dialogueContext(runtime: Runtime, actor: Actor, exchange = 0) {
   const justNow = !!rude && state.clock - rude.at < 180;
   const mind = onTheirMind(state.manifest.seed, state.clock, actor, exchange, justNow);
   const talk = setting ? talkOf(setting, actor.origin?.community ?? "*") : [];
+  const news = localNews(runtime, actor);
   return [
     `NPC: ${actor.name}; ${sexLabel(actor)}; age ${actor.age ?? "adult"}; ${actor.role}.`,
     // Said only when there is something to say: three lines of "none" in every prompt bought nothing.
@@ -447,11 +520,14 @@ export function dialogueContext(runtime: Runtime, actor: Actor, exchange = 0) {
       ? engine.canAnswerWarning(actor) ? "You are waiting for their answer." : intrusionReaction(state.manifest.seed, actor, stats)
       : `Openness: ${openness(actor, met.length > 0 || !!known || !!actor.encounters?.length, stats)}`,
     fig ? "" : `Background: ${background.join("; ")}.`,
-    `Doing: ${actor.activity.toLowerCase()}. Location: ${place ? `indoors, in ${place.name}` : `outdoors in ${location}, on foot in the open; no desk, counter or furniture unless the context names it`}. Now: ${now(runtime)}.`,
+    wayOfLife(runtime, actor),
+    `Doing: ${actor.activity.toLowerCase()}. Location: ${place ? `indoors, in ${place.name}` : `outdoors in ${location}, on foot in the open; no desk, counter or furniture unless the context names it`}. Now: ${now(runtime, heard)}.`,
     plotContext ? "On their mind: the events above and what they personally mean to you; let this concern develop across the conversation rather than repeating the obligation." : fig ? "On their mind: today, as above." : mind ? `On their mind: ${mind}.` : "",
     goingWithout(runtime, household),
     betweenHouses(runtime, household),
-    fig ? "" : family.length ? `Family: ${family.join(", ")}.` : household ? "Family: household member." : "Family: lives alone.",
+    fig ? "" : family.length ? `Family: ${family.join(", ")}.` : house.length || (household?.members.length ?? 1) > 1 ? "" : "Lives alone.",
+    fig || !house.length ? "" : `Also in your household: ${house.join(", ")}.`,
+    fig || !friends.length ? "" : `Friends: ${friends.join(", ")}.`,
     temperament.length ? `Temperament: ${temperament.join(", ")}.` : "",
     holds.length ? `Holds:\n- ${holds.join("\n- ")}` : "",
     possessions.length ? `Has: ${possessions.join(", ")}.` : "Has: ordinary work things.",
@@ -475,8 +551,9 @@ export function dialogueContext(runtime: Runtime, actor: Actor, exchange = 0) {
     known,
     met.length ? `Already ${feeling}; remembers you saying: ${met.join("; ")}.` : known || actor.encounters?.length ? "" : "Has not met the player before.",
     told.length ? `What you told the player in earlier talk: ${told.join(" ")} It stays true: keep your story the same, and do not say it again as if for the first time.` : "",
-    `The wider world: you know what an ordinary person of your standing here and now knows (who rules, the wars, prices, the season's news and rumours) and have opinions on it, right or wrong, like anyone. Nothing from after this date.`,
+    news.length ? `Local news you have heard: ${news.join("; ")}.` : "",
     talk.length ? `People here are talking about: ${talk.join(" ")} Your view of it follows your "Holds" and your standing. It is common talk, not something to recite.` : "",
+    `Asked for news, you talk about what is listed here first. Beyond it you know what someone of your standing here would have heard of real events of this place and date, and have opinions on it, right or wrong. Never invent a war, a ruler, a death or a disaster; if you know of nothing, say so, or talk about something small: a price, a neighbour, the work. Nothing from after this date.`,
     `Setting: ${engine.world.pack.name}, ${engine.world.pack.date}. Keeps order here: ${engine.keeper()?.id === actor.id ? `you yourself, as ${orderKeeper(setting).who}; people bring you their complaints` : `${orderKeeper(setting).who}${engine.keeper() ? `, ${engine.keeper()!.name}` : ""}`}.`,
   ]
     .filter(Boolean)
@@ -560,11 +637,11 @@ function recordedLoss(runtime: Runtime, actor: Actor) {
 const MOVES: [line: string, weight: (s: ReturnType<typeof statsOf>) => number][] = [
   ["you do not feel like answering that. Dodge it, answer something easier, or turn it back on them.", (s) => 200 - s.extraversion - s.agreeableness],
   ["your own concern, or something you can see, pulls you off the question. Answer it in passing, if at all.", (s) => s.extraversion + s.openness],
-  ["you are more curious about the player than about their question. Ask them something.", (s) => s.extraversion + s.openness],
+  ["you are more curious about the player than about their question. Ask them something.", (s) => (s.extraversion + s.openness) / 2],
   ["you say something more honest or private than you meant to.", (s) => s.extraversion + s.neuroticism],
   ["the question rubs you the wrong way, a little. Let it show without making a scene.", (s) => 100 - s.agreeableness + s.neuroticism],
   ["you have no patience for talk. One word, a grunt, or a look.", (s) => 2 * (100 - s.extraversion)],
-  ["before or after your answer you pass a remark on the weather these last days, the season, or the state of the roads or streets.", (s) => s.extraversion + s.agreeableness],
+  ["before or after your answer you pass a remark on the weather these last days, the season, or the state of the roads or streets.", (s) => (s.extraversion + s.agreeableness) / 3],
   ["this puts you in mind of something in the common talk or the news of the wider world. Say what you think of it.", (s) => s.extraversion + s.openness],
   ["you have a view on this and give it at more length than they asked for.", (s) => s.extraversion + 100 - s.agreeableness],
 ];
@@ -576,7 +653,7 @@ function dialogueMove(runtime: Runtime, actor: Actor, exchange: number) {
   const weights = MOVES.map(([, weight]) => Math.max(1, weight(stats)));
   let at = random(state.manifest.seed, ...key, "kind") * weights.reduce((a, b) => a + b);
   const move = MOVES[weights.findIndex((w) => (at -= w) < 0)] ?? MOVES[0];
-  return `This turn: ${move[0]} Drop this if the player has just said something that needs a straight answer: a threat, an offer, real news.`;
+  return `This turn: ${move[0]} Drop this if the player has just said something that needs a straight answer: an insult, a threat, an offer, real news.`;
 }
 
 /** The situation a conversation opens on when the player rings someone instead of walking up to them. */
@@ -638,24 +715,28 @@ export async function dialogueTurn(
   const transcript = history
     .slice(-24)
     .map((line) => `${line.speaker === "npc" ? actor.name : "Player"}: ${line.action ? `[${line.action}] ` : ""}${line.text}`);
-  const setting = runtime.engine.world.pack.setting;
-  const context = [
-    situation === PHONE_CALL ? dialogueContext(runtime, actor, history.length).replace(/^In front of you:.*\n/m, "") : dialogueContext(runtime, actor, history.length),
-    realLanguage && setting ? languageBrief(setting.lon, setting.lat, setting.year) : "",
-  ].filter(Boolean).join("\n\n");
   const { state } = runtime.engine;
   const animals = [...new Set((state.fauna ?? []).flatMap((group) => faunaProfile(group.speciesId)?.label.toLowerCase().replace(/ study$/, "") ?? []))];
   const lastEncounter = actor.encounters?.at(-1);
   const continuing = lastEncounter && state.clock - lastEncounter.time < 300;
+  // An insult or threat gets an answer to itself: a burp or a remark on the roads beside it reads as nonsense.
+  const hostile = evaluateHostileSpeech(input) !== "none";
   // Not to open on, and not twice running.
-  const aside = continuing || plotBrief(runtime, actor) || !history.length || history.filter((line) => line.speaker === "npc").at(-1)?.action ? "" : dialogueInterruption(runtime, actor, history.length);
-  const turn = aside || (input.trim() && !continuing && !situation && !plotBrief(runtime, actor) ? dialogueMove(runtime, actor, history.length) : "");
+  const aside = hostile || continuing || plotBrief(runtime, actor) || !history.length || history.filter((line) => line.speaker === "npc").at(-1)?.action ? "" : dialogueInterruption(runtime, actor, history.length);
+  const turn = aside || (input.trim() && !hostile && !continuing && !situation && !plotBrief(runtime, actor) ? dialogueMove(runtime, actor, history.length) : "");
+  const setting = runtime.engine.world.pack.setting;
+  const base = dialogueContext(runtime, actor, history.length, `${input} ${turn}`);
+  const context = [
+    situation === PHONE_CALL ? base.replace(/^In front of you:.*\n/m, "") : base,
+    realLanguage && setting ? languageBrief(setting.lon, setting.lat, setting.year) : "",
+  ].filter(Boolean).join("\n\n");
   // A manner sent every turn is worn every turn, so after the first reply it rests on about half of them.
   const plain = history.length >= 2 && random(state.manifest.seed, "voice-plain", actor.id, state.clock, history.length) < 0.5;
   const voice = voiceBrief(state.manifest.seed, actor, statsOf(state.manifest.seed, actor), animals, recordedLoss(runtime, actor), !!actor.figure?.real, plain, `${input} ${turn}`);
   const latest = [
     situation ? `Just now: ${situation}` : "",
     turn,
+    history.filter((line) => line.speaker === "npc").at(-1)?.text.trim().endsWith("?") ? "Your last line asked them something; this one does not end with a question." : "",
     continuing && !history.length ? "Continue from your latest firsthand exchange if relevant. Its outcome is settled." : "",
     input.trim() ? `Player says: ${input.trim().slice(0, 400)}` : "Begin with one brief spoken line to the player.",
   ].filter(Boolean).join("\n\n");

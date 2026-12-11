@@ -72,7 +72,13 @@ respects `UHS_NARRATOR_OPENAI_MODEL`). Their exact context builders, validation
 and engine effects are shared with human play. People may refuse or leave; walk
 within reach before talking. A conversation retains its transcript across
 `talk`, `look` and `inspect`; another action closes it. `act` with `interact /
-talk` also opens a Luna conversation. The acting model cannot use `narrate`
+talk` also opens a Luna conversation.
+
+To judge a change to the NPC prompt, `npm run dialogue:sheet` puts the same
+player lines to kin, a stranger, a child and an elder in three settings and
+writes the replies, with each turn's prompt, to `artifacts/dialogue/`. It is
+offline (prompts only) unless given `--paid`; `--setting`, `--line`, `--seed`
+and `--provider haiku` change the cast and lines. The acting model cannot use `narrate`
 commands to invent items, facts or another person's reaction itself.
 
 What the agent reads is kept in-world: it never names the project, the

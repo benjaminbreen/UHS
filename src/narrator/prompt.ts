@@ -69,7 +69,7 @@ function employmentLine(engine: Engine, actor: Actor): string {
   const employment = engine.world.activitySites?.(actor.id)?.employment;
   return employment ? `Workplace: ${employment.label}.` : "";
 }
-function religiousPractice(seed: string, actor: Actor, setting: WorldSetting): string {
+export function religiousPractice(seed: string, actor: Actor, setting: WorldSetting): string {
   const belief = beliefOf(seed, actor, beliefsForActor(setting,actor));
   if (!belief.system.powers.length) return belief.system.label+".";
   return `Religious practice: ${belief.system.label}; ${belief.observance} observance${belief.patron ? `; addresses ${belief.patron.name}` : ""}${belief.keeps ? `; ${belief.keeps}` : ""}`;
