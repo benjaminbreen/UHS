@@ -136,6 +136,8 @@ export const settingSchema = z
     namingRevision: z.literal(1).optional(),
     lifeStoryRevision: z.literal(1).optional(),
     economyRevision: z.literal(1).optional(),
+    /** The player's surname; their family in the household shares it. */
+    familyName: z.string().trim().min(1).max(40).optional(),
     characterCommunity: z
       .enum([
         "local",
@@ -145,6 +147,13 @@ export const settingSchema = z
         "us-anglo",
         "us-latino",
         "us-chinese",
+        "us-irish",
+        "us-italian",
+        "us-polish",
+        "us-jewish",
+        "us-armenian",
+        "us-portuguese",
+        "us-japanese",
       ])
       .optional(),
     // Pins the integrated geography rules without changing old generation inputs.

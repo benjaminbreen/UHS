@@ -349,6 +349,23 @@ const profileEvidence = (note: string, sources: string[]) => ({
 
 const fallbackEvidence = (note: string) => ({ sources: [], note });
 
+/** Immigrant groups, named from `us-immigrant-names.ts`; the box takes in Hawaii. */
+function usImmigrants(groups: readonly (readonly [string, string, string])[]): CommunityProfile[] {
+  return groups.map(([key, label, palette]) => ({
+    id: `community.us-${key}`,
+    label: `${label} community, 1840–2026`,
+    scope: { years: [1840, 10001], bounds: [-161, 18, -66, 52], communities: [`us-${key}`] },
+    priority: 93,
+    appearance: `appearance.${palette}-broad`,
+    livelihoods: ["farmer", "herder", "craftsperson", "trader", "fisher", "gatherer", "traveler"],
+    allowedItems: [
+      "water", "fruit", "berries", "wood", "fish", "tool", "obsidian",
+      "grain", "bread", "flax", "wool", "fodder", "coin",
+    ],
+    ...profileEvidence(`${label} families who settled in the United States and Hawaii.`, ["https://doi.org/10.1017/CHOL9780521382892"]),
+  }));
+}
+
 export const communityProfiles: CommunityProfile[] = [
   {
     id: "community.haitian-rural",
@@ -1035,6 +1052,15 @@ export const communityProfiles: CommunityProfile[] = [
     ],
     ...profileEvidence("Chinese settlement on the Pacific coast from the gold rush, concentrated in the cities and the railway towns.", ["https://doi.org/10.1017/CHOL9780521382892"]),
   },
+  ...usImmigrants([
+    ["irish", "Irish-American", "europe"],
+    ["italian", "Italian-American", "europe"],
+    ["polish", "Polish-American", "europe"],
+    ["jewish", "American Ashkenazi Jewish", "europe"],
+    ["armenian", "Armenian-American", "west-asia"],
+    ["portuguese", "Portuguese-American", "europe"],
+    ["japanese", "Japanese-American", "east-asia"],
+  ]),
   {
     id: "community.ottoman-muslim",
     label: "Ottoman Muslim community, 1450–1923",
