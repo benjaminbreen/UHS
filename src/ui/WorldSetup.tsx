@@ -66,6 +66,7 @@ export function WorldSetup({
   const [community, setCommunity] = useState<
     WorldSetting["characterCommunity"]
   >(initialSetting?.characterCommunity);
+  const [familyName, setFamilyName] = useState<string>();
   const [draft, setDraft] = useState(initialSetting);
   const [pattern, setPattern] = useState<Pattern | "">("");
   // The interpreted setting, kept beside the prompt it came from so a stale
@@ -128,6 +129,7 @@ export function WorldSetup({
           ...(community
             ? { characterCommunity: community, characterName: "Traveler" }
             : {}),
+          ...(familyName ? { familyName, characterName: "Traveler" } : {}),
           ...(role && role !== previewSource.role
             ? { role, characterName: role }
             : {}),
@@ -137,12 +139,13 @@ export function WorldSetup({
       )
     : undefined;
   const needsModel =
-    !!prompt.trim() &&
+    !!prompt.trim() && !wovenSetting &&
     (!("setting" in resolved) || resolved.needsInterpretation === true);
   const choose = (id: string) => {
     const p = places.find((p) => p.id === id)!;
     setDraft(undefined);
     setCommunity(undefined);
+    setFamilyName(undefined);
     setWoven(undefined);
     setPlace(id);
     setYear(String(p.year));
@@ -157,6 +160,7 @@ export function WorldSetup({
     if (!custom) return;
     setDraft(custom);
     setCommunity(undefined);
+    setFamilyName(undefined);
     setWoven(undefined);
     setPlace(custom.placeId);
     setYear(String(y));
@@ -280,6 +284,7 @@ export function WorldSetup({
           ...(community
             ? { characterCommunity: community, characterName: "Traveler" }
             : {}),
+          ...(familyName ? { familyName, characterName: "Traveler" } : {}),
           ...(role && role !== setting.role
             ? { role, characterName: role }
             : {}),
@@ -364,6 +369,7 @@ export function WorldSetup({
               setPrompt(e.target.value);
               setWoven(undefined);
               setCommunity(undefined);
+              setFamilyName(undefined);
               setRole("");
             }}
             onKeyDown={(e) => {
@@ -405,6 +411,8 @@ export function WorldSetup({
             onClick={() => {
               setPrompt(q);
               setWoven(undefined);
+              setCommunity(undefined);
+              setFamilyName(undefined);
               setRole("");
               void askWeaver(q);
             }}
@@ -415,12 +423,16 @@ export function WorldSetup({
       </div>
       <FamilyStart
         disabled={busy}
-        onStart={(text, trade, named) => {
+        onStart={({ prompt: text, year, at: [lat, lon], work, place }, named, surname) => {
+          // By coordinates and a named job: the sentence alone often cannot be read.
+          const title = text.split(" in ")[0];
+          const world = settingForCoordinate(lat, lon, year, seed.trim() || "earth-2", title);
           setPrompt(text);
           setMode("local");
-          setWoven(undefined);
+          setWoven(world && { prompt: text, setting: { ...world, location: place?.split(",")[0] ?? world.location, role: title, brief: { work } } });
           setCommunity(named);
-          setRole(trade);
+          setFamilyName(surname);
+          setRole(title);
         }}
       />
       <div className="weaver-details">

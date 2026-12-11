@@ -57,15 +57,18 @@ generator turns it into a world. Entry files: `src/content/geography/types.ts`
   lived and a decade, and `suggestAncestors` (`src/content/ancestry/`) offers
   up to three communities that family plausibly belonged to, each with
   procedural start prompts. It runs offline and stores nothing. The score is
-  place × Census group × surname evidence: destination weights from the 50
+  place × Census group × surname evidence: destination weights from the 64
   curated entries in `communities.json`, the 2010 Census surname file's
   race/Hispanic shares, curated surname lists, Matheson's 1890 Irish birth
   index and spelling rules (`surname.ts`). `scripts/ancestry/build_tables.py`
   builds the two `*.generated.json` tables from the downloaded sources named in
-  its header. A chosen start sets the prompt, the trade as the role and, where
-  the game has one, the naming community; families without one (Armenian,
-  Japanese, Polish in the US…) are named as locals of the place, and the panel
-  says so.
+  its header. The community histories, destination weights and surname lists
+  are model-drafted from general knowledge and have not been checked against
+  sources. Each start carries coordinates (`at`), a town name (`place`) and a
+  livelihood id (`work`), so it loads without reading the sentence; its first
+  words stay as the role. A start also sets the typed surname (`familyName`)
+  and the naming community (`NAMING` in `FamilyStart.tsx`); homeland starts and
+  starts before 1750 are named from the place instead.
 - **Places.** `src/content/geography/places.ts` holds featured anchors and
   aliases over the generated Natural Earth catalog (`places.generated.json`,
   built by `npm run prepare:atlas`). Catalog rank is modern prominence;

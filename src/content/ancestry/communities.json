@@ -49,6 +49,18 @@
     "from": 1850,
     "to": 1900,
     "weight": 0.07
+   },
+   {
+    "place": "new-jersey",
+    "from": 1850,
+    "to": 1920,
+    "weight": 0.03
+   },
+   {
+    "place": "mountain-west",
+    "from": 1880,
+    "to": 1930,
+    "weight": 0.06
    }
   ],
   "surnames": [
@@ -115,23 +127,43 @@
    {
     "prompt": "Cottier in the Skibbereen district, County Cork, 1846",
     "year": 1846,
-    "place": "Skibbereen, County Cork"
+    "place": "Skibbereen, County Cork",
+    "at": [
+     51.55,
+     -9.27
+    ],
+    "work": "cottager"
    },
    {
     "prompt": "Dock labourer in South Boston, 1850",
     "year": 1850,
-    "place": "South Boston"
+    "place": "South Boston",
+    "at": [
+     42.34,
+     -71.05
+    ],
+    "work": "dock-labourer"
    },
    {
     "prompt": "Streetcar conductor in Charlestown, Boston, 1888",
     "year": 1888,
-    "place": "Charlestown, Boston"
+    "place": "Charlestown, Boston",
+    "at": [
+     42.38,
+     -71.06
+    ],
+    "work": "conductor"
    }
   ],
   "deeper": {
    "key": "gaelic:munster",
    "prompt": "Cattle herder in the hills above Macroom, County Cork, 1590",
-   "year": 1590
+   "year": 1590,
+   "at": [
+    51.93,
+    -9.02
+   ],
+   "work": "cattle-herder"
   },
   "evidence": [
    {
@@ -215,6 +247,12 @@
     "from": 1850,
     "to": 1910,
     "weight": 0.04
+   },
+   {
+    "place": "new-jersey",
+    "from": 1850,
+    "to": 1920,
+    "weight": 0.02
    }
   ],
   "surnames": [
@@ -278,25 +316,45 @@
   },
   "starts": [
    {
-    "prompt": "Smallholder on Achill Island, County Mayo, 1847",
+    "prompt": "Smallholder in Achill Island, County Mayo, 1847",
     "year": 1847,
-    "place": "Achill Island, County Mayo"
+    "place": "Achill Island, County Mayo",
+    "at": [
+     53.96,
+     -10.0
+    ],
+    "work": "cottager"
    },
    {
     "prompt": "Hod carrier in the Sixth Ward, New York, 1851",
     "year": 1851,
-    "place": "Sixth Ward, New York"
+    "place": "Sixth Ward, New York",
+    "at": [
+     40.72,
+     -74.0
+    ],
+    "work": "construction-labourer"
    },
    {
     "prompt": "Streetcar driver in Hell's Kitchen, New York, 1880",
     "year": 1880,
-    "place": "Hell's Kitchen, New York"
+    "place": "Hell's Kitchen, New York",
+    "at": [
+     40.76,
+     -73.99
+    ],
+    "work": "carter"
    }
   ],
   "deeper": {
    "key": "gaelic:connacht",
-   "prompt": "Fisherman on Clare Island, County Mayo, 1580",
-   "year": 1580
+   "prompt": "Fisherman in Clare Island, County Mayo, 1580",
+   "year": 1580,
+   "at": [
+    53.8,
+    -9.98
+   ],
+   "work": "fisher"
   },
   "evidence": [
    {
@@ -423,23 +481,43 @@
    {
     "prompt": "Farm servant in Letterkenny, County Donegal, 1846",
     "year": 1846,
-    "place": "Letterkenny, County Donegal"
+    "place": "Letterkenny, County Donegal",
+    "at": [
+     54.95,
+     -7.73
+    ],
+    "work": "farm-hand"
    },
    {
     "prompt": "Handloom weaver in Kensington, Philadelphia, 1849",
     "year": 1849,
-    "place": "Kensington, Philadelphia"
+    "place": "Kensington, Philadelphia",
+    "at": [
+     39.97,
+     -75.13
+    ],
+    "work": "weaver"
    },
    {
     "prompt": "Carpet mill hand in Kensington, Philadelphia, 1880",
     "year": 1880,
-    "place": "Kensington, Philadelphia"
+    "place": "Kensington, Philadelphia",
+    "at": [
+     39.97,
+     -75.13
+    ],
+    "work": "mill-worker"
    }
   ],
   "deeper": {
    "key": "gaelic:ulster",
    "prompt": "Booley herder in the hills of Inishowen, County Donegal, 1590",
-   "year": 1590
+   "year": 1590,
+   "at": [
+    55.25,
+    -7.35
+   ],
+   "work": "herder"
   },
   "evidence": [
    {
@@ -573,23 +651,43 @@
    {
     "prompt": "Tillage labourer in Callan, County Kilkenny, 1847",
     "year": 1847,
-    "place": "Callan, County Kilkenny"
+    "place": "Callan, County Kilkenny",
+    "at": [
+     52.54,
+     -7.39
+    ],
+    "work": "farm-labourer"
    },
    {
     "prompt": "Levee labourer in the Irish Channel, New Orleans, 1850",
     "year": 1850,
-    "place": "Irish Channel, New Orleans"
+    "place": "Irish Channel, New Orleans",
+    "at": [
+     29.92,
+     -90.08
+    ],
+    "work": "navvy"
    },
    {
     "prompt": "Drayman in the Irish Channel, New Orleans, 1880",
     "year": 1880,
-    "place": "Irish Channel, New Orleans"
+    "place": "Irish Channel, New Orleans",
+    "at": [
+     29.92,
+     -90.08
+    ],
+    "work": "carter"
    }
   ],
   "deeper": {
    "key": "gaelic:leinster",
    "prompt": "Cattle herder in Glenmalure, County Wicklow, 1580",
-   "year": 1580
+   "year": 1580,
+   "at": [
+    52.95,
+    -6.37
+   ],
+   "work": "cattle-herder"
   },
   "evidence": [
    {
@@ -716,23 +814,43 @@
    {
     "prompt": "Linen weaver in Ballymena, County Antrim, 1728",
     "year": 1728,
-    "place": "Ballymena, County Antrim"
+    "place": "Ballymena, County Antrim",
+    "at": [
+     54.86,
+     -6.28
+    ],
+    "work": "weaver"
    },
    {
     "prompt": "Indentured farmhand in Chester County, Pennsylvania, 1732",
     "year": 1732,
-    "place": "Chester County, Pennsylvania"
+    "place": "Chester County, Pennsylvania",
+    "at": [
+     39.97,
+     -75.75
+    ],
+    "work": "indentured-labourer"
    },
    {
     "prompt": "Backcountry farmer in Augusta County, Virginia, 1765",
     "year": 1765,
-    "place": "Augusta County, Virginia"
+    "place": "Augusta County, Virginia",
+    "at": [
+     38.16,
+     -79.13
+    ],
+    "work": "farmer"
    }
   ],
   "deeper": {
    "key": "scots:borders",
    "prompt": "Shepherd in Liddesdale, Roxburghshire, 1590",
-   "year": 1590
+   "year": 1590,
+   "at": [
+    55.2,
+    -2.83
+   ],
+   "work": "shepherd"
   },
   "evidence": [
    {
@@ -861,23 +979,43 @@
    {
     "prompt": "Husbandman in Hingham, Norfolk, 1637",
     "year": 1637,
-    "place": "Hingham, Norfolk"
+    "place": "Hingham, Norfolk",
+    "at": [
+     52.58,
+     0.99
+    ],
+    "work": "ploughman"
    },
    {
     "prompt": "Farmer in Hingham, Massachusetts Bay, 1640",
     "year": 1640,
-    "place": "Hingham, Massachusetts Bay"
+    "place": "Hingham, Massachusetts Bay",
+    "at": [
+     42.24,
+     -70.89
+    ],
+    "work": "farmer"
    },
    {
     "prompt": "Cooper in Salem, Massachusetts, 1690",
     "year": 1690,
-    "place": "Salem, Massachusetts"
+    "place": "Salem, Massachusetts",
+    "at": [
+     42.52,
+     -70.9
+    ],
+    "work": "cooper"
    }
   ],
   "deeper": {
    "key": "english:east-anglia",
    "prompt": "Ploughman in a village near Bury St Edmunds, Suffolk, 1450",
-   "year": 1450
+   "year": 1450,
+   "at": [
+    52.27,
+    0.66
+   ],
+   "work": "ploughman"
   },
   "evidence": [
    {
@@ -953,6 +1091,18 @@
     "from": 1850,
     "to": 1900,
     "weight": 0.03
+   },
+   {
+    "place": "new-jersey",
+    "from": 1860,
+    "to": 1910,
+    "weight": 0.02
+   },
+   {
+    "place": "mountain-west",
+    "from": 1870,
+    "to": 1920,
+    "weight": 0.03
    }
   ],
   "surnames": [
@@ -1019,23 +1169,43 @@
    {
     "prompt": "Mule spinner in Bolton, Lancashire, 1868",
     "year": 1868,
-    "place": "Bolton, Lancashire"
+    "place": "Bolton, Lancashire",
+    "at": [
+     53.58,
+     -2.43
+    ],
+    "work": "spinner"
    },
    {
     "prompt": "Mule spinner in Fall River, Massachusetts, 1870",
     "year": 1870,
-    "place": "Fall River, Massachusetts"
+    "place": "Fall River, Massachusetts",
+    "at": [
+     41.7,
+     -71.16
+    ],
+    "work": "spinner"
    },
    {
     "prompt": "Loom fixer in Fall River, Massachusetts, 1895",
     "year": 1895,
-    "place": "Fall River, Massachusetts"
+    "place": "Fall River, Massachusetts",
+    "at": [
+     41.7,
+     -71.16
+    ],
+    "work": "machine-operator"
    }
   ],
   "deeper": {
    "key": "english:lancashire",
    "prompt": "Smallholder and wool weaver in the Forest of Rossendale, Lancashire, 1680",
-   "year": 1680
+   "year": 1680,
+   "at": [
+    53.7,
+    -2.25
+   ],
+   "work": "weaver"
   },
   "evidence": [
    {
@@ -1107,6 +1277,12 @@
     "from": 1880,
     "to": 1930,
     "weight": 0.03
+   },
+   {
+    "place": "new-jersey",
+    "from": 1870,
+    "to": 1950,
+    "weight": 0.02
    }
   ],
   "surnames": [
@@ -1173,23 +1349,43 @@
    {
     "prompt": "Ironworker in Coatbridge, Lanarkshire, 1866",
     "year": 1866,
-    "place": "Coatbridge, Lanarkshire"
+    "place": "Coatbridge, Lanarkshire",
+    "at": [
+     55.86,
+     -4.03
+    ],
+    "work": "ironworker"
    },
    {
     "prompt": "Puddler in the South Side, Pittsburgh, 1870",
     "year": 1870,
-    "place": "South Side, Pittsburgh"
+    "place": "South Side, Pittsburgh",
+    "at": [
+     40.43,
+     -79.98
+    ],
+    "work": "ironworker"
    },
    {
     "prompt": "Machinist in Homestead, Pennsylvania, 1898",
     "year": 1898,
-    "place": "Homestead, Pennsylvania"
+    "place": "Homestead, Pennsylvania",
+    "at": [
+     40.41,
+     -79.91
+    ],
+    "work": "machine-operator"
    }
   ],
   "deeper": {
    "key": "highland:gaelic",
    "prompt": "Cattle drover in Glen Garry, Inverness-shire, 1700",
-   "year": 1700
+   "year": 1700,
+   "at": [
+    57.07,
+    -5.0
+   ],
+   "work": "drover"
   },
   "evidence": [
    {
@@ -1312,23 +1508,43 @@
    {
     "prompt": "Coal hewer in Aberdare, Glamorgan, 1866",
     "year": 1866,
-    "place": "Aberdare, Glamorgan"
+    "place": "Aberdare, Glamorgan",
+    "at": [
+     51.71,
+     -3.44
+    ],
+    "work": "coal-miner"
    },
    {
     "prompt": "Anthracite miner in Hyde Park, Scranton, 1869",
     "year": 1869,
-    "place": "Hyde Park, Scranton"
+    "place": "Hyde Park, Scranton",
+    "at": [
+     41.41,
+     -75.68
+    ],
+    "work": "coal-miner"
    },
    {
     "prompt": "Mine carpenter in Hyde Park, Scranton, 1895",
     "year": 1895,
-    "place": "Hyde Park, Scranton"
+    "place": "Hyde Park, Scranton",
+    "at": [
+     41.41,
+     -75.68
+    ],
+    "work": "carpenter"
    }
   ],
   "deeper": {
    "key": "welsh:glamorgan-uplands",
    "prompt": "Upland farmer in the Rhondda valley, Glamorgan, 1780",
-   "year": 1780
+   "year": 1780,
+   "at": [
+    51.65,
+    -3.48
+   ],
+   "work": "farmer"
   },
   "evidence": [
    {
@@ -1475,23 +1691,43 @@
    {
     "prompt": "Tobacco farmer in Halifax County, Virginia, 1805",
     "year": 1805,
-    "place": "Halifax County, Virginia"
+    "place": "Halifax County, Virginia",
+    "at": [
+     36.77,
+     -78.94
+    ],
+    "work": "farmer"
    },
    {
     "prompt": "Cotton farmer in Madison County, Alabama, 1825",
     "year": 1825,
-    "place": "Madison County, Alabama"
+    "place": "Madison County, Alabama",
+    "at": [
+     34.76,
+     -86.55
+    ],
+    "work": "cotton-grower"
    },
    {
     "prompt": "Tenant farmer in Pope County, Arkansas, 1855",
     "year": 1855,
-    "place": "Pope County, Arkansas"
+    "place": "Pope County, Arkansas",
+    "at": [
+     35.4,
+     -93.03
+    ],
+    "work": "tenant-farmer"
    }
   ],
   "deeper": {
    "key": "english:west-country",
    "prompt": "Farm servant in a village near Bristol, Gloucestershire, 1660",
-   "year": 1660
+   "year": 1660,
+   "at": [
+    51.52,
+    -2.52
+   ],
+   "work": "farm-hand"
   },
   "evidence": [
    {
@@ -1618,23 +1854,43 @@
    {
     "prompt": "Tenant cotton farmer in Sequoyah County, Oklahoma, 1934",
     "year": 1934,
-    "place": "Sequoyah County, Oklahoma"
+    "place": "Sequoyah County, Oklahoma",
+    "at": [
+     35.5,
+     -94.75
+    ],
+    "work": "sharecropper"
    },
    {
     "prompt": "Cotton picker in Arvin, Kern County, California, 1937",
     "year": 1937,
-    "place": "Arvin, Kern County, California"
+    "place": "Arvin, Kern County, California",
+    "at": [
+     35.21,
+     -118.83
+    ],
+    "work": "farm-labourer"
    },
    {
     "prompt": "Oil field roustabout in Oildale, Kern County, California, 1960",
     "year": 1960,
-    "place": "Oildale, Kern County, California"
+    "place": "Oildale, Kern County, California",
+    "at": [
+     35.42,
+     -119.02
+    ],
+    "work": "oil-worker"
    }
   ],
   "deeper": {
    "key": "anglo-american:upland-south",
    "prompt": "Hill farmer in Searcy County, Arkansas, 1870",
-   "year": 1870
+   "year": 1870,
+   "at": [
+    35.91,
+    -92.7
+   ],
+   "work": "farmer"
   },
   "evidence": [
    {
@@ -1751,23 +2007,43 @@
    {
     "prompt": "Tenant cottager in Melle, near Osnabrück, 1840",
     "year": 1840,
-    "place": "Melle, near Osnabrück"
+    "place": "Melle, near Osnabrück",
+    "at": [
+     52.2,
+     8.34
+    ],
+    "work": "cottager"
    },
    {
     "prompt": "Farmhand in Minster, Auglaize County, Ohio, 1845",
     "year": 1845,
-    "place": "Minster, Auglaize County, Ohio"
+    "place": "Minster, Auglaize County, Ohio",
+    "at": [
+     40.39,
+     -84.38
+    ],
+    "work": "farm-hand"
    },
    {
     "prompt": "Hog farmer in Minster, Auglaize County, Ohio, 1875",
     "year": 1875,
-    "place": "Minster, Auglaize County, Ohio"
+    "place": "Minster, Auglaize County, Ohio",
+    "at": [
+     40.39,
+     -84.38
+    ],
+    "work": "pig-keeper"
    }
   ],
   "deeper": {
    "key": "german:westphalia",
    "prompt": "Linen spinner in a farm village near Osnabrück, 1700",
-   "year": 1700
+   "year": 1700,
+   "at": [
+    52.32,
+    8.02
+   ],
+   "work": "spinner"
   },
   "evidence": [
    {
@@ -1857,6 +2133,12 @@
     "from": 1850,
     "to": 1920,
     "weight": 0.1
+   },
+   {
+    "place": "new-jersey",
+    "from": 1850,
+    "to": 1930,
+    "weight": 0.06
    }
   ],
   "surnames": [
@@ -1922,23 +2204,43 @@
    {
     "prompt": "Journeyman cabinetmaker in Mannheim, Baden, 1848",
     "year": 1848,
-    "place": "Mannheim, Baden"
+    "place": "Mannheim, Baden",
+    "at": [
+     49.49,
+     8.47
+    ],
+    "work": "cabinetmaker"
    },
    {
     "prompt": "Cooper in Over-the-Rhine, Cincinnati, 1850",
     "year": 1850,
-    "place": "Over-the-Rhine, Cincinnati"
+    "place": "Over-the-Rhine, Cincinnati",
+    "at": [
+     39.11,
+     -84.52
+    ],
+    "work": "cooper"
    },
    {
     "prompt": "Brewery worker in Over-the-Rhine, Cincinnati, 1880",
     "year": 1880,
-    "place": "Over-the-Rhine, Cincinnati"
+    "place": "Over-the-Rhine, Cincinnati",
+    "at": [
+     39.11,
+     -84.52
+    ],
+    "work": "brewer"
    }
   ],
   "deeper": {
    "key": "german:palatinate",
    "prompt": "Vine dresser in a village near Neustadt, Palatinate, 1700",
-   "year": 1700
+   "year": 1700,
+   "at": [
+    49.33,
+    8.16
+   ],
+   "work": "vine-dresser"
   },
   "evidence": [
    {
@@ -1998,6 +2300,18 @@
     "from": 1890,
     "to": 1930,
     "weight": 0.06
+   },
+   {
+    "place": "new-england-mills",
+    "from": 1880,
+    "to": 1940,
+    "weight": 0.02
+   },
+   {
+    "place": "new-york",
+    "from": 1880,
+    "to": 1940,
+    "weight": 0.01
    }
   ],
   "surnames": [
@@ -2061,23 +2375,43 @@
    {
     "prompt": "Crofter in Ljuder parish, Småland, 1868",
     "year": 1868,
-    "place": "Ljuder parish, Småland"
+    "place": "Ljuder parish, Småland",
+    "at": [
+     56.62,
+     15.36
+    ],
+    "work": "crofter"
    },
    {
     "prompt": "Farmhand in Chisago County, Minnesota, 1870",
     "year": 1870,
-    "place": "Chisago County, Minnesota"
+    "place": "Chisago County, Minnesota",
+    "at": [
+     45.5,
+     -92.9
+    ],
+    "work": "farm-hand"
    },
    {
     "prompt": "Carpenter in Cedar-Riverside, Minneapolis, 1895",
     "year": 1895,
-    "place": "Cedar-Riverside, Minneapolis"
+    "place": "Cedar-Riverside, Minneapolis",
+    "at": [
+     44.97,
+     -93.25
+    ],
+    "work": "carpenter"
    }
   ],
   "deeper": {
    "key": "swedish:smaland",
    "prompt": "Tenant farmer in a village near Växjö, Småland, 1700",
-   "year": 1700
+   "year": 1700,
+   "at": [
+    56.92,
+    14.75
+   ],
+   "work": "tenant-farmer"
   },
   "evidence": [
    {
@@ -2137,6 +2471,12 @@
     "from": 1850,
     "to": 1900,
     "weight": 0.03
+   },
+   {
+    "place": "new-york",
+    "from": 1880,
+    "to": 1960,
+    "weight": 0.02
    }
   ],
   "surnames": [
@@ -2200,23 +2540,43 @@
    {
     "prompt": "Cotter in Leikanger, Sogn, 1850",
     "year": 1850,
-    "place": "Leikanger, Sogn"
+    "place": "Leikanger, Sogn",
+    "at": [
+     61.18,
+     6.81
+    ],
+    "work": "cottager"
    },
    {
     "prompt": "Farmhand in Koshkonong, Dane County, Wisconsin, 1852",
     "year": 1852,
-    "place": "Koshkonong, Dane County, Wisconsin"
+    "place": "Koshkonong, Dane County, Wisconsin",
+    "at": [
+     42.93,
+     -89.05
+    ],
+    "work": "farm-hand"
    },
    {
     "prompt": "Wheat homesteader in Traill County, Dakota Territory, 1880",
     "year": 1880,
-    "place": "Traill County, Dakota Territory"
+    "place": "Traill County, Dakota Territory",
+    "at": [
+     47.45,
+     -97.16
+    ],
+    "work": "homesteader"
    }
   ],
   "deeper": {
    "key": "norwegian:sogn",
-   "prompt": "Farmer and fisherman on a fjord farm near Balestrand, Sogn, 1650",
-   "year": 1650
+   "prompt": "Farmer and fisherman in Balestrand, Sogn, 1650",
+   "year": 1650,
+   "at": [
+    61.22,
+    6.47
+   ],
+   "work": "farmer"
   },
   "evidence": [
    {
@@ -2270,6 +2630,12 @@
     "from": 1870,
     "to": 1920,
     "weight": 0.03
+   },
+   {
+    "place": "midwest-farms",
+    "from": 1850,
+    "to": 1900,
+    "weight": 0.02
    }
   ],
   "surnames": [
@@ -2308,7 +2674,57 @@
    "chouinard",
    "lachance",
    "beaudoin",
-   "marcoux"
+   "marcoux",
+   "bergeron",
+   "bernier",
+   "bilodeau",
+   "boisvert",
+   "bolduc",
+   "bourassa",
+   "champagne",
+   "charron",
+   "cyr",
+   "dion",
+   "dufresne",
+   "gendron",
+   "giguere",
+   "goulet",
+   "guay",
+   "labrie",
+   "lacasse",
+   "lajoie",
+   "lambert",
+   "laplante",
+   "larochelle",
+   "marquis",
+   "michaud",
+   "moreau",
+   "ouellet",
+   "paradis",
+   "parent",
+   "picard",
+   "poirier",
+   "proulx",
+   "rheault",
+   "roberge",
+   "rousseau",
+   "thibault",
+   "turcotte",
+   "vachon",
+   "veilleux",
+   "bisson",
+   "blais",
+   "chabot",
+   "croteau",
+   "desjardins",
+   "desrosiers",
+   "gingras",
+   "hamel",
+   "lapierre",
+   "martel",
+   "perreault",
+   "robitaille",
+   "savard"
   ],
   "surnameStrength": 0.6,
   "placeOnly": false,
@@ -2332,23 +2748,43 @@
    {
     "prompt": "Habitant farmer in Saint-Joseph-de-Beauce, Quebec, 1870",
     "year": 1870,
-    "place": "Saint-Joseph-de-Beauce, Quebec"
+    "place": "Saint-Joseph-de-Beauce, Quebec",
+    "at": [
+     46.3,
+     -70.88
+    ],
+    "work": "farmer"
    },
    {
     "prompt": "Doffer in Little Canada, Lowell, Massachusetts, 1875",
     "year": 1875,
-    "place": "Little Canada, Lowell, Massachusetts"
+    "place": "Little Canada, Lowell, Massachusetts",
+    "at": [
+     42.65,
+     -71.32
+    ],
+    "work": "mill-worker"
    },
    {
     "prompt": "Loom fixer in Little Canada, Lowell, Massachusetts, 1905",
     "year": 1905,
-    "place": "Little Canada, Lowell, Massachusetts"
+    "place": "Little Canada, Lowell, Massachusetts",
+    "at": [
+     42.65,
+     -71.32
+    ],
+    "work": "machine-operator"
    }
   ],
   "deeper": {
    "key": "french:perche",
    "prompt": "Ploughman in Tourouvre, Perche, 1640",
-   "year": 1640
+   "year": 1640,
+   "at": [
+    48.59,
+    0.65
+   ],
+   "work": "ploughman"
   },
   "evidence": [
    {
@@ -2439,7 +2875,49 @@
    "naquin",
    "bourgeois",
    "duhon",
-   "prejean"
+   "prejean",
+   "angelle",
+   "ardoin",
+   "aucoin",
+   "authement",
+   "babin",
+   "badeaux",
+   "bergeron",
+   "bonvillain",
+   "bourg",
+   "castille",
+   "champagne",
+   "chiasson",
+   "dartez",
+   "delcambre",
+   "domingue",
+   "dupuis",
+   "dupre",
+   "foret",
+   "gautreaux",
+   "guillory",
+   "judice",
+   "lafleur",
+   "lanclos",
+   "lavergne",
+   "ledet",
+   "lemaire",
+   "mouton",
+   "olivier",
+   "ortego",
+   "pitre",
+   "primeaux",
+   "sonnier",
+   "stelly",
+   "vidrine",
+   "verret",
+   "boudreau",
+   "cheramie",
+   "hymel",
+   "toups",
+   "savoy",
+   "rivet",
+   "labove"
   ],
   "surnameStrength": 0.65,
   "placeOnly": false,
@@ -2464,23 +2942,43 @@
    {
     "prompt": "Marshland farmer in Grand-Pré, Acadia, 1750",
     "year": 1750,
-    "place": "Grand-Pré, Acadia"
+    "place": "Grand-Pré, Acadia",
+    "at": [
+     45.1,
+     -64.31
+    ],
+    "work": "farmer"
    },
    {
     "prompt": "Small farmer in Cabahannocer, St. James Parish, Louisiana, 1766",
     "year": 1766,
-    "place": "Cabahannocer, St. James Parish, Louisiana"
+    "place": "Cabahannocer, St. James Parish, Louisiana",
+    "at": [
+     30.03,
+     -90.81
+    ],
+    "work": "farmer"
    },
    {
     "prompt": "Cattle herder in St. Martinville, Attakapas, Louisiana, 1795",
     "year": 1795,
-    "place": "St. Martinville, Attakapas, Louisiana"
+    "place": "St. Martinville, Attakapas, Louisiana",
+    "at": [
+     30.13,
+     -91.83
+    ],
+    "work": "cattle-herder"
    }
   ],
   "deeper": {
    "key": "french:poitou",
    "prompt": "Farm labourer in La Chaussée, near Loudun, Poitou, 1630",
-   "year": 1630
+   "year": 1630,
+   "at": [
+    46.88,
+    0.11
+   ],
+   "work": "farm-labourer"
   },
   "evidence": [
    {
@@ -2562,6 +3060,18 @@
     "from": 1940,
     "to": 1970,
     "weight": 0.1
+   },
+   {
+    "place": "new-jersey",
+    "from": 1916,
+    "to": 1970,
+    "weight": 0.06
+   },
+   {
+    "place": "san-francisco",
+    "from": 1940,
+    "to": 1970,
+    "weight": 0.08
    }
   ],
   "surnames": [],
@@ -2589,23 +3099,43 @@
    {
     "prompt": "Sharecropper in Clarksdale, Mississippi, 1915",
     "year": 1915,
-    "place": "Clarksdale, Mississippi"
+    "place": "Clarksdale, Mississippi",
+    "at": [
+     34.2,
+     -90.57
+    ],
+    "work": "sharecropper"
    },
    {
-    "prompt": "Packinghouse worker on the South Side, Chicago, 1919",
+    "prompt": "Packinghouse worker in the South Side, Chicago, 1919",
     "year": 1919,
-    "place": "South Side, Chicago"
+    "place": "South Side, Chicago",
+    "at": [
+     41.81,
+     -87.65
+    ],
+    "work": "factory-hand"
    },
    {
     "prompt": "Post office clerk in Bronzeville, Chicago, 1946",
     "year": 1946,
-    "place": "Bronzeville, Chicago"
+    "place": "Bronzeville, Chicago",
+    "at": [
+     41.82,
+     -87.62
+    ],
+    "work": "clerk"
    }
   ],
   "deeper": {
    "key": "african-american:enslaved-deep-south",
-   "prompt": "Enslaved field hand on a cotton plantation near Vicksburg, Mississippi, 1850",
-   "year": 1850
+   "prompt": "Enslaved field hand in Vicksburg, Mississippi, 1850",
+   "year": 1850,
+   "at": [
+    32.3,
+    -90.95
+   ],
+   "work": "field-slave"
   },
   "evidence": [
    {
@@ -2665,6 +3195,12 @@
     "from": 1900,
     "to": 1970,
     "weight": 0.08
+   },
+   {
+    "place": "new-jersey",
+    "from": 1900,
+    "to": 1970,
+    "weight": 0.05
    }
   ],
   "surnames": [],
@@ -2692,23 +3228,43 @@
    {
     "prompt": "Oyster shucker in Hampton, Virginia, 1895",
     "year": 1895,
-    "place": "Hampton, Virginia"
+    "place": "Hampton, Virginia",
+    "at": [
+     37.03,
+     -76.35
+    ],
+    "work": "shellfish-gatherer"
    },
    {
     "prompt": "Hod carrier in Foggy Bottom, Washington, 1905",
     "year": 1905,
-    "place": "Foggy Bottom, Washington"
+    "place": "Foggy Bottom, Washington",
+    "at": [
+     38.9,
+     -77.05
+    ],
+    "work": "construction-labourer"
    },
    {
     "prompt": "Government messenger in LeDroit Park, Washington, 1935",
     "year": 1935,
-    "place": "LeDroit Park, Washington"
+    "place": "LeDroit Park, Washington",
+    "at": [
+     38.92,
+     -77.02
+    ],
+    "work": "porter"
    }
   ],
   "deeper": {
    "key": "african-american:chesapeake",
-   "prompt": "Enslaved tobacco hand on a plantation in Prince George's County, Maryland, 1770",
-   "year": 1770
+   "prompt": "Enslaved tobacco hand in Prince George's County, Maryland, 1770",
+   "year": 1770,
+   "at": [
+    38.75,
+    -76.8
+   ],
+   "work": "field-slave"
   },
   "evidence": [
    {
@@ -2790,25 +3346,45 @@
   },
   "starts": [
    {
-    "prompt": "Truck farmer on St. Helena Island, South Carolina, 1885",
+    "prompt": "Truck farmer in St. Helena Island, South Carolina, 1885",
     "year": 1885,
-    "place": "St. Helena Island, South Carolina"
+    "place": "St. Helena Island, South Carolina",
+    "at": [
+     32.38,
+     -80.57
+    ],
+    "work": "market-gardener"
    },
    {
     "prompt": "Longshoreman in Charleston, South Carolina, 1905",
     "year": 1905,
-    "place": "Charleston, South Carolina"
+    "place": "Charleston, South Carolina",
+    "at": [
+     32.78,
+     -79.93
+    ],
+    "work": "dock-labourer"
    },
    {
     "prompt": "Elevator operator in Harlem, New York, 1935",
     "year": 1935,
-    "place": "Harlem, New York"
+    "place": "Harlem, New York",
+    "at": [
+     40.81,
+     -73.95
+    ],
+    "work": "lift-attendant"
    }
   ],
   "deeper": {
    "key": "west-african:rice-coast",
    "prompt": "Rice farmer in a Temne village near the Sierra Leone River, 1740",
-   "year": 1740
+   "year": 1740,
+   "at": [
+    8.62,
+    -13.05
+   ],
+   "work": "rice-farmer"
   },
   "evidence": [
    {
@@ -2886,25 +3462,45 @@
   },
   "starts": [
    {
-    "prompt": "Small farmer near New Echota, Cherokee Nation, 1835",
+    "prompt": "Small farmer in New Echota, Cherokee Nation, 1835",
     "year": 1835,
-    "place": "New Echota, Cherokee Nation"
+    "place": "New Echota, Cherokee Nation",
+    "at": [
+     34.52,
+     -84.88
+    ],
+    "work": "farmer"
    },
    {
-    "prompt": "Corn farmer near Tahlequah, Cherokee Nation, Indian Territory, 1840",
+    "prompt": "Corn farmer in Tahlequah, Cherokee Nation, 1840",
     "year": 1840,
-    "place": "Tahlequah, Indian Territory"
+    "place": "Tahlequah, Indian Territory",
+    "at": [
+     35.93,
+     -94.93
+    ],
+    "work": "farmer"
    },
    {
     "prompt": "Stock raiser in the Going Snake District, Cherokee Nation, 1870",
     "year": 1870,
-    "place": "Going Snake District, Indian Territory"
+    "place": "Going Snake District, Indian Territory",
+    "at": [
+     35.98,
+     -94.6
+    ],
+    "work": "cattle-herder"
    }
   ],
   "deeper": {
    "key": "cherokee:overhill-towns",
    "prompt": "Corn farmer in Chota, Overhill Cherokee town, 1750",
-   "year": 1750
+   "year": 1750,
+   "at": [
+    35.53,
+    -84.12
+   ],
+   "work": "farmer"
   },
   "evidence": [
    {
@@ -2952,6 +3548,12 @@
     "from": 1952,
     "to": 1970,
     "weight": 0.005
+   },
+   {
+    "place": "utah",
+    "from": 1868,
+    "to": 2020,
+    "weight": 0.05
    }
   ],
   "surnames": [],
@@ -2977,23 +3579,43 @@
    {
     "prompt": "Sheepherder in Canyon de Chelly, Navajo country, 1860",
     "year": 1860,
-    "place": "Canyon de Chelly"
+    "place": "Canyon de Chelly",
+    "at": [
+     36.13,
+     -109.47
+    ],
+    "work": "shepherd"
    },
    {
-    "prompt": "Ditch digger at Bosque Redondo, Fort Sumner, New Mexico, 1865",
+    "prompt": "Ditch digger in Bosque Redondo, New Mexico, 1865",
     "year": 1865,
-    "place": "Bosque Redondo, Fort Sumner, New Mexico"
+    "place": "Bosque Redondo, Fort Sumner, New Mexico",
+    "at": [
+     34.4,
+     -104.19
+    ],
+    "work": "navvy"
    },
    {
-    "prompt": "Weaver near Ganado, Arizona, 1890",
+    "prompt": "Weaver in Ganado, Arizona, 1890",
     "year": 1890,
-    "place": "Ganado, Arizona"
+    "place": "Ganado, Arizona",
+    "at": [
+     35.72,
+     -109.52
+    ],
+    "work": "weaver"
    }
   ],
   "deeper": {
    "key": "dine:dinetah",
    "prompt": "Sheepherder and corn farmer in the canyons near the San Juan River, Dinétah, 1700",
-   "year": 1700
+   "year": 1700,
+   "at": [
+    36.62,
+    -107.55
+   ],
+   "work": "shepherd"
   },
   "evidence": [
    {
@@ -3103,23 +3725,43 @@
    {
     "prompt": "Acequia farmer in Chimayó, New Mexico, 1890",
     "year": 1890,
-    "place": "Chimayó, New Mexico"
+    "place": "Chimayó, New Mexico",
+    "at": [
+     35.99,
+     -105.93
+    ],
+    "work": "farmer"
    },
    {
     "prompt": "Sugar beet worker in Greeley, Colorado, 1915",
     "year": 1915,
-    "place": "Greeley, Colorado"
+    "place": "Greeley, Colorado",
+    "at": [
+     40.42,
+     -104.71
+    ],
+    "work": "farm-labourer"
    },
    {
     "prompt": "Steelworker in Bessemer, Pueblo, Colorado, 1940",
     "year": 1940,
-    "place": "Bessemer, Pueblo, Colorado"
+    "place": "Bessemer, Pueblo, Colorado",
+    "at": [
+     38.24,
+     -104.61
+    ],
+    "work": "ironworker"
    }
   ],
   "deeper": {
    "key": "spanish:new-mexico-colony",
    "prompt": "Farmer in Santa Cruz de la Cañada, New Mexico, 1700",
-   "year": 1700
+   "year": 1700,
+   "at": [
+    35.99,
+    -106.04
+   ],
+   "work": "farmer"
   },
   "evidence": [
    {
@@ -3229,23 +3871,43 @@
    {
     "prompt": "Vaquero in Rio Grande City, Texas, 1875",
     "year": 1875,
-    "place": "Rio Grande City, Texas"
+    "place": "Rio Grande City, Texas",
+    "at": [
+     26.38,
+     -98.82
+    ],
+    "work": "ranch-hand"
    },
    {
-    "prompt": "Pecan sheller on the West Side of San Antonio, Texas, 1930",
+    "prompt": "Pecan sheller in the West Side, San Antonio, 1930",
     "year": 1930,
-    "place": "West Side, San Antonio, Texas"
+    "place": "West Side, San Antonio, Texas",
+    "at": [
+     29.42,
+     -98.53
+    ],
+    "work": "factory-hand"
    },
    {
     "prompt": "Cannery worker in Crystal City, Texas, 1958",
     "year": 1958,
-    "place": "Crystal City, Texas"
+    "place": "Crystal City, Texas",
+    "at": [
+     28.68,
+     -99.83
+    ],
+    "work": "factory-hand"
    }
   ],
   "deeper": {
    "key": "spanish:nuevo-santander",
-   "prompt": "Ranch hand on the river grants near Mier, Nuevo Santander, 1770",
-   "year": 1770
+   "prompt": "Ranch hand in Mier, Nuevo Santander, 1770",
+   "year": 1770,
+   "at": [
+    26.45,
+    -99.13
+   ],
+   "work": "ranch-hand"
   },
   "evidence": [
    {
@@ -3323,6 +3985,24 @@
     "from": 1920,
     "to": 1932,
     "weight": 0.01
+   },
+   {
+    "place": "arizona",
+    "from": 1900,
+    "to": 2020,
+    "weight": 0.03
+   },
+   {
+    "place": "colorado",
+    "from": 1910,
+    "to": 2020,
+    "weight": 0.03
+   },
+   {
+    "place": "mountain-west",
+    "from": 1940,
+    "to": 2020,
+    "weight": 0.03
    }
   ],
   "surnames": [
@@ -3387,23 +4067,43 @@
    {
     "prompt": "Sharecropper in Arandas, Jalisco, 1915",
     "year": 1915,
-    "place": "Arandas, Jalisco"
+    "place": "Arandas, Jalisco",
+    "at": [
+     20.7,
+     -102.35
+    ],
+    "work": "sharecropper"
    },
    {
     "prompt": "Brickyard worker in Belvedere, East Los Angeles, 1920",
     "year": 1920,
-    "place": "Belvedere, East Los Angeles"
+    "place": "Belvedere, East Los Angeles",
+    "at": [
+     34.03,
+     -118.16
+    ],
+    "work": "brickmaker"
    },
    {
     "prompt": "Garment worker in Boyle Heights, Los Angeles, 1946",
     "year": 1946,
-    "place": "Boyle Heights, Los Angeles"
+    "place": "Boyle Heights, Los Angeles",
+    "at": [
+     34.03,
+     -118.21
+    ],
+    "work": "garment-worker"
    }
   ],
   "deeper": {
    "key": "mexican:bajio",
-   "prompt": "Hacienda labourer near León, Guanajuato, 1750",
-   "year": 1750
+   "prompt": "Hacienda labourer in León, Guanajuato, 1750",
+   "year": 1750,
+   "at": [
+    21.08,
+    -101.63
+   ],
+   "work": "farm-labourer"
   },
   "evidence": [
    {
@@ -3491,6 +4191,18 @@
     "from": 1890,
     "to": 1950,
     "weight": 0.02
+   },
+   {
+    "place": "new-jersey",
+    "from": 1890,
+    "to": 1970,
+    "weight": 0.06
+   },
+   {
+    "place": "pennsylvania-coal",
+    "from": 1890,
+    "to": 1940,
+    "weight": 0.03
    }
   ],
   "surnames": [
@@ -3559,23 +4271,43 @@
    {
     "prompt": "Farm labourer in Sala Consilina, Salerno, 1898",
     "year": 1898,
-    "place": "Sala Consilina"
+    "place": "Sala Consilina",
+    "at": [
+     40.4,
+     15.59
+    ],
+    "work": "farm-labourer"
    },
    {
     "prompt": "Pick-and-shovel labourer in East Harlem, New York, 1905",
     "year": 1905,
-    "place": "East Harlem, New York"
+    "place": "East Harlem, New York",
+    "at": [
+     40.79,
+     -73.94
+    ],
+    "work": "navvy"
    },
    {
     "prompt": "Barber in the North End, Boston, 1930",
     "year": 1930,
-    "place": "North End, Boston"
+    "place": "North End, Boston",
+    "at": [
+     42.36,
+     -71.05
+    ],
+    "work": "barber"
    }
   ],
   "deeper": {
    "key": "neapolitan:campania",
-   "prompt": "Olive picker on a baron's estate near Avellino, 1650",
-   "year": 1650
+   "prompt": "Olive picker in Avellino, 1650",
+   "year": 1650,
+   "at": [
+    40.95,
+    14.83
+   ],
+   "work": "farm-labourer"
   },
   "evidence": [
    {
@@ -3657,6 +4389,12 @@
     "from": 1880,
     "to": 1950,
     "weight": 0.02
+   },
+   {
+    "place": "new-jersey",
+    "from": 1890,
+    "to": 1960,
+    "weight": 0.02
    }
   ],
   "surnames": [
@@ -3722,23 +4460,43 @@
    {
     "prompt": "Sulphur miner in Lercara Friddi, 1890",
     "year": 1890,
-    "place": "Lercara Friddi"
+    "place": "Lercara Friddi",
+    "at": [
+     37.75,
+     13.6
+    ],
+    "work": "miner"
    },
    {
     "prompt": "Fruit and vegetable seller in the French Market, New Orleans, 1900",
     "year": 1900,
-    "place": "French Quarter, New Orleans"
+    "place": "French Quarter, New Orleans",
+    "at": [
+     29.96,
+     -90.06
+    ],
+    "work": "costermonger"
    },
    {
     "prompt": "Cigar roller in Ybor City, Tampa, 1925",
     "year": 1925,
-    "place": "Ybor City, Tampa"
+    "place": "Ybor City, Tampa",
+    "at": [
+     27.96,
+     -82.44
+    ],
+    "work": "tobacco-worker"
    }
   ],
   "deeper": {
    "key": "sicilian:western-sicily",
-   "prompt": "Tuna fisherman at the tonnara of Favignana, 1700",
-   "year": 1700
+   "prompt": "Tuna fisherman in Favignana, 1700",
+   "year": 1700,
+   "at": [
+    37.93,
+    12.33
+   ],
+   "work": "fisher"
   },
   "evidence": [
    {
@@ -3870,23 +4628,43 @@
    {
     "prompt": "Market gardener in Chiavari, 1855",
     "year": 1855,
-    "place": "Chiavari"
+    "place": "Chiavari",
+    "at": [
+     44.32,
+     9.32
+    ],
+    "work": "market-gardener"
    },
    {
     "prompt": "Vegetable gardener in the Bayview, San Francisco, 1875",
     "year": 1875,
-    "place": "Bayview, San Francisco"
+    "place": "Bayview, San Francisco",
+    "at": [
+     37.73,
+     -122.39
+    ],
+    "work": "market-gardener"
    },
    {
     "prompt": "Scavenger in North Beach, San Francisco, 1921",
     "year": 1921,
-    "place": "North Beach, San Francisco"
+    "place": "North Beach, San Francisco",
+    "at": [
+     37.8,
+     -122.41
+    ],
+    "work": "refuse-collector"
    }
   ],
   "deeper": {
    "key": "genoese:liguria",
    "prompt": "Chestnut gatherer in the Fontanabuona valley, 1700",
-   "year": 1700
+   "year": 1700,
+   "at": [
+    44.43,
+    9.22
+   ],
+   "work": "gatherer"
   },
   "evidence": [
    {
@@ -3980,6 +4758,18 @@
     "from": 1854,
     "to": 1900,
     "weight": 0.01
+   },
+   {
+    "place": "new-jersey",
+    "from": 1890,
+    "to": 1970,
+    "weight": 0.04
+   },
+   {
+    "place": "new-york",
+    "from": 1890,
+    "to": 1970,
+    "weight": 0.03
    }
   ],
   "surnames": [
@@ -4045,23 +4835,43 @@
    {
     "prompt": "Farmhand in the Gniezno district, 1885",
     "year": 1885,
-    "place": "Gniezno"
+    "place": "Gniezno",
+    "at": [
+     52.53,
+     17.6
+    ],
+    "work": "farm-hand"
    },
    {
     "prompt": "Packinghouse worker in Back of the Yards, Chicago, 1895",
     "year": 1895,
-    "place": "Back of the Yards, Chicago"
+    "place": "Back of the Yards, Chicago",
+    "at": [
+     41.81,
+     -87.66
+    ],
+    "work": "factory-hand"
    },
    {
     "prompt": "Auto plant worker in Hamtramck, 1925",
     "year": 1925,
-    "place": "Hamtramck"
+    "place": "Hamtramck",
+    "at": [
+     42.4,
+     -83.06
+    ],
+    "work": "machine-operator"
    }
   ],
   "deeper": {
    "key": "polish:greater-poland",
    "prompt": "Serf ploughman in a village near Kalisz, 1650",
-   "year": 1650
+   "year": 1650,
+   "at": [
+    51.79,
+    18.03
+   ],
+   "work": "serf"
   },
   "evidence": [
    {
@@ -4169,6 +4979,12 @@
     "from": 1920,
     "to": 1960,
     "weight": 0.05
+   },
+   {
+    "place": "new-jersey",
+    "from": 1890,
+    "to": 1970,
+    "weight": 0.04
    }
   ],
   "surnames": [
@@ -4235,23 +5051,43 @@
    {
     "prompt": "Tailor in Pinsk, 1895",
     "year": 1895,
-    "place": "Pinsk"
+    "place": "Pinsk",
+    "at": [
+     52.11,
+     26.1
+    ],
+    "work": "tailor"
    },
    {
-    "prompt": "Sewing-machine operator on the Lower East Side, New York, 1905",
+    "prompt": "Sewing-machine operator in the Lower East Side, New York, 1905",
     "year": 1905,
-    "place": "Lower East Side, New York"
+    "place": "Lower East Side, New York",
+    "at": [
+     40.72,
+     -73.99
+    ],
+    "work": "garment-worker"
    },
    {
     "prompt": "Grocer in Brownsville, Brooklyn, 1935",
     "year": 1935,
-    "place": "Brownsville, Brooklyn"
+    "place": "Brownsville, Brooklyn",
+    "at": [
+     40.66,
+     -73.91
+    ],
+    "work": "grocer"
    }
   ],
   "deeper": {
    "key": "ashkenazi:lithuania",
-   "prompt": "Tavern keeper on a noble's estate near Grodno, 1750",
-   "year": 1750
+   "prompt": "Tavern keeper in Grodno, 1750",
+   "year": 1750,
+   "at": [
+    53.65,
+    23.9
+   ],
+   "work": "publican"
   },
   "evidence": [
    {
@@ -4333,6 +5169,12 @@
     "from": 1890,
     "to": 1960,
     "weight": 0.01
+   },
+   {
+    "place": "new-jersey",
+    "from": 1890,
+    "to": 1960,
+    "weight": 0.02
    }
   ],
   "surnames": [
@@ -4396,23 +5238,43 @@
    {
     "prompt": "Petty trader in Brody, 1890",
     "year": 1890,
-    "place": "Brody"
+    "place": "Brody",
+    "at": [
+     50.08,
+     25.15
+    ],
+    "work": "pedlar"
    },
    {
-    "prompt": "Furrier's helper on the Lower East Side, New York, 1907",
+    "prompt": "Furrier's helper in the Lower East Side, New York, 1907",
     "year": 1907,
-    "place": "Lower East Side, New York"
+    "place": "Lower East Side, New York",
+    "at": [
+     40.72,
+     -73.99
+    ],
+    "work": "leatherworker"
    },
    {
     "prompt": "Shopkeeper in Williamsburg, Brooklyn, 1935",
     "year": 1935,
-    "place": "Williamsburg, Brooklyn"
+    "place": "Williamsburg, Brooklyn",
+    "at": [
+     40.71,
+     -73.96
+    ],
+    "work": "shopkeeper"
    }
   ],
   "deeper": {
    "key": "ashkenazi:lesser-poland",
    "prompt": "Tavern keeper in a village near Tarnow, 1720",
-   "year": 1720
+   "year": 1720,
+   "at": [
+    50.04,
+    20.92
+   ],
+   "work": "publican"
   },
   "evidence": [
    {
@@ -4488,6 +5350,12 @@
     "from": 1890,
     "to": 1950,
     "weight": 0.005
+   },
+   {
+    "place": "new-jersey",
+    "from": 1890,
+    "to": 1960,
+    "weight": 0.01
    }
   ],
   "surnames": [
@@ -4522,7 +5390,42 @@
    "matulis",
    "ramanauskas",
    "bernotas",
-   "kudirka"
+   "kudirka",
+   "bagdonas",
+   "butkevicius",
+   "gudaitis",
+   "jankus",
+   "jurgaitis",
+   "kalvaitis",
+   "karvelis",
+   "kriauciunas",
+   "kubilius",
+   "lapinskas",
+   "mazeika",
+   "misiunas",
+   "naujokas",
+   "petraitis",
+   "rackauskas",
+   "sabonis",
+   "sadauskas",
+   "stankus",
+   "tamulis",
+   "tamosaitis",
+   "valaitis",
+   "vaitkevicius",
+   "zilinskas",
+   "zemaitaitis",
+   "grigaitis",
+   "jasaitis",
+   "jurkus",
+   "petkus",
+   "yankauskas",
+   "zukas",
+   "dambrauskas",
+   "matulaitis",
+   "narbutas",
+   "miskinis",
+   "strazdas"
   ],
   "surnameStrength": 0.9,
   "placeOnly": false,
@@ -4547,23 +5450,43 @@
    {
     "prompt": "Farmhand in the Marijampole district, 1890",
     "year": 1890,
-    "place": "Marijampole"
+    "place": "Marijampole",
+    "at": [
+     54.56,
+     23.35
+    ],
+    "work": "farm-hand"
    },
    {
     "prompt": "Coal miner in Shenandoah, Pennsylvania, 1895",
     "year": 1895,
-    "place": "Shenandoah, Pennsylvania"
+    "place": "Shenandoah, Pennsylvania",
+    "at": [
+     40.82,
+     -76.2
+    ],
+    "work": "coal-miner"
    },
    {
     "prompt": "Meatpacking worker in Back of the Yards, Chicago, 1925",
     "year": 1925,
-    "place": "Back of the Yards, Chicago"
+    "place": "Back of the Yards, Chicago",
+    "at": [
+     41.81,
+     -87.66
+    ],
+    "work": "factory-hand"
    }
   ],
   "deeper": {
    "key": "baltic:samogitia",
    "prompt": "Flax grower in a village near Telsiai, 1650",
-   "year": 1650
+   "year": 1650,
+   "at": [
+    55.95,
+    22.3
+   ],
+   "work": "farmer"
   },
   "evidence": [
    {
@@ -4639,6 +5562,12 @@
     "from": 1900,
     "to": 1930,
     "weight": 0.005
+   },
+   {
+    "place": "new-jersey",
+    "from": 1890,
+    "to": 1960,
+    "weight": 0.03
    }
   ],
   "surnames": [
@@ -4672,7 +5601,42 @@
    "wasylyk",
    "yurkovich",
    "andrusiak",
-   "babiak"
+   "babiak",
+   "ihnat",
+   "kuchta",
+   "medvid",
+   "popovich",
+   "rusinko",
+   "senko",
+   "sotak",
+   "yurko",
+   "bilyk",
+   "dmytryshyn",
+   "kowalyshyn",
+   "levytsky",
+   "maksymiuk",
+   "marchuk",
+   "ostapchuk",
+   "savchuk",
+   "semeniuk",
+   "shevchenko",
+   "stasiuk",
+   "tymchuk",
+   "voloshyn",
+   "wasylyshyn",
+   "yarema",
+   "zaharchuk",
+   "kravets",
+   "kowal",
+   "lysak",
+   "romaniuk",
+   "slobodian",
+   "hnatiuk",
+   "petrenko",
+   "kozak",
+   "bondar",
+   "demchuk",
+   "fedoruk"
   ],
   "surnameStrength": 0.55,
   "placeOnly": false,
@@ -4696,23 +5660,43 @@
    {
     "prompt": "Farmhand in Wysowa, Lemko region, 1900",
     "year": 1900,
-    "place": "Wysowa"
+    "place": "Wysowa",
+    "at": [
+     49.44,
+     21.18
+    ],
+    "work": "farm-hand"
    },
    {
     "prompt": "Coal miner in Olyphant, Pennsylvania, 1898",
     "year": 1898,
-    "place": "Olyphant, Pennsylvania"
+    "place": "Olyphant, Pennsylvania",
+    "at": [
+     41.47,
+     -75.6
+    ],
+    "work": "coal-miner"
    },
    {
     "prompt": "Steelworker in Homestead, Pennsylvania, 1928",
     "year": 1928,
-    "place": "Homestead, Pennsylvania"
+    "place": "Homestead, Pennsylvania",
+    "at": [
+     40.41,
+     -79.91
+    ],
+    "work": "ironworker"
    }
   ],
   "deeper": {
    "key": "rusyn:lemkovyna",
    "prompt": "Herder in the Beskid hills above Gorlice, 1700",
-   "year": 1700
+   "year": 1700,
+   "at": [
+    49.57,
+    21.15
+   ],
+   "work": "herder"
   },
   "evidence": [
    {
@@ -4788,6 +5772,12 @@
     "from": 1900,
     "to": 1940,
     "weight": 0.005
+   },
+   {
+    "place": "arizona",
+    "from": 1910,
+    "to": 1960,
+    "weight": 0.005
    }
   ],
   "surnames": [
@@ -4846,23 +5836,43 @@
    {
     "prompt": "Wheat farmer in the Kars district, 1904",
     "year": 1904,
-    "place": "Kars"
+    "place": "Kars",
+    "at": [
+     40.6,
+     43.1
+    ],
+    "work": "farmer"
    },
    {
     "prompt": "Railroad yard labourer in the Flats, Los Angeles, 1908",
     "year": 1908,
-    "place": "The Flats, Los Angeles"
+    "place": "The Flats, Los Angeles",
+    "at": [
+     34.04,
+     -118.22
+    ],
+    "work": "navvy"
    },
    {
     "prompt": "Lumberyard worker in Boyle Heights, Los Angeles, 1935",
     "year": 1935,
-    "place": "Boyle Heights, Los Angeles"
+    "place": "Boyle Heights, Los Angeles",
+    "at": [
+     34.03,
+     -118.21
+    ],
+    "work": "sawyer"
    }
   ],
   "deeper": {
    "key": "russian:tambov",
    "prompt": "Serf ploughman in a village in Tambov province, 1760",
-   "year": 1760
+   "year": 1760,
+   "at": [
+    52.8,
+    41.3
+   ],
+   "work": "serf"
   },
   "evidence": [
    {
@@ -4944,6 +5954,30 @@
     "from": 1900,
     "to": 1950,
     "weight": 0.01
+   },
+   {
+    "place": "utah",
+    "from": 1905,
+    "to": 1940,
+    "weight": 0.03
+   },
+   {
+    "place": "mountain-west",
+    "from": 1905,
+    "to": 1940,
+    "weight": 0.01
+   },
+   {
+    "place": "baltimore",
+    "from": 1910,
+    "to": 2000,
+    "weight": 0.01
+   },
+   {
+    "place": "pittsburgh",
+    "from": 1905,
+    "to": 1960,
+    "weight": 0.01
    }
   ],
   "surnames": [
@@ -4976,7 +6010,47 @@
    "makris",
    "zervas",
    "poulos",
-   "georgiou"
+   "georgiou",
+   "angelopoulos",
+   "apostolou",
+   "athanasiou",
+   "christakis",
+   "constantinou",
+   "demetriou",
+   "dimas",
+   "doukas",
+   "fotopoulos",
+   "gianakos",
+   "giannopoulos",
+   "karamanlis",
+   "katsikas",
+   "lambros",
+   "lekas",
+   "pallas",
+   "panos",
+   "papademetriou",
+   "papanicolaou",
+   "pantazis",
+   "petrakis",
+   "spanos",
+   "stathopoulos",
+   "stavros",
+   "tsongas",
+   "vasilakis",
+   "vlachos",
+   "xenakis",
+   "dukakis",
+   "giannakopoulos",
+   "karagiannis",
+   "lambrakis",
+   "sarbanes",
+   "nikolaou",
+   "christodoulou",
+   "papadimitriou",
+   "kyriakopoulos",
+   "triantafillou",
+   "mavromatis",
+   "antonopoulos"
   ],
   "surnameStrength": 0.9,
   "placeOnly": false,
@@ -5003,23 +6077,43 @@
    {
     "prompt": "Shepherd in the Tripoli district, Arcadia, 1900",
     "year": 1900,
-    "place": "Tripoli, Arcadia"
+    "place": "Tripoli, Arcadia",
+    "at": [
+     37.51,
+     22.37
+    ],
+    "work": "shepherd"
    },
    {
     "prompt": "Mill hand in the Acre, Lowell, 1905",
     "year": 1905,
-    "place": "The Acre, Lowell"
+    "place": "The Acre, Lowell",
+    "at": [
+     42.65,
+     -71.32
+    ],
+    "work": "mill-worker"
    },
    {
     "prompt": "Lunchroom cook in Greektown, Chicago, 1930",
     "year": 1930,
-    "place": "Greektown, Chicago"
+    "place": "Greektown, Chicago",
+    "at": [
+     41.88,
+     -87.65
+    ],
+    "work": "cook"
    }
   ],
   "deeper": {
    "key": "greek:morea",
    "prompt": "Olive grower in a village near Kalamata, 1750",
-   "year": 1750
+   "year": 1750,
+   "at": [
+    37.07,
+    22.08
+   ],
+   "work": "farmer"
   },
   "evidence": [
    {
@@ -5101,6 +6195,12 @@
     "from": 1890,
     "to": 1960,
     "weight": 0.005
+   },
+   {
+    "place": "new-jersey",
+    "from": 1900,
+    "to": 1980,
+    "weight": 0.01
    }
   ],
   "surnames": [
@@ -5135,7 +6235,57 @@
    "vartanian",
    "arzoumanian",
    "haroutunian",
-   "kalustian"
+   "kalustian",
+   "abrahamian",
+   "adamian",
+   "alexanian",
+   "apkarian",
+   "aslanian",
+   "babayan",
+   "baghdasarian",
+   "balian",
+   "bedigian",
+   "demirjian",
+   "donabedian",
+   "ekmekjian",
+   "hachadourian",
+   "hairabedian",
+   "ishkhanian",
+   "kaprielian",
+   "keshishian",
+   "khachadourian",
+   "martirosyan",
+   "melkonian",
+   "mesrobian",
+   "nahigian",
+   "najarian",
+   "parseghian",
+   "petrosian",
+   "poladian",
+   "sahakian",
+   "sarafian",
+   "shahinian",
+   "tatarian",
+   "topalian",
+   "torosian",
+   "yeghiayan",
+   "yacoubian",
+   "zadoorian",
+   "mugrdechian",
+   "kassabian",
+   "kouyoumdjian",
+   "avedisian",
+   "bagdasarian",
+   "hovanessian",
+   "karapetian",
+   "gasparian",
+   "movsesian",
+   "panossian",
+   "samuelian",
+   "sarkissian",
+   "stepanian",
+   "yeremian",
+   "zorian"
   ],
   "surnameStrength": 0.95,
   "placeOnly": false,
@@ -5163,23 +6313,43 @@
    {
     "prompt": "Farmer in Husenik, Kharpert, 1895",
     "year": 1895,
-    "place": "Husenik, Kharpert"
+    "place": "Husenik, Kharpert",
+    "at": [
+     38.68,
+     39.24
+    ],
+    "work": "farmer"
    },
    {
     "prompt": "Wire mill hand in Worcester, Massachusetts, 1900",
     "year": 1900,
-    "place": "Worcester, Massachusetts"
+    "place": "Worcester, Massachusetts",
+    "at": [
+     42.26,
+     -71.8
+    ],
+    "work": "factory-hand"
    },
    {
     "prompt": "Raisin grape grower in Fowler, Fresno County, 1925",
     "year": 1925,
-    "place": "Fowler, California"
+    "place": "Fowler, California",
+    "at": [
+     36.63,
+     -119.68
+    ],
+    "work": "vine-dresser"
    }
   ],
   "deeper": {
    "key": "armenian:sophene",
    "prompt": "Vineyard keeper in a village on the Kharpert plain, 1650",
-   "year": 1650
+   "year": 1650,
+   "at": [
+    38.66,
+    39.3
+   ],
+   "work": "vine-dresser"
   },
   "evidence": [
    {
@@ -5267,6 +6437,12 @@
     "from": 1890,
     "to": 1950,
     "weight": 0.005
+   },
+   {
+    "place": "new-jersey",
+    "from": 1890,
+    "to": 1960,
+    "weight": 0.005
    }
   ],
   "surnames": [
@@ -5301,7 +6477,48 @@
    "touma",
    "yazbek",
    "zogby",
-   "awad"
+   "awad",
+   "ayoub",
+   "bashara",
+   "deeb",
+   "eid",
+   "fares",
+   "ghanem",
+   "habib",
+   "hakim",
+   "jabbour",
+   "kassab",
+   "khouri",
+   "malouf",
+   "mansour",
+   "nahra",
+   "sleiman",
+   "sfeir",
+   "tabet",
+   "wakim",
+   "yazbeck",
+   "aboud",
+   "abdo",
+   "atiyeh",
+   "attiyeh",
+   "chamoun",
+   "daoud",
+   "fakhoury",
+   "hajjar",
+   "kfoury",
+   "maalouf",
+   "nehme",
+   "saba",
+   "semaan",
+   "shahin",
+   "shalhoub",
+   "shibley",
+   "tamer",
+   "yared",
+   "abdelnour",
+   "kassis",
+   "haggar",
+   "farha"
   ],
   "surnameStrength": 0.8,
   "placeOnly": false,
@@ -5327,23 +6544,43 @@
    {
     "prompt": "Silk reeler in Bhamdoun, Mount Lebanon, 1890",
     "year": 1890,
-    "place": "Bhamdoun"
+    "place": "Bhamdoun",
+    "at": [
+     33.81,
+     35.65
+    ],
+    "work": "spinner"
    },
    {
     "prompt": "Dry-goods pedlar in Little Syria, New York, 1898",
     "year": 1898,
-    "place": "Washington Street, New York"
+    "place": "Washington Street, New York",
+    "at": [
+     40.71,
+     -74.01
+    ],
+    "work": "pedlar"
    },
    {
     "prompt": "Shopkeeper in the South End, Boston, 1930",
     "year": 1930,
-    "place": "South End, Boston"
+    "place": "South End, Boston",
+    "at": [
+     42.34,
+     -71.07
+    ],
+    "work": "shopkeeper"
    }
   ],
   "deeper": {
    "key": "maronite:mount-lebanon",
    "prompt": "Terrace farmer in the Qadisha valley, 1700",
-   "year": 1700
+   "year": 1700,
+   "at": [
+    34.25,
+    35.95
+   ],
+   "work": "terrace-farmer"
   },
   "evidence": [
    {
@@ -5413,6 +6650,18 @@
     "from": 1870,
     "to": 1950,
     "weight": 0.02
+   },
+   {
+    "place": "boston",
+    "from": 1880,
+    "to": 2020,
+    "weight": 0.02
+   },
+   {
+    "place": "mountain-west",
+    "from": 1980,
+    "to": 2020,
+    "weight": 0.01
    }
   ],
   "surnames": [
@@ -5445,7 +6694,75 @@
    "sylvia",
    "rose",
    "machado",
-   "mendes"
+   "mendes",
+   "ataide",
+   "azevedo",
+   "alves",
+   "arruda",
+   "borges",
+   "brum",
+   "cardoso",
+   "carvalho",
+   "coelho",
+   "cordeiro",
+   "cunha",
+   "dutra",
+   "enos",
+   "estrela",
+   "faria",
+   "fontes",
+   "goulart",
+   "gularte",
+   "lemos",
+   "leal",
+   "linhares",
+   "lourenco",
+   "maciel",
+   "meneses",
+   "menezes",
+   "mattos",
+   "matos",
+   "mota",
+   "motta",
+   "nunes",
+   "oliveira",
+   "pimentel",
+   "quadros",
+   "rapoza",
+   "rezendes",
+   "resendes",
+   "sequeira",
+   "serpa",
+   "simas",
+   "soares",
+   "souza",
+   "terra",
+   "toste",
+   "valadao",
+   "ventura",
+   "viera",
+   "fagundes",
+   "dias",
+   "rocha",
+   "borba",
+   "brazil",
+   "rosa",
+   "perry",
+   "carreiro",
+   "rebello",
+   "travassos",
+   "almeida",
+   "gonsalves",
+   "jacinto",
+   "ourique",
+   "simoes",
+   "gomes",
+   "pavao",
+   "andrade",
+   "correa",
+   "dacosta",
+   "lopes",
+   "martins"
   ],
   "surnameStrength": 0.65,
   "placeOnly": false,
@@ -5465,30 +6782,71 @@
     "scallop fisherman",
     "dairy milker",
     "dairy farmer",
-    "cranberry picker"
+    "cranberry picker",
+    "raisin grape grower"
    ]
   },
   "starts": [
    {
     "prompt": "Fisherman in Rabo de Peixe, Sao Miguel, 1900",
     "year": 1900,
-    "place": "Rabo de Peixe"
+    "place": "Rabo de Peixe",
+    "at": [
+     37.81,
+     -25.58
+    ],
+    "work": "fisher"
+   },
+   {
+    "prompt": "Raisin grape grower in Selma, Fresno County, 1925",
+    "year": 1925,
+    "place": "Selma, California",
+    "at": [
+     36.57,
+     -119.61
+    ],
+    "work": "vine-dresser"
+   },
+   {
+    "prompt": "Dairy farmer in Tulare, 1920",
+    "year": 1920,
+    "place": "Tulare, California",
+    "at": [
+     36.21,
+     -119.35
+    ],
+    "work": "dairy-farmer"
    },
    {
     "prompt": "Cotton mill weaver in Fall River, 1905",
     "year": 1905,
-    "place": "Fall River, Massachusetts"
+    "place": "Fall River, Massachusetts",
+    "at": [
+     41.7,
+     -71.16
+    ],
+    "work": "mill-worker"
    },
    {
     "prompt": "Scallop fisherman in New Bedford, 1935",
     "year": 1935,
-    "place": "New Bedford, Massachusetts"
+    "place": "New Bedford, Massachusetts",
+    "at": [
+     41.64,
+     -70.93
+    ],
+    "work": "fisher"
    }
   ],
   "deeper": {
    "key": "azorean:sao-miguel",
    "prompt": "Wheat farmer in Ribeira Grande, Sao Miguel, 1700",
-   "year": 1700
+   "year": 1700,
+   "at": [
+    37.82,
+    -25.52
+   ],
+   "work": "farmer"
   },
   "evidence": [
    {
@@ -5502,6 +6860,10 @@
    {
     "claim": "Azorean families built much of the dairy industry of the San Joaquin Valley.",
     "status": "documented"
+   },
+   {
+    "claim": "Around Fresno and Tulare some Portuguese families also grew grapes, figs and other tree and vine crops.",
+    "status": "inference"
    },
    {
     "claim": "The Holy Ghost festas went with them to New England, California and Hawaii.",
@@ -5590,7 +6952,44 @@
    "correia",
    "mendonca",
    "dias",
-   "nunes"
+   "nunes",
+   "quintal",
+   "faria",
+   "gois",
+   "ornelas",
+   "drumond",
+   "escorcio",
+   "spinola",
+   "aguiar",
+   "henriques",
+   "nascimento",
+   "sardinha",
+   "cabral",
+   "caires",
+   "olim",
+   "ferraz",
+   "barros",
+   "brazao",
+   "camacho",
+   "nobriga",
+   "rapozo",
+   "viveiros",
+   "texeira",
+   "vierra",
+   "correa",
+   "decosta",
+   "dacosta",
+   "marciel",
+   "pacheco",
+   "medeiros",
+   "tavares",
+   "fernandez",
+   "pimentel",
+   "mendes",
+   "goveia",
+   "vasconcellos",
+   "costa",
+   "gonsalves"
   ],
   "surnameStrength": 0.45,
   "placeOnly": false,
@@ -5616,23 +7015,43 @@
    {
     "prompt": "Vineyard labourer in Camara de Lobos, Madeira, 1880",
     "year": 1880,
-    "place": "Camara de Lobos"
+    "place": "Camara de Lobos",
+    "at": [
+     32.65,
+     -16.98
+    ],
+    "work": "vine-dresser"
    },
    {
     "prompt": "Sugar cane field hand in Paia, Maui, 1885",
     "year": 1885,
-    "place": "Paia, Maui"
+    "place": "Paia, Maui",
+    "at": [
+     20.91,
+     -156.37
+    ],
+    "work": "farm-hand"
    },
    {
     "prompt": "Truck farmer in Kula, Maui, 1910",
     "year": 1910,
-    "place": "Kula, Maui"
+    "place": "Kula, Maui",
+    "at": [
+     20.79,
+     -156.33
+    ],
+    "work": "market-gardener"
    }
   ],
   "deeper": {
    "key": "madeiran:madeira",
    "prompt": "Sugar cane cutter in Ribeira Brava, Madeira, 1550",
-   "year": 1550
+   "year": 1550,
+   "at": [
+    32.67,
+    -17.06
+   ],
+   "work": "farm-hand"
   },
   "evidence": [
    {
@@ -5708,6 +7127,12 @@
     "from": 1916,
     "to": 1960,
     "weight": 0.01
+   },
+   {
+    "place": "arizona",
+    "from": 1880,
+    "to": 2020,
+    "weight": 0.08
    }
   ],
   "surnames": [
@@ -5773,23 +7198,43 @@
    {
     "prompt": "Ranch hand in Sabinas Hidalgo, Nuevo Leon, 1905",
     "year": 1905,
-    "place": "Sabinas Hidalgo"
+    "place": "Sabinas Hidalgo",
+    "at": [
+     26.51,
+     -100.18
+    ],
+    "work": "ranch-hand"
    },
    {
     "prompt": "Cotton picker in Robstown, Nueces County, 1915",
     "year": 1915,
-    "place": "Robstown, Texas"
+    "place": "Robstown, Texas",
+    "at": [
+     27.79,
+     -97.67
+    ],
+    "work": "farm-labourer"
    },
    {
     "prompt": "Pecan sheller in the West Side, San Antonio, 1938",
     "year": 1938,
-    "place": "West Side, San Antonio"
+    "place": "West Side, San Antonio",
+    "at": [
+     29.42,
+     -98.53
+    ],
+    "work": "factory-hand"
    }
   ],
   "deeper": {
    "key": "novohispano:nuevo-leon",
-   "prompt": "Vaquero on a hacienda near Cerralvo, Nuevo Leon, 1750",
-   "year": 1750
+   "prompt": "Vaquero in Cerralvo, Nuevo Leon, 1750",
+   "year": 1750,
+   "at": [
+    26.12,
+    -99.65
+   ],
+   "work": "ranch-hand"
   },
   "evidence": [
    {
@@ -5865,6 +7310,24 @@
     "from": 1950,
     "to": 1960,
     "weight": 0.005
+   },
+   {
+    "place": "new-jersey",
+    "from": 1950,
+    "to": 2020,
+    "weight": 0.03
+   },
+   {
+    "place": "miami",
+    "from": 1990,
+    "to": 2020,
+    "weight": 0.03
+   },
+   {
+    "place": "boston",
+    "from": 1960,
+    "to": 2020,
+    "weight": 0.01
    }
   ],
   "surnames": [
@@ -5899,7 +7362,56 @@
    "acevedo",
    "reyes",
    "rosa",
-   "matos"
+   "matos",
+   "alicea",
+   "aponte",
+   "arroyo",
+   "ayala",
+   "berrios",
+   "cartagena",
+   "collazo",
+   "cordero",
+   "echevarria",
+   "fuentes",
+   "galarza",
+   "lebron",
+   "lugo",
+   "marrero",
+   "montanez",
+   "muniz",
+   "ocasio",
+   "olmeda",
+   "oquendo",
+   "otero",
+   "pabon",
+   "padilla",
+   "quiles",
+   "rios",
+   "roman",
+   "rosado",
+   "ruiz",
+   "salgado",
+   "serrano",
+   "sierra",
+   "toro",
+   "valentin",
+   "vega",
+   "villanueva",
+   "zayas",
+   "caraballo",
+   "carrasquillo",
+   "cotto",
+   "laboy",
+   "mercado",
+   "nazario",
+   "ortega",
+   "pantoja",
+   "santana",
+   "santos",
+   "sepulveda",
+   "velazquez",
+   "crespo",
+   "bonilla"
   ],
   "surnameStrength": 0.45,
   "placeOnly": false,
@@ -5925,23 +7437,43 @@
    {
     "prompt": "Tobacco stripper in Cayey, 1915",
     "year": 1915,
-    "place": "Cayey"
+    "place": "Cayey",
+    "at": [
+     18.11,
+     -66.17
+    ],
+    "work": "tobacco-worker"
    },
    {
     "prompt": "Cigar maker in East Harlem, New York, 1925",
     "year": 1925,
-    "place": "East Harlem, New York"
+    "place": "East Harlem, New York",
+    "at": [
+     40.79,
+     -73.94
+    ],
+    "work": "tobacco-worker"
    },
    {
     "prompt": "Garment worker in the South Bronx, New York, 1955",
     "year": 1955,
-    "place": "South Bronx, New York"
+    "place": "South Bronx, New York",
+    "at": [
+     40.82,
+     -73.91
+    ],
+    "work": "garment-worker"
    }
   ],
   "deeper": {
    "key": "boricua:puerto-rico",
    "prompt": "Small coffee farmer in the hills near Utuado, 1820",
-   "year": 1820
+   "year": 1820,
+   "at": [
+    18.24,
+    -66.72
+   ],
+   "work": "farmer"
   },
   "evidence": [
    {
@@ -6005,6 +7537,12 @@
     "from": 1870,
     "to": 1920,
     "weight": 0.005
+   },
+   {
+    "place": "new-jersey",
+    "from": 1960,
+    "to": 2000,
+    "weight": 0.06
    }
   ],
   "surnames": [
@@ -6037,7 +7575,46 @@
    "pujol",
    "cespedes",
    "varela",
-   "betancourt"
+   "betancourt",
+   "arencibia",
+   "alfonso",
+   "cardenas",
+   "castellanos",
+   "estefan",
+   "fajardo",
+   "fleites",
+   "hevia",
+   "iglesias",
+   "llorente",
+   "marrero",
+   "mesa",
+   "miranda",
+   "montalvo",
+   "oliva",
+   "padron",
+   "pineiro",
+   "portuondo",
+   "quesada",
+   "rubio",
+   "sardinas",
+   "sosa",
+   "toledo",
+   "valdivia",
+   "vega",
+   "zayas",
+   "fundora",
+   "cepero",
+   "perdomo",
+   "borrego",
+   "amador",
+   "socarras",
+   "lago",
+   "otero",
+   "olivera",
+   "abascal",
+   "pupo",
+   "leyva",
+   "batista"
   ],
   "surnameStrength": 0.35,
   "placeOnly": false,
@@ -6062,23 +7639,43 @@
    {
     "prompt": "Tobacco stripper in Havana, 1880",
     "year": 1880,
-    "place": "Havana"
+    "place": "Havana",
+    "at": [
+     23.13,
+     -82.36
+    ],
+    "work": "tobacco-worker"
    },
    {
     "prompt": "Cigar roller in Ybor City, Tampa, 1895",
     "year": 1895,
-    "place": "Ybor City, Tampa"
+    "place": "Ybor City, Tampa",
+    "at": [
+     27.96,
+     -82.44
+    ],
+    "work": "tobacco-worker"
    },
    {
     "prompt": "Cigar roller in West Tampa, 1925",
     "year": 1925,
-    "place": "West Tampa"
+    "place": "West Tampa",
+    "at": [
+     27.96,
+     -82.48
+    ],
+    "work": "tobacco-worker"
    }
   ],
   "deeper": {
    "key": "criollo:western-cuba",
    "prompt": "Tobacco grower in the Vuelta Abajo near Pinar del Rio, 1800",
-   "year": 1800
+   "year": 1800,
+   "at": [
+    22.38,
+    -83.8
+   ],
+   "work": "farmer"
   },
   "evidence": [
    {
@@ -6154,6 +7751,18 @@
     "from": 1920,
     "to": 1960,
     "weight": 0.005
+   },
+   {
+    "place": "new-jersey",
+    "from": 1965,
+    "to": 2020,
+    "weight": 0.02
+   },
+   {
+    "place": "mountain-west",
+    "from": 1990,
+    "to": 2020,
+    "weight": 0.02
    }
   ],
   "surnames": [
@@ -6185,7 +7794,37 @@
    "bacani",
    "gamboa",
    "andaya",
-   "respicio"
+   "respicio",
+   "abadilla",
+   "alconcel",
+   "bumanglag",
+   "cabatbat",
+   "cayetano",
+   "dagdagan",
+   "labrador",
+   "pacleb",
+   "pascual",
+   "quidilla",
+   "rosete",
+   "sabado",
+   "tolentino",
+   "viernes",
+   "yadao",
+   "tadeo",
+   "agustin",
+   "macaraeg",
+   "oandasan",
+   "agpaoa",
+   "ulep",
+   "pacis",
+   "abalos",
+   "tabios",
+   "dizon",
+   "manalo",
+   "soriano",
+   "reyes",
+   "mendoza",
+   "lorenzo"
   ],
   "surnameStrength": 0.5,
   "placeOnly": false,
@@ -6211,23 +7850,43 @@
    {
     "prompt": "Rice farmer in Badoc, Ilocos Norte, 1920",
     "year": 1920,
-    "place": "Badoc"
+    "place": "Badoc",
+    "at": [
+     17.93,
+     120.48
+    ],
+    "work": "rice-farmer"
    },
    {
     "prompt": "Sugar cane cutter in Waipahu, Oahu, 1925",
     "year": 1925,
-    "place": "Waipahu, Oahu"
+    "place": "Waipahu, Oahu",
+    "at": [
+     21.39,
+     -158.01
+    ],
+    "work": "farm-hand"
    },
    {
     "prompt": "Grape picker in Delano, 1955",
     "year": 1955,
-    "place": "Delano, California"
+    "place": "Delano, California",
+    "at": [
+     35.77,
+     -119.25
+    ],
+    "work": "farm-labourer"
    }
   ],
   "deeper": {
    "key": "ilocano:ilocos",
    "prompt": "Cotton weaver in Vigan, Ilocos Sur, 1780",
-   "year": 1780
+   "year": 1780,
+   "at": [
+    17.57,
+    120.39
+   ],
+   "work": "weaver"
   },
   "evidence": [
    {
@@ -6303,6 +7962,30 @@
     "from": 1890,
     "to": 1960,
     "weight": 0.02
+   },
+   {
+    "place": "mountain-west",
+    "from": 1900,
+    "to": 1945,
+    "weight": 0.01
+   },
+   {
+    "place": "utah",
+    "from": 1900,
+    "to": 1945,
+    "weight": 0.01
+   },
+   {
+    "place": "colorado",
+    "from": 1900,
+    "to": 1950,
+    "weight": 0.01
+   },
+   {
+    "place": "new-jersey",
+    "from": 1944,
+    "to": 1960,
+    "weight": 0.005
    }
   ],
   "surnames": [
@@ -6365,23 +8048,43 @@
    {
     "prompt": "Rice farmer in Suo-Oshima, Yamaguchi, 1890",
     "year": 1890,
-    "place": "Suo-Oshima"
+    "place": "Suo-Oshima",
+    "at": [
+     33.93,
+     132.2
+    ],
+    "work": "rice-farmer"
    },
    {
     "prompt": "Sugar cane field hand in Hilo, Hawaii, 1895",
     "year": 1895,
-    "place": "Hilo, Hawaii"
+    "place": "Hilo, Hawaii",
+    "at": [
+     19.72,
+     -155.09
+    ],
+    "work": "farm-hand"
    },
    {
     "prompt": "Carpenter in Moiliili, Honolulu, 1925",
     "year": 1925,
-    "place": "Moiliili, Honolulu"
+    "place": "Moiliili, Honolulu",
+    "at": [
+     21.3,
+     -157.82
+    ],
+    "work": "carpenter"
    }
   ],
   "deeper": {
    "key": "japanese:aki",
    "prompt": "Rice farmer in a village near Hiroshima castle town, 1750",
-   "year": 1750
+   "year": 1750,
+   "at": [
+    34.43,
+    132.42
+   ],
+   "work": "rice-farmer"
   },
   "evidence": [
    {
@@ -6470,7 +8173,51 @@
    "iha",
    "nakandakari",
    "yogi",
-   "matayoshi"
+   "matayoshi",
+   "miyagi",
+   "kina",
+   "asato",
+   "chibana",
+   "ganeko",
+   "ginoza",
+   "gima",
+   "hokama",
+   "irei",
+   "kamiya",
+   "kohatsu",
+   "kuba",
+   "maeshiro",
+   "nakamatsu",
+   "shiroma",
+   "sakima",
+   "takara",
+   "tamanaha",
+   "toma",
+   "uyeunten",
+   "yonahara",
+   "yonashiro",
+   "ishimine",
+   "inafuku",
+   "kuniyoshi",
+   "nakachi",
+   "onaga",
+   "tokeshi",
+   "uechi",
+   "akamine",
+   "aniya",
+   "gibo",
+   "hanashiro",
+   "higashionna",
+   "kishaba",
+   "kiyuna",
+   "maehara",
+   "nakamine",
+   "nakasato",
+   "oyakawa",
+   "shinsato",
+   "takushi",
+   "tamayose",
+   "yara"
   ],
   "surnameStrength": 0.95,
   "placeOnly": false,
@@ -6494,23 +8241,43 @@
    {
     "prompt": "Sweet potato farmer in Kin, Okinawa, 1905",
     "year": 1905,
-    "place": "Kin"
+    "place": "Kin",
+    "at": [
+     26.45,
+     127.92
+    ],
+    "work": "farmer"
    },
    {
     "prompt": "Sugar cane field hand in Ewa, Oahu, 1908",
     "year": 1908,
-    "place": "Ewa, Oahu"
+    "place": "Ewa, Oahu",
+    "at": [
+     21.34,
+     -158.04
+    ],
+    "work": "farm-hand"
    },
    {
     "prompt": "Pig farmer in Kalihi Valley, Honolulu, 1935",
     "year": 1935,
-    "place": "Kalihi Valley, Honolulu"
+    "place": "Kalihi Valley, Honolulu",
+    "at": [
+     21.35,
+     -157.86
+    ],
+    "work": "pig-keeper"
    }
   ],
   "deeper": {
    "key": "ryukyuan:okinawa",
    "prompt": "Sugar cane farmer in a village near Shuri, 1750",
-   "year": 1750
+   "year": 1750,
+   "at": [
+    26.2,
+    127.74
+   ],
+   "work": "farmer"
   },
   "evidence": [
    {
@@ -6600,6 +8367,12 @@
     "from": 1880,
     "to": 1960,
     "weight": 0.005
+   },
+   {
+    "place": "mountain-west",
+    "from": 1860,
+    "to": 1900,
+    "weight": 0.02
    }
   ],
   "surnames": [
@@ -6634,7 +8407,40 @@
    "tong",
    "poon",
    "toy",
-   "wing"
+   "wing",
+   "chow",
+   "choy",
+   "chung",
+   "fung",
+   "gong",
+   "hee",
+   "jue",
+   "kong",
+   "lau",
+   "lai",
+   "leung",
+   "lowe",
+   "mar",
+   "ong",
+   "seto",
+   "soohoo",
+   "tang",
+   "young",
+   "yep",
+   "yung",
+   "der",
+   "hong",
+   "joe",
+   "jow",
+   "mock",
+   "ow",
+   "pon",
+   "szeto",
+   "ho",
+   "gim",
+   "sit",
+   "tam",
+   "kwok"
   ],
   "surnameStrength": 0.7,
   "placeOnly": false,
@@ -6660,23 +8466,43 @@
    {
     "prompt": "Rice farmer in Duanfen, Taishan, 1866",
     "year": 1866,
-    "place": "Duanfen, Taishan"
+    "place": "Duanfen, Taishan",
+    "at": [
+     21.97,
+     112.67
+    ],
+    "work": "rice-farmer"
    },
    {
     "prompt": "Levee labourer in Walnut Grove, Sacramento delta, 1876",
     "year": 1876,
-    "place": "Walnut Grove, California"
+    "place": "Walnut Grove, California",
+    "at": [
+     38.24,
+     -121.51
+    ],
+    "work": "navvy"
    },
    {
     "prompt": "Grocer in Greenville, Mississippi, 1925",
     "year": 1925,
-    "place": "Greenville, Mississippi"
+    "place": "Greenville, Mississippi",
+    "at": [
+     33.41,
+     -91.06
+    ],
+    "work": "grocer"
    }
   ],
   "deeper": {
    "key": "cantonese:siyi",
    "prompt": "Rice farmer in a walled village near Xinning, 1700",
-   "year": 1700
+   "year": 1700,
+   "at": [
+    22.28,
+    112.76
+   ],
+   "work": "rice-farmer"
   },
   "evidence": [
    {
@@ -6746,6 +8572,36 @@
     "from": 1905,
     "to": 1950,
     "weight": 0.003
+   },
+   {
+    "place": "new-jersey",
+    "from": 1980,
+    "to": 2020,
+    "weight": 0.03
+   },
+   {
+    "place": "new-york",
+    "from": 1970,
+    "to": 2020,
+    "weight": 0.03
+   },
+   {
+    "place": "virginia",
+    "from": 1975,
+    "to": 2020,
+    "weight": 0.02
+   },
+   {
+    "place": "chicago",
+    "from": 1970,
+    "to": 2020,
+    "weight": 0.01
+   },
+   {
+    "place": "seattle",
+    "from": 1970,
+    "to": 2020,
+    "weight": 0.01
    }
   ],
   "surnames": [
@@ -6782,7 +8638,40 @@
    "noh",
    "kwak",
    "min",
-   "ryu"
+   "ryu",
+   "yi",
+   "rhee",
+   "pak",
+   "paik",
+   "cha",
+   "chun",
+   "chae",
+   "ha",
+   "hyun",
+   "jin",
+   "joo",
+   "ju",
+   "koo",
+   "ku",
+   "maeng",
+   "na",
+   "sohn",
+   "suh",
+   "sung",
+   "tak",
+   "um",
+   "won",
+   "yeo",
+   "yim",
+   "yu",
+   "jeong",
+   "choe",
+   "hahn",
+   "hur",
+   "whang",
+   "yum",
+   "jang",
+   "jung"
   ],
   "surnameStrength": 0.65,
   "placeOnly": false,
@@ -6808,23 +8697,43 @@
    {
     "prompt": "Dock worker in Chemulpo, 1902",
     "year": 1902,
-    "place": "Chemulpo (Incheon)"
+    "place": "Chemulpo (Incheon)",
+    "at": [
+     37.47,
+     126.62
+    ],
+    "work": "dock-labourer"
    },
    {
     "prompt": "Sugar cane field hand in Ewa, Oahu, 1904",
     "year": 1904,
-    "place": "Ewa, Oahu"
+    "place": "Ewa, Oahu",
+    "at": [
+     21.34,
+     -158.04
+    ],
+    "work": "farm-hand"
    },
    {
     "prompt": "Fruit packer in Reedley, Fresno County, 1928",
     "year": 1928,
-    "place": "Reedley, California"
+    "place": "Reedley, California",
+    "at": [
+     36.6,
+     -119.45
+    ],
+    "work": "factory-hand"
    }
   ],
   "deeper": {
    "key": "korean:gyeonggi",
    "prompt": "Rice farmer in a village near Suwon, 1750",
-   "year": 1750
+   "year": 1750,
+   "at": [
+    37.24,
+    126.97
+   ],
+   "work": "rice-farmer"
   },
   "evidence": [
    {
@@ -6882,6 +8791,18 @@
     "from": 1905,
     "to": 1950,
     "weight": 0.002
+   },
+   {
+    "place": "new-york",
+    "from": 1980,
+    "to": 2020,
+    "weight": 0.01
+   },
+   {
+    "place": "new-jersey",
+    "from": 1980,
+    "to": 2020,
+    "weight": 0.005
    }
   ],
   "surnames": [
@@ -6916,7 +8837,43 @@
    "nijjar",
    "takhar",
    "dhami",
-   "rai"
+   "rai",
+   "aujla",
+   "basra",
+   "bhullar",
+   "cheema",
+   "dhindsa",
+   "kaur",
+   "khaira",
+   "kooner",
+   "mangat",
+   "nagra",
+   "pabla",
+   "rehal",
+   "sanghera",
+   "sekhon",
+   "sohi",
+   "sran",
+   "sumal",
+   "tiwana",
+   "uppal",
+   "virk",
+   "walia",
+   "chahal",
+   "gosal",
+   "hayer",
+   "jhutti",
+   "kahlon",
+   "kandola",
+   "khangura",
+   "mahal",
+   "mander",
+   "minhas",
+   "padda",
+   "sarai",
+   "shoker",
+   "thandi",
+   "johal"
   ],
   "surnameStrength": 0.8,
   "placeOnly": false,
@@ -6940,23 +8897,43 @@
    {
     "prompt": "Wheat farmer in Jalandhar district, 1905",
     "year": 1905,
-    "place": "Jalandhar district"
+    "place": "Jalandhar district",
+    "at": [
+     31.33,
+     75.58
+    ],
+    "work": "farmer"
    },
    {
     "prompt": "Lumber mill hand in Bellingham, Washington, 1906",
     "year": 1906,
-    "place": "Bellingham, Washington"
+    "place": "Bellingham, Washington",
+    "at": [
+     48.75,
+     -122.48
+    ],
+    "work": "sawyer"
    },
    {
     "prompt": "Peach grower in Yuba City, 1945",
     "year": 1945,
-    "place": "Yuba City, California"
+    "place": "Yuba City, California",
+    "at": [
+     39.14,
+     -121.62
+    ],
+    "work": "farmer"
    }
   ],
   "deeper": {
    "key": "jat:doaba",
    "prompt": "Wheat and sugarcane farmer in a village near Hoshiarpur, 1800",
-   "year": 1800
+   "year": 1800,
+   "at": [
+    31.48,
+    75.93
+   ],
+   "work": "farmer"
   },
   "evidence": [
    {
@@ -7014,6 +8991,12 @@
     "from": 1880,
     "to": 1930,
     "weight": 0.003
+   },
+   {
+    "place": "new-jersey",
+    "from": 1850,
+    "to": 1950,
+    "weight": 0.02
    }
   ],
   "surnames": [
@@ -7076,23 +9059,43 @@
    {
     "prompt": "Farmhand in Goes, Zeeland, 1846",
     "year": 1846,
-    "place": "Goes"
+    "place": "Goes",
+    "at": [
+     51.5,
+     3.89
+    ],
+    "work": "farm-hand"
    },
    {
     "prompt": "Land clearer in Holland, Michigan, 1848",
     "year": 1848,
-    "place": "Holland, Michigan"
+    "place": "Holland, Michigan",
+    "at": [
+     42.79,
+     -86.11
+    ],
+    "work": "woodcutter"
    },
    {
     "prompt": "Furniture factory hand in Grand Rapids, 1885",
     "year": 1885,
-    "place": "Grand Rapids, Michigan"
+    "place": "Grand Rapids, Michigan",
+    "at": [
+     42.96,
+     -85.67
+    ],
+    "work": "factory-hand"
    }
   ],
   "deeper": {
    "key": "dutch:zeeland",
-   "prompt": "Dike labourer on Walcheren, 1700",
-   "year": 1700
+   "prompt": "Dike labourer in Walcheren, 1700",
+   "year": 1700,
+   "at": [
+    51.53,
+    3.57
+   ],
+   "work": "navvy"
   },
   "evidence": [
    {
@@ -7204,7 +9207,55 @@
    "stastny",
    "vlcek",
    "mikeska",
-   "janak"
+   "janak",
+   "bartos",
+   "brazda",
+   "cech",
+   "chalupa",
+   "dusek",
+   "hlavaty",
+   "hora",
+   "hrdlicka",
+   "jirasek",
+   "kadlec",
+   "kalina",
+   "klima",
+   "kopecky",
+   "kotrla",
+   "kubala",
+   "maresh",
+   "matocha",
+   "mrazek",
+   "nemecek",
+   "pavlicek",
+   "polasek",
+   "sebesta",
+   "skrivanek",
+   "slovacek",
+   "strnad",
+   "sulak",
+   "tichy",
+   "vacek",
+   "vrana",
+   "zapalac",
+   "zahradnik",
+   "zezula",
+   "hejl",
+   "holub",
+   "janda",
+   "krejci",
+   "kubin",
+   "machacek",
+   "motl",
+   "novosad",
+   "prikryl",
+   "rehak",
+   "srubar",
+   "simek",
+   "stepan",
+   "vavra",
+   "vrba",
+   "zak"
   ],
   "surnameStrength": 0.75,
   "placeOnly": false,
@@ -7231,23 +9282,43 @@
    {
     "prompt": "Weaver in Frenstat pod Radhostem, Moravia, 1870",
     "year": 1870,
-    "place": "Frenstat pod Radhostem"
+    "place": "Frenstat pod Radhostem",
+    "at": [
+     49.55,
+     18.21
+    ],
+    "work": "weaver"
    },
    {
     "prompt": "Tenant cotton farmer in Fayetteville, Texas, 1875",
     "year": 1875,
-    "place": "Fayetteville, Texas"
+    "place": "Fayetteville, Texas",
+    "at": [
+     29.91,
+     -96.67
+    ],
+    "work": "sharecropper"
    },
    {
     "prompt": "Cotton farmer in West, Texas, 1905",
     "year": 1905,
-    "place": "West, Texas"
+    "place": "West, Texas",
+    "at": [
+     31.8,
+     -97.09
+    ],
+    "work": "cotton-grower"
    }
   ],
   "deeper": {
    "key": "czech:bohemia",
    "prompt": "Ploughman in a village near Pisek, 1650",
-   "year": 1650
+   "year": 1650,
+   "at": [
+    49.33,
+    14.18
+   ],
+   "work": "ploughman"
   },
   "evidence": [
    {
@@ -7272,5 +9343,2749 @@
    }
   ],
   "census": "w"
+ },
+ {
+  "key": "finnish:ostrobothnia",
+  "label": "Finns from Ostrobothnia (Vaasa province)",
+  "homeland": {
+   "place": "Vaasa",
+   "region": "Ostrobothnia, Grand Duchy of Finland",
+   "country": "finland"
+  },
+  "destinations": [
+   {
+    "place": "finland",
+    "from": 1850,
+    "to": 2020,
+    "weight": 0.9
+   },
+   {
+    "place": "midwest-farms",
+    "from": 1870,
+    "to": 1960,
+    "weight": 0.05
+   },
+   {
+    "place": "minneapolis",
+    "from": 1880,
+    "to": 1960,
+    "weight": 0.05
+   },
+   {
+    "place": "seattle",
+    "from": 1880,
+    "to": 1960,
+    "weight": 0.03
+   },
+   {
+    "place": "mountain-west",
+    "from": 1885,
+    "to": 1940,
+    "weight": 0.02
+   },
+   {
+    "place": "cleveland",
+    "from": 1890,
+    "to": 1950,
+    "weight": 0.01
+   },
+   {
+    "place": "new-england-mills",
+    "from": 1890,
+    "to": 1950,
+    "weight": 0.01
+   },
+   {
+    "place": "new-york",
+    "from": 1890,
+    "to": 1950,
+    "weight": 0.005
+   }
+  ],
+  "surnames": [
+   "maki",
+   "makinen",
+   "makela",
+   "niemi",
+   "nieminen",
+   "lahti",
+   "koski",
+   "koskinen",
+   "hakala",
+   "heikkinen",
+   "hautala",
+   "hautamaki",
+   "jarvi",
+   "jarvinen",
+   "korpela",
+   "lampi",
+   "lehto",
+   "lehtonen",
+   "mattila",
+   "salo",
+   "saari",
+   "saarinen",
+   "ranta",
+   "rautio",
+   "rintala",
+   "ollila",
+   "aho",
+   "ahonen",
+   "hiltunen",
+   "kangas",
+   "kallio",
+   "kivi",
+   "laine",
+   "laitinen",
+   "latvala",
+   "luoma",
+   "harju",
+   "kauppi",
+   "ketola",
+   "perala",
+   "peltola",
+   "perttula",
+   "pelto",
+   "pietila",
+   "pulkkinen",
+   "rajala",
+   "wiitala",
+   "wirtanen",
+   "tuomi",
+   "tervo",
+   "vainio"
+  ],
+  "surnameStrength": 0.75,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "crofter",
+    "farmhand",
+    "tar burner",
+    "log floater",
+    "fisherman",
+    "dairy maid"
+   ],
+   "destination": [
+    "iron ore miner",
+    "copper miner",
+    "lumberjack",
+    "salmon fisherman",
+    "dairy farmer",
+    "domestic servant",
+    "co-op store clerk"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Crofter in Lapua, 1890",
+    "year": 1890,
+    "place": "Lapua",
+    "at": [
+     62.97,
+     23.01
+    ],
+    "work": "crofter"
+   },
+   {
+    "prompt": "Iron ore miner in Hibbing, Minnesota, 1905",
+    "year": 1905,
+    "place": "Hibbing, Minnesota",
+    "at": [
+     47.43,
+     -92.94
+    ],
+    "work": "miner"
+   },
+   {
+    "prompt": "Salmon fisherman in Astoria, Oregon, 1910",
+    "year": 1910,
+    "place": "Astoria, Oregon",
+    "at": [
+     46.19,
+     -123.83
+    ],
+    "work": "fisher"
+   }
+  ],
+  "deeper": {
+   "key": "finnish:south-ostrobothnia",
+   "prompt": "Tar burner in Kauhava, 1760",
+   "year": 1760,
+   "at": [
+    63.1,
+    23.06
+   ],
+   "work": "charcoal-burner"
+  },
+  "evidence": [
+   {
+    "claim": "Most Finnish emigrants of 1870-1914 left from Vaasa province, in Ostrobothnia.",
+    "status": "documented"
+   },
+   {
+    "claim": "Finns worked in the copper mines of Michigan's Keweenaw Peninsula and the iron mines of Minnesota's Mesabi Range.",
+    "status": "documented"
+   },
+   {
+    "claim": "Finnish miners were prominent in the Mesabi Range strikes of 1907 and 1916.",
+    "status": "documented"
+   },
+   {
+    "claim": "Finnish fishermen and cannery workers settled at Astoria on the Columbia River.",
+    "status": "documented"
+   },
+   {
+    "claim": "Names ending in -nen, -la and Maki are almost always Finnish; many families also took Swedish-style -son names in America.",
+    "status": "inference"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "hungarian:northern-hungary",
+  "label": "Hungarians from northern and northeastern Hungary",
+  "homeland": {
+   "place": "Borsod county",
+   "region": "northern Hungary, Kingdom of Hungary",
+   "country": "hungary"
+  },
+  "destinations": [
+   {
+    "place": "hungary",
+    "from": 1850,
+    "to": 2020,
+    "weight": 0.9
+   },
+   {
+    "place": "cleveland",
+    "from": 1890,
+    "to": 1970,
+    "weight": 0.1
+   },
+   {
+    "place": "new-jersey",
+    "from": 1890,
+    "to": 1960,
+    "weight": 0.04
+   },
+   {
+    "place": "pittsburgh",
+    "from": 1885,
+    "to": 1950,
+    "weight": 0.04
+   },
+   {
+    "place": "pennsylvania-coal",
+    "from": 1885,
+    "to": 1940,
+    "weight": 0.02
+   },
+   {
+    "place": "detroit",
+    "from": 1900,
+    "to": 1960,
+    "weight": 0.03
+   },
+   {
+    "place": "new-york",
+    "from": 1890,
+    "to": 1970,
+    "weight": 0.03
+   },
+   {
+    "place": "chicago",
+    "from": 1890,
+    "to": 1960,
+    "weight": 0.01
+   }
+  ],
+  "surnames": [
+   "nagy",
+   "kovacs",
+   "toth",
+   "szabo",
+   "horvath",
+   "varga",
+   "kiss",
+   "molnar",
+   "nemeth",
+   "farkas",
+   "balogh",
+   "papp",
+   "takacs",
+   "juhasz",
+   "lakatos",
+   "meszaros",
+   "olah",
+   "racz",
+   "fekete",
+   "szilagyi",
+   "torok",
+   "feher",
+   "balazs",
+   "gal",
+   "kis",
+   "szucs",
+   "kocsis",
+   "pinter",
+   "fodor",
+   "szalai",
+   "sipos",
+   "magyar",
+   "lukacs",
+   "gulyas",
+   "biro",
+   "kiraly",
+   "katona",
+   "laszlo",
+   "jakab",
+   "balint",
+   "antal",
+   "szekely",
+   "vass",
+   "hegedus",
+   "halasz",
+   "bodnar",
+   "sandor",
+   "dobos",
+   "bartha",
+   "boros",
+   "vincze"
+  ],
+  "surnameStrength": 0.7,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "farmhand",
+    "day labourer",
+    "herdsman",
+    "vine dresser",
+    "harvest hand",
+    "smallholder"
+   ],
+   "destination": [
+    "steel mill hand",
+    "coal miner",
+    "foundry worker",
+    "factory hand",
+    "boarding house keeper",
+    "butcher"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Farmhand in Mezokovesd, 1900",
+    "year": 1900,
+    "place": "Mezokovesd",
+    "at": [
+     47.81,
+     20.57
+    ],
+    "work": "farm-hand"
+   },
+   {
+    "prompt": "Steel mill hand in Cleveland, 1908",
+    "year": 1908,
+    "place": "Cleveland, Ohio",
+    "at": [
+     41.48,
+     -81.62
+    ],
+    "work": "ironworker"
+   },
+   {
+    "prompt": "Coal miner in Windber, Pennsylvania, 1915",
+    "year": 1915,
+    "place": "Windber, Pennsylvania",
+    "at": [
+     40.24,
+     -78.83
+    ],
+    "work": "coal-miner"
+   }
+  ],
+  "deeper": {
+   "key": "hungarian:great-plain",
+   "prompt": "Herdsman in Hortobagy, 1750",
+   "year": 1750,
+   "at": [
+    47.58,
+    21.15
+   ],
+   "work": "herder"
+  },
+  "evidence": [
+   {
+    "claim": "Hungarian emigration before 1914 came mostly from the northern and northeastern counties.",
+    "status": "documented"
+   },
+   {
+    "claim": "Cleveland's Buckeye Road district held one of the largest Hungarian communities in the United States.",
+    "status": "documented"
+   },
+   {
+    "claim": "Many Hungarians meant to return, and a large share did.",
+    "status": "documented"
+   },
+   {
+    "claim": "US records before 1918 often list Slovaks, Rusyns and Germans from Hungary as Hungarian.",
+    "status": "documented"
+   },
+   {
+    "claim": "Nagy, Kovacs, Toth and Szabo are the most common Hungarian surnames and are rare in other groups.",
+    "status": "inference"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "slovak:eastern-slovakia",
+  "label": "Slovaks from Upper Hungary (Saris, Spis, Zemplin)",
+  "homeland": {
+   "place": "Presov",
+   "region": "Saris county, Upper Hungary",
+   "country": "slovakia"
+  },
+  "destinations": [
+   {
+    "place": "slovakia",
+    "from": 1850,
+    "to": 2020,
+    "weight": 0.9
+   },
+   {
+    "place": "pennsylvania-coal",
+    "from": 1880,
+    "to": 1940,
+    "weight": 0.08
+   },
+   {
+    "place": "pittsburgh",
+    "from": 1880,
+    "to": 1960,
+    "weight": 0.08
+   },
+   {
+    "place": "cleveland",
+    "from": 1885,
+    "to": 1960,
+    "weight": 0.05
+   },
+   {
+    "place": "new-jersey",
+    "from": 1890,
+    "to": 1960,
+    "weight": 0.03
+   },
+   {
+    "place": "chicago",
+    "from": 1890,
+    "to": 1960,
+    "weight": 0.02
+   },
+   {
+    "place": "new-york",
+    "from": 1890,
+    "to": 1960,
+    "weight": 0.01
+   }
+  ],
+  "surnames": [
+   "hudak",
+   "sabol",
+   "kuchar",
+   "kral",
+   "mihalik",
+   "mihalko",
+   "michalik",
+   "hornak",
+   "kostelnik",
+   "kollar",
+   "krajcik",
+   "oravec",
+   "slovak",
+   "slovik",
+   "strba",
+   "stefanik",
+   "simko",
+   "jurik",
+   "jurko",
+   "jancura",
+   "janosko",
+   "marcinko",
+   "matis",
+   "bielik",
+   "bielak",
+   "chovan",
+   "dudas",
+   "ferko",
+   "fedor",
+   "gajdos",
+   "hlavaty",
+   "kacmar",
+   "kacmarcik",
+   "klimko",
+   "kopcak",
+   "kovalcik",
+   "krupa",
+   "lesko",
+   "macko",
+   "mitro",
+   "pavlik",
+   "petras",
+   "sedlak",
+   "siska",
+   "sopko",
+   "tomko",
+   "tkac",
+   "uhrin",
+   "vargo",
+   "zelenak",
+   "kovac",
+   "kovach"
+  ],
+  "surnameStrength": 0.55,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "shepherd",
+    "farmhand",
+    "harvest labourer",
+    "wire tinker",
+    "linen weaver",
+    "woodcutter"
+   ],
+   "destination": [
+    "coal miner",
+    "steel mill hand",
+    "coke oven worker",
+    "boarding house keeper",
+    "slate picker",
+    "glass worker"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Shepherd in Bardejov, 1895",
+    "year": 1895,
+    "place": "Bardejov",
+    "at": [
+     49.29,
+     21.28
+    ],
+    "work": "shepherd"
+   },
+   {
+    "prompt": "Coal miner in Hazleton, Pennsylvania, 1900",
+    "year": 1900,
+    "place": "Hazleton, Pennsylvania",
+    "at": [
+     40.96,
+     -75.97
+    ],
+    "work": "coal-miner"
+   },
+   {
+    "prompt": "Steel mill hand in Braddock, Pennsylvania, 1910",
+    "year": 1910,
+    "place": "Braddock, Pennsylvania",
+    "at": [
+     40.4,
+     -79.87
+    ],
+    "work": "ironworker"
+   }
+  ],
+  "deeper": {
+   "key": "slovak:kysuce",
+   "prompt": "Tinker in Velke Rovne, 1780",
+   "year": 1780,
+   "at": [
+    49.29,
+    18.56
+   ],
+   "work": "pedlar"
+  },
+  "evidence": [
+   {
+    "claim": "Slovaks from the northeastern counties went mostly to the Pennsylvania coal fields and steel towns.",
+    "status": "documented"
+   },
+   {
+    "claim": "Before 1918 US officials usually recorded Slovaks as Hungarian or Austrian by nationality.",
+    "status": "documented"
+   },
+   {
+    "claim": "The National Slovak Society was founded in Pittsburgh in 1890.",
+    "status": "documented"
+   },
+   {
+    "claim": "The Pittsburgh Agreement of 1918 between Czech and Slovak organisations was signed in Pittsburgh.",
+    "status": "documented"
+   },
+   {
+    "claim": "Slovak and Rusyn surnames overlap heavily in the same villages (Hudak, Sopko, Lesko).",
+    "status": "inference"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "croatian:croatia-slovenia",
+  "label": "Croatians and Slovenes (Dalmatia, the Croatian Littoral, Carniola)",
+  "homeland": {
+   "place": "Rijeka",
+   "region": "Croatian Littoral and Carniola, Austria-Hungary",
+   "country": "croatia"
+  },
+  "destinations": [
+   {
+    "place": "croatia",
+    "from": 1850,
+    "to": 2020,
+    "weight": 0.9
+   },
+   {
+    "place": "cleveland",
+    "from": 1890,
+    "to": 1970,
+    "weight": 0.06
+   },
+   {
+    "place": "pittsburgh",
+    "from": 1885,
+    "to": 1960,
+    "weight": 0.05
+   },
+   {
+    "place": "minneapolis",
+    "from": 1890,
+    "to": 1950,
+    "weight": 0.03
+   },
+   {
+    "place": "colorado",
+    "from": 1890,
+    "to": 1950,
+    "weight": 0.03
+   },
+   {
+    "place": "chicago",
+    "from": 1890,
+    "to": 1960,
+    "weight": 0.02
+   },
+   {
+    "place": "los-angeles",
+    "from": 1910,
+    "to": 1980,
+    "weight": 0.02
+   },
+   {
+    "place": "seattle",
+    "from": 1890,
+    "to": 1960,
+    "weight": 0.02
+   },
+   {
+    "place": "new-orleans",
+    "from": 1860,
+    "to": 1960,
+    "weight": 0.02
+   },
+   {
+    "place": "san-francisco",
+    "from": 1850,
+    "to": 1940,
+    "weight": 0.01
+   },
+   {
+    "place": "central-valley",
+    "from": 1910,
+    "to": 1980,
+    "weight": 0.01
+   },
+   {
+    "place": "mountain-west",
+    "from": 1890,
+    "to": 1930,
+    "weight": 0.01
+   },
+   {
+    "place": "midwest-farms",
+    "from": 1890,
+    "to": 1930,
+    "weight": 0.01
+   },
+   {
+    "place": "pennsylvania-coal",
+    "from": 1890,
+    "to": 1940,
+    "weight": 0.01
+   }
+  ],
+  "surnames": [
+   "horvat",
+   "horvatich",
+   "babich",
+   "bacich",
+   "bilich",
+   "buljan",
+   "cvitanich",
+   "covich",
+   "dragovich",
+   "jurich",
+   "katich",
+   "kovacevich",
+   "lucich",
+   "marinovich",
+   "matulich",
+   "pavelich",
+   "radich",
+   "sarich",
+   "tomasevich",
+   "trutanich",
+   "vukovich",
+   "zaninovich",
+   "mardesich",
+   "bogdanovich",
+   "jurisich",
+   "popich",
+   "vujnovich",
+   "cvitanovich",
+   "zupancic",
+   "zupan",
+   "kos",
+   "mlakar",
+   "hocevar",
+   "jerse",
+   "kastelic",
+   "lausche",
+   "pirc",
+   "perko",
+   "rozman",
+   "smrekar",
+   "turk",
+   "urbancic",
+   "vidmar",
+   "zakrajsek",
+   "plut",
+   "petric",
+   "mihelic",
+   "mihelich",
+   "kerze",
+   "kovacic"
+  ],
+  "surnameStrength": 0.6,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "fisherman",
+    "vine dresser",
+    "sailor",
+    "smallholder",
+    "stonemason",
+    "woodcutter"
+   ],
+   "destination": [
+    "iron ore miner",
+    "steel mill hand",
+    "tuna fisherman",
+    "oyster fisherman",
+    "grape grower",
+    "coal miner",
+    "boarding house keeper"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Fisherman in Komiza, 1900",
+    "year": 1900,
+    "place": "Komiza, Vis",
+    "at": [
+     43.04,
+     16.09
+    ],
+    "work": "fisher"
+   },
+   {
+    "prompt": "Iron ore miner in Ely, Minnesota, 1905",
+    "year": 1905,
+    "place": "Ely, Minnesota",
+    "at": [
+     47.9,
+     -91.87
+    ],
+    "work": "miner"
+   },
+   {
+    "prompt": "Tuna fisherman in San Pedro, 1930",
+    "year": 1930,
+    "place": "San Pedro, Los Angeles",
+    "at": [
+     33.74,
+     -118.29
+    ],
+    "work": "fisher"
+   }
+  ],
+  "deeper": {
+   "key": "croatian:kvarner",
+   "prompt": "Vine dresser in Vrbnik, 1750",
+   "year": 1750,
+   "at": [
+    45.08,
+    14.67
+   ],
+   "work": "vine-dresser"
+  },
+  "evidence": [
+   {
+    "claim": "The St. Clair Avenue district of Cleveland became the largest Slovene community outside Slovenia.",
+    "status": "documented"
+   },
+   {
+    "claim": "Dalmatian fishermen founded fishing communities at San Pedro, in Puget Sound and among the oyster beds of Plaquemines Parish.",
+    "status": "documented"
+   },
+   {
+    "claim": "The National Croatian Society, later the Croatian Fraternal Union, was founded in Pittsburgh in 1894.",
+    "status": "documented"
+   },
+   {
+    "claim": "Slovenes and Croatians mined iron on Minnesota's ranges and worked the Pueblo steel mill.",
+    "status": "documented"
+   },
+   {
+    "claim": "The -ich spelling of -ic names is an American rendering; Slovene names often end in -ic or -sek instead.",
+    "status": "inference"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "danish:jutland",
+  "label": "Danes from Jutland and Schleswig",
+  "homeland": {
+   "place": "Hjorring",
+   "region": "North Jutland, Denmark",
+   "country": "denmark"
+  },
+  "destinations": [
+   {
+    "place": "denmark",
+    "from": 1850,
+    "to": 2020,
+    "weight": 0.9
+   },
+   {
+    "place": "utah",
+    "from": 1852,
+    "to": 1910,
+    "weight": 0.08
+   },
+   {
+    "place": "midwest-farms",
+    "from": 1865,
+    "to": 1930,
+    "weight": 0.06
+   },
+   {
+    "place": "milwaukee",
+    "from": 1870,
+    "to": 1940,
+    "weight": 0.04
+   },
+   {
+    "place": "chicago",
+    "from": 1870,
+    "to": 1940,
+    "weight": 0.02
+   },
+   {
+    "place": "minneapolis",
+    "from": 1880,
+    "to": 1940,
+    "weight": 0.02
+   },
+   {
+    "place": "san-francisco",
+    "from": 1870,
+    "to": 1940,
+    "weight": 0.01
+   },
+   {
+    "place": "seattle",
+    "from": 1890,
+    "to": 1950,
+    "weight": 0.01
+   },
+   {
+    "place": "new-york",
+    "from": 1870,
+    "to": 1940,
+    "weight": 0.01
+   }
+  ],
+  "surnames": [
+   "jensen",
+   "nielsen",
+   "hansen",
+   "pedersen",
+   "andersen",
+   "christensen",
+   "larsen",
+   "sorensen",
+   "rasmussen",
+   "jorgensen",
+   "petersen",
+   "madsen",
+   "kristensen",
+   "thomsen",
+   "christiansen",
+   "poulsen",
+   "johansen",
+   "knudsen",
+   "mortensen",
+   "moller",
+   "jacobsen",
+   "jakobsen",
+   "mikkelsen",
+   "frederiksen",
+   "laursen",
+   "henriksen",
+   "lund",
+   "eriksen",
+   "holm",
+   "kristiansen",
+   "nissen",
+   "clausen",
+   "simonsen",
+   "svendsen",
+   "andreasen",
+   "iversen",
+   "jeppesen",
+   "vestergaard",
+   "nygaard",
+   "kjeldsen",
+   "bertelsen",
+   "munk",
+   "overgaard",
+   "damgaard",
+   "mathiasen",
+   "lauritzen",
+   "ostergaard"
+  ],
+  "surnameStrength": 0.35,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "farmhand",
+    "smallholder",
+    "dairy maid",
+    "fisherman",
+    "cottager",
+    "carpenter"
+   ],
+   "destination": [
+    "farmer",
+    "dairy farmer",
+    "baker",
+    "carpenter",
+    "domestic servant",
+    "factory hand"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Farmhand in Hjorring, 1880",
+    "year": 1880,
+    "place": "Hjorring",
+    "at": [
+     57.46,
+     9.98
+    ],
+    "work": "farm-hand"
+   },
+   {
+    "prompt": "Farmer in Ephraim, Utah, 1870",
+    "year": 1870,
+    "place": "Ephraim, Utah",
+    "at": [
+     39.36,
+     -111.59
+    ],
+    "work": "farmer"
+   },
+   {
+    "prompt": "Baker in Racine, Wisconsin, 1910",
+    "year": 1910,
+    "place": "Racine, Wisconsin",
+    "at": [
+     42.73,
+     -87.78
+    ],
+    "work": "baker"
+   }
+  ],
+  "deeper": {
+   "key": "danish:vendsyssel",
+   "prompt": "Herring fisherman in Skagen, 1760",
+   "year": 1760,
+   "at": [
+    57.72,
+    10.58
+   ],
+   "work": "fisher"
+  },
+  "evidence": [
+   {
+    "claim": "Thousands of Danish converts to the Latter-day Saints settled in Utah, especially Sanpete County.",
+    "status": "documented"
+   },
+   {
+    "claim": "Racine, Wisconsin, had one of the largest Danish populations of any American city.",
+    "status": "documented"
+   },
+   {
+    "claim": "Elk Horn, Iowa, was a Danish farming settlement with its own folk high school.",
+    "status": "documented"
+   },
+   {
+    "claim": "Many Danes left Schleswig after 1864 to avoid Prussian military service.",
+    "status": "documented"
+   },
+   {
+    "claim": "Danish -sen names overlap with Norwegian ones, so the name alone rarely settles which.",
+    "status": "inference"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "basque:pyrenees",
+  "label": "Basques from Navarre, Biscay and the French Basque Country",
+  "homeland": {
+   "place": "Elizondo",
+   "region": "Baztan valley, Navarre",
+   "country": "basque-country"
+  },
+  "destinations": [
+   {
+    "place": "basque-country",
+    "from": 1850,
+    "to": 2020,
+    "weight": 0.9
+   },
+   {
+    "place": "mountain-west",
+    "from": 1880,
+    "to": 1980,
+    "weight": 0.08
+   },
+   {
+    "place": "central-valley",
+    "from": 1880,
+    "to": 1980,
+    "weight": 0.03
+   },
+   {
+    "place": "san-francisco",
+    "from": 1850,
+    "to": 1960,
+    "weight": 0.02
+   },
+   {
+    "place": "los-angeles",
+    "from": 1870,
+    "to": 1950,
+    "weight": 0.01
+   },
+   {
+    "place": "colorado",
+    "from": 1900,
+    "to": 1950,
+    "weight": 0.005
+   }
+  ],
+  "surnames": [
+   "etcheverry",
+   "etchepare",
+   "etcheberry",
+   "echeverria",
+   "goicoechea",
+   "larralde",
+   "ithurralde",
+   "irigoyen",
+   "iriarte",
+   "arrieta",
+   "arambel",
+   "bidegaray",
+   "uhalde",
+   "laxague",
+   "garat",
+   "yturri",
+   "yturbide",
+   "amestoy",
+   "aldazabal",
+   "urrutia",
+   "ugalde",
+   "zubiri",
+   "zubizarreta",
+   "zabala",
+   "ansotegui",
+   "bilbao",
+   "totorica",
+   "ascuaga",
+   "laxalt",
+   "elorriaga",
+   "lekumberry",
+   "oxarart",
+   "iturbe",
+   "arriola",
+   "achabal",
+   "achurra",
+   "mendiola",
+   "uriarte",
+   "arrizabalaga",
+   "olano",
+   "egurrola",
+   "gabica",
+   "bengoechea",
+   "jaureguy",
+   "echenique",
+   "larrea",
+   "eiguren"
+  ],
+  "surnameStrength": 0.8,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "shepherd",
+    "smallholder",
+    "charcoal burner",
+    "ironworker",
+    "fisherman",
+    "farmhand"
+   ],
+   "destination": [
+    "sheepherder",
+    "camp tender",
+    "boarding house keeper",
+    "rancher",
+    "cook",
+    "dairy farmer"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Shepherd in Elizondo, 1890",
+    "year": 1890,
+    "place": "Elizondo, Navarre",
+    "at": [
+     43.14,
+     -1.52
+    ],
+    "work": "shepherd"
+   },
+   {
+    "prompt": "Sheepherder in Winnemucca, Nevada, 1905",
+    "year": 1905,
+    "place": "Winnemucca, Nevada",
+    "at": [
+     40.97,
+     -117.74
+    ],
+    "work": "shepherd"
+   },
+   {
+    "prompt": "Boarding house keeper in Boise, Idaho, 1925",
+    "year": 1925,
+    "place": "Boise, Idaho",
+    "at": [
+     43.62,
+     -116.2
+    ],
+    "work": "innkeeper"
+   }
+  ],
+  "deeper": {
+   "key": "basque:baztan",
+   "prompt": "Charcoal burner in Erratzu, 1760",
+   "year": 1760,
+   "at": [
+    43.18,
+    -1.45
+   ],
+   "work": "charcoal-burner"
+  },
+  "evidence": [
+   {
+    "claim": "Basques were the main herders of the open-range sheep industry in Nevada, Idaho, Oregon and California from the 1880s.",
+    "status": "documented"
+   },
+   {
+    "claim": "Basque hotels and boarding houses served herders in towns such as Boise, Elko, Winnemucca and Bakersfield.",
+    "status": "documented"
+   },
+   {
+    "claim": "Many early arrivals came by way of Argentina or the California gold rush.",
+    "status": "documented"
+   },
+   {
+    "claim": "Special laws in the 1950s let western ranchers bring Basque herders on contracts.",
+    "status": "documented"
+   },
+   {
+    "claim": "Etche-, Echeverr- and Goico- names are distinctively Basque; Aguirre and Zabala are also common among Mexicans.",
+    "status": "inference"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "assyrian:urmia",
+  "label": "Assyrians from Urmia and Hakkari (Turlock and Chicago)",
+  "homeland": {
+   "place": "Urmia",
+   "region": "Urmia plain, Persia",
+   "country": "iran"
+  },
+  "destinations": [
+   {
+    "place": "iran",
+    "from": 1850,
+    "to": 2020,
+    "weight": 0.9
+   },
+   {
+    "place": "chicago",
+    "from": 1900,
+    "to": 2020,
+    "weight": 0.04
+   },
+   {
+    "place": "central-valley",
+    "from": 1910,
+    "to": 2020,
+    "weight": 0.05
+   },
+   {
+    "place": "san-francisco",
+    "from": 1950,
+    "to": 2020,
+    "weight": 0.02
+   },
+   {
+    "place": "detroit",
+    "from": 1920,
+    "to": 2020,
+    "weight": 0.01
+   },
+   {
+    "place": "los-angeles",
+    "from": 1960,
+    "to": 2020,
+    "weight": 0.01
+   },
+   {
+    "place": "new-york",
+    "from": 1890,
+    "to": 1940,
+    "weight": 0.005
+   }
+  ],
+  "surnames": [
+   "odishoo",
+   "odisho",
+   "audisho",
+   "oshana",
+   "oshanna",
+   "shimmon",
+   "shimon",
+   "shlimon",
+   "youkhana",
+   "yohannan",
+   "yonan",
+   "younan",
+   "khoshaba",
+   "warda",
+   "badal",
+   "sargis",
+   "givargis",
+   "gewargis",
+   "lazar",
+   "tamraz",
+   "isho",
+   "eshoo",
+   "yalda",
+   "benyamin",
+   "elia",
+   "eliya",
+   "pera",
+   "nisan",
+   "darmo",
+   "toma",
+   "tooma",
+   "slewa",
+   "aprim",
+   "ashur",
+   "shamoon",
+   "shamon",
+   "dinkha",
+   "hurmiz",
+   "hormiz",
+   "zaya",
+   "bakus"
+  ],
+  "surnameStrength": 0.6,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "vine grower",
+    "wheat farmer",
+    "weaver",
+    "mule driver",
+    "schoolteacher",
+    "village priest"
+   ],
+   "destination": [
+    "factory hand",
+    "almond grower",
+    "vineyard worker",
+    "janitor",
+    "grocer",
+    "taxi driver"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Vine grower in Urmia, 1900",
+    "year": 1900,
+    "place": "Urmia",
+    "at": [
+     37.55,
+     45.08
+    ],
+    "work": "vine-dresser"
+   },
+   {
+    "prompt": "Factory hand in Chicago, 1915",
+    "year": 1915,
+    "place": "Chicago, Illinois",
+    "at": [
+     41.95,
+     -87.66
+    ],
+    "work": "factory-hand"
+   },
+   {
+    "prompt": "Almond grower in Turlock, California, 1950",
+    "year": 1950,
+    "place": "Turlock, California",
+    "at": [
+     37.49,
+     -120.85
+    ],
+    "work": "farmer"
+   }
+  ],
+  "deeper": {
+   "key": "assyrian:urmia-plain",
+   "prompt": "Wheat farmer in a village near Urmia, 1770",
+   "year": 1770,
+   "at": [
+    37.5,
+    45.15
+   ],
+   "work": "farmer"
+  },
+  "evidence": [
+   {
+    "claim": "American Presbyterian missionaries worked in Urmia from 1835, and their schools sent some of the first Assyrian emigrants to the United States.",
+    "status": "documented"
+   },
+   {
+    "claim": "In 1918 most of Urmia's Assyrians fled during massacres and the collapse of the wartime front.",
+    "status": "documented"
+   },
+   {
+    "claim": "Assyrians settled at Turlock from the 1910s; it became one of the main Assyrian centres in America.",
+    "status": "documented"
+   },
+   {
+    "claim": "Chicago has had one of the largest Assyrian communities in the United States since the early twentieth century.",
+    "status": "documented"
+   },
+   {
+    "claim": "Many Assyrian surnames are a father's given name (Odishoo, Shimmon, Yonan), so some are shared with Armenian or Arab Christians.",
+    "status": "inference"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "west-indian:caribbean",
+  "label": "West Indians from the English-speaking Caribbean (Jamaica, Barbados, the Bahamas)",
+  "homeland": {
+   "place": "Kingston",
+   "region": "Jamaica, British West Indies",
+   "country": "jamaica"
+  },
+  "destinations": [
+   {
+    "place": "jamaica",
+    "from": 1850,
+    "to": 2020,
+    "weight": 0.9
+   },
+   {
+    "place": "new-york",
+    "from": 1900,
+    "to": 2020,
+    "weight": 0.08
+   },
+   {
+    "place": "miami",
+    "from": 1895,
+    "to": 2020,
+    "weight": 0.05
+   },
+   {
+    "place": "new-england-mills",
+    "from": 1940,
+    "to": 2020,
+    "weight": 0.03
+   },
+   {
+    "place": "boston",
+    "from": 1910,
+    "to": 2020,
+    "weight": 0.02
+   },
+   {
+    "place": "new-jersey",
+    "from": 1970,
+    "to": 2020,
+    "weight": 0.02
+   },
+   {
+    "place": "washington-dc",
+    "from": 1960,
+    "to": 2020,
+    "weight": 0.01
+   },
+   {
+    "place": "philadelphia",
+    "from": 1970,
+    "to": 2020,
+    "weight": 0.005
+   }
+  ],
+  "surnames": [
+   "campbell",
+   "farlane",
+   "kenzie",
+   "grant",
+   "reid",
+   "forbes",
+   "beckford",
+   "chambers",
+   "dacosta",
+   "lindo",
+   "hylton",
+   "hinds",
+   "nembhard",
+   "rattray",
+   "samuels",
+   "spence",
+   "whyte",
+   "wint",
+   "gayle",
+   "gentles",
+   "bogle",
+   "blackwood",
+   "facey",
+   "haughton",
+   "ricketts",
+   "rhoden",
+   "smikle",
+   "stennett",
+   "tulloch",
+   "mattis",
+   "plummer",
+   "alleyne",
+   "belgrave",
+   "boyce",
+   "brathwaite",
+   "braithwaite",
+   "blackman",
+   "bourne",
+   "cumberbatch",
+   "gittens",
+   "greenidge",
+   "holder",
+   "ifill",
+   "inniss",
+   "kirton",
+   "mayers",
+   "parris",
+   "prescod",
+   "sealy",
+   "springer",
+   "waithe",
+   "worrell",
+   "yearwood",
+   "mcleod"
+  ],
+  "surnameStrength": 0.35,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "banana loader",
+    "cane cutter",
+    "small farmer",
+    "schoolteacher",
+    "seamstress",
+    "dock worker"
+   ],
+   "destination": [
+    "elevator operator",
+    "domestic worker",
+    "nurse",
+    "farmworker",
+    "taxi driver",
+    "home health aide",
+    "subway motorman"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Banana loader in Port Antonio, 1910",
+    "year": 1910,
+    "place": "Port Antonio, Jamaica",
+    "at": [
+     18.18,
+     -76.45
+    ],
+    "work": "dock-labourer"
+   },
+   {
+    "prompt": "Elevator operator in Harlem, 1925",
+    "year": 1925,
+    "place": "Harlem, New York",
+    "at": [
+     40.81,
+     -73.95
+    ],
+    "work": "lift-attendant"
+   },
+   {
+    "prompt": "Nurse in Flatbush, Brooklyn, 1985",
+    "year": 1985,
+    "place": "Flatbush, Brooklyn",
+    "at": [
+     40.64,
+     -73.96
+    ],
+    "work": "nurse"
+   }
+  ],
+  "deeper": {
+   "key": "jamaican:clarendon",
+   "prompt": "Provision grower in Clarendon, Jamaica, 1790",
+   "year": 1790,
+   "at": [
+    17.96,
+    -77.24
+   ],
+   "work": "farmer"
+  },
+  "evidence": [
+   {
+    "claim": "Caribbean immigrants were a large share of Harlem's Black population in the 1920s.",
+    "status": "documented"
+   },
+   {
+    "claim": "Bahamians made up much of the early Black population of Miami and Key West.",
+    "status": "documented"
+   },
+   {
+    "claim": "Wartime farm labour programmes brought Jamaican workers to Connecticut, Florida and other states from 1943.",
+    "status": "documented"
+   },
+   {
+    "claim": "After 1965 West Indian migration grew fast, centred on Flatbush and Crown Heights in Brooklyn.",
+    "status": "documented"
+   },
+   {
+    "claim": "West Indian surnames are mostly British and Scottish, so a name alone rarely separates a West Indian family from an African American one.",
+    "status": "inference"
+   }
+  ],
+  "census": "b"
+ },
+ {
+  "key": "haitian:haiti",
+  "label": "Haitians",
+  "homeland": {
+   "place": "Port-au-Prince",
+   "region": "Ouest, Haiti",
+   "country": "haiti"
+  },
+  "destinations": [
+   {
+    "place": "haiti",
+    "from": 1850,
+    "to": 2020,
+    "weight": 0.9
+   },
+   {
+    "place": "new-orleans",
+    "from": 1791,
+    "to": 1820,
+    "weight": 0.05
+   },
+   {
+    "place": "new-york",
+    "from": 1957,
+    "to": 2020,
+    "weight": 0.06
+   },
+   {
+    "place": "miami",
+    "from": 1977,
+    "to": 2020,
+    "weight": 0.08
+   },
+   {
+    "place": "boston",
+    "from": 1965,
+    "to": 2020,
+    "weight": 0.03
+   },
+   {
+    "place": "new-jersey",
+    "from": 1965,
+    "to": 2020,
+    "weight": 0.02
+   },
+   {
+    "place": "philadelphia",
+    "from": 1791,
+    "to": 1820,
+    "weight": 0.01
+   }
+  ],
+  "surnames": [
+   "pierre",
+   "jeanbaptiste",
+   "jeanlouis",
+   "jeanpierre",
+   "pierrelouis",
+   "desir",
+   "dorsainvil",
+   "dorvil",
+   "estime",
+   "etienne",
+   "filsaime",
+   "francois",
+   "guerrier",
+   "hyppolite",
+   "jacques",
+   "lafontant",
+   "lamour",
+   "laguerre",
+   "lindor",
+   "lubin",
+   "metellus",
+   "monestime",
+   "prophete",
+   "saintfleur",
+   "senatus",
+   "toussaint",
+   "vilsaint",
+   "belizaire",
+   "bellegarde",
+   "cadet",
+   "celestin",
+   "cherenfant",
+   "dorce",
+   "exantus",
+   "fleurant",
+   "innocent",
+   "jeune",
+   "joachim",
+   "mathurin",
+   "merisier",
+   "mondesir",
+   "petitfrere",
+   "alexis",
+   "augustin",
+   "brutus",
+   "jeanty"
+  ],
+  "surnameStrength": 0.45,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "tailor",
+    "coffee farmer",
+    "market vendor",
+    "schoolteacher",
+    "fisherman",
+    "mason"
+   ],
+   "destination": [
+    "taxi driver",
+    "home health aide",
+    "nurse",
+    "factory hand",
+    "farmworker",
+    "hotel housekeeper"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Tailor in Jacmel, 1960",
+    "year": 1960,
+    "place": "Jacmel",
+    "at": [
+     18.23,
+     -72.53
+    ],
+    "work": "tailor"
+   },
+   {
+    "prompt": "Taxi driver in Flatbush, Brooklyn, 1975",
+    "year": 1975,
+    "place": "Flatbush, Brooklyn",
+    "at": [
+     40.64,
+     -73.96
+    ],
+    "work": "cab-driver"
+   },
+   {
+    "prompt": "Home health aide in Little Haiti, Miami, 1995",
+    "year": 1995,
+    "place": "Little Haiti, Miami",
+    "at": [
+     25.83,
+     -80.19
+    ],
+    "work": "care-worker"
+   }
+  ],
+  "deeper": {
+   "key": "haitian:grand-anse",
+   "prompt": "Coffee picker in Jeremie, 1785",
+   "year": 1785,
+   "at": [
+    18.65,
+    -74.12
+   ],
+   "work": "coffee-picker"
+  },
+  "evidence": [
+   {
+    "claim": "Refugees from Saint-Domingue, many arriving by way of Cuba in 1809, roughly doubled the population of New Orleans.",
+    "status": "documented"
+   },
+   {
+    "claim": "Professionals and opponents of the Duvalier regime left for New York from 1957.",
+    "status": "documented"
+   },
+   {
+    "claim": "Boat arrivals from 1977 to the early 1980s built Miami's Little Haiti.",
+    "status": "documented"
+   },
+   {
+    "claim": "Boston's Haitian community, in Mattapan and Dorchester, is among the largest in the country.",
+    "status": "documented"
+   },
+   {
+    "claim": "Many Haitian surnames were once given names (Pierre, Joseph, Louis), so they also occur in other French-speaking families.",
+    "status": "inference"
+   }
+  ],
+  "census": "b"
+ },
+ {
+  "key": "dominican:dominican-republic",
+  "label": "Dominicans",
+  "homeland": {
+   "place": "Santiago de los Caballeros",
+   "region": "Cibao, Dominican Republic",
+   "country": "dominican-republic"
+  },
+  "destinations": [
+   {
+    "place": "dominican-republic",
+    "from": 1850,
+    "to": 2020,
+    "weight": 0.9
+   },
+   {
+    "place": "new-york",
+    "from": 1961,
+    "to": 2020,
+    "weight": 0.1
+   },
+   {
+    "place": "new-england-mills",
+    "from": 1975,
+    "to": 2020,
+    "weight": 0.05
+   },
+   {
+    "place": "new-jersey",
+    "from": 1970,
+    "to": 2020,
+    "weight": 0.04
+   },
+   {
+    "place": "boston",
+    "from": 1975,
+    "to": 2020,
+    "weight": 0.02
+   },
+   {
+    "place": "miami",
+    "from": 1980,
+    "to": 2020,
+    "weight": 0.02
+   },
+   {
+    "place": "philadelphia",
+    "from": 1990,
+    "to": 2020,
+    "weight": 0.02
+   }
+  ],
+  "surnames": [
+   "almonte",
+   "abreu",
+   "batista",
+   "bautista",
+   "polanco",
+   "peralta",
+   "rosario",
+   "tejada",
+   "taveras",
+   "tavarez",
+   "liriano",
+   "mejia",
+   "paulino",
+   "pena",
+   "santana",
+   "guzman",
+   "encarnacion",
+   "espinal",
+   "fermin",
+   "frias",
+   "javier",
+   "lantigua",
+   "marte",
+   "minaya",
+   "mercedes",
+   "pichardo",
+   "suero",
+   "urena",
+   "ventura",
+   "veras",
+   "rijo",
+   "ogando",
+   "matos",
+   "brito",
+   "beltre",
+   "burgos",
+   "frometa",
+   "genao",
+   "hidalgo",
+   "mota",
+   "pujols",
+   "ulloa",
+   "cabrera"
+  ],
+  "surnameStrength": 0.25,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "tobacco grower",
+    "cacao farmer",
+    "market vendor",
+    "seamstress",
+    "mechanic",
+    "schoolteacher"
+   ],
+   "destination": [
+    "garment worker",
+    "bodega owner",
+    "factory hand",
+    "taxi driver",
+    "hairdresser",
+    "home health aide"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Tobacco grower in Santiago de los Caballeros, 1960",
+    "year": 1960,
+    "place": "Santiago de los Caballeros",
+    "at": [
+     19.45,
+     -70.69
+    ],
+    "work": "farmer"
+   },
+   {
+    "prompt": "Garment worker in Washington Heights, 1975",
+    "year": 1975,
+    "place": "Washington Heights, New York",
+    "at": [
+     40.84,
+     -73.94
+    ],
+    "work": "garment-worker"
+   },
+   {
+    "prompt": "Bodega owner in Lawrence, Massachusetts, 1995",
+    "year": 1995,
+    "place": "Lawrence, Massachusetts",
+    "at": [
+     42.71,
+     -71.16
+    ],
+    "work": "grocer"
+   }
+  ],
+  "deeper": {
+   "key": "dominican:cibao",
+   "prompt": "Tobacco grower in La Vega, 1770",
+   "year": 1770,
+   "at": [
+    19.22,
+    -70.53
+   ],
+   "work": "farmer"
+  },
+  "evidence": [
+   {
+    "claim": "Emigration grew quickly after Trujillo's death in 1961 and the US intervention of 1965.",
+    "status": "documented"
+   },
+   {
+    "claim": "Washington Heights in Manhattan became the main Dominican neighbourhood in the United States.",
+    "status": "documented"
+   },
+   {
+    "claim": "Dominicans became the largest group in Lawrence, Massachusetts, and large in Providence and Paterson.",
+    "status": "documented"
+   },
+   {
+    "claim": "Dominicans came to own many of New York's bodegas.",
+    "status": "documented"
+   },
+   {
+    "claim": "Most Dominican surnames are shared with other Spanish-speaking groups; Almonte, Liriano, Taveras and Polanco are unusually frequent in the Dominican Republic.",
+    "status": "inference"
+   }
+  ],
+  "census": "h"
+ },
+ {
+  "key": "salvadoran:el-salvador",
+  "label": "Salvadorans",
+  "homeland": {
+   "place": "San Miguel",
+   "region": "eastern El Salvador",
+   "country": "el-salvador"
+  },
+  "destinations": [
+   {
+    "place": "el-salvador",
+    "from": 1850,
+    "to": 2020,
+    "weight": 0.9
+   },
+   {
+    "place": "los-angeles",
+    "from": 1979,
+    "to": 2020,
+    "weight": 0.08
+   },
+   {
+    "place": "washington-dc",
+    "from": 1980,
+    "to": 2020,
+    "weight": 0.06
+   },
+   {
+    "place": "san-francisco",
+    "from": 1950,
+    "to": 2020,
+    "weight": 0.04
+   },
+   {
+    "place": "new-york",
+    "from": 1985,
+    "to": 2020,
+    "weight": 0.03
+   },
+   {
+    "place": "texas",
+    "from": 1985,
+    "to": 2020,
+    "weight": 0.03
+   },
+   {
+    "place": "boston",
+    "from": 1990,
+    "to": 2020,
+    "weight": 0.02
+   },
+   {
+    "place": "new-jersey",
+    "from": 1990,
+    "to": 2020,
+    "weight": 0.01
+   }
+  ],
+  "surnames": [
+   "argueta",
+   "amaya",
+   "alvarenga",
+   "aguilar",
+   "ayala",
+   "bonilla",
+   "campos",
+   "escobar",
+   "guardado",
+   "granados",
+   "henriquez",
+   "interiano",
+   "lemus",
+   "lainez",
+   "majano",
+   "melgar",
+   "menjivar",
+   "mejia",
+   "molina",
+   "orellana",
+   "portillo",
+   "quintanilla",
+   "rivas",
+   "romero",
+   "rodas",
+   "saravia",
+   "sorto",
+   "villatoro",
+   "zelaya",
+   "alfaro",
+   "aparicio",
+   "barahona",
+   "benitez",
+   "canales",
+   "chicas",
+   "cornejo",
+   "deras",
+   "guevara",
+   "umana",
+   "vides",
+   "zometa",
+   "rosales",
+   "pineda",
+   "palacios",
+   "panameno",
+   "alas",
+   "carcamo",
+   "pocasangre",
+   "sibrian",
+   "tobar",
+   "turcios",
+   "galdamez"
+  ],
+  "surnameStrength": 0.3,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "coffee picker",
+    "cotton picker",
+    "market vendor",
+    "seamstress",
+    "farmhand",
+    "bus driver"
+   ],
+   "destination": [
+    "garment worker",
+    "construction worker",
+    "line cook",
+    "janitor",
+    "house cleaner",
+    "landscaper"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Coffee picker in Santa Ana, El Salvador, 1975",
+    "year": 1975,
+    "place": "Santa Ana, El Salvador",
+    "at": [
+     13.99,
+     -89.56
+    ],
+    "work": "coffee-picker"
+   },
+   {
+    "prompt": "Garment worker in Pico-Union, Los Angeles, 1985",
+    "year": 1985,
+    "place": "Pico-Union, Los Angeles",
+    "at": [
+     34.05,
+     -118.28
+    ],
+    "work": "garment-worker"
+   },
+   {
+    "prompt": "Construction worker in Houston, 2005",
+    "year": 2005,
+    "place": "Houston, Texas",
+    "at": [
+     29.76,
+     -95.37
+    ],
+    "work": "construction-labourer"
+   }
+  ],
+  "deeper": {
+   "key": "salvadoran:san-vicente",
+   "prompt": "Indigo grower in San Vicente, 1780",
+   "year": 1780,
+   "at": [
+    13.64,
+    -88.78
+   ],
+   "work": "indigo-worker"
+  },
+  "evidence": [
+   {
+    "claim": "The civil war of 1980-92 drove most Salvadoran emigration to the United States.",
+    "status": "documented"
+   },
+   {
+    "claim": "Los Angeles, centred on Pico-Union and Westlake, has the largest Salvadoran population outside El Salvador.",
+    "status": "documented"
+   },
+   {
+    "claim": "A smaller Salvadoran community was already in San Francisco's Mission District by the 1960s.",
+    "status": "documented"
+   },
+   {
+    "claim": "Indigo was colonial El Salvador's chief export.",
+    "status": "documented"
+   },
+   {
+    "claim": "Most surnames are shared across Latin America; Menjivar, Argueta and Pocasangre are distinctively Central American.",
+    "status": "inference"
+   }
+  ],
+  "census": "h"
+ },
+ {
+  "key": "vietnamese:south-vietnam",
+  "label": "Vietnamese, mostly from southern Vietnam",
+  "homeland": {
+   "place": "Saigon",
+   "region": "southern Vietnam",
+   "country": "vietnam"
+  },
+  "destinations": [
+   {
+    "place": "vietnam",
+    "from": 1850,
+    "to": 2020,
+    "weight": 0.9
+   },
+   {
+    "place": "los-angeles",
+    "from": 1975,
+    "to": 2020,
+    "weight": 0.08
+   },
+   {
+    "place": "san-francisco",
+    "from": 1975,
+    "to": 2020,
+    "weight": 0.06
+   },
+   {
+    "place": "texas",
+    "from": 1975,
+    "to": 2020,
+    "weight": 0.05
+   },
+   {
+    "place": "new-orleans",
+    "from": 1975,
+    "to": 2020,
+    "weight": 0.04
+   },
+   {
+    "place": "seattle",
+    "from": 1975,
+    "to": 2020,
+    "weight": 0.02
+   },
+   {
+    "place": "virginia",
+    "from": 1975,
+    "to": 2020,
+    "weight": 0.02
+   },
+   {
+    "place": "washington-dc",
+    "from": 1975,
+    "to": 2020,
+    "weight": 0.01
+   },
+   {
+    "place": "philadelphia",
+    "from": 1975,
+    "to": 2020,
+    "weight": 0.01
+   },
+   {
+    "place": "boston",
+    "from": 1975,
+    "to": 2020,
+    "weight": 0.01
+   }
+  ],
+  "surnames": [
+   "nguyen",
+   "tran",
+   "le",
+   "pham",
+   "huynh",
+   "hoang",
+   "phan",
+   "vu",
+   "vo",
+   "dang",
+   "bui",
+   "do",
+   "ho",
+   "ngo",
+   "duong",
+   "ly",
+   "dinh",
+   "dao",
+   "doan",
+   "lam",
+   "luong",
+   "luu",
+   "mai",
+   "quach",
+   "ta",
+   "thai",
+   "trinh",
+   "truong",
+   "cao",
+   "chau",
+   "diep",
+   "giang",
+   "ha",
+   "kieu",
+   "la",
+   "lu",
+   "ong",
+   "phung",
+   "quan",
+   "tang",
+   "thach",
+   "ton",
+   "tong",
+   "trieu",
+   "vuong",
+   "khuu",
+   "lieu",
+   "nghiem"
+  ],
+  "surnameStrength": 0.8,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "fisherman",
+    "rice farmer",
+    "soldier",
+    "market trader",
+    "schoolteacher",
+    "tailor"
+   ],
+   "destination": [
+    "shrimper",
+    "electronics assembler",
+    "nail salon owner",
+    "restaurant cook",
+    "machinist",
+    "grocer"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Fisherman in Vung Tau, 1974",
+    "year": 1974,
+    "place": "Vung Tau",
+    "at": [
+     10.35,
+     107.08
+    ],
+    "work": "fisher"
+   },
+   {
+    "prompt": "Shrimper in Port Arthur, Texas, 1980",
+    "year": 1980,
+    "place": "Port Arthur, Texas",
+    "at": [
+     29.88,
+     -93.94
+    ],
+    "work": "fisher"
+   },
+   {
+    "prompt": "Nail salon owner in Westminster, California, 2000",
+    "year": 2000,
+    "place": "Westminster, California",
+    "at": [
+     33.75,
+     -117.99
+    ],
+    "work": "shopkeeper"
+   }
+  ],
+  "deeper": {
+   "key": "vietnamese:mekong-delta",
+   "prompt": "Rice farmer in My Tho, 1790",
+   "year": 1790,
+   "at": [
+    10.36,
+    106.36
+   ],
+   "work": "rice-farmer"
+  },
+  "evidence": [
+   {
+    "claim": "About 130,000 Vietnamese were evacuated to the United States after the fall of Saigon in 1975.",
+    "status": "documented"
+   },
+   {
+    "claim": "Boat refugees and later family reunification brought many more from 1978 into the 1990s.",
+    "status": "documented"
+   },
+   {
+    "claim": "Little Saigon in Westminster, Orange County, became the largest Vietnamese community outside Vietnam.",
+    "status": "documented"
+   },
+   {
+    "claim": "Vietnamese fishermen settled along the Gulf Coast in Texas, Louisiana and Mississippi, where they met hostility from local shrimpers around 1979-81.",
+    "status": "documented"
+   },
+   {
+    "claim": "Nguyen alone is borne by roughly four in ten Vietnamese; a few names (Lam, Ly, Chau) are shared with Chinese families.",
+    "status": "inference"
+   }
+  ],
+  "census": "a"
+ },
+ {
+  "key": "hmong:laos",
+  "label": "Hmong from the highlands of Laos",
+  "homeland": {
+   "place": "Xieng Khouang",
+   "region": "northern Laos",
+   "country": "laos"
+  },
+  "destinations": [
+   {
+    "place": "laos",
+    "from": 1850,
+    "to": 2020,
+    "weight": 0.9
+   },
+   {
+    "place": "minneapolis",
+    "from": 1976,
+    "to": 2020,
+    "weight": 0.08
+   },
+   {
+    "place": "fresno",
+    "from": 1980,
+    "to": 2020,
+    "weight": 0.06
+   },
+   {
+    "place": "central-valley",
+    "from": 1980,
+    "to": 2020,
+    "weight": 0.04
+   },
+   {
+    "place": "milwaukee",
+    "from": 1976,
+    "to": 2020,
+    "weight": 0.03
+   },
+   {
+    "place": "midwest-farms",
+    "from": 1976,
+    "to": 2020,
+    "weight": 0.02
+   },
+   {
+    "place": "appalachia",
+    "from": 1985,
+    "to": 2020,
+    "weight": 0.01
+   },
+   {
+    "place": "detroit",
+    "from": 1976,
+    "to": 2020,
+    "weight": 0.01
+   }
+  ],
+  "surnames": [
+   "vang",
+   "xiong",
+   "yang",
+   "lee",
+   "ly",
+   "lor",
+   "lo",
+   "lau",
+   "thao",
+   "thor",
+   "moua",
+   "mua",
+   "her",
+   "heu",
+   "vue",
+   "vu",
+   "chang",
+   "hang",
+   "kue",
+   "khang",
+   "cha",
+   "chue",
+   "fang",
+   "kong",
+   "pha",
+   "cheng"
+  ],
+  "surnameStrength": 0.7,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "hill farmer",
+    "soldier",
+    "rice farmer",
+    "blacksmith",
+    "embroiderer",
+    "herbalist"
+   ],
+   "destination": [
+    "market gardener",
+    "machine operator",
+    "farmworker",
+    "assembler",
+    "interpreter",
+    "poultry farmer"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Hill farmer in Xieng Khouang, 1965",
+    "year": 1965,
+    "place": "Xieng Khouang",
+    "at": [
+     19.45,
+     103.2
+    ],
+    "work": "farmer"
+   },
+   {
+    "prompt": "Market gardener in Fresno, California, 1988",
+    "year": 1988,
+    "place": "Fresno, California",
+    "at": [
+     36.74,
+     -119.79
+    ],
+    "work": "market-gardener"
+   },
+   {
+    "prompt": "Machine operator in St. Paul, Minnesota, 1995",
+    "year": 1995,
+    "place": "St. Paul, Minnesota",
+    "at": [
+     44.95,
+     -93.09
+    ],
+    "work": "machine-operator"
+   }
+  ],
+  "deeper": {
+   "key": "hmong:yunnan",
+   "prompt": "Hill farmer in Wenshan, Yunnan, 1780",
+   "year": 1780,
+   "at": [
+    23.37,
+    104.25
+   ],
+   "work": "farmer"
+  },
+  "evidence": [
+   {
+    "claim": "Hmong in Laos fought for the CIA-backed forces of Vang Pao during the war, based at Long Tieng.",
+    "status": "documented"
+   },
+   {
+    "claim": "After 1975 many fled to camps in Thailand such as Ban Vinai, and were resettled in the United States from 1976.",
+    "status": "documented"
+   },
+   {
+    "claim": "St. Paul and Fresno hold the largest Hmong communities in the United States.",
+    "status": "documented"
+   },
+   {
+    "claim": "Hmong society is organised in about eighteen clans; the clan name is the surname and marriage within a clan is forbidden.",
+    "status": "documented"
+   },
+   {
+    "claim": "The clan names number fewer than twenty, so the list is short; Lee and Vang are shared with other Asian families.",
+    "status": "inference"
+   }
+  ],
+  "census": "a"
+ },
+ {
+  "key": "indian:gujarat",
+  "label": "Indians who came after 1965, many from Gujarat",
+  "homeland": {
+   "place": "Nadiad",
+   "region": "Charotar, Gujarat",
+   "country": "india"
+  },
+  "destinations": [
+   {
+    "place": "india",
+    "from": 1850,
+    "to": 2020,
+    "weight": 0.9
+   },
+   {
+    "place": "new-jersey",
+    "from": 1965,
+    "to": 2020,
+    "weight": 0.1
+   },
+   {
+    "place": "new-york",
+    "from": 1965,
+    "to": 2020,
+    "weight": 0.05
+   },
+   {
+    "place": "san-francisco",
+    "from": 1965,
+    "to": 2020,
+    "weight": 0.05
+   },
+   {
+    "place": "chicago",
+    "from": 1965,
+    "to": 2020,
+    "weight": 0.04
+   },
+   {
+    "place": "texas",
+    "from": 1970,
+    "to": 2020,
+    "weight": 0.04
+   },
+   {
+    "place": "georgia",
+    "from": 1970,
+    "to": 2020,
+    "weight": 0.02
+   },
+   {
+    "place": "los-angeles",
+    "from": 1965,
+    "to": 2020,
+    "weight": 0.02
+   },
+   {
+    "place": "washington-dc",
+    "from": 1965,
+    "to": 2020,
+    "weight": 0.02
+   },
+   {
+    "place": "philadelphia",
+    "from": 1965,
+    "to": 2020,
+    "weight": 0.02
+   },
+   {
+    "place": "detroit",
+    "from": 1965,
+    "to": 2020,
+    "weight": 0.01
+   }
+  ],
+  "surnames": [
+   "patel",
+   "shah",
+   "desai",
+   "mehta",
+   "parikh",
+   "modi",
+   "amin",
+   "bhakta",
+   "gandhi",
+   "joshi",
+   "trivedi",
+   "pandya",
+   "dave",
+   "vyas",
+   "thakkar",
+   "chokshi",
+   "doshi",
+   "kothari",
+   "sheth",
+   "panchal",
+   "mistry",
+   "chauhan",
+   "solanki",
+   "bhatt",
+   "sharma",
+   "gupta",
+   "reddy",
+   "rao",
+   "iyer",
+   "krishnan",
+   "nair",
+   "menon",
+   "kumar",
+   "agarwal",
+   "jain",
+   "chopra",
+   "kapoor",
+   "malhotra",
+   "khanna",
+   "banerjee",
+   "chatterjee",
+   "mukherjee",
+   "ghosh",
+   "bose",
+   "naidu",
+   "pillai",
+   "srinivasan",
+   "subramanian",
+   "raman",
+   "varghese",
+   "kurian",
+   "chacko"
+  ],
+  "surnameStrength": 0.6,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "tobacco farmer",
+    "schoolteacher",
+    "shopkeeper",
+    "clerk",
+    "diamond polisher",
+    "pharmacist"
+   ],
+   "destination": [
+    "motel keeper",
+    "pharmacist",
+    "engineer",
+    "doctor",
+    "newsstand owner",
+    "software engineer",
+    "convenience store owner"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Tobacco farmer in Nadiad, 1960",
+    "year": 1960,
+    "place": "Nadiad, Gujarat",
+    "at": [
+     22.69,
+     72.86
+    ],
+    "work": "farmer"
+   },
+   {
+    "prompt": "Motel keeper in Macon, Georgia, 1980",
+    "year": 1980,
+    "place": "Macon, Georgia",
+    "at": [
+     32.84,
+     -83.63
+    ],
+    "work": "innkeeper"
+   },
+   {
+    "prompt": "Software engineer in Edison, New Jersey, 2005",
+    "year": 2005,
+    "place": "Edison, New Jersey",
+    "at": [
+     40.52,
+     -74.41
+    ],
+    "work": "software-developer"
+   }
+  ],
+  "deeper": {
+   "key": "gujarati:patan",
+   "prompt": "Weaver in Patan, Gujarat, 1750",
+   "year": 1750,
+   "at": [
+    23.85,
+    72.13
+   ],
+   "work": "weaver"
+  },
+  "evidence": [
+   {
+    "claim": "The 1965 Immigration Act opened the way for Indian professionals, and later their relatives.",
+    "status": "documented"
+   },
+   {
+    "claim": "Gujarati families, many named Patel, came to own a large share of American motels from the 1970s.",
+    "status": "documented"
+   },
+   {
+    "claim": "Edison and Iselin in New Jersey grew into a major Indian commercial centre along Oak Tree Road.",
+    "status": "documented"
+   },
+   {
+    "claim": "Patidar families of the Charotar tract around Nadiad and Anand are prominent among Gujarati Americans.",
+    "status": "documented"
+   },
+   {
+    "claim": "Earlier Punjabi Sikh settlers in California form a separate community; the post-1965 Indian population is much larger and more urban.",
+    "status": "inference"
+   }
+  ],
+  "census": "a"
  }
 ]

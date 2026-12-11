@@ -11,13 +11,13 @@ const GROUP_NAME: Record<Group, string> = { w: "white", b: "Black", a: "Asian or
 const FAMILY_NAME: Record<string, string> = {
   "scots-irish": "Scots-Irish", "anglo-american": "Anglo-American", "french-canadian": "French Canadian", "african-american": "African American",
   "gullah-geechee": "Gullah Geechee", "puerto-rican": "Puerto Rican", dine: "Diné", ashkenazi: "Ashkenazi Jewish", levantine: "Lebanese and Syrian",
-  rusyn: "Rusyn and Ukrainian", sikh: "Punjabi Sikh",
+  rusyn: "Rusyn and Ukrainian", sikh: "Punjabi Sikh", croatian: "Croatian and Slovene", "west-indian": "West Indian",
 };
 // Which families a spelling-pattern origin from originHints points to.
 const ORIGIN_FAMILIES: Record<string, string[]> = {
-  irish: ["irish"], scottish: ["scottish", "scots-irish"], english: ["english", "anglo-american"], spanish: ["mexican", "tejano", "hispano", "puerto-rican", "cuban"],
+  irish: ["irish"], scottish: ["scottish", "scots-irish"], english: ["english", "anglo-american"], spanish: ["mexican", "tejano", "hispano", "puerto-rican", "cuban", "dominican", "salvadoran"],
   portuguese: ["portuguese"], polish: ["polish"], greek: ["greek"], armenian: ["armenian"], japanese: ["japanese"], okinawan: ["okinawan"],
-  scandinavian: ["swedish", "norwegian"], german: ["german"], "north-german": ["german"], "german-or-ashkenazi": ["german", "ashkenazi"],
+  scandinavian: ["swedish", "norwegian", "danish"], german: ["german"], "north-german": ["german", "danish"], finnish: ["finnish"], "south-slavic": ["croatian"], "german-or-ashkenazi": ["german", "ashkenazi"],
   italian: ["italian", "sicilian"], ukrainian: ["rusyn", "russian"], "east-slavic-or-jewish": ["ashkenazi", "russian", "rusyn"], "russian-or-bulgarian": ["russian"],
   lithuanian: ["lithuanian"],
 };
@@ -26,7 +26,8 @@ const ORIGIN_FAMILIES: Record<string, string[]> = {
 const NO_NAME_FIT: Record<string, number> = {
   armenian: 0.15, greek: 0.15, italian: 0.15, sicilian: 0.15, polish: 0.15, lithuanian: 0.15, rusyn: 0.15, japanese: 0.15, okinawan: 0.15, chinese: 0.15,
   korean: 0.15, filipino: 0.15, portuguese: 0.15, sikh: 0.15, czech: 0.15, dutch: 0.15, levantine: 0.15,
-  ashkenazi: 0.4, russian: 0.4, swedish: 0.4, norwegian: 0.4,
+  finnish: 0.15, hungarian: 0.15, slovak: 0.15, croatian: 0.15, basque: 0.15, assyrian: 0.15, vietnamese: 0.15, hmong: 0.15, indian: 0.15,
+  ashkenazi: 0.4, russian: 0.4, swedish: 0.4, norwegian: 0.4, danish: 0.4, haitian: 0.4, dominican: 0.4, salvadoran: 0.4, "west-indian": 0.4,
 };
 const an = (s: string) => (/^[aeiou]/i.test(s) ? "an" : "a");
 
@@ -75,7 +76,7 @@ export async function suggestAncestors(input: { surname: string; place?: string;
       if (share >= 0.5) reasons.push(`In the 2010 Census, ${Math.round(share * 100)}% of people named ${cap(name)} are ${GROUP_NAME[c.census]}`);
     }
 
-    let evidence = 1;
+    let evidence = 1, listed = false;
     if (!c.placeOnly) {
       if (irishProvince(c) && irishIndexed) {
         evidence = 2.5;
@@ -83,6 +84,7 @@ export async function suggestAncestors(input: { surname: string; place?: string;
       }
       const { key } = normalizeSurname(input.surname);
       if (c.surnames.includes(key)) {
+        listed = true;
         evidence = 1 + 3 * c.surnameStrength;
         reasons.push(`${cap(name)} is a common surname among ${groupName(c)} families`);
       }
@@ -105,8 +107,10 @@ export async function suggestAncestors(input: { surname: string; place?: string;
 
     const named = evidence > 1;
     const supported = keys.length ? placed || named : named;
-    return { community: c, score: place * census_ * evidence * (named ? 1 : NO_NAME_FIT[family(c)] ?? 1), reasons, supported };
+    return { community: c, named, score: place * census_ * evidence * (named ? 1 : NO_NAME_FIT[family(c)] ?? 1), reasons, supported, listed };
   }).filter((s) => s.supported);
+  // Once some community lists the name, a guess that rests on the place alone is a weaker one.
+  if (scored.some((s) => s.listed)) for (const s of scored) if (!s.named && !s.community.placeOnly) s.score *= 0.4;
 
   const total = scored.reduce((a, s) => a + s.score, 0);
   return scored

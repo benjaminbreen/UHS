@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { normalizeSurname, originHints } from "../src/content/ancestry/surname";
 import { placeKeys } from "../src/content/ancestry/places";
 import { suggestAncestors } from "../src/content/ancestry/suggest";
+import communities from "../src/content/ancestry/communities.json";
+import { NAMING } from "../src/ui/FamilyStart";
+import { livelihoodById } from "../src/content/characters/livelihoods";
 
 const n = normalizeSurname;
 const top = (s: string) => originHints(s)[0]?.origin;
@@ -57,6 +60,7 @@ describe("suggestAncestors", () => {
     ["Breen", "Boston", 1880, "irish"], ["Kazarian", "Fresno", 1920, "armenian"], ["Nakamura", "Fresno", 1930, "japanese"],
     ["Washington", "Chicago", 1920, "african-american"], ["Silva", "Fresno", 1930, "portuguese"], ["Garcia", "Fresno", 1940, "mexican"],
     ["Kowalski", "Chicago", 1910, "polish"], ["Begay", "Arizona", 1930, "dine"], ["Breen", undefined, undefined, "irish"],
+    ["Ataide", "Fresno, California", 1920, "portuguese"], ["Etcheverry", "Boise", 1920, "basque"], ["Nguyen", "San Jose", 1980, "vietnamese"],
   ])("%s, %s, %s", async (surname, place, decade, expected) => {
     expect((await family(surname, place, decade))[0]).toBe(expected);
   });
@@ -73,7 +77,7 @@ describe("suggestAncestors", () => {
   });
 
   it("returns nothing for a name no community fits", async () => {
-    expect(await suggestAncestors({ surname: "Nguyen", place: "San Jose", decade: 1980 })).toEqual([]);
+    expect(await suggestAncestors({ surname: "Zzyzx" })).toEqual([]);
   });
 
   it("Smith in Boston is ambiguous", async () => {
@@ -84,6 +88,16 @@ describe("suggestAncestors", () => {
     const out = await suggestAncestors({ surname: "Zzyzx", place: "Fresno", decade: 1930 });
     expect(out.length).toBeGreaterThan(0);
     for (const s of out) expect(s.community.destinations.some((d) => d.place === "fresno" || d.place === "central-valley")).toBe(true);
+  });
+
+  it("has a naming community and a map position for every community and start", () => {
+    for (const c of communities) {
+      expect(NAMING[c.key.split(":")[0]], c.key).toBeDefined();
+      for (const s of [...c.starts, c.deeper]) {
+        expect(s.at, s.prompt).toHaveLength(2);
+        expect(livelihoodById(s.work), s.prompt).toBeDefined();
+      }
+    }
   });
 
   it("gives plain reasons and is deterministic", async () => {
