@@ -73,10 +73,11 @@ deterministic pipeline in `src/content/characters/`. It makes no model calls.
   feminine surname forms (derived in `scripts/port-name-kits.ts`), and
   `misfiled` in `name-traditions.json` drops names filed under the wrong sex.
   Regenerate with `npx tsx scripts/port-name-kits.ts`.
-- **Immigrant families.** `characterCommunity` `us-irish`, `us-italian`,
-  `us-polish`, `us-jewish`, `us-armenian`, `us-portuguese` and `us-japanese`
-  take their kits from `profiles/us-immigrant-names.ts`. Like any chosen
-  community, it names the whole town. A setting's `familyName` is the player's
+- **Immigrant families.** The `us-*` rows of `usImmigrants` in
+  `profiles/communities.ts` (`us-irish`, `us-portuguese`, `us-korean`,
+  `us-asian-indian` and the rest) take their kits from
+  `profiles/us-immigrant-names.ts`. Like any chosen community, it names the
+  whole town. A setting's `familyName` is the player's
   surname; in the player's household their spouse, children and parents take it
   too (under two-surname custom, only the father, and children by the usual rule).
 - **Revision pins.** New worlds pin `characterRevision`, `namingRevision`,
