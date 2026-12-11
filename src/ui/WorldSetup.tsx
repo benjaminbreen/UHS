@@ -32,6 +32,7 @@ import { settingSchema, type WorldSetting } from "../content/geography/types";
 import { populateCharacter } from "../content/geography/character";
 import { patterns, type Pattern } from "../content/settlements/profiles";
 import { AtlasMap } from "./AtlasMap";
+import { FamilyStart } from "./FamilyStart";
 export function WorldSetup({
   onStart,
   onPreparing,
@@ -412,6 +413,16 @@ export function WorldSetup({
           </button>
         ))}
       </div>
+      <FamilyStart
+        disabled={busy}
+        onStart={(text, trade, named) => {
+          setPrompt(text);
+          setMode("local");
+          setWoven(undefined);
+          setCommunity(named);
+          setRole(trade);
+        }}
+      />
       <div className="weaver-details">
         <div className="weaver-manual">
           {weaving ? (

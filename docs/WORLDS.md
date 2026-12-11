@@ -52,6 +52,20 @@ generator turns it into a world. Entry files: `src/content/geography/types.ts`
   carries an age, a `tie` to the player and an `about` line onto their
   stand-in (`Actor.figure`); `dialogueContext` tells them who the player is,
   the day's hook and, for a documented figure, to answer as that real person.
+- **From your family.** The start screen's "Start from your family" panel
+  (`src/ui/FamilyStart.tsx`) takes a surname, the place a side of the family
+  lived and a decade, and `suggestAncestors` (`src/content/ancestry/`) offers
+  up to three communities that family plausibly belonged to, each with
+  procedural start prompts. It runs offline and stores nothing. The score is
+  place × Census group × surname evidence: destination weights from the 50
+  curated entries in `communities.json`, the 2010 Census surname file's
+  race/Hispanic shares, curated surname lists, Matheson's 1890 Irish birth
+  index and spelling rules (`surname.ts`). `scripts/ancestry/build_tables.py`
+  builds the two `*.generated.json` tables from the downloaded sources named in
+  its header. A chosen start sets the prompt, the trade as the role and, where
+  the game has one, the naming community; families without one (Armenian,
+  Japanese, Polish in the US…) are named as locals of the place, and the panel
+  says so.
 - **Places.** `src/content/geography/places.ts` holds featured anchors and
   aliases over the generated Natural Earth catalog (`places.generated.json`,
   built by `npm run prepare:atlas`). Catalog rank is modern prominence;

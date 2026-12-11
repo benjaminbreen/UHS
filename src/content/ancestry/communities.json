@@ -1,0 +1,7276 @@
+[
+ {
+  "key": "irish:munster",
+  "label": "Irish from Munster (Cork, Kerry, Limerick, Clare, Tipperary, Waterford)",
+  "homeland": {
+   "place": "County Cork",
+   "region": "Munster, Ireland",
+   "country": "ireland"
+  },
+  "destinations": [
+   {
+    "place": "ireland",
+    "from": 1800,
+    "to": 1920,
+    "weight": 0.9
+   },
+   {
+    "place": "boston",
+    "from": 1845,
+    "to": 1920,
+    "weight": 0.15
+   },
+   {
+    "place": "new-england-mills",
+    "from": 1845,
+    "to": 1900,
+    "weight": 0.08
+   },
+   {
+    "place": "new-york",
+    "from": 1845,
+    "to": 1910,
+    "weight": 0.08
+   },
+   {
+    "place": "philadelphia",
+    "from": 1845,
+    "to": 1900,
+    "weight": 0.05
+   },
+   {
+    "place": "chicago",
+    "from": 1850,
+    "to": 1910,
+    "weight": 0.05
+   },
+   {
+    "place": "san-francisco",
+    "from": 1850,
+    "to": 1900,
+    "weight": 0.07
+   }
+  ],
+  "surnames": [
+   "sullivan",
+   "murphy",
+   "brien",
+   "carthy",
+   "connor",
+   "mahony",
+   "mahoney",
+   "donovan",
+   "driscoll",
+   "callaghan",
+   "keeffe",
+   "leary",
+   "sheehan",
+   "crowley",
+   "collins",
+   "ryan",
+   "hayes",
+   "fitzgerald",
+   "moriarty",
+   "shea",
+   "connell",
+   "kelleher",
+   "buckley",
+   "hennessy",
+   "cotter",
+   "barry",
+   "regan",
+   "harrington",
+   "foley",
+   "dwyer",
+   "namara",
+   "mahon",
+   "grath",
+   "quinlan",
+   "lenihan",
+   "scanlon",
+   "twomey",
+   "keane"
+  ],
+  "surnameStrength": 0.6,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "cottier",
+    "farm labourer",
+    "dairy hand",
+    "fisherman",
+    "seasonal harvest labourer",
+    "butter carrier"
+   ],
+   "destination": [
+    "dock labourer",
+    "domestic servant",
+    "railroad labourer",
+    "mill hand",
+    "hod carrier",
+    "streetcar conductor"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Cottier in the Skibbereen district, County Cork, 1846",
+    "year": 1846,
+    "place": "Skibbereen, County Cork"
+   },
+   {
+    "prompt": "Dock labourer in South Boston, 1850",
+    "year": 1850,
+    "place": "South Boston"
+   },
+   {
+    "prompt": "Streetcar conductor in Charlestown, Boston, 1888",
+    "year": 1888,
+    "place": "Charlestown, Boston"
+   }
+  ],
+  "deeper": {
+   "key": "gaelic:munster",
+   "prompt": "Cattle herder in the hills above Macroom, County Cork, 1590",
+   "year": 1590
+  },
+  "evidence": [
+   {
+    "claim": "West Cork and Kerry were among the districts worst hit by the Famine of 1845-52; Skibbereen became its best-known example.",
+    "status": "documented"
+   },
+   {
+    "claim": "Sullivan, Murphy, McCarthy, O'Connor and Donovan are concentrated in Cork and Kerry in Griffith's Valuation of the 1850s.",
+    "status": "documented"
+   },
+   {
+    "claim": "Cork's butter trade linked small dairy farms to the Cork Butter Exchange and overseas markets.",
+    "status": "documented"
+   },
+   {
+    "claim": "Boston's Irish came disproportionately from Munster, especially Cork and Kerry.",
+    "status": "inference"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "irish:connacht",
+  "label": "Irish from Connacht (Mayo, Galway, Sligo, Roscommon, Leitrim)",
+  "homeland": {
+   "place": "County Mayo",
+   "region": "Connacht, Ireland",
+   "country": "ireland"
+  },
+  "destinations": [
+   {
+    "place": "ireland",
+    "from": 1800,
+    "to": 1920,
+    "weight": 0.9
+   },
+   {
+    "place": "england",
+    "from": 1820,
+    "to": 1900,
+    "weight": 0.03
+   },
+   {
+    "place": "new-york",
+    "from": 1845,
+    "to": 1920,
+    "weight": 0.07
+   },
+   {
+    "place": "boston",
+    "from": 1845,
+    "to": 1920,
+    "weight": 0.05
+   },
+   {
+    "place": "philadelphia",
+    "from": 1845,
+    "to": 1910,
+    "weight": 0.04
+   },
+   {
+    "place": "pittsburgh",
+    "from": 1850,
+    "to": 1910,
+    "weight": 0.05
+   },
+   {
+    "place": "pennsylvania-coal",
+    "from": 1850,
+    "to": 1910,
+    "weight": 0.08
+   },
+   {
+    "place": "cleveland",
+    "from": 1850,
+    "to": 1900,
+    "weight": 0.04
+   },
+   {
+    "place": "chicago",
+    "from": 1850,
+    "to": 1910,
+    "weight": 0.04
+   }
+  ],
+  "surnames": [
+   "walsh",
+   "kelly",
+   "burke",
+   "joyce",
+   "malley",
+   "flaherty",
+   "connolly",
+   "conroy",
+   "mannion",
+   "fahy",
+   "egan",
+   "gavin",
+   "heneghan",
+   "mulroy",
+   "durkan",
+   "moran",
+   "gallagher",
+   "ruane",
+   "loftus",
+   "madden",
+   "naughton",
+   "hynes",
+   "jennings",
+   "costello",
+   "finnerty",
+   "geraghty",
+   "garvey",
+   "hara",
+   "dowd",
+   "rourke",
+   "higgins",
+   "donagh",
+   "mullarkey",
+   "tuohy",
+   "coyne",
+   "lydon",
+   "gibbons",
+   "kilcoyne"
+  ],
+  "surnameStrength": 0.55,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "smallholder",
+    "kelp burner",
+    "fisherman",
+    "seasonal harvest labourer in England",
+    "turf cutter"
+   ],
+   "destination": [
+    "hod carrier",
+    "coal miner",
+    "steelworker",
+    "domestic servant",
+    "railroad labourer",
+    "streetcar driver"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Smallholder on Achill Island, County Mayo, 1847",
+    "year": 1847,
+    "place": "Achill Island, County Mayo"
+   },
+   {
+    "prompt": "Hod carrier in the Sixth Ward, New York, 1851",
+    "year": 1851,
+    "place": "Sixth Ward, New York"
+   },
+   {
+    "prompt": "Streetcar driver in Hell's Kitchen, New York, 1880",
+    "year": 1880,
+    "place": "Hell's Kitchen, New York"
+   }
+  ],
+  "deeper": {
+   "key": "gaelic:connacht",
+   "prompt": "Fisherman on Clare Island, County Mayo, 1580",
+   "year": 1580
+  },
+  "evidence": [
+   {
+    "claim": "Connacht lost a larger share of its population in 1841-51 than any other province.",
+    "status": "documented"
+   },
+   {
+    "claim": "Men from Mayo and Galway went to England and Scotland each summer as harvest labourers through the nineteenth century.",
+    "status": "documented"
+   },
+   {
+    "claim": "Emigration from the western counties stayed high long after the Famine and peaked again in the 1880s.",
+    "status": "documented"
+   },
+   {
+    "claim": "Connacht emigrants were more often found in labouring and mining jobs than in skilled trades on arrival.",
+    "status": "inference"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "irish:ulster-catholic",
+  "label": "Ulster Catholic Irish (Donegal, Tyrone, Derry, Armagh, Fermanagh, Cavan, Monaghan)",
+  "homeland": {
+   "place": "County Donegal",
+   "region": "Ulster, Ireland",
+   "country": "ireland"
+  },
+  "destinations": [
+   {
+    "place": "ireland",
+    "from": 1800,
+    "to": 1920,
+    "weight": 0.9
+   },
+   {
+    "place": "scotland",
+    "from": 1840,
+    "to": 1920,
+    "weight": 0.05
+   },
+   {
+    "place": "philadelphia",
+    "from": 1840,
+    "to": 1910,
+    "weight": 0.08
+   },
+   {
+    "place": "pennsylvania-coal",
+    "from": 1850,
+    "to": 1910,
+    "weight": 0.1
+   },
+   {
+    "place": "new-york",
+    "from": 1845,
+    "to": 1920,
+    "weight": 0.06
+   },
+   {
+    "place": "boston",
+    "from": 1845,
+    "to": 1920,
+    "weight": 0.03
+   }
+  ],
+  "surnames": [
+   "gallagher",
+   "doherty",
+   "boyle",
+   "donnell",
+   "sweeney",
+   "bonner",
+   "gillespie",
+   "friel",
+   "fadden",
+   "ginley",
+   "laughlin",
+   "quinn",
+   "donnelly",
+   "hagan",
+   "devlin",
+   "mullan",
+   "kane",
+   "cassidy",
+   "maguire",
+   "reilly",
+   "brady",
+   "duffy",
+   "cann",
+   "hughes",
+   "hanlon",
+   "neill",
+   "nulty",
+   "coyle",
+   "ward",
+   "breslin",
+   "harkin",
+   "curran",
+   "gormley",
+   "closkey",
+   "monagle"
+  ],
+  "surnameStrength": 0.55,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "smallholder",
+    "farm servant",
+    "linen weaver",
+    "seasonal potato picker in Scotland",
+    "fisherman"
+   ],
+   "destination": [
+    "handloom weaver",
+    "carpet mill hand",
+    "coal miner",
+    "dock labourer",
+    "domestic servant"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Farm servant in Letterkenny, County Donegal, 1846",
+    "year": 1846,
+    "place": "Letterkenny, County Donegal"
+   },
+   {
+    "prompt": "Handloom weaver in Kensington, Philadelphia, 1849",
+    "year": 1849,
+    "place": "Kensington, Philadelphia"
+   },
+   {
+    "prompt": "Carpet mill hand in Kensington, Philadelphia, 1880",
+    "year": 1880,
+    "place": "Kensington, Philadelphia"
+   }
+  ],
+  "deeper": {
+   "key": "gaelic:ulster",
+   "prompt": "Booley herder in the hills of Inishowen, County Donegal, 1590",
+   "year": 1590
+  },
+  "evidence": [
+   {
+    "claim": "Donegal men and women were hired at Lagan hiring fairs and went to Scotland each year as potato pickers.",
+    "status": "documented"
+   },
+   {
+    "claim": "The Ulster plantation pushed many Catholic families onto poorer hill land, which is why Gaelic surnames cluster in Donegal and the uplands of Tyrone.",
+    "status": "documented"
+   },
+   {
+    "claim": "Kensington's handloom weavers included many Ulster-trained Irish in the 1840s.",
+    "status": "documented"
+   },
+   {
+    "claim": "Philadelphia's Irish and the anthracite region's Irish drew more heavily on Ulster than Boston's did.",
+    "status": "inference"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "irish:leinster",
+  "label": "Irish from Leinster (Wexford, Wicklow, Kilkenny, Carlow, Kildare, Offaly, Dublin)",
+  "homeland": {
+   "place": "County Kilkenny",
+   "region": "Leinster, Ireland",
+   "country": "ireland"
+  },
+  "destinations": [
+   {
+    "place": "ireland",
+    "from": 1800,
+    "to": 1920,
+    "weight": 0.9
+   },
+   {
+    "place": "england",
+    "from": 1820,
+    "to": 1920,
+    "weight": 0.04
+   },
+   {
+    "place": "canada-maritimes",
+    "from": 1815,
+    "to": 1850,
+    "weight": 0.03
+   },
+   {
+    "place": "new-orleans",
+    "from": 1830,
+    "to": 1900,
+    "weight": 0.05
+   },
+   {
+    "place": "new-york",
+    "from": 1830,
+    "to": 1910,
+    "weight": 0.06
+   },
+   {
+    "place": "boston",
+    "from": 1845,
+    "to": 1910,
+    "weight": 0.04
+   },
+   {
+    "place": "st-louis",
+    "from": 1845,
+    "to": 1890,
+    "weight": 0.03
+   }
+  ],
+  "surnames": [
+   "byrne",
+   "kavanagh",
+   "doyle",
+   "tobin",
+   "brennan",
+   "dunne",
+   "nolan",
+   "kinsella",
+   "redmond",
+   "roche",
+   "furlong",
+   "codd",
+   "dempsey",
+   "farrell",
+   "keogh",
+   "dowling",
+   "fitzpatrick",
+   "purcell",
+   "phelan",
+   "butler",
+   "molloy",
+   "daly",
+   "carroll",
+   "kehoe",
+   "lalor",
+   "delaney",
+   "bergin",
+   "toole",
+   "dunphy",
+   "maher",
+   "mulhall",
+   "hyland",
+   "devereux",
+   "tierney"
+  ],
+  "surnameStrength": 0.5,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "tillage labourer",
+    "small farmer",
+    "maltster",
+    "brewery hand",
+    "carter",
+    "handloom weaver"
+   ],
+   "destination": [
+    "levee labourer",
+    "dock worker",
+    "carter",
+    "domestic servant",
+    "brewery worker",
+    "drayman"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Tillage labourer in Callan, County Kilkenny, 1847",
+    "year": 1847,
+    "place": "Callan, County Kilkenny"
+   },
+   {
+    "prompt": "Levee labourer in the Irish Channel, New Orleans, 1850",
+    "year": 1850,
+    "place": "Irish Channel, New Orleans"
+   },
+   {
+    "prompt": "Drayman in the Irish Channel, New Orleans, 1880",
+    "year": 1880,
+    "place": "Irish Channel, New Orleans"
+   }
+  ],
+  "deeper": {
+   "key": "gaelic:leinster",
+   "prompt": "Cattle herder in Glenmalure, County Wicklow, 1580",
+   "year": 1580
+  },
+  "evidence": [
+   {
+    "claim": "Byrne, Doyle, Kavanagh and Murphy are the commonest names in Wexford and Wicklow in nineteenth-century records.",
+    "status": "documented"
+   },
+   {
+    "claim": "Leinster's tillage counties suffered less Famine mortality than the west.",
+    "status": "documented"
+   },
+   {
+    "claim": "Irish labourers dug the New Basin Canal in New Orleans in the 1830s and many died of disease.",
+    "status": "documented"
+   },
+   {
+    "claim": "Leinster's share of US Irish arrivals was smaller than Munster's or Connacht's after 1846.",
+    "status": "inference"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "scots-irish:ulster",
+  "label": "Scots-Irish (Ulster Presbyterians) to the backcountry and Appalachia",
+  "homeland": {
+   "place": "County Antrim",
+   "region": "Ulster, Ireland",
+   "country": "ireland"
+  },
+  "destinations": [
+   {
+    "place": "ireland",
+    "from": 1690,
+    "to": 1800,
+    "weight": 0.9
+   },
+   {
+    "place": "philadelphia",
+    "from": 1717,
+    "to": 1775,
+    "weight": 0.15
+   },
+   {
+    "place": "pittsburgh",
+    "from": 1770,
+    "to": 1850,
+    "weight": 0.2
+   },
+   {
+    "place": "virginia",
+    "from": 1730,
+    "to": 1800,
+    "weight": 0.25
+   },
+   {
+    "place": "appalachia",
+    "from": 1740,
+    "to": 1940,
+    "weight": 0.4
+   },
+   {
+    "place": "georgia",
+    "from": 1760,
+    "to": 1830,
+    "weight": 0.1
+   }
+  ],
+  "surnames": [
+   "campbell",
+   "wilson",
+   "johnston",
+   "stewart",
+   "graham",
+   "kerr",
+   "boyd",
+   "patterson",
+   "crawford",
+   "armstrong",
+   "montgomery",
+   "hamilton",
+   "cunningham",
+   "wallace",
+   "ferguson",
+   "calhoun",
+   "caldwell",
+   "rankin",
+   "alexander",
+   "blair",
+   "gamble",
+   "irvine",
+   "finley",
+   "patton",
+   "houston",
+   "logan",
+   "moffett",
+   "elliott",
+   "nesbitt",
+   "crockett",
+   "clure",
+   "dowell",
+   "cormick",
+   "lyle",
+   "orr"
+  ],
+  "surnameStrength": 0.35,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "linen weaver",
+    "tenant farmer",
+    "flax scutcher",
+    "bleach-green hand"
+   ],
+   "destination": [
+    "indentured farmhand",
+    "backcountry farmer",
+    "drover",
+    "wagoner",
+    "distiller",
+    "salt-petre digger"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Linen weaver in Ballymena, County Antrim, 1728",
+    "year": 1728,
+    "place": "Ballymena, County Antrim"
+   },
+   {
+    "prompt": "Indentured farmhand in Chester County, Pennsylvania, 1732",
+    "year": 1732,
+    "place": "Chester County, Pennsylvania"
+   },
+   {
+    "prompt": "Backcountry farmer in Augusta County, Virginia, 1765",
+    "year": 1765,
+    "place": "Augusta County, Virginia"
+   }
+  ],
+  "deeper": {
+   "key": "scots:borders",
+   "prompt": "Shepherd in Liddesdale, Roxburghshire, 1590",
+   "year": 1590
+  },
+  "evidence": [
+   {
+    "claim": "Somewhere around 100,000 or more Ulster emigrants crossed to America between 1717 and 1775, most landing at Philadelphia and the Delaware ports.",
+    "status": "documented"
+   },
+   {
+    "claim": "Rent rises, linen slumps, bad harvests and the Test Act's exclusion of Presbyterians from office pushed this emigration.",
+    "status": "documented"
+   },
+   {
+    "claim": "Settlers moved down the Great Wagon Road into the Valley of Virginia and the Carolina piedmont.",
+    "status": "documented"
+   },
+   {
+    "claim": "Border surnames such as Armstrong, Elliott, Graham and Johnston reached Ulster after the Crown broke up the reiver families around 1600.",
+    "status": "documented"
+   },
+   {
+    "claim": "Appalachian culture was a blend of Scots-Irish, English, German, African and Cherokee influence rather than chiefly Scots-Irish.",
+    "status": "inference"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "english:new-england",
+  "label": "English to colonial New England (the Puritan Great Migration and its descendants)",
+  "homeland": {
+   "place": "Norfolk and Suffolk",
+   "region": "East Anglia, England",
+   "country": "england"
+  },
+  "destinations": [
+   {
+    "place": "england",
+    "from": 1600,
+    "to": 1640,
+    "weight": 0.9
+   },
+   {
+    "place": "boston",
+    "from": 1630,
+    "to": 1800,
+    "weight": 0.8
+   },
+   {
+    "place": "new-england-mills",
+    "from": 1815,
+    "to": 1860,
+    "weight": 0.35
+   },
+   {
+    "place": "cleveland",
+    "from": 1796,
+    "to": 1850,
+    "weight": 0.3
+   },
+   {
+    "place": "midwest-farms",
+    "from": 1820,
+    "to": 1870,
+    "weight": 0.12
+   }
+  ],
+  "surnames": [
+   "bartlett",
+   "bigelow",
+   "brewster",
+   "chase",
+   "coffin",
+   "cushing",
+   "eaton",
+   "fiske",
+   "fuller",
+   "hastings",
+   "hathaway",
+   "hoyt",
+   "kimball",
+   "lathrop",
+   "lyman",
+   "metcalf",
+   "morse",
+   "nickerson",
+   "packard",
+   "parsons",
+   "peabody",
+   "pierce",
+   "putnam",
+   "sargent",
+   "sawyer",
+   "sears",
+   "stearns",
+   "stoddard",
+   "thayer",
+   "tuttle",
+   "wadsworth",
+   "whitney",
+   "cutler",
+   "holbrook",
+   "hitchcock",
+   "howland",
+   "lincoln",
+   "cobb"
+  ],
+  "surnameStrength": 0.45,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "husbandman",
+    "clothworker",
+    "weaver",
+    "cordwainer",
+    "yeoman farmer"
+   ],
+   "destination": [
+    "farmer",
+    "cooper",
+    "shipwright",
+    "fisherman",
+    "mill girl",
+    "cordwainer"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Husbandman in Hingham, Norfolk, 1637",
+    "year": 1637,
+    "place": "Hingham, Norfolk"
+   },
+   {
+    "prompt": "Farmer in Hingham, Massachusetts Bay, 1640",
+    "year": 1640,
+    "place": "Hingham, Massachusetts Bay"
+   },
+   {
+    "prompt": "Cooper in Salem, Massachusetts, 1690",
+    "year": 1690,
+    "place": "Salem, Massachusetts"
+   }
+  ],
+  "deeper": {
+   "key": "english:east-anglia",
+   "prompt": "Ploughman in a village near Bury St Edmunds, Suffolk, 1450",
+   "year": 1450
+  },
+  "evidence": [
+   {
+    "claim": "About 20,000 English people, mostly in family groups, settled New England in the Great Migration of 1630-1640.",
+    "status": "documented"
+   },
+   {
+    "claim": "A large share came from East Anglia and the counties around it; Hingham, Norfolk sent a body of settlers who founded Hingham, Massachusetts.",
+    "status": "documented"
+   },
+   {
+    "claim": "Yankee farm daughters made up most of the early Lowell mill workforce in the 1830s and 1840s.",
+    "status": "documented"
+   },
+   {
+    "claim": "Connecticut settlers founded and filled the Western Reserve of northeast Ohio, including Cleveland.",
+    "status": "documented"
+   },
+   {
+    "claim": "Because immigration nearly stopped after 1640, a small set of founding surnames dominates old New England families.",
+    "status": "inference"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "english:industrial-north",
+  "label": "English industrial emigrants of the 19th century (Lancashire and Yorkshire mill and mining towns)",
+  "homeland": {
+   "place": "Lancashire",
+   "region": "North West England",
+   "country": "england"
+  },
+  "destinations": [
+   {
+    "place": "england",
+    "from": 1800,
+    "to": 1920,
+    "weight": 0.85
+   },
+   {
+    "place": "new-england-mills",
+    "from": 1840,
+    "to": 1900,
+    "weight": 0.08
+   },
+   {
+    "place": "philadelphia",
+    "from": 1830,
+    "to": 1900,
+    "weight": 0.05
+   },
+   {
+    "place": "pittsburgh",
+    "from": 1850,
+    "to": 1900,
+    "weight": 0.05
+   },
+   {
+    "place": "pennsylvania-coal",
+    "from": 1850,
+    "to": 1900,
+    "weight": 0.04
+   },
+   {
+    "place": "utah",
+    "from": 1850,
+    "to": 1890,
+    "weight": 0.3
+   },
+   {
+    "place": "midwest-farms",
+    "from": 1850,
+    "to": 1900,
+    "weight": 0.03
+   }
+  ],
+  "surnames": [
+   "holt",
+   "whittaker",
+   "ashworth",
+   "hargreaves",
+   "greenwood",
+   "sutcliffe",
+   "butterworth",
+   "ramsbottom",
+   "haworth",
+   "entwistle",
+   "pilling",
+   "crompton",
+   "howarth",
+   "schofield",
+   "ackroyd",
+   "barlow",
+   "kershaw",
+   "ormerod",
+   "rothwell",
+   "stott",
+   "tattersall",
+   "walmsley",
+   "duckworth",
+   "cunliffe",
+   "haslam",
+   "hindle",
+   "holden",
+   "horrocks",
+   "nuttall",
+   "sharples",
+   "whitehead",
+   "wolstenholme",
+   "birtwistle",
+   "clegg",
+   "ogden",
+   "pickup",
+   "fielden",
+   "brierley"
+  ],
+  "surnameStrength": 0.55,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "mule spinner",
+    "power-loom weaver",
+    "collier",
+    "wool comber",
+    "engine fitter",
+    "piecer"
+   ],
+   "destination": [
+    "mule spinner",
+    "loom fixer",
+    "coal miner",
+    "machinist",
+    "farmer",
+    "dyehouse hand"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Mule spinner in Bolton, Lancashire, 1868",
+    "year": 1868,
+    "place": "Bolton, Lancashire"
+   },
+   {
+    "prompt": "Mule spinner in Fall River, Massachusetts, 1870",
+    "year": 1870,
+    "place": "Fall River, Massachusetts"
+   },
+   {
+    "prompt": "Loom fixer in Fall River, Massachusetts, 1895",
+    "year": 1895,
+    "place": "Fall River, Massachusetts"
+   }
+  ],
+  "deeper": {
+   "key": "english:lancashire",
+   "prompt": "Smallholder and wool weaver in the Forest of Rossendale, Lancashire, 1680",
+   "year": 1680
+  },
+  "evidence": [
+   {
+    "claim": "Fall River's mule spinners in the 1870s were largely Lancashire-trained and led strikes there.",
+    "status": "documented"
+   },
+   {
+    "claim": "Tens of thousands of British Mormon converts, many from industrial Lancashire and Yorkshire, emigrated to Utah between 1850 and 1890.",
+    "status": "documented"
+   },
+   {
+    "claim": "Names such as Ramsbottom, Entwistle, Ormerod and Butterworth come from places in Lancashire and the Pennine edge and stay concentrated there.",
+    "status": "documented"
+   },
+   {
+    "claim": "The Lancashire Cotton Famine of 1861-65 pushed some mill families to emigrate.",
+    "status": "inference"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "scottish:lowlands-highlands",
+  "label": "Scottish (Lowland industrial towns and the Highlands)",
+  "homeland": {
+   "place": "Lanarkshire",
+   "region": "west-central Scotland",
+   "country": "scotland"
+  },
+  "destinations": [
+   {
+    "place": "scotland",
+    "from": 1700,
+    "to": 1920,
+    "weight": 0.9
+   },
+   {
+    "place": "canada-maritimes",
+    "from": 1770,
+    "to": 1900,
+    "weight": 0.2
+   },
+   {
+    "place": "new-york",
+    "from": 1840,
+    "to": 1920,
+    "weight": 0.03
+   },
+   {
+    "place": "philadelphia",
+    "from": 1840,
+    "to": 1910,
+    "weight": 0.03
+   },
+   {
+    "place": "pittsburgh",
+    "from": 1850,
+    "to": 1910,
+    "weight": 0.04
+   },
+   {
+    "place": "pennsylvania-coal",
+    "from": 1860,
+    "to": 1910,
+    "weight": 0.03
+   },
+   {
+    "place": "detroit",
+    "from": 1880,
+    "to": 1930,
+    "weight": 0.03
+   }
+  ],
+  "surnames": [
+   "campbell",
+   "stewart",
+   "robertson",
+   "thomson",
+   "anderson",
+   "murray",
+   "ross",
+   "fraser",
+   "cameron",
+   "grant",
+   "morrison",
+   "sinclair",
+   "gordon",
+   "paterson",
+   "henderson",
+   "reid",
+   "hamilton",
+   "donald",
+   "kenzie",
+   "leod",
+   "intosh",
+   "gregor",
+   "kinnon",
+   "lean",
+   "munro",
+   "drummond",
+   "buchanan",
+   "menzies",
+   "lindsay",
+   "ogilvie",
+   "urquhart",
+   "crichton",
+   "dalziel",
+   "lamont",
+   "rae",
+   "gillies",
+   "kay"
+  ],
+  "surnameStrength": 0.4,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "crofter",
+    "coal miner",
+    "ironworker",
+    "shipyard riveter",
+    "thread mill hand",
+    "granite cutter",
+    "shepherd"
+   ],
+   "destination": [
+    "puddler",
+    "machinist",
+    "coal miner",
+    "stonecutter",
+    "farmer",
+    "steelworker"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Ironworker in Coatbridge, Lanarkshire, 1866",
+    "year": 1866,
+    "place": "Coatbridge, Lanarkshire"
+   },
+   {
+    "prompt": "Puddler in the South Side, Pittsburgh, 1870",
+    "year": 1870,
+    "place": "South Side, Pittsburgh"
+   },
+   {
+    "prompt": "Machinist in Homestead, Pennsylvania, 1898",
+    "year": 1898,
+    "place": "Homestead, Pennsylvania"
+   }
+  ],
+  "deeper": {
+   "key": "highland:gaelic",
+   "prompt": "Cattle drover in Glen Garry, Inverness-shire, 1700",
+   "year": 1700
+  },
+  "evidence": [
+   {
+    "claim": "Highland clearances and famine sent Gaelic-speaking families to Cape Breton and Nova Scotia from the 1770s to the 1850s.",
+    "status": "documented"
+   },
+   {
+    "claim": "Coatbridge and the Monklands were Scotland's main iron-making district in the mid-nineteenth century.",
+    "status": "documented"
+   },
+   {
+    "claim": "Aberdeen granite cutters emigrated to the quarries of Barre, Vermont, in the 1880s.",
+    "status": "documented"
+   },
+   {
+    "claim": "Scots in American cities were concentrated in skilled metal, textile and mining trades.",
+    "status": "inference"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "welsh:wales",
+  "label": "Welsh (South Wales coal and iron, North Wales slate)",
+  "homeland": {
+   "place": "Glamorgan",
+   "region": "South Wales",
+   "country": "wales"
+  },
+  "destinations": [
+   {
+    "place": "wales",
+    "from": 1800,
+    "to": 1920,
+    "weight": 0.9
+   },
+   {
+    "place": "pennsylvania-coal",
+    "from": 1830,
+    "to": 1920,
+    "weight": 0.12
+   },
+   {
+    "place": "pittsburgh",
+    "from": 1840,
+    "to": 1900,
+    "weight": 0.05
+   },
+   {
+    "place": "utah",
+    "from": 1850,
+    "to": 1890,
+    "weight": 0.05
+   },
+   {
+    "place": "midwest-farms",
+    "from": 1818,
+    "to": 1880,
+    "weight": 0.02
+   }
+  ],
+  "surnames": [
+   "jones",
+   "williams",
+   "davies",
+   "davis",
+   "evans",
+   "thomas",
+   "roberts",
+   "hughes",
+   "lewis",
+   "morgan",
+   "griffiths",
+   "griffith",
+   "owen",
+   "owens",
+   "jenkins",
+   "price",
+   "pritchard",
+   "powell",
+   "pugh",
+   "bowen",
+   "parry",
+   "lloyd",
+   "rees",
+   "rowlands",
+   "edwards",
+   "howells",
+   "llewellyn",
+   "morris",
+   "watkins",
+   "vaughan",
+   "prosser",
+   "beddoe",
+   "bevan",
+   "gwynne",
+   "meredith",
+   "probert"
+  ],
+  "surnameStrength": 0.45,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "coal hewer",
+    "slate quarryman",
+    "tinplate worker",
+    "iron puddler",
+    "collier's boy",
+    "upland farmer"
+   ],
+   "destination": [
+    "anthracite miner",
+    "mine carpenter",
+    "iron puddler",
+    "slate splitter",
+    "rolling mill hand"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Coal hewer in Aberdare, Glamorgan, 1866",
+    "year": 1866,
+    "place": "Aberdare, Glamorgan"
+   },
+   {
+    "prompt": "Anthracite miner in Hyde Park, Scranton, 1869",
+    "year": 1869,
+    "place": "Hyde Park, Scranton"
+   },
+   {
+    "prompt": "Mine carpenter in Hyde Park, Scranton, 1895",
+    "year": 1895,
+    "place": "Hyde Park, Scranton"
+   }
+  ],
+  "deeper": {
+   "key": "welsh:glamorgan-uplands",
+   "prompt": "Upland farmer in the Rhondda valley, Glamorgan, 1780",
+   "year": 1780
+  },
+  "evidence": [
+   {
+    "claim": "Welsh miners were among the first skilled workers in the anthracite fields; Scranton's Hyde Park and Wilkes-Barre had Welsh chapels and eisteddfodau.",
+    "status": "documented"
+   },
+   {
+    "claim": "The late shift from patronymics left Wales with few surnames, so Jones, Williams, Davies and Evans are very common.",
+    "status": "documented"
+   },
+   {
+    "claim": "North Wales slate quarrymen settled the slate belt of Poultney, Vermont and Granville, New York.",
+    "status": "documented"
+   },
+   {
+    "claim": "Common Welsh surnames are weak evidence in the American South, where Jones, Williams and Davis are widespread among English-descended and African American families.",
+    "status": "inference"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "anglo-american:upland-south",
+  "label": "Anglo-American Upland South (Virginia and Carolina piedmont, then west and south)",
+  "homeland": {
+   "place": "Southside Virginia",
+   "region": "Virginia and Carolina Piedmont",
+   "country": "united-states"
+  },
+  "destinations": [
+   {
+    "place": "virginia",
+    "from": 1700,
+    "to": 1850,
+    "weight": 0.4
+   },
+   {
+    "place": "appalachia",
+    "from": 1760,
+    "to": 1940,
+    "weight": 0.45
+   },
+   {
+    "place": "georgia",
+    "from": 1790,
+    "to": 1940,
+    "weight": 0.35
+   },
+   {
+    "place": "alabama",
+    "from": 1810,
+    "to": 1940,
+    "weight": 0.35
+   },
+   {
+    "place": "arkansas",
+    "from": 1820,
+    "to": 1940,
+    "weight": 0.35
+   },
+   {
+    "place": "texas",
+    "from": 1830,
+    "to": 1940,
+    "weight": 0.3
+   },
+   {
+    "place": "oklahoma",
+    "from": 1889,
+    "to": 1940,
+    "weight": 0.3
+   },
+   {
+    "place": "midwest-farms",
+    "from": 1800,
+    "to": 1860,
+    "weight": 0.1
+   },
+   {
+    "place": "detroit",
+    "from": 1920,
+    "to": 1960,
+    "weight": 0.05
+   }
+  ],
+  "surnames": [
+   "barnett",
+   "blevins",
+   "byrd",
+   "cagle",
+   "cantrell",
+   "carver",
+   "dobbs",
+   "gentry",
+   "goforth",
+   "hensley",
+   "holcomb",
+   "honeycutt",
+   "huckaby",
+   "ledbetter",
+   "mullins",
+   "pruitt",
+   "ragsdale",
+   "rutledge",
+   "shelton",
+   "sizemore",
+   "tackett",
+   "varner",
+   "whitaker",
+   "wofford",
+   "yarbrough",
+   "boggs",
+   "bledsoe",
+   "fugate",
+   "gaddy",
+   "poteet",
+   "ramey",
+   "sexton",
+   "stidham",
+   "tolliver",
+   "pendergrass",
+   "crisp"
+  ],
+  "surnameStrength": 0.3,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "tobacco farmer",
+    "tenant farmer",
+    "overseer's hand",
+    "sawmill hand",
+    "cotton mill hand"
+   ],
+   "destination": [
+    "cotton farmer",
+    "hill farmer",
+    "stock raiser",
+    "sharecropper",
+    "oil field roughneck",
+    "auto worker"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Tobacco farmer in Halifax County, Virginia, 1805",
+    "year": 1805,
+    "place": "Halifax County, Virginia"
+   },
+   {
+    "prompt": "Cotton farmer in Madison County, Alabama, 1825",
+    "year": 1825,
+    "place": "Madison County, Alabama"
+   },
+   {
+    "prompt": "Tenant farmer in Pope County, Arkansas, 1855",
+    "year": 1855,
+    "place": "Pope County, Arkansas"
+   }
+  ],
+  "deeper": {
+   "key": "english:west-country",
+   "prompt": "Farm servant in a village near Bristol, Gloucestershire, 1660",
+   "year": 1660
+  },
+  "evidence": [
+   {
+    "claim": "Many white Virginians descend from indentured servants shipped from Bristol and London in the seventeenth century.",
+    "status": "documented"
+   },
+   {
+    "claim": "Upland Southern families moved west in stages through Tennessee and Kentucky to Alabama, Arkansas, Missouri and Texas.",
+    "status": "documented"
+   },
+   {
+    "claim": "Piedmont cotton mill villages drew poor white farm families from about 1880 to 1930.",
+    "status": "documented"
+   },
+   {
+    "claim": "Southern English surnames are widely shared with African American families from the same counties, so a surname alone says little.",
+    "status": "documented"
+   },
+   {
+    "claim": "The most distinctive names here (Sizemore, Tackett, Fugate, Stidham) are most common in the central Appalachians of Kentucky and Virginia.",
+    "status": "inference"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "anglo-american:southern-plains",
+  "label": "Anglo-American southern plains families to California's Central Valley (Okies)",
+  "homeland": {
+   "place": "Eastern Oklahoma",
+   "region": "Southern Plains",
+   "country": "united-states"
+  },
+  "destinations": [
+   {
+    "place": "oklahoma",
+    "from": 1889,
+    "to": 1940,
+    "weight": 0.5
+   },
+   {
+    "place": "texas",
+    "from": 1870,
+    "to": 1940,
+    "weight": 0.2
+   },
+   {
+    "place": "arkansas",
+    "from": 1860,
+    "to": 1940,
+    "weight": 0.25
+   },
+   {
+    "place": "central-valley",
+    "from": 1935,
+    "to": 1970,
+    "weight": 0.3
+   },
+   {
+    "place": "fresno",
+    "from": 1935,
+    "to": 1970,
+    "weight": 0.2
+   },
+   {
+    "place": "los-angeles",
+    "from": 1935,
+    "to": 1960,
+    "weight": 0.05
+   }
+  ],
+  "surnames": [
+   "blackwell",
+   "brewer",
+   "burleson",
+   "cantrell",
+   "crabtree",
+   "dalton",
+   "deaton",
+   "duncan",
+   "eubanks",
+   "gentry",
+   "hargis",
+   "haggard",
+   "keeton",
+   "ledbetter",
+   "lovelace",
+   "mabry",
+   "maddox",
+   "mullins",
+   "pickens",
+   "posey",
+   "pruitt",
+   "roper",
+   "shipley",
+   "skaggs",
+   "sparks",
+   "stout",
+   "tidwell",
+   "wheeler",
+   "yates",
+   "pugh",
+   "teague",
+   "hollis"
+  ],
+  "surnameStrength": 0.2,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "tenant cotton farmer",
+    "sharecropper",
+    "wheat farmer",
+    "oil field roustabout"
+   ],
+   "destination": [
+    "cotton picker",
+    "fruit picker",
+    "packing shed worker",
+    "oil field roustabout",
+    "aircraft plant worker"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Tenant cotton farmer in Sequoyah County, Oklahoma, 1934",
+    "year": 1934,
+    "place": "Sequoyah County, Oklahoma"
+   },
+   {
+    "prompt": "Cotton picker in Arvin, Kern County, California, 1937",
+    "year": 1937,
+    "place": "Arvin, Kern County, California"
+   },
+   {
+    "prompt": "Oil field roustabout in Oildale, Kern County, California, 1960",
+    "year": 1960,
+    "place": "Oildale, Kern County, California"
+   }
+  ],
+  "deeper": {
+   "key": "anglo-american:upland-south",
+   "prompt": "Hill farmer in Searcy County, Arkansas, 1870",
+   "year": 1870
+  },
+  "evidence": [
+   {
+    "claim": "Roughly 300,000 to 400,000 people from Oklahoma, Texas, Arkansas and Missouri moved to California in the 1930s.",
+    "status": "documented"
+   },
+   {
+    "claim": "Most came from eastern Oklahoma's cotton country and nearby states, not from the Dust Bowl proper in the panhandle.",
+    "status": "documented"
+   },
+   {
+    "claim": "The federal camp at Arvin (Weedpatch) housed migrant families in Kern County from 1936.",
+    "status": "documented"
+   },
+   {
+    "claim": "Most of these families had moved west from the Upland South only one or two generations earlier.",
+    "status": "inference"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "german:rural-midwest",
+  "label": "German Lutheran and Catholic farm families to the Midwest",
+  "homeland": {
+   "place": "Osnabrück district",
+   "region": "Westphalia and Hanover, Germany",
+   "country": "germany"
+  },
+  "destinations": [
+   {
+    "place": "germany",
+    "from": 1830,
+    "to": 1900,
+    "weight": 0.9
+   },
+   {
+    "place": "midwest-farms",
+    "from": 1835,
+    "to": 1920,
+    "weight": 0.35
+   },
+   {
+    "place": "texas",
+    "from": 1845,
+    "to": 1880,
+    "weight": 0.08
+   },
+   {
+    "place": "st-louis",
+    "from": 1835,
+    "to": 1880,
+    "weight": 0.08
+   }
+  ],
+  "surnames": [
+   "mueller",
+   "schmidt",
+   "meyer",
+   "schneider",
+   "wagner",
+   "becker",
+   "hoffmann",
+   "koch",
+   "bauer",
+   "krueger",
+   "krause",
+   "schulz",
+   "schroeder",
+   "neumann",
+   "zimmermann",
+   "hartmann",
+   "lange",
+   "werner",
+   "lehmann",
+   "meier",
+   "brinkmann",
+   "niehaus",
+   "vogel",
+   "hagedorn",
+   "heitkamp",
+   "kampmann",
+   "pohlmann",
+   "rohe",
+   "steinkamp",
+   "westerkamp",
+   "wellmann",
+   "luebbe",
+   "brockmann",
+   "dierking",
+   "thole",
+   "ostendorf"
+  ],
+  "surnameStrength": 0.5,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "tenant cottager",
+    "linen spinner",
+    "smallholder",
+    "seasonal labourer in Holland",
+    "farmhand"
+   ],
+   "destination": [
+    "farmhand",
+    "hog farmer",
+    "dairy farmer",
+    "wheat farmer",
+    "blacksmith",
+    "canal labourer"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Tenant cottager in Melle, near Osnabrück, 1840",
+    "year": 1840,
+    "place": "Melle, near Osnabrück"
+   },
+   {
+    "prompt": "Farmhand in Minster, Auglaize County, Ohio, 1845",
+    "year": 1845,
+    "place": "Minster, Auglaize County, Ohio"
+   },
+   {
+    "prompt": "Hog farmer in Minster, Auglaize County, Ohio, 1875",
+    "year": 1875,
+    "place": "Minster, Auglaize County, Ohio"
+   }
+  ],
+  "deeper": {
+   "key": "german:westphalia",
+   "prompt": "Linen spinner in a farm village near Osnabrück, 1700",
+   "year": 1700
+  },
+  "evidence": [
+   {
+    "claim": "In northwest Germany landless Heuerlinge rented cottages from farmers, spun linen and walked to Holland each summer as seasonal labourers.",
+    "status": "documented"
+   },
+   {
+    "claim": "Chain migration from single districts produced German-speaking rural parishes in Ohio, Indiana, Wisconsin, Minnesota and Missouri.",
+    "status": "documented"
+   },
+   {
+    "claim": "The Adelsverein settled German farm families at New Braunfels and Fredericksburg, Texas, in the 1840s.",
+    "status": "documented"
+   },
+   {
+    "claim": "Whether a family was Lutheran or Catholic usually followed its home village's confession, so the parish they joined in America is a clue to origin.",
+    "status": "inference"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "german:cities",
+  "label": "German townspeople to American cities (Milwaukee, Cincinnati, St. Louis, New York)",
+  "homeland": {
+   "place": "Mannheim",
+   "region": "Baden and the Palatinate, Germany",
+   "country": "germany"
+  },
+  "destinations": [
+   {
+    "place": "germany",
+    "from": 1830,
+    "to": 1910,
+    "weight": 0.9
+   },
+   {
+    "place": "milwaukee",
+    "from": 1845,
+    "to": 1920,
+    "weight": 0.4
+   },
+   {
+    "place": "cincinnati",
+    "from": 1830,
+    "to": 1920,
+    "weight": 0.35
+   },
+   {
+    "place": "st-louis",
+    "from": 1840,
+    "to": 1920,
+    "weight": 0.3
+   },
+   {
+    "place": "new-york",
+    "from": 1840,
+    "to": 1920,
+    "weight": 0.12
+   },
+   {
+    "place": "chicago",
+    "from": 1850,
+    "to": 1920,
+    "weight": 0.18
+   },
+   {
+    "place": "baltimore",
+    "from": 1830,
+    "to": 1910,
+    "weight": 0.15
+   },
+   {
+    "place": "philadelphia",
+    "from": 1830,
+    "to": 1910,
+    "weight": 0.1
+   },
+   {
+    "place": "cleveland",
+    "from": 1850,
+    "to": 1920,
+    "weight": 0.12
+   },
+   {
+    "place": "detroit",
+    "from": 1850,
+    "to": 1920,
+    "weight": 0.1
+   }
+  ],
+  "surnames": [
+   "schmidt",
+   "schneider",
+   "fischer",
+   "weber",
+   "meyer",
+   "wagner",
+   "becker",
+   "hoffmann",
+   "schulz",
+   "koch",
+   "richter",
+   "klein",
+   "wolf",
+   "neumann",
+   "schwarz",
+   "braun",
+   "hofmann",
+   "lang",
+   "krause",
+   "schmid",
+   "schaefer",
+   "huber",
+   "maier",
+   "kraus",
+   "haas",
+   "roth",
+   "beck",
+   "keller",
+   "busch",
+   "schuster",
+   "eckert",
+   "weiss",
+   "gerber",
+   "seitz",
+   "ziegler",
+   "kuhn"
+  ],
+  "surnameStrength": 0.45,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "journeyman cabinetmaker",
+    "brewer's helper",
+    "baker",
+    "tailor",
+    "printer",
+    "vine dresser"
+   ],
+   "destination": [
+    "cooper",
+    "brewery worker",
+    "cigar maker",
+    "butcher",
+    "tanner",
+    "piano maker",
+    "tailor"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Journeyman cabinetmaker in Mannheim, Baden, 1848",
+    "year": 1848,
+    "place": "Mannheim, Baden"
+   },
+   {
+    "prompt": "Cooper in Over-the-Rhine, Cincinnati, 1850",
+    "year": 1850,
+    "place": "Over-the-Rhine, Cincinnati"
+   },
+   {
+    "prompt": "Brewery worker in Over-the-Rhine, Cincinnati, 1880",
+    "year": 1880,
+    "place": "Over-the-Rhine, Cincinnati"
+   }
+  ],
+  "deeper": {
+   "key": "german:palatinate",
+   "prompt": "Vine dresser in a village near Neustadt, Palatinate, 1700",
+   "year": 1700
+  },
+  "evidence": [
+   {
+    "claim": "Cincinnati's Over-the-Rhine, New York's Kleindeutschland and Milwaukee's north and west sides were German-speaking districts with their own churches, clubs and newspapers.",
+    "status": "documented"
+   },
+   {
+    "claim": "Lager brewing spread through these cities from the 1840s on German labour and capital.",
+    "status": "documented"
+   },
+   {
+    "claim": "Refugees from the 1848-49 revolutions were a small but visible part of this migration.",
+    "status": "documented"
+   },
+   {
+    "claim": "Anti-German pressure in the First World War led many families to anglicise names (Schmidt to Smith, Müller to Miller), so English-looking names can hide German origins.",
+    "status": "documented"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "swedish:southern-sweden",
+  "label": "Swedish (Småland, Värmland, Östergötland and the south)",
+  "homeland": {
+   "place": "Småland",
+   "region": "southern Sweden",
+   "country": "sweden"
+  },
+  "destinations": [
+   {
+    "place": "sweden",
+    "from": 1840,
+    "to": 1930,
+    "weight": 0.95
+   },
+   {
+    "place": "midwest-farms",
+    "from": 1850,
+    "to": 1920,
+    "weight": 0.1
+   },
+   {
+    "place": "minneapolis",
+    "from": 1870,
+    "to": 1930,
+    "weight": 0.2
+   },
+   {
+    "place": "chicago",
+    "from": 1860,
+    "to": 1930,
+    "weight": 0.06
+   },
+   {
+    "place": "seattle",
+    "from": 1890,
+    "to": 1930,
+    "weight": 0.06
+   }
+  ],
+  "surnames": [
+   "johnson",
+   "anderson",
+   "carlson",
+   "peterson",
+   "nelson",
+   "larson",
+   "olson",
+   "swanson",
+   "erickson",
+   "gustafson",
+   "lindquist",
+   "lundquist",
+   "bergstrom",
+   "sandberg",
+   "lindgren",
+   "nyberg",
+   "holmquist",
+   "engstrom",
+   "sjoberg",
+   "ekstrom",
+   "palmquist",
+   "magnuson",
+   "swenson",
+   "lindstrom",
+   "bloom",
+   "berglund",
+   "dahlberg",
+   "nordstrom",
+   "wahlberg",
+   "hedlund",
+   "lundberg",
+   "sundberg",
+   "ostrom",
+   "lindberg",
+   "carlstrom",
+   "sundquist"
+  ],
+  "surnameStrength": 0.55,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "crofter",
+    "farmhand",
+    "dairy maid",
+    "sawmill worker",
+    "ironworks hand"
+   ],
+   "destination": [
+    "farmhand",
+    "carpenter",
+    "domestic servant",
+    "lumberjack",
+    "railroad section hand",
+    "foundry worker"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Crofter in Ljuder parish, Småland, 1868",
+    "year": 1868,
+    "place": "Ljuder parish, Småland"
+   },
+   {
+    "prompt": "Farmhand in Chisago County, Minnesota, 1870",
+    "year": 1870,
+    "place": "Chisago County, Minnesota"
+   },
+   {
+    "prompt": "Carpenter in Cedar-Riverside, Minneapolis, 1895",
+    "year": 1895,
+    "place": "Cedar-Riverside, Minneapolis"
+   }
+  ],
+  "deeper": {
+   "key": "swedish:smaland",
+   "prompt": "Tenant farmer in a village near Växjö, Småland, 1700",
+   "year": 1700
+  },
+  "evidence": [
+   {
+    "claim": "About 1.2 to 1.3 million Swedes emigrated between 1850 and 1930, most to the United States.",
+    "status": "documented"
+   },
+   {
+    "claim": "The crop failures of 1867-69 set off the first mass wave, heavily from Småland.",
+    "status": "documented"
+   },
+   {
+    "claim": "Patronymics became fixed -son surnames in America; ornamental names ending in -quist, -strom and -berg were often taken by soldiers, townspeople or emigrants.",
+    "status": "documented"
+   },
+   {
+    "claim": "Johnson, Anderson and Nelson are shared with Norwegian and English families, so the ornamental names are the stronger clue.",
+    "status": "inference"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "norwegian:western-norway",
+  "label": "Norwegian (the western fjords and the eastern valleys)",
+  "homeland": {
+   "place": "Sogn",
+   "region": "western Norway",
+   "country": "norway"
+  },
+  "destinations": [
+   {
+    "place": "norway",
+    "from": 1825,
+    "to": 1920,
+    "weight": 0.95
+   },
+   {
+    "place": "midwest-farms",
+    "from": 1840,
+    "to": 1920,
+    "weight": 0.12
+   },
+   {
+    "place": "minneapolis",
+    "from": 1870,
+    "to": 1930,
+    "weight": 0.1
+   },
+   {
+    "place": "seattle",
+    "from": 1880,
+    "to": 1930,
+    "weight": 0.08
+   },
+   {
+    "place": "chicago",
+    "from": 1850,
+    "to": 1900,
+    "weight": 0.03
+   }
+  ],
+  "surnames": [
+   "haugen",
+   "moe",
+   "berg",
+   "dahl",
+   "lien",
+   "bakke",
+   "hagen",
+   "strand",
+   "solberg",
+   "nygaard",
+   "rud",
+   "hansen",
+   "olsen",
+   "larsen",
+   "johnsen",
+   "pedersen",
+   "andersen",
+   "nilsen",
+   "halvorsen",
+   "knutson",
+   "gunderson",
+   "amundson",
+   "torgerson",
+   "evenson",
+   "ellingson",
+   "hovland",
+   "bakken",
+   "brekke",
+   "myhre",
+   "tveit",
+   "vik",
+   "haug",
+   "nesheim",
+   "thorson",
+   "rustad",
+   "skaar"
+  ],
+  "surnameStrength": 0.55,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "cotter",
+    "fisherman",
+    "farm servant",
+    "seaman",
+    "dairy maid at a summer farm"
+   ],
+   "destination": [
+    "farmhand",
+    "wheat homesteader",
+    "lumberjack",
+    "sailor",
+    "fisherman",
+    "carpenter"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Cotter in Leikanger, Sogn, 1850",
+    "year": 1850,
+    "place": "Leikanger, Sogn"
+   },
+   {
+    "prompt": "Farmhand in Koshkonong, Dane County, Wisconsin, 1852",
+    "year": 1852,
+    "place": "Koshkonong, Dane County, Wisconsin"
+   },
+   {
+    "prompt": "Wheat homesteader in Traill County, Dakota Territory, 1880",
+    "year": 1880,
+    "place": "Traill County, Dakota Territory"
+   }
+  ],
+  "deeper": {
+   "key": "norwegian:sogn",
+   "prompt": "Farmer and fisherman on a fjord farm near Balestrand, Sogn, 1650",
+   "year": 1650
+  },
+  "evidence": [
+   {
+    "claim": "The sloop Restauration brought the first organised group of Norwegian emigrants to New York in 1825.",
+    "status": "documented"
+   },
+   {
+    "claim": "Norway's emigration rate per head of population was among the highest in Europe, second only to Ireland's in some decades.",
+    "status": "documented"
+   },
+   {
+    "claim": "Emigrants chose between a patronymic (Olsen, Knutson) and their home farm's name (Haugen, Bakke, Brekke) as a fixed surname.",
+    "status": "documented"
+   },
+   {
+    "claim": "Ballard in Seattle became a Scandinavian fishing and mill district by about 1900.",
+    "status": "documented"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "french-canadian:quebec",
+  "label": "French Canadians from rural Quebec to the New England mill towns",
+  "homeland": {
+   "place": "Beauce",
+   "region": "rural Quebec",
+   "country": "canada"
+  },
+  "destinations": [
+   {
+    "place": "quebec",
+    "from": 1700,
+    "to": 1930,
+    "weight": 0.9
+   },
+   {
+    "place": "new-england-mills",
+    "from": 1860,
+    "to": 1930,
+    "weight": 0.3
+   },
+   {
+    "place": "boston",
+    "from": 1880,
+    "to": 1930,
+    "weight": 0.03
+   },
+   {
+    "place": "detroit",
+    "from": 1870,
+    "to": 1920,
+    "weight": 0.03
+   }
+  ],
+  "surnames": [
+   "tremblay",
+   "gagnon",
+   "roy",
+   "cote",
+   "bouchard",
+   "gauthier",
+   "morin",
+   "lavoie",
+   "fortin",
+   "gagne",
+   "ouellette",
+   "pelletier",
+   "belanger",
+   "levesque",
+   "paquette",
+   "girard",
+   "simard",
+   "boucher",
+   "caron",
+   "beaulieu",
+   "cloutier",
+   "dube",
+   "poulin",
+   "fournier",
+   "lapointe",
+   "lessard",
+   "nadeau",
+   "plante",
+   "gosselin",
+   "lemieux",
+   "rioux",
+   "provencher",
+   "chouinard",
+   "lachance",
+   "beaudoin",
+   "marcoux"
+  ],
+  "surnameStrength": 0.6,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "habitant farmer",
+    "logging camp hand",
+    "maple sugar maker",
+    "farmhand"
+   ],
+   "destination": [
+    "doffer",
+    "spinner",
+    "weaver",
+    "loom fixer",
+    "shoe factory worker",
+    "carpenter"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Habitant farmer in Saint-Joseph-de-Beauce, Quebec, 1870",
+    "year": 1870,
+    "place": "Saint-Joseph-de-Beauce, Quebec"
+   },
+   {
+    "prompt": "Doffer in Little Canada, Lowell, Massachusetts, 1875",
+    "year": 1875,
+    "place": "Little Canada, Lowell, Massachusetts"
+   },
+   {
+    "prompt": "Loom fixer in Little Canada, Lowell, Massachusetts, 1905",
+    "year": 1905,
+    "place": "Little Canada, Lowell, Massachusetts"
+   }
+  ],
+  "deeper": {
+   "key": "french:perche",
+   "prompt": "Ploughman in Tourouvre, Perche, 1640",
+   "year": 1640
+  },
+  "evidence": [
+   {
+    "claim": "Around 900,000 French Canadians moved to the United States between 1840 and 1930, most to New England textile towns.",
+    "status": "documented"
+   },
+   {
+    "claim": "They built 'Little Canadas' with French-language parishes and schools; Woonsocket, Rhode Island had a French-speaking majority.",
+    "status": "documented"
+   },
+   {
+    "claim": "Many names were translated or respelled in America (Roy to King, Leblanc to White, Boisvert to Greenwood).",
+    "status": "documented"
+   },
+   {
+    "claim": "New France grew from fewer than 10,000 settlers, many from Perche, Normandy and the Paris region, so a few surnames are very common.",
+    "status": "documented"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "acadian:acadiana",
+  "label": "Acadians and Cajuns of south Louisiana",
+  "homeland": {
+   "place": "Grand-Pré",
+   "region": "Acadia (Nova Scotia)",
+   "country": "canada"
+  },
+  "destinations": [
+   {
+    "place": "canada-maritimes",
+    "from": 1650,
+    "to": 1755,
+    "weight": 0.9
+   },
+   {
+    "place": "louisiana-acadiana",
+    "from": 1765,
+    "to": 1960,
+    "weight": 0.6
+   },
+   {
+    "place": "new-orleans",
+    "from": 1800,
+    "to": 1960,
+    "weight": 0.05
+   },
+   {
+    "place": "texas",
+    "from": 1901,
+    "to": 1960,
+    "weight": 0.04
+   }
+  ],
+  "surnames": [
+   "landry",
+   "hebert",
+   "leblanc",
+   "broussard",
+   "boudreaux",
+   "thibodeaux",
+   "guidry",
+   "richard",
+   "melancon",
+   "babineaux",
+   "arceneaux",
+   "comeaux",
+   "doucet",
+   "gaudet",
+   "granger",
+   "savoie",
+   "trahan",
+   "breaux",
+   "robichaux",
+   "guilbeau",
+   "bourque",
+   "cormier",
+   "daigle",
+   "theriot",
+   "dugas",
+   "benoit",
+   "blanchard",
+   "girouard",
+   "fontenot",
+   "soileau",
+   "lejeune",
+   "naquin",
+   "bourgeois",
+   "duhon",
+   "prejean"
+  ],
+  "surnameStrength": 0.65,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "marshland farmer",
+    "dike builder",
+    "fisherman",
+    "cattle herder"
+   ],
+   "destination": [
+    "small farmer",
+    "cattle herder",
+    "trapper",
+    "shrimper",
+    "rice farmer",
+    "sugarcane worker",
+    "oil field worker"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Marshland farmer in Grand-Pré, Acadia, 1750",
+    "year": 1750,
+    "place": "Grand-Pré, Acadia"
+   },
+   {
+    "prompt": "Small farmer in Cabahannocer, St. James Parish, Louisiana, 1766",
+    "year": 1766,
+    "place": "Cabahannocer, St. James Parish, Louisiana"
+   },
+   {
+    "prompt": "Cattle herder in St. Martinville, Attakapas, Louisiana, 1795",
+    "year": 1795,
+    "place": "St. Martinville, Attakapas, Louisiana"
+   }
+  ],
+  "deeper": {
+   "key": "french:poitou",
+   "prompt": "Farm labourer in La Chaussée, near Loudun, Poitou, 1630",
+   "year": 1630
+  },
+  "evidence": [
+   {
+    "claim": "The British deported most Acadians from Nova Scotia from 1755 on (the Grand Dérangement).",
+    "status": "documented"
+   },
+   {
+    "claim": "About 3,000 Acadians reached Louisiana between 1764 and 1788, including some 1,600 on seven ships from France in 1785.",
+    "status": "documented"
+   },
+   {
+    "claim": "Many founding Acadian families came from the d'Aulnay estates around La Chaussée in Poitou.",
+    "status": "documented"
+   },
+   {
+    "claim": "Cajun families absorbed French Creole, German, Spanish and Anglo neighbours, so names like Fontenot and Soileau belong to the community without being Acadian.",
+    "status": "documented"
+   },
+   {
+    "claim": "The -eaux spellings (Boudreaux, Thibodeaux) are largely Louisiana forms and point there more strongly than the Canadian spellings.",
+    "status": "inference"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "african-american:deep-south",
+  "label": "African Americans from the Deep South to Chicago, Detroit and the North (Great Migration)",
+  "homeland": {
+   "place": "Mississippi Delta",
+   "region": "Deep South",
+   "country": "united-states"
+  },
+  "destinations": [
+   {
+    "place": "mississippi-delta",
+    "from": 1830,
+    "to": 1970,
+    "weight": 0.6
+   },
+   {
+    "place": "alabama",
+    "from": 1820,
+    "to": 1970,
+    "weight": 0.35
+   },
+   {
+    "place": "georgia",
+    "from": 1800,
+    "to": 1970,
+    "weight": 0.35
+   },
+   {
+    "place": "chicago",
+    "from": 1916,
+    "to": 1970,
+    "weight": 0.22
+   },
+   {
+    "place": "detroit",
+    "from": 1916,
+    "to": 1970,
+    "weight": 0.25
+   },
+   {
+    "place": "cleveland",
+    "from": 1916,
+    "to": 1970,
+    "weight": 0.18
+   },
+   {
+    "place": "st-louis",
+    "from": 1916,
+    "to": 1970,
+    "weight": 0.2
+   },
+   {
+    "place": "los-angeles",
+    "from": 1940,
+    "to": 1970,
+    "weight": 0.1
+   }
+  ],
+  "surnames": [],
+  "surnameStrength": 0,
+  "placeOnly": true,
+  "trades": {
+   "homeland": [
+    "sharecropper",
+    "cotton picker",
+    "sawmill hand",
+    "laundress",
+    "turpentine worker",
+    "levee worker"
+   ],
+   "destination": [
+    "packinghouse worker",
+    "auto assembly worker",
+    "steelworker",
+    "domestic worker",
+    "Pullman porter",
+    "post office clerk"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Sharecropper in Clarksdale, Mississippi, 1915",
+    "year": 1915,
+    "place": "Clarksdale, Mississippi"
+   },
+   {
+    "prompt": "Packinghouse worker on the South Side, Chicago, 1919",
+    "year": 1919,
+    "place": "South Side, Chicago"
+   },
+   {
+    "prompt": "Post office clerk in Bronzeville, Chicago, 1946",
+    "year": 1946,
+    "place": "Bronzeville, Chicago"
+   }
+  ],
+  "deeper": {
+   "key": "african-american:enslaved-deep-south",
+   "prompt": "Enslaved field hand on a cotton plantation near Vicksburg, Mississippi, 1850",
+   "year": 1850
+  },
+  "evidence": [
+   {
+    "claim": "About six million Black Southerners moved north and west between roughly 1910 and 1970.",
+    "status": "documented"
+   },
+   {
+    "claim": "Migration streams followed the rail lines, so Mississippi sent people up the Illinois Central to Chicago and Alabama sent many to Detroit and Cleveland.",
+    "status": "documented"
+   },
+   {
+    "claim": "The Chicago Defender and labour agents recruited Southern workers during the First World War labour shortage.",
+    "status": "documented"
+   },
+   {
+    "claim": "Most African American surnames are the same English and Scottish names held by white Southern families, taken from enslavers or chosen at emancipation, so a surname cannot point to this group.",
+    "status": "documented"
+   }
+  ],
+  "census": "b"
+ },
+ {
+  "key": "african-american:upper-south",
+  "label": "African Americans from Virginia, Maryland and the Carolinas to Washington, Baltimore, Philadelphia and New York",
+  "homeland": {
+   "place": "Tidewater Virginia",
+   "region": "Chesapeake and Upper South",
+   "country": "united-states"
+  },
+  "destinations": [
+   {
+    "place": "virginia",
+    "from": 1700,
+    "to": 1970,
+    "weight": 0.35
+   },
+   {
+    "place": "washington-dc",
+    "from": 1865,
+    "to": 1970,
+    "weight": 0.35
+   },
+   {
+    "place": "baltimore",
+    "from": 1865,
+    "to": 1970,
+    "weight": 0.25
+   },
+   {
+    "place": "philadelphia",
+    "from": 1880,
+    "to": 1970,
+    "weight": 0.15
+   },
+   {
+    "place": "new-york",
+    "from": 1900,
+    "to": 1970,
+    "weight": 0.08
+   }
+  ],
+  "surnames": [],
+  "surnameStrength": 0,
+  "placeOnly": true,
+  "trades": {
+   "homeland": [
+    "oyster shucker",
+    "tobacco hand",
+    "tenant farmer",
+    "laundress",
+    "waterman",
+    "tobacco stemmery worker"
+   ],
+   "destination": [
+    "hod carrier",
+    "longshoreman",
+    "domestic worker",
+    "Pullman porter",
+    "government messenger",
+    "steelworker"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Oyster shucker in Hampton, Virginia, 1895",
+    "year": 1895,
+    "place": "Hampton, Virginia"
+   },
+   {
+    "prompt": "Hod carrier in Foggy Bottom, Washington, 1905",
+    "year": 1905,
+    "place": "Foggy Bottom, Washington"
+   },
+   {
+    "prompt": "Government messenger in LeDroit Park, Washington, 1935",
+    "year": 1935,
+    "place": "LeDroit Park, Washington"
+   }
+  ],
+  "deeper": {
+   "key": "african-american:chesapeake",
+   "prompt": "Enslaved tobacco hand on a plantation in Prince George's County, Maryland, 1770",
+   "year": 1770
+  },
+  "evidence": [
+   {
+    "claim": "By 1860 about half of Maryland's Black population was free.",
+    "status": "documented"
+   },
+   {
+    "claim": "Black watermen and shuckers did much of the work in the Chesapeake oyster trade after the Civil War.",
+    "status": "documented"
+   },
+   {
+    "claim": "Migrants from the Upper South moved earlier and often by coastal steamer to Baltimore, Philadelphia and New York.",
+    "status": "documented"
+   },
+   {
+    "claim": "Washington had a Black majority by about 1957, built largely from Virginia, Maryland and Carolina migrants.",
+    "status": "documented"
+   },
+   {
+    "claim": "Surnames are shared with white Southern families and with Deep South migrants, so place is the only usable guide.",
+    "status": "inference"
+   }
+  ],
+  "census": "b"
+ },
+ {
+  "key": "gullah-geechee:lowcountry",
+  "label": "Gullah Geechee of the Sea Islands and lowcountry (South Carolina, Georgia)",
+  "homeland": {
+   "place": "St. Helena Island",
+   "region": "Sea Islands, South Carolina",
+   "country": "united-states"
+  },
+  "destinations": [
+   {
+    "place": "carolinas-lowcountry",
+    "from": 1700,
+    "to": 1970,
+    "weight": 0.6
+   },
+   {
+    "place": "georgia",
+    "from": 1750,
+    "to": 1970,
+    "weight": 0.1
+   },
+   {
+    "place": "new-york",
+    "from": 1910,
+    "to": 1970,
+    "weight": 0.03
+   },
+   {
+    "place": "philadelphia",
+    "from": 1910,
+    "to": 1970,
+    "weight": 0.02
+   }
+  ],
+  "surnames": [],
+  "surnameStrength": 0,
+  "placeOnly": true,
+  "trades": {
+   "homeland": [
+    "rice field hand",
+    "truck farmer",
+    "oysterman",
+    "cast-net fisherman",
+    "sweetgrass basket maker",
+    "phosphate miner"
+   ],
+   "destination": [
+    "longshoreman",
+    "domestic worker",
+    "elevator operator",
+    "laundress",
+    "building porter"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Truck farmer on St. Helena Island, South Carolina, 1885",
+    "year": 1885,
+    "place": "St. Helena Island, South Carolina"
+   },
+   {
+    "prompt": "Longshoreman in Charleston, South Carolina, 1905",
+    "year": 1905,
+    "place": "Charleston, South Carolina"
+   },
+   {
+    "prompt": "Elevator operator in Harlem, New York, 1935",
+    "year": 1935,
+    "place": "Harlem, New York"
+   }
+  ],
+  "deeper": {
+   "key": "west-african:rice-coast",
+   "prompt": "Rice farmer in a Temne village near the Sierra Leone River, 1740",
+   "year": 1740
+  },
+  "evidence": [
+   {
+    "claim": "Gullah is an English-based creole with strong West and Central African influence, spoken on the Sea Islands and coast.",
+    "status": "documented"
+   },
+   {
+    "claim": "Lowcountry planters bought many captives from the Upper Guinea rice coast, and Bunce Island in Sierra Leone shipped people to Charleston.",
+    "status": "documented"
+   },
+   {
+    "claim": "Enslaved Africans brought rice-growing knowledge that shaped lowcountry rice planting.",
+    "status": "hypothesis"
+   },
+   {
+    "claim": "After the Port Royal Experiment many freed families on St. Helena bought small farms, which helped keep the community together.",
+    "status": "documented"
+   }
+  ],
+  "census": "b"
+ },
+ {
+  "key": "cherokee:cherokee-nation",
+  "label": "Cherokee Nation (the southern Appalachians, then Indian Territory and Oklahoma)",
+  "homeland": {
+   "place": "New Echota",
+   "region": "Cherokee Nation East (north Georgia, western North Carolina, east Tennessee)",
+   "country": "united-states"
+  },
+  "destinations": [
+   {
+    "place": "appalachia",
+    "from": 1700,
+    "to": 1838,
+    "weight": 0.2
+   },
+   {
+    "place": "georgia",
+    "from": 1780,
+    "to": 1838,
+    "weight": 0.1
+   },
+   {
+    "place": "oklahoma",
+    "from": 1839,
+    "to": 1970,
+    "weight": 0.12
+   },
+   {
+    "place": "appalachia",
+    "from": 1839,
+    "to": 1970,
+    "weight": 0.01
+   }
+  ],
+  "surnames": [],
+  "surnameStrength": 0,
+  "placeOnly": true,
+  "trades": {
+   "homeland": [
+    "town farmer",
+    "deer hunter",
+    "potter",
+    "basket maker",
+    "stock raiser",
+    "ferry keeper"
+   ],
+   "destination": [
+    "corn farmer",
+    "stock raiser",
+    "blacksmith",
+    "freighter",
+    "schoolteacher"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Small farmer near New Echota, Cherokee Nation, 1835",
+    "year": 1835,
+    "place": "New Echota, Cherokee Nation"
+   },
+   {
+    "prompt": "Corn farmer near Tahlequah, Cherokee Nation, Indian Territory, 1840",
+    "year": 1840,
+    "place": "Tahlequah, Indian Territory"
+   },
+   {
+    "prompt": "Stock raiser in the Going Snake District, Cherokee Nation, 1870",
+    "year": 1870,
+    "place": "Going Snake District, Indian Territory"
+   }
+  ],
+  "deeper": {
+   "key": "cherokee:overhill-towns",
+   "prompt": "Corn farmer in Chota, Overhill Cherokee town, 1750",
+   "year": 1750
+  },
+  "evidence": [
+   {
+    "claim": "About 16,000 Cherokees were forced west in 1838-39; estimates of deaths run to about 4,000.",
+    "status": "documented"
+   },
+   {
+    "claim": "Sequoyah's syllabary (1821) and the Cherokee Phoenix (1828) gave the Nation wide literacy in its own language.",
+    "status": "documented"
+   },
+   {
+    "claim": "Some Cherokee families held enslaved Black people; the Freedmen and their descendants are part of the Nation's history.",
+    "status": "documented"
+   },
+   {
+    "claim": "Many Cherokee citizens carry English or Scottish surnames (Ross, Vann, Ridge), and many unrelated families hold stories of Cherokee ancestry, so surnames must not be used to suggest this group.",
+    "status": "inference"
+   }
+  ],
+  "census": "i"
+ },
+ {
+  "key": "dine:navajo",
+  "label": "Diné (Navajo) of the Four Corners",
+  "homeland": {
+   "place": "Canyon de Chelly",
+   "region": "Dinétah and the Navajo country (Four Corners)",
+   "country": "united-states"
+  },
+  "destinations": [
+   {
+    "place": "arizona",
+    "from": 1600,
+    "to": 1970,
+    "weight": 0.1
+   },
+   {
+    "place": "new-mexico",
+    "from": 1600,
+    "to": 1970,
+    "weight": 0.1
+   },
+   {
+    "place": "los-angeles",
+    "from": 1952,
+    "to": 1970,
+    "weight": 0.005
+   }
+  ],
+  "surnames": [],
+  "surnameStrength": 0,
+  "placeOnly": true,
+  "trades": {
+   "homeland": [
+    "sheepherder",
+    "weaver",
+    "silversmith",
+    "corn and peach farmer",
+    "trading post hand"
+   ],
+   "destination": [
+    "ditch digger",
+    "weaver",
+    "railroad track worker",
+    "uranium miner",
+    "sheepherder"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Sheepherder in Canyon de Chelly, Navajo country, 1860",
+    "year": 1860,
+    "place": "Canyon de Chelly"
+   },
+   {
+    "prompt": "Ditch digger at Bosque Redondo, Fort Sumner, New Mexico, 1865",
+    "year": 1865,
+    "place": "Bosque Redondo, Fort Sumner, New Mexico"
+   },
+   {
+    "prompt": "Weaver near Ganado, Arizona, 1890",
+    "year": 1890,
+    "place": "Ganado, Arizona"
+   }
+  ],
+  "deeper": {
+   "key": "dine:dinetah",
+   "prompt": "Sheepherder and corn farmer in the canyons near the San Juan River, Dinétah, 1700",
+   "year": 1700
+  },
+  "evidence": [
+   {
+    "claim": "The US Army forced about 8,000 to 9,000 Diné on the Long Walk to Bosque Redondo in 1864; the Treaty of 1868 let them return to a reservation in their homeland.",
+    "status": "documented"
+   },
+   {
+    "claim": "Diné herding grew from sheep and horses taken or traded from the Spanish, and weaving drew on Pueblo methods.",
+    "status": "documented"
+   },
+   {
+    "claim": "Pueblo refugees joined Diné communities in the Dinétah after the 1680 revolt and the Spanish return of the 1690s.",
+    "status": "inference"
+   },
+   {
+    "claim": "Federal livestock reduction in the 1930s cut Diné herds by about half and forced many into wage work.",
+    "status": "documented"
+   },
+   {
+    "claim": "English surnames among Diné often came from schools, traders or the government, so surnames must not be used to suggest this group.",
+    "status": "documented"
+   }
+  ],
+  "census": "i"
+ },
+ {
+  "key": "hispano:northern-new-mexico",
+  "label": "Hispanos of northern New Mexico and southern Colorado",
+  "homeland": {
+   "place": "Río Arriba",
+   "region": "northern New Mexico",
+   "country": "united-states"
+  },
+  "destinations": [
+   {
+    "place": "new-mexico",
+    "from": 1598,
+    "to": 1970,
+    "weight": 0.5
+   },
+   {
+    "place": "colorado",
+    "from": 1851,
+    "to": 1970,
+    "weight": 0.08
+   }
+  ],
+  "surnames": [
+   "lucero",
+   "montoya",
+   "gallegos",
+   "chavez",
+   "baca",
+   "trujillo",
+   "archuleta",
+   "romero",
+   "sandoval",
+   "vigil",
+   "maestas",
+   "gurule",
+   "armijo",
+   "sena",
+   "valdez",
+   "quintana",
+   "padilla",
+   "salazar",
+   "jaramillo",
+   "tafoya",
+   "apodaca",
+   "lujan",
+   "mondragon",
+   "olguin",
+   "duran",
+   "madrid",
+   "ulibarri",
+   "abeyta",
+   "tapia",
+   "sisneros",
+   "manzanares",
+   "atencio",
+   "martinez",
+   "garcia",
+   "ortiz",
+   "martin",
+   "medina",
+   "velarde"
+  ],
+  "surnameStrength": 0.35,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "acequia farmer",
+    "sheepherder",
+    "weaver",
+    "muleteer",
+    "woodcarver"
+   ],
+   "destination": [
+    "sugar beet worker",
+    "coal miner",
+    "steelworker",
+    "railroad section hand",
+    "sheepherder"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Acequia farmer in Chimayó, New Mexico, 1890",
+    "year": 1890,
+    "place": "Chimayó, New Mexico"
+   },
+   {
+    "prompt": "Sugar beet worker in Greeley, Colorado, 1915",
+    "year": 1915,
+    "place": "Greeley, Colorado"
+   },
+   {
+    "prompt": "Steelworker in Bessemer, Pueblo, Colorado, 1940",
+    "year": 1940,
+    "place": "Bessemer, Pueblo, Colorado"
+   }
+  ],
+  "deeper": {
+   "key": "spanish:new-mexico-colony",
+   "prompt": "Farmer in Santa Cruz de la Cañada, New Mexico, 1700",
+   "year": 1700
+  },
+  "evidence": [
+   {
+    "claim": "Spanish colonists settled New Mexico from 1598 and returned after the Pueblo Revolt in 1692-93.",
+    "status": "documented"
+   },
+   {
+    "claim": "Genízaros, Native captives raised in Hispano households, became part of many villages.",
+    "status": "documented"
+   },
+   {
+    "claim": "Hispano men and families worked seasonally in Colorado beet fields, mines and Wyoming sheep camps in the early twentieth century.",
+    "status": "documented"
+   },
+   {
+    "claim": "Because the colony grew from a small founding population, names like Archuleta, Gurulé, Maestas and Ulibarri point to New Mexico more than to Mexico.",
+    "status": "inference"
+   }
+  ],
+  "census": "h"
+ },
+ {
+  "key": "tejano:south-texas",
+  "label": "Tejanos of South Texas and the lower Rio Grande",
+  "homeland": {
+   "place": "Laredo",
+   "region": "South Texas and the lower Rio Grande",
+   "country": "united-states"
+  },
+  "destinations": [
+   {
+    "place": "south-texas",
+    "from": 1750,
+    "to": 1970,
+    "weight": 0.55
+   },
+   {
+    "place": "texas",
+    "from": 1850,
+    "to": 1970,
+    "weight": 0.1
+   },
+   {
+    "place": "midwest-farms",
+    "from": 1920,
+    "to": 1970,
+    "weight": 0.03
+   }
+  ],
+  "surnames": [
+   "garza",
+   "gonzalez",
+   "rodriguez",
+   "hinojosa",
+   "cantu",
+   "salinas",
+   "trevino",
+   "guerra",
+   "ramirez",
+   "pena",
+   "villarreal",
+   "cavazos",
+   "benavides",
+   "leon",
+   "saenz",
+   "chapa",
+   "longoria",
+   "zapata",
+   "vela",
+   "barrera",
+   "garcia",
+   "martinez",
+   "hernandez",
+   "flores",
+   "rios",
+   "olivares",
+   "elizondo",
+   "tijerina",
+   "solis",
+   "guajardo",
+   "cisneros",
+   "montemayor",
+   "gutierrez",
+   "ybarra",
+   "escobar",
+   "sepulveda"
+  ],
+  "surnameStrength": 0.3,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "vaquero",
+    "ranch hand",
+    "goat herder",
+    "cart driver",
+    "cotton picker"
+   ],
+   "destination": [
+    "pecan sheller",
+    "migrant farmworker",
+    "cannery worker",
+    "railroad worker",
+    "truck driver"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Vaquero in Rio Grande City, Texas, 1875",
+    "year": 1875,
+    "place": "Rio Grande City, Texas"
+   },
+   {
+    "prompt": "Pecan sheller on the West Side of San Antonio, Texas, 1930",
+    "year": 1930,
+    "place": "West Side, San Antonio, Texas"
+   },
+   {
+    "prompt": "Cannery worker in Crystal City, Texas, 1958",
+    "year": 1958,
+    "place": "Crystal City, Texas"
+   }
+  ],
+  "deeper": {
+   "key": "spanish:nuevo-santander",
+   "prompt": "Ranch hand on the river grants near Mier, Nuevo Santander, 1770",
+   "year": 1770
+  },
+  "evidence": [
+   {
+    "claim": "José de Escandón settled the lower Rio Grande as Nuevo Santander from 1749, and river-front land grants (porciones) were made in 1767.",
+    "status": "documented"
+   },
+   {
+    "claim": "Tejano families lost much of their ranch land to Anglo ranchers and courts after 1848.",
+    "status": "documented"
+   },
+   {
+    "claim": "San Antonio's pecan shellers, mostly Mexican American women, struck in 1938.",
+    "status": "documented"
+   },
+   {
+    "claim": "Names like Garza, Cantú, Treviño and Villarreal trace to the founding families of Nuevo León and point to the northeast borderlands.",
+    "status": "inference"
+   }
+  ],
+  "census": "h"
+ },
+ {
+  "key": "mexican:west-central",
+  "label": "Mexicans from the west-central states (Jalisco, Michoacán, Guanajuato, Zacatecas)",
+  "homeland": {
+   "place": "Los Altos de Jalisco",
+   "region": "west-central Mexico",
+   "country": "mexico"
+  },
+  "destinations": [
+   {
+    "place": "mexico",
+    "from": 1880,
+    "to": 1970,
+    "weight": 0.9
+   },
+   {
+    "place": "south-texas",
+    "from": 1910,
+    "to": 1930,
+    "weight": 0.1
+   },
+   {
+    "place": "texas",
+    "from": 1910,
+    "to": 1940,
+    "weight": 0.04
+   },
+   {
+    "place": "los-angeles",
+    "from": 1910,
+    "to": 1970,
+    "weight": 0.15
+   },
+   {
+    "place": "central-valley",
+    "from": 1942,
+    "to": 1970,
+    "weight": 0.12
+   },
+   {
+    "place": "fresno",
+    "from": 1920,
+    "to": 1970,
+    "weight": 0.1
+   },
+   {
+    "place": "chicago",
+    "from": 1916,
+    "to": 1970,
+    "weight": 0.04
+   },
+   {
+    "place": "detroit",
+    "from": 1920,
+    "to": 1932,
+    "weight": 0.01
+   }
+  ],
+  "surnames": [
+   "hernandez",
+   "garcia",
+   "martinez",
+   "lopez",
+   "gonzalez",
+   "rodriguez",
+   "perez",
+   "sanchez",
+   "ramirez",
+   "torres",
+   "flores",
+   "gomez",
+   "diaz",
+   "morales",
+   "reyes",
+   "gutierrez",
+   "ruiz",
+   "chavez",
+   "vargas",
+   "jimenez",
+   "moreno",
+   "herrera",
+   "aguilar",
+   "mendoza",
+   "ochoa",
+   "navarro",
+   "magana",
+   "zepeda",
+   "arreola",
+   "barajas",
+   "anguiano",
+   "villasenor",
+   "ceja",
+   "cervantes",
+   "pulido",
+   "ayala",
+   "gallardo"
+  ],
+  "surnameStrength": 0.3,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "sharecropper",
+    "hacienda labourer",
+    "small rancher",
+    "agave harvester",
+    "muleteer"
+   ],
+   "destination": [
+    "railroad track worker",
+    "brickyard worker",
+    "citrus picker",
+    "steelworker",
+    "meatpacking worker",
+    "garment worker"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Sharecropper in Arandas, Jalisco, 1915",
+    "year": 1915,
+    "place": "Arandas, Jalisco"
+   },
+   {
+    "prompt": "Brickyard worker in Belvedere, East Los Angeles, 1920",
+    "year": 1920,
+    "place": "Belvedere, East Los Angeles"
+   },
+   {
+    "prompt": "Garment worker in Boyle Heights, Los Angeles, 1946",
+    "year": 1946,
+    "place": "Boyle Heights, Los Angeles"
+   }
+  ],
+  "deeper": {
+   "key": "mexican:bajio",
+   "prompt": "Hacienda labourer near León, Guanajuato, 1750",
+   "year": 1750
+  },
+  "evidence": [
+   {
+    "claim": "Railways from central Mexico to El Paso and Laredo, built in the 1880s, opened the main route north.",
+    "status": "documented"
+   },
+   {
+    "claim": "The Revolution (1910-20) and the Cristero War (1926-29), fought hardest in Jalisco, Michoacán and Guanajuato, pushed large numbers north.",
+    "status": "documented"
+   },
+   {
+    "claim": "Several hundred thousand Mexicans and Mexican Americans were pushed or pressured to leave in the 1930s repatriations.",
+    "status": "documented"
+   },
+   {
+    "claim": "The west-central states sent a large share of the workers in the Bracero Program (1942-64).",
+    "status": "documented"
+   },
+   {
+    "claim": "Los Altos de Jalisco, a region of small ranchers, was one of the heaviest-sending districts in the 1910s and 1920s.",
+    "status": "inference"
+   }
+  ],
+  "census": "h"
+ },
+ {
+  "key": "italian:south",
+  "label": "Italians from the south (Campania, Calabria, Basilicata)",
+  "homeland": {
+   "place": "Province of Avellino",
+   "region": "Campania, Italy",
+   "country": "italy"
+  },
+  "destinations": [
+   {
+    "place": "italy",
+    "from": 1850,
+    "to": 1960,
+    "weight": 0.45
+   },
+   {
+    "place": "new-york",
+    "from": 1880,
+    "to": 1960,
+    "weight": 0.07
+   },
+   {
+    "place": "philadelphia",
+    "from": 1885,
+    "to": 1960,
+    "weight": 0.05
+   },
+   {
+    "place": "boston",
+    "from": 1885,
+    "to": 1960,
+    "weight": 0.05
+   },
+   {
+    "place": "new-england-mills",
+    "from": 1890,
+    "to": 1960,
+    "weight": 0.04
+   },
+   {
+    "place": "pittsburgh",
+    "from": 1890,
+    "to": 1950,
+    "weight": 0.04
+   },
+   {
+    "place": "cleveland",
+    "from": 1895,
+    "to": 1950,
+    "weight": 0.03
+   },
+   {
+    "place": "baltimore",
+    "from": 1890,
+    "to": 1950,
+    "weight": 0.02
+   },
+   {
+    "place": "chicago",
+    "from": 1890,
+    "to": 1950,
+    "weight": 0.02
+   }
+  ],
+  "surnames": [
+   "esposito",
+   "russo",
+   "romano",
+   "ruggiero",
+   "gallo",
+   "marino",
+   "caputo",
+   "iannone",
+   "iovine",
+   "amato",
+   "pagano",
+   "cuomo",
+   "ferraro",
+   "iorio",
+   "pellegrino",
+   "capasso",
+   "vitale",
+   "sorrentino",
+   "napolitano",
+   "palumbo",
+   "avallone",
+   "cirillo",
+   "coppola",
+   "iacono",
+   "zito",
+   "mancuso",
+   "morabito",
+   "gentile",
+   "macri",
+   "femia",
+   "perri",
+   "pugliese",
+   "longo",
+   "fazio",
+   "telesca",
+   "lapenta",
+   "bruno",
+   "greco"
+  ],
+  "surnameStrength": 0.5,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "day labourer (bracciante) on a landlord's estate",
+    "smallholder",
+    "shepherd",
+    "stonemason",
+    "shoemaker",
+    "olive and grape picker",
+    "charcoal burner"
+   ],
+   "destination": [
+    "railroad and construction labourer",
+    "hod carrier",
+    "garment finisher working at home",
+    "barber",
+    "fruit and vegetable pedlar",
+    "shoemaker",
+    "mill hand"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Farm labourer in Sala Consilina, Salerno, 1898",
+    "year": 1898,
+    "place": "Sala Consilina"
+   },
+   {
+    "prompt": "Pick-and-shovel labourer in East Harlem, New York, 1905",
+    "year": 1905,
+    "place": "East Harlem, New York"
+   },
+   {
+    "prompt": "Barber in the North End, Boston, 1930",
+    "year": 1930,
+    "place": "North End, Boston"
+   }
+  ],
+  "deeper": {
+   "key": "neapolitan:campania",
+   "prompt": "Olive picker on a baron's estate near Avellino, 1650",
+   "year": 1650
+  },
+  "evidence": [
+   {
+    "claim": "Roughly four in five Italian immigrants to the US between 1880 and 1920 came from the south and Sicily.",
+    "status": "documented"
+   },
+   {
+    "claim": "Many men came as seasonal 'birds of passage' and went home; return rates in some years approached half.",
+    "status": "documented"
+   },
+   {
+    "claim": "Padrone labour agents placed newcomers on railroad and construction gangs.",
+    "status": "documented"
+   },
+   {
+    "claim": "Esposito was the name given to foundlings left at Naples' Annunziata and marks a Campanian line.",
+    "status": "documented"
+   },
+   {
+    "claim": "The listed names lean south but most are also found in Sicily and central Italy, so they point to Italy more surely than to the south.",
+    "status": "inference"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "sicilian:sicily",
+  "label": "Sicilians",
+  "homeland": {
+   "place": "Province of Palermo",
+   "region": "Sicily, Italy",
+   "country": "sicily"
+  },
+  "destinations": [
+   {
+    "place": "sicily",
+    "from": 1850,
+    "to": 1960,
+    "weight": 0.95
+   },
+   {
+    "place": "new-orleans",
+    "from": 1880,
+    "to": 1930,
+    "weight": 0.06
+   },
+   {
+    "place": "louisiana-acadiana",
+    "from": 1880,
+    "to": 1930,
+    "weight": 0.02
+   },
+   {
+    "place": "tampa",
+    "from": 1890,
+    "to": 1950,
+    "weight": 0.1
+   },
+   {
+    "place": "new-york",
+    "from": 1885,
+    "to": 1960,
+    "weight": 0.04
+   },
+   {
+    "place": "chicago",
+    "from": 1890,
+    "to": 1950,
+    "weight": 0.02
+   },
+   {
+    "place": "milwaukee",
+    "from": 1895,
+    "to": 1950,
+    "weight": 0.02
+   },
+   {
+    "place": "san-francisco",
+    "from": 1880,
+    "to": 1950,
+    "weight": 0.02
+   }
+  ],
+  "surnames": [
+   "lombardo",
+   "messina",
+   "rosa",
+   "bianco",
+   "cusumano",
+   "buscemi",
+   "scalia",
+   "cannizzaro",
+   "pizzo",
+   "giardina",
+   "randazzo",
+   "mangano",
+   "musumeci",
+   "calabrese",
+   "provenzano",
+   "cascio",
+   "sciortino",
+   "palazzolo",
+   "licata",
+   "mazzola",
+   "ingrassia",
+   "caltagirone",
+   "spataro",
+   "parrino",
+   "bonanno",
+   "trapani",
+   "grasso",
+   "catalano",
+   "oliveri",
+   "schillaci",
+   "crisafulli",
+   "pecoraro",
+   "marchese",
+   "piccolo",
+   "gambino"
+  ],
+  "surnameStrength": 0.65,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "sulphur miner",
+    "farm labourer on a latifondo",
+    "citrus picker",
+    "fisherman",
+    "tuna fishery hand",
+    "carter",
+    "shoemaker"
+   ],
+   "destination": [
+    "sugar cane cutter",
+    "fruit and vegetable seller",
+    "oyster and fish dealer",
+    "cigar factory worker",
+    "grocer",
+    "dock labourer",
+    "strawberry farmer"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Sulphur miner in Lercara Friddi, 1890",
+    "year": 1890,
+    "place": "Lercara Friddi"
+   },
+   {
+    "prompt": "Fruit and vegetable seller in the French Market, New Orleans, 1900",
+    "year": 1900,
+    "place": "French Quarter, New Orleans"
+   },
+   {
+    "prompt": "Cigar roller in Ybor City, Tampa, 1925",
+    "year": 1925,
+    "place": "Ybor City, Tampa"
+   }
+  ],
+  "deeper": {
+   "key": "sicilian:western-sicily",
+   "prompt": "Tuna fisherman at the tonnara of Favignana, 1700",
+   "year": 1700
+  },
+  "evidence": [
+   {
+    "claim": "New Orleans was the main US port for Sicilians in the 1880s and 1890s, tied to Palermo by the citrus trade.",
+    "status": "documented"
+   },
+   {
+    "claim": "Louisiana sugar planters recruited Sicilian cane cutters after the end of slavery.",
+    "status": "documented"
+   },
+   {
+    "claim": "In 1891 a New Orleans mob lynched eleven Italians, most of them Sicilian, after the killing of police chief Hennessy.",
+    "status": "documented"
+   },
+   {
+    "claim": "Many Ybor City Sicilians came from Santo Stefano Quisquina and nearby towns in Agrigento province.",
+    "status": "documented"
+   },
+   {
+    "claim": "Names such as Cusumano, Buscemi and Caltagirone point strongly to Sicily; Russo-type names do not.",
+    "status": "inference"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "italian:north",
+  "label": "Northern Italians (Liguria, Piedmont, Tuscany), including San Francisco",
+  "homeland": {
+   "place": "Province of Genoa",
+   "region": "Liguria, Italy",
+   "country": "italy"
+  },
+  "destinations": [
+   {
+    "place": "italy",
+    "from": 1850,
+    "to": 1960,
+    "weight": 0.3
+   },
+   {
+    "place": "san-francisco",
+    "from": 1850,
+    "to": 1950,
+    "weight": 0.08
+   },
+   {
+    "place": "central-valley",
+    "from": 1860,
+    "to": 1950,
+    "weight": 0.03
+   },
+   {
+    "place": "los-angeles",
+    "from": 1880,
+    "to": 1950,
+    "weight": 0.01
+   },
+   {
+    "place": "chicago",
+    "from": 1880,
+    "to": 1950,
+    "weight": 0.01
+   },
+   {
+    "place": "new-york",
+    "from": 1870,
+    "to": 1950,
+    "weight": 0.01
+   }
+  ],
+  "surnames": [
+   "parodi",
+   "canepa",
+   "repetto",
+   "queirolo",
+   "lagomarsino",
+   "dondero",
+   "solari",
+   "podesta",
+   "raffo",
+   "pastorino",
+   "campodonico",
+   "figone",
+   "molinari",
+   "peirano",
+   "bacigalupi",
+   "cuneo",
+   "cerruti",
+   "sbarboro",
+   "rossi",
+   "ferrari",
+   "bianchi",
+   "ricci",
+   "fontana",
+   "giannini",
+   "lucchesi",
+   "pellegrini",
+   "bertolucci",
+   "puccinelli",
+   "lencioni",
+   "martinelli",
+   "bertone",
+   "gribaudo"
+  ],
+  "surnameStrength": 0.6,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "market gardener",
+    "chestnut gatherer",
+    "fisherman",
+    "sailor",
+    "plaster figurine maker",
+    "marble quarryman",
+    "vineyard worker"
+   ],
+   "destination": [
+    "vegetable gardener",
+    "produce dealer",
+    "fisherman",
+    "scavenger (garbage hauler)",
+    "vineyard hand",
+    "restaurant cook",
+    "granite carver"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Market gardener in Chiavari, 1855",
+    "year": 1855,
+    "place": "Chiavari"
+   },
+   {
+    "prompt": "Vegetable gardener in the Bayview, San Francisco, 1875",
+    "year": 1875,
+    "place": "Bayview, San Francisco"
+   },
+   {
+    "prompt": "Scavenger in North Beach, San Francisco, 1921",
+    "year": 1921,
+    "place": "North Beach, San Francisco"
+   }
+  ],
+  "deeper": {
+   "key": "genoese:liguria",
+   "prompt": "Chestnut gatherer in the Fontanabuona valley, 1700",
+   "year": 1700
+  },
+  "evidence": [
+   {
+    "claim": "Ligurians from Genoa and Chiavari were among San Francisco's first Italians, arriving with the Gold Rush.",
+    "status": "documented"
+   },
+   {
+    "claim": "Genoese held much of San Francisco's produce gardening and fishing before Sicilians arrived in numbers.",
+    "status": "documented"
+   },
+   {
+    "claim": "The Scavengers' Protective Association, a San Francisco garbage haulers' cooperative, was formed in 1920 by mostly northern Italian men.",
+    "status": "documented"
+   },
+   {
+    "claim": "Men from around Lucca travelled as makers and pedlars of plaster figurines in many US cities.",
+    "status": "documented"
+   },
+   {
+    "claim": "Parodi, Canepa, Queirolo and Lagomarsino are typically Genoese and point here more surely than general names like Rossi.",
+    "status": "inference"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "polish:poland",
+  "label": "Polish Catholics (Prussian, Russian and Austrian partitions)",
+  "homeland": {
+   "place": "Poznan province",
+   "region": "Prussian partition, Poland",
+   "country": "poland"
+  },
+  "destinations": [
+   {
+    "place": "poland",
+    "from": 1850,
+    "to": 1960,
+    "weight": 0.7
+   },
+   {
+    "place": "chicago",
+    "from": 1870,
+    "to": 1960,
+    "weight": 0.1
+   },
+   {
+    "place": "milwaukee",
+    "from": 1870,
+    "to": 1960,
+    "weight": 0.1
+   },
+   {
+    "place": "detroit",
+    "from": 1880,
+    "to": 1960,
+    "weight": 0.08
+   },
+   {
+    "place": "pennsylvania-coal",
+    "from": 1880,
+    "to": 1940,
+    "weight": 0.08
+   },
+   {
+    "place": "pittsburgh",
+    "from": 1880,
+    "to": 1950,
+    "weight": 0.06
+   },
+   {
+    "place": "cleveland",
+    "from": 1880,
+    "to": 1950,
+    "weight": 0.05
+   },
+   {
+    "place": "new-england-mills",
+    "from": 1890,
+    "to": 1950,
+    "weight": 0.03
+   },
+   {
+    "place": "midwest-farms",
+    "from": 1855,
+    "to": 1920,
+    "weight": 0.02
+   },
+   {
+    "place": "texas",
+    "from": 1854,
+    "to": 1900,
+    "weight": 0.01
+   }
+  ],
+  "surnames": [
+   "kowalski",
+   "nowak",
+   "wisniewski",
+   "wojcik",
+   "kowalczyk",
+   "kaminski",
+   "lewandowski",
+   "zielinski",
+   "szymanski",
+   "wozniak",
+   "dabrowski",
+   "kozlowski",
+   "jankowski",
+   "mazur",
+   "kwiatkowski",
+   "krawczyk",
+   "piotrowski",
+   "grabowski",
+   "nowakowski",
+   "pawlowski",
+   "michalski",
+   "adamczyk",
+   "dudek",
+   "zajac",
+   "wieczorek",
+   "jablonski",
+   "krol",
+   "majewski",
+   "olszewski",
+   "jaworski",
+   "malinowski",
+   "gorski",
+   "sikora",
+   "walczak",
+   "baran",
+   "rutkowski"
+  ],
+  "surnameStrength": 0.8,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "farmhand on a manor",
+    "smallholder",
+    "seasonal harvest worker in Germany",
+    "weaver",
+    "carter",
+    "blacksmith"
+   ],
+   "destination": [
+    "packinghouse worker",
+    "steelworker",
+    "coal miner",
+    "auto plant worker",
+    "foundry labourer",
+    "tannery hand",
+    "boardinghouse keeper"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Farmhand in the Gniezno district, 1885",
+    "year": 1885,
+    "place": "Gniezno"
+   },
+   {
+    "prompt": "Packinghouse worker in Back of the Yards, Chicago, 1895",
+    "year": 1895,
+    "place": "Back of the Yards, Chicago"
+   },
+   {
+    "prompt": "Auto plant worker in Hamtramck, 1925",
+    "year": 1925,
+    "place": "Hamtramck"
+   }
+  ],
+  "deeper": {
+   "key": "polish:greater-poland",
+   "prompt": "Serf ploughman in a village near Kalisz, 1650",
+   "year": 1650
+  },
+  "evidence": [
+   {
+    "claim": "Panna Maria, Texas, founded in 1854 by Silesian Poles, is the oldest permanent Polish settlement in the US.",
+    "status": "documented"
+   },
+   {
+    "claim": "Emigration came first from the Prussian partition in the 1870s and 1880s, then mainly from the Russian and Austrian partitions after 1890.",
+    "status": "documented"
+   },
+   {
+    "claim": "Hamtramck grew around the Dodge Main plant from 1914 and was majority Polish by the 1920s.",
+    "status": "documented"
+   },
+   {
+    "claim": "Before 1918 US records often list Poles as Russian, German or Austrian subjects.",
+    "status": "documented"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "ashkenazi:pale",
+  "label": "Ashkenazi Jews from the Russian Pale of Settlement",
+  "homeland": {
+   "place": "Minsk",
+   "region": "Pale of Settlement, Russian Empire",
+   "country": "russia"
+  },
+  "destinations": [
+   {
+    "place": "russia",
+    "from": 1850,
+    "to": 1925,
+    "weight": 0.3
+   },
+   {
+    "place": "lithuania",
+    "from": 1850,
+    "to": 1925,
+    "weight": 0.3
+   },
+   {
+    "place": "ukraine",
+    "from": 1850,
+    "to": 1925,
+    "weight": 0.2
+   },
+   {
+    "place": "poland",
+    "from": 1850,
+    "to": 1925,
+    "weight": 0.12
+   },
+   {
+    "place": "new-york",
+    "from": 1881,
+    "to": 1960,
+    "weight": 0.2
+   },
+   {
+    "place": "philadelphia",
+    "from": 1881,
+    "to": 1960,
+    "weight": 0.08
+   },
+   {
+    "place": "boston",
+    "from": 1881,
+    "to": 1960,
+    "weight": 0.07
+   },
+   {
+    "place": "baltimore",
+    "from": 1881,
+    "to": 1960,
+    "weight": 0.06
+   },
+   {
+    "place": "chicago",
+    "from": 1881,
+    "to": 1960,
+    "weight": 0.05
+   },
+   {
+    "place": "cleveland",
+    "from": 1881,
+    "to": 1960,
+    "weight": 0.04
+   },
+   {
+    "place": "detroit",
+    "from": 1890,
+    "to": 1960,
+    "weight": 0.04
+   },
+   {
+    "place": "pittsburgh",
+    "from": 1881,
+    "to": 1960,
+    "weight": 0.03
+   },
+   {
+    "place": "los-angeles",
+    "from": 1920,
+    "to": 1960,
+    "weight": 0.05
+   }
+  ],
+  "surnames": [
+   "cohen",
+   "levin",
+   "levine",
+   "kaplan",
+   "shapiro",
+   "rabinowitz",
+   "goldberg",
+   "friedman",
+   "katz",
+   "epstein",
+   "ginsberg",
+   "horowitz",
+   "bernstein",
+   "rosenberg",
+   "abramowitz",
+   "berkowitz",
+   "segal",
+   "rubin",
+   "kagan",
+   "margolis",
+   "slutsky",
+   "minsky",
+   "pinsky",
+   "kantor",
+   "feldman",
+   "rosen",
+   "schwartz",
+   "weinstein",
+   "goldstein",
+   "alpert",
+   "zuckerman",
+   "rabinovich",
+   "gurevich",
+   "dubinsky",
+   "lipschitz"
+  ],
+  "surnameStrength": 0.55,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "tailor",
+    "shoemaker",
+    "carter",
+    "tavern keeper",
+    "petty trader",
+    "cap maker",
+    "seamstress",
+    "teacher of small children (melamed)"
+   ],
+   "destination": [
+    "sewing-machine operator",
+    "presser",
+    "pushcart pedlar",
+    "cigar maker",
+    "baker",
+    "junk dealer",
+    "grocer"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Tailor in Pinsk, 1895",
+    "year": 1895,
+    "place": "Pinsk"
+   },
+   {
+    "prompt": "Sewing-machine operator on the Lower East Side, New York, 1905",
+    "year": 1905,
+    "place": "Lower East Side, New York"
+   },
+   {
+    "prompt": "Grocer in Brownsville, Brooklyn, 1935",
+    "year": 1935,
+    "place": "Brownsville, Brooklyn"
+   }
+  ],
+  "deeper": {
+   "key": "ashkenazi:lithuania",
+   "prompt": "Tavern keeper on a noble's estate near Grodno, 1750",
+   "year": 1750
+  },
+  "evidence": [
+   {
+    "claim": "Russian law confined most Jews to the Pale of Settlement from 1791 to 1917.",
+    "status": "documented"
+   },
+   {
+    "claim": "About two million Jews came to the US from eastern Europe between 1881 and 1924, most from the Russian Empire.",
+    "status": "documented"
+   },
+   {
+    "claim": "The pogroms of 1881-82 and 1903-06 and the May Laws of 1882 drove emigration.",
+    "status": "documented"
+   },
+   {
+    "claim": "Most newcomers worked in New York's garment trades.",
+    "status": "documented"
+   },
+   {
+    "claim": "Names like Minsky, Pinsky and Slutsky name towns, but often not the family's own town.",
+    "status": "inference"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "ashkenazi:galicia",
+  "label": "Ashkenazi Jews from Galicia and elsewhere in Austria-Hungary",
+  "homeland": {
+   "place": "Tarnow",
+   "region": "Galicia, Austria-Hungary",
+   "country": "poland"
+  },
+  "destinations": [
+   {
+    "place": "poland",
+    "from": 1850,
+    "to": 1925,
+    "weight": 0.12
+   },
+   {
+    "place": "ukraine",
+    "from": 1850,
+    "to": 1925,
+    "weight": 0.1
+   },
+   {
+    "place": "new-york",
+    "from": 1880,
+    "to": 1960,
+    "weight": 0.06
+   },
+   {
+    "place": "philadelphia",
+    "from": 1880,
+    "to": 1960,
+    "weight": 0.02
+   },
+   {
+    "place": "chicago",
+    "from": 1880,
+    "to": 1960,
+    "weight": 0.02
+   },
+   {
+    "place": "cleveland",
+    "from": 1880,
+    "to": 1960,
+    "weight": 0.02
+   },
+   {
+    "place": "pittsburgh",
+    "from": 1880,
+    "to": 1960,
+    "weight": 0.02
+   },
+   {
+    "place": "detroit",
+    "from": 1890,
+    "to": 1960,
+    "weight": 0.01
+   }
+  ],
+  "surnames": [
+   "halpern",
+   "teitelbaum",
+   "rapaport",
+   "landau",
+   "horowitz",
+   "weiss",
+   "hirsch",
+   "feuerstein",
+   "reich",
+   "lerner",
+   "kessler",
+   "tannenbaum",
+   "gottlieb",
+   "wasserman",
+   "brody",
+   "laufer",
+   "spiegel",
+   "stern",
+   "blum",
+   "fried",
+   "schreiber",
+   "nussbaum",
+   "rosenzweig",
+   "apfelbaum",
+   "ehrlich",
+   "grunberg",
+   "rubinstein",
+   "kornfeld",
+   "birnbaum",
+   "lehrer",
+   "finkelstein",
+   "weinberger",
+   "grossman"
+  ],
+  "surnameStrength": 0.4,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "petty trader",
+    "innkeeper",
+    "tailor",
+    "carter",
+    "glazier",
+    "oil field worker",
+    "seamstress"
+   ],
+   "destination": [
+    "furrier",
+    "presser",
+    "cap maker",
+    "butcher",
+    "grocer",
+    "pedlar",
+    "garment worker"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Petty trader in Brody, 1890",
+    "year": 1890,
+    "place": "Brody"
+   },
+   {
+    "prompt": "Furrier's helper on the Lower East Side, New York, 1907",
+    "year": 1907,
+    "place": "Lower East Side, New York"
+   },
+   {
+    "prompt": "Shopkeeper in Williamsburg, Brooklyn, 1935",
+    "year": 1935,
+    "place": "Williamsburg, Brooklyn"
+   }
+  ],
+  "deeper": {
+   "key": "ashkenazi:lesser-poland",
+   "prompt": "Tavern keeper in a village near Tarnow, 1720",
+   "year": 1720
+  },
+  "evidence": [
+   {
+    "claim": "A 1787 decree of Joseph II required Galician Jews to take fixed German surnames, many chosen or assigned by officials.",
+    "status": "documented"
+   },
+   {
+    "claim": "Galicia was among the poorest provinces in Europe in the late 1800s.",
+    "status": "documented"
+   },
+   {
+    "claim": "Galician and Hungarian Jews in New York formed their own landsmanshaftn and synagogues, apart from Russian Jews.",
+    "status": "documented"
+   },
+   {
+    "claim": "Stories that officials imposed insulting names on families who would not pay are widely told but thinly evidenced.",
+    "status": "inference"
+   },
+   {
+    "claim": "German-form names are shared with German and Russian Jews, so they point weakly to Galicia in particular.",
+    "status": "inference"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "lithuanian:lithuania",
+  "label": "Lithuanian Catholics",
+  "homeland": {
+   "place": "Suwalki province",
+   "region": "Suvalkija, Russian Empire",
+   "country": "lithuania"
+  },
+  "destinations": [
+   {
+    "place": "lithuania",
+    "from": 1860,
+    "to": 1950,
+    "weight": 0.8
+   },
+   {
+    "place": "pennsylvania-coal",
+    "from": 1870,
+    "to": 1940,
+    "weight": 0.06
+   },
+   {
+    "place": "chicago",
+    "from": 1880,
+    "to": 1960,
+    "weight": 0.03
+   },
+   {
+    "place": "new-england-mills",
+    "from": 1890,
+    "to": 1950,
+    "weight": 0.03
+   },
+   {
+    "place": "pittsburgh",
+    "from": 1890,
+    "to": 1950,
+    "weight": 0.02
+   },
+   {
+    "place": "boston",
+    "from": 1890,
+    "to": 1960,
+    "weight": 0.01
+   },
+   {
+    "place": "new-york",
+    "from": 1890,
+    "to": 1950,
+    "weight": 0.005
+   }
+  ],
+  "surnames": [
+   "kazlauskas",
+   "jankauskas",
+   "petrauskas",
+   "stankevicius",
+   "vasiliauskas",
+   "zukauskas",
+   "butkus",
+   "paulauskas",
+   "urbonas",
+   "kavaliauskas",
+   "baranauskas",
+   "pocius",
+   "lukosevicius",
+   "balciunas",
+   "navickas",
+   "rimkus",
+   "mockus",
+   "adomaitis",
+   "jonaitis",
+   "kairys",
+   "vaitkus",
+   "zemaitis",
+   "grigas",
+   "sakalauskas",
+   "norkus",
+   "simkus",
+   "shimkus",
+   "yurkus",
+   "matulis",
+   "ramanauskas",
+   "bernotas",
+   "kudirka"
+  ],
+  "surnameStrength": 0.9,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "farmhand",
+    "smallholder",
+    "flax grower",
+    "carpenter",
+    "book smuggler's carrier"
+   ],
+   "destination": [
+    "anthracite miner",
+    "meatpacking worker",
+    "shoe factory hand",
+    "wire mill worker",
+    "steelworker",
+    "saloon keeper"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Farmhand in the Marijampole district, 1890",
+    "year": 1890,
+    "place": "Marijampole"
+   },
+   {
+    "prompt": "Coal miner in Shenandoah, Pennsylvania, 1895",
+    "year": 1895,
+    "place": "Shenandoah, Pennsylvania"
+   },
+   {
+    "prompt": "Meatpacking worker in Back of the Yards, Chicago, 1925",
+    "year": 1925,
+    "place": "Back of the Yards, Chicago"
+   }
+  ],
+  "deeper": {
+   "key": "baltic:samogitia",
+   "prompt": "Flax grower in a village near Telsiai, 1650",
+   "year": 1650
+  },
+  "evidence": [
+   {
+    "claim": "Russia banned Lithuanian printed in the Latin alphabet from 1864 to 1904; book smugglers carried it in from Prussia.",
+    "status": "documented"
+   },
+   {
+    "claim": "The anthracite towns of Schuylkill County, Shenandoah above all, held the earliest large Lithuanian communities in the US.",
+    "status": "documented"
+   },
+   {
+    "claim": "Upton Sinclair's The Jungle (1906) follows a Lithuanian family in Chicago's stockyards and drew on real Packingtown conditions.",
+    "status": "documented"
+   },
+   {
+    "claim": "Before 1918 US records often list Lithuanians as Russian or Polish.",
+    "status": "documented"
+   },
+   {
+    "claim": "Long endings such as -auskas and -evicius were often shortened or respelled in America (Simkus as Shimkus).",
+    "status": "inference"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "rusyn:carpathians",
+  "label": "Ukrainians and Rusyns (eastern Galicia, the Lemko region, Subcarpathia)",
+  "homeland": {
+   "place": "Ternopil district",
+   "region": "Eastern Galicia, Austria-Hungary",
+   "country": "ukraine"
+  },
+  "destinations": [
+   {
+    "place": "ukraine",
+    "from": 1870,
+    "to": 1950,
+    "weight": 0.8
+   },
+   {
+    "place": "pennsylvania-coal",
+    "from": 1880,
+    "to": 1940,
+    "weight": 0.07
+   },
+   {
+    "place": "pittsburgh",
+    "from": 1890,
+    "to": 1950,
+    "weight": 0.04
+   },
+   {
+    "place": "cleveland",
+    "from": 1890,
+    "to": 1950,
+    "weight": 0.02
+   },
+   {
+    "place": "new-york",
+    "from": 1890,
+    "to": 1950,
+    "weight": 0.01
+   },
+   {
+    "place": "chicago",
+    "from": 1900,
+    "to": 1950,
+    "weight": 0.01
+   },
+   {
+    "place": "midwest-farms",
+    "from": 1900,
+    "to": 1930,
+    "weight": 0.005
+   }
+  ],
+  "surnames": [
+   "boyko",
+   "chomiak",
+   "dudiak",
+   "fedorchak",
+   "fedorko",
+   "hawryluk",
+   "hnatyshyn",
+   "hrynyk",
+   "hudak",
+   "kostelnik",
+   "kowalchuk",
+   "kravchuk",
+   "kuzma",
+   "lesko",
+   "melnyk",
+   "onyshko",
+   "pawlyshyn",
+   "romanyshyn",
+   "sawchuk",
+   "semenko",
+   "sopko",
+   "stefanyshyn",
+   "swystun",
+   "timko",
+   "tkach",
+   "tkachuk",
+   "warhola",
+   "wasylyk",
+   "yurkovich",
+   "andrusiak",
+   "babiak"
+  ],
+  "surnameStrength": 0.55,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "smallholder",
+    "shepherd",
+    "woodcutter",
+    "seasonal harvest worker on the Hungarian plain",
+    "oil field labourer"
+   ],
+   "destination": [
+    "anthracite miner",
+    "steel mill labourer",
+    "glass or textile mill hand",
+    "boardinghouse keeper",
+    "domestic servant"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Farmhand in Wysowa, Lemko region, 1900",
+    "year": 1900,
+    "place": "Wysowa"
+   },
+   {
+    "prompt": "Coal miner in Olyphant, Pennsylvania, 1898",
+    "year": 1898,
+    "place": "Olyphant, Pennsylvania"
+   },
+   {
+    "prompt": "Steelworker in Homestead, Pennsylvania, 1928",
+    "year": 1928,
+    "place": "Homestead, Pennsylvania"
+   }
+  ],
+  "deeper": {
+   "key": "rusyn:lemkovyna",
+   "prompt": "Herder in the Beskid hills above Gorlice, 1700",
+   "year": 1700
+  },
+  "evidence": [
+   {
+    "claim": "Before 1914 most Ukrainians and Rusyns in the US came from Austrian Galicia and Hungary's north-eastern counties, not Russian Ukraine.",
+    "status": "documented"
+   },
+   {
+    "claim": "The first Greek Catholic parish for them in the US was founded at Shenandoah, Pennsylvania, in 1884 by Father Ivan Volansky.",
+    "status": "documented"
+   },
+   {
+    "claim": "After disputes with Latin-rite bishops, many parishes joined the Orthodox Church, beginning with Father Alexis Toth's Minneapolis parish in 1891.",
+    "status": "documented"
+   },
+   {
+    "claim": "Records list them as Austrian, Hungarian, Ruthenian, Slavish or Russian, so the group is easy to miss.",
+    "status": "documented"
+   },
+   {
+    "claim": "The -chuk, -yshyn and -iak names point to Ukrainians and Rusyns, but Hudak, Timko and Sopko are also common among Slovaks.",
+    "status": "inference"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "russian:russia",
+  "label": "Russians, including Molokans in Los Angeles and San Francisco",
+  "homeland": {
+   "place": "Tambov province",
+   "region": "central Russia",
+   "country": "russia"
+  },
+  "destinations": [
+   {
+    "place": "russia",
+    "from": 1850,
+    "to": 1950,
+    "weight": 0.85
+   },
+   {
+    "place": "los-angeles",
+    "from": 1904,
+    "to": 1960,
+    "weight": 0.01
+   },
+   {
+    "place": "san-francisco",
+    "from": 1906,
+    "to": 1950,
+    "weight": 0.005
+   },
+   {
+    "place": "fresno",
+    "from": 1910,
+    "to": 1950,
+    "weight": 0.005
+   },
+   {
+    "place": "new-york",
+    "from": 1890,
+    "to": 1950,
+    "weight": 0.01
+   },
+   {
+    "place": "pennsylvania-coal",
+    "from": 1890,
+    "to": 1930,
+    "weight": 0.01
+   },
+   {
+    "place": "chicago",
+    "from": 1900,
+    "to": 1940,
+    "weight": 0.005
+   }
+  ],
+  "surnames": [
+   "ivanov",
+   "petrov",
+   "smirnov",
+   "kuznetsov",
+   "popov",
+   "sokolov",
+   "volkov",
+   "morozov",
+   "novikov",
+   "orlov",
+   "lebedev",
+   "kozlov",
+   "pavlov",
+   "fedorov",
+   "zaitsev",
+   "ivanoff",
+   "petroff",
+   "popoff",
+   "sokoloff",
+   "volkoff",
+   "morozoff",
+   "samarin",
+   "shubin",
+   "pivovaroff",
+   "bogdanoff",
+   "tolmachoff",
+   "kalpakoff",
+   "slivkoff",
+   "conovaloff",
+   "rudometkin",
+   "prohoroff"
+  ],
+  "surnameStrength": 0.5,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "peasant farmer",
+    "wheat farmer",
+    "carter",
+    "village carpenter",
+    "seasonal factory hand"
+   ],
+   "destination": [
+    "railroad yard labourer",
+    "lumberyard worker",
+    "foundry worker",
+    "laundry worker",
+    "farm labourer",
+    "truck farmer"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Wheat farmer in the Kars district, 1904",
+    "year": 1904,
+    "place": "Kars"
+   },
+   {
+    "prompt": "Railroad yard labourer in the Flats, Los Angeles, 1908",
+    "year": 1908,
+    "place": "The Flats, Los Angeles"
+   },
+   {
+    "prompt": "Lumberyard worker in Boyle Heights, Los Angeles, 1935",
+    "year": 1935,
+    "place": "Boyle Heights, Los Angeles"
+   }
+  ],
+  "deeper": {
+   "key": "russian:tambov",
+   "prompt": "Serf ploughman in a village in Tambov province, 1760",
+   "year": 1760
+  },
+  "evidence": [
+   {
+    "claim": "Molokans, a Spiritual Christian sect that arose in Tambov and nearby provinces, were exiled to Transcaucasia in the 1830s and 1840s.",
+    "status": "documented"
+   },
+   {
+    "claim": "Several thousand Molokans moved to Los Angeles between 1904 and 1912, partly to avoid service in the Russo-Japanese War, and settled in the Flats by Boyle Heights.",
+    "status": "documented"
+   },
+   {
+    "claim": "A smaller Molokan group settled on Potrero Hill in San Francisco.",
+    "status": "documented"
+   },
+   {
+    "claim": "Most 'Russians' in US immigration records were Jews, Poles, Lithuanians or Belarusians; ethnic Russians were a small minority.",
+    "status": "documented"
+   },
+   {
+    "claim": "The Molokan family names listed are recalled from Los Angeles Molokan families and may be incomplete or misspelled.",
+    "status": "hypothesis"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "greek:greece",
+  "label": "Greeks (the Peloponnese, the islands, Asia Minor)",
+  "homeland": {
+   "place": "Tripoli, Arcadia",
+   "region": "Peloponnese, Greece",
+   "country": "greece"
+  },
+  "destinations": [
+   {
+    "place": "greece",
+    "from": 1850,
+    "to": 1960,
+    "weight": 0.95
+   },
+   {
+    "place": "new-england-mills",
+    "from": 1895,
+    "to": 1950,
+    "weight": 0.04
+   },
+   {
+    "place": "chicago",
+    "from": 1890,
+    "to": 1960,
+    "weight": 0.02
+   },
+   {
+    "place": "new-york",
+    "from": 1890,
+    "to": 1960,
+    "weight": 0.02
+   },
+   {
+    "place": "tampa",
+    "from": 1905,
+    "to": 1960,
+    "weight": 0.02
+   },
+   {
+    "place": "boston",
+    "from": 1900,
+    "to": 1960,
+    "weight": 0.01
+   },
+   {
+    "place": "detroit",
+    "from": 1910,
+    "to": 1960,
+    "weight": 0.01
+   },
+   {
+    "place": "san-francisco",
+    "from": 1900,
+    "to": 1950,
+    "weight": 0.01
+   }
+  ],
+  "surnames": [
+   "papadopoulos",
+   "pappas",
+   "papadakis",
+   "georgakis",
+   "anagnostopoulos",
+   "christopoulos",
+   "dimitriou",
+   "karras",
+   "economou",
+   "katsaros",
+   "vlahos",
+   "theodorou",
+   "panagiotopoulos",
+   "angelos",
+   "mavros",
+   "kanellos",
+   "kalogeropoulos",
+   "nikolaidis",
+   "papageorge",
+   "demos",
+   "galanis",
+   "alexiou",
+   "karahalios",
+   "contos",
+   "manos",
+   "stamos",
+   "makris",
+   "zervas",
+   "poulos",
+   "georgiou"
+  ],
+  "surnameStrength": 0.9,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "currant grower",
+    "shepherd",
+    "olive grower",
+    "sponge diver",
+    "fisherman",
+    "village shopkeeper"
+   ],
+   "destination": [
+    "textile mill hand",
+    "bootblack",
+    "lunchroom cook",
+    "candy maker",
+    "fruit pedlar",
+    "railroad section hand",
+    "sponge diver"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Shepherd in the Tripoli district, Arcadia, 1900",
+    "year": 1900,
+    "place": "Tripoli, Arcadia"
+   },
+   {
+    "prompt": "Mill hand in the Acre, Lowell, 1905",
+    "year": 1905,
+    "place": "The Acre, Lowell"
+   },
+   {
+    "prompt": "Lunchroom cook in Greektown, Chicago, 1930",
+    "year": 1930,
+    "place": "Greektown, Chicago"
+   }
+  ],
+  "deeper": {
+   "key": "greek:morea",
+   "prompt": "Olive grower in a village near Kalamata, 1750",
+   "year": 1750
+  },
+  "evidence": [
+   {
+    "claim": "The collapse of currant prices in the 1890s drove emigration from the Peloponnese.",
+    "status": "documented"
+   },
+   {
+    "claim": "Several hundred thousand Greeks came to the US between 1890 and 1920, nearly all of them young men.",
+    "status": "documented"
+   },
+   {
+    "claim": "Sponge divers from the Dodecanese, especially Kalymnos, worked out of Tarpon Springs near Tampa from about 1905.",
+    "status": "documented"
+   },
+   {
+    "claim": "Lowell's Greeks lived in the Acre and worked in the textile mills.",
+    "status": "documented"
+   },
+   {
+    "claim": "Many families shortened long patronymic names in America (Papadopoulos to Pappas).",
+    "status": "documented"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "armenian:kharpert",
+  "label": "Armenians from Kharpert and the Ottoman provinces",
+  "homeland": {
+   "place": "Kharpert (Harput)",
+   "region": "Mamuret ul-Aziz province, Ottoman Empire",
+   "country": "armenia"
+  },
+  "destinations": [
+   {
+    "place": "armenia",
+    "from": 1850,
+    "to": 1925,
+    "weight": 0.6
+   },
+   {
+    "place": "fresno",
+    "from": 1885,
+    "to": 1960,
+    "weight": 0.1
+   },
+   {
+    "place": "central-valley",
+    "from": 1900,
+    "to": 1960,
+    "weight": 0.02
+   },
+   {
+    "place": "new-england-mills",
+    "from": 1885,
+    "to": 1950,
+    "weight": 0.02
+   },
+   {
+    "place": "boston",
+    "from": 1895,
+    "to": 1960,
+    "weight": 0.01
+   },
+   {
+    "place": "detroit",
+    "from": 1910,
+    "to": 1960,
+    "weight": 0.01
+   },
+   {
+    "place": "los-angeles",
+    "from": 1920,
+    "to": 1960,
+    "weight": 0.01
+   },
+   {
+    "place": "new-york",
+    "from": 1890,
+    "to": 1960,
+    "weight": 0.005
+   }
+  ],
+  "surnames": [
+   "hagopian",
+   "kalajian",
+   "bedrosian",
+   "sarkisian",
+   "kazarian",
+   "avakian",
+   "boyajian",
+   "garabedian",
+   "kouyoumjian",
+   "manoogian",
+   "papazian",
+   "tashjian",
+   "arakelian",
+   "krikorian",
+   "minasian",
+   "hovsepian",
+   "simonian",
+   "mardirosian",
+   "kasparian",
+   "ohanian",
+   "karagozian",
+   "dadian",
+   "nalbandian",
+   "terzian",
+   "saroyan",
+   "mooradian",
+   "melikian",
+   "zakarian",
+   "vartanian",
+   "arzoumanian",
+   "haroutunian",
+   "kalustian"
+  ],
+  "surnameStrength": 0.95,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "farmer",
+    "vineyard keeper",
+    "silk weaver",
+    "blacksmith",
+    "goldsmith",
+    "dyer",
+    "teacher"
+   ],
+   "destination": [
+    "wire mill hand",
+    "shoe factory worker",
+    "raisin grape grower",
+    "fig packer",
+    "grocer",
+    "rug dealer",
+    "auto plant worker"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Farmer in Husenik, Kharpert, 1895",
+    "year": 1895,
+    "place": "Husenik, Kharpert"
+   },
+   {
+    "prompt": "Wire mill hand in Worcester, Massachusetts, 1900",
+    "year": 1900,
+    "place": "Worcester, Massachusetts"
+   },
+   {
+    "prompt": "Raisin grape grower in Fowler, Fresno County, 1925",
+    "year": 1925,
+    "place": "Fowler, California"
+   }
+  ],
+  "deeper": {
+   "key": "armenian:sophene",
+   "prompt": "Vineyard keeper in a village on the Kharpert plain, 1650",
+   "year": 1650
+  },
+  "evidence": [
+   {
+    "claim": "Worcester's wire mills drew some of the first Armenian workers in the US, and the first Armenian church in America was consecrated there in 1891.",
+    "status": "documented"
+   },
+   {
+    "claim": "Kharpert sent more emigrants to the US than any other Armenian district, helped by American missionaries at Euphrates College.",
+    "status": "documented"
+   },
+   {
+    "claim": "Armenians farmed raisin grapes and figs around Fresno from the 1880s and faced housing covenants and exclusion there.",
+    "status": "documented"
+   },
+   {
+    "claim": "Many survivors of the 1915 genocide joined relatives already settled in Fresno and New England.",
+    "status": "documented"
+   },
+   {
+    "claim": "Many -ian names record an ancestor's trade in Turkish: Kouyoumjian 'goldsmith', Boyajian 'dyer', Nalbandian 'farrier'.",
+    "status": "documented"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "levantine:mount-lebanon",
+  "label": "Lebanese and Syrian Christians (Mount Lebanon, Syria)",
+  "homeland": {
+   "place": "Zahle",
+   "region": "Mount Lebanon, Ottoman Empire",
+   "country": "lebanon"
+  },
+  "destinations": [
+   {
+    "place": "lebanon",
+    "from": 1860,
+    "to": 1960,
+    "weight": 0.85
+   },
+   {
+    "place": "new-york",
+    "from": 1880,
+    "to": 1960,
+    "weight": 0.01
+   },
+   {
+    "place": "boston",
+    "from": 1890,
+    "to": 1960,
+    "weight": 0.01
+   },
+   {
+    "place": "new-england-mills",
+    "from": 1890,
+    "to": 1950,
+    "weight": 0.01
+   },
+   {
+    "place": "detroit",
+    "from": 1905,
+    "to": 1960,
+    "weight": 0.01
+   },
+   {
+    "place": "pittsburgh",
+    "from": 1895,
+    "to": 1950,
+    "weight": 0.005
+   },
+   {
+    "place": "midwest-farms",
+    "from": 1890,
+    "to": 1930,
+    "weight": 0.005
+   },
+   {
+    "place": "texas",
+    "from": 1890,
+    "to": 1950,
+    "weight": 0.005
+   },
+   {
+    "place": "new-orleans",
+    "from": 1890,
+    "to": 1950,
+    "weight": 0.005
+   }
+  ],
+  "surnames": [
+   "haddad",
+   "khoury",
+   "saliba",
+   "nassar",
+   "maloof",
+   "saad",
+   "rizk",
+   "nader",
+   "shaheen",
+   "abood",
+   "assaf",
+   "azar",
+   "bitar",
+   "boutros",
+   "daher",
+   "farah",
+   "hanna",
+   "hayek",
+   "jabara",
+   "karam",
+   "khalil",
+   "maroun",
+   "massad",
+   "nasr",
+   "rahal",
+   "sabbagh",
+   "shadid",
+   "tannous",
+   "touma",
+   "yazbek",
+   "zogby",
+   "awad"
+  ],
+  "surnameStrength": 0.8,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "silk reeler",
+    "terrace farmer",
+    "mulberry grower",
+    "weaver",
+    "muleteer",
+    "village priest's family"
+   ],
+   "destination": [
+    "dry-goods pedlar",
+    "lace and linen dealer",
+    "grocer",
+    "textile mill hand",
+    "auto plant worker",
+    "dry-goods shopkeeper"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Silk reeler in Bhamdoun, Mount Lebanon, 1890",
+    "year": 1890,
+    "place": "Bhamdoun"
+   },
+   {
+    "prompt": "Dry-goods pedlar in Little Syria, New York, 1898",
+    "year": 1898,
+    "place": "Washington Street, New York"
+   },
+   {
+    "prompt": "Shopkeeper in the South End, Boston, 1930",
+    "year": 1930,
+    "place": "South End, Boston"
+   }
+  ],
+  "deeper": {
+   "key": "maronite:mount-lebanon",
+   "prompt": "Terrace farmer in the Qadisha valley, 1700",
+   "year": 1700
+  },
+  "evidence": [
+   {
+    "claim": "Most early immigrants were Maronite, Melkite or Orthodox Christians from Mount Lebanon, recorded as 'Syrian' or 'Turkish'.",
+    "status": "documented"
+   },
+   {
+    "claim": "The decline of the Mount Lebanon silk trade and the aftermath of the 1860 civil war pushed emigration.",
+    "status": "documented"
+   },
+   {
+    "claim": "Many began as pedlars carrying dry goods through rural America, supplied by Syrian merchants in New York.",
+    "status": "documented"
+   },
+   {
+    "claim": "Little Syria on Washington Street in lower Manhattan was the first hub.",
+    "status": "documented"
+   },
+   {
+    "claim": "Names were sometimes translated (Haddad as Smith) or replaced by a father's first name.",
+    "status": "documented"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "portuguese:azores",
+  "label": "Azorean Portuguese (Sao Miguel, Terceira, Faial, Pico)",
+  "homeland": {
+   "place": "Ponta Delgada",
+   "region": "Sao Miguel, Azores",
+   "country": "azores"
+  },
+  "destinations": [
+   {
+    "place": "azores",
+    "from": 1850,
+    "to": 1960,
+    "weight": 0.95
+   },
+   {
+    "place": "new-england-mills",
+    "from": 1870,
+    "to": 1960,
+    "weight": 0.08
+   },
+   {
+    "place": "central-valley",
+    "from": 1880,
+    "to": 1960,
+    "weight": 0.12
+   },
+   {
+    "place": "hawaii-plantations",
+    "from": 1878,
+    "to": 1913,
+    "weight": 0.03
+   },
+   {
+    "place": "honolulu",
+    "from": 1880,
+    "to": 1950,
+    "weight": 0.02
+   },
+   {
+    "place": "san-francisco",
+    "from": 1870,
+    "to": 1950,
+    "weight": 0.02
+   }
+  ],
+  "surnames": [
+   "medeiros",
+   "silva",
+   "sousa",
+   "costa",
+   "furtado",
+   "raposo",
+   "pacheco",
+   "rego",
+   "cabral",
+   "mello",
+   "ponte",
+   "amaral",
+   "botelho",
+   "tavares",
+   "correia",
+   "aguiar",
+   "vieira",
+   "macedo",
+   "bettencourt",
+   "avila",
+   "silveira",
+   "brasil",
+   "mendonca",
+   "freitas",
+   "moniz",
+   "teixeira",
+   "sylvia",
+   "rose",
+   "machado",
+   "mendes"
+  ],
+  "surnameStrength": 0.65,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "smallholder",
+    "fisherman",
+    "whaleboat hand",
+    "orange picker",
+    "dairy herder",
+    "basket maker"
+   ],
+   "destination": [
+    "cotton mill weaver",
+    "whaler",
+    "fish cutter",
+    "scallop fisherman",
+    "dairy milker",
+    "dairy farmer",
+    "cranberry picker"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Fisherman in Rabo de Peixe, Sao Miguel, 1900",
+    "year": 1900,
+    "place": "Rabo de Peixe"
+   },
+   {
+    "prompt": "Cotton mill weaver in Fall River, 1905",
+    "year": 1905,
+    "place": "Fall River, Massachusetts"
+   },
+   {
+    "prompt": "Scallop fisherman in New Bedford, 1935",
+    "year": 1935,
+    "place": "New Bedford, Massachusetts"
+   }
+  ],
+  "deeper": {
+   "key": "azorean:sao-miguel",
+   "prompt": "Wheat farmer in Ribeira Grande, Sao Miguel, 1700",
+   "year": 1700
+  },
+  "evidence": [
+   {
+    "claim": "New England whaling ships recruited Azorean crews from the early 1800s, starting chains of migration to New Bedford.",
+    "status": "documented"
+   },
+   {
+    "claim": "By the 1910s Portuguese made up a large share of the mill workers in Fall River and New Bedford.",
+    "status": "documented"
+   },
+   {
+    "claim": "Azorean families built much of the dairy industry of the San Joaquin Valley.",
+    "status": "documented"
+   },
+   {
+    "claim": "The Holy Ghost festas went with them to New England, California and Hawaii.",
+    "status": "documented"
+   },
+   {
+    "claim": "Medeiros, Raposo, Furtado and Bettencourt are more Azorean than mainland; Silva and Sousa are not distinctive.",
+    "status": "inference"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "portuguese:madeira",
+  "label": "Portuguese from Madeira and the mainland (Hawaii, New England)",
+  "homeland": {
+   "place": "Funchal",
+   "region": "Madeira, Portugal",
+   "country": "portugal"
+  },
+  "destinations": [
+   {
+    "place": "portugal",
+    "from": 1850,
+    "to": 1960,
+    "weight": 0.95
+   },
+   {
+    "place": "hawaii-plantations",
+    "from": 1878,
+    "to": 1913,
+    "weight": 0.08
+   },
+   {
+    "place": "honolulu",
+    "from": 1880,
+    "to": 1960,
+    "weight": 0.04
+   },
+   {
+    "place": "new-england-mills",
+    "from": 1880,
+    "to": 1960,
+    "weight": 0.03
+   },
+   {
+    "place": "san-francisco",
+    "from": 1890,
+    "to": 1950,
+    "weight": 0.005
+   },
+   {
+    "place": "new-york",
+    "from": 1900,
+    "to": 1960,
+    "weight": 0.005
+   }
+  ],
+  "surnames": [
+   "freitas",
+   "gouveia",
+   "fernandes",
+   "gomes",
+   "nobrega",
+   "teixeira",
+   "rodrigues",
+   "camara",
+   "andrade",
+   "pestana",
+   "abreu",
+   "vasconcelos",
+   "silva",
+   "sousa",
+   "souza",
+   "ferreira",
+   "pereira",
+   "oliveira",
+   "santos",
+   "martins",
+   "lopes",
+   "carvalho",
+   "pinto",
+   "ribeiro",
+   "jardim",
+   "figueira",
+   "correia",
+   "mendonca",
+   "dias",
+   "nunes"
+  ],
+  "surnameStrength": 0.45,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "vineyard labourer",
+    "embroidery worker",
+    "sugar cane hand",
+    "wicker maker",
+    "fisherman",
+    "terrace farmer"
+   ],
+   "destination": [
+    "sugar plantation field hand",
+    "plantation overseer (luna)",
+    "truck farmer",
+    "dairy hand",
+    "carpenter",
+    "cotton mill hand"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Vineyard labourer in Camara de Lobos, Madeira, 1880",
+    "year": 1880,
+    "place": "Camara de Lobos"
+   },
+   {
+    "prompt": "Sugar cane field hand in Paia, Maui, 1885",
+    "year": 1885,
+    "place": "Paia, Maui"
+   },
+   {
+    "prompt": "Truck farmer in Kula, Maui, 1910",
+    "year": 1910,
+    "place": "Kula, Maui"
+   }
+  ],
+  "deeper": {
+   "key": "madeiran:madeira",
+   "prompt": "Sugar cane cutter in Ribeira Brava, Madeira, 1550",
+   "year": 1550
+  },
+  "evidence": [
+   {
+    "claim": "Some 20,000 Portuguese, mostly Madeirans and Azoreans, came to Hawaii as plantation labourers between 1878 and 1913.",
+    "status": "documented"
+   },
+   {
+    "claim": "Hawaii planters recruited whole Portuguese families, and many Portuguese men rose to be field overseers (luna).",
+    "status": "documented"
+   },
+   {
+    "claim": "The ukulele grew from the Madeiran machete brought by woodworkers who arrived on the Ravenscrag in 1879.",
+    "status": "documented"
+   },
+   {
+    "claim": "Madeiran families in New Bedford began the Feast of the Blessed Sacrament in 1915.",
+    "status": "documented"
+   },
+   {
+    "claim": "Mainland Portuguese emigration to the US was small before 1960; the Newark community grew mostly later.",
+    "status": "documented"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "mexican:north",
+  "label": "Mexicans from the northern border states (Nuevo Leon, Coahuila, Tamaulipas, Chihuahua, Sonora)",
+  "homeland": {
+   "place": "Monterrey",
+   "region": "Nuevo Leon, Mexico",
+   "country": "mexico"
+  },
+  "destinations": [
+   {
+    "place": "mexico",
+    "from": 1850,
+    "to": 1960,
+    "weight": 0.9
+   },
+   {
+    "place": "south-texas",
+    "from": 1850,
+    "to": 1960,
+    "weight": 0.6
+   },
+   {
+    "place": "texas",
+    "from": 1880,
+    "to": 1960,
+    "weight": 0.08
+   },
+   {
+    "place": "los-angeles",
+    "from": 1900,
+    "to": 1960,
+    "weight": 0.1
+   },
+   {
+    "place": "central-valley",
+    "from": 1920,
+    "to": 1960,
+    "weight": 0.05
+   },
+   {
+    "place": "new-mexico",
+    "from": 1880,
+    "to": 1960,
+    "weight": 0.05
+   },
+   {
+    "place": "chicago",
+    "from": 1916,
+    "to": 1960,
+    "weight": 0.01
+   }
+  ],
+  "surnames": [
+   "garza",
+   "trevino",
+   "cantu",
+   "villarreal",
+   "salinas",
+   "guerra",
+   "cavazos",
+   "leal",
+   "elizondo",
+   "saenz",
+   "gonzalez",
+   "garcia",
+   "martinez",
+   "hernandez",
+   "lopez",
+   "rodriguez",
+   "perez",
+   "sanchez",
+   "ramirez",
+   "flores",
+   "gomez",
+   "torres",
+   "rivera",
+   "cruz",
+   "reyes",
+   "gutierrez",
+   "chavez",
+   "ramos",
+   "ruiz",
+   "alvarez",
+   "mendoza",
+   "castillo",
+   "vasquez",
+   "herrera",
+   "medina",
+   "aguilar"
+  ],
+  "surnameStrength": 0.5,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "ranch hand (vaquero)",
+    "goat herder",
+    "small farmer",
+    "mule driver",
+    "smelter worker",
+    "railroad section hand"
+   ],
+   "destination": [
+    "cotton picker",
+    "railroad track worker",
+    "pecan sheller",
+    "cannery worker",
+    "brickyard labourer",
+    "citrus picker",
+    "steelworker"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Ranch hand in Sabinas Hidalgo, Nuevo Leon, 1905",
+    "year": 1905,
+    "place": "Sabinas Hidalgo"
+   },
+   {
+    "prompt": "Cotton picker in Robstown, Nueces County, 1915",
+    "year": 1915,
+    "place": "Robstown, Texas"
+   },
+   {
+    "prompt": "Pecan sheller in the West Side, San Antonio, 1938",
+    "year": 1938,
+    "place": "West Side, San Antonio"
+   }
+  ],
+  "deeper": {
+   "key": "novohispano:nuevo-leon",
+   "prompt": "Vaquero on a hacienda near Cerralvo, Nuevo Leon, 1750",
+   "year": 1750
+  },
+  "evidence": [
+   {
+    "claim": "Many South Texas families lived on Spanish and Mexican land grants before 1848; the border crossed them rather than the reverse.",
+    "status": "documented"
+   },
+   {
+    "claim": "The Mexican Revolution of 1910-1920 sent hundreds of thousands north, many through El Paso and Laredo.",
+    "status": "documented"
+   },
+   {
+    "claim": "Garza, Trevino, Cantu and Villarreal descend from colonial founding families of Monterrey and cluster in Nuevo Leon and South Texas.",
+    "status": "documented"
+   },
+   {
+    "claim": "San Antonio's pecan shellers, mostly Mexican women, struck in 1938 under Emma Tenayuca.",
+    "status": "documented"
+   },
+   {
+    "claim": "In the 1930s repatriation drives sent several hundred thousand Mexicans and Mexican Americans, many of them US citizens, to Mexico.",
+    "status": "documented"
+   }
+  ],
+  "census": "h"
+ },
+ {
+  "key": "puerto-rican:puerto-rico",
+  "label": "Puerto Ricans",
+  "homeland": {
+   "place": "Cayey",
+   "region": "central highlands, Puerto Rico",
+   "country": "puerto-rico"
+  },
+  "destinations": [
+   {
+    "place": "puerto-rico",
+    "from": 1850,
+    "to": 1960,
+    "weight": 0.95
+   },
+   {
+    "place": "new-york",
+    "from": 1900,
+    "to": 1960,
+    "weight": 0.06
+   },
+   {
+    "place": "hawaii-plantations",
+    "from": 1900,
+    "to": 1930,
+    "weight": 0.03
+   },
+   {
+    "place": "honolulu",
+    "from": 1910,
+    "to": 1960,
+    "weight": 0.01
+   },
+   {
+    "place": "chicago",
+    "from": 1946,
+    "to": 1960,
+    "weight": 0.01
+   },
+   {
+    "place": "philadelphia",
+    "from": 1945,
+    "to": 1960,
+    "weight": 0.005
+   },
+   {
+    "place": "new-england-mills",
+    "from": 1950,
+    "to": 1960,
+    "weight": 0.005
+   }
+  ],
+  "surnames": [
+   "colon",
+   "rosario",
+   "nieves",
+   "negron",
+   "pagan",
+   "irizarry",
+   "cintron",
+   "quinones",
+   "figueroa",
+   "velez",
+   "santiago",
+   "feliciano",
+   "rivera",
+   "rodriguez",
+   "torres",
+   "ortiz",
+   "cruz",
+   "diaz",
+   "gonzalez",
+   "hernandez",
+   "ramos",
+   "vazquez",
+   "morales",
+   "perez",
+   "melendez",
+   "burgos",
+   "soto",
+   "maldonado",
+   "acevedo",
+   "reyes",
+   "rosa",
+   "matos"
+  ],
+  "surnameStrength": 0.45,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "coffee picker",
+    "sugar cane cutter",
+    "tobacco stripper",
+    "needlework homeworker",
+    "small coffee farmer (jibaro)",
+    "cigar maker"
+   ],
+   "destination": [
+    "cigar maker",
+    "garment worker",
+    "sugar plantation hand",
+    "hotel and restaurant worker",
+    "factory hand",
+    "bodega keeper"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Tobacco stripper in Cayey, 1915",
+    "year": 1915,
+    "place": "Cayey"
+   },
+   {
+    "prompt": "Cigar maker in East Harlem, New York, 1925",
+    "year": 1925,
+    "place": "East Harlem, New York"
+   },
+   {
+    "prompt": "Garment worker in the South Bronx, New York, 1955",
+    "year": 1955,
+    "place": "South Bronx, New York"
+   }
+  ],
+  "deeper": {
+   "key": "boricua:puerto-rico",
+   "prompt": "Small coffee farmer in the hills near Utuado, 1820",
+   "year": 1820
+  },
+  "evidence": [
+   {
+    "claim": "Hurricane San Ciriaco (1899) wrecked the coffee economy, and about 5,000 Puerto Ricans went to Hawaii's sugar plantations in 1900-1901.",
+    "status": "documented"
+   },
+   {
+    "claim": "The Jones Act of 1917 made Puerto Ricans US citizens.",
+    "status": "documented"
+   },
+   {
+    "claim": "Cheap flights after 1945 brought a large migration; New York's Puerto Rican population passed 600,000 by 1960.",
+    "status": "documented"
+   },
+   {
+    "claim": "Puerto Rican cigar makers formed an early community and labour movement in Harlem in the 1910s and 1920s.",
+    "status": "documented"
+   },
+   {
+    "claim": "Colon, Rosario, Nieves, Negron, Pagan and Irizarry point more specifically to Puerto Rico than the common Spanish names.",
+    "status": "inference"
+   }
+  ],
+  "census": "h"
+ },
+ {
+  "key": "cuban:cuba",
+  "label": "Cubans (Tampa cigar workers and Miami)",
+  "homeland": {
+   "place": "Havana",
+   "region": "western Cuba",
+   "country": "cuba"
+  },
+  "destinations": [
+   {
+    "place": "cuba",
+    "from": 1850,
+    "to": 1960,
+    "weight": 0.95
+   },
+   {
+    "place": "tampa",
+    "from": 1886,
+    "to": 1950,
+    "weight": 0.15
+   },
+   {
+    "place": "miami",
+    "from": 1959,
+    "to": 1980,
+    "weight": 0.3
+   },
+   {
+    "place": "new-york",
+    "from": 1870,
+    "to": 1960,
+    "weight": 0.005
+   },
+   {
+    "place": "new-orleans",
+    "from": 1870,
+    "to": 1920,
+    "weight": 0.005
+   }
+  ],
+  "surnames": [
+   "garcia",
+   "fernandez",
+   "gonzalez",
+   "rodriguez",
+   "lopez",
+   "perez",
+   "martinez",
+   "diaz",
+   "hernandez",
+   "alvarez",
+   "suarez",
+   "menendez",
+   "sanchez",
+   "gomez",
+   "ruiz",
+   "alonso",
+   "valdes",
+   "cabrera",
+   "castro",
+   "morales",
+   "delgado",
+   "herrera",
+   "rivero",
+   "quintana",
+   "llanes",
+   "acosta",
+   "pujol",
+   "cespedes",
+   "varela",
+   "betancourt"
+  ],
+  "surnameStrength": 0.35,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "tobacco stripper",
+    "cigar roller",
+    "tobacco grower (veguero)",
+    "sugar mill hand",
+    "dock worker"
+   ],
+   "destination": [
+    "cigar roller",
+    "cigar selector",
+    "tobacco stripper",
+    "factory reader (lector)",
+    "grocer",
+    "garment worker"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Tobacco stripper in Havana, 1880",
+    "year": 1880,
+    "place": "Havana"
+   },
+   {
+    "prompt": "Cigar roller in Ybor City, Tampa, 1895",
+    "year": 1895,
+    "place": "Ybor City, Tampa"
+   },
+   {
+    "prompt": "Cigar roller in West Tampa, 1925",
+    "year": 1925,
+    "place": "West Tampa"
+   }
+  ],
+  "deeper": {
+   "key": "criollo:western-cuba",
+   "prompt": "Tobacco grower in the Vuelta Abajo near Pinar del Rio, 1800",
+   "year": 1800
+  },
+  "evidence": [
+   {
+    "claim": "Vicente Martinez Ybor moved his cigar factory from Key West to Tampa in 1886, founding Ybor City.",
+    "status": "documented"
+   },
+   {
+    "claim": "Tampa cigar factories paid readers (lectores) to read newspapers and novels aloud to the rollers.",
+    "status": "documented"
+   },
+   {
+    "claim": "Ybor City mixed Cubans, Spaniards and Sicilians; Afro-Cubans had their own mutual aid society, La Union Marti-Maceo.",
+    "status": "documented"
+   },
+   {
+    "claim": "After 1959 several hundred thousand Cubans settled in and around Miami.",
+    "status": "documented"
+   },
+   {
+    "claim": "Cuban surnames are Spanish and overlap heavily with Spaniards, Puerto Ricans and Mexicans, so they are a weak guide.",
+    "status": "inference"
+   }
+  ],
+  "census": "h"
+ },
+ {
+  "key": "filipino:ilocos",
+  "label": "Ilocano Filipinos (Ilocos Norte, Ilocos Sur, La Union)",
+  "homeland": {
+   "place": "Laoag",
+   "region": "Ilocos Norte, Philippines",
+   "country": "philippines"
+  },
+  "destinations": [
+   {
+    "place": "philippines",
+    "from": 1850,
+    "to": 1960,
+    "weight": 0.6
+   },
+   {
+    "place": "hawaii-plantations",
+    "from": 1906,
+    "to": 1960,
+    "weight": 0.3
+   },
+   {
+    "place": "honolulu",
+    "from": 1920,
+    "to": 1960,
+    "weight": 0.05
+   },
+   {
+    "place": "central-valley",
+    "from": 1920,
+    "to": 1970,
+    "weight": 0.03
+   },
+   {
+    "place": "seattle",
+    "from": 1920,
+    "to": 1960,
+    "weight": 0.01
+   },
+   {
+    "place": "los-angeles",
+    "from": 1920,
+    "to": 1960,
+    "weight": 0.005
+   },
+   {
+    "place": "san-francisco",
+    "from": 1920,
+    "to": 1960,
+    "weight": 0.005
+   }
+  ],
+  "surnames": [
+   "agbayani",
+   "agcaoili",
+   "agsalud",
+   "ancheta",
+   "bautista",
+   "cabanilla",
+   "corpuz",
+   "dacanay",
+   "domingo",
+   "dumlao",
+   "esteban",
+   "lagmay",
+   "pascua",
+   "pagaduan",
+   "ragasa",
+   "ramos",
+   "rabanal",
+   "valdez",
+   "castillo",
+   "garcia",
+   "santos",
+   "cruz",
+   "aquino",
+   "acoba",
+   "ballesteros",
+   "bacani",
+   "gamboa",
+   "andaya",
+   "respicio"
+  ],
+  "surnameStrength": 0.5,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "rice farmer",
+    "tobacco farmer",
+    "cotton weaver",
+    "fisherman",
+    "farm tenant"
+   ],
+   "destination": [
+    "sugar cane cutter",
+    "pineapple picker",
+    "asparagus cutter",
+    "grape picker",
+    "salmon cannery worker",
+    "hotel busboy",
+    "houseboy"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Rice farmer in Badoc, Ilocos Norte, 1920",
+    "year": 1920,
+    "place": "Badoc"
+   },
+   {
+    "prompt": "Sugar cane cutter in Waipahu, Oahu, 1925",
+    "year": 1925,
+    "place": "Waipahu, Oahu"
+   },
+   {
+    "prompt": "Grape picker in Delano, 1955",
+    "year": 1955,
+    "place": "Delano, California"
+   }
+  ],
+  "deeper": {
+   "key": "ilocano:ilocos",
+   "prompt": "Cotton weaver in Vigan, Ilocos Sur, 1780",
+   "year": 1780
+  },
+  "evidence": [
+   {
+    "claim": "The Hawaiian Sugar Planters' Association brought the first 15 Filipino labourers (sakadas) in 1906; over 100,000 followed by 1946, most of them Ilocano.",
+    "status": "documented"
+   },
+   {
+    "claim": "Filipino men cut asparagus around Stockton and picked grapes around Delano; Filipino members of AWOC began the 1965 Delano grape strike.",
+    "status": "documented"
+   },
+   {
+    "claim": "The Tydings-McDuffie Act of 1934 cut Filipino immigration to 50 a year.",
+    "status": "documented"
+   },
+   {
+    "claim": "Under Governor Claveria's 1849 decree families took surnames from an official catalogue, so many Ilocanos carry Spanish names.",
+    "status": "documented"
+   },
+   {
+    "claim": "Names beginning Ag- (Agbayani, Agcaoili, Agsalud) are a good marker of Ilocano origin.",
+    "status": "inference"
+   }
+  ],
+  "census": "a"
+ },
+ {
+  "key": "japanese:west-japan",
+  "label": "Japanese from the south-western prefectures (Hiroshima, Yamaguchi, Kumamoto, Fukuoka, Wakayama)",
+  "homeland": {
+   "place": "Hiroshima prefecture",
+   "region": "Chugoku, Japan",
+   "country": "japan"
+  },
+  "destinations": [
+   {
+    "place": "japan",
+    "from": 1868,
+    "to": 1960,
+    "weight": 0.95
+   },
+   {
+    "place": "hawaii-plantations",
+    "from": 1885,
+    "to": 1924,
+    "weight": 0.4
+   },
+   {
+    "place": "honolulu",
+    "from": 1890,
+    "to": 1960,
+    "weight": 0.35
+   },
+   {
+    "place": "central-valley",
+    "from": 1900,
+    "to": 1960,
+    "weight": 0.04
+   },
+   {
+    "place": "los-angeles",
+    "from": 1900,
+    "to": 1960,
+    "weight": 0.03
+   },
+   {
+    "place": "seattle",
+    "from": 1900,
+    "to": 1960,
+    "weight": 0.03
+   },
+   {
+    "place": "san-francisco",
+    "from": 1890,
+    "to": 1960,
+    "weight": 0.02
+   }
+  ],
+  "surnames": [
+   "tanaka",
+   "nakamura",
+   "yamamoto",
+   "watanabe",
+   "takahashi",
+   "kobayashi",
+   "ito",
+   "yoshida",
+   "yamada",
+   "matsumoto",
+   "inouye",
+   "kimura",
+   "hayashi",
+   "shimizu",
+   "yamaguchi",
+   "morita",
+   "fujii",
+   "okada",
+   "murakami",
+   "nishimura",
+   "fujimoto",
+   "hamada",
+   "harada",
+   "ishida",
+   "kawamoto",
+   "matsuda",
+   "miyamoto",
+   "nakano",
+   "okamoto",
+   "sakamoto",
+   "tamura",
+   "ueda",
+   "nakamoto",
+   "hiraoka"
+  ],
+  "surnameStrength": 0.7,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "rice farmer",
+    "tenant farmer",
+    "fisherman",
+    "silk worm raiser",
+    "carpenter"
+   ],
+   "destination": [
+    "sugar cane field hand",
+    "cane cutter",
+    "store clerk",
+    "carpenter",
+    "truck farmer",
+    "fisherman",
+    "railroad section hand"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Rice farmer in Suo-Oshima, Yamaguchi, 1890",
+    "year": 1890,
+    "place": "Suo-Oshima"
+   },
+   {
+    "prompt": "Sugar cane field hand in Hilo, Hawaii, 1895",
+    "year": 1895,
+    "place": "Hilo, Hawaii"
+   },
+   {
+    "prompt": "Carpenter in Moiliili, Honolulu, 1925",
+    "year": 1925,
+    "place": "Moiliili, Honolulu"
+   }
+  ],
+  "deeper": {
+   "key": "japanese:aki",
+   "prompt": "Rice farmer in a village near Hiroshima castle town, 1750",
+   "year": 1750
+  },
+  "evidence": [
+   {
+    "claim": "Government-sponsored contract labour (kanyaku imin) to Hawaii began in 1885; Hiroshima, Yamaguchi, Kumamoto and Fukuoka sent most emigrants.",
+    "status": "documented"
+   },
+   {
+    "claim": "By 1900 Japanese were the largest ethnic group in Hawaii.",
+    "status": "documented"
+   },
+   {
+    "claim": "The Gentlemen's Agreement of 1907-08 ended labourer emigration but let wives join, so 'picture brides' came until 1924.",
+    "status": "documented"
+   },
+   {
+    "claim": "Wakayama fishermen settled Terminal Island in Los Angeles harbour.",
+    "status": "documented"
+   },
+   {
+    "claim": "In 1942 West Coast Japanese Americans were removed to camps; most in Hawaii were not.",
+    "status": "documented"
+   }
+  ],
+  "census": "a"
+ },
+ {
+  "key": "okinawan:okinawa",
+  "label": "Okinawans (Uchinanchu)",
+  "homeland": {
+   "place": "Kin",
+   "region": "Okinawa main island",
+   "country": "okinawa"
+  },
+  "destinations": [
+   {
+    "place": "okinawa",
+    "from": 1880,
+    "to": 1960,
+    "weight": 0.97
+   },
+   {
+    "place": "hawaii-plantations",
+    "from": 1900,
+    "to": 1924,
+    "weight": 0.1
+   },
+   {
+    "place": "honolulu",
+    "from": 1910,
+    "to": 1960,
+    "weight": 0.05
+   },
+   {
+    "place": "los-angeles",
+    "from": 1905,
+    "to": 1960,
+    "weight": 0.005
+   }
+  ],
+  "surnames": [
+   "higa",
+   "kaneshiro",
+   "oshiro",
+   "tamashiro",
+   "shimabukuro",
+   "miyashiro",
+   "nakasone",
+   "kinjo",
+   "chinen",
+   "uehara",
+   "uyehara",
+   "arakaki",
+   "aragaki",
+   "yamashiro",
+   "gushiken",
+   "teruya",
+   "nakama",
+   "zukeran",
+   "kakazu",
+   "yonamine",
+   "toguchi",
+   "tengan",
+   "ige",
+   "agena",
+   "taira",
+   "iha",
+   "nakandakari",
+   "yogi",
+   "matayoshi"
+  ],
+  "surnameStrength": 0.95,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "sweet potato farmer",
+    "sugar cane farmer",
+    "fisherman",
+    "pig raiser",
+    "weaver"
+   ],
+   "destination": [
+    "sugar cane field hand",
+    "pig farmer",
+    "restaurant keeper",
+    "store keeper",
+    "truck farmer"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Sweet potato farmer in Kin, Okinawa, 1905",
+    "year": 1905,
+    "place": "Kin"
+   },
+   {
+    "prompt": "Sugar cane field hand in Ewa, Oahu, 1908",
+    "year": 1908,
+    "place": "Ewa, Oahu"
+   },
+   {
+    "prompt": "Pig farmer in Kalihi Valley, Honolulu, 1935",
+    "year": 1935,
+    "place": "Kalihi Valley, Honolulu"
+   }
+  ],
+  "deeper": {
+   "key": "ryukyuan:okinawa",
+   "prompt": "Sugar cane farmer in a village near Shuri, 1750",
+   "year": 1750
+  },
+  "evidence": [
+   {
+    "claim": "The first 26 Okinawan emigrants reached Hawaii in January 1900, organised by Toyama Kyuzo of Kin.",
+    "status": "documented"
+   },
+   {
+    "claim": "Mainland Japanese often treated Okinawans as a separate and lower group, in Hawaii as at home.",
+    "status": "documented"
+   },
+   {
+    "claim": "Okinawan surnames such as Higa, Shimabukuro and Kaneshiro are distinct from mainland Japanese names.",
+    "status": "documented"
+   },
+   {
+    "claim": "Many Okinawan families in Hawaii raised pigs and ran small businesses after leaving the plantations.",
+    "status": "inference"
+   }
+  ],
+  "census": "a"
+ },
+ {
+  "key": "chinese:taishan",
+  "label": "Chinese from Taishan and the Pearl River Delta (Siyi, Zhongshan)",
+  "homeland": {
+   "place": "Taishan (Toisan)",
+   "region": "Siyi, Guangdong",
+   "country": "china"
+  },
+  "destinations": [
+   {
+    "place": "china",
+    "from": 1850,
+    "to": 1960,
+    "weight": 0.3
+   },
+   {
+    "place": "san-francisco",
+    "from": 1850,
+    "to": 1960,
+    "weight": 0.08
+   },
+   {
+    "place": "central-valley",
+    "from": 1855,
+    "to": 1960,
+    "weight": 0.03
+   },
+   {
+    "place": "honolulu",
+    "from": 1852,
+    "to": 1960,
+    "weight": 0.05
+   },
+   {
+    "place": "seattle",
+    "from": 1870,
+    "to": 1960,
+    "weight": 0.02
+   },
+   {
+    "place": "los-angeles",
+    "from": 1870,
+    "to": 1960,
+    "weight": 0.01
+   },
+   {
+    "place": "new-york",
+    "from": 1870,
+    "to": 1960,
+    "weight": 0.01
+   },
+   {
+    "place": "mississippi-delta",
+    "from": 1870,
+    "to": 1960,
+    "weight": 0.01
+   },
+   {
+    "place": "boston",
+    "from": 1880,
+    "to": 1960,
+    "weight": 0.005
+   },
+   {
+    "place": "chicago",
+    "from": 1880,
+    "to": 1960,
+    "weight": 0.005
+   }
+  ],
+  "surnames": [
+   "wong",
+   "lee",
+   "chan",
+   "chin",
+   "gee",
+   "jung",
+   "lum",
+   "louie",
+   "fong",
+   "yee",
+   "eng",
+   "ng",
+   "moy",
+   "jeong",
+   "quan",
+   "tom",
+   "yuen",
+   "dong",
+   "chew",
+   "leong",
+   "mah",
+   "hom",
+   "gin",
+   "lew",
+   "low",
+   "woo",
+   "yip",
+   "kwan",
+   "tong",
+   "poon",
+   "toy",
+   "wing"
+  ],
+  "surnameStrength": 0.7,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "rice farmer",
+    "fisherman",
+    "village shopkeeper",
+    "boatman",
+    "silk worker"
+   ],
+   "destination": [
+    "railroad labourer",
+    "levee builder",
+    "farm labourer",
+    "laundryman",
+    "cook",
+    "grocer",
+    "cannery worker"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Rice farmer in Duanfen, Taishan, 1866",
+    "year": 1866,
+    "place": "Duanfen, Taishan"
+   },
+   {
+    "prompt": "Levee labourer in Walnut Grove, Sacramento delta, 1876",
+    "year": 1876,
+    "place": "Walnut Grove, California"
+   },
+   {
+    "prompt": "Grocer in Greenville, Mississippi, 1925",
+    "year": 1925,
+    "place": "Greenville, Mississippi"
+   }
+  ],
+  "deeper": {
+   "key": "cantonese:siyi",
+   "prompt": "Rice farmer in a walled village near Xinning, 1700",
+   "year": 1700
+  },
+  "evidence": [
+   {
+    "claim": "The Siyi counties, above all Taishan, supplied most Chinese in the US before 1965; Hawaii's Chinese came more from Zhongshan.",
+    "status": "documented"
+   },
+   {
+    "claim": "Chinese workers built the western section of the Central Pacific Railroad (1865-69) and many Sacramento delta levees.",
+    "status": "documented"
+   },
+   {
+    "claim": "The Exclusion Act (1882-1943) barred labourers; after the 1906 San Francisco fire destroyed records, many came as 'paper sons' under bought names.",
+    "status": "documented"
+   },
+   {
+    "claim": "Chinese grocers served Black customers across the Mississippi Delta from the late 1800s.",
+    "status": "documented"
+   },
+   {
+    "claim": "Spellings like Chin, Gee, Hom, Moy and Eng follow Taishanese or Cantonese sounds; a paper son's surname may not be the family's own.",
+    "status": "documented"
+   }
+  ],
+  "census": "a"
+ },
+ {
+  "key": "korean:korea",
+  "label": "Koreans (Hawaii plantations from 1903, picture brides, California)",
+  "homeland": {
+   "place": "Incheon (Chemulpo)",
+   "region": "Gyeonggi, Korea",
+   "country": "korea"
+  },
+  "destinations": [
+   {
+    "place": "korea",
+    "from": 1850,
+    "to": 1960,
+    "weight": 0.97
+   },
+   {
+    "place": "hawaii-plantations",
+    "from": 1903,
+    "to": 1930,
+    "weight": 0.03
+   },
+   {
+    "place": "honolulu",
+    "from": 1905,
+    "to": 1960,
+    "weight": 0.02
+   },
+   {
+    "place": "los-angeles",
+    "from": 1905,
+    "to": 1960,
+    "weight": 0.005
+   },
+   {
+    "place": "central-valley",
+    "from": 1905,
+    "to": 1950,
+    "weight": 0.005
+   },
+   {
+    "place": "san-francisco",
+    "from": 1905,
+    "to": 1950,
+    "weight": 0.003
+   }
+  ],
+  "surnames": [
+   "kim",
+   "lee",
+   "park",
+   "choi",
+   "chung",
+   "kang",
+   "cho",
+   "yoon",
+   "chang",
+   "lim",
+   "han",
+   "oh",
+   "shin",
+   "seo",
+   "kwon",
+   "hwang",
+   "ahn",
+   "song",
+   "yoo",
+   "hong",
+   "jeon",
+   "ko",
+   "moon",
+   "yang",
+   "son",
+   "bae",
+   "baek",
+   "huh",
+   "nam",
+   "sim",
+   "noh",
+   "kwak",
+   "min",
+   "ryu"
+  ],
+  "surnameStrength": 0.65,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "rice farmer",
+    "dock worker",
+    "soldier",
+    "petty trader",
+    "student"
+   ],
+   "destination": [
+    "sugar cane field hand",
+    "railroad labourer",
+    "fruit picker",
+    "fruit packer",
+    "laundry worker",
+    "tailor",
+    "rooming-house keeper"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Dock worker in Chemulpo, 1902",
+    "year": 1902,
+    "place": "Chemulpo (Incheon)"
+   },
+   {
+    "prompt": "Sugar cane field hand in Ewa, Oahu, 1904",
+    "year": 1904,
+    "place": "Ewa, Oahu"
+   },
+   {
+    "prompt": "Fruit packer in Reedley, Fresno County, 1928",
+    "year": 1928,
+    "place": "Reedley, California"
+   }
+  ],
+  "deeper": {
+   "key": "korean:gyeonggi",
+   "prompt": "Rice farmer in a village near Suwon, 1750",
+   "year": 1750
+  },
+  "evidence": [
+   {
+    "claim": "About 7,000 Koreans reached Hawaii between January 1903, on the SS Gaelic, and 1905, when Korea stopped emigration.",
+    "status": "documented"
+   },
+   {
+    "claim": "Many emigrants were recruited through Protestant churches around Incheon, and churches became community centres in Hawaii.",
+    "status": "documented"
+   },
+   {
+    "claim": "About 1,000 Korean picture brides came between 1910 and 1924.",
+    "status": "documented"
+   },
+   {
+    "claim": "Korean farmers and labourers worked orchards around Reedley and Dinuba in the San Joaquin Valley.",
+    "status": "documented"
+   },
+   {
+    "claim": "Lee, Chang and Kang are shared with Chinese and other families, so only the full set of names points clearly to Korea.",
+    "status": "inference"
+   }
+  ],
+  "census": "a"
+ },
+ {
+  "key": "sikh:punjab",
+  "label": "Punjabi Sikhs of the Central Valley, including Punjabi-Mexican families",
+  "homeland": {
+   "place": "Jalandhar district",
+   "region": "Doaba, Punjab, British India",
+   "country": "punjab"
+  },
+  "destinations": [
+   {
+    "place": "punjab",
+    "from": 1850,
+    "to": 1960,
+    "weight": 0.6
+   },
+   {
+    "place": "central-valley",
+    "from": 1905,
+    "to": 1960,
+    "weight": 0.01
+   },
+   {
+    "place": "seattle",
+    "from": 1904,
+    "to": 1915,
+    "weight": 0.003
+   },
+   {
+    "place": "san-francisco",
+    "from": 1905,
+    "to": 1950,
+    "weight": 0.002
+   }
+  ],
+  "surnames": [
+   "singh",
+   "gill",
+   "sandhu",
+   "sidhu",
+   "dhillon",
+   "johl",
+   "mann",
+   "grewal",
+   "bains",
+   "sangha",
+   "atwal",
+   "purewal",
+   "dhaliwal",
+   "thind",
+   "chima",
+   "deol",
+   "sohal",
+   "sahota",
+   "bhangu",
+   "hundal",
+   "randhawa",
+   "samra",
+   "pannu",
+   "brar",
+   "heer",
+   "toor",
+   "malhi",
+   "shergill",
+   "nijjar",
+   "takhar",
+   "dhami",
+   "rai"
+  ],
+  "surnameStrength": 0.8,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "wheat and sugarcane farmer",
+    "soldier",
+    "police constable in Hong Kong or Shanghai",
+    "herder"
+   ],
+   "destination": [
+    "lumber mill hand",
+    "railroad labourer",
+    "farm labourer",
+    "rice grower",
+    "peach grower",
+    "cotton farmer"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Wheat farmer in Jalandhar district, 1905",
+    "year": 1905,
+    "place": "Jalandhar district"
+   },
+   {
+    "prompt": "Lumber mill hand in Bellingham, Washington, 1906",
+    "year": 1906,
+    "place": "Bellingham, Washington"
+   },
+   {
+    "prompt": "Peach grower in Yuba City, 1945",
+    "year": 1945,
+    "place": "Yuba City, California"
+   }
+  ],
+  "deeper": {
+   "key": "jat:doaba",
+   "prompt": "Wheat and sugarcane farmer in a village near Hoshiarpur, 1800",
+   "year": 1800
+  },
+  "evidence": [
+   {
+    "claim": "A few thousand Punjabi men, most of them Sikh Jats from the Jalandhar and Hoshiarpur area, came to the West Coast between 1904 and 1917, often after army or police service abroad.",
+    "status": "documented"
+   },
+   {
+    "claim": "A mob drove South Asian mill workers out of Bellingham in 1907.",
+    "status": "documented"
+   },
+   {
+    "claim": "The Stockton gurdwara, the first in the US, opened in 1912.",
+    "status": "documented"
+   },
+   {
+    "claim": "Barred from bringing wives and, after the Thind case (1923), from citizenship, many married Mexican women; Karen Leonard counted roughly 400 such families, centred on the Imperial Valley.",
+    "status": "documented"
+   },
+   {
+    "claim": "Children of Punjabi-Mexican families usually carried the father's surname, most often Singh, with Spanish first names.",
+    "status": "inference"
+   }
+  ],
+  "census": "a"
+ },
+ {
+  "key": "dutch:netherlands",
+  "label": "Dutch Calvinists to Michigan and Iowa (Zeeland, Gelderland, Overijssel, Groningen, Friesland)",
+  "homeland": {
+   "place": "Goes",
+   "region": "Zeeland, Netherlands",
+   "country": "netherlands"
+  },
+  "destinations": [
+   {
+    "place": "netherlands",
+    "from": 1840,
+    "to": 1960,
+    "weight": 0.95
+   },
+   {
+    "place": "midwest-farms",
+    "from": 1847,
+    "to": 1960,
+    "weight": 0.03
+   },
+   {
+    "place": "chicago",
+    "from": 1850,
+    "to": 1950,
+    "weight": 0.01
+   },
+   {
+    "place": "new-york",
+    "from": 1880,
+    "to": 1930,
+    "weight": 0.003
+   }
+  ],
+  "surnames": [
+   "vries",
+   "jong",
+   "boer",
+   "haan",
+   "graaf",
+   "groot",
+   "dekker",
+   "bos",
+   "visser",
+   "smit",
+   "mulder",
+   "bakker",
+   "jansen",
+   "kuiper",
+   "kuipers",
+   "hoekstra",
+   "dykstra",
+   "zylstra",
+   "postma",
+   "bouma",
+   "wiersma",
+   "sikkema",
+   "terpstra",
+   "veenstra",
+   "huizenga",
+   "vermeulen",
+   "brink",
+   "vos",
+   "kok",
+   "prins",
+   "timmer",
+   "kamp",
+   "meyer"
+  ],
+  "surnameStrength": 0.6,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "farmhand",
+    "dike labourer",
+    "peat cutter",
+    "small farmer",
+    "carpenter",
+    "dairy hand"
+   ],
+   "destination": [
+    "farmer",
+    "land clearer",
+    "furniture factory hand",
+    "celery grower",
+    "truck farmer",
+    "brick maker",
+    "silk mill hand"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Farmhand in Goes, Zeeland, 1846",
+    "year": 1846,
+    "place": "Goes"
+   },
+   {
+    "prompt": "Land clearer in Holland, Michigan, 1848",
+    "year": 1848,
+    "place": "Holland, Michigan"
+   },
+   {
+    "prompt": "Furniture factory hand in Grand Rapids, 1885",
+    "year": 1885,
+    "place": "Grand Rapids, Michigan"
+   }
+  ],
+  "deeper": {
+   "key": "dutch:zeeland",
+   "prompt": "Dike labourer on Walcheren, 1700",
+   "year": 1700
+  },
+  "evidence": [
+   {
+    "claim": "Seceders from the Dutch Reformed Church, led by Albertus van Raalte and Hendrik Scholte, founded Holland, Michigan, and Pella, Iowa, in 1847.",
+    "status": "documented"
+   },
+   {
+    "claim": "The potato blight of 1845-47 and religious friction drove the first wave.",
+    "status": "documented"
+   },
+   {
+    "claim": "Michigan villages took names from home provinces and towns: Zeeland, Drenthe, Graafschap, Overisel.",
+    "status": "documented"
+   },
+   {
+    "claim": "Grand Rapids furniture factories employed many Dutch workers by the 1880s.",
+    "status": "documented"
+   },
+   {
+    "claim": "Names ending -stra and -ma (Dykstra, Postma) mark Friesland or Groningen; stripped forms like Vries and Jong come from De Vries and De Jong.",
+    "status": "documented"
+   }
+  ],
+  "census": "w"
+ },
+ {
+  "key": "czech:bohemia-moravia",
+  "label": "Czechs from Bohemia and Moravia (Texas, Nebraska, Chicago)",
+  "homeland": {
+   "place": "Frenstat pod Radhostem",
+   "region": "north-eastern Moravia, Austria-Hungary",
+   "country": "bohemia"
+  },
+  "destinations": [
+   {
+    "place": "bohemia",
+    "from": 1850,
+    "to": 1960,
+    "weight": 0.95
+   },
+   {
+    "place": "texas",
+    "from": 1852,
+    "to": 1960,
+    "weight": 0.04
+   },
+   {
+    "place": "chicago",
+    "from": 1860,
+    "to": 1960,
+    "weight": 0.04
+   },
+   {
+    "place": "midwest-farms",
+    "from": 1860,
+    "to": 1960,
+    "weight": 0.03
+   },
+   {
+    "place": "cleveland",
+    "from": 1870,
+    "to": 1950,
+    "weight": 0.03
+   },
+   {
+    "place": "st-louis",
+    "from": 1860,
+    "to": 1920,
+    "weight": 0.01
+   },
+   {
+    "place": "new-york",
+    "from": 1870,
+    "to": 1930,
+    "weight": 0.005
+   }
+  ],
+  "surnames": [
+   "novak",
+   "svoboda",
+   "novotny",
+   "dvorak",
+   "cerny",
+   "prochazka",
+   "kucera",
+   "vesely",
+   "horak",
+   "nemec",
+   "marek",
+   "pokorny",
+   "hajek",
+   "jelinek",
+   "kral",
+   "ruzicka",
+   "benes",
+   "fiala",
+   "sedlacek",
+   "dolezal",
+   "zeman",
+   "kolar",
+   "navratil",
+   "cermak",
+   "vanek",
+   "blaha",
+   "kriz",
+   "kovar",
+   "kubicek",
+   "hruska",
+   "stastny",
+   "vlcek",
+   "mikeska",
+   "janak"
+  ],
+  "surnameStrength": 0.75,
+  "placeOnly": false,
+  "trades": {
+   "homeland": [
+    "weaver",
+    "smallholder",
+    "farmhand",
+    "cottager",
+    "glassworker",
+    "brewer's hand"
+   ],
+   "destination": [
+    "tenant cotton farmer",
+    "wheat farmer",
+    "lumberyard worker",
+    "cigar maker",
+    "garment worker",
+    "brewery worker",
+    "tailor"
+   ]
+  },
+  "starts": [
+   {
+    "prompt": "Weaver in Frenstat pod Radhostem, Moravia, 1870",
+    "year": 1870,
+    "place": "Frenstat pod Radhostem"
+   },
+   {
+    "prompt": "Tenant cotton farmer in Fayetteville, Texas, 1875",
+    "year": 1875,
+    "place": "Fayetteville, Texas"
+   },
+   {
+    "prompt": "Cotton farmer in West, Texas, 1905",
+    "year": 1905,
+    "place": "West, Texas"
+   }
+  ],
+  "deeper": {
+   "key": "czech:bohemia",
+   "prompt": "Ploughman in a village near Pisek, 1650",
+   "year": 1650
+  },
+  "evidence": [
+   {
+    "claim": "Czech settlement in Texas began around Cat Spring and Fayette County in the early 1850s, and many Texas Czechs came from north-eastern Moravia.",
+    "status": "documented"
+   },
+   {
+    "claim": "Chicago's Pilsen neighbourhood is named for Plzen and was a Czech district by the 1870s.",
+    "status": "documented"
+   },
+   {
+    "claim": "Wilber, in Saline County, Nebraska, became a centre of Czech farm settlement.",
+    "status": "documented"
+   },
+   {
+    "claim": "Many Czech Americans were freethinkers rather than Catholics and built Sokol halls and fraternal lodges such as the SPJST in Texas.",
+    "status": "documented"
+   },
+   {
+    "claim": "Diacritics were dropped in US records and some names were respelled (Cerny as Czerny or Cherny).",
+    "status": "inference"
+   }
+  ],
+  "census": "w"
+ }
+]
