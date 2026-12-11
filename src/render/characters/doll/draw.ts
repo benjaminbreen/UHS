@@ -1144,7 +1144,8 @@ function posed(d: Dims, a: CharacterAppearance, pose: CharacterPose, frame: numb
     const side = i === 0 ? 1 : -1;
     const shoulder: J = [side * shX + tilt, sh + rise + shoulders, lean];
     const target: J = [hand[0], hand[1] + rise, hand[2] + lean * 0.6];
-    return ik(shoulder, target, d.upper, d.fore, [side * 0.25, -0.2, -1]);
+    // The elbow hangs: down first, then back and a little out, so a hand brought to the chest or the face leaves it by the ribs.
+    return ik(shoulder, target, d.upper, d.fore, [side * 0.5, -1.2, -0.8]);
   });
   return { legs, arms, rise, lean, nod, seated, blink, sway, moving, face, lift, tilt, smear, tool, near, look, crutch: onCrutch, cane };
 }
@@ -2267,6 +2268,7 @@ function drawUpright(
       feet: r.legs.map((leg, i) => layer((sheet) => drawFoot(sheet, t, leg, k, Number(i !== r.near), true))),
       palmIndex: exchangeHand(a, r.near, !!prop),
       palm: (pose === "pay" || pose === "give" || pose === "receive") && (frame === 1 || frame === 2) ? pose : undefined,
+      crossed: pose === "fold-arms" ? 1 : pose === "shiver" ? 2 : 0,
       folded: r.seated || pose === "kneel",
       grip: [0, 1].map((i) => !!(r.tool || work || (crutchAt && i === 1) || (prop && !bowDrawn && (i === r.near || prop.kind === "both")))),
     }, ownHead ? layer((sheet) => drawHead({ ...headArgs, s: sheet })) : undefined,

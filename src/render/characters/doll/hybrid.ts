@@ -42,6 +42,8 @@ export type HybridRig = {
   folded?: boolean;
   /** Which hands close on something held. */
   grip?: boolean[];
+  /** Arms across the chest, drawn whole rather than as two strokes: 1 folded, 2 hugged tight. */
+  crossed?: number;
   /** A child: the head is drawn smaller. */
   small?: boolean;
   /** Build: columns added to each side of the drawn garment, or taken away when negative. */
@@ -397,21 +399,29 @@ class Painter {
     const skin = far ? "zZZ" : outer > 0 ? "zS1" : "1Sz";
     const { root, mid, end } = a;
     const cuff = [mid[0] + (end[0] - mid[0]) * 0.72, mid[1] + (end[1] - mid[1]) * 0.72];
+    // A hand lifted to the shoulder or above: the arm leaves a rounded shoulder, and a slanting stretch of it is drawn a
+    // pixel wider, since three across a diagonal is two thick.
+    const lifted = !far && end[1] < root[1] + 2;
+    const limb = (p: P3, q: P3, ramp: string) => {
+      const dx = Math.abs(q[0] - p[0]), dy = Math.abs(q[1] - p[1]);
+      this.limb(layer, p, q, lifted && Math.min(dx, dy) > Math.max(dx, dy) * 0.45 ? ramp[0] + ramp[1] + ramp.slice(1) : ramp);
+    };
+    if (lifted) for (const dx of [-1, 0, 1]) for (const dy of [0, 1]) layer.set(round(root[0]) + dx, round(root[1]) + dy, this.pal[(sl === "bare" ? skin : cloth)[1]]);
     if (sl === "bare") {
-      this.limb(layer, root, mid, skin); this.limb(layer, mid, end, skin);
+      limb(root, mid, skin); limb(mid, end, skin);
     } else if (sl === "short") {
       const elbow = [root[0] + (mid[0] - root[0]) * 0.85, root[1] + (mid[1] - root[1]) * 0.85];
-      this.limb(layer, root, elbow, cloth);
-      this.limb(layer, mid, end, skin);
-      this.limb(layer, elbow, mid, far ? "Qpp" : "qQp");
+      limb(root, elbow, cloth);
+      limb(mid, end, skin);
+      limb(elbow, mid, far ? "Qpp" : "qQp");
     } else if (sl === "loose") {
-      this.limb(layer, root, mid, cloth);
-      this.limb(layer, mid, cuff, cloth);
+      limb(root, mid, cloth);
+      limb(mid, cuff, cloth);
       this.sleeveBag(layer, mid, cuff, far);
     } else {
-      this.limb(layer, root, mid, cloth);
-      this.limb(layer, mid, cuff, cloth);
-      this.limb(layer, cuff, end, jacket ? far ? "Ngg" : "XNg" : far ? "rrr" : "tTr");
+      limb(root, mid, cloth);
+      limb(mid, cuff, cloth);
+      limb(cuff, end, jacket ? far ? "Ngg" : "XNg" : far ? "rrr" : "tTr");
       // A sleeve gathers at the elbow.
       if (!far && Math.abs(end[0] - root[0]) < 2) layer.set(round(mid[0]) + outer * 2, round(mid[1]), this.pal[jacket ? "N" : "C"]);
     }
@@ -473,6 +483,45 @@ class Painter {
       set(m + 1, x0 - 1, "P"); set(m + 1, x1 + 1, "P");
     }
     return true;
+  }
+
+  /** Arms folded or hugged across the chest: the upper arms down the sides, the forearms one band over the other with a
+   * seam where they cross, and a hand showing at each end. Hugged, the band rises to the shoulders at either end. */
+  crossedArms(layer: Img, hug: boolean, backView: boolean) {
+    const { view: v, sx, arms } = this.rig;
+    const jacket = jacketSleeves(this.a.wearing), sl = jacket ? "fitted" : this.f.sleeves;
+    const [A, lit, dark] = sl === "bare" || sl === "short" ? ["S", "1", "z"] : jacket ? ["N", "X", "g"] : ["C", "c", "D"];
+    const upper = sl === "bare" ? ["S", "1", "z"] : jacket ? ["N", "X", "g"] : ["C", "c", "D"];
+    const y = round(this.rig.shoulderY) + (hug ? 2 : 3);
+    const put = (x: number, yy: number, ch: string) => layer.set(x, yy, this.pal[ch]);
+    const xs = arms.map((a) => round(a.root[0]));
+    for (const x of v === "side" ? [xs[this.rig.near]] : xs) {
+      const out = x >= this.rig.cTop ? 1 : -1;
+      for (let yy = round(this.rig.shoulderY) + 1; yy <= y + (backView ? 2 : 0); yy++)
+        [dark, upper[0], upper[1]].forEach((ch, k) => put(x + (k - 1) * out, yy, ch));
+    }
+    if (backView) return;
+    const [x0, x1] = v === "side"
+      ? [xs[this.rig.near] - (sx > 0 ? 1 : 4), xs[this.rig.near] + (sx > 0 ? 4 : 1)]
+      : [Math.min(...xs) - (hug ? 0 : 1), Math.max(...xs) + (hug ? 0 : 1)];
+    const mid = (x0 + x1) / 2;
+    for (let x = x0; x <= x1; x++) {
+      const lift = hug && Math.abs(x - mid) > 2.5 ? -1 : 0;
+      put(x, y + lift, x === x0 || x === x1 ? A : lit);
+      put(x, y + 1 + lift, A);
+      put(x, y + 2 + lift, x === x0 || x === x1 ? dark : A);
+    }
+    if (v === "side") {
+      const tip = sx > 0 ? x1 : x0;
+      put(tip, y + 1, "S"); put(tip, y + 2, "z");
+      return;
+    }
+    // One forearm over the other, and each hand on the opposite arm.
+    const m = round(mid);
+    put(m, y + 1, dark); put(m + 1, y + 2, dark);
+    const up = hug ? -1 : 0;
+    put(x0, y + 1 + up, "S"); put(x0 + 1, y + 1 + up, "S"); put(x0, y + 2 + up, "z");
+    put(x1, y + 2 + up, "S"); put(x1 - 1, y + 2 + up, "S"); put(x1, y + 1 + up, "1");
   }
 
   /** A fist round what it holds, an open hand raised, the edge of a hanging hand side on, or the hand at rest. */
@@ -571,9 +620,10 @@ class Painter {
     const farLeg = (n: number) => n === 0 && v !== "front" && v !== "back";
     legs.forEach((i, n) => (!folded || farLeg(n) || backView) && leg(i, farLeg(n)));
 
-    for (const i of arms) if (behind(i)) this.arm(im, rig.arms[i], true, backView, f.emptySleeve && i === 0, rig.grip?.[i]);
+    const crossed = rig.crossed && !rig.grip?.some(Boolean) && !f.emptySleeve ? rig.crossed : 0;
+    for (const i of arms) if (behind(i) && !crossed) this.arm(im, rig.arms[i], true, backView, f.emptySleeve && i === 0, rig.grip?.[i]);
     if (abehind) im.over(abehind);
-    const near = arms.filter((i) => !behind(i));
+    const near = crossed ? [] : arms.filter((i) => !behind(i));
     const raised = (i: number) => rig.arms[i].end[1] < rig.shoulderY - 3;
 
     if (f.skirt && !folded && G.SKIRT[v]) {
@@ -618,6 +668,7 @@ class Painter {
     if (f.dagger && (v === "side" || v === "q" || v === "bq")) this.stamp(im, G.DAGGER, round(rig.cHip - sx * 4) - 1, round(rig.hipY) - 3);
     if (mid) im.over(mid);
     if (!f.armsUnder) for (const i of near) if (!raised(i)) this.lined(im, (L) => this.arm(L, rig.arms[i], false, backView, f.emptySleeve && i === 0, rig.grip?.[i]));
+    if (crossed) this.lined(im, (L) => this.crossedArms(L, crossed === 2, backView));
     if (f.cowl && G.COWL[v]) {
       const [c, ca] = fit(G.COWL[v]!, v, rig.wide ?? 0);
       this.stamp(im, c, round(rig.cTop) - flip(c, ca), collar + 1, mir);

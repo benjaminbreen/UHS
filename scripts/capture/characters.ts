@@ -1398,6 +1398,43 @@ const presets: Record<string, (page: Page) => Promise<void>> = {
     await writeDataUrl(sheets[1], out("social-pairs"));
   },
 
+  /** Arms where they are hardest to draw: across the body, up to the head and held out, in a loose
+   * sleeve, a fitted one and bare, from in front, three-quarter and side on. */
+  async arms(page) {
+    await characterLab(page);
+    await page.evaluate("window.__name = (fn) => fn");
+    const sheet = await page.evaluate(async () => {
+      const { drawCharacterG } = await import("/src/render/characters/doll/draw.ts" as string);
+      const { places } = await import("/src/content/geography/places.ts" as string);
+      const { settingFor } = await import("/src/content/geography/resolve.ts" as string);
+      const { generateCharacter } = await import("/src/content/characters/generate.ts" as string);
+      const person = (placeId: string, year: number, trade: string) =>
+        generateCharacter(settingFor(places.find((p: any) => p.id === placeId), year), "arms-review", trade, 34, trade, undefined, undefined, "male").appearance;
+      const people = [person("london", 1350, "farmer"), person("london", 1820, "shopkeeper"), person("timbuktu", 1450, "farmer")];
+      const poses: [string, number][] = [
+        ["idle", 0], ["fold-arms", 1], ["shiver", 1], ["listen", 1], ["touch-face", 2], ["wipe-brow", 2], ["cower", 2],
+        ["adjust-hat", 2], ["fan", 1], ["raise-hand", 2], ["wave", 1], ["point", 2], ["pray", 1], ["shrug", 2],
+      ];
+      const views: [number, number][] = [[4, 2], [3, 2], [2, 1]];
+      const frame = document.createElement("canvas");
+      frame.width = frame.height = 80;
+      const fc = frame.getContext("2d")!;
+      const c = document.createElement("canvas");
+      c.width = people.length * views.length * 96; c.height = poses.length * 150;
+      const ctx = c.getContext("2d")!;
+      ctx.imageSmoothingEnabled = false; ctx.fillStyle = "#9aa59a"; ctx.fillRect(0, 0, c.width, c.height);
+      poses.forEach(([pose, f], row) => {
+        people.forEach((a, i) => views.forEach(([facing, dir], k) => {
+          drawCharacterG(fc, a, dir, pose, f, undefined, facing, "neutral");
+          ctx.drawImage(frame, 16, 8, 48, 72, (i * views.length + k) * 96, row * 150, 96, 144);
+        }));
+        ctx.fillStyle = "#26352c"; ctx.font = "12px monospace"; ctx.fillText(pose, 4, row * 150 + 148);
+      });
+      return c.toDataURL();
+    });
+    await writeDataUrl(sheet, out("arms"));
+  },
+
   /** Clergy, officials, carriers and musicians: the street's known faces. */
   street: (page) => castSheet(page, "street", [
     ["London", "london", 1350, ["religious-specialist", "tax-collector", "scribe", "musician"]],
