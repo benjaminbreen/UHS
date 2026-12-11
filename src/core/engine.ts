@@ -10480,6 +10480,8 @@ export class Engine {
     const p = this.state.player;
     if (p.perch) return undefined;
     const chore = (o: WorldObject) => /^(collect|roost|milk|fodder)$/.test(useOf(propDefs[o.prop ?? ""]?.family)?.use ?? "");
+    const front = this.facingCell();
+    const faced = (o: WorldObject) => { const at = nearestCell(o, p.pos); return at.x === front.x && at.y === front.y; };
     const object = this.state.objects
       .filter((o) => {
         if ((target && o.id !== target) || o.pos.space !== p.pos.space || o.carriedBy || o.broken || o.depleted) return false;
@@ -10487,8 +10489,8 @@ export class Engine {
         return (anywhere || Math.max(Math.abs(at.x - p.pos.x), Math.abs(at.y - p.pos.y)) <= 1) &&
           (!!useOf(propDefs[o.prop ?? ""]?.family) || this.attendable(o)) && !this.workAt(o, true).length;
       })
-      // The stall or the nest box before the stool that stands beside it.
-      .sort((a, b) => +!chore(a) - +!chore(b) || distance(p.pos, nearestCell(a, p.pos)) - distance(p.pos, nearestCell(b, p.pos)))[0];
+      // The stall or the nest box before the stool that stands beside it; of two as near, the one faced.
+      .sort((a, b) => +!chore(a) - +!chore(b) || distance(p.pos, nearestCell(a, p.pos)) - distance(p.pos, nearestCell(b, p.pos)) || +!faced(a) - +!faced(b))[0];
     const act = object && propDefs[object.prop!].act;
     const actVerb = object && act ? roomPropVerb(object, propDefs[object.prop!], this.interiorOf(p.pos.space), this.world.pack.year) : undefined;
     // A prop's own interactive station (`computer` modal) takes precedence over generic family uses like warming at a hearth.
