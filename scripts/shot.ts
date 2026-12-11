@@ -12,6 +12,7 @@
  *
  * Starts an offline private Vite server by default (UHS_OFFLINE=1, UHS_STILL=1).
  * Set UHS_URL or PORT to use a running server, or UHS_SHOT_TIMEOUT_MS for the deadline.
+ * UHS_GROUND=soft or UHS_GROUND=classic picks the ground look.
  * UHS_VIEWPORT="390x844@3" UHS_BROWSER=webkit plays at phone size in the engine behind iOS Safari.
  */
 import { launchBrowser, startGameServer } from "./capture/lib";
@@ -102,6 +103,7 @@ async function openWorld(
     const url = new URL(site);
     url.searchParams.set("start", prompt);
     if (seed) url.searchParams.set("seed", seed);
+    if (process.env.UHS_GROUND) url.searchParams.set("ground", process.env.UHS_GROUND);
     await page.goto(url.href, { waitUntil: "domcontentloaded" });
     await page.locator("#opening-prompt").fill(prompt);
     phase("submitting the starting prompt");

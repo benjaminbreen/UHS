@@ -224,6 +224,16 @@ function finishPixel(
   cross: number,
   lip: number,
 ): [number[], number] {
+  const soft = !!groundStyle()?.soft;
+  if (finish === "beaten" && soft) {
+    // Packed earth that harmonizes with unpaved paths: warm sunlit centre, gently shaded rim.
+    const wash = noise(wx, wy, 26, 531);
+    const crownT = Math.max(0, Math.min(1, 0.55 + (1 - Math.min(1, cross)) * 0.35 + (wash - 0.5) * 0.25));
+    const base = mix(soil[1], soil[2], crownT);
+    const crack = Math.abs(noise(wx, wy, 13, 533) - 0.5) < 0.015;
+    const rimDrop = cross > 0.84 ? -6 : 0;
+    return [base, crack ? -8 : rimDrop + (hash(wx, wy, 535) < 0.03 ? -5 : 0)];
+  }
   if (finish === "beaten") {
     // Rammed and darker than open dirt; traffic polishes the crown and water
     // runs off to darker edges. Hairline cracks where it has dried out.
@@ -242,6 +252,10 @@ function finishPixel(
   }
   // Made ground: a lip where it meets anything else, lit on top, shadowed below.
   const edge = lip === 0 ? -16 : lip === 1 ? 9 : 0;
+  if (finish === "swept" && soft) {
+    const wash = (noise(wx, wy, 28, 537) - 0.5) * 6;
+    return [mix(soil[2], soil[3], 0.65), edge || Math.round(wash) + (broomMark(wx, wy) ? 6 : 0)];
+  }
   if (finish === "swept")
     return [mix(soil[3], [255, 246, 226], 0.18), edge || (broomMark(wx, wy) ? 10 : 0)];
   if (finish === "gravel") {
@@ -814,7 +828,7 @@ const mineralHabitat = (h: Habitat) =>
 /** The choices a tile makes once for its whole square. Cells that differ
  * here would meet on the tile edge, so they meet along a drawn line instead. */
 const groundLook = (h: Habitat) =>
-  `${pickKit(groundStyle()?.kits, h.ecology, h.colorway, h.vegetation)?.id ?? paletteKey(h.ecology, h.colorway)}|${mineralHabitat(h)}|${h.site?.primary ?? ""}|${h.dry ?? ""}`;
+  `${groundStyle()?.soft ? "soft:" : ""}${pickKit(groundStyle()?.kits, h.ecology, h.colorway, h.vegetation)?.id ?? paletteKey(h.ecology, h.colorway)}|${mineralHabitat(h)}|${h.site?.primary ?? ""}|${h.dry ?? ""}`;
 
 function rasterGroundTile(
   sample: TopographySample,
@@ -826,6 +840,7 @@ function rasterGroundTile(
   cell: TopographyCell,
   as?: Habitat,
 ): GroundTileData {
+  const soft = !!groundStyle()?.soft;
   // Yard grass is the same turf as outside the fence; only beds are tilled.
   if (cell.field && !(cell.field.yard && cell.field.crop === "pasture")) {
     let underPixels: Uint8ClampedArray | undefined;
@@ -1724,8 +1739,10 @@ function rasterGroundTile(
       ? l.strength * (l.kind === "trail" ? 0.82 : 0.95)
       : 0);
   };
-  const hasWear = Array.from({ length: 9 }, (_, i) =>
-    wearOf(x + (i % 3) - 1, y + Math.floor(i / 3) - 1),
+  // The soft look's wear wobbles two cells out, so it checks 5x5 to keep tile edges whole.
+  const reach = soft ? 2 : 1, span = reach * 2 + 1;
+  const hasWear = Array.from({ length: span * span }, (_, i) =>
+    wearOf(x + (i % span) - reach, y + Math.floor(i / span) - reach),
   ).some((w) => w > 0);
   // Cubic B-spline weights over four cell centres. Bilinear blending left
   // diamond-shaped cores and straight lobes on the cell grid.
@@ -1838,17 +1855,21 @@ function rasterGroundTile(
         // along the road so it never reads as a second outline.
         const softEdge = wear >= trod || !!field?.soft || sandyBeach;
         const vergeTop = grassy && !sandyBeach ? (kit ? (0.48 + shoulder) / 2 : 0.48) : 0.48;
-        if (field && grassy && !sandyBeach && inside && worn > 0.22 && worn <= vergeTop) {
-          const w = (worn - 0.22) / Math.max(0.1, vergeTop - 0.22),
-            patch = 0.45 + noise(wx, wy, 17, 479) * 0.9,
-            chance = !kit ? 0.7 : softEdge ? 0.58 : 0.28;
-          if (hash(wx, wy, 481) < w * w * chance * patch) {
-            const i = (py * 16 + px) * 4,
-              k0 = 0.22 + w * 0.34;
+        const vergeFrom = soft ? 0.24 : 0.22;
+        if (field && grassy && !sandyBeach && inside && worn > vergeFrom && worn <= vergeTop) {
+          const w = (worn - vergeFrom) / Math.max(0.1, vergeTop - vergeFrom);
+          let k0 = 0;
+          // The soft look blends evenly; the classic one scatters single pixels of dust.
+          if (soft) k0 = w > 0.45 ? (w - 0.45) * (softEdge ? 0.36 : 0.28) : 0;
+          else {
+            const patch = 0.45 + noise(wx, wy, 17, 479) * 0.9,
+              chance = !kit ? 0.7 : softEdge ? 0.58 : 0.28;
+            if (hash(wx, wy, 481) < w * w * chance * patch) k0 = 0.22 + w * 0.34;
+          }
+          if (k0) {
+            const i = (py * 16 + px) * 4;
             for (let k = 0; k < 3; k++)
-              pixels[i + k] = Math.round(
-                pixels[i + k] * (1 - k0) + soil[1][k] * k0,
-              );
+              pixels[i + k] = Math.round(pixels[i + k] * (1 - k0) + soil[1][k] * k0);
           }
         }
         if (field && sandyBeach && inside && worn > 0.26 && worn <= 0.48) {
@@ -1876,21 +1897,29 @@ function rasterGroundTile(
             worn < 0.515 &&
             noise(wx, wy, 6, 441) > 0.5;
           const wide = field.radius > 0.62;
-          const band = contact
-            ? 0
-            : worn < shoulder
-              ? 1
-              : worn > 0.87 && wide
-                ? 3
-                : 2;
-          let tone = soil[wide ? band : Math.max(1, band)];
+          const wideT = Math.max(0, Math.min(1, (field.radius - 0.45) / 0.55));
+          let tone: number[];
+          if (!soft) {
+            const band = contact ? 0 : worn < shoulder ? 1 : worn > 0.87 && wide ? 3 : 2;
+            tone = soil[wide ? band : Math.max(1, band)];
+          } else if (contact) {
+            tone = soil[0];
+          } else {
+            // Smooth warm-earth gradient with no radius cliff where footpaths meet yards or roads.
+            const crown = Math.max(0, 1 - Math.min(1, field.cross));
+            const sunWash = (noise(wx, wy, 40, 461) - 0.5) * 0.26 + (noise(wx, wy, 15, 465) - 0.5) * 0.14;
+            const depth = Math.max(0, Math.min(1, (worn - 0.5) / 0.44 + crown * (0.14 + wideT * 0.12) + sunWash));
+            tone = depth < 0.24
+              ? mix(soil[0], soil[1], depth / 0.24)
+              : depth < 0.6
+                ? mix(soil[1], soil[2], (depth - 0.24) / 0.36)
+                : mix(soil[2], soil[3], ((depth - 0.6) / 0.4) * (0.78 + wideT * 0.18));
+          }
           if (beachSand) {
             const blend = worn < 0.58 ? 0.68 : 0.52;
             tone = tone.map((v, k) => Math.round(v * (1 - blend) + beachSand[k] * blend));
           }
-          // Wide trodden ground in a meadow gets pebbles and speckle like any
-          // bare earth; a footpath keeps its finer grit.
-          const pebbled = grassy && wide;
+          const pebbled = grassy && wide && !(soft && softEdge);
           const ink = groundMotif(
             pebbled ? "pebble" : "earth",
             wx,
@@ -1899,19 +1928,31 @@ function rasterGroundTile(
             motifTuning,
           );
           // A slow wash keeps the treadway from reading as one flat fill.
-          let shade =
-            Math.round((noise(wx, wy, 44, 461) - 0.5) * 11 / 6) * 6 +
-            (ink
-              ? pebbled
-                ? [0, -34, -18, 8][ink]
-                : [0, -9, 4, 13][ink]
-              : pebbled
-                ? earthSpeckle(wx, wy)
-                  ? -6
-                  : 0
-                : grassy
-                  ? [0, -3, 4][materialGrain(wx, wy)]
-                  : 0);
+          let shade = soft
+            ? Math.round((noise(wx, wy, 44, 461) - 0.5) * 6) +
+              (ink
+                ? pebbled
+                  ? [0, -8, -4, 6][ink]
+                  : [0, -5, 3, 8][ink]
+                : pebbled
+                  ? earthSpeckle(wx, wy)
+                    ? -4
+                    : 0
+                  : grassy
+                    ? [0, -2, 3][materialGrain(wx, wy)]
+                    : 0)
+            : Math.round((noise(wx, wy, 44, 461) - 0.5) * 11 / 6) * 6 +
+              (ink
+                ? pebbled
+                  ? [0, -34, -18, 8][ink]
+                  : [0, -9, 4, 13][ink]
+                : pebbled
+                  ? earthSpeckle(wx, wy)
+                    ? -6
+                    : 0
+                  : grassy
+                    ? [0, -3, 4][materialGrain(wx, wy)]
+                    : 0);
           // Bare ground is close in value to its own soil ramp; packing it
           // one step darker is what lets the tread read without grain.
           if (!grassy) shade -= sandyBeach ? 3 : 9;
@@ -1961,7 +2002,7 @@ function rasterGroundTile(
           }
           // Grit collects off the treadway, not on it; at a rural crossroads
           // junction, embedded wheel-worn stones pack into the turning apron.
-          if (worked && (field.cross > 0.46 || field.junction)) {
+          if (!soft && worked && (field.cross > 0.46 || field.junction)) {
             const bx = Math.floor(wx / 6),
               by = Math.floor(wy / 5);
             const thresh = field.junction ? 0.66 : 0.82;
@@ -1971,6 +2012,39 @@ function rasterGroundTile(
               if (wx >= sx && wx <= sx + 1 && wy >= sy && wy <= sy + 1) {
                 tone = field.junction && wx === sx && wy === sy ? mix(soil[4], [196, 190, 174], 0.35) : soil[4];
                 shade = wy === sy ? 12 : -15;
+              }
+            }
+          }
+          // Sparse warm pale pebble clusters tucked near path bends and junctions (off smooth house aprons).
+          if (soft && worked && !softEdge && (field.cross > 0.48 || field.junction)) {
+            const cluster = noise(wx, wy, 36, 446) > 0.66 || !!field.junction;
+            const bx = Math.floor(wx / 9),
+              by = Math.floor(wy / 8);
+            const thresh = field.junction ? 0.72 : cluster ? 0.76 : 0.95;
+            if (hash(bx, by, 447) > thresh) {
+              const sx = bx * 9 + 2 + Math.floor(hash(bx, by, 449) * 4),
+                sy = by * 8 + 2 + Math.floor(hash(bx, by, 451) * 3);
+              const pale = cluster && hash(bx, by, 452) > 0.25;
+              const pw = pale ? 2 : 1;
+              if (wx >= sx && wx <= sx + pw && wy >= sy && wy <= sy + 2) {
+                if (pale) {
+                  const row = wy - sy;
+                  const topCorner = row === 0 && wx === sx + pw;
+                  if (row === 2) {
+                    if (wx >= sx && wx <= sx + pw) {
+                      tone = mix(soil[0], soil[1], 0.45);
+                      shade = -6;
+                    }
+                  } else if (!topCorner) {
+                    const stoneLit = mix(soil[4], [244, 238, 222], 0.72);
+                    const stoneShade = mix(soil[1], soil[4], 0.55);
+                    tone = row === 0 ? stoneLit : stoneShade;
+                    shade = row === 0 ? (wx === sx ? 10 : 3) : -4;
+                  }
+                } else if (wy <= sy + 1) {
+                  tone = soil[4];
+                  shade = wy === sy ? 8 : -8;
+                }
               }
             }
           }
@@ -2065,7 +2139,10 @@ function rasterGroundTile(
         for (const [px, py] of [[q, -1], [q, 16], [-1, q], [16, q]])
           if (sample(x + Math.floor(px / 16), y + Math.floor(py / 16))?.feature === "paving") cut[at(px, py)] = 1;
     const bare = (q: number) => earth[q] || tread[q] || cut[q];
-    const dark = kit ? kitPalette(kit)[2] : palette[5];
+    const kp = kit ? kitPalette(kit) : undefined;
+    const dark = kp ? kp[2] : palette[5];
+    const turfMid = kp ? kp[0] : palette[0];
+    const turfLit = kp ? kp[6] : palette[1];
     const dirs = [
       [0, -1],
       [1, 0],
@@ -2083,11 +2160,26 @@ function rasterGroundTile(
           if (band > 2) continue;
           const rim = dirs.some(([dx, dy]) => bare(at(px + dx, py + dy)));
           if (rim) {
-            const hardRim = dirs.some(([dx, dy]) => {
+            const rigid = dirs.some(([dx, dy]) => {
               const q = at(px + dx, py + dy);
-              return bare(q) && !softTread[q];
+              return cut[q] || earth[q];
             });
-            if (hardRim || hash(wx, wy, 487) < 0.38) put(px, py, dark);
+            if (!soft) {
+              const hardRim = dirs.some(([dx, dy]) => {
+                const q = at(px + dx, py + dy);
+                return bare(q) && !softTread[q];
+              });
+              if (hardRim || hash(wx, wy, 487) < 0.38) put(px, py, dark);
+            } else if (rigid) {
+              put(px, py, dark);
+            } else {
+              // Unpaved paths meet grass in broken shaded root clusters, not a wire outline.
+              const cluster = noise(wx, wy, 5, 487);
+              const southOrEast = bare(at(px, py - 1)) || bare(at(px - 1, py));
+              if (cluster > (southOrEast ? 0.56 : 0.46)) {
+                put(px, py, mix(dark, turfMid, southOrEast ? 0.42 : 0.25));
+              }
+            }
           }
           continue;
         }
@@ -2110,27 +2202,22 @@ function rasterGroundTile(
           );
           return mod(along + phase, 3) === 0 ? back[0] : undefined;
         };
-        // Worn ground meets buildings and seams too, where teeth would float.
         const d = earth[at(px, py)] ? tooth(px, py) : undefined;
-        // A kit's path sits a little below the turf: grass leans over its
-        // south and east edges in lit blades.
         if (d && kit && (d[1] === -1 || d[0] === -1)) {
-          put(px, py, kitPalette(kit)[6]);
+          put(px, py, turfLit);
           continue;
         }
         if (d) {
           put(px, py, dark);
           continue;
         }
-        // ...and its north and west banks fall into shadow, a band of darker
-        // soil 3-5 px deep in blocky steps rather than a ruled line.
         const turfAt = (dx: number, dy: number) => {
           const qx = px + dx,
             qy = py + dy;
           if (qx < -1 || qy < -1 || qx > 16 || qy > 16) return !treadWide[wideAt(qx, qy)];
           return !bare(at(qx, qy)) && apron[at(qx, qy)] <= 2;
         };
-        if (kit && tread[at(px, py)]) {
+        if (!soft && kit && tread[at(px, py)]) {
           if (softTread[at(px, py)]) {
             // Activity wear and prop footprints feather softly instead of carving a sunken trench.
             if (turfAt(0, -1)) {
@@ -2153,9 +2240,62 @@ function rasterGroundTile(
             for (let k = 0; k < 3; k++) pixels[i + k] = Math.round(pixels[i + k] * 0.35 + soilPalette[2][k] * 0.65);
           }
         }
-        if (tread[at(px, py)] && [1, 2].some((k) => !bare(at(px, py - k)) && apron[at(px, py - k)] <= 2)) {
+        if (soft && kit && tread[at(px, py)]) {
+          // Irregular scalloped grass blades leaning 1-2 px over the dirt margin,
+          // with sunlit tips on south/east edges and shaded root overhangs on north/west.
+          const clump = noise(wx, wy, 6, 1481) * 0.62 + hash(Math.floor(wx / 2), Math.floor(wy / 2), 1483) * 0.38;
+          const turfS = turfAt(0, 1),
+            turfE = turfAt(1, 0),
+            turfN = turfAt(0, -1),
+            turfW = turfAt(-1, 0);
+          const turfS2 = !turfS && turfAt(0, 2),
+            turfE2 = !turfE && turfAt(2, 0),
+            turfN2 = !turfN && turfAt(0, -2),
+            turfW2 = !turfW && turfAt(-2, 0);
+          if ((turfS || turfE) && clump > 0.48) {
+            put(px, py, clump > 0.68 ? turfLit : mix(turfMid, turfLit, 0.45));
+            continue;
+          }
+          if ((turfS2 || turfE2) && clump > 0.72) {
+            put(px, py, turfLit);
+            continue;
+          }
+          if ((turfN || turfW) && clump > 0.52) {
+            put(px, py, clump > 0.72 ? turfMid : mix(dark, turfMid, 0.35));
+            continue;
+          }
+          if ((turfN2 || turfW2) && clump > 0.76) {
+            put(px, py, dark);
+            continue;
+          }
+          if (softTread[at(px, py)]) {
+            if (turfN || turfW || turfN2) {
+              const i = (py * 16 + px) * 4;
+              const f = turfN || turfW ? 0.89 : 0.94;
+              for (let k = 0; k < 3; k++) pixels[i + k] = Math.round(pixels[i + k] * f);
+            }
+            continue;
+          }
+          // Subtle shaded soil lip under north/west grass overhangs rather than a carved ditch.
+          const deep = 1 + (hash(Math.floor(wx / 4), Math.floor(wy / 12), 1471) > 0.38 ? 1 : 0);
+          const side = hash(Math.floor(wx / 10), Math.floor(wy / 4), 1473) > 0.42 ? 1 : 0;
+          if ((turfN || (deep > 1 && turfAt(0, -2))) || (turfW && side > 0)) {
+            const i = (py * 16 + px) * 4;
+            const immediate = turfN || turfW;
+            const w = immediate ? 0.4 : 0.22;
+            const dim = immediate ? 0.89 : 0.95;
+            for (let k = 0; k < 3; k++)
+              pixels[i + k] = Math.round((pixels[i + k] * (1 - w) + soilPalette[0][k] * w) * dim);
+            continue;
+          }
+          if (turfS || turfE) {
+            const i = (py * 16 + px) * 4;
+            for (let k = 0; k < 3; k++) pixels[i + k] = Math.round(pixels[i + k] * 0.68 + soilPalette[1][k] * 0.32);
+          }
+        }
+        if (!(soft && kit) && tread[at(px, py)] && [1, 2].some((k) => !bare(at(px, py - k)) && apron[at(px, py - k)] <= 2)) {
           const i = (py * 16 + px) * 4;
-          const factor = softTread[at(px, py)] ? 0.92 : 0.86;
+          const factor = softTread[at(px, py)] ? 0.92 : soft ? 0.88 : 0.86;
           for (let k = 0; k < 3; k++) pixels[i + k] = Math.round(pixels[i + k] * factor);
         }
         // A second pixel of depth now and then, straight behind a tooth.

@@ -63,6 +63,15 @@ surface, lat/lon and ecoregion; Cmd- or Ctrl-click a cell in play to call it.
   silhouettes; `field-raster.ts` draws farmed ground; `material-edges.ts` owns
   the path field. Path strokes are simplified in `src/world/v3/path-art.ts`
   for drawing only; routes stay authoritative.
+- **Two ground looks.** Settings → Display → "New ground art" switches between
+  the ground the game shipped with and a softer one: calmer turf with drawn
+  grass clumps and flower bunches, blended path edges, warmer earth, and
+  dooryards worn into the turf where the classic look lays squares of kept
+  earth. Turf and paths change at once (`GroundStyle.soft`, `softGroundKits`).
+  Yards, wells and hearths change in the next world built, because the planner
+  reads `setting.softGround`. Every difference is behind one of those two
+  flags, so choosing a look means deleting the other branch at each.
+  `UHS_GROUND=soft npm run shot …` or `?ground=soft` picks it for one visit.
 - **Farmland.** Level fields follow the parcel grid. On benches and riverbanks
   each plot takes its row direction from the local slope or shoreline. Crop
   rows and hand-worked soil follow that direction. At open margins, furrows

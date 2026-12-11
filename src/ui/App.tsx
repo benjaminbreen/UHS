@@ -963,6 +963,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     scene?.applyLiveGraphics(patch);
     if (
       patch.occlusion !== undefined ||
+      patch.softGround !== undefined ||
       patch.tiltShift !== undefined ||
       patch.roundPixels !== undefined ||
       patch.paletteGrade !== undefined ||
@@ -973,6 +974,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
         const payload: Record<string, unknown> = {
           paletteV: PALETTE_DEFAULT_VERSION,
           occlusion: next.occlusion,
+          softGround: next.softGround,
           tiltShift: next.tiltShift,
           roundPixels: next.roundPixels,
           paletteGrade: next.paletteGrade,
@@ -3832,6 +3834,17 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                       </button>
                     </div>
                   </div>
+                  <label className="settings-row">
+                    <span>
+                      New ground art
+                      <small> Turf and paths change at once; yards change in the next world</small>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={liveGraphics.softGround}
+                      onChange={(e) => updateLiveGraphics({ softGround: e.target.checked })}
+                    />
+                  </label>
                   <label className="settings-row">
                     <span>Compact UI (decluttered layout)</span>
                     <input

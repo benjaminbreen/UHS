@@ -155,6 +155,9 @@ export const settingSchema = z
     /** The metropolis this map's town is a suburb of: it has shops of its
      * own but no downtown. */
     suburbOf: z.string().optional(),
+    /** Built for the soft ground look chosen in Settings: worn dooryards in
+     * place of squares of kept earth. A comparison switch, not a revision. */
+    softGround: z.literal(true).optional(),
     roadRevision: z.literal(1).optional(),
     // Premodern streets are earth unless the place and date paved them.
     streetRevision: z.literal(1).optional(),

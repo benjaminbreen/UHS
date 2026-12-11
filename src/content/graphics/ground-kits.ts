@@ -467,3 +467,64 @@ export const groundKits: GroundKit[] = [
   sahel,
   tropicalVillage,
 ];
+
+/** What the soft look changes in a kit: brighter commons with more flowers,
+ * warmer soil ramps, and the temperate meadow and grazed sward retoned. */
+type Soft = { [K in "commons" | "turf" | "tufts" | "flowers" | "soil"]?: Partial<GroundKit[K]> } & { drifts?: GroundKit["drifts"] };
+const softTropical: Soft = { commons: { grainLight: "#78924d", flowers: 0.2 } };
+const softWet: Soft = {
+  commons: { grainLight: "#6d9054", flowers: 0.18 },
+  soil: { edge: "#544533", shoulder: "#6c5942", tread: "#806c52", centre: "#948064", grit: "#8a8574" },
+};
+const SOFT: Record<string, Soft> = {
+  "tropical-village": softTropical,
+  rainforest: softTropical,
+  "wet-meadow": softWet,
+  "tropical-wet": softWet,
+  "seasonal-wet": softWet,
+  "temperate-meadow": {
+    commons: { base: "#6f923e", grainLight: "#7fa248", flowers: 0.26 },
+    turf: { base: "#638638", grainDark: "#577830", grainLight: "#769a43" },
+    drifts: [
+      { tone: "#7d9f45", shade: "#53742e", coverage: 0.34, scale: 36, blade: 3, shadeDepth: 2 },
+      { tone: "#8dad4f", shade: "#628336", coverage: 0.14, scale: 22, blade: 3, shadeDepth: 1 },
+    ],
+    tufts: { heart: "#365422", dark: "#496f2a", mid: "#759e3c", light: "#98be4e", tip: "#b7d164", shadow: "#3a5923", shadowAlpha: 0.32 },
+    flowers: { petals: ["#faf7ee", "#faf7ee", "#f3d448"], center: "#e3ab28", stem: "#496f2a", density: 0.1 },
+    soil: { edge: "#8d6b4a", shoulder: "#a8835c", tread: "#c09b71", centre: "#d3b288", grit: "#c2b398" },
+  },
+  "grazed-sward": {
+    commons: { base: "#729144", grainLight: "#81a04f", flowers: 0.28 },
+    turf: { base: "#65863d", grainDark: "#5a7936", grainLight: "#749546" },
+    drifts: [
+      { tone: "#7b9b49", shade: "#557435", coverage: 0.28, scale: 42, blade: 2, shadeDepth: 1 },
+      { tone: "#8ba854", shade: "#65843d", coverage: 0.1, scale: 24, blade: 2, shadeDepth: 1 },
+    ],
+    soil: { edge: "#866a4c", shoulder: "#a0815e", tread: "#b79770", centre: "#ccb088", grit: "#b3a58e" },
+  },
+  prairie: {
+    commons: { grainLight: "#8fa05a", flowers: 0.18 },
+    soil: { shoulder: "#a68b61", tread: "#bd9f73", centre: "#d2b78a", grit: "#b3a488" },
+  },
+  savanna: {
+    commons: { grainLight: "#a49e5a", flowers: 0.1 },
+    soil: { shoulder: "#aa673f", tread: "#c07c50", centre: "#d49568", grit: "#a68066" },
+  },
+  mediterranean: { commons: { grainLight: "#929f64", flowers: 0.16 } },
+  boreal: {
+    commons: { grainLight: "#728c56", flowers: 0.18 },
+    soil: { edge: "#62513e", shoulder: "#7c684f", tread: "#937d62", centre: "#a89275", grit: "#999080" },
+  },
+};
+export const softGroundKits: GroundKit[] = groundKits.map((kit) => {
+  const s = SOFT[kit.id] ?? {};
+  return {
+    ...kit,
+    commons: { ...kit.commons, ...s.commons },
+    turf: { ...kit.turf, ...s.turf },
+    drifts: s.drifts ?? kit.drifts,
+    tufts: { ...kit.tufts, ...s.tufts },
+    flowers: { ...kit.flowers, ...s.flowers },
+    soil: { ...kit.soil, ...s.soil },
+  };
+});

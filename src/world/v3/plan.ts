@@ -224,6 +224,9 @@ export function planSettlement(
   railbed: (x: number, y: number) => boolean = () => false,
   terminal?: import("./harbor").TerminalDistrict,
 ): SettlementPlan {
+  // The soft ground look wears dooryards into the turf instead of laying squares of kept earth.
+  const soft = !!pack.setting?.softGround;
+  const softCroft = (yards: { id: string }) => soft && yards.id === "croft";
   const c = site.center,
     profile = site.profile,
     r = profile.radius;
@@ -4849,7 +4852,7 @@ export function planSettlement(
           const isPavedWalk = (m?: WalkSurface): m is StreetMaterial =>
             !!m && ["asphalt", "concrete", "baldosa", "calcada", "ashlar", "terracotta", "basalt", "cobble", "slab", "brick", "sett", "plank", "macadam"].includes(m);
           const walkMat = yards.walk?.length
-            ? yards.walk[Math.floor(rand("yard-walk", i) * yards.walk.length)]
+            ? softCroft(yards) ? "beaten" : yards.walk[Math.floor(rand("yard-walk", i) * yards.walk.length)]
             : undefined;
           const layWalkCell = (x: number, y: number, mat: WalkSurface, rank: number) => {
             const k = cellKey(x, y);
@@ -4870,7 +4873,8 @@ export function planSettlement(
               (plan.earth ??= new Map()).set(k, mat as EarthFinish);
             }
           };
-          if (yards.ground)
+          const organicEarth = soft && !urban && (yards.ground === "beaten" || yards.ground === "swept") && style !== "wrap";
+          if (yards.ground && !organicEarth)
             eachCell(toft, (x, y) => {
               // Kept ground is what the household's feet and broom reach.
               const dx = Math.max(base.x - x, 0, x - base.x - base.w + 1),
@@ -4886,17 +4890,19 @@ export function planSettlement(
           const apronDepth = !apron ? (yards.apron ?? 0) : 0;
           if (apronDepth && walkMat !== "stepping") {
             const apronMat: WalkSurface = walkMat ?? yards.ground ?? "beaten";
-            const ax0 = yards.border ? Math.max(rect.x, frontDoorX - 1) : rect.x;
-            const ax1 = yards.border ? Math.min(rect.x + rect.w - 1, frontDoorX + 1) : rect.x + rect.w - 1;
-            for (let dy = 0; dy < apronDepth; dy++)
-              for (let x = ax0; x <= ax1; x++) {
-                const y = rect.y + rect.h + dy;
-                if (inPlot(x, y) || fenced(x, y)) continue;
-                layWalkCell(x, y, apronMat, 4);
-              }
+            if (!organicEarth || isPavedWalk(apronMat)) {
+              const ax0 = yards.border ? Math.max(rect.x, frontDoorX - 1) : rect.x;
+              const ax1 = yards.border ? Math.min(rect.x + rect.w - 1, frontDoorX + 1) : rect.x + rect.w - 1;
+              for (let dy = 0; dy < apronDepth; dy++)
+                for (let x = ax0; x <= ax1; x++) {
+                  const y = rect.y + rect.h + dy;
+                  if (inPlot(x, y) || fenced(x, y)) continue;
+                  layWalkCell(x, y, apronMat, 4);
+                }
+            }
           }
           // Follow the actual door path to the street; rank 5 beats the door spur (4) without overwriting a main street (7+).
-          if (walkMat && southDoor) {
+          if (walkMat && southDoor && (!organicEarth || isPavedWalk(walkMat) || walkMat === "stepping")) {
             for (const p of walkPts)
               if (!inHouse(p.x, p.y) && !fenced(p.x, p.y))
                 layWalkCell(p.x, p.y, walkMat, 5);
@@ -5114,11 +5120,12 @@ export function planSettlement(
           const front: Point[] = [];
           const frontDoorX = southDoor ? door.x : rect.x + (rect.w >> 1);
           const walkMat = yards.walk?.length
-            ? yards.walk[Math.floor(rand("yard-walk", i) * yards.walk.length)]
+            ? softCroft(yards) ? "beaten" : yards.walk[Math.floor(rand("yard-walk", i) * yards.walk.length)]
             : undefined;
           const pavedWalk =
             !!walkMat &&
             ["asphalt", "concrete", "baldosa", "calcada", "ashlar", "terracotta", "basalt", "cobble", "slab", "brick", "sett", "plank", "macadam"].includes(walkMat);
+          const organicEarth = soft && !urban && (yards.ground === "beaten" || yards.ground === "swept");
           eachCell({ x: base.x - 2, y: base.y - 1, w: base.w + 4, h: base.h + 3 }, (x, y) => {
             const k = cellKey(x, y),
               atFront = !apron && y >= rect.y + rect.h && y < rect.y + rect.h + (yards.apron ?? 0) && x >= rect.x && x < rect.x + rect.w && (!yards.border || Math.abs(x - frontDoorX) <= 1),
@@ -5137,15 +5144,17 @@ export function planSettlement(
                 plan.streetSurfaces!.set(k, walkMat as StreetMaterial);
               }
             } else if (yards.ground || atFront) {
-              if (!setSurface(k, "dirt", 3) && plan.surface.get(k) !== "dirt") return;
-              plan.pavement!.set(k, "yard");
-              const earth = yards.ground ?? (walkMat && !pavedWalk && walkMat !== "stepping" ? (walkMat as EarthFinish) : undefined);
-              if (earth) (plan.earth ??= new Map()).set(k, earth);
+              if (!organicEarth) {
+                if (!setSurface(k, "dirt", 3) && plan.surface.get(k) !== "dirt") return;
+                plan.pavement!.set(k, "yard");
+                const earth = yards.ground ?? (walkMat && !pavedWalk && walkMat !== "stepping" ? (walkMat as EarthFinish) : undefined);
+                if (earth) (plan.earth ??= new Map()).set(k, earth);
+              }
             } else return;
             if (y >= rect.y + rect.h && !atWork(x, y) && Math.abs(x - door.x) > 1)
               front.push({ x, y });
           });
-          if (walkMat && southDoor) {
+          if (walkMat && southDoor && (!organicEarth || pavedWalk || walkMat === "stepping")) {
             for (const p of walkPts) {
               const k = cellKey(p.x, p.y);
               if (
@@ -8348,11 +8357,13 @@ export function planSettlement(
       const isPrivy = def?.where === "privy" || /privy/i.test(o.prop ?? "");
       if (isWell) {
         const mode = stoneTradition && !o.sprite.includes("shadoof") ? "stone" : "earth";
-        for (let dy = -1; dy <= 1; dy++)
-          for (let dx = -1; dx <= 1; dx++) {
-            if (mode === "earth" && Math.abs(dx) + Math.abs(dy) > 1 && dy !== 1) continue;
-            paintPad(x + dx, y + dy, dx === 0 && dy === 0, mode);
-          }
+        // Under the soft look an earthen well or hearth sits in worn ground, not on a pad.
+        if (mode === "stone" || !soft)
+          for (let dy = -1; dy <= 1; dy++)
+            for (let dx = -1; dx <= 1; dx++) {
+              if (mode === "earth" && Math.abs(dx) + Math.abs(dy) > 1 && dy !== 1) continue;
+              paintPad(x + dx, y + dy, dx === 0 && dy === 0, mode);
+            }
       } else if (isOven) {
         const mode = stoneTradition ? "stone" : "earth";
         for (let dy = 0; dy <= 1; dy++)
@@ -8360,10 +8371,11 @@ export function planSettlement(
             paintPad(x + dx, y + dy, dx === 0 && dy === 0, mode);
       } else if (isFire) {
         const mode = urban && stoneTradition ? "stone" : "earth";
-        for (let dy = -1; dy <= 1; dy++)
-          for (let dx = -1; dx <= 1; dx++)
-            if (Math.abs(dx) + Math.abs(dy) <= 1)
-              paintPad(x + dx, y + dy, dx === 0 && dy === 0, mode);
+        if (mode === "stone" || !soft)
+          for (let dy = -1; dy <= 1; dy++)
+            for (let dx = -1; dx <= 1; dx++)
+              if (Math.abs(dx) + Math.abs(dy) <= 1)
+                paintPad(x + dx, y + dy, dx === 0 && dy === 0, mode);
       } else if (isPrivy) {
         paintPad(x, y + 1, false, stoneTradition ? "step" : "earth");
       }

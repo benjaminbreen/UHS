@@ -18,6 +18,7 @@ import {
   type MapExit,
 } from "../world/travel/network";
 import { settingForTravelStop } from "../world/travel/environment";
+import { storedDisplaySettings } from "../render/live-graphics";
 
 /** A phone killed for memory takes its worker with it without firing onerror,
  * which used to leave the splash waiting for a message that never came. Long
@@ -49,6 +50,9 @@ export async function prepareSettingSession(
   deferEntrances = false,
 ) {
   signal?.throwIfAborted();
+  // The Settings switch decides the ground look for every world built from here.
+  const { softGround: _, ...plain } = setting;
+  setting = storedDisplaySettings().softGround ? { ...plain, softGround: true } : plain;
   const resolved = populateCharacter(
     integratedSetting(settingSchema.parse(setting)),
     seed,

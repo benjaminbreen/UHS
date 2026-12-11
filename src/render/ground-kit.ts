@@ -1,5 +1,6 @@
 import type Phaser from "phaser";
 import { cellHash as hash, valueNoise as noise } from "../core/noise";
+import { groundStyle } from "./ground-style";
 
 /** A ground-cover kit for turf, its plants and paths. Altitude, banks and ramps
  * stay with the contour renderer; a kit only colours their lips. */
@@ -89,10 +90,18 @@ type Resolved = {
   commons: Rgb;
   commonsLight: Rgb;
   commonsPatch: Rgb;
+  commonsShade: Rgb;
+  commonsSun: Rgb;
+  wildShade: Rgb;
+  wildSun: Rgb;
+  whisperLight: Rgb;
+  whisperDark: Rgb;
   grainDark: Rgb;
   grainLight: Rgb;
   drifts: (Drift & { k: number; toneRgb: Rgb; shadeRgb: Rgb; threshold: number })[];
   stamps: Map<string, Map<number, Pixel>>;
+  miniStamps: Map<string, Map<number, Pixel>>;
+  bouquets: Map<string, Map<number, Pixel>>;
   florets: Map<string, Map<number, Pixel>>;
   petals: Rgb[];
 };
@@ -134,12 +143,23 @@ function resolve(authored: GroundKit, season: string): Resolved {
     flowers: { ...authored.flowers, density: authored.flowers.density * shift.flowers },
   };
   const turf = (hex: Hex) => cure(hex, shift.cure * 0.55);
+  const base = turf(kit.turf.base);
+  const commonsBase = turf(kit.commons.base);
+  const commonsLight = turf(kit.commons.grainLight);
+  const drift0Tone = kit.drifts[0] ? cure(kit.drifts[0].tone, shift.cure * 0.7) : commonsLight;
+  const drift0Shade = kit.drifts[0] ? turf(kit.drifts[0].shade) : turf(kit.turf.grainDark);
   r = {
     kit,
-    base: turf(kit.turf.base),
-    commons: turf(kit.commons.base),
-    commonsLight: turf(kit.commons.grainLight),
-    commonsPatch: mix(turf(kit.commons.base), turf(kit.turf.base), 0.5),
+    base,
+    commons: commonsBase,
+    commonsLight,
+    commonsPatch: mix(commonsBase, base, 0.5),
+    commonsShade: mix(commonsBase, drift0Shade, 0.34),
+    commonsSun: mix(commonsBase, drift0Tone, 0.54),
+    wildShade: mix(base, drift0Shade, 0.42),
+    wildSun: mix(base, drift0Tone, 0.52),
+    whisperLight: mix(commonsLight, rgb(kit.tufts.light), 0.28),
+    whisperDark: mix(commonsBase, rgb(kit.tufts.dark), 0.36),
     grainDark: turf(kit.turf.grainDark),
     grainLight: turf(kit.turf.grainLight),
     drifts: kit.drifts.map((d, k) => ({
@@ -150,6 +170,8 @@ function resolve(authored: GroundKit, season: string): Resolved {
       threshold: 0.5 + (0.5 - d.coverage) * 0.62,
     })),
     stamps: new Map(),
+    miniStamps: new Map(),
+    bouquets: new Map(),
     florets: new Map(),
     petals: kit.flowers.petals.map(rgb),
   };
@@ -215,6 +237,210 @@ function turfPixel(kit: GroundKit, r: Resolved, wx: number, wy: number, trod: Tr
   if (n < kit.turf.grain / 2) return mix(c, r.grainDark, 0.7);
   if (n > 1 - kit.turf.grain / 2) return mix(c, r.grainLight, 0.7);
   return c;
+}
+
+// Subtle hand-authored 2-3 px blade accents clustered gently in organic meadow sweeps.
+const WHISPERS = [
+  ["l.m", ".d."],
+  ["m..l", ".dd."],
+  [".l.", "d.m"],
+  ["t..", ".lm"],
+];
+
+/** Calm velvety Stardew-style pixel turf: broad gentle sunlit rolls stepped in
+ * four close greens with fine pixel-blade feathering (no camo islands, no Bayer
+ * mesh, no airbrushed gradients) plus organic hand-pixeled blade accents. */
+function softTurfPixel(kit: GroundKit, r: Resolved, wx: number, wy: number, trod: Trod): Rgb {
+  const tRaw = trod(wx, wy);
+  const cleared = Math.max(0, Math.min(1, (tRaw - (kit.commons.clearAt - 0.14)) / 0.28));
+  // Very broad sunlit swells (~125 px) broken only by fine 1x3 vertical blade offsets at transitions.
+  const bladeJitter = (hash(wx, Math.floor(wy / 3), 1413) - 0.5) * 0.09;
+  const sun = field(wx, wy, 128, 1411) * 0.76 + field(wx, wy, 58, 1407) * 0.24 + bladeJitter;
+  const shadeCol = mix(r.wildShade, r.commonsShade, cleared);
+  const midCol = mix(r.base, r.commons, cleared);
+  const litCol = mix(midCol, mix(r.wildSun, r.commonsSun, cleared), 0.52);
+  const sunCol = mix(r.wildSun, r.commonsSun, cleared);
+  let c = sun < 0.42 ? shadeCol : sun < 0.55 ? midCol : sun < 0.66 ? litCol : sunCol;
+  // Gentle organic sweeps of hand-pixeled blade accents; slightly fuller in wild turf than grazed clearings.
+  const gx = Math.floor(wx / 10),
+    gy = Math.floor(wy / 9);
+  const wRoll = hash(gx, gy, 1423);
+  if (wRoll < (cleared > 0.5 ? 0.42 : 0.58)) {
+    const ox = gx * 10 + 2 + Math.floor(hash(gx, gy, 1427) * 5);
+    const oy = gy * 9 + 2 + Math.floor(hash(gx, gy, 1429) * 4);
+    const lx = wx - ox,
+      ly = wy - oy;
+    if (ly >= 0 && ly < 2 && lx >= 0 && lx < 4) {
+      const sweep = field(ox, oy, 46, 1431);
+      const limit = cleared > 0.5 ? (sweep > 0.48 ? 0.38 : 0.12) : (sweep > 0.42 ? 0.56 : 0.26);
+      if (wRoll < limit) {
+        const glyph = WHISPERS[Math.floor(hash(gx, gy, 1425) * WHISPERS.length)];
+        if (lx < glyph[ly].length) {
+          const ch = glyph[ly][lx];
+          const k = cleared > 0.5 ? 1 : 1.25;
+          if (ch === "t") return mix(c, r.whisperLight, Math.min(0.68, 0.46 * k));
+          if (ch === "l") return mix(c, r.whisperLight, Math.min(0.58, 0.38 * k));
+          if (ch === "m") return mix(c, r.commonsLight, Math.min(0.52, 0.34 * k));
+          if (ch === "d") return mix(c, r.whisperDark, Math.min(0.54, 0.36 * k));
+        }
+      }
+    }
+  }
+  return c;
+}
+
+// Hand-authored Stardew-style pixel grass clumps (rooted at bottom centre).
+// s = soft ground shade, k = deep lush base, d = shaded leaf, m = fresh blade mid, l = sunlit blade, t = bright tip.
+const TUFT_GLYPHS: string[][] = [
+  [
+    "..t..t.",
+    "l.m.ml.",
+    ".mmmdm.",
+    ".dkdkd.",
+    "..ssss.",
+  ],
+  [
+    ".t...t.",
+    "lm.t.ml",
+    ".mmmmm.",
+    "ddkdkdd",
+    "..ssss.",
+  ],
+  [
+    "..t.t...",
+    "t.m.ml.t",
+    "lmmmmm.l",
+    ".dkdkdd.",
+    "..sssss.",
+  ],
+  [
+    "...t...t..",
+    ".t.lm.tl..",
+    "lm.mmmmm.t",
+    ".mddmddml.",
+    ".dkdkdkdd.",
+    "..ssssss..",
+  ],
+  [
+    "..t...t...t.",
+    ".lm.t.ml.lm.",
+    "t.mmmmmmmml.",
+    ".mddmddmddm.",
+    "..dkdkdkdk..",
+    "...ssssss...",
+  ],
+  [
+    "...t....t...",
+    ".t.lm.t.ml.t",
+    "lm.mmmmmm.ml",
+    ".mmdmdmdmdm.",
+    "..dkdkdkdk..",
+    "...ssssss...",
+  ],
+];
+
+// Hand-authored compact wildflower bouquets (p = crisp lit petal, u = shaded petal, c = warm centre, l = leaf, d = dark leaf, s = soft shadow).
+const BOUQUET_GLYPHS: string[][] = [
+  [
+    "....p......",
+    "...pcp..p..",
+    "....u..pcp.",
+    ".p..d...u..",
+    "pcp.ld.d...",
+    ".u.dld..p..",
+    "..dsdsdpcp.",
+    "...s..s.u..",
+  ],
+  [
+    "..p....p...",
+    ".pcp..pcp..",
+    "..u..l.u...",
+    "...d.d..p..",
+    ".p.dld.pcp.",
+    "pcp.dd..u..",
+    ".u..ss.ds..",
+  ],
+  [
+    "....p....",
+    "...pcp...",
+    ".p..u..p.",
+    "pcp.d.pcp",
+    ".u.dld.u.",
+    "..dsdsd..",
+  ],
+  [
+    "...p...p...",
+    "..pcp.pcp..",
+    "...u.l.u.p.",
+    ".p.dld..pcp",
+    "pcp.dd...u.",
+    ".u.dsdsd...",
+  ],
+];
+
+function stampFromGlyph(
+  glyph: string[],
+  palette: Record<string, Pixel>,
+  flip = false,
+): Map<number, Pixel> {
+  const out = new Map<number, Pixel>();
+  const h = glyph.length,
+    w = glyph[0].length;
+  const cx = w >> 1,
+    cy = h - 2;
+  for (let gy = 0; gy < h; gy++) {
+    const row = glyph[gy];
+    for (let gx = 0; gx < w; gx++) {
+      const ch = row[flip ? w - 1 - gx : gx];
+      const p = palette[ch];
+      if (p) out.set((gx - cx) * 64 + (gy - cy), p);
+    }
+  }
+  return out;
+}
+
+/** Authored Stardew-style pixel grass clump in the kit's seasonal foliage tones. */
+function miniTuftStamp(kit: GroundKit, variant: number, flip: boolean) {
+  const t = kit.tufts;
+  const deep = mix(rgb(t.heart), rgb(t.dark), 0.55),
+    dark = rgb(t.dark),
+    mid = rgb(t.mid),
+    light = rgb(t.light),
+    tip = rgb(t.tip),
+    shadow = rgb(t.shadow);
+  const glyph = TUFT_GLYPHS[variant % TUFT_GLYPHS.length];
+  return stampFromGlyph(
+    glyph,
+    {
+      s: { c: shadow, a: t.shadowAlpha * 0.72 },
+      k: { c: deep, a: 1 },
+      d: { c: dark, a: 1 },
+      m: { c: mid, a: 1 },
+      l: { c: light, a: 1 },
+      t: { c: tip, a: 1 },
+    },
+    flip,
+  );
+}
+
+/** Authored miniature wildflower bouquet with crisp petals over a dark-green leaf cushion. */
+function bouquetStamp(kit: GroundKit, petal: Rgb, variant: number, flip: boolean) {
+  const stem = mix(rgb(kit.flowers.stem), rgb(kit.tufts.heart), 0.25);
+  const leaf = mix(rgb(kit.flowers.stem), rgb(kit.tufts.light), 0.35);
+  const under = mix(petal, stem, 0.24);
+  const glyph = BOUQUET_GLYPHS[variant % BOUQUET_GLYPHS.length];
+  return stampFromGlyph(
+    glyph,
+    {
+      p: { c: petal, a: 1 },
+      u: { c: under, a: 1 },
+      c: { c: rgb(kit.flowers.center), a: 1 },
+      l: { c: leaf, a: 1 },
+      d: { c: stem, a: 1 },
+      s: { c: rgb(kit.tufts.shadow), a: kit.tufts.shadowAlpha * 0.65 },
+    },
+    flip,
+  );
 }
 
 /** One clump: blades fanned from a dense dark heart, dark at the root to lit
@@ -291,17 +517,21 @@ export function kitTuftFrame(scene: Phaser.Scene, kit: GroundKit, season: string
 }
 
 function floretStamp(kit: GroundKit, petal: Rgb, small: boolean) {
+  const soft = !!groundStyle()?.soft;
   const out = new Map<number, Pixel>();
   const set = (dx: number, dy: number, c: Rgb, a = 1) => out.set(dx * 64 + dy, { c, a });
   const stem = rgb(kit.flowers.stem),
-    leaf = mix(stem, rgb(kit.tufts.light), 0.45),
-    under = mix(petal, stem, 0.4);
-  const top = small ? -2 : -4;
+    leaf = mix(stem, rgb(kit.tufts.light), soft ? 0.42 : 0.45),
+    under = mix(petal, stem, soft ? 0.34 : 0.4);
+  const top = small ? -2 : soft ? -3 : -4;
   for (const dx of [-1, 0, 1]) set(dx, 1, rgb(kit.tufts.shadow), kit.tufts.shadowAlpha * 0.7);
   for (let dy = 0; dy > top; dy--) set(0, dy, stem);
   set(-1, 0, stem);
   set(1, 0, leaf);
-  if (!small) set(1, -1, leaf);
+  if (!small) {
+    if (soft) set(-1, -1, stem);
+    set(1, -1, leaf);
+  }
   // A cross of petals, the lower one in shade, round a lit centre.
   set(-1, top, petal);
   set(1, top, petal);
@@ -309,6 +539,66 @@ function floretStamp(kit: GroundKit, petal: Rgb, small: boolean) {
   set(0, top + 1, under);
   set(0, top, rgb(kit.flowers.center));
   return out;
+}
+
+const CLEARING_TUFT_STEP = 18;
+const CLEARING_FLOWER_STEP = 50;
+
+/** Hand-authored grass clumps and tight wildflower bouquets on village greens,
+ * giving cleared meadows Stardew-style charm without visual clutter. */
+function clearingPlantPixel(r: Resolved, wx: number, wy: number, wild: (x: number, y: number) => number, trod: Trod) {
+  const kit = r.kit;
+  let best: Pixel | undefined,
+    bestY = -Infinity;
+  const consider = (stamp: Map<number, Pixel>, rx: number, ry: number) => {
+    if (ry < bestY) return;
+    const p = stamp.get((wx - rx) * 64 + (wy - ry));
+    if (!p || (best && best.a >= 1 && p.a < 1)) return;
+    best = p;
+    bestY = ry;
+  };
+  for (let gy = Math.floor((wy - 3) / CLEARING_TUFT_STEP); gy <= Math.floor((wy + 7) / CLEARING_TUFT_STEP); gy++)
+    for (let gx = Math.floor((wx - 7) / CLEARING_TUFT_STEP); gx <= Math.floor((wx + 7) / CLEARING_TUFT_STEP); gx++) {
+      const roll = hash(gx, gy, 1453);
+      if (roll > 0.46) continue;
+      const rx = Math.floor(gx * CLEARING_TUFT_STEP + 3 + hash(gx, gy, 1455) * (CLEARING_TUFT_STEP - 6)),
+        ry = Math.floor(gy * CLEARING_TUFT_STEP + 3 + hash(gx, gy, 1457) * (CLEARING_TUFT_STEP - 6));
+      if (Math.abs(wx - rx) > 7 || wy > ry + 2 || wy < ry - 7) continue;
+      const tVal = trod(rx, ry);
+      if (tVal <= 0.14) continue;
+      const pocket = field(rx, ry, 56, 1451);
+      // Lush clumps hug path/yard edges and gather in organic pockets, keeping broad stretches of meadow calm.
+      const nearEdge = wild(rx - 14, ry) === 0 || wild(rx + 14, ry) === 0 || wild(rx, ry - 14) === 0 || wild(rx, ry + 14) === 0;
+      const chance = (pocket > 0.5 ? 0.3 : 0.08) + (nearEdge ? 0.18 : 0);
+      if (roll > chance) continue;
+      if (wild(rx, ry) <= 0.04) continue;
+      const lush = nearEdge || pocket > 0.62;
+      const variant = lush
+        ? 3 + Math.floor(hash(gx, gy, 1461) * 3)
+        : Math.floor(hash(gx, gy, 1459) * 3);
+      const flip = hash(gx, gy, 1463) < 0.5;
+      const key = `m:${variant}:${flip}`;
+      let stamp = r.miniStamps.get(key);
+      if (!stamp) r.miniStamps.set(key, (stamp = miniTuftStamp(kit, variant, flip)));
+      consider(stamp, rx, ry);
+    }
+  if (r.petals.length && kit.commons.flowers > 0)
+    for (let gy = Math.floor((wy - 8) / CLEARING_FLOWER_STEP); gy <= Math.floor((wy + 8) / CLEARING_FLOWER_STEP); gy++)
+      for (let gx = Math.floor((wx - 7) / CLEARING_FLOWER_STEP); gx <= Math.floor((wx + 7) / CLEARING_FLOWER_STEP); gx++) {
+        if (hash(gx, gy, 1471) > kit.commons.flowers * 0.9) continue;
+        const rx = Math.floor(gx * CLEARING_FLOWER_STEP + 10 + hash(gx, gy, 1473) * (CLEARING_FLOWER_STEP - 20)),
+          ry = Math.floor(gy * CLEARING_FLOWER_STEP + 10 + hash(gx, gy, 1475) * (CLEARING_FLOWER_STEP - 20));
+        if (Math.abs(wx - rx) > 6 || wy > ry + 2 || wy < ry - 7) continue;
+        if (trod(rx, ry) <= 0.18 || wild(rx, ry) <= 0.07) continue;
+        const pi = Math.floor(hash(gx, gy, 1477) * r.petals.length);
+        const variant = Math.floor(hash(gx, gy, 1479) * BOUQUET_GLYPHS.length);
+        const flip = hash(gx, gy, 1481) < 0.5;
+        const key = `b:${pi}:${variant}:${flip}`;
+        let stamp = r.bouquets.get(key);
+        if (!stamp) r.bouquets.set(key, (stamp = bouquetStamp(kit, r.petals[pi], variant, flip)));
+        consider(stamp, rx, ry);
+      }
+  return best;
 }
 
 const FLOWER_STEP = 22;
@@ -412,8 +702,14 @@ export function kitGroundPixel(
   paintPlants = true,
 ): Rgb {
   const r = resolve(kit, season);
-  const ground = turfPixel(r.kit, r, wx, wy, trod);
-  if (!paintPlants) return ground;
+  const soft = !!groundStyle()?.soft;
+  const ground = (soft ? softTurfPixel : turfPixel)(r.kit, r, wx, wy, trod);
+  if (!paintPlants) {
+    if (!soft) return ground;
+    // Clearing greens suppress tall wild sprites, so keep low grazed tufts and daisy pockets in the ground raster.
+    const clearing = trod(wx, wy) > 0.15 ? clearingPlantPixel(r, wx, wy, wild, trod) : undefined;
+    return clearing ? (clearing.a >= 1 ? clearing.c : mix(ground, clearing.c, clearing.a)) : ground;
+  }
   const plant = plantPixel(r, wx, wy, wild, trod);
   return plant ? (plant.a >= 1 ? plant.c : mix(ground, plant.c, plant.a)) : ground;
 }

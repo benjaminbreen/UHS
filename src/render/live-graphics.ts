@@ -26,6 +26,8 @@ export type LiveGraphicsSettings = {
   frameCap: FrameCap;
   roundPixels: boolean;
   occlusion: boolean;
+  /** The soft ground look, to compare against the one the game shipped with. */
+  softGround: boolean;
   textureSampling: TextureSampling;
   canvasSampling: CanvasSampling;
   zoomDuration: number;
@@ -190,6 +192,7 @@ export const defaultLiveGraphicsSettings: LiveGraphicsSettings = {
   frameCap: 60,
   roundPixels: true,
   occlusion: false,
+  softGround: false,
   textureSampling: "nearest",
   canvasSampling: "pixelated",
   zoomDuration: 130,
@@ -266,6 +269,7 @@ export const STORED_DISPLAY_NUMBERS = [
 export function storedDisplaySettings() {
   const settings = {
     occlusion: defaultLiveGraphicsSettings.occlusion,
+    softGround: defaultLiveGraphicsSettings.softGround,
     tiltShift: defaultLiveGraphicsSettings.tiltShift,
     roundPixels: defaultLiveGraphicsSettings.roundPixels,
     paletteGrade: defaultLiveGraphicsSettings.paletteGrade,
@@ -287,7 +291,7 @@ export function storedDisplaySettings() {
   };
   try {
     const stored = JSON.parse(localStorage.getItem(DISPLAY_SETTINGS_KEY) ?? "null");
-    for (const key of ["occlusion", "tiltShift", "roundPixels"] as const)
+    for (const key of ["occlusion", "tiltShift", "roundPixels", "softGround"] as const)
       if (typeof stored?.[key] === "boolean") settings[key] = stored[key];
     // Existing browsers saved paletteGrade: false when Original was default; upgrade once to Stardew Warm.
     if (typeof stored?.paletteGrade === "boolean" && (stored.paletteV ?? 0) >= PALETTE_DEFAULT_VERSION)
@@ -296,6 +300,9 @@ export function storedDisplaySettings() {
       if (typeof stored?.[key] === "number" && Number.isFinite(stored[key])) settings[key] = stored[key];
     if (stored?.rimLightMode === "auto" || stored?.rimLightMode === "always" || stored?.rimLightMode === "off")
       settings.rimLightMode = stored.rimLightMode;
+    // `?ground=soft` or `?ground=classic` decides it for one visit, for screenshots.
+    const ground = new URLSearchParams(location.search).get("ground");
+    if (ground) settings.softGround = ground === "soft";
   } catch {}
   return settings;
 }

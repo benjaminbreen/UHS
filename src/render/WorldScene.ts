@@ -132,7 +132,7 @@ import type { Actor, Stats } from "../core/types";
 import { statsOf } from "../core/stats";
 import { waterStyle } from "./water-style";
 import { TerrainStream, restyleTerrain } from "./terrain-stream";
-import { defaultGroundStyle } from "./ground-style";
+import { defaultGroundStyle, softGroundStyle } from "./ground-style";
 import {
   surfaceElevation,
   pickTerrain,
@@ -4973,9 +4973,10 @@ export class WorldScene extends Phaser.Scene {
       "pathWobble",
       "pathEdgeBreakup",
       "pathFringe",
+      "softGround",
     ] as const;
     if (terrainKeys.some((key) => key in patch)) {
-      const style = defaultGroundStyle();
+      const style = this.liveGraphics.softGround ? softGroundStyle() : defaultGroundStyle();
       style.composition = {
         motifDensity: this.liveGraphics.groundDetailDensity,
         motifSpacing: this.liveGraphics.groundDetailSpacing,

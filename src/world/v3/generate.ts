@@ -2010,6 +2010,7 @@ export function createSettlementWorld(
   const desireTracks = new WeakMap<SettlementPlan, ReturnType<typeof pathArt>>();
   /** Presentation-only wear follows entrances and outdoor activity, not every wall. */
   function desireLines(p: SettlementPlan) {
+    const soft = !!pack.setting?.softGround;
     const wear = new Map<string, number>();
     desirePaths.set(p, wear);
     const tracks: Road[] = [];
@@ -2063,7 +2064,34 @@ export function createSettlementWorld(
     }
     // An unpaved common is trodden ground where its roads meet, not a square of earth.
     if (!p.streetSurfaces?.size) anchor(p.site.center, 3.6, 1);
-    for (const place of p.places) anchor(place.entrance, 3.2, 1);
+    for (const place of p.places) {
+      anchor(place.entrance, 3.2, 1);
+      // Organic elliptical dooryard wear hugging unpaved rural walls instead of a rectangular carpet.
+      const ek = cellKey(place.entrance.x, place.entrance.y);
+      if (soft && p.surface.get(ek) !== "paving" && p.pavement?.get(ek) !== "yard") {
+        const cx = place.x + (place.w - 1) / 2,
+          cy = place.y + place.h + 0.15;
+        const rx = Math.max(2.9, place.w * 0.68 + 0.9),
+          ry = 2.2;
+        for (let dy = -Math.ceil(ry) - 1; dy <= Math.ceil(ry) + 1; dy++)
+          for (let dx = -Math.ceil(rx) - 1; dx <= Math.ceil(rx) + 1; dx++) {
+            const tx = Math.round(cx + dx),
+              ty = Math.round(cy + dy),
+              k = cellKey(tx, ty);
+            if (planted(k) || p.surface.get(k) === "paving" || land.sample(tx, ty).water < 0) continue;
+            // Allow subtle wear directly under the south wall edge so dirt hugs the plinth smoothly.
+            const insideWall = tx >= place.x && tx < place.x + place.w && ty >= place.y && ty < place.y + place.h;
+            if (p.solid.has(k) && !(insideWall && ty >= place.y + place.h - 2)) continue;
+            const lobe = 0.8 + noise(seed, tx + land.origin.x, ty + land.origin.y, 4, "dooryard") * 0.42;
+            const d = Math.hypot((tx - cx) / (rx * lobe), (ty - cy) / (ry * lobe));
+            if (d >= 1) continue;
+            let value = Math.min(1, 1.08 * (1 - d * 0.62));
+            if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([ox, oy]) => planted(cellKey(tx + ox, ty + oy))))
+              value *= 0.4;
+            if (value > (wear.get(k) ?? 0)) wear.set(k, value);
+          }
+      }
+    }
     for (const work of p.work.values()) {
       anchor(work.work, 3.2, 0.85);
       anchor(work.water, 2.8, 0.95);
@@ -2114,24 +2142,30 @@ export function createSettlementWorld(
       const narrow = /cypress|poplar|palm|young|sapling/.test(o.sprite ?? "");
       if (!narrow) stamp({ x: Math.floor(o.pos.x), y: Math.floor(o.pos.y) }, /bamboo/.test(o.sprite ?? "") ? 1.4 : 1.8, 0.55);
     }
-    // Outdoor work stations (mats, drying racks, net frames, counters) wear
-    // a soft patch of trodden earth underneath and immediately around them.
+    // Outdoor work stations (mats, drying racks, net frames, counters) wear a
+    // soft patch of trodden earth underneath and around them; under the soft
+    // ground look hearths and earthen wells do too.
     for (const o of p.objects) {
       if (o.pos.space !== "outside" || o.kind === "tree") continue;
       const sprite = o.sprite ?? "";
       const wide = /^worksite-(fish|net|seine|dye-racks|pottery-rack|tanner-rack|loom-frame|smith-bench|carpenter-bench|mason-bench|press-yard|paper-yard|ropewalk|foundry-yard|soap-yard|silk-yard|charcoal-yard)|^harbor-(fish|quay-mat)|drying-rack/.test(sprite);
-      if (!wide && /boat|skiff|canoe|ship|rock|stone|shrine|bench|lamp|post|sign/.test(sprite)) continue;
-      const work = wide || ["dryingRack", "fishCounter", "fishCuringShed", "loom", "kiln", "forge", "vat", "trough", "well"].includes(o.prop ?? "");
+      const isFire = soft && o.kind === "fire";
+      const isWell = soft && o.kind === "well";
+      if (!wide && !isFire && !isWell && /boat|skiff|canoe|ship|rock|stone|shrine|bench|lamp|post|sign/.test(sprite)) continue;
+      const work = wide || isFire || isWell || ["dryingRack", "fishCounter", "fishCuringShed", "loom", "kiln", "forge", "vat", "trough", "well"].includes(o.prop ?? "");
       if (!work) continue;
       const cx = Math.floor(o.pos.x), cy = Math.floor(o.pos.y);
-      const rx = wide ? 3.2 : 1.9, ry = wide ? 2 : 1.6;
+      if ((isFire || isWell) && p.surface.get(cellKey(cx, cy)) === "paving") continue;
+      const rx = wide ? 3.2 : isFire ? 3.1 : isWell ? 2.15 : 1.9,
+        ry = wide ? 2 : isFire ? 2.45 : isWell ? 1.75 : 1.6;
       for (let dy = -Math.ceil(ry); dy <= Math.ceil(ry); dy++)
         for (let dx = -Math.ceil(rx); dx <= Math.ceil(rx); dx++) {
           const to = { x: cx + dx, y: cy + dy }, k = cellKey(to.x, to.y);
-          if (planted(k) || land.sample(to.x, to.y).water < 0) continue;
-          const d = Math.hypot(dx / rx, dy / ry);
+          if (planted(k) || (soft && p.surface.get(k) === "paving") || land.sample(to.x, to.y).water < 0) continue;
+          const wobble = isFire || isWell ? 0.84 + noise(seed, to.x + land.origin.x, to.y + land.origin.y, 3, "dooryard") * 0.34 : 1;
+          const d = Math.hypot(dx / (rx * wobble), dy / (ry * wobble));
           if (d >= 1) continue;
-          const value = Math.min(1, 0.98 * (1 - d * 0.65));
+          const value = Math.min(1, 0.98 * (1 - d * (isFire ? 0.48 : 0.65)));
           if (value > (wear.get(k) ?? 0)) wear.set(k, value);
         }
     }
