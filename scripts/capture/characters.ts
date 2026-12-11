@@ -1800,7 +1800,7 @@ const presets: Record<string, (page: Page) => Promise<void>> = {
   },
 
   /** Large, medium and small heads on the game renderer, bald and haired,
-   * front, profile and back. */
+   * front, three-quarter, profile and back; the last row gives each look a different nose. */
   async heads(page) {
     await characterLab(page);
     await page.evaluate(async () => {
@@ -1815,8 +1815,9 @@ const presets: Record<string, (page: Page) => Promise<void>> = {
         { hair: "long", beard: "none", hairColor: "#292823" },
         { hair: "curls", beard: "short" },
       ];
-      const sizes = ["large", "medium", "small"],
-        dirs = [2, 1, 0];
+      const sizes = ["large", "medium", "small", "noses"],
+        dirs = [[2, 4], [2, 3], [1, 2], [0, 0]],
+        noses = ["short", "aquiline", "hooked", "broad", "snub"];
       const b = document.createElement("canvas"),
         c = document.createElement("canvas");
       b.width = b.height = 80;
@@ -1829,9 +1830,10 @@ const presets: Record<string, (page: Page) => Promise<void>> = {
       ctx.fillRect(0, 0, c.width, c.height);
       sizes.forEach((headSize, row) =>
         looks.forEach((look, i) =>
-          dirs.forEach((d, j) => {
-            drawCharacter(bc, { ...originalAppearance, ...look, headSize }, d, "idle", 0);
-            ctx.drawImage(b, 22, 26, 28, 54, (i * 3 + j) * 90, row * 170, 84, 162);
+          dirs.forEach(([d, facing], j) => {
+            const a = headSize === "noses" ? { ...look, headSize: "medium", face: { nose: noses[i] } } : { ...look, headSize };
+            drawCharacter(bc, { ...originalAppearance, ...a }, d, "idle", 0, undefined, facing);
+            ctx.drawImage(b, 22, 26, 28, 54, (i * dirs.length + j) * 90, row * 170, 84, 162);
             ctx.fillStyle = "#2a2018";
             ctx.font = "12px monospace";
             if (!i && !j) ctx.fillText(headSize, 4, row * 170 + 14);

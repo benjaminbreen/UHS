@@ -830,12 +830,8 @@ class Painter {
       }
       if (v === "side") {
         face[13][16] = ".";
-        for (const [x, y] of profileNose(this.a)) face[11 + y][x + 2] = y === 3 ? "z" : "S";
-        if (f?.nose === "short") {
-          face[12][16] = face[13][17] = face[14][16] = "S";
-          face[13][16] = "1";
-          face[14][15] = "z";
-        }
+        // profileNose counts columns on the old 16-wide head; its column 13 is the first one past this face's edge.
+        for (const [x, y] of profileNose(this.a)) face[11 + y][x + 3] = y === 3 ? "z" : "S";
       }
       const light = v === "front" ? 8 : v === "q" ? 11 : 13;
       for (const [x, y] of [[light - 1, 13], [light, 13], [light + 2, 12]]) if (face[y][x] === "S") face[y][x] = "1";
