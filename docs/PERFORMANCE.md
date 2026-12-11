@@ -75,7 +75,23 @@ tests.
   access. `scripts/prepare-atlas-index.mjs` precomputes the land-mask index, so
   the runtime decodes it instead of scanning polygons.
 - **The minimap** (`src/ui/Minimap.tsx`) keeps a padded terrain canvas and
-  crops it as the player moves.
+  crops it as the player moves. When the walk uses up the padding, the small
+  map shifts the ground it has and samples only the uncovered strip. It
+  repaints whole when the world changes, a place comes to life, or the jump is
+  longer than the map. The region and full-screen maps always repaint whole.
+- **Terrain streaming takes what is left of the frame.** The scene calls
+  `TerrainStream.update` after Phaser has rendered, with ten milliseconds less
+  what the frame has already spent. Streaming gets between half and one and a
+  half times `terrainInstallBudget`, and never less than the whole budget while
+  the chunk underfoot or ahead is missing.
+- **Interiors** (`PixelRoom` in `src/render/interiors/pixel.ts`) keep the
+  room's painting until a prop, the hour or the damage changes. Flames, motes
+  and the light layers are redrawn over it 30 times a second, 12 on a phone.
+  A room whose props animate themselves (a sleeper, a plant, a cat, a
+  television) is repainted 8 times a second.
+- **The interface renders after the game's frame.** `App` hears the runtime in
+  the task after an emit, so a step's frame carries the scene's work and not
+  React's as well.
 - **Drawing** covers the viewport plus a margin, not the observation radius.
   Drawing never activates simulation content.
 - **NPC step timing.** `src/render/entity-presentation.ts` staggers NPC steps
@@ -95,6 +111,13 @@ iOS Safari kills the tab, with no error, when it passes its memory budget.
 so the next load can say what the dead session held. Add `?vitals=1` for an
 on-screen readout, or read `window.__vitals.now()` and `.last()` from a remote
 inspector.
+
+The same readout times frames on the device itself. While it is on, the bar
+shows `fps`, `p95ms`, `worstMs` and `hitches` (frames of 24 ms or more), and
+the full view lists the costliest sections of the frame and the last few
+hitches with what each was spent on. The sections are the `mark` / `timed`
+calls of `src/render/perf-switches.ts`; time no section claims is
+"unattributed", which includes waiting for the display.
 
 Chrome at phone size (`isMobile`, scale 3) holds roughly 180–200 MB of live V8
 heap in play (down from ~400 MB when a terrain worker held a second copy of the
@@ -154,7 +177,17 @@ npm run measure:performance -- sample-name
 
 - `PERF_FIRST_STEP=1 PERF_WORLD="A gatherer in Acapulco, 1039 BCE"` measures the Begin click through the first keyboard move that changes the player’s position. It dismisses the opening card as soon as it can and records a screenshot. On desktop it also counts finished crossings at that step.
 - `PERF_URL` changes the server.
-- `PERF_PROFILE=1` writes Chrome CPU profiles.
+- `PERF_PROFILE=1` writes Chrome CPU profiles. Minified names are unreadable:
+  for a profile to read, build with `npx vite build --minify false`.
+- `PERF_WALK=24` then stands for four seconds and walks for 24 with held
+  arrow keys, turning when blocked, and reports each as frame percentiles,
+  hitches and milliseconds per frame by section. Unlike the scripted moves,
+  this is real input: every step pays for its redraw and interface update.
+- `PERF_BROWSER=webkit` runs Playwright's WebKit, the nearest desktop stand-in
+  for iOS Safari; with `PERF_MOBILE=1` it uses an iPhone profile. Headless
+  WebKit draws at 30 frames a second, so read its section times, not its fps.
+  It has no memory sampling, CPU profile or throttle.
+- `PERF_CPU=4` slows Chrome's main thread four times, about a mid-range phone.
 - `PERF_MEMORY=1 PERF_MOBILE=1 PERF_WORLD="A baker in Paris, 1400 CE"` samples
   phone-sized memory.
 - `PERF_CARD_MS` and `PERF_IDLE_MS` change the holds.
@@ -162,7 +195,13 @@ npm run measure:performance -- sample-name
 The harness measures selection-to-visible-terrain time, long main-thread tasks,
 360 frames and 40 movement commands. The movement loop waits for pending terrain
 to finish and stays close to its starting point. To measure streaming, also
-follow a continuous walk across chunk boundaries. Run one browser at a time.
+follow a continuous walk across chunk boundaries (`PERF_WALK`). Run one
+browser at a time. On a busy machine frame times are noise; compare shares of
+a CPU profile, or section times between two runs made back to back.
+
+From any build, a script or a remote inspector can time frames itself:
+`__vitals.profile(true)`, play, then `__vitals.frames()`; `resetFrames()`
+starts a new run.
 
 `npm run bench:routines` measures route search time, visited cells and failed
 stops in eight parts of a city. `scripts/capture-benchmark.ts` covers

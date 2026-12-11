@@ -334,7 +334,22 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   onReadyRef.current = onReady;
   const activeRef = useRef(active);
   activeRef.current = active;
-  const view = useSyncExternalStore(runtime.subscribe, runtime.getSnapshot);
+  // The game steps inside its own frame. The interface renders in the task
+  // after, so a step's frame carries the scene's work and not React's as well.
+  const subscribe = useCallback((notify: () => void) => {
+    let timer = 0;
+    const stop = runtime.subscribe(() => {
+      timer ||= window.setTimeout(() => {
+        timer = 0;
+        notify();
+      });
+    });
+    return () => {
+      stop();
+      clearTimeout(timer);
+    };
+  }, [runtime]);
+  const view = useSyncExternalStore(subscribe, runtime.getSnapshot);
   // Dev builds only: a handle for driving the game from the console.
   if (import.meta.env.DEV)
     (window as unknown as { uhs?: Runtime }).uhs = runtime;

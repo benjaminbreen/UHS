@@ -1,10 +1,48 @@
-import { chromium } from "@playwright/test";
+import { chromium, devices, webkit } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 const base = process.env.PERF_URL ?? "http://127.0.0.1:4173";
 const label = process.argv[2] ?? "current";
 const frameCount = Number(process.env.PERF_FRAMES ?? 360);
 const mobile = process.env.PERF_MOBILE === "1";
 const firstStepOnly = process.env.PERF_FIRST_STEP === "1";
+// Playwright's WebKit is the closest desktop stand-in for iOS Safari. It has no
+// CDP, so the memory, CPU profile and throttle options are Chrome only.
+const safari = process.env.PERF_BROWSER === "webkit";
+const cpuRate = Number(process.env.PERF_CPU ?? 1);
+const walkSeconds = Number(process.env.PERF_WALK ?? 0);
+if (safari && (process.env.PERF_MEMORY === "1" || process.env.PERF_PROFILE || cpuRate > 1))
+  throw Error("PERF_MEMORY, PERF_PROFILE and PERF_CPU need Chrome; drop PERF_BROWSER=webkit.");
+
+/** Real held keys through the game's own input, so each step pays for its
+ * redraw and interface update as it does in play. Turns when the way is blocked. */
+async function walkSample(page, seconds) {
+  const profiled = async (run) => {
+    await page.evaluate(() => { window.__vitals.profile(true); window.__vitals.resetFrames(); });
+    await run();
+    return page.evaluate(() => window.__vitals.frames());
+  };
+  const where = () => page.evaluate(() => window.historySim.observe().player.pos);
+  const idle = await profiled(() => page.waitForTimeout(4000));
+  const start = await where();
+  let cells = 0;
+  const walk = await profiled(async () => {
+    const keys = ["ArrowRight", "ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft"];
+    const until = Date.now() + seconds * 1000;
+    for (let turn = 0, last = start; Date.now() < until; ) {
+      await page.keyboard.down(keys[turn % keys.length]);
+      for (let held = 0; held < 6 && Date.now() < until; held++) {
+        await page.waitForTimeout(1000);
+        const now = await where(), moved = Math.abs(now.x - last.x) + Math.abs(now.y - last.y);
+        cells += moved;
+        last = now;
+        if (moved < 2) break;
+      }
+      await page.keyboard.up(keys[turn++ % keys.length]);
+    }
+  });
+  await page.evaluate(() => window.__vitals.profile(false));
+  return { seconds, cells, start, end: await where(), idle, walk };
+}
 
 async function sampleMemory(page) {
   const cdp = await page.context().newCDPSession(page);
@@ -94,14 +132,18 @@ async function sampleMemory(page) {
     },
   };
 }
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await (safari ? webkit.launch() : chromium.launch({ channel: "chrome" }));
 const reports = [];
 try {
   for (const world of process.env.PERF_WORLD ? ["custom"] : ["anatolia", "alexandria"]) {
     const page = await browser.newPage({
-      ...(mobile ? { viewport: { width: 375, height: 812 }, screen: { width: 375, height: 812 },
-        isMobile: true, hasTouch: true, deviceScaleFactor: 3 } : { viewport: { width: 1440, height: 1000 } }),
+      ...(!mobile ? { viewport: { width: 1440, height: 1000 } }
+        : safari ? devices["iPhone 14"]
+        : { viewport: { width: 375, height: 812 }, screen: { width: 375, height: 812 },
+          isMobile: true, hasTouch: true, deviceScaleFactor: 3 }),
     });
+    if (cpuRate > 1)
+      await (await page.context().newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: cpuRate });
     const memory = process.env.PERF_MEMORY === "1" ? await sampleMemory(page) : undefined;
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -111,13 +153,14 @@ try {
       crypto.randomUUID = () =>
         `00000000-0000-4000-8000-${String(++serial).padStart(12, "0")}`;
       window.longTasks = [];
-      new PerformanceObserver((list) =>
-        window.longTasks.push(
-          ...list
-            .getEntries()
-            .map((e) => ({ start: e.startTime, ms: e.duration })),
-        ),
-      ).observe({ type: "longtask", buffered: true });
+      if (PerformanceObserver.supportedEntryTypes?.includes("longtask"))
+        new PerformanceObserver((list) =>
+          window.longTasks.push(
+            ...list
+              .getEntries()
+              .map((e) => ({ start: e.startTime, ms: e.duration })),
+          ),
+        ).observe({ type: "longtask", buffered: true });
     });
     if (firstStepOnly && !mobile) await page.addInitScript(() => {
       const post = Worker.prototype.postMessage;
@@ -224,9 +267,11 @@ try {
       await page.close();
       continue;
     }
-    await page
-      .locator('.game-container canvas[data-terrain-pending="0"]')
-      .waitFor({ timeout: 90000 });
+    // An indoor start streams no terrain, so the count is absent rather than zero.
+    await page.waitForFunction(() => {
+      const pending = document.querySelector(".game-container canvas")?.dataset.terrainPending;
+      return !pending || pending === "0";
+    }, null, { timeout: 90000 });
     if (memory) {
       memory.phase("idle");
       await page.waitForTimeout(Number(process.env.PERF_IDLE_MS ?? 30000));
@@ -319,7 +364,9 @@ try {
         heap: performance.memory?.usedJSHeapSize,
       };
     }, frameCount);
-    const metrics = await canvas.evaluate((c) => ({ ...c.dataset }));
+    const walk = walkSeconds ? await walkSample(page, walkSeconds) : undefined;
+    // Not `canvas`: after a walk the terrain is streaming again and no longer "ready".
+    const metrics = await page.locator(".game-container canvas").evaluate((c) => ({ ...c.dataset }));
     mkdirSync("artifacts/performance", { recursive: true });
     if (profiler) {
       const { profile } = await profiler.send("Profiler.stop");
@@ -348,6 +395,8 @@ try {
       startupStages,
       startupTasks,
       sample,
+      walk,
+      vitals: await page.evaluate(() => window.__vitals?.now().counts),
       metrics,
       minimaps,
       errors,
@@ -377,6 +426,8 @@ try {
   const result = {
     recordedAt: new Date().toISOString(),
     base,
+    browser: safari ? "webkit" : "chrome",
+    cpuRate,
     mobile,
     cadence,
     reports,

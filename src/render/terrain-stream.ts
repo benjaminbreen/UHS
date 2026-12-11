@@ -411,15 +411,20 @@ export class TerrainStream {
     free.sweeping = true;
     free.worker.postMessage({ previews: pending } satisfies TerrainRequest);
   }
-  update() {
+  /** `spare` is what is left of the frame, in milliseconds, once the rest of it has run. */
+  update(spare = perf.terrainInstallBudget) {
     if (this.hidden) return;
     if (!this.job && !this.rasterJob && !this.completed.length && !this.queue.length && !this.inlinePreviews.size && !this.inlineWater.size) return;
     // A chunk costs several frames' budget to compose, so it is spent in
     // slices: the generator stops between ground rows and the walk keeps its
     // frame. Draining whole chunks was the hitch on walking into new ground.
-    // Once the scene can be revealed, keep streaming within the play budget.
+    // Once the scene can be revealed, streaming takes what the frame has left:
+    // more standing still, less on a busy step. The ground underfoot and ahead
+    // keeps the whole budget either way.
+    const near = (key?: string) => !!key && !this.chunks.has(key);
+    const least = perf.terrainInstallBudget * (near(this.standing) || near(this.ahead) ? 1 : 0.5);
     const budget = this.playable
-      ? perf.terrainInstallBudget
+      ? Math.min(perf.terrainInstallBudget * 1.5, Math.max(spare, least))
       : Math.max(perf.terrainInstallBudget, 16);
     if (perf.terrainInstallBudget <= 0) return;
     const start = performance.now();

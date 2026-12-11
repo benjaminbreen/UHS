@@ -52,13 +52,14 @@ function arrive(h: ComplexHost, space: string, from?: string) {
 
 /** A rock-cut tomb entrance on a cliff face, where and when tombs are built. */
 export function tombMouthAt(world: WorldModel, x: number, y: number) {
+  // Split cliff openings between natural caves and rock-cut tombs.
+  if ((((x * 73856093) ^ (y * 19349663)) & 1) !== 0) return undefined;
+  if (!caveMouthAt(world, x, y)) return undefined;
+  // Last, because the verb prompt asks about nine cells several times a second
+  // and resolving a cell's setting costs far more than the two checks above.
   const s = world.geography?.packAt(x, y)?.setting ?? world.pack.setting;
   const style = s && tombAt(s.lon, s.lat, s.year);
   if (!style?.cliff) return undefined;
-  const mouth = caveMouthAt(world, x, y);
-  if (!mouth) return undefined;
-  // Split cliff openings between natural caves and rock-cut tombs.
-  if ((((x * 73856093) ^ (y * 19349663)) & 1) !== 0) return undefined;
   return { x, y, style };
 }
 

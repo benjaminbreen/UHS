@@ -485,6 +485,8 @@ export class Agent {
     for (let i = 1; this.runtime.running && i < 20000; i++) {
       this.runtime.tick();
       await this.settle();
+      // In the browser the interface must get a turn: React throws after fifty updates in one task.
+      if (i % 8 === 0) await new Promise((r) => setTimeout(r));
       if (this.engine.cards.some((c) => c.choose) || this.engine.state.player.dead) {
         this.runtime.stop(false);
         interrupted = true;

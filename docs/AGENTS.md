@@ -110,11 +110,17 @@ printf '%s\n' 'look' 'shot artifacts/start.png' 'goto b1' 'enter b1' 'shot artif
   npm run shot -- --play --setting "Weaver in Oaxaca 1650" --seed playtest
 ```
 
-Visual play adds `shot <out.png>`, `zoom <n>`, `at <x> <y>` (teleport),
-`key <Key>` and `js <expression over r>`, where `r` is the live runtime.
+Extra browser commands in `--play`: `shot <out.png>`, `zoom <n>`, `at <x> <y> [space]`
+(teleport), `key <k>`, `click <label-or-selector>`, `js <expression over r>` and
+`eval <statements over r>`, where `r` is the live runtime. `tap <x> <y>` touches
+the page at a viewport pixel (a screenshot pixel divided by the `@` scale), a
+finger at phone size and the mouse otherwise: tap-to-walk, the joystick, buttons.
 
-Extra browser commands in `--play`: `shot <out.png>`, `zoom <n>`, `at <x> <y> [space]`,
-`key <k>`, `click <label-or-selector>`, and `eval <js>`.
+A command that fails replies `"status": "error"` and the session goes on. A
+browser error during play is added to the next reply as `pageErrors`.
+
+`UHS_VIEWPORT="390x844@3" UHS_BROWSER=webkit` plays at phone size and pixel
+density in WebKit, the engine behind iOS Safari, with the touch layout.
 
 `agent:play` accepts `--setting`, `--seed`, `--fast`, `--concern`, `--time-travel`,
 `--record`, and `--out`. It uses the engine's dialogue and needs no API keys.

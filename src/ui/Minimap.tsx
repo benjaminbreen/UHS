@@ -26,6 +26,14 @@ import { palettes } from "../render/living-water/model";
 import type { Runtime } from "../runtime/session";
 import type { WorldModel, Point } from "../core/types";
 const PAD = 32;
+/** Screen pixels to a side of one terrain sample. */
+const PX = 2;
+/** Samples at a map's edge that the next map paints again: a tree standing
+ * just outside the old map was never drawn, and would be cut at the seam. */
+const SEAM = 4;
+/** The small map's terrain, seams and trees. The next rebuild shifts it and
+ * paints only the strip the walk has uncovered. */
+type Ground = { image?: ImageData; kind: string[]; places: number };
 function hash(x: number, y: number) {
   let h = (x * 374761393 + y * 668265263) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -297,8 +305,9 @@ function* paintBackgroundSteps(
   /** Draw only the places from this index on, over an already painted map.
    * Activating a place used to resample the whole terrain for a few roofs. */
   placesFrom = 0,
+  ground?: Ground & { from?: Ground & { di: number; dj: number } },
 ): Generator<void> {
-  const c = canvas.getContext("2d")!;
+  const c = canvas.getContext("2d", { willReadFrequently: true })!;
   // Desert colourways recolour the flat map's sand and bare ground too.
   const env = world.pack.setting?.environment;
   const soil = env?.colorway
@@ -313,10 +322,19 @@ function* paintBackgroundSteps(
   c.save();
   c.translate(PAD, PAD);
   c.imageSmoothingEnabled = false;
-  const px = 2;
+  const px = PX;
   const cols = Math.ceil((size + PAD * 2) / px),
     rows = Math.ceil((height + PAD * 2) / px);
   const kind: string[] = new Array(cols * rows);
+  // The samples of the last map that this one keeps, in this map's columns and rows.
+  const from = ground?.from, di = from?.di ?? 0, dj = from?.dj ?? 0;
+  const i0 = Math.max(0, SEAM - di), i1 = Math.min(cols, cols - SEAM - di),
+    j0 = Math.max(0, SEAM - dj), j1 = Math.min(rows, rows - SEAM - dj);
+  const reuse = !!from?.image && i1 > i0 && j1 > j0;
+  const kept = (i: number, j: number) => reuse && i >= i0 && i < i1 && j >= j0 && j < j1;
+  if (reuse) c.putImageData(from!.image!, -di * px, -dj * px);
+  // Whole samples from the world's origin, so a shifted map lines up exactly.
+  const bx = Math.round((origin.x * size) / extent / px), by = Math.round((origin.y * size) / extent / px);
   const coarse = extent > (world.generatorVersion === 3 ? 320 : 3200);
   // One putImageData per row: a fillRect per pixel was a third of the main
   // thread in a Safari profile.
@@ -325,6 +343,12 @@ function* paintBackgroundSteps(
   const at = (i: number, j: number) => {
     const x = i * px - PAD,
       y = j * px - PAD;
+    if (ground)
+      return {
+        x, y,
+        wx: Math.floor((((bx + i) * px - PAD - size / 2) * extent) / size),
+        wy: Math.floor((((by + j) * px - PAD - height / 2) * extent) / size),
+      };
     const wx = Math.floor(origin.x + ((x - size / 2) * extent) / size),
       wy = Math.floor(origin.y + ((y - height / 2) * extent) / size);
     return { x, y, wx, wy };
@@ -340,6 +364,12 @@ function* paintBackgroundSteps(
       // frame budget, which is only checked between steps.
       if (j) yield;
       for (let i = 0; i < cols; i++) {
+        if (kept(i, j)) {
+          kind[j * cols + i] = from!.kind[(j + dj) * cols + i + di];
+          continue;
+        }
+        // Ground nobody has walked is generated as it is sampled, and a row of it overran the frame.
+        if (i && i % 32 === 0) yield;
         const { wx, wy } = at(i, j);
         const inMap =
           mapHalf === undefined ||
@@ -418,7 +448,10 @@ function* paintBackgroundSteps(
             dy * cols * px + i * px + px,
           );
       }
-      c.putImageData(row, 0, j * px);
+      if (kept(i0, j)) {
+        c.putImageData(row, 0, j * px, 0, 0, i0 * px, px);
+        c.putImageData(row, 0, j * px, i1 * px, 0, (cols - i1) * px, px);
+      } else c.putImageData(row, 0, j * px);
     }
   // Sea darkens with distance from shore, as on the arrival map.
   if (relief && !placesFrom) {
@@ -441,11 +474,19 @@ function* paintBackgroundSteps(
     c.putImageData(image, 0, 0);
   }
   yield;
+  c.save();
+  if (reuse) {
+    c.beginPath();
+    c.rect(-PAD, -PAD, cols * px, rows * px);
+    c.rect(i0 * px - PAD, j0 * px - PAD, (i1 - i0) * px, (j1 - j0) * px);
+    c.clip("evenodd");
+  }
   // Outline pass: a darker seam wherever the ground type changes, plus a pale
   // shoreline on the water side.
   for (let j = 0; j < rows; j++) {
     if (j && j % 8 === 0) yield;
     for (let i = 0; i < cols; i++) {
+      if (kept(i, j)) continue;
       const k = kind[j * cols + i];
       const right = i + 1 < cols ? kind[j * cols + i + 1] : k,
         down = j + 1 < rows ? kind[(j + 1) * cols + i] : k;
@@ -524,7 +565,9 @@ function* paintBackgroundSteps(
       let wy = Math.floor((origin.y - span) / stride) * stride;
       wy < origin.y + span;
       wy += stride
-    )
+    ) {
+      // A row of uncached decoration lookups is a frame's map budget by itself.
+      yield;
       for (
         let wx =
           Math.floor((origin.x - extent / 2 - (PAD * extent) / size) / stride) *
@@ -532,6 +575,10 @@ function* paintBackgroundSteps(
         wx < origin.x + extent / 2 + (PAD * extent) / size;
         wx += stride
       ) {
+        if (reuse) {
+          const { x, y } = toPx(wx, wy);
+          if (x - 3 >= i0 * px - PAD && x + 4 <= i1 * px - PAD && y - 6 >= j0 * px - PAD && y + 3 <= j1 * px - PAD) continue;
+        }
         const prop =
           world.geography && extent > 320
             ? undefined
@@ -547,6 +594,12 @@ function* paintBackgroundSteps(
           tree(x, y);
         }
       }
+    }
+  c.restore();
+  if (ground && !placesFrom) {
+    ground.image = c.getImageData(0, 0, canvas.width, canvas.height);
+    ground.kind = kind;
+  }
   yield;
   // Buildings: a roof block over a wall block, both in the sprite's own tones.
   const sorted = world.places
@@ -623,8 +676,10 @@ type Backing = {
   origin: Point;
   key: string;
   canvas: HTMLCanvasElement;
+  ground?: Ground;
   places: number;
 };
+
 /** A repaint being spent a few milliseconds a frame. */
 type Rebuild = Backing & { steps: Generator<void> };
 /** Milliseconds a frame may spend repainting the map. */
@@ -744,21 +799,40 @@ export function Minimap({
       if (stale || shifted) {
         if (job.current) releaseCanvas(job.current.canvas);
         const background = surface();
+        // The small map sits on its own sample grid, so the next one can reuse it.
+        const block = (PX * extent) / size;
+        const at = large || regional
+          ? { ...origin }
+          : { x: Math.round(origin.x / block) * block, y: Math.round(origin.y / block) * block };
+        // A place coming to life lays its streets and yards, so ground sampled before it is out of date.
+        const last = !stale && map?.world === world && map.key === key && map.ground?.places === places ? map.ground : undefined;
+        const ground = large || regional ? undefined : {
+          kind: [],
+          places,
+          from: last && {
+            ...last,
+            di: Math.round((at.x - map!.origin.x) / block),
+            dj: Math.round((at.y - map!.origin.y) / block),
+          },
+        };
         job.current = {
           world,
-          origin: { ...origin },
+          origin: at,
           key,
           canvas: background,
+          ground,
           places,
           steps: paintBackgroundSteps(
             background,
             world,
-            origin,
+            at,
             size,
             height,
             extent,
             large,
             regional,
+            0,
+            ground,
           ),
         };
       }

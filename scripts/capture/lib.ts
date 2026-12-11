@@ -1,5 +1,5 @@
 /** Shared plumbing for the review captures and game screenshots. */
-import { chromium, type Page } from "@playwright/test";
+import { chromium, webkit, type Page } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
@@ -8,8 +8,10 @@ import { resolve } from "node:path";
 export let base =
   process.env.UHS_URL ?? `http://127.0.0.1:${process.env.PORT ?? 5173}`;
 
-/** Chrome by default; CHROME_PATH points at another build, as in playwright.config.ts. */
+/** Chrome by default; CHROME_PATH points at another build, as in playwright.config.ts.
+ * UHS_BROWSER=webkit runs the engine behind iOS Safari. */
 export function launchBrowser() {
+  if (process.env.UHS_BROWSER === "webkit") return webkit.launch();
   const path = process.env.CHROME_PATH;
   return chromium.launch(path ? { executablePath: path } : { channel: "chrome" });
 }
