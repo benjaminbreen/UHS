@@ -147,6 +147,10 @@ def spec_for(name, r):
     seed = zlib.crc32(base.encode()) % 997
     got = front_huts.spec_for(base, r)
     if got:
+        if got[0] == 'drum':
+            dfw = {3: 5, 4: 6, 5: 7, 6: 7, 7: 8, 8: 9}.get(fw, max(5, min(9, round(fw * 1.25))))
+            got[1]['W'] = dfw * 16 - 4
+            return (f'hut-{got[0]}', got[1]), (dfw, fh)
         return (f'hut-{got[0]}', got[1]), (fw, fh)
     m = re.match(r'(africa|seasia|andes|pacific|orthodox)-house-([a-z-]+)-(small|medium|large)-(\d+)$', base)
     if m:
