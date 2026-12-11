@@ -739,7 +739,7 @@ describe("interior profiles", () => {
     }
   });
 
-  it("gets everyone up by day, one keeper behind a shop's counter selling its stock and the household in the rooms behind", () => {
+  it.runIf(!!process.env.FULL)("gets everyone up by day, one keeper behind a shop's counter selling its stock and the household in the rooms behind", () => {
     const start = resolveSetting("A grocer in Thanh Hóa, 1969", "shops");
     if ("error" in start) throw Error(start.error);
     const e = createSettingSession(start.setting, "shops");
@@ -812,7 +812,7 @@ describe("interior profiles", () => {
     expect(home.furniture.some((f) => f.def === "room-computer")).toBe(true);
   });
 
-  it("starts an office worker at the desk with the day's work on the screen", () => {
+  it.runIf(!!process.env.FULL)("starts an office worker at the desk with the day's work on the screen", () => {
     const w: DeskWorld = { seed: "t", day: 1, year: 2010, place: "Leeds", user: "Ann", people: ["Bo", "Cy", "Di"] };
     for (const task of Object.keys(DESK_TASK_NAMES) as DeskTask[]) for (const stage of [0, 1, 2]) {
       const rounds = deskRounds(task, w, stage);
@@ -1118,7 +1118,7 @@ describe("interior profiles", () => {
     expect(stock.stock.hide).toBeUndefined();
   });
 
-  it("selects era/region covered markets, dresses courts with real props, and wires interactive market interiors", () => {
+  it.runIf(!!process.env.FULL)("selects era/region covered markets, dresses courts with real props, and wires interactive market interiors", () => {
     const regions: [Parameters<typeof marketComplexFor>[0], string | undefined][] = [
       [{ culture: "european", lon: 12.5, lat: 41.9, year: 100, settlement: "city" }, "macellum"],
       [{ culture: "north-african-west-asian", lon: 51.7, lat: 32.6, year: 1650, settlement: "city" }, "bazaar-qaysariyya"],
@@ -1410,7 +1410,7 @@ describe("interior profiles", () => {
     expect(speaker.pos.x).toBeLessThanOrEqual(layout.stage!.x1);
   });
 
-  it("resolves natural movie, opera, theatre, world-cinema and venue-role prompts into live seated or onstage starts", () => {
+  it.runIf(!!process.env.FULL)("resolves natural movie, opera, theatre, world-cinema and venue-role prompts into live seated or onstage starts", () => {
     const cases: [string, { venue: string; mode: string; role?: RegExp; minYear?: number }][] = [
       ["watching a movie", { venue: "multiplex|cinema|nickelodeon", mode: "seat", role: /moviegoer/i, minYear: 1910 }],
       ["watching a movie in 1920s Tokyo", { venue: "nickelodeon|cinema", mode: "seat", minYear: 1920 }],

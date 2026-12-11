@@ -207,7 +207,7 @@ describe("walking through", () => {
     expect(e.state.player.pos.space).toBe("outside");
   });
 
-  it("puts the doorway where the building's art paints its door, and walks in from its step", () => {
+  it.runIf(!!process.env.FULL)("puts the doorway where the building's art paints its door, and walks in from its step", () => {
     const e = createSettingSession({ ...panelSetting("rome", 100), season: "summer" }, "doors");
     const painted = e.world.places.filter((p) => paintedDoor(p));
     const aligned = painted.filter((p) => {

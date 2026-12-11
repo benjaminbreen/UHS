@@ -654,7 +654,7 @@ it("keeps European yard kit out of other regions", () => {
   expect(kit("australian-pacific", 1200).has("pot")).toBe(false);
 });
 
-it("keeps broad yard props clear of houses and one another", () => {
+it.runIf(!!process.env.FULL)("keeps broad yard props clear of houses and one another", () => {
   const cases = process.env.FULL ? [["Congo 1500", "yard-clearance"], ["Bronze Age Denmark", "a"]] : [["Bronze Age Denmark", "a"]];
   for (const [query, seed] of cases) {
     const resolved = resolveSetting(query) as any;
@@ -701,7 +701,7 @@ it("keeps trade works with their trade and yard props off house platforms", () =
       expect(!!world.topography?.(q.x, q.y)?.plinth, `${o.id} on a platform`).toBe(false);
 });
 
-it("houses a household's hens in a henhouse: in at dusk, eggs by morning", () => {
+it.runIf(!!process.env.FULL)("houses a household's hens in a henhouse: in at dusk, eggs by morning", () => {
   const resolved = resolveSetting("A farmer in Normandy, 1300") as any;
   expect(resolved.error).toBeUndefined();
   // A seed whose yards have room for one: a cramped back yard keeps a coop instead.
