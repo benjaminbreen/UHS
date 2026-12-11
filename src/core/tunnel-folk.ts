@@ -1,6 +1,9 @@
 import { caveLight } from "../content/caves";
+import { fairById } from "../content/fairs";
+import { govSecurityFor } from "../content/settlements/government";
 import { tunnelPerson, type SewerPerson } from "../content/sewers";
 import type { AreaFolk } from "../world/complex";
+import { parseFairSpace } from "../world/fair";
 import { person } from "../world/v3/wayfarers";
 import { random } from "./random";
 import type { Actor, GameEvent, Point, Position, Snapshot as GameState, WorldModel } from "./types";
@@ -42,7 +45,14 @@ export function folkArrive(h: FolkHost, space: string, folk: readonly AreaFolk[]
     if (h.state.actors.some((a) => a.id === f.id)) continue;
     const who = tunnelPerson(f.person);
     if (!who) continue;
-    const a = person(seed, setting, f.id, who.dress, who.label, f.sex, f.age, { x: f.x, y: f.y }, Number.MAX_SAFE_INTEGER);
+    const atFair = parseFairSpace(space);
+    const fair = atFair ? fairById(atFair.fair) : undefined;
+    const sec = fair?.gov || fair?.palace ? govSecurityFor(setting, fair.gov, fair.gov ? "gov" : "palace") : undefined;
+    const roleLabel =
+      sec && who.id === "gov-guard" ? sec.guardTitle
+      : sec && who.id === "gov-clerk" ? sec.bureaucratTitle
+      : who.label;
+    const a = person(seed, setting, f.id, who.dress, roleLabel, f.sex, f.age, { x: f.x, y: f.y }, Number.MAX_SAFE_INTEGER);
     a.pos = { x: f.x, y: f.y, space };
     a.home = { ...a.pos };
     a.work = { ...a.pos };

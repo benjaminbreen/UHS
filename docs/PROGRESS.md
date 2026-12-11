@@ -25,6 +25,63 @@ The owner keeps this list.
 
 ## Recent milestones
 
+- December 9: procedural monumental government districts and walk-in civic
+  complexes (`-2600` to `2060`). Twenty 3/4 top-down Stardew-style hero and
+  ministry-wing sprites across ten global era × culture families (Capitol Mall,
+  Beaux-Arts Palais, Egyptian Karnak pylon, Imperial Sinitic audience hall,
+  Classical Forum, Islamic/Mughal Charbagh Divan, Mesoamerican/Andean ceremonial
+  pyramid-palace, Modernist civic plaza, Colonial Palacio Nacional, and African
+  royal court in `scripts/art/front_government.py`) with dusk `-glow` overlays
+  and live flag/brazier animations. Procedurally scaled by settlement radius and
+  historic standing (`src/content/settlements/government.ts`, `royalGround`,
+  `urban.ts`, `blocks.ts`, `paintGovDistrict` in `plan.ts`) into set-apart
+  superblocks with reflecting pools, parterres, sacred dromoi, bridged golden
+  water canals, charbagh channels, compact perimeter walls & 4-sided
+  wrought-iron grilles (also closing royal palaces), and elite surrounding
+  blocks. Outdoor hero and ministry doors open into forty seeded multi-area
+  complexes (`src/content/government/plan.ts`) on the shared `Fair` system with
+  interactive `[E]` state archive (`govarchive`) and assembly rostrum
+  (`govassembly`) stations, culture- and era-specific outdoor sentries and
+  protocol bureaucrats at government districts, palaces and castles
+  (`govSecurityFor`, `keepPost`), restricted indoor treasury/archive/guard
+  doorways with `fair-parley` / `fair-bribe` and prison/combat escalation, plus
+  fixing outdoor `post`/`watch` guard visibility in `WorldScene`. Also
+  includes the multi-room residential interior overhaul, larger Stardew-scale
+  furniture sprites, domestic family/pet AI, and era-appropriate public venue
+  interiors.
+- December 8: covered markets, bazaars and commercial hubs (500 BCE to 2060).
+  Sixteen 3/4 top-down Stardew-style hero market sprites across ten regional
+  and era families (Roman macellum with animated tholos fountain, vaulted
+  Islamic qaysariyya bazaar, medieval timber/Flemish guild market hall, East
+  Asian noren-hung arcade, Mughal chowk pavilion, colonial portales, Sahelian
+  earthen market court, Victorian iron-and-glass hall, mid-century municipal
+  mercado and modern solar-roofed food hall in `scripts/art/front_markets.py`
+  and `front_market_parts.py`), live animated overlays (swaying lanterns,
+  pennants, bunting, tholos fountain) and warm dusk `-glow` layers, dressed
+  paved market courts with curated catalog props and stall rows
+  (`src/content/settlements/markets.ts`, `precincts.ts`, `urban.ts`),
+  labyrinthine multi-area procedural bazaar & market complexes built on the
+  shared `Fair` complex architecture (`src/content/markets/plan.ts`, `people.ts`,
+  `finds.ts` — 40 seeded 7–10-zone layouts with guild lanes, fountain hubs,
+  caravanserai/garden courts, regional merchants & trade deals, and `AreaMap`
+  navigation), and three tactile animated `[E]` market station modals
+  (`ScaleMachine`, `AuctionMachine`, `TeahouseMachine`) wired to `trade`/`speech`
+  XP, coin rewards and witness remarks.
+- December 7: industrial complexes, yards, multi-room workshops and interactive
+  craft/factory stations from 3500 BCE to 2060. Twenty-four modular 3/4
+  top-down industrial plants across ten era-dated families (power stations,
+  refineries, steelworks, gasworks, cement works, railway freight depots,
+  grain elevators, daylight auto plants, portal-frame logistics hubs and
+  solar-roofed clean-room/data campuses in `scripts/art/front_industrial.py`),
+  live smoke plumes and night floodlights, fenced industrial yards with
+  gatehouses, stockpiles, parking and rail spurs (`scripts/art/props_b/industrial.py`,
+  `paintIndustrial` in `src/world/v3/plan.ts`), localized industrial ambience and
+  a dedicated `factory` music theme (`Iron and steam`), spacious multi-room
+  factory halls and pre-modern craft worksites, and tactile animated `[E]`
+  work-station modals across mills, kilns, forges, dye/tan/boil vats, presses,
+  mine hoists, bakehouses, apothecaries, clockmakers, shipyards, lathes,
+  spinning frames, steam turbines, refineries and gasworks — wired to real
+  skill XP, workday quality/pay, inventory output and live witness reactions.
 - November 17: everyday rooms and period layouts for palaces. Bedchambers,
   antechambers, guard rooms, chapels, kitchens, baths and closets in all
   three orders, in rooms as small as 14 by 13 cells; private rooms open only

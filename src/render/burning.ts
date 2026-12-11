@@ -2,7 +2,7 @@ import Phaser from "phaser";
 import type { Fire } from "../core/types";
 import { gameAudio } from "../audio/director";
 import { fire as fireSound } from "../audio/sfx";
-import { ensureFireLight } from "./fire";
+import { ensureFireLight, ensureLightMask } from "./fire";
 import { alight, makeBody, Mat, retype, Scene, type Body } from "./materials/sim";
 import { addPlume } from "./smoke";
 
@@ -30,16 +30,18 @@ type Live = {
   x: number;
   y: number;
   glow: Phaser.GameObjects.Image;
+  pool: Phaser.GameObjects.Image;
   plume: Phaser.GameObjects.GameObject[];
   acc: number;
   steps: number;
   building: boolean;
+  prop: boolean;
   roof: number;
   crackleAt: number;
   fallen: boolean;
 };
 
-const fireKey = (f: Fire) => (f.place ? `place:${f.place}` : `${f.x},${f.y}`);
+const fireKey = (f: Fire) => (f.place ? `place:${f.place}` : f.object ? `object:${f.object}` : `${f.x},${f.y}`);
 
 /** The engine says what is alight and how far it has gone; this draws it,
  * running the materials automaton over the sprite's own pixels so the flames
@@ -59,6 +61,7 @@ export class Burning {
     time: number,
     delta: number,
     glowAlpha: number,
+    windX = 0.2,
   ) {
     const wanted = new Map<string, Fire>();
     const order = [...fires].sort(
@@ -76,7 +79,7 @@ export class Burning {
       let live = this.live.get(key);
       if (!image || !image.active) continue;
       if (!live) {
-        const made = this.start(image, !!f.place);
+        const made = this.start(image, !!f.place, !!f.object);
         if (!made) continue;
         this.live.set(key, (live = made));
         if (this.heard(made, ear) > 0) void gameAudio()?.sound(fireSound.catch(), "fire-catch", this.side(made, ear));
@@ -87,6 +90,7 @@ export class Burning {
         live.image = image;
         image.setTexture(live.key).setOrigin(0, 0).setPosition(live.x, live.y).setFlipX(false);
       }
+      live.sim.wind = windX;
       const progress = progressFor(f);
       live.acc += delta;
       let stepped = false;
@@ -101,7 +105,9 @@ export class Burning {
         live.texture.context.putImageData(live.pixels, 0, 0);
         live.texture.refresh();
       }
-      live.glow.setAlpha(glowAlpha * (0.75 + Math.random() * 0.25));
+      const flicker = 0.78 + Math.random() * 0.22;
+      live.glow.setAlpha(glowAlpha * flicker);
+      live.pool.setAlpha(Math.min(1, glowAlpha * (live.building ? 0.95 : 0.85) * flicker)).setVisible(glowAlpha > 0);
       const loud = this.heard(live, ear);
       if (loud > 0 && time >= live.crackleAt) {
         live.crackleAt = time + 90 + Math.random() * 260;
@@ -112,6 +118,13 @@ export class Burning {
         if (loud > 0) void gameAudio()?.sound(fireSound.collapse(), "fire-collapse", this.side(live, ear));
       }
     }
+  }
+
+  /** Warm light-mask pools stamped into the night wash. */
+  lightPools(): Phaser.GameObjects.Image[] {
+    const out: Phaser.GameObjects.Image[] = [];
+    for (const live of this.live.values()) out.push(live.pool);
+    return out;
   }
 
   /** Left or right of the listener, -1 to 1. */
@@ -150,7 +163,7 @@ export class Burning {
     }
   }
 
-  private start(image: Phaser.GameObjects.Image, building: boolean): Live | undefined {
+  private start(image: Phaser.GameObjects.Image, building: boolean, prop = false): Live | undefined {
     const frame = image.frame;
     const w = frame.cutWidth,
       h = frame.cutHeight;
@@ -168,7 +181,7 @@ export class Burning {
     const W = w + SIDE * 2,
       H = h + ABOVE;
     const sim = new Scene(W, H, false);
-    const body = sim.add(makeBody(building ? "building" : "tree", w, h, src, SIDE, ABOVE));
+    const body = sim.add(makeBody(building ? "building" : prop ? "piece" : "tree", w, h, src, SIDE, ABOVE));
     let roof = 0;
     // Tile and stone on a roof lie on timbers, and come down when they burn.
     if (building)
@@ -176,6 +189,11 @@ export class Burning {
         if (!body.mat[i]) continue;
         roof++;
         if (body.mat[i] !== Mat.Thatch && body.mat[i] !== Mat.Leaf) retype(body, i, Mat.Wood);
+      }
+    else if (prop)
+      // Flammable props painted in muted greys/whites (sacks, crates, stalls) still burn.
+      for (let i = 0; i < w * h; i++) {
+        if (body.mat[i] && body.mat[i] >= Mat.Stone && body.mat[i] <= Mat.Plaster) retype(body, i, Mat.Wood);
       }
     const key = `burning:${++this.serial}`;
     const texture = this.scene.textures.createCanvas(key, W, H)!;
@@ -192,14 +210,24 @@ export class Burning {
     const x = Math.round(tl.x - SIDE * image.scaleX),
       y = Math.round(tl.y - ABOVE * image.scaleY);
     image.setTexture(key).setOrigin(0, 0).setPosition(x, y).setFlipX(false);
+    const glowRadius = Math.max(40, Math.round((w * 1.2) / 4) * 4);
     const glow = this.scene.add
-      .image(x + W / 2, y + ABOVE + h * 0.6, ensureFireLight(this.scene, Math.max(40, Math.round((w * 1.2) / 4) * 4)), "0")
+      .image(x + W / 2, y + ABOVE + h * 0.6, ensureFireLight(this.scene, glowRadius), "0")
       .setBlendMode(Phaser.BlendModes.ADD)
       .setDepth(19001);
+    const pool = this.scene.make.image(
+      {
+        x: Math.round(x + W / 2),
+        y: Math.round(y + ABOVE + h * 0.75),
+        key: ensureLightMask(this.scene, Math.min(180, Math.max(72, Math.round((glowRadius * 1.9) / 4) * 4))),
+        frame: "0",
+      },
+      false,
+    );
     // Past the automaton's own margin the smoke is the game's: a column that
     // leans with the wind and climbs out of view.
-    const plume = building
-      ? addPlume(this.scene, Math.round(x + W / 2), Math.round(y + ABOVE), "fire", 2, image.depth + 2, 0xffffff)
+    const plume = building || prop
+      ? addPlume(this.scene, Math.round(x + W / 2), Math.round(y + ABOVE + (prop ? h * 0.2 : 0)), "fire", building ? 2 : 1, image.depth + 2, 0xffffff)
       : [];
     const live: Live = {
       sim,
@@ -212,18 +240,20 @@ export class Burning {
       x,
       y,
       glow,
+      pool,
       plume,
       acc: 0,
       steps: 0,
       building,
+      prop,
       roof,
       crackleAt: 0,
       fallen: false,
     };
-    // Catch where the torch would: low on a trunk, high on a roof. The scene
+    // Catch where the torch would: low on a trunk or prop, high on a roof. The scene
     // finds pixels through its last render, so draw it once first.
     sim.render(live.pixels.data, []);
-    sim.heatAt(SIDE + (w >> 1), ABOVE + (building ? h >> 2 : body.bottom - 6), 2, 0.8);
+    sim.heatAt(SIDE + (w >> 1), ABOVE + (building ? h >> 2 : Math.max(2, body.bottom - 5)), 2, 0.85);
     return live;
   }
 
@@ -231,9 +261,10 @@ export class Burning {
    * stays until the chunk rebuild draws the stump or the ruin over it. */
   private release(live: Live, spent: boolean) {
     live.glow.destroy();
+    live.pool.destroy();
     for (const puff of live.plume) puff.destroy();
     const was = live.was;
-    if (spent && live.image.active) {
+    if (spent && live.image.active && !live.prop) {
       live.image.once(Phaser.GameObjects.Events.DESTROY, () => this.scene.textures.remove(live.key));
       return;
     }
@@ -250,34 +281,65 @@ export class Burning {
 
 const FLAME = [0xfff4b0, 0xffc43d, 0xf07a1c, 0xb8321a];
 
-/** The flame on a torch in hand: a few pixels a frame rising off the head,
- * and a pool of light that goes where the player goes. */
+/** The flame on a torch, carried lamp, or dropped burning brand: rising
+ * flame pixels, an additive warm haze, and a night-wash pool that illuminates
+ * the ground in true colour as it moves. */
 export class TorchFlame {
   private glow?: Phaser.GameObjects.Image;
+  private pool?: Phaser.GameObjects.Image;
+  private poolRadius = 0;
   private bits: { r: Phaser.GameObjects.Rectangle; life: number; max: number; vx: number }[] = [];
   constructor(private scene: Phaser.Scene, private quiet = false) {}
 
-  update(holder: Phaser.GameObjects.Image | undefined, lit: boolean, facing: number, glowAlpha: number) {
-    const x = holder ? holder.x + [3, 6, -3, -6][facing] : 0,
-      y = holder ? holder.y - holder.displayHeight * 0.62 : 0;
+  lightPool(): Phaser.GameObjects.Image | undefined {
+    return this.pool;
+  }
+
+  update(
+    holder: Phaser.GameObjects.Image | undefined,
+    lit: boolean,
+    facing: number,
+    glowAlpha: number,
+    opts?: { kind?: "torch" | "lamp"; ground?: boolean; radius?: number; tone?: [number, number, number] },
+  ) {
+    const kind = opts?.kind ?? "torch";
+    const ground = !!opts?.ground;
+    const radius = opts?.radius ?? (kind === "lamp" ? 64 : 76);
+    const tone = opts?.tone ?? [255, 198, 134];
+    const x = holder ? (ground ? holder.x : holder.x + [3, 6, -3, -6][facing]) : 0,
+      y = holder ? (ground ? holder.y - Math.min(8, holder.displayHeight * 0.4) : holder.y - holder.displayHeight * 0.62) : 0;
     if (lit && holder) {
-      if (!this.glow && !this.quiet) void gameAudio()?.sound(fireSound.catch(), "torch-lit");
+      if (!this.glow && !this.quiet && kind === "torch") void gameAudio()?.sound(fireSound.catch(), "torch-lit");
+      if (this.pool && this.poolRadius !== radius) {
+        this.pool.destroy();
+        this.pool = undefined;
+      }
       this.glow ??= this.scene.add
-        .image(x, y, ensureFireLight(this.scene, 40), "0")
+        .image(x, y, ensureFireLight(this.scene, Math.round(radius * 0.52), kind === "lamp" ? tone : undefined), "0")
         .setBlendMode(Phaser.BlendModes.ADD)
         .setDepth(19001);
-      this.glow.setPosition(x, y + 6).setAlpha(glowAlpha * (0.85 + Math.random() * 0.15));
-      for (let k = 0; k < 2; k++) {
-        const max = 8 + Math.random() * 10;
-        const r = this.scene.add
-          .rectangle(x + (Math.random() - 0.5) * 3, y, 1, 1, FLAME[0])
-          .setOrigin(0, 0)
-          .setDepth(holder.depth + 1);
-        this.bits.push({ r, life: max, max, vx: (Math.random() - 0.5) * 0.3 });
+      if (!this.pool) {
+        this.poolRadius = radius;
+        this.pool = this.scene.make.image({ x, y: y + 6, key: ensureLightMask(this.scene, radius, tone), frame: "0" }, false);
       }
-    } else if (this.glow) {
-      this.glow.destroy();
+      const flicker = kind === "lamp" ? 0.94 + Math.random() * 0.06 : 0.85 + Math.random() * 0.15;
+      this.glow.setPosition(x, y + 6).setAlpha(glowAlpha * flicker);
+      this.pool.setPosition(x, y + (ground ? 2 : 10)).setAlpha(Math.min(1, glowAlpha * 0.95 * flicker)).setVisible(glowAlpha > 0);
+      if (kind === "torch") {
+        for (let k = 0; k < 2; k++) {
+          const max = 8 + Math.random() * 10;
+          const r = this.scene.add
+            .rectangle(x + (Math.random() - 0.5) * 3, y, 1, 1, FLAME[0])
+            .setOrigin(0, 0)
+            .setDepth(holder.depth + 1);
+          this.bits.push({ r, life: max, max, vx: (Math.random() - 0.5) * 0.3 });
+        }
+      }
+    } else if (this.glow || this.pool) {
+      this.glow?.destroy();
       this.glow = undefined;
+      this.pool?.destroy();
+      this.pool = undefined;
     }
     this.bits = this.bits.filter((b) => {
       b.life--;
@@ -290,5 +352,14 @@ export class TorchFlame {
       b.r.fillColor = FLAME[Math.min(3, Math.floor((1 - b.life / b.max) * 4))];
       return true;
     });
+  }
+
+  destroy() {
+    this.glow?.destroy();
+    this.glow = undefined;
+    this.pool?.destroy();
+    this.pool = undefined;
+    for (const b of this.bits) b.r.destroy();
+    this.bits = [];
   }
 }

@@ -122,11 +122,12 @@ def sprite_cast(name,source,model,phases):
     return result
 
 
-def build_shadows(root, sprites, buildings, output=None, atlas_name='lighting-shadows'):
+def build_shadows(root, sprites, buildings, output=None, atlas_name='lighting-shadows', only_sheets=None):
     phases=json.loads((root/'src/content/graphics/lighting.json').read_text())
+    want_world = only_sheets is None or 'atlas' in only_sheets or atlas_name in only_sheets
     picked=[name for name in sprites
-            if name.startswith(('human-','house-','worksite-','study-','prop-broken-','urban-stall-','nature-'))
-            or name in PROPS or name in buildings]
+            if (want_world and (name.startswith(('human-','house-','study-','prop-broken-','urban-stall-','nature-')) or name in PROPS))
+            or name.startswith('worksite-') or name in buildings]
     picked=[name for name in picked if not name.endswith('-glow')
             and not (buildings.get(name) or {}).get('shadowFrame')
             and not (buildings.get(name) or {}).get('voxel')]
@@ -176,14 +177,17 @@ def build_shadows(root, sprites, buildings, output=None, atlas_name='lighting-sh
     # Worksite casts are many and large; they page in with the towns that have them.
     work={k:v for k,v in result.items() if k.split(':',1)[1].startswith('worksite-')}
     houses={k:v for k,v in result.items() if k.split(':',1)[1] in buildings and k not in work}
-    atlas=pack_atlas({k:v for k,v in result.items() if k not in work and k not in houses},output or root/'public/packs',atlas_name,2048)
-    if work:pack_atlas(work,output or root/'public/packs','worksite-shadows',2048,paged=True)
+    atlas=pack_atlas({k:v for k,v in result.items() if k not in work and k not in houses},output or root/'public/packs',atlas_name,2048) if want_world else None
+    if work and (only_sheets is None or 'worksites' in only_sheets or 'worksite-shadows' in only_sheets):
+        pack_atlas(work,output or root/'public/packs','worksite-shadows',2048,paged=True)
     sheets={}
     for k,im in houses.items():
         name=k.split(':',1)[1];m=buildings[name]
         sheet=('landmark-shadows' if m.get('religious') or m.get('hall') or m.get('theatre') or name.startswith('precinct-') else
                'modern-shadows' if m.get('modern') or m.get('period') or m.get('candidate') or name.startswith('mod-') else 'building-shadows')
         sheets.setdefault(sheet,{})[k]=im
-    for sheet,masks in sheets.items():pack_atlas(masks,output or root/'public/packs',sheet,2048,paged=True)
-    print(f'Built {len(result)} lighting masks; shadow atlas {atlas.size}.')
+    for sheet,masks in sheets.items():
+        if only_sheets is None or sheet in only_sheets or (sheet == 'modern-shadows' and 'modern-buildings' in only_sheets) or (sheet == 'building-shadows' and ('buildings' in only_sheets or 'modern-buildings' in only_sheets)) or (sheet == 'landmark-shadows' and bool(only_sheets & {'civic', 'sacred-buildings', 'precincts'})):
+            pack_atlas(masks,output or root/'public/packs',sheet,2048,paged=True)
+    print(f'Built {len(result)} lighting masks' + (f'; shadow atlas {atlas.size}.' if atlas else '.'))
     return result

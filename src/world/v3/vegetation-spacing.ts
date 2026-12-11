@@ -52,6 +52,8 @@ const regionalCrowns: Record<string, number> = {
   "nature-plane": 3.6,
   "nature-ceiba": 4.2,
   "nature-yew": 2.8,
+  "nature-jacaranda": 3.0,
+  "nature-flamboyant": 3.2,
   "nature-oil-palm": 2.6,
   "nature-coconut-palm": 2.2,
   "nature-banana": 1.6,

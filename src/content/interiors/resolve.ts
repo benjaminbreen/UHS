@@ -4,6 +4,12 @@ import type { InteriorProfile } from "./types";
 
 export type RoomChoice = {
   childResident?: boolean;
+  /** Living residents sleeping in this dwelling; drives multi-bedroom scaling. */
+  residents?: number;
+  /** Living children (<14) sleeping in this dwelling. */
+  children?: number;
+  /** Partnered couples sharing a double bed in this dwelling. */
+  couples?: number;
   seed: number;
   /** Index into the profile's rooms, if it has several. */
   room?: number;
@@ -81,6 +87,7 @@ export function resolveRoom(base: InteriorProfile, c: RoomChoice): RoomParams {
     // Only the room that names it: a taproom's program is not its kitchen's.
     program: t ? t.program : base.program,
     styles: pr.styles ?? {},
+    era: c.site && { lon: c.site.lon, lat: c.site.lat, year: c.site.year },
     kit: pr.kits?.[trade],
     clutter: pr.clutter ?? [],
     hour: c.hour,

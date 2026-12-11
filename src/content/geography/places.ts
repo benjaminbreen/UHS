@@ -812,13 +812,21 @@ const aliases = new Set(
 const localNames: Record<string, string[]> = {
   "city-mwanza": ["lake victoria", "mwanza gulf"],
   "city-tokyo": ["edo"],
-  "city-luxor": ["thebes", "waset"],
+  "city-luxor": ["thebes", "waset", "karnak"],
   "city-lahore": ["punjab", "punjab plains"],
   "city-new-orleans": ["mississippi delta", "lower mississippi"],
+  "city-washington-d-c": ["washington dc", "washington d c", "washington", "dc", "district of columbia"],
 };
 const filteredLegacy = (legacy as AtlasPlace[])
   .filter((p) => !aliases.has(p.name.toLowerCase()))
-  .map((p) => (localNames[p.id] ? { ...p, aliases: [...p.aliases, ...localNames[p.id]] } : p));
+  .map((p) => {
+    const cleanName = p.name.replace(/\s+/g, " ");
+    return localNames[p.id]
+      ? { ...p, name: cleanName, aliases: [...p.aliases, ...localNames[p.id]] }
+      : cleanName !== p.name
+        ? { ...p, name: cleanName }
+        : p;
+  });
 // Merge exact-coordinate area-* duplicates into their colocated city-* (or base area-*) entry.
 const coordKey = (p: AtlasPlace) => `${p.lon.toFixed(4)},${p.lat.toFixed(4)}`;
 const canonicalByCoord = new Map<string, AtlasPlace>();

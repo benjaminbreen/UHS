@@ -1,3 +1,4 @@
+import { isDeskJob } from "./city-work";
 /** Where a livelihood's day actually happens. The ported livelihoods carry an
  * activity string but no place, so everyone ended up in the market square; this
  * reads the place back off the activity rather than duplicating the table. */
@@ -118,7 +119,7 @@ export function institutionFor(
   if (l.id === "sexton" || l.id === "fossor") return "foundation";
   if (l.activity === "Working underground" && !l.requires?.includes("oil")) return "mine";
   if (l.requires?.includes("factories")) return "factory";
-  if (l.id === "clerk" || l.id === "tax-collector") return "administration";
+  if (l.id === "tax-collector" || isDeskJob(l.id)) return "administration";
   if (l.id === "nurse") return "hospital";
   const place = l.workplace ?? workplaceFor(l.activity);
   if (place === "field") return "field";

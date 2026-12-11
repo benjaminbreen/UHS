@@ -7,6 +7,10 @@
  *        UHS_HOUR=21 npm run capture:interiors -- ... (the hour; default 11)
  *        UHS_STATUS=0,2 npm run capture:interiors -- ... (finishes; default common)
  *        npm run capture:interiors -- homes            (four European houses, every room)
+ *        npm run capture:interiors -- modern           (homes after 1945, and an older house in a recent year)
+ *        npm run capture:interiors -- offices          (the office by date, and a telegraph office, telephone exchange and newspaper office)
+ *        npm run capture:interiors -- tv               (every television programme at screen size)
+ *        npm run capture:interiors -- posters          (every modern poster and wall hanging)
  *        npm run capture:interiors -- storeys          (houses and an inn in buildings of one, two and three storeys)
  *        npm run capture:interiors -- outside          (houses and temples fitted to the sprite they stand in)
  *        npm run capture:interiors -- temples          (a temple of each tradition, by period and city)
@@ -79,6 +83,60 @@ await withPage({}, async (page) => {
           }
         });
         return [{ name: "films", url: sheet.toDataURL() }];
+      }
+      if (ids.includes("posters")) {
+        const { WALL_ART } = await import("/src/content/interiors/wall-art.ts" as string);
+        const { paintPoster } = await import("/src/render/interiors/posters.ts" as string);
+        const seen = new Set<string>(), arts = (WALL_ART as any[]).filter((a) => !seen.has(a.id) && seen.add(a.id));
+        const sc = 6, cols = 8, cellW = 150, cellH = 170, pad = 16;
+        const sheet = document.createElement("canvas");
+        sheet.width = cols * cellW + pad;
+        sheet.height = Math.ceil(arts.length / cols) * cellH + pad;
+        const g = sheet.getContext("2d")!;
+        g.fillStyle = "#d8cfbc";
+        g.fillRect(0, 0, sheet.width, sheet.height);
+        arts.forEach((a, idx) => {
+          const x = pad + (idx % cols) * cellW, y = pad + Math.floor(idx / cols) * cellH;
+          g.fillStyle = "#2a2420";
+          g.font = "bold 12px system-ui";
+          g.fillText(a.id, x, y + 10);
+          paintPoster((px: number, py: number, c: number) => {
+            g.fillStyle = "#" + c.toString(16).padStart(6, "0");
+            g.fillRect(x + px * sc, y + 18 + py * sc, sc, sc);
+          }, a.id, 9, 0);
+        });
+        return [{ name: "posters", url: sheet.toDataURL() }];
+      }
+      if (ids.includes("tv")) {
+        // Every television programme at a set's own size: three moments in colour, one in black and white.
+        const { TV_SHOWS } = await import("/src/content/interiors/television.ts" as string);
+        const { paintTv } = await import("/src/render/interiors/tv.ts" as string);
+        const sw = 16, sh = 10, sc = 7, cols = 3, cellW = 560, cellH = 112, pad = 16;
+        const sheet = document.createElement("canvas");
+        sheet.width = cols * cellW + pad;
+        sheet.height = Math.ceil(TV_SHOWS.length / cols) * cellH + pad;
+        const g = sheet.getContext("2d")!;
+        g.fillStyle = "#14121a";
+        g.fillRect(0, 0, sheet.width, sheet.height);
+        g.imageSmoothingEnabled = false;
+        TV_SHOWS.forEach((show: any, idx: number) => {
+          const x = pad + (idx % cols) * cellW, y = pad + Math.floor(idx / cols) * cellH;
+          g.fillStyle = "#f2e5c6";
+          g.font = "bold 13px system-ui";
+          g.fillText(`${show.id} · ${show.years[0]}–${show.years[1] > 2050 ? "" : show.years[1]}`, x, y + 12);
+          [0.4, 1.7, 3.5, 2.5].forEach((t, k) => {
+            const cv = document.createElement("canvas");
+            cv.width = sw; cv.height = sh;
+            const ctx = cv.getContext("2d")!, img = ctx.createImageData(sw, sh);
+            paintTv((px: number, py: number, c: number) => {
+              const i = (py * sw + px) * 4;
+              img.data[i] = (c >> 16) & 255; img.data[i + 1] = (c >> 8) & 255; img.data[i + 2] = c & 255; img.data[i + 3] = 255;
+            }, show.visual, t + idx, 0, 0, sw, sh, idx, k < 3);
+            ctx.putImageData(img, 0, 0);
+            g.drawImage(cv, x + k * (sw * sc + 8), y + 20, sw * sc, sh * sc);
+          });
+        });
+        return [{ name: "tv", url: sheet.toDataURL() }];
       }
       if (ids.includes("fair") || ids.includes("fair-variants")) {
         const { fairs, FAIR_SIZES } = await import("/src/content/fairs/index.ts" as string);
@@ -296,6 +354,25 @@ await withPage({}, async (page) => {
         const { interiorProfile } = await import("/src/content/interiors/index.ts" as string);
         groups.push({ name: "homes", profiles: ["medieval-cottage", "european-townhouse", "flemish-townhouse", "farmhouse-1930s"].map((id) => interiorProfile(id)) });
       }
+      if (ids.includes("historical")) {
+        const { interiorProfile } = await import("/src/content/interiors/index.ts" as string);
+        groups.push({ name: "historical", profiles: ["roman-domus", "japanese-minka", "maghrebi-dar", "flemish-townhouse", "qin-farmhouse", "norse-longhouse"].map((id) => interiorProfile(id)) });
+      }
+      if (ids.includes("offices")) {
+        const { officeFor } = await import("/src/content/interiors/offices.ts" as string);
+        const rooms: [string, number][] = [["Offices", 1890], ["Offices", 1935], ["Offices", 1970], ["Offices", 1988], ["Offices", 2015], ["Telegraph office", 1890], ["Telephone exchange", 1935], ["Newspaper office", 1925]];
+        groups.push({ name: "offices", profiles: rooms.map(([name, year]) => ({ ...officeFor(name, year), period: `${year}`, _site: { lon: -74, lat: 40.7, year, settlement: "city" } })) });
+      }
+      if (ids.includes("modern")) {
+        // Homes after 1945, and an older regional house in a recent year, which gets that year's light and appliances.
+        const { interiorProfile } = await import("/src/content/interiors/index.ts" as string);
+        const cases: [string, string, number, number, number, number][] = [
+          ["postwar-home", "Ohio", -83, 40, 1962, 3], ["postwar-home", "London", -0.1, 51.5, 1972, 5], ["postwar-home", "Mumbai", 72.9, 19.1, 1975, 8],
+          ["postwar-home", "Moscow", 37.6, 55.7, 1978, 11], ["contemporary-home", "Tokyo", 139.7, 35.7, 1985, 4], ["contemporary-home", "Mexico City", -99.1, 19.4, 1995, 9],
+          ["contemporary-home", "Lagos", 3.4, 6.5, 2005, 6], ["contemporary-home", "Guangdong", 113, 22.6, 2010, 7], ["maghrebi-dar", "Fez", -5, 34, 2010, 7],
+        ];
+        groups.push({ name: "modern", profiles: cases.map(([id, place, lon, lat, year, seed]) => ({ ...interiorProfile(id), period: `${place} ${year}`, _seed: seed, _site: { lon, lat, year, settlement: "city" } })) });
+      }
       if (ids.includes("storeys")) {
         // The same profile in buildings of different size outside: storeys, tiles of ground, seed.
         const { interiorProfile } = await import("/src/content/interiors/index.ts" as string);
@@ -388,7 +465,7 @@ await withPage({}, async (page) => {
       const { T, FLOOR_X, FLOOR_Y } = await import("/src/render/interiors/pixel.ts" as string);
       const render = (pr: any, status: number, firstRoom = false) => {
         const size = pr.rooms?.[0].size ?? pr.size;
-        const b = planBuilding(pr, { seed: pr._seed ?? 7, status, colorway: 0, w: size[0], d: size[1], hour: hour as number, storeys: pr._storeys, plot: pr._plot, outside: pr._outside });
+        const b = planBuilding(pr, { seed: pr._seed ?? 7, status, colorway: 0, w: size[0], d: size[1], hour: hour as number, storeys: pr._storeys, plot: pr._plot, outside: pr._outside, site: pr._site });
         const cv = document.createElement("canvas");
         const room = new PixelRoom(cv);
         // As the game lights a room (WorldScene), so the sheet looks like play.

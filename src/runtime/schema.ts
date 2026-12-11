@@ -68,6 +68,7 @@ import {
   sleeveStyles,
   hemStyles,
   wearSlots,
+  beltStyles,
 } from "../core/character";
 import { materials } from "../content/characters/wardrobe/cloth";
 import { z } from "zod";
@@ -320,7 +321,8 @@ export const characterAppearanceSchema = z.object({
     z.literal(1),
     z.literal(2),
   ]),
-  build: z.union([z.literal(-1), z.literal(0), z.literal(1), z.literal(2)]),
+  build: z.union([z.literal(-2), z.literal(-1), z.literal(0), z.literal(1), z.literal(2)]),
+  growth: z.enum(["toddler", "teen"]).optional(),
   skin: pixelColor,
   hairColor: pixelColor,
   hair: z.enum(hairStyles),
@@ -332,6 +334,7 @@ export const characterAppearanceSchema = z.object({
     cut: z.enum(["straight", "fitted", "full"]).optional(),
     front: z.enum(["closed", "open", "cross"]).optional(),
     garment: z.enum(garments),
+    belt: z.enum(beltStyles).optional(),
     color: pixelColor,
     lowerColor: pixelColor,
     headColor: pixelColor.optional(),
@@ -360,6 +363,7 @@ export const characterAppearanceSchema = z.object({
     hairOrnament: z.enum(hairOrnaments).optional(),
     hatTrim: z.enum(hatTrims).optional(),
     waistcoat: z.enum(waistcoats).optional(),
+    vestColor: pixelColor.optional(),
     shawl: z.enum(shawls).optional(),
     drape: z.enum(drapes).optional(),
     hairdress: z.enum(hairdresses).optional(),
@@ -600,6 +604,8 @@ const object = z.object({
   owner: z.string().optional(),
   open: z.boolean().optional(),
   fired: z.number().optional(),
+  lit: z.number().optional(),
+  charred: z.boolean().optional(),
   depleted: z.boolean().optional(),
   claim: z.string().optional(),
   seasons: z.array(z.string()).optional(),
@@ -647,6 +653,7 @@ export const playerCommandSchema = z.discriminatedUnion("type", [
     })
     .strict(),
   z.object({ type: z.literal("stow") }).strict(),
+  z.object({ type: z.literal("deskwork"), right: z.number().int().min(0).max(12), of: z.number().int().min(1).max(12) }).strict(),
   z.object({ type: z.literal("care"), target: z.string().max(100), treatment: z.enum(treatments) }).strict(),
   z
     .object({
@@ -824,6 +831,14 @@ export const playerCommandSchema = z.discriminatedUnion("type", [
       place: z.string().min(1).max(120),
       meal: z.boolean().optional(),
       sleep: z.boolean().optional(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("craftwork"),
+      site: z.string().min(1).max(80),
+      ok: z.boolean(),
+      label: z.string().min(1).max(160),
     })
     .strict(),
 ]);
@@ -1250,7 +1265,18 @@ export const snapshotSchema = z.object({
     .optional(),
   tilesRevision: z.number().int().nonnegative().optional(),
   fires: z
-    .array(z.object({ x: z.number().int(), y: z.number().int(), place: z.string().max(100).optional(), until: z.number() }).strict())
+    .array(
+      z
+        .object({
+          x: z.number().int(),
+          y: z.number().int(),
+          space: z.string().max(100).optional(),
+          place: z.string().max(100).optional(),
+          object: z.string().max(120).optional(),
+          until: z.number(),
+        })
+        .strict(),
+    )
     .max(400)
     .optional(),
   places: z

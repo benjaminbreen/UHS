@@ -1,6 +1,7 @@
 import type { WorldSetting } from "../../geography/types";
 import type { PrecinctSiting } from "../precincts";
 import type { CircuitMaterial } from "../urban-form/types";
+import type { GovDistrictSelection } from "../government";
 
 export type RoyalGround = {
   id: string; name: string; position: PrecinctSiting["position"];
@@ -8,6 +9,7 @@ export type RoyalGround = {
   rooms?: Record<"residence" | "north-wing" | "south-wing", string>;
   castle?: { hall: "hall-keep" | "great-hall" | "audience-hall"; material: CircuitMaterial; tower: "a" | "b" | "c";
     approach: "ditch" | "moat" | "forecourt"; paving: "cobble" | "slab"; service?: string };
+  gov?: GovDistrictSelection;
 };
 
 export type CivicProfile = {

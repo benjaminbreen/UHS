@@ -117,6 +117,34 @@ export const poses = [
   "jump",
   "land",
   "stumble",
+  /** In the air off a drop: arms thrown up; from higher, scrambling at nothing. */
+  "fall",
+  "flail",
+  /** A hard landing taken on bent legs and a hand, and the rise out of it. */
+  "crouch",
+  /** Pitched onto the front, or thrown onto the back, and left lying there. */
+  "sprawl",
+  "supine",
+  "getup",
+  "getup-back",
+  /** A turn at a run: the plant, the swing round, the push off the other way. */
+  "pivot",
+  /** Stopped on the lip of a drop, arms wheeling for balance. */
+  "teeter",
+  /** Coming up out of deep water after a fall: under, up with a gasp, settling. */
+  "surface",
+  /** A hand to the place that hurts, standing still. */
+  "nurse",
+  /** Feelings acted large: head back and shaking with laughter, face in the hands, fists down and stamping, a jump
+   * with everything flung out, knees knocking, both arms up, the whole body dropped, a hand behind the head. */
+  "laugh",
+  "cry",
+  "rage",
+  "shock",
+  "tremble",
+  "cheer",
+  "sag",
+  "abashed",
   "roll",
   "kick",
   "hang",
@@ -287,9 +315,23 @@ export function poseTiming(pose: CharacterPose) {
   // the arc itself; this is the lab's cadence.
   if (pose === "jump") return 90;
   // Impact, hold, rise, settle.
-  if (pose === "land" || pose === "roll") return 70;
+  if (pose === "land") return 70;
+  if (pose === "roll") return 80;
+  if (pose === "surface") return 120;
+  if (pose === "nurse") return 220;
+  if (pose === "laugh" || pose === "rage") return 100;
+  if (pose === "tremble") return 70;
+  if (pose === "shock" || pose === "cheer") return 135;
+  if (pose === "cry" || pose === "abashed") return 190;
+  if (pose === "sag") return 260;
   // A heavy landing staggers on for two steps.
   if (pose === "stumble") return 85;
+  if (pose === "fall" || pose === "flail") return 75;
+  if (pose === "crouch") return 110;
+  if (pose === "sprawl" || pose === "supine") return 95;
+  if (pose === "getup" || pose === "getup-back") return 190;
+  if (pose === "pivot") return 55;
+  if (pose === "teeter") return 110;
   // Run at the wall, plant, push, or slide back down it.
   if (pose === "kick") return 80;
   // Catch, dangle, pull, over the top.

@@ -38,7 +38,7 @@ import { atWork, briefText, personBrief, sexOf } from "./brief";
 import { placeBrief } from "./place-brief";
 import { propAffordances, heldObject, lowProp } from "./props";
 import { senseLine, senseRange, sensed } from "../content/props/senses";
-import { hasShutters, initialRoomPropState, performRoomAct, reactRoomProp, roomPropVerb, tickRoomProps, type RoomPropHost } from "./room-props";
+import { hasShutters, initialRoomPropState, performRoomAct, reactRoomProp, roomPropVerb, tickRoomProps, type IndoorWalkGoal, type RoomPropHost } from "./room-props";
 import type { InstrumentId } from "../audio/instruments";
 import {
   planShove,
@@ -87,17 +87,23 @@ import {
   type WorldObject,
 } from "./types";
 import { canonical, random, stateHash } from "./random";
+import { isDeskJob } from "../content/characters/city-work";
+import { officeFor } from "../content/interiors/offices";
+import { DESK_TASK_NAMES, MACHINE_WORK, deskMachine, deskTaskFor } from "../content/desk-work";
+import { MACHINE_SITES, type ComputerSite } from "../content/computers";
 import { askLines, hear, telling, tidings } from "./word";
 import { orderKeeper, type Penalty } from "../content/history/order";
 import { rockFrame } from "../content/ecology/rocks";
 import { BUILDING_BURN, BURN_SECONDS, oreAt, TORCH_SECONDS } from "../content/ecology/metals";
+import { BURN_PROPS, fireSpace, flameFuelWord, isFlameSource, isOpenFlameLight, propBurnKind, windSpreadBias } from "./fire";
 import { caveAct, caveBeastAt, caveMouthsNear, caveLevelOf, caveStrike } from "./cave";
 import { caveLight } from "../content/caves";
 import { fairEnter } from "./fair";
 import { churchBelow, tombEnter, tombMouthAt, tombMouthsNear } from "./tomb";
 import { prisonDailyGoals, prisonEnter, prisonNight, prisonServe } from "./prison";
 import { prisonAt, prisonFromPrompt, prisonStyles } from "../content/prisons";
-import { fairAt, fairById } from "../content/fairs";
+import { fairAt, fairById, govRoomForRole, marketRoomForRole } from "../content/fairs";
+import { govSecurityFor } from "../content/settlements/government";
 import { tombAt, tombStyle } from "../content/tombs";
 import { complexAct, complexGround, complexInspect, complexMap, complexTime, complexVerb, isComplexId, walkedArea, type ComplexHost } from "./complex";
 import { folkOffer, folkRobbed, type FolkHost } from "./tunnel-folk";
@@ -142,8 +148,8 @@ import { groundFor, sceneFor, type Occasion, type Scene } from "../content/plots
 import { kinCall, kinOf } from "./kin";
 import { babyTime, canNurse, her, jolt, minded, minders, newBaby, she, tendOf, type Baby, type Motion, type Tend } from "./baby";
 import { composeIntro, introText, settlementName } from "./intro";
-import { type Ailment, bodilyLimits, ailing, ailmentDef, healthPerson, conditionBody, nameFor, onsets, severity, start as startAilment, infect, exposure, diseaseTime, diseaseEvent, mealExposure, observedIllnesses, symptomsOf, updateCourse, resolvedInfection, practitioner, illnessProgress, bedridden } from "./health";
-import { householdConditions, houseTalk, seedHouseholds, settleRegard, swayRegard, worstGrievance } from "./household";
+import { type Ailment, bodilyLimits, ailing, ailmentDef, healthPerson, residentLook, conditionBody, nameFor, onsets, severity, start as startAilment, infect, exposure, diseaseTime, diseaseEvent, mealExposure, observedIllnesses, symptomsOf, updateCourse, resolvedInfection, practitioner, illnessProgress, bedridden } from "./health";
+import { householdConditions, houseTalk, seedHouseholds, settleRegard, AT_ODDS, regardBetween, swayRegard, worstGrievance } from "./household";
 import { standingOf } from "./standing";
 import { ranks } from "../content/characters/context-types";
 import { treatments, type Treatment } from "../content/health/infections";
@@ -166,7 +172,7 @@ import { buildInterior, ROOM_ORIGIN, roomAt, spotsAt, type InteriorLayout, type 
 import { buildingUse } from "../content/interiors/select";
 import { deliveryAt, motorBody, truckBody, truckOffset, besideTeam, vehicleAt, vehicleSchedule, type Vehicle } from "../world/v3/conveyances";
 import type { DailyGoal, GoalContext } from "../content/goals/types";
-import { route, type RouteResult } from "./routing";
+import { finishSteps, routeSteps, type RouteResult } from "./routing";
 import { acrossFieldRow, terrainJump, terrainLeap, type LeapResult } from "./topography";
 import { boundaryGraph } from "../render/fence-pass";
 import { advanceFauna, stepAllowed } from "./fauna-sim";
@@ -384,7 +390,7 @@ import {
   type HitClass,
   type ToolClass,
 } from "./reactions";
-import type { Ask, CallIn, Favour, Place, Point, Stats, WalkOff, WallWalk, Word } from "./types";
+import type { Ask, CallIn, Favour, Fire, Place, Point, Stats, WalkOff, WallWalk, Word } from "./types";
 import { momentRooms, type StartBrief, type WorldSetting } from "../content/geography/types";
 const GROUND_HIT: Record<string, HitClass> = {
   water: "water",
@@ -409,6 +415,7 @@ import {
 } from "../content/ecology/flora";
 import { bloomsAt } from "../content/ecology/blooms";
 import { isGrassTuft } from "../content/ecology/vegetation";
+import { treeAt, underground, undergroundLine, WEB_REACH, type Underground, type UndergroundSite } from "../content/ecology/mycorrhiza";
 import { tideAt } from "../content/geography/waterscapes";
 
 const HEN_RAIDERS = ["red-fox", "grey-fox", "golden-jackal", "coyote"];
@@ -451,6 +458,12 @@ function reverseRelation(actor: Actor, relation: SocialRelation): SocialRelation
     default: return relation.kind;
   }
 }
+/** "Old mahua", "Young ash", "Hazel sapling": the species with its growth stage. */
+const treeLabel = (tree: string, sprite: string) => {
+  const stage = /-(sapling|young|giant)$/.exec(sprite)?.[1];
+  const label = stage === "sapling" ? `${tree} sapling` : stage === "giant" ? `old ${tree}` : stage === "young" ? `young ${tree}` : tree;
+  return label.replace(/^./, (c) => c.toUpperCase());
+};
 const treeName = (sprite: string) =>
   sprite
     .replace(/^(nature-understory|nature|ecology)-/, "")
@@ -473,6 +486,18 @@ const covers = (o: WorldObject, x: number, y: number) => {
     ? Math.abs(o.pos.x - x) <= span[0] && Math.abs(o.pos.y - y) <= span[1]
     : o.pos.x === x && o.pos.y === y;
 };
+function indexObstacle(cells: Map<string, WorldObject[]>, o: WorldObject) {
+  if (o.kind !== "gate" && o.kind !== "door" && !o.prop) return;
+  const [sx, sy] = (o.prop && propDefs[o.prop]?.span) || [0, 0];
+  const [w, h] = o.size ?? [sx + 1, sy + 1];
+  for (let dy = o.size ? 0 : -sy; dy < h; dy++)
+    for (let dx = o.size ? 0 : -sx; dx < w; dx++) {
+      const key = `${o.pos.space}:${o.pos.x + dx},${o.pos.y + dy}`;
+      const here = cells.get(key);
+      if (here) here.push(o);
+      else cells.set(key, [o]);
+    }
+}
 export const nearestCell = (o: WorldObject, at: Position): Position =>
   o.size
     ? {
@@ -552,6 +577,9 @@ const workSkill: Record<ProcessFamily, SkillId> = {
   carry: "wayfaring",
   serve: "speech",
 };
+
+/** Trades outside the office whose first step of the day is at a machine. */
+const FLOOR_JOBS = new Set(["printer", "power-loom-weaver", "mill-worker"]);
 
 export class Engine {
   state: Snapshot;
@@ -1574,9 +1602,50 @@ export class Engine {
     const at = room?.work[0] ?? room?.entry;
     return place && at ? { x: at.x, y: at.y, space: place.id } : undefined;
   }
+  /** Market stallkeepers, butchers, caravan merchants and bazaar trades in a city with a covered market begin at their stall. */
+  private startInMarket(): boolean {
+    const placed = this.world.places.find((b) => b.venueRoom && fairById(b.venueRoom.venue)?.market);
+    if (!placed?.venueRoom) return false;
+    const fair = fairById(placed.venueRoom.venue);
+    if (!fair) return false;
+    const p = this.state.player, t = this.trade(), work = t?.kit.id ?? "";
+    const role = `${p.role} ${this.world.pack.setting?.role ?? ""}`;
+    const specialty = /\b(?:spice\s+merchant|silk\s+(?:merchant|broker)|caravan\s+(?:merchant|driver|trader)|flower\s+seller|fishmonger|market\s+(?:seller|inspector|butcher|greengrocer)|stallkeeper|costermonger|tea\s+(?:merchant|master)|coffee\s*(?:seller|house)|barista|carpet\s+dealer|draper|auctioneer|weighmaster|shambles|sarraf|money\s*changer)\b/i.test(role);
+    const primary = specialty || ["market-seller", "costermonger", "caravaneer", "butcher", "money-changer"].includes(work);
+    const secondary = ["merchant", "grocer", "shopkeeper", "hawker", "street-vendor", "trader"].includes(work);
+    if (!primary && !secondary) return false;
+    const share = specialty ? 1 : primary ? 0.7 : 0.35;
+    if (share < 1 && random(this.state.manifest.seed, "market-work-start", p.role) >= share) return false;
+    const host = { ...this.complex, advance() {} };
+    const room = marketRoomForRole(fair, role, work);
+    fairEnter(host, fair, true, room, doorApproach(placed));
+    return !!this.state.complex;
+  }
+  /** Civil servants, legislators, archivists, scribes, and magistrates in a city with a government complex begin in its halls. */
+  private startInGovernment(): boolean {
+    const placed =
+      this.world.places.find((b) => b.venueRoom && (b.claim?.startsWith("gov-complex-") || fairById(b.venueRoom.venue)?.gov)) ??
+      this.world.places.find((b) => b.venueRoom && b.claim?.startsWith("gov-wing-"));
+    if (!placed?.venueRoom) return false;
+    const fair = fairById(placed.venueRoom.venue);
+    if (!fair) return false;
+    const p = this.state.player, t = this.trade(), work = t?.kit.id ?? "";
+    const role = `${p.role} ${this.world.pack.setting?.role ?? ""}`;
+    const specialty = /\b(?:senator|congress|deputy|representative|minister|chancellor|vizier|magistrate|archivist|treasurer|councillor|statesman|ambassador|diplomat|mandarin|scribe|notary|tax\s*collector|civil\s*servant|government\s*clerk|royal\s*clerk|civic\s*clerk|parliament|capitol)\b/i.test(role);
+    const primary = specialty || ["clerk", "scribe", "official", "magistrate", "secretary"].includes(work);
+    if (!primary) return false;
+    const host = { ...this.complex, advance() {} };
+    const wanted = govRoomForRole(role);
+    const room = fair.areas.some((a) => a.id === wanted) ? wanted : fair.entry;
+    fairEnter(host, fair, true, room, doorApproach(placed));
+    return !!this.state.complex;
+  }
   /** Some trades begin the first morning inside their workplace. */
   startAtWork() {
     const p = this.state.player, t = this.trade();
+    if (this.startAtDesk()) { p.activity = "Indoors"; return true; }
+    if (this.startInGovernment()) return true;
+    if (this.startInMarket()) return true;
     const employer = this.world.activitySites?.("player")?.employment;
     if (t?.process.steps.some(st => st.at === "supplies") || employer?.kind === "foundation" || employer?.kind === "worship") {
       const station = this.jobStation("workplace");
@@ -1584,10 +1653,13 @@ export class Engine {
     }
     // The dairy trades work in the byre; a smallholder sees to the hens first.
     const kind = !t ? undefined : t.process.steps.some((s) => s.at === "byre") ? "byre" : t.kit.activity === "Working the smallholding" ? "henhouse" : undefined;
-    if (!t || !kind || random(this.state.manifest.seed, "start-at-work") > 0.5) return false;
-    const at = this.outbuildingSpot(t.household, kind);
-    if (!at) return false;
-    p.pos = at;
+    const at = t && kind && random(this.state.manifest.seed, "start-at-work") <= 0.5 && this.outbuildingSpot(t.household, kind);
+    if (at) { p.pos = at; return true; }
+    // Otherwise the day begins at home, not on the doorstep.
+    const home = this.world.place(this.household(p.householdId)?.residence ?? "");
+    if (!home || !this.interiorOf(home.id)) return false;
+    p.pos = this.indoorSpot(p, home.id);
+    p.activity = "Indoors";
     return true;
   }
   /** Fixes the day's places and people at its first command, so a replay that
@@ -2022,7 +2094,13 @@ export class Engine {
       { kind: "hurt", delta: sum("hurt") },
     ].filter((ch) => ch.delta);
     for (const e of effects)
-      if (e.type === "day") { if (work) work.quality = Math.max(-2, Math.min(2, (work.quality ?? 0) + e.delta)); }
+      if (e.type === "day") {
+        if (work) {
+          work.quality = Math.max(-2, Math.min(2, (work.quality ?? 0) + e.delta));
+          // The day turning out as good or as bad as it can shows on the player.
+          if (Math.abs(work.quality) === 2 && Math.sign(e.delta) === Math.sign(work.quality)) this.cue("player", work.quality > 0 ? "joy" : "sag");
+        }
+      }
       else if (e.type === "pay") { if (work) work.pay = (work.pay ?? 0) + e.delta; }
       else if (e.type === "risk") {
         if (s.manifest.disease) exposure(s, p, e.ailment, `activity:${id}:${s.clock}`, "activity", -Math.log1p(-Math.min(0.999, e.odds)), s.clock);
@@ -2038,6 +2116,7 @@ export class Engine {
           if (p.heldItem === item) delete p.heldItem;
           else p.inventory[item]!--;
           this.event(`They took your ${this.item(item)?.name.toLowerCase() ?? item}.`);
+          this.cue("player", "shock");
         }
       }
       else if (e.type === "hurt") this.hurt(e.n, e.cause, e.injury);
@@ -2071,6 +2150,7 @@ export class Engine {
         if (owed) {
           delete theirs!.credit;
           delete theirs!.owes;
+          this.cue("player", "joy");
           if (owed.repayment === "money") p.inventory.coin = (p.inventory.coin ?? 0) + owed.amount;
           else if (s.economy) addStock(s.economy, mine!, owed.good, owed.amount);
         }
@@ -3075,11 +3155,13 @@ export class Engine {
     /** Named when the owner should find out later if none of theirs saw. */
     lost?: { what: string; pos: Position };
   }) {
-    let seen = false;
+    let seen = false, caught = false;
     for (const w of this.witnesses(o.radius ?? 15, o.at)) {
       const theirs = this.minds(w, o.owner);
       seen ||= theirs;
       if (o.cost(theirs) <= 0) continue;
+      if (!caught) this.cue("player", "abashed", w.pos);
+      caught = true;
       this.witnessReaction(w, o.memory(theirs), o.cost(theirs));
       this.regard(w, -o.cost(theirs), theirs || !o.owner ? "anger" : "alarm", !theirs);
       if (o.cost(theirs) >= 3) this.provoke(w, `${o.story.act} ${o.story.object ?? "property"}`);
@@ -3191,9 +3273,6 @@ export class Engine {
     if (events.length > 4) events.shift();
   }
   private tickObstacles?: Map<string, typeof this.state.objects>;
-  // Per-advance indexes. All undefined outside advance(), where the callers
-  // fall back to the linear scans they replace.
-  private barriersAt?: Map<string, WorldObject[]>;
   private actorsAt?: Map<string, Actor[]>;
   private actorCell?: Map<string, string>;
   private actorsById?: Map<string, Actor>;
@@ -3535,8 +3614,20 @@ export class Engine {
       return;
     }
     if (where === "fair") {
-      const s = this.world.pack.setting, fair = s && ((s.venue ? fairById(s.venue) : undefined) ?? fairAt(s.lon, s.lat, s.year));
-      if (fair) fairEnter(host, fair, true, s?.venueRoom);
+      const s = this.world.pack.setting;
+      let fair = s && ((s.venue ? fairById(s.venue) : undefined) ?? fairAt(s.lon, s.lat, s.year));
+      let out: Point | undefined;
+      if (fair?.market) {
+        const placed =
+          this.world.places.find((b) => b.venueRoom && fairById(b.venueRoom.venue)?.market === fair!.market) ??
+          this.world.places.find((b) => b.venueRoom && fairById(b.venueRoom.venue)?.market);
+        if (placed?.venueRoom) {
+          fair = fairById(placed.venueRoom.venue) ?? fair;
+          out = doorApproach(placed);
+        }
+      }
+      const room = s?.venueRoom && fair?.areas.some((a) => a.id === s.venueRoom) ? s.venueRoom : fair?.entry;
+      if (fair) fairEnter(host, fair, true, room, out);
       return;
     }
     if (where === "tomb") {
@@ -4277,14 +4368,26 @@ export class Engine {
     const s = (entrance && this.world.geography?.packAt(entrance.x,entrance.y)?.setting) ?? this.world.pack.setting;
     const houses = this.state.households?.filter(h => h.residence === space);
     const household = houses?.find(h => h.members.includes(place?.owner ?? "")) ?? houses?.[0];
-    if (!place || (storey.n && !floor) || (!floor && place.access !== "household" && !household && !buildingUse(place.claim)) || !s) {
+    // An office block or a works is a workplace whether or not a household keeps it.
+    const office = place?.landUse === "industrial" || (place?.landUse === "downtown" && !!s && !!officeFor(place.name, s.year));
+    if (!place || (storey.n && !floor) || (!floor && place.access !== "household" && !household && !buildingUse(place.claim) && !office) || !s) {
       this.interiors.set(space, null);
       return undefined;
     }
     const head = [this.state.player, ...this.state.actors].find((a) => a.id === (household?.members[0] ?? place.owner));
     const kit = head && livelihoodOf(this.world.pack, head);
-    const bench = propDefs[this.object(`${space}-work`)?.prop ?? ""]?.family ?? (kit && processFor(kit)?.stations[0]);
+    const bench = kit?.id === "printer" ? "press" : propDefs[this.object(`${space}-work`)?.prop ?? ""]?.family ?? (kit && processFor(kit)?.stations[0]);
     const exit = this.state.objects.find((o) => o.kind === "exit" && o.pos.space === space);
+    const residentActors = (houses ?? []).flatMap((h) => h.members.map((id) => id === "player" ? this.state.player : this.actorsById?.get(id) ?? this.state.actors.find((a) => a.id === id)))
+      .filter((a): a is Actor => !!a && !a.dead);
+    const residentIds = new Set(residentActors.map((a) => a.id));
+    const childCount = residentActors.filter((a) => (a.age ?? 99) < 14).length;
+    const couplePairs = new Set<string>();
+    for (const a of residentActors) {
+      for (const r of a.relations ?? []) {
+        if (r.kind === "partner" && residentIds.has(r.other)) couplePairs.add([a.id, r.other].sort().join(":"));
+      }
+    }
     const room = buildInterior(
       floor ? { ...place, id: space, name: floor.name } : place,
       {
@@ -4299,10 +4402,11 @@ export class Engine {
         climate: s.climate,
       },
       { seed: this.state.manifest.seed, fortune: household?.fortune,
-        childResident: houses?.some(h => (h.infants ?? 0) > 0 || h.members.some(id => {
-          const a = id === "player" ? this.state.player : this.actorsById?.get(id) ?? this.state.actors.find(a => a.id === id);
-          return a && !a.dead && (a.age ?? 99) < 12;
-        })), activity: kit?.activity, ownerRole: head?.role, hour: (this.state.clock / 3600) % 24, good: household?.makes?.[0], bench, profile: floor?.profile ?? this.forcedProfiles.get(place.id), colorway: floor?.colorway, storey: floor && storey.n,
+        childResident: (houses?.some(h => (h.infants ?? 0) > 0) ?? false) || childCount > 0,
+        residents: residentActors.length || undefined,
+        children: residentActors.length ? childCount : undefined,
+        couples: residentActors.length ? couplePairs.size : undefined,
+        activity: kit?.activity, ownerRole: head?.role, hour: (this.state.clock / 3600) % 24, good: household?.makes?.[0], bench, profile: floor?.profile ?? this.forcedProfiles.get(place.id), colorway: floor?.colorway, storey: floor && storey.n,
         lift: floor?.kind === "home" ? (this.towerOf(place.id)!.style.lift.name === "Stairs" ? "stair" : "lift") : undefined },
     );
     this.interiors.set(space, room);
@@ -4314,6 +4418,10 @@ export class Engine {
     move(`${space}-bed`, room.bedCell);
     move(`${space}-chest`, room.store);
     move(`${space}-work`, room.benchCell ?? room.workCell);
+    const indoorStore = this.object(`${space}-store`);
+    if (indoorStore && indoorStore.pos.space === space && !room.floor.has(`${indoorStore.pos.x},${indoorStore.pos.y}`)) {
+      indoorStore.pos = { x: room.store.x, y: room.store.y, space };
+    }
     // A room met again, from a save or a second engine, keeps the furniture it has.
     if (!this.state.objects.some((o) => o.id.startsWith(`${space}-room-`)))
       for (const f of room.furniture) {
@@ -4445,6 +4553,7 @@ export class Engine {
       const place = this.world.place(space);
       const trades = new Set(room.staff.map(st => benshiFilm && st.work === "musician" && st.spot === "stage" ? "benshi" : st.work));
       const assigned = [s.player, ...s.actors].filter(a => a.kind === "human" && !a.dead && !a.staff &&
+        (a === s.player || a.pos.space === space) &&
         trades.has(a.origin?.livelihood ?? "") &&
         (a.id === place?.owner || this.world.activitySites?.(a.id)?.employment?.id === space));
       room.staff.forEach((st, i) => {
@@ -4839,9 +4948,46 @@ export class Engine {
       const free = list.filter((p) => !taken.has(`${p.x},${p.y}`) && !moved.has(p.propId) && (p.on || !this.blocked(p.x, p.y, space)));
       if (!free.length) continue;
       // The front of the work goes to whoever works it; seats and beds are shared out.
-      const row = rite?.row && free.filter(s => s.kind === "prayer").sort((a,b) => a.y-b.y || a.x-b.x)[0];
-      const beds = sleeping ? free.filter(s => !!room.plan.rooms[room.props[s.propId]?.room ?? 0]?.childSleepsHere === ((a.age ?? 99) < 12)) : [];
-      const spot = beds.length ? beds[index % beds.length] : row || (rite || duties || teaching || stall ? free[Math.floor(random(this.state.manifest.seed, "shift-station", a.id, label) * free.length)] : n === 0 && working ? free[0] : free[index % free.length]);
+      const row = rite?.row ? free.filter(s => s.kind === "prayer").sort((a,b) => a.y-b.y || a.x-b.x)[0] : undefined;
+      let bedPick: Spot | undefined;
+      if (sleeping && order[n] === room.beds) {
+        const isChild = (a.age ?? 99) < 14;
+        const partnerId = a.relations?.find((r) => r.kind === "partner")?.other;
+        const partnerUse = partnerId ? this.indoorUses.get(partnerId) : undefined;
+        if (partnerUse && partnerUse.space === space && partnerUse.role === "bed") {
+          bedPick = free.find((s) => s.propId === partnerUse.propId);
+        }
+        if (!bedPick) {
+          const spotsPerProp = new Map<number, number>();
+          for (const s of room.beds) spotsPerProp.set(s.propId, (spotsPerProp.get(s.propId) ?? 0) + 1);
+          const takenProps = new Set<number>();
+          for (const [uid, u] of this.indoorUses) if (uid !== a.id && u.space === space && u.role === "bed" && u.propId >= 0) takenProps.add(u.propId);
+          const inKids = (s: Spot) => !!room.plan.rooms[room.props[s.propId]?.room ?? 0]?.childSleepsHere;
+          const isDouble = (s: Spot) => (spotsPerProp.get(s.propId) ?? 1) >= 2;
+          const ranked = [...free].sort((x, y) => {
+            const score = (s: Spot) => {
+              let v = 0;
+              if (isChild) {
+                if (inKids(s)) v += 20;
+                if (!isDouble(s)) v += 8;
+                if (!takenProps.has(s.propId)) v += 4;
+              } else if (partnerId) {
+                if (!inKids(s)) v += 16;
+                if (isDouble(s)) v += 12;
+                if (!takenProps.has(s.propId)) v += 6;
+              } else {
+                if (!inKids(s)) v += 16;
+                if (!takenProps.has(s.propId)) v += 14;
+                if (!isDouble(s)) v += 6;
+              }
+              return v;
+            };
+            return score(y) - score(x);
+          });
+          bedPick = ranked[0];
+        }
+      }
+      const spot = bedPick ?? row ?? (rite || duties || teaching || stall ? free[Math.floor(random(this.state.manifest.seed, "shift-station", a.id, label) * free.length)] : n === 0 && working ? free[0] : free[index % free.length]);
       a.direction = spot.facing;
       delete a.facing;
       const of = order[n];
@@ -4849,12 +4995,17 @@ export class Engine {
       return { x: spot.x, y: spot.y, space };
     }
     const exit = `${room.exit.x},${room.exit.y}`;
-    // Whoever has no bed sleeps on the floor, near the fire if there is one.
-    const warm = room.fire[0] ?? room.entry;
+    // Whoever has no bed sleeps on the floor in a bedroom or hall (never on the kitchen floor by a cooker).
+    const hearthFire = room.fire.find((f) => f.kind !== "cooker" && f.kind !== "range");
+    const warm = hearthFire ?? room.beds[0] ?? room.entry;
+    const sleepRoomRank = (x: number, y: number) => {
+      const r = roomAt(room, x, y)?.role;
+      return r === "sleep" ? 0 : r === "hall" || r === "entry" ? 1 : r === "kitchen" ? 9 : 3;
+    };
     const floor = [...room.walk]
       .map((k) => k.split(",").map(Number))
       .filter(([x, y]) => !taken.has(`${x},${y}`) && `${x},${y}` !== exit && !this.blocked(x, y, space) && !(x === room.entry.x && y === room.entry.y) && inWing({x,y}) && (!front || roomAt(room, x, y) !== front))
-      .sort(([ax, ay], [bx, by]) => (sleeping ? Math.hypot(ax - warm.x, ay - warm.y) - Math.hypot(bx - warm.x, by - warm.y) : 0));
+      .sort(([ax, ay], [bx, by]) => (sleeping ? (sleepRoomRank(ax, ay) - sleepRoomRank(bx, by)) || (Math.hypot(ax - warm.x, ay - warm.y) - Math.hypot(bx - warm.x, by - warm.y)) : 0));
     // A standing congregation fills the nave below the chancel, front rows first, facing the altar.
     const altar = wing ? room.props.find(q => room.rooms[q.room ?? 0] === wing && q.kind === "altar") :
       room.params.program === "rows" ? room.props.find(q => q.kind === "altar") : undefined;
@@ -5257,7 +5408,13 @@ export class Engine {
   private emptyHands() {
     const p = this.state.player;
     if (p.heldItem) {
-      p.inventory[p.heldItem] = (p.inventory[p.heldItem] ?? 0) + 1;
+      if (p.heldItem === "torch" && p.torchOut !== undefined) {
+        delete p.torchOut;
+        p.inventory.torch = Math.max(0, (p.inventory.torch ?? 0) - 1);
+        if (!p.inventory.torch) delete p.inventory.torch;
+      } else {
+        p.inventory[p.heldItem] = (p.inventory[p.heldItem] ?? 0) + 1;
+      }
       delete p.heldItem;
     }
     const carried = this.state.objects.find((o) => o.id === p.held);
@@ -5283,9 +5440,14 @@ export class Engine {
       return this.tiltProp(prop, dx, dy);
     }
     if (def.breakable && !prop.broken) {
+      const wasFlame = isOpenFlameLight(prop, this.interiorOf(prop.pos.space), this.world.pack.setting?.year ?? 0, this.state.clock);
       this.propOwnership(prop, "break");
       prop.damage = (prop.damage ?? 0) + blows;
       if (prop.damage < (toughness(hit) ?? 2)) return "damaged";
+      if (wasFlame) {
+        this.spillFlameLight(prop, "break");
+        return "broke";
+      }
       prop.broken = true;
       prop.open = true;
       prop.depleted = false;
@@ -5293,7 +5455,12 @@ export class Engine {
       return "broke";
     }
     if (def.tips && !prop.tipped) {
+      const wasFlame = isOpenFlameLight(prop, this.interiorOf(prop.pos.space), this.world.pack.setting?.year ?? 0, this.state.clock);
       this.propOwnership(prop, "break");
+      if (wasFlame) {
+        this.spillFlameLight(prop, "topple");
+        return "tipped";
+      }
       prop.tipped = true;
       prop.open = true;
       return "tipped";
@@ -6420,6 +6587,7 @@ export class Engine {
     const line = familiar ? `${p.name.split(" ")[0]}, knock next time. I need you to leave.`
       : (a.age ?? 30) < 15 ? "Who are you? Get out!" : this.standsGround(a) ? "Get out of my house!" : "Who let you in? Please leave.";
     this.rememberExchange(a, `${a.name} spots you. “${line}”`, { actor: a.id, kind: "warning", place: space });
+    this.cue("player", "abashed", a.pos);
     hear(a, { act: "walked uninvited into", object: "home", victim: a.id, tone: -3, at: clock, hops: 0 });
     this.confronting = a.id;
   }
@@ -6542,35 +6710,268 @@ export class Engine {
       }
     }
   }
-  /** In rain, snow or a dust storm most people out of doors drop what they are
-   * doing and hurry home; a few work on regardless. */
+  private wavedAt = new Map<string, number>();
+  /** Probability (0..0.92) an NPC walks over to talk when waved at, combining
+   * their relationship and trust with their Big Five personality traits. */
+  waveApproachChance(a: Actor): number {
+    if (a.dead || a.kind !== "human" || a.terror || a.id === this.conversing || a.trust < WARY) return 0;
+    const stats = statsOf(this.state.manifest.seed, a);
+    const p = this.state.player;
+    const rel =
+      a.relations?.find((r) => r.other === p.id)?.kind ??
+      p.relations?.find((r) => r.other === a.id)?.kind;
+    const kin = kinOf(this.state).some((k) => k.actor.id === a.id);
+    let chance = 0.22;
+    if (rel === "partner" || rel === "child" || rel === "parent") chance += 0.42;
+    else if (rel === "friend" || rel === "ritual-kin" || kin) chance += 0.32;
+    else if (rel) chance += 0.2;
+    chance += Math.min(0.28, a.trust * 0.08);
+    chance += (stats.extraversion - 50) / 140;
+    chance += (stats.agreeableness - 50) / 260;
+    if (!kin && !rel) chance -= Math.max(0, stats.neuroticism - 50) / 280;
+    if (/work|labour|tend|sell|guard/i.test(a.activity ?? ""))
+      chance -= Math.max(0, stats.conscientiousness - 40) / 360;
+    return Math.max(0.04, Math.min(0.92, chance));
+  }
+  /** Wave at someone within earshot (or into empty air). Depending on trust,
+   * relationship, and personality they may walk over to start a conversation,
+   * wave or nod back, or ignore the gesture. */
+  wave(targetId?: string): "alone" | "approaching" | "waved" | "nodded" | "stall" | "cold" {
+    const p = this.state.player, clock = this.state.clock;
+    const a = targetId
+      ? this.state.actors.find((x) => x.id === targetId && x.kind === "human" && !x.dead && x.pos.space === p.pos.space)
+      : undefined;
+    if (a) p.direction = this.directionTo(p.pos, a.pos);
+    this.cue("player", "wave", a?.pos);
+    if (!a) {
+      this.event("You raise a hand, though nobody nearby is looking.", "social");
+      return "alone";
+    }
+    if (this.approaching?.id === a.id) {
+      this.event(`${a.name} is already heading over.`, "social");
+      return "approaching";
+    }
+    if (a.trust < WARY) {
+      if (a.trust <= -3) {
+        a.direction = this.directionTo(a.pos, p.pos);
+        this.cue(a.id, "anger", p.pos);
+        this.event(`You wave to ${a.name}, who gives you a cold look and keeps going.`, "social");
+      } else {
+        a.direction = (this.directionTo(a.pos, p.pos) + 2) % 4;
+        this.event(`You wave to ${a.name}, who pretends not to notice.`, "social");
+      }
+      return "cold";
+    }
+    a.direction = this.directionTo(a.pos, p.pos);
+    const stats = statsOf(this.state.manifest.seed, a);
+    const recent = clock < (this.wavedAt.get(a.id) ?? -Infinity);
+    this.wavedAt.set(a.id, clock + 60);
+    if (keepsShop(this.world.pack, a)) {
+      this.cue(a.id, "beckon", p.pos);
+      this.event(`You wave to ${a.name}, who waves back from their stall.`, "social");
+      return "stall";
+    }
+    const free = !recent && !this.approaching && !a.terror && !a.guard && !a.watch && !a.mount && !a.tends && a.id !== this.conversing;
+    if (free && this.rng(`wave:${a.id}:${clock}`) < this.waveApproachChance(a)) {
+      this.cue(a.id, "wave", p.pos);
+      const rel =
+        a.relations?.find((r) => r.other === p.id)?.kind ??
+        p.relations?.find((r) => r.other === a.id)?.kind;
+      const kin = kinOf(this.state).some((k) => k.actor.id === a.id);
+      const hour = Math.floor(clock / 3600) % 24;
+      const greeting = hour < 12 ? "Morning" : hour < 18 ? "Afternoon" : "Evening";
+      const line =
+        rel === "partner" || rel === "child" || rel === "parent" || kin
+          ? "Hey—good to catch you out here. How's your day going?"
+          : rel === "friend" || rel === "ritual-kin" || a.trust >= WARM
+            ? "Good to see you! Have you got a minute?"
+            : `${greeting}—saw you wave. Everything alright?`;
+      this.approaching = {
+        id: a.id,
+        title: a.name,
+        line,
+        situation: "The player waved to you from across the way, so you walked over to say hello and start a conversation.",
+        until: clock + 120,
+        valid: () => !a.dead && a.pos.space === p.pos.space && distance(a.pos, p.pos) <= 18,
+      };
+      this.event(`You wave to ${a.name}. They wave back and head over to talk.`, "social");
+      return "approaching";
+    }
+    if (a.trust >= WARM || stats.extraversion >= 55) {
+      this.cue(a.id, "wave", p.pos);
+      this.event(`You wave to ${a.name}, and they wave back.`, "social");
+      return "waved";
+    }
+    this.cue(a.id, "nod", p.pos);
+    this.event(`You wave to ${a.name}, who gives you a polite nod.`, "social");
+    return "nodded";
+  }
+  /** In rain, snow or a dust storm people out of doors make for cover: the
+   * eaves of a house or a big tree if one is near, home if not. A drizzle
+   * moves only the nervous, and a few work on in anything. */
   private runIndoors(clock: number) {
-    const setting = this.world.pack.setting;
-    const sky = weatherAt(skySeed(this.state.manifest), setting?.climate ?? "temperate", setting?.season ?? "spring", clock).condition;
-    if (!foul(sky)) return;
+    const setting = this.world.pack.setting, seed = this.state.manifest.seed;
+    const sky = weatherAt(skySeed(this.state.manifest), setting?.climate ?? "temperate", setting?.season ?? "spring", clock);
+    if (!foul(sky.condition)) return;
+    const what = sky.condition;
+    // Rain runs from 0 to 1, a drizzle under 0.25; snow and dust have no such scale.
+    const hard = what === "rain" ? 0.2 + sky.rain * 1.6 : 1.2;
+    const taken = new Set<string>();
+    for (const a of this.state.actors) {
+      if (a.errand?.why !== "shelter") continue;
+      taken.add(`${a.errand.to.x},${a.errand.to.y}`);
+      // Held while it lasts, then let go a few at a time, not all at once.
+      a.errand.until = Math.max(a.errand.until, clock + 600 + Math.floor(random(seed, "shelter-leave", a.id) * 600));
+    }
     for (const a of this.state.actors) {
       if (a.kind !== "human" || a.dead || a.pos.space !== "outside" || a.offRoutine || a.errand || a.tends || a.guard || a.mount) continue;
       // A stall has its awning and a seller's living is the day's trade.
       if (keepsShop(this.world.pack, a)) continue;
-      const roll = random(this.state.manifest.seed, "shelter", a.id, Math.floor(clock / 3600));
+      const hour = Math.floor(clock / 3600), roll = random(seed, "shelter", a.id, hour);
       // The diligent and those who cannot afford a lost day work on in it; the well-off never do.
-      const rank = standingOf(this.state.manifest.seed, a)?.rank;
-      const stays = rank === "gentry" || rank === "elite" ? 0 : 0.03 + statsOf(this.state.manifest.seed, a).conscientiousness / 400 + (rank === "destitute" ? 0.1 : 0);
-      if (a.id === this.conversing || roll < stays) continue;
-      // Some only get as far as the nearest doorway and wait it out there.
-      const door = roll < 0.3 && this.world.places
-        .filter((pl) => pl.access === "public" || pl.door)
-        .map((pl) => ({ ...doorApproach(pl), space: "outside" as const }))
-        .filter((d) => distance(d, a.pos) < 12)
-        .sort((d1, d2) => distance(d1, a.pos) - distance(d2, a.pos))[0];
-      if (roll < 0.3 && !door) continue;
-      a.errand = door
-        ? { to: door, label: `Sheltering in a doorway from the ${sky}`, until: clock + 1200 }
-        : { to: copy(a.home), label: `Hurrying home out of the ${sky}`, until: clock + 1200 };
+      const rank = standingOf(seed, a)?.rank, t = statsOf(seed, a);
+      const stays = rank === "gentry" || rank === "elite" ? 0 : 0.03 + t.conscientiousness / 400 + (rank === "destitute" ? 0.1 : 0);
+      if (a.id === this.conversing || roll < stays || random(seed, "shelter-minds", a.id, hour) >= hard + (t.neuroticism - 50) / 200) continue;
+      const walk = distance(a.home, a.pos);
+      // Cover on the spot beats a long wet walk; otherwise most would sooner be home.
+      const cover = walk > 2 && (roll < 0.4 || walk > 30) ? this.coverNear(a, taken, what !== "dust") : undefined;
+      if (cover) taken.add(`${cover.to.x},${cover.to.y}`);
+      a.errand = cover
+        ? { to: cover.to, label: `Sheltering under ${cover.under} from the ${what}`, until: clock + 1200, pose: "idle", face: { x: cover.to.x, y: cover.to.y + 1 }, why: "shelter" }
+        : { to: copy(a.home), label: `Hurrying home out of the ${what}`, until: clock + 1200, why: "shelter" };
       a.activity = a.errand.label;
       a.offRoutine = true;
       this.routes.delete(a.id);
     }
+  }
+  /** The nearest dry standing room within ten cells: the row under a building's
+   * front eaves, or beside the trunk of a big tree. */
+  private coverNear(a: Actor, taken: Set<string>, trees: boolean) {
+    const free = (x: number, y: number) =>
+      !taken.has(`${x},${y}`) && !this.blocked(x, y, "outside") && !this.actorAt({ x, y, space: "outside" }, a.id) && !this.playerOn({ x, y, space: "outside" });
+    const spots: { x: number; y: number; under: string }[] = [];
+    for (const pl of this.world.places) {
+      const y = pl.y + pl.h;
+      if (Math.abs(y - a.pos.y) > 10 || pl.x > a.pos.x + 10 || pl.x + pl.w < a.pos.x - 10) continue;
+      const door = doorApproach(pl);
+      // The doorstep is left clear for people going in and out.
+      for (let x = pl.x; x < pl.x + pl.w; x++) if (!(x === door.x && y === door.y)) spots.push({ x, y, under: "the eaves" });
+    }
+    if (trees)
+      for (let dy = -6; dy <= 6; dy++)
+        for (let dx = -6; dx <= 6; dx++) {
+          const x = a.pos.x + dx, y = a.pos.y + dy, plant = this.world.decoration(x, y);
+          if (plant?.solid && plantClass(plant.sprite) === "large")
+            for (const [ox, oy] of [[0, 1], [-1, 1], [1, 1], [-1, 0], [1, 0]]) spots.push({ x: x + ox, y: y + oy, under: "a tree" });
+        }
+    const far = (q: Point) => Math.hypot(q.x - a.pos.x, q.y - a.pos.y);
+    const best = spots
+      .filter((q) => far(q) <= 10)
+      .sort((q, r) => far(q) - far(r))
+      // A row behind a yard fence is no use to someone in the street.
+      .find((q) => free(q.x, q.y) && this.findRoute(a.pos, q, a.id, 600).path.length > 0);
+    return best && { to: { x: best.x, y: best.y, space: "outside" as const }, under: best.under };
+  }
+  /** Free to be drawn off their day: on their routine, with no post, charge or stall to keep, and not in mourning. */
+  private atLeisure(a: Actor) {
+    return !(a.offRoutine || a.errand || a.tends || a.guard || a.mount || a.staff || a.task || a.post || a.watch || a.follows || a.perch || a.seated || a.figure) &&
+      !keepsShop(this.world.pack, a) && !this.conditions?.get(a.householdId ?? "")?.mourning;
+  }
+  /** Where each person near the player stood at the last look, to tell who is passing from who is standing about. */
+  private chatSeen = new Map<string, string>();
+  /** Two people who pass in the street may stop and talk a few minutes, the
+   * sociable and the friendly most; households at odds never do. A talker
+   * tells the other something they have heard, and a third may join. */
+  private stopToChat(clock: number) {
+    const s = this.state, p = s.player.pos, seed = s.manifest.seed, setting = this.world.pack.setting;
+    const chatting = s.actors.filter((a) => a.errand?.why === "chat");
+    // Whoever is left talking to someone called away gives it up.
+    for (const a of chatting) if (this.actorsById?.get(a.errand!.chase!)?.errand?.why !== "chat") a.errand!.until = clock;
+    const hour = Math.floor(clock / 3600) % 24;
+    if (p.space !== "outside" || hour < 6 || hour >= 22) return this.chatSeen.clear();
+    if (foul(weatherAt(skySeed(s.manifest), setting?.climate ?? "temperate", setting?.season ?? "spring", clock).condition)) return;
+    const near = s.actors.filter((a) => a.kind === "human" && !a.dead && a.pos.space === "outside" && (a.age ?? 30) >= 6 && a.id !== this.conversing && distance(a.pos, p) <= 25);
+    const was = this.chatSeen;
+    this.chatSeen = new Map(near.map((a) => [a.id, `${a.pos.x},${a.pos.y}`]));
+    const passing = (a: Actor) => was.has(a.id) && was.get(a.id) !== `${a.pos.x},${a.pos.y}`;
+    for (const a of near) {
+      if (!this.atLeisure(a) || !passing(a)) continue;
+      const mine = statsOf(seed, a);
+      for (const b of near) {
+        const joining = b.errand?.why === "chat";
+        if (b === a || distance(a.pos, b.pos) > 3 || !(joining ? chatting.filter((c) => c.errand!.chase === b.id).length < 2 : this.atLeisure(b))) continue;
+        const [ha, hb] = [a.householdId ?? "", b.householdId ?? ""];
+        const regard = Math.min(regardBetween(s, ha, hb), regardBetween(s, hb, ha));
+        if (regard <= AT_ODDS) continue;
+        const theirs = statsOf(seed, b);
+        const keen = ((mine.extraversion + theirs.extraversion) / 200) * (ha === hb ? 0.9 : 0.6) + regard / 12;
+        // One roll for the pair each ten minutes, however often they are looked at.
+        if (random(seed, "chat", a.id < b.id ? a.id : b.id, a.id < b.id ? b.id : a.id, Math.floor(clock / 600)) >= (joining ? keen / 2 : keen)) continue;
+        const until = joining ? b.errand!.until : clock + (3 + Math.floor((mine.extraversion + theirs.extraversion) / 25)) * 60;
+        for (const [x, y] of joining ? [[a, b]] : [[a, b], [b, a]]) {
+          x.errand = { to: copy(y.pos), chase: y.id, label: `Talking with ${y.name}`, until, why: "chat" };
+          x.activity = x.errand.label;
+          x.offRoutine = true;
+          this.routes.delete(x.id);
+          // The talkative tell; the kind keep a story to themselves more often.
+          const t = x === a ? mine : theirs;
+          if (x.word?.length && random(seed, "chat-tell", x.id, clock) < 0.3 + t.extraversion / 150 - Math.max(0, t.agreeableness - 60) / 100) this.pass(x, y, clock);
+        }
+        chatting.push(a, ...(joining ? [] : [b]));
+        break;
+      }
+    }
+  }
+  /** Now and then someone curious and in no hurry drops their day and walks out
+   * past the houses to high ground or the water, looks a while, and comes back. */
+  private wanderOff(clock: number) {
+    const s = this.state, p = s.player.pos, seed = s.manifest.seed, setting = this.world.pack.setting;
+    const hour = Math.floor(clock / 3600);
+    if (p.space !== "outside" || hour % 24 < 8 || hour % 24 >= 19) return;
+    if (foul(weatherAt(skySeed(s.manifest), setting?.climate ?? "temperate", setting?.season ?? "spring", clock).condition)) return;
+    if (s.actors.filter((a) => a.errand?.why === "wander").length >= 2) return;
+    for (const a of s.actors) {
+      if (a.kind !== "human" || a.dead || a.pos.space !== "outside" || (a.age ?? 30) < 12 || a.id === this.conversing || distance(a.pos, p) > 30 || !this.atLeisure(a)) continue;
+      const t = statsOf(seed, a);
+      // About one hour in five for the most curious and least dutiful; never for the incurious.
+      if (random(seed, "wander", a.id, hour) >= (t.openness - 55) / 180 + (50 - t.conscientiousness) / 500) continue;
+      const spot = this.prospect(a, hour);
+      if (!spot) continue;
+      const until = clock + (20 + Math.floor(random(seed, "wander-stay", a.id, hour) * 25)) * 60;
+      a.errand = {
+        to: spot.to, label: spot.label, until, why: "wander",
+        // The dreamier half sit down to it.
+        pose: t.conscientiousness < 45 ? "sit" : "idle",
+        face: { x: spot.to.x + Math.sign(spot.to.x - a.pos.x), y: spot.to.y + Math.sign(spot.to.y - a.pos.y) },
+      };
+      a.activity = spot.label;
+      a.offRoutine = true;
+      this.routes.delete(a.id);
+      return;
+    }
+  }
+  /** Somewhere worth walking out to, 25 to 50 cells off and clear of the
+   * houses: best by water, next best on higher ground. */
+  private prospect(a: Actor, hour: number) {
+    const seed = this.state.manifest.seed;
+    const height = (x: number, y: number) => this.world.topography?.(x, y)?.height ?? 0;
+    const water = (x: number, y: number) => [[0, -2], [2, 0], [0, 2], [-2, 0], [0, -4], [4, 0], [0, 4], [-4, 0]]
+      .some(([dx, dy]) => this.world.terrain(x + dx, y + dy) === "water");
+    const here = height(a.pos.x, a.pos.y);
+    const spots = Array.from({ length: 16 }, (_, i) => {
+      const turn = (i / 16 + random(seed, "wander-turn", a.id, hour)) * Math.PI * 2, far = 25 + random(seed, "wander-far", a.id, hour, i) * 25;
+      const x = Math.round(a.pos.x + Math.cos(turn) * far), y = Math.round(a.pos.y + Math.sin(turn) * far);
+      const wet = water(x, y), rise = height(x, y) - here;
+      return { x, y, wet, rise, worth: (wet ? 3 : 0) + Math.max(0, rise) + random(seed, "wander-worth", a.id, hour, i) };
+    })
+      .filter((q) => !this.blocked(q.x, q.y, "outside") && !this.world.places.some((pl) => q.x > pl.x - 6 && q.x < pl.x + pl.w + 6 && q.y > pl.y - 6 && q.y < pl.y + pl.h + 6))
+      .sort((q, r) => r.worth - q.worth);
+    // The three best only: each is a long search, and a walk nobody can make is not worth a fourth.
+    const best = spots.slice(0, 3).find((q) => this.findRoute(a.pos, q, a.id, 5000).path.length > 0);
+    return best && {
+      to: { x: best.x, y: best.y, space: "outside" as const },
+      label: best.wet ? "Gone to look at the water" : best.rise > 0 ? "Gone up to look at the view" : "Gone for a walk out of town",
+    };
   }
   /** Through the day a few idle people near the player sit down in the street
    * or at the dice pitch to the local game, two or three to a board. */
@@ -6604,8 +7005,7 @@ export class Engine {
       const keen = (a: Actor) => { const t = statsOf(s.manifest.seed, a); return distance(a.pos, at) + (t.conscientiousness - t.extraversion) / 10; };
       const players = s.actors
         .filter((a) => a.kind === "human" && !a.dead && a.pos.space === "outside" && (a.age ?? 30) >= 16 && a.id !== this.conversing &&
-          !(a.offRoutine || a.errand || a.tends || a.guard || a.mount || a.staff || a.task || a.post || a.watch || a.follows || a.perch || a.seated || a.figure) &&
-          !keepsShop(this.world.pack, a) && distance(a.pos, at) < 22 && !this.conditions?.get(a.householdId ?? "")?.mourning)
+          this.atLeisure(a) && distance(a.pos, at) < 22)
         // The sociable and the easygoing are the ones who stop for a game.
         .sort((a, b) => keen(a) - keen(b))
         .slice(0, size);
@@ -7149,25 +7549,134 @@ export class Engine {
       lame: Math.max(l.lame, b.lame, crooked ? 1 : 0) as 0 | 1 | 2,
     };
   }
+  /** Tiers the ground falls away in the next cell: what a step off this edge would drop. */
+  dropAhead(dx: number, dy: number) {
+    const p = this.state.player;
+    if (p.pos.space !== "outside" || p.perch || p.afloat) return 0;
+    const height = (x: number, y: number) => this.world.topography?.(x, y)?.height ?? (this.world.elevation?.(x, y) ?? 0) / TERRAIN_STEP;
+    return Math.max(0, height(p.pos.x, p.pos.y) - height(p.pos.x + dx, p.pos.y + dy));
+  }
+  /** The old, small children and the hurt fall harder: a drop a fit adult takes on bent legs can break them. */
+  private frailty(age: number, health: number, hurt: boolean) {
+    return (age >= 70 ? 1.6 : age >= 55 ? 1.3 : age < 10 ? 1.15 : 1) * (health < 30 ? 1.4 : health < 60 ? 1.2 : 1) * (hurt ? 1.2 : 1);
+  }
+  /** Two tiers is safe for the fit, three breaks something, four (about ten metres) kills. Deep water takes most of it.
+   * The nimble break a fall; the clumsy take it whole. */
+  private fallHarm(to: Position, drop: number, frail: number, agility: number) {
+    const ground = this.groundClass(to.x, to.y, to.space);
+    const cushion = ground === "sand" || ground === "snow" ? 0.8 : ground === "stone" || ground === "rock" ? 1.25 : 1;
+    const depth = to.space === "outside" && this.world.topography ? waterDepthAt(this.world.topography, to.x + 0.5, to.y + 0.5) : 0;
+    const deep = depth > MAX_WADING_DEPTH, reach = drop * frail;
+    const nimble = agility >= 70 ? 0.85 : agility < 35 ? 1.15 : 1;
+    const damage = reach <= 2.05 ? 0 : Math.round(22 * Math.pow(reach - 1.6, 1.75) * cushion * nimble * (deep ? 0.15 : depth > 0.05 ? 0.6 : 1));
+    return { damage, deep, nimble };
+  }
+  /** A running collision between two people. Either may go down, by how fast the player was going and how steady
+   * each is: age, health, an injury, strength and agility. Someone knocked down next to a drop may go over it. */
+  private knock(a: Actor, dx: number, dy: number) {
+    const s = this.state, p = s.player, seed = s.manifest.seed, now = s.clock, setting = this.world.pack.setting;
+    const mine = s.manifest.survival ? this.stats() : statsOf(seed, p), theirs = statsOf(seed, a);
+    const steady = (st: { strength: number; agility: number }) =>
+      (st.agility >= 70 ? 0.8 : st.agility < 35 ? 1.2 : 1) * (st.strength >= 70 ? 0.85 : st.strength < 35 ? 1.15 : 1);
+    const age = a.age ?? 30, look = residentLook(seed, a, setting, now);
+    const frail = this.frailty(age, a.health ?? 100, !!look.hurt || look.lame > 0);
+    const them = frail * steady(theirs) * (age < 12 ? 1.4 : 1);
+    const me = this.frailty(p.age ?? 30, p.health ?? 100, !!(this.injuryNow() || this.body().look)) * steady(mine) * ((p.age ?? 30) < 12 ? 1.4 : 1);
+    const push = 0.7 + Math.min(4, this.lastStep.steps) * 0.1 + (mine.strength - theirs.strength) / 200;
+    // Two fit adults at a full run: about one time in four they go down, one in eight the runner does.
+    const theyFall = this.rng("knock") < Math.min(0.95, 0.24 * push * them);
+    const iFall = this.rng("knock-self") < Math.min(0.9, (0.12 * me) / push);
+    if (!theyFall && !iFall) return false;
+    const height = (q: Point) => this.world.topography?.(q.x, q.y)?.height ?? (this.world.elevation?.(q.x, q.y) ?? 0) / TERRAIN_STEP;
+    const outside = p.pos.space === "outside";
+    const first = a.name.split(" ")[0];
+    let drop = 0, landing: "sprawl" | "supine" | undefined, self: "sprawl" | "supine" | undefined, seconds = 1.6;
+    if (theyFall) {
+      landing = this.rng("knock-way") < 0.6 ? "supine" : "sprawl";
+      const beyond = { ...a.pos, x: a.pos.x + dx, y: a.pos.y + dy };
+      const edge = outside ? Math.max(0, height(a.pos) - height(beyond)) : 0;
+      const open = !this.blocked(beyond.x, beyond.y, beyond.space) && !this.actorAt(beyond, a.id) || edge >= 2 && !this.offMap(beyond.x, beyond.y) && !this.actorAt(beyond, a.id);
+      // Sent a step back; over the lip if that is where the step is.
+      if (open && (edge >= 1 || this.rng("knock-back") < 0.5)) {
+        this.moveActor(a, beyond);
+        drop = edge;
+      }
+      const harm = drop >= 2 ? this.fallHarm(beyond, drop, frail, theirs.agility).damage : them >= 1.3 && this.rng("knock-hurt") < 0.35 * them ? Math.round(6 * them) : 0;
+      a.health = Math.max(0, (a.health ?? 100) - harm);
+      const id: InjuryId | undefined = !harm ? undefined : this.pickInjury(`knock:${a.id}`, harm >= 35
+        ? [["broken-leg", 0.45], ["broken-ankle", 0.2], ["broken-arm", 0.15], ["cracked-ribs", 0.2]]
+        : harm >= 15 ? [["sprained-ankle", 0.35], ["wrenched-knee", 0.2], ["broken-wrist", 0.2], ["cracked-ribs", 0.1]]
+        : [["broken-wrist", 0.25], ["wrenched-knee", 0.2], ["sprained-ankle", 0.2], ["bruised-knee", 0.35]]);
+      seconds = 1.6 + Math.min(3, harm / 12) + (them > 1.3 ? 0.8 : 0);
+      if (a.health <= 0) {
+        this.event(`${a.name} goes over the edge and does not get up.`, "social");
+        this.signal({ kind: "knocked", who: a.id, landing, drop, seconds: 6 });
+        this.dies(a, "of a fall");
+        landing = undefined;
+      } else {
+        const def = id && injuryDef(id);
+        if (def) {
+          const days = def.days[0] + this.rng("knock-days") * (def.days[1] - def.days[0]);
+          a.injury = { id, name: def.name, since: now, until: now + days * 86400 };
+        }
+        // Down for as long as the scene shows it; clock seconds run about seven to the real one.
+        a.errand ??= { to: { ...a.pos }, label: "Getting up", until: now + Math.ceil(seconds * 7) + 4, pose: "idle" };
+        this.regard(a, def ? -4 : -2, "fury");
+        this.event(drop >= 2 ? `You knock ${a.name} off the edge. ${first} falls ${Math.round(drop)} levels${def ? ` and is hurt: ${def.name}` : ""}.`
+          : `You knock ${a.name} to the ground${def ? `. ${first} is hurt: ${def.name}` : ""}.`, "social");
+      }
+    }
+    if (iFall) {
+      self = this.rng("knock-self-way") < 0.5 ? "supine" : "sprawl";
+      const damage = Math.round(3 * me + this.rng("knock-self-hurt") * 4);
+      const back = { ...p.pos, x: p.pos.x - dx, y: p.pos.y - dy };
+      const edge = outside && !p.perch && !p.afloat ? Math.max(0, height(p.pos) - height(back)) : 0;
+      this.event(theyFall ? "You both go down." : `You bounce off ${a.name} and go down.`, "social");
+      if (edge >= 2 && !this.offMap(back.x, back.y) && !this.actorAt(back, "player") && this.rng("knock-self-back") < 0.5) {
+        // Thrown back over the lip behind: the fall does the rest.
+        const from = { ...p.pos };
+        p.pos = back;
+        this.fall(from, back);
+        self = undefined;
+      } else {
+        this.lastFall = { drop: 0, damage, frail: me, landing: self };
+        this.hurt(damage, "a collision", me >= 1.3 ? this.pickInjury("knock-self", [["broken-wrist", 0.12 * me], ["sprained-ankle", 0.1 * me], ["bruised-knee", 0.2], ["bruises", 0.3]]) : this.pickInjury("knock-self", [["bruises", 0.25]]));
+      }
+    }
+    if (landing || self) this.signal({ kind: "knocked", who: a.id, landing, drop, self, seconds });
+    return theyFall;
+  }
   private fall(from: Position, to: Position, extra = 0, off?: string) {
     if (!this.state.manifest.hazards) return;
     const height = (q: Position) => q.space !== "outside" ? 0 :
       this.world.topography?.(q.x, q.y)?.height ?? (this.world.elevation?.(q.x, q.y) ?? 0) / TERRAIN_STEP;
     const drop = Math.max(0, height(from) + extra - height(to));
     if (drop <= 1) return;
-    const ground = this.groundClass(to.x, to.y, to.space);
-    const cushion = ground === "sand" || ground === "snow" ? 0.8 :
-      ground === "stone" || ground === "rock" ? 1.25 : 1;
-    // One storey hurts, two can cripple, three or more (about ten metres) kills.
-    const damage = Math.round(18 * Math.pow(drop - 1, 1.75) * cushion);
+    const p = this.state.player;
+    const frail = this.frailty(p.age ?? 30, p.health ?? 100, !!(this.injuryNow() || this.body().look)) * ((p.fatigue ?? 0) > 65 ? 1.1 : 1);
+    const agility = (this.state.manifest.survival ? this.stats() : statsOf(this.state.manifest.seed, p)).agility;
+    const { damage, deep, nimble } = this.fallHarm(to, drop, frail, agility);
+    const luck = this.rng("fall-landing");
+    // Every fall is a drop the scene can show, whatever step led to it.
+    this.lastLeap ??= { kind: "drop", distance: 1, seconds: 0, drop: Math.round(drop), reason: "You drop down." };
+    this.lastFall = {
+      drop, damage, frail,
+      landing: deep ? "splash" : !damage ? (drop >= 2 ? "crouch" : "land") : damage < 15 ? "stumble"
+        : damage < 35 && frail <= 1.2 && luck < (nimble < 1 ? 0.8 : nimble > 1 ? 0.35 : 0.6) ? "roll" : luck < 0.7 ? "sprawl" : "supine",
+    };
+    if (!damage) return;
+    const flat = this.lastFall.landing === "sprawl" ? "You go down flat on your front" : this.lastFall.landing === "supine" ? "You land on your back" : "You hit the ground hard";
     // A storey and you may turn an ankle; from higher something gives.
     this.hurt(damage, off ? `a fall from ${off}` : "a fall", this.pickInjury("fall", damage >= 35
       ? [["broken-leg", 0.4], ["broken-ankle", 0.2], ["broken-arm", 0.12], ["cracked-ribs", 0.12], ["concussion", 0.1], ["broken-wrist", 0.06]]
       : damage >= 15 ? [["sprained-ankle", 0.3], ["broken-ankle", 0.07], ["broken-wrist", 0.07], ["wrenched-knee", 0.08], ["bruises", 0.3]]
       : [["sprained-ankle", 0.08], ["bruised-knee", 0.25]]));
     this.lastStep.steps = 0;
-    if (!this.state.player.dead) this.event(`You hit the ground hard and lose ${damage} health.`);
+    if (!this.state.player.dead) this.event(`${flat} and lose ${damage} health.`);
   }
+  /** How the last drop ended, for the scene: on the feet, on bent legs, staggering, rolled out of, flat on the front or
+   * back, or into deep water. */
+  lastFall?: { drop: number; damage: number; /** 1 for a fit adult; higher falls harder and gets up slower. */ frail: number; landing: "land" | "crouch" | "stumble" | "roll" | "sprawl" | "supine" | "splash" };
   fireUntil(now = this.state.clock) {
     if (!this.state.manifest.hazards) return 0;
     const p = this.state.player;
@@ -7175,9 +7684,9 @@ export class Engine {
     const fires = (this.state.fires ?? []).filter((f) => f.until > now &&
       (f.place ? p.pos.space === f.place || p.pos.space === "outside" &&
         this.buildingAt(at.x, at.y)?.id === f.place :
-        p.pos.space === "outside" && f.x === at.x && f.y === at.y));
+        fireSpace(f) === p.pos.space && f.x === at.x && f.y === at.y));
     const hearth = this.state.objects.some((o) => o.kind === "fire" && !o.carriedBy &&
-      !o.broken && !o.depleted && o.pos.space === p.pos.space && covers(o, at.x, at.y));
+      isFlameSource(o, now) && o.pos.space === p.pos.space && covers(o, at.x, at.y));
     return hearth ? Infinity : Math.max(0, ...fires.map((f) => f.until));
   }
   private fireExposure(seconds: number, started: number) {
@@ -7247,7 +7756,7 @@ export class Engine {
     let runs = this.timetables.get(plan.site.id);
     if (!runs) this.timetables.set(plan.site.id, (runs = timetable(s.manifest.seed, plan.site.id, setting, line)));
     for (const a of s.actors)
-      if (a.kind === "human" && !a.dead && (a.terror || a.offRoutine) && a.pos.space === "outside" && trainOver(line, runs, started, now, a.pos))
+      if (a.kind === "human" && !a.dead && a.pos.space === "outside" && trainOver(line, runs, started, now, a.pos))
         this.dies(a, "after being hit by a train");
     const p = s.player;
     if (p.dead || p.perch || p.afloat || !trainOver(line, runs, started, now, p.pos)) return;
@@ -7596,6 +8105,10 @@ export class Engine {
     crumbles?: boolean;
     /** What loosed it, when it was not a bow: crossbow, musket, rifle, blowgun, hawk. */
     launcher?: string;
+    /** Thrown while burning, so it trails flame through the air. */
+    lit?: boolean;
+    /** Hit water and hissed out on impact. */
+    quenched?: boolean;
   };
   /** A tree that has just given up what it kept in its crown. `taken` is the
    * comb pulled out of a hive, which is what sets the bees off. */
@@ -8048,6 +8561,41 @@ export class Engine {
     if (!t || edit?.cut || edit?.dug || edit?.stage) return undefined;
     const spots = bloomsAt((a, b) => t(a, b), x, y, 0, 0, 0, this.flora);
     return spots.length ? speciesById.get(spots[0].kind) : undefined;
+  }
+  private undergroundCache?: { key: string; at: Underground | undefined };
+  /** The fungi in a tree's roots and the neighbours they join it to. */
+  underground(x: number, y: number): Underground | undefined {
+    const setting = this.world.pack.setting;
+    const season = setting ? seasonAt(setting.season, this.state.clock) : "summer";
+    const key = `${x},${y},${season}`;
+    if (this.undergroundCache?.key === key) return this.undergroundCache.at;
+    const plant = this.world.decoration(x, y);
+    const cell = this.world.topography?.(x, y);
+    let at: Underground | undefined;
+    if (plant?.solid && !isWorkedGround(plant.sprite) && plantClass(plant.sprite) !== "none") {
+      const around: UndergroundSite["around"] = [];
+      for (let b = y - WEB_REACH; b <= y + WEB_REACH; b++)
+        for (let a = x - WEB_REACH; a <= x + WEB_REACH; a++) {
+          const d = this.world.decoration(a, b);
+          if (!d || isWorkedGround(d.sprite) || plantClass(d.sprite) === "none") continue;
+          around.push({ x: a, y: b, sprite: d.sprite, tree: d.solid && plantClass(d.sprite) !== "shrub" });
+        }
+      const habitat = cell?.habitat;
+      at = underground({
+        seed: this.state.manifest.seed,
+        sprite: plant.sprite,
+        x,
+        y,
+        region: this.flora,
+        ecology: habitat?.ecology ?? "temperate-woodland",
+        season,
+        moisture: cell?.moisture ?? 0.5,
+        waterlogged: habitat?.ecology === "wetland" && (habitat.wet ?? 0) > 0.6 || /mangrove|ahuehuete/.test(plant.sprite),
+        around,
+      });
+    }
+    this.undergroundCache = { key, at };
+    return at;
   }
   /** The named plant a decoration stands for, if it is one we name. */
   plantSpecies(sprite: string | undefined, x: number, y: number) {
@@ -8599,29 +9147,123 @@ export class Engine {
   private holdingStick() {
     const p = this.state.player;
     const held = heldObject(this.state);
-    return p.heldItem === "stick" || (!!held?.prop && /stick|branch/.test(held.prop));
+    return p.heldItem === "stick" || p.heldItem === "wood" || p.heldItem === "bark" || (!!held?.prop && /stick|branch/.test(held.prop));
+  }
+  private holdingBrand() {
+    if (this.holdingStick()) return true;
+    const held = heldObject(this.state);
+    if (!held || held.broken || held.inventory.water || (held.lit !== undefined && held.lit > this.state.clock)) return false;
+    const kind = propBurnKind(held.prop);
+    return !!kind && !!BURN_PROPS[kind].brand;
+  }
+  /** True when the player holds a lit torch or burning flammable prop. */
+  holdingFlame() {
+    const p = this.state.player;
+    if (p.heldItem === "torch") return true;
+    const held = heldObject(this.state);
+    return !!held && held.lit !== undefined && held.lit > this.state.clock;
+  }
+  private flameTarget(target: string): { kind: "object"; obj: WorldObject } | { kind: "fire"; fire: Fire } | undefined {
+    const p = this.state.player;
+    const obj = this.state.objects.find((o) => o.id === target);
+    if (obj && isFlameSource(obj, this.state.clock)) return { kind: "object", obj };
+    const at = this.tileAt(target);
+    if (!at) return undefined;
+    const fire = this.fireAt(at.x, at.y, p.pos.space);
+    return fire ? { kind: "fire", fire } : undefined;
+  }
+  private holdingFlint() {
+    const p = this.state.player;
+    return p.heldItem === "flint";
+  }
+  private canBuildCampfire() {
+    const p = this.state.player;
+    const hasFlint = p.heldItem === "flint" || (p.inventory.flint ?? 0) > 0;
+    const hasFuel = p.heldItem === "wood" || p.heldItem === "stick" || (p.inventory.wood ?? 0) > 0 || (p.inventory.stick ?? 0) > 0;
+    return hasFlint && hasFuel;
   }
   private lightProblem(target: string) {
-    const fire = this.state.objects.find((o) => o.id === target);
-    if (!fire || fire.kind !== "fire") return "There is no fire there.";
-    if (!this.holdingStick()) return "Hold a stick to the fire to light it.";
-    if (this.state.player.torchOut !== undefined) return "You already have a torch alight.";
     const p = this.state.player;
-    if (fire.pos.space !== p.pos.space || distance(fire.pos, p.pos) > 1.5) return "Stand by the fire.";
+    const source = this.flameTarget(target);
+    if (!source) {
+      const at = this.tileAt(target);
+      if (at && p.pos.space === "outside" && this.canBuildCampfire()) {
+        if (Math.max(Math.abs(at.x - p.pos.x), Math.abs(at.y - p.pos.y)) > 1) return "Stand next to the spot.";
+        if (this.blocked(at.x, at.y, "outside") || this.state.objects.some((o) => o.pos.space === "outside" && o.pos.x === at.x && o.pos.y === at.y))
+          return "There is no clear room for a campfire there.";
+        const surface = this.world.topography?.(at.x, at.y)?.surface ?? this.world.terrain(at.x, at.y);
+        if (surface === "water") return "You cannot build a fire on water.";
+        return undefined;
+      }
+      return "There is no fire there.";
+    }
+    if (!this.holdingBrand()) return "Hold a stick or something flammable to the fire to light it.";
+    if (this.holdingStick() && p.torchOut !== undefined) return "You already have a torch alight.";
+    if (source.kind === "object") {
+      if (source.obj.pos.space !== p.pos.space || distance(source.obj.pos, p.pos) > 1.5) return "Stand by the fire.";
+    } else if (Math.max(Math.abs(source.fire.x - p.pos.x), Math.abs(source.fire.y - p.pos.y)) > 1) {
+      return "Stand by the fire.";
+    }
   }
-  /** A stick held in the flames catches and becomes a torch. */
-  private lightTorch(fire: WorldObject) {
+  /** A stick or flammable prop held to any flame catches fire; or flint + wood
+   * on clear outdoor ground strikes up a new campfire. */
+  private lightTorch(target: string) {
     const p = this.state.player;
+    const source = this.flameTarget(target);
+    if (!source) {
+      const at = this.tileAt(target)!;
+      if (p.heldItem === "wood" || p.heldItem === "stick") {
+        delete p.heldItem;
+      } else if ((p.inventory.wood ?? 0) > 0) {
+        p.inventory.wood!--;
+        if (!p.inventory.wood) delete p.inventory.wood;
+      } else if ((p.inventory.stick ?? 0) > 0) {
+        p.inventory.stick!--;
+        if (!p.inventory.stick) delete p.inventory.stick;
+      }
+      this.state.objects.push({
+        id: `campfire-${this.state.revision}`,
+        name: "Camp fire",
+        kind: "fire",
+        prop: "threeStoneHearth",
+        pos: { x: at.x, y: at.y, space: "outside" },
+        sprite: "study-prop-three-stone-hearth-0",
+        inventory: {},
+        fired: this.state.clock,
+      });
+      this.advance(45);
+      this.grantXp("wayfaring", 3);
+      this.event("You strike sparks from the flint into dry kindling. A small campfire catches.");
+      return;
+    }
+    const sourceName =
+      source?.kind === "object"
+        ? source.obj.name.toLowerCase()
+        : source?.fire.place
+          ? (this.world.place(source.fire.place)?.name.toLowerCase() ?? "the flames")
+          : "the flames";
     const held = heldObject(this.state);
+    if (this.holdingStick()) {
+      if (held) {
+        this.state.objects = this.state.objects.filter((o) => o.id !== held.id);
+        delete p.held;
+      } else {
+        const fuel = p.heldItem!;
+        p.inventory[fuel] = (p.inventory[fuel] ?? 0) - 1;
+      }
+      p.inventory.torch = (p.inventory.torch ?? 0) + 1;
+      p.heldItem = "torch";
+      p.torchOut = this.state.clock + TORCH_SECONDS;
+      this.advance(15);
+      this.event(`You hold the stick in ${sourceName} until it catches. It burns as a torch.`);
+      return;
+    }
     if (held) {
-      this.state.objects = this.state.objects.filter((o) => o.id !== held.id);
-      delete p.held;
-    } else p.inventory.stick = (p.inventory.stick ?? 0) - 1;
-    p.inventory.torch = (p.inventory.torch ?? 0) + 1;
-    p.heldItem = "torch";
-    p.torchOut = this.state.clock + TORCH_SECONDS;
-    this.advance(15);
-    this.event(`You hold the stick in ${fire.name.toLowerCase()} until it catches. It burns as a torch.`);
+      const kind = propBurnKind(held.prop) ?? "wood";
+      held.lit = this.state.clock + Math.min(TORCH_SECONDS, BURN_PROPS[kind].seconds);
+      this.advance(15);
+      this.event(`You hold ${held.name.toLowerCase()} to ${sourceName} until it catches fire.`);
+    }
   }
   private torchBurnsOut() {
     const p = this.state.player;
@@ -8631,13 +9273,35 @@ export class Engine {
     if (p.heldItem === "torch") delete p.heldItem;
     this.event("Your torch gutters and goes out.");
   }
+  private unlitHearthAt(x: number, y: number, space: string) {
+    return this.state.objects.find((o) => {
+      if (o.pos.space !== space || o.carriedBy || o.broken || o.open || !covers(o, x, y)) return false;
+      const room = propDefs[o.prop ?? ""]?.act?.room;
+      return (room === "fire" || room === "light") && o.prop !== "room-fan";
+    });
+  }
+  private flammablePropAt(x: number, y: number, space: string) {
+    return this.state.objects.find(
+      (o) =>
+        o.pos.space === space &&
+        !o.carriedBy &&
+        !o.broken &&
+        !o.submerged &&
+        !o.depleted &&
+        covers(o, x, y) &&
+        !!propBurnKind(o.prop),
+    );
+  }
   private burnProblem(target: string) {
     const p = this.state.player;
-    if (p.heldItem !== "torch") return "You need a lit torch in hand.";
+    if (!this.holdingFlame() && !this.holdingFlint()) return "You need a lit torch, flame, or flint in hand.";
     const at = this.tileAt(target);
-    if (!at || p.pos.space !== "outside") return "Aim at something outside.";
+    if (!at) return "Aim at something nearby.";
     if (Math.max(Math.abs(at.x - p.pos.x), Math.abs(at.y - p.pos.y)) > 1) return "Stand next to it.";
-    if (!this.flammableAt(at.x, at.y) && !this.buildingAt(at.x, at.y)) return "There is nothing here that will burn.";
+    const space = p.pos.space;
+    if (this.unlitHearthAt(at.x, at.y, space) || this.flammablePropAt(at.x, at.y, space)) return undefined;
+    if (space === "outside" && (this.flammableAt(at.x, at.y) || this.buildingAt(at.x, at.y))) return undefined;
+    return "There is nothing here that will burn.";
   }
   private buildingAt(x: number, y: number) {
     return this.world.places?.find(
@@ -8655,14 +9319,47 @@ export class Engine {
     const size = plantClass(sprite);
     return size === "none" ? undefined : size;
   }
-  private burningAt(x: number, y: number, place?: string) {
-    return (this.state.fires ?? []).some((f) => (place ? f.place === place : !f.place && f.x === x && f.y === y));
+  private burningAt(x: number, y: number, place?: string, object?: string, space = "outside") {
+    return (this.state.fires ?? []).some((f) =>
+      place
+        ? f.place === place
+        : object
+          ? f.object === object
+          : !f.place && !f.object && fireSpace(f) === space && f.x === x && f.y === y,
+    );
   }
-  /** Set a cell or the building on it alight. Returns what to tell the player,
-   * or undefined if nothing caught. */
-  ignite(x: number, y: number): string | undefined {
+  /** Set a prop, building, or cell alight (or kindle a cold hearth/lamp). Returns
+   * what to tell the player, or undefined if nothing caught. */
+  ignite(x: number, y: number, space = "outside", byPlayer = false): string | undefined {
+    const cold = this.unlitHearthAt(x, y, space);
+    if (cold) {
+      cold.open = true;
+      if (propDefs[cold.prop ?? ""]?.fire) cold.fired = this.state.clock;
+      return `You touch the flame to ${cold.name.toLowerCase()}. It catches.`;
+    }
     const fires = (this.state.fires ??= []);
     if (fires.length >= 120) return undefined;
+    const prop = this.flammablePropAt(x, y, space);
+    if (prop && !this.burningAt(x, y, undefined, prop.id, space)) {
+      const kind = propBurnKind(prop.prop)!;
+      fires.push({
+        x: prop.pos.x,
+        y: prop.pos.y,
+        ...(space !== "outside" ? { space } : {}),
+        object: prop.id,
+        until: this.state.clock + BURN_PROPS[kind].seconds,
+      });
+      this.propOwnership(prop, "burn");
+      if (byPlayer && prop.owner !== "player" && prop.owner !== this.state.player.id)
+        this.arsonAlarm(prop.pos, prop.name.toLowerCase(), prop.owner, false);
+      if (space !== "outside") this.alarmRoom(space, prop.name);
+      return kind === "oil"
+        ? `${prop.name} flares up in a sheet of flame.`
+        : kind === "thatch" || kind === "paper"
+          ? `${prop.name} catches with a sudden roar.`
+          : `Flames take hold of ${prop.name.toLowerCase()}.`;
+    }
+    if (space !== "outside") return undefined;
     const building = this.buildingAt(x, y);
     // A building generated before structures were kept starts sound.
     if (building && !building.structure) {
@@ -8677,6 +9374,10 @@ export class Engine {
       const seconds = BUILDING_BURN[building.structure.fabric];
       fires.push({ x, y, place: building.id, until: this.state.clock + seconds });
       this.evacuate(building);
+      if (byPlayer) {
+        const owner = this.state.households?.find((h) => h.residence === building.id)?.id;
+        this.arsonAlarm({ x, y, space: "outside" }, building.name.toLowerCase(), owner, true);
+      }
       return building.structure.fabric === "masonry"
         ? `The roof of ${building.name.toLowerCase()} catches. The stone walls will outlast it.`
         : `Flames take hold of ${building.name.toLowerCase()}.`;
@@ -8687,15 +9388,517 @@ export class Engine {
     this.tilesChanged();
     return `The ${plantName(this.world.decoration(x, y)?.sprite)} catches.`;
   }
-  /** Every six seconds: buildings char and lose their roofs, fires reach
-   * their neighbours unless the ground is wet, and spent fires leave ash. */
-  private burnStep() {
-    const fires = this.state.fires;
-    if (!fires?.length) return;
+  /** Active town bucket-brigade responders: fetches water from the nearest well
+   * or shore and throws it on nearby outdoor fires. */
+  private brigade = new Map<string, { role: "fetch" | "fill" | "douse"; water: Point; prevItem?: string; shouted?: number }>();
+  private fireAlarmedAt = -Infinity;
+  /** Witnesses and nearby watchmen react to deliberate arson and summon the regional keeper of order. */
+  private arsonAlarm(at: Position, what: string, owner: string | undefined, severe: boolean) {
+    const p = this.state.player, clock = this.state.clock;
+    const seen = this.witnesses(severe ? 20 : 15, at);
+    let reported = false;
+    for (const [i, w] of seen.entries()) {
+      const theirs = this.minds(w, owner);
+      const cost = theirs ? (severe ? 12 : 8) : severe ? 6 : 3;
+      this.regard(w, -cost, "anger", !theirs);
+      w.direction = this.directionTo(w.pos, p.pos);
+      w.memories.push(`Saw player set fire to ${what}`);
+      const story: Word = { act: "set fire to", object: what, victim: owner, tone: severe ? -12 : -7, at: clock, hops: 0 };
+      hear(w, story);
+      if (i === 0) {
+        this.shout(w, severe ? "Arson! They set the building on fire!" : "Hey! They just set that alight!");
+        this.event(`${w.name} saw you set fire to ${what} and raises the alarm!`, "social");
+      }
+      if (!reported && (severe || theirs)) {
+        this.complain(w, story, true);
+        reported = true;
+      }
+    }
+    // Nearby watchmen or guards on duty also hear the hue and cry.
+    for (const a of this.state.actors) {
+      if (a.kind !== "human" || a.dead || a.pos.space !== at.space || (!a.post && !a.guard && !a.watch)) continue;
+      if (distance(a.pos, at) > 24 || (!seen.length && !this.visibleFrom(a.pos, at))) continue;
+      a.direction = this.directionTo(a.pos, p.pos);
+      this.cue(a.id, "anger", p.pos);
+      this.shout(a, "Halt! Arson!");
+      const story: Word = { act: "set fire to", object: what, victim: owner, tone: severe ? -12 : -8, at: clock, hops: 0 };
+      hear(a, story);
+      if (!reported) {
+        this.complain(a, story, true);
+        reported = true;
+      }
+      break;
+    }
+  }
+  /** Helping douse a neighbour's fire earns regard from witnesses who didn't see you start it. */
+  private praiseFirefighter(at: Position) {
+    let thanked = false;
+    for (const w of this.witnesses(14, at)) {
+      if (w.memories.some((m) => m.startsWith("Saw player set fire"))) continue;
+      this.regard(w, 2, "fond");
+      if (!thanked) {
+        thanked = true;
+        this.shout(w, "Good work with that pail!");
+      }
+    }
+  }
+  private nearestWater(at: Point): Point | undefined {
+    let best: { pt: Point; d: number } | undefined;
+    for (const o of this.state.objects) {
+      if (o.pos.space !== "outside" || o.broken || o.carriedBy) continue;
+      if (o.kind !== "well" && !propDefs[o.prop ?? ""]?.drink) continue;
+      const d = Math.hypot(o.pos.x - at.x, o.pos.y - at.y);
+      if (d <= 48 && (!best || d < best.d)) best = { pt: { x: o.pos.x, y: o.pos.y }, d };
+    }
+    if (best) return best.pt;
+    for (let r = 2; r <= 20; r += 2) {
+      for (let dx = -r; dx <= r; dx += 2) {
+        for (const [x, y] of [[at.x + dx, at.y - r], [at.x + dx, at.y + r], [at.x - r, at.y + dx], [at.x + r, at.y + dx]]) {
+          const surface = this.world.topography?.(x, y)?.surface ?? this.world.terrain(x, y);
+          if (surface === "water") return { x, y };
+        }
+      }
+    }
+    return undefined;
+  }
+  private fireGoal(f: Fire): Point {
+    if (f.place) {
+      const place = this.world.place(f.place);
+      if (place) return doorApproach(place);
+    }
+    return { x: f.x, y: f.y };
+  }
+  private nearFire(pos: Point, f: Fire): boolean {
+    if (f.place) {
+      const place = this.world.place(f.place);
+      if (place) {
+        const cx = Math.max(place.x, Math.min(place.x + place.w - 1, pos.x));
+        const cy = Math.max(place.y, Math.min(place.y + place.h - 1, pos.y));
+        return Math.hypot(pos.x - cx, pos.y - cy) <= 2.2;
+      }
+    }
+    return Math.hypot(pos.x - f.x, pos.y - f.y) <= 2.2;
+  }
+  private stepBrigadeActor(a: Actor, target: Point, steps = 2) {
+    const path = findPath(
+      a.pos,
+      target,
+      (x, y) =>
+        !(x === target.x && y === target.y) &&
+        (this.blocked(x, y, "outside") || !!this.actorAt({ x, y, space: "outside" }, a.id) || !!this.fireAt(x, y, "outside")),
+      400,
+    );
+    for (const step of path.slice(0, steps)) {
+      if (step.x === target.x && step.y === target.y) break;
+      a.direction = this.directionTo(a.pos, step);
+      this.moveActor(a, { x: step.x, y: step.y, space: "outside" });
+    }
+  }
+  private releaseBrigade() {
+    for (const [id, b] of this.brigade) {
+      const a = this.state.actors.find((x) => x.id === id);
+      if (a && !a.dead) {
+        a.heldItem = b.prevItem;
+        a.offRoutine = false;
+        if (/water|fire/i.test(a.activity)) a.activity = "";
+      }
+    }
+    this.brigade.clear();
+  }
+  /** Townspeople respond to outdoor fires by grabbing regional water vessels,
+   * running to the nearest well or shore, and throwing water on the flames. */
+  private brigadeStep() {
     const now = this.state.clock;
+    const outdoor = (this.state.fires ?? []).filter((f) => fireSpace(f) === "outside");
+    if (!outdoor.length) {
+      if (this.brigade.size) this.releaseBrigade();
+      return;
+    }
+    const primary = outdoor.find((f) => f.place) ?? outdoor.find((f) => f.object) ?? outdoor[0];
+    const primaryGoal = this.fireGoal(primary);
+    const water = this.nearestWater(primaryGoal);
+    const cap = Math.min(4, outdoor.some((f) => f.place) ? 4 : Math.max(2, outdoor.length * 2));
+    if (water && this.brigade.size < cap) {
+      const candidates = this.state.actors
+        .filter(
+          (a) =>
+            a.kind === "human" &&
+            !a.dead &&
+            !a.terror &&
+            !a.post &&
+            !a.watch &&
+            !a.guard &&
+            !a.underground &&
+            !a.staff &&
+            (a.age ?? 20) >= 13 &&
+            a.id !== this.conversing &&
+            !this.brigade.has(a.id) &&
+            !this.crowd.has(a.id) &&
+            a.pos.space === "outside" &&
+            !this.world.dormant?.(a.id) &&
+            Math.hypot(a.pos.x - primaryGoal.x, a.pos.y - primaryGoal.y) <= 32,
+        )
+        .sort((a, b) => Math.hypot(a.pos.x - primaryGoal.x, a.pos.y - primaryGoal.y) - Math.hypot(b.pos.x - primaryGoal.x, b.pos.y - primaryGoal.y));
+      const vessel = (this.loads ??= carryKit(this.world.pack)).vessel;
+      for (const a of candidates.slice(0, cap - this.brigade.size)) {
+        this.brigade.set(a.id, { role: "fetch", water, prevItem: a.heldItem });
+        a.heldItem = vessel;
+        a.offRoutine = true;
+        a.activity = "Running for water";
+        if (now - this.fireAlarmedAt > 120) {
+          this.fireAlarmedAt = now;
+          this.cue(a.id, "alarm", primaryGoal);
+          this.shout(a, "Fire! Bring water!");
+          this.event("Fire! Neighbours grab vessels and form a bucket brigade.", "social");
+        }
+      }
+    }
+    for (const [id, b] of [...this.brigade]) {
+      const a = this.state.actors.find((x) => x.id === id);
+      if (!a || a.dead || a.terror || a.pos.space !== "outside") {
+        this.brigade.delete(id);
+        continue;
+      }
+      const fires = (this.state.fires ?? []).filter((f) => fireSpace(f) === "outside");
+      if (!fires.length) break;
+      const fire = [...fires].sort(
+        (f1, f2) =>
+          (f1.place ? 0 : f1.object ? 1 : 2) - (f2.place ? 0 : f2.object ? 1 : 2) ||
+          Math.hypot(a.pos.x - f1.x, a.pos.y - f1.y) - Math.hypot(a.pos.x - f2.x, a.pos.y - f2.y),
+      )[0];
+      const goal = this.fireGoal(fire);
+      if (b.role === "fetch") {
+        a.activity = "Running for water";
+        if (Math.hypot(a.pos.x - b.water.x, a.pos.y - b.water.y) <= 2) {
+          b.role = "fill";
+          a.activity = "Drawing water";
+          a.direction = this.directionTo(a.pos, b.water);
+        } else {
+          this.stepBrigadeActor(a, b.water, 2);
+        }
+      } else if (b.role === "fill") {
+        b.role = "douse";
+        a.activity = "Carrying water to the fire";
+        a.direction = this.directionTo(a.pos, goal);
+        if (now - (b.shouted ?? -Infinity) > 45 && this.rng("brigade-cry") < 0.35) {
+          b.shouted = now;
+          this.shout(a, this.rng("brigade-line") < 0.5 ? "Water coming!" : "Make way!");
+        }
+      } else {
+        a.activity = "Carrying water to the fire";
+        if (this.nearFire(a.pos, fire)) {
+          a.direction = this.directionTo(a.pos, { x: fire.x, y: fire.y });
+          this.signal({ kind: "splash", at: { x: fire.x, y: fire.y }, from: copy(a.pos), steam: true });
+          if (fire.place) {
+            fire.until -= 140;
+            if (fire.until <= now + 60) {
+              const place = this.world.place(fire.place);
+              this.state.fires = this.state.fires!.filter((f) => f !== fire);
+              this.tilesChanged();
+              this.shout(a, "We've got it out!");
+              this.event(`The bucket brigade puts out the fire in ${place?.name.toLowerCase() ?? "the building"}.`, "social");
+            }
+          } else if (fire.object) {
+            fire.until -= 450;
+            if (fire.until <= now + 60) {
+              this.state.fires = this.state.fires!.filter((f) => f !== fire);
+              const obj = this.state.objects.find((o) => o.id === fire.object);
+              if (obj) obj.charred = true;
+              if (!(this.state.fires ?? []).some((f) => fireSpace(f) === "outside")) {
+                this.shout(a, "That's out!");
+                this.event("The bucket brigade puts out the fire.", "social");
+              }
+            }
+          } else {
+            this.state.fires = this.state.fires!.filter((f) => f !== fire);
+            this.editAt(fire.x, fire.y).burnt = true;
+            this.tilesChanged();
+          }
+          b.role = "fetch";
+          a.activity = "Running for water";
+        } else {
+          // A full vessel is heavier than an empty one.
+          this.stepBrigadeActor(a, goal, 1);
+        }
+      }
+    }
+    if (!(this.state.fires ?? []).some((f) => fireSpace(f) === "outside") && this.brigade.size)
+      this.releaseBrigade();
+  }
+  /** Indoor smoke density by space (0 clear .. 1 choking). Built from active
+   * indoor fires and vented by opening shuttered windows. */
+  private roomSmoke = new Map<string, number>();
+  private lastSmokeNotice = -Infinity;
+  private chill = 0;
+  private lastThermalNotice = -Infinity;
+  smokeIn(space: string): number {
+    return this.roomSmoke.get(space) ?? 0;
+  }
+  /** True when the player holds a flame or stands close to any live fire or hearth. */
+  nearHeat(pos = this.state.player.pos): boolean {
+    if (this.holdingFlame()) return true;
+    const now = this.state.clock;
+    if (this.state.objects.some((o) => o.pos.space === pos.space && isFlameSource(o, now) && distance(o.pos, pos) <= 3.2))
+      return true;
+    return (this.state.fires ?? []).some(
+      (f) => f.until > now && fireSpace(f) === pos.space && Math.hypot(f.x - pos.x, f.y - pos.y) <= 3.5,
+    );
+  }
+  /** Knocking over a lit candle, oil lamp, lantern, or brazier spills burning
+   * oil/tallow/coals onto the floor and catches nearby furniture. */
+  private spillFlameLight(lamp: WorldObject, cause: "swing" | "jump" | "run" | "collision" | "topple" | "break") {
+    const space = lamp.pos.space;
+    const year = this.world.pack.setting?.year ?? 0;
+    if (!isOpenFlameLight(lamp, this.interiorOf(space), year, this.state.clock)) return false;
+    const fuel = flameFuelWord(lamp);
+    const name = lamp.name.toLowerCase();
+    lamp.tipped = true;
+    lamp.open = false;
+    delete lamp.lit;
+    if (lamp.prop === "room-lamp" || lamp.prop === "room-lantern") lamp.broken = true;
+    // Find the nearest flammable furniture within spill reach; otherwise ignite the floor itself.
+    const near = this.state.objects
+      .filter(
+        (o) =>
+          o.id !== lamp.id &&
+          o.pos.space === space &&
+          !o.carriedBy &&
+          !o.broken &&
+          !o.submerged &&
+          !!propBurnKind(o.prop) &&
+          Math.hypot(o.pos.x - lamp.pos.x, o.pos.y - lamp.pos.y) <= 2.6,
+      )
+      .sort((a, b) => Math.hypot(a.pos.x - lamp.pos.x, a.pos.y - lamp.pos.y) - Math.hypot(b.pos.x - lamp.pos.x, b.pos.y - lamp.pos.y))[0];
+    const fires = (this.state.fires ??= []);
+    let caughtWhat: string | undefined;
+    if (near && !this.burningAt(near.pos.x, near.pos.y, undefined, near.id, space)) {
+      const kind = propBurnKind(near.prop)!;
+      fires.push({
+        x: near.pos.x,
+        y: near.pos.y,
+        ...(space !== "outside" ? { space } : {}),
+        object: near.id,
+        until: this.state.clock + BURN_PROPS[kind].seconds,
+      });
+      caughtWhat = near.name.toLowerCase();
+    } else if (!this.burningAt(lamp.pos.x, lamp.pos.y, undefined, undefined, space)) {
+      fires.push({
+        x: lamp.pos.x,
+        y: lamp.pos.y,
+        ...(space !== "outside" ? { space } : {}),
+        until: this.state.clock + 180,
+      });
+    }
+    if (space !== "outside") {
+      this.roomSmoke.set(space, Math.min(1, this.smokeIn(space) + 0.18));
+      this.alarmRoom(space, lamp.name);
+    }
+    this.propOwnership(lamp, "break");
+    const caughtTail = caughtWhat ? ` and sets the ${caughtWhat} alight!` : " and sets the floorboards alight!";
+    const line =
+      cause === "swing"
+        ? `Your swing knocks over the lit ${name} — burning ${fuel} splashes out${caughtTail}`
+        : cause === "jump"
+          ? `Landing hard, you knock over the lit ${name} — burning ${fuel} flares up${caughtTail}`
+          : cause === "run"
+            ? `Running indoors, you clip the lit ${name} and send it crashing over — burning ${fuel} spills out${caughtTail}`
+            : cause === "collision"
+              ? `You slam into the lit ${name} and send it flying — burning ${fuel} spills out${caughtTail}`
+              : `You knock over the lit ${name}! Burning ${fuel} spills out${caughtTail}`;
+    this.event(line);
+    this.cue("player", "alarm", lamp.pos);
+    return true;
+  }
+  /** Reckless indoor movement (running, jumping, swinging weapons/tools, or
+   * colliding) frequently clips nearby lit candles, oil lamps, lanterns, and braziers. */
+  private indoorFlameMishap(cause: "run" | "jump" | "swing" | "collision", cells: Point[]): boolean {
+    const p = this.state.player;
+    if (p.pos.space === "outside") return false;
+    const space = p.pos.space;
+    const room = this.interiorOf(space);
+    const year = this.world.pack.setting?.year ?? 0;
+    const radius = cause === "run" ? 1.8 : 2.3;
+    const baseOdds = cause === "collision" ? 0.85 : cause === "swing" ? 0.7 : cause === "jump" ? 0.68 : 0.48;
+    const lamps = this.state.objects.filter(
+      (o) =>
+        o.pos.space === space &&
+        isOpenFlameLight(o, room, year, this.state.clock) &&
+        cells.some((c) => Math.hypot(o.pos.x - c.x, o.pos.y - c.y) <= radius),
+    );
+    for (const lamp of lamps) {
+      const direct = cause === "swing" && cells.some((c) => covers(lamp, c.x, c.y));
+      if (direct || this.rng("indoor-mishap") < baseOdds) {
+        if (this.spillFlameLight(lamp, cause)) return true;
+      }
+    }
+    return false;
+  }
+  /** Indoor smoke accumulates from burning furniture/spills, vents through open
+   * shuttered windows, and chokes anyone staying in thick smoke. */
+  private smokeStep() {
+    const now = this.state.clock;
+    const spaces = new Set<string>(this.roomSmoke.keys());
+    for (const f of this.state.fires ?? []) if (fireSpace(f) !== "outside") spaces.add(fireSpace(f));
+    for (const o of this.state.objects)
+      if (o.pos.space !== "outside" && !o.carriedBy && o.lit !== undefined && o.lit > now) spaces.add(o.pos.space);
+    for (const space of spaces) {
+      const fires = (this.state.fires ?? []).filter((f) => fireSpace(f) === space);
+      const brands = this.state.objects.filter((o) => o.pos.space === space && !o.carriedBy && o.lit !== undefined && o.lit > now);
+      let added = brands.length * 0.05;
+      for (const f of fires) {
+        const obj = f.object ? this.state.objects.find((o) => o.id === f.object) : undefined;
+        const kind = obj ? propBurnKind(obj.prop) : undefined;
+        added += kind === "oil" || kind === "thatch" || kind === "cloth" ? 0.22 : 0.16;
+      }
+      const room = this.interiorOf(space);
+      const windows = this.state.objects.filter((o) => o.pos.space === space && o.prop === "room-window" && !o.broken);
+      const shuttered = hasShutters(room);
+      const openVents = windows.reduce((n, w) => n + (shuttered ? (w.open ? 1 : 0) : 0.4), 0);
+      const vented = 0.025 + openVents * 0.14;
+      const next = Math.max(0, Math.min(1, this.smokeIn(space) + added - vented));
+      if (next < 0.01) this.roomSmoke.delete(space);
+      else this.roomSmoke.set(space, next);
+    }
+    const p = this.state.player;
+    if (p.pos.space === "outside" || p.dead) return;
+    const smoke = this.smokeIn(p.pos.space);
+    if (smoke >= 0.45 && this.state.manifest.hazards) {
+      const dmg = smoke >= 0.8 ? 5 : 2;
+      this.hurt(dmg, "smoke inhalation");
+      this.cue("player", "alarm");
+      if (now - this.lastSmokeNotice >= 18) {
+        this.lastSmokeNotice = now;
+        const room = this.interiorOf(p.pos.space);
+        const closedShutter =
+          hasShutters(room) &&
+          this.state.objects.some((o) => o.pos.space === p.pos.space && o.prop === "room-window" && !o.open);
+        this.event(
+          closedShutter
+            ? "Thick smoke fills the room and makes you cough. Open a shuttered window or get outside!"
+            : "Thick smoke chokes the room and makes you cough. Get outside!",
+        );
+      }
+    }
+  }
+  /** Every minute: freezing cold, blizzards, or cold rain chill an exposed
+   * player; carrying a torch or standing beside a fire warms and dries them. */
+  private thermalStep(now: number) {
+    const p = this.state.player;
+    const setting = this.world.pack.setting;
+    if (!setting || p.dead) return;
+    if (p.pos.space !== "outside") {
+      this.chill = Math.max(0, this.chill - 25);
+      return;
+    }
+    const sky = weatherAt(skySeed(this.state.manifest), setting.climate, setting.season, now);
+    const freezing = sky.tempC <= 0 || sky.blizzard >= 0.35;
+    const chillyWet = sky.tempC < 8 && sky.rain >= 0.35;
+    if (!freezing && !chillyWet) {
+      this.chill = Math.max(0, this.chill - 20);
+      return;
+    }
+    if (this.nearHeat(p.pos)) {
+      const wasChilled = this.chill >= 20;
+      this.chill = Math.max(0, this.chill - 35);
+      p.fatigue = Math.max(0, p.fatigue - 1.5);
+      if (wasChilled && now - this.lastThermalNotice >= 600) {
+        this.lastThermalNotice = now;
+        this.cue("player", "warm", p.pos);
+        this.event("The warmth of the fire eases the chill and dries the damp from your clothes.");
+      }
+      return;
+    }
+    if (p.drivingVehicle) return;
+    this.chill = Math.min(100, this.chill + (sky.blizzard >= 0.35 ? 18 : sky.tempC <= -8 ? 14 : 8));
+    if (this.chill >= 60 && this.state.manifest.hazards) {
+      this.hurt(sky.blizzard >= 0.35 ? 4 : 2, "cold exposure");
+      if (now - this.lastThermalNotice >= 300) {
+        this.lastThermalNotice = now;
+        this.event("The freezing cold cuts through your clothes. Get beside a fire, carry a lit torch, or step indoors.");
+      }
+    }
+  }
+  /** Residents inside a room where furniture catches fire flee outside. */
+  private alarmRoom(space: string, what: string) {
+    const place = this.world.place(space);
+    if (!place) return;
+    const door = { ...doorApproach(place), space: "outside" };
+    let fled = 0;
+    for (const a of this.state.actors) {
+      if (a.pos.space !== space || a.dead) continue;
+      this.moveActor(a, { ...door, x: door.x + (fled % 3) - 1, y: door.y + 1 + Math.floor(fled / 3) });
+      a.activity = "Fleeing the fire";
+      a.offRoutine = true;
+      fled++;
+    }
+    if (fled) this.event(`${fled === 1 ? "Someone bolts" : `${fled} people bolt`} for the door as ${what.toLowerCase()} goes up in flames!`);
+  }
+  /** Every six seconds: buildings char and lose their roofs, burning props
+   * crumble to ash, fires reach downwind neighbours unless wet, rain wears
+   * flames down, and spent fires leave ash. */
+  private burnStep() {
+    const now = this.state.clock;
+    const p = this.state.player;
+    const setting = this.world.pack.setting;
+    const sky = setting ? weatherAt(skySeed(this.state.manifest), setting.climate, setting.season, now) : undefined;
+    const rain = sky?.rain ?? 0;
+    // Stepping into water puts out a carried flame; heavy rain wears it down outdoors.
+    if (p.afloat === "swimming") {
+      if (p.torchOut !== undefined) {
+        this.torchBurnsOut();
+      }
+      const held = heldObject(this.state);
+      if (held?.lit !== undefined) {
+        delete held.lit;
+        this.event(`The water puts out ${held.name.toLowerCase()}.`);
+      }
+    } else if (rain > 0.45 && p.pos.space === "outside") {
+      if (p.torchOut !== undefined) p.torchOut -= Math.round(rain * 18);
+      const held = heldObject(this.state);
+      if (held?.lit !== undefined) held.lit -= Math.round(rain * 18);
+    }
+    const caught: [number, number, string][] = [];
+    // Tick dropped/carried lit torches and burning brands.
+    const expiredIds = new Set<string>();
+    for (const o of this.state.objects) {
+      if (o.lit === undefined) continue;
+      if (rain > 0.45 && o.pos.space === "outside") o.lit -= Math.round(rain * 24);
+      if (now >= o.lit) {
+        delete o.lit;
+        if (o.kind === "item" && o.item === "torch") {
+          expiredIds.add(o.id);
+        } else {
+          o.broken = true;
+          o.charred = true;
+          if (o.carriedBy === "player") {
+            delete o.carriedBy;
+            delete p.held;
+            o.pos = this.dropSpot() ?? copy(p.pos);
+            this.event(`The burning ${o.name.toLowerCase()} crumbles to ash in your hand.`);
+          }
+        }
+        continue;
+      }
+      if (!o.carriedBy) {
+        const wet = o.pos.space === "outside" ? Math.max(this.world.topography?.(o.pos.x, o.pos.y)?.habitat?.wet ?? 0.3, rain) : 0;
+        if (this.rng("brand-catch") < 0.04 * (1 - wet)) {
+          const [dx, dy] = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]][Math.floor(this.rng("brand-dir") * 5)];
+          caught.push([o.pos.x + dx, o.pos.y + dy, o.pos.space]);
+        }
+      }
+    }
+    if (expiredIds.size) this.state.objects = this.state.objects.filter((o) => !expiredIds.has(o.id));
+    const fires = this.state.fires;
+    if (!fires?.length) {
+      for (const [x, y, sp] of caught) this.ignite(x, y, sp);
+      this.smokeStep();
+      return;
+    }
     const kept: typeof fires = [];
-    const caught: [number, number][] = [];
+    const wind = sky?.wind;
+    const rainDamp = Math.max(0.1, 1 - rain);
     for (const f of fires) {
+      const sp = fireSpace(f);
       if (f.place) {
         const place = this.world.place(f.place);
         if (!place?.structure) continue;
@@ -8715,22 +9918,71 @@ export class Engine {
         if (gone) this.burntOut(place);
         if (now < f.until && !gone) {
           kept.push(f);
-          // Sparks off a burning roof land anywhere round it.
-          if (this.rng("roof-spread") < 0.02) {
+          // Sparks off a burning roof drift downwind round it.
+          if (this.rng("roof-spread") < 0.02 * rainDamp) {
             const side = Math.floor(this.rng("roof-side") * (place.w + place.h) * 2);
-            const x = place.x - 1 + (side % (place.w + 2)),
-              y = side < place.w + 2 ? place.y - 1 : place.y + place.h;
-            caught.push([x, y]);
+            const driftX = wind ? Math.round(Math.cos(wind.angle) * wind.strength * 2) : 0;
+            const driftY = wind ? Math.round(Math.sin(wind.angle) * wind.strength * 2) : 0;
+            const x = place.x - 1 + (side % (place.w + 2)) + driftX,
+              y = (side < place.w + 2 ? place.y - 1 : place.y + place.h) + driftY;
+            caught.push([x, y, "outside"]);
           }
         } else this.tilesChanged();
         continue;
       }
+      if (f.object) {
+        const obj = this.state.objects.find((o) => o.id === f.object);
+        if (!obj || obj.broken || obj.carriedBy) continue;
+        if (rain > 0.55 && sp === "outside") f.until -= Math.round(rain * 18);
+        const kind = propBurnKind(obj.prop) ?? "wood";
+        if (now >= f.until) {
+          obj.broken = true;
+          obj.charred = true;
+          delete obj.lit;
+          if (sp !== "outside") {
+            const place = this.world.place(sp);
+            if (place && (kind === "wood" || kind === "thatch" || kind === "oil") && this.rng("room-catch") < 0.45) {
+              caught.push([place.x, place.y, "outside"]);
+            }
+          }
+          continue;
+        }
+        kept.push(f);
+        const wet = sp === "outside" ? Math.max(this.world.topography?.(f.x, f.y)?.habitat?.wet ?? 0.3, rain) : 0;
+        const baseSpread = BURN_PROPS[kind].spread;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const x = f.x + dx, y = f.y + dy;
+          const bias = sp === "outside" ? windSpreadBias(dx, dy, wind) : 1;
+          const chance = baseSpread * bias * (1 - wet);
+          if (chance > 0 && this.rng("prop-spread") < chance) caught.push([x, y, sp]);
+        }
+        if (sp !== "outside") {
+          const place = this.world.place(sp);
+          if (place && this.rng("room-escalate") < (kind === "oil" ? 0.06 : 0.025)) {
+            caught.push([place.x, place.y, "outside"]);
+          }
+        }
+        continue;
+      }
+      if (sp !== "outside") {
+        // Indoor floor spill fire (e.g. knocked-over oil lamp or candle): spreads
+        // to neighbouring furniture and can escalate to catch the building.
+        if (now >= f.until) continue;
+        kept.push(f);
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          if (this.rng("spill-spread") < 0.08) caught.push([f.x + dx, f.y + dy, sp]);
+        }
+        const place = this.world.place(sp);
+        if (place && this.rng("spill-escalate") < 0.025) caught.push([place.x, place.y, "outside"]);
+        continue;
+      }
+      if (rain > 0.55 && sp === "outside") f.until -= Math.round(rain * 18);
       if (now >= f.until) {
         this.burnOut(f.x, f.y);
         continue;
       }
       kept.push(f);
-      const wet = this.world.topography?.(f.x, f.y)?.habitat?.wet ?? 0.5;
+      const wet = Math.max(this.world.topography?.(f.x, f.y)?.habitat?.wet ?? 0.5, rain);
       for (const [dx, dy] of [
         [1, 0],
         [-1, 0],
@@ -8740,12 +9992,15 @@ export class Engine {
         const x = f.x + dx,
           y = f.y + dy;
         const size = this.flammableAt(x, y);
-        const chance = (size === "grass" ? 0.025 : size ? 0.012 : this.buildingAt(x, y) ? 0.01 : 0) * (1 - wet);
-        if (chance && this.rng("spread") < chance) caught.push([x, y]);
+        const hasProp = !!this.flammablePropAt(x, y, "outside");
+        const base = size === "grass" ? 0.025 : size ? 0.012 : hasProp ? 0.02 : this.buildingAt(x, y) ? 0.01 : 0;
+        const chance = base * windSpreadBias(dx, dy, wind) * (1 - wet);
+        if (chance > 0 && this.rng("spread") < chance) caught.push([x, y, "outside"]);
       }
     }
     this.state.fires = kept;
-    for (const [x, y] of caught) this.ignite(x, y);
+    for (const [x, y, sp] of caught) this.ignite(x, y, sp);
+    this.smokeStep();
   }
   private burnOut(x: number, y: number) {
     const edit = this.editAt(x, y);
@@ -8782,23 +10037,82 @@ export class Engine {
     if (!pail.inventory.water) return "The pail is empty.";
     const at = this.tileAt(target);
     const p = this.state.player;
-    if (!at || p.pos.space !== "outside") return "Aim at the fire.";
+    if (!at) return "Aim at the fire.";
     if (Math.max(Math.abs(at.x - p.pos.x), Math.abs(at.y - p.pos.y)) > 1) return "Stand next to it.";
-    if (!this.fireAt(at.x, at.y)) return "Nothing is burning there.";
+    if (!this.fireAt(at.x, at.y, p.pos.space) && !this.litObjectAt(at.x, at.y, p.pos.space)) return "Nothing is burning there.";
   }
-  /** The fire on a cell: the cell's own, or the building standing on it. */
-  private fireAt(x: number, y: number) {
+  private litObjectAt(x: number, y: number, space: string) {
+    return this.state.objects.find(
+      (o) => o.pos.space === space && !o.carriedBy && o.lit !== undefined && o.lit > this.state.clock && o.pos.x === x && o.pos.y === y,
+    );
+  }
+  /** The fire on a cell: a burning prop, a floor spill fire, the cell's own, or the building standing on it. */
+  private fireAt(x: number, y: number, space = "outside") {
+    const propFire = this.state.fires?.find((f) => f.object && fireSpace(f) === space && f.x === x && f.y === y);
+    if (propFire) return propFire;
+    if (space !== "outside")
+      return this.state.fires?.find((f) => !f.place && !f.object && fireSpace(f) === space && f.x === x && f.y === y);
     const place = this.buildingAt(x, y)?.id;
-    return this.state.fires?.find((f) => (place ? f.place === place : !f.place && f.x === x && f.y === y));
+    return this.state.fires?.find((f) => (place ? f.place === place : !f.place && !f.object && fireSpace(f) === "outside" && f.x === x && f.y === y));
   }
-  /** One pailful. It puts out a burning plant, scorched but standing; a
+  /** Splash water across a tile and its neighbours (e.g. a thrown full pail). */
+  private douseArea(at: Point, space: string): number {
+    let putOut = 0;
+    const now = this.state.clock;
+    for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const x = at.x + dx, y = at.y + dy;
+      const lit = this.litObjectAt(x, y, space);
+      if (lit) {
+        delete lit.lit;
+        if (lit.kind === "item" && lit.item === "torch") this.state.objects = this.state.objects.filter((o) => o !== lit);
+        putOut++;
+      }
+      const fire = this.fireAt(x, y, space);
+      if (!fire) continue;
+      if (fire.place) {
+        fire.until -= 600;
+        if (fire.until <= now + 60) {
+          this.state.fires = this.state.fires!.filter((f) => f !== fire);
+          this.tilesChanged();
+        }
+        putOut++;
+      } else {
+        this.state.fires = this.state.fires!.filter((f) => f !== fire);
+        if (fire.object) {
+          const obj = this.state.objects.find((o) => o.id === fire.object);
+          if (obj) obj.charred = true;
+        } else {
+          this.editAt(x, y).burnt = true;
+          this.tilesChanged();
+        }
+        putOut++;
+      }
+    }
+    if (putOut) {
+      this.signal({ kind: "splash", at: copy(at), from: copy(this.state.player.pos), steam: true });
+      this.praiseFirefighter(this.state.player.pos);
+    }
+    return putOut;
+  }
+  /** One pailful. It puts out a burning plant or prop, scorched but standing; a
    * house takes several, each one holding the fire back. */
   private douse(at: Point) {
     const pail = this.pail()!;
     delete pail.inventory.water;
-    const fire = this.fireAt(at.x, at.y)!;
+    const space = this.state.player.pos.space;
+    const lit = this.litObjectAt(at.x, at.y, space);
+    const fire = this.fireAt(at.x, at.y, space);
     this.advance(10);
     this.grantXp("wayfaring", 3);
+    this.signal({ kind: "splash", at: copy(at), from: copy(this.state.player.pos), steam: true });
+    if (fire?.place || fire?.object) this.praiseFirefighter(this.state.player.pos);
+    if (!fire && lit) {
+      delete lit.lit;
+      if (lit.kind === "item" && lit.item === "torch") this.state.objects = this.state.objects.filter((o) => o !== lit);
+      this.event(`Water hisses over ${lit.name.toLowerCase()} and puts it out.`);
+      return;
+    }
+    if (!fire) return;
     const now = this.state.clock;
     if (fire.place) {
       const place = this.world.place(fire.place)!;
@@ -8810,6 +10124,13 @@ export class Engine {
       this.state.fires = this.state.fires!.filter((f) => f !== fire);
       this.tilesChanged();
       this.event(`You put out the fire in ${place.name.toLowerCase()}. Smoke rises from the wet thatch and timbers.`);
+      return;
+    }
+    if (fire.object) {
+      this.state.fires = this.state.fires!.filter((f) => f !== fire);
+      const obj = this.state.objects.find((o) => o.id === fire.object);
+      if (obj) obj.charred = true;
+      this.event(`You put out the flames on ${obj?.name.toLowerCase() ?? "it"}. Smoke curls off the charred surface.`);
       return;
     }
     this.state.fires = this.state.fires!.filter((f) => f !== fire);
@@ -8989,12 +10310,13 @@ export class Engine {
       .sort((a, b) => +!chore(a) - +!chore(b) || distance(p.pos, nearestCell(a, p.pos)) - distance(p.pos, nearestCell(b, p.pos)))[0];
     const act = object && propDefs[object.prop!].act;
     const actVerb = object && act ? roomPropVerb(object, propDefs[object.prop!], this.interiorOf(p.pos.space), this.world.pack.year) : undefined;
-    // A prop's own act goes by the use key like any other use.
-    const use = object && (useOf(propDefs[object.prop!].family) ?? (act && { use: "attend" as const, verb: actVerb!, pose: "work-tend" as const, minutes: act.minutes ?? 1, families: [] }));
+    // A prop's own interactive station (`computer` modal) takes precedence over generic family uses like warming at a hearth.
+    const attend = act && { use: "attend" as const, verb: actVerb!, pose: "work-tend" as const, minutes: act.minutes ?? 1, families: [] };
+    const use = object && (act?.room === "computer" ? attend : useOf(propDefs[object.prop!].family) ?? attend);
     const label = use?.use === "attend" ? use.verb : use?.use === "roost"
       ? this.state.fauna?.find((g) => g.house === p.pos.space)?.shut ? "Let the hens out" : "Shut the hens in"
       : use && `${use.verb} the ${object.name.toLowerCase()}`;
-    if (object && use && label) return { id: object.id, label, ...use };
+    if (object && use && label) return { id: object.id, label, ...use, ...(act?.room === "computer" ? { station: true } : {}) };
     if (p.pos.space !== "outside" && (!target || target.startsWith("room-seat:"))) {
       const room = this.interiorOf(p.pos.space);
       if (room) {
@@ -9024,7 +10346,253 @@ export class Engine {
   }
   lastRoomSound?: "switch" | "radio" | "fire" | "shutter" | "drink" | "cat" | "rest" | "bird";
   pendingInstrument?: { objectId: string; instrument: InstrumentId; name: string };
+  get pendingComputer() { return this.state.computer; }
+  set pendingComputer(site: ComputerSite | undefined) { this.state.computer = site; }
+  /** The step of the day a desk worker or a printer can do at their machine now, if any, and which machine. */
+  deskJob() {
+    const t = this.trade(), year = this.world.pack.setting?.year ?? 0;
+    // A printer sets the type at the case; inking and hanging the sheets are done on the floor.
+    const site = t && (isDeskJob(t.kit.id) || (FLOOR_JOBS.has(t.kit.id) && t.stage === 0)) ? deskMachine(t.kit.id, year) : undefined;
+    if (!t || !site) return undefined;
+    const step = t.process.steps[t.stage];
+    // On a computer the first hour is the inbox whatever the job; a step spent talking is not done at the machine.
+    return step && step.scene !== "talk" && (step.at === "workplace" || site === "loom")
+      ? { job: t.kit.id, stage: t.stage, step: ["telegraph", "switchboard", "keypunch"].includes(site) ? DESK_TASK_NAMES[deskTaskFor(t.kit.id, year)].title : step.task, site, task: t.stage === 0 && year >= 1985 && site === "office" ? "triage" as const : deskTaskFor(t.kit.id, year) }
+      : undefined;
+  }
+  /** A desk worker's first day opens at the desk at nine, the machine ready. False where the workplace has no machine for the job. */
+  private startAtDesk() {
+    // Their employer's, or the shop they keep themselves.
+    const at = this.world.activitySites?.("player")?.employment ?? this.world.places.find((p) => p.owner === "player" && p.access === "public");
+    const room = at && this.interiorOf(at.id), want = this.deskJob()?.site;
+    if (!room || !want) return false;
+    const machines = room.furniture.filter((f) => MACHINE_SITES[f.def]?.includes(want));
+    const spots = machines.flatMap((f) => {
+      const seat = [...room.seats, ...room.work].find((s) => s.propId === f.propId);
+      const beside = seat ?? [[0, 1], [1, 1], [-1, 0], [f.size[0], 0]].map(([dx, dy]) => ({ x: f.pos.x + dx, y: f.pos.y + dy })).find((c) => room.floor.has(`${c.x},${c.y}`));
+      return beside ? [{ x: beside.x, y: beside.y, site: f.def === "room-mainframe" ? "mainframe" as const : want }] : [];
+    });
+    if (!spots.length) return false;
+    const spot = spots[Math.floor(random(this.state.manifest.seed, "own-desk") * spots.length)];
+    this.state.player.pos = { space: at.id, x: spot.x, y: spot.y };
+    this.state.computer = spot.site;
+    this.state.clock = 9 * 3600;
+    for (const e of this.state.events) e.time = this.state.clock;
+    return true;
+  }
+  /** A step of the day done at the screen: the clock moves on by the step's hours and the score moves how the day is going. */
+  private deskWork(c: Extract<PlayerCommand, { type: "deskwork" }>) {
+    const t = this.trade()!, s = this.state, job = this.deskJob()!;
+    const hours = t.process.steps[t.stage].hours ?? t.process.hours / t.process.stages.length;
+    this.advance(hours * 3600);
+    s.economy ??= { hour: Math.floor(s.clock / 3600), stock: {}, short: {} };
+    const was = s.economy.work?.day === t.day ? s.economy.work : undefined;
+    const share = c.right / Math.max(1, c.of), delta = share >= 0.8 ? 1 : share < 0.5 ? -1 : 0;
+    const line = `${DESK_TASK_NAMES[job.task].title}: ${c.right} of ${c.of} right.`;
+    s.economy.work = { ...was, day: t.day, stage: t.stage + 1, quality: Math.max(-2, Math.min(2, (was?.quality ?? 0) + delta)), lines: [...(was?.lines ?? []), line] };
+    this.event(`${line} ${delta > 0 ? "A good spell of work." : delta < 0 ? "Someone will have to go over it again." : "It will do."}`);
+    this.grantXp(t.process.skill ?? "speech", 4 + c.right);
+    const card = this.drawCard(t, t.stage);
+    if (t.stage + 1 < t.process.stages.length) return;
+    if (!card) this.finishWork({ ...t, stage: t.stage + 1 });
+  }
+  private lastCraftNote?: { who?: string; text: string; ok: boolean; payoff: string };
+  get craftFeedback() { return this.lastCraftNote; }
+  /** A batch completed or botched at a workshop/factory station: moves time,
+   * grants craft XP, shapes the day's work quality/pay, and draws live remarks & trust from witnesses. */
+  private craftWork(c: Extract<PlayerCommand, { type: "craftwork" }>) {
+    const s = this.state, p = s.player;
+    const witness = s.actors
+      .filter((a) => a.kind === "human" && !a.dead && a.id !== p.id && a.pos.space === p.pos.space && !this.asleep(a, p.pos.space, a.activity ?? ""))
+      .sort((a, b) => distance(a.pos, p.pos) - distance(b.pos, p.pos))[0];
+    this.advance((c.ok ? 15 : 8) * 60);
+    p.fatigue = Math.min(100, p.fatigue + (c.ok ? 2 : 3));
+    p.hunger = Math.min(100, p.hunger + 1);
+    const skill: SkillId = c.site === "joinery" || c.site === "shipyard" ? "woodcraft"
+      : c.site === "dairy" ? "animals"
+      : ["thresh", "nursery", "sluice"].includes(c.site) ? "farming"
+      : ["marketscale", "marketauction", "govarchive"].includes(c.site) ? "trade"
+      : c.site === "markettea" || c.site === "govassembly" ? "speech"
+      : ["mason", "minehoist", "potterykiln", "limekiln", "glasskiln", "kiln"].includes(c.site) ? "stonework"
+      : "crafting";
+    this.grantXp(skill, c.ok ? 6 : 2);
+
+    const bits: string[] = [`+${c.ok ? 6 : 2} ${skill}`];
+    // Feed into today's work card quality (and advance the shift if at the player's own workplace).
+    const t = this.trade();
+    if (t) {
+      s.economy ??= { hour: Math.floor(s.clock / 3600), stock: {}, short: {} };
+      const was = s.economy.work?.day === t.day ? s.economy.work : undefined;
+      if (!was?.done) {
+        const atOwnWork = t.household.residence === p.pos.space || this.world.activitySites?.("player")?.employment?.id === p.pos.space || this.world.place(p.pos.space)?.owner === "player";
+        const delta = c.ok ? 1 : -1;
+        const quality = Math.max(-2, Math.min(2, (was?.quality ?? 0) + delta));
+        const nextStage = c.ok && atOwnWork && t.stage < t.process.stages.length ? t.stage + 1 : (was?.stage ?? t.stage);
+        s.economy.work = { ...was, day: t.day, stage: nextStage, quality, lines: [...(was?.lines ?? []), c.label] };
+        bits.push(c.ok ? "work quality +1" : "work quality −1");
+        if (nextStage > t.stage) {
+          bits.push("shift advanced");
+          if (nextStage >= t.process.stages.length) this.finishWork({ ...t, stage: nextStage });
+        }
+      }
+    }
+    if (c.ok) {
+      // Piece-rate coin tip when helping at a workshop, plus a fresh loaf from a bakehouse.
+      if (c.site === "bake" && this.item("bread")) {
+        p.inventory.bread = (p.inventory.bread ?? 0) + 1;
+        bits.push("+1 bread");
+      } else if (c.site === "dairy" && (this.item("milk") || this.item("cheese"))) {
+        const give = this.item("milk") ? "milk" : "cheese";
+        p.inventory[give] = (p.inventory[give] ?? 0) + 1;
+        bits.push(`+1 ${give}`);
+      } else if ((c.site === "thresh" || c.site === "sluice") && this.item("grain")) {
+        p.inventory.grain = (p.inventory.grain ?? 0) + 2;
+        bits.push("+2 grain");
+      } else if (c.site === "nursery" && (this.item("herbs") || this.item("vegetables"))) {
+        const give = this.item("herbs") ? "herbs" : "vegetables";
+        p.inventory[give] = (p.inventory[give] ?? 0) + 1;
+        bits.push(`+1 ${give}`);
+      } else if ((c.site === "marketscale" || c.site === "marketauction" || c.site === "govarchive" || c.site === "govassembly") && this.item("coin")) {
+        const commission = c.site === "marketauction" || c.site === "govassembly" ? 4 : 3;
+        p.inventory.coin = (p.inventory.coin ?? 0) + commission;
+        bits.push(`+${commission} coin`);
+      } else if (c.site === "markettea" && (this.item("drink") || this.item("coin"))) {
+        if (this.item("drink")) {
+          p.inventory.drink = (p.inventory.drink ?? 0) + 1;
+          bits.push("+1 drink");
+        }
+        if (this.item("coin")) {
+          p.inventory.coin = (p.inventory.coin ?? 0) + 2;
+          bits.push("+2 coin");
+        }
+      } else if (this.item("coin") && this.world.place(p.pos.space)?.owner !== "player") {
+        const tip = 2;
+        p.inventory.coin = (p.inventory.coin ?? 0) + tip;
+        bits.push(`+${tip} coin`);
+      }
+    }
+
+    const goodLines: Record<string, readonly string[]> = {
+      bake: ["That crust has a proper ring to it.", "Clean bake — smells like a good morning."],
+      potterykiln: ["Clear glaze, not a hairline crack.", "Sound firing — those pots will ring true."],
+      glasskiln: ["Bright clear gather — fine annealing.", "Not a bubble in that glass."],
+      limekiln: ["Even calcine through the whole shaft.", "Hard clinker, well fired."],
+      foundry: ["Good heat — clean grain on that metal.", "Solid draw off the hearth."],
+      mill: ["Fine flour, not a hint of scorch.", "Steady stone work — clean meal."],
+      dyevat: ["Deep, even shade — well steeped.", "Clean vat work, not a streak on it."],
+      tanpit: ["Supple cure — well turned in the pit.", "Clean hide, evenly tanned."],
+      boiler: ["Skimmed clear and drawn right on the strike.", "Not a trace of scorch in the copper."],
+      oilpress: ["Clear first-press oil — steady hand on the screw.", "Not a mat split — fine yield."],
+      papermill: ["Even sheet, pressed smooth between the felts.", "Clean deckle edge on that ream."],
+      sugarpress: ["Steady crush — the trough is brimming.", "Clean run through the rollers."],
+      minehoist: ["Clean skip off the shaft — solid ore.", "Good wash on that concentrate."],
+      apothecary: ["Measured to the grain — fine compounding.", "Clear distillation, well sealed."],
+      clockmaker: ["Dead on the beat — steady hand.", "Not a second off true time."],
+      joinery: ["Flush fit, tight as a drum.", "Clean joint — well planed."],
+      shipyard: ["Tight seam — she'll keep the sea out.", "Clean adze work on that strake."],
+      mason: ["True to the square — clean ashlar.", "Fine chisel draft on that block."],
+      turbine: ["Right on phase — clean tie to the grid.", "Steady hand on the governor."],
+      refinery: ["Right on spec — clean distillate cut.", "Steady column pressure, good run."],
+      lathe: ["Dead on gauge — clean turn.", "Smooth finish right to the mark."],
+      dairy: ["Sweet cream and rich yellow butter — calm hand in the stalls.", "Not a drop spilt — fine morning milking."],
+      thresh: ["Clean grain, hardly a speck of chaff left.", "Dry, bright kernels ready for the bin."],
+      nursery: ["Healthy roots and bright blooms — crisp glasshouse work.", "Lush tray — you kept the beds right in the sweet spot."],
+      sluice: ["Every terrace drank its fill without a breach.", "Even water across all three basins — well timed."],
+      marketscale: ["Dead level to the grain — fair measure every customer trusts.", "True weights and a steady beam — the market inspector would nod."],
+      marketauction: ["Sharp call — you drew every last coin out of the floor!", "Clean strike of the gavel — the whole hall heard that sale."],
+      markettea: ["Fragrant to the last drop — best cup in the whole market.", "Perfect steep — brings half the merchants straight to the counter."],
+      govarchive: ["Clean seal and clear docket — the chancellor will sign that without a question.", "Every figure tallied and stamped in order — fine chancery work."],
+      govassembly: ["Clear speech — you carried the back benches cleanly.", "Well argued on the floor — that motion will hold through the season."],
+    };
+    const badLines: Record<string, readonly string[]> = {
+      bake: ["That batch is black as coal — pull it sooner!", "Burnt through — watch the hearth heat!"],
+      lathe: ["Too deep on the cut — that blank is scrap.", "Undersize! Ease off the feed next time."],
+      oilpress: ["Easy on the screw — you split the frails!", "Too fast on the capstan!"],
+      papermill: ["Too hard on the press — you tore the sheet!", "Easy — that pulp needs a lighter hand."],
+      sugarpress: ["Jammed the rollers! Feed the cane slower.", "Easy — you'll strip the gears!"],
+      minehoist: ["Steady on the windlass — the cable slipped!", "Watch the tension on that hoist!"],
+      turbine: ["Out of phase! Watch the synchroscope before closing!", "Wait for twelve o'clock on the dial!"],
+      dairy: ["Easy there! You startled the cow and spilt the pail.", "Give her hay next time before you rush the milking!"],
+      thresh: ["Too hot in the dryer — you scorched the grain!", "Watch the burner heat before you auger the bin!"],
+      sluice: ["Shut the sluice! You washed out the earth bund!", "Too much headwater — close the gate before a basin tops over!"],
+      marketscale: ["Watch the pointer! A short weight gets you fined by the market clerk.", "The beam is tipping — check your weights before you tie the parcel."],
+      marketauction: ["Pushed them a shilling too far — the buyers walked out!", "Watch the crowd's mood before calling another raise."],
+      markettea: ["Boiled right over the lip — bitter as gall!", "Lift the pot off the coals once the foam rises!"],
+      govarchive: ["Never press the state seal before the docket is logged in the register!", "Hold on — check the figures first or the auditors will send that back."],
+      govassembly: ["You lost the floor — settle the chamber before calling a division!", "Too early for the vote — answer the objections first."],
+    };
+    let remark: string | undefined;
+    if (witness && !witness.dead) {
+      const pool = c.ok
+        ? (goodLines[c.site] ?? ["Solid work at the station.", "Clean run — well handled."])
+        : (badLines[c.site] ?? ["Careful! That lot is ruined.", "Easy there — watch your gauge!"]);
+      remark = pool[Math.floor(random(s.manifest.seed, "craft-remark", s.clock, witness.id) * pool.length)];
+      this.regard(witness, c.ok ? 1 : -1);
+      witness.memories = [...witness.memories.slice(-14), c.ok ? `saw clean craft: ${c.label}` : `saw mishap: ${c.label}`];
+      this.signal({ kind: "say", who: witness.id, text: remark });
+    }
+    const payoff = bits.join(" · ");
+    this.lastCraftNote = { who: witness?.name, text: remark ?? c.label, ok: c.ok, payoff };
+    this.event(`${c.label} (${payoff})${witness && remark ? ` ${witness.name}: "${remark}"` : ""}`, "action");
+  }
   private roomPropSlots = new Map<string, number>();
+  private lastIndoorSpace?: string;
+  private indoorWalks = new Map<string, { target: Position; stand: Position; facing: 0 | 1 | 2 | 3; activity: string; use?: Spot & { role: SpotRole; space: string; cooking?: boolean }; onArrive?: () => void; steps: number }>();
+  private walkIndoors(a: Actor, target: Position, opts: IndoorWalkGoal) {
+    const atTarget = a.pos.space === target.space && a.pos.x === target.x && a.pos.y === target.y;
+    if (opts.immediate || atTarget) {
+      this.indoorWalks.delete(a.id);
+      if (!atTarget) this.moveActor(a, target);
+      a.direction = opts.facing;
+      delete a.facing;
+      a.activity = opts.activity;
+      if (opts.use) this.indoorUses.set(a.id, opts.use);
+      else this.indoorUses.delete(a.id);
+      opts.onArrive?.();
+      return;
+    }
+    const space = target.space;
+    const stand = !this.blocked(target.x, target.y, space)
+      ? target
+      : ([[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]
+          .map(([dx, dy]) => ({ x: target.x + dx, y: target.y + dy, space }))
+          .find((p) => !this.blocked(p.x, p.y, space) && !this.actorAt(p, a.id)) ?? target);
+    // Step off a solid seat/bed before routing across the house so pathfinding starts on walkable floor.
+    if (a.pos.space === space && this.blocked(a.pos.x, a.pos.y, space)) {
+      const off = [[0, 1], [1, 0], [-1, 0], [0, -1]]
+        .map(([dx, dy]) => ({ x: a.pos.x + dx, y: a.pos.y + dy, space }))
+        .find((p) => !this.blocked(p.x, p.y, space) && !this.actorAt(p, a.id) && !this.playerOn(p));
+      if (off) this.moveActor(a, off);
+    }
+    this.indoorUses.delete(a.id);
+    a.activity = "Moving about the house";
+    this.indoorWalks.set(a.id, { target, stand, facing: opts.facing, activity: opts.activity, use: opts.use, onArrive: opts.onArrive, steps: 0 });
+  }
+  private stepIndoorWalks() {
+    for (const [id, w] of [...this.indoorWalks]) {
+      const a = this.actorsById?.get(id) ?? this.state.actors.find((x) => x.id === id);
+      if (!a || a.dead || a.terror || a.errand || a.pos.space !== w.target.space || this.conversing === id || this.laidUp(id)) {
+        this.indoorWalks.delete(id);
+        continue;
+      }
+      if ((a.pos.x === w.stand.x && a.pos.y === w.stand.y) || w.steps >= 10) {
+        if ((w.target.x !== a.pos.x || w.target.y !== a.pos.y) && !this.actorAt(w.target, id) && !this.playerOn(w.target)) {
+          this.moveActor(a, w.target);
+        }
+        a.direction = w.facing;
+        delete a.facing;
+        a.activity = w.activity;
+        if (w.use) this.indoorUses.set(id, w.use);
+        else this.indoorUses.delete(id);
+        this.indoorWalks.delete(id);
+        w.onArrive?.();
+        continue;
+      }
+      const bx = a.pos.x, by = a.pos.y;
+      this.stepToward(a, w.stand);
+      w.steps = a.pos.x === bx && a.pos.y === by ? w.steps + 1 : 0;
+    }
+  }
   private lieDown(o: WorldObject) {
     const p = this.state.player, space = o.pos.space, room = this.interiorOf(space);
     const idMatch = /-room-(\d+)$/.exec(o.id);
@@ -9063,34 +10631,87 @@ export class Engine {
       blocked: (x, y, space) => this.blocked(x, y, space),
       actorAt: (pos, ignore) => this.actorAt(pos, ignore),
       moveActor: (a, pos) => this.moveActor(a, pos),
+      walkActor: (a, target, opts) => this.walkIndoors(a, target, opts),
       asleep: (a, space, label) => this.asleep(a, space, label),
       mindsCounter: (a, space, label) => this.mindsCounter(a, space, label),
       livesIn: (a, space) => this.household(a.householdId)?.residence === space,
+      laidUp: (id) => !!this.laidUp(id),
+      walking: (id) => this.indoorWalks.has(id),
+      isGuest: (id) => !!this.state.house?.callers[id],
+      conversing: this.conversing,
+      player: this.state.player,
       rain: () => this.complex.rain(),
       storm: () => {
         const setting = this.world.pack.setting;
         return weatherAt(skySeed(this.state.manifest), setting?.climate ?? "temperate", setting?.season ?? "spring", this.state.clock).storm;
       },
+      temp: () => {
+        const setting = this.world.pack.setting;
+        return weatherAt(skySeed(this.state.manifest), setting?.climate ?? "temperate", setting?.season ?? "spring", this.state.clock).tempC;
+      },
+      smoke: (space) => this.smokeIn(space),
+      shortOnFood: (space) => {
+        const hh = this.state.households?.find((h) => h.residence === space);
+        return !!(hh && this.conditions?.get(hh.id)?.short);
+      },
+      eatHomeMeal: (space) => this.eatHomeMeal(space),
       say: (who, text) => this.signal({ kind: "say", who, text }),
       lieDown: (o) => this.lieDown(o),
       event: (text) => this.event(text),
     };
+  }
+  private eatHomeMeal(space: string): { ate: boolean; itemName?: string; shared?: boolean; nutrition?: number } {
+    const p = this.state.player;
+    const hh = this.state.households?.find((h) => h.residence === space) ?? this.household(p.householdId);
+    const store = hh ? this.object(hh.storeId) : undefined;
+    const larders = this.state.objects.filter(
+      (o) => o.pos.space === space && !o.broken && (o.prop === "room-fridge" || o.prop === "room-icebox" || o.prop === "room-dresser"),
+    );
+    for (const bag of [p.inventory, store?.inventory, ...larders.map((l) => l.inventory)]) {
+      if (!bag) continue;
+      const food = (Object.keys(bag) as ItemId[]).find((k) => this.items[k]?.edible && (bag[k] ?? 0) > 0);
+      if (!food) continue;
+      bag[food] = (bag[food] ?? 0) - 1;
+      return { ate: true, itemName: this.items[food].name.toLowerCase(), nutrition: Math.max(22, this.items[food].edible ?? 26) };
+    }
+    if (hh && !this.conditions?.get(hh.id)?.short) {
+      const hour = ((this.state.clock / 3600) % 24 + 24) % 24;
+      const mealHour = (hour >= 6 && hour < 8.5) || (hour >= 11.75 && hour < 13.75) || (hour >= 17.5 && hour < 20.25);
+      const isMine = hh.members.includes(p.id);
+      if (isMine || mealHour) return { ate: true, shared: true, nutrition: 26 };
+    }
+    return { ate: false };
   }
   /** Doing what a prop offers: a sign read, a fountain drunk from, a plate bought, a book signed, a find searched. */
   private propAct(o: WorldObject) {
     const act = propDefs[o.prop ?? ""]?.act, p = this.state.player;
     if (!act) return;
     if (act.room) {
+      const wasClosedWindow = o.prop === "room-window" && !o.open;
       const res = performRoomAct(this.roomPropHost(), o, act);
+      if (wasClosedWindow && o.open && this.smokeIn(o.pos.space) > 0) {
+        this.roomSmoke.set(o.pos.space, Math.max(0, this.smokeIn(o.pos.space) - 0.18));
+      }
       if (res.openInstrument) {
         this.pendingInstrument = { objectId: o.id, instrument: res.openInstrument, name: o.name };
         return;
       }
+      if (res.openComputer) {
+        const want = this.deskJob()?.site;
+        this.pendingComputer = want && want !== "office" && MACHINE_SITES[o.prop ?? ""]?.includes(want) ? want : res.openComputer;
+      }
       if (res.sound) this.lastRoomSound = res.sound;
       if (res.water) p.inventory.water = Math.max(p.inventory.water ?? 0, this.carriesMade("vessel") ? 4 : 2);
+      if (res.feed) p.hunger = Math.max(0, p.hunger - res.feed);
       if (res.rest) p.fatigue = Math.max(0, p.fatigue - res.rest);
       this.advance(res.seconds);
       this.event(res.text);
+      return;
+    }
+    if (act.station) {
+      this.pendingComputer = act.station;
+      this.advance(60);
+      this.event(act.text ?? `You step up to ${o.name.toLowerCase()}.`);
       return;
     }
     if ((p.inventory.coin ?? 0) < (act.price ?? 0)) return void this.event("You don't have the money.");
@@ -9362,7 +10983,7 @@ export class Engine {
         if (plant?.solid && plant.sprite !== "rock")
           return {
             id: plant.id,
-            label: treeName(plant.sprite),
+            label: treeLabel(treeAt(this.state.manifest.seed, plant.sprite, this.flora, this.world.topography?.(q.x, q.y).habitat?.ecology ?? "temperate-woodland", q.x, q.y).label, plant.sprite),
             rise: 24,
             drop: plantClass(plant.sprite) === "large" ? 5 : plantClass(plant.sprite) === "small" ? 2 : 3,
             at: q,
@@ -9844,25 +11465,24 @@ export class Engine {
     });
   }
   barrierAt(p: Point, space = this.state.player.pos.space) {
-    if (this.barriersAt)
-      return this.barriersAt
-        .get(`${space}:${p.x},${p.y}`)
-        ?.find((o) => !o.open);
-    return this.state.objects.find(
+    const here = this.tickObstacles ? this.tickObstacles.get(`${space}:${p.x},${p.y}`) : this.state.objects;
+    return here?.find(
       (o) =>
-        (o.kind === "gate" || o.kind === "door") &&
-        !o.open &&
+        isShutBarrier(o) &&
         o.pos.space === space &&
         o.pos.x === p.x &&
         o.pos.y === p.y,
     );
   }
-  findRoute(
+  findRoute(...args: Parameters<Engine["findRouteSteps"]>): RouteResult {
+    return finishSteps(this.findRouteSteps(...args));
+  }
+  *findRouteSteps(
     start: Position,
     target: Point,
     actorId = "player",
     maxNodes = 18000,
-  ): RouteResult {
+  ): Generator<void, RouteResult> {
     // Hoisted out of the cost callback: both were rescanning the whole actor
     // list at every explored node.
     const human =
@@ -9883,57 +11503,63 @@ export class Engine {
           occupied.add(`${a.pos.x},${a.pos.y}`);
     const outdoors = actorId === "player" && start.space === "outside";
     if (outdoors && this.onWall() && this.walkAt(target.x, target.y))
-      return route(start, target, to => this.walkAt(to.x, to.y) ? (cellOccupied(to) ? 40 : 1) : Infinity, { maxNodes });
+      return yield* routeSteps(start, target, to => this.walkAt(to.x, to.y) ? (cellOccupied(to) ? 40 : 1) : Infinity, { maxNodes });
     if (outdoors) this.doorOf("");
-    return route(
+    const costAt = (to: Point) => {
+      // Crossing this threshold would end the outdoor leg inside a house.
+      if (outdoors && (to.x !== target.x || to.y !== target.y) && this.doorsByCell?.has(tileKey(to.x,to.y))) return Infinity;
+      if (actorId === "player" ? this.playerBlocked(to.x, to.y, start.space) : this.blocked(to.x, to.y, start.space)) {
+        const gate = this.barrierAt(to, start.space);
+        // Humans can open a gate; animals must wait for an actual open gate.
+        if (
+          !gate ||
+          !human ||
+          (actorId !== "player" && gate.owner && gate.owner !== actorId) ||
+          this.ground(to.x, to.y, start.space)
+        )
+          return Infinity;
+        return 5;
+      }
+      if (
+        actorId !== "player" &&
+        (occupied ? occupied.has(`${to.x},${to.y}`) : cellOccupied(to))
+      )
+        return Infinity;
+      // The player steps round anyone close by; farther off they will have moved.
+      if (actorId === "player" && Math.abs(to.x - start.x) + Math.abs(to.y - start.y) <= 6 &&
+        cellOccupied(to))
+        return 40;
+      // Round the player where that is cheap; through them, and a
+      // collision, where it is the only way.
+      if (actorId !== "player" && this.playerOn({ ...to, space: start.space }))
+        return 12;
+      if (actorId === "player" && start.space === "outside" && afloatAt(this.world, this.state.player, to.x, to.y)) return this.state.player.afloat === "swimming" ? 2.5 : 1.4;
+      // People give a snake a wide berth and never step on one.
+      const snake = human && start.space === "outside" ? this.snakeNear(to.x, to.y, 1, -1) : undefined;
+      if (snake) return snake.m.x === to.x && snake.m.y === to.y ? Infinity : 30;
+      return start.space === "outside"
+        ? (this.world.navigationCost?.(to.x, to.y, actorId) ?? 1) *
+            (this.world.topography
+              ? wadingCost(
+                  waterDepthAt(this.world.topography, to.x + 0.5, to.y + 0.5),
+                )
+              : 1)
+        : 1;
+    };
+    const costs = new Map<string, number>();
+    const search = routeSteps(
       start,
       target,
       (to, from) => {
-        // Crossing this threshold would end the outdoor leg inside a house.
-        if (outdoors && (to.x !== target.x || to.y !== target.y) && this.doorsByCell?.has(tileKey(to.x,to.y))) return Infinity;
-        if (
-          start.space === "outside" &&
-          this.world.canCross &&
-          !(actorId === "player" ? this.playerCanCross(from, to) : this.world.canCross(from, to))
-        )
-          return Infinity;
-        if (actorId === "player" ? this.playerBlocked(to.x, to.y, start.space) : this.blocked(to.x, to.y, start.space)) {
-          const gate = this.barrierAt(to, start.space);
-          // Humans can open a gate; animals must wait for an actual open gate.
-          if (
-            !gate ||
-            !human ||
-            (actorId !== "player" && gate.owner && gate.owner !== actorId) ||
-            this.ground(to.x, to.y, start.space)
-          )
-            return Infinity;
-          return 5;
+        const key = tileKey(to.x, to.y);
+        let cost = costs.get(key);
+        if (cost === undefined) {
+          cost = costAt(to);
+          costs.set(key, cost);
         }
-        if (
-          actorId !== "player" &&
-          (occupied ? occupied.has(`${to.x},${to.y}`) : cellOccupied(to))
-        )
-          return Infinity;
-        // The player steps round anyone close by; farther off they will have moved.
-        if (actorId === "player" && Math.abs(to.x - start.x) + Math.abs(to.y - start.y) <= 6 &&
-          cellOccupied(to))
-          return 40;
-        // Round the player where that is cheap; through them, and a
-        // collision, where it is the only way.
-        if (actorId !== "player" && this.playerOn({ ...to, space: start.space }))
-          return 12;
-        if (actorId === "player" && start.space === "outside" && afloatAt(this.world, this.state.player, to.x, to.y)) return this.state.player.afloat === "swimming" ? 2.5 : 1.4;
-        // People give a snake a wide berth and never step on one.
-        const snake = human && start.space === "outside" ? this.snakeNear(to.x, to.y, 1, -1) : undefined;
-        if (snake) return snake.m.x === to.x && snake.m.y === to.y ? Infinity : 30;
-        return start.space === "outside"
-          ? (this.world.navigationCost?.(to.x, to.y, actorId) ?? 1) *
-              (this.world.topography
-                ? wadingCost(
-                    waterDepthAt(this.world.topography, to.x + 0.5, to.y + 0.5),
-                  )
-                : 1)
-          : 1;
+        if (cost !== Infinity && start.space === "outside" && this.world.canCross &&
+          !(actorId === "player" ? this.playerCanCross(from, to) : this.world.canCross(from, to))) return Infinity;
+        return cost;
       },
       {
         maxNodes,
@@ -9945,6 +11571,19 @@ export class Engine {
         },
       },
     );
+    // A room's first collision check can place its furniture.
+    if (this.tickObstacles || (start.space !== "outside" && !this.interiors.has(start.space))) return yield* search;
+    const cells = new Map<string, WorldObject[]>();
+    for (const o of this.state.objects) if (o.pos.space === start.space) indexObstacle(cells, o);
+    while (true) {
+      // Rendering and simulation between slices must see their own obstacles.
+      this.tickObstacles = cells;
+      let step;
+      try { step = search.next(); }
+      finally { this.tickObstacles = undefined; }
+      if (step.done) return step.value;
+      yield;
+    }
   }
   private routes = new Map<
     string,
@@ -10178,21 +11817,25 @@ export class Engine {
       const species = worked
         ? undefined
         : this.plantSpecies(plant.sprite, x, y);
+      const below = plant.solid && !worked ? this.underground(x, y) : undefined;
       const name = worked
         ? plantName(plant.sprite).replace(/^./, (c) => c.toUpperCase())
-        : (species?.common ?? treeName(plant.sprite));
+        : (species?.common ?? (below ? treeLabel(below.tree, plant.sprite) : treeName(plant.sprite)));
       return {
         id,
         pos,
         name,
-        latin: species?.latin,
+        latin: species?.latin ?? below?.latin,
         sprite: plant.sprite,
         kind: "vegetation",
         description: puddled ? (ready ? "The buffalo has finished. This soft mud can take rice seedlings in the planting season." : "The buffalo is mixing the submerged soil. The bund holds the water in.") : worked
           ? "Ground you have worked."
-          : plant.solid
+          : below
+            ? undergroundLine(below)
+            : plant.solid
             ? "A tree growing in the surrounding landscape."
             : "Low vegetation growing in the surrounding landscape.",
+        underground: below,
         affordances: planting ? [{ label: "Transplant rice seedlings", command: { type: "interact", action: "sow-strip", target: id }, enabled: distance(this.state.player.pos, pos) <= 1.5 && this.state.player.pos.space === "outside" }] : [],
       };
     }
@@ -10521,7 +12164,7 @@ export class Engine {
             : !object.broken && def?.act?.room === "light"
               ? (object.open ? "It is lit." : "It is out.")
               : !object.broken && def?.act?.room === "fire"
-                ? (object.open ? "A fire burns inside." : "The ashes are banked cold.")
+                ? (object.prop === "room-cooker" ? (object.open ? "A ring is on." : "It is off.") : object.open ? "A fire burns inside." : "The ashes are banked cold.")
                 : !object.broken && def?.act?.room === "window" && hasShutters(this.interiorOf(object.pos.space))
                   ? (object.open ? "The shutters stand open." : "The shutters are closed.")
                   : !object.broken && def?.act?.room === "wheel" && object.open
@@ -10858,7 +12501,7 @@ export class Engine {
       if (c.type === "move" && o?.car && this.carFuel(o) <= 0) return "The tank is dry.";
       if (c.type === "move")
         return !c.jump && o?.motor && !this.driveBlocked(o, c.dx, c.dy, c.heading) ? undefined : o?.car ? "The car cannot pass there." : "The truck cannot pass there.";
-      if (c.type === "interact" && (c.action === "car-horn" || c.action === "car-crash" || c.action === "car-fare" || c.action === "car-busted")) return undefined;
+      if (c.type === "interact" && (c.action === "car-horn" || c.action === "car-crash" || c.action === "tram-hit" || c.action === "car-fare" || c.action === "car-busted")) return undefined;
       if (c.type === "interact" && c.action === "car-fuel")
         return !o?.car ? "It does not take petrol from a pump." : !this.carPump(o) ? "Pull up to a pump." : (p.inventory.coin ?? 0) < this.fuelPrice(o) ? "You don't have the coin." : this.fuelPrice(o) ? undefined : "The tank is full.";
       if (c.type !== "pass" && c.type !== "wait" && c.type !== "choose") return o?.car ? "Get out of the car first." : "Step out of the cab first.";
@@ -10957,6 +12600,8 @@ export class Engine {
       if (!tableGames.some((g) => g.id === c.game && g.kinds.includes(kind!)) && this.gameCircleHere()?.game.id !== c.game) return "There is no game here.";
       return -c.net > (p.inventory.coin ?? 0) ? "You can't lose more than you have." : undefined;
     }
+    if (c.type === "deskwork") return !this.deskJob() ? "There is no desk work waiting." : c.right > c.of || c.of > 12 ? "That is not a score." : undefined;
+    if (c.type === "craftwork") return !c.label.trim() ? "Nothing was worked." : undefined;
     if (c.type === "fish")
       return !this.fishingHere() ? "You are not at your fishing grounds."
         : c.caught.length > c.minutes * 3 + 6 ? "That is more fish than the time allows."
@@ -11013,6 +12658,18 @@ export class Engine {
       return this.lightProblem(c.target);
     if (c.type === "interact" && c.action === "burn")
       return this.burnProblem(c.target);
+    if (c.type === "interact" && c.action === "cook" && c.target.startsWith("tile:")) {
+      const at = this.tileAt(c.target);
+      if (!at || Math.max(Math.abs(at.x - p.pos.x), Math.abs(at.y - p.pos.y)) > 1) return "Stand by the flames.";
+      const hasFlame =
+        !!this.fireAt(at.x, at.y, p.pos.space) ||
+        !!this.litObjectAt(at.x, at.y, p.pos.space) ||
+        this.state.objects.some(
+          (o) => o.pos.space === p.pos.space && !o.carriedBy && o.pos.x === at.x && o.pos.y === at.y && isFlameSource(o, this.state.clock),
+        );
+      if (!hasFlame) return "There is no fire burning there.";
+      return (p.inventory.meat ?? 0) > 0 ? undefined : "You have no raw meat.";
+    }
     if (c.type === "interact" && c.action === "host") {
       const act = this.hostAction(c.target);
       return act?.enabled ? undefined : act?.reason ?? "There is nothing to do for the house there.";
@@ -11398,7 +13055,8 @@ export class Engine {
     });
     for (const key of stale) this.world.forgetFauna?.(key);
     const known = new Set(this.state.fauna.map((g) => g.id));
-    for (const g of this.world.fauna(p.x, p.y))
+    const unchangedTerrain = !Object.keys(this.state.tiles ?? {}).length && !Object.keys(this.state.places ?? {}).length;
+    for (const g of this.world.fauna(p.x, p.y, unchangedTerrain))
       if (!known.has(g.id)) {
         known.add(g.id);
         this.state.fauna.push(copy(g));
@@ -11927,7 +13585,7 @@ export class Engine {
           // The moment to be somewhere else.
           if (event.kind === "windup") {
             const g = near.find((o) => o.id === event.group);
-            this.cue("player", "alarm", g?.pos);
+            this.cue("player", "fear", g?.pos);
           }
         },
       },
@@ -12379,6 +14037,45 @@ export class Engine {
       this.advance(1);
       return;
     }
+    if (c.type === "interact" && c.action === "tram-hit") {
+      const dx = Math.sign(c.dx ?? 0), dy = Math.sign(c.dy ?? 1);
+      const speed = Math.max(1, c.speed ?? 3.5);
+      const knockOff = (pos: Position) => {
+        for (const step of [2, 1]) {
+          const nx = pos.x + dx * step, ny = pos.y + dy * step;
+          if (!this.blocked(nx, ny, "outside")) return { x: nx, y: ny, space: "outside" };
+        }
+        for (const step of [2, 1]) {
+          const nx = pos.x - dx * step, ny = pos.y - dy * step;
+          if (!this.blocked(nx, ny, "outside")) return { x: nx, y: ny, space: "outside" };
+        }
+        return pos;
+      };
+      if (c.target === "player") {
+        if (p.dead || p.pos.space !== "outside") return;
+        p.pos = knockOff(p.pos);
+        const damage = Math.min(28, Math.round(7 + speed * 4));
+        const injury = this.pickInjury(
+          "tram",
+          speed >= 3.8
+            ? [["cracked-ribs", 0.3], ["concussion", 0.25], ["bruises", 0.45]]
+            : [["bruises", 0.75], ["concussion", 0.15]],
+        );
+        this.hurt(damage, "being struck by a streetcar", injury);
+        if (!p.dead) this.event("A streetcar catches you on the rails and knocks you clear.");
+        for (const w of this.witnesses(10, p.pos)) this.cue(w.id, "alarm", p.pos);
+      } else {
+        const a = this.state.actors.find((x) => x.id === c.target && !x.dead && x.pos.space === "outside");
+        if (!a) return;
+        a.pos = knockOff(a.pos);
+        a.terror = { until: this.state.clock + 20, place: a.pos.space, fight: false, cause: "fright" };
+        this.cue(a.id, "alarm", a.pos);
+        for (const w of this.witnesses(10, a.pos)) this.cue(w.id, "alarm", a.pos);
+        if (Math.hypot(a.pos.x - p.pos.x, a.pos.y - p.pos.y) < 18)
+          this.event(`A streetcar catches ${a.name} on the rails and knocks them aside.`);
+      }
+      return;
+    }
     if (c.type === "interact" && (c.action === "car-horn" || c.action === "car-crash" || c.action === "car-fuel" || c.action === "car-fare" || c.action === "car-busted")) {
       const o = this.object(p.drivingVehicle ?? "");
       if (!o?.motor) return;
@@ -12391,6 +14088,7 @@ export class Engine {
         const fine = Math.min(p.inventory.coin ?? 0, stolen ? 8 : 4);
         if (fine) p.inventory.coin = (p.inventory.coin ?? 0) - fine;
         this.event(`The police pull you out of the ${o.name.toLowerCase()}${fine ? ` and fine you ${fine} coin` : ""}.`);
+        this.cue("player", "abashed");
         return;
       }
       if (c.action === "car-horn") {
@@ -12838,7 +14536,10 @@ export class Engine {
     }
     if (c.type === "gamble") { this.gamble(c); return; }
     if (c.type === "fish") { this.landFish(c); return; }
+    if (c.type === "deskwork") { this.deskWork(c); return; }
+    if (c.type === "craftwork") { this.craftWork(c); return; }
     this.lastImpact = undefined;
+    this.lastFall = undefined;
     delete this.lastTreeFind;
     this.motion = c.type === "move" ? (c.run ? "run" : "walk") : c.type === "swing" || c.type === "interact" ? "work" : "still";
     if (c.type === "move" && c.run && this.state.baby && this.rng("jostle") < 0.2) jolt(this.state.baby, 12);
@@ -12848,6 +14549,7 @@ export class Engine {
       p.inventory[c.item]! -= 1;
       if (!p.inventory[c.item]) delete p.inventory[c.item];
       this.event(`A monkey snatches your ${(this.item(c.item)?.name ?? c.item).toLowerCase()} and is up a tree with it.`, "world");
+      this.cue("player", "shock");
       return;
     }
     if (c.type === "settle") {
@@ -12994,11 +14696,13 @@ export class Engine {
         hits.push(h);
         if (p.pos.space === "outside" && !this.lastTreeFind) this.shakeTree(at.x, at.y);
       }
-      if (p.heldItem === "torch" && p.pos.space === "outside") {
-        const lit = this.ignite(cone[0].x, cone[0].y);
+      const holdingFlame = this.holdingFlame();
+      if (holdingFlame) {
+        const lit = this.ignite(cone[0].x, cone[0].y, p.pos.space, true);
         if (lit) told = lit;
       }
-      if (p.pos.space === "outside" && p.heldItem !== "torch") {
+      if (p.pos.space !== "outside") this.indoorFlameMishap("swing", [p.pos, ...cone]);
+      if (p.pos.space === "outside" && !holdingFlame) {
         const cut: Species[] = [];
         let changed = false;
         const got: string[] = [];
@@ -13148,6 +14852,8 @@ export class Engine {
     if (c.type === "throw") {
       const item = heldObject(this.state) ? undefined : p.heldItem;
       const missile = this.missile();
+      const thrownLit = item === "torch" ? (p.torchOut ?? this.state.clock + TORCH_SECONDS) : heldObject(this.state)?.lit;
+      const isLit = thrownLit !== undefined && thrownLit > this.state.clock;
       // An item leaves the hand as an object on the ground, like one set down.
       const prop =
         heldObject(this.state) ??
@@ -13164,6 +14870,11 @@ export class Engine {
       if (item) {
         this.state.objects.push(prop);
         delete p.heldItem;
+        if (item === "torch") {
+          delete p.torchOut;
+          p.inventory.torch = Math.max(0, (p.inventory.torch ?? 0) - 1);
+          if (!p.inventory.torch) delete p.inventory.torch;
+        }
       }
       p.direction = c.dy < 0 ? 0 : c.dx > 0 ? 1 : c.dy > 0 ? 2 : 3;
       p.facing = facingFromStep(c.dx, c.dy, p.direction);
@@ -13275,6 +14986,29 @@ export class Engine {
       // A lifted rock comes down in pieces, as rocks do in arcade games.
       const crumbles = prop.prop === "fieldStone" && !!distance && landing?.kind !== "sink" && kind !== "splash";
       if (crumbles) this.state.objects = this.state.objects.filter((o) => o !== prop);
+      // A thrown flaming torch or brand quenches in water, otherwise sets alight
+      // whatever it hits (or lies burning where it lands).
+      let quenched = false;
+      let litNote: string | undefined;
+      if (isLit) {
+        if (landing?.kind === "sink" || kind === "splash") {
+          delete prop.lit;
+          quenched = true;
+          if (item === "torch") this.state.objects = this.state.objects.filter((o) => o !== prop);
+        } else if (!bursts) {
+          prop.lit = thrownLit;
+          const beyond = { x: landed.x + c.dx, y: landed.y + c.dy };
+          litNote =
+            (distance && this.blocked(beyond.x, beyond.y, landed.space) ? this.ignite(beyond.x, beyond.y, landed.space, true) : undefined) ??
+            this.ignite(landed.x, landed.y, landed.space, true);
+        }
+      }
+      // A thrown full pail splashes water across the landing spot and fights fires.
+      let splashedFires = 0;
+      if (distance && (prop.prop === "bucket" || prop.prop === "plastic") && prop.inventory.water) {
+        delete prop.inventory.water;
+        splashedFires = this.douseArea(landed, landed.space);
+      }
       this.lastThrow = {
         crumbles,
         creature: struck,
@@ -13282,6 +15016,8 @@ export class Engine {
         small: !!item,
         bounce,
         straight: item === "spear" || item === "harpoon" || (!!prop.prop && (weaponOf(prop.prop).thrown ?? 0) > 1),
+        lit: isLit || undefined,
+        quenched: quenched || undefined,
         from: { x: p.pos.x, y: p.pos.y },
         to: { x: landed.x, y: landed.y },
         sprite,
@@ -13296,6 +15032,12 @@ export class Engine {
       };
       if (!distance)
         this.event(`You have no room to throw ${prop.name.toLowerCase()}.`);
+      else if (quenched)
+        this.event(`You hurl ${prop.name.toLowerCase()}. It hisses out in the water.`);
+      else if (litNote)
+        this.event(`You hurl ${prop.name.toLowerCase()} ${distance} pace${distance > 1 ? "s" : ""} away. ${litNote}`);
+      else if (splashedFires)
+        this.event(`Water bursts from the thrown pail and beats back the fire!`);
       else if (bursts)
         this.event(
           `You hurl ${prop.name.toLowerCase()}. It shatters where it lands.`,
@@ -13503,18 +15245,21 @@ export class Engine {
         this.lastStep.steps = 0;
         this.hurt(damage, "a collision");
         this.event(`You slam into the obstacle and lose ${damage} health.`);
+        if (p.pos.space !== "outside") this.indoorFlameMishap("collision", [p.pos, { x: p.pos.x + c.dx, y: p.pos.y + c.dy }]);
         this.advance(2);
         return;
       }
       const from = { ...p.pos };
       const toppling = !c.jump && !c.traverse && this.toppleTarget(c.dx, c.dy, c.run);
       if (toppling) {
-        const outcome = this.tiltProp(toppling, c.dx, c.dy);
         p.direction = c.dy < 0 ? 0 : c.dx > 0 ? 1 : c.dy > 0 ? 2 : 3;
         p.facing = facingFromStep(c.dx, c.dy, p.direction);
-        this.event(outcome === "leaned"
-          ? `You shoulder ${toppling.name.toLowerCase()}. It tilts and stays at a slant.`
-          : `You push ${toppling.name.toLowerCase()} over.`);
+        if (!this.spillFlameLight(toppling, "topple")) {
+          const outcome = this.tiltProp(toppling, c.dx, c.dy);
+          this.event(outcome === "leaned"
+            ? `You shoulder ${toppling.name.toLowerCase()}. It tilts and stays at a slant.`
+            : `You push ${toppling.name.toLowerCase()} over.`);
+        }
         this.advance(2);
         return;
       }
@@ -13537,6 +15282,7 @@ export class Engine {
         p.activity = p.afloat ? p.afloat === "swimming" ? "Swimming" : "Paddling" : depth > 0 ? "Wading" : "Exploring";
         this.populateNearby();
         this.fall(from, p.pos);
+        if (p.pos.space !== "outside" && c.jump) this.indoorFlameMishap("jump", [from, p.pos]);
         this.advance(leap.seconds);
         if (p.dead) return;
         const key = `${Math.floor(p.pos.x / 64)},${Math.floor(p.pos.y / 64)}`;
@@ -13637,6 +15383,7 @@ export class Engine {
         c.dx === this.lastStep.dx && c.dy === this.lastStep.dy ? this.lastStep.steps + 1 : 1;
       this.lastStep = { clock: this.state.clock, run: !!c.run, dx: c.dx, dy: c.dy, steps: c.run ? steps : 0 };
       if (p.pos.space !== "outside") this.sense(p);
+      if (p.pos.space !== "outside" && c.run) this.indoorFlameMishap("run", [from, p.pos]);
       if (p.pos.space === "outside" && !aloft && !p.afloat) this.onIce(c, from);
       if (p.pos.space === "outside")
         this.grantXp(
@@ -13761,7 +15508,13 @@ export class Engine {
       const id = p.heldItem!;
       const def = this.item(id)!;
       const spot = this.dropSpot()!;
+      const torchLit = id === "torch" ? (p.torchOut ?? this.state.clock + TORCH_SECONDS) : undefined;
       delete p.heldItem;
+      if (id === "torch") {
+        delete p.torchOut;
+        p.inventory.torch = Math.max(0, (p.inventory.torch ?? 0) - 1);
+        if (!p.inventory.torch) delete p.inventory.torch;
+      }
       this.state.objects.push({
         id: `dropped-${id}-${this.state.revision}`,
         name: def.name,
@@ -13770,9 +15523,11 @@ export class Engine {
         sprite: def.made ? `made:${id}` : def.sprite,
         pos: spot,
         inventory: {},
+        ...(torchLit !== undefined ? { lit: torchLit } : {}),
       });
+      const caught = torchLit !== undefined ? this.ignite(spot.x, spot.y, spot.space, true) : undefined;
       this.advance(4);
-      this.event(`You set ${def.name.toLowerCase()} down.`);
+      this.event(caught ? `You set ${def.name.toLowerCase()} down. ${caught}` : `You set ${def.name.toLowerCase()} down.`);
       return;
     }
     if (c.type === "give") {
@@ -13846,6 +15601,10 @@ export class Engine {
       if (loose) {
         this.emptyHands();
         p.heldItem = loose.item;
+        if (loose.item === "torch" && loose.lit !== undefined && loose.lit > this.state.clock) {
+          p.torchOut = loose.lit;
+          p.inventory.torch = (p.inventory.torch ?? 0) + 1;
+        }
         this.state.objects = this.state.objects.filter((o) => o !== loose);
         this.advance(2);
         if (loose.item === "snare" && loose.laid !== undefined) this.checkSnare(loose);
@@ -13919,7 +15678,7 @@ export class Engine {
             this.event(res.text);
           } else {
             prop.open = true;
-            if (prop.prop === "room-icebox" || prop.prop === "room-dresser" || prop.prop === "room-chest")
+            if (prop.prop === "room-icebox" || prop.prop === "room-fridge" || prop.prop === "room-dresser" || prop.prop === "room-chest")
               reactRoomProp(this.roomPropHost(), prop, "rummage");
             const contents = Object.entries(prop.inventory)
               .filter(([, n]) => n! > 0)
@@ -13944,7 +15703,11 @@ export class Engine {
           delete prop.lean;
           this.event(`You stand ${prop.name.toLowerCase()} back up.`);
         } else if (c.action === "topple") {
-          // Knocked over, not broken: it empties where it lies.
+          // Knocked over, not broken: it empties where it lies (or spills flame if a lit light).
+          if (this.spillFlameLight(prop, "topple")) {
+            this.advance(2);
+            return;
+          }
           this.propOwnership(prop, "break");
           prop.tipped = true;
           delete prop.lean;
@@ -14257,7 +16020,7 @@ export class Engine {
           const venue = fairById(b.venueRoom.venue);
           if (venue) {
             this.advance(10);
-            fairEnter(this.complex, venue, !!venue.palace, b.venueRoom.room);
+            fairEnter(this.complex, venue, !!venue.palace || venue.ticket === 0, b.venueRoom.room);
             break;
           }
         }
@@ -14506,7 +16269,7 @@ export class Engine {
         this.robHive(c.target);
         break;
       case "light":
-        this.lightTorch(o!);
+        this.lightTorch(c.target);
         break;
       case "fill": {
         this.pail()!.inventory.water = 1;
@@ -14534,26 +16297,34 @@ export class Engine {
       }
       case "burn": {
         const at = this.tileAt(c.target)!;
-        this.advance(20);
-        this.event(this.ignite(at.x, at.y) ?? "It will not catch.");
+        const flint = !this.holdingFlame() && this.holdingFlint();
+        this.advance(flint ? 35 : 20);
+        const res = this.ignite(at.x, at.y, p.pos.space, true);
+        this.event(res ? (flint ? `You strike sparks off the flint. ${res}` : res) : "It will not catch.");
         break;
       }
-      case "cook":
+      case "cook": {
+        const raw = Math.min(4, p.inventory.meat ?? 0);
+        if (!raw) break;
         if (o) {
           if (o.prop && propDefs[o.prop]?.act?.room === "fire" && !o.open) {
             this.event("Kindle the fire first.");
             break;
           }
-          const raw = Math.min(4, p.inventory.meat ?? 0);
-          if (!raw) break;
           p.inventory.meat = (p.inventory.meat ?? 0) - raw;
           p.inventory["cooked-meat"] = (p.inventory["cooked-meat"] ?? 0) + raw;
           this.advance(240 * raw);
           this.event(
             `You cook ${raw} ${raw === 1 ? "piece" : "pieces"} of meat over ${o.name.toLowerCase()}.`,
           );
+        } else if (this.tileAt(c.target)) {
+          p.inventory.meat = (p.inventory.meat ?? 0) - raw;
+          p.inventory["cooked-meat"] = (p.inventory["cooked-meat"] ?? 0) + raw;
+          this.advance(240 * raw);
+          this.event(`You roast ${raw} ${raw === 1 ? "piece" : "pieces"} of meat over the open flames.`);
         }
         break;
+      }
       case "harvest":
         if (o) {
           if (!harvestResource(p, o, this.state.clock)) break;
@@ -14721,8 +16492,10 @@ export class Engine {
       this.event(`You collide with ${a.name}, who starts.`, "social");
       return;
     }
-    this.affront(a);
     this.event(`You run full into ${a.name}, who rounds on you.`, "social");
+    // Someone knocked down holds it against the player more than someone jostled; either way, one show of it.
+    if (!(by === "player" && this.state.manifest.hazards && !a.mount && !a.seated &&
+        this.knock(a, Math.sign(a.pos.x - p.pos.x), Math.sign(a.pos.y - p.pos.y)))) this.affront(a);
   }
   private laid?: Map<string, string>;
   /** The hour's `householdConditions`, for what residents do between agenda rebuilds. */
@@ -15142,6 +16915,12 @@ export class Engine {
       h.mourning = { name: a.name, since: s.clock, until: s.clock + 3 * 86400 };
     }
     a.dead = how;
+    // Whoever is near sees it: the household and kin weep, anyone else starts back.
+    for (const x of s.actors)
+      if (x.id !== a.id && x.kind === "human" && x.pos.space === a.pos.space && Math.hypot(x.pos.x - a.pos.x, x.pos.y - a.pos.y) <= 9)
+        this.cue(x.id, x.householdId && x.householdId === a.householdId ? "cry" : "shock", a.pos);
+    if (own || home) this.cue("player", "sag", a.pos);
+    else if (s.player.pos.space === a.pos.space && Math.hypot(s.player.pos.x - a.pos.x, s.player.pos.y - a.pos.y) <= 9) this.cue("player", "shock", a.pos);
     s.actors = s.actors.filter((x) => x.id !== a.id);
     this.routes.delete(a.id);
     if (own || home) this.bring({ kind: "turn", title: "A Death", text: `${a.name}${word ? `, your ${word},` : ""} has died ${how}.` });
@@ -15640,19 +17419,21 @@ export class Engine {
   private caravanIn?: { day: number; minute: number; at?: { hour: number; name: string } };
   /** Everyone who would trade now, and where they show: themselves, or the
    * door of the building they sell in. Rechecked once a game minute. */
-  traders() {
+  traders(include?: (actor: Actor, at: Point, door?: string) => boolean) {
     const s = this.state, minute = Math.floor(s.clock / 60);
-    if (this.tradersAt?.minute === minute && this.tradersAt.count === s.actors.length) return this.tradersAt.list;
-    const setting = this.world.pack.setting, claim = setting && claimFor(setting);
-    const collector = claim?.share ? this.collector(claim) : undefined;
-    const list = s.actors.filter((a) => this.sellsNow(a) || (a === collector && this.granary(a) > 0)).map((a) => {
-      const place = a.pos.space && a.pos.space !== "outside" ? this.world.place(a.pos.space) : undefined;
-      return { actor: a, at: place ? place.door ?? place.entrance : a.pos, door: place?.id, merchant: isWayfarer(a.id) && !isStallholder(a.id) };
-    });
-    this.tradersAt = { minute, count: s.actors.length, list };
-    return list;
+    if (this.tradersAt?.minute !== minute || this.tradersAt.count !== s.actors.length) {
+      const setting = this.world.pack.setting, claim = setting && claimFor(setting);
+      const list = s.actors.map(actor => {
+        const place = actor.pos.space !== "outside" ? this.world.place(actor.pos.space) : undefined;
+        return { actor, at: place?.door ?? place?.entrance ?? actor.pos, door: place?.id, merchant: isWayfarer(actor.id) && !isStallholder(actor.id) };
+      });
+      this.tradersAt = { minute, count: s.actors.length, list, collector: claim?.share ? this.collector(claim) : undefined };
+    }
+    const { list, collector } = this.tradersAt;
+    return list.filter(t => (!include || include(t.actor, t.at, t.door)) &&
+      (t.open ??= this.sellsNow(t.actor) || (t.actor === collector && this.granary(t.actor) > 0)));
   }
-  private tradersAt?: { minute: number; count: number; list: { actor: Actor; at: Point; door?: string; merchant: boolean }[] };
+  private tradersAt?: { minute: number; count: number; collector?: Actor; list: { actor: Actor; at: Point; door?: string; merchant: boolean; open?: boolean }[] };
   shopKeeper(space: string, placing?: Actor) {
     const room = this.interiorOf(space);
     if ((room?.params.program !== "shop" && room?.params.program !== "serve") || room.institution) return undefined;
@@ -15695,7 +17476,10 @@ export class Engine {
     const room = this.interiorOf(space), hour = this.state.clock / 3600 % 24;
     if (!room || this.mindsCounter(a, space, label)) return false;
     const serving = room.params.program === "serve" || room.params.program === "shop", resident = this.household(a.householdId)?.residence === space;
-    return /sleep|night|\bbed\b/i.test(label) || ((resident || !serving) && (hour < 5.5 || hour >= 22));
+    const child = (a.age ?? 30) < 14;
+    const night = child ? hour < 6 || hour >= 21 : hour < 5.5 || hour >= 22;
+    if (label === "Sleeping at home") return night;
+    return /sleep|night|\bbed\b/i.test(label) || ((resident || !serving) && night);
   }
   /** Whether where someone was put no longer fits the hour: abed by day, up at
    * night, or at a counter the shop has shut. */
@@ -15721,7 +17505,7 @@ export class Engine {
       const store = this.object(a.stockroom), hour = this.state.clock / 3600 % 24;
       return !!store && !store.broken && hour >= 6 && hour < 18 && distance(a.pos, store.pos) <= 2.5;
     }
-    const day = this.world.itinerary?.(a.id);
+    const day = this.world.itinerary?.(a.id, 0);
     if (day && itineraryAt(day, this.state.clock).activity === "rest" && a.activity !== "At home") return false;
     if (keepsShop(this.world.pack, a)) return a.activity !== "At home";
     const hour = Math.floor(this.state.clock / 3600) % 24;
@@ -15739,7 +17523,7 @@ export class Engine {
   private marketCall() {
     const s = this.state, p = s.player;
     if (this.conversing || this.confronting || this.working || s.encounter || p.dead || this.fighting()) return;
-    const traders = this.traders().map(t => t.actor).filter(a => !a.terror && a.trust >= 0 && this.withinEarshot(a, 8));
+    const traders = this.traders(a => !a.terror && a.trust >= 0 && this.withinEarshot(a, 8)).map(t => t.actor);
     const near = traders.filter(a => distance(p.pos, a.pos) <= 5);
     const fresh = near.filter(a => !this.heardStalls.has(a.id));
     this.heardStalls = new Set(traders.filter(a => near.includes(a) || this.heardStalls.has(a.id)).map(a => a.id));
@@ -16504,7 +18288,7 @@ export class Engine {
     const s = this.state, p = s.player, c = s.complaints?.[0];
     if (!c || clock - c.at < (c.seen ? 60 : 3600) || this.approaching || this.conversing || p.dead || (p.stocked ?? 0) > clock) return;
     const hour = Math.floor(clock / 3600) % 24;
-    if (hour < 7 || hour >= 20) return;
+    if ((hour < 7 || hour >= 20) && !(c.seen && Math.abs(c.story.tone) >= 10)) return;
     s.complaints!.shift();
     const keeper = this.keeper(), by = s.actors.find((a) => a.id === c.by);
     if (!keeper || !by || by.dead || keeper.id === by.id) return;
@@ -16905,9 +18689,14 @@ export class Engine {
     // A tower storey is a space of its own under the building's id.
     const indoorPlace = at.placeId && this.world.place(parseFloor(at.placeId).place);
     const homeRest = at.activity === "rest" && !at.placeId;
+    const setting = this.world.pack.setting;
+    const sky = setting ? weatherAt(skySeed(this.state.manifest), setting.climate ?? "temperate", setting.season ?? "spring", clock) : undefined;
+    const foulShelter = !indoorPlace && !homeRest && !!sky && (sky.rain >= 0.55 || sky.storm >= 0.45 || sky.tempC <= -2)
+      && ((a.age ?? 30) < 14 || at.activity === "play" || at.activity === "warm")
+      && !!household?.residence && !this.burningPlace(household.residence);
     const room = indoorPlace && !this.burningPlace(indoorPlace.id)
       ? at.placeId
-      : homeRest && household?.residence && !this.burningPlace(household.residence)
+      : (homeRest || foulShelter) && household?.residence && !this.burningPlace(household.residence)
         ? household.residence
         : undefined;
     if (homeRest && a.basket && household) {
@@ -16928,10 +18717,20 @@ export class Engine {
         return;
       }
     }
-    if (at.activity === "rest" && room) {
+    if ((at.activity === "rest" || foulShelter) && room) {
       const index = Math.max(0, household?.members.indexOf(a.id) ?? 0);
-      if (a.pos.space !== room || a.activity !== at.label || this.misplaced(a, room, at.label)) this.moveActor(a, this.indoorSpot(a, room, at.label, index));
-      a.activity = at.label;
+      const label = foulShelter
+        ? (sky!.tempC <= -2 && sky!.rain < 0.3 ? "Sheltering from the cold" : "Sheltering from the rain")
+        : at.label;
+      const misplaced = this.misplaced(a, room, label);
+      const needsRelocate = a.pos.space !== room || misplaced || (!homeRest && !foulShelter && a.activity !== label);
+      if (needsRelocate) {
+        this.indoorWalks.delete(a.id);
+        this.moveActor(a, this.indoorSpot(a, room, label, index));
+        a.activity = label;
+      } else if (!homeRest && !foulShelter) {
+        a.activity = label;
+      }
       if (homeRest) a.fatigue = Math.max(0, a.fatigue - 0.1);
       // Eating at home is what keeps a resident under the hunger gate below and
       // so on their routine at all. Without it the whole settlement drifts onto
@@ -17337,6 +19136,82 @@ export class Engine {
     }
     if (on && post.face !== undefined) a.direction = post.face;
     a.activity = post.doing ?? (!on ? "Off watch, resting by the gate" : this.gateShutNear(a) ? "Keeping the shut gate" : "Keeping the gate");
+    if (on && post.precinct) this.checkPrecinctSentry(a, post.precinct, clock);
+  }
+  private precinctChallenged = new Map<string, number>();
+  private precinctWeaponWarned = new Map<string, number>();
+  /** Posted sentries at government districts, palaces, and castles warn unranked visitors, greet officials, and stop armed intruders. */
+  private checkPrecinctSentry(
+    a: Actor,
+    precinct: NonNullable<NonNullable<Actor["post"]>["precinct"]>,
+    clock: number,
+  ) {
+    const p = this.state.player;
+    if (p.pos.space !== "outside" || this.working || this.state.complex) return;
+    const dist = distance(a.pos, p.pos);
+    if (dist > 5.5) return;
+    const sec = govSecurityFor(this.world.pack.setting, precinct.govId, precinct.kind);
+    const role = `${p.role} ${this.world.pack.setting?.role ?? ""}`;
+    const ranked =
+      (p.inventory["civic-seal"] ?? 0) > 0 ||
+      /\b(?:ruler|king|queen|emperor|empress|prince|princess|noble|lord|lady|senator|deputy|minister|chancellor|vizier|magistrate|judge|mandarin|archivist|treasurer|scribe|clerk|secretary|ambassador|diplomat|guard|sentry|soldier|officer|captain|priest|priestess)\b/i.test(role);
+
+    // Armed outsiders near an active precinct sentry receive an immediate warning, then arrest or live combat.
+    const held = heldObject(this.state);
+    const heldDef = p.heldItem ? this.item(p.heldItem) : undefined;
+    if (!precinct.bureaucrat && !ranked && (held || heldDef)) {
+      const armed =
+        weaponOf(held?.prop, heldDef?.hand).damage >= 10 ||
+        Boolean(heldDef?.hand?.edge) ||
+        Boolean(p.heldItem && p.heldItem in launchers);
+      if (armed) {
+        const warnedAt = this.precinctWeaponWarned.get(precinct.id);
+        a.direction = this.directionTo(a.pos, p.pos);
+        if (warnedAt === undefined || clock - warnedAt > 180) {
+          this.precinctWeaponWarned.set(precinct.id, clock);
+          this.cue(a.id, "fury", p.pos);
+          this.signal({ kind: "say", who: a.id, text: sec.weaponWarn });
+          this.event(`${a.name} (${sec.guardTitle}): "${sec.weaponWarn}"`, "social", a.pos);
+          return;
+        }
+        if (clock - warnedAt >= 12) {
+          this.precinctWeaponWarned.set(precinct.id, clock + 120);
+          if (sec.armedForce && precinct.strict) {
+            this.cue(a.id, "fury", p.pos);
+            this.signal({ kind: "say", who: a.id, text: sec.attackLine });
+            this.event(`${a.name} (${sec.guardTitle}) moves to attack! "${sec.attackLine}"`, "social", a.pos);
+            for (const g of this.state.actors) {
+              if (g.dead || g.pos.space !== "outside") continue;
+              if (g.id === a.id || (g.post?.precinct?.id === precinct.id && !g.post.precinct.bureaucrat && distance(g.pos, p.pos) <= 12)) {
+                g.terror = { until: clock + 600, place: "outside", fight: true, strikeAfter: clock + 4, cause: "assault" };
+                g.offRoutine = true;
+              }
+            }
+            this.combatUntil = Math.max(this.combatUntil, clock + 600);
+          } else {
+            this.arrest(`carrying arms inside ${precinct.name}`, 7, a);
+          }
+          return;
+        }
+      }
+    }
+
+    if (dist > 4.5) return;
+    const day = Math.floor(clock / 86400);
+    if (this.precinctChallenged.get(precinct.id) === day) return;
+    if (precinct.bureaucrat) return;
+    this.precinctChallenged.set(precinct.id, day);
+    a.direction = this.directionTo(a.pos, p.pos);
+    if (ranked) {
+      const greet = sec.gateGreet[Math.abs(a.id.length + day) % sec.gateGreet.length];
+      this.signal({ kind: "say", who: a.id, text: greet });
+      this.event(`${a.name} (${sec.guardTitle}) nods as you pass. "${greet}"`, "social", a.pos);
+      return;
+    }
+    const warn = sec.gateWarn[Math.abs(a.id.length + day) % sec.gateWarn.length];
+    this.cue(a.id, "halt", p.pos);
+    this.signal({ kind: "say", who: a.id, text: warn });
+    this.event(`${a.name} (${sec.guardTitle}) steps forward at ${precinct.name}. "${warn}"`, "social", a.pos);
   }
   /** What a night watch calls or strikes on the hour, by where the town is. */
   private hourCall(hour: number) {
@@ -17451,10 +19326,10 @@ export class Engine {
   }
   /** Keeps a dormant resident indoors at their household, or at their door
    * when the house has no interior. */
-  private park(a: Actor) {
+  private park(a: Actor, label = "At home") {
     const household = this.household(a.householdId);
     const room = this.regularsAt()?.get(a.id);
-    if (room) {
+    if (room && label === "At home") {
       a.offRoutine = true;
       if (a.pos.space !== room.space || a.activity !== room.label) {
         a.activity = room.label;
@@ -17463,14 +19338,16 @@ export class Engine {
       return;
     }
     a.offRoutine = true;
-    a.activity = "At home";
     a.hunger = Math.min(a.hunger, 30);
     a.fatigue = Math.max(0, a.fatigue - 0.1);
     if (household?.residence && !this.burningPlace(household.residence)) {
       const index = Math.max(0, household.members.indexOf(a.id));
-      if (a.pos.space !== household.residence || this.misplaced(a, household.residence, a.activity)) this.moveActor(a, this.indoorSpot(a, household.residence, a.activity, index));
-    } else if (a.pos.space === "outside" && distance(a.pos, a.home) > 0) {
-      this.moveActor(a, copy(a.home));
+      const needsMove = a.pos.space !== household.residence || this.misplaced(a, household.residence, label);
+      if (needsMove || label !== "At home") a.activity = label;
+      if (needsMove) this.moveActor(a, this.indoorSpot(a, household.residence, label, index));
+    } else {
+      a.activity = label;
+      if (a.pos.space === "outside" && distance(a.pos, a.home) > 0) this.moveActor(a, copy(a.home));
     }
   }
   private regulars?: { key: string; seated?: Map<string, { space: string; label: string; index: number }>; raw?: string[] };
@@ -17513,7 +19390,7 @@ export class Engine {
         (rite ? !(a.staff || a.task || a.underground || a.post || a.watch || a.mount || a.tends || a.errand || this.laidUp(a.id)) : this.world.dormant?.(a.id)) &&
         this.household(a.householdId)?.residence !== space && Math.hypot(a.home.x - place.entrance.x, a.home.y - place.entrance.y) <= 60)
       .sort((a, b) => random(this.state.manifest.seed, "regular", a.id, day) - random(this.state.manifest.seed, "regular", b.id, day));
-    const label = classrooms ? "At school" : `At ${(floor?.name ?? place.name).replace(/^The /, "the ")}`;
+    const label = classrooms ? "At school" : MACHINE_WORK[room.params.styles.machine ?? ""] ?? `At ${(floor?.name ?? place.name).replace(/^The /, "the ")}`;
     // Where people stand, as in a medieval nave or a playhouse pit, the floor sets the count.
     const places = Math.max(room.seats.length, Math.floor(room.walk.size / 6));
     const pewCount = room.seats.filter((s) => s.kind === "pew").length;
@@ -17759,7 +19636,11 @@ export class Engine {
       }
     } else if (covered && hours >= 5 && !canMend) this.event("You rest, but need a meal before your body can mend.");
 
-    if (rough && (cold || wet)) {
+    const warmFire = this.nearHeat(p.pos);
+    if (rough && (cold || wet) && warmFire) {
+      this.cue("player", "warm", p.pos);
+      this.event("The warmth of the fire keeps the chill off while you rest.");
+    } else if (rough && (cold || wet)) {
       const harm = Math.round(4 + (cold ? 4 : 0) + (wet ? 3 : 0));
       if (this.state.manifest.survival) this.hurt(harm, "exposure");
       else p.health = Math.max(0, Math.min(100, (p.health ?? 100) - harm));
@@ -17830,7 +19711,6 @@ export class Engine {
     this.routes.clear();
     this.failedWatchRoutes.clear();
     this.tickObstacles = new Map();
-    this.barriersAt = new Map();
     this.objectsById = new Map();
     this.resourceObjects = [];
     const slings:WorldObject[]=[], lighterLandings:WorldObject[]=[], quayCounters:WorldObject[]=[];
@@ -17840,23 +19720,7 @@ export class Engine {
       if(o.quayStock)quayCounters.push(o);
       if (!this.objectsById.has(o.id)) this.objectsById.set(o.id, o);
       if (o.resource) this.resourceObjects.push(o);
-      if (o.kind !== "gate" && o.kind !== "door" && !o.prop) continue;
-      const key = `${o.pos.space}:${o.pos.x},${o.pos.y}`;
-      const [sx, sy] = (o.prop && propDefs[o.prop]?.span) || [0, 0];
-      const [w, d] = o.size ?? [sx + 1, sy + 1];
-      for (let dy = o.size ? 0 : -sy; dy < d; dy++)
-        for (let dx = o.size ? 0 : -sx; dx < w; dx++) {
-          const k =
-            dx || dy ? `${o.pos.space}:${o.pos.x + dx},${o.pos.y + dy}` : key;
-          const at = this.tickObstacles.get(k) ?? [];
-          at.push(o);
-          this.tickObstacles.set(k, at);
-        }
-      if (o.kind === "gate" || o.kind === "door") {
-        const gates = this.barriersAt.get(key) ?? [];
-        gates.push(o);
-        this.barriersAt.set(key, gates);
-      }
+      indexObstacle(this.tickObstacles, o);
     }
     this.householdsById = new Map();
     for (const h of this.state.households ?? [])
@@ -18015,12 +19879,17 @@ export class Engine {
       if (next % 60 === 0 && this.state.economy?.rounds) this.roundsStep(next);
       if (next % 300 === 0) this.syncWayfarers(next);
       this.burnStep();
+      this.brigadeStep();
+      if (next % 60 === 0) this.thermalStep(next);
       this.brawl();
       this.sideWith(this.state.clock);
       this.watch();
       this.passersBy();
+      if (player.pos.space !== "outside" && this.indoorWalks.size) this.stepIndoorWalks();
       if (next % 600 === 0) this.runIndoors(next);
       if (next % 600 === 0) this.sitDownToPlay(next);
+      if (next % 600 === 0) this.wanderOff(next);
+      if (next % 30 === 0) this.stopToChat(next);
       if (next % 30 === 0) this.noticeGames();
       this.confront(next);
       this.beeStep(next);
@@ -18084,8 +19953,8 @@ export class Engine {
           )
             this.moveActor(a, copy(target));
         }
-        // A fight or a scuffle to watch outranks the day's round.
-        if ((a.terror && a.terror.until >= next) || this.crowd.has(a.id)) continue;
+        // A fight, a scuffle to watch, or a fire brigade outranks the day's round.
+        if ((a.terror && a.terror.until >= next) || this.crowd.has(a.id) || this.brigade.has(a.id)) continue;
         if (a.kind === "human" && next % 60 === 0) this.discover(a);
         if (a.kind === "human" && a.guard) this.keepWatch(a, next);
         if (a.kind === "human" && a.post) {
@@ -18166,7 +20035,7 @@ export class Engine {
               this.stepToward(a, a.errand.to);
               if (a.pos.x === bx && a.pos.y === by) break;
             }
-            const { to, pose, face } = a.errand;
+            const { to, pose } = a.errand, face = a.errand.face ?? (chased && !chased.dead ? chased.pos : undefined);
             // A seat is often a solid bench or stool, which walking stops short of.
             if (pose && distance(a.pos, to) < 1.5 && (a.pos.x !== to.x || a.pos.y !== to.y) && !this.actorAt(to, a.id) && !this.playerOn(to))
               this.moveActor(a, copy(to));
@@ -18177,7 +20046,7 @@ export class Engine {
         }
         const laid = a.kind === "human" && a.id !== player.id ? this.laidUp(a.id) : undefined;
         if (laid) {
-          if ((a.activity !== laid || next % 3600 === 0) && !this.restInWard(a)) this.park(a);
+          if ((a.activity !== laid || next % 3600 === 0) && !this.restInWard(a)) this.park(a, laid);
           a.activity = laid;
           continue;
         }
@@ -18195,7 +20064,8 @@ export class Engine {
           }
           // A resident on their routine costs a binary search, not a path
           // search. Needs pull them off it; everything else is the day's round.
-          const routine = this.world.itinerary?.(a.id);
+          const routine = this.world.itinerary?.(a.id, 16);
+          if (!routine && this.world.routinePending?.(a.id)) continue;
           // A house short of bread goes hungry on its round rather than off it.
           if (routine && a.hunger <= (this.conditions?.get(a.householdId ?? "")?.short ? 80 : 45) && !a.task) {
             if (next % 12 === 0) this.followRoutine(a, routine, next);
@@ -18223,9 +20093,19 @@ export class Engine {
               (target) =>
                 this.findRoute(a.pos, target, a.id, 1500).status === "found",
               (this.loads ??= carryKit(this.world.pack)),
-              (who, residence, index) => this.indoorSpot(who, residence, "Sleeping at home", index),
+              (who, residence, index) => this.indoorSpot(who, residence, this.asleep(who, residence, "Sleeping at home") ? "Sleeping at home" : "At home", index),
             );
-          // householdActivity moves residents indoors itself.
+          // householdActivity moves residents indoors itself; ensure hungry residents still eat and get into/out of bed on time.
+          if (busy && a.pos.space !== "outside") {
+            const hh = this.household(a.householdId);
+            if (hh && a.pos.space === hh.residence) {
+              if (a.hunger > (this.conditions?.get(hh.id)?.short ? 65 : 35)) this.eatAtHome(a, hh);
+              if (this.misplaced(a, a.pos.space, a.activity)) {
+                this.indoorWalks.delete(a.id);
+                this.moveActor(a, this.indoorSpot(a, a.pos.space, a.activity, Math.max(0, hh.members.indexOf(a.id))));
+              }
+            }
+          }
           this.syncActor(a);
           if (busy) continue;
           if (a.hunger > 55) {
@@ -18376,7 +20256,6 @@ export class Engine {
     updateRelationships(this.state);
     this.snakesAt = undefined;
     this.tickObstacles = undefined;
-    this.barriersAt = undefined;
     this.actorsAt = undefined;
     this.actorCell = undefined;
     this.actorsById = undefined;
@@ -18385,9 +20264,16 @@ export class Engine {
     this.resourceObjects = undefined;
     if (this.world.pack.setting && seasonAt(this.world.pack.setting.season, this.state.clock) !== this.objectSeason)
       this.syncSeason();
-    if (player.pos.space !== "outside") {
+    if (player.pos.space !== this.lastIndoorSpace) {
+      this.lastIndoorSpace = player.pos.space;
+      this.indoorWalks.clear();
+      if (player.pos.space !== "outside") {
+        const room = this.interiorOf(player.pos.space);
+        if (room) tickRoomProps(this.roomPropHost(), player.pos.space, room, this.roomPropSlots, true);
+      }
+    } else if (player.pos.space !== "outside") {
       const room = this.interiorOf(player.pos.space);
-      if (room) tickRoomProps(this.roomPropHost(), player.pos.space, room, this.roomPropSlots);
+      if (room) tickRoomProps(this.roomPropHost(), player.pos.space, room, this.roomPropSlots, seconds >= 600);
     }
     const fallen = this.pendingCollapse;
     if (fallen) {

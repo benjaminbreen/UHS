@@ -58,6 +58,20 @@ export function modernBuildingSince(frame: string): number | undefined {
   if (frame.startsWith("modern-curtain-tower-")) return CURTAIN_WALL;
   const rule = STYLES.find((r) => frame.startsWith(`modern-${r.style}-`));
   if (rule) return rule.from;
+  if (frame.startsWith("modern-ind-gasworks-")) return 1840;
+  if (frame.startsWith("modern-ind-freight-")) return 1845;
+  if (frame.startsWith("modern-ind-steelworks-")) return 1875;
+  if (frame.startsWith("modern-ind-power-small-")) return 1885;
+  if (frame.startsWith("modern-ind-grain-")) return 1900;
+  if (frame.startsWith("modern-ind-auto-")) return 1915;
+  if (frame.startsWith("modern-ind-power-large-")) return 1925;
+  if (frame.startsWith("modern-ind-power-medium-")) return 1950;
+  if (frame.startsWith("modern-ind-refinery-large-")) return 1945;
+  if (frame.startsWith("modern-ind-refinery-")) return 1915;
+  if (frame.startsWith("modern-ind-cement-large-")) return 1955;
+  if (frame.startsWith("modern-ind-cement-")) return 1920;
+  if (frame.startsWith("modern-ind-logistics-")) return 1965;
+  if (frame.startsWith("modern-ind-tech-")) return 1995;
   if (frame.startsWith("modern-works-")) return 1880;
   if (frame.startsWith("modern-brickshop-")) return 1860;
   if (frame.startsWith("modern-ginza-")) return 1872;
@@ -128,6 +142,155 @@ const framesOf = (style: string) => {
   return frames;
 };
 
+/** Era- and region-appropriate industrial complexes, largest and most
+ * characteristic first so big industrial superblocks draw landmark plants
+ * while smaller lots draw compact depots, brick works and sawtooth sheds. */
+function industrialBuildings(
+  s: Pick<WorldSetting, "lon" | "lat" | "year">,
+  region: string,
+): string[] {
+  const arid = region === "west-asia-north-africa" || region === "south-asia";
+  const soviet = region === "eastern-europe" || region === "east-asia";
+  const grainBelt = region === "north-america" || region === "eastern-europe";
+  const plants: string[] = [];
+  if (s.year >= 1995) {
+    plants.push(
+      "modern-ind-tech-large-0",
+      "modern-ind-logistics-large-0",
+      ...(arid ? ["modern-ind-refinery-large-0"] : []),
+      ...(grainBelt ? ["modern-ind-grain-large-0"] : []),
+      "modern-ind-power-large-0",
+      "modern-ind-cement-large-0",
+      "modern-ind-refinery-large-0",
+      "modern-ind-tech-medium-0",
+      "modern-ind-logistics-small-0",
+      arid ? "modern-ind-refinery-medium-0" : "modern-ind-refinery-medium-1",
+      "modern-ind-power-medium-0",
+      "modern-ind-cement-medium-0",
+      ...(grainBelt ? ["modern-ind-grain-medium-0"] : []),
+      "modern-ind-auto-medium-0",
+      "modern-ind-refinery-small-0",
+    );
+  } else if (s.year >= 1970) {
+    plants.push(
+      "modern-ind-logistics-large-0",
+      ...(grainBelt ? ["modern-ind-grain-large-0", "modern-ind-auto-large-0"] : []),
+      ...(arid ? ["modern-ind-refinery-large-0", "modern-ind-cement-large-0"] : []),
+      ...(soviet ? ["modern-ind-power-medium-0", "modern-ind-steelworks-large-0", "modern-ind-cement-large-0"] : []),
+      "modern-ind-power-large-0",
+      "modern-ind-auto-large-0",
+      "modern-ind-refinery-large-0",
+      "modern-ind-steelworks-large-0",
+      "modern-ind-cement-large-0",
+      "modern-ind-logistics-small-0",
+      "modern-ind-auto-medium-0",
+      "modern-ind-grain-medium-0",
+      arid ? "modern-ind-refinery-medium-0" : "modern-ind-refinery-medium-1",
+      "modern-ind-steelworks-medium-0",
+      "modern-ind-cement-medium-0",
+      "modern-ind-power-medium-0",
+      "modern-ind-refinery-small-0",
+    );
+  } else if (s.year >= 1945) {
+    if (soviet) {
+      plants.push(
+        "modern-ind-power-medium-0",
+        "modern-ind-steelworks-large-0",
+        "modern-ind-cement-large-0",
+        "modern-ind-grain-large-0",
+        "modern-ind-auto-large-0",
+        "modern-ind-refinery-large-0",
+        "modern-ind-power-large-0",
+      );
+    } else if (arid) {
+      plants.push(
+        "modern-ind-refinery-large-0",
+        "modern-ind-refinery-medium-0",
+        "modern-ind-cement-large-0",
+        "modern-ind-power-medium-0",
+        "modern-ind-auto-medium-0",
+        "modern-ind-power-large-0",
+      );
+    } else if (region === "north-america") {
+      plants.push(
+        "modern-ind-auto-large-0",
+        "modern-ind-grain-large-0",
+        "modern-ind-power-large-0",
+        "modern-ind-refinery-large-0",
+        "modern-ind-steelworks-large-0",
+        "modern-ind-cement-large-0",
+      );
+    } else {
+      plants.push(
+        "modern-ind-power-large-0",
+        "modern-ind-auto-large-0",
+        "modern-ind-refinery-large-0",
+        "modern-ind-steelworks-large-0",
+        "modern-ind-cement-large-0",
+        "modern-ind-gasworks-large-0",
+      );
+    }
+    plants.push(
+      "modern-ind-auto-medium-0",
+      ...(grainBelt ? ["modern-ind-grain-medium-0"] : []),
+      arid ? "modern-ind-refinery-medium-0" : "modern-ind-refinery-medium-1",
+      "modern-ind-steelworks-medium-0",
+      "modern-ind-cement-medium-0",
+      "modern-ind-power-medium-0",
+      "modern-ind-freight-medium-0",
+      "modern-ind-gasworks-medium-0",
+      ...(s.year >= 1965 ? ["modern-ind-logistics-small-0"] : []),
+      "modern-ind-refinery-small-0",
+      "modern-ind-power-small-0",
+      "modern-ind-freight-small-0",
+      "modern-ind-gasworks-small-0",
+    );
+  } else if (s.year >= 1915) {
+    plants.push(
+      ...(grainBelt ? ["modern-ind-grain-large-0", "modern-ind-auto-large-0"] : ["modern-ind-auto-large-0"]),
+      "modern-ind-power-large-0",
+      "modern-ind-steelworks-large-0",
+      "modern-ind-gasworks-large-0",
+      "modern-ind-auto-medium-0",
+      "modern-ind-grain-medium-0",
+      "modern-ind-freight-medium-0",
+      arid ? "modern-ind-refinery-medium-0" : "modern-ind-refinery-medium-1",
+      "modern-ind-steelworks-medium-0",
+      ...(s.year >= 1920 ? ["modern-ind-cement-medium-0"] : []),
+      "modern-ind-gasworks-medium-0",
+      "modern-ind-freight-small-0",
+      "modern-ind-power-small-0",
+      "modern-ind-refinery-small-0",
+      "modern-ind-gasworks-small-0",
+    );
+  } else {
+    plants.push(
+      "modern-ind-gasworks-large-0",
+      ...(s.year >= 1875 ? ["modern-ind-steelworks-large-0", "modern-ind-steelworks-medium-0"] : []),
+      ...(s.year >= 1845 ? ["modern-ind-freight-medium-0"] : []),
+      ...(s.year >= 1900 && grainBelt ? ["modern-ind-grain-medium-0"] : []),
+      "modern-ind-gasworks-medium-0",
+      ...(s.year >= 1885 ? ["modern-ind-power-small-0"] : []),
+      ...(s.year >= 1845 ? ["modern-ind-freight-small-0"] : []),
+      "modern-ind-gasworks-small-0",
+    );
+  }
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const f of [
+    ...plants,
+    ...(s.year >= 1880 ? ["modern-works-0", "modern-works-1", "modern-works-2"] : []),
+    "modern-sawtooth-shed-0",
+    "modern-sawtooth-shed-1",
+  ]) {
+    if (!seen.has(f) && buildingModels[f]) {
+      seen.add(f);
+      out.push(f);
+    }
+  }
+  return out;
+}
+
 /** The oblique modern buildings a block of this land use builds with, by
  * date and region. Where there are any, they replace the flat-front kit. */
 export function modernBuildings(
@@ -154,7 +317,7 @@ export function modernBuildings(
     case "commercial":
       return [...styled, ...blocks];
     case "industrial":
-      return [...(s.year >= 1880 ? ["modern-works-0", "modern-works-1", "modern-works-2"] : []), "modern-sawtooth-shed-0", "modern-sawtooth-shed-1"];
+      return industrialBuildings(s, region);
     case "estate":
       return styled.length ? styled : towers.slice(0, 1);
     default:

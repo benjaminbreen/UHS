@@ -33,6 +33,20 @@ tests.
 - **Job assignment** counts occupied workplace slots once per resident selection,
   then reuses the vacancies across eligible trades. Counts are refreshed for the
   next resident so workplace capacity and household-only jobs stay accurate.
+- **Tap-to-walk** shows the destination on the first frame. The route search
+  then runs in four-millisecond slices, including when a new obstacle forces
+  a detour. An outdoor search indexes doors and solid objects once for the route.
+  Another tap or a manual step cancels the pending search.
+- **Resident routes** are prepared in slices during simulation ticks. Residents
+  advance through their searches in a fixed order. Street markers and the
+  minimap filter sellers by distance before checking availability. Drawing a
+  resident or a seller reads the completed routine without starting a search.
+- **The first outdoor step** reuses the resource and boulder blocks surveyed
+  during world preparation. The worker also prepares wild animal groups near
+  the starting door, including variants for tidal flats. Edited terrain or a
+  change of season triggers a live survey. Daily street traders are prepared
+  during loading, including for indoor starts, and keep their routes when the
+  map exits finish loading.
 - **Map exits** finish in the background on a fresh connected start. The desktop
   preparation worker sends each crossing to the live world. Phones use short
   slices of the same search on the live map. A nearby border or a walking
@@ -51,6 +65,8 @@ tests.
   zero non-pooled backing canvases so WebKit releases native surfaces right
   away. `src/runtime/device.ts` caps the terrain worker pool at zero on a phone
   (time-sliced on the main thread) and up to three on desktop.
+- **Living water** compiles one WebGL program per renderer during scene preload.
+  Each wet chunk supplies its own mask, textures and coordinates to that program.
 - **Shared geography and building tables.** Earth coastlines, rivers and
   buckets (`src/world/geography/atlas.ts`), climate runs (`climate-map.ts`),
   and ecoregions (`ecoregions.ts`) pack into flat typed arrays and clear their
@@ -87,14 +103,21 @@ and GPU buffers. `getHeapUsage` sees only V8; take a
 `disabled-by-default-memory-infra` dump (or `vmmap -summary` on macOS WebKit) to
 see the rest.
 
-- **Music notes** are float PCM, 0.8–1.2 MB each. `src/audio/synth.ts` stores
-  each as it arrives, detaches the worker's copy, and on a phone keeps only
-  the current and previous score's notes. Before that, ArrayBuffer garbage
-  from score changes alone reached hundreds of megabytes.
+- **Music notes** use up to about 1.2 MB of decoded audio each. The synth
+  worker prepares four seconds of notes ahead. The scheduler holds the
+  opening for loops and the upcoming buffers until their notes play. A shared
+  cache keeps the 24 most recently used timbres on phones or 128 on desktop.
 - **h3-js** reserves 32 MB at import; `vite.config.ts` starts it at 8 MB.
-- **Terrain chunks** on a phone raster inline without a duplicate terrain
-  worker, skip bank shadow buffers/cells, and are kept half a chunk past the
-  wanted ring rather than a chunk and a half.
+- **Terrain chunks** reuse a padded grid of terrain samples when painting
+  their ground and contours. On phones the terrain stream builds previews,
+  ground tiles, contour rows and water masks in slices on the main thread.
+  It covers the viewport with flat previews first. Visible wet previews run
+  the living-water shader with one mask sample per 4 × 4 world pixels until
+  the finished shoreline installs. Detailed terrain starts
+  underfoot, then in the next missing chunk along the first 32 route steps.
+  Visible water takes priority over the remaining ground.
+  Dry chunks with shadows disabled skip the water mask and shadow receivers.
+  The phone keeps completed chunks half a chunk past the wanted ring.
 - **Pixel textures over CanvasTextures**: living water layers, full-chunk
   ground pages, window glows/halos, grounded rock/mangrove overlays, fauna
   coat swaps, and phone character frames and shop signs upload directly via
@@ -118,7 +141,9 @@ see the rest.
 - **GPU buffers**: the game disables Phaser's unused Pre FX pipeline. Its
   default pool allocates three color and depth targets per size at boot,
   including three the size of the game canvas. The camera's night grade
-  and tilt shift use post-processing instead.
+  and tilt shift use post-processing instead. On phones the drawing buffer
+  follows width changes immediately on rotation. Height-only changes wait
+  for the browser bars or keyboard to settle.
 
 ## Measuring
 
@@ -135,9 +160,13 @@ npm run measure:performance -- sample-name
 - `PERF_CARD_MS` and `PERF_IDLE_MS` change the holds.
 
 The harness measures selection-to-visible-terrain time, long main-thread tasks,
-360 frames and 40 movement commands. Run nothing else in the browser while it
-samples. It is a local benchmark, not a guarantee for phones or the network.
-`scripts/capture-benchmark.ts` covers screenshot timing.
+360 frames and 40 movement commands. The movement loop waits for pending terrain
+to finish and stays close to its starting point. To measure streaming, also
+follow a continuous walk across chunk boundaries. Run one browser at a time.
+
+`npm run bench:routines` measures route search time, visited cells and failed
+stops in eight parts of a city. `scripts/capture-benchmark.ts` covers
+screenshot timing.
 
 ## Rules of thumb
 

@@ -10,6 +10,9 @@ export interface CulturalTheme {
   culture: CultureId;
   /** Inclusive soundtrack window; the named place is the composition's anchor. */
   years: [number, number];
+  /** Only where the setting's longitude falls inside, when it is known. */
+  lon?: [number, number];
+  lat?: [number, number];
   /** Documented / inferred / fictional basis, kept beside the notes it justifies. */
   evidence: string;
   bpm: number;
@@ -133,6 +136,7 @@ export const culturalThemes: CulturalTheme[] = [
     place: "Song dynasty Kaifeng, c. 1100",
     culture: "east-asian",
     years: [600, 10001],
+    lon: [73, 129.5],
     evidence:
       "Documented: dizi, pipa, guqin, zheng, paiban clappers, pentatonic modes in Song theory. The zhi-mode tune is fiction in that idiom.",
     bpm: 96,
@@ -490,6 +494,7 @@ export const culturalThemes: CulturalTheme[] = [
     place: "Heian Kyoto, c. 1000",
     culture: "east-asian",
     years: [700, 10001],
+    lon: [129.5, 146],
     evidence:
       "Documented: gagaku ensemble of ryuteki flute, sho mouth organ, gakuso koto, kakko, shoko and taiko; the Tale of Genji's moonlit concerts. The ritsu mode is documented; the tune is fiction.",
     bpm: 62,
@@ -1080,38 +1085,61 @@ export function culturalMusic(
       [t.culture].flat().includes(culture) &&
       year >= t.years[0] &&
       year <= t.years[1] &&
-      !(location && "lon" in t && t.lon &&
-        (location.lon < t.lon[0] || location.lon > t.lon[1])),
+      !(location && t.lon &&
+        (location.lon < t.lon[0] || location.lon > t.lon[1])) &&
+      !(location && t.lat &&
+        (location.lat < t.lat[0] || location.lat > t.lat[1])),
   );
+  // From 1900 music turns over within a lifetime: a place with pieces from its own century leads with those.
+  const recent = direct.filter((t) => year >= 1900 && year - t.years[0] <= 100);
+  if (year >= 1900 && recent.length < 3)
+    recent.push(
+      ...layeredThemes.filter(
+        (t) =>
+          t.abroad && year >= t.abroad[0] && year <= t.abroad[1] &&
+          !recent.includes(t),
+      ),
+    );
   return {
     direct,
+    current: recent.length ? recent : direct,
     family: [...direct, ...anywhereThemes],
   };
 }
 
-/** Play dated regional pieces first, then fall back to a random mix of shared themes. */
+export interface Placed {
+  id: string;
+  hours?: [number, number];
+  rain?: boolean;
+  town?: boolean;
+}
+
+/** Play the regional pieces that fit the moment, rest on two shared pieces, then play them again. */
 export class MusicRotation {
-  private localRemaining: { id: string }[];
+  private played = new Set<string>();
+  private rest = 0;
   private sharedRemaining: { id: string }[] = [];
   constructor(
-    local: readonly { id: string }[],
+    private local: readonly Placed[],
     private shared: readonly { id: string }[],
-  ) {
-    this.localRemaining = [...local];
-  }
-  hasLocal(): boolean {
-    return this.localRemaining.length > 0;
-  }
-  next(previous?: string): string {
-    const localChoices = this.localRemaining.filter((t) => t.id !== previous);
-    if (localChoices.length) {
-      const chosen = localChoices[Math.floor(Math.random() * localChoices.length)];
-      this.localRemaining.splice(
-        this.localRemaining.findIndex((t) => t.id === chosen.id),
-        1,
-      );
-      return chosen.id;
+  ) {}
+  nextLocal(previous?: string, fits: (t: Placed) => boolean = () => true) {
+    if (this.rest > 0) return;
+    const fitting = this.local.filter(fits);
+    const choices = fitting.filter(
+      (t) => !this.played.has(t.id) && t.id !== previous,
+    );
+    if (!choices.length) return;
+    const chosen = choices[Math.floor(Math.random() * choices.length)];
+    this.played.add(chosen.id);
+    if (fitting.every((t) => this.played.has(t.id))) {
+      this.played.clear();
+      this.rest = 2;
     }
+    return chosen.id;
+  }
+  nextShared(previous?: string): string {
+    this.rest--;
     if (!this.sharedRemaining.length) this.sharedRemaining.push(...this.shared);
     const choices = this.sharedRemaining.filter((t) => t.id !== previous);
     if (!choices.length) {
@@ -1128,5 +1156,8 @@ export class MusicRotation {
       1,
     );
     return chosen.id;
+  }
+  next(previous?: string, fits?: (t: Placed) => boolean): string {
+    return this.nextLocal(previous, fits) ?? this.nextShared(previous);
   }
 }

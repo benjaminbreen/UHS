@@ -119,12 +119,11 @@ export const livelihoods: readonly Livelihood[] = [
 /**
  * Running one's own household: the work most grown women in most settled
  * societies did, not a servant's place in someone else's. Its share of the
- * draw is set in `weighted`, not by `weight`. The title is what that place
- * called the woman who ran the house.
+ * draw is set in `weighted`, not by `weight`.
  */
 export const homemaker: Livelihood = {
   id: "homemaker",
-  label: "Mistress of the House",
+  label: "Housewife",
   activity: "Looking after the household",
   needs: ["settled"],
   ages: [18, 90],
@@ -132,18 +131,10 @@ export const homemaker: Livelihood = {
   sexUntil: 1970,
   rank: "middling",
   labels: [
-    { scope: { years: [-1000, 500], bounds: [-10, 30, 40, 48] }, label: "Mother of the Household" },
+    // Matrona: the married woman who ran a Roman or Greek household.
+    { scope: { years: [-1000, 500], bounds: [-10, 30, 40, 48] }, label: "Matron" },
     { scope: { years: [1300, 1750], bounds: [-11, 49, 2, 61] }, label: "Goodwife" },
     { scope: { years: [1600, 1750], bounds: [-80, 30, -60, 47] }, label: "Goodwife" },
-    { scope: { years: [1750, 1970], bounds: [-11, 49, 2, 61] }, label: "Housewife" },
-    { scope: { years: [1750, 1970], bounds: [-170, 14, -50, 72] }, label: "Housewife" },
-    // Sitt al-bayt: what Arabic speakers called the woman who ran the house.
-    { scope: { years: [630, 1970], bounds: [-17, 12, 60, 38] }, label: "Lady of the House" },
-    // The Mexica midwife told a newborn girl she would be the hearthstones of the home.
-    { scope: { years: [1200, 1600], bounds: [-106, 13, -86, 23] }, label: "Keeper of the Hearth" },
-    // Nei, the inner quarters: the house was hers to run while the men worked outside it.
-    { scope: { years: [-500, 1950], bounds: [100, 18, 125, 46] }, label: "Mistress of the Inner Rooms" },
-    { scope: { years: [1890, 1970], bounds: [129, 30, 146, 46] }, label: "Housewife" },
     { scope: { years: [1970, 10001] }, label: "Homemaker" },
   ],
   inventory: { water: 2, bread: 2 },

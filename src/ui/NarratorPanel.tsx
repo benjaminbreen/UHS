@@ -22,6 +22,8 @@ export function NarratorPanel({
   asked,
   error,
   last,
+  suggestions,
+  onPick,
   onClose,
   onLog,
 }: {
@@ -32,6 +34,8 @@ export function NarratorPanel({
   asked?: string;
   error: string;
   last?: { input: string; text: string };
+  suggestions?: string[];
+  onPick?: (text: string) => void;
   onClose: () => void;
   onLog: () => void;
 }) {
@@ -120,9 +124,20 @@ export function NarratorPanel({
             <p>{last.text}</p>
           </>
         ) : (
-          <p className="narrator-hint">
-            Say what you try to do. The narrator tells you what comes of it.
-          </p>
+          <>
+            <p className="narrator-hint">
+              Say what you try to do, or pick an idea below.
+            </p>
+            {suggestions && suggestions.length > 0 && onPick && (
+              <div className="narrator-chips" role="group" aria-label="Suggested actions">
+                {suggestions.map((line) => (
+                  <button key={line} type="button" onClick={() => onPick(line)}>
+                    {line}
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
         )}
       </div>
     </section>

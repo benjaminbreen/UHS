@@ -11,7 +11,7 @@ making or tuning a sound, load the `sound` skill.
 | `director.ts` | Lifecycle, scheduling, transitions, gains, and choosing what plays from the world. `gameAudio()?.sound(sound, key, pan)` is how the world plays an effect |
 | `score.ts` | `compose()` turns a theme id into notes, across all three music formats (below) |
 | `layered-themes.ts` | The `LayeredTheme` format and the registry, `layeredThemes`. It is bulk content; read a range, not the whole file |
-| `*-themes.ts` | Regional and time-of-day pieces (`european-`, `african-`, `andean-`, `ancient-`, `modern-`, `neolithic-`, `south-asian-`, `dawn-`, `main-`, `noon-`, `afternoon-`, `overworld-`, `winter-train-theme.ts`) |
+| `*-themes.ts` | Regional and time-of-day pieces (`european-`, `american-`, `east-asian-`, `west-asian-`, `african-`, `andean-`, `ancient-`, `modern-`, `neolithic-`, `south-asian-`, `dawn-`, `main-`, `noon-`, `afternoon-`, `overworld-`, `winter-train-theme.ts`) |
 | `cultural-themes.ts` | `culturalMusic` (what a place and year may play) and `MusicRotation` |
 | `situation-themes.ts` | Arrival, passing, timeslip, work, danger and combat cues; `threatMusic` decides danger or combat |
 | `interior-themes.ts` | `interiorMusic` selects music by building use |
@@ -27,9 +27,21 @@ making or tuning a sound, load the `sound` skill.
   compatible musical texture, not the lifespan of a polity. Living traditions
   stay eligible to the present. Contemporary sounds never enter ancient
   settings.
-- Automatic play prioritizes dated regional pieces first, playing through all
-  of them before falling back to a random mix of the shared and hour-of-day
-  themes.
+- Automatic play runs through the regional pieces that fit the moment, then
+  two pieces from the shared and hour-of-day themes, then the regional pieces
+  again.
+- A regional piece can be limited to hours of the day (`hours`), to rain or
+  dry weather (`rain`), and to town or open country (`town`). The 1980s Japan
+  set in `east-asian-themes.ts` uses all three: a town morning, an evening, a
+  rainy day and the countryside.
+- From 1900, a place with pieces that began within the last hundred years
+  leads with those. Its older traditions join the shared mix.
+- A piece can carry a longitude and latitude range (`lon`, `lat`). The culture
+  groups are too coarse for modern music: twentieth-century towns in the
+  Americas and Australia count as European, so North American, European,
+  Arab, Iranian, Chinese, Korean and Japanese pieces are kept apart this way.
+- A piece with `abroad` years is also an era default: in those years it plays
+  anywhere that has fewer than three pieces of its own century.
 - Crossing a map edge does not interrupt the song.
 
 **Situations.**
@@ -82,6 +94,13 @@ frogs are individuals: each keeps its place and repeats its own song, and the
 cast (`birdCast`) follows climate, woodland, town and coast. A dawn chorus is
 more birds singing more often. Insects are loops: chirping crickets on a warm
 night, a tree-cricket trill on a hot one, cicadas in the heat of the day.
+
+The machines of the computer panel (typewriter keys, bell and carriage, the
+telegraph sounder and needle, a jack going into a switchboard, type and
+Linotype matrices, the hand press, adding machines, the card punch, the loom)
+are `machineSound` in `sfx.ts`, played from `src/ui/devices/machines.tsx`.
+They were written from descriptions of the machines and have not been judged
+by ear.
 
 The interface has its own quiet sounds (`interfaceClick` in `sfx.ts`, played
 by `GameAudio.interfaceSound`). `App.tsx` picks one per panel as it opens: a

@@ -128,6 +128,8 @@ export const natureTreeSprites = [
   "nature-plane",
   "nature-ceiba",
   "nature-yew",
+  "nature-jacaranda",
+  "nature-flamboyant",
   "nature-oil-palm",
   "nature-coconut-palm",
   "nature-banana",

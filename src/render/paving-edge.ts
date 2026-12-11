@@ -33,6 +33,18 @@ export function roadwayMaterial(sample: TopographySample, x: number, y: number) 
       }
   return undefined;
 }
+const DRESSED_URBAN = new Set(["concrete", "baldosa", "calcada", "ashlar", "terracotta", "sett", "brick"]);
+/** A made city footway, plaza, or paved verge keeps a crisp stone curb rather
+ * than wearing a muddy soil margin into neighbouring grass beds. */
+export function dressedUrban(sample: TopographySample, x: number, y: number) {
+  const c = sample(x, y);
+  if (c?.feature !== "paving" || c.lane) return false;
+  if (kerbed(sample, x, y)) return true;
+  return (
+    (c.pavement === "footway" || c.pavement === "square" || c.pavement === "court" || c.pavement === "verge") &&
+    (DRESSED_URBAN.has(c.streetMaterial ?? "") || (!!c.streetGeometry && !c.streetGeometry.edge))
+  );
+}
 /** A raised, kerbed footway belongs beside a made roadway. Beside cobbles or
  * flags it is the same stones carried to the house fronts, with a worn edge. */
 export function kerbed(sample: TopographySample, x: number, y: number) {
@@ -117,7 +129,7 @@ export function pavingMask(
       const s = (!wornEdge(n) && !softPaving(n)) || enclosed(sample, x + i, y + j);
       solid.push(s);
       if (!s) open = true;
-      if (streetPaved(n) && n?.pavement !== "dais" && !kerbed(sample, x + i, y + j))
+      if (streetPaved(n) && n?.pavement !== "dais" && !dressedUrban(sample, x + i, y + j))
         any = true;
     }
   if (!open || !any) return undefined;

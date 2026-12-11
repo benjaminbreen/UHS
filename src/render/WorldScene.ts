@@ -13,6 +13,8 @@ import { FishingGear, type Gear } from "./fishing-gear";
 import { fishingWaterfront } from "../content/settlements/waterfronts";
 import { HarborLayer } from "./harbor";
 import { TrainLayer } from "./trains";
+import { TramLayer } from "./trams";
+import { TramSim } from "../core/trams";
 import { Lightning } from "./lightning";
 import { InjuryScene } from "./injury-scene";
 import { INJURY_SCENE_MS } from "../content/health/injuries";
@@ -28,6 +30,7 @@ import type { CharacterAppearance } from "../core/character";
 import type { SettlementPlan } from "../world/v3/types";
 import { ruinTexture, releaseRuins } from "./ruins";
 import { Burning, TorchFlame } from "./burning";
+import { carriedLightOf, fireSpace } from "../core/fire";
 import { BUILDING_BURN } from "../content/ecology/metals";
 import { oreOverlay } from "./ore-art";
 import { showsWear, stillStanding, StructureDecay } from "./structure-decay";
@@ -40,7 +43,7 @@ import {
 } from "../core/water-field";
 import { WadingEffects } from "./characters/wading";
 import { shorePolishDefaults } from "./living-water/polish";
-import { updateLivingWater } from "./living-water/game";
+import { prepareLivingWater, updateLivingWater } from "./living-water/game";
 import { addPixelTexture, releaseCanvas, releaseTexture } from "./resources";
 import { perf, open, mark, span, timed } from "./perf-switches";
 import { isGrassTuft, natureTreeSprites } from "../content/ecology/vegetation";
@@ -141,7 +144,7 @@ import { terrainVariant, type RenderOptions } from "./appearance";
 import { phoneLayout, smallMemoryDevice } from "../runtime/device";
 import Phaser from "phaser";
 import { CYCLE_AIR, jumpMs, JUMP_CHARGE_MS, type Runtime } from "../runtime/session";
-import type { Position, WorldModel, WorldObject } from "../core/types";
+import type { Point, Position, WorldModel, WorldObject } from "../core/types";
 import { surfaceAt, hasQuay } from "./materials";
 import { gameAudio } from "../audio/director";
 import { slingWhirl, streetSound } from "../audio/sfx";
@@ -174,6 +177,7 @@ import {
   ice as iceSound,
   motorPutt,
   trickChime,
+  railway as railSounds,
 } from "../audio/sfx";
 import { mountSpec, type MountGait } from "../core/riding";
 import { CYCLE_SPECS, cycleStep, cycleTrick, type CycleLook } from "../core/cycles";
@@ -196,6 +200,7 @@ import { PlayerFeel } from "./player-feel";
 import { sexOf } from "../core/brief";
 import { kinOf } from "../core/kin";
 import { plotRoleKnown } from "../core/plot";
+import { projectedHands } from "./characters/doll/draw";
 import { CueEffects } from "./cue-effects";
 import { TIERS, type CueKind } from "../core/combat";
 import {
@@ -243,6 +248,8 @@ const TURN_HOLD_MS = 60;
 const SETOFF_MS = 80;
 /** A limp: the half of the stride on the bad leg hurried, the good leg's
  * half drawn out, over the same cycle so the feet do not slide. */
+/** A conversation's mood, acted in the street. Smiles and plain talk stay on the face. */
+const MOOD_CUES: Partial<Record<string, CueKind>> = { laugh: "laugh", sad: "sag", angry: "anger", surprised: "shock", worried: "abashed" };
 function limpFrame(steps: number, n: number, lame: number) {
   const quick = lame === 2 ? 0.5 : 0.65, half = n / 2, u = steps % n;
   return u < half * quick ? Math.floor(u / quick) : Math.min(n - 1, half + Math.floor((u - half * quick) / (2 - quick)));
@@ -266,7 +273,6 @@ const PUSH_MS = 240;
 /** Step times as a run gets up to speed. */
 const RUN_RAMP = [120, 100, 88, 78, 72];
 /** A reversed run: the plant and lean before the first step back. */
-const SKID_MS = 140;
 /** Run up the wall, then how long the foot stays planted waiting for Space. */
 const WALL_RUN_MS = 150,
   WALL_KICK_WINDOW_MS = 320;
@@ -292,7 +298,7 @@ import {
   type StationActivity,
 } from "../core/itinerary";
 import { SNOW_SHADOW } from "./shadow-style";
-import { cloudWash, gradeAt, lightingAt, lightingPreset, shadowFrame, tintAt, washAt } from "./lighting";
+import { cloudWash, gradeAt, lightingAt, lightingPreset, shadowFrame, tintAt, washAt, type LightingId } from "./lighting";
 import { windowGlow, windowHalo } from "./window-light";
 import { greetingFor, twoHanded } from "../content/characters/greetings";
 import { buildingSnowBank, buildingWear } from "./building-wear";
@@ -393,7 +399,7 @@ import { ailing, healthPerson, residentLook, symptomsShown, type Symptoms } from
 import type { RestingExpression } from "../core/persona";
 import { smokingFrom, smokingHabit, type SmokeForm } from "../content/characters/smoking";
 import { Smokers } from "./smoking";
-import { RainCovers, coverFor, coverItem, shawlTint, type Cover } from "./rain-cover";
+import { coverFor, coverItem, dripFromCover, raiseRainCloth, type Cover } from "./rain-cover";
 /** People drawn at once. Beyond roughly this many the per-head frame cache,
  * not the simulation, is what costs the frame. */
 const CROWD_LIMIT = 24;
@@ -401,9 +407,6 @@ const CROWD_LIMIT = 24;
 /** Tiles of slack beyond the view for routine lookups. `entityInView` allows
  * 8 on x and 12 on y, so this must clear 12. */
 const AMBIENT_MARGIN = 16;
-/** Milliseconds of a frame spent building routines. A build is around 3ms but
- * varies with the path search, so the budget is time rather than a count. */
-const ROUTINE_BUILD_BUDGET_MS = 2;
 /** Tiles of elbow room between drawn people. */
 const SPACING = 0.95;
 /** Where someone up on a town wall stands, in pixels above the ground: a
@@ -684,6 +687,20 @@ export class WorldScene extends Phaser.Scene {
   private get cues() {
     return (this.cueFx ??= new CueEffects(this, {
       entityAt: (id) => this.entities.get(id),
+      personAt: (at, except) => {
+        const space = this.humanActors.get(except)?.pos.space;
+        for (const [id, a] of this.humanActors) {
+          if (id === except || a.pos.space !== space) continue;
+          const pos = this.ambient.get(id) ?? a.pos;
+          if (Math.round(pos.x) === at.x && Math.round(pos.y) === at.y) return id;
+        }
+      },
+      handAt: (id, pose, facing, frame) => {
+        const a = this.humanActors.get(id)?.appearance;
+        const prop = this.characters?.carried(this.entities.get(id)?.getData("heldSprite") ?? this.heldSprites.get(id));
+        const hurt = id === "player" ? this.runtime.engine.hurtLook() : this.bodyOf(id).hurt;
+        return a && projectedHands(hurt ? { ...a, hurt } : a, pose, facing, frame, prop).find(h => h.exchange);
+      },
       playerPose: (pose) => this.runtime.playPose(pose),
       hit: (who, blocked) => {
         this.combat().personHit(who, blocked);
@@ -691,6 +708,21 @@ export class WorldScene extends Phaser.Scene {
         if (who === "player" && !blocked && player) this.feel.blink(player);
       },
       collided: (who, dx, dy, run) => this.collided(who, dx, dy, run),
+      spring: (who, sx, sy) => {
+        const im = this.entities.get(who);
+        if (im) this.feel.spring(im, sx, sy, 160);
+      },
+      knocked: (who, self, ms) => {
+        this.bodies.delete(who);
+        const im = this.entities.get(who);
+        if (im) this.kickDust(im.x, im.y, 7, 1);
+        if (im) this.onlookers(im.x, im.y, 4, "shock", who);
+        if (!self) return;
+        const up = self === "sprawl" ? "getup" as const : "getup-back" as const, rise = poseTiming(up);
+        this.play({ pose: self, ms: poseTiming(self), first: 0, last: 3, then: { pose: up, ms: rise, first: 0, last: 3, for: rise * 4 } }, ms);
+        this.nextInput = Math.max(this.nextInput, this.time.now + ms + rise * 4);
+        this.cameras.main.shake(140, 0.004);
+      },
       greeting: (who) => {
         const a = this.humanActors.get(who);
         const pose = greetingFor(this.runtime.engine.state.manifest.setting, a?.origin?.sex === "female");
@@ -712,17 +744,16 @@ export class WorldScene extends Phaser.Scene {
     ));
   }
   private habits = new Map<string, SmokeForm | null>();
-  private rainFx?: RainCovers;
   private lightning?: Lightning;
   private injuryScene?: InjuryScene;
-  private covers = new Map<string, { cover?: Cover; tint: number; item?: string }>();
+  private covers = new Map<string, { cover?: Cover; item?: string }>();
   private coverOf(id: string, age: number) {
     let c = this.covers.get(id);
     if (!c) {
       const { state, world } = this.runtime.engine, seed = state.manifest.seed, pack = world.pack;
       const cover = coverFor(pack.setting, pack.year, random(seed, "rain-cover", id), age < 13);
       const culture = pack.setting?.culture;
-      c = { cover, tint: shawlTint(random(seed, "rain-tint", id)), item: cover && coverItem(cover, culture, pack.year) };
+      c = { cover, item: cover && coverItem(cover, culture, pack.year) };
       this.covers.set(id, c);
     }
     return c;
@@ -806,10 +837,6 @@ export class WorldScene extends Phaser.Scene {
   private workBeats = new Map<string, string>();
   /** Not drawn: indoors, or waiting on a routine. */
   private indoors = new Set<string>();
-  /** Residents in range with no routine yet, nearest first. */
-  private pendingRoutines: string[] = [];
-  /** A routine was built since the last full pass, so someone is undrawn. */
-  private routinesBuilt = false;
   private drawnCrowd = new Set<string>();
   private ambientDrawn = -Infinity;
   private modalOpen = false;
@@ -944,11 +971,14 @@ export class WorldScene extends Phaser.Scene {
   }
   private harbor = new HarborLayer(this, frame => this.texture(frame));
   private trains = new TrainLayer(this, (frame) => this.texture(frame));
+  private trams = new TramLayer(this, (frame) => this.texture(frame));
+  private tramRun?: { plan: unknown; sim: TramSim; heard: Map<number, number> };
   private cabs = new CabLayer(this, (frame) => this.texture(frame));
   private robots = new StreetRobots(this);
   private cars = new CarLayer(this, (frame) => this.texture(frame));
   private trafficCars = new CarLayer(this, (frame) => this.texture(frame));
   private traffic?: { plan: unknown; sim: Traffic; want: number; passed: Map<number, number>; heard: Map<number, number> };
+  private trafficPlan?: unknown;
   /** A passenger hailing from the kerb, then the door they want to be taken to. */
   private fare?: { riding: boolean; x: number; y: number; name: string; until: number; pay: number; look: Actor; marks: Phaser.GameObjects.Shape[]; figure?: Phaser.GameObjects.Image };
   private fareAt = 0;
@@ -980,6 +1010,7 @@ export class WorldScene extends Phaser.Scene {
   /** Town gates' leaves, shown while the gates are shut for the night. */
   private gateDoors: Phaser.GameObjects.Graphics[] = [];
   private actorTorches = new Map<string, TorchFlame>();
+  private groundFlames = new Map<string, TorchFlame>();
   /** One leaf per drawn building, hidden while shut. */
   private doors = new Map<
     string,
@@ -1024,6 +1055,8 @@ export class WorldScene extends Phaser.Scene {
     }
   >();
   private nextInput = 0;
+  /** Until when a step just taken carries the stride over to the next one. */
+  private strideUntil = 0;
   private motionDuration = 140;
   private heldDirections = new Set<string>();
   private shiftHeld = false;
@@ -1084,6 +1117,7 @@ export class WorldScene extends Phaser.Scene {
     this.options.shorePolish ??= { ...shorePolishDefaults };
   }
   preload() {
+    prepareLivingWater(this);
     const { atlases, images, sheets } = sceneAssets(
       this.options.shadows !== false,
     );
@@ -1159,7 +1193,6 @@ export class WorldScene extends Phaser.Scene {
       this.feelFx?.dispose();
       this.smokersFx?.dispose();
       this.habits.clear();
-      this.rainFx?.dispose();
       this.covers.clear();
       this.cueFx?.dispose();
       this.babyFx?.dispose();
@@ -1409,7 +1442,7 @@ export class WorldScene extends Phaser.Scene {
       // phone a tap goes where it points instead of opening a panel over the
       // world. The Inspect button and the Around you list still select.
       if (phoneLayout()) {
-        this.runtime.select(undefined);
+        if (this.runtime.selected) this.runtime.select(undefined);
         this.walkFromPointer(x, y);
         return;
       }
@@ -1432,7 +1465,7 @@ export class WorldScene extends Phaser.Scene {
       if (actor || object || place)
         this.runtime.select((actor || object || place)!.id);
       else {
-        this.runtime.select(undefined);
+        if (this.runtime.selected) this.runtime.select(undefined);
         this.walkFromPointer(x, y);
       }
     });
@@ -1519,6 +1552,11 @@ export class WorldScene extends Phaser.Scene {
     });
     const cleanup = () => {
       this.ready = false;
+      this.walkTasks?.port1.close();
+      this.walkTasks?.port2.close();
+      this.walkTasks = undefined;
+      this.walkTaskQueued = false;
+      if (this.runtime.pendingWalkTarget) this.runtime.stop(false);
       this.scale.off("resize", onResize);
       this.unsubscribe?.();
       this.courtyardLighting.dispose();
@@ -1528,6 +1566,8 @@ export class WorldScene extends Phaser.Scene {
       this.crafts.clear();
       this.harbor.dispose();
       this.trains.dispose();
+      this.trams.dispose();
+      gameAudio()?.setRail(undefined);
       this.cabs.dispose();
       this.robots.dispose();
       this.cars.dispose();
@@ -1760,7 +1800,9 @@ export class WorldScene extends Phaser.Scene {
     arc: { height: number; duration: number },
     tx: number,
     ty: number,
-    after: "land" | "stumble" | "roll" | "hang" = "land",
+    after: "land" | "stumble" | "roll" | "hang" | "crouch" | "sprawl" | "supine" | "splash" = "land",
+    down = 0,
+    slow = 1,
   ) {
     this.tweens.killTweensOf(im);
     const isPlayer = im === this.entities.get("player");
@@ -1774,7 +1816,7 @@ export class WorldScene extends Phaser.Scene {
     const short = after === "roll" ? 9 : after === "stumble" ? 6 : 0;
     const ex = tx - ((tx - im.x) / travel) * short,
       ey = ty - ((ty - im.y) / travel) * short + (after === "hang" ? 11 : 0);
-    const carry = poseTiming(after) * (after === "hang" ? 4 : 3);
+    const carry = after === "splash" ? 0 : poseTiming(after) * (after === "hang" ? 4 : 3);
     let trailAt = 0;
     const flight = this.tweens.add({
       targets: im,
@@ -1812,7 +1854,25 @@ export class WorldScene extends Phaser.Scene {
           });
           return;
         }
+        if (after === "splash") {
+          this.feel.puff(ex, ey - 2, [0xffffff, 0xc4f1f9, 0x58a3df], 18, 1.8);
+          if (isPlayer) {
+            // Under for a moment, then up with a gasp.
+            const ms = poseTiming("surface");
+            this.play({ pose: "surface", ms, first: 0, last: 3 }, ms * 4);
+            this.nextInput = Math.max(this.nextInput, this.time.now + ms * 4);
+            this.time.delayedCall(ms, () => this.feel.puff(ex, ey - 6, [0xffffff, 0xc4f1f9], 10, 1.2));
+          }
+          return;
+        }
         const heavy = after !== "land";
+        // Flat on the ground: the fall plays out, the body lies there, then gets up.
+        if (isPlayer && (after === "sprawl" || after === "supine")) {
+          const up = after === "sprawl" ? "getup" as const : "getup-back" as const;
+          const rise = poseTiming(up) * Math.min(2, slow);
+          this.play({ pose: after, ms: poseTiming(after), first: 0, last: 3, then: { pose: up, ms: rise, first: 0, last: 3, for: rise * 4 } },
+            poseTiming(after) * 4 + down);
+        }
         if (isPlayer)
           void gameAudio()?.sound(
             landing(
@@ -1859,6 +1919,18 @@ export class WorldScene extends Phaser.Scene {
     this.nextInput = time + this.motionDuration + this.afterHold();
     return true;
   }
+  private teetered?: { dx: number; dy: number; until: number };
+  /** A walk up to a drop that could hurt stops on the lip, arms wheeling. A second step that way, or a run, goes over. */
+  private teeter(dx: number, dy: number, time: number) {
+    if (this.shiftHeld || this.runtime.engine.dropAhead(dx, dy) < 2) return false;
+    const t = this.teetered;
+    if (t && t.dx === dx && t.dy === dy && time < t.until) return false;
+    this.teetered = { dx, dy, until: time + 2500 };
+    this.runtime.face(dx, dy);
+    this.play({ pose: "teeter", ms: poseTiming("teeter"), first: 0, last: 3 }, poseTiming("teeter") * 4);
+    this.nextInput = time + poseTiming("teeter") * 4 + 80;
+    return true;
+  }
   /** From standing, a tap turns the player without a step, for lining up
    * a lift or a swing. Holding on walks after TURN_MS. */
   private turnInPlace(dx: number, dy: number, time: number) {
@@ -1883,11 +1955,31 @@ export class WorldScene extends Phaser.Scene {
   private targetImage?: Phaser.GameObjects.Image;
   private targetShown = false;
   private walkGoal?: number;
+  private markedTap?: Point;
+  private walkTasks?: MessageChannel;
+  private walkTaskQueued = false;
   private missedWalk?: { x: number; y: number; at: number; space: string };
   private walkFromPointer(x: number, y: number) {
-    const reached = this.runtime.walkTo({ x, y });
-    this.walkGoal = reached ? this.time.now : undefined;
-    this.missedWalk = reached ? undefined : { x, y, at: this.time.now, space: this.runtime.engine.state.player.pos.space };
+    this.runtime.tapToWalk({ x, y });
+    this.walkGoal = this.time.now;
+    this.missedWalk = undefined;
+  }
+  private scheduleWalkSearch() {
+    if (this.walkTaskQueued || this.modalOpen || !this.markedTap || this.markedTap !== this.runtime.pendingWalkTarget) return;
+    if (!this.walkTasks) {
+      this.walkTasks = new MessageChannel();
+      this.walkTasks.port1.onmessage = () => {
+        this.walkTaskQueued = false;
+        const target = this.runtime.pendingWalkTarget;
+        if (!this.ready || this.modalOpen || !target || target !== this.markedTap) return;
+        if (this.runtime.advanceTapWalk(performance.now() + 4) === false)
+          this.missedWalk = { ...target, at: this.time.now, space: this.runtime.engine.state.player.pos.space };
+        else this.scheduleWalkSearch();
+      };
+    }
+    // Phaser paints the tap before this task runs. Messages avoid nested timer delays between slices.
+    this.walkTaskQueued = true;
+    this.walkTasks.port2.postMessage(null);
   }
   /** Corner brackets on the cell F or E would act on. */
   private drawTarget(time: number) {
@@ -1949,8 +2041,9 @@ export class WorldScene extends Phaser.Scene {
     this.targetShown = settled;
     // A clicked walk marks where it ends until the player arrives.
     const route = this.runtime.route;
-    if (!route.length) this.walkGoal = undefined;
-    const end = this.walkGoal !== undefined ? route[route.length - 1] : undefined;
+    this.markedTap = this.runtime.pendingWalkTarget;
+    if (!route.length && !this.markedTap) this.walkGoal = undefined;
+    const end = this.walkGoal !== undefined ? this.markedTap ?? route[route.length - 1] : undefined;
     if (this.missedWalk && (time - this.missedWalk.at > 480 || this.missedWalk.space !== engine.state.player.pos.space)) this.missedWalk = undefined;
     const at = this.missedWalk ?? (end
       ? { ...end, at: this.walkGoal! }
@@ -1965,10 +2058,10 @@ export class WorldScene extends Phaser.Scene {
     const r = 9 + (1 - settle) * 5 + Math.sin(time / 180) * 0.8;
     const miss = this.missedWalk ? Math.min(1, (time - at.at) / 160) : 0;
     const arm = 3;
-    mark.setDepth(cy + 8 + 4050).setAlpha(this.missedWalk ? 1 - Math.max(0, time - at.at - 300) / 180 : 0.35 + 0.55 * settle);
+    mark.setDepth(cy + 8 + 4050).setAlpha(this.missedWalk ? 1 - Math.max(0, time - at.at - 300) / 180 : end ? 0.9 : 0.35 + 0.55 * settle);
     for (const [color, w] of [
       [0x1a1410, 3],
-      [this.missedWalk ? 0xffab83 : 0xfff4d0, 1],
+      [this.missedWalk ? 0xffab83 : this.markedTap ? 0xffd56e : 0xfff4d0, 1],
     ] as const) {
       mark.lineStyle(w, color, 1);
       for (const [sx, sy] of [
@@ -2226,13 +2319,11 @@ export class WorldScene extends Phaser.Scene {
     if (time - this.tradersChecked > 600) {
       this.tradersChecked = time;
       const p = engine.state.player.pos;
-      this.traders = engine.traders()
-        .filter((t) => {
-          // Indoors `at` is the street door, in the town's coordinates, not the room's.
-          const at = t.actor.pos.space === p.space ? t.actor.pos : t.at;
-          return Math.abs(at.x - p.x) + Math.abs(at.y - p.y) < 24 &&
-            (t.actor.pos.space === p.space || (!!t.door && (p.space ?? "outside") === "outside"));
-        })
+      this.traders = engine.traders((actor, doorAt, door) => {
+        const sameSpace = actor.pos.space === p.space;
+        const at = sameSpace ? actor.pos : doorAt;
+        return (sameSpace || (!!door && p.space === "outside")) && Math.abs(at.x - p.x) + Math.abs(at.y - p.y) < 24;
+      })
         .map((t) => ({ id: t.actor.id, door: t.actor.pos.space === p.space ? undefined : t.at, house: t.actor.householdId ?? t.actor.id, keeps: keepsShop(engine.world.pack, t.actor),
           counter: t.actor.pos.space !== "outside" && engine.shopKeeper(t.actor.pos.space) === t.actor.id }))
         // A shop reads as one seller, not a family each with a coin: one per household, two indoors at most.
@@ -2685,16 +2776,20 @@ export class WorldScene extends Phaser.Scene {
     const action = this.runtime.characterAction;
     if (!action?.after || action.serial === this.heldSerial) return 0;
     this.heldSerial = action.serial;
-    return action.after === "land" ? 0 : poseTiming(action.after) * 4;
+    if (action.after === "land" || action.after === "splash") return 0;
+    const lying = action.after === "sprawl" || action.after === "supine";
+    return poseTiming(action.after) * 4 + (lying ? (action.down ?? 0) + poseTiming("getup") * 4 * Math.min(2, action.slow ?? 1) : 0);
   }
   /** People near enough to have seen it react. Show only. */
-  private onlookers(x: number, y: number, tiles: number, kind: CueKind) {
+  private onlookers(x: number, y: number, tiles: number, kind: CueKind, except?: string) {
     const toward = { x: (x - 8) / 16, y: (y - 16) / 16 };
     for (const id of this.humanActors.keys()) {
-      if (id === "player") continue;
+      if (id === "player" || id === except) continue;
       const im = this.entities.get(id);
-      if (!im || Math.hypot(im.x - x, im.y - y) > tiles * 16) continue;
-      this.cues.react(id, kind, toward);
+      const far = im ? Math.hypot(im.x - x, im.y - y) : Infinity;
+      if (far > tiles * 16) continue;
+      // It spreads outward: the nearest see it first.
+      this.time.delayedCall((far / 16) * 70, () => this.cues.react(id, kind, toward));
     }
   }
   /** A jump at something tall: a step up it, a planted foot, and a moment in
@@ -3214,30 +3309,51 @@ export class WorldScene extends Phaser.Scene {
       void gameAudio()?.sound(mountLand(false), "land");
     }
   }
-  /** Motor traffic near the player: stepped in real time, drawn, and made solid to the engine. */
+  /** Motor traffic and streetcars near the player: stepped in real time, drawn, and made solid to the engine. */
   private updateTraffic(plan: { lanes?: Map<string, import("../world/v3/types").Lane> } | undefined, setting: import("../content/geography/types").WorldSetting | undefined, time: number) {
     const e = this.runtime.engine, p = e.state.player, seen = new Set<string>();
     // Indoors there is no plan in hand: the street's traffic waits as it was.
-    if (plan && this.traffic?.plan !== plan) {
+    if (plan && this.trafficPlan !== plan) {
+      this.trafficPlan = plan;
       this.traffic = undefined;
+      this.tramRun = undefined;
       const pool = setting && plan?.lanes?.size ? vehiclePool(setting) : [];
       if (pool.length && plan?.lanes) {
         const sim = new Traffic(plan.lanes, (roll, paint) => parkedCar(pool, roll, paint));
         this.traffic = { plan, sim, want: Math.round(Math.min(22, plan.lanes.size / 320) * parkingShare(setting!)), passed: new Map(), heard: new Map() };
       }
-      e.trafficAt = this.traffic && ((x, y) => this.traffic!.sim.occupied(x, y));
+      if (setting && plan?.lanes?.size) {
+        const sim = new TramSim(plan.lanes, setting);
+        if (sim.corridors.length) this.tramRun = { plan, sim, heard: new Map() };
+      }
+      e.trafficAt = (this.traffic || this.tramRun)
+        ? (x, y) => (this.traffic?.sim.occupied(x, y) ?? false) || (this.tramRun?.sim.occupied(x, y) ?? false)
+        : undefined;
     }
     const t = this.traffic;
+    const tr = this.tramRun;
+    const still = this.runtime.held || !!this.options.freeze || !!p.dead;
+    const view = this.cameras.main.worldView;
+    const dt = Math.min(50, this.game.loop.delta) / 1000;
+    const walkers = new Set<string>();
+    const tramPeople: { id: string; x: number; y: number; player?: boolean }[] = [];
+    if ((t || tr) && p.pos.space === "outside") {
+      if (!p.dead && !p.drivingVehicle) tramPeople.push({ id: "player", x: p.pos.x, y: p.pos.y, player: true });
+      for (const a of e.state.actors)
+        if (a.pos.space === "outside" && Math.abs(a.pos.x - p.pos.x) < 90 && Math.abs(a.pos.y - p.pos.y) < 90) {
+          walkers.add(`${a.pos.x},${a.pos.y}`);
+          if (a.kind === "human" && !a.dead) tramPeople.push({ id: a.id, x: a.pos.x, y: a.pos.y });
+        }
+    }
+    const mine = p.drivingVehicle ? e.state.objects.find((o) => o.id === p.drivingVehicle) : undefined;
+    const lit = this.nightLevel > 0.4;
+    const carLight = lightingPreset(this.shadowPhase);
+    const carShadowOpacity = this.options.shadows === false ? 0 : Math.min(1, carLight.opacity * this.sunStrength() * this.liveGraphics.shadowStrength);
+
     if (t && p.pos.space === "outside") {
-      const still = this.runtime.held || !!this.options.freeze || !!p.dead;
-      const walkers = new Set<string>();
-      for (const a of e.state.actors) if (a.pos.space === "outside" && Math.abs(a.pos.x - p.pos.x) < 90 && Math.abs(a.pos.y - p.pos.y) < 90) walkers.add(`${a.pos.x},${a.pos.y}`);
-      const mine = p.drivingVehicle ? e.state.objects.find((o) => o.id === p.drivingVehicle) : undefined;
-      const view = this.cameras.main.worldView;
-      const dt = Math.min(50, this.game.loop.delta) / 1000;
       const horns = still ? [] : t.sim.step(dt, p.pos, {
         want: t.want,
-        obstacle: (x, y) => (x === p.pos.x && y === p.pos.y) || walkers.has(`${x},${y}`) || (!!mine && Math.abs(mine.pos.x - x) <= 3 && Math.abs(mine.pos.y - y) <= 3 && e.blocked(x, y, "outside") && !t.sim.occupied(x, y)),
+        obstacle: (x, y) => (x === p.pos.x && y === p.pos.y) || walkers.has(`${x},${y}`) || (tr?.sim.occupied(x, y) ?? false) || (!!mine && Math.abs(mine.pos.x - x) <= 3 && Math.abs(mine.pos.y - y) <= 3 && e.blocked(x, y, "outside") && !t.sim.occupied(x, y)),
         hidden: (x, y) => x * 16 < view.x - 48 || x * 16 > view.right + 48 || y * 16 < view.y - 48 || y * 16 > view.bottom + 48,
       });
       for (const c of horns)
@@ -3268,12 +3384,12 @@ export class WorldScene extends Phaser.Scene {
           void gameAudio()?.sound(trickChime(4), "trick");
         }
       }
-      const lit = this.nightLevel > 0.4, d = this.driving, fast = mine?.car && Math.abs(d.speed) > carSpec(mine.car.model).cruise * 0.8;
+      const d = this.driving, fast = mine?.car && Math.abs(d.speed) > carSpec(mine.car.model).cruise * 0.8;
       for (const c of t.sim.cars) {
         const id = `traffic-${c.id}`, x = c.x * 16 + 8, y = c.y * 16 + 8;
         seen.add(id);
         if (x < view.x - 120 || x > view.right + 120 || y < view.y - 120 || y > view.bottom + 120) continue;
-        this.trafficCars.pose(id, { frame: `vehicle-${c.model}-${c.paint}-${CAR_HEADINGS[trafficFacing(c)]}`, x, y: y - this.lift(x, y), tint: this.tint, lit });
+        this.trafficCars.pose(id, { frame: `vehicle-${c.model}-${c.paint}-${CAR_HEADINGS[trafficFacing(c)]}`, x, y: y - this.lift(x, y), tint: this.tint, lit, cast: carLight.cast as [number, number], shadowOpacity: carShadowOpacity, snow: this.snowyCasts });
         // A car passed close at speed without touching it.
         const near = Math.hypot(c.x - p.pos.x, c.y - p.pos.y);
         if (!mine && near < 7 && c.speed > 1 && time - (t.heard.get(c.id) ?? -1e9) > 5000) {
@@ -3291,6 +3407,69 @@ export class WorldScene extends Phaser.Scene {
       }
     }
     this.trafficCars.sweep(seen);
+
+    if (tr && p.pos.space === "outside") {
+      const events = still ? [] : tr.sim.step(dt, {
+        near: p.pos,
+        people: tramPeople,
+        obstacle: (x, y) => t?.sim.occupied(x, y) ?? false,
+      });
+      for (const ev of events) {
+        const dist = Math.hypot(ev.x - p.pos.x, ev.y - p.pos.y);
+        const near = Math.max(0.15, 1 - dist / 26);
+        const pan = Math.max(-1, Math.min(1, (ev.x - p.pos.x) / 14));
+        if (ev.kind === "depart" || ev.kind === "warn") {
+          if (dist < 26)
+            void gameAudio()?.sound(railSounds.tramBell(near, true), "tram-bell", pan, 220);
+        } else if (ev.kind === "brake") {
+          if (dist < 22) void gameAudio()?.sound(railSounds.tramBrake(near), "tram-brake", pan, 300);
+        } else if (ev.kind === "hit") {
+          if (dist < 28) {
+            void gameAudio()?.sound(railSounds.tramBell(Math.min(1, near * 1.2), true), "tram-bell", pan, 120);
+            void gameAudio()?.sound(railSounds.tramBrake(near), "tram-brake", pan, 120);
+            void gameAudio()?.sound(carCrash(ev.speed >= 3.6), "crash", pan, 150);
+          }
+          if (ev.player) this.cameras.main.shake(200, 0.007);
+          this.runtime.command({
+            type: "interact",
+            action: "tram-hit",
+            target: ev.targetId,
+            dx: ev.pushX,
+            dy: ev.pushY,
+            speed: ev.speed,
+          });
+        }
+      }
+      gameAudio()?.setRail(still ? { tram: 0, tramSpeed: 0 } : tr.sim.nearest(p.pos));
+      this.trams.update({
+        corridors: tr.sim.corridors,
+        cars: tr.sim.cars,
+        electric: tr.sim.profile.electric,
+        view,
+        tint: this.tint,
+        lamps: this.options.colorGrade !== false ? washAt(this.runtime.displayClock()).lamps : 0,
+        lit,
+        cast: carLight.cast as [number, number],
+        shadowOpacity: carShadowOpacity,
+        snow: this.snowyCasts,
+        lift: (x, y) => this.lift(x, y),
+      });
+    } else {
+      gameAudio()?.setRail({ tram: 0, tramSpeed: 0 });
+      this.trams.update({
+        corridors: [],
+        cars: [],
+        electric: false,
+        view,
+        tint: this.tint,
+        lamps: 0,
+        lit: false,
+        cast: carLight.cast as [number, number],
+        shadowOpacity: 0,
+        snow: false,
+        lift: () => 0,
+      });
+    }
   }
   private endFare() {
     for (const m of this.fare?.marks ?? []) m.destroy();
@@ -3432,7 +3611,9 @@ export class WorldScene extends Phaser.Scene {
     const spec = carSpec(o.car.model), rev = Math.min(1, Math.abs(d.speed) / spec.top);
     // Stiff springs on a rough road.
     const jolt = rev > 0.2 && e.groundClass(p.pos.x, p.pos.y, "outside") !== "stone" ? Math.round(Math.sin(time / 38)) : 0;
-    this.cars.pose(o.id, { frame: o.sprite, x: im.x, y: im.y - 8 + jolt, tint: this.tint, roll: d.roll, lit: this.nightLevel > 0.4, dents: o.car.dents }, (c) => this.makeSelectable(c, o.id));
+    const carLight = lightingPreset(this.shadowPhase);
+    const carShadowOpacity = this.options.shadows === false ? 0 : carLight.opacity * this.sunStrength();
+    this.cars.pose(o.id, { frame: o.sprite, x: im.x, y: im.y - 8 + jolt, tint: this.tint, roll: d.roll, lit: this.nightLevel > 0.4, dents: o.car.dents, cast: carLight.cast as [number, number], shadowOpacity: carShadowOpacity, snow: this.snowyCasts }, (c) => this.makeSelectable(c, o.id));
     this.updateFare(time);
     // Taken in front of people: someone has rung the police.
     if (o.car.hot && !this.hotSeen.has(o.id)) {
@@ -3853,7 +4034,13 @@ export class WorldScene extends Phaser.Scene {
     const clock = this.runtime.displayClock(), light = lightingPreset(this.shadowPhase);
     const harbor = p.space === "outside" ? w.harbor?.() : undefined;
     this.harbor.update(harbor,w.pack.setting,clock,this.tint,this.cameras.main.worldView,e.state.objects,
-      light.cast,this.options.shadows === false ? 0 : light.opacity*this.sunStrength(),plan?.anchorage ?? (p.space==="outside" ? w.anchorage?.() : undefined),e.state.player.boat,p.space==="outside" ? w.terminal?.() : undefined);
+      light.cast,this.options.shadows === false ? 0 : Math.min(1, light.opacity*this.sunStrength()*this.liveGraphics.shadowStrength),plan?.anchorage ?? (p.space==="outside" ? w.anchorage?.() : undefined),e.state.player.boat,p.space==="outside" ? w.terminal?.() : undefined);
+    const trainPeople = p.space === "outside"
+      ? [
+          p,
+          ...e.state.actors.filter((a) => a.kind === "human" && !a.dead && a.pos.space === "outside" && Math.abs(a.pos.x - p.x) < 60 && Math.abs(a.pos.y - p.y) < 60).map((a) => a.pos),
+        ]
+      : [];
     this.trains.update(
       lines,
       w.pack.setting,
@@ -3865,6 +4052,7 @@ export class WorldScene extends Phaser.Scene {
       !!this.options.freeze,
       this.options.colorGrade !== false ? washAt(this.runtime.displayClock()).lamps : 0,
       p,
+      trainPeople,
     );
     this.cabs.update(plan, w.pack.setting, e.state.manifest.seed, this.runtime.displayClock(), this.cameras.main.worldView, this.tint);
     this.updateTraffic(plan, w.pack.setting, time);
@@ -3927,7 +4115,7 @@ export class WorldScene extends Phaser.Scene {
         const g = teams.get(v.id), member = g?.members[i];
         return g && member ? this.animalArt(g, faunaSpriteId(g.id, member.n ?? i)) : undefined;
       }, clock, this.cameras.main.worldView, this.tint, (x, y) => this.lift(x, y),
-      light.cast, light.opacity * this.sunStrength(), this.options.shadows !== false,
+      light.cast, Math.min(1, light.opacity * this.sunStrength() * this.liveGraphics.shadowStrength), this.options.shadows !== false,
       (id, t) => e.cartClock(id, t),
       v => e.state.player.guidingPlough === v.crew[0] || e.state.player.drivingCart?.vehicle === v.id
         ? e.state.player : this.mountedActors.get(v.crew[0]));
@@ -4030,35 +4218,64 @@ export class WorldScene extends Phaser.Scene {
     const seed = this.runtime.engine.state.manifest.seed;
     overlays.forEach(([kind, x, y], i) => {
       const frame = `animation-${kind}-0`;
+      const tex = this.texture(frame);
+      if (tex === "__DEFAULT") return;
       const image = this.add
         .image(
           placement.x - placement.model.anchor[0] + x,
           placement.y - placement.model.anchor[1] + y,
-          this.texture(frame),
+          tex,
           frame,
         )
         .setOrigin(0, 0)
         .setDepth(placement.depth + 1);
       const light = kind === "beacon" || kind.startsWith("chase-");
-      if (!kind.startsWith("flame") && !light && kind !== "led") image.setTint(this.tint);
+      const emissive =
+        kind.startsWith("flame") ||
+        kind === "flare" ||
+        kind === "molten-pour" ||
+        kind === "hv-arc" ||
+        kind === "bazaar-lanterns" ||
+        light ||
+        kind === "led";
+      if (!emissive) image.setTint(this.tint);
       if (light) image.setVisible(false);
       this.layers.push(image);
       this.buildingAnimations.set(`${id}-overlay-${i}`, {
         image,
         kind,
-        period: kind.startsWith("flame")
-          ? 110
-          : kind === "ball"
+        period:
+          kind.startsWith("flame") || kind === "flare"
+            ? 110
+            : kind === "molten-pour"
+              ? 120
+              : kind === "hv-arc"
+                ? 170
+                : kind === "ball"
             ? 150
             : kind === "pigeons"
               ? 700
               : kind === "flapboard"
                 ? 420
-                : kind === "pennant" || kind.startsWith("flag-")
+                : kind === "pennant" || kind === "market-pennant" || kind.startsWith("flag-")
                   ? 170
-                  : kind === "acfan"
+                  : kind === "market-bunting"
+                    ? 230
+                    : kind === "bazaar-lanterns"
+                      ? 290
+                      : kind === "tholos-fountain"
+                        ? 145
+                        : kind === "acfan"
                     ? 70
-                    : kind === "turbine"
+                    : kind === "windpump"
+                      ? 110
+                      : kind === "noria"
+                        ? 210
+                        : kind === "vane"
+                          ? 260
+                          : kind === "doves"
+                            ? 220
+                            : kind === "turbine"
                       ? 130
                       : kind === "beacon"
                         ? 380
@@ -4081,17 +4298,20 @@ export class WorldScene extends Phaser.Scene {
     setting: WorldSetting | undefined,
     top: number,
   ) {
-    const model = placement.model as typeof placement.model & { shopSigns?: SignSlot[]; business?: string; signPaint?: string };
+    const model = placement.model as typeof placement.model & { shopSigns?: SignSlot[]; business?: string; signPaint?: string; theatre?: boolean };
     if (!model.shopSigns?.length || !setting) return;
-    // A lot nobody keeps, a ruin among them, has no boards up.
+    // A lot nobody keeps, a ruin among them, has no boards up; public landmarks with explicit sign hints still sign.
     const keeper = this.ownerRole(place);
-    if (!keeper) return;
+    if (!keeper && !(place.access === "public" && model.shopSigns.some((s) => !!s[5]))) return;
     const first = signLanguage(setting);
     if (!first) return;
     const second = secondLanguage(setting);
     const paints = signPaints(setting);
     const seed = this.runtime.engine.state.manifest.seed;
+    let placed = 0;
     model.shopSigns.forEach(([sx, sy, w, h, kind, hint], i) => {
+      // Theatres list a primary vertical blade plus a horizontal marquee fallback for RTL/Indic scripts.
+      if (model.theatre && placed > 0) return;
       const r = (k: string) => random(seed, "shop-sign", k, place.id, i);
       // The first board is the keeper's own: the business the art names, or
       // what the keeper's work is. A private house hangs none.
@@ -4099,7 +4319,7 @@ export class WorldScene extends Phaser.Scene {
       const art = shopArt(place.sprite);
       // The town's cycle shop is an ordinary front; its name is what says what it sells.
       const own = i === 0 ? (/\b(bicycle|cycle)\b/i.test(place.name) ? "bicycles" : model.business ?? (art && art !== "shop" ? art : keeperTrade(keeper))) : undefined;
-      if (own?.startsWith("residential") || r("bare") < (i === 0 ? 0 : 0.12)) return;
+      if (own?.startsWith("residential") || (!hint && r("bare") < (i === 0 ? 0 : 0.12))) return;
       const year = this.runtime.engine.world.pack.year;
       const trade = hint || own || streetTrade(year, r("trade"));
       const language = second && r("language") < second[1] ? second[0] : first;
@@ -4109,19 +4329,20 @@ export class WorldScene extends Phaser.Scene {
       const paint = kind === "band" && model.signPaint ? model.signPaint : paints[Math.floor(r("paint") * paints.length)];
       const made = drawShopSign(this, w, h, kind, paint, language, fit.word, fit.text, Math.floor(r("accent") * 15));
       if (!made) return;
+      placed++;
       const x = Math.round(placement.x - model.anchor[0] + sx), y = Math.round(top - model.anchor[1] + sy);
       const image = this.add.image(x, y, made.key).setOrigin(0, 0).setTint(this.tint).setDepth(placement.depth + 1);
       this.layers.push(image);
       // Signs go off when the shop shuts, a few burn on into the night.
-      const off = 21.5 + r("off") * 3;
+      const off = trade === "cinema" ? 24 : 21.5 + r("off") * 3;
       const lit = (h: number) => (h >= 17.5 || h < 6) && (h >= 12 ? h : h + 24) < off;
       const ground = Math.round(top + 3);
-      // From mid-century a shopfront is lit for passers-by, whatever its sign.
-      if (!made.lit && year >= 1950) {
+      // From mid-century a shopfront is lit for passers-by; cinema blades light from dusk onward.
+      if (!made.lit && (year >= 1950 || trade === "cinema")) {
         const pool = this.make.image({ x: x + w / 2, y: ground, key: ensureLightMask(this, Math.min(36, Math.max(16, Math.round((w * 0.6) / 4) * 4)), PORCH_TONE), frame: "0" }, false);
         const quiet = this.add.image(x, y, made.key).setOrigin(0, 0).setDepth(placement.depth + 1.1).setVisible(false);
         this.layers.push(pool, quiet);
-        this.lamps.push({ pane: quiet, pools: [pool], glass: 0.25, spill: 0.55, lit });
+        this.lamps.push({ pane: quiet, pools: [pool], glass: trade === "cinema" ? 0.95 : 0.25, spill: 0.55, lit });
         this.washKey = "";
       }
       if (!made.lit) return;
@@ -4213,20 +4434,21 @@ export class WorldScene extends Phaser.Scene {
       ? model.smoke
       : [[model.bounds[2] * 0.62, -2, "vent"]];
     const strength = this.hearthStrength();
-    const puffs = points.flatMap(([x, y, kind], n) =>
-      // A second stack draws only when the house is cooking.
-      n > 0 && strength < 0.5
+    const puffs = points.flatMap(([x, y, kind], n) => {
+      const industrial = kind === "steam" || kind === "stack";
+      // A second household stack draws only when cooking; industrial plants run full bore.
+      return !industrial && n > 0 && strength < 0.5
         ? []
         : addPlume(
             this,
             left + x,
             top + y,
             kind,
-            strength,
+            industrial ? 1 : strength,
             placement.depth + 2,
             this.tint,
-          ),
-    );
+          );
+    });
     for (const puff of puffs) this.layers.push(puff);
     this.hearths.set(id, puffs);
     this.game.canvas.dataset.hearths = String(this.hearths.size);
@@ -4565,6 +4787,7 @@ export class WorldScene extends Phaser.Scene {
     this.textures.addCanvas(frame, icon)?.add(frame, 0, 0, 0, icon.width, icon.height);
     return frame;
   }
+  private missingFrames = new Set<string>();
   private texture(frame: string) {
     if (HUNT_ICONS.includes(frame)) return frame;
     if (frame.startsWith("made:")) return this.madeTexture(frame);
@@ -4617,9 +4840,18 @@ export class WorldScene extends Phaser.Scene {
     }
     if (frame.startsWith("ecology-")) return "ecology";
     // "study-propb-" is the same atlas: match the prefix without the hyphen.
-    return frame.startsWith("study-prop") || frame.startsWith("prop-broken-")
-      ? "props"
-      : "atlas";
+    const sheet =
+      frame.startsWith("study-prop") || frame.startsWith("prop-broken-")
+        ? "props"
+        : "atlas";
+    // Never fall through to atlas frame 0 (gate-brick-11) when a frame is missing.
+    if (this.textures.exists(sheet) && this.textures.get(sheet).has(frame))
+      return sheet;
+    if (!this.missingFrames.has(frame)) {
+      this.missingFrames.add(frame);
+      console.warn(`[WorldScene] missing sprite frame: ${frame}`);
+    }
+    return "__DEFAULT";
   }
   /** A prop whose hangings are a separate frame: the entity draws the rigid
    * part and the hangings ride over it. The whole sprite stays in the atlas
@@ -4732,7 +4964,8 @@ export class WorldScene extends Phaser.Scene {
     }
     if (!this.cameras?.main || !this.game?.canvas) return;
     const camera = this.cameras.main;
-    camera.roundPixels = this.liveGraphics.roundPixels;
+    camera.setRoundPixels(this.liveGraphics.roundPixels);
+    this.cameras.roundPixels = this.liveGraphics.roundPixels;
     camera.setLerp(this.liveGraphics.followLerp);
     this.game.canvas.style.imageRendering = this.liveGraphics.canvasSampling;
     this.textures.each(
@@ -4763,19 +4996,62 @@ export class WorldScene extends Phaser.Scene {
       this.game.canvas.dataset.cameraZoom = String(this.zoomTarget);
     }
     this.applyTiltShift();
-    if (patch.occlusion !== undefined && this.ready && this.scene.isActive()) this.draw();
+    this.syncPaletteGrade();
+    if (patch.shadowStrength !== undefined) {
+      const alpha = this.castAlpha();
+      for (const layer of this.layers)
+        if (layer.name === "cast") (layer as Phaser.GameObjects.Image).setAlpha(alpha);
+      for (const shade of this.shadows.values()) shade.setAlpha(alpha);
+    }
+    if (patch.lightingPreview !== undefined) {
+      this.washKey = "";
+      this.staticKey = "";
+      if (this.ready && this.scene.isActive()) {
+        this.draw();
+        this.paintWash();
+      }
+    } else if (
+      (patch.occlusion !== undefined || patch.rimLightMode !== undefined || patch.rimLightStrength !== undefined) &&
+      this.ready &&
+      this.scene.isActive()
+    ) {
+      this.draw();
+      this.syncRims();
+    }
+  }
+  private lightingOverride(): LightingId | undefined {
+    return this.liveGraphics.lightingPreview !== "live"
+      ? this.liveGraphics.lightingPreview
+      : this.options.lighting;
+  }
+  private castAlpha() {
+    const sun = this.sunStrength();
+    const base = sun < 1 ? (sun < CLOUDED ? 0.6 : sun) : 1;
+    return Phaser.Math.Clamp(base * this.liveGraphics.shadowStrength, 0, 1);
   }
   private tiltShift?: TiltShiftPipeline;
   private nightGrade?: NightGradePipeline;
+  private lastGradeArgs: [number, number, ReturnType<typeof gradeAt> | undefined, number] = [0, 0, undefined, 1];
+  private syncPaletteGrade() {
+    this.applyGrade(...this.lastGradeArgs);
+  }
   /** The hour's grade outdoors, blue moonlight after dark, grey under cloud.
    * Off indoors, where a room has its own light. */
   private nightLevel = 0;
   private applyGrade(amount: number, dull = 0, grade?: ReturnType<typeof gradeAt>, floor = 1) {
+    this.lastGradeArgs = [amount, dull, grade, floor];
     this.nightLevel = amount;
     const renderer = this.game.renderer;
     if (!(renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer)) return;
     const camera = this.cameras.main;
-    if (amount <= 0 && dull <= 0 && !grade) {
+    const g = this.liveGraphics;
+    const hasPost =
+      g.paletteGrade ||
+      g.gradeBloom > 0.001 ||
+      g.gradeSharpen > 0.001 ||
+      g.gradeSunHaze > 0.001 ||
+      g.gradeVignette > 0.001;
+    if (amount <= 0 && dull <= 0 && !grade && !hasPost) {
       if (this.nightGrade) camera.removePostPipeline("NightGrade");
       this.nightGrade = undefined;
       return;
@@ -4797,6 +5073,19 @@ export class WorldScene extends Phaser.Scene {
     this.nightGrade.wash = [16, 8, 0].map(
       (shift) => (((this.washTint >> shift) & 255) * ((this.tint >> shift) & 255)) / 65025,
     );
+    this.nightGrade.gradeOn = g.paletteGrade;
+    this.nightGrade.warmth = g.paletteWarmth;
+    this.nightGrade.shadowCool = g.paletteShadowCool;
+    this.nightGrade.vibrance = g.paletteVibrance;
+    this.nightGrade.contrast = g.paletteContrast;
+    this.nightGrade.exposure = g.paletteExposure;
+    this.nightGrade.blackPoint = g.paletteBlackPoint;
+    this.nightGrade.foliagePop = g.paletteFoliagePop;
+    this.nightGrade.warmPop = g.paletteWarmPop;
+    this.nightGrade.bloom = g.gradeBloom;
+    this.nightGrade.sharpen = g.gradeSharpen;
+    this.nightGrade.sunHaze = g.gradeSunHaze;
+    this.nightGrade.vignette = g.gradeVignette;
   }
   private applyTiltShift() {
     const renderer = this.game.renderer;
@@ -5128,9 +5417,8 @@ export class WorldScene extends Phaser.Scene {
       .image(x, transient ? y : y - this.lift(x, y), texture, key)
       .setOriginFromFrame()
       .setDepth(this.runtime.engine.world.topography ? -1000 : -60000);
-    const sun = this.sunStrength();
-    // Under cloud the cast is the short midday one (see draw), kept dark enough to ground.
-    if (sun < 1) image.setAlpha(sun < CLOUDED ? 0.6 : sun);
+    const alpha = this.castAlpha();
+    if (alpha !== 1) image.setAlpha(alpha);
     if (!transient) this.layers.push(image);
     this.snowCast(image.setName("cast"));
     return image;
@@ -5271,11 +5559,19 @@ export class WorldScene extends Phaser.Scene {
   /** The edge light on people and animals: the low sun's, or after dark a pale
    * one, so a figure the night has greyed stands off ground of the same value. */
   private figureRim() {
+    const mode = this.liveGraphics.rimLightMode;
+    const boost = this.liveGraphics.rimLightStrength;
+    if (mode === "off" || boost <= 0.001) return undefined;
+    const outdoors = !this.roomView && !this.caveView && !this.sewerView && !this.shipView && !this.areaView;
     const side = this.rimSide();
-    if (side) return { side, colour: this.rimColour(side), alpha: 0.85 };
-    return !this.roomView && !this.caveView && !this.sewerView && !this.shipView && !this.areaView && (this.nightGrade?.night ?? 0) > 0.35
-      ? { side: -1, colour: 0xd4e2ff, alpha: 0.5 }
-      : undefined;
+    if (side) return { side, colour: this.rimColour(side), alpha: Math.min(1, 0.85 * boost) };
+    if (outdoors && (this.nightGrade?.night ?? 0) > 0.35)
+      return { side: -1, colour: 0xd4e2ff, alpha: Math.min(1, 0.5 * boost) };
+    if (mode === "always" && outdoors && this.options.shadows !== false) {
+      const sunSide = this.light.id === "early-morning" || this.light.id === "morning" ? 1 : -1;
+      return { side: sunSide, colour: 0xffe4b2, alpha: Math.min(1, 0.72 * boost) };
+    }
+    return undefined;
   }
   private rimLight(id: string, owner: Phaser.GameObjects.Image) {
     const entry = this.rims.get(id);
@@ -5410,13 +5706,14 @@ export class WorldScene extends Phaser.Scene {
       this.testFauna = [];
       this.game.canvas.dataset.testFaunaCount = "0";
     }
-    this.light = this.options.lighting
-      ? lightingPreset(this.options.lighting)
+    const override = this.lightingOverride();
+    this.light = override
+      ? lightingPreset(override)
       : lightingAt(rt.timeVisualClock ?? e.state.clock);
     this.tint =
       this.options.colorGrade === false
         ? 0xffffff
-        : this.options.lighting
+        : override
           ? parseInt(this.light.tint, 16)
           : tintAt(rt.timeVisualClock ?? e.state.clock);
     // A generated room lights its people with its own layer.
@@ -5678,6 +5975,8 @@ export class WorldScene extends Phaser.Scene {
         viewY,
         Math.ceil(this.scale.width / rt.zoom / 32),
         Math.ceil(this.scale.height / rt.zoom / 32),
+        p,
+        rt.route,
       );
       this.terrainStream.setTint(this.tint);
       this.terrainStream.setSun({
@@ -6540,10 +6839,12 @@ export class WorldScene extends Phaser.Scene {
             );
             this.addChurchBanner(b, placement, w.pack.setting, image.y);
             this.addShopSigns(b, placement, w.pack.setting, image.y);
+            const smokePts = (placement.model as { smoke?: [number, number, SmokeKind][] }).smoke;
+            const alwaysSmoking = smokePts?.some(([, , k]) => k === "steam" || k === "stack");
             if (
-              (b.access === "household" ||
-                (placement.model as { smoke?: unknown[] }).smoke?.length) &&
-              this.hearthLit(b.id)
+              alwaysSmoking ||
+              ((b.access === "household" || smokePts?.length) &&
+                this.hearthLit(b.id))
             )
               this.lightHearth(b.id, placement);
           }
@@ -6675,8 +6976,6 @@ export class WorldScene extends Phaser.Scene {
     this.ambientDrawn = drawnClock;
     this.ambient.clear();
     this.indoors.clear();
-    this.routinesBuilt = false;
-    const pending: { id: string; d2: number }[] = [];
     // Must cover everything `visible` accepts, or a resident between the two
     // is drawn from a stale simulated position and never placed indoors. The
     // margin lets people walk in from off screen rather than appear at the edge.
@@ -6697,28 +6996,17 @@ export class WorldScene extends Phaser.Scene {
       }
       if (
         a.offRoutine ||
+        a.post ||
+        a.watch ||
         a.kind !== "human" ||
         a.pos.space !== "outside" ||
         Math.abs(a.pos.x - p.x) > range ||
         Math.abs(a.pos.y - p.y) > range
       )
         continue;
-      // Asked before itinerary(), because itinerary() builds one on demand at
-      // around 3ms. Queued for buildRoutines to spend a couple per frame; until
-      // then the resident is held back rather than drawn standing still.
       this.mounted.delete(a.id);
       this.mountedActors.delete(a.id);
-      if (w.routinePending?.(a.id)) {
-        this.indoors.add(a.id);
-        pending.push({
-          id: a.id,
-          d2: (a.pos.x - p.x) ** 2 + (a.pos.y - p.y) ** 2,
-        });
-        continue;
-      }
-      // The routine decides who is out, not a.pos: the engine barely ticks
-      // while the player stands still.
-      const routine = w.itinerary?.(a.id);
+      const routine = w.itinerary?.(a.id, 0);
       // Past the routine budget a resident stays indoors rather than loitering
       // at the door on the needs loop.
       if (!routine) {
@@ -6729,8 +7017,6 @@ export class WorldScene extends Phaser.Scene {
       if (at.activity === "rest" && !at.moving) this.indoors.add(a.id);
       else this.ambient.set(a.id, at);
     }
-    pending.sort((x, y) => x.d2 - y.d2);
-    this.pendingRoutines = pending.map((r) => r.id);
     const where = (a: Actor): Position => {
       const at = this.ambient.get(a.id);
       return at ? { x: at.x, y: at.y, space: "outside" } : a.pos;
@@ -6776,6 +7062,7 @@ export class WorldScene extends Phaser.Scene {
     ) => {
       keep.add(id);
       frame = reviewedPropFrame(frame, random(e.state.manifest.seed, "reviewed-prop", id));
+      const doll = actor && this.humanActors.has(id) && this.characters && perf.characterPoses;
       let im = this.entities.get(id);
       const on = this.perchCell(id) ?? pos;
       const footing = this.perchCell(id) ? undefined : this.wallFooting(id);
@@ -6812,7 +7099,7 @@ export class WorldScene extends Phaser.Scene {
       }
       if (!im) {
         im = this.add
-          .image(tx, ty, this.texture(frame), frame)
+          .image(tx, ty, doll ? "__DEFAULT" : this.texture(frame), doll ? undefined : frame)
           .setOrigin(0.5, 1);
         this.entities.set(id, im);
         if (id === "player" && !this.options.lab)
@@ -6832,10 +7119,13 @@ export class WorldScene extends Phaser.Scene {
       const texture = this.texture(frame);
       const rigid = this.layerOf(frame, "frame");
       const drawn = rigid ?? frame;
-      if (im.texture.key !== texture || animatedBase(im.frame.name) !== drawn)
-        im.setTexture(texture, drawn);
-      if (im.frame.customPivot) im.setOriginFromFrame();
-      else im.setOrigin(0.5, 1);
+      // The pose pass owns the human texture and its origin between simulation updates.
+      if (!doll) {
+        if (im.texture.key !== texture || animatedBase(im.frame.name) !== drawn)
+          im.setTexture(texture, drawn);
+        if (im.frame.customPivot) im.setOriginFromFrame();
+        else im.setOrigin(0.5, 1);
+      }
       if(id==="player" || this.crafts.has(id))this.craftOf(id).placeCrew(im);
       const fire = frame === "fire" || this.fireFrames.has(frame);
       if (this.fireFrames.has(frame)) this.lightFire(id, im, frame, tx, ty);
@@ -6971,7 +7261,7 @@ export class WorldScene extends Phaser.Scene {
         this.tweens.killTweensOf(im);
         if (shade) this.tweens.killTweensOf(shade);
         if (arc) {
-          this.launch(im, arc, tx, ty, pending?.after);
+          this.launch(im, arc, tx, ty, pending?.after, pending?.down, pending?.slow);
           if (shade)
             this.tweens.add({
               targets: shade,
@@ -7032,13 +7322,15 @@ export class WorldScene extends Phaser.Scene {
       ? new Set([...["exit", "bed", "chest", "work"].map((k) => `${p.space}-${k}`), ...room.furniture.map((f) => `${p.space}-room-${f.propId}`)])
       : undefined;
     const cycleSeen = new Set<string>(), carSeen = new Set<string>();
+    const carLight = lightingPreset(this.shadowPhase);
+    const carShadowOpacity = this.options.shadows === false ? 0 : carLight.opacity * this.sunStrength();
     for (const o of obs.objects) {
       if (o.carriedBy || o.id === flying) continue;
       if (o.car && o.motor) {
         carSeen.add(o.id);
         if (o.id !== e.state.player.drivingVehicle || !this.cars.has(o.id)) {
           const cx = o.pos.x * 16 + 8, cy = o.pos.y * 16 + 8;
-          this.cars.pose(o.id, { frame: o.sprite, x: cx, y: cy - this.lift(cx, cy), tint: this.tint, dents: o.car.dents }, (im) => this.makeSelectable(im, o.id));
+          this.cars.pose(o.id, { frame: o.sprite, x: cx, y: cy - this.lift(cx, cy), tint: this.tint, dents: o.car.dents, cast: carLight.cast as [number, number], shadowOpacity: carShadowOpacity, snow: this.snowyCasts }, (im) => this.makeSelectable(im, o.id));
         }
         continue;
       }
@@ -7151,6 +7443,7 @@ export class WorldScene extends Phaser.Scene {
         this.entities.get(o.id)?.setScale(ITEM_SCALE);
         this.shadows.get(o.id)?.setScale(ITEM_SCALE);
       }
+      if (o.charred) this.entities.get(o.id)?.setTint(0x5c544e);
       if (o.projectile) {
         const im = this.entities.get(o.id);
         if (im) {
@@ -7569,11 +7862,13 @@ export class WorldScene extends Phaser.Scene {
       if ((q.kind === "lamp" || q.kind === "lantern") && (!o || o.broken)) (q.broken = true), (q.on = false);
       q.tipped = !!o?.tipped;
       q.lean = o?.lean;
+      if (q.kind === "tv") q.channel = o?.channel ?? 0;
       if (
         q.kind === "chest" || q.kind === "stock" || q.kind === "lamp" || q.kind === "lantern" ||
-        q.kind === "tapers" || q.kind === "brazier" || q.kind === "shrine" || q.kind === "radio" ||
+        q.kind === "tapers" || q.kind === "brazier" || q.kind === "shrine" || q.kind === "radio" || q.kind === "tv" || q.kind === "cooker" ||
         q.kind === "cat" || q.kind === "hearth" || q.kind === "firepit" || q.kind === "irori" ||
         q.kind === "stove" || q.kind === "range" || q.kind === "window" ||
+        q.kind === "table" || q.kind === "lowtable" || q.kind === "bed" ||
         (q.kind === "fixture" && !!q.item && (q.item.startsWith("quirk:") || q.item.startsWith("backroom:") || q.item.startsWith("overlook:")))
       )
         q.on = !q.broken && !!o?.open;
@@ -7644,6 +7939,38 @@ export class WorldScene extends Phaser.Scene {
       this.pillows.set(a.id, { x: v.image.x + at.x, y: v.image.y + at.y, upright: "upright" in at, depth: (ROOM_ORIGIN + row) * 16 + 9 - k * 0.1 });
       stamp += `sleep:${q?.id ?? "f"}:${k};`;
     }
+    v.pixel.extraLights = [];
+    v.pixel.extraFires = [];
+    const heldLight = carriedLightOf(e.state.player, e.state.objects, e.state.clock);
+    if (heldLight) {
+      const pim = this.entities.get("player");
+      const px = pim ? pim.x - v.image.x : (e.state.player.pos.x - ROOM_ORIGIN) * 16 + 8 + FLOOR_X;
+      const py = pim ? pim.y - v.image.y - 10 : (e.state.player.pos.y - ROOM_ORIGIN) * 16 + 6 + FLOOR_Y;
+      v.pixel.extraLights.push({
+        x: px,
+        y: py,
+        c: heldLight.kind === "torch" ? 0xff9a40 : 0xffbe68,
+        rad: heldLight.kind === "torch" ? 72 : 58,
+        k: heldLight.kind === "torch" ? 1.25 : 1.05,
+        phase: 17,
+      });
+    }
+    for (const o of e.state.objects) {
+      if (o.pos.space !== space || o.carriedBy || o.lit === undefined || o.lit <= e.state.clock) continue;
+      const ox = (o.pos.x - ROOM_ORIGIN) * 16 + 8 + FLOOR_X;
+      const oy = (o.pos.y - ROOM_ORIGIN) * 16 + 10 + FLOOR_Y;
+      v.pixel.extraFires.push({ x: ox - 3, y: oy, w: 6, h: 9, lit: true });
+      v.pixel.extraLights.push({ x: ox, y: oy - 3, c: 0xff963c, rad: 56, k: 1.15, phase: (o.pos.x * 13 + o.pos.y * 7) % 100 });
+    }
+    for (const f of e.state.fires ?? []) {
+      if (fireSpace(f) !== space || f.place) continue;
+      const fx = (f.x - ROOM_ORIGIN) * 16 + 8 + FLOOR_X;
+      const fy = (f.y - ROOM_ORIGIN) * 16 + 10 + FLOOR_Y;
+      const fw = f.object ? 12 : 10, fh = f.object ? 16 : 13;
+      v.pixel.extraFires.push({ x: fx - Math.floor(fw / 2), y: fy, w: fw, h: fh, lit: true });
+      v.pixel.extraLights.push({ x: fx, y: fy - 5, c: 0xff7e2e, rad: f.object ? 82 : 74, k: f.object ? 1.4 : 1.3, phase: (f.x * 19 + f.y * 11) % 100 });
+    }
+    v.pixel.smokeLevel = e.smokeIn(space);
     const hour = (this.runtime.displayClock() / 3600) % 24;
     room.params.hour = hour;
     const relit = v.litAt === -99 || stamp !== v.stamp;
@@ -7915,8 +8242,9 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private paintWash() {
-    const clock = this.options.lighting
-      ? lightingPreset(this.options.lighting).hour * 3600
+    const override = this.lightingOverride();
+    const clock = override
+      ? lightingPreset(override).hour * 3600
       : this.runtime.displayClock();
     const w = washAt(clock);
     // Orbit, the deep and the mist keep their own light, whatever the hour at the port.
@@ -7997,6 +8325,10 @@ export class WorldScene extends Phaser.Scene {
       ...[...this.fires.values()].map((f) => f.pool),
       ...[...this.streetLights.values()].map((l) => l.pool),
       ...this.lamps.flatMap((l) => l.pools ?? []),
+      ...(this.burning?.lightPools() ?? []),
+      ...(this.torchFlame?.lightPool() ? [this.torchFlame.lightPool()!] : []),
+      ...[...this.actorTorches.values()].flatMap((t) => (t.lightPool() ? [t.lightPool()!] : [])),
+      ...[...this.groundFlames.values()].flatMap((t) => (t.lightPool() ? [t.lightPool()!] : [])),
     ];
     for (const pool of pools) {
       if (!pool.visible || !pool.alpha) continue;
@@ -8028,7 +8360,10 @@ export class WorldScene extends Phaser.Scene {
     const year = this.runtime.engine.world.pack.year;
     const [evening, bed, early, late] =
       year < 1700 ? [0.45, 21, 0.45, 0.06] : year < 1860 ? [0.55, 22, 0.5, 0.08] : year < 1910 ? [0.7, 22.5, 0.45, 0.12] : [0.8, 23.5, 0.5, 0.15];
-    const share = h >= 17 && h < bed ? evening : h >= 4.5 && h < 8 ? early : late;
+    const marketLit =
+      (place.claim?.startsWith("market-complex-") || place.claim === "civic-bazaar") &&
+      ((h >= 17 && h < bed) || (h >= 4.5 && h < 8));
+    const share = marketLit ? 1 : h >= 17 && h < bed ? evening : h >= 4.5 && h < 8 ? early : late;
     if (random(this.runtime.engine.state.manifest.seed, "lamp", place.id) >= share) return;
     // A painter that draws its own lit rooms ships them as a frame beside the
     // building's; the rest are found in the art's glass.
@@ -8465,9 +8800,17 @@ export class WorldScene extends Phaser.Scene {
           f.art,
         );
       if (im.frame.name !== name) {
-        im.setFrame(name);
-        // Three clear rows under the hooves in every study frame.
-        im.setOrigin(0.5, (im.frame.height - 3) / im.frame.height);
+        if (im.texture.has(name)) {
+          im.setFrame(name);
+          // Three clear rows under the hooves in every study frame.
+          im.setOrigin(0.5, (im.frame.height - 3) / im.frame.height);
+        } else {
+          const nextTex = this.texture(name);
+          if (nextTex !== "__DEFAULT" && this.textures.exists(nextTex) && this.textures.get(nextTex).has(name)) {
+            im.setTexture(nextTex, name);
+            im.setOrigin(0.5, (im.frame.height - 3) / im.frame.height);
+          }
+        }
       }
       if (f.sunk && !pose.moving)
         im.setCrop(0, 0, im.frame.width, Math.round(im.frame.height * 0.6));
@@ -8670,11 +9013,7 @@ export class WorldScene extends Phaser.Scene {
     mark("terrain");
     if (!this.options.lab && this.ready && perf.ambientPeople && !this.runtime.timeTravelLocked && !this.runtime.workInProgress) {
       const clock = this.runtime.displayClock();
-      this.buildRoutines(clock);
-      // A full pass now and then lets people walk into and out of view; in
-      // between, the ones on screen are just repositioned. Someone whose routine
-      // was just built has no sprite until the next full pass, so redraw sooner.
-      if (clock - this.ambientDrawn > (this.routinesBuilt ? 20 : 90))
+      if (clock - this.ambientDrawn > 90)
         this.draw();
       else this.moveAmbient(clock);
     }
@@ -8703,15 +9042,16 @@ export class WorldScene extends Phaser.Scene {
         }
         fire.embers?.setVisible(alpha > 0);
       }
+    const lampOverride = this.lightingOverride();
     const lampClock = this.runtime.timeVisualClock ?? this.runtime.engine.state.clock;
     const lampHour = (((lampClock / 3600) % 24) + 24) % 24;
-    const lampDark = this.options.lighting ? lightAlpha[this.light.id] : washAt(lampClock).lamps;
+    const lampDark = lampOverride ? lightAlpha[this.light.id] : washAt(lampClock).lamps;
     if (perf.fires)
       for (const lamp of this.streetLights.values()) {
         const alpha = Math.max(lamp.lamp.power * (lamp.lamp.always ?? 0), lampDark
           ? lamp.lamp.power *
             lampDark *
-            (this.options.lighting ? 1 : lampOn(lamp.lamp.tech, lampHour, lamp.order))
+            (lampOverride ? 1 : lampOn(lamp.lamp.tech, lampHour, lamp.order))
           : 0);
         const { flicker } = lamp.lamp;
         const step = this.options.freeze
@@ -8750,7 +9090,8 @@ export class WorldScene extends Phaser.Scene {
           ? 0
           : Math.floor(time / animation.period + animation.phase) % 4;
         const name = `animation-${animation.kind}-${frame}`;
-        if (animation.image.frame.name !== name) animation.image.setFrame(name);
+        if (animation.image.texture.has(name) && animation.image.frame.name !== name)
+          animation.image.setFrame(name);
         if (animation.light) {
           if (animation.image.visible !== lampDark > 0) animation.image.setVisible(lampDark > 0);
           if (animation.image.alpha !== lampDark) animation.image.setAlpha(lampDark);
@@ -8841,11 +9182,14 @@ export class WorldScene extends Phaser.Scene {
     this.smallLife?.update(time);
     this.monkeys?.update(time);
     mark("small life");
-    const fires = this.runtime.engine.state.fires ?? [];
-    if (fires.length || this.burning)
+    const bearer = this.runtime.engine.state.player;
+    const outdoors = bearer.pos.space === "outside";
+    const outdoorFires = outdoors ? (this.runtime.engine.state.fires ?? []).filter((f) => fireSpace(f) === "outside") : [];
+    const windX = this.weather ? Math.cos(this.weather.wind.angle) * this.weather.wind.strength * 0.65 : 0.2;
+    if (outdoorFires.length || this.burning)
       (this.burning ??= new Burning(this)).update(
-        fires,
-        (f) => (f.place ? this.buildings.get(f.place) : this.plantImages.get(`${f.x},${f.y}`)?.at(-1)),
+        outdoorFires,
+        (f) => (f.place ? this.buildings.get(f.place) : f.object ? this.entities.get(f.object) : this.plantImages.get(`${f.x},${f.y}`)?.at(-1)),
         (f) => {
           const s = f.place ? this.runtime.engine.world.place(f.place)?.structure : undefined;
           if (!s) return undefined;
@@ -8858,18 +9202,22 @@ export class WorldScene extends Phaser.Scene {
         time,
         delta,
         lightAlpha[this.light.id],
+        windX,
       );
     this.structureDecay?.update();
-    const bearer = this.runtime.engine.state.player;
-    if (bearer.heldItem === "torch" || this.torchFlame)
+    const objects = this.runtime.engine.state.objects;
+    const clock = this.runtime.engine.state.clock;
+    const carried = bearer.pos.space === "outside" ? carriedLightOf(bearer, objects, clock) : undefined;
+    if (carried || this.torchFlame)
       (this.torchFlame ??= new TorchFlame(this)).update(
         this.entities.get("player"),
-        bearer.heldItem === "torch",
+        !!carried,
         bearer.direction,
         lightAlpha[this.light.id],
+        carried ? { kind: carried.kind, radius: carried.radius, tone: carried.tone } : undefined,
       );
     for (const a of this.runtime.engine.state.actors) {
-      const lit = a.heldItem === "torch" && !a.dead;
+      const lit = a.pos.space === "outside" && a.heldItem === "torch" && !a.dead;
       const flame = this.actorTorches.get(a.id);
       if (!lit && !flame) continue;
       const holder = this.entities.get(a.id);
@@ -8877,7 +9225,22 @@ export class WorldScene extends Phaser.Scene {
         .update(lit && holder?.visible ? holder : undefined, lit, a.direction, lightAlpha[this.light.id]);
       if (!lit) this.actorTorches.delete(a.id);
     }
+    const activeGround = new Set<string>();
+    for (const o of objects) {
+      if (o.pos.space !== "outside" || o.carriedBy || o.lit === undefined || o.lit <= clock) continue;
+      const im = this.entities.get(o.id);
+      if (!im || !im.visible) continue;
+      activeGround.add(o.id);
+      (this.groundFlames.get(o.id) ?? this.groundFlames.set(o.id, new TorchFlame(this, true)).get(o.id)!)
+        .update(im, true, 0, lightAlpha[this.light.id], { kind: "torch", ground: true, radius: 60 });
+    }
+    for (const [id, flame] of this.groundFlames)
+      if (!activeGround.has(id)) {
+        flame.destroy();
+        this.groundFlames.delete(id);
+      }
     this.drawTarget(time);
+    if (this.markedTap) this.scheduleWalkSearch();
     this.drawGuide(time);
     this.drawWants(time);
     this.drawTraders(time);
@@ -8888,8 +9251,18 @@ export class WorldScene extends Phaser.Scene {
     this.combat().consumeThrow(this.runtime.throwEffect);
     this.combat().consumeEvents(this.runtime.engine.signals);
     this.lightning?.consume(this.runtime.engine.signals, time);
-    if (this.injuryScene?.consume(this.runtime.engine.signals, time)) this.nextInput = Math.max(this.nextInput, time + INJURY_SCENE_MS + 300);
+    // An injury from a fall waits for the body to land, and plays where it lies.
+    const fell = this.runtime.engine.lastFall, air = fell && this.runtime.characterAction?.arc?.duration || 0;
+    if (this.injuryScene?.consume(this.runtime.engine.signals, time, air, fell?.landing === "sprawl" || fell?.landing === "supine" ? fell.landing : undefined, fell?.frail))
+      this.nextInput = Math.max(this.nextInput, time + air + INJURY_SCENE_MS + 300);
     this.cues.consume(this.runtime.engine.signals);
+    // What the person being talked to feels shows on their body in the street, once per change of mood.
+    const mood = this.runtime.engine.conversing ? this.runtime.conversingMood : undefined;
+    if (mood !== this.shownMood) {
+      this.shownMood = mood;
+      const kind = mood && MOOD_CUES[mood];
+      if (kind) this.cues.react(this.runtime.engine.conversing!, kind, this.runtime.engine.state.player.pos);
+    }
     this.cues.update();
     this.cues.angry(this.runtime.engine.state.actors);
     this.cues.sleeping(
@@ -9077,13 +9450,15 @@ export class WorldScene extends Phaser.Scene {
           // Reversing a run costs a planted foot before the first step back.
           this.lastRunDir = undefined;
           this.runSteps = 0;
-          this.nextInput = time + SKID_MS;
-          this.play(
-            { pose: "skid", ms: SKID_MS / 4, first: 0, last: 3 },
-            SKID_MS,
-          );
+          // The plant and the lean back face the old way; the swing round and the push off face the new.
+          const pivot = poseTiming("pivot") * 4;
+          this.nextInput = time + pivot;
+          this.play({ pose: "pivot", ms: pivot / 4, first: 0, last: 3 }, pivot);
+          this.time.delayedCall(pivot / 2, () => this.runtime.face(dx, dy));
           const im = this.entities.get("player");
           if (im) this.kickDust(im.x - dx * 5, im.y, 5, 0.9);
+        } else if ((dx || dy) && this.teeter(dx, dy, time)) {
+          // Stopped on the edge; pressing on goes over.
         } else if ((dx || dy) && this.turnInPlace(dx, dy, time)) {
           // Turned without stepping; a held key walks on the next poll.
         } else if (dx || dy) {
@@ -9173,6 +9548,7 @@ export class WorldScene extends Phaser.Scene {
               this.pushingAt = undefined;
               // A walked drop can land as badly as a jumped one.
               this.nextInput += this.afterHold();
+              this.strideUntil = this.nextInput + 150;
               const at = this.runtime.engine.state.player.pos;
               this.toolEffects?.brush(at, dx, dy, this.shiftHeld ? 0.8 : 0.45);
               const impact = this.runtime.engine.lastImpact;
@@ -9276,10 +9652,11 @@ export class WorldScene extends Phaser.Scene {
         const aim = phoneLayout() && this.aimStarted !== undefined ? this.aimTarget : undefined;
         const x = aim ? Phaser.Math.Clamp((p.x - aim.x) * 8, -88, 88) : 0;
         const y = aim ? Phaser.Math.Clamp((p.y - aim.y) * 8, -88, 88) : 0;
-        this.cameras.main.setFollowOffset(x, y - arcLift);
+        this.cameras.main.setFollowOffset(x, y - arcLift - ((im.getData("cueLift") as number) ?? 0));
       }
-      const human = this.humanActors.get(id);
-      if (human && this.characters && perf.characterPoses) {
+      const person = this.humanActors.get(id);
+      if (person && this.characters && perf.characterPoses) {
+        let human = person;
         // The live camera scrolls by fractions of a pixel; a figure on a
         // half pixel shimmers against the ground, which sits on whole ones.
         im.setPosition(Math.round(im.x), Math.round(im.y));
@@ -9290,7 +9667,9 @@ export class WorldScene extends Phaser.Scene {
           id === "player" &&
           this.pushingAt !== undefined &&
           time - this.pushingAt < PUSH_MS;
-        const moving = (!deck?.moving && (at ? at.moving : this.tweens.isTweening(im))) || pushing;
+        // A late frame between two steps of a held walk is not a stop: without this the stride halts and sets off again.
+        const striding = id === "player" && time < this.strideUntil && (this.direction().some(Boolean) || this.runtime.route.length > 0);
+        const moving = (!deck?.moving && (at ? at.moving : this.tweens.isTweening(im) || striding)) || pushing;
         const action =
           id === "player" ? this.runtime.characterAction : undefined;
         const elapsed = action ? performance.now() - action.at : Infinity;
@@ -9310,8 +9689,10 @@ export class WorldScene extends Phaser.Scene {
         const recovering = id === "player" && recoveryAge >= 0 && recoveryAge < 220 && !moving;
         // A plain landing gives way to walking; a stagger, a roll or a haul
         // up over an edge plays out.
-        const after = action?.after ?? "land";
+        const wet = action?.after === "splash";
+        const after = action?.after && action.after !== "splash" ? action.after : "land";
         const landed =
+          !wet &&
           sinceLanding >= 0 &&
           sinceLanding <
             poseTiming(after) * (moving && after === "land" ? 1 : 4);
@@ -9366,7 +9747,7 @@ export class WorldScene extends Phaser.Scene {
         this.romp(im, romp, moving);
         if (at && !at.moving && /^(Calling|Waiting) for /.test(at.label)) this.doorGreet(id, im, time);
         let pose: CharacterPose = moving ? "walk" : "idle";
-        if (active || winding) pose = action!.pose;
+        if (active || winding) pose = (arcMs !== undefined && action!.air) || action!.pose;
         else if (landed) pose = after;
         else if (recovering) pose = "recover";
         else if (moving)
@@ -9375,10 +9756,22 @@ export class WorldScene extends Phaser.Scene {
         else if (human.errand?.pose && human.pos.x === human.errand.to.x && human.pos.y === human.errand.to.y) pose = human.errand.pose;
         else if (pair) pose = pair.pose;
         else if (at) pose = work?.pose ?? this.ambientPose(id, at, time);
-        else if (use) pose = use.role === "bed" ? "idle" : this.indoorPose(use, human.activity, wetPos!.space);
+        else if (use) pose = use.role === "bed" ? "idle" : this.indoorPose(use, human.activity, wetPos!.space, id, time);
+        else if (wetPos && wetPos.space !== "outside" && /cooking|making (breakfast|lunch|supper|dinner)|fixing (breakfast|lunch|a snack)|checking the kitchen pot/i.test(human.activity)) pose = "work-stir";
+        else if (wetPos && wetPos.space !== "outside" && /pouring drinks|drawing fresh drinks|checking the bath water/i.test(human.activity)) pose = "work-pour";
+        else if (wetPos && wetPos.space !== "outside" && /serving drinks|clearing empty cups/i.test(human.activity)) pose = "give";
+        else if (wetPos && wetPos.space !== "outside" && /feeding|petting|playing with the (cat|dog)|tucking|watering|shrine|respects/i.test(human.activity)) pose = "stoop";
+        else if (wetPos && wetPos.space !== "outside" && /making the bed|showing .* craft|learning beside|polishing glasses|rinsing the cups|setting out fresh linens|wrapping parcels|stoking the bath/i.test(human.activity)) pose = "work-tend";
+        else if (wetPos && wetPos.space !== "outside" && /counting the household stores/i.test(human.activity)) pose = "sag";
+        else if (wetPos && wetPos.space !== "outside" && /playing with toys|building with blocks|listening to stories/i.test(human.activity)) pose = "sit";
+        else if (wetPos && wetPos.space !== "outside" && /playing together|playing a game|telling stories|listening to the music/i.test(human.activity)) pose = "sway";
+        else if (wetPos && wetPos.space !== "outside" && /sweeping|washing up|wiping down/i.test(human.activity)) pose = "work-scrub";
+        else if (wetPos && wetPos.space !== "outside" && /tidying|putting things|checking on|looking in|getting a drink|straightening the shelves|sorting the stock|checking the (stock|casks)/i.test(human.activity)) pose = "work-sort";
+        else if (wetPos && wetPos.space !== "outside" && /reading|homework|drawing|accounts|papers|computer|studying|browsing|examining|checking the ledger|minding the (bar|counter)/i.test(human.activity)) pose = "work-check";
+        else if (wetPos && wetPos.space !== "outside" && /playing the (piano|guitar|lute)/i.test(human.activity)) pose = "work-weave";
         else if (/rest|sleep/i.test(human.activity)) pose = "sit";
         else if (/gathering|working/i.test(human.activity)) pose = "work";
-        else if (/eating/i.test(human.activity)) pose = "give";
+        else if (/eating|having (breakfast|lunch|dinner)/i.test(human.activity)) pose = "give";
         // Breathing has no blink frame: the player stays plain idle for idle's blink.
         if (id === "player" && pose === "idle" && this.poseFrame(id, "idle", time) !== 3) pose = "breathe";
         if (moving && water > 0.025 && !active && !winding) pose = "wade";
@@ -9387,8 +9780,9 @@ export class WorldScene extends Phaser.Scene {
         if (pilotSeat?.rowing) pose = "sit";
         else if (craft && craft !== "swimming") pose = boatPosture(boatType);
         // Someone reacting stops what they were doing to do it.
-        const cued =
-          id !== "player" && !moving ? this.cues.poseFor(id) : undefined;
+        // The player's own feelings play out the same way, under anything they are doing.
+        const cue = id !== "player" || (!active && !landed && !stunt && this.cues.playsOnPlayer(id)) ? this.cues.poseFor(id) : undefined;
+        const cued = cue && (!moving || cue.lying) ? cue : undefined;
         if (cued) pose = cued.pose;
         const asleep = use?.role === "bed" && this.pillows.has(id);
         const free = !this.options.freeze && !swimming && !(craft && craft !== "swimming");
@@ -9396,14 +9790,18 @@ export class WorldScene extends Phaser.Scene {
           free && !asleep && !work && !use && !/work|gather|sleep/i.test(human.activity) && this.cameras.main.worldView.contains(im.x, im.y),
           this.emberGlow, time);
         const raining = this.weather?.condition === "rain" && (this.weather.rain ?? 0) >= 0.15 && wetPos?.space === "outside";
-        const cover = raining && free && !asleep && !work && !use && this.cameras.main.worldView.contains(im.x, im.y)
+        const cover = raining && free && !asleep
           ? this.coverOf(id, human.age ?? 30) : undefined;
         const headLoad = /@head$/.test(human.heldItem ?? "");
         const hands = !heldSprite && loadWeight === 0;
-        const over = cover?.cover && !headLoad && (cover.cover === "cloth" || hands) ? cover.cover : undefined;
-        (this.rainFx ??= new RainCovers(this)).update(id, over, cover?.tint ?? 0, im, this.headTop(im), human.direction, time);
-        const rainProp = over && over !== "cloth" ? `icon:${cover!.item}` : undefined;
-        const sick = (free ? this.showSymptoms(id, human.direction, im, moving, asleep, time) : undefined) ?? smoking;
+        const canopy = cover?.cover && cover.cover !== "cloth" && !headLoad && hands && !work && !use &&
+          this.cameras.main.worldView.contains(im.x, im.y) ? cover.cover : undefined;
+        if (cover?.cover === "cloth" && !headLoad && human.appearance) {
+          const appearance = raiseRainCloth(human.appearance);
+          if (appearance !== human.appearance) human = { ...human, appearance };
+        }
+        const rainProp = canopy ? `icon:${cover!.item}` : undefined;
+        const sick = (free ? this.showSymptoms(id, human.direction, im, moving, asleep, time) : undefined) ?? smoking ?? this.nursing(id, time);
         const sickPose = sick && !moving && !cued && !asleep && (pose === "idle" || pose === "breathe") ? sick : undefined;
         if (sickPose) pose = sickPose.pose;
         const npcGesture = id !== "player" && !moving && !cued && !asleep && pose === "idle" && !this.options.freeze
@@ -9516,7 +9914,9 @@ export class WorldScene extends Phaser.Scene {
                       stunt.first + Math.floor((this.time.now - stunt.from) / stunt.ms),
                     )
                 : active
-                  ? arcMs
+                  ? arcMs && action!.air
+                    ? Math.floor(elapsed / poseTiming(action!.air)) % 4
+                    : arcMs
                     ? // Crouch, launch, a long apex, then the reach for the ground.
                       [0.12, 0.4, 0.8].filter((t) => elapsed / arcMs >= t).length
                     : heldFrame(pose, elapsed)
@@ -9526,13 +9926,12 @@ export class WorldScene extends Phaser.Scene {
                       ? Math.min(3, Math.floor(recoveryAge / 55))
                     : work && pose === work.pose
                       ? work.index
+                    : cued ? cued.index
                     : pair && pose === pair.pose
                       ? pair.index
                     : this.options.freeze
                       ? 0
-                      : cued
-                        ? cued.index
-                        : sickPose
+                      : sickPose
                           ? Math.min(3, Math.floor(((time - sickPose.from) / (sickPose.until - sickPose.from)) * 4))
                         : npcGesture
                           ? npcGesture.index
@@ -9643,20 +10042,23 @@ export class WorldScene extends Phaser.Scene {
         const passBy = moving && id !== "player" && !craft ? this.glanceAt(id, im, turn.facing, time) : 0;
         const body = id === "player" && !!this.runtime.engine.state.player.dead && !swimming;
         const hurting = id === "player" ? this.injuryScene?.pose(time) : undefined;
+        // The injury scene plays the lying and the getting up itself.
+        if (hurting?.lying) this.stunt = undefined;
         if (body) this.diedAt ??= time;
         else if (id === "player") this.diedAt = undefined;
         // Their own facing, or wherever a cue or a glance has turned them.
         const figure = asleep
           ? { ...human, facing: 4, appearance: this.bareHeaded(human.appearance) }
           // Hurt, side on, so the stoop and the knee read.
-          : hurting
+          : hurting && !hurting.lying
             ? { ...human, facing: facingFromDirection(human.direction === 3 ? 3 : 1) }
             : turn.facing === (human.facing ?? facingFromDirection(human.direction))
               ? human
               : { ...human, facing: turn.facing };
         const worn = asleep || body ? undefined : id === "player" ? this.runtime.engine.hurtLook() : this.bodyOf(id).hurt;
+        const ill = asleep || body ? undefined : this.illLook(id);
         const texture = this.characters.frame(
-          worn ? { ...figure, hurt: worn } : figure,
+          worn || ill ? { ...figure, hurt: worn, ill } : figure,
           body ? "hurt" : (hurting?.pose ?? pose),
           // Eyes shut: the blink frame.
           asleep ? 3 : body ? 1 : (hurting?.frame ?? index),
@@ -9664,7 +10066,10 @@ export class WorldScene extends Phaser.Scene {
           turnMotion || passBy * 3,
           condition,
           asleep || body ? undefined : this.feeling(id, human),
+          pair?.im && !asleep && !body && !hurting ? Math.sign(pair.im.x - im.x) : undefined,
         );
+        // What is drawn, for playtests and browser specs to read.
+        im.setData("pose", `${body ? "hurt" : (hurting?.pose ?? pose)}:${asleep ? 3 : body ? 1 : (hurting?.frame ?? index)}`);
         // A hit-stop holds the figures too, not only what is tweened.
         im.setVisible(!!texture);
         if (asleep) this.shadows.get(id)?.setVisible(false);
@@ -9849,6 +10254,11 @@ export class WorldScene extends Phaser.Scene {
             im.setOrigin(0.5, 1);
           }
           if(id==="player" || this.crafts.has(id))this.craftOf(id).placeCrew(im);
+        }
+        if (canopy && prop === rainProp) {
+          const rider = this.mountedRiders.get(id);
+          const wearer = rider?.visible ? rider : im;
+          if (wearer.visible) dripFromCover(canopy, wearer, this.headTop(wearer), human.direction, time);
         }
         // Mounted hoofbeats, hoofprints, dust plumes & water spray!
         if (id === "player" && ridingMount && !ridingMount.cycle && mountSpecNow && moving && !arcLift) {
@@ -10105,22 +10515,19 @@ export class WorldScene extends Phaser.Scene {
       this,
       this.runtime.engine.world.topography ? -999 : -59999,
     );
-    const selected = this.selectedImage();
-    const trees = this.canopies.map((c) => c.image);
-    // The web reaches whatever roots nearby, not only other trees.
-    const plants = [...this.plantImages.values()]
-      .map((images) => images[0])
-      .filter((image) => image && !String(image.frame.name).includes("rock"));
+    const decor = /^decor-(-?\d+)-(-?\d+)$/.exec(this.preview?.id ?? this.runtime.selected ?? "");
+    const report = decor ? this.runtime.engine.underground(Number(decor[1]), Number(decor[2])) : undefined;
     this.mycelium.update(
       time,
       this.runtime.engine.state.manifest.seed,
-      selected &&
-        (trees.includes(selected) ||
-          natureTreeSprites.includes(selected.frame.name) ||
-          this.runtime.engine.world.pack.trees.includes(selected.frame.name))
-        ? selected
-        : undefined,
-      plants,
+      decor?.[0] ?? "",
+      report && this.selectedImage(),
+      report,
+      (x, y) => {
+        const image = this.plantImages.get(`${x},${y}`)?.[0];
+        return image ? { x: Math.round(image.x), y: Math.round(image.y) - 2 } : { x: x * 16 + 8, y: y * 16 + 14 };
+      },
+      (this.reducedMotion ??= matchMedia("(prefers-reduced-motion: reduce)")).matches,
     );
     this.syncRims();
     this.placeLodgedProjectiles();
@@ -10187,37 +10594,6 @@ export class WorldScene extends Phaser.Scene {
         }
       }
   }
-  /** Builds queued routines within a frame's budget. A build is a path search
-   * per station, and a city wants a couple of hundred of them, so they are
-   * spent a frame at a time from the nearest resident outward. This is
-   * presentation: the engine builds its own on a fixed per-tick budget, and the
-   * result is the same itinerary whoever asks first. */
-  private buildRoutines(clock: number) {
-    if (!this.pendingRoutines.length || !perf.routineBuilding) return;
-    const w = this.runtime.engine.world,
-      p = this.runtime.engine.state.player.pos,
-      range =
-        Math.max(this.scale.width, this.scale.height) / this.runtime.zoom / 32 +
-        AMBIENT_MARGIN,
-      start = performance.now();
-    do {
-      const id = this.pendingRoutines.shift();
-      if (id === undefined) return;
-      // Already built by the engine: drop it and let the next frame continue.
-      if (!w.routinePending?.(id)) continue;
-      const routine = w.itinerary?.(id);
-      if (!routine) continue;
-      // Only a build that actually puts someone on screen needs the early full
-      // pass; most resolve to resting indoors or out of range.
-      const at = itineraryAt(routine, clock);
-      if (
-        (at.activity !== "rest" || at.moving) &&
-        Math.abs(at.x - p.x) <= range &&
-        Math.abs(at.y - p.y) <= range
-      )
-        this.routinesBuilt = true;
-    } while (performance.now() - start < ROUTINE_BUILD_BUDGET_MS);
-  }
   /** Moves the people already on screen along their routines. The full pass is
    * driven by player commands, which is far too rare a beat for a village that
    * keeps going while the player stands still. */
@@ -10235,7 +10611,7 @@ export class WorldScene extends Phaser.Scene {
         if (at) this.ambient.set(id, at);
         continue;
       }
-      const routine = this.runtime.engine.world.itinerary?.(id);
+      const routine = this.runtime.engine.world.itinerary?.(id, 0);
       if (!routine) continue;
       const at = itineraryAt(routine, clock);
       this.ambient.set(id, at);
@@ -10521,6 +10897,14 @@ export class WorldScene extends Phaser.Scene {
    * turns, and at a market one sells to the other. */
   /** The face someone wears for the moment: what they just said, how they
    * take the player standing near, or being ill. */
+  /** How an illness shows on the sprite: the pox marks, a fever's flush, or pallor. */
+  private illLook(id: string): CharacterAppearance["ill"] {
+    const s = this.runtime.engine.state;
+    if (!s.ailments?.some((a) => a.who === id)) return undefined;
+    if (s.ailments.some((a) => a.who === id && (a.id === "smallpox" || a.id === "measles"))) return "pox";
+    if ((this.symptoms.get(id)?.s.fever ?? 0) >= 0.4) return "fever";
+    return ailing(s, id, s.clock) > 0.3 ? "pale" : undefined;
+  }
   private feeling(id: string, human: Pick<Actor, "trust" | "pos">): RestingExpression | undefined {
     const engine = this.runtime.engine, s = engine.state;
     const said = id === engine.conversing ? this.runtime.conversingMood : undefined;
@@ -10541,7 +10925,11 @@ export class WorldScene extends Phaser.Scene {
     if (at && !at.moving && at.activity === "skate" && id !== "player") return this.skating(id, at, me, time);
     let other: string | undefined, kind: "chat" | "sale" = "chat", sells = false;
     if (talking && (id === talking || id === "player")) other = id === "player" ? talking : "player";
-    else if (at && !at.moving && (at.activity === "visit" || at.activity === "play" || keeps(at)) && id !== "player") {
+        else if (id !== "player" && this.humanActors.get(id)?.errand?.why === "chat") {
+      other = this.humanActors.get(id)!.errand!.chase;
+      const there = other && this.entities.get(other);
+      if (!there || Math.hypot(there.x - me.x, there.y - me.y) > 40) return undefined;
+    } else if (at && !at.moving && (at.activity === "visit" || at.activity === "play" || keeps(at)) && id !== "player") {
       other = this.partnerOf(id, at, time);
       const there = other && this.ambient.get(other);
       if (!there) return undefined;
@@ -10581,8 +10969,10 @@ export class WorldScene extends Phaser.Scene {
           const kin = this.fondOf(id, other!);
           const mark = quarrel ? (roll < 0.45 ? "grumble" : undefined)
             : kin && roll < 0.3 ? "fond"
-            : roll < 0.3 ? "chatter" : roll < 0.38 ? "wonder" : undefined;
+            : roll < 0.3 ? "chatter" : roll < 0.38 ? "wonder" : roll < 0.43 ? "laugh" : undefined;
           if (mark) this.cues.react(id, mark);
+          // A joke lands on both of them.
+          if (mark === "laugh") this.cues.react(other!, "laugh");
         }
       }
       if (speaking) return loop(quarrel ? (turn % 2 ? "point" : "gesture") : turn % 3 === 2 ? "gesture" : "talk");
@@ -10591,14 +10981,14 @@ export class WorldScene extends Phaser.Scene {
     // A sale: the buyer points at what they want, the two argue the price,
     // the coin goes over and the goods come back.
     const step = turn % 8;
-    if (sells && (step === 4 || step === 5) && into < 40 && this.saleBeat.get(id) !== turn) {
+    if (sells && (step === 4 || step === 5) && into < beat * 0.82 && this.saleBeat.get(id) !== turn) {
       this.saleBeat.set(id, turn);
-      if (step === 4) this.cues.pass(im.x, im.y, me, "coin");
-      else this.cues.pass(me.x, me.y, im, "goods");
+      if (step === 4) this.cues.pass(other!, id, "coin", beat, into);
+      else this.cues.pass(id, other!, "goods", beat, into);
     }
     if (sells)
       return [loop("gesture"), loop("talk"), loop("gesture"), loop("talk"), once("receive"), once("give"), once("nod"), loop("listen")][step];
-    return [once("point"), loop("listen"), loop("shake-head"), loop("fold-arms"), loop("pay"), once("receive"), loop("talk"), once("nod")][step];
+    return [once("point"), loop("listen"), loop("shake-head"), loop("fold-arms"), once("pay"), once("receive"), loop("talk"), once("nod")][step];
   }
   /** The nearest other person stopped at an errand beside this one. A
    * stall keeper only looks for customers. */
@@ -10772,14 +11162,17 @@ export class WorldScene extends Phaser.Scene {
     else this.apart.delete(im);
   }
   private apart = new WeakMap<Phaser.GameObjects.Image, { x: number; y: number }>();
-  private bodies = new Map<string, { day: number; look: ReturnType<typeof residentLook> }>();
-  /** A resident's peg leg, crutch or sling, looked up once a game day. */
+  private shownMood?: string;
+  private bodies = new Map<string, { day: number; look: ReturnType<typeof residentLook>; fresh: boolean; grieving: boolean }>();
+  /** A resident's peg leg, crutch or sling, looked up once a game hour. */
   private bodyOf(id: string) {
-    const { state, world } = this.runtime.engine, day = Math.floor(state.clock / 86400);
+    const { state, world } = this.runtime.engine, day = Math.floor(state.clock / 3600);
     let b = this.bodies.get(id);
     if (!b || b.day !== day) {
       const actor = state.actors.find((a) => a.id === id);
-      b = { day, look: actor?.kind === "human" ? residentLook(state.manifest.seed, actor, world.pack.setting, state.clock) : { lame: 0 } };
+      b = { day, look: actor?.kind === "human" ? residentLook(state.manifest.seed, actor, world.pack.setting, state.clock) : { lame: 0 },
+        fresh: (actor?.injury?.until ?? 0) > state.clock,
+        grieving: !!state.households?.some((h) => (h.mourning?.until ?? 0) > state.clock && h.members.includes(id)) };
       this.bodies.set(id, b);
     }
     return b.look;
@@ -10829,6 +11222,18 @@ export class WorldScene extends Phaser.Scene {
     if (held && time >= held.until) this.sickPose.delete(id);
     return held && time >= held.from && time < held.until ? held : undefined;
   }
+  /** Someone with a fresh injury puts a hand to it now and then while standing. */
+  private nursing(id: string, time: number) {
+    const b = id === "player" ? undefined : (this.bodyOf(id), this.bodies.get(id));
+    const hurt = id === "player" ? !!this.runtime.engine.injuryNow() : !!b?.fresh;
+    if (!hurt && !b?.grieving) return undefined;
+    const offset = this.poseOffset(id), cycle = 9000 + (offset % 6000);
+    const from = time - ((time + offset) % cycle);
+    // A household in mourning: its people sink, and now and then weep, where they stand.
+    const pose: CharacterPose = hurt ? "nurse" : Math.floor((time + offset) / cycle) % 3 === 0 ? "cry" : "sag";
+    const ms = poseTiming(pose) * (pose === "cry" ? 8 : 4);
+    return time - from < ms ? { pose, from, until: from + ms } : undefined;
+  }
   private idleGesture(id: string, time: number, held: boolean, hat: boolean, load: number, temperament?: () => Stats) {
     if (load >= 2) return undefined;
     const offset = this.poseOffset(id), cycle = 16000 + offset % 14000;
@@ -10839,6 +11244,8 @@ export class WorldScene extends Phaser.Scene {
     const stats = temperament?.();
     if (held && !load) habits.push("inspect-held");
     if (hat && !held) habits.push("adjust-hat");
+    const apron = this.humanActors.get(id)?.appearance?.wearing.apron;
+    if (!held && apron && apron !== "none") habits.push("straighten");
     if (stats) {
       if (stats.neuroticism > 60 && !held) habits.push("touch-face", "touch-face");
       if (stats.conscientiousness > 60) habits.push("straighten", "straighten");
@@ -10859,22 +11266,47 @@ export class WorldScene extends Phaser.Scene {
   private crownOf(key: string) {
     let top = this.crowns.get(key);
     if (top === undefined) {
-      const src = this.textures.get(key).getSourceImage() as HTMLCanvasElement;
-      const data = src.getContext?.("2d")?.getImageData(0, 0, src.width, src.height).data;
+      const texture = this.textures.get(key);
+      const src = texture.getSourceImage() as HTMLCanvasElement | Uint8Array;
+      const width = texture.source[0].width;
+      const data = src instanceof Uint8Array ? src : src.getContext?.("2d")?.getImageData(0, 0, src.width, src.height).data;
       top = 0;
-      if (data) for (let i = 3; i < data.length; i += 4) if (data[i]) { top = Math.floor((i >> 2) / src.width); break; }
+      if (data) for (let i = 3; i < data.length; i += 4) if (data[i]) { top = Math.floor((i >> 2) / width); break; }
       this.crowns.set(key, top);
       if (this.crowns.size > 512) this.crowns.delete(this.crowns.keys().next().value!);
     }
     return top;
   }
   /** What someone is doing at the piece of their room they are at. */
-  private indoorPose(use: NonNullable<ReturnType<Runtime["engine"]["indoorUse"]>>, activity: string, space: string): CharacterPose {
-    const meal = /eat|meal|supper|breakfast|dinner/i.test(activity);
-    if (use.role === "seat") return use.on === "seat" ? "sit-seat" : use.on === "floor" ? "sit" : meal ? "give" : "idle";
+  private indoorPose(use: NonNullable<ReturnType<Runtime["engine"]["indoorUse"]>>, activity: string, space: string, id = "", time = 0): CharacterPose {
+    const meal = /eat|meal|supper|breakfast|dinner|snack/i.test(activity);
+    const story = /telling stories|listening to stories|swapping stories|chatting in the steam/i.test(activity);
+    const toast = /toasting at the table/i.test(activity);
+    const tableGame = /playing (dice|cards) at the table/i.test(activity);
+    const music = /listening to the music/i.test(activity);
+    if (use.role === "seat") {
+      if (use.on === "seat" || use.on === "floor") {
+        // Periodic subtle animated beats while sharing meals, stories, toasts, or tavern games.
+        const beat = (Math.floor(time / 4200) + this.poseOffset(id)) % 7;
+        if (music) return "sway";
+        if (toast) return beat === 0 ? "cheer" : beat === 3 ? "give" : use.on === "seat" ? "sit-seat" : "sit";
+        if (tableGame) return beat === 0 ? "cheer" : beat === 2 ? "laugh" : beat === 5 ? "rage" : use.on === "seat" ? "sit-seat" : "sit";
+        if (story && /telling/i.test(activity)) return beat === 0 ? "laugh" : "sway";
+        if ((meal || story) && beat === 0) return "laugh";
+        return use.on === "seat" ? "sit-seat" : "sit";
+      }
+      return meal ? "give" : "idle";
+    }
     if (use.role === "fire")
-      return use.cooking || /cook|brew/i.test(activity) || meal ? "work-stir"
+      return use.cooking || /cook|brew|making|fixing/i.test(activity) || meal ? "work-stir"
         : this.runtime.engine.interiorOf(space)?.params.seating === "floor" ? "sit" : "idle";
+    if (use.kind === "bar" || use.kind === "shopcounter") {
+      if (/wiping down/i.test(activity)) return "work-scrub";
+      if (/pouring drinks/i.test(activity)) return "work-pour";
+      if (/polishing|rinsing|wrapping/i.test(activity)) return "work-tend";
+      if (/sorting/i.test(activity)) return "work-sort";
+      if (/ledger|minding/i.test(activity)) return "work-check";
+    }
     return INDOOR_WORK[use.kind] ?? "work-sort";
   }
   /** Idle draws only two things: eyes open, and the blink on frame three. Both

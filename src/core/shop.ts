@@ -39,18 +39,24 @@ export type Shop = { day: number; stock: Inventory; purse: number; opening?: Inv
 
 /** Who keeps goods to sell: a craftsperson or shopkeeper at their work, or a
  * travelling merchant on the road. */
+function roleMatchesKit(kit: ReturnType<typeof livelihoodOf>, actorRole: string) {
+  if (!kit) return false;
+  const role = actorRole.toLowerCase();
+  const words = (s: string) => s.split(/[^a-z]+/).filter((w) => w.length > 3);
+  const labels = [kit.label, ...(kit.labels?.map((l) => l.label) ?? [])].map((s) => s.toLowerCase());
+  return labels.some((label) => label === role || label.includes(role) || role.includes(label) || words(label).some((w) => words(role).includes(w)));
+}
+
 /** Whether this person's trade is one that sells, wherever they are now. */
 export function sellsTrade(pack: Pack, actor: Actor) {
   if (actor.kind !== "human" || actor.dead || (actor.age ?? 30) < 14) return false;
   if (actor.stockroom) return true;
   if (isWayfarer(actor.id)) return isStallholder(actor.id) || TRADER.test(actor.role);
+  if (actor.staff) return false;
   const kit = livelihoodOf(pack, actor);
   // Farmers and herders sell at market, not from the field; a porter dressed as a tailor is still a porter.
   if (!goodsOf(kit, pack.setting?.economyRevision).some((g) => g !== "grain" && (g !== "meat" || kit!.id === "butcher"))) return false;
-  const label = (actor.origin?.roleLabel ?? kit!.label).toLowerCase(), role = actor.role.toLowerCase();
-  // "Potter" and "village potter" are one trade; "porter" and "potter" are not.
-  const words = (s: string) => s.split(/[^a-z]+/).filter((w) => w.length > 3);
-  return label === role || label.includes(role) || role.includes(label) || words(label).some((w) => words(role).includes(w));
+  return roleMatchesKit(kit, actor.role);
 }
 export function keepsShop(pack: Pack, actor: Actor) {
   if (!sellsTrade(pack, actor)) return false;
@@ -73,7 +79,9 @@ export function stockFor(
   counter: string[] = [],
 ): Shop {
   const roll = (...k: (string | number)[]) => random(seed, "shop", actor.id, day, ...k);
-  const goods = [...new Set([...counter, ...goodsOf(livelihoodOf(pack, actor), pack.setting?.economyRevision)])];
+  const kit = actor.staff ? undefined : livelihoodOf(pack, actor);
+  const tradeGoods = kit && roleMatchesKit(kit, actor.role) ? goodsOf(kit, pack.setting?.economyRevision) : [];
+  const goods = [...new Set([...counter, ...tradeGoods])];
   const ids = new Set<ItemId>(goods.flatMap((g) => SHELF[g] ?? []));
   const setting = pack.setting;
   // An alehouse kept tobacco and pipes for its drinkers.

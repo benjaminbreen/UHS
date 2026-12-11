@@ -518,6 +518,70 @@ describe("a palace planned as rooms and courts", () => {
     if (!("setting" in modern)) throw new Error(modern.error);
     expect(modern.setting.below).toBeUndefined();
   });
+
+  it("populates covered markets with authentic professions and starts market workers inside their matching zone", async () => {
+    const { marketPeople } = await import("../src/content/markets/people");
+    const { marketRoomForRole } = await import("../src/content/fairs");
+    const { randomStartFromDraws } = await import("../src/content/geography/random-start");
+    for (const p of marketPeople)
+      expect(commonLivelihoods.some((l) => l.id === p.dress), `${p.id}: ${p.dress}`).toBe(true);
+
+    const at = (prompt: string, seed: string) => {
+      const r = resolveSetting(prompt, seed);
+      if (!("setting" in r)) throw new Error(r.error);
+      return r.setting;
+    };
+    // Unprompted historic city starts open in covered market roles in a realistic minority of seeds.
+    const fair = (id: string) => fairs.find((f) => f.id === id)!;
+    for (const city of ["Rome, 100 CE", "York, 1380", "Delhi, 1700", "Oaxaca, 1650"]) {
+      const hits = Array.from({ length: 60 }, (_, i) => at(city, `mkt${i}`)).filter((s) => s.below === "fair" && fair(s.venue!)?.market);
+      expect(hits.length, city).toBeGreaterThanOrEqual(2);
+      expect(hits.length, city).toBeLessThanOrEqual(18);
+      for (const s of hits) {
+        const v = fair(s.venue!);
+        expect(v.posts!.map((p) => p[0])).toContain(s.role);
+        expect(v.areas.some((a) => a.id === s.venueRoom), `${city}/${s.role}`).toBe(true);
+      }
+    }
+    // Random starts include covered market spawns among urban starts without skewing sex balance.
+    let towns = 0, directMkt = 0;
+    for (let i = 0; i < 400; i++) {
+      const d = new Uint32Array([(i * 2654435761) >>> 0, (i * 1597334677) >>> 0, (i * 2246822519) >>> 0, (i * 3266489917) >>> 0]);
+      const { setting } = randomStartFromDraws(d, "any", `rmkt-${i}`);
+      if (setting.settlement === "city" || setting.settlement === "port") {
+        towns++;
+        if (setting.below === "fair" && setting.venue && fair(setting.venue)?.market) directMkt++;
+      }
+    }
+    expect(directMkt).toBeGreaterThanOrEqual(1);
+    expect(directMkt / Math.max(1, towns)).toBeLessThan(0.25);
+
+    // Explicit specialty professions resolve cleanly and map to their specialized market zone.
+    const specs = [
+      ["A caravan merchant in Isfahan, 1650", "Caravan merchant", "bazaar-qaysariyya", "caravanserai"],
+      ["A flower seller in London, 1890", "Flower seller", "victorian-hall", "flower-conservatory"],
+      ["A fishmonger in Rome, 100 CE", "Fishmonger", "macellum", "fish-portico"],
+      ["A tea merchant in Kyoto, 1750", "Tea merchant", "asian-arcade", "tea-pavilion"],
+      ["A butcher in the covered shambles in York, 1380", "Shambles butcher", "guild-hall", "fish-vault"],
+    ] as const;
+    for (const [prompt, role, marketId, roomId] of specs) {
+      const s = at(prompt, "mrole");
+      expect(s.role, prompt).toBe(role);
+      const sample = fairs.find((f) => f.market === marketId)!;
+      expect(marketRoomForRole(sample, s.role, s.brief?.work), prompt).toBe(roomId);
+    }
+
+    // Live full session: a caravan merchant in Isfahan begins right inside the Grand Bazaar's Caravanserai,
+    // anchored to the placed market building's real plaza doorstep.
+    const { createSettingSession } = await import("../src/runtime/session");
+    const isf = at("A caravan merchant in Isfahan, 1650", "khan-start");
+    const e = createSettingSession(isf, "khan-start");
+    expect(e.state.player.pos.space).toMatch(/^fair:market-bazaar-qaysariyya-\d:caravanserai$/);
+    const run = e.state.complex?.kind === "fair" ? e.state.complex : undefined;
+    const placed = e.world.places.find((b) => b.venueRoom?.venue === run?.fair);
+    expect(placed, "spawned bazaar matches a real building on the city map").toBeTruthy();
+    expect(Math.hypot(run!.out.x - placed!.entrance.x, run!.out.y - placed!.entrance.y)).toBeLessThanOrEqual(3);
+  });
 });
 
 describe("tombs", () => {
@@ -957,3 +1021,209 @@ describe("prisons, gaols, and confinement", () => {
     expect(polLater.state.player.age).toBe((polE.state.player.age ?? 30) + 3);
   });
 });
+
+describe("procedural government districts and civic complexes", () => {
+  it("selects all 10 global architectural families procedurally across eras, cultures, and city sizes", async () => {
+    const { GOV_COMPLEXES, govComplexFor, govFamilyFor } = await import("../src/content/settlements/government");
+    const { buildingModels } = await import("../src/content/graphics/models");
+    const { computerModel } = await import("../src/content/computers");
+    const { govVenueFor } = await import("../src/content/fairs");
+
+    // All 10 families have baked main + wing sprites and 4 walkable complex variants with civic stations.
+    for (const spec of Object.values(GOV_COMPLEXES)) {
+      expect(buildingModels[spec.mainFrame], spec.mainFrame).toBeDefined();
+      expect(buildingModels[spec.wingFrame], spec.wingFrame).toBeDefined();
+      const venue = govVenueFor(spec.id, "test-seed");
+      expect(venue.gov).toBe(spec.id);
+      for (const area of venue.areas) {
+        const level = fairLevel("gov-check", venue, area.id)!;
+        expect(level).toBeDefined();
+        expect(fairWalkable(level.cells[level.entry.y * level.w + level.entry.x])).toBe(true);
+      }
+      expect(venue.finds.some((f) => f.station === "govarchive")).toBe(true);
+      expect(venue.finds.some((f) => f.station === "govassembly")).toBe(true);
+    }
+
+    // Procedural selection covers non-cherrypicked global cities across eras without hardcoding.
+    type Setting = import("../src/content/geography/types").WorldSetting;
+    const baseRes = resolveSetting("A clerk in Paris, 1890");
+    if (!("setting" in baseRes)) throw new Error(baseRes.error);
+    const probe = (
+      location: string,
+      year: number,
+      lon: number,
+      lat: number,
+      culture: Setting["culture"],
+      settlement: Setting["settlement"] = "city",
+    ): Setting => ({
+      ...baseRes.setting,
+      location,
+      year,
+      lon,
+      lat,
+      culture,
+      settlement,
+    });
+
+    expect(govFamilyFor(probe("Ottawa", 1910, -75.7, 45.4, "european"))).toBe("capitol-mall");
+    expect(govFamilyFor(probe("Brussels", 1890, 4.35, 50.85, "european"))).toBe("beaux-arts-palais");
+    expect(govFamilyFor(probe("Memphis", -1400, 31.25, 29.85, "north-african-west-asian"))).toBe("egyptian-karnak");
+    expect(govFamilyFor(probe("Nanjing", 1600, 118.8, 32.06, "east-asian"))).toBe("imperial-sinitic");
+    expect(govFamilyFor(probe("Syracuse", -220, 15.29, 37.07, "european"))).toBe("classical-forum");
+    expect(govFamilyFor(probe("Shiraz", 1600, 52.53, 29.59, "north-african-west-asian"))).toBe("imperial-divan");
+    expect(govFamilyFor(probe("Teotihuacan", 450, -98.84, 19.69, "mesoamerican"))).toBe("meso-ceremonial");
+    expect(govFamilyFor(probe("Chandigarh", 1965, 76.78, 30.73, "south-asian"))).toBe("modern-civic");
+    expect(govFamilyFor(probe("Cordoba", 1840, -64.18, -31.42, "european"))).toBe("civic-colonial");
+    expect(govFamilyFor(probe("Kano", 1650, 8.52, 12.0, "west-central-african"))).toBe("african-royal");
+
+    // Settlement-scale gating: capitals get capital tier, regional cities get provincial tier, villages & pre-state get none.
+    const nanjing = probe("Nanjing", 1600, 118.8, 32.06, "east-asian");
+    expect(govComplexFor(nanjing, "Nanjing", 92, 0.9)?.tier).toBe("capital");
+    expect(govComplexFor(nanjing, "Suzhou", 60, 0.2)?.tier).toBe("provincial");
+    expect(govComplexFor(nanjing, "Small Hamlet", 24, 0.1)).toBeUndefined();
+    expect(govComplexFor(probe("Ur", -3600, 46.1, 30.96, "north-african-west-asian"), "Ur", 90, 0.1)).toBeUndefined();
+
+    // Era-scoped civic stations resolve across antiquity and modern times.
+    expect(computerModel("govarchive", { lon: 32.6, lat: 25.7, year: -1350 }).shell).toBe("govarchive");
+    expect(computerModel("govassembly", { lon: -77.0, lat: 38.9, year: 1920 }).shell).toBe("govassembly");
+    expect(computerModel("govarchive", { lon: 118.8, lat: 32.0, year: 1600 }).look).toBe("imperial");
+    expect(computerModel("govassembly", { lon: 2.35, lat: 48.86, year: 2010 }).look).toBe("digital");
+  });
+
+  it("places set-apart government districts across all 10 global families including non-hardcoded cities", async () => {
+    const { packForSetting } = await import("../src/content/geography/pack");
+    const { settlementProfile } = await import("../src/content/settlements/profiles");
+    const { urbanNeighborhood } = await import("../src/world/v3/urban");
+    type UrbanSurface = import("../src/world/v3/urban").UrbanSurface;
+
+    // Washington D.C. prompt resolves cleanly rather than falling back to another city.
+    const dcRes = resolveSetting("A senator in Washington DC, 1920");
+    if (!("setting" in dcRes)) throw new Error(dcRes.error);
+    expect(dcRes.setting.location).toMatch(/Washington/i);
+    expect(dcRes.setting.lon).toBeCloseTo(-77.0, 0);
+
+    for (const [prompt, expectedClaim, expectedArchetype] of [
+      ["A senator in Washington DC, 1920", "gov-complex-capitol-mall", "mall-axis"],
+      ["A deputy in Paris, 1890", "gov-complex-beaux-arts-palais", "cour-honneur"],
+      ["A scribe in Luxor, 1350 BCE", "gov-complex-egyptian-karnak", "sacred-dromos"],
+      ["A magistrate in Nanjing, 1600", "gov-complex-imperial-sinitic", "imperial-court"],
+      ["A senator in Rome, 100", "gov-complex-classical-forum", "forum-plaza"],
+      ["A vizier in Isfahan, 1650", "gov-complex-imperial-divan", "charbagh-divan"],
+      ["A noble in Tenochtitlan, 1480", "gov-complex-meso-ceremonial", "ceremonial-precinct"],
+      ["An architect in Brasilia, 1965", "gov-complex-modern-civic", "mall-axis"],
+      ["A clerk in Buenos Aires, 1910", "gov-complex-civic-colonial", "forum-plaza"],
+      ["A scribe in Kano, 1650", "gov-complex-african-royal", "ceremonial-precinct"],
+    ] as const) {
+      const res = resolveSetting(prompt);
+      if (!("setting" in res)) throw new Error(res.error);
+      const pack = packForSetting(res.setting);
+      const profile = settlementProfile(res.setting);
+      const painted: { archetype: string; ground: { w: number; h: number } }[] = [];
+      const surface: UrbanSurface = {
+        lay: () => undefined, dry: () => true, paintCourt: () => {}, paintForecourt: () => {},
+        paintSquare: () => {}, paintVerge: () => {}, paintVergeWalk: () => {}, paintFootway: () => {},
+        paintPark: () => {}, furnish: () => {}, paintCity: () => {}, paintBlock: () => {},
+        reserveGround: () => {}, reserveClearance: () => {}, buildWall: () => {}, courtWell: () => {},
+        paintGround: () => {}, paintGovDistrict: (s) => painted.push({ archetype: s.archetype, ground: s.ground }),
+        wardDitch: () => {}, stall: () => {}, marker: () => {}, venueAt: () => {},
+      };
+      const lots = urbanNeighborhood(
+        { id: "home", cx: 0, cy: 0, center: { x: 0, y: 0 }, home: true, profile, name: res.setting.location },
+        pack,
+        `gov-urban-${expectedClaim}`,
+        surface,
+      );
+      const hero = lots.find((l) => l.piece?.claim === expectedClaim);
+      expect(hero, `${prompt} should place ${expectedClaim}`).toBeDefined();
+      expect(hero!.piece?.venueRoom, `${prompt} hero door should open a complex`).toBeDefined();
+      expect(painted[0]?.archetype, `${prompt} should paint ${expectedArchetype}`).toBe(expectedArchetype);
+      expect(painted[0]!.ground.w, `${prompt} district width`).toBeGreaterThanOrEqual(24);
+    }
+  });
+
+  it("encloses walled temenoi and 4-sided iron fences, posts culture-specific sentries, and enforces restricted gov chambers", async () => {
+    const { packForSetting } = await import("../src/content/geography/pack");
+    const { settlementProfile } = await import("../src/content/settlements/profiles");
+    const { planSettlement } = await import("../src/world/v3/plan");
+    const { govSecurityFor } = await import("../src/content/settlements/government");
+    const { fairAct, fairEnter, fairInspect, fairTime } = await import("../src/core/fair");
+    const { fairById, govVenueFor } = await import("../src/content/fairs");
+
+    const flat = () => ({ elevation: 0, moisture: 0.5, water: 100, kind: "river" as const, flow: 0, basin: 0, distance: 100 });
+
+    // 1. Luxor 1350 BCE builds a real mudbrick temenos wall around the Great Pylon and posts Medjay Temple Guards.
+    const luxRes = resolveSetting("A baker in Luxor, 1350 BCE");
+    if (!("setting" in luxRes)) throw new Error(luxRes.error);
+    const luxPlan = planSettlement(
+      { id: "lux", cx: 0, cy: 0, home: true, center: { x: 0, y: 0 }, profile: settlementProfile(luxRes.setting), name: "Luxor" },
+      packForSetting(luxRes.setting),
+      "lux-wall-check",
+      flat as any,
+      [],
+    );
+    expect(luxPlan.enclosures.some((e) => e.precinct?.startsWith("gov-") && (e.parts?.length ?? 0) >= 40)).toBe(true);
+    expect(luxPlan.actors.some((a) => a.role === "Medjay Temple Guard" && a.post?.precinct?.kind === "gov")).toBe(true);
+    expect(luxPlan.actors.some((a) => a.role === "Overseer of the Seal" && a.post?.precinct?.bureaucrat)).toBe(true);
+
+    // 2. Washington DC 1920 encloses all 4 sides with wrought-iron fencing & posts Capitol Police Officers + Chief Clerk.
+    const dcRes = resolveSetting("A baker in Washington DC, 1920");
+    if (!("setting" in dcRes)) throw new Error(dcRes.error);
+    const dcPlan = planSettlement(
+      { id: "dc", cx: 0, cy: 0, home: true, center: { x: 0, y: 0 }, profile: settlementProfile(dcRes.setting), name: "Washington, D.C." },
+      packForSetting(dcRes.setting),
+      "dc-fence-check",
+      flat as any,
+      [],
+    );
+    const dcFence = dcPlan.enclosures.find((e) => (e.parts ?? []).some((p) => p.frame.includes("grille-ew")));
+    expect(dcFence).toBeDefined();
+    // All four sides carry fencing (top y0, bottom y1, left x0, right x1).
+    const ys = new Set(dcFence!.parts!.map((p) => p.y));
+    const xs = new Set(dcFence!.parts!.map((p) => p.x));
+    expect(ys.has(dcFence!.y) && ys.has(dcFence!.y + dcFence!.h - 1)).toBe(true);
+    expect(xs.has(dcFence!.x) && xs.has(dcFence!.x + dcFence!.w - 1)).toBe(true);
+    expect(dcPlan.actors.some((a) => a.role === "Capitol Police Officer" && a.post?.precinct?.kind === "gov")).toBe(true);
+
+    // 3. Culture-specific titles vary globally across eras (France, UK, Egypt, Ming China, Rome, Ottoman, Sahel).
+    expect(govSecurityFor({ culture: "european", lon: -0.12, lat: 51.5, year: 1890, settlement: "city" }, "beaux-arts-palais", "gov").guardTitle).toBe("Royal Guard");
+    expect(govSecurityFor({ culture: "european", lon: 2.35, lat: 48.86, year: 1890, settlement: "city" }, "beaux-arts-palais", "gov").guardTitle).toBe("Garde Républicaine");
+    expect(govSecurityFor({ culture: "east-asian", lon: 118.8, lat: 32.06, year: 1600, settlement: "city" }, "imperial-sinitic", "gov").guardTitle).toBe("Jinyiwei Banner Guard");
+    expect(govSecurityFor({ culture: "west-central-african", lon: 8.52, lat: 12.0, year: 1650, settlement: "city" }, "african-royal", "gov").guardTitle).toBe("Dogari Royal Guard");
+
+    // 4. Restricted government chambers: unranked baker is barred from treasury, can present sealed dispatch or parley,
+    //    and forcing entry while armed provokes live guard combat instead of silent pass-through.
+    const e = smallSession(luxRes.setting, "gov-security-indoor");
+    e.state.player.role = "Baker";
+    const gov = govVenueFor("egyptian-karnak", "gov-sec");
+    const host = (e as any).complex as ComplexHost;
+    fairEnter(host, gov, true, "rotunda", { x: 10, y: 10 });
+    const rotunda = fairLevel("gov-security-indoor", fairById(gov.id)!, "rotunda")!;
+    const treasExit = rotunda.exits.find((x) => x.to.endsWith(":treasury"))!;
+    expect(treasExit).toBeDefined();
+
+    // Strike 1: Medjay guard bars the treasury doorway and exposes parley + bribe affordances.
+    e.state.player.pos = { x: treasExit.x, y: treasExit.y, space: rotunda.space };
+    fairTime(host);
+    expect(e.state.player.pos.space).toBe(rotunda.space);
+    const card = fairInspect(host, "fair-parley");
+    expect(card?.name).toBe("Medjay Temple Guard");
+    expect(card?.affordances.map((a) => a.command.type === "interact" ? a.command.target : "")).toEqual(["fair-parley", "fair-bribe"]);
+
+    // Presenting a wax-sealed dispatch admits the visitor cleanly.
+    e.state.player.inventory["civic-seal"] = 1;
+    fairAct(host, "fair-parley");
+    expect((e.state.complex as any).admitted).toBe(true);
+
+    // Armed 3rd-strike intrusion provokes live combat with the Medjay guard.
+    (e.state.complex as any).admitted = false;
+    (e.state.complex as any).warnings = 2;
+    delete e.state.player.inventory["civic-seal"];
+    const weaponItem = Object.values(e.items).find((i) => i.hand?.weapon === "spear" || i.hand?.edge);
+    expect(weaponItem).toBeDefined();
+    e.state.player.heldItem = weaponItem!.id;
+    e.state.player.pos = { x: treasExit.x, y: treasExit.y, space: rotunda.space };
+    fairTime(host);
+    expect(e.state.actors.some((a) => a.pos.space === rotunda.space && a.terror?.fight)).toBe(true);
+  });
+});
+

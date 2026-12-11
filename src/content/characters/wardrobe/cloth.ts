@@ -1,3 +1,4 @@
+import type { CharacterAppearance } from "../../../core/character";
 import {
   dyeWord,
   garmentWord,
@@ -141,6 +142,16 @@ const byHex: Record<string, DyeId> = Object.fromEntries(
 );
 export function dyeAt(hex: string | undefined): DyeId | undefined {
   return hex ? byHex[hex.toLowerCase()] : undefined;
+}
+
+export function layerDye(w: CharacterAppearance["wearing"]): DyeId {
+  const set = w.waistcoat === "jacket"
+    ? ["woad", "soot", "bark", "indigo", "madder", "pomegranate", "ash"] as const
+    : w.waistcoat === "cardigan" ? ["madder", "indigo", "bark", "greige", "logwood", "soot", "henna"] as const : undefined;
+  if (!set) return dyeAt(w.waistcoat === "figured" ? w.trim : w.lowerColor) ?? "umber";
+  let n = 3;
+  for (const ch of w.color + w.trim) n = (Math.imul(n, 31) + ch.charCodeAt(0)) >>> 0;
+  return set[(n + (w.waistcoat === "jacket" ? 9 : 7)) % set.length];
 }
 
 /**

@@ -439,3 +439,544 @@ def street_bin(v=0):
  c = draw_grid(STREET_BIN[v], ramp_keys(m, RAMPS['linen7'], RAMPS['oak7']))
  soft_outline(c, m[0], m[2])
  return c.image()
+
+
+def brick_works_wall(v=0):
+ """One ground-grid cell of soot-weathered Victorian brick factory perimeter
+ wall with limestone coping and wrought-iron crest spikes."""
+ brick = RAMPS['terracotta7']
+ rust = RAMPS['rustred7']
+ stone = RAMPS['limestone']
+ iron = RAMPS['castiron7']
+ if v == 0:
+  c = Canvas(16, 28)
+  # Stone plinth and mortar courses.
+  for y in range(23, 27):
+   for x in range(16):
+    t = 4 if y == 23 else 3 if y == 24 else 2 if y == 25 else 1
+    if x in (0, 15) and y >= 24: t = max(0, t - 1)
+    c.set(x, y, stone[t])
+  for y in range(11, 23):
+   row = (y - 11) // 2
+   off = (row % 2) * 3
+   for x in range(16):
+    if (y - 11) % 2 == 1 and (x + off) % 6 == 0:
+     c.set(x, y, brick[1])
+    elif (y - 11) % 2 == 0:
+     c.set(x, y, brick[2] if (x + row * 3) % 5 == 0 else brick[3] if y < 18 else brick[2])
+    else:
+     t = 4 if (x + row) % 7 == 0 else 3 if y < 19 else 2
+     if (x * 5 + y * 3) % 11 == 0: c.set(x, y, rust[2])
+     else: c.set(x, y, brick[t])
+  # Left brick pier seam so tiled cells read as bayed factory masonry.
+  for y in range(10, 27):
+   c.set(0, y, brick[1] if y < 23 else stone[1])
+   c.set(1, y, brick[4] if y < 23 else stone[4])
+  # Limestone coping slab with bright 3/4 top face and cast shadow under lip.
+  c.hline(0, 15, 8, stone[5]); c.hline(0, 15, 9, stone[4])
+  c.hline(0, 15, 10, stone[2]); c.hline(0, 15, 11, brick[1])
+  c.set(0, 8, stone[3]); c.set(1, 8, stone[6])
+  # Wrought-iron security crest rail and spear spikes.
+  c.hline(0, 15, 4, iron[2]); c.hline(0, 15, 7, iron[1])
+  for x in (1, 5, 9, 13):
+   c.vline(x, 2, 7, iron[2]); c.set(x, 1, iron[4]); c.set(x, 2, iron[3])
+  return c.image()
+ c = Canvas(16, 42)
+ # Depth-aligned brick wall running north-south down cell center (x=5..10).
+ for y in range(2, 41):
+  c.set(5, y, brick[1]); c.set(6, y, stone[5] if y % 8 else stone[6])
+  c.set(7, y, stone[4]); c.set(8, y, stone[3])
+  c.set(9, y, brick[2] if y % 3 else brick[1]); c.set(10, y, brick[1])
+ for py in (4, 20, 36):
+  c.rect(5, py, 10, py + 2, stone[4])
+  c.hline(5, 10, py, stone[6]); c.hline(5, 10, py + 2, stone[2])
+ for y in range(1, 39, 4):
+  c.set(7, y, iron[3]); c.set(7, y + 1, iron[1])
+ c.hline(5, 10, 41, stone[1])
+ return c.image()
+
+
+def gatehouse(v=0):
+ """Industrial entrance gatehouse / weighbridge booth with 3/4 roof, kiosk
+ window, and counterweighted boom barrier arm."""
+ c = Canvas(46, 46)
+ stone = RAMPS['limestone']
+ iron = RAMPS['castiron7']
+ metal = RAMPS['galvanised7']
+ brick = RAMPS['terracotta7']
+ rust = RAMPS['rustred7']
+ slate = RAMPS['granite']
+ glass = RAMPS['blueglaze7']
+ warm = RAMPS['brasspot7']
+ teal = RAMPS['greenglaze7']
+ bx0, bx1 = 4, 24
+ by_wall, by_base = 22, 40
+
+ # --- Main booth walls + generous 3/4 visible roof ---
+ if v == 0:
+  # Victorian red-brick weighbridge kiosk with steep slate hip roof & tiny flue.
+  for y in range(by_wall, by_base + 1):
+   for x in range(bx0, bx1 + 1):
+    t = 4 if x < bx0 + 3 else 2 if x > bx1 - 3 else 3
+    if y % 2 == 0 and (x + (y // 2) * 3) % 5 == 0: t = max(1, t - 1)
+    c.set(x, y, brick[t])
+  c.hline(bx0, bx1, by_base - 1, stone[3]); c.hline(bx0, bx1, by_base, stone[2])
+  # 3/4 hipped slate roof (14px deep visible roof plane).
+  for i in range(14):
+   y = 9 + i
+   inset = max(0, (11 - i) // 2)
+   rx0, rx1 = bx0 - 2 + inset, bx1 + 2 - inset
+   for x in range(rx0, rx1 + 1):
+    t = 5 if i < 3 else 4 if i < 7 else 3 if i < 11 else 2
+    if (x + i * 2) % 4 == 0 and i > 1: t = max(1, t - 1)
+    if x > (rx0 + rx1) // 2 + 3: t = max(1, t - 1)
+    c.set(x, y, slate[t])
+  c.hline(bx0 + 3, bx1 - 3, 9, stone[5]); c.hline(bx0 + 3, bx1 - 3, 10, stone[3])
+  c.hline(bx0 - 2, bx1 + 2, 22, slate[1]); c.hline(bx0, bx1, 23, brick[1])
+  # Small corner brick stove flue on roof.
+  c.rect(bx0 + 3, 4, bx0 + 6, 11, brick[3])
+  c.vline(bx0 + 3, 4, 11, brick[4]); c.vline(bx0 + 6, 4, 11, brick[1])
+  c.hline(bx0 + 2, bx0 + 7, 4, stone[5]); c.hline(bx0 + 3, bx0 + 6, 3, iron[1])
+  # Kiosk window with warm brass lamp glow inside.
+  c.rect(bx0 + 3, 26, bx1 - 4, 34, stone[4])
+  c.rect(bx0 + 4, 27, bx1 - 5, 33, glass[2])
+  c.rect(bx0 + 5, 28, bx0 + 11, 32, glass[4])
+  c.rect(bx0 + 9, 29, bx0 + 12, 32, warm[5]); c.set(bx0 + 10, 30, warm[6])
+  c.vline(bx0 + 10, 27, 33, stone[2]); c.hline(bx0 + 3, bx1 - 4, 35, stone[5])
+  # Stepped masonry corner feet (recessed door sill in center).
+  c.rect(bx0, 41, bx0 + 5, 42, stone[2]); c.rect(bx1 - 5, 41, bx1, 42, stone[1])
+  c.hline(bx0 + 6, bx1 - 6, 41, stone[3])
+ elif v == 1:
+  # Mid-20th-c Soviet/modern concrete security booth with flat cantilevered roof.
+  for y in range(by_wall, by_base + 1):
+   for x in range(bx0, bx1 + 1):
+    if y >= 34:
+     c.set(x, y, teal[4] if x < bx0 + 5 else teal[2] if x > bx1 - 4 else teal[3])
+    else:
+     t = 5 if x < bx0 + 4 else 3 if x > bx1 - 4 else 4
+     c.set(x, y, stone[t])
+  c.hline(bx0, bx1, 34, teal[5]); c.hline(bx0, bx1, by_base, slate[2])
+  # Cantilevered flat 3/4 concrete roof deck (11px visible top surface).
+  for y in range(11, 22):
+   for x in range(bx0 - 2, bx1 + 2):
+    t = 4 if y < 14 else 3 if y < 19 else 2
+    if (x * 3 + y * 5) % 9 == 0: t = min(5, t + 1)
+    c.set(x, y, metal[t])
+  c.hline(bx0 - 2, bx1 + 2, 11, metal[6]); c.hline(bx0 - 2, bx1 + 2, 12, metal[5])
+  c.hline(bx0 - 2, bx1 + 2, 21, stone[5]); c.hline(bx0 - 2, bx1 + 2, 22, stone[2])
+  c.hline(bx0, bx1, 23, stone[1])
+  # Rooftop exhaust box + antenna stub.
+  c.rect(bx0 + 3, 13, bx0 + 8, 17, metal[4]); c.hline(bx0 + 3, bx0 + 8, 13, metal[6])
+  c.vline(bx0 + 16, 7, 13, iron[3]); c.set(bx0 + 16, 7, rust[5])
+  # Wrap-around security observation window.
+  c.rect(bx0 + 2, 25, bx1 - 2, 32, iron[2])
+  c.rect(bx0 + 3, 26, bx1 - 3, 31, glass[3])
+  c.hline(bx0 + 3, bx0 + 10, 26, glass[5]); c.hline(bx0 + 4, bx0 + 8, 27, glass[6])
+  c.rect(bx0 + 6, 29, bx0 + 11, 31, warm[4]); c.vline(bx0 + 12, 26, 31, iron[2])
+  # Stepped concrete plinth pads.
+  c.rect(bx0, 41, bx0 + 5, 42, slate[3]); c.rect(bx1 - 5, 41, bx1, 42, slate[2])
+ else:
+  # Corrugated steel guard hut with pitched galvanized roof & yellow bollards.
+  for y in range(by_wall, by_base + 1):
+   for x in range(bx0, bx1 + 1):
+    rib = 1 if x % 2 == 0 else -1
+    t = max(1, min(5, (4 if x < bx0 + 6 else 3) + rib // 2))
+    c.set(x, y, metal[t])
+  for i in range(13):
+   y = 10 + i
+   rx0, rx1 = bx0 - 2, bx1 + 2
+   for x in range(rx0, rx1 + 1):
+    t = 5 if i < 3 else 4 if i < 8 else 3
+    if x % 3 == 0: t = max(1, t - 1)
+    c.set(x, y, slate[t] if i > 6 else metal[t])
+  c.hline(bx0 - 2, bx1 + 2, 10, metal[6]); c.hline(bx0 - 2, bx1 + 2, 22, iron[1])
+  c.rect(bx0 + 4, 26, bx1 - 4, 33, iron[1])
+  c.rect(bx0 + 5, 27, bx1 - 5, 32, glass[4]); c.hline(bx0 + 5, bx0 + 11, 27, glass[6])
+  # Yellow safety bumper bollards at front corners.
+  for px in (bx0, bx1 - 2):
+   c.rect(px, 37, px + 2, 42, warm[4]); c.hline(px, px + 2, 37, warm[6]); c.hline(px, px + 2, 40, iron[1])
+
+ # --- Boom gate mechanism & striped barrier arm extending right ---
+ c.rect(bx1 + 2, 28, bx1 + 5, 41, warm[4] if v > 0 else iron[3])
+ c.hline(bx1 + 2, bx1 + 5, 28, warm[6] if v > 0 else iron[5])
+ c.hline(bx1 + 2, bx1 + 5, 34, iron[1]); c.hline(bx1 + 2, bx1 + 5, 37, iron[1])
+ # Horizontal boom arm (crisp red & white hazard stripes).
+ for x in range(bx1 + 4, 44):
+  red = ((x - bx1) // 3) % 2 == 0
+  top_col = '#c83e32' if red else '#e8e4d4'
+  bot_col = '#8d261e' if red else '#bdb8a6'
+  c.set(x, 30, top_col); c.set(x, 31, bot_col)
+ # Fork catch post at far right end of boom.
+ c.vline(42, 29, 41, iron[3]); c.vline(43, 29, 41, iron[1])
+ c.hline(41, 44, 41, stone[3])
+ soft_outline(c, iron[0], iron[2])
+ return c.image()
+
+
+def yard_shed(v=0):
+ """Compact 3/4 top-down industrial yard outbuilding: maintenance shed,
+ brick electrical substation, or Victorian boiler/weigh annex."""
+ c = Canvas(62, 52)
+ metal = RAMPS['galvanised7']
+ slate = RAMPS['granite']
+ brick = RAMPS['terracotta7']
+ rust = RAMPS['rustred7']
+ stone = RAMPS['limestone']
+ iron = RAMPS['castiron7']
+ oak = RAMPS['oak7']
+ glass = RAMPS['blueglaze7']
+ warm = RAMPS['brasspot7']
+ x0, x1 = 5, 56
+
+ if v == 0:
+  # Corrugated galvanized maintenance & tool shed with large pitched 3/4 roof.
+  for y in range(26, 48):
+   for x in range(x0, x1 + 1):
+    t = 4 if x % 2 == 0 else 3
+    if x > x1 - 6: t = max(1, t - 1)
+    if y > 43 and (x + y) % 5 == 0: c.set(x, y, rust[3])
+    else: c.set(x, y, metal[t])
+  # Generous 3/4 pitched corrugated roof (20px deep!).
+  for y in range(6, 26):
+   t_base = 5 if y < 11 else 4 if y < 18 else 3
+   for x in range(x0 - 2, x1 + 3):
+    t = t_base - (1 if x % 3 == 0 else 0)
+    if (x * 7 + y * 3) % 23 == 0 and y > 13: c.set(x, y, rust[3])
+    else: c.set(x, y, metal[max(1, t)])
+  c.hline(x0 - 2, x1 + 2, 6, metal[6]); c.hline(x0 - 2, x1 + 2, 7, metal[5])
+  c.hline(x0 - 2, x1 + 2, 25, iron[1]); c.hline(x0, x1, 26, iron[2])
+  # Rooftop rotary turbine vents.
+  for vx in (18, 42):
+   c.rect(vx - 2, 10, vx + 2, 14, metal[4]); c.hline(vx - 2, vx + 2, 10, metal[6])
+   c.hline(vx - 1, vx + 1, 12, iron[2])
+  # Rolling steel workshop bay door + yellow corner bollards.
+  c.rect(10, 30, 30, 47, iron[2])
+  for y in range(31, 47):
+   c.hline(11, 29, y, metal[4] if y % 2 == 0 else metal[2])
+  c.rect(9, 41, 10, 48, warm[5]); c.rect(30, 41, 31, 48, warm[4])
+  # High louvered workshop window & wall conduit.
+  c.rect(36, 30, 50, 37, iron[1])
+  for x in range(37, 50):
+   for y in range(31, 37):
+    c.set(x, y, glass[4] if y < 34 else glass[2])
+  for vx in (41, 45): c.vline(vx, 31, 36, iron[2])
+  c.hline(36, 50, 38, stone[4])
+  # Corner concrete footing pads (leaving bay entrance clean).
+  c.rect(x0, 48, x0 + 5, 49, stone[3]); c.rect(x1 - 7, 48, x1, 49, stone[2])
+ elif v == 1:
+  # Brick electrical substation outbuilding with rooftop ceramic HV bushings.
+  for y in range(25, 48):
+   for x in range(x0 + 1, x1):
+    t = 4 if x < x0 + 6 else 2 if x > x1 - 6 else 3
+    if y % 2 == 0 and (x + (y // 2) * 3) % 5 == 0: t = max(1, t - 1)
+    c.set(x, y, brick[t])
+  c.hline(x0 + 1, x1 - 1, 45, stone[4]); c.hline(x0 + 1, x1 - 1, 46, stone[3]); c.hline(x0 + 1, x1 - 1, 47, stone[2])
+  # Heavy hipped concrete/slate 3/4 roof (17px deep!).
+  for i in range(17):
+   y = 8 + i
+   inset = max(0, (12 - i) // 3)
+   for x in range(x0 - 1 + inset, x1 + 2 - inset):
+    t = 5 if i < 3 else 4 if i < 9 else 3 if i < 14 else 2
+    if (x + i * 2) % 6 == 0: t = max(1, t - 1)
+    c.set(x, y, slate[t])
+  c.hline(x0 + 3, x1 - 3, 8, stone[5]); c.hline(x0 - 1, x1 + 1, 24, stone[4]); c.hline(x0 - 1, x1 + 1, 25, iron[1])
+  # 3 ceramic porcelain HV roof insulators + galvanized busbar frame.
+  c.hline(16, 45, 5, metal[5]); c.hline(16, 45, 6, iron[2])
+  for ix in (19, 30, 41):
+   for dy in range(0, 7):
+    w = 2 if dy % 2 == 0 else 1
+    c.hline(ix - w, ix + w, 6 + dy, stone[6] if dy % 2 == 0 else stone[3])
+   c.rect(ix - 2, 13, ix + 2, 15, iron[3])
+  # Twin louvered transformer doors + yellow HV diamond warning sign.
+  c.rect(17, 29, 44, 46, iron[1])
+  for y in range(30, 46):
+   c.hline(18, 29, y, metal[3] if y % 2 == 0 else metal[1])
+   c.hline(32, 43, y, metal[3] if y % 2 == 0 else metal[1])
+  c.vline(30, 29, 46, iron[0]); c.vline(31, 29, 46, iron[4])
+  # High-voltage hazard sign on right wall.
+  c.rect(48, 33, 52, 37, warm[5]); c.set(50, 35, iron[0]); c.set(49, 34, warm[6])
+  c.rect(x0 + 1, 48, x0 + 8, 49, stone[3]); c.rect(x1 - 8, 48, x1 - 1, 49, stone[2])
+ else:
+  # Victorian brick & timber boiler / coal-weigh annex with skylight & brick flue.
+  for y in range(26, 48):
+   for x in range(x0, x1):
+    t = 4 if x < x0 + 6 else 2 if x > x1 - 6 else 3
+    if y % 2 == 0 and (x + (y // 2) * 3) % 5 == 0: t = max(1, t - 1)
+    c.set(x, y, brick[t])
+  # Dark slate 3/4 roof with glazed monitor skylight along ridge.
+  for y in range(8, 26):
+   for x in range(x0 - 2, x1 + 2):
+    t = 5 if y < 12 else 4 if y < 18 else 3
+    if (x + (y // 2) * 2) % 4 == 0: t = max(1, t - 1)
+    c.set(x, y, slate[t])
+  c.hline(x0 - 2, x1 + 1, 8, stone[5]); c.hline(x0 - 2, x1 + 1, 25, iron[1])
+  # Roof skylight monitor.
+  c.rect(14, 11, 36, 17, iron[2]); c.rect(15, 12, 35, 16, glass[4])
+  for sx in range(19, 35, 4): c.vline(sx, 12, 16, iron[2])
+  c.hline(14, 36, 11, stone[5])
+  # Stout brick boiler stack on right roof corner.
+  c.rect(45, 2, 52, 19, brick[3])
+  c.vline(45, 2, 19, brick[4]); c.vline(52, 2, 19, brick[1])
+  c.hline(44, 53, 2, stone[5]); c.hline(45, 52, 1, iron[1]); c.hline(44, 53, 5, brick[1])
+  # Heavy timber sliding freight door + multipane factory window.
+  c.rect(10, 30, 28, 47, oak[2])
+  for x in range(11, 28):
+   c.vline(x, 31, 46, oak[4] if x % 3 == 0 else oak[3])
+  c.hline(9, 29, 29, iron[3]); c.hline(10, 28, 38, iron[2])
+  c.rect(34, 30, 49, 41, stone[4]); c.rect(35, 31, 48, 40, glass[3])
+  for gx in (39, 44): c.vline(gx, 31, 40, iron[2])
+  c.hline(35, 48, 35, iron[2]); c.hline(34, 49, 41, stone[5])
+  c.rect(x0, 48, x0 + 7, 49, stone[3]); c.rect(x1 - 8, 48, x1 - 1, 49, stone[2])
+
+ soft_outline(c, iron[0], iron[2])
+ return c.image()
+
+
+def shipping_container(v=0):
+ """A 20ft corrugated steel ISO shipping container in 3/4 top-down view:
+ cobalt blue, oxide rust-red, or Soviet olive."""
+ c = Canvas(54, 36)
+ m = RAMPS[['paintblue7', 'terracotta7', 'bingreen7'][v]]
+ rust = RAMPS['rustred7']
+ iron = RAMPS['castiron7']
+ chalk = RAMPS['linen7']
+ x0, x1 = 3, 50
+ # Deep 3/4 corrugated roof plane (14px deep!).
+ for y in range(5, 19):
+  for x in range(x0, x1 + 1):
+   rib = (x - x0) % 4
+   t = 5 if rib == 1 else 4 if rib in (0, 2) else 3
+   if y < 8: t = min(6, t + 1)
+   if y > 16: t = max(2, t - 1)
+   if (x * 5 + y * 7) % 37 == 0: c.set(x, y, rust[3])
+   else: c.set(x, y, m[t])
+ # Top perimeter header rails & corner twist-lock castings.
+ c.hline(x0, x1, 5, m[6]); c.hline(x0, x1, 18, m[5]); c.hline(x0, x1, 19, m[1])
+ # Vertical corrugated front wall (13px tall).
+ for y in range(20, 33):
+  for x in range(x0, x1 + 1):
+   rib = (x - x0) % 4
+   t = 4 if rib == 1 else 3 if rib in (0, 2) else 2
+   if x > x1 - 12: t = max(1, t - 1)
+   if y >= 31 and (x + y) % 3 == 0: c.set(x, y, rust[2])
+   else: c.set(x, y, m[t])
+ # End cargo door panel & vertical steel locking rods on right side.
+ c.vline(x1 - 10, 20, 32, m[1])
+ for rx in (x1 - 7, x1 - 4):
+  c.vline(rx, 20, 32, iron[4]); c.vline(rx + 1, 20, 32, iron[1])
+ # Faded white stencil code on upper-left wall.
+ for sx in (9, 11, 14, 16, 19):
+  c.set(sx, 23, chalk[5]); c.set(sx, 24, chalk[4])
+ # Heavy steel corner castings (top & bottom feet — creates crisp 3/4 grounding!).
+ for cx0, cx1 in ((x0, x0 + 5), (x1 - 5, x1)):
+  c.rect(cx0, 5, cx1, 7, iron[4]); c.hline(cx0, cx1, 5, iron[6])
+  c.rect(cx0, 32, cx1, 34, iron[2]); c.hline(cx0, cx1, 32, iron[4])
+ c.hline(x0 + 6, x1 - 6, 32, m[1])
+ soft_outline(c, m[0], m[2])
+ return c.image()
+
+
+def pipe_stack(v=0):
+ """Industrial yard material staging: stacked flanged steel pipes, bundled
+ rolled I-beams, or giant timber cable reels."""
+ c = Canvas(46, 32)
+ steel = RAMPS['galvanised7']
+ iron = RAMPS['castiron7']
+ rust = RAMPS['rustred7']
+ oak = RAMPS['oak7']
+ ash = RAMPS['ash7']
+ coal = RAMPS['blackiron7']
+
+ if v == 0:
+  # Pyramid of 3-2-1 steel pipes resting on two oak timber sleepers.
+  for sx in (10, 32):
+   c.rect(sx, 25, sx + 4, 30, oak[2]); c.hline(sx, sx + 4, 25, oak[4]); c.hline(sx, sx + 4, 30, oak[1])
+  def draw_pipe(x0, x1, cy, r):
+   for dy in range(-r, r + 1):
+    # Cylindrical top-lit shading across horizontal barrel.
+    ny = dy / max(1, r)
+    t = 6 if ny < -0.55 else 5 if ny < -0.15 else 4 if ny < 0.25 else 3 if ny < 0.65 else 2
+    for x in range(x0, x1 + 1):
+     col = rust[t - 1] if (x * 7 + dy * 5) % 29 == 0 else steel[t]
+     c.set(x, cy + dy, col)
+   # Raised weld collar rings.
+   for rx in (x0 + 6, x1 - 9):
+    c.vline(rx, cy - r, cy + r, steel[6]); c.vline(rx + 1, cy - r, cy + r, iron[2])
+   # Perspective elliptical hollow mouth & flange on right end.
+   for dy in range(-r, r + 1):
+    for dx in range(-2, 3):
+     d = (dx / 2.2) ** 2 + (dy / (r + 0.3)) ** 2
+     if d <= 1.0:
+      c.set(x1 + dx, cy + dy, iron[0] if d < 0.45 else iron[4] if dx < 0 else iron[2])
+  # Back row, middle row, top pipe (painter's order).
+  draw_pipe(5, 39, 22, 4); draw_pipe(7, 41, 24, 4)
+  draw_pipe(6, 40, 15, 4); draw_pipe(8, 38, 9, 4)
+ elif v == 1:
+  # Stacked oxide-red primed rolled steel I-beams on timber sleepers.
+  for sx in (9, 33):
+   c.rect(sx, 25, sx + 4, 30, oak[2]); c.hline(sx, sx + 4, 25, oak[4])
+  for tier, (y0, x0, x1) in enumerate(((20, 4, 40), (14, 5, 41), (8, 7, 39))):
+   c.hline(x0, x1, y0, rust[5]); c.hline(x0, x1, y0 + 1, rust[4])
+   c.hline(x0, x1, y0 + 2, rust[2]); c.hline(x0, x1, y0 + 3, rust[3])
+   c.hline(x0, x1, y0 + 4, rust[5]); c.hline(x0, x1, y0 + 5, rust[1])
+   # Cut I-beam cross-section on right face.
+   for dy in range(6):
+    c.set(x1, y0 + dy, iron[4] if dy in (0, 4) else iron[1])
+    c.set(x1 - 1, y0 + dy, iron[5] if dy in (0, 4) else iron[2])
+  # Steel binding straps around the bundle.
+  for bx in (14, 30):
+   c.vline(bx, 8, 25, iron[4]); c.vline(bx + 1, 8, 25, iron[1])
+ else:
+  # Pair of massive industrial wooden cable reels wound with black power cable.
+  for cx, cy, rx, ry in ((14, 17, 9, 11), (32, 18, 9, 11)):
+   # Rear flange cheek.
+   for dy in range(-ry, ry + 1):
+    for dx in range(-rx, rx + 1):
+     if (dx / rx) ** 2 + (dy / ry) ** 2 <= 1.0:
+      c.set(cx + 4 + dx, cy - 2 + dy, oak[2] if dy > 0 else oak[3])
+   # Wound black armored cable drum between cheeks.
+   for dy in range(-ry + 2, ry - 1):
+    t = 5 if dy < -4 else 4 if dy < 1 else 2 if dy < 6 else 1
+    for dx in range(-2, 5):
+     c.set(cx + dx, cy - 1 + dy, coal[t if (dy % 2 == 0) else max(0, t - 1)])
+   # Front wooden flange wheel with radial stave boards & steel hub bolt.
+   for dy in range(-ry, ry + 1):
+    for dx in range(-rx, rx + 1):
+     d = (dx / rx) ** 2 + (dy / ry) ** 2
+     if d <= 1.0:
+      t = 5 if dy < -4 else 4 if dy < 3 else 3
+      if dx % 3 == 0: t = max(2, t - 1)
+      if d > 0.78: t = min(6, t + 1) if dy < 0 else max(1, t - 1)
+      c.set(cx - 2 + dx, cy + dy, ash[t])
+   c.rect(cx - 4, cy - 2, cx, cy + 2, iron[3]); c.set(cx - 2, cy, iron[0])
+ soft_outline(c, iron[0], iron[2])
+ return c.image()
+
+
+def bulk_heap(v=0):
+ """An organic 3/4 stockpile mound: anthracite coal, iron ore & scrap, or
+ pale limestone aggregate."""
+ c = Canvas(46, 28)
+ ramp = RAMPS[['castiron7', 'rustred7', 'limestone'][v]]
+ accent = RAMPS[['paintblue7', 'galvanised7', 'linen7'][v]]
+ # Twin-peaked elliptical mound silhouette (naturally rounded at base!).
+ for y in range(4, 26):
+  for x in range(3, 43):
+   d1 = ((x - 19) / 16.5) ** 2 + ((y - 18) / 8.2) ** 2
+   d2 = ((x - 30) / 11.5) ** 2 + ((y - 19) / 6.8) ** 2
+   # Tapered peak envelope above y=18.
+   peak1 = abs(x - 19) / 14.5 + max(0, 18 - y) / 12.5
+   peak2 = abs(x - 30) / 10.5 + max(0, 19 - y) / 9.5
+   in_base = (d1 <= 1.0 or d2 <= 1.0) and y >= 15
+   in_cone = (peak1 <= 1.02 or peak2 <= 1.0) and y < 18
+   if not (in_base or in_cone): continue
+   # Faceted rock/lump height shading (top-left lit, cool shadow base).
+   h = max(0.0, (24 - y) / 18.0)
+   side = (22 - x) / 30.0
+   n = ((x * 17 + y * 31) ^ (x * 7)) % 11
+   val = h * 4.5 + side * 1.4 + (n - 5) * 0.28
+   idx = max(1, min(6, int(round(val + 1.2))))
+   if v == 0 and n == 10 and y < 18:
+    c.set(x, y, accent[4])  # glossy blue-black anthracite facet glint
+   elif v == 1 and n == 9 and 9 < y < 22:
+    c.set(x, y, accent[4] if x < 24 else accent[2])  # steel scrap glints in ore
+   elif v == 2 and idx >= 5:
+    c.set(x, y, accent[min(6, idx)])
+   else:
+    c.set(x, y, ramp[idx])
+ # Loose scattered chunks around front apron.
+ for lx, ly in ((7, 24), (11, 25), (35, 25), (39, 23), (24, 26)):
+  c.set(lx, ly, ramp[3]); c.set(lx + 1, ly, ramp[2])
+ soft_outline(c, ramp[0], ramp[2])
+ return c.image()
+
+
+def industrial_dumpster(v=0):
+ """A heavy 3/4 top-down steel factory skip / roll-off waste dumpster loaded
+ with crates or scrap metal."""
+ c = Canvas(40, 30)
+ m = RAMPS[['bingreen7', 'rustred7', 'paintblue7'][v]]
+ iron = RAMPS['castiron7']
+ oak = RAMPS['oak7']
+ steel = RAMPS['galvanised7']
+ warm = RAMPS['brasspot7']
+ # Trapezoidal open skip rim & dark interior well (y=5..13).
+ for y in range(5, 14):
+  pad = max(0, (12 - y) // 3)
+  c.hline(3 + pad, 36 - pad, y, m[1] if y > 6 else m[5])
+  c.hline(4 + pad, 35 - pad, y, iron[1] if y > 7 else m[4])
+ # Heaped waste inside the mouth (crates, steel pipes, or scrap bags).
+ if v == 0:
+  c.rect(8, 6, 17, 11, oak[4]); c.hline(8, 17, 6, oak[6]); c.vline(13, 6, 11, oak[2])
+  c.rect(20, 7, 29, 11, oak[3]); c.hline(20, 29, 7, oak[5])
+ elif v == 1:
+  for i in range(6):
+   c.set(8 + i * 3, 7 + (i % 3), steel[5]); c.set(9 + i * 3, 8 + (i % 3), steel[3])
+   c.set(10 + i * 3, 9 + (i % 2), iron[4])
+ else:
+  c.rect(8, 7, 19, 11, steel[3]); c.hline(8, 19, 7, steel[5])
+  c.rect(22, 8, 31, 11, iron[3]); c.hline(22, 31, 8, iron[5])
+ # Front lip & slanted ribbed steel front wall (y=12..26).
+ c.hline(3, 36, 12, m[6]); c.hline(3, 36, 13, m[5])
+ for y in range(14, 27):
+  taper = (y - 14) // 4
+  x0, x1 = 3 + taper, 36 - taper
+  for x in range(x0, x1 + 1):
+   t = 4 if x < 12 else 2 if x > 28 else 3
+   if x in (11, 20, 29): t = min(5, t + 1)
+   if x in (12, 21, 30): t = max(1, t - 1)
+   c.set(x, y, m[t])
+ # Side lifting trunnion lugs & yellow safety corner tape.
+ c.rect(2, 16, 4, 19, iron[4]); c.rect(35, 16, 37, 19, iron[2])
+ c.rect(5, 15, 7, 17, warm[5]); c.rect(32, 15, 34, 17, warm[4])
+ # Bottom steel base skids (clean stepped 3/4 grounding!).
+ c.rect(7, 27, 13, 28, iron[3]); c.rect(26, 27, 32, 28, iron[2])
+ c.hline(14, 25, 26, m[1])
+ soft_outline(c, m[0], m[2])
+ return c.image()
+
+
+def floodlight_mast(v=0):
+ """A tall industrial yard floodlight tower (galvanized lattice or Victorian
+ cast-iron arc-lamp mast) for compound corners."""
+ c = Canvas(22, 62)
+ metal = RAMPS['galvanised7']
+ iron = RAMPS['castiron7']
+ stone = RAMPS['limestone']
+ glow = RAMPS['creamglaze7']
+ warm = RAMPS['brasspot7']
+ cx = 11
+
+ if v == 0:
+  # Stepped octagonal concrete plinth.
+  c.rect(6, 55, 16, 59, stone[3]); c.hline(6, 16, 55, stone[5]); c.hline(7, 15, 60, stone[2])
+  c.rect(8, 52, 14, 55, stone[4]); c.hline(8, 14, 52, stone[6])
+  # Tapered galvanized lattice tower shaft (y=12..52).
+  for y in range(12, 52):
+   hw = 2 if y > 36 else 1
+   c.set(cx - hw, y, metal[5]); c.set(cx + hw, y, metal[3])
+   if y % 5 == 0: c.hline(cx - hw, cx + hw, y, metal[4])
+   elif hw == 2:
+    bx = cx - 1 + ((y % 4) // 2) * 2
+    c.set(bx, y, metal[2])
+  # Top steel crossbar & twin angled halogen floodlight housings.
+  c.hline(3, 19, 11, metal[5]); c.hline(3, 19, 12, iron[2])
+  for lx in (5, 15):
+   c.rect(lx - 2, 5, lx + 2, 10, iron[3]); c.hline(lx - 2, lx + 2, 5, metal[6])
+   c.rect(lx - 1, 7, lx + 1, 9, glow[6]); c.set(lx, 8, warm[6])
+ else:
+  # Victorian cast-iron yard arc-lamp mast with twin frosted globes.
+  c.rect(7, 54, 15, 59, iron[2]); c.hline(7, 15, 54, iron[4]); c.hline(8, 14, 60, iron[1])
+  c.rect(9, 48, 13, 54, iron[3]); c.vline(9, 48, 54, iron[5])
+  for y in range(14, 48):
+   c.set(cx - 1, y, iron[4]); c.set(cx, y, iron[3]); c.set(cx + 1, y, iron[1])
+  for cy in (20, 34, 47): c.hline(cx - 2, cx + 2, cy, iron[5])
+  # Twin scrolled bracket arms & frosted glass arc globes under enamel hoods.
+  c.hline(4, 18, 13, iron[4]); c.hline(5, 17, 14, iron[2])
+  c.set(cx, 10, iron[5]); c.vline(cx, 11, 14, iron[4])
+  for lx in (5, 17):
+   c.hline(lx - 2, lx + 2, 14, iron[5]); c.hline(lx - 2, lx + 2, 15, iron[2])
+   c.rect(lx - 1, 16, lx + 1, 19, glow[5]); c.set(lx, 17, glow[6]); c.set(lx, 18, warm[6])
+ soft_outline(c, iron[0], iron[2])
+ return c.image()
+

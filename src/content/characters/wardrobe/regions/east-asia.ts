@@ -20,7 +20,7 @@ export const eastAsia: readonly GarmentKit[] = [
     sleeves: [{ value: "loose", weight: 7, garments: ["open-robe"] }, { value: "long", weight: 2 }],
     cut: [{ value: "straight" }],
     leggings: [{ value: "none", weight: 6 }, { value: "wide", weight: 2, sex: ["male"] }],
-    belt: [{ value: "sash", weight: 8 }, { value: "wide", weight: 2 }],
+    belt: [{ value: "obi", garments: ["open-robe"] }, { value: "sash", garments: ["tunic"] }],
     headwear: [{ value: "none", weight: 8 }, { value: "conical", weight: 3, livelihoods: ["farmer", "fisher"] }],
     footwear: [{ value: "sandals", weight: 8 }, { value: "none", weight: 1, means: ["poor"] }],
     over: [{ value: "none" }],

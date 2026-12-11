@@ -60,7 +60,23 @@ HANZI = {
     '藥': '0100010111111100101010111110010101011111110101010',
     '房': '0011100111111110100010111111010000001011110100001',
 }
-fmod.EXTRA.update({ch: (7, 7, bits) for ch, bits in HANZI.items()})
+# Hangul syllables at 7x7 for midcentury Korean shop signs:
+# 다방 (tea house), 약국 (pharmacy), 식당 (restaurant), 양복 (tailor), 서점 (bookshop), 여관 (inn).
+HANGUL = {
+    '다': '1110010100001010000111000010111001000000100000010',
+    '방': '1010010111001111100100000010001110001000100011100',
+    '약': '0100110101001001001100000010011111000000100000010',
+    '국': '1111110000001000000101111111000100001111100000010',
+    '식': '0010010010101010001100000010011111000000100000010',
+    '당': '1110010100001111100100000010001110001000100011100',
+    '양': '0100110101001001001100000010001110001000100011100',
+    '복': '1010100111110010101001111111000100001111100000010',
+    '서': '0010010010101110001010000010000001000000100000010',
+    '점': '1110010010011010100100000010011111001000100111110',
+    '여': '0100110101001001001100000010000001000000100000010',
+    '관': '1111010000101100010101111110010000001000000111110',
+}
+fmod.EXTRA.update({ch: (7, 7, bits) for ch, bits in {**HANZI, **HANGUL}.items()})
 
 
 def bays(x0, W, pitch):
@@ -895,7 +911,7 @@ class Mission(Block):
                 lift = round(math.sqrt(max(0, r * r - d * d)) * 0.45)
                 c.rect(xx, ay + 10 - lift, 1, base - 10 - ay - 10 + lift, ROOM[6])
             interior(c, wx + 2, ay + 12, ww - 4, base - ay - 22, goods, self.seed + k)
-            reflect(c, wx + 2, ay + 12, ww - 4, base - ay - 22, GLASS, k)
+            reflect(c, wx + 2, ay + 12, ww - 4, base - ay - 22, TINT['blue'], k)
             op.reveal(c, wx, ay + 6, ww, base - ay - 16, 2)
             self.panes.append((wx + 2, ay + 12, ww - 4, base - ay - 22, 'shop', True))
             for xx in range(wx, wx + ww, 4):
@@ -947,17 +963,21 @@ def fire_escape(c, x, w, floors, r=INK):
     """Platforms at each floor, ladders zigzagging between them."""
     for i, (t, b) in enumerate(floors):
         y = b - 8
-        c.rect(x, y, w, 3, r[2])
+        op.cast(c, x + 1, y + 3, w, 2, 0.56)
+        c.rect(x, y, w, 3, r[4])
         c.rect(x, y, w, 1, r[1])
+        c.rect(x, y + 1, w, 1, r[2])
         c.rect(x, y - 10, w, 1, r[1])
+        c.rect(x, y - 9, w, 1, r[4])
         for xx in range(x, x + w, 3):
-            c.rect(xx, y - 10, 1, 10, r[3])
-        op.cast(c, x, y + 3, w, 2, 0.6)
+            c.rect(xx, y - 9, 1, 9, r[4])
+        c.rect(x + w - 1, y - 9, 1, 9, r[4])
         if i + 1 < len(floors):
             ny = floors[i + 1][1] - 8
             ax, bx = (x + 3, x + w - 6) if i % 2 else (x + w - 6, x + 3)
-            for x_, y_ in line(ax, y, bx, ny + 3):
-                c.rect(x_, y_, 3, 1, r[2])
+            for idx, (x_, y_) in enumerate(line(ax, y, bx, ny + 3)):
+                c.rect(x_, y_, 2, 2, r[4])
+                c.p(x_, y_, r[1] if idx % 3 == 0 else r[2])
 
 
 class Walkup(Block):
@@ -1043,7 +1063,7 @@ class Walkup(Block):
                 shopfront(self, a + 3, t0 + 20, b_ - a - 6, base - t0 - 20, s['cornice'], s['cornice'], goods, transom=0)
                 if k == 0:
                     awning(c, a + 3, t0 + 21, b_ - a - 6, bg, WHITE, depth=7)
-        y0 = self.deck(None, TAR, s['cornice'], y=top, clear=[(x0 + W * 2 // 3 - 12, x0 + W * 2 // 3 + 12)])
+        y0 = self.deck(None, TAR, s['cornice'], y=top, clear=[(x0 + W * 2 // 3 - 12, x0 + W * 2 // 3 + 12)], hvac=False)
         if W >= 96:
             pr.water_tank(c, x0 + W * 2 // 3, y0 + min(30, self.roof_depth - 8) - 4, R=9, H=15, legs=9, ground=TAR)
         vent(c, x0 + 12, top - 4)
@@ -1213,6 +1233,1305 @@ class Market(Block):
         self.foot(CONCRETE)
 
 
+# ------------------------------------------------------------------ midcentury America (1930s-1960s)
+
+VERDIGRIS = ramp(168, 0.08, lift=-0.06)
+VITROLITE_JADE = ramp(164, 0.11, lift=-0.16)
+VITROLITE_OX = ramp(18, 0.11, lift=-0.20)
+VITROLITE_NAVY = ramp(242, 0.10, lift=-0.18)
+GLASSBLOCK = ramp(188, 0.08, lift=0.06)
+
+
+def _chicago_window(b, cx, sill, w, h, frame=BRONZE, trim=LIMESTONE):
+    """Wide three-part Chicago School window: broad fixed center pane flanked by two narrow sashes."""
+    c = b.c
+    x, y = cx - w // 2, sill - h
+    op.raised(c, x - 2, y - 3, w + 4, h + 3, trim, 1)
+    c.rect(x - 3, y - 4, w + 6, 2, trim[0])
+    c.rect(x - 3, y - 2, w + 6, 1, trim[4])
+    op.cast(c, x - 2, y - 1, w + 4, 2, 0.64)
+    c.rect(x, y, w, h, frame[4])
+    c.rect(x, y, w, 2, frame[5])
+    c.rect(x, y, 2, h, frame[5])
+    side = max(4, w // 4)
+    g = TINT['blue']
+    panes = [(x + 2, side - 2), (x + side + 1, w - 2 * side - 2), (x + w - side, side - 2)]
+    for pi, (px, pw) in enumerate(panes):
+        if pw < 2:
+            continue
+        for yy in range(y + 2, y + h - 2):
+            by = yy - (y + 2)
+            for xx in range(px, px + pw):
+                ax = xx - px
+                if by < 2:
+                    col = g[6] if ax < 2 else g[5]
+                elif by in (3, 4, 5):
+                    col = g[1] if pi == 1 else g[2]
+                elif by < (h - 4) // 2:
+                    col = g[3] if pi == 1 else g[4]
+                else:
+                    col = g[5] if (ax + by) % 7 else g[4]
+                if ax == 0:
+                    col = g[6]
+                c.p(xx, yy, col)
+        # Side sash meeting bars; center pane stays uninterrupted plate glass.
+        if pi != 1:
+            c.rect(px, y + h // 2, pw, 1, frame[1])
+            c.rect(px, y + h // 2 + 1, pw, 1, frame[5])
+    # Mullions dividing the three parts.
+    for mx in (x + side, x + w - side - 1):
+        c.rect(mx, y + 1, 1, h - 2, frame[1])
+    c.rect(x - 3, sill, w + 6, 2, trim[0])
+    c.rect(x - 3, sill + 2, w + 6, 1, trim[3])
+    op.cast(c, x - 2, sill + 3, w + 4, 2, 0.66)
+    b.panes.append((x + 2, y + 2, w - 4, h - 4, 'office', h2(cx, sill, b.seed + 5) < 0.62))
+
+
+def _glass_block(b, x, y, w, h):
+    """Translucent Streamline Moderne glass-block vertical light strip."""
+    c = b.c
+    c.rect(x - 1, y - 1, w + 2, h + 2, LIMESTONE[3])
+    c.rect(x - 1, y - 1, w + 2, 1, LIMESTONE[5])
+    for yy in range(y, y + h):
+        by = (yy - y) % 5
+        for xx in range(x, x + w):
+            bx = (xx - x) % 5
+            if bx == 4 or by == 4:
+                col = GLASSBLOCK[4]
+            elif bx == 0 or by == 0:
+                col = GLASSBLOCK[0]
+            elif bx == 1 and by == 1:
+                col = GLASSBLOCK[1]
+            else:
+                col = GLASSBLOCK[2] if ((xx // 5 + yy // 5) % 2 == 0) else GLASSBLOCK[3]
+            c.p(xx, yy, col)
+    b.panes.append((x, y, w, h, 'warm', True))
+
+
+def _vertical_blade(b, x, y, word, bg, fg, neon_col):
+    """Projecting vertical neon blade sign on iron brackets."""
+    c = b.c
+    w = 13
+    h = len(word) * 8 + 10
+    c.rect(x - 4, y + 4, 4, 2, INK[4])
+    c.rect(x - 4, y + h - 6, 4, 2, INK[4])
+    op.cast(c, x + 2, y + 2, w + 1, h, 0.56)
+    c.rect(x, y, w, h, bg[3])
+    c.rect(x, y, w, 1, ALU[0])
+    c.rect(x, y, 1, h, ALU[1])
+    c.rect(x + w - 1, y, 1, h, bg[5])
+    c.rect(x, y + h - 1, w, 1, bg[5])
+    pts = []
+    for i, ch in enumerate(word):
+        ly = y + 5 + i * 8
+        tw = text_w(ch)
+        lx = x + (w - tw) // 2
+        text(c, lx, ly, ch, fg[0])
+        pts.append((lx + tw // 2, ly + 2))
+    b.tube(pts, neon_col, f'blade-{x}', mode='steady')
+
+
+class ChicagoLoft(Block):
+    """Chicago School steel-frame commercial & office tower (1895-1940):
+    rusticated stone retail base, continuous terracotta/brick piers framing
+    wide three-part Chicago windows, topped by a bold projecting cornice."""
+    FLOORS = dict(row=5, tall=7, wide=6, hall=6, shop=4, cottage=5, hut=5, stall=1)
+    H0, H1, PARA, HEAD = 58, 40, 20, 46
+
+    def plan(self):
+        pitch = 38 if self.W >= 112 else 30
+        self.bays = bays(self.x0 + 4, self.W - 8, pitch)
+        mid = self.bays[len(self.bays) // 2]
+        self.door_x = (mid[0] + mid[1]) // 2
+        self.door_size = (24, 46)
+
+    def paint(self):
+        c, s = self.c, self.s
+        x0, x1, W, base, top = self.x0, self.x1, self.W, self.base, self.top
+        wall, base_r, corn, trim = s['wall'], s['base'], s['cornice'], s['trim']
+        t0 = self.floor(0)[0]
+        # Upper masonry shaft
+        if s.get('brick'):
+            fm.brick(c, x0, top, W, t0 - top, wall)
+        else:
+            panels(c, x0, top, W, t0 - top, wall, 22, 10, 2, self.seed)
+        # Rusticated limestone/granite ground-floor arcade
+        panels(c, x0, t0, W, base - t0, base_r, 18, 9, 2, self.seed + 3)
+        for yy in range(t0 + 9, base, 9):
+            c.rect(x0, yy, W, 1, base_r[4])
+        # Heavy belt course separating retail arcade from upper piers
+        c.rect(x0 - 2, t0 - 3, W + 4, 5, trim[1])
+        c.rect(x0 - 2, t0 - 3, W + 4, 1, trim[0])
+        c.rect(x0 - 2, t0 + 1, W + 4, 1, trim[4])
+        op.cast(c, x0, t0 + 2, W, 3, 0.58)
+        # Continuous vertical masonry piers + recessed dark spandrels + Chicago windows
+        for a, b_ in self.bays:
+            c.rect(a - 2, top + 14, 4, t0 - top - 17, wall[2])
+            c.rect(a - 2, top + 14, 1, t0 - top - 17, wall[0])
+            c.rect(a + 1, top + 14, 1, t0 - top - 17, wall[4])
+        c.rect(x1 - 5, top + 14, 4, t0 - top - 17, wall[3])
+        c.rect(x1 - 2, top + 14, 1, t0 - top - 17, wall[5])
+        for i in range(1, self.floors):
+            t, b = self.floor(i)
+            for a, b_ in self.bays:
+                cx = (a + b_) // 2
+                ww = min(28, max(16, b_ - a - 8))
+                # Dark recessed spandrel band under each upper Chicago window
+                c.rect(cx - ww // 2, b - 7, ww, 6, wall[4])
+                c.rect(cx - ww // 2, b - 7, ww, 1, wall[5])
+                _chicago_window(self, cx, b - 7, ww, 26, s['frame'], trim)
+        # Bold projecting Chicago cornice with dentil frieze & brackets
+        c.rect(x0 - 5, top, W + 10, 9, corn[2])
+        c.rect(x0 - 5, top, W + 10, 2, corn[0])
+        c.rect(x0 - 5, top + 8, W + 10, 2, corn[5])
+        for xx in range(x0 - 2, x1 + 2, 9):
+            raised(c, xx, top + 10, 4, 6, corn, 2)
+        op.cast(c, x0, top + 16, W, 4, 0.56)
+        # Ground-floor grand arched entrance + plate-glass display bays
+        dx = self.door_x
+        for a, b_ in self.bays:
+            if a <= dx < b_:
+                ex = dx - 14
+                op.raised(c, ex - 2, base - 50, 32, 50, base_r, 1)
+                c.rect(ex, base - 48, 28, 48, BRONZE[4])
+                glass_door(self, dx, base, 22, 44, BRONZE, kind='office')
+                c.rect(ex + 2, base - 47, 24, 3, GOLD[1])
+                self.lamp(ex - 2, base - 38)
+                self.lamp(ex + 30, base - 38)
+            else:
+                sw = b_ - a - 6
+                if sw >= 18:
+                    shopfront(self, a + 3, t0 + 8, sw, base - t0 - 8, BRONZE, base_r,
+                              ('shelves', 'counter', 'racks')[a % 3], transom=7)
+                    if s.get('awning'):
+                        awning(c, a + 3, t0 + 16, sw, s['awning'][0], s['awning'][1], depth=6)
+        y0 = self.deck(None, TAR, trim, y=top, clear=[(x0 + W * 2 // 3 - 12, x0 + W * 2 // 3 + 12)], hvac=False)
+        if W >= 112 and self.floors >= 5:
+            pr.water_tank(c, x0 + W * 2 // 3, y0 + min(30, self.roof_depth - 8) - 4, R=9, H=15, legs=9, ground=TAR)
+        self.foot(CONCRETE)
+
+
+class Moderne(Block):
+    """Streamline Moderne / Art Deco low-rise commercial block (1930-1955):
+    smooth limestone or stucco, stepped fluted pylon, chrome speed-lines,
+    translucent glass-block stair tower, Vitrolite glass storefront and
+    vertical neon blade sign."""
+    FLOORS = dict(row=2, tall=3, wide=2, hall=3, shop=2, cottage=2, hut=2, stall=1)
+    H0, H1, PARA, HEAD = 58, 44, 24, 36
+
+    def plan(self):
+        self.bays = bays(self.x0 + 6, self.W - 12, 28)
+        self.door_x = self.x0 + self.W // 2
+        self.door_size = (22, 44)
+
+    def paint(self):
+        c, s = self.c, self.s
+        x0, x1, W, base, top = self.x0, self.x1, self.W, self.base, self.top
+        wall, vitro, chrome = s['wall'], s['vitro'], ALU
+        t0 = self.floor(0)[0]
+        # Roof deck first so the stepped Art Deco pylon rises cleanly in front of the parapet
+        self.deck(None, TAR, wall, y=top, hvac=False)
+        # Smooth limestone/stucco facade with fine ashlar courses
+        stucco(c, x0, top, W, t0 - top, wall, 1, self.seed)
+        for yy in range(top + 12, t0, 12):
+            c.rect(x0, yy, W, 1, wall[3])
+        # Stepped Art Deco central parapet & fluted vertical pylon rising above roofline
+        pw = min(56, max(28, W // 3))
+        px0 = x0 + (W - pw) // 2
+        py0 = top - 12
+        c.rect(px0 - 6, top - 6, pw + 12, 8, wall[1])
+        c.rect(px0 - 6, top - 6, pw + 12, 1, wall[0])
+        c.rect(px0, py0, pw, 14, wall[1])
+        c.rect(px0, py0, pw, 2, chrome[0])
+        c.rect(px0 + pw - 2, py0, 2, 14, wall[4])
+        for fx in range(px0 + 4, px0 + pw - 4, 4):
+            c.rect(fx, py0 + 3, 1, 10, wall[0])
+            c.rect(fx + 1, py0 + 3, 1, 10, wall[3])
+        # Three crisp horizontal chrome Streamline speed-lines across the upper frieze
+        for sy in (top + 3, top + 6, top + 9):
+            c.rect(x0, sy, W, 1, chrome[0])
+            c.rect(x0, sy + 1, W, 1, wall[4])
+        # Vertical glass-block stair-tower window on the right end bay (when wide enough)
+        gb_bay = len(self.bays) - 1 if len(self.bays) >= 3 else -1
+        if gb_bay >= 0:
+            ga, gb = self.bays[gb_bay]
+            _glass_block(self, (ga + gb) // 2 - 7, top + 15, 14, t0 - top - 20)
+        # Upper-floor horizontal ribbon / Deco windows with chrome mullions
+        for i in range(1, self.floors):
+            t, b = self.floor(i)
+            for k, (a, b_) in enumerate(self.bays):
+                if k == gb_bay:
+                    continue
+                cx = (a + b_) // 2
+                sash(self, cx, b - 7, 16, 26, chrome, wall)
+        # Glossy Vitrolite structural-glass storefront fascia & bulkhead
+        c.rect(x0, t0 - 2, W, 14, vitro[2])
+        c.rect(x0, t0 - 2, W, 1, chrome[0])
+        c.rect(x0, t0 + 1, W, 1, chrome[1])
+        c.rect(x0, t0 + 11, W, 1, chrome[0])
+        op.cast(c, x0, t0 + 12, W, 2, 0.56)
+        # Ground-floor Vitrolite surround + recessed angled showroom windows + central chrome door
+        c.rect(x0, t0 + 12, W, base - t0 - 12, vitro[3])
+        dx = self.door_x
+        c.rect(dx - 15, t0 + 14, 30, base - t0 - 14, INK[4])
+        glass_door(self, dx, base, 22, 42, chrome, kind='shop')
+        self.lamp(dx, t0 + 15)
+        for sx0, sx1 in ((x0 + 5, dx - 18), (dx + 18, x1 - 5)):
+            if sx1 - sx0 >= 22:
+                shopfront(self, sx0, t0 + 15, sx1 - sx0, base - t0 - 15, chrome, vitro,
+                          s['goods'], transom=0)
+                c.rect(sx0, base - 9, sx1 - sx0, 1, chrome[0])
+                c.rect(sx0, base - 8, sx1 - sx0, 7, vitro[2])
+        # Horizontal chrome-lettered fascia sign
+        word = s['word']
+        tw = text_w(word)
+        if tw + 12 <= W:
+            tx = x0 + (W - tw) // 2
+            text(c, tx, t0 + 3, word, CREAM[0])
+            self.shop_signs.append([tx, t0 + 3, tw, 7, word])
+        # Vertical neon blade sign projecting cleanly past the left facade corner
+        if self.floors >= 2 and W >= 96:
+            _vertical_blade(self, x0 - 4, top + 14, s['blade'], vitro, CREAM, s['neon'])
+        self.foot(CONCRETE)
+
+
+class DeptStore(Block):
+    """Grand midcentury department store / downtown emporium (1915-1965):
+    rusticated limestone arcade with large warm-lit display vitrines,
+    bronze marquee and clock crest, paired upper windows with bronze
+    spandrels, dentil cornice and flagpoles."""
+    FLOORS = dict(row=4, tall=5, wide=5, hall=5, shop=3, cottage=4, hut=4, stall=1)
+    H0, H1, PARA, HEAD = 64, 42, 22, 44
+
+    def plan(self):
+        self.bays = bays(self.x0 + 6, self.W - 12, 34)
+        mid = self.bays[len(self.bays) // 2]
+        self.door_x = (mid[0] + mid[1]) // 2
+        self.door_size = (26, 46)
+
+    def paint(self):
+        c, s = self.c, self.s
+        x0, x1, W, base, top = self.x0, self.x1, self.W, self.base, self.top
+        stone, trim, accent = s['stone'], s['trim'], s['accent']
+        t0 = self.floor(0)[0]
+        self.deck(None, TAR, stone, y=top, hvac=False)
+        # Main ashlar masonry facade
+        panels(c, x0, top, W, base - top, stone, 20, 10, 2, self.seed)
+        # Heavy rusticated ground-floor base
+        for yy in range(t0, base, 8):
+            c.rect(x0, yy, W, 1, stone[4])
+        # Pilasters between bays rising full height
+        for a, _ in self.bays:
+            c.rect(a - 3, top + 14, 6, t0 - top - 16, stone[1])
+            c.rect(a - 3, top + 14, 1, t0 - top - 16, stone[0])
+            c.rect(a + 2, top + 14, 1, t0 - top - 16, stone[4])
+        c.rect(x1 - 7, top + 14, 6, t0 - top - 16, stone[2])
+        c.rect(x1 - 2, top + 14, 1, t0 - top - 16, stone[4])
+        # Upper floors: paired windows with dark bronze spandrel panels
+        for i in range(1, self.floors):
+            t, b = self.floor(i)
+            for a, b_ in self.bays:
+                cx = (a + b_) // 2
+                ww = min(24, max(14, b_ - a - 10))
+                c.rect(cx - ww // 2, b - 6, ww, 5, trim[4])
+                c.rect(cx - ww // 2 + 1, b - 5, ww - 2, 3, trim[3])
+                sash(self, cx, b - 6, ww, 26, trim, stone)
+        # Grand classical cornice + central clock pediment crest
+        c.rect(x0 - 4, top, W + 8, 8, stone[1])
+        c.rect(x0 - 4, top, W + 8, 2, stone[0])
+        c.rect(x0 - 4, top + 7, W + 8, 2, stone[4])
+        for xx in range(x0, x1, 6):
+            c.rect(xx, top + 9, 3, 3, stone[2])
+        op.cast(c, x0, top + 12, W, 3, 0.58)
+        mid = (x0 + x1) // 2
+        cw = min(54, max(32, W // 3))
+        c.rect(mid - cw // 2, top - 14, cw, 16, stone[1])
+        c.rect(mid - cw // 2 - 2, top - 16, cw + 4, 3, stone[0])
+        c.rect(mid - cw // 2 + cw - 2, top - 14, 2, 16, stone[4])
+        # Bronze medallion clock in the central crest
+        for dy_ in range(-6, 7):
+            for dx_ in range(-6, 7):
+                d2 = dx_ * dx_ + dy_ * dy_
+                if d2 <= 36:
+                    c.p(mid + dx_, top - 6 + dy_, trim[2] if d2 > 22 else CREAM[0])
+        c.rect(mid, top - 10, 1, 5, INK[5])
+        c.rect(mid, top - 6, 4, 1, INK[5])
+        # Angled bronze flagpoles with fabric banners flanking the crest
+        for side in (-1, 1):
+            fx = mid + side * (cw // 2 + 12)
+            if x0 + 10 < fx < x1 - 10:
+                c.rect(fx, top - 20, 1, 20, trim[2])
+                c.p(fx, top - 21, GOLD[0])
+                for row in range(7):
+                    c.rect(fx + 1, top - 19 + row, 10 - row // 2, 1, accent[1 if row < 3 else 2])
+        # Belt course over retail vitrines
+        c.rect(x0 - 2, t0 - 3, W + 4, 5, trim[3])
+        c.rect(x0 - 2, t0 - 3, W + 4, 1, GOLD[1])
+        op.cast(c, x0, t0 + 2, W, 3, 0.58)
+        # Ground-floor grand vitrines + central bronze entrance marquee
+        dx = self.door_x
+        for a, b_ in self.bays:
+            if a <= dx < b_:
+                mw = max(32, b_ - a + 4)
+                mx = dx - mw // 2
+                # Projecting bronze & glass entrance marquee
+                c.rect(mx, t0 + 4, mw, 9, accent[2])
+                c.rect(mx, t0 + 4, mw, 2, GOLD[0])
+                c.rect(mx, t0 + 12, mw, 2, trim[5])
+                op.cast(c, mx + 1, t0 + 14, mw, 4, 0.52)
+                self.bulb_row([(xx, t0 + 11) for xx in range(mx + 3, mx + mw - 2, 4)], f'marq-{dx}')
+                c.rect(dx - 14, t0 + 16, 28, base - t0 - 16, INK[4])
+                glass_door(self, dx, base, 24, 44, trim, kind='shop')
+                self.lamp(mx + 2, t0 + 18)
+                self.lamp(mx + mw - 3, t0 + 18)
+            else:
+                sw = b_ - a - 6
+                if sw >= 18:
+                    shopfront(self, a + 3, t0 + 8, sw, base - t0 - 8, trim, stone,
+                              ('racks', 'shelves', 'counter')[a % 3], transom=8)
+                    c.rect(a + 3, base - 7, sw, 2, GOLD[2])
+                    awning(c, a + 3, t0 + 17, sw, accent, CREAM, depth=7)
+        self.foot(CONCRETE)
+
+
+class Greystone(Block):
+    """Midwest Greystone two-flat & bay-window apartment (1895-1945):
+    rusticated Indiana limestone ground floor, projecting polygonal bay
+    window stack throwing a side shadow across the facade, stepped stone
+    pediment crest, and elevated stone front stoop."""
+    FLOORS = dict(row=3, tall=4, wide=3, hall=4, shop=3, cottage=2, hut=3, stall=1)
+    H0, H1, PARA, HEAD = 58, 42, 22, 34
+
+    def plan(self):
+        self.bays = bays(self.x0 + 6, self.W - 12, 30)
+        self.bay_w = min(44, max(30, self.W // 2 - 4))
+        self.bx0 = self.x0 + 6
+        raw = self.bays[-1][0] + (self.bays[-1][1] - self.bays[-1][0]) // 2 if len(self.bays) >= 2 else self.x0 + self.W - 22
+        self.door_x = min(self.x1 - 18, max(self.bx0 + self.bay_w + 18, raw))
+        self.door_size = (20, 44)
+
+    def paint(self):
+        c, s = self.c, self.s
+        x0, x1, W, base, top = self.x0, self.x1, self.W, self.base, self.top
+        stone, upper, trim = s['stone'], s['upper'], s['trim']
+        t0 = self.floor(0)[0]
+        self.deck(None, TAR, stone, y=top, hvac=False)
+        # Upper wall (full limestone greystone or brick over limestone base)
+        if s.get('brick'):
+            fm.brick(c, x0, top, W, t0 - top, upper)
+        else:
+            panels(c, x0, top, W, t0 - top, upper, 18, 9, 2, self.seed)
+        # Rusticated Bedford limestone ground floor
+        panels(c, x0, t0, W, base - t0, stone, 16, 8, 2, self.seed + 7)
+        for yy in range(t0 + 8, base, 8):
+            c.rect(x0, yy, W, 1, stone[4])
+        # Stone belt course + stepped limestone parapet pediment crest
+        c.rect(x0 - 2, t0 - 2, W + 4, 4, stone[1])
+        c.rect(x0 - 2, t0 - 2, W + 4, 1, stone[0])
+        c.rect(x0 - 2, t0 + 1, W + 4, 1, stone[4])
+        c.rect(x0 - 3, top, W + 6, 7, stone[1])
+        c.rect(x0 - 3, top, W + 6, 2, stone[0])
+        c.rect(x0 - 3, top + 6, W + 6, 2, stone[4])
+        op.cast(c, x0, top + 8, W, 3, 0.58)
+        # Stepped triangular pediment over the projecting bay
+        bay_w, bx0 = self.bay_w, self.bx0
+        bcx = bx0 + bay_w // 2
+        for k in range(10):
+            pw = bay_w - k * 3
+            if pw < 8:
+                break
+            c.rect(bcx - pw // 2, top - 1 - k, pw, 1, stone[0 if k == 9 else 1])
+        c.rect(bcx - bay_w // 2 - 2, top - 2, bay_w + 4, 2, stone[0])
+        # Projecting 3-sided polygonal bay window stack (casts real side shadow to its right!)
+        cast_right(c, bx0 + bay_w, top + 8, base - top - 12, 5, 0.56)
+        bevel = 6
+        c.rect(bx0, top + 7, bevel, base - top - 10, stone[0])
+        c.rect(bx0 + bevel, top + 7, bay_w - 2 * bevel, base - top - 10, stone[1])
+        c.rect(bx0 + bay_w - bevel, top + 7, bevel, base - top - 10, stone[3])
+        c.rect(bx0 + bay_w - 1, top + 7, 1, base - top - 10, stone[5])
+        for i in range(self.floors):
+            t, b = self.floor(i)
+            sill = b - (12 if i == 0 else 7)
+            wh = 28 if i == 0 else 26
+            # Center bay window + two narrow bevelled flank panes
+            sash(self, bcx, sill, max(12, bay_w - 2 * bevel - 4), wh, trim, stone)
+            for fx, shade in ((bx0 + 2, 1), (bx0 + bay_w - bevel + 1, 3)):
+                c.rect(fx, sill - wh + 2, bevel - 3, wh - 2, trim[4])
+                op.glass(c, fx + 1, sill - wh + 3, max(2, bevel - 5), wh - 4)
+            # Horizontal molded bay cornice band between floors
+            c.rect(bx0 - 1, t, bay_w + 2, 2, stone[0])
+            c.rect(bx0 - 1, t + 2, bay_w + 2, 1, stone[4])
+        # Remaining upper windows to the right of the bay
+        for i in range(1, self.floors):
+            t, b = self.floor(i)
+            for a, b_ in self.bays:
+                cx = (a + b_) // 2
+                if cx > bx0 + bay_w + 10:
+                    sash(self, cx, b - 7, 14, 26, trim, stone)
+        # Elevated stone front stoop + arched recessed doorway with transom
+        dx = self.door_x
+        for j in range(5):
+            c.rect(dx - 11 - j, base - 14 + j * 3, 22 + 2 * j, 3, stone[1 + (j % 2)])
+            c.rect(dx - 11 - j, base - 14 + j * 3, 22 + 2 * j, 1, stone[0])
+        c.rect(dx - 10, base - 56, 20, 42, WOOD[4])
+        c.rect(dx - 8, base - 54, 16, 10, op.GLASS[2])
+        self.panes.append((dx - 7, base - 53, 14, 8, 'warm', True))
+        c.rect(dx - 8, base - 42, 7, 28, WOOD[2])
+        c.rect(dx + 1, base - 42, 7, 28, WOOD[2])
+        c.rect(dx - 12, base - 60, 24, 4, stone[0])
+        c.rect(dx - 12, base - 56, 24, 1, stone[4])
+        for side in (-1, 1):
+            for x_, y_ in line(dx + side * 12, base - 20, dx + side * 17, base - 3):
+                c.rect(x_, y_ - 7, 1, 7, INK[4])
+        self.lamp(dx - 14, base - 48)
+        self.foot(CONCRETE)
+
+
+class CourtyardApt(Block):
+    """Midcentury brick courtyard apartment (1915-1955): two projecting brick
+    front wings with limestone quoins & stepped parapets framing a recessed
+    central landscaped courtyard with a carved stone arched portal and hedges."""
+    FLOORS = dict(row=3, tall=4, wide=4, hall=4, shop=3, cottage=3, hut=3, stall=1)
+    H0, H1, PARA, HEAD = 54, 40, 20, 34
+
+    def plan(self):
+        self.door_x = self.x0 + self.W // 2
+        self.door_size = (22, 44)
+
+    def paint(self):
+        c, s = self.c, self.s
+        x0, x1, W, base, top = self.x0, self.x1, self.W, self.base, self.top
+        wall, stone, trim = s['wall'], s['stone'], s['trim']
+        self.deck(None, TAR, stone, y=top, hvac=False)
+        # Split facade into two projecting side wings + recessed central courtyard bay
+        wing_w = max(24, min(68, W // 3, (W - 34) // 2))
+        cx0, cx1 = x0 + wing_w, x1 - wing_w
+        cw = cx1 - cx0
+        # Recessed center courtyard wall (sits deeper in shade behind flanking wings)
+        fm.brick(c, cx0, top + 10, cw, base - top - 10, wall)
+        op.cast(c, cx0, top + 10, cw, base - top - 10, 0.84)
+        cast_right(c, cx0, top + 10, base - top - 10, min(12, cw // 3), 0.56)
+        op.cast(c, cx0, top + 10, cw, 6, 0.62)
+        c.rect(cx0, top + 8, cw, 3, stone[2])
+        c.rect(cx0, top + 8, cw, 1, stone[0])
+        # Two projecting brick side wings with limestone quoins and stepped parapets
+        for wi, wx0 in enumerate((x0, cx1)):
+            fm.brick(c, wx0, top, wing_w, base - top, wall)
+            c.rect(wx0 - 1, top, wing_w + 2, 5, stone[1])
+            c.rect(wx0 - 1, top, wing_w + 2, 1, stone[0])
+            c.rect(wx0 - 1, top + 4, wing_w + 2, 1, stone[4])
+            # Stepped Tudor/Deco stone gablet crest atop each wing
+            mw = wing_w // 2
+            c.rect(wx0 + mw - 10, top - 6, 20, 6, stone[1])
+            c.rect(wx0 + mw - 10, top - 6, 20, 2, stone[0])
+            c.rect(wx0 + mw - 5, top - 10, 10, 4, stone[0])
+            # Alternating limestone corner quoins on wing edges
+            for qy in range(top + 8, base - 6, 12):
+                qw = 5 if (qy // 12) % 2 == 0 else 3
+                c.rect(wx0, qy, qw, 6, stone[1])
+                c.rect(wx0, qy, qw, 1, stone[0])
+                c.rect(wx0 + wing_w - qw, qy, qw, 6, stone[2])
+                c.rect(wx0 + wing_w - qw, qy, qw, 1, stone[0])
+            if wi == 0:
+                cast_right(c, wx0 + wing_w, top, base - top, 4, 0.58)
+            # Wing windows
+            wbays = bays(wx0 + 6, wing_w - 12, 24)
+            for i in range(self.floors):
+                t, b = self.floor(i)
+                for a, b_ in wbays:
+                    sash(self, (a + b_) // 2, b - 7, 13, 25, trim, stone)
+        # Recessed courtyard upper windows
+        cbays = bays(cx0 + 6, max(16, cw - 12), 26)
+        for i in range(1, self.floors):
+            t, b = self.floor(i)
+            for a, b_ in cbays:
+                sash(self, (a + b_) // 2, b - 7, 14, 24, trim, stone)
+        # Carved limestone arched entry portal at bottom of the central courtyard
+        dx = self.door_x
+        op.raised(c, dx - 15, base - 50, 30, 50, stone, 1)
+        c.rect(dx - 16, base - 52, 32, 3, stone[0])
+        c.rect(dx - 11, base - 46, 22, 46, WOOD[4])
+        c.rect(dx - 9, base - 44, 18, 12, op.GLASS[2])
+        self.panes.append((dx - 8, base - 43, 16, 10, 'warm', True))
+        c.rect(dx - 9, base - 30, 8, 30, WOOD[2])
+        c.rect(dx + 1, base - 30, 8, 30, WOOD[2])
+        self.lamp(dx - 17, base - 40)
+        self.lamp(dx + 16, base - 40)
+        # Clipped evergreen hedges + wrought-iron courtyard fence framing the recessed forecourt
+        for hx0, hx1 in ((cx0 + 2, dx - 17), (dx + 17, cx1 - 2)):
+            if hx1 - hx0 >= 8:
+                hw = hx1 - hx0
+                c.rect(hx0, base - 10, hw, 10, PINE[4])
+                c.rect(hx0 + 1, base - 12, hw - 2, 5, PINE[2])
+                c.rect(hx0 + 2, base - 12, hw - 4, 2, PINE[1])
+                for fx in range(hx0, hx1, 4):
+                    c.rect(fx, base - 13, 1, 13, INK[4])
+                c.rect(hx0, base - 12, hw, 1, INK[2])
+        self.foot(CONCRETE)
+
+
+class Googie(Block):
+    """Midcentury Modern / Googie commercial building (1950-1970): cantilevered
+    upswept angled roof canopy, tilted floor-to-ceiling plate-glass showcase,
+    stacked Roman-brick planter wall with foliage, and boomerang neon pylon."""
+    FLOORS = dict(row=1, tall=1, wide=1, hall=1, shop=1, cottage=1, hut=1, stall=1)
+    H0, PARA, HEAD = 62, 10, 44
+
+    def plan(self):
+        pier_w = max(22, self.W // 5)
+        gx0, gx1 = self.x0 + 6, self.x1 - pier_w - 6
+        raw = self.x0 + self.W * 2 // 3
+        self.door_x = max(gx0 + 16, min(gx1 - 16, raw)) if gx1 - gx0 >= 32 else (gx0 + gx1) // 2
+        self.door_size = (22, 44)
+
+    def paint(self):
+        c, s = self.c, self.s
+        x0, x1, W, base, top = self.x0, self.x1, self.W, self.base, self.top
+        fascia, brick_r, neon_col = s['fascia'], s['brick'], s['neon']
+        self.deck(None, GRAVEL, CONCRETE, y=top + 4, hvac=True)
+        # Upswept cantilevered midcentury butterfly/wedge canopy across full frontage
+        rise = min(16, max(10, W // 14))
+        for xx in range(x0 - 6, x1 + 6):
+            u = (xx - (x0 - 6)) / max(1, W + 12)
+            # Sweeps upward toward the left showcase end (classic Googie wedge profile)
+            ry = top + round(rise * u)
+            c.rect(xx, ry - 4, 1, 7, fascia[2])
+            c.p(xx, ry - 4, fascia[0])
+            c.p(xx, ry - 3, fascia[1])
+            c.p(xx, ry + 2, fascia[4])
+            # Exposed white steel beam soffit beneath the overhang
+            c.rect(xx, ry + 3, 1, 4, CONCRETE[4 if (xx - x0) % 16 < 13 else 2])
+            op.cast(c, xx, ry + 7, 1, 3, 0.58)
+        # Main recessed showroom / cafe body under the cantilevered roof
+        c.rect(x0 + 2, top + rise + 4, W - 4, base - (top + rise + 4), CONCRETE[2])
+        # Stacked Roman-brick wing pier on right + low planter wall on left
+        pier_w = max(22, W // 5)
+        px0 = x1 - pier_w
+        for yy in range(top + rise + 4, base):
+            row = (yy - top) // 3
+            for xx in range(px0, x1 - 2):
+                if (yy - top) % 3 == 2:
+                    col = brick_r[4]
+                else:
+                    k = h2((xx + (row % 2) * 7) // 12, row, self.seed + 9)
+                    col = brick_r[1 if k < 0.35 else 2 if k < 0.78 else 3]
+                c.p(xx, yy, col)
+        # Floor-to-ceiling angled plate-glass showcase window
+        gx0, gx1 = x0 + 6, px0 - 6
+        gy0, gy1 = top + rise + 8, base - 10
+        if gx1 - gx0 >= 28:
+            c.rect(gx0 - 2, gy0 - 2, gx1 - gx0 + 4, gy1 - gy0 + 4, ALU[3])
+            c.rect(gx0 - 2, gy0 - 2, gx1 - gx0 + 4, 1, ALU[0])
+            interior(c, gx0, gy0, gx1 - gx0, gy1 - gy0, s['goods'], self.seed)
+            reflect(c, gx0, gy0, gx1 - gx0, gy1 - gy0, TINT['blue'], self.seed + 5)
+            for mx in range(gx0 + 22, gx1 - 10, 22):
+                c.rect(mx, gy0, 2, gy1 - gy0, ALU[1])
+                c.rect(mx + 1, gy0, 1, gy1 - gy0, ALU[4])
+            self.panes.append((gx0, gy0, gx1 - gx0, gy1 - gy0, 'shop', True))
+        # Recessed aluminum glass door set inside the glass wall
+        dx = self.door_x
+        glass_door(self, dx, base, 22, 42, ALU, kind='shop')
+        # Midcentury low Roman-brick planter with green foliage beneath the left showcase
+        pl_w = max(20, dx - gx0 - 16)
+        if pl_w >= 18:
+            c.rect(gx0 - 2, base - 10, pl_w, 10, brick_r[2])
+            c.rect(gx0 - 2, base - 10, pl_w, 2, CREAM[0])
+            for xx in range(gx0 + 1, gx0 + pl_w - 4, 6):
+                c.rect(xx, base - 15, 5, 5, PINE[2])
+                c.rect(xx + 1, base - 16, 3, 2, PINE[1])
+                c.rect(xx + 2, base - 13, 2, 3, PINE[4])
+        # Tall boomerang neon pylon sign rising cleanly above the roofline
+        py_x = x0 + 10
+        py_top = top - 34
+        word = s['word']
+        sw = max(36, text_w(word) + 12)
+        c.rect(py_x + 5, py_top + 14, 3, top - py_top - 10, ALU[2])
+        c.rect(py_x + 5, py_top + 14, 1, top - py_top - 10, ALU[0])
+        # Diagonal boomerang fin bracing the pylon
+        for fx_, fy_ in line(py_x + 8, py_top + 16, py_x + 22, top):
+            c.rect(fx_, fy_, 2, 2, fascia[2])
+            c.p(fx_, fy_, fascia[0])
+        c.rect(py_x, py_top, sw, 14, fascia[3])
+        c.rect(py_x, py_top, sw, 2, ALU[0])
+        c.rect(py_x, py_top + 12, sw, 2, fascia[5])
+        tx = py_x + (sw - text_w(word)) // 2
+        text(c, tx, py_top + 4, word, CREAM[0])
+        self.shop_signs.append([tx, py_top + 4, text_w(word), 7, word])
+        # Glowing neon trim + starburst dot on the Googie pylon
+        pts = [(xx, py_top + 1) for xx in range(py_x + 2, py_x + sw - 2, 2)]
+        pts += [(py_x + sw + 2, py_top + 4), (py_x + sw + 3, py_top + 6), (py_x + sw + 1, py_top + 6)]
+        self.tube(pts, neon_col, 'googie-sign', mode='steady')
+        self.foot(CONCRETE)
+
+
+class ChicagoBungalow(Block):
+    """Chicago brick bungalow (1915-1955): pitched clay-tile or slate hipped roof
+    with a central gabled dormer and brick chimney, tapestry brick over a limestone
+    water-table foundation, projecting three-bay sunlit sunroom, and covered brick-pier
+    front porch with raised stone steps."""
+    FLOORS = dict(row=1, tall=1, wide=1, hall=1, shop=1, cottage=1, hut=1, stall=1)
+    H0, PARA, HEAD = 64, 0, 56
+
+    def plan(self):
+        self.porch_w = max(34, min(46, self.W // 3))
+        self.door_x = self.x1 - self.porch_w // 2 - 2
+        self.door_size = (20, 44)
+
+    def paint(self):
+        c, s = self.c, self.s
+        x0, x1, W, base, top = self.x0, self.x1, self.W, self.base, self.top
+        wall, roof, stone, trim = s['wall'], s['roof'], s['stone'], s['trim']
+        # Raised limestone basement foundation + tapestry brick body
+        found_h = 14
+        panels(c, x0, base - found_h, W, found_h, stone, 16, 7, 2, self.seed + 3)
+        fm.brick(c, x0, top, W, base - found_h - top, wall)
+        # Limestone water-table belt course between foundation and living floor
+        c.rect(x0 - 1, base - found_h - 3, W + 2, 3, stone[1])
+        c.rect(x0 - 1, base - found_h - 3, W + 2, 1, stone[0])
+        c.rect(x0 - 1, base - found_h, W + 2, 1, stone[4])
+        # Steep hipped/pitched roof rising cleanly above the overhanging eaves
+        rh = min(40, max(28, W // 4 + 12))
+        over = 5
+        rx0, rx1 = x0 - over, x1 + over
+        rw = rx1 - rx0
+        inset_max = min(rw // 4, rh)
+        for dy in range(rh):
+            t = dy / max(1, rh - 1)
+            ins = round(inset_max * (1 - t))
+            yy = top - rh + dy
+            row_w = rw - 2 * ins
+            if row_w <= 2:
+                continue
+            course = dy % 5
+            base_tone = 1 if dy < rh * 0.28 else 2 if dy < rh * 0.68 else 3
+            for xx in range(rx0 + ins, rx1 - ins):
+                shingle = (xx + (dy // 5) * 4) % 7 == 0
+                if dy == 0:
+                    col = roof[0]
+                elif course == 4:
+                    col = roof[min(6, base_tone + 2)]
+                elif course == 0:
+                    col = roof[max(0, base_tone - 1)]
+                elif shingle:
+                    col = roof[min(6, base_tone + 1)]
+                else:
+                    col = roof[base_tone]
+                # Hip slope shading: right hip face sits one step darker
+                if xx > rx1 - ins - max(6, round(ins * 0.9) + 6):
+                    idx = min(6, roof.index(col) + 1) if col in roof else 4
+                    col = roof[idx]
+                c.p(xx, yy, col)
+        # Ridge cap + overhanging wooden fascia & deep eave shadow onto brick
+        ridge_x0, ridge_x1 = rx0 + inset_max, rx1 - inset_max
+        c.rect(ridge_x0, top - rh - 1, max(4, ridge_x1 - ridge_x0), 2, roof[0])
+        c.rect(rx0, top, rw, 3, trim[1])
+        c.rect(rx0, top, rw, 1, trim[0])
+        c.rect(rx0, top + 3, rw, 2, trim[4])
+        op.cast(c, x0, top + 5, W, 5, 0.56)
+        # Brick chimney seated cleanly on the left roof slope
+        ch_x = x0 + max(14, W // 6)
+        ch_base = top - rh // 2 + 2
+        chimney(c, ch_x, ch_base, wall, h=14)
+        self.smoke.append([ch_x + 4, ch_base - 18, 'chimney'])
+        # Central gabled dormer window projecting out of the pitched roof
+        dw = min(38, max(24, W // 4))
+        dcx = x0 + W // 2
+        dx0 = dcx - dw // 2
+        dy_bot = top - 5
+        dh = 20
+        op.cast(c, dx0 + 3, dy_bot - dh + 4, dw + 2, dh + 1, 0.56)
+        c.rect(dx0, dy_bot - dh, dw, dh, trim[1])
+        c.rect(dx0, dy_bot - dh, 1, dh, trim[0])
+        c.rect(dx0 + dw - 1, dy_bot - dh, 1, dh, trim[4])
+        # Dormer mini-gable roof
+        for gy in range(9):
+            gw = dw + 6 - gy * 3
+            if gw < 4:
+                break
+            c.rect(dcx - gw // 2, dy_bot - dh - 1 - gy, gw, 1, roof[1 if gy < 6 else 0])
+        sash(self, dcx, dy_bot - 2, max(10, dw - 10), 14, trim, stone)
+        # Left projecting three-bay sunlit sunroom
+        px0 = x1 - self.porch_w
+        sun_x0, sun_x1 = x0 + 6, px0 - 6
+        sun_w = sun_x1 - sun_x0
+        if sun_w >= 34:
+            cast_right(c, sun_x1, top + 6, base - found_h - top - 6, 4, 0.56)
+            fm.brick(c, sun_x0, top + 6, sun_w, base - found_h - top - 6, wall)
+            c.rect(sun_x0 - 1, top + 6, sun_w + 2, 3, stone[0])
+            c.rect(sun_x0 - 1, top + 9, sun_w + 2, 1, stone[4])
+            n_win = 3 if sun_w >= 62 else 2
+            step = sun_w // n_win
+            for wi in range(n_win):
+                wcx = sun_x0 + wi * step + step // 2
+                sash(self, wcx, base - found_h - 6, min(15, max(10, step - 6)), 28, trim, stone)
+        # Covered right-hand brick-pier entry porch + stone steps + 44px oak/glass door
+        dx = self.door_x
+        c.rect(px0, top + 5, self.porch_w - 2, base - top - 5, ROOM[5])
+        op.cast(c, px0, top + 5, self.porch_w - 2, 6, 0.52)
+        # Tapered brick porch piers framing the entrance
+        for pier_x in (px0, x1 - 10):
+            fm.brick(c, pier_x, base - 34, 8, 34, wall)
+            c.rect(pier_x - 1, base - 36, 10, 3, stone[0])
+            c.rect(pier_x - 1, base - 33, 10, 1, stone[4])
+            c.rect(pier_x + 1, top + 5, 6, base - 41 - top, trim[1])
+            c.rect(pier_x + 1, top + 5, 1, base - 41 - top, trim[0])
+            c.rect(pier_x + 6, top + 5, 1, base - 41 - top, trim[4])
+        # Recessed oak & leaded-glass front door + raised stone steps
+        c.rect(dx - 10, base - 52, 20, 44, WOOD[4])
+        op.glass(c, dx - 7, base - 49, 14, 15)
+        self.panes.append((dx - 6, base - 48, 12, 13, 'warm', True))
+        c.rect(dx - 7, base - 32, 14, 22, WOOD[2])
+        c.rect(dx + 4, base - 24, 2, 3, GOLD[1])
+        for j in range(4):
+            c.rect(dx - 11 - j, base - 10 + j * 3, 22 + 2 * j, 3, stone[1 + (j % 2)])
+            c.rect(dx - 11 - j, base - 10 + j * 3, 22 + 2 * j, 1, stone[0])
+        self.lamp(dx - 12, base - 44)
+        self.foot(CONCRETE)
+
+
+class CornerTavern(Block):
+    """Midcentury corner tavern, drugstore or deli (1900-1960): brick & limestone
+    corner landmark with a projecting octagonal turret crowned by a pointed copper
+    or slate cap, wraparound striped awning, glowing stained-glass transoms, faded
+    painted brick ghost sign, and projecting vertical corner neon."""
+    FLOORS = dict(row=2, tall=3, wide=2, hall=3, shop=2, cottage=2, hut=2, stall=1)
+    H0, H1, PARA, HEAD = 60, 42, 18, 48
+
+    def plan(self):
+        self.tur_w = min(38, max(28, self.W // 4 + 4))
+        self.door_x = self.x0 + self.tur_w // 2
+        self.door_size = (22, 44)
+
+    def paint(self):
+        c, s = self.c, self.s
+        x0, x1, W, base, top = self.x0, self.x1, self.W, self.base, self.top
+        wall, stone, cap_r, awn_r = s['wall'], s['stone'], s['cap'], s['awning']
+        t0 = self.floor(0)[0]
+        self.deck(None, TAR, stone, y=top, hvac=False)
+        # Main brick facade + stone cornice & belt course
+        fm.brick(c, x0, top, W, base - top, wall)
+        c.rect(x0 - 3, top, W + 6, 7, stone[2])
+        c.rect(x0 - 3, top, W + 6, 2, stone[0])
+        c.rect(x0 - 3, top + 6, W + 6, 2, stone[4])
+        for xx in range(x0, x1, 8):
+            raised(c, xx, top + 8, 3, 5, stone, 2)
+        op.cast(c, x0, top + 13, W, 3, 0.56)
+        c.rect(x0 - 2, t0 - 2, W + 4, 4, stone[1])
+        c.rect(x0 - 2, t0 - 2, W + 4, 1, stone[0])
+        c.rect(x0 - 2, t0 + 1, W + 4, 1, stone[4])
+        # Upper-floor windows on the main wing to the right of the corner turret
+        tur_w = self.tur_w
+        mx0 = x0 + tur_w + 4
+        mbays = bays(mx0, max(24, x1 - mx0 - 6), 28)
+        for i in range(1, self.floors):
+            t, b = self.floor(i)
+            for k, (a, b_) in enumerate(mbays):
+                # Leave rightmost upper bay on 2-story wide fronts for a faded painted brick ghost sign
+                if i == 1 and len(mbays) >= 3 and k == len(mbays) - 1:
+                    gx = a + 2
+                    gw = b_ - a - 4
+                    c.rect(gx, t + 8, gw, 22, CREAM[2])
+                    c.rect(gx + 1, t + 9, gw - 2, 20, wall[2])
+                    gword = s['ghost']
+                    if text_w(gword) + 4 <= gw:
+                        text(c, gx + (gw - text_w(gword)) // 2, t + 15, gword, CREAM[1])
+                    continue
+                sash(self, (a + b_) // 2, b - 7, 15, 26, CREAM, stone)
+        # Projecting corner octagonal turret bay on the left street corner
+        cast_right(c, x0 + tur_w, top, base - top, 5, 0.54)
+        bev = 6
+        c.rect(x0, top + 4, bev, t0 - top - 4, wall[1])
+        c.rect(x0 + bev, top + 4, tur_w - 2 * bev, t0 - top - 4, wall[2])
+        c.rect(x0 + tur_w - bev, top + 4, bev, t0 - top - 4, wall[4])
+        c.rect(x0 + tur_w - 1, top + 4, 1, t0 - top - 4, wall[5])
+        # Pointed conical turret roof cap + brass finial rising boldly above the cornice
+        tcx = x0 + tur_w // 2
+        cap_h = 26
+        c.rect(x0 - 3, top - 1, tur_w + 6, 4, cap_r[2])
+        c.rect(x0 - 3, top - 1, tur_w + 6, 1, cap_r[0])
+        for dy in range(cap_h):
+            t_ = dy / max(1, cap_h - 1)
+            hw = max(1, round((tur_w / 2 + 2) * (1 - t_ * 0.92)))
+            yy = top - 2 - dy
+            for dx_ in range(-hw, hw + 1):
+                nx = dx_ / max(1.0, hw)
+                st = 0 if nx < -0.45 else 1 if nx < 0.0 else 2 if nx < 0.45 else 4
+                if dy % 6 == 0:
+                    st = min(6, st + 1)
+                c.p(tcx + dx_, yy, cap_r[st])
+        c.rect(tcx, top - cap_h - 9, 1, 8, GOLD[1])
+        c.rect(tcx - 1, top - cap_h - 6, 3, 2, GOLD[0])
+        # Turret upper windows
+        for i in range(1, self.floors):
+            t, b = self.floor(i)
+            sash(self, tcx, b - 7, max(10, tur_w - 2 * bev - 4), 25, CREAM, stone)
+            c.rect(x0 - 1, t, tur_w + 2, 2, stone[0])
+            c.rect(x0 - 1, t + 2, tur_w + 2, 1, stone[4])
+        # Ground-floor chamfered corner tavern/deli entrance + mahogany storefront + stained-glass transom
+        c.rect(x0, t0 + 2, W, base - t0 - 2, WOOD[4])
+        dx = self.door_x
+        c.rect(dx - 13, t0 + 6, 26, base - t0 - 6, INK[5])
+        glass_door(self, dx, base, 20, 44, WOOD, kind='shop')
+        c.rect(dx - 11, t0 + 6, 22, 6, s['transom'][1])
+        for tx_ in range(dx - 9, dx + 10, 4):
+            c.rect(tx_, t0 + 6, 1, 6, GOLD[2])
+        self.panes.append((dx - 10, t0 + 7, 20, 4, 'warm', True))
+        self.lamp(dx - 13, t0 + 18)
+        self.lamp(dx + 12, t0 + 18)
+        # Main street-side storefront windows with stained-glass transoms & brass kickplate
+        sx0, sx1 = x0 + tur_w + 4, x1 - 5
+        if sx1 - sx0 >= 24:
+            box_sign(self, sx0, t0 + 4, sx1 - sx0, 12, s['word'], awn_r, CREAM)
+            shopfront(self, sx0, t0 + 18, sx1 - sx0, base - t0 - 18, WOOD, WOOD, s['goods'], transom=0)
+            c.rect(sx0 + 2, t0 + 19, sx1 - sx0 - 4, 5, s['transom'][1])
+            for tx_ in range(sx0 + 4, sx1 - 4, 5):
+                c.rect(tx_, t0 + 19, 1, 5, GOLD[2])
+            self.panes.append((sx0 + 3, t0 + 20, sx1 - sx0 - 6, 3, 'warm', True))
+            c.rect(sx0, base - 6, sx1 - sx0, 2, GOLD[2])
+        # Wraparound striped canvas awning cleanly below the fascia signboard
+        awning(c, x0 + 2, t0 + 16, W - 4, awn_r, CREAM, depth=6)
+        # Vertical corner neon blade sign projecting from the corner turret
+        _vertical_blade(self, x0 - 4, top + 14, s['blade'], awn_r, CREAM, s['neon'])
+        self.foot(CONCRETE)
+
+
+# ------------------------------------------------------------------ global midcentury (1930s-1970s)
+
+NAIROBI_STONE = ramp(225, 0.025, lift=-0.06)
+BASALT_TIN = ramp(215, 0.03, lift=-0.12)
+CORAL_STUCCO = ramp(44, 0.065, lift=0.05)
+
+
+class BriseSoleil(Block):
+    """Tropical Modernist concrete office, bank or civic block (1948-1978):
+    raised pilotis ground arcade over a recessed glazed lobby, upper facade
+    wrapped in a deep concrete brise-soleil sun-screen grid casting crisp
+    shadows onto recessed glass, colourful mosaic spandrels, and a floating
+    cantilevered roof sun-slab."""
+    FLOORS = dict(row=4, tall=5, wide=4, hall=5, shop=3, cottage=3, hut=3, stall=1)
+    H0, H1, PARA, HEAD = 60, 42, 16, 44
+
+    def plan(self):
+        self.bays = bays(self.x0 + 6, self.W - 12, 28)
+        mid = self.bays[len(self.bays) // 2]
+        self.door_x = (mid[0] + mid[1]) // 2
+        self.door_size = (24, 44)
+
+    def paint(self):
+        c, s = self.c, self.s
+        x0, x1, W, base, top = self.x0, self.x1, self.W, self.base, self.top
+        conc, tile, mode = s['conc'], s['tile'], s.get('mode', 'eggcrate')
+        glass = TINT[s.get('glass', 'blue')]
+        mull = BRONZE if s.get('glass') == 'bronze' else ALU
+        t0 = self.floor(0)[0]
+        self.deck(None, GRAVEL, conc, y=top, hvac=True)
+        # Main concrete volume above the raised pilotis ground loggia
+        stucco(c, x0, top, W, t0 - top, conc, 1, self.seed)
+        # Deep shaded pilotis loggia at street level with recessed glazed storefront/lobby
+        c.rect(x0 + 2, t0, W - 4, base - t0, ROOM[6])
+        op.cast(c, x0 + 2, t0, W - 4, 10, 0.48)
+        # Recessed plate-glass lobby & shops behind the pilotis columns
+        dx = self.door_x
+        c.rect(x0 + 8, t0 + 10, W - 16, base - t0 - 10, mull[4])
+        interior(c, x0 + 10, t0 + 12, W - 20, base - t0 - 16, 'shelves', self.seed + 3)
+        reflect(c, x0 + 10, t0 + 12, W - 20, base - t0 - 16, glass, self.seed + 5)
+        self.panes.append((x0 + 10, t0 + 12, W - 20, base - t0 - 16, 'office', True))
+        glass_door(self, dx, base, 24, 44, mull, kind='office')
+        # Structural concrete pilotis columns framing the open shaded colonnade
+        for a, _ in self.bays:
+            cx_p = a - 2
+            c.rect(cx_p, t0, 6, base - t0, conc[2])
+            c.rect(cx_p, t0, 2, base - t0, conc[0])
+            c.rect(cx_p + 4, t0, 2, base - t0, conc[4])
+            c.rect(cx_p - 1, base - 4, 8, 4, CONCRETE[4])
+            cast_right(c, cx_p + 6, t0 + 2, base - t0 - 2, 4, 0.56)
+        c.rect(x1 - 8, t0, 6, base - t0, conc[2])
+        c.rect(x1 - 8, t0, 2, base - t0, conc[0])
+        c.rect(x1 - 4, t0, 2, base - t0, conc[4])
+        c.rect(x1 - 9, base - 4, 8, 4, CONCRETE[4])
+        # Heavy overhanging transfer slab between pilotis and brise-soleil upper block
+        c.rect(x0 - 3, t0 - 4, W + 6, 5, conc[1])
+        c.rect(x0 - 3, t0 - 4, W + 6, 1, conc[0])
+        c.rect(x0 - 3, t0, W + 6, 2, conc[4])
+        op.cast(c, x0, t0 + 2, W, 5, 0.50)
+        # Upper floors: deep recessed glass behind concrete brise-soleil sun-breakers + mosaic spandrels
+        for i in range(1, self.floors):
+            t, b = self.floor(i)
+            # Coloured glazed mosaic/terracotta spandrel band
+            c.rect(x0 + 4, b - 10, W - 8, 9, tile[2])
+            c.rect(x0 + 4, b - 10, W - 8, 1, tile[0])
+            c.rect(x0 + 4, b - 2, W - 8, 1, tile[4])
+            for mx in range(x0 + 8, x1 - 8, 8):
+                c.rect(mx, b - 9, 1, 7, tile[3])
+            # Recessed window ribbon behind the sun-screen
+            gy, gh = t + 4, b - t - 14
+            gx0, gx1 = x0 + 6, x1 - 6
+            c.rect(gx0, gy, gx1 - gx0, gh, glass[5])
+            for yy in range(gy, gy + gh):
+                by = yy - gy
+                for xx in range(gx0, gx1):
+                    col = glass[6] if by < 3 else glass[5] if by < 5 else glass[4] if by < gh - 4 else glass[5]
+                    if by >= 4 and ((xx - gx0) + by + i * 7 + self.seed) % 29 in (5, 6):
+                        col = glass[3]
+                    elif by >= 5 and ((xx - gx0) + by + i * 7 + self.seed) % 29 == 7:
+                        col = glass[2]
+                    c.p(xx, yy, col)
+            for mx in range(gx0 + 14, gx1 - 4, 14):
+                c.rect(mx, gy, 1, gh, mull[4])
+            self.panes.append((gx0 + 2, gy + 2, gx1 - gx0 - 4, gh - 4, 'office', h2(i, self.seed, 17) < 0.65))
+            # Brise-soleil concrete fins (egg-crate grid or rhythmic vertical/horizontal louvres)
+            if mode == 'eggcrate':
+                for fx in range(gx0, gx1 + 1, 14):
+                    c.rect(fx, gy - 2, 3, gh + 3, conc[1])
+                    c.rect(fx, gy - 2, 1, gh + 3, conc[0])
+                    c.rect(fx + 2, gy - 2, 1, gh + 3, conc[4])
+                    cast_right(c, fx + 3, gy, gh, 4, 0.50)
+                c.rect(gx0, gy + gh // 2, gx1 - gx0, 2, conc[1])
+                c.rect(gx0, gy + gh // 2, gx1 - gx0, 1, conc[0])
+                op.cast(c, gx0, gy + gh // 2 + 2, gx1 - gx0, 3, 0.54)
+            elif mode == 'vertical':
+                for fx in range(gx0 + 4, gx1 - 2, 8):
+                    c.rect(fx, gy - 2, 2, gh + 4, conc[0])
+                    c.rect(fx + 1, gy - 2, 1, gh + 4, conc[3])
+                    cast_right(c, fx + 2, gy, gh, 3, 0.52)
+            else:
+                for fy in range(gy + 4, gy + gh - 2, 6):
+                    c.rect(gx0, fy, gx1 - gx0, 2, conc[0])
+                    c.rect(gx0, fy + 1, gx1 - gx0, 1, conc[3])
+                    op.cast(c, gx0, fy + 2, gx1 - gx0, 2, 0.54)
+            # Deep projecting floor-slab brow casting strong tropical midday shadow
+            c.rect(x0 - 2, t, W + 4, 4, conc[1])
+            c.rect(x0 - 2, t, W + 4, 1, conc[0])
+            c.rect(x0 - 2, t + 3, W + 4, 1, conc[4])
+            op.cast(c, x0 + 4, t + 4, W - 8, 5, 0.50)
+        # Floating cantilevered tropical modernist sun-canopy roof slab on slim roof posts
+        c.rect(x0 + 6, top + 6, W - 12, 2, tile[2])
+        c.rect(x0 + 6, top + 6, W - 12, 1, tile[0])
+        can_y = top - 14
+        for sx in range(x0 + 16, x1 - 16, max(28, W // 4)):
+            c.rect(sx, can_y + 4, 2, 10, conc[3])
+            c.rect(sx, can_y + 4, 1, 10, conc[0])
+        c.rect(x0 - 5, can_y, W + 10, 5, conc[1])
+        c.rect(x0 - 5, can_y, W + 10, 2, conc[0])
+        c.rect(x0 - 5, can_y + 4, W + 10, 2, conc[4])
+        op.cast(c, x0 - 2, can_y + 6, W + 4, 4, 0.54)
+        self.foot(CONCRETE)
+
+
+class Duka(Block):
+    """East African stone-arcade duka shop-house (1910-1970, Nairobi, Mombasa,
+    Dar es Salaam, Kampala): dressed grey basalt or warm ochre-plaster colonnade
+    under a pitched corrugated-iron hipped roof, upstairs timber verandah on
+    two-storey blocks, painted Swahili/English fascia boards and shaded shop bays."""
+    FLOORS = dict(row=2, tall=2, wide=2, hall=2, shop=1, cottage=1, hut=1, stall=1)
+    H0, H1, PARA, HEAD = 58, 42, 0, 48
+
+    def plan(self):
+        self.bays = bays(self.x0 + 4, self.W - 8, 34)
+        mid = self.bays[len(self.bays) // 2]
+        self.door_x = (mid[0] + mid[1]) // 2
+        self.door_size = (22, 44)
+
+    def paint(self):
+        c, s = self.c, self.s
+        x0, x1, W, base, top = self.x0, self.x1, self.W, self.base, self.top
+        wall, roof, fascia, fg = s['wall'], s['roof'], s['fascia'], s['fg']
+        t0 = self.floor(0)[0]
+        # Main masonry wall (dressed Nairobi grey stone ashlar or warm plaster)
+        if s.get('stone'):
+            panels(c, x0, top, W, base - top, wall, 18, 9, 2, self.seed)
+        else:
+            stucco(c, x0, top, W, base - top, wall, 2, self.seed)
+        # Pitched corrugated-iron hipped roof rising cleanly above wide overhanging eaves
+        rh = min(36, max(24, W // 5 + 12))
+        over = 6
+        rx0, rx1 = x0 - over, x1 + over
+        rw = rx1 - rx0
+        inset_max = min(rw // 4, rh)
+        for dy in range(rh):
+            t = dy / max(1, rh - 1)
+            ins = round(inset_max * (1 - t))
+            yy = top - rh + dy
+            for xx in range(rx0 + ins, rx1 - ins):
+                rib = (xx - rx0) % 4
+                base_st = 1 if dy < rh * 0.30 else 2 if dy < rh * 0.72 else 3
+                st = max(0, base_st - 1) if rib == 0 else min(6, base_st + 1) if rib == 3 else base_st
+                if xx > rx1 - ins - max(6, round(ins * 0.85) + 6):
+                    st = min(6, st + 1)
+                c.p(xx, yy, roof[st])
+        c.rect(rx0 + inset_max, top - rh - 1, max(4, rw - 2 * inset_max), 2, roof[0])
+        c.rect(rx0, top, rw, 3, WOOD[2])
+        c.rect(rx0, top, rw, 1, WOOD[0])
+        c.rect(rx0, top + 3, rw, 2, WOOD[4])
+        op.cast(c, x0, top + 5, W, 6, 0.54)
+        # Upper-floor timber verandah with shuttered doors/windows on 2-storey duka
+        if self.floors >= 2:
+            t1, b1 = self.floor(1)
+            c.rect(x0 + 2, t1 + 4, W - 4, b1 - t1 - 6, ROOM[5])
+            op.cast(c, x0 + 2, t1 + 4, W - 4, 6, 0.52)
+            for a, b_ in self.bays:
+                cx = (a + b_) // 2
+                sash(self, cx, b1 - 10, 14, 24, WHITE, wall)
+                # Flanking timber shutters
+                c.rect(cx - 12, b1 - 34, 4, 24, fascia[3])
+                c.rect(cx + 8, b1 - 34, 4, 24, fascia[3])
+            # Turned timber verandah railing & posts
+            vy = b1 - 12
+            c.rect(x0, vy, W, 2, WOOD[1])
+            c.rect(x0, vy + 9, W, 3, WOOD[3])
+            for px in range(x0 + 2, x1 - 2, 4):
+                c.rect(px, vy + 2, 1, 7, WOOD[2])
+            for a, _ in self.bays:
+                c.rect(a - 1, t1 + 2, 3, b1 - t1 - 2, WOOD[2])
+                c.rect(a - 1, t1 + 2, 1, b1 - t1 - 2, WOOD[0])
+            c.rect(x1 - 4, t1 + 2, 3, b1 - t1 - 2, WOOD[3])
+        # Bold hand-painted East African fascia signboard spanning the ground arcade
+        sy = t0 + 2 if self.floors >= 2 else top + 5
+        c.rect(x0 + 1, sy, W - 2, 13, fascia[2])
+        c.rect(x0 + 1, sy, W - 2, 1, fascia[0])
+        c.rect(x0 + 1, sy + 12, W - 2, 1, fascia[4])
+        box_sign(self, x0 + 2, sy, W - 4, 13, s['word'], fascia, fg)
+        op.cast(c, x0 + 2, sy + 13, W - 4, 5, 0.50)
+        # Deep shaded ground-floor veranda arcade with stone/plaster pillars & bustling duka displays
+        ay = sy + 13
+        c.rect(x0 + 2, ay, W - 4, base - ay, ROOM[6])
+        dx = self.door_x
+        for a, b_ in self.bays:
+            sw = b_ - a - 6
+            if a <= dx < b_:
+                glass_door(self, dx, base, 22, 42, WOOD, kind='shop')
+                self.lamp(dx, ay + 2)
+            elif sw >= 18:
+                shopfront(self, a + 3, ay + 4, sw, base - ay - 4, WOOD, wall, s['goods'], transom=0)
+            # Arcade columns between bays
+            c.rect(a - 2, ay, 5, base - ay, wall[1])
+            c.rect(a - 2, ay, 1, base - ay, wall[0])
+            c.rect(a + 2, ay, 1, base - ay, wall[4])
+            cast_right(c, a + 3, ay + 2, base - ay - 2, 3, 0.56)
+        c.rect(x1 - 5, ay, 5, base - ay, wall[2])
+        c.rect(x1 - 1, ay, 1, base - ay, wall[4])
+        self.foot(CONCRETE)
+
+
+class Sangga(Block):
+    """Midcentury Korean commercial sangga & geundae brick shop-house (1930-1975,
+    Seoul, Busan, Daegu): red-brick with granite banding, postwar glazed-tile
+    concrete sangga, or pitched-roof yangok shop-house, dressed with crisp Hangul
+    signboards and glowing vertical Hangul neon blade signs."""
+    FLOORS = dict(row=3, tall=4, wide=3, hall=4, shop=2, cottage=2, hut=2, stall=1)
+    H0, H1, PARA, HEAD = 56, 40, 18, 44
+
+    def plan(self):
+        self.bays = bays(self.x0 + 6, self.W - 12, 26)
+        mid = self.bays[len(self.bays) // 2]
+        self.door_x = (mid[0] + mid[1]) // 2
+        self.door_size = (22, 44)
+
+    def paint(self):
+        c, s = self.c, self.s
+        x0, x1, W, base, top = self.x0, self.x1, self.W, self.base, self.top
+        wall, trim, accent = s['wall'], s['trim'], s['accent']
+        pitched = s.get('pitched', False)
+        t0 = self.floor(0)[0]
+        if not pitched:
+            self.deck(None, TAR, trim, y=top, hvac=False)
+        # Wall material: red brick with granite bands, or glazed-tile concrete sangga
+        if s.get('brick'):
+            fm.brick(c, x0, top, W, base - top, wall)
+        else:
+            panels(c, x0, top, W, base - top, wall, 14, 8, 2, self.seed)
+        if pitched:
+            # Midcentury Korean yangok dark-slate hipped roof with overhanging eaves
+            rh = min(32, max(22, W // 5 + 10))
+            over = 5
+            rx0, rx1 = x0 - over, x1 + over
+            rw = rx1 - rx0
+            inset_max = min(rw // 4, rh)
+            for dy in range(rh):
+                t = dy / max(1, rh - 1)
+                ins = round(inset_max * (1 - t))
+                yy = top - rh + dy
+                for xx in range(rx0 + ins, rx1 - ins):
+                    tile_st = 1 if dy < rh * 0.3 else 2 if dy < rh * 0.7 else 3
+                    if dy % 4 == 3:
+                        tile_st = min(6, tile_st + 2)
+                    elif (xx + (dy // 4) * 3) % 6 == 0:
+                        tile_st = min(6, tile_st + 1)
+                    if xx > rx1 - ins - max(5, round(ins * 0.85) + 5):
+                        tile_st = min(6, tile_st + 1)
+                    c.p(xx, yy, SLATE[tile_st])
+            c.rect(rx0 + inset_max, top - rh - 1, max(4, rw - 2 * inset_max), 2, SLATE[0])
+            c.rect(rx0, top, rw, 3, WOOD[2])
+            c.rect(rx0, top + 3, rw, 2, WOOD[4])
+            op.cast(c, x0, top + 5, W, 5, 0.56)
+        else:
+            # Stepped granite/concrete Korean midcentury parapet cornice
+            c.rect(x0 - 3, top, W + 6, 7, trim[1])
+            c.rect(x0 - 3, top, W + 6, 2, trim[0])
+            c.rect(x0 - 3, top + 6, W + 6, 2, trim[4])
+            op.cast(c, x0, top + 8, W, 3, 0.58)
+            # Raised central signboard parapet crown
+            cw = min(56, max(30, W // 2))
+            cx0 = x0 + (W - cw) // 2
+            c.rect(cx0, top - 8, cw, 9, trim[1])
+            c.rect(cx0, top - 8, cw, 2, trim[0])
+            c.rect(cx0 + cw - 2, top - 8, 2, 9, trim[4])
+        # Horizontal granite/tile belt bands + crisp gridded Korean midcentury windows
+        for i in range(1, self.floors):
+            t, b = self.floor(i)
+            c.rect(x0, b - 2, W, 3, trim[1])
+            c.rect(x0, b - 2, W, 1, trim[0])
+            for a, b_ in self.bays:
+                sash(self, (a + b_) // 2, b - 6, 15, 24, WHITE, trim)
+        # Bold Hangul horizontal signboard across ground-floor fascia
+        c.rect(x0 + 2, t0 + 2, W - 4, 14, accent[2])
+        c.rect(x0 + 2, t0 + 2, W - 4, 1, accent[0])
+        c.rect(x0 + 2, t0 + 15, W - 4, 1, accent[4])
+        box_sign(self, x0 + 3, t0 + 2, W - 6, 14, s['word'], accent, CREAM)
+        op.cast(c, x0 + 3, t0 + 16, W - 6, 3, 0.56)
+        # Ground-floor glazed sliding wooden/aluminum shopfronts + entrance
+        dx = self.door_x
+        for a, b_ in self.bays:
+            if a <= dx < b_:
+                glass_door(self, dx, base, 22, 42, WOOD if s.get('brick') else ALU, kind='shop')
+                self.lamp(dx, t0 + 17)
+        left = [(a, b_) for a, b_ in self.bays if b_ <= dx - 10]
+        right = [(a, b_) for a, b_ in self.bays if a >= dx + 10]
+        for run in (left, right):
+            if not run:
+                continue
+            a, b_ = run[0][0], run[-1][1]
+            if b_ - a >= 20:
+                shopfront(self, a + 2, t0 + 17, b_ - a - 4, base - t0 - 17,
+                          WOOD if s.get('brick') else ALU, trim, s['goods'], transom=0)
+        # Projecting vertical Hangul neon blade sign on left facade edge
+        if self.floors >= 2 and W >= 80:
+            _vertical_blade(self, x0 - 4, top + 12, s['blade'], accent, CREAM, s['neon'])
+        self.foot(CONCRETE)
+
+
+class Porteno(Block):
+    """Rioplatense Beaux-Arts corner café notable & petit hotel (1905-1955,
+    Buenos Aires, Montevideo, Rosario): warm French-influenced limestone plaster,
+    steep dark-slate mansard roof with arched dormers, oxidized-copper corner
+    cupola dome, tall shuttered French doors with wrought-iron balcones, and a
+    mahogany-framed corner café with striped awning."""
+    FLOORS = dict(row=3, tall=4, wide=3, hall=4, shop=2, cottage=2, hut=2, stall=1)
+    H0, H1, PARA, HEAD = 60, 44, 0, 56
+
+    def plan(self):
+        self.bays = bays(self.x0 + 6, self.W - 12, 28)
+        self.door_x = self.bays[0][0] + (self.bays[0][1] - self.bays[0][0]) // 2 if len(self.bays) >= 2 else self.x0 + self.W // 2
+        self.door_size = (22, 44)
+
+    def paint(self):
+        c, s = self.c, self.s
+        x0, x1, W, base, top = self.x0, self.x1, self.W, self.base, self.top
+        wall, mansard, awn, cupola = s['wall'], s['mansard'], s['awning'], s['cupola']
+        t0 = self.floor(0)[0]
+        # Warm French-plaster ashlar facade with deep rusticated ground-floor base
+        stucco(c, x0, top, W, base - top, wall, 1, self.seed)
+        for yy in range(t0, base, 7):
+            c.rect(x0, yy, W, 1, wall[4])
+        # Steep dark-slate French mansard roof with ornate arched dormers
+        mh = 28
+        for dy in range(mh):
+            t = dy / max(1, mh - 1)
+            ins = round(8 * (1 - t))
+            yy = top - mh + dy
+            for xx in range(x0 - 2 + ins, x1 + 2 - ins):
+                st = 1 if dy < 7 else 2 if dy < 19 else 3
+                if dy % 4 == 3:
+                    st = min(6, st + 1)
+                elif (xx + (dy // 4) * 3) % 5 == 0:
+                    st = min(6, st + 1)
+                c.p(xx, yy, mansard[st])
+        # Cresting ironwork rail along the top of the mansard
+        c.rect(x0 + 6, top - mh - 2, W - 12, 2, wall[0])
+        for fx in range(x0 + 8, x1 - 8, 5):
+            c.rect(fx, top - mh - 5, 1, 3, INK[4])
+        # Moulded cornice beneath the mansard eaves
+        c.rect(x0 - 4, top, W + 8, 7, wall[1])
+        c.rect(x0 - 4, top, W + 8, 2, wall[0])
+        c.rect(x0 - 4, top + 6, W + 8, 2, wall[4])
+        for xx in range(x0, x1, 7):
+            raised(c, xx, top + 7, 3, 5, wall, 2)
+        op.cast(c, x0, top + 12, W, 3, 0.56)
+        # Arched dormers seated in the mansard slope (skipping the leftmost bay if cupola sits there)
+        has_cupola = W >= 112
+        for k, (a, b_) in enumerate(self.bays):
+            if has_cupola and k == 0:
+                continue
+            dcx = (a + b_) // 2
+            c.rect(dcx - 8, top - 18, 16, 17, wall[1])
+            c.rect(dcx - 9, top - 20, 18, 3, wall[0])
+            c.rect(dcx - 6, top - 22, 12, 2, wall[0])
+            op.glass(c, dcx - 5, top - 15, 10, 12)
+            self.panes.append((dcx - 4, top - 14, 8, 10, 'warm', h2(dcx, top, self.seed) < 0.55))
+        # Iconic Buenos Aires corner copper cupola dome rising over the left corner bay
+        if has_cupola:
+            ba, bb = self.bays[0]
+            ccx = (ba + bb) // 2
+            crx = max(12, (bb - ba) // 2 + 2)
+            # Stone drum + domed copper shell + finial spire
+            c.rect(ccx - crx, top - 10, 2 * crx, 11, wall[1])
+            c.rect(ccx - crx, top - 10, 2 * crx, 2, wall[0])
+            dome_h = 24
+            for dy in range(dome_h):
+                u = dy / max(1, dome_h - 1)
+                hw = max(2, round(crx * math.sqrt(max(0.0, 1.0 - (u * 0.94) ** 2))))
+                yy = top - 11 - dy
+                for dx_ in range(-hw, hw + 1):
+                    nx = dx_ / max(1.0, hw)
+                    st = 0 if nx < -0.45 else 1 if nx < 0.0 else 2 if nx < 0.45 else 4
+                    if abs(dx_) in (hw // 2, hw):
+                        st = min(6, st + 1)
+                    c.p(ccx + dx_, yy, cupola[st])
+            c.rect(ccx, top - 11 - dome_h - 9, 1, 9, GOLD[1])
+            c.rect(ccx - 1, top - 11 - dome_h - 6, 3, 2, GOLD[0])
+        # Upper floors: tall French casement doors + projecting wrought-iron balcones
+        for i in range(1, self.floors):
+            t, b = self.floor(i)
+            for a, b_ in self.bays:
+                cx = (a + b_) // 2
+                sash(self, cx, b - 6, 15, 30, WHITE, wall)
+                # Flanking timber French shutters
+                c.rect(cx - 12, b - 36, 3, 30, awn[3])
+                c.rect(cx + 9, b - 36, 3, 30, awn[3])
+                # Projecting stone balcony slab + wrought-iron railing
+                by = b - 5
+                op.cast(c, cx - 12, by + 3, 24, 3, 0.56)
+                c.rect(cx - 12, by, 24, 3, wall[1])
+                c.rect(cx - 12, by, 24, 1, wall[0])
+                c.rect(cx - 12, by + 2, 24, 1, wall[4])
+                c.rect(cx - 11, by - 9, 22, 1, INK[1])
+                c.rect(cx - 11, by - 8, 22, 1, INK[4])
+                for rx in range(cx - 11, cx + 12, 3):
+                    c.rect(rx, by - 8, 1, 8, INK[4])
+        # Moulded stone belt course over the café notable ground floor
+        c.rect(x0 - 2, t0 - 3, W + 4, 5, wall[1])
+        c.rect(x0 - 2, t0 - 3, W + 4, 1, wall[0])
+        c.rect(x0 - 2, t0 + 1, W + 4, 1, wall[4])
+        op.cast(c, x0, t0 + 2, W, 3, 0.56)
+        # Ground-floor mahogany café notable storefront + brass fascia + striped awning
+        dx = self.door_x
+        c.rect(x0 + 3, t0 + 3, W - 6, 12, awn[3])
+        c.rect(x0 + 3, t0 + 3, W - 6, 1, GOLD[1])
+        c.rect(x0 + 3, t0 + 14, W - 6, 1, GOLD[2])
+        box_sign(self, x0 + 4, t0 + 3, W - 8, 12, s['word'], awn, GOLD)
+        for a, b_ in self.bays:
+            sw = b_ - a - 6
+            if a <= dx < b_:
+                glass_door(self, dx, base, 22, 44, WOOD, kind='shop')
+                self.lamp(dx - 13, t0 + 20)
+                self.lamp(dx + 12, t0 + 20)
+            elif sw >= 16:
+                shopfront(self, a + 3, t0 + 17, sw, base - t0 - 17, WOOD, wall, 'counter', transom=0)
+                c.rect(a + 3, base - 6, sw, 2, GOLD[2])
+        awning(c, x0 + 3, t0 + 15, W - 6, awn, CREAM, depth=6)
+        self.foot(CONCRETE)
+
+
 # ------------------------------------------------------------------ the looks
 
 NEW = {
@@ -1248,6 +2567,54 @@ NEW = {
     'market': (Market, 'Supermarket', [
         dict(wall=CREAM, face=RED, ink=WHITE, word='FOODS', neon='red'), dict(wall=WHITE, face=JADE, ink=WHITE, word='MARKET', neon='green'),
         dict(wall=BUFF, face=COBALT, ink=YELLOW, word='SAVE', neon='blue')]),
+    'chicagoloft': (ChicagoLoft, 'Chicago School commercial tower', [
+        dict(wall=TERRACOTTA, base=LIMESTONE, cornice=VERDIGRIS, trim=LIMESTONE, frame=BRONZE, awning=(GREEN, WHITE)),
+        dict(wall=CREAM, base=CONCRETE, cornice=BRONZE, trim=CREAM, frame=BRONZE, awning=(OXBLOOD, CREAM), shift=2),
+        dict(wall=BUFF, brick=True, base=LIMESTONE, cornice=CHOCOLATE, trim=LIMESTONE, frame=INK, shift=4)]),
+    'moderne': (Moderne, 'Streamline Moderne commercial block', [
+        dict(wall=LIMESTONE, vitro=VITROLITE_JADE, word='REXALL', blade='DRUGS', neon='red', goods='shelves'),
+        dict(wall=CREAM, vitro=VITROLITE_OX, word='AUTOMAT', blade='GRILL', neon='blue', goods='counter', shift=2),
+        dict(wall=MINT, vitro=VITROLITE_NAVY, word='ASTOR', blade='HOTEL', neon='amber', goods='racks', shift=4)]),
+    'deptstore': (DeptStore, 'Midcentury department store', [
+        dict(stone=LIMESTONE, trim=BRONZE, accent=JADE),
+        dict(stone=BUFF, trim=BRONZE, accent=OXBLOOD, shift=2),
+        dict(stone=CREAM, trim=VERDIGRIS, accent=COBALT, shift=4)]),
+    'greystone': (Greystone, 'Midwest greystone apartment', [
+        dict(stone=LIMESTONE, upper=LIMESTONE, trim=PINE),
+        dict(stone=LIMESTONE, upper=BRICK, brick=True, trim=CREAM, shift=2),
+        dict(stone=BUFF, upper=BUFF, brick=True, trim=CHOCOLATE, shift=4)]),
+    'courtyard': (CourtyardApt, 'Brick courtyard apartment', [
+        dict(wall=BRICK, stone=LIMESTONE, trim=PINE),
+        dict(wall=BUFF, stone=CREAM, trim=BRONZE, shift=2),
+        dict(wall=CHOCOLATE, stone=LIMESTONE, trim=SAGE, shift=4)]),
+    'googie': (Googie, 'Midcentury Googie commercial', [
+        dict(fascia=TURQ, brick=CREAM, word='LANES', neon='pink', goods='counter'),
+        dict(fascia=CRIMSON, brick=BUFF, word='AUTOS', neon='blue', goods='racks', shift=2),
+        dict(fascia=SAFFRON, brick=SAGE, word='COFFEE', neon='red', goods='counter', shift=4)]),
+    'midbungalow': (ChicagoBungalow, 'Chicago brick bungalow', [
+        dict(wall=BRICK, roof=TERRACOTTA, stone=LIMESTONE, trim=CREAM),
+        dict(wall=BUFF, roof=SLATE, stone=LIMESTONE, trim=PINE, shift=2),
+        dict(wall=CHOCOLATE, roof=SLATE, stone=CREAM, trim=CREAM, shift=4)]),
+    'cornertavern': (CornerTavern, 'Corner tavern and storefront', [
+        dict(wall=BRICK, stone=LIMESTONE, cap=VERDIGRIS, awning=JADE, transom=GOLD, word='TAP ROOM', blade='TAVERN', ghost='BEER', neon='amber', goods='counter'),
+        dict(wall=BUFF, stone=LIMESTONE, cap=SLATE, awning=OXBLOOD, transom=TURQ, word='PHARMACY', blade='DRUGS', ghost='SODA', neon='red', goods='shelves', shift=2),
+        dict(wall=CHOCOLATE, stone=CREAM, cap=BRONZE, awning=COBALT, transom=SAFFRON, word='DELI', blade='DELI', ghost='DELI', neon='blue', goods='counter', shift=4)]),
+    'brise': (BriseSoleil, 'Tropical Modernist brise-soleil block', [
+        dict(conc=CREAM, tile=COBALT, glass='blue', mode='eggcrate'),
+        dict(conc=SAND, tile=JADE, glass='green', mode='vertical', shift=2),
+        dict(conc=CONCRETE, tile=TERRACOTTA, glass='bronze', mode='horizontal', shift=4)]),
+    'duka': (Duka, 'East African stone-arcade duka', [
+        dict(wall=NAIROBI_STONE, stone=True, roof=IRONROOF['red'], fascia=OXBLOOD, fg=CREAM, word='DUKA  HOTELI', goods='shelves'),
+        dict(wall=CORAL_STUCCO, roof=TIN, fascia=JADE, fg=YELLOW, word='CHAI  BAZAAR', goods='counter', shift=2),
+        dict(wall=SAND, roof=BASALT_TIN, fascia=COBALT, fg=CREAM, word='TAILOR  DUKA', goods='racks', shift=4)]),
+    'sangga': (Sangga, 'Midcentury Korean sangga shop-house', [
+        dict(wall=BRICK, brick=True, trim=LIMESTONE, accent=OXBLOOD, word='다방', blade='다방', neon='amber', goods='counter'),
+        dict(wall=CREAM, trim=TURQ, accent=COBALT, word='약국', blade='약국', neon='blue', goods='shelves', shift=2),
+        dict(wall=BRICK, brick=True, pitched=True, trim=CREAM, accent=JADE, word='식당', blade='식당', neon='red', goods='counter', shift=4)]),
+    'porteno': (Porteno, 'Rioplatense Beaux-Arts cafe and petit hotel', [
+        dict(wall=CREAM, mansard=SLATE, awning=OXBLOOD, cupola=VERDIGRIS, word='CAFE NOTABLE'),
+        dict(wall=SAND, mansard=SLATE, awning=JADE, cupola=BRONZE, word='CONFITERIA', shift=2),
+        dict(wall=PEACH, mansard=SLATE, awning=COBALT, cupola=SLATE, word='HOTEL', shift=4)]),
 }
 ABOUT = {
     'cairo': ('modern-stucco', 'A concrete apartment house over shops, with balconies, shutters and a pigeon loft on the roof.'),
@@ -1261,10 +2628,28 @@ ABOUT = {
     'gas': ('concrete-frame', 'A gas station: pumps under a canopy, an office and service bays.'),
     'drivein': ('white-plaster', 'A drive-in burger stand with walk-up windows and a neon arrow.'),
     'market': ('concrete-frame', 'A supermarket with its specials in the windows.'),
+    'chicagoloft': ('bengal-brick', 'A steel-frame commercial block with wide three-part Chicago windows and a projecting cornice.'),
+    'moderne': ('modern-stucco', 'A Streamline Moderne block with chrome speed-lines, glass block, Vitrolite glass and a neon blade sign.'),
+    'deptstore': ('modern-stucco', 'A grand limestone department store with illuminated display vitrines, a bronze marquee and clock crest.'),
+    'greystone': ('modern-stucco', 'A Midwest greystone apartment with projecting polygonal bay windows and a stone front stoop.'),
+    'courtyard': ('bengal-brick', 'A U-shaped brick courtyard apartment framing a recessed landscaped entry court.'),
+    'googie': ('white-plaster', 'A midcentury modern commercial building under a cantilevered canopy with a neon pylon.'),
+    'midbungalow': ('bengal-brick', 'A pitched-roof Chicago brick bungalow with a dormer, sunroom and covered front porch.'),
+    'cornertavern': ('bengal-brick', 'A brick corner tavern and storefront with a turreted corner bay, wraparound awning and neon sign.'),
+    'brise': ('concrete-frame', 'A Tropical Modernist block raised on pilotis behind a deep concrete brise-soleil sun-screen.'),
+    'duka': ('modern-stucco', 'An East African stone-arcade duka shop-house under a pitched corrugated-iron roof.'),
+    'sangga': ('bengal-brick', 'A midcentury Korean brick or tiled sangga shop-house with Hangul signboards.'),
+    'porteno': ('modern-stucco', 'A Rioplatense Beaux-Arts corner café and petit hotel under a dark-slate mansard and copper cupola.'),
 }
 FORMS = dict(cairo='row shop wide tall cottage hall', tonglau='row shop tall cottage hut', highstreet='row shop wide tall hall', precinct='row shop wide tall hall',
              storey='row shop wide tall hall', habana='row shop wide tall hall', mission='row shop wide tall cottage hall',
-             walkup='row shop tall hall cottage hut', gas='row wide hall', drivein='row shop cottage', market='row wide hall')
+             walkup='row shop tall hall cottage hut', gas='row wide hall', drivein='row shop cottage', market='row wide hall',
+             chicagoloft='row tall wide hall shop cottage', moderne='row tall wide shop cottage hall',
+             deptstore='wide hall row tall', greystone='row tall cottage hut shop hall',
+             courtyard='wide row tall hall', googie='row wide hall shop',
+             midbungalow='row cottage shop', cornertavern='row tall shop cottage',
+             brise='row tall wide hall shop', duka='row wide shop cottage hall',
+             sangga='row tall shop cottage hall', porteno='row tall wide shop cottage hall')
 fmod.LOOKS.update(NEW)
 fmod.ABOUT.update(ABOUT)
 fmod.FORMS.update(FORMS)
@@ -1274,7 +2659,13 @@ SHOW = {'cairo': [('row', 12), ('tall', 10), ('shop', 7)], 'tonglau': [('row', 1
         'highstreet': [('row', 12), ('wide', 16), ('shop', 7)], 'storey': [('row', 12), ('tall', 10), ('shop', 7)],
         'habana': [('row', 12), ('tall', 10), ('shop', 7)], 'mission': [('row', 12), ('hall', 17), ('cottage', 6)],
         'walkup': [('row', 12), ('tall', 10), ('shop', 7)], 'gas': [('wide', 16), ('row', 12)],
-        'drivein': [('row', 12), ('cottage', 6)], 'market': [('wide', 16), ('row', 12)]}
+        'drivein': [('row', 12), ('cottage', 6)], 'market': [('wide', 16), ('row', 12)],
+        'chicagoloft': [('tall', 10), ('row', 12), ('wide', 16)], 'moderne': [('row', 12), ('tall', 10), ('shop', 7)],
+        'deptstore': [('wide', 16), ('row', 12)], 'greystone': [('row', 10), ('tall', 9), ('cottage', 6)],
+        'courtyard': [('wide', 16), ('row', 12)], 'googie': [('row', 12), ('wide', 16)],
+        'midbungalow': [('row', 10), ('cottage', 7)], 'cornertavern': [('row', 11), ('tall', 10), ('shop', 7)],
+        'brise': [('row', 12), ('tall', 10), ('wide', 16)], 'duka': [('row', 12), ('shop', 7)],
+        'sangga': [('row', 10), ('tall', 9), ('shop', 7)], 'porteno': [('row', 12), ('tall', 10), ('shop', 7)]}
 
 
 def sheets(out, only=None):
@@ -1302,7 +2693,17 @@ def sheets(out, only=None):
                                      h('drivein', 0, 'row', 10, 62), h('mission', 2, 'row', 12, 63)]),
             ('Brooklyn, 1975', [h('walkup', 0, 'tall', 10, 70), h('walkup', 2, 'row', 9, 71), h('walkup', 2, 'row', 9, 72),
                                 h('walkup', 1, 'row', 12, 73)]),
-            ('The roadside, 1985', [h('gas', 0, 'wide', 16, 80), h('market', 1, 'wide', 16, 81), h('drivein', 2, 'row', 10, 82)])]
+            ('The roadside, 1985', [h('gas', 0, 'wide', 16, 80), h('market', 1, 'wide', 16, 81), h('drivein', 2, 'row', 10, 82)]),
+            ('Chicago, 1935-1955', [h('midbungalow', 0, 'row', 9, 89), h('greystone', 0, 'row', 10, 90),
+                                    h('cornertavern', 0, 'row', 10, 91), h('moderne', 0, 'row', 11, 92),
+                                    h('chicagoloft', 0, 'tall', 10, 93), h('deptstore', 0, 'wide', 14, 94),
+                                    h('googie', 0, 'row', 11, 95)]),
+            ('Seoul, 1955', [h('sangga', 0, 'row', 10, 100), h('sangga', 1, 'tall', 9, 101),
+                             h('sangga', 2, 'row', 10, 102), h('sangga', 0, 'shop', 7, 103)]),
+            ('Nairobi, 1955', [h('duka', 0, 'row', 11, 110), h('duka', 1, 'shop', 8, 111),
+                               h('brise', 0, 'tall', 10, 112), h('duka', 2, 'row', 10, 113)]),
+            ('Buenos Aires, 1950', [h('porteno', 0, 'row', 11, 120), h('porteno', 1, 'tall', 10, 121),
+                                    h('brise', 1, 'row', 11, 122), h('porteno', 2, 'row', 10, 123)])]
     ff.street(out.replace('.png', '-street.png'), rows, zoom=2)
     ff.street(out.replace('.png', '-street-night.png'), rows, zoom=2, night=True)
 

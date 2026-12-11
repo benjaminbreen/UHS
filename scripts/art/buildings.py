@@ -497,6 +497,14 @@ def build_buildings(root, sprites, only=()):
     build_station_animations(sprites)
     from art.front_modern import animations as modern_animations
     sprites.update(modern_animations())
+    from art.front_industrial_parts import industrial_animations
+    sprites.update(industrial_animations())
+    from art.front_farm_parts import farm_animations
+    sprites.update(farm_animations())
+    from art.front_market_parts import market_animations
+    sprites.update(market_animations())
+    from art.front_government import gov_animations
+    sprites.update(gov_animations())
     from art.front_sacred import flag_frames
     sprites.update(flag_frames())
     from art.precincts import PrecinctPiece, build_precinct_sprites, precinct_recipes
@@ -507,6 +515,10 @@ def build_buildings(root, sprites, only=()):
     from art.oblique_modern import ObliqueModern, modern_recipes
     from art.sacred import VoxelTemple, sacred_recipes
     from art.front_worksites import worksite_recipes, FrontWorksitePainter
+    from art.front_industrial import industrial_recipes, FrontIndustrialPainter
+    from art.front_farms import farm_recipes, FrontFarmPainter
+    from art.front_markets import market_recipes, FrontMarketPainter
+    from art.front_government import gov_recipes, FrontGovPainter
     from art.front_family import recipes as family_recipes, adopt as adopt_family, FrontFamilyPainter
     build_banner(sprites)
     recipes={**camp_recipes(), **source['buildings'], **gold_master_recipes(source), **service_kit_recipes(source),
@@ -515,7 +527,7 @@ def build_buildings(root, sprites, only=()):
              **urban_recipes(root, source),
              **religious_recipes(root, source), **theatre_recipes(root, source),
              **hall_recipes(root, source), **period_recipes(root, source),
-             **modern_recipes(), **sacred_recipes(), **worksite_recipes(root, source),
+             **modern_recipes(), **industrial_recipes(), **farm_recipes(), **market_recipes(), **gov_recipes(), **sacred_recipes(), **worksite_recipes(root, source),
              **family_recipes(root, source)}
     # Pre-industrial European houses are drawn front-on, from specs.
     from art.front_houses import adopt, FrontHousePainter
@@ -533,7 +545,7 @@ def build_buildings(root, sprites, only=()):
     for name,r in list(recipes.items()):
         # Tents and shelters draw their door on the front whatever the facing,
         # and camps pitch them all opening south, so turned copies would lie.
-        if r['roof']=='shelter' or r.get('family') == 'palace' or r.get('precinctPiece') or r.get('forager') or r.get('steppe'): continue
+        if r['roof']=='shelter' or r.get('family') == 'palace' or r.get('precinctPiece') or r.get('forager') or r.get('steppe') or r.get('frontIndustrial') or r.get('frontFarm') or r.get('frontMarket') or r.get('frontGov'): continue
         fw,fh=r['footprint']
         for facing,entrance in [('north',[fw//2,-1]),('east',[fw,fh//2]),('west',[-1,fh//2])]:
             recipes[name+'-'+facing]={**r,'facing':facing,'entrance':entrance,'label':r['label']+' · '+facing,
@@ -541,6 +553,10 @@ def build_buildings(root, sprites, only=()):
                                       **({'shadowFrame':r.get('shadowFrame',name)} if r.get('oblique') or r.get('obliqueModern') or r.get('sacredVoxel') else {})}
     def painter_for(r):
         return (FrontWorksitePainter if r.get('frontWorksite') else
+                 FrontIndustrialPainter if r.get('frontIndustrial') else
+                 FrontFarmPainter if r.get('frontFarm') else
+                 FrontMarketPainter if r.get('frontMarket') else
+                 FrontGovPainter if r.get('frontGov') else
                  FrontFamilyPainter if r.get('frontFamily') else
                  FrontAncientPainter if r.get('frontAncient') else
                  FrontHousePainter if r.get('frontHouse') else
@@ -578,7 +594,7 @@ def build_buildings(root, sprites, only=()):
         im=artist.render()
         out[name]=im
         # Lit rooms after dark, drawn by the painter; turned copies share it.
-        if r.get('obliqueModern') and 'facing' not in r: out[name+'-glow']=artist.glow
+        if r.get('obliqueModern') and not r.get('front') and 'facing' not in r: out[name+'-glow']=artist.glow
         # Front-on painters that know their paper and open rooms ship them lit.
         night=getattr(artist,'night',None)
         if night is not None and 'facing' not in r: out[name+'-glow']=night
@@ -638,6 +654,7 @@ def build_buildings(root, sprites, only=()):
             **({'goldScale':r['goldScale'],'wealthTier':r['wealthTier']} if r.get('frontFamily') and r.get('goldScale') else {}),
             **({'overlays':artist.overlays} if getattr(artist,'overlays',None) else {}),
             **({'shopSigns':artist.shop_signs} if getattr(artist,'shop_signs',None) else {}),
+            **({'signPaint':artist.sign_paint} if getattr(artist,'sign_paint',None) and not getattr(artist,'sign_band',None) else {}),
             **({'glow':re.sub(r'-(north|east|west)$','',name)+'-glow'} if getattr(artist,'night',None) is not None else {}),
             # Painters that mark their glass, and tents with none: nothing for the game to guess at.
             **({'unglazed':True} if getattr(artist,'night',None) is None and any(r.get(k) for k in

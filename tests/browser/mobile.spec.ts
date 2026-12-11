@@ -107,10 +107,7 @@ test("portrait nods wait for their worker pixels", async ({ page }) => {
 });
 
 async function enterLife(page: Page) {
-  await page.addInitScript(() => { crypto.randomUUID = () => "mobile-polish" as `${string}-${string}-${string}-${string}-${string}`; });
-  await page.goto("/?start=Farmer%20in%20Seoul%201750");
-  await page.locator("#opening-prompt").fill("Farmer in Seoul 1750");
-  await page.getByRole("button", { name: "Begin", exact: true }).click();
+  await page.goto("/?start=Farmer%20in%20Seoul%201750&seed=world-mobile-polish&go=1");
   await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });
   await expect(page.locator(".game-container canvas")).toHaveAttribute(
     "data-ready",
@@ -123,6 +120,22 @@ async function enterLife(page: Page) {
     const r = (window as any).__uhs;
     r.ambientRate = 0; r.engine.cards = []; r.engine.state.plot = undefined;
   });
+}
+
+async function goOutside(page: Page) {
+  await page.evaluate(() => {
+    const r = (window as any).__uhs;
+    const { player, objects } = r.engine.state;
+    if (player.pos.space === "outside") return;
+    const exit = objects.find((o: any) => o.kind === "exit" && o.pos.space === player.pos.space);
+    const command = { type: "interact", action: "exit", target: exit.id };
+    if (r.engine.validate(command)) r.walkTo(exit.pos);
+    else r.command(command);
+  });
+  await expect.poll(() => page.evaluate(() => (window as any).__uhs.engine.state.player.pos.space), { timeout: 30000 }).toBe("outside");
+  const canvas = page.locator(".game-container canvas");
+  await expect(canvas).toHaveAttribute("data-terrain-chunk-count", /^[1-9]\d*$/, { timeout: 60000 });
+  await expect(canvas).toHaveAttribute("data-terrain-playable", "true", { timeout: 60000 });
 }
 
 async function reachable(locator: Locator) {
@@ -139,6 +152,7 @@ test.describe("phone screenshots", () => {
 
   test("keeps rendering the outdoor world across repeated captures", async ({ page }) => {
     await enterLife(page);
+    await goOutside(page);
     await expect(page.locator(".game-container canvas")).toHaveAttribute("data-terrain-ready", "true", { timeout: 60000 });
     const game = await page.evaluateHandle(() => (window as any).uhsGame);
     expect(await game.evaluate(g => g.config.disablePreFX)).toBe(true);
@@ -204,6 +218,7 @@ test("opening stories keep their action visible and their text readable", async 
 test("pinch zooms the world and a tap still walks", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "CDP injects the two real touch contacts; panel tests also run in WebKit.");
   await enterLife(page);
+  await goOutside(page);
   const canvas = page.locator(".game-container canvas");
   expect(
     await page.evaluate(() => {
@@ -265,11 +280,43 @@ test("pinch zooms the world and a tap still walks", async ({ page, browserName }
       return `${p.x},${p.y}`;
     });
   const start = await pos();
-  // The work card occupies y=250; tap the uncovered world below it.
+  // Tap uncovered ground clear of the HUD.
   expect(await page.evaluate(() => document.elementFromPoint(120, 500)?.tagName)).toBe("CANVAS");
   await send("touchStart", [{ x: 120, y: 500, id: 1 }]);
   await send("touchEnd", []);
   await expect.poll(pos, { timeout: 15000 }).not.toBe(start);
+});
+
+test("the phone HUD keeps work and touch controls reachable through rotation", async ({ page }) => {
+  await enterLife(page);
+  for (const [width, height] of [[320, 568], [375, 812], [844, 390], [768, 1024]]) {
+    await page.setViewportSize({ width, height });
+    await expect(page.locator(".touch-stick")).toBeVisible();
+    const widthAtRotation = await page.locator(".game-container canvas").evaluate(async (el: HTMLCanvasElement) => {
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      return [el.width, el.parentElement!.clientWidth];
+    });
+    expect(widthAtRotation[0]).toBe(widthAtRotation[1]);
+    await reachable(page.getByRole("button", { name: "Open regional map", exact: true }));
+    await reachable(page.getByRole("button", { name: "Narration", exact: true }));
+    const work = page.getByRole("region", { name: "Today's work" }).locator(".work-title b");
+    await expect(work).toBeInViewport();
+    expect(await work.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+    const primary = await page.locator(".touch-primary").boundingBox();
+    expect(Math.min(primary!.width, primary!.height)).toBeGreaterThanOrEqual(72);
+    const controls = await page.locator(".touch-controls button:visible").evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const { left, right, top, bottom, width, height } = button.getBoundingClientRect();
+        return { left, right, top, bottom, width, height };
+      }));
+    for (const [i, button] of controls.entries()) {
+      expect(button.left).toBeGreaterThanOrEqual(0);
+      expect(button.right).toBeLessThanOrEqual(width);
+      expect(Math.min(button.width, button.height)).toBeGreaterThanOrEqual(44);
+      for (const other of controls.slice(i + 1))
+        expect(button.right <= other.left || button.left >= other.right || button.top >= other.bottom || button.bottom <= other.top).toBe(true);
+    }
+  }
 });
 
 test("phone dialogs, sheets, and menus stay usable across sizes and rotation", async ({ page }) => {
@@ -279,8 +326,6 @@ test("phone dialogs, sheets, and menus stay usable across sizes and rotation", a
   await page.evaluate(() => { const r = (window as any).__uhs; r.stop(); r.ambientRate = 0; });
   for (const [width, height] of [[320, 568], [390, 664], [430, 740], [844, 390]]) {
     await page.setViewportSize({ width, height });
-    await expect(page.locator(".touch-stick")).toBeVisible();
-    await reachable(page.getByRole("button", { name: "Travel", exact: true }));
     await expect(page.locator(".topbar-avatar")).toBeInViewport();
     await page.locator(".topbar-avatar").click();
     const dialog = page.getByRole("dialog", { name: "character", exact: true });
@@ -291,7 +336,7 @@ test("phone dialogs, sheets, and menus stay usable across sizes and rotation", a
       return avatar.right > name.left && avatar.left < name.right && avatar.bottom > name.top && avatar.top < name.bottom;
     });
     expect(overlaps).toBe(false);
-    for (const tab of ["Profile", "Household", "Abilities", "Beliefs", "Ideology"]) {
+    for (const tab of ["Profile", "Household", "Stats", "Beliefs", "Ideology"]) {
       const button = dialog.getByRole("tab", { name: tab, exact: true });
       await button.scrollIntoViewIfNeeded();
       await reachable(button);
@@ -321,7 +366,7 @@ test("phone dialogs, sheets, and menus stay usable across sizes and rotation", a
     await page.screenshot({ path: `artifacts/mobile/rest-${width}x${height}.png`, animations: "disabled" });
     await page.getByRole("button", { name: "Close open panel", exact: true }).click({ position: { x: 4, y: 4 } });
 
-    await page.getByRole("button", { name: "Travel", exact: true }).click();
+    await page.getByRole("button", { name: "Open regional map", exact: true }).click();
     const map = page.getByRole("dialog", { name: "map", exact: true });
     await reachable(map.getByRole("button", { name: "Close dialog", exact: true }));
     await reachable(map.getByRole("button", { name: "Period style", exact: true }));

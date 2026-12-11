@@ -5,6 +5,7 @@ import { lobbyStaff, overtime, tenants, type Staff, type Tenant } from "../conte
 import { characterNameParts } from "../content/characters/generate";
 import { matchesCharacterScope, resolveCharacterContext, type CharacterContext } from "../content/characters/resolve";
 import type { WorldSetting } from "../content/geography/types";
+import { officeFor, withLift } from "../content/interiors/offices";
 import type { InteriorProfile } from "../content/interiors/types";
 import type { Place } from "../core/types";
 import { random } from "../core/random";
@@ -108,7 +109,9 @@ export function towerPlan(place: Place, seed: string, s: WorldSetting): Tower | 
     let name = "";
     for (let tries = 0; tries < 4 && (!name || used.has(name)); tries++) name = firmName(t, s, seed, `${place.id}-${key}-${tries}`, context);
     used.add(name);
-    const profile = style.rooms[t.room];
+    const built = style.rooms[t.room], dated = t.room === "offices" && s.year >= 1960 ? officeFor("Offices", s.year) : undefined;
+    // A firm refits its floor: the tower keeps its finish, the desks and machines are the year's.
+    const profile = dated && !built.id.startsWith(dated.id) ? { ...withLift(dated), colorways: built.colorways } : built;
     return { kind: t.room, name, profile, colorway: Math.floor(r("colour", key) * profile.colorways.length), tenant: t.id, staff: t.staff, customers: t.customers,
       hours: t.hours ?? profile.regulars?.hours ?? [9, 17], late: t.customers || t.stay ? 0 : late, stay: t.stay };
   };

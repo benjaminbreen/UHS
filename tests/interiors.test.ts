@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { interiorProfiles, resolveRoom } from "../src/content/interiors";
-import { interiorProfileFor } from "../src/content/interiors/select";
+import { buildingUse, interiorProfileFor } from "../src/content/interiors/select";
+import { FARM_COMPLEXES, farmComplexesFor, farmSystem } from "../src/content/agriculture";
+import { MARKET_COMPLEXES, marketComplexFor, type MarketComplexId } from "../src/content/settlements/markets";
+import { marketVenueFor, palaceFor, worldsFairAt } from "../src/content/fairs";
+import { fairLevel } from "../src/world/fair";
+import { propSprite } from "../src/content/props/place";
+import { buildingModels } from "../src/content/graphics/models";
 import { worshipAct, worshipHours } from "../src/content/interiors/worship";
 import { aarti, passageOn } from "../src/content/interiors/scripture";
 import { buildInterior, ROOM_ORIGIN, roomAt } from "../src/world/interior";
@@ -20,18 +26,30 @@ import type { Place } from "../src/core/types";
 import { towerStyles } from "../src/content/towers";
 import { towerPlan } from "../src/world/tower";
 import { resolveCharacterContext } from "../src/content/characters/resolve";
+import { officeFor } from "../src/content/interiors/offices";
 import { createSettingSession } from "../src/runtime/session";
+import { integratedSetting } from "../src/content/geography/defaults";
 import { beliefsForActor } from "../src/content/beliefs";
 import { officeAtSanctuary } from "../src/content/characters/officiant";
 import { sanctuaryAt, religiousProfile } from "../src/content/settlements/religious";
 import type { WorldSetting } from "../src/content/geography/types";
 import { panelSetting } from "../scripts/review/panel";
 import { shopKinds } from "../src/content/interiors/shops";
+import { DESK_ROUNDS, DESK_TASK_NAMES, MORSE, cardHoles, deskAside, deskMachine, deskRounds, deskTaskFor, trayOf, typedRight, usesComputer, weaveDesign, type DeskTask, type DeskWorld } from "../src/content/desk-work";
+import { MACHINE_SITES, computerCommand, computerJobs, computerModel, type ComputerSite, type ComputerWorld } from "../src/content/computers";
+import { tvInColour, tvShowAt } from "../src/content/interiors/television";
+import { WALL_ART, wallArtFor } from "../src/content/interiors/wall-art";
+import { posterIds } from "../src/render/interiors/posters";
 import { SECRET_BACKROOMS, pickBackroom, pickHouseholdQuirk } from "../src/content/interiors/backrooms";
 import { INSTRUMENTS, instrumentForProp } from "../src/audio/instruments";
+import { interiorMusic } from "../src/audio/interior-themes";
 import { synthesize } from "../src/audio/synth";
-import { performRoomAct } from "../src/core/room-props";
+import { performRoomAct, tickRoomProps } from "../src/core/room-props";
 import { propDefs } from "../src/content/props/catalog";
+import { factoryFor } from "../src/content/interiors/factories";
+import { worksiteProfiles } from "../src/content/settlements/worksites";
+import { sellsTrade, stockFor } from "../src/core/shop";
+import type { Actor, Pack } from "../src/core/types";
 
 const shapes: Shape[] = ["rect", "L", "round", "oval", "apse", "courtyard"];
 
@@ -187,12 +205,39 @@ describe("interior profiles", () => {
     }
   });
 
+  it("puts the region's programmes and posters in a modern home", () => {
+    const tokyo = { lon: 139.7, lat: 35.7, year: 1985 }, mumbai = { lon: 72.9, lat: 19.1, year: 1975 };
+    const on = (site: typeof tokyo) => Array.from({ length: 48 }, (_, i) => tvShowAt(site, 6 + i / 2).id);
+    expect(on(tokyo)).toContain("anime-robot");
+    expect(on(mumbai)).toContain("film-song");
+    expect(tvShowAt(mumbai, 3).id).toBe("test-card");
+    expect(tvInColour(mumbai)).toBe(false);
+    expect(tvInColour(tokyo)).toBe(true);
+    for (const a of WALL_ART) expect(posterIds, a.id).toContain(a.id);
+    expect(wallArtFor(tokyo)).toContain("robot");
+    expect(wallArtFor(mumbai)).not.toContain("robot");
+  });
+
   it("picks a dwelling that belongs to the place and date", () => {
     expect(interiorProfileFor({ lon: 135.8, lat: 35, year: 1700, settlement: "city" }).id).toBe("japanese-minka");
     expect(interiorProfileFor({ lon: 0.5, lat: 49, year: 1350, settlement: "village" }).id).toBe("medieval-cottage");
     expect(interiorProfileFor({ lon: 32.8, lat: 37.7, year: -7000 }).id).toBe("catalhoyuk-house");
     expect(interiorProfileFor({ lon: 106, lat: 47, year: 1600, camp: true }).id).toBe("mongol-ger");
     expect(interiorProfileFor({ lon: -90, lat: 41, year: 1935, settlement: "village" }).id).toBe("farmhouse-1930s");
+    expect(interiorProfileFor({ lon: -90, lat: 41, year: 1962, settlement: "village" }).id).toBe("postwar-home");
+    expect(interiorProfileFor({ lon: 113, lat: 22.6, year: 2010, settlement: "village" }).id).toBe("contemporary-home");
+    // A home after 1945 has electric light and a kitchen of its year, and so does an older regional house lived in now.
+    const kinds = (id: string, year: number) => {
+      const b = planBuilding(interiorProfiles.find((p) => p.id === id)!, { seed: 7, status: 2, colorway: 0, w: 11, d: 8, shape: "rect", trade: "household", hour: 20, site: { lon: 0, lat: 40, year, settlement: "city" } });
+      return { kinds: new Set(b.props.map((q) => q.kind)), lamp: b.plan.rooms[0].styles.lamp };
+    };
+    const now = kinds("contemporary-home", 2010);
+    for (const k of ["tv", "fridge", "cooker", "sink", "lamp"] as const) expect(now.kinds.has(k), k).toBe(true);
+    expect(now.lamp).toBe("modern");
+    const dar = kinds("maghrebi-dar", 2010);
+    expect(dar.kinds.has("tv") && dar.kinds.has("fridge")).toBe(true);
+    expect(kinds("farmhouse-1930s", 1935).kinds.has("icebox")).toBe(true);
+    expect(kinds("farmhouse-1930s", 1970).kinds.has("icebox")).toBe(false);
     expect(interiorProfileFor({ lon: -0.1, lat: 51.5, year: 1700, settlement: "city", use: "venue.alehouse" }).id).toBe("english-tavern");
     expect(interiorProfileFor({ lon: -0.1, lat: 51.5, year: 1700, settlement: "city", use: "venue.town-hall" }).id).not.toBe("english-tavern");
     expect(interiorProfileFor({ lon: 135.8, lat: 35, year: 1700, settlement: "city", use: "venue.alehouse" }).id).toBe("japanese-minka");
@@ -752,8 +797,114 @@ describe("interior profiles", () => {
     expect(kept).toBeGreaterThan(shops.length / 2);
   });
 
+  it("gives each date its computer, in the office and at home", () => {
+    const at = (year: number, lon = -74, lat = 40.7) => ({ lon, lat, year });
+    expect(computerModel("mainframe", at(1968)).shell).toBe("console");
+    expect(computerModel("office", at(1976)).shell).toBe("tty");
+    expect(computerModel("home", at(1982)).shell).toBe("basic");
+    expect(computerModel("home", at(1989)).shell).toBe("dos");
+    expect(computerModel("home", at(1998)).dialup).toBe(true);
+    expect(computerModel("home", at(2010)).look).toBe("gloss");
+    expect(computerModel("home", at(1985, 37.6, 55.7)).shell).toBe("basic");
+
+    const w: ComputerWorld = { seed: "t", day: 2, year: 1982, place: "Leeds", user: "Ann", time: "09:00", people: ["Bo"], asks: [{ from: "Bo", what: "bring the ledger" }], news: ["The mill is closing."], forecast: ["Today: Rain, 9°"] };
+    const basic = computerModel("home", at(1982)), dos = computerModel("home", at(1989)), tty = computerModel("office", at(1976));
+    expect(computerCommand(basic, w, "PRINT (2+3)*4").out[0].trim()).toBe("20");
+    expect(computerCommand(basic, w, 'LOAD "WORM"').loaded).toBe("worm");
+    expect(computerCommand(basic, w, "RUN", { loaded: "worm" }).game).toBe("worm");
+    expect(computerCommand(basic, w, "hello").out[0]).toBe("?SYNTAX ERROR");
+    expect(computerCommand(dos, w, "type todo.txt").out.join(" ")).toContain("bring the ledger");
+    expect(computerCommand(dos, w, "dir").out.join(" ")).toContain("LETTER");
+    expect(computerCommand(tty, w, "news").out[0]).toContain("mill");
+    expect(computerCommand(tty, w, "logout").off).toBe(true);
+    expect(computerJobs(w).find((j) => j.deck === "PAYROLL")!.lines.join(" ")).toContain("ANN");
+
+    expect([["typewriter", 1880, "caps"], ["typewriter", 1925, "manual"], ["typewriter", 1975, "correcting"], ["adding", 1820, "book"], ["adding", 1860, "crank"], ["adding", 1930, "tape"],
+      ["telegraph", 1860, "key"], ["telegraph", 1940, "teleprinter"], ["switchboard", 1930, "cord"], ["press", 1840, "case"], ["press", 1900, "lino"], ["press", 1995, "mono"], ["office", 1990, "mono"]]
+      .filter(([site, year, look]) => computerModel(site as ComputerSite, at(year as number)).look !== look)).toEqual([]);
+    expect(computerModel("office", at(2022)).apps).toContain("call");
+
+    const office = (year: number) => buildInterior({ id: `t-office-${year}`, name: "Offices", access: "public", claim: "landscape", landUse: "downtown" } as Place, { lon: -74, lat: 40.7, year, settlement: "city" }, {});
+    expect(office(1970).furniture.some((f) => f.def === "room-mainframe")).toBe(true);
+    expect(office(1935).furniture.some((f) => f.def === "room-mainframe" || f.def === "room-terminal")).toBe(false);
+    expect(office(1990).furniture.filter((f) => f.def === "room-terminal").length).toBeGreaterThanOrEqual(6);
+    const has = (year: number, def: string) => office(year).furniture.some((f) => f.def === def);
+    expect([has(1925, "room-typewriter"), has(1925, "room-switchboard"), has(1870, "room-ledger-desk"), has(1870, "room-telegraph"), has(1830, "room-telegraph")]).toEqual([true, true, true, true, false]);
+    const works = buildInterior({ id: "t-print", name: "Printing works", access: "public", claim: "landscape", landUse: "industrial" } as Place, { lon: -0.1, lat: 51.5, year: 1860, settlement: "city" }, {});
+    expect(works.furniture.some((f) => f.def === "room-type-case")).toBe(true);
+    for (const def of Object.keys(MACHINE_SITES)) expect(propDefs[def]?.act?.room, def).toBe("computer");
+    expect([computerModel("telegraph", at(1855, -0.1, 51.5)).look, computerModel("telegraph", at(1855)).look, computerModel("telegraph", at(1880, -0.1, 51.5)).look]).toEqual(["needle", "key", "key"]);
+    expect([computerModel("typewriter", at(1935, 139.7, 35.7)).look, computerModel("typewriter", at(1900, 139.7, 35.7)).look, computerModel("typewriter", at(1930)).look]).toEqual(["tray", "manual", "manual"]);
+    expect([computerModel("keypunch", at(1965)).shell, computerModel("loom", at(1780)).look, computerModel("loom", at(1850)).look]).toEqual(["keypunch", "draw", "cards"]);
+    const named = (name: string, year: number) => buildInterior({ id: `t-${name}-${year}`, name, access: "public", claim: "landscape", landUse: "downtown" } as Place, { lon: -0.1, lat: 51.5, year, settlement: "city" }, {}).furniture.map((f) => f.def);
+    expect(named("Telegraph office", 1890).filter((d) => d === "room-telegraph").length).toBeGreaterThanOrEqual(3);
+    expect(named("Telephone exchange", 1935).filter((d) => d === "room-switchboard").length).toBeGreaterThanOrEqual(3);
+    expect(named("Newspaper office", 1925)).toEqual(expect.arrayContaining(["room-typewriter", "room-telegraph"]));
+    const shed = buildInterior({ id: "t-shed", name: "Weaving shed", access: "public", claim: "landscape", landUse: "industrial" } as Place, { lon: -0.1, lat: 51.5, year: 1880, settlement: "city" }, {});
+    expect(shed.furniture.some((f) => f.def === "room-power-loom")).toBe(true);
+    const home = buildInterior({ id: "t-home-2010", name: "House", access: "public", claim: "landscape" } as Place, { lon: -74, lat: 40.7, year: 2010, settlement: "city" }, {});
+    expect(home.furniture.some((f) => f.def === "room-computer")).toBe(true);
+  });
+
+  it("starts an office worker at the desk with the day's work on the screen", () => {
+    const w: DeskWorld = { seed: "t", day: 1, year: 2010, place: "Leeds", user: "Ann", people: ["Bo", "Cy", "Di"] };
+    for (const task of Object.keys(DESK_TASK_NAMES) as DeskTask[]) for (const stage of [0, 1, 2]) {
+      const rounds = deskRounds(task, w, stage);
+      expect(rounds).toHaveLength(DESK_ROUNDS);
+      expect(deskRounds(task, w, stage)).toEqual(rounds);
+      for (const r of rounds) {
+        if (r.pick === "type") expect(String(r.answer).length, task).toBeGreaterThan(0);
+        else expect((r.pick === "line" ? r.lines : r.choices!)[r.answer as number], `${task} ${r.heading}`).toBeTruthy();
+      }
+    }
+    expect(typedRight("  dear  sir. ", "Dear sir")).toBe(true);
+    for (const r of deskRounds("exchange", w, 0)) expect(r.lamp).not.toBe(r.answer);
+    expect(deskRounds("morse", w, 0).every((r) => [...String(r.answer)].every((c) => MORSE[c]))).toBe(true);
+    expect([1850, 1925, 1925, 1880, 1935, 1860, 2010].map((y, i) => deskMachine(["clerk", "typist", "bookkeeper", "telegraphist", "telephone-operator", "printer", "typist"][i], y)))
+      .toEqual(["adding", "typewriter", "adding", "telegraph", "switchboard", "press", "office"]);
+    expect(deskTaskFor("data-analyst", 2010)).toBe("sheet");
+    expect([deskMachine("data-entry-clerk", 1965), deskTaskFor("data-entry-clerk", 1965), deskMachine("data-entry-clerk", 1990), deskMachine("power-loom-weaver", 1880), deskTaskFor("mill-worker", 1880)])
+      .toEqual(["keypunch", "punch", "office", "loom", "weave"]);
+    expect([cardHoles("7"), cardHoles("A"), cardHoles("R"), cardHoles("Z"), cardHoles(" ")]).toEqual([[9], [0, 3], [1, 11], [2, 11], []]);
+    for (const script of ["ja", "hant", "hans"] as const) for (const r of deskRounds("typing", { ...w, script }, 0)) expect([...String(r.answer)].every((c) => trayOf(script).includes(c)), `${script} ${r.answer}`).toBe(true);
+    for (const r of deskRounds("typing", { ...w, script: "cyrillic" }, 0)) expect(String(r.answer)).toMatch(/^[А-Яа-я ]+$/);
+    expect(deskRounds("weave", w, 0).map((r) => r.answer)).toEqual(weaveDesign(w, 0));
+    const asides = Array.from({ length: 60 }, (_, n) => deskAside(w, 0, n)).filter(Boolean);
+    expect(asides.length).toBeGreaterThan(5);
+    expect(asides.length).toBeLessThan(35);
+    expect(asides.every((a) => w.people.some((p) => a!.startsWith(p)))).toBe(true);
+    expect(deskRounds("sheet", { ...w, year: 1985 }, 0)[0].choices![0]).toMatch(/^@/);
+    expect(usesComputer("bookkeeper", 1970)).toBe(false);
+    expect(usesComputer("computer-operator", 1970)).toBe(true);
+
+    const e = createSettingSession(integratedSetting({ ...panelSetting("london", 1988), role: "Bookkeeper" }), "a"), s = e.state;
+    expect(s.computer).toBe("office");
+    expect(s.clock).toBe(9 * 3600);
+    expect(e.interiorOf(s.player.pos.space)!.furniture.some((f) => f.def === "room-terminal")).toBe(true);
+    expect(e.deskJob()).toMatchObject({ stage: 0, task: "triage" });
+    e.execute({ type: "deskwork", right: 6, of: 6 });
+    expect(s.clock).toBeGreaterThan(9 * 3600);
+    expect(s.economy!.work).toMatchObject({ stage: 1, quality: 1 });
+    expect(e.deskJob()!.task).toBe("ledger");
+    expect(e.world.places.some((p) => p.owner === "player" && p.shopKind)).toBe(false);
+
+    for (let n = 1; n <= 8; n++) {
+      const floor = buildInterior({ id: `t-tower@${n}`, name: "Offices", access: "public", claim: "landscape", landUse: "downtown" } as Place, { lon: -74, lat: 40.7, year: 2010, settlement: "city" }, {});
+      expect(floor.furniture.some((f) => f.def === "room-terminal"), `floor ${n}`).toBe(true);
+    }
+  });
+
   it("fills a works with rows of its machines, named or drawn by date", () => {
-    const works = [["Sawtooth weaving shed", 1900, "loom"], ["Works", 1760, "moulds"], ["Iron foundry", 1880, "moulds"], ["Works", 1900, undefined]] as const;
+    const works = [
+      ["Sawtooth weaving shed", 1900, "loom"],
+      ["Works", 1760, "moulds"],
+      ["Iron foundry", 1880, "moulds"],
+      ["Thermal Power Station", 1955, "turbine"],
+      ["Integrated Petrochemical Refinery", 1965, "still"],
+      ["Town Gasworks", 1900, "retort"],
+      ["Rotary-Kiln Cement Works", 1970, "kiln"],
+      ["Works", 1900, undefined],
+    ] as const;
     for (const [name, year, machine] of works)
       for (let n = 0; n < 6; n++) {
         const where = `${name} ${year} #${n}`;
@@ -762,7 +913,326 @@ describe("interior profiles", () => {
         if (machine) expect(room.params.styles.machine, where).toBe(machine);
         expect(room.props.filter((q) => q.kind === "machine").length, where).toBeGreaterThanOrEqual(6);
         expect(room.seats.some((s) => s.kind === "machine"), where).toBe(true);
+        if (machine === "turbine" || machine === "still")
+          expect(room.props.some((q) => q.kind === "mainframe"), where).toBe(true);
+        if (machine === "moulds" || machine === "retort" || machine === "kiln")
+          expect(room.props.some((q) => q.kind === "furnace"), where).toBe(true);
+        for (const f of room.furniture) expect(propDefs[f.def], `${where} def=${f.def}`).toBeDefined();
       }
+  });
+
+  it("builds multi-room pre-20th century industrial worksites with cultural and era machine modals", () => {
+    const cases: readonly [string, number, number, number, string, string, string][] = [
+      // [worksiteProfileId, year, lon, lat, expectedDef, expectedShell, expectedLook]
+      ["european-watermill", 1450, -0.1, 51.5, "room-quern", "mill", "windmill"],
+      ["roman-mill", 100, 12.5, 41.9, "room-quern", "mill", "watermill"],
+      ["chinese-dragon-kiln", 1350, 135.7, 35.0, "room-pottery-kiln", "craftkiln", "dragon"],
+      ["colonial-pottery", 1650, -96.7, 17.0, "room-pottery-kiln", "craftkiln", "updraft"],
+      ["edo-dyehouse", 1650, 135.7, 35.0, "room-vat", "vat", "dye"],
+      ["fez-tannery", 1400, -5.0, 34.0, "room-tan-pit", "vat", "tan"],
+      ["mediterranean-olive-mill", 100, 12.5, 41.9, "room-oil-press", "beampress", "oilpress"],
+      ["caribbean-sugar-works", 1700, -76.8, 18.0, "room-sugar-press", "beampress", "sugar"],
+      ["bengal-indigo-works", 1830, 88.3, 22.6, "room-vat", "vat", "dye"],
+    ];
+    for (const [id, year, lon, lat, expectedDef, expectedShell, expectedLook] of cases) {
+      const room = buildInterior(
+        { id: `t-ws-${id}`, name: id, access: "public", claim: `worksite-${id}` } as Place,
+        { lon, lat, year, settlement: "town", use: `worksite.${id}` },
+        {},
+      );
+      expect(room.rooms.length, id).toBeGreaterThanOrEqual(2);
+      expect(room.furniture.some((f) => f.def === expectedDef), `${id} missing ${expectedDef}`).toBe(true);
+      for (const f of room.furniture) expect(propDefs[f.def], `${id} def=${f.def}`).toBeDefined();
+      const site = MACHINE_SITES[expectedDef]![0];
+      const model = computerModel(site, { lon, lat, year });
+      expect([model.shell, model.look], id).toEqual([expectedShell, expectedLook]);
+    }
+    // Regional & chronological metallurgy, milling, glass, paper & weaving variation across eras.
+    expect(computerModel("foundry", { lon: 135.7, lat: 35.0, year: 1600 }).look).toBe("tatara");
+    expect(computerModel("foundry", { lon: 36.3, lat: 33.5, year: 1100 }).look).toBe("crucible");
+    expect(computerModel("foundry", { lon: 116.4, lat: 39.9, year: 300 }).look).toBe("cupola");
+    expect(computerModel("foundry", { lon: 12.5, lat: 41.9, year: -500 }).look).toBe("bloomery");
+    expect(computerModel("mill", { lon: 61.5, lat: 31.0, year: 1000 }).look).toBe("windmill");
+    expect(computerModel("mill", { lon: 12.5, lat: 41.9, year: -1000 }).look).toBe("quern");
+    expect(computerModel("glasskiln", { lon: 12.3, lat: 45.4, year: 1450 }).look).toBe("glass");
+    expect(computerModel("papermill", { lon: 108.9, lat: 34.3, year: 800 }).look).toBe("paper");
+    expect(computerModel("minehoist", { lon: -65.7, lat: -19.6, year: 1650 }).look).toBe("mine");
+    expect(computerModel("loom", { lon: 135.7, lat: 35.0, year: 1350 }).name).toBe("Silk drawloom");
+    expect(computerModel("loom", { lon: 77.2, lat: 28.6, year: 1600 }).name).toBe("Pit treadle loom");
+    // Expanded shop & craft professions: bakehouses, apothecaries, clockmakers, shipyards, joiners & masons.
+    expect(computerModel("bake", { lon: 12.5, lat: 41.9, year: 100 }).look).toBe("brickoven");
+    expect(computerModel("bake", { lon: 44.4, lat: 33.3, year: 1000 }).look).toBe("tannur");
+    expect(computerModel("bake", { lon: 116.4, lat: 39.9, year: 1200 }).look).toBe("steamer");
+    expect(computerModel("apothecary", { lon: 36.3, lat: 33.5, year: 1100 }).look).toBe("alembic");
+    expect(computerModel("apothecary", { lon: 135.7, lat: 35.0, year: 1650 }).look).toBe("yaofang");
+    expect(computerModel("clockmaker", { lon: -0.1, lat: 51.5, year: 1450 }).look).toBe("foliot");
+    expect(computerModel("clockmaker", { lon: -0.1, lat: 51.5, year: 1750 }).look).toBe("watch");
+    expect(computerModel("shipyard", { lon: 12.3, lat: 45.4, year: 1500 }).look).toBe("shipwright");
+    expect(computerModel("mason", { lon: 12.5, lat: 41.9, year: 100 }).look).toBe("mason");
+    // Shops expose their craft fixture as an interactive station in room.furniture.
+    const baker = buildInterior({ id: "t-baker", name: "Bakehouse", access: "public", claim: "landscape" } as Place, { lon: -0.1, lat: 51.5, year: 1650, settlement: "city" }, { ownerRole: "Baker" });
+    expect(baker.furniture.some((f) => f.def === "room-bread-oven")).toBe(true);
+    const apoth = buildInterior({ id: "t-apoth", name: "Apothecary", access: "public", claim: "landscape" } as Place, { lon: 36.3, lat: 33.5, year: 1100, settlement: "city" }, { ownerRole: "Apothecary" });
+    expect(apoth.furniture.some((f) => f.def === "room-apothecary-bench")).toBe(true);
+    const watch = buildInterior({ id: "t-watch", name: "Clockmaker", access: "public", claim: "landscape" } as Place, { lon: -0.1, lat: 51.5, year: 1750, settlement: "city" }, { ownerRole: "Clockmaker" });
+    expect(watch.furniture.some((f) => f.def === "room-clockmaker-bench")).toBe(true);
+
+    // Music routing: pre-modern worksites play "workshop", heavy industrial halls play "factory".
+    expect(interiorMusic("worksite.japanese-pottery pottery", false)).toBe("workshop");
+    expect(interiorMusic("worksite.northern-windmill windmill", false)).toBe("workshop");
+    expect(interiorMusic("worksite.japanese-filature silk-reeling mill", false)).toBe("factory");
+    expect(interiorMusic("industrial petrochemical refinery", false)).toBe("factory");
+
+    // Craftwork simulation payoff: grants skill XP, updates work quality, rewards coin/bread, and triggers witness trust & speech.
+    const e = createSettingSession(integratedSetting({ ...panelSetting("london", 1700), role: "Baker" }), "craftpay");
+    const s = e.state;
+    s.clock = 10 * 3600;
+    const witness = s.actors.find((a) => a.kind === "human" && !a.dead && a.id !== s.player.id)!;
+    witness.pos = { ...s.player.pos };
+    witness.activity = "minding the oven";
+    witness.offRoutine = true;
+    const trust0 = witness.trust, xp0 = s.player.skills?.crafting ?? 0, clock0 = s.clock;
+    e.execute({ type: "craftwork", site: "bake", ok: true, label: "Golden crusted loaves pulled!" });
+    expect(s.clock).toBeGreaterThan(clock0);
+    expect(s.player.skills?.crafting ?? 0).toBeGreaterThan(xp0);
+    expect(witness.trust).toBe(trust0 + 1);
+    expect(e.craftFeedback?.ok).toBe(true);
+    expect(e.craftFeedback?.who).toBe(witness.name);
+    expect(e.craftFeedback?.payoff).toContain("+6 crafting");
+    witness.pos = { ...s.player.pos };
+    e.execute({ type: "craftwork", site: "bake", ok: false, label: "Burnt a batch in the bakehouse oven" });
+    expect(witness.trust).toBe(trust0);
+    expect(e.craftFeedback?.ok).toBe(false);
+  });
+
+  it("selects era/region farm complexes and builds walkable multi-room interiors for all 10 families", () => {
+    const pick = () => 0;
+    const regions: [Parameters<typeof farmComplexesFor>[0], string][] = [
+      [{ culture: "european", lon: -1.1, lat: 53.9, year: 1450, climate: "temperate", settlement: "village" }, "tithe-barn"],
+      [{ culture: "european", lon: 11.2, lat: 43.8, year: 1520, climate: "mediterranean", settlement: "city" }, "fattoria"],
+      [{ culture: "north-african-west-asian", lon: 31.2, lat: 30.0, year: 1200, climate: "arid", settlement: "village" }, "noria-granary"],
+      [{ culture: "east-asian", lon: 135.7, lat: 35.0, year: 1750, climate: "temperate", settlement: "city" }, "rice-kura"],
+      [{ culture: "andean", lon: -71.9, lat: -13.5, year: 1480, climate: "temperate", settlement: "village" }, "andean-qullqa"],
+      [{ culture: "other-indigenous-american", lon: -87.6, lat: 41.9, year: 1935, climate: "temperate", settlement: "city", role: "Dairy farmer" }, "dairy-barn"],
+      [{ culture: "other-indigenous-american", lon: -101.8, lat: 35.2, year: 1890, climate: "arid", settlement: "village", role: "Rancher" }, "ranch-windpump"],
+      [{ culture: "european", lon: -0.1, lat: 51.5, year: 1890, climate: "temperate", settlement: "city", role: "Nursery grower" }, "glasshouse"],
+      [{ culture: "other-indigenous-american", lon: -93.6, lat: 41.6, year: 1985, climate: "temperate", settlement: "city", role: "Wheat farmer" }, "grain-bins"],
+      [{ culture: "european", lon: 4.9, lat: 52.3, year: 2020, climate: "temperate", settlement: "city", role: "Hydroponic grower" }, "hydroponic"],
+    ];
+    for (const [setting, expectedId] of regions) {
+      const picks = farmComplexesFor(setting, farmSystem(setting), pick, 2);
+      expect(picks[0]?.spec.id, expectedId).toBe(expectedId);
+      if (picks.length > 1) expect(picks[1].frame).not.toBe(picks[0].frame);
+    }
+    const expectedStation: Record<string, string> = {
+      "tithe-barn": "room-thresh-floor",
+      fattoria: "room-oil-press",
+      "noria-granary": "room-sluice-gate",
+      "rice-kura": "room-thresh-floor",
+      "andean-qullqa": "room-sluice-gate",
+      "dairy-barn": "room-dairy-bench",
+      "ranch-windpump": "room-dairy-bench",
+      glasshouse: "room-nursery-bench",
+      "grain-bins": "room-grain-control",
+      hydroponic: "room-nursery-bench",
+    };
+    for (const [id, spec] of Object.entries(FARM_COMPLEXES)) {
+      for (const frame of spec.frames) expect(buildingModels[frame], frame).toBeDefined();
+      const use = buildingUse(`farm-complex-${id}`);
+      expect(use).toBe(`farm.${id}`);
+      const room = buildInterior(
+        { id: `t-farm-${id}`, name: spec.label, access: "public", claim: `farm-complex-${id}` } as Place,
+        { lon: -0.1, lat: 51.5, year: 1935, settlement: "town", use },
+        {},
+      );
+      expect(room.rooms.length, id).toBeGreaterThanOrEqual(2);
+      expect(room.walk.size, id).toBeGreaterThan(20);
+      expect(room.furniture.some((f) => f.def === expectedStation[id]), `${id} missing ${expectedStation[id]}`).toBe(true);
+      for (const f of room.furniture) expect(propDefs[f.def], `${id} def=${f.def}`).toBeDefined();
+    }
+    // Agricultural station era/region model resolution across all 4 new shells.
+    expect(computerModel("dairy", { lon: -87.6, lat: 41.9, year: 1880 }).look).toBe("churn");
+    expect(computerModel("dairy", { lon: -87.6, lat: 41.9, year: 1935 }).look).toBe("milker");
+    expect(computerModel("thresh", { lon: -1.1, lat: 53.9, year: 1450 }).look).toBe("flail");
+    expect(computerModel("thresh", { lon: 135.7, lat: 35.0, year: 1750 }).look).toBe("kura");
+    expect(computerModel("thresh", { lon: -93.6, lat: 41.6, year: 1985 }).look).toBe("combine");
+    expect(computerModel("nursery", { lon: -0.1, lat: 51.5, year: 1890 }).look).toBe("victorian");
+    expect(computerModel("nursery", { lon: 4.9, lat: 52.3, year: 2020 }).look).toBe("hydroponic");
+    expect(computerModel("sluice", { lon: 31.2, lat: 30.0, year: 1200 }).look).toBe("noria");
+    expect(computerModel("sluice", { lon: -71.9, lat: -13.5, year: 1480 }).look).toBe("acequia");
+
+    // Agricultural craftwork payoffs: grant animals/farming XP and live witness feedback.
+    const e = createSettingSession(integratedSetting({ ...panelSetting("london", 1450), role: "Farmer" }), "farmpay");
+    const s = e.state;
+    const xpAnimals0 = s.player.skills?.animals ?? 0;
+    const xpFarming0 = s.player.skills?.farming ?? 0;
+    e.execute({ type: "craftwork", site: "dairy", ok: true, label: "Golden butter churned and salted!" });
+    expect(s.player.skills?.animals ?? 0).toBeGreaterThan(xpAnimals0);
+    expect(e.craftFeedback?.payoff).toContain("+6 animals");
+    e.execute({ type: "craftwork", site: "thresh", ok: true, label: "Winnowed grain sacked clean!" });
+    expect(s.player.skills?.farming ?? 0).toBeGreaterThan(xpFarming0);
+    expect(e.craftFeedback?.payoff).toContain("+6 farming");
+  });
+
+  it("routes worksite factories, greenhouses and workplace staff without domestic bleed or bogus trade stock", () => {
+    // Worksite factories (e.g. sawtooth light industry, silk filatures) use factoryFor with industrial rooms & staff.
+    const af = buildInterior(
+      { id: "t-af", name: "Factory", access: "public", claim: "worksite-african-factory" } as Place,
+      { lon: 4.55, lat: 7.49, year: 2023, settlement: "city", use: "worksite.african-factory" },
+      {},
+    );
+    expect(af.params.program).toBe("works");
+    expect(af.params.styles.window).toBe("factory");
+    expect(af.props.some((q) => q.kind === "machine")).toBe(true);
+    expect(af.props.some((q) => q.kind === "pegs")).toBe(false);
+    expect(af.work.some((w) => w.kind === "desk")).toBe(true);
+    expect(af.staff?.length).toBeGreaterThanOrEqual(2);
+    for (const st of af.staff ?? []) expect(livelihoodById(st.work), st.work).toBeDefined();
+
+    const afStore = buildInterior(
+      { id: "t-af-store", name: "Boiler house and stores", access: "public", claim: "worksite-african-factory-store" } as Place,
+      { lon: 4.55, lat: 7.49, year: 2023, settlement: "city", use: "worksite.african-factory-store" },
+      {},
+    );
+    expect(afStore.params.program).toBe("passage");
+    expect(afStore.params.styles.window).toBe("factory");
+    expect(afStore.props.some((q) => q.kind === "pegs" || q.kind === "table" || q.kind === "stool")).toBe(false);
+
+    // Every factory, worksite, and farm-complex staff entry uses a real livelihood ID.
+    for (const name of ["Clean-room campus", "Power station", "Oil refinery", "Gasworks", "Grain elevator", "Cement kiln", "Cotton mill", "Spinning mill", "Automobile assembly", "Machine shop", "Freight warehouse", "Steel foundry", "Printing works"]) {
+      const pr = factoryFor(name, 1950, 1);
+      for (const st of pr.staff ?? []) expect(livelihoodById(st.work), `${name}:${st.work}`).toBeDefined();
+    }
+    for (const ws of worksiteProfiles) {
+      if (ws.kind === "hospital" || ws.inn) continue;
+      const room = buildInterior(
+        { id: `t-ws-staff-${ws.id}`, name: ws.label, access: "public", claim: `worksite-${ws.id}` } as Place,
+        { lon: 4.55, lat: 7.49, year: Math.max(ws.scope.years[0], 1950), settlement: "city", use: `worksite.${ws.id}` },
+        {},
+      );
+      expect(room.props.some((q) => q.kind === "pegs"), ws.id).toBe(false);
+      for (const st of room.staff ?? []) expect(livelihoodById(st.work), `${ws.id}:${st.work}`).toBeDefined();
+    }
+
+    // Hydroponic greenhouse & glasshouse use grow-rack rows, factory glazing, wall clock, no domestic bleed, and 2+ staff.
+    const hydro = buildInterior(
+      { id: "t-hydro", name: "Solar hydroponic greenhouse", access: "public", claim: "farm-complex-hydroponic" } as Place,
+      { lon: 4.55, lat: 7.49, year: 2023, settlement: "city", use: "farm.hydroponic" },
+      {},
+    );
+    expect(hydro.params.program).toBe("works");
+    expect(hydro.params.styles.window).toBe("factory");
+    expect(hydro.params.styles.clock).toBe("wall");
+    expect(hydro.params.styles.machine).toBe("hydroponic");
+    expect(hydro.props.filter((q) => q.kind === "machine").length).toBeGreaterThanOrEqual(6);
+    expect(hydro.props.some((q) => q.kind === "mainframe")).toBe(true);
+    expect(hydro.props.some((q) => q.kind === "pegs" || q.kind === "broom" || q.kind === "table" || q.kind === "stool" || q.kind === "jars")).toBe(false);
+    expect(hydro.furniture.some((f) => f.def === "room-nursery-bench")).toBe(true);
+    expect((hydro.staff ?? []).reduce((n, st) => n + (st.count ?? 1), 0)).toBeGreaterThanOrEqual(3);
+    for (const st of hydro.staff ?? []) expect(livelihoodById(st.work), `hydro:${st.work}`).toBeDefined();
+
+    // Staff workers and mismatched-livelihood fallback characters never become random meat/hide sellers.
+    const pack = {
+      year: 2023,
+      commodities: ["grain", "meat"],
+      setting: integratedSetting({ ...panelSetting("london", 2023), lon: 4.55, lat: 7.49 }),
+    } as Pack;
+    const butcherFallback: Actor = {
+      id: "staff-hydro-0", name: "Femi Akintola", role: "Hydroponic grower", age: 37, kind: "human",
+      pos: { x: 5, y: 5, space: "t-hydro" }, home: { x: 5, y: 5, space: "t-hydro" }, work: { x: 5, y: 5, space: "t-hydro" },
+      sprite: "human-0-0", inventory: { water: 1 }, activity: "balancing nutrient trays", fatigue: 0, hunger: 5, trust: 1,
+      memories: [], direction: 2, staff: "t-hydro",
+      origin: { revision: 1, profile: "modern", community: "local", sex: "male", standing: "free", livelihood: "butcher", roleLabel: "Hydroponic grower", notes: [] },
+    };
+    expect(sellsTrade(pack, butcherFallback)).toBe(false);
+    expect(sellsTrade(pack, { ...butcherFallback, staff: undefined })).toBe(false);
+    const stock = stockFor(pack, "s", butcherFallback, 0, true, (id) => ({ id, name: id, sprite: id, value: 3, ...(id.includes("meat") ? { edible: 20 } : {}) }));
+    expect(stock.stock.meat).toBeUndefined();
+    expect(stock.stock["cooked-meat"]).toBeUndefined();
+    expect(stock.stock.hide).toBeUndefined();
+  });
+
+  it("selects era/region covered markets, dresses courts with real props, and wires interactive market interiors", () => {
+    const regions: [Parameters<typeof marketComplexFor>[0], string | undefined][] = [
+      [{ culture: "european", lon: 12.5, lat: 41.9, year: 100, settlement: "city" }, "macellum"],
+      [{ culture: "north-african-west-asian", lon: 51.7, lat: 32.6, year: 1650, settlement: "city" }, "bazaar-qaysariyya"],
+      [{ culture: "european", lon: -1.1, lat: 53.9, year: 1380, settlement: "city" }, "guild-hall"],
+      [{ culture: "east-asian", lon: 135.7, lat: 35.0, year: 1750, settlement: "city" }, "asian-arcade"],
+      [{ culture: "south-asian", lon: 77.2, lat: 28.6, year: 1700, settlement: "city" }, "south-asian-chowk"],
+      [{ culture: "mesoamerican", lon: -96.7, lat: 17.0, year: 1750, settlement: "city" }, "colonial-portales"],
+      [{ culture: "west-central-african", lon: 8.5, lat: 12.0, year: 1500, settlement: "city" }, "african-court"],
+      [{ culture: "european", lon: -0.1, lat: 51.5, year: 1890, settlement: "city" }, "victorian-hall"],
+      [{ culture: "mesoamerican", lon: -99.1, lat: 19.4, year: 1950, settlement: "city" }, "municipal-mercado"],
+      [{ culture: "european", lon: -0.1, lat: 51.5, year: 2020, settlement: "city" }, "modern-hall"],
+      [{ culture: "mesoamerican", lon: -99.1, lat: 19.4, year: 1480, settlement: "city" }, undefined],
+    ];
+    for (const [setting, expectedId] of regions) {
+      expect(marketComplexFor(setting)?.spec.id, String(expectedId)).toBe(expectedId);
+    }
+
+    for (const [id, spec] of Object.entries(MARKET_COMPLEXES)) {
+      for (const frame of spec.frames) expect(buildingModels[frame], frame).toBeDefined();
+      for (const cp of spec.courtProps) expect(propSprite(cp.prop), `${id}:${cp.prop}`).toBeTruthy();
+      const venue = marketVenueFor(id as MarketComplexId, "test-seed");
+      expect(venue.market, id).toBe(id);
+      expect(venue.areas.length, id).toBeGreaterThanOrEqual(7);
+      const entry = fairLevel("test-seed", venue, venue.entry)!;
+      expect(entry.exits.some((ex) => ex.to === "outside"), `${id} gate`).toBe(true);
+      const stationSites = new Set(venue.finds.map((f) => f.station).filter(Boolean));
+      expect(stationSites.has(spec.primaryStation), `${id} missing primary ${spec.primaryStation}`).toBe(true);
+      if (spec.secondaryStation) {
+        expect(stationSites.has(spec.secondaryStation), `${id} missing secondary ${spec.secondaryStation}`).toBe(true);
+      }
+      for (const f of venue.finds) {
+        const def = propDefs[`exhibit-${f.id}`];
+        expect(def, `${id} exhibit-${f.id}`).toBeDefined();
+        if (f.station) expect(def.act?.station, f.id).toBe(f.station);
+      }
+    }
+
+    // Covered markets never leak into palace or world's fair selection.
+    expect(palaceFor(51.7, 32.6, 1650, "mkt-iso")?.market).toBeUndefined();
+    expect(worldsFairAt(-0.1, 51.5, 1890)?.market).toBeUndefined();
+
+    // Fallback civic-bazaar hall (towns without a hero facade) exposes assay scales and tea/coffee counter.
+    const bazaar = buildInterior(
+      { id: "t-civic-bazaar", name: "Covered bazaar", access: "public", claim: "civic-bazaar" } as Place,
+      { lon: 51.7, lat: 32.6, year: 1650, settlement: "city", use: buildingUse("civic-bazaar") },
+      {},
+    );
+    expect(bazaar.rooms.length).toBeGreaterThanOrEqual(2);
+    expect(bazaar.furniture.some((f) => f.def === "room-market-scale")).toBe(true);
+    expect(bazaar.furniture.some((f) => f.def === "room-market-tea")).toBe(true);
+
+    // Market station era/region model resolution across all 3 shells.
+    expect(computerModel("marketscale", { lon: 12.5, lat: 41.9, year: 100 }).look).toBe("roman");
+    expect(computerModel("marketscale", { lon: 51.7, lat: 32.6, year: 1650 }).look).toBe("bazaar");
+    expect(computerModel("marketscale", { lon: -1.1, lat: 53.9, year: 1380 }).look).toBe("medieval");
+    expect(computerModel("marketscale", { lon: -0.1, lat: 51.5, year: 1890 }).look).toBe("victorian");
+    expect(computerModel("marketscale", { lon: -0.1, lat: 51.5, year: 2020 }).look).toBe("digital");
+    expect(computerModel("marketauction", { lon: 12.5, lat: 41.9, year: 100 }).look).toBe("bazaar");
+    expect(computerModel("marketauction", { lon: -1.1, lat: 53.9, year: 1700 }).look).toBe("exchange");
+    expect(computerModel("marketauction", { lon: -0.1, lat: 51.5, year: 1890 }).look).toBe("hall");
+    expect(computerModel("markettea", { lon: 135.7, lat: 35.0, year: 1750 }).look).toBe("cha");
+    expect(computerModel("markettea", { lon: 51.7, lat: 32.6, year: 1650 }).look).toBe("qahwa");
+    expect(computerModel("markettea", { lon: 77.2, lat: 28.6, year: 1700 }).look).toBe("chai");
+    expect(computerModel("markettea", { lon: -0.1, lat: 51.5, year: 1900 }).look).toBe("espresso");
+
+    // Market craftwork payoffs: trade/speech XP, coins, and live feedback.
+    const e = createSettingSession(integratedSetting({ ...panelSetting("london", 1450), role: "Merchant" }), "mktpay");
+    const s = e.state;
+    const xpTrade0 = s.player.skills?.trade ?? 0;
+    const xpSpeech0 = s.player.skills?.speech ?? 0;
+    const coin0 = s.player.inventory.coin ?? 0;
+    e.execute({ type: "craftwork", site: "marketscale", ok: true, label: "Three parcels weighed to the grain!" });
+    expect(s.player.skills?.trade ?? 0).toBeGreaterThan(xpTrade0);
+    expect(s.player.inventory.coin ?? 0).toBeGreaterThan(coin0);
+    expect(e.craftFeedback?.payoff).toContain("+6 trade");
+    e.execute({ type: "craftwork", site: "marketauction", ok: true, label: "Wholesale lots hammered down cleanly!" });
+    expect(e.craftFeedback?.payoff).toContain("+6 trade");
+    e.execute({ type: "craftwork", site: "markettea", ok: true, label: "Three cups poured piping hot!" });
+    expect(s.player.skills?.speech ?? 0).toBeGreaterThan(xpSpeech0);
+    expect(e.craftFeedback?.payoff).toContain("+6 speech");
   });
 
   it.runIf(!!process.env.FULL)("opens a downtown block as offices by date, a banking hall or a department store", () => {
@@ -884,7 +1354,7 @@ describe("interior profiles", () => {
     const start = resolveSetting("A clerk in Orlando, 1987", "cinema-staff");
     if ("error" in start) throw Error(start.error);
     const e = createSettingSession(start.setting, "cinema-staff");
-    const cinema = e.world.places.find((p) => e.interiorOf(p.id)?.staff?.length);
+    const cinema = e.world.places.find((p) => theatres.some((t) => t.id === e.interiorOf(p.id)?.profileId));
     if (cinema) {
       e.state.clock = Math.floor(e.state.clock / 86400) * 86400 + 20 * 3600;
       const layout = e.interiorOf(cinema.id)!;
@@ -1150,7 +1620,10 @@ describe("towers", () => {
       expect(tower.floors[0].kind).toBe("lobby");
       expect(tower.floors[n - 1].kind, style.id).toMatch(/suite|lounge/);
       for (const f of tower.floors) {
-        expect(style.rooms[f.kind] ?? style.lobby, `${style.id} ${f.kind}`).toBe(f.profile);
+        const built = style.rooms[f.kind] ?? style.lobby, year = officeFor("Offices", s.year)!;
+        // From 1960 an office floor has the year's desks, whatever the tower was built with.
+        if (f.kind === "offices" && s.year >= 1960 && !built.id.startsWith(year.id)) expect(f.profile).toMatchObject({ id: year.id, door: "lift", colorways: built.colorways });
+        else expect(built, `${style.id} ${f.kind}`).toBe(f.profile);
         expect(f.staff.length, f.name).toBeGreaterThan(0);
         for (const w of f.staff) expect(here.has(w.work), `${prompt}: ${w.work}`).toBe(true);
         expect(f.name, f.tenant).not.toMatch(/[{}[\]]/);
@@ -1416,5 +1889,308 @@ describe("towers", () => {
       const buf = synthesize(spec.voice, spec.baseMidi, 0, 0, 22050);
       expect(buf.some((v) => Math.abs(v) > 0.05), `${expected} synth audio`).toBe(true);
     }
+  });
+
+  it("scales bedrooms for large families, avoids kitchen-floor sleeping, and drives coordinated domestic routines", () => {
+    const italy1985 = { lon: 12.4, lat: 43.1, year: 1985, settlement: "town" };
+    const italy1952 = { lon: 12.4, lat: 43.1, year: 1952, settlement: "town" };
+    for (const [label, site] of [["1985 Italy", italy1985], ["1952 Umbria", italy1952]] as const) {
+      for (const fortune of [0.15, 0.55, 0.9]) {
+        const layout = buildInterior(
+          { id: `fam-${site.year}-${fortune}`, name: "Household", access: "household", claim: "", w: 5, h: 4 } as Place,
+          site,
+          { seed: "umbria-fam", fortune, residents: 5, children: 2, couples: 1 },
+        );
+        const sleepRooms = layout.rooms.filter((r) => r.role === "sleep");
+        expect(sleepRooms.length, `${label} fortune ${fortune} sleep rooms`).toBeGreaterThanOrEqual(3);
+        expect(layout.beds.length, `${label} fortune ${fortune} bed capacity for 5`).toBeGreaterThanOrEqual(5);
+        expect(sleepRooms.some((r) => r.label === "Children's bedroom"), label).toBe(true);
+        // Living rooms and bedrooms use warm wood flooring rather than loud kitchen linoleum, and no duplicate clocks or stacked kitchen tables.
+        const livingIdx = layout.rooms.findIndex((r) => r.role === "entry");
+        expect(layout.plan.rooms[livingIdx].floorPattern, `${label} living floor`).not.toBe("linoleum");
+        const sleepIdx = layout.rooms.findIndex((r) => r.role === "sleep");
+        expect(layout.plan.rooms[sleepIdx].floorPattern, `${label} bedroom floor`).not.toBe("linoleum");
+        expect(layout.props.filter((q) => q.kind === "clock").length, `${label} single clock`).toBeLessThanOrEqual(1);
+        const kitchenIdx = layout.rooms.findIndex((r) => r.role === "kitchen");
+        if (kitchenIdx >= 0) {
+          expect(layout.props.filter((q) => q.kind === "table" && q.room === kitchenIdx).length, `${label} single kitchen table`).toBeLessThanOrEqual(1);
+        }
+        // Every bedroom and bed must be reachable from the entrance on foot.
+        const seen = new Set<string>([`${layout.entry.x},${layout.entry.y}`]);
+        const q = [layout.entry];
+        while (q.length) {
+          const cur = q.shift()!;
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const k = `${cur.x + dx},${cur.y + dy}`;
+            if (!seen.has(k) && layout.walk.has(k)) { seen.add(k); q.push({ x: cur.x + dx, y: cur.y + dy }); }
+          }
+        }
+        for (const bed of layout.beds) {
+          const near = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => seen.has(`${bed.x + dx},${bed.y + dy}`));
+          expect(near, `${label} bed at ${bed.x},${bed.y} reachable`).toBe(true);
+        }
+      }
+    }
+
+    // Coordinated domestic routines: cooking breakfast for kids, family dinner together, kids playing, evening TV, and feeding pets.
+    const layout = buildInterior(
+      { id: "routine-home", name: "Household", access: "household", claim: "", w: 5, h: 4 } as Place,
+      italy1985,
+      { seed: "routine-home", fortune: 0.6, residents: 5, children: 2, couples: 1 },
+    );
+    const objs = layout.furniture.map((f) => ({
+      id: `routine-home-room-${f.propId}`,
+      name: propDefs[f.def]?.name ?? f.def,
+      kind: "monument" as const,
+      prop: f.def,
+      pos: { ...f.pos, space: "routine-home" },
+      open: false,
+      inventory: {},
+      ...(f.size[0] * f.size[1] > 1 ? { size: f.size } : {}),
+    }));
+    expect(objs.some((o) => o.prop === "room-tv")).toBe(true);
+    expect(objs.some((o) => o.prop === "room-cooker")).toBe(true);
+    expect(objs.some((o) => o.prop === "room-cat" || o.prop === "room-dog")).toBe(true);
+    // Spacious modern rooms place full-scale furniture proportioned to figures, with deep couch seats on the front row.
+    const bigSofa = layout.props.find((q) => q.kind === "sofa");
+    expect(bigSofa && bigSofa.w >= 4 && bigSofa.d >= 2).toBe(true);
+    const sofaSeats = layout.seats.filter((s) => s.propId === bigSofa!.id);
+    expect(sofaSeats.length).toBeGreaterThanOrEqual(2);
+    expect(sofaSeats.every((s) => s.y === bigSofa!.y + bigSofa!.d - 1 + 1)).toBe(true);
+    expect(layout.props.some((q) => q.kind === "tv" && q.w >= 3)).toBe(true);
+    expect(layout.props.some((q) => q.kind === "cooker" && q.w >= 2)).toBe(true);
+    expect(layout.props.some((q) => q.kind === "table" && q.d >= 2)).toBe(true);
+
+    const makeActor = (id: string, name: string, age: number, role: string, partner?: string): Actor => ({
+      id, name, role, kind: "human", age, sprite: "human-0-0", inventory: {}, hunger: 10, fatigue: 0,
+      activity: "At home", trust: 5, memories: [], direction: 2, householdId: "h1",
+      pos: { ...layout.entry, space: "routine-home" }, home: { ...layout.entry, space: "routine-home" }, work: { ...layout.entry, space: "routine-home" },
+      ...(partner ? { relations: [{ other: partner, kind: "partner", reciprocal: "partner" }] } : {}),
+    } as Actor);
+    const husband = makeActor("a1", "Marco", 40, "Craftsperson", "a2");
+    const wife = makeActor("a2", "Elena", 38, "Householder", "a1");
+    const mother = makeActor("a3", "Nonna Lucia", 67, "Householder");
+    const kid1 = makeActor("a4", "Giulia", 9, "Child");
+    const kid2 = makeActor("a5", "Sofia", 6, "Child");
+    const actors = [husband, wife, mother, kid1, kid2];
+
+    const runAtHour = (hour: number) => {
+      const slots = new Map<string, number>();
+      const host = {
+        seed: "routine-test",
+        clock: Math.round(hour * 3600),
+        year: 1985,
+        places: [],
+        objects: objs as any,
+        actors,
+        playerPos: { ...layout.exit, space: "routine-home" },
+        hasItem: () => false,
+        interiorOf: () => layout,
+        blocked: (x: number, y: number) => !layout.walk.has(`${x},${y}`),
+        actorAt: (pos: { x: number; y: number; space: string }, ignore: string) =>
+          actors.some((a) => a.id !== ignore && a.pos.space === pos.space && a.pos.x === pos.x && a.pos.y === pos.y),
+        moveActor: (a: Actor, pos: { x: number; y: number; space: string }) => { a.pos = pos; },
+        asleep: (a: Actor) => ((a.age ?? 30) < 14 ? hour < 6 || hour >= 21 : hour < 5.5 || hour >= 22),
+        mindsCounter: () => false,
+        livesIn: () => true,
+        rain: () => 0,
+        storm: () => 0,
+        say: () => {},
+        lieDown: () => "",
+        event: () => {},
+      };
+      tickRoomProps(host, "routine-home", layout, slots, true);
+    };
+
+    // 06:30 — fixing breakfast for the children; cooker comes on.
+    runAtHour(6.5);
+    expect(actors.some((a) => /fixing breakfast|making breakfast/i.test(a.activity)), actors.map((a) => a.activity).join(", ")).toBe(true);
+    expect(objs.find((o) => o.prop === "room-cooker")?.open).toBe(true);
+
+    // 14:30 — kids playing indoors!
+    runAtHour(14.5);
+    expect([kid1, kid2].some((k) => /playing|building|drawing|homework/i.test(k.activity)), [kid1.activity, kid2.activity].join(", ")).toBe(true);
+
+    // 19:00 — husband, wife, mother, and kids sitting down together for dinner!
+    runAtHour(19.0);
+    expect(actors.filter((a) => /dinner/i.test(a.activity)).length, actors.map((a) => a.activity).join(", ")).toBeGreaterThanOrEqual(3);
+    expect(husband.activity).toMatch(/dinner/i);
+    expect(wife.activity).toMatch(/dinner/i);
+
+    // 20:30 — family watching television together, TV switches on!
+    runAtHour(20.5);
+    expect(objs.find((o) => o.prop === "room-tv")?.open).toBe(true);
+    expect(actors.filter((a) => /television/i.test(a.activity)).length, actors.map((a) => a.activity).join(", ")).toBeGreaterThanOrEqual(2);
+
+    // House dog act works cleanly.
+    const dogObj = { id: "o-dog", name: "House dog", kind: "monument" as const, prop: "room-dog", pos: { x: 2, y: 2, space: "h1" }, open: false, inventory: {} };
+    const dogHost = {
+      seed: "t", clock: 43200, year: 1985, places: [], objects: [], actors: [],
+      playerPos: { x: 2, y: 2, space: "h1" }, hasItem: () => false, interiorOf: () => undefined,
+      blocked: () => false, actorAt: () => false, moveActor: () => {}, asleep: () => false,
+      mindsCounter: () => false, livesIn: () => true, rain: () => 0, storm: () => 0, say: () => {}, lieDown: () => "", event: () => {},
+    };
+    const petDog = performRoomAct(dogHost, dogObj as any, propDefs["room-dog"].act!);
+    expect(dogObj.open).toBe(true);
+    expect(petDog.text).toMatch(/dog|tail/i);
+  });
+
+  it("scales historical centerpiece furniture, drives pre-TV hearth life and shared meals, and animates public venues", () => {
+    // Phase 1: Historical centerpiece proportions across cultures.
+    const dar = buildInterior(
+      { id: "dar-1", name: "Merchant house", access: "private", claim: "house", x: 0, y: 0, w: 7, h: 6, entrance: { x: 3, y: 6 } } as unknown as Place,
+      { lon: -5, lat: 34, year: 1600, settlement: "city", culture: "north-african", location: "Fez", climate: "arid", season: "spring" } as any,
+      { seed: "dar-p1", fortune: 0.85, residents: 4 },
+    );
+    const bigDivan = dar.props.find((q) => q.kind === "divan" && q.w >= 3);
+    expect(bigDivan).toBeTruthy();
+    if (bigDivan && bigDivan.d >= 2) {
+      const divanSeats = dar.seats.filter((s) => s.propId === bigDivan.id);
+      expect(divanSeats.length).toBeGreaterThanOrEqual(2);
+      expect(divanSeats.every((s) => s.y === bigDivan.y + bigDivan.d - 1 + 1)).toBe(true);
+    }
+
+    const minka = buildInterior(
+      { id: "minka-1", name: "Weaver house", access: "private", claim: "house", x: 0, y: 0, w: 6, h: 5, entrance: { x: 3, y: 5 } } as unknown as Place,
+      { lon: 135.76, lat: 35.01, year: 1750, settlement: "city", culture: "east-asian", location: "Kyoto", climate: "temperate", season: "spring" } as any,
+      { seed: "minka-p1", fortune: 0.5, residents: 4, children: 1 },
+    );
+    expect(minka.props.some((q) => q.kind === "lowtable" && q.w >= 2)).toBe(true);
+    expect(minka.props.some((q) => q.kind === "irori" || q.kind === "hearth")).toBe(true);
+
+    // Phase 2: Pre-TV hearth storytelling, shared family meal act, bed-making, food-shortage worry, and roaming pets.
+    const flemish = buildInterior(
+      { id: "flem-1", name: "Townhouse", access: "private", claim: "house", x: 0, y: 0, w: 7, h: 6, entrance: { x: 3, y: 6 } } as unknown as Place,
+      { lon: 4.4, lat: 51.2, year: 1620, settlement: "city", culture: "western-european", location: "Antwerp", climate: "temperate", season: "winter" } as any,
+      { seed: "flem-p2", fortune: 0.5, residents: 4, children: 1, couples: 1 },
+    );
+    expect(flemish.props.some((q) => q.kind === "hearth" && q.w >= 3)).toBe(true);
+    const fObjs = flemish.furniture.map((f) => ({
+      id: `flem-1-room-${f.propId}`,
+      name: propDefs[f.def]?.name ?? f.def,
+      kind: "monument" as const,
+      prop: f.def,
+      pos: { ...f.pos, space: "flem-1" },
+      inventory: {},
+      open: f.def === "room-bed" ? false : undefined,
+      ...(f.size[0] * f.size[1] > 1 ? { size: f.size } : {}),
+    }));
+    const cat = fObjs.find((o) => o.prop === "room-cat" || o.prop === "room-dog") ?? (() => {
+      const cell = [...flemish.walk][0].split(",").map(Number);
+      const c = { id: "flem-1-room-cat", name: "House cat", kind: "monument" as const, prop: "room-cat", pos: { x: cell[0], y: cell[1], space: "flem-1" }, inventory: {}, open: false };
+      fObjs.push(c as any);
+      return c;
+    })();
+    const mkActor = (id: string, name: string, age: number, role: string, householdId = "h1"): Actor => ({
+      id, name, role, kind: "human", age, sprite: "human-0-0", inventory: {}, hunger: 10, fatigue: 0,
+      activity: "At home", trust: 10, memories: [], direction: 2, householdId,
+      pos: { ...flemish.entry, space: "flem-1" }, home: { ...flemish.entry, space: "flem-1" }, work: { ...flemish.entry, space: "flem-1" },
+    } as Actor);
+    const elder = mkActor("e1", "Willem", 62, "Householder");
+    const mother = mkActor("e2", "Katrijn", 36, "Householder");
+    const child = mkActor("e3", "Pieter", 9, "Child");
+    const fActors = [elder, mother, child];
+    const spoken: string[] = [];
+    const makeHost = (hour: number, short = false) => ({
+      seed: "flem-p2",
+      clock: Math.round(hour * 3600),
+      year: 1620,
+      places: [],
+      objects: fObjs as any,
+      actors: fActors,
+      playerPos: { ...flemish.exit, space: "flem-1" },
+      playerHouseholdId: "h1",
+      hasItem: () => false,
+      interiorOf: () => flemish,
+      blocked: (x: number, y: number) => !flemish.walk.has(`${x},${y}`),
+      actorAt: (pos: { x: number; y: number; space: string }, ignore: string) =>
+        fActors.some((a) => a.id !== ignore && a.pos.space === pos.space && a.pos.x === pos.x && a.pos.y === pos.y),
+      moveActor: (a: Actor, pos: { x: number; y: number; space: string }) => { a.pos = pos; },
+      asleep: (a: Actor) => ((a.age ?? 30) < 14 ? hour < 6 || hour >= 21 : hour < 5.5 || hour >= 22),
+      mindsCounter: () => false,
+      livesIn: () => true,
+      rain: () => 0,
+      storm: () => 0,
+      temp: () => 4,
+      shortOnFood: () => short,
+      eatHomeMeal: () => ({ ate: true, itemName: "stew", nutrition: 30 }),
+      say: (_who: string, text: string) => spoken.push(text),
+      lieDown: () => "",
+      event: () => {},
+    });
+
+    // Morning bed-making turns an unmade bed open=true.
+    const bed = fObjs.find((o) => o.prop === "room-bed");
+    if (bed) {
+      bed.open = false;
+      tickRoomProps(makeHost(8.5), "flem-1", flemish, new Map(), true);
+      expect(fActors.some((a) => a.activity === "Making the bed") || bed.open).toBe(true);
+    }
+
+    // Evening pre-TV hearth storytelling gathers elder + family around the fire.
+    tickRoomProps(makeHost(20.25), "flem-1", flemish, new Map(), true);
+    expect(fActors.some((a) => /telling stories by the fire/i.test(a.activity)), fActors.map((a) => a.activity).join(", ")).toBe(true);
+    expect(fActors.some((a) => /listening to stories by the fire/i.test(a.activity)), fActors.map((a) => a.activity).join(", ")).toBe(true);
+    expect(flemish.walk.has(`${cat.pos.x},${cat.pos.y}`)).toBe(true);
+    expect(`${cat.pos.x},${cat.pos.y}`).not.toBe(`${flemish.exit.x},${flemish.exit.y}`);
+
+    // Sitting down at the home table shares a warm meal, bumps trust, and speaks.
+    const tbl = fObjs.find((o) => o.prop === "room-table" || o.prop === "room-lowtable")!;
+    expect(tbl).toBeTruthy();
+    const beforeTrust = elder.trust;
+    const mealRes = performRoomAct(makeHost(19.0), tbl as any, propDefs[tbl.prop].act!);
+    expect(mealRes.feed).toBeGreaterThan(0);
+    expect(tbl.open).toBe(true);
+    expect(elder.trust).toBeGreaterThan(beforeTrust);
+    expect(spoken.length).toBeGreaterThan(0);
+
+    // Phase 3: Public tavern venue animates bar keeper, floor server, and lively table patrons.
+    const tavern = buildInterior(
+      { id: "tav-1", name: "Red Lion", access: "public", claim: "venue-venue.alehouse", x: 0, y: 0, w: 8, h: 6, entrance: { x: 4, y: 6 } } as unknown as Place,
+      { lon: -0.1, lat: 51.5, year: 1780, settlement: "city", use: "venue.alehouse", culture: "western-european", location: "London", climate: "temperate", season: "autumn" } as any,
+      { seed: "tav-p3", residents: 2 },
+    );
+    expect(tavern.params.program).toBe("serve");
+    const tObjs = tavern.furniture.map((f) => ({
+      id: `tav-1-room-${f.propId}`,
+      name: propDefs[f.def]?.name ?? f.def,
+      kind: "monument" as const,
+      prop: f.def,
+      pos: { ...f.pos, space: "tav-1" },
+      inventory: {},
+      ...(f.size[0] * f.size[1] > 1 ? { size: f.size } : {}),
+    }));
+    const keeper = { ...mkActor("k1", "Tom", 44, "Tavern keeper", "ht"), pos: { ...tavern.entry, space: "tav-1" } };
+    const server = { ...mkActor("k2", "Meg", 24, "Barmaid", "ht"), staff: "tav-1", pos: { ...tavern.entry, space: "tav-1" } };
+    const p1 = { ...mkActor("p1", "Jack", 32, "Porter", "h2"), pos: { ...tavern.entry, space: "tav-1" } };
+    const p2 = { ...mkActor("p2", "Ned", 29, "Cooper", "h3"), pos: { ...tavern.entry, space: "tav-1" } };
+    const tActors = [keeper, server, p1, p2];
+    const tHost = {
+      seed: "tav-p3",
+      clock: Math.round(20 * 3600),
+      year: 1780,
+      places: [],
+      objects: tObjs as any,
+      actors: tActors,
+      playerPos: { ...tavern.exit, space: "tav-1" },
+      hasItem: () => false,
+      interiorOf: () => tavern,
+      blocked: (x: number, y: number) => !tavern.walk.has(`${x},${y}`),
+      actorAt: (pos: { x: number; y: number; space: string }, ignore: string) =>
+        tActors.some((a) => a.id !== ignore && a.pos.space === pos.space && a.pos.x === pos.x && a.pos.y === pos.y),
+      moveActor: (a: Actor, pos: { x: number; y: number; space: string }) => { a.pos = pos; },
+      asleep: () => false,
+      mindsCounter: (a: Actor) => a.id === "k1",
+      livesIn: (a: Actor) => a.householdId === "ht",
+      rain: () => 0,
+      storm: () => 0,
+      say: () => {},
+      lieDown: () => "",
+      event: () => {},
+    };
+    tickRoomProps(tHost, "tav-1", tavern, new Map(), true);
+    expect(keeper.activity).toMatch(/pouring drinks|wiping down|polishing glasses|minding the bar/i);
+    expect(server.activity).toMatch(/serving drinks|clearing empty cups|drawing fresh drinks|checking the kitchen pot/i);
+    expect([p1.activity, p2.activity].some((act) => /toasting|playing cards|swapping stories|sipping|warming|watching/i.test(act))).toBe(true);
   });
 });

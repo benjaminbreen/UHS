@@ -1,6 +1,10 @@
+import type { LightingId } from "./lighting";
+
 export type TextureSampling = "nearest" | "linear";
 export type CanvasSampling = "pixelated" | "auto";
 export type ZoomEase = "Linear" | "Sine.easeOut" | "Cubic.easeOut";
+export type LightingPreview = "live" | LightingId;
+export type RimLightMode = "auto" | "always" | "off";
 export type TreePalette =
   | "native"
   | "oak"
@@ -59,7 +63,128 @@ export type LiveGraphicsSettings = {
   tiltSaturation: number;
   tiltContrast: number;
   tiltVignette: number;
+  paletteGrade: boolean;
+  paletteWarmth: number;
+  paletteShadowCool: number;
+  paletteVibrance: number;
+  paletteContrast: number;
+  paletteExposure: number;
+  paletteBlackPoint: number;
+  paletteFoliagePop: number;
+  paletteWarmPop: number;
+  gradeBloom: number;
+  gradeSharpen: number;
+  gradeSunHaze: number;
+  gradeVignette: number;
+  shadowStrength: number;
+  rimLightMode: RimLightMode;
+  rimLightStrength: number;
+  lightingPreview: LightingPreview;
 };
+
+export type PalettePreset = {
+  id: string;
+  label: string;
+  patch: Partial<LiveGraphicsSettings>;
+};
+
+export const PALETTE_PRESETS: PalettePreset[] = [
+  {
+    id: "stardew",
+    label: "Stardew Warm",
+    patch: {
+      paletteGrade: true,
+      paletteWarmth: 0.44,
+      paletteShadowCool: 0.36,
+      paletteVibrance: 0.32,
+      paletteContrast: 0.18,
+      paletteExposure: 0.04,
+      paletteBlackPoint: 0.04,
+      paletteFoliagePop: 0,
+      paletteWarmPop: 0,
+      gradeBloom: 0,
+      gradeSharpen: 0,
+      gradeSunHaze: 0,
+      gradeVignette: 0,
+    },
+  },
+  {
+    id: "diorama",
+    label: "Diorama Pop",
+    patch: {
+      paletteGrade: true,
+      paletteWarmth: 0.46,
+      paletteShadowCool: 0.42,
+      paletteVibrance: 0.3,
+      paletteContrast: 0.2,
+      paletteExposure: 0.04,
+      paletteBlackPoint: 0.045,
+      paletteFoliagePop: 0.36,
+      paletteWarmPop: 0.26,
+      gradeBloom: 0.22,
+      gradeSharpen: 0.26,
+      gradeSunHaze: 0.22,
+      gradeVignette: 0.16,
+    },
+  },
+  {
+    id: "kodachrome",
+    label: "Kodachrome 55",
+    patch: {
+      paletteGrade: true,
+      paletteWarmth: 0.58,
+      paletteShadowCool: 0.46,
+      paletteVibrance: 0.4,
+      paletteContrast: 0.24,
+      paletteExposure: 0.05,
+      paletteBlackPoint: 0.06,
+      paletteFoliagePop: 0.18,
+      paletteWarmPop: 0.34,
+      gradeBloom: 0.24,
+      gradeSharpen: 0.12,
+      gradeSunHaze: 0.26,
+      gradeVignette: 0.14,
+    },
+  },
+  {
+    id: "chocolatier",
+    label: "Chocolatier",
+    patch: {
+      paletteGrade: true,
+      paletteWarmth: 0.34,
+      paletteShadowCool: 0.64,
+      paletteVibrance: 0.26,
+      paletteContrast: 0.22,
+      paletteExposure: -0.02,
+      paletteBlackPoint: 0.07,
+      paletteFoliagePop: 0.12,
+      paletteWarmPop: 0.22,
+      gradeBloom: 0.32,
+      gradeSharpen: 0.18,
+      gradeSunHaze: 0.1,
+      gradeVignette: 0.24,
+    },
+  },
+  {
+    id: "neutral",
+    label: "Original",
+    patch: {
+      paletteGrade: false,
+      paletteWarmth: 0,
+      paletteShadowCool: 0,
+      paletteVibrance: 0,
+      paletteContrast: 0,
+      paletteExposure: 0,
+      paletteBlackPoint: 0,
+      paletteFoliagePop: 0,
+      paletteWarmPop: 0,
+      gradeBloom: 0,
+      gradeSharpen: 0,
+      gradeSunHaze: 0,
+      gradeVignette: 0,
+    },
+  },
+];
 
 export const defaultLiveGraphicsSettings: LiveGraphicsSettings = {
   frameCap: 60,
@@ -99,20 +224,78 @@ export const defaultLiveGraphicsSettings: LiveGraphicsSettings = {
   tiltSaturation: 1,
   tiltContrast: 1,
   tiltVignette: 0.035,
+  paletteGrade: true,
+  paletteWarmth: 0.44,
+  paletteShadowCool: 0.36,
+  paletteVibrance: 0.32,
+  paletteContrast: 0.18,
+  paletteExposure: 0.04,
+  paletteBlackPoint: 0.04,
+  paletteFoliagePop: 0,
+  paletteWarmPop: 0,
+  gradeBloom: 0,
+  gradeSharpen: 0,
+  gradeSunHaze: 0,
+  gradeVignette: 0,
+  shadowStrength: 1,
+  rimLightMode: "auto",
+  rimLightStrength: 1,
+  lightingPreview: "live",
 };
 
 export const DISPLAY_SETTINGS_KEY = "uhs-display-settings";
+export const PALETTE_DEFAULT_VERSION = 2;
+
+export const STORED_DISPLAY_NUMBERS = [
+  "paletteWarmth",
+  "paletteShadowCool",
+  "paletteVibrance",
+  "paletteContrast",
+  "paletteExposure",
+  "paletteBlackPoint",
+  "paletteFoliagePop",
+  "paletteWarmPop",
+  "gradeBloom",
+  "gradeSharpen",
+  "gradeSunHaze",
+  "gradeVignette",
+  "shadowStrength",
+  "rimLightStrength",
+] as const;
 
 export function storedDisplaySettings() {
   const settings = {
     occlusion: defaultLiveGraphicsSettings.occlusion,
     tiltShift: defaultLiveGraphicsSettings.tiltShift,
     roundPixels: defaultLiveGraphicsSettings.roundPixels,
+    paletteGrade: defaultLiveGraphicsSettings.paletteGrade,
+    paletteWarmth: defaultLiveGraphicsSettings.paletteWarmth,
+    paletteShadowCool: defaultLiveGraphicsSettings.paletteShadowCool,
+    paletteVibrance: defaultLiveGraphicsSettings.paletteVibrance,
+    paletteContrast: defaultLiveGraphicsSettings.paletteContrast,
+    paletteExposure: defaultLiveGraphicsSettings.paletteExposure,
+    paletteBlackPoint: defaultLiveGraphicsSettings.paletteBlackPoint,
+    paletteFoliagePop: defaultLiveGraphicsSettings.paletteFoliagePop,
+    paletteWarmPop: defaultLiveGraphicsSettings.paletteWarmPop,
+    gradeBloom: defaultLiveGraphicsSettings.gradeBloom,
+    gradeSharpen: defaultLiveGraphicsSettings.gradeSharpen,
+    gradeSunHaze: defaultLiveGraphicsSettings.gradeSunHaze,
+    gradeVignette: defaultLiveGraphicsSettings.gradeVignette,
+    shadowStrength: defaultLiveGraphicsSettings.shadowStrength,
+    rimLightMode: defaultLiveGraphicsSettings.rimLightMode,
+    rimLightStrength: defaultLiveGraphicsSettings.rimLightStrength,
   };
   try {
     const stored = JSON.parse(localStorage.getItem(DISPLAY_SETTINGS_KEY) ?? "null");
     for (const key of ["occlusion", "tiltShift", "roundPixels"] as const)
       if (typeof stored?.[key] === "boolean") settings[key] = stored[key];
+    // Existing browsers saved paletteGrade: false when Original was default; upgrade once to Stardew Warm.
+    if (typeof stored?.paletteGrade === "boolean" && (stored.paletteV ?? 0) >= PALETTE_DEFAULT_VERSION)
+      settings.paletteGrade = stored.paletteGrade;
+    for (const key of STORED_DISPLAY_NUMBERS)
+      if (typeof stored?.[key] === "number" && Number.isFinite(stored[key])) settings[key] = stored[key];
+    if (stored?.rimLightMode === "auto" || stored?.rimLightMode === "always" || stored?.rimLightMode === "off")
+      settings.rimLightMode = stored.rimLightMode;
   } catch {}
   return settings;
 }

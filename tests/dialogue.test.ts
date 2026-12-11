@@ -9,6 +9,7 @@ import { resolveSetting } from "../src/content/geography/resolve";
 import { commitDialogue, dialogueTurn, type DialogueLine, dialogueContext } from "../src/narrator/dialogue";
 import { languageBrief, languageWindow } from "../src/content/history/languages";
 import { sceneDigest, worldCard } from "../src/narrator/prompt";
+import { narratorPrompts } from "../src/narrator/prompts";
 import { outlookOf } from "../src/core/outlook";
 import { beliefOf, beliefsFor } from "../src/content/beliefs";
 import { infect } from "../src/core/health";
@@ -813,5 +814,32 @@ describe("provoked householders", () => {
       if (profile === "timid") expect(e.state.complaints?.some((c) => c.by === actor.id)).toBe(true);
       else expect(actor.terror?.fight).toBe(true);
     } finally { runtime.dispose(); }
+  });
+
+  it("generates era- and place-appropriate narrator prompt suggestions without anachronisms", () => {
+    const chicago = resolveSetting("Chicago 1935");
+    if ("error" in chicago) throw Error(chicago.error);
+    const e1935 = smallSession(chicago.setting, "prompts-1935");
+    e1935.state.player.pos = { x: 0, y: 0, space: "outside" };
+    const p1935 = narratorPrompts(e1935, "clear");
+    expect(p1935.length).toBeGreaterThanOrEqual(3);
+    expect(p1935.every((line) => line.length <= 54)).toBe(true);
+    expect(p1935.some((line) => /radio|paper|factory|hiring|diner|store|work/i.test(line))).toBe(true);
+
+    const paleo = resolveSetting("London 12000 BCE");
+    if ("error" in paleo) throw Error(paleo.error);
+    const ePaleo = smallSession(paleo.setting, "prompts-paleo");
+    ePaleo.state.player.pos = { x: 0, y: 0, space: "outside" };
+    const pPaleo = narratorPrompts(ePaleo, "clear");
+    expect(pPaleo.some((line) => /tracks|hearth|flaking|weather/i.test(line))).toBe(true);
+    expect(pPaleo.some((line) => /radio|paper|factory|train|forum|guild/i.test(line))).toBe(false);
+
+    const kyoto = resolveSetting("Kyoto 1350");
+    if ("error" in kyoto) throw Error(kyoto.error);
+    const eKyoto = smallSession(kyoto.setting, "prompts-kyoto");
+    eKyoto.state.player.pos = { x: 0, y: 0, space: "outside" };
+    const pKyoto = narratorPrompts(eKyoto, "rain");
+    expect(pKyoto.some((line) => /post-horse|tea|bookshops|rain/i.test(line))).toBe(true);
+    expect(pKyoto.some((line) => /radio|factory|two-cent/i.test(line))).toBe(false);
   });
 });

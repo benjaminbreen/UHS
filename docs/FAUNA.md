@@ -16,9 +16,9 @@ how they behave, and which art sets draw them. Entry files:
   `looks.ts` (`faunaLook`) picks forms and coats, some dated by breed;
   `combat.ts` holds tempers and attacks; `remains.ts` and `dung.ts` cover what
   animals leave behind.
-- **Spawning.** `spawnFauna` in `src/world/v3/fauna.ts` places groups per
-  block as chunks activate, scoring cells with `habitatTagsAt`,
-  `habitatScorer`, `standingCrop` and `settlementDistance`.
+- **Spawning.** The preparation worker surveys the nine blocks around the
+  starting door. As the player walks, `spawnFauna` uses those groups or
+  surveys new ground. Both use the same seed, habitat and settlement distance.
   `forgetFaunaBlock` releases a block. Only environment worlds without a
   `situation` get wildlife.
 - **State.** `FaunaGroup` and `FaunaMember` in `src/core/fauna.ts` are

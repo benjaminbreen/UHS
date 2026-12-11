@@ -189,6 +189,8 @@ export type Lane = {
   junction?: boolean;
   /** Tram rails run down the middle. */
   tram?: boolean;
+  /** Crossing tram street's position across itself inside a junction. */
+  tramCross?: { at: number; span: number };
   /** A planted median divides the two directions. */
   boulevard?: boolean;
   /** Cells to the nearest junction along the street, signed toward it; set

@@ -523,101 +523,544 @@ def shell(s):
                    door_width=10 if form in ('snowhouse', 'sodhouse') else dw, door_base=sill)
 
 
+# 7-step warm-lit ramps (dark ink -> sunlit highlight) for turned premodern huts.
+DRUM_PAL = {k: [_rgb(c) for c in v] for k, v in {
+    'straw':      ['#2d1d0f', '#4e3316', '#6f4b21', '#916731', '#b28442', '#cc9f58', '#e1bc77'],
+    'straw-old':  ['#2b1e12', '#4a351e', '#694e2e', '#896940', '#a78554', '#c1a06c', '#d7bb8a'],
+    'reed':       ['#252214', '#3f3920', '#5b5330', '#786e42', '#958b57', '#b1a670', '#c8be8a'],
+    'turf-grass': ['#1e2915', '#31431f', '#465f2b', '#5d7b38', '#789748', '#94b25c', '#b0c975'],
+    'wattle':     ['#2b1e14', '#4b3827', '#6c543c', '#8e7355', '#ae916e', '#c9ad87', '#dec6a0'],
+    'mud':        ['#2c1b13', '#4e3121', '#734a32', '#966344', '#b67d59', '#ce9872', '#e0b28e'],
+    'whitewash':  ['#363029', '#5a5247', '#807769', '#a59c8b', '#c6bfb0', '#ded9ca', '#f0ece0'],
+    'stone':      ['#28231e', '#453e37', '#625a50', '#7f7569', '#9c9284', '#b7ada0', '#cec6b9'],
+    'earth':      ['#281e15', '#443222', '#624831', '#806143', '#9d7c58', '#b79670', '#ccb08a'],
+    'timber':     ['#24170e', '#3e2818', '#5b3c24', '#795233', '#986c45', '#b5885d', '#cca479'],
+    'plinth':     ['#2a221a', '#463b2f', '#635646', '#7f715e', '#9a8c77', '#b3a691', '#c9beaa'],
+    'paint-red':  ['#33120e', '#591e16', '#822b1e', '#a83a27', '#c45235', '#d8724e', '#e69872'],
+}.items()}
+DRUM_INK = (40, 28, 19, 255)
+DRUM_VOID = ((28, 20, 16, 255), (40, 29, 23, 255), (56, 42, 33, 255))
+DRUM_RY = 0.34
+_L_RAW = (-0.64, -0.38, 0.66)
+_L_LEN = math.sqrt(sum(v * v for v in _L_RAW))
+DRUM_LIGHT = tuple(v / _L_LEN for v in _L_RAW)
+
+
+def _drum_ry(cx, gy, r, x):
+    dx = x + 0.5 - cx
+    return gy + DRUM_RY * math.sqrt(max(0.0, r * r - dx * dx))
+
+
+def _drum_step(ndotl, lo=-0.46, hi=0.98):
+    t = max(0.0, min(1.0, (ndotl - lo) / (hi - lo)))
+    return 1 + min(5, int(t * 6))
+
+
+def _finish_warm(c):
+    """Deep warm-umber silhouette ink matching interior structural lines."""
+    W, H = c.w, c.h
+    src = c.im.copy().load()
+
+    def solid(x, y):
+        return 0 <= x < W and 0 <= y < H and src[x, y][3] > 0
+
+    ink = DRUM_INK
+    todo = []
+    for y in range(H):
+        for x in range(W):
+            if src[x, y][3]:
+                continue
+            for dx, dy, k in ((0, 1, 0.48), (1, 0, 0.42), (-1, 0, 0.32), (0, -1, 0.26)):
+                if solid(x + dx, y + dy):
+                    q = src[x + dx, y + dy]
+                    col = tuple(max(22, round(q[i] * k * 0.42 + ink[i] * 0.58)) for i in range(3)) + (255,)
+                    todo.append((x, y, col))
+                    break
+    for x, y, col in todo:
+        c.px[x, y] = col
+
+
+def _draw_fieldstone_band(c, cx, gy, R, z0, z1, seed, pal, mask_x=None):
+    """Tightly packed coursed fieldstones wrapped along the drum's arc with
+    thin shaded mortar seams (never dark blobby voids)."""
+    cw, ch = 8.0, 4.5
+    cells = {}
+
+    def stone_at(gx, gz):
+        key = (gx, gz)
+        if key not in cells:
+            off = 0.5 if gz % 2 else 0.0
+            cells[key] = (
+                (gx + off + 0.28 + 0.44 * h2(gx, gz, seed)) * cw,
+                (gz + 0.30 + 0.40 * h2(gx, gz, seed + 1)) * ch,
+                (h2(gx, gz, seed + 2) - 0.5) * 0.7,
+            )
+        return cells[key]
+
+    for x in range(int(cx - R), int(cx + R) + 1):
+        if mask_x and mask_x(x):
+            continue
+        dx = x + 0.5 - cx
+        if abs(dx) >= R - 0.2:
+            continue
+        phi = math.asin(dx / R)
+        arc = phi * R
+        ndotl = math.sin(phi) * DRUM_LIGHT[0] + math.cos(phi) * -DRUM_LIGHT[1]
+        base_k = _drum_step(ndotl, -0.48, 0.88)
+        y_bot = _drum_ry(cx, gy, R, x)
+        for zi in range(int(z0), int(z1) + 1):
+            sy = round(y_bot - zi)
+            gx0, gz0 = int(math.floor(arc / cw)), int(math.floor(zi / ch))
+            d1, d2 = 1e9, 1e9
+            best_c = (0.0, 0.0, 0.0)
+            for gx in (gx0 - 1, gx0, gx0 + 1):
+                for gz in (gz0 - 1, gz0, gz0 + 1):
+                    sx, sz, bias = stone_at(gx, gz)
+                    # Anisotropic Voronoi metric gives wide horizontal fieldstones.
+                    dd = ((arc - sx) / (cw * 0.56)) ** 2 + ((zi - sz) / (ch * 0.56)) ** 2
+                    if dd < d1:
+                        d2 = d1
+                        d1 = dd
+                        best_c = (arc - sx, zi - sz, bias)
+                    elif dd < d2:
+                        d2 = dd
+            edge = math.sqrt(d2) - math.sqrt(d1)
+            du, dv, tone_b = best_c
+            if edge < 0.20:
+                # Thin crisp mortar seam: darker on shaded side, warm mid-dark in sun.
+                k = max(1, base_k - 2)
+            else:
+                k = base_k + (1 if tone_b > 0.2 else -1 if tone_b < -0.2 else 0)
+                if dv > ch * 0.14 and du < cw * 0.12:
+                    k = min(6, k + 1)  # top-left stone bevel highlight
+                elif dv < -ch * 0.16 or du > cw * 0.24:
+                    k = max(1, k - 1)  # lower-right stone bevel shade
+            if zi == int(z0):
+                k = max(1, k - 1)
+            c.p(x, sy, pal[max(1, min(6, k))])
+
+
+def _draw_post(c, x0, pw, y_top, y_bot, timber, side_shade):
+    """Heavy cylindrical vertical timber post with warm bevel and cast shadow."""
+    left_edge = timber[max(0, 1 - (1 if side_shade > 0 else 0))]
+    for y in range(y_top, y_bot + 1):
+        c.p(x0 - 1, y, left_edge)
+        c.p(x0 + pw, y, DRUM_INK)
+        for i in range(pw):
+            f = (i + 0.5) / pw
+            k = (5 if f < 0.34 else 4 if f < 0.62 else 2) - side_shade
+            if y >= y_bot - 1:
+                k -= 1
+            c.p(x0 + i, y, timber[max(1, min(6, k))])
+        q = c.g(x0 + pw + 1, y)
+        if q[3] and q != DRUM_INK:
+            c.p(x0 + pw + 1, y, tuple(max(24, round(q[j] * 0.78)) for j in range(3)) + (255,))
+
+
+def _draw_curved_hurdle(c, cx, gy, rad, phi0, phi1, hgt, timber, seed):
+    """Low woven hazel wattle hurdle curving snugly along the house ellipse:
+    wide-spaced slender stakes showing clean horizontal woven rails."""
+    xs = []
+    for x in range(int(cx - rad - 1), int(cx + rad + 2)):
+        dx = x + 0.5 - cx
+        if abs(dx) >= rad - 0.3:
+            continue
+        phi = math.asin(dx / rad)
+        if phi0 <= phi <= phi1:
+            xs.append((x, phi))
+    if not xs:
+        return
+    stakes = set()
+    prev_arc = -999.0
+    for idx, (x, phi) in enumerate(xs):
+        arc = phi * rad
+        if idx == 0 or idx == len(xs) - 1 or arc - prev_arc >= 10.5:
+            stakes.add(x)
+            prev_arc = arc
+    # Horizontal woven hazel rails with open gaps between rails so the wall shows behind.
+    rail_zs = (2, 5, 8) if hgt <= 11 else (2, 5, 8, 11)
+    for x, phi in xs:
+        yb = round(_drum_ry(cx, gy, rad, x))
+        ndotl = math.sin(phi) * DRUM_LIGHT[0] + math.cos(phi) * -DRUM_LIGHT[1]
+        sh = 0 if ndotl > 0.08 else 1 if ndotl > -0.28 else 2
+        c.p(x, yb + 1, DRUM_INK)
+        for r_idx, rz in enumerate(rail_zs):
+            y = yb - rz
+            weave = (int(phi * rad / 6.0) + r_idx) % 2
+            hi = min(6, max(2, 5 - sh - weave))
+            lo = max(1, hi - 2)
+            c.p(x, y - 1, timber[hi])
+            c.p(x, y, timber[lo])
+            c.p(x, y + 1, DRUM_INK)
+    # Slender 2px upright stakes spaced wide so the horizontal weave reads clearly.
+    for x, phi in xs:
+        if x not in stakes:
+            continue
+        yb = round(_drum_ry(cx, gy, rad, x))
+        ndotl = math.sin(phi) * DRUM_LIGHT[0] + math.cos(phi) * -DRUM_LIGHT[1]
+        sh = 0 if ndotl > 0.08 else 1
+        top_y = yb - hgt - (1 if h2(x, 3, seed) > 0.55 else 0)
+        for y in range(top_y, yb + 2):
+            c.p(x - 1, y, DRUM_INK)
+            c.p(x, y, timber[max(2, 5 - sh if y == top_y else 4 - sh)])
+            c.p(x + 1, y, timber[max(1, 2 - sh)])
+            if y < yb - hgt + 3 or y == yb + 1:
+                c.p(x + 2, y, DRUM_INK)
+        c.p(x, top_y - 1, DRUM_INK)
+        c.p(x + 1, top_y - 1, DRUM_INK)
+
+
+def _draw_leaning_spears(c, x0, yb, timber, stone):
+    """Three slender hunting spears leaned inward against the eave."""
+    for i, dx in enumerate((1, 6, 11)):
+        h = 25 - i * 2
+        for k in range(h):
+            sx = x0 + dx - k // 11
+            c.p(sx - 1, yb - k, DRUM_INK)
+            c.p(sx, yb - k, timber[5 if k % 5 else 3])
+            if k < 2:
+                c.p(sx + 1, yb - k, DRUM_INK)
+        tip_x = x0 + dx - h // 11
+        for k in range(6):
+            c.p(tip_x, yb - h - k, stone[6 if k in (1, 2, 3) else 5])
+            c.p(tip_x - 1, yb - h - k, DRUM_INK)
+            if k in (1, 2, 3):
+                c.p(tip_x + 1, yb - h - k, stone[3])
+                c.p(tip_x + 2, yb - h - k, DRUM_INK)
+            else:
+                c.p(tip_x + 1, yb - h - k, DRUM_INK)
+        c.p(tip_x, yb - h - 6, DRUM_INK)
+
+
+def _draw_apex_finial(c, cx, apex_y, apex_r, form, th, timber):
+    """Shaggy bound crown cap with tapered timber rafter poles emerging in an
+    open rustic fork (or a gathered straw knot for rondavels)."""
+    if form == 'rondavel':
+        for dy in range(-5, 3):
+            half = max(1, round(apex_r * (0.55 if dy < -2 else 0.95) - abs(dy + 1) * 0.4))
+            for dx in range(-half, half + 1):
+                k = 5 if dx < -half * 0.2 else 4 if dx < half * 0.35 else 2
+                if dy == -1:
+                    k = 1
+                c.p(cx + dx, apex_y + dy, th[k])
+            c.p(cx - half - 1, apex_y + dy, DRUM_INK)
+            c.p(cx + half + 1, apex_y + dy, DRUM_INK)
+        for dx in range(-2, 3):
+            c.p(cx + dx, apex_y - 6, DRUM_INK)
+        return
+    # Tapered rustic rafter spars leaning subtly inward with clean sky gap.
+    pole_h = max(8, round(apex_r * 1.45))
+    base_sep = max(3.6, apex_r * 0.68)
+    for sgn in (-1, 1):
+        for k in range(pole_h):
+            t = k / max(1, pole_h - 1)
+            px = round(cx + sgn * (base_sep * (1.0 - 0.38 * t)))
+            py = apex_y - 1 - k
+            thin = t > 0.65
+            c.p(px - 1, py, DRUM_INK)
+            if thin:
+                c.p(px, py, timber[5 if sgn < 0 else 3])
+                c.p(px + 1, py, DRUM_INK)
+            else:
+                c.p(px, py, timber[5 if sgn < 0 else 4])
+                c.p(px + 1, py, timber[2 if sgn < 0 else 1])
+                c.p(px + 2, py, DRUM_INK)
+        tip_x = round(cx + sgn * (base_sep * 0.62))
+        c.p(tip_x, apex_y - 1 - pole_h, DRUM_INK)
+    # Rounded, softly fringed dark-thatch / bark crown collar.
+    col_h = max(5, round(apex_r * 0.95))
+    for dy in range(-col_h + 2, 4):
+        t = (dy + col_h - 2) / max(1, col_h + 1)
+        half = round(apex_r * (0.64 + 0.58 * (t ** 0.8)))
+        for dx in range(-half, half + 1):
+            if dy == 3 and (dx + 99) % 3 == 0:
+                continue
+            u = dx / max(1, half)
+            k = 4 if u < -0.22 else 3 if u < 0.22 else 2 if u < 0.68 else 1
+            if dy == 0:
+                k = 0  # binding cord
+            elif dy >= 2:
+                k = 0 if dy == 3 else 1
+            c.p(cx + dx, apex_y + dy, timber[k])
+        if dy < 3:
+            c.p(cx - half - 1, apex_y + dy, DRUM_INK)
+            c.p(cx + half + 1, apex_y + dy, DRUM_INK)
+
+
 def drum_hut(s):
-    """A drum wall under a cone of thatch, ragged at its eave and bound at
-    its apex: rondavel, roundhouse, pit house."""
+    """A drum wall under a broad convex thatched cone with radial straw sheaves,
+    heavy timber posts, coursed fieldstone plinth, and warm-umber ink:
+    roundhouse, stone roundhouse, rondavel, pit house."""
     W, form = s['W'], s['form']
-    R = W / 2 - 6
-    wall_pal = PAL[s['wall']]
-    th = PAL[s['thatch']]
-    hw = {'rondavel': round(R * 0.62), 'roundhouse': round(R * 0.48), 'pit': round(R * 0.18)}[form]
-    RR = R + 5
-    rise = RR * {'rondavel': 0.82, 'roundhouse': 0.95, 'pit': 0.9}[form]
-    room = 16 if s['gear'] else 4
-    c = C(round(2 * RR + 2 * room + 6), round(hw + rise + RR * RY + 28))
-    cx, gy = c.w // 2, c.h - 4 - round(RR * RY)
-    stone = s['wall'] == 'stone'
+    seed = s.get('seed', 0)
+    wall_key = s['wall']
+    wall_pal = DRUM_PAL.get(wall_key, DRUM_PAL['wattle'])
+    th = DRUM_PAL.get(s['thatch'], DRUM_PAL['straw'])
+    timber = DRUM_PAL['timber']
+    plinth = DRUM_PAL['plinth']
 
-    def wall_tex(x, u, z, k):
-        if z < 3:
-            return PAL['stone'][min(5, k) - (1 if (x // 4 + int(z)) % 2 else 0)]
-        if stone:
-            joint = z % 4 < 0.8 or (x + int(z // 4) * 3) % 7 == 0
-            return k - 1 if joint else k
-        if s['wall'] == 'wattle':
-            if x % 7 == 0:
-                return PAL['wood'][k - 1]
-            return k + (1 if z % 3 < 1 else -1 if z % 3 > 2.2 else 0)
-        if s.get('band') and abs(z - hw * 0.45) < 1.6:
-            return PAL['paint-red'][k - 1]
-        n = h2(x // 3, int(z // 4), s['seed'])
-        return k + (-1 if n > 0.92 else 1 if n < 0.06 else 0)
+    R = max(18.0, W * 0.415)
+    RR = R * (1.20 if form != 'pit' else 1.12)
+    hw = round(R * {'rondavel': 0.74, 'roundhouse': 0.62, 'pit': 0.22}[form])
+    rise = round(RR * {'rondavel': 0.78, 'roundhouse': 0.82, 'pit': 0.80}[form])
+    apex_r = max(4.5, RR * 0.125)
 
-    turn(c, cx, gy, hw, lambda z: R, wall_pal, wall_tex)
-    if not stone and s['wall'] != 'whitewash':
-        for a in range(-80, 81, 26):
-            x = round(cx + R * math.sin(math.radians(a)))
-            y1 = round(ring_y(cx, gy, R, x)) - 3
-            for yy in range(y1 - hw + 6, y1):
-                c.p(x, yy, PAL['wood'][2 if a < 0 else 1])
+    has_hurdles = 'hurdles' in s.get('gear', ())
+    room = max(14, round(R * 0.26)) if (has_hurdles or s.get('gear')) else 6
+    c = C(round(2 * RR + 2 * room + 8), round(hw + rise + RR * DRUM_RY + 28))
+    cx = c.w // 2
+    gy = c.h - 6 - round(RR * DRUM_RY)
     eave = gy - hw
+    stone = wall_key == 'stone'
+    daub_posts = form == 'roundhouse' and not stone
 
-    def roof_tex(x, u, z, k):
-        t = z / rise
-        course = int(t * 5.2 + h2(x // 3, 3, 1) * 0.15)
-        lap = (t * 5.2) % 1
-        strand = int(h2(int((u + 1) * 9), course, 2) * 6)
-        k2 = k + (-2 if lap > 0.86 else 1 if lap < 0.12 else 0) + (-1 if strand == 0 else 1 if strand == 1 and lap < 0.6 else 0)
-        return k2 - (1 if t < 0.06 else 0)
+    # 1. Drum wall with 3D cylinder shading and sparse quiet plaster weathering.
+    cracks = []
+    if wall_key in ('wattle', 'mud', 'whitewash'):
+        for i in range(5):
+            ang = -1.12 + i * 0.54 + (h2(i, 7, seed) - 0.5) * 0.22
+            cz = round(hw * (0.34 + 0.34 * h2(i, 11, seed)))
+            clen = 2 + int(h2(i, 13, seed) * 3)
+            cracks.append((ang, cz, clen))
 
-    turn(c, cx, eave, rise, lambda z: max(0.5, RR * (1 - z / rise)), th, roof_tex)
-    for x in range(round(cx - RR), round(cx + RR) + 1):
-        y0 = round(ring_y(cx, eave, RR, x))
-        hang = int(h2(x // 2, 5, 3) * 3)
-        for k in range(hang + 1):
-            c.p(x, y0 + k, th[2 if k < hang else 1])
-        if abs(x + 0.5 - cx) < R:
-            for k in range(2):
-                q = c.g(x, y0 + hang + 1 + k)
-                if q[3] and q in wall_pal:
-                    c.p(x, y0 + hang + 1 + k, wall_pal[max(0, wall_pal.index(q) - 2 + k)])
-    apex = round(eave - rise)
-    knot(c, cx, apex - 4, th)
-    theta = s['door_at']
-    wood = PAL['wood']
-    if form == 'pit':
-        # The house is sunk; its door is a low porch of poles and thatch.
-        px = round(cx + RR * 0.9 * math.sin(theta))
-        base = gy + round(RR * RY)
-        for x in range(px - 9, px + 10):
-            dx = (x - px) / 9.5
-            hgt = round(18 - 9 * abs(dx))
-            for yy in range(base - hgt, base - hgt + 5):
-                c.p(x, yy, th[band(dx) - (1 if yy == base - hgt + 4 else 0)])
-            for yy in range(base - hgt + 5, base + 1):
-                c.p(x, yy, DARK if abs(x - px) < 5 else wood[2 if x < px else 1])
-        door_x, dh = px, 12
+    for x in range(int(cx - R) - 1, int(cx + R) + 2):
+        dx = x + 0.5 - cx
+        if abs(dx) > R:
+            continue
+        phi = math.asin(max(-1.0, min(1.0, dx / R)))
+        ndotl = math.sin(phi) * DRUM_LIGHT[0] + math.cos(phi) * -DRUM_LIGHT[1]
+        base_k = _drum_step(ndotl, -0.48, 0.90)
+        y_bot = _drum_ry(cx, gy, R, x)
+        for zi in range(0, hw + 1):
+            sy = round(y_bot - zi)
+            k = base_k
+            if zi <= 1:
+                k = max(1, k - 1)
+            if s.get('band'):
+                band_d = abs(zi - hw * 0.44)
+                band_w = max(2.0, hw * 0.10)
+                if band_d <= band_w:
+                    c.p(x, sy, DRUM_PAL['paint-red'][max(1, min(6, k))])
+                    continue
+                if band_d <= band_w + 1.0:
+                    c.p(x, sy, DRUM_PAL['whitewash'][max(2, min(6, k))])
+                    continue
+            if form == 'pit' and zi > hw * 0.52:
+                turf_k = max(1, min(6, k + (1 if h2(x // 2, zi // 2, seed) > 0.78 else 0)))
+                c.p(x, sy, DRUM_PAL['turf-grass'][turf_k])
+                continue
+            if wall_key in ('wattle', 'mud', 'whitewash'):
+                for ang, cz, clen in cracks:
+                    if zi == cz and abs((phi - ang) * R) <= clen * 0.5:
+                        k = max(1, k - 2)
+                        break
+                    if zi == cz - 1 and abs((phi - ang) * R) <= clen * 0.4:
+                        k = min(6, k + 1)
+                        break
+            c.p(x, sy, wall_pal[max(1, min(6, k))])
+
+    # 2. Coursed drystone wall or chunky lower fieldstone plinth.
+    if stone:
+        _draw_fieldstone_band(c, cx, gy, R, 0, hw, seed + 17, wall_pal)
+    elif form == 'pit':
+        _draw_fieldstone_band(c, cx, gy, R, 0, max(3, round(hw * 0.38)), seed + 23, plinth)
     else:
-        dh = hw - 3
-        dw = max(10, round(R * 0.34))
+        plinth_h = max(5, round(hw * 0.24))
+        _draw_fieldstone_band(c, cx, gy, R, 0, plinth_h, seed + 19, plinth)
 
-        def paint(a, v, edge):
-            if a < 0.1:
-                return wood[3]
-            if a > 0.9:
-                return wood[1]
-            if v < 0.08:
-                return wood[2]
-            return DARK if a > 0.24 else DOORWAY
-        door_x = wall_door(c, cx, gy, R, theta, dw, dh, paint)
-        for x in range(door_x - dw // 2 - 3, door_x + dw // 2 + 4):
-            y = round(ring_y(cx, gy, R, x)) + 1
-            c.p(x, y, PAL['stone'][3]); c.p(x, y + 1, PAL['stone'][1])
-    gear_at(c, s, cx, gy, R)
-    return c, dict(x0=cx - R, W=2 * R, base=gy + round(RR * RY), door_x=door_x, door_h=dh,
-                   door_width=10 if form == 'pit' else dw,
-                   door_base=gy + round(RR * RY) if form == 'pit' else round(gy + RY * R * math.cos(theta)),
-                   smoke=[[cx, apex - 4, 'vent']])
+    # 3. Grounded doorway with timber jambs, sill, interior depth, and flagstones.
+    raw_theta = s.get('door_at', 0.0)
+    theta = max(-0.14, min(0.14, raw_theta * 0.35)) if form != 'pit' else max(-0.22, min(0.22, raw_theta))
+    door_x = round(cx + R * math.sin(theta))
+    if form != 'pit':
+        dw = max(14, round(R * 0.36))
+        dh = max(16, hw - 1)
+        x_dl = door_x - dw // 2
+        x_dr = x_dl + dw - 1
+        for x in range(x_dl, x_dr + 1):
+            yb = round(_drum_ry(cx, gy, R, x))
+            u_d = (x - x_dl) / max(1, dw - 1)
+            for yy in range(yb - dh, yb + 1):
+                v_d = (yy - (yb - dh)) / max(1, dh)
+                if v_d < 0.28 or u_d > 0.74:
+                    col = DRUM_VOID[0]
+                elif v_d < 0.66:
+                    col = DRUM_VOID[1]
+                else:
+                    col = DRUM_VOID[2] if u_d < 0.48 else DRUM_VOID[1]
+                if seed % 3 == 2 and u_d > 0.56 and v_d > 0.14:
+                    col = timber[1 if (x - x_dl) % 3 == 0 else 2]
+                c.p(x, yy, col)
+            c.p(x, yb, timber[4 if u_d < 0.6 else 3])
+            c.p(x, yb + 1, timber[2])
+        jw = 3 if R < 36 else 4
+        y_jl = round(_drum_ry(cx, gy, R, x_dl - jw // 2))
+        y_jr = round(_drum_ry(cx, gy, R, x_dr + 1 + jw // 2))
+        _draw_post(c, x_dl - jw, jw, y_jl - dh - 1, y_jl + 1, timber, 0)
+        _draw_post(c, x_dr + 1, jw, y_jr - dh - 1, y_jr + 1, timber, 1)
+        for sx_off, sw in ((-dw // 2 + 1, 5), (-1, 6), (dw // 2 - 4, 5)):
+            fx = door_x + sx_off
+            fy = round(_drum_ry(cx, gy, R, fx)) + 2
+            for xx in range(fx, fx + sw):
+                c.p(xx, fy, plinth[5 if xx < fx + sw - 1 else 4])
+                c.p(xx, fy + 1, plinth[2])
+
+    # 4. Heavy exterior timber posts along the drum bays.
+    if daub_posts:
+        pw = 3 if R < 38 else 4
+        for p_phi in (-1.28, -0.84, -0.44, 0.44, 0.84, 1.28):
+            px = round(cx + R * math.sin(p_phi))
+            if abs(px - door_x) < dw // 2 + pw + 5:
+                continue
+            w_eff = max(2, pw - (1 if abs(p_phi) > 1.05 else 0))
+            yb = round(_drum_ry(cx, gy, R, px))
+            sh = 0 if p_phi < -0.1 else 1 if p_phi < 0.7 else 2
+            _draw_post(c, px - w_eff // 2, w_eff, yb - hw - 1, yb + 1, timber, sh)
+
+    # 5. Broad convex thatched roof with 3D normal shading + bold radial sheaves.
+    def roof_r(z):
+        t = max(0.0, min(1.0, z / max(1, rise)))
+        return apex_r + (RR - apex_r) * ((1.0 - t ** 1.14) ** 0.84)
+
+    n_sheaves = max(18, round(RR * 0.44))
+    eave_y = {}
+    for x in range(int(cx - RR) - 1, int(cx + RR) + 2):
+        dx = x + 0.5 - cx
+        if abs(dx) > RR:
+            continue
+        z = 0.0
+        while z <= rise:
+            r = roof_r(z)
+            if abs(dx) <= r and r > 0.4:
+                t = z / max(1, rise)
+                sy = round(eave - z + DRUM_RY * math.sqrt(max(0.0, r * r - dx * dx)))
+                if x not in eave_y or sy > eave_y[x]:
+                    eave_y[x] = sy
+                r_hi = roof_r(min(rise, z + 0.6))
+                r_lo = roof_r(max(0.0, z - 0.6))
+                dr_dz = (r_hi - r_lo) / 1.2
+                sin_p = max(-1.0, min(1.0, dx / r))
+                cos_p = math.sqrt(max(0.0, 1.0 - sin_p * sin_p))
+                phi = math.atan2(sin_p, cos_p)
+                nx, ny, nz = sin_p, -cos_p, -dr_dz
+                ln = math.sqrt(nx * nx + ny * ny + nz * nz)
+                ndotl = (nx * DRUM_LIGHT[0] + ny * DRUM_LIGHT[1] + nz * DRUM_LIGHT[2]) / ln
+                # Keep upper-left out of highlight clip; turn left rim & eave skirt naturally.
+                ndotl *= 0.86
+                if sin_p < -0.74:
+                    ndotl -= (-0.74 - sin_p) * 1.45
+                if t < 0.16:
+                    ndotl -= (0.16 - t) * 2.1
+                if t > 0.88:
+                    ndotl -= (t - 0.88) * 3.0
+
+                # Prominent radial straw sheaves with clear dark flutes + sunlit ridges.
+                phi_w = phi + 0.028 * math.sin(t * 7.0 + seed * 1.3)
+                u_ang = (phi_w + math.pi * 0.5) / math.pi
+                sf1 = u_ang * n_sheaves
+                sh_id = int(math.floor(sf1))
+                sh_f = sf1 - sh_id
+                sf2 = u_ang * (n_sheaves * 2)
+                sub_id = int(math.floor(sf2))
+                sub_f = sf2 - sub_id
+
+                # Cylindrical cross-section per straw bundle: lit left crest, dark seam right.
+                tex_bias = 0.20 * math.sin((sh_f - 0.12) * math.pi) - 0.08
+                if sh_f < 0.17 or sh_f > 0.90:
+                    # Broken longitudinal groove so sheaves look combed, not ruled.
+                    if h2(sh_id, int(t * 9), seed + 1) > 0.18:
+                        tex_bias -= 0.24
+                if t < 0.68:
+                    if sub_f < 0.22 and h2(sub_id, int(t * 6), seed + 2) > 0.30:
+                        tex_bias -= 0.18
+                    elif 0.32 < sub_f < 0.64 and h2(sub_id, int(t * 5), seed + 5) > 0.50:
+                        tex_bias += 0.13
+                # Staggered per-sheaf reed butt overlaps (feathered organic layers).
+                for layer in range(3):
+                    t_drop = (layer + 0.30 + 0.48 * h2(sh_id, layer + 3, seed)) / 3.15
+                    dt = t - t_drop
+                    if -0.05 < dt < 0.0:
+                        tex_bias -= 0.22
+                    elif 0.0 <= dt < 0.042:
+                        tex_bias += 0.10
+                tex_bias += (h2(sh_id, 19, seed) - 0.5) * 0.16
+
+                k = _drum_step(ndotl + tex_bias, -0.48, 0.92)
+                c.p(x, sy, th[max(1, min(6, k))])
+            z += 0.25
+
+    # 6. Thick ragged thatched eave fringe + deep curved cast shadow on wall below.
+    for x, y0 in eave_y.items():
+        dx = x + 0.5 - cx
+        u = dx / max(1.0, RR)
+        bundle = (x - cx) // 2
+        h = h2(bundle, 5, seed + 3)
+        hang = 1 + (1 if h > 0.34 else 0) + (1 if h > 0.76 else 0)
+        lit_side = u < 0.12
+        for k in range(hang + 1):
+            if k == hang:
+                col = DRUM_INK
+            elif k == hang - 1:
+                col = th[1 if lit_side else 0]
+            else:
+                col = th[3 if lit_side else 1]
+            c.p(x, y0 + k, col)
+        if abs(dx) < R + 1:
+            sh_depth = 6 if form != 'pit' else 3
+            for k in range(1, sh_depth + 1):
+                yy = y0 + hang + k
+                q = c.g(x, yy)
+                if not q[3] or q in DRUM_VOID or q == DRUM_INK:
+                    continue
+                f = 0.50 + 0.085 * k
+                c.p(x, yy, tuple(max(22, round(q[j] * f)) for j in range(3)) + (255,))
+
+    # 7. Bound crown collar + separated timber rafter poles.
+    apex_y = round(eave - rise)
+    _draw_apex_finial(c, cx, apex_y, apex_r, form, th, timber)
+
+    # 8. Pit house timber-and-thatch entrance porch.
+    if form == 'pit':
+        px = round(cx + RR * 0.54 * math.sin(theta))
+        base_p = round(_drum_ry(cx, gy, R, px)) + 3
+        pw_half = max(12, round(R * 0.35))
+        ph = max(21, round(R * 0.56))
+        dw = pw_half
+        dh = ph - 7
+        for x in range(px - dw // 2, px + dw // 2 + 1):
+            for yy in range(base_p - dh, base_p + 1):
+                c.p(x, yy, DRUM_VOID[0] if yy < base_p - dh // 2 else DRUM_VOID[1])
+        _draw_post(c, px - dw // 2 - 3, 3, base_p - dh - 2, base_p, timber, 0)
+        _draw_post(c, px + dw // 2 + 1, 3, base_p - dh - 2, base_p, timber, 1)
+        for x in range(px - pw_half, px + pw_half + 1):
+            f = (x - px) / max(1, pw_half)
+            top_y = base_p - ph + round(abs(f) * 9)
+            for yy in range(top_y, top_y + 7):
+                k = (5 if f < -0.1 else 4 if f < 0.25 else 2) - (1 if yy >= top_y + 5 else 0)
+                if (x + yy) % 4 == 0:
+                    k = max(1, k - 1)
+                c.p(x, yy, th[max(1, min(6, k))])
+            c.p(x, top_y - 1, DRUM_INK)
+            c.p(x, top_y + 7, DRUM_INK)
+        door_x = px
+    else:
+        if has_hurdles:
+            v = seed % 3
+            hh = max(9, round(hw * 0.36))
+            if v == 0:
+                _draw_curved_hurdle(c, cx, gy + 1, R + 5, -1.32, -0.26, hh, timber, seed)
+                _draw_leaning_spears(c, round(cx + R + 2), round(_drum_ry(cx, gy, R + 3, cx + R - 2)) + 1, timber, plinth)
+            elif v == 1:
+                _draw_curved_hurdle(c, cx, gy + 1, R + 5, -1.36, -0.82, hh, timber, seed)
+                _draw_curved_hurdle(c, cx, gy + 1, R + 5, 0.28, 1.20, hh, timber, seed + 5)
+            else:
+                _draw_curved_hurdle(c, cx, gy + 1, R + 5, -1.28, -0.32, hh, timber, seed)
+
+    _finish_warm(c)
+    return c, dict(x0=cx - R, W=2 * R, base=gy + round(RR * DRUM_RY), door_x=door_x, door_h=dh,
+                   door_width=dw,
+                   door_base=gy + round(RR * DRUM_RY) if form == 'pit' else round(gy + DRUM_RY * R * math.cos(theta)),
+                   smoke=[[cx, apex_y - 6, 'vent']], finished=True)
 
 
 # --------------------------------------------------------------- long and square houses
@@ -1231,7 +1674,8 @@ def built(fn, defaults):
         c, i = fn(s)
         # Curtains, flaps and tunnels: no hinged leaf for the game to swing.
         i.setdefault('leaf', False)
-        finish(c)
+        if not i.pop('finished', False):
+            finish(c)
         consolidate(c, rare=3)
         if info is not None:
             info.update(i)
@@ -1805,12 +2249,12 @@ STUDIES = [
     ('wickiup', 'shell', dict(W=46, form='cone', cover='brush', door_at=-0.3)),
     ('snowhouse', 'shell', dict(W=60, form='snowhouse', cover='snow', door_at=0.3, gear=('sled',))),
     ('sodhouse', 'shell', dict(W=66, form='sodhouse', cover='sod', door_at=-0.3, gear=('kayak',))),
-    ('rondavel', 'drum', dict(W=64, wall='mud', thatch='straw', band='red', door_at=0.25)),
-    ('roundhouse', 'drum', dict(W=84, form='roundhouse', wall='wattle', thatch='straw-old', door_at=-0.2,
+    ('rondavel', 'drum', dict(W=92, wall='mud', thatch='straw', band='red', door_at=0.25)),
+    ('roundhouse', 'drum', dict(W=108, form='roundhouse', wall='wattle', thatch='straw-old', door_at=-0.2,
                                 gear=('hurdles',))),
-    ('roundhouse-stone', 'drum', dict(W=78, form='roundhouse', wall='stone', thatch='reed', door_at=0.3)),
-    ('rondavel-white', 'drum', dict(W=60, wall='whitewash', thatch='straw-old', door_at=-0.28)),
-    ('pit', 'drum', dict(W=74, form='pit', wall='earth', thatch='straw-old', door_at=0.3)),
+    ('roundhouse-stone', 'drum', dict(W=108, form='roundhouse', wall='stone', thatch='reed', door_at=0.3)),
+    ('rondavel-white', 'drum', dict(W=88, wall='whitewash', thatch='straw-old', door_at=-0.28)),
+    ('pit', 'drum', dict(W=108, form='pit', wall='earth', thatch='straw-old', door_at=0.3)),
     ('cart', 'cart', dict(W=70)),
     ('winter-sod', 'winter', dict(W=84)),
     ('winter-bark', 'winter', dict(W=70, roof='bark', seed=1)),

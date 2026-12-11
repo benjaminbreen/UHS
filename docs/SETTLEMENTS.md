@@ -46,7 +46,17 @@ New worlds pin `roadRevision: 1`: regional neighbours join by a sparse graph,
 routed in fixed batches so geometry does not depend on viewport order. Local
 lanes and doors join real road centrelines, so junctions are continuous.
 Bridges need land on both sides; open sea is never bridged. Generation
-searches have explicit budgets; player routing is unchanged.
+searches have explicit budgets; player routing is unchanged. A road leaves a
+town gate straight on, continuing the street it comes from (`lead` in
+`regional/transport.ts`): up to 64 cells for the first road from a gate, and
+up to 40 for a later one, which leaves the first at a plain T short of its
+bend. Corners of a routed road are laid as arcs of 12 cells' radius (`bends`);
+a corner at another road is a junction and stays square. Where three or four
+highways meet, the two most nearly in line are one through road and the
+others give way (`throughRoads` in `path-art.ts`): the through road keeps its
+centre line and breaks only its edge line across the mouth, and the joining
+road flares at the mouth, ends its centre line short and carries a stop line
+on its approach lane. Utility poles keep 9 cells clear of a junction.
 
 ## Towns
 
@@ -115,8 +125,8 @@ widths, regularity, courtyard and blind-alley shares, gate count, square
 placement, wall material, storey cap. Each entry names its evidence and is
 marked `inferred`. A family with no entry gets an explicitly generic fabric.
 `scale.ts` turns a site's radius into a building count. `civic/` chooses
-dated civic buildings; `yards.ts` and `wayside.ts` cover yards and roadside
-features; `precincts.ts` courts, arenas and markets; `terraces.ts` how a town
+dated civic buildings (`government.ts` pairs regional government complexes and set-apart grounds); `yards.ts` and `wayside.ts` cover yards and roadside
+features; `precincts.ts` courts, arenas and markets (`markets.ts` chooses dated regional covered market complexes); `terraces.ts` how a town
 holds up a step; `boundaries.ts` how walls and fences are built.
 `lots.ts` gives ground a block left unbuilt a use from the place's facts
 (gardens, fuel, drying, threshing, pens, burial ground, ruins) and lays its
@@ -179,10 +189,11 @@ counter on the left.
   what stands beside it (`planLot` with a `LotNeighbour`): a goods yard or
   cab stand by the station, a coal or timber yard by the works, a
   tradesman's yard or railed garden among shops, a drying court, allotment
-  or garden square among houses, a green or waste ground where nothing is
-  near. Unbuilt ground is grass, never street stone. An old core the city
-  grew round keeps its lanes, and older towns are laid as before (streets
-  first, blocks read off the ground).
+  (before 1920) or garden square among houses, a green or waste ground where
+  nothing is near. Dense industrial blocks after 1910 omit raised vegetable
+  beds behind apartment and commercial rows. Unbuilt ground is grass, never
+  street stone. An old core the city grew round keeps its lanes, and older
+  towns are laid as before (streets first, blocks read off the ground).
 - A row takes the land use of its ring (`ringOf`), so its houses fit its
   depth; a house whose roof would stand more than a cell over the walk
   behind is not offered to it, and a block none fit stays open ground. A
@@ -208,8 +219,12 @@ counter on the left.
   lawns in most regions. Works take the region's share of blocks along the
   railway, nearest the edge first, or a sector toward the water where there
   is no line (`worksBlocks`). Shops follow the main streets and thin
-  outward. A city of any size has a park or two, and the housing blocks
-  beside one, away from the works, are `villa`. Villa and suburb blocks
+  outward. A city of any size has a park or two — once industrialized, laid
+  with paved cross-walks, a central roundel and planter, benches, and regional
+  shade and ornamental trees (`parkTrees` in `landmark-trees.ts`) — and the
+  housing blocks beside one, away from the works, are `villa`. Wide commercial
+  pavements outside cafés, bakeries and taverns can carry regional sidewalk
+  terrace tables (`kerbFixtures`). Villa and suburb blocks
   build houses in gardens (`front_homes.py`): one kind of house to a block
   in all its colours, the kind chosen by place and date in
   `street-looks.ts`, a drive's width between neighbours, and nothing else
@@ -330,9 +345,26 @@ counter on the left.
 
 ### Streets and paint
 
-- `streets/` chooses surface by place and date (`industrial.ts`, `europe.ts`,
-  `italy.ts`, `north-america.ts`), tram windows (`trams.ts`), signals and signs
-  (`control.ts`), kerbs (`kerbside.ts`).
+- `streets/` chooses surface by place and date (`industrial.ts` selects
+  regional civic paving including `baldosa`, `calcada`, `ashlar`, `terracotta`,
+  and `concrete`; `europe.ts`, `italy.ts`, `north-america.ts`), tram windows
+  and regional streetcar fleets (`trams.ts`), signals and signs (`control.ts`),
+  kerbs (`kerbside.ts`).
+- Streetcars (`src/core/trams.ts`, `src/render/trams.ts`, sprites in
+  `scripts/art/trains.py` packed into `public/props/trains.png`) run along both
+  east–west and north–south arterial `Lane` corridors (`tram` and `tramCross`
+  in junctions), riding flush grooved rails (`carriageway.ts`) on the regional
+  driving side, pausing at stops, yielding and ringing a brass foot-gong
+  (`railway.tramBell`) for pedestrians/cars (or knocking aside anyone who steps
+  directly into their path via `"tram-hit"`), with continuous distance-attenuated
+  and stereo-panned approaching/receding audio (`RailBed` in
+  `src/audio/ambience.ts`, shared with mainline trains) and subtle overhead
+  catenary wires on electric systems.
+- Dressed urban footways and squares (`baldosa`, `calcada`, `ashlar`,
+  `terracotta`, `concrete`, `sett`, `brick`) frame neighbouring grass planting
+  beds with a 3D dressed-stone coping rim, rounded inner stone corners, a
+  south-facing stone riser, and a soft cast shadow over the turf
+  (`street-raster.ts`, `habitat-raster.ts`).
 - `streets/markings.ts`: `MOTOR_SPANS` sets lane widths for motor-age
   streets, `BOULEVARD` for planted-median boulevards. Each paved cell records a
   `Lane`; `roadMarkings` picks the paint by place and date (driving side,
@@ -356,6 +388,17 @@ counter on the left.
   drawn with the street; ground that is not the street's own (a square, a
   grass verge, a garden) carries `edge` geometry and gets only the kerb's
   top where it falls there (`kerbEdgePixel`).
+- Where a motor-age main street leaves town it tapers to the highway's width
+  (`composeStreetGeometry`). The taper starts inside the street and its far
+  end is open: no kerb, gutter or footway crosses the carriageway there. The
+  street's own footway stops at its last stamped cell (`runsOn`). The taper
+  runs 12 cells (4 for a narrow street) with no kerb or footway, only white
+  edge lines, and ends on a cell edge.
+- Where a height step crosses a blacktop road the ramp is the road itself:
+  asphalt, edge lines and centre line carried up the grade (`rampStyleFor`,
+  the `graded` ramp in `terrain-contours.ts`).
+- Stone pavings interlock along a wandering line where they meet; asphalt and
+  concrete meet on a straight one (`meets` in `street-raster.ts`).
 - A city of rows has no diagonal avenues: they ran into the square and left
   scraps on both sides.
 - **Parked cars.** `vehicles.ts` holds a dated weighted pool per region; a
@@ -401,6 +444,34 @@ counter on the left.
   at once; anything else the graph cannot do falls back to the boxed cell search
   in `leg`. The routes depend only on the plan and the resident, so they come
   out the same whoever asks first. `npm run bench:routines` measures this.
+- **Bad weather.** Every ten minutes of rain, snow or blowing dust, people
+  out of doors make for cover (`runIndoors` in the engine). Someone caught
+  more than 30 cells from home, and four in ten of the rest, waits it out in
+  the nearest free cell they can walk to within ten: the row under a
+  building's front eaves (the doorstep stays clear), or beside a large tree
+  when it is not dust. They stand one to a cell facing the street. Everyone
+  else goes home. A drizzle moves only the nervous and a downpour nearly
+  everyone (`neuroticism`); the conscientious and the destitute sometimes
+  work on, stallholders always do. They stay while it lasts and leave over
+  the following twenty minutes, not together.
+- **Wandering off.** In daylight and fair weather, someone within 30 cells
+  of the player who is curious and not dutiful (`openness` high,
+  `conscientiousness` low) now and then drops their day and walks 25 to 50
+  cells out, clear of the houses, to a spot by water or on higher ground
+  (`wanderOff` and `prospect` in the engine). They stand or sit there for 20
+  to 45 minutes, then take up their routine again. At most two are out at
+  once, and nobody crosses the map border.
+- **Stopping to talk.** Every half minute by day, in fair weather, anyone
+  within 25 cells of the player who has moved since the last look and comes
+  within three cells of someone else may stop and talk (`stopToChat` in the
+  engine). The chance rises with both people's `extraversion`, with regard
+  between their households and for members of one house; households at odds
+  (`AT_ODDS`) never stop. They walk up to each other and talk for three to
+  ten minutes, drawn with the same turn-taking as a planned visit
+  (`together` in `WorldScene`). Each may tell the other one story they carry
+  (`pass`, the same rumours `spreadWord` moves hourly): the outgoing tell
+  more often, the agreeable less. A third passer-by may join a pair. If one
+  is called away the other gives it up.
 - **Privies, slops and dogs.** A resident's first stop out of the house is the
   nearest privy prop within 12 cells, where they are out of sight for a few
   minutes, and again at six in the evening (`relief` in `world/v3/routines.ts`).
@@ -432,7 +503,7 @@ counter on the left.
 
 Hospital interiors share the palace row planner. The regional worksite determines whether the entrance leads into an infirmary hall, a corridor serving wards, or a courtyard with rooms on several sides. Edo wards have sleeping mats, Sri Lankan monastic hospitals have individual patient rooms, and modern wards have wheeled beds and a clean utility room. Board schools and modern day schools use the corridor plan for classrooms and a teachers’ room. The rooms share one walkable floor behind the building’s street door.
 
-China’s yamen, Korea’s dongheon, Japan’s town magistracy and the Mughal kotwali open onto a public court with a hearing hall or watch office, a clerks’ room and records. A covered bazaar has a shared lane, raised counters for cloth and pottery, and a goods store. These use the town square’s dated civic building. Where the regional building set has no separate hall facade, a local compound houses it. Visitors come during opening hours.
+China’s yamen, Korea’s dongheon, Japan’s town magistracy and the Mughal kotwali open onto a public court with a hearing hall or watch office, a clerks’ room and records. Large capitals, major metropolises (`radius >= 82`), and mid-sized regional cities (`radius >= 52`) in state-level eras also receive procedurally set-apart government districts (`src/content/settlements/government.ts`, wired through `royalGround`, `urban.ts`, and `paintGovDistrict` in `plan.ts`) across ten global era × culture families (neoclassical Capitol Mall, Beaux-Arts Palais, Egyptian Karnak temenos, Imperial Sinitic walled court, Classical Forum, Islamic/Mughal Charbagh Divan, Mesoamerican/Andean ceremonial precinct, Modernist civic plaza, Colonial Palacio Nacional, and African royal court) — each with a monumental hero edifice, flanking ministry/archive wings, era-appropriate reflecting pools/canals/parterres/dromoi/enclosures (compact perimeter walls & gatehouses on walled precincts, 4-sided wrought-iron fencing & stone piers on fenced civic grounds and royal palaces, rhythmic perimeter piers/bollards on open plazas), posted day/night culture-specific sentries and bureaucrats (`govSecurityFor`, `keepPost`), elite surrounding blocks, and walkable multi-area chambers (`src/content/government/plan.ts`). Covered markets and bazaars place an era- and region-dated market complex (`src/content/settlements/markets.ts`) at the head of the paved market court (with outdoor stalls and curated court props in front), whose street door opens via `venueRoom` into a multi-area procedural bazaar/market complex (`src/content/markets/plan.ts`, `docs/COMPLEXES.md`) with specialized guild lanes, central fountain courts, regional NPCs, and interactive `[E]` stations (`marketscale`, `marketauction`, `markettea`). Visitors and shoppers come during opening hours.
 
 ### Sacred buildings
 

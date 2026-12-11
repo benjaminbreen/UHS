@@ -1037,6 +1037,28 @@ export const railway = {
     noise(0, 0.16 + 0.1 * (1 - hard), 0.09 * near * (0.4 + hard * 0.6), 700 + hard * 500, { q: 0.7, to: 300, attack: 0.008 }),
     noise(0, 0.06, 0.04 * near * hard, 2200, { q: 1.2 }),
   ],
+  /** A streetcar's brass foot-gong: one or two crisp metallic clangs. */
+  tramBell: (near: number, double = true): Sound => {
+    const f = vary(920, 0.04);
+    const strike = (at: number, g: number): Sound => [
+      noise(at, 0.012, 0.04 * g, 3400, { q: 1.5, attack: 0.001 }),
+      ...bell(at, f, 0.72, 0.08 * g),
+    ];
+    return double ? [...strike(0, near * 0.9), ...strike(0.19, near)] : strike(0, near);
+  },
+  /** Steel wheels rolling over grooved street rails, with soft motor hum when electric. */
+  tramPass: (near: number, electric: boolean): Sound => [
+    noise(0, 0.7, 0.045 * near, 260, { filter: "lowpass", attack: 0.18 }),
+    noise(0.16, 0.03, 0.035 * near, 1500, { q: 1.8 }),
+    noise(0.32, 0.03, 0.03 * near, 1380, { q: 1.8 }),
+    ...(electric ? [tone(0, 0.6, 0.018 * near, vary(215, 0.05), { to: 265, wave: "triangle", attack: 0.16 })] : []),
+  ],
+  /** Steel brake shoes biting the tyres on a sudden stop. */
+  tramBrake: (near: number): Sound => [
+    noise(0, 0.42, 0.055 * near, 2900, { to: 1800, q: 4.5, attack: 0.02 }),
+    tone(0, 0.36, 0.022 * near, vary(2150, 0.05), { to: 1620, wave: "triangle", attack: 0.03 }),
+    noise(0, 0.25, 0.04 * near, 340, { filter: "lowpass", attack: 0.01 }),
+  ],
 };
 
 /** Fire. `near` is 0 at the edge of hearing, 1 standing beside it. */
@@ -2193,5 +2215,202 @@ export function streetSound(kind: StreetSoundKind, variant = 0): Sound {
     }
     case "barrel-organ":
       return barrelOrgan(variant);
+  }
+}
+
+export type MachineCue =
+  | "key" | "key-electric" | "bell" | "return" | "dot" | "dash" | "needle" | "teleprinter" | "plug" | "sort" | "matrix" | "cast" | "pull"
+  | "handle" | "crank" | "button" | "punch" | "feed" | "heddle" | "shuttle" | "pen"
+  | "bellows" | "hammer" | "quench" | "grind" | "splash" | "simmer" | "creak" | "stamp" | "steam" | "chime" | "pestle" | "tick" | "saw" | "oven"
+  | "craft-win" | "craft-fail";
+/** A ratchet: clicks of one small pawl, a little uneven. */
+const ratchet = (at: number, span: number, count: number, freq: number, gain: number) =>
+  grains(at, span, count, (t) => noise(t, 0.012, gain * rand(0.7, 1), freq, { q: 2, attack: 0.001 }));
+/** The office and workshop machines of `ComputerPanel`. `n` varies a cue that would otherwise repeat exactly: the key struck, the needle's side. */
+export function machineSound(cue: MachineCue, n = 0): Sound {
+  switch (cue) {
+    case "key": {
+      // The type bar on the platen, then the key lever falling back.
+      const f = 2300 + (n % 5) * 110;
+      return [
+        noise(0, 0.018, 0.1, f, { q: 1.2, attack: 0.001 }),
+        tone(0, 0.05, 0.07, vary(190), { to: 120, attack: 0.002 }),
+        noise(0.045, 0.02, 0.025, 1100, { attack: 0.002 }),
+      ];
+    }
+    case "key-electric":
+      return [noise(0, 0.012, 0.07, 2900 + (n % 5) * 90, { q: 1.5, attack: 0.001 }), tone(0, 0.03, 0.05, vary(240), { to: 170, attack: 0.001 })];
+    case "bell":
+      return [noise(0, 0.01, 0.03, 3000, { attack: 0.001 }), ...ring(0, 2050, 0.9, 0.07)];
+    case "return":
+      return [...ratchet(0, 0.34, 14, 2600, 0.035), tone(0.02, 0.34, 0.012, 300, { to: 420, attack: 0.05 }), tone(0.36, 0.09, 0.09, 150, { to: 95, attack: 0.002 }), noise(0.36, 0.03, 0.05, 900, { attack: 0.001 })];
+    case "dot":
+    case "dash": {
+      // A sounder speaks twice: the armature down on the anvil, and back up on the stop. The gap between is the mark.
+      const gap = cue === "dot" ? 0.07 : 0.2;
+      return [
+        noise(0, 0.012, 0.08, 1900, { q: 1.5, attack: 0.001 }), ...ring(0, 880, 0.07, 0.04),
+        noise(gap, 0.012, 0.06, 2500, { q: 1.5, attack: 0.001 }), ...ring(gap, 1240, 0.05, 0.03),
+      ];
+    }
+    case "needle":
+      // The needle against its ivory stop: the two sides were pinned to sound a different note.
+      return [noise(0, 0.008, 0.04, 3200, { attack: 0.001 }), ...ring(0, n ? 1650 : 1250, 0.12, 0.05)];
+    case "teleprinter":
+      return [noise(0, 0.02, 0.08, 1500 + (n % 4) * 150, { attack: 0.001 }), tone(0, 0.06, 0.05, vary(130), { to: 100, wave: "triangle", attack: 0.002 }), noise(0.03, 0.03, 0.03, 700, { attack: 0.004 })];
+    case "plug":
+      return [noise(0, 0.015, 0.06, 1700, { attack: 0.001 }), tone(0.004, 0.06, 0.08, vary(210), { to: 140, attack: 0.002 }), ...ring(0.01, 1500, 0.1, 0.025), noise(0.05, 0.012, 0.03, 2600, { attack: 0.001 })];
+    case "sort":
+      return [noise(0, 0.008, 0.045, 3600 + (n % 4) * 200, { q: 2, attack: 0.001 }), ...ring(0, 2700 + (n % 4) * 160, 0.05, 0.02)];
+    case "matrix":
+      // The key releases a brass matrix, which rattles down the belt into the assembler.
+      return [noise(0, 0.01, 0.04, 2000, { attack: 0.001 }), ...ring(0.05, 3300 + (n % 5) * 140, 0.07, 0.022), ...ring(0.09 + rand(0, 0.02), 3900 + (n % 3) * 180, 0.09, 0.028)];
+    case "cast":
+      return [
+        tone(0, 0.12, 0.09, 110, { to: 80, attack: 0.004 }), noise(0, 0.04, 0.05, 800, { attack: 0.002 }),
+        ...ratchet(0.12, 0.3, 9, 1400, 0.03),
+        ...grains(0.45, 0.4, 26, (t) => noise(t, 0.03, 0.012 * rand(0.5, 1), rand(3500, 6500), { filter: "highpass", attack: 0.004 })),
+        tone(0.9, 0.1, 0.08, 130, { to: 90, attack: 0.003 }),
+        ...ring(1.05, 1900, 0.22, 0.045), ...ring(1.1, 2300, 0.18, 0.03),
+      ];
+    case "pull":
+      // The bar of a hand press: the wood takes the strain, the platen comes down, the bar goes back.
+      return [
+        ...grains(0, 0.3, 7, (t, i) => tone(t, 0.05, 0.035, 150 + i * 14 + rand(0, 20), { wave: "triangle", attack: 0.008 })),
+        tone(0.32, 0.16, 0.12, 95, { to: 60, attack: 0.004 }), noise(0.32, 0.05, 0.05, 500, { filter: "lowpass", attack: 0.003 }),
+        ...grains(0.55, 0.2, 4, (t, i) => tone(t, 0.04, 0.02, 220 - i * 15, { wave: "triangle", attack: 0.008 })),
+      ];
+    case "handle":
+      return [...ratchet(0, 0.16, 8, 2100, 0.035), tone(0.17, 0.08, 0.09, 140, { to: 95, attack: 0.002 }), noise(0.17, 0.03, 0.05, 1200, { attack: 0.001 }), ...ratchet(0.26, 0.14, 6, 1700, 0.022), noise(0.42, 0.015, 0.03, 900, { attack: 0.002 })];
+    case "crank":
+      return [...ratchet(0, 0.3, 11, 1500, 0.035), ...ring(0.31, 1700, 0.08, 0.02)];
+    case "button":
+      return [noise(0, 0.01, 0.04, 2400, { attack: 0.001 }), tone(0, 0.025, 0.03, vary(320), { to: 260, attack: 0.001 })];
+    case "punch":
+      // The solenoid drives the knives through the card and the card steps on one column.
+      return [tone(0, 0.045, 0.1, vary(170), { to: 100, attack: 0.001 }), noise(0, 0.012, 0.09, 2700, { q: 1.4, attack: 0.001 }), noise(0.03, 0.02, 0.04, 1300, { attack: 0.003 }), noise(0.06, 0.008, 0.025, 3400, { attack: 0.001 })];
+    case "feed":
+      return [...ratchet(0, 0.28, 16, 1900, 0.028), tone(0, 0.3, 0.012, 180, { to: 260, wave: "triangle", attack: 0.04 }), noise(0.32, 0.05, 0.05, 700, { attack: 0.004 }), tone(0.33, 0.07, 0.06, 150, { to: 110, attack: 0.003 })];
+    case "heddle":
+      return [noise(0, 0.012, 0.035, 1500 + (n % 8) * 70, { attack: 0.002 }), tone(0, 0.04, 0.035, 300 + (n % 8) * 22, { to: 250, wave: "triangle", attack: 0.003 })];
+    case "shuttle":
+      // Picker stick, the shuttle across the race, the far box, then the reed beating the weft home.
+      return [
+        tone(0, 0.05, 0.09, vary(420), { to: 300, wave: "triangle", attack: 0.002 }), noise(0, 0.015, 0.06, 1800, { attack: 0.001 }),
+        ...grains(0.03, 0.2, 9, (t, i) => noise(t, 0.03, 0.014, 900 + i * 60, { q: 0.8, attack: 0.008 })),
+        tone(0.24, 0.05, 0.08, vary(360), { to: 260, wave: "triangle", attack: 0.002 }), noise(0.24, 0.015, 0.05, 1500, { attack: 0.001 }),
+        tone(0.42, 0.11, 0.11, 120, { to: 80, attack: 0.004 }), noise(0.42, 0.04, 0.045, 600, { filter: "lowpass", attack: 0.003 }),
+      ];
+    case "pen":
+      return grains(0, 0.16, 6, (t) => noise(t, 0.03, 0.012, rand(2600, 4200), { q: 0.8, attack: 0.008 }));
+    case "bellows":
+      // Leather bellows breath swelling into the coals, followed by dry ember crackles.
+      return [
+        noise(0, 0.34, 0.09, 260, { to: 680, filter: "lowpass", attack: 0.06 }),
+        noise(0.12, 0.28, 0.055, 950, { to: 520, filter: "lowpass", attack: 0.05 }),
+        ...grains(0.14, 0.3, 9, (t) => noise(t, 0.014, rand(0.018, 0.042), rand(3200, 6200), { filter: "highpass", attack: 0.002 })),
+      ];
+    case "hammer":
+      // Hammer face on iron anvil: bright metallic ring over a short dull impact.
+      return [
+        noise(0, 0.02, 0.1, 2100 + (n % 3) * 180, { q: 1.4, attack: 0.001 }),
+        tone(0, 0.06, 0.09, vary(180), { to: 110, attack: 0.002 }),
+        ...ring(0, vary(1620) + (n % 4) * 90, 0.42, 0.055),
+        ...ring(0.004, vary(2540) + (n % 3) * 110, 0.28, 0.032),
+      ];
+    case "quench":
+      // White-hot iron plunged into cooling water: heavy thump + burst of steam sizzle.
+      return [
+        tone(0, 0.12, 0.11, 145, { to: 68, attack: 0.004 }),
+        noise(0.01, 0.52, 0.09, 4400, { to: 1800, filter: "highpass", attack: 0.015 }),
+        ...grains(0.04, 0.45, 22, (t) => noise(t, 0.026, rand(0.012, 0.028), rand(2800, 6800), { filter: "highpass", attack: 0.004 })),
+      ];
+    case "grind":
+      // Dressed gritstone burrstones turning with a woody hopper knock.
+      return [
+        ...grains(0, 0.26, 10, (t) => noise(t, 0.045, rand(0.025, 0.05), rand(320, 740), { filter: "lowpass", attack: 0.008 })),
+        tone(0.02, 0.09, 0.05, vary(115), { to: 88, wave: "triangle", attack: 0.005 }),
+        noise(0.14, 0.016, 0.045, 1350, { q: 1.2, attack: 0.002 }),
+      ];
+    case "splash":
+      // Cloth or hides lowered into a warm liquid vat: plunge tone + soft bubble pops.
+      return [
+        tone(0, 0.14, 0.08, 250, { to: 115, attack: 0.008 }),
+        noise(0.01, 0.24, 0.07, 900, { to: 380, filter: "lowpass", attack: 0.02 }),
+        ...grains(0.08, 0.26, 6, (t, i) => tone(t, 0.035, 0.03, 380 + i * 55 + rand(0, 70), { to: 680 + i * 60, attack: 0.004 })),
+      ];
+    case "simmer":
+      // Skimming ladle across a simmering copper cauldron.
+      return [
+        noise(0, 0.16, 0.045, 1600, { to: 900, filter: "lowpass", attack: 0.025 }),
+        ...grains(0.02, 0.24, 7, (t) => tone(t, 0.028, 0.024, rand(340, 620), { to: rand(700, 1050), attack: 0.004 })),
+      ];
+    case "creak":
+      // Seasoned oak beam and capstan screw taking heavy load.
+      return [
+        ...grains(0, 0.34, 8, (t, i) => tone(t, 0.055, 0.042, 130 + i * 18 + rand(0, 22), { to: 110 + i * 14, wave: "triangle", attack: 0.008 })),
+        noise(0.04, 0.26, 0.035, 620, { filter: "lowpass", attack: 0.03 }),
+      ];
+    case "stamp":
+      // Heavy timber ore-stamp dropping onto vein quartz.
+      return [
+        tone(0, 0.16, 0.14, vary(96), { to: 42, attack: 0.002 }),
+        noise(0, 0.05, 0.09, 680, { filter: "lowpass", attack: 0.002 }),
+        ...grains(0.02, 0.16, 8, (t) => noise(t, 0.018, rand(0.015, 0.038), rand(2200, 4800), { q: 1.3, attack: 0.002 })),
+      ];
+    case "steam":
+      // Valve opening to vent pressurized steam or oven mist.
+      return [
+        noise(0, 0.36, 0.075, 2800, { to: 1100, filter: "highpass", attack: 0.025 }),
+        noise(0.02, 0.32, 0.055, 1600, { to: 700, filter: "lowpass", attack: 0.03 }),
+      ];
+    case "chime":
+      // Warm harmonic completion chime when a craft batch finishes.
+      return [
+        ...ring(0, 1046, 0.55, 0.045),
+        ...ring(0.07, 1318, 0.6, 0.042),
+        ...ring(0.14, 1568, 0.72, 0.048),
+      ];
+    case "pestle":
+      // Stone pestle grinding dried herbs or spices in a ceramic mortar.
+      return [
+        ...grains(0, 0.2, 7, (t) => noise(t, 0.024, rand(0.02, 0.042), rand(1100, 2600), { q: 1.4, attack: 0.003 })),
+        ...ring(0.02, vary(2150) + (n % 3) * 130, 0.14, 0.026),
+      ];
+    case "tick":
+      // Brass horological escapement tick/tock alternating pitch on n.
+      return [
+        noise(0, 0.006, 0.045, n % 2 ? 3600 : 3050, { q: 2, attack: 0.001 }),
+        ...ring(0, n % 2 ? 2950 : 2520, 0.08, 0.032),
+      ];
+    case "saw":
+      // Hand saw or jack plane taking a clean shaving off timber.
+      return [
+        ...grains(0, 0.24, 10, (t, i) => noise(t, 0.03, 0.032, 850 + i * 90 + rand(0, 140), { q: 1.1, attack: 0.005 })),
+        tone(0.02, 0.12, 0.03, vary(190), { to: 140, wave: "triangle", attack: 0.008 }),
+      ];
+    case "oven":
+      // Wooden peel sliding across hot brick hearth with a puff of warm crust steam.
+      return [
+        noise(0, 0.22, 0.06, 460, { to: 280, filter: "lowpass", attack: 0.015 }),
+        tone(0.04, 0.09, 0.05, 130, { to: 85, wave: "triangle", attack: 0.005 }),
+        noise(0.08, 0.18, 0.035, 1900, { to: 900, filter: "highpass", attack: 0.02 }),
+      ];
+    case "craft-win":
+      // Warm ascending major-triad flourish (C5-E5-G5-C6) when a craft batch succeeds.
+      return [
+        ...ring(0, 523, 0.42, 0.042),
+        ...ring(0.065, 659, 0.45, 0.044),
+        ...ring(0.13, 784, 0.5, 0.046),
+        ...ring(0.2, 1046, 0.68, 0.052),
+      ];
+    case "craft-fail":
+      // Sour descending minor-second clunk + dull wooden rattle when a batch burns or jams.
+      return [
+        tone(0, 0.16, 0.1, 208, { to: 164, wave: "triangle", attack: 0.004 }),
+        tone(0.14, 0.24, 0.11, 164, { to: 118, wave: "triangle", attack: 0.005 }),
+        noise(0, 0.08, 0.06, 520, { filter: "lowpass", attack: 0.003 }),
+        noise(0.14, 0.12, 0.05, 380, { filter: "lowpass", attack: 0.004 }),
+      ];
   }
 }

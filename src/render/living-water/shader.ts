@@ -1,7 +1,19 @@
+export const livingVertex = `
+precision mediump float;
+uniform mat4 uProjectionMatrix;
+uniform highp vec2 resolution;
+attribute vec2 inPosition;
+attribute vec2 inTexCoord;
+varying vec2 fragCoord;
+void main(){
+ gl_Position=uProjectionMatrix*vec4(inPosition,1.,1.);
+ fragCoord=vec2(inTexCoord.x,1.-inTexCoord.y)*resolution;
+}`;
+
 export const livingFragment = `
 precision highp float;
 uniform vec2 resolution;
-uniform sampler2D iChannel0;
+uniform sampler2D uMainSampler;
 uniform sampler2D iChannel1;
 uniform sampler2D iChannel2;
 uniform sampler2D iChannel3;
@@ -23,7 +35,7 @@ float murkMix=0.;
 vec3 tone(float n,float row){return murkMix>0.?mix(clearTone(n,row),swampTone(n,row),murkMix):clearTone(n,row);}
 void main(){
  vec2 local=floor(vec2(fragCoord.x,resolution.y-fragCoord.y));
- vec4 m=texture2D(iChannel0,(local+.5)/resolution);
+ vec4 m=texture2D(uMainSampler,(local+.5)/resolution);
  float row=floor(m.g*255.+.5)-1.;if(row<0.)discard;
  float raw=floor(m.r*255.+.5),kind=floor(mod(row,40.)/8.);
  vec2 p=worldOrigin+local;

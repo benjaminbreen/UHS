@@ -8,6 +8,8 @@ import { createSettingSession } from "../../src/runtime/session";
 import { rasterHabitatTile } from "../../src/render/habitat-raster";
 import { rasterWaterTile } from "../../src/render/water-raster";
 import { paintedGround } from "../../src/render/material-edges";
+import { tramStyle } from "../../src/content/settlements/streets/trams";
+import { initialTrams, tramCorridors, tramPart, tramTrackCell } from "../../src/core/trams";
 import panel from "./panel.json" with { type: "json" };
 
 const want = process.argv.slice(2);
@@ -107,16 +109,28 @@ for (const { name, query, seed, radius, settlementLayout, centre, precinct } of 
           w: b.w,
           h: b.h,
         })),
-      objects: e.state.objects
-        .filter((o: any) => o.pos.space === "outside" && near(o.pos))
-        .map((o: any) => ({
-          id: o.id,
-          prop: o.prop,
-          sprite: o.sprite,
-          kind: o.kind,
-          x: o.pos.x,
-          y: o.pos.y,
-        })),
+      objects: [
+        ...e.state.objects
+          .filter((o: any) => o.pos.space === "outside" && near(o.pos))
+          .map((o: any) => ({
+            id: o.id,
+            prop: o.prop,
+            sprite: o.sprite,
+            kind: o.kind,
+            x: o.pos.x,
+            y: o.pos.y,
+          })),
+        ...[...plans].flatMap((p) => p.enclosures ?? [])
+          .flatMap((enc: any) => enc.parts ?? [])
+          .filter((pt: any) => pt.frame && pt.frame !== "wall-none" && near(pt))
+          .map((pt: any, i: number) => ({
+            id: `enc-${i}`,
+            sprite: pt.frame,
+            kind: "enclosure",
+            x: pt.x,
+            y: pt.y,
+          })),
+      ],
       actors: e.state.actors
         .filter((a: any) => a.pos.space === "outside" && near(a.pos))
         .map((a: any) => ({
@@ -125,6 +139,43 @@ for (const { name, query, seed, radius, settlementLayout, centre, precinct } of 
           x: Math.round(a.pos.x),
           y: Math.round(a.pos.y),
         })),
+      ...(() => {
+        const lanes = new Map<string, any>();
+        for (const p of plans) for (const [k, l] of p.lanes ?? []) lanes.set(k, l);
+        const corridors = tramCorridors(lanes);
+        if (!corridors.length) return {};
+        const profile = tramStyle(setting);
+        const trams = initialTrams(corridors, profile)
+          .filter((c) => Math.abs(c.x - cx) <= R + 6 && Math.abs(c.y - cy) <= R + 6)
+          .map((c) => {
+            const part = tramPart(c.key);
+            return {
+              frame: c.corridor.axis === "x"
+                ? `train-tram-${c.key}-0`
+                : `train-tram-${c.key}-top-${c.dir > 0 ? "s" : "n"}`,
+              flip: c.corridor.axis === "x" && c.dir < 0,
+              axis: c.corridor.axis,
+              x: c.x,
+              y: c.y,
+              length: part.length,
+              topLength: part.topLength,
+              width: part.width,
+            };
+          });
+        const wireOffset = tramPart(profile.fleet[0]).height - 7;
+        const tramWires = profile.electric
+          ? corridors.map((c) => ({
+              axis: c.axis,
+              edge: c.edge,
+              span: c.span,
+              lo: c.lo,
+              hi: c.hi,
+              tracks: [tramTrackCell(c, 1), tramTrackCell(c, -1)],
+              wireOffset,
+            }))
+          : [];
+        return { trams, tramWires };
+      })(),
     }),
   );
   console.log(name, setting.location, setting.year, "places", [...plans].reduce((n, p) => n + p.places.length, 0));

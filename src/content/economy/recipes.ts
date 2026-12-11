@@ -3,6 +3,7 @@ import type { SeasonId } from "../../core/season";
 import type { SkillId } from "../../core/skills";
 import type { Institution } from "../characters/workplace";
 import type { Step } from "./processes";
+import { DESK_JOBS } from "../characters/city-work";
 import { futureRecipes } from "./future-recipes";
 import { streetRecipes } from "./street-recipes";
 import { craftRecipes } from "./craft-recipes";
@@ -906,10 +907,7 @@ const recipes: Recipe[] = [
   },
   {
     // Clerks of the modern tables are office staff, not scribes at the market.
-    ids: [
-      "clerk", "bank-clerk", "typist", "office-worker", "civil-servant", "programmer", "secretary", "receptionist", "stenographer",
-      "office-assistant", "office-lady", "accountant", "insurance-agent", "draughtsman", "telemarketer", "software-developer", "manager", "bank-manager",
-    ],
+    ids: [...DESK_JOBS],
     rate: 1.3,
     rises: 7,
     paid: "wage",
@@ -939,7 +937,7 @@ const recipes: Recipe[] = [
         title: "Month's end",
         when: { years: [1880, 10001] },
         steps: [
-          { name: "gather", task: "Chase the figures the other departments owe you", at: "workplace", scene: "talk", hours: 2 },
+          { name: "gather", task: "Chase the figures the other departments owe you", at: "workplace", scene: "craft", hours: 2 },
           { name: "reconcile", task: "Make the month's accounts agree", at: "workplace", scene: "craft", card: "office-desk", hours: 6 },
           { name: "report", task: "Hand the report up the line", at: "workplace", scene: "talk", card: "office-boss", hours: 1 },
         ],

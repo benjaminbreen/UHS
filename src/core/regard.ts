@@ -38,6 +38,8 @@ export function regardLabel(trust: number) {
  * else is a nod.
  */
 export function regardCue(delta: number, trust: number): CueKind {
+  if (delta <= -4) return "fury";
   if (delta < 0) return "anger";
+  if (delta >= 4) return "joy";
   return delta >= 2 || (trust >= WARM && trust - delta < WARM) ? "warm" : "nod";
 }

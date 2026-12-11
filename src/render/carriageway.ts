@@ -10,12 +10,12 @@ const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
 const tint = (c: RGB, v: number): RGB => [clamp(c[0] + v), clamp(c[1] + v), clamp(c[2] + v * 1.1)];
 const mix = (a: RGB, b: RGB, t: number): RGB => a.map((v, i) => v + (b[i] - v) * t);
 
-const WHITE: RGB = [226, 224, 210];
-const YELLOW: RGB = [228, 178, 50];
+const WHITE: RGB = [238, 234, 218];
+const YELLOW: RGB = [238, 188, 56];
 /** Poured gutter pan and its lip where it meets the binder. */
-const PAN: RGB = [134, 134, 127];
-// Wide enough to show past the kerb's own shadow, which takes up to eight.
-const GUTTER = 13;
+const PAN: RGB = [104, 106, 114];
+// Wide enough for a south-facing kerb riser, shadow, and full storm grate.
+const GUTTER = 14;
 
 /** A two-lane country road outside the kerbed town: asphalt graded to a
  * straight edge, a white edge line, one centre line and a gravel shoulder.
@@ -27,6 +27,8 @@ export function blacktopPixel(
     along?: number;
     paved?: "yellow" | "white" | "none" | "gravel";
     junction?: boolean;
+    toStop?: number;
+    lane?: 1 | -1;
   },
   wx: number,
   wy: number,
@@ -73,6 +75,12 @@ export function blacktopPixel(
   const flake = valueNoise(wx, wy, 2.5, 792);
   const paint = (c: RGB) => (flake > 0.74 ? mix(c, base, 0.72) : mix(c, base, Math.max(0, flake - 0.3) * 0.3));
   if (!f.junction && d >= r - 6 && d < r - 4) return paint(WHITE);
+  if (f.toStop !== undefined) {
+    // A side road's centre line ends a car's length short of the road it
+    // meets, with a stop line across the lane that approaches it.
+    if (f.toStop >= 14 && f.toStop < 17 && (f.side ?? 0) * (f.lane ?? 1) > 1 && d < r - 7) return paint(WHITE);
+    if (f.toStop < 30) return base;
+  }
   if (f.paved === "yellow" && d < 3 && d >= 1) return paint(YELLOW);
   if (f.paved === "white" && d < 1 && mod(along, 48) < 20) return paint(WHITE);
   return base;
@@ -123,7 +131,7 @@ const GAUGE = 6;
  * across the formation from its west or north edge, `v` along it. */
 export function railPixel(u: number, v: number, wx: number, wy: number): RGB {
   const g = hash(wx, wy, 821);
-  let c: RGB = g < 0.25 ? [84, 79, 71] : g < 0.6 ? [104, 98, 88] : g < 0.9 ? [122, 115, 103] : [146, 138, 124];
+  let c: RGB = g < 0.25 ? [86, 82, 76] : g < 0.6 ? [108, 102, 94] : g < 0.9 ? [128, 122, 112] : [152, 145, 134];
   // Weeds creep in at the edges of the formation.
   if ((u < 3 || u > 60) && hash(wx >> 1, wy >> 1, 822) < 0.3) c = [78, 104, 56];
   for (const tc of TRACKS) {
@@ -134,14 +142,14 @@ export function railPixel(u: number, v: number, wx: number, wy: number): RGB {
     const sleeper = mod(v, 7);
     if (sleeper < 3) {
       const age = hash(Math.floor(v / 7), tc, 823);
-      const wood: RGB = age < 0.3 ? [58, 46, 36] : age < 0.8 ? [76, 60, 44] : [92, 76, 58];
-      c = sleeper === 0 ? tint(wood, 8) : sleeper === 2 ? tint(wood, -10) : wood;
+      const wood: RGB = age < 0.3 ? [68, 52, 38] : age < 0.8 ? [86, 66, 48] : [102, 80, 58];
+      c = sleeper === 0 ? tint(wood, 10) : sleeper === 2 ? tint(wood, -14) : wood;
     }
     for (const r of [tc - GAUGE, tc + GAUGE]) {
-      if (u === r) return [184, 186, 180];
-      if (u === r + 1) return [82, 82, 80];
+      if (u === r) return [206, 210, 216];
+      if (u === r + 1) return [42, 44, 54];
       // The tie plate under the rail on each sleeper.
-      if ((u === r - 1 || u === r + 2) && sleeper < 3) return [52, 50, 48];
+      if ((u === r - 1 || u === r + 2) && sleeper < 3) return [52, 50, 54];
     }
   }
   return c;
@@ -217,17 +225,18 @@ export type Kerbs = { low: boolean; high: boolean };
  * along it, `side` a key for which kerb. Undefined past the channel. A sett
  * or brick street drains along one course of its own stone; a smooth one has
  * a poured pan. `drains` allows a grate every few lengths. */
-export function gutterPixel(base: RGB, d: number, v: number, side: number, gutter: "concrete" | "sett", pan: boolean, drains: boolean): RGB | undefined {
+export function gutterPixel(base: RGB, d: number, v: number, side: number, gutter: "concrete" | "sett", pan: boolean, drains: boolean, foot = 5): RGB | undefined {
   if (d < 0 || d >= GUTTER) return undefined;
-  if (drains && hash(Math.floor(v / 16), side, 771) < 0.13) {
+  const g0 = Math.min(foot, GUTTER - 6), g1 = g0 + 4;
+  // Check every 32px bay (2 tiles) so grates never double up on adjacent tiles.
+  if (drains && mod(Math.floor(v / 16), 2) === 0 && hash(Math.floor(v / 32), side, 771) < 0.22) {
     const along = mod(v, 16);
-    if (along >= 2 && along <= 13 && d >= 6 && d <= 11) {
-      if (along === 2 || along === 13 || d === 6 || d === 11)
-        return d === 6 || along === 2 ? [96, 98, 96] : [54, 56, 58];
-      return mod(along, 2) ? [20, 22, 26] : d === 7 ? [104, 106, 104] : [82, 84, 84];
+    if (along >= 2 && along <= 13 && d >= g0 && d <= g1) {
+      if (along === 2 || along === 13 || d === g0 || d === g1)
+        return d === g0 || along === 2 ? [102, 106, 114] : [50, 54, 66];
+      return mod(along, 2) ? [22, 24, 34] : d === g0 + 1 ? [112, 116, 124] : [84, 88, 96];
     }
-    // Dark silt washed out below the grate.
-    if (along >= 3 && along <= 12 && d === 12) return tint(base, -10);
+    if (along >= 3 && along <= 12 && d === g1 + 1) return tint(base, -8);
   }
   if (!pan || gutter === "sett") {
     // One course, in the road's own stone a little lighter, so the channel
@@ -238,14 +247,10 @@ export function gutterPixel(base: RGB, d: number, v: number, side: number, gutte
     const wet = valueNoise(v, side, 6, 772) > 0.55;
     return tint(base, (wet ? -6 : 6) + Math.floor(hash(Math.floor(v / 12), 0, 772) * 6) - 3 + (y === 1 ? 5 : 0));
   }
-  if (d === GUTTER - 1) return [84, 86, 86];
-  if (d >= 8) {
-    // Leaves, grit and wet where the pan meets the binder.
-    const silt = valueNoise(v, side, 5, 773);
-    if (silt > 0.6) return tint(PAN, -22 - (silt > 0.72 ? 10 : 0));
-  }
-  if (mod(v, 24) === 0) return tint(PAN, -24);
-  return tint(PAN, (d === 0 ? -14 : d === 1 ? -6 : 0) + (hash(v, d, 774) < 0.2 ? -4 : 0));
+  if (d === GUTTER - 1) return [54, 57, 66];
+  if (d === GUTTER - 2) return tint(PAN, 5);
+  if (mod(v, 24) === 0) return tint(PAN, -18);
+  return tint(PAN, (d === 0 ? -12 : d === 1 ? -5 : 0) + (hash(v, d, 774) < 0.16 ? -4 : 0));
 }
 /** One pixel of a marked carriageway. `u` runs across the road from its west
  * or north kerb, `v` along it in world pixels; `ax` is the world coordinate
@@ -262,9 +267,12 @@ export function carriagewayPixel(
 ): RGB {
   const m = lane.marks;
   const W = lane.span * 16;
-  if (lane.tram) {
-    const rail = tramRail(u, W);
-    if (rail) return rail;
+  const railA = lane.tram ? tramRail(u, W) : undefined;
+  const railB = lane.tramCross ? tramRail(lane.tramCross.at * 16 + mod(v, 16), lane.tramCross.span * 16) : undefined;
+  if (railA || railB) {
+    // At a 90-degree tram diamond crossing, a steel rail head takes priority over a dark groove.
+    if (railA && railB) return railA[0] >= railB[0] ? railA : railB;
+    return (railA ?? railB)!;
   }
   if (lane.junction) return base;
   const edge = ax - u;
@@ -279,7 +287,8 @@ export function carriagewayPixel(
     high = kerbs.high && u >= W - GUTTER;
   // A lane too narrow for a cart to pass another has no channel to speak of.
   if ((low || high) && m.gutter !== "none" && W >= 28) {
-    const g = gutterPixel(base, low ? u : W - 1 - u, v, edge + (low ? 0 : W), m.gutter, pan, toJunction > 40);
+    const foot = low && lane.axis === "x" ? 8 : 5;
+    const g = gutterPixel(base, low ? u : W - 1 - u, v, edge + (low ? 0 : W), m.gutter, pan, toJunction > 40, foot);
     if (g) return g;
   }
 
@@ -309,8 +318,8 @@ export function carriagewayPixel(
   if (u >= P && u < W - P) {
     const off = Math.abs(u - centre);
     const track = Math.abs(off - laneW * 0.28) <= 2.2;
-    if (track) base = tint(base, 5);
-    else if (off <= 3 && valueNoise(v, u, 7, 776) > 0.52) base = tint(base, -7);
+    if (track) base = tint(base, 7);
+    else if (off <= 3 && valueNoise(v, u, 7, 776) > 0.58) base = tint(base, -6);
   } else if (P && valueNoise(v, ax, 9, 777) > 0.63) base = tint(base, -8);
 
   // Paint wears in flakes, worst where tyres run over it.
@@ -326,9 +335,9 @@ export function carriagewayPixel(
   if (toJunction < 32 && inside && lane.crossing !== false && m.crossing !== "none") {
     const bars = m.crossing === "zebra" || m.crossing === "ladder";
     const edges = m.crossing === "ladder" || m.crossing === "lines";
-    if (edges && (toJunction <= 3 && toJunction >= 2 || toJunction >= 27 && toJunction <= 28))
+    if (edges && ((toJunction <= 4 && toJunction >= 2) || (toJunction >= 26 && toJunction <= 28)))
       return paint(WHITE);
-    if (bars && toJunction >= 5 && toJunction <= 25 && mod(u - GUTTER, 8) < 5)
+    if (bars && toJunction >= 6 && toJunction <= 24 && mod(u - GUTTER, 8) < 5)
       return paint(WHITE);
     return base;
   }

@@ -648,7 +648,7 @@ export function Minimap({
   dims?: [number, number];
   /** A chosen destination, drawn with a dashed route from the player. */
   route?: Point;
-  highlight?: { pos: Point; label: string };
+  highlight?: { pos: Point; label: string; detail?: string };
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const backing = useRef<Backing | undefined>(undefined);
@@ -870,10 +870,10 @@ export function Minimap({
         });
       }
       // Sellers in gold, merchants on the road in copper.
-      for (const t of runtime.engine.traders()) {
+      const reachX = (size / 2 - 4) * extent / size, reachY = (height / 2 - 4) * extent / size;
+      for (const t of runtime.engine.traders((_, at) => Math.abs(at.x - origin.x) <= reachX && Math.abs(at.y - origin.y) <= reachY)) {
         const x = ((t.at.x - origin.x) * size) / extent + size / 2,
           y = ((t.at.y - origin.y) * size) / extent + height / 2;
-        if (x < 4 || y < 4 || x > size - 4 || y > height - 4) continue;
         ctx.fillStyle = "#1a1410";
         ctx.beginPath();
         ctx.arc(x, y, large ? 4.5 : 3.5, 0, Math.PI * 2);
@@ -945,7 +945,28 @@ export function Minimap({
           aria-hidden="true"
         />
       )}
-      {highlight && <span className="map-highlight" title={highlight.label}>{highlight.label}</span>}
+      {highlight && (() => {
+        const rx = ((highlight.pos.x - origin.x) * size) / extent + size / 2;
+        const ry = ((highlight.pos.y - origin.y) * size) / extent + height / 2;
+        const x = Math.max(8, Math.min(size - 8, rx));
+        const y = Math.max(8, Math.min(height - 8, ry));
+        const off = rx < 8 || rx > size - 8 || ry < 8 || ry > height - 8;
+        const deg = Math.round((Math.atan2(ry - y, rx - x) * 180) / Math.PI);
+        return (
+          <>
+            <span
+              className="map-beacon"
+              data-off={off || undefined}
+              style={{ left: `${(x / size) * 100}%`, top: `${(y / height) * 100}%`, ["--angle" as string]: `${deg}deg` }}
+              aria-hidden="true"
+            />
+            <span className="map-highlight" title={highlight.detail ? `${highlight.label} · ${highlight.detail}` : highlight.label}>
+              {highlight.label}
+              {highlight.detail && <small> · {highlight.detail}</small>}
+            </span>
+          </>
+        );
+      })()}
       {pin && (
         <span className="map-pin" style={{ left: pin.x, top: pin.y }}>
           {pin.text}

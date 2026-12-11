@@ -3,7 +3,7 @@ import { buildOverlookBuilding } from "../../content/interiors/overlook";
 import { pickBackroom, pickHouseholdQuirk, varyRoomPalette, type HouseholdQuirk, type SecretBackroom } from "../../content/interiors/backrooms";
 import { resolveRoom, type RoomChoice } from "../../content/interiors/resolve";
 import type { InteriorProfile, RoomRole, RoomTemplate } from "../../content/interiors/types";
-import { planRoom, roomMask, type Prop, type RoomParams, type Shape } from "./room";
+import { planRoom, roomMask, type Fire, type Kind, type Prop, type RoomParams, type Shape } from "./room";
 
 /** Rooms laid out on one grid: which room each cell belongs to, and each
  * room's own look. Cells of a doorway between rooms are floor too. */
@@ -59,11 +59,59 @@ function applyQuirk(params: RoomParams, quirk: HouseholdQuirk | undefined, withF
   if (withFixture && quirk.fixtures?.length) params.quirkFixtures = quirk.fixtures;
 }
 
+/** A profile used in a later year than it describes gets that year's light and
+ * appliances, so a courtyard house or a tower flat in 2010 has them too. */
+function ofItsTime(profile: InteriorProfile, site: RoomChoice["site"]): InteriorProfile {
+  const year = site?.year ?? 0;
+  if (year < 1950 || site?.camp) return profile;
+  const town = site?.settlement === "city" || site?.settlement === "town" || site?.settlement === "port";
+  const wired = town && year >= 1975;
+  const swap = (k: Kind): Kind =>
+    k === "icebox" ? "fridge" : k === "range" && year >= 1960 && !profile.observance ? "cooker" : k === "radio" && year >= 1965 ? "tv"
+    : wired && k === "lantern" ? "lamp" : wired && k === "quern" ? "cooker" : k;
+  // A town kitchen on the mains: a sink where the water jars stood, a fridge for the sacks.
+  const fitted = (k: Kind): Kind => (wired && k === "jars" ? "sink" : wired && k === "sacks" ? "fridge" : swap(k));
+  const list = (ks?: Kind[], cook = false) => {
+    if (!ks) return ks;
+    const mapped = ks.map(cook ? fitted : swap);
+    if (!cook) return mapped;
+    const appliance = (k: Kind) => k === "cooker" || k === "fridge" || k === "sink";
+    return [...mapped.filter(appliance), ...mapped.filter((k) => !appliance(k))];
+  };
+  const kits = (ks?: InteriorProfile["kits"]) => ks && (Object.fromEntries(Object.entries(ks).map(([t, v]) => [t, v.map(swap)])) as InteriorProfile["kits"]);
+  const unlit = <F extends Fire | undefined>(f: F) => (wired && (f === "brazier" || f === "firepit") ? ("none" as const) : f);
+  const rooms = profile.rooms?.map((r) => ({ ...r, furnish: list(r.furnish, r.role === "kitchen"), kits: kits(r.kits), fire: unlit(r.fire) }));
+  // A town household that had neither by its profile has a set and a fridge by now.
+  const dwelling = !profile.uses && !profile.institution && !profile.program && !rooms?.some((r) => r.program) && profile.trades.includes("household");
+  const has = (k: Kind) => [list(profile.furnish), ...(rooms ?? []).flatMap((r) => [r.furnish, ...Object.values(r.kits ?? {})])].some((l) => l?.includes(k));
+  const more: Kind[] = dwelling && town && year >= 1985 ? (["tv", "fridge"] as Kind[]).filter((k) => !has(k)) : [];
+  // In a room, not out in the court.
+  const at = rooms?.findIndex((r) => r.shapes?.[0] !== "courtyard" && r.role !== "lobby") ?? -1;
+  if (more.length && at >= 0 && rooms![at].furnish) rooms![at] = { ...rooms![at], furnish: [...more, ...rooms![at].furnish!] };
+  return {
+    ...profile,
+    furnish: [...list(profile.furnish)!, ...more],
+    kits: kits(profile.kits),
+    rooms,
+    fire: unlit(profile.fire),
+    looks: profile.looks?.map((l) => ({ ...l, furnish: list(l.furnish) })) as InteriorProfile["looks"],
+    styles: {
+      lamp: year >= 1975 ? "modern" : "electric",
+      desk: year >= 1995 ? "computer" : "lamp",
+      tv: year >= 2005 ? "flat" : year >= 1978 ? "crt" : "console",
+      fridge: year >= 1975 ? "tall" : "round",
+      cooker: year >= 1985 ? "hob" : "enamel",
+      ...profile.styles,
+    },
+  };
+}
+
 /** The rooms of a household laid out on one grid, entered from below: round
  * a court where the house opens on one, else in rows. Planned once at the
  * rooms' own sizes, then again scaled to the building outside. */
-export function planBuilding(profile: InteriorProfile, c: RoomChoice): Building {
-  if (profile.institutionPlan === "overlook") return buildOverlookBuilding(profile, c);
+export function planBuilding(given: InteriorProfile, c: RoomChoice): Building {
+  if (given.institutionPlan === "overlook") return buildOverlookBuilding(given, c);
+  const profile = ofItsTime(given, c.site);
   const first = laidOut(profile, c, 1);
   if (!c.outside) return first;
   // Roomier than the small sprite outside, but growing and shrinking with it: a front 6 tiles wide
@@ -78,7 +126,8 @@ export function planBuilding(profile: InteriorProfile, c: RoomChoice): Building 
 
 function laidOut(profile: InteriorProfile, c: RoomChoice, s: number): Building {
   const backroom = pickBackroom(profile, c.site, c.seed, c.status, c.secretRoom, c.ownerRole);
-  const quirk = pickHouseholdQuirk(profile, c.site?.year ?? 1700, c.seed, c.status, c.ownerRole);
+  const found = pickHouseholdQuirk(profile, c.site?.year ?? 1700, c.seed, c.status, c.ownerRole);
+  const quirk = found && profile.styles?.lamp ? { ...found, clutter: found.clutter.filter((k) => k !== "candles") } : found;
   const chosen: { t: RoomTemplate; i: number; role: RoomRole }[] = roomsFor(profile, c.status, c.storeys);
   // A building with a court outside is entered through it, whether or not its household's rooms name one.
   if (c.outside?.court && ![profile.shapes, ...(profile.rooms ?? []).map((t) => t.shapes)].some((sh) => sh?.[0] === "courtyard")) {
@@ -110,20 +159,62 @@ function laidOut(profile: InteriorProfile, c: RoomChoice, s: number): Building {
   const axial = profile.observance && boxes.length === 2 && boxes[1].role === "sanctum";
   // A building of two storeys or more sleeps upstairs: as many chambers as its size outside allows, three floors drawn at most.
   const floors = court || axial || profile.observance || profile.institutionPlan === "corridor" || profile.institutionPlan === "court" ? 1 : Math.min(3, c.storeys ?? 1);
+  const residential = !profile.uses && !profile.institution && !profile.observance && !profile.program && !boxes.some((b) => profile.rooms?.[b.i]?.program);
+  const residents = c.residents ?? 0;
+  const children = c.children ?? (c.childResident ? 1 : 0);
+  const couples = c.couples ?? (residents >= 2 && residents - children >= 2 ? 1 : 0);
+  const singleAdults = Math.max(0, residents - children - couples * 2);
+  type ExtraBed = { label: string; kind: "kids" | "guest" | "shared"; beds: number };
+  const extraBeds: ExtraBed[] = [];
+  if (residential && boxes.some((b) => b.role === "sleep")) {
+    if (singleAdults > 0 && (couples > 0 || children > 0 || singleAdults >= 2)) {
+      extraBeds.push({ label: "Second bedroom", kind: "guest", beds: Math.min(2, singleAdults) });
+    }
+    if (children > 0 && (residents === 0 ? false : residents >= 3)) {
+      extraBeds.push({ label: "Children's bedroom", kind: "kids", beds: Math.max(1, Math.min(3, children)) });
+    } else if (residents >= 3 && extraBeds.length === 0) {
+      extraBeds.push({ label: "Second bedroom", kind: "shared", beds: Math.max(1, Math.min(2, residents - 2)) });
+    }
+  }
   const up = floors > 1 ? boxes.filter((b) => b.role === "sleep") : [];
   // How many chambers each upper floor has. A household: two, three in a large house, and a garret on a third floor. An inn fills each floor.
   const each = Math.min(4, Math.max(2, Math.round((c.plot ?? 40) / 20)));
-  const levels = !up.length ? [] : profile.uses ? Array<number>(floors - 1).fill(each) : [(c.plot ?? 0) >= 90 ? 3 : 2, ...(floors > 2 ? [1] : [])];
+  const minHomeUp = Math.min(3, Math.max((c.plot ?? 0) >= 90 ? 3 : 2, 1 + extraBeds.length));
+  const levels = !up.length ? [] : profile.uses ? Array<number>(floors - 1).fill(each) : [minHomeUp, ...(floors > 2 ? [1] : [])];
   if (up.length) {
     const want = levels.reduce((a, n) => a + n, 0);
     for (let n = up.length; n < want; n++) up.push({ ...up[n % up.length], label: up[0].label.replace(/ ?\d+$/, "") + " " + (n + 1) });
     up.length = want;
     for (const [n, b] of up.entries()) {
-      b.w = Math.min(b.w, Math.round(9 * Math.max(1, s)));
-      b.d = Math.min(b.d, Math.round(7 * Math.max(1, s)));
-      // The household's own bed, then a room of single beds for the children, then the garret under the roof.
-      if (!profile.uses) b.kind = n === 0 ? undefined : floors > 2 && n === want - 1 ? "garret" : "shared";
-      if (b.kind) b.label = b.kind === "garret" ? "Garret" : "Second chamber";
+      b.w = Math.min(Math.max(b.w, 8), Math.round(9 * Math.max(1, s)));
+      b.d = Math.min(Math.max(b.d, 7), Math.round(7 * Math.max(1, s)));
+      // The household's own bed, then a room for the children / second adult, then the garret under the roof.
+      if (!profile.uses) {
+        const spec = n > 0 ? extraBeds[n - 1] : undefined;
+        if (spec) {
+          b.kind = spec.kind;
+          b.beds = spec.beds;
+          b.label = spec.label;
+          if (spec.beds >= 3) b.w = Math.max(b.w, 9);
+        } else {
+          b.kind = n === 0 ? undefined : floors > 2 && n === want - 1 ? "garret" : "shared";
+          if (b.kind) b.label = b.kind === "garret" ? "Garret" : "Second chamber";
+        }
+      }
+    }
+  } else if (extraBeds.length) {
+    const baseSleep = boxes.find((b) => b.role === "sleep");
+    if (baseSleep) {
+      for (const spec of extraBeds) {
+        boxes.push({
+          ...baseSleep,
+          label: spec.label,
+          kind: spec.kind,
+          beds: spec.beds,
+          w: Math.max(spec.beds >= 3 ? 9 : spec.beds >= 2 ? 8 : 7, Math.min(baseSleep.w, 9)),
+          d: Math.max(7, Math.min(baseSleep.d, 7)),
+        });
+      }
     }
   }
   const ground = boxes.filter((b) => !up.includes(b));
@@ -207,8 +298,8 @@ function laidOut(profile: InteriorProfile, c: RoomChoice, s: number): Building {
   const props: Prop[] = [];
   const mask = new Uint8Array(w * d), cells = new Int16Array(w * d).fill(-1);
   const rooms: RoomParams[] = [];
-  const bedrooms = c.childResident ? boxes.filter(b => !b.secret && b !== court && ((b.t ?? profile.rooms?.[b.i])?.sleep ?? profile.sleep) !== "none") : [];
-  const childRoom = bedrooms.find(b => b.kind === "shared") ?? bedrooms.find(b => b.role === "sleep") ?? bedrooms.find(b => b.role === "hall") ?? bedrooms[0];
+  const bedrooms = c.childResident || children > 0 ? boxes.filter(b => !b.secret && b !== court && ((b.t ?? profile.rooms?.[b.i])?.sleep ?? profile.sleep) !== "none") : [];
+  const childRoom = bedrooms.find(b => b.kind === "kids") ?? bedrooms.find(b => b.kind === "shared") ?? bedrooms.find(b => b.role === "sleep") ?? bedrooms.find(b => b.role === "hall") ?? bedrooms[0];
   const quirkRoom = (quirk?.id === "pet-shop" || quirk?.id === "music-shop")
     ? boxes[0]
     : (boxes.find((b) => !b.secret && (b.role === "hall" || b.role === "entry")) ?? boxes[0]);
@@ -229,7 +320,20 @@ function laidOut(profile: InteriorProfile, c: RoomChoice, s: number): Building {
     // Each room planned from its own seed, so two chambers of one template are not furnished alike; the house keeps one colourway.
     let params = resolveRoom(b.t ? { ...profile, rooms: [b.t] } : profile, { ...c, trade: b === works ? c.trade : undefined, seed: c.seed + ri * 101, colorway: b.secret ? 0 : c.colorway >= 0 ? c.colorway : c.seed % 9973, room: b.t ? 0 : b.i, w: b.w, d: b.d, shape });
     if (b.storey) params.storey = b.storey;
-    if (b.kind === "shared") (params.beds = 2), (params.styles = { ...params.styles, bed: "single" });
+    if (b.kind === "shared") (params.beds = b.beds ?? 2), (params.styles = { ...params.styles, bed: "single" });
+    if (b.kind === "kids") {
+      params.beds = b.beds ?? 2;
+      params.styles = { ...params.styles, bed: "single" };
+      const kidsFurnish: Kind[] = ["rug", "frame", "lamp", "shelf", "chest"];
+      params.furnish = [...new Set([...kidsFurnish, ...params.furnish.filter((k) => k !== "clock")])];
+      params.clutter = [...new Set(["toy", "book", "cloth", "shoes", ...params.clutter])];
+    }
+    if (b.kind === "guest") {
+      params.beds = b.beds ?? 1;
+      params.styles = { ...params.styles, bed: "single" };
+      const guestFurnish: Kind[] = ["dresser", "rug", "lamp", "frame", "armchair", "plant"];
+      params.furnish = [...new Set([...guestFurnish, ...params.furnish.filter((k) => k !== "clock")])];
+    }
     if (b.kind === "garret") (params.styles = { ...params.styles, bed: "single" }), (params.furnish = ["crate", "sacks", "chest", "basket"]), (params.finish = 0), (params.windows = 1);
     // Where the house has a room to sleep in, the others keep no beds unless their own template says so.
     if ((boxes.some((o) => o.role === "sleep") && b.role !== "sleep" && (b.t ?? profile.rooms?.[b.i])?.sleep === undefined) || b === court) params.sleep = "none";
@@ -289,7 +393,7 @@ function laidOut(profile: InteriorProfile, c: RoomChoice, s: number): Building {
 }
 
 /** `t` is the template of a room the plan adds itself: a passage, a landing. */
-type Box = { i: number; t?: RoomTemplate; role: RoomRole; label: string; shape: Shape; w: number; d: number; x: number; y: number; storey?: number; kind?: "shared" | "garret"; secret?: SecretBackroom };
+type Box = { i: number; t?: RoomTemplate; role: RoomRole; label: string; shape: Shape; w: number; d: number; x: number; y: number; storey?: number; kind?: "shared" | "kids" | "guest" | "garret"; beds?: number; secret?: SecretBackroom };
 type Link = { a: Box; b: Box; cells: [number, number][]; stairs?: number; side?: boolean; secret?: boolean };
 const COURT: RoomTemplate = { id: "court", label: "Court", role: "entry", size: [12, 9], shapes: ["courtyard"], sleep: "none", fire: "none", windows: 0, furnish: ["plant", "plant", "jars"], clutter: [] };
 const PASSAGE: RoomTemplate = { id: "passage", label: "Passage", role: "hall", size: [4, 6], sleep: "none", fire: "none", windows: 0, program: "corridor", furnish: ["pegs", "frame"], clutter: [] };
@@ -299,17 +403,17 @@ const LANDING: RoomTemplate = { id: "landing", label: "Landing", role: "hall", s
  * off it to either side: those kept for company by the door, the kitchen and
  * stores at the far end. */
 function alongPassage(rooms: Box[], seed: number) {
-  const rank: Partial<Record<RoomRole, number>> = { entry: 0, hall: 1, work: 2, kitchen: 3, store: 4 };
+  const rank: Partial<Record<RoomRole, number>> = { entry: 0, hall: 1, work: 2, kitchen: 3, store: 4, sleep: 5 };
   const order = [...rooms].sort((a, b) => (rank[a.role] ?? 2) - (rank[b.role] ?? 2));
   const sides = [order.filter((_, n) => n % 2 === (seed >> 2) % 2), order.filter((_, n) => n % 2 !== (seed >> 2) % 2)];
   const tall = (list: Box[]) => list.reduce((n, b) => n + b.d + BEHIND, -BEHIND);
-  const hall: Box = { i: -1, t: PASSAGE, role: "hall", label: PASSAGE.label, shape: "rect", w: 4, d: Math.max(6, ...sides.map(tall)), x: Math.max(0, ...sides[0].map((b) => b.w)) + GAP, y: 0 };
+  const hall: Box = { i: -1, t: PASSAGE, role: "hall", label: PASSAGE.label, shape: "rect", w: 4, d: Math.max(6, ...sides.map(tall)), x: Math.max(0, ...sides[0].map((b) => b.w)) + BESIDE, y: 0 };
   const doorways: Link[] = [];
   sides.forEach((list, east) => {
     let foot = hall.d;
     for (const b of list) {
       b.y = foot - b.d;
-      b.x = east ? hall.x + hall.w + GAP : hall.x - GAP - b.w;
+      b.x = east ? hall.x + hall.w + BESIDE : hall.x - BESIDE - b.w;
       foot = b.y - BEHIND;
       doorways.push(east ? beside(hall, b) : beside(b, hall));
     }
@@ -351,15 +455,15 @@ function upstairs(ground: Box[], up: Box[], levels: number[], seed: number, narr
       next = under.x + 2;
     } else if (rooms.length <= 2) {
       rooms.forEach((b, east) => {
-        b.x = east ? landing.x + landing.w + GAP : landing.x - GAP - b.w;
+        b.x = east ? landing.x + landing.w + BESIDE : landing.x - BESIDE - b.w;
         b.y = foot - b.d;
         doorways.push(east ? beside(landing, b) : beside(b, landing));
       });
     } else {
       // A slot four columns wide between the middle chambers leaves the next flight its way up.
-      const half = Math.ceil(rooms.length / 2), slot = more ? 4 : GAP;
-      const wide = rooms.reduce((a, b) => a + b.w + GAP, -GAP) - GAP + slot;
-      const before = rooms.slice(0, half).reduce((a, b) => a + b.w + GAP, -GAP);
+      const half = Math.ceil(rooms.length / 2), slot = more ? 4 : BESIDE;
+      const wide = rooms.reduce((a, b) => a + b.w + BESIDE, -BESIDE) - BESIDE + slot;
+      const before = rooms.slice(0, half).reduce((a, b) => a + b.w + BESIDE, -BESIDE);
       landing.d = 4;
       landing.y = foot - 4;
       landing.w = Math.max(wide, 8);
@@ -368,7 +472,7 @@ function upstairs(ground: Box[], up: Box[], levels: number[], seed: number, narr
       rooms.forEach((b, k) => {
         b.x = x;
         b.y = landing.y - BEHIND - b.d;
-        x += b.w + (k === half - 1 ? slot : GAP);
+        x += b.w + (k === half - 1 ? slot : BESIDE);
         doorways.push(through(landing, b));
       });
       next = landing.x + before + 1;
@@ -552,21 +656,39 @@ function inRows(boxes: Box[], flat = false, seed = 0) {
   if (front.length > 1 && ((seed >>> 4) & 1)) front.reverse();
   if (back.length > 1 && ((seed >>> 5) & 1)) back.reverse();
   let x = 0;
-  for (const b of front) (b.x = x), (x += b.w + GAP);
+  for (const b of front) (b.x = x), (x += b.w + BESIDE);
+  const frontW = Math.max(0, x - BESIDE);
   const rowTop = back.length ? Math.max(...back.map((b) => b.d)) + BEHIND : 0;
   for (const b of front) b.y = rowTop;
   const parent = (b: Box) => (b.role === "store" && front.find((f) => f.role === "kitchen")) || front[0];
   back.sort((a, b) => parent(a).x - parent(b).x);
   const doorways: Link[] = [];
-  let bx = 0;
+  const backW = back.reduce((n, b) => n + b.w + BESIDE, -BESIDE);
+  let bx = back.length > 1 ? Math.max(0, Math.floor((frontW - backW) / 2)) : 0;
+  const overlap = (a: Box, b: Box) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+  const linked = new Set<Box>();
   for (const b of back) {
-    b.x = Math.max(bx, parent(b).x);
+    b.x = back.length === 1 ? Math.max(bx, parent(b).x) : bx;
     b.y = rowTop - BEHIND - b.d;
-    bx = b.x + b.w + GAP;
-    doorways.push(through(below(b, front), b));
+    bx = b.x + b.w + BESIDE;
+    const under = below(b, front);
+    if (overlap(under, b) >= 4) {
+      doorways.push(through(under, b));
+      linked.add(b);
+    }
   }
-  for (const row of [front, back])
-    for (let n = 1; n < row.length; n++) if (row[n].x === row[n - 1].x + row[n - 1].w + GAP) doorways.push(beside(row[n - 1], row[n]));
+  if (back.length && linked.size === 0) {
+    // Ensure the back row always joins the front even if widths were skewed.
+    const shift = front[0].x - back[0].x;
+    for (const b of back) b.x += shift;
+    doorways.push(through(front[0], back[0]));
+    linked.add(back[0]);
+  }
+  for (let n = 1; n < front.length; n++)
+    if (front[n].x === front[n - 1].x + front[n - 1].w + BESIDE) doorways.push(beside(front[n - 1], front[n]));
+  for (let n = 1; n < back.length; n++)
+    if (back[n].x === back[n - 1].x + back[n - 1].w + BESIDE && (!linked.has(back[n]) || !linked.has(back[n - 1])))
+      doorways.push(beside(back[n - 1], back[n]));
   return { doorways, entry };
 }
 
@@ -612,7 +734,16 @@ function aroundCourt(boxes: Box[], court: Box, sacred: boolean) {
   const doorways: Link[] = [];
   if (west) doorways.push(beside(west, court));
   if (east) doorways.push(beside(court, east));
-  for (const b of north) doorways.push(through(below(b, front), b));
+  const overlap = (a: Box, b: Box) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+  let linkedNorth = 0;
+  for (const b of north) {
+    const under = below(b, front);
+    if (overlap(under, b) >= 4) {
+      doorways.push(through(under, b));
+      linkedNorth++;
+    }
+  }
+  if (north.length && linkedNorth === 0) doorways.push(through(below(north[0], front), north[0]));
   for (let n = 1; n < north.length; n++) doorways.push(beside(north[n - 1], north[n]));
   if (shrine) {
     const ante = north[0];
@@ -630,6 +761,9 @@ function single(profile: InteriorProfile, c: RoomChoice, room?: number, quirk?: 
   const params = resolveRoom(profile, { ...c, room });
   applyQuirk(params, quirk, true);
   if (c.childResident && params.sleep !== "none") params.childSleepsHere = true;
+  if (!profile.uses && !profile.program && params.sleep !== "none" && (c.residents ?? 0) > 2) {
+    params.beds = Math.min(5, Math.max(2, (c.residents ?? 2) - (c.couples ?? 0)));
+  }
   const o = c.outside;
   if (params.door !== "none" && params.door !== "lift") params.entrance = o ? Math.min(params.w - 3, Math.max(2, Math.floor(((o.door + 0.5) / o.w) * params.w))) : Math.floor(params.w / 2);
   if (!backroom) {

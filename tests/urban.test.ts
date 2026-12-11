@@ -10,9 +10,15 @@ import { civicProfile, royalGround } from "../src/content/settlements/civic";
 import { plazaKitFor } from "../src/content/settlements/plaza";
 import { inside } from "../src/world/v3/types";
 import { roadCells } from "../src/world/v3/roads";
-import { modernBuildingSince } from "../src/content/settlements/modern-buildings";
+import { modernBuildings, modernBuildingSince } from "../src/content/settlements/modern-buildings";
+import { factoryFor } from "../src/content/interiors/factories";
 import { streetMix } from "../src/content/settlements/street-looks";
 import { planLot } from "../src/content/settlements/lots";
+import { parkTrees } from "../src/content/settlements/landmark-trees";
+import { tramStyle, tramways } from "../src/content/settlements/streets/trams";
+import { TramSim } from "../src/core/trams";
+import trainFrames from "../public/props/trains.json" with { type: "json" };
+import natureFrames from "../src/render/generated/nature-atlas.json" with { type: "json" };
 import { propDefs } from "../src/content/props/catalog";
 import propFrames from "../src/render/generated/props.json" with { type: "json" };
 import { buildingModels, shopArt } from "../src/content/graphics/models";
@@ -430,7 +436,7 @@ it.runIf(!!process.env.FULL)("zones an industrial-age city into a downtown, fact
   // downtown once the date allows them.
   const built = (use: string, name: string) =>
     richmond.places.some((q) => q.landUse === use && q.sprite.startsWith(name));
-  expect(richmond.places.some((q) => q.landUse === "industrial" && /^modern-(works|sawtooth-shed)/.test(q.sprite))).toBe(true);
+  expect(richmond.places.some((q) => q.landUse === "industrial" && /^modern-(ind-|works|sawtooth-shed)/.test(q.sprite))).toBe(true);
   expect(built("commercial", "mod-")).toBe(true);
   expect(built("commercial", "candidate-modern-")).toBe(true);
   expect(built("downtown", "mod-")).toBe(true);
@@ -679,4 +685,146 @@ it("keeps formal houses and external-worksite trades from being labelled home wo
       }
     }
   }
+});
+
+it("selects era- and region-specific industrial complexes from 1845 freight sheds to 2020 solar tech campuses", () => {
+  const expectedFrames = [
+    "modern-ind-freight-small-0", "modern-ind-freight-medium-0",
+    "modern-ind-grain-medium-0", "modern-ind-grain-large-0",
+    "modern-ind-auto-medium-0", "modern-ind-auto-large-0",
+    "modern-ind-logistics-small-0", "modern-ind-logistics-large-0",
+    "modern-ind-tech-medium-0", "modern-ind-tech-large-0",
+  ];
+  for (const frame of expectedFrames) {
+    expect(buildingModels[frame], frame).toBeDefined();
+    expect(modernBuildingSince(frame), frame).toBeDefined();
+  }
+  const chicago = (year: number) => {
+    const r = resolveSetting(`Chicago ${year}`);
+    if ("error" in r) throw Error(r.error);
+    return modernBuildings(integratedSetting(r.setting), "industrial");
+  };
+  expect(chicago(1885)).toContain("modern-ind-freight-medium-0");
+  expect(chicago(1885)).not.toContain("modern-ind-auto-large-0");
+  expect(chicago(1885)).not.toContain("modern-ind-tech-large-0");
+
+  const interwar = chicago(1930);
+  expect(interwar.slice(0, 3)).toContain("modern-ind-grain-large-0");
+  expect(interwar.slice(0, 3)).toContain("modern-ind-auto-large-0");
+  expect(interwar).not.toContain("modern-ind-logistics-large-0");
+
+  const contemporary = chicago(2020);
+  expect(contemporary.slice(0, 2)).toEqual(["modern-ind-tech-large-0", "modern-ind-logistics-large-0"]);
+  expect(contemporary).toContain("modern-ind-tech-medium-0");
+  expect(contemporary).toContain("modern-ind-logistics-small-0");
+
+  expect(factoryFor("Hyperscale Data & Fab Campus", 2020, 1).label).toBe("Clean-room and server hall");
+  expect(factoryFor("Logistics & Fulfillment Center", 2020, 1).styles?.machine).toBe("terminal");
+  expect(factoryFor("Railway Freight Warehouse", 1880, 1).styles?.machine).toBe("desk-high");
+  expect(factoryFor("Automobile Assembly Plant", 1935, 1).label).toBe("Assembly and machine hall");
+  expect(factoryFor("Terminal Grain Elevator", 1935, 1).label).toBe("Grain elevator and mill floor");
+});
+
+it("selects valid regional park flora and replaces downtown kitchen gardens after 1920", () => {
+  const frames = natureFrames.frames as Record<string, unknown>;
+  const check = (query: string, accent: string) => {
+    const r = resolveSetting(query);
+    if ("error" in r) throw Error(r.error);
+    const flora = parkTrees(r.setting);
+    expect(flora, query).toBeDefined();
+    expect(flora!.accent, query).toBe(accent);
+    for (const s of [...flora!.shade, ...(flora!.accent ? [flora!.accent] : [])])
+      expect(frames[s], `${query}: ${s}`).toBeDefined();
+  };
+  check("Buenos Aires 1955", "nature-jacaranda");
+  check("Pretoria 1950", "nature-jacaranda");
+  check("Nairobi 1955", "nature-flamboyant");
+  check("Havana 1955", "nature-flamboyant");
+  check("Seoul 1955", "nature-cherry");
+  check("Chicago 1935", "nature-cherry");
+
+  const home1955 = { culture: "european", climate: "temperate", architecture: "courtyard", settlement: "city", year: 1955 } as const;
+  const uses1955 = new Set(Array.from({ length: 40 }, (_, i) => planLot(home1955, 8, 6, `h-${i}`, "homes").use));
+  expect(uses1955.has("garden")).toBe(false);
+  expect(uses1955.has("square")).toBe(true);
+  const uses1890 = new Set(Array.from({ length: 40 }, (_, i) => planLot({ ...home1955, year: 1890 }, 8, 6, `h-${i}`, "homes").use));
+  expect(uses1890.has("garden")).toBe(true);
+});
+
+it("selects era-and-region streetcars with baked sprites and runs trams on E-W and N-S corridors", () => {
+  const frames = trainFrames.frames as Record<string, unknown>;
+  const check = (query: string, first: string, electric: boolean) => {
+    const r = resolveSetting(query);
+    if ("error" in r) throw Error(r.error);
+    expect(tramways(r.setting), query).toBe(true);
+    const style = tramStyle(r.setting);
+    expect(style.fleet[0], query).toBe(first);
+    expect(style.electric, query).toBe(electric);
+    for (const k of style.fleet) {
+      for (const f of [0, 1, 2, 3]) expect(frames[`train-tram-${k}-${f}`], `${query}:${k}`).toBeDefined();
+      expect(frames[`train-tram-${k}-glow`], `${query}:${k}`).toBeDefined();
+      expect(frames[`train-tram-${k}-top-s`], `${query}:${k}`).toBeDefined();
+      expect(frames[`train-tram-${k}-top-n`], `${query}:${k}`).toBeDefined();
+    }
+  };
+  check("Paris 1888", "horse-cream", false);
+  check("Buenos Aires 1955", "vintage-crimson", true);
+  check("London 1935", "double-crimson", true);
+  check("Hong Kong 1965", "double-green", true);
+  check("Chicago 1945", "pcc-burgundy", true);
+  check("Melbourne 1955", "vintage-green", true);
+  check("Vienna 2005", "lrv-silver", true);
+
+  const ba = resolveSetting("Buenos Aires 1955");
+  if ("error" in ba) throw Error(ba.error);
+  const s = integratedSetting(ba.setting);
+  const p = planSettlement(
+    {
+      id: "ba-tram",
+      cx: 0,
+      cy: 0,
+      home: true,
+      center: { x: 0, y: 0 },
+      profile: settlementProfile(s),
+    },
+    packForSetting(s),
+    "tram-test",
+    flat,
+    [],
+  );
+  const sim = new TramSim(p.lanes!, s);
+  expect(sim.corridors.some((c) => c.axis === "x")).toBe(true);
+  expect(sim.corridors.some((c) => c.axis === "y")).toBe(true);
+  expect(sim.cars.length).toBeGreaterThanOrEqual(4);
+  expect(p.objects.some((o) => o.name === "Tram stop")).toBe(true);
+
+  const car = sim.cars[0];
+  const before = car.along;
+  for (let i = 0; i < 5; i++) sim.step(0.1, {});
+  expect(Math.abs(car.along - before)).toBeGreaterThan(0.5);
+  expect(sim.occupied(Math.floor(car.x), Math.floor(car.y))).toBe(true);
+
+  // An obstacle directly ahead stops the streetcar and triggers a warning bell.
+  let warned = false;
+  for (let i = 0; i < 20; i++) {
+    const ev = sim.step(0.1, { obstacle: () => true });
+    if (ev.some((e) => e.kind === "warn")) warned = true;
+  }
+  expect(warned).toBe(true);
+  expect(car.speed).toBe(0);
+
+  // Continuous proximity audio rises when closer to a moving streetcar and drops farther away.
+  const sim2 = new TramSim(p.lanes!, s);
+  const mover = sim2.cars[0];
+  const near = sim2.nearest({ x: Math.round(mover.x + 2), y: Math.round(mover.y) });
+  const far = sim2.nearest({ x: Math.round(mover.x + 24), y: Math.round(mover.y) });
+  expect(near.tram).toBeGreaterThan(far.tram);
+  expect(near.tram).toBeGreaterThan(0.7);
+
+  // Stepping directly in front of a moving streetcar too close to stop triggers a hit event and emergency stop.
+  const hitX = Math.floor(mover.corridor.axis === "x" ? mover.along + mover.dir * 3.1 : mover.across);
+  const hitY = Math.floor(mover.corridor.axis === "x" ? mover.across : mover.along + mover.dir * 2.1);
+  const hitEvents = sim2.step(0.1, { people: [{ id: "player", x: hitX, y: hitY, player: true }] });
+  expect(hitEvents.some((e) => e.kind === "hit" && e.player)).toBe(true);
+  expect(mover.speed).toBe(0);
 });

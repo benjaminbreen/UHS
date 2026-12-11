@@ -3,7 +3,7 @@ import { stems } from "./score";
 import { smallMemoryDevice } from "../runtime/device";
 
 type Context = AudioContext | OfflineAudioContext;
-const caches = new WeakMap<Context, Map<string, AudioBuffer>>();
+const caches = new WeakMap<AudioContext, Map<string, Promise<AudioBuffer>>>();
 function noiseGenerator(seed: number) {
   return () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -634,79 +634,52 @@ export function synthesize(
 const free = (data: Float32Array<ArrayBuffer>) =>
   (data.buffer as { transfer?: (length: number) => ArrayBuffer }).transfer?.(0);
 
-function store(ctx: Context, key: string, data: Float32Array<ArrayBuffer>) {
-  let cache = caches.get(ctx);
-  if (!cache) {
-    cache = new Map();
-    caches.set(ctx, cache);
-  }
+type Timbre = Pick<Note, "voice" | "midi" | "cents" | "bend">;
+const noteKey = (n: Timbre) => `${n.voice}:${n.midi}:${n.cents ?? 0}:${n.bend ?? 0}`;
+
+function bufferFrom(ctx: Context, data: Float32Array<ArrayBuffer>) {
   const buffer = ctx.createBuffer(1, data.length, ctx.sampleRate);
   buffer.copyToChannel(data, 0);
   free(data);
-  cache.set(key, buffer);
-  // Keep long listening sessions bounded as the player auditions different scores.
-  if (cache.size > 128) cache.delete(cache.keys().next().value!);
   return buffer;
-}
-
-function instrument(
-  ctx: Context,
-  voice: Voice,
-  midi: number,
-  cents = 0,
-  bend = 0,
-): AudioBuffer {
-  const key = `${voice}:${midi}:${cents}:${bend}`;
-  return (
-    caches.get(ctx)?.get(key) ??
-    store(ctx, key, synthesize(voice, midi, cents, bend, ctx.sampleRate))
-  );
 }
 
 let worker: Worker | undefined;
 let requests = 0;
-const waiting = new Map<number, (data: Float32Array<ArrayBuffer>) => void>();
-/** A six-second voice is ~300k samples of per-sample harmonics: tens of ms each,
- * which stalled the game for up to a second while a score prepared. */
-function synthesizeOff(voice: Voice, midi: number, cents: number, bend: number, rate: number) {
+const waiting = new Map<number, { resolve: (data: Float32Array<ArrayBuffer>) => void; reject: (error: Error) => void }>();
+function synthesizeOff({ voice, midi, cents = 0, bend = 0 }: Timbre, rate: number) {
   if (!worker) {
     worker = new Worker(new URL("./synth-worker.ts", import.meta.url), { type: "module" });
     worker.onmessage = ({ data }: MessageEvent<{ id: number; data: Float32Array<ArrayBuffer> }>) => {
-      waiting.get(data.id)?.(data.data);
+      waiting.get(data.id)?.resolve(data.data);
       waiting.delete(data.id);
+    };
+    worker.onerror = (event) => {
+      for (const { reject } of waiting.values()) reject(new Error(event.message));
+      waiting.clear();
+      worker?.terminate();
+      worker = undefined;
     };
   }
   const id = ++requests;
   worker.postMessage({ id, voice, midi, cents, bend, rate });
-  return new Promise<Float32Array<ArrayBuffer>>((resolve) => waiting.set(id, resolve));
+  return new Promise<Float32Array<ArrayBuffer>>((resolve, reject) => waiting.set(id, { resolve, reject }));
 }
 
-/** Prepare timbres before the audio clock starts, so synthesis cannot delay attacks. */
-export async function prepareScore(
-  ctx: AudioContext,
-  score: Score,
-  current: () => boolean,
-) {
-  const keys = new Set<string>(), jobs: Promise<void>[] = [];
-  for (const note of score.notes) {
-    const key = `${note.voice}:${note.midi}:${note.cents ?? 0}:${note.bend ?? 0}`;
-    if (keys.has(key)) continue;
-    keys.add(key);
-    if (caches.get(ctx)?.has(key)) continue;
-    // Stored as each arrives, so a score's notes are never all held twice.
-    jobs.push(synthesizeOff(note.voice, note.midi, note.cents ?? 0, note.bend ?? 0, ctx.sampleRate)
-      .then((data) => void (current() ? store(ctx, key, data) : free(data))));
+export async function prepareInstrument(ctx: AudioContext, note: Timbre) {
+  const key = noteKey(note);
+  let cache = caches.get(ctx);
+  if (!cache) caches.set(ctx, cache = new Map());
+  let buffer = cache.get(key);
+  if (buffer) cache.delete(key);
+  else {
+    buffer = synthesizeOff(note, ctx.sampleRate).then(data => bufferFrom(ctx, data));
+    buffer.catch(() => { if (cache.get(key) === buffer) cache.delete(key); });
   }
-  await Promise.all(jobs);
-  if (!current()) return;
-  // A phone keeps this score and the one it fades out of, not the last 128 notes.
-  const cache = caches.get(ctx);
-  if (cache && smallMemoryDevice()) {
-    for (const key of cache.keys()) if (!keys.has(key) && !previousKeys.has(key)) cache.delete(key);
-    previousKeys = keys;
-  }
+  cache.set(key, buffer);
+  if (cache.size > (smallMemoryDevice() ? 24 : 128)) cache.delete(cache.keys().next().value!);
+  return buffer;
 }
-let previousKeys = new Set<string>();
 
 export interface MixBus {
   input: GainNode;
@@ -780,11 +753,12 @@ export function scheduleNote(
   note: Note,
   at: number,
   secondsPerBeat: number,
+  buffer: AudioBuffer,
 ): AudioBufferSourceNode {
   const source = ctx.createBufferSource(),
     envelope = ctx.createGain(),
     pan = ctx.createStereoPanner();
-  source.buffer = instrument(ctx, note.voice, note.midi, note.cents, note.bend);
+  source.buffer = buffer;
   const sustained =
     note.voice === "xun" ||
     note.voice === "khene" ||
@@ -894,15 +868,16 @@ export async function renderWav(
   master.gain.value = 0.72;
   master.connect(ctx.destination);
   const mix = createMix(ctx, master, score.bpm, levels, score.reverb);
-  score.notes.forEach((note) =>
-    scheduleNote(
-      ctx,
-      mix.stems[note.stem],
-      note,
-      note.beat * secondsPerBeat,
-      secondsPerBeat,
-    ),
-  );
+  const buffers = new Map<string, AudioBuffer>();
+  for (const note of score.notes) {
+    const key = noteKey(note);
+    let buffer = buffers.get(key);
+    if (!buffer) {
+      buffer = bufferFrom(ctx, synthesize(note.voice, note.midi, note.cents ?? 0, note.bend ?? 0, sampleRate));
+      buffers.set(key, buffer);
+    }
+    scheduleNote(ctx, mix.stems[note.stem], note, note.beat * secondsPerBeat, secondsPerBeat, buffer);
+  }
   const rendered = await ctx.startRendering();
   const channels = [rendered.getChannelData(0), rendered.getChannelData(1)];
   let peak = 0;

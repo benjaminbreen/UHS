@@ -1,23 +1,39 @@
 import { formatHistoricalYear } from "../../core/calendar";
-import type { InteriorProfile, Look, RoomTemplate } from "./types";
+import type { InteriorProfile, Look, RoomStaff, RoomTemplate } from "./types";
 import { worksiteProfiles } from "../settlements/worksites";
+import { FARM_COMPLEXES, type FarmComplexId } from "../agriculture/complexes";
+import { factoryFor } from "./factories";
 
 const made = new Map<string, InteriorProfile>();
-export function worksiteInterior(use: string, home: InteriorProfile): InteriorProfile | undefined {
+export function worksiteInterior(use: string, home: InteriorProfile, year?: number): InteriorProfile | undefined {
   const store = use.endsWith("-store"), id = use.slice(9).replace(/-store$/, "");
   const site = worksiteProfiles.find(p => p.id === id);
   if (!site) return;
-  const key = `${use}-${home.id}`;
+  const y = year ?? site.scope.years[0];
+  const key = site.kind === "factory" ? `${use}-${home.id}-${y >= 1950 ? 2 : y >= 1880 ? 1 : 0}` : `${use}-${home.id}`;
   if (made.has(key)) return made.get(key);
   const hospital = site.kind === "hospital" && !store;
   const inn = !!site.inn && !store;
+  const period = `${formatHistoricalYear(site.scope.years[0])} – ${formatHistoricalYear(site.scope.years[1]-1)}`;
+  const when = { start: { year: site.scope.years[0] }, end: { year: site.scope.years[1]-1 } };
+  if (site.kind === "factory" && !store) {
+    const seed = [...site.id].reduce((h, c) => ((h * 31 + c.charCodeAt(0)) | 0), 7) >>> 0;
+    const base = factoryFor(site.id.includes("filature") ? "Silk filature" : site.label, Math.max(y, site.scope.years[0]), seed);
+    const staff = site.id.includes("filature") && base.staff?.length
+      ? [{ ...base.staff[0], role: "Silk reeler", doing: "reeling silk cocoons" }, ...base.staff.slice(1)]
+      : base.staff;
+    const pr: InteriorProfile = {
+      ...base, id: key, label: site.label, uses: [use], period, when, basis: site.basis, note: site.note, staff,
+    };
+    made.set(key, pr);
+    return pr;
+  }
   const mat = (hospital ? site.ward?.bedding : site.inn?.bedding) === "mat";
   const pr: InteriorProfile = {
     ...home, id: key, label: store ? site.outbuilding.label : site.label,
-    period: `${formatHistoricalYear(site.scope.years[0])} – ${formatHistoricalYear(site.scope.years[1]-1)}`,
-    when: {start:{year:site.scope.years[0]},end:{year:site.scope.years[1]-1}},
+    period, when,
     uses: [use], basis: site.basis, note: site.note, shapes: ["rect"],
-    size: [12,10], rooms: undefined, program: undefined, sleep: "none",
+    size: [12,10], rooms: undefined, program: hospital || inn ? undefined : "passage", sleep: "none",
     fire: inn && site.inn ? site.inn.fire : "none", smokehole: false, pole: false,
     trades: inn ? ["host"] : ["household"],
     kits: {household:[]}, clutter: inn ? ["cup", "bowl", "book"] : [], regulars: undefined,
@@ -33,6 +49,11 @@ export function worksiteInterior(use: string, home: InteriorProfile): InteriorPr
       ["table","basin","jars","crate","lamp"];
     pr.styles = {shelf:"open"};
   }
+  if (site.kind === "factory" && store) {
+    pr.windowStyle = "glazed";
+    pr.furnish = ["shelf", "crate", "sacks", "clock", "lamp"];
+    pr.styles = { window: "factory", shelf: "open", ...(y >= 1900 ? { clock: "wall" } : {}) };
+  }
   if (site.kind === "mine" && !store) {
     pr.looks = pr.looks.map((l): Look=>({...l,wall:"stone",floor:"earth",windows:0,wear:.7,soot:.1,furnish:[]})) as InteriorProfile["looks"];
     pr.windowStyle = "none";
@@ -40,6 +61,43 @@ export function worksiteInterior(use: string, home: InteriorProfile): InteriorPr
     ...(hospital && site.ward ? {wall:site.ward.wall,floor:site.ward.floor,windows:4,soot:0,wear:.25} : {}),
     ...(inn && site.inn ? {wall:site.inn.wall,floor:site.inn.floor,windows:3,soot:.08,wear:.2} : {}),
   })) as InteriorProfile["looks"];
+  // Spacious multi-room pre-industrial workshops with interactive cultural craft stations.
+  if (!hospital && !inn && !store) {
+    const k = site.kind;
+    type Kit = { hall: InteriorProfile["furnish"]; store: InteriorProfile["furnish"]; styles?: InteriorProfile["styles"]; work: string; role: string; doing: string; storeLabel: string };
+    const kit: Kit | undefined =
+      k === "mill" ? { hall: ["quern", "quern", "sacks", "sacks", "crate", "basket", "lamp"], store: ["sacks", "crate", "basket", "counter", "broom"], work: "miller", role: "Miller", doing: "minding the millstones", storeLabel: "Flour & Grain Store" }
+      : ["pottery", "brickworks", "limeworks", "glassworks", "charcoal"].includes(k)
+        ? { hall: ["furnace", ...(k === "pottery" ? ["throw" as const, "claybin" as const, "potrack" as const] : ["crate" as const, "sacks" as const]), "firewood", "jars", "lamp"], store: ["shelf", "jars", "crate", "sacks", "broom"], styles: { furnace: k === "pottery" ? "potterykiln" : k === "glassworks" ? "glasskiln" : "limekiln", shelf: "open" }, work: k === "glassworks" ? "glassblower" : k === "pottery" ? "potter" : k === "brickworks" ? "brickmaker" : "lime-burner", role: k === "glassworks" ? "Glassblower" : k === "pottery" ? "Potter" : "Kiln burner", doing: "tending the kiln", storeLabel: k === "pottery" ? "Drying & Glaze Shed" : "Fuel & Stock Shed" }
+      : ["forge", "foundry"].includes(k)
+        ? { hall: ["furnace", "anvil", "anvil", "firewood", "crate", "sacks", "lamp"], store: ["sacks", "crate", "shelf", "broom"], styles: { furnace: "foundry", shelf: "open" }, work: k === "foundry" ? "ironworker" : "smith", role: k === "foundry" ? "Smelter" : "Smith", doing: "working the bellows", storeLabel: "Charcoal & Ore Store" }
+      : ["dyehouse", "fullery", "tannery", "soapworks", "saltworks", "brewhouse"].includes(k)
+        ? { hall: ["vat", "vat", "vat", "basin", "jars", ...(k === "tannery" ? ["hides" as const] : ["bolts" as const]), "firewood", "lamp"], store: ["jars", "crate", "sacks", ...(k === "tannery" ? ["hides" as const] : ["bolts" as const]), "broom"], styles: { vat: k === "dyehouse" ? "dyevat" : k === "fullery" || k === "tannery" ? "tanpit" : "boiler" }, work: k === "tannery" ? "tanner" : k === "dyehouse" ? "dyer" : k === "fullery" ? "fuller" : k === "brewhouse" ? "brewer" : k === "saltworks" ? "salt-worker" : "soap-boiler", role: k === "tannery" ? "Tanner" : k === "dyehouse" ? "Dyer" : k === "fullery" ? "Fuller" : "Boiler hand", doing: "stirring the vats", storeLabel: "Drying & Curing Room" }
+      : ["oilpress", "papermill", "sugarworks", "mine"].includes(k)
+        ? { hall: ["counter", ...(k === "sugarworks" ? ["vat" as const] : []), ...(k === "papermill" ? ["vat" as const, "scrolls" as const] : ["jars" as const]), "sacks", "crate", "lantern"], store: ["sacks", "crate", "jars", "shelf", "broom"], styles: { counter: k === "oilpress" ? "oilpress" : k === "papermill" ? "papermill" : k === "sugarworks" ? "sugarpress" : "minehoist", ...(k === "sugarworks" || k === "papermill" ? { vat: "boiler" } : {}), shelf: "open" }, work: k === "mine" ? "miner" : k === "oilpress" ? "oil-presser" : k === "sugarworks" ? "sugar-boiler" : "craftsperson", role: k === "mine" ? "Miner" : k === "papermill" ? "Papermaker" : "Press hand", doing: k === "mine" ? "working the ore hoist" : "working the press", storeLabel: k === "mine" ? "Ore & Tool Shed" : "Cask & Stock Store" }
+      : ["weaving", "sericulture", "ropewalk"].includes(k)
+        ? { hall: ["loom", "loom", "spinwheel", ...(k === "sericulture" ? ["vat" as const] : []), "bolts", "basket", "lamp"], store: ["bolts", "basket", "shelf", "crate", "broom"], styles: { ...(k === "sericulture" ? { vat: "boiler" } : {}), shelf: "open" }, work: k === "sericulture" ? "silk-farmer" : k === "ropewalk" ? "rope-maker" : "weaver", role: k === "sericulture" ? "Silk reeler" : "Weaver", doing: "working the loom", storeLabel: "Yarn & Cloth Store" }
+      : k === "plantation"
+        ? site.id.includes("indigo")
+          ? { hall: ["vat", "vat", "vat", "basin", "crate", "sacks", "lamp"], store: ["crate", "sacks", "jars", "broom"], styles: { vat: "dyevat" }, work: "indigo-worker", role: "Indigo worker", doing: "beating the indigo vats", storeLabel: "Indigo Drying House" }
+          : { hall: ["counter", "crate", "sacks", "basket", "lantern"], store: ["crate", "sacks", "shelf", "broom"], styles: { counter: "oilpress", shelf: "open" }, work: "tobacco-worker", role: "Tobacco hand", doing: "prizing leaf into hogsheads", storeLabel: "Curing & Packing Shed" }
+      : ["boatyard", "carpentry", "stoneworks"].includes(k)
+        ? { hall: ["counter", "anvil", "crate", "sacks", "firewood", "lamp"], store: ["crate", "sacks", "shelf", "broom"], styles: { counter: k === "boatyard" ? "shipyard" : k === "stoneworks" ? "mason" : "joinery", shelf: "open" }, work: k === "stoneworks" ? "mason" : k === "boatyard" ? "shipwright" : "carpenter", role: k === "stoneworks" ? "Mason" : k === "boatyard" ? "Shipwright" : "Joiner", doing: k === "stoneworks" ? "dressing ashlar stone" : k === "boatyard" ? "caulking hull timbers" : "planing timber joints", storeLabel: k === "stoneworks" ? "Stone & Tool Shed" : "Timber & Tool Shed" }
+      : undefined;
+    if (kit) {
+      pr.size = [16, 12];
+      pr.furnish = kit.hall;
+      pr.styles = { ...pr.styles, ...(kit.styles ?? {}) };
+      pr.regulars = { hours: [6, 19], fill: 0.45 };
+      pr.staff = [
+        { work: kit.work, role: kit.role, doing: kit.doing, room: "entry", spot: "work", count: 2, hours: [6, 19] },
+      ];
+      pr.rooms = [
+        { id: "workfloor", label: site.label, role: "entry", size: [16, 12], program: "passage", furnish: kit.hall, styles: pr.styles },
+        { id: "store", label: kit.storeLabel, role: "store", size: [8, 6], program: "passage", furnish: kit.store, styles: { shelf: "open" } },
+      ];
+    }
+  }
   if (inn && site.inn) {
     const { plan, rooms: count = 2, bedding, fire, seating, modern, endowment } = site.inn;
     pr.door = "door";
@@ -201,3 +259,249 @@ export function worksiteInterior(use: string, home: InteriorProfile): InteriorPr
   made.set(key,pr);
   return pr;
 }
+
+const farmMade = new Map<string, InteriorProfile>();
+export function farmComplexInterior(id: string, home: InteriorProfile): InteriorProfile | undefined {
+  const spec = FARM_COMPLEXES[id as FarmComplexId];
+  if (!spec) return;
+  const key = `farm.${id}-${home.id}`;
+  if (farmMade.has(key)) return farmMade.get(key);
+
+  type FarmKit = {
+    wall: Look["wall"];
+    floor: Look["floor"];
+    windows: number;
+    windowStyle?: InteriorProfile["windowStyle"];
+    program?: InteriorProfile["program"];
+    size?: [number, number];
+    storeSize?: [number, number];
+    hallLabel: string;
+    storeLabel: string;
+    hall: InteriorProfile["furnish"];
+    store: InteriorProfile["furnish"];
+    styles?: InteriorProfile["styles"];
+    storeStyles?: InteriorProfile["styles"];
+    work: string;
+    role: string;
+    doing: string;
+    spot?: "work" | "seat";
+    extraStaff?: readonly RoomStaff[];
+    colorways?: InteriorProfile["colorways"];
+  };
+
+  const kits: Record<FarmComplexId, FarmKit> = {
+    "tithe-barn": {
+      wall: "timber",
+      floor: "rushes",
+      windows: 2,
+      hallLabel: "Threshing floor and bays",
+      storeLabel: "Dovecote and grain loft",
+      hall: ["counter", "stall", "manger", "sacks", "quern", "crate", "lantern", "cat"],
+      store: ["sacks", "nestbox", "basket", "shelf", "broom", "lantern"],
+      styles: { counter: "thresh", shelf: "open" },
+      work: "farm-hand",
+      role: "Farmhand",
+      doing: "threshing sheaves on the barn floor",
+    },
+    fattoria: {
+      wall: "stone",
+      floor: "tile",
+      windows: 3,
+      hallLabel: "Oil and wine press hall",
+      storeLabel: "Cellar and amphora store",
+      hall: ["counter", "casks", "jars", "jars", "sacks", "basket", "lantern", "cat"],
+      store: ["casks", "jars", "crate", "shelf", "broom", "lantern"],
+      styles: { counter: "oilpress", shelf: "open" },
+      work: "farmer",
+      role: "Estate cellarer",
+      doing: "pressing olives and racking casks",
+    },
+    "noria-granary": {
+      wall: "mud",
+      floor: "earth",
+      windows: 2,
+      windowStyle: "lattice",
+      hallLabel: "Granary court and sluice hall",
+      storeLabel: "Seed and water-jar store",
+      hall: ["counter", "quern", "sacks", "jars", "jars", "basket", "lantern"],
+      store: ["jars", "sacks", "basket", "shelf", "broom"],
+      styles: { counter: "sluice", shelf: "open" },
+      work: "farmer",
+      role: "Granary keeper",
+      doing: "balancing the irrigation sluice and measuring grain",
+    },
+    "rice-kura": {
+      wall: "plaster",
+      floor: "plank",
+      windows: 2,
+      windowStyle: "lattice",
+      hallLabel: "Kura storehouse and hulling floor",
+      storeLabel: "Bale and seed room",
+      hall: ["counter", "quern", "sacks", "casks", "basket", "lantern", "cat"],
+      store: ["sacks", "crate", "shelf", "broom", "lantern"],
+      styles: { counter: "thresh", shelf: "tansu" },
+      work: "rice-farmer",
+      role: "Rice storekeeper",
+      doing: "threshing rice panicles and stacking straw bales",
+    },
+    "andean-qullqa": {
+      wall: "stone",
+      floor: "earth",
+      windows: 2,
+      hallLabel: "Qullqa storehouse and acequia weir",
+      storeLabel: "Dried tuber and seed room",
+      hall: ["counter", "quern", "sacks", "jars", "basket", "lantern"],
+      store: ["sacks", "jars", "basket", "shelf"],
+      styles: { counter: "sluice", shelf: "open" },
+      work: "terrace-farmer",
+      role: "Storehouse keeper",
+      doing: "regulating the terrace canal and tallying maize",
+    },
+    "dairy-barn": {
+      wall: "timber",
+      floor: "plank",
+      windows: 4,
+      windowStyle: "glazed",
+      hallLabel: "Dairy stalls and hay bay",
+      storeLabel: "Milk house and feed room",
+      hall: ["counter", "stall", "manger", "stall", "sacks", "casks", "lantern", "cat"],
+      store: ["basin", "casks", "sacks", "shelf", "clock", "broom", "lamp"],
+      styles: { window: "factory", clock: "wall", counter: "dairy", shelf: "open" },
+      storeStyles: { window: "factory", clock: "wall", shelf: "open" },
+      work: "dairy-farmer",
+      role: "Dairy farmer",
+      doing: "tending the dairy stalls and churning cream",
+      colorways: [
+        { name: "Barn timber", wall: "#d4c3a6", trim: "#6b3328", floor: "#866242", wood: "#69462a", accent: "#a3382e" },
+      ],
+    },
+    "ranch-windpump": {
+      wall: "timber",
+      floor: "plank",
+      windows: 3,
+      windowStyle: "glazed",
+      hallLabel: "Ranch stalls and tack floor",
+      storeLabel: "Feed and harness room",
+      hall: ["counter", "stall", "manger", "stall", "sacks", "crate", "lantern", "cat"],
+      store: ["shelf", "sacks", "crate", "casks", "broom", "lantern"],
+      styles: { window: "factory", counter: "dairy", shelf: "open" },
+      storeStyles: { window: "factory", shelf: "open" },
+      work: "ranch-hand",
+      role: "Ranch hand",
+      doing: "milking the barn stock and mending tack",
+    },
+    glasshouse: {
+      wall: "brick",
+      floor: "tile",
+      windows: 5,
+      windowStyle: "glazed",
+      program: "works",
+      size: [18, 12],
+      storeSize: [9, 6],
+      hallLabel: "Glasshouse conservatory",
+      storeLabel: "Potting and boiler room",
+      hall: ["plant", "basin", "crate", "lantern", "cat"],
+      store: ["table", "jars", "shelf", "firewood", "crate", "broom", "lantern"],
+      styles: { window: "factory", machine: "growbed", shelf: "open" },
+      storeStyles: { window: "factory", shelf: "open" },
+      work: "market-gardener",
+      role: "Nursery grower",
+      doing: "tending potted seedlings under the glass",
+      spot: "seat",
+      colorways: [
+        { name: "Conservatory white", wall: "#e2e7df", trim: "#4f6b56", floor: "#9e7c64", wood: "#6b5442", accent: "#4e8057" },
+      ],
+    },
+    "grain-bins": {
+      wall: "plaster",
+      floor: "terrazzo",
+      windows: 3,
+      windowStyle: "glazed",
+      hallLabel: "Machinery and auger control bay",
+      storeLabel: "Seed and parts store",
+      hall: ["counter", "sacks", "sacks", "crate", "clock", "lamp"],
+      store: ["shelf", "crate", "sacks", "casks", "broom", "lamp"],
+      styles: { window: "factory", clock: "wall", counter: "graincontrol", shelf: "open" },
+      storeStyles: { window: "factory", clock: "wall", shelf: "open" },
+      work: "farm-worker",
+      role: "Farm operator",
+      doing: "checking grain moisture and auger controls",
+      colorways: [
+        { name: "Steel barn", wall: "#d8dee2", trim: "#3c5448", floor: "#8c9398", wood: "#5d6870", accent: "#3d6e52" },
+      ],
+    },
+    hydroponic: {
+      wall: "plaster",
+      floor: "terrazzo",
+      windows: 6,
+      windowStyle: "glazed",
+      program: "works",
+      size: [18, 12],
+      storeSize: [9, 6],
+      hallLabel: "Hydroponic grow bay",
+      storeLabel: "Climate control and packing room",
+      hall: ["clock", "crate", "basin"],
+      store: ["counter", "shelf", "crate", "basin", "clock"],
+      styles: { window: "factory", clock: "wall", machine: "hydroponic", mainframe: "climate", shelf: "open" },
+      storeStyles: { window: "factory", clock: "wall", counter: "utility", shelf: "open" },
+      work: "market-gardener",
+      role: "Hydroponic grower",
+      doing: "balancing nutrient trays under the grow lights",
+      spot: "seat",
+      extraStaff: [
+        { work: "engineer", role: "Climate technician", doing: "checking the dosing pumps and LED timers", room: "store", spot: "work", count: 1, hours: [6, 19] },
+      ],
+      colorways: [
+        { name: "Grow house", wall: "#e4ecea", trim: "#3e5a60", floor: "#9ba7ad", wood: "#5d6e74", accent: "#3d8568" },
+      ],
+    },
+  };
+
+  const k = kits[id as FarmComplexId];
+  const hallSize = k.size ?? [16, 12];
+  const storeSize = k.storeSize ?? [8, 6];
+  const pr: InteriorProfile = {
+    ...home,
+    id: key,
+    label: spec.label,
+    uses: [`farm.${id}`],
+    basis: "reconstructed",
+    note: spec.description,
+    shapes: ["rect"],
+    size: hallSize,
+    program: k.program ?? "passage",
+    door: "door",
+    windowStyle: k.windowStyle ?? home.windowStyle,
+    fire: "none",
+    smokehole: false,
+    pole: false,
+    sleep: "none",
+    trades: ["household"],
+    kits: { household: [] },
+    clutter: [],
+    furnish: k.hall,
+    styles: k.styles ?? {},
+    ...(k.colorways ? { colorways: k.colorways } : {}),
+    looks: home.looks.map((l): Look => ({
+      ...l,
+      wall: k.wall,
+      floor: k.floor,
+      windows: k.windows,
+      soot: 0.04,
+      wear: 0.25,
+      furnish: [],
+    })) as InteriorProfile["looks"],
+    regulars: { hours: [6, 19], fill: 0.35 },
+    staff: [
+      { work: k.work, role: k.role, doing: k.doing, room: "entry", spot: k.spot ?? "work", count: 2, hours: [6, 19] },
+      ...(k.extraStaff ?? []),
+    ],
+    rooms: [
+      { id: "main", label: k.hallLabel, role: "entry", size: hallSize, program: k.program ?? "passage", furnish: k.hall, styles: k.styles },
+      { id: "store", label: k.storeLabel, role: "store", size: storeSize, program: "passage", furnish: k.store, styles: k.storeStyles ?? { shelf: "open" } },
+    ],
+  };
+  farmMade.set(key, pr);
+  return pr;
+}
+

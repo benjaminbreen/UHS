@@ -527,9 +527,12 @@ def stall_trestle(v=0):
 
 def stall_awning(v=0):
     cloth = P.CLOTH[['madder', 'indigo', 'green'][v]]
+    cream = P.CLOTH['cotton']
     r = OAK
     c = Canvas(52, 46)
-    under = P.cover_awning(c, 5, 46, 4, 45, cloth, cloth, r, 0)
+    for px in (4, 46):
+        c.vline(px, 11, 45, r[5]); c.vline(px + 1, 11, 45, r[3]); c.vline(px + 2, 11, 45, r[1])
+    _scalloped_awning(c, 1, 50, 4, 7, cloth, stripes=cream)
     surf = P.base_counter(c, 3, 48, 45, r, 13)
     _wares(c, 4, 47, surf, [['bread', 'cheese'], ['cloth', 'pottery'], ['fruit', 'fowl']][v], v)
     return finish(c, r)
@@ -567,25 +570,121 @@ def stall_cart(v=0):
     return finish(c, r)
 
 
+def _produce_mound(c, x0, x1, y, ramp, glint='#fff2cc'):
+    """A lush heaped market mound of individual fruit/produce orbs with specular glints."""
+    w = x1 - x0
+    cx = (x0 + x1) / 2
+    for row in range(4):
+        inset = 0 if row == 0 else row
+        yy = y - row
+        for x in range(x0 + inset, x1 - inset + 1):
+            u = (x - cx) / max(1, w / 2)
+            orb = ((x + row * 2) % 3)
+            tone = 4 if (orb == 0 and row >= 1) else 3 if u < 0.25 else 2 if u < 0.7 else 1
+            if row == 0:
+                tone = max(0, tone - 1)
+            c.set(x, yy, ramp[tone])
+            if orb == 0 and row >= 2 and x < cx + 2:
+                c.set(x, yy, glint)
+
+
+def _scalloped_awning(c, x0, x1, y0, h, ramp, stripes=None):
+    """A 3/4 sloped market awning with vertical fabric folds and scalloped valance."""
+    for dy in range(h):
+        inset = max(0, (h - 2 - dy) // 2)
+        xl, xr = x0 + inset, x1 - inset
+        for x in range(xl, xr + 1):
+            pleat = (x - x0) % 7
+            band = stripes if (stripes and ((x - x0) // 7) % 2 == 1) else ramp
+            if dy == 0:
+                tone = 4
+            elif dy < h - 2:
+                tone = 4 if pleat in (1, 2) else 3 if pleat in (0, 3, 4) else 2
+            else:
+                tone = 2 if pleat in (1, 2, 3) else 1
+            c.set(x, y0 + dy, band[tone])
+    # Scalloped valance drops hanging 2-3px along the front edge.
+    vy = y0 + h
+    for x in range(x0, x1 + 1):
+        u = (x - x0) % 7
+        drop = 2 if u in (2, 3, 4) else 1 if u in (1, 5) else 0
+        band = stripes if (stripes and ((x - x0) // 7) % 2 == 1) else ramp
+        for k in range(drop + 1):
+            c.set(x, vy + k, band[1 if k == drop else 2])
+    c.hline(x0 + 1, x1 - 1, y0 + h - 1, ramp[0])
+
+
 def stall_modern(v=0):
-    cloth = [CANVAS, RAMPS['paintblue7'], RAMPS['rustred7']][v]
+    """Twentieth-century market stall: rich timber frame or scalloped fabric awning
+    (terracotta-crimson or olive-sage), abundant colourful produce mounds, wooden
+    slatted crates tucked beneath, and warm shadow depth."""
     c = Canvas(54, 46)
     g = 45
-    # A tubular frame, a flat tilt, a board counter on trestles, crates under.
-    for px in (3, 49): c.vline(px, 8, g, IRON[4]); c.vline(px + 1, 8, g, IRON[2])
-    for k in range(5):
-        c.hline(1, 52, 4 + k, cloth[6 if k == 0 else 5 if k < 3 else 4])
-    for x in range(1, 53, 2): c.set(x, 9, cloth[3])
-    c.hline(1, 52, 10, cloth[2])
-    boards(c, 3, 26, 50, 29, OAK, v, across=True, widths=(2, 2))
-    top(c, 3, 50, 26, ASH, 5)
-    _wares(c, 5, 48, 24, [['fruit', 'greens'], ['fish', 'bread'], ['cheese', 'fruit']][v], v + 11)
-    _crate(c, 8, g, 14, 10, ASH, v)
-    _crate(c, 24, g, 14, 10, OAK, v + 1)
-    c.hline(3, 50, 34, IRON[3])
-    # The scale on its hook at the end.
-    c.vline(50, 10, 15, IRON[2]); c.hline(47, 53, 16, IRON[5]); c.hline(48, 52, 17, IRON[3])
-    return finish(c, IRON)
+    wood = [OAK, WALNUT, OAK][v]
+    # Vertical timber/iron posts with warm top-left highlight and recessed back shade.
+    for px in (4, 48):
+        c.vline(px, 11, g, wood[5])
+        c.vline(px + 1, 11, g, wood[3])
+        c.vline(px + 2, 11, g, wood[1])
+    # Shaded cavity beneath the counter behind the crates.
+    c.rect(6, 30, 47, g - 1, wood[0])
+    # Canopy by variant: timber pergola (v=0), crimson awning (v=1), olive-sage awning (v=2).
+    if v == 0:
+        # Sunlit timber roof boards with overhang and slatted shadow lip.
+        for dy in range(6):
+            inset = max(0, (4 - dy) // 2)
+            for x in range(2 + inset, 52 - inset):
+                grain = (x + dy * 3) % 6 == 0
+                tone = 6 if dy == 0 else 5 if dy < 3 else 4 if dy < 5 else 2
+                c.set(x, 6 + dy, wood[max(1, tone - (1 if grain else 0))])
+        c.hline(2, 51, 12, wood[1])
+        c.hline(3, 50, 13, wood[0])
+    elif v == 1:
+        crimson = ['#4c141a', '#742028', '#9c3138', '#be4a4a', '#da726a']
+        _scalloped_awning(c, 1, 52, 4, 7, crimson)
+    else:
+        olive = ['#233617', '#395422', '#52752e', '#73983e', '#9cc058']
+        _scalloped_awning(c, 1, 52, 4, 7, olive)
+
+    # Sturdy plank counter with sunlit top tray and shaded front apron.
+    top(c, 4, 49, 25, ASH, 5)
+    boards(c, 3, 25, 50, 29, wood, v, across=True, widths=(2, 2))
+    c.hline(3, 50, 25, wood[6])
+    c.hline(3, 50, 29, wood[1])
+    c.hline(5, 48, 30, wood[0])
+
+    # Vibrant colourful produce mounds piled into wooden display trays.
+    red_fruit = ['#5a1814', '#8e241c', '#c23626', '#e45838', '#f68a58']
+    orange_fruit = ['#6a2e0c', '#9e4a14', '#d46c1e', '#f09434', '#fad068']
+    green_veg = ['#1c3816', '#2e5822', '#447c2e', '#66a23e', '#94ca5a']
+    gold_fruit = ['#644810', '#966e1a', '#c89828', '#e8c044', '#fae27a']
+    if v == 0:
+        _produce_mound(c, 6, 17, 23, red_fruit)
+        _produce_mound(c, 20, 32, 23, orange_fruit)
+        _produce_mound(c, 35, 46, 23, green_veg)
+    elif v == 1:
+        _produce_mound(c, 6, 18, 23, gold_fruit)
+        _produce_mound(c, 20, 33, 23, red_fruit)
+        _produce_mound(c, 35, 47, 23, orange_fruit)
+    else:
+        _produce_mound(c, 6, 18, 23, orange_fruit)
+        _produce_mound(c, 20, 32, 23, red_fruit)
+        _produce_mound(c, 34, 47, 23, green_veg)
+    # Tray divider battens between produce mounds.
+    for dx in (19, 34):
+        c.vline(dx, 21, 24, wood[2])
+        c.set(dx, 21, wood[5])
+
+    # Two warm slatted wooden crates resting squarely under the counter with shadow overhang above.
+    _crate(c, 8, g, 16, 10, OAK, v)
+    _crate(c, 28, g, 16, 10, ASH, v + 1)
+    # Subtle side detail: hanging produce scale on v=0, price chalkboard tag on v=1, woven basket on v=2.
+    if v == 0:
+        c.vline(49, 13, 18, IRON[2]); c.hline(46, 52, 19, IRON[5]); c.hline(47, 51, 20, IRON[3])
+    elif v == 1:
+        c.rect(45, 14, 51, 20, '#22242a'); c.hline(45, 51, 14, wood[4]); c.hline(45, 51, 20, wood[2])
+        c.hline(47, 49, 16, '#ece6d4'); c.hline(47, 50, 18, '#d4cdb8')
+    return finish(c, wood)
 
 
 # -- street details ---------------------------------------------------------------

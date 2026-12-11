@@ -19,7 +19,7 @@ deterministic pipeline in `src/content/characters/`. It makes no model calls.
 | `profiles/names.ts`, `name-kits.ts`, `profiles/*-names.ts` | Naming samples; `name-kits.ts` only assembles regional modules |
 | `profiles/communities.ts` | Community scenarios and appearance kits (`AppearanceKit`), including adornment pools |
 | `livelihoods.ts`, `livelihoods.generated.ts` | Livelihoods and their activity and supply kits |
-| `outlaws.ts`, `city-work.ts` | Authored livelihoods beside the ported tables: robbers, office staff, bar staff, grain factors, livestock dealers, market weighmasters and auctioneers. `city-work.ts` also holds `jobGrades`, the ladder an office ran on (Junior Broker, Senior Partner, Section Chief), drawn by age in `graded` (`generate.ts`); the livelihood id stays the same, the label and rank change |
+| `outlaws.ts`, `city-work.ts` | Authored livelihoods beside the ported tables: robbers, office staff, bar staff, grain factors, livestock dealers, market weighmasters and auctioneers. `city-work.ts` also holds `jobGrades`, the ladder an office ran on (Junior Broker, Senior Partner, Section Chief), drawn by age in `graded` (`generate.ts`); the livelihood id stays the same, the label and rank change. `DESK_JOBS` lists the office trades (bookkeeper, keypunch operator, telegraph operator, telephone operator, sub-editor, translator, paralegal, systems administrator, content moderator, data scientist and the rest, each with its dates), and `deskShare(year)` is their share of paid work in an industrial city: 2% in 1850, 7% in 1900, 24% in 1960, 42% in 2000, 48% in 2020. `weighted` in `resolve.ts` rescales them to that share, less in a village and none in the countryside |
 | `future-work.ts` | Work of the 2020s and the projected years to 2060: mobile-money agents, data labellers, robot operators and mechanics, AI checkers, appeals advocates, matchmakers, paid companions. Robot work needs the `robots` requirement (`requirements.ts`), a projected regional date from 2033 in coastal China to 2048 everywhere. Projected entries in `signatures.ts` thin screen work from 2032 and driving four years after robots arrive in each region, and grow care from 2030 |
 | `street-work.ts` | The street trades: knife grinders, town criers, organ grinders, balloon, goldfish and licorice-juice sellers, rag-and-bone men. Their kit (grinder's wheel or bench, bell, organ and monkey, fish tubs, urn, water skin, candied-haw pole) is in `wardrobe/regions/street.ts` and drawn by the doll; their rounds through town are `content/street-trades.ts` |
 | `carried.ts` | What a person has on them besides their work's tools: one table of dated rows (item, years, share, and who it applies to by culture or box, rank, sex, age, settlement tier, work, belief, capability) plus the items it adds. Smokers and chewers get their supply, pipe and a light from `smoking.ts`, so what they carry matches what they are drawn doing |
@@ -52,7 +52,9 @@ deterministic pipeline in `src/content/characters/`. It makes no model calls.
   source, each other file is the same table in one language, and `index.ts`
   maps a place to its language by rough borders. Where a place has one, a
   button under the device switches the screen between English and that
-  language. News and people's names stay as the game has them.
+  language. News and people's names stay as the game has them. Desk computers and
+  mainframes share the styles and games through `devices/ComputerPanel.tsx`;
+  see the computers paragraph in `docs/PROPS.md`.
 - **Provenance.** `Actor.origin` records the community, naming kit, livelihood
   and qualifications used.
 - **Employment.** Once buildings, fields, pens and venues are placed,
@@ -117,9 +119,57 @@ re-export shim.
 There is one sprite renderer, `drawCharacterG`, the paper doll in `doll/`
 (`draw.ts`, `head.ts`, `paint.ts`, `extras.ts`). The scene draws it in a worker
 (`worker.ts`), the panel and labs call it directly.
+
+A second art style draws over it by default, switched in Settings → Developer →
+Character art (A the doll alone, B new bodies with the doll's heads, C new
+bodies and heads, the default). `doll/hybrid.ts` places hand-drawn garments
+and heads from `doll/hybrid-parts.ts` on the doll's rig. Shirts and T-shirts
+have separate collars, shoulders and hems. An unsewn wrap crosses the
+shoulder and can hang on a slant. A full robe spreads at the shoulder and hem.
+The kosode kit supplies a wearable obi. A leather belt on another cross-front
+robe has a buckle and no rear bow. The cloth's fibre determines how its dye
+takes the light. Each ankle uses the doll's shared footwear drawing.
+Hoods, veils, headscarves, kerchiefs and wimples each have their own grid.
+In rain, someone with a lowered hood or a shawl can draw it over a bare head.
+Hats and scarves already being worn stay as they are.
+The hood has a point that folds down behind and a dagged
+cowl on the shoulders, the veil hangs open under the chin and long down the
+back, the wimple adds linen round the face in the inner colour, the headscarf
+knots under the chin, and the kerchief binds the crown over the hair and ties
+at the nape. A hat that covers the whole head goes over cropped hair, so the
+nape is not bare. Every other hat, with its band, cockade or plume, and every hair
+ornament is the doll's, drawn for a broad skull and set on the C head; a hat
+that sits on the crown rides two rows higher, clear of the brow, and is two
+columns wider so it spans the C head and its hair. Hair tucks
+under the hat's edge, and the hat shades the face and hair below it, two rows
+under a brim. Crests, side plaits, coiled curls and locs have distinct shapes. The eyes follow the stored face as the doll's do: iris colour
+from `irisOf` (a light eye's pupil takes it too), one row for small eyes and a two-row white for large, a dark lid
+line over narrow eyes and monolids, spacing a pixel in or out, and straight,
+arched, heavy or joined brows. An exposed hairline can be low, high or peaked.
+Sideburns follow the temples, a chinstrap runs under the jaw and a handlebar
+moustache turns up at the ends. Long and forked beards extend below the chin.
+Sitting, kneeling
+and riding cut the garment at the hip and draw the legs as cloth. Everything
+else comes from the doll's own painters in three layers around the body:
+behind it (a cloak's inside, scabbards, poles, shields, creels), between body
+and near arms (shawls, mantles, togas, a cloak from behind, tools at work, an
+infant) and on top (head loads, crutches, a wheelchair, dressings, jewellery).
+A shroud uses the older full-body drawing. Jackets, cardigans and waistcoats
+have their own dye and fit under a cloak. Removing them leaves the shirt and
+glasses in place. The face uses the shared jaw and nose shapes. Scars,
+glasses, hair and hats follow its turn. The scene passes `appearance.ill`
+(pallor, a fever's flush, pox) for C to draw.
 - **Rig.** About a dozen joints in body space, turned to eight facings and
   projected onto the native grid, so nothing is resampled. The adult is 40px,
   and the head is over a third of that.
+- **Bodies.** `dims` in `doll/draw.ts` sizes the figure from the appearance:
+  four adult heights (about 18% short, 60% medium, 18% tall, 4% tallest), five
+  builds from mass (slight, narrow, solid, stocky, heavy; most are narrow, and
+  the old who were never heavy turn slight), a toddler under six, a child of
+  six to twelve, and a teenager who is narrower in the shoulder (`growth`). In
+  style C the drawn garments, skirts and cowls are let out or taken in by a
+  column or two each side for the build (`fit` in `hybrid.ts`), and a child's
+  head is two columns and a row smaller.
 - **Parts.** Every part is a pixel mask at final size. `paint.ts` records a
   material and one of five tones per pixel; colour comes from `ramp()` at the
   end.
@@ -127,13 +177,66 @@ There is one sprite renderer, `drawCharacterG`, the paper doll in `doll/`
   joints, so a new kit item works in every facing and pose.
 - **Fibre and wear.** Silk takes a sheen, fur takes pale tips. Worn cloth
   frays, and fine cloth is embroidered.
-- **Faces.** It draws the face's `adornment` and `injuryScar`.
+- **Faces.** The skin is flat with one shaded column. An eye is its pupil
+  with the white beside it and the iris below; small eyes are one row, large
+  ones have a two-row white, and narrow eyes and monolids have a dark lid
+  line over the white and iris. Heads fill the 14-column box unless the head
+  is long or oval. It draws the face's `adornment` and `injuryScar`.
+- **Lines.** Lines inside the figure and the lit side of the silhouette take
+  the material's own dark; only the shadow side goes a step toward ink.
 - **Motion.** Cloaks, sashes, braids and scabbards trail the stride.
 - **Actions** are keyframes in `doll/draw.ts` (`actions`): jump, land,
-  stumble, hurt, climb, roll, the tool families (chop, dig, rake, sickle,
-  scythe, thrust, throw, stick, cast) and the work motions.
-- **Idle.** NPCs pick idle gestures by temperament (`WorldScene.idleGesture`)
-  and breathe at idle (`WorldScene.poseFrame`). Elders stoop.
+  stumble, hurt, climb, roll, the falls (fall, flail, crouch, sprawl, supine,
+  getup, getup-back, surface), the teeter on a lip, nursing an injury, the feelings (laugh, cry, rage, shock, tremble, cheer,
+  sag, abashed), the
+  pivot of a reversed run, the
+  tool families (chop,
+  dig, rake, sickle, scythe, thrust, throw, stick, cast) and the work motions.
+- **Lying down.** Frames listed in `LIE` are drawn standing and laid over a
+  quarter turn by `drawCharacterG`: along the facing when it is east or west,
+  across the view from north or south, back up when prone and face up when
+  supine. Their keys read up as along the ground and forward as into it.
+  The roll uses the same turn for a tumble: tucked, head down, right over
+  (a half turn), on the back, and up.
+- **Arms in profile.** The C head is wider than an arm is long, so a hand
+  above the shoulder hides behind it side on. Poses that must read from the
+  side throw the arms level, fore and aft. A raised near arm draws over the
+  head and over a poncho.
+- **Idle.** An attentive person leans forward. A relaxed person settles onto
+  one leg. A free hand smooths a worn apron when straightening. NPCs pick
+  idle gestures by temperament (`WorldScene.idleGesture`) and breathe at idle
+  (`WorldScene.poseFrame`). Elders stoop.
+- **Exchange.** The buyer holds out the coin, then it crosses to the seller's
+  open hand. A parcel goes back the same way. The hand positions account for
+  the person's height, a wheelchair, a crutch and carried items.
+- **Feelings.** The engine names how someone took something as a cue
+  (`cueKinds` in `core/combat.ts`); `ACTS` in `render/cue-effects.ts` is the one
+  table that says how each is acted: a pose, a mark over the head, a move, and
+  how many times the pose loops. Eight are acted large and kept for moments
+  that matter: laugh (head back, shaking, a note), cry (hands over the eyes,
+  tears thrown to each side), fury (fists down, stamping, steam), shock (a
+  leap with everything flung out), fear (hunched and trembling, a sweat drop),
+  joy (both arms up, hopping), sag (the whole body drops under a gloom mark)
+  and abashed (a hand to the head, a sweat drop). They fire from: a regard
+  change of four or more either way (`regardCue`); the mood of the person the
+  player is talking to, once per change (`MOOD_CUES` in `WorldScene.ts`:
+  laugh, sad, angry, surprised, worried); a death seen nearby (the household
+  weeps, others start back, the player sags); someone knocked down (onlookers
+  start); and now and then a joke between two people talking in the street.
+  A household in mourning sinks or weeps where it stands every ten seconds or
+  so, as the freshly injured nurse the hurt (`WorldScene.nursing`).
+  Each has its own face in style C (`feeling` in `hybrid.ts`: glee, wail,
+  glare, agape, blush, glum; style A falls back to its four held faces), its
+  own particles and a squash on each bounce (`felt` in `cue-effects.ts`), and
+  onlookers' reactions spread outward, the nearest first.
+  The player's character acts them too, while standing still and never
+  holding up input: abashed when seen doing wrong, told to leave a house or
+  pulled over by the police; shock when robbed or when a stranger dies
+  nearby; sag at a death in the household or when the day's work is as bad
+  as it gets; joy when it is as good as it gets or a debt is collected; fear
+  when an animal winds up to charge. A hop or a leap lifts the player's
+  sprite off the ground while the camera stays level (`cueLift`, taken off
+  the follow offset).
 - `poses.ts` holds the shared pose list and `heldFrame` timing.
 - `world.ts` caches composed frames per scene.
 - `v2/pixels.ts` holds the ramps and sprite light the doll paints with.
@@ -144,8 +247,14 @@ Resting expressions come from stats through `restingExpressionOf`
 (`src/core/persona.ts`); hurt and startle override them. `soft` is a half
 smile, one corner of the mouth lifted. Most people look straight out, the
 whites of the eyes outboard; the most anxious quarter (`sidelongOf`) look
-aside when facing the viewer, both whites on the lit side. On a turned head
-both whites sit ahead of the pupil.
+aside when facing the viewer. In a conversation or exchange, both people
+look toward their partner. Their brows and glasses stay in place as their
+pupils shift.
+
+The default sprite uses the person's mouth shape at rest and in speech.
+A half-smile lifts one corner, a smile lifts both, and worry raises the
+inner brows. A blink closes each eye to one line. Children's cheeks keep a
+little colour, and freckles and weathering follow the cheek as the head turns.
 
 Over the resting face the scene passes a passing one (`WorldScene.feeling`):
 the mood of the line just spoken in conversation, a smile or a hard look for
@@ -175,6 +284,12 @@ and disappears behind the waistcoat.
   brow connection, eye alignment and detail, injury scars and
   adornment each have their own seeded stream. Adding one never rerolls the
   others.
+- **Eye colour.** Each appearance kit lists its `irises`, weighted by region
+  as art direction: mostly blue, grey, green and hazel in Europe, a wide
+  spread in West Asia and Inner Eurasia, browns elsewhere. Generation stores
+  the pick as `eyeColor`, keeping light eyes to the kit's lighter skins.
+  Portraits and sprites read it through `irisOf`, which guesses from skin
+  tone when it is absent.
 - **Likeness.** The stored face seed keeps anatomy and eye colour stable when
   a person shaves or changes clothes.
 - **Ageing.** One stored recipe ages continuously: cheeks, jaw, lids, greying,
@@ -240,6 +355,8 @@ scope rules as name kits, with wide era floors so every date lands somewhere.
   attested dress. `/portrait-lab` is the bust's lab.
 - **Review sheets.** `npm run capture:characters -- <preset>`. A wrong name
   lists them all. Useful ones:
+  - `likeness` shows the same dressed residents from four angles, with jacket,
+    glasses, child, wheelchair and crutch comparisons.
   - `doll`, `wardrobe`, `street`, `soldiers`, `professions`
   - `world`: 96 ordinary people drawn the way random starts are, by the
     people alive in each year and place. Start here when asking what most

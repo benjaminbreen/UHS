@@ -105,6 +105,10 @@ export type Fair = {
   look?: "shed" | "warm" | "palace";
   /** The style its palace rooms are built and furnished in. */
   palace?: PalaceStyle;
+  /** Set on procedurally planned covered market & bazaar complexes (distinguished from palaces and world's fairs). */
+  market?: import("../settlements/markets").MarketComplexId;
+  /** Set on procedurally planned monumental government & civic complexes. */
+  gov?: import("../settlements/government").GovComplexId;
   /** What someone who starts here by a prompt is, when not a visitor. */
   role?: string;
   /** Cells to a plan unit, for areas placed by `at`. */
@@ -144,6 +148,7 @@ export const FAIR_ART = [
   "vitrine", "counter", "bales", "barrels", "sacks", "ingots", "statue", "vase", "engine", "dynamo", "locomotive",
   "phonograph", "telephone", "piano", "model", "loom", "press", "lamp-standard", "pyramid", "kiosk", "lift", "bath", "throne", "state-bed", "axe", "strongbox",
   "hollerith", "remington", "filter", "basin", "stove", "cupboard", "tank", "toilet", "toolset", "sewingmachine", "garment", "curtain", "chair", "mattress", "hallclock",
+  "scale", "rostrum", "brazier",
   "catalog-item",
   // Wall.
   "painting", "tapestry", "carpet", "panel", "map",
@@ -156,6 +161,7 @@ export const FAIR_SIZES: Partial<Record<FairArt, [number, number]>> = {
   painting: [2, 1], tapestry: [2, 1], carpet: [2, 1], map: [2, 1], panel: [2, 1],
   basin: [2, 1], stove: [2, 2], cupboard: [2, 1], tank: [2, 2], toilet: [2, 2], toolset: [3, 2], sewingmachine: [2, 2], filter: [2, 1], garment: [1, 1], curtain: [2, 1],
   chair: [2, 1], mattress: [3, 2], hallclock: [1, 1],
+  scale: [2, 1], rostrum: [2, 1], brazier: [2, 1],
 };
 
 export type FairFind = {
@@ -186,5 +192,7 @@ export type FairFind = {
   catalog?: { section: string; icon?: ExhibitIcon; variant?: number };
   /** Can be used again: a phonograph plays every time. */
   keeps?: boolean;
+  /** Opens an interactive work/trade station modal when used. */
+  station?: import("../computers").ComputerSite;
   weight?: number;
 };

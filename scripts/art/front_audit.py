@@ -245,6 +245,46 @@ def sacred():
     yield from studies()
 
 
+def modern_blocks():
+    from art.front_modern_blocks import MODERN_VARIANTS, build_modern_block
+    for name, sp in sorted(MODERN_VARIANTS.items()):
+        b = build_modern_block(sp)
+        im = b.build()
+        yield name, im, b, b.door_h, []
+
+
+def industrial():
+    """Modular 3/4 top-down industrial complexes (power, refinery, steelworks, gasworks, cement)."""
+    from art.front_industrial import PLANTS, build_industrial
+    for name in sorted(PLANTS):
+        b = build_industrial(name)
+        yield name, b.im, b, b.door_size[1], []
+
+
+def farms():
+    """Modular 3/4 top-down agricultural complexes across eras and regions."""
+    from art.front_farms import FARMS, build_farm
+    for name in sorted(FARMS):
+        b = build_farm(name)
+        yield name, b.im, b, b.door_size[1], []
+
+
+def markets():
+    """Modular 3/4 top-down covered markets and bazaars across eras and regions."""
+    from art.front_markets import BUILDERS, build_market
+    for name in sorted(BUILDERS):
+        b = build_market(name)
+        yield name, b.im, b, b.door_size[1], []
+
+
+def government():
+    """Modular 3/4 top-down monumental government and capital complexes across eras and regions."""
+    from art.front_government import BUILDERS, build_gov
+    for name in sorted(BUILDERS):
+        b = build_gov(name)
+        yield name, b.im, b, b.door_size[1], []
+
+
 def families(prefixes=None):
     """Every look of the registered house families, at every street form."""
     from art.front_family import subjects as registered
@@ -253,7 +293,7 @@ def families(prefixes=None):
 
 
 GROUPS = dict(subjects=subjects, east_asian=east_asian, vernacular=vernacular, huts=huts, mudbrick=mudbrick,
-              meso=meso, worksites=worksites, sacred=sacred)
+              meso=meso, worksites=worksites, sacred=sacred, modern_blocks=modern_blocks, industrial=industrial, farms=farms, markets=markets)
 
 
 def _check(job):

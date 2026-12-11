@@ -187,6 +187,46 @@ Four fictional legendary individuals have their own colours, fighting styles and
 An eligible deep shoal has a one-in-a-hundred chance to be legendary. Their names
 and best weights appear in the book once caught. Passive gear rolls ordinary catches.
 
+### Desk work
+
+A desk job is one of `DESK_JOBS` in `content/characters/city-work.ts`. Its
+recipe steps at the workplace (not the `talk` scenes) are done at the job's
+machine instead of by holding to work. `deskMachine(job, year)` in
+`content/desk-work.ts` says which: a computer from 1980 (from 1955 for
+operators, keypunch and programmers), before that an adding machine for the
+jobs that keep figures and for everyone before 1900, a typewriter for the
+rest, the telegraph for a telegraph operator and the switchboard for a
+telephone operator, and a card punch for a data entry clerk before 1980. A
+printer sets the type at the type case, and a power-loom weaver or mill worker
+weaves at a loom of a weaving shed (the first step only for all three). `engine.deskJob()` names the step, its machine and its task;
+`deskTaskFor` maps each job to a task (typing, ledger, records, debug, triage,
+calls, batch, plans, morse, exchange, setting, sheet, tickets, moderate,
+proof, punch, weave) and `deskRounds` makes six seeded rounds from the game's
+own people, places, prices and news. After about one round in three a named
+colleague says a line (`deskAside`); nothing depends on it. From 1985 the first step
+of the day is the inbox. The Work screen in `ComputerPanel.tsx` plays the
+rounds and ends in one `deskwork` command with the score: the clock moves on
+by the step's hours, four or more wrong lowers the day's quality, five or six
+right raises it, and the step's card is drawn as usual.
+
+A desk worker whose workplace has the job's machine starts the game at nine
+beside it, with it open (`startAtDesk`, called from `startAtWork`); a printer
+who keeps a shop starts at the press in it. Plot and event cards wait until
+the player gets up. Where the map built no office, or before 1700, they start
+like anyone else and work by holding.
+
+Desk trades are employed by offices (`institutionFor` gives them
+`administration`) and keep no shop of their own. They take a plain `Offices`
+block first, then a tower floor, then the town hall. An office block holds six
+or more by its size. The player always gets a desk, even in a full office. On
+a downtown lot a quarter of shopfront buildings are let as offices, so a
+downtown of old fronts still has some. A few downtown buildings are a
+`Newspaper office` (from 1850), a `Telephone exchange` (1885 to 1974) or a
+`Telegraph office` (1850 to 1964), furnished by `officeFor` from the name;
+telegraph operators, telephone operators and sub-editors take those first, and
+weavers and mill workers take a weaving shed. A works (`landUse` industrial)
+has a room whether or not a household keeps it.
+
 A role the map lacks falls back to the trade's prop. A trade that keeps a
 shop (`shopKind`) makes the player's house a named shop on the street. A
 herding player keeps their own animals in the first pen.

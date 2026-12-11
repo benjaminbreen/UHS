@@ -103,6 +103,14 @@ const HEADS: Record<string, [number, number][]> = {
     [24, 16],
   ],
   "door-lantern-3": [[23, 21]],
+  "floodlight-mast-0": [
+    [4, 4],
+    [14, 4],
+  ],
+  "floodlight-mast-1": [
+    [4, 9],
+    [16, 9],
+  ],
 };
 /** Street lamps and door lanterns. The sprite says what kind of post it is;
  * the year says what burned in it, since one glazed lantern served oil and
@@ -120,7 +128,7 @@ export function lampLight(
     const heads = palacePropLights(frame);
     return heads.length ? { tech: "oil", radius: heads.length > 1 || frame.includes(":torchere:") ? 26 : 18, heads, cone: false, always: 0.5, ...LAMPS.oil } : undefined;
   }
-  const m = /^study-propb-(torch-post|brazier-post|lantern-post|gas-lamp|electric-lamp|sodium-lamp|city-lamp|door-lantern)-(\d)$/.exec(frame);
+  const m = /^study-propb-(torch-post|brazier-post|lantern-post|gas-lamp|electric-lamp|sodium-lamp|city-lamp|door-lantern|floodlight-mast)-(\d)$/.exec(frame);
   if (!m || (m[1] === "door-lantern" && m[2] === "6")) return undefined;
   const kind = m[1];
   const gas = year >= 1895 ? "mantle" : year >= 1810 ? "gas" : "oil";
@@ -146,16 +154,18 @@ export function lampLight(
                 [year < 1972 ? "mercury" : year < ledStart ? "sodium" : "led", 46]
               : kind === "city-lamp"
                 ? ["led", 48]
-                : year < 1910 && roll < 0.3
-                  ? ["arc", 52]
-                  : ["bulb", 44];
+                : kind === "floodlight-mast"
+                  ? [m[2] === "1" ? "arc" : year < 1972 ? "mercury" : "sodium", m[2] === "1" ? 56 : 64]
+                  : year < 1910 && roll < 0.3
+                    ? ["arc", 52]
+                    : ["bulb", 44];
   const heads =
-    kind === "city-lamp"
-      ? HEADS[`city-lamp-${m[2]}`]
+    kind === "city-lamp" || kind === "floodlight-mast"
+      ? HEADS[`${kind}-${m[2]}`]
       : kind === "door-lantern"
         ? HEADS[Number(m[2]) < 3 ? "door-lantern-0" : "door-lantern-3"]
         : HEADS[kind];
-  const cone = kind === "electric-lamp" || kind === "sodium-lamp" || (kind === "city-lamp" && m[2] === "2");
+  const cone = kind === "electric-lamp" || kind === "sodium-lamp" || kind === "floodlight-mast" || (kind === "city-lamp" && m[2] === "2");
   const base = LAMPS[tech];
   // Regional highway/street colour temperature: Europe favours deeper amber
   // sodium and warmer 3000K LEDs; East Asia leans cooler white.

@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { gameAudio } from "../audio/director";
+import { work as workSound } from "../audio/sfx";
 import type { Actor } from "../core/types";
 import type { CueKind, Signal } from "../core/combat";
 import { facingFromStep } from "../core/facing";
@@ -18,7 +19,9 @@ const ACTS: Record<
     pose?: CharacterPose;
     ms: number;
     mark?: { glyph: keyof typeof GLYPHS; color: number };
-    move?: "hop" | "shake" | "dip" | "stomp" | "lean" | "lunge";
+    move?: "hop" | "shake" | "dip" | "stomp" | "lean" | "lunge" | "bounce" | "tremble" | "leap";
+    /** Times the pose's four frames run through; once if absent. */
+    loop?: number;
     sound?: "alarm";
     /** What crosses from the other person's hands into these. */
     pass?: "coin" | "goods";
@@ -44,7 +47,14 @@ const ACTS: Record<
     mark: CUE_MARKS.anger,
     move: "shake",
   },
-  fury: { pose: "point", ms: 2200, mark: CUE_MARKS.fury, move: "stomp", sound: "alarm" },
+  fury: { pose: "rage", ms: 2200, mark: CUE_MARKS.fury, move: "stomp", sound: "alarm", loop: 5 },
+  laugh: { pose: "laugh", ms: 1600, mark: { glyph: "note", color: 0xe0a030 }, move: "bounce", loop: 4 },
+  cry: { pose: "cry", ms: 2600, loop: 3 },
+  shock: { pose: "shock", ms: 900, mark: { glyph: "bang", color: 0xd9523f }, move: "leap", sound: "alarm" },
+  fear: { pose: "tremble", ms: 1800, mark: { glyph: "sweat", color: 0x58a4e0 }, move: "tremble", loop: 6 },
+  joy: { pose: "cheer", ms: 1300, mark: { glyph: "note", color: 0xe0a030 }, move: "bounce", loop: 2 },
+  sag: { pose: "sag", ms: 2200, mark: { glyph: "gloom", color: 0x5a5a8a } },
+  abashed: { pose: "abashed", ms: 1500, mark: { glyph: "sweat", color: 0x58a4e0 }, loop: 2 },
   warm: { pose: "wave", ms: 650, mark: { glyph: "heart", color: 0xd9527a } },
   nod: { pose: "nod", ms: 390 },
   wave: { pose: "wave", ms: 650 },
@@ -67,7 +77,7 @@ const ACTS: Record<
   shove: { pose: "halt-hand", ms: 620, mark: { glyph: "bang", color: 0xe0402e }, move: "lunge", sound: "alarm" },
   rattle: { pose: "swing", ms: 720, mark: { glyph: "clang", color: 0xe8c458 }, move: "shake" },
   sneak: { pose: "idle", ms: 900, mark: { glyph: "sweat", color: 0x58a4e0 }, move: "dip" },
-  celebrate: { pose: "wave", ms: 1300, mark: { glyph: "star", color: 0xf4c842 }, move: "hop" },
+  celebrate: { pose: "cheer", ms: 1300, mark: { glyph: "star", color: 0xf4c842 }, move: "hop" },
   windup: { pose: "raise-hand", ms: 900, mark: { glyph: "bang", color: 0xe0402e }, move: "shake" },
   strike: { pose: "swing", ms: 480, move: "shake" },
   block: { pose: "halt-hand", ms: 700 },
@@ -92,6 +102,8 @@ const SAY_MS = 1800;
 /** Thrown apart by a collision, and settled again. */
 const RECOIL_MS = 320;
 const STEAM = [0xffffff, 0xe8e2d6];
+/** Feelings with their own particles and bounce (`felt`). */
+const FELT = new Set<CueKind>(["laugh", "joy", "shock", "fear", "sag", "abashed"]);
 
 type Playing = {
   kind: CueKind;
@@ -114,6 +126,8 @@ type Playing = {
 /** People showing how they take things. One cue a person at a time, the
  * newest winning; anyone off screen is skipped, since there is no sprite to
  * play it on. */
+/** One frame of getting up off the ground. */
+const UP_MS = 190;
 export class CueEffects {
   private seen = 0;
   private playing = new Map<string, Playing>();
@@ -129,10 +143,16 @@ export class CueEffects {
     private scene: Phaser.Scene,
     private view: {
       entityAt: (id: string) => Sprite | undefined;
+      personAt: (at: { x: number; y: number }, except: string) => string | undefined;
+      handAt: (who: string, pose: "pay" | "give" | "receive", facing: number, frame: number) => { x: number; y: number } | undefined;
       /** The player's poses are the runtime's to play. */
       playerPose: (pose: CharacterPose) => void;
       /** The player's half of a collision, and its sound. */
       collided: (who: string, dx: number, dy: number, run: boolean) => void;
+      /** Squash and stretch on a body: width and height factors that spring back. */
+      spring: (who: string, sx: number, sy: number) => void;
+      /** Someone went down in a collision; `self` is how the player did, if they did. */
+      knocked: (who: string, self: "sprawl" | "supine" | undefined, ms: number) => void;
       /** How this person greets someone, here and now. */
       greeting: (who: string) => CharacterPose;
       /** Flash and hold on a blow landed or caught. */
@@ -148,11 +168,20 @@ export class CueEffects {
       this.seen = s.serial;
       if (s.kind === "cue") this.play(s.who, s.cue, s.toward);
       else if (s.kind === "bump") this.bump(s.who, s.dx, s.dy, s.run);
+      else if (s.kind === "knocked") {
+        const now = this.scene.time.now;
+        const air = (s.drop ?? 0) >= 2 ? 90 * Math.min(4, s.drop!) : 0;
+        if (s.landing) this.floored.set(s.who, { pose: s.landing, from: now + 120 + air, lie: s.seconds * 1000, air });
+        this.view.knocked(s.who, s.self, s.seconds * 1000);
+      }
       else if (s.kind === "say") this.say(s.who, s.text);
+      else if (s.kind === "splash") this.splash(s.at, s.from, s.steam ?? true);
     }
   }
 
   private said = new Map<string, { text: Phaser.GameObjects.Text; until: number }>();
+  /** People knocked off their feet: flat for `lie`, then getting up. */
+  private floored = new Map<string, { pose: "sprawl" | "supine"; from: number; lie: number; air: number }>();
   private say(who: string, line: string) {
     this.said.get(who)?.text.destroy();
     // Clear any nearby active speech bubble so consecutive stage/crowd lines never stack on top of each other.
@@ -208,6 +237,51 @@ export class CueEffects {
     });
   }
 
+  /** A pailful of water thrown onto flames: blue-white droplets arcing into
+   * the fire, then white steam rising off the wet embers. */
+  private splash(at: { x: number; y: number }, from?: { x: number; y: number }, steam = true) {
+    const tx = at.x * 16 + 8, ty = at.y * 16 + 8;
+    const fx = from ? from.x * 16 + 8 : tx, fy = from ? from.y * 16 + 2 : ty - 10;
+    void gameAudio()?.sound(workSound("douse"), "fire-douse");
+    const drops = [0x9bd8ff, 0xc8eeff, 0x66b2e8, 0xe8f6ff];
+    for (let k = 0; k < 10; k++) {
+      const r = this.scene.add.rectangle(fx, fy - 4, 2, 2, drops[k % drops.length]).setDepth(ty + 4900);
+      const sx = (Math.random() - 0.5) * 14, sy = (Math.random() - 0.5) * 10;
+      const t = { v: 0 };
+      const arc = 6 + Math.random() * 10;
+      this.scene.tweens.add({
+        targets: t,
+        v: 1,
+        delay: k * 14,
+        duration: 210 + Math.random() * 120,
+        onUpdate: () => {
+          const x = fx + (tx + sx - fx) * t.v;
+          const y = fy + (ty + sy - fy) * t.v - Math.sin(Math.PI * t.v) * arc;
+          r.setPosition(x, y).setAlpha(1 - t.v * 0.45);
+        },
+        onComplete: () => r.destroy(),
+      });
+    }
+    if (!steam) return;
+    for (let k = 0; k < 7; k++) {
+      const w = 3 + (k % 3);
+      const puff = this.scene.add
+        .rectangle(tx + (Math.random() - 0.5) * 12, ty + (Math.random() - 0.5) * 6, w, w, k % 2 ? 0xf2f4f8 : 0xd8dfe8, 0.85)
+        .setDepth(ty + 4905);
+      this.scene.tweens.add({
+        targets: puff,
+        x: puff.x + (Math.random() - 0.5) * 10,
+        y: puff.y - 14 - Math.random() * 14,
+        scaleX: 1.8,
+        scaleY: 1.8,
+        alpha: 0,
+        delay: 90 + k * 35,
+        duration: 480 + Math.random() * 240,
+        onComplete: () => puff.destroy(),
+      });
+    }
+  }
+
   /** A reaction the scene asks for itself: someone watching the player land
    * badly or go up a wall. Show only, so nothing reaches the engine. */
   react(who: string, kind: CueKind, toward?: { x: number; y: number }) {
@@ -247,8 +321,19 @@ export class CueEffects {
     };
     if (act.mark) p.mark = this.scene.add.graphics();
     this.playing.set(who, p);
-    if (p.pose && who === "player") this.view.playerPose(p.pose);
-    if (act.pass && toward) this.pass(toward.x * 16 + 8, toward.y * 16 + 16, image, act.pass, 180);
+    if (p.pose && who === "player" && !this.playsOnPlayer(who)) this.view.playerPose(p.pose);
+    if (act.pass && toward) {
+      const giver = this.view.personAt(toward, who);
+      const from = giver && this.view.entityAt(giver);
+      if (giver && from) {
+        const facing = facingFromStep(image.x - from.x, image.y - from.y, 1);
+        this.stop(giver);
+        this.playing.set(giver, { kind: "pay", pose: act.pass === "coin" ? "pay" : "give", facing,
+          from: now, until: p.until, ux: 0, uy: 0, dx: 0, dy: 0 });
+        p.facing = (facing + 4) % 8;
+      }
+      this.pass(giver, who, act.pass, act.ms, 0, { x: toward.x * 16 + 8, y: toward.y * 16 + 16 });
+    }
     if (act.sound && !beast(image)) void gameAudio()?.event(act.sound);
     if (kind === "struck" || kind === "block") this.view.hit(who, kind === "block");
     if (kind === "rattle") this.rattleSparks(image);
@@ -261,29 +346,50 @@ export class CueEffects {
     if (!p) return;
     p.mark?.destroy();
     const image = this.view.entityAt(who);
-    if (image?.active) image.setPosition(image.x - p.dx, image.y - p.dy);
+    if (image?.active) {
+      image.setPosition(image.x - p.dx, image.y - p.dy);
+      if (who === "player") this.lift(image, 0);
+    }
     this.playing.delete(who);
   }
 
+  /** The camera rides the player's sprite. The scene takes `cueLift` off its follow offset each frame; the
+   * change is taken off here as well, so the world holds still whichever of the two runs first. */
+  private lift(image: Sprite, lift: number) {
+    this.scene.cameras.main.followOffset.y -= lift - ((image.getData("cueLift") as number) ?? 0);
+    image.setData("cueLift", lift);
+  }
   greetingOf(who: string) {
     return this.view.greeting(who);
   }
 
-  /** The pose and facing a cue asks of somebody other than the player. */
+  /** The scene times these poses for both participants. Walking can interrupt them. */
+  playsOnPlayer(id: string) {
+    const kind = this.playing.get(id)?.kind;
+    return !!kind && (FELT.has(kind) || kind === "cry" || kind === "fury" || kind === "celebrate" || kind === "pay" || !!ACTS[kind].pass);
+  }
+  /** The pose and facing a cue asks for. */
   poseFor(id: string) {
     // The scene clock, which is what cues are stamped with. The time handed
     // to `update` by the game loop is a different one.
     const time = this.scene.time.now;
+    const f = this.floored.get(id);
+    if (f) {
+      const t = time - f.from, up = f.pose === "sprawl" ? "getup" as const : "getup-back" as const;
+      if (t > f.lie + UP_MS * 4) this.floored.delete(id);
+      else if (t >= 0)
+        return t < f.lie ? { pose: f.pose, index: Math.min(3, Math.floor(t / 95)), facing: undefined, lying: true }
+          : { pose: up, index: Math.min(3, Math.floor((t - f.lie) / UP_MS)), facing: undefined, lying: true };
+      else if (t >= -f.air) return { pose: "flail" as const, index: Math.floor((t + f.air) / 80) & 3, facing: undefined, lying: false };
+    }
     const p = this.playing.get(id);
     const pose = p?.pose;
     if (!p || !pose || time >= p.until) return undefined;
     return {
       pose,
-      index: Math.min(
-        3,
-        Math.floor(((time - p.from) / (p.until - p.from)) * 4),
-      ),
+      index: Math.floor(((time - p.from) / (p.until - p.from)) * 4 * (ACTS[p.kind].loop ?? 1)) % 4,
       facing: p.facing,
+      lying: false,
     };
   }
 
@@ -319,32 +425,36 @@ export class CueEffects {
           ? (t < 0.28 ? t / 0.28 : t < 0.5 ? 1 : Math.max(0, 1 - (t - 0.5) / 0.5)) * 6
           : 0;
       const dx =
-        (act.move === "shake" && t < 0.5) || (act.move === "stomp" && t < 0.7)
+        (act.move === "shake" && t < 0.5) || (act.move === "stomp" && t < 0.7) || act.move === "tremble"
           ? Math.floor(time / 40) % 2
             ? 1
             : -1
           : Math.round((lean + lunge) * p.ux);
-      // The camera rides the player's sprite, so the player's start shows in
-      // the pose alone; a hop would bob the whole world.
-      const dy =
-        who === "player"
-          ? 0
-          : act.move === "hop"
+      // Whole pixels: the scene rounds the player's position each frame, which would eat a fraction.
+      const dy = Math.round(
+        act.move === "hop"
             ? -Math.sin(Math.PI * early) * 5
+            : act.move === "bounce"
+              ? -Math.abs(Math.sin(t * Math.PI * (act.loop ?? 2))) * 3
+              : act.move === "leap"
+                ? -Math.sin(Math.PI * Math.min(1, t * 1.5)) * 8
             : act.move === "dip"
               ? Math.sin(Math.PI * early) * 2
               : act.move === "stomp" && t < 0.55
                 ? -Math.abs(Math.sin(t * Math.PI * 4 / 0.55)) * 4
-                : Math.round((lean + lunge) * p.uy);
+                : (lean + lunge) * p.uy);
       // An animal is placed afresh every frame, so it takes no offset.
       if (!beast(image)) {
         image.setPosition(image.x - p.dx + dx, image.y - p.dy + dy);
         p.dx = dx;
         p.dy = dy;
+        if (who === "player") this.lift(image, -dy);
       }
       if (p.mark && act.mark)
         this.mark(p.mark, image, act.mark, time - p.from, p.until - time);
-      if (p.kind === "fury") this.fury(p, image, time);
+      if (p.kind === "fury") this.fury(who, p, image, time);
+      else if (p.kind === "cry") this.tears(p, image, time);
+      else if (FELT.has(p.kind)) this.felt(who, p, image, time);
     }
     for (const [who, r] of this.recoils) {
       const image = this.view.entityAt(who);
@@ -365,7 +475,7 @@ export class CueEffects {
   }
 
   /** Steam jets from the ears; each stamp of the foot kicks up dust. */
-  private fury(p: Playing, image: Sprite, time: number) {
+  private fury(who: string, p: Playing, image: Sprite, time: number) {
     const age = time - p.from;
     if (p.mark) p.mark.setScale(p.mark.scaleX * (1 + 0.15 * Math.max(0, Math.sin(age / 80))));
     // A jet every 110ms, alternating ears, while the fit lasts.
@@ -390,6 +500,7 @@ export class CueEffects {
     const stamp = Math.floor(age / (p.until - p.from) / 0.1375);
     if (stamp !== p.stamp && stamp >= 1 && stamp <= 4) {
       p.stamp = stamp;
+      this.view.spring(who, 1.12, 0.88);
       for (const side of [-1, 1]) {
         const dust = this.scene.add
           .rectangle(image.x + side * 3, image.y - 1, 2, 2, 0xd8ccb0)
@@ -404,6 +515,67 @@ export class CueEffects {
           onComplete: () => dust.destroy(),
         });
       }
+    }
+  }
+
+  /** Small square bits thrown from a point: each flies `dx, dy` and fades. */
+  private bits(x: number, y: number, depth: number, list: { dx: number; dy: number; color: number; w?: number; h?: number; ms?: number; ease?: string }[]) {
+    for (const b of list) {
+      const bit = this.scene.add.rectangle(x, y, b.w ?? 2, b.h ?? 2, b.color).setDepth(depth);
+      this.scene.tweens.add({ targets: bit, x: x + b.dx, y: y + b.dy, alpha: 0, duration: b.ms ?? 420, ease: b.ease ?? "Quad.easeOut", onComplete: () => bit.destroy() });
+    }
+  }
+
+  /** What flies off each large feeling, on its own beat, and the squash of each bounce. */
+  private felt(who: string, p: Playing, image: Sprite, time: number) {
+    const age = time - p.from, span = p.until - p.from, depth = image.y + 4690;
+    const head = image.y - HEAD + 8, loops = ACTS[p.kind].loop ?? 1;
+    const beat = p.kind === "fear" ? Math.floor(age / 170) : p.kind === "sag" ? Math.floor(age / 500) : Math.floor((age / span) * loops);
+    if (beat === p.beat) return;
+    const first = p.beat === undefined;
+    p.beat = beat;
+    if (p.kind === "laugh") {
+      // Each shake throws a pair of short strokes off the head.
+      this.view.spring(who, 1.08, 0.92);
+      for (const side of [-1, 1])
+        this.bits(image.x + side * 8, head - 2, depth, [{ dx: side * 6, dy: -5, color: 0xfff4d6, w: 3, h: 1, ms: 300 }, { dx: side * 7, dy: -1, color: 0xf4c842, w: 2, h: 1, ms: 300 }]);
+    } else if (p.kind === "joy") {
+      this.view.spring(who, 0.9, 1.12);
+      const colors = [0xfff4a8, 0xf4c842, 0xffffff];
+      this.bits(image.x, head - 6, depth, [0, 1, 2, 3, 4].map((i) => ({ dx: (i - 2) * 6, dy: -10 - (i % 2) * 5, color: colors[i % 3], ms: 520 })));
+    } else if (p.kind === "shock" && first) {
+      // Lines burst out all round the head as the body stretches off the ground.
+      this.view.spring(who, 0.82, 1.24);
+      this.bits(image.x, head, depth, [...Array(8)].map((_, i) => {
+        const a = (i / 8) * Math.PI * 2;
+        return { dx: Math.cos(a) * 15, dy: Math.sin(a) * 12, color: i % 2 ? 0xffffff : 0xfff4b8, ms: 260 };
+      }));
+    } else if (p.kind === "fear") {
+      // Sweat off one side then the other, and shiver ticks beside the body.
+      const side = beat % 2 ? 1 : -1;
+      this.bits(image.x + side * 7, head, depth, [{ dx: side * 6, dy: -4, color: 0x7cc4ee, ms: 360 }]);
+      this.bits(image.x - side * 9, image.y - 14, depth, [{ dx: -side * 2, dy: 0, color: 0xffffff, w: 1, h: 4, ms: 200 }]);
+    } else if (p.kind === "sag") {
+      // The body sinks; gloom falls past the head and a sigh drifts off.
+      if (first) this.view.spring(who, 1.08, 0.9);
+      this.bits(image.x - 5 + (beat % 3) * 5, head - 10, depth, [{ dx: 0, dy: 12, color: 0x5a5a8a, w: 1, h: 5, ms: 900, ease: "Sine.easeIn" }]);
+      if (beat === 1) this.bits(image.x + 5, head + 6, depth, [{ dx: 8, dy: 5, color: 0xe8e2d6, w: 3, h: 2, ms: 800 }, { dx: 11, dy: 3, color: 0xffffff, ms: 900 }]);
+    } else if (p.kind === "abashed" && first) {
+      // One big drop slides down beside the head.
+      this.bits(image.x + 8, head - 4, depth, [{ dx: 0, dy: 11, color: 0x7cc4ee, w: 2, h: 3, ms: 1100, ease: "Sine.easeIn" }]);
+    }
+  }
+
+  /** Tears thrown out to each side in arcs, a pair every sob. */
+  private tears(p: Playing, image: Sprite, time: number) {
+    const beat = Math.floor((time - p.from) / 220);
+    if (beat === p.beat) return;
+    p.beat = beat;
+    for (const side of [-1, 1]) {
+      const drop = this.scene.add.rectangle(image.x + side * 5, image.y - HEAD + 12, 2, 2, beat % 2 ? 0xc4f1f9 : 0x7cc4ee).setDepth(image.y + 4690);
+      this.scene.tweens.add({ targets: drop, x: drop.x + side * (7 + Math.random() * 4), duration: 520, ease: "Sine.easeOut" });
+      this.scene.tweens.add({ targets: drop, y: drop.y - 6, duration: 200, ease: "Quad.easeOut", yoyo: false,
+        onComplete: () => this.scene.tweens.add({ targets: drop, y: drop.y + 16, alpha: 0, duration: 320, ease: "Quad.easeIn", onComplete: () => drop.destroy() }) });
     }
   }
 
@@ -465,12 +637,17 @@ export class CueEffects {
     }
   }
 
-  /** A coin or a bundle crossing from one pair of hands to another, from a
-   * point at the giver's feet to the taker's sprite. */
-  pass(fromX: number, fromY: number, to: Sprite, what: "coin" | "goods", delay = 0) {
-    // Hands at waist height, held out a little toward each other.
-    const HANDS = 17;
-    const dx = Math.sign(to.x - fromX) * 4;
+  pass(giver: string | undefined, taker: string, what: "coin" | "goods", ms: number, elapsed: number, origin?: { x: number; y: number }) {
+    const from = giver && this.view.entityAt(giver), to = this.view.entityAt(taker);
+    const start = from || origin;
+    if (!start || !to) return;
+    const facing = facingFromStep(to.x - start.x, to.y - start.y, 1);
+    const give = what === "coin" ? "pay" : "give";
+    const hands = (id: string | undefined, pose: "give" | "pay" | "receive", dir: number) => [0, 1, 2, 3].map(f =>
+      id ? this.view.handAt(id, pose, dir, f) : { x: 0, y: -6 });
+    const a = hands(giver, give, facing), b = hands(taker, "receive", (facing + 4) % 8);
+    if (!a[0] || !b[0]) return;
+    const x0 = start.x, y0 = start.y, x1 = to.x, y1 = to.y;
     const g = this.scene.add.graphics().setVisible(false);
     if (what === "coin") {
       g.fillStyle(0x8a6418, 1).fillRect(-1, -1, 3, 3);
@@ -481,18 +658,18 @@ export class CueEffects {
       g.fillStyle(0xb08a58, 1).fillRect(-2, -2, 4, 3);
       g.fillStyle(0xd8b884, 1).fillRect(-1, -2, 2, 1);
     }
-    const s = { t: 0 };
+    const state = { t: Math.min(1, elapsed / ms) };
     this.scene.tweens.add({
-      targets: s,
-      t: 1,
-      delay,
-      duration: 420,
-      ease: "Sine.easeInOut",
-      onStart: () => g.setVisible(true),
+      targets: state, t: 1, duration: Math.max(1, ms - elapsed),
       onUpdate: () => {
-        const x0 = fromX + dx, y0 = fromY - HANDS, x1 = to.x - dx, y1 = to.y - HANDS;
-        const x = x0 + (x1 - x0) * s.t, y = y0 + (y1 - y0) * s.t - Math.sin(Math.PI * s.t) * 3;
-        g.setPosition(Math.round(x), Math.round(y)).setDepth(Math.max(y0, y1) + HANDS + 4600);
+        const t = state.t, f = Math.min(3, Math.floor(4 * t));
+        const withinReach = (!from || from.active) && to.active && Math.hypot(start.x - x0, start.y - y0, to.x - x1, to.y - y1) < 8;
+        g.setVisible(withinReach && t >= 0.25 && t < 0.82);
+        const u = Phaser.Math.Clamp((t - 0.53) / 0.18, 0, 1);
+        const h = a[f]!, k = b[f]!;
+        const ax = start.x + h.x, ay = start.y + h.y - 1;
+        g.setPosition(Math.round(ax + (to.x + k.x - ax) * u), Math.round(ay + (to.y + k.y - ay) * u - Math.sin(Math.PI * u) * 1.5))
+          .setDepth(Math.max(start.y, to.y) + 4600);
       },
       onComplete: () => g.destroy(),
     });

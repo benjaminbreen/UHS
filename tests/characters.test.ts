@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { composeWearing, wornFromWearing } from "../src/core/wearing";
 import { wearableItems } from "../src/content/characters/wearables";
 import {
@@ -23,19 +23,136 @@ import { greetingFor } from "../src/content/characters/greetings";
 import { places } from "../src/content/geography/places";
 import { settingFor } from "../src/content/geography/resolve";
 import { smokingFrom, smokingHabit } from "../src/content/characters/smoking";
-import { drawCharacterG } from "../src/render/characters/doll/draw";
+import { dollStyle, setDollStyle } from "../src/render/characters/doll/hybrid";
+import { clothId, parseCloth } from "../src/content/characters/wardrobe/cloth";
+import { drawCharacterG, projectedHands } from "../src/render/characters/doll/draw";
+import { raiseRainCloth } from "../src/render/rain-cover";
 
-it("carries the same healed cheek scar into the world sprite", () => {
-  const a = generateAppearance("sprite-scar", 4, 36, { sex: "male" });
-  a.hair = "bald"; a.beard = "none"; a.wearing.headwear = "none";
-  a.adornment = { ears: "none", nose: "none", marks: "none" };
-  const render = (kind: "none" | "cheek") => {
+describe("default world sprites", () => {
+  const previous = dollStyle;
+  beforeAll(() => {
+    setDollStyle("c");
+    vi.stubGlobal("ImageData", class { constructor(public data: Uint8ClampedArray) {} });
+  });
+  afterAll(() => { setDollStyle(previous); vi.unstubAllGlobals(); });
+  function pixels(a: typeof originalAppearance, v = 4, pose: typeof poses[number] = "idle", f = 0, mood: Parameters<typeof drawCharacterG>[7] = "neutral", gaze = 0) {
     const data = new Uint8ClampedArray(80 * 80 * 4);
-    const ctx = { clearRect: () => data.fill(0), getImageData: () => ({ data }), putImageData: () => {} } as unknown as CanvasRenderingContext2D;
-    drawCharacterG(ctx, { ...a, injuryScar: { kind, side: -1 } }, 2, "idle", 0);
-    return data;
-  };
-  expect(render("cheek")).not.toEqual(render("none"));
+    const ctx = { clearRect: () => data.fill(0), getImageData: () => ({ data }),
+      putImageData: (im: ImageData) => data.set(im.data) } as unknown as CanvasRenderingContext2D;
+    drawCharacterG(ctx, a, 2, pose, f, undefined, v, mood, 0, 0, gaze);
+    return new Uint32Array(data.buffer);
+  }
+  it("keeps hats and bare heads clear in rain and raises cloth only when worn", () => {
+    for (const headwear of ["headscarf", "hood", "cap"] as const) {
+      const a = { ...originalAppearance, wearing: { ...originalAppearance.wearing, headwear, hood: "down" as const } };
+      expect(raiseRainCloth(a)).toBe(a);
+    }
+    expect(raiseRainCloth(originalAppearance)).toBe(originalAppearance);
+    for (const [garment, headwear] of [[{ hood: "down" }, "hood"], [{ shawl: "fringed" }, "headscarf"]] as const) {
+      const a = { ...originalAppearance, wearing: { ...originalAppearance.wearing, ...garment } };
+      const wet = raiseRainCloth(a);
+      expect(wet.wearing.headwear).toBe(headwear);
+      expect(wet.wearing.hood).toBe("none");
+      expect(wet).toBe(raiseRainCloth(a));
+      expect(a.wearing.headwear).toBe("none");
+      expect(pixels(wet, 3)).not.toEqual(pixels(a, 3));
+    }
+  });
+  it("carries the same healed cheek scar into the world sprite", () => {
+    const a = generateAppearance("sprite-scar", 4, 36, { sex: "male" });
+    a.hair = "bald"; a.beard = "none"; a.wearing.headwear = "none";
+    expect(pixels({ ...a, injuryScar: { kind: "cheek", side: -1 } })).not.toEqual(pixels({ ...a, injuryScar: { kind: "none", side: -1 } }));
+  });
+  it("removes a jacket while keeping the head, glasses and shoes", () => {
+    const w = { ...originalAppearance.wearing, garment: "shirt" as const, waistcoat: "jacket" as const,
+      eyewear: "sunglasses" as const, footwear: "sneakers" as const };
+    const worn = wornFromWearing(w);
+    const dressed = (items: typeof worn) => ({ ...originalAppearance, wearing: composeWearing(w, items, id => wearableItems[id]) });
+    const a = dressed(worn), b = dressed({ ...worn, layer: undefined });
+    expect(worn.layer).toBe("layer-jacket");
+    const noShirt = dressed({ ...worn, body: undefined });
+    expect(pixels(noShirt, 0)).not.toEqual(pixels(dressed({ ...worn, layer: undefined, body: undefined }), 0));
+    const cloth = { dye: "undyed", material: "linen", quality: 0 } as const;
+    const dyed = wornFromWearing(w, cloth);
+    const look = (body?: string) => composeWearing(w, { ...dyed, body }, id => wearableItems[parseCloth(id)?.base ?? id]);
+    expect(parseCloth(dyed.layer!)?.cloth.material).toBe("linen");
+    expect(look().vestColor).toBe(look(clothId("garment-shirt", { ...cloth, dye: "madder" })).vestColor);
+    expect(b.wearing).toMatchObject({ waistcoat: "none", footwear: "sneakers", eyewear: "sunglasses" });
+    for (let v = 0; v < 8; v++) {
+      const on = pixels(a, v), off = pixels(b, v);
+      expect(on.slice(0, 80 * 53)).toEqual(off.slice(0, 80 * 53));
+      expect(on.slice(80 * 57)).not.toEqual(off.slice(80 * 57));
+    }
+    expect(pixels(b)).not.toEqual(pixels(dressed({ ...worn, layer: undefined, eyes: undefined })));
+  });
+  it("shows a head shake and different faces in profile", () => {
+    const a = generateAppearance("likeness", 4, 30);
+    a.wearing.headwear = "none";
+    expect(pixels(a, 2, "shake-head", 0)).not.toEqual(pixels(a, 2, "shake-head", 1));
+    expect(pixels({ ...a, face: { ...a.face!, nose: "hooked" } }, 2)).not.toEqual(pixels({ ...a, face: { ...a.face!, nose: "snub" } }, 2));
+  });
+  it("keeps the three-quarter nose and lets a short profile project beyond the bridge", () => {
+    const a = { ...originalAppearance, face: generateFace("nose"), eyeColor: "#493527" };
+    const short = { ...a, face: { ...a.face, nose: "short" as const } }, straight = { ...a, face: { ...a.face, nose: "straight" as const } };
+    expect(pixels(short, 3)).toEqual(pixels(straight, 3));
+    for (const side of [2, 6]) {
+      const old = pixels(straight, side), drawn = pixels(short, side);
+      expect(drawn.some((p, i) => p && !old[i] && (side === 2 ? i % 80 > 40 : i % 80 < 40))).toBe(true);
+    }
+  });
+  it("shows all four resting mouths and separates a half-smile from a worried expression", () => {
+    const a = { ...originalAppearance, face: generateFace("mouth"), eyeColor: "#493527" };
+    for (const v of [3, 4]) {
+      const mouths = (["narrow", "soft", "wide", "full"] as const).map(mouth => pixels({ ...a, face: { ...a.face, mouth } }, v));
+      expect(new Set(mouths.map(buf => Buffer.from(buf.buffer).toString("base64"))).size).toBe(4);
+      const moods = (["neutral", "concerned", "soft", "smile", "serious"] as const).map(mood => pixels(a, v, "idle", 0, mood));
+      expect(new Set(moods.map(buf => Buffer.from(buf.buffer).toString("base64"))).size).toBe(5);
+      expect(pixels(a, v, "hurt", 0, "smile")).toEqual(pixels(a, v, "hurt", 0, "concerned"));
+    }
+  });
+  it("moves the two pupils toward the same side of the screen, including on a mirrored head", () => {
+    const a = { ...originalAppearance, face: { ...generateFace("gaze"), eyeSize: "medium" as const, eyeShape: "round" as const, eyelid: "crease" as const }, eyeColor: "#204c56" };
+    for (const view of [3, 4, 5]) {
+      const left = pixels(a, view, "idle", 0, "neutral", -1), right = pixels(a, view, "idle", 0, "neutral", 1);
+      const irises = (frame: Uint32Array) => [...frame.keys()].filter(i => (frame[i] & 0xffffff) === 0x564c20);
+      const start = irises(left);
+      expect(start).toHaveLength(2);
+      expect(irises(right)).toEqual(start.map(i => i + 1));
+    }
+  });
+  it("gives each beard its own drawing and removes all of them for a clean shave", () => {
+    const a = { ...originalAppearance, hair: "bald" as const };
+    const styles = ["none", "sideburns", "chinstrap", "goatee", "moustache", "handlebar", "short", "long", "forked", "stubble"] as const;
+    for (const v of [2, 3, 4]) {
+      const faces = styles.map(beard => Buffer.from(pixels({ ...a, beard }, v).buffer).toString("base64"));
+      expect(new Set(faces).size).toBe(styles.length);
+      expect(pixels({ ...a, beard: "forked", wearing: { ...a.wearing, shave: "clean" } }, v)).toEqual(pixels(a, v));
+    }
+  });
+  it("fits the hairline to the forehead and leaves the view from behind alone", () => {
+    const a = { ...originalAppearance, hair: "cropped" as const, face: generateFace("hairline"), eyeColor: "#493527" };
+    const hair = (hairline: typeof a.face.hairline, v: number) => pixels({ ...a, face: { ...a.face, hairline } }, v);
+    expect(hair("widows-peak", 4)).not.toEqual(hair("high", 4));
+    expect(hair("high", 0)).toEqual(hair("low", 0));
+  });
+  it("draws each sole, fastening and fibre independently", () => {
+    const a = originalAppearance;
+    const wear = (w: Partial<typeof a.wearing>, v: number, pose: typeof poses[number] = "idle", f = 0) =>
+      pixels({ ...a, wearing: { ...a.wearing, ...w } }, v, pose, f);
+    expect(wear({ footwear: "none" }, 2)).not.toEqual(wear({ footwear: "boots" }, 2));
+    const shoe = wear({ garment: "shirt", footwear: "sneakers" }, 2, "run"), bare = wear({ garment: "shirt", footwear: "none" }, 2, "run");
+    expect(shoe.slice(60 * 80, 75 * 80).some((c, i) => c !== bare[60 * 80 + i] &&
+      [c & 255, (c >>> 8) & 255, (c >>> 16) & 255].every(x => x >= 120))).toBe(true);
+    expect(wear({ material: "wool" }, 3)).not.toEqual(wear({ material: "silk" }, 3));
+    const robe = { garment: "open-robe", front: "cross" } as const;
+    expect(wear({ ...robe, belt: "obi" }, 1)).not.toEqual(wear({ ...robe, belt: "leather" }, 1));
+  });
+  it("projects the receiving hand at the wearer's height and leaves the crutch hand alone", () => {
+    const hand = (a: typeof originalAppearance) => projectedHands(a, "receive", 2, 2).find(h => h.exchange)!;
+    expect(projectedHands(originalAppearance, "give", 2, 2, { kind: "both", sprite: "bundle" } as Parameters<typeof projectedHands>[4]).some(h => h.exchange)).toBe(false);
+    expect(hand({ ...originalAppearance, height: -2 }).y).toBeGreaterThan(hand(originalAppearance).y);
+    expect(projectedHands({ ...originalAppearance, hurt: "crutch" }, "pay", 2, 2)[0].exchange).toBe(true);
+  });
 });
 
 it("smokes only where and when tobacco had come, in the local manner", () => {
@@ -139,7 +256,7 @@ describe("character recipes", () => {
     expect(people).toEqual(
       Array.from({ length: 192 }, (_, i) => generateAppearance("study", i)),
     );
-    expect(new Set(people.map((a) => a.build)).size).toBe(4);
+    expect(new Set(people.map((a) => a.build)).size).toBe(5);
     expect(people.every((a) => a.height >= -1)).toBe(true);
     expect(new Set(people.map((a) => a.wearing.garment)).size).toBe(8);
     expect(new Set(people.map((a) => a.hair)).size).toBe(8);
@@ -215,16 +332,16 @@ describe("character recipes", () => {
       else expect(p.sprite.startsWith("nature-") ? natureAtlas.frames : atlas.frames).toHaveProperty(p.sprite);
     }
   });
-  it("defaults adults to original height and reserves extremes for rare cases", () => {
+  it("keeps most adults at the original height, with a fifth short, a fifth tall and few tallest", () => {
     const heights = Array.from({ length: 10000 }, (_, i) =>
       heightForAge("height-study", i, 30),
     );
     const fraction = (height: number) =>
       heights.filter((h) => h === height).length / heights.length;
-    expect(fraction(0)).toBeGreaterThan(0.77);
-    expect(fraction(0)).toBeLessThan(0.83);
-    expect(fraction(1)).toBeLessThan(0.12);
-    expect(fraction(2)).toBeLessThan(0.025);
+    expect(fraction(0)).toBeGreaterThan(0.57);
+    expect(fraction(0)).toBeLessThan(0.63);
+    expect(fraction(1)).toBeLessThan(0.21);
+    expect(fraction(2)).toBeLessThan(0.06);
     expect(fraction(-2)).toBe(0);
     expect(actorAppearance({ id: "player", sprite: "human-0-0" }).height).toBe(
       0,
@@ -274,15 +391,16 @@ it("uses weighted rather than mandatory face traits, keeping the original option
   expect(elder.filter((j) => j === "small").length).toBeGreaterThan(600);
 });
 
-it("defaults to narrower builds while preserving all previous widths", () => {
+it("keeps most builds narrow, with a share slight, solid, stocky and heavy", () => {
   const people = Array.from({ length: 2000 }, (_, i) =>
     generateAppearance("widths", i),
   );
   expect(originalAppearance.build).toBe(-1);
   expect(
-    people.filter((a) => a.build === -1).length / people.length,
-  ).toBeGreaterThan(0.7);
-  for (const build of [-1, 0, 1, 2])
+    people.filter((a) => a.build < 0).length / people.length,
+  ).toBeGreaterThan(0.6);
+  expect(people.filter((a) => a.build >= 1).length / people.length).toBeGreaterThan(0.08);
+  for (const build of [-2, -1, 0, 1, 2])
     expect(
       characterAppearanceSchema.safeParse({ ...originalAppearance, build })
         .success,
@@ -372,6 +490,7 @@ it.runIf(!!process.env.FULL)("draws every garment, headwear and facing inside th
   const ctx = {
     clearRect: () => data.fill(0),
     getImageData: () => ({ data }),
+    createImageData: () => ({ data: new Uint8ClampedArray(80 * 80 * 4) }),
     putImageData: () => {},
   } as unknown as CanvasRenderingContext2D;
   const rows = () => {

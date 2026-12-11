@@ -43,6 +43,8 @@ let light: SpriteLight = noon;
 export function setSpriteLight(next: SpriteLight | undefined) {
   light = next ?? noon;
 }
+/** The light frames are being drawn under, for painters that keep their own ramps. */
+export const spriteLight = () => light;
 /** Which side the key is on, for callers that place highlights by hand. */
 export const lightKey = () => light.key;
 /** The key stays upper left all day, as every baked building, tree and prop

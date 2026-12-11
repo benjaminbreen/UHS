@@ -267,6 +267,17 @@ const WORDS: Record<string, Partial<Record<SignLanguage, string[]>>> = {
   pub: { en: ["PUB", "TAVERN"], fr: ["CAFE"], nl: ["CAFE"] },
   offices: { en: ["OFFICES", "CHAMBERS"], fr: ["BUREAUX"] },
   "department store": { en: ["STORES", "EMPORIUM"], fr: ["MAGASINS"] },
+  cinema: {
+    en: ["CINEMA"],
+    fr: ["CINE", "CINEMA"],
+    nl: ["BIOS", "CINEMA"],
+    es: ["CINE"],
+    pt: ["CINE", "CINEMA"],
+    id: ["BIOSKOP"],
+    tr: ["SINEMA"],
+    sw: ["SINEMA"],
+    ru: ["КИНО"],
+  },
   /** Anything that only says it is open for business. */
   shop: {
     en: ["SHOP", "STORE"],
@@ -289,7 +300,7 @@ const MORE: Partial<Record<SignLanguage, Record<string, string[]>>> = {
     clinic: ["KLINIK", "PRAXIS"], "auto workshop": ["GARAGE", "WERKSTATT"], "gas station": ["BENZIN", "TANKSTELLE"],
     laundromat: ["WASCHSALON"], motel: ["HOTEL", "PENSION"], barber: ["FRISEUR"], hardware: ["EISENWAREN"],
     tailor: ["SCHNEIDER"], shoes: ["SCHUHE"], jeweler: ["UHREN", "JUWELIER"], radio: ["RADIO"], books: ["BUCHHANDLUNG"],
-    butcher: ["FLEISCH", "METZGEREI"], sweets: ["KONDITOREI"], juice: ["SAFT"], bank: ["BANK", "SPARKASSE"], shop: ["LADEN"],
+    butcher: ["FLEISCH", "METZGEREI"], sweets: ["KONDITOREI"], juice: ["SAFT"], bank: ["BANK", "SPARKASSE"], cinema: ["KINO"], shop: ["LADEN"],
   },
   it: {
     "corner store": ["BOTTEGA", "ALIMENTARI"], grocery: ["ALIMENTARI", "SALUMERIA"], "neighborhood market": ["MERCATO"],
@@ -297,7 +308,7 @@ const MORE: Partial<Record<SignLanguage, Record<string, string[]>>> = {
     clinic: ["CLINICA"], "auto workshop": ["OFFICINA"], "gas station": ["BENZINA"], laundromat: ["LAVANDERIA"],
     motel: ["HOTEL", "ALBERGO"], barber: ["BARBIERE"], hardware: ["FERRAMENTA"], tailor: ["SARTO", "SARTORIA"],
     shoes: ["SCARPE", "CALZATURE"], jeweler: ["OREFICE", "GIOIELLERIA"], radio: ["RADIO"], books: ["LIBRI", "LIBRERIA"],
-    butcher: ["CARNI", "MACELLERIA"], sweets: ["DOLCI", "PASTICCERIA"], juice: ["SUCCHI"], bank: ["BANCA"],
+    butcher: ["CARNI", "MACELLERIA"], sweets: ["DOLCI", "PASTICCERIA"], juice: ["SUCCHI"], bank: ["BANCA"], cinema: ["CINE", "CINEMA"],
     shop: ["NEGOZIO", "BOTTEGA"],
   },
   pl: {
@@ -306,7 +317,7 @@ const MORE: Partial<Record<SignLanguage, Record<string, string[]>>> = {
     clinic: ["PRZYCHODNIA"], "auto workshop": ["WARSZTAT"], "gas station": ["BENZYNA", "STACJA"], laundromat: ["PRALNIA"],
     motel: ["HOTEL"], barber: ["FRYZJER"], hardware: ["NARZĘDZIA"], tailor: ["KRAWIEC"], shoes: ["OBUWIE"],
     jeweler: ["JUBILER", "ZEGARMISTRZ"], radio: ["RADIO"], books: ["KSIĘGARNIA"], butcher: ["MIĘSO", "RZEŹNIK"],
-    sweets: ["CUKIERNIA"], juice: ["SOKI"], bank: ["BANK"], shop: ["SKLEP"],
+    sweets: ["CUKIERNIA"], juice: ["SOKI"], bank: ["BANK"], cinema: ["KINO"], shop: ["SKLEP"],
   },
   sv: {
     "corner store": ["LIVS", "HANDEL"], grocery: ["LIVS", "SPECERIER"], "neighborhood market": ["TORG", "SALUHALL"],
@@ -314,7 +325,7 @@ const MORE: Partial<Record<SignLanguage, Record<string, string[]>>> = {
     clinic: ["KLINIK"], "auto workshop": ["VERKSTAD"], "gas station": ["BENSIN"], laundromat: ["TVÄTT"],
     motel: ["HOTELL"], barber: ["FRISÖR"], hardware: ["JÄRNHANDEL"], tailor: ["SKRÄDDARE"], shoes: ["SKOR"],
     jeweler: ["UR", "GULDSMED"], radio: ["RADIO"], books: ["BOKHANDEL"], butcher: ["KÖTT", "SLAKTARE"],
-    sweets: ["GODIS", "KONDITORI"], juice: ["JUICE"], bank: ["BANK", "SPARBANK"], shop: ["BUTIK", "HANDEL"],
+    sweets: ["GODIS", "KONDITORI"], juice: ["JUICE"], bank: ["BANK", "SPARBANK"], cinema: ["BIO"], shop: ["BUTIK", "HANDEL"],
   },
   da: {
     "corner store": ["KIOSK", "HANDEL"], grocery: ["KOLONIAL", "KØBMAND"], "neighborhood market": ["TORV"],
@@ -322,7 +333,7 @@ const MORE: Partial<Record<SignLanguage, Record<string, string[]>>> = {
     clinic: ["KLINIK"], "auto workshop": ["AUTO", "VÆRKSTED"], "gas station": ["BENZIN"], laundromat: ["VASKERI"],
     motel: ["HOTEL", "PENSIONAT"], barber: ["FRISØR"], hardware: ["ISENKRAM"], tailor: ["SKRÆDDER"], shoes: ["SKO"],
     jeweler: ["URMAGER", "GULDSMED"], radio: ["RADIO"], books: ["BØGER", "BOGHANDEL"], butcher: ["SLAGTER"],
-    sweets: ["SLIK"], juice: ["SAFT"], bank: ["BANK", "SPAREKASSE"], shop: ["BUTIK"],
+    sweets: ["SLIK"], juice: ["SAFT"], bank: ["BANK", "SPAREKASSE"], cinema: ["BIO"], shop: ["BUTIK"],
   },
 };
 for (const [language, trades] of Object.entries(MORE))
@@ -330,7 +341,7 @@ for (const [language, trades] of Object.entries(MORE))
 
 /** The first year a trade, or a word for it, belongs on a street. */
 const TRADE_FROM: Record<string, number> = {
-  bicycles: 1868, "auto workshop": 1900, "gas station": 1905, "donut shop": 1920, radio: 1922, motel: 1925, laundromat: 1934, juice: 1950,
+  bicycles: 1868, cinema: 1900, "auto workshop": 1900, "gas station": 1905, "donut shop": 1920, radio: 1922, motel: 1925, laundromat: 1934, juice: 1950,
 };
 const WORD_FROM: Record<string, number> = { TV: 1950, MART: 1930, "АЗС": 1930, "АВТОСЕРВИС": 1960, BAR: 1920 };
 
@@ -370,6 +381,7 @@ export const KEEPERS: Record<string, string[]> = {
   motel: ["innkeeper", "publican"], hotel: ["innkeeper", "publican"],
   bakery: ["baker", "confectioner"], bookshop: ["printer"], pub: ["publican", "innkeeper"],
   bank: ["bank-clerk", "clerk"], offices: ["clerk", "bank-clerk"], "department store": ["shopkeeper", "trader"],
+  "telegraph office": ["telegraphist", "clerk"], "telephone exchange": ["telephone-operator", "clerk"], "newspaper office": ["sub-editor", "journalist", "printer", "clerk"],
   supermarket: ["grocer", "shopkeeper"],
   cinema: ["theatre-owner", "concession-seller", "ticket-taker", "projectionist"],
 };

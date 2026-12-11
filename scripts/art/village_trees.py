@@ -25,6 +25,10 @@ CEIBA_LEAF = ['#16281a', '#243f22', '#385a2a', '#507832', '#6e963c', '#94b456', 
 CEIBA_BARK = ['#2c302a', '#4a5046', '#6a7262', '#8c9480', '#b0b6a0']
 YEW_LEAF = ['#0a1814', '#11261c', '#193824', '#244b2c', '#346036', '#4c7a44', '#76985e']
 YEW_BARK = ['#2a1410', '#4e2418', '#7a3a24', '#a2552f', '#c27a48']
+JACARANDA_BLOSSOM = ['#2f1e4c', '#4a3174', '#694a9d', '#8c69c2', '#b08ee0', '#cfb5f0', '#eadcfa']
+JACARANDA_BARK = ['#2d2520', '#4c4037', '#6c5c4e', '#8c7a68', '#ac9a84']
+FLAMBOYANT_BLOSSOM = ['#3c1312', '#641e18', '#902c1e', '#bd4026', '#de5e32', '#f18846', '#f9ba6e']
+FLAMBOYANT_BARK = ['#342d26', '#544a3f', '#766a5c', '#988c7b', '#b8ac9a']
 
 
 def _out(yaw, tilt):
@@ -209,6 +213,59 @@ def yew(seed, bare=False):
     return t, dict(leaf=YEW_LEAF, bark=YEW_BARK, ragged=.4, bounds=[m[:3] for m in masses])
 
 
+def jacaranda(seed, bare=False, leaf=JACARANDA_BLOSSOM):
+    """Jacaranda mimosifolia: a sinuous spreading crown of violet-lavender
+    blossoms planted along avenues and parks across the Southern Cone,
+    southern Africa, Mexico, Australia and Iberia."""
+    t = Tree(seed, bare)
+    roots(t, 5)
+    fork, _ = t.limb((0, 0, 0), (0, 0, 1), 16, 4.8, 3.6, wobble=.09)
+    base = t.rng.uniform(0, 2 * math.pi)
+    masses = []
+    for k in range(5):
+        yaw = base + k * 2 * math.pi / 5 + t.rng.uniform(-.3, .3)
+        tip, _ = t.limb(fork, _out(yaw, .9), 28, 2.7, 1.2, bend=(0, 0, .12), wobble=.12, segs=3)
+        masses.append((tip[0], tip[1], tip[2] + 3, 11, .68))
+        mid = np.asarray(fork) + (tip - fork) * .5
+        masses.append((mid[0] * 1.08, mid[1] * 1.08, mid[2] + 9, 10, .7))
+    masses.append((0, 0, fork[2] + 27, 13, .72))
+    masses.append((0, 0, fork[2] + 18, 12, .75))
+    for i, (x, y, z, r, flat) in enumerate(masses):
+        if not bare:
+            t.clumps.append(((x, y, z), r, flat))
+            a = i * 1.85
+            t.clumps.append(((x + math.cos(a) * r * .72, y + math.sin(a) * r * .62, z + 1), r * .62, flat))
+    if bare:
+        _bare_twigs(t, masses)
+    return t, dict(leaf=leaf, bark=JACARANDA_BARK, ragged=.42, bounds=[m[:3] for m in masses])
+
+
+def flamboyant(seed, bare=False, leaf=FLAMBOYANT_BLOSSOM):
+    """Delonix regia (royal poinciana / gulmohar): a wide umbrella crown of
+    vermilion-coral blossoms across tropical plazas and avenues."""
+    t = Tree(seed, bare)
+    roots(t, 6)
+    fork, _ = t.limb((0, 0, 0), (0, 0, 1), 18, 5.2, 4.0, wobble=.06)
+    base = t.rng.uniform(0, 2 * math.pi)
+    masses = []
+    for k in range(5):
+        yaw = base + k * 2 * math.pi / 5 + t.rng.uniform(-.28, .28)
+        tip, _ = t.limb(fork, _out(yaw, 1.18), 32, 3.0, 1.3, bend=(0, 0, .06), wobble=.08, segs=3)
+        masses.append((tip[0], tip[1], tip[2] + 3, 11, .48))
+        mid = np.asarray(fork) + (tip - fork) * .52
+        masses.append((mid[0], mid[1], mid[2] + 8, 11, .5))
+    masses.append((0, 0, fork[2] + 19, 14, .54))
+    masses.append((0, 0, fork[2] + 13, 12, .56))
+    for i, (x, y, z, r, flat) in enumerate(masses):
+        if not bare:
+            t.clumps.append(((x, y, z), r, flat))
+            a = i * 2.1
+            t.clumps.append(((x + math.cos(a) * r * .68, y + math.sin(a) * r * .58, z + 1), r * .6, flat))
+    if bare:
+        _bare_twigs(t, masses)
+    return t, dict(leaf=leaf, bark=FLAMBOYANT_BARK, ragged=.38, bounds=[m[:3] for m in masses])
+
+
 def _variants(stem, model, size, seeds, seasons=()):
     """Base and seasonal frames per variant: nature-x, nature-x-autumn,
     nature-x-2, nature-x-2-bare, as season-art names them."""
@@ -237,4 +294,6 @@ def village_trees():
                     [('autumn', PLANE_AUTUMN), ('bare', None)]),
         **_variants('nature-ceiba', ceiba, (152, 152), [(3, 0), (5, 130)]),
         **_variants('nature-yew', yew, (104, 88), [(1, 0), (4, 150)]),
+        **_variants('nature-jacaranda', jacaranda, (108, 92), [(11, 145), (17, 25)]),
+        **_variants('nature-flamboyant', flamboyant, (116, 88), [(3, 0), (8, 150)]),
     }

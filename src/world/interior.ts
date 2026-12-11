@@ -87,9 +87,9 @@ const FLAT: Kind[] = ["prayer", "sipapu", "rug", "cat", "clutter", "mat", "cushi
 const FURNITURE: Partial<Record<Kind, string>> = {
   stool: "room-stool", table: "room-table", lowtable: "room-lowtable", desk: "room-desk", counter: "room-counter",
   chest: "room-chest", dresser: "room-dresser", crate: "room-crate", armchair: "room-armchair", sofa: "room-sofa", divan: "room-divan", settle: "room-settle",
-  loom: "room-loom", spinwheel: "room-spinwheel", throw: "room-throw", radio: "room-radio", icebox: "room-icebox",
+  loom: "room-loom", spinwheel: "room-spinwheel", throw: "room-throw", radio: "room-radio", icebox: "room-icebox", tv: "room-tv", fridge: "room-fridge", sink: "room-sink",
   potrack: "room-potrack", firewood: "room-firewood", broom: "room-broom", bolts: "room-bolts", hides: "room-hides", vat: "room-vat", scrolls: "room-scrolls",
-  quern: "room-quern", jars: "room-jars", claybin: "room-claybin",
+  quern: "room-quern", jars: "room-jars", claybin: "room-claybin", anvil: "room-anvil",
   plant: "room-plant", lamp: "room-lamp", lantern: "room-lantern", tapers: "room-tapers", brazier: "room-brazier",
   fountain: "room-fountain", basin: "room-basin", casks: "room-casks", tankards: "room-tankards",
   shrine: "room-shrine", map: "room-map", clock: "room-clock", cat: "room-cat",
@@ -100,12 +100,15 @@ const FURNITURE: Partial<Record<Kind, string>> = {
   nestbox: "room-nestbox", roost: "room-roost", stall: "room-stall", manger: "room-manger",
 };
 const BUILTIN_PROPS: Partial<Record<Kind, string>> = {
-  hearth: "room-hearth", firepit: "room-firepit", irori: "room-irori", stove: "room-stove", range: "room-range",
-  window: "room-window", bed: "room-bed", boxbed: "room-boxbed", mat: "room-mat",
+  hearth: "room-hearth", firepit: "room-firepit", irori: "room-irori", stove: "room-stove", range: "room-range", cooker: "room-cooker",
+  mainframe: "room-mainframe", window: "room-window", bed: "room-bed", boxbed: "room-boxbed", mat: "room-mat",
 };
 const FIXTURE_PROPS: Record<string, string> = {
   "quirk:birdcage": "room-birdcage",
   "quirk:terrarium": "room-terrarium",
+  "quirk:fishtank": "room-fishtank",
+  "quirk:fan": "room-fan",
+  "quirk:dog": "room-dog",
   "quirk:piano": "room-piano",
   "backroom:speakeasy-piano": "room-piano",
   "overlook:piano": "room-piano",
@@ -116,7 +119,7 @@ const WALL_FURNITURE: Kind[] = ["shrine", "map", "clock", "tankards", "window"];
 // Shops whose stock is kept in banks of drawers.
 const DRAWERS = /^(tobacco|apothecary|tea)$/;
 const SEATS: Kind[] = ["stool", "cushions", "armchair", "sofa", "divan", "bench", "settle", "ledge", "slab", "pew", "prayer"];
-const FIRES: Kind[] = ["hearth", "firepit", "irori", "brazier", "stove", "range"];
+const FIRES: Kind[] = ["hearth", "firepit", "irori", "brazier", "stove", "range", "cooker"];
 const WORK: Record<Trade, Kind[]> = {
   weaver: ["loom", "spinwheel", "basket"],
   potter: ["throw", "claybin", "potrack"],
@@ -160,10 +163,22 @@ function wheelThrown({ lon, lat, year }: InteriorSite) {
   return year >= -3500;
 }
 
+/** The desk machines and wall machines of an office or works that can be sat down at. */
+const MACHINE_PROPS: Record<string, string> = {
+  terminal: "room-terminal", typewriter: "room-typewriter", "desk-high": "room-ledger-desk", press: "room-type-case",
+  telegraph: "room-telegraph", switchboard: "room-switchboard", loom: "room-power-loom",
+  lathe: "room-lathe", frame: "room-spinning-frame", moulds: "room-foundry",
+  turbine: "room-turbine", still: "room-still", retort: "room-retort", kiln: "room-kiln",
+  hydroponic: "room-nursery-bench", growbed: "room-nursery-bench",
+};
+const WALL_MACHINES: Record<string, string> = {
+  switchboard: "room-switchboard", telegraph: "room-telegraph", switchgear: "room-switchgear", climate: "room-nursery-bench",
+};
+
 /** Builds the room a household lives in: its profile from place and date, its
  * finish from the household's fortune, its furniture from the trade. Rooms
  * are larger than the building outside; that is deliberate. */
-export function buildInterior(place: Place, site: InteriorSite, o: { childResident?: boolean; seed?: string; fortune?: number; activity?: string; ownerRole?: string; hour?: number; good?: string; bench?: string; profile?: InteriorProfile; colorway?: number; storey?: number; lift?: "lift" | "stair"; secretRoom?: string }): InteriorLayout {
+export function buildInterior(place: Place, site: InteriorSite, o: { childResident?: boolean; residents?: number; children?: number; couples?: number; seed?: string; fortune?: number; activity?: string; ownerRole?: string; hour?: number; good?: string; bench?: string; profile?: InteriorProfile; colorway?: number; storey?: number; lift?: "lift" | "stair"; secretRoom?: string }): InteriorLayout {
   const seed = seedOf(place.id);
   const found = interiorProfileFor({...site, worshipSchool:place.worshipSchool});
   // Çatalhöyük's plan behind a street door, where the house outside has one.
@@ -192,7 +207,10 @@ export function buildInterior(place: Place, site: InteriorSite, o: { childReside
     // A floor of a tower is one storey of it; any other building is planned whole.
     storeys: whole ? model?.stories : 1,
     outside: whole && model?.footprint ? { w: model.footprint[0], door: model.entrance?.[0] ?? model.footprint[0] >> 1, court: /courtyard/.test(model.roofPlan ?? "") || /\b(a|the|its|first|inner|central) (court|courtyard|atrium)\b/i.test(model.description ?? "") } : undefined,
-    childResident: o.childResident,
+    childResident: o.childResident ?? ((o.children ?? 0) > 0),
+    residents: o.residents,
+    children: o.children,
+    couples: o.couples,
     plot: place.w * place.h,
     site: { lon: site.lon, lat: site.lat, year: site.year, settlement: site.settlement, camp: site.camp, use: site.use },
     secretRoom: o.secretRoom,
@@ -282,7 +300,15 @@ export function buildInterior(place: Place, site: InteriorSite, o: { childReside
   const sleepers = of(["bed", "boxbed", "mat"]);
   const beside = (p: Point) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => open({ x: p.x + dx, y: p.y + dy }));
   // A bedstead two rows deep is got into from either side or its foot: the pillow's cell first, then the foot's.
-  const cells = (q: Prop) => Array.from({ length: q.w * (q.kind === "bed" ? Math.max(1, q.d) : 1) }, (_, i) => at(q.x + (i % q.w), q.y + Math.floor(i / q.w))).filter(beside);
+  // A deep modern sofa seats people on its front cushion row, centre cushions first inside the arms.
+  const cells = (q: Prop) => {
+    if ((q.kind === "sofa" || q.kind === "divan") && q.d >= 2) {
+      const seatY = q.y + q.d - 1;
+      const cols = q.w >= 4 ? [q.x + 1, q.x + 2, q.x, q.x + q.w - 1] : Array.from({ length: q.w }, (_, i) => q.x + i);
+      return cols.map((cx) => at(cx, seatY)).filter(beside);
+    }
+    return Array.from({ length: q.w * (q.kind === "bed" ? Math.max(1, q.d) : 1) }, (_, i) => at(q.x + (i % q.w), q.y + Math.floor(i / q.w))).filter(beside);
+  };
   // A bed sleeps two, as beds did; a mat or a box bed one.
   const beds = sleepers.flatMap((q) => cells(q).slice(0, q.kind === "bed" && building.rooms[q.room ?? 0].role !== "ward" && !(q.d > 1 && q.w < 3) ? 2 : 1).map((p): Spot => ({ ...p, facing: 2, kind: q.kind, propId: q.id, on: "bed" })));
   // The keeper works from behind the bar, facing the room.
@@ -292,7 +318,9 @@ export function buildInterior(place: Place, site: InteriorSite, o: { childReside
     const role = building.rooms[q.room ?? 0].role;
     return role === "ward" ? ["bed","mat"].includes(q.kind) : role === "work" ? ["basin","desk","shopcounter"].includes(q.kind) :
       role === "hall" ? q.kind === "desk" : role === "classroom" && q.kind === "altar";
-  }) : props.filter(q => WORK[plan.rooms[q.room ?? 0].trade].includes(q.kind));
+  }) : profile.uses?.some((u) => u.startsWith("worksite.") || u.startsWith("farm.")) ? of(["furnace", "anvil", "vat", "quern", "loom", "throw", "counter", "desk", "mainframe", "table"])
+    : profile.uses?.includes("works") ? of(["desk", "mainframe", "counter", "machine"])
+    : props.filter(q => WORK[plan.rooms[q.room ?? 0].trade].includes(q.kind));
   const work = stations.flatMap((q) => (q.kind === "bar" || q.kind === "shopcounter" ? stands(q).sort((a, b) => +(b.facing === 2) - +(a.facing === 2)) : stands(q)));
   const fixtures = of(["fixture", "anvil", "throw"]).flatMap(stands);
   const fire = of(FIRES).flatMap(stands);
@@ -327,12 +355,14 @@ export function buildInterior(place: Place, site: InteriorSite, o: { childReside
     return at(clamp(spots[0].x - ROOM_ORIGIN, q.x, q.w), clamp(spots[0].y - ROOM_ORIGIN, q.y, Math.max(1, q.d)));
   };
   const cell = (s?: Spot) => s && { x: s.x, y: s.y };
-  // The pieces the household's bed, chest and work objects sit on stay put.
+  // The pieces the household's bed, chest and work objects sit on stay put;
+  // worksite craft stations stay loose/reachable in `furniture` so players can operate them.
   const station = work[0];
+  const isWorksite = !!profile.uses?.some((u) => u.startsWith("worksite.") || u.startsWith("farm.") || u === "works");
   const bound = new Set([
     beds[0]?.propId,
-    station?.kind === "nestbox" || station?.kind === "stall" ? undefined : station?.propId,
-    storeSpots[0]?.propId,
+    isWorksite || station?.kind === "nestbox" || station?.kind === "stall" ? undefined : station?.propId,
+    isWorksite ? undefined : storeSpots[0]?.propId,
   ]);
   for (const q of props) if (loose(q) && bound.has(q.id)) for (let y = q.y; y < q.y + Math.max(1, q.d); y++) for (let x = q.x; x < q.x + q.w; x++) floor.delete(key(at(x, y)));
   const canReach = (q: Prop) => {
@@ -347,15 +377,32 @@ export function buildInterior(place: Place, site: InteriorSite, o: { childReside
       if (bound.has(q.id)) return false;
       if (BUILTIN_PROPS[q.kind]) return canReach(q);
       if (q.kind === "fixture" && q.item && FIXTURE_PROPS[q.item]) return canReach(q);
-      if (q.kind === "cat") return canReach(q);
+      const rs = plan.rooms[q.room ?? 0]?.styles ?? params.styles;
+      if (q.kind === "mainframe" || q.kind === "furnace" || (q.kind === "fixture" && (rs.fixture === "press" || ["bread", "apothecary", "fine", "timber", "tools"].includes(rs.stock ?? "")))) return canReach(q);
+      if (q.kind === "cat" || (q.kind === "machine" && MACHINE_PROPS[rs.machine ?? ""])) return canReach(q);
       return loose(q) || ((q.wall && (WALL_FURNITURE.includes(q.kind) || q.kind === "dresser")) && canReach(q));
     })
-    .map((q) => ({
-      propId: q.id,
-      def: (q.kind === "fixture" && q.item ? FIXTURE_PROPS[q.item] : undefined) ?? BUILTIN_PROPS[q.kind] ?? (q.kind === "stool" && params.styles.stool === "chair" ? "room-chair" : q.kind === "stock" && DRAWERS.test(params.styles.stock ?? "") ? "room-drawers" : FURNITURE[q.kind]!),
-      pos: at(q.x, q.y),
-      size: [q.w, Math.max(1, q.d)] as [number, number],
-    }));
+    .map((q) => {
+      const rs = plan.rooms[q.room ?? 0]?.styles ?? params.styles;
+      const wallDef = q.kind === "mainframe"
+        ? (rs.mainframe === "switchgear" && rs.machine === "still" ? "room-still" : WALL_MACHINES[rs.mainframe ?? ""])
+        : q.kind === "furnace"
+          ? (rs.furnace === "potterykiln" ? "room-pottery-kiln" : rs.furnace === "glasskiln" ? "room-glass-kiln" : rs.furnace === "limekiln" ? "room-lime-kiln" : rs.machine === "retort" ? "room-retort" : rs.machine === "kiln" ? "room-kiln" : "room-foundry")
+          : q.kind === "vat"
+            ? (rs.vat === "tanpit" ? "room-tan-pit" : rs.vat === "boiler" ? "room-boiler" : undefined)
+            : q.kind === "counter"
+              ? (rs.counter === "oilpress" ? "room-oil-press" : rs.counter === "papermill" ? "room-paper-vat" : rs.counter === "sugarpress" ? "room-sugar-press" : rs.counter === "minehoist" ? "room-mine-hoist" : rs.counter === "joinery" ? "room-carpentry-bench" : rs.counter === "shipyard" ? "room-shipyard-bench" : rs.counter === "mason" ? "room-mason-bench" : rs.counter === "dairy" ? "room-dairy-bench" : rs.counter === "thresh" ? "room-thresh-floor" : rs.counter === "graincontrol" ? "room-grain-control" : rs.counter === "nursery" ? "room-nursery-bench" : rs.counter === "sluice" ? "room-sluice-gate" : rs.counter === "marketscale" ? "room-market-scale" : rs.counter === "marketauction" ? "room-market-auction" : rs.counter === "markettea" ? "room-market-tea" : undefined)
+              : q.kind === "fixture" && !q.item
+                ? (rs.fixture === "press" ? "room-type-case" : rs.stock === "bread" ? "room-bread-oven" : rs.stock === "apothecary" ? "room-apothecary-bench" : rs.stock === "fine" ? "room-clockmaker-bench" : rs.stock === "timber" ? "room-carpentry-bench" : rs.stock === "tools" ? "room-anvil" : undefined)
+                : undefined;
+      return {
+        propId: q.id,
+        def: (q.kind === "fixture" && q.item ? FIXTURE_PROPS[q.item] : undefined) ?? wallDef ?? (q.kind === "fixture" && rs.fixture === "press" ? "room-type-case" : undefined) ?? BUILTIN_PROPS[q.kind] ?? (q.kind === "machine" ? MACHINE_PROPS[rs.machine ?? ""] ?? "room-terminal" : q.kind === "desk" && rs.desk === "computer" ? "room-computer" : q.kind === "desk" && rs.desk === "typewriter" ? "room-typewriter" : q.kind === "desk" && rs.desk === "desk-high" ? "room-ledger-desk" : q.kind === "stool" && rs.stool === "chair" ? "room-chair" : q.kind === "stock" && DRAWERS.test(rs.stock ?? "") ? "room-drawers" : FURNITURE[q.kind]!),
+        pos: at(q.x, q.y),
+        size: [q.w, Math.max(1, q.d)] as [number, number],
+      };
+    })
+    .filter((f) => !!f.def);
   const locks = new Set(building.doorways.filter((dw) => dw.private).flatMap((dw) => dw.cells.map(([x, y]) => key(at(x, y)))));
   const backroom = building.backroom ? { id: building.backroom.id, label: building.backroom.label, note: building.backroom.note } : undefined;
   const backroomStaff: InteriorProfile["staff"] = building.backroom?.staff?.length

@@ -8,7 +8,14 @@ from .harvest import sheaf, spade
 from .town import town_well, grinder, sickle, axe, pick
 from .workshop import chest, bench, park_bench, anvil, loom, painted_chest, workbench
 from .household import sack, cooking_pot, stool, bedroll, plastic_bin, plastic_bin_fallen, gourd
-from .industrial import dustbin, dustbin_open, dustbin_dented, dustbin_dented_open, kerosene_tin, kerosene_tin_dented, wheelie_bin, wheelie_bin_open, wheelie_bin_fallen, street_bin, municipal_planter, works_fence, steel_drum, wheelbarrow
+from .industrial import (
+    dustbin, dustbin_open, dustbin_dented, dustbin_dented_open,
+    kerosene_tin, kerosene_tin_dented, wheelie_bin, wheelie_bin_open,
+    wheelie_bin_fallen, street_bin, municipal_planter, works_fence,
+    brick_works_wall, gatehouse, yard_shed, shipping_container,
+    pipe_stack, bulk_heap, industrial_dumpster, floodlight_mast,
+    steel_drum, wheelbarrow,
+)
 from . import fallen as _fallen
 from .lamps import LAMPS
 from .city import city_plane, city_willow, meiji_pole, rickshaw
@@ -114,6 +121,14 @@ DRAW_B = {
  'street-bin': street_bin,
  'municipal-planter': municipal_planter,
  'works-fence': works_fence,
+ 'brick-works-wall': brick_works_wall,
+ 'gatehouse': gatehouse,
+ 'yard-shed': yard_shed,
+ 'shipping-container': shipping_container,
+ 'pipe-stack': pipe_stack,
+ 'bulk-heap': bulk_heap,
+ 'industrial-dumpster': industrial_dumpster,
+ 'floodlight-mast': floodlight_mast,
  'steel-drum': steel_drum,
  'wheelbarrow': wheelbarrow,
  **LAMPS,

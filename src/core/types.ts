@@ -219,8 +219,12 @@ export type CharacterOrigin = {
 export type Fire = {
   x: number;
   y: number;
+  /** Space the fire burns in; `"outside"` when omitted. */
+  space?: string;
   /** A building alight; a cell of vegetation when absent. */
   place?: string;
+  /** A specific prop/object alight. */
+  object?: string;
   until: number;
 };
 export type Actor = {
@@ -278,7 +282,7 @@ export type Actor = {
   knownResources?: string[];
   task?: { target: string; until: number };
   /** Somewhere they have taken themselves off to, off their routine until `until`. */
-  errand?: { to: Position; label: string; until: number; /** An actor to walk to wherever they have got to. */ chase?: string; pose?: "sit" | "sit-seat" | "idle" | "sway" | "work"; face?: Point };
+  errand?: { to: Position; label: string; until: number; /** An actor to walk to wherever they have got to. */ chase?: string; pose?: "sit" | "sit-seat" | "idle" | "sway" | "work"; face?: Point; /** `shelter`: out of the weather, held until it clears. `wander`: gone off for a look at something. `chat`: stopped to talk with `chase`. */ why?: "shelter" | "wander" | "chat" };
   id: string;
   name: string;
   role: string;
@@ -370,9 +374,30 @@ export type Actor = {
   /** On watch over warded ground. `since` is when they last saw a stranger
    * on it; `warned` when they last told one to go. */
   guard?: { ward: string; since?: number; warned?: number };
-  /** Keeping a town gate, or walking the streets by night. On shift they
+  /** Keeping a town gate, precinct post, or walking the streets by night. On shift they
    * stand at `at`, or go round `round`; off it they rest at `rest`. */
-  post?: { at: Point; rest: Point; night?: boolean; torch?: boolean; face?: number; round?: Point[]; leg?: number; called?: number; arrive?: number; doing?: string; with?: string; beside?: number };
+  post?: {
+    at: Point;
+    rest: Point;
+    night?: boolean;
+    torch?: boolean;
+    face?: number;
+    round?: Point[];
+    leg?: number;
+    called?: number;
+    arrive?: number;
+    doing?: string;
+    with?: string;
+    beside?: number;
+    precinct?: {
+      id: string;
+      name: string;
+      kind: "gov" | "palace" | "castle";
+      govId?: import("../content/settlements/government").GovComplexId;
+      strict?: boolean;
+      bureaucrat?: boolean;
+    };
+  };
   /** Terrified by someone breaking into their home: until when, which home,
    * whether they fight or cower, and when a blow last set them back. */
   /** Someone on the player's side of a fight: piling in on `foe`, or cheering. */
@@ -477,8 +502,14 @@ export type WorldObject = {
   projectile?: { dx: number; dy: number; lodgedIn?: { group: string; n: number } };
   owner?: string;
   open?: boolean;
+  /** The channel a television is turned to. */
+  channel?: number;
   /** When the player last made up this oven or stove's fire. */
   fired?: number;
+  /** Clock when a lit torch or burning brand left on the ground goes out. */
+  lit?: number;
+  /** Scorched or charred by fire. */
+  charred?: boolean;
   depleted?: boolean;
   claim?: string;
   /** Seasons when this object stands on the map. */
@@ -634,6 +665,10 @@ export type PlayerCommand =
   | { type: "gamble"; game: string; net: number; minutes: number; outcome?: "caught" | "thrown-out" }
   /** A spell at the fishing grounds, settled when the player stops: what came out of the water and the time it took. */
   | { type: "fish"; caught: { id: ItemId; kg: number }[]; minutes: number }
+  /** A spell of desk work at a computer: how many of its rounds were answered right. */
+  | { type: "deskwork"; right: number; of: number }
+  /** A batch finished or botched at a workshop/factory station: grants XP, work quality, pay and NPC reactions. */
+  | { type: "craftwork"; site: string; ok: boolean; label: string }
   /** Time passing while the player stands still. Logged so a replay keeps the
    * same clock, but it raises no event of its own. */
   | { type: "pass"; seconds: number }
@@ -684,6 +719,7 @@ export type PlayerCommand =
         | "buy-cycle"
         | "car-horn"
         | "car-crash"
+        | "tram-hit"
         | "car-fuel"
         | "car-fare"
         | "car-busted"
@@ -889,6 +925,8 @@ export type Snapshot = {
   economy?: Economy;
   /** Every kind of fish the player has landed: how many, and the heaviest. */
   fishLog?: Record<ItemId, { n: number; best: number }>;
+  /** A computer the player has sat down at and the screen has not yet opened for. */
+  computer?: import("../content/computers").ComputerSite;
   /** What the player's day has held so far, for the evening's account. */
   today?: {
     day: number;
@@ -1008,6 +1046,8 @@ export type Inspection = {
   claim?: string;
   affordances: Affordance[];
   inventory?: Inventory;
+  /** A tree's root fungi and the web they make. */
+  underground?: import("../content/ecology/mycorrhiza").Underground;
 };
 export type NearbyThing = {
   /** Absent for things that cannot be selected, such as wild animals. */
@@ -1068,7 +1108,8 @@ export interface WorldModel {
   /** A resident's whole day as a route. Built on demand and cached by the
    * world: sampling it costs a binary search, not a path search. */
   outing?: { actor: string; route: import("./itinerary").Itinerary; tick: (clock: number) => void };
-  itinerary?(actorId: string): import("./itinerary").Itinerary | undefined;
+  /** Zero reads a cached route. A positive budget advances an unfinished search by that many slices. */
+  itinerary?(actorId: string, searchSlices?: number): import("./itinerary").Itinerary | undefined;
   /** A vehicle working a settlement, by id, and warded ground by id. */
   vehicle?(id: string): import("../world/v3/conveyances").Vehicle | undefined;
   ward?(id: string): import("../world/v3/conveyances").Ward | undefined;
@@ -1115,7 +1156,7 @@ export interface WorldModel {
   moisture?(x: number, y: number): number;
   activate?(x: number, y: number): void;
   /** Animal groups for the districts round (x, y); ids repeat, the engine keeps the first. */
-  fauna?(x: number, y: number): import("./fauna").FaunaGroup[];
+  fauna?(x: number, y: number, unchangedTerrain?: boolean): import("./fauna").FaunaGroup[];
   /** Let a 64-cell block spawn its wild groups again after the engine has
    * dropped them for being far away. */
   forgetFauna?(block: string): void;

@@ -1,5 +1,5 @@
 import { waterfrontFor } from "../src/content/settlements/waterfronts";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { route } from "../src/core/routing";
 import { planSettlement } from "../src/world/v3/plan";
 import {
@@ -12,7 +12,7 @@ import { createSettingSession, Runtime } from "../src/runtime/session";
 import { panelSetting } from "../scripts/review/panel";
 import { crossing } from "../src/world/v3/roads";
 import { launchAt, shoreDirections } from "../src/world/v3/shoreline";
-import type { SettlementWorld } from "../src/world/v3/generate";
+import { createSettlementWorld, type SettlementWorld } from "../src/world/v3/generate";
 import type { LandSample } from "../src/world/geography/landscape";
 const setting = (q = "medieval Normandy") => {
   const r = resolveSetting(q);
@@ -221,6 +221,31 @@ describe("settlement layout and movement", () => {
       expect(e.findRoute(e.state.player.pos, w.work).status, id).toBe("found");
     expect(e.state.objects.some((o) => o.id.endsWith("-prop0"))).toBe(true);
   }, 30000);
+  it("resumes a cold resident's route across slices and caches the completed itinerary", () => {
+    const pack = packForSetting({ ...setting(), geographyRevision: undefined, settlementPattern: "farmstead" });
+    const seed = "pen-test";
+    const world = createSettlementWorld(pack, seed, undefined, false);
+    const sync = createSettlementWorld(pack, seed, structuredClone(world.prepare()), false);
+    const plan = world.planAt(world.spawn.x, world.spawn.y)!;
+    const [id] = [...plan.stations].find(([id, stations]) => {
+      const home = plan.work.get(id)!.home;
+      return id !== "player" && stations.some(s => Math.hypot(s.pos.x - home.x, s.pos.y - home.y) >= 8);
+    })!;
+    const blocked = vi.spyOn(world, "blocked");
+    expect(world.itinerary!(id, 0)).toBeUndefined();
+    expect(blocked).not.toHaveBeenCalled();
+    expect(world.itinerary!(id, 1)).toBeUndefined();
+    expect(world.routinePending!(id)).toBe(true);
+    expect(blocked).toHaveBeenCalled();
+    for (let i = 0; i < 10000 && world.routinePending!(id); i++) world.itinerary!(id, 1);
+    expect(world.routinePending!(id)).toBe(false);
+    const completed = world.itinerary!(id, 0);
+    expect(completed).toBeDefined();
+    expect(completed).toEqual(sync.itinerary!(id));
+    blocked.mockClear();
+    expect(world.itinerary!(id)).toBe(completed);
+    expect(blocked).not.toHaveBeenCalled();
+  });
   it.runIf(!!process.env.FULL)("gives the residents round the player a routine wherever they walk in a city", () => {
     const e = createSettingSession({ ...panelSetting("london", 1850), season: "summer" }, "focus");
     const w = e.world as SettlementWorld, p = e.state.player.pos;

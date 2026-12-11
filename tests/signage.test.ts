@@ -8,6 +8,8 @@ import {
 } from "../src/content/props/signage";
 import { propDefs } from "../src/content/props/catalog";
 import { signLanguage, signOptions } from "../src/content/settlements/signs";
+import { fitWord } from "../src/render/shop-signs";
+import { shopArt } from "../src/content/graphics/models";
 import { resolveSetting } from "../src/content/geography/resolve";
 import { packs } from "../src/content/packs";
 import type { Pack } from "../src/core/types";
@@ -91,6 +93,19 @@ describe("compact historical signage", () => {
     expect(signOptions("donut shop", "de", 1950)).toEqual(["LADEN"]);
     expect(signOptions("bakery", "ru", 1900, "СМИРНОВ", true)[0]).toBe("СМИРНОВ");
     expect(signOptions("bakery", "ru", 1960, "СМИРНОВ", true)).not.toContain("СМИРНОВ");
+    // Cinema signage adapts to the local language and fits both vertical blades and horizontal marquees.
+    expect(signOptions("cinema", "es", 1955)).toEqual(["CINE"]);
+    expect(signOptions("cinema", "de", 1935)).toEqual(["KINO"]);
+    expect(signOptions("cinema", "ru", 1955)).toEqual(["КИНО"]);
+    expect(signOptions("cinema", "ja", 1955)).toEqual(["映画"]);
+    expect(signOptions("cinema", "ko", 1955)).toEqual(["극장", "영화"]);
+    expect(signOptions("cinema", "ar", 1955)).toEqual(["سينما"]);
+    expect(signOptions("cinema", "hi", 1955)).toEqual(["सिनेमा"]);
+    expect(fitWord(signOptions("cinema", "es", 1955), "es", 18, 60, "band", 0)?.word).toBe("CINE");
+    expect(fitWord(signOptions("cinema", "ja", 1955), "ja", 18, 60, "band", 0)?.word).toBe("映画");
+    expect(fitWord(signOptions("cinema", "ar", 1955), "ar", 18, 60, "band", 0)).toBeUndefined();
+    expect(fitWord(signOptions("cinema", "ar", 1955), "ar", 160, 12, "band", 0)?.word).toBe("سينما");
+    expect(shopArt("theatre-picture-house-large-0")).toBe("cinema");
   });
 
   it("identifies actual trades and civic functions without a generic sacred glyph", () => {

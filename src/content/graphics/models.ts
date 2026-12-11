@@ -118,7 +118,8 @@ export function walkableRoof(frame: string) {
 
 /** Street looks drawn for one business, by family name. */
 const LOOK_BUSINESS: Record<string, string> = {
-  pub: "pub", bank: "bank", chambers: "offices", office: "offices", emporium: "department store", diner: "diner",
+  pub: "pub", bank: "bank", chambers: "offices", office: "offices", chicagoloft: "offices", brise: "offices",
+  emporium: "department store", deptstore: "department store", diner: "diner",
   drivein: "burger drive-in", market: "supermarket", motel: "motel", gas: "gas station", theatre: "cinema",
 };
 /** What a frame's art shows at its street door: a named business ("cafe"),
@@ -127,11 +128,12 @@ const LOOK_BUSINESS: Record<string, string> = {
  * private home. Street looks declare their sign boards; the older families'
  * shop and stall forms are drawn with an open shop. */
 export function shopArt(frame: string): string | undefined {
-  const model = buildingModels[frame] as { business?: string; shopSigns?: unknown[]; role?: string } | undefined;
+  const model = buildingModels[frame] as { business?: string; shopSigns?: unknown[]; role?: string; theatre?: boolean } | undefined;
   if (!model) return undefined;
   if (model.business) return model.business.startsWith("residential") ? undefined : model.business;
   const look = LOOK_BUSINESS[/^mod-([a-z-]+?)-\d/.exec(frame)?.[1] ?? ""];
   if (look) return look;
+  if (model.theatre) return frame.startsWith("theatre-picture-house") ? "cinema" : undefined;
   if (model.shopSigns?.length || model.role === "shop") return "shop";
   return !frame.startsWith("mod-") && /-urban-(shop|stall)(-(north|east|west))?$/.test(frame) ? "shop" : undefined;
 }

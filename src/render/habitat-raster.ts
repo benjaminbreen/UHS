@@ -22,9 +22,10 @@ import {
   type GroundMaterial,
 } from "./ground-style";
 import { kerbEdgePixel, rasterStreetTile } from "./street-raster";
+import { SHADOW } from "./shadow-style";
 import { streetUnionDistance } from "../world/v3/street-geometry";
 import { blacktopPixel } from "./carriageway";
-import { enclosed, kerbed, pavingMask, wornEdge, VERGE } from "./paving-edge";
+import { dressedUrban, enclosed, pavingMask, wornEdge, VERGE } from "./paving-edge";
 import { dustOf, pavingGrade, pavingStonePixel, stoneUnit } from "./paving-stones";
 import { mottle, shade } from "./palette";
 import { kitGroundPixel, kitPalette, kitSoil, pickKit } from "./ground-kit";
@@ -498,7 +499,7 @@ function bareHabitatTile(
     return { x, y, pixels };
   }
   const mask =
-    cell.pavement === "dais" || kerbed(sample, x, y)
+    cell.pavement === "dais" || dressedUrban(sample, x, y)
       ? undefined
       : pavingMask(sample, x, y, ox, oy);
   if (!mask)
@@ -2424,12 +2425,89 @@ function rasterGroundTile(
   // Ground beside paving: dust along the seam and a few stones come loose from
   // it, so a street ends in wear rather than a ruled line. A footway keeps
   // its kerb and gets neither.
-  const pavedSide = [
+  // Urban planting beds and lawns beside dressed footways or squares receive
+  // a 3D vertical south-facing stone curb riser, soft cast shadow, and rounded stone corners.
+  const dressedCurb = new Set(["concrete", "baldosa", "calcada", "ashlar", "terracotta", "sett", "brick"]);
+  const curbedSide = [
     [0, -1],
     [1, 0],
     [0, 1],
     [-1, 0],
   ].map(([dx, dy]) => {
+    const n = sample(x + dx, y + dy);
+    return (
+      !!n &&
+      n.feature === "paving" &&
+      !n.bridge &&
+      !n.lane &&
+      n.height === cell.height &&
+      (n.pavement === "footway" || n.pavement === "square" || n.pavement === "court" || n.pavement === "verge") &&
+      (dressedCurb.has(n.streetMaterial ?? "") || (!!n.streetGeometry && !n.streetGeometry.edge))
+    );
+  });
+  if (curbedSide.some(Boolean) && cell.surface !== "water" && !frozen && !cell.field) {
+    const [cN, cE, cS, cW] = curbedSide;
+    const mixShade = (px: number, py: number, k: number) => {
+      const i = (py * 16 + px) * 4;
+      pixels[i] = Math.round(pixels[i] + (SHADOW[0] - pixels[i]) * k);
+      pixels[i + 1] = Math.round(pixels[i + 1] + (SHADOW[1] - pixels[i + 1]) * k);
+      pixels[i + 2] = Math.round(pixels[i + 2] + (SHADOW[2] - pixels[i + 2]) * k);
+    };
+    const setRgb = (px: number, py: number, rgb: readonly [number, number, number]) => {
+      const i = (py * 16 + px) * 4;
+      pixels[i] = rgb[0]; pixels[i + 1] = rgb[1]; pixels[i + 2] = rgb[2]; pixels[i + 3] = 255;
+    };
+    // Rounded stone corner fillets where two curbed sides meet inside a planting bed.
+    const corners: [boolean, number, number][] = [
+      [cN && cW, 0, 0],
+      [cN && cE, 15, 0],
+      [cS && cW, 0, 15],
+      [cS && cE, 15, 15],
+    ];
+    for (let py = 0; py < 16; py++) {
+      for (let px = 0; px < 16; px++) {
+        const wx = gx + px;
+        let inCorner = false;
+        for (const [on, cx0, cy0] of corners) {
+          if (!on) continue;
+          const dx = Math.abs(px - cx0), dy = Math.abs(py - cy0);
+          if (dx >= 6 || dy >= 6) continue;
+          const r = Math.hypot(5.5 - dx, 5.5 - dy);
+          if (r > 5.5) {
+            setRgb(px, py, r > 7.2 ? [210, 200, 178] : r > 6.2 ? [178, 168, 148] : [48, 48, 58]);
+            inCorner = true;
+            break;
+          }
+        }
+        if (inCorner) continue;
+        if (cN && py < 8) {
+          const joint = mod(wx, 13) === 0;
+          if (py === 0) setRgb(px, py, joint ? [118, 110, 96] : [168, 158, 140]);
+          else if (py === 1) setRgb(px, py, joint ? [102, 96, 84] : [150, 142, 126]);
+          else if (py === 2) setRgb(px, py, joint ? [88, 82, 74] : [132, 124, 112]);
+          else if (py === 3) setRgb(px, py, [38, 40, 52]);
+          else mixShade(px, py, 0.42 - (py - 4) * 0.09);
+          continue;
+        }
+        if (cW && px < 5) {
+          if (px === 0) setRgb(px, py, [56, 54, 62]);
+          else mixShade(px, py, 0.36 - (px - 1) * 0.08);
+          continue;
+        }
+        if ((cS && py >= 14) || (cE && px >= 14)) {
+          const edgeD = Math.min(cS ? 15 - py : 9, cE ? 15 - px : 9);
+          mixShade(px, py, edgeD === 0 ? 0.32 : 0.14);
+        }
+      }
+    }
+  }
+  const pavedSide = [
+    [0, -1],
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+  ].map(([dx, dy], idx) => {
+    if (curbedSide[idx]) return false;
     const n = sample(x + dx, y + dy);
     return (
       !!n &&

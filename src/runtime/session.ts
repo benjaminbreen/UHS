@@ -79,6 +79,7 @@ import { heldObject, nearbyProp } from "../core/props";
 import { withProps } from "../content/props/place";
 import { amountIn } from "../content/economy/money";
 import { propDefs } from "../content/props/catalog";
+import { isFlameSource } from "../core/fire";
 import { Engine, nearestCell } from "../core/engine";
 import { doorApproach } from "../core/doors";
 import { caveMouthsNear } from "../core/cave";
@@ -93,6 +94,7 @@ import {
 export type Verb = {
   kind:
     | "talk"
+    | "wave"
     | "pickup"
     | "strike"
     | "shoot"
@@ -131,7 +133,7 @@ const TOOL_POSES: Record<ToolAction, CharacterPose> = {
   mine: "pick-strike",
 };
 import { DAY, timetable, trainsAt } from "../world/v3/railway";
-import { findPath } from "../core/pathfinding";
+import { finishSteps, routeSteps, type RouteResult } from "../core/routing";
 import {
   distance,
   type CommandRequest,
@@ -351,6 +353,7 @@ export function restoreSession(value: unknown) {
  * trimmed, so this trades log growth against how coarsely an actor the engine
  * rather than a routine moves steps across the screen. */
 const IDLE_BLOCK = 12;
+const ROUTE_LIMIT_NOTICE = "Route search reached its limit. Try a closer spot.";
 export const JUMP_MS = 260;
 export const LONG_JUMP_MS = 300;
 export const JUMP_CHARGE_MS = 240;
@@ -492,6 +495,12 @@ export class Runtime {
   running = false;
   zoom = 2;
   route: Point[] = [];
+  private tappedWalk?: {
+    target: Point;
+    from: Position;
+    replan: boolean;
+    search?: Generator<void, Pick<RouteResult, "status" | "path">>;
+  };
   /** A standing errand typed into the narrator: roam, walk far, work. */
   autopilot?: Autopilot;
   private follow?: string;
@@ -591,10 +600,32 @@ export class Runtime {
     arc?: { height: number; duration: number };
     /** What follows the arc. A fall of two tiers, or a long running jump,
      * staggers on; three tiers rolls out of it; a near miss hangs. */
-    after?: "land" | "stumble" | "roll" | "hang";
+    after?: "land" | "stumble" | "roll" | "hang" | "crouch" | "sprawl" | "supine" | "splash";
+    /** The body in the air off a drop, in place of the jump's own frames. */
+    air?: "fall" | "flail";
+    /** How long the player lies where they landed before getting up, in ms. */
+    down?: number;
+    /** The get-up takes this many times as long: the old and the hurt rise slowly. */
+    slow?: number;
     /** F came during the jump: it lands as a blow. */
     plunge?: boolean;
   };
+  /** How the engine says the last drop ended, or the scene's own guess when it kept no record. */
+  private landing(otherwise: "land" | "stumble" | "roll" | "hang") {
+    const f = this.engine.lastFall;
+    if (!f || otherwise === "hang") return { after: otherwise };
+    return {
+      after: f.landing === "land" ? otherwise : f.landing,
+      air: f.drop >= 3 ? "flail" as const : f.drop >= 2 ? "fall" as const : undefined,
+      down: f.landing === "sprawl" || f.landing === "supine" ? 500 + Math.min(1600, f.damage * 25) : undefined,
+      slow: f.frail,
+    };
+  }
+  /** A real drop hangs in the air longer than a hop. */
+  private fallArc(arc: { height: number; duration: number }) {
+    const f = this.engine.lastFall;
+    return f && f.drop >= 2 ? { height: arc.height, duration: arc.duration + Math.min(3, f.drop - 1) * 130 } : arc;
+  }
   private characterSerial = 0;
   /** What the last tool blow did, for the scene to throw chips and drop a
    * tree. Read once by serial, like `characterAction`. */
@@ -783,7 +814,7 @@ export class Runtime {
           // animating as a jump because there was no climb pose to play.
           pose: leap.kind === "climb" && !command.jump ? "climb" : "jump",
           at: performance.now(),
-          arc: {
+          arc: this.fallArc({
             height: command.jump
               ? 14 + leap.distance * 7 + this.leapLift + (this.engine.state.player.riding?.cycle ? 4 : this.engine.state.player.riding ? 10 : 0)
               : leap.kind === "leap"
@@ -800,14 +831,14 @@ export class Runtime {
                 : leap.distance === 2
                   ? 400
                   : 340,
-          },
-          after: leap.caught
+          }),
+          ...this.landing(leap.caught
             ? "hang"
             : (leap.drop ?? 0) >= 3
               ? "roll"
               : (leap.drop ?? 0) === 2 || (command.run && leap.distance >= 4)
                 ? "stumble"
-                : "land",
+                : "land"),
         };
       return;
     }
@@ -899,7 +930,7 @@ export class Runtime {
         ...(leap
           ? {
               arc: { height: 11 + (leap.drop ?? 1) * 5, duration: 280 },
-              after: ((leap.drop ?? 1) >= 2 ? "roll" : "land") as "roll" | "land",
+              ...this.landing((leap.drop ?? 1) >= 2 ? "roll" : "land"),
             }
           : {}),
       };
@@ -1016,7 +1047,7 @@ export class Runtime {
    * keeps them, so the first step does not stall on the pathfinding. Reads
    * only: the snapshot is untouched and replays are unaffected. */
   private warmRoads(engine: Engine) {
-    if (engine.state.player.pos.space === "outside") engine.world.wayfarers?.(engine.state.clock);
+    engine.world.wayfarers?.(engine.state.clock);
   }
   private attachChronicle(engine: Engine) {
     this.chronicle = startChronicle(engine, "human");
@@ -1462,6 +1493,7 @@ export class Runtime {
       this.emit();
       return;
     }
+    if (this.tappedWalk?.search) this.stop(false);
     if (parsed.data.type !== "pass") this.flushAmbient();
     const result = this.dispatch(parsed.data);
     this.syncAmbient();
@@ -1708,6 +1740,34 @@ export class Runtime {
           this.engine.visible(a.pos),
       )
       .sort((a, b) => distance(a.pos, p.pos) - distance(b.pos, p.pos))[0];
+  }
+  /** Nearest visible human in waving range (across the street, not right in
+   * front of you where Talk applies), preferring someone roughly ahead. */
+  waveTarget() {
+    const s = this.engine.state, p = s.player;
+    const f = [
+      [0, -1],
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+    ][p.direction];
+    return s.actors
+      .filter(
+        (a) =>
+          a.kind === "human" &&
+          !a.dead &&
+          !a.terror &&
+          a.pos.space === p.pos.space &&
+          distance(a.pos, p.pos) > 1.6 &&
+          distance(a.pos, p.pos) <= 10 &&
+          this.engine.visible(a.pos),
+      )
+      .sort((a, b) => {
+        const da = distance(a.pos, p.pos), db = distance(b.pos, p.pos);
+        const fa = ((a.pos.x - p.pos.x) * f[0] + (a.pos.y - p.pos.y) * f[1]) / da;
+        const fb = ((b.pos.x - p.pos.x) * f[0] + (b.pos.y - p.pos.y) * f[1]) / db;
+        return (da - fa * 2.5) - (db - fb * 2.5);
+      })[0];
   }
   /** Two prop scans over everything the player can see. The UI asks on every
    * React render, which is every step; the answer only changes when the view
@@ -2150,10 +2210,25 @@ export class Runtime {
       target: Engine.tileTarget(facing.x, facing.y),
       action: "burn" as const,
     };
-    const light = this.engine.state.objects
-      .filter((o) => o.kind === "fire")
-      .map((o) => ({ type: "interact" as const, target: o.id, action: "light" as const }))
-      .find((command) => !this.engine.validate(command));
+    const buildCamp = {
+      type: "interact" as const,
+      target: Engine.tileTarget(facing.x, facing.y),
+      action: "light" as const,
+    };
+    const cookFire = {
+      type: "interact" as const,
+      target: Engine.tileTarget(facing.x, facing.y),
+      action: "cook" as const,
+    };
+    const light = [
+      ...this.engine.state.objects
+        .filter((o) => o.pos.space === p.pos.space && isFlameSource(o, this.engine.state.clock))
+        .map((o) => ({ type: "interact" as const, target: o.id, action: "light" as const })),
+      ...(this.engine.state.fires ?? [])
+        .filter((f) => (f.space ?? "outside") === p.pos.space)
+        .map((f) => ({ type: "interact" as const, target: Engine.tileTarget(f.x, f.y), action: "light" as const })),
+      buildCamp,
+    ].find((command) => !this.engine.validate(command));
     const douse = { ...burn, action: "douse" as const };
     const fill = [
       { type: "interact" as const, target: Engine.tileTarget(facing.x, facing.y), action: "fill" as const },
@@ -2165,8 +2240,8 @@ export class Runtime {
       primary = { kind: "strike", label: "Douse the fire", command: douse };
     else if (hive)
       primary = { kind: "pickup", label: "Take the honeycomb", command: { type: "interact", target: hive, action: "rob" } };
-    else if (p.heldItem === "torch" && !this.engine.validate(burn))
-      primary = { kind: "strike", label: "Set it alight", command: burn };
+    else if ((this.engine.holdingFlame() || p.heldItem === "flint") && !this.engine.validate(burn))
+      primary = { kind: "strike", label: this.engine.holdingFlame() ? "Set it alight" : "Strike fire with flint", command: burn };
     else if (item?.id === "bow")
       primary = { kind: "shoot", label: (p.inventory.arrow ?? 0) > 0 ? "Draw bow" : "No arrows" };
     else if (item && launchers[item.id])
@@ -2254,8 +2329,15 @@ export class Runtime {
         label: use.label,
         command: { type: "interact", target: use.id, action: "use-prop" },
       };
-    // Empty hands swing first; lifting and climbing go to E.
-    else primary = { kind: "strike", label: "Take a swing" };
+    else if (fighting) primary = { kind: "strike", label: "Take a swing" };
+    else {
+      const waver = this.waveTarget();
+      primary = {
+        kind: "wave",
+        label: waver ? `Wave to ${waver.name.split(" ")[0]}` : "Wave",
+        actor: waver?.id,
+      };
+    }
     const ahead = this.engine.facingCell();
     const pickup: Verb | undefined =
       !held && !item && (c.primary?.action === "pickup" || c.primary?.action === "gather")
@@ -2288,9 +2370,20 @@ export class Runtime {
     else if (ship)
       alternate = { kind: "climb", label: ship.label, command: { type: "interact", target: ship.target, action: "ship" } };
     else if (worship) alternate = {kind:"use",label:worship.label,command:worship.command};
-    else if (light)
-      alternate = { kind: "look", label: "Light the stick in the fire", command: light };
     else if (fill) alternate = { kind: "look", label: "Fill the pail", command: fill };
+    else if (light)
+      alternate = {
+        kind: "look",
+        label:
+          light === buildCamp
+            ? "Build a campfire"
+            : held && !/stick|branch/.test(held.prop ?? "")
+              ? `Light ${held.name.toLowerCase()} in the fire`
+              : "Light the stick in the fire",
+        command: light,
+      };
+    else if (!this.engine.validate(cookFire))
+      alternate = { kind: "look", label: "Roast meat over the flames", command: cookFire };
     else if (c.secondary?.action === "cook")
       alternate = {
         kind: "look",
@@ -2303,7 +2396,9 @@ export class Runtime {
         label: `Give ${item.name.toLowerCase()} to ${speaker.name}`,
         actor: speaker.id,
       };
-    // E lifts or climbs; F is always the swing.
+    // E lifts or climbs; operating a fixed machine/craft station beats picking up a loose basket beside it.
+    else if (use && "station" in use && use.station)
+      alternate = { kind: "use", label: use.label, command: { type: "interact", target: use.id, action: "use-prop" } };
     else if (pickup) alternate = pickup;
     else if (use) alternate = { kind: "use", label: use.label, command: { type: "interact", target: use.id, action: "use-prop" } };
     else if (climb) alternate = climb;
@@ -2389,6 +2484,16 @@ export class Runtime {
       return verb;
     }
     if (verb.kind === "talk" || verb.kind === "lift") return verb;
+    if (verb.kind === "wave") {
+      this.engine.wave(verb.actor);
+      this.characterAction = {
+        serial: ++this.characterSerial,
+        pose: "wave",
+        at: performance.now(),
+      };
+      this.emit();
+      return verb;
+    }
     if (verb.kind === "guard") {
       this.engine.guard();
       this.emit();
@@ -2654,7 +2759,7 @@ export class Runtime {
       pose: "jump" as const,
       at: performance.now(),
       arc: { height: 6 + leap.distance * 9, duration: 180 + leap.distance * 120 },
-      after: (leap.distance >= 4 ? "roll" : "land") as "roll" | "land",
+      ...this.landing(leap.distance >= 4 ? "roll" : "land"),
     };
   }
   /** The last step refused by something small enough to step over. */
@@ -2801,42 +2906,75 @@ export class Runtime {
     this.engine.event(`Cell ${x},${y}: ${parts.join(" · ")}`, "action");
     this.emit(false);
   }
-  private pathTo(target: Point) {
-    const p = this.engine.state.player.pos;
+  private walkSteps(start: Position, target: Point) {
     return this.engine.state.manifest.simulation === 2
-      ? this.engine.findRoute(p, target).path
-      : findPath(p, target, (x, y) => this.engine.playerBlocked(x, y));
+      ? this.engine.findRouteSteps(start, target)
+      : routeSteps(start, target, p => this.engine.playerBlocked(p.x, p.y, start.space) ? Infinity : 1);
   }
-  walkTo(target: Point) {
-    this.stop(false);
-    const here = this.engine.state.player.pos;
-    if (here.x === target.x && here.y === target.y) {
-      this.notice = "";
-      this.emit();
-      return true;
-    }
+  private pathTo(target: Point) {
+    return finishSteps(this.walkSteps(this.engine.state.player.pos, target)).path;
+  }
+  private *walkPath(here: Position, target: Point, adjacent: boolean): Generator<void, Pick<RouteResult, "status" | "path">> {
+    if (here.x === target.x && here.y === target.y) return { status: "found", path: [] };
     let candidates = [target];
-    if (this.engine.playerBlocked(target.x, target.y))
+    if (adjacent && this.engine.playerBlocked(target.x, target.y))
       candidates = [
         { x: target.x, y: target.y + 1 },
         { x: target.x + 1, y: target.y },
         { x: target.x - 1, y: target.y },
         { x: target.x, y: target.y - 1 },
       ];
+    let status: RouteResult["status"] = "unreachable";
     for (const end of candidates) {
-      if (this.engine.playerBlocked(end.x, end.y)) continue;
-      const path = this.pathTo(end);
-      if (path.length) {
-        this.route = path;
-        this.running = true;
-        this.notice = "";
-        this.emit();
-        return true;
-      }
+      if (adjacent && this.engine.playerBlocked(end.x, end.y)) continue;
+      const result = yield* this.walkSteps(here, end);
+      if (result.path.length) return result;
+      if (result.status === "budget") status = "budget";
     }
-    this.notice = "No walkable route to that spot.";
-    this.emit();
-    return false;
+    return { status, path: [] };
+  }
+  private acceptWalk({ status, path }: Pick<RouteResult, "status" | "path">, replan = false) {
+    this.route = path;
+    this.running = !!path.length;
+    this.notice = status === "found" ? "" : status === "budget" ? ROUTE_LIMIT_NOTICE
+      : replan ? "The route is now blocked." : "No walkable route to that spot.";
+    this.emit(false);
+    return status === "found";
+  }
+  walkTo(target: Point) {
+    this.stop(false);
+    return this.acceptWalk(finishSteps(this.walkPath(this.engine.state.player.pos, target, true)));
+  }
+  tapToWalk(target: Point) {
+    this.stop(false);
+    this.startTapSearch(target, false);
+  }
+  private startTapSearch(target: Point, replan: boolean) {
+    const from = { ...this.engine.state.player.pos };
+    this.route = [];
+    this.tappedWalk = { target, from, replan, search: this.walkPath(from, target, !replan) };
+  }
+  get pendingWalkTarget() {
+    return this.tappedWalk?.search ? this.tappedWalk.target : undefined;
+  }
+  advanceTapWalk(deadline: number) {
+    const tap = this.tappedWalk;
+    if (!tap?.search) return;
+    const p = this.engine.state.player.pos;
+    if (p.space !== tap.from.space || p.x !== tap.from.x || p.y !== tap.from.y) {
+      this.stop(false);
+      return;
+    }
+    do {
+      const result = tap.search.next();
+      if (!result.done) continue;
+      tap.search = undefined;
+      if (!result.value.path.length) this.tappedWalk = undefined;
+      const found = this.acceptWalk(result.value, tap.replan);
+      if (tap.replan && this.route[0] && this.engine.inPlayerWay({ ...this.route[0], space: p.space }))
+        this.command({ type: "wait", seconds: 1 });
+      return found;
+    } while (performance.now() < deadline);
   }
   /** Walks up to a thing. With `arrive`, does it there: the focus panel's
    * actions that only need the player nearer. */
@@ -2935,6 +3073,7 @@ export class Runtime {
   }
   tick() {
     if (this.timeTravelLocked || this.workInProgress || this.passing || this.fishing || this.engine.state.player.dead) return;
+    if (this.tappedWalk?.search) return;
     if (this.replay) {
       if (this.replay.playing) this.stepReplay();
       return;
@@ -2991,11 +3130,7 @@ export class Runtime {
         return;
       }
       if (distance(p, a.pos) > 2.2) {
-        this.route = (
-          this.engine.state.manifest.simulation === 2
-            ? this.engine.findRoute(p, a.pos).path
-            : findPath(p, a.pos, (x, y) => this.engine.playerBlocked(x, y))
-        ).slice(0, 1);
+        this.route = this.pathTo(a.pos).slice(0, 1);
       } else {
         this.command({ type: "wait", seconds: 6 });
         return;
@@ -3015,8 +3150,10 @@ export class Runtime {
       }
       if (this.engine.playerBlocked(upcoming.x, upcoming.y) || this.engine.inPlayerWay({ ...upcoming, space: p.space })) {
         const goal = this.route.at(-1)!;
-        this.route = this.engine.findRoute(p, goal).path;
-        if (!this.route.length) this.notice = "The route is now blocked.";
+        if (this.tappedWalk) return this.startTapSearch(goal, true);
+        const result = this.engine.findRoute(p, goal);
+        this.route = result.path;
+        if (!this.route.length) this.notice = result.status === "budget" ? ROUTE_LIMIT_NOTICE : "The route is now blocked.";
         else if (this.engine.inPlayerWay({ ...this.route[0], space: p.space })) {
           // An errand re-plans from here, and is done if it is already beside its person.
           if (this.autopilot) this.route = [];
@@ -3047,6 +3184,7 @@ export class Runtime {
     if (result?.status === "completed" && this.running && reached.space === p.space &&
         (reached.x !== step.x || reached.y !== step.y)) {
       const end = this.route.at(-1) ?? step;
+      if (this.tappedWalk) return this.startTapSearch(end, true);
       this.route = this.pathTo(end);
     }
     if (result?.status === "rejected") {
@@ -3060,6 +3198,7 @@ export class Runtime {
   /** What to do on reaching the end of a `go` errand. */
   private arrival?: () => void;
   stop(emit = true) {
+    this.tappedWalk = undefined;
     this.arrival = undefined;
     this.route = [];
     this.follow = undefined;

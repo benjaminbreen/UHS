@@ -94,11 +94,24 @@ it("separates identical appearances with different expressions and invalidates c
   expect(characters.frame(smiling, "idle", 0)).not.toBe(first);
 });
 
+it("requests a new worker frame when a conversation partner crosses to the other side", () => {
+  const draw = (gaze: number) => characters.frame(actor, "listen", 0, undefined, 0, 0, "soft", gaze);
+  draw(-1);
+  const first = FakeWorker.instances[0];
+  expect(first.postMessage.mock.calls[0][0]).toMatchObject({ gaze: -1 });
+  first.finish();
+  const left = draw(-1);
+  draw(1);
+  const worker = FakeWorker.instances.find(w => w.postMessage.mock.lastCall?.[0].gaze === 1)!;
+  worker.finish();
+  expect(draw(1)).not.toBe(left);
+});
+
 it("passes the same resting expression to synchronous rendering", () => {
   const stats = { ...statsOf("seed", actor), extraversion: 80 };
   characters.frame({ ...actor, id: "player", stats }, "idle", 0);
   expect(drawCharacterG).toHaveBeenLastCalledWith(
-    expect.anything(), originalAppearance, 2, "idle", 0, undefined, undefined, "smile", 0, 0, sidelongOf(stats),
+    expect.anything(), originalAppearance, 2, "idle", 0, undefined, undefined, "smile", 0, 0, sidelongOf(stats) ? -1 : 0,
   );
 });
 

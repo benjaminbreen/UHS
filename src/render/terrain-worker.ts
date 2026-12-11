@@ -4,7 +4,7 @@ import { packForSetting } from "../content/geography/pack";
 import { coastDistance, coastBeachWidth } from "./living-water/coast";
 import type { ShorePolish } from "./living-water/polish";
 import { livingBeachWidth } from "./living-water/profile";
-import { rasterLivingWater, type LivingMask } from "./living-water/mask";
+import { rasterLivingWaterSteps, type LivingMask } from "./living-water/mask";
 import { groundStyle, setGroundStyle, type GroundStyle } from "./ground-style";
 import { batchGroundPage, type GroundPage } from "./ground-pages";
 import { paintedGround } from "./material-edges";
@@ -16,7 +16,7 @@ import { stateHash } from "../core/random";
 import { createSettlementWorld } from "../world/v3/generate";
 import type { PreparedSettlement } from "../world/v3/prepared";
 import {
-  rasterTerrainContours,
+  rasterTerrainContourSteps,
   type ContourLayer,
   type TerrainReceivers,
 } from "./terrain-contours";
@@ -176,14 +176,20 @@ function rasterRegion(region: TerrainRegion): Omit<TerrainResponse, "id"> {
 export function* rasterRegionSteps(
   target: WorldModel,
   region: TerrainRegion,
-  options: { livingEnabled: boolean; polish?: ShorePolish },
+  options: { livingEnabled: boolean; polish?: ShorePolish; shadows?: boolean },
 ): Generator<void, Omit<TerrainResponse, "id">> {
-  const sample = (x: number, y: number) =>
-    target.topography!(x + region.x, y + region.y);
+  const worldCell = (x: number, y: number) => target.topography!(x + region.x, y + region.y);
   const cells: TopographyCell[] = [];
-  for (let y = -PAD; y < SIZE + PAD; y++)
-    for (let x = -PAD; x < SIZE + PAD; x++) cells.push(sample(x, y));
-  yield;
+  for (let y = -PAD; y < SIZE + PAD; y++) {
+    for (let x = -PAD; x < SIZE + PAD; x++) {
+      cells.push(worldCell(x, y));
+      if (!(x & 3)) yield;
+    }
+  }
+  const cachedSample = (x: number, y: number) => cells[(y + PAD) * (SIZE + PAD * 2) + x + PAD];
+  const sample = (x: number, y: number) =>
+    x >= -PAD && x < SIZE + PAD && y >= -PAD && y < SIZE + PAD && Number.isInteger(x) && Number.isInteger(y)
+      ? cachedSample(x, y) : worldCell(x, y);
   const bridges = bridgeSpans(sample, SIZE, SIZE, true);
   const covers = bridges.map((b) => ({
     x: b.minX * 16 - 3,
@@ -205,8 +211,7 @@ export function* rasterRegionSteps(
     }
   const waterTiles: WaterTileData[] = [];
   const groundTiles: GroundTileData[] = [];
-  const cachedSample = (x: number, y: number) =>
-    cells[(y + PAD) * (SIZE + PAD * 2) + x + PAD];
+  let hasWater = false;
   const paintCells = new Map<string, TopographyCell>();
   const paintSample = (x: number, y: number) => {
     const c = sample(x, y);
@@ -254,6 +259,7 @@ export function* rasterRegionSteps(
   for (let y = 0; y < SIZE; y++) {
     for (let x = 0; x < SIZE; x++) {
       const cell = cachedSample(x, y);
+      if (cell.waterVisual) hasWater = true;
       if (paintedGround(cell))
         groundTiles.push(
           rasterHabitatTile(paintSample, x, y, region.x, region.y),
@@ -297,29 +303,30 @@ export function* rasterRegionSteps(
         }
         waterTiles.push(tile);
       }
+      yield;
     }
-    if ((y & 3) === 3) yield;
   }
   const rimList: number[] = [];
-  const receiverData: Partial<TerrainReceivers> = {};
-  const layers = rasterTerrainContours(
+  const livingWater = options.livingEnabled && hasWater;
+  const receiverData: Partial<TerrainReceivers> | undefined = options.shadows !== false || livingWater ? {} : undefined;
+  const layers = yield* rasterTerrainContourSteps(
     paintSample,
     SIZE,
     SIZE,
     covers,
     region,
     groundTiles,
-    rimList,
+    options.shadows === false ? undefined : rimList,
     receiverData,
     waterTiles,
   );
   yield;
   const rims = Int16Array.from(rimList);
-  const receivers = receiverData.tiers
+  const receivers = receiverData?.tiers
     ? (receiverData as TerrainReceivers)
     : undefined;
   const rockPositions: { x: number; y: number }[] = [];
-  if (options.polish?.enabled)
+  if (livingWater && options.polish?.enabled)
     for (let y = -3; y < SIZE + 3; y++)
       for (let x = -3; x < SIZE + 3; x++) {
         const c = cachedSample(x, y);
@@ -330,8 +337,8 @@ export function* rasterRegionSteps(
         )
           rockPositions.push({ x, y });
       }
-  const living = options.livingEnabled
-    ? rasterLivingWater(
+  const living = livingWater
+    ? yield* rasterLivingWaterSteps(
         cachedSample,
         SIZE,
         SIZE,
@@ -349,7 +356,8 @@ export function* rasterRegionSteps(
     let minX = living.width, maxX = -1, minY = living.height, maxY = -1;
     for (const layer of layers) {
       if (!layer.flat) continue;
-      for (let y = 0; y < layer.height; y++)
+      for (let y = 0; y < layer.height; y++) {
+        if (!(y & 15)) yield;
         for (let x = 0; x < layer.width; x++) {
           const sx = layer.x + x,
             sy = layer.y + y;
@@ -379,6 +387,7 @@ export function* rasterRegionSteps(
             layer.pixels[pi + 3] = 0;
           }
         }
+      }
     }
     if (backdrop && maxX >= minX && maxY >= minY) {
       const cw = maxX - minX + 1,

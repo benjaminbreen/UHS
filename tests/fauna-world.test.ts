@@ -9,7 +9,7 @@ import {
   type FaunaWorld,
 } from "../src/core/fauna-sim";
 import type { FaunaGroup } from "../src/core/fauna";
-import { habitatTagsAt, spawnFauna } from "../src/world/v3/fauna";
+import { habitatTagsAt, prepareWildlife, spawnFauna } from "../src/world/v3/fauna";
 import { remainsOf } from "../src/content/fauna/remains";
 import { ageRemains, pruneRemains, remainsObject } from "../src/core/remains";
 import type { WorldModel } from "../src/core/types";
@@ -821,6 +821,36 @@ describe("fauna spawning", () => {
     }
     expect(spawnFauna(world, "seed", 100, 100)).toEqual([]);
   });
+  it("hands out overlapping prepared blocks once and surveys only new ground", () => {
+    const spawn = { x: 100, y: 100, space: "outside" };
+    const baked = prepareWildlife({ ...world, spawn }, "seed");
+    const reference = { ...world };
+    let probes = 0;
+    const live = { ...world, blocked() { probes++; return false; } };
+    expect(spawnFauna(live, "seed", 164, 100, baked)).toEqual(spawnFauna(reference, "seed", 164, 100));
+    expect(probes).toBeGreaterThan(0);
+    expect(baked.size).toBe(3);
+    probes = 0;
+    expect(spawnFauna(live, "seed", 100, 100, baked)).toEqual(spawnFauna(reference, "seed", 100, 100));
+    expect(probes).toBe(0);
+    expect(baked.size).toBe(0);
+  });
+  it("uses wildlife prepared at the current tide on an intertidal shelf", () => {
+    let tide = 0, probes = 0;
+    const coast: WorldModel = {
+      ...world, spawn: { x: 100, y: 100, space: "outside" },
+      blocked() { probes++; return tide === 0.6; },
+      setSeason(_, level = 0) { tide = level; },
+      topography(x, y) { return { ...world.topography!(x, y), waterVisual: { kind: "sea", distance: -1, shelf: 3 } } as TopographyCell; },
+    };
+    const baked = prepareWildlife(coast, "seed");
+    expect(tide).toBe(0);
+    expect(spawnFauna({ ...coast }, "seed", 100, 100)).not.toHaveLength(0);
+    coast.setSeason!("summer", 0.6);
+    probes = 0;
+    expect(spawnFauna(coast, "seed", 100, 100, baked, 0.6)).toEqual([]);
+    expect(probes).toBe(0);
+  });
 });
 
 
@@ -883,7 +913,7 @@ describe("animal riding", () => {
     expect(hitched.rt.command({ type: "interact", action: "mount-animal", target: "fauna:test-water-buffalo:0" })?.status).toBe("rejected");
   });
 
-  it("keeps cattle unrideable, keeps F as swing near mounts, and resolves default-form art stems", () => {
+  it("keeps cattle unrideable, keeps F peaceful near mounts, and resolves default-form art stems", () => {
     expect(isRideableSpecies("cattle")).toBe(false);
     const ox = withBeast("cattle", { owner: "player" });
     expect(ox.e.mountableNear()).toBeUndefined();
@@ -891,7 +921,7 @@ describe("animal riding", () => {
 
     const { rt } = withBeast("donkey", { owner: "player" });
     const verbs = rt.verbs();
-    expect(verbs.primary?.kind).toBe("strike");
+    expect(verbs.primary?.kind).toBe("wave");
     expect(verbs.alternate?.command?.action).toBe("mount-animal");
 
     expect(faunaArtStem("camel", "dromedary")).toBe("camel");
@@ -977,9 +1007,9 @@ describe("animal riding", () => {
       inventory: {},
     });
 
-    // Near an ostler, F stays strike and E offers Hire a mount.
+    // Near an ostler, F offers Wave and E offers Hire a mount.
     const ostlerVerbs = rt.verbs();
-    expect(ostlerVerbs.primary?.kind).toBe("strike");
+    expect(ostlerVerbs.primary?.kind).toBe("wave");
     expect(ostlerVerbs.alternate?.command?.action).toBe("stable-service");
 
     // Hire a war horse from the ostler.

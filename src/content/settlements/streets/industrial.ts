@@ -13,15 +13,15 @@ const setts: StreetPalette = {
   main: ["sett"],
   local: ["sett", "sett", "cobble"],
   lane: ["cobble", "sett"],
-  square: ["slab", "sett"],
-  footway: ["slab"],
+  square: ["ashlar", "sett"],
+  footway: ["ashlar"],
 };
-const settsAndFlags = (main: "sett" | "asphalt"): StreetPalette => ({
+const settsAndFlags = (main: "sett" | "asphalt", square: "ashlar" | "baldosa" | "calcada" = "ashlar", footway: "ashlar" | "baldosa" = "ashlar"): StreetPalette => ({
   main: [main],
   local: [main],
   lane: ["sett"],
-  square: ["slab"],
-  footway: ["slab"],
+  square: [square],
+  footway: [footway],
 });
 const motorCity: StreetPalette = {
   main: ["asphalt"],
@@ -30,12 +30,23 @@ const motorCity: StreetPalette = {
   square: ["concrete"],
   footway: ["concrete"],
 };
-const mainOnly = (local: "earth" | "asphalt"): StreetPalette => ({
+const styledMotor = (square: "baldosa" | "calcada" | "ashlar" | "terracotta" | "concrete", footway: "baldosa" | "ashlar" | "concrete"): StreetPalette => ({
+  main: ["asphalt"],
+  local: ["asphalt"],
+  lane: ["asphalt"],
+  square: [square],
+  footway: [footway],
+});
+const mainOnly = (
+  local: "earth" | "asphalt",
+  square: "baldosa" | "calcada" | "ashlar" | "terracotta" | "concrete" = "concrete",
+  footway: "baldosa" | "ashlar" | "concrete" = "concrete",
+): StreetPalette => ({
   main: ["asphalt"],
   local: [local],
   lane: ["earth"],
-  square: ["concrete"],
-  footway: [local === "earth" ? "earth" : "concrete"],
+  square: [square],
+  footway: [local === "earth" ? "earth" : footway],
 });
 
 const stages: Record<string, Stage[]> = {
@@ -53,14 +64,24 @@ const stages: Record<string, Stage[]> = {
     },
   ],
   britain: [
-    { until: 1935, palette: settsAndFlags("sett") },
-    { until: 1975, palette: settsAndFlags("asphalt") },
+    { until: 1935, palette: settsAndFlags("sett", "ashlar", "ashlar") },
+    { until: 1975, palette: settsAndFlags("asphalt", "ashlar", "ashlar") },
+    { until: 10001, palette: styledMotor("ashlar", "ashlar") },
   ],
   "western-europe": [
     { until: 1960, palette: setts },
-    { until: 1990, palette: settsAndFlags("asphalt") },
+    { until: 1990, palette: settsAndFlags("asphalt", "ashlar", "ashlar") },
+    { until: 10001, palette: styledMotor("ashlar", "ashlar") },
   ],
-  "eastern-europe": [{ until: 1955, palette: setts }],
+  "eastern-europe": [
+    { until: 1955, palette: setts },
+    { until: 10001, palette: styledMotor("ashlar", "ashlar") },
+  ],
+  "latin-america": [
+    { until: 1920, palette: settsAndFlags("sett", "baldosa", "baldosa") },
+    { until: 1950, palette: mainOnly("asphalt", "baldosa", "baldosa") },
+    { until: 10001, palette: styledMotor("baldosa", "baldosa") },
+  ],
   // Meiji Tokyo's main streets were macadamised from the 1870s, the Ginza's
   // with brick footways and kerbstones; the side streets stayed earth.
   japan: [
@@ -74,7 +95,28 @@ const stages: Record<string, Stage[]> = {
         footway: ["brick"],
       },
     },
-    { until: 1955, palette: mainOnly("earth") },
+    { until: 1955, palette: mainOnly("earth", "ashlar", "ashlar") },
+    { until: 10001, palette: styledMotor("ashlar", "ashlar") },
+  ],
+  "east-asia": [
+    { until: 1950, palette: mainOnly("earth", "ashlar", "ashlar") },
+    { until: 1975, palette: mainOnly("asphalt", "ashlar", "ashlar") },
+    { until: 10001, palette: styledMotor("ashlar", "ashlar") },
+  ],
+  "west-asia-north-africa": [
+    { until: 1950, palette: mainOnly("earth", "terracotta", "baldosa") },
+    { until: 1975, palette: mainOnly("asphalt", "terracotta", "baldosa") },
+    { until: 10001, palette: styledMotor("baldosa", "baldosa") },
+  ],
+  "south-asia": [
+    { until: 1955, palette: mainOnly("earth", "terracotta", "baldosa") },
+    { until: 1980, palette: mainOnly("asphalt", "terracotta", "baldosa") },
+    { until: 10001, palette: styledMotor("baldosa", "baldosa") },
+  ],
+  "southeast-asia": [
+    { until: 1955, palette: mainOnly("earth", "terracotta", "baldosa") },
+    { until: 1980, palette: mainOnly("asphalt", "baldosa", "baldosa") },
+    { until: 10001, palette: styledMotor("baldosa", "baldosa") },
   ],
   australasia: [{ until: 1925, palette: mainOnly("earth") }],
 };
@@ -84,8 +126,17 @@ export function industrialStreets(s: WorldSetting): StreetPalette | undefined {
   if (!industrialized(s) || (s.settlement !== "city" && s.settlement !== "port"))
     return;
   const id = modernity(s).id;
+  // Lusophone cities (Portugal, Brazil) laid black-and-white limestone calcada plazas.
+  const lusophone =
+    (id === "western-europe" && s.lon >= -10 && s.lon <= -6 && s.lat >= 36.8 && s.lat <= 42.2) ||
+    (id === "latin-america" && s.lon >= -54 && s.lon <= -34 && s.lat >= -30 && s.lat <= 5);
+  if (lusophone && s.year >= 1880)
+    return s.year < 1935 ? settsAndFlags("sett", "calcada", "baldosa") : styledMotor("calcada", "baldosa");
+  // Southern Europe (Iberia, Italy, Greece) prefers warm limestone baldosa plazas.
+  if (id === "western-europe" && s.lat < 44 && s.year >= 1900)
+    return s.year < 1955 ? settsAndFlags("sett", "baldosa", "baldosa") : styledMotor("baldosa", "baldosa");
   const own = stages[id];
   if (own) return own.find((stage) => s.year < stage.until)?.palette ?? motorCity;
   // Elsewhere the main roads were metalled first and the rest caught up late.
-  return s.year < 1975 ? mainOnly(s.year < 1950 ? "earth" : "asphalt") : motorCity;
+  return s.year < 1975 ? mainOnly(s.year < 1950 ? "earth" : "asphalt", "baldosa", "baldosa") : motorCity;
 }

@@ -117,8 +117,16 @@ async function openWorld(
     phase("entering the game");
     await enter.click();
     await page.waitForFunction(() => !!(window as any).historySim);
+    // An office worker's game opens at the computer and the intro card waits behind it.
+    const computer = page.locator(".computer .computer-name button");
+    const intro = page.getByRole("button", { name: /^(Begin your day|Continue)$/ });
+    await computer.or(intro).first().waitFor({ timeout: shotTimeout });
+    if (await computer.isVisible()) {
+      if (process.env.UHS_COMPUTER) return;
+      await computer.click();
+    }
     phase("dismissing the intro card");
-    await page.getByRole("button", { name: /^(Begin your day|Continue)$/ }).click();
+    await intro.click();
     await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: shotTimeout });
     phase("initializing the renderer");
     await waitVisualSettle(page, shotTimeout);

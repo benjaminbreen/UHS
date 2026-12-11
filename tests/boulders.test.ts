@@ -4,6 +4,7 @@ import { boulderFrame, rockFrame, stoneKind } from "../src/content/ecology/rocks
 import nature from "../src/render/generated/nature-atlas.json" with { type: "json" };
 import type { Habitat } from "../src/world/v3/habitats";
 import type { WorldModel } from "../src/core/types";
+import { newWildernessBlocks } from "../src/world/v3/population";
 import { addBoulders } from "../src/world/v3/boulders";
 
 const flat = { elevation: () => 0, clear: () => true };
@@ -176,7 +177,8 @@ it("places sparse mixed sizes on rock and keeps full footprints clear", () => {
     terrain: (_x, y) => Math.abs(y) < 10 ? "grass" : "rock",
     blocked: (x, y) => x > 40 && y > 40,
   });
-  addBoulders(world, "rock-size-placement", 0, 0);
+  const surveyed = new Set<string>();
+  addBoulders(world, "rock-size-placement", newWildernessBlocks(surveyed, 0, 0));
   const placed = structuredClone(world.initialObjects);
   expect(placed.some((o) => o.sprite.endsWith("-large"))).toBe(true);
   expect(placed.some((o) => o.sprite.endsWith("-medium"))).toBe(true);
@@ -191,10 +193,10 @@ it("places sparse mixed sizes on rock and keeps full footprints clear", () => {
       expect(world.blocked(x, y, "outside")).toBe(false);
     }
   }
-  addBoulders(world, "rock-size-placement", 0, 0);
+  addBoulders(world, "rock-size-placement", newWildernessBlocks(surveyed, 0, 0));
   expect(world.initialObjects).toEqual(placed);
   const repeat = rockyWorld({ protectedCell: world.protectedCell, terrain: world.terrain, blocked: world.blocked });
-  addBoulders(repeat, "rock-size-placement", 0, 0);
+  addBoulders(repeat, "rock-size-placement", newWildernessBlocks(new Set(), 0, 0));
   expect(repeat.initialObjects).toEqual(placed);
 });
 
@@ -203,13 +205,13 @@ it("leaves soft, submerged and stepped ground free of large stones", () => {
     rockyWorld({ terrain: () => "grass" }),
     rockyWorld({ topography: () => ({ height: 2, surface: "water", waterDepth: "shallow" }) }),
   ]) {
-    addBoulders(world, "rock-size-placement", 0, 0);
+    addBoulders(world, "rock-size-placement", newWildernessBlocks(new Set(), 0, 0));
     expect(world.initialObjects).toHaveLength(0);
   }
   const stepped = rockyWorld();
   const base = stepped.topography!;
   stepped.topography = (x, y) => ({ ...base(x, y), height: x % 2 });
-  addBoulders(stepped, "rock-size-placement", 0, 0);
+  addBoulders(stepped, "rock-size-placement", newWildernessBlocks(new Set(), 0, 0));
   expect(stepped.initialObjects.every((o) => !o.size)).toBe(true);
 });
 
@@ -253,6 +255,18 @@ it("blocks the entire base of a large rock", () => {
   expect(engine.blocked(5, 1, "outside")).toBe(true);
   expect(engine.blocked(6, 1, "outside")).toBe(false);
   expect((engine as unknown as { solidPropAt(x: number, y: number, space: string): unknown }).solidPropAt(5, 1, "outside")).toBe(engine.state.objects[0]);
+});
+
+it("replans a walk when a wide rock moves clear of a passage", () => {
+  const { engine } = slope();
+  engine.world.blocked = (x, y) => y !== 0 || x < 0 || x > 5;
+  const rock = engine.state.objects[0];
+  rock.size = [3, 2];
+  rock.pos = { x: 2, y: -1, space: "outside" };
+  const walk = () => engine.findRoute(engine.state.player.pos, { x: 5, y: 0 });
+  expect(walk().status).toBe("unreachable");
+  rock.pos.y = -2;
+  expect(walk().path).toEqual([1, 2, 3, 4, 5].map(x => ({ x, y: 0 })));
 });
 
 it("sets a boulder running down a slope, well past where you stopped pushing", () => {

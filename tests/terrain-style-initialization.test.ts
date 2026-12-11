@@ -5,7 +5,7 @@ import type { PreparedSettlement } from "../src/world/v3/prepared";
 import { sceneAssets } from "../src/render/scene-assets";
 
 vi.mock("../src/render/water-motifs", () => ({ ensureWaterAtlas: vi.fn() }));
-vi.mock("../src/render/living-water/game", () => ({ usesLivingWater: () => false }));
+vi.mock("../src/render/living-water/game", () => ({ usesLivingWater: vi.fn(() => false), addLivingWater: vi.fn() }));
 
 it("omits every shadow atlas when shadows are disabled", () => {
   const shadows = sceneAssets().atlases.filter((a) => a.image.includes("/shadows") || a.image.includes("-shadows"));
@@ -64,6 +64,106 @@ it("starts ground and worker banks at the same altitude scale", async () => {
   expect(projection.TERRAIN_RISE).toBe(initial);
   setGroundStyle(undefined);
   expect(projection.TERRAIN_RISE).toBe(projection.DEFAULT_TERRAIN_RISE);
+});
+
+it("samples a dry phone chunk incrementally and reuses its cells when painting", async () => {
+  const { rasterRegionSteps } = await import("../src/render/terrain-worker");
+  const { TERRAIN_CHUNK_PAD: pad, TERRAIN_CHUNK_SIZE: size } = await import("../src/render/terrain-region");
+  let inside = 0;
+  const topography = (x: number, y: number) => {
+    if (x >= -pad && y >= -pad && x < size + pad && y < size + pad) inside++;
+    return { height: x < 6 ? 1 : 0, surface: "grass" as const };
+  };
+  const steps = rasterRegionSteps({ topography } as WorldModel, { x: 0, y: 0, prefix: "test" }, {
+    livingEnabled: true, shadows: false,
+  });
+  let step = steps.next();
+  expect(inside).toBeGreaterThan(0);
+  expect(inside).toBeLessThan(size);
+  while (!step.done) step = steps.next();
+  expect(inside).toBe((size + 2 * pad) ** 2);
+  expect(step.value.receivers).toBeUndefined();
+  expect(step.value.rims.length).toBe(0);
+  expect(step.value.living).toBeUndefined();
+});
+
+it.each([false, true])("covers the phone viewport and prioritizes the walk when initial terrain readiness is %s", async (ready) => {
+  vi.resetModules();
+  const device = await import("../src/runtime/device");
+  vi.spyOn(device, "workerBudget").mockReturnValue(0);
+  const { TerrainStream } = await import("../src/render/terrain-stream");
+  const scene = { game: { canvas: { dataset: {} } } } as unknown as Phaser.Scene;
+  const world = { pack: {}, topography: () => ({ height: 0, surface: "grass" }) } as unknown as WorldModel;
+  const stream = new TerrainStream(scene, world, "river-walk", { x: 2, y: 8 });
+  const work = stream as unknown as {
+    playable: boolean;
+    inlinePreviews: Map<string, unknown>;
+    previews: Map<string, { water: boolean }>;
+    beginRaster(): boolean;
+    rasterJob?: { key: string };
+  };
+  try {
+    const route = Array.from({ length: 14 }, (_, i) => ({ x: 3 + i, y: 8 }));
+    stream.setView(2, 8, 12, 7, { x: 2, y: 8 }, route);
+    expect(work.inlinePreviews.has("0:-1,0")).toBe(true);
+    expect(work.inlinePreviews.has("0:1,0")).toBe(false);
+    work.playable = ready;
+    work.previews.set("-1,0", { water: true });
+    for (const key of ["0,0", "1,0", "-1,0"]) {
+      expect(work.beginRaster()).toBe(true);
+      expect(work.rasterJob?.key).toBe(key);
+      work.rasterJob = undefined;
+    }
+  } finally {
+    work.previews.clear();
+    stream.dispose();
+    vi.restoreAllMocks();
+  }
+});
+
+it("releases the phone water preview before installing the full shoreline", async () => {
+  vi.resetModules();
+  const device = await import("../src/runtime/device");
+  vi.spyOn(device, "workerBudget").mockReturnValue(0);
+  const { addLivingWater, usesLivingWater } = await import("../src/render/living-water/game");
+  vi.mocked(usesLivingWater).mockReturnValueOnce(true);
+  const { TerrainStream } = await import("../src/render/terrain-stream");
+  const remove = vi.fn(), destroy = vi.fn();
+  const scene = { game: { canvas: { dataset: {} } }, textures: { exists: () => true, remove } } as unknown as Phaser.Scene;
+  const world = { pack: {}, topography: () => ({ surface: "water", height: 0, waterVisual: {
+    kind: "river", ecology: "grassland", distance: -2, shoreWidth: 2, flow: [1, 0],
+  } }) } as unknown as WorldModel;
+  const stream = new TerrainStream(scene, world, "early-shore");
+  const work = stream as unknown as {
+    previews: Map<string, unknown>; inlineWater: Map<string, Generator<void>>;
+    completed: unknown[]; begin(): boolean;
+  };
+  vi.mocked(addLivingWater).mockImplementation((_scene, _sample, _w, _h, _region, resources, mask) => {
+    const key = String(mask!.width);
+    if (mask!.width === 256) expect(remove).toHaveBeenCalledWith("64");
+    const patch = { x: 0, y: 0, depth: 0, setTint: vi.fn(), destroy: () => destroy(key) } as unknown as Phaser.GameObjects.Image;
+    resources.textures.push(key);
+    resources.objects.push(patch);
+    return patch;
+  });
+  try {
+    work.previews.set("1,0", { water: true, image: { texture: { key: "flat" }, destroy: vi.fn() } });
+    stream.setView(24, 8, 6, 6);
+    const preview = work.inlineWater.get("1,0")!;
+    expect(preview.next().done).toBe(false);
+    expect(addLivingWater).not.toHaveBeenCalled();
+    while (!preview.next().done) { /* finish the sliced mask */ }
+    expect(addLivingWater).toHaveBeenCalledTimes(1);
+    work.completed.push({ id: "0:1,0", cells: [], living: { width: 256 } });
+    expect(work.begin()).toBe(true);
+    expect(work.inlineWater.size).toBe(0);
+    expect(destroy.mock.calls).toEqual([["64"]]);
+  } finally {
+    stream.dispose();
+    vi.mocked(addLivingWater).mockReset();
+    vi.restoreAllMocks();
+  }
+  expect(remove.mock.calls).toEqual([["64"], ["256"], ["flat"]]);
 });
 
 it("reuses the warmed landing raster and previews only under the same terrain style", async () => {

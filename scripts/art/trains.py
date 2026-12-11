@@ -39,6 +39,8 @@ LIVERY = {
     'white': ['#4a4f56', '#6c727a', '#90969e', '#b2b8bf', '#ced3d8', '#e3e7ea', '#f6f8f9'],
     'orange': ['#3a1706', '#5e250a', '#853610', '#ae4a17', '#d0632a', '#e5854a', '#f3ab78'],
     'sovietgreen': ['#0d1a14', '#152a20', '#1f3d2e', '#2a523d', '#39694f', '#528566', '#76a386'],
+    'ochre': ['#4a310a', '#6e4a12', '#94671c', '#b88628', '#d4a63e', '#e6c260', '#f4dc8a'],
+    'teal': ['#0c2426', '#143a3d', '#1e5458', '#2a6f73', '#3b8c90', '#58aaad', '#80c6c8'],
 }
 IRON = ['#0d0e11', '#17191d', '#22252b', '#30343b', '#434850', '#5d636c', '#80868f']
 BRASS = ['#2a1e09', '#4b3711', '#6f541c', '#95742a', '#b4933d', '#d0b257', '#ecd88e']
@@ -1492,6 +1494,517 @@ def glow(im):
     return out
 
 
+# ------------------------------------------------------------------ streetcars
+
+TRAM_W = 24
+
+TRAMS = {
+    'horse-cream': dict(kind='horse', length=72, body_h=24, floor=8, livery='green', upper='cream', roof='cream',
+                        electric=False, collector=None, seed=1),
+    'clerestory-ochre': dict(kind='clerestory', length=88, body_h=26, floor=8, livery='ochre', upper='cream', roof='grey',
+                             electric=True, collector='bow', seed=2),
+    'clerestory-crimson': dict(kind='clerestory', length=88, body_h=26, floor=8, livery='crimson', upper='cream', roof='cream',
+                               electric=True, collector='bow', seed=3),
+    'vintage-crimson': dict(kind='vintage', length=92, body_h=26, floor=8, livery='crimson', upper='cream', roof='cream',
+                            electric=True, collector='diamond', seed=4),
+    'vintage-green': dict(kind='vintage', length=92, body_h=26, floor=8, livery='green', upper='cream', roof='cream',
+                          electric=True, collector='diamond', seed=5),
+    'vintage-ochre': dict(kind='vintage', length=92, body_h=26, floor=8, livery='ochre', upper='cream', roof='grey',
+                          electric=True, collector='diamond', seed=6),
+    'double-crimson': dict(kind='double', length=88, body_h=42, floor=8, livery='crimson', upper='cream', roof='cream',
+                           electric=True, collector='bow', seed=7),
+    'double-green': dict(kind='double', length=88, body_h=42, floor=8, livery='green', upper='cream', roof='cream',
+                         electric=True, collector='bow', seed=8),
+    'pcc-burgundy': dict(kind='pcc', length=98, body_h=26, floor=7, livery='crimson', upper='cream', roof='grey',
+                         stripe='crimson', electric=True, collector='pole', seed=9),
+    'pcc-teal': dict(kind='pcc', length=98, body_h=26, floor=7, livery='teal', upper='cream', roof='grey',
+                     stripe='teal', electric=True, collector='diamond', seed=10),
+    'lrv-silver': dict(kind='lrv', length=108, body_h=25, floor=5, livery='white', upper='steel', roof='grey',
+                       stripe='crimson', electric=True, collector='single', seed=11),
+    'lrv-teal': dict(kind='lrv', length=108, body_h=25, floor=5, livery='white', upper='steel', roof='grey',
+                     stripe='teal', electric=True, collector='single', seed=12),
+}
+
+
+def _tram_window(c, x0, x1, y0, y1, seed, arched=False, frame_col=None, sill_col=None):
+    """One framed streetcar window with warm sky reflection and subtle passenger."""
+    if frame_col:
+        c.rect(x0 - 1, y0 - 1, x1 + 1, y1 + 1, frame_col)
+    for y in range(y0, y1 + 1):
+        for x in range(x0, x1 + 1):
+            if arched and y == y0 and x in (x0, x1):
+                continue
+            col = GLASS[2]
+            if y == y0:
+                col = GLASS[1]
+            elif (x - x0 + y - y0) in (1, 2) and y < y0 + 5:
+                col = GLASS[4]
+            elif y == y0 + 1:
+                col = GLASS[3]
+            c.px(x, y, col)
+    if y1 - y0 >= 8 and x1 - x0 >= 4:
+        passengers(c, x0, x1 + 1, y0, y1, seed)
+    if sill_col:
+        c.hl(x0 - 1, x1 + 1, y1 + 1, sill_col)
+
+
+def _tram_collector(c, cx, ry, kind):
+    """Overhead current collector mounted on roof top `ry`."""
+    if not kind:
+        return
+    if kind == 'diamond':
+        c.rect(cx - 8, ry - 1, cx + 8, ry, IRON[2])
+        c.hl(cx - 7, cx + 7, ry - 1, IRON[4])
+        for i in range(6):
+            c.px(cx - 4 - i, ry - 2 - i, IRON[4])
+            c.px(cx + 4 + i, ry - 2 - i, IRON[3])
+            c.px(cx - 9 + i, ry - 8 - i, IRON[5])
+            c.px(cx + 9 - i, ry - 8 - i, IRON[4])
+        c.hl(cx - 9, cx + 9, ry - 13, IRON[6])
+        c.hl(cx - 8, cx + 8, ry - 12, IRON[3])
+        c.px(cx - 10, ry - 12, IRON[4])
+        c.px(cx + 10, ry - 12, IRON[4])
+    elif kind == 'bow':
+        c.rect(cx - 5, ry - 1, cx + 5, ry, IRON[2])
+        for i in range(11):
+            c.px(cx - 1 - i // 2, ry - 2 - i, IRON[4])
+            c.px(cx + 3 - i // 2, ry - 2 - i, IRON[3])
+        c.hl(cx - 10, cx + 2, ry - 12, IRON[6])
+        c.hl(cx - 9, cx + 1, ry - 11, IRON[3])
+    elif kind == 'pole':
+        c.rect(cx - 4, ry - 1, cx + 4, ry, IRON[2])
+        c.hl(cx - 3, cx + 3, ry - 1, IRON[4])
+        for i in range(17):
+            px_ = cx + 1 - i
+            py_ = ry - 2 - (i * 10) // 16
+            c.px(px_, py_, IRON[5] if i < 14 else BRASS[5])
+            if i < 14:
+                c.px(px_, py_ + 1, IRON[2])
+        c.px(cx - 16, ry - 12, BRASS[6])
+    elif kind == 'single':
+        c.rect(cx - 6, ry - 1, cx + 6, ry, IRON[2])
+        for i in range(7):
+            c.px(cx + 3 - i, ry - 2 - i, IRON[4])
+            c.px(cx + 4 - i, ry - 2 - i, IRON[2])
+        for i in range(6):
+            c.px(cx - 3 + i, ry - 8 - i, IRON[5])
+        c.hl(cx - 5, cx + 9, ry - 13, IRON[6])
+        c.hl(cx - 4, cx + 8, ry - 12, IRON[3])
+
+
+def tram(spec, frame):
+    """A streetcar side-on, front to the right, drawn across six eras from
+    open-platform horsecar through classic diamond-pantograph cars, double-
+    deckers, Art Deco PCCs, and articulated low-floor light rail."""
+    L = spec['length']
+    bh = spec['body_h']
+    kind = spec['kind']
+    floor_h = spec.get('floor', 8)
+    roof_h = 8 if kind in ('horse', 'clerestory') else 5 if kind == 'lrv' else 6
+    pan_h = 15 if spec.get('collector') else 5
+    v = Side(L, bh + floor_h + roof_h + pan_h + 4)
+    c, base = v.c, v.base
+    body = LIVERY[spec['livery']]
+    upper = LIVERY[spec['upper']]
+    roof = LIVERY[spec['roof']]
+    seed = spec.get('seed', 1)
+    floor = base - floor_h
+    top = floor - bh
+
+    # Underframe, trucks, and turning steel wheels.
+    wr = 3 if kind == 'lrv' else 4
+    c.rect(5, floor + 1, L - 6, floor + 3, IRON[1])
+    c.hl(6, L - 7, floor + 1, IRON[3])
+    if kind == 'horse':
+        trucks = [L // 2]
+        axle_off = 9
+    elif kind == 'lrv':
+        trucks = [19, L // 2, L - 20]
+        axle_off = 4
+    else:
+        trucks = [20, L - 21]
+        axle_off = 5
+    for bx in trucks:
+        c.rect(bx - axle_off - 3, base - wr - 2, bx + axle_off + 3, base - wr + 1, IRON[2])
+        c.hl(bx - axle_off - 2, bx + axle_off + 2, base - wr - 2, IRON[4])
+        for dx in (-axle_off, axle_off):
+            wheel(c, bx + dx, base - wr, wr, frame, spokes=6 if kind == 'horse' else 0)
+    # Cowcatcher / lifeguard fenders at both ends on classic electric cars.
+    if kind in ('clerestory', 'vintage', 'double'):
+        for ex, s_ in ((1, 1), (L - 2, -1)):
+            c.hl(min(ex, ex + s_ * 4), max(ex, ex + s_ * 4), base - 1, IRON[4])
+            c.hl(min(ex + s_, ex + s_ * 5), max(ex + s_, ex + s_ * 5), base - 2, IRON[2])
+    # Vestibule boarding step plates.
+    if kind != 'lrv':
+        for sx in (7, L - 14):
+            c.hl(sx, sx + 6, base - 2, IRON[4])
+            c.hl(sx, sx + 6, base - 1, IRON[1])
+
+    # Main body silhouette by era.
+    if kind == 'horse':
+        # Enclosed central cabin + open end platforms with wrought-iron dash.
+        x0, x1 = 12, L - 13
+        waist = top + 13
+        for x in range(x0, x1 + 1):
+            for y in range(top, floor + 1):
+                ramp = upper if y < waist else body
+                k = 5 if y == top + 1 else 4 if y < waist else 3 if y < floor - 1 else 2
+                c.px(x, y, ramp[k])
+        c.hl(x0, x1, waist, BRASS[5])
+        c.hl(x0, x1, waist + 1, body[1])
+        # Open end dashboards and brass canopy stanchions.
+        for px0, px1, outer in ((3, x0 - 1, 3), (x1 + 1, L - 4, L - 4)):
+            for x in range(px0, px1 + 1):
+                for y in range(waist, floor + 1):
+                    c.px(x, y, body[3] if y < floor else body[1])
+            c.hl(px0, px1, waist, BRASS[5])
+            c.vl(outer, top, waist, BRASS[4])
+            c.vl(outer + (1 if outer == 3 else -1), top + 1, waist - 1, IRON[2])
+            c.px(outer, top + 1, BRASS[6])
+        # Four arched saloon windows.
+        w_span = x1 - x0 - 4
+        n = 4
+        ww = 8
+        gap = (w_span - n * ww) // max(1, n - 1)
+        wx = x0 + 2
+        for i in range(n):
+            _tram_window(c, wx, wx + ww - 1, top + 3, waist - 2, seed + i * 5, arched=True, frame_col=upper[1], sill_col=BRASS[4])
+            wx += ww + gap
+        # Brass headlamp on front dash & ruby tail lamp at rear.
+        c.rect(L - 4, waist + 2, L - 3, waist + 4, BRASS[5])
+        c.px(L - 3, waist + 3, LAMP[2])
+        c.px(3, waist + 3, LIVERY['red'][5])
+
+    elif kind in ('clerestory', 'vintage'):
+        waist = top + 14
+        for x in range(3, L - 3):
+            inset = 1 if x in (3, L - 4) else 0
+            for y in range(top + inset, floor + 1 - (1 if inset else 0)):
+                ramp = upper if y < waist else body
+                t = (y - top) / max(1, floor - top)
+                k = 5 if y == top + 1 else 4 if y < waist - 1 else 3 if t < 0.9 else 2
+                c.px(x, y, ramp[k])
+        # Gold/brass beltline + lower rocker bevel + subtle vertical panel seams.
+        c.hl(3, L - 4, waist, BRASS[5])
+        c.hl(4, L - 5, waist + 1, body[1])
+        c.hl(4, L - 5, floor, body[1])
+        for px_ in (14, L - 15):
+            c.vl(px_, top + 1, floor - 1, upper[1] if False else body[1])
+            c.vl(px_, top + 1, waist - 1, upper[1])
+        # Vestibule end doors & narrow side panes.
+        for dx0 in (6, L - 13):
+            c.rect(dx0, top + 2, dx0 + 6, floor - 1, upper[2])
+            c.rect(dx0, waist + 1, dx0 + 6, floor - 1, body[2])
+            _tram_window(c, dx0 + 1, dx0 + 5, top + 3, waist - 2, seed + dx0, arched=True, frame_col=upper[1])
+            c.px(dx0 + 5, waist + 3, BRASS[5])
+        # End windshield wrap slivers.
+        c.rect(3, top + 3, 4, waist - 2, GLASS[3])
+        c.rect(L - 5, top + 3, L - 4, waist - 2, GLASS[3])
+        c.px(L - 4, top + 4, GLASS[5])
+        # Six classic saloon windows along the body.
+        sal0, sal1 = 17, L - 18
+        n = 6 if L >= 90 else 5
+        ww = 7
+        step = (sal1 - sal0 - n * ww) / max(1, n - 1)
+        for i in range(n):
+            wx = int(round(sal0 + i * (ww + step)))
+            _tram_window(c, wx, wx + ww - 1, top + 3, waist - 2, seed + i * 7, arched=True, frame_col=upper[1], sill_col=BRASS[4])
+        # Bumpers, front headlamp, rear ruby tail lamp.
+        c.rect(L - 3, floor - 2, L - 2, floor, IRON[4])
+        c.rect(2, floor - 2, 3, floor, IRON[4])
+        c.rect(L - 4, waist + 3, L - 3, waist + 5, BRASS[5])
+        c.px(L - 3, waist + 4, LAMP[2])
+        c.px(3, waist + 4, LIVERY['red'][5])
+
+    elif kind == 'double':
+        mid = floor - 20
+        waist_lo = mid + 12
+        for x in range(3, L - 3):
+            inset = 1 if x in (3, L - 4) else 0
+            for y in range(top + inset, floor + 1):
+                if y < top + 2 or (mid - 3 <= y <= mid) or y >= waist_lo:
+                    ramp = body
+                    k = 4 if y in (top + 1, mid - 3, waist_lo) else 3 if y < floor - 1 else 2
+                else:
+                    ramp = upper
+                    k = 5 if y == top + 3 else 4 if y < mid - 3 else 3
+                c.px(x, y, ramp[k])
+        # Mid-deck gold lining & lower brass beltline.
+        c.hl(3, L - 4, mid - 3, BRASS[5])
+        c.hl(3, L - 4, mid + 1, BRASS[5])
+        c.hl(3, L - 4, waist_lo, BRASS[5])
+        c.hl(4, L - 5, floor, body[1])
+        # End vestibule entrances (lower deck).
+        for dx0 in (5, L - 12):
+            c.rect(dx0, mid + 2, dx0 + 6, floor - 1, body[1])
+            c.rect(dx0 + 1, mid + 3, dx0 + 5, waist_lo - 1, GLASS[2])
+            c.px(dx0 + 5, waist_lo + 2, BRASS[5])
+        # Lower deck saloon windows (5 panes) & upper deck windows (6 panes).
+        for i in range(5):
+            wx = 15 + i * 12
+            _tram_window(c, wx, wx + 8, mid + 3, waist_lo - 2, seed + i * 5, arched=True, frame_col=upper[1], sill_col=BRASS[4])
+        for i in range(6):
+            wx = 10 + i * 12
+            _tram_window(c, wx, wx + 8, top + 3, mid - 5, seed + 40 + i * 5, arched=False, frame_col=upper[1], sill_col=upper[2])
+        # Upper-end glass wrap, headlamp & tail lamp.
+        c.rect(L - 5, top + 3, L - 4, mid - 5, GLASS[3])
+        c.rect(3, top + 3, 4, mid - 5, GLASS[3])
+        c.rect(L - 4, waist_lo + 2, L - 3, waist_lo + 4, BRASS[5])
+        c.px(L - 3, waist_lo + 3, LAMP[2])
+        c.px(3, waist_lo + 3, LIVERY['red'][5])
+
+    elif kind == 'pcc':
+        waist = top + 14
+        sr = LIVERY[spec.get('stripe', spec['livery'])]
+        # Streamlined sloped nose at front (right), gently rounded rear.
+        def nose_cut(x):
+            if x >= L - 9:
+                return max(0, int((x - (L - 9)) * 0.75))
+            if x <= 5:
+                return max(0, (5 - x) // 2)
+            return 0
+        for x in range(2, L - 2):
+            nc = nose_cut(x)
+            for y in range(top + nc, floor + 2):
+                # Skirted sides dip 1px lower between trucks.
+                if y == floor + 2 and (13 <= x <= 27 or L - 28 <= x <= L - 14):
+                    continue
+                ramp = upper if y < waist else body
+                k = 5 if y == top + nc + 1 else 4 if y < waist else 3 if y < floor else 2
+                c.px(x, y, ramp[k])
+        # Art Deco racing belt stripe & chrome trim.
+        c.hl(3, L - 4, waist, sr[5])
+        c.hl(3, L - 4, waist + 1, sr[3])
+        c.hl(4, L - 5, waist - 1, '#e6e8ec')
+        # Slanted front windshield & rear wrap.
+        for i in range(4):
+            c.rect(L - 9 + i, top + 3 + i, L - 8 + i, top + 9 + i, GLASS[3] if i < 2 else GLASS[4])
+        c.rect(3, top + 5, 5, waist - 2, GLASS[2])
+        # Folding front & center doors.
+        for dx0 in (L - 16, L // 2 - 4):
+            c.rect(dx0, top + 4, dx0 + 6, floor, body[2])
+            c.vl(dx0 + 3, top + 4, floor, IRON[1])
+            c.rect(dx0 + 1, top + 5, dx0 + 2, waist - 2, GLASS[3])
+            c.rect(dx0 + 4, top + 5, dx0 + 5, waist - 2, GLASS[3])
+        # Main windows + iconic PCC upper standee transom panes!
+        for wx in (8, 17, 26, 35, L // 2 + 5, L // 2 + 14, L // 2 + 23):
+            if wx + 6 < L - 17:
+                c.rect(wx, top + 2, wx + 6, top + 4, GLASS[3])
+                c.hl(wx, wx + 6, top + 2, GLASS[4])
+                _tram_window(c, wx, wx + 6, top + 6, waist - 2, seed + wx, frame_col=upper[1])
+        # Recessed nose headlamp & tail lamp.
+        c.rect(L - 4, waist + 2, L - 3, waist + 4, IRON[5])
+        c.px(L - 3, waist + 3, LAMP[2])
+        c.px(3, waist + 3, LIVERY['red'][5])
+
+    elif kind == 'lrv':
+        waist = top + 14
+        sr = LIVERY[spec.get('stripe', 'teal')]
+        def wedge(x):
+            if x >= L - 10:
+                return int((x - (L - 10)) * 0.9)
+            if x <= 9:
+                return int((9 - x) * 0.9)
+            return 0
+        for x in range(2, L - 2):
+            wc = wedge(x)
+            for y in range(top + wc, floor + 2):
+                # Wheel well cutouts.
+                if y >= floor and any(abs(x - bx) <= 6 for bx in trucks):
+                    continue
+                ramp = upper if y < waist else body
+                k = 5 if y == top + wc + 1 else 4 if y < waist else 4 if y < floor - 1 else 2
+                c.px(x, y, ramp[k])
+        # Sleek lower accent stripe.
+        c.hl(5, L - 6, waist + 2, sr[4])
+        c.hl(5, L - 6, waist + 3, sr[3])
+        c.hl(4, L - 5, floor, IRON[2])
+        # Dark panoramic flush glass band + wide double sliding doors.
+        c.rect(10, top + 3, L - 11, waist, IRON[1])
+        # Wrap-around wedge windshields & amber LED destination bar.
+        for i in range(6):
+            c.rect(L - 10 + i, top + 2 + i, L - 9 + i, top + 8 + i, GLASS[2] if i > 1 else GLASS[4])
+            c.rect(9 - i, top + 2 + i, 10 - i, top + 8 + i, GLASS[2])
+        c.hl(L - 10, L - 7, top + 1, LAMP[1])
+        # Panoramic windows along both modules.
+        for wx0, wx1 in ((12, 23), (26, 36), (L // 2 + 5, L // 2 + 16), (L // 2 + 27, L - 13)):
+            _tram_window(c, wx0, wx1, top + 4, waist - 1, seed + wx0)
+        # Wide double doors.
+        for dx0 in (38, L // 2 + 18):
+            c.rect(dx0, top + 3, dx0 + 7, floor, IRON[2])
+            c.rect(dx0 + 1, top + 4, dx0 + 3, waist + 1, GLASS[3])
+            c.rect(dx0 + 4, top + 4, dx0 + 6, waist + 1, GLASS[3])
+            c.vl(dx0 + 3, top + 3, floor, IRON[0])
+        # Center dark rubber accordion articulation bellows!
+        mid = L // 2
+        for x in range(mid - 3, mid + 4):
+            for y in range(top + 1, floor + 1):
+                c.px(x, y, IRON[2] if (x - mid) % 2 == 0 else IRON[0])
+        c.hl(mid - 3, mid + 3, top + 1, IRON[4])
+        # Twin LED headlamps & red tail LEDs.
+        c.px(L - 3, waist + 2, LAMP[2])
+        c.px(L - 3, waist + 4, LAMP[2])
+        c.px(3, waist + 2, LIVERY['red'][5])
+        c.px(3, waist + 4, LIVERY['red'][5])
+
+    # Roof leaning back cleanly + route headbox + overhead collector.
+    rx0 = 8 if kind == 'lrv' else 6 if kind == 'pcc' else 2
+    rx1 = L - (9 if kind == 'lrv' else 8 if kind == 'pcc' else 3)
+    for x in range(rx0, rx1 + 1):
+        edge = x in (rx0, rx1)
+        for j in range(1, roof_h + 1):
+            y = top - j
+            k = 5 if j == roof_h else 4 if j > roof_h - 2 else 3 if j > 1 else 2
+            if edge:
+                k = max(1, k - 1)
+            c.px(x, y, roof[k])
+    c.hl(rx0, rx1, top, roof[1])
+    if kind in ('horse', 'clerestory'):
+        # Raised glazed clerestory monitor deck!
+        mx0, mx1 = rx0 + 9, rx1 - 9
+        for x in range(mx0, mx1 + 1):
+            c.px(x, top - roof_h - 1, roof[4])
+            c.px(x, top - roof_h - 2, roof[5])
+            if (x - mx0) % 5 in (1, 2, 3):
+                c.px(x, top - roof_h + 1, GLASS[3])
+                c.px(x, top - roof_h, GLASS[2])
+    elif kind == 'lrv':
+        # Roof HVAC pods flanking the pantograph.
+        for ax0, ax1 in ((18, 34), (L - 35, L - 19)):
+            c.rect(ax0, top - roof_h - 2, ax1, top - roof_h, roof[3])
+            c.hl(ax0 + 1, ax1 - 1, top - roof_h - 2, roof[5])
+    else:
+        # Roof vents / resistor box.
+        for vx in range(rx0 + 14, rx1 - 14, 18):
+            c.rect(vx, top - roof_h - 1, vx + 3, top - roof_h, roof[2])
+            c.hl(vx, vx + 3, top - roof_h - 1, roof[5])
+
+    # Illuminated route / destination headbox on roof brow.
+    if kind in ('clerestory', 'vintage', 'double', 'pcc'):
+        bx = rx1 - 8 if kind != 'pcc' else rx1 - 6
+        c.rect(bx, top - 4, bx + 5, top - 1, IRON[1])
+        c.hl(bx + 1, bx + 4, top - 3, LAMP[1])
+        c.hl(bx + 1, bx + 4, top - 2, LAMP[2])
+
+    # Overhead collector (or tiny brass bell for horsecar).
+    ry = top - roof_h - (2 if kind in ('horse', 'clerestory') else 0)
+    if spec.get('collector'):
+        pan_x = L // 2 - 8 if kind == 'lrv' else L // 2
+        _tram_collector(c, pan_x, ry, spec['collector'])
+    elif kind == 'horse':
+        c.rect(L - 12, ry - 2, L - 10, ry, BRASS[4])
+        c.px(L - 11, ry - 3, BRASS[6])
+
+    return v
+
+
+def top_tram(spec, side, heading):
+    """A streetcar running down a north-south street: foreshortened roof strip
+    with collector from above, and at the south end its front face (heading 's')
+    or rear face (heading 'n'). Width fits cleanly inside the 28px dual-track spacing."""
+    L = round((side.w - 2) * 0.62)
+    brow = 4
+    face_h = spec['body_h'] + spec.get('floor', 8)
+    H = brow + face_h
+    W = TRAM_W
+    im = Image.new('RGBA', (W + DRIFT_T + 2, L + H))
+    c = C(im.width, im.height)
+    body = LIVERY[spec['livery']]
+    upper = LIVERY[spec['upper']]
+    roof = LIVERY[spec['roof']]
+    kind = spec['kind']
+    south = heading == 's'
+
+    # Roof strip from above; face brow joins cleanly at y = L.
+    roof_strip(c, L, 1, W - 2, roof, spec.get('seed', 1), vents=kind not in ('lrv', 'pcc'),
+               sliver=body, windows=lambda y: (y % 9) in (2, 3, 4, 5))
+    cx = W // 2
+    if kind in ('horse', 'clerestory'):
+        for y in range(10, L - 10):
+            c.rect(cx - 4, y, cx + 3, y, roof[4])
+            c.px(cx - 5, y, GLASS[3] if y % 5 < 3 else roof[2])
+            c.px(cx + 4, y, roof[1])
+    if kind == 'lrv':
+        # Center dark articulation bellows across roof!
+        c.rect(1, L // 2 - 3, W - 2, L // 2 + 3, IRON[1])
+        for y in (L // 2 - 2, L // 2, L // 2 + 2):
+            c.hl(2, W - 3, y, IRON[3])
+    # Overhead collector crossbar visible on roof top!
+    if spec.get('collector'):
+        py_ = L // 2 - 6 if (kind == 'lrv' and south) else L // 2 + 6 if kind == 'lrv' else L // 2
+        c.rect(cx - 6, py_ - 4, cx + 5, py_ + 4, IRON[2])
+        c.hl(cx - 7, cx + 6, py_ - 2, IRON[5])
+        c.hl(cx - 7, cx + 6, py_ + 2, IRON[4])
+        c.vl(cx - 4, py_ - 4, py_ + 4, IRON[4])
+        c.vl(cx + 3, py_ - 4, py_ + 4, IRON[3])
+        c.hl(cx - 8, cx + 7, py_, IRON[6])
+
+    # Upright front (heading 's') or rear (heading 'n') face joined directly to roof.
+    btop = L + brow
+    floor = btop + spec['body_h']
+    waist = btop + int(spec['body_h'] * (0.55 if kind != 'double' else 0.72))
+    x0, x1 = 1, W - 2
+    # Curved roof brow connecting roof strip (L - 1) seamlessly to btop.
+    for j in range(1, brow + 1):
+        c.hl(x0, x1, btop - j, roof[4] if j >= 3 else roof[3] if j == 2 else roof[2])
+    c.hl(x0, x1, btop, roof[1])
+    for y in range(btop, floor + 1):
+        for x in range(x0, x1 + 1):
+            if kind == 'double' and (btop + 13 <= y <= btop + 16):
+                ramp = body
+            else:
+                ramp = upper if y < waist else body
+            f = (x - x0) / max(1, x1 - x0)
+            c.px(x, y, ramp[4] if f < 0.22 else ramp[3] if f < 0.82 else ramp[2])
+    # East-side sliver continues down the face height for cohesive 3/4 depth.
+    for y in range(L, floor + 1):
+        for i in range(DRIFT_T):
+            c.px(x1 + 1 + i, y, (roof if y < btop else upper if y < waist else body)[2 - (i > 0)])
+    # Route box on roof brow.
+    c.rect(cx - 4, btop - 3, cx + 3, btop - 1, IRON[1])
+    c.hl(cx - 3, cx + 2, btop - 2, LAMP[2] if south else LAMP[1])
+    # Front/rear windows.
+    if kind == 'double':
+        c.rect(4, btop + 2, cx - 1, btop + 10, GLASS[2])
+        c.rect(cx + 1, btop + 2, W - 5, btop + 10, GLASS[2])
+        c.hl(4, cx - 1, btop + 2, GLASS[4])
+        c.hl(cx + 1, W - 5, btop + 2, GLASS[4])
+        c.hl(x0, x1, btop + 13, BRASS[5])
+        c.hl(x0, x1, btop + 16, BRASS[5])
+        c.rect(4, btop + 18, cx - 1, waist - 2, GLASS[2])
+        c.rect(cx + 1, btop + 18, W - 5, waist - 2, GLASS[2])
+        c.hl(4, cx - 1, btop + 18, GLASS[4])
+        c.hl(cx + 1, W - 5, btop + 18, GLASS[4])
+    elif kind == 'lrv':
+        c.rect(3, btop + 2, W - 4, waist - 1, GLASS[2])
+        c.hl(3, W - 4, btop + 2, GLASS[4])
+        c.hl(4, W - 5, btop + 3, GLASS[3])
+    else:
+        c.rect(3, btop + 3, cx - 1, waist - 2, GLASS[2])
+        c.rect(cx + 1, btop + 3, W - 4, waist - 2, GLASS[2])
+        c.hl(3, cx - 1, btop + 3, GLASS[4])
+        c.hl(cx + 1, W - 4, btop + 3, GLASS[4])
+    # Beltline, bumper, headlamp (south) or ruby tail lamps (north), wheels on rails.
+    c.hl(x0, x1, waist, BRASS[5] if kind != 'lrv' else IRON[4])
+    if south:
+        if kind == 'lrv':
+            c.rect(4, floor - 4, 6, floor - 2, LAMP[2])
+            c.rect(W - 7, floor - 4, W - 5, floor - 2, LAMP[2])
+        else:
+            c.rect(cx - 2, waist + 3, cx + 1, waist + 5, BRASS[5])
+            c.rect(cx - 1, waist + 3, cx, waist + 4, LAMP[2])
+    else:
+        c.rect(4, floor - 4, 5, floor - 3, LIVERY['red'][5])
+        c.rect(W - 6, floor - 4, W - 5, floor - 3, LIVERY['red'][5])
+    c.rect(x0, floor + 1, x1, floor + 3, IRON[2])
+    c.hl(x0 + 1, x1 - 1, floor + 1, IRON[4])
+    for wx in (4, W - 7):
+        c.rect(wx, floor + 4, wx + 2, L + H - 1, IRON[1])
+        c.vl(wx, floor + 4, L + H - 1, IRON[3])
+    c.im = outline(c.im)
+    return c.im
+
+
 def signal(kind, clear):
     """A signal beside the line. A semaphore: a white wooden post with its
     finial and ladder, the red arm level at danger and dropped at clear, the
@@ -1592,6 +2105,29 @@ def build(out_dir, generated):
             b = st['brake']
             add('brake', 'brake', b, wagon, lambda sd, b=b: {'': top_wagon(b, sd)})
         catalog[name] = parts
+    trams = {}
+    for key, spec in TRAMS.items():
+        frames = [tram(spec, f) for f in range(FRAMES)]
+        for f, side in enumerate(frames):
+            sprites[f'train-tram-{key}-{f}'] = outline(side.c.im)
+        side = frames[0]
+        sprites[f'train-tram-{key}-glow'] = glow(sprites[f'train-tram-{key}-0'])
+        for heading in ('s', 'n'):
+            im = top_tram(spec, side, heading)
+            sprites[f'train-tram-{key}-top-{heading}'] = im
+            sprites[f'train-tram-{key}-top-{heading}-glow'] = glow(im)
+        trams[key] = {
+            'kind': 'tram',
+            'length': side.w - 2,
+            'topLength': round((side.w - 2) * 0.62),
+            'height': profile(side),
+            'width': TRAM_W,
+            'sideHeight': side.h,
+            'topHeight': im.height,
+            'electric': bool(spec.get('electric')),
+            'steam': False,
+        }
+    catalog['trams'] = trams
     for kind in ('sem', 'light'):
         for clear in (0, 1):
             im = signal(kind, clear)
@@ -1640,10 +2176,48 @@ def sheet(out, names=None, zoom=3):
     im.resize((W * zoom, H * zoom), Image.NEAREST).save(out)
 
 
+def tram_sheet(out, zoom=3):
+    """All twelve streetcars side-on, from above (north & south) and after dark, beside the adult figure."""
+    from art.reference import current_adult_d
+    adult = current_adult_d()
+    adult = adult[0] if isinstance(adult, tuple) else adult
+    rows = []
+    for key, spec in TRAMS.items():
+        side = outline(tram(spec, 0).c.im)
+        night = Image.new('RGBA', side.size, '#1a2030')
+        night.alpha_composite(side)
+        night.alpha_composite(glow(side))
+        ts = top_tram(spec, tram(spec, 0), 's')
+        tn = top_tram(spec, tram(spec, 0), 'n')
+        rows.append((key, side, night, ts, tn))
+    pad = 8
+    W = max(s.width * 2 + ts.width + tn.width + adult.width + pad * 6 for _, s, _, ts, tn in rows)
+    H = sum(max(s.height, ts.height, adult.height) + pad for _, s, _, ts, _ in rows) + pad
+    im = Image.new('RGBA', (W, H), '#7a7b74')
+    y = pad
+    for _, side, night, ts, tn in rows:
+        rh = max(side.height, ts.height, adult.height)
+        x = pad
+        im.alpha_composite(side, (x, y + rh - side.height))
+        x += side.width + pad
+        im.alpha_composite(night, (x, y + rh - night.height))
+        x += night.width + pad
+        im.alpha_composite(ts, (x, y + rh - ts.height))
+        x += ts.width + pad
+        im.alpha_composite(tn, (x, y + rh - tn.height))
+        x += tn.width + pad
+        im.alpha_composite(adult, (x, y + rh - adult.height - 2))
+        y += rh + pad
+    im.resize((W * zoom, H * zoom), Image.NEAREST).save(out)
+
+
 if __name__ == '__main__':
     root = Path(__file__).resolve().parent.parent.parent
     if sys.argv[1:2] == ['build']:
         build(root / 'public/props', root / 'src/content/graphics')
+    elif sys.argv[1:2] == ['trams']:
+        Path('artifacts/trains').mkdir(parents=True, exist_ok=True)
+        tram_sheet(sys.argv[2] if len(sys.argv) > 2 else 'artifacts/trains/trams.png')
     else:
         Path('artifacts/trains').mkdir(parents=True, exist_ok=True)
         sheet(sys.argv[1] if len(sys.argv) > 1 else 'artifacts/trains/sheet.png', sys.argv[2:] or None)

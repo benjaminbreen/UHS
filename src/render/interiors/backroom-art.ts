@@ -507,6 +507,48 @@ export function paintBackroomFixture(
       if (on) d.notes.push({ x: cx, y: top - 1 });
       return true;
     }
+    case "quirk:fishtank": {
+      // A tank on a cabinet: weed that sways, goldfish that cross and turn, bubbles from the corner, a strip light in the hood.
+      const top = base - 20, w = 14, x0 = cx - 7;
+      d.r(x0, base - 7, w, 8, (i, j) => (i === 0 || i === w - 1 || j === 7 ? 0x2c1a10 : j === 0 ? 0x8e5c34 : i === 7 ? 0x4a2c16 : 0x643e22));
+      d.r(x0, top, w, 2, (_i, j) => (j === 0 ? 0x4a4e56 : 0x2c3036));
+      if (on) d.r(x0 + 2, top + 2, w - 4, 1, 0xf4fbff);
+      for (let j = 0; j < 11; j++)
+        for (let i = 0; i < w; i++) {
+          const edge = i === 0 || i === w - 1, y = top + 2 + j;
+          const water = on ? [0x58b8e0, 0x3a98cc, 0x2a7eb8][Math.min(2, j >> 2)] : [0x2a5a78, 0x224a66, 0x1a3a54][Math.min(2, j >> 2)];
+          const c = edge ? 0x3a464c : j === 10 ? ((i * 7) % 3 ? 0xc8b088 : 0xa89068) : i === 1 && j < 6 ? (on ? 0xc8ecf8 : 0x4a7a90) : water;
+          (on && !edge && j < 10 ? d.g : d.s)(x0 + i, y, c);
+        }
+      for (const [wx, h] of [[3, 6], [10, 4]] as const)
+        for (let j = 0; j < h; j++) d.s(x0 + wx + Math.round(Math.sin(d.t * 1.2 + j * 0.8 + wx) * (j / h)), top + 11 - j, j % 2 ? 0x3a9a4a : 0x2a7a3a);
+      for (let k = 0; k < 2; k++) {
+        const span = w - 6, p = (d.t * (0.9 + k * 0.35) + seed % 7 + k * 3) % (span * 2), fx = x0 + 2 + (p < span ? p : span * 2 - p), fy = top + 5 + k * 3 + Math.round(Math.sin(d.t + k * 2));
+        const right = p < span;
+        (on ? d.g : d.s)(Math.floor(fx), fy, k ? 0xf8f0e8 : 0xff8a28), (on ? d.g : d.s)(Math.floor(fx) + (right ? 1 : -1), fy, k ? 0xff8a28 : 0xffb050);
+        d.s(Math.floor(fx) + (right ? -1 : 1), fy, 0xd86018);
+      }
+      const bub = (d.t * 5 + seed) % 9;
+      d.s(x0 + w - 3, top + 11 - Math.floor(bub), 0xe8f8ff);
+      d.s(x0 + w - 2, top + 11 - Math.floor((bub + 4) % 9), 0xc8e8f8);
+      if (on) d.lights.push({ x: cx, y: top + 6, c: 0x8ad0ff, rad: 40, k: 0.75, phase: -1 });
+      return true;
+    }
+    case "quirk:fan": {
+      // A pedestal fan: the head turns from side to side while it runs, the blades a blur in the cage.
+      const hx = cx + (on ? Math.round(Math.sin(d.t * 0.7) * 2) : 0), hy = base - 20;
+      d.r(cx - 4, base - 1, 9, 2, (i, j) => (j === 0 ? 0xd8dce0 : i === 0 || i === 8 ? 0x6a7078 : 0x9aa0a8));
+      d.r(cx, hy + 5, 1, 15, 0xb0b6bc);
+      d.r(cx - 1, hy + 9, 3, 2, 0x8a9098);
+      for (let j = -5; j <= 5; j++)
+        for (let i = -5; i <= 5; i++) {
+          const q = i * i + j * j;
+          if (q > 30) continue;
+          const a = Math.atan2(j, i), blade = on ? ((a * 3) / Math.PI + d.t * 22) % 2 < 1 : Math.abs(Math.sin(a * 1.5 + 0.5)) > 0.75;
+          d.s(hx + i, hy + j, q > 21 ? 0xc8ced4 : q < 2 ? 0x3a4a6a : blade && q > 2 ? (on ? 0x9ab8d8 : 0x5a86c0) : (i + j) % 2 ? 0xe8ecf0 : 0xf8fafc);
+        }
+      return true;
+    }
     case "quirk:terrarium": {
       // Glass Wardian case / parlor terrarium with lush ferns, a basking frog, and a toggleable brass heat lamp!
       const top = base - 21;
@@ -540,6 +582,41 @@ export function paintBackroomFixture(
       d.r(cx - 3, top + 5, 6, 8, (i, j) => (i === 0 || i === 5 || j === 0 ? 0x6c4814 : i === 1 ? 0xf6dc7c : 0xd49c2e));
       d.r(cx - 2, top + 2, 4, 3, 0xe8bc4c);
       d.smoke.push({ x: cx, y: top + 1 });
+      return true;
+    }
+    case "quirk:dog": {
+      // Cozy house dog that roams the home; curled asleep when calm, sitting up wagging its tail when awake/fed.
+      const coats = [
+        [0x5a3418, 0x8c5628, 0xb8783c, 0xd8a05c], // golden chestnut
+        [0x3a261a, 0x62422e, 0x865e44, 0xb28a6c], // warm brown hound
+        [0x242022, 0x423a3a, 0x645852, 0xc89864], // black-and-tan
+        [0x6a5c4c, 0x9c8c78, 0xc8baa4, 0xe8dfd0], // cream sheepdog
+      ];
+      const C = coats[seed % coats.length];
+      // Soft ground shadow beneath the dog so it sits cleanly on wood planks, tiles, or rugs anywhere it wanders.
+      d.r(cx - 5, base - 2, 11, 3, (i, j) => ((j === 0 || j === 2) && (i === 0 || i === 10) ? -1 : 0x241a16));
+      if (!on) {
+        // Curled up sleeping, breathing gently.
+        const breath = Math.sin(d.t * 1.9 + seed) > 0.15 ? 1 : 0;
+        d.r(cx - 4, base - 7 - breath, 9, 5 + breath, (i, j) => (j === 0 ? C[3] : i === 0 || i === 8 ? C[0] : C[j > 3 ? 1 : 2]));
+        d.r(cx - 5, base - 7, 4, 4, (i, j) => (j === 0 ? C[3] : i === 0 ? C[1] : C[2]));
+        d.s(cx - 5, base - 5, 0x1a1414);
+        d.r(cx - 3, base - 6, 2, 2, C[0]);
+      } else {
+        // Sitting up alert, blinking eyes and wagging tail.
+        const wag = Math.round(Math.sin(d.t * 8 + seed) * 2);
+        d.r(cx - 3, base - 9, 6, 7, (i, j) => (i === 0 || i === 5 ? C[0] : i === 1 ? C[3] : C[j > 4 ? 1 : 2]));
+        d.r(cx - 2, base - 6, 3, 4, C[3]);
+        d.r(cx - 3, base - 13, 6, 5, (i, j) => (j === 0 ? C[3] : i === 0 || i === 5 ? C[0] : C[2]));
+        d.r(cx - 4, base - 12, 1, 4, C[0]);
+        d.r(cx + 3, base - 12, 1, 4, C[0]);
+        const blink = (d.t % 3.6) < 0.14;
+        d.s(cx - 2, base - 11, blink ? C[1] : 0x181414);
+        d.s(cx + 1, base - 11, blink ? C[1] : 0x181414);
+        d.s(cx - 1, base - 9, 0x1a1414);
+        d.s(cx, base - 9, 0xd86870);
+        for (let k = 0; k < 4; k++) d.s(cx + 3 + (k > 1 ? wag : 0), base - 4 - k, C[1]);
+      }
       return true;
     }
     case "quirk:herb-rack": {

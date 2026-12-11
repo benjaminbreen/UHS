@@ -974,6 +974,6 @@ export function withProps(world: WorldModel, seed: string, state = propState()):
           populate();
         }
       : undefined,
-    fauna: (x, y) => [...(fauna?.(x, y) ?? []), ...scavengers],
+    fauna: (x, y, unchangedTerrain) => [...(fauna?.(x, y, unchangedTerrain) ?? []), ...scavengers],
   };
 }

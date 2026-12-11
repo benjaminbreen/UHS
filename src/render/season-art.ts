@@ -52,6 +52,8 @@ const evergreen = [
   "ombu",
   "tamarisk",
   "protea",
+  "jacaranda",
+  "flamboyant",
 ];
 // Evergreen in the temperate sense, but they shed in the tropical dry season
 // (the world's winter, hemisphere-flipped) and are thin until the rains.

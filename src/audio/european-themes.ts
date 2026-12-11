@@ -10,7 +10,10 @@ const chords: Record<string, [string, string, string]> = {
 };
 const verse = "G D Em C G C D G";
 const bridge = "C D Bm Em C Am D D";
-const changes = `G C D G ${verse} ${verse} ${bridge} ${verse} ${verse} ${bridge} ${verse} G D Am G`.split(" ");
+const changes =
+  `G C D G ${verse} ${verse} ${bridge} ${verse} ${verse} ${bridge} ${verse} G D Am G`.split(
+    " ",
+  );
 
 const tuneA = [
   "D5:.75 B4:.25 G4:.5 B4:.5 D5:1 G5:1",
@@ -46,7 +49,8 @@ const bridgeIntro = "Dm9 G/D Cadd9 Asus4-A7",
   bridgeA2Climax = "Dm9 G/B Cadd9 Am7 BbMaj7 Cadd9 Dadd9 Dadd9",
   orchardB1 = "F C/E Dm7 Am/C BbMaj7 F/A Gm7 C",
   orchardB2 = "F C/E Dm7 Am/C BbMaj7 F/A Gm7-C F",
-  roseC = "Gm9 EbMaj7 Fadd9 Dm7 EbMaj7 Bb/D Cm7 Fadd9 Gm9 EbMaj7 Em7b5 Asus4-A7",
+  roseC =
+    "Gm9 EbMaj7 Fadd9 Dm7 EbMaj7 Bb/D Cm7 Fadd9 Gm9 EbMaj7 Em7b5 Asus4-A7",
   bridgeCoda = "Dm9 G/B Cadd9 Fmaj7 BbMaj7 Gm7 Asus4-A7 Dm9 Dm9 G/D";
 
 const bridgeHarp: Record<string, string> = {
@@ -293,7 +297,8 @@ const atlIntro = "Bbadd9 F/A Gm9 EbMaj7 Bbadd9 F/A EbMaj7 Fsus4",
   atlA2 = "Bbadd9 F/A Gm9 Dm/F EbMaj7 Fsus4-F Bbadd9 Bbadd9",
   atlB1 = "EbMaj7 Fadd9 Gm9 Dm/F EbMaj7 Bb/D Cm7 Fsus4-F",
   atlB2 = "EbMaj7 Fadd9 Gm9 Bb/F EbMaj7 Fadd9 Gm9 Gm9",
-  atlC = "Gm EbMaj7 Cm7 Dsus4-D7 Gm EbMaj7 AbMaj7 Bb/D Cm9 AbMaj7 Fm7 Gsus4-G AbMaj7 Bb F/G G7",
+  atlC =
+    "Gm EbMaj7 Cm7 Dsus4-D7 Gm EbMaj7 AbMaj7 Bb/D Cm9 AbMaj7 Fm7 Gsus4-G AbMaj7 Bb F/G G7",
   atlA1C = "Cadd9 G/B Am9 Em/G Fmaj7 C/E Dm9 Gsus4-G",
   atlA2C = "Cadd9 G/B Am9 Em/G Fmaj7 Gsus4-G Cadd9 Cadd9",
   atlCoda1 = "Fmaj7 C/E Dm9 Gsus4-G Am9 Em/G Fmaj7 Gsus4-G",
@@ -593,6 +598,45 @@ const atlCodaCello =
 
 const atlMarchSnare =
   "C4:1:.7 -:1 C4:.75:.55 C4:.25:.45 C4:1:.8 -:1 C4:.5:.55 C4:.5:.5 C4:.75:.65 C4:.25:.45 -:1";
+
+const musetteGuitar2 =
+  "-:1 A3+C4+E4:1 A3+C4+E4:1 -:1 A3+C4+E4:1 A3+C4+E4:1 -:1 G#3+B3+D4:1 G#3+B3+D4:1 -:1 G#3+B3+D4:1 G#3+B3+D4:1";
+const musetteBass3 =
+  "A2:1 -:2 A2:1 -:2 E2:1 -:2 E2:1 -:2 E2:1 -:2 E2:1 -:2 A2:1 -:2 A2:1 -:2 D2:1 -:2 D2:1 -:2 A2:1 -:2 A2:1 -:2 E2:1 -:2 E2:1 -:2 A2:1 -:2 A2:1 -:2";
+const musetteGuitar4 =
+  "-:1 A3+C4+E4:1 A3+C4+E4:1 -:1 A3+C4+E4:1 A3+C4+E4:1 -:1 G#3+B3+D4:1 G#3+B3+D4:1 -:1 G#3+B3+D4:1 G#3+B3+D4:1 -:1 G#3+B3+D4:1 G#3+B3+D4:1 -:1 G#3+B3+D4:1 G#3+B3+D4:1 -:1 A3+C4+E4:1 A3+C4+E4:1 -:1 A3+C4+E4:1 A3+C4+E4:1 -:1 A3+D4+F4:1 A3+D4+F4:1 -:1 A3+D4+F4:1 A3+D4+F4:1 -:1 A3+C4+E4:1 A3+C4+E4:1 -:1 A3+C4+E4:1 A3+C4+E4:1 -:1 G#3+B3+D4:1 G#3+B3+D4:1 -:1 G#3+B3+D4:1 G#3+B3+D4:1 -:1 A3+C4+E4:1 A3+C4+E4:1 -:1 A3+C4+E4:1 A3+C4+E4:1";
+const musetteBass5 =
+  "C3:1 -:2 C3:1 -:2 G2:1 -:2 G2:1 -:2 G2:1 -:2 G2:1 -:2 C3:1 -:2 C3:1 -:2 F2:1 -:2 F2:1 -:2 C3:1 -:2 C3:1 -:2 G2:1 -:2 G2:1 -:2 C3:1 -:2 E2:1 -:2";
+const musetteGuitar6 =
+  "-:1 G3+C4+E4:1 G3+C4+E4:1 -:1 G3+C4+E4:1 G3+C4+E4:1 -:1 B3+D4+F4:1 B3+D4+F4:1 -:1 B3+D4+F4:1 B3+D4+F4:1 -:1 B3+D4+F4:1 B3+D4+F4:1 -:1 B3+D4+F4:1 B3+D4+F4:1 -:1 G3+C4+E4:1 G3+C4+E4:1 -:1 G3+C4+E4:1 G3+C4+E4:1 -:1 A3+C4+F4:1 A3+C4+F4:1 -:1 A3+C4+F4:1 A3+C4+F4:1 -:1 G3+C4+E4:1 G3+C4+E4:1 -:1 G3+C4+E4:1 G3+C4+E4:1 -:1 B3+D4+F4:1 B3+D4+F4:1 -:1 B3+D4+F4:1 B3+D4+F4:1 -:1 G3+C4+E4:1 G3+C4+E4:1 -:1 G#3+B3+D4:1 G#3+B3+D4:1";
+const musetteGuitar8 =
+  "-:1 A3+C4+E4:1 A3+C4+E4:1 -:1 G#3+B3+D4:1 G#3+B3+D4:1 -:1 A3+C4+E4:1 A3+C4+E4:1 -:1 A3+C4+E4:1 A3+C4+E4:1";
+const musetteAccordion9 =
+  "E5:.5 A5:.5 C6:.5 E6:.5 C6:.5 A5:.5 E6:2 C6:1 D6:.5 B5:.5 G#5:.5 B5:.5 D6:.5 F6:.5 E6:2 B5:1 D6:.5 E6:.5 D6:.5 B5:.5 G#5:.5 E5:.5 G#5:1 B5:1 D6:1 C6:.5 E6:.5 A6:.5 E6:.5 C6:.5 A5:.5 A5:2 -:1 F6:1.5 E6:.5 D6:1 A5:1 D6:1 F6:1 E6:1.5 D6:.5 C6:1 A5:1 C6:1 E6:1 D6:.5 C6:.5 B5:.5 A5:.5 G#5:.5 B5:.5 E6:1 D6:1 B5:1 A5:.5 C6:.5 E6:.5 A6:1.5 A6:1 -:2";
+const musetteAccordion10 =
+  "G5:1 E6:1.5 D6:.5 C6:2 G5:1 F5:1 D6:1.5 C6:.5 B5:2 G5:1 B5:.5 D6:.5 F6:.5 D6:.5 B5:.5 G5:.5 F6:2 D6:1 E6:.5 G6:.5 E6:.5 C6:.5 G5:.5 E5:.5 C6:2 -:1 A5:1 F6:1.5 E6:.5 D6:1 C6:1 A5:1 G5:1 E6:1.5 D6:.5 C6:2 G5:1 D6:.5 E6:.5 F6:.5 E6:.5 D6:.5 B5:.5 G5:1 B5:1 D6:1 C6:1 E6:1 G6:1 G#5:1 B5:1 E6:1";
+const beatEbass1 =
+  "E2:1 E2:1 B2:1 E2:.5 B2:.5 A2:1 A2:1 E3:1 A2:.5 E3:.5 E2:1 E2:1 B2:1 E2:.5 B2:.5 B2:1 B2:1 F#3:1 B2:.5 F#3:.5";
+const beatMuted2 =
+  "G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 A3+C#4+E4:.5 A3+C#4+E4:.5:.6 A3+C#4+E4:.5 A3+C#4+E4:.5:.6 A3+C#4+E4:.5 A3+C#4+E4:.5:.6 A3+C#4+E4:.5 A3+C#4+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 B3+Eb4+F#4:.5 B3+Eb4+F#4:.5:.6 B3+Eb4+F#4:.5 B3+Eb4+F#4:.5:.6 B3+Eb4+F#4:.5 B3+Eb4+F#4:.5:.6 B3+Eb4+F#4:.5 B3+Eb4+F#4:.5:.6";
+const beatEbass3 =
+  "E2:1 E2:1 B2:1 E2:.5 B2:.5 E2:1 E2:1 B2:1 E2:.5 B2:.5 A2:1 A2:1 E3:1 A2:.5 E3:.5 A2:1 A2:1 E3:1 A2:.5 E3:.5 E2:1 E2:1 B2:1 E2:.5 B2:.5 C#3:1 C#3:1 G#2:1 C#3:.5 G#2:.5 A2:1 A2:1 B2:1 B2:1 E2:1 E2:1 B2:1 E2:.5 B2:.5";
+const beatMuted4 =
+  "G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 A3+C#4+E4:.5 A3+C#4+E4:.5:.6 A3+C#4+E4:.5 A3+C#4+E4:.5:.6 A3+C#4+E4:.5 A3+C#4+E4:.5:.6 A3+C#4+E4:.5 A3+C#4+E4:.5:.6 A3+C#4+E4:.5 A3+C#4+E4:.5:.6 A3+C#4+E4:.5 A3+C#4+E4:.5:.6 A3+C#4+E4:.5 A3+C#4+E4:.5:.6 A3+C#4+E4:.5 A3+C#4+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+C#4+E4:.5 G#3+C#4+E4:.5:.6 G#3+C#4+E4:.5 G#3+C#4+E4:.5:.6 G#3+C#4+E4:.5 G#3+C#4+E4:.5:.6 G#3+C#4+E4:.5 G#3+C#4+E4:.5:.6 A3+C#4+E4:.5 A3+C#4+E4:.5:.6 A3+C#4+E4:.5 A3+C#4+E4:.5:.6 B3+Eb4+F#4:.5 B3+Eb4+F#4:.5:.6 B3+Eb4+F#4:.5 B3+Eb4+F#4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6";
+const beatEbass5 =
+  "A2:1 A2:1 E3:1 A2:.5 E3:.5 B2:1 B2:1 F#3:1 B2:.5 F#3:.5 E2:1 E2:1 B2:1 E2:.5 B2:.5 C#3:1 C#3:1 G#2:1 C#3:.5 G#2:.5 A2:1 A2:1 E3:1 A2:.5 E3:.5 B2:1 B2:1 F#3:1 B2:.5 F#3:.5 E2:1 E2:1 B2:1 E2:.5 B2:.5 E2:1 E2:1 B2:1 E2:.5 B2:.5";
+const beatMuted6 =
+  "A3+C#4+E4:.5 A3+C#4+E4:.5:.6 A3+C#4+E4:.5 A3+C#4+E4:.5:.6 A3+C#4+E4:.5 A3+C#4+E4:.5:.6 A3+C#4+E4:.5 A3+C#4+E4:.5:.6 B3+Eb4+F#4:.5 B3+Eb4+F#4:.5:.6 B3+Eb4+F#4:.5 B3+Eb4+F#4:.5:.6 B3+Eb4+F#4:.5 B3+Eb4+F#4:.5:.6 B3+Eb4+F#4:.5 B3+Eb4+F#4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+C#4+E4:.5 G#3+C#4+E4:.5:.6 G#3+C#4+E4:.5 G#3+C#4+E4:.5:.6 G#3+C#4+E4:.5 G#3+C#4+E4:.5:.6 G#3+C#4+E4:.5 G#3+C#4+E4:.5:.6 A3+C#4+E4:.5 A3+C#4+E4:.5:.6 A3+C#4+E4:.5 A3+C#4+E4:.5:.6 A3+C#4+E4:.5 A3+C#4+E4:.5:.6 A3+C#4+E4:.5 A3+C#4+E4:.5:.6 B3+Eb4+F#4:.5 B3+Eb4+F#4:.5:.6 B3+Eb4+F#4:.5 B3+Eb4+F#4:.5:.6 B3+Eb4+F#4:.5 B3+Eb4+F#4:.5:.6 B3+Eb4+F#4:.5 B3+Eb4+F#4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6 G#3+B3+E4:.5 G#3+B3+E4:.5:.6";
+const beatOrgan7 =
+  "A3+C#4+E4:4 B3+Eb4+F#4:4 G#3+B3+E4:4 G#3+C#4+E4:4 A3+C#4+E4:4 B3+Eb4+F#4:4 G#3+B3+E4:4 G#3+B3+E4:4";
+const beatEguitar9 =
+  "E5:.5 G#5:.5 B5:.5 G#5:.5 E6:1 B5:1 A5:.5 C#6:.5 E6:.5 C#6:.5 A6:1 E6:1 E5:.5 G#5:.5 B5:.5 G#5:.5 E6:1 B5:1 B5:.5 Eb6:.5 F#6:.5 Eb6:.5 B6:1 -:1";
+const beatEguitar10 =
+  "G#5:1 B5:1 G#5:.5 F#5:.5 E5:1 G#5:.5 B5:.5 E6:1 B5:2 C#6:1 E6:1 C#6:.5 B5:.5 A5:1 A5:.5 C#6:.5 E6:1 C#6:2 G#5:1 B5:1 G#5:.5 F#5:.5 E5:1 E5:.5 G#5:.5 C#6:1 B5:1 G#5:1 A5:.5 C#6:.5 E6:1 Eb6:.5 F#6:.5 B5:1 E6:2 -:2";
+const beatEguitar11 =
+  "E6:1.5 C#6:.5 A5:1 C#6:1 F#6:1.5 Eb6:.5 B5:1 Eb6:1 G#6:1 E6:1 B5:1 E6:1 G#5:1 C#6:1 E6:2 E6:1.5 C#6:.5 A5:1 C#6:1 F#6:1 Eb6:1 F#6:1 A6:1 G#6:2 E6:1 B5:1 E6:3 -:1";
+const beatEguitar13 =
+  "E5:.5 G#5:.5 B5:.5 G#5:.5 E6:1 B5:1 A5:.5 C#6:.5 E6:.5 C#6:.5 A6:1 E6:1 E5:.5 G#5:.5 B5:.5 G#5:.5 E6:1 B5:1 E5+G#5+B5+E6:3 -:1";
 
 export const europeanThemes: LayeredTheme[] = [
   {
@@ -1780,6 +1824,602 @@ export const europeanThemes: LayeredTheme[] = [
         loop: "G4:4 G3:4",
         velocity: 0.06,
         enter: 62,
+      },
+    ],
+  },
+  {
+    id: "bal-musette",
+    title: "Dance hall by the canal",
+    subtitle:
+      "A quick minor-key accordion waltz with running eighths, turning sunny in the middle; a neighbourhood dance hall on a Saturday.",
+    place: "Paris, rue de Lappe, c. 1930",
+    culture: "european",
+    years: [1900, 1965],
+    lon: [-25, 45],
+    lat: [35, 72],
+    evidence:
+      "Documented: the Parisian bal-musette of c. 1900–1950, with accordion waltzes in the minor with a major trio, guitar or banjo accompaniment and bass. The piece is original in that idiom.",
+    bpm: 150,
+    meter: 3,
+    bars: 104,
+    key: "A minor, C major in the middle",
+    sections: [
+      { bar: 0, label: "Intro" },
+      { bar: 4, label: "Waltz" },
+      { bar: 20, label: "Waltz" },
+      { bar: 36, label: "Trio" },
+      { bar: 52, label: "Waltz" },
+      { bar: 68, label: "Trio" },
+      { bar: 84, label: "Waltz" },
+      { bar: 100, label: "Out" },
+    ],
+    layers: [
+      {
+        voice: "bass",
+        stem: "bass",
+        loop: "A2:1 -:2 A2:1 -:2 E2:1 -:2 E2:1 -:2",
+        velocity: 0.2,
+        exit: 4,
+      },
+      {
+        voice: "guitar",
+        stem: "harmony",
+        loop: musetteGuitar2,
+        velocity: 0.1,
+        exit: 4,
+        pan: -0.25,
+      },
+      {
+        voice: "bass",
+        stem: "bass",
+        loop: musetteBass3,
+        velocity: 0.2,
+        enter: 4,
+        exit: 20,
+      },
+      {
+        voice: "bass",
+        stem: "bass",
+        loop: musetteBass3,
+        velocity: 0.2,
+        enter: 20,
+        exit: 36,
+      },
+      {
+        voice: "bass",
+        stem: "bass",
+        loop: musetteBass3,
+        velocity: 0.2,
+        enter: 52,
+        exit: 68,
+      },
+      {
+        voice: "bass",
+        stem: "bass",
+        loop: musetteBass3,
+        velocity: 0.2,
+        enter: 84,
+        exit: 100,
+      },
+      {
+        voice: "guitar",
+        stem: "harmony",
+        loop: musetteGuitar4,
+        velocity: 0.1,
+        enter: 4,
+        exit: 20,
+        pan: -0.25,
+      },
+      {
+        voice: "guitar",
+        stem: "harmony",
+        loop: musetteGuitar4,
+        velocity: 0.1,
+        enter: 20,
+        exit: 36,
+        pan: -0.25,
+      },
+      {
+        voice: "guitar",
+        stem: "harmony",
+        loop: musetteGuitar4,
+        velocity: 0.1,
+        enter: 52,
+        exit: 68,
+        pan: -0.25,
+      },
+      {
+        voice: "guitar",
+        stem: "harmony",
+        loop: musetteGuitar4,
+        velocity: 0.1,
+        enter: 84,
+        exit: 100,
+        pan: -0.25,
+      },
+      {
+        voice: "bass",
+        stem: "bass",
+        loop: musetteBass5,
+        velocity: 0.2,
+        enter: 36,
+        exit: 52,
+      },
+      {
+        voice: "bass",
+        stem: "bass",
+        loop: musetteBass5,
+        velocity: 0.2,
+        enter: 68,
+        exit: 84,
+      },
+      {
+        voice: "guitar",
+        stem: "harmony",
+        loop: musetteGuitar6,
+        velocity: 0.1,
+        enter: 36,
+        exit: 52,
+        pan: -0.25,
+      },
+      {
+        voice: "guitar",
+        stem: "harmony",
+        loop: musetteGuitar6,
+        velocity: 0.1,
+        enter: 68,
+        exit: 84,
+        pan: -0.25,
+      },
+      {
+        voice: "bass",
+        stem: "bass",
+        loop: "A2:1 -:2 E2:1 -:2 A2:1 -:2 A2:1 -:2",
+        velocity: 0.2,
+        enter: 100,
+      },
+      {
+        voice: "guitar",
+        stem: "harmony",
+        loop: musetteGuitar8,
+        velocity: 0.1,
+        enter: 100,
+        pan: -0.25,
+      },
+      {
+        voice: "accordion",
+        stem: "melody",
+        loop: musetteAccordion9,
+        velocity: 0.19,
+        enter: 4,
+        exit: 20,
+      },
+      {
+        voice: "accordion",
+        stem: "melody",
+        loop: musetteAccordion9,
+        velocity: 0.19,
+        enter: 20,
+        exit: 36,
+      },
+      {
+        voice: "accordion",
+        stem: "melody",
+        loop: musetteAccordion9,
+        velocity: 0.19,
+        enter: 52,
+        exit: 68,
+      },
+      {
+        voice: "accordion",
+        stem: "melody",
+        loop: musetteAccordion9,
+        velocity: 0.19,
+        enter: 84,
+        exit: 100,
+      },
+      {
+        voice: "accordion",
+        stem: "melody",
+        loop: musetteAccordion10,
+        velocity: 0.18,
+        enter: 36,
+        exit: 52,
+      },
+      {
+        voice: "accordion",
+        stem: "melody",
+        loop: musetteAccordion10,
+        velocity: 0.18,
+        enter: 68,
+        exit: 84,
+      },
+      {
+        voice: "celesta",
+        stem: "melody",
+        loop: musetteAccordion10,
+        velocity: 0.06,
+        enter: 36,
+        exit: 52,
+        transpose: 12,
+        pan: 0.25,
+      },
+      {
+        voice: "celesta",
+        stem: "melody",
+        loop: musetteAccordion10,
+        velocity: 0.06,
+        enter: 68,
+        exit: 84,
+        transpose: 12,
+        pan: 0.25,
+      },
+      {
+        voice: "brush",
+        stem: "percussion",
+        loop: "C4:1:.5 C4:1 C4:1",
+        velocity: 0.05,
+        enter: 20,
+        pan: 0.2,
+      },
+      {
+        voice: "clarinet",
+        stem: "melody",
+        loop: "C5:.5 F5:.5 A5:.5 C6:.5 A5:.5 F5:.5 C6:2 A5:1 B5:.5 G5:.5 F5:.5 G5:.5 B5:.5 D6:.5 C6:2 G5:1 B5:.5 C6:.5 B5:.5 G5:.5 F5:.5 C5:.5 F5:1 G5:1 B5:1 A5:.5 C6:.5 F6:.5 C6:.5 A5:.5 F5:.5 F5:2 -:1 D6:1.5 C6:.5 B5:1 F5:1 B5:1 D6:1 C6:1.5 B5:.5 A5:1 F5:1 A5:1 C6:1 B5:.5 A5:.5 G5:.5 F5:.5 F5:.5 G5:.5 C6:1 B5:1 G5:1 F5:.5 A5:.5 C6:.5 F6:1.5 F6:1 -:2",
+        velocity: 0.07,
+        enter: 68,
+        exit: 84,
+        pan: 0.2,
+      },
+      {
+        voice: "accordion",
+        stem: "melody",
+        loop: "-:3 -:3 E5:.5 G#5:.5 B5:.5 D6:.5 E6:1 E6:2 -:1",
+        velocity: 0.17,
+        exit: 4,
+      },
+      {
+        voice: "accordion",
+        stem: "melody",
+        loop: "A5:.5 C6:.5 E6:.5 A6:1.5 G#6:1 E6:1 B5:1 A5+C6+E6:3 A5:1 -:2",
+        velocity: 0.18,
+        enter: 100,
+      },
+    ],
+  },
+  {
+    id: "coffee-bar-beat",
+    title: "Sixpence in the coffee bar",
+    subtitle:
+      "A chiming guitar tune over chopped chords, a walking electric bass and a reedy organ in the chorus; four boys and one amplifier.",
+    place: "A coffee bar in Liverpool, c. 1963",
+    culture: "european",
+    years: [1958, 1990],
+    lon: [-25, 45],
+    lat: [35, 72],
+    evidence:
+      "Documented: the beat groups of Britain and the continent, c. 1960–66, with two electric guitars, bass, drums, handclaps and a combo organ. The piece is original in that idiom.",
+    bpm: 126,
+    meter: 4,
+    bars: 64,
+    key: "E major",
+    sections: [
+      { bar: 0, label: "Intro" },
+      { bar: 4, label: "Verse" },
+      { bar: 12, label: "Verse" },
+      { bar: 20, label: "Chorus" },
+      { bar: 28, label: "Verse" },
+      { bar: 36, label: "Chorus" },
+      { bar: 44, label: "Organ" },
+      { bar: 52, label: "Chorus" },
+      { bar: 60, label: "Out" },
+    ],
+    layers: [
+      {
+        voice: "ebass",
+        stem: "bass",
+        loop: beatEbass1,
+        velocity: 0.22,
+        exit: 4,
+      },
+      {
+        voice: "ebass",
+        stem: "bass",
+        loop: beatEbass1,
+        velocity: 0.22,
+        enter: 60,
+      },
+      {
+        voice: "muted",
+        stem: "harmony",
+        loop: beatMuted2,
+        velocity: 0.07,
+        exit: 4,
+        pan: -0.3,
+      },
+      {
+        voice: "muted",
+        stem: "harmony",
+        loop: beatMuted2,
+        velocity: 0.07,
+        enter: 60,
+        pan: -0.3,
+      },
+      {
+        voice: "ebass",
+        stem: "bass",
+        loop: beatEbass3,
+        velocity: 0.22,
+        enter: 4,
+        exit: 12,
+      },
+      {
+        voice: "ebass",
+        stem: "bass",
+        loop: beatEbass3,
+        velocity: 0.22,
+        enter: 12,
+        exit: 20,
+      },
+      {
+        voice: "ebass",
+        stem: "bass",
+        loop: beatEbass3,
+        velocity: 0.22,
+        enter: 28,
+        exit: 36,
+      },
+      {
+        voice: "ebass",
+        stem: "bass",
+        loop: beatEbass3,
+        velocity: 0.22,
+        enter: 44,
+        exit: 52,
+      },
+      {
+        voice: "muted",
+        stem: "harmony",
+        loop: beatMuted4,
+        velocity: 0.07,
+        enter: 4,
+        exit: 12,
+        pan: -0.3,
+      },
+      {
+        voice: "muted",
+        stem: "harmony",
+        loop: beatMuted4,
+        velocity: 0.07,
+        enter: 12,
+        exit: 20,
+        pan: -0.3,
+      },
+      {
+        voice: "muted",
+        stem: "harmony",
+        loop: beatMuted4,
+        velocity: 0.07,
+        enter: 28,
+        exit: 36,
+        pan: -0.3,
+      },
+      {
+        voice: "muted",
+        stem: "harmony",
+        loop: beatMuted4,
+        velocity: 0.07,
+        enter: 44,
+        exit: 52,
+        pan: -0.3,
+      },
+      {
+        voice: "ebass",
+        stem: "bass",
+        loop: beatEbass5,
+        velocity: 0.22,
+        enter: 20,
+        exit: 28,
+      },
+      {
+        voice: "ebass",
+        stem: "bass",
+        loop: beatEbass5,
+        velocity: 0.22,
+        enter: 36,
+        exit: 44,
+      },
+      {
+        voice: "ebass",
+        stem: "bass",
+        loop: beatEbass5,
+        velocity: 0.22,
+        enter: 52,
+        exit: 60,
+      },
+      {
+        voice: "muted",
+        stem: "harmony",
+        loop: beatMuted6,
+        velocity: 0.07,
+        enter: 20,
+        exit: 28,
+        pan: -0.3,
+      },
+      {
+        voice: "muted",
+        stem: "harmony",
+        loop: beatMuted6,
+        velocity: 0.07,
+        enter: 36,
+        exit: 44,
+        pan: -0.3,
+      },
+      {
+        voice: "muted",
+        stem: "harmony",
+        loop: beatMuted6,
+        velocity: 0.07,
+        enter: 52,
+        exit: 60,
+        pan: -0.3,
+      },
+      {
+        voice: "organ",
+        stem: "harmony",
+        loop: beatOrgan7,
+        velocity: 0.07,
+        enter: 20,
+        exit: 28,
+        pan: 0.25,
+      },
+      {
+        voice: "organ",
+        stem: "harmony",
+        loop: beatOrgan7,
+        velocity: 0.07,
+        enter: 36,
+        exit: 44,
+        pan: 0.25,
+      },
+      {
+        voice: "organ",
+        stem: "harmony",
+        loop: beatOrgan7,
+        velocity: 0.07,
+        enter: 52,
+        exit: 60,
+        pan: 0.25,
+      },
+      {
+        voice: "kick",
+        stem: "percussion",
+        loop: "C2:1 -:1 C2:.5 C2:.5 -:1",
+        velocity: 0.22,
+        exit: 63,
+      },
+      {
+        voice: "snare",
+        stem: "percussion",
+        loop: "-:1 C4:1 -:1 C4:1",
+        velocity: 0.1,
+        enter: 2,
+        exit: 63,
+      },
+      {
+        voice: "hat",
+        stem: "percussion",
+        loop: "C4:.5",
+        velocity: 0.05,
+        enter: 4,
+        exit: 63,
+        pan: 0.3,
+      },
+      {
+        voice: "clap",
+        stem: "percussion",
+        loop: "-:1 C4:1 -:1 C4:.5 C4:.5",
+        velocity: 0.08,
+        enter: 20,
+        exit: 28,
+        pan: -0.2,
+      },
+      {
+        voice: "clap",
+        stem: "percussion",
+        loop: "-:1 C4:1 -:1 C4:.5 C4:.5",
+        velocity: 0.08,
+        enter: 36,
+        exit: 44,
+        pan: -0.2,
+      },
+      {
+        voice: "clap",
+        stem: "percussion",
+        loop: "-:1 C4:1 -:1 C4:.5 C4:.5",
+        velocity: 0.08,
+        enter: 52,
+        exit: 60,
+        pan: -0.2,
+      },
+      {
+        voice: "eguitar",
+        stem: "melody",
+        loop: beatEguitar9,
+        velocity: 0.17,
+        exit: 4,
+        pan: 0.15,
+      },
+      {
+        voice: "eguitar",
+        stem: "melody",
+        loop: beatEguitar10,
+        velocity: 0.18,
+        enter: 4,
+        exit: 12,
+        pan: 0.15,
+      },
+      {
+        voice: "eguitar",
+        stem: "melody",
+        loop: beatEguitar10,
+        velocity: 0.18,
+        enter: 12,
+        exit: 20,
+        pan: 0.15,
+      },
+      {
+        voice: "eguitar",
+        stem: "melody",
+        loop: beatEguitar10,
+        velocity: 0.18,
+        enter: 28,
+        exit: 36,
+        pan: 0.15,
+      },
+      {
+        voice: "eguitar",
+        stem: "melody",
+        loop: beatEguitar11,
+        velocity: 0.18,
+        enter: 20,
+        exit: 28,
+        pan: 0.15,
+      },
+      {
+        voice: "eguitar",
+        stem: "melody",
+        loop: beatEguitar11,
+        velocity: 0.18,
+        enter: 36,
+        exit: 44,
+        pan: 0.15,
+      },
+      {
+        voice: "eguitar",
+        stem: "melody",
+        loop: beatEguitar11,
+        velocity: 0.18,
+        enter: 52,
+        exit: 60,
+        pan: 0.15,
+      },
+      {
+        voice: "organ",
+        stem: "melody",
+        loop: beatEguitar10,
+        velocity: 0.15,
+        enter: 44,
+        exit: 52,
+        pan: 0.2,
+      },
+      {
+        voice: "eguitar",
+        stem: "melody",
+        loop: beatEguitar13,
+        velocity: 0.17,
+        enter: 60,
+        pan: 0.15,
       },
     ],
   },

@@ -14,13 +14,14 @@ import json
 import sys
 from pathlib import Path
 from PIL import Image, ImageDraw
+Image.MAX_IMAGE_PIXELS = None
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 OUT = ROOT / 'artifacts/towns'
 
 def atlases():
     out = []
-    for path in ('packs/worksites', 'packs/buildings', 'packs/regional-buildings', 'packs/camp-buildings', 'packs/modern-buildings', 'packs/street-buildings', 'packs/civic', 'packs/sacred-buildings', 'packs/precincts', 'packs/atlas', 'props/atlas', 'props/vehicles', 'nature/atlas'):
+    for path in ('packs/worksites', 'packs/buildings', 'packs/regional-buildings', 'packs/camp-buildings', 'packs/modern-buildings', 'packs/street-buildings', 'packs/civic', 'packs/sacred-buildings', 'packs/precincts', 'packs/atlas', 'props/atlas', 'props/vehicles', 'props/trains', 'nature/atlas'):
         out.append((Image.open(ROOT / f'public/{path}.png').convert('RGBA'),
                     json.loads((ROOT / f'public/{path}.json').read_text())['frames']))
     return out
@@ -56,9 +57,60 @@ def compose(name, sheets, models, crop=None):
         x, y = px(o['x'], o['y'])
         ax = piv['x'] * spr.width if piv else spr.width / 2
         draw.append((o['y'] * 16 + 10, o['sprite'], round(x + 8 - ax), y + 16 - spr.height))
-    for _, n, x, y in sorted(draw, key=lambda v: v[0]):
+    # Grounded shadows for streetcars go beneath depth-sorted sprites; streetcars and overhead wires depth-sort with trees and buildings.
+    if t.get('trams'):
+        sh = Image.new('RGBA', (W, W), (0, 0, 0, 0))
+        sd = ImageDraw.Draw(sh)
+        for tr in t['trams']:
+            tx = (tr['x'] - cx + R) * 16
+            ty = (tr['y'] - cy + R) * 16
+            tl = tr.get('topLength', tr['length'])
+            if tr['axis'] == 'x':
+                rx, ry = tr['length'] / 2 - 2, 7
+                sd.rounded_rectangle((tx - rx, ty - 3, tx + rx, ty + ry + 3), radius=4, fill=(24, 22, 32, 96))
+            else:
+                rx, ry = tr['width'] / 2, tl / 2 - 1
+                sd.rounded_rectangle((tx - rx, ty - ry, tx + rx, ty + ry + 3), radius=4, fill=(24, 22, 32, 96))
+            spr, _ = frame(tr['frame'])
+            if not spr: continue
+            x = round(tx - spr.width / 2)
+            y = round((ty + 7 if tr['axis'] == 'x' else ty + tl / 2) - spr.height)
+            depth = tr['y'] * 16 + 6 if tr['axis'] == 'x' else tr['y'] * 16 + tl / 2 - 2
+            draw.append((depth, tr['frame'], x, y, bool(tr.get('flip'))))
+        im.alpha_composite(sh)
+    for w in t.get('tramWires', []):
+        depth = (w['edge'] + w['span'] / 2) * 16 + 34 if w['axis'] == 'x' else 1e9
+        draw.append((depth, '__wire__', w, 0))
+    for item in sorted(draw, key=lambda v: v[0]):
+        _, n, x, y = item[:4]
+        if n == '__wire__':
+            w = x
+            wl = Image.new('RGBA', (W, W), (0, 0, 0, 0))
+            wd = ImageDraw.Draw(wl)
+            wo = w['wireOffset']
+            tlo = (min(w['tracks']) - (cy if w['axis'] == 'x' else cx) + R) * 16 - 10
+            thi = (max(w['tracks']) - (cy if w['axis'] == 'x' else cx) + R) * 16 + 10
+            if w['axis'] == 'x':
+                x0, x1 = (w['lo'] - cx + R) * 16, (w['hi'] - cx + R + 1) * 16
+                for vx in range(int(x0) + 48, int(x1) - 32, 160):
+                    wd.line((vx, tlo - wo, vx, thi - wo), fill=(38, 44, 54, 52), width=1)
+                for ty in w['tracks']:
+                    yy = round((ty - cy + R) * 16 - wo)
+                    wd.line((x0, yy, x1, yy), fill=(38, 44, 54, 88), width=1)
+            else:
+                y0, y1 = (w['lo'] - cy + R) * 16 - wo, (w['hi'] - cy + R + 1) * 16 - wo
+                for vy in range(int(y0) + 48, int(y1) - 32, 160):
+                    wd.line((tlo, vy, thi, vy), fill=(38, 44, 54, 48), width=1)
+                for tx in w['tracks']:
+                    xx = round((tx - cx + R) * 16)
+                    wd.line((xx, y0, xx, y1), fill=(38, 44, 54, 78), width=1)
+            im.alpha_composite(wl)
+            continue
+        flip = item[4] if len(item) > 4 else False
         spr, _ = frame(n)
         if not spr: continue
+        if flip:
+            spr = spr.transpose(Image.FLIP_LEFT_RIGHT)
         # Clip rather than skip: a stand or a tower can rise past the crop.
         a, b = max(0, -x), max(0, -y)
         c, e = min(spr.width, W - x), min(spr.height, W - y)

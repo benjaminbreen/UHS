@@ -5294,6 +5294,124 @@
         "Cuezcomatl",
         "Date palm"
       ]
+    },
+    {
+      "id": "brick-works-wall",
+      "name": "Brick factory perimeter wall",
+      "group": "Storage & carrying",
+      "size": [
+        18,
+        44
+      ],
+      "description": "Soot-weathered Victorian brick factory perimeter wall with limestone coping and iron security spikes.",
+      "variants": [
+        "Across",
+        "Depth"
+      ]
+    },
+    {
+      "id": "gatehouse",
+      "name": "Factory gatehouse",
+      "group": "Storage & carrying",
+      "size": [
+        48,
+        48
+      ],
+      "description": "Industrial entrance weighbridge or security kiosk with striped boom barrier arm.",
+      "variants": [
+        "Brick weighbridge",
+        "Concrete security kiosk",
+        "Corrugated guard hut"
+      ]
+    },
+    {
+      "id": "yard-shed",
+      "name": "Industrial yard outbuilding",
+      "group": "Storage & carrying",
+      "size": [
+        64,
+        54
+      ],
+      "description": "Compact factory compound outbuilding: corrugated tool shed, brick electrical substation, or Victorian boiler annex.",
+      "variants": [
+        "Maintenance shed",
+        "Electrical substation",
+        "Boiler annex"
+      ]
+    },
+    {
+      "id": "shipping-container",
+      "name": "Shipping container",
+      "group": "Storage & carrying",
+      "size": [
+        56,
+        38
+      ],
+      "description": "Corrugated steel 20-foot intermodal freight container for post-1960 industrial yards.",
+      "variants": [
+        "Cobalt blue",
+        "Oxide red",
+        "Olive green"
+      ]
+    },
+    {
+      "id": "pipe-stack",
+      "name": "Industrial pipe and beam staging",
+      "group": "Storage & carrying",
+      "size": [
+        48,
+        34
+      ],
+      "description": "Yard stock resting on timber sleepers: flanged steel pipes, rolled I-beams, or giant armoured cable reels.",
+      "variants": [
+        "Steel pipes",
+        "Rolled I-beams",
+        "Cable reels"
+      ]
+    },
+    {
+      "id": "bulk-heap",
+      "name": "Industrial bulk stockpile",
+      "group": "Storage & carrying",
+      "size": [
+        48,
+        30
+      ],
+      "description": "Open yard raw-material mound: anthracite coal, iron ore and scrap, or crushed limestone.",
+      "variants": [
+        "Coal heap",
+        "Iron ore and scrap",
+        "Limestone aggregate"
+      ]
+    },
+    {
+      "id": "industrial-dumpster",
+      "name": "Industrial waste skip",
+      "group": "Storage & carrying",
+      "size": [
+        42,
+        32
+      ],
+      "description": "Heavy steel factory roll-off skip filled with timber crates, scrap steel, or yard waste.",
+      "variants": [
+        "Green timber skip",
+        "Rust scrap skip",
+        "Blue waste skip"
+      ]
+    },
+    {
+      "id": "floodlight-mast",
+      "name": "Yard floodlight tower",
+      "group": "Street furniture",
+      "size": [
+        24,
+        64
+      ],
+      "description": "Tall industrial compound corner light tower: galvanised lattice halogen mast or Victorian arc-lamp standard.",
+      "variants": [
+        "Lattice floodlight",
+        "Victorian arc mast"
+      ]
     }
   ]
 }

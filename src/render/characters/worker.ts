@@ -1,6 +1,7 @@
 import type { RestingExpression } from "../../core/persona";
 import type { CharacterAppearance } from "../../core/character";
 import { drawCharacterG } from "./doll/draw";
+import { setDollStyle, type DollStyle } from "./doll/hybrid";
 import type { CharacterPose } from "./poses";
 import type { CarriedArt } from "./props";
 import { setSpriteLight, type SpriteLight } from "./v2/pixels";
@@ -11,12 +12,13 @@ export type CharacterFrameRequest = {
   direction: number;
   facing?: number;
   expression: RestingExpression;
-  sidelong: boolean;
+  gaze: number;
   pose: CharacterPose;
   frame: number;
   turn?: number;
   condition?: number;
   light: SpriteLight;
+  style: DollStyle;
   prop?: Omit<CarriedArt, "image"> & { pixels: Uint8ClampedArray };
 };
 
@@ -44,10 +46,11 @@ self.onmessage = (event: MessageEvent<CharacterFrameRequest>) => {
       prop = { ...art, image: propCanvas as unknown as HTMLCanvasElement };
     }
     setSpriteLight(request.light);
+    setDollStyle(request.style);
     const context = ctx as unknown as CanvasRenderingContext2D;
     drawCharacterG(
       context, request.appearance, request.direction, request.pose,
-      request.frame, prop, request.facing, request.expression, request.turn, request.condition, request.sidelong,
+      request.frame, prop, request.facing, request.expression, request.turn, request.condition, request.gaze,
     );
     const pixels = ctx.getImageData(0, 0, 80, 80).data;
     self.postMessage({ signature: request.signature, pixels }, {

@@ -16,11 +16,11 @@ export const shopKinds: ShopKind[] = [
   { id: "fish", label: "Fish stall", match: /fish/, goods: ["fish"] },
   { id: "tools", label: "Smithy", match: /smith|iron|forge|farrier|cutler|nail|armou?r/, fixture: ["fixture", "anvil"], goods: ["ironwork"] },
   { id: "timber", label: "Workshop", match: /carpent|joiner|cooper|wheelwright|cabinet|turner|timber|wood/, fixture: ["fixture"], goods: ["timber"] },
-  { id: "pots", label: "Pottery", match: /pot|ceram|porcelain|kiln|tile/, fixture: ["throw"], goods: ["pots"] },
+  { id: "pots", label: "Pottery", match: /\bpot|ceram|porcelain|kiln|tile/, fixture: ["throw"], goods: ["pots"] },
   { id: "cloth", label: "Draper's shop", match: /weav|fuller|cloth|draper|mercer|tailor|silk|dye|linen|wool|textile|sew/, goods: ["cloth"] },
   { id: "leather", label: "Leather shop", match: /leather|tann|cobbl|shoe|saddl|glov|cord/, fixture: ["fixture"], goods: ["leather"] },
   { id: "candles", label: "Chandlery", match: /candle|chandl|soap|tallow|wax/, goods: ["light"] },
-  { id: "apothecary", label: "Apothecary", match: /apothec|drug|herb|physic|spice|perfum|pharmac|clinic/, goods: ["oil"] },
+  { id: "apothecary", label: "Apothecary", match: /apothec|drug|herb|physic|spice|perfum|pharmac|clinic/, fixture: ["fixture"], goods: ["oil"] },
   { id: "cafe", label: "Café", match: /caf[eé]|coffee|ice cream|tea ?(house|room)/, goods: ["drink"], serves: true },
   { id: "pub", label: "Taproom", match: /publican|innkeep|tavern|bartend|barkeep|saloon|hotel/, goods: ["drink"], serves: true },
   { id: "eatery", label: "Eating house", match: /diner|burger|pizz|cook|waiter|restaura|noodle/, goods: ["drink"], serves: true },
@@ -143,8 +143,8 @@ function servingHouse(home: InteriorProfile, kind: ShopKind, site: { lon: number
 export function shopFor(home: InteriorProfile, kind: ShopKind, site: { lon: number; lat: number; year: number }, bench?: string): InteriorProfile {
   if (kind.serves) return servingHouse(home, kind, site);
   const form = counterForm(site.lon, site.lat, site.year);
-  const fixture = kind.id === "bread" ? breadFixture(site, bench) : undefined;
-  const tool: Kind | undefined = bench?.includes("loom") ? "loom" : bench === "workbench" ? "fixture" : undefined;
+  const fixture = kind.id === "bread" ? breadFixture(site, bench) : bench === "press" ? "press" : undefined;
+  const tool: Kind | undefined = bench?.includes("loom") ? "loom" : bench === "workbench" || bench === "press" ? "fixture" : undefined;
   const figure = shopFigure(kind, site);
   // The fitted shops (`FITS`): a Roman bar, and the grocer of packets and tins.
   const stock = form === "taberna" && (kind.id === "drink" || kind.id === "tea")

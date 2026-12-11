@@ -44,8 +44,8 @@ TIN = ramp(240, 0.014, lift=-0.02)
 RUST = ramp(40, 0.09, lift=-0.12)
 ROOM = ramp(320, 0.03, lift=-0.16)
 GLASS = op.GLASS
-TINT = {'blue': ramp(232, 0.06, lift=-0.06), 'bronze': ramp(58, 0.045, lift=-0.16),
-        'green': ramp(185, 0.055, lift=-0.08), 'sky': ramp(225, 0.06, lift=0.02)}
+TINT = {'blue': ramp(230, 0.048, lift=-0.09), 'bronze': ramp(56, 0.048, lift=-0.15),
+        'green': ramp(180, 0.044, lift=-0.10), 'sky': ramp(222, 0.044, lift=-0.02)}
 BRICK = RAMPS['brick']
 BUFF = ramp(72, 0.065, lift=0.02)
 CHOCOLATE = ramp(36, 0.075, lift=-0.1)
@@ -66,11 +66,11 @@ SALMON = ramp(36, 0.075, lift=0.03)
 BUTTER = ramp(92, 0.085, lift=0.04)
 SKY = ramp(228, 0.05, lift=0.03)
 RED = ramp(27, 0.16, lift=-0.04)
-BLUE = ramp(258, 0.13, lift=-0.06)
+BLUE = ramp(248, 0.082, lift=-0.08)
 GREEN = ramp(150, 0.12, lift=-0.08)
 YELLOW = ramp(92, 0.15, lift=0.03)
 ORANGE = ramp(55, 0.15, lift=0.0)
-TEAL = ramp(195, 0.09, lift=-0.04)
+TEAL = ramp(192, 0.064, lift=-0.07)
 INK = ramp(280, 0.02, lift=-0.3)
 GOLD = ramp(80, 0.11, lift=-0.04)
 SHAKE = ramp(48, 0.07, lift=-0.1)
@@ -78,14 +78,14 @@ TILES = [ramp(75, 0.035, lift=0.03), ramp(48, 0.045, lift=-0.05), ramp(165, 0.02
 JTILES = [ramp(36, 0.1, lift=-0.06), ramp(160, 0.075, lift=-0.1), ramp(90, 0.014, lift=0.05), ramp(250, 0.08, lift=-0.08)]
 HOTPINK = ramp(355, 0.15, lift=0.0)
 LIME = ramp(122, 0.15, lift=0.02)
-TURQ = ramp(192, 0.12, lift=0.0)
+TURQ = ramp(186, 0.076, lift=-0.04)
 VIOLET = ramp(300, 0.12, lift=-0.04)
 SAFFRON = ramp(68, 0.16, lift=0.03)
 CRIMSON = ramp(22, 0.16, lift=-0.1)
-JADE = ramp(165, 0.1, lift=-0.12)
-COBALT = ramp(262, 0.15, lift=-0.12)
+JADE = ramp(162, 0.072, lift=-0.11)
+COBALT = ramp(248, 0.088, lift=-0.12)
 TANGERINE = ramp(48, 0.16, lift=0.02)
-AZURE = ramp(238, 0.11, lift=0.02)
+AZURE = ramp(232, 0.068, lift=-0.02)
 OCHRE = ramp(74, 0.12, lift=0.0)
 REDGRAN = ramp(25, 0.06, lift=-0.14)       # the red granite of a Moscow plinth
 YBRICK = ramp(80, 0.085, lift=0.05)        # Tehran's yellow brick
@@ -318,8 +318,9 @@ def cast_right(c, x, y, h, n=3, k0=0.62):
                 c.p(x + i, yy, (int(q[0] * t * 0.96), int(q[1] * t * 0.95), int(min(255, q[2] * t * 1.04)), 255))
 
 
-def reflect(c, x, y, w, h, g=GLASS, seed=0):
+def reflect(c, x, y, w, h, g=None, seed=0):
     """Sky caught on plate glass: one broad diagonal streak and a thin one."""
+    g = g or TINT['blue']
     for yy in range(y, y + h):
         for xx in range(x, x + w):
             d = (xx - x) + (yy - y) - (seed % 7)
@@ -447,21 +448,49 @@ def sash(b, cx, sill, w=16, h=30, frame=WHITE, trim=LIMESTONE, blind=None, lit=N
             c.rect(x + i, y - 4 - lift, 1, 4 + lift, arch[5] if i % 3 == 2 else arch[4 if lift > 1 else 3])
             c.p(x + i, y - 4 - lift, arch[2])
     else:
-        op.raised(c, x - 3, y - 3, w + 6, h + 3, trim, 2)
+        op.raised(c, x - 3, y - 3, w + 6, h + 3, trim, 1)
         ib.guardapolvo(c, x, y - 3, w, trim)
-    c.rect(x, y, w, h, frame[3])
-    c.rect(x, y, w, 1, frame[2])
+        c.rect(x - 6, y - 8, w + 12, 1, trim[0])
+        c.rect(x - 5, y - 7, w + 10, 2, trim[1])
+        c.rect(x - 5, y - 4, w + 10, 1, trim[4])
+    # Deep recessed frame casing: dark top/left shadow reveal, crisp sash stiles.
+    c.rect(x, y, w, h, frame[4])
+    c.rect(x, y, w, 2, frame[5])
+    c.rect(x, y, 2, h, frame[5])
+    c.rect(x + w - 1, y + 1, 1, h - 1, frame[2])
     mid = y + h // 2
-    for gy, gh in ((y + 2, mid - y - 3), (mid + 1, y + h - mid - 3)):
-        op.glass(c, x + 2, gy, w - 4, gh)
-    c.rect(x + 1, mid - 1, w - 2, 2, frame[1])
+    g = op.GLASS
+    for idx, (gy, gh) in enumerate(((y + 2, mid - y - 3), (mid + 1, y + h - mid - 3))):
+        gw = w - 4
+        for yy in range(gy, gy + gh):
+            for xx in range(x + 2, x + 2 + gw):
+                a, b_ = xx - (x + 2), yy - gy
+                if b_ < 2:
+                    col = g[6] if a < 2 else g[5]
+                elif idx == 0:
+                    # Upper sash: crisp pale sky-reflection band across the middle.
+                    col = g[1] if b_ in (3, 4) else g[2] if b_ == 5 else g[4]
+                    if a == 0:
+                        col = g[5]
+                else:
+                    # Lower sash: deeper interior shade with a clean upper sky-glint bar.
+                    col = g[2] if b_ == 2 and a >= 1 else g[4] if b_ < gh * 0.55 else g[5]
+                    if a == 0:
+                        col = g[6]
+                c.p(xx, yy, col)
+    c.rect(x + 1, mid - 1, w - 2, 1, frame[0])
+    c.rect(x + 1, mid, w - 2, 1, frame[3])
+    c.rect(x + 2, mid + 1, w - 4, 1, g[6])
     if blind:
         bh = round(h * (0.25 + 0.5 * h2(cx, sill, b.seed)))
         c.rect(x + 2, y + 2, w - 4, bh, blind[1])
         c.rect(x + 2, y + 1 + bh, w - 4, 1, blind[3])
         c.p(cx, y + 2 + bh, blind[4])
-    op.reveal(c, x + 1, y + 1, w - 2, h - 2, 2)
+    op.reveal(c, x + 1, y + 1, w - 2, h - 2, 1)
     ib.repison(c, x, sill, w, trim)
+    c.rect(x - 7, sill, w + 14, 2, trim[0])
+    c.rect(x - 6, sill + 2, w + 12, 2, trim[1])
+    c.rect(x - 6, sill + 4, w + 12, 1, trim[4])
     b.panes.append((x + 2, y + 2, w - 4, h - 4, lit or 'warm', h2(cx, sill, b.seed + 9) < 0.55))
 
 
@@ -472,7 +501,7 @@ def glass_door(b, cx, base, w=20, h=44, frame=ALU, kind='shop'):
     c.rect(x, y, w, 1, frame[1])
     c.rect(x, y, 1, h, frame[1])
     interior(c, x + 3, y + 3, w - 6, h - 9, 'empty', b.seed)
-    reflect(c, x + 3, y + 3, w - 6, h - 9, GLASS, b.seed + 3)
+    reflect(c, x + 3, y + 3, w - 6, h - 9, TINT['blue'], b.seed + 3)
     c.rect(x + 3, y + h * 11 // 20, w - 6, 2, frame[1])
     c.rect(x + 3, y + h * 11 // 20 + 2, w - 6, 1, frame[4])
     c.rect(x, base - 6, w, 6, frame[3])
@@ -505,7 +534,7 @@ def shopfront(b, x, y, w, h, frame=ALU, kick=None, goods='shelves', letters=None
         c.rect(gx, gy + transom, gw, 2, frame[2])
         c.rect(gx, gy + transom, gw, 1, frame[1])
     interior(c, gx, main, gw, gh, goods, b.seed + x)
-    reflect(c, gx, main, gw, gh, GLASS, b.seed + x)
+    reflect(c, gx, main, gw, gh, TINT['blue'], b.seed + x)
     bars(c, gx, (main, main + gh), gw, max(1, round(gw / pitch)), frame)
     op.reveal(c, gx, main, gw, gh, 2)
     c.rect(x, y, w, 1, frame[1])
@@ -845,7 +874,7 @@ class Block:
 
     # ------------------------------------------------ roofs
 
-    def deck(self, depth=None, membrane=TAR, coping=CONCRETE, inset=0, y=None, furnish=True, clear=()):
+    def deck(self, depth=None, membrane=TAR, coping=CONCRETE, inset=0, y=None, furnish=True, clear=(), hvac=True):
         """A flat roof seen from above inside its parapets; returns the back row.
         Its depth is the roof's, so the deck can be walked on."""
         c = self.c
@@ -871,12 +900,12 @@ class Block:
         op.cast(c, fx0, fy0, fx1 - fx0, 3, 0.66)
         cast_right(c, fx0, fy0 + 3, fy1 - fy0 - 3, 2, 0.7)
         if furnish:
-            self.furnish(fx0, fy0, fx1, fy1, membrane, clear)
+            self.furnish(fx0, fy0, fx1, fy1, membrane, clear, hvac=hvac)
         return y0
 
-    def furnish(self, x0, y0, x1, y1, membrane, clear=()):
-        """What stands on a flat roof: a stair bulkhead, a fan unit, stacks,
-        a skylight, drains; placed from the seed, never on each other."""
+    def furnish(self, x0, y0, x1, y1, membrane, clear=(), hvac=True):
+        """What stands on a flat roof: a stair bulkhead, a fan unit (or pre-1950
+        chimney + skylight), stacks, drains; placed from the seed, never on each other."""
         c, sd, W = self.c, self.seed, x1 - x0
         D = y1 - y0
         if membrane in IRONROOF.values():
@@ -912,20 +941,31 @@ class Block:
             bx = take(24)
             if bx is not None:
                 bulkhead(c, bx, back + 6, 24, 15, 8, CONCRETE)
-        fan = take(20)
-        if fan is not None:
-            fy = back + 4 + round(h2(sd, 5, 3) * max(0, D - 26))
-            unit(c, fan, fy, 20, 8, 9, DOVE, louvres=True, fan=True)
-            self.overlays.append(['acfan', fan + 10 - 5, fy - 8 - 9 // 2 - 1 - 3])
-        if W >= 150:
-            sx = take(18)
-            if sx is not None:
-                skylight(c, sx, back + 2, 18, 9)
+        if hvac:
+            fan = take(20)
+            if fan is not None:
+                fy = back + 4 + round(h2(sd, 5, 3) * max(0, D - 26))
+                unit(c, fan, fy, 20, 8, 9, DOVE, louvres=True, fan=True)
+                self.overlays.append(['acfan', fan + 10 - 5, fy - 8 - 9 // 2 - 1 - 3])
+            if W >= 150:
+                sx = take(18)
+                if sx is not None:
+                    skylight(c, sx, back + 2, 18, 9)
+        else:
+            cx = take(11)
+            if cx is not None:
+                cy = back + 4 + round(h2(sd, 5, 3) * max(0, D - 24))
+                chimney(c, cx, cy, BRICK, h=11)
+                self.smoke.append([cx + 4, cy - 16, 'chimney'])
+            if W >= 72:
+                sx = take(18)
+                if sx is not None:
+                    skylight(c, sx, back + 4, 18, 9)
         for k in range(1):
             vx = take(6)
             if vx is not None:
                 vent(c, vx + 2, back + 2 + round(h2(sd, k, 9) * max(0, D - 18)), 6 + k)
-        if W >= 110 and self.form not in ('row', 'tall', 'wide', 'hall'):
+        if hvac and W >= 110 and self.form not in ('row', 'tall', 'wide', 'hall'):
             tx = take(8)
             if tx is not None:
                 turbine(self, tx + 1, back + 8)
@@ -969,15 +1009,13 @@ class Block:
             if sill > self.base - 50:
                 continue
             for sx in (x - 1, x + w):
-                n = int(6 + 12 * wear * h2(sx, sill, sd))
+                n = int(2 + 4 * wear * h2(sx, sill, sd))
                 for k in range(n):
-                    if h2(sx, sill + k, sd + 1) < 0.9 - k / n * 0.6:
-                        step(sx, sill + k)
+                    step(sx, sill + k)
         for xx in range(self.x0, self.x1):
-            rise = int(3 + 4 * wear + 2 * math.sin(xx * 0.19 + sd) + 1.5 * math.sin(xx * 0.05))
+            rise = int(2 + 2 * wear + math.sin(xx * 0.14 + sd))
             for k in range(max(0, rise)):
-                if k < rise - 1 or h2(xx, k, sd) < 0.5:
-                    step(xx, self.base - 1 - k)
+                step(xx, self.base - 1 - k)
 
     def build(self):
         self.paint()
@@ -1253,9 +1291,8 @@ class BrickBlock(Block):
             if s.get('awning'):
                 a1, a2 = s['awning']
                 awning(c, a + 6, gy + 1, sw - 12, a1, a2)
-        self.deck(None, TAR)
+        self.deck(None, TAR, hvac=False)
         dy = self.top - 3
-        unit(c, x0 + W // 3, dy, 18, 7, 6, DOVE, fan=True)
         vent(c, x1 - 20, dy - 2)
         if W >= 128:
             vent(c, x0 + 14, dy - 1, 5)
@@ -1434,7 +1471,7 @@ class Motel(Block):
             for xx in range(wx, wx + ww):
                 if not (wx + ww // 2 - gap // 2 <= xx < wx + ww // 2 + gap // 2):
                     c.rect(xx, base - 41, 1, 22, dr[2] if (xx - wx) % 3 else dr[3])
-            reflect(c, wx, base - 41, ww, 22, GLASS, k)
+            reflect(c, wx, base - 41, ww, 22, TINT['blue'], k)
             self.panes.append((wx, base - 41, ww, 22, 'warm', h2(k, 1, self.seed) < 0.65))
             raised(c, wx - 2, base - 18, ww + 4, 3, CONCRETE, 2)
             unit(c, wx + 4, base - 6, 12, 8, 2, DOVE, louvres=True)
@@ -3218,7 +3255,7 @@ class Theatre(Block):
         x0, x1, W, base, top = self.x0, self.x1, self.W, self.base, self.top
         wall, acc, acc2 = s['wall'], s['accent'], s['accent2']
         mid = (x0 + x1) // 2
-        self.deck(None, TAR, wall, y=top + 14)
+        self.deck(None, TAR, wall, y=top + 14, hvac=False)
         steps = [(W, 0), (W * 3 // 5, 7), (W * 3 // 10, 14)] if W >= 112 else [(W, 0), (W // 2, 7)]
         for w_, rise in steps:
             panels(c, mid - w_ // 2, top + 14 - rise, w_, base - top - 14 + rise, wall, 24, 10, 2, self.seed)

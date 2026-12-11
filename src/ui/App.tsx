@@ -7,6 +7,7 @@ import { TimeModal } from "./time/TimeModal";
 import { Years } from "./time/Years";
 import { CharacterSprite, npcFacing } from "./CharacterSprite";
 import { usePhoneLayout } from "./use-phone";
+import { phoneLayout } from "../runtime/device";
 import { abilitiesOf } from "../content/characters/abilities";
 import { livelihoodById } from "../content/characters/livelihoods";
 import { rolesFrom } from "../content/characters/wardrobe/roles";
@@ -132,6 +133,7 @@ const fitOutlook = (words: string[]) => fit(words, 2, 25, " · ");
 const RESIZE_SETTLE_MS = 250;
 import { narratorProvider, PROVIDER_KEY } from "../narrator/turn";
 import { NarratorPanel, turnTime } from "./NarratorPanel";
+import { narratorPrompts } from "../narrator/prompts";
 import { ExchangeModal } from "./ExchangeModal";
 import { ShopModal } from "./ShopModal";
 import { TowerSection } from "./TowerSection";
@@ -154,6 +156,8 @@ import { MakePanel } from "./MakePanel";
 import { GamingTable, type Seat } from "./gaming/GamingTable";
 import { InstrumentPanel } from "./InstrumentPanel";
 import { DevicePanel } from "./devices/DevicePanel";
+import { ComputerPanel } from "./devices/ComputerPanel";
+import { computerModel, type ComputerModel } from "../content/computers";
 import { MenuPanel } from "./MenuPanel";
 import { deviceModel, type DeviceModel } from "../content/devices";
 import { PHONE_CALL } from "../narrator/dialogue";
@@ -175,6 +179,7 @@ import { BagFlights, KeyPrompt } from "./motion";
 import { TouchControls } from "./TouchControls";
 import { SettleScene } from "./SettleScene";
 import { WikiFocus } from "./WikiFocus";
+import { Underground } from "./Underground";
 import {
   ACCENTS,
   ACCENT_KEY,
@@ -193,10 +198,13 @@ import {
 import { workIcon } from "./task-icons";
 import {
   DISPLAY_SETTINGS_KEY,
+  PALETTE_DEFAULT_VERSION,
+  STORED_DISPLAY_NUMBERS,
   defaultLiveGraphicsSettings,
   storedDisplaySettings,
   type LiveGraphicsSettings,
 } from "../render/live-graphics";
+import { dollStyle, setDollStyle, type DollStyle } from "../render/characters/doll/hybrid";
 import type { FaunaState } from "../core/fauna";
 // The task screen carries two megabytes of history; it loads when first opened.
 const TaskSky = lazy(() => import("./TaskSky").then((m) => ({ default: m.TaskSky })));
@@ -391,6 +399,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   const [gaming, setGaming] = useState<{ place: string; where: string; game: TableGame; seed: string; seats: Seat[] }>();
   const [instrument, setInstrument] = useState<{ objectId: string; instrument: InstrumentId; name: string }>();
   const [device, setDevice] = useState<DeviceModel>();
+  const [computer, setComputer] = useState<ComputerModel>();
   setMadeItems(runtime.engine.state.catalog);
   const [modal, setModal] = useState<
     | "time"
@@ -494,8 +503,8 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   const [narratorError, setNarratorError] = useState("");
   const [dialogueActorId, setDialogueActorId] = useState<string | null>(null);
   const commandForm = useRef<HTMLFormElement>(null);
-  const say = async () => {
-    const text = command.trim();
+  const say = async (override?: string) => {
+    const text = (override ?? command).trim();
     if (!text || narratorBusy) return;
     setNarratorOpen(true);
     setNarratorBusy(true);
@@ -506,7 +515,16 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     setNarratorBusy(false);
     setNarratorError(turn.error ?? "");
   };
+  const [promptIdx, setPromptIdx] = useState(0);
   const [settingsTab, setSettingsTab] = useState("Display");
+  const [dollArt, setDollArt] = useState<DollStyle>(dollStyle);
+  const [altUi, setAltUi] = useState(() => {
+    try {
+      return localStorage.getItem("uhs.altUi") !== "0";
+    } catch {
+      return true;
+    }
+  });
   const [linkCopied, setLinkCopied] = useState(false);
   useEffect(() => {
     const setting = obs.manifest.setting;
@@ -756,7 +774,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   // A card waits under anything opened over the world, rather than sitting on top of it.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const fishingStarted = useMemo(() => runtime.fishing && (fishingTest.current ?? fishingStart(runtime)), [runtime.fishing]);
-  const covered = runtime.workInProgress || !!runtime.fishing || !!instrument || !!modal || !!task || !!sky || audioOpen || characterOpen || portraitOpen || !!bedtime;
+  const covered = runtime.workInProgress || !!runtime.fishing || !!instrument || !!computer || !!runtime.engine.pendingComputer || !!modal || !!task || !!sky || audioOpen || characterOpen || portraitOpen || !!bedtime;
   useEffect(() => {
     const next = runtime.engine.pendingInstrument;
     if (!next) return;
@@ -764,6 +782,14 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     runtime.stop();
     setInstrument(next);
   }, [runtime, obs.revision]);
+  useEffect(() => {
+    const site = runtime.engine.pendingComputer, at = runtime.engine.world.pack.setting;
+    // Not over the arrival screen: a day that opens at the desk waits until the player has entered.
+    if (!site || !active) return;
+    runtime.engine.pendingComputer = undefined;
+    runtime.stop();
+    setComputer(computerModel(site, { lon: at?.lon ?? 0, lat: at?.lat ?? 0, year: at?.year ?? 2000 }));
+  }, [runtime, obs.revision, active]);
   useEffect(() => {
     if (card || covered) return;
     const engine = runtime.engine;
@@ -794,11 +820,24 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     if (goal.done) return setPreview(undefined);
     if (goal.check.type === "talk-to") return previewThing(goal.check.actor);
     const plan = goal.slot === "work" ? runtime.engine.workPlan() : undefined;
+    let visitPos: Position | undefined;
+    let visitName: string | undefined;
+    if (goal.check.type === "visit") {
+      const needle = goal.check.place.toLowerCase();
+      const match = runtime.engine.world.places.find(
+        (pl) => pl.name.toLowerCase().includes(needle) || pl.sprite?.toLowerCase().includes(needle),
+      );
+      if (match?.entrance) {
+        visitPos = { ...match.entrance, space: "outside" };
+        visitName = match.name;
+      }
+    }
     const pos = plan?.station?.pos ?? (plan?.door ? { ...plan.door, space: "outside" } : undefined) ??
-      (goal.check.type === "reach" ? { x: goal.check.x, y: goal.check.y, space: "outside" } : undefined);
+      (goal.check.type === "reach" ? { x: goal.check.x, y: goal.check.y, space: "outside" } : undefined) ??
+      visitPos;
     const entrance = pos && pos.space !== p.pos.space && pos.space !== "outside" ? runtime.engine.world.place(pos.space)?.entrance : undefined;
     const target = entrance ? { ...entrance, space: "outside" } : pos;
-    setPreview(target ? { pos: target, label: plan?.where ?? goal.text } : undefined);
+    setPreview(target ? { pos: target, label: plan?.where ?? visitName ?? goal.text } : undefined);
   };
   const mount = useRef<HTMLDivElement>(null);
   const bagButton = useRef<HTMLButtonElement>(null);
@@ -826,11 +865,11 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       parent: mount.current,
       backgroundColor: "#819253",
       pixelArt: true,
-      roundPixels: true,
+      roundPixels: liveGraphicsRef.current.roundPixels,
       antialias: false,
       disablePreFX: true,
       scale: {
-        mode: Phaser.Scale.RESIZE,
+        mode: Phaser.Scale.NONE,
         width: mount.current.clientWidth,
         height: mount.current.clientHeight,
       },
@@ -850,10 +889,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     };
     g.events.on(Phaser.Core.Events.POST_RENDER, ready);
     watchGame(g);
-    // iOS collapses and expands the URL bar as the page scrolls, and RESIZE
-    // mode reallocates the drawing buffer for every one of those. A phone
-    // session that was killed had logged 34 in 36 seconds, so the size is
-    // followed here instead, once the run of events has settled.
+    // Height-only changes from the phone's browser bars can arrive every frame.
     g.scale.stopListeners();
     let settle: number | undefined;
     const fit = () => {
@@ -869,7 +905,9 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     };
     const follow = new ResizeObserver(() => {
       window.clearTimeout(settle);
-      settle = window.setTimeout(fit, RESIZE_SETTLE_MS);
+      const width = mount.current?.clientWidth;
+      if (width && g.scale.canvas && phoneLayout() && Math.abs(g.scale.width - width) >= 2) fit();
+      else settle = window.setTimeout(fit, RESIZE_SETTLE_MS);
     });
     follow.observe(mount.current);
     // The observer misses some changes when a phone's keyboard or bars come
@@ -908,13 +946,25 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       | WorldScene
       | undefined;
     scene?.applyLiveGraphics(patch);
-    if (patch.occlusion !== undefined || patch.tiltShift !== undefined || patch.roundPixels !== undefined)
+    if (
+      patch.occlusion !== undefined ||
+      patch.tiltShift !== undefined ||
+      patch.roundPixels !== undefined ||
+      patch.paletteGrade !== undefined ||
+      patch.rimLightMode !== undefined ||
+      STORED_DISPLAY_NUMBERS.some((k) => patch[k] !== undefined)
+    )
       try {
-        localStorage.setItem(DISPLAY_SETTINGS_KEY, JSON.stringify({
+        const payload: Record<string, unknown> = {
+          paletteV: PALETTE_DEFAULT_VERSION,
           occlusion: next.occlusion,
           tiltShift: next.tiltShift,
           roundPixels: next.roundPixels,
-        }));
+          paletteGrade: next.paletteGrade,
+          rimLightMode: next.rimLightMode,
+        };
+        for (const k of STORED_DISPLAY_NUMBERS) payload[k] = next[k];
+        localStorage.setItem(DISPLAY_SETTINGS_KEY, JSON.stringify(payload));
       } catch {}
   };
   const resetLiveGraphics = () => {
@@ -1215,6 +1265,20 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
         : undefined,
       townDistance: town.d,
       townSize: town.size,
+      industrialDistance:
+        p.pos.space !== "outside"
+          ? world.place(p.pos.space)?.landUse === "industrial" ? 0 : undefined
+          : Math.min(
+              ...world.places
+                .filter((b) => b.landUse === "industrial")
+                .map((b) =>
+                  Math.hypot(
+                    Math.max(b.x - p.pos.x, 0, p.pos.x - (b.x + b.w)),
+                    Math.max(b.y - p.pos.y, 0, p.pos.y - (b.y + b.h)),
+                  ),
+                ),
+              Infinity,
+            ),
       peopleNear: people.length,
       night: lighting === "night",
       season: season.id,
@@ -1257,11 +1321,20 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     const stageStyle = layout?.plan.rooms.find((r) => r.styles.altar?.startsWith("stage-"))?.styles.altar;
     if (stageStyle) return audio?.setInterior(stageMusic(stageStyle));
     const place = runtime.engine.world.place(p.pos.space);
+    if (computer) {
+      const heavy = ["lathe", "spin", "turbine", "refinery", "kiln"].includes(computer.shell)
+        || (computer.shell === "foundry" && ["cupola", "bessemer", "arc"].includes(computer.look));
+      const craft = ["mill", "craftkiln", "vat", "beampress", "bake", "apothecary", "clockmaker", "joinery", "loom", "foundry", "composing"].includes(computer.shell);
+      if (heavy) return audio?.setInterior("factory");
+      if (craft) return audio?.setInterior("workshop");
+    }
     const base = place
-      ? interiorMusic(buildingUse(place.claim) && `${buildingUse(place.claim)} ${place.name.toLowerCase()}`, place.access === "household") ?? null
+      ? place.landUse === "industrial"
+        ? "factory"
+        : interiorMusic(buildingUse(place.claim) && `${buildingUse(place.claim)} ${place.name.toLowerCase()}`, place.access === "household") ?? null
       : "home";
     audio?.setInterior(base === "home" && homePlay ? "home-play" : base);
-  }, [audio, runtime, p.pos.space, setting, homePlay]);
+  }, [audio, runtime, p.pos.space, setting, homePlay, computer]);
   // Set during render, not in an effect: the inventory's first paint already needs it.
   setArtEra(setting?.year ?? 0, setting?.culture);
   useEffect(
@@ -1468,11 +1541,41 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
         weather={weather}
         lighting={lighting}
         period={period}
+        clock={timeLabel(obs.clock)}
+        day={day}
       />
     </>
   );
+  const minimapHighlight = useMemo(() => {
+    if (!preview) return undefined;
+    const pos = preview.pos.space === "outside"
+      ? preview.pos
+      : runtime.engine.world.place(preview.pos.space)?.entrance ?? preview.pos;
+    const from = p.pos.space === "outside"
+      ? p.pos
+      : runtime.engine.world.place(p.pos.space)?.entrance ?? p.pos;
+    const dx = pos.x - from.x, dy = pos.y - from.y;
+    const meters = Math.round(Math.hypot(dx, dy) * 2);
+    const dirs = ["E", "SE", "S", "SW", "W", "NW", "N", "NE"];
+    const dir = dirs[(Math.round((Math.atan2(dy, dx) * 4) / Math.PI) + 8) % 8];
+    const mins = Math.round(meters / 80);
+    const detail = meters < 6 ? "Here" : mins >= 1 ? `${meters} m ${dir} · ~${mins}m` : `${meters} m ${dir}`;
+    return { pos, label: preview.label, detail };
+  }, [preview, p.pos, runtime]);
+  const promptHints = useMemo(
+    () => (active ? narratorPrompts(runtime.engine, weather.condition) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [active, runtime, obs.manifest.seed, p.pos.space, Math.round(p.pos.x / 6), Math.round(p.pos.y / 6), weather.condition, Math.floor(obs.clock / 3600)],
+  );
+  useEffect(() => {
+    if (!active || promptHints.length < 2 || command || narratorOpen || modal) return;
+    const id = window.setInterval(() => setPromptIdx((i) => (i + 1) % promptHints.length), 8500);
+    return () => window.clearInterval(id);
+  }, [active, promptHints.length, command, narratorOpen, modal]);
+  const activePrompt = promptHints.length ? promptHints[promptIdx % promptHints.length] : undefined;
   return (
     <div className={`app ${!sidebar ? "sidebar-hidden" : ""}`}
+      data-alt-ui={altUi ? "true" : undefined}
       data-world-input-blocked={touchBlocked || undefined}
       data-phone-overlay={phone && (sheetOpen ? "sheet" : restOpen ? "rest" : narratorOpen ? "narrator" : undefined)}>
       {!phone && <SkyScene className="topbar-sky" weather={weather} lighting={lighting} />}
@@ -1594,7 +1697,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
           >
             <NotebookPen size={19} />
           </button>
-          {obs.manifest.setting && (
+          {!phone && obs.manifest.setting && (
             <button
               aria-label={linkCopied ? "Link copied" : "Copy link to this start"}
               data-tip={linkCopied ? "Link copied" : "Copy link"}
@@ -1720,13 +1823,6 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
             />
             </Suspense>
           )}
-          {phone && <Vitals
-            engine={runtime.engine}
-            onCare={(command) => runtime.command(command)}
-            health={p.health ?? 100}
-            injury={p.injury}
-            clock={obs.clock}
-          />}
           {!phone && <SkillToast
             gains={runtime.engine.skillGains}
             onOpen={() => setSky({})}
@@ -1793,6 +1889,24 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
             onExchange={atExchange ? ()=>setModal("exchange") : undefined}
           />
           <div className="world-status">
+            {phone && <Vitals compact
+              engine={runtime.engine}
+              onCare={(command) => runtime.command(command)}
+              health={p.health ?? 100}
+              injury={p.injury}
+              clock={obs.clock}
+            />}
+            {phone && active && (
+              <button
+                className="world-minimap"
+                aria-label="Open regional map"
+                onClick={() => setModal("map")}
+              >
+                {areaMap ? <AreaMap map={areaMap} /> : <Minimap runtime={runtime} regional={mapRegion} route={guide?.pos.space === "outside" ? guide.pos : undefined} highlight={minimapHighlight} />}
+                <span className="minimap-expand" aria-hidden="true"><Maximize2 size={12} /> Map</span>
+              </button>
+            )}
+            {phone && workCard}
             <div className="hud-top">
             <Toasts actionFor={event => {
               const hit = event.interaction;
@@ -1837,7 +1951,6 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
               </div>
             )}
             </div>
-            {phone && workCard}
           </div>
           <div className="map-controls">
             <button
@@ -1903,21 +2016,6 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
               </button>
             </div>
           )}
-          {phone && active && (
-            <button
-              className="world-minimap"
-              aria-label="Open regional map"
-              onClick={() => setModal("map")}
-            >
-              {areaMap ? <AreaMap map={areaMap} /> : <Minimap runtime={runtime} regional={mapRegion} route={guide?.pos.space === "outside" ? guide.pos : undefined} highlight={preview && { pos: preview.pos.space === "outside" ? preview.pos : runtime.engine.world.place(preview.pos.space)?.entrance ?? preview.pos, label: preview.label }} />}
-              <span className="minimap-expand" aria-hidden="true">
-                <Maximize2 size={13} />
-              </span>
-              <span className="minimap-north" aria-hidden="true">
-                N
-              </span>
-            </button>
-          )}
           <NarratorPanel
             anchor={commandForm}
             open={narratorOpen && !modal}
@@ -1925,6 +2023,8 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
             asked={narratorAsked}
             error={narratorError}
             last={runtime.engine.state.narration?.at(-1)}
+            suggestions={promptHints.slice(0, 3)}
+            onPick={(text) => { void say(text); }}
             onClose={() => setNarratorOpen(false)}
             onLog={() => setModal("narration")}
           />
@@ -2051,11 +2151,11 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                 <span>Inspect</span>
                 <kbd>R</kbd>
               </button>
-              <button onClick={() => setModal("map")} aria-label="Travel" data-tip="Travel · M">
+              {!phone && <button onClick={() => setModal("map")} aria-label="Travel" data-tip="Travel · M">
                 <MapIcon size={17} />
                 <span>Travel</span>
                 <kbd>M</kbd>
-              </button>
+              </button>}
               <button onClick={() => setMaking({})} aria-label="Make something" data-tip="Make something">
                 <Hammer size={17} />
                 <span>Make</span>
@@ -2144,8 +2244,13 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                 onFocus={() => { setRestOpen(false); setNarratorOpen(true); }}
                 onKeyDown={(e) => {
                   if (e.key === "Escape") setNarratorOpen(false);
+                  if (e.key === "Tab" && !command && activePrompt) {
+                    e.preventDefault();
+                    setCommand(activePrompt);
+                  }
                 }}
-                placeholder="What do you want to do?"
+                placeholder={activePrompt ? `${activePrompt}…` : "What do you want to do?"}
+                title={activePrompt ? `Press Tab to fill: "${activePrompt}"` : undefined}
               />
               <button aria-label="Tell the narrator" disabled={narratorBusy}>
                 <ArrowRight size={19} />
@@ -2223,6 +2328,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
               aria-label={`Open ${p.name}'s profile`}
               onClick={() => openCharacter(p.id)}
             >
+              <span className="character-cue" aria-hidden="true">Profile ↗</span>
               <div className={eminent ? "portrait eminent" : "portrait"} title={eminent ? "Of the elite" : undefined}>
                 <CharacterSprite
                   appearance={runtime.appearanceFor(p)}
@@ -2317,8 +2423,9 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
               aria-label="Open regional map"
               onClick={() => setModal("map")}
             >
-              {!phone && active && (areaMap ? <AreaMap map={areaMap} /> : <Minimap runtime={runtime} regional={mapRegion} route={guide?.pos.space === "outside" ? guide.pos : undefined} highlight={preview && { pos: preview.pos.space === "outside" ? preview.pos : runtime.engine.world.place(preview.pos.space)?.entrance ?? preview.pos, label: preview.label }} />)}
+              {!phone && active && (areaMap ? <AreaMap map={areaMap} /> : <Minimap runtime={runtime} regional={mapRegion} route={guide?.pos.space === "outside" ? guide.pos : undefined} highlight={minimapHighlight} />)}
               <span className="north">N ↑</span>
+              {!minimapHighlight && <span className="map-open-cue" aria-hidden="true">Open map ↗</span>}
               <span className="map-scale" style={areaMap ? { display: "none" } : undefined}>
                 <i />
                 {mapRegion
@@ -2467,6 +2574,9 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                   >
                     <BookOpen size={15} /> Historical context
                   </button>
+                )}
+                {selection.underground && selection.pos.space === "outside" && (
+                  <Underground at={selection.underground} x={selection.pos.x} y={selection.pos.y} />
                 )}
               </>
             ) : (
@@ -2853,6 +2963,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
           }}
         />
       )}
+      {computer && <ComputerPanel runtime={runtime} model={computer} audio={audio} onClose={() => setComputer(undefined)} />}
       {instrument && (
         <InstrumentPanel
           instrument={instrument.instrument}
@@ -3248,6 +3359,42 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                 >
                   <p>Inspect artwork and content in the development labs.</p>
                   <label className="settings-row">
+                    <span>Compact UI (decluttered layout)</span>
+                    <input
+                      type="checkbox"
+                      checked={altUi}
+                      onChange={(e) => {
+                        const next = e.target.checked;
+                        setAltUi(next);
+                        try {
+                          localStorage.setItem("uhs.altUi", next ? "1" : "0");
+                        } catch {
+                          /* A private window keeps it for the session. */
+                        }
+                      }}
+                    />
+                  </label>
+                  <label className="settings-row">
+                    <span>Warm palette (Stardew color grade)</span>
+                    <input
+                      type="checkbox"
+                      checked={liveGraphics.paletteGrade}
+                      onChange={(e) => updateLiveGraphics({ paletteGrade: e.target.checked })}
+                    />
+                  </label>
+                  <button
+                    className="action settings-featured"
+                    onClick={() => {
+                      setModal(null);
+                      setGraphicsOpen(true);
+                    }}
+                  >
+                    Open live visual dev menu
+                    <small>
+                      Tune palette, foliage/brick pop, bloom, crispness, shadows, rim light &amp; time-of-day preview live
+                    </small>
+                  </button>
+                  <label className="settings-row">
                     <span>Become a horse</span>
                     <input
                       type="checkbox"
@@ -3262,6 +3409,23 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                         runtime.emit();
                       }}
                     />
+                  </label>
+                  <label className="settings-row">
+                    <span>Character art</span>
+                    <select
+                      aria-label="Character art"
+                      value={dollArt}
+                      onChange={(e) => {
+                        const next = e.target.value as DollStyle;
+                        setDollStyle(next, true);
+                        setDollArt(next);
+                        runtime.emit();
+                      }}
+                    >
+                      <option value="a">A · current</option>
+                      <option value="b">B · new bodies, current heads</option>
+                      <option value="c">C · new bodies and heads</option>
+                    </select>
                   </label>
                   {import.meta.env.DEV && (
                     <button
@@ -3653,10 +3817,27 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                       </button>
                     </div>
                   </div>
+                  <label className="settings-row">
+                    <span>Compact UI (decluttered layout)</span>
+                    <input
+                      type="checkbox"
+                      checked={altUi}
+                      onChange={(e) => {
+                        const next = e.target.checked;
+                        setAltUi(next);
+                        try {
+                          localStorage.setItem("uhs.altUi", next ? "1" : "0");
+                        } catch {
+                          /* A private window keeps it for the session. */
+                        }
+                      }}
+                    />
+                  </label>
                   {([
                     ["occlusion", "Fade buildings and trees hiding you"],
                     ["tiltShift", "Tilt-shift blur"],
-                    ["roundPixels", "Pixel rounding"],
+                    ["paletteGrade", "Warm palette (Stardew grade)"],
+                    ["roundPixels", "Pixel rounding (motion snap)"],
                   ] as const).map(([key, label]) => (
                     <label className="settings-row" key={key}>
                       <span>{label}</span>
@@ -3798,6 +3979,12 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                   </a>
                   <h3>Journeys & sources</h3>
                   <div className="settings-actions">
+                    {phone && obs.manifest.setting && (
+                      <button className="action" onClick={copyStartLink}>
+                        {linkCopied ? <Check size={16} /> : <Link2 size={16} />}
+                        {linkCopied ? "Link copied" : "Copy link to this start"}
+                      </button>
+                    )}
                     <button
                       className="action"
                       onClick={() => setModal("narration")}

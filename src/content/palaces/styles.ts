@@ -19,7 +19,9 @@ export type PalaceBay = "mirror" | "hanging" | "panel" | "window" | "bookcase" |
 export type PalaceRoom = "assembly" | "gallery" | "ballroom" | "drawing" | "dining" | "library" | "office" | "hall" | "store"
   | "atrium" | "peristyle" | "triclinium" | "tablinum" | "cubiculum"
   // The rooms round the great ones, in any order of building: where the household sleeps, waits, stands guard, prays, cooks and washes.
-  | "bedchamber" | "antechamber" | "guard" | "vestibule" | "chapel" | "kitchen" | "bath" | "closet";
+  | "bedchamber" | "antechamber" | "guard" | "vestibule" | "chapel" | "kitchen" | "bath" | "closet"
+  // Covered market & bazaar zones: bustling stall galleries, narrow guild arcades, assay weighhouses, tea/coffee rooms, and wholesale exchanges.
+  | "bazaar" | "arcade" | "weighhouse" | "teahouse" | "exchange";
 
 export type PalaceStyle = {
   /** Panelling, light to dark: six tones. */

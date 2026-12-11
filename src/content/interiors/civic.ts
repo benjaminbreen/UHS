@@ -25,9 +25,9 @@ export function regionalHall(base: InteriorProfile, site: CivicRule): InteriorPr
       {id:"shares",label:"Share brokers · pillar 3",role:"hall",size:[10,7],program:"passage",furnish:["desk","bench","shelf"],clutter:["paper"]},
       {id:"credit",label:"Lenders’ arcade · pillars 4–5",role:"work",size:[9,7],trades:["scholar"],furnish:["desk","chest","lamp"],clutter:["paper"]},
     ] : bazaar ? [
-      {id:"lane", label:"Covered market lane", role:"entry", size:[16,5], program:"passage", furnish:["bench","lantern"]},
-      stall("cloth", "Cloth merchant’s stall"), stall("pots", "Pottery stall"),
-      {id:"store", label:"Goods store", role:"store", size:[7,6], program:"passage", furnish:["sacks","crate","jars"]},
+      {id:"lane", label:"Vaulted bazaar gallery", role:"entry", size:[18,9], program:"passage", furnish:["counter","bolts","jars","rug","bench","lantern","lantern"], styles:{counter:"marketscale",shelf:"open"}},
+      stall("cloth", "Silk and carpet stall"), stall("pots", "Spice and brassware stall"),
+      {id:"teahouse", label:"Bazaar coffee and tea alcove", role:"work", size:[9,7], program:"passage", furnish:["counter","divan","lowtable","rug","jars","lantern"], styles:{counter:"markettea",shelf:"open"}},
     ] : [
       {id:"court", label:"Public forecourt", role:"entry", size:[12,10], shapes:["courtyard"], program:"passage", furnish:["bench"],
         styles:{pole:site.id === "chinese-yamen" ? "red" : watch ? "stone" : "timber", fountain:"none"},

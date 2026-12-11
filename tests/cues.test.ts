@@ -125,7 +125,7 @@ it("talk warms or nods with the trust it wins, and angers someone wronged", () =
   expect(cues(engine, wronged.id)).toEqual(["anger"]);
 });
 
-it("the player starts when a boar squares up", () => {
+it("the player quails when a boar squares up", () => {
   const { engine } = field("cue-windup");
   engine.devArm("stick");
   engine.devSpawnFauna("wild-boar", 1, "ordinary");
@@ -135,7 +135,7 @@ it("the player starts when a boar squares up", () => {
   engine.execute({ type: "swing" });
   for (let i = 0; i < 3; i++) engine.execute({ type: "wait", seconds: 6 });
   expect(engine.signals.some((s) => s.kind === "windup")).toBe(true);
-  expect(cues(engine, "player")).toContain("alarm");
+  expect(cues(engine, "player")).toContain("fear");
 });
 
 it("startles when walked into, and rounds on you when run into", () => {

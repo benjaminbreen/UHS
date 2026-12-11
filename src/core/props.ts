@@ -77,8 +77,8 @@ export function propAffordances(
   // `open` on a thing with an act means the act has been done; only once-only acts end there.
   if (d.act && !o.carriedBy && !o.broken && !(d.act.once && o.open)) {
     const label = actLabel ?? (d.act.toggle ? (o.open ? d.act.toggle[1] : d.act.toggle[0]) : d.act.verb);
-    if (d.act.room === "radio" && o.open) add("look", "Tune the radio");
-    if (d.act.room === "fire" && o.open) add("look", "Warm up by the fire");
+    if (d.act.room === "radio" && o.open) add("look", o.prop === "room-tv" ? "Change the channel" : "Tune the radio");
+    if (d.act.room === "fire" && o.open && o.prop !== "room-cooker") add("look", "Warm up by the fire");
     if (d.act.room === "window" && /^(Open|Shut) /.test(label)) add("look", "Look out the window");
     add("attend", label, (s.player.inventory.coin ?? 0) >= (d.act.price ?? 0), "Not enough money");
     if (d.act.room === "bed") add("sleep", "Sleep until morning");

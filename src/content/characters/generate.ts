@@ -70,6 +70,34 @@ const kin: Record<string, string[]> = {
   librarian: ["scribe", "clerk"],
   bookseller: ["shopkeeper", "trader", "market-seller", "scribe"],
   "silk merchant": ["merchant", "trader", "market-seller", "shopkeeper", "pedlar"],
+  "spice merchant": ["merchant", "market-seller", "trader", "shopkeeper"],
+  "caravan merchant": ["caravaneer", "merchant", "trader", "porter"],
+  "caravan trader": ["caravaneer", "merchant", "trader", "porter"],
+  "flower seller": ["market-seller", "costermonger", "street-vendor", "hawker", "shopkeeper"],
+  fishmonger: ["market-seller", "costermonger", "fisher", "merchant", "shopkeeper"],
+  "tea merchant": ["merchant", "market-seller", "shopkeeper", "innkeeper"],
+  "tea master": ["cook", "innkeeper", "market-seller", "shopkeeper"],
+  "carpet dealer": ["merchant", "weaver", "market-seller", "shopkeeper"],
+  draper: ["merchant", "weaver", "shopkeeper", "market-seller"],
+  "wool draper": ["weaver", "merchant", "shopkeeper", "market-seller"],
+  auctioneer: ["clerk", "merchant", "shopkeeper", "trader"],
+  "wholesale auctioneer": ["clerk", "merchant", "shopkeeper", "trader"],
+  "market inspector": ["clerk", "tax-collector", "merchant"],
+  weighmaster: ["clerk", "tax-collector", "merchant"],
+  "town weighmaster": ["clerk", "tax-collector", "merchant"],
+  barista: ["cook", "innkeeper", "shopkeeper", "market-seller"],
+  "specialty coffee roaster": ["cook", "innkeeper", "shopkeeper", "market-seller"],
+  "coffeehouse keeper": ["cook", "innkeeper", "market-seller"],
+  moneychanger: ["money-changer", "moneylender", "clerk", "merchant"],
+  "sarraf moneychanger": ["money-changer", "moneylender", "clerk", "merchant"],
+  "gold-dust weigher": ["money-changer", "clerk", "merchant"],
+  "shambles butcher": ["butcher", "market-seller"],
+  "hall butcher": ["butcher", "market-seller"],
+  "macellum butcher": ["butcher", "market-seller"],
+  "bazaar butcher": ["butcher", "cook", "market-seller"],
+  "mercado butcher": ["butcher", "market-seller"],
+  "market butcher": ["butcher", "market-seller"],
+  "market greengrocer": ["grocer", "market-seller", "shopkeeper"],
   "court poet": ["storyteller", "scribe", "musician"],
   tilemaker: ["brickmaker", "potter"],
   "manuscript copyist": ["scribe", "clerk"],
@@ -81,6 +109,17 @@ const kin: Record<string, string[]> = {
   "miniature painter": ["craftsperson", "scribe"],
   navigator: ["navigator", "sailor", "boatman", "fisher"],
   "bronze caster": ["bronze-caster", "smith", "blacksmith"],
+  "market-gardener": ["market-gardener", "farmer", "cultivator", "yam-grower", "rice-farmer", "farm-labourer", "field-labourer", "agricultural-labourer", "farm-worker", "machine-operator", "factory-hand"],
+  "farm-worker": ["farm-worker", "farm-hand", "farm-labourer", "field-labourer", "agricultural-labourer", "farmer", "cultivator", "yam-grower", "machine-operator", "factory-hand"],
+  "farm-hand": ["farm-hand", "farm-worker", "farm-labourer", "field-labourer", "agricultural-labourer", "farmer", "cultivator", "yam-grower"],
+  farmer: ["farmer", "cultivator", "yam-grower", "rice-farmer", "millet-farmer", "potato-farmer", "terrace-farmer", "farm-labourer", "agricultural-labourer"],
+  "dairy-farmer": ["dairy-farmer", "dairymaid", "cattle-herder", "herder", "farmer", "farm-labourer", "agricultural-labourer"],
+  "ranch-hand": ["ranch-hand", "cattle-herder", "horse-herder", "herder", "farm-hand", "farm-labourer"],
+  "rice-farmer": ["rice-farmer", "farmer", "cultivator", "farm-labourer"],
+  "terrace-farmer": ["terrace-farmer", "potato-farmer", "farmer", "farm-worker", "farm-labourer"],
+  "oil-worker": ["oil-worker", "machine-operator", "factory-hand", "boilermaker", "engineer"],
+  "lime-burner": ["lime-burner", "brickmaker", "factory-hand", "machine-operator", "mason"],
+  "silk-farmer": ["silk-farmer", "weaver", "spinner", "mill-worker", "craftsperson"],
 };
 
 /** The local work closest to a title the tables do not list by that name:
@@ -410,6 +449,12 @@ export function characterAppearance(
   const kit = context.appearance;
   a.browConnection = generateBrowConnection(`${seed}:character-v1:${id}`, 0, sex, kit.joinedBrowRate);
   a.skin = pick(kit.skin, seed, id, "skin");
+  if (kit.irises) {
+    const iris = pick(kit.irises, seed, id, "iris");
+    const value = (hex: string) => [1, 3, 5].reduce((sum, i) => sum + parseInt(hex.slice(i, i + 2), 16), 0) / 3;
+    // Light eyes go with the lighter skins of a mixed kit.
+    a.eyeColor = value(iris) > 80 && value(a.skin) < 150 ? "#3a2418" : iris;
+  }
   // Kit weights are art direction, not measured population frequencies.
   if (a.face)
     a.face = {
@@ -491,6 +536,8 @@ export function generateCharacter(
   inheritedTradition?: string,
   familyNaming?: FamilyNaming,
   localContext?: CharacterContext,
+  /** Set on the one retry below, so two one-sex trades cannot hand a person back and forth. */
+  sexSettled = false,
 ) {
   if (id === "player" && s.brief?.sex) sex = s.brief.sex;
   // Where a plural population is authored, each person draws their own
@@ -521,9 +568,9 @@ export function generateCharacter(
     system,
   );
   // Asking for work done by one sex asks for someone of it.
-  if (requestedRole && drawn.sex && drawn.sex !== sex && !(id === "player" && s.brief?.sex) &&
+  if (requestedRole && !sexSettled && drawn.sex && drawn.sex !== sex && !(id === "player" && s.brief?.sex) &&
     random(seed, "character-v1", id, "work-sex") >= (drawn.sexShare ?? 0))
-    return generateCharacter(s, seed, id, age, requestedRole, explicitName, inheritedFamilies, drawn.sex, inheritedTradition, familyNaming, localContext);
+    return generateCharacter(s, seed, id, age, requestedRole, explicitName, inheritedFamilies, drawn.sex, inheritedTradition, familyNaming, localContext, true);
   const livelihood = graded(drawn, s, seed, id, age);
   const recognized =
     !requestedRole ||
@@ -564,6 +611,7 @@ export function generateCharacter(
     id, age, sex, livelihood: livelihood.id, rank: livelihood.rank, roles: rolesFrom(requestedRole, role), community,
   };
   appearance.wearing = wardrobeFor(wearer, { year: s.year, setting: s }, appearance.wearing);
+  if (age < 6) appearance.wearing.headwear = "none";
   Object.assign(appearance, groomed(appearance));
   const cloth = clothFor(
     wearer,

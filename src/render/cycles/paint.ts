@@ -1,4 +1,5 @@
 import { CYCLE_SEATS, CYCLE_SPECS, cyclePose, type CycleKind, type CycleLook, type CyclePose } from "../../core/cycles";
+import { SHADOW, SHADOW_CONTACT } from "../shadow-style";
 
 /** Every cycle frame is this size, wheels standing on row `CYCLE_GROUND`
  * about the column `CYCLE_W / 2`. */
@@ -798,8 +799,9 @@ export function paintCycle(look: CycleLook, view: CycleView, st: CycleState = {}
   if (st.shadow) {
     const x0 = Math.round(g.xr * K) - Math.round(g.rR * K), x1 = Math.round(g.xf * K) + Math.round(g.rF * K);
     under.k = 1;
-    for (let y = -2; y <= (st.fallen ? 4 : 1); y++)
-      for (let x = (view === "side" || st.fallen ? x0 : -4) + Math.abs(y); x <= (view === "side" || st.fallen ? x1 : 4) - Math.abs(y) + (st.fallen ? 4 : 0); x++) under.put(x, y, [28, 22, 40, 62]);
+    for (let y = -1; y <= (st.fallen ? 3 : 1); y++)
+      for (let x = (view === "side" || st.fallen ? x0 : -4) + Math.abs(y); x <= (view === "side" || st.fallen ? x1 : 4) - Math.abs(y) + (st.fallen ? 4 : 0); x++)
+        under.put(x, y, y === 0 ? [SHADOW_CONTACT[0], SHADOW_CONTACT[1], SHADOW_CONTACT[2], 112] : [SHADOW[0], SHADOW[1], SHADOW[2], 84]);
     under.k = K;
   }
   under.flat = over.flat = !!st.fallen;

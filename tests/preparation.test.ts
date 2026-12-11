@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { prepareSettingSession } from "../src/runtime/preparation";
 import { createSession } from "../src/runtime/session";
-import { prepareSettlement } from "../src/world/v3/generate";
+import { createSettlementWorld, prepareSettlement } from "../src/world/v3/generate";
 import { propState } from "../src/content/props/place";
 import { integratedSetting } from "../src/content/geography/defaults";
 import { packForSetting } from "../src/content/geography/pack";
@@ -171,6 +171,22 @@ it("indexes an existing prepared map by its inputs so the next load skips river 
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   }
+});
+
+it("keeps surveyed forage and boulders when a prepared world activates an overlapping district", () => {
+  const pack = packForSetting(settingFor(places.find(p => p.id === "konya")!, -6499));
+  const seed = "wilderness-handoff";
+  const fresh = createSettlementWorld(pack, seed, undefined, false);
+  const loaded = createSettlementWorld(pack, seed, structuredClone(fresh.prepare()), false);
+  const ids = (world: WorldModel) => world.initialObjects.filter(o => o.resource || o.prop === "boulder" || o.prop === "outcrop").map(o => o.id);
+  const original = ids(fresh);
+  expect(original.length).toBeGreaterThan(0);
+  const { x, y } = fresh.spawn;
+  loaded.activate!(x, y);
+  expect(ids(loaded)).toEqual(original);
+  fresh.activate!(x + 64, y);
+  loaded.activate!(x + 64, y);
+  expect(ids(loaded)).toEqual(ids(fresh));
 });
 
 it.each(["konya", "alexandria"])(

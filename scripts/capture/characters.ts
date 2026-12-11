@@ -20,6 +20,9 @@ async function castSheet(page: Page, name: string, rows: readonly (readonly [str
     const { places } = await import("/src/content/geography/places.ts" as string);
     const { settingFor } = await import("/src/content/geography/resolve.ts" as string);
     const { generateCharacter } = await import("/src/content/characters/generate.ts" as string);
+    const { composeWearing } = await import("/src/core/wearing.ts" as string);
+    const { wearableItems } = await import("/src/content/characters/wearables.ts" as string);
+    const { parseCloth } = await import("/src/content/characters/wardrobe/cloth.ts" as string);
     const { iconCarriedArt } = await import("/src/render/characters/props.ts" as string);
     const { drawGarmentIcon, garmentIconFor, itemIconFor, GARMENT_ICON } = await import("/src/render/garment-icons.ts" as string);
     const sheet = document.createElement("canvas"), frame = document.createElement("canvas");
@@ -35,10 +38,11 @@ async function castSheet(page: Page, name: string, rows: readonly (readonly [str
         // "trade|sex|age", the last two optional.
         const [trade, sex = "male", age = "34"] = entry.split("|");
         const c = generateCharacter(setting, `${name}-review`, `${name}-${i}-${n}`, Number(age), trade, undefined, undefined, sex);
+        const a = { ...c.appearance, wearing: composeWearing(c.appearance.wearing, c.worn, (id: string) => wearableItems[id] ?? wearableItems[parseCloth(id)?.base]) };
         const held = c.heldItem;
         const prop = held ? iconCarriedArt(`icon:${held}`, (g: CanvasRenderingContext2D) => drawGarmentIcon(g, garmentIconFor(held) ?? itemIconFor(held) ?? held, 0, 0), GARMENT_ICON) : undefined;
         [[2, "idle", 0, 4], [1, "walk", 2, 3], [0, "idle", 0, 0]].forEach(([dir, pose, f, facing], j) => {
-          drawCharacterG(fc, c.appearance, dir, pose, f, prop, facing, "neutral");
+          drawCharacterG(fc, a, dir, pose, f, prop, facing, "neutral");
           ctx.drawImage(frame, 16, 12, 48, 68, x0 + (n * 3 + j) * 48, y0 + 22, 48, 68);
         });
         ctx.fillStyle = "#26352c"; ctx.font = "11px monospace";
@@ -112,7 +116,7 @@ async function dollSheets(page: Page) {
       drawCharacterG(fc, a, [0, 1, 1, 2, 2, 2, 3, 3][facing], pose, f, undefined, facing, "neutral");
       return frame;
     };
-    const facings = [4, 3, 2, 1, 0];
+    const facings = [4, 3, 2, 1, 0, 7, 6, 5];
     const S = 3, cw = 46 * S, ch = 52 * S;
     const paint = (cols: number, rows: number, bg = "#9aa58c") => {
       const c = document.createElement("canvas");
@@ -125,7 +129,7 @@ async function dollSheets(page: Page) {
     const cell = (ctx: CanvasRenderingContext2D, src: HTMLCanvasElement, col: number, row: number) => {
       ctx.drawImage(src, 17, 27, 46, 52, col * cw, row * ch, cw, ch);
     };
-    const [ab, abx] = paint(5, people.length);
+    const [ab, abx] = paint(8, people.length);
     people.forEach((a: any, row: number) => facings.forEach((f, i) => cell(abx, sprite(a, f), i, row)));
     // Walks and a run, three facings.
     // The third walker wears something short, so the legs show.
@@ -182,6 +186,64 @@ async function dollSheets(page: Page) {
 }
 
 const presets: Record<string, (page: Page) => Promise<void>> = {
+  async likeness(page) {
+    await characterLab(page);
+    await page.evaluate("window.__name = (fn) => fn");
+    const sheet = await page.evaluate(async () => {
+      const { drawCharacterG } = await import("/src/render/characters/doll/draw.ts" as string);
+      const { setDollStyle } = await import("/src/render/characters/doll/hybrid.ts" as string);
+      const { places } = await import("/src/content/geography/places.ts" as string);
+      const { settingFor } = await import("/src/content/geography/resolve.ts" as string);
+      const { generateCharacter } = await import("/src/content/characters/generate.ts" as string);
+      const { prepareConnectedStart } = await import("/src/runtime/preparation.ts" as string);
+      const { Runtime } = await import("/src/runtime/session.ts" as string);
+      const at = (id: string, year: number) => settingFor(places.find((p: any) => p.id === id), year);
+      const runtime = new Runtime(await prepareConnectedStart({ ...at("london", 1400), role: "tailor" }, "sprite-audit"), { cacheTerrain: false });
+      const drawn = (c: any) => runtime.appearanceFor(c);
+      const resident = (place: string, year: number, id: number) => {
+        const age = [8, 19, 37, 53, 72, 28][id % 6];
+        const c = generateCharacter(at(place, year), "wardrobe-review", String(id), age);
+        return { ...c, age, id: String(id), kind: "human" };
+      };
+      const e = resident("paris", 2010, 3), jacketOff = { ...e.worn, layer: undefined };
+      const player = runtime.engine.state.player, mother = runtime.engine.state.actors.find((a: any) => a.id === "player-member-0");
+      const kadi = resident("timbuktu", 1500, 5), child = resident("kyoto", 1850, 0), adult = drawn(player);
+      const people = [
+        [e.name, "Paris, 2010 · as dressed", drawn(e)],
+        [e.name, "Jacket off", drawn({ ...e, worn: jacketOff })],
+        [e.name, "Jacket and glasses off", drawn({ ...e, worn: { ...jacketOff, eyes: undefined } })],
+        [player.name, "London, 1400 · player", adult],
+        [mother.name, "London · household", drawn(mother)],
+        [kadi.name, "Niger bend, 1500 · crest and comb", drawn(kadi)],
+        ...([["ur", -1749, 15, "Ur · unsewn wrap"], ["beijing", 1400, 8, "Beijing · leather belt"], ["kyoto", 1850, 3, "Kyoto · obi"]] as const)
+          .map(([place, year, id, label]) => { const c = resident(place, year, id); return [c.name, label, drawn(c)]; }),
+        [child.name, "Kyoto · child", drawn(child)],
+        [player.name, "Seated fit · wheelchair", { ...adult, hurt: "wheelchair" }],
+        [player.name, "Standing fit · crutch", { ...adult, hurt: "crutch" }],
+      ];
+      setDollStyle("c");
+      const s = document.createElement("canvas"), c = document.createElement("canvas");
+      s.width = 936; s.height = 614; c.width = c.height = 80;
+      const p = s.getContext("2d")!, fc = c.getContext("2d")!; p.imageSmoothingEnabled = false;
+      p.fillStyle = "#f1efe6"; p.fillRect(0, 0, s.width, s.height);
+      p.fillStyle = "#28392f"; p.font = "bold 21px system-ui"; p.fillText("People and their clothes", 16, 29);
+      p.font = "14px system-ui"; p.fillText("Default game art at 2×. Front, profile, moving and from behind.", 16, 52);
+      people.forEach(([name, label, a], i) => {
+        const x = 12 + i % 3 * 306, y = 66 + Math.floor(i / 3) * 136;
+        p.fillStyle = i % 2 ? "#dfe2d5" : "#d6ddce"; p.fillRect(x, y, 300, 130);
+        p.fillStyle = "#28392f"; p.font = "bold 14px system-ui"; p.fillText(name, x + 9, y + 19);
+        p.font = "12px system-ui"; p.fillText(label, x + 9, y + 36);
+        [4, 2, 3, 0].forEach((v, j) => {
+          drawCharacterG(fc, a, v === 0 ? 0 : v === 4 ? 2 : 1, j === 2 ? (i < 3 ? "run" : "walk") : "idle", j === 2 ? 2 : 0, undefined, v);
+          p.drawImage(c, 20, 36, 40, 44, x + j * 73 + 1, y + 39, 80, 88);
+        });
+      });
+      runtime.dispose();
+      return s.toDataURL();
+    });
+    await writeDataUrl(sheet, out("likeness"));
+  },
+
   async "readme-pair"(page) {
     await characterLab(page, { paused: true });
     await page.evaluate("window.__name = (fn) => fn");
@@ -857,29 +919,31 @@ const presets: Record<string, (page: Page) => Promise<void>> = {
     await page.getByLabel("Generated character variants").waitFor();
     const sheet = await page.evaluate(async () => {
       const { drawCharacterG } = await import("/src/render/characters/doll/draw.ts" as string);
-      const { originalAppearance } = await import("/src/core/character.ts" as string);
+      const { originalAppearance, generateFace } = await import("/src/core/character.ts" as string);
+      const { setDollStyle } = await import("/src/render/characters/doll/hybrid.ts" as string);
+      setDollStyle("c");
       const expressions = ["neutral", "smile", "soft", "serious", "concerned"];
       const rows = [
-        ["Straight nose", "straight", "#f0ceb0", 4, "idle"],
-        ["Broad nose", "broad", "#f0ceb0", 4, "idle"],
-        ["Snub nose", "snub", "#f0ceb0", 3, "idle"],
-        ["Dark complexion", "straight", "#70472f", 4, "idle"],
-        ["Sidelong glance", "straight", "#f0ceb0", 4, "idle"],
-        ["Profile", "straight", "#f0ceb0", 2, "idle"],
-        ["Hurt overrides resting face", "straight", "#f0ceb0", 4, "hurt"],
-      ];
+        ["Soft mouth", "soft", "#f0ceb0", 4, "idle", 0],
+        ["Full mouth", "full", "#70472f", 4, "idle", 0],
+        ["Wide mouth, turning", "wide", "#bd8860", 3, "idle", 0],
+        ["Listening left", "narrow", "#a97143", 4, "listen", -1],
+        ["Listening right", "narrow", "#a97143", 4, "listen", 1],
+        ["Short nose in profile", "soft", "#f0ceb0", 2, "idle", 0],
+        ["Hurt overrides resting face", "soft", "#f0ceb0", 4, "hurt", 0],
+      ] as const;
       const sheet = document.createElement("canvas"), frame = document.createElement("canvas");
       sheet.width = 1100; sheet.height = rows.length * 190;
       frame.width = frame.height = 80;
       const ctx = sheet.getContext("2d")!, fc = frame.getContext("2d")!;
       ctx.imageSmoothingEnabled = false;
       ctx.fillStyle = "#c8cbc1"; ctx.fillRect(0, 0, sheet.width, sheet.height);
-      rows.forEach(([label, nose, skin, facing, pose], row) => {
+      rows.forEach(([label, mouth, skin, facing, pose, gaze], row) => {
         const a = { ...originalAppearance, skin, hair: "cropped", beard: "none", head: "original", jaw: "original",
-          face: { ...originalAppearance.face, nose, mouth: "soft", detail: "clear" },
+          eyeColor: "#493527", face: { ...generateFace("expressions"), nose: "short", mouth, detail: "clear" },
           wearing: { ...originalAppearance.wearing, headwear: "none", eyewear: "none" } };
         expressions.forEach((expression, col) => {
-          drawCharacterG(fc, a, 2, pose, 0, undefined, facing, expression, 0, 0, label === "Sidelong glance");
+          drawCharacterG(fc, a, 2, pose, 0, undefined, facing, expression, 0, 0, gaze);
           ctx.drawImage(frame, 22, 30, 36, 48, col * 220 + 6, row * 190 + 32, 108, 144);
           ctx.drawImage(frame, 30, 36, 20, 20, col * 220 + 120, row * 190 + 62, 80, 80);
           ctx.fillStyle = "#29332f"; ctx.font = "13px monospace";
@@ -1024,6 +1088,9 @@ const presets: Record<string, (page: Page) => Promise<void>> = {
       const { drawCharacterG } = await import("/src/render/characters/doll/draw.ts" as string);
       const { randomStartFromDraws } = await import("/src/content/geography/random-start.ts" as string);
       const { generateCharacter } = await import("/src/content/characters/generate.ts" as string);
+      const { composeWearing } = await import("/src/core/wearing.ts" as string);
+      const { wearableItems } = await import("/src/content/characters/wearables.ts" as string);
+      const { parseCloth } = await import("/src/content/characters/wardrobe/cloth.ts" as string);
       const cols = 12, rows = 8, S = 2, cw = 96 * S, ch = 68 * S + 30;
       const sheet = document.createElement("canvas"), frame = document.createElement("canvas");
       sheet.width = cols * cw; sheet.height = rows * ch;
@@ -1036,9 +1103,10 @@ const presets: Record<string, (page: Page) => Promise<void>> = {
         const { setting } = randomStartFromDraws(new Uint32Array([next(), next(), next(), next()]), "realistic", `audit-${i}`);
         // The start's own seed and id, so the work drawn for this sex is worn by it.
         const c = generateCharacter(setting, `audit-${i}`, "player", [19, 27, 34, 45, 61][i % 5], setting.role);
+        const a = { ...c.appearance, wearing: composeWearing(c.appearance.wearing, c.worn, (id: string) => wearableItems[id] ?? wearableItems[parseCloth(id)?.base]) };
         const x0 = (i % cols) * cw, y0 = Math.floor(i / cols) * ch;
         [[2, 4], [1, 3]].forEach(([dir, facing], j) => {
-          drawCharacterG(fc, c.appearance, dir, "idle", 0, undefined, facing, "neutral");
+          drawCharacterG(fc, a, dir, "idle", 0, undefined, facing, "neutral");
           ctx.drawImage(frame, 16, 12, 48, 68, x0 + j * 48 * S, y0, 48 * S, 68 * S);
         });
         ctx.fillStyle = "#26352c"; ctx.font = "11px monospace";
@@ -1519,7 +1587,6 @@ const presets: Record<string, (page: Page) => Promise<void>> = {
     const sheet = await page.evaluate(async () => {
       const { drawCharacterG } = await import("/src/render/characters/doll/draw.ts" as string);
       const { originalAppearance } = await import("/src/core/character.ts" as string);
-      const { ramp } = await import("/src/render/characters/v2/pixels.ts" as string);
       const rows = [
         ["Robe · side walk", "robe", 0, "female", 2, "walk"],
         ["Dress · side walk", "dress", 0, "female", 2, "walk"],
@@ -1541,21 +1608,20 @@ const presets: Record<string, (page: Page) => Promise<void>> = {
       ctx.imageSmoothingEnabled = false;
       ctx.fillStyle = "#a4b0a6";
       ctx.fillRect(0, 0, sheet.width, sheet.height);
-      const cloth = ramp("#b86b48");
-      const colors = new Set([cloth.light, cloth.base, cloth.shade, cloth.edge, cloth.shadowEdge ?? cloth.edge]
-        .map((c: string) => parseInt(c.slice(1), 16)));
       const widths: number[][] = [];
       rows.forEach(([label, garment, height, sex, facing, pose], row) => {
         widths[row] = [];
         for (let f = 0; f < 8; f++) {
           const a = { ...originalAppearance, height, physique: { sex, strength: 50, mass: 40 },
             wearing: { ...originalAppearance.wearing, garment, footwear: "shoes", color: "#b86b48", lowerColor: "#645675", motif: "plain", belt: "none" } };
+          drawCharacterG(fc, { ...a, wearing: { ...a.wearing, color: "#409567" } }, 2, pose, f, undefined, facing);
+          const other = fc.getImageData(0, 0, 80, 80).data;
           drawCharacterG(fc, a, 2, pose, f, undefined, facing);
           const pixels = fc.getImageData(0, 0, 80, 80).data;
           let left = 80, right = -1;
           for (let y = 66; y < 76; y++) for (let x = 14; x < 66; x++) {
             const i = (y * 80 + x) * 4;
-            if (pixels[i + 3] && colors.has((pixels[i] << 16) | (pixels[i + 1] << 8) | pixels[i + 2])) {
+            if (pixels[i + 3] && pixels[i] !== other[i]) {
               left = Math.min(left, x); right = Math.max(right, x);
             }
           }

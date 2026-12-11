@@ -101,7 +101,7 @@ export function Toasts({ events, omit, space, home, onHistory, actionFor }: {
       <div className="toast-list" role="status" aria-live="polite" aria-relevant="additions text">
         {shown.filter((t) => !omit.includes(t.text) && (!t.interaction || t.pos?.space === space)).map((event) => <Toast key={event.id} event={event} paused={hovered || focused} onRemove={remove} action={actionFor?.(event)} />)}
       </div>
-      {shown.length > 0 && <button className="toasts-history" onClick={onHistory}><History size={13} />Recent events</button>}
+      {shown.length > 0 && <button className="toasts-history" aria-label="Recent events" onClick={onHistory}><History size={13} /><span>Recent events</span></button>}
     </div>
   );
 }

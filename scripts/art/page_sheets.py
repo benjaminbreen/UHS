@@ -9,16 +9,20 @@ ones into the gaps, so one new building rewrites one page, not every page after 
 """
 from pathlib import Path
 from PIL import Image
+Image.MAX_IMAGE_PIXELS = None
 import numpy as np
-import json, sys
+import hashlib, json, os, sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from art.atlas import save_png, write_text  # noqa: E402
 PACKS = ROOT / 'public/packs'
-SHEETS = ['worksites', 'buildings', 'regional-buildings', 'camp-buildings', 'modern-buildings',
-          'street-buildings', 'street-weather', 'civic', 'sacred-buildings', 'precincts', 'worksite-shadows',
-          'building-shadows', 'modern-shadows', 'landmark-shadows', 'harbor',
+PAGE_BOOK = ROOT / '.cache/bake/pages.json'
+_PAGE_BOOK = None
+BUILD_ART_SHEETS = ['worksites', 'buildings', 'regional-buildings', 'camp-buildings', 'modern-buildings',
+                    'street-buildings', 'street-weather', 'civic', 'sacred-buildings', 'precincts', 'worksite-shadows',
+                    'building-shadows', 'modern-shadows', 'landmark-shadows', 'harbor']
+SHEETS = [*BUILD_ART_SHEETS,
           'faunac', 'faunag', 'faunae', 'faunaw', 'faunax', 'faunam', 'faunaf', 'faunar', 'faunau',
           'conveyances', 'horse-voxel']
 PATHS = {
@@ -49,14 +53,50 @@ def page_frame(frame, x, y):
     return row
 
 
+def _page_book():
+    global _PAGE_BOOK
+    if _PAGE_BOOK is None:
+        try:
+            _PAGE_BOOK = json.loads(PAGE_BOOK.read_text()) if PAGE_BOOK.exists() else {}
+        except Exception:
+            _PAGE_BOOK = {}
+    return _PAGE_BOOK
+
+
+def _save_page_book():
+    PAGE_BOOK.parent.mkdir(parents=True, exist_ok=True)
+    tmp = PAGE_BOOK.with_suffix(f'.{os.getpid()}.tmp')
+    tmp.write_text(json.dumps(_PAGE_BOOK))
+    os.replace(tmp, PAGE_BOOK)
+
+
+def _sheet_digest(base):
+    h = hashlib.md5()
+    for ext in ('.png', '.json'):
+        p = Path(f'{base}{ext}')
+        h.update(p.read_bytes())
+    return h.hexdigest()
+
+
 def write_tones():
     tones = {}
-    models = json.loads((ROOT / 'src/content/graphics/models.generated.json').read_text())
+    models_path = ROOT / 'src/content/graphics/models.generated.json'
+    models_hash = hashlib.md5(models_path.read_bytes()).hexdigest()
+    models = json.loads(models_path.read_text())
+    book = _page_book()
+    tone_cache = book.setdefault('tones', {})
+    changed = False
     for name in ['worksites', 'regional-buildings', 'camp-buildings', 'modern-buildings', 'street-buildings', 'buildings']:
+        sig = f'{models_hash}:{_sheet_digest(PACKS / name)}'
+        cached = tone_cache.get(name)
+        if cached and cached.get('sig') == sig:
+            for key, colors in cached['data'].items():
+                tones.setdefault(key, colors)
+            continue
         with Image.open(PACKS / f'{name}.png') as image:
             sheet = image.convert('RGBA')
         frames = json.loads((PACKS / f'{name}.json').read_text())['frames']
-        rects = {}
+        rects, part_tones = {}, {}
         for key, frame in frames.items():
             if key not in models: continue
             r = frame['frame']
@@ -69,7 +109,12 @@ def write_tones():
                     pixels = [p for p in sheet.crop((x, y + y0, x + w, y + max(y0 + 1, y1))).getdata() if p[3] >= 200]
                     colors[part] = '#' + ''.join(f'{int(sum(p[c] for p in pixels) / len(pixels) + .5):02x}' for c in range(3)) if pixels else fallback
                 rects[rect] = colors
+            part_tones[key] = rects[rect]
             tones.setdefault(key, rects[rect])
+        tone_cache[name] = {'sig': sig, 'data': part_tones}
+        changed = True
+    if changed:
+        _save_page_book()
     write_text(ROOT / 'src/render/generated/minimap-tones.json', json.dumps(tones, sort_keys=True, separators=(',', ':')))
 
 
@@ -126,6 +171,14 @@ def _sticky(order, last):
 
 def page(name):
     base = PATHS.get(name, PACKS / name)
+    out = PACKS / 'pages'; out.mkdir(exist_ok=True)
+    sig = _sheet_digest(base)
+    book = _page_book().setdefault('sheets', {})
+    known = book.get(name)
+    if known and known.get('sig') == sig and (out / f'{name}.json').exists():
+        count = known['count']
+        if all((out / f'{name}-{i}.png').exists() for i in range(count)):
+            return count
     sheet = Image.open(f'{base}.png')
     frames = json.loads(Path(f'{base}.json').read_text())['frames']
     rects = {}
@@ -134,7 +187,6 @@ def page(name):
         rects.setdefault((r['x'], r['y'], r['w'], r['h']), []).append(key)
     order = sorted(rects.items(), key=lambda kv: kv[1][0].split(':', 1)[-1])
     placed, count = _shelves(order)
-    out = PACKS / 'pages'; out.mkdir(exist_ok=True)
     last = {}
     if (out / f'{name}.json').exists():
         for i, frames_on in enumerate(json.loads((out / f'{name}.json').read_text())):
@@ -160,6 +212,8 @@ def page(name):
         for key in keys:
             index[i][key] = page_frame(frames[key], x, y)
     write_text(out / f'{name}.json', json.dumps(index, separators=(',', ':')))
+    book[name] = {'sig': sig, 'count': len(pages)}
+    _save_page_book()
     return len(pages)
 
 

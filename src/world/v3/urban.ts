@@ -1,5 +1,7 @@
 import { civicProfile, royalGround } from "../../content/settlements/civic";
-import { palaceFor, worldsFairAt } from "../../content/fairs";
+import { MARKET_COMPLEXES, marketComplexFor } from "../../content/settlements/markets";
+import type { GovComplexSpec, GovGroundArchetype } from "../../content/settlements/government";
+import { fairById, govRoomForRole, govVenueFor, marketVenueFor, palaceFor, worldsFairAt } from "../../content/fairs";
 import type { StreetMaterial } from "../../content/settlements/streets";
 import { regionalLook } from "../../content/graphics/regional-looks";
 import { mediterraneanShrineFrame, watchtowerFrame, retainedTowerStyle } from "../../content/graphics/mediterranean-buildings";
@@ -94,6 +96,7 @@ export type UrbanLot = {
   /** The ground between a grand house and its street. */
   forecourt?: Rect;
   civic?: CivicProfile;
+  venueRoom?: import("../../core/types").Place["venueRoom"];
   religious?: ReligiousProfile & { scale: "small" | "medium" | "large"; secondary?: boolean; label?: string; school?: NonNullable<ReligiousProfile["schools"]>[number] };
   /** Somewhere people go after work. Stage one gives it no building of its
    * own: it is an ordinary house with a public door and a different name. */
@@ -122,7 +125,7 @@ export type UrbanSurface = {
   paintFootway(rect: Rect): void;
   /** A small public green or deliberately undeveloped lot. */
   paintPark(rect: Rect, index: number): void;
-  paintIndustrial?(rect: Rect, buildings: Rect[], index: number): void;
+  paintIndustrial?(rect: Rect, buildings: (Rect & { sprite?: string })[], index: number): void;
   /** A tree on open ground inside a block. */
   plant?(at: Point, key: number): boolean;
   /** A walled yard round a church, with its trees and stones. */
@@ -167,9 +170,28 @@ export type UrbanSurface = {
   elevation?(x: number, y: number): number;
   courtWell(at: Point, id: string): void;
   paintGround(ground: PrecinctGround, surface: Terrain, id: string, name: string, garden?: import("./types").SettlementPlan["parterre"], ward?: Rect): void;
+  paintGovDistrict?(spec: {
+    ground: PrecinctGround;
+    ward?: Rect;
+    gate?: Point;
+    id: string;
+    govId: GovComplexSpec["id"];
+    name: string;
+    archetype: GovGroundArchetype;
+    enclosure: GovComplexSpec["enclosure"];
+    paving: GovComplexSpec["paving"];
+    heroRect: Rect;
+    heroDoor: Point;
+    wingRects: readonly Rect[];
+    wingDoors: readonly Point[];
+    courtProps: GovComplexSpec["courtProps"];
+    seed: number;
+  }): void;
   wardDitch(grounds: Rect, ward: Rect, gate: Point, outward: Point, wet: boolean): void;
   /** A market pitch, trading like the square's counters. */
   stall(at: Point, index: number, trade: number): void;
+  /** Curated court dressing prop flanking a covered market hall entrance. */
+  marketProp?(at: Point, prop: string, label: string, id: string): void;
   /** A marker set in a court's floor. */
   marker(at: Point, index: number): void;
   /** Where a venue's people gather when it is ground rather than a door. */
@@ -523,24 +545,43 @@ export function urbanNeighborhood(
       Math.max(...[near, (near + far) / 2, far].map((reach) => depth[ringOf(reach)][low ? "low" : "main"]));
   })() : undefined;
   const civic = civicProfile(pack.setting!);
+  const civicMarketHero =
+    civic.id === "bazaar" || civic.id === "english-market-hall"
+      ? marketComplexFor(pack.setting!, 0)
+      : undefined;
+  const civicMarketFrame =
+    civicMarketHero && buildingModels[civicMarketHero.frame]
+      ? civicMarketHero.frame
+      : undefined;
   const civicBase = modernCivicBuilding(pack.setting!, site.profile.radius >= 100) ?? pack.buildings
     .map((base) => `${base}-urban-${civic.form}`)
     .find((frame) => buildingModels[frame]);
-  const ranges = civicBase ? [civicBase] : civic.interior || civic.forecourt ? ["large","medium"].flatMap(size =>
+  const fallbackRanges = civicBase ? [civicBase] : civic.interior || civic.forecourt ? ["large","medium"].flatMap(size =>
     pack.buildings.filter(f => buildingScale(f) === size && buildingModels[f]).slice(0,1)) : [];
+  const ranges = civicMarketFrame ? [civicMarketFrame, ...fallbackRanges] : fallbackRanges;
   const central = !decodeURIComponent(site.id).includes("@");
   const seat = central && royalGround(pack.setting!, site.name ?? (site.home ? pack.setting!.location : ""),
-    site.profile.radius >= 58 ? rand("castle-seat") : 1);
+    site.profile.radius >= 52 ? rand("castle-seat") : 1, site.profile.radius);
   const hall = central && civic.forecourt && ranges[0] ? (() => {
     const { footprint, entrance } = buildingModel(ranges[0]);
     return { footprint, entrance };
   })() : undefined;
   const requests: PrecinctRequest[] = [];
   const seatIndex = requests.length;
-  if (seat) requests.push({ position: seat.position, near: seat.castle ? api.shore : undefined, divertLane: true,
-    entries: seat.position === "garden" ? ["east"] : ["south", "west", "east"],
-    sizes: seat.palace === "royal" ? [[46, 30], [42, 28], [38, 26], [34, 24]] : seat.palace ? [[32, 22], [28, 20], [28, 18]] :
-      [[36, 27], [29, 22], [23, 26], [25, 19], [23, 17], [18, 21], [21, 16], [18, 18], [16, 20], [18, 15], [17, 14], [15, 12]] });
+  if (seat) requests.push({
+    position: seat.gov?.tier === "capital" && seat.position === "rise" && form.wall === "none" ? "garden" : seat.position,
+    near: seat.castle ? api.shore : undefined,
+    divertLane: true,
+    ...(seat.gov?.tier === "capital" ? { maxDivert: 4 } : {}),
+    entries: seat.gov ? ["south", "west", "east"] : seat.position === "garden" ? ["east"] : ["south", "west", "east"],
+    ...(seat.gov ? { preferEntryOrder: true } : {}),
+    sizes: seat.gov
+      ? (seat.gov.tier === "capital"
+          ? [[48, 32], [44, 28], [40, 26], [36, 24], [32, 22], [28, 20], [24, 18], [22, 16]]
+          : [[34, 24], [30, 22], [26, 20], [24, 18], [22, 16]])
+      : seat.palace === "royal" ? [[46, 30], [42, 28], [38, 26], [34, 24]] : seat.palace ? [[32, 22], [28, 20], [28, 18]] :
+        [[36, 27], [29, 22], [23, 26], [25, 19], [23, 17], [18, 21], [21, 16], [18, 18], [16, 20], [18, 15], [17, 14], [15, 12]],
+  });
   const hallIndex = requests.length;
   if (hall) requests.push({ position: "square", entries: ["south"],
     sizes: [7, 3].map(m => [hall.footprint[0] + m * 2, hall.footprint[1] + m + 2]) });
@@ -1018,6 +1059,7 @@ export function urbanNeighborhood(
       const garden = { x: estate.x + 1, y: estate.y + 1, h: estate.h - 2, royal, seed: Math.floor(rand("parterre") * 997),
         w: Math.floor(estate.w * (royal ? .38 : .32)) - (deep < .45 ? 0 : 1) };
       api.paintGround(estate, "paving", seat.id, seat.name, garden);
+      for (const k of cells({ x: estate.x, y: estate.y + estate.h - 2, w: estate.w, h: 2 })) bodies.add(k);
       const wingForm = royal ? "wing" : "pavilion";
       const wingFrame = `hall-palace-${wingForm}-${(royal ? estate.w >= 40 : wide > .5) ? "medium" : "small"}-0`;
       const wing = buildingModel(wingFrame);
@@ -1119,6 +1161,127 @@ export function urbanNeighborhood(
         lane({ x: point.x, y: wellY + 1 }, turn, 1);
         api.courtWell({ x: wellX, y: wellY }, seat.id);
       }
+    } else if (seat.gov) {
+      const gov = seat.gov, spec = gov.spec;
+      const walledGov =
+        (spec.enclosure === "temenos" || spec.enclosure === "vermilion-wall" || spec.enclosure === "stone-wall") &&
+        estate.w >= 20 && estate.h >= 14;
+      const wallMat = spec.enclosure === "temenos" ? "mudbrick" : spec.enclosure === "vermilion-wall" ? "brick" : "limestone";
+      const rawWall = walledGov ? wardCircuit(estate, wallMat, seat.id, false, false, true) : undefined;
+      const wall = rawWall && rawWall.rect.w >= 18 && rawWall.rect.h >= 13 ? rawWall : undefined;
+      const ward = wall?.rect;
+      const gate = wall?.gates[0]?.opening[wall.gates[0].opening.length >> 1];
+      const inner: Rect = ward
+        ? { x: ward.x + 1, y: ward.y + 1, w: ward.w - 2, h: ward.h - 2 }
+        : { x: estate.x + 2, y: estate.y + 2, w: estate.w - 4, h: estate.h - 4 };
+      const mainCand = buildingModels[spec.mainFrame] ? spec.mainFrame : buildingModels[spec.wingFrame] ? spec.wingFrame : ranges[0];
+      const wingCand = buildingModels[spec.wingFrame] ? spec.wingFrame : mainCand;
+      if (mainCand) {
+        const mainModel0 = buildingModel(mainCand);
+        const heroFrame = mainModel0.footprint[0] <= inner.w - 2 ? mainCand : (wingCand ?? mainCand);
+        const heroModel = buildingModel(heroFrame);
+        const [hw, hh] = heroModel.footprint;
+        const hx = inner.x + Math.max(1, Math.floor((inner.w - hw) / 2));
+        const hy = inner.y + 1;
+        const heroRect: Rect = { x: hx, y: hy, w: hw, h: hh };
+        const heroDoor: Point = { x: hx + heroModel.entrance[0], y: hy + heroModel.entrance[1] };
+        const govVenue = govVenueFor(spec.id, `${site.id}:${seed}`);
+        const namedFair = gov.venueId ? fairById(gov.venueId) : undefined;
+        const heroFair = namedFair && year >= namedFair.years[0] && year <= namedFair.years[1] ? namedFair : govVenue;
+        claimLandmark({
+          rect: heroRect, yard: heroRect, frame: heroFrame, point: heroDoor, nx: 0, ny: -1, workPoint: heroDoor,
+          piece: {
+            name: gov.heroName,
+            about: spec.about,
+            claim: `gov-complex-${spec.id}`,
+            venueRoom: { venue: heroFair.id, room: heroFair.entry },
+          },
+        });
+        reserve({ x: heroDoor.x - 2, y: heroDoor.y, w: 5, h: 2 });
+
+        const wingRects: Rect[] = [];
+        const wingDoors: Point[] = [];
+        if (wingCand && buildingModels[wingCand] && inner.h >= hh + 9) {
+          const wingModel = buildingModel(wingCand);
+          const [ww, wh] = wingModel.footprint;
+          const gateAtY = (gate ?? estate.entry).y;
+          const entryEast = estate.entry.x >= estate.x + estate.w - 2;
+          const entryWest = estate.entry.x <= estate.x + 1;
+          const defaultWy = Math.min(inner.y + inner.h - wh - 3, hy + hh + (inner.h >= hh + 12 ? 3 : 2));
+          const clearRow = (y: number) => y + wh <= gateAtY - 2 || y >= gateAtY + 2;
+          const wy = (entryEast || entryWest) && !clearRow(defaultWy)
+            ? (clearRow(hy + hh + 1) ? hy + hh + 1 : defaultWy)
+            : defaultWy;
+          const blocksSide = (side: "left" | "right", y: number) =>
+            ((side === "right" && entryEast) || (side === "left" && entryWest)) &&
+            !clearRow(y);
+          const placeWing = (wx: number, y: number, idx: 0 | 1) => {
+            const wr: Rect = { x: wx, y, w: ww, h: wh };
+            const wd: Point = { x: wx + wingModel.entrance[0], y: y + wingModel.entrance[1] };
+            if (!free({ ...wr, h: wh + 1 })) return;
+            const label = gov.wingNames[idx];
+            const role = /treasur|granar|tribute/i.test(label) ? "treasury" : /archive|record|house of life|tabularium|secretariat|chancery|codex/i.test(label) ? "archive" : idx === 0 ? "archive" : "treasury";
+            claimLandmark({
+              rect: wr, yard: wr, frame: wingCand, point: wd, nx: 0, ny: -1, workPoint: wd,
+              piece: {
+                name: label,
+                about: `Flanking ministry and state chamber of ${seat.name}.`,
+                claim: `gov-wing-${spec.id}`,
+                venueRoom: { venue: govVenue.id, room: govRoomForRole(role) },
+              },
+            });
+            reserve({ x: wd.x - 1, y: wd.y, w: 3, h: 2 });
+            wingRects.push(wr);
+            wingDoors.push(wd);
+          };
+          if (inner.w >= ww * 2 + 10) {
+            if (!blocksSide("left", wy)) placeWing(inner.x + 1, wy, 0);
+            if (!blocksSide("right", wy)) placeWing(inner.x + inner.w - ww - 1, wy, 1);
+          } else if (inner.w >= ww + 12) {
+            const side = entryEast ? "left" : "right";
+            if (!blocksSide(side, wy)) placeWing(side === "left" ? inner.x + 1 : inner.x + inner.w - ww - 1, wy, 0);
+          }
+        }
+        if (wall) standCircuit(wall, "a");
+        if (api.paintGovDistrict) {
+          api.paintGovDistrict({
+            ground: estate,
+            ward,
+            gate,
+            id: seat.id,
+            govId: spec.id,
+            name: seat.name,
+            archetype: spec.archetype,
+            enclosure: spec.enclosure,
+            paving: spec.paving,
+            heroRect,
+            heroDoor,
+            wingRects,
+            wingDoors,
+            courtProps: spec.courtProps,
+            seed: Math.floor(rand("gov-ground") * 997),
+          });
+        } else {
+          api.paintGround(estate, spec.paving === "sand" ? "sand" : "paving", seat.id, seat.name, undefined, ward);
+        }
+        const stone = spec.paving === "cobble" ? "cobble" : "slab";
+        api.paintForecourt(estate.approach, stone);
+        // Protect the south fence/temenos wall and south monument vista from tall multi-story roofs across the street.
+        for (const k of cells({ x: estate.x, y: estate.y + estate.h - 2, w: estate.w, h: 2 })) bodies.add(k);
+        if (estate.street.y >= estate.y + estate.h) {
+          const gap = estate.street.y - (estate.y + estate.h);
+          if (gap > 0 && gap <= 8) {
+            const frontStrip = { x: estate.x, y: estate.y + estate.h, w: estate.w, h: gap };
+            reserve(frontStrip);
+            api.reserveGround(frontStrip);
+            api.paintForecourt(frontStrip, stone);
+          }
+          const vista = { x: Math.max(estate.x, estate.entry.x - 6), y: estate.y + estate.h, w: Math.min(estate.w, 13), h: Math.max(3, Math.min(6, gap + 2)) };
+          for (const k of cells(vista)) bodies.add(k);
+        }
+        api.paintForecourt({ x: heroDoor.x - 2, y: heroDoor.y, w: 5, h: 2 }, stone);
+        for (const wd of wingDoors) api.paintForecourt({ x: wd.x - 1, y: wd.y, w: 3, h: 2 }, stone);
+      }
     }
   }
   const fairGround = worldsFair && fairFrame ? layout.grounds[fairIndex] : undefined;
@@ -1141,6 +1304,7 @@ export function urbanNeighborhood(
 
   const watchtowers: UrbanLot[] = [];
   const precinctVenues = new Set<string>();
+  const placedMarketFrames = new Set<string>();
   for (const [n, precinct] of precincts.entries()) {
     const ground = layout.grounds[venueIndex + n];
     if (!ground) continue;
@@ -1153,28 +1317,61 @@ export function urbanNeighborhood(
       x: ground.x + x,
       y: ground.y + y,
     });
+    let headPiece: { rect: Rect; point: Point } | undefined;
     for (const piece of option.pieces) {
-      if (!buildingModels[piece.frame]) continue;
-      const model = buildingModel(piece.frame);
+      let frame = piece.frame;
+      if (piece.claim && placedMarketFrames.has(frame) && precinct.marketId) {
+        const frames = MARKET_COMPLEXES[precinct.marketId].frames;
+        if (frames.length > 1 && buildingModels[frames[1]]) frame = frames[1];
+      }
+      if (!buildingModels[frame]) continue;
+      if (precinct.marketId) placedMarketFrames.add(frame);
+      const model = buildingModel(frame);
       const rect = { ...at(piece.at), w: model.footprint[0], h: model.footprint[1] };
       const point = {
         x: rect.x + model.entrance[0],
         y: rect.y + model.entrance[1],
       };
+      if (piece.main) headPiece = { rect, point };
+      const marketVenue =
+        precinct.marketId && piece.main
+          ? marketVenueFor(precinct.marketId, `${site.id}:${n}:${piece.frame}`)
+          : undefined;
       claimLandmark({
         point,
         nx: 0,
         ny: 1,
-        frame: piece.frame,
+        frame,
         rect,
         yard: rect,
         workPoint: point,
-        piece: { name: piece.name, about: precinct.venue.note ?? precinct.label },
+        piece: {
+          name: piece.name,
+          about: piece.about ?? precinct.venue.note ?? precinct.label,
+          ...(piece.claim ? { claim: piece.claim } : {}),
+          ...(marketVenue ? { venueRoom: { venue: marketVenue.id, room: marketVenue.entry } } : {}),
+        },
       });
     }
     option.stalls.forEach(([x, y, row], i) =>
       api.stall(at([x, y]), i, row + n * 3),
     );
+    if (precinct.marketId && headPiece && api.marketProp) {
+      const props = MARKET_COMPLEXES[precinct.marketId].courtProps;
+      const apronY = Math.min(ground.y + ground.h - 3, headPiece.rect.y + headPiece.rect.h + 2);
+      const doorX = headPiece.point.x;
+      const spots: Point[] = [
+        { x: Math.max(ground.x + 1, headPiece.rect.x), y: apronY },
+        { x: Math.min(ground.x + ground.w - 2, headPiece.rect.x + headPiece.rect.w - 1), y: apronY },
+        { x: ground.x + 2, y: ground.y + ground.h - 2 },
+        { x: ground.x + ground.w - 3, y: ground.y + ground.h - 2 },
+      ];
+      props.forEach((p, pi) => {
+        const spot = spots[pi];
+        if (!spot || Math.abs(spot.x - doorX) < 4) return;
+        api.marketProp!(spot, p.prop, p.label, `${precinct.marketId}-${n}-${pi}`);
+      });
+    }
     option.markers.forEach((p, i) => api.marker(at(p), i));
     api.venueAt(precinct.venue, {
       x: ground.x + (ground.w >> 1),
@@ -1188,6 +1385,16 @@ export function urbanNeighborhood(
   // The civic range takes the plaza's head before the square is painted, so the
   // square keeps its full depth in front of the building rather than behind it.
   if (ranges.length) {
+    // If a market precinct already placed variant 0, vary the main square's civic hall when variant 1 exists.
+    if (
+      civicMarketFrame &&
+      placedMarketFrames.has(civicMarketFrame) &&
+      civicMarketHero &&
+      civicMarketHero.spec.frames.length > 1 &&
+      buildingModels[civicMarketHero.spec.frames[1]]
+    ) {
+      ranges[0] = civicMarketHero.spec.frames[1];
+    }
     // Sides in the order this fabric prefers, each tried at the middle of the
     // plaza edge and then to either side of it: an arterial meets the plaza at
     // its middle, so a range that insists on the centre never fits. The frame
@@ -1248,6 +1455,10 @@ export function urbanNeighborhood(
     if (court) api.paintGround(court, "paving", civic.id, civic.label);
     if (chosen) {
       const point = door(chosen);
+      const civicMarketVenue =
+        civicMarketHero && chosen.frame.startsWith("worksite-market-")
+          ? marketVenueFor(civicMarketHero.spec.id, `${site.id}:civic:${chosen.frame}`)
+          : undefined;
       claimLandmark({
         point,
         nx: chosen.nx,
@@ -1257,6 +1468,7 @@ export function urbanNeighborhood(
         yard: chosen.rect,
         workPoint: point,
         civic,
+        ...(civicMarketVenue ? { venueRoom: { venue: civicMarketVenue.id, room: civicMarketVenue.entry } } : {}),
       }, { apron: chosen.ny < 0
         ? { x: chosen.rect.x, y: chosen.rect.y + chosen.rect.h, w: chosen.rect.w, h: 1 }
         : undefined });
@@ -1566,11 +1778,23 @@ export function urbanNeighborhood(
       : Math.max(0, b.x - (rail.level + rail.span), rail.level - (b.x + b.w));
     const off = (b: Block) => Math.abs(((Math.atan2(b.y + b.h / 2 - site.center.y, b.x + b.w / 2 - site.center.x) -
       industry.bearing + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-    const able = layout.blocks.filter((b) => b !== station && !b.open && !b.low && (!b.row || (b.w >= 20 && b.h >= 14)) &&
+    const nearGov = (b: Block) =>
+      !!(estate && seat?.gov &&
+        b.x + b.w + 8 >= estate.x && b.x <= estate.x + estate.w + 8 &&
+        b.y + b.h + 8 >= estate.y && b.y <= estate.y + estate.h + 8);
+    const baseAble = layout.blocks.filter((b) => b !== station && !b.open && !b.low && (!b.row || (b.w >= 20 && b.h >= 14)) &&
       b.reach > rings!.centre + 0.08 && !(form.oldCore && b.district === 0));
+    const awayFromGov = baseAble.filter((b) => !nearGov(b));
+    const able = awayFromGov.some((b) => b.w >= 23 && b.h >= 14) ? awayFromGov : baseAble;
+    const bigFirst = (a: Block, b: Block) =>
+      Number(b.w >= 23 && b.h >= 14) - Number(a.w >= 23 && a.h >= 14) ||
+      b.w * b.h - a.w * a.h;
     const order = rail
-      ? [...able.filter((b) => gap(b) <= 12).sort((a, b) => b.reach - a.reach), ...able.filter((b) => gap(b) > 12 && gap(b) <= 45).sort((a, b) => gap(a) - gap(b))]
-      : able.filter((b) => off(b) < industry.spread).sort((a, b) => b.reach - a.reach);
+      ? [
+          ...able.filter((b) => gap(b) <= 14).sort((a, b) => bigFirst(a, b) || b.reach - a.reach),
+          ...able.filter((b) => gap(b) > 14 && gap(b) <= 50).sort((a, b) => bigFirst(a, b) || gap(a) - gap(b)),
+        ]
+      : able.filter((b) => off(b) < industry.spread).sort((a, b) => bigFirst(a, b) || b.reach - a.reach);
     for (const b of order.slice(0, Math.max(1, Math.round(able.length * zoning.industry)))) worksBlocks.add(b);
   }
   for (const block of layout.blocks) {
@@ -1606,17 +1830,28 @@ export function urbanNeighborhood(
     if (!fabric) return undefined;
     // Houses in gardens: a block is one kind of house in all its colours.
     if (use === "villa" || use === "suburb") return streetFrames(fabric as Parameters<typeof streetFrames>[0]);
-    const colouring = (look: string, key: string) => {
+    const colouring = (look: string, key: string, all = false) => {
       const frames = streetFrames(look as Parameters<typeof streetFrames>[0]);
+      if (all) return [...frames];
       const n = new Set(frames.map((f) => f.split("-urban-")[0])).size;
       const v = Math.floor(rand(key, block.x, block.y) * n);
       return frames.filter((f) => f.startsWith(`mod-${look}-${v}-urban-`));
     };
-    const pool = colouring(fabric, "look-colour");
+    // Downtown, commercial, and mixed apartment blocks vary colours and blend a neighbouring
+    // fabric look so one street never stamps five identical clones shoulder-to-shoulder.
+    const mixed = use === "downtown" || use === "commercial" || use === "tenement" || use === "rowhouse";
+    const pool = colouring(fabric, "look-colour", mixed);
+    if (mixed && looks.blocks.length > 1) {
+      const others = looks.blocks.filter((b) => b.look !== fabric);
+      const total = others.reduce((t, b) => t + b.share, 0);
+      let roll = rand("second-look", block.x, block.y) * total;
+      const second = others.find((b) => (roll -= b.share) < 0) ?? others[0];
+      if (second) pool.push(...colouring(second.look, "second-colour", true));
+    }
     const odds = looks.accents.reduce((t, a) => t + a.share, 0);
     let pick = rand("accent", block.x, block.y);
-    if (pick < Math.min(0.7, odds * 3)) {
-      pick *= odds / Math.min(0.7, odds * 3);
+    if (pick < Math.min(0.75, odds * 3.2)) {
+      pick *= odds / Math.min(0.75, odds * 3.2);
       const accent = looks.accents.find(({ share }) => (pick -= share) < 0)?.look;
       if (accent) pool.push(...colouring(accent, "accent-colour"));
     }
@@ -1688,11 +1923,15 @@ export function urbanNeighborhood(
         b.rect.y < a.rect.y + a.rect.h && a.rect.y - behind < b.rect.y + b.rect.h;
     };
     if (roofed && lots.some((o) => sideOver(lot, o) || sideOver(o, lot))) return false;
-    // A tall range hides whatever stands in the eight rows behind it.
-    if (tallKit(lot.frame) && lots.some((o) => tallKit(o.frame) &&
+    // A tall range hides whatever stands in the eight rows behind it, and
+    // tall residential slabs must never bury an industrial plant immediately to their north.
+    const lotUse = lot.use ?? uses.get(rank.block);
+    const tallBldg = tallKit(lot.frame) || (lot.frame.startsWith("mod-") && buildingModel(lot.frame).bounds[3] >= 180);
+    if (tallBldg && lots.some((o) =>
       o.rect.x < lot.rect.x + lot.rect.w && lot.rect.x < o.rect.x + o.rect.w &&
       o.rect.y !== lot.rect.y &&
-      (Math.abs(o.rect.y + o.rect.h - lot.rect.y) < 9 || Math.abs(lot.rect.y + lot.rect.h - o.rect.y) < 9)))
+      ((tallKit(lot.frame) && tallKit(o.frame) && (Math.abs(o.rect.y + o.rect.h - lot.rect.y) < 9 || Math.abs(lot.rect.y + lot.rect.h - o.rect.y) < 9)) ||
+        (o.use === "industrial" && lotUse !== "downtown" && lot.rect.y >= o.rect.y + o.rect.h && lot.rect.y - (o.rect.y + o.rect.h) < 14))))
       return false;
     if (!free(door) || !free(work) || !api.dry(door, false)) return false;
     // A threshold or work pocket outside the wall has no route back in.
@@ -1711,18 +1950,25 @@ export function urbanNeighborhood(
     else lot.garden = undefined;
     return true;
   };
-  if (pack.setting?.employmentRevision && zoning) {
-    const frames = modernBuildings(pack.setting, "industrial").filter(f => buildingModels[f]);
-    const fitsWorks = (block: Block) => frames.some(f => {
+  if (zoning && pack.setting) {
+    const frames = modernBuildings(pack.setting, "industrial").filter((f) => buildingModels[f]);
+    const fitsMajor = (block: Block) => frames.some((f) => {
+      if (!f.startsWith("modern-ind-")) return false;
       const [w, h] = buildingModel(f).footprint;
-      return block.w >= w + 6 && block.h >= h + 6;
+      return block.w >= w + 2 && block.h >= h + 2;
     });
-    const industrial = ranks.filter(r => uses.get(r.block) === "industrial");
-    if (industrial.length && !industrial.some(r => fitsWorks(r.block))) {
+    const fitsWorks = (block: Block) => frames.some((f) => {
+      const [w, h] = buildingModel(f).footprint;
+      return block.w >= w + 2 && block.h >= h + 2;
+    });
+    const industrial = ranks.filter((r) => uses.get(r.block) === "industrial");
+    if (industrial.length && (!industrial.some((r) => fitsMajor(r.block)) || !industrial.some((r) => fitsWorks(r.block)))) {
       const target = industrial[0].block;
-      const alternative = ranks.filter(r => r.block.reach > 0.25 && fitsWorks(r.block) &&
-        ["commercial", "rowhouse", "tenement"].includes(uses.get(r.block) ?? ""))
-        .sort((a, b) => Math.hypot(a.block.x - target.x, a.block.y - target.y) -
+      const alternative = ranks.filter((r) => r.block.reach > 0.25 && (fitsMajor(r.block) || fitsWorks(r.block)) &&
+        ["commercial", "rowhouse", "tenement", "estate"].includes(uses.get(r.block) ?? ""))
+        .sort((a, b) =>
+          Number(fitsMajor(b.block)) - Number(fitsMajor(a.block)) ||
+          Math.hypot(a.block.x - target.x, a.block.y - target.y) -
           Math.hypot(b.block.x - target.x, b.block.y - target.y))[0]?.block;
       if (alternative) {
         uses.set(alternative, "industrial");
@@ -1738,8 +1984,8 @@ export function urbanNeighborhood(
     zoning && !outlying ? (site.profile.radius >= 100 ? 3 : site.profile.radius >= 50 ? 1 : 0) : 0);
   const parkRanks = new Set(
     ranks
-      // Not a block a landmark already stands on, nor one the works have.
-      .filter((rank) => rank.block.reach > 0.3 && !rank.block.low && uses.get(rank.block) !== "industrial" && !lots.some(({ rect: r }) =>
+      // Not a block a landmark already stands on, nor downtown or the works.
+      .filter((rank) => rank.block.reach > 0.3 && !rank.block.low && !["industrial", "downtown"].includes(uses.get(rank.block) ?? "") && !lots.some(({ rect: r }) =>
         r.x < rank.block.x + rank.block.w && rank.block.x < r.x + r.w &&
         r.y < rank.block.y + rank.block.h && rank.block.y < r.y + r.h))
       .sort(
@@ -1763,12 +2009,23 @@ export function urbanNeighborhood(
         blockKits.delete(b);
         for (const k of cells(b)) useAt.set(k, "villa");
       }
-  let seededIndustry: (typeof ranks)[number] | undefined;
-  if (pack.setting?.employmentRevision && zoning) {
-    for (const rank of ranks) {
-      if (parkRanks.has(rank) || uses.get(rank.block) !== "industrial") continue;
+  const builtIndustry = new Set<(typeof ranks)[number]>();
+  const usedPlantFamilies = new Set<string>();
+  const usedPlantFrames = new Set<string>();
+  // Build industrial blocks first (largest superblocks first) so monumental
+  // plants claim their compounds and subsequent tall apartments stay clear
+  // of their southern skyline.
+  if (zoning) {
+    const indRanks = ranks
+      .filter((r) => !parkRanks.has(r) && uses.get(r.block) === "industrial")
+      .sort((a, b) => b.block.w * b.block.h - a.block.w * a.block.h);
+    for (const rank of indRanks) {
+      if (lots.length >= capacity) break;
       blockLots(rank.block);
-      if (rank.built) { seededIndustry = rank; reserve(rank.block); break; }
+      if (rank.built) {
+        builtIndustry.add(rank);
+        reserve(rank.block);
+      }
     }
   }
   // Once there are cars a house stands back from the sidewalk behind a lawn;
@@ -1782,7 +2039,7 @@ export function urbanNeighborhood(
   roadsideSites();
   inset(2);
   for (const rank of ranks) {
-    if (rank === seededIndustry || parkRanks.has(rank) || lots.length >= capacity) continue;
+    if (builtIndustry.has(rank) || parkRanks.has(rank) || lots.length >= capacity) continue;
     blockLots(rank.block);
     if (uses.get(rank.block) === "industrial" && rank.built) reserve(rank.block);
   }
@@ -1844,7 +2101,7 @@ export function urbanNeighborhood(
       // without it would run through its walls.
       api.paintIndustrial?.(rank.block, lots.filter((l) =>
         l.rect.x + l.rect.w > rank.block.x && l.rect.x < rank.block.x + rank.block.w &&
-        l.rect.y + l.rect.h > rank.block.y && l.rect.y < rank.block.y + rank.block.h).map((l) => l.rect), i);
+        l.rect.y + l.rect.h > rank.block.y && l.rect.y < rank.block.y + rank.block.h).map((l) => ({ ...l.rect, sprite: l.frame })), i);
   // Open ground in a plotted town grows trees: singly and in twos and
   // threes, never in a house's overhang or its garden.
   if ((plotted || uses.size) && api.plant)
@@ -2078,6 +2335,11 @@ export function urbanNeighborhood(
   /** Blocks nearest the square trade; the rest are craft rows, a few grander
    * ranges on the arterials, ordinary households, and a thin edge. */
   function quarterOf(block: Block): Quarter {
+    if (
+      estate && seat?.gov &&
+      block.x + block.w + 14 >= estate.x && block.x <= estate.x + estate.w + 14 &&
+      block.y + block.h + 14 >= estate.y && block.y <= estate.y + estate.h + 14
+    ) return "elite";
     if (block.reach < 0.38) return "market";
     if (block.reach > 0.82) return "edge";
     const roll = rand("quarter", block.x, block.y);
@@ -2123,6 +2385,11 @@ export function urbanNeighborhood(
     const ring = ringOf(block.reach), u = block.reach;
     if (ring === "centre") return downtown ? "downtown" : "commercial";
     if (worksBlocks.has(block)) return "industrial";
+    if (
+      estate && seat?.gov && !block.low &&
+      block.x + block.w + 8 >= estate.x && block.x <= estate.x + estate.w + 8 &&
+      block.y + block.h + 8 >= estate.y && block.y <= estate.y + estate.h + 8
+    ) return downtown ? "downtown" : "villa";
     // Shops follow the main streets, thinning toward the edge.
     if (!block.low && onArterial(block) && rand("main", block.x, block.y) < Math.max(0.08, 0.95 - u * 1.1))
       return "commercial";
@@ -2251,10 +2518,13 @@ export function urbanNeighborhood(
       let short = lowKits.get(block);
       if (!short) {
         const families = new Set(kitOf(block).map((f) => f.split("-urban-")[0]));
+        const margin = uses.get(block) === "downtown" ? 2 : 1;
         short = Object.keys(buildingModels).filter((f) => f.includes("-urban-") && families.has(f.split("-urban-")[0]) &&
-          !/-(north|east|west)$/.test(f) && drawn(f) <= block.h + 1);
-        // Houses where the family has small ones, workshops among them.
-        lowKits.set(block, short = short.length ? [...short, atelierFrames[0]].filter(Boolean) : atelierFrames);
+          !/-(north|east|west)$/.test(f) && drawn(f) <= block.h + margin);
+        // Houses where the family has small ones, workshops among them; downtown keeps its own look.
+        lowKits.set(block, short = short.length
+          ? (uses.get(block) === "downtown" ? short : [...short, atelierFrames[0]].filter(Boolean))
+          : atelierFrames);
       }
       return short;
     }
@@ -2731,19 +3001,81 @@ export function urbanNeighborhood(
    * separate range. */
   function industrialLots(block: Block): UrbanLot[] {
     const out: UrbanLot[] = [];
-    const pool = framesForBlock(block).sort((a, b) => {
-      const am = buildingModel(a), bm = buildingModel(b);
-      return Number(b.startsWith("modern-works")) - Number(a.startsWith("modern-works")) ||
-        bm.footprint[0] * bm.footprint[1] - am.footprint[0] * am.footprint[1];
-    });
+    const pool = framesForBlock(block);
+    const plantFamily = (f: string) => {
+      const m = /^modern-ind-([a-z]+)-/.exec(f);
+      return m ? m[1] : "";
+    };
+    const major = pool
+      .filter((f) => {
+        if (!f.startsWith("modern-ind-")) return false;
+        const [w, h] = buildingModel(f).footprint;
+        return block.w >= w + 2 && block.h >= h + 2;
+      })
+      .sort((a, b) => {
+        const fa = plantFamily(a), fb = plantFamily(b);
+        const fresh = Number(!usedPlantFamilies.has(fb)) - Number(!usedPlantFamilies.has(fa));
+        if (fresh) return fresh;
+        const freshFrame = Number(!usedPlantFrames.has(b)) - Number(!usedPlantFrames.has(a));
+        if (freshFrame) return freshFrame;
+        const tier = (f: string) => (f.includes("-large-") ? 3 : f.includes("-medium-") ? 2 : 1);
+        const byTier = tier(b) - tier(a);
+        if (byTier) return byTier;
+        const score = (f: string) => pool.indexOf(f) + rand("ind-pick", block.x, block.y, f) * 1.5;
+        return score(a) - score(b);
+      });
+
+    if (major.length) {
+      const frame = major[0];
+      const model = buildingModel(frame), [w, h] = model.footprint;
+      const x = block.x + Math.max(1, Math.floor((block.w - w) / 2));
+      // Stand the plant toward the north of its compound so the south apron
+      // stays open for loading bays, gates, and yard traffic.
+      const y = block.y + 1;
+      const rect = { x, y, w, h };
+      const point = { x: x + model.entrance[0], y: y + model.entrance[1] };
+      out.push({
+        frame, rect, yard: rect, point, workPoint: { x: point.x + 1, y: point.y },
+        nx: 0, ny: -1, quarter: "craft", use: "industrial",
+      });
+      // If a wide block still has room on the east side, tuck one smaller shed beside it.
+      const eastX = x + w + 3;
+      const smallShed = pool.find((f) => {
+        if (f.startsWith("modern-ind-")) return false;
+        const [sw, sh] = buildingModel(f).footprint;
+        return eastX + sw <= block.x + block.w - 2 && block.y + 1 + sh + 1 <= block.y + block.h;
+      });
+      if (smallShed) {
+        const sm = buildingModel(smallShed), [sw, sh] = sm.footprint;
+        const sy = block.y + 1;
+        const srect = { x: eastX, y: sy, w: sw, h: sh };
+        const spoint = { x: eastX + sm.entrance[0], y: sy + sm.entrance[1] };
+        out.push({
+          frame: smallShed, rect: srect, yard: srect, point: spoint,
+          workPoint: { x: spoint.x + 1, y: spoint.y },
+          nx: 0, ny: -1, quarter: "craft", use: "industrial",
+        });
+      }
+      return out;
+    }
+
+    const legacy = pool
+      .filter((f) => !f.startsWith("modern-ind-"))
+      .sort((a, b) => {
+        const am = buildingModel(a), bm = buildingModel(b);
+        return Number(b.startsWith("modern-works")) - Number(a.startsWith("modern-works")) ||
+          bm.footprint[0] * bm.footprint[1] - am.footprint[0] * am.footprint[1];
+      });
+    const shift = Math.floor(rand("works-rot", block.x, block.y) * Math.max(1, legacy.length));
+    const rotated = legacy.length ? [...legacy.slice(shift), ...legacy.slice(0, shift)] : legacy;
     for (let y = block.y + 1, row = 0; y + 11 <= block.y + block.h && row < 5; row++) {
       let x = block.x + 1, depth = 0;
-      for (let n = 0; n < 5 && x < block.x + block.w - 5; n++) {
+      for (let n = 0; n < 5 && x < block.x + block.w - 3; n++) {
         const choices = n || row || rand("works-kind", block.x, block.y) < 0.35
-          ? [...pool].sort((a, b) => Number(b.includes("sawtooth")) - Number(a.includes("sawtooth"))) : pool;
+          ? [...rotated].sort((a, b) => Number(b.includes("sawtooth")) - Number(a.includes("sawtooth"))) : rotated;
         const frame = choices.find((f) => {
           const [w, h] = buildingModel(f).footprint;
-          return x + w <= block.x + block.w - 5 && y + h + 5 <= block.y + block.h;
+          return x + w <= block.x + block.w - 3 && y + h + 3 <= block.y + block.h;
         });
         if (!frame) break;
         const model = buildingModel(frame), [w, h] = model.footprint;
@@ -2850,7 +3182,17 @@ export function urbanNeighborhood(
     }
     if (uses.get(block) === "industrial") {
       const works = industrialLots(block);
-      if (works.length) return works.filter((lot) => lots.length < capacity && place(rank, lot));
+      if (works.length) {
+        const placed = works.filter((lot) => lots.length < capacity && place(rank, lot));
+        for (const lot of placed) {
+          const m = /^modern-ind-([a-z]+)-/.exec(lot.frame);
+          if (m) {
+            usedPlantFamilies.add(m[1]);
+            usedPlantFrames.add(lot.frame);
+          }
+        }
+        return placed;
+      }
     }
     if (block.row) return terrace(block, block.y + block.h, "south", 0, block.h).lots;
     const out: UrbanLot[] = [];
@@ -2862,7 +3204,11 @@ export function urbanNeighborhood(
     // in front of the shops across the street.
     // Its back is walled with yard ranges of one storey, low
     // enough to leave the roofs behind in view.
-    if (kit.length && kit.every(tallKit)) {
+    const southOfWorks = lots.some((o) =>
+      o.use === "industrial" &&
+      o.rect.x < block.x + block.w && block.x < o.rect.x + o.rect.w &&
+      block.y >= o.rect.y + o.rect.h && block.y - (o.rect.y + o.rect.h) < 14);
+    if (kit.length && kit.every(tallKit) && !southOfWorks) {
       const south = terrace(block, block.y + block.h, "south", 0,
         Math.min(Math.max(...kit.map((f) => buildingModel(f).footprint[1])), block.h));
       out.push(...south.lots);
@@ -3000,8 +3346,9 @@ export function urbanNeighborhood(
       );
     });
     // A row's roofs stay on its own block, at most a cell onto the walk
-    // behind; a block none of its houses fit stays open ground.
-    const pool = block.row ? fitting.filter((f) => drawn(f) <= block.h + 1) : fitting;
+    // behind (two on a downtown row); a block none of its houses fit stays open ground.
+    const rowMargin = use === "downtown" ? 2 : 1;
+    const pool = block.row ? fitting.filter((f) => drawn(f) <= block.h + rowMargin) : fitting;
     if (!pool.length) return { lots: out, depth: 0 };
     const dominant =
       pool[Math.floor(rand("range", block.x, block.y, key) * pool.length)];
@@ -3026,8 +3373,24 @@ export function urbanNeighborhood(
         if (length <= n) gaps[n] = Math.min(gaps[n], gaps[n - length]);
     let cursor = start,
       depth = 0;
+    const lookOf = (frame: string) => /^mod-([a-z-]+?)-\d+-urban-/.exec(frame)?.[1];
+    const cornerLooks = new Set(["cornertavern", "moderne", "porteno", "deptstore", "pub", "emporium", "habana"]);
     while (cursor < end - 2 && lots.length < capacity) {
       const density = Math.max(0, 1 - block.reach);
+      const prevBase = out.at(-1)?.frame.replace(/-(north|east|west)$/, "");
+      const prevLook = prevBase ? lookOf(prevBase) : undefined;
+      const atStart = cursor === start;
+      const nearby = new Map<string, number>();
+      for (const lot of lots)
+        if (Math.abs(lot.point.x - (vertical ? edge : cursor)) + Math.abs(lot.point.y - (vertical ? cursor : edge)) < 20) {
+          const base = lot.frame.replace(/-(north|east|west)$/, "");
+          nearby.set(base, (nearby.get(base) ?? 0) + 1);
+        }
+      const isCornerFor = (f: string) => {
+        if (atStart) return true;
+        const span = buildingModel(f).footprint[vertical ? 1 : 0];
+        return cursor + span >= end - 1 && cursor + span <= end;
+      };
       const choices = [...pool].sort((a, b) => {
         const remaining = end - cursor + spacing;
         const aSpan = buildingModel(a).footprint[vertical ? 1 : 0] + spacing;
@@ -3035,30 +3398,43 @@ export function urbanNeighborhood(
         const aGap = aSpan <= remaining ? gaps[remaining - aSpan] ?? remaining : remaining;
         const bGap = bSpan <= remaining ? gaps[remaining - bSpan] ?? remaining : remaining;
         if (!open && aGap !== bGap) return aGap - bGap;
+        const penalty = (f: string) => {
+          const fl = lookOf(f);
+          const corner = isCornerFor(f);
+          let p = 1 + (nearby.get(f) ?? 0) * 0.45;
+          if (prevBase && f === prevBase) p *= 6;
+          else if (prevLook && fl === prevLook) p *= 2.2;
+          if (corner && fl && cornerLooks.has(fl)) p *= 0.35;
+          if (corner && (use === "downtown" || use === "commercial") && buildingModel(f).footprint[1] <= 3) p *= 2.4;
+          return p;
+        };
         const aKey =
-          scaleKey(a, quarter, density, rand(block.x, edge, cursor, a)) /
+          (scaleKey(a, quarter, density, rand(block.x, edge, cursor, a)) * penalty(a)) /
           (a === dominant ? 1.8 : 1);
         const bKey =
-          scaleKey(b, quarter, density, rand(block.x, edge, cursor, b)) /
+          (scaleKey(b, quarter, density, rand(block.x, edge, cursor, b)) * penalty(b)) /
           (b === dominant ? 1.8 : 1);
         return aKey - bKey;
       });
-      const nearby = new Map<string, number>();
-      for (const lot of lots)
-        if (Math.abs(lot.point.x - (vertical ? edge : cursor)) + Math.abs(lot.point.y - (vertical ? cursor : edge)) < 20) {
-          const base = lot.frame.replace(/-(north|east|west)$/, "");
-          nearby.set(base, (nearby.get(base) ?? 0) + 1);
-        }
       const family = (frame: string) => {
         const m = buildingModel(frame) as typeof buildingModels[string] & { regionalHouse?: string; regionalProfile?: string };
         const shop = /^(casa-[a-z-]+)-\d+-urban-shop$/.exec(frame);
         if (shop) return `${shop[1]}-urban-shop:${m.footprint.join(",")}`;
+        if (/^mod-[a-z-]+-\d+-urban-[a-z]+$/.test(frame)) return `mod:${m.footprint.join(",")}`;
         return m.regionalHouse ? `${m.regionalHouse}:${m.regionalProfile}:${m.footprint.join(",")}` : frame;
       };
-      // Reorder only interchangeable house sizes, retaining the row's fit and wealth choices.
+      // Reorder only interchangeable house sizes, retaining the row's fit, corner and wealth choices.
       const variants = new Map<string, string[]>();
       for (const frame of choices) variants.set(family(frame), [...(variants.get(family(frame)) ?? []), frame]);
-      for (const group of variants.values()) group.sort((a, b) => (nearby.get(a) ?? 0) - (nearby.get(b) ?? 0));
+      for (const group of variants.values())
+        group.sort((a, b) => {
+          const aCorner = isCornerFor(a) && cornerLooks.has(lookOf(a) ?? "") ? 0 : 1;
+          const bCorner = isCornerFor(b) && cornerLooks.has(lookOf(b) ?? "") ? 0 : 1;
+          if (aCorner !== bCorner) return aCorner - bCorner;
+          const aRep = a === prevBase ? 4 : prevLook && lookOf(a) === prevLook ? 2 : 0;
+          const bRep = b === prevBase ? 4 : prevLook && lookOf(b) === prevLook ? 2 : 0;
+          return (aRep - bRep) || ((nearby.get(a) ?? 0) - (nearby.get(b) ?? 0));
+        });
       const varied = choices.map((frame) => variants.get(family(frame))!.shift()!);
       let span = 1,
         tried = 0;

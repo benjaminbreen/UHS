@@ -3,7 +3,7 @@ import { localWorship, worship } from "./worship";
 import { waterfrontProfiles } from "../settlements/waterfronts";
 import { shopFor, shopKind } from "./shops";
 import { regionalHall } from "./civic";
-import { worksiteInterior } from "./worksites";
+import { farmComplexInterior, worksiteInterior } from "./worksites";
 import { interiorProfile, type InteriorProfile } from "./index";
 import type { RoomTemplate } from "./types";
 
@@ -59,8 +59,9 @@ const RULES: Rule[] = [
   { lon: [92, 130], lat: [-11, 23], from: -2000, to: 1960, pick: () => "stilt-house" },
   { lon: [68, 80], lat: [22, 31], from: 1500, pick: (s) => (urban(s) ? "rajasthani-haveli" : "gangetic-village-house") },
   { lon: [68, 92], lat: [8, 32], from: 1500, pick: () => "gangetic-village-house" },
-  { lon: [-130, -60], lat: [25, 55], from: 1900, to: 1960, pick: (s) => (urban(s) ? "art-deco-apartments" : "farmhouse-1930s") },
-  { lon: [-180, 180], lat: [-85, 85], from: 1920, to: 1960, pick: (s) => (urban(s) ? "art-deco-apartments" : "farmhouse-1930s") },
+  { lon: [-130, -60], lat: [25, 55], from: 1900, to: 1945, pick: (s) => (urban(s) ? "art-deco-apartments" : "farmhouse-1930s") },
+  { lon: [-180, 180], lat: [-85, 85], from: 1920, to: 1945, pick: (s) => (urban(s) ? "art-deco-apartments" : "farmhouse-1930s") },
+  { lon: [-180, 180], lat: [-85, 85], from: 1946, pick: (s) => (s.year < 1980 ? "postwar-home" : "contemporary-home") },
 ];
 
 // Where each public interior stands; it serves only the venues its profile lists.
@@ -159,6 +160,7 @@ export function buildingUse(claim: string) {
   if(claim==="grain-warehouse")return "waterfront.store";
   if (claim.startsWith("venue-")) return claim.slice(6);
   if (claim.startsWith("worksite-")) return claim.replace("-", ".");
+  if (claim.startsWith("farm-complex-")) return "farm." + claim.slice(13);
   if (claim==="waterfront-gear")return "waterfront.gear";
   if (claim==="yard-henhouse")return "yard.henhouse";
   if (claim==="yard-byre")return "yard.byre";
@@ -226,7 +228,8 @@ export function publicInteriorFor(site: InteriorSite): InteriorProfile | undefin
       furnish: grand ? ["stall", "manger", "lantern", "stall", "manger", "stall", "sacks", "shelf", "lantern"] : stable ? ["stall", "manger", "lantern", "stall", "sacks", "shelf"] : byre ? ["stall", "manger", "lantern", "stall", "sacks"] : ["nestbox", "roost", "lantern", "basket", "sacks"],
       looks: home.looks.map((l) => ({ ...l, windows: 2, furnish: [] })) as unknown as InteriorProfile["looks"] };
   }
-  if (use.startsWith("worksite.")) return worksiteInterior(use, interiorProfileFor({ ...site, use: undefined }));
+  if (use.startsWith("worksite.")) return worksiteInterior(use, interiorProfileFor({ ...site, use: undefined }), site.year);
+  if (use.startsWith("farm.")) return farmComplexInterior(use.slice(5), interiorProfileFor({ ...site, use: undefined }));
   if (use === "civic.illustrative-public-hall") return meetingHall(site);
   for (const r of PUBLIC) {
     if (site.lon < r.lon[0] || site.lon > r.lon[1] || site.lat < r.lat[0] || site.lat > r.lat[1]) continue;

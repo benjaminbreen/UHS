@@ -11,7 +11,7 @@ import type { Place, Point, WorldObject } from "./types";
 /** The footprint cell under the door the building's art paints, if it paints
  * one there. The art is what the player aims at, so where it has a door the
  * doorway is that cell, on the front wall, whatever side the street is on. */
-export function paintedDoor(place: Place): Point | undefined {
+export function paintedDoor(place: Pick<Place, "x" | "y" | "w" | "h" | "sprite">): Point | undefined {
   const model = buildingModels[place.sprite] as { door?: number[]; anchor: number[] } | undefined;
   const rect = model?.door;
   if (!model || !rect) return undefined;

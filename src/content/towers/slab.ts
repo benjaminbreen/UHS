@@ -53,7 +53,7 @@ const suite: InteriorProfile = {
   ],
 };
 
-const typing = officeFor("Offices", 1965)!;
+const typing = officeFor("Offices", 1955)!;
 const offices = withLift({
   ...typing,
   colorways: [

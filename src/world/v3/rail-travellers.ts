@@ -1,6 +1,7 @@
 import type { Actor, Pack, Point } from "../../core/types";
 import { DAY_MINUTES, PACE, type Itinerary, type StationActivity } from "../../core/itinerary";
 import { random } from "../../core/random";
+import { finishSteps } from "../../core/routing";
 import { generateCharacter } from "../../content/characters/generate";
 import { proceduralName } from "../../content/geography/character";
 import { platformDoors, timetable, type Run } from "./railway";
@@ -196,18 +197,17 @@ const clock = (minute: number) => {
   return `${Math.floor(m / 60)}.${String(m % 60).padStart(2, "0")}`;
 };
 
-type Leg = (from: Point, to: Point) => Point[] | undefined;
 type Segment = Itinerary["segments"][number];
 
 /** One traveller's day, or undefined if the walks will not fit the trains. */
-export function railDay(
+export function* railDaySteps(
   plan: SettlementPlan,
   seed: string,
   pack: Pack,
   id: string,
   home: Point,
-  leg: Leg,
-): Itinerary | undefined {
+  leg: (from: Point, to: Point) => Generator<void, Point[] | undefined>,
+): Generator<void, Itinerary | undefined> {
   const line = plan.railway;
   const station = line?.station;
   if (!line || !station || !pack.setting) return;
@@ -244,50 +244,49 @@ export function railDay(
     at = until;
     return true;
   };
-  const walk = (from: Point, to: Point, label: string) => {
-    const path = leg(from, to);
-    if (!path) return false;
+  const walk = (from: Point, path: Point[], label: string) => {
     if (path.length)
       segments.push({ from: at, to: at + path.length * PACE, path, pos: from, activity: "visit", label });
     at += path.length * PACE;
-    return true;
   };
   const waiting = `Waiting for the ${clock(leave + 0.3)} train`;
-  const ok = visitor
-    ? (() => {
-        const stops = destinations(plan, seed, id);
-        if (!stops.length) return false;
-        // Walk the round once in the head to see how long the day is.
-        const route = [alight, ...stops.map((s) => s.pos), board];
-        const walks = route.slice(1).map((p, i) => leg(route[i], p));
-        if (walks.some((w) => !w)) return false;
-        const walking = walks.reduce((n, w) => n + w!.length * PACE, 0);
-        const wait = 4 + roll("wait") * 6;
-        const spare = leave - wait - offAt - walking;
-        if (spare < 30) return false;
-        if (!stay(away, offAt, "rest", "Away")) return false;
-        let from = alight;
-        for (const s of stops) {
-          if (!walk(from, s.pos, `Walking to ${s.toward}`)) return false;
-          if (!stay(s.pos, at + spare / stops.length, "visit", s.label)) return false;
-          from = s.pos;
-        }
-        return walk(from, board, "Walking to the station") &&
-          stay(board, leave, "visit", waiting) &&
-          stay(away, DAY_MINUTES, "rest", "Away");
-      })()
-    : (() => {
-        const there = leg(home, board);
-        if (!there) return false;
-        const set = leave - (4 + roll("wait") * 6) - there.length * PACE;
-        return set > 0 &&
-          stay(home, set, "rest", "At home") &&
-          walk(home, board, "Walking to the station") &&
-          stay(board, leave, "visit", waiting) &&
-          stay(home, offAt, "rest", "Away on the train") &&
-          walk(alight, home, "Walking home from the station") &&
-          stay(home, DAY_MINUTES, "rest", "At home");
-      })();
-  if (!ok || Math.abs(at - DAY_MINUTES) > 1e-6) return;
+  if (visitor) {
+    const stops = destinations(plan, seed, id);
+    if (!stops.length) return;
+    const route = [alight, ...stops.map(s => s.pos), board];
+    const walks: Point[][] = [];
+    let walking = 0;
+    for (let i = 1; i < route.length; i++) {
+      const path = yield* leg(route[i - 1], route[i]);
+      if (!path) return;
+      walks.push(path);
+      walking += path.length * PACE;
+    }
+    const wait = 4 + roll("wait") * 6;
+    const spare = leave - wait - offAt - walking;
+    if (spare < 30 || !stay(away, offAt, "rest", "Away")) return;
+    for (const [i, s] of stops.entries()) {
+      walk(route[i], walks[i], `Walking to ${s.toward}`);
+      if (!stay(s.pos, at + spare / stops.length, "visit", s.label)) return;
+    }
+    walk(route[stops.length], walks[stops.length], "Walking to the station");
+    if (!stay(board, leave, "visit", waiting) || !stay(away, DAY_MINUTES, "rest", "Away")) return;
+  } else {
+    const there = yield* leg(home, board);
+    if (!there) return;
+    const set = leave - (4 + roll("wait") * 6) - there.length * PACE;
+    if (set <= 0 || !stay(home, set, "rest", "At home")) return;
+    walk(home, there, "Walking to the station");
+    if (!stay(board, leave, "visit", waiting) || !stay(home, offAt, "rest", "Away on the train")) return;
+    const back = yield* leg(alight, home);
+    if (!back) return;
+    walk(alight, back, "Walking home from the station");
+    if (!stay(home, DAY_MINUTES, "rest", "At home")) return;
+  }
+  if (Math.abs(at - DAY_MINUTES) > 1e-6) return;
   return { segments, start: 0, period: DAY_MINUTES };
+}
+
+export function railDay(plan: SettlementPlan, seed: string, pack: Pack, id: string, home: Point, leg: (from: Point, to: Point) => Point[] | undefined) {
+  return finishSteps(railDaySteps(plan, seed, pack, id, home, function* (from, to) { return leg(from, to); }));
 }

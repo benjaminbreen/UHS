@@ -96,7 +96,10 @@ function weights(s: Facts, beside?: LotNeighbour): [LotUse, number][] {
   if (beside === "station") return [["yard", 3], ["stand", s.year < 1925 ? 3 : 0], ["square", 1]];
   if (beside === "works") return [["yard", 4], ["fuel", 1], ["waste", 1]];
   if (beside === "shops") return [["yard", 2.5], ["square", 2], ["waste", 0.4]];
-  if (beside === "homes") return [["court", s.year < 1960 ? 2.5 : 0.5], ["garden", 2.5], ["square", 1.5], ["waste", 0.6]];
+  if (beside === "homes")
+    return s.year >= 1920
+      ? [["square", 2.5], ["court", s.year < 1960 ? 2 : 0.8], ["waste", 0.5]]
+      : [["court", 2.5], ["garden", 2.5], ["square", 1.5], ["waste", 0.6]];
   // From the boulevard age a European city turned its leftover ground into
   // railed garden squares; kitchen plots, pens and threshing floors had gone
   // to the edge of town. A builder's yard and the odd gap stayed.

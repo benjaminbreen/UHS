@@ -130,6 +130,8 @@ export type AppearanceKit = QualifiedContent & {
   eyelids?: readonly CharacterFace["eyelid"][];
   epicanthicFold?: number;
   eyeShapes?: readonly CharacterFace["eyeShape"][];
+  /** Iris colours to draw from. Omitted kits fall back to a guess from skin tone. */
+  irises?: readonly string[];
   noses?: readonly CharacterFace["nose"][];
   /** Full connection rate for men; women double it, partial connections double it again. */
   joinedBrowRate?: number;

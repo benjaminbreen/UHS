@@ -7,6 +7,7 @@ import type { ItemDef, ItemId } from "./types";
 import {
   clothId,
   dyeAt,
+  layerDye,
   dyes,
   parseCloth,
   type Cloth,
@@ -33,6 +34,8 @@ export function bareWearing(base: Wearing): Wearing {
     earrings: false,
     cloak: false,
     shroud: undefined,
+    waistcoat: "none",
+    vestColor: undefined,
     mask: undefined,
     neckwear: undefined,
     mantle: false,
@@ -68,6 +71,7 @@ export function composeWearing(
       }
       const cloth = id ? parseCloth(id) : undefined;
       const color = cloth ? dyes[cloth.cloth.dye].hex : undefined;
+      if (slot === "layer") out.vestColor = color ?? base.vestColor ?? dyes[layerDye({ ...base, waistcoat: out.waistcoat })].hex;
       if (color) {
         if (slot === "body") out.color = color;
         else if (slot === "head") out.headColor = color;
@@ -110,6 +114,7 @@ export function wornFromWearing(
   const worn: Worn = {};
   if (w.garment !== "none") worn.body = of(`garment-${w.garment}`, w.color);
   if (!w.shroud && w.headwear !== "none") worn.head = of(`headwear-${w.headwear}`, w.headColor ?? w.lowerColor, "head");
+  if (w.waistcoat && w.waistcoat !== "none") worn.layer = of(`layer-${w.waistcoat}`, w.vestColor ?? dyes[layerDye(w)].hex, "layer");
   if (w.shroud) worn.over = dyeAt(w.cloakColor) ? of("street-wrap", w.cloakColor, "over") : "street-wrap";
   else if (w.cloak) worn.over = of("cloak", w.cloakColor, "over");
   else if (w.mantle) worn.over = of("mantle", w.cloakColor, "over");

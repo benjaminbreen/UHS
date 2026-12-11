@@ -47,7 +47,7 @@ export const publicInteriorGroups: { label: string; profiles: InteriorProfile[] 
   { label: "Theatres", profiles: theatres },
   { label: "Hotels", profiles: [overlookHotel] },
   { label: "Offices and stores", profiles: [["Offices", 1880], ["Offices", 1930], ["Offices", 1990], ["Bank", 1900], ["Department store", 1910]].map(([name, year]) => officeFor(name as string, year as number)!) },
-  { label: "Works", profiles: ["Weaving shed", "Spinning room", "Machine shop", "Foundry", "Printing works"].map((name) => factoryFor(name, 1900, 0)) },
+  { label: "Works", profiles: ["Turbine hall", "Oil refinery", "Town gasworks", "Cement works", "Weaving shed", "Spinning room", "Machine shop", "Foundry", "Printing works"].map((name) => factoryFor(name, 1950, 0)) },
 ];
 export const interiorProfiles = [...interiorGroups, ...publicInteriorGroups].flatMap((g) => g.profiles);
 export const interiorProfile = (id: string) => interiorProfiles.find((p) => p.id === id);

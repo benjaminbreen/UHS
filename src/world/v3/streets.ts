@@ -1,4 +1,4 @@
-import { route } from "../../core/routing";
+import { finishSteps, routeSteps } from "../../core/routing";
 import type { Point } from "../../core/types";
 import { roadCells } from "./roads";
 import type { Road, SettlementPlan } from "./types";
@@ -141,23 +141,23 @@ export function streetGraph(roads: Road[], footway: (x: number, y: number) => bo
 
 /** Shortest edges from node `s` to node `t`, cached for the plan. Always
  * searched from the lower id so ties break the same whichever end asks. */
-function middle(g: StreetGraph, s: number, t: number): number[] | null {
+function* middle(g: StreetGraph, s: number, t: number): Generator<void, number[] | null> {
   if (s === t) return [];
   const lo = Math.min(s, t), hi = Math.max(s, t), k = lo * 1048576 + hi;
   let found = g.middles.get(k);
   if (found === undefined) {
-    found = search(g, lo, hi);
+    found = yield* search(g, lo, hi);
     g.middles.set(k, found);
   }
   return found && s > t ? [...found].reverse() : found;
 }
 
-function search(g: StreetGraph, s: number, t: number): number[] | null {
+function* search(g: StreetGraph, s: number, t: number): Generator<void, number[] | null> {
   const dist = new Map<number, number>([[s, 0]]), via = new Map<number, number>();
   const goal = g.nodes[t];
   const h = (n: number) => Math.abs(g.nodes[n].x - goal.x) + Math.abs(g.nodes[n].y - goal.y);
   const heap: [number, number, number][] = [[h(s), 0, s]];
-  let order = 0;
+  let order = 0, visited = 0;
   const less = (a: [number, number, number], b: [number, number, number]) => a[0] < b[0] || (a[0] === b[0] && a[1] < b[1]);
   while (heap.length) {
     const top = heap[0], last = heap.pop()!;
@@ -175,6 +175,7 @@ function search(g: StreetGraph, s: number, t: number): number[] | null {
     }
     const n = top[2], d = dist.get(n)!;
     if (top[0] !== d + h(n)) continue;
+    if (++visited % 64 === 0) yield;
     if (n === t) {
       const edges: number[] = [];
       for (let at = t; at !== s; ) {
@@ -208,9 +209,9 @@ function search(g: StreetGraph, s: number, t: number): number[] | null {
 type Join = { at: Point; path: Point[] };
 /** A short search from a door or stop to the nearest centre-line cell; null
  * when the search ran out of cells, so the stop is walled in. */
-function join(g: StreetGraph, from: Point, cost: (p: Point) => number): Join | null | undefined {
+function* join(g: StreetGraph, from: Point, cost: (p: Point) => number): Generator<void, Join | null | undefined> {
   if (g.on.has(key(from.x, from.y))) return { at: from, path: [] };
-  const r = route(from, from, cost, { isGoal: (p) => g.on.has(key(p.x, p.y)), maxNodes: 10000 });
+  const r = yield* routeSteps(from, from, cost, { isGoal: (p) => g.on.has(key(p.x, p.y)), maxNodes: 10000 });
   return r.status === "found" ? { at: r.path.at(-1)!, path: r.path } : r.status === "unreachable" ? null : undefined;
 }
 
@@ -232,8 +233,9 @@ function exits(g: StreetGraph, p: Point): { n: number; run?: Run; steps: number 
  * Null when either end is walled in; undefined when an end has no street
  * close by or the streets do not join, and the caller searches cells
  * instead. Excludes `from`, ends at `to`. */
-export function streetWalk(g: StreetGraph, from: Point, to: Point, cost: (p: Point) => number): Point[] | null | undefined {
-  const onto = join(g, from, cost), off = onto && join(g, to, cost);
+export function* streetWalkSteps(g: StreetGraph, from: Point, to: Point, cost: (p: Point) => number): Generator<void, Point[] | null | undefined> {
+  const onto = yield* join(g, from, cost);
+  const off = onto && (yield* join(g, to, cost));
   if (onto === null || off === null) return null;
   if (!onto || !off) return;
   let best: Run[] | undefined, length = Infinity;
@@ -244,7 +246,7 @@ export function streetWalk(g: StreetGraph, from: Point, to: Point, cost: (p: Poi
   }
   for (const out of exits(g, onto.at))
     for (const into of exits(g, off.at)) {
-      const edges = middle(g, out.n, into.n);
+      const edges = yield* middle(g, out.n, into.n);
       if (!edges) continue;
       let steps = out.steps + into.steps;
       for (const e of edges) steps += g.edges[e].cells.length - 1;
@@ -277,7 +279,11 @@ export function streetWalk(g: StreetGraph, from: Point, to: Point, cost: (p: Poi
   anchors.push(...[...off.path].reverse(), to);
   const path: Point[] = [from];
   for (const p of anchors) walk(path, p);
-  return patch(unloop(from, path.slice(1)), from, cost);
+  return yield* patch(unloop(from, path.slice(1)), from, cost);
+}
+
+export function streetWalk(...args: Parameters<typeof streetWalkSteps>) {
+  return finishSteps(streetWalkSteps(...args));
 }
 
 /** Cuts out any stretch that comes back to a cell already walked: a door
@@ -298,18 +304,21 @@ function unloop(from: Point, path: Point[]) {
 
 /** A stall, cart or lamp on the centre line: a small search round it between
  * the clear cells either side. */
-function patch(path: Point[], from: Point, cost: (p: Point) => number) {
+function* patch(path: Point[], from: Point, cost: (p: Point) => number): Generator<void, Point[] | undefined> {
   const out: Point[] = [];
   for (let i = 0; i < path.length; i++) {
+    if (i && i % 16 === 0) yield;
     if (Number.isFinite(cost(path[i]))) {
       out.push(path[i]);
       continue;
     }
     let j = i;
-    while (j < path.length && !Number.isFinite(cost(path[j]))) j++;
+    while (j < path.length && !Number.isFinite(cost(path[j]))) {
+      if (++j % 16 === 0) yield;
+    }
     if (j === path.length) return;
     const a = out.at(-1) ?? from, b = path[j];
-    const r = route(a, b, cost, {
+    const r = yield* routeSteps(a, b, cost, {
       maxNodes: 1200,
       minCost: 1,
       bounds: { x: Math.min(a.x, b.x) - 8, y: Math.min(a.y, b.y) - 8, w: Math.abs(a.x - b.x) + 16, h: Math.abs(a.y - b.y) + 16 },
