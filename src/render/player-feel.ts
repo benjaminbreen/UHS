@@ -449,7 +449,8 @@ export class PlayerFeel {
   idle(
     time: number,
     still: boolean,
-    state: { injured: boolean; hurt?: HurtLook; tired: boolean; cold: boolean; hat: boolean; held: boolean; burden: boolean },
+    /** `cold` runs 1 to 3 with the chill; `rained` is rain with nothing overhead. */
+    state: { injured: boolean; hurt?: HurtLook; tired: boolean; cold: number; hot: boolean; rained: boolean; hat: boolean; held: boolean; burden: boolean },
     roll: () => number,
   ): Fidget | undefined {
     if (!still) {
@@ -459,15 +460,21 @@ export class PlayerFeel {
     }
     if (this.fidget && time < this.fidget.until) return this.fidget;
     this.fidget = undefined;
-    if (!this.nextFidget) this.nextFidget = time + 11000 + roll() * 11000;
+    // The colder it gets the less time between shivers; rain on a bare head is as restless.
+    if (!this.nextFidget)
+      this.nextFidget = time + (state.cold >= 3 ? 1200 + roll() * 900 : state.cold === 2 || state.rained ? 2800 + roll() * 2200 : state.cold || state.hot ? 6000 + roll() * 5000 : 11000 + roll() * 11000);
     if (time < this.nextFidget) return undefined;
     this.nextFidget = 0;
     const r = roll();
     // Hurt: weight shifted on the crutch, a hand to the bandaged head, or a wince.
     this.fidget = state.injured
       ? { pose: state.hurt === "crutch" ? "sway" : state.hurt === "head" ? "touch-face" : "hurt", from: time, until: time + (state.hurt === "crutch" ? 1200 : 640) }
-      : state.cold && r < 0.6
-        ? { shiver: true, from: time, until: time + 800 }
+      : state.cold && (state.cold > 1 || r < 0.6)
+        ? { pose: state.held || state.burden ? undefined : "shiver", shiver: true, from: time, until: time + (state.held || state.burden ? 800 : 1300) }
+        : state.rained && !state.held && !state.burden
+          ? { pose: "cower", from: time, until: time + 1800 }
+        : state.hot && !state.held && r < 0.6
+          ? { pose: r < 0.4 ? "wipe-brow" : "fan", from: time, until: time + 900 }
         : state.tired && r < 0.55
           ? { pose: "stoop", from: time, until: time + 1200 }
           : r < 0.3

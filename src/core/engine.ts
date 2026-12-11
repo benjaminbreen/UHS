@@ -9639,6 +9639,8 @@ export class Engine {
   private snuffedRoomProps = new Set<string>();
   private lastSmokeNotice = -Infinity;
   private chill = 0;
+  /** How far the cold has got into the player, 0 to 100. */
+  get chilled() { return this.chill; }
   private lastThermalNotice = -Infinity;
   smokeIn(space: string): number {
     return this.roomSmoke.get(space) ?? 0;

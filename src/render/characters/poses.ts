@@ -135,6 +135,12 @@ export const poses = [
   "surface",
   /** A hand to the place that hurts, standing still. */
   "nurse",
+  /** The weather on the body: arms hugged in and feet stamping, a forearm over the head in rain, a sleeve across
+   * the brow, a hand flapped at the face. */
+  "shiver",
+  "cower",
+  "wipe-brow",
+  "fan",
   /** Feelings acted large: head back and shaking with laughter, face in the hands, fists down and stamping, a jump
    * with everything flung out, knees knocking, both arms up, the whole body dropped, a hand behind the head. */
   "laugh",

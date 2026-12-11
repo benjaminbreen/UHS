@@ -627,6 +627,30 @@ const actions: Partial<Record<CharacterPose, readonly Key[]>> = {
     { one: [1.2, 5.8, 0.2], nod: 1, tilt: 0.6, feet: [[0, 0, 0], [0.4, 0.6, 0.8]], face: "blush" },
     { one: [2, 6.2, 0.2], nod: 1, face: "blush" },
   ],
+  shiver: [
+    { hands: [[-5.4, -3, 2.4]], shoulders: 1, nod: 1, lean: 0.5, knee: 1, tilt: 0.5 },
+    { hands: [[-5.4, -2.8, 2.4]], shoulders: 2, nod: 1, lean: 0.6, knee: 1.5, tilt: -0.5, feet: [[0, 1.4, 0], [0, 0, 0]] },
+    { hands: [[-5.4, -3, 2.4]], shoulders: 1, nod: 1, lean: 0.5, knee: 1, tilt: 0.5 },
+    { hands: [[-5.4, -2.8, 2.4]], shoulders: 2, nod: 1, lean: 0.6, knee: 1.5, tilt: -0.5, feet: [[0, 0, 0], [0, 1.4, 0]] },
+  ],
+  cower: [
+    { one: [-1, 5, 2], shoulders: 1, nod: 1 },
+    { one: [-1.4, 8, 1.6], off: [-3, -3, 2.4], shoulders: 2, nod: 2, lean: 0.8, knee: 1 },
+    { one: [-1.6, 8.2, 1.6], off: [-3, -3, 2.4], shoulders: 2, nod: 2, lean: 1, knee: 1.5 },
+    { one: [-1.4, 8, 1.6], off: [-3, -3, 2.4], shoulders: 2, nod: 2, lean: 0.8, knee: 1 },
+  ],
+  "wipe-brow": [
+    { one: [-0.6, 4, 2.2] },
+    { one: [-1.2, 6, 2.4], nod: -1 },
+    { one: [-3.6, 6, 2.4], nod: -1, shoulders: 1, face: "squint" },
+    { one: [-1, -1, 1.6], face: "squint" },
+  ],
+  fan: [
+    { one: [-1.4, 3.4, 3.2], nod: -1 },
+    { one: [-2.6, 4.6, 3.4], nod: -1 },
+    { one: [-1.4, 3.4, 3.2], nod: -1 },
+    { one: [-2.6, 4.6, 3.4], nod: -1, face: "squint" },
+  ],
   nurse: [
     { one: [-1.6, -5.5, 2.2], lean: 0.4 },
     { one: [-2, -5, 2.4], lean: 0.8, nod: 1, face: "grit", knee: 1 },

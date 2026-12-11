@@ -1351,6 +1351,7 @@ const presets: Record<string, (page: Page) => Promise<void>> = {
         ["london", 1350, "farmer", "clap"], ["london", 1350, "farmer", "listen"], ["london", 1350, "farmer", "fold-arms"], ["london", 1350, "shopkeeper", "gesture"],
         ["london", 1350, "shopkeeper", "shake-head"], ["london", 1350, "shopkeeper", "receive"], ["london", 1350, "farmer", "pay"],
         ["london", 1350, "guard", "halt-hand", "spear"],
+        ["london", 1350, "farmer", "shiver"], ["london", 1350, "farmer", "cower"], ["london", 1350, "shopkeeper", "wipe-brow"], ["london", 1350, "shopkeeper", "fan"],
       ];
       const views: [number, number, number][] = [0, 1, 2, 3].map((f) => [3, f, 1] as [number, number, number])
         .concat([0, 1, 2, 3].map((f) => [2, f, 1] as [number, number, number]), [[4, 1, 2], [4, 2, 2]]);

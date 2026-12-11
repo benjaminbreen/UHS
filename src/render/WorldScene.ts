@@ -2523,6 +2523,16 @@ export class WorldScene extends Phaser.Scene {
         : bumpAnimal(beastVoiceOf(hit.species!), !call),
       "bump",
     );
+    if (hit.actor) this.jostled(hit.actor.id, false);
+  }
+  private jostles = new Map<string, { at: number; n: number }>();
+  /** Someone walked into turns to see who did it; walked into again, or run into, they say so. */
+  private jostled(who: string, hard: boolean) {
+    const time = this.time.now, last = this.jostles.get(who);
+    if (last && time - last.at < 900) return;
+    const n = last && time - last.at < 12000 ? last.n + 1 : 1;
+    this.jostles.set(who, { at: time, n });
+    this.cues.react(who, hard || n > 2 ? "anger" : n > 1 ? "grumble" : "notice", this.runtime.engine.state.player.pos);
   }
   /** Walked into someone, or walked into by them: both are thrown apart. */
   private collided(who: string, dx: number, dy: number, run: boolean) {
@@ -2530,6 +2540,7 @@ export class WorldScene extends Phaser.Scene {
     const actor = this.runtime.engine.state.actors.find((a) => a.id === who);
     if (actor)
       gameAudio()?.sound(bumpPerson(voiceOf(actor), run), "bump");
+    if (actor) this.jostled(who, run);
     if (!im) return;
     const time = this.time.now;
     this.bump = undefined;
@@ -9601,6 +9612,13 @@ export class WorldScene extends Phaser.Scene {
                 dy,
                 this.runtime.engine.state.player.direction,
               );
+              const self = this.entities.get("player");
+              // Walking into something gives a little: the body squashes against it, and indoors or on a prop dust jumps.
+              if (this.pushingAt === undefined && self && !this.runtime.engine.creatureAt(p0.x + dx, p0.y + dy, p0.space)) {
+                this.feel.spring(self, 1.06, 0.95, 140);
+                if (p0.space !== "outside" || this.runtime.engine.state.objects.some((o) => o.pos.space === p0.space && o.pos.x === p0.x + dx && o.pos.y === p0.y + dy))
+                  this.kickDust(self.x + dx * 7, self.y, 2, 0.4);
+              }
               this.pushingAt = time;
               this.bump = { dx, dy, at: time };
               this.bumpedInto(dx, dy);
@@ -9798,7 +9816,7 @@ export class WorldScene extends Phaser.Scene {
         const heldSprite = this.heldSprites.get(id);
         const loadWeight = this.loadWeights.get(id) ?? 0;
         const tired = human.fatigue > 65;
-        const condition = loadWeight + (tired ? 3 : 0);
+        let condition = loadWeight + (tired ? 3 : 0);
         const work = id !== "player" && at && !moving && !this.options.freeze
           ? this.workMotion(id, at, time, human.origin?.livelihood, human.heldItem) : undefined;
         const use = (id !== "player" || human.activity === "Sitting and listening" || !!this.runtime.engine.state.player.seated?.from) && !moving && wetPos && wetPos.space !== "outside" ? this.runtime.engine.indoorUse?.(id, wetPos) : undefined;
@@ -9862,12 +9880,26 @@ export class WorldScene extends Phaser.Scene {
           if (appearance !== human.appearance) human = { ...human, appearance };
         }
         const rainProp = canopy ? `icon:${cover!.item}` : undefined;
+        const tempC = this.weather?.tempC ?? 20;
+        const bare = raining && free && !asleep && !cover?.cover;
+        const feels = wetPos?.space !== "outside" || !free ? undefined : bare ? "rain" : tempC < 4 ? "cold" : tempC > 30 ? "hot" : undefined;
+        // Caught in the rain with nothing overhead: head down, the tired walk.
+        if (bare && moving && condition < 3) condition += 3;
+        if (id === "player") {
+          if (bare) this.soakedAt = time;
+          else if (wetPos?.space !== "outside" && time - this.soakedAt < 8000) {
+            // In out of the rain: a shake, and the water flies off either side.
+            this.soakedAt = -Infinity;
+            this.shakeUntil = time + 420;
+            for (const side of [-1, 1, -1, 1]) this.sweat(im.x + side * 4, im.y - 18 - Math.random() * 10, side);
+          }
+        }
         const sick = (free ? this.showSymptoms(id, human.direction, im, moving, asleep, time) : undefined) ?? smoking ?? this.nursing(id, time);
         const sickPose = sick && !moving && !cued && !asleep && (pose === "idle" || pose === "breathe") ? sick : undefined;
         if (sickPose) pose = sickPose.pose;
         const npcGesture = id !== "player" && !moving && !cued && !asleep && pose === "idle" && !this.options.freeze
           ? this.idleGesture(id, time, !!heldSprite, !!human.appearance?.wearing.headwear && human.appearance.wearing.headwear !== "none", loadWeight,
-            () => statsOf(this.runtime.engine.state.manifest.seed, human))
+            () => statsOf(this.runtime.engine.state.manifest.seed, human), feels)
           : undefined;
         if (npcGesture) pose = npcGesture.pose;
         const me = this.runtime.engine.state.player;
@@ -9880,7 +9912,9 @@ export class WorldScene extends Phaser.Scene {
                   injured: !!me.injury,
                   hurt: this.runtime.engine.hurtLook(),
                   tired: me.fatigue > 65,
-                  cold: (this.weather?.tempC ?? 20) < 4,
+                  cold: feels === "cold" ? 1 + +(this.runtime.engine.chilled >= 20) + +(this.runtime.engine.chilled >= 45) : 0,
+                  hot: feels === "hot",
+                  rained: feels === "rain",
                   hat: !!human.appearance?.wearing.headwear && human.appearance.wearing.headwear !== "none",
                   held: !!heldSprite,
                   burden: loadWeight > 0,
@@ -9889,6 +9923,7 @@ export class WorldScene extends Phaser.Scene {
               )
             : undefined;
         if (fidget?.pose) pose = fidget.pose;
+        if (fidget?.pose === "wipe-brow" && fidget.from === time) this.sweat(im.x + 4, im.y - 27, 1);
         if (stunt) pose = stunt.pose;
         const motion = id === "player" ? this.swingMotion(action, elapsed, human, heldSprite, condition) : undefined;
         if (motion) pose = motion.pose;
@@ -10100,7 +10135,7 @@ export class WorldScene extends Phaser.Scene {
         const turnMotion = turnAge < 90 && turn.sign
           ? turn.sign * (turnAge < 25 ? 3 : turnAge < 58 ? 2 : 1)
           : 0;
-        const passBy = moving && id !== "player" && !craft ? this.glanceAt(id, im, turn.facing, time) : 0;
+        const passBy = id !== "player" && !craft && (moving || (pose === "idle" && !asleep)) ? this.glanceAt(id, im, turn.facing, time, !moving) : 0;
         const body = id === "player" && !!this.runtime.engine.state.player.dead && !swimming;
         const hurting = id === "player" ? this.injuryScene?.pose(time) : undefined;
         // The injury scene plays the lying and the getting up itself.
@@ -10428,14 +10463,16 @@ export class WorldScene extends Phaser.Scene {
             this.bledAt = time + (moving ? 260 + Math.random() * 420 : 2500 + Math.random() * 2500);
             this.feel.bleed(im.x, im.y, this.printDepth());
           }
-          if (fidget?.shiver) {
-            const nudge = Math.floor(time / 50) % 2 ? 0.6 : -0.6;
-            im.x = Math.round(im.x) + nudge;
-            // The camera tracks the sprite, so cancel the shiver or the whole
-            // world shakes with it.
-            if (id === "player" && !this.options.lab)
-              this.cameras.main.setFollowOffset(nudge, -arcLift);
-          }
+        }
+        const quake = id === "player" && time < this.shakeUntil ? 1.2 : fidget?.shiver || (id !== "player" && pose === "shiver") ? 0.6 : 0;
+        const quaked = this.quaked.get(im) ?? 0;
+        if (quake || quaked) {
+          // The last nudge is taken back first, or the figure walks off sideways.
+          const nudge = quake ? (Math.floor(time / 50) % 2 ? quake : -quake) : 0;
+          im.x = Math.round(im.x - quaked) + nudge;
+          this.quaked.set(im, nudge);
+          // The camera tracks the sprite, so cancel the shiver or the whole world shakes with it.
+          if (id === "player" && !this.options.lab) this.cameras.main.setFollowOffset(nudge, -arcLift);
         }
         this.wading?.update(
           id,
@@ -11169,25 +11206,26 @@ export class WorldScene extends Phaser.Scene {
   /** Walking past someone: the head turns to them as they go by. Someone
    * standing nods to a passer-by, or waves to kin and friends; two friends
    * passing in the street show a heart. Returns which way the head turns. */
-  private glanceAt(id: string, im: Phaser.GameObjects.Image, face: number, time: number) {
+  private glanceAt(id: string, im: Phaser.GameObjects.Image, face: number, time: number, standing = false) {
     let g = this.glances.get(id);
     if (!g) this.glances.set(id, (g = { until: 0, scan: time + Math.random() * 300 }));
     if (time >= g.until && time >= g.scan) {
       g.scan = time + 300;
       g.other = undefined;
       if (!this.cameras.main.worldView.contains(im.x, im.y)) return 0;
-      for (const other of [...this.humanActors.keys(), "player"]) {
+      // Someone standing follows only the player with their eyes, and from a little further off.
+      for (const other of standing ? ["player"] : [...this.humanActors.keys(), "player"]) {
         const there = other === id ? undefined : this.entities.get(other);
         if (!there?.visible) continue;
         const dx = (there.x - im.x) / 16, dy = (there.y - im.y) / 16, d = Math.hypot(dx, dy);
-        if (d > 1.8 || d < 0.4) continue;
+        if (d > (standing ? 2.6 : 1.8) || d < 0.4) continue;
         const ahead = (facingFromStep(dx, dy, face) - face + 8) % 8;
         if (ahead > 1 && ahead < 7) continue;
         const pair = id < other ? `${id}|${other}` : `${other}|${id}`;
         if (time - (this.passed.get(pair) ?? -Infinity) < 30000) continue;
         this.passed.set(pair, time);
         g.other = other;
-        g.until = time + 1000;
+        g.until = time + (standing ? 1600 : 1000);
         const fond = other !== "player" && this.fondOf(id, other);
         const amb = this.ambient.get(other);
         const toward = { x: (im.x - 8) / 16, y: (im.y - 16) / 16 };
@@ -11223,6 +11261,9 @@ export class WorldScene extends Phaser.Scene {
     else this.apart.delete(im);
   }
   private apart = new WeakMap<Phaser.GameObjects.Image, { x: number; y: number }>();
+  private quaked = new WeakMap<Phaser.GameObjects.Image, number>();
+  private soakedAt = -Infinity;
+  private shakeUntil = 0;
   private shownMood?: string;
   private bodies = new Map<string, { day: number; look: ReturnType<typeof residentLook>; fresh: boolean; grieving: boolean }>();
   /** A resident's peg leg, crutch or sling, looked up once a game hour. */
@@ -11295,13 +11336,21 @@ export class WorldScene extends Phaser.Scene {
     const ms = poseTiming(pose) * (pose === "cry" ? 8 : 4);
     return time - from < ms ? { pose, from, until: from + ms } : undefined;
   }
-  private idleGesture(id: string, time: number, held: boolean, hat: boolean, load: number, temperament?: () => Stats) {
+  private idleGesture(id: string, time: number, held: boolean, hat: boolean, load: number, temperament?: () => Stats, feels?: "rain" | "cold" | "hot") {
     if (load >= 2) return undefined;
-    const offset = this.poseOffset(id), cycle = 16000 + offset % 14000;
+    const offset = this.poseOffset(id);
+    // Rain with nothing overhead is stood through with an arm up; the cold comes in fits.
+    if (feels === "rain" && !held) return { pose: "cower" as const, index: 1 + (Math.floor((time + offset) / 520) % 2) };
+    if (feels === "cold" && !held) {
+      const fit = (time + offset) % (4200 + (offset % 3600));
+      if (fit < 1280) return { pose: "shiver" as const, index: Math.floor(fit / 160) % 4 };
+    }
+    const hot = feels === "hot" && !held;
+    const cycle = (16000 + offset % 14000) / (hot ? 2 : 1);
     const beat = (time + offset) % cycle;
     if (beat >= 640) return undefined;
     // The habits a temperament runs to, taken in turn from one pause to the next.
-    const habits: CharacterPose[] = ["sway"];
+    const habits: CharacterPose[] = hot ? ["wipe-brow", "fan", "wipe-brow"] : ["sway"];
     const stats = temperament?.();
     if (held && !load) habits.push("inspect-held");
     if (hat && !held) habits.push("adjust-hat");
