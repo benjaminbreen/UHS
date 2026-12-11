@@ -1,4 +1,5 @@
 import { bedridden } from "./health";
+import { PAST_WORK } from "../content/geography/character";
 import { random } from "./random";
 import { hear } from "./word";
 import type { Household, Snapshot } from "./types";
@@ -7,6 +8,8 @@ import type { Household, Snapshot } from "./types";
 export type HouseholdCondition = {
   /** Members too ill to be up. */
   sick?: string[];
+  /** Members too old for the day's work, who keep to the house. */
+  old?: string[];
   /** Who has just died there: a name, or "one of the household". */
   mourning?: string;
   /** The burial is today. */
@@ -25,6 +28,7 @@ const STAPLES = ["bread", "grain", "fish", "drink"];
 export function householdConditions(s: Snapshot, clock = s.clock) {
   const out = new Map<string, HouseholdCondition>();
   const laid = new Set((s.ailments ?? []).filter((x) => bedridden(x, clock)).map((x) => x.who));
+  const ages = new Map([s.player, ...s.actors].map((a) => [a.id, a.age]));
   const shunned = new Map<string, string[]>();
   for (const [k, v] of Object.entries(s.houseRegard ?? {})) {
     if (v > AT_ODDS) continue;
@@ -35,6 +39,8 @@ export function householdConditions(s: Snapshot, clock = s.clock) {
     const c: HouseholdCondition = {};
     const sick = h.members.filter((id) => laid.has(id));
     if (sick.length) c.sick = sick;
+    const old = h.members.filter((id) => (ages.get(id) ?? 0) >= PAST_WORK);
+    if (old.length) c.old = old;
     if (h.mourning && clock < h.mourning.until && h.members.length) {
       c.mourning = h.mourning.name;
       if (h.mourning.since !== undefined && clock < h.mourning.since + 86400) c.burying = true;
@@ -47,7 +53,7 @@ export function householdConditions(s: Snapshot, clock = s.clock) {
     const shuns = shunned.get(h.id);
     if (shuns) c.shuns = shuns;
     if (h.sentence && clock < h.sentence.until) c.sentenced = { who: h.sentence.who, how: h.sentence.how };
-    if (c.sick || c.mourning || c.short || c.shuns || c.sentenced) out.set(h.id, c);
+    if (c.sick || c.old || c.mourning || c.short || c.shuns || c.sentenced) out.set(h.id, c);
   }
   return out;
 }

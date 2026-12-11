@@ -55,6 +55,20 @@ something on about one person in eleven.
 
 ## Illness
 
+About one start in twenty-five opens a day or two into a fever, a flux, a
+cough or a broken bone (`createSession`), on top of any illness the start
+asked for. If that leaves the player bedridden they start in bed at home and
+the opening card says so. About one start in forty is someone of 76 to 87
+(`populateCharacter`), past the working ages of every trade; apprentices,
+guild masters and work held for set years are left out. They start at
+home by the fire and the card says they leave most of the work to others.
+Both get a day at home in place of their trade's ([DAY.md](DAY.md)).
+
+A household with a member of 76 or over has the condition `old`
+(`householdConditions`), and on about one day in four an adult of their kin
+in another house calls on them at midday (`day.old-call`), as kin call on
+the sick in the evening. This holds for residents and the player alike.
+
 Acute illness lives in `state.ailments` (`src/content/health/ailments.ts`):
 fevers, flux, coughs, childbed, smallpox, measles, plague in plague years,
 broken bones. Residents too ill to work rest in an available ward bed if a hospital is within 60 tiles of home. Otherwise they rest at home. A death removes the person and writes

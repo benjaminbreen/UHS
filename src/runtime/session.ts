@@ -191,6 +191,8 @@ export function createSession(
     ? packForSetting(settingSchema.parse(resolved))
     : packs[packId];
   if (!pack) throw Error("Unsupported content pack.");
+  // A start the setting places itself: a scene, a building, or below ground.
+  const staged = !!(pack.setting?.brief?.moment || pack.setting?.below || pack.setting?.startIn);
   let world = resolved
     ? createSettlementWorld(pack, seed, prepared)
     : createWorld(pack, seed);
@@ -264,10 +266,10 @@ export function createSession(
       }
     }
     // The day starts at the trade's hour, known once the player has a trade.
-    if (resolved) {
+    if (resolved && staged) {
       engine.state.clock = engine.rises() * 3600;
       for (const e of engine.state.events) e.time = engine.state.clock;
-    }
+    } else if (resolved) engine.openDay();
     if (resolved?.situation?.landform === "open-ocean") engine.state.player.inventory = { water: 2, bread: 2 };
     engine.state.player.stats = rollStats(seed, engine.state.player);
     // A habitual smoker or chewer starts with a few days' supply.
@@ -287,7 +289,9 @@ export function createSession(
   const moment = pack.setting?.brief?.moment;
   const plot = moment || (snapshot && !snapshot.plot) ? undefined : startPlot(engine.state, pack.setting, undefined, undefined, world.activitySites);
   if (!engine.state.ailments) {
-    const s = engine.state, asked = pack.setting?.ailment;
+    // About one unstaged start in twenty-five opens a day or two into an ordinary illness.
+    const s = engine.state, asked = pack.setting?.ailment ??
+      (!snapshot && resolved && !staged && !pack.setting?.brief && random(seed, "start-ill") < 0.04 ? (["fever", "flux", "cough", "break"] as const)[Math.floor(random(seed, "start-ill", "which") * 4)] : undefined);
     s.ailments = moment ? [] : seedAilments(s, pack.setting, new Set(Object.values(s.plot?.cast ?? {})));
     // A start that asked to be ill ("the Black Death") begins a day or two into it.
     if (asked) s.ailments = [...s.ailments.filter((a) => a.who !== s.player.id), s.manifest.disease
@@ -302,7 +306,7 @@ export function createSession(
   ensureLifeAim(engine.state, pack.setting);
   if (!snapshot && pack.setting?.below) engine.startBelow(pack.setting.below);
   if (!snapshot && moment) engine.startMoment(moment);
-  else if (!snapshot && !pack.setting?.below && !(pack.setting?.startIn && engine.startIn(pack.setting.startIn))) engine.startAtWork();
+  else if (!snapshot && !pack.setting?.below && !(pack.setting?.startIn && engine.startIn(pack.setting.startIn))) engine.startDay();
   return engine;
 }
 /** Origin records "unspecified" where the name kit decided sex; the drawn

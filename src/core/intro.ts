@@ -71,11 +71,21 @@ function scene(s: Snapshot, setting: WorldSetting, here: string) {
     monsoon: setting.climate === "monsoon" && season === "summer",
   });
   const sky = options[Math.floor(random(s.manifest.seed, "intro", "sky") * options.length)];
-  if (here.startsWith("the "))
-    return `You begin another day as ${article(role)} ${role} in ${article(noun)} ${noun} ${/(coast|shore)$/i.test(here) ? "on" : "in"} ${here}, ${sky}.`;
+  const start = s.start, kept = start?.kept;
+  const lead = kept ? "You are" : start?.moment === "work" ? "You are at work as" : start?.moment === "evening" ? "You have finished a day's work as" : "You begin another day as";
   // A place named for its region already says where it is.
   const gloss = region ? `, ${article(noun)} ${noun}${where}` : "";
-  return `You begin another day as ${article(role)} ${role} in ${here}${gloss}, ${sky}.`;
+  const place = here.startsWith("the ") ? `${article(noun)} ${noun} ${/(coast|shore)$/i.test(here) ? "on" : "in"} ${here}` : `${here}${gloss}`;
+  const first = `${lead} ${article(role)} ${role} in ${place}, ${sky}.`;
+  if (!start || !kept && start.moment === "waking") return first;
+  const time = hour < 5 ? "still night" : hour < 8 ? "early morning" : hour < 11 ? "mid-morning" : hour < 14 ? "midday" : hour < 17 ? "afternoon" : hour < 21 ? "evening" : "night";
+  const at = !start.at ? (start.moment === "work" ? "at your work" : "at home") : /^(out|by|in|at|on) /.test(start.at) ? start.at : `at ${start.at}`;
+  const now = kept === "ill" ? "you are in bed at home"
+    : kept === "old" ? "you are at home by the fire. You leave most of the work to others now"
+    : start.moment === "evening" && start.at ? `you are in ${start.at}`
+    : `you are ${at}`;
+  // "…on a mild spring evening. It is evening and…" says it twice.
+  return sky.endsWith(time) ? `${first} Y${now.slice(1)}.` : `${first} It is ${time} and ${now}.`;
 }
 
 /** Who you are, and the heaviest thing on you. */

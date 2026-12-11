@@ -1345,6 +1345,7 @@ export const snapshotSchema = z.object({
     .strict()
     .optional(),
   introduced: z.boolean().optional(),
+  start: z.object({ moment: z.enum(["waking", "work", "evening"]), at: z.string().max(120).optional(), kept: z.enum(["ill", "old"]).optional(), until: z.number().int().optional() }).strict().optional(),
   ailments: z
     .array(
       z.object({

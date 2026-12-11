@@ -90,6 +90,8 @@ const byActivity: Record<string, Entry> = {
   "Selling tobacco": ["serve"],
   "Making up betel": ["serve"],
   "Keeping the house": ["serve"],
+  "Laid up": ["serve"],
+  "Past work": ["serve"],
   "Keeping the record": ["serve"],
   "Standing watch": ["serve"],
   "Watching the road": ["gather"],
@@ -117,7 +119,7 @@ const indoors = new Set([
   "Working the grain", "Cooking", "Brewing", "Working cloth", "Weaving",
   "Twisting fibre", "Making clothes", "Household craft work", "Making shoes",
   "At the workbench", "Making instruments", "Turning pots", "Making candles", "Keeping the record",
-  "Household work", "Looking after the household", "Keeping the house",
+  "Household work", "Looking after the household", "Keeping the house", "Laid up", "Past work",
   "Tending the sick", "Playing and telling", "Selling tobacco", "Making up betel",
   "Hearing cases", "Minding the business",
 ]);
@@ -208,6 +210,9 @@ const callOuts: [RegExp, Step[]][] = [
   ]],
 ];
 
+/** The stand-in livelihood of a player kept at home; its steps draw no work cards. */
+export const KEPT_IN = "kept-in";
+
 export type Process = {
   family: ProcessFamily;
   title?: string;
@@ -264,7 +269,7 @@ export function processFor(kit: Livelihood, revision = 0, season: SeasonId = "sp
       // drawn at the well.
       ...(st.at === "wild" && workplace === "extraction" ? { at: undefined } : {}),
       ...(st.name === "load" && kit.activity === "Carrying water" ? { at: undefined, task: "Fill the vessels at the well" } : {}),
-      ...(i && !dockPorter && !today?.terminal && !(today?.employer === "hospital" && kit.activity === "Tending the sick") && (hunting || !st.card && !gathersPlants(kit)) ? { card: hunting ? `hunt-${i + 1}` : `${family}-${i + 1}` } : {}),
+      ...(i && !dockPorter && !today?.terminal && !(today?.employer === "hospital" && kit.activity === "Tending the sick") && (hunting || !st.card && !gathersPlants(kit) && kit.id !== KEPT_IN) ? { card: hunting ? `hunt-${i + 1}` : `${family}-${i + 1}` } : {}),
     }));
   return {
     family, ...processFamilies[family], title: day?.title, skill: hunting ? "hunting" : recipe?.skill, wiki: recipe?.wiki, paid: recipe?.paid, rate: recipe?.rate ?? 1, boss: recipe?.boss, hosts: recipe?.hosts, rises: recipe?.rises ?? 6, bench: recipe?.bench,

@@ -75,6 +75,9 @@ const adultAges = (() => {
   let sum = 0;
   return survival.map((s) => (sum += s / total));
 })();
+/** The age from which a start is someone who keeps to the house; working ages stop below it. */
+export const PAST_WORK = 76;
+const OLD_SHARE = 0.025;
 const adultAge = (roll: number) => 18 + adultAges.findIndex((c) => roll < c);
 
 export function populateCharacter(
@@ -96,8 +99,12 @@ export function populateCharacter(
   const firstAge = setting.character?.age ?? adultAge(roll);
   const first = generateCharacter(setting, characterSeed, "player", firstAge, setting.role);
   // Pensions took the old out of wage work; before them people worked while they could.
-  const [lo, hi] = livelihoodById(first.origin.livelihood)?.ages ?? [18, setting.year >= 1900 ? 66 : 76];
-  const age = setting.character?.age ?? (first.origin.livelihood === "apprentice"
+  const held = livelihoodById(first.origin.livelihood)?.ages;
+  const [lo, hi] = held ?? [18, setting.year >= 1900 ? 66 : 76];
+  // Not an apprentice, a master or anyone whose work is held for set years.
+  const old = !held && !["apprentice", "guild-master"].includes(first.origin.livelihood) &&
+    random(seed, "starting-character", setting.placeId, setting.year, "old") < OLD_SHARE;
+  const age = setting.character?.age ?? (old ? PAST_WORK + Math.floor(roll * 12) : first.origin.livelihood === "apprentice"
     ? 18 + Math.floor(roll * 10)
     : first.origin.livelihood === "guild-master"
       ? 30 + Math.floor(roll * 36)

@@ -210,10 +210,47 @@ by the step's hours, four or more wrong lowers the day's quality, five or six
 right raises it, and the step's card is drawn as usual.
 
 A desk worker whose workplace has the job's machine starts the game at nine
-beside it, with it open (`startAtDesk`, called from `startAtWork`); a printer
+beside it, with it open (`startAtDesk`, called from `startDay`); a printer
 who keeps a shop starts at the press in it. Plot and event cards wait until
 the player gets up. Where the map built no office, or before 1700, they start
 like anyone else and work by holding.
+
+## Where and when the first day opens
+
+`openDay` in the engine picks the moment from the seed and sets the clock;
+`startDay` puts the player there. Both read the trade's own steps.
+
+- **At work** (three in four). The player stands where the day's current step
+  is done (`stepWhere`): the field, the pasture, a client's door, the
+  workplace, the market, or the bench at home for a trade worked there. A
+  first step that is only getting ready at home for work elsewhere (`readying`)
+  counts as done, and the clock is the trade's rising hour plus that step. One
+  in five of all starts is one to three hours later still. Officials start in a
+  government complex and market trades at a covered-market stall where the
+  city has one. A place the player cannot be put (a boat out on the water, a
+  mine level) falls back to waking at home.
+- **Waking** (one in five). At home at the trade's rising hour.
+- **Evening** (one in twenty). Six in the evening or later with the day's work
+  marked done, in a tavern or its local kind if the map has one (half the
+  time), else at home. Trades whose day ends after nine at night start at work
+  instead.
+- **Kept in.** A player who is bedridden at the start is in bed at home, and
+  one aged 76 or over is at home by the fire, whatever the moment. Their day
+  is not their trade's: `trade()` swaps in the `KEPT_IN` livelihood, whose
+  recipes are "A day in bed" and "A day about the house". Neither draws work
+  cards or makes goods. At the `caller` step someone comes in and sits with
+  the player for two hours (`bringCaller`): kin from another house if any
+  can, who bring bread, grain or fish, else one of the player's own house. The old are
+  kept in every day; the ill until the first morning the illness lets them
+  up (`state.start.until`), after which the trade's day returns. See
+  [LIVES.md](LIVES.md).
+- A house with no interior puts the player at its door instead.
+
+The choice is kept in `state.start`, and the first sentence of the opening
+card reads it: "You are at work as…", "You have finished a day's work as…",
+then the time of day and the place. A staged start (a scene, `startIn`, below
+ground) and the authored `roman` pack skip all of this and open at the rising
+hour as before.
 
 Desk trades are employed by offices (`institutionFor` gives them
 `administration`) and keep no shop of their own. They take a plain `Offices`

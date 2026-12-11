@@ -924,6 +924,8 @@ export type Snapshot = {
   lodging?: Record<string, { until: number; meal?: boolean; nights: number; room?: string }>;
   /** The opening card has been shown for this life. */
   introduced?: boolean;
+  /** How the first day opened, for the opening card: `at` names where the player was put, `kept` why they are not at work. */
+  start?: { moment: "waking" | "work" | "evening"; at?: string; kept?: "ill" | "old"; /** The first day an ill start is up again. */ until?: number };
   /** Illnesses and hurts under way, anyone's. */
   ailments?: import("./health").Ailment[];
   disease?: import("./health").DiseaseState;

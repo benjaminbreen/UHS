@@ -122,7 +122,7 @@ import { outdoorTradeStop } from "./shop";
 import { periodLook, wares } from "../content/economy/wares";
 import { goodName } from "../content/economy/products";
 import { carryKit } from "../content/economy/carrying";
-import { processFor, type PlaceRole, type ProcessFamily, type Step } from "../content/economy/processes";
+import { KEPT_IN, processFor, type PlaceRole, type ProcessFamily, type Step } from "../content/economy/processes";
 import { pieceOf, recipeFor } from "../content/economy/recipes";
 import { CARDS, type CardChoice, type ChoiceCard } from "../content/cards";
 import { FORD_CARD, ICE_CARD } from "../content/cards/hazards";
@@ -149,6 +149,7 @@ import { groundFor, sceneFor, type Occasion, type Scene } from "../content/plots
 import { kinCall, kinOf } from "./kin";
 import { babyTime, canNurse, her, jolt, minded, minders, newBaby, she, tendOf, type Baby, type Motion, type Tend } from "./baby";
 import { composeIntro, introText, settlementName } from "./intro";
+import { PAST_WORK } from "../content/geography/character";
 import { type Ailment, bodilyLimits, ailing, ailmentDef, healthPerson, residentLook, conditionBody, nameFor, onsets, severity, start as startAilment, infect, exposure, diseaseTime, diseaseEvent, mealExposure, observedIllnesses, symptomsOf, updateCourse, resolvedInfection, practitioner, illnessProgress, bedridden } from "./health";
 import { householdConditions, houseTalk, seedHouseholds, settleRegard, AT_ODDS, regardBetween, swayRegard, worstGrievance } from "./household";
 import { standingOf } from "./standing";
@@ -986,7 +987,8 @@ export class Engine {
   private trade() {
     const s = this.state;
     const household = s.households?.find((h) => h.members.includes("player"));
-    const kit = livelihoodOf(this.world.pack, s.player);
+    const own = livelihoodOf(this.world.pack, s.player), kept = this.keptToday();
+    const kit = own && kept ? { ...own, id: KEPT_IN, activity: kept === "ill" ? "Laid up" : "Past work", inventory: {}, fromBeliefs: undefined } : own;
     const setting = this.world.pack.setting;
     const w = s.economy?.work, now = Math.floor(s.clock / 86400);
     // A day's work begun and not finished carries on through the night, until
@@ -1641,27 +1643,138 @@ export class Engine {
     fairEnter(host, fair, true, room, doorApproach(placed));
     return !!this.state.complex;
   }
-  /** Some trades begin the first morning inside their workplace. */
-  startAtWork() {
-    const p = this.state.player, t = this.trade();
-    if (this.startAtDesk()) { p.activity = "Indoors"; return true; }
-    if (this.startInGovernment()) return true;
-    if (this.startInMarket()) return true;
-    const employer = this.world.activitySites?.("player")?.employment;
-    if (t?.process.steps.some(st => st.at === "supplies") || employer?.kind === "foundation" || employer?.kind === "worship") {
-      const station = this.jobStation("workplace");
-      if (station) { p.pos = station.pos; p.activity = "Indoors"; return true; }
+  /** Whether the day's first step is only getting ready at home for work done somewhere else. */
+  private readying(t: NonNullable<ReturnType<Engine["trade"]>>) {
+    const [first, next] = t.process.steps;
+    if (!next || next.at === "home" || first.card || first.client || (first.hours ?? 0) > 1) return false;
+    // "Take your brushes and pail" names no place; it is done on the way out.
+    return first.at === "home" ? first.scene === "craft" || first.scene === "haul" : !first.at && !first.scene && !!next.at;
+  }
+  /** Whether today is spent kept in: every day for the old, and for the ill until the day the start reckoned they would be up. */
+  private keptToday() {
+    const start = this.state.start;
+    return start?.kept === "old" || start?.kept === "ill" && Math.floor(this.state.clock / 86400) < (start.until ?? 0) ? start.kept : undefined;
+  }
+  /** Someone comes in to sit with a player kept at home: kin from another house if any can, else one of their own. */
+  private bringCaller() {
+    const s = this.state, p = s.player, day = Math.floor(s.clock / 86400);
+    const mine = new Set(this.household(p.householdId)?.members), kin = new Map((p.relations ?? []).map((r) => [r.other, r]));
+    const laid = new Set((s.ailments ?? []).filter((x) => bedridden(x, s.clock)).map((x) => x.who));
+    const able = s.actors.filter((a) => a.kind === "human" && !a.dead && (a.age ?? 30) >= 8 && !a.terror && !laid.has(a.id) && (kin.has(a.id) || mine.has(a.id)));
+    const away = able.filter((a) => !mine.has(a.id)), pool = away.length ? away : able;
+    const a = pool[Math.floor(random(s.manifest.seed, "caller", day) * pool.length)];
+    const walk = this.interiorOf(p.pos.space)?.walk;
+    const to = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]
+      .map(([dx, dy]) => ({ x: p.pos.x + dx, y: p.pos.y + dy, space: p.pos.space }))
+      .find((c) => (!walk || walk.has(`${c.x},${c.y}`)) && !this.blocked(c.x, c.y, c.space));
+    if (!a || !to) return this.event("Nobody comes by today.");
+    this.moveActor(a, to);
+    a.errand = { to: copy(to), label: "Sitting with you", until: s.clock + 2 * 3600, face: { x: p.pos.x, y: p.pos.y } };
+    a.activity = "Sitting with you";
+    a.offRoutine = true;
+    this.routes.delete(a.id);
+    const rel = kin.get(a.id), word = rel && kinWord(rel.kind, a);
+    // A visitor from another house does not come empty-handed.
+    const gift = away.includes(a) ? ["bread", "grain", "fish"].find((id) => this.item(id)) : undefined;
+    if (gift) p.inventory[gift] = (p.inventory[gift] ?? 0) + 1;
+    this.regard(a, 1);
+    this.event(`${a.name}${word ? `, your ${word},` : ""} comes in and sits with you${gift ? `, and has brought some ${this.item(gift)!.name.toLowerCase()}` : ""}.`);
+  }
+  /** Why the player's days are spent at home: laid up ill, or too old for the work. */
+  private keptIn() {
+    const s = this.state;
+    if ((s.ailments ?? []).some((x) => x.who === s.player.id && bedridden(x, s.clock))) return "ill" as const;
+    if ((s.player.age ?? 0) >= PAST_WORK && !this.world.pack.setting?.brief?.figure) return "old" as const;
+  }
+  /** Sets the first day's clock and the moment it opens at: most lives at the
+   * day's work, one in five on waking, a few in the evening with the work done. */
+  openDay() {
+    const s = this.state, t = this.trade(), rises = this.rises();
+    const roll = random(s.manifest.seed, "start-moment", s.player.role);
+    let moment: NonNullable<Snapshot["start"]>["moment"] = !t || roll < 0.2 ? "waking" : roll < 0.95 ? "work" : "evening";
+    let hour = rises;
+    if (t && moment === "evening") {
+      hour = Math.max(18, rises + t.process.hours + 1);
+      if (hour > 21) moment = "work";
     }
-    // The dairy trades work in the byre; a smallholder sees to the hens first.
-    const kind = !t ? undefined : t.process.steps.some((s) => s.at === "byre") ? "byre" : t.kit.activity === "Working the smallholding" ? "henhouse" : undefined;
-    const at = t && kind && random(this.state.manifest.seed, "start-at-work") <= 0.5 && this.outbuildingSpot(t.household, kind);
-    if (at) { p.pos = at; return true; }
+    if (t && moment === "work") {
+      const ready = this.readying(t) ? t.process.steps[0].hours ?? t.process.hours / t.process.stages.length : 0;
+      // The last fifth of them are found an hour or more into it.
+      const late = roll >= 0.75 ? 1 + Math.floor(random(s.manifest.seed, "start-late") * 3) : 0;
+      hour = Math.min(23, rises + ready + late);
+    }
+    s.start = { moment };
+    s.clock = Math.round(hour * 3600);
+    for (const e of s.events) e.time = s.clock;
+  }
+  /** The cell itself where someone can stand on it, else the nearest within two that they can. */
+  private standNear(at: Position): Position | undefined {
+    const walk = at.space === "outside" ? undefined : this.world.place(at.space) && this.interiorOf(at.space)?.walk;
+    if (at.space !== "outside" && !walk) return;
+    // South first: a bench or a stall is worked from its front.
+    for (const [dx, dy] of [[0, 0], [0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [0, 2], [2, 0], [-2, 0], [0, -2]]) {
+      const x = at.x + dx, y = at.y + dy;
+      if ((!walk || walk.has(`${x},${y}`)) && !this.blocked(x, y, at.space)) return { x, y, space: at.space };
+    }
+  }
+  /** Puts the player where the first day opens: in bed or by the fire if they
+   * are kept in, at home on waking, where the day's work is, or out for the evening. */
+  startDay() {
+    const s = this.state, p = s.player, seed = s.manifest.seed, start = (s.start ??= { moment: "waking" });
+    const residence = this.household(p.householdId)?.residence;
+    const house = residence && this.world.place(residence) && this.interiorOf(residence) ? residence : undefined;
+    const put = (pos: Position, at?: string) => {
+      p.pos = pos;
+      if (pos.space !== "outside") p.activity = "Indoors";
+      else this.populateNearby();
+      start.at = at;
+      return true;
+    };
+    const door = () => {
+      const h = this.household(p.householdId), at = h && this.standNear({ ...h.home, space: "outside" });
+      return !!at && put(at);
+    };
+    const kept = this.keptIn();
+    if (kept) {
+      start.kept = kept;
+      // Kept in until the first morning the illness lets them up.
+      if (kept === "ill") {
+        const ail = s.ailments!.find((x) => x.who === p.id && bedridden(x, s.clock))!;
+        start.until = 1;
+        while (start.until < 30 && bedridden(ail, start.until * 86400 + 7 * 3600)) start.until++;
+      }
+      return house ? put(this.indoorSpot(p, house, kept === "ill" ? "In bed" : "Sitting by the fire")) : door();
+    }
+    const named = () => {
+      const name = this.world.place(p.pos.space)?.name;
+      return name && (/^the /i.test(name) ? `the ${name.slice(4)}` : `the ${name.toLowerCase()}`);
+    };
+    if (this.startAtDesk()) { start.moment = "work"; start.at = named(); p.activity = "Indoors"; return true; }
+    const t = this.trade();
+    if (t && start.moment === "evening") {
+      (s.economy ??= { hour: Math.floor(s.clock / 3600), stock: {}, short: {} }).work = { day: t.day, stage: t.process.stages.length, done: true };
+      if (random(seed, "start-evening") < 0.5 && this.startIn("tavern")) { start.at = named(); return true; }
+      return house ? put(this.indoorSpot(p, house, "Sitting by the fire")) : door();
+    }
+    if (t && start.moment === "work") {
+      if (this.startInGovernment() || this.startInMarket()) return true;
+      // A smallholder sees to the hens first.
+      const hens = t.kit.activity === "Working the smallholding" && random(seed, "start-at-work") <= 0.5 && this.outbuildingSpot(t.household, "henhouse");
+      if (hens) return put(hens, "your henhouse");
+      const stage = this.readying(t) ? 1 : 0, step = t.process.steps[stage];
+      const now = { ...t, stage };
+      const where = this.stepWhere(step, now);
+      const station = where ? undefined : this.workStation();
+      const pos = where ? !where.board && this.standNear(where.pos) : station && station !== "done" && this.standNear(station.pos);
+      if (pos) {
+        if (stage) (s.economy ??= { hour: Math.floor(s.clock / 3600), stock: {}, short: {} }).work =
+          { day: t.day, stage, ...(step.scene === "hunt" ? { since: s.clock } : {}) };
+        return put(pos, pos.space === house ? "home" : where?.label ?? (station && station !== "done" ? `the ${station.name.toLowerCase()}` : undefined));
+      }
+    }
     // Otherwise the day begins at home, not on the doorstep.
-    const home = this.world.place(this.household(p.householdId)?.residence ?? "");
-    if (!home || !this.interiorOf(home.id)) return false;
-    p.pos = this.indoorSpot(p, home.id);
-    p.activity = "Indoors";
-    return true;
+    start.moment = "waking";
+    return house ? put(this.indoorSpot(p, house)) : door();
   }
   /** Fixes the day's places and people at its first command, so a replay that
    * never drew the panel finds the same patient, field and client. */
@@ -2573,6 +2686,7 @@ export class Engine {
     const setting = this.world.pack.setting, practice = process.steps[t.stage].at === "grounds" ? this.fishing(t.household) : undefined;
     const caught = practice && setting && catchOf(setting, practice, (seasonAt(setting.season, s.clock) ?? "spring") as SeasonId,
       (s.clock / 3600) % 24, random(s.manifest.seed, "catch", t.household.id, t.day));
+    if (t.kit.id === KEPT_IN && step.name === "caller") this.bringCaller();
     this.working = process.steps[t.stage];
     try {
       if (!performed) yield* this.advanceSteps((process.steps[t.stage].hours ?? process.hours / process.stages.length) * 3600);
@@ -2772,7 +2886,7 @@ export class Engine {
     const skill = process.skill ?? workSkill[process.family];
     const craft = skill === "crafting" ? 1 + this.skillLevel("crafting") * PER_LEVEL.craftingYield : 1;
     const physicalCatch = work?.catch !== undefined && this.object(household.storeId+"-counter")?.prop==="fishCounter";
-    const made: Record<string, number> = physicalCatch ? {} : process.steps.at(-1)?.name==="stack-load" ? {coin:1} : gathersPlants(kit) ? {} : kit.activity === "Looking for game" ? this.settleHunt(t) : process.paid === "wage" ? this.takings(3 * this.payRate(t), (amount) => this.mineWords(t).mine ? `At the office window the pay clerk counts out ${amount} for your ${work?.tubs ?? "day's"} ${work?.tubs ? `${this.mineWords(t).tub}s` : "work"}.` : `The ${process.boss ?? bossTitle(this.world.pack.setting)} pays you ${amount}.`)
+    const made: Record<string, number> = physicalCatch || kit.id === KEPT_IN ? {} : process.steps.at(-1)?.name==="stack-load" ? {coin:1} : gathersPlants(kit) ? {} : kit.activity === "Looking for game" ? this.settleHunt(t) : process.paid === "wage" ? this.takings(3 * this.payRate(t), (amount) => this.mineWords(t).mine ? `At the office window the pay clerk counts out ${amount} for your ${work?.tubs ?? "day's"} ${work?.tubs ? `${this.mineWords(t).tub}s` : "work"}.` : `The ${process.boss ?? bossTitle(this.world.pack.setting)} pays you ${amount}.`)
       : process.paid === "fee" ? this.pay(t, this.patientHousehold(t))
       : process.steps.some((st) => st.client) ? this.pay(t)
       : this.farming(t) ? this.settleHarvest(t)

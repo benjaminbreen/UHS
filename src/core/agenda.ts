@@ -242,6 +242,7 @@ function bind(
             subject = c.short.seller;
             return true;
           }
+          if (t.is === "old") return false;
           const sick = c?.sick?.find((id) => id !== p.actor.id);
           const who = !c?.sick?.includes(p.actor.id) && p.kin.find((k) => k.actor.id === sick)?.actor;
           if (!who) return false;
@@ -256,6 +257,7 @@ function bind(
           if (t.is === "sentenced") return false;
           if (t.is === "burying" ? c?.burying : t.is === "mourning" && c?.mourning) vars.dead = c!.mourning!;
           else if (t.is === "sick" && c?.sick?.includes(k.actor.id)) vars.sick = first(k.actor);
+          else if (t.is === "old" && c?.old?.includes(k.actor.id)) vars.old = first(k.actor);
           else continue;
           subject = k.actor.id;
           return true;
@@ -339,7 +341,7 @@ function reason(t: Trigger, vars: Record<string, string>, f: Facts, p: Person): 
     case "seek-match":
       return [`Your household is looking for a match for ${vars.child}.`];
     case "household":
-      return [t.is === "sentenced" ? "It is your sentence." : t.is === "burying" ? "The burial is today." : t.is === "mourning" ? "There has been a death." : t.is === "sick" ? `${vars.sick} is ill in bed.` : `The house has run out of ${vars.good}.`];
+      return [t.is === "sentenced" ? "It is your sentence." : t.is === "burying" ? "The burial is today." : t.is === "mourning" ? "There has been a death." : t.is === "sick" ? `${vars.sick} is ill in bed.` : t.is === "old" ? `${vars.old} is too old to get about much.` : `The house has run out of ${vars.good}.`];
     case "fortune":
       return [t.below !== undefined ? "The household has little put by." : "The household is doing well."];
     case "rank":

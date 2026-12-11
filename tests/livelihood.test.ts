@@ -26,6 +26,7 @@ import { route } from "../src/core/routing";
 import { startAgent } from "../src/agents/agent";
 import { RunRecord } from "../src/agents/record";
 import { processFor } from "../src/content/economy/processes";
+import { composeIntro, introText } from "../src/core/intro";
 import { propDefs } from "../src/content/props/catalog";
 import { herdWords } from "../src/content/fauna/herding";
 import { livelihoodOf } from "../src/world/v3/routines";
@@ -272,6 +273,55 @@ it("sends a call-out trade to a neighbour's house for the job itself", () => {
   const s = e.state;
   const home = s.households!.find((h) => h.members.includes("player"))!;
   expect(e.workPlan()!.steps[1].client).toBe(true);
+
+  // The first day opens at the work, at home after it, or kept in, and the card says which.
+  const p = s.player;
+  const opening = () => introText(composeIntro(s, e.world.pack.setting, "London")).split("\n\n")[0];
+  const open = (moment: NonNullable<typeof s.start>["moment"]) => {
+    delete s.economy!.work;
+    s.start = { moment };
+    e.startDay();
+    return s.start;
+  };
+  p.age = 40;
+  s.ailments = s.ailments!.filter((x) => x.who !== p.id);
+  s.clock = 8 * 3600;
+  // Packing the brushes is done on the way out; the job is at a neighbour's door.
+  expect(open("work")).toEqual({ moment: "work", at: expect.stringMatching(/house$/) });
+  expect(p.pos.space).toBe("outside");
+  expect(e.blocked(p.pos.x, p.pos.y, "outside")).toBe(false);
+  expect(s.economy!.work).toMatchObject({ stage: 1 });
+  expect(opening()).toMatch(/^You are at work as a painter and decorator in London.* It is mid-morning and you are at \S+ house\. /);
+  expect(open("waking")).toEqual({ moment: "waking" });
+  expect(p.pos.space).toBe(home.residence);
+  expect(opening()).toMatch(/^You begin another day as/);
+  s.clock = 19 * 3600;
+  expect(open("evening").moment).toBe("evening");
+  expect(s.economy!.work!.done).toBe(true);
+  expect(opening()).toMatch(/^You have finished a day's work as .* (It is evening and you|You) are (at home|in [^.]+)\. /);
+  p.age = 80;
+  expect(open("work")).toEqual({ moment: "work", kept: "old" });
+  expect(p.pos.space).toBe(home.residence);
+  expect(s.economy!.work).toBeUndefined();
+  expect(opening()).toContain("you are at home by the fire. You leave most of the work to others now.");
+  // Their day is at home, and someone comes in to sit with them.
+  expect(e.workPlan()!.steps.map((st) => st.name)).toEqual(["fire", "caller", "door"]);
+  s.economy!.work = { day: Math.floor(s.clock / 86400), stage: 1 };
+  p.pos = { ...e.stepPlace(e.workPlan()!.steps[1])!.pos };
+  expect(e.act({ actionId: "caller", expectedRevision: s.revision, command: e.workHere()!.command }).status).toBe("completed");
+  const caller = s.actors.find((a) => a.activity === "Sitting with you")!;
+  expect(caller.pos.space).toBe(home.residence);
+  expect(s.events.at(-1)!.text).toMatch(/comes in and sits with you/);
+  expect(s.economy!.work).toMatchObject({ stage: 2 });
+  p.age = 40;
+  s.ailments.push({ id: "fever", who: p.id, since: s.clock - 2 * 86400, days: 6, course: "mend" });
+  expect(open("work")).toMatchObject({ kept: "ill", until: expect.any(Number) });
+  expect(e.workPlan()!.steps.map((st) => st.name)).toEqual(["rest", "caller", "sleep"]);
+  expect(opening()).toContain("you are in bed at home.");
+  s.ailments.pop();
+  delete s.start;
+  s.clock = 8 * 3600;
+
   s.economy = { hour: Math.floor(s.clock / 3600), stock: {}, short: {}, work: { day: Math.floor(s.clock / 86400), stage: 1 } };
   const plan = e.workPlan()!;
   const client = s.households!.find((h) => h.residence && e.world.place(h.residence)?.entrance.x === plan.door!.x && e.world.place(h.residence)?.entrance.y === plan.door!.y)!;

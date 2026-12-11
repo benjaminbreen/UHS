@@ -863,6 +863,35 @@ const recipes: Recipe[] = [
       steps: [{ name: "keep", task: "Serve whoever comes in, then count the till", at: "home", scene: "market", hours: 0 }],
     },
   },
+  // Not trades: the day of a player the start left at home (`state.start.kept`).
+  {
+    activities: ["Laid up"],
+    rises: 7,
+    skill: "speech",
+    wiki: ["Convalescence"],
+    day: {
+      title: "A day in bed",
+      steps: [
+        { name: "rest", task: "Rest and keep warm", at: "home", scene: "warm", hours: 3 },
+        { name: "caller", task: "Sit up for whoever comes to see you", at: "home", scene: "talk", hours: 1 },
+        { name: "sleep", task: "Sleep through the afternoon", at: "home", scene: "warm", hours: 3 },
+      ],
+    },
+  },
+  {
+    activities: ["Past work"],
+    rises: 7,
+    skill: "speech",
+    wiki: ["Old age"],
+    day: {
+      title: "A day about the house",
+      steps: [
+        { name: "fire", task: "See to the fire and the pot", at: "home", scene: "cook", hours: 2 },
+        { name: "caller", task: "Sit with whoever comes by", at: "home", scene: "talk", hours: 1 },
+        { name: "door", task: "Sit at the door and watch who passes", at: "door", scene: "talk", hours: 2 },
+      ],
+    },
+  },
   {
     activities: ["Household work", "Looking after the household", "Keeping the house"],
     rises: 5,

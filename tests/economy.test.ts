@@ -1030,7 +1030,7 @@ it.runIf(!!process.env.FULL)("starts a corn factor at the inland market with gra
 it("turns a farm laid up into a household short of bread with someone to ask", () => {
   const v = village(), economy: Economy = { hour: 0, stock: {}, short: {} };
   const ailments = v[0].members.map((who) => ({ id: "fever", who, since: 0, days: 30 }));
-  const s = { clock: 10 * 86400, households: v, economy, ailments } as never;
+  const s = { clock: 10 * 86400, households: v, economy, ailments, actors: [], player: { id: "player" } } as never;
   const sick = householdConditions(s).get("farm")?.sick ?? [];
   expect(sick).toEqual(v[0].members);
   runEconomy(v, economy, 24 * 21, (h) => h.members.filter((m) => !sick.includes(m)).length);

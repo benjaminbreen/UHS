@@ -18,7 +18,7 @@ export type Trigger =
   | { type: "kin"; kind: SocialRelation["kind"]; minAge?: number; maxAge?: number }
   | { type: "seek-match" }
   /** Something going on right now in their own house, or in the house of kin who live elsewhere. */
-  | { type: "household"; is: "mourning" | "burying" | "sick" | "short" | "sentenced"; of: "own" | "kin" }
+  | { type: "household"; is: "mourning" | "burying" | "sick" | "old" | "short" | "sentenced"; of: "own" | "kin" }
   | { type: "fortune"; above?: number; below?: number }
   | { type: "rank"; any: readonly Rank[] }
   | { type: "season"; any: readonly string[] }
