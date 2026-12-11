@@ -7,10 +7,10 @@ drawn is [PROP_ART.md](PROP_ART.md).
 
 Hovering a target shows its name and an available action. When a click or tap finds no walking route, the destination brackets close into a cross.
 
-- **Space:** drop a held object first; otherwise pick up a nearby portable prop, preferring the facing direction. With no item available, tap for a two-tile jump or hold 240 ms for a three-tile jump that can climb two altitude levels. Jumps use the held movement direction, or the facing direction when stationary. A hold launches once; release before jumping again.
+- **Space:** drop a held object first; otherwise pick up a nearby portable prop, preferring the facing direction. With no item available, tap for a two-tile jump or hold 240 ms for a three-tile jump that can climb two altitude levels. Jumps use the held movement direction, or the facing direction when stationary. A hold launches once; release before jumping again. At a run the run carries on under a held Space, and a running jump is timed off the stride (`jumpMs`), so it covers ground about as fast as the run did.
 - **F, holding a stout stick:** strike a nearby breakable container. Clay takes one strike, fiber two, wood three; these are explicit game balancing values, not physical claims.
 - **E:** drink at a water source or look inside a nearby container. A nearby water source takes priority; otherwise, when holding a container, E examines that container.
-- **Shift + movement:** run at about 1.6× walking speed. **X:** throw the held item in the movement/facing direction.
+- **Shift + movement:** run, building over five steps to about twice walking speed, and a little faster again after eight unbroken steps, with lines of air streaking past. Clean moves at a run (a vault, a kick off a wall, a jump over water or a gap, a vault off a person or an animal; see LIVES.md) within 2.6 s of each other build a chain: a rising chime, a count over the head, and a stride up to 15% shorter (`flowHit` in `WorldScene.ts`). Losing the run or landing heavily ends it. **X:** throw the held item in the movement/facing direction.
 - **G / Put down (alternative to Space):** put the held object on a clear adjacent tile, outside doorways.
 - **Look inside** reveals persistent quantities. **Take contents** transfers all available goods, with ownership consequences where applicable. Picking up does not transfer the contents separately.
 - **Wait** remains a toolbar button and text command. Key repeats, forms, and modal panels suppress gameplay actions.

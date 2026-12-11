@@ -73,6 +73,29 @@ it("requires dry land and cannot pass through walls or diagonal corners", () => 
     terrainJump(sample({ "2,0": { solid: true } }), from, to, "long", true),
   ).toMatchObject({ distance: 1 });
 });
+it("vaults off a person in the next cell at a run, and they go down", () => {
+  const engine = createSession("roman", "vault-off");
+  engine.world.blocked = () => false;
+  engine.world.canCross = () => true;
+  engine.world.topography = sample();
+  engine.world.elevation = () => 0;
+  engine.state.manifest.hazards = 1;
+  engine.state.objects = [];
+  const someone = engine.state.actors.find((a) => a.kind === "human")!;
+  Object.assign(someone, { age: 30, householdId: "another-house", mount: undefined, seated: undefined });
+  engine.state.actors = [someone];
+  engine.state.player.pos = { ...from, space: "outside" };
+  someone.pos = { x: 1, y: 0, space: "outside" };
+  const runtime = new Runtime(engine, { cacheTerrain: false });
+  // Standing, the jump goes over them and nothing happens.
+  runtime.jump(1, 0, "short");
+  expect(engine.lastSpring).toBeUndefined();
+  engine.state.player.pos = { ...from, space: "outside" };
+  someone.pos = { x: 1, y: 0, space: "outside" };
+  expect(runtime.jump(1, 0, "short", true)).toBe(3);
+  expect(engine.lastSpring).toEqual({ who: someone.id });
+  expect(engine.state.events.some((e) => e.text.startsWith(`You vault off ${someone.name}`))).toBe(true);
+});
 it("keeps legacy moves unchanged, runs faster, and enforces pickup/drop and carrying rules", () => {
   const engine = createSession("roman", "new-controls");
   engine.world.blocked = () => false;
@@ -88,6 +111,11 @@ it("keeps legacy moves unchanged, runs faster, and enforces pickup/drop and carr
   const start = engine.state.player.pos.x;
   expect(runtime.jump(1, 0, "long", true)).toBe(4);
   expect(engine.state.player.pos.x).toBe(start + 4);
+  expect(runtime.characterAction?.arc?.duration).toBe(500);
+  // Off a 72 ms stride the same four tiles take about as long as running them.
+  runtime.jump(-1, 0, "long", true, 0, 72);
+  expect(runtime.characterAction?.arc?.duration).toBe(310);
+  runtime.jump(1, 0, "long", true);
   const prop = {
     id: "controls-pot",
     prop: "pot",

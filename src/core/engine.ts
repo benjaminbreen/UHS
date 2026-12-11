@@ -5236,10 +5236,12 @@ export class Engine {
           from.space === "outside" &&
           isRock(this.world.decoration(x, y)?.sprite);
         const fence = x === to.x && y === to.y && this.fenceAhead(dx, dy);
+        // At a run, a beast up to a horse's weight in the next cell is gone over hands first.
+        const sprung = !!running && x === to.x && y === to.y && beastMass < 4;
         const overable =
           (blocking.length > 0 || !!beast || rock || fence) &&
           blocking.every((o) => lowProp(o)) &&
-          beastMass === 0;
+          (beastMass === 0 || sprung);
         const obstacle = (blocking.length > 0 || !!beast) && !overable;
         return {
           ...cell,
@@ -7693,7 +7695,7 @@ export class Engine {
   }
   /** A running collision between two people. Either may go down, by how fast the player was going and how steady
    * each is: age, health, an injury, strength and agility. Someone knocked down next to a drop may go over it. */
-  private knock(a: Actor, dx: number, dy: number) {
+  private knock(a: Actor, dx: number, dy: number, vaulted = false) {
     const s = this.state, p = s.player, seed = s.manifest.seed, now = s.clock, setting = this.world.pack.setting;
     const mine = s.manifest.survival ? this.stats() : statsOf(seed, p), theirs = statsOf(seed, a);
     const steady = (st: { strength: number; agility: number }) =>
@@ -7704,8 +7706,8 @@ export class Engine {
     const me = this.frailty(p.age ?? 30, p.health ?? 100, !!(this.injuryNow() || this.body().look)) * steady(mine) * ((p.age ?? 30) < 12 ? 1.4 : 1);
     const push = 0.7 + Math.min(4, this.lastStep.steps) * 0.1 + (mine.strength - theirs.strength) / 200;
     // Two fit adults at a full run: about one time in four they go down, one in eight the runner does.
-    const theyFall = this.rng("knock") < Math.min(0.95, 0.24 * push * them);
-    const iFall = this.rng("knock-self") < Math.min(0.9, (0.12 * me) / push);
+    const theyFall = vaulted || this.rng("knock") < Math.min(0.95, 0.24 * push * them);
+    const iFall = !vaulted && this.rng("knock-self") < Math.min(0.9, (0.12 * me) / push);
     if (!theyFall && !iFall) return false;
     const height = (q: Point) => this.world.topography?.(q.x, q.y)?.height ?? (this.world.elevation?.(q.x, q.y) ?? 0) / TERRAIN_STEP;
     const outside = p.pos.space === "outside";
@@ -7743,7 +7745,7 @@ export class Engine {
         a.errand ??= { to: { ...a.pos }, label: "Getting up", until: now + Math.ceil(seconds * 7) + 4, pose: "idle" };
         this.regard(a, def ? -4 : -2, "fury");
         this.event(drop >= 2 ? `You knock ${a.name} off the edge. ${first} falls ${Math.round(drop)} levels${def ? ` and is hurt: ${def.name}` : ""}.`
-          : `You knock ${a.name} to the ground${def ? `. ${first} is hurt: ${def.name}` : ""}.`, "social");
+          : `You ${vaulted ? "vault off" : "knock"} ${a.name}${vaulted ? ", who goes down" : " to the ground"}${def ? `. ${first} is hurt: ${def.name}` : ""}.`, "social");
       }
     }
     if (iFall) {
@@ -8319,6 +8321,33 @@ export class Engine {
     this.flinch(p.pos);
     this.event(`A bee stings you! (-${damage})`);
     this.hurt(damage, "bee stings");
+  }
+  /** Who or what the last running jump pushed off, for the scene: an actor id, or an animal. */
+  lastSpring?: { who: string } | { group: string; n: number; species: string };
+  /** A running jump over a person or a beast in the next cell plants both hands on them. The person goes down
+   * and holds it against the player; the beast is staggered. Children are simply jumped over, as is one's own household. */
+  private springOff(from: Position, dx: number, dy: number): Engine["lastSpring"] {
+    const at = { ...from, x: from.x + dx, y: from.y + dy }, now = this.state.clock;
+    const a = this.state.manifest.hazards && this.inPlayerWay(at)
+      ? this.state.actors.find((o) => o.kind === "human" && !o.mount && !o.seated && (o.age ?? 30) >= 12 &&
+          o.pos.space === at.space && o.pos.x === at.x && o.pos.y === at.y && !!o.watch === this.onWall())
+      : undefined;
+    if (a) {
+      this.nuisance.set(a.id, { what: "vaulted off your back and knocked you down", at: now });
+      this.knock(a, -dx, -dy, true);
+      return { who: a.id };
+    }
+    const found = from.space === "outside" ? this.faunaAt(at.x, at.y) : undefined;
+    const profile = found && faunaProfile(found.g.speciesId);
+    if (!found || !profile || !faunaCombat(profile).mass) return undefined;
+    const { g, m } = found;
+    if ((m.stun ?? 0) + 12 <= now) m.stun = now + 6;
+    if (g.attack?.n === m.n) {
+      g.attack = { n: m.n!, phase: "recover", until: now + 12 };
+      m.pose = undefined;
+    }
+    this.event(`You vault off the ${faunaName(g, m)}.`);
+    return { group: g.id, n: m.n!, species: g.speciesId };
   }
   /** The last animal walked into, for the hop it makes out of the way.
    * `yielded` is false when it stood its ground. */
@@ -15608,6 +15637,8 @@ export class Engine {
         p.activity = p.afloat ? p.afloat === "swimming" ? "Swimming" : "Paddling" : depth > 0 ? "Wading" : "Exploring";
         this.populateNearby();
         this.fall(from, p.pos);
+        delete this.lastJostle;
+        this.lastSpring = c.jump && c.run && leap.distance > 1 ? this.springOff(from, c.dx, c.dy) : undefined;
         if (p.pos.space !== "outside" && c.jump) {
           const jumpCells: Point[] = [from];
           for (let s = 1; s <= leap.distance; s++) jumpCells.push({ x: from.x + c.dx * s, y: from.y + c.dy * s });

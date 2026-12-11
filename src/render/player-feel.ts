@@ -68,6 +68,12 @@ function snowPrint(scene: Phaser.Scene, name: string) {
   return key;
 }
 
+/** Everything tweened holds for a beat, so a blow or a hard landing has weight. */
+export function holdBeat(scene: Phaser.Scene, ms: number) {
+  scene.tweens.timeScale = 0;
+  scene.time.delayedCall(ms, () => (scene.tweens.timeScale = 1));
+}
+
 export type Fidget = {
   /** A pose to play through once, or none when it is only a look. */
   pose?: CharacterPose;
@@ -185,6 +191,22 @@ export class PlayerFeel {
   step(im: Sprite, surface: HitClass) {
     const puff = SURFACES[surface]?.puff;
     if (puff) this.puff(im.x, im.y, puff, 2, 0.5);
+  }
+
+  /** Air torn past someone running flat out: a short line beside them, left behind. */
+  streak(x: number, y: number, dx: number, dy: number, depth: number) {
+    const across = (Math.random() - 0.5) * 22, length = 5 + Math.random() * 6;
+    const line = this.scene.add
+      .rectangle(x + (dx ? dx * 6 : across), y - 12 + (dx ? across : dy * 6), dx ? length : 1, dx ? 1 : length, 0xffffff, 0.5)
+      .setDepth(depth);
+    this.scene.tweens.add({
+      targets: line,
+      x: line.x - dx * 14,
+      y: line.y - dy * 14,
+      alpha: 0,
+      duration: 180,
+      onComplete: () => line.destroy(),
+    });
   }
 
   /** A breath on cold air: a small white cloud out from the mouth that

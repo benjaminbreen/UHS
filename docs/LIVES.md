@@ -304,7 +304,12 @@ knock-down alone. A resident hurt this way carries the injury until it mends
 limp), thinks worse of the player, and may die of a long fall. The player
 knocked down loses a little health, may be bruised or worse if frail, and may
 go back over a drop behind them. The scene plays both lying and getting up
-(the `knocked` signal). People with a fresh injury put a hand to it now and
+(the `knocked` signal). A running jump (Shift and Space) with a person in
+the next cell vaults off them instead (`springOff`): they always go down, by
+the same rule, and the jumper never does. Children and the player's own
+household are simply jumped over. A beast up to a horse's weight is vaulted
+the same way and staggered for a moment; heavier ones still block the jump.
+People with a fresh injury put a hand to it now and
 then while standing. Jumping
 off a town wall walk is about two storeys and off a tower three; a field wall
 or hedge is a hop. A jump mid-roof hops along it; only

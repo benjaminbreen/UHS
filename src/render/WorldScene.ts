@@ -196,7 +196,7 @@ const LAUNCHERS = new Set(["bow", "sling", "crossbow", "musket", "pistol", "rifl
 /** Hunting gear drawn from its item icon, not from a prop atlas. */
 const HUNT_ICONS = ["bow", "arrow", "sling", "throwing-stick", "blowgun", "dart", "bolt", "shot", "cartridge", "snare", "hawk"];
 import { CombatEffects, faunaSpriteId, mixTint } from "./combat-effects";
-import { PlayerFeel } from "./player-feel";
+import { PlayerFeel, holdBeat } from "./player-feel";
 import { sexOf } from "../core/brief";
 import { kinOf } from "../core/kin";
 import { plotRoleKnown } from "../core/plot";
@@ -235,8 +235,8 @@ const fungusSteps: Record<string, FungusStep> = {
   psilocybe: "pop",
 };
 const DUST = [0x9c8c6a, 0xbcae8c, 0x7d7054];
-/** A jump pressed this long before the previous move ends still fires, so a
- * landing never eats the next input. */
+/** A jump pressed this long before the previous step ends still fires, so a
+ * step never eats the next input. One pressed in the air waits for the landing. */
 const JUMP_BUFFER_MS = 90;
 /** A jump this soon after a running step counts as a running jump. */
 /** Ground items borrow scenery art, which is drawn far larger than a handful. */
@@ -270,8 +270,13 @@ const TURN_IDLE_MS = 60;
 /** How long after a refused step the player still reads as pushing. Longer
  * than an input tick, so holding a key against a wall keeps the walk going. */
 const PUSH_MS = 240;
-/** Step times as a run gets up to speed. */
-const RUN_RAMP = [120, 100, 88, 78, 72];
+/** Step times as a run gets up to speed. The last is flat out, after eight unbroken steps. */
+const RUN_RAMP = [120, 100, 88, 78, 72, 72, 72, 72, 64];
+/** How far the camera gets ahead of a run, in pixels. */
+const LEAD_PX = 14;
+/** How long after one clean move or near miss the next still adds to the chain. */
+const CHAIN_MS = 2600;
+const TRICK_SPARK = [0xffe478, 0xffbe3d, 0xfff5c0, 0x8ee6ff];
 /** A reversed run: the plant and lean before the first step back. */
 /** Run up the wall, then how long the foot stays planted waiting for Space. */
 const WALL_RUN_MS = 150,
@@ -1087,6 +1092,14 @@ export class WorldScene extends Phaser.Scene {
   private lastRunStep = -Infinity;
   /** Consecutive steps held in one direction, for the run-up ramp. */
   private runSteps = 0;
+  /** What a tile was taking at the last running step; see `jumpMs`. */
+  private runMs = 0;
+  private streakAt = 0;
+  /** Clean moves strung together at a run: the count, and when it lapses. */
+  private flow = { chain: 0, until: 0, trailAt: 0 };
+  /** The camera's lead on the player and its dip after a hard landing, over
+   * the player's smoothed speed in pixels a second. */
+  private lead = { x: 0, y: 0, dip: 0, px: 0, py: 0, vx: 0, vy: 0 };
   /** Set once the held jump has reached full charge, so the tell fires once. */
   private chargeArmed = false;
   private arcSerial = 0;
@@ -1848,11 +1861,12 @@ export class WorldScene extends Phaser.Scene {
       ease: "Linear",
       onUpdate: (tween: Phaser.Tweens.Tween) => {
         // Sine, not a parabola, flattened on top so a jump hangs at its apex.
-        const rise = arc.height * Math.sin(Math.PI * tween.progress) ** 0.7;
+        // The apex sits at 58% of the flight, so it comes down faster than it went up.
+        const p = tween.progress, q = p < 0.58 ? p / 1.16 : 0.5 + (p - 0.58) / 0.84;
+        const rise = arc.height * Math.sin(Math.PI * q) ** 0.7;
         im.y -= rise;
         im.setData("arcLift", rise);
         // Stretch off the ground, square at the apex, squash into the landing.
-        const p = tween.progress;
         const shape = p < 0.25 ? p / 0.25 : p > 0.8 ? -(p - 0.8) / 0.2 : 0;
         im.setScale(1 - 0.12 * shape, 1 + 0.16 * shape);
         // A long jump streaks.
@@ -1888,6 +1902,13 @@ export class WorldScene extends Phaser.Scene {
           return;
         }
         const heavy = after !== "land";
+        if (isPlayer && (heavy || arc.height >= 30)) {
+          // A clean landing holds the picture for a beat but not the feet.
+          if (heavy) this.thud(60);
+          else holdBeat(this, 30);
+          this.lead.dip = heavy ? 3 : 2;
+        }
+        if (isPlayer && heavy) this.flow.until = 0;
         // Flat on the ground: the fall plays out, the body lies there, then gets up.
         if (isPlayer && (after === "sprawl" || after === "supine")) {
           const up = after === "sprawl" ? "getup" as const : "getup-back" as const;
@@ -1932,14 +1953,108 @@ export class WorldScene extends Phaser.Scene {
     if ((!this.shiftHeld || this.runSteps < 2) && !engine.fenceAhead(dx, dy) && !ditch) return false;
     const before = { ...engine.state.player.pos };
     // A standing jump lands on the far bank; a running one would overshoot it.
-    const cleared = this.runtime.jump(dx, dy, "short", !ditch || this.shiftHeld);
+    const stride = this.stride(this.shiftHeld, dx, dy);
+    const cleared = this.runtime.jump(dx, dy, "short", !ditch || this.shiftHeld, 0, stride);
     const now = engine.state.player.pos;
     if (now.x === before.x && now.y === before.y) return false;
     const im = this.entities.get("player");
     if (im) this.kickDust(im.x, im.y, 5, 0.8);
-    this.motionDuration = jumpMs(cleared);
+    if (stride !== undefined) this.flowHit();
+    this.motionDuration = jumpMs(cleared, stride);
     this.nextInput = time + this.motionDuration + this.afterHold();
     return true;
+  }
+  /** What a running jump on foot is timed off; see `jumpMs`. */
+  private stride(running: boolean, dx: number, dy: number) {
+    const fresh = this.time.now - this.lastRunStep < this.runMs + RUN_GRACE_MS;
+    return running && fresh && !this.runtime.engine.state.player.riding ? this.runMs * Math.hypot(dx, dy) : undefined;
+  }
+  /** The player's jump is still in the air: a step now would cut off its landing. */
+  private inFlight() {
+    const im = this.entities.get("player");
+    return !!im && this.airProgress(im) >= 0;
+  }
+  /** Space held at a run: the run carries on under the charge, so the jump goes off the stride. */
+  private chargingAtRun() {
+    return this.shiftHeld && this.runSteps >= 2 && this.direction().some(Boolean);
+  }
+  /** Water or lower ground under a jump of `distance` cells from `from`. */
+  private gapBetween(from: { x: number; y: number; space: string }, dx: number, dy: number, distance: number) {
+    const sample = from.space === "outside" ? this.runtime.engine.world.topography : undefined;
+    const start = sample?.(from.x, from.y);
+    if (!sample || !start) return false;
+    for (let s = 1; s < distance; s++) {
+      const c = sample(from.x + dx * s, from.y + dy * s);
+      if (c && ((c.surface === "water" && !c.bridge) || c.height < start.height)) return true;
+    }
+    return false;
+  }
+  private flowing(time: number) {
+    return time < this.flow.until && this.runSteps > 0;
+  }
+  /** A live chain shortens the stride: 5% a link past the first, to 15%. */
+  private flowPace(time: number) {
+    return this.flowing(time) ? 1 - 0.05 * Math.min(3, this.flow.chain - 1) : 1;
+  }
+  /** A clean move at a run: a vault, a kick off a wall, a jump over water or
+   * a gap. Strung together inside CHAIN_MS they build a chain that quickens
+   * the run. Losing the run ends it, and so does a heavy landing. */
+  private flowHit() {
+    const now = this.time.now, f = this.flow, im = this.entities.get("player");
+    if (this.runtime.characterAction?.after !== "land") {
+      f.until = 0;
+      return;
+    }
+    f.chain = this.flowing(now) ? f.chain + 1 : 1;
+    f.until = now + CHAIN_MS;
+    if (f.chain < 2 || !im) return;
+    void gameAudio()?.sound(trickChime(f.chain - 1), "trick");
+    this.feel.puff(im.x, im.y - 10, TRICK_SPARK, 5, 1);
+    this.trickLabel(im.x, im.y - 34, `x${f.chain}`);
+  }
+  /** Hands down on whoever a running jump went over: a beat's hold, a link in the chain, and the animal's start. */
+  private sprungOff(spring: NonNullable<Runtime["engine"]["lastSpring"]>) {
+    this.thud(40);
+    this.flowHit();
+    if ("who" in spring) return;
+    this.faunaMotion.leap(faunaSpriteId(spring.group, spring.n), 3, 0.2);
+    const call = callOf(spring.species);
+    gameAudio()?.sound(bumpAnimal(beastVoiceOf(spring.species), !call), "bump");
+    if (call) void gameAudio()?.call(call);
+  }
+  /** Gold words rising off a trick and fading. */
+  private trickLabel(x: number, y: number, text: string) {
+    const label = this.add
+      .text(x, y, text, { fontFamily: "Silkscreen, monospace", fontSize: "8px", color: "#ffe478", stroke: "#1a1410", strokeThickness: 3 })
+      .setOrigin(0.5, 1)
+      .setDepth(1e7);
+    this.tweens.add({ targets: label, y: y - 18, alpha: 0, delay: 500, duration: 900, onComplete: () => label.destroy() });
+  }
+  /** A beat of hit-stop that the next input waits out as well. */
+  private thud(ms: number) {
+    holdBeat(this, ms);
+    this.nextInput = Math.max(this.nextInput, this.time.now) + ms;
+  }
+  /** Where the camera sits off the player: ahead of anything faster than a
+   * walk, and dipped for a moment after a hard landing. */
+  private cameraLead(x: number, y: number, delta: number) {
+    const l = this.lead, dt = Math.max(1, delta);
+    const step = Math.hypot(x - l.px, y - l.py);
+    // Tweens held for a hit-stop are not a stop, and a jump of cells in one frame is a cut.
+    if (this.tweens.timeScale && step < 24) {
+      const k = 1 - Math.exp(-dt / 90);
+      l.vx += (((x - l.px) / dt) * 1000 - l.vx) * k;
+      l.vy += (((y - l.py) / dt) * 1000 - l.vy) * k;
+      // Walking is 114 px/s and a full run 222.
+      const speed = Math.hypot(l.vx, l.vy), reach = LEAD_PX * Phaser.Math.Clamp((speed - 130) / 50, 0, 1);
+      const ease = 1 - Math.exp(-dt / 160);
+      l.x += ((speed ? l.vx / speed : 0) * reach - l.x) * ease;
+      l.y += ((speed ? l.vy / speed : 0) * reach - l.y) * ease;
+    }
+    l.px = x;
+    l.py = y;
+    l.dip *= Math.exp(-dt / 80);
+    return { x: -Math.round(l.x), y: -Math.round(l.y + l.dip) };
   }
   private teetered?: { dx: number; dy: number; until: number };
   /** A walk up to a drop that could hurt stops on the lip, arms wheeling. A second step that way, or a run, goes over. */
@@ -2557,6 +2672,7 @@ export class WorldScene extends Phaser.Scene {
     this.runSteps = 0;
     this.lastRunDir = undefined;
     this.nextInput = time + BONK_MS;
+    this.thud(60);
     this.play({ pose: "hurt", ms: BONK_MS / 4, first: 0, last: 3 }, BONK_MS);
     const im = this.entities.get("player");
     if (im) {
@@ -2931,6 +3047,8 @@ export class WorldScene extends Phaser.Scene {
     this.play({ pose: "kick", ms: 90, first: 2, last: 2 }, 90);
     this.nextInput = this.lastTick = this.time.now;
     this.nextInput += jumpMs(cleared) + this.afterHold();
+    this.thud(40);
+    this.flowHit();
     this.onlookers(run.x, run.y, 5, "point");
     return true;
   }
@@ -3451,7 +3569,7 @@ export class WorldScene extends Phaser.Scene {
         }
         if (fast && near < 2.6 && time - (t.passed.get(c.id) ?? -1e9) > 4000) {
           t.passed.set(c.id, time);
-          this.runtime.drive.chain = time < d.chainUntil + 2600 ? this.runtime.drive.chain + 1 : 1;
+          this.runtime.drive.chain = time < d.chainUntil + CHAIN_MS ? this.runtime.drive.chain + 1 : 1;
           d.chainUntil = time;
           this.runtime.drive.style += 100 * this.runtime.drive.chain;
           this.runtime.drive.call = "Near miss";
@@ -3601,7 +3719,7 @@ export class WorldScene extends Phaser.Scene {
     const step = carStep(d, [dx, dy], spec, { boost: this.shiftHeld, handbrake: this.spaceDown, ground });
     d.speed = rt.drive.speed = step.speed;
     if (im && step.beat && step.beat !== "start" && step.beat !== "stop" && step.beat !== "reverse" && step.beat !== "brake") this.carSkidFx(im, step.beat, step.heading, hit);
-    if (step.slip && time < d.chainUntil + 2600) rt.drive.chain++;
+    if (step.slip && time < d.chainUntil + CHAIN_MS) rt.drive.chain++;
     else if (step.slip) rt.drive.chain = 1;
     if (step.slip) {
       d.chainUntil = time;
@@ -3747,13 +3865,9 @@ export class WorldScene extends Phaser.Scene {
     c.style += points;
     this.runtime.rideStyle = c.style;
     c.speed = Math.min(CYCLE_SPECS[look.kind].sprint * 1.2, c.speed + 2.5);
-    this.feel.puff(im.x, im.y - 10, [0xffe478, 0xffbe3d, 0xfff5c0, 0x8ee6ff], 9, 1.2);
+    this.feel.puff(im.x, im.y - 10, TRICK_SPARK, 9, 1.2);
     void gameAudio()?.sound(trickChime(c.chain), "spur");
-    const label = this.add
-      .text(im.x, im.y - 46, `${tricks.map((t) => t.name).join(" + ")}  +${points}${c.chain > 1 ? `  x${c.chain}` : ""}`, { fontFamily: "Silkscreen, monospace", fontSize: "8px", color: "#ffe478", stroke: "#1a1410", strokeThickness: 3 })
-      .setOrigin(0.5, 1)
-      .setDepth(1e7);
-    this.tweens.add({ targets: label, y: label.y - 18, alpha: 0, delay: 500, duration: 900, onComplete: () => label.destroy() });
+    this.trickLabel(im.x, im.y - 46, `${tricks.map((t) => t.name).join(" + ")}  +${points}${c.chain > 1 ? `  x${c.chain}` : ""}`);
     this.runtime.command({ type: "interact", action: "cycle-trick", target: tricks.map((t) => t.name).join(" into a ") });
   }
   private cried = new Map<string, number>();
@@ -9387,7 +9501,7 @@ export class WorldScene extends Phaser.Scene {
         this.jumpStarted = undefined;
         this.queuedJump = "long";
       }
-      if (time >= this.nextInput - JUMP_BUFFER_MS && this.queuedJump) {
+      if (time >= this.nextInput - JUMP_BUFFER_MS && this.queuedJump && !this.inFlight()) {
         const power = this.queuedJump;
         this.queuedJump = undefined;
         const [dx, dy] = this.jumpDirection();
@@ -9406,13 +9520,17 @@ export class WorldScene extends Phaser.Scene {
           this.motionDuration = 300;
           this.nextInput = time + this.motionDuration + this.afterHold();
         } else {
-          this.motionDuration = jumpMs(
-            this.runtime.jump(dx, dy, power, running),
-          ) * (this.runtime.engine.state.player.riding?.cycle ? CYCLE_AIR : 1);
+          const stride = this.stride(running, dx, dy);
+          const from = { ...engine.state.player.pos };
+          const over = stride !== undefined && engine.vaultAhead(dx, dy);
+          const cleared = this.runtime.jump(dx, dy, power, running, 0, stride);
+          if (cleared && engine.lastSpring) this.sprungOff(engine.lastSpring);
+          else if (stride !== undefined && cleared && (over || this.gapBetween(from, dx, dy, cleared))) this.flowHit();
+          this.motionDuration = jumpMs(cleared, stride) * (engine.state.player.riding?.cycle ? CYCLE_AIR : 1);
           this.nextInput = time + this.motionDuration + this.afterHold();
         }
         this.lastTick = time;
-      } else if (time >= this.nextInput && this.jumpStarted === undefined) {
+      } else if (time >= this.nextInput && !this.inFlight() && (this.jumpStarted === undefined || this.chargingAtRun())) {
         const held = this.direction();
         const [dx, dy] = held.some(Boolean)
           ? held
@@ -9545,7 +9663,7 @@ export class WorldScene extends Phaser.Scene {
             this.lastRunDir = undefined;
           }
           this.motionDuration =
-            (this.shiftHeld ? RUN_RAMP[this.runSteps] : this.touchStick ? 260 - 80 * (this.touchStick.strength ?? 1) : 140) *
+            (this.shiftHeld ? RUN_RAMP[this.runSteps] * this.flowPace(time) : this.touchStick ? 260 - 80 * (this.touchStick.strength ?? 1) : 140) *
             Math.hypot(dx, dy);
           const p = this.runtime.engine.state.player.pos,
             sample = this.runtime.engine.world.topography;
@@ -9568,6 +9686,7 @@ export class WorldScene extends Phaser.Scene {
               this.motionDuration *= 1 + (this.snow - 0.5) * 1.2;
           }
           this.motionDuration *= (1 + (this.runtime.engine.state.player.fatigue > 65 ? 0.14 : 0) + (this.loadWeights.get("player") ?? 0) * 0.12) / gait.pace;
+          if (this.shiftHeld) this.runMs = this.motionDuration / Math.hypot(dx, dy);
           this.nextInput = time + this.motionDuration;
           this.lastTick = time;
           if (!this.vault(dx, dy, time)) {
@@ -9729,9 +9848,19 @@ export class WorldScene extends Phaser.Scene {
       if (id === "player" && !this.options.lab) {
         const p = this.runtime.engine.state.player.pos;
         const aim = phoneLayout() && this.aimStarted !== undefined ? this.aimTarget : undefined;
-        const x = aim ? Phaser.Math.Clamp((p.x - aim.x) * 8, -88, 88) : 0;
-        const y = aim ? Phaser.Math.Clamp((p.y - aim.y) * 8, -88, 88) : 0;
+        const lead = this.cameraLead(im.x, im.y + arcLift, this.game.loop.delta);
+        const x = aim ? Phaser.Math.Clamp((p.x - aim.x) * 8, -88, 88) : lead.x;
+        const y = aim ? Phaser.Math.Clamp((p.y - aim.y) * 8, -88, 88) : lead.y;
         this.cameras.main.setFollowOffset(x, y - arcLift - ((im.getData("cueLift") as number) ?? 0));
+        const fast = Math.hypot(this.lead.vx, this.lead.vy) > 150;
+        if (fast && this.shiftHeld && this.runSteps === RUN_RAMP.length - 1 && this.lastRunDir && time >= this.streakAt) {
+          this.streakAt = time + 55;
+          this.feel.streak(im.x, im.y + arcLift, this.lastRunDir[0], this.lastRunDir[1], im.depth - 1);
+        }
+        if (this.flow.chain > 1 && this.flowing(time) && time >= this.flow.trailAt && fast) {
+          this.flow.trailAt = time + 70;
+          this.afterimage(im, 0.16);
+        }
       }
       const person = this.humanActors.get(id);
       if (person && this.characters && perf.characterPoses) {

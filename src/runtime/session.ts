@@ -358,12 +358,14 @@ export function restoreSession(value: unknown) {
  * rather than a routine moves steps across the screen. */
 const IDLE_BLOCK = 12;
 const ROUTE_LIMIT_NOTICE = "Route search reached its limit. Try a closer spot.";
-export const JUMP_MS = 260;
-export const LONG_JUMP_MS = 300;
 export const JUMP_CHARGE_MS = 240;
-/** Airtime scales with the tiles cleared: 260, 300, 340, 380. */
-// Long enough in the air to strike from it, as in Zelda.
-export const jumpMs = (distance: number) => 300 + 50 * distance;
+/** Airtime by tiles cleared, long enough to strike from the air. Off a run it
+ * is timed from `stride`, the milliseconds a tile was taking, so the jump
+ * covers ground about as fast as the run did. */
+export const jumpMs = (distance: number, stride?: number) =>
+  stride
+    ? Math.min(300 + 50 * distance, Math.max(distance * stride, 230 + 20 * distance))
+    : 300 + 50 * distance;
 /** A cycle hangs in the air longer than a jumper on foot: time enough for a trick. */
 export const CYCLE_AIR = 1.5;
 // Whole steps only: at 1.5x some art pixels draw 1 screen pixel wide and others 2.
@@ -829,7 +831,7 @@ export class Runtime {
                     ? 6
                     : 11,
             duration: command.jump
-              ? jumpMs(leap.distance) * (this.engine.state.player.riding?.cycle ? CYCLE_AIR : 1)
+              ? jumpMs(leap.distance, this.leapStride) * (this.engine.state.player.riding?.cycle ? CYCLE_AIR : 1)
               : command.run
                 ? 210
                 : leap.distance === 2
@@ -840,7 +842,8 @@ export class Runtime {
             ? "hang"
             : (leap.drop ?? 0) >= 3
               ? "roll"
-              : (leap.drop ?? 0) === 2 || (command.run && leap.distance >= 4)
+              // At full stretch the landing staggers, unless a sprint carries it through.
+              : (leap.drop ?? 0) === 2 || (command.run && leap.distance >= 4 && !this.leapStride)
                 ? "stumble"
                 : "land"),
         };
@@ -2776,12 +2779,16 @@ export class Runtime {
     running = false,
     /** Extra arc height in pixels: a kick off a wall starts above the ground. */
     lift = 0,
+    /** See `jumpMs`. */
+    stride?: number,
   ) {
     this.stop(false);
     this.engine.lastLeap = undefined;
     this.leapLift = lift;
+    this.leapStride = stride;
     this.command({ type: "move", dx, dy, jump: power, run: running });
     this.leapLift = 0;
+    this.leapStride = undefined;
     // F already held as the jump goes: it comes down as a blow.
     if (this.charge) this.armPlunge();
     return this.engine.leapDistance();
@@ -2802,6 +2809,7 @@ export class Runtime {
     return true;
   }
   private leapLift = 0;
+  private leapStride?: number;
   /** A line for the event bar that no command produced. */
   remark(text: string) {
     this.notice = text;
