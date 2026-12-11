@@ -922,6 +922,13 @@
         97,
         31
       ],
+      "except": [
+        80,
+        24.9,
+        88.2,
+        27.3
+      ],
+      "exceptWhy": "The box is for the hills and the northeast, but its corner took in the Ganges plain from Lucknow to Patna, which then drew Chinese names. The plain goes to the Gangetic Plain region.",
       "culture": "south-asian"
     },
     "SOUTH_ASIAN::Central India": {
@@ -931,6 +938,13 @@
         84,
         26
       ],
+      "except": [
+        78,
+        24.6,
+        84,
+        26
+      ],
+      "exceptWhy": "The box's north-east corner is the Ganges and Yamuna plain, Allahabad to Varanasi, not Malwa or the Deccan edge. It goes to the Gangetic Plain region.",
       "culture": "south-asian"
     },
     "SOUTH_ASIAN::Sri Lanka": {
@@ -1071,11 +1085,12 @@
     "EAST_ASIAN::Himalayan Slopes": {
       "bounds": [
         82,
-        26,
+        27.3,
         95,
         30
       ],
-      "culture": "east-asian"
+      "culture": "east-asian",
+      "why": "The south edge follows the foothills. At 26 N the box took in Gorakhpur, the Nepal Terai and north Bihar, which are Gangetic plain, and gave their towns Tibetan names."
     },
     "EAST_ASIAN::Eastern Plateau Slopes": {
       "bounds": [

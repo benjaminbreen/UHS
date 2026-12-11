@@ -1140,7 +1140,9 @@ export const nameRegions: readonly NameRegion[] = [
     culture: "west-central-african",
     windows: [
       { years: [-1000000, 800], options: [{ tradition: "early-africa", weight: 1 }] },
-      { years: [800, 1960], options: [{ tradition: "yoruba-traditional", weight: 1 }] },
+      { years: [800, 1820], options: [{ tradition: "yoruba-traditional", weight: 1 }] },
+      { years: [1820, 1850], options: [{ tradition: "yoruba-traditional", weight: 7 }, { tradition: "yoruba-muslim", weight: 2 }] },
+      { years: [1850, 1960], options: [{ tradition: "yoruba-traditional", weight: 5 }, { tradition: "yoruba-muslim", weight: 3 }, { tradition: "lagos-christian", weight: 3 }] },
       { years: [1960, 10001], options: [{ tradition: "yoruba-modern", weight: 10 }, { tradition: "yoruba-traditional", weight: 4 }] },
     ],
   },
@@ -1280,8 +1282,9 @@ export const nameRegions: readonly NameRegion[] = [
     culture: "south-asian",
     windows: [
       { years: [-1000000, -1500], options: [{ tradition: "early-south-asia", weight: 1 }] },
-      { years: [-1500, 1206], options: [{ tradition: "sanskrit-classical", weight: 1 }, { tradition: "hindi", weight: 1 }] },
-      { years: [1206, 1857], options: [{ tradition: "hindi", weight: 1 }, { tradition: "persian-farsi", weight: 1 }, { tradition: "rajput", weight: 1 }] },
+      { years: [-1500, 600], options: [{ tradition: "sanskrit-classical", weight: 1 }] },
+      { years: [600, 1206], options: [{ tradition: "north-indian-medieval", weight: 1 }] },
+      { years: [1206, 1857], options: [{ tradition: "north-indian-medieval", weight: 5 }, { tradition: "indo-muslim-medieval", weight: 2 }] },
       { years: [1857, 10001], options: [{ tradition: "hindi", weight: 21 }, { tradition: "bengali-traditional", weight: 9 }, { tradition: "bengali-modern", weight: 9 }, { tradition: "english", weight: 1 }] },
     ],
   },
@@ -1301,6 +1304,7 @@ export const nameRegions: readonly NameRegion[] = [
     id: "south-asian-himalayas-and-northeast",
     label: "Himalayas and Northeast",
     bounds: [80,25,97,31],
+    except: [80,24.9,88.2,27.3],
     culture: "south-asian",
     windows: [
       { years: [-1000000, -1500], options: [{ tradition: "early-south-asia", weight: 1 }] },
@@ -1311,6 +1315,7 @@ export const nameRegions: readonly NameRegion[] = [
     id: "south-asian-central-india",
     label: "Central India",
     bounds: [73,20,84,26],
+    except: [78,24.6,84,26],
     culture: "south-asian",
     windows: [
       { years: [-1000000, -1500], options: [{ tradition: "early-south-asia", weight: 1 }] },
@@ -1491,7 +1496,7 @@ export const nameRegions: readonly NameRegion[] = [
   {
     id: "east-asian-himalayan-slopes",
     label: "Himalayan Slopes",
-    bounds: [82,26,95,30],
+    bounds: [82,27.3,95,30],
     culture: "east-asian",
     windows: [
       { years: [-1000000, 600], options: [{ tradition: "prehistoric-asian", weight: 1 }] },
@@ -2295,6 +2300,19 @@ export const nameRegions: readonly NameRegion[] = [
       { years: [1652, 1900], options: [{ tradition: "zulu", weight: 12 }, { tradition: "xhosa", weight: 9 }, { tradition: "sotho-tswana", weight: 13 }, { tradition: "shona", weight: 14 }, { tradition: "dutch", weight: 3 }, { tradition: "english", weight: 3 }] },
       { years: [1900, 1994], options: [{ tradition: "zulu", weight: 26 }, { tradition: "xhosa", weight: 20 }, { tradition: "sotho-tswana", weight: 22 }, { tradition: "dutch", weight: 14 }, { tradition: "english", weight: 12 }, { tradition: "hindi", weight: 3 }, { tradition: "tamil", weight: 2 }, { tradition: "portuguese", weight: 1 }] },
       { years: [1994, 10001], options: [{ tradition: "zulu", weight: 26 }, { tradition: "xhosa", weight: 18 }, { tradition: "sotho-tswana", weight: 26 }, { tradition: "british-contemporary", weight: 9 }, { tradition: "dutch", weight: 7 }, { tradition: "hindi", weight: 3 }, { tradition: "shona", weight: 3 }, { tradition: "tamil", weight: 2 }, { tradition: "portuguese", weight: 2 }, { tradition: "chinese-mandarin", weight: 1 }, { tradition: "igbo", weight: 3 }] },
+    ],
+  },
+  {
+    id: "north-american-iroquoia",
+    label: "Iroquoia",
+    bounds: [-81,41.8,-74,45.2],
+    culture: "other-indigenous-american",
+    windows: [
+      { years: [-1000000, -1000], options: [{ tradition: "early-americas", weight: 1 }] },
+      { years: [-1000, 1600], options: [{ tradition: "iroquois-haudenosaunee", weight: 1 }] },
+      { years: [1600, 1783], options: [{ tradition: "iroquois-haudenosaunee", weight: 4 }, { tradition: "dutch", weight: 1 }, { tradition: "french", weight: 1 }, { tradition: "north-american-colonial", weight: 1 }] },
+      { years: [1783, 1975], options: [{ tradition: "english", weight: 38 }, { tradition: "german", weight: 15 }, { tradition: "celtic-irish", weight: 18 }, { tradition: "italian", weight: 13 }, { tradition: "jewish-ashkenazi", weight: 10 }, { tradition: "french", weight: 6 }] },
+      { years: [1975, 10001], options: [{ tradition: "american-contemporary", weight: 52 }, { tradition: "african-american-contemporary", weight: 18 }, { tradition: "spanish-latin-american", weight: 18 }, { tradition: "puerto-rican", weight: 4 }, { tradition: "chinese-mandarin", weight: 4 }, { tradition: "hindi", weight: 2 }, { tradition: "russian", weight: 2 }] },
     ],
   },
   {

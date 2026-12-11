@@ -72,7 +72,9 @@ deterministic pipeline in `src/content/characters/`. It makes no model calls.
   pools, because the Old World pools carry Heinrich and Aoife. Slavic pools carry
   feminine surname forms (derived in `scripts/port-name-kits.ts`), and
   `misfiled` in `name-traditions.json` drops names filed under the wrong sex.
-  Regenerate with `npx tsx scripts/port-name-kits.ts`.
+  Regenerate with `npx tsx scripts/port-name-kits.ts`. `populateHouseholds`
+  passes the names already used in the town as `avoid`, so a pool with names
+  left never gives two neighbours the same one.
 - **Immigrant families.** The `us-*` rows of `usImmigrants` in
   `profiles/communities.ts` (`us-irish`, `us-portuguese`, `us-korean`,
   `us-asian-indian` and the rest) take their kits from

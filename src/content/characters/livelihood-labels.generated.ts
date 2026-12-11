@@ -822,7 +822,8 @@ export const localLabels: Readonly<
     { scope: {"years":[1870,1970]}, label: "Newspaperman", weight: 2 },
     { scope: {"years":[1850,10001]}, label: "Correspondent" },
     { scope: {"years":[1910,10001]}, label: "Press Photographer" },
-    { scope: {"years":[1925,10001]}, label: "Radio Announcer" },
+    { scope: {"years":[1922,10001],"bounds":[-130,24,45,72]}, label: "Radio Announcer" },
+    { scope: {"years":[1935,10001]}, label: "Radio Announcer" },
     { scope: {"years":[1830,1900]}, label: "Pamphleteer" },
   ],
   "scientist": [

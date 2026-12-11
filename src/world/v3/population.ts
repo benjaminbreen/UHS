@@ -56,6 +56,8 @@ export function populateHouseholds(
   const form = pack.setting!.environment!.household;
   const year = pack.setting?.year ?? pack.year;
   const made: Household[] = [];
+  // Every name drawn so far in the town, so two neighbours are not both Norbu.
+  const townNames = new Set(world.initialActors.map((a) => a.name));
   let playerSelf: { sex: Sex; age: number; household: string } | undefined;
   let playerFriend: { a: Pick<Actor, "id" | "age" | "householdId" | "origin" | "relations">; home: Point } | undefined;
   const pending: {
@@ -98,12 +100,15 @@ export function populateHouseholds(
         relations: [],
         knownResources: [],
       });
-    if (adult && pack.setting?.characterRevision)
+    if (adult && pack.setting?.characterRevision) {
+      townNames.delete(adult.name);
       Object.assign(
         adult,
-        generateCharacter(pack.setting, seed, adult.id, age, adult.role, undefined, undefined, adult.origin?.sex, undefined, {belief:adult.origin?.belief},
+        generateCharacter(pack.setting, seed, adult.id, age, adult.role, undefined, undefined, adult.origin?.sex, undefined, {belief:adult.origin?.belief, avoid:townNames},
           pack.setting.employmentRevision ? localWorkContext(plan, pack, adult.id, adult.origin?.community, seed) : undefined),
       );
+      townNames.add(adult.name);
+    }
     if(adult && sites.employment?.kind==="fishery")assignLocalWork(plan,pack,seed,adult,sites);
     const ownerCharacter = owner === "player" && pack.setting?.characterRevision
       ? generateCharacter(pack.setting,
@@ -111,6 +116,7 @@ export function populateHouseholds(
           owner, age, sites.role ?? pack.role, pack.characterName,undefined,undefined,undefined,undefined,
           pack.setting.employmentRevision ? localWorkContext(plan,pack,owner,undefined,pack.setting.character?.appearanceSeed ?? seed) : undefined)
       : undefined;
+    if (ownerCharacter) townNames.add(ownerCharacter.name);
     if (owner === "player" && pack.setting?.friendshipRevision)
       playerFriend = { a: { id: owner, age, householdId: id, origin: ownerCharacter?.origin, relations: [] }, home: household.home };
     const parent = adult?.origin ?? ownerCharacter?.origin;
@@ -295,7 +301,7 @@ export function populateHouseholds(
               belief: child ? lineage?.belief : undefined,
               parentPersonal: kin ? lineage?.namePersonal : undefined,
               personal: m.fromHead === "parent" && m.sex === "male" ? parent?.nameParentPersonal : undefined,
-              avoid: taken,
+              avoid: townNames,
             } : undefined,
             pack.setting!.employmentRevision ? localWorkContext(plan, pack, memberId, lineal ? lineage?.community : undefined, seed) : undefined,
           );
@@ -309,6 +315,7 @@ export function populateHouseholds(
           drawn = draw(salt);
         }
         Object.assign(a, drawn);
+        townNames.add(a.name);
         if (m.bound && a.origin) a.origin = { ...a.origin, standing: "unfree" };
         if (m.as === "wet nurse") a.role = "Wet nurse";
         if (m.role === "Apprentice" && kit && a.origin) {

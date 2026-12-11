@@ -4803,6 +4803,289 @@
           ]
         }
       ]
+    },
+    "north-american-iroquoia": {
+      "why": "Iroquoian names only until the Dutch and French arrive; settler pools after the Revolution as on the seaboard.",
+      "replace": [
+        {
+          "years": [
+            -1000000,
+            -1000
+          ],
+          "options": [
+            {
+              "tradition": "early-americas",
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "years": [
+            -1000,
+            1600
+          ],
+          "options": [
+            {
+              "tradition": "iroquois-haudenosaunee",
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "years": [
+            1600,
+            1783
+          ],
+          "options": [
+            {
+              "tradition": "iroquois-haudenosaunee",
+              "weight": 4
+            },
+            {
+              "tradition": "dutch",
+              "weight": 1
+            },
+            {
+              "tradition": "french",
+              "weight": 1
+            },
+            {
+              "tradition": "north-american-colonial",
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "years": [
+            1783,
+            1975
+          ],
+          "options": [
+            {
+              "tradition": "english",
+              "weight": 38
+            },
+            {
+              "tradition": "german",
+              "weight": 15
+            },
+            {
+              "tradition": "celtic-irish",
+              "weight": 18
+            },
+            {
+              "tradition": "italian",
+              "weight": 13
+            },
+            {
+              "tradition": "jewish-ashkenazi",
+              "weight": 10
+            },
+            {
+              "tradition": "french",
+              "weight": 6
+            }
+          ]
+        },
+        {
+          "years": [
+            1975,
+            10001
+          ],
+          "options": [
+            {
+              "tradition": "american-contemporary",
+              "weight": 52
+            },
+            {
+              "tradition": "african-american-contemporary",
+              "weight": 18
+            },
+            {
+              "tradition": "spanish-latin-american",
+              "weight": 18
+            },
+            {
+              "tradition": "puerto-rican",
+              "weight": 4
+            },
+            {
+              "tradition": "chinese-mandarin",
+              "weight": 4
+            },
+            {
+              "tradition": "hindi",
+              "weight": 2
+            },
+            {
+              "tradition": "russian",
+              "weight": 2
+            }
+          ]
+        }
+      ]
+    },
+    "south-asian-gangetic-plain": {
+      "why": "HPG's pools here were modern: Rakesh and Priya, and Iranian names of the 1970s with provinces for surnames, filling Sultanate and Mughal towns. Period pools from 600 to 1857.",
+      "replace": [
+        {
+          "years": [
+            -1000000,
+            -1500
+          ],
+          "options": [
+            {
+              "tradition": "early-south-asia",
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "years": [
+            -1500,
+            600
+          ],
+          "options": [
+            {
+              "tradition": "sanskrit-classical",
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "years": [
+            600,
+            1206
+          ],
+          "options": [
+            {
+              "tradition": "north-indian-medieval",
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "years": [
+            1206,
+            1857
+          ],
+          "options": [
+            {
+              "tradition": "north-indian-medieval",
+              "weight": 5
+            },
+            {
+              "tradition": "indo-muslim-medieval",
+              "weight": 2
+            }
+          ]
+        },
+        {
+          "years": [
+            1857,
+            10001
+          ],
+          "options": [
+            {
+              "tradition": "hindi",
+              "weight": 21
+            },
+            {
+              "tradition": "bengali-traditional",
+              "weight": 9
+            },
+            {
+              "tradition": "bengali-modern",
+              "weight": 9
+            },
+            {
+              "tradition": "english",
+              "weight": 1
+            }
+          ]
+        }
+      ]
+    },
+    "sub-saharan-african-ogun-river-basin": {
+      "why": "One small Yoruba pool named every Lagos and Abeokuta townsman until 1960. Islam was strong in Lagos and Ibadan from the early nineteenth century, and Saro and Aguda returnees brought English and Portuguese names from the 1840s.",
+      "replace": [
+        {
+          "years": [
+            -1000000,
+            800
+          ],
+          "options": [
+            {
+              "tradition": "early-africa",
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "years": [
+            800,
+            1820
+          ],
+          "options": [
+            {
+              "tradition": "yoruba-traditional",
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "years": [
+            1820,
+            1850
+          ],
+          "options": [
+            {
+              "tradition": "yoruba-traditional",
+              "weight": 7
+            },
+            {
+              "tradition": "yoruba-muslim",
+              "weight": 2
+            }
+          ]
+        },
+        {
+          "years": [
+            1850,
+            1960
+          ],
+          "options": [
+            {
+              "tradition": "yoruba-traditional",
+              "weight": 5
+            },
+            {
+              "tradition": "yoruba-muslim",
+              "weight": 3
+            },
+            {
+              "tradition": "lagos-christian",
+              "weight": 3
+            }
+          ]
+        },
+        {
+          "years": [
+            1960,
+            10001
+          ],
+          "options": [
+            {
+              "tradition": "yoruba-modern",
+              "weight": 10
+            },
+            {
+              "tradition": "yoruba-traditional",
+              "weight": 4
+            }
+          ]
+        }
+      ]
     }
   },
   "deepTime": {

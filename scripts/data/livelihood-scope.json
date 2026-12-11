@@ -237,7 +237,10 @@
       "why": "Maize domestication in Mesoamerica; the Andes adopt it later."
     },
     "millet-farmer": {
-      "weight": 26
+      "weight": 26,
+      "requires": [
+        "millet"
+      ]
     },
     "taro-cultivator": {
       "weight": 26
@@ -842,7 +845,12 @@
     },
     "fletcher": {
       "sex": "male",
-      "sexUntil": 1970
+      "sexUntil": 1970,
+      "years": [
+        -10000,
+        1900
+      ],
+      "why": "Arrows as a trade ended with the gun; by 1900 a bow was a hunter's own work."
     },
     "boatwright": {
       "sex": "male",
@@ -1131,6 +1139,30 @@
       "requires": [
         "handwork"
       ]
+    },
+    "care-worker": {
+      "years": [
+        1970,
+        10001
+      ],
+      "why": "Paid home and residential care as a job of its own name, from the 1970s."
+    },
+    "security-guard": {
+      "years": [
+        1940,
+        10001
+      ],
+      "why": "Private guards as a trade; before that the work is the watchman's."
+    },
+    "welder": {
+      "years": [
+        1930,
+        10001
+      ],
+      "requires": [
+        "factories"
+      ],
+      "why": "Arc and gas welding as a factory and shipyard trade."
     }
   },
   "extraRoles": {
