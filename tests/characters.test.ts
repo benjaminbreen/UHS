@@ -91,13 +91,21 @@ describe("default world sprites", () => {
     expect(pixels(a, 2, "shake-head", 0)).not.toEqual(pixels(a, 2, "shake-head", 1));
     expect(pixels({ ...a, face: { ...a.face!, nose: "hooked" } }, 2)).not.toEqual(pixels({ ...a, face: { ...a.face!, nose: "snub" } }, 2));
   });
-  it("keeps the three-quarter nose and lets a short profile project beyond the bridge", () => {
-    const a = { ...originalAppearance, face: generateFace("nose"), eyeColor: "#493527" };
-    const short = { ...a, face: { ...a.face, nose: "short" as const } }, straight = { ...a, face: { ...a.face, nose: "straight" as const } };
-    expect(pixels(short, 3)).toEqual(pixels(straight, 3));
+  it("gives every profile a nose that stands out past the eye, and a hooked one further", () => {
+    const face = { ...generateFace("nose"), eyeSize: "medium" as const, eyeShape: "round" as const, eyelid: "crease" as const, noseBridge: "average" as const };
+    const nosed = (nose: "short" | "straight" | "hooked") => ({ ...originalAppearance, face: { ...face, nose }, eyeColor: "#204c56" });
+    expect(pixels(nosed("short"), 3)).toEqual(pixels(nosed("straight"), 3));
     for (const side of [2, 6]) {
-      const old = pixels(straight, side), drawn = pixels(short, side);
-      expect(drawn.some((p, i) => p && !old[i] && (side === 2 ? i % 80 > 40 : i % 80 < 40))).toBe(true);
+      const frame = pixels(nosed("straight"), side);
+      const iris = [...frame.keys()].find(i => (frame[i] & 0xffffff) === 0x564c20)!;
+      const edge = (row: number) => {
+        const xs = [...Array(80).keys()].filter(x => frame[row * 80 + x]);
+        return side === 2 ? Math.max(...xs) : -Math.min(...xs);
+      };
+      const y = Math.floor(iris / 80);
+      expect(edge(y + 1)).toBeGreaterThan(edge(y));
+      const hooked = pixels(nosed("hooked"), side);
+      expect(hooked.some((p, i) => p && !frame[i] && (side === 2 ? i % 80 > 40 : i % 80 < 40))).toBe(true);
     }
   });
   it("shows all four resting mouths and separates a half-smile from a worried expression", () => {

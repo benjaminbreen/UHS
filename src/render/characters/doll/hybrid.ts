@@ -832,6 +832,11 @@ class Painter {
         face[13][16] = ".";
         // profileNose counts columns on the old 16-wide head; its column 13 is the first one past this face's edge.
         for (const [x, y] of profileNose(this.a)) face[11 + y][x + 3] = y === 3 ? "z" : "S";
+      } else {
+        // Seen from in front the nose is its shadow: one pixel, two across for a broad nose, two down for a long one.
+        const x = v === "front" ? 10 : 12;
+        if (f?.nose === "broad" || f?.nose === "flat" || f?.nose === "bulbous") face[13][x - 1] = "z";
+        else if (f?.nose === "aquiline" || f?.nose === "hooked") face[12][x] = "z";
       }
       const light = v === "front" ? 8 : v === "q" ? 11 : 13;
       for (const [x, y] of [[light - 1, 13], [light, 13], [light + 2, 12]]) if (face[y][x] === "S") face[y][x] = "1";
