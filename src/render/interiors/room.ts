@@ -1036,7 +1036,16 @@ export function planRoom(p: RoomParams): Prop[] {
     for (const row of occ) for (const o of row) if (o !== 1) open++;
     return seen.size === open;
   };
-  /** Strict placement takes only spots scored above zero, or nothing. */
+  /** A loose piece with no free floor on any side cannot be got at. */
+  const shutIn = (q: Prop) => {
+    if (q.wall || q.kind === "rug" || q.kind === "cat") return false;
+    const free = (x: number, y: number) => inside(x, y) && occ[y][x] !== 1, qd = Math.max(1, q.d);
+    for (let i = 0; i < q.w; i++) if (free(q.x + i, q.y - 1) || free(q.x + i, q.y + qd)) return false;
+    for (let j = 0; j < qd; j++) if (free(q.x - 1, q.y + j) || free(q.x + q.w, q.y + j)) return false;
+    return true;
+  };
+  const shut = () => props.filter(shutIn).length;
+  /** Strict placement takes only spots scored above zero, or nothing. Any other never shuts in a piece already there. */
   const place = (kind: Kind, pw: number, pd: number, score: (x: number, y: number) => number, on = false, strict = false) => {
     const cands: [number, number, number][] = [];
     for (let y = 0; y < d; y++)
@@ -1046,9 +1055,10 @@ export function planRoom(p: RoomParams): Prop[] {
         if (!strict || s > 0) cands.push([s + r() * 0.7, x, y]);
       }
     cands.sort((a, b) => b[0] - a[0]);
+    const was = strict ? 0 : shut();
     for (const [, x, y] of cands) {
       for (let j = y; j < y + pd; j++) for (let i = x; i < x + pw; i++) occ[j][i] = 1;
-      if (connected()) return add(kind, x, y, pw, pd, false, on);
+      if (connected() && (strict || shut() <= was)) return add(kind, x, y, pw, pd, false, on);
       for (let j = y; j < y + pd; j++) for (let i = x; i < x + pw; i++) occ[j][i] = 0;
     }
   };
@@ -1791,9 +1801,7 @@ export function planRoom(p: RoomParams): Prop[] {
     return props.find((q) => (want[item] ?? []).includes(q.kind));
   };
   // Nothing is kept that cannot be got at: a small piece shut in by others on every side comes out.
-  for (const q of [...props]) {
-    if (q.wall || q.w * Math.max(1, q.d) > 1 || q.kind === "rug" || q.kind === "cat") continue;
-    if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => inside(q.x + dx, q.y + dy) && occ[q.y + dy][q.x + dx] !== 1)) continue;
+  for (const q of props.filter((q) => q.w * Math.max(1, q.d) === 1 && shutIn(q))) {
     props.splice(props.indexOf(q), 1);
     occ[q.y][q.x] = 0;
   }
