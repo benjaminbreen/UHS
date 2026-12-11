@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { augustus, throwBones, throwKind, winners } from "../src/core/games/knucklebones";
 import { HOME, urApply, urMoves, urPick, urStart, type UrState } from "../src/core/games/ur";
+import { choHan, hazard } from "../src/core/games/dice";
+import { BAR, diceFor, pips, tablesApply, tablesEnd, tablesMoves, tablesPick, tablesStart, type TablesState } from "../src/core/games/tables";
+import { owareMoves, owarePick, owarePlay, owareStart, sow, type OwareState } from "../src/core/games/oware";
 import { random } from "../src/core/random";
 import { openGameFor, tableGameFor } from "../src/content/games";
 import { createSettingSession } from "../src/runtime/session";
@@ -51,6 +54,77 @@ describe("ur", () => {
   });
 });
 
+describe("two dice", () => {
+  it("calls chō on even and han on odd", () => {
+    expect(choHan([3, 5])).toBe("chō");
+    expect(choHan([2, 5])).toBe("han");
+  });
+  it("nicks and throws out on the first throw as Cotton gives it, then plays the chance", () => {
+    expect(hazard(7, undefined, 7)).toBe("nick");
+    expect(hazard(7, undefined, 11)).toBe("nick");
+    expect(hazard(6, undefined, 12)).toBe("nick");
+    expect(hazard(5, undefined, 12)).toBe("out");
+    expect(hazard(9, undefined, 3)).toBe("out");
+    expect(hazard(7, undefined, 4)).toBe("chance");
+    expect(hazard(7, 4, 7)).toBe("out");
+    expect(hazard(7, 4, 4)).toBe("nick");
+    expect(hazard(7, 4, 9)).toBe("again");
+  });
+});
+
+describe("tables", () => {
+  it("moves a man a die at a time, never onto their point, and enters from the bar first", () => {
+    const s = { ...tablesStart(), dice: diceFor([6, 5]) };
+    const moves = tablesMoves(s).map((m) => `${m.from}-${m.to}`);
+    expect(moves).toContain("24-18");
+    expect(moves).not.toContain("24-19");
+    const hit: TablesState = { ...s, bar: [1, 0] };
+    expect(tablesMoves(hit).every((m) => m.from === BAR)).toBe(true);
+  });
+  it("hits a blot and blocks a made point", () => {
+    const points = Array(24).fill(0);
+    points[4] = 1; // side 0 on its 5
+    points[1] = -1; // side 1's blot on side 0's 2
+    points[2] = -2; // side 1 holds side 0's 3
+    const s: TablesState = { points, bar: [0, 0], off: [14, 15], turn: 0, dice: [3, 2] };
+    const moves = tablesMoves(s);
+    expect(moves.some((m) => m.to === 3)).toBe(false);
+    const hit = moves.find((m) => m.to === 2)!;
+    expect(hit.hit).toBe(true);
+    expect(tablesApply(s, hit).bar[1]).toBe(1);
+  });
+  it("plays a whole game to a winner", () => {
+    let s = tablesStart();
+    let n = 0;
+    for (let i = 0; i < 1000 && s.winner === undefined; i++) {
+      s = { ...s, dice: diceFor([1 + Math.floor(random("tables", n++) * 6), 1 + Math.floor(random("tables", n++) * 6)] as [number, number]) };
+      s = tablesPick(s).reduce(tablesApply, s);
+      if (s.winner === undefined) s = tablesEnd({ ...s, dice: [] });
+    }
+    expect(s.winner).toBeDefined();
+    expect(pips(s, s.winner!)).toBe(0);
+  });
+});
+
+describe("oware", () => {
+  it("takes twos and threes back along their row, but not a grand slam", () => {
+    const pits = [0, 0, 0, 0, 0, 2, 1, 2, 5, 0, 0, 0];
+    const s: OwareState = { pits, stores: [0, 0], turn: 0, plies: 0 };
+    expect(sow(s, 5)).toMatchObject({ took: 5 });
+    const slam: OwareState = { ...s, pits: [0, 0, 0, 0, 0, 2, 1, 2, 0, 0, 0, 0] };
+    expect(sow(slam, 5).took).toBe(0);
+  });
+  it("must feed an empty side", () => {
+    const s: OwareState = { pits: [3, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0], stores: [20, 24], turn: 0, plies: 0 };
+    expect(owareMoves(s)).toEqual([5]);
+  });
+  it("plays a whole game out", () => {
+    let s = owareStart();
+    for (let i = 0; i < 400 && s.winner === undefined; i++) s = owarePlay(s, owarePick(s)).state;
+    expect(s.winner).toBeDefined();
+  });
+});
+
 describe("where the tables are", () => {
   const gaming = (place: string, year: number) => venuesFor(panelSetting(place, year), 200).find((v) => v.kind === "gaming-house" && !v.open)?.id;
   it("puts gaming houses where the record has them", () => {
@@ -64,13 +138,17 @@ describe("where the tables are", () => {
     expect(tableGameFor(panelSetting("alexandria", -332), "gaming-house")?.id).toBe("knucklebones-greek");
     expect(tableGameFor(panelSetting("rome", 100), "gaming-house")?.id).toBe("knucklebones-roman");
     expect(tableGameFor(panelSetting("mesopotamia", -500), "tavern")?.id).toBe("ur");
-    expect(tableGameFor(panelSetting("london", 1700), "gaming-house")).toBeUndefined();
+    expect(tableGameFor(panelSetting("london", 1700), "gaming-house")?.id).toBe("hazard");
+    expect(tableGameFor(panelSetting("kyoto", 1750), "gaming-house")?.id).toBe("chohan");
   });
 });
 
 describe("street games", () => {
   it("sits idle people down to the local game in the street, and lets the player in", () => {
-    expect(openGameFor(panelSetting("london", 1700))).toBeUndefined();
+    expect(openGameFor(panelSetting("london", 1400))?.id).toBe("hazard");
+    expect(openGameFor(panelSetting("kyoto", 1750))?.id).toBe("chohan");
+    expect(openGameFor(panelSetting("mesopotamia", 900))?.id).toBe("nard");
+    expect(openGameFor(panelSetting("london", 1900))).toBeUndefined();
     const e = createSettingSession(panelSetting("alexandria", -244), "games");
     const home = e.world.place(e.state.player.pos.space);
     if (home) e.state.player.pos = { ...doorApproach(home), space: "outside" };
