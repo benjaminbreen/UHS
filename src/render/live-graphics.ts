@@ -192,7 +192,7 @@ export const defaultLiveGraphicsSettings: LiveGraphicsSettings = {
   frameCap: 60,
   roundPixels: true,
   occlusion: false,
-  softGround: false,
+  softGround: true,
   textureSampling: "nearest",
   canvasSampling: "pixelated",
   zoomDuration: 130,
