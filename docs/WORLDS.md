@@ -9,14 +9,20 @@ generator turns it into a world. Entry files: `src/content/geography/types.ts`
 
 The title screen and **New world** use the same form in `src/ui/Splash.tsx`.
 **Describe a life** accepts several lines. Choosing an example fills the field.
-Only **Create my start** or Enter sends a description to World Weaver. Shift+Enter
-adds a line. Returning from arrival keeps the result until the description changes.
+**Create my start** or Enter sends the description to World Weaver. Shift+Enter
+adds a line. **Edit** keeps the result until the description changes.
+**Another version** sends the same request and the previous opening to Luna.
+It asks for a different opening and gives the new life a fresh seed.
 **Create offline** previews the local match and flags missing details before play.
 When World Weaver is unavailable, the form opens in offline mode.
 
 The suggested life, **Someone else** and **More starts** run locally. More starts
 holds the atlas, manual fields, family suggestions, curated lives and random
-start preferences. A resolved start link opens its own suggestion.
+start preferences. **Copy link** on arrival puts the setting, cast, opening,
+seed and pace in the URL fragment. Opening the link offers that life locally.
+It starts at the beginning, with no progress from the sender. Anyone with
+the link can read the scenario. Before generation the link shares only the
+description and pace.
 
 - **Procedural.** `src/content/geography/resolve.ts` reads bundled place names,
   period words, dates, roles and seasons offline. Exact dates beat period
@@ -54,13 +60,14 @@ start preferences. A resolved start link opens its own suggestion.
   keys a `VITE_` prefix. The setting is saved whole, so replay never calls the
   model again. Tests inject a fake provider. It fills `condition` and
   `weather` like the parser, and falls back to the parser's reading of them.
-  For a particular scene ("Socrates about to drink the hemlock") it also
+  Each generated life has an immediate problem and two or three responses
+  in Today. For a particular scene ("Socrates about to drink the hemlock") it also
   returns `brief.moment`: a kind of room, who of the named kin and figures is
   there, and what they are doing. `Engine.startMoment` starts the player in the
   nearest building of that kind (their own house if the town has none) with
   those people standing round for three hours, and the life then draws no plot
-  and seeds no ailments, and that day has no work card. The room is the town's
-  ordinary interior of that kind, so a prison is a public hall. Each figure
+  and seeds no ailments, and that day has no work card. A voyage, complex
+  or camp takes precedence over a suggested room. Each figure
   carries an age, a `tie` to the player and an `about` line onto their
   stand-in (`Actor.figure`); `dialogueContext` tells them who the player is,
   the day's hook and, for a documented figure, to answer as that real person.

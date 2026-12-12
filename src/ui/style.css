@@ -9009,6 +9009,28 @@ button:disabled {
   text-align: left;
 }
 .today-story { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.opening-choices { display: grid; gap: 6px; margin-top: 10px; }
+.opening-choices button, .opening-shortcut {
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 12px;
+  color: var(--gold);
+  font: 15px/1.3 var(--prose);
+}
+.opening-choices button:hover, .opening-choices button:focus-visible { border-color: var(--gold); }
+.opening-choices small, .situation-status small {
+  display: block;
+  color: var(--muted);
+  font: 12px/1.5 system-ui, sans-serif;
+}
+.opening-shortcut { grid-area: work; pointer-events: auto; min-height: 44px; }
+.situation-status { grid-column: 1 / -1; color: var(--cream); }
+.situation-status h2 { font-size: 22px; }
+.situation-status h2::first-letter { text-transform: uppercase; }
+.situation-status p { font: 14px/1.5 var(--prose); }
+.situation-status button { color: var(--gold); font: 15px/1.4 var(--prose); padding: 5px 0; }
+.sky-card .situation-status { padding: 10px 14px; }
 .today-aim {
   position: relative;
   display: grid;

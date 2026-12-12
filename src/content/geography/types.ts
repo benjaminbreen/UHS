@@ -80,6 +80,11 @@ export const startBriefSchema = z
     work: z.string().min(1).max(60).optional(),
     sex: sexSchema.optional(),
     hook: z.string().min(1).max(500).optional(),
+    choices: z.array(z.object({
+      label: z.string().trim().min(1).max(80),
+      effort: z.enum(["rush", "steady", "wait"]),
+      outcome: z.string().trim().min(1).max(220),
+    }).strict()).min(2).max(3).optional(),
     aim: z
       .object({ text: z.string().min(1).max(240), reason: z.string().min(1).max(240), means: z.string().min(1).max(240) })
       .strict()

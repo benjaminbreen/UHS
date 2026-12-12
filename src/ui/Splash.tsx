@@ -80,15 +80,15 @@ export function Splash({
   const canCreate = local ? !!matched : access?.enabled && (!needsCode || !!token);
   const [quick, setQuick] = useState(readQuick);
   const [busy, setBusy] = useState("");
-  const [arrival, setArrival] = useState<{ setting: WorldSetting; character?: StartingCharacter; engine?: Engine }>();
+  const [arrival, setArrival] = useState<{ start: Start; setting: WorldSetting; character?: StartingCharacter; engine?: Engine; custom: boolean }>();
   const [error, setError] = useState("");
-  const [copied, setCopied] = useState(false);
+  const [copyStatus, setCopyStatus] = useState("");
   const [warmReady, setWarmReady] = useState(false);
   const [rolling, setRolling] = useState(false);
   const [panel, setPanel] = useState<"world" | "about" | "sources" | null>(
     null,
   );
-  const [seed] = useState(() => (!onClose && new URLSearchParams(location.search).get("seed")) || `world-${crypto.randomUUID()}`);
+  const [seed, setSeed] = useState(() => (!onClose && new URLSearchParams(location.search).get("seed")) || `world-${crypto.randomUUID()}`);
   const controller = useRef<AbortController | null>(null);
   const dialog = useRef<HTMLElement>(null);
   const bannerImg = useRef<HTMLImageElement>(null);
@@ -231,26 +231,30 @@ export function Splash({
   };
   const copyStartLink = async () => {
     const { scenarioUrl } = await import("../content/geography/url");
-    if (!text && !selected) return;
+    const start = arrival?.start ?? (text ? !local && woven ? { setting: woven, seed } : undefined : selected);
+    if (!text && !start) return;
     const params = new URLSearchParams({ start: text });
     if (quick) params.set("pace", "quick");
-    const rel = text ? `/?${params}` : scenarioUrl(selected!.setting, { pace: quick ? "quick" : undefined });
+    const rel = start ? scenarioUrl(start.setting, { exact: true, seed: start.seed, pace: quick ? "quick" : "full" }) : `/?${params}`;
     try {
       await navigator.clipboard.writeText(new URL(rel, location.origin).href);
+      setCopyStatus("Link copied");
     } catch {
-      setError("Couldn’t copy the link. Allow clipboard access and try again.");
-      return;
+      setCopyStatus("Copy failed");
     }
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1800);
+    window.setTimeout(() => setCopyStatus(""), 1800);
   };
   // Open on a URL-linked start when present, otherwise a random start.
   useEffect(() => {
-    if (!onClose && (location.pathname !== "/" || location.search)) {
+    if (!onClose && (location.pathname !== "/" || location.search || location.hash.startsWith("#life="))) {
       const call = ++randomizeCall.current;
       void import("../content/geography/url").then(({ parseScenarioUrl }) => {
         if (call !== randomizeCall.current) return;
-        const parsed = parseScenarioUrl(location.pathname, location.search, seed);
+        const parsed = parseScenarioUrl(location.pathname, location.search, seed, location.hash);
+        if (!parsed && location.hash.startsWith("#life=")) {
+          setError("That life link is incomplete or invalid. Try copying it again or choose another start.");
+          return;
+        }
         if (parsed?.pace) {
           const isQuick = parsed.pace === "quick";
           setQuick(isQuick);
@@ -342,17 +346,18 @@ export function Splash({
     const t = window.setTimeout(() => setPrevBanner(undefined), 380);
     return () => window.clearTimeout(t);
   }, [prevBanner, bannerReady]);
-  const launch = async (start?: Start) => {
+  const launch = async (start?: Start, previous?: string) => {
     if (controller.current) return;
     randomizeCall.current++;
     setError("");
+    setCopyStatus("");
     const abort = new AbortController();
     controller.current = abort;
     setBusy("Preparing your world…");
     if (!smallMemoryDevice()) void import("../runtime/bootstrap");
     try {
-      const worldSeed = start?.seed ?? seed;
-      let setting = start?.setting ?? (local ? matched : woven);
+      const worldSeed = previous ? `world-${crypto.randomUUID()}` : start?.seed ?? seed;
+      let setting = start?.setting ?? (local ? matched : previous ? undefined : woven);
       if (!setting) {
         if (!text || local || !access?.enabled) return;
         setBusy("World Weaver is creating your opening scene…");
@@ -361,7 +366,7 @@ export function Splash({
           method: "POST",
           signal: abort.signal,
           headers: { "Content-Type": "application/json", "X-World-Weaver-Code": token },
-          body: JSON.stringify({ prompt: text }),
+          body: JSON.stringify({ prompt: text, previous }),
         }).catch(() => null);
         const result = await response?.json().catch(() => null);
         if (!response?.ok) throw Error(result?.error || failed);
@@ -370,14 +375,16 @@ export function Splash({
         const parsed = settingSchema.safeParse(result?.setting);
         if (!parsed.success) throw Error(failed);
         setting = parsed.data;
+        setSeed(worldSeed);
         setWoven(setting);
         setBusy("Preparing your world…");
       }
       const { prepareConnectedStart } = await import("../runtime/preparation");
       abort.signal.throwIfAborted();
-      setArrival({ setting });
+      const source = { start: { setting, seed: worldSeed }, custom: !start && !local };
+      setArrival({ ...source, setting });
       const showCharacter: CharacterPrepared = (setting, character) => {
-        if (!abort.signal.aborted) setArrival({ setting, character });
+        if (!abort.signal.aborted) setArrival({ ...source, setting, character });
       };
       const ready = warm.current;
       const reuse = ready?.seed === worldSeed && ready.setting === setting;
@@ -399,7 +406,7 @@ export function Splash({
             )
           : await prepareConnectedStart(setting, worldSeed, abort.signal, showCharacter);
       abort.signal.throwIfAborted();
-      setArrival((current) => ({ ...current, setting: engine.state.manifest.setting!, engine }));
+      setArrival({ ...source, setting: engine.state.manifest.setting!, engine });
       onPrepared?.(engine);
     } catch (err) {
       if (!abort.signal.aborted) {
@@ -418,11 +425,19 @@ export function Splash({
       }
     }
   };
+  const cancelArrival = () => {
+    controller.current?.abort();
+    if (arrival?.engine) releaseTerrainWorker(arrival.engine.world);
+    onCancel?.();
+    controller.current = null;
+    setArrival(undefined);
+    setBusy("");
+  };
+  const copyLabel = copyStatus || (text && (!woven || local) ? "Copy description link" : "Copy link to this start");
   const copy = (
     <button type="button" className="splash-link-btn" disabled={!!busy || (!selected && !text)}
-      aria-label={copied ? "Link copied" : "Copy link to this start"}
-      title={copied ? "Link copied" : "Copy link to this start"} onClick={() => void copyStartLink()}>
-      {copied ? <Check size={18} /> : <Link2 size={18} />}
+      aria-label={copyLabel} title={copyLabel} onClick={() => void copyStartLink()}>
+      {copyStatus === "Link copied" ? <Check size={18} /> : <Link2 size={18} />}
     </button>
   );
   return (
@@ -440,14 +455,14 @@ export function Splash({
         {...arrival}
         ready={ready}
         onEnter={() => { if (arrival.engine) void onStart(arrival.engine); }}
-        onCancel={() => {
-          controller.current?.abort();
-          if (arrival.engine) releaseTerrainWorker(arrival.engine.world);
-          onCancel?.();
-          controller.current = null;
-          setArrival(undefined);
-          setBusy("");
-        }}
+        onCancel={cancelArrival}
+        options={<div className="arrival-options">
+          {arrival.custom && <button type="button" title="Ask World Weaver for a different opening" onClick={() => {
+            cancelArrival();
+            void launch(undefined, arrival.start.setting.brief?.hook || arrival.start.setting.characterName);
+          }}><Shuffle size={15} /> Another version</button>}
+          <button type="button" onClick={() => void copyStartLink()}><Link2 size={15} /> {copyStatus || "Copy link"}</button>
+        </div>}
       />}
       <div className="splash-frame">
         <SplashStars />

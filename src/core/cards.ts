@@ -6,6 +6,26 @@ import type { SkillId } from "./skills";
 import type { Stats } from "./types";
 import type { Weather } from "./weather";
 
+const effort = {
+  rush: [5, 8],
+  steady: [20, 2],
+  wait: [45, -4],
+};
+
+export function openingCard(brief: WorldSetting["brief"]): ChoiceCard | undefined {
+  if (!brief?.choices || !brief.hook) return;
+  return {
+    id: "opening", slot: "opening", text: brief.hook, evidence: "inferred",
+    choices: brief.choices.map(({ label, effort: pace, outcome }) => {
+      const [minutes, fatigue] = effort[pace];
+      return {
+        label, line: outcome, note: `${minutes} min · ${fatigue > 0 ? "+" : ""}${fatigue} fatigue`,
+        then: [{ type: "minutes", n: minutes }, { type: "fatigue", n: fatigue }],
+      };
+    }),
+  };
+}
+
 const within = (b: readonly number[], s: WorldSetting) => s.lon >= b[0] && s.lat >= b[1] && s.lon <= b[2] && s.lat <= b[3];
 
 /** The card a recipe step draws today: one that fits the place and the

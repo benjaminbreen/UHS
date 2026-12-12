@@ -16,6 +16,10 @@ test("World Weaver gets a typed local match once and carries the scene into Toda
       ...setting, characterName: "Thomas Wood",
       brief: {
         hook, sex: "male",
+        choices: [
+          { label: "Check the larger case", effort: "rush", outcome: "The wooden tray is cracked." },
+          { label: "Count the smaller type", effort: "steady", outcome: "There are enough letters for a page." },
+        ],
         figures: [{ name: "Will Cole", role: "neighbour", sex: "male", documented: false }],
         moment: { where: "home", with: ["Will Cole"], doing: "Choosing a case of type", hour: 17 },
       },
@@ -36,7 +40,7 @@ test("World Weaver gets a typed local match once and carries the scene into Toda
   await expect(page.locator(".descent-side")).toBeHidden({ timeout: 60000 });
   await expect(page.locator(".today-scene")).toContainText(hook);
   await expect(page.getByRole("button", { name: "Read your opening story" })).toBeVisible();
-  await expect(page.locator(".today-scene button")).toContainText("Talk to Will Cole");
+  await expect(page.locator(".opening-choices button")).toHaveCount(2);
   await expect(page.locator(".plot-card")).toBeHidden();
   await page.getByRole("button", { name: "New world" }).click();
   await expect(field).toBeEmpty();
@@ -44,9 +48,60 @@ test("World Weaver gets a typed local match once and carries the scene into Toda
   await expect(page.getByRole("button", { name: /^Create my start/ })).toBeEnabled();
   await page.getByRole("button", { name: "Return to game" }).click();
   await expect(page.locator(".today-scene")).toContainText(hook);
+  await page.getByRole("button", { name: /Check the larger case.*5 min/ }).click();
+  await expect(page.locator(".today-scene")).toContainText("The wooden tray is cracked.");
+  await expect(page.locator(".opening-choices")).toHaveCount(0);
   await page.getByRole("button", { name: /Talk to Will Cole/ }).click();
   await expect(page.getByRole("dialog", { name: /Conversation with Will Cole/ })).toBeVisible();
   expect(prompts).toEqual([text]);
+});
+
+test("World Weaver rerolls the same request and shares the selected life without another generation", async ({ page }) => {
+  const text = "Cosmonaut in trouble";
+  const prompts: { prompt: string; previous?: string }[] = [];
+  const hooks = ["Your radio has gone silent.", "The flight clock has stopped."];
+  await page.route("**/api/world-weaver", async (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { enabled: true } });
+    prompts.push(route.request().postDataJSON());
+    const setting = await page.evaluate(async (q) => {
+      const path = "/src/content/geography/resolve.ts";
+      return (await import(path)).resolveSetting(q, "orbit").setting;
+    }, text);
+    await route.fulfill({ json: { setting: {
+      ...setting, characterName: "Vera Orlova",
+      brief: {
+        hook: hooks[prompts.length - 1], sex: "female",
+        moment: { where: "home", with: [], doing: "Checking the instruments", hour: 9 },
+        choices: [
+          { label: "Check your watch", effort: "rush", outcome: "Your watch still ticks." },
+          { label: "Wait for sunrise", effort: "wait", outcome: "You see a sliver of light." },
+        ],
+      },
+    } } });
+  });
+  await page.goto("/?seed=orbit");
+  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: {
+    writeText: async (url: string) => { (window as any).copiedLife = url; },
+  } }));
+  await page.getByLabel("Describe a life").fill(text);
+  await page.getByRole("button", { name: /^Create my start/ }).click();
+  await expect(page.locator(".descent-side")).toContainText(hooks[0], { timeout: 30000 });
+  await page.getByRole("button", { name: "Another version" }).click();
+  await expect(page.locator(".descent-side")).toContainText(hooks[1], { timeout: 30000 });
+  await page.getByRole("button", { name: "Copy link", exact: true }).click();
+  await expect(page.locator(".arrival-options")).toContainText("Link copied");
+  const link = await page.evaluate(() => (window as any).copiedLife);
+  expect(link).toContain("/#life=");
+  await page.goto(link);
+  await page.getByRole("button", { name: "Begin", exact: true }).click();
+  await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });
+  await expect(page.locator(".descent-side")).toBeHidden({ timeout: 60000 });
+  await expect(page.locator(".today-scene")).toContainText(hooks[1]);
+  await expect(page.locator(".situation-status")).toContainText("IN ORBIT");
+  await expect(page.locator(".region-section, .location-weather .sky, .today-work, .today-goals li")).toHaveCount(0);
+  await expect(page.locator(".sky-card h1")).toHaveText("Vera Orlova");
+  expect(await page.evaluate(() => (window as any).historySim.observe().manifest.seed)).toMatch(/^world-/);
+  expect(prompts).toEqual([{ prompt: text }, { prompt: text, previous: hooks[0] }]);
 });
 
 test("interiors stay centered when they fit and follow within the building at higher zoom", async ({ page }) => {

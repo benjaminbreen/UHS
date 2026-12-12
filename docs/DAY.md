@@ -13,6 +13,12 @@ Entry files: `src/content/economy/recipes.ts`, `src/content/economy/processes.ts
 
 ## The shape of a day
 
+World Weaver starts with a decision in Today. Each response shows its cost
+in time and fatigue. The game records the chosen outcome once and keeps it
+in Today for the rest of the first day. Staged openings set aside that day's
+work and errands. Away from town, the sidebar shows the voyage, remaining
+light underground or camp supplies. Prison has its own routine and map.
+
 The player wakes at the trade's hour (a recipe's `rises`: bakers at three,
 farmers at dawn). Today lists the day's work, its occasions (festivals,
 errands, commissions) and the plot. Each entry is somewhere. The player walks

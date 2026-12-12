@@ -79,6 +79,7 @@ export function WorldSetup({
   const copyLink = async () => {
     if (!preview) return;
     const rel = scenarioUrl(preview, {
+      exact: lockSeed,
       seed: lockSeed ? seed : undefined,
       pace: readQuick() ? "quick" : undefined,
     });

@@ -34,7 +34,7 @@ const json = (body: unknown, status = 200) =>
     },
   });
 const requestSchema = z
-  .object({ prompt: z.string().trim().min(1).max(2000) })
+  .object({ prompt: z.string().trim().min(1).max(2000), previous: z.string().max(500).optional() })
   .strict();
 // The model picks only what a description can settle. Climate, culture,
 // footprint and fabric at that date come from settingFor, which reads the
@@ -65,7 +65,8 @@ const weaverSchema = z
     vessel: z.enum(vessels).optional(),
     ...startBriefSchema.omit({ work: true }).shape,
   })
-  .strict();
+  .strict()
+  .required({ hook: true, choices: true });
 const digest = (s: string) => createHash("sha256").update(s).digest();
 const requestedName = (prompt: string) => {
   const match = /\b(?:I am|I'm|my name is|play as)\s+((?!A\b|An\b|The\b)[A-Z][\p{L}]+(?:[-'’][A-Z]?[\p{L}]+)*(?:\s+[A-Z][\p{L}]+(?:[-'’][A-Z]?[\p{L}]+)*)?)/u.exec(prompt);
@@ -157,7 +158,8 @@ THE PERSON.
 - ailment: an illness the person starts the game already sick with, only when the description asks for one ("the Black Death", "dying of smallpox", "a plague victim"). "plague" is bubonic plague; "flux" is dysentery or cholera; "fever" covers malaria, typhus, typhoid and influenza; "cough" is a chest cold or pneumonia; "break" is a broken arm. For plague choose a place and year it struck (Florence or London 1348, London 1665, Marseille 1720, Bombay 1897) unless the description names others. Otherwise null; a plague doctor treats the plague and does not have it.
 - weather: the weather of the first morning, only when the description asks for it or the moment is known for it: "snow", "blizzard", "hail", "storm" (thunder), "rain", "dust" (a dust or sand storm), "clear". Choose a place where it can happen; snow and blizzards open in winter, hail in spring, storms in summer, and it is granted only where the local weather can produce it. Otherwise null.
 - community: one short phrase for their household or group, or "".
-- hook: one or two sentences, second person, present tense, on what makes this particular day matter.
+- hook: one or two sentences, second person, present tense. Put the player in a specific immediate predicament they can act on where they stand.
+- choices: two or three different ways of responding to that problem, possible right here with what the hook establishes. Use a different effort for each: rush costs 5 minutes and 8 fatigue, steady costs 20 minutes and 2 fatigue, wait takes 45 minutes and relieves 4 fatigue. Label each with a short concrete verb phrase. Write a distinct one-sentence outcome in the second person with a useful discovery or a tradeoff. Only time and fatigue change. Never promise changes to inventory, location, health, equipment, relationships or other people's actions. For a stranded cosmonaut, for example, one choice might be to compare the clock with the sunrise through the porthole, another to listen through the next radio pass. Keep decisions specific to the requested life.
 - aim: what this person wants from their life in one sentence (text), why (reason) and how they go about it (means). A king wants a king's things.
 - kin: the parent, partner, child or sibling who share their roof at this place, by real name for a named figure; at most four. Empty when they are away from home that day.
 - figures: up to four famous or notable people who would be close by that day (Hephaestion beside Alexander), with role, sex and age that year. tie is what they are to the player as it reads after "your": "husband", "oldest friend", "jailer", "rival". about is one or two sentences on who they are and what they think and want on this day, written about them in the third person and naming the player by name, never "you". Always give age. Family who are in the scene but do not live under the player's roof there go here, not in kin (Gregory Bateson beside Margaret Mead at a conference: tie "husband"). Empty for an ordinary start unless someone notable is passing through.
@@ -165,6 +167,7 @@ THE PERSON.
 - documented: true where the record says it, false where you filled it in.
 All text is plain modern English, no period voice.
 Catalog: ${JSON.stringify(candidates)}
+${input.previous ? `The player asked for another version. Keep every constraint of the original request. Choose a different predicament and vary unspecified details. Previous scene to avoid: ${JSON.stringify(input.previous)}` : ""}
 Request id (vary your year and name with it): ${randomUUID()}
 User description: ${input.prompt}`;
   const model = env.UHS_WORLD_WEAVER_MODEL ?? "gpt-6-luna";
@@ -222,8 +225,8 @@ User description: ${input.prompt}`;
       settlement: chosen.settlement,
       architecture: chosen.architecture,
     };
-    const { figure, sex, hook, aim, kin, figures, tidings, moment } = chosen;
-    const brief = startBriefSchema.parse(JSON.parse(JSON.stringify({ figure: figure || undefined, work: chosen.work, sex, hook, aim,
+    const { figure, sex, hook, choices, aim, kin, figures, tidings, moment } = chosen;
+    const brief = startBriefSchema.parse(JSON.parse(JSON.stringify({ figure: figure || undefined, work: chosen.work, sex, hook, choices, aim,
       kin: kin?.length ? kin : undefined, figures: figures?.length ? figures : undefined, tidings: tidings?.length ? tidings : undefined, moment })));
     const asked = chosen.vessel ? "ship" : chosen.below ?? ("error" in local ? undefined : local.setting.below);
     // A palace start is worked out again for the place and year chosen here, and also from who the person turned out to be:
@@ -243,7 +246,7 @@ User description: ${input.prompt}`;
       ...(Object.keys(brief).length ? { brief } : {}),
       ...(below ? { below } : {}),
       ...(venue ? { venue: venue.id } : {}),
-      ...(chosen.vessel ? { ship: chosen.vessel } : {}),
+      ...(below === "ship" ? { ship: chosen.vessel ?? ("setting" in local ? local.setting.ship : undefined) } : {}),
       ...(condition ? { condition } : {}),
       ...(ailment ? { ailment } : {}),
       ...(weather ? { weather } : {}),

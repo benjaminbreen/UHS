@@ -81,7 +81,8 @@ function householdSummary({ player, households, actors }: Snapshot) {
 
 /** The arrival as a descent: the map closes on the place while the game's own
  * sidebar fills in, then the live start map shows through behind it. */
-export function ArrivalDescent({ setting, engine, character, ready: previewReady, onEnter, onCancel }: {
+export function ArrivalDescent({ setting, engine, character, ready: previewReady, onEnter, onCancel, options }: {
+  options: React.ReactNode;
   setting: WorldSetting;
   engine?: Engine;
   character?: StartingCharacter;
@@ -90,7 +91,7 @@ export function ArrivalDescent({ setting, engine, character, ready: previewReady
   onCancel: () => void;
 }) {
   const ready = previewReady ?? !!engine;
-  const { requested, setRequested, leaving, opening, player, age, appearance, sex, scene } = useArrival({ setting, engine, character, ready, onEnter });
+  const { requested, setRequested, leaving, opening, player, age, appearance, sex, scene, aim, work, vessel } = useArrival({ setting, engine, character, ready, onEnter });
   const stage = !player ? 0 : !engine ? 1 : !ready ? 2 : 3;
   // In New world the game behind the atlas is still the previous life.
   const live = stage === 3 && !!previewReady;
@@ -105,28 +106,31 @@ export function ArrivalDescent({ setting, engine, character, ready: previewReady
     return () => { delete document.documentElement.dataset.arrival; };
   }, [phase]);
   const span = SPANS[Math.min(stage, 2)];
-  const region = placeLabel(setting).slice(setting.location.length + 2);
+  const medium = vessel?.hull.medium;
+  const space = medium === "orbit" || medium === "lunar" || medium === "stars";
+  const region = vessel ? player?.role : placeLabel(setting).slice(setting.location.length + 2);
   const birth = birthPercentile(setting.year);
-  const work = engine?.dailyGoals().find((g) => g.slot === "work")?.text;
-  const aim = engine?.state.lifeAim;
   const first = (player?.name ?? setting.characterName).split(" ")[0];
-  const steps = ["Finding the place", `Building ${setting.location}`, `Waking ${first}`];
+  const steps = ["Finding the place", setting.below === "ship" ? "Preparing the voyage" : `Building ${setting.location}`, `Waking ${first}`];
   const rows: [string, string | undefined][] = [
     ["Household", engine && householdSummary(engine.state)],
     ["Born", age === undefined ? undefined : formatHistoricalYear(setting.year - age)],
-    ["Today's work", engine && (work ?? "No set work today")],
   ];
+  if (!(setting.brief?.choices || setting.brief?.moment || setting.situation || setting.below))
+    rows.push(["Today's work", engine && (work ?? "No set work today")]);
   const mine = birth === null ? 0 : Math.min(49, Math.floor(birth / 2));
   return <div className={`descent${live ? " is-live" : ""}${leaving ? " is-leaving" : ""}${opening ? " is-opening" : ""}`}
     data-modal="true" inert={leaving} role="dialog" aria-modal="true" aria-label={`Begin ${setting.characterName}'s life`}
     onAnimationEnd={(event) => { if (event.target === event.currentTarget && event.animationName === "descent-leave") onEnter(); }}>
     <section className="descent-stage" aria-hidden="true">
-      <DescentMap src={setting.year <= -10000 ? glacialAtlas : modernAtlas} lon={setting.lon} lat={setting.lat} span={span} busy={!!engine} still={live} />
-      <i className="descent-pin" />
+      {space ? <div className="descent-space" data-medium={medium} /> : <>
+        <DescentMap src={setting.year <= -10000 ? glacialAtlas : modernAtlas} lon={setting.lon} lat={setting.lat} span={span} busy={!!engine} still={live} />
+        <i className="descent-pin" />
+      </>}
     </section>
     <header className="descent-title">
       {region && <span>{region}</span>}
-      <h2>{setting.location}</h2>
+      <h2>{vessel?.name ?? setting.location}</h2>
       <p>{formatHistoricalYear(setting.year)}</p>
     </header>
     <ol className="descent-steps" role="status" aria-label="Preparing the world">
@@ -153,6 +157,7 @@ export function ArrivalDescent({ setting, engine, character, ready: previewReady
           <a href="https://www.prb.org/news/how-many-people-have-ever-lived-on-earth/" target="_blank" rel="noreferrer">Source</a></p>
       </div>}
       <div className="descent-actions">
+        {options}
         <button type="button" className="descent-back" onClick={onCancel}>{scene ? "Edit" : "Back"}</button>
         <button ref={enter} type="button" className="descent-enter" disabled={!engine || requested} onClick={() => setRequested(true)}>
           {requested ? "Entering life…" : engine ? "Enter life →" : `Building ${setting.location}…`}

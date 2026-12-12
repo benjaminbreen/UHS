@@ -128,7 +128,7 @@ import { CARDS, type CardChoice, type ChoiceCard } from "../content/cards";
 import { FORD_CARD, ICE_CARD } from "../content/cards/hazards";
 import { ICE_THIN, iceAt } from "./ice";
 import { accosterAt, accosters, cutpurseAt } from "../content/accosters";
-import { bossTitle, cardText, oddsOf, pickCard } from "./cards";
+import { bossTitle, cardText, oddsOf, openingCard, pickCard } from "./cards";
 import { giftOf, type Form } from "./making";
 import { cellJobs, fieldJobs, fieldMinutes, fieldParcels, fieldWords, onParcel, type FieldJob, findPlace, waterfrontMember, type StepPlace } from "./work-places";
 import { biting, collectDried, cureFish, trophyFish, fishItemId, fishOf, catchFate, catchOf, fishingPractice, fishingWords, isFishingFind, preserveWords, waterOf, type Preserve } from "../content/economy/fishing";
@@ -766,7 +766,8 @@ export class Engine {
         ),
       });
     }
-    if (this.world.pack.setting?.below !== "prison") {
+    const start = this.world.pack.setting;
+    if ((!start?.below || start.below === "fair") && !start?.brief?.choices && (!start?.situation || start.situation.camp === "none")) {
       this.event(
         this.state.player.afloat
           ? `Open water stretches to the horizon. You are ${this.state.player.afloat === "swimming" ? "swimming" : `afloat in a ${this.state.player.afloat}`}. Use the movement keys or click the water to move.`
@@ -1060,12 +1061,16 @@ export class Engine {
       .slice(0, 8);
     return near.length ? near[Math.floor(random(this.state.manifest.seed, "client", t.day) * near.length)] : undefined;
   }
+  get awayFromRoutine() {
+    const { voyage, complex, clock } = this.state, setting = this.world.pack.setting;
+    return !!(voyage || (complex && complex.kind !== "fair") || setting?.situation ||
+      (clock < 86400 && (setting?.brief?.moment || setting?.brief?.choices)));
+  }
   /** Today's work for the HUD: the stages, how far along, and where the next
    * one is done, named for a person rather than by whatever prop stands there. */
   workPlan() {
     const t = this.trade();
-    // The day a staged opening is set on is not a working day.
-    if (!t || (this.world.pack.setting?.brief?.moment && this.state.clock < 86400)) return undefined;
+    if (!t || this.awayFromRoutine) return undefined;
     const work = this.state.economy?.work?.day === t.day ? this.state.economy.work : undefined;
     const steps = t.process.steps.map(st => {
       const team = this.teamJob(st, t);
@@ -2101,7 +2106,8 @@ export class Engine {
       return { gone: s.asks?.some((x) => `help:${x.id}` === id && x.offered !== undefined) ? undefined : none, problem: (n) => (HELP[n] ? undefined : none), answer: (n) => this.helpChoose(id, n) };
     const choices = this.choiceCard(id)?.choices;
     return {
-      gone: this.waitingCard() === id || s.care?.card === id || s.encounter?.card === id || this.laterAsked(id) ? undefined : none,
+      gone: id === "opening" ? (choices ? undefined : none) :
+        this.waitingCard() === id || s.care?.card === id || s.encounter?.card === id || this.laterAsked(id) ? undefined : none,
       problem: (n) => (choices?.[n] ? this.choiceProblem(choices[n]) : none),
       answer: (n) => this.answerCard(id, n),
     };
@@ -2178,9 +2184,9 @@ export class Engine {
     const encounter = s.encounter?.card === id ? s.encounter : undefined;
     const ford = id === FORD_CARD.id ? encounter : undefined;
     const later = this.laterAsked(id);
-    const work = care || encounter || later ? undefined : s.economy!.work!;
+    const work = care || encounter || later || id === "opening" ? undefined : s.economy!.work!;
     const card = this.choiceCard(id)!, c = card.choices[n];
-    const person = care ? s.actors.find((a) => a.id === care.who) : this.speaker(card);
+    const person = care ? s.actors.find((a) => a.id === care.who) : id === "opening" ? undefined : this.speaker(card);
     const mine = this.houseOf(p), theirs = care ? undefined : this.houseOf(person);
     const owed = mine && theirs?.credit?.from === mine.id ? theirs.credit : undefined;
     const good = this.trade()?.process.makes[0];
@@ -2192,7 +2198,7 @@ export class Engine {
         this.robbersLeave();
       }
     } else if (later) s.later = s.later!.filter((l) => l !== later);
-    else delete work!.card;
+    else if (work) delete work.card;
     const won = !c.check || this.rng(`card:${id}`) < this.choiceOdds(c, person)!;
     const effects = won ? c.then : (c.otherwise ?? []);
     const careEffect = effects.find((e) => e.type === "care");
@@ -2362,7 +2368,13 @@ export class Engine {
     if (card) this.offerCard(card, { who: ail.who, ailment: ail.id });
   }
 
+  openingDecision() {
+    const brief = this.world.pack.setting?.brief;
+    if (this.state.clock >= 86400 || !brief?.choices || this.state.record?.some((r) => r.card === "opening")) return;
+    return openingCard(brief);
+  }
   private choiceCard(id: string): ChoiceCard | undefined {
+    if (id === "opening") return this.openingDecision();
     if (id === FORD_CARD.id) {
       const [cross, retreat] = FORD_CARD.choices, check = cross.check!;
       const p = this.state.player;
@@ -3166,6 +3178,7 @@ export class Engine {
       s.goalDay = today;
       s.goalFlags = { traded: false, talked: false, visited: [], talkedTo: [] };
     }
+    if (this.awayFromRoutine) return [];
     // Inside a building counts as standing at its door, where errand points are.
     const door = p.pos.space === "outside" ? undefined : this.world.place(p.pos.space)?.entrance;
     const at = door ? { ...p, pos: { ...door, space: "outside" } } : p;
@@ -3515,9 +3528,12 @@ export class Engine {
       s.clock = Math.floor(s.clock / 86400) * 86400 + m.hour * 3600;
       for (const e of s.events) e.time = s.clock;
     }
+    p.activity = m.doing;
+    if (s.voyage || s.complex) return;
     // A village with no such building holds it at the player's house.
     const home = this.world.place(this.household(p.householdId)?.residence ?? "");
-    if (!this.startIn(m.where) && m.where !== "outside" && home && this.interiorOf(home.id)) p.pos = this.indoorSpot(p, home.id);
+    if (!this.world.pack.setting?.situation &&
+      !this.startIn(m.where) && m.where !== "outside" && home && this.interiorOf(home.id)) p.pos = this.indoorSpot(p, home.id);
     const until = s.clock + 3 * 3600, { x, y, space } = p.pos, walk = this.interiorOf(space)?.walk;
     // Standing close round the player, nearest places first.
     const round = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [2, 0], [-2, 0], [0, 2], [0, -2], [2, 1], [-2, 1], [2, -1], [-2, -1]]
@@ -3532,7 +3548,6 @@ export class Engine {
       a.offRoutine = true;
       this.routes.delete(a.id);
     }
-    p.activity = m.doing;
   }
   /** Puts the player inside the nearest building of a kind, if the map has one. */
   startIn(where: (typeof momentRooms)[number]) {

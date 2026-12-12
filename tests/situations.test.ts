@@ -132,6 +132,11 @@ it("preserves model-supplied camp intent at a catalog location", async () => {
     year: 1953, role: "Expedition member", characterName: "Alex", community: "Expedition",
     climate: london.climate, water: london.water, relief: london.relief, culture: london.culture,
     settlement: london.settlement, architecture: london.architecture,
+    hook: "Rain is gathering in the folds of your tent.",
+    choices: [
+      { label: "Check the seams", effort: "steady", outcome: "You find a tear in the roof." },
+      { label: "Listen for drips", effort: "wait", outcome: "You hear water hitting the groundsheet." },
+    ],
     situation: { landform: "local", camp: "expedition", people: 6, support: "land", width: null, depth: null, palms: null },
   };
   const provider = (async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(choice) } }] }))) as typeof fetch;

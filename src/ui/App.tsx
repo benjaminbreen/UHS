@@ -80,6 +80,7 @@ import { describedRegionAt } from "../content/geography/region-label";
 import { resourceName, sourceOf, tradeOf } from "../content/economy/endowments";
 import { capabilitiesFor } from "../content/characters/resolve";
 import { SkyScene, WeatherPanel } from "./WeatherPanel";
+import { mediumWords } from "../content/ships";
 import { sexFromName } from "../content/characters/name-sex";
 import { AudioDirector, gameAudio } from "../audio/director";
 import { threatMusic } from "../audio/situation-themes";
@@ -541,34 +542,42 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       return true;
     }
   });
-  const [linkCopied, setLinkCopied] = useState(false);
+  const [linkStatus, setLinkStatus] = useState("");
   useEffect(() => {
     const setting = obs.manifest.setting;
     if (!active || !setting || location.pathname.startsWith("/edumode")) return;
+    const exact = !!setting.brief?.choices || location.hash.startsWith("#life=");
     const next = scenarioUrl(setting, {
+      exact,
       pace: readQuick() ? "quick" : undefined,
-      seed: new URLSearchParams(location.search).get("seed") ?? undefined,
+      seed: exact ? obs.manifest.seed : new URLSearchParams(location.search).get("seed") ?? undefined,
     });
-    if (`${location.pathname}${location.search}` !== next)
+    if (`${location.pathname}${location.search}${location.hash}` !== next)
       window.history.replaceState(null, "", next);
   }, [
     active,
+    obs.manifest.seed,
     obs.manifest.setting?.placeId,
     obs.manifest.setting?.year,
     obs.manifest.setting?.role,
     obs.manifest.setting?.lon,
     obs.manifest.setting?.lat,
   ]);
-  const copyStartLink = () => {
+  const copyStartLink = async () => {
     const setting = obs.manifest.setting;
     if (!setting) return;
     const rel = scenarioUrl(setting, {
+      exact: true,
       seed: obs.manifest.seed,
       pace: readQuick() ? "quick" : undefined,
     });
-    void navigator.clipboard?.writeText(new URL(rel, location.origin).href).catch(() => {});
-    setLinkCopied(true);
-    window.setTimeout(() => setLinkCopied(false), 1800);
+    try {
+      await navigator.clipboard.writeText(new URL(rel, location.origin).href);
+      setLinkStatus("Link copied");
+    } catch {
+      setLinkStatus("Copy failed");
+    }
+    window.setTimeout(() => setLinkStatus(""), 1800);
   };
   const [accent, setAccent] = useState<AccentId>(() => stored(ACCENT_KEY, ACCENTS, "gold"));
   const [background, setBackground] = useState<BackgroundId>(() => stored(BACKGROUND_KEY, BACKGROUNDS, "plum"));
@@ -1542,7 +1551,49 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     ? roomAt(interior, p.pos.x, p.pos.y)?.label : undefined;
   const placeTitle = countryPlace ? `${countryPlace[2]} countryside` : pack.name;
   const placeDirection = countryPlace && `${countryPlace[1][0].toUpperCase()}${countryPlace[1].slice(1)} of ${countryPlace[2].startsWith("Lake ") ? "the lake" : countryPlace[2]}`;
-  const locationWeather = (
+  const decision = runtime.engine.openingDecision();
+  const voyage = runtime.engine.shipLook();
+  const complex = runtime.engine.state.complex;
+  const below = complex?.kind !== "fair" ? complex : undefined;
+  const site = setting?.situation;
+  let here: string | undefined, surroundings = "", details = "";
+  if (voyage) {
+    const { hull, name, landed, lands } = voyage;
+    here = name;
+    surroundings = landed ? "Arrived" : hull.medium ? mediumWords[hull.medium].under : "At sea";
+    const minutes = Math.max(0, Math.ceil((lands - obs.clock) / 60));
+    const remaining = [minutes >= 60 && `${Math.floor(minutes / 60)} hr`, minutes % 60 && `${minutes % 60} min`].filter(Boolean).join(" ");
+    const arrival = hull.kind === "capsule" ? "splashdown" : hull.medium ? "arrival" : "landfall";
+    const deck = !hull.medium && runtime.engine.shipOf(p.pos.space)?.name;
+    details = [deck, !landed && hull.medium !== "mist" && `${remaining} to ${arrival}`].filter(Boolean).join(" · ");
+  } else if (below) {
+    const room = runtime.engine.areaOf(p.pos.space) ?? runtime.engine.caveOf(p.pos.space) ?? runtime.engine.sewerOf(p.pos.space);
+    here = "name" in below ? below.name : room?.name ?? below.kind;
+    surroundings = below.kind === "prison" ? "Confined" : "Underground";
+    const concern = below.kind === "prison" ? below.hasKey ? "Holding the key" : below.sentence.charge
+      : below.left > 0 ? `${Math.ceil(below.left / 60)} min of light left` : "Out of light";
+    details = [room?.name !== here && room?.name, concern].filter(Boolean).join(" · ");
+  } else if (site) {
+    here = site.camp === "headquarters" ? "Headquarters" : site.camp !== "none" ? `${site.camp} camp`
+      : site.landform === "islet" ? "Island" : site.landform === "open-ocean" ? "Open ocean" : placeTitle;
+    surroundings = regionLabel;
+    const people = runtime.engine.state.actors.filter(a => !a.dead && a.kind === "human").length;
+    const shelter = p.afloat ? p.afloat === "swimming" ? "Swimming" : `On a ${p.afloat}`
+      : site.camp !== "none" ? `${runtime.engine.world.places.length} tents` : `${site.palms} palms`;
+    details = [shelter, people ? `${people} ${people === 1 ? "other person" : "other people"}` : "Alone", `${p.inventory.water ?? 0} water`].join(" · ");
+  }
+  const localAction = voyage ? runtime.engine.shipVerb() : below && runtime.engine.complexVerb();
+  const locationWeather = here ? (
+    <div className="situation-status">
+      <small>{surroundings} · {timeLabel(obs.clock)} · Day {day}</small>
+      <h2>{here}</h2>
+      {details && <p>{details}</p>}
+      {localAction && <button onClick={() => {
+        if (phone) setSidebar(false);
+        doAction({ type: "interact", action: voyage ? "ship" : "complex", target: localAction.target });
+      }}>{localAction.label}{localAction.target === "ship-rail" && " · 2 hr"} →</button>}
+    </div>
+  ) : (
     <>
       <div className="place-heading">
         <h2 title={pack.name}>{institutionRoom ?? (phone ? regionLabel : placeTitle)}</h2>
@@ -1600,7 +1651,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       data-alt-ui={altUi ? "true" : undefined}
       data-world-input-blocked={touchBlocked || undefined}
       data-phone-overlay={phone && (sheetOpen ? "sheet" : restOpen ? "rest" : narratorOpen ? "narrator" : undefined)}>
-      {!phone && <SkyScene className="topbar-sky" weather={weather} lighting={lighting} />}
+      {!phone && !below && !voyage && <SkyScene className="topbar-sky" weather={weather} lighting={lighting} />}
       {FontPicker && (
         <Suspense fallback={null}>
           <FontPicker />
@@ -1654,7 +1705,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
             )}
             <button className="time-pill" onClick={() => openTime(0)} data-tip={pack.setting ? "Change place or time" : "Change your world"}>
               <TimeHistory size={15} />
-              <strong title={pack.name}>{countryPlace?.[2] ?? pack.name}</strong>
+              <strong title={here ?? pack.name}>{here ?? countryPlace?.[2] ?? pack.name}</strong>
               <i className="time-sep" aria-hidden="true" />
               <span className="time-year">{pack.date}</span>
               <span className="time-ruler" aria-hidden="true" />
@@ -1672,12 +1723,12 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
           title={runtime.engine.world.pack.setting ? "Travel through time — forward or backward" : "Change your world"}
         >
           <span>
-            <strong>{pack.name}</strong>
+            <strong>{here ?? pack.name}</strong>
             <small>
               <b className="time-year">{pack.date}</b>
               <em>
                 {" "}
-                <i aria-hidden="true">·</i> {period}
+                <i aria-hidden="true">·</i> {here ? timeLabel(obs.clock) : period}
               </em>
             </small>
           </span>
@@ -1721,12 +1772,12 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
           </button>
           {!phone && obs.manifest.setting && (
             <button
-              aria-label={linkCopied ? "Link copied" : "Copy link to this start"}
-              data-tip={linkCopied ? "Link copied" : "Copy link"}
+              aria-label={linkStatus || "Copy link to this start"}
+              data-tip={linkStatus || "Copy link"}
               className="icon-button"
               onClick={copyStartLink}
             >
-              {linkCopied ? <Check size={19} /> : <Link2 size={19} />}
+              {linkStatus === "Link copied" ? <Check size={19} /> : <Link2 size={19} />}
             </button>
           )}
           <button
@@ -1918,7 +1969,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
               injury={p.injury}
               clock={obs.clock}
             />}
-            {phone && active && (
+            {phone && active && (!here || areaMap) && (
               <button
                 className="world-minimap"
                 aria-label="Open regional map"
@@ -1928,7 +1979,12 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                 <span className="minimap-expand" aria-hidden="true"><Maximize2 size={12} /> Map</span>
               </button>
             )}
-            {phone && workCard}
+            {phone && (decision ? !sheetOpen && <button className="opening-shortcut" onClick={() => {
+              runtime.select();
+              setSideTab("today");
+              setSidebar(true);
+              setSheetSnap("full");
+            }}>Decide what to do →</button> : workCard)}
             <div className="hud-top">
             <Toasts actionFor={event => {
               const hit = event.interaction;
@@ -2338,13 +2394,13 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
             <span>
               <strong>{p.name}</strong>
               <small>
-                {p.role} · {period.toLowerCase()}, {season.label.toLowerCase()}
+                {p.role} · {here ?? `${period.toLowerCase()}, ${season.label.toLowerCase()}`}
               </small>
             </span>
             <ChevronDown aria-hidden="true" />
           </button>
           <section className="sky-card frame">
-            {phone && locationWeather}
+            {phone && (!here || sideTab !== "today" || selection) && locationWeather}
             <button
               className="character"
               aria-label={`Open ${p.name}'s profile`}
@@ -2419,10 +2475,10 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
             />}
           </section>
           {!phone && <section className="location-weather" data-institution={institutionRoom ? true : undefined}>{locationWeather}</section>}
-          <section className="region-section frame">
+          {(!here || areaMap) && <section className="region-section frame">
             <div className="section-heading">
               <h2>Map</h2>
-              <div className="map-switcher" role="group" aria-label="Map scale">
+              {!areaMap && <div className="map-switcher" role="group" aria-label="Map scale">
                 <button
                   aria-pressed={!mapRegion}
                   onClick={() => setMapRegion(false)}
@@ -2435,7 +2491,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                 >
                   Region
                 </button>
-              </div>
+              </div>}
               <button className="explore" onClick={() => setModal("map")}>
                 Explore <ArrowRight size={13} />
               </button>
@@ -2459,7 +2515,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
               <MapPin size={13} /><span>{guide.label ?? "Marked destination"}</span>
               <button aria-label="Clear destination" onClick={() => runtime.setGuide(undefined)}><X size={14} /></button>
             </div>}
-          </section>
+          </section>}
           <section className="context-section frame">
             {selection ? (
               <>
@@ -2741,19 +2797,30 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                   const fug = !pr ? runtime.engine.state.fugitive : undefined;
                   const brief = day === 1 ? setting?.brief : undefined;
                   const scene = brief?.hook ?? brief?.moment?.doing;
+                  const answered = brief?.choices && runtime.engine.state.record?.find((r) => r.card === "opening");
                   const companion = scene && obs.actors.find((a) => a.kind === "human" && a.pos.space === p.pos.space &&
                     (brief?.moment?.with.includes(a.name) || brief?.kin?.some((k) => k.name === a.name) || brief?.figures?.some((f) => f.name === a.name)));
                   const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
                   return (
                   <div className="today">
+                    {phone && here && locationWeather}
                     {scene && (
                       <div className="today-scene">
-                        <p>{scene}</p>
-                        {companion ? <button onClick={() => {
+                        {answered ? <div role="status">
+                          <b>{brief?.choices?.[answered.choice]?.label}</b>
+                          <p>{answered.line}</p>
+                        </div> : <p>{scene}</p>}
+                        {decision ? <div className="opening-choices">
+                          {decision.choices.map((c, choice) => <button key={choice}
+                            onClick={() => runtime.command({ type: "choose", card: decision.id, choice })}>
+                            {c.label}<small>{c.note}</small>
+                          </button>)}
+                        </div> : companion ? <button onClick={() => {
                           if (phone) setSidebar(false);
                           if (distance(p.pos, companion.pos) <= 2.5) openDialogue(companion.id);
                           else runtime.approach(companion.id, () => openDialogue(companion.id));
                         }}>Talk to {companion.name} →</button>
+                        : answered && brief?.aim ? null
                         : brief?.aim && aim ? <button onClick={() => setTask({ kind: "aim" })}>View your aim →</button>
                         : <button onClick={() => setSideTab("around")}>Look nearby →</button>}
                       </div>
@@ -2820,7 +2887,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                         </span>
                       </div>
                     )}
-                    {aim && (
+                    {aim && (!runtime.engine.awayFromRoutine || setting?.brief?.aim) && (
                       <button
                         className="today-aim"
                         style={pr ? { opacity: 0.58 } : undefined}
@@ -2859,14 +2926,14 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                             </li>
                           );
                         })
-                      ) : (
+                      ) : !runtime.engine.awayFromRoutine && (
                         <li className="sidebar-empty">
                           <Sun size={25} aria-hidden="true" /><h3>The day is yours</h3>
                           <p>Nothing scheduled. Explore, meet someone, or make time for your own plans.</p>
                           <button onClick={() => setModal("map")}>Explore the map<ArrowRight size={14} /></button>
                         </li>
                       )}
-                      {!pr && plot && !plot.ended && plotKnown(plot) && (
+                      {!runtime.engine.awayFromRoutine && plot && !plot.ended && plotKnown(plot) && (
                         <li>
                           <button onClick={() => setTask({ kind: "plot" })}>
                             <span className="today-icon"><ScrollText size={15} /></span>
@@ -2877,7 +2944,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                           </button>
                         </li>
                       )}
-                      {!pr && (() => {
+                      {!runtime.engine.awayFromRoutine && (() => {
                         const due = runtime.engine.claimDue();
                         return due && (
                           <li>
@@ -4037,8 +4104,8 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                   <div className="settings-actions">
                     {phone && obs.manifest.setting && (
                       <button className="action" onClick={copyStartLink}>
-                        {linkCopied ? <Check size={16} /> : <Link2 size={16} />}
-                        {linkCopied ? "Link copied" : "Copy link to this start"}
+                        {linkStatus === "Link copied" ? <Check size={16} /> : <Link2 size={16} />}
+                        {linkStatus || "Copy link to this start"}
                       </button>
                     )}
                     <button

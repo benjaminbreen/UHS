@@ -192,7 +192,9 @@ export function createSession(
     : packs[packId];
   if (!pack) throw Error("Unsupported content pack.");
   // A start the setting places itself: a scene, a building, or below ground.
-  const staged = !!(pack.setting?.brief?.moment || pack.setting?.below || pack.setting?.startIn);
+  const moment = pack.setting?.brief?.moment;
+  const opening = !!(moment || pack.setting?.brief?.choices);
+  const staged = !!(opening || pack.setting?.below || pack.setting?.startIn);
   let world = resolved
     ? createSettlementWorld(pack, seed, prepared)
     : createWorld(pack, seed);
@@ -286,13 +288,13 @@ export function createSession(
   }
   nameBriefedPeople(engine.state, pack.setting?.brief);
   // A staged opening is the day's story: no drawn plot, and nobody down with a fever beside it.
-  const moment = pack.setting?.brief?.moment;
-  const plot = moment || (snapshot && !snapshot.plot) ? undefined : startPlot(engine.state, pack.setting, undefined, undefined, world.activitySites);
+  const plot = opening || pack.setting?.below === "ship" || pack.setting?.situation || (snapshot && !snapshot.plot)
+    ? undefined : startPlot(engine.state, pack.setting, undefined, undefined, world.activitySites);
   if (!engine.state.ailments) {
     // About one unstaged start in twenty-five opens a day or two into an ordinary illness.
     const s = engine.state, asked = pack.setting?.ailment ??
       (!snapshot && resolved && !staged && !pack.setting?.brief && random(seed, "start-ill") < 0.04 ? (["fever", "flux", "cough", "break"] as const)[Math.floor(random(seed, "start-ill", "which") * 4)] : undefined);
-    s.ailments = moment ? [] : seedAilments(s, pack.setting, new Set(Object.values(s.plot?.cast ?? {})));
+    s.ailments = opening ? [] : seedAilments(s, pack.setting, new Set(Object.values(s.plot?.cast ?? {})));
     // A start that asked to be ill ("the Black Death") begins a day or two into it.
     if (asked) s.ailments = [...s.ailments.filter((a) => a.who !== s.player.id), s.manifest.disease
       ? infect(s, asked, s.player, pack.setting, s.clock, "initial", "outside", true)
@@ -306,7 +308,7 @@ export function createSession(
   ensureLifeAim(engine.state, pack.setting);
   if (!snapshot && pack.setting?.below) engine.startBelow(pack.setting.below);
   if (!snapshot && moment) engine.startMoment(moment);
-  else if (!snapshot && !pack.setting?.below && !(pack.setting?.startIn && engine.startIn(pack.setting.startIn))) engine.startDay();
+  else if (!snapshot && !pack.setting?.below && !(pack.setting?.startIn && engine.startIn(pack.setting.startIn)) && !opening) engine.startDay();
   return engine;
 }
 /** Origin records "unspecified" where the name kit decided sex; the drawn

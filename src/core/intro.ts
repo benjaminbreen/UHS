@@ -49,6 +49,7 @@ export const herePhrase = (name: string) => (AREA.test(name) ? `the ${name}` : n
 function scene(s: Snapshot, setting: WorldSetting, here: string) {
   // A woven title keeps its proper nouns: "king of Macedon", not "macedon".
   const role = setting.brief?.work ? s.player.role.charAt(0).toLowerCase() + s.player.role.slice(1) : s.player.role.toLowerCase();
+  if (s.voyage) return `You are ${article(role)} ${role} aboard ${s.voyage.name}.`;
   const region = regionPhrase({ ...setting, location: here });
   const hilly = setting.relief > 0.6;
   const urban = setting.settlement === "city" || setting.settlement === "port";
@@ -291,7 +292,8 @@ export function composeIntro(s: Snapshot, setting?: WorldSetting, place?: string
     ...(setting?.brief?.hook ? sentence([{ text: setting.brief.hook }]) : []),
     ...(setting ? tiding(setting, here, s.player.origin?.community ?? "*") : []),
   ];
-  const there = (setting?.brief?.moment?.with ?? []).flatMap((n) => s.actors.find((a) => a.name === n) ?? []).map(person);
+  const there = (setting?.brief?.moment?.with ?? []).flatMap((n) =>
+    s.actors.find((a) => a.name === n && a.pos.space === s.player.pos.space) ?? []).map(person);
   const company = there.length
     ? sentence([...there.flatMap((x, i) => [...(i === 0 ? [] : [{ text: i === there.length - 1 ? " and " : ", " }]), x]), { text: ` ${there.length > 1 ? "are" : "is"} here with you.` }])
     : [];

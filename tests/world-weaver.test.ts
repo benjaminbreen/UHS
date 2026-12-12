@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { z } from "zod";
 import { resolveSetting, settingFor } from "../src/content/geography/resolve";
 import { places } from "../src/content/geography/places";
+import { parseScenarioUrl, scenarioUrl } from "../src/content/geography/url";
 import { createSettingSession as createLocalSession } from "../src/runtime/session";
 import { composeIntro, introText } from "../src/core/intro";
 import { strictSchema } from "../server/json-schema";
@@ -67,6 +68,11 @@ describe("World Weaver setting resolution", () => {
       culture: london.culture,
       settlement: london.settlement,
       architecture: london.architecture,
+      hook: "Your neighbour has spotted smoke by the river.",
+      choices: [
+        { label: "Run to the quay", effort: "rush", outcome: "You see flames behind the boats." },
+        { label: "Watch the smoke", effort: "wait", outcome: "You spot a second plume." },
+      ],
     };
     const provider = (async () => {
       calls++;
@@ -115,7 +121,7 @@ describe("World Weaver setting resolution", () => {
     const response = await worldWeaver(request(), env, provider);
     expect(response.status).toBe(200);
     const body = await response.json();
-    expect(body.setting).toEqual(setting);
+    expect(body.setting).toEqual({ ...setting, brief: { hook: choice.hook, choices: choice.choices } });
     expect(calls).toBe(1);
     const camp = await worldWeaver(request("class", "Roman military camp"), env, provider);
     expect((await camp.json()).setting.situation.camp).toBe("military");
@@ -165,6 +171,10 @@ describe("World Weaver setting resolution", () => {
       settlement: alexandria.settlement, architecture: alexandria.architecture,
       figure: "Alexander III of Macedon", work: "ruler", sex: "male", age: 24, situation: null,
       hook: "Today you mark out the walls of your new city with barley meal.",
+      choices: [
+        { label: "Pace the circuit", effort: "rush", outcome: "You find a gap by the harbour." },
+        { label: "Review the survey", effort: "steady", outcome: "You notice a bend in the line." },
+      ],
       aim: { text: "Conquer the Persian Empire.", reason: "You are heir to Philip's war.", means: "Lead the army east." },
       kin: [], figures: [{ name: "Hephaestion", role: "companion", sex: "male", documented: true, age: 26, tie: "closest friend" }],
       tidings: [{ text: "Darius is gathering a new army in Babylon.", documented: true }],
@@ -178,7 +188,11 @@ describe("World Weaver setting resolution", () => {
     );
     expect(response.status).toBe(200);
     const { setting } = await response.json();
-    const engine = createLocalSession(setting, "alexander");
+    const link = new URL(scenarioUrl(setting, { exact: true, seed: "alexander", pace: "quick" }), "https://example.test");
+    const shared = parseScenarioUrl(link.pathname, link.search, "different", link.hash)!;
+    expect(shared).toMatchObject({ setting, seed: "alexander", pace: "quick", source: "life" });
+    expect(parseScenarioUrl("/", "", "other", "#life=broken")).toBeUndefined();
+    const engine = createLocalSession(shared.setting!, shared.seed);
     const s = engine.state;
     expect(s.player.role).toBe("king of Macedon");
     expect(s.player.origin?.livelihood).toBe("ruler");
@@ -199,6 +213,20 @@ describe("World Weaver setting resolution", () => {
     expect(text).toContain("Darius");
     expect(text).toContain("Hephaestion is here with you.");
     expect(text).not.toContain("has come to Egypt");
+    expect(engine.dailyGoals()).toEqual([]);
+    expect(engine.openingDecision()?.choices).toHaveLength(2);
+    const { clock } = s, fatigue = s.player.fatigue;
+    const choose = (actionId: string, choice: number) => engine.act({
+      actionId, expectedRevision: s.revision, command: { type: "choose", card: "opening", choice },
+    });
+    expect(choose("bad", 2).status).not.toBe("completed");
+    expect(choose("first", 0).status).toBe("completed");
+    expect(s.record?.at(-1)?.line).toBe(choice.choices[0].outcome);
+    expect(s.clock).toBe(clock + 300);
+    expect(s.player.fatigue).toBeGreaterThanOrEqual(fatigue + 8);
+    expect(engine.openingDecision()).toBeUndefined();
+    expect(choose("repeat", 1).status).not.toBe("completed");
+    expect(engine.dailyGoals()).toEqual([]);
   }, 60000);
   it("gives every nested object in the model's schema the strict-mode shape", () => {
     const visit = (node: Record<string, unknown>): void => {
