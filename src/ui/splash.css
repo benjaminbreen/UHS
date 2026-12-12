@@ -74,28 +74,32 @@
   width: 100%;
   padding: var(--splash-gap) 24px 0;
 }
+.new-world-start {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+}
+.splash-return {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  width: 44px;
+  height: 44px;
+  z-index: 3;
+}
 .splash-header,
-.splash form,
-.splash-more,
-.splash-more-panel,
-.splash-status,
-.splash-error {
+.splash form {
   position: relative;
   z-index: 1;
-}
-/* The form is a stacking context, so the start-mode tooltip inside it cannot
-   rise above a sibling on the same layer however high its own z-index goes.
-   Lifting the form is what puts the tooltip over "More starts" below it. */
-.splash form {
-  z-index: 2;
+  flex: none;
 }
 .splash-header {
   text-align: center;
-  margin: clamp(28px, 7vh, 80px) 0 var(--splash-gap);
+  margin: clamp(12px, 4.4vh, 62px) 0 var(--splash-gap);
 }
 .splash-logotype img {
   display: block;
-  width: clamp(220px, min(80%, 42vh), 460px);
+  width: clamp(220px, min(73%, 39vh), 460px);
   height: auto;
   margin: auto;
   image-rendering: pixelated;
@@ -107,7 +111,7 @@
   justify-content: center;
   gap: 10px;
   margin: calc(var(--splash-gap) * 0.5) auto;
-  width: 300px;
+  width: min(100%, 300px);
 }
 .splash-rule span {
   flex: 1;
@@ -131,211 +135,190 @@
 .splash-header .splash-rule span {
   animation: splash-rule-in 360ms cubic-bezier(0.22, 1, 0.36, 1) 240ms both;
 }
-.splash-header p {
-  display: inline-block;
-  margin: 0;
-  padding: 0;
-  color: #c6cde0;
-  font:
-    clamp(13px, 1.9vh, 17px) "Baskervville",
-    Georgia,
-    serif;
-  letter-spacing: 0.3px;
-  line-height: 1.4;
-  animation: splash-settle-in 380ms cubic-bezier(0.22, 1, 0.36, 1) 340ms both;
-}
 .splash form {
-  width: min(100%, 760px);
+  width: min(100%, 680px);
   margin: 0 auto;
+  color: var(--splash-cream);
+  font: 17px/1.4 "Baskervville", Georgia, serif;
+  animation: splash-settle-in 380ms ease-out 180ms both;
 }
-.splash-eyebrow {
-  display: block;
-  font: 11px var(--splash-pixel);
-  letter-spacing: 3px;
+.splash-heading,
+.splash-actions,
+.splash-options,
+.splash-options label,
+.splash-options button,
+.splash-examples,
+.splash-divider,
+.splash-input {
+  display: flex;
+  align-items: center;
+}
+.splash-heading {
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 23px;
+}
+.splash-heading span,
+.splash-divider {
+  font: 12px var(--splash-pixel);
+  color: #edc77e;
+  letter-spacing: 1.5px;
   text-transform: uppercase;
-  color: #a7b6cc;
-  margin: 0 0 10px;
 }
 .splash-input {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  border: 2px solid var(--splash-gold);
-  outline: 1px solid #d9b47770;
-  outline-offset: -7px;
-  background: #1c2a38;
-  min-height: clamp(64px, 8.8vh, 82px);
-  padding: 11px 14px 11px 12px;
+  background: #1c2a3d;
+  border: 1px solid #8594ad;
+  outline: 1px solid #506078;
+  outline-offset: -6px;
   box-shadow: 0 0 0 1px #0b111f;
-  transition:
-    border-color 0.16s ease,
-    outline-color 0.16s ease,
-    box-shadow 0.16s ease;
+  padding: 14px 12px 14px 18px;
 }
 .splash-input:focus-within {
-  border-color: #f3d48c;
-  outline-color: #f3d48c88;
-  box-shadow:
-    0 0 0 1px #0b111f,
-    0 0 22px #d9b4772e;
+  border-color: #f5d28b;
+  outline-color: #d9b47780;
+  box-shadow: 0 0 20px #d9b4771c;
 }
-.splash-cursor {
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
-  margin: 0 4px 0 8px;
-}
-.splash-input input {
+.splash .splash-input textarea {
   flex: 1;
   min-width: 0;
+  field-sizing: content;
+  min-height: 2.8em;
+  max-height: 9em;
+  background: transparent;
   border: 0;
-  background: none;
-  color: var(--splash-cream);
-  font:
-    clamp(17px, 2.5vh, 22px) "Baskervville",
-    Georgia,
-    serif;
-  padding: 2px 0;
-}
-.splash .splash-input input:focus-visible {
   outline: none;
-}
-.splash-input input[data-length="long"] {
-  font-size: clamp(15px, 2.1vh, 19px);
-}
-.splash-input input[data-length="longest"] {
-  font-size: clamp(13px, 1.8vh, 16.5px);
-}
-.splash-input input::placeholder {
-  color: #9aa6ba;
-}
-.splash-input button {
-  background: none;
-  border: 0;
-  color: var(--splash-gold);
-  width: 40px;
-  height: 40px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  transition: color 0.14s ease, opacity 0.14s ease;
-}
-.splash-input button:hover:not(:disabled) {
-  color: #f5d896;
-  background-color: transparent;
-}
-.splash-input button svg {
-  width: 20px;
-  height: 20px;
-  stroke-width: 1.9;
-  fill: none;
+  resize: none;
   color: inherit;
+  font: 20px/1.4 "Baskervville", Georgia, serif;
+  padding: 0;
 }
-.splash-input button.splash-clear-btn {
-  width: 30px;
-  height: 30px;
-  color: #8c9cb8;
-  opacity: 0;
-}
-.splash-input button.splash-clear-btn svg {
-  width: 16px;
-  height: 16px;
-  stroke-width: 1.8;
-}
-.splash-input:hover button.splash-clear-btn,
-.splash-input:focus-within button.splash-clear-btn,
-.splash-input button.splash-clear-btn:focus-visible {
-  opacity: 0.72;
-}
-.splash-input button.splash-clear-btn:hover:not(:disabled) {
+.splash-input textarea::placeholder {
+  color: #b3bfd1;
   opacity: 1;
-  color: #f6eedb;
 }
-.splash-input button.splash-link-btn {
-  position: relative;
-  width: 36px;
-  color: #c9b584;
+.splash-input button, .splash-link-btn {
+  flex: none;
+  width: 40px;
+  height: 44px;
 }
-.splash-input button.splash-link-btn:hover:not(:disabled) {
-  color: #f5d896;
+.splash form button:not(.splash-begin),
+.splash form button svg {
+  color: #c2cce0;
 }
-.splash-input button.splash-link-btn svg {
-  width: 18px;
-  height: 18px;
-  stroke-width: 1.9;
-  fill: none;
+.splash form button:not(.splash-begin):hover:not(:disabled),
+.splash form button[aria-pressed="true"],
+.splash form button:hover svg {
+  color: #f5d48c;
 }
-.splash-copied-toast {
-  position: absolute;
-  bottom: calc(100% + 26px);
-  left: 50%;
-  transform: translateX(-50%) translateY(3px);
-  color: #e9c785;
-  font: 10px var(--splash-pixel);
-  letter-spacing: 2px;
-  text-transform: uppercase;
-  white-space: nowrap;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.16s ease, transform 0.16s ease;
+.splash-examples {
+  gap: 4px 18px;
+  flex-wrap: wrap;
 }
-.splash-copied-toast.is-visible {
-  opacity: 1;
-  transform: translateX(-50%) translateY(0);
+.splash-examples button {
+  padding: 0;
+  min-height: 44px;
+  font-size: 15px;
+  text-decoration: underline;
+  text-decoration-color: #61708b;
+  text-underline-offset: 4px;
+}
+.splash-examples button:last-child {
+  width: 44px;
+  margin-left: auto;
+}
+.splash-divider {
+  gap: 16px;
+  margin: calc(var(--splash-gap) * .6) 0 var(--splash-gap);
+}
+.splash-divider::before, .splash-divider::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: #79694b;
 }
 .splash-actions {
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.splash-identity {
+  flex: 1;
+  min-width: 0;
+  font-size: 19px;
+}
+.splash-identity small {
+  display: block;
+  color: #b5c3dc;
+  font-size: 16px;
+}
+.splash-identity small span { white-space: nowrap; }
+.splash-identity.is-rolling {
+  animation: splash-roll-settle 190ms ease-out;
+}
+.splash-actions .splash-link-btn {
+  margin-left: auto;
+}
+.splash-actions button {
+  min-height: 44px;
+}
+.splash-note, .splash-match, .splash-code {
+  margin: 6px 0 12px;
+  color: #c1cde2;
+  font-size: 16px;
+}
+.splash-match .start-preview {
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+.splash-code {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.splash-code input {
+  flex: 1;
+  min-width: 120px;
+  background: #0d1427;
+  border-color: #61708b;
+}
+.splash-options {
+  flex-wrap: wrap;
   justify-content: center;
-  gap: 32px;
-  margin-top: calc(var(--splash-gap) * 1.2);
+  gap: 0 22px;
+  margin-top: var(--splash-gap);
+  color: #bdc9df;
+  font-size: 15px;
+  text-shadow: 0 1px 4px #0e1528;
 }
-.splash-begin,
-.splash-random {
-  min-width: 200px;
-  height: clamp(40px, 5.6vh, 50px);
-  border-radius: 3px;
-  font:
-    18px "Baskervville",
-    Georgia,
-    serif;
-  letter-spacing: 0.3px;
-  padding: 0 22px;
+.splash-options :is(label,select,button) {
+  cursor: pointer;
+  min-height: 44px;
+  gap: 6px;
+  padding: 0;
 }
-.splash-begin,
-.splash-random {
-  transition:
-    background-color 0.14s ease,
-    border-color 0.14s ease,
-    color 0.14s ease,
-    box-shadow 0.14s ease,
-    transform 0.08s ease;
+.splash-options select {
+  color: inherit;
+  border: 0;
+  background: transparent;
 }
-.splash-random {
-  background: #1b2540;
-  color: #c9cfe0;
-  border: 2px solid #7c88a6;
-  box-shadow: inset 0 0 0 1px #0b111f;
-}
-/* Beats the global `button:hover:not(:disabled)`, which is one pseudo-class
-   more specific than a plain `.splash-begin:hover` and was replacing the gold
-   with a translucent white. */
-.splash .splash-random:hover:not(:disabled) {
-  background-color: #26314f;
-  border-color: #c3a76f;
-  color: #f4ead4;
-  box-shadow:
-    inset 0 0 0 1px #0b111f,
-    0 0 0 1px #c3a76f40;
-}
-.splash .splash-random:active:not(:disabled) {
-  background-color: #161f36;
-  transform: translateY(1px);
+.splash-options option { background: #151e34; }
+.splash-options input {
+  color-scheme: dark;
+  accent-color: var(--splash-gold);
+  margin: 0;
+  padding: 0;
+  width: 15px;
+  height: 15px;
 }
 .splash-begin {
   position: relative;
   overflow: hidden;
+  font-size: 18px;
+  border-radius: 2px;
+  max-width: 44%;
+  min-width: 156px;
+  padding: 10px 20px;
   background: #eec97a;
   color: var(--splash-ink);
   border: 2px solid #d9b477;
@@ -369,311 +352,6 @@
   box-shadow: inset 0 0 0 1px #f7e2ad;
   transform: translateY(1px);
 }
-/* Radios, not checkboxes: the two are exclusive, so arrow keys should move
-   between them. Rotated 45° to echo the diamond under the title. */
-.splash-random-mode {
-  position: relative;
-  /* Above .splash-more, which the tooltip hangs over and was showing through. */
-  z-index: 20;
-  display: flex;
-  justify-content: center;
-  gap: 30px;
-  border: 0;
-  margin: calc(var(--splash-gap) * 3.1) 0 0;
-  padding: 0;
-}
-.splash-random-mode + .splash-random-mode {
-  z-index: 19;
-  margin-top: calc(var(--splash-gap) * 1.2);
-}
-.splash-random-mode legend {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-.splash-random-mode label {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  padding: 4px 2px;
-  color: #7d8eab;
-  font: 10px var(--splash-pixel);
-  letter-spacing: 2px;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition: color 0.14s ease;
-}
-.splash-random-mode label:has(input:checked) {
-  color: #e6d4ab;
-}
-.splash-random-mode label:hover {
-  color: #f0d28f;
-}
-.splash-random-mode input {
-  appearance: none;
-  flex-shrink: 0;
-  /* The global input rule pads by 12px/14px, and box-sizing floors a small box
-     at that padding: without this the 10px box rendered 30x26. */
-  padding: 0;
-  width: 10px;
-  height: 10px;
-  margin: 0;
-  border: 1px solid #55617c;
-  background: #12192c;
-  cursor: pointer;
-  transition: border-color 0.14s ease, background-color 0.14s ease;
-}
-.splash-random-mode input[type="radio"] {
-  width: 8px;
-  height: 8px;
-  transform: rotate(45deg);
-}
-.splash-random-mode label:hover input {
-  border-color: #e9c785;
-}
-.splash-random-mode input:checked {
-  /* A filled square rather than a tick: at this size a check mark is mud, and
-     the pixel face has no good glyph for one. */
-  border-color: #e9c785;
-  background: #e9c785;
-  box-shadow: inset 0 0 0 1.5px #12192c;
-}
-.splash-random-mode input:focus-visible {
-  outline: 1px solid #e9c785;
-  outline-offset: 2px;
-}
-.splash-random-mode input:disabled,
-.splash-random-mode input:disabled + * {
-  opacity: 0.5;
-  cursor: default;
-}
-.splash-tip {
-  position: absolute;
-  top: calc(100% + 11px);
-  left: 50%;
-  transform: translateX(-50%);
-  width: max-content;
-  max-width: min(300px, 78vw);
-  padding: 9px 13px;
-  background: #0b1122;
-  border: 1px solid var(--splash-gold);
-  box-shadow:
-    0 0 0 1px #0b111f,
-    0 8px 20px #05070ecc;
-  color: #ecf0fa;
-  font:
-    13.5px "Baskervville",
-    Georgia,
-    serif;
-  letter-spacing: 0.2px;
-  text-transform: none;
-  line-height: 1.45;
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity 0.12s ease;
-  pointer-events: none;
-}
-/* The notch, drawn as a corner of the panel so its border lines up. */
-.splash-tip::before {
-  content: "";
-  position: absolute;
-  top: -5px;
-  left: 50%;
-  width: 8px;
-  height: 8px;
-  margin-left: -4px;
-  background: #0b1122;
-  border-left: 1px solid var(--splash-gold);
-  border-top: 1px solid var(--splash-gold);
-  transform: rotate(45deg);
-}
-.splash-random-mode label:hover .splash-tip,
-.splash-random-mode input:focus-visible ~ .splash-tip {
-  opacity: 1;
-  visibility: visible;
-}
-@media (prefers-reduced-motion: reduce) {
-  .splash-tip {
-    transition: none;
-  }
-}
-/* Centred on the label, a 300px panel hangs off the left of a phone screen.
-   Making the label static hands the tooltip to the fieldset instead, which is
-   centred on the page; the notch would then point at nothing, so it goes. */
-@media (max-width: 720px) {
-  .splash-random-mode label {
-    position: static;
-  }
-  .splash-tip {
-    max-width: calc(100vw - 32px);
-  }
-  .splash-tip::before {
-    display: none;
-  }
-}
-.splash-more {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: calc(var(--splash-gap) * 0.7) auto 0;
-  background: none;
-  border: 0;
-  color: #8a9ab5;
-  font: 10px var(--splash-pixel);
-  letter-spacing: 3px;
-  text-transform: uppercase;
-  padding: 6px 10px;
-}
-.splash-more:hover {
-  color: #e9c785;
-}
-.splash-more-panel {
-  width: min(100%, 980px);
-  margin: 0 auto;
-  display: grid;
-  grid-template-rows: 1fr;
-  transition: grid-template-rows 0.3s ease;
-}
-.splash-more-panel[hidden] {
-  display: grid;
-  grid-template-rows: 0fr;
-}
-.splash-more-inner {
-  overflow: hidden;
-  min-height: 0;
-  padding-top: 14px;
-}
-.splash-more-panel[hidden] .splash-more-inner {
-  visibility: hidden;
-}
-.splash-more-inner .start-preview {
-  border: 1px solid var(--splash-gold);
-  border-radius: 6px;
-  background: #121b30;
-  padding: 14px 24px;
-  font-size: 19px;
-}
-.splash-more-inner .start-preview > div {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 22px;
-  flex: 1;
-}
-.splash-more-inner .start-preview strong {
-  color: #e9c785;
-}
-.splash-more-inner .start-preview p {
-  margin: 0;
-  font-size: 17px;
-  color: #c6cde0;
-  padding-left: 22px;
-  border-left: 1px solid #4a5570;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.splash-more-inner .start-preview p .region-tag {
-  order: 1;
-  font-family: "Baskervville", Georgia, serif;
-  font-size: 12px;
-  padding: 2px 12px;
-  border-radius: 12px;
-}
-.splash-modes {
-  display: flex;
-  justify-content: center;
-  gap: 0;
-  margin: 18px auto 0;
-  width: max-content;
-  border: 1px solid #4a5570;
-  border-radius: 4px;
-  overflow: hidden;
-}
-.splash-modes button {
-  background: none;
-  border: 0;
-  color: #a7b6cc;
-  font:
-    15px "Baskervville",
-    Georgia,
-    serif;
-  padding: 7px 22px;
-}
-.splash-modes button[aria-pressed="true"] {
-  background: #eec97a;
-  color: var(--splash-ink);
-}
-.splash-divider {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: #f5cd7b;
-  margin: 26px 0 24px;
-}
-.splash-divider::before,
-.splash-divider::after {
-  content: "";
-  height: 1px;
-  background: var(--splash-gold);
-  flex: 1;
-}
-.splash-divider span {
-  font-size: 22px;
-  line-height: 1;
-}
-.opening-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 20px;
-  padding: 4px 0 18px;
-}
-.opening-grid button {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  background: none;
-  border: 0;
-  text-align: left;
-  color: #f8f2ed;
-  font:
-    19px "Baskervville",
-    Georgia,
-    serif;
-  padding: 6px 0;
-}
-.opening-grid svg {
-  width: 36px;
-  height: 40px;
-  color: #e4ce90;
-  stroke-width: 1.4;
-  flex-shrink: 0;
-}
-.opening-grid small {
-  display: block;
-  color: #a7b6cc;
-  font-size: 14px;
-  border-bottom: 1px solid #4a5570;
-  padding: 3px 0 7px;
-}
-.opening-grid button:hover small {
-  border-color: #f4d184;
-  color: #f4d184;
-}
-@media (max-width: 900px) {
-  .opening-grid {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-@media (max-width: 520px) {
-  .opening-grid {
-    grid-template-columns: 1fr;
-  }
-}
 .splash-status {
   min-height: 20px;
   text-align: center;
@@ -694,12 +372,14 @@
 .splash-error {
   color: #ffc3b6;
   text-align: center;
-  margin: 6px 0 0;
+  margin: 6px 0 12px;
 }
 .splash-banner {
   position: relative;
   margin: auto -24px 0;
   height: clamp(120px, 30vh, 300px);
+  min-height: clamp(75px, 10vw, 220px);
+  pointer-events: none;
   line-height: 0;
 }
 /* The art hangs from the bottom of its slot and may rise past it, so peaks
@@ -710,6 +390,7 @@
   right: 0;
   bottom: 0;
   z-index: 0;
+  mask-image: linear-gradient(to bottom, transparent, black 38%);
   animation: splash-horizon-in 620ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both;
 }
 .splash-banner-art img {
@@ -910,76 +591,33 @@
   color: var(--muted, #b5b0a5);
   font-size: 0.78rem;
 }
-@media (prefers-reduced-motion: reduce) {
-  .about-chevron,
-  .splash-more-panel,
-  .splash-input,
-  .splash-copied-toast {
-    transition: none;
-  }
-}
 @media (max-width: 760px) {
-  .splash {
-    padding: 8px;
-  }
-  .splash-content {
-    padding: var(--splash-gap) 14px 0;
-  }
-  .splash-header p {
-    font-size: 15px;
-    padding: 7px 14px;
-  }
-  .splash-input {
-    min-height: 70px;
-    padding: 9px 10px;
+  .splash { padding: 8px; }
+  .splash-content { padding: var(--splash-gap) 14px 0; }
+  .splash-heading { font-size: 20px; }
+  .splash-heading span { font-size: 10px; letter-spacing: .5px; }
+  .splash .splash-input textarea { font-size: 18px; }
+  .splash-examples { gap: 0 12px; }
+  .splash-examples button { font-size: 14px; }
+  .splash-actions {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     gap: 8px;
   }
-  .splash-input button {
-    width: 32px;
-    height: 36px;
-  }
-  .splash-input button.splash-link-btn {
-    width: 30px;
-  }
-  .splash-input:not(:focus-within) button.splash-clear-btn {
-    display: none;
-  }
-  .splash-input input {
-    font-size: 18px;
-  }
-  .splash-cursor {
-    width: 16px;
-    height: 16px;
-    margin: 0 2px 0 6px;
-  }
-  .splash-actions {
-    gap: 14px;
-    margin-top: 24px;
-  }
-  .splash-begin,
-  .splash-random {
-    flex: 1;
-    min-width: 0;
-    height: 50px;
-    font-size: 18px;
-    padding: 0 12px;
-    white-space: nowrap;
-  }
-  .splash-banner {
-    margin: auto -14px 0;
-    height: clamp(60px, 16vh, 140px);
-  }
-  .splash-footer {
-    margin: 0 -14px;
-  }
-  .splash-footer {
-    font-size: 10px;
-    letter-spacing: 2px;
-  }
-  .splash-footer nav {
-    gap: 6px;
-    flex-wrap: wrap;
-  }
+  .splash-actions .splash-begin { grid-column: 1/-1; max-width: none; }
+  .splash-actions .splash-random { grid-column: 1/-1; grid-row: 3; }
+  .splash-actions .splash-link-btn { grid-column: 3; }
+  .splash-identity { font-size: 18px; }
+  .splash-options { margin-top: 6px; gap: 0 16px; font-size: 14px; }
+  .splash-banner { margin: auto -14px 0; height: clamp(60px, 14vh, 140px); }
+  .splash-footer { margin: 0 -14px; font-size: 10px; letter-spacing: 2px; }
+  .splash-footer nav { gap: 6px; flex-wrap: wrap; }
+}
+@media (max-width: 520px) {
+  .splash .splash-person { width: 48px; height: 48px; }
+  .splash-examples { justify-content: space-between; gap: 0 6px; }
+  .splash-examples button { font-size: min(13px, 3.7vw); }
+  .splash-examples button:last-child { width: 32px; margin-left: 0; }
 }
 .splash-person {
   flex: none;
@@ -997,45 +635,6 @@
   height: 100%;
   border: 0;
   background: none;
-}
-.splash-input-text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 0;
-}
-.splash-input-text.is-rolling {
-  animation: splash-roll-settle 190ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-.splash-input-text input {
-  padding: 2px 0;
-}
-.splash-person-line {
-  color: #adbcd2;
-  font: 10px var(--splash-pixel);
-  letter-spacing: 2px;
-  text-transform: uppercase;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.splash form > .splash-eyebrow,
-.splash-input {
-  animation: splash-settle-in 400ms cubic-bezier(0.22, 1, 0.36, 1) 280ms both;
-}
-.splash-actions {
-  animation: splash-settle-in 380ms cubic-bezier(0.22, 1, 0.36, 1) 400ms both;
-}
-.splash form > .splash-random-mode {
-  animation: splash-fade-in 360ms ease-out 520ms both;
-}
-.splash form > .splash-random-mode + .splash-random-mode {
-  animation-delay: 580ms;
-}
-.splash-more {
-  animation: splash-fade-in 360ms ease-out 640ms both;
 }
 .splash-footer {
   animation: splash-fade-in 420ms ease-out 680ms both;
@@ -1126,6 +725,7 @@
     transform: translateX(140%);
   }
 }
+.splash.is-departing > .modal-backdrop { display: none; }
 .splash.is-departing .splash-content {
   transition: opacity 0.35s ease-in, transform 0.35s ease-in;
   opacity: 0;
@@ -1138,32 +738,15 @@
   .splash-logotype img,
   .splash-header .splash-rule i,
   .splash-header .splash-rule span,
-  .splash-header p,
-  .splash form > .splash-eyebrow,
-  .splash-input,
-  .splash-actions,
-  .splash form > .splash-random-mode,
-  .splash-more,
+  .splash form,
   .splash-footer,
   .splash-banner-art,
   .splash-banner-art img.is-entering,
-  .splash-input-text.is-rolling,
+  .splash-identity.is-rolling,
   .splash-begin.is-ready::after {
     animation: none !important;
   }
   .splash-banner-art img.is-pending {
     opacity: 1;
   }
-}
-/* A start line longer than a phone is wide ends in an ellipsis, not mid-word. */
-.splash-input input { text-overflow: ellipsis; }
-@media (max-width: 760px) {
-  .splash-person {
-    width: 48px;
-    height: 48px;
-  }
-}
-@media (max-width: 520px) {
-  .splash-input input { font-size: 17px; }
-  .splash-random-mode label { font-size: 11px; letter-spacing: 1px; color: #a9b6cc; }
 }

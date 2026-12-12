@@ -612,7 +612,7 @@ export function PlotCard({ runtime, card, look: dress, onLook, onAnswer, onClose
   const choices = (
     <Choices
       focus={begin}
-      items={[{ label: card.kind === "ending" ? "Go on living" : "Begin your day", pick: () => close(), primary: true }]}
+      items={[{ label: card.kind === "ending" ? "Go on living" : "Return to game", pick: () => close(), primary: true }]}
     />
   );
   const emblem = (
@@ -643,7 +643,7 @@ export function PlotCard({ runtime, card, look: dress, onLook, onAnswer, onClose
               {asked && <Ask runtime={runtime} asked={asked} />}
             </div>
             <footer className="plot-foot">
-              <small className="plot-key">Enter to {card.kind === "ending" ? "continue" : "begin"}</small>
+              <small className="plot-key">Enter to continue</small>
               {choices}
             </footer>
             <i className="plot-band" aria-hidden="true" />

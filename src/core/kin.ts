@@ -135,7 +135,9 @@ export function nameBriefedPeople(s: Snapshot, brief?: StartBrief) {
   }
   const at = s.player.pos;
   const others = s.actors
-    .filter((a) => a.kind === "human" && !a.dead && (a.age ?? 30) >= 16 && a.householdId !== s.player.householdId && !kin.some((k) => k.actor.id === a.id))
+    // A fixed post or a vehicle would pull them out of the scene on the first tick.
+    .filter((a) => a.kind === "human" && !a.dead && !a.post && !a.watch && !a.guard && !a.mount &&
+      (a.age ?? 30) >= 16 && a.householdId !== s.player.householdId && !kin.some((k) => k.actor.id === a.id))
     .sort((a, b) => Math.hypot(a.pos.x - at.x, a.pos.y - at.y) - Math.hypot(b.pos.x - at.x, b.pos.y - at.y));
   for (const f of brief.figures ?? []) {
     // Of the nearest, whoever is closest to their age, so the face fits.

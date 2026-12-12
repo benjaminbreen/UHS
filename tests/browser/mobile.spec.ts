@@ -6,6 +6,45 @@ test.use({
   isMobile: true,
 });
 
+test("a custom description waits for submission and keeps the offline preview above Begin", async ({ page }) => {
+  const prompts: string[] = [];
+  await page.route("**/api/world-weaver", async (route) => {
+    const req = route.request();
+    if (req.method() === "GET") return route.fulfill({ json: { enabled: true, requiresCode: true } });
+    expect(req.headers()["x-world-weaver-code"]).toBe("class");
+    prompts.push(req.postDataJSON().prompt);
+    await route.fulfill({ status: 429, json: { error: "World Weaver is busy." } });
+  });
+  await page.goto("/");
+  const field = page.getByLabel("Describe a life");
+  await expect(field).toBeEmpty();
+  await page.locator(".splash-examples button").first().click();
+  await expect(field).not.toBeEmpty();
+  const text = "I'm a printer in London in 1666. My brother and I have until dusk to save our type from the fire.";
+  await field.fill(text);
+  const create = page.getByRole("button", { name: /^Create my start/ });
+  await expect(create).toBeDisabled();
+  await page.getByLabel("World Weaver access code").fill("class");
+  await field.focus();
+  expect(prompts).toEqual([]);
+  await create.click();
+  await expect(page.getByRole("alert")).toContainText("busy");
+  await expect(field).toHaveValue(text);
+  await page.getByLabel("Create offline").check();
+  const warning = page.getByText(/Some details couldn’t be matched/);
+  await expect(warning).toBeInViewport();
+  await expect(page.locator(".start-preview")).toContainText("London");
+  const begin = page.getByRole("button", { name: "Begin", exact: true });
+  expect((await warning.boundingBox())!.y).toBeLessThan((await begin.boundingBox())!.y);
+  await page.getByRole("button", { name: "More starts" }).click();
+  await page.getByText("Set the details yourself").click();
+  await page.getByLabel("Starting year").fill("1650");
+  await expect(page.getByRole("dialog").locator(".start-preview")).toContainText("1650");
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await expect(field).toHaveValue(text);
+  expect(prompts).toEqual([text]);
+});
+
 test("a custom phone start runs one retiring world worker and no terrain worker", async ({ page }) => {
   await page.addInitScript(() => {
     const w = window as any, Native = window.Worker;
@@ -27,12 +66,10 @@ test("a custom phone start runs one retiring world worker and no terrain worker"
     };
   });
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Choose starting details" })).toBeVisible();
+  await expect(page.getByLabel("Describe a life")).toBeVisible();
   expect(await page.evaluate(() => (window as any).worldWorkers.length)).toBe(0);
-  await page.getByRole("button", { name: "Choose starting details" }).click();
-  const setup = page.getByRole("dialog", { name: "Create a world" });
-  await setup.getByLabel("Describe your starting situation").fill("A Roman baker in Rome, 100 CE");
-  await setup.getByRole("button", { name: "Begin", exact: true }).click();
+  await page.getByLabel("Describe a life").fill("A Roman baker in Rome, 100 CE");
+  await page.getByRole("button", { name: "Begin", exact: true }).click();
   await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });
   await expect(page.locator(".game-container canvas")).toHaveAttribute("data-terrain-ready", "true", { timeout: 60000 });
   expect(await page.evaluate(() => (window as any).worldWorkers.length)).toBe(1);
@@ -114,7 +151,6 @@ async function enterLife(page: Page) {
     "true",
     { timeout: 40000 },
   );
-  await page.getByRole("button", { name: "Begin your day", exact: true }).click();
   await expect(page.locator(".plot-card")).toBeHidden();
   await page.evaluate(() => {
     const r = (window as any).__uhs;
@@ -179,8 +215,11 @@ test("opening stories keep their action visible and their text readable", async 
     r.engine.state.clock++;
     r.emit();
   });
+  await page.getByRole("button", { name: "Open character panel" }).click();
+  await page.getByRole("tab", { name: "Today" }).click();
+  await page.getByRole("button", { name: "Read your opening story" }).click();
   const card = page.locator(".plot-card"), reader = card.locator(".plot-reader");
-  const begin = card.getByRole("button", { name: "Begin your day", exact: true });
+  const begin = card.getByRole("button", { name: "Return to game", exact: true });
   await expect(begin).toBeFocused();
   for (const [width, height] of [[320, 568], [390, 664], [844, 390], [1440, 900]]) {
     await page.setViewportSize({ width, height });

@@ -21,7 +21,7 @@ const STATUS: Record<string, string> = { documented: "documented", inference: "l
 const odds = (p: number) => (p >= 0.5 ? "likely" : p >= 0.2 ? "possible" : "less likely");
 const blank = () => ({ surname: "", place: "", decade: "" });
 
-export function FamilyStart({ disabled, onStart }: { disabled: boolean; onStart: (start: { prompt: string; year: number; at: number[]; work: string; place?: string }, community: Community, familyName: string) => void }) {
+export function FamilyStart({ onStart }: { onStart: (start: { prompt: string; year: number; at: number[]; work: string; place?: string }, community: Community, familyName: string) => void }) {
   const [rows, setRows] = useState([blank(), blank()]);
   const [found, setFound] = useState<(Suggestion[] | undefined)[]>([]);
   const [chosen, setChosen] = useState<[number, string]>();
@@ -55,7 +55,7 @@ export function FamilyStart({ disabled, onStart }: { disabled: boolean; onStart:
                 // The first start and the deeper one are in the homeland, where the family are locals.
                 const named = n === 0 || n === s.community.starts.length || start.year < 1750 ? "local" : NAMING[s.community.key.split(":")[0]];
                 return (
-                <button key={start.prompt} disabled={disabled} onClick={() => { setChosen([i, s.community.key]); onStart(start, named, r.surname.trim().replace(/^\p{Ll}/u, (c) => c.toUpperCase())); }}>
+                <button key={start.prompt} onClick={() => { setChosen([i, s.community.key]); onStart(start, named, r.surname.trim().replace(/^\p{Ll}/u, (c) => c.toUpperCase())); }}>
                   {start.prompt}
                 </button>
               );})}
@@ -63,7 +63,7 @@ export function FamilyStart({ disabled, onStart }: { disabled: boolean; onStart:
           ))}
         </div>
       ))}
-      <button disabled={disabled || !rows.some((r) => r.surname.trim())} onClick={() => void suggest()}>Suggest</button>
+      <button disabled={!rows.some((r) => r.surname.trim())} onClick={() => void suggest()}>Suggest</button>
       {pick && given && (
         <div className="weaver-family-note">
           <p>From you: {[given.surname.trim(), given.place.trim(), given.decade && `${Math.floor(Number(given.decade) / 10) * 10}s`].filter(Boolean).join(", ")}.</p>

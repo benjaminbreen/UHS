@@ -147,7 +147,7 @@ import { WorldScene } from "../render/WorldScene";
 import { PlotCard, STORY_LOOK_KEY, type StoryLook } from "./PlotCard";
 import { plotKnown, type PlotCard as PlotCardData } from "../core/plot";
 import { happyYoungChildNear, markOf } from "../core/kin";
-import { WorldSetup } from "./WorldSetup";
+import { Splash } from "./Splash";
 import { MapModal } from "./MapModal";
 import { CycleThumb, ItemIcon, Sprite, Minimap, timeLabel } from "./components";
 import { AreaMap } from "./Minimap";
@@ -409,6 +409,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     return () => { runtime.onBedtime = undefined; };
   }, [runtime]);
   const [card, setCard] = useState<PlotCardData>();
+  const [opening, setOpening] = useState<PlotCardData>();
   const [inspecting, setInspecting] = useState<string>();
   const [making, setMaking] = useState<{ first?: string }>();
   const [gaming, setGaming] = useState<{ place: string; where: string; game: TableGame; seed: string; seats: Seat[] }>();
@@ -447,7 +448,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     const panel = modalPanel.current;
     if (!panel) return;
     const previous = document.activeElement as HTMLElement | null;
-    panel.querySelector<HTMLButtonElement>(".close-modal")?.focus({ preventScroll: true });
+    panel.querySelector<HTMLButtonElement>(".close-modal, .splash-return")?.focus({ preventScroll: true });
     const trap = (event: KeyboardEvent) => {
       if (event.key !== "Tab") return;
       const controls = [...panel.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href], [tabindex="0"]')]
@@ -816,6 +817,10 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     if ((first?.kind === "speech" || first?.scene) && (runtime.workHold !== undefined || runtime.passing)) return;
     const next = engine.cards.shift();
     if (!next) return;
+    if (next.kind === "title") {
+      setOpening(next);
+      return;
+    }
     runtime.hold(true);
     setCard(next);
     if (next.kind === "ending") void gameAudio()?.plotResolution();
@@ -1022,7 +1027,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   useEffect(() => {
     let fieldHold: string | undefined, nextStroke = 0;
     const listener = (e: KeyboardEvent) => {
-      if (runtime.timeTravelLocked || runtime.workInProgress) return;
+      if (runtime.timeTravelLocked || runtime.workInProgress || modal === "world") return;
       if ((e.metaKey || e.ctrlKey) && e.code === "Digit3") {
         e.preventDefault();
         if (!e.repeat) {
@@ -2734,9 +2739,30 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                 {sideTab === "today" && (() => {
                   const pr = runtime.engine.state.complex?.kind === "prison" ? runtime.engine.state.complex : undefined;
                   const fug = !pr ? runtime.engine.state.fugitive : undefined;
+                  const brief = day === 1 ? setting?.brief : undefined;
+                  const scene = brief?.hook ?? brief?.moment?.doing;
+                  const companion = scene && obs.actors.find((a) => a.kind === "human" && a.pos.space === p.pos.space &&
+                    (brief?.moment?.with.includes(a.name) || brief?.kin?.some((k) => k.name === a.name) || brief?.figures?.some((f) => f.name === a.name)));
                   const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
                   return (
                   <div className="today">
+                    {scene && (
+                      <div className="today-scene">
+                        <p>{scene}</p>
+                        {companion ? <button onClick={() => {
+                          if (phone) setSidebar(false);
+                          if (distance(p.pos, companion.pos) <= 2.5) openDialogue(companion.id);
+                          else runtime.approach(companion.id, () => openDialogue(companion.id));
+                        }}>Talk to {companion.name} →</button>
+                        : brief?.aim && aim ? <button onClick={() => setTask({ kind: "aim" })}>View your aim →</button>
+                        : <button onClick={() => setSideTab("around")}>Look nearby →</button>}
+                      </div>
+                    )}
+                    {day === 1 && opening && <button className="today-story" onClick={() => {
+                      runtime.hold(true);
+                      setCard(opening);
+                      if (phone) setSidebar(false);
+                    }}>Read your opening story</button>}
                     {pr && (() => {
                       const short = pr.sentence.kind !== "life" && pr.sentence.daysLeft <= 365;
                       const yrs = Math.round(pr.sentence.daysLeft / 365);
@@ -3004,7 +3030,19 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
           }}
         />
       )}
-      {modal && modal !== "dialogue" && modal !== "time" && modal !== "evening" && modal !== "years" && (
+      {modal === "world" && (
+        <section ref={modalPanel} className="new-world-start" data-modal="true" role="dialog" aria-modal="true" aria-label="New world">
+          <Splash onClose={() => setModal(null)} onStart={(engine) => {
+            runtime.zoom = 1;
+            runtime.quick = readQuick();
+            runtime.replace(engine);
+            setOpening(undefined);
+            setSideTab("today");
+            setModal(null);
+          }} />
+        </section>
+      )}
+      {modal && modal !== "world" && modal !== "dialogue" && modal !== "time" && modal !== "evening" && modal !== "years" && (
         <div
           className="modal-backdrop"
           onMouseDown={(e) => {
@@ -3016,7 +3054,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
             className={`modal modal-${modal}`}
             role="dialog"
             aria-modal="true"
-            aria-label={modal === "world" ? "Create a world" : modal}
+            aria-label={modal}
             data-modal="true"
           >
             <button
@@ -3026,16 +3064,6 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
             >
               <X size={20} />
             </button>
-            {modal === "world" && (
-              <WorldSetup
-                initialSeed={obs.manifest.seed}
-                onStart={(engine) => {
-                  runtime.zoom = engine.world.pack.setting ? 1 : 2;
-                  runtime.replace(engine);
-                  setModal(null);
-                }}
-              />
-            )}
             {modal === "dialogue-tester" &&
               import.meta.env.DEV &&
               DialogueTester && (

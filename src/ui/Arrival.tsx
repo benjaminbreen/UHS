@@ -19,7 +19,7 @@ export function Arrival({ setting, engine, character, ready = !!engine, onEnter,
   onEnter: () => void;
   onCancel: () => void;
 }) {
-  const { requested, setRequested, leaving, opening, player, age, appearance, sex } = useArrival({ setting, engine, character, ready, onEnter });
+  const { requested, setRequested, leaving, opening, player, age, appearance, sex, scene } = useArrival({ setting, engine, character, ready, onEnter });
   const birth = birthPercentile(setting.year);
   const work = engine?.dailyGoals().find((g) => g.slot === "work")?.text;
   const aim = engine?.state.lifeAim;
@@ -27,7 +27,7 @@ export function Arrival({ setting, engine, character, ready = !!engine, onEnter,
     if (event.target === event.currentTarget && event.animationName === "arrival-depart") onEnter();
   }}>
     <div className="arrival-scene" style={{ backgroundImage: `url(${arrivalBackdrop(setting)})` }} />
-    <div className="arrival-top"><span>Universal History Simulator</span><button type="button" onClick={onCancel}>Back</button></div>
+    <div className="arrival-top"><span>Universal History Simulator</span><button type="button" onClick={onCancel}>{scene ? "Edit" : "Back"}</button></div>
     <section className="arrival-strip">
       <div className="arrival-person" aria-busy={!player}>
         <ArrivalPortrait appearance={appearance} age={age} />
@@ -36,6 +36,7 @@ export function Arrival({ setting, engine, character, ready = !!engine, onEnter,
           {player ? <div className="arrival-details is-ready">
             <p>{age} · {sex === "female" ? "Woman" : sex === "male" ? "Man" : "Person"} · {player.role}</p>
             {!engine && <p className="arrival-loading arrival-goal" role="status">Preparing your world…</p>}
+            {scene && <p className="arrival-goal">{scene}</p>}
             {work && <p className="arrival-goal"><small>Today's work</small>{work}</p>}
             {aim && <p className="arrival-aim"><small>{aimLabel(aim)}</small>{aim.text}</p>}
           </div> : <div className="arrival-details">

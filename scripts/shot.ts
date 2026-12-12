@@ -92,7 +92,7 @@ async function openWorld(
     stage = next;
     log(`shot ${label} [${elapsed()}] ${stage}`);
   };
-  const startError = page.locator(".modal-world [role='alert'], .splash-content:not([inert]) .splash-error").filter({ visible: true });
+  const startError = page.locator(".splash-content:not([inert]) [role='alert']").filter({ visible: true });
   const waitForStart = async (target: Locator) => {
     await target.filter({ visible: true }).or(startError).first().waitFor();
     if (await startError.first().isVisible())
@@ -104,32 +104,25 @@ async function openWorld(
     url.searchParams.set("start", prompt);
     if (seed) url.searchParams.set("seed", seed);
     if (process.env.UHS_GROUND) url.searchParams.set("ground", process.env.UHS_GROUND);
+    if (!paid) await page.route("**/api/world-weaver", (route) => route.fulfill({ json: { enabled: false } }));
     await page.goto(url.href, { waitUntil: "domcontentloaded" });
     await page.locator("#opening-prompt").fill(prompt);
     phase("submitting the starting prompt");
     submitted = true;
-    await page.getByRole("button", { name: "Begin", exact: true }).click();
-    // A prompt that only partly matches opens the details dialog, whose own
-    // Begin starts play; one that matches outright starts at once.
-    const confirm = page.locator(".modal-world").getByRole("button", { name: "Begin", exact: true });
-    await waitForStart(confirm.or(page.locator(".arrival, .descent")));
-    if (await confirm.isVisible()) await confirm.click();
+    const begin = page.locator(".splash-begin:enabled");
+    await waitForStart(begin);
+    await begin.click();
     const enter = page.getByRole("button", { name: /Enter life/ });
     phase("generating the world");
     await waitForStart(enter);
     phase("entering the game");
     await enter.click();
     await page.waitForFunction(() => !!(window as any).historySim);
-    // An office worker's game opens at the computer and the intro card waits behind it.
     const computer = page.locator(".computer .computer-name button");
-    const intro = page.getByRole("button", { name: /^(Begin your day|Continue)$/ });
-    await computer.or(intro).first().waitFor({ timeout: shotTimeout });
     if (await computer.isVisible()) {
       if (process.env.UHS_COMPUTER) return;
       await computer.click();
     }
-    phase("dismissing the intro card");
-    await intro.click();
     await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: shotTimeout });
     phase("initializing the renderer");
     await waitVisualSettle(page, shotTimeout);

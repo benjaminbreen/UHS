@@ -35,7 +35,6 @@ test("a door is solid until it is opened, and the leaf follows it", async ({
   await expect
     .poll(() => canvas.getAttribute("data-doors"), { timeout: 20_000 })
     .toMatch(/\/[1-9]/);
-  await page.getByRole("button", { name: /^(Begin your day|Continue)$/ }).click({ timeout: 30000 });
   await expect(page.getByRole("dialog")).toHaveCount(0);
   // The player's own household: its door must answer them.
   const door = await page.evaluate(() => {
@@ -110,7 +109,6 @@ test("knocking runs, and an open door is walked through", async ({ page }) => {
   });
 
   // Knocking has to survive the command schema, not just the engine.
-  await page.getByRole("button", { name: /^(Begin your day|Continue)$/ }).click({ timeout: 30000 });
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const knocked = await page.evaluate((APPROACH) => {
     const r = (window as any).__uhs,

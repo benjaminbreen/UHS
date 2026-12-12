@@ -89,7 +89,7 @@ export async function worldWeaver(
     return json(
       {
         error:
-          "World Weaver is not configured on this server. Procedural mode works without it.",
+          "World Weaver is not configured on this server. Choose Create offline to play.",
       },
       503,
     );
@@ -124,7 +124,6 @@ export async function worldWeaver(
     );
   }
   const local = resolveSetting(input.prompt);
-  if (!("error" in local) && (local.setting.situation || local.setting.placeId === "overlook-hotel")) return json({ setting: local.setting });
   const q = normalize(input.prompt),
     matches = places.filter((p) =>
       [p.name, ...p.aliases].some((a) => q.includes(normalize(a))),
@@ -199,7 +198,7 @@ User description: ${input.prompt}`;
       return json(
         {
           error:
-            "The model provider could not complete the request. Your description is preserved; procedural mode is available.",
+            "The model provider could not complete the request. Your description is saved here. Try again or choose Create offline.",
         },
         502,
       );
@@ -251,12 +250,13 @@ User description: ${input.prompt}`;
       ...(weather && weatherSeason[weather] ? { season: weatherSeason[weather] } : {}),
       ...(chosen.age ? { character: { age: chosen.age, hunger: 10, fatigue: 2 } } : {}),
     });
-    return json({ setting: chosen.situation ? applySituation(setting, chosen.situation) : setting });
+    const situation = ("setting" in local && local.setting.situation) || chosen.situation;
+    return json({ setting: situation ? applySituation(setting, situation) : setting });
   } catch {
     return json(
       {
         error:
-          "World Weaver timed out or returned an unusable setting. Your description is preserved; procedural mode is available.",
+          "World Weaver timed out or returned an unusable setting. Your description is saved here. Try again or choose Create offline.",
       },
       502,
     );

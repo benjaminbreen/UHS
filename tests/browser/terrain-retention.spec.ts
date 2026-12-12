@@ -4,7 +4,6 @@ test("minimaps finish their first build and zoom rebuilds during view updates", 
   await page.goto("/?start=A%20Roman%20baker%20in%20Ostia%2C%20100%20CE&seed=minimap-rebuild");
   await page.getByRole("button", { name: "Begin", exact: true }).click();
   await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });
-  await page.getByRole("button", { name: /^(Begin your day|Continue)$/ }).click();
   await expect(page.locator("canvas.minimap")).toHaveAttribute("data-map-builds", "1", { timeout: 30000 });
   await page.getByRole("button", { name: "Open regional map", exact: true }).click();
   const map = page.locator("canvas.large-map");
@@ -123,7 +122,6 @@ test("a world redraw keeps the player and NPC head positions between animation f
   await page.goto("/?start=A%20tailor%20in%20London%2C%201400&seed=sprite-audit");
   await page.getByRole("button", { name: "Begin", exact: true }).click();
   await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });
-  await page.getByRole("button", { name: /^(Begin your day|Continue)$/ }).click();
   await page.waitForFunction(() => {
     const scene = (window as any).uhsGame?.scene.getScene("world");
     return scene?.entities.get("player")?.texture.key.startsWith("character-") &&
@@ -148,7 +146,9 @@ test("a world redraw keeps the player and NPC head positions between animation f
 test("rasterised terrain survives a trip indoors", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "More starts", exact: true }).click();
+  await page.getByText("Browse starting lives").click();
   await page.getByRole("button", { name: /Korean farmer/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Begin" }).click();
   await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });
   const canvas = page.locator(".game-container canvas");
   await expect(canvas).toHaveAttribute("data-ready", "true", {

@@ -1,16 +1,60 @@
 import { expect, test } from "@playwright/test";
 
+test("World Weaver gets a typed local match once and carries the scene into Today", async ({ page }) => {
+  const text = "A printer in London, 1666";
+  const hook = "Your neighbour has found a cart with room for one case of type.";
+  const prompts: string[] = [];
+  await page.route("**/api/world-weaver", async (route) => {
+    const req = route.request();
+    if (req.method() === "GET") return route.fulfill({ json: { enabled: true } });
+    prompts.push(req.postDataJSON().prompt);
+    const setting = await page.evaluate(async (q) => {
+      const path = "/src/content/geography/resolve.ts";
+      return (await import(path)).resolveSetting(q, "wwreview").setting;
+    }, text);
+    await route.fulfill({ json: { setting: {
+      ...setting, characterName: "Thomas Wood",
+      brief: {
+        hook, sex: "male",
+        figures: [{ name: "Will Cole", role: "neighbour", sex: "male", documented: false }],
+        moment: { where: "home", with: ["Will Cole"], doing: "Choosing a case of type", hour: 17 },
+      },
+    } } });
+  });
+  await page.goto("/?seed=wwreview");
+  const field = page.getByLabel("Describe a life");
+  await field.fill(text);
+  await field.press("Tab");
+  await field.focus();
+  expect(prompts).toEqual([]);
+  await page.getByRole("button", { name: /^Create my start/ }).click();
+  await expect(page.locator(".descent-side")).toContainText(hook, { timeout: 30000 });
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(field).toHaveValue(text);
+  await page.getByRole("button", { name: /^Return to my start/ }).click();
+  await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });
+  await expect(page.locator(".descent-side")).toBeHidden({ timeout: 60000 });
+  await expect(page.locator(".today-scene")).toContainText(hook);
+  await expect(page.getByRole("button", { name: "Read your opening story" })).toBeVisible();
+  await expect(page.locator(".today-scene button")).toContainText("Talk to Will Cole");
+  await expect(page.locator(".plot-card")).toBeHidden();
+  await page.getByRole("button", { name: "New world" }).click();
+  await expect(field).toBeEmpty();
+  await field.fill("Cosmonaut in trouble");
+  await expect(page.getByRole("button", { name: /^Create my start/ })).toBeEnabled();
+  await page.getByRole("button", { name: "Return to game" }).click();
+  await expect(page.locator(".today-scene")).toContainText(hook);
+  await page.getByRole("button", { name: /Talk to Will Cole/ }).click();
+  await expect(page.getByRole("dialog", { name: /Conversation with Will Cole/ })).toBeVisible();
+  expect(prompts).toEqual([text]);
+});
+
 test("interiors stay centered when they fit and follow within the building at higher zoom", async ({ page }) => {
   await page.goto("/");
   await page.locator("#opening-prompt").fill("A potter in Central India, 304 BCE");
   await page.getByRole("button", { name: "Begin", exact: true }).click();
-  await Promise.race([
-    page.getByRole("dialog").getByRole("button", { name: "Begin", exact: true }).click({ timeout: 15000 }).catch(() => {}),
-    page.getByRole("button", { name: /Enter life/ }).waitFor({ timeout: 15000 }),
-  ]);
   await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });
   await expect(page.locator(".game-container canvas")).toHaveAttribute("data-ready", "true", { timeout: 40000 });
-  await page.getByRole("button", { name: /Begin your day/ }).click();
   await page.evaluate(() => {
     const r = (window as any).__uhs, e = r.engine;
     r.stop();
@@ -84,7 +128,6 @@ test("task views browse the day without moving the player or opening game shortc
   await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });
   await expect(page.locator(".game-container canvas")).toHaveAttribute("data-ready", "true", { timeout: 40000 });
   expect(await page.evaluate(() => (window as any).__uhs.engine.world.pack.setting.year)).toBe(100);
-  await page.getByRole("button", { name: /^(Begin your day|Continue)$/ }).click();
   await page.getByRole("tab", { name: "Today", exact: true }).click();
   await page.locator(".today-work .work-card-head").click();
   await page.getByRole("button", { name: "About today's work", exact: true }).click();
@@ -126,15 +169,8 @@ for (const [id, prompt, landform, camp] of [
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto("/");
-    await page.getByRole("button", { name: "Choose starting details" }).click();
-    await page.getByRole("button", { name: /^World Weaver/ }).click();
-    await page
-      .getByPlaceholder("Describe a place, period, and character…")
-      .fill(prompt);
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Begin", exact: true })
-      .click();
+    await page.getByLabel("Describe a life").fill(prompt);
+    await page.getByRole("button", { name: /^Create my start/ }).click();
     await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });
     await page.waitForFunction(() => !!(window as any).__uhs?.engine, null, {
       timeout: 150000,
@@ -188,8 +224,6 @@ test("running impacts hurt and fatal fire offers a new world", async ({ page }) 
   await page.getByRole("button", { name: "Begin", exact: true }).click();
   await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });
   await expect(page.locator(".game-container canvas")).toHaveAttribute("data-ready", "true", { timeout: 40000 });
-  // The day's opening card would cover the death card, and swallows arrows while it closes.
-  await page.getByRole("button", { name: /^(Begin your day|Continue)$/ }).click();
   await expect(page.locator(".plot-card")).toBeHidden();
   await page.evaluate(() => {
     const r = (window as any).__uhs, e = r.engine;
@@ -257,12 +291,8 @@ test("refusing to leave during dialogue ends talk and produces a real threat", a
   await page.goto("/");
   await page.locator("#opening-prompt").fill("A Roman baker in Ostia, 100 CE");
   await page.getByRole("button", { name: "Begin", exact: true }).click();
-  const confirm = page.locator(".modal-world").getByRole("button", { name: "Begin", exact: true });
-  await confirm.or(page.locator(".arrival")).waitFor({ state: "visible", timeout: 30000 });
-  if (await confirm.isVisible()) await confirm.click();
   await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });
   await expect(page.locator(".game-container canvas")).toHaveAttribute("data-ready", "true", { timeout: 40000 });
-  await page.getByRole("button", { name: /Begin your day/ }).click();
   await page.evaluate(() => {
     const r = (window as any).__uhs, e = r.engine;
     r.stop();
@@ -317,11 +347,7 @@ test("sidebar previews link to the world without moving or selecting, and empty 
   await page.goto("/?start=A%20Roman%20baker%20in%20Ostia%2C%20100%20CE&seed=ui-sidebar-polish");
   await page.locator("#opening-prompt").fill("A Roman baker in Ostia, 100 CE");
   await page.getByRole("button", { name: "Begin", exact: true }).click();
-  const confirm = page.getByRole("dialog").getByRole("button", { name: "Begin", exact: true });
-  await confirm.or(page.locator(".arrival")).waitFor({ state: "visible", timeout: 30000 });
-  if (await confirm.isVisible()) await confirm.click();
   await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });
-  await page.getByRole("button", { name: /^(Begin your day|Continue)$/ }).click();
   await expect(page.locator(".game-container canvas")).toHaveAttribute("data-ready", "true", { timeout: 60000 });
   const before = await page.evaluate(() => {
     const r = (window as any).__uhs;
@@ -436,12 +462,8 @@ test("a walking NPC stays beside the player while the conversation is open", asy
   await page.goto("/?start=A%20Roman%20baker%20in%20Ostia%2C%20100%20CE&seed=talk-routine");
   await page.locator("#opening-prompt").fill("A Roman baker in Ostia, 100 CE");
   await page.getByRole("button", { name: "Begin", exact: true }).click();
-  const confirm = page.getByRole("dialog").getByRole("button", { name: "Begin", exact: true });
-  await confirm.or(page.locator(".arrival")).waitFor({ state: "visible", timeout: 30000 });
-  if (await confirm.isVisible()) await confirm.click();
   await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });
   await expect(page.locator(".game-container canvas")).toHaveAttribute("data-ready", "true", { timeout: 40000 });
-  await page.getByRole("button", { name: /Begin your day/ }).click();
   const start = await page.evaluate(() => {
     const r = (window as any).__uhs, e = r.engine;
     r.stop();
@@ -485,12 +507,8 @@ test("walking indoors does not replay an earlier swing", async ({ page }) => {
   await page.goto("/?start=A%20Roman%20baker%20in%20Ostia%2C%20100%20CE&seed=indoor-swing");
   await page.locator("#opening-prompt").fill("A Roman baker in Ostia, 100 CE");
   await page.getByRole("button", { name: "Begin", exact: true }).click();
-  const confirm = page.getByRole("dialog").getByRole("button", { name: "Begin", exact: true });
-  await confirm.or(page.locator(".arrival")).waitFor({ state: "visible", timeout: 30000 });
-  if (await confirm.isVisible()) await confirm.click();
   await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });
   await expect(page.locator(".game-container canvas")).toHaveAttribute("data-ready", "true", { timeout: 40000 });
-  await page.getByRole("button", { name: /Begin your day/ }).click();
   await page.evaluate(() => {
     const r = (window as any).__uhs, e = r.engine;
     r.stop();

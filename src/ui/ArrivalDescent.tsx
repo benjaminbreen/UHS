@@ -81,7 +81,7 @@ function householdSummary({ player, households, actors }: Snapshot) {
 
 /** The arrival as a descent: the map closes on the place while the game's own
  * sidebar fills in, then the live start map shows through behind it. */
-export function ArrivalDescent({ setting, engine, character, ready = !!engine, onEnter, onCancel }: {
+export function ArrivalDescent({ setting, engine, character, ready: previewReady, onEnter, onCancel }: {
   setting: WorldSetting;
   engine?: Engine;
   character?: StartingCharacter;
@@ -89,11 +89,13 @@ export function ArrivalDescent({ setting, engine, character, ready = !!engine, o
   onEnter: () => void;
   onCancel: () => void;
 }) {
-  const { requested, setRequested, leaving, opening, player, age, appearance, sex } = useArrival({ setting, engine, character, ready, onEnter });
+  const ready = previewReady ?? !!engine;
+  const { requested, setRequested, leaving, opening, player, age, appearance, sex, scene } = useArrival({ setting, engine, character, ready, onEnter });
   const stage = !player ? 0 : !engine ? 1 : !ready ? 2 : 3;
-  const live = stage === 3;
+  // In New world the game behind the atlas is still the previous life.
+  const live = stage === 3 && !!previewReady;
   const enter = useRef<HTMLButtonElement>(null);
-  useEffect(() => { if (live) enter.current?.focus({ preventScroll: true }); }, [live]);
+  useEffect(() => { if (ready) enter.current?.focus({ preventScroll: true }); }, [ready]);
   // Only once the game may show: set while it is still building, this made every
   // hidden frame's compositor commit slow and more than doubled the time to ready.
   const phase = leaving ? "leaving" : live ? "live" : undefined;
@@ -138,6 +140,7 @@ export function ArrivalDescent({ setting, engine, character, ready = !!engine, o
           {player && <p>{player.role} · <b>{age}</b>{sex === "female" ? " · woman" : sex === "male" ? " · man" : ""}</p>}
         </div>
       </div>
+      {scene && <div className="descent-card"><p>{scene}</p></div>}
       <dl className="descent-facts">
         {rows.map(([label, value]) => <div key={label} className={value === undefined ? "is-waiting" : undefined}>
           <dt>{label}</dt><dd>{value ?? <i />}</dd>
@@ -150,7 +153,7 @@ export function ArrivalDescent({ setting, engine, character, ready = !!engine, o
           <a href="https://www.prb.org/news/how-many-people-have-ever-lived-on-earth/" target="_blank" rel="noreferrer">Source</a></p>
       </div>}
       <div className="descent-actions">
-        <button type="button" className="descent-back" onClick={onCancel}>Back</button>
+        <button type="button" className="descent-back" onClick={onCancel}>{scene ? "Edit" : "Back"}</button>
         <button ref={enter} type="button" className="descent-enter" disabled={!engine || requested} onClick={() => setRequested(true)}>
           {requested ? "Entering life…" : engine ? "Enter life →" : `Building ${setting.location}…`}
         </button>

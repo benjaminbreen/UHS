@@ -7,6 +7,17 @@ generator turns it into a world. Entry files: `src/content/geography/types.ts`
 
 ## From prompt to setting
 
+The title screen and **New world** use the same form in `src/ui/Splash.tsx`.
+**Describe a life** accepts several lines. Choosing an example fills the field.
+Only **Create my start** or Enter sends a description to World Weaver. Shift+Enter
+adds a line. Returning from arrival keeps the result until the description changes.
+**Create offline** previews the local match and flags missing details before play.
+When World Weaver is unavailable, the form opens in offline mode.
+
+The suggested life, **Someone else** and **More starts** run locally. More starts
+holds the atlas, manual fields, family suggestions, curated lives and random
+start preferences. A resolved start link opens its own suggestion.
+
 - **Procedural.** `src/content/geography/resolve.ts` reads bundled place names,
   period words, dates, roles and seasons offline. Exact dates beat period
   words; a period picks a year from its range with the world seed. Years are
@@ -32,10 +43,11 @@ generator turns it into a world. Entry files: `src/content/geography/types.ts`
   ordinary. A role with no place ("car thief", "a thief") gets a city and
   year inside that work's dates and region. Words for a vessel ("astronaut",
   "cosmonaut") go aboard it, but count as unrecognised before its date.
-- **World Weaver.** If the local matcher cannot resolve a request, the optional
+- **World Weaver.** By default a submitted description goes to the optional
   `/api/world-weaver` endpoint (`server/world-weaver.ts`, Vercel handler
-  `api/world-weaver.ts`) interprets it into the same fields, including
-  coordinates for places outside the catalog. It uses `OPENAI_API_KEY` and
+  `api/world-weaver.ts`), even when the local matcher recognises it. The model
+  can supply coordinates for places outside the catalog. An explicit situation
+  recognised locally supplies its terrain, camp and head count. The endpoint uses `OPENAI_API_KEY` and
   `UHS_WORLD_WEAVER_MODEL` (default `gpt-6-luna`), is on when the key is set
   unless `UHS_WORLD_WEAVER_ENABLED=0`, and checks
   `UHS_WORLD_WEAVER_ACCESS_CODE` (`UHS_CLASSROOM_CODE` is an alias). Never give
@@ -52,7 +64,7 @@ generator turns it into a world. Entry files: `src/content/geography/types.ts`
   carries an age, a `tie` to the player and an `about` line onto their
   stand-in (`Actor.figure`); `dialogueContext` tells them who the player is,
   the day's hook and, for a documented figure, to answer as that real person.
-- **From your family.** The start screen's "Start from your family" panel
+- **From your family.** The "Start from your family" panel in More starts
   (`src/ui/FamilyStart.tsx`) takes a surname, the place a side of the family
   lived and a decade, and `suggestAncestors` (`src/content/ancestry/`) offers
   up to three communities that family plausibly belonged to, each with

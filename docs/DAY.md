@@ -217,6 +217,13 @@ like anyone else and work by holding.
 
 ## Where and when the first day opens
 
+Arrival shows the person and place while the world loads. A World Weaver
+opening also shows the scene. **Enter life** goes straight to play. On the
+first day, **Read your opening story** in Today opens the illustrated
+account of the household and its circumstances. If the start includes a
+scene, Today puts it first and offers a conversation with a named person in
+view, the person's aim, or a look nearby.
+
 `openDay` in the engine picks the moment from the seed and sets the clock;
 `startDay` puts the player there. Both read the trade's own steps.
 

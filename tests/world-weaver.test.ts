@@ -76,11 +76,11 @@ describe("World Weaver setting resolution", () => {
         }),
       );
     }) as typeof fetch;
-    const request = (code = "class") =>
+    const request = (code = "class", prompt = "Elizabethan London") =>
       new Request("http://local/api/world-weaver", {
         method: "POST",
         headers: { "X-World-Weaver-Code": code },
-        body: JSON.stringify({ prompt: "Elizabethan London" }),
+        body: JSON.stringify({ prompt }),
       });
     const env = {
       UHS_WORLD_WEAVER_ENABLED: "1",
@@ -117,6 +117,9 @@ describe("World Weaver setting resolution", () => {
     const body = await response.json();
     expect(body.setting).toEqual(setting);
     expect(calls).toBe(1);
+    const camp = await worldWeaver(request("class", "Roman military camp"), env, provider);
+    expect((await camp.json()).setting.situation.camp).toBe("military");
+    expect(calls).toBe(2);
     const named = await worldWeaver(
       new Request("http://local/api/world-weaver", {
         method: "POST",

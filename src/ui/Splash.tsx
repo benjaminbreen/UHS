@@ -5,21 +5,16 @@ import {
   Check,
   X,
   ChevronDown,
+  Shuffle,
   Link2,
-  Wheat,
-  Landmark,
-  Leaf,
-  MoveUpRight,
 } from "lucide-react";
-import { openings } from "../content/geography/openings";
 import { ArrivalPortrait } from "./ArrivalPortrait";
 import { appearanceForAge } from "../core/character";
 import type { WorldSetting } from "../content/geography/types";
 import type { Engine } from "../core/engine";
 import { placeLabel, regionAt } from "../content/geography/region-label";
 import { formatHistoricalYear } from "../core/calendar";
-import type { randomStart } from "../content/geography/random-start";
-import { readQuick, readStartMode, startModes, writeQuick, writeStartMode } from "./start-mode";
+import { readQuick, readStartMode, writeQuick } from "./start-mode";
 import { bannerFor, defaultBanner, smokeFor } from "./splash-banner";
 import { BannerSmoke } from "./BannerSmoke";
 import { SplashStars } from "./SplashStars";
@@ -29,20 +24,9 @@ import { arrivalVariant } from "./arrival-data";
 import { releaseTerrainWorker } from "../runtime/terrain-worker-owner";
 import { smallMemoryDevice } from "../runtime/device";
 import type { CharacterPrepared, StartingCharacter } from "../runtime/preparation";
-import { setVitalsEnabled, vitalsEnabled } from "../runtime/vitals";
 import "./splash.css";
-const HINTS = [
-  "A potter in Jenne-jeno, 800 CE",
-  "Rice farmer near Hangzhou, 1150",
-  "A nurse in Manchester, 1918",
-  "Inca herder above Cusco, 1490",
-  "Fisher on Tonga, 1200",
-  "Merchant in Samarkand, 1400",
-  "A weaver in Oaxaca, 1650",
-  "Hunter in the Dordogne, 15000 BCE",
-  "Clerk in Lagos, 1925",
-  "A scribe in Ur, 2100 BCE",
-];
+type Start = { seed: string; setting: WorldSetting; linked?: boolean };
+type Match = ReturnType<typeof import("../content/geography/resolve").resolveSetting>;
 type Starter = typeof import("../content/geography/random-start");
 let starter: Starter | null = null;
 let starterLoad: Promise<Starter> | null = null;
@@ -53,70 +37,86 @@ function loadStarter() {
   });
   return starterLoad;
 }
-const icons = {
-  arrow: MoveUpRight,
-  column: Landmark,
-  wheat: Wheat,
-  leaf: Leaf,
-};
 const WorldSetup = lazy(() =>
   import("./WorldSetup").then((m) => ({ default: m.WorldSetup })),
 );
+const StartPreview = lazy(() => import("./StartPreview").then((m) => ({ default: m.StartPreview })));
 const ArrivalScreen = arrivalVariant() === "strip" ? Arrival : ArrivalDescent;
 
 export function Splash({
   onStart,
   onPrepared,
   onCancel,
+  onClose,
   ready,
 }: {
   onStart: (engine: Engine) => void | Promise<void>;
   onPrepared?: (engine: Engine) => void;
   onCancel?: () => void;
+  onClose?: () => void;
   ready?: boolean;
 }) {
-  const [selected, setSelected] = useState<{
-    seed: string;
-    setting: WorldSetting;
-  }>();
+  const [selected, setSelected] = useState<Start>();
   const [aboutOpen, setAboutOpen] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
-  const [devMode, setDevMode] = useState(vitalsEnabled);
-  const [prompt, setPrompt] = useState(() => new URLSearchParams(location.search).get("start") ?? "");
-  const [hint] = useState(() => HINTS[Math.floor(Math.random() * HINTS.length)]);
+  const [prompt, setPrompt] = useState("");
+  const [draft, setDraft] = useState("");
+  const [access, setAccess] = useState<{ enabled: boolean; requiresCode: boolean }>();
+  const [offline, setOffline] = useState(false);
+  const [token, setToken] = useState("");
+  const [woven, setWoven] = useState<WorldSetting>();
+  const [match, setMatch] = useState<Match>();
+  const text = prompt.trim();
+  const local = offline || access?.enabled === false;
+  const examples = [
+    ["Photographer", local ? "Street photographer in 1920s New York" : "Street photographer in 1920s NYC"],
+    ["Dolphin trainer", local ? "Military dolphin trainer in San Diego, 1970" : "Military dolphin trainer"],
+    ["Shaman", "Neolithic shaman with a bad leg"],
+    ["Caesar", "Julius Caesar on the last day of his life"],
+    ["Cosmonaut", "Cosmonaut in trouble"],
+  ];
+  const [example, setExample] = useState(() => Math.floor(Math.random() * examples.length));
+  const matched = match && "setting" in match ? match.setting : undefined;
+  const needsCode = !local && access?.requiresCode && !woven;
+  const canCreate = local ? !!matched : access?.enabled && (!needsCode || !!token);
   const [quick, setQuick] = useState(readQuick);
   const [busy, setBusy] = useState("");
-  const [arrival, setArrival] = useState<{ setting: WorldSetting; character?: StartingCharacter; engine?: Engine; cancel?: () => void }>();
+  const [arrival, setArrival] = useState<{ setting: WorldSetting; character?: StartingCharacter; engine?: Engine }>();
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [warmReady, setWarmReady] = useState(false);
   const [rolling, setRolling] = useState(false);
-  const [typedSetting, setTypedSetting] = useState<WorldSetting>();
   const [panel, setPanel] = useState<"world" | "about" | "sources" | null>(
     null,
   );
-  const [seed] = useState(() => new URLSearchParams(location.search).get("seed") ?? `world-${crypto.randomUUID()}`);
+  const [seed] = useState(() => (!onClose && new URLSearchParams(location.search).get("seed")) || `world-${crypto.randomUUID()}`);
   const controller = useRef<AbortController | null>(null);
   const dialog = useRef<HTMLElement>(null);
   const bannerImg = useRef<HTMLImageElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const aboutRef = useRef<HTMLDivElement>(null);
-  const moreRef = useRef<HTMLDivElement>(null);
   const rollCount = useRef(0);
   const rollTimer = useRef<number>(undefined);
+  useEffect(() => {
+    const abort = new AbortController();
+    void fetch("/api/world-weaver", { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(5000)]) })
+      .then((r) => r.ok ? r.json() : null)
+      .then((r) => setAccess({ enabled: !!r?.enabled, requiresCode: !!r?.requiresCode }))
+      .catch(() => { if (!abort.signal.aborted) setAccess({ enabled: false, requiresCode: false }); });
+    return () => abort.abort();
+  }, []);
   useEffect(() => () => {
     controller.current?.abort();
     window.clearTimeout(rollTimer.current);
   }, []);
   useEffect(() => {
-    if (!panel) return;
+    if (!panel || arrival) return;
     const previous = document.activeElement as HTMLElement | null;
     dialog.current?.focus();
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") setPanel(null);
       if (e.key === "Tab") {
         const controls = dialog.current?.querySelectorAll<HTMLElement>(
-          "button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href]",
+          "button:not(:disabled), input:not(:disabled), select:not(:disabled), summary, a[href]",
         );
         if (!controls?.length) return;
         const first = controls[0],
@@ -139,9 +139,8 @@ export function Splash({
       window.removeEventListener("keydown", key);
       previous?.focus();
     };
-  }, [panel]);
+  }, [panel, !!arrival]);
   const randomizeCall = useRef(0);
-  const [startMode, setStartMode] = useState(readStartMode);
   /** The start being generated ahead of the click, if it is still the one on
    * screen. Generating a settlement takes about six seconds, which is time
    * the reader is already spending on this page. */
@@ -158,7 +157,6 @@ export function Splash({
   const cancelWarm = () => {
     const ready = warm.current;
     warm.current = undefined;
-    setPerson(undefined);
     setWarmReady(false);
     if (!ready) return;
     ready.abort.abort();
@@ -168,6 +166,7 @@ export function Splash({
   const prewarm = (next: { seed: string; setting: WorldSetting }) => {
     if (controller.current) return;
     cancelWarm();
+    setPerson(undefined);
     // On a phone, preparing a random start speculatively on the splash loads a
     // full world and worker that get thrown away the moment the user picks a
     // setting — build only the character preview until Begin.
@@ -204,13 +203,9 @@ export function Splash({
     warm.current = prepared;
   };
   useEffect(() => cancelWarm, []);
-  const applyStart = (next: ReturnType<typeof randomStart>) => {
+  const applyStart = (next: Start) => {
     setSelected(next);
-    setTypedSetting(undefined);
     prewarm(next);
-    setPrompt(
-      `${next.setting.role} in ${placeLabel(next.setting)}, ${formatHistoricalYear(next.setting.year)}`,
-    );
     setError("");
     if (rollCount.current++ > 0) {
       setRolling(true);
@@ -218,48 +213,40 @@ export function Splash({
       rollTimer.current = window.setTimeout(() => setRolling(false), 220);
     }
   };
-  const clearPrompt = () => {
-    randomizeCall.current++;
-    cancelWarm();
-    setSelected(undefined);
-    setTypedSetting(undefined);
-    setPrompt("");
-    setError("");
-    inputRef.current?.focus();
-  };
-  const randomize = async (mode = startMode) => {
-    // Draw synchronously once loaded so a click lands before the next read;
-    // while loading, only the latest call may land.
-    if (starter) return applyStart(starter.randomStart(mode));
+  const randomize = async () => {
     const call = ++randomizeCall.current;
-    const loaded = await loadStarter();
-    if (call !== randomizeCall.current) return;
-    applyStart(loaded.randomStart(mode));
+    const loaded = starter ?? await loadStarter();
+    if (call === randomizeCall.current) applyStart(loaded.randomStart(readStartMode()));
+  };
+  const edit = (value: string, keepDraft = false) => {
+    randomizeCall.current++;
+    if (value.trim()) cancelWarm();
+    else if (!selected) void randomize();
+    else if (!person && !warm.current) prewarm(selected);
+    setPrompt(value);
+    setDraft(keepDraft ? prompt : "");
+    setMatch(undefined);
+    if (!keepDraft) setWoven(undefined);
+    setError("");
   };
   const copyStartLink = async () => {
     const { scenarioUrl } = await import("../content/geography/url");
-    let rel: string | undefined;
-    if (selected) {
-      rel = scenarioUrl(selected.setting, { pace: quick ? "quick" : undefined });
-    } else if (prompt.trim()) {
-      const { resolveSetting } = await import("../content/geography/resolve");
-      const resolved = resolveSetting(prompt.trim(), seed);
-      if ("setting" in resolved && !resolved.needsInterpretation) {
-        rel = scenarioUrl(resolved.setting, { pace: quick ? "quick" : undefined });
-      } else {
-        const params = new URLSearchParams({ start: prompt.trim() });
-        if (quick) params.set("pace", "quick");
-        rel = `/?${params.toString()}`;
-      }
+    if (!text && !selected) return;
+    const params = new URLSearchParams({ start: text });
+    if (quick) params.set("pace", "quick");
+    const rel = text ? `/?${params}` : scenarioUrl(selected!.setting, { pace: quick ? "quick" : undefined });
+    try {
+      await navigator.clipboard.writeText(new URL(rel, location.origin).href);
+    } catch {
+      setError("Couldn’t copy the link. Allow clipboard access and try again.");
+      return;
     }
-    if (!rel) return;
-    await navigator.clipboard?.writeText(new URL(rel, location.origin).href).catch(() => {});
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1800);
   };
   // Open on a URL-linked start when present, otherwise a random start.
   useEffect(() => {
-    if (location.pathname !== "/" || location.search) {
+    if (!onClose && (location.pathname !== "/" || location.search)) {
       const call = ++randomizeCall.current;
       void import("../content/geography/url").then(({ parseScenarioUrl }) => {
         if (call !== randomizeCall.current) return;
@@ -270,9 +257,9 @@ export function Splash({
           writeQuick(isQuick);
         }
         if (parsed?.setting) {
-          const start = { seed: parsed.seed, setting: parsed.setting };
+          const start = { seed: parsed.seed, setting: parsed.setting, linked: true };
           applyStart(start);
-          if (parsed.autoStart) void launch(undefined, start);
+          if (parsed.autoStart) void launch(start);
           return;
         }
         if (parsed?.prompt) {
@@ -286,44 +273,25 @@ export function Splash({
     void randomize();
   }, []);
   useEffect(() => {
-    if (selected) {
-      setTypedSetting(undefined);
-      return;
-    }
-    const text = prompt.trim();
-    if (text.length < 3) {
-      setTypedSetting(undefined);
-      return;
-    }
+    if (!text) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
       void import("../content/geography/resolve").then(({ resolveSetting }) => {
-        if (cancelled) return;
-        const resolved = resolveSetting(text, seed);
-        setTypedSetting("setting" in resolved ? resolved.setting : undefined);
+        if (!cancelled) setMatch(resolveSetting(text, seed));
       });
-    }, 350);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [prompt, selected, seed]);
+    }, 250);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [prompt, seed]);
   useEffect(() => {
     if (!aboutOpen) return;
     const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
     aboutRef.current?.scrollIntoView({ behavior, block: "end" });
   }, [aboutOpen]);
   useEffect(() => {
-    if (!moreOpen) return;
-    const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
-    const t = window.setTimeout(() => {
-      moreRef.current?.scrollIntoView({ behavior, block: "nearest" });
-    }, 180);
-    return () => window.clearTimeout(t);
-  }, [moreOpen]);
-  useEffect(() => {
     if (panel || arrival || busy) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && onClose) onClose();
+      if (text) return;
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key !== "r" && e.key !== "R") return;
       const active = document.activeElement as HTMLElement | null;
@@ -346,8 +314,9 @@ export function Splash({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [panel, arrival, busy, startMode]);
-  const previewSetting = selected?.setting ?? typedSetting;
+  }, [panel, arrival, busy, text, onClose]);
+  const first = person?.name.split(" ")[0];
+  const previewSetting = text ? (!local && woven || matched) : selected?.setting;
   const region = previewSetting
     ? regionAt(previewSetting.lon, previewSetting.lat)
     : undefined;
@@ -373,10 +342,7 @@ export function Splash({
     const t = window.setTimeout(() => setPrevBanner(undefined), 380);
     return () => window.clearTimeout(t);
   }, [prevBanner, bannerReady]);
-  const launch = async (
-    request?: string,
-    selection: typeof selected | null = selected,
-  ) => {
+  const launch = async (start?: Start) => {
     if (controller.current) return;
     randomizeCall.current++;
     setError("");
@@ -385,32 +351,33 @@ export function Splash({
     setBusy("Preparing your world…");
     if (!smallMemoryDevice()) void import("../runtime/bootstrap");
     try {
-      const { prepareConnectedStart } = await import("../runtime/preparation");
-      let worldSeed = seed;
-      let setting;
-      if (selection) {
-        setting = selection.setting;
-        worldSeed = selection.seed;
-      } else if (request) {
-        const { resolveSetting } = await import("../content/geography/resolve");
-        const resolved = resolveSetting(request, worldSeed);
-        if (!("setting" in resolved) || resolved.needsInterpretation) {
-          setPanel("world");
-          setError("Review the setting details before beginning.");
-          return;
-        }
-        setting = resolved.setting;
-      } else {
-        const { randomStart } = await import(
-          "../content/geography/random-start"
-        );
-        const start = randomStart(startMode);
-        setting = start.setting;
-        worldSeed = start.seed;
+      const worldSeed = start?.seed ?? seed;
+      let setting = start?.setting ?? (local ? matched : woven);
+      if (!setting) {
+        if (!text || local || !access?.enabled) return;
+        setBusy("World Weaver is creating your opening scene…");
+        const failed = "World Weaver couldn’t create this start. Try again or choose Create offline.";
+        const response = await fetch("/api/world-weaver", {
+          method: "POST",
+          signal: abort.signal,
+          headers: { "Content-Type": "application/json", "X-World-Weaver-Code": token },
+          body: JSON.stringify({ prompt: text }),
+        }).catch(() => null);
+        const result = await response?.json().catch(() => null);
+        if (!response?.ok) throw Error(result?.error || failed);
+        const { settingSchema } = await import("../content/geography/types");
+        abort.signal.throwIfAborted();
+        const parsed = settingSchema.safeParse(result?.setting);
+        if (!parsed.success) throw Error(failed);
+        setting = parsed.data;
+        setWoven(setting);
+        setBusy("Preparing your world…");
       }
-      setArrival({ setting, cancel: () => abort.abort() });
+      const { prepareConnectedStart } = await import("../runtime/preparation");
+      abort.signal.throwIfAborted();
+      setArrival({ setting });
       const showCharacter: CharacterPrepared = (setting, character) => {
-        if (!abort.signal.aborted) setArrival({ setting, character, cancel: () => abort.abort() });
+        if (!abort.signal.aborted) setArrival({ setting, character });
       };
       const ready = warm.current;
       const reuse = ready?.seed === worldSeed && ready.setting === setting;
@@ -436,6 +403,7 @@ export function Splash({
       onPrepared?.(engine);
     } catch (err) {
       if (!abort.signal.aborted) {
+        setPanel(null);
         setArrival(undefined);
         setError(
           err instanceof Error
@@ -450,6 +418,13 @@ export function Splash({
       }
     }
   };
+  const copy = (
+    <button type="button" className="splash-link-btn" disabled={!!busy || (!selected && !text)}
+      aria-label={copied ? "Link copied" : "Copy link to this start"}
+      title={copied ? "Link copied" : "Copy link to this start"} onClick={() => void copyStartLink()}>
+      {copied ? <Check size={18} /> : <Link2 size={18} />}
+    </button>
+  );
   return (
     <main className={arrival ? "splash is-departing" : "splash"}
       onClickCapture={(e) => {
@@ -461,10 +436,23 @@ export function Splash({
         else interfaceSound("tap");
       }}
       onChangeCapture={(e) => { if ((e.target as Element).matches("select, input[type=range], input[type=number]")) interfaceSound("tock"); }}>
-      {arrival && <ArrivalScreen setting={arrival.setting} character={arrival.character} engine={arrival.engine} ready={ready} onEnter={() => { if (arrival.engine) void onStart(arrival.engine); }} onCancel={() => { arrival.cancel?.(); controller.current?.abort(); if (arrival.engine) releaseTerrainWorker(arrival.engine.world); onCancel?.(); controller.current = null; setArrival(undefined); setBusy(""); }} />}
+      {arrival && <ArrivalScreen
+        {...arrival}
+        ready={ready}
+        onEnter={() => { if (arrival.engine) void onStart(arrival.engine); }}
+        onCancel={() => {
+          controller.current?.abort();
+          if (arrival.engine) releaseTerrainWorker(arrival.engine.world);
+          onCancel?.();
+          controller.current = null;
+          setArrival(undefined);
+          setBusy("");
+        }}
+      />}
       <div className="splash-frame">
         <SplashStars />
-        <div className="splash-content" inert={panel ? true : undefined}>
+        <div className="splash-content" inert={panel || arrival ? true : undefined}>
+          {onClose && <button className="splash-return" disabled={!!busy} aria-label="Return to game" onClick={onClose}><X /></button>}
           <header className="splash-header">
             <div className="splash-logotype">
               <img
@@ -479,238 +467,112 @@ export function Splash({
               <i />
               <span />
             </div>
-            <p>An experiment in teachably imperfect historical simulations</p>
           </header>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!prompt.trim()) {
-                setPanel("world");
-                return;
-              }
-              void launch(prompt.trim());
-            }}
-          >
-            <label className="splash-eyebrow" htmlFor="opening-prompt">
-              Your start
-            </label>
+          <form onSubmit={(e) => {
+            e.preventDefault();
+            if (text ? canCreate : selected) void launch(text ? undefined : selected);
+          }}>
+            <div className="splash-heading">
+              <label htmlFor="opening-prompt">Describe a life</label>
+              <span>{draft ? "Resume draft" : local ? "Offline" : access ? "World Weaver · AI" : ""}</span>
+            </div>
             <div className="splash-input">
-              {selected || person ? (
-                <div className="splash-person" title={person?.name}>
-                  {person && <ArrivalPortrait appearance={appearanceForAge(person.appearance, person.age)} age={person.age} />}
-                </div>
-              ) : (
-                <svg
-                  className="splash-cursor"
-                  viewBox="0 0 12 12"
-                  shapeRendering="crispEdges"
-                  aria-hidden="true"
-                >
-                  <path
-                    fill="#e9c785"
-                    d="M1 0h1v1h1v1h1v1h1v1h1v1h1v1h1v1h1v1H6v1h1v1h1v1H7v-1H6v-1H5v-1H4v1H3v1H2v1H1z"
-                  />
-                </svg>
-              )}
-              <div className={rolling ? "splash-input-text is-rolling" : "splash-input-text"}>
-                <input
-                  ref={inputRef}
-                  id="opening-prompt"
-                  value={prompt}
-                  disabled={!!busy}
-                  maxLength={2000}
-                  data-length={
-                    prompt.length > 68
-                      ? "longest"
-                      : prompt.length > 50
-                        ? "long"
-                        : "short"
+              <textarea
+                ref={inputRef}
+                id="opening-prompt"
+                rows={2}
+                value={prompt}
+                maxLength={2000}
+                disabled={!!busy}
+                onFocus={() => { if (draft) { setPrompt(draft); setDraft(""); } }}
+                onChange={(e) => edit(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && text) {
+                    e.preventDefault();
+                    e.currentTarget.form?.requestSubmit();
                   }
-                  onChange={(e) => {
-                    randomizeCall.current++;
-                    cancelWarm();
-                    setSelected(undefined);
-                    setPrompt(e.target.value);
-                  }}
-                  placeholder={hint}
-                />
-                {(selected || person) && (
-                  <span className="splash-person-line" aria-live="polite">
-                    {person ? `${person.name}, ${person.age}` : "Meeting someone…"}
-                  </span>
-                )}
-              </div>
-              {prompt && (
-                <button
-                  type="button"
-                  className="splash-clear-btn"
-                  aria-label="Clear prompt"
-                  title="Clear and type your own start"
-                  disabled={!!busy}
-                  onClick={clearPrompt}
-                >
-                  <X aria-hidden="true" />
-                </button>
-              )}
-              <button
-                type="button"
-                className="splash-link-btn"
-                aria-label={copied ? "Link copied" : "Copy link to this start"}
-                title={copied ? "Link copied" : "Copy link to this start"}
-                disabled={!!busy || (!selected && !prompt.trim())}
-                onClick={() => void copyStartLink()}
-              >
-                {copied ? <Check aria-hidden="true" /> : <Link2 aria-hidden="true" />}
-                <span
-                  className={copied ? "splash-copied-toast is-visible" : "splash-copied-toast"}
-                  aria-hidden="true"
-                >
-                  Copied
-                </span>
-              </button>
-              <button
-                type="button"
-                data-atlas="1"
-                aria-label="Choose starting details"
-                title="Atlas & World Weaver"
-                disabled={!!busy}
-                onClick={() => setPanel("world")}
-              >
-                <ChevronDown aria-hidden="true" />
-              </button>
-            </div>
-            <div className="splash-actions">
-              <button
-                type="button"
-                className="splash-random"
-                disabled={!!busy}
-                onClick={() => void randomize()}
-              >
-                Someone else
-              </button>
-              <button
-                className={warmReady ? "splash-begin is-ready" : "splash-begin"}
-                disabled={!!busy}
-              >
-                Begin
-              </button>
-            </div>
-            <fieldset className="splash-random-mode">
-              <legend>Random start method</legend>
-              {startModes.map((m) => (
-                <label key={m.value}>
-                  <input
-                    type="radio"
-                    name="start-mode"
-                    value={m.value}
-                    checked={startMode === m.value}
-                    disabled={!!busy}
-                    onChange={() => {
-                      setStartMode(m.value);
-                      writeStartMode(m.value);
-                      // Reroll only when browsing random starts; never wipe a typed custom prompt.
-                      if (selected) void randomize(m.value);
-                    }}
-                  />
-                  {m.label}
-                  <span className="splash-tip" role="tooltip">
-                    {m.hint}
-                  </span>
-                </label>
-              ))}
-            </fieldset>
-            <fieldset className="splash-random-mode">
-              <legend>Pace</legend>
-              {([[true, "Quick day · 20 min", "About 20 minutes. Go takes you to each place fast, and the day keeps to one occasion."], [false, "Full day · 45 min", "40 to 50 minutes, walking."]] as const).map(([on, label, hint]) => (
-                <label key={label}>
-                  <input type="radio" name="pace" checked={quick === on} disabled={!!busy} onChange={() => { setQuick(on); writeQuick(on); }} />
-                  {label}
-                  <span className="splash-tip" role="tooltip">{hint}</span>
-                </label>
-              ))}
-            </fieldset>
-          </form>
-          <button
-            type="button"
-            className="splash-more"
-            aria-expanded={moreOpen}
-            aria-controls="splash-more"
-            onClick={() => setMoreOpen((open) => !open)}
-          >
-            More starts
-            <ChevronDown
-              className={moreOpen ? "about-chevron is-open" : "about-chevron"}
-              size={14}
-            />
-          </button>
-          <div
-            ref={moreRef}
-            id="splash-more"
-            className="splash-more-panel"
-            hidden={!moreOpen}
-          >
-            <div className="splash-more-inner">
-              <section
-                className="splash-openings"
-                aria-label="Opening scenarios"
-              >
-                <h2 className="splash-eyebrow">Or begin with</h2>
-                <div className="opening-grid">
-                  {openings.map((opening) => {
-                    const Icon = icons[opening.icon];
-                    return (
-                      <button
-                        key={opening.id}
-                        disabled={!!busy}
-                        onClick={() => {
-                          setPrompt(opening.prompt);
-                          setSelected(undefined);
-                          void launch(opening.prompt, null);
-                        }}
-                      >
-                        <Icon aria-hidden="true" />
-                        <span>
-                          {opening.title}
-                          <small>{opening.detail}</small>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-              <fieldset className="splash-random-mode">
-                <legend>Developer</legend>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={devMode}
-                    onChange={(e) => { setDevMode(e.target.checked); setVitalsEnabled(e.target.checked); }}
-                  />
-                  Dev mode
-                  <span className="splash-tip" role="tooltip">Shows memory counters and the last crash report at the bottom of the screen.</span>
-                </label>
-              </fieldset>
-            </div>
-          </div>
-          <div className="splash-status" role="status">
-            {busy}
-            {busy && (
-              <button
-                onClick={() => {
-                  controller.current?.abort();
-                  controller.current = null;
-                  setBusy("");
                 }}
-              >
-                Cancel
-              </button>
+                placeholder={draft || `Try “${examples[example][1]}”`}
+              />
+              {prompt && <button type="button" aria-label="Clear prompt" disabled={!!busy}
+                onClick={() => { edit(""); inputRef.current?.focus(); }}><X size={18} /></button>}
+            </div>
+            <div className="splash-examples" aria-label="Example descriptions">
+              {[1, 2, 3].map((offset) => {
+                const [label, value] = examples[(example + offset) % examples.length];
+                return <button type="button" key={value} title={value} disabled={!!busy}
+                  aria-pressed={prompt === value} onClick={() => edit(value)}>{label}</button>;
+              })}
+              <button type="button" aria-label="More examples" title="More examples" disabled={!!busy}
+                onClick={() => setExample((example + 2) % examples.length)}><Shuffle size={16} /></button>
+            </div>
+            {text ? (
+              <>
+                {local ? (
+                  <div className="splash-match" role="status">
+                    {access?.enabled === false && <p>World Weaver is unavailable. This start uses offline matches.</p>}
+                    {match && ("error" in match ? <p role="alert">{match.error}</p> : <>
+                      <Suspense fallback={<p>Matching your description…</p>}><StartPreview setting={match.setting} /></Suspense>
+                      {match.needsInterpretation && <p>Some details couldn’t be matched. Begin with this version or edit your description.</p>}
+                    </>)}
+                  </div>
+                ) : (
+                  <p className="splash-note">{access ? "World Weaver uses AI to turn your description into an opening scene." : "Checking World Weaver…"}</p>
+                )}
+                {needsCode && <label className="splash-code">World Weaver access code
+                  <input type="password" autoComplete="off" required disabled={!!busy} value={token} onChange={(e) => setToken(e.target.value)} />
+                </label>}
+                {error && <p className="splash-error" role="alert">{error}</p>}
+                <div className="splash-actions">
+                  <button type="button" disabled={!!busy} onClick={() => edit("", true)}>← Back to {first ?? "random"}</button>
+                  {copy}
+                  <button className="splash-begin" disabled={!!busy || !canCreate}>
+                    {local ? "Begin" : woven ? "Return to my start →" : "Create my start →"}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="splash-divider">{selected?.linked ? "Shared start" : "Or play now"}</div>
+                <div className="splash-actions">
+                  <div className="splash-person">
+                    {person && <ArrivalPortrait appearance={appearanceForAge(person.appearance, person.age)} age={person.age} />}
+                  </div>
+                  <div className={rolling ? "splash-identity is-rolling" : "splash-identity"} aria-live="polite">
+                    {selected && <>
+                      <span>{person && `${person.name}, ${person.age} · `}{selected.setting.role}</span>
+                      <small>{placeLabel(selected.setting)} · <span>{formatHistoricalYear(selected.setting.year)}</span></small>
+                    </>}
+                  </div>
+                  {copy}
+                  <button type="button" className="splash-random" disabled={!!busy} onClick={() => void randomize()}>Someone else</button>
+                  <button className={warmReady ? "splash-begin is-ready" : "splash-begin"} disabled={!!busy || !selected}>
+                    {selected?.linked ? "Begin" : first ? `Play as ${first} →` : "Play now →"}
+                  </button>
+                </div>
+                {error && <p className="splash-error" role="alert">{error}</p>}
+              </>
             )}
-          </div>
-          {error && (
-            <p className="splash-error" role="alert">
-              {error}
-            </p>
-          )}
+            {busy && <div className="splash-status" role="status">{busy}
+              <button type="button" onClick={() => {
+                controller.current?.abort();
+                controller.current = null;
+                setBusy("");
+              }}>Cancel</button>
+            </div>}
+            <div className="splash-options">
+              <select aria-label="Day length" disabled={!!busy} value={quick ? "quick" : "full"}
+                onChange={(e) => { const on = e.target.value === "quick"; setQuick(on); writeQuick(on); }}>
+                <option value="quick">Quick day · 20 min</option>
+                <option value="full">Full day · 45 min</option>
+              </select>
+              {access?.enabled && <label><input type="checkbox" disabled={!!busy} checked={offline}
+                onChange={(e) => { setOffline(e.target.checked); setError(""); }} />Create offline</label>}
+              <button type="button" data-atlas="1" disabled={!!busy} onClick={() => setPanel("world")}>
+                More starts <ChevronDown size={15} />
+              </button>
+            </div>
+          </form>
           <div className="splash-banner" aria-hidden="true">
             <div className="splash-banner-art">
               {prevBanner && (
@@ -775,14 +637,6 @@ export function Splash({
               <button disabled={!!busy} onClick={() => setPanel("sources")}>
                 Sources
               </button>
-              <span>·</span>
-              <button
-                data-atlas="1"
-                disabled={!!busy}
-                onClick={() => setPanel("world")}
-              >
-                Atlas & World Weaver
-              </button>
             </nav>
             <div
               ref={aboutRef}
@@ -790,6 +644,7 @@ export function Splash({
               className="splash-about"
               hidden={!aboutOpen}
             >
+              <p>An experiment in teachably imperfect historical simulations</p>
               <p>Designed by Benjamin Breen.</p>
               <a
                 href="https://github.com/benjaminbreen/UHS"
@@ -805,6 +660,7 @@ export function Splash({
       {panel && (
         <div
           className="modal-backdrop"
+          inert={arrival || busy ? true : undefined}
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setPanel(null);
           }}
@@ -817,7 +673,7 @@ export function Splash({
             aria-modal="true"
             aria-label={
               panel === "world"
-                ? "Create a world"
+                ? "More starts"
                 : panel === "about"
                   ? "How it works"
                   : "Sources and method"
@@ -834,20 +690,9 @@ export function Splash({
             {panel === "world" ? (
               <Suspense fallback={<p>Opening the atlas…</p>}>
                 <WorldSetup
-                  initialSeed={selected?.seed ?? seed}
-                  initialSetting={selected?.setting}
-                  initialPrompt={selected ? "" : prompt}
-                  initialMode="local"
-                  onPreparing={(setting, cancel) => {
-                    randomizeCall.current++;
-                    cancelWarm();
-                    setArrival({ setting, cancel });
-                  }}
-                  onCharacter={(setting, character) => setArrival((current) => current ? { ...current, setting, character } : current)}
-                  onStart={(engine) => {
-                    setArrival((current) => ({ ...current, setting: engine.state.manifest.setting!, engine }));
-                    onPrepared?.(engine);
-                  }}
+                  initialSeed={text && previewSetting ? seed : selected?.seed ?? seed}
+                  initialSetting={previewSetting ?? selected?.setting}
+                  onStart={(start) => void launch(start)}
                 />
               </Suspense>
             ) : panel === "about" ? (
@@ -859,14 +704,12 @@ export function Splash({
                   <span />
                 </div>
                 <p>
-                  Take the person on the opening page, ask for someone else,
-                  or type a role, a place and a year. Walk through the landscape, meet people, and interact
-                  with the world.
+                  Play as the suggested person, ask for someone else, or describe a life.
+                  World Weaver uses AI to create your opening scene when you choose Create my start.
                 </p>
                 <p>
-                  Starts are built from local procedural rules. World Weaver,
-                  under Atlas & World Weaver, can interpret a free description
-                  through an optional AI service.
+                  Choose Create offline to match a place, time and role on this device.
+                  More starts lets you use the atlas, enter details or start from your family.
                 </p>
                 <p>
                   Reloading returns here. You can export a world to a file from

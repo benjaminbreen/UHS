@@ -56,7 +56,6 @@ test("a historical journey preserves the original date and connects the family",
   page.on("pageerror", e => errors.push(e.message));
   await page.route("**/api/time-arrival", route => route.fulfill({ json: { available: false } }));
   await page.goto("/");
-  await page.waitForFunction(() => !!(document.querySelector("#opening-prompt") as HTMLInputElement)?.value);
   await page.locator("#opening-prompt").fill("Naples 100 CE");
   await page.getByRole("button", { name: "Begin", exact: true }).click();
   await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });

@@ -183,21 +183,18 @@ try {
       };
     });
     const start = Date.now();
+    await page.route("**/api/world-weaver", (route) => route.fulfill({ json: { enabled: false } }));
     await page.goto(base);
-    await page
-      .getByRole("button", { name: "Choose starting details" })
-      .waitFor();
+    const prompt = page.getByLabel("Describe a life");
+    await prompt.waitFor();
     const shellMs = Date.now() - start;
-    await page.getByRole("button", { name: "Choose starting details" }).click();
-    const setup = page.getByRole("dialog", { name: "Create a world" });
-    await setup
-      .getByLabel("Describe your starting situation")
+    await prompt
       .fill(
         process.env.PERF_WORLD ?? (world === "anatolia"
           ? "A hunter in Anatolia, 6500 BCE"
           : "Hellenistic Alexandria"),
       );
-    await setup.getByRole("button", { name: "Begin", exact: true }).evaluate((button) => button.addEventListener("click", () => {
+    await page.getByRole("button", { name: "Begin", exact: true }).evaluate((button) => button.addEventListener("click", () => {
       window.longTasks = [];
       const start = window.beginAt = performance.now(), stages = {};
       window.startupStages = stages;
@@ -216,7 +213,7 @@ try {
     }, { once: true, capture: true }));
     const selection = Date.now();
     memory?.phase("loading");
-    await setup.getByRole("button", { name: "Begin", exact: true }).click();
+    await page.getByRole("button", { name: "Begin", exact: true }).click();
     if (memory) {
       await page.getByRole("button", { name: /Enter life/ }).waitFor({ timeout: 120000 });
       memory.phase("arrival");
@@ -234,9 +231,8 @@ try {
     ]);
     const startupTasks = await page.evaluate(() => window.longTasks);
     const startupStages = await page.evaluate(() => window.startupStages);
-    await page.getByRole("button", { name: /^(Begin your day|Continue)$/ }).click({ timeout: 30000 });
     if (firstStepOnly) {
-      await page.locator(".plot-veil").waitFor({ state: "hidden", timeout: 30000 });
+      await page.waitForFunction(() => !!window.historySim, null, { timeout: 90000 });
       const first = await page.evaluate(() => window.historySim.observe().player.pos);
       let step;
       for (const key of ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"]) {

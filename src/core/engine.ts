@@ -772,7 +772,7 @@ export class Engine {
           ? `Open water stretches to the horizon. You are ${this.state.player.afloat === "swimming" ? "swimming" : `afloat in a ${this.state.player.afloat}`}. Use the movement keys or click the water to move.`
           : this.world.pack.setting?.situation?.landform === "islet"
             ? "You stand on a small island surrounded by ocean."
-            : "You arrive as the morning’s work begins. Walk, meet someone, or find your own way.",
+            : "Walk, meet someone, or find your own way.",
         "system",
       );
     }
