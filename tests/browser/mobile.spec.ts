@@ -500,6 +500,14 @@ test("phone dialogs, sheets, and menus stay usable across sizes and rotation", a
     await expect(page.locator(".touch-stick")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
+  expect(errors).toEqual([]);
+});
+
+test("the narrator and game fit the phone keyboard viewport", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await enterLife(page);
+  await page.evaluate(() => { const r = (window as any).__uhs; r.stop(); r.ambientRate = 0; });
   await page.setViewportSize({ width: 390, height: 664 });
   // The game follows its container back out after a keyboard or a bar has squeezed it.
   await page.setViewportSize({ width: 390, height: 330 });
