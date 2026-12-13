@@ -180,6 +180,7 @@ npm run check         # typecheck, default tests and production build
 npm test              # fast routine suite
 npm run test:full     # optional world/scenario matrices and exhaustive checks
 npm run test:browser  # browser interactions, including mobile WebKit
+UHS_LOW_CPU=1 npm run test:browser  # one worker, no video; keeps traces and screenshots on failure
 ```
 
 Run `npm run test:quick -- tests/characters.test.ts` for a focused, cached run.
