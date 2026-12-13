@@ -3,15 +3,13 @@ import { DatabaseSync } from "node:sqlite";
 import { costForUsage, parseModelResponse, reserveCost } from "../src/agents/budget";
 
 const micros = (amount: number) => Math.ceil(amount * 1_000_000);
-const unavailable = () => Response.json({ error: "This month's AI allowance is unavailable." }, { status: 402 });
 
 export class Ledger {
   private db: DatabaseSync;
   private pending = new Map<string, Promise<Response>>();
   private cleanup: NodeJS.Timeout;
 
-  constructor(path: string, private limit = 50, private upstream = fetch) {
-    if (!Number.isFinite(limit) || limit < 0 || limit > 50) throw Error("Invalid monthly allowance");
+  constructor(path: string, private upstream = fetch) {
     this.db = new DatabaseSync(path);
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS charges(month TEXT, story INTEGER, amount INTEGER);
@@ -33,18 +31,13 @@ export class Ledger {
     return async (input, init) => {
       const url = String(input);
       const exa = url === "https://api.exa.ai/search";
-      if ((!exa && !url.startsWith("https://api.openai.com/v1/")) || typeof init?.body !== "string") return unavailable();
+      if ((!exa && !url.startsWith("https://api.openai.com/v1/")) || typeof init?.body !== "string")
+        return Response.json({ error: "Unsupported provider request." }, { status: 502 });
       const body = JSON.parse(init.body);
       const amount = micros(exa ? 0.01 : reserveCost(init.body, url));
-      if (!Number.isSafeInteger(amount) || amount <= 0) return unavailable();
       const month = new Date().toISOString().slice(0, 7);
-      const reservation = this.db.prepare(`
-        INSERT INTO charges(month, story, amount)
-        SELECT ?, ?, ? WHERE
-          (SELECT COALESCE(SUM(amount), 0) FROM charges WHERE month = ?) + ? <= ?
-          AND (? = 0 OR (SELECT COALESCE(SUM(amount), 0) FROM charges WHERE month = ? AND story = 1) + ? <= ?)
-      `).run(month, +story, amount, month, amount, Math.floor(this.limit * 1_000_000), +story, month, amount, Math.floor(this.limit * 600_000));
-      if (!reservation.changes) return unavailable();
+      const charge = this.db.prepare("INSERT INTO charges(month, story, amount) VALUES (?, ?, ?)")
+        .run(month, +story, Number.isSafeInteger(amount) && amount > 0 ? amount : null);
       const response = await this.upstream(input, init);
       if (exa || !response.ok) return response;
       const settle = async (copy: Response) => {
@@ -54,9 +47,9 @@ export class Ledger {
         if (!usage || usage.in <= 0 || usage.out <= 0 || !model?.startsWith(body.model)) return;
         const actual = micros(costForUsage(body.model, usage, url, body.service_tier));
         if (Number.isSafeInteger(actual) && actual > 0)
-          this.db.prepare("UPDATE charges SET amount = ? WHERE rowid = ?").run(actual, reservation.lastInsertRowid);
+          this.db.prepare("UPDATE charges SET amount = ? WHERE rowid = ?").run(actual, charge.lastInsertRowid);
       };
-      // A timeout or missing usage never frees the reservation.
+      // Keep the estimate if the provider doesn't report usage.
       const settled = settle(response.clone()).catch(() => {});
       if (!body.stream) await settled;
       return response;

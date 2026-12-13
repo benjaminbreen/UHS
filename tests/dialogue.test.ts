@@ -121,7 +121,7 @@ describe("dialogue endpoint", () => {
     const ask = (send: () => Response) => dialogue(post("192.0.2.63"), hosted, async () => { calls++; return send(); });
     const capped = await ask(() => new Response(null, { status: 402 }));
     expect(capped.status).toBe(402);
-    expect((await capped.json()).error).toContain("monthly AI budget");
+    expect((await capped.json()).error).toContain("OpenAI declined payment");
     const timeout = await ask(() => { throw new DOMException("Timeout", "TimeoutError"); });
     expect(timeout.status).toBe(502);
     expect((await timeout.json()).error).toContain("seconds");

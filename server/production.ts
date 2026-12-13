@@ -9,7 +9,7 @@ export function production(env = process.env, upstream = fetch, root = "dist") {
   const origin = new URL(env.UHS_ORIGIN ?? "");
   if (!env.UHS_DATA_DIR || origin.protocol !== "https:" || origin.origin !== env.UHS_ORIGIN)
     throw Error("Set UHS_ORIGIN and UHS_DATA_DIR before starting the private game.");
-  const ledger = new Ledger(join(env.UHS_DATA_DIR, "usage.sqlite"), Number(env.UHS_LIMIT_USD ?? 50), upstream);
+  const ledger = new Ledger(join(env.UHS_DATA_DIR, "usage.sqlite"), upstream);
   const keys = { UHS_ORIGIN: origin.origin, OPENAI_API_KEY: env.OPENAI_API_KEY, EXA_API_KEY: env.EXA_API_KEY, UHS_WORLD_WEAVER_ENABLED: env.UHS_WORLD_WEAVER_ENABLED };
   const files = serveStatic(root, { cacheControl: false, redirect: false });
   const server = createServer(async (req, res) => {
