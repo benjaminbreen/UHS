@@ -1272,11 +1272,13 @@ export class Runtime {
    * answer every time, and the player walks off at once. */
   async say(input: string): Promise<Turn> {
     const terms = parseFind(input);
+    const plan = parsePlan(input, this.engine);
     let turn: Turn;
     if (terms && /^caves?(?: (?:mouth|entrance)s?)?$/.test(terms.join(" "))) {
       turn = this.findCave(input);
+    } else if (plan?.kind === "missing-kin") {
+      turn = this.log(input, "There’s no record of anyone here matching that relationship. Try their name.");
     } else {
-      const plan = parsePlan(input, this.engine);
       let found: FindTarget | undefined;
       if (!plan && terms) {
         this.engine.syncFauna();

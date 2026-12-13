@@ -1,6 +1,8 @@
 import { aerialStates } from "../core/fauna";
 import { faunaProfile, faunaCombat } from "../content/fauna";
 import type { Engine } from "../core/engine";
+import { sexOf } from "../core/brief";
+import { partners } from "../core/kin";
 import { forageTable, TIRED } from "../core/intents";
 import { forageByCover, forageByTerrain } from "../content/ecology/forage";
 import { findPath } from "../core/pathfinding";
@@ -506,35 +508,22 @@ const KIN: Record<string, SocialRelationKind> = {
   friend: "friend", master: "master", apprentice: "apprentice",
 };
 type SocialRelationKind = NonNullable<Actor["relations"]>[number]["kind"];
+const nameWords = (phrase: string) => phrase.toLowerCase().split(/[^a-z\u00c0-\u024f]+/).filter(w => w.length > 1);
+const kinWord = (words: string[]) => words.find(w => KIN[w] ?? KIN[w.replace(/s$/, "")]);
 
 /** The person a phrase names: kin by relation ("my husband"), anyone by name. */
 export function personNamed(phrase: string, engine: Engine): Actor | undefined {
   const s = engine.state,
     p = s.player;
-  const words = phrase.toLowerCase().split(/[^a-z\u00c0-\u024f]+/).filter((w) => w.length > 1);
-  const word = words.find((w) => KIN[w] ?? KIN[w.replace(/s$/, "")]);
+  const words = nameWords(phrase);
+  const word = kinWord(words);
   const kin = word && (KIN[word] ?? KIN[word.replace(/s$/, "")]);
   const sex = word && (/^(?:husband|father|dad|son)/.test(word) ? "male" : /^(?:wife|mother|mum|mom|daughter)/.test(word) ? "female" : undefined);
   if (kin) {
-    const ids = (p.relations ?? []).filter((r) => r.kind === kin).map((r) => r.other);
-    const found = s.actors.find((a) => ids.includes(a.id));
-    if (found) return found;
-    // Many households record only "co-resident"; guess the kin from age.
-    const age = p.age ?? 30;
-    const home = (p.relations ?? [])
-      .filter((r) => r.kind === "co-resident")
-      .map((r) => s.actors.find((a) => a.id === r.other))
-      .filter((a): a is Actor => !!a && a.age !== undefined && (!sex || a.origin?.sex === sex));
-    const gap = (a: Actor) => a.age! - age;
-    const fits =
-      kin === "partner"
-        ? home.filter((a) => a.age! >= 16 && Math.abs(gap(a)) <= 15).sort((a, b) => Math.abs(gap(a)) - Math.abs(gap(b)))
-        : kin === "parent"
-          ? home.filter((a) => gap(a) >= 15).sort((a, b) => gap(a) - gap(b))
-          : kin === "child"
-            ? home.filter((a) => gap(a) <= -15).sort((a, b) => gap(b) - gap(a))
-            : [];
-    if (fits[0]) return fits[0];
+    const names = words.filter(w => w !== word && !/^(my|our|the)$/.test(w));
+    return s.actors.find(a => a.kind === "human" && !a.dead && a.id !== p.id &&
+      (kin === "partner" ? partners(p, a) : p.relations?.some(r => r.kind === kin && r.other === a.id)) &&
+      (!sex || sexOf(a) === sex) && names.every(w => nameWords(a.name).includes(w)));
   }
   const named = s.actors.filter(
     (a) =>
@@ -556,10 +545,11 @@ const WORK =
 
 /** Reads a typed line as a plan, or returns undefined to let the narrator
  * have it. Keywords only; a model can stand in front of this later. */
-export function parsePlan(input: string, engine: Engine): Plan | undefined {
+export function parsePlan(input: string, engine: Engine): Plan | { kind: "missing-kin" } | undefined {
   const seek = SEEK.exec(input);
   const who = seek && personNamed(seek[1], engine);
   if (who) return { kind: "seek", actor: who.id, label: who.name };
+  if (seek && kinWord(nameWords(seek[1]))) return { kind: "missing-kin" };
   if (WORK.test(input)) return { kind: "workday" };
   const edge = EDGE.test(input);
   const heading = (Object.keys(COMPASS) as (keyof typeof COMPASS)[]).find((d) =>

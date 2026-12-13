@@ -7,6 +7,11 @@ import type { StartBrief } from "../content/geography/types";
 
 export type KinKind = "partner" | "child" | "parent" | "sibling";
 
+export function partners(a: Actor, b: Actor) {
+  return a.relations?.some(r => r.kind === "partner" && r.other === b.id) ||
+    b.relations?.some(r => r.kind === "partner" && r.other === a.id);
+}
+
 /** What the player's own people remember of them: when each last spoke with
  * the player, when the player was last home, who is waiting on an answer. */
 export type KinState = {

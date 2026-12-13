@@ -3118,7 +3118,9 @@ export class Engine {
           .map((b) => ({ name: b.name, sprite: b.sprite })),
       };
       const isolated = pack.setting?.situation?.people === 0;
-      const templates = isolated ? GOAL_TEMPLATES.filter(t => t.id === "eat" || t.id === "sleep") : GOAL_TEMPLATES;
+      const t = this.trade();
+      const templates = isolated ? GOAL_TEMPLATES.filter(t => t.id === "eat" || t.id === "sleep")
+        : t ? GOAL_TEMPLATES : GOAL_TEMPLATES.filter(g => g.id !== "day-of-work");
       const picked = pickGoals(s.manifest.seed, today, context, templates);
       const day = isolated ? undefined : this.world.agenda?.(p, s.clock);
       const own: DailyGoal[] = (day?.items ?? []).flatMap((item): DailyGoal[] => {
@@ -3159,12 +3161,11 @@ export class Engine {
       const good = made && goodName(made, product);
       // The order names someone from the household the day's client steps go to.
       const orders = kit && (kit.workplace === "workshop" || kit.workplace === "market");
-      const t = orders ? this.trade() : undefined;
-      const regular = t && this.client(t);
+      const regular = orders && t && this.client(t);
       const theirs = regular ? s.actors.filter((a) => regular.members.includes(a.id) && (a.age ?? 0) >= 18) : [];
       const job = orders ? commissionFor(s.manifest.seed, today, p, theirs.length ? theirs : s.actors, good) : undefined;
       // The day is its work and its occasions; hunger and company look after themselves.
-      const title = this.dayTitle();
+      const title = t && this.dayTitle(t);
       // A trade with a day of its own is that day, whichever work template was picked.
       const work = picked.filter((g) => g.slot === "work" && !feast?.rest);
       s.goals = [

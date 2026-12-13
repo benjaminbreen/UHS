@@ -635,6 +635,7 @@ function resolvePrompt(
     const s = settingFor(port ? atBerth(place,port) : bank || place, year);
     if (port || bank) s.settlementPattern="waterfront";
     const roles: [RegExp, string][] = [
+      [/\bhousewife\b/, "Homemaker"],
       [/\bhunter\b/, "Hunter"],
       [/\blegionary\b|\bsoldier\b/, "Legionary"],
       [/\bfarmer\b|\bpeasant\b/, "Farmer"],

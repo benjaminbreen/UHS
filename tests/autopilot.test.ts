@@ -89,7 +89,7 @@ describe("typed errands", () => {
     const home = s.households!.find((h) => h.members.includes("player"))!.residence!;
     const parent = s.actors.find((a) => a.id === s.player.relations!.find((r) => r.kind === "parent")!.other)!;
     // Out of the routine budget, the engine parks a resident indoors and keeps them there.
-    const dormant = runtime.engine.world.dormant;
+    const dormant = runtime.engine.world.dormant?.bind(runtime.engine.world);
     runtime.engine.world.dormant = (id) => id === parent.id || !!dormant?.(id);
     const seat = runtime.engine.interiorOf(home)!.seats[0];
     parent.pos = { x: seat.x, y: seat.y, space: home };
@@ -98,7 +98,7 @@ describe("typed errands", () => {
     expect(s.player.pos.space).toBe(home);
   });
 
-  it("guesses kin from age and sex when the household records only co-residents", () => {
+  it("never guesses kin from age and sex when the household records only co-residents", async () => {
     const e = smallSession(panelSetting("kyoto", 1000), "autopilot");
     const [a, b] = e.state.actors.filter((x) => x.kind === "human" && x.id !== "player");
     e.state.player.age = 50;
@@ -108,9 +108,26 @@ describe("typed errands", () => {
     ];
     Object.assign(a, { age: 20, origin: { ...a.origin, sex: "male" } });
     Object.assign(b, { age: 48, origin: { ...b.origin, sex: "female" } });
+    expect(personNamed("my son", e)).toBeUndefined();
+    expect(personNamed("my wife", e)).toBeUndefined();
+    const runtime = new Runtime(e, { cacheTerrain: false });
+    expect((await runtime.say("look for my husband")).text).toContain("no record");
+    expect(runtime.autopilot).toBeFalsy();
+    e.state.player.relations = [{ other: a.id, kind: "child" }, { other: b.id, kind: "partner" }];
     expect(personNamed("my son", e)?.id).toBe(a.id);
     expect(personNamed("my wife", e)?.id).toBe(b.id);
     expect(personNamed("my daughter", e)).toBeUndefined();
+    expect(personNamed("my husband", e)).toBeUndefined();
+    expect(parsePlan("find my spouse", e)).toMatchObject({ kind: "seek", actor: b.id });
+    expect(personNamed("my wife SomeoneElse", e)).toBeUndefined();
+    e.state.player.relations = [{ other: a.id, kind: "parent" }, { other: b.id, kind: "parent" }];
+    expect(personNamed("my mother", e)?.id).toBe(b.id);
+    expect(personNamed("my father", e)?.id).toBe(a.id);
+    e.state.player.relations = [];
+    b.relations = [{ other: "player", kind: "partner" }];
+    expect(personNamed("my wife", e)?.id).toBe(b.id);
+    b.dead = "illness";
+    expect(personNamed("my spouse", e)).toBeUndefined();
   });
 
   it("takes an errand from the narrator only when the world has it", () => {

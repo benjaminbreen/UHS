@@ -390,6 +390,35 @@ describe("narrator endpoint", () => {
 });
 
 describe("a conversation leaves a trace", () => {
+  it("distinguishes mutual affection from a partner and a namesake, even when wary", async () => {
+    const start = resolveSetting("A housewife in Kochi 360 CE", "aim-1025");
+    if ("error" in start) throw Error(start.error);
+    const runtime = new Runtime(smallSession(start.setting), { cacheTerrain: false });
+    const s = runtime.engine.state;
+    const [other, namesake] = s.actors.filter(a => a.householdId !== s.player.householdId);
+    runtime.modelFetch = async () => new Response(JSON.stringify({ text: "Yes?" }));
+    const ask = async () => (await dialogueTurn(runtime, other.id, "Are we married?", [])).context;
+    other.name = namesake.name = "Krishna";
+    other.trust = 0;
+    s.bonds = [{ kind: "beloved", with: other.id, mutual: true, secret: true }];
+    const context = await ask();
+    expect(context).toContain("You and the player have feelings for each other");
+    expect(context).toContain("not married to each other");
+    expect(context).toContain("Keep it private");
+    expect(context).not.toContain("Has not met the player");
+    expect(dialogueContext(runtime, namesake)).not.toContain("feelings for each other");
+    other.trust = -1;
+    expect(dialogueContext(runtime, other)).toMatch(/feelings for each other.*distrust/);
+    s.bonds[0].mutual = false;
+    expect(dialogueContext(runtime, other)).not.toContain("feelings for each other");
+    s.player.relations = [{ other: other.id, kind: "partner" }];
+    expect(await ask()).toContain("your partner");
+    s.player.relations = [];
+    other.relations = [{ other: s.player.id, kind: "partner" }];
+    expect(await ask()).toContain("your partner");
+    expect(dialogueContext(runtime, other)).toContain("distrust");
+  });
+
   it("records what was said on the person spoken to, and reads it back", () => {
     const start = resolveSetting("knoxville 1790");
     if ("error" in start) throw Error(start.error);
