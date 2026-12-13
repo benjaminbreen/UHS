@@ -1201,8 +1201,10 @@ describe("shared deterministic foundation", () => {
   it("restores generated complex rooms but rejects unknown rooms and floors", () => {
     const e = createSession(), save = e.snapshot();
     save.player.pos = { x: 12, y: 1, space: "fair:gov-modern-civic-3:archive" };
+    expect(() => restoreSession(save)).toThrow("Unknown interior in save.");
+    save.complex = { kind: "fair", fair: "gov-modern-civic-3", name: "Civic plaza", entry: "fair:gov-modern-civic-3:forecourt", out: { x: 55, y: 29 } };
     expect(restoreSession(save).state.player.pos).toEqual(save.player.pos);
-    for (const space of ["fair:gov-modern-civic-3:missing", `${e.world.places[0].id}@99`]) {
+    for (const space of ["fair:gov-modern-civic-3:missing", `${e.world.places[0].id}@99`, `${e.world.places[0].id}@0`]) {
       save.player.pos.space = space;
       expect(() => restoreSession(save)).toThrow("Unknown interior in save.");
     }
