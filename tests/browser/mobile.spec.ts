@@ -183,6 +183,39 @@ async function reachable(locator: Locator) {
   })).toBe(true);
 }
 
+test("conversation keeps the player's words under their name while waiting and in history", async ({ page }) => {
+  let answer!: () => void;
+  const reply = new Promise<void>(resolve => { answer = resolve; });
+  await page.route("**/api/dialogue", async route => {
+    const answering = route.request().postDataJSON().user.includes("Player says: When?");
+    if (answering) await reply;
+    await route.fulfill({ json: { text: answering ? "At dawn." : "Meet me here.", regard: 0 } });
+  });
+  await enterLife(page);
+  const { player, npc } = await page.evaluate(() => {
+    const r = (window as any).__uhs, state = r.engine.state;
+    const actor = state.actors.find((a: any) => a.kind === "human" && !a.dead && a.age >= 18);
+    actor.pos = { ...state.player.pos };
+    state.player.name = "Kalyanavarman Parameshwaravarman";
+    r.engine.allyCall = actor.id;
+    r.emit();
+    return { player: state.player.name, npc: actor.name };
+  });
+  const input = page.getByRole("textbox", { name: "Your response" });
+  await expect(page.locator(".dialogue-line.npc:not([data-typing])")).toHaveText("Meet me here.");
+  await input.fill("When?");
+  await input.press("Enter");
+  await expect(page.locator(".dialogue-thinking")).toContainText(npc);
+  await expect(page.locator(".dialogue-line.player")).toHaveText(`${player}: When?`);
+  await expect(page.locator(".dialogue-line.npc")).toHaveCount(0);
+  expect(await page.locator(".dialogue-history").evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  answer();
+  await expect(page.locator(".dialogue-line.npc:not([data-typing])")).toHaveText(`${npc}: At dawn.`);
+  await expect(input).toBeFocused();
+  await page.getByRole("button", { name: "Show the whole conversation" }).click();
+  await expect(page.locator(".dialogue-line")).toHaveText([`${npc}: Meet me here.`, `${player}: When?`, `${npc}: At dawn.`]);
+});
+
 test("a passerby's story is ready before opening their portrait and stays the same in conversation", async ({ page }) => {
   await page.route("**/api/life", route => route.fulfill({ status: 503, json: { error: "Offline" } }));
   await page.route("**/api/dialogue", route => route.fulfill({ status: 503, json: { error: "Offline" } }));

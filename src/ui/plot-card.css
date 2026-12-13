@@ -490,7 +490,7 @@
 .dialogue-tools .icon-button[aria-pressed="true"],
 .dialogue-tools .icon-button[aria-expanded="true"] { color: var(--plot-text); opacity: 1; }
 .dialogue-tools .icon-button:disabled { opacity: 0.3; cursor: default; }
-.dialogue-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-right: 96px; }
+.dialogue-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-right: 96px; overflow-wrap: anywhere; }
 .dialogue-speech p.dialogue-meta {
   display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px;
   margin: 0; min-height: 0;
@@ -498,13 +498,14 @@
 }
 .dialogue-speech .dialogue-regard { display: inline-flex; margin: 0; gap: 6px; font: inherit; color: inherit; }
 .dialogue-speech p.dialogue-last { margin: 4px 0 0; min-height: 0; font: italic 13px / 1.3 var(--book); color: var(--soft); opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dialogue-speech .dialogue-history { min-height: 0; max-height: none; padding: 0; overflow: visible; }
+.dialogue-speech .dialogue-history { min-height: 0; max-height: 46dvh; padding: 0; overflow-y: auto; overflow-wrap: anywhere; }
 .dialogue-speech .dialogue-history.is-full { height: min(46dvh, 420px); margin-top: 6px; padding-right: 6px; overflow-y: auto; scrollbar-color: var(--edge) transparent; }
 /* The current line sits exactly where the banner's did. */
 .dialogue-speech p.dialogue-line { max-width: none; margin: 6px 0 0; min-height: 3em; font-size: 18px; line-height: 1.5; color: var(--light); }
 .dialogue-speech .is-full p.dialogue-line { min-height: 0; margin: 0 0 8px; }
-.dialogue-speech .is-full p.dialogue-line.past { font-size: 15px; opacity: 0.5; }
-.dialogue-speech .is-full p.dialogue-line.player { padding: 0; border: 0; font-size: 15px; color: var(--plot-text); }
+.dialogue-speech .is-full p.dialogue-line.past { font-size: 15px; opacity: 0.8; }
+.dialogue-speech p.dialogue-line.player { min-height: 0; color: var(--plot-text); }
+.dialogue-speech .is-full p.dialogue-line.player { font-size: 15px; }
 .dialogue-speech .dialogue-explanation,
 .dialogue-speech .dialogue-gift { margin: 8px 0 0; color: var(--light); background: color-mix(in srgb, var(--ink) 40%, transparent); border-color: var(--edge); font-size: 14px; }
 .dialogue-speech .plot-choices { flex-wrap: wrap; justify-content: flex-end; }

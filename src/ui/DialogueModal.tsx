@@ -86,7 +86,7 @@ function Glossed({ line }: { line: DialogueLine }) {
 
 /** What the other person is saying, arriving as speech does. A click shows
  * the rest at once. */
-function SpokenLine({ line, heard, onSpeaking, onLetter, voice: speaking, pending }: { line: DialogueLine; heard: Set<string>; onSpeaking: (speaking: boolean) => void; onLetter: (letter: string) => void; voice: () => Sound; /** More of the line is still on its way. */ pending?: boolean }) {
+function SpokenLine({ line, name, heard, onSpeaking, onLetter, voice: speaking, pending }: { line: DialogueLine; name?: string; heard: Set<string>; onSpeaking: (speaking: boolean) => void; onLetter: (letter: string) => void; voice: () => Sound; /** More of the line is still on its way. */ pending?: boolean }) {
   const text = line.original ?? line.text;
   // Opening the reply box redraws the line; it has been said once already.
   const typed = useTypewriter(text, heard.has(text), speaking, onLetter);
@@ -96,9 +96,11 @@ function SpokenLine({ line, heard, onSpeaking, onLetter, voice: speaking, pendin
     onSpeaking(!done);
     return () => onSpeaking(false);
   }, [done, onSpeaking, heard, text]);
-  if (done) return <p className="dialogue-line npc"><Glossed line={line} /></p>;
+  const label = name && <strong>{name}: </strong>;
+  if (done) return <p className="dialogue-line npc">{label}<Glossed line={line} /></p>;
   return (
     <p className="dialogue-line npc" onClick={typed.skip} data-typing>
+      {label}
       {line.action && <Action text={line.action} />}
       {typed.text}
       {/* Holds the line's full height from the first letter, so nothing below it jumps. */}
@@ -252,7 +254,7 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
   }, [actorId, runtime, attempt]);
 
   useEffect(() => {
-    if (full) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: full ? "smooth" : "instant" });
   }, [history, arriving, full]);
 
   // Cleared on a clock rather than on the animation ending, because with
@@ -283,6 +285,9 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
   }, [busy]);
 
   if (!actor) return null;
+  const names = { player: runtime.engine.state.player.name, npc: actor.name };
+  const last = lines.length - 1;
+  const start = full ? 0 : lines[last - 1]?.speaker === "player" ? last - 1 : last;
   const recent = actor.encounters?.at(-1);
   const appearance = runtime.appearanceFor(actor);
   const resting: Expression =
@@ -439,18 +444,17 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
         </div>
         {giftNotice && <div className="dialogue-gift" role="status">{giftNotice}</div>}
         {explainOpen && <aside className="dialogue-explanation" role="status"><strong>Why this line?</strong> {explaining ? "Thinking…" : explanation}</aside>}
-        {lastTime && !full && history.length <= 1 && <p className="dialogue-last">Last time you said “{lastTime}”</p>}
+        {lastTime && !full && history.length <= 1 && <p className="dialogue-last">Last time {names.player} said “{lastTime}”</p>}
         <div className={`dialogue-history${full ? " is-full" : ""}`} ref={scrollRef} aria-live="polite">
-          {full
-            ? lines.map((line, index) =>
-                line.speaker === "npc" && index === lines.length - 1 ? (
-                  <SpokenLine key={index} line={line} heard={heard} onSpeaking={setSpeaking} onLetter={mouth} voice={speaks} pending={!!arriving} />
-                ) : (
-                  <p className={`dialogue-line ${line.speaker}${index < lines.length - 2 ? " past" : ""}`} key={`${index}-${line.text}`}><Glossed line={line} /></p>
-                ),
-              )
-            : lines.length > 0 && <SpokenLine key={lines.length} line={lines.at(-1)!} heard={heard} onSpeaking={setSpeaking} onLetter={mouth} voice={speaks} pending={!!arriving} />}
-          {busy && !arriving && <p className="dialogue-thinking"><span /><span /><span /></p>}
+          {lines.slice(start).map((line, i) => {
+            const index = start + i;
+            return line.speaker === "npc" && index === last ? (
+              <SpokenLine key={index} line={line} name={last ? actor.name : undefined} heard={heard} onSpeaking={setSpeaking} onLetter={mouth} voice={speaks} pending={!!arriving} />
+            ) : (
+              <p className={`dialogue-line ${line.speaker}${index < last - 1 ? " past" : ""}`} key={index}><strong>{names[line.speaker]}: </strong><Glossed line={line} /></p>
+            );
+          })}
+          {busy && !arriving && <div className="dialogue-thinking">{latest && <strong>{actor.name}:</strong>}<span /><span /><span /></div>}
           {error && !history.length && recent && runtime.engine.state.clock - recent.time < 300 && <p className="dialogue-last">{recent.text}</p>}
           {error && <p className="dialogue-error" role="alert">{error}{retry && <> Nothing has changed. <button onClick={retry}>Try again</button></>}</p>}
         </div>
