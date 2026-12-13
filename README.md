@@ -85,8 +85,8 @@ npm run dev
 ```
 
 Open the URL Vite prints. For guaranteed local play use `UHS_OFFLINE=1 npm run dev`.
-With provider keys configured, meeting people can automatically incur charges.
-Development and preview servers are for local use only.
+Development and preview servers write life stories locally, even with provider
+keys configured. Only the private server can charge for background stories.
 
 ### Private hosting
 

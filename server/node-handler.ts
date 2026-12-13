@@ -79,7 +79,6 @@ export const handleTaskLore = handler("/api/task-lore");
 export const handleWorldWeaver = handler("/api/world-weaver");
 export const handleNarrator = handler("/api/narrator");
 export const handleDialogue = handler("/api/dialogue");
-export const handleLife = handler("/api/life");
 export const handleJev = handler("/api/jev");
 export const handleCraft = handler("/api/craft");
 export const handleOg = handler("/api/og");
