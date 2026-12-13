@@ -776,7 +776,6 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     (game.current?.scene.getScene("world") as WorldScene | undefined)?.frameConversation(dialogueActorId);
     return () => lookAt();
   }, [runtime, modal, dialogueActorId]);
-  // Standing in someone's way long enough and they will say something about it.
   useEffect(() => {
     const complaint = runtime.engine.blockComplaint;
     if (!complaint) return;
@@ -784,12 +783,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     if (modal && obs.clock - complaint.at < 5) return;
     runtime.engine.blockComplaint = undefined;
     if (modal || obs.clock - complaint.at > 5) return;
-    openDialogue(
-      complaint.id,
-      complaint.bumped
-        ? "The player has just bumped into you again. You turn to them and say something about it."
-        : "The player has been standing in your way, and you cannot get past. You are annoyed, and say so.",
-    );
+    openDialogue(complaint.id, "The player has just bumped into you again. You turn to them and say something about it.");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runtime, obs.clock, modal]);
   const [storyLook, setStoryLook] = useState<StoryLook>(() => {

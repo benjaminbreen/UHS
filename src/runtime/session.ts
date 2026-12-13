@@ -2185,7 +2185,6 @@ export class Runtime {
           }
         : undefined;
     const speaker = this.facingSpeaker();
-    // In a fight F is the blow and E the guard.
     const fighting = this.engine.fighting();
     const other = speaker ? undefined : this.nearestSpeaker();
     const place = this.facingPlace();
@@ -2289,7 +2288,7 @@ export class Runtime {
     else if (farm) primary = farm;
     else if (here) primary = { kind: "work", label: here.label, command: here.command };
     else if (launch?.command.type === "interact") primary = { kind: "use", label: launch.label, command: launch.command };
-    else if (speaker && !fighting)
+    else if (speaker && !(fighting && speaker.terror?.fight && speaker.terror.until >= this.engine.state.clock))
       primary = {
         kind: "talk",
         label: `Talk to ${speaker.name}`,

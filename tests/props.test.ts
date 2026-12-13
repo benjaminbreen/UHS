@@ -71,6 +71,31 @@ function fixture() {
   return { e, pot, stick };
 }
 describe("interactive props", () => {
+  it("passes on one witnessed pickup once, keeping the owner distinct from the witness", () => {
+    const { e, pot } = fixture(), s = e.state;
+    const [owner, witness, listener] = s.actors.filter((a) => a.kind === "human");
+    s.actors = [owner, witness, listener];
+    pot.owner = owner.id;
+    for (const a of [owner, witness]) {
+      a.pos = { ...pot.pos, y: pot.pos.y + (a === owner ? 1 : -1) };
+      a.trust = 1;
+      a.age = 72;
+    }
+    listener.pos = { ...pot.pos, x: pot.pos.x + 30 };
+    listener.trust = 1;
+    expect(interaction(e, pot, "pickup").status).toBe("completed");
+    expect(owner.trust).toBe(-7);
+    const story = { act: "made off with", object: "test pot", victim: owner.id };
+    expect(owner.word).toMatchObject([{ ...story, tone: -8 }]);
+    expect(witness.word).toMatchObject([{ ...story, tone: -4 }]);
+    expect(s.complaints?.find((c) => c.by === owner.id)?.story).toMatchObject({ ...story, tone: -4 });
+    expect(s.complaints?.find((c) => c.by === witness.id)?.story).toMatchObject({ ...story, tone: -4 });
+    const pass = (a: typeof owner) => (e as unknown as { pass(...args: unknown[]): void }).pass(a, listener, s.clock, true);
+    pass(owner);
+    pass(witness);
+    expect(listener.word).toMatchObject([{ ...story, hops: 1 }]);
+    expect(listener.trust).toBe(-1);
+  });
   it("warns before taking a fisher's baskets, even when helping with the catch", () => {
     const { e, pot } = fixture(), s = e.state;
     const owner = s.actors.find((a) => a.kind === "human")!;

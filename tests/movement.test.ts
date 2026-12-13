@@ -139,6 +139,85 @@ function hazardField(seed: string) {
   return e;
 }
 
+function narrowPassage() {
+  const e = hazardField("passing");
+  const a = createSession("roman", "passing").state.actors.find((a) => a.kind === "human")!;
+  e.state.manifest.simulation = 2;
+  e.world.blocked = (_, y) => y !== 0;
+  e.state.actors = [a];
+  a.pos = { ...e.state.player.pos, x: 1 };
+  a.trust = -3;
+  a.errand = { to: { ...a.pos, x: -8 }, label: "Walking", until: e.state.clock + 600 };
+  return { e, a, r: new Runtime(e, { cacheTerrain: false }) };
+}
+
+it("asks for room once without making the player start a conversation", () => {
+  const { e, a, r } = narrowPassage();
+  for (let n = 0; n < 40; n++) r.move(1, 0);
+  expect(e.blockComplaint).toBeUndefined();
+  expect(e.signals.filter((s) => s.kind === "bump" && s.who === a.id)).toHaveLength(1);
+  expect(e.state.events.filter((ev) => ev.text.includes("let them past"))).toHaveLength(1);
+  for (let n = 0; n < 7; n++) r.move(-1, 0);
+  expect(e.state.player.pos.x).toBeLessThan(0);
+  expect(a.trust).toBe(-3);
+  expect(a.wronged).toBeUndefined();
+  r.dispose();
+});
+
+it("counts only player-initiated bumps toward a repeated bump complaint", () => {
+  const { e, a, r } = narrowPassage();
+  const wait = () => r.command({ type: "pass", seconds: 12 });
+  const bump = () => r.command({ type: "move", dx: 1, dy: 0 });
+  wait();
+  expect(e.signals.some((s) => s.kind === "bump" && s.by === "actor")).toBe(true);
+  bump();
+  expect(e.nuisance.has(a.id)).toBe(true);
+  expect(e.blockComplaint).toBeUndefined();
+  wait();
+  bump();
+  expect(e.blockComplaint?.id).toBe(a.id);
+  r.dispose();
+});
+
+it("starts a new request for room only after a passerby returns and gets stuck again", () => {
+  const { e, a, r } = narrowPassage();
+  const pass = (seconds: number) => r.command({ type: "pass", seconds });
+  pass(6);
+  a.errand!.to.x = 8;
+  pass(36);
+  expect(a.pos.x).toBeGreaterThan(1);
+  a.pos.x = 1;
+  a.errand!.to.x = -8;
+  pass(6);
+  expect(e.state.events.some((ev) => ev.text.includes("let them past"))).toBe(false);
+  pass(6);
+  expect(e.state.events.filter((ev) => ev.text.includes("let them past"))).toHaveLength(1);
+  r.dispose();
+});
+
+it("keeps an uninvolved bystander's talk action when someone else is hostile", () => {
+  const e = hazardField("passing");
+  const [speaker, other] = createSession("roman", "passing").state.actors.filter((a) => a.kind === "human");
+  e.state.actors = [speaker, other];
+  e.state.player.direction = 1;
+  speaker.pos = { ...e.state.player.pos, x: 1 };
+  other.pos = { ...e.state.player.pos, x: -3 };
+  const r = new Runtime(e, { cacheTerrain: false });
+  const trust = speaker.trust;
+  const talk = { kind: "talk", actor: speaker.id };
+  expect(r.verbs().primary).toMatchObject(talk);
+  e.combatUntil = e.state.clock + 300;
+  other.terror = { fight: true, place: "outside", until: e.combatUntil };
+  expect(r.runVerb("primary")).toMatchObject(talk);
+  expect(r.pressSwing()).toMatchObject(talk);
+  expect(speaker.trust).toBe(trust);
+  speaker.terror = { ...other.terror, until: e.state.clock - 1 };
+  expect(r.verbs().primary).toMatchObject(talk);
+  speaker.terror = other.terror;
+  expect(r.verbs().primary?.kind).not.toBe("talk");
+  r.dispose();
+});
+
 it("stops short of a person on foot, even with run held in a narrow passage", () => {
   const engine = hazardField("passing");
   const actor = createSession("roman", "passing").state.actors.find((a) => a.kind === "human")!;

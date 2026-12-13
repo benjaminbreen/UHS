@@ -3299,16 +3299,18 @@ export class Engine {
     for (const w of this.witnesses(o.radius ?? 15, o.at)) {
       const theirs = this.minds(w, o.owner);
       seen ||= theirs;
-      if (o.cost(theirs) <= 0) continue;
+      const cost = o.cost(theirs);
+      if (cost <= 0) continue;
       if (!caught) this.cue("player", "abashed", w.pos);
       caught = true;
-      this.witnessReaction(w, o.memory(theirs), o.cost(theirs));
-      this.regard(w, -o.cost(theirs), theirs || !o.owner ? "anger" : "alarm", !theirs);
-      if (o.cost(theirs) >= 3) this.provoke(w, `${o.story.act} ${o.story.object ?? "property"}`);
+      this.witnessReaction(w, o.memory(theirs), cost);
+      this.regard(w, -cost, theirs || !o.owner ? "anger" : "alarm", !theirs);
+      const story = { ...o.story, victim: o.owner, tone: -cost, at: this.state.clock, hops: 0 };
+      if (cost >= 3) this.provoke(w, story);
+      else hear(w, story);
       w.memories.push(o.memory(theirs));
-      hear(w, { ...o.story, victim: o.owner, tone: -o.cost(theirs), at: this.state.clock, hops: 0 });
-      if (theirs && o.cost(true) >= 8 && random(this.state.manifest.seed, "complain", w.id, this.state.clock) < 0.5)
-        this.complain(w, { ...o.story, victim: o.owner, tone: -o.cost(true), at: this.state.clock, hops: 0 });
+      if (theirs && cost >= 8 && random(this.state.manifest.seed, "complain", w.id, this.state.clock) < 0.5)
+        this.complain(w, story);
       this.event(o.text(w, theirs), "social");
     }
     if (seen || !o.owner || !o.lost) return;
@@ -3985,6 +3987,7 @@ export class Engine {
     const old = this.actorCell.get(a.id);
     if (old === key) return;
     if (old !== undefined) {
+      this.blockedSince.delete(a.id);
       const bucket = this.actorsAt.get(old);
       if (bucket) {
         const i = bucket.indexOf(a);
@@ -6534,13 +6537,13 @@ export class Engine {
       !(a.injury && a.injury.until > this.state.clock) && !this.laidUp(a.id) &&
       stats.neuroticism < 65 && stats.extraversion + 100 - stats.agreeableness >= 110;
   }
-  provoke(a: Actor, reason: string) {
+  provoke(a: Actor, reason: string | Word) {
     if (a.dead || a.kind !== "human") return;
-    const story = { act: reason, victim: a.id, tone: -4, at: this.state.clock, hops: 0 };
+    const story = typeof reason === "string" ? { act: reason, victim: a.id, tone: -4, at: this.state.clock, hops: 0 } : reason;
     hear(a, story);
     this.retaliate(a, false, true);
     if (!a.terror?.fight) {
-      this.complain(a, story);
+      this.complain(a, { ...story, tone: -4 });
       this.walkOff(a, "authority");
       this.event(`${a.name} calls for help and goes to report you.`, "social");
     }
@@ -16833,10 +16836,8 @@ export class Engine {
       from[id] = 0;
     }
   }
-  /** How long each actor has had the player square in its way, in clock
-   * seconds, and the one that has finally had enough of it. */
-  private blockedSince = new Map<string, number>();
-  blockComplaint?: { id: string; at: number; bumped?: boolean };
+  private blockedSince = new Map<string, { pos: Position; at: number; asked?: boolean }>();
+  blockComplaint?: { id: string; at: number };
   /** Whoever the player is in conversation with stands still, facing them. */
   conversing?: string;
   /** The householder who has come to throw the player out; the UI opens the talk. */
@@ -16859,16 +16860,16 @@ export class Engine {
   /** Clock second each actor last took offence at a collision or a swing,
    * so leaning on them or swinging again does not keep costing trust. */
   private affronts = new Map<string, number>();
-  private bumpedAt = new Map<string, number>();
+  private bumpedAt = new Map<string, { at: number; player?: number }>();
   /** The last small rudeness each person suffered from the player, for dialogue.
    * Not saved: it only matters for the next minute or two. */
   nuisance = new Map<string, { what: string; at: number }>();
   private collide(a: Actor, by: "player" | "actor", run = false) {
     const p = this.state.player;
     const now = this.state.clock;
-    const last = this.bumpedAt.get(a.id) ?? -Infinity;
-    if (now - last < BUMP_GAP) return;
-    this.bumpedAt.set(a.id, now);
+    const last = this.bumpedAt.get(a.id);
+    if (last && now - last.at < BUMP_GAP) return;
+    this.bumpedAt.set(a.id, { at: now, player: by === "player" ? now : last?.player });
     this.signal({
       kind: "bump",
       who: a.id,
@@ -16881,8 +16882,8 @@ export class Engine {
     if (by === "player") {
       this.nuisance.set(a.id, { what: run ? "ran full into you" : "bumped into you", at: now });
       // Bumped twice in a few game minutes, anyone turns and says something.
-      if (now - last < 180 && !this.blockComplaint)
-        this.blockComplaint = { id: a.id, at: now, bumped: true };
+      if (last?.player !== undefined && now - last.player < 180 && !this.blockComplaint)
+        this.blockComplaint = { id: a.id, at: now };
     }
     if (!run) {
       this.cue(a.id, "alarm", p.pos);
@@ -18851,23 +18852,17 @@ export class Engine {
     const at = this.state.player.pos;
     return at.space === p.space && at.x === p.x && at.y === p.y;
   }
-  /** Returns true once an actor has been stuck behind the player for a second. */
-  private blockedByPlayer(a: Actor, step: { x: number; y: number }) {
-    const p = this.state.player;
-    if (
-      p.pos.space !== a.pos.space ||
-      p.pos.x !== step.x ||
-      p.pos.y !== step.y
-    ) {
-      this.blockedSince.delete(a.id);
+  private blockedByPlayer(a: Actor) {
+    const block = this.blockedSince.get(a.id);
+    if (!block) {
+      this.collide(a, "actor");
+      if (a.kind === "human") this.blockedSince.set(a.id, { pos: { ...this.state.player.pos }, at: this.state.clock });
       return;
     }
-    const since = this.blockedSince.get(a.id) ?? this.state.clock;
-    this.blockedSince.set(a.id, since);
-    if (this.state.clock - since < 1 || this.blockComplaint) return;
-    this.blockedSince.delete(a.id);
-    this.blockComplaint = { id: a.id, at: this.state.clock };
+    if (block.asked || this.state.clock <= block.at) return;
+    block.asked = true;
     this.cue(a.id, "anger");
+    this.event(`${a.name} asks you to let them past.`, "social");
   }
   private stepToward(a: Actor, target: Position, watchPost = false) {
     // Livelihood callbacks write a.pos behind the engine's back.
@@ -18945,8 +18940,7 @@ export class Engine {
         return;
       }
       if (this.playerOn({ ...step, space: a.pos.space })) {
-        this.collide(a, "actor");
-        if (a.kind === "human") this.blockedByPlayer(a, step);
+        this.blockedByPlayer(a);
         cached.path = [];
         cached.from = fromKey;
         cached.gateShut = shut;
@@ -20122,6 +20116,8 @@ export class Engine {
     this.syncSeason();
     // Derived paths never survive a command boundary: saves and replays need no hidden routing state.
     this.routes.clear();
+    for (const [id, block] of this.blockedSince)
+      if (!this.playerOn(block.pos)) this.blockedSince.delete(id);
     this.failedWatchRoutes.clear();
     this.tickObstacles = new Map();
     this.objectsById = new Map();

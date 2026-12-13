@@ -294,6 +294,9 @@ the lip once, arms out (`dropAhead`); a second step, or a run, goes over.
 A fall into deep water ends under the surface and comes up with a gasp.
 
 Walking with the keys or stick stops short of a person blocking the way.
+Someone trying to pass asks for room once, without starting a conversation.
+If someone else nearby is fighting, the person you're facing still gets
+Talk unless they're involved.
 Holding run against them doesn't count as a running start: that takes two
 recent running steps in the same direction. An impact ends that run-up.
 Running full into someone can put either of you on the ground (`knock` in
