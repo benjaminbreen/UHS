@@ -139,6 +139,48 @@ function hazardField(seed: string) {
   return e;
 }
 
+it("stops short of a person on foot, even with run held in a narrow passage", () => {
+  const engine = hazardField("passing");
+  const actor = createSession("roman", "passing").state.actors.find((a) => a.kind === "human")!;
+  actor.pos = { x: 1, y: 0, space: "outside" };
+  actor.trust = -3;
+  engine.state.actors = [actor];
+  engine.world.blocked = (_, y) => y !== 0;
+  const runtime = new Runtime(engine);
+  for (let n = 0; n < 10; n++) {
+    actor.pos = { x: 1, y: 0, space: "outside" };
+    runtime.move(1, 0, false, n >= 4);
+  }
+  expect(engine.state.player.pos.x).toBe(0);
+  expect(actor.trust).toBe(-3);
+  expect(engine.nuisance.has(actor.id)).toBe(false);
+  expect(engine.blockComplaint).toBeUndefined();
+  expect(engine.signals.some((s) => s.kind === "knocked")).toBe(false);
+  actor.pos.y = 1;
+  runtime.move(1, 0);
+  expect(engine.state.player.pos.x).toBe(1);
+  runtime.dispose();
+});
+
+it("walks around a passerby who steps onto a tapped route", () => {
+  const engine = hazardField("passing");
+  engine.state.manifest.simulation = 2;
+  const runtime = new Runtime(engine);
+  const goal = { x: 5, y: 0 };
+  runtime.tapToWalk(goal);
+  runtime.advanceTapWalk(Infinity);
+  const a = createSession("roman", "passing").state.actors.find((a) => a.kind === "human")!;
+  a.pos = { ...runtime.route[0], space: "outside" };
+  engine.state.actors = [a];
+  runtime.tick();
+  runtime.advanceTapWalk(Infinity);
+  expect(runtime.route[0]).not.toMatchObject({ x: a.pos.x, y: a.pos.y });
+  for (let i = 0; i < 10 && runtime.running; i++) runtime.tick();
+  expect(engine.state.player.pos).toMatchObject(goal);
+  expect(engine.nuisance.has(a.id)).toBe(false);
+  runtime.dispose();
+});
+
 it("slices a tapped route, replaces it on the next tap and cancels it on manual movement", () => {
   const engine = hazardField("tap-walk");
   engine.state.manifest.simulation = 2;

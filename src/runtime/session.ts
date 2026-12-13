@@ -2745,6 +2745,15 @@ export class Runtime {
     this.stop(false);
     if (this.engine.state.player.drivingVehicle) return this.command({ type: "move", dx, dy, heading: this.driveHeading });
     if (this.engine.state.player.riding) return this.command({ type: "move", dx, dy, run });
+    this.flushAmbient();
+    const p = this.engine.state.player.pos;
+    const ahead = { ...p, x: p.x + dx, y: p.y + dy };
+    if (!traverse && (!run || !this.engine.hasRunUp(dx, dy)) && this.engine.inPlayerWay(ahead) &&
+        this.engine.creatureAt(ahead.x, ahead.y)?.actor?.kind === "human") {
+      this.bump = undefined;
+      this.face(dx, dy);
+      return this.command({ type: "pass", seconds: 1 });
+    }
     // A pot stops you once, which is long enough to read what it is and to
     // pick it up if that is what you wanted. Walk into it again and you step
     // over it: a yard of vessels should cost a hop, not a detour. A crate is

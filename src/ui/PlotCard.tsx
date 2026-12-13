@@ -218,7 +218,7 @@ function Odds({ p }: { p: number }) {
 type WorkChoice = NonNullable<Card["choose"]>["choices"][number];
 /** A work card's answers: numbered, nothing chosen until a key or a click,
  * and not at all for a moment after the text has finished. */
-function WorkChoices({ choices, ready, onPick }: { choices: WorkChoice[]; ready: boolean; onPick: (index: number) => void }) {
+function WorkChoices({ choices, ready, onPick, onLater }: { choices: WorkChoice[]; ready: boolean; onPick: (index: number) => void; onLater?: () => void }) {
   const [armed, setArmed] = useState(false);
   useEffect(() => {
     if (!ready) return;
@@ -254,6 +254,7 @@ function WorkChoices({ choices, ready, onPick }: { choices: WorkChoice[]; ready:
           </button>
         </li>
       ))}
+      {onLater && <li><button disabled={!armed} onClick={onLater}><kbd>Esc</kbd><span>Later</span></button></li>}
     </ol>
   );
 }
@@ -427,6 +428,14 @@ export function PlotCard({ runtime, card, look: dress, onLook, onAnswer, onClose
   // A card titled with the place need not name it twice.
   const where = setting ? (card.title === name ? when.charAt(0).toUpperCase() + when.slice(1) : `${name} · ${when}`) : "";
   const speaker = card.speaker ? runtime.engine.state.actors.find((a) => a.id === card.speaker) : undefined;
+  const help = card.choose?.card.startsWith("help:");
+  const withdrawn = help && !outcome && !runtime.canShowCard(card);
+  useEffect(() => {
+    if (withdrawn) {
+      onLook();
+      onClose();
+    }
+  }, [withdrawn, onLook, onClose]);
   // Helping someone at their work: what was written about that work, here and then.
   const [lore, setLore] = useState<TaskLore>();
   useEffect(() => {
@@ -516,6 +525,7 @@ export function PlotCard({ runtime, card, look: dress, onLook, onAnswer, onClose
     };
   });
 
+  if (withdrawn) return null;
   if (card.kind === "speech" || card.kind === "turn") {
     const moment = card.moment && (
       <div className="plot-scene">
@@ -571,8 +581,10 @@ export function PlotCard({ runtime, card, look: dress, onLook, onAnswer, onClose
             <div className="plot-speech-actions" data-ready={done || undefined} data-choose>
               <WorkChoices
                 choices={card.choose.choices}
+                onLater={help ? () => close() : undefined}
                 ready={done}
                 onPick={(index) => {
+                  if (leaving) return;
                   void gameAudio()?.interfaceSound("commit");
                   runtime.command({ type: "choose", card: card.choose!.card, choice: index });
                   const last = runtime.engine.lastChoice;

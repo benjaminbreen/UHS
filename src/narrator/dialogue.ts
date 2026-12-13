@@ -462,10 +462,12 @@ export function dialogueContext(runtime: Runtime, actor: Actor, exchange = 0, he
     });
   const gossip = (actor.word ?? []).filter((w) => w.about).slice(0, 3).map((w) => w.act);
   const open = state.asks?.find((x) => x.by === actor.id);
-  const free = !open && actor.trust >= 0 && !intruding && (state.asks?.length ?? 0) < 3 && (actor.age ?? 30) >= 12 && actor.householdId !== state.player.householdId;
+  const free = !open && engine.canWorkTogether(actor) && !intruding && (state.asks?.length ?? 0) < 3 && (actor.age ?? 30) >= 12 && actor.householdId !== state.player.householdId;
   const want = free ? engine.askFor(actor) : undefined;
   const targets = free ? engine.favourTargets(actor) : undefined;
-  const favour = open
+  const favour = open?.kind === "help" && !engine.canWorkTogether(actor)
+    ? `You previously asked the player to ${open.what}, but you won't work together right now.`
+    : open
     ? `You have asked the player to ${open.what}${open.accepted ? ", and they promised" : ""}. If they answer now, set "ask" to "accepted" or "declined".`
     : targets
       ? [

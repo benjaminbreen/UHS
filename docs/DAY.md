@@ -326,6 +326,14 @@ card comes when they arrive, or is told without them if they cannot. A card stil
 unanswered when its day is over is closed with its `lapse` line and regard,
 or a plain line.
 
+**Helping at someone's work.** A promise to help follows the person, not
+their name. Meet them at work to choose how to help, or use **Later** or
+Escape to put the card away without spending the hours. It can come back
+after ten game minutes. The work waits while they distrust you, shun you
+or pose a threat. The same checks apply when answering an open card.
+Talking is separate. Starting the work in time keeps the promise even if
+the hours run past its deadline.
+
 Decks in `src/content/cards/`:
 
 - `general.ts`: the general deck, two cards per family step (`tend-2` …

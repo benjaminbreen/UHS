@@ -293,6 +293,9 @@ where they fell. Walking up to a drop of two tiers or more stops the player on
 the lip once, arms out (`dropAhead`); a second step, or a run, goes over.
 A fall into deep water ends under the surface and comes up with a gasp.
 
+Walking with the keys or stick stops short of a person blocking the way.
+Holding run against them doesn't count as a running start: that takes two
+recent running steps in the same direction. An impact ends that run-up.
 Running full into someone can put either of you on the ground (`knock` in
 `engine.ts`). Two fit adults: they go down about one time in four, the runner
 one in eight. The odds rise with the runner's speed and strength and with the
@@ -317,7 +320,9 @@ the edge drops to the street. An animal that takes the player's health to
 nothing kills them (mauled, gored, or taken in the water), as does a blow
 from an edged weapon. A beating with fists or a club puts them down instead,
 and they wake carried home or where they fell (`collapse`), with an injury
-the wake card spells out.
+the wake card spells out. A nearby living bystander can arrange the trip
+home, not the person who put them down or another active threat. With
+nobody eligible, the player comes round where they fell.
 
 The body falls in the world where it happened: struck, then laid on its
 side, with the dark gathering round it. When the player dies, in a day or in
