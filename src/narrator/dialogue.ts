@@ -161,7 +161,7 @@ function anger(actor: Actor, clock: number) {
 type Tie = "" | "household" | "neighbour" | "trade" | "village" | "quarter" | "work";
 /** How two people of one place would know each other, kinship aside: the same
  * roof, near homes, trade between their households, a place small enough that
- * everyone is known, the same quarter, the same workplace. Empty for strangers. */
+ * everyone is known, the same quarter, workplaces near each other. Empty for strangers. */
 function tie(runtime: Runtime, a: Actor, b: Actor): Tie {
   const state = runtime.engine.state, setting = runtime.engine.world.pack.setting;
   if (a.id === b.id || a.kind !== "human" || b.kind !== "human" || a.dead || b.dead || isVisitor(a.id) || isVisitor(b.id)) return "";
@@ -219,7 +219,7 @@ function heardOnly(actor: Actor) {
 
 const TIED: Record<Exclude<Tie, "">, string> = {
   household: "of your household", neighbour: "a neighbour", trade: "your households do business",
-  village: "known to you by sight and name", quarter: "known to you by sight", work: "works where you do",
+  village: "known to you by sight and name", quarter: "known to you by sight", work: "works near you",
 };
 /** What this speaker would call the other person to them, or nothing if they
  * have no way of knowing them. Kin words are the recorded ones, never guessed. */

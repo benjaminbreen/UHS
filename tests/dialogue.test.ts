@@ -588,6 +588,14 @@ describe("what a speaker knows of other people", () => {
   it("tells people of one name apart, and says when the speaker has a namesake", async () => {
     const { runtime, s, speaker, first, second, near, ask } = town();
     first.name = second.name = "Kavitha";
+    // Workplaces a few tiles apart and nothing else in common: near each other, not colleagues.
+    first.work = { ...speaker.work, x: speaker.work.x + 6 };
+    second.work = { ...speaker.work, x: speaker.work.x - 6 };
+    second.role = "Net Maker";
+    const nearby = await ask("Where is Kavitha?");
+    expect(nearby).toContain("You know two: Kavitha, a fishmonger, works near you; Kavitha, a net maker, works near you.");
+    expect(nearby).not.toMatch(/works where you do|works with you|colleague/);
+    second.role = "Housewife";
     near();
     expect(await ask("where is kavitha's stall?")).toContain('The player named "Kavitha". You know two: Kavitha, a fishmonger, a neighbour; Kavitha, a housewife, a neighbour. If it is not clear which they mean, ask which, or say which you take them to mean.');
     second.role = "Fishmonger";
