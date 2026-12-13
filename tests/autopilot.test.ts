@@ -1,6 +1,8 @@
 import { smallSession } from "./fixtures";
 import { describe, expect, it } from "vitest";
-import { createSettingSession, Runtime } from "../src/runtime/session";
+import { createSession, createSettingSession, Runtime } from "../src/runtime/session";
+import { taskView } from "../src/ui/task-view";
+import { doorApproach } from "../src/core/doors";
 import { panelSetting } from "../scripts/review/panel";
 import { Autopilot, parsePlan, personNamed, planOf } from "../src/runtime/autopilot";
 import { resolveSetting } from "../src/content/geography/resolve";
@@ -27,6 +29,111 @@ const drive = async (runtime: Runtime, text: string, ticks: number) => {
   }
   return runtime.engine.state.narration!.at(-1)!.text;
 };
+
+describe("named life aim steps", () => {
+  function scene() {
+    const e = createSession("roman", "aim-conversation");
+    const r = new Runtime(e, { cacheTerrain: false });
+    const s = e.state, p = s.player;
+    const [other, person] = s.actors.filter(a => a.kind === "human");
+    other.name = person.name;
+    other.pos = { ...p.pos };
+    person.pos = { ...p.pos, x: p.pos.x + 1 };
+    person.trust = 1;
+    const step = { type: "talk" as const, actor: person.id, text: `Speak with ${person.name}.`, done: false };
+    s.lifeAim = { id: "kin", text: "Keep in touch.", subjects: [other.id, person.id], step };
+    return { e, r, p, person, other, step };
+  }
+
+  it("finds the step recipient, not a namesake or the house, then waits for Talk", () => {
+    const { e, r, p, person, step } = scene();
+    const house = e.world.places[0];
+    person.pos = { space: house.id, x: p.pos.x, y: p.pos.y };
+    const view = taskView(r, { kind: "aim" })!;
+    expect(view.where).toMatchObject({ actor: person.id, pos: house.entrance });
+    expect(view.aimAction?.label).toBe(`Find ${person.name}`);
+    let arrivals = 0;
+    r.runAimAction(view.aimAction!, () => arrivals++);
+    expect(r.autopilot?.plan).toMatchObject({ kind: "seek", actor: person.id });
+    r.stop();
+    r.runAimAction(view.aimAction!, () => arrivals++);
+    person.pos = { ...p.pos };
+    r.tick();
+    expect(arrivals).toBe(1);
+    expect(step.done).toBe(false);
+    const talk = r.aimAction()!;
+    expect(talk.label).toBe(`Talk to ${person.name}`);
+    expect(r.beginDialogue(r.runAimAction(talk, () => {})!).result?.status).toBe("completed");
+    expect(step.done).toBe(true);
+    expect(r.aimAction()).toBeUndefined();
+  });
+
+  it("never substitutes a new action or person for a stale tap", () => {
+    const { e, r, p, person, other, step } = scene();
+    const talk = r.aimAction()!;
+    person.pos.x += 10;
+    expect(r.runAimAction(talk, () => {})).toBeUndefined();
+    expect(r.autopilot).toBeUndefined();
+    const find = r.aimAction()!;
+    person.pos = { ...p.pos };
+    expect(r.runAimAction(find, () => {})).toBeUndefined();
+    expect(r.autopilot).toBeUndefined();
+    person.trust = -1;
+    expect(r.aimAction()?.hint).toContain("neutral");
+    e.state.lifeAim!.step = { ...step, actor: other.id };
+    expect(r.runAimAction(talk, () => {})).toBeUndefined();
+    e.state.lifeAim!.step = { ...step, actor: "elsewhere" };
+    expect(r.aimAction()?.verb).toBe("blocked");
+    expect(taskView(r, { kind: "aim" })?.where).toBeUndefined();
+    e.state.lifeAim!.step = { type: "work", text: "Work.", target: 1, progress: 0 };
+    expect(r.aimAction()).toBeUndefined();
+  });
+
+  it("respects a closed door and never announces arrival outside it", () => {
+    const { e, r, p, person, step } = scene();
+    const place = e.world.places.find(b => b.access === "public")!;
+    const door = e.doorOf(place.id)!;
+    door.open = false;
+    p.pos = { ...doorApproach(place), space: "outside" };
+    person.pos = { x: 4, y: 4, space: place.id };
+    e.state.clock = 22 * 3600;
+    r.resumeAmbient();
+    r.runAimAction(r.aimAction()!, () => { throw Error("Not inside"); });
+    r.tick();
+    expect(r.autopilot).toBeUndefined();
+    expect(p.pos.space).toBe("outside");
+    expect(door.open).toBe(false);
+    expect(step.done).toBe(false);
+    expect(r.notice).not.toBe("");
+  });
+
+  it("requires the requested item and a separate, targeted gift", () => {
+    const { e, r, p, person, other } = scene();
+    const step = { type: "give" as const, text: `Bring water to ${person.name}.`, actor: person.id, items: ["water"], done: false };
+    e.state.lifeAim!.step = step;
+    p.inventory.water = 0;
+    p.heldItem = "bread";
+    expect(r.aimAction()?.verb).toBe("blocked");
+    expect(taskView(r, { kind: "aim" })?.facts[0].text).toBe(step.text);
+    expect(r.beginDialogue(person.id).result?.status).toBe("completed");
+    expect(step.done).toBe(false);
+    person.pos = { ...p.pos };
+    p.inventory.water = 1;
+    const theirs = person.inventory.water ?? 0, wrong = other.inventory.water;
+    const hold = r.aimAction()!;
+    expect(hold.verb).toBe("hold");
+    r.runAimAction(hold, () => {});
+    expect(p.heldItem).toBe("water");
+    expect(step.done).toBe(false);
+    const give = r.aimAction()!;
+    expect(give.verb).toBe("give");
+    r.runAimAction(give, () => {});
+    expect(p.heldItem).toBeUndefined();
+    expect(person.inventory.water).toBe(theirs + 1);
+    expect(other.inventory.water).toBe(wrong);
+    expect(step.done).toBe(true);
+  });
+});
 
 describe("typed errands", () => {
   const engine = smallSession(panelSetting("london", 1400), "autopilot");
@@ -89,7 +196,7 @@ describe("typed errands", () => {
     const home = s.households!.find((h) => h.members.includes("player"))!.residence!;
     const parent = s.actors.find((a) => a.id === s.player.relations!.find((r) => r.kind === "parent")!.other)!;
     // Out of the routine budget, the engine parks a resident indoors and keeps them there.
-    const dormant = runtime.engine.world.dormant;
+    const dormant = runtime.engine.world.dormant?.bind(runtime.engine.world);
     runtime.engine.world.dormant = (id) => id === parent.id || !!dormant?.(id);
     const seat = runtime.engine.interiorOf(home)!.seats[0];
     parent.pos = { x: seat.x, y: seat.y, space: home };

@@ -28,7 +28,7 @@ export type Step =
   | { route: Point[] }
   | { command: Parameters<import("./session").Runtime["command"]>[0]; end?: boolean }
   | { wait: true }
-  | { done: string };
+  | { done: string; found?: boolean };
 
 const LEG = 40;
 const HOURS_LIGHT = [6, 20];
@@ -197,9 +197,9 @@ export class Autopilot {
     const e = this.engine,
       p = e.state.player.pos;
     const a = e.state.actors.find((x) => x.id === id);
-    if (!a) return { done: `${label} is nowhere about.` };
+    if (!a || a.dead) return { done: `${label} is nowhere about.` };
     if (a.pos.space === p.space) {
-      if (distance(a.pos, p) <= 1.8) return { done: `You find ${label}.` };
+      if (distance(a.pos, p) <= 1.8) return { done: `You find ${label}.`, found: true };
       if (p.space === "outside" && distance(a.pos, p) > LEG) return this.go(a.pos, label);
       // A few steps at a time: they may be walking too.
       const route = this.routeNear(a.pos, 1).slice(0, 6);

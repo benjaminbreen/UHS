@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import type { Runtime } from "../runtime/session";
+import type { AimAction, Runtime } from "../runtime/session";
 import { currentSheets, loadSheets, type SheetName } from "./sprite-atlas";
 import { TaskScene } from "./task-scene";
 import { SkyRenderer, type SkyLook } from "./skill-sky";
@@ -94,12 +94,14 @@ export function TaskSky({
   runtime,
   start,
   onClose,
+  onAim,
   onPin,
   pinned,
 }: {
   runtime: Runtime;
   start: TaskSource;
   onClose: () => void;
+  onAim: (action: AimAction) => void;
   onPin: (goalId: string) => void;
   pinned?: string;
 }) {
@@ -114,7 +116,8 @@ export function TaskSky({
     const t = setTimeout(() => setSettled(true), 2000);
     return () => clearTimeout(t);
   }, []);
-  const view = useMemo(() => taskView(runtime, source), [runtime, source]);
+  const aimClock = source.kind === "aim" ? runtime.engine.state.clock : undefined;
+  const view = useMemo(() => taskView(runtime, source), [runtime, source, aimClock]);
   const actorId = source.kind === "plan" ? source.actorId : runtime.engine.state.player.id;
   const tasks = useMemo(() => tasksOf(runtime, actorId), [runtime, actorId]);
   const skyline = useSkyline(runtime);
@@ -192,6 +195,7 @@ export function TaskSky({
   const s = runtime.engine.state;
   const setting = runtime.engine.world.pack.setting;
   const year = setting?.year ?? runtime.engine.world.pack.year;
+  const action = view.aimAction;
   return (
     <div className="tasks" data-leaving={leaving || undefined} data-settled={settled || undefined} data-part={view.part} role="dialog" aria-modal="true" data-modal="true" aria-label={view.title}>
       <div className="tasks-canvas">
@@ -218,6 +222,11 @@ export function TaskSky({
       </button>
       <section className="tasks-panel tasks-day" key={`d-${view.key}`} aria-label={view.who.self ? "Your day" : `${view.who.name}'s day`}>
         <h2>{view.who.self ? "Your day" : `${view.who.name.split(" ")[0]}'s day`}</h2>
+        {action && <div className="tasks-actions aim-actions">
+          {action.label && <button className="primary" key={`${action.step.actor}:${action.verb}:${action.item}`} onClick={() => onAim(action)}>{action.label}</button>}
+          {action.verb === "find" && view.where?.pos && <button onClick={() => { mark(); close(); }}>Show on map</button>}
+          {action.hint && <span>{action.hint}</span>}
+        </div>}
         <dl>
           {view.where && (
             <div style={{ "--i": 0 } as CSSProperties}>
@@ -232,7 +241,7 @@ export function TaskSky({
             </div>
           ))}
         </dl>
-        <div className="tasks-actions">
+        {!action && <div className="tasks-actions">
           {view.where?.pos && !here && !view.done && (
             <button className="primary" onClick={go}>
               {view.where.actor ? `Find ${view.where.to}` : "Go there"}
@@ -247,7 +256,7 @@ export function TaskSky({
             </button>
           )}
           {view.done && <span className="tasks-done">Done today</span>}
-        </div>
+        </div>}
         {view.meet?.owing && view.who.self && <p className="tasks-fine">What you owe is still unpaid.</p>}
         <p className="tasks-fine">From this world: the people, places and reasons are the game's own.</p>
       </section>

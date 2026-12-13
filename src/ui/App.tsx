@@ -107,7 +107,7 @@ const DialogueTester = import.meta.env.DEV
       import("../dev/DialogueTester").then((m) => ({ default: m.DialogueTester })),
     )
   : undefined;
-import type { Runtime } from "../runtime/session";
+import type { AimAction, Runtime } from "../runtime/session";
 import { createSettingSession, restoreSession, ZOOM_STEPS } from "../runtime/session";
 
 const formatZoom = (z: number) =>
@@ -363,6 +363,8 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   const rank = origin && livelihoodById(origin.livelihood)?.rank;
   const eminent = rank === "gentry" || rank === "elite" || rolesFrom(p.role, origin?.roleLabel).includes("aristocrat");
   const aim = runtime.engine.state.lifeAim;
+  const aimAction = runtime.aimAction();
+  const aimButton = useRef<HTMLButtonElement>(null);
   const plot = runtime.engine.state.plot;
   const propControls = runtime.propControls();
   const verbs = { ...runtime.verbs(), held: propControls.held };
@@ -736,6 +738,22 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     setSaid(line);
     setDialogueActorId(id);
     setModal("dialogue");
+  };
+  const actOnAim = (action: AimAction) => {
+    setTask(undefined);
+    const showStep = () => {
+      if (runtime.engine.state.lifeAim?.step !== action.step) return;
+      runtime.select();
+      setSideTab("today");
+      setSidebar(true);
+      if (phone) setSheetSnap("half");
+      requestAnimationFrame(() => aimButton.current?.scrollIntoView({ block: "nearest" }));
+    };
+    const speaker = runtime.runAimAction(action, showStep);
+    if (speaker) openDialogue(speaker);
+    else if (action.verb === "find" && runtime.autopilot?.plan.kind === "seek") {
+      if (phone) setSidebar(false);
+    } else showStep();
   };
   useEffect(() => {
     const reaction = runtime.engine.witnessedOffense;
@@ -1683,7 +1701,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
             aria-label="Open character panel"
             onClick={() => {
               setSidebar(true);
-              setSheetSnap(sheetSnap === "peek" ? "half" : "peek");
+              setSheetSnap(sheetOpen ? "peek" : "half");
             }}
           >
             <Menu size={20} />
@@ -1920,6 +1938,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
             <TaskSky
               runtime={runtime}
               start={task}
+              onAim={actOnAim}
               onClose={() => setTask(undefined)}
               onPin={(id) => setAimGoal((was) => (was === id ? undefined : id))}
               pinned={aimGoal}
@@ -2892,13 +2911,14 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                       </div>
                     )}
                     {aim && (!runtime.engine.awayFromRoutine || setting?.brief?.aim) && (
-                      <button
+                      <div
                         className="today-aim"
                         style={pr ? { opacity: 0.58 } : undefined}
-                        onClick={() => setTask({ kind: "aim" })}
                       >
-                        <small>{pr ? `${aimLabel(aim)} · waiting outside` : aimLabel(aim)}</small>
-                        <b>{aim.text}</b>
+                        <button className="aim-details" disabled={!!card || !!modal} onClick={() => setTask({ kind: "aim" })}>
+                          <small>{pr ? `${aimLabel(aim)} · waiting outside` : aimLabel(aim)}</small>
+                          <b>{aim.text}</b>
+                        </button>
                         {!pr && aim.step && (
                           <span>
                             {aim.step.text}
@@ -2909,7 +2929,14 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                             ) : aim.step.done ? " ✓" : ""}
                           </span>
                         )}
-                      </button>
+                        {aimAction?.hint && <span>{aimAction.hint}</span>}
+                        {aimAction?.label && <button className="aim-action" ref={aimButton}
+                          key={`${aimAction.step.actor}:${aimAction.verb}:${aimAction.item}`}
+                          disabled={!!card || !!modal || !!task || runtime.workInProgress || (runtime.autopilot?.plan.kind === "seek" && runtime.autopilot.plan.actor === aimAction.step.actor)}
+                          onClick={() => actOnAim(aimAction)}>
+                          {aimAction.label}
+                        </button>}
+                      </div>
                     )}
                     <ul className="today-goals">
                       {runtime.dayGoals().length > 0 ? (

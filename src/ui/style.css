@@ -9231,6 +9231,23 @@ button:disabled {
   border-color: var(--gold);
   transform: translateX(2px);
 }
+.aim-details {
+  display: grid;
+  gap: 4px;
+  color: inherit;
+  text-align: left;
+}
+.today-aim .aim-action {
+  margin-top: 4px;
+  min-height: 44px;
+  padding: 6px 12px;
+  background: var(--gold);
+  color: var(--ink);
+  border-radius: 4px;
+  font: 600 15px/1.3 var(--sans);
+}
+.aim-action:hover { filter: brightness(1.08); }
+.today-aim .aim-action:disabled { background: var(--line); color: var(--cream); }
 .today-aim small,
 .today-head,
 .today-text small {

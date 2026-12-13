@@ -169,6 +169,7 @@ import { colorwayLabels } from "../content/ecology/variants";
 import { biomeNames, ecoregionNear } from "../content/geography/ecoregions";
 import { fromAtlas, toAtlas } from "../world/geography/coordinates";
 import { ensureLifeAim, lifeAimOf } from "../core/life-aim";
+import { regardLabel } from "../core/regard";
 import { startPlot, type PlotCard } from "../core/plot";
 import { ailmentDef, infect, seedAilments, severity, start as startAilment } from "../core/health";
 import { bondsFor } from "../core/bonds";
@@ -424,6 +425,16 @@ export function resolvedAppearance(engine: Engine, actor: VisibleActor, drawn: C
   };
 }
 
+export type AimAction = {
+  aim: NonNullable<Snapshot["lifeAim"]>;
+  step: Extract<NonNullable<AimAction["aim"]["step"]>, { actor: string }>;
+  person?: Actor;
+  verb: "find" | "talk" | "hold" | "give" | "blocked";
+  label?: string;
+  hint?: string;
+  item?: ItemId;
+};
+
 export class Runtime {
   timeTravel?: TimeTravel;
   timeTravelLocked = false;
@@ -450,6 +461,45 @@ export class Runtime {
     const goals = this.engine.dailyGoals();
     const first = goals.find((g) => g.slot === "own");
     return this.quick ? goals.filter((g) => g.slot !== "own" || g === first) : goals;
+  }
+  aimAction(): AimAction | undefined {
+    const { lifeAim: aim, player, actors } = this.engine.state;
+    const step = aim?.step;
+    if (!aim || !step || step.type === "work" || step.done || this.engine.awayFromRoutine) return;
+    const person = actors.find(a => a.id === step.actor && a.kind === "human" && !a.dead);
+    if (!person || (person.pos.space !== player.pos.space && person.pos.space !== "outside" && !this.engine.world.place(person.pos.space)))
+      return { aim, step, verb: "blocked", hint: "You can’t reach this person here." };
+    const { name } = person;
+    const hint = step.type === "talk" && person.trust < 0
+      ? `${name} is ${regardLabel(person.trust).toLowerCase()}. A greeting counts when they feel neutral or friendlier.` : undefined;
+    if (distance(player.pos, person.pos) > 2.5 || !this.engine.visible(person.pos))
+      return { aim, step, person, verb: "find", label: `Find ${name}`, hint };
+    if (step.type === "talk") return { aim, step, person, verb: "talk", label: `Talk to ${name}`, hint };
+    const held = player.heldItem && step.items.includes(player.heldItem) ? player.heldItem : undefined;
+    const item = held ?? step.items.find(id => (player.inventory[id] ?? 0) > 0);
+    const what = item && this.item(item)?.name.toLowerCase();
+    if (!what) return { aim, step, person, verb: "blocked", hint: "You need food or water to give." };
+    return { aim, step, person, item, verb: held ? "give" : "hold", label: held ? `Give ${what} to ${name}` : `Hold ${what}` };
+  }
+  runAimAction(shown: AimAction, onFound: () => void) {
+    if (this.workInProgress || this.timeTravelLocked) return;
+    this.flushAmbient();
+    const now = this.aimAction();
+    if (!now?.person || now.aim !== shown.aim || now.step !== shown.step || now.person !== shown.person ||
+        now.verb !== shown.verb || now.item !== shown.item) {
+      this.emit();
+      return;
+    }
+    const { id, name } = now.person;
+    if (now.verb === "find") {
+      this.setGuide(undefined);
+      this.setOff({ kind: "seek", actor: id, label: name });
+      this.arrival = onFound;
+    } else if (now.verb === "talk") return id;
+    else if (now.verb === "hold" && now.item) {
+      if (this.command({ type: "hold", item: now.item })?.status === "completed") this.syncAmbient(6000);
+    }
+    else if (now.verb === "give" && now.item) this.command({ type: "give", target: id, item: now.item });
   }
   /** Developer setting: the player is drawn as a horse. */
   devHorse = (() => {
@@ -1240,9 +1290,9 @@ export class Runtime {
     this.held = on;
     this.syncAmbient();
   }
-  private syncAmbient() {
+  private syncAmbient(graceMs = 0) {
     this.ambientBase = this.engine.state.clock;
-    this.ambientAt = performance.now();
+    this.ambientAt = performance.now() + graceMs;
   }
   /** Hands the drawn time back to the simulation, so positions the player can
    * click on agree with the ones on screen. */
@@ -1378,6 +1428,10 @@ export class Runtime {
         return arrive();
       }
       this.finish(step.done);
+      if (step.found && arrive) {
+        this.syncAmbient(6000);
+        arrive();
+      }
       // Arriving at someone the sick card sent you to asks it again.
       if (plan.kind === "seek" && this.engine.state.care) {
         this.engine.reofferCard();
