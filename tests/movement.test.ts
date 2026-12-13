@@ -55,6 +55,14 @@ it("accepts all eight directions, charges longer diagonals and prevents corner c
     expect(move(dx, dy).status).toBe("rejected");
 });
 
+it("keeps the merchant in place while opening a counter at their own door", () => {
+  const pos = { x: 21, y: -27 };
+  const day: Itinerary = { start: 0, period: 1440, segments: [
+    { from: 358, to: 360, pos, path: [], activity: "work", label: "Opening the counter" },
+  ] };
+  expect(itineraryAt(day, 358 * 60)).toMatchObject({ ...pos, moving: false, activity: "work" });
+});
+
 it("keeps routine collision positions current between simulation ticks", () => {
   const e = createSession("roman", "routine-position");
   const actor = e.state.actors.find((a) => a.kind === "human")!;
