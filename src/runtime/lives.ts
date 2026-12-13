@@ -208,7 +208,7 @@ export class LifeBook {
         if (!story) continue;
         this.records.set(k, makeRecord(outline, story));
         toPersist.push({ key: this.storageKey(k, pt), playthrough: pt, personKey: k, outline, story });
-      } else this.records.set(k, makeRecord(outline, localLife(outline)));
+      } else this.records.set(k, makeRecord(outline));
     }
     if (isObj(value.origins)) {
       for (const k of Object.keys(value.origins).slice(0, 2000)) {
@@ -332,17 +332,23 @@ export class LifeBook {
         await this.fetchAndSettle(job, epoch);
       };
       if (!locks?.request) { await exec(); return; }
-      const held = await locks.request("uhs-life:" + job.storageKey, { ifAvailable: true }, async (lock) => (lock ? (await exec(), true) : false)).catch(() => undefined);
-      if (held === undefined) { await exec(); return; }
-      if (held === false && this.epoch === epoch && !job.settled) {
-        if (adopt(await this.store?.get(job.storageKey).catch(() => undefined))) return;
-        void locks.request("uhs-life:" + job.storageKey, async () => {
-          if (this.epoch !== epoch || job.settled || adopt(await this.store?.get(job.storageKey).catch(() => undefined))) return;
-          if (Date.now() >= job.deadline) { await this.settle(job, localLife(job.outline), epoch); return; }
-          await this.fetchAndSettle(job, epoch);
-        }).catch(() => {});
+      const waiting = new AbortController();
+      job.controller = waiting;
+      let acquired = false;
+      try {
+        await locks.request("uhs-life:" + job.storageKey, { signal: waiting.signal }, async () => {
+          acquired = true;
+          await exec();
+        });
+      } catch {
+        if (!acquired && !waiting.signal.aborted) await exec();
       }
-    } finally { this.inFlight.delete(job.personKey); if (this.epoch === epoch) { this.scheduleDeadline(); this.pump(); } }
+    } finally {
+      if (this.epoch === epoch) {
+        this.inFlight.delete(job.personKey);
+        this.scheduleDeadline(); this.pump();
+      }
+    }
   }
   private async fetchAndSettle(job: Job, epoch: number) {
     if (Date.now() >= job.deadline) { await this.settle(job, localLife(job.outline), epoch); return; }
@@ -392,18 +398,20 @@ export class LifeBook {
     this.notify(); this.scheduleDeadline();
   }
   private async hydrate(epoch: number) {
-    if (!this.store) return;
     try {
-      const rows = await this.store.list(this.playthrough);
+      const rows = this.store ? await this.store.list(this.playthrough) : [];
       if (this.epoch !== epoch) return;
       for (const row of rows) this.applyStored(row);
-      if (this.live) this.pump();
     } catch { if (this.epoch === epoch) this.markStorageUnavailable(); }
+    if (this.epoch !== epoch) return;
+    for (const [key, record] of this.records)
+      if (!record.story && !this.jobs.has(key)) this.reveal(key, record.outline, localLife(record.outline), epoch);
+    if (this.live) this.pump();
   }
   private applyStored(entry: StoredLife) {
     const cur = this.records.get(entry.personKey);
     if (entry.story) { if (!cur?.story) this.reveal(entry.personKey, entry.outline, entry.story, this.epoch); return; }
-    if (cur) return;
+    if (cur?.story || this.jobs.has(entry.personKey)) return;
     const deadline = entry.deadline ?? Date.now();
     const job: Job = { personKey: entry.personKey, storageKey: entry.key, outline: entry.outline, requestId: entry.requestId ?? newId(), deadline };
     this.records.set(entry.personKey, makeRecord(entry.outline));

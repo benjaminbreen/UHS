@@ -45,7 +45,7 @@ export function production(env = process.env, upstream = fetch, root = "dist") {
   const files = serveStatic(root, { cacheControl: false, redirect: false });
   const server = createServer(async (req, res) => {
     res.setHeader("Cache-Control", "private, no-store");
-    res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader("Referrer-Policy", "same-origin");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Content-Security-Policy", "frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     try {

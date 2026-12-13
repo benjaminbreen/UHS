@@ -580,6 +580,71 @@ it("falls back locally on 503, non-https source, or 30s timeout and drops late r
   } finally { runtime.dispose(); vi.useRealTimers(); }
 });
 
+it("reconciles a pending export with a finished story and falls back locally on another device", async () => {
+  const { runtime } = fixture();
+  const npc = runtime.engine.state.actors.find(a => a.kind === "human")!;
+  runtime.engine.state.actors = [];
+  runtime.emit();
+  const { store } = makeMemoryStore();
+  const first = new LifeBook(runtime, store), second = new LifeBook(runtime, store);
+  const portable = new LifeBook(runtime, makeMemoryStore().store);
+  const fetch = vi.fn(async () => new Response(JSON.stringify(remoteStory("Summer"))));
+  runtime.modelFetch = fetch;
+  try {
+    first.start(true);
+    first.meet(npc);
+    const pending = first.export();
+    await flush();
+    expect(first.get(npc)?.story?.local).toBe(false);
+    second.restore(pending);
+    second.start(true);
+    portable.start(true);
+    portable.restore(pending);
+    await flush();
+    expect(second.get(npc)?.story).toEqual(first.get(npc)?.story);
+    expect(portable.get(npc)?.story?.local).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  } finally { first.dispose(); second.dispose(); portable.dispose(); runtime.dispose(); }
+});
+
+it("keeps both recovery requests inside the same two slots when another tab closes", async () => {
+  const { locks, forceReleaseAll } = makeFakeLocks();
+  vi.stubGlobal("navigator", { locks });
+  const { runtime } = fixture();
+  const npc = runtime.engine.state.actors.find(a => a.kind === "human")!;
+  const crowd = Array.from({ length: 4 }, (_, i) => ({ ...npc, id: `waiting-${i}` }));
+  runtime.engine.state.actors = [];
+  runtime.emit();
+  const { store } = makeMemoryStore();
+  const first = new LifeBook(runtime, store), second = new LifeBook(runtime, store);
+  const releases: (() => void)[] = [];
+  runtime.modelFetch = async () => {
+    await new Promise<void>(resolve => releases.push(resolve));
+    return new Response(JSON.stringify(remoteStory("Summer")));
+  };
+  try {
+    second.restore(first.export());
+    first.start(true);
+    for (const person of crowd.slice(0, 2)) first.meet(person);
+    await flush();
+    expect(releases).toHaveLength(2);
+    second.start(true);
+    for (const person of crowd) second.meet(person);
+    await flush();
+    first.dispose();
+    forceReleaseAll();
+    await flush();
+    expect(releases).toHaveLength(4);
+    for (const release of releases.splice(0)) release();
+    await flush();
+    expect(releases).toHaveLength(2);
+  } finally {
+    first.dispose(); second.dispose(); runtime.dispose();
+    for (const release of releases) release();
+    vi.unstubAllGlobals();
+  }
+});
+
 it("enforces cross-tab single-writer, recovers lost-tab request UUID within deadline, and degrades on broken storage", async () => {
   const { locks, forceReleaseAll } = makeFakeLocks();
   vi.stubGlobal("navigator", { locks });

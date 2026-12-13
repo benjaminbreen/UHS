@@ -49,6 +49,7 @@ it("gates the whole game and its services, preserves scenario links and revokes 
     });
   };
   try {
+    expect((await request("/login")).headers["referrer-policy"]).toBe("same-origin");
     for (const path of ["/", "/1350/Kyoto", "/art.png"]) expect((await request(path)).status).toBe(303);
     for (const path of ["/api/narrator", "/api/og", "/api/dialogue", "/api/life"])
       expect((await request(path, "", "{}")).status).toBe(401);
@@ -71,6 +72,10 @@ it("gates the whole game and its services, preserves scenario links and revokes 
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.now() + 13 * 60 * 60 * 1000);
     expect((await request("/api/narrator", again.headers["set-cookie"]![0].split(";")[0])).status).toBe(401);
+    for (let i = 0; i < 8; i++) expect((await request("/login", "", "passcode=")).status).toBe(401);
+    expect((await request("/login", "", `passcode=${passcode}`)).status).toBe(429);
+    vi.setSystemTime(Date.now() + 60_001);
+    expect((await request("/login", "", `passcode=${passcode}`)).status).toBe(303);
     expect(upstream).not.toHaveBeenCalled();
   } finally {
     server.close();

@@ -392,7 +392,7 @@ try {
   } else {
     const rest: string[] = [];
     for (let i = 0; i < argv.length; i++) {
-      if (argv[i] === "--paid") continue;
+      if (argv[i] === "--paid" || argv[i] === "--offline") continue;
       if (argv[i] === "--max-usd") { i++; continue; }
       rest.push(argv[i]);
     }
