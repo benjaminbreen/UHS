@@ -22,6 +22,26 @@ export type HouseholdBondage = HouseholdCustom & {
 
 const MEDITERRANEAN = [-10, 30, 37, 46] as const;
 
+const atlantic = (id: string, scope: HouseholdCustom["scope"], source = "https://www.webpages.uidaho.edu/graden/emancipation_timeline.htm"): HouseholdBondage => ({
+  id,
+  label: "Chattel slavery in the Atlantic world",
+  priority: 2,
+  scope,
+  evidence: "documented",
+  minMeans: 0.35,
+  share: 0.45,
+  servants: 0.9,
+  ages: [8, 50],
+  girls: 0.5,
+  word: ["enslaved woman", "enslaved man"],
+  lines: [
+    "{name} is enslaved by your household. {She} has family on another farm whom {she} is rarely allowed to see.",
+    "{name} was bought at auction and works in your house without wages or any right to leave. Your family can sell {him} again.",
+  ],
+  note: "Households bought and sold enslaved Africans and their descendants. Where children inherited enslaved status it followed the mother; free birth laws often came years before emancipation.",
+  sources: [source, "https://www.slavevoyages.org/"],
+});
+
 export const bondages: HouseholdBondage[] = [
   {
     id: "greek-slaves",
@@ -160,7 +180,7 @@ export const bondages: HouseholdBondage[] = [
     id: "lineage-slavery-africa",
     label: "Captives absorbed into West and Central African lineages",
     priority: 2,
-    scope: { years: [800, 1900], cultures: ["west-central-african"] },
+    scope: { years: [800, 1900], cultures: ["west-central-african"], bounds: [-26, -35, 40, 38] },
     evidence: "documented",
     minMeans: 0.4,
     share: 0.35,
@@ -249,25 +269,78 @@ export const bondages: HouseholdBondage[] = [
     note: "Norse farms kept thralls (þrælar), many captured in raids on Ireland, Britain and the Baltic; laws set them apart, and the sagas describe their cropped hair.",
     sources: ["https://en.wikipedia.org/wiki/Thrall"],
   },
-  {
-    id: "atlantic-slavery",
-    label: "Chattel slavery in the Atlantic colonies",
-    priority: 2,
-    scope: { years: [1550, 1888], bounds: [-98, -35, -34, 40] },
-    evidence: "documented",
-    minMeans: 0.35,
-    share: 0.45,
-    servants: 0.9,
-    ages: [8, 50],
-    girls: 0.5,
-    word: ["enslaved woman", "enslaved man"],
-    lines: [
-      "{name} is enslaved and held by your household under the law. {She} has family on another farm whom {she} is rarely allowed to see.",
-      "{name} was bought at auction and works in your house without wages or any right to leave. Under the law, any children {she} has will be enslaved too.",
-    ],
-    note: "Colonial and later national laws made enslavement hereditary through the mother and treated enslaved Africans and their descendants as property; households of modest means across the Caribbean, Brazil and the American South held enslaved people.",
-    sources: ["https://en.wikipedia.org/wiki/Slavery_in_the_colonial_history_of_the_United_States", "https://en.wikipedia.org/wiki/Slavery_in_Brazil"],
-  },
+  atlantic("atlantic-slavery", { years: [1550, 1793], bounds: [-98, -35, -34, 40] },
+    "https://history.as.uky.edu/haitian-revolution-1791-1804-different-route-emancipation"),
+  atlantic("us-slavery", { years: [1793, 1865], places: [
+    "virginia", "area-ozark-plateau", "city-miami", "city-dallas", "city-atlanta", "city-houston", "city-tampa",
+    "city-st-louis", "city-kansas-city", "city-ft-worth", "city-orlando", "city-raleigh", "city-austin", "city-norfolk",
+    "city-jacksonville", "city-tulsa", "city-richmond", "city-nashville", "city-oklahoma-city", "city-new-orleans",
+    "city-knoxville", "city-baton-rouge", "city-columbia", "city-corpus-christi", "city-jackson", "city-shreveport",
+    "city-tallahassee", "city-montgomery", "city-savannah", "city-wilmington", "city-charleston",
+  ] }, "https://www.archives.gov/milestone-documents/13th-amendment"),
+  atlantic("dc-slavery", { years: [1793, 1862], places: ["city-washington-d-c"] },
+    "https://www.nps.gov/articles/000/emancipation-and-juneteenth-in-the-greater-washington-area.htm"),
+  atlantic("maryland-slavery", { years: [1793, 1864], places: ["city-baltimore"] },
+    "https://msa.maryland.gov/msa/speccol/sc2600/sc2685/html/conv1864.html"),
+  atlantic("santo-domingo-slavery", { years: [1793, 1801], places: ["city-santo-domingo"] },
+    "https://islandluminous.fiu.edu/part02-slide08.html"),
+  atlantic("santo-domingo-restored", { years: [1802, 1822], places: ["city-santo-domingo"] },
+    "https://islandluminous.fiu.edu/part02-slide08.html"),
+  atlantic("british-caribbean-slavery", { years: [1793, 1834], places: [
+    "area-jamaica", "city-kingston", "city-nassau", "city-freeport", "city-bridgetown", "city-port-of-spain",
+    "city-basseterre", "city-saint-john-s", "city-roseau", "city-castries", "city-kingstown", "city-saint-george-s",
+    "city-georgetown", "city-belmopan",
+  ] }, "https://www.nationalarchives.gov.uk/help-with-your-research/research-guides/british-transatlantic-slave-trade-records/"),
+  atlantic("puerto-rico-slavery", { years: [1793, 1873], bounds: [-67.4, 17.8, -65.2, 18.6] },
+    "https://guides.loc.gov/world-of-1898/abolition-slavery-puerto-rico"),
+  atlantic("cuba-slavery", { years: [1793, 1880], places: ["area-cuba", "area-greater-antilles", "city-havana", "city-santiago-de-cuba"] },
+    "https://digitalcollections.library.miami.edu/digital/collection/chc5298"),
+  atlantic("paraguay-slavery", { years: [1793, 1869], places: ["city-asuncion", "city-ciudad-del-este"] },
+    "https://www.abc.com.py/edicion-impresa/suplementos/abc-revista/enterese-1706369.html"),
+  atlantic("brazil-slavery", { years: [1793, 1888], places: [
+    "amazon", "area-amazon-delta", "area-pantanal", "area-rio-grande-valley",
+    "city-sao-paulo", "city-rio-de-janeiro", "city-belo-horizonte", "city-porto-alegre", "city-brasilia",
+    "city-recife", "city-fortaleza", "city-salvador", "city-curitiba", "city-campinas", "city-belem", "city-goiania",
+    "city-manaus", "city-vila-velha", "city-maceio", "city-natal", "city-sao-luis", "city-florianopolis", "city-teresina",
+    "city-cuiaba", "city-campo-grande", "city-uberlandia", "city-sorocaba", "city-ribeirao-preto", "city-macapa",
+    "city-feira-de-santana", "city-caxias-do-sul", "city-montes-claros", "city-pelotas", "city-vitoria-da-conquista",
+    "city-porto-velho", "city-ponta-grossa", "city-petrolina", "city-boa-vista", "city-santarem", "city-maraba",
+    "city-barreiras", "city-caxias", "city-corumba", "city-ji-parana", "city-vilhena", "city-alta-floresta",
+    "city-colider", "city-alvorada", "city-santos",
+  ] }, "https://planalto.gov.br/ccivil_03/leis/lim/lim3353.htm"),
+  atlantic("mexico-slavery", { years: [1793, 1829], bounds: [-98, 16, -86, 26], except: [[-91, 16, -86, 17.9]] }),
+  atlantic("central-america-slavery", { years: [1793, 1824], places: [
+    "tikal", "city-san-jose-cr", "city-san-salvador", "city-guatemala-city", "city-tegucigalpa", "city-managua",
+    "city-quetzaltenango", "city-limon", "area-mosquito-coast",
+  ] }),
+  atlantic("chile-slavery", { years: [1793, 1823], places: ["city-santiago", "city-valparaiso", "city-copiapo", "city-la-serena"] }),
+  atlantic("uruguay-slavery", { years: [1793, 1842], places: ["city-montevideo", "city-durazno"] }),
+  atlantic("bolivia-slavery", { years: [1793, 1851], places: [
+    "potosi", "area-potos-region", "area-cochabamba-basin", "area-altiplano", "city-tiwanaku", "city-la-paz", "city-santa-cruz",
+    "city-sucre", "city-trinidad", "city-tarija", "city-riberalta", "city-antofagasta", "area-atacama-desert", "city-rio-branco",
+    "city-cruzeiro-do-sul",
+  ] }, "https://www.lexivox.org/norms/BO-L-18510923-5.xhtml"),
+  atlantic("ecuador-slavery", { years: [1793, 1851], places: ["city-quito", "city-cuenca", "city-guayaquil"] }),
+  atlantic("new-granada-slavery", { years: [1793, 1852], places: [
+    "city-bogota", "city-cali", "city-medellin", "city-barranquilla", "city-cartagena", "city-manizales", "city-pasto",
+    "city-mitu", "city-panama-city", "city-david",
+  ] }, "https://www.archivogeneral.gov.co/exposicion_esclavitud_colombia"),
+  atlantic("argentina-slavery", { years: [1793, 1853], places: [
+    "city-cordoba", "city-rosario", "city-mendoza", "city-tucuman", "city-salta", "city-santa-fe", "city-posadas", "city-formosa",
+  ] }, "https://www.argentina.gob.ar/normativa/nacional/constituci%C3%B3n-1853-804/texto"),
+  atlantic("buenos-aires-slavery", { years: [1793, 1860], places: ["city-buenos-aires"] },
+    "https://www.journals.uchicago.edu/doi/10.1086/738580"),
+  atlantic("peru-slavery", { years: [1793, 1854], places: [
+    "cusco-city", "cusco", "area-cajamarca-highlands", "area-cordillera-blanca", "area-cuzco-valley", "city-chan-chan",
+    "city-moche", "city-caral", "city-huari", "city-lima", "city-trujillo", "city-iquitos", "city-huancayo", "city-piura",
+    "city-chimbote", "city-pucallpa", "city-ica", "city-leticia", "city-arequipa", "city-tacna", "city-iquique", "city-arica",
+  ] }),
+  atlantic("venezuela-slavery", { years: [1793, 1854], places: [
+    "city-caracas", "city-maracaibo", "city-valencia", "city-ciudad-guayana", "city-san-cristobal", "city-puerto-ayacucho",
+  ] }),
+  atlantic("french-guiana-slavery", { years: [1793, 1794], places: ["city-cayenne"] }),
+  atlantic("french-guiana-restored", { years: [1802, 1848], places: ["city-cayenne"] }),
+  atlantic("suriname-slavery", { years: [1793, 1863], places: ["city-paramaribo", "city-cottica"] }),
 ];
 
 export const bondageFor = (setting?: WorldSetting) => customFor(bondages, setting);
