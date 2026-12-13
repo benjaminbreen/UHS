@@ -5570,9 +5570,172 @@ button:disabled {
 }
 .household-history {
   margin: 0;
+  padding: 0;
+  list-style: none;
   font-size: 16px;
   line-height: 1.6;
   color: #cfd4e4;
+}
+.household-history .num {
+  margin-right: 6px;
+  color: var(--gold);
+}
+.life-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 1px;
+  color: var(--cream);
+  font: 14px var(--sans);
+}
+.life-link:hover {
+  border-color: var(--gold);
+}
+.life-story {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  padding: 24px 16px;
+  background: color-mix(in srgb, var(--bg-0) 84%, transparent);
+  backdrop-filter: blur(4px);
+}
+.life-sheet {
+  --life-ink: #2a2116;
+  --life-soft: #6b5a42;
+  display: flex;
+  flex-direction: column;
+  width: min(680px, 100%);
+  max-height: 100%;
+  overflow-wrap: anywhere;
+  color: var(--life-ink);
+  background:
+    radial-gradient(ellipse at 20% 0%, #fff8e41a, transparent 60%),
+    repeating-linear-gradient(0deg, transparent 0 3px, #8a6a3a08 3px 4px),
+    #efe4c9;
+  box-shadow: inset 0 0 40px #8a6a3a33, 0 0 0 2px var(--frame-dark), 0 8px 0 #0006;
+}
+.life-sheet header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 20px 12px;
+}
+.life-portrait {
+  flex: none;
+  width: 72px;
+  height: 86px;
+  overflow: hidden;
+  background: linear-gradient(145deg, #323a68, #263052);
+  box-shadow: inset 0 0 0 2px var(--life-ink);
+}
+.life-portrait canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.life-who {
+  flex: 1;
+  min-width: 0;
+}
+.life-who span,
+.life-sources h3 {
+  font: 9px var(--pixel);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #7a1f14;
+}
+.life-who h2 {
+  margin: 2px 0;
+  font: 600 22px / 1.15 var(--serif);
+}
+.life-who p,
+.life-status,
+.life-sources p {
+  font: 14px / 1.4 var(--prose);
+  color: var(--life-soft);
+}
+.life-close {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 2px solid var(--life-ink);
+  font: 9px var(--pixel);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.life-close svg {
+  color: inherit;
+}
+.life-close:hover:not(:disabled) {
+  background-color: #2a211618;
+}
+.life-sheet :is(button, a, .life-body):focus-visible {
+  outline-color: #7a1f14;
+}
+.life-status {
+  padding: 8px 20px;
+  border-block: 1px solid #8a6a3a55;
+}
+.life-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px 20px 22px;
+  font: 17px / 1.65 var(--prose);
+}
+.life-body > p {
+  margin-top: 14px;
+  max-width: 62ch;
+}
+.life-body ul {
+  margin: 12px 0 0;
+  padding-left: 20px;
+}
+.life-sources {
+  margin-top: 22px;
+  padding-top: 12px;
+  border-top: 1px solid #8a6a3a55;
+}
+.life-sources a {
+  color: #7a1f14;
+  text-decoration: underline;
+}
+@media (max-width: 640px) {
+  .life-close, .life-link {
+    min-height: 44px;
+  }
+  .life-story {
+    padding: 0;
+  }
+  .life-sheet {
+    width: 100%;
+    height: 100%;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  .life-sheet header {
+    gap: 10px;
+    padding: 12px 14px 10px;
+  }
+  .life-portrait {
+    width: 56px;
+    height: 67px;
+  }
+  .life-status {
+    padding: 8px 14px;
+  }
+  .life-body {
+    padding: 2px 14px 18px;
+  }
 }
 @media (max-width: 900px) {
   .household-grid {

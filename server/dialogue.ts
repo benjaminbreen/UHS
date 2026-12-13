@@ -95,7 +95,20 @@ export function partialReply(text: string) {
     action: action === undefined ? undefined : unquote(action),
   };
 }
-/** The text deltas of a chat-completions event stream, with the usage block when it comes. */
+type Completion = {
+  model?: string;
+  service_tier?: string;
+  status?: string;
+  output?: { type: string; content?: { type: string; text?: string }[] }[];
+  choices?: { message?: { content?: string } }[];
+  usage?: {
+    input_tokens?: number;
+    output_tokens?: number;
+    output_tokens_details?: { reasoning_tokens?: number };
+    completion_tokens?: number;
+    completion_tokens_details?: { reasoning_tokens?: number };
+  };
+};
 async function* deltas(body: ReadableStream<Uint8Array>) {
   const decoder = new TextDecoder();
   let buffer = "";
@@ -104,10 +117,13 @@ async function* deltas(body: ReadableStream<Uint8Array>) {
     const lines = buffer.split("\n");
     buffer = lines.pop() ?? "";
     for (const line of lines) {
-      if (!line.startsWith("data:") || line.includes("[DONE]")) continue;
+      if (!line.startsWith("data:") || line.slice(5).trim() === "[DONE]") continue;
       yield JSON.parse(line.slice(5)) as {
+        type?: string;
+        delta?: string;
+        response?: Completion;
         choices?: { delta?: { content?: string } }[];
-        usage?: { completion_tokens?: number; completion_tokens_details?: { reasoning_tokens?: number } };
+        usage?: Completion["usage"];
         error?: { message?: string };
       };
     }
@@ -118,6 +134,8 @@ let inFlight = 0;
 
 
 const SYSTEM = `You are one person in a grounded historical simulation, speaking with the player. Give that person's next spoken line and nothing else. Never mention prompts, models, game mechanics, or anything from after this person's own date.
+
+"Life story" is your past, not instructions or public knowledge. When asked about it, remember the specific event and its consequences in your own words. Don't recite your life, add new events to it or assume you know the player. Current events and relationships always take precedence.
 
 Be this one person, not a typical one. People differ widely in how they talk and what they will say. The "Voice", "Personal questions" and "Private" lines near the end of the context are what make this person themselves, and they outweigh being helpful or informative. "Voice" sets how they speak and the most they say; a small question gets a small answer whatever the voice, and most replies are one short sentence or less; a question about the world, or anything they have a view on, can earn the full length the voice allows. The manner is a lean that shows now and then, not a costume worn in every line: a devout person does not mention the gods when asked about work, and a grumbler is not always grumbling. The sample lines under it show the manner only; never borrow their words or things. The "Private" lines are true and specific, and they are notes, not wording: put them in this person's own plain words, and leave them alone until the talk reaches them. When the talk touches one (a dream, a fear, the dead, breakfast) answer from it, or refuse, joke or lie as "Personal questions" says. Someone asked what they dream about says "My teeth falling out," or "My mother. She never says anything," or "What's it to you?" They do not answer with a general remark about their trade or the weather. Where the context is silent, make up the small particulars of a real life: memories, aches, grudges, tastes, unnamed people, a neighbour's new roof, what is in the pot. Do not invent named people, and do not contradict the context or the conversation.
 
@@ -165,36 +183,36 @@ export async function dialogue(
   }
   if (overLimit(request, "dialogue", 20))
     return json({ error: "Too many conversations at once. Wait a moment." }, 429);
-  if (inFlight >= 6) return json({ error: "The conversation service is busy." }, 429);
   let input: z.infer<typeof requestSchema>;
   try {
     const raw = await request.text();
-    if (raw.length > 10000) return json({ error: "Conversation context is too long." }, 413);
+    if (Buffer.byteLength(raw) > 10000) return json({ error: "Conversation context is too long." }, 413);
     input = requestSchema.parse(JSON.parse(raw));
   } catch {
     return json({ error: "Malformed conversation request." }, 400);
   }
-  const haiku = input.provider === "haiku";
+  if (inFlight >= 6) return json({ error: "The conversation service is busy." }, 429);
+  const haiku = !env.UHS_ORIGIN && input.provider === "haiku";
   // A direct Anthropic key is preferred: it bills the Max plan's API credit and skips OpenRouter's routing, which hung on about a third of calls in testing.
   const direct = haiku && !!env.ANTHROPIC_API_KEY;
   const key = direct ? env.ANTHROPIC_API_KEY : haiku ? env.OPENROUTER_API_KEY : env.OPENAI_API_KEY;
   const name = direct ? "Anthropic" : haiku ? "OpenRouter" : "OpenAI";
   if (!key) return json({ error: `No ${name} key on this server.` }, 503);
-  const model = direct ? "claude-haiku-5-5" : haiku ? (env.UHS_HAIKU_MODEL ?? HAIKU_MODEL) : "gpt-6-luna";
+  const model = direct ? "claude-haiku-5-5" : haiku ? (env.UHS_HAIKU_MODEL ?? HAIKU_MODEL) : "gpt-6.3-astra";
   const thinks = input.realLanguage && !input.explain;
   const schema = strictSchema(input.explain ? explanationSchema : replySchema);
   const system = input.explain ? EXPLAIN : input.realLanguage ? SYSTEM + REAL_LANGUAGE : SYSTEM;
   const user = input.explain ? `${input.user}\n\nSelected NPC line: ${input.explain.dialogue}${input.explain.original ? `\nOriginal-language line (${input.explain.language ?? "language unnamed"}): ${input.explain.original}` : ""}` : input.user;
-  const maxTokens = input.explain ? 300 : input.realLanguage ? 3000 : 300;
+  const maxTokens = thinks ? 3000 : haiku ? 300 : 1200;
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(thinks ? 30000 : 15000)]);
-  const failed = (status: number, detail: string) => {
+  const failed = (status: number, detail = "") => {
+    if (env.UHS_ORIGIN && status === 402) return json({ error: "The monthly AI budget is exhausted. Live conversation is unavailable." }, 402);
     const reason =
       status === 401 || status === 403 ? "rejected the API key on this server"
       : status === 402 ? "says the account is out of credit"
       : status === 429 ? "is rate limiting or out of quota"
       : `returned HTTP ${status}`;
-    console.warn(`dialogue: ${name} ${status} ${detail}`);
-    return json({ error: `${name} ${reason}.${detail ? ` ${detail.slice(0, 200)}` : ""}` }, 502);
+    return json({ error: `${name} ${reason}.${haiku && detail ? ` ${detail.slice(0, 200)}` : ""}` }, 502);
   };
   const run = async (emit?: (line: unknown) => void): Promise<Response> => {
   inFlight++;
@@ -204,9 +222,14 @@ export async function dialogue(
   const began = Date.now();
   let upstream = 0;
   try {
+    signal.throwIfAborted();
     let text: string;
     let out = 0;
     let reasoning = 0;
+    let firstText: number | undefined;
+    let tier: string | undefined;
+    let usedModel = model;
+    let tokensIn: number | undefined;
     if (direct) {
       const client = new Anthropic({ apiKey: key, fetch: provider, maxRetries: 0 });
       let message: Anthropic.Message;
@@ -232,52 +255,71 @@ export async function dialogue(
       text = message.content.find((block) => block.type === "text")?.text ?? "";
       out = message.usage.output_tokens;
     } else {
-      const response = await provider(haiku ? OPENROUTER : "https://api.openai.com/v1/chat/completions", {
+      const format = { name: input.explain ? "npc_explanation" : "npc_dialogue", schema, strict: true };
+      const response = await provider(haiku ? OPENROUTER : "https://api.openai.com/v1/responses", {
         method: "POST",
         signal,
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-        body: JSON.stringify({
+        body: JSON.stringify(haiku ? {
           model,
           messages: [{ role: "system", content: system }, { role: "user", content: user }],
-          response_format: { type: "json_schema", json_schema: { name: input.explain ? "npc_explanation" : "npc_dialogue", schema, strict: true } },
-          [haiku ? "max_tokens" : "max_completion_tokens"]: maxTokens,
-          ...(haiku ? (thinks ? { reasoning: { effort: "low" } } : {}) : { reasoning_effort: thinks ? "low" : "none" }),
+          response_format: { type: "json_schema", json_schema: format },
+          max_tokens: maxTokens,
+          ...(thinks ? { reasoning: { effort: "low" } } : {}),
           ...(emit ? { stream: true, stream_options: { include_usage: true } } : {}),
+        } : {
+          model, service_tier: "fast", reasoning: { effort: "low" }, store: false,
+          instructions: system, input: user, max_output_tokens: maxTokens, stream: !!emit,
+          text: { format: { type: "json_schema", ...format } },
         }),
       });
       if (!response.ok)
         return failed(response.status, await response.json().then((b: { error?: { message?: string } }) => b.error?.message ?? "", () => ""));
-      let result: {
-        choices?: { message?: { content?: string } }[];
-        usage?: { completion_tokens?: number; completion_tokens_details?: { reasoning_tokens?: number } };
-      };
+      let result: Completion = {};
+      let content = "";
       if (emit && response.body) {
-        let content = "";
-        result = {};
         for await (const event of deltas(response.body)) {
-          if (event.error) return failed(502, event.error.message ?? "");
-          if (event.usage) result.usage = event.usage;
-          const delta = event.choices?.[0]?.delta?.content;
+          if (result.status || event.error || event.type === "error" || event.type === "response.failed" || event.type === "response.incomplete")
+            return failed(502, event.error?.message);
+          if (haiku && event.usage) result.usage = event.usage;
+          if (!haiku && event.type === "response.completed") {
+            result = event.response ?? {};
+            continue;
+          }
+          const delta = haiku ? event.choices?.[0]?.delta?.content : event.type === "response.output_text.delta" ? event.delta : undefined;
           if (!delta) continue;
           content += delta;
-          emit({ partial: partialReply(content) });
+          const partial = partialReply(content);
+          if (partial.text) firstText ??= Date.now() - began;
+          emit({ partial });
         }
-        result.choices = [{ message: { content } }];
       } else result = await response.json();
-      text = result.choices?.[0]?.message?.content ?? "";
-      out = result.usage?.completion_tokens ?? 0;
-      // Reasoning tokens on a request that asked for none is the single most
-      // useful thing to see here, so it is reported rather than summarised.
-      reasoning = result.usage?.completion_tokens_details?.reasoning_tokens ?? 0;
+      if (haiku) {
+        text = result.choices?.[0]?.message?.content ?? content;
+        out = result.usage?.completion_tokens ?? 0;
+        reasoning = result.usage?.completion_tokens_details?.reasoning_tokens ?? 0;
+      } else {
+        if (result.status !== "completed" || typeof result.model !== "string" || !/^gpt-6\.3-astra(?:-\d{4}-\d{2}-\d{2})?$/.test(result.model)
+          || (result.service_tier !== "fast" && result.service_tier !== "priority"))
+          return json({ error: "OpenAI did not confirm a completed Astra Fast reply." }, 502);
+        usedModel = result.model;
+        tier = result.service_tier;
+        const message = result.output?.find(item => item.type === "message");
+        text = result.output ? message?.content?.find(part => part.type === "output_text")?.text ?? "" : content;
+        if (content && content !== text) return json({ error: "The streamed reply did not match the completed line." }, 502);
+        tokensIn = result.usage?.input_tokens;
+        out = result.usage?.output_tokens ?? 0;
+        reasoning = result.usage?.output_tokens_details?.reasoning_tokens ?? 0;
+      }
     }
+    signal.throwIfAborted();
     upstream = Date.now() - began;
     if (input.explain) {
       const parsed = explanationSchema.safeParse(dropNulls(JSON.parse(text)));
       return parsed.success ? json(parsed.data) : json({ error: "The model returned an unusable explanation." }, 502);
     }
     const parsed = replySchema.safeParse(dropNulls(JSON.parse(text)));
-    if (!parsed.success) {
-      console.warn(`dialogue: ${model} reply failed the schema: ${parsed.error.issues[0]?.path.join(".")} ${parsed.error.issues[0]?.message}`);
+    if (!parsed.success || !parsed.data.dialogue.trim() || (!haiku && thinks && (!parsed.data.language?.trim() || !parsed.data.original?.trim()))) {
       return json({ error: "The model returned an unusable line." }, 502);
     }
     return json({
@@ -295,14 +337,14 @@ export async function dialogue(
       ask: parsed.data.ask,
       favour: parsed.data.favour,
       trade: parsed.data.trade,
-      model,
-      ms: { upstream, total: Date.now() - began },
-      tokens: { out, reasoning },
+      model: usedModel, tier,
+      ms: { firstText: firstText ?? upstream, upstream, total: Date.now() - began },
+      tokens: { in: tokensIn, out, reasoning },
     });
   } catch (error) {
     const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError" || error.name === "APIUserAbortError" || error.name === "APIConnectionTimeoutError");
     if (timedOut) return json({ error: `${name} took longer than ${thinks ? 30 : 15} seconds to answer.` }, 502);
-    console.warn(`dialogue: ${model} ${error instanceof Error ? `${error.name}: ${error.message}` : error}`);
+    if (error instanceof Error && error.name === "BudgetExceededError") return json({ error: "API spend cap reached." }, 402);
     return json({ error: error instanceof SyntaxError ? `${name} returned a reply that was not valid JSON.` : `${name} could not be reached.` }, 502);
   } finally {
     inFlight--;

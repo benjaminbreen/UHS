@@ -9,7 +9,7 @@ const indexHtml = existsSync("dist/index.html")
   : readFileSync("index.html", "utf8");
 
 await build({
-  entryPoints: ["server/node-handler.ts"],
+  entryPoints: ["server/node-handler.ts", "server/start.ts"],
   outdir: "server/dist",
   outExtension: { ".js": ".mjs" },
   bundle: true,

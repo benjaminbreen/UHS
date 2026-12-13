@@ -335,6 +335,9 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   onReadyRef.current = onReady;
   const activeRef = useRef(active);
   activeRef.current = active;
+  useEffect(() => {
+    if (active) return runtime.lives.start();
+  }, [active, runtime]);
   // The game steps inside its own frame. The interface renders in the task
   // after, so a step's frame carries the scene's work and not React's as well.
   const subscribe = useCallback((notify: () => void) => {
@@ -2530,14 +2533,15 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                 </div>
                 <div className="focus-card">
                   {focusActor?.kind === "human" ? (
-                    <div className="focus-thumbnail portrait" data-mark={markOf(runtime.engine.state, focusActor.id)}>
+                    <button className="focus-thumbnail portrait" data-mark={markOf(runtime.engine.state, focusActor.id)}
+                      aria-label={`Open ${focusActor.name}’s profile`} onClick={() => openCharacter(focusActor.id)}>
                       <CharacterSprite
                         appearance={runtime.appearanceFor(focusActor)}
                         age={focusActor.age}
                         portrait
                         facing={npcFacing(focusActor.id)}
                       />
-                    </div>
+                    </button>
                   ) : focusCycle ? (
                     <div className="focus-thumbnail">
                       <CycleThumb look={focusCycle} />
@@ -4056,7 +4060,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                       {PROSE_FONTS.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
                     </select>
                   </div>
-                  <h3>Narrator and dialogue</h3>
+                  <h3>Narrator</h3>
                   <div className="settings-row">
                     <span>Model</span>
                     <select
@@ -4076,6 +4080,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                       <option value="gemini">Gemini 3.5 Flash-Lite</option>
                     </select>
                   </div>
+                  <h3>Dialogue · GPT-6.3 Astra Fast</h3>
                   <label className="settings-row">
                     <span>Real language (experimental)</span>
                     <input
@@ -4119,7 +4124,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                       onClick={() =>
                         download(
                           `uhs-${pack.id}-${obs.manifest.seed}.json`,
-                          runtime.engine.snapshot(),
+                          { ...runtime.engine.snapshot(), lives: runtime.lives.export() },
                         )
                       }
                       disabled={runtime.workInProgress}
@@ -4185,10 +4190,9 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                       try {
                         if (file.size > 20000000)
                           throw Error("File too large.");
-                        const engine = restoreSession(
-                          JSON.parse(await file.text()),
-                        );
-                        runtime.replace(engine);
+                        const save = JSON.parse(await file.text());
+                        const engine = restoreSession(save);
+                        runtime.replace(engine, false, false, save.lives);
                         setModal(null);
                       } catch {
                         setError(
@@ -4200,12 +4204,14 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                   {error && <p className="error">{error}</p>}
                 </div>
                 <div className="settings-footnote">
-                  <strong>Procedural mode</strong>
+                  <strong>The people you meet</strong>
                   <p>
-                    Everything runs on your device. No account, API key, or
-                    model spending. Free-form model interpretation is a later
-                    integration.
+                    Open a person’s profile to read their life story. In live
+                    play, stories are written automatically as people come into
+                    view. Stories and replies use the server’s paid allowance.
+                    Local stories work without it.
                   </p>
+                  {import.meta.env.PROD && <form action="/logout" method="post"><button className="action">Sign out</button></form>}
                   <small>
                     Original pixel art · Universal History Simulator
                   </small>

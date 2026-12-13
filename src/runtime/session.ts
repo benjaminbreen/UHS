@@ -158,6 +158,7 @@ import {
 import { createWorld } from "../world/generate";
 import { commandSchema, snapshotSchema } from "./schema";
 import { ChunkCache } from "./chunks";
+import { LifeBook } from "./lives";
 import { z } from "zod";
 import { settingSchema, type WorldSetting } from "../content/geography/types";
 import { packForSetting } from "../content/geography/pack";
@@ -431,6 +432,7 @@ export class Runtime {
   /** The written record of this playthrough. Human play produces the same
    * document an agent does, minus the stated reasoning. */
   chronicle!: Chronicle;
+  readonly lives: LifeBook;
   journey?: import("./map-travel").MapTravel;
   /** Set while the player holds a ticket for the train at the platform: the
    * map then plans the journey by rail. */
@@ -1046,6 +1048,7 @@ export class Runtime {
   constructor(engine: Engine, options: { cacheTerrain?: boolean } = {}) {
     this.chunks = new ChunkCache(options.cacheTerrain !== false);
     this.engine = engine;
+    this.lives = new LifeBook(this);
     this.attachChronicle(engine);
     this.warmRoads(engine);
     this.syncAmbient();
@@ -1129,6 +1132,7 @@ export class Runtime {
   }
   dispose() {
     this.disposed = true;
+    this.lives.dispose();
     this.journey?.dispose();
     releaseTerrainWorker(this.engine.world);
     this.stop(false);
@@ -1179,7 +1183,7 @@ export class Runtime {
       ZOOM_STEPS[Math.min(ZOOM_STEPS.length - 1, Math.max(0, i + steps))],
     );
   }
-  replace(engine: Engine, preserveJourney = false, preserveTime = false) {
+  replace(engine: Engine, preserveJourney = false, preserveTime = false, lives?: unknown) {
     this.work = undefined;
     this.workHold = undefined;
     if (preserveJourney) this.timeTravel?.rebase(engine);
@@ -1188,7 +1192,7 @@ export class Runtime {
     releaseTerrainWorker(this.engine.world, engine.world);
     this.replay = undefined;
     this.offer = undefined;
-    this.stop();
+    this.stop(false);
     this.engine = engine;
     this.attachChronicle(engine);
     this.warmRoads(engine);
@@ -1197,6 +1201,10 @@ export class Runtime {
     this.selected = undefined;
     this.syncAmbient();
     this.notice = "A new day, a different world.";
+    if (!preserveJourney && !preserveTime) {
+      if (lives !== undefined) this.lives.restore(lives);
+      else this.lives.reset();
+    }
     this.emit();
     this.onChange?.();
   }

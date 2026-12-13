@@ -443,22 +443,27 @@ export function PlotCard({ runtime, card, look: dress, onLook, onAnswer, onClose
   })();
   const tailor = card.kind === "speech" && approached;
   const [line, setLine] = useState(tailor ? "" : card.text);
+  // Why the written line is standing in for their own words, when it is.
+  const [written, setWritten] = useState("");
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!tailor) return;
     const controller = new AbortController();
-    const late = window.setTimeout(() => { controller.abort(); setLine(card.text); }, 5000);
+    const late = window.setTimeout(() => { controller.abort(); setLine(card.text); setWritten("They took too long to answer."); }, 5000);
     const situation = `You have walked up to the player to say this, in substance: “${card.text}” Say it now in your own words, one or two sentences, keeping every fact: names, amounts, the deadline. If something in front of you is striking (what they are carrying and whose it is, where you are, how they look), react to that first, then make your demand.`;
     void dialogueTurn(runtime, speaker!.id, "", [], controller.signal, false, situation).then((result) => {
       if (controller.signal.aborted) return;
       window.clearTimeout(late);
-      const said = !result.error && result.text?.trim() ? result.text.trim() : card.text;
+      const own = result.error ? "" : result.text?.trim();
+      const said = own || card.text;
       const ap = runtime.engine.approacher;
       if (ap?.id === speaker!.id) ap.situation = `You have just walked up to the player and said: “${said}” You want an answer.`;
       setLine(said);
+      setWritten(own ? "" : result.error ?? "The conversation is unavailable.");
     });
     return () => { window.clearTimeout(late); controller.abort(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [attempt]);
   const [typed, typedAll, finish] = useTyped(card.kind === "speech" || card.kind === "turn" ? line : "");
   const done = typedAll && (!tailor || !!line);
   const close = (then?: () => void) => {
@@ -542,6 +547,12 @@ export function PlotCard({ runtime, card, look: dress, onLook, onAnswer, onClose
               {line ? typed : "…"}
               {!done && <span className="plot-rest" aria-hidden="true">{line.slice(typed.length)}</span>}
             </p>
+          )}
+          {written && !outcome && (
+            <small className="plot-written" role="status">
+              {written} This is the written line, not their own words.{" "}
+              <button onClick={(e) => { e.stopPropagation(); setWritten(""); setLine(""); setAttempt(attempt + 1); }}>Try again</button>
+            </small>
           )}
           {card.choose && /^(field|patch):/.test(card.choose.card) && !outcome && (
             <small className="field-controls">

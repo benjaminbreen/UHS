@@ -1,5 +1,6 @@
 import { describeAdornment, type WearSlot } from "../core/character";
-import { useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import {
   Amphora,
   BarChart3,
@@ -35,6 +36,7 @@ import {
   TreePine,
   Waves,
   Wheat,
+  X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { CharacterSprite, npcFacing } from "./CharacterSprite";
@@ -67,6 +69,8 @@ import { outlookOf, outlookSentence, shortLabel } from "../core/outlook";
 import type { Stance, StanceTag } from "../content/outlook/types";
 import { sexFromName } from "../content/characters/name-sex";
 import type { Runtime } from "../runtime/session";
+import { wordCount } from "../narrator/life";
+import { formatHistoricalYear } from "../core/calendar";
 import type { CharacterAppearance } from "../core/character";
 import {
   parseCloth,
@@ -74,7 +78,7 @@ import {
   rarityLabels,
   rarityOf,
 } from "../content/characters/wardrobe/cloth";
-import type { Actor, PlayerCommand } from "../core/types";
+import type { Actor, HouseholdEvent, PlayerCommand } from "../core/types";
 import type { StationActivity } from "../core/itinerary";
 import type { PersonalBelief } from "../content/beliefs";
 import type { Power, RelationKind } from "../content/beliefs/types";
@@ -517,6 +521,123 @@ function Equipment({
   );
 }
 
+const HOUSE_EVENTS: Record<HouseholdEvent["kind"], string> = {
+  wed: "A wedding",
+  born: "A birth",
+  died: "A death",
+  left: "Left the household",
+  joined: "Joined the household",
+  built: "The house was built",
+  inherited: "The house was inherited",
+  moved: "The household moved",
+  fire: "A fire",
+  "good-year": "A good year",
+  "bad-year": "A hard year",
+  robbed: "Robbed",
+};
+
+/** One person's past on its own sheet, over whatever opened it. */
+export function LifeStorySheet({ runtime, actor, onClose }: { runtime: Runtime; actor: Actor; onClose: () => void }) {
+  const subscribe = useCallback((listener: () => void) => runtime.lives.subscribe(listener), [runtime]);
+  const record = useSyncExternalStore(subscribe, () => runtime.lives.get(actor));
+  const sheet = useRef<HTMLElement>(null), close = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    runtime.lives.meet(actor);
+  }, [runtime, actor]);
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    close.current?.focus({ preventScroll: true });
+    return () => previous?.focus({ preventScroll: true });
+  }, []);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      } else if (e.key === "Tab" && sheet.current) {
+        const controls = [...sheet.current.querySelectorAll<HTMLElement>("button, a[href], [tabindex]")];
+        const first = controls[0], last = controls.at(-1), at = document.activeElement;
+        if (!sheet.current.contains(at) || (!e.shiftKey && at === last)) { e.preventDefault(); first?.focus(); }
+        else if (e.shiftKey && at === first) { e.preventDefault(); last?.focus(); }
+      }
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [onClose]);
+  const outline = record?.outline, story = record?.story;
+  const sources = story?.sources.filter((s) => /^https:\/\//.test(s.url)) ?? [];
+  return createPortal(
+    <div className="life-story" role="dialog" aria-modal="true" data-modal="true" aria-label={`${actor.name}'s life story`} onClick={(e) => { e.stopPropagation(); onClose(); }}>
+      <section className="life-sheet" ref={sheet} onClick={(e) => e.stopPropagation()}>
+        <header>
+          <div className="life-portrait" aria-hidden="true">
+            <CharacterSprite appearance={runtime.appearanceFor(actor)} age={actor.age} portrait facing={npcFacing(actor.id)} />
+          </div>
+          <div className="life-who">
+            <span>Life story</span>
+            <h2>{actor.name}</h2>
+            {outline && (
+              <p>
+                {[outline.role, `Age ${outline.age}`, outline.community].filter(Boolean).join(" · ")}
+                <br />
+                {outline.place}, {formatHistoricalYear(Math.round(outline.year))}
+              </p>
+            )}
+          </div>
+          <button ref={close} className="life-close" onClick={onClose}>
+            <X size={14} /> Close
+          </button>
+        </header>
+        <p className="life-status" role="status">
+          {!outline
+            ? "Finding their story…"
+            : !story
+              ? "Writing their story… Here’s what we know so far."
+              : [
+                  outline.real ? "Reconstructed scenes" : "Fictional life",
+                  story.local ? "Written locally" : "Written with Astra",
+                  `${wordCount(story.paragraphs.join(" "))} words`,
+                  record?.temporary && "This session only",
+                ].filter(Boolean).join(" · ")}
+        </p>
+        <div className="life-body" tabIndex={0}>
+          {story
+            ? story.paragraphs.map((text, i) => <p key={i}>{text}</p>)
+            : outline && (
+                <>
+                  <p>{outline.about}</p>
+                  {outline.events.length > 0 && (
+                    <ul>
+                      {outline.events.map((event) => (
+                        <li key={event}>{event}</li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              )}
+          {sources.length > 0 && (
+            <aside className="life-sources">
+              <h3>Setting context</h3>
+              <p>Background on the time and place, not evidence for this person's life.</p>
+              <ul>
+                {sources.map((source) => (
+                  <li key={source.url}>
+                    <a href={source.url} target="_blank" rel="noreferrer noopener">
+                      {source.title}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </aside>
+          )}
+        </div>
+      </section>
+    </div>,
+    document.body,
+  );
+}
+
 export function CharacterPanel({
   runtime,
   actorId,
@@ -545,6 +666,7 @@ export function CharacterPanel({
     string | undefined
   >(undefined);
   const [allPowers, setAllPowers] = useState(false);
+  const [reading, setReading] = useState(false);
   const state = runtime.engine.state,
     seed = state.manifest.seed,
     pack = runtime.engine.world.pack;
@@ -593,18 +715,11 @@ export function CharacterPanel({
       ),
     },
   ];
-  const raised =
-    householdView?.groups
-      .find((g) => g.label === "Children")
-      ?.rows.map((r) => r.person.name) ?? [];
-  const familyHistory = household
-    ? `${actor.name}'s household was established near here several years ago. ` +
-      (raised.length
-        ? `${raised.join(", ")} ${raised.length > 1 ? "were" : "was"} born into the household and raised here. `
-        : "") +
-      "The family lives by daily work, exchange with nearby households, and " +
-      "seasonal shares. They continue to keep one shelter, one hearth, and common stores."
-    : "";
+  const lifeLink = !isPlayer && actor.kind === "human" && (
+    <button className="life-link" onClick={() => setReading(true)}>
+      <BookOpen size={14} /> Life story
+    </button>
+  );
   const members = (actor.relations ?? [])
     .map((r) => ({
       relation: relationLabels[r.kind] ?? r.kind,
@@ -747,6 +862,7 @@ export function CharacterPanel({
           onClose={() => setInspecting(undefined)}
         />
       )}
+      {reading && <LifeStorySheet runtime={runtime} actor={actor} onClose={() => setReading(false)} />}
       <i className="culture-strip" aria-hidden="true" />
       <header className="character-header">
         <span className="header-avatar" aria-hidden="true">
@@ -946,6 +1062,7 @@ export function CharacterPanel({
                   {dispositionOf(stats).toLowerCase()} habits. {they}{" "}
                   {they === "They" ? "take" : "takes"} part in the daily work of the settlement.
                 </p>
+                {lifeLink}
               </div>
               <div className="panel-card">
                 <h3>Abilities</h3>
@@ -1255,9 +1372,23 @@ export function CharacterPanel({
                   <section className="panel-card">
                     <h3>
                       <BookOpen size={18} /> Family history
-                      <em>A simple record of the household's past.</em>
+                      <em>What is recorded of the household's past.</em>
                     </h3>
-                    <p className="household-history">{familyHistory}</p>
+                    {household.history?.length ? (
+                      <ul className="household-history">
+                        {household.history.slice(-6).map((event, i) => (
+                          <li key={i}>
+                            <span className="num">{formatHistoricalYear(event.year)}</span>{" "}
+                            {HOUSE_EVENTS[event.kind]}
+                            {event.name && `: ${event.name}`}
+                            {event.as && ` (${event.as})`}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="household-history">Nothing is recorded of this household's past.</p>
+                    )}
+                    {lifeLink}
                   </section>
                 </div>
               </div>

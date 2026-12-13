@@ -8,8 +8,9 @@ Universal History Simulator is a free, experimental game and educational
 resource that I’m developing as a history professor interested in AI-assisted
 historical simulations. You begin with a person, place and date — “a baker in
 Ostia, 100 CE,” for example — and explore a generated world through the
-activities and obligations of an ordinary life. GPT-6 Luna powers the NPC
-dialogue and the narrator.
+activities and obligations of an ordinary life. Open a person's portrait and
+choose **Life story** to read about their past. Live conversations use GPT-6.3
+Astra Fast; the narrator still defaults to GPT-6 Luna.
 
 The project is intended for both human and AI players. A student or someone
 interested in history can play through the browser; an AI agent can observe
@@ -18,8 +19,6 @@ the game’s educational possibilities, I’m interested in using it to explore
 how agents make decisions within historical circumstances. That remains an
 open-ended experiment, and the simulation’s historical coverage and level of
 detail are uneven.
-
-[Play the current version](https://historysimulator.vercel.app)
 
 ![A baker in Rome, 100 CE: a neighbour's request, the day's tasks and the local map](docs/images/gameplay.png)
 
@@ -85,7 +84,41 @@ npm ci
 npm run dev
 ```
 
-Open the URL Vite prints. `npm run build` produces `dist/`.
+Open the URL Vite prints. For guaranteed local play use `UHS_OFFLINE=1 npm run dev`.
+With provider keys configured, meeting people can automatically incur charges.
+Development and preview servers are for local use only.
+
+### Private hosting
+
+Use Node 24, `npm ci` and `npm run build`. `npm start` serves `dist/` and
+the bundled handlers in `server/dist/` on `127.0.0.1` (`PORT`, default 3000).
+Put an HTTPS proxy in front of it, preserving Host and replacing
+X-Forwarded-For with the client address. Disable proxy caching, request-body
+logging and response buffering. Never serve `dist/` directly: the Node
+server checks the session before assets, scenario links and API calls.
+Automatic Vercel Git deployments are disabled.
+
+Configure the service at runtime, not in the client build:
+
+- `UHS_ORIGIN`: exact HTTPS origin, no trailing slash.
+- `UHS_PASSWORD_HASH`: `scrypt:<salt hex>:<key hex>`, using a random 16-byte
+  salt and 64-byte key derived from the UTF-8 passcode with Node's default
+  scrypt parameters. Use lowercase hex. Protect this configuration like a secret.
+- `UHS_DATA_DIR`: existing private writable directory for `usage.sqlite`.
+  Keep it across restarts and upgrades. Run a single service under a process
+  supervisor. Sessions expire after 12 hours or on restart.
+- `OPENAI_API_KEY` enables live replies and background writing. `EXA_API_KEY`
+  is optional for historical context. No keys are needed for local stories.
+- `UHS_LIMIT_USD`: hosted AI/search ceiling per UTC calendar month, default
+  and maximum 50. At most 60% goes to stories and research. Set a lower limit
+  for verification. Requests reserve input and maximum output before sending;
+  missing usage counts against the allowance. This is not a hosting bill limit.
+
+Before enabling public traffic, confirm `/login` is the only entry, a
+signed-out request for an asset redirects there and `/api/narrator` returns
+401. Sign in and check that the same API returns status without making a
+model call. Verify a scenario link and log out from Settings. Restore the
+previous release, not the previous ledger, if an upgrade fails.
 
 ### Controls
 

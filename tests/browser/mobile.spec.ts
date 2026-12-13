@@ -183,6 +183,41 @@ async function reachable(locator: Locator) {
   })).toBe(true);
 }
 
+test("a passerby's story is ready before opening their portrait and stays the same in conversation", async ({ page }) => {
+  await page.route("**/api/life", route => route.fulfill({ status: 503, json: { error: "Offline" } }));
+  await page.route("**/api/dialogue", route => route.fulfill({ status: 503, json: { error: "Offline" } }));
+  await enterLife(page);
+  const id = await page.evaluate(() => {
+    const r = (window as any).__uhs;
+    const person = r.engine.state.actors.find((a: any) => a.kind === "human" && !a.dead && a.age >= 18);
+    person.pos = { ...r.engine.state.player.pos };
+    r.emit();
+    return person.id;
+  });
+  await expect.poll(() => page.evaluate(id => {
+    const r = (window as any).__uhs;
+    return r.lives.get(r.engine.state.actors.find((a: any) => a.id === id))?.story?.local;
+  }, id)).toBe(true);
+  await page.evaluate(id => (window as any).__uhs.select(id), id);
+  await page.locator("button.focus-thumbnail.portrait").click();
+  await page.getByRole("button", { name: /Life story/ }).first().click();
+  const reader = page.locator(".life-body");
+  await expect(reader).toBeVisible();
+  const story = await reader.innerText();
+  expect(story.trim().split(/\s+/).length).toBeGreaterThanOrEqual(300);
+  expect(await reader.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await reachable(page.locator(".life-close"));
+  await page.screenshot({ path: `artifacts/mobile/life-${page.viewportSize()?.width}.png` });
+  await page.locator(".life-close").click();
+  await page.getByRole("button", { name: "Close dialog", exact: true }).click();
+  await page.evaluate(() => (window as any).__uhs.select());
+  await page.keyboard.press("q");
+  await page.locator(".dialogue-life").click();
+  await expect(reader).toHaveText(story, { useInnerText: true });
+  await page.locator(".life-close").click();
+  await expect(page.locator(".dialogue-life")).toBeFocused();
+});
+
 test.describe("phone screenshots", () => {
   test.use({ viewport: { width: 440, height: 956 }, deviceScaleFactor: 3 });
 

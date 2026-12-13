@@ -39,7 +39,7 @@ Vite's `import.meta.glob`.
 | `goto` | Walk to an id or to x, y; one call is the whole walk | walking |
 | `act` | One engine command: `interact`, `trade`, `give`, `use`, `wear`, `wait`, `sleep`, `choose` (answer a card), `become` (an heir) and the other player commands | varies |
 | `say` | Ask the narrator a question or describe an attempt, through the same `Runtime.say` as the narration panel | depends on the answer |
-| `talk` | Speak to any human NPC in reach: `target` id and optional `text`. No text requests an opening line. The same Luna dialogue context and effects as the browser | greeting / exchange |
+| `talk` | Speak to any human NPC in reach: `target` id and optional `text`. No text requests an opening line. The same character context and effects as the browser | greeting / exchange |
 | `errand` | `workday`, `forage`, `seek`, `go`, `roam`, carried on until done, stuck, or a card needs an answer | varies |
 | `travel` | A way out from `look` (walks into the neighbouring map) or a place name (the whole journey, days pass) | travel |
 | `time_travel` | Another year in this place, as a relative of the line. Off unless `--time-travel` | none |
@@ -66,13 +66,15 @@ Narrator, NPC dialogue and crafting calls are **off by default** in all agent
 and screenshot harnesses. Pass `--paid` (after asking permission) to load
 `.env` and enable live `/api/narrator`, `/api/dialogue`, `/api/craft` and
 `/api/jev` calls, all guarded by a shared USD spend cap (`--max-usd`, default
-`$1.00`) in `src/agents/budget.ts`. When `--paid` is set, CLI narrator and
-dialogue default to Luna (`gpt-6-luna`) using `OPENAI_API_KEY` (narrator
-respects `UHS_NARRATOR_OPENAI_MODEL`). Their exact context builders, validation
+`$1.00`) in `src/agents/budget.ts`. When `--paid` is set, CLI dialogue uses
+`gpt-6.3-astra` with Fast processing and the narrator defaults to `gpt-6-luna`
+using `OPENAI_API_KEY` (narrator respects `UHS_NARRATOR_OPENAI_MODEL`).
+Agent play uses local life stories for reproducible inspection and replay.
+The context builders, validation
 and engine effects are shared with human play. People may refuse or leave; walk
 within reach before talking. A conversation retains its transcript across
 `talk`, `look` and `inspect`; another action closes it. `act` with `interact /
-talk` also opens a Luna conversation.
+talk` also opens a conversation.
 
 To judge a change to the NPC prompt, `npm run dialogue:sheet` puts the same
 player lines to kin, a stranger, a child and an elder in three settings and
@@ -268,7 +270,7 @@ What a person can do and an agent cannot yet:
 
 ## Known limits
 
-- NPC schedules are scripted. Their speech and reactions are independent Luna calls, not autonomous planning loops.
+- NPC schedules are scripted. Live conversation calls are not autonomous planning loops.
 - Text the agent reads is in plain modern English, as the game's is.
 - Retrying a call repeats the action: tool calls carry no idempotency key.
 - An errand can pace between two cells; the core stops it after 300 ticks with

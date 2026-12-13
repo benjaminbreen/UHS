@@ -1209,7 +1209,7 @@ export class WorldScene extends Phaser.Scene {
     this.characters = new WorldCharacters(this, this.runtime.engine.state.manifest.seed);
     this.characters.palette = this.runtime.palette();
     this.wading = new WadingEffects(this);
-    this.prepareTreeStudySheet();
+    if (import.meta.env.DEV) this.prepareTreeStudySheet();
     this.events.once("shutdown", () => this.wading?.destroy());
     this.events.once("shutdown", () => {
       this.toolEffects?.dispose();
@@ -6545,7 +6545,7 @@ export class WorldScene extends Phaser.Scene {
               const originalIsTree =
                 natureTreeSprites.includes(originalName) ||
                 w.pack.trees.includes(originalName);
-              const alternate = this.liveGraphics.treePalette;
+              const alternate = import.meta.env.DEV ? this.liveGraphics.treePalette : "native";
               const spriteName =
                 originalIsTree && alternate !== "native"
                   ? alternate === "sheet-pine"
@@ -6828,7 +6828,7 @@ export class WorldScene extends Phaser.Scene {
               !d &&
               !previewRock &&
               w.topography &&
-              this.liveGraphics.litterPalette !== "none"
+              import.meta.env.DEV && this.liveGraphics.litterPalette !== "none"
             ) {
               const cell = w.topography(x, y);
               const h = cell?.habitat;

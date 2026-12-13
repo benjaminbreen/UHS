@@ -4,25 +4,26 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { worldWeaver } from "./world-weaver";
 import { narrator } from "./narrator";
 import { dialogue } from "./dialogue";
+import { life } from "./life";
 import { jevRoute } from "./jev";
 import { education } from "./edu";
 import { craft } from "./craft";
 import { og } from "./og";
-export const handleEdu = handler("/api/edu", education, 100000);
-export const handleTimeArrival = handler("/api/time-arrival", timeArrival, 6000);
-export const handleTaskLore = handler("/api/task-lore", taskLore, 3000);
-type Route = (request: Request) => Promise<Response>;
-export const handleWorldWeaver = handler(
-  "/api/world-weaver",
-  worldWeaver,
-  12000,
-);
-export const handleNarrator = handler("/api/narrator", narrator, 32000);
-export const handleDialogue = handler("/api/dialogue", dialogue, 10000);
-export const handleJev = handler("/api/jev", jevRoute, 16000);
-export const handleCraft = handler("/api/craft", craft, 2000);
-export const handleOg = handler("/api/og", og, 2000);
-function handler(path: string, route: Route, limit: number) {
+type Route = (request: Request, env: NodeJS.ProcessEnv, provider: typeof fetch) => Promise<Response>;
+export const routes = {
+  "/api/edu": [(request, env = process.env) => education(request, env), 100000],
+  "/api/time-arrival": [timeArrival, 6000],
+  "/api/task-lore": [taskLore, 3000],
+  "/api/world-weaver": [worldWeaver, 12000],
+  "/api/narrator": [narrator, 32000],
+  "/api/dialogue": [dialogue, 10000],
+  "/api/life": [life, 12000],
+  "/api/jev": [jevRoute, 16000],
+  "/api/craft": [craft, 2000],
+  "/api/og": [og, 2000],
+} satisfies Record<string, [Route, number]>;
+export function handler(path: keyof typeof routes, run?: (request: Request, route: Route) => Promise<Response>) {
+  const [route, limit] = routes[path];
   return async (
     req: IncomingMessage & { body?: unknown },
     res: ServerResponse,
@@ -33,15 +34,18 @@ function handler(path: string, route: Route, limit: number) {
         if (req.body !== undefined)
           body =
             typeof req.body === "string" ? req.body : JSON.stringify(req.body);
-        else
+        else {
+          req.setEncoding("utf8");
           for await (const chunk of req) {
-            body += chunk.toString();
-            if (body.length > limit) {
-              res.writeHead(413, { "Content-Type": "application/json" });
-              res.end(JSON.stringify({ error: "Request is too long." }));
-              return;
-            }
+            body += chunk;
+            if (Buffer.byteLength(body) > limit) break;
           }
+        }
+        if (Buffer.byteLength(body) > limit) {
+          res.writeHead(413, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Request is too long." }));
+          return;
+        }
       }
       const headers = new Headers();
       for (const [key, value] of Object.entries(req.headers))
@@ -58,13 +62,24 @@ function handler(path: string, route: Route, limit: number) {
         ...(body ? { body } : {}),
         signal: abort.signal,
       });
-      const result = await route(request);
-      res.writeHead(result.status, Object.fromEntries(result.headers));
+      const result = run ? await run(request, route) : await route(request);
+      res.writeHead(result.status, { ...Object.fromEntries(result.headers), "Cache-Control": "private, no-store" });
       if (result.body) for await (const chunk of result.body as unknown as AsyncIterable<Uint8Array>) res.write(chunk);
       res.end();
     } catch {
+      if (res.headersSent) return res.destroy();
       res.writeHead(400, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ error: "Could not read the request." }));
     }
   };
 }
+export const handleEdu = handler("/api/edu");
+export const handleTimeArrival = handler("/api/time-arrival");
+export const handleTaskLore = handler("/api/task-lore");
+export const handleWorldWeaver = handler("/api/world-weaver");
+export const handleNarrator = handler("/api/narrator");
+export const handleDialogue = handler("/api/dialogue");
+export const handleLife = handler("/api/life");
+export const handleJev = handler("/api/jev");
+export const handleCraft = handler("/api/craft");
+export const handleOg = handler("/api/og");
