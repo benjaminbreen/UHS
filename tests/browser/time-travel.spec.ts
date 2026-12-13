@@ -1,5 +1,31 @@
 import { expect, test } from "@playwright/test";
 
+test("a slow first frame can retry the same life without asking World Weaver again", async ({ page }) => {
+  await page.clock.install();
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/src/runtime/bootstrap.tsx*", async route => {
+    await pending;
+    await route.continue().catch(() => {});
+  });
+  const requests: string[] = [];
+  page.on("request", req => {
+    if (req.method() === "POST" && req.url().includes("/api/world-weaver")) requests.push(req.url());
+  });
+  await page.goto("/?start=Housewife%20in%20Kochi%20360%20CE&seed=kochi-751&go=1");
+  await page.locator(".descent-enter:enabled").click({ timeout: 120000 });
+  const identity = await page.locator(".descent-who").innerText();
+  await page.clock.fastForward(30_000);
+  try {
+    await page.getByRole("button", { name: /Retry this start/ }).click({ timeout: 5000 });
+  } finally {
+    release();
+  }
+  await expect(page.locator(".descent-enter")).toBeEnabled({ timeout: 120000 });
+  expect(await page.locator(".descent-who").innerText()).toBe(identity);
+  expect(requests).toEqual([]);
+});
+
 test("arrival reveals the real character early and prepares a paused first frame", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", e => errors.push(e.message));

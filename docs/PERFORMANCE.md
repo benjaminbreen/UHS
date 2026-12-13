@@ -29,7 +29,10 @@ tests.
   - For a first start, `warmTerrainPool` starts the rest of the terrain pool
     as soon as the world exists, and every terrain worker works out the ground
     around the door while the scene boots. The scene adopts those workers
-    instead of growing cold ones.
+    instead of growing cold ones. If a terrain worker fails, the stream
+    requeues missing ground for the same time-sliced renderer phones use.
+    After 20 seconds waiting for the first playable frame, the arrival screen
+    offers a retry with the same setting and seed. Waiting never restarts it.
 - **Job assignment** counts occupied workplace slots once per resident selection,
   then reuses the vacancies across eligible trades. Counts are refreshed for the
   next resident so workplace capacity and household-only jobs stay accurate.

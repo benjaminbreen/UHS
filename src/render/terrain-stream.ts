@@ -156,9 +156,7 @@ export class TerrainStream {
     };
     if (WORKER_LIMIT === 0 && !retained) {
       for (const worker of takeSpareTerrainWorkers(world)) worker.terminate();
-      setSnowCover(this.styling.snow ?? 0);
-      setFrost(this.styling.frost ?? 0);
-      if (this.styling.season) this.world.setSeason?.(this.styling.season, this.styling.tide);
+      this.applyInlineStyle();
       live.add(this);
       return;
     }
@@ -194,8 +192,20 @@ export class TerrainStream {
     worker.postMessage({ ...this.styling, season: seasonAt(setting.season, clock), tide: tideAt(setting, clock) });
     worker.postMessage({ warm: { x: cx * SIZE, y: cy * SIZE, prefix: `stream-${cx},${cy}` } } satisfies TerrainRequest);
   }
+  private applyInlineStyle() {
+    setSnowCover(this.styling.snow ?? 0);
+    setFrost(this.styling.frost ?? 0);
+    if (this.styling.season) this.world.setSeason?.(this.styling.season, this.styling.tide);
+  }
   private listen(r: Rasterizer) {
-    const canvas = this.scene.game.canvas;
+    const failed = (message: string) => {
+      if (!this.pool.includes(r)) return;
+      this.scene.game.canvas.dataset.terrainError = message;
+      this.stopWorkers();
+      this.applyInlineStyle();
+      this.standing = this.entryKey;
+      this.replan();
+    };
     r.worker.onmessage = (event) => {
       // The structured clone is already deserialised by the time this runs;
       // what is timed here is only the handover, not the decode.
@@ -211,17 +221,18 @@ export class TerrainStream {
         return;
       }
       r.busy = undefined;
-      if (data.error) {
-        canvas.dataset.terrainError = data.error;
-        return;
-      }
+      if (data.error) return failed(data.error);
       this.completed.push(data);
       span("worker message", performance.now() - handled);
     };
-    r.worker.onerror = (event) => {
-      r.busy = undefined;
-      canvas.dataset.terrainError = event.message;
-    };
+    r.worker.onerror = (event) => failed(event.message);
+    r.worker.onmessageerror = () => failed("Could not read terrain from the worker.");
+  }
+  private stopWorkers() {
+    resumeSurveyInline(this.world);
+    for (const r of this.pool) r.worker.terminate();
+    this.pool = [];
+    this.prepared = undefined;
   }
   /** Grow only once there is a backlog worth splitting: a still camera should
    * not pay for a second world. */
@@ -260,6 +271,7 @@ export class TerrainStream {
   }
   /** Hand queued chunks to every idle worker. */
   private dispatch() {
+    if (!this.pool.length) return;
     if (this.queue.length >= 3) this.grow();
     for (const r of this.pool) {
       if (r.busy || r.sweeping || r.reserved) continue;
@@ -814,9 +826,7 @@ export class TerrainStream {
     this.styling = { ...this.styling, style };
     if (!this.pool.length) {
       setGroundStyle(style ?? undefined);
-      setSnowCover(this.styling.snow ?? 0);
-      setFrost(this.styling.frost ?? 0);
-      if (this.styling.season) this.world.setSeason?.(this.styling.season, this.styling.tide);
+      this.applyInlineStyle();
     }
     for (const r of this.pool) {
       r.worker.postMessage(this.styling);
@@ -873,10 +883,7 @@ export class TerrainStream {
     this.abort();
     this.rasterJob = undefined;
     this.inlinePreviews.clear();
-    resumeSurveyInline(this.world);
-    for (const r of this.pool) r.worker.terminate();
-    this.pool = [];
-    this.prepared = undefined;
+    this.stopWorkers();
     for (const key of [...this.previews.keys()]) this.dropPreview(key);
     this.completed = [];
     for (const chunk of this.chunks.values()) this.release(chunk);

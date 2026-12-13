@@ -51,6 +51,38 @@ it.each([1, 3])("releases prepared geometry after handing it to %i terrain worke
   }
 });
 
+it.each(["raster", "worker"])("recovers the arrival chunk after a %s failure without moving the camera", async (failure) => {
+  vi.resetModules();
+  const device = await import("../src/runtime/device");
+  vi.spyOn(device, "workerBudget").mockReturnValue(1);
+  const { TerrainStream } = await import("../src/render/terrain-stream");
+  const worker = { postMessage: vi.fn(), terminate: vi.fn() } as unknown as Worker;
+  const scene = { game: { canvas: { dataset: {} } }, options: {} } as unknown as Phaser.Scene;
+  const world = { pack: {}, prepare: () => ({}), topography: vi.fn() } as unknown as WorldModel;
+  const { retainTerrainWorker } = await import("../src/runtime/terrain-worker-owner");
+  retainTerrainWorker(world, worker);
+  const stream = new TerrainStream(scene, world, "arrival", { x: 8, y: 8 });
+  try {
+    const work = stream as unknown as {
+      dispatch(): void; beginRaster(): boolean; rasterJob?: { key: string };
+    };
+    stream.setView(8, 8, 4, 4);
+    worker.onmessage!(new MessageEvent("message", { data: { previewsDone: true } }));
+    work.dispatch();
+    expect(worker.postMessage).toHaveBeenCalledWith(expect.objectContaining({ id: "0:0,0" }));
+    if (failure === "worker") worker.onerror!({ message: "stopped" } as ErrorEvent);
+    else worker.onmessage!(new MessageEvent("message", { data: { id: "0:0,0", error: "failed" } }));
+    work.dispatch();
+    expect(worker.terminate).toHaveBeenCalledOnce();
+    expect(scene.game.canvas.dataset.terrainPlayable).toBe("false");
+    expect(work.beginRaster()).toBe(true);
+    expect(work.rasterJob?.key).toBe("0,0");
+  } finally {
+    stream.dispose();
+    vi.restoreAllMocks();
+  }
+});
+
 it("starts ground and worker banks at the same altitude scale", async () => {
   vi.resetModules();
   const { groundStyle, setGroundStyle } = await import(
