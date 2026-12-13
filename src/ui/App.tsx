@@ -2215,6 +2215,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                     code="KeyE"
                     letter="E"
                     label={verbs.alternate.label}
+                    className={verbs.alternate.kind === "pickup" && verbs.alternate.label.startsWith("Steal ") ? "theft-prompt" : undefined}
                     kind={verbs.alternate.kind}
                     onClick={() => runVerb("alternate")}
                   />

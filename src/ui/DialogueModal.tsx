@@ -317,8 +317,10 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
     else {
       setMood(result.mood);
       commit(text, result);
-      if (!result.receive && result.ask === "accepted" && result.favour?.kind === "help" && actor && runtime.engine.canWorkTogether(actor) && runtime.engine.state.asks?.some((x) => x.by === actorId && x.kind === "help" && x.accepted))
-        setGiftNotice(`${actor?.name.split(" ")[0]} takes you up on it. Follow them when you're done talking.`);
+      if (!result.receive && result.ask === "accepted" && actor && runtime.engine.canWorkTogether(actor)) {
+        const help = runtime.engine.state.asks?.find((x) => x.by === actorId && x.kind === "help" && x.accepted);
+        if (help) setGiftNotice(`Meet ${actor.name} at work to ${help.what}. Choose how to help there.`);
+      }
       if (result.trade) setTrading(true);
       if (result.leave || result.ended) {
         setLeft(true);
@@ -382,7 +384,7 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
   ] : [];
   // They have asked for a hand with their work; the answer is a choice, not something to type.
   const helpAsked = !busy && !left && latest?.speaker === "npc" && runtime.engine.canWorkTogether(actor) &&
-    runtime.engine.state.asks?.some((x) => x.by === actorId && x.kind === "help" && !x.accepted);
+    runtime.engine.state.asks?.find((x) => x.by === actorId && x.kind === "help" && !x.accepted);
   const face = <div className="plot-portrait dialogue-portrait" data-took={took && !calm() ? took.cue : undefined}><CharacterSprite appearance={appearance} portrait age={actor.age ?? 30} speaking={speaking} expression={expression} viseme={viseme} motion="npc" facing={npcFacing(actor.id)} /></div>;
   const inner = (<>
     <div className="dialogue-tools">
@@ -460,7 +462,7 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
             <Choices
               focus={firstChoice}
               items={choices ?? (helpAsked ? [
-                { label: "Offer to help", pick: () => { commit("I'll help you.", { text: "", ask: "accepted" }); close(); }, primary: true },
+                { label: `Help: ${helpAsked.task}`, pick: () => { commit("I'll help you.", { text: "", ask: "accepted" }); close(); }, primary: true },
                 { label: "Not now", pick: () => { commit("Not now.", { text: "", ask: "declined" }); setResponding(true); } },
               ] : [
                 ...plotChoices,

@@ -841,9 +841,11 @@ describe("shared deterministic foundation", () => {
     a.id = "s406_-54~city-kochi-waterfront-fishing-landing-fisher-0";
     a.role = "Fisher";
     a.trust = 0;
-    e.answerAsk(a, "accepted", { kind: "help", target: a.name, what: "help with the catch" });
+    e.answerAsk(a, "accepted", { kind: "help", target: a.name, what: "pack the fish to sell fresh" });
     const ask = e.state.asks![0];
     expect(ask.by).toBe(a.id);
+    expect(ask.what.toLowerCase()).toBe(ask.task!.toLowerCase());
+    expect(ask.meet).toEqual(a.work);
     expect(commandSchema.safeParse({ type: "choose", card: `help:${ask.id}`, choice: 2 }).success).toBe(true);
   });
   it("recovery credits a living bystander, not the person who put you down", () => {

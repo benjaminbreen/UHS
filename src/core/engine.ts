@@ -36,7 +36,7 @@ import { about } from "../content/props/about";
 import { burials, graveLine } from "./graves";
 import { atWork, briefText, personBrief, sexOf } from "./brief";
 import { placeBrief } from "./place-brief";
-import { propAffordances, heldObject, lowProp } from "./props";
+import { propAffordances, heldObject, lowProp, playerOwnsProp } from "./props";
 import { senseLine, senseRange, sensed } from "../content/props/senses";
 import { hasShutters, initialRoomPropState, performRoomAct, reactRoomProp, roomPropVerb, tickRoomProps, type IndoorWalkGoal, type RoomPropHost } from "./room-props";
 import type { InstrumentId } from "../audio/instruments";
@@ -3231,7 +3231,7 @@ export class Engine {
   }
   private propOwnership(o: import("./types").WorldObject, action: string) {
     const p = this.state.player;
-    if (o.owner === "player" || o.owner === p.id || (!o.owner && action !== "strike")) return;
+    if (playerOwnsProp(this.state, o) || (!o.owner && action !== "strike")) return;
     // Smashing things inside an occupied home is a break-in however the door was opened.
     const home = (action === "break" || action === "topple") && p.pos.space !== "outside" ? this.world.place(p.pos.space) : undefined;
     if (home && this.state.households?.some((h) => h.residence === home.id && h.id !== p.householdId))
@@ -18356,7 +18356,7 @@ export class Engine {
   }
   /** Help with this person's own day's work: the step of it the model named,
    * or its main step, done where they work. Nothing if they have no trade. */
-  private helpWith(a: Actor, what: string): Omit<Ask, "id" | "at" | "until"> | undefined {
+  helpWith(a: Actor, what = ""): Omit<Ask, "id" | "at" | "until"> | undefined {
     const setting = this.world.pack.setting, kit = livelihoodOf(this.world.pack, a);
     const season = (setting ? seasonAt(setting.season, this.state.clock) : "spring") as SeasonId;
     const process = kit && processFor(kit, setting?.economyRevision, season);
@@ -18365,8 +18365,9 @@ export class Engine {
     const words = what.toLowerCase().split(/\W+/).filter((w) => w.length > 3);
     const step = steps.find((st) => words.some((w) => st.task.toLowerCase().includes(w))) ?? steps[Math.min(1, steps.length - 1)];
     const household = this.household(a.householdId);
-    return { by: a.id, kind: "help", what, meet: { ...a.work }, task: cardText(step.task, { ...this.fishingWordsFor(household, steps),
-      ...(steps.some((st) => st.scene === "hunt") ? this.huntingWords(household, a) : {}) }) };
+    const task = cardText(step.task, { ...this.fishingWordsFor(household, steps),
+      ...(steps.some((st) => st.scene === "hunt") ? this.huntingWords(household, a) : {}) });
+    return { by: a.id, kind: "help", what: task.charAt(0).toLowerCase() + task.slice(1), meet: { ...a.work }, task };
   }
   canWorkTogether(a: Actor) {
     const clock = this.state.clock;
@@ -18410,7 +18411,7 @@ export class Engine {
     this.cards.unshift({
       kind: "speech",
       title: a.role.toLowerCase(),
-      text: `Here we are. ${ask.task}: watch how I do it, ${first}, then take the other end.`,
+      text: `Let's ${ask.what}, ${first}. Watch me first, then try it with me.`,
       speaker: a.id,
       choose: {
         card: `help:${ask.id}`,
@@ -18480,7 +18481,7 @@ export class Engine {
       ask.accepted = true;
       if (ask.kind === "help") {
         this.leadTo(a, ask);
-        this.event(`${a.name} sets off. Follow them to help.`, "social");
+        this.event(`Meet ${a.name} at work to ${ask.what}. Choose how to help when you get there.`, "social");
       }
     }
     if (how === "declined") {

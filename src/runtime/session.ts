@@ -75,7 +75,7 @@ import type {
 } from "../render/tool-effects";
 import { allowedHeights, type BodyRecord, type CharacterAppearance } from "../core/character";
 import { characterAppearanceSchema } from "./schema";
-import { heldObject, nearbyProp } from "../core/props";
+import { heldObject, nearbyProp, pickupLabel } from "../core/props";
 import { withProps } from "../content/props/place";
 import { amountIn } from "../content/economy/money";
 import { propDefs } from "../content/props/catalog";
@@ -1891,7 +1891,7 @@ export class Runtime {
       primaryLabel: toolCommand
         ? toolLabel!
         : primary
-          ? `${held ? "Strike" : "Pick up"} ${target!.name.toLowerCase()}`
+          ? held ? `Strike ${target!.name.toLowerCase()}` : pickupLabel(s, target!, `Pick up ${target!.name.toLowerCase()}`)
           : gather
             ? "Gather the fallen log"
           : toolAction
