@@ -19,6 +19,9 @@ export function hear(a: Actor, w: Word) {
 
 /** A story as this teller would put it, the player its unspoken subject.
  * Told on, it loses first whose it was, then what was done at all. */
+/** A person's work as others in town would name it. Nobody is known around as a pickpocket. */
+export const publicRole = (role: string) => (/pickpocket|cutpurse|thief|burglar|smuggler|robber|bandit|outlaw|poacher|spy\b/i.test(role) ? "" : role.toLowerCase());
+
 export function telling(w: Word, name: (id: string) => string | undefined) {
   if (w.about || (!w.object && !w.victim)) return w.act;
   const whose = w.victim ? name(w.victim) : undefined;

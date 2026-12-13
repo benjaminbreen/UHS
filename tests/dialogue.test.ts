@@ -556,6 +556,156 @@ function funeralConversation(trust: number) {
   return { runtime, actor };
 }
 
+describe("what a speaker knows of other people", () => {
+  // Three households far apart, of different quarters and workplaces: nobody knows anybody until a case says so.
+  const town = () => {
+    const start = resolveSetting("A housewife in Kochi 360 CE", "aim-1025");
+    if ("error" in start) throw Error(start.error);
+    const runtime = new Runtime(smallSession(start.setting), { cacheTerrain: false });
+    runtime.modelFetch = async () => new Response(JSON.stringify({ text: "Yes?" }));
+    const s = runtime.engine.state;
+    const settle = (household: number, x: number) => {
+      const h = s.households![household];
+      h.home = { x, y: 0, space: "outside" };
+      for (const a of s.actors) if (a.householdId === h.id) a.home = { ...h.home };
+    };
+    s.households!.forEach((_, i) => settle(i, i * 100));
+    s.actors.forEach((a, i) => {
+      a.origin = { ...a.origin!, community: `quarter-${i}` };
+      a.work = { x: i * 50, y: 90, space: "outside" };
+      a.relations = [];
+      a.trust = 1;
+    });
+    const [, , speaker, , first, second] = s.actors;
+    first.role = "Fishmonger";
+    second.role = "Housewife";
+    const near = (x = 110) => settle(2, x);
+    const ask = async (line: string, who = speaker, history: DialogueLine[] = []) => (await dialogueTurn(runtime, who.id, line, history)).context ?? "";
+    return { runtime, s, speaker, first, second, near, ask };
+  };
+  const added = (context: string) => context.split("\n").filter((line) => /The player named|you know:|nobody living here|You heard this|Whose it was/.test(line)).join("\n");
+
+  it("tells people of one name apart, and says when the speaker has a namesake", async () => {
+    const { runtime, s, speaker, first, second, near, ask } = town();
+    first.name = second.name = "Kavitha";
+    near();
+    expect(await ask("where is kavitha's stall?")).toContain('The player named "Kavitha". You know two: Kavitha, a fishmonger, a neighbour; Kavitha, a housewife, a neighbour. If it is not clear which they mean, ask which, or say which you take them to mean.');
+    second.role = "Fishmonger";
+    first.age = 40;
+    expect(await ask("Where is Kavitha?")).toContain("Kavitha, a fishmonger, a neighbour, the older; Kavitha, a fishmonger, a neighbour, the younger");
+    // Still there two lines later, when the player no longer says the name.
+    expect(await ask("The one who sells fish.", speaker, [{ speaker: "player", text: "Where is Kavitha?" }, { speaker: "npc", text: "Which one?" }])).toContain("You know two: Kavitha");
+    expect(await ask("Where is Kavitha?", speaker, [{ speaker: "npc", text: "What do you want?" }])).not.toContain("does not end with a question");
+    expect(await ask("How is the catch?", first)).toContain("Another Kavitha you know: a fishmonger, of your household.");
+    speaker.relations = [{ other: first.id, kind: "friend" }];
+    const friend = await ask("Where is Kavitha?");
+    expect(friend).toContain("Kavitha, a fishmonger, your friend; Kavitha, a fishmonger, a neighbour");
+    expect(friend).not.toContain("partner");
+    speaker.name = "Kavitha";
+    expect(dialogueContext(runtime, speaker)).toContain("Others called Kavitha you know: a fishmonger, your friend; a fishmonger, a neighbour.");
+    expect(await ask("Do you know Kavitha?")).toContain("Besides yourself you know two");
+    const ids = [...s.actors.map((a) => a.id), ...s.objects.map((o) => o.id), ...s.households!.map((h) => h.id), ...runtime.engine.world.places.map((place) => place.id)];
+    for (const id of ids) expect(added(await ask("Do you know Kavitha?"))).not.toContain(id);
+  });
+
+  it("admits ignorance of a townsperson only when nothing else in the prompt names them", async () => {
+    const { s, speaker, first, second, near, ask } = town();
+    first.name = "Kavitha";
+    expect(await ask("Do you know Kavitha?")).toContain("You know nobody living here called Kavitha. Say so rather than guess.");
+    expect(added(await ask("Do you know Meenakshi?"))).toBe("");
+    expect(added(await ask("How is the work going?"))).toBe("");
+    speaker.figure = { real: true };
+    expect(await ask("Do you know Kavitha?")).not.toContain("nobody living here");
+    delete speaker.figure;
+    // Thirty tiles puts a household on the favour list though it is past neighbour range.
+    near(128);
+    const favour = await ask("Do you know Kavitha?");
+    expect(favour).toContain("Kavitha (fishmonger)");
+    expect(favour).not.toContain("nobody living here");
+    near(200);
+    speaker.word = [{ act: "Kavitha's household owes money and cannot pay", tone: -3, at: s.clock, hops: 1, about: first.id }];
+    expect(await ask("Do you know Kavitha?")).not.toContain("nobody living here");
+    // Children of different houses are not tied by sharing a place to be.
+    speaker.word = [];
+    speaker.age = first.age = 9;
+    first.work = { ...speaker.work };
+    expect(await ask("Do you know Kavitha?")).toContain("nobody living here");
+    first.name = "Selvi";
+    second.name = "Kavitha";
+    second.role = "Pickpocket";
+    near();
+    const covert = await ask("Do you know Kavitha?");
+    expect(covert).toContain("You know one: Kavitha, a neighbour.");
+    expect(covert.toLowerCase()).not.toContain("pickpocket");
+  });
+
+  it("takes a name as the player would mean it", async () => {
+    const { first, second, near, ask } = town();
+    near();
+    first.name = "May";
+    second.name = "King";
+    expect(added(await ask("May I come in? Who is the king here?"))).toBe("");
+    expect(await ask("I spoke to May yesterday.")).toContain('The player named "May".');
+    first.name = "染子";
+    expect(await ask("Do you know 染子?")).toContain('The player named "染子".');
+    first.name = "Li";
+    expect(added(await ask("li is a word, and so is an."))).toBe("");
+    expect(await ask("Is Li here?")).toContain('The player named "Li".');
+    first.name = "Taira no Tada";
+    expect(await ask("is taira no tada about?")).toContain('The player named "Taira no Tada". You know one: Taira no Tada, a fishmonger, a neighbour.');
+    first.name = "A(b[";
+    expect(typeof await ask("Do you know A(b[?")).toBe("string");
+  });
+
+  it("keeps what was heard apart from what was seen, and is guarded only about hearsay", async () => {
+    const { runtime, s, speaker, first, second, near, ask } = town();
+    near();
+    speaker.role = "Trader";
+    first.name = "Kavitha";
+    const story = { act: "made off with", object: "fish basket", victim: first.id, tone: -4, at: s.clock, hops: 1, from: second.id };
+    speaker.word = [story, { ...story, act: "made off with fish basket", object: undefined }];
+    speaker.trust = -1;
+    const heard = await ask("I was carrying them for her.");
+    expect(heard.match(/told you the player/g)).toHaveLength(1);
+    expect(heard).toContain(`${second.name} is a housewife, a neighbour. Kavitha is a fishmonger, a neighbour. You heard this; you did not see it.`);
+    expect(heard).toContain("Guarded, not silent");
+    expect(heard).not.toContain("Curt and cold");
+    // A memory of their own leads while they hold a story; without one the life opens as it always did.
+    expect(heard).toMatch(/Life story: At \d+ /);
+    expect(dialogueContext(runtime, second)).toMatch(/Life story: By 360 CE /);
+    const moves = new Set<string>();
+    for (let turn = 0; turn < 40; turn++) {
+      s.clock += 1;
+      moves.add(/This turn: ([^.]+)/.exec(await ask("I was carrying them for her."))?.[1] ?? "");
+    }
+    expect([...moves].sort()).toEqual(["", "ask where the fish basket is now", "ask who else saw it", "say what it would take for you to believe them"]);
+    // Seeing it, or being the one wronged, is not hearsay and is not softened.
+    s.objects.push({ id: "basket-7", kind: "container", name: "Fish basket", sprite: "chest", pos: { ...speaker.pos }, inventory: {}, owner: first.id });
+    speaker.memories.push("Saw player pick up basket-7");
+    const seen = await ask("I was carrying them for her.");
+    expect(seen).toContain("This happened; it is not hearsay, and you have not forgotten it. Whose it was: Kavitha is a fishmonger, a neighbour.");
+    expect(seen).toContain("Curt and cold");
+    expect(seen).not.toContain("Guarded, not silent");
+    speaker.memories.pop();
+    speaker.wronged = s.clock;
+    expect(await ask("I was carrying them for her.")).not.toContain("Guarded, not silent");
+    // A question about something else still finds its own line first.
+    speaker.wronged = undefined;
+    const place = runtime.lives.meet(speaker).outline.events.find((line) => !/^At \d+ /.test(line))!;
+    expect(runtime.lives.recall(speaker, place.match(/[\p{L}]{7,}/gu)!.slice(0, 4).join(" ")).startsWith(place)).toBe(true);
+  });
+
+  it("keeps the name line when the prompt is cut to fit", async () => {
+    const { speaker, first, near, ask } = town();
+    near();
+    first.name = "Kavitha";
+    const history: DialogueLine[] = Array.from({ length: 24 }, () => ({ speaker: "npc", text: "word ".repeat(120) }));
+    const context = await ask("Where is Kavitha?", speaker, history);
+    expect(context.length).toBeLessThanOrEqual(8000);
+    expect(context).toContain('The player named "Kavitha". You know one: Kavitha, a fishmonger, a neighbour.');
+  });
+});
+
 describe("plot conversation", () => {
   it.each([5, 0, -5])("keeps obligations separate from relationship and acknowledgment (trust %s)", async (trust) => {
     const { runtime, actor } = funeralConversation(trust);
