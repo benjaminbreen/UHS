@@ -342,7 +342,8 @@ export class SpendBudget {
       }
       this.calls++;
       if (!response.ok) {
-        release(0);
+        const refused = [401, 402, 403, 429].includes(response.status);
+        release(refused ? 0 : reserve);
         return response;
       }
 

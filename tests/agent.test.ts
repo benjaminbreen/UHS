@@ -473,6 +473,34 @@ it("enforces the USD spend cap before sending paid requests and skips retries on
   expect(freeBudget.spentUsd).toBe(0);
 });
 
+it.each([408, 500, 502, 503, 504])("does not reuse a one-call allowance after HTTP %i", async status => {
+  const baseUrl = "https://api.openai.com/v1", model = "gpt-6-luna";
+  const turn = { role: "user" as const, content: "Look" };
+  const body = JSON.stringify({ model, max_completion_tokens: 512, messages: [{ role: "system", content: "Rules" }, turn] });
+  const cap = reserveCost(body, `${baseUrl}/chat/completions`);
+  const budget = new SpendBudget(cap);
+  const upstream = vi.fn(async () => new Response("Gateway error", { status, headers: { "retry-after": "0.001" } }));
+  const policy = openaiCompatible({ baseUrl, model, maxTokens: 512, fetch: budget.wrap(upstream) });
+  await expect(policy("Rules", [turn])).rejects.toThrow(BudgetExceededError);
+  expect(upstream).toHaveBeenCalledTimes(1);
+  expect(budget.spentUsd).toBe(cap);
+  expect(budget.reservedUsd).toBe(0);
+});
+
+it.each([401, 402, 403, 429])("releases the allowance after HTTP %i and bills a successful request once", async status => {
+  const url = "https://api.openai.com/v1/responses";
+  const body = JSON.stringify({ model: "gpt-6.3-astra", max_output_tokens: 512, input: "Look" });
+  const budget = new SpendBudget(reserveCost(body, url));
+  const send = budget.wrap(vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response("Refused", { status }))
+    .mockResolvedValueOnce(Response.json({ model: "gpt-6.3-astra", usage: { input_tokens: 100, output_tokens: 50 } })));
+  expect(await (await send(url, { body })).text()).toBe("Refused");
+  expect(budget.remainingUsd()).toBe(budget.maxUsd);
+  expect((await send(url, { body })).ok).toBe(true);
+  expect(budget.spentUsd).toBeCloseTo((100 * 8 + 50 * 40) / 1e6, 8);
+  expect(budget.reservedUsd).toBe(0);
+});
+
 it("prices Astra standard/fast, Luna upper bound, reasoning, and rejects unknown or uncapped requests", async () => {
   const url = "https://api.openai.com/v1/responses";
   const stdBody = JSON.stringify({ model: "gpt-6.3-astra", max_output_tokens: 1000, input: "hello" });

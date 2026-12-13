@@ -66,7 +66,10 @@ Narrator, NPC dialogue and crafting calls are **off by default** in all agent
 and screenshot harnesses. Pass `--paid` (after asking permission) to load
 `.env` and enable live `/api/narrator`, `/api/dialogue`, `/api/craft` and
 `/api/jev` calls, all guarded by a shared USD spend cap (`--max-usd`, default
-`$1.00`) in `src/agents/budget.ts`. When `--paid` is set, CLI dialogue uses
+`$1.00`) in `src/agents/budget.ts`. A timeout or gateway error counts the
+full reservation against the cap because the provider may have done the work.
+An explicit access, credit or rate-limit refusal (401, 402, 403 or 429) frees
+the reservation. When `--paid` is set, CLI dialogue uses
 `gpt-6.3-astra` with Fast processing and the narrator defaults to `gpt-6-luna`
 using `OPENAI_API_KEY` (narrator respects `UHS_NARRATOR_OPENAI_MODEL`).
 Agent play uses local life stories for reproducible inspection and replay.
