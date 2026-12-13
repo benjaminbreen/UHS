@@ -63,12 +63,13 @@ const COURT = /court|hall|council|moot/i;
 
 // Most specific first; the first that matches wins. Educated guesses from
 // what each period's records say ordinary people complained to.
-const KEEPERS: (OrderKeeper & { scope: CharacterScope })[] = [
+const KEEPERS: (OrderKeeper & { scope: CharacterScope & { settlement?: WorldSetting["settlement"] } })[] = [
   { scope: { years: [1869, 2100], bounds: LOS_ANGELES }, who: "the Los Angeles police", hall: POLICE, ...MODERN },
   { scope: { years: [1845, 2100], bounds: NEW_YORK }, who: "the New York police", hall: POLICE, ...MODERN },
   { scope: { years: [1829, 2100], bounds: LONDON }, who: "the Metropolitan Police", hall: POLICE, ...MODERN },
   { scope: { years: [1667, 1790], bounds: PARIS }, who: "the lieutenant of police", ...EUROPE_OLD },
   { scope: { years: [-509, 476], bounds: ROME }, who: "the praetor", hall: /basilica|forum/i, ...ROMAN },
+  { scope: { years: [1668, 1868], places: ["kyoto"], settlement: "city" }, who: "the city magistrate's officer", ...EDO },
 
   { scope: { years: [1829, 2100], bounds: BRITAIN }, who: "the police", hall: POLICE, ...MODERN },
   { scope: { years: [1600, 1829], bounds: BRITAIN }, who: "the justice of the peace", ...EUROPE_OLD },
@@ -143,7 +144,8 @@ const KEEPERS: (OrderKeeper & { scope: CharacterScope })[] = [
 /** Who keeps order in this setting. Unresearched places fall back on the
  * size of the place and the century rather than a vague phrase. */
 export function orderKeeper(setting?: WorldSetting): OrderKeeper {
-  const found = setting && KEEPERS.find((k) => matchesCharacterScope(k.scope, setting, "*"));
+  const found = setting && KEEPERS.find(({ scope }) =>
+    (!scope.settlement || scope.settlement === setting.settlement) && matchesCharacterScope(scope, setting, "*"));
   if (found) return found;
   const year = setting?.year ?? 0;
   if (year >= 1900) return { who: "the police", hall: POLICE, ...MODERN };
