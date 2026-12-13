@@ -185,12 +185,12 @@ export function sceneAssets(shadows = true) {
       { key: "terrain", url: `/packs/terrain.png?v=${artStamp}` },
       ...import.meta.env.DEV ? [{
         key: "tree-study-source",
-        url: new URL("../assets/trees.png", import.meta.url).href,
+        url: "/src/assets/trees.png",
       }] : [],
     ],
     sheets: import.meta.env.DEV ? Object.entries(alternateTrees).map(([id, [file]]) => ({
       key: `study-tree-${id}`,
-      url: new URL(`../assets/trees/${file}`, import.meta.url).href,
+      url: `/src/assets/trees/${file}`,
     })) : [],
   };
 }
