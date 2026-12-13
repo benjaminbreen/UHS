@@ -91,22 +91,27 @@ keys configured. Only the private server can charge for background stories.
 ### Private hosting
 
 Use Node 24, `npm ci` and `npm run build`. `npm start` serves `dist/` and
-the bundled handlers in `server/dist/` on `127.0.0.1` (`PORT`, default 3000).
-Put an HTTPS proxy in front of it, preserving Host and replacing
-X-Forwarded-For with the client address. Disable proxy caching, request-body
-logging and response buffering. Never serve `dist/` directly: the Node
-server checks the session before assets, scenario links and API calls.
+the bundled handlers on `127.0.0.1` (`PORT`, default 3000). Keep this port
+private. Only Caddy 2.8+ should face the internet. Use the supplied
+[`Caddyfile`](Caddyfile) for the entire HTTPS site, including assets,
+scenario links and streaming APIs. Do not serve `dist/` separately.
 Automatic Vercel Git deployments are disabled.
 
-Configure the service at runtime, not in the client build:
+Give both services `UHS_ORIGIN` (the exact HTTPS origin, no trailing slash)
+and the same `PORT` if overriding 3000. Run `caddy hash-password` interactively
+and supply its bcrypt result to **Caddy only** as `UHS_CADDY_HASH`. Keep it
+out of source control and logs. Validate the configuration with
+`caddy validate --config Caddyfile` before starting Caddy.
 
-- `UHS_ORIGIN`: exact HTTPS origin, no trailing slash.
-- `UHS_PASSWORD_HASH`: `scrypt:<salt hex>:<key hex>`, using a random 16-byte
-  salt and 64-byte key derived from the UTF-8 passcode with Node's default
-  scrypt parameters. Use lowercase hex. Protect this configuration like a secret.
+The browser prompts for username `uhs` and the passcode. Browsers can remember
+these credentials; there is no in-game logout or 12-hour expiry. Use a private
+window on a shared device and close all private windows when finished.
+
+Configure Node at runtime, not in the client build:
+
 - `UHS_DATA_DIR`: existing private writable directory for `usage.sqlite`.
   Keep it across restarts and upgrades. Run a single service under a process
-  supervisor. Sessions expire after 12 hours or on restart.
+  supervisor.
 - `OPENAI_API_KEY` enables live replies and background writing. `EXA_API_KEY`
   is optional for historical context. No keys are needed for local stories.
 - `UHS_LIMIT_USD`: hosted AI/search ceiling per UTC calendar month, default
@@ -114,11 +119,12 @@ Configure the service at runtime, not in the client build:
   for verification. Requests reserve input and maximum output before sending;
   missing usage counts against the allowance. This is not a hosting bill limit.
 
-Before enabling public traffic, confirm `/login` is the only entry, a
-signed-out request for an asset redirects there and `/api/narrator` returns
-401. Sign in and check that the same API returns status without making a
-model call. Verify a scenario link and log out from Settings. Restore the
-previous release, not the previous ledger, if an upgrade fails.
+Before opening the site, confirm a fresh browser gets the same sign-in prompt
+for the game, an asset, a scenario link and `/api/narrator`. After sign-in,
+verify the link opens and that API returns status without making a model call.
+`CADDY_BIN="$(command -v caddy)" npm run test:quick -- tests/production.test.ts`
+includes the real Caddy integration test with a disposable local HTTPS site.
+Restore the previous release, not the previous ledger, if an upgrade fails.
 
 ### Controls
 

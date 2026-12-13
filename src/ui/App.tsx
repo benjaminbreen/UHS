@@ -4211,7 +4211,6 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                     view. Stories and replies use the server’s paid allowance.
                     Local stories work without it.
                   </p>
-                  {import.meta.env.PROD && <form action="/logout" method="post"><button className="action">Sign out</button></form>}
                   <small>
                     Original pixel art · Universal History Simulator
                   </small>
