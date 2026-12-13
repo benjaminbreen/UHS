@@ -1,4 +1,5 @@
 import { PLOTS } from "../content/plots";
+import { washdayDebt } from "../content/plots/debt";
 import { matchesCharacterScope } from "../content/characters/resolve";
 import { random } from "./random";
 import { orderKeeper } from "../content/history/order";
@@ -61,7 +62,20 @@ export type PlotCard = {
   choose?: { card: string; choices: { index: number; label: string; note?: string; odds?: number; minutes?: number; coin?: number; unavailable?: string }[] };
 };
 
-export const plotTemplate = (plot: PlotState) => PLOTS.find((t) => t.id === plot.id);
+export const plotTemplate = (plot: PlotState) => plot.id === "debt" && plot.fired.includes("washday")
+  ? washdayDebt : PLOTS.find((t) => t.id === plot.id);
+
+export function washdayNext(plot: PlotState) {
+  const has = (id: string) => plot.fired.includes(id);
+  if (has("deliver") || has("pass") || has("closed")) return { at: "creditor", line: "balance" };
+  if (has("cash") || has("credit")) return has("worked")
+    ? { at: has("cash") ? "friend" : "creditor", line: "return" }
+    : { at: "work", line: has("cash") ? "cash:then" : "credit:then" };
+  if (has("other")) return { at: "friend", line: "other:then" };
+  if (has("copy")) return { at: "creditor", line: "copy:then" };
+  if (has("fetch")) return { at: "doorstep", line: "fetch:then" };
+  return { at: "creditor", line: "aim" };
+}
 
 /** Who someone is to the player: "your mother", "your neighbour", else their trade. */
 function plotRelation(player: Actor, actor: Actor) {
@@ -88,7 +102,8 @@ function plotPerson(player: Actor, actor: Actor, possessive = "") {
 
 export function plotLine(plot: PlotState, key: string, snapshot?: Snapshot, stance?: Stance) {
   // A scoped wording leaves out lines the general one words well enough.
-  const wording = plotTemplate(plot)?.wording;
+  const template = plotTemplate(plot), wording = template?.wording;
+  if (template === washdayDebt && key === "aim") key = washdayNext(plot).line;
   const lines = wording?.[plot.wording]?.lines[key] !== undefined ? wording[plot.wording].lines : wording?.at(-1)?.lines;
   const line = (stance && lines?.[`${key}.${stance}`]) || lines?.[key] || "";
   const introduced = (plot.introduced ??= []);
@@ -159,7 +174,8 @@ function remember(id: string) {
 /** The game's choice for this life, or undefined when no plot fits. `only`
  * starts that plot later in a life, once the last one has ended. */
 /** `chapter` draws afresh for a later part of the same life: the years after a jump. */
-export function startPlot(snapshot: Snapshot, setting?: WorldSetting, only?: string, chapter?: number, activitySites?: PlotContext["activitySites"]): PlotState | undefined {
+export function startPlot(snapshot: Snapshot, setting?: WorldSetting, only?: string, chapter?: number, activitySites?: PlotContext["activitySites"],
+  openingWork?: () => readonly { name: string }[] | undefined): PlotState | undefined {
   if (snapshot.plot && !(only && snapshot.plot.ended)) {
     const plot = snapshot.plot;
     if (!plot.ended && !plotKnown(plot) && snapshot.lifeAim?.id === `plot:${plot.id}`) snapshot.lifeAim = plot.aim;
@@ -168,7 +184,6 @@ export function startPlot(snapshot: Snapshot, setting?: WorldSetting, only?: str
   }
   const seed = snapshot.manifest.seed;
   const keys = chapter === undefined ? [] : [chapter];
-  if (!only && random(seed, "plot-chance", snapshot.player.id, ...keys) >= 0.1) return;
   const households = snapshot.households ?? [];
   const context: PlotContext = {
     seed,
@@ -182,6 +197,10 @@ export function startPlot(snapshot: Snapshot, setting?: WorldSetting, only?: str
     fauna: snapshot.fauna,
     activitySites,
   };
+  const local = !only && chapter === undefined && openingWork && washdayDebt.cast(context);
+  const washing = local && openingWork?.()?.map(step => step.name).join(",") === "water,wash,dry";
+  if (washing) only = washdayDebt.id;
+  if (!only && random(seed, "plot-chance", snapshot.player.id, ...keys) >= 0.1) return;
   const recent = recentPlots();
   const recentShapes = recent.map((id) => PLOTS.find((t) => t.id === id)?.shape);
   // A life begun underground cannot be at a gathering set for this evening.
@@ -203,8 +222,8 @@ export function startPlot(snapshot: Snapshot, setting?: WorldSetting, only?: str
   if (!shape && !only) return;
   const within = weighed.filter((c) => c.t.shape === (shape ?? shapes.at(-1)?.shape));
   let pick = random(seed, "plot", snapshot.player.id, "within", ...keys) * within.reduce((n, c) => n + c.w, 0);
-  const chosen = within.find((c) => (pick -= c.w) < 0)?.t ?? within.at(-1)?.t;
-  const cast = chosen?.cast(context);
+  const chosen = washing ? washdayDebt : within.find((c) => (pick -= c.w) < 0)?.t ?? within.at(-1)?.t;
+  const cast = washing ? local : chosen?.cast(context);
   if (!chosen || !cast) return;
   const begun = chosen.begin(context, cast);
   // The rent plot now holds what the household owed from the last collection.
@@ -223,16 +242,60 @@ export function startPlot(snapshot: Snapshot, setting?: WorldSetting, only?: str
     deadline: begun.deadline,
     owed: begun.owed,
     total: begun.owed,
-    fired: [],
+    fired: washing ? community === "african-diaspora" ? ["washday", "registered"] : ["washday"] : [],
     aim: snapshot.lifeAim,
   };
   snapshot.plot = plot;
+  if (washing) {
+    const id = plot.cast.creditor;
+    snapshot.permissions[id] = Math.max(snapshot.permissions[id] ?? 0, plot.deadline);
+  }
   remember(plot.id);
   syncPlotAim(snapshot, plot);
   return plot;
 }
 
 type PlotStep = { at: (scene: PlotScene) => boolean; speaker?: string; working?: string };
+
+function settleWashing(s: Snapshot, plot: PlotState, scene?: PlotStep): Effect[] {
+  const has = (id: string) => plot.fired.includes(id);
+  const work = s.economy?.work, accepting = !has("cash") && !has("credit");
+  if (accepting && !has("closed") && (scene?.working !== undefined || (work?.stage ?? 0) > 0 || s.clock >= plot.deadline - 8 * 3600)) {
+    plot.fired.push("closed");
+    delete plot.asking;
+  }
+  const role = has("cash") ? "friend" : "creditor";
+  plot.words.customer = plot.words[role];
+  plot.words.dueNow = String(plot.owed);
+  const next = washdayNext(plot).line;
+  if (plot.words.next !== next) {
+    plot.words.next = next;
+    syncPlotAim(s, plot);
+  }
+  if (!has("deliver") || has("receipt")) return [];
+  plot.fired.push("receipt");
+  const customer = s.actors.find(a => a.id === plot.cast[role] && !a.dead);
+  if (!customer || !work?.done || work.day !== Math.floor(plot.began / 86400) || s.clock >= plot.deadline) return [];
+  let line = "credited";
+  if (role === "friend") {
+    line = "short";
+    if ((customer.inventory.coin ?? 0) >= 1) {
+      customer.inventory.coin!--;
+      s.player.inventory.coin = (s.player.inventory.coin ?? 0) + 1;
+      line = "wages";
+    }
+  } else {
+    const credit = s.households?.find(h => h.members.includes(s.player.id))?.credit;
+    if (!credit || credit.seller !== customer.id || credit.amount !== plot.owed || credit.amount <= 0) return [];
+    plot.owed = credit.amount = Math.max(0, credit.amount - 1);
+    plot.words.dueNow = String(plot.owed);
+    plot.words.balance = plot.owed ? `You still owe me $${plot.owed}.` : "We're even.";
+  }
+  const entry = s.record?.at(-1);
+  if (entry?.card === `plot:debt:${has("cash") ? "cash" : "credit"}-ready`)
+    entry.line = `${customer.name}: ${plotLine(plot, line)}`;
+  return [{ type: "card", line, from: role, focus: role }, { type: "note", line }];
+}
 
 function holds(c: Condition, plot: PlotState, snapshot: Snapshot, scene?: PlotStep): boolean {
   switch (c.type) {
@@ -271,7 +334,7 @@ export function stepPlot(snapshot: Snapshot, scene?: PlotStep): Effect[] {
   const plot = snapshot.plot;
   const template = plot && !plot.ended ? plotTemplate(plot) : undefined;
   if (!plot || !template) return [];
-  const effects: Effect[] = [];
+  const effects: Effect[] = template === washdayDebt ? settleWashing(snapshot, plot, scene) : [];
   if (!plot.fired.includes("opening")) {
     plot.fired.push("opening");
     effects.push(...template.opening);
@@ -279,7 +342,8 @@ export function stepPlot(snapshot: Snapshot, scene?: PlotStep): Effect[] {
   for (const d of template.developments) {
     if (plot.fired.includes(d.id) || !holds(d.when, plot, snapshot, scene)) continue;
     plot.fired.push(d.id);
-    effects.push(...d.then);
+    for (const e of d.then) effects.push(e.type === "choose"
+      ? { ...e, choices: e.choices.filter(c => !c.requires || plot.cast[c.requires]) } : e);
     break;
   }
   return effects;
@@ -291,8 +355,6 @@ export function endPlot(snapshot: Snapshot, scene?: PlotStep) {
   const template = plot && plotTemplate(plot);
   if (!plot || plot.ended || !template) return;
   const ending = template.endings.find((e) => holds(e.when, plot, snapshot, scene));
-  if (!ending) return;
-  plot.ended = ending.id;
   if (plot.id === "debt" && (plot.owed ?? 0) <= 0) {
     const h = snapshot.households?.find((h) => h.members.includes(snapshot.player.id));
     if (h?.credit?.seller === plot.cast.creditor) {
@@ -300,6 +362,8 @@ export function endPlot(snapshot: Snapshot, scene?: PlotStep) {
       delete h.owes;
     }
   }
+  if (!ending) return;
+  plot.ended = ending.id;
   if (plotKnown(plot)) snapshot.lifeAim = plot.aim;
   return ending;
 }

@@ -291,7 +291,8 @@ export function createSession(
   nameBriefedPeople(engine.state, pack.setting?.brief);
   // A staged opening is the day's story: no drawn plot, and nobody down with a fever beside it.
   const plot = opening || pack.setting?.below === "ship" || pack.setting?.situation || (snapshot && !snapshot.plot)
-    ? undefined : startPlot(engine.state, pack.setting, undefined, undefined, world.activitySites);
+    ? undefined : startPlot(engine.state, pack.setting, undefined, undefined, world.activitySites,
+      !snapshot && !staged ? () => engine.workPlan()?.steps : undefined);
   if (!engine.state.ailments) {
     // About one unstaged start in twenty-five opens a day or two into an ordinary illness.
     const s = engine.state, asked = pack.setting?.ailment ??
