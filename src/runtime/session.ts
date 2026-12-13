@@ -156,6 +156,7 @@ import {
   type FindTarget,
 } from "./find";
 import { createWorld } from "../world/generate";
+import { floorSpace, parseFloor } from "../world/tower";
 import { commandSchema, snapshotSchema } from "./schema";
 import { ChunkCache } from "./chunks";
 import { z } from "zod";
@@ -332,7 +333,10 @@ export function restoreSession(value: unknown) {
   for (const e of [save.player, ...save.actors, ...save.objects]) {
     if (ids.has(e.id)) throw Error("Duplicate entity identity in save.");
     ids.add(e.id);
-    if (e.pos.space !== "outside" && !engine.world.place(e.pos.space))
+    const { space } = e.pos;
+    if (space === "outside" || engine.world.place(space) || engine.areaOf(space)) continue;
+    const { place, n } = parseFloor(space);
+    if (!n || floorSpace(place, n) !== space || !engine.towerOf(place)?.floors[n])
       throw Error("Unknown interior in save.");
   }
   if (save.player.id !== "player") throw Error("Invalid player identity.");

@@ -1189,6 +1189,37 @@ describe("shared deterministic foundation", () => {
     ).toBe(false);
     expect(e.state.player.inventory.lizard).toBe(1);
   });
+  it("restores household conduct stories without accepting invalid markers", () => {
+    const save = createSession().snapshot();
+    const actor = save.actors[0];
+    const story = { act: "sent grain", about: save.actors[1].id, tone: 3, at: save.clock, hops: 1, conduct: true as const };
+    actor.word = [story];
+    expect(restoreSession(save).state.actors[0].word).toEqual([story]);
+    for (const invalid of [{ ...story, conduct: false }, { ...story, extra: true }])
+      expect(snapshotSchema.shape.actors.safeParse([{ ...actor, word: [invalid] }]).success).toBe(false);
+  });
+  it("restores generated complex rooms but rejects unknown rooms and floors", () => {
+    const e = createSession(), save = e.snapshot();
+    save.player.pos = { x: 12, y: 1, space: "fair:gov-modern-civic-3:archive" };
+    expect(restoreSession(save).state.player.pos).toEqual(save.player.pos);
+    for (const space of ["fair:gov-modern-civic-3:missing", `${e.world.places[0].id}@99`]) {
+      save.player.pos.space = space;
+      expect(() => restoreSession(save)).toThrow("Unknown interior in save.");
+    }
+  });
+  it("keeps young animals with their herd after import", () => {
+    const save = createSession().snapshot();
+    const pos = save.player.pos;
+    save.fauna = [{ id: "calves", speciesId: "calf", follows: "herd", members: [{ ...pos, direction: 1 }],
+      pos, home: pos, homeRadius: 12, state: "graze", nextDecisionAt: 0, stride: 0, since: 0 }];
+    expect(restoreSession(save).state.fauna?.[0].follows).toBe("herd");
+  });
+  it("accepts objects from a large city but keeps the world size bounded", () => {
+    const object = createSession().state.objects[0];
+    const objects = snapshotSchema.shape.objects;
+    expect(objects.safeParse(Array(19502).fill(object)).success).toBe(true);
+    expect(objects.safeParse(Array(50001).fill(object)).success).toBe(false);
+  });
   it("rejects incompatible and malformed saves before replacement", () => {
     const e = createSession();
     const save = e.snapshot();
