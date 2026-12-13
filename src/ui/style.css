@@ -4345,6 +4345,9 @@ button:disabled {
     );
   box-shadow: inset 1px 0 0 #ffffff12;
 }
+.character-main > .life-link {
+  display: none;
+}
 .character-main {
   padding: 20px 26px 22px;
 }
@@ -5315,6 +5318,12 @@ button:disabled {
   }
   .character-aside {
     display: none;
+  }
+  .character-main > .life-link {
+    display: inline-flex;
+    margin: 0 0 12px;
+    color: var(--gold);
+    background: #2c233a;
   }
   .belief-intro,
   .outlook-intro {

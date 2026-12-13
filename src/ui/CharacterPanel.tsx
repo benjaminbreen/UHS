@@ -979,6 +979,7 @@ export function CharacterPanel({
                 .filter(Boolean)
                 .join(" · ")}
             </p>
+            {lifeLink}
             <div className="panel-card">
               <h3>Today</h3>
               {plan.length > 0 ? (

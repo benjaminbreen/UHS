@@ -249,7 +249,7 @@ export function lifeOutline(runtime: Runtime, actor: Actor): LifeOutline {
   const work = livelihoodById(actor.origin?.livelihood ?? "");
   const lore = loreFor(setting, actor.origin?.community, [{ trade: /./ }, ...(work ? [{ workplace: work.workplace ?? workplaceFor(work.activity) }] : [])], `${work?.label ?? ""} ${work?.activity ?? ""} ${actor.role}`, 1)[0];
   const wedding = ways && `people in ${place} expected a woman to marry between ${ways.marries.female[0]} and ${ways.marries.female[1]} and a man between ${ways.marries.male[0]} and ${ways.marries.male[1]}, and ${STAYS[ways.stays]}`;
-  const schooling = learn && `a child in ${place} began learning a trade at between ${learn.ages[0]} and ${learn.ages[1]}, ${learn.term ? `bound for ${learn.term} years in a master's house` : "at home from the adults of the family"}`;
+  const schooling = learn && `children in ${place} began learning a trade between the ages of ${learn.ages[0]} and ${learn.ages[1]}, ${learn.term ? `bound for ${learn.term} years in a master's house` : "at home from the adults of the family"}`;
   const penalty = (p: string) => ({ compensation: "compensation paid to the injured side", fine: "a fine", shaming: law.shaming ?? "public shaming", beating: law.beating ?? "a beating", labour: "forced labour", confinement: "confinement", exile: "being sent away" })[p] ?? p;
   const staple = setting && stapleOf(setting), living = LIVING[ways?.living ?? "market"];
   /** The setting close around this person, as clauses: true of the place and date, so safe for a real figure too. */
@@ -379,7 +379,7 @@ export function lifeOutline(runtime: Runtime, actor: Actor): LifeOutline {
   const spare = around.filter((clause) => !(scene && scene.text.includes(clause)) && !chosen.some((text) => text.toLowerCase().includes(clause.slice(0, 30).toLowerCase())));
   const temper = describeStats(stats).filter((word) => !/frail|strong|clumsy|nimble|spent|tireless/.test(word)).slice(0, 3);
   const list = (all: string[]) => (all.length > 1 ? `${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : all[0]);
-  const traits = [visitor ? "a visitor who lived elsewhere" : "", standing?.free ? `of ${standing.rank} standing` : unfree ? "held in bondage" : "", age >= 3 && temper.length ? `${list(temper)} by temper` : ""].filter(Boolean);
+  const traits = [visitor ? "a visitor who lived elsewhere" : "", standing?.free ? `of ${standing.rank} standing` : unfree ? "held in bondage" : "", age >= 3 && temper.length ? `known for being ${list(temper.map(t => t === "sharp" ? "quick-witted" : t))}` : ""].filter(Boolean);
   const fortune = household?.fortune ?? 0.5, head = everyone.find((a) => a.id === headId && a.id !== actor.id)?.name;
   const home = household && !visitor ? `${head ? `The household was ${inWords(household.members.length)} under one roof, with ${head} at its head, and` : `${N} headed a household of ${inWords(household.members.length)} that`} ${fortune < 0.35 ? "had little to spare" : fortune > 0.65 ? "was doing well by the standards of its neighbours" : "made ends meet but rarely had much left over"}.` : "";
   const life = outline([...chosen, ...pack(spare).slice(0, 5 - chosen.length), say(`By ${Y(year)} ${pick(hopes, "hope")}`, "hope")], [traits.length ? sentence(`${N} was ${traits.join(", ")}`) : "", home].filter(Boolean).join(" "));
