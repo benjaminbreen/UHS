@@ -206,7 +206,7 @@ describe("plot templates", () => {
 });
 
 function washday(community = "african-diaspora", cash = 0) {
-  const local = { ...setting, year: 1853, placeId: "city-richmond", economyRevision: 1 };
+  const local = { ...setting, year: 1853, placeId: "city-richmond", economyRevision: 1 as const };
   const e = smallSession(local), s = e.state, [home, shop] = s.households!;
   const creditor = s.actors[2], friend = s.actors[4];
   s.clock = 5 * 3600;
