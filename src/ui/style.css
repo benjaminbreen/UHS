@@ -5594,6 +5594,13 @@ button:disabled {
 .life-link:hover {
   border-color: var(--gold);
 }
+.character-aside .life-link {
+  width: 100%;
+  justify-content: center;
+  min-height: 44px;
+  color: var(--gold);
+  background: #2c233a;
+}
 .life-story {
   position: fixed;
   inset: 0;

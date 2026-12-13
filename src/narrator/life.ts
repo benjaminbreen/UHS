@@ -255,7 +255,7 @@ export function lifeOutline(runtime: Runtime, actor: Actor): LifeOutline {
   /** The setting close around this person, as clauses: true of the place and date, so safe for a real figure too. */
   const around = [
     actor.figure?.tie ? `in ${Y(year)} ${N} was ${state.player.name}'s ${actor.figure.tie}` : "",
-    `${staple ? `${staple} was the everyday food in ${place} in ${Y(year)}, and most` : `in ${place} in ${Y(year)} most`} households there lived by ${living[0]}, so ${living[1]} was the first thing a neighbour asked about and the last thing anyone joked about`,
+    `${staple ? `${staple} was a familiar food in ${place} in ${Y(year)}. For` : `in ${place} in ${Y(year)}, for`} families who lived by ${living[0]}, ${living[1]} was the first thing a neighbour asked about and the last thing anyone joked about`,
     `${keeper} kept order in ${place}, and a wrong taken that far was most often answered with ${law.penalties.slice(0, 2).map(penalty).join(" or ")}, so people there settled what they could between themselves before anyone else heard of it`,
     say(`a debt between neighbours in {place} was reckoned in sums such as {amount}${coined ? "" : ", since nobody there dealt in coin"}, and a household's name for paying what it owed counted for as much as anything it kept under its roof`, "around"),
     wedding ? `${wedding}${ways.stays === "none" ? "" : `, with the ${ways.heir} of those who stayed keeping the house`}${ways.wives > 1 ? ", and a man of means might keep more than one wife" : ""}` : "",
@@ -381,7 +381,7 @@ export function lifeOutline(runtime: Runtime, actor: Actor): LifeOutline {
   const list = (all: string[]) => (all.length > 1 ? `${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : all[0]);
   const traits = [visitor ? "a visitor who lived elsewhere" : "", standing?.free ? `of ${standing.rank} standing` : unfree ? "held in bondage" : "", age >= 3 && temper.length ? `${list(temper)} by temper` : ""].filter(Boolean);
   const fortune = household?.fortune ?? 0.5, head = everyone.find((a) => a.id === headId && a.id !== actor.id)?.name;
-  const home = household && !visitor ? `${head ? `The household was ${inWords(household.members.length)} under one roof, with ${head} at its head, and` : `${N} headed a household of ${inWords(household.members.length)} that`} ${fortune < 0.35 ? "had little to spare" : fortune > 0.65 ? "was doing well by the standards of its neighbours" : "got by without much over"}.` : "";
+  const home = household && !visitor ? `${head ? `The household was ${inWords(household.members.length)} under one roof, with ${head} at its head, and` : `${N} headed a household of ${inWords(household.members.length)} that`} ${fortune < 0.35 ? "had little to spare" : fortune > 0.65 ? "was doing well by the standards of its neighbours" : "made ends meet but rarely had much left over"}.` : "";
   const life = outline([...chosen, ...pack(spare).slice(0, 5 - chosen.length), say(`By ${Y(year)} ${pick(hopes, "hope")}`, "hope")], [traits.length ? sentence(`${N} was ${traits.join(", ")}`) : "", home].filter(Boolean).join(" "));
   // Still short of the floor, the setting's own customs join the briefest sentences; nothing is padded.
   for (const clause of spare) {

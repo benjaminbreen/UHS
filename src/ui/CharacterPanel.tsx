@@ -921,6 +921,7 @@ export function CharacterPanel({
                 />
               </div>
             </div>
+            {lifeLink}
             <ul className="condition">
               {condition.map((c) => {
                 const Icon = conditionIcons[c.label.toLowerCase()] ?? HeartPulse;
@@ -1062,7 +1063,6 @@ export function CharacterPanel({
                   {dispositionOf(stats).toLowerCase()} habits. {they}{" "}
                   {they === "They" ? "take" : "takes"} part in the daily work of the settlement.
                 </p>
-                {lifeLink}
               </div>
               <div className="panel-card">
                 <h3>Abilities</h3>
