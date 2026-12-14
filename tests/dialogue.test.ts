@@ -6,6 +6,8 @@ import { strictSchema } from "../server/json-schema";
 import { narrator } from "../server/narrator";
 import { createSession, Runtime } from "../src/runtime/session";
 import { resolveSetting } from "../src/content/geography/resolve";
+import { parseScenarioUrl } from "../src/content/geography/url";
+import { civicProfile } from "../src/content/settlements/civic";
 import { commitDialogue, dialogueTurn, type DialogueLine, dialogueContext } from "../src/narrator/dialogue";
 import { languageBrief, languageWindow } from "../src/content/history/languages";
 import { orderKeeper } from "../src/content/history/order";
@@ -391,13 +393,23 @@ describe("a conversation leaves a trace", () => {
     if ("error" in start) throw Error(start.error);
     const { setting } = start;
     const officer = "the city magistrate's officer";
-    expect(orderKeeper(setting).who).toBe(officer);
+    const keeper = orderKeeper(setting);
+    expect(keeper.who).toBe(officer);
+    expect(keeper.hall?.test(civicProfile(setting).label)).toBe(true);
     expect(orderKeeper({ ...setting, year: 1667 }).who).not.toBe(officer);
     expect(orderKeeper({ ...setting, year: 1668 }).who).toBe(officer);
     expect(orderKeeper({ ...setting, year: 1867 }).who).toBe(officer);
     expect(orderKeeper({ ...setting, year: 1868 }).who).toBe("the police");
     expect(orderKeeper({ ...setting, settlement: "village" }).who).toBe("the village headman");
-    expect(orderKeeper({ ...setting, placeId: "osaka" }).who).not.toBe(officer);
+    const basin = resolveSetting("Kyoto Basin 1750", "playtest");
+    if ("error" in basin) throw Error(basin.error);
+    expect(orderKeeper(basin.setting).who).toBe(officer);
+    const coord = parseScenarioUrl("/1750/@35.01,135.77", "", "playtest");
+    if (!coord) throw Error("Expected Kyoto coordinate start.");
+    expect(orderKeeper(coord.setting).who).toBe(officer);
+    const osaka = resolveSetting("Osaka 1750", "playtest");
+    if ("error" in osaka) throw Error(osaka.error);
+    expect(orderKeeper(osaka.setting).who).not.toBe(officer);
   });
   it("resolves a deep-time language from coordinates, not the modern place name", () => {
     // Karaganda, 2269 BCE: once answered in modern Kazakh.
