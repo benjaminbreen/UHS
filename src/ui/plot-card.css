@@ -525,6 +525,11 @@
 .dialogue-speech .dialogue-input button:disabled { opacity: 0.3; }
 
 /* What is written about the work being helped with: a title to open. */
+.plot-written { display: block; margin-top: 5px; color: var(--soft); font: 14px/1.4 var(--book); }
+.plot-written button, .dialogue-error button { padding: 0 2px; color: var(--light); text-decoration: underline; }
+.dialogue-life { position: relative; display: flex; padding: 0; }
+.dialogue-life > svg { position: absolute; right: 5px; bottom: 5px; box-sizing: content-box; padding: 2px; color: var(--plot-text); background: var(--ink); }
+.dialogue-life:is(:hover, :focus-visible) .plot-portrait { box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px var(--plot-text); }
 .plot-lore { margin-top: 6px; }
 .plot-lore summary { cursor: pointer; width: fit-content; font: 9px var(--pixel); letter-spacing: 0.5px; text-transform: uppercase; color: var(--plot-text); }
 .plot-lore summary::marker { color: var(--soft); }

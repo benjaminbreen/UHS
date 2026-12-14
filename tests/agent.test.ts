@@ -6,7 +6,8 @@ import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Agent, parsePlayLine, startAgent, tools } from "../src/agents/agent";
-import { BudgetExceededError, SpendBudget } from "../src/agents/budget";
+import { BudgetExceededError, costForUsage, parseModelResponse, reserveCost, SpendBudget } from "../src/agents/budget";
+import { enforceOfflineRoutes, startGameServer } from "../scripts/capture/lib";
 import { RunRecord, type Trace } from "../src/agents/record";
 import { live, extractJson, instructions, type Complete } from "../src/agents/loop";
 import { Runtime } from "../src/runtime/session";
@@ -237,9 +238,21 @@ it("uses the human conversation prompts and effects, retaining the exchange unti
     expect(url).toBe("/api/dialogue");
     return dialogue(new Request("http://localhost/api/dialogue", { ...init, headers: { "x-forwarded-for": "192.0.2.103" } }), { OPENAI_API_KEY: "test" }, async (_url, upstream) => {
       const sent = JSON.parse(String(upstream?.body));
-      expect(sent.model).toBe("gpt-6-luna");
-      expect(sent.messages[0].content).toContain("historical simulation");
-      return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ dialogue: body.user.includes("Player says:") ? "I can show you." : "Come closer.", regard: 1 }) } }] }));
+      expect(sent.model).toBe("gpt-6.3-astra");
+      expect(sent.service_tier).toBe("fast");
+      expect(sent.instructions).toContain("historical simulation");
+      return new Response(JSON.stringify({
+        status: "completed",
+        model: sent.model,
+        service_tier: "fast",
+        output: [{
+          type: "message",
+          content: [{
+            type: "output_text",
+            text: JSON.stringify({ dialogue: body.user.includes("Player says:") ? "I can show you." : "Come closer.", regard: 1 }),
+          }],
+        }],
+      }));
     });
   };
   a.runtime.modelFetch = a.record.fetch("environment", send);
@@ -442,6 +455,7 @@ it("enforces the USD spend cap before sending paid requests and skips retries on
   const model = openaiCompatible({
     baseUrl: "https://api.openai.com/v1",
     model: "claude-sonnet-5-5",
+    maxTokens: 500,
     fetch: budget.wrap(upstream, "claude-sonnet-5-5"),
   });
   await model("Rules", [{ role: "user", content: "Turn 1" }]);
@@ -457,6 +471,153 @@ it("enforces the USD spend cap before sending paid requests and skips retries on
   const local = openaiCompatible({ baseUrl: "http://localhost:8000/v1", model: "qwen", fetch: freeBudget.wrap(localCalls) });
   expect(await local("Rules", [{ role: "user", content: "Local turn" }])).toBe("{}");
   expect(freeBudget.spentUsd).toBe(0);
+});
+
+it.each([408, 500, 502, 503, 504])("does not reuse a one-call allowance after HTTP %i", async status => {
+  const baseUrl = "https://api.openai.com/v1", model = "gpt-6-luna";
+  const turn = { role: "user" as const, content: "Look" };
+  const body = JSON.stringify({ model, max_completion_tokens: 512, messages: [{ role: "system", content: "Rules" }, turn] });
+  const cap = reserveCost(body, `${baseUrl}/chat/completions`);
+  const budget = new SpendBudget(cap);
+  const upstream = vi.fn(async () => new Response("Gateway error", { status, headers: { "retry-after": "0.001" } }));
+  const policy = openaiCompatible({ baseUrl, model, maxTokens: 512, fetch: budget.wrap(upstream) });
+  await expect(policy("Rules", [turn])).rejects.toThrow(BudgetExceededError);
+  expect(upstream).toHaveBeenCalledTimes(1);
+  expect(budget.spentUsd).toBe(cap);
+  expect(budget.reservedUsd).toBe(0);
+});
+
+it.each([401, 402, 403, 429])("releases the allowance after HTTP %i and bills a successful request once", async status => {
+  const url = "https://api.openai.com/v1/responses";
+  const body = JSON.stringify({ model: "gpt-6.3-astra", max_output_tokens: 512, input: "Look" });
+  const budget = new SpendBudget(reserveCost(body, url));
+  const send = budget.wrap(vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response("Refused", { status }))
+    .mockResolvedValueOnce(Response.json({ model: "gpt-6.3-astra", usage: { input_tokens: 100, output_tokens: 50 } })));
+  expect(await (await send(url, { body })).text()).toBe("Refused");
+  expect(budget.remainingUsd()).toBe(budget.maxUsd);
+  expect((await send(url, { body })).ok).toBe(true);
+  expect(budget.spentUsd).toBeCloseTo((100 * 8 + 50 * 40) / 1e6, 8);
+  expect(budget.reservedUsd).toBe(0);
+});
+
+it("prices Astra standard/fast, Luna upper bound, reasoning, and rejects unknown or uncapped requests", async () => {
+  const url = "https://api.openai.com/v1/responses";
+  const stdBody = JSON.stringify({ model: "gpt-6.3-astra", max_output_tokens: 1000, input: "hello" });
+  const fastBody = JSON.stringify({ model: "gpt-6.3-astra", service_tier: "fast", max_output_tokens: 1000, input: "hello" });
+  const prioBody = JSON.stringify({ model: "gpt-6.3-astra", service_tier: "priority", max_output_tokens: 1000, input: "hello" });
+  const lunaBody = JSON.stringify({ model: "gpt-6-luna", max_completion_tokens: 1000, messages: [{ role: "user", content: "hi" }] });
+
+  const autoBody = JSON.stringify({ model: "gpt-6.3-astra", service_tier: "auto", max_output_tokens: 1000, input: "hello" });
+  expect(reserveCost(fastBody, url)).toBeCloseTo(reserveCost(autoBody, url) * 2, 8);
+  const prioStdBody = JSON.stringify({ model: "gpt-6.3-astra", service_tier: "standard", max_output_tokens: 1000, input: "hello" });
+  expect(reserveCost(prioBody, url)).toBeCloseTo(reserveCost(prioStdBody, url) * 2, 8);
+  expect(reserveCost(prioBody, url)).toBeGreaterThan(0.08);
+  expect(reserveCost(stdBody, url)).toBeGreaterThan(0.04);
+  expect(reserveCost(lunaBody, url)).toBeGreaterThan(0.0016);
+  expect(reserveCost(JSON.stringify({ model: "gpt-6.3-astra", max_output_tokens: 100, input: "日本語".repeat(50) }), url))
+    .toBeGreaterThan(reserveCost(JSON.stringify({ model: "gpt-6.3-astra", max_output_tokens: 100, input: "a".repeat(150) }), url));
+  expect(reserveCost(JSON.stringify({ model: "unknown-model", max_output_tokens: 500 }), url)).toBe(Infinity);
+  expect(reserveCost(JSON.stringify({ model: "gpt-6.3-astra", service_tier: "turbo", max_output_tokens: 500 }), url)).toBe(Infinity);
+  expect(reserveCost(JSON.stringify({ model: "gpt-6.3-astra" }), url)).toBe(Infinity);
+  expect(reserveCost("not-json", url)).toBe(Infinity);
+  expect(reserveCost("not-json", "http://127.0.0.1:8000/v1/responses")).toBe(0);
+
+  expect(costForUsage("gpt-6.3-astra", { in: 1000, out: 500, cacheRead: 1000 }, url)).toBeCloseTo((2000 * 8 + 500 * 40) / 1e6, 8);
+  expect(costForUsage("gpt-6.3-astra", { in: 1000, out: 500 }, url, "fast")).toBeCloseTo((1000 * 16 + 500 * 80) / 1e6, 8);
+  expect(costForUsage("gpt-6.3-astra", { in: 1000, out: 500 }, url, "priority")).toBeCloseTo((1000 * 16 + 500 * 80) / 1e6, 8);
+  expect(costForUsage("gpt-6-luna", { in: 1_000_000, out: 1_000_000 }, url)).toBeGreaterThanOrEqual(2.0);
+  expect(costForUsage("unknown-model", { in: 100, out: 100 }, url)).toBe(Infinity);
+
+  // Streaming Responses API SSE preserves chunk streaming, counts reasoning in output_tokens, and settles exact cost.
+  const budget = new SpendBudget(0.2);
+  let releaseChunk!: () => void;
+  const gate = new Promise<void>((r) => { releaseChunk = r; });
+  const encoder = new TextEncoder();
+  const wrapped = budget.wrap(async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        controller.enqueue(encoder.encode('event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"Hi"}\n\n'));
+        await gate;
+        controller.enqueue(encoder.encode('event: response.completed\ndata: {"type":"response.completed","response":{"model":"gpt-6.3-astra","service_tier":"fast","usage":{"input_tokens":500,"input_tokens_details":{"cached_tokens":100},"output_tokens":250,"output_tokens_details":{"reasoning_tokens":80}}}}\n\n'));
+        controller.close();
+      },
+    });
+    return new Response(stream, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+  });
+  const res = await wrapped(url, {
+    method: "POST",
+    body: JSON.stringify({ model: "gpt-6.3-astra", service_tier: "fast", stream: true, max_output_tokens: 500, input: "hello" }),
+  });
+  const reader = res.body!.getReader();
+  const first = await reader.read();
+  expect(new TextDecoder().decode(first.value)).toContain("response.output_text.delta");
+  expect(budget.reservedUsd).toBeGreaterThan(0);
+  // Second concurrent call exceeding remaining cap is refused while first is still streaming.
+  await expect(wrapped(url, { method: "POST", body: JSON.stringify({ model: "gpt-6.3-astra", service_tier: "fast", max_output_tokens: 2000, input: "hi" }) }))
+    .rejects.toThrow(BudgetExceededError);
+  releaseChunk();
+  while (!(await reader.read()).done) {}
+  expect(budget.reservedUsd).toBe(0);
+  expect(budget.spentUsd).toBeCloseTo((500 * 16 + 250 * 80) / 1e6, 8);
+  expect(budget.tokens).toEqual({ in: 500, out: 250 });
+
+  // HTTP 402 releases reservation cleanly without locking the response body.
+  const b402 = new SpendBudget(0.5);
+  const res402 = await b402.wrap(async () => new Response(JSON.stringify({ error: "out of credit" }), { status: 402 }))(url, { method: "POST", body: fastBody });
+  expect(res402.status).toBe(402);
+  expect(await res402.json()).toEqual({ error: "out of credit" });
+  expect(b402.reservedUsd).toBe(0);
+  expect(b402.spentUsd).toBe(0);
+
+  // Lost response (thrown transport error) charges the conservative reserve.
+  const bErr = new SpendBudget(0.5);
+  await expect(bErr.wrap(async () => { throw Error("socket closed"); })(url, { method: "POST", body: fastBody })).rejects.toThrow("socket closed");
+  expect(bErr.reservedUsd).toBe(0);
+  expect(bErr.spentUsd).toBeCloseTo(reserveCost(fastBody, url), 8);
+
+  const parsedSse = parseModelResponse('data: {"type":"response.completed","response":{"model":"gpt-6.3-astra","service_tier":"fast","usage":{"input_tokens":100,"output_tokens":50}}}\n');
+  expect(parsedSse).toEqual({ model: "gpt-6.3-astra", serviceTier: "fast", usage: { in: 100, out: 50, cacheRead: 0, cacheWrite: 0 } });
+});
+
+it("enforces offline capture routes before navigation and refuses uncapped paid servers", async () => {
+  await expect(startGameServer({ offline: false })).rejects.toThrow(/uncapped/i);
+  const handlers: ((route: any) => Promise<unknown>)[] = [];
+  const fakePage = { route: async (_p: unknown, fn: (route: any) => Promise<unknown>) => { handlers.push(fn); } };
+  await enforceOfflineRoutes(fakePage as any, "http://127.0.0.1:5173");
+  expect(handlers).toHaveLength(1);
+  const call = async (url: string, method = "POST") => {
+    let out: unknown;
+    await handlers[0]({
+      request: () => ({ url: () => url, method: () => method }),
+      fulfill: (v: unknown) => { out = { fulfilled: v }; },
+      continue: () => { out = { continued: true }; },
+    });
+    return out;
+  };
+  expect(await call("http://127.0.0.1:5173/api/life", "POST")).toEqual({ fulfilled: { status: 503, json: { error: "Offline capture mode." } } });
+  expect(await call("http://127.0.0.1:5173/api/dialogue", "POST")).toEqual({ fulfilled: { status: 503, json: { error: "Offline capture mode." } } });
+  expect(await call("http://127.0.0.1:5173/api/world-weaver", "GET")).toEqual({ fulfilled: { json: { enabled: false } } });
+  expect(await call("http://127.0.0.1:5173/api/edu?view=config", "GET")).toEqual({ continued: true });
+});
+
+it("starts local automatic lives in Agent, skips start(false) when manageLives is false, and exposes life on inspect", async () => {
+  const resolved = resolveSetting(setting, "agent-lives");
+  if ("error" in resolved) throw Error(resolved.error);
+  const runtime = new Runtime(smallSession(resolved.setting, "agent-lives"), { cacheTerrain: false });
+  const actor = runtime.engine.state.actors.find((x) => x.kind === "human")!;
+  actor.pos = { ...runtime.engine.state.player.pos, x: runtime.engine.state.player.pos.x + 1 };
+  runtime.emit();
+  try {
+    const uiAgent = new Agent(runtime, new RunRecord({ mode: "play" }), { manageLives: false });
+    expect(runtime.lives.get(actor)).toBeUndefined();
+    const cliAgent = new Agent(runtime, new RunRecord({ mode: "run" }));
+    const story = runtime.lives.get(actor)?.story;
+    expect(story?.local).toBe(true);
+    const text = `Life story:\n${story!.paragraphs.join("\n\n")}`;
+    expect(await uiAgent.call("inspect", { target: actor.id })).toContain(text);
+    expect(await cliAgent.call("inspect", { target: actor.id })).toContain(text);
+  } finally { runtime.dispose(); }
 });
 
 it("parses playtest shorthands alongside JSON and trims repetitive scene lines", async () => {

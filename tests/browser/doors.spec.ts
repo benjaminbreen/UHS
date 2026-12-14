@@ -32,9 +32,6 @@ test("a door is solid until it is opened, and the leaf follows it", async ({
   await expect(canvas).toHaveAttribute("data-ready", "true", {
     timeout: 120_000,
   });
-  await expect
-    .poll(() => canvas.getAttribute("data-doors"), { timeout: 20_000 })
-    .toMatch(/\/[1-9]/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   // The player's own household: its door must answer them.
   const door = await page.evaluate(() => {
@@ -67,6 +64,9 @@ test("a door is solid until it is opened, and the leaf follows it", async ({
     r.emit();
     return { id: d.id, place: place.id, x: d.pos.x, y: d.pos.y };
   });
+  await expect
+    .poll(() => canvas.getAttribute("data-doors"), { timeout: 20_000 })
+    .toMatch(/\/[1-9]/);
 
   // Shut, it is a wall.
   expect(

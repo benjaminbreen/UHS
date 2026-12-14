@@ -1,0 +1,10 @@
+{$UHS_ORIGIN} {
+	basic_auth {
+		uhs {$UHS_CADDY_HASH}
+	}
+
+	reverse_proxy 127.0.0.1:{$PORT:3000} {
+		header_up -Authorization
+		flush_interval 10ms
+	}
+}

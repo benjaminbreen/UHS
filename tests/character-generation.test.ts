@@ -13,12 +13,15 @@ import { settingSchema } from "../src/content/geography/types";
 import { generateBrowConnection } from "../src/core/character";
 import { featuredPlaces, places } from "../src/content/geography/places";
 import type { Actor, Inventory } from "../src/core/types";
-import { createSettingSession } from "../src/runtime/session";
+import { createSession, createSettingSession } from "../src/runtime/session";
 import { carriedItems } from "../src/content/characters/carried";
 import { deviceMessages, deviceModel, deviceModels } from "../src/content/devices";
 import { deviceTexts, en as deviceText, localDeviceText } from "../src/content/device-text";
 import { itemArt } from "../src/render/item-art";
 import { items } from "../src/content/packs";
+import { lifeOutline, lifeOutlineSchema, lifeStorySchema, localLife, wordCount, type LifeOutline } from "../src/narrator/life";
+import { LifeBook } from "../src/runtime/lives";
+import type { Runtime } from "../src/runtime/session";
 
 const place = (id: string) => {
   const found = places.find((p) => p.id === id);
@@ -739,4 +742,150 @@ describe("what people carry", () => {
     expect(localDeviceText(139.7, 35.7)?.name).toBe("日本語");
     expect(localDeviceText(-87.6, 41.9)).toBeUndefined();
   });
+});
+
+describe("a life for everyone you meet", () => {
+  const words = (n: number) => Array.from({ length: n }, (_, i) => `w${i}`).join(" ");
+  const outline: LifeOutline = {
+    name: "Aiko", age: 34, year: 1350, place: "Kyoto", role: "Dyer", community: "", ties: ["husband Jiro"], real: false,
+    about: "Aiko was of labouring standing.", events: ["At 9 Aiko broke a pot.", "At 14 Aiko went to a master.", "At 20 Aiko spoiled a batch.", "By 1350 CE Aiko wanted the debt cleared."],
+  };
+
+  it("counts words the same way at the 300 and 1,000 boundaries, in any script", () => {
+    expect([299, 300, 1000, 1001].map((n) => wordCount(words(n)))).toEqual([299, 300, 1000, 1001]);
+    expect(wordCount("Rain — again; the dyer's vat (1350 CE) held.")).toBe(8);
+    expect(wordCount("染め物 śūdra naïve  \n café")).toBe(4);
+    expect(wordCount(" … — ")).toBe(0);
+  });
+
+  it("arranges an outline into the same paragraphs every time and adds no event of its own", () => {
+    const story = localLife(outline);
+    expect(localLife(structuredClone(outline))).toEqual(story);
+    expect(story).toMatchObject({ local: true, sources: [] });
+    const prose = story.paragraphs.join(" ");
+    for (const event of outline.events) expect(prose.split(event).length, event).toBe(2);
+    expect(prose).toContain("husband Jiro");
+    const rest = [...outline.events, outline.about, "husband Jiro"].reduce((left, part) => left.replace(part, ""), prose);
+    expect(wordCount(rest)).toBeLessThan(20);
+    expect(localLife({ ...outline, events: [...outline.events, outline.events[0]] }).paragraphs.join(" ").split(outline.events[0]).length).toBe(2);
+  });
+
+  it("keeps a complete local life even without a regional profile", () => {
+    const engine = createSession("roman", "life-stories");
+    for (const actor of engine.state.actors.filter(a => a.kind === "human")) {
+      const life = lifeOutline({ engine } as Runtime, actor);
+      const story = localLife(life);
+      expect(lifeStorySchema.safeParse(story).success, `${actor.name}: ${wordCount(story.paragraphs.join(" "))}`).toBe(true);
+    }
+  });
+
+  it("writes every person in a town 300 to 1,000 words from one to six dated sentences", () => {
+    const start = resolveSetting("Smith in Knoxville 1790", "life-stories");
+    if ("error" in start) throw Error(start.error);
+    const engine = createSettingSession(start.setting, "life-stories");
+    const runtime = { engine } as unknown as Runtime;
+    const people = engine.state.actors.filter((a) => a.kind === "human");
+    const bands = new Set<string>();
+    const gaps = new Set<string>();
+    for (const actor of people) {
+      const life = lifeOutline(runtime, actor);
+      const story = localLife(life);
+      expect(lifeOutlineSchema.safeParse(life).success, actor.name).toBe(true);
+      expect(lifeStorySchema.safeParse(story).success, actor.name).toBe(true);
+      const prose = story.paragraphs.join(" ");
+      const age = actor.age ?? 30;
+      bands.add(age < 3 ? "infant" : age < 13 ? "child" : age < 20 ? "youth" : age < 60 ? "adult" : "elder");
+      expect(lifeOutline(runtime, actor), actor.name).toEqual(life);
+      expect(life.events.length, actor.name).toBeGreaterThanOrEqual(1);
+      expect(life.events.length, actor.name).toBeLessThanOrEqual(6);
+      expect(new Set(life.events).size, actor.name).toBe(life.events.length);
+      for (const event of life.events) {
+        expect(event.length, event).toBeLessThanOrEqual(500);
+        expect(event, actor.name).toMatch(/^[A-Z0-9][^{}]*\.$/);
+        expect(event, actor.name).not.toMatch(/\b(you|your|I|we)\b|undefined|NaN/);
+      }
+      expect(wordCount(prose), `${actor.name}, ${age}`).toBeGreaterThanOrEqual(300);
+      expect(wordCount(prose), actor.name).toBeLessThanOrEqual(1000);
+      expect(life.place).toBe(start.setting.location);
+      expect(places.some((p) => p.name === life.place)).toBe(true);
+      if (life.gap) { expect(livelihoodById(life.gap), life.gap).toBeTruthy(); gaps.add(life.gap); }
+      // Nobody under three has worked, learned a trade or married.
+      if (age < 3) expect(life.events.join(" "), actor.name).not.toMatch(/learned the work|to learn the work|married|At \d+ /);
+      if (age < 13) expect(life.events.join(" "), actor.name).not.toMatch(/married|set up house with/);
+    }
+    expect([...bands].sort()).toEqual(expect.arrayContaining(["adult", "child"]));
+    expect(gaps.size).toBeGreaterThan(0);
+    expect(gaps.size).toBeLessThan(people.length);
+
+    // A real figure gets the day's brief and the setting, and none of the seeded anecdotes.
+    const adult = people.find((a) => (a.age ?? 30) >= 30)!;
+    const invented = lifeOutline(runtime, adult).events;
+    const real = lifeOutline(runtime, { ...adult, figure: { real: true, about: "Signed the treaty at the river this morning." } });
+    expect(real.real).toBe(true);
+    expect(real.events[0]).toBe("Signed the treaty at the river this morning.");
+    for (const event of invented.filter((e) => /^(At|From about) \d+ /.test(e))) expect(real.events).not.toContain(event);
+    expect(real.events.join(" ")).not.toMatch(/\bAt \d+ |wanted/);
+    expect(wordCount(localLife(real).paragraphs.join(" "))).toBeGreaterThanOrEqual(300);
+  }, 240000);
+
+  it("keeps real historical figures schema-valid in modern settings, legacy packs, and with abbreviations", () => {
+    const modernStart = resolveSetting("Reporter in San Francisco 2025", "real-modern");
+    if ("error" in modernStart) throw Error(modernStart.error);
+    const modernEngine = createSettingSession(modernStart.setting, "real-modern");
+    const modernRuntime = { engine: modernEngine } as unknown as Runtime;
+    const modernAdult = modernEngine.state.actors.find((a) => a.kind === "human" && (a.age ?? 30) >= 25)!;
+
+    const briefs = [
+      "",
+      "A spy.",
+      "Dr. John Snow traced the pump. St. James parish listened.",
+      "Mr. J. R. Smith worked in the U.S. capital for years. Ph.D. thesis followed.",
+      "Signed it. Won the vote. Left early. Held the post. Spoke out.",
+      "A, " + "long clause without breaks ".repeat(25),
+    ];
+    for (const about of briefs) {
+      const actor = { ...modernAdult, figure: { real: true, about } };
+      const life = lifeOutline(modernRuntime, actor);
+      const story = localLife(life);
+      expect(lifeOutlineSchema.safeParse(life).success, about).toBe(true);
+      expect(lifeStorySchema.safeParse(story).success, `${about}: ${wordCount(story.paragraphs.join(" "))}`).toBe(true);
+      expect(life.events.join(" "), about).not.toMatch(/\bAt \d+ |wanted|\b(you|your|I|we)\b|undefined|NaN/);
+      for (const event of life.events) {
+        expect(event.length, event).toBeGreaterThanOrEqual(8);
+        expect(event.length, event).toBeLessThanOrEqual(500);
+      }
+    }
+    const abbrevLife = lifeOutline(modernRuntime, {
+      ...modernAdult,
+      figure: { real: true, about: "Dr. John Snow traced the pump. St. James parish listened." },
+    });
+    expect(abbrevLife.events[0]).toBe("Dr. John Snow traced the pump.");
+    expect(abbrevLife.events[1]).toBe("St. James parish listened.");
+    const shortLife = lifeOutline(modernRuntime, { ...modernAdult, figure: { real: true, about: "A spy." } });
+    expect(shortLife.about).toContain("A spy.");
+
+    // Round-trip through LifeBook export/restore preserves modern real-figure records without dropping them.
+    const realActor = modernEngine.state.actors.find((a) => a.kind === "human" && (a.age ?? 30) >= 25)!;
+    realActor.figure = { real: true, about: "Dr. Jane Roe ran the clinic in St. Paul." };
+    const book = new LifeBook(modernRuntime);
+    const saved = book.meet(realActor);
+    expect(lifeOutlineSchema.safeParse(saved.outline).success).toBe(true);
+    expect(lifeStorySchema.safeParse(saved.story).success).toBe(true);
+    const restored = new LifeBook(modernRuntime);
+    restored.restore(book.export());
+    expect(restored.get(realActor)?.story).toEqual(saved.story);
+
+    // Legacy packs without a regional setting still meet both schemas for real figures.
+    for (const pack of ["roman", "neolithic"] as const) {
+      const engine = createSession(pack, "real-legacy");
+      const runtime = { engine } as unknown as Runtime;
+      const actor = engine.state.actors.find((a) => a.kind === "human")!;
+      for (const about of ["", "Dr. Galen wrote notes.", "A spy."]) {
+        const life = lifeOutline(runtime, { ...actor, figure: { real: true, about } });
+        const story = localLife(life);
+        expect(lifeOutlineSchema.safeParse(life).success, `${pack}:${about}`).toBe(true);
+        expect(lifeStorySchema.safeParse(story).success, `${pack}:${about}:${wordCount(story.paragraphs.join(" "))}`).toBe(true);
+      }
+    }
+  }, 120000);
 });

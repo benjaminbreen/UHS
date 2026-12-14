@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { CircleHelp, History, Languages, Send, X } from "lucide-react";
+import { BookOpen, CircleHelp, History, Languages, Send, X } from "lucide-react";
 import { setRealLanguage, useRealLanguage } from "./real-language";
 import { sexFromName } from "../content/characters/name-sex";
 import type { Runtime } from "../runtime/session";
 import { dialogueTurn, commitDialogue, explainDialogue, knowsPlayer, type DialogueReply, type DialogueLine } from "../narrator/dialogue";
 import { CharacterSprite, npcFacing } from "./CharacterSprite";
+import { LifeStorySheet } from "./CharacterPanel";
 import type { Expression } from "../render/portraits/constructed";
 import { calm, useTypewriter } from "./motion";
 import { visemeFor, type Viseme } from "../render/portraits/constructed";
@@ -128,6 +129,13 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
     actor?.memories.filter((m) => /^spoke:[^:]*:\s*\S/.test(m)).at(-1)?.split(":").slice(2).join(":").trim(),
   );
   const [error, setError] = useState("");
+  // The turn itself failed, as against a reply that arrived and whose gift did not.
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  // Their life story, read over the conversation without ending it.
+  const [reading, setReading] = useState(false);
+  const readingRef = useRef(reading);
+  readingRef.current = reading;
   const [explanation, setExplanation] = useState("");
   const [explainOpen, setExplainOpen] = useState(false);
   const [explaining, setExplaining] = useState(false);
@@ -175,6 +183,14 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
     setArriving(undefined);
     setHistory(line);
   };
+  /** A reply that never arrived leaves nothing of itself on screen: no half line, no face made for it. */
+  const fail = (reason: string) => {
+    started.current = false;
+    setArriving(undefined);
+    setMood(undefined);
+    setError(reason);
+    setFailed(true);
+  };
   const realLanguage = useRealLanguage();
   // Read at request time, so toggling mid-conversation takes effect on the next line.
   const realRef = useRef(realLanguage);
@@ -221,7 +237,7 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
       if (controller.signal.aborted) return;
       runtime.onRecord?.("dialogue", { actorId, opening: result.text, error: result.error });
       setBusy(false);
-      if (result.error) started.current = false, setArriving(undefined), setError(result.error);
+      if (result.error) fail(result.error);
       else {
         setMood(result.mood);
         commit("", result);
@@ -233,7 +249,7 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
     // Closing the conversation stops the request rather than paying for a
     // reply nobody will read.
     return () => { abort.current?.abort(); explainAbort.current?.abort(); };
-  }, [actorId, runtime]);
+  }, [actorId, runtime, attempt]);
 
   useEffect(() => {
     if (full) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -263,7 +279,7 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
   useEffect(() => () => beat.current?.(), []);
   // The box is disabled while they think, and a disabled box drops focus.
   useEffect(() => {
-    if (!busy) reply.current?.focus();
+    if (!busy && !readingRef.current) reply.current?.focus();
   }, [busy]);
 
   if (!actor) return null;
@@ -276,15 +292,17 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
   const cross = ["angry", "stern", "disgust", "scowl"].includes(expression);
   const speaks = () => voice(voiceOf(actor), cross);
   useEffect(() => void gameAudio()?.sound(greet(voiceOf(actor)), "greet", 0, 2000), [actorId]);
-  const submit = async (said = input) => {
+  /** `again` resends the line already at the end of the history, so a retry is not said twice. */
+  const submit = async (said = input, again = false) => {
     const text = said.trim();
     if (!text || busy || left) return;
     void gameAudio()?.interfaceSound("send");
-    const next = [...history, { speaker: "player" as const, text }];
+    const next = again ? history : [...history, { speaker: "player" as const, text }];
     setHistory(next);
-    setInput("");
+    if (!again) setInput("");
     setBusy(true);
     setError("");
+    setFailed(false);
     setExplainOpen(false);
     setExplanation("");
     explainAbort.current?.abort();
@@ -295,7 +313,7 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
     runtime.onRecord?.("dialogue", { actorId, input: text, response: result.text, error: result.error, aborted: result.aborted });
     if (controller.signal.aborted) return;
     setBusy(false);
-    if (result.error) started.current = false, setArriving(undefined), setError(result.error);
+    if (result.error) fail(result.error);
     else {
       setMood(result.mood);
       commit(text, result);
@@ -306,7 +324,7 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
         setLeft(true);
         setResponding(false);
         // Leave the line up a moment, then get out of the way of the walk.
-        if (result.lead && actor?.errand?.label.startsWith("Showing you")) setTimeout(close, 2200);
+        if (result.lead && actor?.errand?.label.startsWith("Showing you")) setTimeout(() => !readingRef.current && close(), 2200);
       }
       land([...next, { speaker: "npc", text: result.text, original: result.original, language: result.language, action: result.action, context: result.context }]);
     }
@@ -316,6 +334,14 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
     explainAbort.current?.abort();
     onClose();
   };
+  // Asks the failed turn again: the player's line still waiting on an answer, or else the opening.
+  const retry = failed && !busy && !left ? () => {
+    if (latest?.speaker === "player") return void submit(latest.text, true);
+    setError("");
+    setFailed(false);
+    setBusy(true);
+    setAttempt(attempt + 1);
+  } : undefined;
   const explain = async () => {
     const line = history.at(-1);
     if (explainOpen) { setExplainOpen(false); return; }
@@ -357,6 +383,7 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
   // They have asked for a hand with their work; the answer is a choice, not something to type.
   const helpAsked = !busy && !left && latest?.speaker === "npc" &&
     runtime.engine.state.asks?.some((x) => x.by === actorId && x.kind === "help" && !x.accepted);
+  const face = <div className="plot-portrait dialogue-portrait" data-took={took && !calm() ? took.cue : undefined}><CharacterSprite appearance={appearance} portrait age={actor.age ?? 30} speaking={speaking} expression={expression} viseme={viseme} motion="npc" facing={npcFacing(actor.id)} /></div>;
   const inner = (<>
     <div className="dialogue-tools">
       {history.length > 1 && <button className="icon-button" aria-label="Show the whole conversation" title="Earlier in this conversation" aria-pressed={full} onClick={() => setFull(!full)}><History size={16} /></button>}
@@ -374,7 +401,9 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
     </div>
     <div className="plot-speech-row">
       <div className="dialogue-face">
-        <div className="plot-portrait dialogue-portrait" data-took={took && !calm() ? took.cue : undefined}><CharacterSprite appearance={appearance} portrait age={actor.age ?? 30} speaking={speaking} expression={expression} viseme={viseme} motion="npc" facing={npcFacing(actor.id)} /></div>
+        {actor.kind === "human"
+          ? <button className="dialogue-life" aria-label={`Read ${actor.name}'s life story`} title="Life story" onClick={() => setReading(true)}>{face}<BookOpen size={12} /></button>
+          : face}
         {took && (
           <span key={took.serial} className="dialogue-took" role="status">
             <CueMark cue={took.cue} />
@@ -423,7 +452,7 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
             : lines.length > 0 && <SpokenLine key={lines.length} line={lines.at(-1)!} heard={heard} onSpeaking={setSpeaking} onLetter={mouth} voice={speaks} pending={!!arriving} />}
           {busy && !arriving && <p className="dialogue-thinking"><span /><span /><span /></p>}
           {error && !history.length && recent && runtime.engine.state.clock - recent.time < 300 && <p className="dialogue-last">{recent.text}</p>}
-          {error && <p className="dialogue-error">{error}</p>}
+          {error && <p className="dialogue-error" role="alert">{error}{retry && <> Nothing has changed. <button onClick={retry}>Try again</button></>}</p>}
         </div>
         <div className="dialogue-foot">
           {responding && !left && !helpAsked && !calling && <form className="dialogue-input" onSubmit={(event) => { event.preventDefault(); void submit(); }}><input ref={reply} autoFocus data-walkable value={input} onChange={(event) => setInput(event.target.value)} placeholder={`Speak to ${actor.name}…`} aria-label="Your response" disabled={busy} /><button aria-label="Send response" disabled={!input.trim() || busy}><Send size={16} /></button></form>}
@@ -451,6 +480,7 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
       <section className="plot-speech dialogue-speech" role="dialog" aria-label={`Conversation with ${actor.name}`}>
         {look === "framed" ? <Frame>{inner}</Frame> : <div className="plot-frame">{inner}</div>}
       </section>
+      {reading && <LifeStorySheet runtime={runtime} actor={actor} onClose={() => setReading(false)} />}
     </div>
   );
 }
