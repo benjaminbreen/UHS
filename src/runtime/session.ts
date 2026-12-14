@@ -514,7 +514,7 @@ export class Runtime {
     return { aim, step, person, item, verb: held ? "give" : "hold", label: held ? `Give ${what} to ${name}` : `Hold ${what}` };
   }
   runAimAction(shown: AimAction, onFound: () => void) {
-    if (this.workInProgress || this.timeTravelLocked) return;
+    if (this.replay || this.workInProgress || this.timeTravelLocked) return;
     this.flushAmbient();
     const now = this.aimAction();
     if (!now?.person || now.aim !== shown.aim || now.step !== shown.step || now.person !== shown.person ||
@@ -524,9 +524,9 @@ export class Runtime {
     }
     const { id, name } = now.person;
     if (now.verb === "find") {
-      this.setGuide(undefined);
       this.setOff({ kind: "seek", actor: id, label: name });
       this.arrival = onFound;
+      this.setGuide(undefined);
     } else if (now.verb === "talk") return id;
     else if (now.verb === "hold" && now.item) {
       if (this.command({ type: "hold", item: now.item })?.status === "completed") this.syncAmbient(6000);
@@ -1450,6 +1450,7 @@ export class Runtime {
     } else if ("route" in step) this.route = step.route;
     else if ("command" in step) {
       const result = this.command(step.command);
+      if (step.command.type === "interact" && step.command.action === "knock") this.engine.doorAnswer = undefined;
       // A shut door or a refused harvest ends the errand with the engine's reason.
       if (result?.status === "rejected") this.finish(result.reason ?? "You can go no further.");
       else if (step.end) this.stop();

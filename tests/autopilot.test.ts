@@ -1,5 +1,5 @@
 import { smallSession } from "./fixtures";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createSession, createSettingSession, Runtime } from "../src/runtime/session";
 import { taskView } from "../src/ui/task-view";
 import { doorApproach } from "../src/core/doors";
@@ -132,6 +132,116 @@ describe("named life aim steps", () => {
     expect(person.inventory.water).toBe(theirs + 1);
     expect(other.inventory.water).toBe(wrong);
     expect(step.done).toBe(true);
+  });
+
+  it("knocks at a shut private home and never walks uninvited through an open one", () => {
+    const { e, r, p, person } = scene();
+    const home = e.world.places.find(b => b.access === "household" && b.owner === person.id)!;
+    const door = e.doorOf(home.id)!;
+    door.open = false;
+    p.pos = { ...doorApproach(home), space: "outside" };
+    person.pos = { x: 4, y: 4, space: home.id };
+    e.state.clock = 10 * 3600;
+    r.resumeAmbient();
+    let arrivals = 0;
+    r.runAimAction(r.aimAction()!, () => arrivals++);
+    r.tick();
+    expect(door.open).toBe(true);
+    expect(e.doorAnswer).toBeUndefined();
+    expect(person.pos.space).toBe("outside");
+    r.tick();
+    expect(arrivals).toBe(1);
+    expect(person.trust).toBe(1);
+
+    // Refused knock stops cleanly instead of knocking forever.
+    delete e.state.permissions[home.owner];
+    door.open = false;
+    person.trust = -1;
+    person.pos = { x: 4, y: 4, space: home.id };
+    p.pos = { ...doorApproach(home), space: "outside" };
+    r.runAimAction(r.aimAction()!, () => { throw Error("Refused knock"); });
+    r.tick();
+    expect(door.open).toBe(false);
+    r.tick();
+    expect(r.autopilot).toBeUndefined();
+    expect(p.pos.space).toBe("outside");
+
+    // An open uninvited private door stops at the doorstep without trespassing.
+    door.open = true;
+    person.trust = 1;
+    r.runAimAction(r.aimAction()!, () => { throw Error("Uninvited entry"); });
+    r.tick();
+    expect(r.autopilot).toBeUndefined();
+    expect(p.pos.space).toBe("outside");
+    expect(person.trust).toBe(1);
+  });
+
+  it("pauses ambient time briefly on arrival and after holding", () => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(1000);
+    try {
+      const { e, r, p, person } = scene();
+      person.pos = { ...p.pos, x: p.pos.x + 5 };
+      r.runAimAction(r.aimAction()!, () => {});
+      person.pos = { ...p.pos };
+      r.tick();
+      now.mockReturnValue(6000);
+      expect(r.displayClock()).toBe(e.state.clock);
+      now.mockReturnValue(8000);
+      expect(r.displayClock()).toBeGreaterThan(e.state.clock);
+
+      const step = { type: "give" as const, text: `Bring water to ${person.name}.`, actor: person.id, items: ["water"], done: false };
+      e.state.lifeAim!.step = step;
+      p.inventory.water = 1;
+      now.mockReturnValue(20_000);
+      r.flushAmbient();
+      person.pos = { ...p.pos };
+      const hold = r.aimAction()!;
+      expect(hold.verb).toBe("hold");
+      r.runAimAction(hold, () => {});
+      expect(p.heldItem).toBe("water");
+      now.mockReturnValue(25_000);
+      expect(r.displayClock()).toBe(e.state.clock);
+      now.mockReturnValue(27_000);
+      expect(r.displayClock()).toBeGreaterThan(e.state.clock);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it("blocks dead or unreachable targets and rejects locked, replay, or stale-item taps", () => {
+    const { e, r, p, person } = scene();
+    person.pos = { ...p.pos, x: p.pos.x + 5 };
+    const find = r.aimAction()!;
+    r.runAimAction(find, () => { throw Error("Dead target"); });
+    expect(r.getSnapshot().running).toBe(true);
+    person.dead = "fever";
+    r.tick();
+    expect(r.autopilot).toBeUndefined();
+    expect(r.aimAction()?.verb).toBe("blocked");
+
+    delete person.dead;
+    person.pos = { x: 1, y: 1, space: "sewer:0,0:1" };
+    expect(r.aimAction()?.verb).toBe("blocked");
+
+    person.pos = { ...p.pos, x: p.pos.x + 5 };
+    r.timeTravelLocked = true;
+    r.runAimAction(r.aimAction()!, () => {});
+    expect(r.autopilot).toBeUndefined();
+    r.timeTravelLocked = false;
+    r.replay = {} as Runtime["replay"];
+    r.runAimAction(r.aimAction()!, () => {});
+    expect(r.autopilot).toBeUndefined();
+    r.replay = undefined;
+
+    person.pos = { ...p.pos };
+    e.state.lifeAim!.step = { type: "give", text: `Bring sustenance to ${person.name}.`, actor: person.id, items: ["water", "bread"], done: false };
+    p.inventory.water = 1;
+    p.inventory.bread = 1;
+    const holdWater = r.aimAction()!;
+    expect(holdWater).toMatchObject({ verb: "hold", item: "water" });
+    p.inventory.water = 0;
+    r.runAimAction(holdWater, () => {});
+    expect(p.heldItem).toBeUndefined();
   });
 });
 

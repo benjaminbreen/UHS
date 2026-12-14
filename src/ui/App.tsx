@@ -739,6 +739,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     setDialogueActorId(id);
     setModal("dialogue");
   };
+  const arrivalBlocked = useRef(false);
   const actOnAim = (action: AimAction) => {
     setTask(undefined);
     const showStep = () => {
@@ -749,9 +750,13 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       if (phone) setSheetSnap("half");
       requestAnimationFrame(() => aimButton.current?.scrollIntoView({ block: "nearest" }));
     };
-    const speaker = runtime.runAimAction(action, showStep);
+    const onFound = () => {
+      if (arrivalBlocked.current || runtime.engine.cards.length > 0) return;
+      showStep();
+    };
+    const speaker = runtime.runAimAction(action, onFound);
     if (speaker) openDialogue(speaker);
-    else if (action.verb === "find" && runtime.autopilot?.plan.kind === "seek") {
+    else if (action.verb === "find" && runtime.autopilot?.plan.kind === "seek" && runtime.autopilot.plan.actor === action.step.actor) {
       if (phone) setSidebar(false);
     } else showStep();
   };
@@ -821,6 +826,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const fishingStarted = useMemo(() => runtime.fishing && (fishingTest.current ?? fishingStart(runtime)), [runtime.fishing]);
   const covered = runtime.workInProgress || !!runtime.fishing || !!instrument || !!computer || !!runtime.engine.pendingComputer || !!modal || !!task || !!sky || audioOpen || characterOpen || portraitOpen || !!bedtime;
+  arrivalBlocked.current = covered || !!card || !!opening || !!inspecting || !!making;
   useEffect(() => {
     const next = runtime.engine.pendingInstrument;
     if (!next) return;

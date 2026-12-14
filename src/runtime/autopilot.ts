@@ -41,6 +41,7 @@ export class Autopilot {
   private arrived = false;
   private gather = false;
   private visited = new Set<string>();
+  private knocked = new Set<string>();
   private sources?: Point[];
   private start: Record<string, number>;
   private origin: Point;
@@ -221,7 +222,15 @@ export class Autopilot {
       if (!route.length) return { done: `You cannot get to ${label}.` };
       return { route };
     }
+    const verdict = this.engine.doorVerdict(place, "player");
+    if (verdict === "barred") return { done: `${place.name} is shut against you.` };
     const shut = this.engine.state.objects.find((o) => o.id === doorId(place) && !o.open);
+    if (verdict === "knock") {
+      if (!shut) return { done: `${label} is inside ${place.name}, and you are not invited in.` };
+      if (this.knocked.has(place.id)) return { done: `The door of ${place.name} stays shut.` };
+      this.knocked.add(place.id);
+      return { command: { type: "interact", target: shut.id, action: "knock" } };
+    }
     if (shut) return { command: { type: "interact", target: shut.id, action: "open" } };
     return { command: { type: "interact", target: place.id, action: "enter" } };
   }
