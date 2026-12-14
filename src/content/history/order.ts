@@ -15,6 +15,7 @@ const NEW_YORK = box(-74.3, 40.4, -73.6, 41);
 const LONDON = box(-0.6, 51.3, 0.4, 51.7);
 const PARIS = box(2, 48.7, 2.7, 49);
 const ROME = box(12.3, 41.7, 12.7, 42.05);
+const KYOTO = box(135.65, 34.95, 135.86, 35.16);
 const BRITAIN = box(-8, 49.5, 2, 59);
 const ITALY = box(6.5, 36.5, 18.6, 47);
 const GREECE = box(19, 34.5, 29, 42);
@@ -63,12 +64,13 @@ const COURT = /court|hall|council|moot/i;
 
 // Most specific first; the first that matches wins. Educated guesses from
 // what each period's records say ordinary people complained to.
-const KEEPERS: (OrderKeeper & { scope: CharacterScope })[] = [
+const KEEPERS: (OrderKeeper & { scope: CharacterScope & { settlement?: WorldSetting["settlement"] } })[] = [
   { scope: { years: [1869, 2100], bounds: LOS_ANGELES }, who: "the Los Angeles police", hall: POLICE, ...MODERN },
   { scope: { years: [1845, 2100], bounds: NEW_YORK }, who: "the New York police", hall: POLICE, ...MODERN },
   { scope: { years: [1829, 2100], bounds: LONDON }, who: "the Metropolitan Police", hall: POLICE, ...MODERN },
   { scope: { years: [1667, 1790], bounds: PARIS }, who: "the lieutenant of police", ...EUROPE_OLD },
   { scope: { years: [-509, 476], bounds: ROME }, who: "the praetor", hall: /basilica|forum/i, ...ROMAN },
+  { scope: { years: [1668, 1868], bounds: KYOTO, settlement: "city" }, who: "the city magistrate's officer", hall: /magistrat|bugy/i, ...EDO },
 
   { scope: { years: [1829, 2100], bounds: BRITAIN }, who: "the police", hall: POLICE, ...MODERN },
   { scope: { years: [1600, 1829], bounds: BRITAIN }, who: "the justice of the peace", ...EUROPE_OLD },
@@ -143,7 +145,8 @@ const KEEPERS: (OrderKeeper & { scope: CharacterScope })[] = [
 /** Who keeps order in this setting. Unresearched places fall back on the
  * size of the place and the century rather than a vague phrase. */
 export function orderKeeper(setting?: WorldSetting): OrderKeeper {
-  const found = setting && KEEPERS.find((k) => matchesCharacterScope(k.scope, setting, "*"));
+  const found = setting && KEEPERS.find(({ scope }) =>
+    (!scope.settlement || scope.settlement === setting.settlement) && matchesCharacterScope(scope, setting, "*"));
   if (found) return found;
   const year = setting?.year ?? 0;
   if (year >= 1900) return { who: "the police", hall: POLICE, ...MODERN };
