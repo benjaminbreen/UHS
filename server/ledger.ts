@@ -10,10 +10,9 @@ export class Ledger {
   private cleanup: NodeJS.Timeout;
 
   constructor(path: string, private upstream = fetch) {
-    this.db = new DatabaseSync(path);
+    this.db = new DatabaseSync(path, { timeout: 100 });
     this.db.exec(`
       PRAGMA journal_mode = WAL;
-      PRAGMA busy_timeout = 5000;
       CREATE TABLE IF NOT EXISTS charges(month TEXT, story INTEGER, amount INTEGER);
       CREATE INDEX IF NOT EXISTS months ON charges(month);
       CREATE TABLE IF NOT EXISTS lives(id TEXT PRIMARY KEY, fingerprint TEXT, expires INTEGER, result TEXT);
@@ -21,7 +20,7 @@ export class Ledger {
     `);
     const expire = () => {
       try { this.db.prepare("UPDATE lives SET result = NULL WHERE result IS NOT NULL AND expires <= ?").run(Date.now()); }
-      catch {}
+      catch (error) { console.error("Ledger expire failed:", error instanceof Error ? error.message : String(error)); }
     };
     expire();
     this.cleanup = setInterval(expire, 30_000).unref();
@@ -49,13 +48,16 @@ export class Ledger {
       }
       const amount = micros(exa ? 0.01 : reserveCost(init.body, url));
       const month = new Date().toISOString().slice(0, 7);
-      let rowid: number | bigint | undefined;
+      let rowid: number | bigint;
       try {
         rowid = this.db.prepare("INSERT INTO charges(month, story, amount) VALUES (?, ?, ?)")
           .run(month, +story, Number.isSafeInteger(amount) && amount > 0 ? amount : null).lastInsertRowid;
-      } catch {}
+      } catch (error) {
+        console.error("Ledger charge write failed:", error instanceof Error ? error.message : String(error));
+        return Response.json({ error: "Usage ledger is unavailable." }, { status: 503 });
+      }
       const response = await this.upstream(input, init);
-      if (exa || !response.ok || rowid === undefined) return response;
+      if (exa || !response.ok) return response;
       const requestedModel = typeof body.model === "string" ? body.model : "";
       const requestedTier = typeof body.service_tier === "string" ? body.service_tier : undefined;
       const settle = async (copy: Response) => {
@@ -68,7 +70,9 @@ export class Ledger {
           this.db.prepare("UPDATE charges SET amount = ? WHERE rowid = ?").run(actual, rowid);
       };
       // Keep the estimate if the provider doesn't report usage.
-      const settled = settle(response.clone()).catch(() => {});
+      const settled = settle(response.clone()).catch(error => {
+        console.error("Ledger charge settlement failed:", error instanceof Error ? error.message : String(error));
+      });
       if (!body.stream) await settled;
       return response;
     };
@@ -95,8 +99,12 @@ export class Ledger {
     try {
       const response = await job;
       if (response.ok) {
-        const text = await response.clone().text();
-        this.db.prepare("UPDATE lives SET result = ? WHERE id = ? AND expires > ?").run(text, id, Date.now());
+        try {
+          const text = await response.clone().text();
+          this.db.prepare("UPDATE lives SET result = ? WHERE id = ? AND expires > ?").run(text, id, Date.now());
+        } catch (error) {
+          console.error("Ledger life cache write failed:", error instanceof Error ? error.message : String(error));
+        }
       }
       return response;
     } finally {
