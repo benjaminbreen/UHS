@@ -290,15 +290,15 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
     const replyLine = !error && (!busy || !!arriving) && npcLines.length
       ? npcLines[npcLines.length - 1]
       : null;
-    const turnKey = `${history.length}:${full ? "full" : "turn"}`;
+    const turnKey = `${lines.length}:${full ? "full" : "turn"}`;
     const tall = !!replyLine && replyLine.offsetHeight > box.clientHeight;
-    // Once a tall reply is anchored at its opening line while streaming, do not yank the reader back up.
-    if (tall && arriving && anchoredTurn.current === turnKey) return;
+    // Keep the reader's scroll position once a tall reply anchors, including when streaming finishes.
+    if (tall && anchoredTurn.current === turnKey) return;
     const top = tall
       ? Math.max(0, replyLine.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop)
       : box.scrollHeight;
     if (tall) anchoredTurn.current = turnKey;
-    else if (anchoredTurn.current !== null && !arriving) anchoredTurn.current = null;
+    else anchoredTurn.current = null;
     box.scrollTo({ top, behavior: full && !arriving && !viewport?.keyboard ? "smooth" : "instant" });
   }, [history, arriving, full, busy, error, viewport?.height, viewport?.keyboard]);
 
@@ -596,7 +596,6 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
         tabIndex={-1}
         className="plot-speech dialogue-speech"
         role="dialog"
-        data-modal="true"
         aria-label={`Conversation with ${actor.name}`}
       >
         {look === "framed" ? <Frame>{inner}</Frame> : <div className="plot-frame">{inner}</div>}
