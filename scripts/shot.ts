@@ -4,10 +4,11 @@
  *   npm run shot -- [out.png] ["a prompt"] [more.png "another prompt" ...]
  *   npm run shot -- artifacts/ostia.png "A Roman baker in Ostia, 100 CE"
  *
- * Visual playtest (shared Agent commands + shot/zoom/at/key/click/tap):
+ * Visual playtest (the shared Agent commands, and the page as a person uses it):
  *   printf 'look\nshot artifacts/1.png\ngoto b1\nenter b1\nshot artifacts/2.png\n' |
  *     npm run shot -- --play --setting "Weaver in Oaxaca 1650" --seed play1
- *     (verbs beyond the agent's: shot, zoom, at <x> <y>, key <Key>, tap <x> <y>, js <expression over r>)
+ *     (verbs beyond the agent's: shot, ui, text, click, dblclick, rightclick, hover, fill, select, type,
+ *      key, hold, tap, drag, scroll, pause, zoom, at, js, eval; see docs/AGENTS.md)
  *   npm run shot -- --play --setting "Weaver in Oaxaca 1650" --script steps.txt
  *
  * Starts an offline private Vite server by default (UHS_OFFLINE=1, UHS_STILL=1).
@@ -205,6 +206,42 @@ async function* commandStream(): AsyncGenerator<string> {
   }
 }
 
+const frames = (page: Page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+/** A control by what a person would call it: the label of a button, tab, link, field or option,
+ * else any text on the page. Anything that reads as a selector (".today button") is one. */
+async function control(page: Page, target: string): Promise<Locator> {
+  if (/^(?:[.#[]|css=|xpath=|text=|[a-z][\w-]*[.#[:])/.test(target)) return page.locator(target).first();
+  const named = (["button", "tab", "link", "menuitem", "checkbox", "radio", "option", "switch", "textbox", "combobox", "slider"] as const)
+    .map((role) => page.getByRole(role, { name: target }))
+    .reduce((a, b) => a.or(b))
+    .or(page.getByLabel(target)).or(page.getByPlaceholder(target))
+    .filter({ visible: true });
+  return (await named.count()) ? named.first() : page.getByText(target).filter({ visible: true }).first();
+}
+
+/** What can be pressed, filled or picked right now, each with the pixel to tap. */
+const controlsOnScreen = (page: Page) => page.evaluate(() => {
+  const seen: { role: string; label: string; x: number; y: number; disabled?: true; value?: string }[] = [];
+  const query = "button, a[href], input, select, textarea, summary, [role=button], [role=tab], [role=link], [role=menuitem], [role=checkbox], [role=radio], [role=switch], [role=slider], [role=option], [contenteditable=true]";
+  for (const el of document.querySelectorAll<HTMLElement>(query)) {
+    const box = el.getBoundingClientRect(), style = getComputedStyle(el);
+    if (box.width < 2 || box.height < 2 || box.bottom < 0 || box.right < 0 || box.top > innerHeight || box.left > innerWidth) continue;
+    if (style.visibility === "hidden" || style.display === "none" || el.closest("[inert]")) continue;
+    const x = Math.round(box.left + box.width / 2), y = Math.round(box.top + box.height / 2);
+    // Something else drawn over it, a modal say, takes the click instead.
+    const top = document.elementFromPoint(x, y);
+    if (top && top !== el && !el.contains(top) && !top.contains(el)) continue;
+    const field = el as HTMLInputElement;
+    const label = (el.getAttribute("aria-label") || el.innerText || el.title || field.placeholder || el.getAttribute("name") || "").replace(/\s+/g, " ").trim().slice(0, 90);
+    const disabled = field.disabled || el.getAttribute("aria-disabled") === "true";
+    seen.push({ role: el.getAttribute("role") ?? (el.tagName === "A" ? "link" : el.tagName === "INPUT" ? field.type : el.tagName.toLowerCase()), label, x, y,
+      ...(disabled ? { disabled: true as const } : {}),
+      ...(/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) ? { value: field.type === "checkbox" || field.type === "radio" ? String(field.checked) : field.value.slice(0, 90) } : {}) });
+  }
+  return seen.slice(0, 150);
+});
+
 async function runVisualPlay(browser: Browser, site: string) {
   const prompt = flag("--setting") ?? "A Roman baker in Ostia, 100 CE";
   const seed = flag("--seed") ?? process.env.UHS_SEED;
@@ -298,21 +335,107 @@ async function runVisualPlay(browser: Browser, site: string) {
           // A finger at phone size, where the game listens for touches; the mouse otherwise.
           if ((page.viewportSize()?.width ?? 1440) < 700) await page.touchscreen.tap(x, y);
           else await page.mouse.click(x, y);
-          await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+          await frames(page);
           reply({ tool: "tap", status: "completed", x, y, pos: await page.evaluate(() => (window as any).__uhs.engine.state.player.pos) });
           continue;
         }
         if (verb === "key") {
           await page.keyboard.press(rest.trim());
-          await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+          await frames(page);
           reply({ tool: "key", status: "completed", key: rest.trim() });
           continue;
         }
-        if (verb === "click") {
-          const target = rest.trim();
-          await page.getByRole("button", { name: target }).or(page.locator(target)).first().click();
-          await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-          reply({ tool: "click", status: "completed", target });
+        if (verb === "hold") {
+          // Held keys are how the player walks and works: "hold f 3000", "hold ArrowRight 1500".
+          const held = /^(\S+)\s+(\d+)$/.exec(rest.trim());
+          if (!held) {
+            reply({ tool: "hold", status: "invalid", text: "Usage: hold <key> <milliseconds>" });
+            continue;
+          }
+          await page.keyboard.down(held[1]);
+          await page.waitForTimeout(Number(held[2]));
+          await page.keyboard.up(held[1]);
+          await frames(page);
+          reply({ tool: "hold", status: "completed", key: held[1], ms: Number(held[2]), pos: await page.evaluate(() => (window as any).__uhs.engine.state.player.pos) });
+          continue;
+        }
+        if (verb === "type") {
+          await page.keyboard.type(rest);
+          await frames(page);
+          reply({ tool: "type", status: "completed", text: rest });
+          continue;
+        }
+        if (verb === "pause") {
+          // Real time, for a walk or an animation to play out; `wait` is game time.
+          const ms = Number(rest);
+          if (!Number.isFinite(ms) || ms < 0 || ms > 60000) {
+            reply({ tool: "pause", status: "invalid", text: "Usage: pause <milliseconds, up to 60000>" });
+            continue;
+          }
+          await page.waitForTimeout(ms);
+          reply({ tool: "pause", status: "completed", ms, ...(await page.evaluate(() => {
+            const s = (window as any).__uhs.engine.state;
+            return { pos: s.player.pos, clock: s.clock };
+          })) });
+          continue;
+        }
+        if (verb === "ui") {
+          reply({ tool: "ui", status: "completed", controls: await controlsOnScreen(page) });
+          continue;
+        }
+        if (verb === "text") {
+          const text = await (rest.trim() ? await control(page, rest.trim()) : page.locator("body")).innerText({ timeout: 5000 });
+          reply({ tool: "text", status: "completed", text: text.replace(/\n{3,}/g, "\n\n").slice(0, 6000) });
+          continue;
+        }
+        if (verb === "click" || verb === "dblclick" || verb === "rightclick" || verb === "hover") {
+          const target = rest.trim(), found = await control(page, target);
+          if (verb === "hover") await found.hover({ timeout: 5000 });
+          else if (verb === "dblclick") await found.dblclick({ timeout: 5000 });
+          else await found.click({ timeout: 5000, button: verb === "rightclick" ? "right" : "left" });
+          await frames(page);
+          reply({ tool: verb, status: "completed", target });
+          continue;
+        }
+        if (verb === "fill" || verb === "select") {
+          // "fill Seed = harvest", "select Pace = quick": the field as labelled, then what goes in it.
+          const parts = /^(.+?)\s+=\s*(.*)$/.exec(rest.trim());
+          if (!parts) {
+            reply({ tool: verb, status: "invalid", text: `Usage: ${verb} <label-or-selector> = <value>` });
+            continue;
+          }
+          const found = await control(page, parts[1]);
+          if (verb === "fill") await found.fill(parts[2], { timeout: 5000 });
+          else await found.selectOption({ label: parts[2] }, { timeout: 5000 }).catch(() => found.selectOption(parts[2], { timeout: 5000 }));
+          await frames(page);
+          reply({ tool: verb, status: "completed", target: parts[1], value: parts[2] });
+          continue;
+        }
+        if (verb === "drag") {
+          const n = rest.trim().split(/\s+/).map(Number);
+          if (n.length !== 4 || n.some((v) => !Number.isFinite(v))) {
+            reply({ tool: "drag", status: "invalid", text: "Usage: drag <x1> <y1> <x2> <y2>, in viewport pixels" });
+            continue;
+          }
+          await page.mouse.move(n[0], n[1]);
+          await page.mouse.down();
+          await page.mouse.move(n[2], n[3], { steps: 12 });
+          await page.mouse.up();
+          await frames(page);
+          reply({ tool: "drag", status: "completed", from: [n[0], n[1]], to: [n[2], n[3]] });
+          continue;
+        }
+        if (verb === "scroll") {
+          // The wheel, over a pixel when given: a panel scrolls, the map zooms.
+          const n = rest.trim().split(/\s+/).map(Number);
+          if (!Number.isFinite(n[0]) || (n.length !== 1 && n.length !== 3) || n.some((v) => !Number.isFinite(v))) {
+            reply({ tool: "scroll", status: "invalid", text: "Usage: scroll <dy> [x y]" });
+            continue;
+          }
+          if (n.length === 3) await page.mouse.move(n[1], n[2]);
+          await page.mouse.wheel(0, n[0]);
+          await frames(page);
+          reply({ tool: "scroll", status: "completed", dy: n[0] });
           continue;
         }
         if (verb === "eval") {

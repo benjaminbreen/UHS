@@ -20,6 +20,8 @@ export type LandSample = {
   landscape?: import("../v3/features").Landscape;
   /** A creek drops a tier here: the cell just below the lip. */
   fall?: boolean;
+  /** Water of a delta's web of distributaries, which is laid by the seed and not mapped. */
+  web?: boolean;
   /** Unit gradient of the water distance at this cell, where the source is
    * a narrow stream: lets the shoreline be reconstructed per pixel rather
    * than interpolated between cell centres a channel wide apart. */

@@ -205,6 +205,10 @@ function eraPrompts(setting: WorldSetting): string[] {
  * current moment. Short enough to sit cleanly as an input placeholder or chip. */
 export function narratorPrompts(engine: Engine, condition?: string): string[] {
   const s = engine.state;
+  if (s.voyage && engine.shipLook()?.hull.kind === "capsule")
+    return s.voyage.landed
+      ? ["Look for the recovery crew", "Check the hatch", "Record the time of splashdown"]
+      : ["Listen for a call from the ground", "Check the flight clock", "Look through the porthole"];
   const p = s.player;
   const setting = engine.world.pack.setting;
   const year = setting?.year ?? 100;

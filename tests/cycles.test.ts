@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CYCLE_KINDS, CYCLE_SPECS, cycleKindsFor, cycleLookFor, cycleLookOf, cycleStep, cycleTrick, type CycleMotion } from "../src/core/cycles";
+import { CYCLE_KINDS, CYCLE_SPECS, cycleKindsFor, cycleLookFor, cycleLookOf, cycleStep, cycleTrick, tradeCycle, type CycleMotion } from "../src/core/cycles";
 import { CYCLE_GROUND, CYCLE_H, CYCLE_W, paintCycle } from "../src/render/cycles/paint";
 import { createSession, Runtime } from "../src/runtime/session";
 
@@ -79,9 +79,11 @@ describe("cycles: painting", () => {
         const art = paintCycle(look, view, { crank: 3, spin: 6 });
         expect(art.under.length).toBe(CYCLE_W * CYCLE_H * 4);
         const row = (data: Uint8ClampedArray, y: number) => Array.from({ length: CYCLE_W }, (_, x) => data[(y * CYCLE_W + x) * 4 + 3]).some(Boolean);
-        expect(row(art.under, CYCLE_GROUND) || row(art.over, CYCLE_GROUND), `${kind} ${view} stands on the ground`).toBe(true);
+        // A rickshaw's one axle is behind its puller, who stands at the anchor: up the screen or down it by the heading.
+        const pulled = CYCLE_SPECS[kind].pulled;
+        if (!pulled) expect(row(art.under, CYCLE_GROUND) || row(art.over, CYCLE_GROUND), `${kind} ${view} stands on the ground`).toBe(true);
         // On a diagonal the nearer wheel stands lower than the anchor.
-        const floor = view.startsWith("quarter") ? CYCLE_H - 1 : CYCLE_GROUND + 2;
+        const floor = pulled || view.startsWith("quarter") ? CYCLE_H - 1 : CYCLE_GROUND + 2;
         expect(row(art.under, floor) || row(art.over, floor), `${kind} ${view} below the ground`).toBe(false);
         expect(row(art.under, 0) || row(art.over, 0), `${kind} ${view} cut off at the top`).toBe(false);
       }
@@ -97,6 +99,44 @@ describe("cycles: riding in the world", () => {
     e.state.objects.push({ id: "bike", name: "Bicycle", kind: "monument", sprite: "cycle", cycle: look, pos: { ...p.pos, x: p.pos.x + 1 }, inventory: {} });
     return { rt, e, p };
   }
+  it("gives the trades that work with a machine their own, and pulls a rickshaw on foot", () => {
+    expect(tradeCycle("rickshaw-puller", 1930, "south-asia", 1920, "k")?.kind).toBe("rickshaw");
+    expect(tradeCycle("rickshaw-puller", 1850, "south-asia", 1920, "k")).toBeUndefined();
+    expect(tradeCycle("errand-boy", 1925, "britain", 1905, "k")).toMatchObject({ kind: "roadster", front: "wicker" });
+    expect(tradeCycle("weaver", 1925, "britain", 1905, "k")).toBeUndefined();
+    const rt = new Runtime(createSession("roman", "cycle-test")), e = rt.engine, p = e.state.player;
+    e.state.objects.push({ id: "rick", name: "Rickshaw", kind: "monument", sprite: "cycle", cycle: cycleLookOf("rickshaw", 1930, "south-asia", "t"), pos: { ...p.pos, x: p.pos.x + 1 }, inventory: {}, owner: "player" });
+    expect(e.inspect("rick")?.affordances.find((a) => a.command.type === "interact" && a.command.action === "mount-cycle")?.label).toBe("Take the shafts");
+    expect(rt.command({ type: "interact", action: "mount-cycle", target: "rick" })?.status).toBe("completed");
+    expect(p.activity).toBe("Pulling a rickshaw");
+    expect(paintCycle(p.riding!.cycle!.look, "side").pose).toBe("pull");
+  });
+
+  it("carries a chair only with a mate, who takes the back and stays with it when it is set down", () => {
+    expect(tradeCycle("sedan-chairman", 1740, "britain", 1905, "k")?.kind).toBe("sedan");
+    expect(tradeCycle("palanquin-bearer", 1790, "south-asia", 1920, "k")?.kind).toBe("palanquin");
+    expect(tradeCycle("palanquin-bearer", 1790, "east-asia", 1920, "k")?.kind).toBe("sedan");
+    const rt = new Runtime(createSession("roman", "cycle-test")), e = rt.engine, p = e.state.player;
+    const mate = e.state.actors.find((a) => a.kind === "human" && !a.dead)!;
+    const chair = { id: "chair", name: "Sedan chair", kind: "monument" as const, sprite: "cycle", cycle: cycleLookOf("sedan", 1740, "britain", "t"), pos: { ...p.pos, x: p.pos.x + 1 }, inventory: {}, owner: "player", mate: mate.id };
+    e.state.objects.push(chair);
+    const lift = { type: "interact", action: "mount-cycle", target: "chair" } as const;
+    mate.pos = { ...p.pos, x: p.pos.x + 30 };
+    expect(e.validate(lift)).toMatch(/takes two/);
+    mate.pos = { ...p.pos, y: p.pos.y + 1 };
+    expect(rt.command(lift)?.status).toBe("completed");
+    expect(p.activity).toBe("Carrying a sedan chair");
+    expect(paintCycle(p.riding!.cycle!.look, "side").mate?.layer).toBe("mid");
+    expect(paintCycle(cycleLookOf("palanquin", 1790, "south-asia", "t"), "front")).toMatchObject({ pose: "bear", mate: { layer: "back" } });
+    rt.command({ type: "wait", seconds: 6 });
+    expect(mate.pos).toEqual(p.pos);
+    expect(mate.activity).toBe("Carrying the sedan chair");
+    expect(rt.command({ type: "interact", action: "dismount-animal", target: "mount" })?.status).toBe("completed");
+    expect(e.state.events.at(-1)?.text).toMatch(/^You and \S+ set the sedan chair down/);
+    expect(mate.activity).toBe("Waiting with the sedan chair");
+    expect(Math.max(Math.abs(mate.pos.x - chair.pos.x), Math.abs(mate.pos.y - chair.pos.y))).toBe(1);
+  });
+
   it("mounts, rides, parks the same machine where it was left", () => {
     const { rt, e, p } = withBike();
     const near = e.cycleNear();

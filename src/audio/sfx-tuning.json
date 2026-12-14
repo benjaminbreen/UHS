@@ -3,5 +3,6 @@
   "bump": { "gain": 0.55, "gap": 320 },
   "gear": { "gain": 0.45, "gap": 130 },
   "knock": { "gap": 320 },
-  "select": { "gain": 0.65 }
+  "select": { "gain": 0.65 },
+  "sprint": { "gap": 40 }
 }

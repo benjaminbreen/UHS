@@ -5,7 +5,7 @@ import type { InteriorProfile } from "../content/interiors/types";
 import { innProfileFor, innTerms } from "../content/settlements/worksites/inns";
 import { blankBook, callSeconds, exchangeDesks, fillOrder, landedOrder, orderProblem } from "./exchange";
 import { foraged, gathersPlants } from "../content/characters/livelihoods";
-import { industrialized } from "../content/settlements/modernity";
+import { industrialized, modernity } from "../content/settlements/modernity";
 import { FERRY_PERIOD, anchorageAt, openClothBale, serviceAnchorage, transferCargo, releasePortStock, serviceFreight } from "../world/v3/harbor";
 import { updateRelationships } from "./bonds";
 import { dangerAt, npcDanger } from "./danger";
@@ -219,7 +219,7 @@ import { smokingFrom } from "../content/characters/smoking";
 import { capabilitiesFor, matchesCharacterScope } from "../content/characters/resolve";
 import { amountIn, moneyFor } from "../content/economy/money";
 import { coinsFor, menuFor, type Dish } from "../content/economy/menus";
-import { CYCLE_SPECS, cycleDescription, cycleLabel } from "./cycles";
+import { CYCLE_SPECS, cycleDescription, cycleLabel, tradeCycle } from "./cycles";
 import { openGameFor, tableGames } from "../content/games";
 import { venueOfClaim } from "../content/venues";
 import { beastOf } from "../content/economy/carrying";
@@ -1063,8 +1063,10 @@ export class Engine {
   }
   get awayFromRoutine() {
     const { voyage, complex, clock } = this.state, setting = this.world.pack.setting;
+    const brief = setting?.brief;
+    // An opening holds the first day only until it is answered or lapses; a scene with nothing to decide holds it all.
     return !!(voyage || (complex && complex.kind !== "fair") || setting?.situation ||
-      (clock < 86400 && (setting?.brief?.moment || setting?.brief?.choices)));
+      (clock < 86400 && (brief?.choices ? this.openingStage() : brief?.moment)));
   }
   /** Today's work for the HUD: the stages, how far along, and where the next
    * one is done, named for a person rather than by whatever prop stands there. */
@@ -1933,7 +1935,12 @@ export class Engine {
   }
   /** Who a day's or a follow-up card is with: whoever was cast when it was drawn. */
   private speaker(card: ChoiceCard) {
-    const s = this.state, id = this.laterAsked(card.id)?.who ?? (this.waitingCard() === card.id ? s.economy?.work?.who : undefined);
+    const s = this.state;
+    if (card.slot === "opening") {
+      const a = this.openingPerson(this.openingBranch()?.who ?? this.world.pack.setting?.brief?.moment?.with[0]);
+      return a && a.pos.space === s.player.pos.space && distance(a.pos, s.player.pos) <= 3 ? a : undefined;
+    }
+    const id = this.laterAsked(card.id)?.who ?? (this.waitingCard() === card.id ? s.economy?.work?.who : undefined);
     return id ? s.actors.find((a) => a.id === id && !a.dead) : this.cardPerson(card);
   }
   private houseOf(a?: Actor) {
@@ -1985,7 +1992,8 @@ export class Engine {
   private lapse(card: ChoiceCard, a: Actor | undefined, day: number) {
     const s = this.state;
     if (a && card.lapse?.regard) this.regard(a, card.lapse.regard);
-    const line = cardText(card.lapse?.line ?? (a ? "{Name} stopped waiting for your answer." : "The day ended before you decided."), this.cardWords(a?.name.split(" ")[0]));
+    const text = card.lapse?.line ?? (a ? "{Name} stopped waiting for your answer." : "The day ended before you decided.");
+    const line = card.slot === "opening" ? text : cardText(text, this.cardWords(a?.name.split(" ")[0]));
     this.event(line);
     (s.record ??= []).push({ day: Math.floor(day / 86400), clock: s.clock, card: card.id, choice: -1, line });
   }
@@ -2104,11 +2112,23 @@ export class Engine {
     }
     if (kind === "help")
       return { gone: s.asks?.some((x) => `help:${x.id}` === id && x.offered !== undefined) ? undefined : none, problem: (n) => (HELP[n] ? undefined : none), answer: (n) => this.helpChoose(id, n) };
-    const choices = this.choiceCard(id)?.choices;
+    const card = this.choiceCard(id), choices = card?.choices;
     return {
-      gone: id === "opening" ? (choices ? undefined : none) :
+      gone: kind === "opening" ? (choices ? undefined : none) :
         this.waitingCard() === id || s.care?.card === id || s.encounter?.card === id || this.laterAsked(id) ? undefined : none,
-      problem: (n) => (choices?.[n] ? this.choiceProblem(choices[n]) : none),
+      problem: (n) => {
+        const choice = choices?.[n];
+        if (!choice) return none;
+        const errand = card?.slot === "opening" ? this.openingErrand() : undefined;
+        if (errand && !errand.met) return `You need to be ${errand.actor ? "with" : "at"} ${errand.label}.`;
+        if (card?.slot === "opening" && choice.then.some((e) => e.type === "regard") && !this.speaker(card))
+          return "Your companion needs to be nearby.";
+        if (choice.then.some((e) => e.type === "splashdown")) {
+          const flight = this.shipLook();
+          if (flight?.hull.kind !== "capsule" || flight.landed) return "You need to be in flight.";
+        }
+        return this.choiceProblem(choice);
+      },
       answer: (n) => this.answerCard(id, n),
     };
   }
@@ -2184,13 +2204,14 @@ export class Engine {
     const encounter = s.encounter?.card === id ? s.encounter : undefined;
     const ford = id === FORD_CARD.id ? encounter : undefined;
     const later = this.laterAsked(id);
-    const work = care || encounter || later || id === "opening" ? undefined : s.economy!.work!;
     const card = this.choiceCard(id)!, c = card.choices[n];
-    const person = care ? s.actors.find((a) => a.id === care.who) : id === "opening" ? undefined : this.speaker(card);
+    const work = care || encounter || later || card.slot === "opening" ? undefined : s.economy!.work!;
+    const person = care ? s.actors.find((a) => a.id === care.who) : this.speaker(card);
     const mine = this.houseOf(p), theirs = care ? undefined : this.houseOf(person);
     const owed = mine && theirs?.credit?.from === mine.id ? theirs.credit : undefined;
     const good = this.trade()?.process.makes[0];
-    if (care) delete s.care;
+    if (card.slot === "opening") delete s.openingDue;
+    else if (care) delete s.care;
     else if (encounter) {
       delete s.encounter;
       if (!ford && id !== ICE_CARD.id) {
@@ -2226,6 +2247,7 @@ export class Engine {
         if (s.manifest.disease) exposure(s, p, e.ailment, `activity:${id}:${s.clock}`, "activity", -Math.log1p(-Math.min(0.999, e.odds)), s.clock);
         else if (this.rng(`risk:${id}`) < e.odds) this.fallIll(e.ailment);
       }
+      else if (e.type === "splashdown") s.voyage!.lands = Math.max(s.clock, s.voyage!.lands + e.n * 60);
       else if (e.type === "minutes") this.advance(e.n * 60);
       else if (e.type === "sleep") { if (s.manifest.survival) this.sleep(e.n * 60); else this.advance(e.n * 60); }
       else if (e.type === "fatigue") p.fatigue = Math.max(0, Math.min(100, p.fatigue + e.n));
@@ -2291,7 +2313,7 @@ export class Engine {
         }
       } else if (person) this.regard(person, e.delta);
     const words = care ? this.careWords(person, care.ailment) : this.cardWords(person?.name.split(" ")[0]);
-    const line = cardText(won ? c.line : (c.otherwiseLine ?? c.line), words);
+    const line = card.slot === "opening" ? c.line : cardText(won ? c.line : (c.otherwiseLine ?? c.line), words);
     const tone = 2 * sum("regard");
     if (c.word && person && tone)
       for (const a of [person, ...this.witnesses().filter((w) => w !== person)])
@@ -2299,6 +2321,12 @@ export class Engine {
     if (work) work.lines = [...(work.lines ?? []), line];
     const record = (s.record ??= []);
     record.push({ day: work?.day ?? Math.floor(s.clock / 86400), clock: s.clock, card: id, choice: n, line });
+    const next = id === "opening" && this.world.pack.setting?.brief?.choices?.[n].followUp;
+    if (next) {
+      s.openingDue = s.clock + next.within * 60;
+      // Long enough to walk there.
+      if (this.openingErrand()) s.openingDue = Math.max(s.openingDue, s.clock + 45 * 60);
+    }
     if (record.length > 5000) record.shift();
     if (!careOption) this.event(line);
     this.lastChoice = { card: id, line, won: c.check ? won : undefined, changes, go };
@@ -2368,13 +2396,50 @@ export class Engine {
     if (card) this.offerCard(card, { who: ail.who, ailment: ail.id });
   }
 
+  /** The opening decision still open: the first, or the follow-up of the response taken. */
+  private openingStage() {
+    const s = this.state, brief = this.world.pack.setting?.brief;
+    if (!brief?.choices || !brief.hook || s.clock >= (s.openingDue ?? 86400)) return;
+    const first = s.record?.find((r) => r.card === "opening");
+    if (first && !s.openingDue) return;
+    return { brief, branch: first?.choice };
+  }
   openingDecision() {
-    const brief = this.world.pack.setting?.brief;
-    if (this.state.clock >= 86400 || !brief?.choices || this.state.record?.some((r) => r.card === "opening")) return;
-    return openingCard(brief);
+    const stage = this.openingStage();
+    const card = stage && openingCard(stage.brief, stage.branch, this.openingPerson(this.openingBranch()?.who)?.name);
+    if (!card) return;
+    let words: Record<string, string | undefined> | undefined;
+    const fill = (text: string) => !text.includes("{") ? text
+      : cardText(text, words ??= { ...this.cardWords(), work: this.cardWords().work ?? this.state.player.role.toLowerCase() });
+    return { ...card, lapse: card.lapse && { ...card.lapse, line: fill(card.lapse.line) },
+      choices: card.choices.map((c) => ({ ...c, label: fill(c.label), line: fill(c.line) })) };
+  }
+  /** Someone an opening names: one of its own people, or the town's "boss" or "neighbour". */
+  private openingPerson(who?: string) {
+    if (who === "boss" || who === "neighbour") return this.cardPerson({ id: "opening", slot: "opening", text: "", evidence: "inferred", who, choices: [] });
+    return who ? this.state.actors.find((a) => a.name === who && !a.dead) : undefined;
+  }
+  /** The first response taken, while its follow-up is still open. */
+  private openingBranch() {
+    const s = this.state, first = s.openingDue ? s.record?.find((r) => r.card === "opening") : undefined;
+    return first && this.world.pack.setting?.brief?.choices?.[first.choice];
+  }
+  /** Where the response taken sends the player before its follow-up can be answered:
+   * to someone, or to a building. Nothing when the town has neither. */
+  openingErrand(): { label: string; met: boolean; actor?: string; place?: string } | undefined {
+    const s = this.state, p = s.player, branch = this.openingBranch();
+    const person = this.openingPerson(branch?.who);
+    if (person) return { label: person.name, actor: person.id, met: person.pos.space === p.pos.space && distance(person.pos, p.pos) <= 3 };
+    const place = branch?.at === "home" ? this.world.place(this.household(p.householdId)?.residence ?? "") : branch?.at && this.momentPlace(branch.at);
+    if (!place) return;
+    const door = { ...doorApproach(place), space: "outside" };
+    return { label: place.owner === "player" ? "your house" : `the ${place.name.toLowerCase().replace(/^the /, "")}`, place: place.id, met: p.pos.space === place.id || distance(door, p.pos) <= 2 };
   }
   private choiceCard(id: string): ChoiceCard | undefined {
-    if (id === "opening") return this.openingDecision();
+    if (id === "opening" || id === "opening:follow") {
+      const card = this.openingDecision();
+      return card?.id === id ? card : undefined;
+    }
     if (id === FORD_CARD.id) {
       const [cross, retreat] = FORD_CARD.choices, check = cross.check!;
       const p = this.state.player;
@@ -3549,11 +3614,15 @@ export class Engine {
       this.routes.delete(a.id);
     }
   }
+  private momentPlace(where: (typeof momentRooms)[number]) {
+    const p = this.state.player, d = (b: Place) => distance({ ...doorApproach(b), space: "outside" }, p.pos), kind = MOMENT_ROOMS[where];
+    return kind && this.world.places.filter((b) => kind.test(b.claim) && this.interiorOf(b.id)).sort((a, b) => d(a) - d(b))[0];
+  }
   /** Puts the player inside the nearest building of a kind, if the map has one. */
   startIn(where: (typeof momentRooms)[number]) {
-    const p = this.state.player, d = (b: Place) => distance({ ...doorApproach(b), space: "outside" }, p.pos), kind = MOMENT_ROOMS[where];
+    const p = this.state.player;
     if (where === "theatre") return this.startInTheatre();
-    const place = kind && this.world.places.filter((b) => kind.test(b.claim) && this.interiorOf(b.id)).sort((a, b) => d(a) - d(b))[0];
+    const place = this.momentPlace(where);
     if (place) {
       const room = this.interiorOf(place.id);
       const asked = this.world.pack.setting?.venueRoom;
@@ -6144,7 +6213,7 @@ export class Engine {
     return best?.entry;
   }
   /** A bicycle or motorcycle within arm's reach, preferring the one the player faces. */
-  cycleNear(): { target: string; label: string; x: number; y: number; price?: number; theirs?: string; down: boolean } | undefined {
+  cycleNear(): { target: string; label: string; x: number; y: number; price?: number; theirs?: string; down: boolean; pulled?: boolean; borne?: boolean } | undefined {
     const p = this.state.player;
     if (p.pos.space !== "outside" || p.riding || p.drivingVehicle || p.afloat || p.perch || p.mount) return undefined;
     const facing = this.facingCell();
@@ -6157,7 +6226,49 @@ export class Engine {
       if (!best || score < best.score) best = { score, o };
     }
     const o = best?.o;
-    return o && { target: o.id, label: cycleLabel(o.cycle!), x: o.pos.x, y: o.pos.y, price: o.price, theirs: o.owner && o.owner !== "player" ? o.owner : undefined, down: !!o.tipped };
+    return o && { target: o.id, label: cycleLabel(o.cycle!), x: o.pos.x, y: o.pos.y, price: o.price, theirs: o.owner && o.owner !== "player" ? o.owner : undefined, down: !!o.tipped, pulled: CYCLE_SPECS[o.cycle!.kind].pulled, borne: CYCLE_SPECS[o.cycle!.kind].borne };
+  }
+  /** Stands the machine the player's trade works with beside them where the day opens out of doors, or else by their own door. */
+  standTradeMachine() {
+    const s = this.state, p = s.player, setting = this.world.pack.setting;
+    if (!setting || s.objects.some((o) => o.id === "player-machine")) return;
+    const look = tradeCycle(p.origin?.livelihood, setting.year, modernity(setting).id, modernity(setting).motor, `${s.manifest.seed}:trade`);
+    const door = p.pos.space === "outside" ? p.pos : this.farmDoor(this.household(p.householdId));
+    if (!look || !door) return;
+    const at = [[1, 0], [-1, 0], [2, 0], [-2, 0], [1, 1], [-1, 1], [0, 1], [0, 2]].map(([x, y]) => ({ x: door.x + x, y: door.y + y }))
+      .find((q) => !this.blocked(q.x, q.y, "outside") && !(q.x === p.pos.x && q.y === p.pos.y && p.pos.space === "outside") && !s.objects.some((o) => o.pos.space === "outside" && o.pos.x === q.x && o.pos.y === q.y));
+    const noun = cycleLabel(look);
+    if (!at) return;
+    const chair: WorldObject = { id: "player-machine", name: noun[0].toUpperCase() + noun.slice(1), kind: "monument", sprite: "cycle", cycle: look, pos: { ...at, space: "outside" }, inventory: {}, claim: "landscape", owner: "player" };
+    s.objects.push(chair);
+    if (!CYCLE_SPECS[look.kind].borne) return;
+    // A chair is two men's work: the partner stands with it and takes the back.
+    const beside = this.beside({ x: at.x, y: at.y + 1, space: "outside" });
+    const mate: Actor = { ...person(s.manifest.seed, setting, "player-mate", p.origin?.livelihood ?? "porter", undefined, "male", 20 + Math.floor(random(s.manifest.seed, "mate-age") * 25), beside, 0), trust: 3, offRoutine: true, lastUpdated: s.clock };
+    delete mate.wayfarer;
+    this.mateWaits(mate, noun);
+    s.actors.push(mate);
+    this.syncActor(mate);
+    chair.mate = mate.id;
+  }
+  /** Whoever is on hand to take the back of a carried chair. */
+  private mateFor(o: WorldObject) {
+    const a = o.mate ? this.actorsById?.get(o.mate) ?? this.state.actors.find((x) => x.id === o.mate) : undefined;
+    return a && !a.dead && !a.terror && a.pos.space === o.pos.space && distance(a.pos, o.pos) <= 5 ? a : undefined;
+  }
+  /** An errand with no end keeps the mate by the chair, whatever their own day says. */
+  private mateWaits(a: Actor, noun: string) {
+    a.errand = { to: copy(a.pos), label: `Waiting with the ${noun}`, until: this.state.clock + 400 * 86400 };
+    a.activity = a.errand.label;
+  }
+  /** The mate keeps the player's cell while the chair is up: the scene draws them at the back of it. */
+  private bearStep() {
+    const p = this.state.player, c = p.riding?.cycle, a = c?.mate ? this.actorsById?.get(c.mate) : undefined;
+    if (!c || !a || a.dead) return;
+    if (a.pos.x !== p.pos.x || a.pos.y !== p.pos.y || a.pos.space !== p.pos.space) this.moveActor(a, { ...p.pos });
+    a.direction = p.direction;
+    a.errand = { to: copy(p.pos), label: `Carrying the ${cycleLabel(c.look)}`, until: this.state.clock + 600 };
+    a.activity = a.errand.label;
   }
   /** Stands the ridden cycle back on the map at `at`, or lays it down there. */
   private parkCycle(mount: PlayerMount, at: Point, down = false) {
@@ -11764,9 +11875,10 @@ export class Engine {
   /** Until when the player is out cold, and then an hour coming round: nobody brings news. */
   private outUntil = -Infinity;
   private get below() {
-    return !!this.state.complex || !!this.state.voyage || this.state.clock < this.outUntil;
+    return !!this.state.complex || !!this.state.voyage || this.state.clock < this.outUntil ||
+      (this.state.clock < 86400 && !!this.openingStage());
   }
-  /** A card from home, the plot or kin: it waits while the player is underground or out cold. */
+  /** A card from home, the plot or kin: it waits while the player is underground, out cold or still answering the opening. */
   private bring(card: PlotCard, first = false) {
     this.called(this.state.clock);
     if (this.below) this.held.push(card);
@@ -12622,11 +12734,14 @@ export class Engine {
     }
     if (object.cycle && !object.carriedBy) {
       const p = this.state.player;
-      const why = p.riding ? "You are already riding." : object.pos.space !== p.pos.space ? "It is outside." : heldObject(this.state) ? "Put down what you are carrying first." : undefined;
+      const borne = CYCLE_SPECS[object.cycle.kind].borne;
+      const why = p.riding ? "You are already riding." : object.pos.space !== p.pos.space ? "It is outside." : heldObject(this.state) ? "Put down what you are carrying first."
+        : borne && !this.mateFor(object) ? "It takes two to carry, and nobody is here to take the back." : undefined;
       const reach = near || Math.max(Math.abs(object.pos.x - p.pos.x), Math.abs(object.pos.y - p.pos.y)) <= 1;
       const ride = (label: string, action: "mount-cycle" | "buy-cycle") =>
         interact(action, label, !why && reach, why ?? "Walk closer");
-      ride(object.tipped ? "Pick it up and ride" : "Ride it", "mount-cycle");
+      const pulled = CYCLE_SPECS[object.cycle.kind].pulled;
+      ride(borne ? "Take the front poles" : pulled ? (object.tipped ? "Right it and take the shafts" : "Take the shafts") : object.tipped ? "Pick it up and ride" : "Ride it", "mount-cycle");
       const setting = this.world.pack.setting;
       if (object.price && object.owner !== "player")
         ride(`Buy it (${setting ? amountIn(setting, object.price, true) : `${object.price} coin`})`, "buy-cycle");
@@ -12880,6 +12995,7 @@ export class Engine {
       if (Math.max(Math.abs(o.pos.x - p.pos.x), Math.abs(o.pos.y - p.pos.y)) > 1) return "Move closer.";
       if (p.afloat || p.perch || p.mount || p.drivingVehicle || p.drivingCart) return "Get clear first.";
       if (heldObject(this.state)) return "Put down what you are carrying first.";
+      if (CYCLE_SPECS[o.cycle!.kind].borne && !this.mateFor(o)) return "It takes two to carry, and nobody is here to take the back.";
       if (c.action === "buy-cycle") {
         if (!o.price || o.owner === "player") return "It is not for sale.";
         if ((p.inventory.coin ?? 0) < o.price) return "You don't have the coin.";
@@ -14379,10 +14495,12 @@ export class Engine {
       delete o.tipped;
       // Kept in the list, as a carried thing is, so the world does not stand a fresh one in its place.
       o.carriedBy = "player";
-      const mount: PlayerMount = { speciesId: cycleSpecies(o.cycle.kind), memberN: 0, tamed: true, stamina: 100, maxStamina: 100, bond: 50, owner: o.owner, cycle: { look: o.cycle, id: o.id, ...(o.tuned ? { tuned: true } : {}) } };
+      const mate = CYCLE_SPECS[o.cycle.kind].borne ? this.mateFor(o) : undefined;
+      const mount: PlayerMount = { speciesId: cycleSpecies(o.cycle.kind), memberN: 0, tamed: true, stamina: 100, maxStamina: 100, bond: 50, owner: o.owner, cycle: { look: o.cycle, id: o.id, ...(o.tuned ? { tuned: true } : {}), ...(mate ? { mate: mate.id } : {}) } };
       p.riding = mount;
       p.pos = { space: "outside", x: to.x, y: to.y };
-      p.activity = `Riding a ${label}`;
+      const pulled = CYCLE_SPECS[o.cycle.kind].pulled;
+      p.activity = `${mate ? "Carrying" : pulled ? "Pulling" : "Riding"} a ${label}`;
       delete p.seated;
       const owner = o.owner && o.owner !== "player" ? this.state.actors.find((a) => a.id === o.owner) : undefined;
       if (owner)
@@ -14397,7 +14515,7 @@ export class Engine {
         });
       this.emitRideEvent("mount", mount.speciesId, { from, to });
       const motor = CYCLE_SPECS[o.cycle.kind].motor;
-      this.event(down ? `You pick the ${label} up and get on.` : motor ? `You swing a leg over the ${label} and kick it into life.` : `You get on the ${label}.`);
+      this.event(mate ? `You take the front of the ${label}, ${mate.name.split(" ")[0]} takes the back, and you lift together.` : pulled ? `You step between the shafts of the ${label} and lift them.` : down ? `You pick the ${label} up and get on.` : motor ? `You swing a leg over the ${label} and kick it into life.` : `You get on the ${label}.`);
       this.advance(1);
       return;
     }
@@ -14648,7 +14766,14 @@ export class Engine {
         p.pos = { space: "outside", x: exit.x, y: exit.y };
         p.activity = "Exploring";
         this.emitRideEvent("dismount", mount.speciesId, { from, to: exit });
-        this.event(rack ? `You get off and lock the ${label} to the rack.` : `You get off and stand the ${label} up.`);
+        const mate = mount.cycle.mate ? this.state.actors.find((a) => a.id === mount.cycle!.mate) : undefined;
+        if (mate) {
+          const stand = [[0, 1], [-1, 0], [1, 0], [0, -1]].map(([x, y]) => ({ x: from.x + x, y: from.y + y, space: "outside" as const }))
+            .find((q) => !(q.x === exit.x && q.y === exit.y) && !this.blocked(q.x, q.y, "outside") && !this.actorAt(q, mate.id));
+          if (stand) this.moveActor(mate, stand);
+          this.mateWaits(mate, label);
+        }
+        this.event(mate ? `You and ${mate.name.split(" ")[0]} set the ${label} down.` : CYCLE_SPECS[mount.cycle.look.kind].borne ? `You set the ${label} down.` : CYCLE_SPECS[mount.cycle.look.kind].pulled ? `You set the shafts of the ${label} down.` : rack ? `You get off and lock the ${label} to the rack.` : `You get off and stand the ${label} up.`);
         this.advance(1);
         return;
       }
@@ -16982,21 +17107,23 @@ export class Engine {
     const who = accosterAt(setting, where, s.manifest.seed, `${risk.area}:${Math.floor(s.clock / 86400)}`);
     if (!who) return;
     const base = where === "road" ? risk.hourlyRisk : setting.year >= 1900 ? 0.02 : 0.05;
-    if (!roll("roadside", Math.min(0.6, base * who.rate))) return;
-    p.encounterAfter = s.clock + 12 * 3600;
+    if (this.approaching || !roll("roadside", Math.min(0.6, base * who.rate))) return;
     const card = `accost:${who.id}`;
     const stop = () => {
       s.encounter = { card, at: copy(p.pos), clock: s.clock };
       this.event(`${who.label} stop you.`, "world");
       this.offerCard(this.choiceCard(card)!);
     };
-    // Just out of sight, so they are seen coming.
-    const from = !this.approaching && Array.from({ length: 8 }, (_, i) => {
-      const t = ((i + Math.floor(this.rng("robbers") * 8)) * Math.PI) / 4;
-      return { x: Math.round(p.pos.x + Math.cos(t) * (SIGHT + 2)), y: Math.round(p.pos.y + Math.sin(t) * (SIGHT + 2)), space: "outside" as const };
-    }).find((q) => !this.blocked(q.x, q.y, q.space) && !this.blocked(q.x + 1, q.y, q.space) &&
+    // Just out of sight, so they are seen coming; nearer where the ground is hemmed in.
+    // With nowhere to come from there is nobody to meet, and no card.
+    const turn = Math.floor(this.rng("robbers") * 8);
+    const from = [SIGHT + 2, 9, 5].flatMap((far) => Array.from({ length: 8 }, (_, i) => {
+      const t = ((i + turn) * Math.PI) / 4;
+      return { x: Math.round(p.pos.x + Math.cos(t) * far), y: Math.round(p.pos.y + Math.sin(t) * far), space: "outside" as const };
+    })).find((q) => !this.blocked(q.x, q.y, q.space) && !this.blocked(q.x + 1, q.y, q.space) &&
       this.findRoute(q, this.beside(p.pos), "robber", 5000).path.length);
-    if (!from) return stop();
+    if (!from) return;
+    p.encounterAfter = s.clock + 12 * 3600;
     const [lo, hi] = who.party;
     const n = lo + Math.floor(this.rng("party") * (hi - lo + 1));
     const robbers = Array.from({ length: n }, (_, i) => ({
@@ -17018,7 +17145,7 @@ export class Engine {
     const who = accosters.find((a) => `accost:${a.id}` === id);
     if (!who) return;
     const coin = this.state.player.inventory.coin ?? 0, take = Math.min(coin, who.aim === "forage" ? 1 : 3);
-    const fight: CardChoice = { label: "Fight them", note: "a real fight · there are more of them", then: [{ type: "fight" }], line: `You fought the ${who.label.toLowerCase()}.` };
+    const fight: CardChoice = { label: "Fight them", note: "a real fight · there are more of them", then: [{ type: "fight" }], line: `You stand your ground. The ${who.label.toLowerCase()} come at you.` };
     const run: CardChoice = {
       label: "Run for it", note: "easier when fed and rested · a fight if they catch you",
       check: { stat: "agility", skill: "wayfaring", odds: who.aim === "press" ? 0.5 : 0.55 },
@@ -20164,7 +20291,12 @@ export class Engine {
       stepBuilds = 0;
       const next = Math.min(end, (Math.floor(this.state.clock / 6) + 1) * 6),
         elapsed = next - this.state.clock;
+      const missed = this.state.openingDue && next >= this.state.openingDue && this.openingDecision();
       this.state.clock = next;
+      if (missed) {
+        delete this.state.openingDue;
+        this.lapse(missed, undefined, next);
+      }
       for(const {pile,a,store,merchant,lighter,crew,porter,seller} of anchorages){
         const sailing=anchorageAt(a,next);
         for(const {o,pilot} of crew){
@@ -20274,6 +20406,7 @@ export class Engine {
       this.burnStep();
       this.brigadeStep();
       if (next % 60 === 0) this.thermalStep(next);
+      if (player.riding?.cycle?.mate) this.bearStep();
       this.brawl();
       this.sideWith(this.state.clock);
       this.watch();

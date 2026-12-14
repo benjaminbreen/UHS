@@ -1,5 +1,5 @@
 import { interfaceSound } from "../audio/director";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   Check,
@@ -71,10 +71,53 @@ export function Splash({
     ["Photographer", local ? "Street photographer in 1920s New York" : "Street photographer in 1920s NYC"],
     ["Dolphin trainer", local ? "Military dolphin trainer in San Diego, 1970" : "Military dolphin trainer"],
     ["Shaman", "Neolithic shaman with a bad leg"],
-    ["Caesar", "Julius Caesar on the last day of his life"],
+    ["Caesar", local ? "Ides of March" : "Julius Caesar on the last day of his life"],
     ["Cosmonaut", "Cosmonaut in trouble"],
+    ["Pompeii", "Last day of Pompeii"],
+    ["Tomb robber", "Tomb robber"],
+    ["Socrates", "Death of Socrates"],
+    ["Castaway", "Alexander Selkirk"],
+    ["Great Fire", "Great Fire of London"],
+    ["Coffee seller", "Coffee seller in Istanbul, 1550"],
+    ["Midwife", "Midwife in Edo, 1780"],
+    ["Rickshaw puller", "Rickshaw puller in Calcutta, 1930"],
+    ["Navigator", "Navigator in Polynesia, 1200"],
+    ["Jack Torrance", "Jack Torrance"],
+    ["Eiffel Tower", "Paris exposition"],
+    ["World's Fair", "Chicago world's fair"],
+    ["Versailles", "Versailles"],
+    ["Apollo 8", "Apollo 8"],
+    ["Kon-Tiki", "Kon-Tiki"],
+    ["Lincoln", "Lincoln's last day"],
+    ["Ea-nasir", "Ea-nasir"],
+    ["Casablanca", "Watching Casablanca"],
+    ["Kabuki", "Kabuki"],
+    ["Icelandic fisherman", "Fisherman in Iceland, 1890"],
+    ["Sardinian shepherd", "Shepherd in Sardinia, 1650"],
+    ["Dyer in Kano", "Dyer in Kano, 1820"],
+    ["Dhow sailor", "Dhow sailor in Zanzibar, 1870"],
+    ["Rubber tapper", "Rubber tapper in Manaus, 1905"],
+    ["Teacher in Tashkent", "Schoolteacher in Tashkent, 1935"],
+    ["Tram conductor", "Tram conductor in Lisbon, 1925"],
+    ["Miller in Transylvania", "Miller in Transylvania, 1700"],
+    ["Blacksmith in Benin", "Blacksmith in Benin, 1600"],
   ];
-  const [example, setExample] = useState(() => Math.floor(Math.random() * examples.length));
+  // A fresh order each visit; the shuffle button deals the next row from it.
+  const [order] = useState(() => examples.map((_, i) => i).sort(() => Math.random() - 0.5));
+  const [example, setExample] = useState(0);
+  const exampleAt = (offset: number) => examples[order[(example + offset) % order.length]];
+  // Eight are laid out and the row clips to one line; `fit` is how many of them landed on it.
+  const exampleRow = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState(8);
+  useLayoutEffect(() => {
+    const row = exampleRow.current;
+    if (!row) return;
+    const measure = () => setFit([...row.children].filter((c) => (c as HTMLElement).offsetTop === (row.firstElementChild as HTMLElement).offsetTop).length);
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(row);
+    return () => watch.disconnect();
+  }, [example, local]);
   const matched = match && "setting" in match ? match.setting : undefined;
   const needsCode = !local && access?.requiresCode && !woven;
   const canCreate = local ? !!matched : access?.enabled && (!needsCode || !!token);
@@ -507,19 +550,21 @@ export function Splash({
                     e.currentTarget.form?.requestSubmit();
                   }
                 }}
-                placeholder={draft || `Try “${examples[example][1]}”`}
+                placeholder={draft || `Try “${exampleAt(0)[1]}”`}
               />
               {prompt && <button type="button" aria-label="Clear prompt" disabled={!!busy}
                 onClick={() => { edit(""); inputRef.current?.focus(); }}><X size={18} /></button>}
             </div>
             <div className="splash-examples" aria-label="Example descriptions">
-              {[1, 2, 3].map((offset) => {
-                const [label, value] = examples[(example + offset) % examples.length];
-                return <button type="button" key={value} title={value} disabled={!!busy}
-                  aria-pressed={prompt === value} onClick={() => edit(value)}>{label}</button>;
-              })}
+              <div className="splash-example-list" ref={exampleRow}>
+                {[1, 2, 3, 4, 5, 6, 7, 8].map((offset) => {
+                  const [label, value] = exampleAt(offset);
+                  return <button type="button" key={value} title={value} disabled={!!busy} tabIndex={offset > fit ? -1 : undefined}
+                    aria-hidden={offset > fit || undefined} aria-pressed={prompt === value} onClick={() => edit(value)}>{label}</button>;
+                })}
+              </div>
               <button type="button" aria-label="More examples" title="More examples" disabled={!!busy}
-                onClick={() => setExample((example + 2) % examples.length)}><Shuffle size={16} /></button>
+                onClick={() => setExample((example + fit) % order.length)}><Shuffle size={16} /></button>
             </div>
             {text ? (
               <>

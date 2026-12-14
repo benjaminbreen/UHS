@@ -52,6 +52,20 @@ describe("local-first setting interpretation", () => {
     expect(brewer.needsInterpretation).toBe(false);
     expect(brewer.setting.role).toBe("Apprentice Brewer");
   });
+  it("starts a prompt that names only a place and time as someone who works there", () => {
+    for (const prompt of ["Medieval Normandy", "Kyoto 1350", "Elizabethan London"])
+      for (const seed of ["a", "b", "c"]) expect(resolve(prompt, seed).setting.role).not.toBe("Traveler");
+    expect(resolve("A traveler in Normandy, 1227").setting.role).toBe("Traveler");
+  });
+  it("finds towns of the travel gazetteer that the start list lacks", () => {
+    const uruk = resolve("A scribe in Uruk, 3000 BCE");
+    expect(uruk.setting).toMatchObject({ location: "Uruk", role: "Scribe", settlement: "city", culture: "north-african-west-asian" });
+    expect(uruk.needsInterpretation).toBe(false);
+    expect(resolve("pompeii 79").setting.location).toBe("Pompeii");
+    // Abandoned by 300 CE; and "reading" is a word before it is a town.
+    expect("error" in resolveSetting("Uruk 1200 CE", "routing")).toBe(true);
+    expect("error" in resolveSetting("a monk reading in a library", "routing")).toBe(true);
+  });
 });
 
 

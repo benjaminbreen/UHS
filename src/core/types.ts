@@ -540,6 +540,8 @@ export type WorldObject = {
   /** Asking price in coin while it stands for sale. */
   price?: number;
   /** A cycle with hard tyres and an oiled chain: a little faster until it is next spilled. */
+  /** Who carries the other end of a chair. */
+  mate?: string;
   tuned?: boolean;
   lean?: -1 | 1;
   /** Cells it stands on, across and down from `pos`, when more than one. */
@@ -956,6 +958,7 @@ export type Snapshot = {
   made?: { item: ItemId; clock: number; said: string }[];
   /** Every choice made at work over the life, for the account of it. */
   record?: { day: number; clock: number; card: string; choice: number; line: string }[];
+  openingDue?: number;
   /** A card about someone's illness, the player's own or kin's, waiting on an answer. */
   care?: { card: string; who: string; ailment: string; at: number };
   encounter?: { card: string; at: Position; clock: number };

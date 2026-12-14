@@ -127,6 +127,10 @@ it.each([
 it("preserves model-supplied camp intent at a catalog location", async () => {
   const { worldWeaver } = await import("../server/world-weaver");
   const london = resolve("London 1953");
+  const followUp = { within: 30, missed: "The bedding got wet.", choices: [
+    { label: "Patch it", effort: "steady", outcome: "You cover the hole." },
+    { label: "Move the bedding", effort: "rush", outcome: "You save the blankets." },
+  ] };
   const choice = {
     placeId: london.placeId, placeName: london.location, lon: london.lon, lat: london.lat,
     year: 1953, role: "Expedition member", characterName: "Alex", community: "Expedition",
@@ -134,8 +138,8 @@ it("preserves model-supplied camp intent at a catalog location", async () => {
     settlement: london.settlement, architecture: london.architecture,
     hook: "Rain is gathering in the folds of your tent.",
     choices: [
-      { label: "Check the seams", effort: "steady", outcome: "You find a tear in the roof." },
-      { label: "Listen for drips", effort: "wait", outcome: "You hear water hitting the groundsheet." },
+      { label: "Check the seams", effort: "steady", outcome: "You find a tear in the roof.", followUp },
+      { label: "Listen for drips", effort: "wait", outcome: "You hear water hitting the groundsheet.", followUp },
     ],
     situation: { landform: "local", camp: "expedition", people: 6, support: "land", width: null, depth: null, palms: null },
   };

@@ -27,7 +27,10 @@ who call on the player. Entry files: `src/content/plots/`, `src/core/plot.ts`,
   `types.ts`. `stepPlot` evaluates conditions every game minute, so clocks
   measured in hours bite. `endPlot` closes it. Plot state is plain data in
   `engine.state.plot` and crosses map travel. A life that starts underground
-  (`setting.below`) draws no plot whose opening sets a gathering.
+  (`setting.below`) draws no plot whose opening sets a gathering. A start
+  with a staged scene (`brief.moment`) or a named figure draws none. One with
+  only an opening decision may, and nobody brings its cards until that
+  decision is answered or lapses.
 - **Cards.** `engine.cards` feeds `PlotCard.tsx`. A `choose` effect puts up a
   decision card. Answers fire their id for developments and endings.
 - **Reach.** Plot cards, care cards about kin and household deaths are

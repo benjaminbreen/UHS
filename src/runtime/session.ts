@@ -287,8 +287,8 @@ export function createSession(
       (["eat", "food-store", "sleep", "water", "firewood"].includes(goal.id) ? "need" : "social");
   }
   nameBriefedPeople(engine.state, pack.setting?.brief);
-  // A staged opening is the day's story: no drawn plot, and nobody down with a fever beside it.
-  const plot = opening || pack.setting?.below === "ship" || pack.setting?.situation || (snapshot && !snapshot.plot)
+  // A staged scene or a named figure's day is the story: no drawn plot beside it. Nobody is down with a fever beside any opening.
+  const plot = moment || pack.setting?.brief?.figure || pack.setting?.below === "ship" || pack.setting?.situation || (snapshot && !snapshot.plot)
     ? undefined : startPlot(engine.state, pack.setting, undefined, undefined, world.activitySites);
   if (!engine.state.ailments) {
     // About one unstaged start in twenty-five opens a day or two into an ordinary illness.
@@ -309,6 +309,7 @@ export function createSession(
   if (!snapshot && pack.setting?.below) engine.startBelow(pack.setting.below);
   if (!snapshot && moment) engine.startMoment(moment);
   else if (!snapshot && !pack.setting?.below && !(pack.setting?.startIn && engine.startIn(pack.setting.startIn)) && !opening) engine.startDay();
+  if (!snapshot && !pack.setting?.below && !pack.setting?.situation) engine.standTradeMachine();
   return engine;
 }
 /** Origin records "unspecified" where the name kit decided sex; the drawn
@@ -2054,7 +2055,7 @@ export class Runtime {
     const c = this.propControls();
     const p = this.engine.state.player;
     if (p.riding?.cycle) {
-      const motor = CYCLE_SPECS[p.riding.cycle.look.kind].motor;
+      const { motor, pulled } = CYCLE_SPECS[p.riding.cycle.look.kind];
       const pump = this.rideGait === 0 && !p.riding.cycle.tuned ? this.engine.nearbyHorseFixture("bike-pump") : undefined;
       return {
         primary: pump
@@ -2062,7 +2063,7 @@ export class Runtime {
           : { kind: "use", label: motor ? "Sound the horn" : "Ring the bell", command: { type: "interact", action: "ring-bell", target: "mount" } },
         alternate: {
           kind: "use",
-          label: this.engine.nearbyHorseFixture("bike-rack") ? "Lock up & get off" : "Get off",
+          label: pulled ? "Set it down" : this.engine.nearbyHorseFixture("bike-rack") ? "Lock up & get off" : "Get off",
           command: { type: "interact", action: "dismount-animal", target: "mount" },
         },
       };
@@ -2447,7 +2448,7 @@ export class Runtime {
     const cycle = !mountVerb && !fighting && !descend && !p.afloat ? this.engine.cycleNear() : undefined;
     if (cycle) {
       const price = cycle.price && cycle.theirs && this.engine.world.pack.setting ? amountIn(this.engine.world.pack.setting, cycle.price, true) : cycle.price ? `${cycle.price} coin` : undefined;
-      const ride: Verb = { kind: "use", label: cycle.down ? `Pick up ${cycle.label}` : `Ride ${cycle.label}`, command: { type: "interact", action: "mount-cycle", target: cycle.target } };
+      const ride: Verb = { kind: "use", label: cycle.down ? `Pick up ${cycle.label}` : `${cycle.borne ? "Carry" : cycle.pulled ? "Pull" : "Ride"} ${cycle.label}`, command: { type: "interact", action: "mount-cycle", target: cycle.target } };
       if (price) alternate = { kind: "use", label: `Buy ${cycle.label} (${price})`, command: { type: "interact", action: "buy-cycle", target: cycle.target } };
       if (primary?.kind === "strike" && !primary.command) primary = ride;
       // A machine at your elbow is more likely wanted than the roof behind it.

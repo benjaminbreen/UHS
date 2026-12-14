@@ -3,6 +3,10 @@ import { expect, test } from "@playwright/test";
 test("World Weaver gets a typed local match once and carries the scene into Today", async ({ page }) => {
   const text = "A printer in London, 1666";
   const hook = "Your neighbour has found a cart with room for one case of type.";
+  const followUp = { within: 30, missed: "The cart has gone.", choices: [
+    { label: "Ask Will to help", effort: "steady", effect: "trust", outcome: "Together you load the case." },
+    { label: "Carry it yourself", effort: "rush", outcome: "You lift the case alone." },
+  ] };
   const prompts: string[] = [];
   await page.route("**/api/world-weaver", async (route) => {
     const req = route.request();
@@ -17,8 +21,8 @@ test("World Weaver gets a typed local match once and carries the scene into Toda
       brief: {
         hook, sex: "male",
         choices: [
-          { label: "Check the larger case", effort: "rush", outcome: "The wooden tray is cracked." },
-          { label: "Count the smaller type", effort: "steady", outcome: "There are enough letters for a page." },
+          { label: "Check the larger case", effort: "rush", outcome: "The wooden tray is cracked.", followUp },
+          { label: "Count the smaller type", effort: "steady", outcome: "There are enough letters for a page.", followUp },
         ],
         figures: [{ name: "Will Cole", role: "neighbour", sex: "male", documented: false }],
         moment: { where: "home", with: ["Will Cole"], doing: "Choosing a case of type", hour: 17 },
@@ -50,6 +54,9 @@ test("World Weaver gets a typed local match once and carries the scene into Toda
   await expect(page.locator(".today-scene")).toContainText(hook);
   await page.getByRole("button", { name: /Check the larger case.*5 min/ }).click();
   await expect(page.locator(".today-scene")).toContainText("The wooden tray is cracked.");
+  await expect(page.locator(".opening-choices")).toContainText("min left to decide");
+  await page.getByRole("button", { name: /Ask Will to help.*trust/ }).click();
+  await expect(page.locator(".today-scene")).toContainText("Together you load the case.");
   await expect(page.locator(".opening-choices")).toHaveCount(0);
   await page.getByRole("button", { name: /Talk to Will Cole/ }).click();
   await expect(page.getByRole("dialog", { name: /Conversation with Will Cole/ })).toBeVisible();
@@ -60,6 +67,10 @@ test("World Weaver rerolls the same request and shares the selected life without
   const text = "Cosmonaut in trouble";
   const prompts: { prompt: string; previous?: string }[] = [];
   const hooks = ["Your radio has gone silent.", "The flight clock has stopped."];
+  const followUp = { within: 20, missed: "The station is out of range.", choices: [
+    { label: "Request an early return", effort: "rush", effect: "earlyReturn", outcome: "You get the first recovery window." },
+    { label: "Hold for the next pass", effort: "wait", effect: "lateReturn", outcome: "You stay in orbit for another pass." },
+  ] };
   await page.route("**/api/world-weaver", async (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: { enabled: true } });
     prompts.push(route.request().postDataJSON());
@@ -73,8 +84,8 @@ test("World Weaver rerolls the same request and shares the selected life without
         hook: hooks[prompts.length - 1], sex: "female",
         moment: { where: "home", with: [], doing: "Checking the instruments", hour: 9 },
         choices: [
-          { label: "Check your watch", effort: "rush", outcome: "Your watch still ticks." },
-          { label: "Wait for sunrise", effort: "wait", outcome: "You see a sliver of light." },
+          { label: "Check your watch", effort: "rush", outcome: "Your watch still ticks.", followUp },
+          { label: "Wait for sunrise", effort: "wait", outcome: "You see a sliver of light.", followUp },
         ],
       },
     } } });
@@ -100,6 +111,12 @@ test("World Weaver rerolls the same request and shares the selected life without
   await expect(page.locator(".situation-status")).toContainText("IN ORBIT");
   await expect(page.locator(".region-section, .location-weather .sky, .today-work, .today-goals li")).toHaveCount(0);
   await expect(page.locator(".sky-card h1")).toHaveText("Vera Orlova");
+  const landing = () => page.evaluate(() => (window as any).__uhs.engine.shipLook().lands);
+  const before = await landing();
+  await page.getByRole("button", { name: /Check your watch/ }).click();
+  await page.getByRole("button", { name: /Request an early return/ }).click();
+  await expect(page.locator(".today-scene")).toContainText("first recovery window");
+  expect(await landing()).toBe(before - 90 * 60);
   expect(await page.evaluate(() => (window as any).historySim.observe().manifest.seed)).toMatch(/^world-/);
   expect(prompts).toEqual([{ prompt: text }, { prompt: text, previous: hooks[0] }]);
 });

@@ -236,6 +236,10 @@ counter on the left.
   25-foot lot and the loft building (`walkup` and `brick`, `cottage` and
   `hut`), and slim towers seven cells wide (`deco`, `bubble`, `slab`,
   `tropic`, `shop`).
+- **A claim with no land.** Where the town a start asked for has no
+  buildable ground in its claim (a map square that is mostly harbour), it
+  takes the nearest ground on the map and builds on unclaimed land there
+  (`moved` on the site).
 - **A site short of land.** Where under 45% of a city's claim can be built
   on (an island, a point, a strip between rivers), the site is centred on
   its buildable ground (`settlements.ts`) and built tight (`landShare` in

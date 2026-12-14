@@ -965,11 +965,24 @@ function posed(d: Dims, a: CharacterAppearance, pose: CharacterPose, frame: numb
     hands[0] = [2.6, handY, reach];
     hands[1] = [-2.6, handY, reach];
     blink = !gallop && frame === 3;
+  } else if (pose === "pull" || pose === "bear") {
+    // Between a rickshaw's shafts or a chair's poles: a short quick stride, leaning into the load, a hand on each.
+    // Under a palanquin's pole the knees stay bent and one hand steadies it on the shoulder.
+    // Frame 8 is standing with the load.
+    const yoke = pose === "bear";
+    if (frame < 8) step(yoke ? 3.6 : 4.4, yoke ? 1.6 : 2, 0, false);
+    lean = yoke ? 0.4 : frame < 8 ? 2 : 0.6;
+    tilt = 0;
+    if (yoke) {
+      for (const f of feet) f.knee = (f.knee ?? 0.6) + 1;
+      hands[0] = [2.5, sh - 1, 1.5];
+    } else for (const [i, side] of [[0, 1], [1, -1]] as const) hands[i] = [side * 4.4, CYCLE_SEATS.pull.hand, 1.5];
+    moving = true;
   } else if (pose in CYCLE_SEATS) {
     // Astride a cycle: the hip at the saddle, the feet going round with the cranks, the hands on the grips.
     const c = CYCLE_SEATS[pose as CyclePose];
     seated = pose !== "cycle-stand";
-    lean = { cycle: 1.4, "cycle-tuck": 4, "cycle-high": 0.8, "cycle-ape": -0.4, "cycle-scoot": 1.6, "cycle-stand": 3.2, moto: 1.8 }[pose as CyclePose];
+    lean = { cycle: 1.4, "cycle-tuck": 4, "cycle-high": 0.8, "cycle-ape": -0.4, "cycle-scoot": 1.6, "cycle-stand": 3.2, moto: 1.8 }[pose as Exclude<CyclePose, "pull" | "bear">];
     if (pose === "cycle-scoot") step(4.2, 1.6, 0, false);
     rise = c.hip - d.hip;
     tilt = sway = 0;

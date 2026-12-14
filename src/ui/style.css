@@ -9010,6 +9010,8 @@ button:disabled {
 }
 .today-story { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 .opening-choices { display: grid; gap: 6px; margin-top: 10px; }
+.opening-choices > small { color: var(--gold); }
+.opening-choices button:disabled { opacity: .65; cursor: default; }
 .opening-choices button, .opening-shortcut {
   background: var(--bg-2);
   border: 1px solid var(--line);

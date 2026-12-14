@@ -565,7 +565,8 @@ export function PlotCard({ runtime, card, look: dress, onLook, onAnswer, onClose
                   void gameAudio()?.interfaceSound("commit");
                   runtime.command({ type: "choose", card: card.choose!.card, choice: index });
                   const last = runtime.engine.lastChoice;
-                  if (last?.card === card.choose!.card) setOutcome(last);
+                  // A choice that starts a fight leaves the screen to it.
+                  if (last?.card === card.choose!.card && !runtime.engine.fighting()) setOutcome(last);
                   else close();
                 }}
               />

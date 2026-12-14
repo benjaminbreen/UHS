@@ -37,6 +37,8 @@ export type Site = {
   profile: SettlementProfile;
   name?: string;
   namedId?: string;
+  /** Its place's claim held no ground, so it stands outside it and builds on unclaimed land. */
+  moved?: boolean;
   pack?: import("../../core/types").Pack;
   accepts?(x: number, y: number): boolean;
   /** Where density concentrates, in local tile coordinates. Omitted, the

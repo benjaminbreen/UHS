@@ -9,6 +9,7 @@ export type CardEffect =
   /** Added to or taken off the wage when it is paid. */
   | { type: "pay"; delta: number }
   | { type: "minutes"; n: number }
+  | { type: "splashdown"; n: number }
   | { type: "sleep"; n: number }
   | { type: "fatigue"; n: number }
   | { type: "item"; item: string; n: number }

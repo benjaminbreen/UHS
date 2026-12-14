@@ -841,5 +841,13 @@ describe("provoked householders", () => {
     const pKyoto = narratorPrompts(eKyoto, "rain");
     expect(pKyoto.some((line) => /post-horse|tea|bookshops|rain/i.test(line))).toBe(true);
     expect(pKyoto.some((line) => /radio|factory|two-cent/i.test(line))).toBe(false);
+
+    const orbit = resolveSetting("Cosmonaut in trouble");
+    if ("error" in orbit) throw Error(orbit.error);
+    const capsule = smallSession(orbit.setting, "prompts-orbit");
+    expect(narratorPrompts(capsule).join(" ")).toMatch(/flight clock/);
+    expect(narratorPrompts(capsule).join(" ")).not.toMatch(/street|coffee/);
+    capsule.state.voyage!.landed = true;
+    expect(narratorPrompts(capsule).join(" ")).toMatch(/recovery crew/);
   });
 });

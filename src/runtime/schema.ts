@@ -543,7 +543,7 @@ const actor = z.object({
     stubbornUntil: z.number().optional(),
     bucking: z.object({ holds: z.number().int(), needed: z.number().int(), until: z.number(), tries: z.number().int() }).optional(),
     strained: z.number().int().optional(),
-    cycle: z.object({ look: cycleLook, id: z.string(), tuned: z.boolean().optional() }).optional(),
+    cycle: z.object({ look: cycleLook, id: z.string(), tuned: z.boolean().optional(), mate: z.string().optional() }).optional(),
   }).optional(),
   drivingCart: z.object({ vehicle: z.string(), haltedAt: z.number().optional() }).optional(),
   cartOffsets: z.record(z.string(), z.number()).optional(),
@@ -613,6 +613,7 @@ const object = z.object({
   cycle: cycleLook.optional(),
   price: z.number().int().nonnegative().optional(),
   tuned: z.boolean().optional(),
+  mate: z.string().optional(),
   size: z.tuple([z.number(), z.number()]).optional(),
 });
 export const playerCommandSchema = z.discriminatedUnion("type", [

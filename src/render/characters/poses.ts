@@ -172,6 +172,8 @@ export const poses = [
   "cycle-scoot",
   "cycle-stand",
   "moto",
+  "pull",
+  "bear",
 ] as const;
 export type CharacterPose = (typeof poses)[number];
 export const fieldPose = {

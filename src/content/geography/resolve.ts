@@ -10,19 +10,24 @@ import { random } from "../../core/random";
 import { populateCharacter } from "./character";
 import { berthFor, atBerth } from "./regions/ports";
 import { places } from "./places";
+import historic from "./historic-places.generated.json" with { type: "json" };
+import { resolveMapEnvironment } from "../../world/travel/environment";
 import { urbanized } from "../settlements/urban-form";
 import { industrialized } from "../settlements/modernity";
 import { farms } from "./onsets";
 import { integratedSetting } from "./defaults";
-import { matchesCharacterScope, populationFor, resolveCharacterContext } from "../characters/resolve";
+import { matchesCharacterScope, populationFor, resolveCharacterContext, sexOdds } from "../characters/resolve";
+import { characterSex } from "../characters/generate";
 import { localLabels } from "../characters/livelihood-labels.generated";
 import { beliefOptions } from "../beliefs";
-import { officiantsFor } from "../characters/officiant";
+import { asOfficiant, officiantsFor } from "../characters/officiant";
 import { placeAtYear } from "./eras";
 import { workplaceFor } from "../characters/workplace";
 import { momentRooms, settingSchema, type AtlasPlace, type WorldSetting } from "./types";
 import { curatedStarts } from "./curated-starts";
+import { authoredStarts, overlookBrief } from "./authored-starts";
 import { livelihoodById, livelihoodIds } from "../characters/livelihoods";
+import type { Livelihood } from "../characters/context-types";
 import { encodeTheatreRoom, resolveTheatreVenueId, THEATER_VIEWER_PRESETS, theatreStartFromPrompt, type TheatreStartMode } from "../interiors/performances";
 import type { RequestedCondition } from "../health/conditions";
 import { PLAGUES, type RequestedAilment } from "../health/ailments";
@@ -121,6 +126,19 @@ export function tillersHome(s: WorldSetting, role: string): WorldSetting["settle
   const work = resolveCharacterContext(s).livelihoods.find((l) => l.label === role);
   const tills = work && (work.workplace ?? workplaceFor(work.activity)) === "field";
   return tills && s.settlement !== "camp" && s.settlement !== "village" ? "farm" : s.settlement;
+}
+
+/** Trades that live on the bank or the quay. */
+export const WATERSIDE_WORK = ["fisher", "boatman", "ferryman", "boatwright", "shipwright", "dockworker"];
+/** Work for a start that names none, drawn from what is done here and open to the player's sex. `draw` is in [0, 1). */
+export function localWork(s: WorldSetting, seed: string, draw: number, keep: (l: Livelihood) => boolean = () => true) {
+  const sex = characterSex(seed, "player");
+  const work = resolveCharacterContext(s).livelihoods
+    .flatMap((l) => (l.fromBeliefs ? asOfficiant(l, s, seed, "player") ?? [] : l))
+    .filter((l) => sexOdds(l, sex) > 0 && keep(l));
+  const weight = (l: Livelihood) => (l.weight ?? 1) * sexOdds(l, sex);
+  let pick = draw * work.reduce((sum, l) => sum + weight(l), 0);
+  return work.find((l) => (pick -= weight(l)) < 0) ?? work[work.length - 1];
 }
 
 /** The gazetteer point is often the town centre. A waterfront household can live
@@ -331,6 +349,20 @@ export function theaterViewerSetting(
  * snowy day") besides its place and work. A prompt that names only those, or
  * a role, gets a place and year where they fit. */
 export function resolveSetting(input: string, seed = "earth-2"): ReturnType<typeof resolvePrompt> {
+  const key = normalize(input).replace(/^(?:the|a|an) /, "");
+  const row = authoredStarts.find((a) => a.keys.some((k) => normalize(k) === key));
+  const base = row && resolveSetting(row.prompt, seed);
+  if (row && base && "setting" in base) {
+    const setting = populateCharacter({
+      ...base.setting,
+      ...(row.role ? { role: row.role, characterName: row.name ?? row.role } : {}),
+      ...(row.season ? { season: row.season } : {}),
+      ...(row.weather ? { weather: row.weather } : {}),
+      character: row.age ? { age: row.age, hunger: 10, fatigue: 2 } : undefined,
+      brief: { ...base.setting.brief, ...row.brief },
+    }, seed);
+    return { setting, description: describeSetting(setting), needsInterpretation: false, authored: true };
+  }
   const ill = CONDITION_WORDS.map(([w, c]) => [words(w), c] as const).filter(([w]) => w.test(input));
   const sick = AILMENT_WORDS.map(([w, c]) => [words(`(?:${w})${NOT_A_PATIENT}`), c] as const).filter(([w]) => w.test(input));
   const ailment = !sick.length ? undefined : sick.find(([, c]) => c)?.[1] ?? ANY_AILMENT[Math.floor(random(seed, "ailment", input) * ANY_AILMENT.length)];
@@ -410,7 +442,7 @@ export function resolveSetting(input: string, seed = "earth-2"): ReturnType<type
       venue,
       venueRoom,
     };
-    return { setting, description: describeSetting(setting), needsInterpretation: false };
+    return { setting, description: describeSetting(setting), needsInterpretation: false, ...(cleaned ? {} : { authored: true }) };
   }
   const room = ROOM_WORDS.map(([w, c]) => [words(w), c] as const).filter(([w]) => w.test(input)).slice(0, 1);
   if (!ill.length && !sick.length && !sky.length && !room.length) {
@@ -454,6 +486,37 @@ const workLabels = livelihoodIds.map(livelihoodById).flatMap((l) => !l ? [] : [
   { label: l.label, years: l.years, bounds: l.bounds },
   ...(l.labels ?? []).map((x) => ({ label: x.label, years: x.scope.years, bounds: x.scope.bounds ?? l.bounds })),
 ]).sort((a, b) => b.label.length - a.label.length);
+
+/** A town of the travel gazetteer that the prompt names and the start list lacks: Uruk, Babylon, Pompeii.
+ * Many are also words ("Reading", "Nice", "Band"), so the name must be capitalised,
+ * follow "in" or "at", or lead the prompt. A dated prompt must fall within the town's life. */
+function historicPlace(input: string, q: string, asked: number): AtlasPlace | undefined {
+  const raw = input.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  let best: AtlasPlace | undefined, bestRank = 0;
+  // Rows come most trusted first: a later, undated row for a site already found abandoned does not revive it.
+  const gone: [number, number][] = [];
+  for (const [label, lon, lat, phases] of historic as [string, number, number, number[]][]) {
+    const name = label.split(/[()/?]/).map((n) => n.trim()).find((n) => n.length > 3 && has(q, n));
+    if (!name) continue;
+    const word = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (!new RegExp(`\\b${word}\\b`).test(raw) && !new RegExp(`(?:^|\\b(?:in|at|near|of|from)\\s+)${word}\\b`, "i").test(raw)) continue;
+    // Phases are [year, rank, year, rank, ...]: 0 gone, 1 village, 2 town, 3 city.
+    const peak = Math.max(...phases.filter((_, k) => k % 2));
+    const year = asked === -1000001 ? phases[phases.findIndex((v, k) => k % 2 === 1 && v === peak) - 1] : asked;
+    let rank = 0;
+    for (let k = 0; k < phases.length && phases[k] <= year; k += 2) rank = phases[k + 1];
+    if (!rank && year >= phases[0]) gone.push([lon, lat]);
+    if (rank <= bestRank || gone.some(([x, y]) => Math.abs(x - lon) < 0.5 && Math.abs(y - lat) < 0.5)) continue;
+    const e = resolveMapEnvironment({ lon, lat }, year);
+    bestRank = rank;
+    best = {
+      id: `historic-${normalize(name).replace(/\W+/g, "-")}`, name, aliases: [], lon, lat, year,
+      climate: e.climate, relief: e.relief, culture: e.culture, architecture: e.architecture, water: e.water,
+      settlement: rank < 2 ? "village" : e.water.startsWith("coast") ? "port" : "city",
+    };
+  }
+  return best;
+}
 
 /** "A car thief", "a thief": no place or date, so pick a city and a year
  * where the work was done. */
@@ -507,6 +570,7 @@ function overlookFromPrompt(input: string, seed: string) {
   s.startIn = "hotel";
   s.brief = {
     ...s.brief,
+    ...overlookBrief,
     figure: s.characterName,
     sex: wendy ? "female" : "male",
     work: hallorann ? "cook" : "caretaker",
@@ -521,7 +585,7 @@ function overlookFromPrompt(input: string, seed: string) {
   else if (/\blobby\b/i.test(input)) s.venueRoom = "Overlook Lobby";
   else s.venueRoom = "Colorado Lounge";
   const setting = populateCharacter(s, seed);
-  return { setting, description: describeSetting(setting), needsInterpretation: false };
+  return { setting, description: describeSetting(setting), needsInterpretation: false, authored: true };
 }
 
 function resolvePrompt(
@@ -534,6 +598,8 @@ function resolvePrompt(
       description: string;
       needsInterpretation: boolean;
       reason?: string;
+      /** A keyword start that is complete as written (the Overlook, a bare "kabuki"): World Weaver returns it untouched. */
+      authored?: boolean;
     }
   | { error: string } {
   const q = normalize(input);
@@ -581,12 +647,15 @@ function resolvePrompt(
   if ((!place || matches[0].score <= 0.1) && choices.length)
     place =
       choices[Math.floor(random(seed, "starting-region", q) * choices.length)];
-  const located = !!zone || (matches[0]?.score ?? 0) > 0.1 || has(locationWords, "roman");
+  const older = !zone && (matches[0]?.score ?? 0) <= 0.1 && !resident ? historicPlace(input, locationWords, requestedYear) : undefined;
+  if (older) place = older;
+  const located = !!zone || !!older || (matches[0]?.score ?? 0) > 0.1 || has(locationWords, "roman");
   const requestedFair = resident?.venue ?? fairFromPrompt(q, located ? place : undefined);
   const explicitBelow = belowFromPrompt(q);
   const below = explicitBelow === "prison" ? "prison" : requestedFair ? "fair" : explicitBelow;
   const undated = requestedYear === -1000001;
-  if (below && (!located || (requestedFair?.named?.test(q) && (matches[0]?.score ?? 0) <= 0.1))) {
+  // A named venue like Buckingham Palace outranks a town called Buckingham.
+  if (below && (!located || (requestedFair && (!requestedFair.generated || requestedFair.named?.test(q)) && (matches[0]?.score ?? 0) <= 0.1))) {
     const fair = requestedFair;
     const [id, year] = below === "ship" ? shipPlace(q) : below === "fair" && fair ? [fair.place, fair.years[0]] : below === "tomb" ? tombFromPrompt(q)?.place ?? BELOW_PLACES.tomb : below === "catacomb" && PARIS_BONES.test(q) ? ["paris", 1810] : BELOW_PLACES[below];
     const found = places.find((p) => p.id === id);
@@ -633,6 +702,8 @@ function resolvePrompt(
     const sailingQuay=quayPrompt && (!!sailingPort(place.id,year) || (!!bankPlace && portProfileFor(settingFor(bankPlace,year),place.id)?.mode==="sailing"));
     const bank=(wantsBank || sailingQuay) ? bankPlace : undefined;
     const s = settingFor(port ? atBerth(place,port) : bank || place, year);
+    // settingFor judges a town by its region's date of first towns; this rank is the place's own record.
+    if (older && place.id === older.id && older.settlement !== "village") s.settlement = older.settlement;
     if (port || bank) s.settlementPattern="waterfront";
     const roles: [RegExp, string][] = [
       [/\bhunter\b/, "Hunter"],
@@ -741,7 +812,7 @@ function resolvePrompt(
       ...(resident?.aliases ?? []),
       ...(venue ? [venue.prompt.exec(q)?.[0], venue.named?.exec(q)?.[0], room?.label, venue.role, post?.match, title,
         "palace", "royal", "court", "household", "circa", "female", "male", "play as", "start as", "begin as"] : []),
-      ...places.flatMap((p) => [p.name, ...p.aliases]),
+      ...places.flatMap((p) => [p.name, ...p.aliases]), older?.name,
       ...periods.flatMap(([words]) => words),
       ...zones.flatMap(([words]) => words),
       // A spacecraft in Renaissance Florence is not understood.
@@ -769,6 +840,15 @@ function resolvePrompt(
         " ",
       )
       .trim();
+    // A prompt that names only a place and a time starts as someone who lives and works there.
+    if (s.role === "Traveler" && !rest && !inside && !namedRole) {
+      const work = localWork(s, seed, random(seed, "local-work", q), (l) =>
+        tillersHome(s, l.label) === s.settlement && (s.settlementPattern === "waterfront" || !WATERSIDE_WORK.includes(l.id)));
+      if (work) {
+        s.role = s.characterName = work.label;
+        if (work.fromBeliefs) s.brief = { ...s.brief, work: work.id };
+      }
+    }
     const dated = !undated;
     // An underground or shipboard start with no place has its own default place.
     const needsInterpretation = (!venue && !inside && (!located || !dated)) || !!rest;

@@ -1,4 +1,4 @@
-import { CARDS, railBoss, type ChoiceCard } from "../content/cards";
+import { CARDS, railBoss, type CardEffect, type ChoiceCard } from "../content/cards";
 import { matchesCharacterScope } from "../content/characters/resolve";
 import type { WorldSetting } from "../content/geography/types";
 import { random } from "./random";
@@ -12,16 +12,34 @@ const effort = {
   wait: [45, -4],
 };
 
-export function openingCard(brief: WorldSetting["brief"]): ChoiceCard | undefined {
+export function openingCard(brief: WorldSetting["brief"], branch?: number, person?: string): ChoiceCard | undefined {
   if (!brief?.choices || !brief.hook) return;
+  const first = branch === undefined ? undefined : brief.choices[branch];
+  const next = first?.followUp;
+  const companion = (person ?? first?.who ?? brief.moment?.with[0])?.split(" ")[0];
   return {
-    id: "opening", slot: "opening", text: brief.hook, evidence: "inferred",
-    choices: brief.choices.map(({ label, effort: pace, outcome }) => {
+    id: next ? "opening:follow" : "opening", slot: "opening", text: first?.outcome ?? brief.hook, evidence: "inferred",
+    lapse: next && { line: next.missed },
+    choices: (next?.choices ?? brief.choices).map(({ label, effort: pace, outcome, effect }) => {
       const [minutes, fatigue] = effort[pace];
-      return {
-        label, line: outcome, note: `${minutes} min · ${fatigue > 0 ? "+" : ""}${fatigue} fatigue`,
-        then: [{ type: "minutes", n: minutes }, { type: "fatigue", n: fatigue }],
-      };
+      const then: CardEffect[] = [];
+      let note = `${minutes} min · ${fatigue > 0 ? "+" : ""}${fatigue} fatigue`;
+      if (effect === "trust" || effect === "distrust") {
+        const delta = effect === "trust" ? 1 : -1;
+        then.push({ type: "regard", delta });
+        note += ` · ${companion ?? "companion"} ${delta > 0 ? "+1" : "−1"} trust`;
+      } else if (effect === "earlyReturn" || effect === "lateReturn") {
+        const early = effect === "earlyReturn";
+        then.push({ type: "splashdown", n: early ? -90 : 90 });
+        note += ` · splashdown 90 min ${early ? "earlier" : "later"}`;
+      } else if (effect) {
+        const item = effect === "earn" || effect === "pay" ? "coin" : "bread";
+        const n = effect === "earn" || effect === "receiveBread" ? 1 : -1;
+        then.push({ type: "item", item, n });
+        note += ` · ${n > 0 ? "+1" : "−1"} ${item}`;
+      }
+      then.push({ type: "minutes", n: minutes }, { type: "fatigue", n: fatigue });
+      return { label, line: outcome, note, then };
     }),
   };
 }

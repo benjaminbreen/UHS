@@ -11,7 +11,8 @@ const gain = (text: string, items: string[], n: number) => ({
   check: { type: "gain" as const, items, n },
 });
 const workText = (role: string) => {
-  const title = role.toLowerCase();
+  // A written role ("king of Macedon") keeps its capitals; a job label is lowered.
+  const title = /^[a-z]/.test(role) ? role : role.toLowerCase();
   const article = /^[aeiou]/.test(title) ? "an" : "a";
   return `Do a full day's work as ${article} ${title}.`;
 };

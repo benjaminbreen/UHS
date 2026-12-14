@@ -603,20 +603,22 @@ export function createEnvironment(
     let dike = false;
     let reaches: number[] | undefined, wetPlaya: number | undefined;
     let waterGradientOverride: readonly [number, number] | undefined;
+    let web = false;
     // Distributaries: the contours of two smooth fields cross the delta plain
     // as a web of channels round low islands, the town on its own mound.
     if (ws.delta && water > 1.5) {
-      const web =
+      const channel =
         Math.min(
           Math.abs(noise(seed, fx, fy, 46, "delta-a") - 0.5) * 64,
           Math.abs(noise(seed, fx + 311, fy - 97, 70, "delta-b") - 0.5) * 98,
         ) -
         (0.9 + noise(seed, fx, fy, 30, "delta-width") * 1.5) +
         placePush(x, y, 0.5);
-      if (web < water) {
-        water = web;
+      if (channel < water) {
+        water = channel;
         kind = "river";
         shoreWidth = 1.4;
+        web = true;
       }
     }
     if (ws.delta) floodplain = Math.max(floodplain, 40);
@@ -899,6 +901,7 @@ export function createEnvironment(
       moisture,
       ...(landscape && water >= 0 ? { landscape } : {}),
       ...(fall ? { fall: true } : {}),
+      ...(web && water < 0 ? { web: true } : {}),
       ...(waterGradient ? { waterGradient } : {}),
       ...(quay ? { quay } : {}),
       // Intertidal mudflats form on macrotidal bays, river deltas and coastal

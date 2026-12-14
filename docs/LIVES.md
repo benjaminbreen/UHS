@@ -236,8 +236,11 @@ general robbers where nothing more specific is on file.
   wartime and on lawless frontiers, low after modern policing. One encounter
   per twelve hours at most.
 - **The scene.** The party walks up dressed and armed as their livelihood, and
-  a card offers pay, run or fight (press gangs: argue, run or fight). Fighting,
-  or being caught running, starts a real fight. Robbers who beat the player
+  a card offers pay, run or fight (press gangs: argue, run or fight). They
+  start out of sight, or nearer where the ground is hemmed in; where nobody
+  could walk to the player (an islet, a walled yard) there is no encounter and
+  no card. Fighting, or being caught running, starts a real fight, and the
+  card closes at once so the fight has the screen. Robbers who beat the player
   take half their coin, and one with a blade can kill; a press gang holds
   them two days.
 

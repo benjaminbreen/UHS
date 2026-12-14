@@ -1372,6 +1372,17 @@ describe("survival and local danger", () => {
     risk.mockRestore();
   });
 
+  it("raises no robbery where the robbers have no way to reach the player", () => {
+    const e = body();
+    const risk = vi.spyOn(e, "danger").mockReturnValue({ ...e.danger(), hourlyRisk: 12, areaRisk: 2 });
+    const route = vi.spyOn(e as unknown as { findRoute(): { path: unknown[] } }, "findRoute").mockReturnValue({ path: [] });
+    act(e, { type: "wait", seconds: 7200 });
+    expect(e.state.encounter).toBeUndefined();
+    expect(e.cards.some((c) => c.choose?.card.startsWith("accost:"))).toBe(false);
+    route.mockRestore();
+    risk.mockRestore();
+  });
+
   it("interrupts with a replayable robbery choice and enforces its costs and cooldown", () => {
     const e = body(), p = e.state.player;
     p.inventory.coin = 5;

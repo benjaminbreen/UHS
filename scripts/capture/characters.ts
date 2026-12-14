@@ -2374,7 +2374,7 @@ const presets: Record<string, (page: Page) => Promise<void>> = {
       const { places } = await import("/src/content/geography/places.ts" as string);
       const { settingFor } = await import("/src/content/geography/resolve.ts" as string);
       const { generateCharacter } = await import("/src/content/characters/generate.ts" as string);
-      const cellW = 60, cellH = 76, cols = 10, per = 6, z = 3;
+      const cellW = 84, cellH = 84, cols = 10, per = 6, z = 3;
       const doll = document.createElement("canvas"), bike = document.createElement("canvas");
       doll.width = doll.height = 80; bike.width = CYCLE_W; bike.height = CYCLE_H;
       const dc = doll.getContext("2d")!, bc = bike.getContext("2d")!;
@@ -2403,12 +2403,22 @@ const presets: Record<string, (page: Page) => Promise<void>> = {
             const x = col * cellW + cellW / 2, y = row * cellH + cellH - 9;
             const flip = face > 4;
             const art = paintCycle(look, frame < 0 ? "side" : VIEWS[face], { crank: Math.max(0, frame), spin: Math.max(0, frame) * 5, parked: frame === -1, fallen: frame === -2 });
-            put(art.under, x, y, flip);
+            if (frame < 0) put(art.under, x, y, flip);
+            // A chair's rear bearer goes down behind the frame, with the rider, or in front of it.
+            const behind = (layer: string) => {
+              if (frame < 0 || art.mate?.layer !== layer) return;
+              drawCharacterG(dc, c.appearance, face >> 1, art.pose, (frame + 4) % 8, undefined, face, "neutral");
+              ctx.drawImage(doll, Math.round(x + (flip ? -1 : 1) * art.mate.at[0] - 40), y - art.mate.at[1] - 77);
+            };
             if (frame >= 0) {
+              behind("back");
+              put(art.under, x, y, flip);
               drawCharacterG(dc, c.appearance, face >> 1, art.pose, frame, undefined, face, "neutral");
               ctx.drawImage(doll, Math.round(x + (flip ? -1 : 1) * art.rider[0] - 40), y - art.rider[1] - 77);
+              behind("mid");
             }
             put(art.over, x, y, flip);
+            behind("front");
           });
           ctx.fillStyle = "#1e2b1c"; ctx.font = "7px monospace";
           ctx.fillText(`${kind} ${year}`, 3, row * cellH + 8);

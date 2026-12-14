@@ -74,17 +74,29 @@ const sexSchema = z.enum(["male", "female"]);
  * `documented` keeps the record apart from what was filled in. */
 /** Where a staged opening is set: the player's house, the nearest building of that kind, or where they stand. */
 export const momentRooms = ["home", "hall", "temple", "tavern", "bath", "school", "theatre", "hotel", "outside"] as const;
+const response = z.object({
+  label: z.string().trim().min(1).max(80),
+  effort: z.enum(["rush", "steady", "wait"]),
+  outcome: z.string().trim().min(1).max(220),
+  effect: z.enum(["trust", "distrust", "earn", "pay", "receiveBread", "giveBread", "earlyReturn", "lateReturn"]).optional(),
+}).strict();
 export const startBriefSchema = z
   .object({
     figure: z.string().min(1).max(120).optional(),
     work: z.string().min(1).max(60).optional(),
     sex: sexSchema.optional(),
     hook: z.string().min(1).max(500).optional(),
-    choices: z.array(z.object({
-      label: z.string().trim().min(1).max(80),
-      effort: z.enum(["rush", "steady", "wait"]),
-      outcome: z.string().trim().min(1).max(220),
-    }).strict()).min(2).max(3).optional(),
+    choices: z.array(response.extend({
+      /** Where this response takes the player, or whom it is done with: its follow-up is answered there.
+       * `who` is a name from `kin` or `figures`, or "boss" or "neighbour" for the town's own. */
+      at: z.enum(["home", "hall", "temple", "tavern", "bath", "school", "theatre"]).optional(),
+      who: z.string().min(1).max(80).optional(),
+      followUp: z.object({
+        within: z.number().int().min(10).max(180),
+        missed: z.string().trim().min(1).max(180),
+        choices: z.array(response).length(2),
+      }).strict(),
+    })).min(2).max(3).optional(),
     aim: z
       .object({ text: z.string().min(1).max(240), reason: z.string().min(1).max(240), means: z.string().min(1).max(240) })
       .strict()

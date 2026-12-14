@@ -1638,7 +1638,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   const promptHints = useMemo(
     () => (active ? narratorPrompts(runtime.engine, weather.condition) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [active, runtime, obs.manifest.seed, p.pos.space, Math.round(p.pos.x / 6), Math.round(p.pos.y / 6), weather.condition, Math.floor(obs.clock / 3600)],
+    [active, runtime, obs.manifest.seed, p.pos.space, voyage?.landed, Math.round(p.pos.x / 6), Math.round(p.pos.y / 6), weather.condition, Math.floor(obs.clock / 3600)],
   );
   useEffect(() => {
     if (!active || promptHints.length < 2 || command || narratorOpen || modal) return;
@@ -2795,9 +2795,14 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                 {sideTab === "today" && (() => {
                   const pr = runtime.engine.state.complex?.kind === "prison" ? runtime.engine.state.complex : undefined;
                   const fug = !pr ? runtime.engine.state.fugitive : undefined;
-                  const brief = day === 1 ? setting?.brief : undefined;
+                  const { openingDue, record } = runtime.engine.state;
+                  const follow = day <= 2 && setting?.brief?.choices ? record?.find((r) => r.card === "opening:follow") : undefined;
+                  const brief = day === 1 || openingDue || follow?.day === day - 1 ? setting?.brief : undefined;
                   const scene = brief?.hook ?? brief?.moment?.doing;
-                  const answered = brief?.choices && runtime.engine.state.record?.find((r) => r.card === "opening");
+                  const first = brief?.choices && record?.find((r) => r.card === "opening");
+                  const answered = follow ?? first;
+                  const errand = decision && runtime.engine.openingErrand();
+                  const branch = first && brief?.choices?.[first.choice];
                   const companion = scene && obs.actors.find((a) => a.kind === "human" && a.pos.space === p.pos.space &&
                     (brief?.moment?.with.includes(a.name) || brief?.kin?.some((k) => k.name === a.name) || brief?.figures?.some((f) => f.name === a.name)));
                   const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
@@ -2807,14 +2812,23 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                     {scene && (
                       <div className="today-scene">
                         {answered ? <div role="status">
-                          <b>{brief?.choices?.[answered.choice]?.label}</b>
+                          <b>{follow ? follow.choice < 0 ? "Time ran out" : branch?.followUp.choices[follow.choice]?.label : branch?.label}</b>
                           <p>{answered.line}</p>
                         </div> : <p>{scene}</p>}
                         {decision ? <div className="opening-choices">
-                          {decision.choices.map((c, choice) => <button key={choice}
-                            onClick={() => runtime.command({ type: "choose", card: decision.id, choice })}>
-                            {c.label}<small>{c.note}</small>
-                          </button>)}
+                          {openingDue && <small>{Math.ceil((openingDue - obs.clock) / 60)} min left to decide</small>}
+                          {errand && !errand.met && <button onClick={() => {
+                            if (phone) setSidebar(false);
+                            if (errand.actor) runtime.setOff({ kind: "seek", actor: errand.actor, label: errand.label });
+                            else runtime.approach(errand.place!, () => {});
+                          }}>Go to {errand.label} →</button>}
+                          {decision.choices.map((c, choice) => {
+                            const command = { type: "choose" as const, card: decision.id, choice };
+                            const unavailable = runtime.engine.validate(command);
+                            return <button key={decision.id + choice} disabled={!!unavailable} onClick={() => runtime.command(command)}>
+                              {c.label}<small>{unavailable ?? c.note}</small>
+                            </button>;
+                          })}
                         </div> : companion ? <button onClick={() => {
                           if (phone) setSidebar(false);
                           if (distance(p.pos, companion.pos) <= 2.5) openDialogue(companion.id);

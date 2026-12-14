@@ -116,11 +116,25 @@ printf '%s\n' 'look' 'shot artifacts/start.png' 'goto b1' 'enter b1' 'shot artif
   npm run shot -- --play --setting "Weaver in Oaxaca 1650" --seed playtest
 ```
 
-Extra browser commands in `--play`: `shot <out.png>`, `zoom <n>`, `at <x> <y> [space]`
-(teleport), `key <k>`, `click <label-or-selector>`, `js <expression over r>` and
-`eval <statements over r>`, where `r` is the live runtime. `tap <x> <y>` touches
-the page at a viewport pixel (a screenshot pixel divided by the `@` scale), a
-finger at phone size and the mouse otherwise: tap-to-walk, the joystick, buttons.
+`--play` also drives the page the way a person does. A `<target>` is what the
+control is called on screen (the label of a button, tab, link, field or option,
+else any visible text) or a CSS selector:
+
+| Command | Does |
+|---|---|
+| `ui` | Lists every control that can be used now: role, label, value, disabled, and the pixel to tap. Controls under a modal are left out |
+| `text [target]` | The visible text of the page, or of one panel (`text .today-scene`) |
+| `click`, `dblclick`, `rightclick`, `hover <target>` | The mouse on a control |
+| `fill <target> = <value>`, `select <target> = <option>` | A text field or a dropdown |
+| `type <text>`, `key <k>`, `hold <k> <ms>` | The keyboard: text into the focused field, one press, or a key held (`hold f 3000` works, `hold ArrowLeft 1200` walks) |
+| `tap <x> <y>`, `drag <x1> <y1> <x2> <y2>`, `scroll <dy> [x y]` | A viewport pixel (a screenshot pixel divided by the `@` scale): a finger at phone size and the mouse otherwise |
+| `pause <ms>` | Real time, for a walk or animation to play out. `wait` is game time |
+| `shot <out.png>`, `zoom <n>`, `at <x> <y> [space]` | Screenshot, map zoom, teleport |
+| `js <expression over r>`, `eval <statements over r>` | The live runtime `r`, for what no command reports |
+
+Prefer the page commands when the thing under test is the interface: `click Go
+to the guild hall` then `pause 20000` exercises the button and the walk, where
+`goto` would skip both.
 
 A command that fails replies `"status": "error"` and the session goes on. A
 browser error during play is added to the next reply as `pageErrors`.

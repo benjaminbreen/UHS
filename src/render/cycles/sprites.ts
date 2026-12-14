@@ -12,6 +12,7 @@ export interface CycleFrame {
   rider: [number, number];
   pose: CyclePose;
   contact: [number, number];
+  mate?: { at: [number, number]; layer: "back" | "mid" | "front" };
 }
 
 /** Painted cycle frames as scene textures, made the first time each is asked for. */
@@ -41,6 +42,7 @@ export class CycleSprites {
       rider: art.rider,
       pose: art.pose,
       contact: art.contact,
+      mate: art.mate,
     };
     this.frames.set(key, frame);
     if (smallMemoryDevice() && this.frames.size > 32) {

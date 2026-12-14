@@ -49,11 +49,28 @@ description and pace.
   ordinary. A role with no place ("car thief", "a thief") gets a city and
   year inside that work's dates and region. Words for a vessel ("astronaut",
   "cosmonaut") go aboard it, but count as unrecognised before its date.
+- **Authored starts.** `src/content/geography/authored-starts.ts` lists starts
+  asked for by name: "death of Socrates", "Ides of March", "last day of
+  Pompeii", "Ea-nasir", "Great Fire of London", "Apollo 8", "Versailles",
+  "Lincoln's last day", "Kon-Tiki", "Alexander Selkirk", "tomb robber",
+  "Paris exposition", "Chicago world's fair". A row is the keys, a prompt the
+  parser already places and stages, optionally who the player is, and a
+  hand-written `brief` in the shape World Weaver returns (hook, choices, aim,
+  kin, figures, tidings, moment). The whole prompt must be a key, so "Versailles
+  1750" is still an ordinary description. The Overlook's opening is
+  `overlookBrief` in the same file.
 - **World Weaver.** By default a submitted description goes to the optional
   `/api/world-weaver` endpoint (`server/world-weaver.ts`, Vercel handler
   `api/world-weaver.ts`), even when the local matcher recognises it. The model
   can supply coordinates for places outside the catalog. An explicit situation
-  recognised locally supplies its terrain, camp and head count. The endpoint uses `OPENAI_API_KEY` and
+  recognised locally supplies its terrain, camp and head count. A keyword
+  start the matcher marks `authored` is returned as matched, with no model
+  call: the Overlook Hotel ("the shining", "redrum"), a film, play or kind
+  of theatre typed alone ("kabuki", "watching Casablanca"), and the rows of
+  `authored-starts.ts` (below). A room named
+  locally ("in a tavern") becomes `startIn` unless the model stages its own
+  moment. The model is told what the local reading will stage (underground,
+  aboard, a camp, a named house or fair, a room) so its hook fits. The endpoint uses `OPENAI_API_KEY` and
   `UHS_WORLD_WEAVER_MODEL` (default `gpt-6-luna`), is on when the key is set
   unless `UHS_WORLD_WEAVER_ENABLED=0`, and checks
   `UHS_WORLD_WEAVER_ACCESS_CODE` (`UHS_CLASSROOM_CODE` is an alias). Never give
@@ -61,7 +78,13 @@ description and pace.
   model again. Tests inject a fake provider. It fills `condition` and
   `weather` like the parser, and falls back to the parser's reading of them.
   Each generated life has an immediate problem and two or three responses
-  in Today. For a particular scene ("Socrates about to drink the hemlock") it also
+  in Today. Each branch includes a timed follow-up, its two possible actions
+  and what happens if the player misses it. Both decisions come from the
+  same request. Luna can change the first companion's trust by one, give or
+  take one coin or loaf, or shift a capsule's splashdown by 90 minutes.
+  In a capsule, the action bar suggests things to do in flight and switches
+  to recovery prompts at splashdown.
+  For a particular scene ("Socrates about to drink the hemlock") it also
   returns `brief.moment`: a kind of room, who of the named kin and figures is
   there, and what they are doing. `Engine.startMoment` starts the player in the
   nearest building of that kind (their own house if the town has none) with
@@ -93,7 +116,17 @@ description and pace.
   built by `npm run prepare:atlas`). Catalog rank is modern prominence;
   `src/content/settlements/urban-form/` and `src/content/geography/onsets.ts`
   date it down (when a place can be a town, when farming began). Before the
-  farming onset a place is a camp.
+  farming onset a place is a camp. A prompt that names no catalog place is
+  tried against `historic-places.generated.json`: the dated towns of the travel
+  gazetteer the catalog lacks (Uruk, Pompeii, Carthage), built from the
+  settlement bands by `node scripts/prepare-historic-places.mjs`. Such a place
+  takes its town rank from its own dated record, and a dated prompt must fall
+  within its life.
+- **Work.** A prompt that names a place and time but no work starts as someone
+  who works there, drawn as a random start draws it (`localWork` in
+  `resolve.ts`), kept to work that leaves the start in the place named. A
+  share of city starts still open at court or in the covered market. "Traveler" is
+  for a prompt that asks for one, or names work the place does not have.
 - **Content.** `src/content/geography/pack.ts` adapts a setting to the content
   and art packs. Buildings, households, props and labels resolve from
   coordinates and year; the twelve cultural families are fallbacks that dated

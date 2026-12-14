@@ -177,6 +177,8 @@ import {
   ice as iceSound,
   motorPutt,
   trickChime,
+  sprintAir,
+  vaultOff,
   railway as railSounds,
 } from "../audio/sfx";
 import { mountSpec, type MountGait } from "../core/riding";
@@ -2016,6 +2018,8 @@ export class WorldScene extends Phaser.Scene {
   private sprungOff(spring: NonNullable<Runtime["engine"]["lastSpring"]>) {
     this.thud(40);
     this.flowHit();
+    const actor = "who" in spring ? this.runtime.engine.state.actors.find((a) => a.id === spring.who) : undefined;
+    void gameAudio()?.sound(vaultOff(actor && voiceOf(actor)), "vault");
     if ("who" in spring) return;
     this.faunaMotion.leap(faunaSpriteId(spring.group, spring.n), 3, 0.2);
     const call = callOf(spring.species);
@@ -3473,7 +3477,7 @@ export class WorldScene extends Phaser.Scene {
     rt.rideGait = 0;
     rt.rideCombo = 0;
     this.nextInput = time + 220;
-    if (was > spec.cruise * (spec.tall ? 0.75 : 1.12)) rt.command({ type: "interact", action: "cycle-spill", target: spec.tall ? "header" : "crash", speed: was });
+    if (!spec.pulled && was > spec.cruise * (spec.tall ? 0.75 : 1.12)) rt.command({ type: "interact", action: "cycle-spill", target: spec.tall ? "header" : "crash", speed: was });
     else if (was > 6 && im) {
       this.kickDust(im.x + mx * 6, im.y, 5, 0.9);
       this.cameras.main.shake(80, 0.002);
@@ -9687,6 +9691,9 @@ export class WorldScene extends Phaser.Scene {
           }
           this.motionDuration *= (1 + (this.runtime.engine.state.player.fatigue > 65 ? 0.14 : 0) + (this.loadWeights.get("player") ?? 0) * 0.12) / gait.pace;
           if (this.shiftHeld) this.runMs = this.motionDuration / Math.hypot(dx, dy);
+          // Two slow swells that never line up, so the wind comes and goes.
+          if (this.shiftHeld && this.runSteps === RUN_RAMP.length - 1)
+            void gameAudio()?.sound(sprintAir(0.5 + 0.3 * Math.sin(time / 900) + 0.2 * Math.sin(time / 2300)), "sprint");
           this.nextInput = time + this.motionDuration;
           this.lastTick = time;
           if (!this.vault(dx, dy, time)) {
@@ -9863,7 +9870,11 @@ export class WorldScene extends Phaser.Scene {
         }
       }
       const person = this.humanActors.get(id);
-      if (person && this.characters && perf.characterPoses) {
+      // Whoever has the back of the player's chair is drawn with it, not where they stand.
+      if (id !== "player" && id === this.runtime.engine.state.player.riding?.cycle?.mate) {
+        im.setVisible(false);
+        this.shadows.get(id)?.setVisible(false);
+      } else if (person && this.characters && perf.characterPoses) {
         let human = person;
         // The live camera scrolls by fractions of a pixel; a figure on a
         // half pixel shimmers against the ground, which sits on whole ones.
@@ -10345,6 +10356,7 @@ export class WorldScene extends Phaser.Scene {
         } else if (cycleLook) {
           if (id === "player") this.riderImage?.setVisible(false);
           const look = cycleLook;
+          const mate = ridingMount?.cycle?.mate ? this.humanActors.get(ridingMount.cycle.mate) : undefined;
           let riderImg = this.mountedRiders.get(id);
           if (!riderImg) this.mountedRiders.set(id, (riderImg = this.add.image(im.x, im.y, im.texture.key)));
           const air = id === "player" ? this.airProgress(im) : -1;
@@ -10366,6 +10378,13 @@ export class WorldScene extends Phaser.Scene {
             tint: this.tint,
             riderTexture: (pose, frame, dir8) =>
               dolls.frame({ ...human, direction: dir8 >> 1, facing: dir8 }, pose, frame, prop, 0, condition, this.feeling(id, human)),
+            mateTexture: mate && ((pose, frame, dir8) => {
+              const key = dolls.frame({ ...mate, direction: dir8 >> 1, facing: dir8 }, pose, frame);
+              // Their own hidden figure holds the same frame: the doll cache keeps only the last one drawn for each person.
+              const own = this.entities.get(mate.id);
+              if (key && own && own.texture.key !== key) own.setTexture(key);
+              return key;
+            }),
           });
         } else if (ridingMount && mountSpecNow) {
           this.cycle.hide(id);

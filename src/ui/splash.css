@@ -211,9 +211,15 @@
 .splash form button:hover svg {
   color: #f5d48c;
 }
-.splash-examples {
-  gap: 4px 18px;
+.splash-examples { gap: 12px; }
+.splash-example-list {
+  display: flex;
+  flex: 1;
   flex-wrap: wrap;
+  gap: 0 18px;
+  min-width: 0;
+  height: 44px;
+  overflow: hidden;
 }
 .splash-examples button {
   padding: 0;
@@ -223,10 +229,7 @@
   text-decoration-color: #61708b;
   text-underline-offset: 4px;
 }
-.splash-examples button:last-child {
-  width: 44px;
-  margin-left: auto;
-}
+.splash-examples > button { width: 44px; }
 .splash-divider {
   gap: 16px;
   margin: calc(var(--splash-gap) * .6) 0 var(--splash-gap);
@@ -597,7 +600,7 @@
   .splash-heading { font-size: 20px; }
   .splash-heading span { font-size: 10px; letter-spacing: .5px; }
   .splash .splash-input textarea { font-size: 18px; }
-  .splash-examples { gap: 0 12px; }
+  .splash-example-list { gap: 0 12px; }
   .splash-examples button { font-size: 14px; }
   .splash-actions {
     display: grid;
@@ -615,9 +618,10 @@
 }
 @media (max-width: 520px) {
   .splash .splash-person { width: 48px; height: 48px; }
-  .splash-examples { justify-content: space-between; gap: 0 6px; }
+  .splash-examples { gap: 6px; }
+  .splash-example-list { gap: 0 10px; }
   .splash-examples button { font-size: min(13px, 3.7vw); }
-  .splash-examples button:last-child { width: 32px; margin-left: 0; }
+  .splash-examples > button { width: 32px; }
 }
 .splash-person {
   flex: none;

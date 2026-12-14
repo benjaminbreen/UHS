@@ -13,10 +13,24 @@ Entry files: `src/content/economy/recipes.ts`, `src/content/economy/processes.ts
 
 ## The shape of a day
 
-World Weaver starts with a decision in Today. Each response shows its cost
-in time and fatigue. The game records the chosen outcome once and keeps it
-in Today for the rest of the first day. Staged openings set aside that day's
-work and errands. Away from town, the sidebar shows the voyage, remaining
+World Weaver starts with a decision in Today. Each response reveals a
+different problem with two ways to resolve it. The countdown starts after
+the first action and stops when you choose a response. Missing the deadline
+closes the opportunity and records what happened. Actions show their time,
+fatigue and any change to trust, inventory or splashdown time. You need the
+item to give it away and the person nearby to change their trust.
+A response can lead to a person or a kind of building (`who`, `at`). `who`
+is one of the opening's named people, or "boss" or "neighbour", which the
+game fills with real people of the town. Today
+then offers **Go to …**, the second decision can only be answered there, and
+its countdown is at least 45 minutes. A town without that building drops the
+requirement. Labels and outcomes may use the work cards' slots (`{boss}`,
+`{work}`, `{good}`, `{crop}`).
+
+An opening sets aside the first day's work, errands and callers only until
+it is answered or lapses; then the day is the person's own. A staged scene
+with nothing to decide holds the whole first day.
+Away from town, the sidebar shows the voyage, remaining
 light underground or camp supplies. Prison has its own routine and map.
 
 The player wakes at the trade's hour (a recipe's `rises`: bakers at three,
@@ -129,8 +143,9 @@ workplace, with cards in `cards/office.ts`. The work of `future-work.ts` has its
 `future-recipes.ts` and cards in `cards/future.ts`. The street trades, with the lamplighter, night watchman, water carrier
 and chimney sweep, have theirs in `street-recipes.ts` and `cards/street.ts`. Office staff are paid a wage by
 their supervisor (a recipe's `boss` names who pays, where it is not the
-local foreman). Scholars and scribes keep the
-older day of writing for whoever needs it.
+local foreman). Scribes write for clients, copy texts or keep accounts. In
+Mesopotamia from about 3400 to 500 BCE they shape a clay tablet, tally barley
+deliveries and roll a seal. The count and seal can each cost time or pay.
 
 A recipe's `paid` says how the day turns into coin: a wage (3), takings (2,
 plus the goods made) or a client's fee (2 to 5, more from a richer house).
@@ -168,6 +183,10 @@ a proper day; do not add a new step system.
 - `pit` and `face` (`minePlace` in `src/core/sewer.ts`): the shaft bottom or
   adit mouth of the household's mine, and the day's stall at a face, stope or
   salt chamber. The last step at the pit brings the miner back up.
+
+The player keeps the requested trade even if the town has no vacancy or
+specialist workshop. The household work site remains available. A fisher
+without a boat works from a reachable bank when there is one.
 
 At the `grounds` step a fisher plays the fishing game instead of holding to
 work (`src/ui/fishing/`, opened by the work card's **Fish** button or F). It
@@ -307,7 +326,8 @@ anyone watching tell others the player did, at the tone of the choice's
 regard. A note under a choice says only what its effects do.
 
 Effects (`CardEffect`): `day`, `pay`, `minutes`, `sleep`, `fatigue`, `item`,
-`forfeit`, `regard`, `hurt`, `tend`, `care`, `go`, `risk` (may start an
+`splashdown` (minutes added to a capsule flight), `forfeit`, `regard`,
+`hurt`, `tend`, `care`, `go`, `risk` (may start an
 illness). With the person's household: `give` (the day's goods off the wage
 and into their store), `credit` (their house owes yours, as a
 `Household.credit` that sours each day it is unpaid), `collect`, `forgive`.

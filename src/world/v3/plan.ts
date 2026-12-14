@@ -11,7 +11,7 @@ import { regionalLook } from "../../content/graphics/regional-looks";
 import { mediterraneanShrineFrame, mediterraneanProp } from "../../content/graphics/mediterranean-buildings";
 import { resolveJunctions } from "./junctions";
 import { kerbsideFor } from "../../content/settlements/streets/kerbside";
-import { CYCLE_SPECS, cycleKindsFor, cycleLabel, cycleLookFor } from "../../core/cycles";
+import { CYCLE_SPECS, cycleKindsFor, cycleLabel, cycleLookFor, cycleLookOf, rickshawsAt } from "../../core/cycles";
 import { SITES, siteLayout } from "./sites";
 import { composeStreetGeometry } from "./street-geometry";
 import { planCamp } from "./camps";
@@ -34,6 +34,7 @@ import {
   townWorkContext,
   resolveCharacterContext,
   workAt,
+  sexOdds,
 } from "../../content/characters/resolve";
 import { workplaceFor } from "../../content/characters/workplace";
 import type { Livelihood, Rank } from "../../content/characters/context-types";
@@ -127,7 +128,7 @@ import {
 import { plazaKitFor, squareKind, type PlazaPiece } from "../../content/settlements/plaza";
 import type { Actor, Pack, Place, Point, Position, Terrain, WorldObject } from "../../core/types";
 import { proceduralName } from "../../content/geography/character";
-import { random } from "../../core/random";
+import { pickWeighted, random } from "../../core/random";
 import { noise } from "../geography/noise";
 import { KEEPERS, SHOP_TRADES } from "../../content/settlements/signs";
 import {
@@ -1513,15 +1514,15 @@ export function planSettlement(
       ].entries()) {
         marketPitch({ x, y: court.y + court.h - 2 }, `${site.id}-market-${i}`, i + Math.floor(rand("stall") * 3));
       }
-      // Costermongers' barrows work the square's upper edge; in Tokyo the
-      // rickshaws wait there for fares.
-      if (industrialAge && meiji && min >= 9)
+      // Costermongers' barrows work the square's upper edge; where rickshaws
+      // ply for hire they wait there for fares, and can be taken out.
+      const stand = pack.setting && rickshawsAt(pack.setting.year, modernity(pack.setting).id) ? pack.setting : undefined;
+      if (stand && min >= 9)
         for (const [i, x] of [court.x + inset + 1, court.x + court.w - inset - 3].entries()) {
-          const at = { x, y: court.y + 2 };
+          const at = { x, y: court.y + 2 }, id = `${site.id}-square-rickshaw-${i}`;
           if (plan.solid.has(cellKey(x, at.y)) || !dry({ ...at, w: 1, h: 1 }, false)) continue;
-          plan.solid.add(cellKey(x, at.y));
-          plan.objects.push({ id: `${site.id}-square-rickshaw-${i}`, name: "Rickshaw", kind: "monument",
-            sprite: "study-propb-rickshaw-0", pos: pos(at), inventory: {} });
+          plan.objects.push({ id, name: "Rickshaw", kind: "monument", sprite: "cycle", cycle: cycleLookOf("rickshaw", stand.year, modernity(stand).id, `${seed}:${id}`),
+            pos: pos(at), inventory: {}, claim: "landscape" });
         }
       dressSquare(court, cx, cy);
       if (!kit && industrialAge && pack.setting?.culture === "european" && min >= 11)
@@ -3411,6 +3412,8 @@ export function planSettlement(
               const rest = [at(-3), at(-4), at(-2)].find(open) ?? post;
               rests.push(rest);
               for (const night of [false, true]) {
+                // A gate had one porter on a shift; the pair flanks only a town's main gate by day.
+                if (j > 0 && (night || (!wall.precinct && i > 0))) continue;
                 const isGovWall = !!wall.precinct && wall.precinct.startsWith("gov-");
                 const wallGovId = isGovWall ? (wall.precinct!.slice(4) as GovComplexId) : undefined;
                 const wallSec = wall.precinct ? govSecurityFor(pack.setting, wallGovId, isGovWall ? "gov" : "castle") : undefined;
@@ -5836,7 +5839,7 @@ export function planSettlement(
         : lot.quarter === "market"
           ? "trader"
           : lot.quarter === "craft"
-            ? "craftsperson"
+            ? pickWeighted(() => rand("craft", i), workAt(characterContext!, "workshop", characterSex(seed, owner)), (l) => l.weight ?? 1)?.id ?? "craftsperson"
             : ruralAllowed &&
                 ((profile.livestock && canHerd && i % 3 === 1) ||
                   (stockyard && i % 9 === 4))
@@ -5854,9 +5857,12 @@ export function planSettlement(
                     "field",
                     characterSex(seed, owner),
                   )[0]?.id ?? "farmer")
+                : settlementKind === "camp" && characterContext
+                  ? pickWeighted(() => rand("band", i), workAt(characterContext, "wild", characterSex(seed, owner)),
+                      (l) => (l.weight ?? 1) * sexOdds(l, characterSex(seed, owner)))?.id
                 : takeUnstaffed();
     const preferredRanks: readonly Rank[] | undefined =
-      owner === "player"
+      owner === "player" || settlementKind === "camp"
         ? undefined
         : grandHouse
           ? ["elite", "gentry"]
@@ -8708,7 +8714,7 @@ export function planSettlement(
             seed,
             actor.id,
             actor.age ?? 34,
-            "Gatherer",
+            characterContext?.livelihoods.some((l) => l.id === "gatherer") ? "Gatherer" : undefined,
           ),
         );
     }

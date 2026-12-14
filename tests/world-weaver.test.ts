@@ -2,11 +2,14 @@ import { describe, it, expect } from "vitest";
 import { z } from "zod";
 import { resolveSetting, settingFor } from "../src/content/geography/resolve";
 import { places } from "../src/content/geography/places";
+import { settingSchema } from "../src/content/geography/types";
+import { authoredStarts } from "../src/content/geography/authored-starts";
 import { parseScenarioUrl, scenarioUrl } from "../src/content/geography/url";
 import { createSettingSession as createLocalSession } from "../src/runtime/session";
 import { composeIntro, introText } from "../src/core/intro";
 import { strictSchema } from "../server/json-schema";
 import { worldWeaver } from "../server/world-weaver";
+import { smallSession } from "./fixtures";
 const get = (text: string) => {
   const r = resolveSetting(text);
   if ("error" in r) throw Error(r.error);
@@ -53,6 +56,10 @@ describe("World Weaver setting resolution", () => {
     let calls = 0;
     const london = places.find((p) => p.id === "london")!;
     const setting = settingFor(london);
+    const followUp = { within: 15, missed: "The boats have left.", choices: [
+      { label: "Raise the alarm", effort: "rush", outcome: "The boatmen hear you." },
+      { label: "Watch the wind", effort: "steady", outcome: "You see the smoke drift inland." },
+    ] };
     const choice = {
       placeId: london.id,
       placeName: london.name,
@@ -70,8 +77,8 @@ describe("World Weaver setting resolution", () => {
       architecture: london.architecture,
       hook: "Your neighbour has spotted smoke by the river.",
       choices: [
-        { label: "Run to the quay", effort: "rush", outcome: "You see flames behind the boats." },
-        { label: "Watch the smoke", effort: "wait", outcome: "You spot a second plume." },
+        { label: "Run to the quay", effort: "rush", outcome: "You see flames behind the boats.", followUp },
+        { label: "Watch the smoke", effort: "wait", outcome: "You spot a second plume.", followUp },
       ],
     };
     const provider = (async () => {
@@ -126,6 +133,20 @@ describe("World Weaver setting resolution", () => {
     const camp = await worldWeaver(request("class", "Roman military camp"), env, provider);
     expect((await camp.json()).setting.situation.camp).toBe("military");
     expect(calls).toBe(2);
+    // Its own caller, so these do not spend the shared per-minute budget.
+    const keyword = async (prompt: string) => (await (await worldWeaver(new Request("http://local/api/world-weaver", {
+      method: "POST",
+      headers: { "X-World-Weaver-Code": "class", "x-forwarded-for": "keyword" },
+      body: JSON.stringify({ prompt }),
+    }), env, provider)).json()).setting;
+    const overlook = await keyword("the shining");
+    expect(overlook).toMatchObject({ placeId: "overlook-hotel", startIn: "hotel", venueRoom: "Colorado Lounge" });
+    expect(settingSchema.safeParse(overlook).success).toBe(true);
+    expect(await keyword("kabuki")).toMatchObject({ startIn: "theatre", venue: "kabuki-theatre" });
+    expect(calls).toBe(2);
+    expect((await keyword("a sailor on the Potemkin in Odessa, 1905")).startIn).toBeUndefined();
+    expect((await keyword("in a tavern in London, 1600")).startIn).toBe("tavern");
+    expect(calls).toBe(4);
     const named = await worldWeaver(
       new Request("http://local/api/world-weaver", {
         method: "POST",
@@ -161,6 +182,8 @@ describe("World Weaver setting resolution", () => {
         }),
       )) as typeof fetch;
     expect((await worldWeaver(request(), env, malformed)).status).toBe(502);
+    Object.assign(followUp.choices[0], { effect: "grant-any-item" });
+    expect((await worldWeaver(request(), env, provider)).status).toBe(502);
   });
   it("plays a named figure as themself: their work, people and aim, not a drawn trade", async () => {
     const alexandria = places.find((p) => p.id === "alexandria")!;
@@ -172,8 +195,18 @@ describe("World Weaver setting resolution", () => {
       figure: "Alexander III of Macedon", work: "ruler", sex: "male", age: 24, situation: null,
       hook: "Today you mark out the walls of your new city with barley meal.",
       choices: [
-        { label: "Pace the circuit", effort: "rush", outcome: "You find a gap by the harbour." },
-        { label: "Review the survey", effort: "steady", outcome: "You notice a bend in the line." },
+        { label: "Pace the circuit", effort: "rush", outcome: "You find a gap by the harbour.", followUp: {
+          within: 30, missed: "The builders moved on.", choices: [
+            { label: "Pay for more meal", effort: "steady", effect: "pay", outcome: "You mark out the missing section." },
+            { label: "Take Hephaestion’s advice", effort: "rush", effect: "trust", outcome: "You leave space for a gate." },
+          ],
+        } },
+        { label: "Review the survey", effort: "steady", outcome: "You notice a bend in the line.", followUp: {
+          within: 60, missed: "The men have started digging.", choices: [
+            { label: "Straighten the line", effort: "rush", outcome: "You shift the marker." },
+            { label: "Trace the slope", effort: "steady", outcome: "You follow the ridge." },
+          ],
+        } },
       ],
       aim: { text: "Conquer the Persian Empire.", reason: "You are heir to Philip's war.", means: "Lead the army east." },
       kin: [], figures: [{ name: "Hephaestion", role: "companion", sex: "male", documented: true, age: 26, tie: "closest friend" }],
@@ -216,17 +249,86 @@ describe("World Weaver setting resolution", () => {
     expect(engine.dailyGoals()).toEqual([]);
     expect(engine.openingDecision()?.choices).toHaveLength(2);
     const { clock } = s, fatigue = s.player.fatigue;
-    const choose = (actionId: string, choice: number) => engine.act({
-      actionId, expectedRevision: s.revision, command: { type: "choose", card: "opening", choice },
+    const choose = (actionId: string, choice: number, card = "opening") => engine.act({
+      actionId, expectedRevision: s.revision, command: { type: "choose", card, choice },
     });
+    expect(choose("premature", 0, "opening:follow").status).not.toBe("completed");
     expect(choose("bad", 2).status).not.toBe("completed");
     expect(choose("first", 0).status).toBe("completed");
     expect(s.record?.at(-1)?.line).toBe(choice.choices[0].outcome);
     expect(s.clock).toBe(clock + 300);
     expect(s.player.fatigue).toBeGreaterThanOrEqual(fatigue + 8);
-    expect(engine.openingDecision()).toBeUndefined();
     expect(choose("repeat", 1).status).not.toBe("completed");
-    expect(engine.dailyGoals()).toEqual([]);
+    const follow = engine.openingDecision()!;
+    expect(follow.choices.map((c) => c.label)).toEqual(choice.choices[0].followUp.choices.map((c) => c.label));
+    expect(s.openingDue).toBe(s.clock + 1800);
+    s.player.inventory.coin = 0;
+    expect(choose("unaffordable", 0, follow.id).status).not.toBe("completed");
+    const trust = friend.trust;
+    expect(choose("gate", 1, follow.id).status).toBe("completed");
+    expect(friend.trust).toBe(trust + 1);
+    expect(s.openingDue).toBeUndefined();
+    expect(engine.openingDecision()).toBeUndefined();
+    expect(choose("again", 1, follow.id).status).not.toBe("completed");
+    expect(s.record?.filter((r) => r.card === follow.id)).toHaveLength(1);
+    // The opening answered, the rest of the day is the person's own.
+    expect(engine.dailyGoals().find((g) => g.id === "day-of-work")?.text).toContain("a king of Macedon");
+  }, 60000);
+  it("closes a missed opportunity and records it once", () => {
+    const followUp = { within: 10, missed: "The cart leaves without you.", choices: [
+      { label: "Take the seat", effort: "rush" as const, effect: "pay" as const, outcome: "You pay the driver." },
+      { label: "Decline", effort: "steady" as const, outcome: "You wave goodbye." },
+    ] };
+    const engine = smallSession({ ...get("London 1666"), brief: {
+      hook: "A driver offers you a seat.", choices: [
+        { label: "Ask the fare", effort: "rush", outcome: "The fare is a coin.", followUp },
+        { label: "Help load the cart", effort: "steady", effect: "earn", outcome: "The driver pays you.", followUp },
+      ],
+    } }, "cart");
+    const s = engine.state, before = s.player.inventory.coin ?? 0;
+    engine.act({ actionId: "load", expectedRevision: s.revision, command: { type: "choose", card: "opening", choice: 1 } });
+    expect(s.player.inventory.coin).toBe(before + 1);
+    engine.act({ actionId: "miss", expectedRevision: s.revision, command: { type: "wait", seconds: 660 } });
+    expect(engine.openingDecision()).toBeUndefined();
+    expect(s.record?.filter((r) => r.card === "opening:follow")).toMatchObject([{ choice: -1, line: followUp.missed }]);
+    expect(engine.validate({ type: "choose", card: "opening:follow", choice: 0 })).toBeTruthy();
+  });
+  it("resolves every authored start, and sends a response to a building before its follow-up can be answered", () => {
+    for (const row of authoredStarts) {
+      const found = resolveSetting(`The ${row.keys[0].toUpperCase()}`, "authored");
+      if ("error" in found) throw Error(`${row.keys[0]}: ${found.error}`);
+      const { setting } = found, brief = setting.brief!;
+      expect(found.authored).toBe(true);
+      expect(settingSchema.safeParse(JSON.parse(JSON.stringify(setting))).success).toBe(true);
+      if (row.name) expect(setting).toMatchObject({ characterName: row.name, role: row.role, character: { age: row.age } });
+      const known = [...(brief.kin ?? []), ...(brief.figures ?? [])].map((x) => x.name);
+      for (const name of [...(brief.moment?.with ?? []), ...brief.choices!.flatMap((c) => c.who ?? [])]) expect(known).toContain(name);
+    }
+    // More than the keyword is a description for World Weaver, not an authored start.
+    expect(get("Versailles 1750").brief?.hook).toBeUndefined();
+    const socrates = get("death of socrates"), followUp = { within: 10, missed: "The doors are shut.", choices: [
+      { label: "Tell the {boss}", effort: "rush" as const, outcome: "The {boss} hears you out." },
+      { label: "Say nothing", effort: "wait" as const, outcome: "You keep it to yourself." },
+    ] };
+    const engine = createLocalSession({ ...socrates, brief: { ...socrates.brief, choices: [
+      { label: "Go to the temple", effort: "rush", at: "temple", outcome: "You set off.", followUp },
+      socrates.brief!.choices![1],
+    ] } }, "hemlock");
+    const s = engine.state, follow = { type: "choose" as const, card: "opening:follow", choice: 0 };
+    expect(s.player).toMatchObject({ name: "Socrates", age: 70 });
+    expect(s.actors.find((a) => a.name === "Crito")?.pos.space).toBe(s.player.pos.space);
+    expect(engine.awayFromRoutine).toBe(true);
+    engine.act({ actionId: "go", expectedRevision: s.revision, command: { type: "choose", card: "opening", choice: 0 } });
+    const errand = engine.openingErrand()!;
+    expect(errand).toMatchObject({ met: false });
+    expect(s.openingDue).toBe(s.clock + 45 * 60);
+    expect(engine.validate(follow)).toContain("You need to be at");
+    s.player.pos = { ...s.player.pos, space: errand.place! };
+    expect(engine.openingErrand()?.met).toBe(true);
+    expect(engine.openingDecision()!.choices[0].label).not.toContain("{");
+    engine.act({ actionId: "tell", expectedRevision: s.revision, command: follow });
+    expect(s.record?.at(-1)?.line).toMatch(/^The \w[\w ]* hears you out\.$/);
+    expect(engine.awayFromRoutine).toBe(false);
   }, 60000);
   it("gives every nested object in the model's schema the strict-mode shape", () => {
     const visit = (node: Record<string, unknown>): void => {

@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { createEnvironment } from "../src/world/v3/environment";
-import { edgePoint, sharedCrossings } from "../src/world/travel/waterways";
+import { edgeCrossings, edgePoint, sharedCrossings } from "../src/world/travel/waterways";
+import { resolveSetting } from "../src/content/geography/resolve";
 import type { WorldSetting } from "../src/content/geography/types";
 const make = (south: boolean): WorldSetting =>
   ({
@@ -74,4 +75,15 @@ it("merges nearby river crossings without losing separate small tributaries", ()
   expect(shared).toHaveLength(2);
   expect(shared[0].flow).toBe(1);
   expect(shared[1].width).toBe(0.005);
+});
+it("does not carry a delta's web of channels across a border as rivers", () => {
+  const found = resolveSetting("Rickshaw puller in Kolkata, 1930");
+  if (!("setting" in found)) throw Error("no setting");
+  // The square north of the catalogue's Kolkata, which the Hooghly crosses from its north side to its west.
+  const setting = { ...found.setting, lon: 88.40625, lat: 22.59375 };
+  const [north, east, south, west] = (["N", "E", "S", "W"] as const).map((side) =>
+    edgeCrossings(setting, "tile:471,-121", 384, { side, start: 0, end: 1 }));
+  expect([...east, ...south]).toEqual([]);
+  expect(north.length && west.length).toBeTruthy();
+  for (const c of [...north, ...west]) expect(c.width).toBeLessThan(0.06);
 });

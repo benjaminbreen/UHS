@@ -18,6 +18,9 @@ export const CYCLE_KINDS = [
   "cub",
   "dirtbike",
   "sportbike",
+  "rickshaw",
+  "sedan",
+  "palanquin",
 ] as const;
 export type CycleKind = (typeof CYCLE_KINDS)[number];
 
@@ -63,6 +66,10 @@ export interface CycleSpec {
   tricks?: boolean;
   /** High over the front wheel: a sudden stop pitches the rider over the bars. */
   tall?: boolean;
+  /** Drawn along on foot between its shafts, not ridden. */
+  pulled?: boolean;
+  /** Carried between two on its poles: the one who takes the front needs a mate at the back. */
+  borne?: boolean;
 }
 
 export const CYCLE_SPECS: Readonly<Record<CycleKind, CycleSpec>> = {
@@ -83,6 +90,12 @@ export const CYCLE_SPECS: Readonly<Record<CycleKind, CycleSpec>> = {
   cub: { noun: "moped", from: 1958, motor: true, cruise: 12.5, sprint: 18, accel: 9, coast: 0.62, grip: 0.78, rough: 0.75, hop: 1 },
   dirtbike: { noun: "dirt bike", from: 1968, motor: true, cruise: 15, sprint: 23, accel: 13, coast: 0.6, grip: 0.84, rough: 1, hop: 3, tricks: true },
   sportbike: { noun: "sports motorcycle", from: 1984, motor: true, cruise: 17, sprint: 28, accel: 15, coast: 0.66, grip: 0.7, rough: 0.5, hop: 1 },
+  // Invented in Tokyo about 1869; in Shanghai, Singapore and Calcutta within fifteen years.
+  rickshaw: { noun: "rickshaw", from: 1869, pulled: true, cruise: 5.4, sprint: 7.2, accel: 3, coast: 0.5, grip: 0.9, rough: 0.7, hop: 0 },
+  // The closed chair on two poles: Chinese from the Song, in London and Paris from the 1630s.
+  sedan: { noun: "sedan chair", from: 1000, pulled: true, borne: true, cruise: 4.7, sprint: 5.8, accel: 3, coast: 0.5, grip: 0.95, rough: 0.85, hop: 0 },
+  // A litter slung under one shoulder pole: the Indian palki, the Japanese kago.
+  palanquin: { noun: "palanquin", from: 1000, pulled: true, borne: true, cruise: 4.8, sprint: 6.2, accel: 3, coast: 0.5, grip: 0.95, rough: 0.9, hop: 0 },
 };
 
 export const isCycleKind = (kind: string | undefined): kind is CycleKind => !!kind && kind in CYCLE_SPECS;
@@ -95,6 +108,8 @@ const MODERN = ["#2b2d33", "#f0f0ea", "#7fd0c0", "#c9402f", "#3b5fb0", "#e8a23a"
 const PASTEL = ["#a8d8c8", "#f2c4b0", "#f0e2a0", "#b8cfe8", "#e8e2d2", "#d98a8a"];
 const MOTO = ["#2b2d33", "#7a2428", "#2f4a3a", "#2c3a5c", "#6b6f58", "#b83a36"];
 const SADDLES = ["#6b4226", "#3a2a22", "#2b2d33", "#8a5a34"];
+const LACQUER = ["#2b2d33", "#2b2d33", "#5a2a2c", "#2f4a3a", "#3a2a22"];
+const CUSHIONS = ["#b83a36", "#b83a36", "#2f5f9e", "#6f7a84"];
 
 function paints(kind: CycleKind, year: number) {
   if (kind === "scooter") return PASTEL;
@@ -110,6 +125,10 @@ function paints(kind: CycleKind, year: number) {
   if (year < 1984) return SEVENTIES;
   return MODERN;
 }
+
+/** Where rickshaws plied for hire: Japan until the taxi and the war, China until 1949, and south and south-east Asia. */
+export const rickshawsAt = (year: number, region: string) =>
+  year >= 1870 && (region === "japan" ? year < 1945 : region === "east-asia" ? year < 1950 : region === "south-asia" || region === "southeast-asia");
 
 /** Where bicycles were how ordinary people got about, not a pastime. */
 const CYCLING_LANDS = new Set(["east-asia", "south-asia", "southeast-asia", "japan"]);
@@ -151,6 +170,14 @@ export function cycleLookOf(kind: CycleKind, year: number, region: string, key: 
   const r = rngOf("cycle-look", key, kind);
   const pick = <T>(list: readonly T[]) => list[Math.floor(r() * list.length)];
   const spec = CYCLE_SPECS[kind];
+  if (kind === "sedan") return region === "east-asia"
+    ? { kind, paint: pick(["#a3322c", "#a3322c", "#2f5a48", "#2c3a5c"]), accent: pick(["#c9a227", "#e8dcc0"]), tyre: "black", saddle: "#2b2d33" }
+    : { kind, paint: pick(["#2b2d33", "#2b2d33", "#3a2a22", "#2f4a3a", "#5a2a2c"]), accent: pick(["#b83a36", "#2f5f9e", "#6f9a78"]), tyre: "black", saddle: "#2b2d33" };
+  // A kago is split bamboo and straw matting; a palki is painted wood.
+  if (kind === "palanquin") return region === "japan"
+    ? { kind, paint: "#c89c58", accent: pick(["#7a5a34", "#5a6a3a"]), tyre: "black", saddle: "#2b2d33" }
+    : { kind, paint: pick(["#a3322c", "#b06a2c", "#2f5a48", "#6b4226"]), accent: pick(["#e8dcc0", "#c9a227", "#b83a36"]), tyre: "black", saddle: "#2b2d33" };
+  if (kind === "rickshaw") return { kind, paint: pick(LACQUER), accent: pick(CUSHIONS), tyre: year < 1890 ? "cream" : "black", saddle: "#2b2d33", ...(r() < 0.6 ? { front: "lamp" as const } : {}) };
   const palette = paints(kind, year);
   const paint = pick(palette);
   const chrome = "#c8ccd2";
@@ -202,6 +229,19 @@ export function cycleLookFor(year: number, region: string, key: string, motorFro
   return cycleLookOf(kind, year, region, key);
 }
 
+/** The machine a trade works with, where and when it had one: the puller's
+ * rickshaw, the chairmen's chair, the shop boy's carrier bicycle, the takeaway rider's moped. */
+export function tradeCycle(livelihood: string | undefined, year: number, region: string, motorFrom: number, key: string): CycleLook | undefined {
+  if (livelihood === "rickshaw-puller") return year >= CYCLE_SPECS.rickshaw.from ? cycleLookOf("rickshaw", year, region, key) : undefined;
+  if (livelihood === "sedan-chairman") return cycleLookOf("sedan", year, region, key);
+  if (livelihood === "palanquin-bearer") return cycleLookOf(region === "east-asia" ? "sedan" : "palanquin", year, region, key);
+  if (livelihood === "delivery-rider") return cycleLookFor(year, region, key, motorFrom, "motor") ?? cycleLookFor(year, region, key, motorFrom, "pedal");
+  const carrier = livelihood === "errand-boy" ? year >= 1890 && year < 1960 : livelihood === "postman" ? year >= 1900 : livelihood === "courier" && year >= 1895;
+  if (!carrier) return undefined;
+  const look: CycleLook = { ...cycleLookOf("roadster", year, region, key), fenders: true, rear: livelihood === "postman" ? "panniers" : "rack" };
+  return livelihood === "errand-boy" ? { ...look, front: "wicker", cargo: "parcel" } : look;
+}
+
 export function cycleLabel(look: CycleLook) {
   return CYCLE_SPECS[look.kind].noun;
 }
@@ -225,6 +265,9 @@ const CYCLE_ABOUT: Record<CycleKind, string> = {
   cub: "A small step-through motorbike, cheap to run.",
   dirtbike: "A light motorcycle with knobbly tyres for dirt tracks and jumps.",
   sportbike: "A fast motorcycle with a low, leaning riding position.",
+  rickshaw: "A two-wheeled cart with a seat for one or two and a folding hood. The puller runs between its shafts.",
+  sedan: "A closed chair for one passenger, with a door, a window and a pole down each side. Two bearers carry it, one in front and one behind.",
+  palanquin: "A covered litter slung under a single long pole. Two bearers carry the pole on their shoulders.",
 };
 const FRONT = { wicker: "a wicker basket", wire: "a wire basket", crate: "a crate on the front", lamp: "a lamp" };
 const REAR = { rack: "a rear rack", box: "a box on the back", panniers: "saddlebags" };
@@ -241,7 +284,7 @@ export function cycleDescription(look: CycleLook, tipped?: boolean) {
 }
 
 
-export type CyclePose = "cycle" | "cycle-tuck" | "cycle-high" | "cycle-ape" | "cycle-scoot" | "cycle-stand" | "moto";
+export type CyclePose = "cycle" | "cycle-tuck" | "cycle-high" | "cycle-ape" | "cycle-scoot" | "cycle-stand" | "moto" | "pull" | "bear";
 
 /** How the rider sits in each pose, in pixels, shared by the doll and the
  * painter: hip height above the rider image's foot line, the pedal circle's
@@ -255,9 +298,15 @@ export const CYCLE_SEATS: Readonly<Record<CyclePose, { hip: number; pedalUp: num
   "cycle-high": { hip: 15, pedalUp: 2, ahead: 1.5, crank: 2, reach: 5.5, hand: 17 },
   "cycle-scoot": { hip: 12, pedalUp: 0, ahead: 0, crank: 0, reach: 7.5, hand: 14 },
   moto: { hip: 13, pedalUp: 5, ahead: 1, crank: 0, reach: 8.5, hand: 15 },
+  // On foot between the shafts: only the hand height is used.
+  pull: { hip: 13, pedalUp: 0, ahead: 0, crank: 0, reach: 1, hand: 11 },
+  // A pole on the shoulder: `hand` is the pole's height.
+  bear: { hip: 13, pedalUp: 0, ahead: 0, crank: 0, reach: 1, hand: 17 },
 };
 
 export function cyclePose(kind: CycleKind): CyclePose {
+  if (kind === "palanquin") return "bear";
+  if (CYCLE_SPECS[kind].pulled) return "pull";
   if (CYCLE_SPECS[kind].motor) return "moto";
   if (kind === "racer") return "cycle-tuck";
   if (kind === "penny" || kind === "boneshaker") return "cycle-high";
