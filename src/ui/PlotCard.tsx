@@ -398,6 +398,43 @@ export function plotColours(runtime: Runtime) {
   } as CSSProperties;
 }
 
+export function cardCloseGate(
+  onClose: () => void,
+  schedule = (fn: () => void, ms: number) => window.setTimeout(fn, ms),
+  cancel = (id: number) => window.clearTimeout(id),
+) {
+  let closed = false, timer: number | undefined, pending: (() => void) | undefined;
+  const finish = (then?: () => void) => {
+    if (closed) return;
+    closed = true;
+    onClose();
+    then?.();
+  };
+  return {
+    get closed() { return closed; },
+    now(then?: () => void) { finish(then); },
+    later(ms: number, then?: () => void) {
+      if (closed || timer !== undefined) return false;
+      pending = then;
+      timer = schedule(() => {
+        timer = undefined;
+        const next = pending;
+        pending = undefined;
+        finish(next);
+      }, ms);
+      return true;
+    },
+    flush() {
+      if (timer === undefined) return;
+      cancel(timer);
+      timer = undefined;
+      const next = pending;
+      pending = undefined;
+      finish(next);
+    },
+  };
+}
+
 export function PlotCard({ runtime, card, look: dress, onLook, onAnswer, onClose }: {
   runtime: Runtime;
   card: Card;
@@ -414,17 +451,11 @@ export function PlotCard({ runtime, card, look: dress, onLook, onAnswer, onClose
   const begin = useRef<HTMLButtonElement>(null);
   const section = useRef<HTMLElement>(null);
   const reader = useRef<HTMLDivElement>(null);
-  const closed = useRef(false);
   const sounded = useRef<Card | undefined>(undefined);
-  const closeTimer = useRef<number | undefined>(undefined);
   const callbacks = useRef({ onLook, onClose });
   callbacks.current = { onLook, onClose };
-  const finishClose = (then?: () => void) => {
-    if (closed.current) return;
-    closed.current = true;
-    callbacks.current.onClose();
-    then?.();
-  };
+  const gate = useRef<ReturnType<typeof cardCloseGate> | undefined>(undefined);
+  gate.current ??= cardCloseGate(() => callbacks.current.onClose());
   useEffect(() => {
     if (outcome) begin.current?.focus({ preventScroll: true });
   }, [outcome]);
@@ -449,15 +480,10 @@ export function PlotCard({ runtime, card, look: dress, onLook, onAnswer, onClose
   useEffect(() => {
     if (withdrawn) {
       callbacks.current.onLook();
-      if (!closed.current) {
-        closed.current = true;
-        callbacks.current.onClose();
-      }
+      gate.current!.now();
     }
   }, [withdrawn]);
-  useEffect(() => () => {
-    if (closeTimer.current !== undefined) window.clearTimeout(closeTimer.current);
-  }, []);
+  useEffect(() => () => gate.current!.flush(), []);
   // Helping someone at their work: what was written about that work, here and then.
   const [lore, setLore] = useState<TaskLore>();
   useEffect(() => {
@@ -498,13 +524,10 @@ export function PlotCard({ runtime, card, look: dress, onLook, onAnswer, onClose
   const [typed, typedAll, finish] = useTyped(card.kind === "speech" || card.kind === "turn" ? line : "");
   const done = typedAll && (!tailor || !!line);
   const close = (then?: () => void) => {
-    if (leaving || closed.current) return;
+    if (leaving || gate.current!.closed) return;
     setLeaving(true);
     onLook();
-    closeTimer.current = window.setTimeout(() => {
-      closeTimer.current = undefined;
-      finishClose(then);
-    }, still() ? 0 : 180);
+    gate.current!.later(still() ? 0 : 180, then);
   };
   const ask = (span: IntroSpan, at: HTMLElement) => {
     if (asked?.span === span) return setAsked(undefined);

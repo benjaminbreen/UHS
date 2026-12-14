@@ -2762,6 +2762,7 @@ export class Runtime {
         : { type: "move" as const, dx, dy };
     if (
       !traverse &&
+      !player.seated &&
       !player.perch &&
       !player.boat &&
       !player.guidingPlough &&

@@ -162,6 +162,20 @@ it("stops short of a person on foot, even with run held in a narrow passage", ()
   runtime.dispose();
 });
 
+it("stands up instead of trapping the player when seated beside a person", () => {
+  const engine = hazardField("seated-beside");
+  const actor = createSession("roman", "seated-beside").state.actors.find((a) => a.kind === "human")!;
+  actor.pos = { x: 1, y: 0, space: "outside" };
+  engine.state.actors = [actor];
+  engine.state.player.pos = { x: 0, y: 0, space: "outside" };
+  engine.state.player.seated = { on: "bench-1", pose: "sit", from: { x: 0, y: 1 } };
+  const runtime = new Runtime(engine, { cacheTerrain: false });
+  runtime.move(1, 0);
+  expect(engine.state.player.seated).toBeUndefined();
+  expect(engine.state.player.pos).toEqual({ x: 1, y: 1, space: "outside" });
+  runtime.dispose();
+});
+
 it("clears a run-up when stopping short of a person before holding run again", () => {
   const engine = hazardField("run-stop");
   const actor = createSession("roman", "run-stop").state.actors.find((a) => a.kind === "human")!;
