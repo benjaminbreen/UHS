@@ -20,7 +20,13 @@ export type HouseholdBondage = HouseholdCustom & {
   lines: readonly string[];
 };
 
-const MEDITERRANEAN = [-10, 30, 37, 46] as const;
+type Box = readonly [number, number, number, number];
+const MEDITERRANEAN: Box = [-10, 30, 37, 46];
+const HAITI: Box = [-74.6, 17.9, -71.6, 20.1];
+const DC: Box = [-77.15, 38.78, -76.9, 39.0];
+const MARYLAND: Box = [-79.5, 38.2, -75.0, 39.73];
+const BELIZE: Box = [-89.2, 15.8, -87.5, 18.5];
+const BUENOS_AIRES: Box = [-63.5, -35.0, -56.7, -33.3];
 
 const atlantic = (id: string, scope: HouseholdCustom["scope"], source = "https://www.webpages.uidaho.edu/graden/emancipation_timeline.htm"): HouseholdBondage => ({
   id,
@@ -271,76 +277,110 @@ export const bondages: HouseholdBondage[] = [
   },
   atlantic("atlantic-slavery", { years: [1550, 1793], bounds: [-98, -35, -34, 40] },
     "https://history.as.uky.edu/haitian-revolution-1791-1804-different-route-emancipation"),
-  atlantic("us-slavery", { years: [1793, 1865], places: [
-    "virginia", "area-ozark-plateau", "city-miami", "city-dallas", "city-atlanta", "city-houston", "city-tampa",
-    "city-st-louis", "city-kansas-city", "city-ft-worth", "city-orlando", "city-raleigh", "city-austin", "city-norfolk",
-    "city-jacksonville", "city-tulsa", "city-richmond", "city-nashville", "city-oklahoma-city", "city-new-orleans",
-    "city-knoxville", "city-baton-rouge", "city-columbia", "city-corpus-christi", "city-jackson", "city-shreveport",
-    "city-tallahassee", "city-montgomery", "city-savannah", "city-wilmington", "city-charleston",
+  atlantic("us-slavery", { years: [1793, 1865], bounds: [-98, 24.5, -75, 39.5], except: [
+    [-79.5, 24.5, -72.5, 27.5], // Bahamas
+    [-98, 24.5, -86.0, 26.0], // Mexico / Gulf south of Texas
+    [-90.15, 38.5, -80.5, 39.8], // Northwest Territory free states
+    [-98, 37.0, -94.65, 39.8], // Kansas
+    DC,
+    [-77.4, 38.2, -75.0, 39.73], // Maryland
+    [-79.5, 39.2, -77.4, 39.73], // Western Maryland
   ] }, "https://www.archives.gov/milestone-documents/13th-amendment"),
-  atlantic("dc-slavery", { years: [1793, 1862], places: ["city-washington-d-c"] },
+  atlantic("dc-slavery", { years: [1793, 1862], bounds: DC },
     "https://www.nps.gov/articles/000/emancipation-and-juneteenth-in-the-greater-washington-area.htm"),
-  atlantic("maryland-slavery", { years: [1793, 1864], places: ["city-baltimore"] },
+  atlantic("maryland-slavery", { years: [1793, 1864], bounds: MARYLAND, except: [DC, [-79.5, 38.2, -77.4, 39.2]] },
     "https://msa.maryland.gov/msa/speccol/sc2600/sc2685/html/conv1864.html"),
-  atlantic("santo-domingo-slavery", { years: [1793, 1801], places: ["city-santo-domingo"] },
+  atlantic("santo-domingo-slavery", { years: [1793, 1801], bounds: [-71.6, 17.5, -68.2, 20.1], except: [HAITI] },
     "https://islandluminous.fiu.edu/part02-slide08.html"),
-  atlantic("santo-domingo-restored", { years: [1802, 1822], places: ["city-santo-domingo"] },
+  atlantic("santo-domingo-restored", { years: [1802, 1822], bounds: [-71.6, 17.5, -68.2, 20.1], except: [HAITI] },
     "https://islandluminous.fiu.edu/part02-slide08.html"),
-  atlantic("british-caribbean-slavery", { years: [1793, 1834], places: [
-    "area-jamaica", "city-kingston", "city-nassau", "city-freeport", "city-bridgetown", "city-port-of-spain",
-    "city-basseterre", "city-saint-john-s", "city-roseau", "city-castries", "city-kingstown", "city-saint-george-s",
-    "city-georgetown", "city-belmopan",
+  atlantic("jamaica-slavery", { years: [1793, 1834], bounds: [-78.5, 17.6, -76.0, 18.6] },
+    "https://www.nationalarchives.gov.uk/help-with-your-research/research-guides/british-transatlantic-slave-trade-records/"),
+  atlantic("bahamas-slavery", { years: [1793, 1834], bounds: [-79.5, 20.8, -72.5, 27.5], except: [[-79.5, 20.8, -74.0, 23.5]] },
+    "https://www.nationalarchives.gov.uk/help-with-your-research/research-guides/british-transatlantic-slave-trade-records/"),
+  atlantic("belize-slavery", { years: [1793, 1834], bounds: BELIZE },
+    "https://www.nationalarchives.gov.uk/help-with-your-research/research-guides/british-transatlantic-slave-trade-records/"),
+  atlantic("lesser-antilles-slavery", { years: [1793, 1834], bounds: [-65.2, 10.0, -59.0, 18.6], except: [
+    [-65.2, 10.0, -61.9, 12.2], // Venezuelan coast
+    [-65.2, 17.8, -65.2, 18.6], // Puerto Rico east edge
+  ] }, "https://www.nationalarchives.gov.uk/help-with-your-research/research-guides/british-transatlantic-slave-trade-records/"),
+  atlantic("british-guiana-slavery", { years: [1793, 1834], bounds: [-61.4, 1.2, -56.5, 8.6], except: [
+    [-61.4, 1.2, -59.7, 5.2], // Brazilian Roraima
+    [-61.4, 5.2, -60.5, 8.6], // Venezuelan Guayana
   ] }, "https://www.nationalarchives.gov.uk/help-with-your-research/research-guides/british-transatlantic-slave-trade-records/"),
   atlantic("puerto-rico-slavery", { years: [1793, 1873], bounds: [-67.4, 17.8, -65.2, 18.6] },
     "https://guides.loc.gov/world-of-1898/abolition-slavery-puerto-rico"),
-  atlantic("cuba-slavery", { years: [1793, 1880], places: ["area-cuba", "area-greater-antilles", "city-havana", "city-santiago-de-cuba"] },
+  atlantic("cuba-slavery", { years: [1793, 1880], bounds: [-85.0, 19.7, -74.0, 23.5], except: [HAITI] },
     "https://digitalcollections.library.miami.edu/digital/collection/chc5298"),
-  atlantic("paraguay-slavery", { years: [1793, 1869], places: ["city-asuncion", "city-ciudad-del-este"] },
-    "https://www.abc.com.py/edicion-impresa/suplementos/abc-revista/enterese-1706369.html"),
-  atlantic("brazil-slavery", { years: [1793, 1888], places: [
-    "amazon", "area-amazon-delta", "area-pantanal", "area-rio-grande-valley",
-    "city-sao-paulo", "city-rio-de-janeiro", "city-belo-horizonte", "city-porto-alegre", "city-brasilia",
-    "city-recife", "city-fortaleza", "city-salvador", "city-curitiba", "city-campinas", "city-belem", "city-goiania",
-    "city-manaus", "city-vila-velha", "city-maceio", "city-natal", "city-sao-luis", "city-florianopolis", "city-teresina",
-    "city-cuiaba", "city-campo-grande", "city-uberlandia", "city-sorocaba", "city-ribeirao-preto", "city-macapa",
-    "city-feira-de-santana", "city-caxias-do-sul", "city-montes-claros", "city-pelotas", "city-vitoria-da-conquista",
-    "city-porto-velho", "city-ponta-grossa", "city-petrolina", "city-boa-vista", "city-santarem", "city-maraba",
-    "city-barreiras", "city-caxias", "city-corumba", "city-ji-parana", "city-vilhena", "city-alta-floresta",
-    "city-colider", "city-alvorada", "city-santos",
-  ] }, "https://planalto.gov.br/ccivil_03/leis/lim/lim3353.htm"),
-  atlantic("mexico-slavery", { years: [1793, 1829], bounds: [-98, 16, -86, 26], except: [[-91, 16, -86, 17.9]] }),
-  atlantic("central-america-slavery", { years: [1793, 1824], places: [
-    "tikal", "city-san-jose-cr", "city-san-salvador", "city-guatemala-city", "city-tegucigalpa", "city-managua",
-    "city-quetzaltenango", "city-limon", "area-mosquito-coast",
-  ] }),
-  atlantic("chile-slavery", { years: [1793, 1823], places: ["city-santiago", "city-valparaiso", "city-copiapo", "city-la-serena"] }),
-  atlantic("uruguay-slavery", { years: [1793, 1842], places: ["city-montevideo", "city-durazno"] }),
-  atlantic("bolivia-slavery", { years: [1793, 1851], places: [
-    "potosi", "area-potos-region", "area-cochabamba-basin", "area-altiplano", "city-tiwanaku", "city-la-paz", "city-santa-cruz",
-    "city-sucre", "city-trinidad", "city-tarija", "city-riberalta", "city-antofagasta", "area-atacama-desert", "city-rio-branco",
-    "city-cruzeiro-do-sul",
-  ] }, "https://www.lexivox.org/norms/BO-L-18510923-5.xhtml"),
-  atlantic("ecuador-slavery", { years: [1793, 1851], places: ["city-quito", "city-cuenca", "city-guayaquil"] }),
-  atlantic("new-granada-slavery", { years: [1793, 1852], places: [
-    "city-bogota", "city-cali", "city-medellin", "city-barranquilla", "city-cartagena", "city-manizales", "city-pasto",
-    "city-mitu", "city-panama-city", "city-david",
+  atlantic("mexico-slavery", { years: [1793, 1829], bounds: [-98, 15.5, -86, 26.0], except: [[-91.8, 15.5, -86, 17.9], BELIZE] }),
+  atlantic("central-america-slavery", { years: [1793, 1824], bounds: [-92.3, 8.0, -82.6, 17.9], except: [BELIZE, [-92.3, 15.5, -91.8, 17.9]] }),
+  atlantic("new-granada-slavery", { years: [1793, 1852], bounds: [-82.6, 0.5, -67.8, 12.5], except: [
+    [-82.6, 8.0, -82.6, 12.5], // Central America edge
+    [-72.5, 6.8, -67.8, 12.5], // Venezuela
+    [-73.3, 9.5, -72.5, 12.5], // Zulia
   ] }, "https://www.archivogeneral.gov.co/exposicion_esclavitud_colombia"),
-  atlantic("argentina-slavery", { years: [1793, 1853], places: [
-    "city-cordoba", "city-rosario", "city-mendoza", "city-tucuman", "city-salta", "city-santa-fe", "city-posadas", "city-formosa",
+  atlantic("venezuela-slavery", { years: [1793, 1854], bounds: [-73.3, 0.7, -59.8, 12.2], except: [
+    [-73.3, 0.7, -67.8, 6.8], // Colombia
+    [-67.8, 0.7, -61.4, 4.5], // Northern Brazil
+    [-61.4, 0.7, -59.8, 8.6], // Roraima / British Guiana
+    [-73.3, 6.8, -72.5, 9.5], // Colombian Santander
+    [-61.9, 10.0, -59.8, 12.2], // Trinidad / Grenada
+  ] }),
+  atlantic("suriname-slavery", { years: [1793, 1863], bounds: [-56.5, 1.8, -54.0, 6.2], except: [[-56.5, 1.8, -56.5, 6.2]] }),
+  atlantic("french-guiana-slavery", { years: [1793, 1794], bounds: [-54.0, 2.1, -51.5, 5.8], except: [[-54.0, 2.1, -54.0, 5.8]] }),
+  atlantic("french-guiana-restored", { years: [1802, 1848], bounds: [-54.0, 2.1, -51.5, 5.8], except: [[-54.0, 2.1, -54.0, 5.8]] }),
+  atlantic("ecuador-slavery", { years: [1793, 1851], bounds: [-81.2, -4.9, -75.2, 0.5], except: [[-81.2, 0.5, -75.2, 0.5]] }),
+  atlantic("peru-slavery", { years: [1793, 1854], bounds: [-81.5, -21.0, -69.5, 0.5], except: [
+    [-81.5, -4.9, -75.2, 0.5], // Ecuador
+    [-75.2, 0.5, -69.5, 0.5], // Colombia edge
+    [-74.0, -10.5, -69.5, -5.5], // Acre (Bolivian until 1903)
+  ] }),
+  atlantic("bolivia-slavery", { years: [1793, 1851], bounds: [-73.5, -24.0, -58.0, -6.5], except: [
+    [-73.5, -21.0, -69.5, -10.5], // Southern Peru
+    [-67.5, -10.5, -58.0, -6.5], // Amazonas / Rondônia
+    [-64.5, -13.5, -58.0, -10.5], // Rondônia / Mato Grosso
+    [-62.0, -16.5, -58.0, -13.5], // Mato Grosso
+    [-60.5, -24.0, -58.0, -16.5], // Pantanal
+    [-66.5, -24.0, -58.0, -22.2], // Northern Argentina
+    [-73.5, -24.0, -69.5, -24.0], // Chile edge
+    [-73.5, -21.0, -69.5, -21.0], // Peru edge
+    [-62.6, -24.0, -58.0, -19.3], // Paraguayan Chaco
+  ] }, "https://www.lexivox.org/norms/BO-L-18510923-5.xhtml"),
+  atlantic("chile-slavery", { years: [1793, 1823], bounds: [-74.0, -35.0, -69.5, -24.0] }),
+  atlantic("paraguay-slavery", { years: [1793, 1869], bounds: [-62.6, -27.6, -54.2, -19.3], except: [
+    [-58.0, -22.0, -54.2, -19.3], // Mato Grosso do Sul
+    [-62.6, -27.6, -57.9, -25.6], // Argentine Formosa
+    [-57.9, -27.6, -54.2, -26.8], // Argentine Misiones
+    [-55.0, -25.0, -54.2, -22.0], // Brazilian Paraná
+  ] }, "https://www.abc.com.py/edicion-impresa/suplementos/abc-revista/enterese-1706369.html"),
+  atlantic("argentina-slavery", { years: [1793, 1853], bounds: [-69.5, -35.0, -55.0, -22.2], except: [
+    [-69.5, -35.0, -69.5, -22.2], // Chile edge
+    [-69.5, -24.0, -66.5, -22.2], // Bolivia / Atacama
+    [-62.6, -25.6, -55.0, -22.2], // Paraguay
+    [-57.9, -26.8, -55.0, -25.6], // Eastern Paraguay
+    [-58.3, -35.0, -55.0, -30.1], // Uruguay
+    BUENOS_AIRES,
   ] }, "https://www.argentina.gob.ar/normativa/nacional/constituci%C3%B3n-1853-804/texto"),
-  atlantic("buenos-aires-slavery", { years: [1793, 1860], places: ["city-buenos-aires"] },
+  atlantic("buenos-aires-slavery", { years: [1793, 1860], bounds: BUENOS_AIRES },
     "https://www.journals.uchicago.edu/doi/10.1086/738580"),
-  atlantic("peru-slavery", { years: [1793, 1854], places: [
-    "cusco-city", "cusco", "area-cajamarca-highlands", "area-cordillera-blanca", "area-cuzco-valley", "city-chan-chan",
-    "city-moche", "city-caral", "city-huari", "city-lima", "city-trujillo", "city-iquitos", "city-huancayo", "city-piura",
-    "city-chimbote", "city-pucallpa", "city-ica", "city-leticia", "city-arequipa", "city-tacna", "city-iquique", "city-arica",
-  ] }),
-  atlantic("venezuela-slavery", { years: [1793, 1854], places: [
-    "city-caracas", "city-maracaibo", "city-valencia", "city-ciudad-guayana", "city-san-cristobal", "city-puerto-ayacucho",
-  ] }),
-  atlantic("french-guiana-slavery", { years: [1793, 1794], places: ["city-cayenne"] }),
-  atlantic("french-guiana-restored", { years: [1802, 1848], places: ["city-cayenne"] }),
-  atlantic("suriname-slavery", { years: [1793, 1863], places: ["city-paramaribo", "city-cottica"] }),
+  atlantic("uruguay-slavery", { years: [1793, 1842], bounds: [-58.3, -35.0, -53.2, -30.1], except: [BUENOS_AIRES] }),
+  atlantic("brazil-slavery", { years: [1793, 1888], bounds: [-74.0, -33.8, -34.0, 5.3], except: [
+    [-74.0, 0.5, -67.8, 5.3], // Colombia
+    [-67.8, 4.5, -61.4, 5.3], // Venezuela
+    [-61.4, 5.2, -59.7, 5.3], // Guyana / Venezuela
+    [-59.7, 1.2, -56.5, 5.3], // British Guiana
+    [-56.5, 1.8, -54.0, 5.3], // Suriname
+    [-54.0, 2.1, -51.5, 5.3], // French Guiana
+    [-74.0, -24.0, -69.5, 0.5], // Peru / Acre / Antofagasta
+    [-69.5, -24.0, -67.5, -6.5], // Western Bolivia / Acre
+    [-67.5, -24.0, -64.5, -10.5], // Bolivia
+    [-64.5, -24.0, -62.0, -13.5], // Santa Cruz
+    [-62.0, -24.0, -58.0, -16.5], // Eastern Bolivia / Chaco
+    [-62.6, -26.8, -55.0, -22.0], // Paraguay
+    [-58.0, -26.8, -54.2, -25.0], // Eastern Paraguay
+    [-74.0, -33.8, -55.0, -24.0], // Chile / Argentina
+    [-58.3, -33.8, -53.2, -30.1], // Uruguay
+  ] }, "https://planalto.gov.br/ccivil_03/leis/lim/lim3353.htm"),
 ];
 
 export const bondageFor = (setting?: WorldSetting) => customFor(bondages, setting);

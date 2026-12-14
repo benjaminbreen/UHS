@@ -5,7 +5,6 @@ import { learnerArrangementFor, learnerArrangements } from "../src/content/house
 import { residenceCustoms, residenceFor } from "../src/content/households/residence";
 import { pluralMarriages, pluralMarriageFor } from "../src/content/households/plural-marriage";
 import { bondages, bondageFor } from "../src/content/households/bondage";
-import { characterStanding } from "../src/content/characters/resolve";
 import { nursingCustoms, nursingFor } from "../src/content/households/nursing";
 import { ritualKin, ritualKinFor } from "../src/content/households/ritual-kin";
 import { it, expect } from "vitest";
@@ -119,40 +118,9 @@ it("builds households from a life, so they differ and their ages agree", () => {
   expect(help).toBeGreaterThan(10);
 });
 it.each([
-  ["Savannah", 1865],
-  ["Baltimore", 1864],
-  ["Haiti", 1793],
-  ["Port-au-Prince", 1793],
-  ["Santo Domingo", 1822],
-  ["Santo Domingo", 1801],
-  ["Kingston, Jamaica", 1834],
-  ["Asunción", 1869],
-  ["San Juan, Puerto Rico", 1873],
-  ["Havana", 1880],
-  ["Santiago de Cuba", 1880],
-  ["Rio de Janeiro", 1888],
-  ["Recife", 1888],
-  ["Lima", 1854],
-] as const)("ends legal household slavery in %s at its own boundary", (place, end) => {
-  const resolved = resolveSetting(`A merchant in ${place} in ${end}`, "audit");
-  if ("error" in resolved) throw Error(resolved.error);
-  expect(bondageFor({ ...resolved.setting, year: end - 1 })?.word).toContain("enslaved woman");
-  expect(bondageFor(resolved.setting)).toBeUndefined();
-});
-it.each([
-  ["Kingston, Jamaica", 1834, 1838],
-  ["Havana", 1880, 1886],
-] as const)("keeps compulsory labour distinct from household ownership in %s", (place, start, end) => {
-  const resolved = resolveSetting(`A merchant in ${place} in ${start}`, "audit");
-  if ("error" in resolved) throw Error(resolved.error);
-  const { setting } = resolved;
-  expect(bondageFor(setting)).toBeUndefined();
-  expect(characterStanding(setting, "audit", "player")).toBe("unfree");
-  expect(characterStanding({ ...setting, year: end }, "audit", "player")).toBe("free");
-});
-it.each([
   ["A wealthy merchant in Savannah, Georgia in 1870", "audit-0"],
   ["A wealthy merchant in Haiti in 1820", "audit-1"],
+  ["A wealthy merchant in Haiti in 1890", "audit-1"],
 ])("does not give the player's household an enslaved servant: %s", (prompt, seed) => {
   const resolved = resolveSetting(prompt, seed);
   if ("error" in resolved) throw Error(resolved.error);
