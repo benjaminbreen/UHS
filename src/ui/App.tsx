@@ -2930,8 +2930,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                           </span>
                         )}
                         {aimAction?.hint && <span>{aimAction.hint}</span>}
-                        {aimAction?.label && <button className="aim-action" ref={aimButton}
-                          key={`${aimAction.step.actor}:${aimAction.verb}:${aimAction.item}`}
+                        {aimAction?.label && <button className="aim-action" key={`${aimAction.step.actor}:${aimAction.verb}:${aimAction.item}`} ref={aimButton}
                           disabled={!!card || !!modal || !!task || runtime.workInProgress || (runtime.autopilot?.plan.kind === "seek" && runtime.autopilot.plan.actor === aimAction.step.actor)}
                           onClick={() => actOnAim(aimAction)}>
                           {aimAction.label}
