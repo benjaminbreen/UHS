@@ -83,9 +83,20 @@ const adultAge = (roll: number) => 18 + adultAges.findIndex((c) => roll < c);
 export function populateCharacter(
   setting: WorldSetting,
   seed: string,
+  requested?: Pick<NonNullable<WorldSetting["character"]>, "age" | "sex" | "community" | "standing">,
 ): WorldSetting {
+  const pick = (key: string) => random(seed, "starting-character", setting.placeId, setting.year, key);
+  const character = {
+    ...(setting.character ?? {
+      hunger: 5 + Math.floor(pick("hunger") * 15),
+      fatigue: Math.floor(pick("fatigue") * 8),
+    }),
+    ...requested,
+    appearanceSeed: setting.character?.appearanceSeed ?? seed,
+  };
   setting = {
     ...setting,
+    character,
     characterRevision: setting.characterRevision ?? 1,
     worksiteRevision: setting.worksiteRevision ?? 7,
     friendshipRevision: setting.friendshipRevision ?? 1,
@@ -94,9 +105,9 @@ export function populateCharacter(
     namingRevision: setting.namingRevision ?? 1,
     lifeStoryRevision: 1,
   };
-  const roll = random(seed, "starting-character", setting.placeId, setting.year, "age");
-  const characterSeed = setting.character?.appearanceSeed ?? seed;
-  const firstAge = setting.character?.age ?? adultAge(roll);
+  const roll = pick("age");
+  const characterSeed = character.appearanceSeed;
+  const firstAge = character.age ?? adultAge(roll);
   const first = generateCharacter(setting, characterSeed, "player", firstAge, setting.role);
   // Pensions took the old out of wage work; before them people worked while they could.
   const held = livelihoodById(first.origin.livelihood)?.ages;
@@ -104,7 +115,7 @@ export function populateCharacter(
   // Not an apprentice, a master or anyone whose work is held for set years.
   const old = !held && !["apprentice", "guild-master"].includes(first.origin.livelihood) &&
     random(seed, "starting-character", setting.placeId, setting.year, "old") < OLD_SHARE;
-  const age = setting.character?.age ?? (old ? PAST_WORK + Math.floor(roll * 12) : first.origin.livelihood === "apprentice"
+  const age = character.age ?? (old ? PAST_WORK + Math.floor(roll * 12) : first.origin.livelihood === "apprentice"
     ? 18 + Math.floor(roll * 10)
     : first.origin.livelihood === "guild-master"
       ? 30 + Math.floor(roll * 36)
@@ -116,8 +127,6 @@ export function populateCharacter(
     age,
     setting.role,
   );
-  const pick = (key: string) =>
-    random(seed, "starting-character", setting.placeId, setting.year, key);
   return {
     ...setting,
     role: generated.role,
@@ -126,17 +135,6 @@ export function populateCharacter(
       setting.characterName === setting.role
         ? generated.name
         : setting.characterName,
-    character: setting.character
-      ? {
-          ...setting.character,
-          appearanceSeed: setting.character.appearanceSeed ?? seed,
-          age,
-        }
-      : {
-          appearanceSeed: seed,
-          hunger: 5 + Math.floor(pick("hunger") * 15),
-          fatigue: Math.floor(pick("fatigue") * 8),
-          age,
-        },
+    character: { ...character, age },
   };
 }
