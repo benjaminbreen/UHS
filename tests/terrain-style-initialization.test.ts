@@ -175,6 +175,62 @@ it("keeps current-view priority instead of reverting to entryKey on mid-walk wor
   }
 });
 
+it("drops a deterministic throwing chunk after data.error failover without corrupting completed or halting later chunks", async () => {
+  vi.resetModules();
+  const device = await import("../src/runtime/device");
+  vi.spyOn(device, "workerBudget").mockReturnValue(1);
+  const { TerrainStream } = await import("../src/render/terrain-stream");
+  const { TERRAIN_CHUNK_SIZE: size } = await import("../src/render/terrain-region");
+  const worker = { postMessage: vi.fn(), terminate: vi.fn() } as unknown as Worker;
+  const scene = {
+    game: { canvas: { dataset: {} } },
+    options: {},
+    textures: { exists: () => false, remove: vi.fn() },
+  } as unknown as Phaser.Scene;
+  const world = {
+    pack: {},
+    prepare: () => ({}),
+    topography: (x: number, y: number) => {
+      if (x === 8 && y === 8) throw new Error("bad chunk 0,0");
+      return { height: 0, surface: "grass" as const };
+    },
+  } as unknown as WorldModel;
+  const { retainTerrainWorker } = await import("../src/runtime/terrain-worker-owner");
+  retainTerrainWorker(world, worker);
+  const stream = new TerrainStream(scene, world, "throwing-chunk", { x: 8, y: 8 });
+  try {
+    const work = stream as unknown as {
+      dispatch(): void;
+      completed: Array<{ id: string; cells?: unknown; layers?: unknown }>;
+      rasterJob?: { key: string };
+      inlinePreviews: Map<string, unknown>;
+      job?: unknown;
+      begin(): boolean;
+      showPreview(id: string, preview: unknown): void;
+    };
+    vi.spyOn(work, "begin").mockReturnValue(false);
+    const showPreview = vi.spyOn(work, "showPreview").mockImplementation(() => {});
+    stream.setView(8, 8, size, 4);
+    worker.onmessage!(new MessageEvent("message", { data: { previewsDone: true } }));
+    work.dispatch();
+    worker.onmessage!(new MessageEvent("message", { data: { id: "0:0,0", error: "Error: bad chunk 0,0" } }));
+    for (let frame = 0; frame < 40; frame++) expect(() => stream.update(50)).not.toThrow();
+    expect(work.inlinePreviews.size).toBe(0);
+    expect(showPreview.mock.calls.some(([id]) => id.endsWith(":0,0"))).toBe(false);
+    expect(scene.game.canvas.dataset.terrainError).toContain("bad chunk 0,0");
+    expect(work.rasterJob).toBeUndefined();
+    expect(work.completed.some((done) => done.id.endsWith(":0,0"))).toBe(false);
+    expect(work.completed.length).toBeGreaterThan(0);
+    for (const done of work.completed) {
+      expect(done.cells).toBeDefined();
+      expect(Array.isArray(done.layers)).toBe(true);
+    }
+  } finally {
+    stream.dispose();
+    vi.restoreAllMocks();
+  }
+});
+
 it("starts ground and worker banks at the same altitude scale", async () => {
   vi.resetModules();
   const { groundStyle, setGroundStyle } = await import(

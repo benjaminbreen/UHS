@@ -442,8 +442,13 @@ export class TerrainStream {
     if (perf.terrainInstallBudget <= 0) return;
     const start = performance.now();
     while (performance.now() - start < budget) {
-      if (this.job || this.begin()) {
-        this.slice();
+      if (this.job || this.completed.length) {
+        try {
+          if (this.job || this.begin()) this.slice();
+        } catch (error) {
+          this.scene.game.canvas.dataset.terrainError = String(error);
+          this.abort();
+        }
         continue;
       }
       if (!this.pool.length) {
@@ -453,22 +458,38 @@ export class TerrainStream {
         }
         if (this.inlinePreviews.size) {
           const [id, preview] = this.inlinePreviews.entries().next().value!;
-          const step = preview.next();
-          if (step.done) {
+          try {
+            const step = preview.next();
+            if (step.done) {
+              this.inlinePreviews.delete(id);
+              if (step.value) this.showPreview(id, step.value);
+            }
+          } catch (error) {
+            this.scene.game.canvas.dataset.terrainError = String(error);
             this.inlinePreviews.delete(id);
-            this.showPreview(id, step.value);
           }
           continue;
         }
         if (this.inlineWater.size && (this.playable || this.ahead || this.standing !== this.entryKey)) {
           const [key, steps] = this.inlineWater.entries().next().value!;
-          if (steps.next().done) this.inlineWater.delete(key);
+          try {
+            if (steps.next().done) this.inlineWater.delete(key);
+          } catch (error) {
+            this.scene.game.canvas.dataset.terrainError = String(error);
+            this.inlineWater.delete(key);
+          }
           continue;
         }
         if (!this.rasterJob && !this.beginRaster()) break;
-        const step = this.rasterJob!.steps.next();
-        if (step.done) {
-          this.completed.push({ id: this.rasterJob!.id, ...step.value });
+        const job = this.rasterJob!;
+        try {
+          const step = job.steps.next();
+          if (step.done) {
+            this.rasterJob = undefined;
+            if (step.value) this.completed.push({ id: job.id, ...step.value });
+          }
+        } catch (error) {
+          this.scene.game.canvas.dataset.terrainError = String(error);
           this.rasterJob = undefined;
         }
         continue;
