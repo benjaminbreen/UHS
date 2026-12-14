@@ -37,7 +37,7 @@ export function bondsFor(s: Snapshot, setting: WorldSetting | undefined): Bond[]
     const d = (a.age ?? 30) - age;
     return (a.age ?? 0) >= 16 && d >= -8 && d <= 8 && unpartnered(a);
   };
-  if (unpartnered(p) && age >= 15 && age <= 40 && sex) {
+  if (!kinOf(s).some((k) => k.kind === "partner") && age >= 15 && age <= 40 && sex) {
     const open = setting && OPEN_SAME_SEX.find((o) => o.sex === sex && matchesCharacterScope(o.scope, setting));
     const same = r("same") < (open?.chance ?? SAME_SEX_CHANCE);
     const want = same ? sex : sex === "female" ? "male" : "female";

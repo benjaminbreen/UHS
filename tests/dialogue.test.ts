@@ -453,9 +453,14 @@ describe("a conversation leaves a trace", () => {
     // Wanderer starts never fabricate local beloved bonds.
     const wanderSetting = { ...start.setting, environment: { ...start.setting.environment!, start: "wanderer" as const } };
     const wanderEngine = smallSession(wanderSetting, "wander-bonds");
-    wanderEngine.state.player.age = 25;
+    wanderEngine.state.player.age = 30;
     wanderEngine.state.player.relations = [];
+    expect(bondsFor(wanderEngine.state, start.setting).length).toBeGreaterThan(0);
     expect(bondsFor(wanderEngine.state, wanderSetting)).toEqual([]);
+    // Asymmetric partner relation prevents bondsFor from creating a beloved bond.
+    const spouse = wanderEngine.state.actors.find((a) => a.kind === "human" && a.id !== "player")!;
+    spouse.relations = [{ other: "player", kind: "partner" }];
+    expect(bondsFor(wanderEngine.state, start.setting).some((b) => b.kind === "beloved")).toBe(false);
     // Heir succession clears the dead player's personal bonds.
     const heirEngine = smallSession(start.setting, "heir-bonds");
     const hs = heirEngine.state;

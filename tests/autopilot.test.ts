@@ -173,11 +173,31 @@ describe("typed errands", () => {
     expect(parsePlan("find my husband's horse", e)).toBeUndefined();
     e.state.player.relations = [{ other: c.id, kind: "parent-in-law" }];
     expect(parsePlan("find my mother-in-law", e)).toMatchObject({ kind: "seek", actor: c.id });
-    // Briefed figures with actor.figure.tie are found by possessive kin phrases.
+    // Non-kin, foraging, locative, and compound phrases containing my/our + a kin word fall through normally.
+    b.name = "Anna";
+    expect(parsePlan("look for berries for my mother", e)).toEqual({ kind: "forage", item: "berries" });
+    expect(parsePlan("find food for my children", e)).toBeUndefined();
+    expect(parsePlan("find Anna near my wife", e)).toMatchObject({ kind: "seek", actor: b.id, label: "Anna" });
+    b.name = "Nguyen Son";
+    expect(parsePlan("find the goats by my son", e)).toBeUndefined();
+    expect(parsePlan("find my husband and tell him I am home", e)).toBeUndefined();
+    expect(parsePlan("find my mother and sister", e)).toBeUndefined();
+    expect(parsePlan("see my father about work", e)).toBeUndefined();
+    expect(parsePlan("find my wife some bread", e)).toBeUndefined();
+    expect(parsePlan("go to my parents' house", e)).toBeUndefined();
+    // Dynamic friendships in state.relationships are found via "my best friend".
     e.state.player.relations = [];
+    e.state.relationships = { [a.id]: { status: "best friend", since: 0 } };
+    expect(parsePlan("find my best friend", e)).toMatchObject({ kind: "seek", actor: a.id });
+    delete e.state.relationships;
+    // Briefed figures with direct actor.figure.tie are found, while qualified/non-kin ties are ignored.
     a.figure = { real: true, tie: "husband", about: "Your spouse" };
     expect(personNamed("my husband", e)?.id).toBe(a.id);
     expect(parsePlan("find my husband", e)).toMatchObject({ kind: "seek", actor: a.id });
+    c.figure = { real: true, tie: "business partner", about: "Trade partner" };
+    expect(personNamed("my wife", e)).toBeUndefined();
+    c.figure = { real: true, tie: "wife of the magistrate", about: "Town notable" };
+    expect(personNamed("my wife", e)).toBeUndefined();
   });
 
   it("takes an errand from the narrator only when the world has it", () => {

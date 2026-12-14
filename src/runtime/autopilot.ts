@@ -510,8 +510,9 @@ const KIN: Record<string, SocialRelationKind> = Object.assign(Object.create(null
 type SocialRelationKind = NonNullable<Actor["relations"]>[number]["kind"];
 type KinSpec = { kin: SocialRelationKind; sex?: "male" | "female"; extra: string[] };
 const IN_LAW = /\b(mother|father|parent|son|daughter|child)s?(?:[-\s]+in[-\s]+law)\b/i;
-const POSSESSIVE_NOUN = /\b(?!(?:where|who|what|that|there|here|it|he|she)['’]s\b)[a-z\u00c0-\u024f-]+['’]s\b/i;
-const KIN_FILLER = /^(?:my|our|the|a|an|own|old|elder|eldest|young|younger|youngest|little|dear|late|good|best|closest|nearest|other|please|now|here|today|around|nearby|again|first|right|still|just|already|anywhere|somewhere)$/;
+const HEAD_POSSESSIVE = /^\s*(?:please\s+)?(?:my|our)\b/i;
+const POSSESSIVE_NOUN = /\b(?!(?:where|who|what|that|there|here|it|he|she)['’]s\b)[a-z\u00c0-\u024f-]+(?:['’]s\b|s['’](?!\w))/i;
+const KIN_FILLER = /^(?:my|our|the|a|an|own|old|older|oldest|elder|eldest|young|younger|youngest|little|dear|late|good|best|closest|nearest|other|please|now|here|today|around|nearby|again|first|right|still|just|already|anywhere|somewhere)$/;
 const nameWords = (phrase: string) => phrase.toLowerCase().split(/[^a-z\u00c0-\u024f]+/).filter(w => w.length > 1);
 const kinOfWord = (w: string): SocialRelationKind | undefined => {
   if (Object.hasOwn(KIN, w)) return KIN[w];
@@ -521,33 +522,39 @@ const kinOfWord = (w: string): SocialRelationKind | undefined => {
 const kinSex = (word: string): "male" | "female" | undefined =>
   /^(?:husband|father|dad|son)/.test(word) ? "male" : /^(?:wife|mother|mum|mom|daughter)/.test(word) ? "female" : undefined;
 
-function kinTerm(clause: string): KinSpec | undefined {
+function kinTerm(clause: string, stripLocative = true): KinSpec | undefined {
   if (POSSESSIVE_NOUN.test(clause)) return undefined;
   let kin: SocialRelationKind | undefined;
   let sex: "male" | "female" | undefined;
-  let rest: string;
+  let before: string;
+  let after: string;
   const inLaw = IN_LAW.exec(clause);
   if (inLaw) {
     const base = inLaw[1].toLowerCase();
     kin = /^(?:mother|father|parent)/.test(base) ? "parent-in-law" : "child-in-law";
     sex = kinSex(base);
-    rest = `${clause.slice(0, inLaw.index)} ${clause.slice(inLaw.index + inLaw[0].length)}`;
+    before = clause.slice(0, inLaw.index);
+    after = clause.slice(inLaw.index + inLaw[0].length);
   } else {
     const word = nameWords(clause).find(w => kinOfWord(w));
     if (!word) return undefined;
+    const match = new RegExp(`\\b${word}\\b`, "i").exec(clause);
+    if (!match) return undefined;
     kin = kinOfWord(word)!;
     sex = kinSex(word);
-    rest = clause.replace(new RegExp(`\\b${word}\\b`, "i"), " ");
+    before = clause.slice(0, match.index);
+    after = clause.slice(match.index + match[0].length);
   }
-  rest = rest.replace(/\b(?:at|in|by|near|on|from|outside|inside|who|that)\b.*$/i, "");
-  return { kin, sex, extra: nameWords(rest).filter(w => !KIN_FILLER.test(w)) };
+  if (nameWords(before).some(w => !KIN_FILLER.test(w))) return undefined;
+  if (stripLocative) after = after.replace(/\b(?:at|in|by|near|on|from|outside|inside|who|that)\b.*$/i, "");
+  return { kin, sex, extra: nameWords(after).filter(w => !KIN_FILLER.test(w)) };
 }
 
 function kinSpecs(phrase: string): { possessive: boolean; specs: KinSpec[]; bare: boolean } {
-  const possessive = /\b(?:my|our)\b/i.test(phrase);
+  const possessive = HEAD_POSSESSIVE.test(phrase);
   const parts = phrase.split(/\b(?:and|or)\b/i);
-  const split = parts.length > 1 ? parts.map(kinTerm) : [];
-  if (split.length > 1 && split.every((x): x is KinSpec => !!x))
+  const split = parts.length > 1 ? parts.map(part => kinTerm(part)) : [];
+  if (split.length > 1 && split.every((x): x is KinSpec => !!x && x.extra.length === 0))
     return { possessive, specs: split, bare: false };
   const single = kinTerm(phrase);
   const specs = single ? [single] : [];
@@ -564,11 +571,13 @@ export function personNamed(phrase: string, engine: Engine): Actor | undefined {
   const findKin = (specs: KinSpec[]) => {
     const matches = s.actors.filter(a => {
       if (a.kind !== "human" || a.dead || a.id === p.id) return false;
-      const fig = a.figure?.tie ? kinTerm(a.figure.tie.replace(/\b(?:of|to|for|from|with)\b.*$/i, "")) : undefined;
+      const fig = a.figure?.tie ? kinTerm(a.figure.tie, false) : undefined;
       return specs.some(({ kin, sex, extra }) => {
         if (sex && sexOf(a) !== sex) return false;
-        const linked = kin === "partner" ? partners(p, a) : !!p.relations?.some(r => r.kind === kin && r.other === a.id);
-        const briefed = !!fig && fig.kin === kin && (!fig.sex || !sex || fig.sex === sex);
+        const rel = s.relationships?.[a.id]?.status;
+        const linked = kin === "partner" ? partners(p, a)
+          : (!!p.relations?.some(r => r.kind === kin && r.other === a.id) || (kin === "friend" && (rel === "friend" || rel === "best friend")));
+        const briefed = !!fig && fig.extra.length === 0 && fig.kin === kin && (!fig.sex || !sex || fig.sex === sex);
         return (linked || briefed) && extra.every(w => nameWords(a.name).includes(w));
       });
     });
@@ -576,7 +585,8 @@ export function personNamed(phrase: string, engine: Engine): Actor | undefined {
   };
   const { possessive, specs, bare } = kinSpecs(phrase);
   if (possessive && specs.length) return findKin(specs);
-  const words = nameWords(phrase.replace(/^\s*(?:the|an?)\s+(?=\S)/i, ""));
+  const nameHead = phrase.replace(/\b(?:for|by|near|at|in|from|with|about|outside|inside)\b.*$/i, "").replace(/^\s*(?:the|an?)\s+(?=\S)/i, "");
+  const words = nameWords(nameHead);
   const hits = (a: Actor) => {
     const parts = nameWords(a.name);
     return words.filter(w => parts.includes(w)).length;
@@ -603,7 +613,7 @@ export function parsePlan(input: string, engine: Engine): Plan | { kind: "missin
   if (who) return { kind: "seek", actor: who.id, label: who.name };
   if (seek) {
     const { possessive, specs } = kinSpecs(seek[1]);
-    if (possessive && specs.length) return { kind: "missing-kin" };
+    if (possessive && specs.length && specs.every(sp => sp.extra.length === 0)) return { kind: "missing-kin" };
   }
   if (WORK.test(input)) return { kind: "workday" };
   const edge = EDGE.test(input);
