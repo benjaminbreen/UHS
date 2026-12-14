@@ -83,7 +83,10 @@ To judge a change to the NPC prompt, `npm run dialogue:sheet` puts the same
 player lines to kin, a stranger, a child and an elder in three settings and
 writes the replies, with each turn's prompt, to `artifacts/dialogue/`. It is
 offline (prompts only) unless given `--paid`; `--setting`, `--line`, `--seed`
-and `--provider haiku` change the cast and lines. The acting model cannot use `narrate`
+and `--provider haiku` change the cast and lines. `--scene` stages one person
+instead of the fixed cast (`speaker`, `trust`, `heard=Teller>Owner:thing`,
+`saw=Owner:thing`, `line=a|b`), and `--repeat` runs each conversation several
+times from the same start, to compare a prompt change on the same scenes. The acting model cannot use `narrate`
 commands to invent items, facts or another person's reaction itself.
 
 What the agent reads is kept in-world: it never names the project, the

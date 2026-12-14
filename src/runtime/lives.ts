@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from "dexie";
-import { lifeOutline, localLife, lifeOutlineSchema, lifeStorySchema, type LifeOutline, type LifeStory } from "../narrator/life";
+import { lifeOutline, localLife, lifeOutlineSchema, lifeStorySchema, personalMemory, type LifeOutline, type LifeStory } from "../narrator/life";
 import { stateHash } from "../core/random";
 import type { Engine } from "../core/engine";
 import type { Actor } from "../core/types";
@@ -51,12 +51,14 @@ function incarnationOf(actor: Actor): string {
   if (actor.wayfarer?.until !== undefined) t.w = actor.wayfarer.until;
   return Object.keys(t).length ? stateHash(t) : "0";
 }
-function buildRecall({ outline, story }: LifeRecord, question: string): string {
-  const words = new Set(question.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu));
-  const score = (s: string) => Array.from(words).filter(w => s.toLowerCase().includes(w)).length;
+/** `subject` is what the stories this person holds about the player are about; with one in hand, their own memories come before the setting. */
+function buildRecall({ outline, story }: LifeRecord, question: string, subject = ""): string {
+  const words = new Set(`${question} ${subject}`.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu));
+  for (const common of ["made", "with", "over", "from", "into", "them", "they", "their", "that", "this", "what", "have", "were", "would", "your", "told"]) words.delete(common);
+  const score = (s: string) => Array.from(words).filter(w => s.toLowerCase().includes(w)).length + (subject && personalMemory(s) ? 1 : 0);
   const memories = story?.paragraphs.flatMap(p => p.split(/(?<=[.!?])\s+/)) ?? [];
   const lines = [...new Set([...outline.events.slice(-1), ...outline.events, ...memories, outline.about])];
-  if (words.size) lines.sort((a, b) => score(b) - score(a));
+  if (words.size || subject) lines.sort((a, b) => score(b) - score(a));
   let recall = "";
   for (const line of lines) {
     if (line && !recall.includes(line) && recall.length + line.length < 900) recall += `${line} `;
@@ -167,7 +169,9 @@ export class LifeBook {
     return rec;
   }
   recall(actor: Actor, question = ""): string {
-    return actor.kind === "human" && actor.id !== this.runtime.engine.state.player.id ? buildRecall(this.meet(actor), question) : "";
+    if (actor.kind !== "human" || actor.id === this.runtime.engine.state.player.id) return "";
+    const subject = (actor.word ?? []).filter((w) => !w.about).map((w) => `${w.act} ${w.object ?? ""}`).join(" ");
+    return buildRecall(this.meet(actor), question, subject);
   }
   start(live?: boolean): () => void {
     if (this.disposed) return () => {};

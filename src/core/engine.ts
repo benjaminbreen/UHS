@@ -91,7 +91,7 @@ import { isDeskJob } from "../content/characters/city-work";
 import { officeFor } from "../content/interiors/offices";
 import { DESK_TASK_NAMES, MACHINE_WORK, deskMachine, deskTaskFor } from "../content/desk-work";
 import { MACHINE_SITES, type ComputerSite } from "../content/computers";
-import { askLines, hear, telling, tidings } from "./word";
+import { askLines, hear, publicRole, telling, tidings } from "./word";
 import { orderKeeper, type Penalty } from "../content/history/order";
 import { rockFrame } from "../content/ecology/rocks";
 import { BUILDING_BURN, BURN_SECONDS, oreAt, TORCH_SECONDS } from "../content/ecology/metals";
@@ -18346,7 +18346,7 @@ export class Engine {
     for (const g of s.economy?.short[a.householdId ?? ""] ?? []) if (asked(g)) goods.add(this.item(g)!.name.toLowerCase());
     for (const o of s.objects) for (const id of Object.keys(o.inventory ?? {})) if (goods.size < 12 && asked(id)) goods.add(this.item(id)!.name.toLowerCase());
     return {
-      people: [...new Map(people.map((o) => [o.id, `${o.name} (${o.role.toLowerCase()})`])).values()].slice(0, 8),
+      people: [...new Map(people.map((o) => [o.id, publicRole(o.role) ? `${o.name} (${publicRole(o.role)})` : o.name])).values()].slice(0, 8),
       // "Household" and "Household stores" name nowhere in particular.
       places: [...new Set(this.world.places.filter((p) => p.owner !== s.player.id && !/^(household|remains)\b/i.test(p.name)).map((p) => p.name))].slice(0, 10),
       goods: [...goods],

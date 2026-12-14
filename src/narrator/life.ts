@@ -240,6 +240,12 @@ function splitAbout(raw: string): string[] {
   return merged;
 }
 
+// The longest fixed run of each written memory, enough to know the sentence again once its names are filled in.
+const PERSONAL = [...Object.values(CHILDHOOD).flat(), ...BOUND, ...TRADES.flatMap(([, a, b]) => [a, b]), ...Object.values(TURNS).flatMap(([, ...after]) => after)]
+  .map((text) => text.split(/\{\w+\}/).sort((a, b) => b.length - a.length)[0]);
+/** Whether a line of a life is something that happened to this person, not a fact about the place. */
+export const personalMemory = (line: string) => PERSONAL.some((part) => line.includes(part));
+
 export function lifeOutline(runtime: Runtime, actor: Actor): LifeOutline {
   const { state, world } = runtime.engine;
   const setting = world.pack.setting;
