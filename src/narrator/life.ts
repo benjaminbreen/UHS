@@ -4,6 +4,7 @@ import type { Runtime } from "../runtime/session";
 import { formatHistoricalYear as Y } from "../core/calendar";
 import { random } from "../core/random";
 import { inWords, kinWord } from "../core/concerns";
+import { partners } from "../core/kin";
 import { describeStats, statsOf } from "../core/stats";
 import { standingOf } from "../core/standing";
 import { communityProfiles } from "../content/characters/profiles/communities";
@@ -204,18 +205,40 @@ const STAYS = { son: "a bride to move into her husband's family's house", daught
 const LIVING: Record<string, [by: string, care: string]> = { market: ["buying and selling", "the price of food"], farm: ["what their own fields gave", "the state of the standing crop"], herd: ["their animals", "the grass"], forage: ["what could be hunted and gathered", "where the food was that month"] };
 const SETTLED = { village: "a village small enough that everyone knew whose child was whose", city: "a city large enough that a stranger could pass a whole day unnoticed", port: "a port where strangers and their goods came and went with every ship", farm: "a single holding a long walk from its nearest neighbours", camp: "a camp that moved when the food did" };
 const GREETING: Record<string, string> = { bow: "a bow", "fist-salute": "a fist held in the other palm", palms: "palms pressed together", salaam: "a hand to the chest and a word of peace", doff: "a lifted hat", curtsy: "a curtsy", clap: "a soft clap of the hands", "raise-hand": "a raised hand" };
-/** Clauses joined into as few sentences as hold them, each under the 500-character cap. */
+/** Clauses joined into as few sentences as hold them, each under the 500-character cap and localLife's 90-word clip. */
 const pack = (clauses: string[]) => clauses.reduce<string[]>((out, clause) => {
-  if (out.length && out[out.length - 1].length + clause.length + 2 <= 480) out[out.length - 1] += `; ${clause}`;
+  const last = out.at(-1);
+  if (last && last.length + clause.length + 2 <= 480 && wordCount(`${last}; ${clause}`) <= 88) out[out.length - 1] += `; ${clause}`;
   else out.push(clause);
   return out;
 }, []);
 /** One sentence, capitalised and stopped, cut at a clause if it runs past 500 characters. */
 const sentence = (text: string) => {
-  const t = text.trim().replace(/[.;,\s]+$/, "");
-  const cut = t.length > 499 ? t.slice(0, 499).replace(/[;,][^;,]*$/, "") : t;
+  const t = text.trim().replace(/[.;,!\?\s]+$/, "");
+  let cut = t;
+  if (t.length > 499) {
+    const trimmed = t.slice(0, 499).replace(/[;,][^;,]*$/, "");
+    cut = trimmed.length >= 8 ? trimmed : t.slice(0, 499).replace(/\s+\S*$/, "") || t.slice(0, 499);
+  }
   return cut ? cut[0].toUpperCase() + cut.slice(1) + "." : "";
 };
+const ABBREV = /(?:^|\s)(?:[A-Za-z]|Mr|Mrs|Ms|Mx|Dr|Prof|Rev|Hon|Sr|Jr|St|Ste|Mt|Ft|Gen|Col|Capt|Lt|Sgt|Maj|Adm|Gov|Sen|Rep|Pres|Fr|Br|No|Vol|Ch|Fig|vs|etc|ca|fl|ed|al|(?:[A-Za-z]{1,4}\.)+[A-Za-z])\.$/i;
+function splitAbout(raw: string): string[] {
+  const merged: string[] = [];
+  for (const part of raw.trim().split(/(?<=[.!?])\s+/).filter(Boolean)) {
+    const prev = merged.at(-1);
+    if (prev && (ABBREV.test(prev) || /^[a-z]/.test(part) || sentence(prev).length < 8) && prev.length < 480) {
+      merged[merged.length - 1] = `${prev} ${part}`;
+    } else {
+      merged.push(part);
+    }
+  }
+  if (merged.length > 1 && sentence(merged[merged.length - 1]).length < 8 && merged[merged.length - 2].length + merged[merged.length - 1].length + 1 <= 495) {
+    const tail = merged.pop()!;
+    merged[merged.length - 1] += ` ${tail}`;
+  }
+  return merged;
+}
 
 export function lifeOutline(runtime: Runtime, actor: Actor): LifeOutline {
   const { state, world } = runtime.engine;
@@ -240,8 +263,11 @@ export function lifeOutline(runtime: Runtime, actor: Actor): LifeOutline {
   };
   const everyone = [state.player, ...state.actors];
   const ties = (actor.relations ?? [])
-    .flatMap((r) => { const other = everyone.find((a) => a.id === r.other); return other && other.id !== actor.id && other.kind === "human" && !other.dead ? [{ kind: r.kind, other }] : []; })
-    .sort((a, b) => TIE_ORDER.indexOf(a.kind) - TIE_ORDER.indexOf(b.kind));
+    .flatMap((r) => { const other = everyone.find((a) => a.id === r.other); return other && other.id !== actor.id && other.kind === "human" && !other.dead ? [{ kind: r.kind, other }] : []; });
+  for (const other of everyone)
+    if (other.id !== actor.id && other.kind === "human" && !other.dead && partners(actor, other) && !ties.some((t) => t.kind === "partner" && t.other.id === other.id))
+      ties.push({ kind: "partner", other });
+  ties.sort((a, b) => TIE_ORDER.indexOf(a.kind) - TIE_ORDER.indexOf(b.kind));
   const standing = standingOf(state.manifest.seed, actor);
   const unfree = standing ? !standing.free : actor.origin?.standing === "unfree";
   const visitor = isVisitor(actor.id), real = !!actor.figure?.real;
@@ -260,20 +286,54 @@ export function lifeOutline(runtime: Runtime, actor: Actor): LifeOutline {
     say(`a debt between neighbours in {place} was reckoned in sums such as {amount}${coined ? "" : ", since nobody there dealt in coin"}, and a household's name for paying what it owed counted for as much as anything it kept under its roof`, "around"),
     wedding ? `${wedding}${ways.stays === "none" ? "" : `, with the ${ways.heir} of those who stayed keeping the house`}${ways.wives > 1 ? ", and a man of means might keep more than one wife" : ""}` : "",
     schooling && !modern ? `${schooling}${ways?.leaves ? `, and the young who left home went ${ways.leaves(undefined)}` : ""}, so most people there were doing the work of their lives well before they were grown` : "",
+    modern && ways?.living !== "forage" ? `young people in ${place} spent years in school before entering paid work or further study, and formal qualifications mattered alongside family ties whenever a post opened` : "",
     setting ? `${place} was ${SETTLED[setting.settlement]}, and ${ruled(setting) ? "it answered to a ruler who could count its households, call up its men and take a share of what they grew or earned" : `it answered to no ruler who could count its households, so what the community decided in the open was the only law anyone there answered to`}` : "",
-    setting ? `${Y(year)} fell in what later generations called the ${eraAt({ year }).label.toLowerCase()}, though nobody in ${place} had that name for their own time; ${!capabilitiesFor(setting).has("writing") ? "nothing was written down there, agreements were made aloud in front of witnesses, and a good memory was a public trust" : year >= 1900 ? "agreements that mattered there were written down and signed, and a signature could be held against a person for years" : "writing was known there, but most agreements between neighbours were still made aloud in front of witnesses"}` : "",
+    `${Y(year)} fell in what later generations called the ${eraAt({ year }).label.toLowerCase()}, though nobody in ${place} had that name for their own time; ${(setting ? !capabilitiesFor(setting).has("writing") : year < -3000) ? "nothing was written down there, agreements were made aloud in front of witnesses, and a good memory was a public trust" : year >= 1900 ? "agreements that mattered there were written down and signed, and a signature could be held against a person for years" : "writing was known there, but most agreements between neighbours were still made aloud in front of witnesses"}`,
     setting ? `people there greeted one another with ${GREETING[greetingFor(setting, sex === "female")] ?? "a nod"}, and how deep or how brief it was told a stranger at once where each of them stood` : "",
   ].filter(Boolean);
   const outline = (events: string[], about: string): LifeOutline => ({
     name: actor.name, age, year, place, role: actor.role, community, ties: ties.slice(0, 6).map((t) => `${kinWord(t.kind, t.other).replace("co-resident", "housemate").replace("ritual-kin", "ritual kin")} ${t.other.name}`),
-    real, about, events: events.map(sentence).filter(Boolean).slice(0, 6),
+    real, about, events: events.map(sentence).filter((e) => e.length >= 8).slice(0, 6),
     ...(actor.origin?.livelihood && work && (!lore || lore.id.startsWith("lore.general.")) ? { gap: actor.origin.livelihood } : {}),
   });
   // A real person gets the day's brief and the setting around them, and nothing made up.
   if (real) {
-    const setting = pack(around);
-    const told = (actor.figure?.about ?? "").split(/(?<=[.!?])\s+/).filter(Boolean).slice(0, Math.max(1, 6 - setting.length));
-    return outline([...told, ...setting], sentence(`${actor.name}, ${actor.role}, was a real person, met here as of ${world.pack.date}`));
+    const settingEvents = pack(around);
+    const rawTold = splitAbout(actor.figure?.about ?? "");
+    const validTold = [...new Set(rawTold.map(sentence).filter((e) => e.length >= 8))];
+    const shortTold = rawTold.filter((e) => sentence(e).length < 8).map(sentence).filter(Boolean).join(" ");
+    const maxTold = Math.min(2, Math.max(1, 6 - settingEvents.length));
+    const told = validTold.length <= maxTold ? validTold : [
+      validTold[0],
+      ...(maxTold > 1 ? [validTold.slice(1).join(" ")] : []),
+    ];
+    const aboutRaw = [sentence(`${actor.name}, ${actor.role}, was a real person, met here as of ${world.pack.date}`), shortTold].filter(Boolean).join(" ");
+    const aboutLine = aboutRaw.length > 1200 ? aboutRaw.slice(0, 1200).replace(/\s+\S*$/, "") : aboutRaw;
+    const life = outline([...told, ...settingEvents], aboutLine);
+    const realSpare = [
+      modern
+        ? `news in ${place} in ${Y(year)} moved quickly through broadcasts, print and conversation, yet what mattered in one neighbourhood could still pass unnoticed in the next`
+        : `news in ${place} in ${Y(year)} travelled by road, post and market, so what reached one quarter could still be rumour in the next`,
+      `households in ${place} judged a neighbour by how reliably work was finished, debts were met and kin were stood by`,
+      `ordinary days in ${place} followed the light, the weather and the calendar of work and public gatherings`,
+      `standing in ${place} in ${Y(year)} rested on reputation, occupation and the company kept in public`,
+      `public business in ${place} mixed formal rules with local habit, and knowing whom to address mattered as much as any written or spoken rule`,
+      `neighbours in ${place} kept track of who had lived there longest and whose word carried weight when a dispute arose`,
+      `${coined ? `seasons in ${place} set the pace of prices, travel and hiring` : `seasons in ${place} set the pace of food, travel and work`}, and households planned around the lean months ahead`,
+    ];
+    for (const clause of realSpare) {
+      if (wordCount(localLife(life).paragraphs.join(" ")) >= 300) break;
+      if (life.events.length < 6) {
+        life.events.push(sentence(clause));
+        continue;
+      }
+      const short = life.events
+        .map((e, i) => [e.length, i] as const)
+        .filter(([length, i]) => i >= told.length && length + clause.length + 2 <= 499 && wordCount(`${life.events[i]} ${clause}`) <= 88)
+        .sort((a, b) => a[0] - b[0])[0];
+      if (short) life.events[short[1]] = sentence(`${life.events[short[1]].slice(0, -1)}; ${clause}`);
+    }
+    return life;
   }
 
   const household = state.households?.find((h) => h.id === actor.householdId);

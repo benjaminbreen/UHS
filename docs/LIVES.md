@@ -359,7 +359,11 @@ nursed. The carrying cloth comes from `infantCarry` in the wardrobe.
 
 - **Bonds** (`state.bonds`, `src/core/bonds.ts`): someone the player loves, a
   match being arranged, a rival in the trade, an estranged sibling. Absent
-  family and recent deaths come from household history.
+  family and recent deaths come from household history. A mutual affection
+  starts between unpartnered people in different households. The two know
+  about it in conversation; it does not make them spouses. Keeping house
+  is an occupation, not a marriage record. `find my husband` and other kin
+  searches use recorded ties, not the age of someone sharing the house.
 - **Concerns** (`src/core/concerns.ts`) score every fact above, plus
   household events (widowed, newly married, a new baby), for urgency. The
   opening card's second sentence takes the top one. A belief counts only

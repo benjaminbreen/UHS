@@ -55,7 +55,7 @@ function offersOffice(s:WorldSetting, system:BeliefSystem, requested:string) {
 
 export function communityForWork(s:WorldSetting, seed:string, id:string, requested?:string) {
   const drawn = characterCommunity(s,seed,id);
-  if (!requested || id !== "player" || s.characterCommunity) return drawn;
+  if (!requested || id !== "player" || s.characterCommunity || s.character?.community) return drawn;
   const groups = populationFor(s)?.groups;
   const offers = (community:string) => beliefOptions(s,community).some(o => offersOffice(s,o.system,requested));
   return groups && !offers(drawn) ? groups.find(g => offers(g.community))?.community ?? drawn : drawn;

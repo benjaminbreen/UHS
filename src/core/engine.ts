@@ -1527,7 +1527,10 @@ export class Engine {
   /** The day's mine in the miners' words: what they dig and what they fill. */
   private mineWords(t: ReturnType<Engine["trade"]>): Record<string, string> {
     const at = t?.process.steps.some((st) => st.at === "face") ? this.stepPlace({ name: "face", task: "", at: "face" }, t) : undefined;
-    const level = at && this.sewerOf(at.pos.space), top = at && this.sewerOf(at.pos.space.replace(/:\d+$/, ":1"));
+    return this.mineWordsAt(at?.pos.space);
+  }
+  private mineWordsAt(space?: string): Record<string, string> {
+    const level = space ? this.sewerOf(space) : undefined, top = space ? this.sewerOf(space.replace(/:\d+$/, ":1")) : undefined;
     if (!level) return { pit: "pit", out: "come up", hew: "dig", stuff: "ore", tub: "load" };
     const year = this.world.pack.setting?.year ?? 1900, kind = level.kind;
     return {
@@ -1545,8 +1548,9 @@ export class Engine {
     return t ? this.fishingWordsFor(t.household, t.process.steps) : {};
   }
   private fishingWordsFor(household: Household | undefined, steps: Step[]): Record<string, string> {
-    const practice = household && steps.some((st) => st.at === "grounds") ? this.fishing(household) : undefined;
-    if (!practice) return {};
+    if (!steps.some((st) => st.at === "grounds")) return {};
+    const practice = household ? this.fishing(household) : undefined;
+    if (!practice) return { ready: "check the lines and nets", fishing: "work the water", gear: "the gear", land: "Land the catch and share it out", owed: "", buyer: "the buyer" };
     const words = fishingWords[practice.method];
     const fate = catchFate(this.world.pack.setting!);
     return {
@@ -3126,7 +3130,9 @@ export class Engine {
           .map((b) => ({ name: b.name, sprite: b.sprite })),
       };
       const isolated = pack.setting?.situation?.people === 0;
-      const templates = isolated ? GOAL_TEMPLATES.filter(t => t.id === "eat" || t.id === "sleep") : GOAL_TEMPLATES;
+      const t = this.trade();
+      const templates = isolated ? GOAL_TEMPLATES.filter(t => t.id === "eat" || t.id === "sleep")
+        : t ? GOAL_TEMPLATES : GOAL_TEMPLATES.filter(g => g.id !== "day-of-work");
       const picked = pickGoals(s.manifest.seed, today, context, templates);
       const day = isolated ? undefined : this.world.agenda?.(p, s.clock);
       const own: DailyGoal[] = (day?.items ?? []).flatMap((item): DailyGoal[] => {
@@ -3167,12 +3173,11 @@ export class Engine {
       const good = made && goodName(made, product);
       // The order names someone from the household the day's client steps go to.
       const orders = kit && (kit.workplace === "workshop" || kit.workplace === "market");
-      const t = orders ? this.trade() : undefined;
-      const regular = t && this.client(t);
+      const regular = orders && t && this.client(t);
       const theirs = regular ? s.actors.filter((a) => regular.members.includes(a.id) && (a.age ?? 0) >= 18) : [];
       const job = orders ? commissionFor(s.manifest.seed, today, p, theirs.length ? theirs : s.actors, good) : undefined;
       // The day is its work and its occasions; hunger and company look after themselves.
-      const title = this.dayTitle();
+      const title = t && this.dayTitle(t);
       // A trade with a day of its own is that day, whichever work template was picked.
       const work = picked.filter((g) => g.slot === "work" && !feast?.rest);
       s.goals = [
@@ -4066,6 +4071,18 @@ export class Engine {
     return this.state.actors.some((o) =>
       o.pos.space === p.space && o.pos.x === p.x && o.pos.y === p.y &&
       (p.space !== "outside" || this.walkAt(p.x, p.y)?.kind !== "gate" || !!o.watch === this.onWall()) &&
+      !(home && o.householdId === home && o.id !== this.conversing));
+  }
+  blockingHumanAhead(dx: number, dy: number) {
+    const p = this.state.player;
+    const step = this.wallStep(dx, dy);
+    const aloft = step === "up" || step === "along";
+    const at = { ...p.pos, x: p.pos.x + dx, y: p.pos.y + dy };
+    const home = p.householdId;
+    return this.state.actors.some((o) =>
+      o.kind === "human" &&
+      o.pos.space === at.space && o.pos.x === at.x && o.pos.y === at.y &&
+      !!o.watch === aloft &&
       !(home && o.householdId === home && o.id !== this.conversing));
   }
   actorAt(p: Position, excludeId: string, aloft = false) {
@@ -6422,6 +6439,9 @@ export class Engine {
   hasRunUp(dx: number, dy: number) {
     return this.lastStep.steps >= 2 && this.state.clock - this.lastStep.clock <= 4 &&
       dx === this.lastStep.dx && dy === this.lastStep.dy;
+  }
+  clearRunUp() {
+    this.lastStep.steps = 0;
   }
   private runningCollision(c: Extract<PlayerCommand, { type: "move" }>) {
     if (this.sidestep(c)) return false;
@@ -17255,7 +17275,7 @@ export class Engine {
       activity: "Exploring",
     };
     s.ailments = (s.ailments ?? []).filter((a) => a.who !== "player").map((a) => (a.who === id ? { ...a, who: "player" } : a));
-    s.bonds = s.bonds?.filter((b) => b.with !== id);
+    s.bonds = [];
     if (s.baby?.with === id) s.baby.with = "player";
     if (s.plot) for (const [role, who] of Object.entries(s.plot.cast)) if (who === id) delete s.plot.cast[role];
     s.relationships = undefined;
@@ -18359,15 +18379,71 @@ export class Engine {
    * or its main step, done where they work. Nothing if they have no trade. */
   helpWith(a: Actor, what = ""): Omit<Ask, "id" | "at" | "until"> | undefined {
     const setting = this.world.pack.setting, kit = livelihoodOf(this.world.pack, a);
-    const season = (setting ? seasonAt(setting.season, this.state.clock) : "spring") as SeasonId;
-    const process = kit && processFor(kit, setting?.economyRevision, season);
-    const steps = process?.steps.filter((st) => !st.client);
-    if (!steps?.length) return;
-    const words = what.toLowerCase().split(/\W+/).filter((w) => w.length > 3);
-    const step = steps.find((st) => words.some((w) => st.task.toLowerCase().includes(w))) ?? steps[Math.min(1, steps.length - 1)];
     const household = this.household(a.householdId);
-    const task = cardText(step.task, { ...this.fishingWordsFor(household, steps),
-      ...(steps.some((st) => st.scene === "hunt") ? this.huntingWords(household, a) : {}) });
+    const day = Math.floor(this.state.clock / 86400);
+    const employment = this.world.activitySites?.(a.id)?.employment, employer = employment?.kind;
+    const recipe = kit && recipeFor(kit, employer);
+    const baseSeason = (setting ? seasonAt(setting.season, this.state.clock) : "spring") as SeasonId;
+    const season = household && recipe && !Array.isArray(recipe.day) && !("title" in recipe.day) && recipe.skill === "farming"
+      ? this.cropSeason(household, baseSeason) : baseSeason;
+    const today = setting && {
+      employer,
+      faith: kit?.activity === "At the rite"
+        ? (employment?.kind === "worship" ? sanctuaryAt(this.world.place(employment.id))?.faith : beliefsForActor(setting, a).worship?.[0]) ?? ""
+        : undefined,
+      service: employment?.kind === "worship" ? this.interiorOf(employment.id)?.observance?.service?.label : undefined,
+      pick: random(this.state.manifest.seed, "workday", day),
+      year: setting.year, lon: setting.lon, lat: setting.lat,
+      terminal: kit?.id === "dockworker" && !!this.world.terminal?.(),
+      steel: kit?.id === "dockworker" && this.world.terminal?.()?.steel,
+      lighterage: kit?.id === "porter" ? this.world.anchorage?.()?.cargo : undefined,
+    };
+    const process = kit && processFor(kit, setting?.economyRevision, season, today);
+    const steps = process?.steps.filter((st) => !st.client);
+    if (!steps?.length || !process || !kit) return;
+    const made = process.makes[0];
+    const piece = (recipe && pieceOf(recipe, season, today, random(this.state.manifest.seed, "piece", day, a.id))) ?? "the work";
+    const parcel = household && this.farmParcels(household)[0];
+    const crop = (parcel && (parcel.crop === "rice" ? "rice" : crops[parcel.crop]?.label.toLowerCase())) ?? "crop";
+    const face = household && steps.some((st) => st.at === "face") ? minePlace(this.complex, household.home, "face", day) : undefined;
+    const herdSpecies = kit.activity === "Tending animals"
+      ? this.state.fauna?.find((g) => g.owner === a.id)?.speciesId ?? (setting && keptSpecies(setting, this.state.manifest.seed, a.origin?.roleLabel ?? kit.label))
+      : undefined;
+    const vars: Record<string, string | undefined> = {
+      boss: process.boss ?? bossTitle(setting),
+      name: a.name.split(" ")[0],
+      work: kit.activity.toLowerCase(),
+      good: made ? (household?.products?.[made] ? goodName(made, household.products[made]) : goodName(made)) : "work",
+      piece,
+      crop,
+      ...this.fishingWordsFor(household, steps),
+      ...this.mineWordsAt(face?.pos.space),
+      ...(steps.some((st) => st.scene === "hunt") ? this.huntingWords(household, a) : {}),
+      ...herdWords(herdSpecies),
+    };
+    const markets = this.markets();
+    const tasks = steps.map((st) => cardText(st.barter && !markets ? st.barter : st.task, vars));
+    const fallback = Math.min(1, steps.length - 1);
+    const needle = what.trim().toLowerCase().replace(/[.!?]+$/, "");
+    let picked = fallback;
+    if (needle) {
+      const exact = tasks.findIndex((t) => t.trim().toLowerCase().replace(/[.!?]+$/, "") === needle);
+      if (exact >= 0) picked = exact;
+      else {
+        const stop = new Set(["into", "with", "your", "from", "that", "this", "them", "then", "over", "onto", "take", "make", "some", "more", "each", "their", "have", "will", "about", "after", "before", "through", "under", "until", "where", "while", "back", "down", "here", "there"]);
+        const words = [...new Set(needle.split(/\W+/).filter((w) => w.length > 3 && !stop.has(w)))];
+        let best = 0;
+        for (let i = 0; i < tasks.length; i++) {
+          const low = tasks[i].toLowerCase();
+          const score = words.filter((w) => low.includes(w)).length;
+          if (score > best || (score > 0 && score === best && i === fallback)) {
+            best = score;
+            picked = i;
+          }
+        }
+      }
+    }
+    const task = tasks[picked];
     return { by: a.id, kind: "help", what: task.charAt(0).toLowerCase() + task.slice(1), meet: { ...a.work }, task };
   }
   canWorkTogether(a: Actor) {
@@ -18437,9 +18513,11 @@ export class Engine {
     const won = !c.odds || this.rng(id) < oddsOf({ stat: c.stat, skill, odds: c.odds }, this.stats(), this.skillLevel(skill));
     this.grant(ask, a);
     this.advance(c.minutes * 60);
+    if (p.dead) return;
     p.fatigue = Math.min(100, p.fatigue + c.fatigue);
     this.grantXp(skill, c.xp);
-    a.owes = true;
+    const alive = !a.dead && this.state.actors.includes(a);
+    if (alive) a.owes = true;
     const helped = (p.helped ??= {});
     helped[skill] = (helped[skill] ?? 0) + 1;
     let taught = helped[skill] === 3 && !p.taught?.includes(skill);
@@ -18448,12 +18526,13 @@ export class Engine {
       (p.taught ??= []).push(skill);
       taught = !before && this.pendingPicks().some((x) => x.skill === skill);
     }
-    if (won && c.bonus) this.regard(a, c.bonus, "warm");
+    const bonus = alive && won && c.bonus ? c.bonus : 0;
+    if (bonus) this.regard(a, bonus, "warm");
     // A share of what the work makes, where it makes something you can carry.
     const kit = livelihoodOf(this.world.pack, a);
-    const share = kit && processFor(kit, this.world.pack.setting?.economyRevision)?.makes.find((m) => this.item(m));
+    const share = alive ? kit && processFor(kit, this.world.pack.setting?.economyRevision)?.makes.find((m) => this.item(m)) : undefined;
     if (share) p.inventory[share] = (p.inventory[share] ?? 0) + 1;
-    const line = (won ? c.line : c.lost!).replaceAll("{name}", first) +
+    const line = !alive ? "The work ends before it is done." : (won ? c.line : c.lost!).replaceAll("{name}", first) +
       (share ? ` ${first} sends you off with some ${this.item(share)!.name.toLowerCase()}.` : "");
     this.event(line);
     if (taught) this.event(`You have worked beside people at this enough to choose a ${skill} technique of your own.`);
@@ -18461,7 +18540,7 @@ export class Engine {
       card: id, line, won: c.odds ? won : undefined,
       changes: [
         { kind: "time", delta: c.minutes },
-        { kind: "regard", delta: 3 + (won ? c.bonus ?? 0 : 0), who: first },
+        ...(alive ? [{ kind: "regard" as const, delta: 3 + bonus, who: first }] : []),
       ],
     };
   }
@@ -18469,7 +18548,7 @@ export class Engine {
   answerAsk(a: Actor, how: "made" | "accepted" | "declined", favour?: Favour) {
     const asks = (this.state.asks ??= []), clock = this.state.clock;
     let ask = asks.find((x) => x.by === a.id);
-    if ((ask?.kind ?? favour?.kind) === "help" && !this.canWorkTogether(a)) return;
+    if (how !== "declined" && (ask?.kind ?? favour?.kind) === "help" && !this.canWorkTogether(a)) return;
     if (!ask && how !== "declined") {
       // A favour the engine could not see done is only talk.
       const want = favour ? this.resolveFavour(a, favour) : this.askFor(a);
@@ -18487,7 +18566,7 @@ export class Engine {
     }
     if (how === "declined") {
       asks.splice(asks.indexOf(ask), 1);
-      this.regard(a, -1, "refuse");
+      if (ask.kind !== "help" || this.canWorkTogether(a)) this.regard(a, -1, "refuse");
     }
   }
   private grant(ask: Ask, a: Actor) {
@@ -19390,7 +19469,7 @@ export class Engine {
   /** The words for a hunter's day: their weapon, their snares, and where the kill goes. */
   private huntingWords(household: Household | undefined, a: Actor): Record<string, string> {
     const setting = this.world.pack.setting;
-    if (!setting) return {};
+    if (!setting) return { ready: "check the weapon", weapon: "the weapon", danger: "danger", lord: "the lord", hunt: "Track and hunt wild game", home: "Bring the kill home and share it out" };
     const seed = this.state.manifest.seed, salt = household?.id ?? a.id;
     const weapon = huntWeapon(setting, random(seed, "weapon", salt), a.inventory.bow || a.inventory.crossbow || a.inventory.musket || a.inventory.rifle || a.inventory.blowgun ? "bow" : a.inventory.spear || a.inventory.harpoon ? "spear" : undefined);
     const fate = huntFate(setting);

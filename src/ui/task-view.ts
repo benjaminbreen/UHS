@@ -12,9 +12,11 @@ import type { Festival, PlaceWant } from "../content/days/types";
 import type { Evidence } from "../content/history/types";
 import { livelihoodOf } from "../world/v3/routines";
 import { workplaceFor } from "../content/characters/workplace";
-import type { Runtime } from "../runtime/session";
+import type { AimAction, Runtime } from "../runtime/session";
 import { loreFor, type LoreTopic, type TaskLore } from "../content/task-lore";
-import { plotKnown, plotLine, plotRoleKnown, plotTemplate } from "../core/plot";
+import { plotKnown, plotLine, plotRoleKnown, plotTemplate, washdayNext } from "../core/plot";
+import { washdayDebt } from "../content/plots/debt";
+import { doorApproach } from "../core/doors";
 import { aimLabel } from "../content/goals/types";
 
 /** A scene the task screen can draw: a figure, what they hold, what is round them. */
@@ -42,7 +44,8 @@ export type TaskView = {
   companion?: number;
   /** `to` names the place in a sentence ("You reach the well."); `actor` is
    * someone to find wherever they are, when that is what the task needs. */
-  where?: { label: string; to: string; pos?: Point; actor?: string };
+  where?: { label: string; to: string; pos?: Point & { space?: string }; actor?: string };
+  aimAction?: AimAction;
   facts: Fact[];
   record?: {
     /** Accounts written for the game, most particular first. */
@@ -232,12 +235,15 @@ function baseView(runtime: Runtime, source: TaskSource): TaskView | undefined {
     ? (world.places.find((p) => p.id === household.residence)?.entrance ?? household.home)
     : actor.home;
   const here = s.player.pos.space === "outside" ? s.player.pos : world.place(s.player.pos.space)?.entrance ?? s.player.pos;
-  const whereOf = (label: string, pos?: Point, actor?: string): TaskView["where"] => ({
-    label: pos ? `${label}, ${bearing(here, pos)}` : label,
-    to: label.replace(/^At /, "").replace(/^(The|Where|Home|Out|On|There|Nearby|In)\b/, (w) => w.toLowerCase()),
-    pos,
-    actor,
-  });
+  const whereOf = (label: string, pos?: Point & { space?: string }, actor?: string): TaskView["where"] => {
+    const out = pos?.space && pos.space !== "outside" ? world.place(pos.space)?.entrance : pos;
+    return {
+      label: out ? `${label}, ${bearing(here, out)}` : label,
+      to: label.replace(/^At /, "").replace(/^(The|Where|Home|Out|On|There|Nearby|In)\b/, (w) => w.toLowerCase()),
+      pos,
+      actor,
+    };
+  };
   const findOf = (a: Actor) => whereOf(a.name.split(" ")[0], a.pos.space === "outside" ? a.pos : world.place(a.pos.space)?.entrance, a.id);
   const agenda = world.agenda?.(actor, s.clock);
   const occasionView = (
@@ -386,13 +392,17 @@ function baseView(runtime: Runtime, source: TaskSource): TaskView | undefined {
   if (source.kind === "plot") {
     const plot = s.plot;
     if (!plot || plot.ended || !plotKnown(plot)) return undefined;
-    const journal = plotTemplate(plot)?.journal;
+    const template = plotTemplate(plot), journal = template?.journal;
     const cast = Object.entries(plot.cast).flatMap(([role, id]) => {
       if (!plotRoleKnown(plot, id)) return [];
       const a = s.actors.find((x) => x.id === id);
       return a ? [{ role, a }] : [];
     });
-    const lead = cast[0]?.a;
+    const next = template === washdayDebt ? washdayNext(plot).at : undefined;
+    const lead = next ? cast.find(c => c.role === next)?.a : cast[0]?.a;
+    const house = next === "doorstep" && world.places.find(p => p.id === household?.residence);
+    const washing = next === "work" ? engine.workPlan() : undefined;
+    const step = washing?.places[washing.done];
     const left = (plot.deadline - s.clock) / 3600;
     const facts: Fact[] = [
       { label: "What", text: plotLine(plot, "aim") },
@@ -413,7 +423,7 @@ function baseView(runtime: Runtime, source: TaskSource): TaskView | undefined {
       part: partAt(s.clock / 60),
       vignette: "talk",
       companion: lead ? companionOf(lead, "talk") : undefined,
-      where: lead ? findOf(lead) : undefined,
+      where: lead ? findOf(lead) : house ? whereOf("Home", doorApproach(house)) : step ? whereOf(step.label, step.pos) : undefined,
       facts: facts.filter((f) => f.text),
       lore: lore(plotLine(plot, "aim")),
       ...(plot.gathering && s.clock < plot.gathering.until
@@ -425,13 +435,14 @@ function baseView(runtime: Runtime, source: TaskSource): TaskView | undefined {
   if (source.kind === "aim") {
     const aim = s.lifeAim;
     if (!aim) return undefined;
+    const action = runtime.aimAction();
     const [vignette, wiki] = AIM[aim.id] ?? ["walk", ["Everyday life"]];
     const facts: Fact[] = [];
     if (aim.step)
       facts.push({ label: "Next step", text: `${aim.step.text}${aim.step.type === "work" ? ` (${aim.step.progress} of ${aim.step.target})` : aim.step.done ? " (done)" : ""}` });
     const subjects = aim.subjects.map((id) => s.actors.find((a) => a.id === id)).filter((a): a is Actor => !!a);
     for (const other of subjects) {
-      const it = world.itinerary?.(other.id, 0);
+      const it = other.id !== action?.step.actor && world.itinerary?.(other.id, 0);
       const now = it ? itineraryAt(it, s.clock) : undefined;
       facts.push({
         label: other.name.split(" ")[0],
@@ -471,7 +482,8 @@ function baseView(runtime: Runtime, source: TaskSource): TaskView | undefined {
       part: "evening",
       vignette,
       companion: subjects[0] ? companionOf(subjects[0], vignette) : undefined,
-      where: place ? whereOf("Home", place.entrance) : undefined,
+      aimAction: action,
+      where: action ? (action.person && findOf(action.person)) : place ? whereOf("Home", place.entrance) : undefined,
       facts,
       record: {
         evidence: dead ? belief.evidence.status : undefined,

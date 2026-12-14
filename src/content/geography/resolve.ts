@@ -14,13 +14,13 @@ import { urbanized } from "../settlements/urban-form";
 import { industrialized } from "../settlements/modernity";
 import { farms } from "./onsets";
 import { integratedSetting } from "./defaults";
-import { matchesCharacterScope, populationFor, resolveCharacterContext } from "../characters/resolve";
+import { matchesCharacterScope, populationFor, resolveCharacterContext, sexOdds } from "../characters/resolve";
 import { localLabels } from "../characters/livelihood-labels.generated";
 import { beliefOptions } from "../beliefs";
 import { officiantsFor } from "../characters/officiant";
 import { placeAtYear } from "./eras";
 import { workplaceFor } from "../characters/workplace";
-import { momentRooms, settingSchema, type AtlasPlace, type WorldSetting } from "./types";
+import { momentRooms, playerAge, settingSchema, type AtlasPlace, type WorldSetting } from "./types";
 import { curatedStarts } from "./curated-starts";
 import { livelihoodById, livelihoodIds } from "../characters/livelihoods";
 import { encodeTheatreRoom, resolveTheatreVenueId, THEATER_VIEWER_PRESETS, theatreStartFromPrompt, type TheatreStartMode } from "../interiors/performances";
@@ -74,12 +74,13 @@ const upTo = (year: number) => {
   if (year > LAST_YEAR) throw Error(`The game runs up to ${LAST_YEAR}.`);
   return year;
 };
+const AGE = /\b(\d+)[ -]years?[ -]old\b|(?<!-)\baged (\d{1,3})\b(?! (?:bc|bce|ad|ce)\b)|(?<!\b(?:ice|bronze|iron|stone|copper|dark|golden|silver|middle|gilded|axial|heroic|classical|modern|atomic|space)[ -])\bage (1[0-2]\d|\d{1,2})\b(?! (?:bc|bce|ad|ce)\b)/;
 export function dateFromPrompt(
   input: string,
   fallback: number,
   seed?: string,
 ): number {
-  const q = normalize(input).replace(
+  const q = normalize(input).replace(AGE, " ").replace(
     /(\d(?:st|nd|rd|th)?)-century/g,
     "$1 century",
   );
@@ -635,6 +636,7 @@ function resolvePrompt(
     const s = settingFor(port ? atBerth(place,port) : bank || place, year);
     if (port || bank) s.settlementPattern="waterfront";
     const roles: [RegExp, string][] = [
+      [/\bhousewife\b/, "Homemaker"],
       [/\bhunter\b/, "Hunter"],
       [/\blegionary\b|\bsoldier\b/, "Legionary"],
       [/\bfarmer\b|\bpeasant\b/, "Farmer"],
@@ -672,14 +674,19 @@ function resolvePrompt(
     ];
     // A generated palace exists only for some years: asked for outside them, the start is an ordinary one.
     const venue = resident?.venue ?? (below === "fair" ? venueFor(q, s.year, seed, s.lon, s.lat) : undefined), inside = below === "fair" && !venue ? undefined : below;
-    const context = resolveCharacterContext(s);
-    const namedRole = context.livelihoods.flatMap((livelihood) => [
-      livelihood.label,
-      ...[...(livelihood.labels ?? []), ...(localLabels[livelihood.id] ?? [])]
-        .filter((label) => matchesCharacterScope(label.scope, s) &&
-          (!label.ecologies || !!s.environment?.ecology && label.ecologies.includes(s.environment.ecology)))
-        .map((label) => label.label),
-    ]).sort((a, b) => b.length - a.length).find((label) => has(q, label));
+    const freeBlack = has(q, "free black");
+    const context = resolveCharacterContext(s, freeBlack ? "african-diaspora" : undefined);
+    const mill = context.livelihoods.find(l => l.id === "mill-worker");
+    if (mill) roles.push([/\bmill girl\b/, mill.label]);
+    const scopedLabel = (label: { scope: Parameters<typeof matchesCharacterScope>[0]; ecologies?: readonly string[] }) =>
+      matchesCharacterScope(label.scope, s) &&
+      (!label.ecologies || !!s.environment?.ecology && label.ecologies.includes(s.environment.ecology));
+    const roleEntries = context.livelihoods.flatMap((livelihood) => [
+      { label: livelihood.label, livelihood, authored: true },
+      ...(livelihood.labels ?? []).filter(scopedLabel).map((label) => ({ label: label.label, livelihood, authored: true })),
+      ...(localLabels[livelihood.id] ?? []).filter(scopedLabel).map((label) => ({ label: label.label, livelihood, authored: false })),
+    ]);
+    const namedRole = [...roleEntries].sort((a, b) => b.label.length - a.label.length).find((x) => has(q, x.label))?.label;
     const offices = context.livelihoods.some(l => l.fromBeliefs) ? (populationFor(s)?.groups.map(g => g.community) ?? [context.community]).flatMap(c => beliefOptions(s,c).flatMap(b => officiantsFor(s,b.system))).filter(o => o.tier !== "household") : [];
     const genericOffice = ["priest","monk","nun"].find(term => has(q,term));
     const variants = genericOffice ? [...new Set(offices.filter(o => o.label.toLowerCase().split(" ").includes(genericOffice)).map(o => o.label))].sort() : [];
@@ -714,11 +721,28 @@ function resolvePrompt(
         if (market) { s.below = "fair"; s.venue = market.venue.id; s.venueRoom = market.room; s.role = market.role; s.brief = { ...s.brief, work: market.work }; }
       }
     }
-    if (has(q, "free black")) s.community = "Free Black household";
+    const diaspora = freeBlack && (context.profile.scope.communities?.includes("african-diaspora") || context.profile.id === "community.haitian-rural");
+    if (diaspora) s.community = "Free Black household";
     s.characterName = figure ?? s.role;
     if (place.id==="ur" && year>=-1799 && year<=-1699 && /\bea[- ]nasir\b/.test(q)) {
       s.characterName="Ea-nasir"; s.role="Copper merchant"; s.brief={...s.brief,sex:"male"};
     }
+    const female = /\b(?:woman|female|girl)\b/.test(q);
+    const male = /\b(?:man|male|boy|guy)\b/.test(q);
+    const requestedSex = female ? "female" : male ? "male"
+      : /\b(?:fisherwoman|washerwoman)\b/.test(q) ? "female" : /\bfisherman\b/.test(q) ? "male" : undefined;
+    const ageWords = AGE.exec(q);
+    const age = ageWords && Number(ageWords[1] ?? ageWords[2] ?? ageWords[3]);
+    const requestedAge = s.character?.age ?? playerAge.safeParse(age).data;
+    const roleKey = s.role.toLowerCase();
+    const work = (s.brief?.work ? context.livelihoods.find(l => l.id === s.brief!.work) ?? livelihoodById(s.brief.work) : undefined)
+      ?? context.livelihoods.find(l => l.id === roleKey || l.label.toLowerCase() === roleKey)
+      ?? roleEntries.find(x => x.authored && x.label.toLowerCase() === roleKey)?.livelihood
+      ?? roleEntries.find(x => x.label.toLowerCase() === roleKey)?.livelihood;
+    const mismatch = (female && male) || (requestedSex && s.brief?.sex && requestedSex !== s.brief.sex)
+      || (age !== null && requestedAge !== age)
+      || (work && sexOdds(work, requestedSex) === 0)
+      || (work?.ages && requestedAge !== undefined && (requestedAge < work.ages[0] || requestedAge >= work.ages[1]));
     if (/\bfarm(?:er|stead)?\b/.test(q)) s.settlement = "farm";
     else s.settlement = tillersHome(s, s.role);
     if (/\bcamp\b|\blegionary\b|\bshaman\b/.test(q)) s.settlement = "camp";
@@ -740,12 +764,13 @@ function resolvePrompt(
     const recognized = [
       ...(resident?.aliases ?? []),
       ...(venue ? [venue.prompt.exec(q)?.[0], venue.named?.exec(q)?.[0], room?.label, venue.role, post?.match, title,
-        "palace", "royal", "court", "household", "circa", "female", "male", "play as", "start as", "begin as"] : []),
+        "palace", "royal", "court", "household", "circa", "play as", "start as", "begin as"] : []),
       ...places.flatMap((p) => [p.name, ...p.aliases]),
       ...periods.flatMap(([words]) => words),
       ...zones.flatMap(([words]) => words),
       // A spacecraft in Renaissance Florence is not understood.
-      "free black", ...(vesselOf(q) && (!vesselOf(q)![5] || year >= vesselOf(q)![3]) ? [vesselOf(q)![0].exec(q)?.[0]] : []),
+      diaspora && "free black", "female", "male", ageWords?.[0],
+      ...(vesselOf(q) && (!vesselOf(q)![5] || year >= vesselOf(q)![3]) ? [vesselOf(q)![0].exec(q)?.[0]] : []),
       "sewer dweller", "sewer dwellers", "cave dweller", "sewer worker", "sewer man", "sewerman", "sewer", "sewers", "tosher", "flusher", "cave man", "caveman", "cave woman", "cave", "caves", "cavern", "grotto",
       "coal miner", "coal mine", "miner", "miners", "mine", "mining", "collier", "colliery", "pit man", "pitman", "pit boy", "hewer", "down the pit",
       "tomb robber", "tomb robbers", "burial chamber", "valley of the kings", "tomb", "tombs", "castle", "castles",
@@ -771,8 +796,12 @@ function resolvePrompt(
       .trim();
     const dated = !undated;
     // An underground or shipboard start with no place has its own default place.
-    const needsInterpretation = (!venue && !inside && (!located || !dated)) || !!rest;
-    const setting = populateCharacter(s, seed);
+    const needsInterpretation = (!venue && !inside && (!located || !dated)) || !!rest || !!mismatch;
+    const setting = populateCharacter(s, seed, {
+      ...(requestedAge !== undefined && { age: requestedAge }),
+      ...(requestedSex && !s.brief?.sex && { sex: requestedSex }),
+      ...(diaspora && { community: "african-diaspora", standing: "free" }),
+    });
     return {
       setting,
       description: describeSetting(setting),
@@ -781,7 +810,7 @@ function resolvePrompt(
         ? "No specific place or culture zone was identified."
         : !venue && !dated
           ? "No period or date was identified."
-          : rest
+          : rest || mismatch
             ? "Some details need interpretation."
             : undefined,
     };

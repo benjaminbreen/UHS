@@ -241,6 +241,69 @@ it("stops short of a person on foot, even with run held in a narrow passage", ()
   runtime.dispose();
 });
 
+it("stands up instead of trapping the player when seated beside a person", () => {
+  const engine = hazardField("seated-beside");
+  const actor = createSession("roman", "seated-beside").state.actors.find((a) => a.kind === "human")!;
+  actor.pos = { x: 1, y: 0, space: "outside" };
+  engine.state.actors = [actor];
+  engine.state.player.pos = { x: 0, y: 0, space: "outside" };
+  engine.state.player.seated = { on: "bench-1", pose: "sit", from: { x: 0, y: 1 } };
+  const runtime = new Runtime(engine, { cacheTerrain: false });
+  runtime.move(1, 0);
+  expect(engine.state.player.seated).toBeUndefined();
+  expect(engine.state.player.pos).toEqual({ x: 1, y: 1, space: "outside" });
+  runtime.dispose();
+});
+
+it("clears a run-up when stopping short of a person before holding run again", () => {
+  const engine = hazardField("run-stop");
+  const actor = createSession("roman", "run-stop").state.actors.find((a) => a.kind === "human")!;
+  actor.pos = { x: 3, y: 0, space: "outside" };
+  engine.state.actors = [actor];
+  const runtime = new Runtime(engine, { cacheTerrain: false });
+  runtime.move(1, 0, false, true);
+  runtime.move(1, 0, false, true);
+  runtime.move(1, 0, false, false);
+  runtime.move(1, 0, false, true);
+  expect(engine.nuisance.has(actor.id)).toBe(false);
+  expect(engine.state.player.pos.x).toBe(2);
+  runtime.dispose();
+});
+
+it("keeps rooftop movement and barrier rejections working beside a pedestrian", () => {
+  const engine = hazardField("roof-passerby");
+  const actor = createSession("roman", "roof-passerby").state.actors.find((a) => a.kind === "human")!;
+  const house = { id: "a", name: "a", description: "", x: 0, y: -3, w: 3, h: 3, sprite: "house-mud-0", entrance: { x: 1, y: 0 }, access: "household", owner: "", claim: "", entranceLabel: "" } as never;
+  engine.world.places = [house];
+  engine.world.blocked = (x, y) => x >= 0 && x < 3 && y >= -3 && y < 0;
+  engine.world.enclosures = [];
+  engine.state.player.pos = { x: 1, y: 0, space: "outside" };
+  actor.pos = { x: 2, y: 0, space: "outside" };
+  engine.state.actors = [actor];
+  const runtime = new Runtime(engine, { cacheTerrain: false });
+  runtime.climb();
+  expect(engine.state.player.perch).toMatchObject({ on: "a", roof: true, at: { x: 1, y: -1 } });
+  expect(runtime.move(1, 0)?.status).toBe("completed");
+  expect(engine.state.player.perch?.at).toEqual({ x: 2, y: -1 });
+  runtime.climb();
+  engine.state.player.pos = { x: 1, y: 0, space: "outside" };
+  actor.pos = { x: 1, y: -1, space: "outside" };
+  expect(runtime.move(0, -1)?.status).toBe("rejected");
+  runtime.dispose();
+});
+
+it("disables vaultAhead when a non-household human shares a low prop tile", () => {
+  const engine = hazardField("vault-person");
+  const p = engine.state.player.pos;
+  const actor = createSession("roman", "vault-person").state.actors.find((a) => a.kind === "human")!;
+  engine.state.actors = [actor];
+  engine.state.objects = [{ id: "pot-v", name: "Pot", kind: "container", prop: "pot", sprite: "study-prop-earthen-pot-0", pos: { ...p, x: p.x + 1 }, inventory: {} }];
+  actor.pos = { ...p, x: p.x + 5 };
+  expect(engine.vaultAhead(1, 0)).toBe(true);
+  actor.pos = { ...p, x: p.x + 1 };
+  expect(engine.vaultAhead(1, 0)).toBe(false);
+});
+
 it("walks around a passerby who steps onto a tapped route", () => {
   const engine = hazardField("passing");
   engine.state.manifest.simulation = 2;

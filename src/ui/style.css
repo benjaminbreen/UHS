@@ -1687,29 +1687,27 @@ kbd {
 .dialogue-action::first-letter {
   text-transform: uppercase;
 }
-.dialogue-line.player {
-  margin-left: auto;
-  padding-left: 22px;
-  border-left: 2px solid var(--gold);
-  color: var(--gold);
-}
 .dialogue-thinking {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
-  min-height: 22px;
+  margin-top: 6px;
+  min-height: 3em;
+  font: 18px / 1.5 var(--book);
   align-items: center;
 }
 .dialogue-thinking span {
+  flex-shrink: 0;
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--gold);
   animation: narrator-dot 1.1s infinite ease-in-out;
 }
-.dialogue-thinking span:nth-child(2) {
+.dialogue-thinking span:nth-of-type(2) {
   animation-delay: 0.18s;
 }
-.dialogue-thinking span:nth-child(3) {
+.dialogue-thinking span:nth-of-type(3) {
   animation-delay: 0.36s;
 }
 .dialogue-error {
@@ -6940,6 +6938,7 @@ button:disabled {
   transition: opacity 0.45s ease;
 }
 .dialogue-glossed > span:first-child { font-style: italic; }
+.dialogue-glossed > span:first-child strong { font-style: normal; }
 .dialogue-glossed > span:last-child,
 .dialogue-glossed[data-english] > span:first-child { opacity: 0; }
 .dialogue-glossed[data-english] > span:last-child { opacity: 1; }
@@ -9220,17 +9219,34 @@ button:disabled {
   border: 1px solid #8f7f5580;
   border-radius: 8px;
   text-align: left;
-  cursor: pointer;
   overflow: hidden;
   animation: rise-in 0.3s ease-out both;
-  transition:
-    border-color 0.2s,
-    transform 0.2s cubic-bezier(0.2, 1.4, 0.4, 1);
+  transition: border-color 0.2s ease-out;
 }
-.today-aim:hover {
-  border-color: var(--gold);
-  transform: translateX(2px);
+.aim-details {
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
 }
+.aim-details b { transition: color 0.15s ease-out; }
+@media (hover: hover) and (pointer: fine) {
+  .today-aim:has(.aim-details:hover:not(:disabled)) { border-color: var(--gold); }
+  .aim-details:hover:not(:disabled) b { color: var(--gold); }
+}
+.today-aim .aim-action {
+  margin-top: 4px;
+  min-height: 44px;
+  padding: 6px 12px;
+  background: var(--gold);
+  color: var(--ink);
+  border-radius: 4px;
+  font: 600 15px/1.3 var(--sans);
+}
+.today-aim .aim-action:hover:not(:disabled) { background: var(--gold); filter: brightness(1.08); }
+.today-aim .aim-action:disabled { background: var(--line); color: var(--cream); }
 .today-aim small,
 .today-head,
 .today-text small {
@@ -11602,12 +11618,17 @@ svg.lucide :is(circle, rect, ellipse, polygon) { fill: color-mix(in srgb, curren
   box-shadow: none;
 }
 :root .app[data-alt-ui="true"] .desktop-bottom-bar .prop-prompts { height: 36px; }
+.touch-alternate small { font: 10px/1 var(--sans); }
 :root .app[data-alt-ui="true"] .prop-prompts .key-prompt {
   height: 32px;
   border: 1px solid color-mix(in srgb, var(--line) 38%, transparent);
   border-radius: 4px;
   background: color-mix(in srgb, var(--bg-2) 65%, transparent);
   box-shadow: none;
+}
+:root .app[data-alt-ui="true"] .prop-prompts .key-prompt.theft-prompt {
+  height: auto;
+  min-height: 32px;
 }
 :root .app[data-alt-ui="true"] .prop-prompts .key-prompt kbd {
   border: 0;

@@ -22,6 +22,7 @@ export type Bond = {
 const unpartnered = (a: Actor) => !a.relations?.some((r) => r.kind === "partner");
 
 export function bondsFor(s: Snapshot, setting: WorldSetting | undefined): Bond[] {
+  if (setting?.environment?.start === "wanderer") return [];
   const p = s.player, seed = s.manifest.seed, age = p.age ?? 30;
   const r = (...k: string[]) => random(seed, "bond", ...k);
   const pick = <T,>(xs: T[], key: string) => xs[Math.floor(r(key, "pick") * xs.length)];
@@ -36,7 +37,7 @@ export function bondsFor(s: Snapshot, setting: WorldSetting | undefined): Bond[]
     const d = (a.age ?? 30) - age;
     return (a.age ?? 0) >= 16 && d >= -8 && d <= 8 && unpartnered(a);
   };
-  if (unpartnered(p) && age >= 15 && age <= 40 && sex) {
+  if (!kinOf(s).some((k) => k.kind === "partner") && age >= 15 && age <= 40 && sex) {
     const open = setting && OPEN_SAME_SEX.find((o) => o.sex === sex && matchesCharacterScope(o.scope, setting));
     const same = r("same") < (open?.chance ?? SAME_SEX_CHANCE);
     const want = same ? sex : sex === "female" ? "male" : "female";

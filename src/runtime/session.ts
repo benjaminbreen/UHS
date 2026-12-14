@@ -156,6 +156,8 @@ import {
   type FindTarget,
 } from "./find";
 import { createWorld } from "../world/generate";
+import { parseFairSpace } from "../world/fair";
+import { floorSpace, parseFloor } from "../world/tower";
 import { commandSchema, snapshotSchema } from "./schema";
 import { ChunkCache } from "./chunks";
 import { LifeBook } from "./lives";
@@ -169,7 +171,12 @@ import { colorwayLabels } from "../content/ecology/variants";
 import { biomeNames, ecoregionNear } from "../content/geography/ecoregions";
 import { fromAtlas, toAtlas } from "../world/geography/coordinates";
 import { ensureLifeAim, lifeAimOf } from "../core/life-aim";
-import { startPlot, type PlotCard } from "../core/plot";
+import { regardLabel } from "../core/regard";
+import { plotTemplate, startPlot, type PlotCard } from "../core/plot";
+import { washdayDebt } from "../content/plots/debt";
+import { processFor } from "../content/economy/processes";
+import { seasonAt } from "../core/livelihood";
+import type { SeasonId } from "../core/season";
 import { ailmentDef, infect, seedAilments, severity, start as startAilment } from "../core/health";
 import { bondsFor } from "../core/bonds";
 import { GOAL_TEMPLATES } from "../content/goals/templates";
@@ -288,20 +295,26 @@ export function createSession(
       (["eat", "food-store", "sleep", "water", "firewood"].includes(goal.id) ? "need" : "social");
   }
   nameBriefedPeople(engine.state, pack.setting?.brief);
+  const seedAil = !engine.state.ailments;
+  const asked = seedAil ? pack.setting?.ailment ??
+    (!snapshot && resolved && !staged && !pack.setting?.brief && random(seed, "start-ill") < 0.04 ? (["fever", "flux", "cough", "break"] as const)[Math.floor(random(seed, "start-ill", "which") * 4)] : undefined) : undefined;
+  const playerAil = asked ? (engine.state.manifest.disease
+    ? infect(engine.state, asked, engine.state.player, pack.setting, engine.state.clock, "initial", "outside", true)
+    : startAilment(seed, ailmentDef(asked), engine.state.player, healthPerson(engine.state.player, pack.setting), engine.state.clock, true, false)) : undefined;
+  if (playerAil) engine.state.ailments = [playerAil];
   // A staged opening is the day's story: no drawn plot, and nobody down with a fever beside it.
   const plot = opening || pack.setting?.below === "ship" || pack.setting?.situation || (snapshot && !snapshot.plot)
-    ? undefined : startPlot(engine.state, pack.setting, undefined, undefined, world.activitySites);
-  if (!engine.state.ailments) {
-    // About one unstaged start in twenty-five opens a day or two into an ordinary illness.
-    const s = engine.state, asked = pack.setting?.ailment ??
-      (!snapshot && resolved && !staged && !pack.setting?.brief && random(seed, "start-ill") < 0.04 ? (["fever", "flux", "cough", "break"] as const)[Math.floor(random(seed, "start-ill", "which") * 4)] : undefined);
+    ? undefined : startPlot(engine.state, pack.setting, undefined, undefined, world.activitySites,
+      !snapshot && !staged ? () => openingWorkSteps(engine) : undefined);
+  if (seedAil) {
+    const s = engine.state;
     s.ailments = opening ? [] : seedAilments(s, pack.setting, new Set(Object.values(s.plot?.cast ?? {})));
     // A start that asked to be ill ("the Black Death") begins a day or two into it.
-    if (asked) s.ailments = [...s.ailments.filter((a) => a.who !== s.player.id), s.manifest.disease
-      ? infect(s, asked, s.player, pack.setting, s.clock, "initial", "outside", true)
-      : startAilment(seed, ailmentDef(asked), s.player, healthPerson(s.player, pack.setting), s.clock, true, false)];
+    if (playerAil) s.ailments = [...s.ailments.filter((a) => a.who !== s.player.id), playerAil];
   }
   if (!snapshot) engine.runEconomy();
+  if (!snapshot && plot && plotTemplate(plot) === washdayDebt && engine.state.economy && !engine.state.economy.work)
+    engine.state.economy.work = { day: Math.floor(plot.began / 86400), stage: 0, drawn: 0 };
   engine.state.bonds ??= bondsFor(engine.state, pack.setting);
   if (plot && !plot.ended && !plot.aim?.revision) {
     plot.aim = lifeAimOf(seed, pack.setting, engine.state.player, engine.state.actors, engine.state.households, engine.state);
@@ -311,6 +324,21 @@ export function createSession(
   if (!snapshot && moment) engine.startMoment(moment);
   else if (!snapshot && !pack.setting?.below && !(pack.setting?.startIn && engine.startIn(pack.setting.startIn)) && !opening) engine.startDay();
   return engine;
+}
+/** Reads day-zero process steps without calling workPlan(), so engine.previews stays empty before startPlot. */
+function openingWorkSteps(engine: Engine) {
+  const s = engine.state, setting = engine.world.pack.setting;
+  if (engine.awayFromRoutine) return;
+  const kit = livelihoodOf(engine.world.pack, s.player);
+  if (!kit || !s.households?.some((h) => h.members.includes("player"))) return;
+  const day = Math.floor(s.clock / 86400);
+  const season = (setting ? seasonAt(setting.season, day * 86400 + 43200) : "spring") as SeasonId;
+  const today = setting && {
+    employer: engine.world.activitySites?.("player")?.employment?.kind,
+    pick: random(s.manifest.seed, "workday", day),
+    year: setting.year, lon: setting.lon, lat: setting.lat,
+  };
+  return processFor(kit, setting?.economyRevision, season, today)?.steps;
 }
 /** Origin records "unspecified" where the name kit decided sex; the drawn
  * body still has one, and dressing without it puts men in dresses. */
@@ -333,7 +361,12 @@ export function restoreSession(value: unknown) {
   for (const e of [save.player, ...save.actors, ...save.objects]) {
     if (ids.has(e.id)) throw Error("Duplicate entity identity in save.");
     ids.add(e.id);
-    if (e.pos.space !== "outside" && !engine.world.place(e.pos.space))
+    const { space } = e.pos;
+    if (space === "outside" || engine.world.place(space)) continue;
+    const room = parseFairSpace(space);
+    if (room && (e !== save.player || (save.complex?.kind === "fair" && save.complex.fair === room.fair)) && engine.areaOf(space)) continue;
+    const { place, n } = parseFloor(space);
+    if (!n || floorSpace(place, n) !== space || !engine.towerOf(place)?.floors[n])
       throw Error("Unknown interior in save.");
   }
   if (save.player.id !== "player") throw Error("Invalid player identity.");
@@ -424,6 +457,16 @@ export function resolvedAppearance(engine: Engine, actor: VisibleActor, drawn: C
   };
 }
 
+export type AimAction = {
+  aim: NonNullable<Snapshot["lifeAim"]>;
+  step: Extract<NonNullable<AimAction["aim"]["step"]>, { actor: string }>;
+  person?: Actor;
+  verb: "find" | "talk" | "hold" | "give" | "blocked";
+  label?: string;
+  hint?: string;
+  item?: ItemId;
+};
+
 export class Runtime {
   timeTravel?: TimeTravel;
   timeTravelLocked = false;
@@ -450,6 +493,45 @@ export class Runtime {
     const goals = this.engine.dailyGoals();
     const first = goals.find((g) => g.slot === "own");
     return this.quick ? goals.filter((g) => g.slot !== "own" || g === first) : goals;
+  }
+  aimAction(): AimAction | undefined {
+    const { lifeAim: aim, player, actors } = this.engine.state;
+    const step = aim?.step;
+    if (!aim || !step || step.type === "work" || step.done || this.engine.awayFromRoutine) return;
+    const person = actors.find(a => a.id === step.actor && a.kind === "human" && !a.dead);
+    if (!person || (person.pos.space !== player.pos.space && person.pos.space !== "outside" && !this.engine.world.place(person.pos.space)))
+      return { aim, step, verb: "blocked", hint: "You can’t reach this person here." };
+    const { name } = person;
+    const hint = step.type === "talk" && person.trust < 0
+      ? `${name} is ${regardLabel(person.trust).toLowerCase()}. A greeting counts when they feel neutral or friendlier.` : undefined;
+    if (distance(player.pos, person.pos) > 2.5 || !this.engine.visible(person.pos))
+      return { aim, step, person, verb: "find", label: `Find ${name}`, hint };
+    if (step.type === "talk") return { aim, step, person, verb: "talk", label: `Talk to ${name}`, hint };
+    const held = player.heldItem && step.items.includes(player.heldItem) ? player.heldItem : undefined;
+    const item = held ?? step.items.find(id => (player.inventory[id] ?? 0) > 0);
+    const what = item && this.item(item)?.name.toLowerCase();
+    if (!what) return { aim, step, person, verb: "blocked", hint: "You need food or water to give." };
+    return { aim, step, person, item, verb: held ? "give" : "hold", label: held ? `Give ${what} to ${name}` : `Hold ${what}` };
+  }
+  runAimAction(shown: AimAction, onFound: () => void) {
+    if (this.replay || this.workInProgress || this.timeTravelLocked) return;
+    this.flushAmbient();
+    const now = this.aimAction();
+    if (!now?.person || now.aim !== shown.aim || now.step !== shown.step || now.person !== shown.person ||
+        now.verb !== shown.verb || now.item !== shown.item) {
+      this.emit();
+      return;
+    }
+    const { id, name } = now.person;
+    if (now.verb === "find") {
+      this.setOff({ kind: "seek", actor: id, label: name });
+      this.arrival = onFound;
+      this.setGuide(undefined);
+    } else if (now.verb === "talk") return id;
+    else if (now.verb === "hold" && now.item) {
+      if (this.command({ type: "hold", item: now.item })?.status === "completed") this.syncAmbient(6000);
+    }
+    else if (now.verb === "give" && now.item) this.command({ type: "give", target: id, item: now.item });
   }
   /** Developer setting: the player is drawn as a horse. */
   devHorse = (() => {
@@ -1240,9 +1322,9 @@ export class Runtime {
     this.held = on;
     this.syncAmbient();
   }
-  private syncAmbient() {
+  private syncAmbient(graceMs = 0) {
     this.ambientBase = this.engine.state.clock;
-    this.ambientAt = performance.now();
+    this.ambientAt = performance.now() + graceMs;
   }
   /** Hands the drawn time back to the simulation, so positions the player can
    * click on agree with the ones on screen. */
@@ -1272,11 +1354,13 @@ export class Runtime {
    * answer every time, and the player walks off at once. */
   async say(input: string): Promise<Turn> {
     const terms = parseFind(input);
+    const plan = parsePlan(input, this.engine);
     let turn: Turn;
     if (terms && /^caves?(?: (?:mouth|entrance)s?)?$/.test(terms.join(" "))) {
       turn = this.findCave(input);
+    } else if (plan?.kind === "missing-kin") {
+      turn = this.log(input, "There’s no record of anyone here matching that relationship. Try their name.");
     } else {
-      const plan = parsePlan(input, this.engine);
       let found: FindTarget | undefined;
       if (!plan && terms) {
         this.engine.syncFauna();
@@ -1368,6 +1452,7 @@ export class Runtime {
     } else if ("route" in step) this.route = step.route;
     else if ("command" in step) {
       const result = this.command(step.command);
+      if (step.command.type === "interact" && step.command.action === "knock") this.engine.doorAnswer = undefined;
       // A shut door or a refused harvest ends the errand with the engine's reason.
       if (result?.status === "rejected") this.finish(result.reason ?? "You can go no further.");
       else if (step.end) this.stop();
@@ -1382,6 +1467,10 @@ export class Runtime {
       if (plan.kind === "seek" && this.engine.state.care) {
         this.engine.reofferCard();
         this.emit(false);
+      }
+      if (step.found && arrive) {
+        if (!this.engine.cards.some((c) => c.kind !== "title" && this.canShowCard(c))) this.syncAmbient(6000);
+        arrive();
       }
     }
   }
@@ -2742,14 +2831,29 @@ export class Runtime {
   driveHeading?: number;
   move(dx: number, dy: number, traverse = false, run = false) {
     this.stop(false);
-    if (this.engine.state.player.drivingVehicle) return this.command({ type: "move", dx, dy, heading: this.driveHeading });
-    if (this.engine.state.player.riding) return this.command({ type: "move", dx, dy, run });
+    const player = this.engine.state.player;
+    if (player.drivingVehicle) return this.command({ type: "move", dx, dy, heading: this.driveHeading });
+    if (player.riding) return this.command({ type: "move", dx, dy, run });
     this.flushAmbient();
-    const p = this.engine.state.player.pos;
-    const ahead = { ...p, x: p.x + dx, y: p.y + dy };
-    if (!traverse && (!run || !this.engine.hasRunUp(dx, dy)) && this.engine.inPlayerWay(ahead) &&
-        this.engine.creatureAt(ahead.x, ahead.y)?.actor?.kind === "human") {
+    const running = run && this.engine.gait().run;
+    const stepCmd = traverse
+      ? { type: "move" as const, dx, dy, traverse }
+      : running
+        ? { type: "move" as const, dx, dy, run: true }
+        : { type: "move" as const, dx, dy };
+    if (
+      !traverse &&
+      !player.seated &&
+      !player.perch &&
+      !player.boat &&
+      !player.guidingPlough &&
+      !player.drivingCart &&
+      (!running || !this.engine.hasRunUp(dx, dy)) &&
+      this.engine.blockingHumanAhead(dx, dy) &&
+      !this.engine.validate(stepCmd)
+    ) {
       this.bump = undefined;
+      this.engine.clearRunUp();
       this.face(dx, dy);
       return this.command({ type: "pass", seconds: 1 });
     }
