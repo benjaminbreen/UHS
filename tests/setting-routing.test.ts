@@ -58,11 +58,17 @@ describe("local-first setting interpretation", () => {
     expect(resolve("woman age 27 in Rome").needsInterpretation).toBe(true);
     expect(resolve("Iron Age 500 BCE").setting.year).toBe(-499);
     expect(resolve("Dark Age 600 in Rome").setting.year).toBe(600);
-    expect(resolve("Golden Age 450 in Athens").setting.year).toBe(450);
+    expect(resolve("Dark Age 60 in Rome").setting.year).toBe(60);
+    expect(resolve("Golden-Age 45 in Athens").setting.year).toBe(45);
+    expect(resolve("woman age 100 in London 1850")).toMatchObject({ needsInterpretation: true, setting: { year: 1850 } });
   });
   it("flags an unsupported community or trade instead of changing the player to fit", () => {
     expect(resolve("Free Black woman in Kyoto 1200").needsInterpretation).toBe(true);
-    expect(resolve("Female hoplite in Athens 450 BCE", "playtest").needsInterpretation).toBe(true);
+    expect(resolve("Female hoplite in Athens 450 BCE", "playtest")).toMatchObject({ needsInterpretation: true, setting: { role: "Hoplite" } });
+    expect(resolve("Male hoplite in Athens 450 BCE", "playtest")).toMatchObject({ needsInterpretation: false, setting: { role: "Hoplite" } });
+    expect(resolve("Female harpooner in New York 1750", "playtest")).toMatchObject({ needsInterpretation: true, setting: { role: "Harpooner" } });
+    expect(resolve("Male keypunch operator in New York 1970", "playtest")).toMatchObject({ needsInterpretation: true, setting: { role: "Keypunch Operator" } });
+    expect(resolve("Dalang age 75 in Jakarta 1200", "playtest")).toMatchObject({ needsInterpretation: true, setting: { role: "Dalang" } });
     const { setting, needsInterpretation } = resolve("Male mill worker in Manchester 1842", "playtest");
     expect(needsInterpretation).toBe(true);
     expect(generateCharacter(setting, "playtest", "player", setting.character!.age, setting.role).origin.sex).toBe("male");
