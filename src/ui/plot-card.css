@@ -479,49 +479,111 @@
 }
 /* Picked up from a line already on screen: it is already there. */
 .dialogue-floor[data-picked-up] .plot-speech { animation: none; }
-.dialogue-speech .plot-speech-body { display: flex; flex-direction: column; }
-.dialogue-tools { position: absolute; top: 10px; right: 12px; z-index: 2; display: flex; gap: 2px; animation: plot-fade 0.3s steps(4) both; }
+.plot-floor.dialogue-floor .dialogue-speech {
+  display: flex;
+  flex-direction: column;
+  width: min(780px, 100%);
+  max-height: min(74dvh, calc(100% - 8px), 640px);
+  min-height: 0;
+}
+.plot-floor.dialogue-floor:not([data-look="framed"]) .dialogue-speech { width: min(800px, 100%); }
+.dialogue-speech :is(.pf, .pf-lit, .pf-wood, .pf-dark, .pf-body, .plot-frame) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.dialogue-panel {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "face head"
+    "face notices"
+    "face history"
+    "foot foot";
+  column-gap: 18px;
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+}
+.dialogue-panel .dialogue-face { grid-area: face; align-self: start; margin: 18px 0 12px 20px; }
+.dialogue-head {
+  grid-area: head;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 14px 14px 0 0;
+  min-width: 0;
+}
+.dialogue-tools { flex: none; display: flex; align-items: center; gap: 2px; animation: plot-fade 0.3s steps(4) both; }
 .dialogue-tools .icon-button {
-  width: 26px; height: 26px; min-width: 0; padding: 0;
+  width: 28px; height: 28px; min-width: 0; padding: 0;
   display: grid; place-items: center;
-  color: var(--soft); background: transparent; border: 0; opacity: 0.7;
+  color: var(--soft); background: transparent; border: 0; opacity: 0.72;
 }
 .dialogue-tools .icon-button:hover:not(:disabled),
 .dialogue-tools .icon-button[aria-pressed="true"],
 .dialogue-tools .icon-button[aria-expanded="true"] { color: var(--plot-text); opacity: 1; }
 .dialogue-tools .icon-button:disabled { opacity: 0.3; cursor: default; }
-.dialogue-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-right: 96px; overflow-wrap: anywhere; }
+.dialogue-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.plot-floor:not([data-look="framed"]) .dialogue-speech .plot-name { position: static; }
 .dialogue-speech p.dialogue-meta {
   display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px;
   margin: 0; min-height: 0;
   font: 9px / 1.4 var(--pixel); letter-spacing: 0.5px; text-transform: uppercase; color: var(--soft);
 }
 .dialogue-speech .dialogue-regard { display: inline-flex; margin: 0; gap: 6px; font: inherit; color: inherit; }
-.dialogue-speech p.dialogue-last { margin: 4px 0 0; min-height: 0; font: italic 13px / 1.3 var(--book); color: var(--soft); opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dialogue-speech .dialogue-history { min-height: 0; max-height: 46dvh; padding: 0; overflow-y: auto; overflow-wrap: anywhere; }
-.dialogue-speech .dialogue-history.is-full { height: min(46dvh, 420px); margin-top: 6px; padding-right: 6px; overflow-y: auto; scrollbar-color: var(--edge) transparent; }
-/* The current line sits exactly where the banner's did. */
-.dialogue-speech p.dialogue-line { max-width: none; margin: 6px 0 0; min-height: 3em; font-size: 18px; line-height: 1.5; color: var(--light); }
-.dialogue-speech .is-full p.dialogue-line { min-height: 0; margin: 0 0 8px; }
+.dialogue-notices { grid-area: notices; padding: 0 20px 0 0; min-width: 0; }
+.dialogue-speech p.dialogue-last { margin: 4px 0 0; min-height: 0; font: italic 13px / 1.35 var(--book); color: var(--soft); opacity: 0.85; white-space: normal; overflow-wrap: anywhere; }
+.dialogue-speech .dialogue-history {
+  grid-area: history;
+  min-height: 0;
+  max-height: none;
+  padding: 6px 20px 12px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+}
+.dialogue-speech .dialogue-history.is-full { padding-top: 8px; scroll-behavior: smooth; }
+.dialogue-speech p.dialogue-line { max-width: 62ch; margin: 8px 0 0; min-height: 2.2em; font-size: 18px; line-height: 1.55; color: var(--light); }
+.dialogue-speech .dialogue-history > p.dialogue-line:first-child { margin-top: 0; }
+.dialogue-speech .is-full p.dialogue-line { min-height: 0; margin: 0 0 10px; }
+.dialogue-speech .is-full p.dialogue-line:last-child { margin-bottom: 0; }
 .dialogue-speech .is-full p.dialogue-line.past { font-size: 15px; opacity: 0.8; }
 .dialogue-speech p.dialogue-line.player { min-height: 0; color: var(--plot-text); }
 .dialogue-speech .is-full p.dialogue-line.player { font-size: 15px; }
+.dialogue-speech .dialogue-action { color: var(--soft); font-style: italic; font-synthesis-style: auto; }
 .dialogue-speech .dialogue-explanation,
-.dialogue-speech .dialogue-gift { margin: 8px 0 0; color: var(--light); background: color-mix(in srgb, var(--ink) 40%, transparent); border-color: var(--edge); font-size: 14px; }
+.dialogue-speech .dialogue-gift { margin: 6px 0 0; color: var(--light); background: color-mix(in srgb, var(--ink) 40%, transparent); border-color: var(--edge); font-size: 14px; }
 .dialogue-speech .plot-choices { flex-wrap: wrap; justify-content: flex-end; }
 .dialogue-speech .dialogue-explanation strong { color: var(--plot-text); }
-/* Reply field and the way out share the row the banner's answers used. */
-.dialogue-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 10px; }
-.dialogue-foot .plot-speech-actions { flex: none; max-width: 100%; margin: 0 0 0 auto; }
-.dialogue-speech .dialogue-input { position: relative; flex: 1 1 180px; min-width: 0; margin: 0; }
+/* Pinned reply bar and actions sit across the foot of the panel, outside the scrolling history. */
+.dialogue-foot {
+  grid-area: foot;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-top: 0;
+  padding: 10px 20px 12px;
+  border-top: 1px solid color-mix(in srgb, var(--light) 14%, transparent);
+  background: color-mix(in srgb, var(--fill), var(--ink) 20%);
+}
+.dialogue-foot .plot-speech-actions { flex: none; max-width: 100%; margin: 0 0 0 auto; padding-left: 28px; padding-right: 0; }
+.dialogue-speech .dialogue-input { position: relative; flex: 1 1 200px; min-width: 0; margin: 0; }
 .dialogue-speech .dialogue-input input {
-  padding: 8px 40px 8px 12px; font: 16px var(--book);
+  padding: 8px 42px 8px 12px; font: 16px var(--book);
   background: color-mix(in srgb, var(--ink) 55%, transparent); border: 1px solid color-mix(in srgb, var(--edge) 70%, transparent); border-radius: 0; color: var(--light);
 }
+.dialogue-speech .dialogue-input input[readonly] { opacity: 0.65; cursor: progress; }
 .dialogue-speech .dialogue-input input:focus { outline: 1px solid var(--plot-text); outline-offset: 0; }
 .dialogue-speech .dialogue-input button {
-  position: absolute; right: 4px; top: 50%; translate: 0 -50%;
-  padding: 6px; border: 0; background: none; color: var(--plot-text);
+  position: absolute; right: 3px; top: 50%; translate: 0 -50%;
+  min-width: 34px; min-height: 34px; padding: 6px; border: 0; background: none; color: var(--plot-text);
 }
 .dialogue-speech .dialogue-input button:disabled { opacity: 0.3; }
 
@@ -570,9 +632,66 @@
   .plot-choices { align-items: center; }
   .plot-speech-row { padding: 16px 14px 14px; gap: 12px; }
   .plot-portrait { width: 72px; height: 86px; }
-  .dialogue-speech .dialogue-history.is-full { height: 40dvh; }
-  .dialogue-speech p.dialogue-line { font-size: 17px; }
   .plot-floor:not([data-look="framed"]) .plot-speech p { font-size: 17px; }
+}
+@media (max-width: 640px), (pointer: coarse) and (max-width: 1024px) {
+  .plot-floor.dialogue-floor {
+    position: fixed;
+    top: var(--dialogue-vtop, var(--viewport-top, 0px));
+    right: 0;
+    bottom: auto;
+    left: 0;
+    height: var(--dialogue-vh, var(--viewport-height, 100dvh));
+    z-index: 75;
+    padding:
+      max(8px, env(safe-area-inset-top))
+      max(8px, env(safe-area-inset-right))
+      calc(var(--bottom-bar-h, 58px) + 8px + env(safe-area-inset-bottom))
+      max(8px, env(safe-area-inset-left));
+  }
+  .plot-floor.dialogue-floor[data-keyboard="true"] {
+    padding:
+      max(6px, env(safe-area-inset-top))
+      max(8px, env(safe-area-inset-right))
+      max(6px, env(safe-area-inset-bottom))
+      max(8px, env(safe-area-inset-left));
+  }
+  .plot-floor.dialogue-floor .dialogue-speech {
+    width: 100%;
+    max-height: min(60dvh, calc(100% - var(--phone-top-h, 48px) - 8px));
+  }
+  .plot-floor.dialogue-floor[data-keyboard="true"] .dialogue-speech {
+    max-height: 100%;
+  }
+  .dialogue-panel {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "face head"
+      "notices notices"
+      "history history"
+      "foot foot";
+    column-gap: 10px;
+  }
+  .dialogue-panel .dialogue-face { margin: 10px 0 4px 10px; }
+  .dialogue-speech .dialogue-portrait { width: 52px; height: 60px; }
+  .dialogue-floor[data-keyboard="true"] .dialogue-panel .dialogue-face { margin: 6px 0 2px 10px; }
+  .dialogue-floor[data-keyboard="true"] .dialogue-speech .dialogue-portrait { width: 40px; height: 46px; }
+  .dialogue-floor[data-keyboard="true"] .dialogue-life > svg { right: 3px; bottom: 3px; }
+  .dialogue-head { padding: 10px 8px 4px 0; gap: 4px 6px; flex-wrap: wrap; }
+  .dialogue-floor[data-keyboard="true"] .dialogue-head { padding: 6px 8px 2px 0; }
+  .dialogue-title { flex: 1 1 110px; }
+  .dialogue-tools { margin-left: auto; }
+  .dialogue-tools .icon-button { width: 32px; height: 32px; }
+  .dialogue-notices { padding: 0 12px 2px; }
+  .dialogue-speech .dialogue-history { padding: 8px 12px 8px; border-top: 1px solid color-mix(in srgb, var(--light) 10%, transparent); -webkit-overflow-scrolling: touch; }
+  .dialogue-speech p.dialogue-line { max-width: none; font-size: 17px; line-height: 1.48; min-height: 2em; }
+  .dialogue-speech .dialogue-thinking { font-size: 17px; min-height: 2em; }
+  .dialogue-foot { padding: 8px 10px 10px; gap: 8px 10px; }
+  .dialogue-floor[data-keyboard="true"] .dialogue-foot { padding: 6px 10px 8px; gap: 6px 10px; }
+  .dialogue-speech .dialogue-input { flex: 1 1 168px; }
+  .dialogue-foot .plot-speech-actions { padding-left: 24px; }
+  [data-look="framed"] .dialogue-foot .plot-choice { height: 38px; padding: 0 14px; font-size: 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .plot-veil, .plot-floor, .plot-veil *, .plot-floor * { animation: none !important; transition: none !important; }
