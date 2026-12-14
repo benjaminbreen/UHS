@@ -114,10 +114,11 @@ Configure Node at runtime, not in the client build:
   supervisor.
 - `OPENAI_API_KEY` enables live replies and background writing. `EXA_API_KEY`
   is optional for historical context. No keys are needed for local stories.
-- `UHS_LIMIT_USD`: hosted AI/search ceiling per UTC calendar month, default
-  and maximum 50. At most 60% goes to stories and research. Set a lower limit
-  for verification. Requests reserve input and maximum output before sending;
-  missing usage counts against the allowance. This is not a hosting bill limit.
+
+The private server records AI and search costs in `usage.sqlite` without
+limiting spending. The `charges` table stores the UTC month, story flag and
+estimated cost in millionths of a dollar (`NULL` if unpriced). Reported model
+usage replaces the estimate when available. Provider billing still applies.
 
 Before opening the site, confirm a fresh browser gets the same sign-in prompt
 for the game, an asset, a scenario link and `/api/narrator`. After sign-in,

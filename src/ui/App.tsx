@@ -4208,8 +4208,8 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                   <p>
                     Open a person’s profile to read their life story. In live
                     play, stories are written automatically as people come into
-                    view. Stories and replies use the server’s paid allowance.
-                    Local stories work without it.
+                    view. Live stories and replies cost the server owner money.
+                    Local stories are free.
                   </p>
                   <small>
                     Original pixel art · Universal History Simulator

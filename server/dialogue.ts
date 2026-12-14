@@ -206,7 +206,7 @@ export async function dialogue(
   const maxTokens = thinks ? 3000 : haiku ? 300 : 1200;
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(thinks ? 30000 : 15000)]);
   const failed = (status: number, detail = "") => {
-    if (env.UHS_ORIGIN && status === 402) return json({ error: "The monthly AI budget is exhausted. Live conversation is unavailable." }, 402);
+    if (env.UHS_ORIGIN && status === 402) return json({ error: `${name} declined payment. Live conversation is unavailable.` }, 402);
     const reason =
       status === 401 || status === 403 ? "rejected the API key on this server"
       : status === 402 ? "says the account is out of credit"

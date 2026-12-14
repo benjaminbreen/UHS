@@ -333,8 +333,8 @@ introduce you to a stranger or change the simulation.
 
 Online, GPT-6.3 Astra writes in the background. A historical gap can prompt
 a shared Exa lookup about a practice, not a search for the person. References
-describe the setting, not evidence for an invented life. Offline, on a
-timeout or at the spending limit, a local writer finishes the story.
+describe the setting, not evidence for an invented life. Offline or if the
+service fails or times out, a local writer finishes the story.
 The final text is kept with the game and its world export, outside the
 simulation hash. Live dialogue needs a confirmed Astra Fast response.
 

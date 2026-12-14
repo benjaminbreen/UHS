@@ -6,8 +6,9 @@ import { get as httpsGet } from "node:https";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, expect, it, vi } from "vitest";
-import { reserveCost } from "../src/agents/budget";
+import { costForUsage, reserveCost } from "../src/agents/budget";
 import { Ledger } from "../server/ledger";
 import { production } from "../server/production";
 import vite from "../vite.config";
@@ -169,19 +170,29 @@ it("keeps ambiguous charges across concurrent requests, restarts and paid routes
   const root = tmp();
   const path = join(root, "usage.sqlite");
   const upstream = vi.fn<typeof fetch>().mockRejectedValue(new Error("Timed out"));
-  const limit = cost + 0.000002;
-  let ledger = new Ledger(path, limit, upstream);
+  let ledger = new Ledger(path, upstream);
+  const db = new DatabaseSync(path);
   try {
-    const first = ledger.provider(false)(openai, { body });
-    const second = ledger.provider(true)(openai, { body });
-    await expect(first).rejects.toThrow("Timed out");
-    expect((await second).status).toBe(402);
+    const month = new Date().toISOString().slice(0, 7);
+    db.prepare("INSERT INTO charges VALUES (?, 1, 30000000)").run(month);
+    await Promise.all([false, true].map(story =>
+      expect(ledger.provider(story)(openai, { body })).rejects.toThrow("Timed out")));
     ledger.close();
-    ledger = new Ledger(path, limit, upstream);
-    expect((await ledger.provider(true)("https://api.exa.ai/search", { body: "{}" })).status).toBe(402);
-    expect((await ledger.provider(false)(openai, { body })).status).toBe(402);
-    expect(upstream).toHaveBeenCalledOnce();
+    db.prepare("INSERT INTO charges VALUES (?, 0, 20000000)").run(month);
+    ledger = new Ledger(path, upstream);
+    upstream.mockImplementation(async () => Response.json({}));
+    expect((await ledger.provider(true)("https://api.exa.ai/search", { body: "{}" })).status).toBe(200);
+    expect((await ledger.provider(false)(openai, { body })).status).toBe(200);
+    expect((await ledger.provider(false)(openai, { body: JSON.stringify({ model: "unpriced" }) })).status).toBe(200);
+    expect(upstream).toHaveBeenCalledTimes(5);
+    const estimate = Math.ceil(cost * 1_000_000);
+    expect(db.prepare("SELECT story, amount FROM charges ORDER BY rowid").all()).toEqual([
+      { story: 1, amount: 30_000_000 }, { story: 0, amount: estimate }, { story: 1, amount: estimate },
+      { story: 0, amount: 20_000_000 }, { story: 1, amount: 10_000 }, { story: 0, amount: estimate },
+      { story: 0, amount: null },
+    ]);
   } finally {
+    db.close();
     ledger.close();
     rmSync(root, { recursive: true, force: true });
   }
@@ -190,7 +201,10 @@ it("keeps ambiguous charges across concurrent requests, restarts and paid routes
 it("settles confirmed usage and never dispatches the same story twice", async () => {
   const response = () => Response.json({ model, usage: { input_tokens: 10, output_tokens: 10 } });
   const upstream = vi.fn<typeof fetch>().mockImplementation(async () => response());
-  const ledger = new Ledger(":memory:", (cost + 0.01) / 0.6, upstream);
+  const root = tmp();
+  const path = join(root, "usage.sqlite");
+  const ledger = new Ledger(path, upstream);
+  const db = new DatabaseSync(path, { readOnly: true });
   const id = randomUUID();
   const request = () => new Request(origin, { method: "POST", body: JSON.stringify({ id }) });
   const run = () => ledger.provider(true)(openai, { body });
@@ -203,7 +217,57 @@ it("settles confirmed usage and never dispatches the same story twice", async ()
     expect((await ledger.once(request(), run)).status).toBe(409);
     expect(upstream).toHaveBeenCalledOnce();
     expect((await run()).status).toBe(200);
+    const amount = Math.ceil(costForUsage(model, { in: 10, out: 10 }, openai, "fast") * 1_000_000);
+    expect(db.prepare("SELECT amount FROM charges").all()).toEqual([{ amount }, { amount }]);
   } finally {
+    db.close();
     ledger.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it("enables WAL with bounded timeout, fails closed 503 on charge write errors, preserves paid life responses, rejects invalid bodies, and settles 100% cached prompts", async () => {
+  const root = tmp();
+  const path = join(root, "usage.sqlite");
+  const upstream = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
+    model, service_tier: "default",
+    usage: { input_tokens: 1000, input_tokens_details: { cached_tokens: 1000 }, output_tokens: 200 },
+  }));
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  const ledger = new Ledger(path, upstream);
+  const db = new DatabaseSync(path);
+  try {
+    expect((db.prepare("PRAGMA journal_mode").get() as { journal_mode: string }).journal_mode.toLowerCase()).toBe("wal");
+    for (const bad of ["null", "[]", "123", "not-json"])
+      expect((await ledger.provider(false)(openai, { body: bad })).status).toBe(502);
+    expect((await ledger.provider(false)("https://example.com/v1/responses", { body })).status).toBe(502);
+    expect((await ledger.provider(false)(openai, {})).status).toBe(502);
+    expect(upstream).not.toHaveBeenCalled();
+
+    expect((await ledger.provider(false)(openai, { body })).status).toBe(200);
+    const cachedActual = Math.ceil(costForUsage(model, { in: 0, out: 200, cacheRead: 1000 }, openai, "default") * 1_000_000);
+    expect(db.prepare("SELECT amount FROM charges").all()).toEqual([{ amount: cachedActual }]);
+
+    // Failing charge writes must fail closed with 503 and log rather than dispatch unrecorded spend.
+    db.exec("CREATE TRIGGER block_charges BEFORE INSERT ON charges BEGIN SELECT RAISE(ABORT, 'disk full'); END;");
+    expect((await ledger.provider(false)(openai, { body })).status).toBe(503);
+    expect(upstream).toHaveBeenCalledTimes(1);
+    expect(errSpy).toHaveBeenCalledWith("Ledger charge write failed:", expect.stringContaining("disk full"));
+
+    // Failing life cache writes must still return the completed 200 response and log.
+    db.exec("CREATE TRIGGER block_lives_update BEFORE UPDATE ON lives BEGIN SELECT RAISE(ABORT, 'disk full'); END;");
+    const id = randomUUID();
+    const lifeRes = await ledger.once(
+      new Request(origin, { method: "POST", body: JSON.stringify({ id }) }),
+      async () => Response.json({ paragraphs: ["Kept"] }),
+    );
+    expect(lifeRes.status).toBe(200);
+    expect(await lifeRes.json()).toEqual({ paragraphs: ["Kept"] });
+    expect(errSpy).toHaveBeenCalledWith("Ledger life cache write failed:", expect.stringContaining("disk full"));
+  } finally {
+    errSpy.mockRestore();
+    db.close();
+    ledger.close();
+    rmSync(root, { recursive: true, force: true });
   }
 });

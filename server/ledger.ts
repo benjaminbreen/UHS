@@ -3,23 +3,25 @@ import { DatabaseSync } from "node:sqlite";
 import { costForUsage, parseModelResponse, reserveCost } from "../src/agents/budget";
 
 const micros = (amount: number) => Math.ceil(amount * 1_000_000);
-const unavailable = () => Response.json({ error: "This month's AI allowance is unavailable." }, { status: 402 });
 
 export class Ledger {
   private db: DatabaseSync;
   private pending = new Map<string, Promise<Response>>();
   private cleanup: NodeJS.Timeout;
 
-  constructor(path: string, private limit = 50, private upstream = fetch) {
-    if (!Number.isFinite(limit) || limit < 0 || limit > 50) throw Error("Invalid monthly allowance");
-    this.db = new DatabaseSync(path);
+  constructor(path: string, private upstream = fetch) {
+    this.db = new DatabaseSync(path, { timeout: 100 });
     this.db.exec(`
+      PRAGMA journal_mode = WAL;
       CREATE TABLE IF NOT EXISTS charges(month TEXT, story INTEGER, amount INTEGER);
       CREATE INDEX IF NOT EXISTS months ON charges(month);
       CREATE TABLE IF NOT EXISTS lives(id TEXT PRIMARY KEY, fingerprint TEXT, expires INTEGER, result TEXT);
       CREATE INDEX IF NOT EXISTS expiring ON lives(expires) WHERE result IS NOT NULL;
     `);
-    const expire = () => this.db.prepare("UPDATE lives SET result = NULL WHERE result IS NOT NULL AND expires <= ?").run(Date.now());
+    const expire = () => {
+      try { this.db.prepare("UPDATE lives SET result = NULL WHERE result IS NOT NULL AND expires <= ?").run(Date.now()); }
+      catch (error) { console.error("Ledger expire failed:", error instanceof Error ? error.message : String(error)); }
+    };
     expire();
     this.cleanup = setInterval(expire, 30_000).unref();
   }
@@ -33,31 +35,44 @@ export class Ledger {
     return async (input, init) => {
       const url = String(input);
       const exa = url === "https://api.exa.ai/search";
-      if ((!exa && !url.startsWith("https://api.openai.com/v1/")) || typeof init?.body !== "string") return unavailable();
-      const body = JSON.parse(init.body);
+      const unsupported = () => Response.json({ error: "Unsupported provider request." }, { status: 502 });
+      if ((!exa && !url.startsWith("https://api.openai.com/v1/")) || typeof init?.body !== "string")
+        return unsupported();
+      let body: Record<string, unknown>;
+      try {
+        const parsed = JSON.parse(init.body);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return unsupported();
+        body = parsed as Record<string, unknown>;
+      } catch {
+        return unsupported();
+      }
       const amount = micros(exa ? 0.01 : reserveCost(init.body, url));
-      if (!Number.isSafeInteger(amount) || amount <= 0) return unavailable();
       const month = new Date().toISOString().slice(0, 7);
-      const reservation = this.db.prepare(`
-        INSERT INTO charges(month, story, amount)
-        SELECT ?, ?, ? WHERE
-          (SELECT COALESCE(SUM(amount), 0) FROM charges WHERE month = ?) + ? <= ?
-          AND (? = 0 OR (SELECT COALESCE(SUM(amount), 0) FROM charges WHERE month = ? AND story = 1) + ? <= ?)
-      `).run(month, +story, amount, month, amount, Math.floor(this.limit * 1_000_000), +story, month, amount, Math.floor(this.limit * 600_000));
-      if (!reservation.changes) return unavailable();
+      let rowid: number | bigint;
+      try {
+        rowid = this.db.prepare("INSERT INTO charges(month, story, amount) VALUES (?, ?, ?)")
+          .run(month, +story, Number.isSafeInteger(amount) && amount > 0 ? amount : null).lastInsertRowid;
+      } catch (error) {
+        console.error("Ledger charge write failed:", error instanceof Error ? error.message : String(error));
+        return Response.json({ error: "Usage ledger is unavailable." }, { status: 503 });
+      }
       const response = await this.upstream(input, init);
       if (exa || !response.ok) return response;
+      const requestedModel = typeof body.model === "string" ? body.model : "";
+      const requestedTier = typeof body.service_tier === "string" ? body.service_tier : undefined;
       const settle = async (copy: Response) => {
         const data = await copy.text();
         if (body.stream && !data.includes('"response.completed"')) return;
-        const { usage, model } = parseModelResponse(data);
-        if (!usage || usage.in <= 0 || usage.out <= 0 || !model?.startsWith(body.model)) return;
-        const actual = micros(costForUsage(body.model, usage, url, body.service_tier));
+        const { usage, model, serviceTier } = parseModelResponse(data);
+        if (!usage || usage.in < 0 || usage.in + (usage.cacheRead ?? 0) <= 0 || usage.out <= 0 || !requestedModel || !model?.startsWith(requestedModel)) return;
+        const actual = micros(costForUsage(requestedModel, usage, url, serviceTier ?? requestedTier));
         if (Number.isSafeInteger(actual) && actual > 0)
-          this.db.prepare("UPDATE charges SET amount = ? WHERE rowid = ?").run(actual, reservation.lastInsertRowid);
+          this.db.prepare("UPDATE charges SET amount = ? WHERE rowid = ?").run(actual, rowid);
       };
-      // A timeout or missing usage never frees the reservation.
-      const settled = settle(response.clone()).catch(() => {});
+      // Keep the estimate if the provider doesn't report usage.
+      const settled = settle(response.clone()).catch(error => {
+        console.error("Ledger charge settlement failed:", error instanceof Error ? error.message : String(error));
+      });
       if (!body.stream) await settled;
       return response;
     };
@@ -84,8 +99,12 @@ export class Ledger {
     try {
       const response = await job;
       if (response.ok) {
-        const text = await response.clone().text();
-        this.db.prepare("UPDATE lives SET result = ? WHERE id = ? AND expires > ?").run(text, id, Date.now());
+        try {
+          const text = await response.clone().text();
+          this.db.prepare("UPDATE lives SET result = ? WHERE id = ? AND expires > ?").run(text, id, Date.now());
+        } catch (error) {
+          console.error("Ledger life cache write failed:", error instanceof Error ? error.message : String(error));
+        }
       }
       return response;
     } finally {
