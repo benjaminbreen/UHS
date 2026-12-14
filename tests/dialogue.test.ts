@@ -7,8 +7,12 @@ import { narrator } from "../server/narrator";
 import { SpendBudget } from "../src/agents/budget";
 import { createSession, Runtime } from "../src/runtime/session";
 import { resolveSetting } from "../src/content/geography/resolve";
+import { parseScenarioUrl } from "../src/content/geography/url";
+import { civicProfile } from "../src/content/settlements/civic";
+import { mapForCoordinate, tileCentre } from "../src/world/travel/network";
 import { commitDialogue, dialogueTurn, type DialogueLine, dialogueContext, explainDialogue } from "../src/narrator/dialogue";
 import { languageBrief, languageWindow } from "../src/content/history/languages";
+import { orderKeeper } from "../src/content/history/order";
 import { sceneDigest, worldCard } from "../src/narrator/prompt";
 import { narratorPrompts } from "../src/narrator/prompts";
 import { outlookOf } from "../src/core/outlook";
@@ -487,6 +491,46 @@ describe("a conversation leaves a trace", () => {
     state.player.pos = { ...actor.pos, x: actor.pos.x - 1 };
     runtime.command({ type: "move", dx: 1, dy: 0 });
     expect(dialogueContext(runtime, actor)).toContain("bumped into you");
+  });
+  it("gives Oaxaca speakers local possibilities, not an eastern seaboard default", () => {
+    const start = resolveSetting("Weaver in Oaxaca 1650", "playtest");
+    if ("error" in start) throw Error(start.error);
+    const { lon, lat, year } = start.setting;
+    expect(languageWindow(lon, lat, 1450)?.id).toBe("meso-oaxaca");
+    for (const date of [year, 1520, 1700, 1850]) {
+      const brief = languageBrief(lon, lat, date);
+      expect(brief).not.toMatch(/Algonquian|eastern seaboard|best guess/);
+      for (const language of ["Zapotec", "Mixtec", "Spanish"]) expect(brief).toContain(language);
+    }
+    expect(languageBrief(-70, 45, year)).toContain("Algonquian");
+    expect(languageBrief(-78.3, 37.6, 1700)).toContain("Algonquian");
+  });
+  it("routes formal complaints to the city magistrate's staff only in urban Kyoto during their tenure", () => {
+    const start = resolveSetting("Dyer in Kyoto 1750", "playtest");
+    if ("error" in start) throw Error(start.error);
+    const { setting } = start;
+    const officer = "the city magistrate's officer";
+    const keeper = orderKeeper(setting);
+    expect(keeper.who).toBe(officer);
+    expect(keeper.hall?.test(civicProfile(setting).label)).toBe(true);
+    const snapped = orderKeeper({ ...setting, ...tileCentre(mapForCoordinate(setting)) });
+    expect(snapped.who).toBe(officer);
+    expect(snapped.hall?.test(civicProfile(setting).label)).toBe(true);
+    expect(orderKeeper({ ...setting, year: 1667 }).who).not.toBe(officer);
+    expect(orderKeeper({ ...setting, year: 1668 }).who).toBe(officer);
+    expect(orderKeeper({ ...setting, year: 1867 }).who).toBe(officer);
+    expect(orderKeeper({ ...setting, year: 1868 }).who).toBe("the police");
+    expect(orderKeeper({ ...setting, settlement: "village" }).who).toBe("the village headman");
+    const basin = resolveSetting("Kyoto Basin 1750", "playtest");
+    if ("error" in basin) throw Error(basin.error);
+    expect(orderKeeper(basin.setting).who).toBe(officer);
+    const coord = parseScenarioUrl("/1750/@35.01,135.77", "", "playtest");
+    if (!coord) throw Error("Expected Kyoto coordinate start.");
+    expect(orderKeeper(coord.setting).who).toBe(officer);
+    const osaka = resolveSetting("Osaka 1750", "playtest");
+    if ("error" in osaka) throw Error(osaka.error);
+    expect(orderKeeper(osaka.setting).who).not.toBe(officer);
+    expect(orderKeeper({ ...osaka.setting, ...tileCentre(mapForCoordinate(osaka.setting)) }).who).not.toBe(officer);
   });
   it("resolves a deep-time language from coordinates, not the modern place name", () => {
     // Karaganda, 2269 BCE: once answered in modern Kazakh.

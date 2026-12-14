@@ -66,6 +66,7 @@ export function characterCommunity(
   seed: string,
   id: string,
 ): string {
+  if (id === "player" && s.character?.community) return s.character.community;
   if (s.characterCommunity) return s.characterCommunity;
   const population = populationFor(s);
   if (!population) return communityFor(s);
@@ -87,6 +88,7 @@ export function characterStanding(
   id: string,
   community = characterCommunity(s, seed, id),
 ): "free" | "unfree" {
+  if (id === "player" && s.character?.standing) return s.character.standing;
   const group = populationFor(s)?.groups.find((g) => g.community === community);
   const regime = labourRegimes
     .filter((r) => matchesCharacterScope(r.scope, s, "*"))
@@ -100,7 +102,7 @@ export function characterStanding(
 /** Explicit choices win. Defaults describe the selected scenario, not all inhabitants. */
 export function communityFor(s: WorldSetting): string {
   if (s.characterCommunity) return s.characterCommunity;
-  const text = s.community.toLowerCase();
+  const text = s.character?.community ? "" : s.community.toLowerCase();
   if (/free black|african|enslaved/.test(text)) return "african-diaspora";
   if (/indigenous|aboriginal|powhatan|native american/.test(text))
     return "indigenous-local";
