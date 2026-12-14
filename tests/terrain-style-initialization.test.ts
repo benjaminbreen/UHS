@@ -51,6 +51,186 @@ it.each([1, 3])("releases prepared geometry after handing it to %i terrain worke
   }
 });
 
+it.each(["raster", "worker", "messageerror"] as const)("recovers the arrival chunk after a %s failure without moving the camera", async (failure) => {
+  vi.resetModules();
+  const device = await import("../src/runtime/device");
+  vi.spyOn(device, "workerBudget").mockReturnValue(1);
+  const { TerrainStream } = await import("../src/render/terrain-stream");
+  const worker = { postMessage: vi.fn(), terminate: vi.fn() } as unknown as Worker;
+  const scene = { game: { canvas: { dataset: {} } }, options: {} } as unknown as Phaser.Scene;
+  const world = { pack: {}, prepare: () => ({}), topography: vi.fn() } as unknown as WorldModel;
+  const { retainTerrainWorker } = await import("../src/runtime/terrain-worker-owner");
+  retainTerrainWorker(world, worker);
+  const stream = new TerrainStream(scene, world, "arrival", { x: 8, y: 8 });
+  try {
+    const work = stream as unknown as {
+      dispatch(): void; beginRaster(): boolean; rasterJob?: { key: string };
+    };
+    stream.setView(8, 8, 4, 4);
+    worker.onmessage!(new MessageEvent("message", { data: { previewsDone: true } }));
+    work.dispatch();
+    expect(worker.postMessage).toHaveBeenCalledWith(expect.objectContaining({ id: "0:0,0" }));
+    if (failure === "worker") worker.onerror!(new Event("error") as ErrorEvent);
+    else if (failure === "messageerror") worker.onmessageerror!(new MessageEvent("messageerror"));
+    else worker.onmessage!(new MessageEvent("message", { data: { id: "0:0,0", error: "failed" } }));
+    work.dispatch();
+    expect(worker.terminate).toHaveBeenCalledOnce();
+    expect(scene.game.canvas.dataset.terrainError).toBe(
+      failure === "worker" ? "Terrain worker failed."
+        : failure === "messageerror" ? "Could not read terrain from the worker." : "failed",
+    );
+    expect(scene.game.canvas.dataset.terrainPlayable).toBe("false");
+    expect(work.beginRaster()).toBe(true);
+    expect(work.rasterJob?.key).toBe("0,0");
+  } finally {
+    stream.dispose();
+    vi.restoreAllMocks();
+  }
+});
+
+it("fails over a multi-worker pool once with inline style, previews, and edge survey", async () => {
+  vi.resetModules();
+  const device = await import("../src/runtime/device");
+  vi.spyOn(device, "workerBudget").mockReturnValue(2);
+  vi.spyOn(device, "tellMemory").mockImplementation((worker) => worker);
+  const owner = await import("../src/runtime/terrain-worker-owner");
+  const resumeSurvey = vi.spyOn(owner, "resumeSurveyInline");
+  const { groundStyle, defaultGroundStyle, setGroundStyle } = await import("../src/render/ground-style");
+  const { snowCover, frostCover, setSnowCover, setFrost } = await import("../src/render/snow-cover");
+  const { TerrainStream } = await import("../src/render/terrain-stream");
+  const primary = { postMessage: vi.fn(), terminate: vi.fn() } as unknown as Worker;
+  const spare = { postMessage: vi.fn(), terminate: vi.fn() } as unknown as Worker;
+  vi.stubGlobal("Worker", class {
+    constructor() { return spare as unknown as this; }
+  });
+  const setSeason = vi.fn();
+  const scene = { game: { canvas: { dataset: {} } }, options: {} } as unknown as Phaser.Scene;
+  const world = {
+    pack: {},
+    prepare: () => ({}),
+    topography: () => ({ height: 0, surface: "grass" as const }),
+    setSeason,
+  } as unknown as WorldModel;
+  owner.retainTerrainWorker(world, primary);
+  setGroundStyle(defaultGroundStyle());
+  setSnowCover(0.2);
+  setFrost(0.1);
+  const stream = new TerrainStream(scene, world, "multi-fail", { x: 8, y: 8 }, { season: "winter", tide: 0.4 });
+  try {
+    const work = stream as unknown as {
+      grow(): void; inlinePreviews: Map<string, unknown>;
+    };
+    work.grow();
+    stream.setSnow(0.7);
+    stream.setFrost(0.5);
+    stream.restyle(null);
+    stream.setView(8, 8, 4, 4);
+    const replan = vi.spyOn(stream, "replan");
+    primary.onmessageerror!(new MessageEvent("messageerror"));
+    spare.onerror!({ message: "late error" } as ErrorEvent);
+    expect(primary.terminate).toHaveBeenCalledOnce();
+    expect(spare.terminate).toHaveBeenCalledOnce();
+    expect(replan).toHaveBeenCalledOnce();
+    expect(resumeSurvey).toHaveBeenCalledWith(world);
+    expect(scene.game.canvas.dataset.terrainError).toBe("Could not read terrain from the worker.");
+    expect(groundStyle()).toBeUndefined();
+    expect(snowCover()).toBe(0.7);
+    expect(frostCover()).toBe(0.5);
+    expect(setSeason).toHaveBeenCalledWith("winter", 0.4);
+    expect([...work.inlinePreviews.keys()].some((k) => k.endsWith(":0,0"))).toBe(true);
+  } finally {
+    stream.dispose();
+    setGroundStyle(defaultGroundStyle());
+    setSnowCover(0);
+    setFrost(0);
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
+});
+
+it("keeps current-view priority instead of reverting to entryKey on mid-walk worker failure", async () => {
+  vi.resetModules();
+  const device = await import("../src/runtime/device");
+  vi.spyOn(device, "workerBudget").mockReturnValue(1);
+  const { TerrainStream } = await import("../src/render/terrain-stream");
+  const { TERRAIN_CHUNK_SIZE: size } = await import("../src/render/terrain-region");
+  const worker = { postMessage: vi.fn(), terminate: vi.fn() } as unknown as Worker;
+  const scene = { game: { canvas: { dataset: {} } }, options: {} } as unknown as Phaser.Scene;
+  const world = { pack: {}, prepare: () => ({}), topography: () => ({ height: 0, surface: "grass" as const }) } as unknown as WorldModel;
+  const { retainTerrainWorker } = await import("../src/runtime/terrain-worker-owner");
+  retainTerrainWorker(world, worker);
+  const stream = new TerrainStream(scene, world, "mid-walk", { x: 4, y: 4 });
+  try {
+    const work = stream as unknown as {
+      playable: boolean; beginRaster(): boolean; rasterJob?: { key: string };
+    };
+    work.playable = true;
+    stream.setView(size + 8, 8, 4, 4, { x: size + 8, y: 8 });
+    worker.onerror!({ message: "mid-walk crash" } as ErrorEvent);
+    expect(work.beginRaster()).toBe(true);
+    expect(work.rasterJob?.key).toBe("1,0");
+  } finally {
+    stream.dispose();
+    vi.restoreAllMocks();
+  }
+});
+
+it("drops a deterministic throwing chunk after data.error failover without corrupting completed or halting later chunks", async () => {
+  vi.resetModules();
+  const device = await import("../src/runtime/device");
+  vi.spyOn(device, "workerBudget").mockReturnValue(1);
+  const { TerrainStream } = await import("../src/render/terrain-stream");
+  const { TERRAIN_CHUNK_SIZE: size } = await import("../src/render/terrain-region");
+  const worker = { postMessage: vi.fn(), terminate: vi.fn() } as unknown as Worker;
+  const scene = {
+    game: { canvas: { dataset: {} } },
+    options: {},
+    textures: { exists: () => false, remove: vi.fn() },
+  } as unknown as Phaser.Scene;
+  const world = {
+    pack: {},
+    prepare: () => ({}),
+    topography: (x: number, y: number) => {
+      if (x === 8 && y === 8) throw new Error("bad chunk 0,0");
+      return { height: 0, surface: "grass" as const };
+    },
+  } as unknown as WorldModel;
+  const { retainTerrainWorker } = await import("../src/runtime/terrain-worker-owner");
+  retainTerrainWorker(world, worker);
+  const stream = new TerrainStream(scene, world, "throwing-chunk", { x: 8, y: 8 });
+  try {
+    const work = stream as unknown as {
+      dispatch(): void;
+      completed: Array<{ id: string; cells?: unknown; layers?: unknown }>;
+      rasterJob?: { key: string };
+      inlinePreviews: Map<string, unknown>;
+      job?: unknown;
+      begin(): boolean;
+      showPreview(id: string, preview: unknown): void;
+    };
+    vi.spyOn(work, "begin").mockReturnValue(false);
+    const showPreview = vi.spyOn(work, "showPreview").mockImplementation(() => {});
+    stream.setView(8, 8, size, 4);
+    worker.onmessage!(new MessageEvent("message", { data: { previewsDone: true } }));
+    work.dispatch();
+    worker.onmessage!(new MessageEvent("message", { data: { id: "0:0,0", error: "Error: bad chunk 0,0" } }));
+    for (let frame = 0; frame < 40; frame++) expect(() => stream.update(50)).not.toThrow();
+    expect(work.inlinePreviews.size).toBe(0);
+    expect(showPreview.mock.calls.some(([id]) => id.endsWith(":0,0"))).toBe(false);
+    expect(scene.game.canvas.dataset.terrainError).toContain("bad chunk 0,0");
+    expect(work.rasterJob).toBeUndefined();
+    expect(work.completed.some((done) => done.id.endsWith(":0,0"))).toBe(false);
+    expect(work.completed.length).toBeGreaterThan(0);
+    for (const done of work.completed) {
+      expect(done.cells).toBeDefined();
+      expect(Array.isArray(done.layers)).toBe(true);
+    }
+  } finally {
+    stream.dispose();
+    vi.restoreAllMocks();
+  }
+});
+
 it("starts ground and worker banks at the same altitude scale", async () => {
   vi.resetModules();
   const { groundStyle, setGroundStyle } = await import(
