@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { BookOpen, CircleHelp, History, Languages, Send, X } from "lucide-react";
 import { setRealLanguage, useRealLanguage } from "./real-language";
 import { sexFromName } from "../content/characters/name-sex";
@@ -164,8 +164,14 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
   // whole conversation for every character is not worth a moving lip.
   const viseme = useRef<Viseme>("closed");
   const scrollRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLElement>(null);
   const reply = useRef<HTMLInputElement>(null);
   const abort = useRef<AbortController>(null);
+  const inFlight = useRef(false);
+  const closedRef = useRef(false);
+  const leadTimer = useRef<number | null>(null);
+  const anchoredTurn = useRef<string | null>(null);
+  const [viewport, setViewport] = useState<{ height: number; top: number; keyboard: boolean } | null>(null);
   const latest = history.at(-1);
   // The reply while it is still being written; it joins `history` when it is whole.
   const [arriving, setArriving] = useState<DialogueLine | undefined>(undefined);
@@ -253,17 +259,48 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
     return () => { abort.current?.abort(); explainAbort.current?.abort(); };
   }, [actorId, runtime, attempt]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const sync = () => {
+      const height = Math.round(vv.height);
+      const top = Math.round(vv.offsetTop);
+      const keyboard = window.innerHeight - vv.height > 100 || vv.offsetTop > 0;
+      setViewport((prev) =>
+        prev && prev.height === height && prev.top === top && prev.keyboard === keyboard
+          ? prev
+          : { height, top, keyboard },
+      );
+    };
+    sync();
+    vv.addEventListener("resize", sync);
+    vv.addEventListener("scroll", sync);
+    window.addEventListener("resize", sync);
+    return () => {
+      vv.removeEventListener("resize", sync);
+      vv.removeEventListener("scroll", sync);
+      window.removeEventListener("resize", sync);
+    };
+  }, []);
+
+  useLayoutEffect(() => {
     const box = scrollRef.current;
     if (!box) return;
-    const replyLine = !full && !error && (!busy || !!arriving)
-      ? box.querySelector<HTMLElement>(".dialogue-line.npc:last-of-type")
+    const npcLines = box.querySelectorAll<HTMLElement>(".dialogue-line.npc");
+    const replyLine = !error && (!busy || !!arriving) && npcLines.length
+      ? npcLines[npcLines.length - 1]
       : null;
-    const top = replyLine && replyLine.offsetHeight > box.clientHeight
+    const turnKey = `${lines.length}:${full ? "full" : "turn"}`;
+    const tall = !!replyLine && replyLine.offsetHeight > box.clientHeight;
+    // Keep the reader's scroll position once a tall reply anchors, including when streaming finishes.
+    if (tall && anchoredTurn.current === turnKey) return;
+    const top = tall
       ? Math.max(0, replyLine.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop)
       : box.scrollHeight;
-    box.scrollTo({ top, behavior: full ? "smooth" : "instant" });
-  }, [history, arriving, full, busy, error]);
+    if (tall) anchoredTurn.current = turnKey;
+    else anchoredTurn.current = null;
+    box.scrollTo({ top, behavior: full && !arriving && !viewport?.keyboard ? "smooth" : "instant" });
+  }, [history, arriving, full, busy, error, viewport?.height, viewport?.keyboard]);
 
   // Cleared on a clock rather than on the animation ending, because with
   // reduced motion there is no animation to end.
@@ -286,16 +323,28 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
     return () => { runtime.conversingMood = undefined; };
   }, [runtime, mood]);
 
-  useEffect(() => () => beat.current?.(), []);
-  // The box is disabled while they think, and a disabled box drops focus.
+  useEffect(() => () => {
+    beat.current?.();
+    if (leadTimer.current !== null) window.clearTimeout(leadTimer.current);
+  }, []);
+  // They have asked for a hand with their work; the answer is a choice, not something to type.
+  const helpAsked = !!actor && !busy && !left && latest?.speaker === "npc" && runtime.engine.canWorkTogether(actor)
+    ? runtime.engine.state.asks?.find((x) => x.by === actorId && x.kind === "help" && !x.accepted)
+    : undefined;
+  // Keep focus inside the dialogue modal across turns (input uses readOnly while busy).
   useEffect(() => {
-    if (!busy && !readingRef.current) reply.current?.focus();
-  }, [busy]);
+    if (readingRef.current) return;
+    if (reply.current) {
+      if (document.activeElement !== reply.current) reply.current.focus({ preventScroll: true });
+    } else if (!dialogRef.current?.contains(document.activeElement)) {
+      (firstChoice.current ?? dialogRef.current)?.focus({ preventScroll: true });
+    }
+  }, [busy, responding, left, calling, !!helpAsked]);
 
   if (!actor) return null;
   const names = { player: runtime.engine.state.player.name, npc: actor.name };
   const last = lines.length - 1;
-  const start = full ? 0 : lines[last - 1]?.speaker === "player" ? last - 1 : last;
+  const start = full ? 0 : lines[last]?.speaker === "npc" && lines[last - 1]?.speaker === "player" ? last - 1 : last;
   const recent = actor.encounters?.at(-1);
   const appearance = runtime.appearanceFor(actor);
   const resting: Expression =
@@ -308,7 +357,8 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
   /** `again` resends the line already at the end of the history, so a retry is not said twice. */
   const submit = async (said = input, again = false) => {
     const text = said.trim();
-    if (!text || busy || left) return;
+    if (!text || busy || left || inFlight.current) return;
+    inFlight.current = true;
     void gameAudio()?.interfaceSound("send");
     const next = again ? history : [...history, { speaker: "player" as const, text }];
     setHistory(next);
@@ -322,31 +372,45 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
     setExplaining(false);
     const controller = new AbortController();
     abort.current = controller;
-    const result = await dialogueTurn(runtime, actorId, text, next, controller.signal, realRef.current, situationRef.current, hear(controller.signal));
-    runtime.onRecord?.("dialogue", { actorId, input: text, response: result.text, error: result.error, aborted: result.aborted });
-    if (controller.signal.aborted) return;
-    setBusy(false);
-    if (result.error) fail(result.error);
-    else {
-      setMood(result.mood);
-      commit(text, result);
-      if (!result.receive && result.ask === "accepted" && actor && runtime.engine.canWorkTogether(actor)) {
-        const help = runtime.engine.state.asks?.find((x) => x.by === actorId && x.kind === "help" && x.accepted);
-        if (help) setGiftNotice(`Meet ${actor.name} at work to ${help.what}. Choose how to help there.`);
+    try {
+      const result = await dialogueTurn(runtime, actorId, text, next, controller.signal, realRef.current, situationRef.current, hear(controller.signal));
+      runtime.onRecord?.("dialogue", { actorId, input: text, response: result.text, error: result.error, aborted: result.aborted });
+      if (controller.signal.aborted) return;
+      setBusy(false);
+      if (result.error) fail(result.error);
+      else {
+        setMood(result.mood);
+        commit(text, result);
+        if (!result.receive && result.ask === "accepted" && actor && runtime.engine.canWorkTogether(actor)) {
+          const help = runtime.engine.state.asks?.find((x) => x.by === actorId && x.kind === "help" && x.accepted);
+          if (help) setGiftNotice(`Meet ${actor.name} at work to ${help.what}. Choose how to help there.`);
+        }
+        if (result.trade) setTrading(true);
+        if (result.leave || result.ended) {
+          setLeft(true);
+          setResponding(false);
+          // Leave the line up a moment, then get out of the way of the walk.
+          if (result.lead && actor?.errand?.label.startsWith("Showing you")) {
+            if (leadTimer.current !== null) window.clearTimeout(leadTimer.current);
+            leadTimer.current = window.setTimeout(() => { if (!readingRef.current) close(); }, 2200);
+          }
+        }
+        land([...next, { speaker: "npc", text: result.text, original: result.original, language: result.language, action: result.action, context: result.context }]);
       }
-      if (result.trade) setTrading(true);
-      if (result.leave || result.ended) {
-        setLeft(true);
-        setResponding(false);
-        // Leave the line up a moment, then get out of the way of the walk.
-        if (result.lead && actor?.errand?.label.startsWith("Showing you")) setTimeout(() => !readingRef.current && close(), 2200);
-      }
-      land([...next, { speaker: "npc", text: result.text, original: result.original, language: result.language, action: result.action, context: result.context }]);
+    } finally {
+      inFlight.current = false;
     }
   };
   const close = () => {
+    if (closedRef.current) return;
+    closedRef.current = true;
     abort.current?.abort();
     explainAbort.current?.abort();
+    beat.current?.();
+    if (leadTimer.current !== null) {
+      window.clearTimeout(leadTimer.current);
+      leadTimer.current = null;
+    }
     onClose();
   };
   // Asks the failed turn again: the player's line still waiting on an answer, or else the opening.
@@ -395,29 +459,19 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
     { label: "Soon", pick: () => void submit("I need more time.") },
     { label: "No", pick: () => void submit("No. I won't pay you.") },
   ] : [];
-  // They have asked for a hand with their work; the answer is a choice, not something to type.
-  const helpAsked = !busy && !left && latest?.speaker === "npc" && runtime.engine.canWorkTogether(actor) &&
-    runtime.engine.state.asks?.find((x) => x.by === actorId && x.kind === "help" && !x.accepted);
+
   const face = <div className="plot-portrait dialogue-portrait" data-took={took && !calm() ? took.cue : undefined}><CharacterSprite appearance={appearance} portrait age={actor.age ?? 30} speaking={speaking} expression={expression} viseme={viseme} motion="npc" facing={npcFacing(actor.id)} /></div>;
-  const inner = (<>
-    <div className="dialogue-tools">
-      {history.length > 1 && <button className="icon-button" aria-label="Show the whole conversation" title="Earlier in this conversation" aria-pressed={full} onClick={() => setFull(!full)}><History size={16} /></button>}
-      <button className="icon-button" aria-label="Explain this line" title="Why did they say this?" aria-expanded={explainOpen} disabled={busy || latest?.speaker !== "npc" || !latest.context} onClick={() => void explain()}><CircleHelp size={16} /></button>
-      <button
-        className="icon-button"
-        aria-pressed={realLanguage}
-        aria-label="Real language mode"
-        title={realLanguage ? "Real language: on (click a line for English)" : "Real language: off"}
-        onClick={() => setRealLanguage(!realLanguage)}
-      >
-        <Languages size={16} />
-      </button>
-      <button className="icon-button" aria-label="Close conversation" onClick={close}><X size={16} /></button>
-    </div>
-    <div className="plot-speech-row">
+  const showLastTime = !!lastTime && !full && history.length <= 1;
+  const hasNotices = !!giftNotice || explainOpen || showLastTime;
+  const floorStyle = {
+    ...plotColours(runtime),
+    ...(viewport ? { "--dialogue-vh": `${viewport.height}px`, "--dialogue-vtop": `${viewport.top}px` } : {}),
+  } as CSSProperties;
+  const inner = (
+    <div className="dialogue-panel">
       <div className="dialogue-face">
         {actor.kind === "human"
-          ? <button className="dialogue-life" aria-label={`Read ${actor.name}'s life story`} title="Life story" onClick={() => setReading(true)}>{face}<BookOpen size={12} /></button>
+          ? <button type="button" className="dialogue-life" aria-label={`Read ${actor.name}'s life story`} title="Life story" onClick={() => setReading(true)}>{face}<BookOpen size={12} /></button>
           : face}
         {took && (
           <span key={took.serial} className="dialogue-took" role="status">
@@ -432,66 +486,118 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
           </span>
         )}
       </div>
-      <div className="plot-speech-body">
+      <div className="dialogue-head">
         <div className="dialogue-title">
-        <span className="plot-name">{actor.name}</span>
-        {known && (
-          <p className="dialogue-meta">
-            {genderLabel(actor)} · {actor.age ?? "adult"} · {actor.role}
-            {/* Where you stand with them. The mark that pops over the portrait
-                has to move something, or it is only a flourish. */}
-            <span className="dialogue-regard" data-moved={took ? took.cue : undefined}>
-              <span className="regard-notches" aria-hidden="true">
-                {Array.from({ length: REGARD_NOTCHES }, (_, i) => (
-                  <i key={i} className={i < regardNotches(actor.trust) ? "on" : ""} />
-                ))}
+          <span className="plot-name">{actor.name}</span>
+          {known && (
+            <p className="dialogue-meta">
+              {genderLabel(actor)} · {actor.age ?? "adult"} · {actor.role}
+              {/* Where you stand with them. The mark that pops over the portrait
+                  has to move something, or it is only a flourish. */}
+              <span className="dialogue-regard" data-moved={took ? took.cue : undefined}>
+                <span className="regard-notches" aria-hidden="true">
+                  {Array.from({ length: REGARD_NOTCHES }, (_, i) => (
+                    <i key={i} className={i < regardNotches(actor.trust) ? "on" : ""} />
+                  ))}
+                </span>
+                {regardLabel(actor.trust)}
               </span>
-              {regardLabel(actor.trust)}
-            </span>
-            {(actor.owes || owesHouse) && <span>Owes you</span>}
-          </p>
-        )}
+              {(actor.owes || owesHouse) && <span>Owes you</span>}
+            </p>
+          )}
         </div>
-        {giftNotice && <div className="dialogue-gift" role="status">{giftNotice}</div>}
-        {explainOpen && <aside className="dialogue-explanation" role="status"><strong>Why this line?</strong> {explaining ? "Thinking…" : explanation}</aside>}
-        {lastTime && !full && history.length <= 1 && <p className="dialogue-last">Last time {names.player} said “{lastTime}”</p>}
-        <div className={`dialogue-history${full ? " is-full" : ""}`} ref={scrollRef} aria-live="polite">
-          {lines.slice(start).map((line, i) => {
-            const index = start + i;
-            return line.speaker === "npc" && index === last ? (
-              <SpokenLine key={index} line={line} name={last ? actor.name : undefined} heard={heard} onSpeaking={setSpeaking} onLetter={mouth} voice={speaks} pending={!!arriving} />
-            ) : (
-              <p className={`dialogue-line ${line.speaker}${index < last - 1 ? " past" : ""}`} key={index}><Glossed line={line} name={names[line.speaker]} /></p>
-            );
-          })}
-          {busy && !arriving && <div className="dialogue-thinking">{latest && <strong>{actor.name}:</strong>}<span /><span /><span /></div>}
-          {error && !history.length && recent && runtime.engine.state.clock - recent.time < 300 && <p className="dialogue-last">{recent.text}</p>}
-          {error && <p className="dialogue-error" role="alert">{error}{retry && <> Nothing has changed. <button onClick={retry}>Try again</button></>}</p>}
+        <div className="dialogue-tools">
+          {history.length > 1 && <button type="button" className="icon-button" aria-label="Show the whole conversation" title="Earlier in this conversation" aria-pressed={full} onClick={() => setFull(!full)}><History size={16} /></button>}
+          <button type="button" className="icon-button" aria-label="Explain this line" title="Why did they say this?" aria-expanded={explainOpen} disabled={busy || latest?.speaker !== "npc" || !latest.context} onClick={() => void explain()}><CircleHelp size={16} /></button>
+          <button
+            type="button"
+            className="icon-button"
+            aria-pressed={realLanguage}
+            aria-label="Real language mode"
+            title={realLanguage ? "Real language: on (click a line for English)" : "Real language: off"}
+            onClick={() => setRealLanguage(!realLanguage)}
+          >
+            <Languages size={16} />
+          </button>
+          <button type="button" className="icon-button" aria-label="Close conversation" onClick={close}><X size={16} /></button>
         </div>
-        <div className="dialogue-foot">
-          {responding && !left && !helpAsked && !calling && <form className="dialogue-input" onSubmit={(event) => { event.preventDefault(); void submit(); }}><input ref={reply} autoFocus data-walkable value={input} onChange={(event) => setInput(event.target.value)} placeholder={`Speak to ${actor.name}…`} aria-label="Your response" disabled={busy} /><button aria-label="Send response" disabled={!input.trim() || busy}><Send size={16} /></button></form>}
-          <div className="plot-speech-actions" data-ready>
-            <Choices
-              focus={firstChoice}
-              items={choices ?? (helpAsked ? [
-                { label: `Help: ${helpAsked.task}`, pick: () => { commit("I'll help you.", { text: "", ask: "accepted" }); close(); }, primary: true },
-                { label: "Not now", pick: () => { commit("Not now.", { text: "", ask: "declined" }); setResponding(true); } },
-              ] : [
-                ...plotChoices,
-                ...(!responding && !left ? [{ label: "Respond", pick: () => setResponding(true), primary: !plotChoices.length }] : []),
-                ...(trading && onTrade && !busy && !left ? [{ label: "See what they have", pick: () => { abort.current?.abort(); onTrade(); }, primary: true }] : []),
-                ...(owed.length && !busy && !left ? [{ label: `Call in ${first}'s debt`, pick: () => setCalling(true) }] : []),
-                { label: left && !actor.terror?.fight ? `${first} has gone` : responding || left ? "Leave" : "Continue", pick: close },
-              ])}
-            />
+      </div>
+      {hasNotices && (
+        <div className="dialogue-notices">
+          {giftNotice && <div className="dialogue-gift" role="status">{giftNotice}</div>}
+          {explainOpen && <aside className="dialogue-explanation" role="status"><strong>Why this line?</strong> {explaining ? "Thinking…" : explanation}</aside>}
+          {showLastTime && <p className="dialogue-last">Last time {names.player} said “{lastTime}”</p>}
+        </div>
+      )}
+      <div className={`dialogue-history${full ? " is-full" : ""}`} ref={scrollRef} aria-live="polite">
+        {lines.slice(start).map((line, i) => {
+          const index = start + i;
+          return line.speaker === "npc" && index === last ? (
+            <SpokenLine key={index} line={line} name={last ? actor.name : undefined} heard={heard} onSpeaking={setSpeaking} onLetter={mouth} voice={speaks} pending={!!arriving} />
+          ) : (
+            <p className={`dialogue-line ${line.speaker}${index < last - 1 ? " past" : ""}`} key={index}><Glossed line={line} name={names[line.speaker]} /></p>
+          );
+        })}
+        {busy && !arriving && (
+          <div className="dialogue-thinking" role="status">
+            {latest && <strong>{actor.name}:</strong>}
+            <span aria-hidden="true" /><span aria-hidden="true" /><span aria-hidden="true" />
+            <b className="visually-hidden">{latest ? " thinking" : `${actor.name} is thinking`}</b>
           </div>
+        )}
+        {error && !history.length && recent && runtime.engine.state.clock - recent.time < 300 && <p className="dialogue-last">{recent.text}</p>}
+        {error && <p className="dialogue-error" role="alert">{error}{retry && <> Nothing has changed. <button type="button" onClick={retry}>Try again</button></>}</p>}
+      </div>
+      <div className="dialogue-foot">
+        {responding && !left && !helpAsked && !calling && (
+          <form className="dialogue-input" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+            <input
+              ref={reply}
+              autoFocus
+              data-walkable={busy ? undefined : ""}
+              value={input}
+              onChange={(event) => { if (!busy) setInput(event.target.value); }}
+              placeholder={`Speak to ${actor.name}…`}
+              aria-label="Your response"
+              readOnly={busy}
+              aria-busy={busy || undefined}
+            />
+            <button type="submit" aria-label="Send response" disabled={!input.trim() || busy}><Send size={16} /></button>
+          </form>
+        )}
+        <div className="plot-speech-actions" data-ready>
+          <Choices
+            focus={firstChoice}
+            items={choices ?? (helpAsked ? [
+              { label: `Help: ${helpAsked.task}`, pick: () => { commit("I'll help you.", { text: "", ask: "accepted" }); close(); }, primary: true },
+              { label: "Not now", pick: () => { commit("Not now.", { text: "", ask: "declined" }); setResponding(true); } },
+            ] : [
+              ...plotChoices,
+              ...(!responding && !left ? [{ label: "Respond", pick: () => setResponding(true), primary: !plotChoices.length }] : []),
+              ...(trading && onTrade && !busy && !left ? [{ label: "See what they have", pick: () => { abort.current?.abort(); onTrade(); }, primary: true }] : []),
+              ...(owed.length && !busy && !left ? [{ label: `Call in ${first}'s debt`, pick: () => setCalling(true) }] : []),
+              { label: left && !actor.terror?.fight ? `${first} has gone` : responding || left ? "Leave" : "Continue", pick: close },
+            ])}
+          />
         </div>
       </div>
     </div>
-  </>);
+  );
   return (
-    <div className="plot-floor dialogue-floor" data-look={look} data-picked-up={said ? true : undefined} style={plotColours(runtime)}>
-      <section className="plot-speech dialogue-speech" role="dialog" aria-label={`Conversation with ${actor.name}`}>
+    <div
+      className="plot-floor dialogue-floor"
+      data-look={look}
+      data-picked-up={said ? true : undefined}
+      data-keyboard={viewport?.keyboard ? "true" : undefined}
+      style={floorStyle}
+    >
+      <section
+        ref={dialogRef}
+        tabIndex={-1}
+        className="plot-speech dialogue-speech"
+        role="dialog"
+        aria-label={`Conversation with ${actor.name}`}
+      >
         {look === "framed" ? <Frame>{inner}</Frame> : <div className="plot-frame">{inner}</div>}
       </section>
       {reading && <LifeStorySheet runtime={runtime} actor={actor} onClose={() => setReading(false)} />}

@@ -1680,9 +1680,10 @@ kbd {
 }
 .dialogue-action {
   display: block;
-  margin-bottom: 6px;
-  font-size: 0.72em;
-  opacity: 0.55;
+  margin-bottom: 4px;
+  font-size: 0.84em;
+  line-height: 1.4;
+  opacity: 0.86;
 }
 .dialogue-action::first-letter {
   text-transform: uppercase;
@@ -1692,9 +1693,10 @@ kbd {
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 6px;
-  min-height: 3em;
+  min-height: 2.2em;
   font: 18px / 1.5 var(--book);
   align-items: center;
+  align-content: center;
 }
 .dialogue-thinking span {
   flex-shrink: 0;
