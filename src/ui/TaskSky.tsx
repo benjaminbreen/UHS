@@ -160,7 +160,7 @@ export function TaskSky({
     close();
   };
   const p = runtime.engine.state.player.pos;
-  const here = !view?.where?.actor && view?.where?.pos && Math.hypot(view.where.pos.x - p.x, view.where.pos.y - p.y) < 3;
+  const here = !view?.where?.actor && view?.where?.pos && (view.where.pos.space ?? "outside") === p.space && Math.hypot(view.where.pos.x - p.x, view.where.pos.y - p.y) < 3;
 
   const close = () => {
     if (leaving) return;

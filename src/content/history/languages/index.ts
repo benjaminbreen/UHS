@@ -39,8 +39,7 @@ export type LanguageWindow = {
   years: [number, number];
   /** Any of these [west, south, east, north] boxes, in degrees. */
   box: [number, number, number, number][];
-  hypotheses: LanguageHypothesis[];
-};
+} & ({ hypotheses: LanguageHypothesis[] } | { brief: string });
 
 // Most specific first; the first match wins.
 // The Near East backstop covers North Africa too, so Europe must come first.
@@ -56,6 +55,7 @@ export function languageWindow(lon: number, lat: number, year: number) {
 export function languageBrief(lon: number, lat: number, year: number) {
   const window = languageWindow(lon, lat, year);
   if (!window) return "";
+  if ("brief" in window) return `Language: ${window.brief}`;
   const [best, ...rest] = [...window.hypotheses].sort((a, b) => b.probability - a.probability);
   return [
     `Language: best guess ${best.label} (${best.confidence}, ${best.probability}).${best.note ? ` ${best.note}` : ""}${best.draw ? ` Draw from: ${best.draw}` : ""}`,

@@ -69,6 +69,7 @@ export type WaterNeighbour = {
 };
 /** Both interpreters produce this same immutable input. No model text is executable. */
 const sexSchema = z.enum(["male", "female"]);
+export const playerAge = z.number().int().min(18).max(90);
 /** What World Weaver settled about the person beyond place and trade: who
  * they are if they are someone, their people, their aim and the day's news.
  * `documented` keeps the record apart from what was filled in. */
@@ -244,7 +245,10 @@ export const settingSchema = z
         appearanceSeed: z.string().max(100).optional(),
         hunger: z.number().int().min(0).max(100),
         fatigue: z.number().int().min(0).max(100),
-        age: z.number().int().min(18).max(90).optional(),
+        age: playerAge.optional(),
+        sex: sexSchema.optional(),
+        community: z.literal("african-diaspora").optional(),
+        standing: z.literal("free").optional(),
       })
       .strict()
       .optional(),
