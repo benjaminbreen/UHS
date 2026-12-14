@@ -758,10 +758,20 @@ describe("what a speaker knows of other people", () => {
     const covert = await ask("Do you know Kavitha?");
     expect(covert).toContain("You know one: Kavitha, a neighbour.");
     expect(covert.toLowerCase()).not.toContain("pickpocket");
+    // Mutual beloved across town knows the player by name; unreciprocated does not.
+    near(200);
+    s.player.name = "Malini";
+    s.bonds = [{ kind: "beloved", with: speaker.id, mutual: true }];
+    expect(await ask("Do you know Malini?")).toContain('The player named "Malini". You know one: Malini, the player themself.');
+    s.bonds[0].mutual = false;
+    expect(await ask("Do you know Malini?")).toContain("You know nobody living here called Malini.");
+    // Short particles like "no" in multi-word names do not suppress the nobody line via outdoor prompt text.
+    first.name = "Taira no Tada";
+    expect(await ask("Do you know Taira no Tada?")).toContain("You know nobody living here called Taira no Tada.");
   });
 
   it("takes a name as the player would mean it", async () => {
-    const { first, second, near, ask } = town();
+    const { speaker, first, second, near, ask } = town();
     near();
     first.name = "May";
     second.name = "King";
@@ -774,6 +784,15 @@ describe("what a speaker knows of other people", () => {
     expect(await ask("Is Li here?")).toContain('The player named "Li".');
     first.name = "Taira no Tada";
     expect(await ask("is taira no tada about?")).toContain('The player named "Taira no Tada". You know one: Taira no Tada, a fishmonger, a neighbour.');
+    // Names in the newest line win when earlier turns mentioned other people, and repeated lines stay in window.
+    second.name = "Anand";
+    const history: DialogueLine[] = [
+      { speaker: "player", text: "Where is Anand?" },
+      { speaker: "player", text: "Where is Taira no Tada?" },
+      { speaker: "player", text: "How is the weather?" },
+    ];
+    const latest = await ask("Where is Anand?", speaker, history);
+    expect(latest).toContain('The player named "Anand".');
     first.name = "A(b[";
     expect(typeof await ask("Do you know A(b[?")).toBe("string");
   });
@@ -808,6 +827,12 @@ describe("what a speaker knows of other people", () => {
     expect(seen).toContain("Curt and cold");
     expect(seen).not.toContain("Guarded, not silent");
     speaker.memories.pop();
+    speaker.terror = { cause: "assault", fight: false, until: s.clock + 60 };
+    for (let turn = 0; turn < 15; turn++) {
+      s.clock += 1;
+      expect(await ask("I was carrying them for her.")).not.toContain("This turn:");
+    }
+    delete speaker.terror;
     speaker.wronged = s.clock;
     expect(await ask("I was carrying them for her.")).not.toContain("Guarded, not silent");
     // A question about something else still finds its own line first.

@@ -34,8 +34,8 @@ const settings = all("--setting").length ? all("--setting") : ["Farm hand in Iro
 const lines = all("--line").length
   ? all("--line")
   : ["", "How's the work going?", "What do you dream about?", "What's the news?", "You're a liar and everyone knows it."];
-const scenes = all("--scene").map((scene) => Object.fromEntries(scene.split(";").map((part) => [part.slice(0, part.indexOf("=")).trim(), part.slice(part.indexOf("=") + 1).trim()])));
-const repeat = Number(all("--repeat")[0] ?? 1);
+const scenes = all("--scene").map((scene) => Object.fromEntries(scene.split(";").filter((part) => part.includes("=")).map((part) => [part.slice(0, part.indexOf("=")).trim(), part.slice(part.indexOf("=") + 1).trim()])));
+const repeat = Math.max(1, Number(all("--repeat")[0] ?? 1) || 1);
 const env = paid ? { ...loadEnv("development", process.cwd(), ""), ...process.env } : {};
 if (provider === "haiku" && env.UHS_ORIGIN) throw Error("Haiku comparisons are for local development only.");
 
@@ -130,10 +130,10 @@ for (const name of settings) {
     const staged = structuredClone(actor), asks = structuredClone(runtime.engine.state.asks);
     for (let take = 0; take < repeat; take++) {
       parts.push(await converse(runtime, repeat > 1 ? `${label} (take ${take + 1})` : label, actor, scenes[n]?.line?.split("|") ?? lines));
-      restore(actor, staged);
-      runtime.engine.state.asks = asks;
+      restore(actor, structuredClone(staged));
+      runtime.engine.state.asks = structuredClone(asks);
     }
-    restore(actor, unstaged);
+    restore(actor, structuredClone(unstaged));
   }
   runtime.dispose();
   sections.push(`## ${name}\n\n${parts.join("\n")}`);

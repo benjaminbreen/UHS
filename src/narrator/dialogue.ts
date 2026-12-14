@@ -227,7 +227,12 @@ function knownAs(runtime: Runtime, speaker: Actor, other: Actor) {
   const { state } = runtime.engine;
   const kin = partners(speaker, other) ? "partner" : speaker.relations?.find((r) => r.other === other.id)?.kind;
   const how = tie(runtime, speaker, other);
-  if (other.id === state.player.id) return kin || how ? "the player themself" : undefined;
+  if (other.id === state.player.id) {
+    const travel = runtime.timeTravel;
+    if (travel && travel.currentYear !== travel.origin.world.pack.setting?.year) return undefined;
+    const beloved = state.bonds?.some((b) => b.kind === "beloved" && b.with === speaker.id && b.mutual);
+    return kin || how || beloved ? "the player themself" : undefined;
+  }
   if (kin) return kin === "co-resident" ? TIED.household : `your ${kin}`;
   return how ? TIED[how] : runtime.engine.keeper()?.id === other.id ? "who keeps order here" : undefined;
 }
@@ -273,7 +278,7 @@ function namesSaid(runtime: Runtime, lines: string[]) {
   const full = new Map(people.map((a) => [a.name.toLowerCase(), a.name]));
   const first = new Map(people.map((a) => [firstName(a).toLowerCase(), firstName(a)]));
   const said = new Map<string, string>();
-  for (const line of lines) {
+  for (const line of [...lines].reverse()) {
     const tokens = [...line.matchAll(/[\p{L}\p{N}][\p{L}\p{N}-]*/gu)];
     tokens.forEach((token, i) => {
       for (let n = Math.min(4, tokens.length - i); n >= 2; n--) {
@@ -299,7 +304,9 @@ function peopleNamed(runtime: Runtime, speaker: Actor, lines: string[], context:
     const known = knownNamed(runtime, speaker, name);
     if (known.length)
       return `The player named "${name}". ${own ? "Besides yourself you" : "You"} know ${known.length === 1 ? "one" : known.length === 2 ? "two" : "several"}: ${listed(glosses(runtime, known, true))}.${known.length > 1 ? " If it is not clear which they mean, ask which, or say which you take them to mean." : ""}`;
-    return own || speaker.figure?.real || key.split(" ").some((word) => mentioned.has(word)) ? [] : `You know nobody living here called ${name}. Say so rather than guess.`;
+    const words = key.split(" ");
+    const inContext = words.length === 1 ? mentioned.has(words[0]) : words.some((word) => word.length >= 3 && mentioned.has(word));
+    return own || speaker.figure?.real || inContext ? [] : `You know nobody living here called ${name}. Say so rather than guess.`;
   });
 }
 /** Who the people in a story about the player are to this speaker. */
@@ -779,7 +786,7 @@ const MOVES: [line: string, weight: (s: ReturnType<typeof statsOf>) => number][]
 function dialogueMove(runtime: Runtime, actor: Actor, exchange: number, asked = false) {
   const { state } = runtime.engine;
   const key = ["dialogue-move", actor.id, state.clock, exchange] as const;
-  if (heardOnly(actor) && !asked && !runtime.engine.trespassing(actor) && random(state.manifest.seed, ...key, "chance") < 0.4) {
+  if (heardOnly(actor) && !asked && !terrified(runtime, actor) && !runtime.engine.trespassing(actor) && random(state.manifest.seed, ...key, "chance") < 0.4) {
     const thing = actor.word?.find((w) => w.hops > 0 && !w.about && w.tone < 0)?.object;
     const moves = [...(thing ? [`ask where the ${thing} is now`] : []), "ask who else saw it", "say what it would take for you to believe them"];
     return `This turn: ${moves[Math.floor(random(state.manifest.seed, ...key, "kind") * moves.length)]}. Drop this if the player has just said something that needs a straight answer: an insult, a threat, an offer, real news.`;
@@ -889,7 +896,7 @@ export async function dialogueTurn(
   // A manner sent every turn is worn every turn, so after the first reply it rests on about half of them.
   const plain = history.length >= 2 && random(state.manifest.seed, "voice-plain", actor.id, state.clock, history.length) < 0.5;
   const voice = voiceBrief(state.manifest.seed, actor, statsOf(state.manifest.seed, actor), animals, recordedLoss(runtime, actor), !!actor.figure?.real, plain, `${input} ${turn}`);
-  const said = [...history.filter((line) => line.speaker === "player").map((line) => line.text), input].filter((line, i, all) => line.trim() && all.indexOf(line) === i).slice(-3);
+  const said = [...history.filter((line) => line.speaker === "player").map((line) => line.text), input].filter((line, i, all) => line.trim() && all.lastIndexOf(line) === i).slice(-3);
   const named = peopleNamed(runtime, actor, said, base);
   const latest = [
     situation ? `Just now: ${situation}` : "",
