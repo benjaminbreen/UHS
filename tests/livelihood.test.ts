@@ -117,6 +117,17 @@ it("builds households from a life, so they differ and their ages agree", () => {
   expect(widowed).toBeGreaterThan(10);
   expect(help).toBeGreaterThan(10);
 });
+it.each([
+  ["A wealthy merchant in Savannah, Georgia in 1870", "audit-0"],
+  ["A wealthy merchant in Haiti in 1820", "audit-1"],
+  ["A wealthy merchant in Haiti in 1890", "audit-1"],
+])("does not give the player's household an enslaved servant: %s", (prompt, seed) => {
+  const resolved = resolveSetting(prompt, seed);
+  if ("error" in resolved) throw Error(resolved.error);
+  const { state, world } = createSettingSession(resolved.setting, seed);
+  expect(introText(composeIntro(state, world.pack.setting))).not.toMatch(/enslaved|bought at auction/);
+  expect(state.actors.filter((a) => a.origin?.standing === "unfree")).toHaveLength(0);
+});
 it("keeps house the way the place and century did", () => {
   const at = (id: string, year: number) => settingFor(places.find((p) => p.id === id)!, year);
   expect(residenceFor(at("beijing", 1700))?.rule).toBe("patrilocal");
