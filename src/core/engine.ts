@@ -5851,7 +5851,7 @@ export class Engine {
     // A fight breaking out turns heads, once, not on every blow.
     if (clock >= this.combatUntil)
       for (const w of this.witnesses(12)) this.cue(w.id, "alarm", from);
-    this.combatUntil = clock + 90;
+    this.combatUntil = Math.max(this.combatUntil, clock + 90);
     // A blow breaks whatever it was in the middle of.
     if (reels && g.attack?.n === m.n) {
       g.attack = { n: m.n!, phase: "recover", until: clock + 12 };
@@ -6493,6 +6493,7 @@ export class Engine {
       if (a.kind !== "human" || !home(a) || a.terror) continue;
       const age = a.age ?? 30;
       a.terror = { until: this.state.clock + 2 * 3600, place: place.id, fight: age >= 15 && age < 65 && !a.injury };
+      if (a.terror.fight) this.combatUntil = Math.max(this.combatUntil, a.terror.until);
       a.offRoutine = true;
       a.memories.push(memory);
       hear(a, { act, object: "home", victim: place.owner, tone: -10, at: this.state.clock, hops: 0 });
@@ -7625,7 +7626,10 @@ export class Engine {
     }
   }
   fighting() {
-    return this.state.clock < this.combatUntil && this.state.actors.some((a) => a.terror?.fight && a.pos.space === this.state.player.pos.space);
+    const clock = this.state.clock;
+    return this.state.actors.some(
+      (a) => !a.dead && a.terror?.fight && clock <= a.terror.until && a.pos.space === this.state.player.pos.space,
+    );
   }
   /** What someone yells mid-fight, over their head. */
   private shout(a: Actor, text?: string) {
@@ -16254,6 +16258,18 @@ export class Engine {
             this.faceEachOther(a);
             return;
           }
+          const threatNear = this.state.actors.some(
+            (o) =>
+              !o.dead &&
+              o.terror?.fight &&
+              this.state.clock <= o.terror.until &&
+              o.pos.space === p.pos.space &&
+              distance(o.pos, p.pos) <= 10,
+          );
+          if (threatNear) {
+            this.faceEachOther(a);
+            return;
+          }
           const b = this.state.baby;
           if (b?.with === "player" && b.mood === "watching" && a.kind === "human" && !this.cooed.has(a.id)) {
             this.cooed.add(a.id);
@@ -16291,12 +16307,9 @@ export class Engine {
             this.state.goalFlags.talked = true;
             (this.state.goalFlags.talkedTo ??= []).push(a.id);
           }
-          const threatNear = this.fighting() && this.state.actors.some(
-            (o) => o.terror?.fight && o.terror.until >= this.state.clock && o.pos.space === p.pos.space && distance(o.pos, p.pos) <= 10,
-          );
           const setbackBefore = this.setback?.serial;
-          if (!threatNear) this.advance(90, a.id);
-          if (p.dead || this.setback?.serial !== setbackBefore) break;
+          this.advance(90, a.id);
+          if (p.dead || this.setback?.serial !== setbackBefore || a.dead || !this.state.actors.includes(a)) break;
           this.faceEachOther(a);
           if (a.trust >= 0) this.cue(a.id, "greet", p.pos);
           if (a.trust >= 0)
@@ -16906,21 +16919,23 @@ export class Engine {
       run,
     });
     if (a.kind !== "human") return;
+    const repeated = by === "player" && last?.player !== undefined && now - last.player < 180 && !this.blockComplaint && !this.fighting() && !a.terror;
     if (by === "player") {
       this.nuisance.set(a.id, { what: run ? "ran full into you" : "bumped into you", at: now });
-      // Bumped twice in a few game minutes, anyone turns and says something.
-      if (last?.player !== undefined && now - last.player < 180 && !this.blockComplaint)
-        this.blockComplaint = { id: a.id, at: now };
     }
     if (!run) {
+      if (repeated) this.blockComplaint = { id: a.id, at: now };
       this.cue(a.id, "alarm", p.pos);
       this.event(`You collide with ${a.name}, who starts.`, "social");
       return;
     }
+    const setbackBefore = this.setback?.serial;
     this.event(`You run full into ${a.name}, who rounds on you.`, "social");
     // Someone knocked down holds it against the player more than someone jostled; either way, one show of it.
     if (!(by === "player" && this.state.manifest.hazards && !a.mount && !a.seated &&
         this.knock(a, Math.sign(a.pos.x - p.pos.x), Math.sign(a.pos.y - p.pos.y)))) this.affront(a);
+    if (repeated && !p.dead && this.setback?.serial === setbackBefore && !this.fighting() && !a.terror)
+      this.blockComplaint = { id: a.id, at: now };
   }
   private laid?: Map<string, string>;
   /** The hour's `householdConditions`, for what residents do between agenda rebuilds. */

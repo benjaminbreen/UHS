@@ -2,7 +2,7 @@ import { crops } from "../content/agriculture/crops";
 import { vehicleAt } from "../world/v3/conveyances";
 import type { TimeTravel } from "../core/time/travel";
 import { roofless } from "../core/time/structure";
-import { launchers, type FaunaTier } from "../core/combat";
+import { launchers, weaponOf, type FaunaTier } from "../core/combat";
 import { gameAudio } from "../audio/director";
 import { bodily, type EventId } from "../audio/sfx";
 import { voiceOf } from "../audio/voices";
@@ -1840,6 +1840,7 @@ export class Runtime {
     return s.actors
       .filter(
         (a) =>
+          !a.dead &&
           a.kind === "human" &&
           a.pos.space === p.pos.space &&
           distance(a.pos, p.pos) <= 2.5 &&
@@ -2021,6 +2022,23 @@ export class Runtime {
           ? `Split the ${plantName(plant?.sprite)}`
           : `Chop the ${plantName(plant?.sprite)}`;
   }
+  private inSwingReach(a: Actor) {
+    const s = this.engine.state,
+      p = s.player,
+      d = [
+        [0, -1],
+        [1, 0],
+        [0, 1],
+        [-1, 0],
+      ][p.direction],
+      side = [-d[1], d[0]],
+      dx = a.pos.x - p.pos.x,
+      dy = a.pos.y - p.pos.y,
+      fwd = dx * d[0] + dy * d[1],
+      lat = dx * side[0] + dy * side[1],
+      reach = weaponOf(heldObject(s)?.prop, p.heldItem ? this.engine.item(p.heldItem)?.hand : undefined).reach ?? 0;
+    return reach ? fwd >= 1 && fwd <= reach && lat === 0 : fwd === 1 && Math.abs(lat) <= 1;
+  }
   /** The one speaker the action key will reach: in range, and roughly in
    * front, so walking past someone does not hijack F. */
   facingSpeaker() {
@@ -2033,23 +2051,22 @@ export class Runtime {
         [-1, 0],
       ][p.direction];
     const ahead = (a: Actor) => (a.pos.x - p.pos.x) * d[0] + (a.pos.y - p.pos.y) * d[1] > 0;
+    const visible = s.actors.filter(
+      (a) =>
+        !a.dead &&
+        a.kind === "human" &&
+        a.pos.space === p.pos.space &&
+        distance(a.pos, p.pos) <= 2.5 &&
+        this.engine.visible(a.pos) &&
+        ahead(a),
+    );
     if (this.engine.fighting()) {
-      const fighter = s.actors
-        .filter(
-          (a) =>
-            a.kind === "human" &&
-            a.terror?.fight &&
-            a.terror.until >= s.clock &&
-            a.pos.space === p.pos.space &&
-            distance(a.pos, p.pos) <= 2.5 &&
-            this.engine.visible(a.pos) &&
-            ahead(a),
-        )
+      const fighter = visible
+        .filter((a) => a.terror?.fight && s.clock <= a.terror.until && this.inSwingReach(a))
         .sort((a, b) => distance(a.pos, p.pos) - distance(b.pos, p.pos))[0];
       if (fighter) return fighter;
     }
-    const a = this.nearestSpeaker();
-    return a && ahead(a) ? a : undefined;
+    return visible.sort((a, b) => distance(a.pos, p.pos) - distance(b.pos, p.pos))[0];
   }
   /** The building the player is facing, within a stride of its wall. Same
    * footprint test a click uses, so F picks what a click would. */
@@ -2432,7 +2449,7 @@ export class Runtime {
                     ? `Brand with ${hands.name.toLowerCase()}`
                     : `Swing ${hands.name.toLowerCase()}`,
       };
-    else if (speaker && !held && !item && speaker.terror?.fight && speaker.terror.until >= this.engine.state.clock)
+    else if (speaker && !held && !item && speaker.terror?.fight && this.engine.state.clock <= speaker.terror.until && this.inSwingReach(speaker))
       primary = { kind: "strike", label: `Hit ${speaker.name}` };
     else if (held)
       primary = { kind: "throw", label: `Throw ${held.name.toLowerCase()}` };
@@ -3254,6 +3271,7 @@ export class Runtime {
       // the world in one lump just before the blow, and the quarry is gone.
       const block =
         this.engine.state.clock < this.engine.combatUntil ||
+        this.engine.fighting() ||
         this.engine.fireUntil() > this.engine.state.clock ||
         this.charge ||
         this.aiming ||

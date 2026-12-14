@@ -734,7 +734,11 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       }
       return;
     }
-    if (runtime.engine.state.player.dead || runtime.engine.setback?.serial !== setbackBefore) return;
+    if (
+      runtime.engine.state.player.dead ||
+      runtime.engine.setback?.serial !== setbackBefore ||
+      !runtime.engine.state.actors.some((a) => a.id === id && !a.dead)
+    ) return;
     if (runtime.engine.cards.some((c) => c.scene && c.speaker === id && runtime.engine.canShowCard(c))) return;
     setSituation(situation);
     setSaid(line);
@@ -809,7 +813,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     // A grievance goes stale: nobody rounds on you a minute later.
     if (modal && obs.clock - complaint.at < 5) return;
     runtime.engine.blockComplaint = undefined;
-    if (modal || obs.clock - complaint.at > 5) return;
+    if (modal || obs.clock - complaint.at > 5 || runtime.engine.fighting()) return;
     openDialogue(complaint.id, "The player has just bumped into you again. You turn to them and say something about it.");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runtime, obs.clock, modal]);
