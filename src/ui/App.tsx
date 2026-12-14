@@ -2242,6 +2242,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                     code="KeyE"
                     letter="E"
                     label={verbs.alternate.label}
+                    className={verbs.alternate.kind === "pickup" && verbs.alternate.label.startsWith("Steal ") ? "theft-prompt" : undefined}
                     kind={verbs.alternate.kind}
                     onClick={() => runVerb("alternate")}
                   />
@@ -2998,6 +2999,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                       })()}
                       {!pr && (runtime.engine.state.asks ?? []).map((ask) => {
                         const by = runtime.engine.state.actors.find((a) => a.id === ask.by);
+                        if (ask.kind === "help" && (!by || !runtime.engine.canWorkTogether(by))) return null;
                         return (
                           <li key={ask.id}>
                             <button onClick={() => by && runtime.select(by.id)}>

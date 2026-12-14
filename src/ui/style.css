@@ -10439,6 +10439,21 @@ button:disabled {
    the command field keeps to a third of the width. */
 .desktop-bottom-bar { grid-template-columns: minmax(0, 1fr) auto minmax(240px, 30%) auto; }
 .desktop-bottom-bar .prop-prompts { min-width: 0; height: 40px; overflow: hidden; }
+.desktop-bottom-bar .prop-prompts .theft-prompt {
+  order: -1;
+  flex: none;
+  max-width: min(100%, 224px);
+  padding-block: 2px;
+  white-space: normal;
+  text-align: left;
+}
+.desktop-bottom-bar .theft-prompt .key-label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font: 13px/1.2 var(--sans);
+}
 .desktop-bottom-bar .quick-actions button { width: 40px; padding: 0; justify-content: center; }
 .desktop-bottom-bar .quick-actions button > span,
 .desktop-bottom-bar .quick-actions kbd { display: none; }
@@ -11603,12 +11618,17 @@ svg.lucide :is(circle, rect, ellipse, polygon) { fill: color-mix(in srgb, curren
   box-shadow: none;
 }
 :root .app[data-alt-ui="true"] .desktop-bottom-bar .prop-prompts { height: 36px; }
+.touch-alternate small { font: 10px/1 var(--sans); }
 :root .app[data-alt-ui="true"] .prop-prompts .key-prompt {
   height: 32px;
   border: 1px solid color-mix(in srgb, var(--line) 38%, transparent);
   border-radius: 4px;
   background: color-mix(in srgb, var(--bg-2) 65%, transparent);
   box-shadow: none;
+}
+:root .app[data-alt-ui="true"] .prop-prompts .key-prompt.theft-prompt {
+  height: auto;
+  min-height: 32px;
 }
 :root .app[data-alt-ui="true"] .prop-prompts .key-prompt kbd {
   border: 0;

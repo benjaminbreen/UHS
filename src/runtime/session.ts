@@ -75,7 +75,7 @@ import type {
 } from "../render/tool-effects";
 import { allowedHeights, type BodyRecord, type CharacterAppearance } from "../core/character";
 import { characterAppearanceSchema } from "./schema";
-import { heldObject, nearbyProp } from "../core/props";
+import { heldObject, nearbyProp, pickupLabel } from "../core/props";
 import { withProps } from "../content/props/place";
 import { amountIn } from "../content/economy/money";
 import { propDefs } from "../content/props/catalog";
@@ -1980,7 +1980,7 @@ export class Runtime {
       primaryLabel: toolCommand
         ? toolLabel!
         : primary
-          ? `${held ? "Strike" : "Pick up"} ${target!.name.toLowerCase()}`
+          ? held ? `Strike ${target!.name.toLowerCase()}` : pickupLabel(s, target!, `Pick up ${target!.name.toLowerCase()}`)
           : gather
             ? "Gather the fallen log"
           : toolAction
@@ -2832,8 +2832,32 @@ export class Runtime {
   driveHeading?: number;
   move(dx: number, dy: number, traverse = false, run = false) {
     this.stop(false);
-    if (this.engine.state.player.drivingVehicle) return this.command({ type: "move", dx, dy, heading: this.driveHeading });
-    if (this.engine.state.player.riding) return this.command({ type: "move", dx, dy, run });
+    const player = this.engine.state.player;
+    if (player.drivingVehicle) return this.command({ type: "move", dx, dy, heading: this.driveHeading });
+    if (player.riding) return this.command({ type: "move", dx, dy, run });
+    this.flushAmbient();
+    const running = run && this.engine.gait().run;
+    const stepCmd = traverse
+      ? { type: "move" as const, dx, dy, traverse }
+      : running
+        ? { type: "move" as const, dx, dy, run: true }
+        : { type: "move" as const, dx, dy };
+    if (
+      !traverse &&
+      !player.seated &&
+      !player.perch &&
+      !player.boat &&
+      !player.guidingPlough &&
+      !player.drivingCart &&
+      (!running || !this.engine.hasRunUp(dx, dy)) &&
+      this.engine.blockingHumanAhead(dx, dy) &&
+      !this.engine.validate(stepCmd)
+    ) {
+      this.bump = undefined;
+      this.engine.clearRunUp();
+      this.face(dx, dy);
+      return this.command({ type: "pass", seconds: 1 });
+    }
     // A pot stops you once, which is long enough to read what it is and to
     // pick it up if that is what you wanted. Walk into it again and you step
     // over it: a yard of vessels should cost a hop, not a detour. A crate is

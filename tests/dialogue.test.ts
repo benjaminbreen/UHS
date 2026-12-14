@@ -591,6 +591,21 @@ describe("a conversation leaves a trace", () => {
     runtime.command({ type: "move", dx: 1, dy: 0 });
     expect(dialogueContext(runtime, actor)).toContain("bumped into you");
   });
+  it("reflects paused help asks and work invitations in dialogueContext", () => {
+    const start = resolveSetting("knoxville 1790");
+    if ("error" in start) throw Error(start.error);
+    const runtime = new Runtime(smallSession(start.setting, "dialogue-help"), { cacheTerrain: false });
+    const state = runtime.engine.state;
+    const actor = state.actors.find((a) => a.kind === "human" && a.householdId !== state.player.householdId)!;
+    actor.role = "Fisher";
+    actor.trust = 2;
+    const work = runtime.engine.helpWith(actor)!;
+    expect(dialogueContext(runtime, actor)).toContain(work.what);
+    actor.trust = -3;
+    state.asks = [{ id: "h1", kind: "help", by: actor.id, what: work.what, task: work.task, meet: actor.work, accepted: true, at: state.clock, until: state.clock + 86400 }];
+    expect(dialogueContext(runtime, actor)).toContain("won't work together right now");
+    runtime.dispose();
+  });
   it("gives Oaxaca speakers local possibilities, not an eastern seaboard default", () => {
     const start = resolveSetting("Weaver in Oaxaca 1650", "playtest");
     if ("error" in start) throw Error(start.error);

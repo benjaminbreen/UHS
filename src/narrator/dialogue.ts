@@ -625,17 +625,21 @@ export function dialogueContext(runtime: Runtime, actor: Actor, exchange = 0, he
   const namesakes = knownNamed(runtime, actor, firstName(actor));
   const gossip = (actor.word ?? []).filter((w) => w.about).slice(0, 3).map((w) => w.act);
   const open = state.asks?.find((x) => x.by === actor.id);
-  const free = !open && actor.trust >= 0 && !intruding && (state.asks?.length ?? 0) < 3 && (actor.age ?? 30) >= 12 && !(actor.householdId && actor.householdId === state.player.householdId);
+  const free = !open && actor.trust >= 0 && engine.canWorkTogether(actor) && !intruding && (state.asks?.length ?? 0) < 3 && (actor.age ?? 30) >= 12 && !(actor.householdId && actor.householdId === state.player.householdId);
   const want = free ? engine.askFor(actor) : undefined;
   const targets = free ? engine.favourTargets(actor) : undefined;
-  const favour = open
+  const work = free && engine.helpWith(actor);
+  const favour = open?.kind === "help" && !engine.canWorkTogether(actor)
+    ? `You previously asked the player to ${open.what}, but you won't work together right now.`
+    : open
     ? `You have asked the player to ${open.what}${open.accepted ? ", and they promised" : ""}. If they answer now, set "ask" to "accepted" or "declined".`
     : targets
       ? [
-          "If it comes up naturally and the player seems decent, you may ask a favour that grows out of your own life: \"bring\" a thing, \"talk-to\" a person, \"go-to\" a place, or \"help\" with your own work today (target: your own name).",
+          "If it comes up naturally and the player seems decent, you may ask a favour that grows out of your own life: \"bring\" a thing, \"talk-to\" a person, or \"go-to\" a place.",
           `People: ${targets.people.slice(0, 5).join(", ") || "none"}. Places: ${targets.places.slice(0, 5).join(", ") || "none"}. Things: ${targets.goods.slice(0, 5).join(", ") || "none"}.`,
           want ? `One thing that is really pressing: ${want.what}.` : "",
-          'If you ask, set "ask" to "made" and "favour" to {kind, target (from those lists), what (a few words)}. If the player offers to help with your work and you would take it, set "ask" to "accepted" and "favour" to {kind: "help", target: your own name, what}.',
+          'If you ask, set "ask" to "made" and "favour" to {kind, target (from those lists), what (a few words)}.',
+          work ? `For help with your work, invite them to meet you where you work to ${work.what}. Don't ask them to pick up your property. Use "favour" {kind: "help", target: your own name, what: "${work.what}"} and set "ask" to "made" if asking or "accepted" if accepting their offer.` : "",
         ].filter(Boolean).join(" ")
       : "";
   const feeling = actor.trust < -4 ? "angry with you" : actor.trust < 0 ? "wary of you" : actor.trust > 2 ? "warm toward you" : "neutral toward you";

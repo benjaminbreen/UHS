@@ -24,6 +24,7 @@ import { doorApproach } from "../src/core/doors";
 import { markOf } from "../src/core/kin";
 import type { PlayerCommand, Position, Stats } from "../src/core/types";
 import { taskView, tasksOf } from "../src/ui/task-view";
+import { cardCloseGate } from "../src/ui/PlotCard";
 import { smallSession } from "./fixtures";
 
 const setting = settingFor(places.find((p) => p.id === "london")!, 1750);
@@ -944,5 +945,37 @@ describe("plots played out in London, 1750", () => {
     plot.fired.push("move");
     e.advance(plot.deadline - e.state.clock + 60);
     expect(["moved", "took", "killed"]).toContain(plot.ended);
+  });
+  it("flushes a pending PlotCard close fade on unmount without double-closing or closing an open card", () => {
+    const callbacks = new Map<number, () => void>();
+    let nextId = 1, closed = 0, thenCalled = 0;
+    const schedule = (fn: () => void) => { const id = nextId++; callbacks.set(id, fn); return id; };
+    const cancel = (id: number) => { callbacks.delete(id); };
+
+    const open = cardCloseGate(() => { closed++; }, schedule, cancel);
+    open.flush();
+    expect(closed).toBe(0);
+
+    const fading = cardCloseGate(() => { closed++; }, schedule, cancel);
+    expect(fading.later(180, () => { thenCalled++; })).toBe(true);
+    expect(fading.later(180, () => { thenCalled++; })).toBe(false);
+    expect(callbacks.size).toBe(1);
+    fading.flush();
+    expect(callbacks.size).toBe(0);
+    expect(closed).toBe(1);
+    expect(thenCalled).toBe(1);
+    fading.flush();
+    fading.now(() => { thenCalled++; });
+    expect(closed).toBe(1);
+    expect(thenCalled).toBe(1);
+
+    const normal = cardCloseGate(() => { closed++; }, schedule, cancel);
+    normal.later(180, () => { thenCalled++; });
+    const [pending] = [...callbacks.values()];
+    callbacks.clear();
+    pending();
+    normal.flush();
+    expect(closed).toBe(2);
+    expect(thenCalled).toBe(2);
   });
 });
