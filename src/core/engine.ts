@@ -4065,6 +4065,18 @@ export class Engine {
       (p.space !== "outside" || this.walkAt(p.x, p.y)?.kind !== "gate" || !!o.watch === this.onWall()) &&
       !(home && o.householdId === home && o.id !== this.conversing));
   }
+  blockingHumanAhead(dx: number, dy: number) {
+    const p = this.state.player;
+    const step = this.wallStep(dx, dy);
+    const aloft = step === "up" || step === "along";
+    const at = { ...p.pos, x: p.pos.x + dx, y: p.pos.y + dy };
+    const home = p.householdId;
+    return this.state.actors.some((o) =>
+      o.kind === "human" &&
+      o.pos.space === at.space && o.pos.x === at.x && o.pos.y === at.y &&
+      !!o.watch === aloft &&
+      !(home && o.householdId === home && o.id !== this.conversing));
+  }
   actorAt(p: Position, excludeId: string, aloft = false) {
     const occupies = (o: Actor) => o.id !== excludeId &&
       (p.space !== "outside" || !!o.watch === aloft || this.walkAt(p.x, p.y)?.kind !== "gate");
@@ -6419,6 +6431,9 @@ export class Engine {
   hasRunUp(dx: number, dy: number) {
     return this.lastStep.steps >= 2 && this.state.clock - this.lastStep.clock <= 4 &&
       dx === this.lastStep.dx && dy === this.lastStep.dy;
+  }
+  clearRunUp() {
+    this.lastStep.steps = 0;
   }
   private runningCollision(c: Extract<PlayerCommand, { type: "move" }>) {
     if (this.sidestep(c)) return false;
@@ -18362,11 +18377,31 @@ export class Engine {
     const process = kit && processFor(kit, setting?.economyRevision, season);
     const steps = process?.steps.filter((st) => !st.client);
     if (!steps?.length) return;
-    const words = what.toLowerCase().split(/\W+/).filter((w) => w.length > 3);
-    const step = steps.find((st) => words.some((w) => st.task.toLowerCase().includes(w))) ?? steps[Math.min(1, steps.length - 1)];
     const household = this.household(a.householdId);
-    const task = cardText(step.task, { ...this.fishingWordsFor(household, steps),
-      ...(steps.some((st) => st.scene === "hunt") ? this.huntingWords(household, a) : {}) });
+    const vars = { ...this.fishingWordsFor(household, steps),
+      ...(steps.some((st) => st.scene === "hunt") ? this.huntingWords(household, a) : {}) };
+    const tasks = steps.map((st) => cardText(st.task, vars));
+    const fallback = Math.min(1, steps.length - 1);
+    const needle = what.trim().toLowerCase().replace(/[.!?]+$/, "");
+    let picked = fallback;
+    if (needle) {
+      const exact = tasks.findIndex((t) => t.trim().toLowerCase().replace(/[.!?]+$/, "") === needle);
+      if (exact >= 0) picked = exact;
+      else {
+        const stop = new Set(["into", "with", "your", "from", "that", "this", "them", "then", "over", "onto", "take", "make", "some", "more", "each", "their", "have", "will", "about", "after", "before", "through", "under", "until", "where", "while", "back", "down", "here", "there"]);
+        const words = [...new Set(needle.split(/\W+/).filter((w) => w.length > 3 && !stop.has(w)))];
+        let best = 0;
+        for (let i = 0; i < tasks.length; i++) {
+          const low = tasks[i].toLowerCase();
+          const score = words.filter((w) => low.includes(w)).length;
+          if (score > best || (score > 0 && score === best && i === fallback)) {
+            best = score;
+            picked = i;
+          }
+        }
+      }
+    }
+    const task = tasks[picked];
     return { by: a.id, kind: "help", what: task.charAt(0).toLowerCase() + task.slice(1), meet: { ...a.work }, task };
   }
   canWorkTogether(a: Actor) {
@@ -18468,7 +18503,7 @@ export class Engine {
   answerAsk(a: Actor, how: "made" | "accepted" | "declined", favour?: Favour) {
     const asks = (this.state.asks ??= []), clock = this.state.clock;
     let ask = asks.find((x) => x.by === a.id);
-    if ((ask?.kind ?? favour?.kind) === "help" && !this.canWorkTogether(a)) return;
+    if (how !== "declined" && (ask?.kind ?? favour?.kind) === "help" && !this.canWorkTogether(a)) return;
     if (!ask && how !== "declined") {
       // A favour the engine could not see done is only talk.
       const want = favour ? this.resolveFavour(a, favour) : this.askFor(a);
@@ -18486,7 +18521,7 @@ export class Engine {
     }
     if (how === "declined") {
       asks.splice(asks.indexOf(ask), 1);
-      this.regard(a, -1, "refuse");
+      if (ask.kind !== "help" || this.canWorkTogether(a)) this.regard(a, -1, "refuse");
     }
   }
   private grant(ask: Ask, a: Actor) {

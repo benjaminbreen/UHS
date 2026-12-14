@@ -858,16 +858,90 @@ describe("shared deterministic foundation", () => {
     dead.dead = "illness";
     other.trust = 0;
     other.pos = { ...a.pos, x: a.pos.x + 2 };
-    const fall = () => (e as unknown as { collapse(by: string, part: string, id: string): void }).collapse(a.name, "broken-arm", a.id);
-    fall();
+    const triggerCollapse = () => {
+      (e as unknown as { pendingCollapse?: { by: string; byId?: string; part: string } }).pendingCollapse = { by: a.name, byId: a.id, part: "broken-arm" };
+      act(e, { type: "wait", seconds: 1 });
+    };
+    triggerCollapse();
     expect(e.setback?.title).toBe("Carried home");
     expect(e.setback?.text).not.toContain("Kavitha found you");
     expect(e.setback?.text).not.toContain(dead.name);
-    s.actors = [a];
+    const threat = { ...other, id: "threat", name: "Hostile", pos: { ...s.player.pos }, terror: { fight: true, place: s.player.pos.space, until: s.clock + 300 } };
+    const downed = { ...other, id: "downed", name: "Downed", pos: { ...s.player.pos }, health: 0 };
+    s.actors = [a, threat, downed];
     a.pos = { ...s.player.pos };
-    fall();
+    triggerCollapse();
     expect(e.setback?.text).toContain("Nobody came");
     expect(s.player.health).toBeGreaterThan(0);
+  });
+  it("keeps the same work step on a verbatim helpWith round-trip", () => {
+    const e = smallSession(settingFor(places.find((p) => p.id === "london")!, 1750), "b");
+    const a = e.state.actors.find((x) => x.kind === "human" && x.origin && x.householdId !== e.state.player.householdId)!;
+    const baseOrigin = a.origin!;
+    let checked = 0;
+    for (const livelihood of ["cobbler", "cooper", "fisher", "weaver", "baker"]) {
+      a.origin = { ...baseOrigin, livelihood };
+      const first = e.helpWith(a);
+      if (!first) continue;
+      checked++;
+      const again = e.helpWith(a, first.what);
+      expect(again?.task).toBe(first.task);
+      expect(again?.what).toBe(first.what);
+    }
+    expect(checked).toBeGreaterThanOrEqual(3);
+  });
+  it("declines and expires asks cleanly across kinds without penalizing paused help", () => {
+    const e = smallSession(settingFor(places.find((p) => p.id === "london")!, 1750), "b");
+    const humans = e.state.actors.filter((x) => x.kind === "human" && x.householdId !== e.state.player.householdId);
+    const [a, b] = humans;
+    const placeId = e.world.places[0].id;
+    const kinds = [
+      { id: "b1", kind: "bring" as const, item: "wool", what: "bring wool" },
+      { id: "f1", kind: "food" as const, what: "bring food" },
+      { id: "t1", kind: "talk-to" as const, to: b.id, what: "carry word" },
+      { id: "g1", kind: "go-to" as const, place: placeId, what: "visit" },
+      { id: "h1", kind: "help" as const, what: "sort fish", task: "Sort fish", meet: a.work },
+    ];
+    for (const spec of kinds) {
+      a.trust = 1;
+      e.state.asks = [{ ...spec, by: a.id, at: e.state.clock, until: e.state.clock + 86400 }];
+      e.answerAsk(a, "declined");
+      expect(e.state.asks).toEqual([]);
+      expect(a.trust).toBe(0);
+    }
+    a.trust = -2;
+    e.state.asks = [{ id: "h-wary", kind: "help", by: a.id, what: "sort fish", task: "Sort fish", meet: a.work, at: e.state.clock, until: e.state.clock + 86400 }];
+    e.answerAsk(a, "declined");
+    expect(e.state.asks).toEqual([]);
+    expect(a.trust).toBe(-2);
+    a.role = "Fisher";
+    for (const block of [
+      () => { a.trust = -2; delete a.shuns; delete a.dead; a.health = 100; },
+      () => { a.trust = 1; a.shuns = e.state.clock + 3600; delete a.dead; a.health = 100; },
+      () => { a.trust = 1; delete a.shuns; a.dead = "illness"; a.health = 100; },
+      () => { a.trust = 1; delete a.shuns; delete a.dead; a.health = 0; },
+    ]) {
+      block();
+      e.answerAsk(a, "accepted", { kind: "help", target: a.name, what: "sort fish" });
+      expect(e.state.asks).toEqual([]);
+    }
+    delete a.shuns; delete a.dead; a.health = 100;
+    for (const spec of kinds) {
+      a.trust = 1;
+      a.memories = [];
+      e.state.asks = [{ ...spec, by: a.id, accepted: true, at: e.state.clock, until: e.state.clock + 10 }];
+      act(e, { type: "wait", seconds: 600 });
+      expect(e.state.asks).toEqual([]);
+      expect(a.trust).toBe(-1);
+      expect(a.memories.some((m) => m.includes("never did"))).toBe(true);
+    }
+    a.trust = -2;
+    a.memories = [];
+    e.state.asks = [{ id: "h-exp-wary", kind: "help", by: a.id, what: "sort fish", task: "Sort fish", meet: a.work, accepted: true, at: e.state.clock, until: e.state.clock + 10 }];
+    act(e, { type: "wait", seconds: 600 });
+    expect(e.state.asks).toEqual([]);
+    expect(a.trust).toBe(-2);
+    expect(a.memories.some((m) => m.includes("never did"))).toBe(false);
   });
   it("takes a favour the model names only when the engine can see it done", () => {
     const e = smallSession(settingFor(places.find((p) => p.id === "london")!, 1750), "b");

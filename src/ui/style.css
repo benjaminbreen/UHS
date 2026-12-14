@@ -11602,12 +11602,17 @@ svg.lucide :is(circle, rect, ellipse, polygon) { fill: color-mix(in srgb, curren
   box-shadow: none;
 }
 :root .app[data-alt-ui="true"] .desktop-bottom-bar .prop-prompts { height: 36px; }
+.touch-alternate small { font: 10px/1 var(--sans); }
 :root .app[data-alt-ui="true"] .prop-prompts .key-prompt {
   height: 32px;
   border: 1px solid color-mix(in srgb, var(--line) 38%, transparent);
   border-radius: 4px;
   background: color-mix(in srgb, var(--bg-2) 65%, transparent);
   box-shadow: none;
+}
+:root .app[data-alt-ui="true"] .prop-prompts .key-prompt.theft-prompt {
+  height: auto;
+  min-height: 32px;
 }
 :root .app[data-alt-ui="true"] .prop-prompts .key-prompt kbd {
   border: 0;

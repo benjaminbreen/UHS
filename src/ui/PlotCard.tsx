@@ -414,10 +414,20 @@ export function PlotCard({ runtime, card, look: dress, onLook, onAnswer, onClose
   const begin = useRef<HTMLButtonElement>(null);
   const section = useRef<HTMLElement>(null);
   const reader = useRef<HTMLDivElement>(null);
+  const closed = useRef(false);
+  const sounded = useRef<Card | undefined>(undefined);
+  const closeTimer = useRef<number | undefined>(undefined);
+  const callbacks = useRef({ onLook, onClose });
+  callbacks.current = { onLook, onClose };
+  const finishClose = (then?: () => void) => {
+    if (closed.current) return;
+    closed.current = true;
+    callbacks.current.onClose();
+    then?.();
+  };
   useEffect(() => {
     if (outcome) begin.current?.focus({ preventScroll: true });
   }, [outcome]);
-  useEffect(() => void gameAudio()?.interfaceSound("card"), [card]);
   const plot = runtime.engine.state.plot;
   const look = (plot && plotKnown(plot) && plotTemplate(plot)?.look) || DAWN;
   const setting = runtime.engine.world.pack.setting;
@@ -429,28 +439,40 @@ export function PlotCard({ runtime, card, look: dress, onLook, onAnswer, onClose
   const where = setting ? (card.title === name ? when.charAt(0).toUpperCase() + when.slice(1) : `${name} · ${when}`) : "";
   const speaker = card.speaker ? runtime.engine.state.actors.find((a) => a.id === card.speaker) : undefined;
   const help = card.choose?.card.startsWith("help:");
-  const withdrawn = help && !outcome && !runtime.canShowCard(card);
+  const withdrawn = help && !outcome && !leaving && !runtime.canShowCard(card);
+  useEffect(() => {
+    if (!withdrawn && sounded.current !== card) {
+      sounded.current = card;
+      void gameAudio()?.interfaceSound("card");
+    }
+  }, [card, withdrawn]);
   useEffect(() => {
     if (withdrawn) {
-      onLook();
-      onClose();
+      callbacks.current.onLook();
+      if (!closed.current) {
+        closed.current = true;
+        callbacks.current.onClose();
+      }
     }
-  }, [withdrawn, onLook, onClose]);
+  }, [withdrawn]);
+  useEffect(() => () => {
+    if (closeTimer.current !== undefined) window.clearTimeout(closeTimer.current);
+  }, []);
   // Helping someone at their work: what was written about that work, here and then.
   const [lore, setLore] = useState<TaskLore>();
   useEffect(() => {
-    if (!speaker || !card.choose?.card.startsWith("help:")) return;
+    if (withdrawn || !speaker || !card.choose?.card.startsWith("help:")) return;
     let live = true;
     void import("./task-view").then((m) => live && setLore(m.workLore(runtime, speaker)));
     return () => { live = false; };
-  }, [runtime, speaker, card]);
+  }, [runtime, speaker, card, withdrawn]);
   // Someone walking up with a demand says it in their own words, about what is in front of them;
   // the written line is the fallback and holds the facts.
   const approached = (() => {
     const ap = runtime.engine.approacher;
     return !!speaker && ap?.id === speaker.id && runtime.engine.state.clock < ap.until;
   })();
-  const tailor = card.kind === "speech" && approached;
+  const tailor = !withdrawn && card.kind === "speech" && approached;
   const [line, setLine] = useState(tailor ? "" : card.text);
   // Why the written line is standing in for their own words, when it is.
   const [written, setWritten] = useState("");
@@ -476,12 +498,12 @@ export function PlotCard({ runtime, card, look: dress, onLook, onAnswer, onClose
   const [typed, typedAll, finish] = useTyped(card.kind === "speech" || card.kind === "turn" ? line : "");
   const done = typedAll && (!tailor || !!line);
   const close = (then?: () => void) => {
-    if (leaving) return;
+    if (leaving || closed.current) return;
     setLeaving(true);
     onLook();
-    window.setTimeout(() => {
-      onClose();
-      then?.();
+    closeTimer.current = window.setTimeout(() => {
+      closeTimer.current = undefined;
+      finishClose(then);
     }, still() ? 0 : 180);
   };
   const ask = (span: IntroSpan, at: HTMLElement) => {
@@ -493,6 +515,7 @@ export function PlotCard({ runtime, card, look: dress, onLook, onAnswer, onClose
     if (span.ref) onLook(span.ref);
   };
   useEffect(() => {
+    if (withdrawn) return;
     const previous = document.activeElement as HTMLElement | null;
     begin.current?.focus({ preventScroll: true });
     onLook(card.focus ?? card.speaker);

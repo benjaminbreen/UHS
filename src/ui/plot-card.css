@@ -607,7 +607,9 @@
 .work-choices kbd {
   display: grid;
   place-items: center;
-  width: 20px;
+  min-width: 20px;
+  width: auto;
+  padding: 0 4px;
   height: 20px;
   color: var(--light);
   background: color-mix(in srgb, var(--light) 15%, transparent);

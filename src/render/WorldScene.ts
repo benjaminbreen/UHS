@@ -2660,6 +2660,8 @@ export class WorldScene extends Phaser.Scene {
     const time = this.time.now;
     this.bump = undefined;
     this.bonk = { dx, dy, at: time };
+    this.runSteps = 0;
+    this.lastRunDir = undefined;
     this.nextInput = Math.max(this.nextInput, time + BONK_MS);
     this.play({ pose: "stumble", ms: BONK_MS / 4, first: 0, last: 3 }, BONK_MS);
     this.feel.spring(im, 1.18, 0.84);
@@ -9714,7 +9716,11 @@ export class WorldScene extends Phaser.Scene {
               this.runtime.engine.state.player.pos.y === beforeMove.y &&
               this.runtime.engine.state.objects.some(o => o.id === shoulderTarget && (o.lean || o.tipped));
             const collided = moved?.status === "completed" && this.runtime.engine.lastImpact === "collision";
-            const p0 = this.runtime.engine.state.player.pos;
+            const pl = this.runtime.engine.state.player;
+            const p0 = pl.pos;
+            const stopped = moved?.status === "completed" &&
+              !pl.perch && !pl.drivingVehicle && !pl.riding && !pl.boat && !pl.guidingPlough && !pl.drivingCart &&
+              p0.space === beforeMove.space && p0.x === beforeMove.x && p0.y === beforeMove.y;
             if (moved?.status === "completed" && this.runtime.engine.lastImpact === "muck") {
               this.blockedFacing = undefined;
               this.pushingAt = undefined;
@@ -9741,6 +9747,11 @@ export class WorldScene extends Phaser.Scene {
               this.pushingAt = time;
               this.bump = { dx, dy, at: time };
               this.bumpedInto(dx, dy);
+            } else if (stopped) {
+              this.runSteps = 0;
+              this.lastRunDir = undefined;
+              this.blockedFacing = undefined;
+              this.pushingAt = undefined;
             } else {
               this.blockedFacing = undefined;
               this.pushingAt = undefined;

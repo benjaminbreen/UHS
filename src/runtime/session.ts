@@ -2750,14 +2750,28 @@ export class Runtime {
   driveHeading?: number;
   move(dx: number, dy: number, traverse = false, run = false) {
     this.stop(false);
-    if (this.engine.state.player.drivingVehicle) return this.command({ type: "move", dx, dy, heading: this.driveHeading });
-    if (this.engine.state.player.riding) return this.command({ type: "move", dx, dy, run });
+    const player = this.engine.state.player;
+    if (player.drivingVehicle) return this.command({ type: "move", dx, dy, heading: this.driveHeading });
+    if (player.riding) return this.command({ type: "move", dx, dy, run });
     this.flushAmbient();
-    const p = this.engine.state.player.pos;
-    const ahead = { ...p, x: p.x + dx, y: p.y + dy };
-    if (!traverse && (!run || !this.engine.hasRunUp(dx, dy)) && this.engine.inPlayerWay(ahead) &&
-        this.engine.creatureAt(ahead.x, ahead.y)?.actor?.kind === "human") {
+    const running = run && this.engine.gait().run;
+    const stepCmd = traverse
+      ? { type: "move" as const, dx, dy, traverse }
+      : running
+        ? { type: "move" as const, dx, dy, run: true }
+        : { type: "move" as const, dx, dy };
+    if (
+      !traverse &&
+      !player.perch &&
+      !player.boat &&
+      !player.guidingPlough &&
+      !player.drivingCart &&
+      (!running || !this.engine.hasRunUp(dx, dy)) &&
+      this.engine.blockingHumanAhead(dx, dy) &&
+      !this.engine.validate(stepCmd)
+    ) {
       this.bump = undefined;
+      this.engine.clearRunUp();
       this.face(dx, dy);
       return this.command({ type: "pass", seconds: 1 });
     }
