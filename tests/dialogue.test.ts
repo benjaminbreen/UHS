@@ -827,7 +827,7 @@ describe("what a speaker knows of other people", () => {
     expect(seen).toContain("Curt and cold");
     expect(seen).not.toContain("Guarded, not silent");
     speaker.memories.pop();
-    speaker.terror = { cause: "assault", fight: false, until: s.clock + 60 };
+    speaker.terror = { cause: "assault", fight: false, place: speaker.pos.space, until: s.clock + 60 };
     for (let turn = 0; turn < 15; turn++) {
       s.clock += 1;
       expect(await ask("I was carrying them for her.")).not.toContain("This turn:");
