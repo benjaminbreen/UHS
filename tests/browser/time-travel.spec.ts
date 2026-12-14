@@ -2,28 +2,44 @@ import { expect, test } from "@playwright/test";
 
 test("a slow first frame can retry the same life without asking World Weaver again", async ({ page }) => {
   await page.clock.install();
+  const prompt = "Housewife in Kochi 360 CE";
+  const prompts: string[] = [];
+  await page.route("**/api/world-weaver", async route => {
+    const req = route.request();
+    if (req.method() === "GET") return route.fulfill({ json: { enabled: true } });
+    prompts.push(req.postDataJSON().prompt);
+    const setting = await page.evaluate(async q => {
+      const path = "/src/content/geography/resolve.ts";
+      return (await import(path)).resolveSetting(q, "kochi-751").setting;
+    }, prompt);
+    await route.fulfill({ json: { setting } });
+  });
   let release!: () => void;
   const pending = new Promise<void>(resolve => { release = resolve; });
   await page.route("**/src/runtime/bootstrap.tsx*", async route => {
     await pending;
     await route.continue().catch(() => {});
   });
-  const requests: string[] = [];
-  page.on("request", req => {
-    if (req.method() === "POST" && req.url().includes("/api/world-weaver")) requests.push(req.url());
-  });
-  await page.goto("/?start=Housewife%20in%20Kochi%20360%20CE&seed=kochi-751&go=1");
+  await page.goto("/?seed=kochi-751");
+  await page.getByLabel("Describe a life").fill(prompt);
+  await page.getByRole("button", { name: /^Create my start/ }).click();
   await page.locator(".descent-enter:enabled").click({ timeout: 120000 });
   const identity = await page.locator(".descent-who").innerText();
+  await expect(page.getByRole("button", { name: /Another version/ })).toBeVisible();
+  expect(prompts).toEqual([prompt]);
   await page.clock.fastForward(30_000);
   try {
     await page.getByRole("button", { name: /Retry this start/ }).click({ timeout: 5000 });
   } finally {
+    await page.unroute("**/src/runtime/bootstrap.tsx*");
     release();
   }
-  await expect(page.locator(".descent-enter")).toBeEnabled({ timeout: 120000 });
-  expect(await page.locator(".descent-who").innerText()).toBe(identity);
-  expect(requests).toEqual([]);
+  await expect(page.locator(".descent-who")).toHaveText(identity, { useInnerText: true, timeout: 120000 });
+  await expect(page.getByRole("button", { name: /Another version/ })).toBeVisible();
+  await page.locator('.game-container canvas[data-terrain-playable="true"]').waitFor({ state: "attached", timeout: 120000 });
+  await page.getByRole("button", { name: /Enter life/ }).click();
+  await expect(page.locator(".descent")).toHaveCount(0);
+  expect(prompts).toEqual([prompt]);
 });
 
 test("arrival reveals the real character early and prepares a paused first frame", async ({ page }) => {

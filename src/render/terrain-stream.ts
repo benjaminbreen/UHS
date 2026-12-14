@@ -193,6 +193,7 @@ export class TerrainStream {
     worker.postMessage({ warm: { x: cx * SIZE, y: cy * SIZE, prefix: `stream-${cx},${cy}` } } satisfies TerrainRequest);
   }
   private applyInlineStyle() {
+    setGroundStyle(this.styling.style ?? undefined);
     setSnowCover(this.styling.snow ?? 0);
     setFrost(this.styling.frost ?? 0);
     if (this.styling.season) this.world.setSeason?.(this.styling.season, this.styling.tide);
@@ -203,7 +204,7 @@ export class TerrainStream {
       this.scene.game.canvas.dataset.terrainError = message;
       this.stopWorkers();
       this.applyInlineStyle();
-      this.standing = this.entryKey;
+      if (!this.playable) this.standing = this.entryKey;
       this.replan();
     };
     r.worker.onmessage = (event) => {
@@ -225,7 +226,7 @@ export class TerrainStream {
       this.completed.push(data);
       span("worker message", performance.now() - handled);
     };
-    r.worker.onerror = (event) => failed(event.message);
+    r.worker.onerror = (event) => failed(event.message || "Terrain worker failed.");
     r.worker.onmessageerror = () => failed("Could not read terrain from the worker.");
   }
   private stopWorkers() {
@@ -824,10 +825,7 @@ export class TerrainStream {
   restyle(style: GroundStyle | null) {
     this.generation++;
     this.styling = { ...this.styling, style };
-    if (!this.pool.length) {
-      setGroundStyle(style ?? undefined);
-      this.applyInlineStyle();
-    }
+    if (!this.pool.length) this.applyInlineStyle();
     for (const r of this.pool) {
       r.worker.postMessage(this.styling);
       // The old-style raster still in flight is dropped on arrival, so the
