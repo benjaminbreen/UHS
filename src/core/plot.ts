@@ -249,13 +249,24 @@ export function startPlot(snapshot: Snapshot, setting?: WorldSetting, only?: str
     aim: snapshot.lifeAim,
   };
   snapshot.plot = plot;
-  if (washing) {
-    const id = plot.cast.creditor;
-    snapshot.permissions[id] = Math.max(snapshot.permissions[id] ?? 0, plot.deadline);
-  }
+  if (washing) grantHousePermission(snapshot, plot.cast.creditor, plot.deadline);
   remember(plot.id);
   syncPlotAim(snapshot, plot);
   return plot;
+}
+
+function grantHousePermission(s: Snapshot, actorId: string | undefined, until: number) {
+  if (!actorId) return;
+  const keys = new Set<string>([actorId]);
+  const residence = s.households?.find(h => h.members.includes(actorId))?.residence;
+  if (residence) {
+    for (const h of s.households ?? []) {
+      if (h.residence !== residence) continue;
+      if (h.members[0]) keys.add(h.members[0]);
+      if (h.id.startsWith("household-")) keys.add(h.id.slice(10));
+    }
+  }
+  for (const id of keys) s.permissions[id] = Math.max(s.permissions[id] ?? 0, until);
 }
 
 type PlotStep = { at: (scene: PlotScene) => boolean; speaker?: string; working?: string };
@@ -267,11 +278,17 @@ function settleWashing(s: Snapshot, plot: PlotState, scene?: PlotStep): Effect[]
     s.economy.work = { ...(s.economy.work ?? { day, stage: 0 }), drawn: 0 };
   if (plot.asking?.scene && !plot.asking.by && plot.asking.shown && scene && !scene.at(plot.asking.scene))
     delete plot.asking.shown;
+  const cutoff = day * 86400 + 10 * 3600, sixPm = day * 86400 + 18 * 3600;
+  const ask = plot.asking;
+  const liveAsk = !!ask?.shown && !!ask.by && s.clock - ask.at <= 91;
+  if (liveAsk && (ask.line === "credit-ready" || ask.line === "cash-ready") && ask.at < sixPm && s.clock >= plot.deadline)
+    plot.deadline = Math.max(plot.deadline, ask.at + 91);
   const creditorId = plot.cast.creditor;
-  if (creditorId && s.clock < plot.deadline)
-    s.permissions[creditorId] = Math.max(s.permissions[creditorId] ?? 0, plot.deadline);
+  const creditor = creditorId ? s.actors.find(a => a.id === creditorId && !a.dead) : undefined;
+  if (creditor && creditor.trust >= 0 && s.clock < plot.deadline)
+    grantHousePermission(s, creditorId, plot.deadline);
   const work = s.economy?.work, accepting = !has("cash") && !has("credit");
-  if (accepting && !has("closed") && (scene?.working !== undefined || (work?.stage ?? 0) > 0 || s.clock >= plot.deadline - 8 * 3600)) {
+  if (accepting && !has("closed") && (scene?.working !== undefined || (work?.day === day && work.stage > 0) || (s.clock >= cutoff && !(liveAsk && ask!.at < cutoff)))) {
     plot.fired.push("closed");
     delete plot.asking;
   }

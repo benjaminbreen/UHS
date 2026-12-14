@@ -519,6 +519,67 @@ describe("Richmond washing on credit", () => {
     deadCreditorDuringCash.answer("cash-ready");
     expect([deadCreditorDuringCash.s.player.inventory.coin, deadCreditorDuringCash.p.ended]).toEqual([1, "away"]);
   });
+
+  it("grants house access for a lodged creditor's host owner and preserves spoken cards across 10 am and 6 pm talk advances", () => {
+    const lodged = washday();
+    const hostHouse = lodged.e.world.places.find(pl => pl.owner && pl.owner !== lodged.s.player.id && pl.owner !== lodged.creditor.id)!;
+    hostHouse.access = "household";
+    const hostHh = lodged.s.households!.find(h => h.residence === hostHouse.id) ?? {
+      id: `household-${hostHouse.owner}`, members: [hostHouse.owner!], residence: hostHouse.id, home: { ...hostHouse.entrance, space: "outside" }, storeId: "store-host",
+    };
+    if (!lodged.s.households!.includes(hostHh)) lodged.s.households!.push(hostHh);
+    const credHh = lodged.s.households!.find(h => h.members.includes(lodged.creditor.id))!;
+    credHh.residence = hostHouse.id;
+    lodged.s.actors.forEach(a => { a.trust = 1; });
+    lodged.s.permissions = {};
+    lodged.e.advance(60);
+    expect(lodged.e.doorVerdict(hostHouse, "player")).toBe("open");
+    expect(lodged.e.welcomeIn(hostHouse.id)).toBe(true);
+    lodged.creditor.trust = -6;
+    lodged.s.permissions = {};
+    lodged.e.advance(60);
+    expect(lodged.s.permissions[hostHouse.owner!]).toBeUndefined();
+
+    const lateOffer = washday("us-anglo");
+    lateOffer.s.clock = lateOffer.p.deadline - 8 * 3600 - 60;
+    lateOffer.visit(lateOffer.creditor);
+    const offerCard = lateOffer.e.cards.find(c => c.choose?.card === "plot:debt:order");
+    expect(offerCard).toBeDefined();
+    expect(lateOffer.e.canShowCard(offerCard!)).toBe(true);
+    expect(lateOffer.p.fired).not.toContain("closed");
+    lateOffer.answer("order");
+    expect(lateOffer.p.fired).toContain("credit");
+
+    const dismissedOffer = washday("us-anglo");
+    dismissedOffer.s.clock = dismissedOffer.p.deadline - 8 * 3600 - 60;
+    dismissedOffer.visit(dismissedOffer.creditor);
+    dismissedOffer.e.advance(120);
+    expect(dismissedOffer.p.fired).toContain("closed");
+
+    const lateDeliver = washday("us-anglo");
+    lateDeliver.visit(lateDeliver.creditor);
+    lateDeliver.answer("order");
+    lateDeliver.finish();
+    lateDeliver.s.clock = lateDeliver.p.deadline - 60;
+    lateDeliver.visit(lateDeliver.creditor);
+    const deliverCard = lateDeliver.e.cards.find(c => c.choose?.card === "plot:debt:credit-ready");
+    expect(deliverCard).toBeDefined();
+    expect(lateDeliver.e.canShowCard(deliverCard!)).toBe(true);
+    expect(lateDeliver.p.ended).toBeUndefined();
+    lateDeliver.answer("credit-ready");
+    expect([lateDeliver.p.owed, lateDeliver.home.credit?.amount, lateDeliver.p.ended]).toEqual([5, 5, undefined]);
+    lateDeliver.e.advance(120);
+    expect(lateDeliver.p.ended).toBe("unpaid");
+
+    const dismissedDeliver = washday("us-anglo");
+    dismissedDeliver.visit(dismissedDeliver.creditor);
+    dismissedDeliver.answer("order");
+    dismissedDeliver.finish();
+    dismissedDeliver.s.clock = dismissedDeliver.p.deadline - 60;
+    dismissedDeliver.visit(dismissedDeliver.creditor);
+    dismissedDeliver.e.advance(120);
+    expect(dismissedDeliver.p.ended).toBe("missed");
+  });
 });
 
 function tokenScene() {
