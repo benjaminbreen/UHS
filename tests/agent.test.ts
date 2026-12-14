@@ -640,3 +640,34 @@ it("parses playtest shorthands alongside JSON and trims repetitive scene lines",
     expect(seen).not.toContain("You are not ill.");
   } finally { a.runtime.dispose(); }
 });
+
+it("aborts Agent.talk as interrupted when beginDialogue triggers a setback or kills the player", async () => {
+  const agent = localAgent("talk-interrupt", { offline: false });
+  const fetchSpy = vi.spyOn(globalThis, "fetch");
+  try {
+    const e = agent.runtime.engine;
+    const actor = e.state.actors.find((x) => x.kind === "human")!;
+    actor.pos = { ...e.state.player.pos, x: e.state.player.pos.x + 1 };
+    const origAdvance = e.advance.bind(e);
+    e.advance = (secs: number, partner?: string) => {
+      origAdvance(secs, partner);
+      e.setback = { serial: (e.setback?.serial ?? 0) + 1, kicker: "YOU WAKE", title: "Carried home", text: "Test." };
+    };
+    const setbackReply = await agent.call("talk", { target: actor.id, text: "Hello" });
+    expect(setbackReply).toMatch(/^INTERRUPTED\b/);
+    expect((agent as unknown as { conversation?: unknown }).conversation).toBeUndefined();
+
+    e.advance = (secs: number, partner?: string) => {
+      origAdvance(secs, partner);
+      e.state.player.dead = "wounds";
+    };
+    const deathReply = await agent.call("talk", { target: actor.id, text: "Hello" });
+    expect(deathReply).toMatch(/^INTERRUPTED\b/);
+    expect((agent as unknown as { conversation?: unknown }).conversation).toBeUndefined();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    e.advance = origAdvance;
+  } finally {
+    fetchSpy.mockRestore();
+    agent.runtime.dispose();
+  }
+});

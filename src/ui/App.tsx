@@ -725,6 +725,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     new ResizeObserver(() => bar.parentElement?.style.setProperty("--bar-height", `${bar.offsetHeight}px`)).observe(bar);
   }, []);
   const openDialogue = (id: string, opening?: string, line?: string) => {
+    const setbackBefore = runtime.engine.setback?.serial;
     const { result, situation } = runtime.beginDialogue(id, opening);
     if (result?.status !== "completed") {
       if (result?.reason) {
@@ -733,6 +734,11 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       }
       return;
     }
+    if (
+      runtime.engine.state.player.dead ||
+      runtime.engine.setback?.serial !== setbackBefore ||
+      !runtime.engine.state.actors.some((a) => a.id === id && !a.dead)
+    ) return;
     if (runtime.engine.cards.some((c) => c.scene && c.speaker === id && runtime.engine.canShowCard(c))) return;
     setSituation(situation);
     setSaid(line);
@@ -801,20 +807,14 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     (game.current?.scene.getScene("world") as WorldScene | undefined)?.frameConversation(dialogueActorId);
     return () => lookAt();
   }, [runtime, modal, dialogueActorId]);
-  // Standing in someone's way long enough and they will say something about it.
   useEffect(() => {
     const complaint = runtime.engine.blockComplaint;
     if (!complaint) return;
     // A grievance goes stale: nobody rounds on you a minute later.
     if (modal && obs.clock - complaint.at < 5) return;
     runtime.engine.blockComplaint = undefined;
-    if (modal || obs.clock - complaint.at > 5) return;
-    openDialogue(
-      complaint.id,
-      complaint.bumped
-        ? "The player has just bumped into you again. You turn to them and say something about it."
-        : "The player has been standing in your way, and you cannot get past. You are annoyed, and say so.",
-    );
+    if (modal || obs.clock - complaint.at > 5 || runtime.engine.fighting()) return;
+    openDialogue(complaint.id, "The player has just bumped into you again. You turn to them and say something about it.");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runtime, obs.clock, modal]);
   const [storyLook, setStoryLook] = useState<StoryLook>(() => {

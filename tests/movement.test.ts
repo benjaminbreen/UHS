@@ -139,6 +139,214 @@ function hazardField(seed: string) {
   return e;
 }
 
+function narrowPassage() {
+  const e = hazardField("passing");
+  const a = createSession("roman", "passing").state.actors.find((a) => a.kind === "human")!;
+  e.state.manifest.simulation = 2;
+  e.world.blocked = (_, y) => y !== 0;
+  e.state.actors = [a];
+  a.pos = { ...e.state.player.pos, x: 1 };
+  a.trust = -3;
+  a.errand = { to: { ...a.pos, x: -8 }, label: "Walking", until: e.state.clock + 600 };
+  return { e, a, r: new Runtime(e, { cacheTerrain: false }) };
+}
+
+it("asks for room once without making the player start a conversation", () => {
+  const { e, a, r } = narrowPassage();
+  for (let n = 0; n < 40; n++) r.move(1, 0);
+  expect(e.blockComplaint).toBeUndefined();
+  expect(e.signals.filter((s) => s.kind === "bump" && s.who === a.id)).toHaveLength(1);
+  expect(e.state.events.filter((ev) => ev.text.includes("let them past"))).toHaveLength(1);
+  for (let n = 0; n < 7; n++) r.move(-1, 0);
+  expect(e.state.player.pos.x).toBeLessThan(0);
+  expect(a.trust).toBe(-3);
+  expect(a.wronged).toBeUndefined();
+  r.dispose();
+});
+
+it("counts only player-initiated bumps toward a repeated bump complaint", () => {
+  const { e, a, r } = narrowPassage();
+  const wait = () => r.command({ type: "pass", seconds: 12 });
+  const bump = () => r.command({ type: "move", dx: 1, dy: 0 });
+  wait();
+  expect(e.signals.some((s) => s.kind === "bump" && s.by === "actor")).toBe(true);
+  bump();
+  expect(e.nuisance.has(a.id)).toBe(true);
+  expect(e.blockComplaint).toBeUndefined();
+  wait();
+  bump();
+  expect(e.blockComplaint?.id).toBe(a.id);
+  r.dispose();
+});
+
+it("starts a new request for room only after a passerby returns and gets stuck again", () => {
+  const { e, a, r } = narrowPassage();
+  const pass = (seconds: number) => r.command({ type: "pass", seconds });
+  pass(6);
+  a.errand!.to.x = 8;
+  pass(36);
+  expect(a.pos.x).toBeGreaterThan(1);
+  a.pos.x = 1;
+  a.errand!.to.x = -8;
+  pass(6);
+  expect(e.state.events.some((ev) => ev.text.includes("let them past"))).toBe(false);
+  pass(6);
+  expect(e.state.events.filter((ev) => ev.text.includes("let them past"))).toHaveLength(1);
+  r.dispose();
+});
+
+it("keeps an uninvolved bystander's talk action when someone else is hostile", () => {
+  const e = hazardField("passing");
+  const [speaker, other] = createSession("roman", "passing").state.actors.filter((a) => a.kind === "human");
+  e.state.actors = [speaker, other];
+  e.state.player.direction = 1;
+  speaker.pos = { ...e.state.player.pos, x: 1 };
+  other.pos = { ...e.state.player.pos, x: -3 };
+  const r = new Runtime(e, { cacheTerrain: false });
+  const trust = speaker.trust;
+  const talk = { kind: "talk", actor: speaker.id };
+  expect(r.verbs().primary).toMatchObject(talk);
+  e.combatUntil = e.state.clock + 300;
+  other.terror = { fight: true, place: "outside", until: e.combatUntil };
+  expect(r.runVerb("primary")).toMatchObject(talk);
+  expect(r.pressSwing()).toMatchObject(talk);
+  expect(speaker.trust).toBe(trust);
+  speaker.terror = { ...other.terror, until: e.state.clock - 1 };
+  expect(r.verbs().primary).toMatchObject(talk);
+  speaker.terror = other.terror;
+  expect(r.verbs().primary?.kind).not.toBe("talk");
+  r.dispose();
+});
+
+it("aligns combat facingSpeaker with swingCone reach, ahead filtering, and active terror without combatUntil", () => {
+  const e = hazardField("fight-bystander");
+  const [bystander, foe] = createSession("roman", "fight-bystander").state.actors.filter((a) => a.kind === "human");
+  e.state.actors = [bystander, foe];
+  e.state.player.direction = 1;
+  const until = e.state.clock + 300;
+  // Active fight persists even when combatUntil is 0 (e.g. breakIn or snapshot reload).
+  e.combatUntil = 0;
+  foe.terror = { fight: true, place: "outside", until };
+  expect(e.fighting()).toBe(true);
+
+  const r = new Runtime(e, { cacheTerrain: false });
+  // Fighter in bare-handed swing cone beats bystander in the same cone.
+  bystander.pos = { x: 1, y: 1, space: "outside" };
+  foe.pos = { x: 1, y: 0, space: "outside" };
+  expect(r.verbs().primary).toMatchObject({ kind: "strike", label: `Hit ${foe.name}` });
+
+  // Unreachable bare-handed fighter at (2,0) must not override adjacent bystander at (1,0).
+  bystander.pos = { x: 1, y: 0, space: "outside" };
+  foe.pos = { x: 2, y: 0, space: "outside" };
+  expect(r.verbs().primary).toMatchObject({ kind: "talk", actor: bystander.id });
+
+  // Sole bare-handed fighter outside cone gets Take a swing, not Hit <name>.
+  bystander.pos = { x: -5, y: 0, space: "outside" };
+  expect(r.verbs().primary).toMatchObject({ kind: "strike", label: "Take a swing" });
+
+  // Fighter behind player at (-1,0) must not shadow an ahead bystander at (2,0).
+  foe.pos = { x: -1, y: 0, space: "outside" };
+  bystander.pos = { x: 2, y: 0, space: "outside" };
+  expect(r.verbs().primary).toMatchObject({ kind: "talk", actor: bystander.id });
+
+  // Dead fighter with lingering terror must not shadow a living bystander ahead.
+  foe.pos = { x: 1, y: 0, space: "outside" };
+  foe.dead = "wounds";
+  expect(e.fighting()).toBe(false);
+  expect(r.verbs().primary).toMatchObject({ kind: "talk", actor: bystander.id });
+  delete foe.dead;
+
+  // Defending allies and fleeing witnesses are excluded from both Talk and Hit.
+  foe.pos = { x: -4, y: 0, space: "outside" };
+  bystander.pos = { x: 1, y: 0, space: "outside" };
+  bystander.defends = { foe: foe.id, until };
+  expect(r.verbs().primary).toMatchObject({ kind: "strike", label: "Take a swing" });
+  delete bystander.defends;
+  bystander.terror = { fight: false, place: "outside", until, cause: "fright" };
+  expect(r.verbs().primary).toMatchObject({ kind: "strike", label: "Take a swing" });
+  r.dispose();
+});
+
+it("skips 90s advance and zero-time social rewards during nearby brawls, even when combatUntil is 0", () => {
+  const e = hazardField("fight-talk-xp");
+  const [bystander, foe] = createSession("roman", "fight-talk-xp").state.actors.filter((a) => a.kind === "human");
+  e.state.actors = [bystander, foe];
+  e.state.player.direction = 1;
+  bystander.pos = { x: 1, y: 0, space: "outside" };
+  bystander.trust = 2;
+  foe.pos = { x: -4, y: 0, space: "outside" };
+  e.combatUntil = 0;
+  foe.terror = { fight: true, place: "outside", until: e.state.clock + 300 };
+  const r = new Runtime(e, { cacheTerrain: false });
+
+  const clockBefore = e.state.clock;
+  const healthBefore = e.state.player.health;
+  const speechBefore = e.state.player.skills?.speech ?? 0;
+  expect(r.beginDialogue(bystander.id).result?.status).toBe("completed");
+  expect(r.beginDialogue(bystander.id).result?.status).toBe("completed");
+  expect(e.state.clock).toBe(clockBefore);
+  expect(e.state.player.health).toBe(healthBefore);
+  expect(bystander.trust).toBe(2);
+  expect(e.state.player.skills?.speech ?? 0).toBe(speechBefore);
+  expect(e.state.permissions[bystander.id]).toBeUndefined();
+
+  // Fighter outside the 10-tile brawl radius still allows normal 90s talk + rewards.
+  foe.pos = { x: -11, y: 0, space: "outside" };
+  expect(r.beginDialogue(bystander.id).result?.status).toBe("completed");
+  expect(e.state.clock).toBe(clockBefore + 90);
+  expect(e.state.player.skills?.speech ?? 0).toBeGreaterThan(speechBefore);
+  r.dispose();
+});
+
+it("stops talk side effects if advance kills the player or triggers a new setback, but preserves unchanged prior setbacks", () => {
+  const e = hazardField("talk-setback");
+  const a = createSession("roman", "talk-setback").state.actors.find((x) => x.kind === "human")!;
+  e.state.actors = [a];
+  a.pos = { x: 1, y: 0, space: "outside" };
+  a.trust = 1;
+  const speechBefore = e.state.player.skills?.speech ?? 0;
+  const origAdvance = e.advance.bind(e);
+  e.advance = (secs: number, partner?: string) => {
+    origAdvance(secs, partner);
+    e.setback = { serial: (e.setback?.serial ?? 0) + 1, kicker: "YOU WAKE", title: "Carried home", text: "Test." };
+  };
+  const r = new Runtime(e, { cacheTerrain: false });
+  expect(r.beginDialogue(a.id).result?.status).toBe("completed");
+  expect(a.trust).toBe(1);
+  expect(e.state.player.skills?.speech ?? 0).toBe(speechBefore);
+
+  // Unchanged prior setback still commits talk rewards.
+  e.advance = origAdvance;
+  expect(r.beginDialogue(a.id).result?.status).toBe("completed");
+  expect(a.trust).toBeGreaterThan(1);
+  expect(e.state.player.skills?.speech ?? 0).toBeGreaterThan(speechBefore);
+
+  // Player death during advance aborts talk rewards.
+  const trustBeforeDeath = a.trust;
+  e.advance = (secs: number, partner?: string) => {
+    origAdvance(secs, partner);
+    e.state.player.dead = "wounds";
+  };
+  expect(r.beginDialogue(a.id).result?.status).toBe("completed");
+  expect(a.trust).toBe(trustBeforeDeath);
+  e.advance = origAdvance;
+  r.dispose();
+});
+
+it("resets blocked-by-player tracking when the player shifts position mid-advance", () => {
+  const { e, a, r } = narrowPassage();
+  r.command({ type: "pass", seconds: 6 });
+  r.command({ type: "pass", seconds: 6 });
+  expect(e.state.events.filter((ev) => ev.text.includes("let them past"))).toHaveLength(1);
+  e.state.player.pos = { x: 2, y: 0, space: "outside" };
+  a.pos = { x: 1, y: 0, space: "outside" };
+  e.state.clock += 15;
+  const bumpsBefore = e.signals.filter((s) => s.kind === "bump" && s.who === a.id).length;
+  (e as unknown as { blockedByPlayer(actor: typeof a): void }).blockedByPlayer(a);
+  expect(e.signals.filter((s) => s.kind === "bump" && s.who === a.id).length).toBe(bumpsBefore + 1);
+  r.dispose();
+});
+
 it("stops short of a person on foot, even with run held in a narrow passage", () => {
   const engine = hazardField("passing");
   const actor = createSession("roman", "passing").state.actors.find((a) => a.kind === "human")!;

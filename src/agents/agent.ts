@@ -439,12 +439,15 @@ export class Agent {
     const continuing = conversation?.engine === this.engine && conversation.actorId === target;
     if (continuing && conversation?.left) return this.outcome("ended", ["They have ended the conversation."]);
     if (!continuing) {
+      const setbackBefore = this.engine.setback?.serial;
       const { result, situation } = this.runtime.beginDialogue(target);
       if (result?.status !== "completed") return this.outcome("rejected", [result?.reason ?? "There is nobody here to speak to by that name."]);
+      if (this.engine.state.player.dead || this.engine.setback?.serial !== setbackBefore)
+        return this.outcome("interrupted", result.events.map((e) => e.text));
       this.conversation = conversation = { engine: this.engine, actorId: target, history: [], situation: situation ?? "", left: false };
     }
     const c = conversation!;
-    const actor = this.engine.state.actors.find((a) => a.id === target);
+    const actor = this.engine.state.actors.find((a) => a.id === target && !a.dead);
     if (!actor) return this.outcome("ended", ["That person is no longer here."]);
     if (actor.pos.space !== this.engine.state.player.pos.space || Math.hypot(actor.pos.x - this.engine.state.player.pos.x, actor.pos.y - this.engine.state.player.pos.y) > 2.5)
       return this.outcome("rejected", ["They are out of reach; walk closer first."]);
