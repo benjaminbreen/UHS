@@ -12,7 +12,7 @@ import type { Festival, PlaceWant } from "../content/days/types";
 import type { Evidence } from "../content/history/types";
 import { livelihoodOf } from "../world/v3/routines";
 import { workplaceFor } from "../content/characters/workplace";
-import type { Runtime } from "../runtime/session";
+import type { AimAction, Runtime } from "../runtime/session";
 import { loreFor, type LoreTopic, type TaskLore } from "../content/task-lore";
 import { plotKnown, plotLine, plotRoleKnown, plotTemplate, washdayNext } from "../core/plot";
 import { washdayDebt } from "../content/plots/debt";
@@ -45,6 +45,7 @@ export type TaskView = {
   /** `to` names the place in a sentence ("You reach the well."); `actor` is
    * someone to find wherever they are, when that is what the task needs. */
   where?: { label: string; to: string; pos?: Point & { space?: string }; actor?: string };
+  aimAction?: AimAction;
   facts: Fact[];
   record?: {
     /** Accounts written for the game, most particular first. */
@@ -434,13 +435,14 @@ function baseView(runtime: Runtime, source: TaskSource): TaskView | undefined {
   if (source.kind === "aim") {
     const aim = s.lifeAim;
     if (!aim) return undefined;
+    const action = runtime.aimAction();
     const [vignette, wiki] = AIM[aim.id] ?? ["walk", ["Everyday life"]];
     const facts: Fact[] = [];
     if (aim.step)
       facts.push({ label: "Next step", text: `${aim.step.text}${aim.step.type === "work" ? ` (${aim.step.progress} of ${aim.step.target})` : aim.step.done ? " (done)" : ""}` });
     const subjects = aim.subjects.map((id) => s.actors.find((a) => a.id === id)).filter((a): a is Actor => !!a);
     for (const other of subjects) {
-      const it = world.itinerary?.(other.id, 0);
+      const it = other.id !== action?.step.actor && world.itinerary?.(other.id, 0);
       const now = it ? itineraryAt(it, s.clock) : undefined;
       facts.push({
         label: other.name.split(" ")[0],
@@ -480,7 +482,8 @@ function baseView(runtime: Runtime, source: TaskSource): TaskView | undefined {
       part: "evening",
       vignette,
       companion: subjects[0] ? companionOf(subjects[0], vignette) : undefined,
-      where: place ? whereOf("Home", place.entrance) : undefined,
+      aimAction: action,
+      where: action ? (action.person && findOf(action.person)) : place ? whereOf("Home", place.entrance) : undefined,
       facts,
       record: {
         evidence: dead ? belief.evidence.status : undefined,

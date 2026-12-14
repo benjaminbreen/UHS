@@ -28,7 +28,7 @@ export type Step =
   | { route: Point[] }
   | { command: Parameters<import("./session").Runtime["command"]>[0]; end?: boolean }
   | { wait: true }
-  | { done: string };
+  | { done: string; found?: boolean };
 
 const LEG = 40;
 const HOURS_LIGHT = [6, 20];
@@ -41,6 +41,7 @@ export class Autopilot {
   private arrived = false;
   private gather = false;
   private visited = new Set<string>();
+  private knocked = new Set<string>();
   private sources?: Point[];
   private start: Record<string, number>;
   private origin: Point;
@@ -197,9 +198,9 @@ export class Autopilot {
     const e = this.engine,
       p = e.state.player.pos;
     const a = e.state.actors.find((x) => x.id === id);
-    if (!a) return { done: `${label} is nowhere about.` };
+    if (!a || a.dead) return { done: `${label} is nowhere about.` };
     if (a.pos.space === p.space) {
-      if (distance(a.pos, p) <= 1.8) return { done: `You find ${label}.` };
+      if (distance(a.pos, p) <= 1.8) return { done: `You find ${label}.`, found: true };
       if (p.space === "outside" && distance(a.pos, p) > LEG) return this.go(a.pos, label);
       // A few steps at a time: they may be walking too.
       const route = this.routeNear(a.pos, 1).slice(0, 6);
@@ -222,6 +223,16 @@ export class Autopilot {
       return { route };
     }
     const shut = this.engine.state.objects.find((o) => o.id === doorId(place) && !o.open);
+    if (shut || place.access !== "public") {
+      const verdict = this.engine.doorVerdict(place, "player");
+      if (verdict === "barred") return { done: `${place.name} is shut against you.` };
+      if (verdict === "knock") {
+        if (!shut) return { done: `You are not invited into ${place.name}.` };
+        if (this.knocked.has(place.id)) return { done: `The door of ${place.name} stays shut.` };
+        this.knocked.add(place.id);
+        return { command: { type: "interact", target: shut.id, action: "knock" } };
+      }
+    }
     if (shut) return { command: { type: "interact", target: shut.id, action: "open" } };
     return { command: { type: "interact", target: place.id, action: "enter" } };
   }
