@@ -218,6 +218,67 @@ it("keeps an uninvolved bystander's talk action when someone else is hostile", (
   r.dispose();
 });
 
+it("prioritizes an active fighter ahead, excludes defending or fleeing people from Talk/Hit, and skips 90s advance during nearby brawls", () => {
+  const e = hazardField("fight-bystander");
+  const [bystander, foe, ally] = createSession("roman", "fight-bystander").state.actors.filter((a) => a.kind === "human");
+  e.state.actors = [bystander, foe, ally];
+  e.state.player.direction = 1;
+  bystander.pos = { x: 1, y: 1, space: "outside" };
+  foe.pos = { x: 2, y: 0, space: "outside" };
+  ally.pos = { x: 1, y: -1, space: "outside" };
+  e.combatUntil = e.state.clock + 300;
+  foe.terror = { fight: true, place: "outside", until: e.combatUntil };
+  const r = new Runtime(e, { cacheTerrain: false });
+  expect(r.verbs().primary).toMatchObject({ kind: "strike", label: `Hit ${foe.name}` });
+
+  foe.pos = { x: -4, y: 0, space: "outside" };
+  bystander.pos = { x: 1, y: 0, space: "outside" };
+  const clockBefore = e.state.clock;
+  const healthBefore = e.state.player.health;
+  expect(r.beginDialogue(bystander.id).result?.status).toBe("completed");
+  expect(e.state.clock).toBe(clockBefore);
+  expect(e.state.player.health).toBe(healthBefore);
+
+  bystander.defends = { foe: foe.id, until: e.combatUntil };
+  expect(r.verbs().primary).toMatchObject({ kind: "strike", label: "Take a swing" });
+  delete bystander.defends;
+  bystander.terror = { fight: false, place: "outside", until: e.combatUntil, cause: "fright" };
+  expect(r.verbs().primary).toMatchObject({ kind: "strike", label: "Take a swing" });
+  r.dispose();
+});
+
+it("stops talk rewards if advance kills the player or triggers a new setback", () => {
+  const e = hazardField("talk-setback");
+  const a = createSession("roman", "talk-setback").state.actors.find((x) => x.kind === "human")!;
+  e.state.actors = [a];
+  a.pos = { x: 1, y: 0, space: "outside" };
+  a.trust = 1;
+  const origAdvance = e.advance.bind(e);
+  e.advance = (secs: number, partner?: string) => {
+    origAdvance(secs, partner);
+    e.setback = { serial: (e.setback?.serial ?? 0) + 1, kicker: "YOU WAKE", title: "Carried home", text: "Test." };
+  };
+  const r = new Runtime(e, { cacheTerrain: false });
+  expect(r.beginDialogue(a.id).result?.status).toBe("completed");
+  expect(a.trust).toBe(1);
+  e.advance = origAdvance;
+  r.dispose();
+});
+
+it("resets blocked-by-player tracking when the player shifts position mid-advance", () => {
+  const { e, a, r } = narrowPassage();
+  r.command({ type: "pass", seconds: 6 });
+  r.command({ type: "pass", seconds: 6 });
+  expect(e.state.events.filter((ev) => ev.text.includes("let them past"))).toHaveLength(1);
+  e.state.player.pos = { x: 2, y: 0, space: "outside" };
+  a.pos = { x: 1, y: 0, space: "outside" };
+  e.state.clock += 15;
+  const bumpsBefore = e.signals.filter((s) => s.kind === "bump" && s.who === a.id).length;
+  (e as unknown as { blockedByPlayer(actor: typeof a): void }).blockedByPlayer(a);
+  expect(e.signals.filter((s) => s.kind === "bump" && s.who === a.id).length).toBe(bumpsBefore + 1);
+  r.dispose();
+});
+
 it("stops short of a person on foot, even with run held in a narrow passage", () => {
   const engine = hazardField("passing");
   const actor = createSession("roman", "passing").state.actors.find((a) => a.kind === "human")!;

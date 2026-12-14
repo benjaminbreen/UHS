@@ -4005,6 +4005,7 @@ export class Engine {
     this.actorCell.set(a.id, key);
   }
   private moveActor(a: Actor, pos: Position) {
+    if (a.pos.space !== pos.space || a.pos.x !== pos.x || a.pos.y !== pos.y) this.blockedSince.delete(a.id);
     a.pos = pos;
     this.syncActor(a);
     if (a.kind === "human" && pos.space === "outside") this.mindSnake(a);
@@ -13466,6 +13467,7 @@ export class Engine {
         const stall=this.object(a.stockroom);
         if(stall?.marketDisplay) outdoorTradeStop(a,stall,"market-close",clock,id=>this.object(id));
       }
+      this.blockedSince.delete(a.id);
       this.actorsById?.delete(a.id);
       const k=this.actorCell?.get(a.id), bucket=k && this.actorsAt?.get(k);
       if(bucket) {const i=bucket.indexOf(a); if(i>=0) bucket.splice(i,1);}
@@ -16289,7 +16291,12 @@ export class Engine {
             this.state.goalFlags.talked = true;
             (this.state.goalFlags.talkedTo ??= []).push(a.id);
           }
-          this.advance(90, a.id);
+          const threatNear = this.fighting() && this.state.actors.some(
+            (o) => o.terror?.fight && o.terror.until >= this.state.clock && o.pos.space === p.pos.space && distance(o.pos, p.pos) <= 10,
+          );
+          const setbackBefore = this.setback?.serial;
+          if (!threatNear) this.advance(90, a.id);
+          if (p.dead || this.setback?.serial !== setbackBefore) break;
           this.faceEachOther(a);
           if (a.trust >= 0) this.cue(a.id, "greet", p.pos);
           if (a.trust >= 0)
@@ -17322,6 +17329,7 @@ export class Engine {
   /** Someone dies of an illness: gone from the world, written into their
    * household's history, and a card if they were the player's own. */
   private dies(a: Actor, how: string) {
+    this.blockedSince.delete(a.id);
     const s = this.state, year = this.world.pack.setting?.year;
     const own = kinOf(s).find((k) => k.actor.id === a.id);
     const word = own && kinWord(own.kind, a);
@@ -18933,7 +18941,7 @@ export class Engine {
   }
   private blockedByPlayer(a: Actor) {
     const block = this.blockedSince.get(a.id);
-    if (!block) {
+    if (!block || !this.playerOn(block.pos)) {
       this.collide(a, "actor");
       if (a.kind === "human") this.blockedSince.set(a.id, { pos: { ...this.state.player.pos }, at: this.state.clock });
       return;

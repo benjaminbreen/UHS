@@ -725,6 +725,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     new ResizeObserver(() => bar.parentElement?.style.setProperty("--bar-height", `${bar.offsetHeight}px`)).observe(bar);
   }, []);
   const openDialogue = (id: string, opening?: string, line?: string) => {
+    const setbackBefore = runtime.engine.setback?.serial;
     const { result, situation } = runtime.beginDialogue(id, opening);
     if (result?.status !== "completed") {
       if (result?.reason) {
@@ -733,6 +734,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       }
       return;
     }
+    if (runtime.engine.state.player.dead || runtime.engine.setback?.serial !== setbackBefore) return;
     if (runtime.engine.cards.some((c) => c.scene && c.speaker === id && runtime.engine.canShowCard(c))) return;
     setSituation(situation);
     setSaid(line);
