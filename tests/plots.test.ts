@@ -1,5 +1,8 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { Runtime } from "../src/runtime/session";
+import { snapshotSchema } from "../src/runtime/schema";
+import { ailmentDef, healthPerson, start as startAilment } from "../src/core/health";
+import { composeIntro } from "../src/core/intro";
 import { endPlot, plotKnown, plotLine, startPlot, stepPlot, type PlotState } from "../src/core/plot";
 import { STANCE_VOICE, stanceOf } from "../src/content/plots/stance";
 import { PLOTS } from "../src/content/plots";
@@ -205,9 +208,9 @@ describe("plot templates", () => {
   });
 });
 
-function washday(community = "african-diaspora", cash = 0) {
-  const local = { ...setting, year: 1853, placeId: "city-richmond", economyRevision: 1 as const };
-  const e = smallSession(local), s = e.state, [home, shop] = s.households!;
+function washday(community = "african-diaspora", cash = 0, seed = "fixture") {
+  const local = { ...setting, year: 1853, placeId: "city-richmond", characterRevision: 1 as const, employmentRevision: 1 as const, economyRevision: 1 as const };
+  const e = smallSession(local, seed), s = e.state, [home, shop] = s.households!;
   const creditor = s.actors[2], friend = s.actors[4];
   s.clock = 5 * 3600;
   Object.assign(s.player.origin!, { community, livelihood: "washerwoman", standing: "free" });
@@ -368,16 +371,119 @@ describe("Richmond washing on credit", () => {
     }
   });
 
-  it("does not turn an uncertain status, other place, year or job into the encounter", () => {
+  it("does not turn an uncertain status, other place, year, late hour, old age, illness or job into the encounter", () => {
     const { s, local, steps } = washday();
-    for (const change of [{ year: 1854 }, { placeId: "london" }, { standing: "unfree" }, { standing: undefined }, { job: "cook" }]) {
+    for (const change of [{ year: 1854 }, { placeId: "london" }, { standing: "unfree" }, { standing: undefined }, { job: "cook" }, { clock: 10 * 3600 }, { clock: 18 * 3600 }, { age: 76 }, { ill: true }]) {
       const next = structuredClone(s);
       delete next.plot;
       if ("standing" in change) next.player.origin!.standing = change.standing as "unfree" | undefined;
+      if ("clock" in change && change.clock !== undefined) next.clock = change.clock;
+      if ("age" in change && change.age !== undefined) next.player.age = change.age;
+      if ("ill" in change) next.ailments = [startAilment(next.manifest.seed, ailmentDef("fever"), next.player, healthPerson(next.player, local), next.clock, true, false)];
       const draw = startPlot(next, { ...local, ...change }, undefined, undefined, undefined,
         "job" in change ? () => [{ name: "cook" }] : steps);
       expect(draw?.fired ?? []).not.toContain("washday");
     }
+  });
+
+  it("validates snapshots across washday prompts, formats intro and unpaid early, and recovers doorstep after dismissal or restore", () => {
+    for (const community of ["african-diaspora", "us-anglo"] as const) {
+      const { e, s, p, creditor, local, visit } = washday(community);
+      expect(() => snapshotSchema.parse(e.snapshot())).not.toThrow();
+      expect(plotLine(p, "unpaid", s)).toContain("$6");
+      const intro = composeIntro(s, local).body.flat().map((x) => x.text).join("");
+      expect(intro.includes("register")).toBe(community === "african-diaspora");
+      visit(creditor);
+      expect(() => snapshotSchema.parse(e.snapshot())).not.toThrow();
+      expect(p.asking?.choices.some((c) => "requires" in c)).toBe(false);
+    }
+    const { e, s, p, home, creditor, local, visit, answer } = washday();
+    const door = { ...doorApproach(e.world.places.find((a) => a.id === home.residence)!), space: "outside" as const };
+    visit(creditor);
+    answer("check");
+    s.player.pos = { ...door };
+    e.advance(120);
+    expect(e.cards.some((c) => c.choose?.card === "plot:debt:home")).toBe(true);
+    e.cards.length = 0;
+    s.player.pos = { x: door.x + 10, y: door.y, space: "outside" };
+    e.advance(120);
+    expect(p.asking?.shown).toBeUndefined();
+    s.player.pos = { ...door };
+    e.advance(120);
+    expect(e.cards.some((c) => c.choose?.card === "plot:debt:home")).toBe(true);
+    const saved = snapshotSchema.parse(e.snapshot());
+    expect(saved.plot?.asking?.shown).toBe(true);
+    startPlot(saved, local);
+    expect(saved.plot?.asking?.shown).toBeUndefined();
+  });
+
+  it("keeps indoor washday uncached before startPlot, suppresses house-well cards, and resolves indoor taskView bearing", () => {
+    const { e, s, home, creditor, local, visit, answer } = washday("us-anglo", 0, "playtest");
+    delete s.plot;
+    e.workPlan();
+    const p = startPlot(s, local, undefined, undefined, undefined, () => e.openingSteps())!;
+    expect(p.fired).toContain("washday");
+    expect(e.workPlan()?.places[0]?.pos.space).toBe(home.residence);
+    visit(creditor);
+    answer("order");
+    const spot = e.workPlan()!.places[0]!;
+    s.player.pos = { ...spot.pos };
+    e.advance(60);
+    expect(s.economy?.work?.card).toBeUndefined();
+    const view = taskView({ engine: e } as Runtime, { kind: "plot" });
+    expect(view?.where?.pos).toEqual(e.world.place(home.residence!)?.entrance);
+  });
+
+  it("preserves deadline permission on talk, closes unanswered offers at 10 am, filters dead friends, and guards away and missed-cash", () => {
+    const { e, s, p, creditor, visit } = washday();
+    creditor.trust = 2;
+    visit(creditor);
+    expect(s.permissions[creditor.id]).toBe(p.deadline);
+    s.clock = p.deadline - 8 * 3600;
+    e.advance(60);
+    expect(p.fired).toContain("closed");
+    expect(p.asking).toBeUndefined();
+
+    const deadFriend = washday();
+    deadFriend.friend.dead = "fever";
+    deadFriend.visit(deadFriend.creditor);
+    expect(deadFriend.p.asking?.choices.map((c) => c.id)).toEqual(["fetch", "pass"]);
+
+    const missedCash = washday(undefined, 6);
+    missedCash.visit(missedCash.creditor);
+    missedCash.answer("check", 1);
+    missedCash.visit(missedCash.friend);
+    missedCash.answer("sheets");
+    missedCash.visit(missedCash.creditor, "pay");
+    const trust = missedCash.friend.trust;
+    missedCash.s.clock = missedCash.p.deadline;
+    missedCash.e.advance(120);
+    expect([missedCash.p.ended, missedCash.friend.trust]).toEqual(["missed", trust - 1]);
+
+    const afterDeliver = washday();
+    afterDeliver.visit(afterDeliver.creditor);
+    afterDeliver.answer("check", 1);
+    afterDeliver.visit(afterDeliver.friend);
+    afterDeliver.answer("sheets");
+    afterDeliver.finish();
+    afterDeliver.visit(afterDeliver.friend);
+    afterDeliver.answer("cash-ready");
+    afterDeliver.friend.dead = "fever";
+    afterDeliver.e.advance(120);
+    expect(afterDeliver.p.ended).toBeUndefined();
+
+    const deadCreditorDuringCash = washday();
+    deadCreditorDuringCash.visit(deadCreditorDuringCash.creditor);
+    deadCreditorDuringCash.answer("check", 1);
+    deadCreditorDuringCash.visit(deadCreditorDuringCash.friend);
+    deadCreditorDuringCash.answer("sheets");
+    deadCreditorDuringCash.creditor.dead = "fever";
+    deadCreditorDuringCash.e.advance(120);
+    expect(deadCreditorDuringCash.p.ended).toBeUndefined();
+    deadCreditorDuringCash.finish();
+    deadCreditorDuringCash.visit(deadCreditorDuringCash.friend);
+    deadCreditorDuringCash.answer("cash-ready");
+    expect([deadCreditorDuringCash.s.player.inventory.coin, deadCreditorDuringCash.p.ended]).toEqual([1, "away"]);
   });
 });
 

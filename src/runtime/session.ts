@@ -289,19 +289,22 @@ export function createSession(
       (["eat", "food-store", "sleep", "water", "firewood"].includes(goal.id) ? "need" : "social");
   }
   nameBriefedPeople(engine.state, pack.setting?.brief);
+  const seedAil = !engine.state.ailments;
+  const asked = seedAil ? pack.setting?.ailment ??
+    (!snapshot && resolved && !staged && !pack.setting?.brief && random(seed, "start-ill") < 0.04 ? (["fever", "flux", "cough", "break"] as const)[Math.floor(random(seed, "start-ill", "which") * 4)] : undefined) : undefined;
+  const playerAil = asked ? (engine.state.manifest.disease
+    ? infect(engine.state, asked, engine.state.player, pack.setting, engine.state.clock, "initial", "outside", true)
+    : startAilment(seed, ailmentDef(asked), engine.state.player, healthPerson(engine.state.player, pack.setting), engine.state.clock, true, false)) : undefined;
+  if (playerAil) engine.state.ailments = [playerAil];
   // A staged opening is the day's story: no drawn plot, and nobody down with a fever beside it.
   const plot = opening || pack.setting?.below === "ship" || pack.setting?.situation || (snapshot && !snapshot.plot)
     ? undefined : startPlot(engine.state, pack.setting, undefined, undefined, world.activitySites,
-      !snapshot && !staged ? () => engine.workPlan()?.steps : undefined);
-  if (!engine.state.ailments) {
-    // About one unstaged start in twenty-five opens a day or two into an ordinary illness.
-    const s = engine.state, asked = pack.setting?.ailment ??
-      (!snapshot && resolved && !staged && !pack.setting?.brief && random(seed, "start-ill") < 0.04 ? (["fever", "flux", "cough", "break"] as const)[Math.floor(random(seed, "start-ill", "which") * 4)] : undefined);
+      !snapshot && !staged ? () => engine.openingSteps() : undefined);
+  if (seedAil) {
+    const s = engine.state;
     s.ailments = opening ? [] : seedAilments(s, pack.setting, new Set(Object.values(s.plot?.cast ?? {})));
     // A start that asked to be ill ("the Black Death") begins a day or two into it.
-    if (asked) s.ailments = [...s.ailments.filter((a) => a.who !== s.player.id), s.manifest.disease
-      ? infect(s, asked, s.player, pack.setting, s.clock, "initial", "outside", true)
-      : startAilment(seed, ailmentDef(asked), s.player, healthPerson(s.player, pack.setting), s.clock, true, false)];
+    if (playerAil) s.ailments = [...s.ailments.filter((a) => a.who !== s.player.id), playerAil];
   }
   if (!snapshot) engine.runEconomy();
   engine.state.bonds ??= bondsFor(engine.state, pack.setting);

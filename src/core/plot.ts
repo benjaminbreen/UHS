@@ -1,6 +1,7 @@
 import { PLOTS } from "../content/plots";
 import { washdayDebt } from "../content/plots/debt";
 import { matchesCharacterScope } from "../content/characters/resolve";
+import { bedridden } from "./health";
 import { random } from "./random";
 import { orderKeeper } from "../content/history/order";
 import { sexOf } from "./brief";
@@ -180,6 +181,7 @@ export function startPlot(snapshot: Snapshot, setting?: WorldSetting, only?: str
     const plot = snapshot.plot;
     if (!plot.ended && !plotKnown(plot) && snapshot.lifeAim?.id === `plot:${plot.id}`) snapshot.lifeAim = plot.aim;
     if (plotTemplate(plot)?.journal && !plot.asking?.scene) delete plot.asking;
+    if (plot.asking?.scene && !plot.asking.by) delete plot.asking.shown;
     return plot;
   }
   const seed = snapshot.manifest.seed;
@@ -197,7 +199,8 @@ export function startPlot(snapshot: Snapshot, setting?: WorldSetting, only?: str
     fauna: snapshot.fauna,
     activitySites,
   };
-  const local = !only && chapter === undefined && openingWork && washdayDebt.cast(context);
+  const laidUp = (snapshot.ailments ?? []).some((a) => a.who === snapshot.player.id && bedridden(a, snapshot.clock));
+  const local = !only && chapter === undefined && openingWork && !laidUp && washdayDebt.cast(context);
   const washing = local && openingWork?.()?.map(step => step.name).join(",") === "water,wash,dry";
   if (washing) only = washdayDebt.id;
   if (!only && random(seed, "plot-chance", snapshot.player.id, ...keys) >= 0.1) return;
@@ -343,7 +346,10 @@ export function stepPlot(snapshot: Snapshot, scene?: PlotStep): Effect[] {
     if (plot.fired.includes(d.id) || !holds(d.when, plot, snapshot, scene)) continue;
     plot.fired.push(d.id);
     for (const e of d.then) effects.push(e.type === "choose"
-      ? { ...e, choices: e.choices.filter(c => !c.requires || plot.cast[c.requires]) } : e);
+      ? { ...e, choices: e.choices
+        .filter(c => !c.requires || snapshot.actors.some(a => a.id === plot.cast[c.requires!] && !a.dead))
+        .map(({ requires: _, ...c }) => c) }
+      : e);
     break;
   }
   return effects;

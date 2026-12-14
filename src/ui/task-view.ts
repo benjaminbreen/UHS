@@ -399,6 +399,7 @@ function baseView(runtime: Runtime, source: TaskSource): TaskView | undefined {
     const house = next === "doorstep" && world.places.find(p => p.id === household?.residence);
     const washing = next === "work" ? engine.workPlan() : undefined;
     const step = washing?.places[washing.done];
+    const stepAt = step && (step.pos.space === "outside" ? step.pos : world.place(step.pos.space)?.entrance);
     const left = (plot.deadline - s.clock) / 3600;
     const facts: Fact[] = [
       { label: "What", text: plotLine(plot, "aim") },
@@ -419,7 +420,7 @@ function baseView(runtime: Runtime, source: TaskSource): TaskView | undefined {
       part: partAt(s.clock / 60),
       vignette: "talk",
       companion: lead ? companionOf(lead, "talk") : undefined,
-      where: lead ? findOf(lead) : house ? whereOf("Home", doorApproach(house)) : step ? whereOf(step.label, step.pos) : undefined,
+      where: lead ? findOf(lead) : house ? whereOf("Home", doorApproach(house)) : step ? whereOf(step.label, stepAt) : undefined,
       facts: facts.filter((f) => f.text),
       lore: lore(plotLine(plot, "aim")),
       ...(plot.gathering && s.clock < plot.gathering.until

@@ -2,6 +2,7 @@ import { random } from "../../core/random";
 import { sexOf } from "../../core/brief";
 import { stapleOf } from "../agriculture";
 import { capabilitiesFor, matchesCharacterScope } from "../characters/resolve";
+import { PAST_WORK } from "../geography/character";
 import { amountIn } from "../economy/money";
 import { pronounWords } from "./common";
 import { goodName, sellerOf } from "../economy/products";
@@ -434,7 +435,9 @@ export const washdayDebt: PlotTemplate = {
   cast: (c) => {
     const { player, setting, household } = c, credit = household?.credit;
     if (!setting || !matchesCharacterScope({ places: ["city-richmond"], years: [1853, 1854] }, setting) ||
+      ((c.clock % 86400) + 86400) % 86400 >= 10 * 3600 ||
       player.origin?.livelihood !== "washerwoman" || player.origin.standing !== "free" || (player.age ?? 0) < 18 ||
+      ((player.age ?? 0) >= PAST_WORK && !setting.brief?.figure) ||
       !["african-diaspora", "us-anglo"].includes(player.origin.community) ||
       !credit || credit.repayment !== "money" || credit.debtor !== player.id || credit.amount < 1) return;
     const creditor = sellerOf(credit, c.households, c.actors);
@@ -453,11 +456,12 @@ export const washdayDebt: PlotTemplate = {
       ...start,
       words: {
         ...start.words,
+        dueNow: String(start.owed),
+        customer: start.words.creditor,
         friend: friend?.name ?? "",
         linen: friend?.origin?.livelihood === "innkeeper" ? "My guests need sheets tonight." : "I've got one clean shirt left.",
         load: cast.creditor?.origin?.livelihood === "baker" ? "aprons" : "shirts",
         proof: registered ? "Your sealed copy of the register is at home. Virginia requires free Black residents like you to register every five years." : "",
-        risk: registered ? "Virginia Code, ch. 107, §§10–14: without the copy, a justice could jail you. Unpaid jail fees could mean being hired out against your will. Asking to see it is the customer's choice." : "",
         trust: registered ? "I know you have your papers. You don't need to fetch them for me. " : "",
       },
       refs: { ...start.refs, ...(friend && { friend: friend.id }) },
@@ -465,7 +469,7 @@ export const washdayDebt: PlotTemplate = {
   },
   opening: [],
   journal: { opens: "washday", missed: "unpaid", notes: [
-    { after: "washday", line: "risk", label: "The law", roles: ["creditor"] },
+    { after: "registered", line: "risk", label: "The law", roles: ["creditor"] },
     { after: "other", line: "alternative", label: "Cash", roles: ["friend"] },
   ] },
   developments: [
@@ -489,7 +493,10 @@ export const washdayDebt: PlotTemplate = {
   endings: [
     { id: "missed", when: { type: "any", of: [fired("missed-credit"), fired("missed-cash")] } },
     { id: "paid", when: all({ type: "settled" }, { type: "any", of: [not("cash"), fired("deliver")] }), quiet: true },
-    { id: "away", when: { type: "any", of: [{ type: "gone", role: "creditor" }, all(fired("other"), { type: "gone", role: "friend" })] } },
+    { id: "away", when: { type: "any", of: [
+      all({ type: "gone", role: "creditor" }, { type: "any", of: [not("cash"), fired("deliver")] }),
+      all(fired("other"), not("deliver"), { type: "gone", role: "friend" }),
+    ] } },
     { id: "unpaid", when: { type: "due" }, quiet: true },
   ],
   wording: [{ title: "A basket against the bill", lines: {
@@ -498,7 +505,7 @@ export const washdayDebt: PlotTemplate = {
     aim: "{creditor} invited you in. Talk before you start work. Bring the washing back before 6 pm.",
     balance: "Pay {creditor} what you can before 6 pm. The unpaid balance carries over.",
     return: "Take the clean washing to {customer} and confirm delivery before 6 pm.",
-    risk: "{risk}",
+    risk: "Virginia Code, ch. 107, §§10–14: without the copy, a justice could jail you. Unpaid jail fees could mean being hired out against your will. Asking to see it is the customer's choice.",
     alternative: "{friend} has washing too. A cash job won't pay the bill unless you take the money to {creditor}.",
     check: "I can take a dollar off for the {load}. But I want to see the clerk's seal first. If I hire you and you haven't got your register, that could cost me five dollars.",
     "fetch:label": "Go home for my copy",
