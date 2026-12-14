@@ -218,7 +218,7 @@ function Odds({ p }: { p: number }) {
 type WorkChoice = NonNullable<Card["choose"]>["choices"][number];
 /** A work card's answers: numbered, nothing chosen until a key or a click,
  * and not at all for a moment after the text has finished. */
-function WorkChoices({ choices, ready, onPick }: { choices: WorkChoice[]; ready: boolean; onPick: (index: number) => void }) {
+function WorkChoices({ choices, ready, onPick, onLater }: { choices: WorkChoice[]; ready: boolean; onPick: (index: number) => void; onLater?: () => void }) {
   const [armed, setArmed] = useState(false);
   useEffect(() => {
     if (!ready) return;
@@ -254,6 +254,7 @@ function WorkChoices({ choices, ready, onPick }: { choices: WorkChoice[]; ready:
           </button>
         </li>
       ))}
+      {onLater && <li><button disabled={!armed} onClick={onLater}><kbd>Esc</kbd><span>Later</span></button></li>}
     </ol>
   );
 }
@@ -397,6 +398,43 @@ export function plotColours(runtime: Runtime) {
   } as CSSProperties;
 }
 
+export function cardCloseGate(
+  onClose: () => void,
+  schedule = (fn: () => void, ms: number) => window.setTimeout(fn, ms),
+  cancel = (id: number) => window.clearTimeout(id),
+) {
+  let closed = false, timer: number | undefined, pending: (() => void) | undefined;
+  const finish = (then?: () => void) => {
+    if (closed) return;
+    closed = true;
+    onClose();
+    then?.();
+  };
+  return {
+    get closed() { return closed; },
+    now(then?: () => void) { finish(then); },
+    later(ms: number, then?: () => void) {
+      if (closed || timer !== undefined) return false;
+      pending = then;
+      timer = schedule(() => {
+        timer = undefined;
+        const next = pending;
+        pending = undefined;
+        finish(next);
+      }, ms);
+      return true;
+    },
+    flush() {
+      if (timer === undefined) return;
+      cancel(timer);
+      timer = undefined;
+      const next = pending;
+      pending = undefined;
+      finish(next);
+    },
+  };
+}
+
 export function PlotCard({ runtime, card, look: dress, onLook, onAnswer, onClose }: {
   runtime: Runtime;
   card: Card;
@@ -413,10 +451,14 @@ export function PlotCard({ runtime, card, look: dress, onLook, onAnswer, onClose
   const begin = useRef<HTMLButtonElement>(null);
   const section = useRef<HTMLElement>(null);
   const reader = useRef<HTMLDivElement>(null);
+  const sounded = useRef<Card | undefined>(undefined);
+  const callbacks = useRef({ onLook, onClose });
+  callbacks.current = { onLook, onClose };
+  const gate = useRef<ReturnType<typeof cardCloseGate> | undefined>(undefined);
+  gate.current ??= cardCloseGate(() => callbacks.current.onClose());
   useEffect(() => {
     if (outcome) begin.current?.focus({ preventScroll: true });
   }, [outcome]);
-  useEffect(() => void gameAudio()?.interfaceSound("card"), [card]);
   const plot = runtime.engine.state.plot;
   const look = (plot && plotKnown(plot) && plotTemplate(plot)?.look) || DAWN;
   const setting = runtime.engine.world.pack.setting;
@@ -427,21 +469,36 @@ export function PlotCard({ runtime, card, look: dress, onLook, onAnswer, onClose
   // A card titled with the place need not name it twice.
   const where = setting ? (card.title === name ? when.charAt(0).toUpperCase() + when.slice(1) : `${name} · ${when}`) : "";
   const speaker = card.speaker ? runtime.engine.state.actors.find((a) => a.id === card.speaker) : undefined;
+  const help = card.choose?.card.startsWith("help:");
+  const withdrawn = help && !outcome && !leaving && !runtime.canShowCard(card);
+  useEffect(() => {
+    if (!withdrawn && sounded.current !== card) {
+      sounded.current = card;
+      void gameAudio()?.interfaceSound("card");
+    }
+  }, [card, withdrawn]);
+  useEffect(() => {
+    if (withdrawn) {
+      callbacks.current.onLook();
+      gate.current!.now();
+    }
+  }, [withdrawn]);
+  useEffect(() => () => gate.current!.flush(), []);
   // Helping someone at their work: what was written about that work, here and then.
   const [lore, setLore] = useState<TaskLore>();
   useEffect(() => {
-    if (!speaker || !card.choose?.card.startsWith("help:")) return;
+    if (withdrawn || !speaker || !card.choose?.card.startsWith("help:")) return;
     let live = true;
     void import("./task-view").then((m) => live && setLore(m.workLore(runtime, speaker)));
     return () => { live = false; };
-  }, [runtime, speaker, card]);
+  }, [runtime, speaker, card, withdrawn]);
   // Someone walking up with a demand says it in their own words, about what is in front of them;
   // the written line is the fallback and holds the facts.
   const approached = (() => {
     const ap = runtime.engine.approacher;
     return !!speaker && ap?.id === speaker.id && runtime.engine.state.clock < ap.until;
   })();
-  const tailor = card.kind === "speech" && approached;
+  const tailor = !withdrawn && card.kind === "speech" && approached;
   const [line, setLine] = useState(tailor ? "" : card.text);
   // Why the written line is standing in for their own words, when it is.
   const [written, setWritten] = useState("");
@@ -467,13 +524,10 @@ export function PlotCard({ runtime, card, look: dress, onLook, onAnswer, onClose
   const [typed, typedAll, finish] = useTyped(card.kind === "speech" || card.kind === "turn" ? line : "");
   const done = typedAll && (!tailor || !!line);
   const close = (then?: () => void) => {
-    if (leaving) return;
+    if (leaving || gate.current!.closed) return;
     setLeaving(true);
     onLook();
-    window.setTimeout(() => {
-      onClose();
-      then?.();
-    }, still() ? 0 : 180);
+    gate.current!.later(still() ? 0 : 180, then);
   };
   const ask = (span: IntroSpan, at: HTMLElement) => {
     if (asked?.span === span) return setAsked(undefined);
@@ -484,6 +538,7 @@ export function PlotCard({ runtime, card, look: dress, onLook, onAnswer, onClose
     if (span.ref) onLook(span.ref);
   };
   useEffect(() => {
+    if (withdrawn) return;
     const previous = document.activeElement as HTMLElement | null;
     begin.current?.focus({ preventScroll: true });
     onLook(card.focus ?? card.speaker);
@@ -516,6 +571,7 @@ export function PlotCard({ runtime, card, look: dress, onLook, onAnswer, onClose
     };
   });
 
+  if (withdrawn) return null;
   if (card.kind === "speech" || card.kind === "turn") {
     const moment = card.moment && (
       <div className="plot-scene">
@@ -571,8 +627,10 @@ export function PlotCard({ runtime, card, look: dress, onLook, onAnswer, onClose
             <div className="plot-speech-actions" data-ready={done || undefined} data-choose>
               <WorkChoices
                 choices={card.choose.choices}
+                onLater={help ? () => close() : undefined}
                 ready={done}
                 onPick={(index) => {
+                  if (leaving) return;
                   void gameAudio()?.interfaceSound("commit");
                   runtime.command({ type: "choose", card: card.choose!.card, choice: index });
                   const last = runtime.engine.lastChoice;

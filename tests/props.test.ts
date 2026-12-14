@@ -71,6 +71,31 @@ function fixture() {
   return { e, pot, stick };
 }
 describe("interactive props", () => {
+  it("warns before taking a fisher's baskets, even when helping with the catch", () => {
+    const { e, pot } = fixture(), s = e.state;
+    const owner = s.actors.find((a) => a.kind === "human")!;
+    owner.name = "Geetha";
+    owner.role = "Fisher";
+    owner.pos = { ...pot.pos, y: pot.pos.y + 1 };
+    owner.trust = 1;
+    Object.assign(pot, { name: "Baskets for the fresh catch", prop: "basket", inventory: {} });
+    s.objects = [pot];
+    s.asks = [{ id: "catch", kind: "help", by: owner.id, what: "fish with hand lines", meet: owner.work, accepted: true, at: s.clock, until: s.clock + 86400 }];
+    const rt = new Runtime(e, { cacheTerrain: false });
+    const label = () => propAffordances(s, pot, true).find((a) => a.command.type === "interact" && a.command.action === "pickup")!.label;
+    expect(label()).toBe("Pick up");
+    pot.owner = s.player.id;
+    expect(label()).toBe("Pick up");
+    pot.owner = owner.id;
+    rt.emit();
+    expect(label()).toBe("Steal Geetha's baskets for the fresh catch");
+    expect(rt.verbs().alternate?.label).toBe(label());
+    expect(owner.trust).toBe(1);
+    expect(interaction(e, pot, "pickup").status).toBe("completed");
+    expect(owner.trust).toBe(-7);
+    expect(s.asks).toHaveLength(1);
+    rt.dispose();
+  });
   it("ships twelve distinct equipment objects with shared uses and individual art", () => {
     expect(Object.keys(equipmentProps)).toHaveLength(12);
     expect(new Set(Object.values(equipmentProps).map(d=>d.name)).size).toBe(12);
@@ -905,7 +930,9 @@ it("lets indoor props be picked up and carried outside, while stools and chairs 
   const rt = new Runtime(e, { cacheTerrain: false });
   const verbs = rt.verbs();
   expect(verbs.primary?.label).toBe(`Sit on the ${seat.name.toLowerCase()}`);
-  expect(verbs.alternate?.label).toBe(`Pick up ${seat.name.toLowerCase()}`);
+  expect(seat.owner).toBeTruthy();
+  expect(seat.owner).not.toBe(e.state.player.id);
+  expect(verbs.alternate?.label).toBe(`Steal the ${seat.name.toLowerCase()}`);
 
   // Primary (F) sits on the stool/chair.
   expect(rt.runVerb("primary")?.kind).toBe("use");

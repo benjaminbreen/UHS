@@ -320,7 +320,7 @@ export function itineraryAt(itinerary: Itinerary, clock: number): Ambient {
     else hi = mid - 1;
   }
   const seg = segments[lo];
-  if (!seg.path) {
+  if (!seg.path?.length) {
     return {
       x: seg.pos.x,
       y: seg.pos.y,
