@@ -23,7 +23,7 @@ import { bondsFor } from "../src/core/bonds";
 import { kinOf } from "../src/core/kin";
 import { liveOn, liveYears } from "../src/core/time/years";
 import { lifeOutline } from "../src/narrator/life";
-import { publicRole } from "../src/core/word";
+import { publicRole, telling } from "../src/core/word";
 import { random } from "../src/core/random";
 
 const reply = (body: unknown) =>
@@ -894,7 +894,7 @@ describe("what a speaker knows of other people", () => {
     first.origin = { ...first.origin!, namePersonal: "Ming" };
     first.householdId = speaker.householdId;
     speaker.relations = [{ other: first.id, kind: "partner" }];
-    expect(dialogueContext(runtime, speaker)).not.toContain("called Wang you know");
+    expect(dialogueContext(runtime, speaker)).not.toMatch(/(?:Another|Others called) Wang you know/);
     expect(await ask("Where is Ming?")).toContain('The player named "Ming". You know one: Wang Ming');
     // Apostrophe surnames stay intact instead of falling back to a known first-name twin.
     speaker.relations = [];
@@ -967,6 +967,101 @@ describe("what a speaker knows of other people", () => {
     }
     speaker.trust = -5;
     expect(await ask("Hello.")).not.toContain("Guarded, not silent");
+  });
+
+  it("respects phrase separators, possessives, covered spans, NFC, article stripping, and boundary ties", async () => {
+    const { runtime, s, speaker, first, second, near, ask } = town();
+    const third = s.actors[3];
+    // Possessives on non-final tokens and punctuation separators never merge into a stranger's full name.
+    for (const h of s.households!) h.members = h.members.filter((id) => id !== first.id && id !== second.id && id !== third.id);
+    s.households![0].members.push(first.id);
+    first.householdId = s.households![0].id;
+    s.households![2].members.push(second.id, third.id);
+    second.householdId = s.households![2].id;
+    third.householdId = s.households![2].id;
+    near();
+    first.name = "John Green";
+    first.origin = { ...first.origin!, namePersonal: "John" };
+    second.name = "John Carter";
+    second.origin = { ...second.origin!, namePersonal: "John" };
+    const cloak = await ask("Have you seen John's green cloak?");
+    expect(cloak).toContain('The player named "John". You know one: John Carter');
+    expect(cloak).not.toContain("John Green");
+    // Context text with "John's green" or punctuation between names does not suppress nobody-living-here.
+    speaker.word = [{ act: "John's green cloak went missing", tone: -2, at: s.clock, hops: 1, about: third.id }];
+    expect(await ask("Do you know John Green?")).toContain("You know nobody living here called John Green.");
+    first.name = "Wang Wei";
+    first.origin = { ...first.origin!, namePersonal: "Wei" };
+    second.name = "Chen Wei";
+    second.origin = { ...second.origin!, namePersonal: "Wei" };
+    const splitPunct = await ask("Did you ask Wang? Wei told me to check.");
+    expect(splitPunct).toContain('The player named "Wei". You know one: Chen Wei');
+    expect(splitPunct).not.toContain("Wang Wei");
+    speaker.word = [{ act: "Saw Wang, Wei ran off", tone: -2, at: s.clock, hops: 1, about: third.id }];
+    expect(await ask("Do you know Wang Wei?")).toContain("You know nobody living here called Wang Wei.");
+    // Multi-word namePersonal sub-phrases are not emitted after a longer full-name match, including 5+ token names.
+    first.name = "Abdul Rahman al-Ansari";
+    first.origin = { ...first.origin!, namePersonal: "Abdul Rahman" };
+    second.name = "Abdul Rahman al-Tamimi";
+    second.origin = { ...second.origin!, namePersonal: "Abdul Rahman" };
+    third.name = "Fatima";
+    third.origin = { ...third.origin!, namePersonal: "Fatima" };
+    const ansari = added(await ask("Do you know Abdul Rahman al-Ansari?"));
+    expect(ansari).toBe("You know nobody living here called Abdul Rahman al-Ansari. Say so rather than guess.");
+    const both = added(await ask("Have you seen Abdul Rahman al-Tamimi and Fatima?"));
+    expect(both).toContain('The player named "Abdul Rahman al-Tamimi".');
+    expect(both).toContain('The player named "Fatima".');
+    first.name = "Abdul Rahman ibn Abdul Rahman";
+    const fiveToken = added(await ask("Do you know Abdul Rahman ibn Abdul Rahman?"));
+    expect(fiveToken).toBe("You know nobody living here called Abdul Rahman ibn Abdul Rahman. Say so rather than guess.");
+    // NFD-decomposed accented names match NFC actors.
+    second.name = "János";
+    second.origin = { ...second.origin!, namePersonal: "János" };
+    expect(await ask(`Where is ${"János".normalize("NFD")}?`)).toContain('The player named "János". You know one: János');
+    // telling() strips leading articles from pre-articled Word.object values.
+    const nameOf = (id: string) => (id === first.id ? "Kavitha" : undefined);
+    expect(telling({ act: "took", object: "the delivery truck", victim: first.id, tone: -2, at: s.clock, hops: 1 }, nameOf)).toBe("took Kavitha's delivery truck");
+    expect(telling({ act: "took", object: "the delivery truck", victim: first.id, tone: -2, at: s.clock, hops: 2 }, nameOf)).toBe("took a delivery truck");
+    expect(telling({ act: "took", object: "a car", victim: first.id, tone: -2, at: s.clock, hops: 2 }, nameOf)).toBe("took a car");
+    expect(telling({ act: "took", object: "an ox", victim: first.id, tone: -2, at: s.clock, hops: 2 }, nameOf)).toBe("took an ox");
+    // All-same-age same-role namesakes fall back to household head without "about <age>".
+    second.name = "Kavitha"; second.role = "Fishmonger"; second.age = 35;
+    third.name = "Kavitha"; third.role = "Fishmonger"; third.age = 35;
+    s.households![2].members = [second.id, third.id];
+    const twins = await ask("Where is Kavitha?");
+    expect(twins).toContain("of Kavitha's household");
+    expect(twins).not.toContain("about 35");
+    // Dead kin in hearsay names the prior tie in past tense.
+    second.dead = "fever";
+    speaker.relations = [{ other: second.id, kind: "partner" }];
+    speaker.word = [{ act: "made off with", object: "fish basket", victim: second.id, tone: -2, at: s.clock, hops: 1, from: third.id }];
+    expect(await ask("What happened?")).toContain("Kavitha was a fishmonger, your partner, now dead.");
+    second.dead = undefined;
+    speaker.relations = [];
+    // Household membership resolves via household.members even when householdId is unset.
+    const playerHouse = s.households!.find((h) => h.id === s.player.householdId || h.members.includes(s.player.id))!;
+    const savedHouseId = speaker.householdId;
+    speaker.householdId = undefined;
+    playerHouse.members.push(speaker.id);
+    expect(dialogueContext(runtime, speaker)).toContain("a member of your household");
+    playerHouse.members = playerHouse.members.filter((id) => id !== speaker.id);
+    speaker.householdId = savedHouseId;
+    // Nearby covert outlaw calling out during dialogueInterruption() never leaks their covert role.
+    third.name = "Kenji";
+    third.role = "Suri";
+    third.pos = { ...speaker.pos, x: speaker.pos.x + 1 };
+    speaker.trust = 2;
+    speaker.word = [];
+    let sawInterrupt = false;
+    for (let i = 0; i < 120; i++) {
+      s.clock += 1;
+      const ctx = await ask("How is the day?", speaker, [{ speaker: "npc", text: "Quiet enough." }]);
+      if (ctx.includes("has called to you with a question")) {
+        sawInterrupt = true;
+        expect(ctx.toLowerCase()).not.toContain("suri");
+      }
+    }
+    expect(sawInterrupt).toBe(true);
   });
 });
 

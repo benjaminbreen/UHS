@@ -1,7 +1,7 @@
 import type { Actor, Favour, Household, WalkOff } from "../core/types";
 import { healthReport, observedIllnesses, practitioner } from "../core/health";
 import { orderKeeper } from "../content/history/order";
-import { publicRole, telling } from "../core/word";
+import { bareObject, publicRole, telling } from "../core/word";
 import { amountIn } from "../content/economy/money";
 import { goodName, sellerOf } from "../content/economy/products";
 import { describeStats, statsOf } from "../core/stats";
@@ -242,14 +242,16 @@ const worksAs = (other: Actor) => {
   const role = (other.age ?? 30) < 13 ? "child" : publicRole(other.role);
   return role && `${/^[aeiou]/.test(role) ? "an" : "a"} ${role}`;
 };
-const NAME_TOKEN = /[\p{L}\p{N}]+(?:[-'’][\p{L}\p{N}]+)*/gu;
-const normName = (text: string) => text.replace(/’/g, "'").toLowerCase();
+const NAME_TOKEN = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:[-'’][\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*/gu;
+const normName = (text: string) => text.normalize("NFC").replace(/’/g, "'").replace(/[ \t]+/g, " ").trim().toLowerCase();
 const cleanToken = (raw: string) => normName(raw.replace(/['’]s$/i, ""));
+const adjacent = (source: string, a: RegExpMatchArray, b: RegExpMatchArray) =>
+  /^[ \t]+$/.test(source.slice(a.index! + a[0].length, b.index!));
 function firstName(actor: Actor) {
-  const personal = actor.origin?.namePersonal?.trim();
-  if (personal && (actor.name === personal || actor.name.startsWith(`${personal} `) || actor.name.endsWith(` ${personal}`) || actor.name.includes(` ${personal} `)))
+  const full = actor.name.normalize("NFC"), personal = actor.origin?.namePersonal?.trim().normalize("NFC");
+  if (personal && (full === personal || full.startsWith(`${personal} `) || full.endsWith(` ${personal}`) || full.includes(` ${personal} `)))
     return personal;
-  return actor.name.split(" ")[0];
+  return full.split(" ")[0];
 }
 /** People of one name, each told apart from the rest: by work and tie, then by age, then by whose house. */
 function glosses(runtime: Runtime, people: [Actor, string][], named = false) {
@@ -293,36 +295,64 @@ function namesSaid(runtime: Runtime, lines: string[]) {
   const people = [state.player, ...state.actors].filter((a) => a.kind === "human" && !a.dead);
   const full = new Map(people.map((a) => [normName(a.name), a.name]));
   const first = new Map(people.map((a) => [normName(firstName(a)), firstName(a)]));
+  let maxWords = 2;
+  for (const key of full.keys()) maxWords = Math.max(maxWords, key.split(" ").length);
+  for (const key of first.keys()) maxWords = Math.max(maxWords, key.split(" ").length);
   const said = new Map<string, string>();
+  const containsPhrase = (key: string, phrase: string) =>
+    key === phrase || key.startsWith(`${phrase} `) || key.endsWith(` ${phrase}`) || key.includes(` ${phrase} `);
   for (const line of [...lines].reverse()) {
-    const tokens = [...line.matchAll(NAME_TOKEN)];
-    tokens.forEach((token, i) => {
-      for (let n = Math.min(4, tokens.length - i); n >= 2; n--) {
-        const phrase = tokens.slice(i, i + n).map((t) => cleanToken(t[0])).join(" ");
-        const hit = full.get(phrase) ?? first.get(phrase);
-        if (hit) said.set(phrase, hit);
+    const text = line.normalize("NFC");
+    const tokens = [...text.matchAll(NAME_TOKEN)];
+    let coveredUntil = -1;
+    for (let i = 0; i < tokens.length; i++) {
+      if (i < coveredUntil) continue;
+      let maxRun = 1;
+      while (maxRun < maxWords && i + maxRun < tokens.length && adjacent(text, tokens[i + maxRun - 1], tokens[i + maxRun])) maxRun++;
+      let matched = false;
+      for (let n = maxRun; n >= 2; n--) {
+        const phrase = tokens
+          .slice(i, i + n)
+          .map((t, idx) => (idx === n - 1 ? cleanToken(t[0]) : normName(t[0])))
+          .join(" ");
+        const hit = full.get(phrase) ?? (![...said.keys()].some((k) => containsPhrase(k, phrase)) ? first.get(phrase) : undefined);
+        if (hit) {
+          said.set(phrase, hit);
+          coveredUntil = i + n;
+          matched = true;
+          break;
+        }
       }
+      if (matched) continue;
+      const token = tokens[i];
       const word = cleanToken(token[0]), name = first.get(word);
-      if (!name || [...said.keys()].some((phrase) => phrase.split(" ").includes(word))) return;
-      const opens = !/[^\s"'“‘(]/.test(line.slice(0, token.index).replace(/^.*[.!?]/s, ""));
+      if (!name || [...said.keys()].some((phrase) => phrase.split(" ").includes(word))) continue;
+      const opens = !/[^\s"'“‘(]/.test(text.slice(0, token.index).replace(/^.*[.!?]/s, ""));
       const marked = token[0][0] !== token[0][0].toLowerCase() && !opens;
       // A script without capitals has no short common words to mistake for a name.
       if (marked || word === word.toUpperCase() || (word.length >= 3 && !ORDINARY.has(word))) said.set(word, name);
-    });
+    }
   }
   return [...said.values()].slice(0, 2);
 }
 /** For each name the player has said: who the speaker knows by it, so they can
  * answer about the right one, ask which, or say they know nobody of that name. */
 function peopleNamed(runtime: Runtime, speaker: Actor, lines: string[], context: string) {
-  const contextTokens = [...context.matchAll(NAME_TOKEN)].map((m) => cleanToken(m[0]));
+  const body = context.normalize("NFC");
+  const contextTokens = [...body.matchAll(NAME_TOKEN)];
   return namesSaid(runtime, lines).flatMap((name) => {
     const key = normName(name), own = normName(speaker.name) === key || normName(firstName(speaker)) === key;
     const known = knownNamed(runtime, speaker, name);
     if (known.length)
       return `The player named "${name}". ${own ? "Besides yourself you" : "You"} know ${known.length === 1 ? "one" : known.length === 2 ? "two" : "several"}: ${listed(glosses(runtime, known, true))}.${known.length > 1 ? " If it is not clear which they mean, ask which, or say which you take them to mean." : ""}`;
-    const want = [...name.matchAll(NAME_TOKEN)].map((m) => cleanToken(m[0]));
-    const inContext = want.length > 0 && contextTokens.some((_, i) => want.every((tok, j) => contextTokens[i + j] === tok));
+    const want = [...name.normalize("NFC").matchAll(NAME_TOKEN)].map((m) => normName(m[0]));
+    const inContext = want.length > 0 && contextTokens.some((_, i) =>
+      i + want.length <= contextTokens.length
+      && want.every((tok, j) =>
+        (j === 0 || adjacent(body, contextTokens[i + j - 1], contextTokens[i + j]))
+        && (j === want.length - 1 ? cleanToken(contextTokens[i + j][0]) : normName(contextTokens[i + j][0])) === tok,
+      ),
+    );
     return own || speaker.figure?.real || inContext ? [] : `You know nobody living here called ${name}. Say so rather than guess.`;
   });
 }
@@ -758,7 +788,8 @@ function dialogueInterruption(runtime: Runtime, actor: Actor, exchange: number) 
   const choice = choices[Math.floor(random(seed, ...key, "kind") * choices.length)];
   if (choice === "person") {
     const other = people[Math.floor(random(seed, ...key, "person") * people.length)];
-    return `Just now, nearby ${other.name}, a ${other.role}, has called to you with a question while you are speaking with the player. Let the two exchanges briefly overlap if that feels natural.`;
+    const role = worksAs(other);
+    return `Just now, nearby ${other.name}${role ? `, ${role},` : ""} has called to you with a question while you are speaking with the player. Let the two exchanges briefly overlap if that feels natural.`;
   }
   if (choice === "animal") {
     const animal = animals[Math.floor(random(seed, ...key, "animal") * animals.length)];
@@ -817,7 +848,7 @@ function dialogueMove(runtime: Runtime, actor: Actor, exchange: number, asked = 
   if (heardOnly(actor) && !asked && !terrified(runtime, actor) && !runtime.engine.trespassing(actor) && random(state.manifest.seed, ...key, "chance") < 0.4) {
     const nameOf = (id: string) => state.actors.find((a) => a.id === id)?.name;
     const raw = actor.word?.find((w) => w.hops > 0 && w.hops < 3 && !w.about && w.tone < 0 && (w.act === "made off with" || w.act === "took") && w.object && w.object !== (w.victim ? nameOf(w.victim) : undefined))?.object;
-    const thing = raw?.replace(/^(?:a|an|the)\s+/i, "").trim();
+    const thing = raw ? bareObject(raw) : "";
     const moves = [...(thing ? [`ask where the ${thing} is now`] : []), "ask who else saw it", "say what it would take for you to believe them"];
     return `This turn: ${moves[Math.floor(random(state.manifest.seed, ...key, "kind") * moves.length)]}. Drop this if the player has just said something that needs a straight answer: an insult, a threat, an offer, real news.`;
   }

@@ -33,12 +33,16 @@ export const publicRole = (role: string) => {
   return !lower || COVERT_ROLES.has(lower) || /\b(?:pickpocket|cutpurse|thief|burglar|smuggler|robber|bandit|outlaw|poacher|spy)\b/i.test(lower) ? "" : lower;
 };
 
+export const bareObject = (object: string) => object.replace(/^(?:a|an|the)\s+/i, "").trim();
+
 export function telling(w: Word, name: (id: string) => string | undefined) {
   if (w.about || (!w.object && !w.victim)) return w.act;
   const whose = w.victim ? name(w.victim) : undefined;
   if (w.hops >= 3) return w.tone < 0 ? "made trouble for people" : "did people good turns";
   if (!w.object || w.object === whose) return `${w.act} ${w.hops >= 2 || !whose ? "someone" : whose}`;
-  return w.hops >= 2 || !whose ? `${w.act} a ${w.object}` : `${w.act} ${whose}'s ${w.object}`;
+  const thing = bareObject(w.object);
+  if (!thing) return `${w.act} ${w.hops >= 2 || !whose ? "someone" : whose}`;
+  return w.hops >= 2 || !whose ? `${w.act} ${/^[aeiou]/i.test(thing) ? "an" : "a"} ${thing}` : `${w.act} ${whose}'s ${thing}`;
 }
 
 /** Second-hand stories about the player across everyone who carries them,
