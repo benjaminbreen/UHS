@@ -170,7 +170,11 @@ import { colorwayLabels } from "../content/ecology/variants";
 import { biomeNames, ecoregionNear } from "../content/geography/ecoregions";
 import { fromAtlas, toAtlas } from "../world/geography/coordinates";
 import { ensureLifeAim, lifeAimOf } from "../core/life-aim";
-import { startPlot, type PlotCard } from "../core/plot";
+import { plotTemplate, startPlot, type PlotCard } from "../core/plot";
+import { washdayDebt } from "../content/plots/debt";
+import { processFor } from "../content/economy/processes";
+import { seasonAt } from "../core/livelihood";
+import type { SeasonId } from "../core/season";
 import { ailmentDef, infect, seedAilments, severity, start as startAilment } from "../core/health";
 import { bondsFor } from "../core/bonds";
 import { GOAL_TEMPLATES } from "../content/goals/templates";
@@ -299,7 +303,7 @@ export function createSession(
   // A staged opening is the day's story: no drawn plot, and nobody down with a fever beside it.
   const plot = opening || pack.setting?.below === "ship" || pack.setting?.situation || (snapshot && !snapshot.plot)
     ? undefined : startPlot(engine.state, pack.setting, undefined, undefined, world.activitySites,
-      !snapshot && !staged ? () => engine.openingSteps() : undefined);
+      !snapshot && !staged ? () => openingWorkSteps(engine) : undefined);
   if (seedAil) {
     const s = engine.state;
     s.ailments = opening ? [] : seedAilments(s, pack.setting, new Set(Object.values(s.plot?.cast ?? {})));
@@ -307,6 +311,8 @@ export function createSession(
     if (playerAil) s.ailments = [...s.ailments.filter((a) => a.who !== s.player.id), playerAil];
   }
   if (!snapshot) engine.runEconomy();
+  if (!snapshot && plot && plotTemplate(plot) === washdayDebt && engine.state.economy && !engine.state.economy.work)
+    engine.state.economy.work = { day: Math.floor(plot.began / 86400), stage: 0, drawn: 0 };
   engine.state.bonds ??= bondsFor(engine.state, pack.setting);
   if (plot && !plot.ended && !plot.aim?.revision) {
     plot.aim = lifeAimOf(seed, pack.setting, engine.state.player, engine.state.actors, engine.state.households, engine.state);
@@ -316,6 +322,21 @@ export function createSession(
   if (!snapshot && moment) engine.startMoment(moment);
   else if (!snapshot && !pack.setting?.below && !(pack.setting?.startIn && engine.startIn(pack.setting.startIn)) && !opening) engine.startDay();
   return engine;
+}
+/** Reads day-zero process steps without calling workPlan(), so engine.previews stays empty before startPlot. */
+function openingWorkSteps(engine: Engine) {
+  const s = engine.state, setting = engine.world.pack.setting;
+  if (engine.awayFromRoutine) return;
+  const kit = livelihoodOf(engine.world.pack, s.player);
+  if (!kit || !s.households?.some((h) => h.members.includes("player"))) return;
+  const day = Math.floor(s.clock / 86400);
+  const season = (setting ? seasonAt(setting.season, day * 86400 + 43200) : "spring") as SeasonId;
+  const today = setting && {
+    employer: engine.world.activitySites?.("player")?.employment?.kind,
+    pick: random(s.manifest.seed, "workday", day),
+    year: setting.year, lon: setting.lon, lat: setting.lat,
+  };
+  return processFor(kit, setting?.economyRevision, season, today)?.steps;
 }
 /** Origin records "unspecified" where the name kit decided sex; the drawn
  * body still has one, and dressing without it puts men in dresses. */

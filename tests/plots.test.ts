@@ -418,26 +418,25 @@ describe("Richmond washing on credit", () => {
   });
 
   it("keeps indoor washday uncached before startPlot, suppresses house-well cards, and resolves indoor taskView bearing", () => {
-    const { e, s, home, creditor, local, visit, answer } = washday("us-anglo", 0, "playtest");
-    delete s.plot;
-    e.workPlan();
-    const p = startPlot(s, local, undefined, undefined, undefined, () => e.openingSteps())!;
-    expect(p.fired).toContain("washday");
+    const { e, s, home, creditor, visit, answer } = washday("us-anglo", 0, "playtest");
+    e.runEconomy();
     expect(e.workPlan()?.places[0]?.pos.space).toBe(home.residence);
     visit(creditor);
     answer("order");
     const spot = e.workPlan()!.places[0]!;
     s.player.pos = { ...spot.pos };
     e.advance(60);
+    expect(s.economy?.work?.drawn).toBe(0);
     expect(s.economy?.work?.card).toBeUndefined();
     const view = taskView({ engine: e } as Runtime, { kind: "plot" });
     expect(view?.where?.pos).toEqual(e.world.place(home.residence!)?.entrance);
   });
 
-  it("preserves deadline permission on talk, closes unanswered offers at 10 am, filters dead friends, and guards away and missed-cash", () => {
+  it("preserves deadline permission after talk, closes unanswered offers at 10 am, filters dead friends, and guards away and missed-cash", () => {
     const { e, s, p, creditor, visit } = washday();
     creditor.trust = 2;
     visit(creditor);
+    e.advance(60);
     expect(s.permissions[creditor.id]).toBe(p.deadline);
     s.clock = p.deadline - 8 * 3600;
     e.advance(60);

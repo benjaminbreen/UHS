@@ -130,7 +130,7 @@ import { ICE_THIN, iceAt } from "./ice";
 import { accosterAt, accosters, cutpurseAt } from "../content/accosters";
 import { bossTitle, cardText, oddsOf, openingCard, pickCard } from "./cards";
 import { giftOf, type Form } from "./making";
-import { cellJobs, fieldJobs, fieldMinutes, fieldParcels, fieldWords, onParcel, type FieldJob, findPlace, indoorWashday, waterfrontMember, type StepPlace } from "./work-places";
+import { cellJobs, fieldJobs, fieldMinutes, fieldParcels, fieldWords, onParcel, type FieldJob, findPlace, waterfrontMember, type StepPlace } from "./work-places";
 import { biting, collectDried, cureFish, trophyFish, fishItemId, fishOf, catchFate, catchOf, fishingPractice, fishingWords, isFishingFind, preserveWords, waterOf, type Preserve } from "../content/economy/fishing";
 import { dangerOf, gameOf, GIVE_UP_HOURS, huntFate, huntWeapon, huntWords, keepsTraps } from "../content/economy/hunting";
 import { itineraryAt, type Itinerary, DAY_MINUTES } from "./itinerary";
@@ -1068,9 +1068,6 @@ export class Engine {
   }
   /** Today's work for the HUD: the stages, how far along, and where the next
    * one is done, named for a person rather than by whatever prop stands there. */
-  openingSteps() {
-    return this.awayFromRoutine || this.keptIn() ? undefined : this.trade()?.process.steps;
-  }
   workPlan() {
     const t = this.trade();
     if (!t || this.awayFromRoutine) return undefined;
@@ -1575,7 +1572,7 @@ export class Engine {
     const fixed = this.state.workday?.day === t.day ? this.state.workday.places[step.at] : undefined;
     let found = fixed === undefined ? undefined : fixed && { ...fixed, pos: { ...fixed.pos } };
     if (found === undefined) {
-      const key = `${t.day}:${step.at}:${this.state.revision}${indoorWashday(this.state, t.day) ? ":w" : ""}`;
+      const key = `${t.day}:${step.at}:${this.state.revision}`;
       found = this.previews.get(key);
       if (found === undefined) {
         if (this.previews.size > 64) this.previews.clear();
@@ -2754,7 +2751,7 @@ export class Engine {
    * when it is done. */
   private drawCard(t: NonNullable<ReturnType<Engine["trade"]>>, index: number) {
     const s = this.state, step = t.process.steps[index], work = s.economy?.work;
-    if (!step?.card || !work || work.day !== t.day || work.drawn === index || (step.card === "house-well" && indoorWashday(s, t.day))) return;
+    if (!step?.card || !work || work.day !== t.day || work.drawn === index) return;
     work.drawn = index;
     const setting = this.world.pack.setting;
     const card = pickCard(step.card, setting,
@@ -2882,7 +2879,7 @@ export class Engine {
   }
   private arrive() {
     const t = this.trade();
-    if (!t || t.stage >= t.process.stages.length || this.waitingCard() || !t.process.steps[t.stage].card || (t.process.steps[t.stage].card === "house-well" && indoorWashday(this.state, t.day)) || this.handField(t) || this.gathering(t)) return;
+    if (!t || t.stage >= t.process.stages.length || this.waitingCard() || !t.process.steps[t.stage].card || this.handField(t) || this.gathering(t)) return;
     const ps = this.placeStep(t), p = this.state.player.pos;
     const station = ps ? undefined : this.workStation();
     const at = ps ? ps.at.pos : typeof station === "object" ? station.pos : undefined;
@@ -16273,7 +16270,7 @@ export class Engine {
           // Still holding a loss against you: asking again does not help.
           else this.cue(a.id, "anger", p.pos);
           this.grantXp("speech", 8);
-          if (a.trust >= 2) this.state.permissions[a.id] = Math.max(this.state.permissions[a.id] ?? 0, this.state.clock + 3600 * 3);
+          if (a.trust >= 2) this.state.permissions[a.id] = this.state.clock + 3600 * 3;
           if (a.trust >= 0 && advanceLifeAim(this.state, { type: "talk", actor: a.id }))
             this.event("You have completed a step toward your life aim.");
         }
@@ -16499,7 +16496,7 @@ export class Engine {
         }
         // Answering is standing granted, the same way a conversation grants it,
         // and it lapses the same way.
-        this.state.permissions[place.owner] = Math.max(this.state.permissions[place.owner] ?? 0, this.state.clock + 3600);
+        this.state.permissions[place.owner] = this.state.clock + 3600;
         o.open = true;
         this.moveActor(answerer, { ...place.entrance, space: "outside" });
         answerer.activity = "Answering the door";
@@ -17446,7 +17443,6 @@ export class Engine {
       const v = this.plotVisits.shift()!;
       if (this.actorsById?.get(v.id) && !this.actorsById.get(v.id)!.dead) this.approaching = { id: v.id, line: v.line, until: s.clock + 7200 };
     }
-    if (ask?.scene && !ask.by && ask.shown && !this.atPlotScene(plot, ask.scene)) delete ask.shown;
     if (ask?.due !== undefined && s.clock >= ask.due && free) {
       // Brought by the one it is about; if they have not found you in half an hour, it comes anyway.
       delete ask.due;

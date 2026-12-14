@@ -56,14 +56,11 @@ export function waterfrontMember(world: Engine["world"], household: Household) {
 
 /** Where a step with this role is done, from what the map has, or null when
  * the map has nothing for it and the work falls back to a prop. */
-export function indoorWashday(s: Snapshot, day: number) {
-  return s.plot?.id === "debt" && s.plot.fired.includes("washday") && day === Math.floor(s.plot.began / 86400);
-}
-
 export function findPlace(role: PlaceRole, ask: Ask): StepPlace | null {
   const { state: s, household } = ask, world = ask.world as World;
   const home = household.home, seed = s.manifest.seed;
-  if ((role === "well" || role === "yard") && indoorWashday(s, ask.day)) {
+  if ((role === "well" || role === "yard") && s.plot?.id === "debt" && s.plot.fired.includes("washday") &&
+    ask.day === Math.floor(s.plot.began / 86400)) {
     const pos = ask.inside();
     if (pos) return { pos, label: role === "well" ? "the wash tub at home" : "indoors at home" };
   }

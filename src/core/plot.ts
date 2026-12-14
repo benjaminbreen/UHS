@@ -262,6 +262,14 @@ type PlotStep = { at: (scene: PlotScene) => boolean; speaker?: string; working?:
 
 function settleWashing(s: Snapshot, plot: PlotState, scene?: PlotStep): Effect[] {
   const has = (id: string) => plot.fired.includes(id);
+  const day = Math.floor(plot.began / 86400);
+  if (s.economy && (!s.economy.work || (s.economy.work.day === day && s.economy.work.stage === 0 && s.economy.work.drawn === undefined && !s.economy.work.card)))
+    s.economy.work = { ...(s.economy.work ?? { day, stage: 0 }), drawn: 0 };
+  if (plot.asking?.scene && !plot.asking.by && plot.asking.shown && scene && !scene.at(plot.asking.scene))
+    delete plot.asking.shown;
+  const creditorId = plot.cast.creditor;
+  if (creditorId && s.clock < plot.deadline)
+    s.permissions[creditorId] = Math.max(s.permissions[creditorId] ?? 0, plot.deadline);
   const work = s.economy?.work, accepting = !has("cash") && !has("credit");
   if (accepting && !has("closed") && (scene?.working !== undefined || (work?.stage ?? 0) > 0 || s.clock >= plot.deadline - 8 * 3600)) {
     plot.fired.push("closed");
