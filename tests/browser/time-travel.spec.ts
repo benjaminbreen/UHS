@@ -37,7 +37,7 @@ test("arrival reveals the real character early and prepares a paused first frame
   });
   await page.goto("/?start=Farmer%20in%20Seoul%201750&seed=arrival-regression");
   await page.getByRole("button", { name: "Begin", exact: true }).click();
-  await expect(page.getByLabel("Character appearance")).toBeVisible({ timeout: 30000 });
+  await expect(page.locator(".descent").getByLabel("Character appearance")).toBeVisible({ timeout: 30000 });
   const identity = await page.locator(".descent-who p").first().innerText();
   await expect(page.locator(".descent-enter")).toBeDisabled();
   await expect(page.locator(".game-container canvas")).toHaveCount(0);
@@ -50,7 +50,7 @@ test("arrival reveals the real character early and prepares a paused first frame
   await canvas.waitFor({ state: "attached", timeout: 120000 });
   await expect(page.locator(".descent")).toBeVisible();
   await expect(page.locator(".descent-who p").first()).toHaveText(identity);
-  await expect(page.locator(".arrival-portrait")).toHaveClass("arrival-portrait is-settled");
+  await expect(page.locator(".descent .arrival-portrait")).toHaveClass("arrival-portrait is-settled");
   const state = () => page.evaluate(() => {
     const runtime = (window as any).uhs;
     return { clock: runtime.engine.state.clock, pos: runtime.engine.state.player.pos,
