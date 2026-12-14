@@ -4,9 +4,10 @@ import { z } from "zod";
 import { dialogue } from "../server/dialogue";
 import { strictSchema } from "../server/json-schema";
 import { narrator } from "../server/narrator";
+import { SpendBudget } from "../src/agents/budget";
 import { createSession, Runtime } from "../src/runtime/session";
 import { resolveSetting } from "../src/content/geography/resolve";
-import { commitDialogue, dialogueTurn, type DialogueLine, dialogueContext } from "../src/narrator/dialogue";
+import { commitDialogue, dialogueTurn, type DialogueLine, dialogueContext, explainDialogue } from "../src/narrator/dialogue";
 import { languageBrief, languageWindow } from "../src/content/history/languages";
 import { sceneDigest, worldCard } from "../src/narrator/prompt";
 import { narratorPrompts } from "../src/narrator/prompts";
@@ -28,6 +29,13 @@ const post = (ip: string) =>
     headers: { "Content-Type": "application/json", "x-forwarded-for": ip },
     body: JSON.stringify({ user: "NPC: someone.", provider: "haiku" }),
   });
+const hosted = { UHS_ORIGIN: "https://game.example", OPENAI_API_KEY: "test", ANTHROPIC_API_KEY: "test" };
+const completed = (text: string) => ({
+  status: "completed", model: "gpt-6.3-astra", service_tier: "fast",
+  output: [{ type: "message", content: [{ type: "output_text", text }] }],
+  usage: { input_tokens: 400, output_tokens: 90, output_tokens_details: { reasoning_tokens: 30 } },
+});
+const events = (...data: unknown[]) => new Response(data.map(item => `data: ${JSON.stringify(item)}\n\n`).join(""));
 
 describe("dialogue endpoint", () => {
   it("reports the provider's own error instead of a generic refusal", async () => {
@@ -64,20 +72,128 @@ describe("dialogue endpoint", () => {
     const request = new Request("http://localhost/api/dialogue", {
       method: "POST",
       headers: { "x-forwarded-for": "198.51.100.42" },
-      body: JSON.stringify({ user: "NPC: someone.", provider: "openai", stream: true }),
+      body: JSON.stringify({ user: "NPC: someone.", provider: "haiku", stream: true }),
     });
-    const response = await dialogue(request, { OPENAI_API_KEY: "test" }, async (_, init) => {
+    const response = await dialogue(request, { OPENROUTER_API_KEY: "test" }, async (_, init) => {
       sent = JSON.parse(String((init as RequestInit).body));
       return new Response(new Blob(events).stream(), { status: 200 });
     });
     const lines = (await response.text()).trim().split("\n").map((line) => JSON.parse(line));
     expect(sent?.stream).toBe(true);
+    expect(sent?.model).toBe("anthropic/claude-haiku-5.5");
     const heard = lines.slice(0, -1).map((line) => line.partial.text);
     expect(heard[0]).toBe("");
     expect(heard[1]).toMatch(/^Rain again\. "Ty/);
     expect(heard[2]).toBe('Rain again. "Typical," she said.');
     expect(lines[1].partial).toMatchObject({ mood: "wry", regard: 0 });
     expect(lines.at(-1)).toMatchObject({ text: 'Rain again. "Typical," she said.', mood: "wry", tokens: { out: 9 } });
+  });
+
+  it("pins hosted dialogue to direct Astra Fast even when Haiku is requested", async () => {
+    const text = JSON.stringify({ dialogue: "Morning.", regard: 1, mood: "happy" });
+    const response = await dialogue(post("192.0.2.60"), hosted, async (url, init) => {
+      expect(url).toBe("https://api.openai.com/v1/responses");
+      expect(JSON.parse(String(init?.body))).toMatchObject({
+        model: "gpt-6.3-astra", reasoning: { effort: "low" }, service_tier: "fast", store: false, stream: false,
+        instructions: expect.stringContaining("Current events and relationships always take precedence"),
+        input: "NPC: someone.", text: { format: { type: "json_schema", name: "npc_dialogue", strict: true } },
+      });
+      return Response.json(completed(text));
+    });
+    expect(await response.json()).toMatchObject({
+      text: "Morning.", regard: 1, mood: "happy", model: "gpt-6.3-astra", tier: "fast",
+      tokens: { in: 400, out: 90, reasoning: 30 },
+    });
+    expect((await dialogue(post("192.0.2.60"), { ...hosted, OPENAI_API_KEY: "" }, async () => { throw Error(); })).status).toBe(503);
+  });
+
+  it.each([{ service_tier: "default" }, { service_tier: undefined }, { model: "gpt-6-luna" }, { model: undefined }, { status: "incomplete" }])(
+    "rejects unconfirmed Astra replies: %j", async override => {
+      const response = await dialogue(post("192.0.2.61"), hosted, async () =>
+        Response.json({ ...completed(JSON.stringify({ dialogue: "Here.", regard: 1 })), ...override }));
+      expect(response.status).toBe(502);
+      expect((await response.json()).error).toContain("Astra Fast");
+    },
+  );
+
+  it("does not retry Astra on a spending limit, timeout or malformed reply", async () => {
+    let calls = 0;
+    const ask = (send: () => Response) => dialogue(post("192.0.2.63"), hosted, async () => { calls++; return send(); });
+    const capped = await ask(() => new Response(null, { status: 402 }));
+    expect(capped.status).toBe(402);
+    expect((await capped.json()).error).toContain("monthly AI budget");
+    const timeout = await ask(() => { throw new DOMException("Timeout", "TimeoutError"); });
+    expect(timeout.status).toBe(502);
+    expect((await timeout.json()).error).toContain("seconds");
+    const malformed = await ask(() => Response.json(completed(JSON.stringify({ dialogue: "Here.", regard: 99 }))));
+    expect(malformed.status).toBe(502);
+    expect(calls).toBe(3);
+    const large = new Request("http://localhost/api/dialogue", { method: "POST", body: JSON.stringify({ user: "染".repeat(4000) }) });
+    expect((await dialogue(large, hosted, async () => { calls++; throw Error(); })).status).toBe(413);
+    expect(calls).toBe(3);
+  });
+
+  it("previews Astra deltas but only accepts completed Fast or priority output", async () => {
+    const text = JSON.stringify({ mood: "wry", regard: 1, dialogue: "I remember that winter." });
+    const request = () => new Request("http://localhost/api/dialogue", {
+      method: "POST", headers: { "x-forwarded-for": "192.0.2.62" }, body: JSON.stringify({ user: "NPC: someone.", stream: true }),
+    });
+    for (const tier of ["fast", "priority", "default", undefined, "interrupted"]) {
+      const response = await dialogue(request(), hosted, async (_url, init) => {
+        expect(JSON.parse(String(init?.body)).stream).toBe(true);
+        return events(
+          { type: "response.output_text.delta", delta: text.slice(0, -10) },
+          { type: "response.output_text.delta", delta: text.slice(-10) },
+          ...(tier === "interrupted" ? [] : [{ type: "response.completed", response: { ...completed(text), service_tier: tier } }]),
+        );
+      });
+      const lines = (await response.text()).trim().split("\n").map(line => JSON.parse(line));
+      expect(lines[0].partial).toMatchObject({ text: "I remember that", mood: "wry", regard: 1 });
+      if (tier === "fast" || tier === "priority")
+        expect(lines.at(-1)).toMatchObject({ text: "I remember that winter.", tier, ms: { firstText: expect.any(Number) }, tokens: { out: 90, reasoning: 30 } });
+      else expect(lines.at(-1)).toEqual({ error: expect.stringContaining("Astra Fast") });
+    }
+  });
+
+  it("bounds non-ASCII requests, preserves the latest question and life memory, and never commits a downgrade", async () => {
+    const runtime = new Runtime(createSession("roman", "life-dialogue"), { cacheTerrain: false });
+    const actor = runtime.engine.state.actors[0];
+    const memory = "The winter batch ruined my blue cloth.";
+    const question = `What happened to the blue cloth? ${"染".repeat(350)}`;
+    const previews: string[] = [];
+    const history: DialogueLine[] = Array.from({ length: 24 }, () => ({ speaker: "player", text: '染"'.repeat(200) }));
+    const text = JSON.stringify({ dialogue: "The dye froze.", regard: 1, trade: true });
+    const lives = runtime.lives;
+    Object.assign(runtime, { lives: { recall: () => memory } });
+    let body = "";
+    runtime.modelFetch = async (_url, init) => {
+      body = String(init?.body);
+      return dialogue(new Request("http://localhost/api/dialogue", init), hosted, async () => events(
+        { type: "response.output_text.delta", delta: text },
+        { type: "response.completed", response: { ...completed(text), service_tier: "default" } },
+      ));
+    };
+    try {
+      const before = runtime.engine.hash();
+      const reply = await dialogueTurn(runtime, actor.id, question, history, undefined, false, "", line => previews.push(line.text));
+      expect(Buffer.byteLength(body)).toBeLessThanOrEqual(10000);
+      const { user, provider } = JSON.parse(body);
+      expect(user.length).toBeLessThanOrEqual(8000);
+      expect(user).toContain(`Life story: ${memory}`);
+      expect(user).toContain(question);
+      expect(provider).toBeUndefined();
+      expect(previews).toContain("The dye froze.");
+      expect(reply).toEqual({ text: "", error: expect.stringContaining("Astra Fast") });
+      commitDialogue(runtime, actor.id, question, reply);
+      expect(runtime.engine.hash()).toBe(before);
+      const explanation = await explainDialogue({ speaker: "npc", text: "It froze.", original: "染".repeat(700), context: user }, undefined, async (_url, init) => {
+        body = String(init?.body);
+        return dialogue(new Request("http://localhost/api/dialogue", init), hosted, async () =>
+          Response.json(completed(JSON.stringify({ explanation: "The dye was spoiled." }))));
+      });
+      expect(Buffer.byteLength(body)).toBeLessThanOrEqual(10000);
+      expect(explanation).toEqual({ explanation: "The dye was spoiled." });
+    } finally { Object.assign(runtime, { lives }); runtime.dispose(); }
   });
 
   it("grounds a practitioner's response in visible symptoms and actual supplies without revealing exposure", () => {
@@ -459,13 +575,14 @@ describe("plot conversation", () => {
     const { loadEnv } = await import("vite");
     const { mkdir, writeFile } = await import("node:fs/promises");
     const env = { ...loadEnv("development", process.cwd(), ""), ...process.env };
+    const upstream = new SpendBudget(Number(env.DIALOGUE_MAX_USD ?? 1)).wrap(fetch);
     const results = [];
     for (const [relationship, trust] of [["friend", 5], ["neutral", 0], ["enemy", -5]] as const) {
       const { runtime, actor } = funeralConversation(trust);
       const history: DialogueLine[] = [];
       runtime.modelFetch = async (_url, init) => dialogue(new Request("http://localhost/api/dialogue", {
         ...init, headers: { "Content-Type": "application/json", "x-forwarded-for": `live-${relationship}` },
-      }), env);
+      }), env, upstream);
       try {
         for (const input of ["", "Of course, I'll bring the rice by sundown.", "I love you, man.", "I'm sorry about your mom and dad.", "Would you like me to stay with you for a while?", "Actually, I can't bring the rice."]) {
           const response = await dialogueTurn(runtime, actor.id, input, history);

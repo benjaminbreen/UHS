@@ -15,11 +15,14 @@
  * UHS_GROUND=soft or UHS_GROUND=classic picks the ground look.
  * UHS_VIEWPORT="390x844@3" UHS_BROWSER=webkit plays at phone size in the engine behind iOS Safari.
  */
-import { launchBrowser, startGameServer } from "./capture/lib";
+import { enforceOfflineRoutes, launchBrowser, SAFE_LOCAL_API, startGameServer } from "./capture/lib";
 import { expect, type Browser, type Locator, type Page } from "@playwright/test";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import { loadEnv } from "vite";
+import { SpendBudget } from "../src/agents/budget";
+import { gameServices } from "./agent-environment";
 
 const argv = process.argv.slice(2);
 const has = (flag: string) => argv.includes(flag);
@@ -35,10 +38,42 @@ const flagAll = (name: string) => {
 };
 
 const playMode = has("--play") || has("--script") || flagAll("--cmd").length > 0;
-const paid = has("--paid") || process.env.UHS_ALLOW_PAID === "1";
+if (has("--uncapped") || has("--no-budget"))
+  throw Error("Uncapped paid capture is refused; use --max-usd <amount>.");
+const paid = has("--paid") && !has("--offline");
+const budget = paid ? new SpendBudget(has("--max-usd") ? Number(flag("--max-usd")) : undefined) : undefined;
+const paidEnv: Record<string, string | undefined> | undefined = paid
+  ? { ...loadEnv("development", process.cwd(), ""), ...process.env }
+  : undefined;
 const shotTimeout = Number(process.env.UHS_SHOT_TIMEOUT_MS ?? 120000);
 if (!Number.isSafeInteger(shotTimeout) || shotTimeout <= 0 || shotTimeout > 2 ** 31 - 1)
   throw Error("UHS_SHOT_TIMEOUT_MS must be a positive timeout in milliseconds.");
+
+async function enforceCappedPaidRoutes(
+  page: Page,
+  origin: string,
+  cap: SpendBudget,
+  env: Record<string, string | undefined>,
+) {
+  const serve = gameServices(env, cap);
+  await page.route(/\/api\//, async (route) => {
+    const req = route.request();
+    const reqUrl = new URL(req.url());
+    if (reqUrl.origin !== origin || !reqUrl.pathname.startsWith("/api/")) return route.continue();
+    if (SAFE_LOCAL_API.test(reqUrl.pathname)) return route.continue();
+    if (req.method() === "GET") {
+      if (reqUrl.pathname === "/api/world-weaver") return route.fulfill({ json: { enabled: false } });
+      if (reqUrl.pathname === "/api/time-arrival" || reqUrl.pathname === "/api/task-lore")
+        return route.fulfill({ json: { available: false } });
+    }
+    const res = await serve(reqUrl.pathname, { method: req.method(), headers: req.headers(), body: req.postData() });
+    return route.fulfill({
+      status: res.status,
+      headers: Object.fromEntries(res.headers),
+      body: await res.text(),
+    });
+  });
+}
 
 const log = (msg: string) => (playMode ? console.error(msg) : console.log(msg));
 
@@ -104,7 +139,8 @@ async function openWorld(
     url.searchParams.set("start", prompt);
     if (seed) url.searchParams.set("seed", seed);
     if (process.env.UHS_GROUND) url.searchParams.set("ground", process.env.UHS_GROUND);
-    if (!paid) await page.route("**/api/world-weaver", (route) => route.fulfill({ json: { enabled: false } }));
+    if (paid) await enforceCappedPaidRoutes(page, url.origin, budget!, paidEnv!);
+    else await enforceOfflineRoutes(page, url.origin);
     await page.goto(url.href, { waitUntil: "domcontentloaded" });
     await page.locator("#opening-prompt").fill(prompt);
     phase("submitting the starting prompt");
@@ -224,7 +260,7 @@ async function runVisualPlay(browser: Browser, site: string) {
         const r = (window as any).__uhs;
         r.stop();
         const record = new RunRecord({ mode: "play", offline });
-        const agent = new Agent(r, record, { offline, timeTravel, concern });
+        const agent = new Agent(r, record, { offline, timeTravel, concern, manageLives: false });
         (window as any).__uhsPlay = { agent, record, parsePlayLine };
       },
       { offline: !paid, timeTravel, concern },
@@ -342,7 +378,7 @@ async function runVisualPlay(browser: Browser, site: string) {
 
 const server = await startGameServer({
   reuseDefault: false,
-  offline: !paid,
+  offline: true,
   log: (line) => log(`shot ${line}`),
   viteStdio: playMode ? "stderr" : "inherit",
 });
@@ -354,7 +390,12 @@ try {
   if (playMode) {
     await runVisualPlay(browser, server.url);
   } else {
-    const rest = argv.filter((a) => a !== "--paid");
+    const rest: string[] = [];
+    for (let i = 0; i < argv.length; i++) {
+      if (argv[i] === "--paid" || argv[i] === "--offline") continue;
+      if (argv[i] === "--max-usd") { i++; continue; }
+      rest.push(argv[i]);
+    }
     const jobs: [string, string][] = [];
     for (let i = 0; i < rest.length; i += 2)
       jobs.push([rest[i], rest[i + 1] ?? "A Roman baker in Ostia, 100 CE"]);

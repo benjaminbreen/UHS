@@ -8,8 +8,9 @@ Universal History Simulator is a free, experimental game and educational
 resource that I’m developing as a history professor interested in AI-assisted
 historical simulations. You begin with a person, place and date — “a baker in
 Ostia, 100 CE,” for example — and explore a generated world through the
-activities and obligations of an ordinary life. GPT-6 Luna powers the NPC
-dialogue and the narrator.
+activities and obligations of an ordinary life. Open a person's portrait and
+choose **Life story** to read about their past. Live conversations use GPT-6.3
+Astra Fast; the narrator still defaults to GPT-6 Luna.
 
 The project is intended for both human and AI players. A student or someone
 interested in history can play through the browser; an AI agent can observe
@@ -18,8 +19,6 @@ the game’s educational possibilities, I’m interested in using it to explore
 how agents make decisions within historical circumstances. That remains an
 open-ended experiment, and the simulation’s historical coverage and level of
 detail are uneven.
-
-[Play the current version](https://historysimulator.vercel.app)
 
 ![A baker in Rome, 100 CE: a neighbour's request, the day's tasks and the local map](docs/images/gameplay.png)
 
@@ -85,7 +84,47 @@ npm ci
 npm run dev
 ```
 
-Open the URL Vite prints. `npm run build` produces `dist/`.
+Open the URL Vite prints. For guaranteed local play use `UHS_OFFLINE=1 npm run dev`.
+Development and preview servers write life stories locally, even with provider
+keys configured. Only the private server can charge for background stories.
+
+### Private hosting
+
+Use Node 24, `npm ci` and `npm run build`. `npm start` serves `dist/` and
+the bundled handlers on `127.0.0.1` (`PORT`, default 3000). Keep this port
+private. Only Caddy 2.8+ should face the internet. Use the supplied
+[`Caddyfile`](Caddyfile) for the entire HTTPS site, including assets,
+scenario links and streaming APIs. Do not serve `dist/` separately.
+Automatic Vercel Git deployments are disabled.
+
+Give both services `UHS_ORIGIN` (the exact HTTPS origin, no trailing slash)
+and the same `PORT` if overriding 3000. Run `caddy hash-password` interactively
+and supply its bcrypt result to **Caddy only** as `UHS_CADDY_HASH`. Keep it
+out of source control and logs. Validate the configuration with
+`caddy validate --config Caddyfile` before starting Caddy.
+
+The browser prompts for username `uhs` and the passcode. Browsers can remember
+these credentials; there is no in-game logout or 12-hour expiry. Use a private
+window on a shared device and close all private windows when finished.
+
+Configure Node at runtime, not in the client build:
+
+- `UHS_DATA_DIR`: existing private writable directory for `usage.sqlite`.
+  Keep it across restarts and upgrades. Run a single service under a process
+  supervisor.
+- `OPENAI_API_KEY` enables live replies and background writing. `EXA_API_KEY`
+  is optional for historical context. No keys are needed for local stories.
+- `UHS_LIMIT_USD`: hosted AI/search ceiling per UTC calendar month, default
+  and maximum 50. At most 60% goes to stories and research. Set a lower limit
+  for verification. Requests reserve input and maximum output before sending;
+  missing usage counts against the allowance. This is not a hosting bill limit.
+
+Before opening the site, confirm a fresh browser gets the same sign-in prompt
+for the game, an asset, a scenario link and `/api/narrator`. After sign-in,
+verify the link opens and that API returns status without making a model call.
+`CADDY_BIN="$(command -v caddy)" npm run test:quick -- tests/production.test.ts`
+includes the real Caddy integration test with a disposable local HTTPS site.
+Restore the previous release, not the previous ledger, if an upgrade fails.
 
 ### Controls
 
@@ -147,6 +186,7 @@ npm run check         # typecheck, default tests and production build
 npm test              # fast routine suite
 npm run test:full     # optional world/scenario matrices and exhaustive checks
 npm run test:browser  # browser interactions, including mobile WebKit
+UHS_LOW_CPU=1 npm run test:browser  # one worker, no video; keeps traces and screenshots on failure
 ```
 
 Run `npm run test:quick -- tests/characters.test.ts` for a focused, cached run.

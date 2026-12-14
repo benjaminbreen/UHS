@@ -18,7 +18,6 @@ import { faunaProfile } from "../content/fauna";
 import { languageBrief } from "../content/history/languages";
 import { random } from "../core/random";
 import { distance } from "../core/types";
-import { narratorProvider } from "./turn";
 import { plotLine, plotTemplate } from "../core/plot";
 import { STANCE_VOICE, stanceOf } from "../content/plots/stance";
 import { evaluateHostileSpeech, isAuthorityRole } from "../core/prison";
@@ -30,8 +29,6 @@ import { residenceFor } from "../content/households/residence";
 import { stapleOf } from "../content/agriculture";
 import { religiousPractice } from "./prompt";
 import { isVisitor } from "../world/v3/rail-travellers";
-// Dialogue has no Gemini path; it follows the setting otherwise.
-const dialogueProvider = () => (narratorProvider() === "haiku" ? "haiku" : "openai");
 
 export type DialogueLine = { speaker: "npc" | "player"; text: string; original?: string; language?: string; action?: string; context?: string };
 export type DialogueGift = {
@@ -378,7 +375,7 @@ function forSale(runtime: Runtime, actor: Actor, stats: ReturnType<typeof statsO
 }
 
 /** `heard` is the player's line and this turn's cue, which decide what is worth sending. */
-export function dialogueContext(runtime: Runtime, actor: Actor, exchange = 0, heard = "") {
+export function dialogueContext(runtime: Runtime, actor: Actor, exchange = 0, heard = "", life = runtime.lives.recall(actor)) {
   const engine = runtime.engine;
   const state = engine.state;
   const place = actor.pos.space !== "outside" ? engine.world.place(actor.pos.space) : undefined;
@@ -496,6 +493,8 @@ export function dialogueContext(runtime: Runtime, actor: Actor, exchange = 0, he
   const news = localNews(runtime, actor);
   return [
     `NPC: ${actor.name}; ${sexLabel(actor)}; age ${actor.age ?? "adult"}; ${actor.role}.`,
+    life ? `Life story: ${life.slice(0, 900)}` : "",
+    `Setting: ${engine.world.pack.name}, ${engine.world.pack.date}. Keeps order here: ${engine.keeper()?.id === actor.id ? `you yourself, as ${orderKeeper(setting).who}; people bring you their complaints` : `${orderKeeper(setting).who}${engine.keeper() ? `, ${engine.keeper()!.name}` : ""}`}.`,
     // Said only when there is something to say: three lines of "none" in every prompt bought nothing.
     health !== "No symptoms to report." || healer ? `Health you can report: ${health} Describe it as someone here and now would; invent no cases, causes, diagnoses or cures. Talk treats nobody.` : "",
     seen || healer ? `Visible symptoms in the player: ${seen || "none"}.` : "",
@@ -554,7 +553,6 @@ export function dialogueContext(runtime: Runtime, actor: Actor, exchange = 0, he
     news.length ? `Local news you have heard: ${news.join("; ")}.` : "",
     talk.length ? `People here are talking about: ${talk.join(" ")} Your view of it follows your "Holds" and your standing. It is common talk, not something to recite.` : "",
     `Asked for news, you talk about what is listed here first. Beyond it you know what someone of your standing here would have heard of real events of this place and date, and have opinions on it, right or wrong. Never invent a war, a ruler, a death or a disaster; if you know of nothing, say so, or talk about something small: a price, a neighbour, the work. Nothing from after this date.`,
-    `Setting: ${engine.world.pack.name}, ${engine.world.pack.date}. Keeps order here: ${engine.keeper()?.id === actor.id ? `you yourself, as ${orderKeeper(setting).who}; people bring you their complaints` : `${orderKeeper(setting).who}${engine.keeper() ? `, ${engine.keeper()!.name}` : ""}`}.`,
   ]
     .filter(Boolean)
     .join("\n");
@@ -659,6 +657,24 @@ function dialogueMove(runtime: Runtime, actor: Actor, exchange: number) {
 /** The situation a conversation opens on when the player rings someone instead of walking up to them. */
 export const PHONE_CALL = "The player has rung you on the telephone. You are wherever you would be at this hour and they are somewhere else: you can hear them but not see them, and nothing can be handed over, shown or led to. Answer as you would answer the phone.";
 
+function dialogueRequest(context: string, options: object, transcript?: string[], ending = "") {
+  const encoder = new TextEncoder();
+  const lines = context.split("\n");
+  for (;;) {
+    const user = [
+      lines.join("\n"),
+      transcript && `Conversation so far:\n${transcript.join("\n") || "none."}`,
+      ending,
+    ].filter(Boolean).join("\n\n");
+    const body = JSON.stringify({ user, ...options });
+    if (user.length <= 8000 && encoder.encode(body).length <= 10000) return { user, body };
+    if (transcript?.length) transcript.shift();
+    // Keep identity, life and immediate events at the front, and the latest turn at the end.
+    else if (lines.length) lines.splice(Math.floor(lines.length * .7), 1);
+    else throw Error("Conversation context is too long.");
+  }
+}
+
 export async function dialogueTurn(
   runtime: Runtime,
   actorId: string,
@@ -673,6 +689,7 @@ export async function dialogueTurn(
 ): Promise<DialogueReply> {
   const actor = runtime.engine.state.actors.find((candidate) => candidate.id === actorId);
   if (!actor) return { text: "", error: "That person is no longer here." };
+  const life = runtime.lives.recall(actor, input);
   if (isAuthorityRole(actor) && runtime.engine.state.complex?.kind !== "prison") {
     const fug = runtime.engine.state.fugitive;
     if (fug) {
@@ -725,7 +742,7 @@ export async function dialogueTurn(
   const aside = hostile || continuing || plotBrief(runtime, actor) || !history.length || history.filter((line) => line.speaker === "npc").at(-1)?.action ? "" : dialogueInterruption(runtime, actor, history.length);
   const turn = aside || (input.trim() && !hostile && !continuing && !situation && !plotBrief(runtime, actor) ? dialogueMove(runtime, actor, history.length) : "");
   const setting = runtime.engine.world.pack.setting;
-  const base = dialogueContext(runtime, actor, history.length, `${input} ${turn}`);
+  const base = dialogueContext(runtime, actor, history.length, `${input} ${turn}`, life);
   const context = [
     situation === PHONE_CALL ? base.replace(/^In front of you:.*\n/m, "") : base,
     realLanguage && setting ? languageBrief(setting.lon, setting.lat, setting.year) : "",
@@ -741,19 +758,14 @@ export async function dialogueTurn(
     input.trim() ? `Player says: ${input.trim().slice(0, 400)}` : "Begin with one brief spoken line to the player.",
   ].filter(Boolean).join("\n\n");
   // The voice goes after the transcript, next to the player's line, where a small model weighs it most.
-  const compose = () => [context, `Conversation so far:\n${transcript.join("\n") || "none."}`, voice, latest].join("\n\n");
-  let user = compose();
-  while (user.length > 8000 && transcript.length) {
-    transcript.shift();
-    user = compose();
-  }
   const began = Date.now();
   try {
+    const { user, body } = dialogueRequest(context, { realLanguage, ...(hear && !realLanguage ? { stream: true } : {}) }, transcript, `${voice}\n\n${latest}`);
     const response = await runtime.modelFetch("/api/dialogue", {
       method: "POST",
       signal,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ user, realLanguage, provider: dialogueProvider(), ...(hear && !realLanguage ? { stream: true } : {}) }),
+      body,
     });
     type Reply = {
       text?: string;
@@ -800,7 +812,8 @@ export async function dialogueTurn(
           `round ${Date.now() - began}ms · upstream ${data.ms.upstream}ms · ` +
           `${data.tokens?.out ?? 0} out (${data.tokens?.reasoning ?? 0} reasoning)`,
       );
-    if (!response.ok || !data.text) return { text: "", error: data.error ?? "The conversation is unavailable." };
+    if (signal?.aborted) return { text: "", aborted: true };
+    if (!response.ok || data.error || !data.text?.trim()) return { text: "", error: data.error ?? "The conversation is unavailable." };
     // Whatever the model makes of it, a terrified person shouts.
     const refusing = data.trespass === "refused" && runtime.engine.trespassing(actor);
     const offended = (data.regard ?? 0) <= -2;
@@ -874,7 +887,7 @@ export async function explainDialogue(line: DialogueLine, signal?: AbortSignal, 
       method: "POST",
       signal,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ provider: dialogueProvider(), user: line.context, realLanguage: !!line.original, explain: { dialogue: line.text, original: line.original, language: line.language } }),
+      body: dialogueRequest(line.context, { realLanguage: !!line.original, explain: { dialogue: line.text, original: line.original, language: line.language } }).body,
     });
     const data = (await response.json()) as { explanation?: string; error?: string };
     return response.ok && data.explanation ? { explanation: data.explanation.trim() } : { error: data.error ?? "The explanation is unavailable." };

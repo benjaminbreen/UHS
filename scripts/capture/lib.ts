@@ -50,11 +50,42 @@ const sparePort = () =>
     });
   });
 
+export const SAFE_LOCAL_API = /^\/api\/(?:edu|og|art|audio-ref\/|audio-verdict)(?:$|[/?])/;
+const PROVIDER_KEYS = [
+  "OPENAI_API_KEY",
+  "ANTHROPIC_API_KEY",
+  "OPENROUTER_API_KEY",
+  "GEMINI_API_KEY",
+  "EXA_API_KEY",
+  "TYPESAFE_API_KEY",
+] as const;
+
+/** Blocks paid /api/* calls before page navigation, even against a reused online host. */
+export async function enforceOfflineRoutes(page: Pick<Page, "route">, origin?: string) {
+  await page.route(/\/api\//, async (route) => {
+    const req = route.request();
+    const reqUrl = new URL(req.url());
+    if (origin && reqUrl.origin !== origin) return route.continue();
+    if (!reqUrl.pathname.startsWith("/api/") || reqUrl.pathname.startsWith("/api/rest_v1/"))
+      return route.continue();
+    if (SAFE_LOCAL_API.test(reqUrl.pathname)) return route.continue();
+    if (req.method() === "GET") {
+      if (reqUrl.pathname === "/api/world-weaver") return route.fulfill({ json: { enabled: false } });
+      if (reqUrl.pathname === "/api/time-arrival" || reqUrl.pathname === "/api/task-lore")
+        return route.fulfill({ json: { available: false } });
+      if (reqUrl.pathname === "/api/narrator")
+        return route.fulfill({ json: { haiku: false, openai: false, gemini: false, code: false } });
+    }
+    return route.fulfill({ status: 503, json: { error: "Offline capture mode." } });
+  });
+}
+
 /** Ensures a Vite dev server is available and updates `base`. Reuses UHS_URL / PORT
- * when given; otherwise spawns an isolated offline Vite server on a free port. */
+ * when given; otherwise spawns an isolated offline Vite server on a free port.
+ * Refuses uncapped online servers; callers must intercept paid routes through SpendBudget. */
 export async function startGameServer({
   reuseDefault = false,
-  offline = process.env.UHS_ALLOW_PAID !== "1",
+  offline = true,
   log = (line: string) => console.log(line),
   viteStdio = "inherit",
 }: {
@@ -63,6 +94,9 @@ export async function startGameServer({
   log?: (line: string) => void;
   viteStdio?: "inherit" | "stderr";
 } = {}): Promise<{ url: string; close: () => void }> {
+  if (!offline) {
+    throw Error("Refusing to start an uncapped paid dev server; enforce offline or a SpendBudget-capped route handler.");
+  }
   const explicit = !!(process.env.UHS_URL || process.env.PORT);
   if (explicit || (reuseDefault && (await isGameServer(base)))) {
     await assertGameServer(base);
@@ -71,14 +105,16 @@ export async function startGameServer({
   }
   const port = await sparePort();
   const site = `http://127.0.0.1:${port}`;
-  log(`starting dev server at ${site}${offline ? " (offline)" : ""}`);
+  log(`starting dev server at ${site} (offline)`);
+  const childEnv: Record<string, string | undefined> = { ...process.env, UHS_STILL: "1", UHS_OFFLINE: "1" };
+  for (const key of PROVIDER_KEYS) delete childEnv[key];
   // Own the Vite process directly so cleanup cannot leave an npx child running.
   const server: ChildProcess = spawn(
     process.execPath,
     [resolve("node_modules/vite/bin/vite.js"), "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
     {
       stdio: viteStdio === "stderr" ? ["ignore", "pipe", "inherit"] : "inherit",
-      env: { ...process.env, UHS_STILL: "1", ...(offline ? { UHS_OFFLINE: "1" } : {}) },
+      env: childEnv,
     },
   );
   if (viteStdio === "stderr") server.stdout?.on("data", (chunk) => process.stderr.write(chunk));
@@ -111,6 +147,7 @@ export async function withPage(
   const browser = await launchBrowser();
   try {
     const page = await browser.newPage({ viewport: { width, height } });
+    await enforceOfflineRoutes(page, new URL(server.url).origin);
     const assertHealthy = captureErrors(page);
     await run(page);
     assertHealthy();

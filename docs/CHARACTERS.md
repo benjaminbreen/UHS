@@ -321,8 +321,24 @@ person fixed and varies only the nose profile.
 ## The character panel
 
 Click the sidebar portrait, or a person under **Around you**, to open
-`src/ui/CharacterPanel.tsx`. It has three tabs: Profile, Household and
-Abilities. Nothing new is stored on an actor; everything is derived.
+`src/ui/CharacterPanel.tsx`. The tabs are Profile, Household, Stats, Beliefs
+and Ideology.
+
+**Life story** on a person's profile or conversation portrait opens their
+300–1,000-word past. Meeting a person starts it, not opening the panel.
+The story and conversation share a seeded outline based on age, livelihood,
+place, date and known ties. The outline is available while prose is being
+written. Current events take precedence over the past. Reading does not
+introduce you to a stranger or change the simulation.
+
+Online, GPT-6.3 Astra writes in the background. A historical gap can prompt
+a shared Exa lookup about a practice, not a search for the person. References
+describe the setting, not evidence for an invented life. Offline, on a
+timeout or at the spending limit, a local writer finishes the story.
+The final text is kept with the game and its world export, outside the
+simulation hash. Live dialogue needs a confirmed Astra Fast response.
+
+The panel also shows:
 - `src/core/stats.ts`: strength, agility, endurance, wit and five personality
   traits, rolled from seed and actor id.
 - `src/core/persona.ts`: disposition and standing. Standing is separate from
