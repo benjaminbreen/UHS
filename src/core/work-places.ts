@@ -59,6 +59,11 @@ export function waterfrontMember(world: Engine["world"], household: Household) {
 export function findPlace(role: PlaceRole, ask: Ask): StepPlace | null {
   const { state: s, household } = ask, world = ask.world as World;
   const home = household.home, seed = s.manifest.seed;
+  if ((role === "well" || role === "yard") && s.plot?.id === "debt" && s.plot.fired.includes("washday") &&
+    ask.day === Math.floor(s.plot.began / 86400)) {
+    const pos = ask.inside();
+    if (pos) return { pos, label: role === "well" ? "the wash tub at home" : "indoors at home" };
+  }
   const harbor = world.harbor?.();
   const dockworker = isDockworker(s.player.role);
   const terminal=dockworker && world.terminal?.();
