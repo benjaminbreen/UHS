@@ -1689,6 +1689,7 @@ kbd {
 }
 .dialogue-thinking {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-top: 6px;
   min-height: 3em;
@@ -1696,6 +1697,7 @@ kbd {
   align-items: center;
 }
 .dialogue-thinking span {
+  flex-shrink: 0;
   width: 7px;
   height: 7px;
   border-radius: 50%;
@@ -6936,6 +6938,7 @@ button:disabled {
   transition: opacity 0.45s ease;
 }
 .dialogue-glossed > span:first-child { font-style: italic; }
+.dialogue-glossed > span:first-child strong { font-style: normal; }
 .dialogue-glossed > span:last-child,
 .dialogue-glossed[data-english] > span:first-child { opacity: 0; }
 .dialogue-glossed[data-english] > span:last-child { opacity: 1; }

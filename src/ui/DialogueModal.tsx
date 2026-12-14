@@ -59,10 +59,11 @@ function Action({ text }: { text: string }) {
 }
 
 /** A line spoken in its own language. A click fades to the English and back. */
-function Glossed({ line }: { line: DialogueLine }) {
+function Glossed({ line, name }: { line: DialogueLine; name?: string }) {
   const [english, setEnglish] = useState(false);
   const action = line.action && <Action text={line.action} />;
-  if (!line.original) return <>{action}{line.text}</>;
+  const label = name && <strong>{name}: </strong>;
+  if (!line.original) return <>{action}{label}{line.text}</>;
   return (<>{action}
     <span
       className="dialogue-glossed"
@@ -78,8 +79,8 @@ function Glossed({ line }: { line: DialogueLine }) {
         }
       }}
     >
-      <span lang="und" aria-hidden={english}>{line.original}</span>
-      <span aria-hidden={!english}>{line.text}</span>
+      <span lang="und" aria-hidden={english}>{label}{line.original}</span>
+      <span aria-hidden={!english}>{label}{line.text}</span>
     </span>
   </>);
 }
@@ -96,12 +97,11 @@ function SpokenLine({ line, name, heard, onSpeaking, onLetter, voice: speaking, 
     onSpeaking(!done);
     return () => onSpeaking(false);
   }, [done, onSpeaking, heard, text]);
-  const label = name && <strong>{name}: </strong>;
-  if (done) return <p className="dialogue-line npc">{label}<Glossed line={line} /></p>;
+  if (done) return <p className="dialogue-line npc"><Glossed line={line} name={name} /></p>;
   return (
     <p className="dialogue-line npc" onClick={typed.skip} data-typing>
-      {label}
       {line.action && <Action text={line.action} />}
+      {name && <strong>{name}: </strong>}
       {typed.text}
       {/* Holds the line's full height from the first letter, so nothing below it jumps. */}
       <span className="dialogue-unspoken" aria-hidden="true">{text.slice(typed.text.length)}</span>
@@ -254,8 +254,16 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
   }, [actorId, runtime, attempt]);
 
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: full ? "smooth" : "instant" });
-  }, [history, arriving, full]);
+    const box = scrollRef.current;
+    if (!box) return;
+    const replyLine = !full && !error && (!busy || !!arriving)
+      ? box.querySelector<HTMLElement>(".dialogue-line.npc:last-of-type")
+      : null;
+    const top = replyLine && replyLine.offsetHeight > box.clientHeight
+      ? Math.max(0, replyLine.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop)
+      : box.scrollHeight;
+    box.scrollTo({ top, behavior: full ? "smooth" : "instant" });
+  }, [history, arriving, full, busy, error]);
 
   // Cleared on a clock rather than on the animation ending, because with
   // reduced motion there is no animation to end.
@@ -451,7 +459,7 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
             return line.speaker === "npc" && index === last ? (
               <SpokenLine key={index} line={line} name={last ? actor.name : undefined} heard={heard} onSpeaking={setSpeaking} onLetter={mouth} voice={speaks} pending={!!arriving} />
             ) : (
-              <p className={`dialogue-line ${line.speaker}${index < last - 1 ? " past" : ""}`} key={index}><strong>{names[line.speaker]}: </strong><Glossed line={line} /></p>
+              <p className={`dialogue-line ${line.speaker}${index < last - 1 ? " past" : ""}`} key={index}><Glossed line={line} name={names[line.speaker]} /></p>
             );
           })}
           {busy && !arriving && <div className="dialogue-thinking">{latest && <strong>{actor.name}:</strong>}<span /><span /><span /></div>}
