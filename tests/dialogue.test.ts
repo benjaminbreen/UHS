@@ -8,6 +8,7 @@ import { createSession, Runtime } from "../src/runtime/session";
 import { resolveSetting } from "../src/content/geography/resolve";
 import { parseScenarioUrl } from "../src/content/geography/url";
 import { civicProfile } from "../src/content/settlements/civic";
+import { mapForCoordinate, tileCentre } from "../src/world/travel/network";
 import { commitDialogue, dialogueTurn, type DialogueLine, dialogueContext } from "../src/narrator/dialogue";
 import { languageBrief, languageWindow } from "../src/content/history/languages";
 import { orderKeeper } from "../src/content/history/order";
@@ -396,6 +397,9 @@ describe("a conversation leaves a trace", () => {
     const keeper = orderKeeper(setting);
     expect(keeper.who).toBe(officer);
     expect(keeper.hall?.test(civicProfile(setting).label)).toBe(true);
+    const snapped = orderKeeper({ ...setting, ...tileCentre(mapForCoordinate(setting)) });
+    expect(snapped.who).toBe(officer);
+    expect(snapped.hall?.test(civicProfile(setting).label)).toBe(true);
     expect(orderKeeper({ ...setting, year: 1667 }).who).not.toBe(officer);
     expect(orderKeeper({ ...setting, year: 1668 }).who).toBe(officer);
     expect(orderKeeper({ ...setting, year: 1867 }).who).toBe(officer);
@@ -410,6 +414,7 @@ describe("a conversation leaves a trace", () => {
     const osaka = resolveSetting("Osaka 1750", "playtest");
     if ("error" in osaka) throw Error(osaka.error);
     expect(orderKeeper(osaka.setting).who).not.toBe(officer);
+    expect(orderKeeper({ ...osaka.setting, ...tileCentre(mapForCoordinate(osaka.setting)) }).who).not.toBe(officer);
   });
   it("resolves a deep-time language from coordinates, not the modern place name", () => {
     // Karaganda, 2269 BCE: once answered in modern Kazakh.
