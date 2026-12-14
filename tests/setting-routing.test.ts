@@ -57,9 +57,12 @@ describe("local-first setting interpretation", () => {
     expect(resolve("woman age 91 in Rome 12").needsInterpretation).toBe(true);
     expect(resolve("woman age 27 in Rome").needsInterpretation).toBe(true);
     expect(resolve("Iron Age 500 BCE").setting.year).toBe(-499);
+    expect(resolve("Dark Age 600 in Rome").setting.year).toBe(600);
+    expect(resolve("Golden Age 450 in Athens").setting.year).toBe(450);
   });
   it("flags an unsupported community or trade instead of changing the player to fit", () => {
     expect(resolve("Free Black woman in Kyoto 1200").needsInterpretation).toBe(true);
+    expect(resolve("Female hoplite in Athens 450 BCE", "playtest").needsInterpretation).toBe(true);
     const { setting, needsInterpretation } = resolve("Male mill worker in Manchester 1842", "playtest");
     expect(needsInterpretation).toBe(true);
     expect(generateCharacter(setting, "playtest", "player", setting.character!.age, setting.role).origin.sex).toBe("male");

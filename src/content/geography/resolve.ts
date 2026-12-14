@@ -74,7 +74,7 @@ const upTo = (year: number) => {
   if (year > LAST_YEAR) throw Error(`The game runs up to ${LAST_YEAR}.`);
   return year;
 };
-const AGE = /\b(\d+)[ -]years?[ -]old\b|(?<!\b(?:ice|bronze|iron) )\baged? (\d{1,3})\b(?! (?:bc|bce|ad|ce)\b)/;
+const AGE = /\b(\d+)[ -]years?[ -]old\b|\baged (\d{1,3})\b(?! (?:bc|bce|ad|ce)\b)|(?<!\b(?:ice|bronze|iron|stone|copper|dark|golden|silver|middle|gilded|axial|heroic|classical|modern|atomic|space) )\bage (\d{1,2})\b(?! (?:bc|bce|ad|ce)\b)/;
 export function dateFromPrompt(
   input: string,
   fallback: number,
@@ -677,13 +677,14 @@ function resolvePrompt(
     const context = resolveCharacterContext(s, freeBlack ? "african-diaspora" : undefined);
     const mill = context.livelihoods.find(l => l.id === "mill-worker");
     if (mill) roles.push([/\bmill girl\b/, mill.label]);
-    const namedRole = context.livelihoods.flatMap((livelihood) => [
-      livelihood.label,
+    const roleEntries = context.livelihoods.flatMap((livelihood) => [
+      { label: livelihood.label, livelihood },
       ...[...(livelihood.labels ?? []), ...(localLabels[livelihood.id] ?? [])]
         .filter((label) => matchesCharacterScope(label.scope, s) &&
           (!label.ecologies || !!s.environment?.ecology && label.ecologies.includes(s.environment.ecology)))
-        .map((label) => label.label),
-    ]).sort((a, b) => b.length - a.length).find((label) => has(q, label));
+        .map((label) => ({ label: label.label, livelihood })),
+    ]);
+    const namedRole = roleEntries.sort((a, b) => b.label.length - a.label.length).find((x) => has(q, x.label))?.label;
     const offices = context.livelihoods.some(l => l.fromBeliefs) ? (populationFor(s)?.groups.map(g => g.community) ?? [context.community]).flatMap(c => beliefOptions(s,c).flatMap(b => officiantsFor(s,b.system))).filter(o => o.tier !== "household") : [];
     const genericOffice = ["priest","monk","nun"].find(term => has(q,term));
     const variants = genericOffice ? [...new Set(offices.filter(o => o.label.toLowerCase().split(" ").includes(genericOffice)).map(o => o.label))].sort() : [];
@@ -729,9 +730,10 @@ function resolvePrompt(
     const requestedSex = female ? "female" : male ? "male"
       : /\b(?:fisherwoman|washerwoman)\b/.test(q) ? "female" : /\bfisherman\b/.test(q) ? "male" : undefined;
     const ageWords = AGE.exec(q);
-    const age = ageWords && Number(ageWords[1] ?? ageWords[2]);
+    const age = ageWords && Number(ageWords[1] ?? ageWords[2] ?? ageWords[3]);
     const requestedAge = s.character?.age ?? playerAge.safeParse(age).data;
-    const work = context.livelihoods.find(l => l.label === s.role || l.id === s.brief?.work);
+    const work = context.livelihoods.find(l => l.label === s.role || l.id === s.brief?.work)
+      ?? roleEntries.find(x => x.label === s.role)?.livelihood;
     const mismatch = (female && male) || (requestedSex && s.brief?.sex && requestedSex !== s.brief.sex)
       || (age !== null && requestedAge !== age)
       || (work && sexOdds(work, requestedSex) === 0)
