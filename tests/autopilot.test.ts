@@ -174,6 +174,38 @@ describe("named life aim steps", () => {
     expect(r.autopilot).toBeUndefined();
     expect(p.pos.space).toBe("outside");
     expect(person.trust).toBe(1);
+    expect(r.notice).toBe(`You are not invited into ${home.name}.`);
+
+    // A non-seek errand uses the same plain message and never names a place as a person.
+    r.setOff({ kind: "go", to: { x: 4, y: 4, space: home.id }, label: home.name });
+    r.tick();
+    expect(r.autopilot).toBeUndefined();
+    expect(r.notice).toBe(`You are not invited into ${home.name}.`);
+
+    // An open public door remains enterable after 20:00, matching manual door verbs.
+    const pub = e.world.places.find(b => b.access === "public")!;
+    const pubDoor = e.doorOf(pub.id)!;
+    pubDoor.open = true;
+    e.state.clock = 22 * 3600;
+    p.pos = { ...doorApproach(pub), space: "outside" };
+    person.pos = { x: 4, y: 4, space: pub.id };
+    r.runAimAction(r.aimAction()!, () => {});
+    r.tick();
+    expect(p.pos.space).toBe(pub.id);
+  });
+
+  it("reoffers a pending care card before calling the seek arrival callback", () => {
+    const { e, r, p, person } = scene();
+    e.state.care = { card: "care-symptoms", who: person.id, ailment: "fever", at: e.state.clock };
+    e.cards.length = 0;
+    person.pos = { ...p.pos, x: p.pos.x + 5 };
+    let sawCareCard = false;
+    r.runAimAction(r.aimAction()!, () => {
+      sawCareCard = e.cards.some(c => c.kind !== "title" && r.canShowCard(c));
+    });
+    person.pos = { ...p.pos };
+    r.tick();
+    expect(sawCareCard).toBe(true);
   });
 
   it("pauses ambient time briefly on arrival and after holding", () => {

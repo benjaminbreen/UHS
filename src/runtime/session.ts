@@ -1461,14 +1461,14 @@ export class Runtime {
         return arrive();
       }
       this.finish(step.done);
-      if (step.found && arrive) {
-        this.syncAmbient(6000);
-        arrive();
-      }
       // Arriving at someone the sick card sent you to asks it again.
       if (plan.kind === "seek" && this.engine.state.care) {
         this.engine.reofferCard();
         this.emit(false);
+      }
+      if (step.found && arrive) {
+        if (!this.engine.cards.some((c) => c.kind !== "title" && this.canShowCard(c))) this.syncAmbient(6000);
+        arrive();
       }
     }
   }

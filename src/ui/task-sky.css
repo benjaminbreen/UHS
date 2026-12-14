@@ -135,9 +135,9 @@
   border-radius: 2px;
   transition: background 0.2s, color 0.2s;
 }
-.tasks-actions button:hover { background: #ffffff12 !important; }
+.tasks-actions button:not(.primary):hover { background: #ffffff12 !important; }
 .tasks-actions .primary { background: var(--accent) !important; color: #141a2e !important; border-color: var(--accent) !important; }
-.tasks-actions .primary:hover { filter: brightness(1.08); }
+.tasks-actions .primary:hover { background: var(--accent) !important; filter: brightness(1.08); }
 .tasks-day .aim-actions { margin: 0 0 14px; }
 .aim-actions button { min-height: 44px; }
 .aim-actions span { font: 16px/1.35 var(--serif); }
