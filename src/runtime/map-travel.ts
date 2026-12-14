@@ -528,6 +528,7 @@ export class MapTravel {
     next.plot = source.plot;
     next.introduced = source.introduced;
     next.lifeAim = source.lifeAim;
+    if (!this.visited.has(to) || !this.entered.has(to)) next.bonds = [];
     this.visited.delete(to);
     this.id = to;
     this.entered.add(to);

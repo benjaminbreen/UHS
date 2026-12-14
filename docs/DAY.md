@@ -29,6 +29,14 @@ until tapped again). At night the ledger
 tells the day back and offers **Another day**, **Let the years pass** or
 **To the end**.
 
+When a life aim asks you to speak to someone or bring them food or water,
+**Find** on Today or the aim’s detail card walks to that person. **Show on map**
+marks where they were, not where they’re going. Time pauses briefly on
+arrival so you can choose
+**Talk** or take the item in hand and choose **Give**. A greeting counts toward
+the aim when the person feels neutral or better. On a phone, Today reopens
+when you find them.
+
 Every card trades one scarce thing for another: hours, coin, the batch, the
 goodwill of a person. No choice is free and every effect shows on the ledger.
 

@@ -34,6 +34,10 @@ export function kinOf(s: Snapshot): { actor: Actor; kind: KinKind }[] {
       ? [{ actor: a, kind: r.kind }]
       : [];
   });
+  const seenPartners = new Set(direct.filter((k) => k.kind === "partner").map((k) => k.actor.id));
+  for (const a of s.actors)
+    if (a.kind === "human" && !a.dead && a.id !== s.player.id && !seenPartners.has(a.id) && partners(s.player, a))
+      direct.push({ actor: a, kind: "partner" });
   // No sibling relation is recorded; a shared parent makes one.
   const parents = new Set(relations.filter((r) => r.kind === "parent").map((r) => r.other));
   const siblings = parents.size

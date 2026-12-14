@@ -7,14 +7,23 @@ import { narrator } from "../server/narrator";
 import { SpendBudget } from "../src/agents/budget";
 import { createSession, Runtime } from "../src/runtime/session";
 import { resolveSetting } from "../src/content/geography/resolve";
+import { parseScenarioUrl } from "../src/content/geography/url";
+import { civicProfile } from "../src/content/settlements/civic";
+import { mapForCoordinate, tileCentre } from "../src/world/travel/network";
 import { commitDialogue, dialogueTurn, type DialogueLine, dialogueContext, explainDialogue } from "../src/narrator/dialogue";
 import { languageBrief, languageWindow } from "../src/content/history/languages";
+import { orderKeeper } from "../src/content/history/order";
 import { sceneDigest, worldCard } from "../src/narrator/prompt";
 import { narratorPrompts } from "../src/narrator/prompts";
 import { outlookOf } from "../src/core/outlook";
 import { beliefOf, beliefsFor } from "../src/content/beliefs";
 import { infect } from "../src/core/health";
 import { statsOf } from "../src/core/stats";
+import { bondsFor } from "../src/core/bonds";
+import { kinOf } from "../src/core/kin";
+import { liveOn, liveYears } from "../src/core/time/years";
+import { lifeOutline } from "../src/narrator/life";
+import { random } from "../src/core/random";
 
 const reply = (body: unknown) =>
   new Response(
@@ -409,14 +418,78 @@ describe("a conversation leaves a trace", () => {
     expect(dialogueContext(runtime, namesake)).not.toContain("feelings for each other");
     other.trust = -1;
     expect(dialogueContext(runtime, other)).toMatch(/feelings for each other.*distrust/);
-    s.bonds[0].mutual = false;
-    expect(dialogueContext(runtime, other)).not.toContain("feelings for each other");
+    s.bonds = [{ kind: "beloved", with: other.id, mutual: true, opposed: true }];
+    expect(dialogueContext(runtime, other)).toContain("Your family opposes the relationship.");
+    // Partner relation overrides a still-mutual beloved bond and shows up symmetrically in Family, kinOf, and lifeOutline.
     s.player.relations = [{ other: other.id, kind: "partner" }];
-    expect(await ask()).toContain("your partner");
+    const asymPlayer = await ask();
+    expect(asymPlayer).toContain("your partner");
+    expect(asymPlayer).not.toContain("not married");
+    expect(asymPlayer).toContain(`partner ${s.player.name} (the player)`);
+    expect(lifeOutline(runtime, other).events.join(" ")).toContain(s.player.name);
     s.player.relations = [];
     other.relations = [{ other: s.player.id, kind: "partner" }];
-    expect(await ask()).toContain("your partner");
+    const asymActor = await ask();
+    expect(asymActor).toContain("your partner");
+    expect(asymActor).not.toContain("not married");
     expect(dialogueContext(runtime, other)).toContain("distrust");
+    expect(kinOf(s).some((k) => k.kind === "partner" && k.actor.id === other.id)).toBe(true);
+    // Unreciprocated beloved bond does not trigger mutual feelings once partner relation is removed.
+    other.relations = [];
+    s.bonds[0].mutual = false;
+    expect(dialogueContext(runtime, other)).not.toContain("feelings for each other");
+    // Two actors with undefined householdId are not household members and do not disable favours.
+    s.player.householdId = undefined;
+    other.householdId = undefined;
+    other.trust = 1;
+    const noHousehold = dialogueContext(runtime, other);
+    expect(noHousehold).not.toContain("member of your household");
+    if (runtime.engine.favourTargets(other)) expect(noHousehold).toContain("ask a favour");
+  });
+
+  it("never leaks beloved bonds onto wanderers, young heirs, or newcomer replacements", () => {
+    const start = resolveSetting("knoxville 1790");
+    if ("error" in start) throw Error(start.error);
+    // Wanderer starts never fabricate local beloved bonds.
+    const wanderSetting = { ...start.setting, environment: { ...start.setting.environment!, start: "wanderer" as const } };
+    const wanderEngine = smallSession(wanderSetting, "wander-bonds");
+    wanderEngine.state.player.age = 30;
+    wanderEngine.state.player.relations = [];
+    expect(bondsFor(wanderEngine.state, start.setting).length).toBeGreaterThan(0);
+    expect(bondsFor(wanderEngine.state, wanderSetting)).toEqual([]);
+    // Asymmetric partner relation prevents bondsFor from creating a beloved bond.
+    const spouse = wanderEngine.state.actors.find((a) => a.kind === "human" && a.id !== "player")!;
+    spouse.relations = [{ other: "player", kind: "partner" }];
+    expect(bondsFor(wanderEngine.state, start.setting).some((b) => b.kind === "beloved")).toBe(false);
+    // Heir succession clears the dead player's personal bonds.
+    const heirEngine = smallSession(start.setting, "heir-bonds");
+    const hs = heirEngine.state;
+    const hh = hs.households!.find((h) => h.members.includes("player"))!;
+    const heir = hs.actors.find((a) => a.householdId === hh.id && a.id !== "player")!;
+    const outsider = hs.actors.find((a) => a.kind === "human" && a.householdId !== hh.id)!;
+    heir.age = 12;
+    hs.bonds = [{ kind: "beloved", with: outsider.id, mutual: true }];
+    hs.player.dead = "fever";
+    expect(heirEngine.becomeKin(heir.id)).toBe(true);
+    expect(hs.bonds).toEqual([]);
+    const heirRuntime = new Runtime(heirEngine, { cacheTerrain: false });
+    expect(dialogueContext(heirRuntime, outsider)).not.toContain("feelings for each other");
+    // In-place newcomer replacement across years clears bonds pointing at the reused actor ID.
+    const yearsEngine = smallSession(start.setting, "years-bonds");
+    const ys = yearsEngine.state;
+    const seed = ys.manifest.seed;
+    const target = ys.actors.find((a) => a.kind === "human" && a.householdId !== ys.player.householdId && random(seed, "years-town", a.id, "newcomer") < 0.7)!;
+    const oldName = target.name;
+    target.age = 95;
+    ys.bonds = [{ kind: "beloved", with: target.id, mutual: true }];
+    const life = liveYears(yearsEngine);
+    const later = liveOn(yearsEngine, life, life.from + 10);
+    const replaced = later.state.actors.find((a) => a.id === target.id)!;
+    expect(replaced).toBeDefined();
+    expect(replaced.name).not.toBe(oldName);
+    expect(later.state.bonds?.some((b) => b.with === target.id)).toBe(false);
+    const laterRuntime = new Runtime(later, { cacheTerrain: false });
+    expect(dialogueContext(laterRuntime, replaced)).not.toContain("feelings for each other");
   });
 
   it("records what was said on the person spoken to, and reads it back", () => {
@@ -434,7 +507,7 @@ describe("a conversation leaves a trace", () => {
     const trust = actor.trust;
     expect(dialogueContext(runtime, actor)).not.toContain("remembers you saying");
     // How they know the player comes from where both live, not from talk alone.
-    expect(dialogueContext(runtime, actor)).toMatch(/family|Neighbours|friend|trade|knows everyone|around the quarter|Has not met/);
+    expect(dialogueContext(runtime, actor)).toMatch(/member of your household|your (?:partner|parent|child|master|apprentice|servant)|Neighbours|friend of yours|trade|knows everyone|around the quarter|Has not met/);
 
     runtime.narrate([
       { type: "converse", with: actor.id, said: "I asked about the ford", told: "It floods every spring.", delta: 1 },
@@ -516,6 +589,46 @@ describe("a conversation leaves a trace", () => {
     state.player.pos = { ...actor.pos, x: actor.pos.x - 1 };
     runtime.command({ type: "move", dx: 1, dy: 0 });
     expect(dialogueContext(runtime, actor)).toContain("bumped into you");
+  });
+  it("gives Oaxaca speakers local possibilities, not an eastern seaboard default", () => {
+    const start = resolveSetting("Weaver in Oaxaca 1650", "playtest");
+    if ("error" in start) throw Error(start.error);
+    const { lon, lat, year } = start.setting;
+    expect(languageWindow(lon, lat, 1450)?.id).toBe("meso-oaxaca");
+    for (const date of [year, 1520, 1700, 1850]) {
+      const brief = languageBrief(lon, lat, date);
+      expect(brief).not.toMatch(/Algonquian|eastern seaboard|best guess/);
+      for (const language of ["Zapotec", "Mixtec", "Spanish"]) expect(brief).toContain(language);
+    }
+    expect(languageBrief(-70, 45, year)).toContain("Algonquian");
+    expect(languageBrief(-78.3, 37.6, 1700)).toContain("Algonquian");
+  });
+  it("routes formal complaints to the city magistrate's staff only in urban Kyoto during their tenure", () => {
+    const start = resolveSetting("Dyer in Kyoto 1750", "playtest");
+    if ("error" in start) throw Error(start.error);
+    const { setting } = start;
+    const officer = "the city magistrate's officer";
+    const keeper = orderKeeper(setting);
+    expect(keeper.who).toBe(officer);
+    expect(keeper.hall?.test(civicProfile(setting).label)).toBe(true);
+    const snapped = orderKeeper({ ...setting, ...tileCentre(mapForCoordinate(setting)) });
+    expect(snapped.who).toBe(officer);
+    expect(snapped.hall?.test(civicProfile(setting).label)).toBe(true);
+    expect(orderKeeper({ ...setting, year: 1667 }).who).not.toBe(officer);
+    expect(orderKeeper({ ...setting, year: 1668 }).who).toBe(officer);
+    expect(orderKeeper({ ...setting, year: 1867 }).who).toBe(officer);
+    expect(orderKeeper({ ...setting, year: 1868 }).who).toBe("the police");
+    expect(orderKeeper({ ...setting, settlement: "village" }).who).toBe("the village headman");
+    const basin = resolveSetting("Kyoto Basin 1750", "playtest");
+    if ("error" in basin) throw Error(basin.error);
+    expect(orderKeeper(basin.setting).who).toBe(officer);
+    const coord = parseScenarioUrl("/1750/@35.01,135.77", "", "playtest");
+    if (!coord) throw Error("Expected Kyoto coordinate start.");
+    expect(orderKeeper(coord.setting).who).toBe(officer);
+    const osaka = resolveSetting("Osaka 1750", "playtest");
+    if ("error" in osaka) throw Error(osaka.error);
+    expect(orderKeeper(osaka.setting).who).not.toBe(officer);
+    expect(orderKeeper({ ...osaka.setting, ...tileCentre(mapForCoordinate(osaka.setting)) }).who).not.toBe(officer);
   });
   it("resolves a deep-time language from coordinates, not the modern place name", () => {
     // Karaganda, 2269 BCE: once answered in modern Kazakh.
@@ -742,7 +855,8 @@ describe("plot conversation", () => {
       expect(context).not.toContain("Dreams of:");
       if (trust > 0) {
         expect(context).toContain("The player is a friend of yours.");
-        expect(context).not.toContain("family: your friend");
+        expect(context).not.toContain("The player is your friend.");
+        expect(context).not.toContain("Talk as people who live together do");
       }
       if (trust < 0) {
         expect(context).toContain("hostile toward");
