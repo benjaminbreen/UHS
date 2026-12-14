@@ -1687,29 +1687,27 @@ kbd {
 .dialogue-action::first-letter {
   text-transform: uppercase;
 }
-.dialogue-line.player {
-  margin-left: auto;
-  padding-left: 22px;
-  border-left: 2px solid var(--gold);
-  color: var(--gold);
-}
 .dialogue-thinking {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
-  min-height: 22px;
+  margin-top: 6px;
+  min-height: 3em;
+  font: 18px / 1.5 var(--book);
   align-items: center;
 }
 .dialogue-thinking span {
+  flex-shrink: 0;
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--gold);
   animation: narrator-dot 1.1s infinite ease-in-out;
 }
-.dialogue-thinking span:nth-child(2) {
+.dialogue-thinking span:nth-of-type(2) {
   animation-delay: 0.18s;
 }
-.dialogue-thinking span:nth-child(3) {
+.dialogue-thinking span:nth-of-type(3) {
   animation-delay: 0.36s;
 }
 .dialogue-error {
@@ -6940,6 +6938,7 @@ button:disabled {
   transition: opacity 0.45s ease;
 }
 .dialogue-glossed > span:first-child { font-style: italic; }
+.dialogue-glossed > span:first-child strong { font-style: normal; }
 .dialogue-glossed > span:last-child,
 .dialogue-glossed[data-english] > span:first-child { opacity: 0; }
 .dialogue-glossed[data-english] > span:last-child { opacity: 1; }
