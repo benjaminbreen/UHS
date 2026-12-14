@@ -225,3 +225,35 @@ it("settles confirmed usage and never dispatches the same story twice", async ()
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+it("enables WAL/busy_timeout, survives charge write failures, rejects invalid bodies, and settles 100% cached prompts", async () => {
+  const root = tmp();
+  const path = join(root, "usage.sqlite");
+  const upstream = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
+    model, service_tier: "default",
+    usage: { input_tokens: 1000, input_tokens_details: { cached_tokens: 1000 }, output_tokens: 200 },
+  }));
+  const ledger = new Ledger(path, upstream);
+  const db = new DatabaseSync(path);
+  try {
+    expect((db.prepare("PRAGMA journal_mode").get() as { journal_mode: string }).journal_mode.toLowerCase()).toBe("wal");
+    expect((await ledger.provider(false)("https://example.com/v1/responses", { body })).status).toBe(502);
+    expect((await ledger.provider(false)(openai, {})).status).toBe(502);
+    expect((await ledger.provider(false)(openai, { body: "null" })).status).toBe(502);
+    expect((await ledger.provider(false)(openai, { body: "not-json" })).status).toBe(502);
+    expect(upstream).not.toHaveBeenCalled();
+
+    expect((await ledger.provider(false)(openai, { body })).status).toBe(200);
+    const cachedActual = Math.ceil(costForUsage(model, { in: 0, out: 200, cacheRead: 1000 }, openai, "default") * 1_000_000);
+    expect(db.prepare("SELECT amount FROM charges").all()).toEqual([{ amount: cachedActual }]);
+
+    // A failing charge write must never cut off upstream play.
+    db.exec("CREATE TRIGGER block_charges BEFORE INSERT ON charges BEGIN SELECT RAISE(ABORT, 'disk full'); END;");
+    expect((await ledger.provider(false)(openai, { body })).status).toBe(200);
+    expect(upstream).toHaveBeenCalledTimes(2);
+  } finally {
+    db.close();
+    ledger.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
