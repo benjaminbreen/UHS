@@ -3,7 +3,7 @@ import type { Runtime } from "../src/runtime/session";
 import { snapshotSchema } from "../src/runtime/schema";
 import { ailmentDef, healthPerson, start as startAilment } from "../src/core/health";
 import { composeIntro } from "../src/core/intro";
-import { endPlot, plotKnown, plotLine, startPlot, stepPlot, type PlotState } from "../src/core/plot";
+import { endPlot, plotKnown, plotLine, plotRoleKnown, startPlot, stepPlot, type PlotState } from "../src/core/plot";
 import { STANCE_VOICE, stanceOf } from "../src/content/plots/stance";
 import { PLOTS } from "../src/content/plots";
 import { accused } from "../src/content/plots/accused";
@@ -417,19 +417,31 @@ describe("Richmond washing on credit", () => {
     expect(saved.plot?.asking?.shown).toBeUndefined();
   });
 
-  it("keeps indoor washday uncached before startPlot, suppresses house-well cards, and resolves indoor taskView bearing", () => {
-    const { e, s, home, creditor, visit, answer } = washday("us-anglo", 0, "playtest");
+  it("keeps indoor washday uncached before startPlot, exposes us-anglo creditor, suppresses house-well cards on arrive, and keeps indoor pos with outdoor bearing", () => {
+    const { e, s, p, home, creditor, visit, answer } = washday("us-anglo", 0, "playtest");
+    expect(plotRoleKnown(p, creditor.id)).toBe(true);
+    expect(s.lifeAim?.subjects).toContain(creditor.id);
+    const opening = taskView({ engine: e } as Runtime, { kind: "plot" });
+    expect(opening?.where?.actor).toBe(creditor.id);
+    expect(opening?.facts.some((f) => f.label === "The law")).toBe(false);
     e.runEconomy();
     expect(e.workPlan()?.places[0]?.pos.space).toBe(home.residence);
     visit(creditor);
     answer("order");
     const spot = e.workPlan()!.places[0]!;
-    s.player.pos = { ...spot.pos };
-    e.advance(60);
+    const enter = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dy]) => {
+      s.player.pos = { x: spot.pos.x + dx, y: spot.pos.y + dy, space: spot.pos.space };
+      return e.validate({ type: "move", dx: -dx, dy: -dy }) === undefined;
+    })!;
+    expect(enter).toBeDefined();
+    expect(act(e, { type: "move", dx: -enter[0], dy: -enter[1] }).status).toBe("completed");
     expect(s.economy?.work?.drawn).toBe(0);
     expect(s.economy?.work?.card).toBeUndefined();
+    const entrance = e.world.place(home.residence!)!.entrance;
+    s.player.pos = { x: entrance.x + 20, y: entrance.y, space: "outside" };
     const view = taskView({ engine: e } as Runtime, { kind: "plot" });
-    expect(view?.where?.pos).toEqual(e.world.place(home.residence!)?.entrance);
+    expect(view?.where?.pos).toEqual(spot.pos);
+    expect(view?.where?.label).toMatch(/west/);
   });
 
   it("preserves deadline permission after talk, closes unanswered offers at 10 am, filters dead friends, and guards away and missed-cash", () => {
@@ -470,6 +482,29 @@ describe("Richmond washing on credit", () => {
     afterDeliver.friend.dead = "fever";
     afterDeliver.e.advance(120);
     expect(afterDeliver.p.ended).toBeUndefined();
+
+    const afterPass = washday(undefined, 6);
+    afterPass.visit(afterPass.creditor);
+    afterPass.answer("check", 1);
+    afterPass.visit(afterPass.friend);
+    afterPass.answer("sheets", 1);
+    afterPass.friend.dead = "fever";
+    afterPass.e.advance(120);
+    expect(afterPass.p.ended).toBeUndefined();
+    afterPass.visit(afterPass.creditor, "pay");
+    expect([afterPass.p.ended, afterPass.p.owed]).toEqual(["paid", 0]);
+
+    const afterClosed = washday(undefined, 6);
+    afterClosed.visit(afterClosed.creditor);
+    afterClosed.answer("check", 1);
+    afterClosed.s.clock = afterClosed.p.deadline - 8 * 3600;
+    afterClosed.e.advance(60);
+    expect(afterClosed.p.fired).toContain("closed");
+    afterClosed.friend.dead = "fever";
+    afterClosed.e.advance(120);
+    expect(afterClosed.p.ended).toBeUndefined();
+    afterClosed.visit(afterClosed.creditor, "pay");
+    expect([afterClosed.p.ended, afterClosed.p.owed]).toEqual(["paid", 0]);
 
     const deadCreditorDuringCash = washday();
     deadCreditorDuringCash.visit(deadCreditorDuringCash.creditor);

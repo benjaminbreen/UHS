@@ -469,7 +469,8 @@ export const washdayDebt: PlotTemplate = {
   },
   opening: [],
   journal: { opens: "washday", missed: "unpaid", notes: [
-    { after: "registered", line: "risk", label: "The law", roles: ["creditor"] },
+    { after: "washday", line: "intro", label: "The bill", roles: ["creditor"] },
+    { after: "registered", line: "risk", label: "The law" },
     { after: "other", line: "alternative", label: "Cash", roles: ["friend"] },
   ] },
   developments: [
@@ -495,7 +496,7 @@ export const washdayDebt: PlotTemplate = {
     { id: "paid", when: all({ type: "settled" }, { type: "any", of: [not("cash"), fired("deliver")] }), quiet: true },
     { id: "away", when: { type: "any", of: [
       all({ type: "gone", role: "creditor" }, { type: "any", of: [not("cash"), fired("deliver")] }),
-      all(fired("other"), not("deliver"), { type: "gone", role: "friend" }),
+      all(fired("other"), not("deliver"), not("pass"), not("closed"), { type: "gone", role: "friend" }),
     ] } },
     { id: "unpaid", when: { type: "due" }, quiet: true },
   ],
