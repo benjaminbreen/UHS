@@ -21,7 +21,9 @@ light underground or camp supplies. Prison has its own routine and map.
 
 The player wakes at the trade's hour (a recipe's `rises`: bakers at three,
 farmers at dawn). Today lists the day's work, its occasions (festivals,
-errands, commissions) and the plot. Each entry is somewhere. The player walks
+errands, commissions) and the plot. A full day's work requires a work plan;
+without one, only tasks with their own completion conditions can appear.
+Each entry is somewhere. The player walks
 there, a card may come up, and holding F does the step (on a phone, one tap of Work works on
 until tapped again). At night the ledger
 tells the day back and offers **Another day**, **Let the years pass** or

@@ -23,6 +23,7 @@ import { STANCE_VOICE, stanceOf } from "../content/plots/stance";
 import { evaluateHostileSpeech, isAuthorityRole } from "../core/prison";
 import { voiceBrief } from "./voice";
 import { AT_ODDS, regardBetween } from "../core/household";
+import { partners } from "../core/kin";
 import { talkOf } from "../content/history/tidings";
 import { householdWays } from "../content/history/households";
 import { residenceFor } from "../content/households/residence";
@@ -163,14 +164,18 @@ function acquaintance(runtime: Runtime, actor: Actor) {
   const state = runtime.engine.state, p = state.player, setting = runtime.engine.world.pack.setting;
   const travel = runtime.timeTravel;
   if (travel && travel.currentYear !== travel.origin.world.pack.setting?.year) return "";
-  const kin = actor.relations?.find((r) => r.other === p.id);
-  if (actor.trust < 0)
-    return `${kin ? `The player is your ${kin.kind}, but you` : "You know the player but"} ${actor.trust < -4 ? "are hostile toward" : "distrust"} them. Past familiarity does not erase this ill feeling.`;
-  if (kin?.kind === "friend")
+  const kin = partners(actor, p) ? "partner" : actor.relations?.find(r => r.other === p.id)?.kind;
+  const distrust = actor.trust < 0 ? `You ${actor.trust < -4 ? "are hostile toward" : "distrust"} them. Past familiarity does not erase this ill feeling.` : "";
+  const beloved = state.bonds?.find(b => b.kind === "beloved" && b.with === actor.id && b.mutual);
+  if (beloved && kin !== "partner")
+    return `You and the player have feelings for each other but are not married to each other.${beloved.secret ? " Keep it private." : ""}${beloved.opposed ? " Your family opposes the relationship." : ""}${distrust ? ` ${distrust}` : ""}`;
+  if (distrust)
+    return `${kin ? `The player is your ${kin}.` : "You know the player."} ${distrust}`;
+  if (kin === "friend")
     return "The player is a friend of yours. Talk to them as a friend would: by name, no introductions, picking up where you left off, with things only friends say.";
-  if (kin || actor.householdId === p.householdId) {
-    const tie = !kin || kin.kind === "co-resident" ? "of your own household, under the same roof" : `your ${kin.kind}`;
-    return `The player is family: ${tie}. You know them as well as anyone. Talk as people who live together do: by name or kin term, no greetings or introductions, about the house, the meals, the work and the others in it, with the ease or the irritation that comes of it.`;
+  if (kin || (actor.householdId && actor.householdId === p.householdId)) {
+    const tie = !kin || kin === "co-resident" ? "a member of your household" : `your ${kin}`;
+    return `The player is ${tie}. You know them as well as anyone. Talk as people who live together do: by name or kin term, no greetings or introductions, about the house, the meals, the work and the others in it, with the ease or the irritation that comes of it.`;
   }
   const households = state.households ?? [];
   const mine = households.find((h) => h.members.includes(p.id));
@@ -392,6 +397,8 @@ export function dialogueContext(runtime: Runtime, actor: Actor, exchange = 0, he
   });
   const tied = (kinds: string[]) => ties.filter((t) => kinds.includes(t.kind)).map((t) => (t.kind === "co-resident" ? t.name : `${t.kind} ${t.name}`));
   const family = tied(["partner", "parent", "child", "parent-in-law", "child-in-law", "ritual-kin"]);
+  if (partners(actor, state.player) && !actor.relations?.some(r => r.other === state.player.id && r.kind === "partner"))
+    family.push(`partner ${state.player.name} (the player)`);
   const house = tied(["co-resident", "servant", "apprentice", "master"]);
   const friends = tied(["friend"]);
   const stats = statsOf(state.manifest.seed, actor);
@@ -440,7 +447,7 @@ export function dialogueContext(runtime: Runtime, actor: Actor, exchange = 0, he
     .map(named);
   const told = (actor.memories ?? []).filter((memory) => memory.startsWith("told:")).map((memory) => `"${memory.slice(5)}"`);
   const brief = setting?.brief, fig = actor.figure, p = state.player;
-  const playerKin = actor.relations?.some((r) => r.other === p.id) || actor.householdId === p.householdId;
+  const playerKin = partners(actor, p) || actor.relations?.some(r => r.other === p.id) || (actor.householdId && actor.householdId === p.householdId);
   const present = brief?.moment?.with.includes(actor.name);
   const known = fig ? `You know the player well${fig.tie ? `: you are their ${fig.tie}` : ""}.` : acquaintance(runtime, actor);
   // The start brief is the day's story: whoever is part of it, or knows the player, is told it.
@@ -462,7 +469,7 @@ export function dialogueContext(runtime: Runtime, actor: Actor, exchange = 0, he
     });
   const gossip = (actor.word ?? []).filter((w) => w.about).slice(0, 3).map((w) => w.act);
   const open = state.asks?.find((x) => x.by === actor.id);
-  const free = !open && actor.trust >= 0 && !intruding && (state.asks?.length ?? 0) < 3 && (actor.age ?? 30) >= 12 && actor.householdId !== state.player.householdId;
+  const free = !open && actor.trust >= 0 && !intruding && (state.asks?.length ?? 0) < 3 && (actor.age ?? 30) >= 12 && !(actor.householdId && actor.householdId === state.player.householdId);
   const want = free ? engine.askFor(actor) : undefined;
   const targets = free ? engine.favourTargets(actor) : undefined;
   const favour = open

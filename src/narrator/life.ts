@@ -4,6 +4,7 @@ import type { Runtime } from "../runtime/session";
 import { formatHistoricalYear as Y } from "../core/calendar";
 import { random } from "../core/random";
 import { inWords, kinWord } from "../core/concerns";
+import { partners } from "../core/kin";
 import { describeStats, statsOf } from "../core/stats";
 import { standingOf } from "../core/standing";
 import { communityProfiles } from "../content/characters/profiles/communities";
@@ -262,8 +263,11 @@ export function lifeOutline(runtime: Runtime, actor: Actor): LifeOutline {
   };
   const everyone = [state.player, ...state.actors];
   const ties = (actor.relations ?? [])
-    .flatMap((r) => { const other = everyone.find((a) => a.id === r.other); return other && other.id !== actor.id && other.kind === "human" && !other.dead ? [{ kind: r.kind, other }] : []; })
-    .sort((a, b) => TIE_ORDER.indexOf(a.kind) - TIE_ORDER.indexOf(b.kind));
+    .flatMap((r) => { const other = everyone.find((a) => a.id === r.other); return other && other.id !== actor.id && other.kind === "human" && !other.dead ? [{ kind: r.kind, other }] : []; });
+  for (const other of everyone)
+    if (other.id !== actor.id && other.kind === "human" && !other.dead && partners(actor, other) && !ties.some((t) => t.kind === "partner" && t.other.id === other.id))
+      ties.push({ kind: "partner", other });
+  ties.sort((a, b) => TIE_ORDER.indexOf(a.kind) - TIE_ORDER.indexOf(b.kind));
   const standing = standingOf(state.manifest.seed, actor);
   const unfree = standing ? !standing.free : actor.origin?.standing === "unfree";
   const visitor = isVisitor(actor.id), real = !!actor.figure?.real;

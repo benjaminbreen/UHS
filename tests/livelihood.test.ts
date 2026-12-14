@@ -413,6 +413,20 @@ it.each([
   expectTradePlaces(e);
 }, 120000);
 
+it("names household work without implying marriage or assigning a day with no work plan", () => {
+  const start = resolveSetting("A housewife in Kochi 360 CE", "aim-1025");
+  if ("error" in start) throw Error(start.error);
+  const e = smallSession(start.setting, "aim-1025");
+  expect(e.state.player.origin?.livelihood).toBe("homemaker");
+  expect(e.workPlan()?.steps.length).toBeGreaterThan(0);
+  expect(e.dailyGoals().find(g => g.slot === "work")?.text).toBe(e.workPlan()?.title);
+  e.state.households = [];
+  e.state.goalDay = undefined;
+  expect(e.workPlan()).toBeUndefined();
+  expect(e.dailyGoals().find(g => g.check.type === "work")).toBeUndefined();
+  expect(e.state.player.role).toBe("Homemaker");
+});
+
 it("fixes the day's places at its first command, whether or not anything looked first", () => {
   const resolved = resolveSetting("A herbalist in Kyoto, 1200 CE", "probe");
   if ("error" in resolved) throw Error(resolved.error);
