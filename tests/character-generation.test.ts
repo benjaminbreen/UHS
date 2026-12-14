@@ -20,6 +20,7 @@ import { deviceTexts, en as deviceText, localDeviceText } from "../src/content/d
 import { itemArt } from "../src/render/item-art";
 import { items } from "../src/content/packs";
 import { lifeOutline, lifeOutlineSchema, lifeStorySchema, localLife, wordCount, type LifeOutline } from "../src/narrator/life";
+import { LifeBook } from "../src/runtime/lives";
 import type { Runtime } from "../src/runtime/session";
 
 const place = (id: string) => {
@@ -826,4 +827,65 @@ describe("a life for everyone you meet", () => {
     expect(real.events.join(" ")).not.toMatch(/\bAt \d+ |wanted/);
     expect(wordCount(localLife(real).paragraphs.join(" "))).toBeGreaterThanOrEqual(300);
   }, 240000);
+
+  it("keeps real historical figures schema-valid in modern settings, legacy packs, and with abbreviations", () => {
+    const modernStart = resolveSetting("Reporter in San Francisco 2025", "real-modern");
+    if ("error" in modernStart) throw Error(modernStart.error);
+    const modernEngine = createSettingSession(modernStart.setting, "real-modern");
+    const modernRuntime = { engine: modernEngine } as unknown as Runtime;
+    const modernAdult = modernEngine.state.actors.find((a) => a.kind === "human" && (a.age ?? 30) >= 25)!;
+
+    const briefs = [
+      "",
+      "A spy.",
+      "Dr. John Snow traced the pump. St. James parish listened.",
+      "Mr. J. R. Smith worked in the U.S. capital for years. Ph.D. thesis followed.",
+      "Signed it. Won the vote. Left early. Held the post. Spoke out.",
+      "A, " + "long clause without breaks ".repeat(25),
+    ];
+    for (const about of briefs) {
+      const actor = { ...modernAdult, figure: { real: true, about } };
+      const life = lifeOutline(modernRuntime, actor);
+      const story = localLife(life);
+      expect(lifeOutlineSchema.safeParse(life).success, about).toBe(true);
+      expect(lifeStorySchema.safeParse(story).success, `${about}: ${wordCount(story.paragraphs.join(" "))}`).toBe(true);
+      expect(life.events.join(" "), about).not.toMatch(/\bAt \d+ |wanted|\b(you|your|I|we)\b|undefined|NaN/);
+      for (const event of life.events) {
+        expect(event.length, event).toBeGreaterThanOrEqual(8);
+        expect(event.length, event).toBeLessThanOrEqual(500);
+      }
+    }
+    const abbrevLife = lifeOutline(modernRuntime, {
+      ...modernAdult,
+      figure: { real: true, about: "Dr. John Snow traced the pump. St. James parish listened." },
+    });
+    expect(abbrevLife.events[0]).toBe("Dr. John Snow traced the pump.");
+    expect(abbrevLife.events[1]).toBe("St. James parish listened.");
+    const shortLife = lifeOutline(modernRuntime, { ...modernAdult, figure: { real: true, about: "A spy." } });
+    expect(shortLife.about).toContain("A spy.");
+
+    // Round-trip through LifeBook export/restore preserves modern real-figure records without dropping them.
+    const realActor = modernEngine.state.actors.find((a) => a.kind === "human" && (a.age ?? 30) >= 25)!;
+    realActor.figure = { real: true, about: "Dr. Jane Roe ran the clinic in St. Paul." };
+    const book = new LifeBook(modernRuntime);
+    const saved = book.meet(realActor);
+    expect(lifeOutlineSchema.safeParse(saved.outline).success).toBe(true);
+    expect(lifeStorySchema.safeParse(saved.story).success).toBe(true);
+    const restored = new LifeBook(modernRuntime);
+    restored.restore(book.export());
+    expect(restored.get(realActor)?.story).toEqual(saved.story);
+
+    // Legacy packs without a regional setting still meet both schemas for real figures.
+    for (const pack of ["roman", "neolithic"] as const) {
+      const engine = createSession(pack, "real-legacy");
+      const runtime = { engine } as unknown as Runtime;
+      const actor = engine.state.actors.find((a) => a.kind === "human")!;
+      for (const about of ["", "Dr. Galen wrote notes.", "A spy."]) {
+        const life = lifeOutline(runtime, { ...actor, figure: { real: true, about } });
+        const story = localLife(life);
+        expect(lifeOutlineSchema.safeParse(life).success, `${pack}:${about}`).toBe(true);
+        expect(lifeStorySchema.safeParse(story).success, `${pack}:${about}:${wordCount(story.paragraphs.join(" "))}`).toBe(true);
+      }
+    }
+  }, 120000);
 });
