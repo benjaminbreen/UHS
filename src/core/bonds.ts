@@ -22,6 +22,7 @@ export type Bond = {
 const unpartnered = (a: Actor) => !a.relations?.some((r) => r.kind === "partner");
 
 export function bondsFor(s: Snapshot, setting: WorldSetting | undefined): Bond[] {
+  if (setting?.environment?.start === "wanderer") return [];
   const p = s.player, seed = s.manifest.seed, age = p.age ?? 30;
   const r = (...k: string[]) => random(seed, "bond", ...k);
   const pick = <T,>(xs: T[], key: string) => xs[Math.floor(r(key, "pick") * xs.length)];

@@ -501,43 +501,95 @@ const ROAM =
   /\b(?:(?:run|jog|sprint|walk|wander|stroll|pace|roam|dash)\w* (?:a?round|about)|stretch (?:my|your) legs|go (?:for )?a (?:walk|run|stroll|jog)|^\s*(?:wander|roam|run|jog)\s*$)/i;
 const SEEK =
   /^\s*(?:find|look for|search for|go (?:and )?(?:to|see|find)|visit|see|where(?:'s| is))\s+(.+?)[?.!]*\s*$/i;
-const KIN: Record<string, SocialRelationKind> = {
+const KIN: Record<string, SocialRelationKind> = Object.assign(Object.create(null), {
   husband: "partner", wife: "partner", spouse: "partner", partner: "partner",
   mother: "parent", father: "parent", mum: "parent", mom: "parent", dad: "parent", parent: "parent",
-  son: "child", daughter: "child", child: "child", kid: "child",
+  son: "child", daughter: "child", child: "child", children: "child", kid: "child",
   friend: "friend", master: "master", apprentice: "apprentice",
-};
+});
 type SocialRelationKind = NonNullable<Actor["relations"]>[number]["kind"];
+type KinSpec = { kin: SocialRelationKind; sex?: "male" | "female"; extra: string[] };
+const IN_LAW = /\b(mother|father|parent|son|daughter|child)s?(?:[-\s]+in[-\s]+law)\b/i;
+const POSSESSIVE_NOUN = /\b(?!(?:where|who|what|that|there|here|it|he|she)['’]s\b)[a-z\u00c0-\u024f-]+['’]s\b/i;
+const KIN_FILLER = /^(?:my|our|the|a|an|own|old|elder|eldest|young|younger|youngest|little|dear|late|good|best|closest|nearest|other|please|now|here|today|around|nearby|again|first|right|still|just|already|anywhere|somewhere)$/;
 const nameWords = (phrase: string) => phrase.toLowerCase().split(/[^a-z\u00c0-\u024f]+/).filter(w => w.length > 1);
-const kinWord = (words: string[]) => words.find(w => KIN[w] ?? KIN[w.replace(/s$/, "")]);
+const kinOfWord = (w: string): SocialRelationKind | undefined => {
+  if (Object.hasOwn(KIN, w)) return KIN[w];
+  const stem = w.replace(/s$/, "");
+  return Object.hasOwn(KIN, stem) ? KIN[stem] : undefined;
+};
+const kinSex = (word: string): "male" | "female" | undefined =>
+  /^(?:husband|father|dad|son)/.test(word) ? "male" : /^(?:wife|mother|mum|mom|daughter)/.test(word) ? "female" : undefined;
+
+function kinTerm(clause: string): KinSpec | undefined {
+  if (POSSESSIVE_NOUN.test(clause)) return undefined;
+  let kin: SocialRelationKind | undefined;
+  let sex: "male" | "female" | undefined;
+  let rest: string;
+  const inLaw = IN_LAW.exec(clause);
+  if (inLaw) {
+    const base = inLaw[1].toLowerCase();
+    kin = /^(?:mother|father|parent)/.test(base) ? "parent-in-law" : "child-in-law";
+    sex = kinSex(base);
+    rest = `${clause.slice(0, inLaw.index)} ${clause.slice(inLaw.index + inLaw[0].length)}`;
+  } else {
+    const word = nameWords(clause).find(w => kinOfWord(w));
+    if (!word) return undefined;
+    kin = kinOfWord(word)!;
+    sex = kinSex(word);
+    rest = clause.replace(new RegExp(`\\b${word}\\b`, "i"), " ");
+  }
+  rest = rest.replace(/\b(?:at|in|by|near|on|from|outside|inside|who|that)\b.*$/i, "");
+  return { kin, sex, extra: nameWords(rest).filter(w => !KIN_FILLER.test(w)) };
+}
+
+function kinSpecs(phrase: string): { possessive: boolean; specs: KinSpec[]; bare: boolean } {
+  const possessive = /\b(?:my|our)\b/i.test(phrase);
+  const parts = phrase.split(/\b(?:and|or)\b/i);
+  const split = parts.length > 1 ? parts.map(kinTerm) : [];
+  if (split.length > 1 && split.every((x): x is KinSpec => !!x))
+    return { possessive, specs: split, bare: false };
+  const single = kinTerm(phrase);
+  const specs = single ? [single] : [];
+  const bare = !possessive && specs.length === 1 && specs[0].extra.length === 0 && !/\b(?:the|an?)\b/i.test(phrase);
+  return { possessive, specs, bare };
+}
 
 /** The person a phrase names: kin by relation ("my husband"), anyone by name. */
 export function personNamed(phrase: string, engine: Engine): Actor | undefined {
+  if (POSSESSIVE_NOUN.test(phrase)) return undefined;
   const s = engine.state,
     p = s.player;
-  const words = nameWords(phrase);
-  const word = kinWord(words);
-  const kin = word && (KIN[word] ?? KIN[word.replace(/s$/, "")]);
-  const sex = word && (/^(?:husband|father|dad|son)/.test(word) ? "male" : /^(?:wife|mother|mum|mom|daughter)/.test(word) ? "female" : undefined);
-  if (kin) {
-    const names = words.filter(w => w !== word && !/^(my|our|the)$/.test(w));
-    return s.actors.find(a => a.kind === "human" && !a.dead && a.id !== p.id &&
-      (kin === "partner" ? partners(p, a) : p.relations?.some(r => r.kind === kin && r.other === a.id)) &&
-      (!sex || sexOf(a) === sex) && names.every(w => nameWords(a.name).includes(w)));
-  }
-  const named = s.actors.filter(
-    (a) =>
-      a.kind === "human" &&
-      a.id !== "player" &&
-      words.some((w) => a.name.toLowerCase().split(/\s+/).includes(w)),
-  );
-  // Your own people first, then whoever is nearest.
+  const dist = (a: Actor) => Math.hypot(a.pos.x - p.pos.x, a.pos.y - p.pos.y);
+  const findKin = (specs: KinSpec[]) => {
+    const matches = s.actors.filter(a => {
+      if (a.kind !== "human" || a.dead || a.id === p.id) return false;
+      const fig = a.figure?.tie ? kinTerm(a.figure.tie.replace(/\b(?:of|to|for|from|with)\b.*$/i, "")) : undefined;
+      return specs.some(({ kin, sex, extra }) => {
+        if (sex && sexOf(a) !== sex) return false;
+        const linked = kin === "partner" ? partners(p, a) : !!p.relations?.some(r => r.kind === kin && r.other === a.id);
+        const briefed = !!fig && fig.kin === kin && (!fig.sex || !sex || fig.sex === sex);
+        return (linked || briefed) && extra.every(w => nameWords(a.name).includes(w));
+      });
+    });
+    return matches.sort((a, b) => dist(a) - dist(b))[0];
+  };
+  const { possessive, specs, bare } = kinSpecs(phrase);
+  if (possessive && specs.length) return findKin(specs);
+  const words = nameWords(phrase.replace(/^\s*(?:the|an?)\s+(?=\S)/i, ""));
+  const hits = (a: Actor) => {
+    const parts = nameWords(a.name);
+    return words.filter(w => parts.includes(w)).length;
+  };
+  const named = s.actors.filter(a => a.kind === "human" && !a.dead && a.id !== "player" && hits(a) > 0);
+  // Most matching name tokens first, then your own people, then whoever is nearest.
   const mine = new Set((p.relations ?? []).map((r) => r.other));
-  return named.sort(
-    (a, b) =>
-      Number(mine.has(b.id)) - Number(mine.has(a.id)) ||
-      Math.hypot(a.pos.x - p.pos.x, a.pos.y - p.pos.y) - Math.hypot(b.pos.x - p.pos.x, b.pos.y - p.pos.y),
+  const byName = named.sort(
+    (a, b) => hits(b) - hits(a) || Number(mine.has(b.id)) - Number(mine.has(a.id)) || dist(a) - dist(b),
   )[0];
+  if (byName) return byName;
+  if (bare) return findKin(specs);
+  return undefined;
 }
 
 const WORK =
@@ -549,7 +601,10 @@ export function parsePlan(input: string, engine: Engine): Plan | { kind: "missin
   const seek = SEEK.exec(input);
   const who = seek && personNamed(seek[1], engine);
   if (who) return { kind: "seek", actor: who.id, label: who.name };
-  if (seek && kinWord(nameWords(seek[1]))) return { kind: "missing-kin" };
+  if (seek) {
+    const { possessive, specs } = kinSpecs(seek[1]);
+    if (possessive && specs.length) return { kind: "missing-kin" };
+  }
   if (WORK.test(input)) return { kind: "workday" };
   const edge = EDGE.test(input);
   const heading = (Object.keys(COMPASS) as (keyof typeof COMPASS)[]).find((d) =>

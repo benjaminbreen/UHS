@@ -126,8 +126,58 @@ describe("typed errands", () => {
     e.state.player.relations = [];
     b.relations = [{ other: "player", kind: "partner" }];
     expect(personNamed("my wife", e)?.id).toBe(b.id);
+    expect(personNamed("my wife now", e)?.id).toBe(b.id);
+    expect(parsePlan("where is my wife now?", e)).toMatchObject({ kind: "seek", actor: b.id });
+    expect(parsePlan("go to my wife's house", e)).toBeUndefined();
+    expect(parsePlan("find my wife's horse", e)).toBeUndefined();
     b.dead = "illness";
     expect(personNamed("my spouse", e)).toBeUndefined();
+  });
+
+  it("handles role searches, prototype keys, kin phrasing, in-laws, kin-word names, and woven figures", async () => {
+    const e = smallSession(panelSetting("london", 1400), "autopilot-kin-edge");
+    const [a, b, c] = e.state.actors.filter((x) => x.kind === "human" && x.id !== "player");
+    e.state.player.relations = [];
+    for (const x of e.state.actors) x.relations = [];
+    // Prototype keys never match KIN.
+    expect(parsePlan("find constructor", e)).toBeUndefined();
+    expect(parsePlan("find constructors", e)).toBeUndefined();
+    expect(parsePlan("find toString", e)).toBeUndefined();
+    // Non-possessive role searches fall through to findNearest instead of missing-kin.
+    a.name = "Thomas Cooper";
+    a.role = "Master Smith";
+    a.pos = { ...e.state.player.pos, x: e.state.player.pos.x + 5 };
+    expect(parsePlan("find the master smith", e)).toBeUndefined();
+    expect(parsePlan("find the apprentice", e)).toBeUndefined();
+    expect(parsePlan("find a child", e)).toBeUndefined();
+    const runtime = new Runtime(e, { cacheTerrain: false });
+    expect((await runtime.say("find the master smith")).text).not.toContain("no record");
+    // Actors whose names contain a KIN word remain findable by name and errand.
+    b.name = "Nguyen Son";
+    Object.assign(b, { origin: { ...b.origin, sex: "male" } });
+    expect(parsePlan("find Nguyen Son", e)).toMatchObject({ kind: "seek", actor: b.id, label: "Nguyen Son" });
+    expect(planOf({ kind: "seek", target: "Nguyen Son" }, e)).toMatchObject({ kind: "seek", actor: b.id });
+    expect(parsePlan("find my son", e)).toEqual({ kind: "missing-kin" });
+    // Natural phrasing, multi-kin queries, in-laws, and possessed nouns.
+    Object.assign(a, { origin: { ...a.origin, sex: "male" } });
+    Object.assign(c, { origin: { ...c.origin, sex: "female" } });
+    e.state.player.relations = [
+      { other: a.id, kind: "partner" },
+      { other: c.id, kind: "parent" },
+    ];
+    expect(parsePlan("find my husband please", e)).toMatchObject({ kind: "seek", actor: a.id });
+    expect(parsePlan("find my old mother", e)).toMatchObject({ kind: "seek", actor: c.id });
+    expect(parsePlan("find my mother and father", e)).toMatchObject({ kind: "seek", actor: c.id });
+    expect(parsePlan("find my mother-in-law", e)).toEqual({ kind: "missing-kin" });
+    expect(parsePlan("go to my mother's house", e)).toBeUndefined();
+    expect(parsePlan("find my husband's horse", e)).toBeUndefined();
+    e.state.player.relations = [{ other: c.id, kind: "parent-in-law" }];
+    expect(parsePlan("find my mother-in-law", e)).toMatchObject({ kind: "seek", actor: c.id });
+    // Briefed figures with actor.figure.tie are found by possessive kin phrases.
+    e.state.player.relations = [];
+    a.figure = { real: true, tie: "husband", about: "Your spouse" };
+    expect(personNamed("my husband", e)?.id).toBe(a.id);
+    expect(parsePlan("find my husband", e)).toMatchObject({ kind: "seek", actor: a.id });
   });
 
   it("takes an errand from the narrator only when the world has it", () => {

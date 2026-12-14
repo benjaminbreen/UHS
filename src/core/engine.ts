@@ -17242,7 +17242,7 @@ export class Engine {
       activity: "Exploring",
     };
     s.ailments = (s.ailments ?? []).filter((a) => a.who !== "player").map((a) => (a.who === id ? { ...a, who: "player" } : a));
-    s.bonds = s.bonds?.filter((b) => b.with !== id);
+    s.bonds = [];
     if (s.baby?.with === id) s.baby.with = "player";
     if (s.plot) for (const [role, who] of Object.entries(s.plot.cast)) if (who === id) delete s.plot.cast[role];
     s.relationships = undefined;

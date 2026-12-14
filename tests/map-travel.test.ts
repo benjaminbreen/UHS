@@ -825,3 +825,22 @@ it("preserves continuity across map travel, moved workers, save/restore, replace
     stop();
   } finally { runtime.dispose(); }
 });
+
+it("clears fabricated bonds on fresh travel maps while preserving saved bonds on return", async () => {
+  const { make, exits, runtime } = fixture();
+  const home = runtime.engine, away = make(b);
+  const homeBeloved = home.state.actors.find((x) => x.kind === "human")!;
+  const awayStranger = away.state.actors.find((x) => x.kind === "human")!;
+  home.state.bonds = [{ kind: "beloved", with: homeBeloved.id, mutual: true }];
+  away.state.bonds = [{ kind: "beloved", with: awayStranger.id, mutual: true }];
+  home.world.blocked = away.world.blocked = () => false;
+  const travel = new MapTravel(runtime, a, 1300, async (id) => (id === b ? away : home), exits, () => []);
+  try {
+    await travel.cross(travel.entrances[0]);
+    expect(runtime.engine.state.bonds).toEqual([]);
+    await travel.cross(travel.entrances[0]);
+    expect(runtime.engine.state.bonds).toEqual([{ kind: "beloved", with: homeBeloved.id, mutual: true }]);
+  } finally {
+    runtime.dispose();
+  }
+});
