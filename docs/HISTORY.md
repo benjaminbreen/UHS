@@ -59,7 +59,7 @@ household practices, products, fauna looks, tidings, deaths and law all use it. 
 add dated content: put records in a subject or regional file and give each a
 scope.
 
-The Atlantic household rule in `households/bondage.ts` uses local cutoffs
+The Atlantic household rule in `src/content/households/bondage.ts` uses local cutoffs
 from Saint-Domingue's 1793 emancipation onward. A cutoff excludes the whole
 year; it does not date a particular person's freedom. The rule concerns
 ownership, not every form of forced labour. The separate population rules
