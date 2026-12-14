@@ -9220,17 +9220,34 @@ button:disabled {
   border: 1px solid #8f7f5580;
   border-radius: 8px;
   text-align: left;
-  cursor: pointer;
   overflow: hidden;
   animation: rise-in 0.3s ease-out both;
-  transition:
-    border-color 0.2s,
-    transform 0.2s cubic-bezier(0.2, 1.4, 0.4, 1);
+  transition: border-color 0.2s ease-out;
 }
-.today-aim:hover {
-  border-color: var(--gold);
-  transform: translateX(2px);
+.aim-details {
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
 }
+.aim-details b { transition: color 0.15s ease-out; }
+@media (hover: hover) and (pointer: fine) {
+  .today-aim:has(.aim-details:hover:not(:disabled)) { border-color: var(--gold); }
+  .aim-details:hover:not(:disabled) b { color: var(--gold); }
+}
+.today-aim .aim-action {
+  margin-top: 4px;
+  min-height: 44px;
+  padding: 6px 12px;
+  background: var(--gold);
+  color: var(--ink);
+  border-radius: 4px;
+  font: 600 15px/1.3 var(--sans);
+}
+.today-aim .aim-action:hover:not(:disabled) { background: var(--gold); filter: brightness(1.08); }
+.today-aim .aim-action:disabled { background: var(--line); color: var(--cream); }
 .today-aim small,
 .today-head,
 .today-text small {

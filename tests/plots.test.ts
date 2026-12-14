@@ -1,11 +1,14 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { Runtime } from "../src/runtime/session";
-import { endPlot, plotKnown, plotLine, startPlot, stepPlot, type PlotState } from "../src/core/plot";
+import { snapshotSchema } from "../src/runtime/schema";
+import { ailmentDef, healthPerson, start as startAilment } from "../src/core/health";
+import { composeIntro } from "../src/core/intro";
+import { endPlot, plotKnown, plotLine, plotRoleKnown, startPlot, stepPlot, type PlotState } from "../src/core/plot";
 import { STANCE_VOICE, stanceOf } from "../src/content/plots/stance";
 import { PLOTS } from "../src/content/plots";
 import { accused } from "../src/content/plots/accused";
 import { commission } from "../src/content/plots/commission";
-import { debt } from "../src/content/plots/debt";
+import { debt, washdayDebt } from "../src/content/plots/debt";
 import { feast } from "../src/content/plots/feast";
 import { maneater } from "../src/content/plots/maneater";
 import { raid } from "../src/content/plots/raid";
@@ -45,7 +48,7 @@ const act = (e: Engine, command: PlayerCommand) =>
 
 describe("plot templates", () => {
   it("word every line their opening, developments and endings call for", () => {
-    for (const plot of PLOTS) {
+    for (const plot of [...PLOTS, washdayDebt]) {
       const called = ["aim", "intro", "threat", ...plot.endings.map((e) => e.id), ...(plot.journal?.notes.map((n) => n.line) ?? []),
         ...[...plot.opening, ...plot.developments.flatMap((d) => d.then)].flatMap((e) =>
           e.type === "choose" ? [e.line, ...e.choices.map((c) => `${c.id}:label`)] : "line" in e ? [e.line] : [])];
@@ -203,6 +206,380 @@ describe("plot templates", () => {
     const plot = { id: "accused", wording: accused.wording.length - 1, words: { thing: "a hen", amount: "two baskets", due: "by sundown" }, cast: {} } as unknown as PlotState;
     expect(plotLine(plot, "accuse", undefined, "bully")).toBe("You stole a hen from me. I want two baskets for it by sundown. If I don't get it, I'll tell everyone here you're a thief.");
     expect(plotLine({ ...plot, wording: 0 }, "accuse", undefined, "bully")).toContain("magistrate");
+  });
+});
+
+function washday(community = "african-diaspora", cash = 0, seed = "fixture") {
+  const local = { ...setting, year: 1853, placeId: "city-richmond", characterRevision: 1 as const, employmentRevision: 1 as const, economyRevision: 1 as const };
+  const e = smallSession(local, seed), s = e.state, [home, shop] = s.households!;
+  const creditor = s.actors[2], friend = s.actors[4];
+  s.clock = 5 * 3600;
+  Object.assign(s.player.origin!, { community, livelihood: "washerwoman", standing: "free" });
+  s.player.age = 47;
+  s.player.inventory.coin = cash;
+  s.player.relations = [{ other: friend.id, kind: "friend", reciprocal: "friend" }];
+  creditor.origin!.standing = friend.origin!.standing = "free";
+  friend.trust = 2;
+  friend.inventory.coin = 1;
+  shop.makes = ["bread"];
+  shop.producers = { bread: creditor.id };
+  home.owes = shop.id;
+  home.credit = { good: "bread", from: shop.id, seller: creditor.id, debtor: s.player.id, amount: 6, reason: "household", repayment: "money" };
+  const steps = () => ["water", "wash", "dry"].map(name => ({ name }));
+  const p = startPlot(s, local, undefined, undefined, undefined, steps)!;
+  const visit = (actor: typeof friend, action: "talk" | "pay" = "talk") => {
+    actor.pos = { ...s.player.pos };
+    expect(act(e, { type: "interact", action, target: actor.id }).status).toBe("completed");
+  };
+  const answer = (line: string, choice = 0) => {
+    const card = `plot:debt:${line}`;
+    expect(e.cards.some(c => c.choose?.card === card && e.canShowCard(c)), line).toBe(true);
+    e.cards.length = 0;
+    const command = { type: "choose", card, choice } as const;
+    expect(act(e, command).status).toBe("completed");
+    return command;
+  };
+  const finish = () => {
+    s.economy = { hour: 13, stock: {}, short: {}, work: { stage: 3, day: 0, done: true } };
+    s.clock += 8 * 3600;
+    p.fired.push("worked");
+  };
+  return { e, s, p, home, creditor, friend, local, steps, visit, answer, finish };
+}
+
+describe("Richmond washing on credit", () => {
+  it("requires a trip home, a second talk and a confirmed delivery for one dollar off", () => {
+    const { e, s, p, home, creditor, visit, answer, finish } = washday();
+    const today = () => taskView({ engine: e } as Runtime, { kind: "plot" });
+    expect(plotKnown(p)).toBe(true);
+    expect(today()?.where?.actor).toBe(creditor.id);
+    expect(today()?.facts.map(f => f.text).join(" ")).toContain("jail fees");
+    expect(s.permissions[creditor.id]).toBe(p.deadline);
+    visit(creditor);
+    expect(p.asking?.line).toBe("check");
+    answer("check");
+    expect(today()?.where?.label).toContain("Home");
+    s.player.pos = { ...doorApproach(e.world.places.find(a => a.id === home.residence)!), space: "outside" };
+    e.advance(120);
+    answer("home");
+    expect(today()?.where?.actor).toBe(creditor.id);
+    visit(creditor);
+    answer("order");
+    expect(home.credit?.amount).toBe(6);
+    expect(s.lifeAim?.text).toContain("Washing day");
+    expect(e.stepPlace({ name: "wash", task: "Wash", at: "well" })?.pos.space).toBe(home.residence);
+    finish();
+    visit(creditor);
+    const cmd = answer("credit-ready");
+    expect(e.cards.some(c => c.speaker === creditor.id && c.text.includes("$5"))).toBe(true);
+    expect(act(e, cmd).status).toBe("rejected");
+    expect([p.owed, home.credit?.amount, s.player.inventory.coin]).toEqual([5, 5, 0]);
+  });
+
+  it.each([0, 6])("keeps the wage separate from Pay with %i coins at the start", (cash) => {
+    const { e, s, p, home, creditor, friend, visit, answer, finish } = washday(undefined, cash);
+    visit(creditor);
+    answer("check", 1);
+    visit(friend);
+    answer("sheets");
+    if (cash) visit(creditor, "pay");
+    expect(p.ended).toBeUndefined();
+    finish();
+    visit(friend);
+    const cmd = answer("cash-ready");
+    expect(act(e, cmd).status).toBe("rejected");
+    expect([friend.inventory.coin, s.player.inventory.coin, p.owed]).toEqual([0, 1, 6 - cash]);
+    if (!cash) {
+      visit(creditor, "pay");
+      expect([s.player.inventory.coin, p.owed, home.credit?.amount]).toEqual([0, 5, 5]);
+      expect(home.owes).toBeDefined();
+    } else {
+      expect(home.credit).toBeUndefined();
+      expect(home.owes).toBeUndefined();
+      expect(p.ended).toBe("paid");
+    }
+  });
+
+  it("allows a direct order outside the rule, but cash alone does not remove the check", () => {
+    const direct = washday("us-anglo");
+    direct.visit(direct.creditor);
+    direct.answer("order");
+    expect(direct.p.words.proof).toBe("");
+    const rich = washday(undefined, 6);
+    rich.visit(rich.creditor);
+    expect(rich.p.asking?.line).toBe("check");
+    rich.visit(rich.creditor, "pay");
+    expect(rich.p.ended).toBe("paid");
+    expect(rich.home.credit).toBeUndefined();
+  });
+
+  it("credits only the unpaid remainder after a partial payment", () => {
+    const { s, p, home, creditor, visit, answer, finish } = washday("us-anglo", 5);
+    visit(creditor);
+    answer("order");
+    visit(creditor, "pay");
+    expect(home.credit?.amount).toBe(1);
+    finish();
+    visit(creditor);
+    answer("credit-ready");
+    expect([p.ended, p.owed, home.credit, home.owes, s.player.inventory.coin]).toEqual(["paid", 0, undefined, undefined, 0]);
+    expect(s.record?.some(entry => entry.line.includes("We're even"))).toBe(true);
+  });
+
+  it("does not create a coin when the customer ran short", () => {
+    const { e, s, friend, creditor, visit, answer, finish } = washday();
+    visit(creditor);
+    answer("check", 1);
+    visit(friend);
+    answer("sheets");
+    finish();
+    friend.inventory.coin = 0;
+    visit(friend);
+    answer("cash-ready");
+    expect(s.player.inventory.coin).toBe(0);
+    expect(e.cards.some(c => c.speaker === friend.id && c.text.includes("can't pay"))).toBe(true);
+  });
+
+  it("withdraws an unanswered offer once work starts and omits a friend who cannot hire", () => {
+    const { e, s, creditor, friend, local, steps, visit } = washday();
+    delete s.plot;
+    friend.inventory.coin = 0;
+    const p = startPlot(s, local, undefined, undefined, undefined, steps)!;
+    visit(creditor);
+    expect(p.asking?.choices.map(c => c.id)).toEqual(["fetch", "pass"]);
+    s.economy = { hour: 6, stock: {}, short: {}, work: { stage: 1, day: 0 } };
+    e.advance(120);
+    expect(act(e, { type: "choose", card: "plot:debt:check", choice: 0 }).status).toBe("rejected");
+    expect(p.owed).toBe(6);
+  });
+
+  it("distinguishes refusal from missing an accepted delivery and rejects a late confirmation", () => {
+    for (const accepted of [false, true]) {
+      const { e, s, p, home, creditor, visit, answer, finish } = washday("us-anglo");
+      visit(creditor);
+      answer("order", accepted ? 0 : 2);
+      if (accepted) {
+        finish();
+        visit(creditor);
+      }
+      const trust = creditor.trust;
+      s.clock = p.deadline;
+      expect(act(e, { type: "choose", card: "plot:debt:credit-ready", choice: 0 }).status).toBe("rejected");
+      e.advance(120);
+      expect(creditor.trust).toBe(trust - Number(accepted));
+      expect(home.credit?.amount).toBe(6);
+      expect(p.ended).toBe(accepted ? "missed" : "unpaid");
+    }
+  });
+
+  it("does not turn an uncertain status, other place, year, late hour, old age, illness or job into the encounter", () => {
+    const { s, local, steps } = washday();
+    for (const change of [{ year: 1854 }, { placeId: "london" }, { standing: "unfree" }, { standing: undefined }, { job: "cook" }, { clock: 10 * 3600 }, { clock: 18 * 3600 }, { age: 76 }, { ill: true }]) {
+      const next = structuredClone(s);
+      delete next.plot;
+      if ("standing" in change) next.player.origin!.standing = change.standing as "unfree" | undefined;
+      if ("clock" in change && change.clock !== undefined) next.clock = change.clock;
+      if ("age" in change && change.age !== undefined) next.player.age = change.age;
+      if ("ill" in change) next.ailments = [startAilment(next.manifest.seed, ailmentDef("fever"), next.player, healthPerson(next.player, local), next.clock, true, false)];
+      const draw = startPlot(next, { ...local, ...change }, undefined, undefined, undefined,
+        "job" in change ? () => [{ name: "cook" }] : steps);
+      expect(draw?.fired ?? []).not.toContain("washday");
+    }
+  });
+
+  it("validates snapshots across washday prompts, formats intro and unpaid early, and recovers doorstep after dismissal or restore", () => {
+    for (const community of ["african-diaspora", "us-anglo"] as const) {
+      const { e, s, p, creditor, local, visit } = washday(community);
+      expect(() => snapshotSchema.parse(e.snapshot())).not.toThrow();
+      expect(plotLine(p, "unpaid", s)).toContain("$6");
+      const intro = composeIntro(s, local).body.flat().map((x) => x.text).join("");
+      expect(intro.includes("register")).toBe(community === "african-diaspora");
+      visit(creditor);
+      expect(() => snapshotSchema.parse(e.snapshot())).not.toThrow();
+      expect(p.asking?.choices.some((c) => "requires" in c)).toBe(false);
+    }
+    const { e, s, p, home, creditor, local, visit, answer } = washday();
+    const door = { ...doorApproach(e.world.places.find((a) => a.id === home.residence)!), space: "outside" as const };
+    visit(creditor);
+    answer("check");
+    s.player.pos = { ...door };
+    e.advance(120);
+    expect(e.cards.some((c) => c.choose?.card === "plot:debt:home")).toBe(true);
+    e.cards.length = 0;
+    s.player.pos = { x: door.x + 10, y: door.y, space: "outside" };
+    e.advance(120);
+    expect(p.asking?.shown).toBeUndefined();
+    s.player.pos = { ...door };
+    e.advance(120);
+    expect(e.cards.some((c) => c.choose?.card === "plot:debt:home")).toBe(true);
+    const saved = snapshotSchema.parse(e.snapshot());
+    expect(saved.plot?.asking?.shown).toBe(true);
+    startPlot(saved, local);
+    expect(saved.plot?.asking?.shown).toBeUndefined();
+  });
+
+  it("keeps indoor washday uncached before startPlot, exposes us-anglo creditor, suppresses house-well cards on arrive, and keeps indoor pos with outdoor bearing", () => {
+    const { e, s, p, home, creditor, visit, answer } = washday("us-anglo", 0, "playtest");
+    expect(plotRoleKnown(p, creditor.id)).toBe(true);
+    expect(s.lifeAim?.subjects).toContain(creditor.id);
+    const opening = taskView({ engine: e } as Runtime, { kind: "plot" });
+    expect(opening?.where?.actor).toBe(creditor.id);
+    expect(opening?.facts.some((f) => f.label === "The law")).toBe(false);
+    e.runEconomy();
+    expect(e.workPlan()?.places[0]?.pos.space).toBe(home.residence);
+    visit(creditor);
+    answer("order");
+    const spot = e.workPlan()!.places[0]!;
+    const enter = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dy]) => {
+      s.player.pos = { x: spot.pos.x + dx, y: spot.pos.y + dy, space: spot.pos.space };
+      return e.validate({ type: "move", dx: -dx, dy: -dy }) === undefined;
+    })!;
+    expect(enter).toBeDefined();
+    expect(act(e, { type: "move", dx: -enter[0], dy: -enter[1] }).status).toBe("completed");
+    expect(s.economy?.work?.drawn).toBe(0);
+    expect(s.economy?.work?.card).toBeUndefined();
+    const entrance = e.world.place(home.residence!)!.entrance;
+    s.player.pos = { x: entrance.x + 20, y: entrance.y, space: "outside" };
+    const view = taskView({ engine: e } as Runtime, { kind: "plot" });
+    expect(view?.where?.pos).toEqual(spot.pos);
+    expect(view?.where?.label).toMatch(/west/);
+  });
+
+  it("preserves deadline permission after talk, closes unanswered offers at 10 am, filters dead friends, and guards away and missed-cash", () => {
+    const { e, s, p, creditor, visit } = washday();
+    creditor.trust = 2;
+    visit(creditor);
+    e.advance(60);
+    expect(s.permissions[creditor.id]).toBe(p.deadline);
+    s.clock = p.deadline - 8 * 3600;
+    e.advance(60);
+    expect(p.fired).toContain("closed");
+    expect(p.asking).toBeUndefined();
+
+    const deadFriend = washday();
+    deadFriend.friend.dead = "fever";
+    deadFriend.visit(deadFriend.creditor);
+    expect(deadFriend.p.asking?.choices.map((c) => c.id)).toEqual(["fetch", "pass"]);
+
+    const missedCash = washday(undefined, 6);
+    missedCash.visit(missedCash.creditor);
+    missedCash.answer("check", 1);
+    missedCash.visit(missedCash.friend);
+    missedCash.answer("sheets");
+    missedCash.visit(missedCash.creditor, "pay");
+    const trust = missedCash.friend.trust;
+    missedCash.s.clock = missedCash.p.deadline;
+    missedCash.e.advance(120);
+    expect([missedCash.p.ended, missedCash.friend.trust]).toEqual(["missed", trust - 1]);
+
+    const afterDeliver = washday();
+    afterDeliver.visit(afterDeliver.creditor);
+    afterDeliver.answer("check", 1);
+    afterDeliver.visit(afterDeliver.friend);
+    afterDeliver.answer("sheets");
+    afterDeliver.finish();
+    afterDeliver.visit(afterDeliver.friend);
+    afterDeliver.answer("cash-ready");
+    afterDeliver.friend.dead = "fever";
+    afterDeliver.e.advance(120);
+    expect(afterDeliver.p.ended).toBeUndefined();
+
+    const afterPass = washday(undefined, 6);
+    afterPass.visit(afterPass.creditor);
+    afterPass.answer("check", 1);
+    afterPass.visit(afterPass.friend);
+    afterPass.answer("sheets", 1);
+    afterPass.friend.dead = "fever";
+    afterPass.e.advance(120);
+    expect(afterPass.p.ended).toBeUndefined();
+    afterPass.visit(afterPass.creditor, "pay");
+    expect([afterPass.p.ended, afterPass.p.owed]).toEqual(["paid", 0]);
+
+    const afterClosed = washday(undefined, 6);
+    afterClosed.visit(afterClosed.creditor);
+    afterClosed.answer("check", 1);
+    afterClosed.s.clock = afterClosed.p.deadline - 8 * 3600;
+    afterClosed.e.advance(60);
+    expect(afterClosed.p.fired).toContain("closed");
+    afterClosed.friend.dead = "fever";
+    afterClosed.e.advance(120);
+    expect(afterClosed.p.ended).toBeUndefined();
+    afterClosed.visit(afterClosed.creditor, "pay");
+    expect([afterClosed.p.ended, afterClosed.p.owed]).toEqual(["paid", 0]);
+
+    const deadCreditorDuringCash = washday();
+    deadCreditorDuringCash.visit(deadCreditorDuringCash.creditor);
+    deadCreditorDuringCash.answer("check", 1);
+    deadCreditorDuringCash.visit(deadCreditorDuringCash.friend);
+    deadCreditorDuringCash.answer("sheets");
+    deadCreditorDuringCash.creditor.dead = "fever";
+    deadCreditorDuringCash.e.advance(120);
+    expect(deadCreditorDuringCash.p.ended).toBeUndefined();
+    deadCreditorDuringCash.finish();
+    deadCreditorDuringCash.visit(deadCreditorDuringCash.friend);
+    deadCreditorDuringCash.answer("cash-ready");
+    expect([deadCreditorDuringCash.s.player.inventory.coin, deadCreditorDuringCash.p.ended]).toEqual([1, "away"]);
+  });
+
+  it("grants house access for a lodged creditor's host owner and preserves spoken cards across 10 am and 6 pm talk advances", () => {
+    const lodged = washday();
+    const hostHouse = lodged.e.world.places.find(pl => pl.owner && pl.owner !== lodged.s.player.id && pl.owner !== lodged.creditor.id)!;
+    hostHouse.access = "household";
+    const hostHh = lodged.s.households!.find(h => h.residence === hostHouse.id) ?? {
+      id: `household-${hostHouse.owner}`, members: [hostHouse.owner!], residence: hostHouse.id, home: { ...hostHouse.entrance, space: "outside" }, storeId: "store-host",
+    };
+    if (!lodged.s.households!.includes(hostHh)) lodged.s.households!.push(hostHh);
+    const credHh = lodged.s.households!.find(h => h.members.includes(lodged.creditor.id))!;
+    credHh.residence = hostHouse.id;
+    lodged.s.actors.forEach(a => { a.trust = 1; });
+    lodged.s.permissions = {};
+    lodged.e.advance(60);
+    expect(lodged.e.doorVerdict(hostHouse, "player")).toBe("open");
+    expect(lodged.e.welcomeIn(hostHouse.id)).toBe(true);
+    lodged.creditor.trust = -6;
+    lodged.s.permissions = {};
+    lodged.e.advance(60);
+    expect(lodged.s.permissions[hostHouse.owner!]).toBeUndefined();
+
+    const lateOffer = washday("us-anglo");
+    lateOffer.s.clock = lateOffer.p.deadline - 8 * 3600 - 60;
+    lateOffer.visit(lateOffer.creditor);
+    const offerCard = lateOffer.e.cards.find(c => c.choose?.card === "plot:debt:order");
+    expect(offerCard).toBeDefined();
+    expect(lateOffer.e.canShowCard(offerCard!)).toBe(true);
+    expect(lateOffer.p.fired).not.toContain("closed");
+    lateOffer.answer("order");
+    expect(lateOffer.p.fired).toContain("credit");
+
+    const dismissedOffer = washday("us-anglo");
+    dismissedOffer.s.clock = dismissedOffer.p.deadline - 8 * 3600 - 60;
+    dismissedOffer.visit(dismissedOffer.creditor);
+    dismissedOffer.e.advance(120);
+    expect(dismissedOffer.p.fired).toContain("closed");
+
+    const lateDeliver = washday("us-anglo");
+    lateDeliver.visit(lateDeliver.creditor);
+    lateDeliver.answer("order");
+    lateDeliver.finish();
+    lateDeliver.s.clock = lateDeliver.p.deadline - 60;
+    lateDeliver.visit(lateDeliver.creditor);
+    const deliverCard = lateDeliver.e.cards.find(c => c.choose?.card === "plot:debt:credit-ready");
+    expect(deliverCard).toBeDefined();
+    expect(lateDeliver.e.canShowCard(deliverCard!)).toBe(true);
+    expect(lateDeliver.p.ended).toBeUndefined();
+    lateDeliver.answer("credit-ready");
+    expect([lateDeliver.p.owed, lateDeliver.home.credit?.amount, lateDeliver.p.ended]).toEqual([5, 5, undefined]);
+    lateDeliver.e.advance(120);
+    expect(lateDeliver.p.ended).toBe("unpaid");
+
+    const dismissedDeliver = washday("us-anglo");
+    dismissedDeliver.visit(dismissedDeliver.creditor);
+    dismissedDeliver.answer("order");
+    dismissedDeliver.finish();
+    dismissedDeliver.s.clock = dismissedDeliver.p.deadline - 60;
+    dismissedDeliver.visit(dismissedDeliver.creditor);
+    dismissedDeliver.e.advance(120);
+    expect(dismissedDeliver.p.ended).toBe("missed");
   });
 });
 

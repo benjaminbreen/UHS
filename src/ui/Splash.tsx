@@ -25,7 +25,7 @@ import { releaseTerrainWorker } from "../runtime/terrain-worker-owner";
 import { smallMemoryDevice } from "../runtime/device";
 import type { CharacterPrepared, StartingCharacter } from "../runtime/preparation";
 import "./splash.css";
-type Start = { seed: string; setting: WorldSetting; linked?: boolean };
+type Start = { seed: string; setting: WorldSetting; linked?: boolean; custom?: boolean };
 type Match = ReturnType<typeof import("../content/geography/resolve").resolveSetting>;
 type Starter = typeof import("../content/geography/random-start");
 let starter: Starter | null = null;
@@ -80,7 +80,14 @@ export function Splash({
   const canCreate = local ? !!matched : access?.enabled && (!needsCode || !!token);
   const [quick, setQuick] = useState(readQuick);
   const [busy, setBusy] = useState("");
-  const [arrival, setArrival] = useState<{ start: Start; setting: WorldSetting; character?: StartingCharacter; engine?: Engine; custom: boolean }>();
+  const [arrival, setArrival] = useState<{ start: Start; setting: WorldSetting; character?: StartingCharacter; engine?: Engine }>();
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    if (!arrival?.engine || ready !== false) return;
+    const timer = window.setTimeout(() => setSlow(true), 20_000);
+    return () => window.clearTimeout(timer);
+  }, [arrival?.engine, ready]);
   const [error, setError] = useState("");
   const [copyStatus, setCopyStatus] = useState("");
   const [warmReady, setWarmReady] = useState(false);
@@ -381,7 +388,7 @@ export function Splash({
       }
       const { prepareConnectedStart } = await import("../runtime/preparation");
       abort.signal.throwIfAborted();
-      const source = { start: { setting, seed: worldSeed }, custom: !start && !local };
+      const source = { start: start ?? { setting, seed: worldSeed, custom: !local } };
       setArrival({ ...source, setting });
       const showCharacter: CharacterPrepared = (setting, character) => {
         if (!abort.signal.aborted) setArrival({ ...source, setting, character });
@@ -457,7 +464,11 @@ export function Splash({
         onEnter={() => { if (arrival.engine) void onStart(arrival.engine); }}
         onCancel={cancelArrival}
         options={<div className="arrival-options">
-          {arrival.custom && <button type="button" title="Ask World Weaver for a different opening" onClick={() => {
+          {slow && arrival.engine && !ready && <button type="button" onClick={() => {
+            cancelArrival();
+            void launch(arrival.start);
+          }}>Still loading? Retry this start</button>}
+          {arrival.start.custom && <button type="button" title="Ask World Weaver for a different opening" onClick={() => {
             cancelArrival();
             void launch(undefined, arrival.start.setting.brief?.hook || arrival.start.setting.characterName);
           }}><Shuffle size={15} /> Another version</button>}
