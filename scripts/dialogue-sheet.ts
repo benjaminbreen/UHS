@@ -54,9 +54,11 @@ function cast(runtime: Runtime): [string, Actor][] {
 }
 
 function person(runtime: Runtime, who = "") {
+  const query = who.trim().toLowerCase();
+  if (!query) throw Error("No person named in --scene.");
   const { player, actors } = runtime.engine.state;
   const people = actors.filter((a) => a.kind === "human" && a.id !== player.id);
-  const found = people.find((a) => a.name.toLowerCase() === who.toLowerCase()) ?? people.find((a) => a.role.toLowerCase().includes(who.toLowerCase()));
+  const found = people.find((a) => a.name.toLowerCase() === query) ?? people.find((a) => a.role.toLowerCase().includes(query));
   if (!found) throw Error(`No such person here: ${who}`);
   return found;
 }
@@ -75,7 +77,11 @@ function stage(runtime: Runtime, actor: Actor, scene: Record<string, string>) {
   };
   if (scene.heard) story(scene.heard, 1);
   if (scene.saw) story(scene.saw, 0);
-  if (scene.trust) actor.trust = Number(scene.trust);
+  if (scene.trust !== undefined) {
+    const trust = scene.trust.trim() ? Number(scene.trust) : NaN;
+    if (!Number.isFinite(trust)) throw Error(`Invalid trust in --scene: ${scene.trust}`);
+    actor.trust = trust;
+  }
 }
 const restore = (actor: Actor, saved: Actor) => {
   for (const key of Object.keys(actor)) delete (actor as unknown as Record<string, unknown>)[key];

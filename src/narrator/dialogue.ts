@@ -170,6 +170,7 @@ function tie(runtime: Runtime, a: Actor, b: Actor): Tie {
   const home = (x: Actor) => households.find((h) => h.members.includes(x.id)) ?? households.find((h) => h.id === x.householdId);
   const mine = home(a), theirs = home(b);
   if (mine && theirs) {
+    if (mine === theirs) return "household";
     if (distance(mine.home, theirs.home) < 25) return "neighbour";
     if (mine.buys?.some((buy) => buy.from === theirs.id) || theirs.buys?.some((buy) => buy.from === mine.id)) return "trade";
     if (setting && ["village", "farm", "camp"].includes(setting.settlement)) return "village";
@@ -193,16 +194,17 @@ function acquaintance(runtime: Runtime, actor: Actor) {
     return `${kin ? `The player is your ${kin}.` : "You know the player."} ${distrust}`;
   if (kin === "friend")
     return "The player is a friend of yours. Talk to them as a friend would: by name, no introductions, picking up where you left off, with things only friends say.";
-  if (kin || (actor.householdId && actor.householdId === p.householdId)) {
-    const tie = !kin || kin === "co-resident" ? "a member of your household" : `your ${kin}`;
-    return `The player is ${tie}. You know them as well as anyone. Talk as people who live together do: by name or kin term, no greetings or introductions, about the house, the meals, the work and the others in it, with the ease or the irritation that comes of it.`;
-  }
   const how = tie(runtime, actor, p);
+  if (kin || how === "household" || (actor.householdId && actor.householdId === p.householdId)) {
+    const label = !kin || kin === "co-resident" ? "a member of your household" : `your ${kin}`;
+    return `The player is ${label}. You know them as well as anyone. Talk as people who live together do: by name or kin term, no greetings or introductions, about the house, the meals, the work and the others in it, with the ease or the irritation that comes of it.`;
+  }
   const age = actor.age ?? 30, theirAge = p.age ?? 30;
   const peer = Math.abs(age - theirAge) <= (age < 13 ? 3 : 12) && (age < 13 || sexLabel(actor) === sexLabel(p));
   if (how === "neighbour" && peer && random(state.manifest.seed, "player-friend", actor.id) < 0.25)
     return "The player is a friend of yours, from the same street, for years. Talk to them as a friend would.";
   if (how === "neighbour") return "Neighbours: you have lived near the player's household for years and know them and their family by name.";
+  if (how === "work") return "You work near the player and know them by sight and name.";
   if (how === "trade") return "Your households do business with each other, so you know the player by name.";
   if (how === "village") return "Everyone knows everyone in a place this size: you know the player by sight and name, and their family.";
   if (how === "quarter") return "You know the player's face and family from around the quarter, though not well.";
@@ -240,17 +242,31 @@ const worksAs = (other: Actor) => {
   const role = (other.age ?? 30) < 13 ? "child" : publicRole(other.role);
   return role && `${/^[aeiou]/.test(role) ? "an" : "a"} ${role}`;
 };
-const firstName = (actor: Actor) => actor.name.split(" ")[0];
+const NAME_TOKEN = /[\p{L}\p{N}]+(?:[-'’][\p{L}\p{N}]+)*/gu;
+const normName = (text: string) => text.replace(/’/g, "'").toLowerCase();
+const cleanToken = (raw: string) => normName(raw.replace(/['’]s$/i, ""));
+function firstName(actor: Actor) {
+  const personal = actor.origin?.namePersonal?.trim();
+  if (personal && (actor.name === personal || actor.name.startsWith(`${personal} `) || actor.name.endsWith(` ${personal}`) || actor.name.includes(` ${personal} `)))
+    return personal;
+  return actor.name.split(" ")[0];
+}
 /** People of one name, each told apart from the rest: by work and tie, then by age, then by whose house. */
 function glosses(runtime: Runtime, people: [Actor, string][], named = false) {
   const { state } = runtime.engine;
   const plain = people.map(([other, how]) => (other.id === state.player.id ? [how] : [worksAs(other), how]).filter(Boolean).join(", "));
   return people.map(([other], i) => {
-    const twin = people.find((_, j) => j !== i && plain[j] === plain[i])?.[0];
+    const group = people.filter((_, j) => plain[j] === plain[i]).map(([a]) => a);
+    const age = Math.round(other.age ?? 30);
+    const ages = group.map((a) => Math.round(a.age ?? 30));
+    const sameAge = group.filter((a) => a.id !== other.id && Math.round(a.age ?? 30) === age);
     const head = state.actors.find((a) => a.id === state.households?.find((h) => h.members.includes(other.id))?.members[0]);
-    const apart = !twin ? ""
-      : (other.age ?? 30) !== (twin.age ?? 30) ? ((other.age ?? 30) > (twin.age ?? 30) ? ", the older" : ", the younger")
-      : head && head.id !== other.id ? `, of ${head.name}'s household` : "";
+    const house = head && head.id !== other.id ? `, of ${head.name}'s household` : "";
+    const apart = group.length < 2 ? ""
+      : group.length === 2 && !sameAge.length
+        ? (age > ages.find((x) => x !== age)! ? ", the older" : ", the younger")
+      : new Set(ages).size > 1 ? `, about ${age}${sameAge.length ? house : ""}`
+      : house;
     return `${named ? `${other.name}, ` : ""}${plain[i]}${apart}`;
   });
 }
@@ -258,9 +274,9 @@ const CLOSE = ["the player themself", TIED.household, TIED.work, TIED.neighbour,
 const closeness = (how: string) => (CLOSE.includes(how) ? CLOSE.indexOf(how) + 1 : 1);
 /** Everyone of this name the speaker has a way of knowing, closest first. */
 function knownNamed(runtime: Runtime, speaker: Actor, name: string) {
-  const { state } = runtime.engine, key = name.toLowerCase();
+  const { state } = runtime.engine, key = normName(name);
   return [state.player, ...state.actors]
-    .filter((other) => other.kind === "human" && !other.dead && other.id !== speaker.id && (other.name.toLowerCase() === key || firstName(other).toLowerCase() === key))
+    .filter((other) => other.kind === "human" && !other.dead && other.id !== speaker.id && (normName(other.name) === key || normName(firstName(other)) === key))
     .flatMap((other): [Actor, string][] => {
       const how = knownAs(runtime, speaker, other);
       return how ? [[other, how]] : [];
@@ -275,17 +291,18 @@ const ORDINARY = new Set("may king long rose sun white green brown black young g
 function namesSaid(runtime: Runtime, lines: string[]) {
   const { state } = runtime.engine;
   const people = [state.player, ...state.actors].filter((a) => a.kind === "human" && !a.dead);
-  const full = new Map(people.map((a) => [a.name.toLowerCase(), a.name]));
-  const first = new Map(people.map((a) => [firstName(a).toLowerCase(), firstName(a)]));
+  const full = new Map(people.map((a) => [normName(a.name), a.name]));
+  const first = new Map(people.map((a) => [normName(firstName(a)), firstName(a)]));
   const said = new Map<string, string>();
   for (const line of [...lines].reverse()) {
-    const tokens = [...line.matchAll(/[\p{L}\p{N}][\p{L}\p{N}-]*/gu)];
+    const tokens = [...line.matchAll(NAME_TOKEN)];
     tokens.forEach((token, i) => {
       for (let n = Math.min(4, tokens.length - i); n >= 2; n--) {
-        const phrase = tokens.slice(i, i + n).map((t) => t[0].toLowerCase()).join(" ");
-        if (full.has(phrase)) said.set(phrase, full.get(phrase)!);
+        const phrase = tokens.slice(i, i + n).map((t) => cleanToken(t[0])).join(" ");
+        const hit = full.get(phrase) ?? first.get(phrase);
+        if (hit) said.set(phrase, hit);
       }
-      const word = token[0].toLowerCase(), name = first.get(word);
+      const word = cleanToken(token[0]), name = first.get(word);
       if (!name || [...said.keys()].some((phrase) => phrase.split(" ").includes(word))) return;
       const opens = !/[^\s"'“‘(]/.test(line.slice(0, token.index).replace(/^.*[.!?]/s, ""));
       const marked = token[0][0] !== token[0][0].toLowerCase() && !opens;
@@ -298,14 +315,14 @@ function namesSaid(runtime: Runtime, lines: string[]) {
 /** For each name the player has said: who the speaker knows by it, so they can
  * answer about the right one, ask which, or say they know nobody of that name. */
 function peopleNamed(runtime: Runtime, speaker: Actor, lines: string[], context: string) {
-  const mentioned = new Set(context.toLowerCase().match(/[\p{L}\p{N}]+/gu));
+  const contextTokens = [...context.matchAll(NAME_TOKEN)].map((m) => cleanToken(m[0]));
   return namesSaid(runtime, lines).flatMap((name) => {
-    const key = name.toLowerCase(), own = speaker.name.toLowerCase() === key || firstName(speaker).toLowerCase() === key;
+    const key = normName(name), own = normName(speaker.name) === key || normName(firstName(speaker)) === key;
     const known = knownNamed(runtime, speaker, name);
     if (known.length)
       return `The player named "${name}". ${own ? "Besides yourself you" : "You"} know ${known.length === 1 ? "one" : known.length === 2 ? "two" : "several"}: ${listed(glosses(runtime, known, true))}.${known.length > 1 ? " If it is not clear which they mean, ask which, or say which you take them to mean." : ""}`;
-    const words = key.split(" ");
-    const inContext = words.length === 1 ? mentioned.has(words[0]) : words.some((word) => word.length >= 3 && mentioned.has(word));
+    const want = [...name.matchAll(NAME_TOKEN)].map((m) => cleanToken(m[0]));
+    const inContext = want.length > 0 && contextTokens.some((_, i) => want.every((tok, j) => contextTokens[i + j] === tok));
     return own || speaker.figure?.real || inContext ? [] : `You know nobody living here called ${name}. Say so rather than guess.`;
   });
 }
@@ -315,7 +332,14 @@ function whoTheyAre(runtime: Runtime, speaker: Actor, ids: (string | undefined)[
   return [...new Set(ids)].flatMap((id) => {
     const other = id && id !== speaker.id ? state.actors.find((a) => a.id === id && a.kind === "human") : undefined;
     if (!other) return [];
-    return `${other.name} is ${[worksAs(other) || "someone here", knownAs(runtime, speaker, other) ?? "not someone you know well"].join(", ")}.`;
+    const role = worksAs(other) || "someone here";
+    if (other.dead) {
+      const kin = partners(speaker, other) ? "partner" : speaker.relations?.find((r) => r.other === other.id)?.kind;
+      const was = kin ? (kin === "co-resident" ? TIED.household : `your ${kin}`)
+        : speaker.householdId && speaker.householdId === other.householdId ? TIED.household : undefined;
+      return `${other.name} was ${[role, was, "now dead"].filter(Boolean).join(", ")}.`;
+    }
+    return `${other.name} is ${[role, knownAs(runtime, speaker, other) ?? "not someone you know well"].join(", ")}.`;
   });
 }
 
@@ -589,7 +613,7 @@ export function dialogueContext(runtime: Runtime, actor: Actor, exchange = 0, he
   // One teller's story reaches a hearer in more than one wording; it is still one account.
   const heardOf = (actor.word ?? [])
     .filter((w) => w.hops > 0 && !w.about)
-    .filter((w, _, all) => w.object || !all.some((o) => o !== w && o.object && o.from === w.from && o.victim === w.victim && w.act.startsWith(o.act)));
+    .filter((w, _, all) => w.object || !all.some((o) => o !== w && o.object && o.from === w.from && o.hops === w.hops && (w.act === `${o.act} ${o.object}` || (o.victim === w.victim && w.act.startsWith(o.act)))));
   const hearsay = heardOf
     .map((w) => {
       const teller = w.hops === 1 && w.from ? nameOf(w.from) : undefined;
@@ -787,7 +811,9 @@ function dialogueMove(runtime: Runtime, actor: Actor, exchange: number, asked = 
   const { state } = runtime.engine;
   const key = ["dialogue-move", actor.id, state.clock, exchange] as const;
   if (heardOnly(actor) && !asked && !terrified(runtime, actor) && !runtime.engine.trespassing(actor) && random(state.manifest.seed, ...key, "chance") < 0.4) {
-    const thing = actor.word?.find((w) => w.hops > 0 && !w.about && w.tone < 0)?.object;
+    const nameOf = (id: string) => state.actors.find((a) => a.id === id)?.name;
+    const raw = actor.word?.find((w) => w.hops > 0 && w.hops < 3 && !w.about && w.tone < 0 && (w.act === "made off with" || w.act === "took") && w.object && w.object !== (w.victim ? nameOf(w.victim) : undefined))?.object;
+    const thing = raw?.replace(/^(?:a|an|the)\s+/i, "").trim();
     const moves = [...(thing ? [`ask where the ${thing} is now`] : []), "ask who else saw it", "say what it would take for you to believe them"];
     return `This turn: ${moves[Math.floor(random(state.manifest.seed, ...key, "kind") * moves.length)]}. Drop this if the player has just said something that needs a straight answer: an insult, a threat, an offer, real news.`;
   }
