@@ -11,6 +11,8 @@ import { enforceOfflineRoutes, startGameServer } from "../scripts/capture/lib";
 import { RunRecord, type Trace } from "../src/agents/record";
 import { live, extractJson, instructions, type Complete } from "../src/agents/loop";
 import { Runtime } from "../src/runtime/session";
+import { narratorReplySchema } from "../src/runtime/schema";
+import { doorApproach } from "../src/core/doors";
 
 import { smallSession } from "./fixtures";
 import { resolveSetting } from "../src/content/geography/resolve";
@@ -316,6 +318,62 @@ it("routes narrator questions through Runtime.say and reuses recorded environmen
     expect(b.engine.hash()).toBe(a.engine.hash());
     expect(i).toBe(2);
   } finally { a.runtime.dispose(); b.runtime.dispose(); }
+});
+
+it("blocks uninvited narrator commands and clears private-visit prompts in Agent.say", async () => {
+  const jsonSchema = JSON.stringify(z.toJSONSchema(narratorReplySchema, { unrepresentable: "any" }));
+  expect(jsonSchema).not.toContain('"uninvited"');
+  expect(narratorReplySchema.safeParse({
+    narration: "You barge in.",
+    intents: [],
+    command: { type: "interact", target: "h1", action: "enter", uninvited: true },
+  }).success).toBe(false);
+
+  const a = localAgent("narrator-private-visit");
+  try {
+    const e = a.engine;
+    const h = e.state.households!.find((g) => {
+      if (!g.residence || g.id === e.state.player.householdId || g.members.includes(e.state.player.id)) return false;
+      const b = e.world.place(g.residence);
+      return !!b && b.owner !== e.state.player.id && b.access === "household" && !b.venueRoom && !b.institution && !b.claim?.startsWith("yard-") && !!e.doorOf(g.residence);
+    })!;
+    const home = e.world.place(h.residence!)!;
+    home.owner = h.members[0];
+    const door = e.doorOf(home.id)!;
+    door.open = true;
+    e.state.permissions[home.owner] = 0;
+    for (const m of e.state.actors) if (h.members.includes(m.id)) { m.trust = 0; m.relations = []; }
+    e.state.player.pos = { ...doorApproach(home), space: "outside" };
+    expect(e.visitDoor({ type: "interact", target: home.id, action: "enter" })).toBeTruthy();
+    a.runtime.modelFetch = async (url) => {
+      if (url === "/api/jev") return new Response("{}", { status: 503 });
+      return new Response(JSON.stringify({
+        text: JSON.stringify({
+          narration: "You step toward the doorway.",
+          intents: [{ type: "forage" }],
+          verdict: "allowed",
+          command: { type: "interact", target: home.id, action: "enter" },
+        }),
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+    };
+    const res = await a.call("say", { text: "Walk straight inside." });
+    expect(res).toMatch(/^INTERRUPTED/);
+    expect(res).toContain("Ask to enter first.");
+    expect(e.state.player.pos.space).toBe("outside");
+    expect(a.runtime.visit).toBeUndefined();
+    const after = await a.call("act", { command: { type: "wait", seconds: 60 } });
+    expect(after).toMatch(/^COMPLETED/);
+
+    // Agent.drive() also intercepts private doorsteps during an errand without wedging visit.
+    const host = e.state.actors.find((x) => x.id === home.owner)!;
+    host.pos = { x: 4, y: 4, space: home.id };
+    host.offRoutine = true;
+    const driveRes = await a.call("errand", { kind: "seek", target: host.id });
+    expect(driveRes).toMatch(/^INTERRUPTED/);
+    expect(driveRes).toContain("Ask to enter first.");
+    expect(e.state.player.pos.space).toBe("outside");
+    expect(a.runtime.visit).toBeUndefined();
+  } finally { a.runtime.dispose(); }
 });
 
 it("records malformed replies, keeps world facts on later turns, and saves reasons before execution", async () => {

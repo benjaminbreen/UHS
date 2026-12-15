@@ -7387,6 +7387,18 @@ button:disabled {
 }
 
 .modal-lift { width: min(720px, 100%); max-height: 94dvh; display: flex; flex-direction: column; }
+.modal.modal-visit { width: min(410px, 100%); overflow-wrap: anywhere; }
+.visit-header { display: flex; align-items: center; gap: 16px; padding-right: 40px; }
+.visit-header small { color: var(--gold); font: 600 13px var(--sans); }
+.visit-header h2 { margin: 3px 0 0; font-size: 26px; line-height: 1.15; }
+.modal-visit p { margin: 18px 0; font: 18px/1.45 var(--prose); }
+.visit-actions { display: grid; gap: 10px; }
+.visit-actions button { min-height: 46px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 6px; font: 600 16px var(--sans); }
+.visit-actions .visit-ask { background: var(--gold); color: var(--bg); }
+.visit-ask small { margin-left: 8px; font-weight: 400; }
+.visit-actions .visit-risk { margin-top: 6px; border-color: transparent; background: none; color: #f6ad9f; }
+.visit-actions .visit-risk:first-child { border-color: currentColor; margin-top: 0; }
+.visit-actions .visit-ask:hover:not(:disabled) { background: var(--gold-hi); color: var(--bg); }
 .tower-section { display: flex; flex-direction: column; min-height: 0; gap: 8px; }
 .tower-section h2 { margin: 0; }
 .tower-body { display: grid; grid-template-columns: auto 1fr; gap: 16px; min-height: 0; max-height: 72dvh; }
@@ -9881,7 +9893,9 @@ button:disabled {
   .settings-tabs button { flex: 0 0 auto; min-height: 44px; padding-inline: 10px; }
   .map-zoom button { width: 44px; height: 44px; }
   .modal > .close-modal { position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; z-index: 3; background: color-mix(in srgb, var(--bg) 96%, transparent); }
-  .modal:not(.modal-character):not(.modal-map) > .close-modal { position: sticky; top: 0; float: right; margin-top: -48px; margin-right: -8px; }
+  .modal:not(.modal-character):not(.modal-map):not(.modal-visit) > .close-modal { position: sticky; top: 0; float: right; margin-top: -48px; margin-right: -8px; }
+  .modal.modal-visit { padding: 24px 16px 20px; }
+  .modal-visit .visit-header { padding-right: 48px; }
   .modal-character {
     padding: 0; height: calc(var(--viewport-height, 100dvh) - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     overflow: hidden;

@@ -1334,6 +1334,7 @@ export class WorldScene extends Phaser.Scene {
       const steering = DIRECTION_KEYS.includes(key);
       if (steering) {
         event.preventDefault();
+        if (event.repeat && !this.heldDirections.has(key)) return;
         this.heldDirections.add(key);
         if (!event.repeat) this.pendingDirection = this.direction();
         if (!event.repeat) this.cycleTrickKey(key);

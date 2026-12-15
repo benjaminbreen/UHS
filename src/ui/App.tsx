@@ -437,7 +437,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   const [device, setDevice] = useState<DeviceModel>();
   const [computer, setComputer] = useState<ComputerModel>();
   setMadeItems(runtime.engine.state.catalog);
-  const [modal, setModal] = useState<
+  const [panel, setModal] = useState<
     | "time"
     | "world"
     | "inventory"
@@ -457,6 +457,18 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     | "lift"
     | null
   >(null);
+  const visit = runtime.visit;
+  const modal = panel === "world" ? "world" : visit ? "visit" : panel;
+  const dismiss = () => {
+    if (modal === "visit" && visit) runtime.visitChoice(visit, "leave");
+    setDialogueActorId(null);
+    setModal(null);
+  };
+  useEffect(() => {
+    if (!visit) return;
+    setModal((m) => (m === "world" ? m : null));
+    setDialogueActorId(null);
+  }, [visit]);
   const [shopWith, setShopWith] = useState<{ id: string; item?: string }>();
   const openShop = (id: string) => { setShopWith({ id }); setModal(runtime.engine.menuOf(id) ? "menu" : "shop"); };
   const [yearsToEnd, setYearsToEnd] = useState(false);
@@ -468,7 +480,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     const panel = modalPanel.current;
     if (!panel) return;
     const previous = document.activeElement as HTMLElement | null;
-    panel.querySelector<HTMLButtonElement>(".close-modal, .splash-return")?.focus({ preventScroll: true });
+    panel.querySelector<HTMLButtonElement>(modal === "visit" ? ".visit-leave" : ".close-modal, .splash-return")?.focus({ preventScroll: true });
     const trap = (event: KeyboardEvent) => {
       if (event.key !== "Tab") return;
       const controls = [...panel.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href], [tabindex="0"]')]
@@ -480,6 +492,9 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     panel.addEventListener("keydown", trap);
     return () => { panel.removeEventListener("keydown", trap); previous?.focus({ preventScroll: true }); };
   }, [modal]);
+  useLayoutEffect(() => {
+    if (modal === "visit") modalPanel.current?.querySelector<HTMLButtonElement>(".visit-leave")?.focus({ preventScroll: true });
+  }, [modal, visit]);
   const evening = runtime.engine.state.evening;
   const eveningSeen = useRef(evening?.day);
   const phone = usePhoneLayout();
@@ -725,11 +740,14 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     // Where to is the map's question: it plans the journey by rail.
     if (verb?.kind === "board") setModal("map");
     if (verb?.kind === "lift") setModal("lift");
-    // Whoever answered a knock is standing in their own doorway waiting to be
-    // spoken to; opening the conversation is what knocking was for.
-    const answered = runtime.engine.doorAnswer;
+    const answered =
+      verb?.command?.type === "interact" &&
+      verb.command.action === "knock" &&
+      !runtime.visit
+        ? runtime.engine.doorAnswer
+        : undefined;
     if (answered) {
-      runtime.engine.doorAnswer = undefined;
+      runtime.engine.doorAnswer = runtime.engine.doorReply = undefined;
       openDialogue(answered);
     }
     return verb;
@@ -859,6 +877,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     setBedtime(undefined);
     setRestOpen(false);
     setNarratorOpen(false);
+    if (runtime.visit) runtime.visitChoice(runtime.visit, "leave");
     if (runtime.fishing) {
       fishingTest.current = undefined;
       runtime.closeFishing();
@@ -1132,11 +1151,14 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     runtime.setZoom(2);
   };
   useEffect(() => {
-    if (selection && phone) {
+    if (visit && phone) {
+      setSidebar(false);
+      setNarratorOpen(false);
+    } else if (selection && phone) {
       setSidebar(true);
       setSheetSnap("half");
     }
-  }, [selection?.id, phone]);
+  }, [selection?.id, phone, visit]);
   const toggleCharacterPanel = () => {
     if (sidebar) setSidebar(false);
     else {
@@ -1172,6 +1194,15 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     const listener = (e: KeyboardEvent) => {
       if (runtime.timeTravelLocked || runtime.workInProgress || modal === "world") return;
       const overlay = overlayRef.current;
+      if (!overlay.critical && modal === "visit" && runtime.visit) {
+        if (e.key === "Escape") {
+          runtime.visitChoice(runtime.visit, "leave");
+          setDialogueActorId(null);
+          setModal((m) => (m === "world" ? m : null));
+        }
+        if (e.repeat && (e.key === "Enter" || e.code === "Space")) e.preventDefault();
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && e.code === "Digit3") {
         if (overlay.critical || (overlay.blocked && !characterOpen)) return;
         e.preventDefault();
@@ -1639,7 +1670,17 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     }
     if (c.type === "interact" && c.action === "follow")
       runtime.startFollow(c.target);
-    else runtime.command(c);
+    else {
+      runtime.command(c);
+      const answered =
+        c.type === "interact" && c.action === "knock" && !runtime.visit
+          ? runtime.engine.doorAnswer
+          : undefined;
+      if (answered) {
+        runtime.engine.doorAnswer = runtime.engine.doorReply = undefined;
+        openDialogue(answered);
+      }
+    }
   };
   const [timeAim, setTimeAim] = useState<number>();
   const openTime = (step: number) => {
@@ -3252,7 +3293,8 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
         <div
           className="modal-backdrop"
           onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setModal(null);
+            if (modal === "visit" && e.detail >= 2) { e.preventDefault(); return; }
+            if (e.target === e.currentTarget) dismiss();
           }}
         >
           <section
@@ -3260,16 +3302,49 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
             className={`modal modal-${modal}`}
             role="dialog"
             aria-modal="true"
-            aria-label={modal}
+            aria-label={modal === "visit" ? visit?.title : modal}
             data-modal="true"
           >
             <button
               className="close-modal icon-button"
               aria-label="Close dialog"
-              onClick={() => setModal(null)}
+              onClick={(e) => { if (modal !== "visit" || e.detail < 2) dismiss(); }}
             >
               <X size={20} />
             </button>
+            {modal === "visit" && visit && (
+              <>
+                <div className="visit-header">
+                  <Sprite name={visit.place.sprite} scale={1} maxSize={76} />
+                  <div>
+                    <small>{visit.invited ? "Invited in" : visit.phase === "confirm" ? "Without permission" : "At the entrance"}</small>
+                    <h2>{visit.title}</h2>
+                  </div>
+                </div>
+                <p aria-live="polite">{visit.phase === "confirm" ? "They may get angry if you go in uninvited." :
+                  visit.reply ?? "This is a private home. You haven’t been invited."}</p>
+                <div className="visit-actions">
+                  {visit.phase === "ask" && <button key="ask" className="visit-ask" onClick={() => runtime.visitChoice(visit, "ask")}>
+                    {runtime.engine.visitLabel(visit.door)} <small>30 sec</small>
+                  </button>}
+                  {visit.phase === "reply" && visit.invited && <button key="enter" className="visit-ask" onClick={e => {
+                    if (e.detail < 2) runtime.visitChoice(visit, "enter");
+                  }}>Enter</button>}
+                  {visit.phase === "reply" && visit.speaker && <button key="talk" onClick={e => {
+                    if (e.detail < 2) {
+                      const id = runtime.visitChoice(visit, "talk");
+                      if (id) openDialogue(id);
+                    }
+                  }}>Talk to {visit.speaker.name}</button>}
+                  {visit.phase === "confirm" && <button key="confirm" className="visit-risk" onClick={e => {
+                    if (e.detail < 2) runtime.visitChoice(visit, "confirm");
+                  }}>Go in anyway</button>}
+                  <button key="leave" className="visit-leave" onClick={e => { if (e.detail < 2) dismiss(); }}>{visit.phase === "confirm" ? "Cancel" : "Leave"}</button>
+                  {visit.phase !== "confirm" && !visit.invited && visit.open &&
+                    <button key="risk" className="visit-risk" onClick={() => runtime.visitChoice(visit, "risk")}>Go in uninvited</button>}
+                </div>
+              </>
+            )}
             {modal === "dialogue-tester" &&
               import.meta.env.DEV &&
               DialogueTester && (

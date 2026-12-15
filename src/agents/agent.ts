@@ -225,9 +225,17 @@ export class Agent {
         this.narrating = true;
         try {
           const turn = await this.runtime.say(a.text);
-          const events = this.runtime.running ? await this.drive() : undefined;
+          let visitNote: string | undefined;
+          if (this.runtime.visit) {
+            const visit = this.runtime.visit;
+            this.runtime.visitChoice(visit, "leave");
+            visitNote = `${visit.title}. Ask to enter first.`;
+            this.runtime.notice = visitNote;
+          }
+          const events = !visitNote && this.runtime.running ? await this.drive() : undefined;
           await this.settle();
-          return { ...this.outcome(turn.error ? "unavailable" : events?.interrupted ? "interrupted" : "completed", [turn.text, ...turn.outcomes, turn.error ?? "", ...(events?.lines ?? [])]), verdict: turn.reply?.verdict };
+          const lines = [turn.text, ...turn.outcomes, ...(visitNote && !turn.outcomes.includes(visitNote) ? [visitNote] : []), turn.error ?? "", ...(events?.lines ?? [])];
+          return { ...this.outcome(turn.error ? "unavailable" : visitNote || events?.interrupted ? "interrupted" : "completed", lines), verdict: turn.reply?.verdict };
         } finally {
           this.narrating = false;
         }
@@ -502,6 +510,13 @@ export class Agent {
       mark = { ...this.engine.state.player.pos, event: from };
     for (let i = 1; this.runtime.running && i < 20000; i++) {
       this.runtime.tick();
+      const visit = this.runtime.visit;
+      if (visit) {
+        this.runtime.visitChoice(visit, "leave");
+        this.runtime.notice = `${visit.title}. Ask to enter first.`;
+        interrupted = true;
+        break;
+      }
       await this.settle();
       // In the browser the interface must get a turn: React throws after fifty updates in one task.
       if (i % 8 === 0) await new Promise((r) => setTimeout(r));

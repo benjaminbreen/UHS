@@ -146,12 +146,20 @@ describe("named life aim steps", () => {
     let arrivals = 0;
     r.runAimAction(r.aimAction()!, () => arrivals++);
     r.tick();
+    expect(r.autopilot).toBeUndefined();
+    expect(r.visit).toMatchObject({ phase: "ask", open: false });
+    expect(door.open).toBe(false);
+    expect(arrivals).toBe(0);
+    r.visitChoice(r.visit!, "ask");
     expect(door.open).toBe(true);
     expect(e.doorAnswer).toBeUndefined();
     expect(person.pos.space).toBe("outside");
-    r.tick();
-    expect(arrivals).toBe(1);
+    expect(r.visit).toMatchObject({ phase: "reply", invited: true });
+    expect(r.visit?.speaker?.id).toBe(person.id);
+    expect(arrivals).toBe(0);
     expect(person.trust).toBe(1);
+    r.visitChoice(r.visit!, "leave");
+    expect(r.aimAction()).toMatchObject({ verb: "talk", person });
 
     // Refused knock stops cleanly instead of knocking forever.
     delete e.state.permissions[home.owner];
@@ -161,12 +169,15 @@ describe("named life aim steps", () => {
     p.pos = { ...doorApproach(home), space: "outside" };
     r.runAimAction(r.aimAction()!, () => { throw Error("Refused knock"); });
     r.tick();
-    expect(door.open).toBe(false);
-    r.tick();
     expect(r.autopilot).toBeUndefined();
+    expect(r.visit?.phase).toBe("ask");
+    r.visitChoice(r.visit!, "ask");
+    expect(door.open).toBe(false);
+    expect(r.visit?.invited).toBe(false);
     expect(p.pos.space).toBe("outside");
+    r.visitChoice(r.visit!, "leave");
 
-    // An open uninvited private door stops at the doorstep without trespassing.
+    // An open uninvited private door stops at the doorstep with the visit prompt without trespassing.
     door.open = true;
     person.trust = 1;
     r.runAimAction(r.aimAction()!, () => { throw Error("Uninvited entry"); });
@@ -174,13 +185,56 @@ describe("named life aim steps", () => {
     expect(r.autopilot).toBeUndefined();
     expect(p.pos.space).toBe("outside");
     expect(person.trust).toBe(1);
-    expect(r.notice).toBe(`You are not invited into ${home.name}.`);
+    expect(r.visit).toMatchObject({ phase: "ask", open: true });
+    r.visitChoice(r.visit!, "leave");
 
-    // A non-seek errand uses the same plain message and never names a place as a person.
+    // A non-seek errand also stops at an uninvited private doorstep instead of trespassing.
     r.setOff({ kind: "go", to: { x: 4, y: 4, space: home.id }, label: home.name });
     r.tick();
     expect(r.autopilot).toBeUndefined();
-    expect(r.notice).toBe(`You are not invited into ${home.name}.`);
+    expect(p.pos.space).toBe("outside");
+    expect(r.visit).toMatchObject({ phase: "ask", open: true });
+    r.visitChoice(r.visit!, "leave");
+
+    // Mounted or perched callers stop with a dismount/climb-down notice rather than opening visit.
+    p.riding = { id: "horse-1", name: "Horse", kind: "horse", gait: "walk", speed: 0 } as never;
+    door.open = false;
+    r.setOff({ kind: "go", to: { x: 4, y: 4, space: home.id }, label: home.name });
+    r.tick();
+    expect(r.autopilot).toBeUndefined();
+    expect(r.visit).toBeUndefined();
+    expect(r.notice).toBe("Dismount first.");
+    delete p.riding;
+
+    p.perch = { label: "the roof", x: p.pos.x, y: p.pos.y } as never;
+    door.open = true;
+    r.setOff({ kind: "go", to: { x: 4, y: 4, space: home.id }, label: home.name });
+    r.tick();
+    expect(r.autopilot).toBeUndefined();
+    expect(r.visit).toBeUndefined();
+    expect(r.notice).toBe("Climb down from the roof first.");
+    delete p.perch;
+
+    p.drivingCart = { vehicle: "cart-1", haltedAt: e.state.clock } as never;
+    door.open = false;
+    r.setOff({ kind: "go", to: { x: 4, y: 4, space: home.id }, label: home.name });
+    r.tick();
+    expect(r.autopilot).toBeUndefined();
+    expect(r.visit).toBeUndefined();
+    expect(r.notice).toBe("Halt the cart and hand back the reins to step down.");
+    delete p.drivingCart;
+
+    // Non-private household interiors keep the plain uninvited notice.
+    door.open = true;
+    home.venueRoom = { venue: home.id, room: "back" };
+    try {
+      r.setOff({ kind: "go", to: { x: 4, y: 4, space: home.id }, label: home.name });
+      r.tick();
+      expect(r.autopilot).toBeUndefined();
+      expect(r.notice).toBe(`You are not invited into ${home.name}.`);
+    } finally {
+      delete home.venueRoom;
+    }
 
     // An open public door remains enterable after 20:00, matching manual door verbs.
     const pub = e.world.places.find(b => b.access === "public")!;

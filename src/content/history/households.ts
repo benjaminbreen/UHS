@@ -1,5 +1,19 @@
 import type { WorldSetting } from "../geography/types";
-import { capabilitiesFor } from "../characters/resolve";
+import { capabilitiesFor, matchesCharacterScope } from "../characters/resolve";
+import { beliefOf, beliefsForActor } from "../beliefs";
+import type { Actor } from "../../core/types";
+
+export function visitGreeting(s: WorldSetting | undefined, caller: Actor, seed: string, open: boolean) {
+  if (s && s.year >= 622 && caller.origin?.belief) {
+    const faith = beliefsForActor(s, caller);
+    if (faith.realm === "islam" && beliefOf(seed, caller, faith).observance === "devout")
+      return "Greet and ask to enter";
+  }
+  if (!open) return "Knock and ask";
+  if (s?.architecture === "courtyard" && matchesCharacterScope({ years: [-300, 501], bounds: [74, 8, 78, 13] }, s))
+    return "Call out and ask";
+  return "Ask to enter";
+}
 
 /**
  * How households formed here, for the years: who stays home on marrying, who

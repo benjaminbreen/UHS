@@ -690,6 +690,7 @@ export type PlayerCommand =
   | {
       type: "interact";
       target: string;
+      uninvited?: true;
       action:
         | "talk"
         /** Keeping your own house: serve a caller, draw at the bar, see to the pot, count the till. */

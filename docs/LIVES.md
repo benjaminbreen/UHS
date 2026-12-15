@@ -8,6 +8,26 @@ the concerns the opening card reads. Entry files: `src/core/health.ts`,
 
 A person remembers their four latest gift exchanges and household greetings or warnings. Conversation uses the same account shown in recent events, including whether they refused an offer or ate the food. An awake resident who sees an uninvited stranger enter can ask them to leave. Invited guests, friends, close family and visitors with a warm household relationship get a welcome. Answer opens the conversation with that resident. Walking away ends the warning. Nearby traders call out an item they have for sale, with its current price or an offer to barter. Locate points to the seller, and Trade opens the shop with that item selected.
 
+Walking or following directions to an unfamiliar private home stops outside,
+even if the door is open. At a shut door use **F** or the large touch action.
+The visit prompt pauses the clock. **Leave** or Escape costs nothing. Asking
+takes 30 game seconds. An awake resident can invite you in for an hour, ask
+what you need at the entrance, or turn you away. A visitor cannot admit you.
+No reply means no permission. Entering and talking are separate choices.
+Only an open way allows **Go in uninvited**, with a second confirmation.
+Your own household, current invitations and public shopfronts need no prompt.
+Private sleeping rooms behind a shop keep their separate locks.
+
+The wording is reconstructed, not a universal etiquette. A devout caller
+whose recorded faith is Muslim can greet and ask, drawing on the injunction
+in [Qur’an 24:27–29](https://quran.com/an-nur/27-29), not a prediction of
+the host’s answer. Calling out at an open courtyard on the early historic
+Malabar coast is a fictional choice. [Pattanam](https://pmc.ncbi.nlm.nih.gov/articles/PMC10218305/)
+attests settlement, not a visiting ritual; [Kuruntokai 118](https://karkanirka.org/2023/01/30/kurunthokai-118/)
+describes a call at a closing gate, not a rule for homes in Kochi. The distinction
+between receiving spaces and invited rooms in [Vitruvius 6.5](https://lexundria.com/vitr/6.5/gw)
+is a design prescription, not a reason to open every Roman house.
+
 ## Conditions
 
 `src/content/health/conditions.ts` with `conditionsOf` in
