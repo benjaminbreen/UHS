@@ -401,6 +401,17 @@ const event = z.object({
     z.object({ actor: z.string(), kind: z.enum(["warning", "welcome"]), place: z.string() }),
   ]).optional(),
 });
+const word = z.object({
+  act: z.string().max(200),
+  object: z.string().max(80).optional(),
+  victim: z.string().max(100).optional(),
+  tone: z.number(),
+  at: z.number(),
+  hops: z.number(),
+  from: z.string().optional(),
+  about: z.string().optional(),
+  conduct: z.literal(true).optional(),
+}).strict();
 const actor = z.object({
   stockroom: z.string().optional(),
   deliveryLoad: z.string().optional(),
@@ -497,7 +508,7 @@ const actor = z.object({
   owes: z.boolean().optional(),
   stocked: z.number().optional(),
   shop: z.object({ day: z.number().int(), stock: z.record(item, z.number().int().nonnegative()), purse: z.number().int().nonnegative() }).strict().optional(),
-  word: z.array(z.object({ act: z.string().max(200), object: z.string().max(80).optional(), victim: z.string().max(100).optional(), tone: z.number(), at: z.number(), hops: z.number(), from: z.string().optional(), about: z.string().optional() }).strict()).max(8).optional(),
+  word: z.array(word).max(8).optional(),
   owner: z.string().optional(),
   follows: z.string().optional(),
   consentUntil: z.number().optional(),
@@ -945,6 +956,7 @@ const faunaGroup = z
       .optional(),
     ring: z.number().optional(),
     owner: z.string().optional(),
+    follows: z.string().optional(),
     hitch: z.string().optional(),
     tethered: z.string().optional(),
     form: z.string().optional(),
@@ -1206,7 +1218,7 @@ export const snapshotSchema = z.object({
   randomCounter: z.number().int().nonnegative(),
   player: actor,
   actors: z.array(actor).max(50000),
-  objects: z.array(object).max(10000),
+  objects: z.array(object).max(50000),
   events: z.array(event).max(1000),
   notes: z
     .array(
@@ -1393,7 +1405,7 @@ export const snapshotSchema = z.object({
     )
     .max(20)
     .optional(),
-  complaints: z.array(z.object({ by: z.string().max(100), story: z.object({ act: z.string().max(200), object: z.string().max(80).optional(), victim: z.string().max(100).optional(), tone: z.number(), at: z.number(), hops: z.number(), from: z.string().optional(), about: z.string().optional() }).strict(), at: z.number(), spokenFor: z.string().max(100).optional(), seen: z.boolean().optional() }).strict()).max(4).optional(),
+  complaints: z.array(z.object({ by: z.string().max(100), story: word, at: z.number(), spokenFor: z.string().max(100).optional(), seen: z.boolean().optional() }).strict()).max(4).optional(),
   asks: z
     .array(
       z.object({
