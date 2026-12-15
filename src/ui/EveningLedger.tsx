@@ -281,9 +281,10 @@ export function EveningLedger({
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (!["Enter", " ", "Escape"].includes(e.key)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || !["Enter", " ", "Escape"].includes(e.key)) return;
       e.preventDefault();
       e.stopPropagation();
+      if (e.repeat) return;
       if (resting) {
         setResting(false);
         return;
@@ -299,7 +300,14 @@ export function EveningLedger({
   const dayOfSeason = (evening.day % 28) + 1;
   const year = setting?.year ?? engine.world.pack.year;
   return (
-    <div className="evening" role="dialog" aria-modal="true" aria-label="The day's account">
+    <div
+      className="evening"
+      role="dialog"
+      aria-modal="true"
+      data-modal="true"
+      aria-label="The day's account"
+      onKeyDown={(e) => { if (!e.metaKey && !e.ctrlKey && !e.altKey) { e.stopPropagation(); e.nativeEvent.stopPropagation(); } }}
+    >
       <SplashStars />
       <div
         className="evening-moon"

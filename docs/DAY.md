@@ -341,10 +341,11 @@ their name. The invitation and the work card name the same step of their
 trade. Meet them at work to choose how to help. You don't need to pick up
 their belongings, and the promise isn't permission to take them. Use **Later** or
 Escape to put the card away without spending the hours. It can come back
-after ten game minutes. The work waits while they distrust you, shun you
-or pose a threat. The same checks apply when answering an open card.
-Talking is separate. Starting the work in time keeps the promise even if
-the hours run past its deadline.
+after ten game minutes. The work waits while they distrust you, shun you,
+pose a threat, or while an active fight is nearby (within ten tiles in the same
+space). The same checks apply when answering an open card. Talking is separate.
+Starting the work in time keeps the promise even if the hours run past its
+deadline, unless a collapse, death, or loss of cooperation interrupts the shift.
 
 Decks in `src/content/cards/`:
 

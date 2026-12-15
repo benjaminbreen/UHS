@@ -861,6 +861,9 @@ export class WorldScene extends Phaser.Scene {
   private drawnCrowd = new Set<string>();
   private ambientDrawn = -Infinity;
   private modalOpen = false;
+  private dialogueThinking() {
+    return !!document.querySelector('.dialogue-floor .dialogue-thinking, .dialogue-floor input[aria-busy="true"], .dialogue-floor input:disabled');
+  }
   private playerContact?: Phaser.GameObjects.Ellipse;
   private poseOffsets = new Map<string, number>();
   /** Drawn animals, for the frame cycle in update(). */
@@ -1323,7 +1326,9 @@ export class WorldScene extends Phaser.Scene {
         active instanceof HTMLTextAreaElement ||
         active instanceof HTMLSelectElement ||
         (active instanceof HTMLElement && active.isContentEditable) ||
-        this.modalOpen)
+        this.modalOpen ||
+        !!document.querySelector('[data-modal="true"], [data-world-input-blocked="true"]') ||
+        this.dialogueThinking())
       )
         return;
       const steering = DIRECTION_KEYS.includes(key);
@@ -9480,7 +9485,7 @@ export class WorldScene extends Phaser.Scene {
       active instanceof HTMLTextAreaElement ||
       active instanceof HTMLSelectElement ||
       (active instanceof HTMLElement && active.isContentEditable) ||
-      this.modalOpen || this.runtime.workInProgress;
+      this.modalOpen || this.dialogueThinking() || this.runtime.workInProgress;
     if (typing) {
       this.heldDirections.clear();
       this.touchStick = undefined;

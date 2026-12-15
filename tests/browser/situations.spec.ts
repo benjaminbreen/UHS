@@ -604,3 +604,445 @@ test("walking indoors does not replay an earlier swing", async ({ page }) => {
   await page.waitForFunction((until) => (window as any).uhsGame.scene.getScene("world").time.now > until, until);
   expect(await page.evaluate(() => (window as any).indoorSwings)).toBe(1);
 });
+
+test("Kochi fishing lesson causal chain stays isolated behind modals, stacks SetbackCard cleanly, guards all overlay states, and preserves intentional theft", async ({ page }) => {
+  test.setTimeout(360000);
+  const shotDir = process.env.UHS_TRACK_A_SHOT_DIR;
+  let resolveReply!: () => void;
+  const replyGate = new Promise<void>((resolve) => { resolveReply = resolve; });
+  await page.route("**/api/dialogue", async (route) => {
+    const body = route.request().postDataJSON();
+    if (body?.user?.includes("Player says: Teach me?")) await replyGate;
+    await route.fulfill({ json: { text: "Watch the line.", regard: 0 } });
+  });
+  await page.goto("/?start=Housewife%20in%20Kochi%20360%20CE&seed=kochi-751&go=1");
+  await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });
+  await expect(page.locator(".game-container canvas")).toHaveAttribute("data-ready", "true", { timeout: 120000 });
+  await expect(page.locator(".plot-card")).toBeHidden();
+
+  const ids = await page.evaluate(() => {
+    const r = (window as any).__uhs, e = r.engine, s = e.state;
+    r.stop();
+    r.ambientRate = 0;
+    e.cards = [];
+    s.plot = undefined;
+    const fisher = s.actors.find((a: any) => a.kind === "human" && !a.dead && /fish/i.test(a.role) && a.householdId !== s.player.householdId)
+      ?? s.actors.find((a: any) => a.kind === "human" && !a.dead && a.householdId !== s.player.householdId);
+    fisher.role = "Fisher";
+    fisher.trust = 1;
+    fisher.health = 100;
+    delete fisher.terror;
+    delete fisher.shuns;
+    fisher.pos = { ...s.player.pos, x: s.player.pos.x + 1 };
+    fisher.work = { ...fisher.pos };
+    s.player.direction = 1;
+    s.player.memories = [];
+    delete s.player.held;
+    delete s.player.heldItem;
+    const basket = {
+      id: "kochi-test-landing-baskets",
+      name: "Baskets for the fresh catch",
+      kind: "container",
+      prop: "basket",
+      sprite: "basket",
+      pos: { ...s.player.pos, y: s.player.pos.y + 1 },
+      owner: fisher.id,
+      inventory: {},
+    };
+    s.objects = s.objects.filter((o: any) => o.id !== basket.id);
+    s.objects.push(basket);
+    e.answerAsk(fisher, "accepted", { kind: "help", target: fisher.name, what: "fish with hand lines" });
+    (e as any).helpStep();
+    r.emit();
+    return { fisherId: fisher.id, fisherName: fisher.name, basketId: basket.id };
+  });
+
+  // 1. Fishing lesson PlotCard owns input: gameplay shortcuts must NOT steal, move, fight, or open background modals.
+  const plotFloor = page.locator(".plot-floor[data-modal='true']");
+  const floor = page.locator(".plot-floor .plot-speech");
+  await expect(floor).toBeVisible();
+  await expect(plotFloor).toBeVisible();
+  const plotFloorZ = await plotFloor.evaluate((el) => Number(getComputedStyle(el).zIndex));
+  const posAtCardOpen = await page.evaluate(() => ({ ...(window as any).__uhs.engine.state.player.pos }));
+  await page.locator(".game-container").focus();
+  for (const code of ["KeyE", "KeyF", "KeyQ", "KeyR", "KeyM", "KeyN", "KeyI", "KeyB", "KeyG", "KeyT", "KeyW", "KeyA", "KeyS", "KeyD", "KeyX"]) {
+    await page.keyboard.press(code);
+  }
+  const afterKeys = await page.evaluate(({ fisherId, basketId }) => {
+    const r = (window as any).__uhs, s = r.engine.state;
+    const fisher = s.actors.find((a: any) => a.id === fisherId);
+    const basket = s.objects.find((o: any) => o.id === basketId);
+    return {
+      trust: fisher.trust,
+      terror: !!fisher.terror,
+      carried: basket?.carriedBy,
+      held: s.player.held,
+      pos: { ...s.player.pos },
+      anyModal: !!document.querySelector(".modal-backdrop"),
+      dialogueOpen: !!document.querySelector(".dialogue-floor"),
+    };
+  }, ids);
+  expect(afterKeys).toEqual({
+    trust: 1,
+    terror: false,
+    carried: undefined,
+    held: undefined,
+    pos: posAtCardOpen,
+    anyModal: false,
+    dialogueOpen: false,
+  });
+
+  // Repeated Space must not bypass the typewriter or double-act; single Space finishes typewriter and arms WorkChoices.
+  await page.evaluate(() => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: " ", code: "Space", repeat: true, bubbles: true, cancelable: true }));
+  });
+  await page.keyboard.press("Space");
+  const choice = page.locator(".work-choices button").nth(2);
+  await expect(choice).toBeEnabled({ timeout: 10000 });
+  expect(await page.evaluate(() => ({ ...(window as any).__uhs.engine.state.player.pos }))).toEqual(posAtCardOpen);
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest(".work-choices"))).toBe(true);
+  if (shotDir) await page.screenshot({ path: `${shotDir}/desktop-fishing-lesson-modal.png`, animations: "disabled" });
+  await page.keyboard.press("Control+Digit1");
+  await expect(page.locator(".work-outcome")).toBeHidden();
+  await expect(page.locator(".audio-lab")).toBeHidden();
+  await page.getByRole("button", { name: "Notebook" }).click();
+  await expect(page.locator(".modal-backdrop")).toBeVisible();
+  expect(await page.evaluate(() => (window as any).__uhs.held)).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".modal-backdrop")).toBeHidden();
+  await expect(floor).toBeVisible();
+  await page.keyboard.press("Space");
+  await expect(choice).toBeEnabled({ timeout: 10000 });
+  await choice.click();
+  await expect(page.locator(".work-outcome")).toBeVisible();
+  // Ensure no duplicate fishing lesson was queued; clear any unrelated ambient askStep cards from the 2.5h jump.
+  expect(await page.evaluate(() => (window as any).__uhs.engine.cards.filter((c: any) => c.choose?.card?.startsWith("help:")).length)).toBe(0);
+  await page.evaluate(() => { (window as any).__uhs.engine.cards = []; });
+  await expect(page.getByRole("button", { name: "Continue" })).toBeFocused();
+  // Repeated Enter dispatched directly on the focused Continue button must be defaultPrevented (no native click bypass).
+  const repeatPrevented = await page.evaluate(() => {
+    const ev = new KeyboardEvent("keydown", { key: "Enter", code: "Enter", repeat: true, bubbles: true, cancelable: true });
+    document.activeElement!.dispatchEvent(ev);
+    return ev.defaultPrevented;
+  });
+  expect(repeatPrevented).toBe(true);
+  await expect(floor).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(floor).toBeHidden();
+  await expect(page.locator(".dialogue-floor")).toBeHidden();
+  const afterLesson = await page.evaluate(({ fisherId, basketId }) => {
+    const r = (window as any).__uhs, s = r.engine.state;
+    const fisher = s.actors.find((a: any) => a.id === fisherId);
+    const basket = s.objects.find((o: any) => o.id === basketId);
+    return { trust: fisher.trust, owes: !!fisher.owes, carried: basket?.carriedBy, runtimeHeld: r.held };
+  }, ids);
+  expect(afterLesson.trust).toBeGreaterThanOrEqual(4);
+  expect(afterLesson.owes).toBe(true);
+  expect(afterLesson.carried).toBeUndefined();
+  expect(afterLesson.runtimeHeld).toBe(false);
+
+  // 2. While DialogueModal is thinking (readOnly/aria-busy input), even if blurred, WASD/Space/X/E/F/Q do not walk away, jump, or steal.
+  await page.evaluate(({ fisherId }) => {
+    const r = (window as any).__uhs, s = r.engine.state;
+    const fisher = s.actors.find((a: any) => a.id === fisherId);
+    fisher.pos = { ...s.player.pos, x: s.player.pos.x + 1 };
+    fisher.work = { ...fisher.pos };
+    s.player.direction = 1;
+    r.engine.allyCall = fisherId;
+    r.emit();
+  }, ids);
+  const dialogueFloor = page.locator(".dialogue-floor");
+  const input = page.getByRole("textbox", { name: "Your response" });
+  await expect(input).toBeVisible();
+  await expect(dialogueFloor).not.toHaveAttribute("data-modal", "true");
+  const dialogueFloorZ = await dialogueFloor.evaluate((el) => Number(getComputedStyle(el).zIndex));
+  await input.fill("Teach me?");
+  await input.press("Enter");
+  await expect(page.locator(".dialogue-thinking")).toBeVisible();
+  // Explicitly blur the input so WorldScene.dialogueThinking() itself is exercised.
+  await page.locator(".game-container").focus();
+  await expect(input).not.toBeFocused();
+  const posBefore = await page.evaluate(() => ({ ...(window as any).__uhs.engine.state.player.pos }));
+  await page.keyboard.down("KeyD");
+  await page.waitForTimeout(350);
+  await page.keyboard.up("KeyD");
+  for (const code of ["ArrowRight", "Space", "KeyX", "KeyE", "KeyF", "KeyQ"]) await page.keyboard.press(code);
+  const duringThinking = await page.evaluate(({ basketId }) => {
+    const s = (window as any).__uhs.engine.state;
+    return {
+      pos: { ...s.player.pos },
+      stolen: s.player.memories.includes(`property:${basketId}`),
+    };
+  }, ids);
+  expect(duringThinking).toEqual({ pos: posBefore, stolen: false });
+  resolveReply();
+  await expect(page.locator(".dialogue-thinking")).toBeHidden();
+
+  // 2b. Sidebar overlay coexisting with DialogueModal still pauses ambient time via nonDialogueCovered.
+  expect(await page.evaluate(() => (window as any).__uhs.held)).toBe(false);
+  await page.getByRole("tab", { name: "Inventory", exact: true }).click({ timeout: 10000 });
+  const inspectBtn = page.locator(".inventory-list button[data-item]").first();
+  await expect(inspectBtn).toBeVisible();
+  await inspectBtn.click();
+  await expect(page.locator(".inspect[data-modal='true']")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as any).__uhs.held)).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".inspect[data-modal='true']")).toBeHidden();
+  await expect(dialogueFloor).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as any).__uhs.held)).toBe(false);
+
+  // 3a. Broken-arm blackout SetbackCard visibly supersedes DialogueModal AND clears pendingComputer with higher computed z-index;
+  // shortcuts while open and Enter dismissal transition do not leak to theft or Talk.
+  await page.evaluate(() => {
+    const r = (window as any).__uhs, e = r.engine;
+    e.pendingComputer = "office";
+    e.setback = {
+      serial: (e.setback?.serial ?? 0) + 1,
+      kicker: "YOU WAKE",
+      title: "Carried home",
+      text: "Someone put you on the ground. You wake ten hours later. You have a broken arm.",
+      injury: "broken-arm",
+    };
+    r.emit();
+  });
+  const setback = page.locator(".collapse-notice");
+  await expect(setback).toBeVisible();
+  await expect(dialogueFloor).toBeHidden();
+  await expect(page.locator(".computer")).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).__uhs.engine.pendingComputer)).toBeUndefined();
+  const setbackZ = await setback.evaluate((el) => Number(getComputedStyle(el).zIndex));
+  expect(setbackZ).toBeGreaterThan(dialogueFloorZ);
+  expect(setbackZ).toBeGreaterThan(plotFloorZ);
+  if (shotDir) await page.screenshot({ path: `${shotDir}/desktop-setback-supersedes-modals.png`, animations: "disabled" });
+  for (const code of ["KeyE", "KeyF", "KeyQ", "KeyD", "KeyX"]) await page.keyboard.press(code);
+  await page.keyboard.press("Enter");
+  await expect(setback).toBeHidden();
+  await expect(dialogueFloor).toBeHidden();
+  expect(await page.evaluate(({ basketId }) => (window as any).__uhs.engine.state.player.memories.includes(`property:${basketId}`), ids)).toBe(false);
+
+  // 3b. SetbackCard supersedes an open PlotCard AND closes an open FishingGame cleanly via closeFishing(), keeping runtime.held === true.
+  await page.evaluate(({ fisherId }) => {
+    const r = (window as any).__uhs, e = r.engine, s = e.state;
+    const fisher = s.actors.find((a: any) => a.id === fisherId);
+    e.cards = [{ kind: "speech", title: "fisher", text: "Stay back from the landing.", speaker: fisher.id }];
+    r.emit();
+  }, ids);
+  await expect(plotFloor).toBeVisible();
+  await page.evaluate(() => {
+    const r = (window as any).__uhs, e = r.engine;
+    r.openFishing(true);
+    e.setback = {
+      serial: (e.setback?.serial ?? 0) + 1,
+      kicker: "YOU WAKE",
+      title: "Carried home",
+      text: "Someone put you on the ground. You wake ten hours later. You have a broken arm.",
+      injury: "broken-arm",
+    };
+    r.emit();
+  });
+  await expect(setback).toBeVisible();
+  await expect(plotFloor).toBeHidden();
+  expect(await page.evaluate(() => ({
+    held: (window as any).__uhs.held,
+    fishing: (window as any).__uhs.fishing,
+    headerInert: document.querySelector("header")?.hasAttribute("inert"),
+    mainInert: document.querySelector("main")?.hasAttribute("inert"),
+    fixed: getComputedStyle(document.querySelector(".collapse-notice")!).position === "fixed",
+  }))).toEqual({ held: true, fishing: undefined, headerInert: true, mainInert: true, fixed: true });
+  await page.keyboard.press("Escape");
+  await expect(setback).toBeHidden();
+  expect(await page.evaluate(() => (window as any).__uhs.held)).toBe(false);
+
+  // 3c. INJURED SetbackCard swallows Escape/Enter/Space/Tab during pre-ready lockout and holds ambient clock.
+  await page.evaluate(() => {
+    const r = (window as any).__uhs, e = r.engine;
+    e.setback = {
+      serial: (e.setback?.serial ?? 0) + 1,
+      kicker: "INJURED",
+      title: "Broken arm",
+      text: "Your arm snaps.",
+      injury: "broken-arm",
+    };
+    r.emit();
+  });
+  await expect(setback).toBeVisible();
+  const preReady = await page.evaluate(() => {
+    const prevented = ["Escape", "Enter", " ", "Tab"].map((key) => {
+      const ev = new KeyboardEvent("keydown", { key, cancelable: true, bubbles: true });
+      window.dispatchEvent(ev);
+      return ev.defaultPrevented;
+    });
+    return {
+      held: (window as any).__uhs.held,
+      prevented,
+      stillOpen: !!document.querySelector(".collapse-notice"),
+    };
+  });
+  expect(preReady).toEqual({ held: true, prevented: [true, true, true, true], stillOpen: true });
+  await expect(setback.getByRole("button", { name: "Carry on" })).toBeVisible({ timeout: 10000 });
+  await page.keyboard.press("Escape");
+  await expect(setback).toBeHidden();
+
+  // 3d. SkillSky 900ms level-up timer survives intervening re-renders when unblocked.
+  const hasPick = await page.evaluate(() => {
+    const r = (window as any).__uhs, e = r.engine;
+    e.state.player.techniques = [];
+    for (let i = 0; i < 20 && !e.pendingPicks().some((x: any) => x.skill === "hunting"); i++) {
+      e.grantXp("hunting", 50);
+    }
+    r.emit();
+    return e.pendingPicks().some((x: any) => x.skill === "hunting");
+  });
+  expect(hasPick).toBe(true);
+  await page.waitForTimeout(150);
+  await page.evaluate(() => { (window as any).__uhs.emit(); });
+  await page.waitForTimeout(150);
+  await page.evaluate(() => { (window as any).__uhs.emit(); });
+  const skyDialog = page.locator('.vault[role="dialog"][aria-label="Skills"]');
+  await expect(skyDialog).toBeVisible({ timeout: 4000 });
+  await page.getByRole("button", { name: "Close skills" }).click();
+  await expect(skyDialog).toBeHidden();
+
+  // 4. Negative control: with modals closed, deliberate KeyE on owned baskets still executes Steal.
+  await page.evaluate(({ fisherId, basketId }) => {
+    const r = (window as any).__uhs, s = r.engine.state;
+    const fisher = s.actors.find((a: any) => a.id === fisherId);
+    const basket = s.objects.find((o: any) => o.id === basketId);
+    fisher.pos = { ...s.player.pos, x: s.player.pos.x + 1 };
+    basket.pos = { ...s.player.pos, y: s.player.pos.y + 1 };
+    r.emit();
+  }, ids);
+  await page.locator(".game-container").focus();
+  const trustBeforeSteal = await page.evaluate(({ fisherId }) => (window as any).__uhs.engine.state.actors.find((a: any) => a.id === fisherId).trust, ids);
+  await page.keyboard.press("KeyE");
+  const afterSteal = await page.evaluate(({ fisherId, basketId }) => {
+    const r = (window as any).__uhs, s = r.engine.state;
+    const fisher = s.actors.find((a: any) => a.id === fisherId);
+    return { trust: fisher.trust, stolen: s.player.memories.includes(`property:${basketId}`) };
+  }, ids);
+  expect(afterSteal.trust).toBe(trustBeforeSteal - 8);
+  expect(afterSteal.stolen).toBe(true);
+
+  // 4b. PlotCard leaving state sets inert and blocks Enter/Tab on focused Answer button during the 180ms close transition.
+  const clockBeforeLeave = await page.evaluate(({ fisherId }) => {
+    const r = (window as any).__uhs, e = r.engine, s = e.state;
+    e.approacher = { id: fisherId, until: s.clock + 300, situation: "Waiting." };
+    e.cards = [{ kind: "speech", title: "fisher", text: "Wait a moment.", speaker: fisherId }];
+    r.emit();
+    return s.clock;
+  }, ids);
+  await expect(floor).toBeVisible();
+  const leavingGuard = await page.evaluate(async () => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const el = document.querySelector(".plot-floor") as HTMLElement | null;
+    if (!el) return { found: false, leaving: false, inert: false, enterPrevented: false, tabPrevented: false };
+    const enterEv = new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true, cancelable: true });
+    const tabEv = new KeyboardEvent("keydown", { key: "Tab", code: "Tab", bubbles: true, cancelable: true });
+    (document.activeElement ?? el).dispatchEvent(enterEv);
+    (document.activeElement ?? el).dispatchEvent(tabEv);
+    return {
+      found: true,
+      leaving: el.getAttribute("data-leaving") === "true",
+      inert: el.hasAttribute("inert"),
+      enterPrevented: enterEv.defaultPrevented,
+      tabPrevented: tabEv.defaultPrevented,
+    };
+  });
+  expect(leavingGuard).toEqual({ found: true, leaving: true, inert: true, enterPrevented: true, tabPrevented: true });
+  await expect(floor).toBeHidden();
+  await expect(dialogueFloor).toBeHidden();
+  expect(await page.evaluate(() => (window as any).__uhs.engine.state.clock)).toBe(clockBeforeLeave);
+
+  // 4c. EveningLedger ignores repeated Escape/Enter without leaking Escape to App.tsx.
+  await page.evaluate(() => {
+    const r = (window as any).__uhs, e = r.engine;
+    e.state.evening = {
+      day: (e.state.evening?.day ?? 0) + 1,
+      chain: ["Fished by the jetty."],
+      stock: [],
+      regard: [],
+      short: {},
+      households: 1,
+      tomorrow: { condition: "clear", label: "Clear", tempC: 20 },
+    };
+    r.emit();
+  });
+  const eveningEl = page.locator(".evening[data-modal='true']");
+  await expect(eveningEl).toBeVisible();
+  const eveningRepeat = await page.evaluate(() => {
+    const ev = new KeyboardEvent("keydown", { key: "Escape", code: "Escape", repeat: true, bubbles: true, cancelable: true });
+    document.body.dispatchEvent(ev);
+    return { prevented: ev.defaultPrevented, stillOpen: !!document.querySelector(".evening") };
+  });
+  expect(eveningRepeat).toEqual({ prevented: true, stillOpen: true });
+  await page.keyboard.press("Escape");
+  if (await eveningEl.isVisible()) await page.keyboard.press("Escape");
+  await expect(eveningEl).toBeHidden();
+
+  // 4d. DeathCard renders in portal, clears open PlotCard/FishingGame, traps Tab, ignores Escape on card, and blocks repeat Enter.
+  await page.evaluate(({ fisherId }) => {
+    const r = (window as any).__uhs, e = r.engine;
+    e.cards = [{ kind: "speech", title: "fisher", text: "Before death.", speaker: fisherId }];
+    r.openFishing(true);
+    r.emit();
+  }, ids);
+  await expect(page.locator(".fg-overlay")).toBeVisible();
+  await page.evaluate(() => {
+    const r = (window as any).__uhs, e = r.engine;
+    e.state.player.dead = "a beating";
+    e.state.player.health = 0;
+    r.emit();
+  });
+  const deathCard = page.locator(".death-card[data-modal='true']");
+  await expect(deathCard).toBeVisible();
+  await expect(page.locator(".fg-overlay")).toBeHidden();
+  await expect(floor).toBeHidden();
+  expect(await page.evaluate(() => (window as any).__uhs.fishing)).toBeUndefined();
+  if (!(await deathCard.evaluate((el) => el.classList.contains("stage-card")))) {
+    await page.keyboard.press("Space");
+  }
+  await expect(deathCard).toHaveClass(/stage-card/);
+  const deathGuards = await page.evaluate(() => {
+    const rep = new KeyboardEvent("keydown", { key: "Enter", code: "Enter", repeat: true, bubbles: true, cancelable: true });
+    document.activeElement!.dispatchEvent(rep);
+    const esc = new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true });
+    window.dispatchEvent(esc);
+    const tab = new KeyboardEvent("keydown", { key: "Tab", code: "Tab", bubbles: true, cancelable: true });
+    window.dispatchEvent(tab);
+    return {
+      repeatPrevented: rep.defaultPrevented,
+      stillOpenAfterEsc: !!document.querySelector(".death-card"),
+      focusInsideDeath: !!document.activeElement?.closest(".death-card"),
+    };
+  });
+  expect(deathGuards).toEqual({ repeatPrevented: true, stillOpenAfterEsc: true, focusInsideDeath: true });
+  await page.evaluate(() => {
+    const r = (window as any).__uhs, e = r.engine;
+    delete e.state.player.dead;
+    e.state.player.health = 100;
+    r.emit();
+  });
+  await expect(deathCard).toBeHidden();
+
+  // 5. Replacing runtime.engine clears all active modals, PlotCard, DialogueModal, FishingGame, and runtime.held cleanly.
+  await page.evaluate(({ fisherId }) => {
+    const r = (window as any).__uhs, e = r.engine, s = e.state;
+    const fisher = s.actors.find((a: any) => a.id === fisherId);
+    e.cards = [{ kind: "speech", title: "fisher", text: "Before reload.", speaker: fisher.id }];
+    r.openFishing(true);
+    r.emit();
+  }, ids);
+  await expect.poll(() => page.evaluate(() => (window as any).__uhs.held)).toBe(true);
+  await page.evaluate(() => {
+    const r = (window as any).__uhs, e = r.engine;
+    const next = new e.constructor(e.world, e.items, e.snapshot());
+    next.cards = [];
+    r.replace(next);
+  });
+  await expect.poll(() => page.evaluate(() => ({
+    held: (window as any).__uhs.held,
+    fishing: (window as any).__uhs.fishing,
+    modals: document.querySelectorAll('[data-modal="true"], .dialogue-floor, .collapse-notice').length,
+  }))).toEqual({ held: false, fishing: undefined, modals: 0 });
+});
