@@ -257,9 +257,13 @@ export const officiantsBySystem: Readonly<Record<string, readonly Officiant[]>> 
   ],
   "early-farmers-herders": [
     { tier: "household", label: "Lineage elder", serves: "local", weight: 40 },
+    { tier: "local", label: "Healer", serves: "local", weight: 14 },
+    { tier: "local", label: "Rainmaker", serves: "local", weight: 6 },
   ],
   "early-bantu-iron-age": [
     { tier: "household", label: "Lineage elder", serves: "local", weight: 40 },
+    { tier: "local", label: "Healer", serves: "local", weight: 14 },
+    { tier: "local", label: "Rainmaker", serves: "local", weight: 6 },
   ],
   "iron-age-development": [
     { tier: "household", label: "Lineage head", serves: "local", weight: 40 },
@@ -938,6 +942,8 @@ export const officiantsBySystem: Readonly<Record<string, readonly Officiant[]>> 
   ],
   "early-bantu-farmers": [
     { tier: "household", label: "Lineage elder", serves: "local", weight: 40 },
+    { tier: "local", label: "Healer", serves: "local", weight: 14 },
+    { tier: "local", label: "Rainmaker", serves: "local", weight: 6 },
   ],
   "regional-kingdoms-era": [
     { tier: "local", label: "Market elder", serves: "local", weight: 14 },

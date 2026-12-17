@@ -122,11 +122,15 @@ export function dateFromPrompt(
     )
   );
 }
-/** A start whose work is a field lives among its fields, not in the city. */
+/** A start whose work is a field lives among its fields, and a hunter or gatherer in a village, not in the city. */
 export function tillersHome(s: WorldSetting, role: string): WorldSetting["settlement"] {
-  const work = resolveCharacterContext(s).livelihoods.find((l) => l.label === role);
+  const urban = s.settlement === "city" || s.settlement === "port";
+  const named = (x: WorldSetting) => resolveCharacterContext(x).livelihoods.find((l) => l.label === role);
+  // Work that needs open country is not on a city's list, so look for it outside.
+  const work = named(s) ?? (urban ? named({ ...s, settlement: "village" }) : undefined);
   const tills = work && (work.workplace ?? workplaceFor(work.activity)) === "field";
-  return tills && s.settlement !== "camp" && s.settlement !== "village" ? "farm" : s.settlement;
+  if (tills && s.settlement !== "camp" && s.settlement !== "village") return "farm";
+  return urban && work?.requires?.includes("countryside") ? "village" : s.settlement;
 }
 
 /** Trades that live on the bank or the quay. */

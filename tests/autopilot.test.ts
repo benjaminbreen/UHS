@@ -603,7 +603,7 @@ describe("the Jev router", () => {
 
 
 it("hunts wild game with the equipped bow and stops without ammunition", () => {
-  const e = smallSession({ ...panelSetting("london", 1400), role: "Hunter" }, "hunt");
+  const e = smallSession({ ...panelSetting("london", 1400), settlement: "village", role: "Hunter" }, "hunt");
   const p = e.state.player;
   p.pos = { x: 60, y: 60, space: "outside" };
   p.inventory = { bow: 1, arrow: 12 };

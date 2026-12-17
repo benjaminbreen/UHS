@@ -1002,6 +1002,66 @@
         "serves": "local",
         "weight": 3
       }
+    ],
+    "early-farmers-herders": [
+      {
+        "tier": "household",
+        "label": "Lineage elder",
+        "serves": "local",
+        "weight": 40
+      },
+      {
+        "tier": "local",
+        "label": "Healer",
+        "serves": "local",
+        "weight": 14
+      },
+      {
+        "tier": "local",
+        "label": "Rainmaker",
+        "serves": "local",
+        "weight": 6
+      }
+    ],
+    "early-bantu-iron-age": [
+      {
+        "tier": "household",
+        "label": "Lineage elder",
+        "serves": "local",
+        "weight": 40
+      },
+      {
+        "tier": "local",
+        "label": "Healer",
+        "serves": "local",
+        "weight": 14
+      },
+      {
+        "tier": "local",
+        "label": "Rainmaker",
+        "serves": "local",
+        "weight": 6
+      }
+    ],
+    "early-bantu-farmers": [
+      {
+        "tier": "household",
+        "label": "Lineage elder",
+        "serves": "local",
+        "weight": 40
+      },
+      {
+        "tier": "local",
+        "label": "Healer",
+        "serves": "local",
+        "weight": 14
+      },
+      {
+        "tier": "local",
+        "label": "Rainmaker",
+        "serves": "local",
+        "weight": 6
+      }
     ]
   },
   "skip": [

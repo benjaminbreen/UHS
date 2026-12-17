@@ -77,7 +77,7 @@ describe("who does what in a settlement", () => {
     const women = draw("female");
     expect(women.filter((id) => id === "homemaker").length / 200).toBeGreaterThan(0.2);
     expect(draw("male")).not.toContain("homemaker");
-    expect(ctx.livelihoods.find((l) => l.id === "hunter")?.sexShare).toBeLessThan(0.2);
+    expect(resolveCharacterContext({ ...s, settlement: "village" }).livelihoods.find((l) => l.id === "hunter")?.sexShare).toBeLessThan(0.2);
   });
 
   it("does not give every adult a different trade", () => {

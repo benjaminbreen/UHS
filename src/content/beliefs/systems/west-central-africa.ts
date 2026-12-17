@@ -129,7 +129,7 @@ export const westCentralAfrica: readonly BeliefSystem[] = [
       "Smiths work iron in ritual quiet; metal holds power and must be treated with respect.",
     ],
     specialist:
-      "The lineage elder and the nkumu; the smith for technical knowledge; the rainmaker.",
+      "The lineage elder and the nkumu; the healer and the rainmaker; the smith for technical knowledge.",
     afterlife:
       "The dead become midzimu dwelling in or near the homestead, watching and guiding descendants; a death without proper rites can leave them stranded at Kalunga's boundary.",
     evidence: {
