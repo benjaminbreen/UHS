@@ -24,14 +24,21 @@ export const livelihoods: readonly Livelihood[] = [
     weight: 14,
     label: "Gatherer",
     activity: "Gathering plants",
+    requires: ["countryside"],
+    // Mostly women's work wherever it is recorded (Murdock and Provost 1973), though men gather honey and fruit.
+    sex: "female",
+    sexUntil: -40000,
+    sexShare: 0.3,
     inventory: { water: 2, fruit: 2 },
   },
   {
     id: "hunter",
     rank: "labouring",
-    weight: 8,
+    // Level with gathering: among foragers nearly every grown man hunted.
+    weight: 14,
     label: "Hunter",
     activity: "Looking for game",
+    requires: ["countryside"],
     // Mostly men, but never only: Agta women hunt, and Wilamaya Patjxa in the
     // Andes buried a woman with her big-game kit 9,000 years ago.
     sex: "male",

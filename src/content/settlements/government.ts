@@ -679,8 +679,8 @@ export function govSecurityFor(
       };
     case "imperial-sinitic":
       return {
-        guardTitle: year >= 1368 && year <= 1644 ? "Jinyiwei Banner Guard" : "Imperial Banner Guard",
-        bureaucratTitle: "Grand Secretariat Clerk",
+        guardTitle: lon >= 124 ? "Palace Guard" : year >= 1368 && year <= 1644 ? "Jinyiwei Banner Guard" : year >= 1644 ? "Imperial Banner Guard" : "Palace Guard",
+        bureaucratTitle: lon >= 124 ? "Court Secretary" : "Grand Secretariat Clerk",
         strictPrecinct: true,
         armedForce: true,
         gateWarn: [
@@ -705,8 +705,10 @@ export function govSecurityFor(
       };
     case "classical-forum":
       return {
-        guardTitle: year < 450 ? "Praetorian Sentry" : "Imperial Excubitor",
-        bureaucratTitle: "Tabularium Keeper",
+        // Classical Athens policed its assembly with publicly owned Scythian archers.
+        guardTitle: lon > 19 && year < -146 ? "Scythian Archer"
+          : year < -27 ? "Lictor" : year < 312 ? "Praetorian Sentry" : year < 460 ? "Palace Guardsman" : "Imperial Excubitor",
+        bureaucratTitle: lon > 19 && year < -146 ? "Keeper of the Public Records" : "Tabularium Keeper",
         strictPrecinct: false,
         armedForce: true,
         gateWarn: [
@@ -731,7 +733,8 @@ export function govSecurityFor(
       };
     case "imperial-divan":
       return {
-        guardTitle: lon >= 26 && lon <= 45 && year >= 1380 ? "Janissary Gatekeeper" : "Imperial Halberdier",
+        guardTitle: lon >= 26 && lon <= 45 && year >= 1380 ? "Janissary Gatekeeper"
+          : lon >= 60 && year >= 1526 ? "Ahadi Guardsman" : lon >= 60 ? "Palace Guardsman" : "Caliph's Guardsman",
         bureaucratTitle: "Divan Secretary",
         strictPrecinct: true,
         armedForce: true,
@@ -891,7 +894,7 @@ export function govSecurityFor(
     case "capitol-mall":
     default:
       return {
-        guardTitle: uk ? "Parliamentary Guard" : "Capitol Police Officer",
+        guardTitle: uk ? "Parliamentary Guard" : lon >= -77.2 && lon <= -76.8 && lat >= 38.7 && lat <= 39.1 ? "Capitol Police Officer" : "Police Officer",
         bureaucratTitle: "Chief Clerk",
         strictPrecinct: false,
         armedForce: year < 1950,

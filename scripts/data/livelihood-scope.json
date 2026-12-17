@@ -71,7 +71,10 @@
         -3000,
         1900
       ],
-      "why": "Charcoal as a specialised trade follows smelting rather than preceding it. Charcoal burning as a living ends with coke smelting and bottled gas."
+      "why": "Charcoal as a specialised trade follows smelting rather than preceding it. Charcoal burning as a living ends with coke smelting and bottled gas. Charcoal as a trade fed smelting and smithing.",
+      "capabilities": [
+        "metallurgy"
+      ]
     },
     "peat-cutter": {
       "bounds": [
@@ -92,7 +95,11 @@
       "weight": 16
     },
     "field-labourer": {
-      "weight": 16
+      "weight": 16,
+      "capabilities": [
+        "market_exchange"
+      ],
+      "why": "A trade others pay for, which needs markets. In villages without them the household did this work for itself."
     },
     "tenant-farmer": {
       "weight": 12
@@ -130,7 +137,18 @@
       "why": "A tenure of cottage and common rights, ended by enclosure and the wage."
     },
     "crofter": {
-      "weight": 8
+      "weight": 8,
+      "years": [
+        1750,
+        10001
+      ],
+      "bounds": [
+        -8.5,
+        54.5,
+        -0.5,
+        61
+      ],
+      "why": "Crofts were the small tenancies laid out in the Highlands and Islands from the later 18th century. Elsewhere a smallholder is a cottager or peasant."
     },
     "shepherd": {
       "weight": 14,
@@ -316,7 +334,11 @@
       "weight": 16
     },
     "farm-hand": {
-      "weight": 16
+      "weight": 16,
+      "capabilities": [
+        "market_exchange"
+      ],
+      "why": "A trade others pay for, which needs markets. In villages without them the household did this work for itself."
     },
     "dairy-farmer": {
       "weight": 8,
@@ -445,7 +467,11 @@
         -2400,
         10001
       ],
-      "why": "Hive-keeping is attested in Egypt around 2400 BCE; it was previously offered from the first farming villages anywhere on Earth."
+      "why": "Hive-keeping is attested in Egypt around 2400 BCE; it was previously offered from the first farming villages anywhere on Earth. Honeybees reached the Americas with Europeans; before that only the Maya and their neighbours kept stingless bees.",
+      "anyCapability": [
+        "draft_animals",
+        "writing"
+      ]
     },
     "candle-maker": {
       "years": [
@@ -460,14 +486,15 @@
     },
     "soap-boiler": {
       "years": [
-        -100,
-        10001
+        700,
+        1950
       ],
-      "why": "Soap boiling as a trade is Roman and later.",
+      "why": "Soap boiling as a trade is Roman and later. Hard soap made with lye and olive oil came out of Syria and al-Andalus; Romans washed with oil and a strigil. Factory soap ended the trade.",
       "requires": [
         "soap",
         "handwork"
-      ]
+      ],
+      "weight": 0.4
     },
     "oil-presser": {
       "years": [
@@ -600,7 +627,10 @@
         -500,
         1920
       ],
-      "why": "Urban waste collection follows dense cities. Ends with piped sewerage."
+      "why": "Urban waste collection follows dense cities. Ends with piped sewerage. A trade others pay for, which needs markets. In villages without them the household did this work for itself.",
+      "capabilities": [
+        "market_exchange"
+      ]
     },
     "ostler": {
       "years": [
@@ -614,7 +644,7 @@
     },
     "cabman": {
       "years": [
-        1650,
+        1625,
         1940
       ],
       "why": "The horse cab gives way to the taxi.",
@@ -700,7 +730,10 @@
         -2000,
         1920
       ],
-      "why": "Pit sawing by hand ends with the powered sawmill."
+      "why": "Pit sawing by hand ends with the powered sawmill. Needs an iron saw: elsewhere planks were split and adzed.",
+      "capabilities": [
+        "metallurgy"
+      ]
     },
     "wheelwright": {
       "years": [
@@ -739,14 +772,20 @@
         -1000,
         1960
       ],
-      "why": "Ends with the domestic washing machine."
+      "why": "Ends with the domestic washing machine. A trade others pay for, which needs markets.",
+      "capabilities": [
+        "market_exchange"
+      ]
     },
     "laundress": {
       "years": [
         -1000,
         1960
       ],
-      "why": "As washerwoman."
+      "why": "As washerwoman. A trade others pay for, which needs markets. In villages without them the household did this work for itself.",
+      "capabilities": [
+        "market_exchange"
+      ]
     },
     "drover": {
       "years": [
@@ -781,7 +820,11 @@
         -3000,
         1950
       ],
-      "why": "Hand moulding gives way to the brickworks."
+      "why": "Hand moulding gives way to the brickworks. Moulded brick belongs to the Old World and to Mesoamerica's adobe; Eastern Woodlands towns built in wattle, daub and earth.",
+      "anyCapability": [
+        "draft_animals",
+        "writing"
+      ]
     },
     "scribe": {
       "years": [
@@ -798,7 +841,10 @@
         -3000,
         1930
       ],
-      "why": "Ends with piped water."
+      "why": "Ends with piped water. Selling water by the load; in camps and villages every household fetched its own.",
+      "capabilities": [
+        "market_exchange"
+      ]
     },
     "lamplighter": {
       "years": [
@@ -850,7 +896,10 @@
         -10000,
         1900
       ],
-      "why": "Arrows as a trade ended with the gun; by 1900 a bow was a hunter's own work."
+      "why": "Arrows as a trade ended with the gun; by 1900 a bow was a hunter's own work. A trade others pay for, which needs markets. In villages without them the household did this work for itself.",
+      "capabilities": [
+        "market_exchange"
+      ]
     },
     "boatwright": {
       "sex": "male",
@@ -870,7 +919,11 @@
     "barber": {
       "sex": "male",
       "sexUntil": 1900,
-      "sexShare": 0.3
+      "sexShare": 0.3,
+      "capabilities": [
+        "market_exchange"
+      ],
+      "why": "A trade others pay for, which needs markets. In villages without them the household did this work for itself."
     },
     "watchmaker": {
       "sex": "male",
@@ -879,7 +932,8 @@
       "requires": [
         "clocks",
         "handwork"
-      ]
+      ],
+      "weight": 0.3
     },
     "money-changer": {
       "sex": "male",
@@ -903,7 +957,9 @@
       "sexShare": 0.2,
       "requires": [
         "handwork"
-      ]
+      ],
+      "why": "Gate guards are posted at the walls the town actually has; drawn freely they turned up in towns without gates.",
+      "weight": 0.1
     },
     "tax-collector": {
       "sex": "male",
@@ -1010,7 +1066,7 @@
       "requires": [
         "apothecary"
       ],
-      "weight": 1
+      "weight": 0.5
     },
     "schoolteacher": {
       "requires": [
@@ -1128,7 +1184,11 @@
     "cobbler": {
       "requires": [
         "handwork"
-      ]
+      ],
+      "capabilities": [
+        "market_exchange"
+      ],
+      "why": "A trade others pay for, which needs markets."
     },
     "street-hawker": {
       "requires": [
@@ -1163,6 +1223,109 @@
         "factories"
       ],
       "why": "Arc and gas welding as a factory and shipyard trade."
+    },
+    "field-slave": {
+      "capabilities": [
+        "market_exchange",
+        "writing"
+      ],
+      "why": "Chattel and debt bondage as a class of labour belongs to states with writing and markets (Mesopotamia, Egypt, Greece and Rome, the Islamic world, the Atlantic plantations). Farming villages without them took captives but did not work fields with slaves."
+    },
+    "household-slave": {
+      "capabilities": [
+        "market_exchange",
+        "writing"
+      ],
+      "why": "Chattel and debt bondage as a class of labour belongs to states with writing and markets (Mesopotamia, Egypt, Greece and Rome, the Islamic world, the Atlantic plantations). Farming villages without them took captives but did not work fields with slaves."
+    },
+    "bound-labourer": {
+      "capabilities": [
+        "market_exchange",
+        "writing"
+      ],
+      "why": "Chattel and debt bondage as a class of labour belongs to states with writing and markets (Mesopotamia, Egypt, Greece and Rome, the Islamic world, the Atlantic plantations). Farming villages without them took captives but did not work fields with slaves."
+    },
+    "innkeeper": {
+      "capabilities": [
+        "market_exchange"
+      ],
+      "why": "A trade others pay for, which needs markets. In villages without them the household did this work for itself."
+    },
+    "baker": {
+      "capabilities": [
+        "market_exchange"
+      ],
+      "why": "A trade others pay for, which needs markets. In villages without them the household did this work for itself."
+    },
+    "butcher": {
+      "capabilities": [
+        "market_exchange"
+      ],
+      "why": "A trade others pay for, which needs markets. In villages without them the household did this work for itself."
+    },
+    "porter": {
+      "capabilities": [
+        "market_exchange"
+      ],
+      "why": "A trade others pay for, which needs markets. In villages without them the household did this work for itself."
+    },
+    "sweeper": {
+      "capabilities": [
+        "market_exchange"
+      ],
+      "why": "A trade others pay for, which needs markets. In villages without them the household did this work for itself."
+    },
+    "servant": {
+      "capabilities": [
+        "market_exchange"
+      ],
+      "why": "A trade others pay for, which needs markets. In villages without them the household did this work for itself."
+    },
+    "housemaid": {
+      "capabilities": [
+        "market_exchange"
+      ],
+      "why": "A trade others pay for, which needs markets. In villages without them the household did this work for itself."
+    },
+    "cook": {
+      "capabilities": [
+        "market_exchange"
+      ],
+      "why": "A trade others pay for, which needs markets. In villages without them the household did this work for itself."
+    },
+    "courier": {
+      "capabilities": [
+        "market_exchange"
+      ],
+      "why": "A trade others pay for, which needs markets. In villages without them the household did this work for itself."
+    },
+    "ferryman": {
+      "capabilities": [
+        "market_exchange"
+      ],
+      "why": "A trade others pay for, which needs markets. In villages without them the household did this work for itself."
+    },
+    "landowner": {
+      "capabilities": [
+        "heritable_land",
+        "market_exchange"
+      ],
+      "why": "Owning land others work needs land that is inherited and a market in its produce."
+    },
+    "tailor": {
+      "capabilities": [
+        "market_exchange"
+      ],
+      "why": "A trade others pay for, which needs markets."
+    },
+    "brewer": {
+      "anyCapability": [
+        "metallurgy",
+        "writing",
+        "draft_animals",
+        "market_exchange"
+      ],
+      "why": "Beer was brewed across the Old World, in the Andes and as pulque in Mexico, but not in North America north of Mexico before Europeans came."
     }
   },
   "extraRoles": {
@@ -1257,6 +1420,9 @@
         -25,
         160,
         35
+      ],
+      "requires": [
+        "countryside"
       ]
     },
     "terrace-farmer": {
@@ -1290,7 +1456,14 @@
         "dry-scrub",
         "grassland"
       ],
-      "why": "Maintaining and allocating the channels, which in irrigated societies is its own job and often its own office."
+      "why": "Maintaining and allocating the channels, which in irrigated societies is its own job and often its own office. Canal and tank irrigation under a keeper belongs to the river states and their neighbours (Mesopotamia, Egypt, the Indus, China, the Andes, Mesoamerica), not to rain-fed farming like the Eastern Woodlands.",
+      "anyCapability": [
+        "writing",
+        "metallurgy"
+      ],
+      "requires": [
+        "countryside"
+      ]
     },
     "sea-fisher": {
       "label": "Sea Fisher",
@@ -1530,7 +1703,7 @@
       "label": "Toll Keeper",
       "keyword": "authority",
       "tier": "town",
-      "weight": 1,
+      "weight": 0.35,
       "capabilities": [
         "market_exchange"
       ],
@@ -1605,7 +1778,7 @@
       "label": "Confectioner",
       "keyword": "baking",
       "tier": "town",
-      "weight": 2,
+      "weight": 0.6,
       "years": [
         1700,
         10001
@@ -1627,7 +1800,7 @@
       "label": "Milliner",
       "keyword": "textiles",
       "tier": "town",
-      "weight": 2,
+      "weight": 0.6,
       "sex": "female",
       "years": [
         1700,
@@ -2296,7 +2469,10 @@
         "water": 1,
         "coin": 1
       },
-      "why": "Acting, tumbling, juggling, dancing and puppetry for a paying crowd, in the market or a theatre."
+      "why": "Acting, tumbling, juggling, dancing and puppetry for a paying crowd, in the market or a theatre. Paid performers who live by it need markets; village music and stories are the musician and storyteller.",
+      "capabilities": [
+        "market_exchange"
+      ]
     },
     "courtesan": {
       "label": "Courtesan",
@@ -2466,8 +2642,8 @@
       "bounds": [
         60,
         -11,
-        141,
-        37
+        125,
+        30
       ],
       "why": "Betel quid was made up to order at street stalls and small shops across South and Southeast Asia for two thousand years."
     },

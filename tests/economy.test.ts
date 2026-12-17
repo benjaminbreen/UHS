@@ -186,8 +186,10 @@ it.runIf(!!process.env.FULL)("routes work and children's errands to their actual
   expect(turn?.target?.id).toBeTruthy();
   expect(Math.abs(turn!.pos.x - turn!.target!.x) + Math.abs(turn!.pos.y - turn!.target!.y)).toBe(1);
   expect(world.initialObjects.some((o) => o.id === turn!.target!.id)).toBe(true);
+  // A trader keeps a shop of their own and minds its counter.
   const trader = world.initialActors.find((a) => a.origin?.livelihood === "trader" &&
-    world.itinerary?.(a.id)?.segments.some((s) => s.target?.family === "market-counter"));
+    world.itinerary?.(a.id)?.segments.some((s) => s.label === "Minding the shop counter" && s.placeId &&
+      world.places.some((p) => p.id === s.placeId && p.owner === a.id || a.id.startsWith(`${p.owner}-member-`) && p.id === s.placeId)));
   expect(trader, "merchant at a counter").toBeTruthy();
   const shore = world.initialActors.flatMap((a) => world.itinerary?.(a.id)?.segments ?? [])
     .find((s) => s.target?.family === "shallow-water" && /washing clothes/.test(s.label.toLowerCase()));
@@ -223,7 +225,7 @@ it.runIf(!!process.env.FULL)("keeps indoor workers at their actual workplace and
   const misplaced = [...plan.stations].flatMap(([id, stations]) => stations
     .filter((s) => /rite|record|watch|sick/i.test(s.label) && s.activity === "rest")
     .filter((s) => plan.places.some((p) => p.entrance.x === s.pos.x && p.entrance.y === s.pos.y &&
-      p.access === "household" && p.owner !== id)));
+      p.access === "household" && p.owner !== id && !id.startsWith(`${p.owner}-member-`))));
   expect(misplaced).toHaveLength(0);
   const social = [...plan.stations].flatMap(([id, stations]) => stations
     .filter((s) => s.label.startsWith("At ") && s.label !== "At school" &&
@@ -574,6 +576,9 @@ it("varies a trade's day by place and period, naming only what was made there an
   const days = (id: string, year: number, lon: number, lat: number) =>
     new Set(PICKS.map((pick) => processFor(kit(id), 1, "spring", { pick, year, lon, lat })?.title));
   expect(days("carver", -5000, 116, 40)).toContain("Grinding jade");
+  expect(days("scribe", -2999, 45.6, 31.3)).toEqual(new Set(["Recording barley deliveries"]));
+  expect(days("scribe", 1350, 45.6, 31.3)).toContain("Copying a text");
+  expect(days("scribe", -2999, 32, 26)).not.toContain("Recording barley deliveries");
   expect(days("carver", 1350, 0, 51)).not.toContain("Grinding jade");
   expect(days("smith", -1500, 32, 26)).toContain("Casting {piece}");
   expect(days("smith", 1350, 0, 51)).not.toContain("Casting {piece}");
@@ -1016,7 +1021,11 @@ it.runIf(!!process.env.FULL)("starts a corn factor at the inland market with gra
   const {prepareConnectedStart}=await import("../src/runtime/map-travel");
   const seed="market-day",r=resolveSetting("A corn factor in Stamford 1780",seed);
   if("error" in r)throw Error(r.error);
-  const e=await prepareConnectedStart(r.setting,seed),p=e.state.player,f=e.exchangeFloor()!;
+  const e=await prepareConnectedStart(r.setting,seed),p=e.state.player;
+  // A factor with a shop of their own wakes there; the trading is at the board in the square.
+  const board=e.state.objects.find(o=>o.market?.kind==="corn")!;
+  p.pos={...board.pos,y:board.pos.y+1};
+  const f=e.exchangeFloor()!;
   expect([p.role,f.kind]).toEqual(["Corn factor","corn"]);
   expect(f.people.map(a=>a?.role)).toEqual(["Grain factor","Sheep dealer","Cattle dealer"]);
   expect(f.animals.filter(g=>g.market===f.place.id).map(g=>g.speciesId).sort()).toEqual(["cattle","cattle","sheep","sheep"]);

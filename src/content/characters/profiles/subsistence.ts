@@ -279,6 +279,15 @@ export const subsistenceMixes: readonly SubsistenceMix[] = [
     note: "Grain, olives and vines, with flocks on the hills that cannot be ploughed and fishing along a long coast.",
   },
   {
+    id: "subsistence.early-neolithic-west-asia",
+    label: "Early farming villages of Anatolia and the Levant",
+    scope: { years: [-9000, -5500], bounds: [25, 30, 50, 42] },
+    priority: 3,
+    shares: { farming: 0.34, herding: 0.18, fishing: 0.04, foraging: 0.29, other: 0.15 },
+    sources: ["https://en.wikipedia.org/wiki/%C3%87atalh%C3%B6y%C3%BCk", "https://en.wikipedia.org/wiki/Pre-Pottery_Neolithic_B"],
+    note: "Households grew emmer, barley and lentils and kept sheep and goats, but still hunted aurochs, deer and boar and gathered wild almonds, hackberries and grasses. Crafts were done in the house, not by full-time specialists.",
+  },
+  {
     id: "subsistence.west-asia",
     label: "Anatolia and the Fertile Crescent",
     scope: { years: [-9000, 10001], bounds: [25, 30, 50, 42] },
@@ -286,6 +295,15 @@ export const subsistenceMixes: readonly SubsistenceMix[] = [
     shares: { farming: 0.46, herding: 0.22, fishing: 0.04, foraging: 0.08, other: 0.2 },
     sources: ["https://doi.org/10.1017/CBO9780511607233"],
     note: "Where cereal farming and sheep and goat keeping began, and where they have been practised together ever since.",
+  },
+  {
+    id: "subsistence.eastern-woodlands-farmers",
+    label: "Iroquoian and Mississippian farming villages",
+    scope: { years: [900, 1650], cultures: ["other-indigenous-american"], bounds: [-95, 25, -60, 50] },
+    priority: 3,
+    shares: { farming: 0.4, herding: 0, fishing: 0.15, foraging: 0.3, other: 0.15 },
+    sources: ["https://en.wikipedia.org/wiki/Three_Sisters_(agriculture)", "https://en.wikipedia.org/wiki/Iroquois"],
+    note: "Women grew maize, beans and squash in the clearings around the village. Men cleared the fields, then spent the autumn and winter hunting deer and the spring at the fish runs, and went to war and to trade.",
   },
   {
     id: "subsistence.north-america-east",

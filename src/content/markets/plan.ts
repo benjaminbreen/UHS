@@ -454,7 +454,7 @@ function chowkPlan(rng: () => number): FairArea[] {
       slots: row([
         rm("sarraf-chamber", "Sarraf Moneychangers' and Assay Room", 20, { room: "weighhouse", floor: "flags", bays: ["arch", "bands"] }, { tags: ["goldsmith"], n: 1 }, ["sa-sarraf", "sa-shopper"], "Bankers and market assayers test silver rupees on dark touchstones and weigh saffron and spices on brass pans.", { exhibits: ["sa-brass-scales"] }),
         rm("chowk-gate", "Chowk Spice Gateway", mainW, { room: "bazaar", floor: "flags", cloth, bays: ["arch", "lattice", "arch"] }, { tags: ["spices"], n: 4 }, crowd, "The red-sandstone bazaar spine heaped with golden turmeric, green cardamom, Malabar pepper and crimson chiles.", { gate: "s", exhibits: ["sa-spice-mounds"] }),
-        rm("chai-veranda", "Chai and Sweetmeat Veranda", 22, { room: "teahouse", floor: "flags", cloth: OLD_GOLD, bays: ["arch", "lattice"] }, { tags: ["tea"], n: 1 }, ["sa-chai", "sa-chai", "sa-shopper", "sa-shopper"], "A fragrant sandstone arcade where sweetmakers fry saffron jalebis and pour frothy ginger chai high into clay cups.", { exhibits: ["sa-chai-kettle", "sa-sweets-tray"] }),
+        rm("chai-veranda", "Sherbet and Sweetmeat Veranda", 22, { room: "teahouse", floor: "flags", cloth: OLD_GOLD, bays: ["arch", "lattice"] }, { tags: ["tea"], n: 1 }, ["sa-chai", "sa-chai", "sa-shopper", "sa-shopper"], "A sandstone arcade where sweetmakers fry saffron sweets and ladle cold rose sherbet into clay cups.", { exhibits: ["sa-chai-kettle", "sa-sweets-tray"] }),
       ]),
     },
     {
@@ -861,7 +861,7 @@ const recipes: readonly MarketRecipe[] = [
       ["Muslin and brocade weaver", /\b(?:muslin|brocade|cloth|silk|weaver)\b/i, "weaver", 3],
       ["Market seller", /\b(?:market\s+(?:seller|vendor)|stallkeeper)\b/i, "market-seller", 3],
       ["Caravan trader", /\b(?:caravan|caravaneer|oxen)\b/i, "caravaneer", 2],
-      ["Chai and sweetmeat wallah", /\b(?:chai|sweetmeat|halwai|tea)\b/i, "cook", 2],
+      ["Sherbet and sweetmeat seller", /\b(?:chai|sherbet|sweetmeat|halwai|tea)\b/i, "cook", 2],
       ["Sarraf moneychanger", /\b(?:sarraf|money\s*changer|banker|assayer)\b/i, "money-changer", 2],
     ],
     plan: chowkPlan,

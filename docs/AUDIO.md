@@ -76,7 +76,12 @@ rooms and caves also return a few distinct early slaps. Outdoors is dry.
 A footfall (`footstep` in `sfx.ts`) is the weight of the foot plus what the
 surface adds: a click on paving, grit on bare rock, a slide on sand, a squelch
 in marsh or rain-soaked ground, a hollow knock on boards. Indoors the room's
-floor pattern picks the surface; underground it is rock.
+floor pattern picks the surface; underground it is rock. A flat-out run
+adds one soft low-passed breath of air a stride (`sprintAir`, group `sprint`),
+about 7 dB under the footsteps and swelling on two slow cycles. Vaulting off
+a person or an animal is a slap, a knock and a rising rush of air, with the
+person's grunt (`vaultOff`, group `vault`). Both can be auditioned and tuned
+in the Audio tab; the wind loops there at the sprint's stride.
 
 `ambienceFor` builds beds from the scene: rain, wind, water or sea, town
 murmur (louder on market day), hearth and insects. Indoors muffles the outdoor

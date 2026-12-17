@@ -483,6 +483,52 @@ export const CRAFT_CARDS: ChoiceCard[] = [
     ],
   },
   {
+    id: "scribe-barley",
+    slot: "scribe-barley",
+    evidence: "inferred",
+    text: "The boatman claims twelve measures of barley. You have eleven marks on the tablet. The last basket is still on the quay.",
+    choices: [
+      {
+        label: "Measure the last basket yourself",
+        note: "30 min · better work",
+        then: [{ type: "minutes", n: 30 }, { type: "day", delta: 1 }],
+        line: "You measured the last basket and added the twelfth mark.",
+      },
+      {
+        label: "Record only what reached the store",
+        note: "no delay · the boatman may dispute the count",
+        check: { stat: "wit", skill: "speech", odds: 0.6 },
+        then: [],
+        line: "The boatman agreed to count the last basket with his next delivery.",
+        otherwise: [{ type: "day", delta: -1 }],
+        otherwiseLine: "The boatman complained that your tally left him a measure short.",
+      },
+    ],
+  },
+  {
+    id: "scribe-seal",
+    slot: "scribe-seal",
+    evidence: "inferred",
+    text: "The seal has slipped. Part of its pattern is missing, and the clay is starting to dry.",
+    choices: [
+      {
+        label: "Smooth the edge and roll the seal again",
+        note: "10 min · you might blur the tally",
+        check: { stat: "agility", odds: 0.7 },
+        then: [{ type: "minutes", n: 10 }],
+        line: "The second impression came out clear.",
+        otherwise: [{ type: "minutes", n: 10 }, { type: "day", delta: -1 }],
+        otherwiseLine: "The new impression covered part of the tally.",
+      },
+      {
+        label: "Copy the tally onto fresh clay",
+        note: "45 min · better work",
+        then: [{ type: "minutes", n: 45 }, { type: "day", delta: 1 }],
+        line: "You checked the copy against the first tablet and sealed it cleanly.",
+      },
+    ],
+  },
+  {
     id: "scribe-false-letter",
     slot: "scribe-ask",
     who: "client",

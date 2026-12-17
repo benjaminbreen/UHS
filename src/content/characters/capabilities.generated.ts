@@ -278,6 +278,7 @@ export const capabilityOverrides: readonly CapabilityOverride[] = [
       settled_agriculture: 1800,
       heritable_land: 1800,
       urban_settlement: 1800,
+      retained_military_service: 1800,
     },
   },
   {
@@ -315,12 +316,23 @@ export const capabilityOverrides: readonly CapabilityOverride[] = [
     },
   },
   {
+    id: "cahokia",
+    label: "Cahokia and the American Bottom, the one Mississippian city",
+    bounds: [-90.5,38.3,-89.8,39],
+    cultures: ["other-indigenous-american"],
+    capabilities: {
+      settled_agriculture: 800,
+      urban_settlement: 1050,
+    },
+  },
+  {
     id: "eastern-woodlands",
-    label: "Eastern North America",
+    label: "Eastern North America: villages and hamlets, no towns before colonial ones",
     bounds: [-95,25,-66,49],
     cultures: ["other-indigenous-american"],
     capabilities: {
       settled_agriculture: 900,
+      urban_settlement: 10001,
     },
   },
   {

@@ -567,7 +567,8 @@ export const westCentralAfrica: readonly BeliefSystem[] = [
     realm: "african",
     label: "Dogon cosmology and Mande spirit practice",
     wiki: "https://en.wikipedia.org/wiki/Dogon_religion",
-    scope: { years: [1200, 1750], bounds: [-17.5, 10, -1, 17] },
+    // South of the Niger bend: Timbuktu, Gao and Djenné were Muslim towns.
+    scope: { years: [1200, 1750], bounds: [-17.5, 10, -1, 15.5] },
     powers: [
       {
         name: "Amma",

@@ -806,6 +806,202 @@
         "serves": "local",
         "weight": 14
       }
+    ],
+    "mississippian-southeast": [
+      {
+        "tier": "temple",
+        "label": "Priest serving the mound temple",
+        "serves": "major",
+        "weight": 5
+      },
+      {
+        "tier": "local",
+        "label": "Medicine maker",
+        "serves": "local",
+        "weight": 14
+      },
+      {
+        "tier": "local",
+        "label": "Keeper of the sacred bundle",
+        "serves": "local",
+        "weight": 6
+      }
+    ],
+    "atlantic-trade-era": [
+      {
+        "tier": "temple",
+        "label": "Shrine priest",
+        "serves": "major",
+        "weight": 5
+      },
+      {
+        "tier": "local",
+        "label": "Medicine specialist",
+        "serves": "local",
+        "weight": 14
+      },
+      {
+        "tier": "local",
+        "label": "Diviner",
+        "serves": "local",
+        "weight": 14
+      }
+    ],
+    "early-modern-regional-states": [
+      {
+        "tier": "local",
+        "label": "Healer",
+        "serves": "local",
+        "weight": 14
+      },
+      {
+        "tier": "local",
+        "label": "Diviner",
+        "serves": "local",
+        "weight": 14
+      },
+      {
+        "tier": "local",
+        "label": "Rainmaker",
+        "serves": "local",
+        "weight": 6
+      },
+      {
+        "tier": "local",
+        "label": "Prophetic medium",
+        "serves": "local",
+        "weight": 6
+      }
+    ],
+    "post-scythian-steppe": [
+      {
+        "tier": "local",
+        "label": "Shaman",
+        "serves": "local",
+        "weight": 14
+      }
+    ],
+    "samoan-polynesian": [
+      {
+        "tier": "local",
+        "label": "Taula priest",
+        "serves": "local",
+        "weight": 14
+      },
+      {
+        "tier": "local",
+        "label": "Keeper of genealogy",
+        "serves": "local",
+        "weight": 14
+      }
+    ],
+    "samoan-tongan-early": [
+      {
+        "tier": "local",
+        "label": "Taula priest",
+        "serves": "local",
+        "weight": 14
+      },
+      {
+        "tier": "local",
+        "label": "Keeper of genealogy",
+        "serves": "local",
+        "weight": 14
+      },
+      {
+        "tier": "paramount",
+        "label": "Master navigator",
+        "serves": "paramount",
+        "weight": 1
+      }
+    ],
+    "fiji-traditions": [
+      {
+        "tier": "temple",
+        "label": "Bete priest",
+        "serves": "major",
+        "weight": 5
+      },
+      {
+        "tier": "local",
+        "label": "Elder",
+        "serves": "local",
+        "weight": 14
+      }
+    ],
+    "micronesian-practice": [
+      {
+        "tier": "local",
+        "label": "Spirit medium",
+        "serves": "local",
+        "weight": 14
+      },
+      {
+        "tier": "paramount",
+        "label": "Master navigator",
+        "serves": "paramount",
+        "weight": 1
+      }
+    ],
+    "vanuatu-new-caledonia-tradition": [
+      {
+        "tier": "local",
+        "label": "Elder",
+        "serves": "local",
+        "weight": 14
+      },
+      {
+        "tier": "local",
+        "label": "Healer",
+        "serves": "local",
+        "weight": 14
+      }
+    ],
+    "norse-scandinavia": [
+      {
+        "tier": "local",
+        "label": "Goði",
+        "serves": "local",
+        "weight": 14
+      },
+      {
+        "tier": "local",
+        "label": "Völva",
+        "serves": "local",
+        "weight": 6
+      },
+      {
+        "tier": "household",
+        "label": "Household head",
+        "serves": "local",
+        "weight": 40
+      }
+    ],
+    "islamic-trade-era": [
+      {
+        "tier": "temple",
+        "label": "Imam",
+        "serves": "major",
+        "weight": 5
+      },
+      {
+        "tier": "local",
+        "label": "Marabout",
+        "serves": "local",
+        "weight": 10
+      },
+      {
+        "tier": "local",
+        "label": "Islamic scholar",
+        "serves": "local",
+        "weight": 6
+      },
+      {
+        "tier": "local",
+        "label": "Qadi",
+        "serves": "local",
+        "weight": 3
+      }
     ]
   },
   "skip": [

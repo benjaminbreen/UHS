@@ -385,7 +385,8 @@ it.each([
         const plan = e.workPlan();
         const step = plan?.steps[stage];
         if (!plan || !step) continue;
-        const found = step.at ? !!plan.places[stage] || ((step.at === "shore" || step.at === "grounds") && !water) : !!plan.places[stage] || !!plan.station;
+        // A gathering patch is picked from a card, so the step has no place until then.
+        const found = plan.gather?.choosing ? true : step.at ? !!plan.places[stage] || ((step.at === "shore" || step.at === "grounds") && !water) : !!plan.places[stage] || !!plan.station;
         if (!found) gaps.add(`${trade}: ${step.task} (${step.at ?? "prop"})`);
       }
   }
@@ -447,7 +448,12 @@ it.each(["Oaxaca 1650", "Kyoto 1700", "Manchester 1840", "Timbuktu 1550", "Rome 
         const kit = livelihoodById(person.origin?.specialty ?? person.origin?.livelihood ?? "");
         const kind = kit && institutionFor(kit);
         if (!kind) continue;
-        expect(site.employment?.kind, `${query}: ${person.id} ${person.role}`).toBe(kind);
+        // A keeper of their own shop or workshop works in it.
+        const master = /^Apprentice /.test(person.role) ? person.id.replace(/-member-\d+$/, "") : person.id;
+        if (!site.employment && e.world.places.some((p) => (p.owner === person.id || p.owner === master) && p.access === "public" && p.claim === "landscape")) continue;
+        // A worksite that names the trade among its staff takes it on first: an inn's ostler.
+        const staffed = site.employment && e.world.places.find(p => p.id === site.employment!.id)?.claim.startsWith("worksite-");
+        if (!staffed) expect(site.employment?.kind, `${query}: ${person.id} ${person.role}`).toBe(kind);
         expect(person.work, `${person.id} workplace`).toEqual({ ...site.work, space: "outside" });
         if (!["field", "pasture", "shore", "railway"].includes(kind))
           expect(e.world.places.some(p => p.id === site.employment!.id), site.employment!.label).toBe(true);
@@ -485,7 +491,8 @@ it.each([
 ] as const)("builds reachable, staffed work compounds in %s (%s, %s), %s", async (query,lon,lat,kind,role) => {
   const resolved = resolveSetting(query,"local-work-review");
   if("error" in resolved) throw Error(resolved.error);
-  const setting = lon === undefined ? {...resolved.setting,...(role ? {role,characterName:role} : {})} : {...resolved.setting,lon,lat:lat!,
+  // The town's own brief names a trade ("Kyoto 1700" is a weaver's); the role asked for replaces it.
+  const setting = lon === undefined ? {...resolved.setting,...(role ? {role,characterName:role,brief:{...resolved.setting.brief,work:undefined}} : {})} : {...resolved.setting,lon,lat:lat!,
     placeId:kind==="mine" && lon< -30 ? "review-potosi" : "review-redruth",
     location:kind==="limeworks" ? "Peak District" : lon< -30 ? "Potosí" : "Redruth",role:role ?? "Miner",characterName:role ?? "Miner"};
   const a = await startAgent({setting,seed:"local-work-review"},new RunRecord({mode:"run"}));
@@ -512,12 +519,16 @@ it.each([
       expect(e.world.places.some(p=>p.id===`${main.id}-store`)).toBe(true);
       expect(e.world.households?.some(h=>h.residence===main.id)).toBe(false);
       const staff=[e.state.player,...e.state.actors].filter(p=>e.world.activitySites?.(p.id)?.employment?.id===main.id);
+      // An apprentice works beside their master and takes no place of their own.
+      const hired=staff.filter(p=>!p.role.startsWith("Apprentice"));
       expect(staff.length).toBeGreaterThan(0);
-      expect(staff.length).toBeLessThanOrEqual(main.workCapacity!);
+      expect(hired.length).toBeLessThanOrEqual(main.workCapacity!);
+      // A works with a yard sets each worker at a stand in it; otherwise they work at the door.
+      const stands=(e.world as import("../src/world/v3/generate").SettlementWorld).planOf(main.id.split("-worksite-")[0])?.slots.get(main.id)?.work ?? [];
       for(const worker of staff) {
-        expect(worker.work).toEqual({...main.entrance,space:"outside"});
+        expect([main.entrance,...stands].map(p=>({x:p.x,y:p.y,space:"outside"}))).toContainEqual(worker.work);
         const day=e.world.itinerary?.(worker.id);
-        if(day) expect(day.segments.some(s=>s.placeId===main.id),worker.id).toBe(true);
+        if(day) expect(day.segments.some(s=>s.placeId===main.id || !s.path && stands.some(p=>p.x===s.pos.x && p.y===s.pos.y)),worker.id).toBe(true);
       }
       const path=route(e.state.player.pos,main.entrance,(to,from)=>
         e.world.blocked(to.x,to.y,"outside") || !e.playerCanCross(from,to) ? Infinity : 1,
@@ -531,13 +542,29 @@ it.each([
 },60000);
 
 
-it("does not keep a requested processing profession when fresh water prevents its workplace", async () => {
+it("keeps the player's trade when fresh water prevents a dyehouse", async () => {
   const a=await startAgent({setting:"Dyer in Kyoto 1700",seed:"local-work-review"},new RunRecord({mode:"run"}));
   try {
     expect(a.engine.world.places.some(p=>p.institution==="dyehouse")).toBe(false);
-    expect(a.engine.state.player.role).not.toBe("Dyer");
-    expect(a.engine.state.player.origin?.livelihood).not.toBe("dyer");
+    expect(a.engine.state.player.origin?.livelihood).toBe("dyer");
+    const plan = a.engine.workPlan()!;
+    expect(plan.steps.map((s) => s.name)).toEqual(["prepare", "dye", "dry"]);
+    expect(plan.places.every(Boolean)).toBe(true);
   } finally {a.runtime.dispose();}
+},60000);
+
+it("keeps a Kyoto fisher without a waterfront job and finds a bank to fish from", async () => {
+  const a = await startAgent({ setting: "Fisherman in Kyoto 1350", seed: "world-a714bb14-1868-4875-ac9c-e93079735429" }, new RunRecord({mode:"run"}));
+  try {
+    const e = a.engine, plan = e.workPlan()!;
+    expect(e.state.player.role).toBe("Fisher");
+    expect(e.state.player.origin?.livelihood).toBe("fisher");
+    expect(plan.steps[1].at).toBe("grounds");
+    expect(plan.places[1]?.label).toBe("the water");
+    e.state.player.pos = { ...plan.places[1]!.pos };
+    e.state.economy!.work = { day: Math.floor(e.state.clock / 86400), stage: 1 };
+    expect(e.fishingHere()).toBeDefined();
+  } finally { a.runtime.dispose(); }
 },60000);
 
 it.each(["London 1650","Tokyo 1800","Nile valley 2000 BCE"])("creates reachable fishing households in %s",async query=>{
@@ -626,6 +653,8 @@ it.each(["London 1650","Tokyo 1800","Nile valley 2000 BCE"])("creates reachable 
       }
     }
     const member=plan.waterfront!.members.find(m=>m.owner==="player")!;
+    // The day may open indoors, and a walk by coordinates stays in the room it starts in.
+    e.state.player.pos={...e.world.places.find(p=>p.id===member.homeId)!.entrance,space:"outside"};
     expect(await a.call("goto",{...member.landing})).toMatch(/^ARRIVED/);
     expect(await a.call("goto",{target:member.catchId})).toMatch(/^ARRIVED/);
     expect(await a.call("inspect",{target:member.catchId})).toContain(`"${e.inspect(member.catchId)!.name}"`);
@@ -724,8 +753,13 @@ it("takes the household boat out to fish, for NPCs and the player, where no regi
     const landing=(e as any).waitingCard();
     if(landing)await a.call("act",{command:{type:"choose",card:landing,choice:0}});
     const settled=await a.call("act",{command:e.workHere()!.command});
-    expect(settled).toMatch(/A tenth of the catch goes to the landlord/);
-    expect(settled).toMatch(/fish buyer pays you/i);
+    // A household with its own fish counter sorts and sells the catch by hand.
+    const store=e.state.households!.find(h=>h.members.includes("player"))!.storeId;
+    if(e.state.objects.find(o=>o.id===`${store}-counter`)?.prop==="fishCounter") expect(settled).toMatch(/sorting trays/);
+    else {
+      expect(settled).toMatch(/A tenth of the catch goes to the landlord/);
+      expect(settled).toMatch(/fish buyer pays you/i);
+    }
   } finally {a.runtime.dispose();}
 },120000);
 
@@ -795,6 +829,12 @@ it.each(["Lagos 1700","Tokyo 1800"])("keeps track of the catch from boat to buye
       expect(p.inventory["dried-"+fish]).toBe(2);
       expect(p.inventory[big]).toBe(1);
       expect(e.validate(collect)).toBeTruthy();
+      return;
+    }
+    const store=e.state.households!.find(h=>h.members.includes("player"))!.storeId;
+    if(e.state.objects.find(o=>o.id===`${store}-counter`)?.prop==="fishCounter") {
+      expect(result).toMatch(/sorting trays/);
+      expect(e.state.player.inventory[fish]).toBe(2);
       return;
     }
     expect(result).toMatch(/buys the rest of the catch/);

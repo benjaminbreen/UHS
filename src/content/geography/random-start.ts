@@ -1,14 +1,13 @@
 import { atBerth, berthFor } from "./regions/ports";
 import { places } from "./places";
 import population from "./population.generated.json" with { type: "json" };
-import { settingFor, tillersHome, watersidePlace } from "./resolve";
+import { localWork, settingFor, tillersHome, watersidePlace, WATERSIDE_WORK } from "./resolve";
 import { populateCharacter } from "./character";
-import { resolveCharacterContext, sexOdds } from "../characters/resolve";
+import { sexOdds } from "../characters/resolve";
 import { livelihoodById } from "../characters/livelihoods";
 import { pickMarketStart } from "../fairs";
 import { workplaceFor } from "../characters/workplace";
 import { characterSex } from "../characters/generate";
-import { asOfficiant } from "../characters/officiant";
 import { industrialized } from "../settlements/modernity";
 import { cavePeople } from "../caves/people";
 import { personFits, sewerPeople, startTimes } from "../sewers";
@@ -302,22 +301,15 @@ export function randomStartFromDraws(
   }
   // The work available here, rather than a fixed five; a Kyoto start can be a
   // dyer and a Manchester one a match worker.
-  const work = resolveCharacterContext(base).livelihoods.flatMap(l => {
-    const kit = l.fromBeliefs ? asOfficiant(l,base,seed,"player") : l;
-    return kit ? [kit] : [];
-  }).filter(l=>{
-    if (sexOdds(l, sex) === 0) return false;
+  const chosen = localWork(base, seed, unit(draws[1] ?? 0), (l) => {
     if (!workingBerth) return true;
     const workplace=l.workplace ?? workplaceFor(l.activity);
     return l.id!=="fisher" && workplace!=="field" && workplace!=="pasture";
   });
-  const weight = (l: (typeof work)[number]) => (l.weight ?? 1) * sexOdds(l, sex);
-  let pick = unit(draws[1] ?? 0) * work.reduce((sum, l) => sum + weight(l), 0);
-  const chosen = work.find(l=>(pick-=weight(l))<0) ?? work[work.length-1];
   const role=chosen.label;
   if (port && chosen.id==="dockworker" && base.placeId!==port.siteId)
     base={...settingFor(atBerth(portPlace,port),year),settlementPattern:"waterfront"};
-  else if(base.settlementPattern!=="waterfront" && ["fisher","boatman","ferryman","boatwright","shipwright","dockworker"].includes(chosen.id))
+  else if(base.settlementPattern!=="waterfront" && WATERSIDE_WORK.includes(chosen.id))
     base=bankDistrict();
   const setting = populateCharacter({ ...base, role, settlement: tillersHome(base, role),
     ...(chosen.fromBeliefs ? {brief:{...base.brief,work:chosen.id}} : {}) }, seed);

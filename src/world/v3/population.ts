@@ -113,8 +113,7 @@ export function populateHouseholds(
     const ownerCharacter = owner === "player" && pack.setting?.characterRevision
       ? generateCharacter(pack.setting,
           pack.setting.lifeStoryRevision ? pack.setting.character?.appearanceSeed ?? seed : seed,
-          owner, age, sites.role ?? pack.role, pack.characterName,undefined,undefined,undefined,undefined,
-          pack.setting.employmentRevision ? localWorkContext(plan,pack,owner,undefined,pack.setting.character?.appearanceSeed ?? seed) : undefined)
+          owner, age, sites.role ?? pack.role, pack.characterName)
       : undefined;
     if (ownerCharacter) townNames.add(ownerCharacter.name);
     if (owner === "player" && pack.setting?.friendshipRevision)
@@ -169,8 +168,9 @@ export function populateHouseholds(
       marriage: pack.setting?.lifeStoryRevision ? marriageAgeFor(pack.setting) : undefined,
       player: owner === "player",
       modern: year >= 1900,
-      // Live-in service went where the hand trades went, with cheap appliances and factory wages.
-      servants: !pack.setting || requirementMet("handwork", pack.setting),
+      // Live-in service went where the hand trades went, with cheap appliances and factory wages,
+      // and needs households with property: a band or an early farming village kept none.
+      servants: !pack.setting || requirementMet("handwork", pack.setting) && capabilitiesFor(pack.setting).has("heritable_land"),
       revised: !!pack.setting?.lifeStoryRevision,
       formalMarriage: !!practice && parent?.standing !== "unfree",
       apprentice: parent?.livelihood === "apprentice",

@@ -22,7 +22,7 @@ type When = {
   bounds?: readonly [number, number, number, number];
 };
 /** Several `When`s: the day fits any of them. */
-type Day = { title: string; steps: Step[]; when?: When | readonly When[] };
+type Day = { title: string; steps: Step[]; when?: When | readonly When[]; exclusive?: boolean };
 const householdVisits: Day = {title:"Household visits",steps:[
   {name:"visit",task:"Call on a household",at:"client",client:true,scene:"talk",hours:2},
   {name:"receive",task:"Make time for people seeking advice",at:"home",scene:"talk",hours:2},
@@ -118,7 +118,7 @@ const recipes: Recipe[] = [
   },
   {
     ids:["dyer"],skill:"crafting",wiki:["Dyeing"],stations:["wash-tub","drying-rack"],
-    day:{title:"A day at the dyehouse",steps:[
+    day:{title:"Dyeing cloth",steps:[
       {name:"prepare",task:"Prepare the dye bath and sort the cloth",at:"workplace",scene:"craft",hours:2},
       {name:"dye",task:"Work cloth through dye and rinsing vats",at:"workplace",scene:"water",hours:4},
       {name:"dry",task:"Hang batches to dry and clean the vats",at:"workplace",scene:"craft",hours:2},
@@ -990,6 +990,15 @@ const recipes: Recipe[] = [
     wiki: ["Scribe", "Literacy"],
     day: [
       {
+        title: "Recording barley deliveries",
+        when: { years: [-3400, -500], bounds: [40, 29, 49, 36] }, exclusive: true,
+        steps: [
+          { name: "prepare", task: "Knead the clay and shape a tablet", at: "workplace", scene: "craft", hours: 1 },
+          { name: "count", task: "Mark each measure of barley with a reed", at: "workplace", scene: "craft", card: "scribe-barley", hours: 5 },
+          { name: "seal", task: "Roll the storekeeper’s seal across the damp clay", at: "workplace", scene: "craft", card: "scribe-seal", hours: 1 },
+        ],
+      },
+      {
         title: "A day of writing",
         steps: [
           { name: "prepare", task: "Make ready your writing things", at: "home", scene: "craft", hours: 1 },
@@ -1638,7 +1647,7 @@ const fits = (w: When | readonly When[] | undefined, season: SeasonId, at?: Toda
 export function dayOf(recipe: Recipe, season: SeasonId, at?: Today): Day | undefined {
   if (!Array.isArray(recipe.day)) return "title" in recipe.day ? recipe.day : recipe.day[season];
   const days = recipe.day.filter((d) => fits(d.when, season, at));
-  return days[Math.floor((at?.pick ?? 0) * days.length)] ?? (recipe.activities?.includes("At the rite") ? householdVisits : recipe.day[0]);
+  return days.find((d) => d.exclusive) ?? days[Math.floor((at?.pick ?? 0) * days.length)] ?? (recipe.activities?.includes("At the rite") ? householdVisits : recipe.day[0]);
 }
 
 export function pieceOf(recipe: Recipe | undefined, season: SeasonId, at: Today | undefined, pick: number) {

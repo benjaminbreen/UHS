@@ -98,6 +98,11 @@ const kin: Record<string, string[]> = {
   "mercado butcher": ["butcher", "market-seller"],
   "market butcher": ["butcher", "market-seller"],
   "market greengrocer": ["grocer", "market-seller", "shopkeeper"],
+  grocer: ["grocer", "shopkeeper", "market-seller", "merchant", "trader"],
+  vintner: ["wine-merchant", "innkeeper", "merchant", "shopkeeper", "trader"],
+  "wine merchant": ["wine-merchant", "merchant", "innkeeper", "trader"],
+  sailor: ["sailor", "seaman", "boatman", "sea-fisher", "fisher", "dock-labourer", "porter"],
+  boatman: ["boatman", "ferryman", "sailor", "fisher", "porter"],
   "court poet": ["storyteller", "scribe", "musician"],
   tilemaker: ["brickmaker", "potter"],
   "manuscript copyist": ["scribe", "clerk"],
@@ -641,7 +646,9 @@ export function generateCharacter(
         id,
       ),
     };
-  const accessory = accessoryFor(wearer,
+  // A visitor holds what the role they came as brings (a geisha's fan), never the
+  // tools of the trade they were drawn with: no doctor's bag on a tourist.
+  const accessory = accessoryFor(recognized ? wearer : { ...wearer, livelihood: "visitor" },
     { year: s.year, setting: s }, appearance.wearing.garment);
   const inventory: Inventory = eligibleInventory(livelihood.inventory, context);
   if (industrialized(s) && livelihood.tier !== "village" && livelihood.tier !== "prehistoric") {

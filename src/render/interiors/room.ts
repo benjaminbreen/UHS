@@ -278,7 +278,8 @@ export function sky(hour: number, v: number) {
 /** Daylight strength and a unit vector toward the sun, room-space: x across
  * the back wall, y from the back wall toward the viewer, z up. */
 export function sun(hour: number) {
-  const up = Math.sin(((hour - 6) / 12) * Math.PI);
+  // Daylight runs five to seven, as the outdoor wash does: a room at six is already lit, not at midnight.
+  const up = Math.sin(((hour - 5) / 14) * Math.PI);
   const az = ((hour - 12) / 6) * 0.95;
   const el = 0.22 + Math.max(0, up) * 0.75;
   return {

@@ -221,9 +221,9 @@ export const cityLivelihoods: readonly Livelihood[] = [
   { id: "customer-service-agent", label: "Customer Service Agent", activity: "Keeping the record", tier: "industrial", years: [1985, 10001], requires: ["office"], weight: 0.7, rank: "labouring", inventory: { water: 1, coin: 1 } },
   { id: "project-manager", label: "Project Manager", activity: "Keeping the record", tier: "industrial", years: [1985, 10001], requires: ["office"], weight: 0.4, rank: "middling", inventory: { water: 1, coin: 4, briefcase: 1 } },
   { id: "it-support", label: "IT Support Technician", activity: "Keeping the record", tier: "industrial", years: [1990, 10001], requires: ["computers"], weight: 0.4, rank: "middling", inventory: { water: 1, coin: 2 } },
-  { id: "telegraphist", label: "Telegraph Operator", activity: "Keeping the record", tier: "industrial", years: [1850, 1965], requires: ["office"], weight: 0.4, rank: "middling", inventory: { water: 1, coin: 2 } },
+  { id: "telegraphist", label: "Telegraph Operator", activity: "Keeping the record", tier: "industrial", years: [1850, 1965], requires: ["office"], weight: 0.15, rank: "middling", inventory: { water: 1, coin: 2 } },
   { id: "sub-editor", label: "Sub-editor", activity: "Keeping the record", tier: "industrial", years: [1850, 10001], requires: ["office"], weight: 0.2, rank: "middling", inventory: { water: 1, coin: 2 } },
-  { id: "translator", label: "Translator", activity: "Keeping the record", tier: "industrial", years: [1900, 10001], requires: ["office"], weight: 0.15, rank: "middling", inventory: { water: 1, coin: 2 } },
+  { id: "translator", label: "Translator", activity: "Keeping the record", tier: "industrial", years: [1900, 10001], requires: ["office"], weight: 0.05, rank: "middling", inventory: { water: 1, coin: 2 } },
   { id: "technical-writer", label: "Technical Writer", activity: "Keeping the record", tier: "industrial", years: [1960, 10001], requires: ["office"], weight: 0.15, rank: "middling", inventory: { water: 1, coin: 2 } },
   { id: "cad-technician", label: "CAD Technician", activity: "Keeping the record", tier: "industrial", years: [1985, 10001], requires: ["computers"], weight: 0.25, rank: "middling", inventory: { water: 1, coin: 2 } },
   { id: "desktop-publisher", label: "Desktop Publisher", activity: "Keeping the record", tier: "industrial", years: [1986, 2015], requires: ["computers"], weight: 0.15, rank: "middling", inventory: { water: 1, coin: 2 } },
@@ -657,7 +657,7 @@ export const cityLivelihoods: readonly Livelihood[] = [
     weight: 0.28,
     rank: "labouring",
     labels: [
-      { scope: { years: [1900, 1970], bounds: NORTH_AMERICA }, label: "Broadway Dancer", weight: 0.5 },
+      { scope: { years: [1900, 1970], bounds: [-74.3, 40.4, -73.6, 41] }, label: "Broadway Dancer", weight: 0.5 },
       { scope: { years: [1880, 1960] }, label: "Musical Dancer", weight: 0.4 },
     ],
     inventory: { water: 1, coin: 2 },
@@ -716,6 +716,8 @@ export const cityLivelihoods: readonly Livelihood[] = [
     activity: "Playing and telling",
     tier: "town",
     years: [900, 10001],
+    // China, India, Java, the Ottoman world and Egypt; not Japan, where puppets were bunraku.
+    bounds: [-10, -11, 123, 48],
     ages: [20, 68],
     weight: 0.3,
     rank: "middling",
@@ -768,10 +770,13 @@ export const cityLivelihoods: readonly Livelihood[] = [
     activity: "Playing and telling",
     tier: "town",
     years: [800, 1850],
+    // The lute family ran from Spain to Japan; the Americas had no plucked strings until the Spanish vihuela.
+    bounds: [-20, -40, 150, 65],
     ages: [18, 65],
     weight: 0.18,
     rank: "middling",
     labels: [
+      { scope: { years: [800, 1850], bounds: [62, 5, 98, 37] }, label: "Vina Player" },
       { scope: { years: [800, 1850], bounds: [-12, 14, 62, 42] }, label: "Oud Player" },
       { scope: { years: [800, 1850], bounds: [95, 18, 128, 46] }, label: "Pipa Player" },
       { scope: { years: [800, 1850], bounds: JAPAN }, label: "Biwa Player" },

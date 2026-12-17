@@ -155,6 +155,10 @@ def standing(c, x, y, s, ramp, pose='raise', cloak=False, hat=False, robe=False)
     elif pose == 'bowed':
         f.part(limb(7, (-11, -78), (-8, -60), (0, -52)))
         f.part(limb(7, (11, -78), (8, -60), (0, -54)))
+    elif pose == 'jar':
+        f.part(limb(7, (-11, -78), (-14, -60), (-10, -46)))
+        f.part(limb(7, (11, -78), (19, -70), (16, -84)))
+        f.part(ell(16, -94, 7.5, 9), ell(16, -104, 4, 2.5))
     else:
         f.part(limb(7, (-11, -78), (-14, -60), (-12, -44)))
         f.part(limb(7.5, (10, -79), (20, -94), (25, -111)))
@@ -356,7 +360,7 @@ def jet(c, x, y, h, spread=0, fall=0):
             stream(c, x, y - h, x + side * spread, y - h + spread + fall)
 
 
-def statue_fountain(octagon=False, pose='raise', metal=VERDIGRIS, stone=LIME):
+def statue_fountain(octagon=False, pose='jar', metal=VERDIGRIS, stone=LIME):
     c = C(108, 120)
     cx, base = 52, 104
     basin(c, cx, base - 6, 48, 13, 6, stone, octagon, rings=((cx - 22, base - 4), (cx + 24, base - 4)))

@@ -1,3 +1,4 @@
+import { outlawLivelihoods } from "./outlaws";
 import { endowmentFor } from "../economy/endowments";
 import { inventedNameNote } from "./invented-name";
 import { industrialized } from "../settlements/modernity";
@@ -272,6 +273,8 @@ const DEFAULT_SHARES = {
   foraging: 0.12,
   other: 0.33,
 };
+const outlawIds = new Set(outlawLivelihoods.map((l) => l.id));
+const FORAGER_SHARES = { farming: 0, herding: 0, fishing: 0.2, foraging: 0.65, other: 0.15 };
 export function subsistenceFor(
   s: WorldSetting,
   capabilities: ReadonlySet<SocietyCapability> = capabilitiesFor(s),
@@ -301,12 +304,18 @@ function weighted(
   s: WorldSetting,
   capabilities: ReadonlySet<SocietyCapability>,
 ) {
-  let shares = subsistenceFor(s, capabilities)?.shares ?? DEFAULT_SHARES;
+  // Without farming and without a regional mix, a band: in the ethnographic
+  // record (Kelly, The Lifeways of Hunter-Gatherers, 2013) nearly every adult
+  // hunts, fishes or gathers, and toolmaking and healing are done on the side.
+  let shares = subsistenceFor(s, capabilities)?.shares ??
+    (capabilities.has("settled_agriculture") ? DEFAULT_SHARES : FORAGER_SHARES);
   // A regional mix describes the countryside. A town lives off the country
   // around it rather than off its own fields, so most of its work is not
   // food production however much farming the region does.
   if (s.settlement === "city" || s.settlement === "port") {
-    const keep = 0.15;
+    // Without markets to feed it a city farmed for itself: Cahokia's
+    // households grew their own maize, and Tenochtitlan worked its chinampas.
+    const keep = capabilities.has("market_exchange") ? 0.15 : 0.6;
     const food = shares.farming + shares.herding + shares.fishing + shares.foraging;
     const scale = food > 0 ? (food * keep) / food : 0;
     shares = {
@@ -326,7 +335,11 @@ function weighted(
     const scale=(1-fishing)/(1-shares.fishing || 1);
     shares={fishing,farming:shares.farming*scale,herding:shares.herding*scale,foraging:shares.foraging*scale,other:shares.other*scale};
   }
-  const classOf = (l: Livelihood) => l.id==="dockworker" ? "other" :
+  // Outlaws and dock gangs stand on the shore or the road but feed no one: counted as
+  // food work they took over the share of a city that had no hunters or fishers.
+  // Fuel and timber come from the woods too, but are not the foraging share.
+  const classOf = (l: Livelihood) => l.id==="dockworker" || l.id==="dock-labourer" || outlawIds.has(l.id) ||
+    ["Gathering fuel", "Cutting timber", "Burning charcoal", "Working timber"].includes(l.activity) ? "other" :
     SHARE_OF[l.workplace ?? workplaceFor(l.activity)] ?? "other";
   /* A village craft and a factory job are not equally likely in an
    * industrialising town: the older stratum thins as the newer one arrives,
@@ -350,6 +363,9 @@ function weighted(
   const signatures = citySignatures.filter((g) => matchesCharacterScope(g.scope, s, "*"));
   const byClass = pool.map((l) => {
     if (l.id === "homemaker") return { ...l, weight: keepingHouse * 100 };
+    // Officiants are a share of the whole town too: a percent or two of
+    // adults, not a slice of whatever few trades a small table offers.
+    if (l.fromBeliefs) return { ...l, weight: 1.5 * era(l) * signatures.reduce((n, g) => n * (g.boost[l.id] ?? 1), 1) };
     const c = classOf(l);
     const total = mass.get(c) || 1;
     // In a foraging band nearly every grown man hunted: Lee's !Kung and the

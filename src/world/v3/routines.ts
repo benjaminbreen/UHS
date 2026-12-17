@@ -833,17 +833,20 @@ export function bindWorkStations(
     ]).filter((p) => !footprint.has(cellKey(p.x, p.y)) && free(p))
       .sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y))[0];
   };
-  const waterside = (from: Point) => {
+  // Washing is done kneeling at the bank, so any water will do; a fisher wades, so only shallows.
+  const waterside = (from: Point, wading = true) => {
     if (!world.topography) return undefined;
     let best: { stand: Point; water: Point; distance: number } | undefined;
-    for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+    // The town's shore point stands back from the water, so a washer looks further for the bank.
+    const reach = wading ? 4 : 8;
+    for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
       const stand = { x: from.x + dx, y: from.y + dy };
       if (world.terrain(stand.x, stand.y) === "water" || !free(stand)) continue;
       for (const [wx, wy] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) {
         const water = { x: stand.x + wx, y: stand.y + wy };
-        if (world.terrain(water.x, water.y) !== "water" ||
-            world.topography(water.x, water.y).waterDepth !== "shallow" ||
-            waterDepthAt(world.topography, water.x + 0.5, water.y + 0.5) > MAX_WADING_DEPTH) continue;
+        if (world.terrain(water.x, water.y) !== "water" || wading &&
+            (world.topography(water.x, water.y).waterDepth !== "shallow" ||
+            waterDepthAt(world.topography, water.x + 0.5, water.y + 0.5) > MAX_WADING_DEPTH)) continue;
         const distance = Math.hypot(dx, dy);
         if (!best || distance < best.distance) best = { stand, water, distance };
       }
@@ -910,7 +913,7 @@ export function bindWorkStations(
     if (matched) return { ...s, pos: matched.stand,
       target: { id: matched.o.id, x: matched.o.pos.x, y: matched.o.pos.y, family: matched.family } };
     if (washing || fishing) {
-      const edge = waterside(s.pos);
+      const edge = waterside(s.pos, !washing);
       if (edge) return { ...s, pos: edge.stand,
         target: { x: edge.water.x, y: edge.water.y, family: "shallow-water" } };
     }

@@ -18,7 +18,6 @@ export const officiantsBySystem: Readonly<Record<string, readonly Officiant[]>> 
     { tier: "household", label: "Family elder", serves: "local", weight: 40 },
   ],
   "moche-coast": [
-    { tier: "local", label: "Village lord", serves: "local", weight: 14 },
     { tier: "temple", label: "War priest", serves: "major", weight: 5 },
     { tier: "household", label: "Family elder", serves: "local", weight: 40 },
   ],
@@ -68,8 +67,8 @@ export const officiantsBySystem: Readonly<Record<string, readonly Officiant[]>> 
     { tier: "local", label: "Navigator", serves: "local", weight: 14 },
   ],
   "vanuatu-new-caledonia-tradition": [
-    { tier: "local", label: "Chief", serves: "local", weight: 14 },
     { tier: "local", label: "Elder", serves: "local", weight: 14 },
+    { tier: "local", label: "Healer", serves: "local", weight: 14 },
   ],
   "hawaiian-christian": [
     { tier: "temple", label: "Minister", serves: "major", weight: 5 },
@@ -78,8 +77,7 @@ export const officiantsBySystem: Readonly<Record<string, readonly Officiant[]>> 
     { tier: "household", label: "Family elder", serves: "local", weight: 40 },
   ],
   "samoan-polynesian": [
-    { tier: "local", label: "Chief", serves: "local", weight: 14 },
-    { tier: "local", label: "Specialist", serves: "local", weight: 14 },
+    { tier: "local", label: "Taula priest", serves: "local", weight: 14 },
     { tier: "local", label: "Keeper of genealogy", serves: "local", weight: 14 },
   ],
   "hawaiian-precontact": [
@@ -95,8 +93,8 @@ export const officiantsBySystem: Readonly<Record<string, readonly Officiant[]>> 
     { tier: "local", label: "Tohunga ahi", serves: "local", weight: 14 },
   ],
   "micronesian-practice": [
+    { tier: "local", label: "Spirit medium", serves: "local", weight: 14 },
     { tier: "paramount", label: "Master navigator", serves: "paramount", weight: 1 },
-    { tier: "local", label: "Chief", serves: "local", weight: 14 },
   ],
   "pacific-mission-christianity": [
     { tier: "temple", label: "Pastor", serves: "major", weight: 5 },
@@ -114,18 +112,17 @@ export const officiantsBySystem: Readonly<Record<string, readonly Officiant[]>> 
     { tier: "local", label: "Catechist", serves: "local", weight: 14 },
   ],
   "samoan-tongan-early": [
-    { tier: "paramount", label: "Master navigator", serves: "paramount", weight: 1 },
-    { tier: "local", label: "Chief", serves: "local", weight: 14 },
+    { tier: "local", label: "Taula priest", serves: "local", weight: 14 },
     { tier: "local", label: "Keeper of genealogy", serves: "local", weight: 14 },
+    { tier: "paramount", label: "Master navigator", serves: "paramount", weight: 1 },
   ],
   "fiji-traditions": [
-    { tier: "local", label: "Chief", serves: "local", weight: 14 },
+    { tier: "temple", label: "Bete priest", serves: "major", weight: 5 },
     { tier: "local", label: "Elder", serves: "local", weight: 14 },
   ],
   "south-island-aotearoa": [
     { tier: "local", label: "Tohunga", serves: "local", weight: 14 },
     { tier: "local", label: "Community elder", serves: "local", weight: 14 },
-    { tier: "local", label: "Specialist", serves: "local", weight: 14 },
   ],
   "east-asia-pottery-foragers": [
     { tier: "local", label: "Elder", serves: "local", weight: 14 },
@@ -260,20 +257,16 @@ export const officiantsBySystem: Readonly<Record<string, readonly Officiant[]>> 
   ],
   "early-farmers-herders": [
     { tier: "household", label: "Lineage elder", serves: "local", weight: 40 },
-    { tier: "local", label: "Smith", serves: "local", weight: 14 },
   ],
   "early-bantu-iron-age": [
     { tier: "household", label: "Lineage elder", serves: "local", weight: 40 },
-    { tier: "local", label: "Smith", serves: "local", weight: 14 },
   ],
   "iron-age-development": [
     { tier: "household", label: "Lineage head", serves: "local", weight: 40 },
     { tier: "local", label: "Settlement elder", serves: "local", weight: 14 },
     { tier: "local", label: "Healer", serves: "local", weight: 14 },
-    { tier: "local", label: "Smith", serves: "local", weight: 14 },
   ],
   "aksumite-pre-christian": [
-    { tier: "household", label: "King", serves: "local", weight: 40 },
     { tier: "local", label: "Local elder", serves: "local", weight: 14 },
   ],
   "ethiopian-orthodox-christian": [
@@ -291,7 +284,6 @@ export const officiantsBySystem: Readonly<Record<string, readonly Officiant[]>> 
     { tier: "local", label: "Keeper of the sacred rock", serves: "local", weight: 14 },
   ],
   "medieval-kingdoms": [
-    { tier: "household", label: "King", serves: "local", weight: 40 },
     { tier: "paramount", label: "Paramount chief", serves: "paramount", weight: 1 },
     { tier: "local", label: "Healer", serves: "local", weight: 14 },
     { tier: "temple", label: "Shrine keeper", serves: "major", weight: 5 },
@@ -324,11 +316,10 @@ export const officiantsBySystem: Readonly<Record<string, readonly Officiant[]>> 
     { tier: "local", label: "Diviner", serves: "local", weight: 14 },
   ],
   "early-modern-regional-states": [
-    { tier: "local", label: "Chief", serves: "local", weight: 14 },
-    { tier: "household", label: "King", serves: "local", weight: 40 },
     { tier: "local", label: "Healer", serves: "local", weight: 14 },
     { tier: "local", label: "Diviner", serves: "local", weight: 14 },
-    { tier: "local", label: "Prophetic medium", serves: "local", weight: 14 },
+    { tier: "local", label: "Rainmaker", serves: "local", weight: 6 },
+    { tier: "local", label: "Prophetic medium", serves: "local", weight: 6 },
   ],
   "egypt-old-middle-kingdom": [
     { tier: "temple", label: "Temple priest", serves: "major", weight: 5 },
@@ -378,7 +369,6 @@ export const officiantsBySystem: Readonly<Record<string, readonly Officiant[]>> 
   "celtic-britain": [
     { tier: "local", label: "Druid", serves: "local", weight: 14 },
     { tier: "local", label: "Bard", serves: "local", weight: 14 },
-    { tier: "local", label: "Chieftain", serves: "local", weight: 14 },
   ],
   "anglo-saxon-paganism": [
     { tier: "temple", label: "Temple priest", serves: "major", weight: 5 },
@@ -391,11 +381,12 @@ export const officiantsBySystem: Readonly<Record<string, readonly Officiant[]>> 
     { tier: "household", label: "Household head", serves: "local", weight: 40 },
   ],
   "norse-scandinavia": [
-    { tier: "local", label: "Chieftain", serves: "local", weight: 14 },
+    { tier: "local", label: "Goði", serves: "local", weight: 14 },
+    { tier: "local", label: "Völva", serves: "local", weight: 6 },
+    { tier: "household", label: "Household head", serves: "local", weight: 40 },
   ],
   "slavic-paganism": [
     { tier: "temple", label: "Priest", serves: "major", weight: 5 },
-    { tier: "local", label: "Chieftain", serves: "local", weight: 14 },
   ],
   "frankish-christian-early": [
     { tier: "temple", label: "Priest", serves: "major", weight: 5 },
@@ -423,7 +414,6 @@ export const officiantsBySystem: Readonly<Record<string, readonly Officiant[]>> 
   ],
   "european-industrial": [
     { tier: "temple", label: "Priest", serves: "major", weight: 5 },
-    { tier: "local", label: "Teacher", serves: "local", weight: 14 },
     { tier: "local", label: "Doctor", serves: "local", weight: 14 },
   ],
   "us-urban-congregations": [
@@ -477,7 +467,8 @@ export const officiantsBySystem: Readonly<Record<string, readonly Officiant[]>> 
   ],
   "mississippian-southeast": [
     { tier: "temple", label: "Priest serving the mound temple", serves: "major", weight: 5 },
-    { tier: "local", label: "Chief", serves: "local", weight: 14 },
+    { tier: "local", label: "Medicine maker", serves: "local", weight: 14 },
+    { tier: "local", label: "Keeper of the sacred bundle", serves: "local", weight: 6 },
   ],
   "eastern-woodlands-algonquian": [
     { tier: "local", label: "Dreamer", serves: "local", weight: 14 },
@@ -555,11 +546,9 @@ export const officiantsBySystem: Readonly<Record<string, readonly Officiant[]>> 
   ],
   "scythian-practice": [
     { tier: "temple", label: "Priestess oracle", serves: "major", weight: 5 },
-    { tier: "household", label: "King", serves: "local", weight: 40 },
   ],
   "post-scythian-steppe": [
     { tier: "local", label: "Shaman", serves: "local", weight: 14 },
-    { tier: "local", label: "Chief", serves: "local", weight: 14 },
   ],
   "xiongnu-steppe": [
     { tier: "local", label: "Shaman", serves: "local", weight: 14 },
@@ -595,7 +584,6 @@ export const officiantsBySystem: Readonly<Record<string, readonly Officiant[]>> 
   ],
   "post-mongol-steppe": [
     { tier: "local", label: "Shaman", serves: "local", weight: 14 },
-    { tier: "local", label: "Leader", serves: "local", weight: 14 },
   ],
   "mongolian-buddhism": [
     { tier: "local", label: "Lama", serves: "local", weight: 14 },
@@ -762,7 +750,6 @@ export const officiantsBySystem: Readonly<Record<string, readonly Officiant[]>> 
     { tier: "local", label: "Keeper of the wind", serves: "local", weight: 14 },
   ],
   "deccan-regional": [
-    { tier: "local", label: "Village headman", serves: "local", weight: 14 },
     { tier: "temple", label: "Priestess of the local goddess", serves: "major", weight: 5 },
   ],
   "northeast-regional": [
@@ -792,7 +779,6 @@ export const officiantsBySystem: Readonly<Record<string, readonly Officiant[]>> 
   "se-asia-angkorian-devaraja": [
     { tier: "paramount", label: "Court Brahmin purohita", serves: "paramount", weight: 1 },
     { tier: "temple", label: "Buddhist monk", serves: "major", weight: 5 },
-    { tier: "local", label: "Village headman", serves: "local", weight: 14 },
   ],
   "se-asia-theravada-burma": [
     { tier: "temple", label: "Monk", serves: "major", weight: 5 },
@@ -838,7 +824,6 @@ export const officiantsBySystem: Readonly<Record<string, readonly Officiant[]>> 
     { tier: "local", label: "Healer", serves: "local", weight: 14 },
   ],
   "se-asia-colonial-modernization": [
-    { tier: "local", label: "Teacher", serves: "local", weight: 14 },
     { tier: "temple", label: "Priest", serves: "major", weight: 5 },
     { tier: "temple", label: "Monk", serves: "major", weight: 5 },
     { tier: "local", label: "Elder", serves: "local", weight: 14 },
@@ -867,7 +852,6 @@ export const officiantsBySystem: Readonly<Record<string, readonly Officiant[]>> 
   ],
   "neo-assyrian": [
     { tier: "temple", label: "Temple priest", serves: "major", weight: 5 },
-    { tier: "household", label: "King", serves: "local", weight: 40 },
   ],
   "levantine-canaanite": [
     { tier: "temple", label: "Priest", serves: "major", weight: 5 },
@@ -944,7 +928,6 @@ export const officiantsBySystem: Readonly<Record<string, readonly Officiant[]>> 
   ],
   "caucasus-caspian-islam": [
     { tier: "local", label: "Elder keeper of tradition", serves: "local", weight: 14 },
-    { tier: "local", label: "Leader", serves: "local", weight: 14 },
   ],
   "modern-west-asia-islam": [
     { tier: "temple", label: "Imam", serves: "major", weight: 5 },
@@ -955,16 +938,15 @@ export const officiantsBySystem: Readonly<Record<string, readonly Officiant[]>> 
   ],
   "early-bantu-farmers": [
     { tier: "household", label: "Lineage elder", serves: "local", weight: 40 },
-    { tier: "local", label: "Smith", serves: "local", weight: 14 },
   ],
   "regional-kingdoms-era": [
-    { tier: "household", label: "King", serves: "local", weight: 40 },
-    { tier: "local", label: "Smith", serves: "local", weight: 14 },
     { tier: "local", label: "Market elder", serves: "local", weight: 14 },
   ],
   "islamic-trade-era": [
     { tier: "temple", label: "Imam", serves: "major", weight: 5 },
-    { tier: "local", label: "Local elder", serves: "local", weight: 14 },
+    { tier: "local", label: "Marabout", serves: "local", weight: 10 },
+    { tier: "local", label: "Islamic scholar", serves: "local", weight: 6 },
+    { tier: "local", label: "Qadi", serves: "local", weight: 3 },
   ],
   "yoruba-orisha": [
     { tier: "temple", label: "Babalawo", serves: "major", weight: 5 },
@@ -1006,9 +988,9 @@ export const officiantsBySystem: Readonly<Record<string, readonly Officiant[]>> 
     { tier: "local", label: "Nganga", serves: "local", weight: 14 },
   ],
   "atlantic-trade-era": [
-    { tier: "local", label: "Chief", serves: "local", weight: 14 },
-    { tier: "local", label: "Specialist", serves: "local", weight: 14 },
-    { tier: "temple", label: "Priest", serves: "major", weight: 5 },
+    { tier: "temple", label: "Shrine priest", serves: "major", weight: 5 },
+    { tier: "local", label: "Medicine specialist", serves: "local", weight: 14 },
+    { tier: "local", label: "Diviner", serves: "local", weight: 14 },
   ],
   "colonial-period": [
     { tier: "local", label: "African pastor", serves: "local", weight: 14 },

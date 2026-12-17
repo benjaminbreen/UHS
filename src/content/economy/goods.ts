@@ -61,6 +61,7 @@ export const goods: Good[] = [
   { id: "tobacco", noun: "tobacco", match: /tobacconist|snuff|cigar|paan|betel/ },
   { id: "books", noun: "books", match: /printer|bookseller|stationer/ },
   { id: "finery", noun: "jewellery and watches", match: /jewel|goldsmith|silversmith|watchmak|clockmak/ },
+  { id: "fruit", noun: "nuts, roots and berries", match: /^$/ },
   { id: "hide", noun: "hides", match: /^$/ },
   { id: "fibre", noun: "wool and flax", match: /^$/ },
   { id: "milk", noun: "milk", match: /^$/ },
@@ -91,7 +92,7 @@ const byActivity: Record<string, string[]> = {
   "Working hides": ["leather"], "Working leather": ["leather"], "Making shoes": ["leather"],
   "Working wood": ["timber"], "Working timber": ["timber"], "Cutting timber": ["timber"],
   "Turning pots": ["pots"], "Working metal": ["ironwork"], "Making candles": ["light"],
-  "Looking for game": ["meat", "hide"],
+  "Looking for game": ["meat", "hide"], "Gathering plants": ["fruit"],
 };
 
 export function goodsOf(kit: Livelihood | undefined, revision = 0) {
