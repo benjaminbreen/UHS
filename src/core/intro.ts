@@ -6,12 +6,11 @@ import { bondageFor } from "../content/households/bondage";
 import { nursingFor } from "../content/households/nursing";
 import { ritualKinFor } from "../content/households/ritual-kin";
 import { TIDINGS } from "../content/history/tidings";
-import { PLOTS } from "../content/plots";
 import { matchesCharacterScope } from "../content/characters/resolve";
 import { regionPhrase } from "../content/geography/region-label";
 import { unusualOf } from "./unusual";
 import { kinOf } from "./kin";
-import { plotKnown, plotRoleKnown } from "./plot";
+import { plotKnown, plotRoleKnown, plotTemplate } from "./plot";
 import { seasonAt } from "./livelihood";
 import { skySeed, weatherAt } from "./weather";
 import { random } from "./random";
@@ -111,7 +110,7 @@ function tiding(setting: WorldSetting, here: string, community: string): IntroSp
  * fall on. */
 function plotParagraph(s: Snapshot): IntroSpan[] {
   const plot = s.plot;
-  const wording = plot && !plot.ended && plotKnown(plot) ? PLOTS.find((t) => t.id === plot.id)?.wording : undefined;
+  const wording = plot && !plot.ended && plotKnown(plot) ? plotTemplate(plot)?.wording : undefined;
   const lines = wording && { ...wording.at(-1)!.lines, ...wording[plot!.wording]?.lines };
   if (!plot || !lines) return [];
   const slot = (key: string): IntroSpan | string | undefined => {

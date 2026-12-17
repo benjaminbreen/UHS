@@ -161,6 +161,8 @@ export class MapTravel {
       source.actors = source.actors.filter(a => a.id !== worker.id);
       dest.actors.push(worker);
       trip.across = remote;
+      if (remote) this.runtime.lives.trackMoved(worker, home.engine, away.engine, home.id, away.id);
+      else this.runtime.lives.clearMoved(worker.id, away.engine, away.id);
     }
     const at = itineraryAt(remote ? round.gather : round.town, Math.min(clock,round.unload*60+1));
     worker.pos = { x:Math.round(at.x),y:Math.round(at.y),space:"outside" };
@@ -526,6 +528,7 @@ export class MapTravel {
     next.plot = source.plot;
     next.introduced = source.introduced;
     next.lifeAim = source.lifeAim;
+    if (!this.visited.has(to) || !this.entered.has(to)) next.bonds = [];
     this.visited.delete(to);
     this.id = to;
     this.entered.add(to);

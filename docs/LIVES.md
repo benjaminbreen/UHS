@@ -8,6 +8,26 @@ the concerns the opening card reads. Entry files: `src/core/health.ts`,
 
 A person remembers their four latest gift exchanges and household greetings or warnings. Conversation uses the same account shown in recent events, including whether they refused an offer or ate the food. An awake resident who sees an uninvited stranger enter can ask them to leave. Invited guests, friends, close family and visitors with a warm household relationship get a welcome. Answer opens the conversation with that resident. Walking away ends the warning. Nearby traders call out an item they have for sale, with its current price or an offer to barter. Locate points to the seller, and Trade opens the shop with that item selected.
 
+Walking or following directions to an unfamiliar private home stops outside,
+even if the door is open. At a shut door use **F** or the large touch action.
+The visit prompt pauses the clock. **Leave** or Escape costs nothing. Asking
+takes 30 game seconds. An awake resident can invite you in for an hour, ask
+what you need at the entrance, or turn you away. A visitor cannot admit you.
+No reply means no permission. Entering and talking are separate choices.
+Only an open way allows **Go in uninvited**, with a second confirmation.
+Your own household, current invitations and public shopfronts need no prompt.
+Private sleeping rooms behind a shop keep their separate locks.
+
+The wording is reconstructed, not a universal etiquette. A devout caller
+whose recorded faith is Muslim can greet and ask, drawing on the injunction
+in [Qur’an 24:27–29](https://quran.com/an-nur/27-29), not a prediction of
+the host’s answer. Calling out at an open courtyard on the early historic
+Malabar coast is a fictional choice. [Pattanam](https://pmc.ncbi.nlm.nih.gov/articles/PMC10218305/)
+attests settlement, not a visiting ritual; [Kuruntokai 118](https://karkanirka.org/2023/01/30/kurunthokai-118/)
+describes a call at a closing gate, not a rule for homes in Kochi. The distinction
+between receiving spaces and invited rooms in [Vitruvius 6.5](https://lexundria.com/vitr/6.5/gw)
+is a design prescription, not a reason to open every Roman house.
+
 ## Conditions
 
 `src/content/health/conditions.ts` with `conditionsOf` in
@@ -296,6 +316,12 @@ where they fell. Walking up to a drop of two tiers or more stops the player on
 the lip once, arms out (`dropAhead`); a second step, or a run, goes over.
 A fall into deep water ends under the surface and comes up with a gasp.
 
+Walking with the keys or stick stops short of a person blocking the way.
+Someone trying to pass asks for room once, without starting a conversation.
+If someone else nearby is fighting, the person you're facing still gets
+Talk unless they're involved.
+Holding run against them doesn't count as a running start: that takes two
+recent running steps in the same direction. An impact ends that run-up.
 Running full into someone can put either of you on the ground (`knock` in
 `engine.ts`). Two fit adults: they go down about one time in four, the runner
 one in eight. The odds rise with the runner's speed and strength and with the
@@ -320,7 +346,9 @@ the edge drops to the street. An animal that takes the player's health to
 nothing kills them (mauled, gored, or taken in the water), as does a blow
 from an edged weapon. A beating with fists or a club puts them down instead,
 and they wake carried home or where they fell (`collapse`), with an injury
-the wake card spells out.
+the wake card spells out. A nearby living bystander can arrange the trip
+home, not the person who put them down or another active threat. With
+nobody eligible, the player comes round where they fell.
 
 The body falls in the world where it happened: struck, then laid on its
 side, with the dark gathering round it. When the player dies, in a day or in
@@ -354,7 +382,11 @@ nursed. The carrying cloth comes from `infantCarry` in the wardrobe.
 
 - **Bonds** (`state.bonds`, `src/core/bonds.ts`): someone the player loves, a
   match being arranged, a rival in the trade, an estranged sibling. Absent
-  family and recent deaths come from household history.
+  family and recent deaths come from household history. A mutual affection
+  starts between unpartnered people in different households. The two know
+  about it in conversation; it does not make them spouses. Keeping house
+  is an occupation, not a marriage record. `find my husband` and other kin
+  searches use recorded ties, not the age of someone sharing the house.
 - **Concerns** (`src/core/concerns.ts`) score every fact above, plus
   household events (widowed, newly married, a new baby), for urgency. The
   opening card's second sentence takes the top one. A belief counts only

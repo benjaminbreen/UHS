@@ -863,6 +863,9 @@ export class WorldScene extends Phaser.Scene {
   private drawnCrowd = new Set<string>();
   private ambientDrawn = -Infinity;
   private modalOpen = false;
+  private dialogueThinking() {
+    return !!document.querySelector('.dialogue-floor .dialogue-thinking, .dialogue-floor input[aria-busy="true"], .dialogue-floor input:disabled');
+  }
   private playerContact?: Phaser.GameObjects.Ellipse;
   private poseOffsets = new Map<string, number>();
   /** Drawn animals, for the frame cycle in update(). */
@@ -1211,7 +1214,7 @@ export class WorldScene extends Phaser.Scene {
     this.characters = new WorldCharacters(this, this.runtime.engine.state.manifest.seed);
     this.characters.palette = this.runtime.palette();
     this.wading = new WadingEffects(this);
-    this.prepareTreeStudySheet();
+    if (import.meta.env.DEV) this.prepareTreeStudySheet();
     this.events.once("shutdown", () => this.wading?.destroy());
     this.events.once("shutdown", () => {
       this.toolEffects?.dispose();
@@ -1325,12 +1328,15 @@ export class WorldScene extends Phaser.Scene {
         active instanceof HTMLTextAreaElement ||
         active instanceof HTMLSelectElement ||
         (active instanceof HTMLElement && active.isContentEditable) ||
-        this.modalOpen)
+        this.modalOpen ||
+        !!document.querySelector('[data-modal="true"], [data-world-input-blocked="true"]') ||
+        this.dialogueThinking())
       )
         return;
       const steering = DIRECTION_KEYS.includes(key);
       if (steering) {
         event.preventDefault();
+        if (event.repeat && !this.heldDirections.has(key)) return;
         this.heldDirections.add(key);
         if (!event.repeat) this.pendingDirection = this.direction();
         if (!event.repeat) this.cycleTrickKey(key);
@@ -2664,6 +2670,8 @@ export class WorldScene extends Phaser.Scene {
     const time = this.time.now;
     this.bump = undefined;
     this.bonk = { dx, dy, at: time };
+    this.runSteps = 0;
+    this.lastRunDir = undefined;
     this.nextInput = Math.max(this.nextInput, time + BONK_MS);
     this.play({ pose: "stumble", ms: BONK_MS / 4, first: 0, last: 3 }, BONK_MS);
     this.feel.spring(im, 1.18, 0.84);
@@ -6549,7 +6557,7 @@ export class WorldScene extends Phaser.Scene {
               const originalIsTree =
                 natureTreeSprites.includes(originalName) ||
                 w.pack.trees.includes(originalName);
-              const alternate = this.liveGraphics.treePalette;
+              const alternate = import.meta.env.DEV ? this.liveGraphics.treePalette : "native";
               const spriteName =
                 originalIsTree && alternate !== "native"
                   ? alternate === "sheet-pine"
@@ -6832,7 +6840,7 @@ export class WorldScene extends Phaser.Scene {
               !d &&
               !previewRock &&
               w.topography &&
-              this.liveGraphics.litterPalette !== "none"
+              import.meta.env.DEV && this.liveGraphics.litterPalette !== "none"
             ) {
               const cell = w.topography(x, y);
               const h = cell?.habitat;
@@ -9482,7 +9490,7 @@ export class WorldScene extends Phaser.Scene {
       active instanceof HTMLTextAreaElement ||
       active instanceof HTMLSelectElement ||
       (active instanceof HTMLElement && active.isContentEditable) ||
-      this.modalOpen || this.runtime.workInProgress;
+      this.modalOpen || this.dialogueThinking() || this.runtime.workInProgress;
     if (typing) {
       this.heldDirections.clear();
       this.touchStick = undefined;
@@ -9721,7 +9729,11 @@ export class WorldScene extends Phaser.Scene {
               this.runtime.engine.state.player.pos.y === beforeMove.y &&
               this.runtime.engine.state.objects.some(o => o.id === shoulderTarget && (o.lean || o.tipped));
             const collided = moved?.status === "completed" && this.runtime.engine.lastImpact === "collision";
-            const p0 = this.runtime.engine.state.player.pos;
+            const pl = this.runtime.engine.state.player;
+            const p0 = pl.pos;
+            const stopped = moved?.status === "completed" &&
+              !pl.perch && !pl.drivingVehicle && !pl.riding && !pl.boat && !pl.guidingPlough && !pl.drivingCart &&
+              p0.space === beforeMove.space && p0.x === beforeMove.x && p0.y === beforeMove.y;
             if (moved?.status === "completed" && this.runtime.engine.lastImpact === "muck") {
               this.blockedFacing = undefined;
               this.pushingAt = undefined;
@@ -9748,6 +9760,11 @@ export class WorldScene extends Phaser.Scene {
               this.pushingAt = time;
               this.bump = { dx, dy, at: time };
               this.bumpedInto(dx, dy);
+            } else if (stopped) {
+              this.runSteps = 0;
+              this.lastRunDir = undefined;
+              this.blockedFacing = undefined;
+              this.pushingAt = undefined;
             } else {
               this.blockedFacing = undefined;
               this.pushingAt = undefined;

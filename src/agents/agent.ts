@@ -132,10 +132,11 @@ export class Agent {
   constructor(
     readonly runtime: Runtime,
     readonly record: RunRecord,
-    private options: { timeTravel?: boolean; offline?: boolean; concern?: boolean } = {},
+    private options: { timeTravel?: boolean; offline?: boolean; concern?: boolean; manageLives?: boolean } = {},
   ) {
     // Model thinking time must not become unrecorded simulation time.
     runtime.ambientRate = 0;
+    if (options.manageLives !== false) runtime.lives.start(false);
     const onRecord = runtime.onRecord;
     runtime.onRecord = (kind, data) => {
       onRecord?.(kind, data);
@@ -224,9 +225,17 @@ export class Agent {
         this.narrating = true;
         try {
           const turn = await this.runtime.say(a.text);
-          const events = this.runtime.running ? await this.drive() : undefined;
+          let visitNote: string | undefined;
+          if (this.runtime.visit) {
+            const visit = this.runtime.visit;
+            this.runtime.visitChoice(visit, "leave");
+            visitNote = `${visit.title}. Ask to enter first.`;
+            this.runtime.notice = visitNote;
+          }
+          const events = !visitNote && this.runtime.running ? await this.drive() : undefined;
           await this.settle();
-          return { ...this.outcome(turn.error ? "unavailable" : events?.interrupted ? "interrupted" : "completed", [turn.text, ...turn.outcomes, turn.error ?? "", ...(events?.lines ?? [])]), verdict: turn.reply?.verdict };
+          const lines = [turn.text, ...turn.outcomes, ...(visitNote && !turn.outcomes.includes(visitNote) ? [visitNote] : []), turn.error ?? "", ...(events?.lines ?? [])];
+          return { ...this.outcome(turn.error ? "unavailable" : visitNote || events?.interrupted ? "interrupted" : "completed", lines), verdict: turn.reply?.verdict };
         } finally {
           this.narrating = false;
         }
@@ -350,10 +359,23 @@ export class Agent {
       const how = c.type === "interact" ? `[${c.action}]` : `act ${JSON.stringify(a.command)}`;
       return `- ${a.label} ${how}${a.enabled ? "" : ` (not now: ${a.reason ?? "unavailable"})`}`;
     });
+    const actor = this.engine.state.actors.find((a) => a.id === seen.id && a.kind === "human");
+    const life = actor && (actor.dead ? this.runtime.lives.get(actor) : this.runtime.lives.meet(actor));
+    let lifeText = "";
+    if (life?.story?.paragraphs.length) {
+      const sources = life.story.sources.length
+        ? `\nSetting context:\n${life.story.sources.map((s) => `- ${s.title}${s.url ? ` (${s.url})` : ""}`).join("\n")}`
+        : "";
+      lifeText = `Life story:\n${life.story.paragraphs.join("\n\n")}${sources}`;
+    } else if (life?.outline) {
+      const lines = [life.outline.about, ...life.outline.events].filter(Boolean);
+      if (lines.length) lifeText = `Life story:\n${lines.join("\n")}`;
+    }
     return [
       `${seen.id} "${seen.name}"${seen.latin ? ` (${seen.latin})` : ""}, ${seen.kind}, ${where}.`,
       brief,
       seen.description,
+      lifeText,
       seen.claim ? `Claim: ${seen.claim}.` : "",
       goods.length ? `Has: ${goods.join(", ")}.` : "",
       acts.length ? `You can:\n${acts.join("\n")}` : "Nothing to do with it.",
@@ -425,15 +447,19 @@ export class Agent {
     const continuing = conversation?.engine === this.engine && conversation.actorId === target;
     if (continuing && conversation?.left) return this.outcome("ended", ["They have ended the conversation."]);
     if (!continuing) {
+      const setbackBefore = this.engine.setback?.serial;
       const { result, situation } = this.runtime.beginDialogue(target);
       if (result?.status !== "completed") return this.outcome("rejected", [result?.reason ?? "There is nobody here to speak to by that name."]);
+      if (this.engine.state.player.dead || this.engine.setback?.serial !== setbackBefore)
+        return this.outcome("interrupted", result.events.map((e) => e.text));
       this.conversation = conversation = { engine: this.engine, actorId: target, history: [], situation: situation ?? "", left: false };
     }
     const c = conversation!;
-    const actor = this.engine.state.actors.find((a) => a.id === target);
+    const actor = this.engine.state.actors.find((a) => a.id === target && !a.dead);
     if (!actor) return this.outcome("ended", ["That person is no longer here."]);
     if (actor.pos.space !== this.engine.state.player.pos.space || Math.hypot(actor.pos.x - this.engine.state.player.pos.x, actor.pos.y - this.engine.state.player.pos.y) > 2.5)
       return this.outcome("rejected", ["They are out of reach; walk closer first."]);
+    if (actor.kind === "human" && !actor.dead) this.runtime.lives.meet(actor);
     this.engine.conversing = target;
     try {
       for (const said of c.history.length ? [text] : text ? ["", text] : [""]) {
@@ -484,6 +510,13 @@ export class Agent {
       mark = { ...this.engine.state.player.pos, event: from };
     for (let i = 1; this.runtime.running && i < 20000; i++) {
       this.runtime.tick();
+      const visit = this.runtime.visit;
+      if (visit) {
+        this.runtime.visitChoice(visit, "leave");
+        this.runtime.notice = `${visit.title}. Ask to enter first.`;
+        interrupted = true;
+        break;
+      }
       await this.settle();
       // In the browser the interface must get a turn: React throws after fifty updates in one task.
       if (i % 8 === 0) await new Promise((r) => setTimeout(r));
@@ -574,9 +607,10 @@ export async function startAgent(options: StartOptions, record: RunRecord) {
     ? createSettingSession(setting, seed)
     : await prepareConnectedStart(setting, seed);
   const runtime = new Runtime(engine, { cacheTerrain: false });
-  runtime.modelFetch = options.offline
-    ? async () => new Response(JSON.stringify({ error: "Offline." }), { status: 503 })
-    : record.fetch("environment", options.modelFetch ?? runtime.modelFetch);
+  runtime.modelFetch =
+    options.offline || !options.modelFetch
+      ? async () => new Response(JSON.stringify({ error: "Offline." }), { status: 503 })
+      : record.fetch("environment", options.modelFetch);
   // Map travel loads on demand; wait for it so the first look lists the ways out.
   if (!options.fast && engine.state.manifest.setting?.playableMap)
     for (let i = 0; i < 400 && !runtime.journey; i++) await new Promise((r) => setTimeout(r, 5));

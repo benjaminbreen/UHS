@@ -36,7 +36,7 @@ import { about } from "../content/props/about";
 import { burials, graveLine } from "./graves";
 import { atWork, briefText, personBrief, sexOf } from "./brief";
 import { placeBrief } from "./place-brief";
-import { propAffordances, heldObject, lowProp } from "./props";
+import { propAffordances, heldObject, lowProp, playerOwnsProp } from "./props";
 import { senseLine, senseRange, sensed } from "../content/props/senses";
 import { hasShutters, initialRoomPropState, performRoomAct, reactRoomProp, roomPropVerb, tickRoomProps, type IndoorWalkGoal, type RoomPropHost } from "./room-props";
 import type { InstrumentId } from "../audio/instruments";
@@ -91,7 +91,7 @@ import { isDeskJob } from "../content/characters/city-work";
 import { officeFor } from "../content/interiors/offices";
 import { DESK_TASK_NAMES, MACHINE_WORK, deskMachine, deskTaskFor } from "../content/desk-work";
 import { MACHINE_SITES, type ComputerSite } from "../content/computers";
-import { askLines, hear, telling, tidings } from "./word";
+import { askLines, hear, publicRole, telling, tidings } from "./word";
 import { orderKeeper, type Penalty } from "../content/history/order";
 import { rockFrame } from "../content/ecology/rocks";
 import { BUILDING_BURN, BURN_SECONDS, oreAt, TORCH_SECONDS } from "../content/ecology/metals";
@@ -167,6 +167,8 @@ import { wardDuties } from "../content/settlements/worksites/hospitals";
 import { worshipAct, worshipHours } from "../content/interiors/worship";
 import { passageOn } from "../content/interiors/scripture";
 import { beliefsForActor } from "../content/beliefs";
+import { visitGreeting } from "../content/history/households";
+import { outlookOf } from "./outlook";
 import { localCongregation, sanctuaryAt } from "../content/settlements/religious";
 import { roomPropSprite, stupaPathEdge } from "../render/interiors/room";
 import { OVERLOOK_CAST_LINES, OVERLOOK_CLEARING, OVERLOOK_ROOM_NOTES } from "../content/interiors/overlook";
@@ -1529,7 +1531,10 @@ export class Engine {
   /** The day's mine in the miners' words: what they dig and what they fill. */
   private mineWords(t: ReturnType<Engine["trade"]>): Record<string, string> {
     const at = t?.process.steps.some((st) => st.at === "face") ? this.stepPlace({ name: "face", task: "", at: "face" }, t) : undefined;
-    const level = at && this.sewerOf(at.pos.space), top = at && this.sewerOf(at.pos.space.replace(/:\d+$/, ":1"));
+    return this.mineWordsAt(at?.pos.space);
+  }
+  private mineWordsAt(space?: string): Record<string, string> {
+    const level = space ? this.sewerOf(space) : undefined, top = space ? this.sewerOf(space.replace(/:\d+$/, ":1")) : undefined;
     if (!level) return { pit: "pit", out: "come up", hew: "dig", stuff: "ore", tub: "load" };
     const year = this.world.pack.setting?.year ?? 1900, kind = level.kind;
     return {
@@ -1547,8 +1552,9 @@ export class Engine {
     return t ? this.fishingWordsFor(t.household, t.process.steps) : {};
   }
   private fishingWordsFor(household: Household | undefined, steps: Step[]): Record<string, string> {
-    const practice = household && steps.some((st) => st.at === "grounds") ? this.fishing(household) : undefined;
-    if (!practice) return {};
+    if (!steps.some((st) => st.at === "grounds")) return {};
+    const practice = household ? this.fishing(household) : undefined;
+    if (!practice) return { ready: "check the lines and nets", fishing: "work the water", gear: "the gear", land: "Land the catch and share it out", owed: "", buyer: "the buyer" };
     const words = fishingWords[practice.method];
     const fate = catchFate(this.world.pack.setting!);
     return {
@@ -2110,8 +2116,16 @@ export class Engine {
         answer: (n) => this.plotChoose(id, n),
       };
     }
-    if (kind === "help")
-      return { gone: s.asks?.some((x) => `help:${x.id}` === id && x.offered !== undefined) ? undefined : none, problem: (n) => (HELP[n] ? undefined : none), answer: (n) => this.helpChoose(id, n) };
+    if (kind === "help") {
+      const ask = s.asks?.find((x) => `help:${x.id}` === id && x.offered !== undefined);
+      const a = ask && s.actors.find((x) => x.id === ask.by);
+      const ready = ask && a && this.atHelp(ask, a);
+      return {
+        gone: ready ? undefined : "You can't work together right now.",
+        problem: (n) => HELP[n] ? undefined : none,
+        answer: (n) => { if (ready && HELP[n]) this.helpChoose(ask, a, n); },
+      };
+    }
     const card = this.choiceCard(id), choices = card?.choices;
     return {
       gone: kind === "opening" ? (choices ? undefined : none) :
@@ -3183,7 +3197,9 @@ export class Engine {
           .map((b) => ({ name: b.name, sprite: b.sprite })),
       };
       const isolated = pack.setting?.situation?.people === 0;
-      const templates = isolated ? GOAL_TEMPLATES.filter(t => t.id === "eat" || t.id === "sleep") : GOAL_TEMPLATES;
+      const t = this.trade();
+      const templates = isolated ? GOAL_TEMPLATES.filter(t => t.id === "eat" || t.id === "sleep")
+        : t || pack.setting?.brief?.figure ? GOAL_TEMPLATES : GOAL_TEMPLATES.filter(g => g.id !== "day-of-work");
       const picked = pickGoals(s.manifest.seed, today, context, templates);
       const day = isolated ? undefined : this.world.agenda?.(p, s.clock);
       const own: DailyGoal[] = (day?.items ?? []).flatMap((item): DailyGoal[] => {
@@ -3224,12 +3240,11 @@ export class Engine {
       const good = made && goodName(made, product);
       // The order names someone from the household the day's client steps go to.
       const orders = kit && (kit.workplace === "workshop" || kit.workplace === "market");
-      const t = orders ? this.trade() : undefined;
-      const regular = t && this.client(t);
+      const regular = orders && t && this.client(t);
       const theirs = regular ? s.actors.filter((a) => regular.members.includes(a.id) && (a.age ?? 0) >= 18) : [];
       const job = orders ? commissionFor(s.manifest.seed, today, p, theirs.length ? theirs : s.actors, good) : undefined;
       // The day is its work and its occasions; hunger and company look after themselves.
-      const title = this.dayTitle();
+      const title = t && this.dayTitle(t);
       // A trade with a day of its own is that day, whichever work template was picked.
       const work = picked.filter((g) => g.slot === "work" && !feast?.rest);
       s.goals = [
@@ -3288,7 +3303,7 @@ export class Engine {
   }
   private propOwnership(o: import("./types").WorldObject, action: string) {
     const p = this.state.player;
-    if (o.owner === "player" || o.owner === p.id || (!o.owner && action !== "strike")) return;
+    if (playerOwnsProp(this.state, o) || (!o.owner && action !== "strike")) return;
     // Smashing things inside an occupied home is a break-in however the door was opened.
     const home = (action === "break" || action === "topple") && p.pos.space !== "outside" ? this.world.place(p.pos.space) : undefined;
     if (home && this.state.households?.some((h) => h.residence === home.id && h.id !== p.householdId))
@@ -3356,16 +3371,18 @@ export class Engine {
     for (const w of this.witnesses(o.radius ?? 15, o.at)) {
       const theirs = this.minds(w, o.owner);
       seen ||= theirs;
-      if (o.cost(theirs) <= 0) continue;
+      const cost = o.cost(theirs);
+      if (cost <= 0) continue;
       if (!caught) this.cue("player", "abashed", w.pos);
       caught = true;
-      this.witnessReaction(w, o.memory(theirs), o.cost(theirs));
-      this.regard(w, -o.cost(theirs), theirs || !o.owner ? "anger" : "alarm", !theirs);
-      if (o.cost(theirs) >= 3) this.provoke(w, `${o.story.act} ${o.story.object ?? "property"}`);
+      this.witnessReaction(w, o.memory(theirs), cost);
+      this.regard(w, -cost, theirs || !o.owner ? "anger" : "alarm", !theirs);
+      const story = { ...o.story, victim: o.owner, tone: -cost, at: this.state.clock, hops: 0 };
+      if (cost >= 3) this.provoke(w, story);
+      else hear(w, story);
       w.memories.push(o.memory(theirs));
-      hear(w, { ...o.story, victim: o.owner, tone: -o.cost(theirs), at: this.state.clock, hops: 0 });
-      if (theirs && o.cost(true) >= 8 && random(this.state.manifest.seed, "complain", w.id, this.state.clock) < 0.5)
-        this.complain(w, { ...o.story, victim: o.owner, tone: -o.cost(true), at: this.state.clock, hops: 0 });
+      if (theirs && cost >= 8 && random(this.state.manifest.seed, "complain", w.id, this.state.clock) < 0.5)
+        this.complain(w, story);
       this.event(o.text(w, theirs), "social");
     }
     if (seen || !o.owner || !o.lost) return;
@@ -4046,6 +4063,7 @@ export class Engine {
     const old = this.actorCell.get(a.id);
     if (old === key) return;
     if (old !== undefined) {
+      this.blockedSince.delete(a.id);
       const bucket = this.actorsAt.get(old);
       if (bucket) {
         const i = bucket.indexOf(a);
@@ -4058,6 +4076,7 @@ export class Engine {
     this.actorCell.set(a.id, key);
   }
   private moveActor(a: Actor, pos: Position) {
+    if (a.pos.space !== pos.space || a.pos.x !== pos.x || a.pos.y !== pos.y) this.blockedSince.delete(a.id);
     a.pos = pos;
     this.syncActor(a);
     if (a.kind === "human" && pos.space === "outside") this.mindSnake(a);
@@ -4124,6 +4143,18 @@ export class Engine {
     return this.state.actors.some((o) =>
       o.pos.space === p.space && o.pos.x === p.x && o.pos.y === p.y &&
       (p.space !== "outside" || this.walkAt(p.x, p.y)?.kind !== "gate" || !!o.watch === this.onWall()) &&
+      !(home && o.householdId === home && o.id !== this.conversing));
+  }
+  blockingHumanAhead(dx: number, dy: number) {
+    const p = this.state.player;
+    const step = this.wallStep(dx, dy);
+    const aloft = step === "up" || step === "along";
+    const at = { ...p.pos, x: p.pos.x + dx, y: p.pos.y + dy };
+    const home = p.householdId;
+    return this.state.actors.some((o) =>
+      o.kind === "human" &&
+      o.pos.space === at.space && o.pos.x === at.x && o.pos.y === at.y &&
+      !!o.watch === aloft &&
       !(home && o.householdId === home && o.id !== this.conversing));
   }
   actorAt(p: Position, excludeId: string, aloft = false) {
@@ -4547,15 +4578,21 @@ export class Engine {
    * trusts well: Stardew's two hearts. */
   welcomeIn(space: string) {
     const place = this.world.place(parseFloor(space).place);
-    const h = place && this.state.households?.find(g => g.residence === place.id);
-    return !place || !h || this.householdWelcome(h, place);
+    return !place || !this.state.households?.some(h => h.residence === place.id) || this.invited(place);
   }
-  private householdWelcome(h: Household, place: Place) {
+  private invited(place: Place, at = this.state.clock) {
     const s = this.state;
-    return h.id === s.player.householdId || h.members.includes(s.player.id) || place.owner === s.player.id ||
-      (s.permissions[place.owner] ?? 0) > s.clock ||
-      s.actors.some(a => !a.dead && h.members.includes(a.id) && (a.trust >= 2 ||
-        (a.trust >= 0 && a.relations?.some(r => r.other === s.player.id && ["friend", "partner", "parent", "child"].includes(r.kind)))));
+    if (place.owner === s.player.id || (s.permissions[place.owner] ?? 0) > at) return true;
+    const welcome = (a: Actor) => !a.dead && (a.trust >= 2 ||
+      (a.trust >= 0 && !!a.relations?.some(r => r.other === s.player.id && ["friend", "partner", "parent", "child"].includes(r.kind))));
+    if (s.households?.some(h => h.members.includes(place.owner) && h.members.includes(s.player.id))) return true;
+    const residences = s.households?.filter(h => h.residence === place.id) ?? [];
+    if (residences.length)
+      return residences.some(h => h.id === s.player.householdId || h.members.includes(s.player.id) ||
+        s.actors.some(a => h.members.includes(a.id) && welcome(a)));
+    if (!this.privateHome(place)) return false;
+    const owner = s.actors.find(a => a.id === place.owner);
+    return !!owner && welcome(owner);
   }
   /** The generated room of a house, built the first time anyone needs it.
    * The household's bed, chest, work station and way out move onto the
@@ -5389,7 +5426,7 @@ export class Engine {
       this.ditchAhead(dx, dy) ||
       (p.space === "outside" &&
         isRock(this.world.decoration(p.x + dx, p.y + dy)?.sprite))
-    );
+    ) && !this.inPlayerWay({ ...p, x: p.x + dx, y: p.y + dy });
   }
   /** An irrigation channel in the next cell: a stride wide. */
   ditchAhead(dx: number, dy: number) {
@@ -5891,7 +5928,7 @@ export class Engine {
     // A fight breaking out turns heads, once, not on every blow.
     if (clock >= this.combatUntil)
       for (const w of this.witnesses(12)) this.cue(w.id, "alarm", from);
-    this.combatUntil = clock + 90;
+    this.combatUntil = Math.max(this.combatUntil, clock + 90);
     // A blow breaks whatever it was in the middle of.
     if (reels && g.attack?.n === m.n) {
       g.attack = { n: m.n!, phase: "recover", until: clock + 12 };
@@ -6519,12 +6556,18 @@ export class Engine {
           waterDepthAt(this.world.topography, sx(side) + 0.5, sy(side) + 0.5) > MAX_WADING_DEPTH),
     );
   }
+  hasRunUp(dx: number, dy: number) {
+    return this.lastStep.steps >= 2 && this.state.clock - this.lastStep.clock <= 4 &&
+      dx === this.lastStep.dx && dy === this.lastStep.dy;
+  }
+  clearRunUp() {
+    this.lastStep.steps = 0;
+  }
   private runningCollision(c: Extract<PlayerCommand, { type: "move" }>) {
     if (this.sidestep(c)) return false;
     const p = this.state.player;
     if (!this.state.manifest.hazards || !c.run || c.jump || c.traverse || p.perch ||
-        p.afloat || this.lastStep.steps < 2 || this.state.clock - this.lastStep.clock > 4 ||
-        c.dx !== this.lastStep.dx || c.dy !== this.lastStep.dy) return false;
+        p.afloat || !this.hasRunUp(c.dx, c.dy)) return false;
     const x = p.pos.x + c.dx, y = p.pos.y + c.dy;
     if (!this.playerBlocked(x, y) || this.offMap(x, y) || this.lowPropAhead(c.dx, c.dy) ||
         this.toppleTarget(c.dx, c.dy, true) || this.onWall() || this.wallStep(c.dx, c.dy) === "up") return false;
@@ -6569,6 +6612,7 @@ export class Engine {
       if (a.kind !== "human" || !home(a) || a.terror) continue;
       const age = a.age ?? 30;
       a.terror = { until: this.state.clock + 2 * 3600, place: place.id, fight: age >= 15 && age < 65 && !a.injury };
+      if (a.terror.fight) this.combatUntil = Math.max(this.combatUntil, a.terror.until);
       a.offRoutine = true;
       a.memories.push(memory);
       hear(a, { act, object: "home", victim: place.owner, tone: -10, at: this.state.clock, hops: 0 });
@@ -6581,8 +6625,11 @@ export class Engine {
   trespassing(a: Actor) {
     const space = this.state.player.pos.space;
     const place = space !== "outside" && this.world.place(parseFloor(space).place);
-    return !!place && place.access !== "public" && a.pos.space === space &&
-      !!this.state.households?.some(h => h.id === a.householdId && h.residence === place.id && !this.householdWelcome(h, place));
+    if (!place || place.access === "public" || a.pos.space !== space || this.invited(place)) return false;
+    const hs = this.state.households?.filter(h => h.residence === place.id);
+    return hs?.length
+      ? hs.some(h => h.id === a.householdId || h.members.includes(a.id))
+      : this.privateHome(place) && a.id === place.owner;
   }
   withinEarshot(a: Actor, radius: number) {
     const p = this.state.player.pos;
@@ -6634,13 +6681,13 @@ export class Engine {
       !(a.injury && a.injury.until > this.state.clock) && !this.laidUp(a.id) &&
       stats.neuroticism < 65 && stats.extraversion + 100 - stats.agreeableness >= 110;
   }
-  provoke(a: Actor, reason: string) {
+  provoke(a: Actor, reason: string | Word) {
     if (a.dead || a.kind !== "human") return;
-    const story = { act: reason, victim: a.id, tone: -4, at: this.state.clock, hops: 0 };
+    const story = typeof reason === "string" ? { act: reason, victim: a.id, tone: -4, at: this.state.clock, hops: 0 } : reason;
     hear(a, story);
     this.retaliate(a, false, true);
     if (!a.terror?.fight) {
-      this.complain(a, story);
+      this.complain(a, { ...story, tone: -4 });
       this.walkOff(a, "authority");
       this.event(`${a.name} calls for help and goes to report you.`, "social");
     }
@@ -6799,13 +6846,15 @@ export class Engine {
     const p = this.state.player;
     const space = p.pos.space;
     const place = space !== "outside" && this.world.place(parseFloor(space).place);
-    const h = place && this.state.households?.find(x => x.residence === place.id);
+    const hs = place ? this.state.households?.filter(x => x.residence === place.id) : undefined;
     if (this.intrusion && (this.intrusion.place !== (place && place.id) || p.dead)) {
       const by = this.state.actors.find(a => a.id === this.intrusion?.by);
       if (by && !by.terror) by.offRoutine = false;
       this.intrusion = this.confronting = undefined;
     }
-    if (!place || !h || place.access === "public" || place.owner === p.id || h.id === p.householdId || h.members.includes(p.id) || p.dead) return;
+    const hasResident = !!hs?.length || (!!place && this.privateHome(place) && !!place.owner);
+    if (!place || !hasResident || place.access === "public" || place.owner === p.id ||
+      hs?.some(h => h.id === p.householdId || h.members.includes(p.id)) || p.dead) return;
     const i = this.intrusion ??= { place: place.id, since: clock };
     if (i.welcomed) return;
     if (i.done) {
@@ -6815,12 +6864,38 @@ export class Engine {
       if (by && this.canAnswerWarning(by) && clock - (i.warnedAt ?? i.since) >= (hour >= 21 || hour < 5 ? 15 : 45)) this.escalateIntrusion(by);
       return;
     }
-    const home = this.state.actors.filter(a => a.kind === "human" && h.members.includes(a.id) &&
+    const resident = (a: Actor) => hs?.length ? hs.some(h => h.members.includes(a.id)) : a.id === place.owner;
+    const home = this.state.actors.filter(a => a.kind === "human" && resident(a) &&
       a.pos.space === space && !/sleep/i.test(a.activity) && this.withinEarshot(a, 6) && this.indoorUse(a.id, a.pos)?.role !== "bed");
+    if (!home.length && !this.invited(place) && !this.fighting()) {
+      const step = { ...doorApproach(place), space: "outside" };
+      const atDoor = this.state.actors.filter(a => a.kind === "human" && !a.dead && !a.terror && !/sleep/i.test(a.activity) && resident(a) &&
+        a.pos.space === "outside" && distance(a.pos, step) <= 3 &&
+        (a.activity === "Answering the door" ||
+          (this.doorstep?.actor === a.id && this.doorstep.place === place.id && clock <= this.doorstep.until)));
+      const guard = atDoor.find(a => a.id === place.owner) ?? atDoor[0];
+      if (guard) {
+        const room = this.interiorOf(space);
+        const stepIn = [
+          [0, -1], [1, 0], [-1, 0], [0, 1],
+          [1, -1], [-1, -1], [1, 1], [-1, 1],
+          [0, -2], [2, 0], [-2, 0], [0, 2],
+        ]
+          .map(([dx, dy]) => ({ x: p.pos.x + dx, y: p.pos.y + dy, space }))
+          .find(pt =>
+            (!room || (room.walk.has(`${pt.x},${pt.y}`) && room.floor.has(`${pt.x},${pt.y}`))) &&
+            !this.blocked(pt.x, pt.y, space) && !this.actorAt(pt, guard.id) && this.visible(pt),
+          ) ?? this.indoorSpot(guard, space);
+        this.moveActor(guard, stepIn);
+        guard.activity = "Confronting an intruder";
+        if (this.doorstep?.actor === guard.id && this.doorstep.place === place.id) this.doorstep = undefined;
+        home.push(guard);
+      }
+    }
     if (!home.length || home.some(a => a.terror) || this.fighting()) return;
     const a = home.find(a => a.id === place.owner) ?? home.sort((a, b) => distance(a.pos, p.pos) - distance(b.pos, p.pos))[0];
     a.direction = this.directionTo(a.pos, p.pos);
-    if (this.householdWelcome(h, place)) {
+    if (this.invited(place)) {
       i.welcomed = true;
       this.cue(a.id, "greet", p.pos);
       this.rememberExchange(a, `${a.name} looks up. “Come in.”`, { actor: a.id, kind: "welcome", place: space });
@@ -7380,7 +7455,7 @@ export class Engine {
           this.event(`${a.name} lowers their fists and turns away.`, "social");
         continue;
       }
-      if (a.pos.space !== p.pos.space || p.dead || distance(a.pos, p.pos) > 10) continue;
+      if (a.pos.space !== p.pos.space || p.dead || this.outUntil === Infinity || distance(a.pos, p.pos) > 10) continue;
       const near = Math.max(Math.abs(a.pos.x - p.pos.x), Math.abs(a.pos.y - p.pos.y));
       if (t.fight && (a.health ?? 100) < 30) {
         t.fight = false;
@@ -7551,6 +7626,7 @@ export class Engine {
    * wherever someone carries them. */
   private struckBy(a: Actor, reach = 1) {
     const p = this.state.player;
+    if (p.dead || this.outUntil === Infinity) return;
     this.brokeOff = a.id;
     const armed = !!a.heldItem;
     this.cue(a.id, "strike", p.pos);
@@ -7582,7 +7658,7 @@ export class Engine {
     if (mark) this.injure(mark);
     // A beating puts you down; a blade kills.
     if (p.health <= 0 && this.item(a.heldItem ?? "")?.hand?.edge) this.die(`wounds from a fight with ${a.name}`);
-    else if (p.health <= 0) this.pendingCollapse = { by: a.name, part: this.pickInjury("beaten", [["cracked-ribs", 0.45], ["concussion", 0.25], ["broken-nose-bad", 0.15], ["broken-arm", 0.15]]) ?? "bruises" };
+    else if (p.health <= 0) this.pendingCollapse = { by: a.name, byId: a.id, part: this.pickInjury("beaten", [["cracked-ribs", 0.45], ["concussion", 0.25], ["broken-nose-bad", 0.15], ["broken-arm", 0.15]]) ?? "bruises" };
   }
   /** Kin or a friend who sees the player in a fight. Once a fight, the nearest
    * steps in and has their say; what they say decides what they do. */
@@ -7701,7 +7777,16 @@ export class Engine {
     }
   }
   fighting() {
-    return this.state.clock < this.combatUntil && this.state.actors.some((a) => a.terror?.fight && a.pos.space === this.state.player.pos.space);
+    const clock = this.state.clock;
+    return this.state.actors.some(
+      (a) => !a.dead && a.terror?.fight && clock <= a.terror.until && a.pos.space === this.state.player.pos.space,
+    );
+  }
+  private threatNear(radius = 10) {
+    const p = this.state.player, clock = this.state.clock;
+    return this.state.actors.some(
+      (o) => !o.dead && o.terror?.fight && clock <= o.terror.until && o.pos.space === p.pos.space && distance(o.pos, p.pos) <= radius,
+    );
   }
   /** What someone yells mid-fight, over their head. */
   private shout(a: Actor, text?: string) {
@@ -8136,16 +8221,17 @@ export class Engine {
     (s.ailments ??= []).unshift(ail);
     return ail;
   }
-  private pendingCollapse?: { by: string; part: InjuryId };
+  private pendingCollapse?: { by: string; byId?: string; part: InjuryId };
   /** What the player reads when they come round. Never saved. */
   setback?: { serial: number; kicker: string; title: string; text: string; lines?: string[]; injury?: InjuryId };
   /** Beaten down in a brawl: it costs the day, what was in hand, some of the
    * game in the bag, and a hurt that takes days to mend. Someone near enough
    * carries them home. Animals and blades kill instead (`die`). */
-  private collapse(by: string, part: InjuryId) {
+  private collapse(by: string, part: InjuryId, byId?: string) {
     const p = this.state.player;
     const rescuer = this.state.actors
-      .filter((a) => a.kind === "human" && a.pos.space === "outside")
+      .filter((a) => a.kind === "human" && a.pos.space === "outside" && !a.dead && (a.health ?? 100) > 0 &&
+        (byId ? a.id !== byId : a.name !== by) && npcDanger(a, this.state.clock) === "none")
       .map((a) => ({ a, d: distance(a.pos, p.pos) }))
       .filter((e) => e.d < 60)
       .sort((x, y) => x.d - y.d)[0]?.a;
@@ -8168,8 +8254,10 @@ export class Engine {
       p.health = rescuer ? 35 : 20;
       for (const actor of this.state.actors) if (actor.terror) { delete actor.terror; actor.offRoutine = false; }
     }
+    this.pendingComputer = undefined;
+    this.pendingInstrument = undefined;
     this.advance((rescuer ? 10 : 5) * 3600);
-    if (this.state.manifest.survival && p.dead) return;
+    if (p.dead) return;
     p.activity = "Exploring";
     if (!this.state.manifest.survival) p.health = rescuer ? 35 : 20;
     p.hunger = Math.min(100, p.hunger + 15);
@@ -8178,7 +8266,7 @@ export class Engine {
     const text = [
       `${by} put you on the ground.`,
       rescuer
-        ? `${rescuer.name} found you and had you carried home. You wake ten hours later.`
+        ? `${rescuer.name === by ? "Someone else" : rescuer.name} found you and had you carried home. You wake ten hours later.`
         : "Nobody came. You come round where you fell, hours later, cold and alone.",
       lost.length ? `Gone from your bag: ${lost.join(", ")}.` : "",
       `You have ${hurt.name}.`,
@@ -8187,6 +8275,7 @@ export class Engine {
       .join(" ");
     this.event(text);
     this.outUntil = this.state.clock + 3600;
+    this.allyCall = undefined;
     this.setback = {
       serial: (this.setback?.serial ?? 0) + 1,
       kicker: "YOU WAKE",
@@ -8317,8 +8406,10 @@ export class Engine {
     delete p.swum;
     p.activity = "Resting";
     this.outUntil = Infinity;
+    this.pendingComputer = undefined;
+    this.pendingInstrument = undefined;
     this.advance(6 * 3600);
-    if (this.state.manifest.survival && p.dead) return;
+    if (p.dead) return;
     p.activity = "Exploring";
     p.health = Math.min(p.health ?? 100, 30);
     p.hunger = Math.min(100, p.hunger + 15);
@@ -8326,6 +8417,7 @@ export class Engine {
       "Your strength gives out and the water closes over you. Hours later you wake on the shore, coughing up water, with nothing left in your hands.";
     this.event(text);
     this.outUntil = this.state.clock + 3600;
+    this.allyCall = undefined;
     this.setback = {
       serial: (this.setback?.serial ?? 0) + 1,
       kicker: "YOU WAKE",
@@ -11795,7 +11887,7 @@ export class Engine {
     for (let dx = -radius; dx <= radius; dx++)
       for (let dy = -radius; dy <= radius; dy++) {
         const door = this.doorsByCell!.get(`${p.x + dx},${p.y + dy}`);
-        if (!door) continue;
+        if (!door || Math.hypot(dx, dy) > 2.5 || !this.visible(door.pos)) continue;
         const ahead = d && dx * d[0] + dy * d[1] > 0 ? 0 : 1;
         const score = ahead * 8 + Math.abs(dx) + Math.abs(dy);
         if (score < bestScore) ((bestScore = score), (best = door));
@@ -11812,7 +11904,9 @@ export class Engine {
       const door = this.doorsByCell?.get(`${p.pos.x},${p.pos.y}`);
       if (!door?.open || !door.placeId) return;
       const place = this.world.place(door.placeId);
-      if (!place) return;
+      if (!place || roofless(place) || this.burningAt(0, 0, place.id) ||
+        this.state.encounter || (p.stocked ?? 0) > this.state.clock ||
+        (this.privateHome(place) && !this.invited(place))) return;
       const room = this.interiorOf(place.id);
       p.pos = room ? { ...room.entry, space: place.id } : { x: 6, y: 8, space: place.id };
       p.activity = "Indoors";
@@ -11854,13 +11948,61 @@ export class Engine {
     }
     return this.doorsByPlace.get(placeId);
   }
-  /** Doors are created with the world and never added or removed, so the
-   * index only has to survive a reload. */
   private doorsByPlace?: Map<string, WorldObject>;
   private doorsByCell?: Map<string, WorldObject>;
-  /** Who just answered a knock, for the UI to open the conversation on. Read
-   * once and cleared; never part of the saved state. */
   doorAnswer?: string;
+  doorReply?: string;
+  private doorstep?: { actor: string; place: string; until: number };
+  private privateHome(place: Place) {
+    return place.access === "household" && !place.venueRoom && !place.institution &&
+      !place.claim?.startsWith("yard-") && place.claim !== "waterfront-gear" && !roofless(place);
+  }
+  visitLabel(door: WorldObject) {
+    return visitGreeting(this.world.pack.setting, this.state.player, this.state.manifest.seed, !!door.open);
+  }
+  private entryStep() {
+    return this.body().look === "wheelchair" && (this.world.pack.setting?.year ?? 2000) < 1990 ? 40 : 0;
+  }
+  private stepSeconds(c: Extract<PlayerCommand, { type: "move" }>, depth: number, slope: number) {
+    const p = this.state.player;
+    return Math.ceil(
+      (c.run && !depth ? (c.dx && c.dy ? 2 : 1) : c.dx && c.dy ? 3 : 2) *
+        (1 + ((p.afloat ? p.afloat === "swimming" ? 2.5 : 1.4 : wadingCost(depth)) - 1) *
+          (1 - this.skillLevel("wayfaring") * PER_LEVEL.watercraftPace) * (this.knows("swimmer") ? 0.67 : 1)),
+    ) + (slope > 1 ? 1 : 0) + (this.state.manifest.survival ? Math.floor((1 - bodilyLimits(this.state).physical) * 3) : 0);
+  }
+  visitDoor(c: PlayerCommand, near = false) {
+    const p = this.state.player, from = p.pos;
+    if (from.space !== "outside" || p.dead || p.drivingVehicle || p.drivingCart || (p.stocked ?? 0) > this.state.clock || this.state.encounter) return;
+    let door: WorldObject | undefined;
+    if (c.type === "move" && !c.jump && !c.traverse) {
+      if (p.perch || p.riding || p.guidingPlough || this.onWall() || Math.max(Math.abs(c.dx), Math.abs(c.dy)) !== 1) return;
+      const tx = from.x + c.dx, ty = from.y + c.dy;
+      if (c.dx && c.dy && (this.playerBlocked(tx, from.y) || this.playerBlocked(from.x, ty))) return;
+      if (this.gateShut(tx, ty) || (this.world.canCross && !this.playerCanCross(from, { x: tx, y: ty }))) return;
+      this.doorOf("");
+      door = this.doorsByCell?.get(`${tx},${ty}`);
+      if (!door?.open) return;
+    } else if (c.type === "interact" && (c.action === "enter" || c.action === "open" || c.action === "knock")) {
+      if (p.riding || p.perch) return;
+      door = c.action === "enter" ? this.doorOf(c.target) : this.object(c.target);
+      if (door?.kind !== "door" || (!near && (distance(from, door.pos) > 2.5 || !this.visible(door.pos)))) return;
+    } else return;
+    const place = door.placeId && this.world.place(door.placeId);
+    if (!place || !this.privateHome(place) || this.burningAt(0, 0, place.id)) return;
+    let until = this.state.clock;
+    if ((this.state.permissions[place.owner] ?? 0) > until) {
+      if (c.type === "move") {
+        const { x, y } = door.pos;
+        const depth = this.world.topography ? waterDepthAt(this.world.topography, x + 0.5, y + 0.5) : 0;
+        const slope = this.world.elevation ? Math.abs(this.world.elevation(x, y) - this.world.elevation(from.x, from.y)) : 0;
+        const push = this.shovePlan(c.dx, c.dy);
+        const effort = push && !("refused" in push) ? push.seconds : 0;
+        until += this.stepSeconds(c, depth, slope) + effort;
+      } else until += 10 + this.entryStep();
+    }
+    if (!this.invited(place, until)) return { door, place };
+  }
   /** A guard who has just barred the player's way, for the dialogue to open on. */
   /** Someone the plot sent to the player, and what they came to say. Talking
    * to them in time opens on it. */
@@ -11909,9 +12051,7 @@ export class Engine {
         (h) =>
           h.members.includes(actorId) && h.members.includes(place.owner),
       ) ||
-      (actorId === "player" &&
-        ((this.state.permissions[place.owner] ?? 0) > this.state.clock ||
-          !!this.state.households?.some(h => h.residence === place.id && this.householdWelcome(h, place))));
+      (actorId === "player" && this.invited(place));
     return doorAccess({
       access: place.access,
       invited,
@@ -12539,7 +12679,7 @@ export class Engine {
       if (!roofless(place)) interact(
         "enter",
         place.entranceLabel,
-        close && !!door?.open,
+        !!door?.open && (this.privateHome(place) ? near || (this.visible(door.pos) && distance(door.pos, this.state.player.pos) <= 2.5) : close),
         door?.open
           ? "Walk to the entrance"
           : verdict === "barred"
@@ -12695,9 +12835,11 @@ export class Engine {
       if (object.broken) interact("close", "Close the door", false, "It hangs off its hinges");
       else if (object.open) interact("close", "Close the door");
       else if (verdict === "open") interact("open", "Open the door");
-      // A door that will not open can still be knocked on. Whether anything
-      // answers is the knock's business, not the prompt's.
-      else interact("knock", "Knock and wait");
+      if (place && !roofless(place) && !this.burningPlace(place.id)) {
+        if (this.privateHome(place) && this.visitDoor({ type: "interact", action: "knock", target: object.id }, true))
+          interact("knock", this.visitLabel(object));
+        else if (!object.open && verdict !== "open") interact("knock", "Knock and wait");
+      }
     }
     if (object.passage) {
       const fare = object.passage.back || (this.state.player.inventory["ferry-ticket"] ?? 0) > 0;
@@ -12848,6 +12990,7 @@ export class Engine {
   }
   private *actionSteps(request: CommandRequest): Generator<void, CommandResult> {
     this.lastRoomSound = undefined;
+    this.doorAnswer = this.doorReply = undefined;
     // A bad leg turns a run into a walk rather than refusing it, so autopilot keeps going.
     const c = request.command;
     if (c.type === "move" && c.run && !this.state.player.riding && !this.gait().run) request = { ...request, command: { ...c, run: false } };
@@ -13049,10 +13192,10 @@ export class Engine {
       }
       return undefined;
     }
-    if (p.riding && c.type === "interact" && (c.action === "enter" || c.action === "climb" || c.action === "launch")) {
+    if (p.riding && c.type === "interact" && (c.action === "enter" || c.action === "open" || c.action === "knock" || c.action === "climb" || c.action === "launch")) {
       return "Dismount first.";
     }
-    if (p.drivingCart && (c.type === "move" || c.type === "interact" && c.action === "enter"))
+    if (p.drivingCart && (c.type === "move" || c.type === "interact" && (c.action === "enter" || c.action === "open" || c.action === "knock")))
       return "Halt the cart and hand back the reins to step down.";
     if(c.type==="exchange"){
       const f=this.exchangeFloor();
@@ -13090,6 +13233,12 @@ export class Engine {
       return c.target === this.hiveInReach() ? undefined : "There is no hive within reach.";
     if (c.type === "interact" && c.action === "enter" && this.burningPlace(c.target))
       return "It is on fire.";
+    if (c.type === "interact" && c.action === "knock") {
+      const o = this.object(c.target);
+      const place = o?.placeId ? this.world.place(o.placeId) : undefined;
+      if (place && this.burningPlace(place.id)) return "It is on fire.";
+      if (place && roofless(place)) return "The roof is gone.";
+    }
     if (c.type === "interact" && c.action === "talk") {
       const a = this.actorsById?.get(c.target);
       if (a && (a.shuns ?? 0) > this.state.clock) {
@@ -13168,7 +13317,7 @@ export class Engine {
     if (p.perch?.roof && c.type === "move" && !c.jump && !c.traverse)
       return this.roofStep(c.dx, c.dy) || (c.run && this.roofLeap(c.dx, c.dy)) ? undefined
         : c.run ? "Nothing to land on that way." : "That's the edge of the roof. Jump or climb down.";
-    if (p.perch && (c.type === "move" || c.type === "throw"))
+    if (p.perch && (c.type === "move" || c.type === "throw" || (c.type === "interact" && (c.action === "enter" || c.action === "open" || c.action === "knock"))))
       return `Climb down from ${p.perch.label} first.`;
     if (c.type === "move" || c.type === "throw") {
       if (
@@ -13187,6 +13336,14 @@ export class Engine {
       if (c.jump && heldObject(this.state) && !this.armed())
         return "Put down the held object before jumping.";
       if (c.jump && c.traverse) return "Choose one movement style.";
+      if (this.visitDoor(c)) return "Private home. Ask to enter first.";
+      if (p.pos.space === "outside" && !c.jump && !c.traverse && !this.onWall()) {
+        this.doorOf("");
+        const door = this.doorsByCell?.get(`${p.pos.x + c.dx},${p.pos.y + c.dy}`);
+        const place = door?.open && door.placeId ? this.world.place(door.placeId) : undefined;
+        if (place && this.burningPlace(place.id)) return "It is on fire.";
+        if (place && roofless(place)) return "The roof is gone.";
+      }
       if (p.riding && c.type === "move") {
         const mount = p.riding;
         if (mount.bucking) return "Hold on! Press F to steady your seat or E to bail off.";
@@ -13374,8 +13531,12 @@ export class Engine {
     const counter = merchant && merchant.stockroom && this.object(merchant.stockroom);
     const atCounter = counter && distance(p.pos,counter.pos)<=2.5;
     const objTarget = c.type === "interact" ? this.object(c.target) : undefined;
-    const targetPos = objTarget?.size ? nearestCell(objTarget, p.pos) : target.pos;
+    const entering = c.type === "interact" && c.action === "enter" ? this.world.place(c.target) : undefined;
+    const targetPos = entering && this.privateHome(entering) ? this.doorOf(entering.id)?.pos ?? target.pos :
+      objTarget?.size ? nearestCell(objTarget, p.pos) : target.pos;
     if (launch ? !this.atBoat(launch) : !atCounter && distance(p.pos, targetPos) > 2.5) return "Move closer first.";
+    if (c.type === "interact" && c.action === "enter" && !c.uninvited && this.visitDoor(c))
+      return "Private home. Ask to enter first.";
     if (c.type === "give") {
       const a = this.state.actors.find((a) => a.id === c.target);
       if (!a || a.dead || a.kind !== "human") return "There is nobody there to take it.";
@@ -13447,6 +13608,7 @@ export class Engine {
         return "They decline those terms.";
       return;
     }
+    if (c.type === "interact" && c.action === "knock" && objTarget?.kind === "door" && !objTarget.open) return;
     const offered = target.affordances.find(
       (a) => a.command.type === "interact" && a.command.action === c.action && (c.action !== "salt-fish" || a.command.item === c.item),
     );
@@ -13489,6 +13651,7 @@ export class Engine {
             seasonAt(this.world.pack.setting.season, this.state.clock),
           );
         this.state.objects.push(next);
+        if (next.kind === "door") this.doorsByPlace = this.doorsByCell = undefined;
       }
     clearDoorsteps(this.state.objects, this.world.places, (x, y) => this.world.blocked(x, y, "outside"));
     this.syncFauna();
@@ -13547,6 +13710,7 @@ export class Engine {
         const stall=this.object(a.stockroom);
         if(stall?.marketDisplay) outdoorTradeStop(a,stall,"market-close",clock,id=>this.object(id));
       }
+      this.blockedSince.delete(a.id);
       this.actorsById?.delete(a.id);
       const k=this.actorCell?.get(a.id), bucket=k && this.actorsAt?.get(k);
       if(bucket) {const i=bucket.indexOf(a); if(i>=0) bucket.splice(i,1);}
@@ -15808,6 +15972,7 @@ export class Engine {
         p.direction = c.dy < 0 ? 0 : c.dx > 0 ? 1 : c.dy > 0 ? 2 : 3;
         p.facing = facingFromStep(c.dx, c.dy, p.direction);
         this.collide(occupant, "player", !!c.run);
+        this.lastStep.steps = 0;
         this.advance(1);
         return;
       }
@@ -15916,17 +16081,7 @@ export class Engine {
           reason: rise > 0 ? "You scramble up." : "You drop down.",
         };
       this.fall(from, p.pos);
-      this.advance(
-        Math.ceil(
-          (c.run && !depth ? (c.dx && c.dy ? 2 : 1) : c.dx && c.dy ? 3 : 2) *
-            (1 +
-              ((p.afloat ? p.afloat === "swimming" ? 2.5 : 1.4 : wadingCost(depth)) - 1) *
-                (1 - this.skillLevel("wayfaring") * PER_LEVEL.watercraftPace) *
-                  (this.knows("swimmer") ? 0.67 : 1)),
-        ) +
-          (slope > 1 ? 1 : 0) +
-          effort + (this.state.manifest.survival ? Math.floor((1 - bodilyLimits(this.state).physical) * 3) : 0),
-      );
+      this.advance(this.stepSeconds(c, depth, slope) + effort);
       const key = `${Math.floor(p.pos.x / 64)},${Math.floor(p.pos.y / 64)}`;
       if (!this.state.visited.includes(key)) this.state.visited.push(key);
       if (p.dead) return;
@@ -16341,6 +16496,10 @@ export class Engine {
             this.faceEachOther(a);
             return;
           }
+          if (this.threatNear()) {
+            this.faceEachOther(a);
+            return;
+          }
           const b = this.state.baby;
           if (b?.with === "player" && b.mood === "watching" && a.kind === "human" && !this.cooed.has(a.id)) {
             this.cooed.add(a.id);
@@ -16378,7 +16537,9 @@ export class Engine {
             this.state.goalFlags.talked = true;
             (this.state.goalFlags.talkedTo ??= []).push(a.id);
           }
+          const setbackBefore = this.setback?.serial;
           this.advance(90, a.id);
+          if (p.dead || this.setback?.serial !== setbackBefore || a.dead || !this.state.actors.includes(a)) break;
           this.faceEachOther(a);
           if (a.trust >= 0) this.cue(a.id, "greet", p.pos);
           if (a.trust >= 0)
@@ -16534,21 +16695,27 @@ export class Engine {
         if (b && mineEnter(this.complex, b)) break;
         if (b && roofless(b)) break;
         if (b) {
+          const mine = this.state.households?.some((h) => h.residence === b.id && h.members.includes(p.id));
+          const step = mine ? 0 : this.entryStep();
+          const at = { ...p.pos }, end = this.state.clock + 10, door = this.doorOf(b.id), setbackBefore = this.setback?.serial;
+          this.advance(10);
+          if (this.state.clock !== end || p.dead || this.setback?.serial !== setbackBefore || this.state.player !== p ||
+            distance(p.pos, at) || this.state.encounter || (p.stocked ?? 0) > end || roofless(b) || this.burningAt(0, 0, b.id) ||
+            this.doorOf(b.id) !== door || (door && !door.open) ||
+            (this.privateHome(b) && (!door?.open || !this.visible(door.pos) || (!c.uninvited && !this.invited(b, end + step))))) break;
+          const room = this.interiorOf(b.id);
+          p.pos = room ? { ...room.entry, space: b.id } : { x: 6, y: 8, space: b.id };
           const errand = this.state.asks?.find((x) => x.kind === "go-to" && x.place === b.id);
           const sender = errand && this.state.actors.find((x) => x.id === errand.by);
           if (errand && sender) this.grant(errand, sender);
-          this.advance(10);
-          const room = this.interiorOf(b.id);
-          p.pos = room ? { ...room.entry, space: b.id } : { x: 6, y: 8, space: b.id };
           p.activity = room?.institution==="exchange" ? "Visiting the exchange" : "Visiting a household";
           if(room?.institution==="exchange")this.indoorStaff();
-          const mine = this.state.households?.some((h) => h.residence === b.id && h.members.includes(p.id));
           this.event(
             `You ${this.world.pack.entryLabel.toLowerCase()} ${mine ? "your home" : b.name.toLowerCase()}.`,
           );
           // Before the access laws (the ADA, 1990), most doors had a step: your own is ramped.
-          if (!mine && this.body().look === "wheelchair" && (this.world.pack.setting?.year ?? 2000) < 1990) {
-            this.advance(40);
+          if (step) {
+            this.advance(step);
             this.event("There is a step at the door. Getting the chair over it takes a while, and a hand from inside.");
           }
           const here = kinOf(this.state).filter((k) => k.actor.pos.space === b.id)
@@ -16592,41 +16759,56 @@ export class Engine {
         break;
       case "knock": {
         const place = o?.placeId ? this.world.place(o.placeId) : undefined;
-        this.advance(30);
+        this.doorReply = this.doorAnswer = undefined;
         if (!place || !o) break;
-        // The rattle the renderer draws; cleared when the door next moves.
-        o.knocked = this.state.clock;
+        const at = { ...p.pos }, end = this.state.clock + 30, wasOpen = o.open, setbackBefore = this.setback?.serial;
+        const knock = !wasOpen && this.visitLabel(o) === "Knock and ask";
+        this.advance(30);
+        if (this.state.clock !== end || p.dead || this.setback?.serial !== setbackBefore || this.state.player !== p || distance(p.pos, at) ||
+          this.state.encounter || (p.stocked ?? 0) > end || roofless(place) || this.burningAt(0, 0, place.id) ||
+          this.doorOf(place.id) !== o || o.open !== wasOpen || !this.visible(o.pos)) break;
+        if (knock) o.knocked = end;
+        const reply = (text: string) => this.event(this.doorReply = text, "social");
+        const households = this.state.households?.filter(h => h.residence === place.id);
         const inside = this.state.actors
-          .filter((a) => a.pos.space === place.id && a.kind === "human")
-          .sort((a, b) => (a.id < b.id ? -1 : 1));
+          .filter(a => a.pos.space === place.id && a.kind === "human" && !a.dead && !/sleep/i.test(a.activity) &&
+            !a.terror && this.indoorUse(a.id, a.pos)?.role !== "bed" &&
+            (!this.privateHome(place) || a.id === place.owner || households?.some(h => h.members.includes(a.id))))
+          .sort((a, b) => Number(b.id === place.owner) - Number(a.id === place.owner) || (a.id < b.id ? -1 : 1));
         const hour = (this.state.clock / 3600) % 24;
         const answerer = inside[0];
         if (!answerer) {
-          this.event(
-            `You knock at ${place.name.toLowerCase()}. Nobody answers.`,
-          );
+          reply("Nobody answers.");
           break;
         }
         if (hour < 6 || hour >= 22) {
-          this.event(
-            `A voice inside tells you to come back in daylight. The door stays shut.`,
-          );
+          reply("A voice inside says, “Come back in daylight.”");
           break;
         }
-        if (answerer.trust < 0) {
-          this.event(
-            `${answerer.name} calls through the door for you to go away.`,
-          );
+        if (answerer.trust < 0 || (answerer.shuns ?? 0) > end) {
+          reply(`${answerer.name} calls out, “Please go away.”`);
           break;
         }
-        // Answering is standing granted, the same way a conversation grants it,
-        // and it lapses the same way.
-        this.state.permissions[place.owner] = this.state.clock + 3600;
+        const step = doorApproach(place);
+        const spot = [step, ...CARDINALS.map(d => ({ x: step.x + d[0], y: step.y + d[1] }))]
+          .map(pt => ({ ...pt, space: "outside" }))
+          .find(pt => distance(pt, p.pos) > 0 && distance(pt, p.pos) <= 2.5 && distance(pt, o.pos) > 0 &&
+            !this.blocked(pt.x, pt.y, pt.space) && !this.creatureAt(pt.x, pt.y) && !this.actorAt(pt, answerer.id) && this.visible(pt));
+        if (spot) {
+          this.moveActor(answerer, spot);
+          answerer.activity = "Answering the door";
+          this.doorAnswer = answerer.id;
+        }
+        const setting = this.world.pack.setting;
+        if (this.privateHome(place) && answerer.trust === 0 &&
+          !(setting && outlookOf(this.state.manifest.seed, answerer, setting).stances.some(s => s.id === "general.hospitality"))) {
+          if (spot) this.doorstep = { actor: answerer.id, place: place.id, until: end + 180 };
+          reply(spot ? `${answerer.name} says, “What do you need?”` : "A voice inside says, “Not right now.”");
+          break;
+        }
+        this.state.permissions[place.owner] = end + 3600;
         o.open = true;
-        this.moveActor(answerer, { ...place.entrance, space: "outside" });
-        answerer.activity = "Answering the door";
-        this.doorAnswer = answerer.id;
-        this.event(`${answerer.name} opens the door and looks you over.`);
+        reply(`${answerer.name} ${wasOpen ? "calls out" : "opens the door"}. “Come in, ${p.name.split(" ")[0]}.”`);
         break;
       }
       case "use-prop":
@@ -16945,10 +17127,8 @@ export class Engine {
       from[id] = 0;
     }
   }
-  /** How long each actor has had the player square in its way, in clock
-   * seconds, and the one that has finally had enough of it. */
-  private blockedSince = new Map<string, number>();
-  blockComplaint?: { id: string; at: number; bumped?: boolean };
+  private blockedSince = new Map<string, { pos: Position; at: number; asked?: boolean }>();
+  blockComplaint?: { id: string; at: number };
   /** Whoever the player is in conversation with stands still, facing them. */
   conversing?: string;
   /** The householder who has come to throw the player out; the UI opens the talk. */
@@ -16971,16 +17151,16 @@ export class Engine {
   /** Clock second each actor last took offence at a collision or a swing,
    * so leaning on them or swinging again does not keep costing trust. */
   private affronts = new Map<string, number>();
-  private bumpedAt = new Map<string, number>();
+  private bumpedAt = new Map<string, { at: number; player?: number }>();
   /** The last small rudeness each person suffered from the player, for dialogue.
    * Not saved: it only matters for the next minute or two. */
   nuisance = new Map<string, { what: string; at: number }>();
   private collide(a: Actor, by: "player" | "actor", run = false) {
     const p = this.state.player;
     const now = this.state.clock;
-    const last = this.bumpedAt.get(a.id) ?? -Infinity;
-    if (now - last < BUMP_GAP) return;
-    this.bumpedAt.set(a.id, now);
+    const last = this.bumpedAt.get(a.id);
+    if (last && now - last.at < BUMP_GAP) return;
+    this.bumpedAt.set(a.id, { at: now, player: by === "player" ? now : last?.player });
     this.signal({
       kind: "bump",
       who: a.id,
@@ -16990,21 +17170,23 @@ export class Engine {
       run,
     });
     if (a.kind !== "human") return;
+    const repeated = by === "player" && last?.player !== undefined && now - last.player < 180 && !this.blockComplaint && !this.fighting() && !a.terror;
     if (by === "player") {
       this.nuisance.set(a.id, { what: run ? "ran full into you" : "bumped into you", at: now });
-      // Bumped twice in a few game minutes, anyone turns and says something.
-      if (now - last < 180 && !this.blockComplaint)
-        this.blockComplaint = { id: a.id, at: now, bumped: true };
     }
     if (!run) {
+      if (repeated) this.blockComplaint = { id: a.id, at: now };
       this.cue(a.id, "alarm", p.pos);
       this.event(`You collide with ${a.name}, who starts.`, "social");
       return;
     }
+    const setbackBefore = this.setback?.serial;
     this.event(`You run full into ${a.name}, who rounds on you.`, "social");
     // Someone knocked down holds it against the player more than someone jostled; either way, one show of it.
     if (!(by === "player" && this.state.manifest.hazards && !a.mount && !a.seated &&
         this.knock(a, Math.sign(a.pos.x - p.pos.x), Math.sign(a.pos.y - p.pos.y)))) this.affront(a);
+    if (repeated && !p.dead && this.setback?.serial === setbackBefore && !this.fighting() && !a.terror)
+      this.blockComplaint = { id: a.id, at: now };
   }
   private laid?: Map<string, string>;
   /** The hour's `householdConditions`, for what residents do between agenda rebuilds. */
@@ -17368,7 +17550,7 @@ export class Engine {
       activity: "Exploring",
     };
     s.ailments = (s.ailments ?? []).filter((a) => a.who !== "player").map((a) => (a.who === id ? { ...a, who: "player" } : a));
-    s.bonds = s.bonds?.filter((b) => b.with !== id);
+    s.bonds = [];
     if (s.baby?.with === id) s.baby.with = "player";
     if (s.plot) for (const [role, who] of Object.entries(s.plot.cast)) if (who === id) delete s.plot.cast[role];
     s.relationships = undefined;
@@ -17378,6 +17560,11 @@ export class Engine {
     if (s.economy) delete s.economy.work;
     s.goalDay = undefined;
     s.lifeAim = undefined;
+    this.outUntil = -Infinity;
+    this.setback = undefined;
+    this.allyCall = undefined;
+    this.pendingComputer = undefined;
+    this.pendingInstrument = undefined;
     // A new life gets its own trouble once the old one is over.
     if (s.plot?.ended) {
       s.plot = undefined;
@@ -17409,12 +17596,18 @@ export class Engine {
     p.health = 0;
     p.dead = cause;
     p.activity = "Dead";
+    this.outUntil = -Infinity;
     this.pendingCollapse = undefined;
+    this.setback = undefined;
+    this.allyCall = undefined;
+    this.pendingComputer = undefined;
+    this.pendingInstrument = undefined;
     this.event(`You die${/^(mauled|gored|taken) /.test(cause) ? `, ${cause}` : /^(of|from|in) /.test(cause) ? ` ${cause}` : ` from ${cause}`}.`);
   }
   /** Someone dies of an illness: gone from the world, written into their
    * household's history, and a card if they were the player's own. */
   private dies(a: Actor, how: string) {
+    this.blockedSince.delete(a.id);
     const s = this.state, year = this.world.pack.setting?.year;
     const own = kinOf(s).find((k) => k.actor.id === a.id);
     const word = own && kinWord(own.kind, a);
@@ -18440,7 +18633,7 @@ export class Engine {
     for (const g of s.economy?.short[a.householdId ?? ""] ?? []) if (asked(g)) goods.add(this.item(g)!.name.toLowerCase());
     for (const o of s.objects) for (const id of Object.keys(o.inventory ?? {})) if (goods.size < 12 && asked(id)) goods.add(this.item(id)!.name.toLowerCase());
     return {
-      people: [...new Map(people.map((o) => [o.id, `${o.name} (${o.role.toLowerCase()})`])).values()].slice(0, 8),
+      people: [...new Map(people.map((o) => [o.id, publicRole(o.role) ? `${o.name} (${publicRole(o.role)})` : o.name])).values()].slice(0, 8),
       // "Household" and "Household stores" name nowhere in particular.
       places: [...new Set(this.world.places.filter((p) => p.owner !== s.player.id && !/^(household|remains)\b/i.test(p.name)).map((p) => p.name))].slice(0, 10),
       goods: [...goods],
@@ -18470,17 +18663,82 @@ export class Engine {
   }
   /** Help with this person's own day's work: the step of it the model named,
    * or its main step, done where they work. Nothing if they have no trade. */
-  private helpWith(a: Actor, what: string): Omit<Ask, "id" | "at" | "until"> | undefined {
+  helpWith(a: Actor, what = ""): Omit<Ask, "id" | "at" | "until"> | undefined {
     const setting = this.world.pack.setting, kit = livelihoodOf(this.world.pack, a);
-    const season = (setting ? seasonAt(setting.season, this.state.clock) : "spring") as SeasonId;
-    const process = kit && processFor(kit, setting?.economyRevision, season);
-    const steps = process?.steps.filter((st) => !st.client);
-    if (!steps?.length) return;
-    const words = what.toLowerCase().split(/\W+/).filter((w) => w.length > 3);
-    const step = steps.find((st) => words.some((w) => st.task.toLowerCase().includes(w))) ?? steps[Math.min(1, steps.length - 1)];
     const household = this.household(a.householdId);
-    return { by: a.id, kind: "help", what, meet: { ...a.work }, task: cardText(step.task, { ...this.fishingWordsFor(household, steps),
-      ...(steps.some((st) => st.scene === "hunt") ? this.huntingWords(household, a) : {}) }) };
+    const day = Math.floor(this.state.clock / 86400);
+    const employment = this.world.activitySites?.(a.id)?.employment, employer = employment?.kind;
+    const recipe = kit && recipeFor(kit, employer);
+    const baseSeason = (setting ? seasonAt(setting.season, this.state.clock) : "spring") as SeasonId;
+    const season = household && recipe && !Array.isArray(recipe.day) && !("title" in recipe.day) && recipe.skill === "farming"
+      ? this.cropSeason(household, baseSeason) : baseSeason;
+    const today = setting && {
+      employer,
+      faith: kit?.activity === "At the rite"
+        ? (employment?.kind === "worship" ? sanctuaryAt(this.world.place(employment.id))?.faith : beliefsForActor(setting, a).worship?.[0]) ?? ""
+        : undefined,
+      service: employment?.kind === "worship" ? this.interiorOf(employment.id)?.observance?.service?.label : undefined,
+      pick: random(this.state.manifest.seed, "workday", day),
+      year: setting.year, lon: setting.lon, lat: setting.lat,
+      terminal: kit?.id === "dockworker" && !!this.world.terminal?.(),
+      steel: kit?.id === "dockworker" && this.world.terminal?.()?.steel,
+      lighterage: kit?.id === "porter" ? this.world.anchorage?.()?.cargo : undefined,
+    };
+    const process = kit && processFor(kit, setting?.economyRevision, season, today);
+    const steps = process?.steps.filter((st) => !st.client);
+    if (!steps?.length || !process || !kit) return;
+    const made = process.makes[0];
+    const piece = (recipe && pieceOf(recipe, season, today, random(this.state.manifest.seed, "piece", day, a.id))) ?? "the work";
+    const parcel = household && this.farmParcels(household)[0];
+    const crop = (parcel && (parcel.crop === "rice" ? "rice" : crops[parcel.crop]?.label.toLowerCase())) ?? "crop";
+    const face = household && steps.some((st) => st.at === "face") ? minePlace(this.complex, household.home, "face", day) : undefined;
+    const herdSpecies = kit.activity === "Tending animals"
+      ? this.state.fauna?.find((g) => g.owner === a.id)?.speciesId ?? (setting && keptSpecies(setting, this.state.manifest.seed, a.origin?.roleLabel ?? kit.label))
+      : undefined;
+    const vars: Record<string, string | undefined> = {
+      boss: process.boss ?? bossTitle(setting),
+      name: a.name.split(" ")[0],
+      work: kit.activity.toLowerCase(),
+      good: made ? (household?.products?.[made] ? goodName(made, household.products[made]) : goodName(made)) : "work",
+      piece,
+      crop,
+      ...this.fishingWordsFor(household, steps),
+      ...this.mineWordsAt(face?.pos.space),
+      ...(steps.some((st) => st.scene === "hunt") ? this.huntingWords(household, a) : {}),
+      ...herdWords(herdSpecies),
+    };
+    const markets = this.markets();
+    const tasks = steps.map((st) => cardText(st.barter && !markets ? st.barter : st.task, vars));
+    const fallback = Math.min(1, steps.length - 1);
+    const needle = what.trim().toLowerCase().replace(/[.!?]+$/, "");
+    let picked = fallback;
+    if (needle) {
+      const exact = tasks.findIndex((t) => t.trim().toLowerCase().replace(/[.!?]+$/, "") === needle);
+      if (exact >= 0) picked = exact;
+      else {
+        const stop = new Set(["into", "with", "your", "from", "that", "this", "them", "then", "over", "onto", "take", "make", "some", "more", "each", "their", "have", "will", "about", "after", "before", "through", "under", "until", "where", "while", "back", "down", "here", "there"]);
+        const words = [...new Set(needle.split(/\W+/).filter((w) => w.length > 3 && !stop.has(w)))];
+        let best = 0;
+        for (let i = 0; i < tasks.length; i++) {
+          const low = tasks[i].toLowerCase();
+          const score = words.filter((w) => low.includes(w)).length;
+          if (score > best || (score > 0 && score === best && i === fallback)) {
+            best = score;
+            picked = i;
+          }
+        }
+      }
+    }
+    const task = tasks[picked];
+    return { by: a.id, kind: "help", what: task.charAt(0).toLowerCase() + task.slice(1), meet: { ...a.work }, task };
+  }
+  canWorkTogether(a: Actor) {
+    const clock = this.state.clock;
+    return !a.dead && (a.health ?? 100) > 0 && a.trust >= WARY && (a.shuns ?? 0) <= clock && npcDanger(a, clock) === "none";
+  }
+  private atHelp(ask: Ask, a: Actor) {
+    return ask.kind === "help" && ask.accepted && ask.meet && this.state.clock <= ask.until &&
+      this.canWorkTogether(a) && !this.threatNear() && distance(a.pos, ask.meet) < 3 && distance(a.pos, this.state.player.pos) < 4;
   }
   /** Someone the player has promised to help sets off for their work, and
    * waits there. */
@@ -18516,7 +18774,7 @@ export class Engine {
     this.cards.unshift({
       kind: "speech",
       title: a.role.toLowerCase(),
-      text: `Here we are. ${ask.task}: watch how I do it, ${first}, then take the other end.`,
+      text: `Let's ${ask.what}, ${first}. Watch me first, then try it with me.`,
       speaker: a.id,
       choose: {
         card: `help:${ask.id}`,
@@ -18534,18 +18792,22 @@ export class Engine {
     const kit = livelihoodOf(this.world.pack, a), process = kit && processFor(kit, this.world.pack.setting?.economyRevision);
     return process?.skill ?? (process ? workSkill[process.family] : "farming");
   }
-  private helpChoose(id: string, n: number) {
-    const s = this.state, p = s.player, ask = s.asks?.find((x) => `help:${x.id}` === id);
-    const a = ask && s.actors.find((x) => x.id === ask.by);
+  private helpChoose(ask: Ask, a: Actor, n: number) {
+    const p = this.state.player, id = `help:${ask.id}`;
     const c = HELP[n];
-    if (!ask || !a || !c) return;
     const skill = this.helpSkill(a), first = a.name.split(" ")[0];
     const won = !c.odds || this.rng(id) < oddsOf({ stat: c.stat, skill, odds: c.odds }, this.stats(), this.skillLevel(skill));
+    const setbackBefore = this.setback?.serial;
+    const askIndex = this.state.asks?.indexOf(ask) ?? -1;
+    if (askIndex >= 0) this.state.asks!.splice(askIndex, 1);
     this.advance(c.minutes * 60);
+    if (p.dead || this.setback?.serial !== setbackBefore) return;
+    const alive = !a.dead && this.state.actors.includes(a);
+    const completed = alive && this.canWorkTogether(a);
+    if (!alive || completed) this.grant(ask, a);
     p.fatigue = Math.min(100, p.fatigue + c.fatigue);
     this.grantXp(skill, c.xp);
-    this.grant(ask, a);
-    a.owes = true;
+    if (completed) a.owes = true;
     const helped = (p.helped ??= {});
     helped[skill] = (helped[skill] ?? 0) + 1;
     let taught = helped[skill] === 3 && !p.taught?.includes(skill);
@@ -18554,12 +18816,13 @@ export class Engine {
       (p.taught ??= []).push(skill);
       taught = !before && this.pendingPicks().some((x) => x.skill === skill);
     }
-    if (won && c.bonus) this.regard(a, c.bonus, "warm");
+    const bonus = completed && won && c.bonus ? c.bonus : 0;
+    if (bonus) this.regard(a, bonus, "warm");
     // A share of what the work makes, where it makes something you can carry.
     const kit = livelihoodOf(this.world.pack, a);
-    const share = kit && processFor(kit, this.world.pack.setting?.economyRevision)?.makes.find((m) => this.item(m));
+    const share = completed ? kit && processFor(kit, this.world.pack.setting?.economyRevision)?.makes.find((m) => this.item(m)) : undefined;
     if (share) p.inventory[share] = (p.inventory[share] ?? 0) + 1;
-    const line = (won ? c.line : c.lost!).replaceAll("{name}", first) +
+    const line = !completed ? "The work ends before it is done." : (won ? c.line : c.lost!).replaceAll("{name}", first) +
       (share ? ` ${first} sends you off with some ${this.item(share)!.name.toLowerCase()}.` : "");
     this.event(line);
     if (taught) this.event(`You have worked beside people at this enough to choose a ${skill} technique of your own.`);
@@ -18567,7 +18830,7 @@ export class Engine {
       card: id, line, won: c.odds ? won : undefined,
       changes: [
         { kind: "time", delta: c.minutes },
-        { kind: "regard", delta: 3 + (won ? c.bonus ?? 0 : 0), who: first },
+        ...(completed ? [{ kind: "regard" as const, delta: 3 + bonus, who: first }] : []),
       ],
     };
   }
@@ -18575,11 +18838,12 @@ export class Engine {
   answerAsk(a: Actor, how: "made" | "accepted" | "declined", favour?: Favour) {
     const asks = (this.state.asks ??= []), clock = this.state.clock;
     let ask = asks.find((x) => x.by === a.id);
+    if (how !== "declined" && (ask?.kind ?? favour?.kind) === "help" && !this.canWorkTogether(a)) return;
     if (!ask && how !== "declined") {
       // A favour the engine could not see done is only talk.
       const want = favour ? this.resolveFavour(a, favour) : this.askFor(a);
       if (!want || asks.length >= 3) return;
-      ask = { ...want, id: `ask-${a.id}-${clock}`, at: clock, until: clock + 86400 };
+      ask = { ...want, id: `ask-${stateHash(a.id)}-${clock}`, at: clock, until: clock + 86400 };
       asks.push(ask);
     }
     if (!ask) return;
@@ -18587,16 +18851,17 @@ export class Engine {
       ask.accepted = true;
       if (ask.kind === "help") {
         this.leadTo(a, ask);
-        this.event(`${a.name} sets off. Follow them to help.`, "social");
+        this.event(`Meet ${a.name} at work to ${ask.what}. Choose how to help when you get there.`, "social");
       }
     }
     if (how === "declined") {
       asks.splice(asks.indexOf(ask), 1);
-      this.regard(a, -1, "refuse");
+      if (ask.kind !== "help" || this.canWorkTogether(a)) this.regard(a, -1, "refuse");
     }
   }
   private grant(ask: Ask, a: Actor) {
-    this.state.asks!.splice(this.state.asks!.indexOf(ask), 1);
+    const i = this.state.asks?.indexOf(ask) ?? -1;
+    if (i >= 0) this.state.asks!.splice(i, 1);
     this.regard(a, 3, "warm");
     a.memories.push(`The player did what I asked: ${ask.what}`);
     hear(a, { act: "did a favour for", victim: a.id, tone: 4, at: this.state.clock, hops: 0 });
@@ -18658,14 +18923,14 @@ export class Engine {
   }
   /** Someone the player promised to help waits at their work until the player turns up. */
   private helpStep() {
-    const s = this.state, p = s.player;
+    const s = this.state;
     for (const ask of s.asks ?? []) {
       // Put away, it is asked again while the player is still there.
       const waiting = ask.offered !== undefined && (s.clock - ask.offered < 600 || [...this.cards, ...this.held].some((c) => c.choose?.card === `help:${ask.id}`));
       const a = ask.kind === "help" && ask.accepted && !waiting ? s.actors.find((x) => x.id === ask.by) : undefined;
-      if (!a || !ask.meet) continue;
+      if (!a || !ask.meet || s.clock > ask.until || !this.canWorkTogether(a)) continue;
       this.leadTo(a, ask);
-      if (!this.conversing && a.pos.space === p.pos.space && distance(a.pos, ask.meet) < 3 && distance(a.pos, p.pos) < 4) this.offerHelp(ask, a);
+      if (!this.conversing && this.atHelp(ask, a)) this.offerHelp(ask, a);
     }
   }
   /** Promises run out, and now and then someone nearby who likes the player
@@ -18676,7 +18941,7 @@ export class Engine {
       if (clock <= ask.until) continue;
       s.asks!.splice(s.asks!.indexOf(ask), 1);
       const a = this.actorsById?.get(ask.by);
-      if (!ask.accepted || !a) continue;
+      if (!ask.accepted || !a || (ask.kind === "help" && !this.canWorkTogether(a))) continue;
       this.regard(a, -2, "anger");
       a.memories.push(`The player promised to ${ask.what} and never did`);
       hear(a, { act: "broke a promise to", victim: a.id, tone: -3, at: clock, hops: 0 });
@@ -18957,23 +19222,17 @@ export class Engine {
     const at = this.state.player.pos;
     return at.space === p.space && at.x === p.x && at.y === p.y;
   }
-  /** Returns true once an actor has been stuck behind the player for a second. */
-  private blockedByPlayer(a: Actor, step: { x: number; y: number }) {
-    const p = this.state.player;
-    if (
-      p.pos.space !== a.pos.space ||
-      p.pos.x !== step.x ||
-      p.pos.y !== step.y
-    ) {
-      this.blockedSince.delete(a.id);
+  private blockedByPlayer(a: Actor) {
+    const block = this.blockedSince.get(a.id);
+    if (!block || !this.playerOn(block.pos)) {
+      this.collide(a, "actor");
+      if (a.kind === "human") this.blockedSince.set(a.id, { pos: { ...this.state.player.pos }, at: this.state.clock });
       return;
     }
-    const since = this.blockedSince.get(a.id) ?? this.state.clock;
-    this.blockedSince.set(a.id, since);
-    if (this.state.clock - since < 1 || this.blockComplaint) return;
-    this.blockedSince.delete(a.id);
-    this.blockComplaint = { id: a.id, at: this.state.clock };
+    if (block.asked || this.state.clock <= block.at) return;
+    block.asked = true;
     this.cue(a.id, "anger");
+    this.event(`${a.name} asks you to let them past.`, "social");
   }
   private stepToward(a: Actor, target: Position, watchPost = false) {
     // Livelihood callbacks write a.pos behind the engine's back.
@@ -19051,8 +19310,7 @@ export class Engine {
         return;
       }
       if (this.playerOn({ ...step, space: a.pos.space })) {
-        this.collide(a, "actor");
-        if (a.kind === "human") this.blockedByPlayer(a, step);
+        this.blockedByPlayer(a);
         cached.path = [];
         cached.from = fromKey;
         cached.gateShut = shut;
@@ -19502,7 +19760,7 @@ export class Engine {
   /** The words for a hunter's day: their weapon, their snares, and where the kill goes. */
   private huntingWords(household: Household | undefined, a: Actor): Record<string, string> {
     const setting = this.world.pack.setting;
-    if (!setting) return {};
+    if (!setting) return { ready: "check the weapon", weapon: "the weapon", danger: "danger", lord: "the lord", hunt: "Track and hunt wild game", home: "Bring the kill home and share it out" };
     const seed = this.state.manifest.seed, salt = household?.id ?? a.id;
     const weapon = huntWeapon(setting, random(seed, "weapon", salt), a.inventory.bow || a.inventory.crossbow || a.inventory.musket || a.inventory.rifle || a.inventory.blowgun ? "bow" : a.inventory.spear || a.inventory.harpoon ? "spear" : undefined);
     const fate = huntFate(setting);
@@ -20228,6 +20486,8 @@ export class Engine {
     this.syncSeason();
     // Derived paths never survive a command boundary: saves and replays need no hidden routing state.
     this.routes.clear();
+    for (const [id, block] of this.blockedSince)
+      if (!this.playerOn(block.pos)) this.blockedSince.delete(id);
     this.failedWatchRoutes.clear();
     this.tickObstacles = new Map();
     this.objectsById = new Map();
@@ -20364,7 +20624,7 @@ export class Engine {
       this.lightningExposure(elapsed, next - elapsed);
       this.hailExposure(next - elapsed);
       this.trainExposure(next - elapsed, next);
-      if (player.dead) break;
+      if (player.dead || (this.pendingCollapse && this.outUntil !== Infinity)) break;
       player.hunger = Math.min(100, player.hunger + elapsed / 1800);
       const day = Math.floor(next / 86400);
       if (player.smoked !== day) {
@@ -20389,7 +20649,7 @@ export class Engine {
       if (next % 6 !== 0) continue;
       if (!this.state.introduced) this.introduce();
       if (next % 3600 === 0) this.healthStep(next);
-      if (player.dead) break;
+      if (player.dead || (this.pendingCollapse && this.outUntil !== Infinity)) break;
       if (next % 60 === 0 && this.state.plot && (!this.state.plot.ended || this.state.plot.gathering?.props)) this.runPlot();
       if (this.held.length && !this.below) this.surface();
       if (this.state.asks?.length) this.helpStep();
@@ -20408,6 +20668,7 @@ export class Engine {
       if (next % 60 === 0) this.thermalStep(next);
       if (player.riding?.cycle?.mate) this.bearStep();
       this.brawl();
+      if (player.dead || (this.pendingCollapse && this.outUntil !== Infinity)) break;
       this.sideWith(this.state.clock);
       this.watch();
       this.passersBy();
@@ -20804,7 +21065,7 @@ export class Engine {
     const fallen = this.pendingCollapse;
     if (fallen) {
       this.pendingCollapse = undefined;
-      this.collapse(fallen.by, fallen.part);
+      if (!player.dead && this.outUntil !== Infinity) this.collapse(fallen.by, fallen.part, fallen.byId);
     }
   }
 }

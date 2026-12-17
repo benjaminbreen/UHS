@@ -15,6 +15,7 @@ function apiRoutes(server: { config: { mode: string }; middlewares: { use: (path
       "UHS_CLASSROOM_CODE",
       "UHS_WORLD_WEAVER_ACCESS_CODE",
       "UHS_WORLD_WEAVER_MODEL",
+      "UHS_DIALOGUE_MODEL",
       "OPENAI_API_KEY",
       "OPENROUTER_API_KEY",
       "UHS_HAIKU_MODEL",

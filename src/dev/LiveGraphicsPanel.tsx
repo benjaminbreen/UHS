@@ -338,7 +338,7 @@ export function LiveGraphicsPanel({
             {tune("groundMottle", "Ground mottling", 0, 2, 0.05)}
           </details>
 
-          <details className="live-tuning-section" open>
+          {import.meta.env.DEV && <details className="live-tuning-section" open>
             <summary>Vegetation palette</summary>
             <label>
               Basic tree art
@@ -393,7 +393,7 @@ export function LiveGraphicsPanel({
               Uses trees.png and the transparent growth strips in src/assets/trees/.
               This is a visual study layer and does not add blockers.
             </p>
-          </details>
+          </details>}
 
           <details className="live-tuning-section" open>
             <summary>Paths</summary>

@@ -1,5 +1,6 @@
 import { defineConfig } from "@playwright/test";
 const baseURL = process.env.UHS_URL ?? process.env.UHS_BASE_URL ?? `http://127.0.0.1:${process.env.PORT ?? 5173}`;
+const lowCpu = process.env.UHS_LOW_CPU === "1";
 
 export default defineConfig({
   testDir: "tests/browser",
@@ -11,7 +12,7 @@ export default defineConfig({
     viewport: { width: 1440, height: 1000 },
     screenshot: "only-on-failure",
     trace: "retain-on-failure",
-    video: "retain-on-failure",
+    video: lowCpu ? "off" : "retain-on-failure",
   },
   projects: [
     { name: "chromium", use: { browserName: "chromium", launchOptions: process.env.CHROME_PATH
@@ -19,7 +20,7 @@ export default defineConfig({
     { name: "mobile-webkit", testMatch: /mobile\.spec\.ts/, use: { browserName: "webkit" } },
   ],
   // Browser worlds share one Vite server and substantial generation memory.
-  workers: 2,
+  workers: lowCpu ? 1 : 2,
   webServer: {
     command: "npm run dev",
     url: baseURL,

@@ -13,6 +13,7 @@ import { gameAudio } from "../audio/director";
 import { drawCharacterG } from "../render/characters/doll/draw";
 import type { CharacterAppearance } from "../core/character";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import "./time/time.css";
 
 const counted = (n: number) => (n === 1 ? "one" : inWords(n));
@@ -92,22 +93,66 @@ export function DeathCard({ runtime, onClose }: { runtime: Runtime; onClose: () 
     }, ms));
     return () => timers.forEach(window.clearTimeout);
   }, [still]);
+  const panel = useRef<HTMLDivElement>(null);
   const skip = () => {
     if (stage === "card") return;
     if (stage === "fall" || stage === "rise") void gameAudio()?.setSituation("passing");
     setStage("card");
   };
+  useEffect(() => {
+    if (stage === "card") {
+      (panel.current?.querySelector<HTMLElement>("button:not(:disabled)") ?? panel.current)?.focus({ preventScroll: true });
+    } else {
+      panel.current?.focus({ preventScroll: true });
+    }
+  }, [stage]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Tab" && panel.current) {
+        const controls = [...panel.current.querySelectorAll<HTMLElement>("button:not(:disabled), a[href]")]
+          .filter((el) => el.getClientRects().length);
+        if (!controls.length) {
+          e.preventDefault();
+          panel.current.focus({ preventScroll: true });
+          return;
+        }
+        const first = controls[0], last = controls.at(-1)!;
+        const active = document.activeElement as HTMLElement | null;
+        if (!active || !panel.current.contains(active) || active === panel.current) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus({ preventScroll: true });
+        } else if (e.shiftKey && active === first) { e.preventDefault(); last.focus({ preventScroll: true }); }
+        else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus({ preventScroll: true }); }
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (stage !== "card" && (e.key === "Enter" || e.key === " " || e.key === "Escape")) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!e.repeat) skip();
+      } else if (stage === "card" && e.repeat && (e.key === "Enter" || e.key === " ")) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [stage]);
   const best = (s.made ?? [])
     .map((m) => ({ ...m, def: engine.item(m.item) }))
     .filter((m) => m.def && !m.def.made?.flop)
     .sort((a, b) => b.def!.value - a.def!.value)[0];
-  return (
+  return createPortal(
     <div
+      ref={panel}
+      tabIndex={-1}
       className={`collapse-notice death-card stage-${stage}`}
       role="alertdialog"
+      aria-modal="true"
+      data-modal="true"
       aria-label={`${p.name} has died`}
       onClick={skip}
-      onKeyDown={(e) => (e.key === "Enter" || e.key === " " || e.key === "Escape") && skip()}
+      onKeyDown={(e) => { if (!e.metaKey && !e.ctrlKey && !e.altKey) { e.stopPropagation(); e.nativeEvent.stopPropagation(); } }}
     >
       <div className="passing-dark" />
       <div className="passing-realm" style={{ backgroundImage: `url(/backdrops/${after.plate})` }} />
@@ -165,6 +210,7 @@ export function DeathCard({ runtime, onClose }: { runtime: Runtime; onClose: () 
           Close this life
         </button>
       </div>}
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -117,6 +117,17 @@ it("builds households from a life, so they differ and their ages agree", () => {
   expect(widowed).toBeGreaterThan(10);
   expect(help).toBeGreaterThan(10);
 });
+it.each([
+  ["A wealthy merchant in Savannah, Georgia in 1870", "audit-0"],
+  ["A wealthy merchant in Haiti in 1820", "audit-1"],
+  ["A wealthy merchant in Haiti in 1890", "audit-1"],
+])("does not give the player's household an enslaved servant: %s", (prompt, seed) => {
+  const resolved = resolveSetting(prompt, seed);
+  if ("error" in resolved) throw Error(resolved.error);
+  const { state, world } = createSettingSession(resolved.setting, seed);
+  expect(introText(composeIntro(state, world.pack.setting))).not.toMatch(/enslaved|bought at auction/);
+  expect(state.actors.filter((a) => a.origin?.standing === "unfree")).toHaveLength(0);
+});
 it("keeps house the way the place and century did", () => {
   const at = (id: string, year: number) => settingFor(places.find((p) => p.id === id)!, year);
   expect(residenceFor(at("beijing", 1700))?.rule).toBe("patrilocal");
@@ -402,6 +413,20 @@ it.each([
   const e = createSettingSession(resolved.setting, "probe");
   expectTradePlaces(e);
 }, 120000);
+
+it("names household work without implying marriage or assigning a day with no work plan", () => {
+  const start = resolveSetting("A housewife in Kochi 360 CE", "aim-1025");
+  if ("error" in start) throw Error(start.error);
+  const e = smallSession(start.setting, "aim-1025");
+  expect(e.state.player.origin?.livelihood).toBe("homemaker");
+  expect(e.workPlan()?.steps.length).toBeGreaterThan(0);
+  expect(e.dailyGoals().find(g => g.slot === "work")?.text).toBe(e.workPlan()?.title);
+  e.state.households = [];
+  e.state.goalDay = undefined;
+  expect(e.workPlan()).toBeUndefined();
+  expect(e.dailyGoals().find(g => g.check.type === "work")).toBeUndefined();
+  expect(e.state.player.role).toBe("Homemaker");
+});
 
 it("fixes the day's places at its first command, whether or not anything looked first", () => {
   const resolved = resolveSetting("A herbalist in Kyoto, 1200 CE", "probe");

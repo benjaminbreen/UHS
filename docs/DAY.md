@@ -35,11 +35,21 @@ light underground or camp supplies. Prison has its own routine and map.
 
 The player wakes at the trade's hour (a recipe's `rises`: bakers at three,
 farmers at dawn). Today lists the day's work, its occasions (festivals,
-errands, commissions) and the plot. Each entry is somewhere. The player walks
+errands, commissions) and the plot. A full day's work requires a work plan;
+without one, only tasks with their own completion conditions can appear.
+Each entry is somewhere. The player walks
 there, a card may come up, and holding F does the step (on a phone, one tap of Work works on
 until tapped again). At night the ledger
 tells the day back and offers **Another day**, **Let the years pass** or
 **To the end**.
+
+When a life aim asks you to speak to someone or bring them food or water,
+**Find** on Today or the aim’s detail card walks to that person. **Show on map**
+marks where they were, not where they’re going. Time pauses briefly on
+arrival so you can choose
+**Talk** or take the item in hand and choose **Give**. A greeting counts toward
+the aim when the person feels neutral or better. On a phone, Today reopens
+when you find them.
 
 Every card trades one scarce thing for another: hours, coin, the batch, the
 goodwill of a person. No choice is free and every effect shows on the ledger.
@@ -345,6 +355,17 @@ door if the player is indoors ("… is coming over" on the work card), and the
 card comes when they arrive, or is told without them if they cannot. A card still
 unanswered when its day is over is closed with its `lapse` line and regard,
 or a plain line.
+
+**Helping at someone's work.** A promise to help follows the person, not
+their name. The invitation and the work card name the same step of their
+trade. Meet them at work to choose how to help. You don't need to pick up
+their belongings, and the promise isn't permission to take them. Use **Later** or
+Escape to put the card away without spending the hours. It can come back
+after ten game minutes. The work waits while they distrust you, shun you,
+pose a threat, or while an active fight is nearby (within ten tiles in the same
+space). The same checks apply when answering an open card. Talking is separate.
+Starting the work in time keeps the promise even if the hours run past its
+deadline, unless a collapse, death, or loss of cooperation interrupts the shift.
 
 Decks in `src/content/cards/`:
 

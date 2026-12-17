@@ -130,7 +130,7 @@ export const livelihoods: readonly Livelihood[] = [
  */
 export const homemaker: Livelihood = {
   id: "homemaker",
-  label: "Housewife",
+  label: "Homemaker",
   activity: "Looking after the household",
   needs: ["settled"],
   ages: [18, 90],
@@ -142,7 +142,6 @@ export const homemaker: Livelihood = {
     { scope: { years: [-1000, 500], bounds: [-10, 30, 40, 48] }, label: "Matron" },
     { scope: { years: [1300, 1750], bounds: [-11, 49, 2, 61] }, label: "Goodwife" },
     { scope: { years: [1600, 1750], bounds: [-80, 30, -60, 47] }, label: "Goodwife" },
-    { scope: { years: [1970, 10001] }, label: "Homemaker" },
   ],
   inventory: { water: 2, bread: 2 },
 };
