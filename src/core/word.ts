@@ -1,3 +1,4 @@
+import { outlawLivelihoods } from "../content/characters/outlaws";
 import type { Actor, Ask, HouseholdEvent, Snapshot, Word } from "./types";
 
 const same = (x: Word, y: Word) => x.act === y.act && x.object === y.object && x.victim === y.victim && x.about === y.about;
@@ -19,12 +20,29 @@ export function hear(a: Actor, w: Word) {
 
 /** A story as this teller would put it, the player its unspoken subject.
  * Told on, it loses first whose it was, then what was done at all. */
+const COVERT_OUTLAW_IDS = new Set(["bandit", "highwayman", "footpad", "cutpurse", "car-thief", "bicycle-thief"]);
+const COVERT_ROLES = new Set(
+  outlawLivelihoods
+    .filter((l) => COVERT_OUTLAW_IDS.has(l.id))
+    .flatMap((l) => [l.label, ...(l.labels ?? []).map((x) => x.label)])
+    .map((label) => label.toLowerCase()),
+);
+/** A person's work as others in town would name it. Nobody is known around as a pickpocket. */
+export const publicRole = (role: string) => {
+  const lower = role.trim().toLowerCase();
+  return !lower || COVERT_ROLES.has(lower) || /\b(?:pickpocket|cutpurse|thief|burglar|smuggler|robber|bandit|outlaw|poacher|spy)\b/i.test(lower) ? "" : lower;
+};
+
+export const bareObject = (object: string) => object.replace(/^(?:a|an|the)\s+/i, "").trim();
+
 export function telling(w: Word, name: (id: string) => string | undefined) {
   if (w.about || (!w.object && !w.victim)) return w.act;
   const whose = w.victim ? name(w.victim) : undefined;
   if (w.hops >= 3) return w.tone < 0 ? "made trouble for people" : "did people good turns";
   if (!w.object || w.object === whose) return `${w.act} ${w.hops >= 2 || !whose ? "someone" : whose}`;
-  return w.hops >= 2 || !whose ? `${w.act} a ${w.object}` : `${w.act} ${whose}'s ${w.object}`;
+  const thing = bareObject(w.object);
+  if (!thing) return `${w.act} ${w.hops >= 2 || !whose ? "someone" : whose}`;
+  return w.hops >= 2 || !whose ? `${w.act} ${/^[aeiou]/i.test(thing) ? "an" : "a"} ${thing}` : `${w.act} ${whose}'s ${thing}`;
 }
 
 /** Second-hand stories about the player across everyone who carries them,

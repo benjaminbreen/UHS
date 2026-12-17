@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { resolveSetting, settingFor } from "../src/content/geography/resolve";
+import { generateCharacter } from "../src/content/characters/generate";
+import { characterCommunity, characterStanding } from "../src/content/characters/resolve";
 import {
   parseScenarioUrl,
   resolvePathSetting,
@@ -14,6 +16,63 @@ const resolve = (prompt: string, seed = "routing") => {
   return result;
 };
 describe("local-first setting interpretation", () => {
+  it("keeps a free Black woman's identity across population draws", () => {
+    for (const [place, seed] of [["Norfolk 1850", "h"], ["Norfolk 1850", "playtest"], ["Norfolk 1850", "a"], ["Virginia 1700", "playtest"]]) {
+      const { setting, needsInterpretation } = resolve(`Free Black woman in ${place}`, seed);
+      expect(needsInterpretation).toBe(false);
+      const player = generateCharacter(setting, seed, "player", setting.character!.age, setting.role);
+      expect(player.origin).toMatchObject({ sex: "female", community: "african-diaspora", standing: "free" });
+      expect(player.name).toBe(setting.characterName);
+    }
+  });
+  it("leaves the neighbors' community and standing draws alone", () => {
+    const neighbors = (prompt: string) => {
+      const { setting } = resolve(prompt, "h");
+      return Array.from({ length: 20 }, (_, i) => {
+        const id = `neighbor-${i}`;
+        return [characterCommunity(setting, "h", id), characterStanding(setting, "h", id)];
+      });
+    };
+    expect(neighbors("Free Black woman in Norfolk 1850")).toEqual(neighbors("Norfolk 1850"));
+    expect(neighbors("Free Black farmer in Haiti 1820")).toEqual(neighbors("farmer in Haiti 1820"));
+  });
+  it("keeps Manchester's date and mill work while flagging an unsupported age", () => {
+    const { setting, needsInterpretation } = resolve("12 year old mill girl in Manchester 1842", "playtest");
+    expect(setting.year).toBe(1842);
+    expect(setting.role).toBe("Mill Worker");
+    expect(setting.character!.age).toBeGreaterThanOrEqual(18);
+    expect(needsInterpretation).toBe(true);
+    expect(resolve("Mill worker in Manchester 1842 age 12")).toMatchObject({
+      needsInterpretation: true, setting: { year: 1842, role: "Mill Worker" },
+    });
+    expect(resolve("Mill girl in Manchester 1200").needsInterpretation).toBe(true);
+  });
+  it("separates playable ages from dates, including short years and eras", () => {
+    for (const phrase of ["age 18", "aged 18", "18-year-old", "18 years old"]) {
+      expect(resolve(`${phrase} woman in Rome 12`)).toMatchObject({
+        needsInterpretation: false, setting: { year: 12, character: { age: 18, sex: "female" } },
+      });
+    }
+    expect(resolve("Man age 90 in Rome 12 BCE").setting).toMatchObject({ year: -11, character: { age: 90, sex: "male" } });
+    expect(resolve("woman age 91 in Rome 12").needsInterpretation).toBe(true);
+    expect(resolve("woman age 27 in Rome").needsInterpretation).toBe(true);
+    expect(resolve("Iron Age 500 BCE").setting.year).toBe(-499);
+    expect(resolve("Dark Age 600 in Rome").setting.year).toBe(600);
+    expect(resolve("Dark Age 60 in Rome").setting.year).toBe(60);
+    expect(resolve("Golden-Age 45 in Athens").setting.year).toBe(45);
+    expect(resolve("woman age 100 in London 1850")).toMatchObject({ needsInterpretation: true, setting: { year: 1850 } });
+  });
+  it("flags an unsupported community or trade instead of changing the player to fit", () => {
+    expect(resolve("Free Black woman in Kyoto 1200").needsInterpretation).toBe(true);
+    expect(resolve("Female hoplite in Athens 450 BCE", "playtest")).toMatchObject({ needsInterpretation: true, setting: { role: "Hoplite" } });
+    expect(resolve("Male hoplite in Athens 450 BCE", "playtest")).toMatchObject({ needsInterpretation: false, setting: { role: "Hoplite" } });
+    expect(resolve("Female harpooner in New York 1750", "playtest")).toMatchObject({ needsInterpretation: true, setting: { role: "Harpooner" } });
+    expect(resolve("Male keypunch operator in New York 1970", "playtest")).toMatchObject({ needsInterpretation: true, setting: { role: "Keypunch Operator" } });
+    expect(resolve("Dalang age 75 in Jakarta 1200", "playtest")).toMatchObject({ needsInterpretation: true, setting: { role: "Dalang" } });
+    const { setting, needsInterpretation } = resolve("Male mill worker in Manchester 1842", "playtest");
+    expect(needsInterpretation).toBe(true);
+    expect(generateCharacter(setting, "playtest", "player", setting.character!.age, setting.role).origin.sex).toBe("male");
+  });
   it("routes clear requests locally and incomplete or unrecognized requests to World Weaver", () => {
     expect(resolve("renaissance Florence weaver").needsInterpretation).toBe(
       false,

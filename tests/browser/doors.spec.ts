@@ -32,9 +32,6 @@ test("a door is solid until it is opened, and the leaf follows it", async ({
   await expect(canvas).toHaveAttribute("data-ready", "true", {
     timeout: 120_000,
   });
-  await expect
-    .poll(() => canvas.getAttribute("data-doors"), { timeout: 20_000 })
-    .toMatch(/\/[1-9]/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   // The player's own household: its door must answer them.
   const door = await page.evaluate(() => {
@@ -67,6 +64,9 @@ test("a door is solid until it is opened, and the leaf follows it", async ({
     r.emit();
     return { id: d.id, place: place.id, x: d.pos.x, y: d.pos.y };
   });
+  await expect
+    .poll(() => canvas.getAttribute("data-doors"), { timeout: 20_000 })
+    .toMatch(/\/[1-9]/);
 
   // Shut, it is a wall.
   expect(
@@ -184,4 +184,131 @@ test("knocking runs, and an open door is walked through", async ({ page }) => {
   });
   expect(back).toBe("outside");
   expect(errors).toEqual([]);
+});
+
+test.describe("private visits", () => {
+  test.use({ hasTouch: true });
+  test("walking, Find and touch stop outside until an invited visitor chooses Enter", async ({ page }) => {
+    test.setTimeout(270000);
+    await page.goto("/?start=Housewife%20in%20Kochi%20360%20CE&seed=kochi-751&go=1");
+    await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });
+    await expect(page.locator(".game-container canvas")).toHaveAttribute("data-ready", "true", { timeout: 120000 });
+    const host = await page.evaluate(() => {
+      const r = (window as any).__uhs, e = r.engine, s = e.state, p = s.player;
+      r.stop(); r.ambientRate = 0; e.cards = []; s.plot = undefined;
+      const h = s.households.find((h: any) => {
+        if (!h.residence || h.members.includes(p.id)) return false;
+        const b = e.world.place(h.residence), door = e.doorOf(h.residence);
+        return b?.access === "household" && b.door && door && h.members.includes(b.owner) &&
+          !e.playerBlocked(door.pos.x, door.pos.y + 1, "outside");
+      });
+      const b = e.world.place(h.residence), door = e.doorOf(b.id);
+      const actor = s.actors.find((a: any) => a.id === b.owner);
+      door.open = true;
+      p.pos = { ...door.pos, y: door.pos.y + 1 }; p.direction = 0;
+      for (const a of s.actors) {
+        if (h.members.includes(a.id)) { a.trust = 1; a.relations = []; }
+        if (a.pos.space === "outside" && Math.hypot(a.pos.x - p.pos.x, a.pos.y - p.pos.y) < 4)
+          a.pos = { ...p.pos, y: p.pos.y + 6 };
+      }
+      actor.pos = { ...e.interiorOf(b.id).entry, space: b.id };
+      actor.activity = "At home"; actor.offRoutine = true;
+      const dormant = e.world.dormant?.bind(e.world);
+      e.world.dormant = (id: string) => id === actor.id || !!dormant?.(id);
+      s.clock = 10 * 3600;
+      r.resumeAmbient(); r.emit();
+      return { name: actor.name, id: actor.id, home: b.id, from: p.pos };
+    });
+    const dialog = page.getByRole("dialog", { name: `${host.name}’s home` });
+    const pos = () => page.evaluate(() => (window as any).__uhs.engine.state.player.pos);
+    await page.locator(".game-container").focus();
+    await page.keyboard.down("ArrowUp");
+    await expect(dialog).toBeVisible({ timeout: 15000 });
+    await expect(dialog.getByText("Leave", { exact: true })).toBeFocused();
+    await page.keyboard.press("i");
+    await page.keyboard.press("Control+Digit1");
+    await page.keyboard.press("Control+Digit3");
+    await expect(dialog).toBeVisible();
+    await page.screenshot({ path: "artifacts/visit-desktop.png" });
+    await page.keyboard.press("Escape");
+    await page.keyboard.down("ArrowUp");
+    await page.keyboard.up("ArrowUp");
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(await pos()).toEqual(host.from);
+    await page.keyboard.press("f");
+    await dialog.getByText("Go in uninvited").dblclick();
+    await expect(dialog.getByText("Go in anyway")).toBeVisible();
+    await expect(dialog.getByText("Cancel")).toBeFocused();
+    await dialog.getByText("Cancel").click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    // Live outdoor dialogue must not resurface when a private visit opens and is dismissed.
+    const otherId = await page.evaluate(host => {
+      const r = (window as any).__uhs, e = r.engine, s = e.state, p = s.player;
+      const h = s.households.find((x: any) => x.residence === host.home);
+      const other = s.actors.find((a: any) => a.kind === "human" && a.id !== host.id && !h?.members.includes(a.id) && !a.dead);
+      const spot = [{ x: p.pos.x + 1, y: p.pos.y }, { x: p.pos.x - 1, y: p.pos.y }, { x: p.pos.x, y: p.pos.y + 1 }]
+        .find(pt => !e.blocked(pt.x, pt.y, "outside")) ?? { x: p.pos.x + 1, y: p.pos.y };
+      Object.assign(other, { pos: { ...spot, space: "outside" }, offRoutine: true, terror: undefined });
+      r.emit();
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "q", bubbles: true }));
+      return other.id;
+    }, host);
+    await expect(page.getByRole("dialog", { name: /^Conversation with / })).toBeVisible();
+    await page.evaluate(host => {
+      const r = (window as any).__uhs;
+      r.command({ type: "interact", target: host.home, action: "enter" });
+    }, host);
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.evaluate(({ otherId, from }) => {
+      const r = (window as any).__uhs;
+      const other = r.engine.state.actors.find((a: any) => a.id === otherId);
+      if (other) other.pos = { ...from, y: from.y + 6 };
+      r.emit();
+    }, { otherId, from: host.from });
+    await page.evaluate(host => {
+      const r = (window as any).__uhs, s = r.engine.state;
+      const another = s.actors.find((a: any) => a.kind === "human" && a.id !== host.id);
+      another.name = host.name;
+      s.lifeAim = { id: "kin", text: "Keep in touch.", subjects: [another.id, host.id], step: { type: "talk", actor: host.id, text: `Speak with ${host.name}.`, done: false } };
+      r.emit();
+    }, host);
+    await page.getByRole("tab", { name: "Today" }).click();
+    await page.locator(".aim-action").filter({ hasText: `Find ${host.name}` }).click();
+    await expect(dialog).toBeVisible();
+    expect(await page.evaluate(() => (window as any).__uhs.engine.state.lifeAim.step.done)).toBe(false);
+    expect(await page.evaluate(() => (window as any).__uhs.running)).toBe(false);
+    await dialog.getByText("Leave", { exact: true }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const stick = page.getByLabel("Movement joystick");
+    await expect(stick).toBeVisible();
+    const box = (await stick.boundingBox())!;
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y - 36);
+    await expect(dialog).toBeVisible();
+    await page.mouse.up();
+    await dialog.getByText("Leave", { exact: true }).tap();
+    await page.locator(".touch-primary[data-kind=door]").tap();
+    await expect(dialog).toBeVisible();
+    const headerBox = (await dialog.locator(".visit-header h2").boundingBox())!;
+    const closeBox = (await dialog.locator(".close-modal").boundingBox())!;
+    expect(headerBox.x + headerBox.width).toBeLessThanOrEqual(closeBox.x + 1);
+    await page.screenshot({ path: "artifacts/visit-phone.png" });
+    await dialog.locator(".visit-ask").tap();
+    expect(await page.evaluate(id => {
+      const r = (window as any).__uhs, a = r.engine.state.actors.find((a: any) => a.id === id);
+      const aim = r.aimAction();
+      return { invited: r.visit?.invited, activity: a.activity, space: a.pos.space, aimVerb: aim?.verb, aimId: aim?.person?.id, aimDone: aim?.step.done };
+    }, host.id)).toMatchObject({ invited: true, aimVerb: "talk", aimId: host.id, aimDone: false });
+    await expect(dialog.getByText(/Come in,/)).toBeVisible();
+    await page.screenshot({ path: "artifacts/visit-answer.png" });
+    expect(await pos()).toEqual(host.from);
+    await dialog.getByRole("button", { name: "Enter", exact: true }).tap();
+    await expect.poll(pos).toMatchObject({ space: host.home });
+    await expect(dialog).toBeHidden();
+  });
 });

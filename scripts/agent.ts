@@ -22,10 +22,7 @@ import { RunRecord, type Entry, type Manifest } from "../src/agents/record";
 import { live } from "../src/agents/loop";
 import { anthropic, openaiCompatible } from "../src/agents/providers";
 import { loadEnv } from "vite";
-import { narrator } from "../server/narrator";
-import { dialogue } from "../server/dialogue";
-import { jevRoute } from "../server/jev";
-import { craft } from "../server/craft";
+import { gameServices } from "./agent-environment";
 import { runViewer } from "../src/agents/viewer";
 
 const [mode, ...args] = process.argv.slice(2);
@@ -46,8 +43,10 @@ if (has("--help")) {
 }
 
 const numberFlag = (name: string, min: number, max = Infinity, integer = false) => {
+  if (!has(name)) return undefined;
   const text = flag(name);
-  if (text === undefined) return undefined;
+  if (text === undefined || text.startsWith("--") || !text.trim())
+    throw Error(`Invalid ${name}: ${text ?? "(missing)"}`);
   const value = Number(text);
   if (!Number.isFinite(value) || value < min || value > max || (integer && !Number.isInteger(value)))
     throw Error(`Invalid ${name}: ${text}`);
@@ -56,13 +55,16 @@ const numberFlag = (name: string, min: number, max = Infinity, integer = false) 
 
 const outFlag = flag("--out");
 const out = outFlag ?? "runs";
-const paid = has("--paid") || process.env.UHS_ALLOW_PAID === "1";
+const paid = has("--paid");
 const maxUsd = numberFlag("--max-usd", 0, 1000) ?? DEFAULT_MAX_USD;
 // Let a killed server or interrupted run reach the exit handlers below.
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => process.exit(130));
+const offlineEnv: Record<string, string | undefined> = { ...process.env };
+for (const secret of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "EXA_API_KEY", "TYPESAFE_API_KEY"])
+  delete offlineEnv[secret];
 const env: Record<string, string | undefined> = paid
   ? { ...loadEnv("development", process.cwd(), ""), ...process.env }
-  : { ...process.env };
+  : offlineEnv;
 
 let cachedGame: { meta: { version: string; commit: string; sourceSha256: string }; patch: string; files: Record<string, string> } | undefined;
 function gameMeta(captureSource = true) {
@@ -122,7 +124,7 @@ function fileRecord(base: Partial<Manifest> & Pick<Manifest, "mode">, fixed?: st
   const onExit = () => dir && close();
   process.on("exit", onExit);
   const record = new RunRecord(
-    { environment: { narrator: env.UHS_NARRATOR_OPENAI_MODEL ?? "gpt-6-luna", dialogue: "gpt-6-luna", craft: "gpt-6-luna" }, ...base, game: source.meta },
+    { environment: { narrator: env.UHS_NARRATOR_OPENAI_MODEL ?? "gpt-6-luna", dialogue: env.UHS_DIALOGUE_MODEL ?? "gpt-6-luna", life: "local", craft: "gpt-6-luna" }, ...base, game: source.meta },
     (entry, r) => {
       open(r);
       appendFileSync(`${dir}/trajectory.jsonl`, JSON.stringify(entry) + "\n");
@@ -145,20 +147,7 @@ function fileRecord(base: Partial<Manifest> & Pick<Manifest, "mode">, fixed?: st
 }
 
 function environment(record: RunRecord, budget: SpendBudget): typeof fetch {
-  const upstream = budget.wrap(record.fetch("environment-model", fetch));
-  return async (url, init) => {
-    const path = String(url);
-    const route =
-      path === "/api/narrator" ? narrator
-      : path === "/api/dialogue" ? dialogue
-      : path === "/api/jev" ? jevRoute
-      : path === "/api/craft" ? craft
-      : undefined;
-    if (!route) throw Error(`Unknown game service: ${path}`);
-    const headers = new Headers(init?.headers);
-    if (env.UHS_NARRATOR_ACCESS_CODE) headers.set("X-Narrator-Code", env.UHS_NARRATOR_ACCESS_CODE);
-    return route(new Request(`http://localhost${path}`, { ...init, headers }), env, upstream);
-  };
+  return gameServices(env, budget, record.fetch("environment-model", fetch));
 }
 
 const requirePaid = (why: string) => {
@@ -202,7 +191,7 @@ const experimentSchema = z.object({
   concern: z.boolean().default(false),
   timeTravel: z.boolean().default(false),
   /** Policy and environment spend cap; checked before every API call. */
-  budget: z.object({ tokens: z.number().int().positive().optional(), usd: z.number().nonnegative().optional() }).strict().optional(),
+  budget: z.object({ tokens: z.number().int().positive().optional(), usd: z.number().finite().min(0).max(1000).optional() }).strict().optional(),
 }).strict();
 type RunSpec = {
   agent: z.input<typeof agentSchema>;
@@ -237,7 +226,7 @@ async function runOnce(spec: RunSpec) {
     ? openaiCompatible({ baseUrl, apiKey: env.OPENAI_API_KEY, model: modelName, ...settings, fetch: send })
     : anthropic({ apiKey: env.ANTHROPIC_API_KEY!, model: modelName, ...settings, fetch: send });
   const agent = await startAgent(
-    { setting: spec.setting, seed: spec.seed, timeTravel: spec.timeTravel, offline: spec.offline, concern: spec.concern, modelFetch: environment(file.record, spec.budget) },
+    { setting: spec.setting, seed: spec.seed, timeTravel: spec.timeTravel, offline: spec.offline, concern: spec.concern, modelFetch: spec.offline ? undefined : environment(file.record, spec.budget) },
     file.record,
   );
   try {
@@ -279,21 +268,30 @@ if (mode === "serve") {
         annotations: { readOnlyHint: name === "look" || name === "inspect" },
       },
       async (input: unknown) => {
-        agent ??= startAgent({ ...start, modelFetch: environment(record, budget) }, record);
+        agent ??= startAgent({ ...start, modelFetch: start.offline ? undefined : environment(record, budget) }, record);
         return { content: [{ type: "text" as const, text: await (await agent).call(name, input) }] };
       },
     );
   await server.connect(new StdioServerTransport());
 } else if (mode === "play") {
   const persist = has("--record") || outFlag !== undefined;
-  const file = fileRecord({ mode: "play", environment: null }, undefined, persist);
+  const playOffline = start.offline;
+  const budget = new SpendBudget(maxUsd);
+  const file = fileRecord(
+    { mode: "play", ...(playOffline ? { environment: null } : { budget: { maxUsd } }) },
+    undefined,
+    persist,
+  );
   const interactive = !!process.stdin.isTTY && !!process.stdout.isTTY;
   const reply = (result: Pick<Entry, "tool" | "status" | "text"> & Partial<Pick<Entry, "clock" | "after" | "hash">>) =>
     console.log(interactive ? result.text : JSON.stringify(result));
   let error: string | undefined;
   try {
     if (interactive) console.error('Preparing the world. Type "look" to see it, or "help" for tools.');
-    const agent = await startAgent({ ...start, offline: true }, file.record);
+    const agent = await startAgent(
+      { ...start, offline: playOffline, modelFetch: playOffline ? undefined : environment(file.record, budget) },
+      file.record,
+    );
     const lines = createInterface({ input: process.stdin, output: interactive ? process.stdout : undefined, terminal: interactive, crlfDelay: Infinity });
     try {
       if (interactive) lines.prompt();
@@ -374,11 +372,10 @@ if (mode === "serve") {
   const path = args.find((a, i) => !a.startsWith("--") && !args[i - 1]?.startsWith("--"));
   if (!path) throw Error("Usage: npm run agent:batch -- experiment.json [--out runs] [--paid] [--max-usd 1]");
   const spec = experimentSchema.parse(JSON.parse(readFileSync(path, "utf8")));
-  const allowPaid = spec.paid || paid;
-  if (allowPaid && !paid) Object.assign(env, { ...loadEnv("development", process.cwd(), ""), ...process.env });
+  const allowPaid = paid;
   const offline = has("--offline") ? true : spec.offline ?? !allowPaid;
   const batchMaxUsd = numberFlag("--max-usd", 0, 1000) ?? spec.budget?.usd ?? DEFAULT_MAX_USD;
-  const needsPaid = !offline || spec.agents.some((a) => !a.baseUrl || !isLocalUrl(a.baseUrl));
+  const needsPaid = spec.paid || !offline || spec.agents.some((a) => !a.baseUrl || !isLocalUrl(a.baseUrl));
   if (needsPaid && !allowPaid)
     requirePaid("Running a paid experiment batch");
   const budget = new SpendBudget(batchMaxUsd);

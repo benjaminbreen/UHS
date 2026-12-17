@@ -784,6 +784,520 @@ describe("shared deterministic foundation", () => {
     expect(a.trust).toBe(trust + 4);
     expect(a.word?.[0]).toMatchObject({ tone: 4, hops: 0 });
   });
+  it("pauses cooperative work for a hostile teacher, including an already offered lesson", () => {
+    const e = createSession("roman", "help");
+    const s = e.state, p = s.player;
+    const [a, other] = s.actors.filter((x) => x.kind === "human");
+    a.name = other.name = "Kavitha";
+    a.pos = { ...p.pos, x: p.pos.x + 1 };
+    const ask = { id: "lesson", kind: "help" as const, by: a.id, what: "sort fish", task: "Sort fish", meet: a.pos, at: s.clock, until: s.clock + 86400, accepted: true };
+    s.asks = [ask];
+    const step = () => (e as unknown as { helpStep(): void }).helpStep();
+    const choose = () => act(e, { type: "choose", card: "help:lesson", choice: 2 });
+    a.trust = other.trust = -4;
+    a.wronged = other.wronged = s.clock;
+    step();
+    expect(e.cards).toHaveLength(0);
+    a.wronged -= 3600;
+    step();
+    expect(e.cards).toHaveLength(0);
+    e.regard(a, 5);
+    step();
+    const card = e.cards.shift()!;
+    expect(card.speaker).toBe(a.id);
+    expect(e.canShowCard(card)).toBe(true);
+    const before = structuredClone(p), when = s.clock;
+    a.terror = { fight: true, place: p.pos.space, until: when + 300, strikeAfter: when + 20 };
+    expect(e.canShowCard(card)).toBe(false);
+    expect(choose().status).toBe("rejected");
+    a.terror.strikeAfter = when;
+    expect(choose().status).toBe("rejected");
+    delete a.terror;
+    a.trust = -4;
+    expect(choose().status).toBe("rejected");
+    expect(s.clock).toBe(when);
+    expect(p).toEqual(before);
+    expect(a.owes).toBeFalsy();
+    expect(s.asks).toEqual([ask]);
+    e.regard(a, 5);
+    a.pos = { ...a.pos, x: p.pos.x + 8 };
+    expect(choose().status).toBe("rejected");
+    a.pos = ask.meet;
+    ask.until = when - 1;
+    expect(choose().status).toBe("rejected");
+    ask.until = when + 1;
+    const next = { ...ask, by: other.id, id: "next", kind: "food" as const, until: when + 86400 };
+    s.asks!.push(next);
+    expect(choose().status).toBe("completed");
+    expect(s.clock - when).toBe(150 * 60);
+    expect(s.asks).toEqual([next]);
+    expect(a.memories.some((m) => m.includes("never did"))).toBe(false);
+    expect(a.owes).toBe(true);
+    expect(choose().status).toBe("rejected");
+  });
+  it("fits cooperative work for a connected fisher into a choice command", () => {
+    const e = smallSession(settingFor(places.find((p) => p.id === "london")!, 1750), "b");
+    const a = e.state.actors.find((x) => x.kind === "human" && x.householdId !== e.state.player.householdId)!;
+    a.id = "s406_-54~city-kochi-waterfront-fishing-landing-fisher-0";
+    a.role = "Fisher";
+    a.trust = 0;
+    e.answerAsk(a, "accepted", { kind: "help", target: a.name, what: "pack the fish to sell fresh" });
+    const ask = e.state.asks![0];
+    expect(ask.by).toBe(a.id);
+    expect(ask.what.toLowerCase()).toBe(ask.task!.toLowerCase());
+    expect(ask.meet).toEqual(a.work);
+    expect(commandSchema.safeParse({ type: "choose", card: `help:${ask.id}`, choice: 2 }).success).toBe(true);
+  });
+  it("Kochi fishing lesson cannot silently turn into a hostile brawl or broken-arm blackout, while deliberate hostility remains possible", () => {
+    const e = smallSession(settingFor(places.find((p) => p.id === "london")!, 1750), "kochi-fishing");
+    const s = e.state, p = s.player;
+    const humans = s.actors.filter((x) => x.kind === "human" && !x.dead && x.householdId !== p.householdId);
+    const fisher = humans[0], brawler = humans[1];
+    fisher.name = "Kavitha";
+    fisher.role = "Fisher";
+    fisher.trust = 1;
+    fisher.health = 100;
+    delete fisher.shuns;
+    fisher.pos = { ...fisher.work };
+    p.pos = { ...fisher.work, x: fisher.work.x + 1 };
+    p.health = 100;
+    const basket: import("../src/core/types").WorldObject = {
+      id: "kochi-landing-baskets",
+      name: "Baskets for the fresh catch",
+      kind: "container",
+      prop: "basket",
+      sprite: "basket",
+      pos: { ...p.pos, x: p.pos.x + 1 },
+      owner: fisher.id,
+      inventory: {},
+    };
+    s.objects.push(basket);
+    e.answerAsk(fisher, "accepted", { kind: "help", target: fisher.name, what: "fish with hand lines" });
+    const ask = s.asks![0];
+    const step = () => (e as unknown as { helpStep(): void }).helpStep();
+
+    // 1. Nearby active brawl pauses the lesson instead of running a 150-minute beating into broken-arm blackout.
+    brawler.pos = { ...p.pos, y: p.pos.y + 1 };
+    brawler.health = 100;
+    brawler.terror = { fight: true, place: p.pos.space, until: s.clock + 900, strikeAfter: s.clock, cause: "anger" };
+    e.cards = [];
+    step();
+    expect(e.cards).toHaveLength(0);
+    ask.offered = s.clock;
+    const card = { kind: "speech" as const, title: "fisher", text: "Let's fish.", speaker: fisher.id, choose: { card: `help:${ask.id}`, choices: [] } };
+    expect(e.canShowCard(card)).toBe(false);
+    const beforeClock = s.clock, beforeHp = p.health;
+    expect(act(e, { type: "choose", card: `help:${ask.id}`, choice: 2 }).status).toBe("rejected");
+    expect(s.clock).toBe(beforeClock);
+    expect(p.health).toBe(beforeHp);
+    expect(e.setback).toBeUndefined();
+    delete brawler.terror;
+
+    // 2. Mid-shift collapse/setback aborts ALL lesson rewards and advance() stops on pendingCollapse.
+    const trustBeforeShift = fisher.trust;
+    const skillsBeforeShift = { ...(p.skills ?? {}) };
+    const invBeforeShift = { ...p.inventory };
+    const memCountBeforeShift = fisher.memories.length;
+    let fatigueAfterAdvance = p.fatigue;
+    const origAdvance = e.advance.bind(e);
+    e.advance = (secs: number) => {
+      origAdvance(secs);
+      fatigueAfterAdvance = p.fatigue;
+      e.setback = { serial: (e.setback?.serial ?? 0) + 1, kicker: "YOU WAKE", title: "Carried home", text: "You have a broken arm.", injury: "broken-arm" };
+    };
+    e.lastChoice = undefined;
+    expect(act(e, { type: "choose", card: `help:${ask.id}`, choice: 2 }).status).toBe("completed");
+    expect(e.lastChoice).toBeUndefined();
+    expect(fisher.owes).toBeUndefined();
+    expect(fisher.trust).toBe(trustBeforeShift);
+    expect(fisher.memories.slice(memCountBeforeShift).some((m) => m.includes("did what I asked"))).toBe(false);
+    expect(p.skills ?? {}).toEqual(skillsBeforeShift);
+    expect(p.fatigue).toBe(fatigueAfterAdvance);
+    expect(p.inventory).toEqual(invBeforeShift);
+    e.advance = origAdvance;
+
+    // 2b. Mid-shift player death aborts rewards, and mid-shift NPC hostility skips grant/owes/share without clearing terror.
+    e.setback = undefined;
+    fisher.pos = { ...fisher.work };
+    p.pos = { ...fisher.work, x: fisher.work.x + 1 };
+    e.answerAsk(fisher, "accepted", { kind: "help", target: fisher.name, what: "fish with hand lines" });
+    const hostileAsk = s.asks![0];
+    e.cards = [];
+    step();
+    const trustBeforeHostile = fisher.trust;
+    const memBeforeHostile = fisher.memories.length;
+    e.advance = (secs: number) => {
+      origAdvance(secs);
+      fisher.terror = { fight: true, place: p.pos.space, until: s.clock + 600, strikeAfter: s.clock + 60, cause: "anger" };
+    };
+    e.lastChoice = undefined;
+    expect(act(e, { type: "choose", card: `help:${hostileAsk.id}`, choice: 2 }).status).toBe("completed");
+    const hostileOutcome = (e as { lastChoice?: { line: string; changes: { kind: string }[] } }).lastChoice;
+    expect(hostileOutcome?.line).toBe("The work ends before it is done.");
+    expect(hostileOutcome?.changes.some((ch) => ch.kind === "regard")).toBe(false);
+    expect(fisher.owes).toBeUndefined();
+    expect(fisher.trust).toBe(trustBeforeHostile);
+    expect(fisher.terror?.fight).toBe(true);
+    expect(fisher.memories.slice(memBeforeHostile).some((m) => m.includes("did what I asked"))).toBe(false);
+    delete fisher.terror;
+    fisher.pos = { ...fisher.work };
+    p.pos = { ...fisher.work, x: fisher.work.x + 1 };
+    e.answerAsk(fisher, "accepted", { kind: "help", target: fisher.name, what: "fish with hand lines" });
+    const deathAsk = s.asks![0];
+    e.cards = [];
+    step();
+    const trustBeforeDeath = fisher.trust;
+    e.advance = (secs: number) => {
+      origAdvance(secs);
+      p.dead = "a beating";
+    };
+    e.lastChoice = undefined;
+    expect(act(e, { type: "choose", card: `help:${deathAsk.id}`, choice: 2 }).status).toBe("completed");
+    expect(e.lastChoice).toBeUndefined();
+    expect(fisher.owes).toBeUndefined();
+    expect(fisher.trust).toBe(trustBeforeDeath);
+    delete p.dead;
+    e.advance = origAdvance;
+
+    // 3. Ordinary fishing lesson completes safely when no fight is active, preserving sibling asks and leaving baskets untouched.
+    e.setback = undefined;
+    fisher.trust = 1;
+    fisher.pos = { ...fisher.work };
+    p.pos = { ...fisher.work, x: fisher.work.x + 1 };
+    p.memories = [];
+    const siblingAsk: import("../src/core/types").Ask = {
+      id: "sibling-ask",
+      by: brawler.id,
+      kind: "help",
+      what: "mend a fence",
+      at: s.clock,
+      until: s.clock + 86400,
+      accepted: true,
+    };
+    s.asks = [siblingAsk];
+    e.answerAsk(fisher, "accepted", { kind: "help", target: fisher.name, what: "fish with hand lines" });
+    const cleanAsk = s.asks.find((a) => a.by === fisher.id)!;
+    e.cards = [];
+    step();
+    expect(e.cards[0]?.choose?.card).toBe(`help:${cleanAsk.id}`);
+    expect(act(e, { type: "choose", card: `help:${cleanAsk.id}`, choice: 2 }).status).toBe("completed");
+    expect(s.asks).toEqual([siblingAsk]);
+    expect(fisher.trust).toBeGreaterThanOrEqual(4);
+    expect(fisher.owes).toBe(true);
+    expect(fisher.terror).toBeUndefined();
+    expect(p.memories.some((m) => m.startsWith("property:"))).toBe(false);
+    expect(basket.carriedBy).toBeUndefined();
+
+    // 4. Negative control: deliberate theft of the fisher's baskets still provokes hostility normally.
+    fisher.pos = { ...p.pos, x: p.pos.x - 1 };
+    const beforeSteal = fisher.trust;
+    expect(act(e, { type: "interact", target: basket.id, action: "pickup" }).status).toBe("completed");
+    expect(fisher.trust).toBe(beforeSteal - 8);
+    expect(p.memories).toContain(`property:${basket.id}`);
+
+    // 5. pendingCollapse exits advance() immediately and clears allyCall/pending panels; die()/becomeKin() clear them too.
+    e.allyCall = fisher.id;
+    e.pendingComputer = "office";
+    e.pendingInstrument = { objectId: basket.id, instrument: "lute", name: "Lute" };
+    const clockBeforeCollapse = s.clock;
+    (e as unknown as { pendingCollapse?: { by: string; part: string } }).pendingCollapse = { by: brawler.name, part: "broken-arm" };
+    e.advance(9000);
+    expect(s.clock - clockBeforeCollapse).toBeLessThan(10 * 3600 + 60);
+    expect(e.allyCall).toBeUndefined();
+    expect(e.pendingComputer).toBeUndefined();
+    expect(e.pendingInstrument).toBeUndefined();
+    expect(e.setback).toBeDefined();
+    let heir = e.heirs()[0];
+    if (!heir) {
+      const h = s.households?.find((x) => x.id === p.householdId);
+      const member = s.actors.find((a) => a.kind === "human" && !a.dead && a.id !== fisher.id && a.id !== brawler.id)!;
+      member.age = Math.max(18, member.age ?? 18);
+      if (h && !h.members.includes(member.id)) h.members.push(member.id);
+      heir = e.heirs()[0];
+    }
+    expect(heir).toBeDefined();
+    e.allyCall = fisher.id;
+    e.pendingComputer = "office";
+    e.pendingInstrument = { objectId: basket.id, instrument: "lute", name: "Lute" };
+    (e as unknown as { die(cause: string): void }).die("a beating");
+    expect(e.pendingComputer).toBeUndefined();
+    expect(e.pendingInstrument).toBeUndefined();
+    e.allyCall = fisher.id;
+    e.pendingComputer = "office";
+    e.pendingInstrument = { objectId: basket.id, instrument: "lute", name: "Lute" };
+    expect(e.becomeKin(heir!.id)).toBe(true);
+    expect(e.setback).toBeUndefined();
+    expect(e.allyCall).toBeUndefined();
+    expect(e.pendingComputer).toBeUndefined();
+    expect(e.pendingInstrument).toBeUndefined();
+  });
+  it("non-survival collapse with an active adjacent fighter and no rescuer collapses once without recursing", () => {
+    const e = createSession("roman", "collapse-no-recurse");
+    const s = e.state, p = s.player;
+    delete s.manifest.survival;
+    expect(s.manifest.survival).toBeFalsy();
+    const attacker = s.actors.find((a) => a.kind === "human" && !a.dead)!;
+    for (const a of s.actors) if (a.id !== attacker.id) a.dead = "away";
+    p.pos = { space: "outside", x: 10, y: 10 };
+    attacker.pos = { space: "outside", x: 11, y: 10 };
+    attacker.terror = { fight: true, place: "outside", cause: "anger", until: s.clock + 7200, strikeAfter: s.clock, windup: s.clock };
+    p.health = 5;
+    p.inventory.meat = 8;
+    const clockBefore = s.clock;
+    e.advance(600);
+    expect(e.setback?.serial).toBe(1);
+    expect(e.setback?.title).toBe("Left for dead");
+    expect(s.clock - clockBefore).toBeGreaterThanOrEqual(5 * 3600);
+    expect(s.clock - clockBefore).toBeLessThan(6 * 3600);
+    expect(p.inventory.meat).toBe(4);
+    expect(p.health).toBe(20);
+
+    // If the player dies during a non-survival collapse advance(), collapse() must not overwrite die()'s state.
+    const e2 = createSession("roman", "collapse-death-non-survival");
+    const s2 = e2.state, p2 = s2.player;
+    delete s2.manifest.survival;
+    const origAdv = e2.advance.bind(e2);
+    e2.advance = (secs: number) => {
+      origAdv(secs);
+      (e2 as unknown as { die(cause: string): void }).die("fever");
+    };
+    (e2 as unknown as { collapse(by: string, part: string): void }).collapse("attacker", "broken-arm");
+    expect(p2.dead).toBe("fever");
+    expect(p2.activity).toBe("Dead");
+    expect(p2.health).toBe(0);
+    expect(e2.setback).toBeUndefined();
+  });
+  it("threatNear pauses only for active same-space fighters within 10 tiles, leaving distant, expired, indoors, or frightened bystanders harmless to everyday talk and lessons", () => {
+    const e = smallSession(settingFor(places.find((p) => p.id === "london")!, 1750), "threat-near-scope");
+    const s = e.state, p = s.player;
+    const [fisher, bystander, errandTarget] = s.actors.filter((x) => x.kind === "human" && !x.dead && x.householdId !== p.householdId);
+    fisher.role = "Fisher";
+    fisher.trust = 1;
+    fisher.health = 100;
+    delete fisher.shuns;
+    fisher.pos = { ...fisher.work };
+    p.pos = { ...fisher.work, x: fisher.work.x + 1 };
+    errandTarget.pos = { ...p.pos, y: p.pos.y - 1 };
+    errandTarget.trust = 0;
+    errandTarget.health = 100;
+    delete errandTarget.shuns;
+    const step = () => (e as unknown as { helpStep(): void }).helpStep();
+
+    bystander.health = 100;
+    const cases: Array<{ pos: typeof p.pos; terror: typeof bystander.terror }> = [
+      { pos: { ...p.pos, x: p.pos.x + 15 }, terror: { fight: true, place: p.pos.space, until: s.clock + 600, cause: "anger" } },
+      { pos: { ...p.pos, x: p.pos.x + 1 }, terror: { fight: true, place: p.pos.space, until: s.clock - 1, cause: "anger" } },
+      { pos: { x: 2, y: 2, space: e.world.places[0].id }, terror: { fight: true, place: e.world.places[0].id, until: s.clock + 600, cause: "anger" } },
+      { pos: { ...p.pos, y: p.pos.y + 1 }, terror: { fight: false, place: p.pos.space, until: s.clock + 600, cause: "fright" } },
+    ];
+    for (const c of cases) {
+      fisher.pos = { ...fisher.work };
+      p.pos = { ...fisher.work, x: fisher.work.x + 1 };
+      errandTarget.pos = { ...p.pos, y: p.pos.y - 1 };
+      bystander.pos = { ...c.pos };
+      bystander.terror = c.terror ? { ...c.terror } : undefined;
+      const beforeXp = p.skills?.speech ?? 0;
+      const beforeClock = s.clock;
+      expect(act(e, { type: "interact", target: errandTarget.id, action: "talk" }).status).toBe("completed");
+      expect(s.clock).toBeGreaterThan(beforeClock);
+      expect(p.skills?.speech ?? 0).toBeGreaterThan(beforeXp);
+      fisher.pos = { ...fisher.work };
+      p.pos = { ...fisher.work, x: fisher.work.x + 1 };
+      bystander.pos = { ...c.pos };
+      bystander.terror = c.terror ? { ...c.terror } : undefined;
+      s.asks = [];
+      e.answerAsk(fisher, "accepted", { kind: "help", target: fisher.name, what: "fish with hand lines" });
+      e.cards = [];
+      step();
+      expect(e.cards[0]?.choose?.card).toBe(`help:${s.asks![0].id}`);
+    }
+
+    bystander.pos = { ...p.pos, x: p.pos.x + 10 };
+    bystander.terror = { fight: true, place: p.pos.space, until: s.clock + 600, cause: "anger" };
+    const pausedXp = p.skills?.speech ?? 0;
+    const pausedClock = s.clock;
+    expect(act(e, { type: "interact", target: errandTarget.id, action: "talk" }).status).toBe("completed");
+    expect(s.clock).toBe(pausedClock);
+    expect(p.skills?.speech ?? 0).toBe(pausedXp);
+    s.asks = [];
+    e.answerAsk(fisher, "accepted", { kind: "help", target: fisher.name, what: "fish with hand lines" });
+    e.cards = [];
+    step();
+    expect(e.cards).toHaveLength(0);
+  });
+  it("recovery credits a living bystander, not the person who put you down", () => {
+    const e = createSession("roman", "rescuer");
+    const s = e.state;
+    const [a, dead, other] = s.actors.filter((x) => x.kind === "human");
+    s.actors = [a, dead, other];
+    a.name = other.name = "Kavitha";
+    a.pos = dead.pos = { ...s.player.pos };
+    dead.dead = "illness";
+    other.trust = 0;
+    other.pos = { ...a.pos, x: a.pos.x + 2 };
+    const triggerCollapse = () => {
+      (e as unknown as { pendingCollapse?: { by: string; byId?: string; part: string } }).pendingCollapse = { by: a.name, byId: a.id, part: "broken-arm" };
+      act(e, { type: "wait", seconds: 1 });
+    };
+    triggerCollapse();
+    expect(e.setback?.title).toBe("Carried home");
+    expect(e.setback?.text).not.toContain("Kavitha found you");
+    expect(e.setback?.text).not.toContain(dead.name);
+    const threat = { ...other, id: "threat", name: "Hostile", pos: { ...s.player.pos }, terror: { fight: true, place: s.player.pos.space, until: s.clock + 300 } };
+    const downed = { ...other, id: "downed", name: "Downed", pos: { ...s.player.pos }, health: 0 };
+    s.actors = [a, threat, downed];
+    a.pos = { ...s.player.pos };
+    triggerCollapse();
+    expect(e.setback?.text).toContain("Nobody came");
+    expect(s.player.health).toBeGreaterThan(0);
+  });
+  it("keeps the same work step on a verbatim helpWith round-trip", () => {
+    const e = smallSession(settingFor(places.find((p) => p.id === "london")!, 1750), "b");
+    const a = e.state.actors.find((x) => x.kind === "human" && x.origin && x.householdId !== e.state.player.householdId)!;
+    const baseOrigin = a.origin!;
+    let checked = 0;
+    for (const livelihood of ["cobbler", "cooper", "fisher", "weaver", "baker"]) {
+      a.origin = { ...baseOrigin, livelihood };
+      const first = e.helpWith(a);
+      if (!first) continue;
+      checked++;
+      const again = e.helpWith(a, first.what);
+      expect(again?.task).toBe(first.task);
+      expect(again?.what).toBe(first.what);
+    }
+    expect(checked).toBeGreaterThanOrEqual(3);
+  });
+  it("declines and expires asks cleanly across kinds without penalizing paused help", () => {
+    const e = smallSession(settingFor(places.find((p) => p.id === "london")!, 1750), "b");
+    const humans = e.state.actors.filter((x) => x.kind === "human" && x.householdId !== e.state.player.householdId);
+    const [a, b] = humans;
+    const placeId = e.world.places[0].id;
+    const kinds = [
+      { id: "b1", kind: "bring" as const, item: "wool", what: "bring wool" },
+      { id: "f1", kind: "food" as const, what: "bring food" },
+      { id: "t1", kind: "talk-to" as const, to: b.id, what: "carry word" },
+      { id: "g1", kind: "go-to" as const, place: placeId, what: "visit" },
+      { id: "h1", kind: "help" as const, what: "sort fish", task: "Sort fish", meet: a.work },
+    ];
+    for (const spec of kinds) {
+      a.trust = 1;
+      e.state.asks = [{ ...spec, by: a.id, at: e.state.clock, until: e.state.clock + 86400 }];
+      e.answerAsk(a, "declined");
+      expect(e.state.asks).toEqual([]);
+      expect(a.trust).toBe(0);
+    }
+    a.trust = -2;
+    e.state.asks = [{ id: "h-wary", kind: "help", by: a.id, what: "sort fish", task: "Sort fish", meet: a.work, at: e.state.clock, until: e.state.clock + 86400 }];
+    e.answerAsk(a, "declined");
+    expect(e.state.asks).toEqual([]);
+    expect(a.trust).toBe(-2);
+    a.role = "Fisher";
+    for (const block of [
+      () => { a.trust = -2; delete a.shuns; delete a.dead; a.health = 100; },
+      () => { a.trust = 1; a.shuns = e.state.clock + 3600; delete a.dead; a.health = 100; },
+      () => { a.trust = 1; delete a.shuns; a.dead = "illness"; a.health = 100; },
+      () => { a.trust = 1; delete a.shuns; delete a.dead; a.health = 0; },
+    ]) {
+      block();
+      e.answerAsk(a, "accepted", { kind: "help", target: a.name, what: "sort fish" });
+      expect(e.state.asks).toEqual([]);
+    }
+    delete a.shuns; delete a.dead; a.health = 100;
+    for (const spec of kinds) {
+      a.trust = 1;
+      a.memories = [];
+      e.state.asks = [{ ...spec, by: a.id, accepted: true, at: e.state.clock, until: e.state.clock + 10 }];
+      act(e, { type: "wait", seconds: 600 });
+      expect(e.state.asks).toEqual([]);
+      expect(a.trust).toBe(-1);
+      expect(a.memories.some((m) => m.includes("never did"))).toBe(true);
+    }
+    a.trust = -2;
+    a.memories = [];
+    e.state.asks = [{ id: "h-exp-wary", kind: "help", by: a.id, what: "sort fish", task: "Sort fish", meet: a.work, accepted: true, at: e.state.clock, until: e.state.clock + 10 }];
+    act(e, { type: "wait", seconds: 600 });
+    expect(e.state.asks).toEqual([]);
+    expect(a.trust).toBe(-2);
+    expect(a.memories.some((m) => m.includes("never did"))).toBe(false);
+  });
+  it("expands every recipe template word and barter wording in helpWith without leaking placeholders", () => {
+    const e = smallSession(settingFor(places.find((p) => p.id === "london")!, 1750), "b");
+    const a = e.state.actors.find((x) => x.kind === "human" && x.origin && x.householdId !== e.state.player.householdId)!;
+    for (const livelihood of ["blacksmith", "carpenter", "cobbler", "shepherd", "farmer", "miner", "fisher", "hunter"]) {
+      a.origin = { ...a.origin!, livelihood };
+      const ask = e.helpWith(a);
+      expect(ask, livelihood).toBeDefined();
+      expect(ask!.task, livelihood).not.toMatch(/\{[^}]+\}/);
+      expect(ask!.what, livelihood).not.toMatch(/\{[^}]+\}/);
+    }
+    const savedHousehold = a.householdId;
+    a.householdId = "missing";
+    a.origin = { ...a.origin!, livelihood: "fisher" };
+    const fisherAsk = e.helpWith(a);
+    expect(fisherAsk).toBeDefined();
+    expect(fisherAsk!.task).not.toMatch(/\{[^}]+\}/);
+    a.householdId = savedHousehold;
+    const neolithic = smallSession(settingFor(places.find((p) => p.id === "london")!, -6000), "b");
+    const weaver = neolithic.state.actors.find((x) => x.kind === "human" && x.origin && x.householdId !== neolithic.state.player.householdId)!;
+    weaver.origin = { ...weaver.origin!, livelihood: "weaver" };
+    const barterAsk = neolithic.helpWith(weaver, "Trade the cloth with a neighbour");
+    expect(barterAsk?.task).toBe("Trade the cloth with a neighbour");
+  });
+  it("guards helpChoose after advance when the player or helper dies mid-shift", () => {
+    const e = smallSession(settingFor(places.find((p) => p.id === "london")!, 1750), "b");
+    const a = e.state.actors.find((x) => x.kind === "human" && x.householdId !== e.state.player.householdId)!;
+    a.trust = 1;
+    a.health = 100;
+    delete a.dead;
+    delete a.shuns;
+    a.pos = { ...a.work };
+    e.state.player.pos = { ...a.work, x: a.work.x + 1 };
+    const origAdvance = e.advance.bind(e);
+    e.state.asks = [{ id: "h-dead-p", kind: "help", by: a.id, what: "bake", task: "Bake", meet: a.work, accepted: true, offered: e.state.clock, at: e.state.clock, until: e.state.clock + 86400 }];
+    e.advance = (secs: number) => { origAdvance(secs); e.state.player.dead = "illness"; };
+    e.lastChoice = undefined;
+    expect(act(e, { type: "choose", card: "help:h-dead-p", choice: 0 }).status).toBe("completed");
+    expect(e.lastChoice).toBeUndefined();
+    expect(a.owes).toBeUndefined();
+
+    delete e.state.player.dead;
+    e.state.player.health = 100;
+    const trustBefore = a.trust;
+    e.state.asks = [{ id: "h-dead-a", kind: "help", by: a.id, what: "bake", task: "Bake", meet: a.work, accepted: true, offered: e.state.clock, at: e.state.clock, until: e.state.clock + 86400 }];
+    e.advance = (secs: number) => { origAdvance(secs); a.dead = "illness"; };
+    expect(act(e, { type: "choose", card: "help:h-dead-a", choice: 0 }).status).toBe("completed");
+    expect(a.owes).toBeUndefined();
+    expect(a.trust).toBe(trustBefore + 3);
+    const choice = e.lastChoice as Engine["lastChoice"];
+    expect(choice?.changes.some((c) => c.kind === "regard")).toBe(false);
+    e.advance = origAdvance;
+  });
+  it("completes bring and go-to asks when the requested item is given or place is entered", () => {
+    const e = smallSession(settingFor(places.find((p) => p.id === "london")!, 1750), "b");
+    const a = e.state.actors.find((x) => x.kind === "human" && x.householdId !== e.state.player.householdId)!;
+    a.pos = { ...e.state.player.pos, x: e.state.player.pos.x + 1 };
+    a.trust = 0;
+    a.memories = [];
+    e.state.asks = [{ id: "b1", kind: "bring", by: a.id, item: "wool", what: "bring wool", accepted: true, at: e.state.clock, until: e.state.clock + 86400 }];
+    e.state.player.inventory.wool = 1;
+    act(e, { type: "hold", item: "wool" });
+    expect(act(e, { type: "give", target: a.id, item: "wool" }).status).toBe("completed");
+    expect(e.state.asks).toEqual([]);
+    expect(a.trust).toBe(4);
+    expect(a.memories.some((m) => m.includes("bring wool"))).toBe(true);
+
+    const roman = createSession("roman", "goto-ask");
+    const sender = roman.state.actors.find((x) => x.kind === "human")!;
+    const place = roman.world.places.find((p) => p.access === "public") ?? roman.world.places[0];
+    roman.state.player.pos = { ...place.entrance, space: "outside" };
+    sender.trust = 0;
+    sender.memories = [];
+    roman.state.asks = [{ id: "g1", kind: "go-to", by: sender.id, place: place.id, what: "visit", accepted: true, at: roman.state.clock, until: roman.state.clock + 86400 }];
+    expect(act(roman, { type: "interact", target: place.id, action: "enter" }).status).toBe("completed");
+    expect(roman.state.asks).toEqual([]);
+    expect(sender.trust).toBe(3);
+    expect(sender.memories.some((m) => m.includes("visit"))).toBe(true);
+  });
   it("takes a favour the model names only when the engine can see it done", () => {
     const e = smallSession(settingFor(places.find((p) => p.id === "london")!, 1750), "b");
     const humans = e.state.actors.filter((x) => x.kind === "human" && (x.age ?? 30) >= 16 && x.householdId !== e.state.player.householdId);

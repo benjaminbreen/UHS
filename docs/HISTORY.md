@@ -59,14 +59,28 @@ household practices, products, fauna looks, tidings, deaths and law all use it. 
 add dated content: put records in a subject or regional file and give each a
 scope.
 
+The Atlantic household rule in `src/content/households/bondage.ts` uses local cutoffs
+from Saint-Domingue's 1793 emancipation onward. A cutoff excludes the whole
+year; it does not date a particular person's freedom. The rule concerns
+ownership, not every form of forced labour. The separate population rules
+can still assign unfree status during British Caribbean apprenticeship
+(1834–37) and Cuba's *patronato* (1880–85).
+
 Files in `src/content/history/` built this way:
 
 - `deaths.ts`: causes of death by place and date, for the years.
 - `households.ts`: who marries whom, at what age, and where the couple lives.
 - `tidings.ts`: one-line news of the wider world; after 2026 only trends, no named events or people. `talkOf` hands the same lines (or World Weaver's) to NPC dialogue as common talk. Dialogue also gets up to four items of local news from the other households' records this year and last (deaths, births, weddings, fires, robberies, good and bad years) and the goods two or more households are short of, and is told not to invent wars, rulers or disasters.
-- `order.ts`: who keeps order and what penalties they use (engine, plots,
-  dialogue).
-- `languages/`: what language people speak, by region and date (narrator).
+- `order.ts`: who handles complaints and what penalties they use (engine, plots,
+  dialogue). In city Kyoto, 1668–1867, the officer represents the
+  [city magistrate's office](https://www2.city.kyoto.lg.jp/somu/rekishi/fm/ishibumi/html/na007.html)
+  for formal complaints, not informal mediation by
+  [neighbors](https://www2.city.kyoto.lg.jp/somu/rekishi/fm/nenpyou/htmlsheet/toshi16.html).
+- `languages/`: regional guidance for dialogue, not a speaker's known language.
+  Oaxaca from 1520 gives possibilities without ranking them. A
+  [1686 Zapotec will translated into Spanish in 1715](https://ticha.haverford.edu/en/texts/Al686bT/)
+  and a [1593 Mixtec grammar](https://journals.linguisticsociety.org/proceedings/index.php/PLSA/article/download/6079/5858/14136)
+  document languages, not the odds that a particular weaver spoke one.
 - `time/italy.ts`: dated place names for the time-travel arrival.
 
 Consumers include `src/core/time/years.ts`, `src/core/intro.ts`,

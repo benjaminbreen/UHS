@@ -38,7 +38,11 @@ description and pace.
   different office for the same person: “Senator Richard Nixon” opens in the
   Senate chamber. Its desks follow the [Senate seating plans](https://www.senate.gov/art-artifacts/decorative-art/furniture/senate-chamber-desks/content/choosing-seats.htm).
   Visitors use the venue entrance. The setup preview shows the opening room.
-  Unrecognised details are flagged, not dropped.
+  An explicit sex or age ("aged 24", "24-year-old") applies to the player.
+  Starts support ages 18–90. An age outside that range gets a partial match
+  with a generated adult, not a different historical year. Where the local
+  profiles support it, "free Black" fixes the player's community and free
+  status without changing the town's population. Unsupported details are flagged.
   A prompt may also ask for a lasting condition ("a blind beggar", see
   `docs/LIVES.md`) and the first day's weather: snow, blizzard, hail,
   thunder, rain, a dust storm or sun. Snow opens in winter, hail in spring and
