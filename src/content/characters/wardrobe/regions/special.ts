@@ -159,14 +159,22 @@ export const workingSets: readonly GarmentKit[] = [
     ],
   },
   {
-    id: "soldier-early",
-    label: "Soldier · before the world wars",
-    scope: { years: [-1000000, 1900] },
+    // A fitted coat is a tailor's garment: none before the late Middle Ages.
+    id: "soldier-coat",
+    label: "Soldier · the coat",
+    scope: { years: [1400, 1900] },
     priority: 2,
     garment: [
       { value: "coat", weight: 5, roles: ["soldier"] },
       { value: "tunic", weight: 4, roles: ["soldier"] },
     ],
+  },
+  {
+    id: "soldier-early",
+    label: "Soldier · before the world wars",
+    scope: { years: [-1000000, 1900] },
+    priority: 2,
+    garment: [{ value: "tunic", roles: ["soldier"] }],
     headwear: [
       { value: "helmet", weight: 5, roles: ["soldier"] },
       { value: "cap", weight: 3, roles: ["soldier"] },
@@ -308,8 +316,9 @@ export const courtDress: readonly GarmentKit[] = [
     leggings: [{ value: "breeches", means: ["elite"], sex: ["male"] }, { value: "hose", means: ["elite"], sex: ["female"] }],
     headwear: [
       { value: "none", weight: 5, means: ["elite"] },
-      { value: "tricorne", weight: 3, means: ["elite"], sex: ["male"] },
-      { value: "plume", weight: 2, means: ["elite"], sex: ["female"] },
+      { value: "tricorne", weight: 2, means: ["elite"], sex: ["male"] },
+      // The wig proper, in place of his own hair powdered.
+      { value: "wig", weight: 3, means: ["elite"], sex: ["male"] },
     ],
     footwear: [{ value: "shoes", means: ["elite"] }],
     wrist: [{ value: "cuffs", means: ["elite"], sex: ["male"] }, { value: "ruffles", means: ["elite"], sex: ["female"] }],
@@ -322,25 +331,27 @@ export const courtDress: readonly GarmentKit[] = [
   {
     id: "court-18c",
     label: "Court · wigs and panniers",
-    // European courts and their colonial capitals; not the Ottoman Balkans.
-    scope: { years: [1650, 1830], cultures: ["european", "andean", "mesoamerican"], except: [[18, 34, 45, 46]] },
+    // European courts and their colonial capitals; not the Ottoman Balkans. Wigs were gone by 1800.
+    scope: { years: [1650, 1790], cultures: ["european", "andean", "mesoamerican"], except: [[18, 34, 45, 46]] },
     priority: 2,
     garment: [
       { value: "gown", weight: 7, means: ["elite"], sex: ["female"] },
-      { value: "coat", weight: 6, means: ["elite"], sex: ["male"] },
-      { value: "open-robe", weight: 3, means: ["elite"] },
-      { value: "robe", weight: 2, means: ["elite"] },
+      { value: "coat", means: ["elite"], sex: ["male"] },
+      { value: "open-robe", weight: 3, means: ["elite"], sex: ["female"] },
     ],
+    cut: [{ value: "full", means: ["elite"], sex: ["male"] }],
     leggings: [
-      { value: "hose", weight: 7, means: ["elite"] },
-      { value: "none", weight: 2, means: ["elite"] },
+      { value: "breeches", means: ["elite"], sex: ["male"] },
+      { value: "hose", weight: 7, means: ["elite"], sex: ["female"] },
+      { value: "none", weight: 2, means: ["elite"], sex: ["female"] },
     ],
+    // Bare-headed indoors, so the wig or the dressed hair shows (`hairdos`); a man's hat was plumed.
     headwear: [
-      { value: "wig", weight: 7, means: ["elite"] },
-      { value: "fillet", weight: 2, means: ["elite"] },
-      { value: "plume", weight: 2, means: ["elite"], sex: ["female"] },
-      { value: "brimmed", weight: 2, means: ["elite"] },
+      { value: "none", weight: 6, means: ["elite"] },
+      { value: "brimmed", weight: 1, means: ["elite"], sex: ["male"] },
     ],
+    hatTrim: [{ value: "feather", means: ["elite"], sex: ["male"] }],
+    neckwear: [{ value: "cravat", means: ["elite"], sex: ["male"] }],
     footwear: [
       { value: "shoes", weight: 7, means: ["elite"] },
       { value: "boots", weight: 2, means: ["elite"] },
@@ -355,14 +366,17 @@ export const courtDress: readonly GarmentKit[] = [
       { value: "silk", weight: 8, means: ["elite"] },
       { value: "linen", weight: 2, means: ["elite"] },
     ],
+    // Cochineal crimson, indigo, logwood violet and black, weld and brown; Tyrian purple was long lost.
     dye: [
-      { value: "tyrian", weight: 4, means: ["elite"] },
-      { value: "goldthread", weight: 4, means: ["elite"] },
-      { value: "kermes", weight: 4, means: ["elite"] },
-      { value: "cochineal", weight: 3, means: ["elite"] },
-      { value: "indigo", weight: 3, means: ["elite"] },
-      { value: "bleached", weight: 3, means: ["elite"] },
-      { value: "saffron", weight: 2, means: ["elite"] },
+      { value: "cochineal", weight: 4, means: ["elite"] },
+      { value: "indigo", weight: 4, means: ["elite"] },
+      { value: "goldthread", weight: 3, means: ["elite"] },
+      { value: "logwood", weight: 3, means: ["elite"] },
+      { value: "soot", weight: 3, means: ["elite"] },
+      { value: "walnut", weight: 3, means: ["elite"] },
+      { value: "kermes", weight: 2, means: ["elite"] },
+      { value: "bleached", weight: 2, means: ["elite"] },
+      { value: "weld", weight: 1, means: ["elite"] },
     ],
     motif: [
       { value: "yoke", weight: 4, means: ["elite"] },

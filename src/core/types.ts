@@ -30,7 +30,7 @@ export type ItemDef = {
   sprite: string;
   value: number;
   /** A wearable: the slot it occupies and the look it adds when worn. */
-  wear?: { slot: WearSlot; look: Partial<CharacterAppearance["wearing"]>; ornament?: Pick<NonNullable<CharacterAppearance["adornment"]>, "ears" | "nose"> };
+  wear?: { slot: WearSlot; look: Partial<CharacterAppearance["wearing"]>; ornament?: Pick<NonNullable<CharacterAppearance["adornment"]>, "ears" | "nose" | "lip"> };
   /** Can be taken in hand. `strike` means it swings; `edge` means it cuts
    * rather than thumps. */
   hand?: { strike?: boolean; edge?: boolean; weapon?: "spear" };

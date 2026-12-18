@@ -499,8 +499,13 @@ export function characterAppearance(
     0,
     age,
     sex,
-    kit.markScope && !matchesCharacterScope(kit.markScope, s, context.community)
-      ? { ...kit.adornment, marks: undefined } : kit.adornment ?? { ears: ["none", "none", "none", "stud"] },
+    kit.adornment
+      ? {
+        ...kit.adornment,
+        marks: kit.adornment.marks?.filter((mark) => mark === "none" || !mark.scope || matchesCharacterScope(mark.scope, s, context.community)),
+        lips: kit.adornment.lips?.filter((lip) => lip === "none" || !lip.scope || matchesCharacterScope(lip.scope, s, context.community)),
+      }
+      : { ears: ["none", "none", "none", "stud"] },
   );
   // Re-roll the beard against the kit's density, not against the base roll:
   // filtering the base result would compound the two and leave almost every
@@ -623,7 +628,8 @@ export function generateCharacter(
     livelihood.rank,
   );
   const wearer = {
-    id, age, sex, livelihood: livelihood.id, rank: livelihood.rank, roles: rolesFrom(requestedRole, role), community,
+    // Every start's player has the same id, so the seed is what varies their clothes.
+    id: id === "player" ? seed : id, age, sex, livelihood: livelihood.id, rank: livelihood.rank, roles: rolesFrom(requestedRole, role), community, standing,
   };
   appearance.wearing = wardrobeFor(wearer, { year: s.year, setting: s }, appearance.wearing);
   if (age < 6) appearance.wearing.headwear = "none";
@@ -634,6 +640,7 @@ export function generateCharacter(
     undefined,
     appearance.wearing.color,
   );
+  appearance.wearing = { ...appearance.wearing, material: cloth.material, quality: cloth.quality };
   // Ornament follows the cloth. Someone in a worn shift wearing gold was the
   // one thing that made the whole ornament pass read as decoration.
   if (appearance.adornment)

@@ -1,6 +1,6 @@
 import type { CharacterAppearance } from "../../../core/character";
 import { clothColours, fabricLight, jacketSleeves } from "../cloth";
-import { brims, hides, headSpans, profileNose, scarPixels, type View } from "./head";
+import { brims, hides, headSpans, LIP_PAINT, markCells, profileNose, scarPixels, type View } from "./head";
 import * as G from "./hybrid-parts";
 import { spriteLight } from "../v2/pixels";
 import { irisOf } from "../../portraits/sculpted";
@@ -90,12 +90,13 @@ export function hybridFigure(a: CharacterAppearance, ownHead: boolean): Fig | un
   const hooped = ["farthingale", "crinoline", "pannier"].includes(w.silhouette ?? "");
   const apron = on(w.apron) ? (w.apron === "leather" ? "#8c5c3a" : "#ece4d0") : undefined;
   let head: string[] | undefined;
-  // A bandaged head, a blind man's cloth or a leper's veil is drawn by the doll's head.
-  if (ownHead && !["head", "face", "blind", "leper"].includes(a.hurt ?? "")) {
+  // A bandaged head, a blind man's cloth, a leper's veil or a veil over the face is drawn by the doll's head.
+  if (ownHead && !["head", "face", "blind", "leper"].includes(a.hurt ?? "") && !["ruband", "yashmak", "niqab", "haik", "grille", "litham"].includes(w.mask ?? "")) {
     const hw = w.headwear ?? "none", hd = w.hairdress ?? "none";
     const dressed: Record<string, string> = { shimada: "shimada", chonmage: "chonmage", bun: "bun", queue: "braid", tied: "braid", powdered: "braid", shaven: "bald",
       tonsure: "bald", tufts: "bald", bob: "bob", heian: "long", locs: "locs", long: "long", crest: "crest", beehive: "bun", pouf: "curls", afro: "curls",
-      mohawk: "cropped", spikes: "cropped", quiff: "cropped" };
+      mohawk: "cropped", spikes: "cropped", quiff: "cropped", periwig: "long", ringlets: "curls", hedgehog: "curls", fontange: "bun", "close-curls": "bun",
+      braids: "braids", "braid-loops": "braid-loops", sidelock: "sidelock", "crown-braid": "crown-braid", "side-buns": "side-buns", horns: "horns", pompadour: "pompadour", rolls: "rolls" };
     const cut: Record<string, string> = { cropped: "cropped", curls: "curls", bob: "bob", long: "long", braid: "braid", topknot: "topknot", bald: "bald",
       original: a.physique?.sex === "female" ? "bun" : "cropped" };
     const styleCut = dressed[hd] ?? cut[a.hair] ?? "cropped";
@@ -214,11 +215,18 @@ function palette(a: CharacterAppearance, f: Fig) {
   // A light eye's pupil takes the iris colour too, or one pixel of it is lost beside the white.
   if (toHls(p.e)[1] > 0.3) p.P = mixedRgb(p.e, p.P, 0.45);
   p.E = mixedRgb(skin, rgb("#fbf8ed"), 0.86);
-  p.M = tone(mixed(a.skin, "#a04850", 0.35), -0.12, 0, 0.2);
+  // A pale face needs more red and more depth in the mouth for it to show at all.
+  const pale = Math.max(0, toHls(skin)[1] - 0.6);
+  p.M = LIP_PAINT[w.makeup ?? ""] ? rgb(LIP_PAINT[w.makeup!]) : tone(mixed(a.skin, "#a04850", 0.35 + pale * 0.6), -0.12 - pale * 0.2, 0, 0.2);
   p[":"] = mixedRgb(skin, p.M, 0.46);
+  const ad = a.adornment;
+  p["^"] = rgb(ad?.markColor ?? (ad?.markStyle === "paint" ? "#b8352c" : "#2a3550"));
+  p["*"] = rgb({ gold: "#d9a441", silver: "#c8ccd4", copper: "#c07040", bone: "#e8dcc0", shell: "#f0e0d0", jet: "#34303c" }[ad?.metal ?? "gold"] ?? "#d9a441");
+  p["!"] = mixed(a.skin, "#ecd9a0", 0.7);
   p[";"] = mixedRgb(skin, rgb("#221924"), 0.56);
   p.b = tone(rgb(a.skin), -0.3, 0.3);
   p.R = tone(mixed(a.skin, "#e8706a", a.ill === "fever" ? 0.5 : a.ill === "pox" ? 0.45 : 0.28), a.ill === "pox" ? -0.08 : 0, 0);
+  p["+"] = mixed(a.skin, "#cf4a58", 0.6);
   // The scene's light, as the doll's ramps take it: shadows lean to its cool,
   // lit tones to its warm, and at night the steps close up toward the middle.
   const { warm, cool, contrast } = spriteLight();
@@ -902,6 +910,31 @@ class Painter {
         const x = col + 4, y = row + 5;
         if (face[y] && "1SzZM".includes(face[y][x])) face[y][x] = "R";
       }
+      const skinAt = (x: number, y: number) => "1SzZR:".includes(face[y]?.[x] ?? ".");
+      const dab = (x: number, y: number, ink: string) => { if (skinAt(x, y)) face[y][x] = ink; };
+      const ink = this.a.adornment?.markStyle === "scar" ? "R" : "^";
+      for (const [col, row] of markCells(this.a, v)) dab(col + (v === "front" ? 3 : 4), row + 5, ink);
+      // The cheeks: the near one alone when the head is turned.
+      const cheeks = v === "front" ? [[5, 1], [14, -1]] : [[light + 1, -1]];
+      const paint = this.a.wearing.makeup;
+      for (const [x, inward] of cheeks) {
+        if (paint === "rouge") dab(x, 14, "+"), dab(x + inward, 14, "+");
+        if (paint === "thanaka") for (const y of [13, 14]) dab(x, y, "!"), dab(x + inward, y, "!");
+      }
+      const worn = this.a.adornment;
+      const lobes = v === "front" ? [4, 15] : v === "q" ? [6] : [7];
+      const ear = worn?.ears && worn.ears !== "none" ? worn.ears : this.a.wearing.earrings ? "stud" : undefined;
+      if (ear) for (const x of lobes) {
+        dab(x, ear === "cuff" ? 12 : 13, "*");
+        if (ear === "spool") dab(x, 12, "*");
+        if (ear === "hoop" || ear === "drop") dab(x, 14, "*");
+      }
+      const bridge = v === "front" ? 10 : v === "q" ? 12 : 15;
+      if (worn?.nose === "stud") dab(bridge + 1, 13, "*");
+      if (worn?.nose === "ring") dab(bridge + 1, 14, "*");
+      if (worn?.nose === "septum" || (worn?.nose === "pin" && v === "side")) dab(bridge, 14, "*");
+      // The pin's two ends show either side of the nose; a full bar reads as bared teeth.
+      else if (worn?.nose === "pin") dab(bridge - 1, 14, "*"), dab(bridge + 1, 14, "*");
     }
     const lenses: number[] = [];
     if (f && visible) {
@@ -945,11 +978,17 @@ class Painter {
       while (end > 0 && row[end] === ".") end--;
       const x = Math.min(end - 1, v === "front" ? 9 : v === "q" ? 13 : 14);
       for (let i = 0; i < row.length; i++) if (row[i] === "M") row[i] = "S";
-      const width = f.mouth === "narrow" || v === "side" ? 1 : 2;
-      for (let i = 0; i < width; i++) row[x + i] = "M";
-      if (f.mouth === "wide") row[x - 1] = "M";
+      row[x] = "M";
+      // In profile the line runs back from the lips, so the second pixel goes behind the first.
+      if (f.mouth !== "narrow") row[v === "side" ? x - 1 : x + 1] = "M";
+      if (f.mouth === "wide" && v !== "side") row[x - 1] = "M";
       if (f.mouth === "full" && !rig.face && face[16][x] !== ".") face[16][x] = ":";
       if (rig.face === "talk" && face[16][x] !== ".") face[16][x] = ":";
+      const lip = this.a.adornment?.lip;
+      if (lip && lip !== "none" && face[16][x] !== ".") {
+        face[16][x] = "*";
+        if (lip === "plate" && face[16][x + 1] !== ".") face[16][x + 1] = "*";
+      }
     }
     const look: Record<string, Record<string, string>> = { talk: { M: ";" }, o: { M: "b" }, grit: { M: "E" }, squint: { E: "S" } };
     const swap = rig.face && look[rig.face];
@@ -988,7 +1027,17 @@ class Painter {
     }
     for (const part of parts) {
       const chin = part in G.CHINS;
-      let rows = (chin ? G.CHINS : G.HEADS)[part === "locs" ? "long" : part]?.[v];
+      const laid = G.HEAD_OVERLAYS[part];
+      let rows = (chin ? G.CHINS : G.HEADS)[part === "locs" ? "long" : laid?.from ?? part]?.[v];
+      const over = laid?.over[v];
+      if (rows && over) {
+        rows = [...rows];
+        over[1].forEach((line, i) => {
+          const y = over[0] + i;
+          while (rows!.length <= y) rows!.push(".".repeat(20));
+          rows![y] = [...line].map((ch, x) => (ch === " " ? rows![y][x] : ch)).join("");
+        });
+      }
       if (part === "locs" && rows) rows = rows.map((row, y) => [...row].map((ch, x) =>
         ch === "." || y < 7 ? ch : y >= 15 + x % 5 && x % 3 === 2 ? "." : x % 3 === 1 ? "j" : ch).join(""));
       // A kerchief binds the crown: no hair stands above or beside its cloth.
@@ -1057,7 +1106,7 @@ class Painter {
     this.stamp(himg0, hair.map((r) => r.join("")), 0, 0);
     let himg = himg0;
     // Loose ends below the jaw swing with the stride; anything above it stays put, or it opens a seam.
-    if (Math.abs(rig.drift) >= 0.7 && parts.some((p) => ["long-band", "long", "locs", "crest", "braid", "headscarf", "bob", "hood", "veil", "wimple"].includes(p))) {
+    if (Math.abs(rig.drift) >= 0.7 && parts.some((p) => ["long-band", "long", "locs", "crest", "braid", "braids", "headscarf", "bob", "hood", "veil", "wimple"].includes(p))) {
       himg = new Img(20, 22);
       const dx = Math.sign(rig.drift) * (mir ? -1 : 1);
       for (let y = 0; y < 22; y++)

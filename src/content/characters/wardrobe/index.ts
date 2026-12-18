@@ -285,8 +285,9 @@ export function fibresFor(
 export function groomed<A extends CharacterAppearance>(a: A): A {
   const { shave, hairdress, hairDye, makeup } = a.wearing;
   const beard = shave === "clean" ? "none" : shave === "full" && a.beard === "none" ? "short" : a.beard;
-  const hairColor = hairdress === "powdered" || hairdress === "pouf" ? "#e6e2d8" : hairDye ?? a.hairColor;
-  const skin = makeup === "goth" ? mixHex(a.skin, "#f4efe8", 0.4) : makeup === "ganguro" ? mixHex(a.skin, "#7a4a2a", 0.45) : a.skin;
+  const hairColor = hairdress === "powdered" || hairdress === "pouf" ? "#e6e2d8" : hairDye ?? (makeup === "ochre" ? "#8e3f24" : a.hairColor);
+  const skin = makeup === "goth" ? mixHex(a.skin, "#f4efe8", 0.4) : makeup === "ganguro" ? mixHex(a.skin, "#7a4a2a", 0.45)
+    : makeup === "whitened" ? mixHex(a.skin, "#f6f1e8", 0.62) : makeup === "rouge" ? mixHex(a.skin, "#f6f1e8", 0.3) : makeup === "ochre" ? mixHex(a.skin, "#9c4426", 0.5) : a.skin;
   // An afro needs hair that will stand up into one.
   const wearing = hairdress === "afro" && a.face?.hairTexture !== "curly" && a.face?.hairTexture !== "coiled" ? { ...a.wearing, hairdress: "none" as const } : a.wearing;
   return beard === a.beard && hairColor === a.hairColor && skin === a.skin && wearing === a.wearing ? a : { ...a, beard, hairColor, skin, wearing };
@@ -346,17 +347,21 @@ export function wardrobeFor(
   const head = weighted(palette, w.id, "dye-head") ?? lower;
   // Sacrificing with the head covered was the toga itself drawn up.
   const headColor = headwear === "veil" && (chosen.drape === "toga" || chosen.drape === "praetexta") ? "#ebe3cc"
-    : headwear === "fez" ? dyes.madder.hex
+    : headwear === "fez" || headwear === "phrygian" ? dyes.madder.hex
     : headwear === "flat-cap" ? dyes[(["ash", "walnut", "soot"] as const)[Math.floor(random(w.id, "wardrobe-v3", "cap-color") * 3)]].hex
     // Men's felt came in a few sober shades: grey, brown, black, navy.
     : headwear === "fedora" ? dyes[(["ash", "walnut", "soot", "umber", "woad"] as const)[Math.floor(random(w.id, "wardrobe-v3", "cap-color") * 5)]].hex
-    : headwear === "bowler" || headwear === "top-hat" || headwear === "tricorne" || headwear === "bicorne" || headwear === "capotain" || headwear === "shako" || headwear === "bearskin" ? dyes.soot.hex
+    : headwear === "bowler" || headwear === "top-hat" || headwear === "tricorne" || headwear === "bicorne" || headwear === "capotain" || headwear === "shako" || headwear === "bearskin" || headwear === "eboshi" ? dyes.soot.hex
     : headwear === "wimple" || headwear === "bork" || headwear === "mobcap" ? "#ebe3cc"
+    // White, or the red-and-white or black-and-white check as one flat tone.
+    : headwear === "keffiyeh" ? (["#ebe3cc", "#ebe3cc", "#c9a59a", "#b9b6b2"] as const)[Math.floor(random(w.id, "wardrobe-v3", "cap-color") * 4)]
+    : headwear === "fur-hat" ? (["#5b4331", "#3f3029", "#7a6248", "#8d8478"] as const)[Math.floor(random(w.id, "wardrobe-v3", "cap-color") * 4)]
     : chosen.mask === "beak" ? dyes.soot.hex
     : straw || headwear === "boater" || headwear === "pith-helmet" ? dyes.undyed.hex
     : head ? dyes[head].hex : base.lowerColor;
-  const neck = chosen.neck as "none" | "beads" | "chain" | undefined;
-  const over = chosen.over as
+  const neck = chosen.neck as "none" | NonNullable<CharacterAppearance["wearing"]["neckStyle"]> | undefined;
+  // A poncho already covers the shoulders; a cape over it hid all but a patch of it.
+  const over = garment === "poncho" ? "none" : chosen.over as
     | "none"
     | "cloak"
     | "mantle"
@@ -409,7 +414,7 @@ export function wardrobeFor(
       (chosen.eyewear as CharacterAppearance["wearing"]["eyewear"]) ?? "none",
     ...(neck && {
       necklace: neck !== "none",
-      neckStyle: neck === "chain" ? ("chain" as const) : ("beads" as const),
+      neckStyle: neck === "none" ? undefined : neck,
     }),
     cloak: over === "cloak",
     mantle: over === "mantle",
@@ -423,7 +428,8 @@ export function wardrobeFor(
     wrist: chosen.wrist as CharacterAppearance["wearing"]["wrist"],
     neckwear: chosen.neckwear as CharacterAppearance["wearing"]["neckwear"],
     trimPattern: chosen.trimPattern as CharacterAppearance["wearing"]["trimPattern"],
-    hairOrnament: chosen.hairOrnament as CharacterAppearance["wearing"]["hairOrnament"],
+    // Nothing pins into a shaved head.
+    hairOrnament: chosen.hairdress === "shaven" || chosen.hairdress === "sidelock" ? "none" : chosen.hairOrnament as CharacterAppearance["wearing"]["hairOrnament"],
     // A ribbon or feather needs a hat to sit on.
     hatTrim: ["none", "flat-cap", "ball-cap", "kerchief", "headscarf", "crown", "nemes", "mian", "kanmuri", "gat", "wimple", "bork", "dastar", "mobcap"].includes(headwear) ? undefined : (chosen.hatTrim as CharacterAppearance["wearing"]["hatTrim"]),
     waistcoat: chosen.waistcoat as CharacterAppearance["wearing"]["waistcoat"],
@@ -433,6 +439,7 @@ export function wardrobeFor(
     shave: chosen.shave as CharacterAppearance["wearing"]["shave"],
     makeup: chosen.makeup as CharacterAppearance["wearing"]["makeup"],
     hairDye: chosen.hairDye as string | undefined,
+    drapeColor: chosen.drapeDye as string | undefined,
     silhouette: chosen.silhouette as CharacterAppearance["wearing"]["silhouette"],
     mask: chosen.mask as CharacterAppearance["wearing"]["mask"],
     // A load rides on bare hair or a cloth, not on a crowned or brimmed hat.

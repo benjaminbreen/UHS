@@ -32,6 +32,7 @@ import type {
 } from "../../../core/character";
 import type { CharacterScope, Rank } from "../context-types";
 import type { DyeId, Material } from "./cloth";
+import type { neckStyles } from "../../../core/character";
 
 export type Garment = (typeof garments)[number];
 export type Headwear = (typeof headwear)[number];
@@ -110,7 +111,7 @@ export type GarmentKit = {
   motif?: readonly Option<Motif>[];
   eyewear?: readonly Option<(typeof eyewear)[number]>[];
   /** A kit that says nothing leaves the base roll's necklace alone. */
-  neck?: readonly Option<"none" | "beads" | "chain">[];
+  neck?: readonly Option<"none" | (typeof neckStyles)[number]>[];
   accessory?: readonly Option<Accessory>[];
   apron?: readonly Option<(typeof aprons)[number]>[];
   bag?: readonly Option<(typeof bags)[number]>[];
@@ -127,6 +128,8 @@ export type GarmentKit = {
   makeup?: readonly Option<(typeof makeups)[number]>[];
   /** A hex colour the hair is dyed or bleached. */
   hairDye?: readonly Option<string>[];
+  /** The colour of a draped cloth. */
+  drapeDye?: readonly Option<string>[];
   silhouette?: readonly Option<(typeof silhouettes)[number]>[];
   mask?: readonly Option<(typeof masks)[number]>[];
   headLoad?: readonly Option<(typeof headLoads)[number]>[];
@@ -184,6 +187,7 @@ export const wardrobeSlots = [
   "shave",
   "makeup",
   "hairDye",
+  "drapeDye",
   "silhouette",
   "mask",
   "headLoad",

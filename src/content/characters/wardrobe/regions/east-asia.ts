@@ -28,6 +28,13 @@ export const eastAsia: readonly GarmentKit[] = [
       { value: "walking-cane", weight: 1, ages: ["elder"] }, { value: "none", weight: 4 }],
   },
   {
+    id: "japan-early",
+    label: "Japan · bare heads and straw hats before the kosode",
+    scope: { years: [300, 1500], cultures: ["east-asian"], bounds: [130, 30, 146, 46] },
+    // The continent's cloth cap was court dress here; working people went bareheaded or under straw.
+    headwear: [{ value: "none", weight: 8 }, { value: "conical", weight: 3, livelihoods: ["farmer", "fisher"] }],
+  },
+  {
     id: "ea-early",
     label: "East Asia · hemp and the wrapped robe",
     scope: { years: [-2000, 600], cultures: ["east-asian"] },

@@ -55,14 +55,15 @@ const sandals = { footwear: [g("sandals" as const)] };
 export const guards: readonly GarmentKit[] = [
   kit("greek", "Hoplite and phalanx: bronze, the round shield, the spear", { years: [-1500, -100], cultures: ["european"] }, {
     garment: [g("tunic")], ...sandals,
-    headwear: [g("helmet", 6), g("none", 1)],
+    // The bronze bowl with cheek guards; a horsehair crest on about one in three.
+    headwear: [g("galea", 6), g("none", 1)], hatTrim: [g("feather", 1), g("none", 2)],
     armour: [g("cuirass", 3), g("quilted", 3)], armourColor: [g(BRONZE)],
     shield: [g("round")], shieldColor: [g(BRONZE, 2), g(PAINTED, 1)], shieldMark: [g("none", 2), g("lambda", 1)],
     accessory: arms(["spear", 1]),
   }),
   kit("roman", "Legion and city cohort: mail and the long shield", { years: [-100, 400], cultures: ["european"] }, {
     garment: [g("tunic")], ...sandals,
-    headwear: [g("helmet")],
+    headwear: [g("galea")], hatTrim: [g("none")],
     armour: [g("mail", 5), g("cuirass", 2)], armourColor: [g(IRON)],
     shield: [g("tall")], shieldColor: [g(PAINTED)], shieldMark: [g("rim")],
     accessory: arms(["spear", 1]),
@@ -70,7 +71,7 @@ export const guards: readonly GarmentKit[] = [
   // Over the gentry kit (3.5), which would otherwise put a centurion in a toga.
   { ...kit("centurion", "The centurion: mail, greaves, the vine staff", { years: [-300, 400], cultures: ["european"] }, {
     garment: [g("tunic", 1, { roles: undefined, livelihoods: ["army-officer"] })], footwear: [g("sandals", 1, { roles: undefined, livelihoods: ["army-officer"] })],
-    headwear: [g("helmet", 1, { roles: undefined, livelihoods: ["army-officer"] })],
+    headwear: [g("galea", 1, { roles: undefined, livelihoods: ["army-officer"] })], hatTrim: [g("feather", 1, { roles: undefined, livelihoods: ["army-officer"] })],
     over: [g("cloak", 1, { roles: undefined, livelihoods: ["army-officer"] })],
     drape: [g("none", 1, { roles: undefined, livelihoods: ["army-officer"] })],
     armour: [g("mail", 1, { roles: undefined, livelihoods: ["army-officer"] })], armourColor: [g(IRON, 1, { roles: undefined, livelihoods: ["army-officer"] })],
@@ -102,7 +103,7 @@ export const guards: readonly GarmentKit[] = [
   }),
   kit("pike-and-shot", "Halberdier and arquebusier: morion and breastplate", { years: [1450, 1650], cultures: ["european"] }, {
     garment: [g("coat", 2), g("tunic", 1)],
-    headwear: [g("kettle", 6), g("helmet", 1)],
+    headwear: [g("morion", 5), g("kettle", 2), g("helmet", 1)],
     armour: [g("cuirass", 5), g("quilted", 2), g("none", 2)], armourColor: [g(IRON)],
     shield: [g("none")],
     accessory: arms(["halberd", 5], ["spear", 2], ["musket", 2]),

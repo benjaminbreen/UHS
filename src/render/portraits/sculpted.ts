@@ -6,7 +6,7 @@ const luma = (c: string) => {
   const v = parseInt(c.slice(1, 7), 16);
   return (0.3 * (v >> 16) + 0.59 * ((v >> 8) & 255) + 0.11 * (v & 255)) / 255;
 };
-import { clothColours } from "../characters/cloth";
+import { clothColours, fabricLight } from "../characters/cloth";
 import type { Expression as Face } from "./constructed";
 import { MAT, Raster, tones, type Mat, type Pt, type Tones } from "./raster";
 import { smallMemoryDevice } from "../../runtime/device";
@@ -28,10 +28,12 @@ const FELT_BAND = 16 as Mat;
 const LAPEL = 17 as Mat;
 const CHAIN = 18 as Mat;
 const PRINT = 19 as Mat;
+const BEAD = 20 as Mat;
+const DRAPE = 21 as Mat;
+const PURPLE = 22 as Mat;
 
 /** Screen position of the model origin (between the eyes, a little behind). */
 const OX = 31;
-const OY = 31;
 const YAW = 0.5;
 /** Screen pixels per model unit. */
 const SCALE = 1.12;
@@ -58,6 +60,13 @@ function sphere(p: V, cx: number, cy: number, cz: number, r: number) {
 function ellipsoid(p: V, cx: number, cy: number, cz: number, rx: number, ry: number, rz: number) {
   const x = p[0] - cx, y = p[1] - cy, z = p[2] - cz;
   const k0 = len3(x / rx, y / ry, z / rz);
+  const k1 = len3(x / (rx * rx), y / (ry * ry), z / (rz * rz));
+  return (k0 * (k0 - 1)) / (k1 || 1e-6);
+}
+/** An ellipsoid whose outline in x and y runs from an ellipse (n = 2) toward a rounded box; its section at x = 0 does not change. */
+function squaredEgg(p: V, cx: number, cy: number, cz: number, rx: number, ry: number, rz: number, n: number) {
+  const x = p[0] - cx, y = p[1] - cy, z = p[2] - cz;
+  const k0 = Math.hypot((Math.abs(x / rx) ** n + Math.abs(y / ry) ** n) ** (1 / n), z / rz);
   const k1 = len3(x / (rx * rx), y / (ry * ry), z / (rz * rz));
   return (k0 * (k0 - 1)) / (k1 || 1e-6);
 }
@@ -90,7 +99,14 @@ function smin(a: number, b: number, k: number) {
 }
 const smax = (a: number, b: number, k: number) => -smin(-a, -b, k);
 
+/** Headroom, in model units above the usual top of the frame, that a tall hat or dressed head needs.
+ * The bust sits that much lower in the picture and loses the same off the chest. */
+const TALL: Record<string, number> = { "top-hat": 5, gat: 3, eboshi: 5, headtie: 5, fontange: 5, pouf: 5, beehive: 3 };
+
 type Model = {
+  /** The highest a shape may stand, and how many pixels the bust is lowered to show it. */
+  top: number;
+  drop: number;
   a: CharacterAppearance;
   face: CharacterFace;
   age: number;
@@ -107,6 +123,11 @@ type Model = {
   chinR: number;
   cheek: number;
   chinOut: number;
+  chinW: number;
+  jawCorner: number;
+  socket: number;
+  earOut: number;
+  earSize: number;
   cleft: boolean;
   ridge: number;
   nose: { len: number; out: number; wide: number; tip: number; tipZ: number; hump: number; droop: number };
@@ -142,14 +163,14 @@ const spread = (m: { seed: string; lineage?: string }, key: string, span: number
 
 const NOSES: Record<string, [len: number, out: number, wide: number, tip: number, hump: number, droop: number]> = {
   straight: [7.5, 3.4, 1.15, 1.8, 0, 0],
-  aquiline: [8, 4, 1.1, 1.7, 1.3, 0.4],
-  hooked: [8.5, 4.2, 1.15, 1.8, 1.5, 1.4],
-  broad: [6.5, 2.6, 2.2, 2.4, 0, 0],
-  bulbous: [6.6, 3.2, 1.6, 2.9, 0, 0.3],
-  snub: [5.4, 2.8, 1.2, 1.8, 0, -1.2],
-  short: [5.6, 2.9, 1.25, 1.8, 0, 0],
-  narrow: [8, 3.6, 0.9, 1.4, 0.4, 0],
-  flat: [5, 1.7, 2.3, 2.2, 0, 0],
+  aquiline: [8.5, 4.4, 1.05, 1.6, 1.8, 0.5],
+  hooked: [8.9, 4.5, 1.15, 1.9, 2, 1.8],
+  broad: [6.6, 2.7, 2.7, 2.6, 0, 0],
+  bulbous: [6.8, 3.4, 1.7, 3.4, 0, 0.4],
+  snub: [5, 2.9, 1.25, 1.9, 0, -1.6],
+  short: [5.2, 2.8, 1.2, 1.7, 0, 0],
+  narrow: [8.3, 3.8, 0.75, 1.2, 0.4, 0],
+  flat: [5.2, 1.5, 2.6, 2.3, 0, 0],
 };
 const MOUTHS: Record<string, [w: number, u: number, l: number]> = {
   narrow: [5.5, 0.8, 1.1],
@@ -203,19 +224,20 @@ function model(a: CharacterAppearance, age: number): Model {
   const old = clamp((age - 36 - trait(s, "age-onset") * 10) / 40, 0, 1);
   const sag = clamp((age - 56 - trait(s, "age-onset") * 8) / 24, 0, 1);
   const youth = !child ? clamp((38 - age) / 20, 0, 1) : 0;
-  const lipBase = mix(skinHex, lightness > 170 ? "#c4506a" : "#7a2e3c", (female ? 0.35 : 0.25) * (1 - old * 0.4));
+  const painted = ["rouge", "lipstick", "whitened"].includes(a.wearing.makeup ?? "");
+  const lipBase = painted ? mix(skinHex, "#b0242c", 0.72) : mix(skinHex, lightness > 170 ? "#c4506a" : "#7a2e3c", (female ? 0.35 : 0.25) * (1 - old * 0.4));
   const ph = a.physique ?? { strength: 50, sex: "unspecified" as const };
   const strength = ph.strength ?? 50, mass = ph.mass ?? 50, full = clamp((mass - 50) / 45, -1, 1);
   let headW = 13.8, headH = 16.5, jawW = 10.9, chinY = -15.5, chinR = 4.2;
   switch (a.head) {
-    case "round": headW += 1; headH -= 1; jawW += 0.8; chinY += 0.5; break;
-    case "long": headW -= 0.6; headH += 1.4; chinY -= 1.1; break;
-    case "broad": headW += 1.6; jawW += 1.4; break;
-    case "oval": jawW -= 1; chinY -= 0.8; break;
+    case "round": headW += 1.3; headH -= 1.3; jawW += 1.1; chinY += 0.5; break;
+    case "long": headW -= 0.9; headH += 1.9; chinY -= 1.3; break;
+    case "broad": headW += 2; jawW += 1.9; break;
+    case "oval": jawW -= 1.2; chinY -= 0.8; break;
   }
   switch (a.jaw) {
-    case "square": jawW += 1.5; chinR += 0.7; break;
-    case "pointed": jawW -= 2; chinR -= 1; chinY -= 0.8; break;
+    case "square": jawW += 2; chinR += 0.9; break;
+    case "pointed": jawW -= 2.2; chinR -= 1.1; chinY -= 0.8; break;
     case "soft": jawW += 0.6; chinR += 0.4; break;
     case "small": jawW -= 1.1; chinY += 0.8; break;
   }
@@ -231,28 +253,30 @@ function model(a: CharacterAppearance, age: number): Model {
   headH -= 2.4;
   jawW = Math.max(jawW, headW * (child ? 0.72 : female ? 0.7 : 0.75));
   chinR += 0.8;
-  headW += spread(s, "head-w", 1);
-  headH += spread(s, "head-h", 1.2);
-  jawW += spread(s, "jaw-w", 1.2);
-  chinR = Math.max(child ? 3 : 3.7, chinR + spread(s, "chin-r", 0.6));
-  chinY += spread(s, "chin-y", 1.2);
-  if (!child)
-    jawW = clamp(jawW, headW * (female ? 0.65 : 0.69), headW * (trait(s, "jaw-width") > 0.95 ? 0.98 : female ? 0.84 : 0.9));
+  headW += spread(s, "head-w", 1.5);
+  headH += spread(s, "head-h", 1.8);
+  jawW += spread(s, "jaw-w", 1.9);
+  chinR = Math.max(child ? 3 : 3.6, chinR + spread(s, "chin-r", 0.7));
+  chinY += spread(s, "chin-y", 1.3);
+  if (!child) jawW = clamp(jawW, headW * (female ? 0.63 : 0.67), headW * (female ? 0.9 : 0.97));
   const [len0, out, wide, tip, hump, droop] = NOSES[face.nose] ?? NOSES.straight;
   const len = len0 + old * 0.7;
-  const noseLen = (len + spread(s, "nose-len", 0.9)) * (child ? 0.65 : female ? 0.88 : 1);
+  const noseLen = (len + spread(s, "nose-len", 1.3)) * (child ? 0.65 : female ? 0.88 : 1);
   const noseBase = 1.5 - noseLen + droop * -0.35;
   const bridge = face.noseBridge ?? "average";
-  const projection = (out + (bridge === "high" ? 0.9 : bridge === "low" ? -0.8 : 0) + spread(s, "nose-out", 0.5)) * (child ? 0.6 : female ? 0.85 : 1);
+  const projection = (out + (bridge === "high" ? 0.9 : bridge === "low" ? -0.8 : 0) + spread(s, "nose-out", 0.8)) * (child ? 0.6 : female ? 0.85 : 1);
   const cheekPlane = Math.max(12, -1.5 + (headW + 1) * Math.sqrt(Math.max(0, 1 - ((noseBase - 4.5) / headH) ** 2)));
   const [mw, u, l] = MOUTHS[face.mouth] ?? MOUTHS.soft;
 
   const c = clothColours(a.wearing);
   const cloth = tones(c.top, "cloth");
-  const upper = Math.max(0.9, u + 0.1 + (female ? 0.2 : 0) + spread(s, "upper", 0.3) - old * 0.5);
+  const upper = Math.max(0.9, u + 0.1 + (female ? 0.2 : 0) + spread(s, "upper", 0.5) - old * 0.5);
   // The lower lip is usually a little fuller than the upper, never twice it.
-  const lower = clamp(l + 0.3 + (female ? 0.2 : 0) + spread(s, "lower", 0.3) - old * 0.3, 1, upper * 1.3 + 0.2);
+  const lower = clamp(l + 0.3 + (female ? 0.2 : 0) + spread(s, "lower", 0.5) - old * 0.3, 1, upper * 1.3 + 0.2);
+  const worn = a.wearing.headwear ?? "none";
+  const room = child ? 0 : TALL[worn] ?? (worn === "none" ? TALL[a.wearing.hairdress ?? ""] ?? 0 : 0);
   return {
+    top: 27 + room, drop: Math.round(room * SCALE),
     a, face, age, female, child, seed, skin, hair, lip: tones(lipBase, "skin"),
     ramps: {
       [MAT.skin]: skin,
@@ -260,6 +284,8 @@ function model(a: CharacterAppearance, age: number): Model {
       [MAT.cloth]: cloth,
       [CHAIN]: tones("#b5b9b8", "cloth"),
       [PRINT]: tones(c.trim, "cloth"),
+      // Faience blue, carnelian or green stone, by wearer.
+      [BEAD]: tones((["#3f8fa0", "#b5482f", "#3d7a5c"] as const)[Math.min(2, Math.floor(roll({ seed }, "bead") * 3))], "cloth"),
       [LAPEL]: tones(mix(c.top, cloth.light, 0.22), "cloth"),
       [MAT.trim]: tones(c.trim, "cloth"),
       [MAT.metal]: tones({ gold: "#d9a441", silver: "#c8ccd4", copper: "#c07040", bone: "#e8dcc0", shell: "#f0e0d0", jet: "#34303c" }[a.adornment?.metal ?? "gold"] ?? "#d9a441", "cloth"),
@@ -272,32 +298,42 @@ function model(a: CharacterAppearance, age: number): Model {
       [VEST]: tones(c.vest, "cloth"),
       [SHAWL]: tones(c.shawl, "cloth"),
       [PLUME]: tones(c.plume, "cloth"),
+      [DRAPE]: tones(c.drape, "cloth"),
+      [PURPLE]: tones("#6d2c52", "cloth"),
       [LOWER]: tones(c.lower, "cloth"),
       [APRON]: tones(c.apron, "cloth"),
     },
     headW, headH, jawW, chinY, chinR,
     // Most cheekbones are quiet; a few people have them high and sculpted.
-    cheek: Math.max(1.4, 2.3 + trait(s, "cheekbone") ** 2 * (!child ? female ? 2 : 1.5 : 2.6) + full * 0.8 + youth * 0.65 - old + (female ? 0.4 : 0) - (rec.gaunt ?? 0) * 0.8),
-    chinOut: !child
-      ? trait(s, "chin-profile") < 0.05 ? -0.9 : trait(s, "chin-profile") > 0.95 ? 1.5 : 0.35 + spread(s, "chin-out", 0.35)
-      : spread(s, "chin-out", 0.9) + (!female && !child ? 0.4 : 0),
+    cheek: Math.max(1.4, 2.2 + trait(s, "cheekbone") ** 1.8 * (!child ? female ? 2.3 : 1.8 : 2.6) + full * 0.8 + youth * 0.65 - old + (female ? 0.4 : 0) - (rec.gaunt ?? 0) * 0.8),
+    // From a chin that falls back under the lip to a firm one. Further forward than this it is a ball in three-quarter view.
+    chinOut: child ? spread(s, "chin-out", 0.9)
+      : trait(s, "chin-profile") < 0.07 ? -0.8 : (female ? 0.05 : 0.15) + trait(s, "chin-out") * (female ? 0.55 : 0.7),
+    // Much wider than this and the chin's far side shows as a ball in three-quarter view.
+    chinW: child ? 1.12 : 1 + trait(s, "chin-width") * 0.3 + (a.jaw === "square" ? 0.08 : a.jaw === "pointed" ? -0.1 : 0) - (female ? 0.05 : 0),
+    // The angle of the jaw under the ear: absent on most faces, square and low on some.
+    jawCorner: child ? 0 : clamp((trait(s, "jaw-angle") - 0.45) * 2.2 + (a.jaw === "square" ? 0.5 : a.jaw === "pointed" || a.jaw === "small" ? -0.4 : 0) - (female ? 0.3 : 0), 0, 1.3),
+    socket: 2.9 + trait(s, "eye-depth") * 0.6,
+    earOut: 1.4 + trait(s, "ear-out") ** 3 * 1.5,
+    earSize: spread(s, "ear-size", 0.7),
     cleft: !female && !child && trait(s, "cleft") > 0.72,
-    ridge: female || child ? 1.4 : 1.8 + trait(s, "brow-ridge") * 0.9,
+    ridge: female || child ? 1.3 + trait(s, "brow-ridge") * 0.35 : 1.6 + trait(s, "brow-ridge") ** 1.5 * 1.6,
     nose: {
       len: noseLen,
       out: projection,
       tipZ: cheekPlane + 0.45 + projection * 0.66,
       // A low bridge goes with broad wings.
-      wide: (wide + (bridge === "low" ? 0.45 : 0) + spread(s, "nose-wide", 0.25)) * (female ? 0.92 : 1),
-      tip: tip + spread(s, "nose-tip", 0.3),
+      wide: Math.max(0.7, wide + (bridge === "low" ? 0.45 : 0) + spread(s, "nose-wide", 0.4)) * (female ? 0.92 : 1),
+      tip: tip + spread(s, "nose-tip", 0.45),
       hump, droop,
     },
-    mouthW: (mw + 2 + spread(s, "mouth-w", 0.8)) * (child ? 0.75 : 1),
-    mouthY: noseBase + (chinY - chinR * 0.55 - noseBase) * 0.43,
+    mouthW: (mw + 2 + spread(s, "mouth-w", 1.4)) * (child ? 0.75 : 1),
+    // A short or a long upper lip.
+    mouthY: noseBase + (chinY - chinR * 0.55 - noseBase) * (0.38 + trait(s, "philtrum") * 0.1),
     upper, lower,
     neck: (8.6 + (strength - 50) * 0.03 + full * 1 - (female ? 1.4 : 0)) * (child ? 0.85 : 1),
     old, sag, full,
-    eyeX: 5.9 + (face.eyeSpacing === "wide" ? 0.7 : face.eyeSpacing === "close" ? -0.4 : 0) + spread(s, "eye-x", 0.3),
+    eyeX: 5.9 + (face.eyeSpacing === "wide" ? 0.7 : face.eyeSpacing === "close" ? -0.4 : 0) + spread(s, "eye-x", 0.5),
     hairline: 11.3 + ({ low: -1.5, average: 0, high: 1.8, "widows-peak": 0 }[face.hairline] ?? 0)
       + old * (female ? 0.5 : 1 + trait(s, "recession") * 2.3),
     shoulder: 21.5 + (strength - 50) * 0.07 + full * 2.2 + (a.height ?? 0) * 0.8 - (female ? 3 : 0) - old * 1.5 - (child ? 6 : 0),
@@ -309,8 +345,17 @@ function model(a: CharacterAppearance, age: number): Model {
 
 const BARE = ["none", "loincloth", "skirt"];
 // The sprite draws a skirt with a bodice or blouse above it unless it has no sleeves.
-const garmentOf = (w: CharacterAppearance["wearing"]) => (w.garment === "skirt" && w.sleeves !== "none" ? "shirt" : w.garment);
-const HIDES_HAIR = ["hood", "headscarf", "veil", "wrap", "turban", "helmet", "wig", "kabuto", "jaguar", "eagle", "nemes", "wimple", "hennin", "dastar"];
+// A robe folded left over right and held by a sash (kosode, hanfu, deel) has the crossed collar of `robe`, not an open front.
+const garmentOf = (w: CharacterAppearance["wearing"]) => (w.garment === "skirt" && w.sleeves !== "none" ? "shirt" : w.garment === "open-robe" && w.front === "cross" ? "robe" : w.garment);
+/** Dressed hair in the styles the bust has: shaved, worn up or worn down. The rest keep the person's own. */
+const DRESSED: Partial<Record<NonNullable<CharacterAppearance["wearing"]["hairdress"]>, CharacterAppearance["hair"]>> = {
+  shaven: "bald", crest: "topknot",
+  heian: "long", long: "long", locs: "long", bob: "bob", afro: "curls",
+};
+/** Hair and wigs the bust models as their own mass, not as a cut of the person's hair. */
+const PERIOD = ["periwig", "ringlets", "fontange", "close-curls", "pouf", "hedgehog", "tied", "powdered", "chonmage", "queue", "tonsure", "shimada", "bun", "beehive",
+  "braids", "braid-loops", "sidelock", "pompadour", "rolls", "crown-braid", "side-buns", "horns"];
+const HIDES_HAIR = ["hood", "headscarf", "veil", "wrap", "turban", "helmet", "galea", "wig", "kabuto", "jaguar", "eagle", "nemes", "wimple", "hennin", "dastar", "keffiyeh", "headtie"];
 
 /** Fibonacci points on a unit sphere, for placing curls. */
 const DIRS: V[] = Array.from({ length: 90 }, (_, i) => {
@@ -322,7 +367,7 @@ const DIRS: V[] = Array.from({ length: 90 }, (_, i) => {
 type Scene = (pb: V, ph: V) => Hit;
 
 function build(m: Model): Scene {
-  const a = m.a, n = m.nose, hw = a.wearing.headwear, style = a.hair;
+  const a = m.a, n = m.nose, hw = a.wearing.headwear, style = DRESSED[a.wearing.hairdress ?? "none"] ?? a.hair;
   const tex = style === "curls" && m.face.hairTexture === "straight" ? "curly" : m.face.hairTexture;
   const garment = garmentOf(a.wearing);
   const curly = tex === "curly" || tex === "coiled" || style === "curls";
@@ -339,31 +384,35 @@ function build(m: Model): Scene {
   const bridge: V = [0, (root[1] + point[1]) * 0.5, (root[2] + point[2]) * 0.5 + n.hump * 0.55];
   const head = (p: V) => {
     let d = cranium(p);
-    d = smin(d, ellipsoid(p, 0, jawY, 2.5, m.jawW, jawHeight, jawDepth), 6);
+    // A square jaw is the same egg with a squarer outline from the front and the same profile from the
+    // side. Added masses, at the corners or under the chin, read as swellings.
+    d = smin(d, squaredEgg(p, 0, jawY, 2.5, m.jawW, jawHeight, jawDepth, 2 + m.jawCorner * 0.9), 6);
     const cz = (adult ? 8 : 6.3) + m.chinOut;
     d = smin(d, adult
-      ? ellipsoid(p, 0, m.chinY + m.chinR * 0.45, cz, m.chinR * 1.12, m.chinR * 0.85, m.chinR * 0.85)
+      ? ellipsoid(p, 0, m.chinY + m.chinR * 0.45, cz, m.chinR * m.chinW, m.chinR * 0.85, m.chinR * 0.85)
       : sphere(p, 0, m.chinY + m.chinR * 0.6, cz, m.chinR), 3.5);
     if (m.cleft) d = smax(d, -capsule(p, [0, m.chinY + m.chinR * 0.9, cz + m.chinR - 0.2], [0, m.chinY - 0.2, cz + m.chinR * 0.7], 0.5), 0.4);
     const cheekY = (adult ? m.female ? -2 : -1.7 : -2.5) - m.sag * 1.2;
+    // Inside the skull's width, or a narrow head grows lumps at the cheekbones.
+    const cheekX = Math.min(m.eyeX + 2.5, m.headW * 0.93 - m.cheek);
     for (const side of [-1, 1]) d = smin(d, adult
-      ? ellipsoid(p, side * (m.eyeX + 2.5), cheekY, 6.2, m.cheek * 0.95, m.cheek * (m.female ? 0.95 : 0.72), m.cheek)
-      : sphere(p, side * (m.eyeX + 2.5), cheekY, 6.2, m.cheek), 4);
+      ? ellipsoid(p, side * cheekX, cheekY, 6.2, m.cheek * 0.95, m.cheek * (m.female ? 0.95 : 0.72), m.cheek)
+      : sphere(p, side * cheekX, cheekY, 6.2, m.cheek), 4);
     if (m.sag > 0.1) for (const side of [-1, 1])
       d = smin(d, ellipsoid(p, side * (m.jawW - 2.8), -10 - m.sag, 5.2, 2 + m.sag * 0.5, 3.8, 3), 2 * m.sag);
     d = smin(d, capsule(p, [-7.5, 5.2, 9.2], [7.5, 5.2, 9.2], m.ridge), 3);
 
-    d = smax(d, -sphere(p, -m.eyeX, 1.8, 13.2, 3.1), 1.6);
-    d = smax(d, -sphere(p, m.eyeX, 1.8, 13.2, 3.1), 1.6);
+    d = smax(d, -sphere(p, -m.eyeX, 1.8, 13.2, m.socket), 1.6);
+    d = smax(d, -sphere(p, m.eyeX, 1.8, 13.2, m.socket), 1.6);
     const ridge = Math.min(capsule(p, root, bridge, 1 + n.wide * 0.28), capsule(p, bridge, point, 0.86 + n.wide * 0.27));
     const tip = ellipsoid(p, 0, point[1], point[2] - 0.2, n.tip * 0.78, 1.1 + n.tip * 0.16, n.tip * 0.78);
     const wings = ellipsoid(p, 0, nY + 0.35, n.tipZ - n.out * 0.55 - 0.8, 1.4 + n.wide * 1.24, 1.1, 1.35);
     d = smin(d, smin(smin(ridge, tip, 1.25), wings, 1.4), 1.95);
     d = smin(d, ellipsoid(p, 0, mouthY, 9.1, m.mouthW * 0.69, 3.3, 3.1), 2.5);
     // Ears.
-    const ear = 4.6 + m.old * 0.8;
-    d = smin(d, ellipsoid(p, -m.headW + 0.4, -m.old * 0.6, -0.5, 1.6, ear, 3), 1.2);
-    d = smin(d, ellipsoid(p, m.headW - 0.4, -m.old * 0.6, -0.5, 1.6, ear, 3), 1.2);
+    const ear = 4.6 + m.earSize + m.old * 0.8;
+    d = smin(d, ellipsoid(p, -m.headW + 0.4, -m.old * 0.6, -0.5, m.earOut, ear, 3), 1.2);
+    d = smin(d, ellipsoid(p, m.headW - 0.4, -m.old * 0.6, -0.5, m.earOut, ear, 3), 1.2);
 
     return d;
   };
@@ -411,8 +460,182 @@ function build(m: Model): Scene {
     for (const side of [-1, 1]) for (let k = 0; k < (style === "bob" ? 5 : 10); k++)
       curlCentres.push([side * (m.headW + 1.7 + Math.sin(k * 1.7 + hairPhase) * 0.6), -3 - k * 3.1, 4.5]);
   const curlRadii = curlCentres.map((_, i) => curlSize * (0.9 + Math.sin(i * 2.4 + hairPhase) * 0.18));
+  const dress = a.wearing.hairdress ?? "none";
+  const period = PERIOD.includes(dress) && !hidden && (!m.child || dress === "sidelock");
+  /** A cap of hair from above the forehead, down over the temples and ears to the nape. */
+  const coifLine = (x: number, z: number) => m.hairline + 2.6 - (x / m.headW) ** 2 * 5 - clamp((7.5 - z) * 3.2, 0, 27);
+  const coif = (p: V, t: number) => smax(cranium(p) - t, coifLine(p[0], p[2]) - p[1], 1);
+  /** Hair drawn back off the forehead into curls rolled over the ears and a queue behind: a man's own hair tied, or the powdered wig. */
+  const rolled = (p: V, tiers: number): number => {
+    const q: V = [-Math.abs(p[0]), p[1], p[2]], W = m.headW;
+    let d = smin(coif(p, 2.5), ellipsoid(p, 0, m.hairline + 2.6, 4.5, W - 3, 3.4, 6.5), 2.2);
+    if (d < 2 && p[1] > m.hairline - 2) d += 0.22 * Math.abs(Math.sin(p[0] * 1.5));
+    for (let k = 0; k < tiers; k++) d = smin(d, capsule(q, [-W - 0.8, -0.5 - k * 4.6, 5.5], [-W - 1, -1 - k * 4.6, -6], 2.3), 0.4);
+    return smin(d, capsule(p, [0, -5, -W - 1.5], [0, -21, -W - 3], 2.1), 2);
+  };
+  const periodHair = (p: V): number => {
+    const q: V = [-Math.abs(p[0]), p[1], p[2]], W = m.headW, HL = m.hairline, top = 4.5 + m.headH;
+    const parting = (depth: number) => depth * Math.exp(-(p[0] * p[0]) / 2) * clamp((p[1] - HL) / 3, 0, 1) * clamp((p[2] + 9) / 5, 0, 1);
+    const ripple = (size: number) => Math.sin(p[0] * 1.3 + Math.sin(p[2] * 0.9 + hairPhase)) * Math.sin(p[1] * 1.2 + p[2] * 0.7) * size;
+    switch (dress) {
+      case "tied": case "powdered": return rolled(p, 1);
+      // A plait from behind each ear, forward over the shoulder to the chest.
+      case "braids": {
+        let d = coif(p, 1.6) + parting(0.9);
+        for (let k = 0; k < 11; k++) d = smin(d, sphere(q, -W - 0.8 - Math.min(k, 6) * 0.3, -1 - k * 3.3, -1 + Math.min(k, 6) * 1.25, 2.4 - k * 0.06), 0.3);
+        return d;
+      }
+      // The crown shaved, a fringe left over the brow, and the side hair plaited into a loop behind each ear.
+      case "braid-loops": {
+        let d = smax(coif(p, 1.3), -ellipsoid(p, 0, top, -1, W * 0.72, 8.5, W + 2), 1);
+        d = Math.min(d, smax(cranium(p) - 1.1, ellipsoid(p, 0, HL - 0.4, W, 6, 3.2, 9), 0.9));
+        for (let k = 0; k < 9; k++) d = smin(d, sphere(q, -W - 2, -7 + Math.cos(k * 0.7) * 5.4, -3 + Math.sin(k * 0.7) * 3.2, 1.7), 0.25);
+        return d;
+      }
+      // One plait left on the near side of a shaved head, curling at its end.
+      case "sidelock": {
+        let d = ellipsoid(p, -W + 1.5, 9, 0, 2.6, 3.4, 3.4);
+        for (let k = 0; k < 8; k++) d = smin(d, sphere(p, -W - 1.1 - Math.sin(k * 0.5) * 0.9, 6 - k * 2.7, 0.5 + (k > 5 ? (k - 5) * 1.3 : 0), 2.3 - k * 0.05), 0.3);
+        return d;
+      }
+      // Swept up full and soft from the face over a pad to a knot on the crown.
+      case "pompadour": return smin(smin(coif(p, 2.2), ellipsoid(p, 0, HL + 3.6, 0.5, W + 1.6, 6.2, W + 1.2), 2.6), sphere(p, 0, top + 1.2, -4, 4.1), 1.2);
+      // A roll pinned up each side of the parting, the rest in curls round the collar.
+      case "rolls": {
+        let d = smin(coif(p, 1.8), capsule(q, [-6.2, HL + 3.6, 0], [-3.6, HL + 4.8, 8], 2.9), 0.6);
+        for (let k = 0; k < 6; k++) {
+          const t = k * 0.32;
+          d = smin(d, sphere(q, -(W + 1.6) * Math.cos(t), -9.5 + Math.sin(k * 2.1 + hairPhase) * 1.1, -1.5 - (W + 2.6) * Math.sin(t), 3.1), 0.35);
+        }
+        return smin(d, ellipsoid(p, 0, -3, -7, W + 0.8, 8, W - 1.5), 1.5) + parting(0.7);
+      }
+      // A thick plait wound round the head above the hairline.
+      case "crown-braid": {
+        let d = coif(p, 1.5) + parting(0.7);
+        for (let k = 0; k < 16; k++) {
+          const t = k * Math.PI / 8, y = HL + 2.6 + Math.cos(t) * 1.9, s = Math.sqrt(Math.max(0.05, 1 - ((y - 4.5) / m.headH) ** 2));
+          d = smin(d, sphere(p, (W * s + 1) * Math.sin(t), y, -1.5 + ((W + 1) * s + 1) * Math.cos(t), 2.15), 0.2);
+        }
+        return d;
+      }
+      // A flat coil of hair standing off each ear.
+      case "side-buns": return smin(coif(p, 1.5) + parting(0.9), ellipsoid(q, -W - 2.8, 0.5, -1, 3.3, 5.8, 5.8), 0.8);
+      // Two bound plaits crossed over the head, their ends standing up above the brow.
+      case "horns": {
+        const d = smin(coif(p, 1.6) + parting(0.8), capsule(q, [-W + 1, HL + 2.4, -6], [-4, HL + 3.6, 5.5], 1.7), 0.5);
+        return smin(d, capsule(q, [-4, HL + 3.6, 5.5], [-5.6, HL + 10, 6.8], 1.8), 0.4);
+      }
+      // The pate shaved from the brow to the crown, the rest oiled back into a tail folded forward along it.
+      case "chonmage": {
+        const sides = smax(coif(p, 1.4), -ellipsoid(p, 0, top, 3, W * 0.62, 7, W), 1);
+        return Math.min(sides, capsule(p, [0, top - 0.2, -9.5], [0, top + 1.9, 3], 1.9), sphere(p, 0, top - 1.4, -10.5, 2.8));
+      }
+      // The Manchu queue: shaved back to the crown, the rest plaited down the back.
+      case "queue": {
+        let d = smax(coif(p, 1.8), p[2] - 2 + Math.max(0, p[1] - 9) * 0.55, 1.2);
+        for (let k = 0; k < 9; k++) d = Math.min(d, sphere(p, 0, 1 - k * 3.8, -W - 1.8 - Math.min(k, 3) * 0.3, 2.3));
+        return d;
+      }
+      // A ring of hair round a shaved crown.
+      case "tonsure": return smax(smax(cranium(p) - 1.5, -hairMask(p), 1), -sphere(p, 0, top + 3.5, -2, 10.2), 0.8);
+      // Edo: a puffed forelock, wings swept out over the ears, a folded knot on the crown and a roll at the nape.
+      case "shimada": {
+        let d = smin(coif(p, 1.8), ellipsoid(p, 0, HL + 3.2, 6, 6.8, 3, 5), 1.5);
+        d = smin(d, ellipsoid(q, -W - 1, 3, -2.5, 3.6, 7, 6.5), 1.5);
+        d = smin(d, ellipsoid(p, 0, top + 2.6, -6.5, 4.6, 3.2, 6.2), 1);
+        return smin(d, ellipsoid(p, 0, -4.5, -W - 1, 6.5, 5, 4), 1.5);
+      }
+      // Drawn smooth from a parting into a knot high at the back.
+      case "bun": return smin(coif(p, 1.6), sphere(p, 0, top - 1.8, -W + 3.5, 5), 1.3) + parting(0.8);
+      // Backcombed into a dome over the crown.
+      case "beehive": return smin(coif(p, 2), ellipsoid(p, 0, HL + 5.5, -2.5, W + 1.4, 13, W + 1.2), 3);
+      case "periwig": {
+        // Two peaks either side of the parting; curls in tiers over each shoulder and down the back.
+        let d = smin(coif(p, 3.2), ellipsoid(q, -5, HL + 5.4, 2.5, 5.4, 5.2, 7), 2);
+        d = smin(d, capsule(q, [-W - 1.5, 5, 0], [-W - 3.6, -31, 5.5], 5.2), 2.5);
+        d = smin(d, ellipsoid(p, 0, -12, -8, W + 3.5, 27, W - 1), 2.5);
+        for (let k = 0; k < 10; k++) {
+          d = smin(d, sphere(q, -W - 3.4 - Math.sin(k * 2.1 + hairPhase) * 1.2, 7 - k * 3.9, 5.5 + Math.cos(k * 1.7) * 1.1, 3.1), 0.25);
+          if (k > 1) d = smin(d, sphere(q, -W + 0.6 - Math.sin(k * 1.3) * 0.8, 5 - k * 3.9, 8.5 + k * 0.25, 2.5), 0.25);
+        }
+        return d + parting(1.7) + (d < 2 ? ripple(0.3) : 0);
+      }
+      case "ringlets": {
+        // Flat over the crown from a centre parting, a knot high behind, ringlets bunched at each side to the shoulder.
+        let d = smin(coif(p, 1.5), sphere(p, 0, HL + 3.5, -11, 4.6), 1.5);
+        for (let k = 0; k < 6; k++)
+          d = smin(d, sphere(q, -W - 2.6 - Math.sin(k * 2.3 + hairPhase) * 0.9, 3.5 - k * 3.4, 3.5 + Math.cos(k * 1.9), 3 - k * 0.12), 0.25);
+        return d + parting(0.9);
+      }
+      case "fontange": {
+        // Curls built up over the forehead, the rest drawn into a knot, a long curl on each side of the neck.
+        let d = smin(coif(p, 2.2), sphere(p, 0, HL + 2, -12, 5), 1.5);
+        for (let k = 0; k < 2; k++) d = smin(d, sphere(q, -4.2 - k * 4.6, HL + 3.6 - k * 2.4, 8 - k * 3, 2.7), 0.3);
+        for (let k = 0; k < 5; k++) d = smin(d, sphere(q, -W + 0.6 - Math.sin(k * 2 + hairPhase) * 0.5, -7 - k * 3.3, -5 + k * 1.3, 2.3), 0.25);
+        return d + parting(0.9) + (d < 2 ? ripple(0.2) : 0);
+      }
+      case "close-curls": {
+        // Small curls all over, close to the head, off the forehead.
+        let d = coif(p, 1.5);
+        for (const c of closeCurls) d = smin(d, sphere(p, c[0], c[1], c[2], 1.9), 0.2);
+        return smin(d, sphere(p, 0, -6, -13.5, 3.8), 1.2);
+      }
+      case "pouf": {
+        // Raised high over a pad, rolls over the ears, a curl down each side of the neck.
+        let d = smin(coif(p, 2.4), ellipsoid(p, 0, HL + 6, -3, W + 0.4 - clamp((p[1] - HL - 6) * 0.12, 0, 2), 14.2, W), 3);
+        for (let k = 0; k < 2; k++) d = smin(d, capsule(q, [-W - 1.3, -1.5 - k * 4.8, 5], [-W - 1.5, -2 - k * 4.8, -6], 2.4), 0.25);
+        for (let k = 0; k < 5; k++) d = smin(d, sphere(q, -W + 1.6 - Math.sin(k * 2 + hairPhase) * 0.5, -10 - k * 3.3, -4 + k * 1.5, 2.4), 0.25);
+        return d;
+      }
+      default: {
+        // The hedgehog: frizzed out wide all round, long curls loose behind.
+        const halo = smax(ellipsoid(p, 0, 7, -3, W + 6.5, m.headH + 5.5, W + 4.5), -ellipsoid(p, 0, -2, 13, W - 1.2, 15.5, 11), 2);
+        let d = smin(coif(p, 2.6), halo, 2);
+        for (let k = 0; k < 2; k++) d = smin(d, capsule(q, [-W + 1 - k * 3, -5, -8], [-W - 2.5 + k * 4, -29, -4.5 - k], 3), 1.5);
+        return d + (d < 3 ? ripple(0.7) : 0);
+      }
+    }
+  };
+  const closeCurls = dress === "close-curls" ? DIRS.map((dir): V => [dir[0] * (m.headW + 1.6), 4.5 + dir[1] * (m.headH + 1.6), -1.5 + dir[2] * (m.headW + 2.6)])
+    .filter(c => c[1] > m.hairline + 1 - clamp((7.5 - c[2]) * 3.2, 0, 27)) : [];
+  /** The fontange: pleated lace standing in tiers over the forehead, its lappets hanging behind. */
+  const lace = (p: V): number => {
+    if (dress !== "fontange" || !period || hatted) return 99;
+    // Three tiers, each stepping in from the one below.
+    const y0 = m.hairline + 3, tall = m.top - 0.4 - y0, t = clamp((p[1] - y0) / tall, 0, 1), step = Math.floor(Math.min(t * 3, 2.999));
+    const half = 7.6 - step * 1.4 + (t * 3 - step) * 0.9;
+    return Math.max(Math.abs(p[2] - 10.5) - 0.8, Math.abs(p[0]) - half, y0 - p[1], p[1] - y0 - tall) + 0.3 * Math.abs(Math.sin(p[0] * 2.3));
+  };
+  /** What is worn in the hair, where the three-quarter view sees it: on the near side of the crown. */
+  const ornament = (p: V): [number, Mat] => {
+    const kind = a.wearing.hairOrnament;
+    if (!kind || kind === "none" || kind === "net" || hidden || hatted || m.child) return [99, MAT.trim];
+    const W = m.headW, top = 4.5 + m.headH, at: V = [-W * 0.5, top - 0.4, 3];
+    switch (kind) {
+      // A bow: two loops and a knot.
+      case "ribbon": return [Math.min(ellipsoid(p, at[0] - 2.6, at[1] + 1.4, at[2], 2.6, 1.7, 1.3), ellipsoid(p, at[0] + 2.6, at[1] + 1.6, at[2], 2.6, 1.7, 1.3), sphere(p, at[0], at[1] + 1.2, at[2] + 0.3, 1.1)), MAT.trim];
+      case "flower": return [Math.min(...[0, 1, 2, 3, 4].map(k => sphere(p, at[0] + Math.cos(k * 1.257) * 1.7, at[1] + 1.2 + Math.sin(k * 1.257) * 1.7, at[2] + 1, 1.2))), MAT.trim];
+      case "comb": return [Math.max(Math.abs(len2(p[0], p[1] - top + 5) - 6.2) - 0.8, Math.abs(p[2] + 6) - 0.9, top - 0.5 - p[1]), MAT.metal];
+      // A feather tied upright at the back of the crown, leaning away.
+      case "feather": {
+        const lean = (p[1] - top) * 0.28, across = len2((p[0] + 2 + lean) * 0.55, (p[2] + 8 + lean * 0.5) * 2.2);
+        return [Math.max(across - 1.15 + Math.max(0, p[1] - top - 7) * 0.35, top - 2 - p[1], p[1] - top - 10.5), PLUME];
+      }
+      // A band high on the brow, with a drop at the parting.
+      case "diadem": {
+        const y = m.hairline + 1.6, front = -1.5 + (W + 1) * Math.sqrt(Math.max(0.05, 1 - ((y - 4.5) / m.headH) ** 2));
+        return [Math.min(Math.max(Math.abs(cranium(p) - 2.7) - 0.55, Math.abs(p[1] - y + Math.max(0, 6 - p[2]) * 0.12) - 0.75, -p[2] - 6), sphere(p, 0, y - 1.9, front + 1.6, 1.05)), MAT.metal];
+      }
+      case "pins": return [Math.min(capsule(p, [-3, top + 1, -7], [-9, top + 4.5, -8], 0.5), capsule(p, [3, top + 1, -7], [9, top + 4.5, -8], 0.5), sphere(p, -9, top + 4.5, -8, 1), sphere(p, 9, top + 4.5, -8, 1)), MAT.metal];
+      default: return [Math.min(...[-2, -1, 0, 1, 2].map(k => capsule(p, [k * 1.5, top, -7], [k * 4.6, top + 6 - Math.abs(k), -8], 0.5))), MAT.metal];
+    }
+  };
   const hair = (p: V): number => {
     if (style === "bald" || hidden) return 99;
+    if (period) {
+      const d = periodHair(p);
+      return hatted ? smax(smax(d, -(hatAt(p) - 0.7), 0.5), -cover(p), 0.4) : d;
+    }
     if (tex === "wavy") p = [p[0] - Math.sin(p[1] * 0.55 + hairPhase) * (style === "cropped" ? 0.25 : 0.7), p[1], p[2]];
     const tall = hatted ? 0.7 : 1;
     let d = hairShell(p, hairDepth);
@@ -600,7 +823,7 @@ function build(m: Model): Scene {
     if ((neckwear === "cravat" || neckwear === "neckerchief") && y < -17 && y > -34) {
       const top = y + 20.6 + Math.max(0, z) * 0.24;
       const hem = -25.5 - Math.max(0, 3.4 - x) * clamp(z / 6, 0, 1) - y;
-      return [Math.max(neck(p) - 1.65, top, hem), MAT.trim];
+      return [Math.max(neck(p) - 1.65, top, hem), neckwear === "cravat" ? SHIRT : MAT.trim];
     }
     return [99, MAT.trim];
   }
@@ -618,6 +841,14 @@ function build(m: Model): Scene {
   const sash = (p: V): number => {
     if (!w.shoulderCloth || w.cloak || shawled) return 99;
     return smax(torso(p) - thick - 0.9, Math.abs(p[1] + 27 - 1.05 * (p[0] - 12)) / 1.45 - 2.4, 0.6);
+  };
+  /** A toga or palla: wool over the left shoulder and arm, across the chest and under the right arm. Its second value is the height above the band's middle. */
+  const drape = (p: V): [number, number] => {
+    if (!w.drape || w.drape === "none") return [99, 0];
+    const u = (p[1] + 29 - 1.05 * (p[0] - 12)) / 1.45;
+    const over = Math.max(-(u + 6.5), u - 3.6 - Math.max(0, p[0] - 5) * 2.4);
+    const d = smax(torso(p) - thick - 1.25, over, 0.7);
+    return [d < 1.5 ? d + 0.32 * Math.sin(u * 1.5 + p[0] * 0.25) : d, u];
   };
   /** A shawl over the shoulders to the elbow, opening in a V to the pin, its two ends falling below. */
   const shawl = (p: V): number => {
@@ -719,7 +950,11 @@ function build(m: Model): Scene {
       case "mobcap": return capLine(p, m.hairline + 1.5, 0.5) - p[1];
       case "tam": return capLine(p, m.hairline - 0.3, 0.3) - p[1];
       case "fez": case "bork": case "official-cap": case "shako": return m.hairline - 0.5 - p[1];
-      case "nasal": case "kettle": case "bicorne": case "bearskin": return m.hairline - 1.2 - p[1];
+      case "nasal": case "kettle": case "bicorne": case "bearskin": case "morion": case "fur-hat": return m.hairline - 1.2 - p[1];
+      case "phrygian": case "chullo": return capLine(p, m.hairline - 0.5, 0.45) - p[1];
+      case "eboshi": return m.hairline + 0.5 - p[1];
+      case "skullcap": return 4.5 + m.headH * 0.56 - (p[2] + 1.5) * 0.14 - p[1];
+      case "bonnet": return Math.max(m.hairline - 2 - p[1], p[2] - 3);
       case "mian": return m.hairline + 1 - p[1];
       case "gat": return m.hairline + 0.5 - p[1];
       case "capotain": return m.hairline - 0.5 - p[1];
@@ -727,6 +962,8 @@ function build(m: Model): Scene {
       default: return 99;
     }
   };
+  /** A steel bowl: clear of the skull, and never shallower than a dome a hand above the brow. */
+  const steel = (p: V) => Math.min(cranium(p) - 2.3, ellipsoid(p, 0, m.hairline - 1.5, -1.5, m.headW + 1.8, 13.5, m.headW + 2.8));
   const hat = (p: V): number => {
     const T = m.headH + 1;
     const W = m.headW;
@@ -814,7 +1051,11 @@ function build(m: Model): Scene {
       case "fez": return cylinder(p, 0, m.hairline + 6.5, -1.5, W + 1 - (p[1] - m.hairline) * 0.2, 6.5) - 0.5;
       // A snug skullcap pressing the hair flat, set back from the hairline so the hair shows beneath it.
       case "cap": return smax(cranium(p) - 1.7, capLine(p, m.hairline + 0.5, 0.45) - p[1], 0.8);
-      case "helmet": return Math.min(smax(cranium(p) - 1.8, -(p[1] - m.hairline + 1.5), 1), capsule(p, [0, m.hairline, 13.5], [0, -4, 15.5], 0.9));
+      // A plain bowl to the brow, lower at the nape, with a turned rim.
+      case "helmet": {
+        const edge = capLine(p, m.hairline - 1.5, 0.45);
+        return Math.min(smax(steel(p), edge - p[1], 0.5), Math.max(Math.abs(steel(p) + 0.2) - 0.7, Math.abs(p[1] - edge - 0.6) - 0.7));
+      }
       // A band over the brow under a flat crown that stands proud of it, and a short peak.
       case "peaked-cap": {
         const band = smax(cranium(p) - 1.6, Math.abs(p[1] - m.hairline - 2.2) - 2.4, 0.4);
@@ -832,12 +1073,24 @@ function build(m: Model): Scene {
         const shell = smax(Math.min(ellipsoid(p, 0, 2, -2, W + 2.6, m.headH + 4.5, W + 3), capsule(p, [0, -16, -2], [0, -32, -3], 13)), -ellipsoid(p, 0, -2.5, 12, W - 4.4, 10.5, 9), 1.2);
         return smax(shell, p[2] - 10, 1);
       }
+      // Over the crown and hanging loose down both sides and the back; the face and throat stay open.
+      case "keffiyeh": {
+        const dome = smax(cranium(p) - 1.7, m.hairline - 0.5 - clamp((3 - p[2]) * 0.3, 0, 4) - p[1], 0.8);
+        const fall = Math.max(capsule(p, [0, 4, -3], [0, -31, -6], W + 2.9 + Math.max(0, -p[1]) * 0.1), p[2] - 2.6 - Math.max(0, -14 - p[1]) * 0.25, p[1] - m.hairline - 1);
+        return smin(dome, fall, 1) + (p[1] < 0 ? 0.3 * Math.abs(Math.sin(p[0] * 0.8 + p[2] * 0.5)) : 0);
+      }
       case "hood": case "headscarf": case "veil": {
         const shell = smax(Math.min(ellipsoid(p, 0, 2, -2, W + 3.2, m.headH + 5, W + 3.6), capsule(p, [0, -20, -4], [0, hw === "veil" ? -50 : -38, -6], hw === "hood" ? 15 : 12)), -ellipsoid(p, 0, -4, 12, W - 3.5, m.headH - 2, 10), 1.5);
         return smax(shell, p[2] - 8.5, 1);
       }
-      case "wrap": case "turban": {
-        const big = hw === "turban" ? 2.6 : 1.2;
+      // A cloth tied close round the head and knotted over one ear: not a small turban.
+      case "wrap": {
+        const edge = m.hairline - 0.3 - clamp((3 - p[2]) * 0.55, 0, 9);
+        const cloth = smax(ellipsoid(p, 0, 4.5, -1.5, W + 1.3, m.headH + 1.7, W + 2.3), edge - p[1], 0.8) + 0.3 * Math.abs(Math.sin((p[1] - m.hairline - (p[0] + 2) * 0.35) * 0.9));
+        return Math.min(cloth, sphere(p, -(W + 0.7), m.hairline - 1.5, -3, 1.9), capsule(p, [-(W + 0.9), m.hairline - 2, -3.5], [-(W + 1.4), m.hairline - 6.5, -5], 1));
+      }
+      case "turban": {
+        const big = 2.6;
         let d = smax(ellipsoid(p, 0, m.hairline + 3 + big, -2, W + 1.5 + big, 9 + big * 1.5, W + 2.5 + big), -(p[1] - m.hairline + 1 + clamp((3 - p[2]) * 0.7, 0, 10)), 1.2);
         // Wound bands crossing the front on a slant.
         const slant = p[1] - m.hairline - (p[0] + 2) * 0.55;
@@ -848,10 +1101,67 @@ function build(m: Model): Scene {
       // Bands hug the head over the hair.
       case "band": case "plume": return smax(cranium(p) - hairDepth - sides(p) - 0.9, Math.abs(p[1] - m.hairline - 0.5) - 1.6, 0.5);
       case "fillet": return smax(cranium(p) - hairDepth - sides(p) - 0.7, Math.abs(p[1] - m.hairline - 0.3) - 1.3, 0.4);
-      case "wig": {
-        let d = smax(cranium(p) - 3, -(p[1] - m.hairline + 1), 1);
-        for (const y of [-2, 2, 6]) d = smin(d, capsule(p, [-W - 1, y, 6], [-W - 1, y, -6], 2.2), 1);
-        return smin(d, capsule(p, [0, -6, -W - 2], [0, -20, -W - 3], 2), 2);
+      case "wig": return rolled(p, 2);
+      // A bowl to the brow and down to the nape, with a guard hinged down each cheek.
+      case "galea": {
+        const base = m.hairline - 1.5;
+        const bowl = Math.min(smax(steel(p), capLine(p, base, 0.7) - p[1], 0.6), sphere(p, 0, Math.max(4.5 + m.headH + 2.6, m.hairline + 12.3), -1.5, 1.3));
+        const guard = Math.max(ellipsoid(p, 0, -1, 0.5, W + 1.5, 13, 9), W - 3.2 - Math.abs(p[0]), p[1] - base - 1, m.chinY + 4 - p[1] + Math.max(0, p[2] - 3) * 0.9, -1.5 - p[2]);
+        return Math.min(bowl, guard);
+      }
+      // A tall bowl under a comb; the brim dips at the sides and rises to a point fore and aft.
+      case "morion": {
+        const base = m.hairline - 1.2, z = p[2] + 1.5;
+        const rise = Math.max(4.5 + m.headH + 3 - base, 14.5);
+        const bowl = smax(ellipsoid(p, 0, base, -1.5, W + 1.2, rise, W + 2), base - p[1], 0.6);
+        const comb = Math.max(ellipsoid(p, 0, base, -1.5, 1.5, Math.min(rise + 4, 26.4 - base), W + 3.4), base - p[1]);
+        const lip = base - 2 + z * z * 0.021;
+        const brim = Math.max(Math.abs(p[1] - lip) - 0.5, (len2(p[0] / (W + 2.4), z / (W + 8.5)) - 1) * (W + 2.4)) - 0.2;
+        return Math.min(bowl, comb, brim);
+      }
+      // A soft cap to the brow; its point stands up and falls forward.
+      case "phrygian": {
+        const top = 4.5 + m.headH;
+        const cap = smax(cranium(p) - 1.8, capLine(p, m.hairline - 0.5, 0.45) - p[1], 0.8);
+        return smin(smin(cap, capsule(p, [0, top - 2, -4], [0, top + 3, 1], 3.4), 2.5), capsule(p, [0, top + 3, 1], [0, top + 0.5, 7.5], 2.7), 1.5);
+      }
+      // A small round cap on the crown, tipped back.
+      case "skullcap": return smax(cranium(p) - 1.5, 4.5 + m.headH * 0.56 - (p[2] + 1.5) * 0.14 - p[1], 0.6);
+      // Stiff cloth tied up wide and tall above the brow, pleated where it is folded.
+      case "headtie": {
+        const base = -(p[1] - m.hairline + 1 + clamp((3 - p[2]) * 0.7, 0, 10));
+        const fan = ellipsoid(p, 0, m.hairline + 7.5, -2.5, W + 1.6 + Math.max(0, p[1] - m.hairline - 3) * 0.36, 13.5, W + 3);
+        // The tied ends stand up in a fold at the front.
+        const fold = ellipsoid(p, -3, m.hairline + 11, W - 1, 6.5, 7, 2.2);
+        return smin(smax(fan, base, 1.2), fold, 1) + 0.5 * Math.abs(Math.sin((p[0] * 0.9 + (p[1] - m.hairline) * 0.5) * 0.8));
+      }
+      // Knitted: a point on the crown, a flap over each ear, a cord from each flap.
+      case "chullo": {
+        const top = 4.5 + m.headH, q: V = [-Math.abs(p[0]), p[1], p[2]];
+        const cap = smax(cranium(p) - 1.8, capLine(p, m.hairline - 0.5, 0.45) - p[1], 0.8);
+        const point = capsule(p, [0, top - 1, -2], [0, top + 3.6, -2.4], 2.5 - clamp(p[1] - top, 0, 4) * 0.42);
+        const flap = ellipsoid(q, -W - 0.7, -1.2, -1.5, 1.7, 6.8, 4.6);
+        return Math.min(smin(smin(cap, point, 1.6), flap, 0.8), capsule(q, [-W - 0.9, -7.5, -1.5], [-W - 1.1, -15.5, -0.5], 0.6));
+      }
+      // Stiffened black gauze standing tall and narrow, leaning back, on a band round the head.
+      case "eboshi": {
+        const lean = (p[1] - m.hairline) * 0.2;
+        const cap = smax(ellipsoid([p[0], p[1], p[2] + lean], 0, m.hairline + 6, -2, W * 0.66, 17, W * 0.86), p[1] - m.hairline - 19, 1.8);
+        return smax(cap, m.hairline + 1.6 - p[1], 0.6);
+      }
+      // A crown over the back of the head and a stiff brim standing round the face.
+      case "bonnet": {
+        const crown = smax(cranium(p) - 1.7, p[2] - 3, 0.8);
+        const ring = (len2(p[0] / (W + 2.2), (p[1] - 2) / (m.headH + 4.2)) - 1) * (W + 2);
+        const brim = Math.max(Math.abs(ring) - 0.8, 1.5 - p[2], p[2] - 10.5 + Math.max(0, 4 - p[1]) * 0.4, -9 - p[1]);
+        return Math.min(crown, brim - 0.15);
+      }
+      // A deep roll of fur round a cloth crown.
+      case "fur-hat": {
+        const base = m.hairline - 1.2;
+        const fur = cylinder(p, 0, base + 2.6, -1.5, W + 1.6, 2.2) - 1.3;
+        const crown = smax(ellipsoid(p, 0, base + 2, -1.5, W + 0.6, Math.max(4.5 + m.headH + 4.5 - base, 13), W + 1.4), base + 2 - p[1], 0.5);
+        return Math.min(fur + 0.22 * Math.sin(p[0] * 2.3 + p[1]) * Math.sin(p[2] * 2.1 - p[1] * 1.3), crown);
       }
       // A pointed iron cap with a bar down over the nose.
       case "nasal": {
@@ -923,7 +1233,7 @@ function build(m: Model): Scene {
       // A tall narrow crown on a wide flat brim.
       case "gat": {
         const brim = m.hairline + 0.5, r = len2(p[0], p[2] + 1.5);
-        const crown = cylinder(p, 0, (brim + 27) / 2, -1.5, W - 4 - (p[1] - brim) * 0.06, (27 - brim) / 2) - 0.3;
+        const crown = cylinder(p, 0, (brim + m.top) / 2, -1.5, W - 4 - (p[1] - brim) * 0.06, (m.top - brim) / 2) - 0.3;
         return Math.min(crown, Math.max(Math.abs(p[1] - brim + Math.max(0, r - W - 4) * 0.12) - 0.45, r - W - 10) - 0.2);
       }
       // A tall tapering black crown on a flat brim.
@@ -1003,6 +1313,14 @@ function build(m: Model): Scene {
       case "pith-helmet": return [smax(ellipsoid(p, 0, m.hairline + 2, -1.5, W + 1.6, 11, W + 2.4), Math.abs(p[1] - m.hairline - 1) - 0.9, 0.3), band];
       case "ball-cap": return [sphere(p, 0, 4.5 + m.headH + 1.8, -1.5, 1.1), FELT_BAND];
       case "nasal": return [smax(cranium(p) - 3.3, Math.abs(p[1] - m.hairline + 0.2) - 0.9, 0.3), FELT_BAND];
+      case "galea": return [smax(steel(p) - 0.25, Math.max(Math.abs(p[1] - m.hairline + 0.6) - 1, -p[2]), 0.3), FELT_BAND];
+      case "fur-hat": return [smax(ellipsoid(p, 0, m.hairline + 0.8, -1.5, W + 0.6, Math.max(4.5 + m.headH + 5.7 - m.hairline, 13), W + 1.4) - 0.12, m.hairline + 4.6 - p[1], 0.3), band];
+      case "bonnet": return [Math.max(cranium(p) - 2, Math.abs(p[2] - 2.2) - 0.9), band];
+      // The doubled cord that holds the cloth on.
+      case "keffiyeh": return [Math.max(Math.abs(cranium(p) - 2.1) - 0.75, Math.abs(Math.abs(p[1] - m.hairline - 3.4 + (p[2] - 3) * 0.1) - 0.95) - 0.6), FELT_BAND];
+      case "chullo": return [smax(cranium(p) - 2.05, Math.abs(p[1] - m.hairline - 2.4 + clamp((3 - p[2]) * 0.3, 0, 5)) - 1.1, 0.3), band];
+      // Tied under the chin with a white cord.
+      case "eboshi": return [capsule([-Math.abs(p[0]), p[1], p[2]], [-W + 0.6, m.hairline + 1, 1], [-3.2, m.chinY - 1.2, 7.5], 0.5), SHIRT];
       case "kabuto": return [Math.min(capsule(p, [-1.2, m.hairline + 0.5, W + 1.4], [-6, m.hairline + 9, W + 1], 0.6), capsule(p, [1.2, m.hairline + 0.5, W + 1.4], [6, m.hairline + 9, W + 1], 0.6)), MAT.metal];
       case "jaguar": {
         const fangs = Math.min(capsule(p, [-3.2, m.hairline - 0.5, W + 3.2], [-3.2, m.hairline - 2.6, W + 3], 0.55), capsule(p, [3.2, m.hairline - 0.5, W + 3.2], [3.2, m.hairline - 2.6, W + 3], 0.55));
@@ -1050,6 +1368,8 @@ function build(m: Model): Scene {
    * the crown, a cockade, or a ribbon round the crown. */
   const hatTrim = (p: V): number => {
     const t = a.wearing.hatTrim;
+    // A crest of dyed horsehair fore and aft over the bowl.
+    if (t === "feather" && hw === "galea") return Math.max(steel(p) - 2.6, Math.abs(p[0]) - 1.3, m.hairline + 3.5 - p[1] - Math.max(0, -p[2]) * 0.5);
     if (!t || t === "none" || !trimmed) return 99;
     const W = (m.headW + (hw === "turban" ? 3 : hw === "wrap" ? 2 : ["fedora", "boater", "cloche"].includes(hw) ? 1.8 : 0.4)) * grow, y = m.hairline + (hw === "conical" ? 0 : 2.5);
     if (t === "ribbon") return ["brimmed", "top-hat", "bowler"].includes(hw) ? cylinder(p, 0, m.hairline + 1.6, -1.5, W, 1.3) - 0.1 : 99;
@@ -1077,33 +1397,60 @@ function build(m: Model): Scene {
       default: return sphere(p, x, y, z, 0.8);
     }
   };
-  const chain = a.wearing.neckStyle === "chain";
+  const neckStyle = w.necklace ? a.wearing.neckStyle ?? "beads" : "none";
+  // A pendant hangs on a cord that lies as a chain does.
+  const chain = neckStyle === "chain" || neckStyle === "pendant";
   const beadCount = 6;
-  const necklace: V[] = !w.necklace ? [] : Array.from({ length: beadCount * 2 + 1 }, (_, k) => {
+  const shell = (p: V) => (garment === "tee" ? teeShell(p) : torso(p) - thick);
+  /** A string hanging to `drop` on the front of this wearer's chest, wider by `out` at the neck. */
+  const hung = (drop: number, out: number): V[] => Array.from({ length: beadCount * 2 + 1 }, (_, k) => {
     const t = (k - beadCount) / beadCount;
-    if (chain) {
-      const x = t * (m.neck + 0.7);
-      const y = -35.5 + 12 * Math.pow(Math.abs(t), 1.55);
-      // Lay each link on the front of this wearer's chest.
-      let lo = -2, hi = 18;
-      for (let i = 0; i < 9; i++) {
-        const z = (lo + hi) / 2;
-        const p: V = [x, y, z];
-        if ((garment === "tee" ? teeShell(p) : torso(p) - thick) < 0) lo = z;
-        else hi = z;
-      }
-      return [x, y, hi + 0.35];
+    const x = t * (m.neck + out), y = drop + (-23.5 - drop) * Math.pow(Math.abs(t), 1.55);
+    let lo = -2, hi = 18;
+    for (let i = 0; i < 9; i++) {
+      const z = (lo + hi) / 2;
+      if (shell([x, y, z]) < 0) lo = z;
+      else hi = z;
     }
-    return [Math.sin(t * 1.15) * (m.neck + 2), -25.5 - Math.cos(t * 1.15) * 5.2, 7.8 + Math.cos(t * 1.15) * 3.2];
+    return [x, y, hi + 0.35];
   });
-  /** Bead index along the necklace, or -1. */
-  const bead = (p: V): [number, number] => {
-    if (!necklace.length || p[1] > -21 || p[1] < -38 || Math.abs(p[0]) > m.neck + 4) return [99, -1];
-    let best: [number, number] = [99, -1];
-    for (let k = 0; k < necklace.length; k++) {
-      const c = necklace[k];
-      const d = chain && k > 0 ? capsule(p, necklace[k - 1], c, 0.5) : sphere(p, c[0], c[1], c[2], chain ? 0.5 : 0.85);
-      if (d < best[0]) best = [d, k - beadCount];
+  const strings: V[][] = neckStyle === "none" || neckStyle === "collar" || neckStyle === "torc" || neckStyle === "rings" ? []
+    : chain ? [hung(-35.5, 0.7)]
+    : neckStyle === "strings" ? [hung(-29.5, 0.4), hung(-33, 1.4), hung(-36.5, 2.4)]
+    : [Array.from({ length: beadCount * 2 + 1 }, (_, k) => {
+      const t = (k - beadCount) / beadCount;
+      return [Math.sin(t * 1.15) * (m.neck + 2), -25.5 - Math.cos(t * 1.15) * 5.2, 7.8 + Math.cos(t * 1.15) * 3.2] as V;
+    })];
+  /** The nearest part of what hangs at the neck, and which material it is. */
+  const bead = (p: V): Hit => {
+    // Coils stacked from the collarbone up under the jaw.
+    if (neckStyle === "rings")
+      return [Math.max(Math.abs(len2(p[0], p[2] + 2) - m.neck - 1) - 0.95, p[1] - m.chinY - 1.5, -24.5 - p[1]) + 0.32 * Math.abs(Math.sin(p[1] * 2.1)), MAT.metal];
+    if (neckStyle === "none" || p[1] > -20 || p[1] < -41 || Math.abs(p[0]) > m.neck + 12) return [99, MAT.metal];
+    // A rigid ring open at the throat, a knob on each end.
+    if (neckStyle === "torc") {
+      const q: V = [p[0], p[1] + (p[2] + 2) * 0.22, p[2]];
+      const ring = Math.max(torus(q, 0, -22, -2, m.neck + 1.2, 1.05), 1.1 - Math.abs(p[0]) - Math.max(0, -p[2]) * 9);
+      const z = m.neck - 0.7, y = -22 - (z + 2) * 0.22;
+      return [Math.min(ring, sphere(p, -1.7, y, z, 1.35), sphere(p, 1.7, y, z, 1.35)), MAT.metal];
+    }
+    // Rows of beads lying flat from the neck out over the shoulders and chest.
+    if (neckStyle === "collar") {
+      const r = len3(p[0], p[1] + 19, p[2] + 2) - m.neck - 2.9;
+      return [Math.max(shell(p) - 0.55, Math.abs(r - 3.6) - 3.6, p[1] + 22), [MAT.metal, BEAD, MAT.trim, BEAD][clamp(Math.floor(r / 1.8), 0, 3)]];
+    }
+    let best: Hit = [99, MAT.metal];
+    strings.forEach((string, row) => {
+      for (let k = 0; k < string.length; k++) {
+        const c = string[k];
+        const d = chain && k > 0 ? capsule(p, string[k - 1], c, 0.5) : sphere(p, c[0], c[1], c[2], chain ? 0.5 : 0.85);
+        if (d < best[0]) best = [d, chain ? CHAIN : (k + row) % 2 ? (row === 1 ? BEAD : MAT.metal) : MAT.trim];
+      }
+    });
+    if (neckStyle === "pendant") {
+      const c = strings[0][beadCount];
+      const d = ellipsoid(p, c[0], c[1] - 1.2, c[2] + 0.3, 1.5, 1.9, 0.9);
+      if (d < best[0]) best = [d, MAT.metal];
     }
     return best;
   };
@@ -1115,6 +1462,9 @@ function build(m: Model): Scene {
     };
     take(smin(torso(p), skinExtra(p), 1.5), MAT.skin);
     take(hair(q), MAT.hair);
+    take(lace(q), SHIRT);
+    const [od, ornamentMat] = ornament(q);
+    take(od, ornamentMat);
     take(beard(q), MAT.hair);
     const c = cloth(p);
     if (c < best[0]) best = [c, garmentMat(p)];
@@ -1128,6 +1478,9 @@ function build(m: Model): Scene {
       take(d, material);
     }
     take(sash(p), CLOAK);
+    const [fold, across] = drape(p);
+    // The praetexta's purple runs along the straight edge that crosses the chest.
+    take(fold, w.drape === "praetexta" && across > 2.2 && p[0] < 6 ? PURPLE : DRAPE);
     const sh = shawl(p);
     if (sh < best[0]) best = [sh, shawlMat(p)];
     take(hood(p), garment === "shirt" || garment === "tee" ? MAT.cloth : CLOAK);
@@ -1146,8 +1499,8 @@ function build(m: Model): Scene {
     const [bd0, bandMat] = hatBand(q);
     take(bd0, bandMat);
     take(earring(q), MAT.metal);
-    const [bd, k] = bead(p);
-    take(bd, chain ? CHAIN : k % 2 ? MAT.metal : MAT.trim);
+    const [bd, beadMat] = bead(p);
+    take(bd, beadMat);
     return best;
   };
 
@@ -1210,7 +1563,8 @@ export type HeadPose = { turn: number; pitch: number };
 const PIVOT: V = [0, -12, -2];
 const NOD = 0.22;
 
-function frame({ turn, pitch }: HeadPose) {
+function frame({ turn, pitch }: HeadPose, drop = 0) {
+  const OY = 31 + drop;
   const c = Math.cos(YAW * turn), s = Math.sin(YAW * turn), a = pitch * NOD;
   const ca = Math.cos(a), sa = Math.sin(a);
   const tilt = ([x, y, z]: V, k: number): V => {
@@ -1320,7 +1674,7 @@ export function paintSculpted(appearance: CharacterAppearance, age = 30, options
   features(r, base.depth, base.m, base.f, pose, options);
   if (options.breath) {
     // Everything below the chin rises a pixel; the head stays put.
-    const { w } = r, from = OY + 20;
+    const { w } = r, from = 51 + base.m.drop;
     for (let y = from - 1; y < r.h - 1; y++)
       for (let x = 0; x < w; x++) {
         const i = y * w + x, j = i + w;
@@ -1355,7 +1709,8 @@ export function warmSculpted(appearance: CharacterAppearance, age = 30, rest = 1
       tracing.delete(key);
       scheduleTracerIdle();
       if (!job || bases.has(key)) return;
-      bases.set(key, { m: model(job[0], job[1]), f: frame(job[2]), color, mat, layer, depth });
+      const m = model(job[0], job[1]);
+      bases.set(key, { m, f: frame(job[2], m.drop), color, mat, layer, depth });
       const limit = smallMemoryDevice() ? 16 : 96;
       if (bases.size > limit) bases.delete(bases.keys().next().value!);
     };
@@ -1379,7 +1734,7 @@ export function warmSculpted(appearance: CharacterAppearance, age = 30, rest = 1
 export function trace(appearance: CharacterAppearance, age: number, pose: HeadPose): Base {
   const m = model(appearance, age);
   const scene = build(m);
-  const f = frame(pose);
+  const f = frame(pose, m.drop), OY = 31 + m.drop;
   const W = SCULPTED_WIDTH, H = SCULPTED_HEIGHT;
   const r = new Raster(W, H);
   const depth = new Float32Array(W * H).fill(-999);
@@ -1418,7 +1773,9 @@ export function trace(appearance: CharacterAppearance, age: number, pose: HeadPo
         if (!skin) shadow = Math.min(shadow, 0.35 + 0.65 * clamp((6 * q) / t, 0, 1));
         t += Math.max(0.34, q);
       }
-      const gloss = hit[1] === MAT.cloth && m.a.wearing.material === "silk" ? 1.15 : 1;
+      // Silk and linen catch the light; wool, felt and hide stay matte.
+      const sheen = fabricLight[m.a.wearing.material ?? "wool"];
+      const gloss = hit[1] === MAT.cloth ? 0.95 + sheen * 0.7 : 1;
       const v = clamp(((hit[1] === MAT.skin ? 0.34 : 0.28) + 0.8 * diff * shadow) * clamp(ao, 0.45, 1) * gloss, 0, 1.2);
       const ramp = m.ramps[hit[1]];
       // Hair sits a step darker, so it reads as its own colour, as on the sprite, not a lit pale.
@@ -1444,7 +1801,7 @@ export function trace(appearance: CharacterAppearance, age: number, pose: HeadPo
           }
         }
       }
-      const tone = skin && lit >= 0.44 && lit < 0.52 ? halfShade : lit < (skin ? 0.2 : 0.3) ? ramp.deep : lit < 0.47 ? ramp.shade : lit < 0.7 ? ramp.base : lit < 0.92 || hit[1] === MAT.skin ? ramp.light : ramp.high;
+      const tone = skin && lit >= 0.44 && lit < 0.52 ? halfShade : lit < (skin ? 0.2 : 0.3) ? ramp.deep : lit < 0.47 ? ramp.shade : lit < 0.7 ? ramp.base : lit < 0.92 || hit[1] === MAT.skin || (hit[1] === MAT.cloth && sheen < 0.2) ? ramp.light : ramp.high;
       const i = py * W + px;
       r.color[i] = hit[1] === MAT.hair && tone === ramp.light ? mix(ramp.base, ramp.light, m.face.hairTexture === "coiled" ? 0.45 : 0.65) : tone;
       if (!m.child && hit[1] === MAT.skin && py >= chinFoot[1] && py < chinFoot[1] + 6) {
@@ -1550,6 +1907,8 @@ function features(r: Raster, depth: Float32Array, m: Model, fr: Frame, pose: Hea
   // 0 none, 1 a flick at the corner, 2 a defined upper line, 3 full, with a lower line.
   const lashStyle = lashRoll > 0.95 ? 3 : lashRoll > 0.7 ? 2 : lashRoll > 0.45 ? 1 : 0;
   const lidWeight = trait(m, "lid-line") > 0.7;
+  // Long or short eyes, by family.
+  const eyeWide = trait(m, "eye-width") > 0.76 ? 1 : trait(m, "eye-width") < 0.2 ? -1 : 0;
 
   const browEnds: [number, number][] = [];
   const brows = (near: boolean, x0: number, w: number, y0: number) => {
@@ -1583,7 +1942,7 @@ function features(r: Raster, depth: Float32Array, m: Model, fr: Frame, pose: Hea
     const white = near ? sclera : mix(sclera, s.shade, 0.34 * pose.turn);
     // Width from the projected corners, so it narrows as the eye turns away and evens out face-on.
     const inner = fr.projectHead([side * (m.eyeX - 2.4), 1.8, 11.8]), outerP = fr.projectHead([side * (m.eyeX + 2.6), 1.8, 10.2]);
-    const w = clamp(Math.abs(outerP[0] - inner[0]) + 1 + (size > 0 ? 1 : 0), 3, 7);
+    const w = clamp(Math.abs(outerP[0] - inner[0]) + 1 + (size > 0 ? 1 : 0) + eyeWide, 3, 7);
     const x0 = c[0] - Math.floor(w / 2), y0 = c[1] - 1;
     const outer = near ? x0 : x0 + w - 1;
     const lift = (x: number) => (x === outer ? tilt : 0);
@@ -1689,6 +2048,27 @@ function features(r: Raster, depth: Float32Array, m: Model, fr: Frame, pose: Hea
   const [tx, ty] = fr.projectHead([-0.35, tipY + 0.6, tipZ]);
   const [bx, by] = fr.projectHead([0, tipY - 2.15, tipZ - 0.55]);
   const underside = mix(s.shade, s.deep, 0.7);
+  // The bridge: a soft light down the ridge and a soft shade on its far side, from below the eyes to the
+  // tip, stronger and longer on a high or humped nose. A dark line here read as a scar.
+  {
+    const root: V = [0, 4.4, 10.3], point: V = [0, 2.15 - nose.len - nose.droop * 0.35, nose.tipZ];
+    const mid: V = [0, (root[1] + point[1]) / 2, (root[2] + point[2]) / 2 + nose.hump * 1.1];
+    const high = clamp((nose.out - 2.4) / 2.2 + nose.hump * 0.12, 0, 1);
+    const from = -0.6 + high * 2.4;
+    const ridge = new Map<number, number>(), side = new Map<number, number>();
+    for (let i = 0; i <= 40; i++) {
+      const t = i / 40, u = 1 - t;
+      const y = u * u * root[1] + 2 * u * t * mid[1] + t * t * point[1];
+      if (y > from || t > 0.9) continue;
+      const z = u * u * root[2] + 2 * u * t * mid[2] + t * t * point[2];
+      const [lx, ly] = fr.projectHead([-0.2, y, z]);
+      ridge.set(ly, lx);
+      const [sx, sy] = fr.projectHead([0.8 + nose.wide * 0.3 + t * 0.35, y, z - 0.6]);
+      side.set(sy, sx);
+    }
+    for (const [py, px] of side) if (ridge.get(py) !== px) put(px, py, mix(r.at(px, py) || s.base, s.shade, 0.22 + high * 0.3), [MAT.skin]);
+    for (const [py, px] of ridge) put(px, py, mix(r.at(px, py) || s.base, s.light, 0.2 + high * 0.35), [MAT.skin]);
+  }
   for (const side of [-1, 1]) {
     const wing = fr.projectHead(nostrilAt(m, side));
     if (side < 0 && nose.wide > 1.45)
@@ -1794,13 +2174,13 @@ function features(r: Raster, depth: Float32Array, m: Model, fr: Frame, pose: Hea
 
 function faceCover(r: Raster, m: Model, fr: Frame) {
   const mask = m.a.wearing.mask;
-  if (!mask || !["ruband", "yashmak", "niqab", "haik", "grille"].includes(mask)) return;
+  if (!mask || !["ruband", "yashmak", "niqab", "haik", "grille", "litham"].includes(mask)) return;
   const pt = (x: number, y: number, z: number): Pt => {
     const [px, py] = fr.projectHead([x, y, z]);
     return [px, py];
   };
   const lattice = mask === "grille" || mask === "ruband";
-  const top = lattice || mask === "haik" ? 7 : -1.2;
+  const top = lattice || mask === "haik" ? 7 : mask === "litham" ? -2.6 : -1.2;
   const width = m.headW - 2;
   const left = pt(-width, top, 7), right = pt(width, top, 8);
   const bridge = pt(0, top + 1, 15);
@@ -1858,7 +2238,7 @@ function accessories(r: Raster, m: Model, fr: Frame, put: Put, visible: Find, on
     const R = (m.headH + 4) * SCALE;
     for (let t = 0; t < 360; t += 1.5) {
       const ang = (t * Math.PI) / 180;
-      r.put(Math.round(OX + Math.cos(ang) * R), Math.round(OY - 3 - Math.sin(ang) * R * 1.05), t > 100 && t < 150 ? "#f4fbff" : "#9ec2d4");
+      r.put(Math.round(OX + Math.cos(ang) * R), Math.round(28 - Math.sin(ang) * R * 1.05), t > 100 && t < 150 ? "#f4fbff" : "#9ec2d4");
     }
   }
   const e = a.wearing.eyewear;
@@ -1898,6 +2278,23 @@ function accessories(r: Raster, m: Model, fr: Frame, put: Put, visible: Find, on
   if (nostril && nose === "stud") r.put(nostril[0] - 1, nostril[1] - 1, metal.high);
   if (nostril && nose === "ring") for (const [dx, dy] of [[-1, 0], [-2, 1], [-1, 2], [0, 1]]) r.put(nostril[0] + dx, nostril[1] + dy, dy === 0 ? metal.high : dy === 2 ? metal.shade : metal.base);
   if (nostril && nose === "septum") for (const dx of [1, 2, 3]) r.put(nostril[0] + dx, nostril[1] + 1, metal.base);
+  if (nostril && nose === "pin") for (let dx = -2; dx <= 6; dx++) r.put(nostril[0] + dx, nostril[1] + 1, dx === -2 || dx === 6 ? "#b8ab8c" : "#ece2c8");
+  const lip = a.adornment?.lip, below = onFace([0, m.mouthY - 2.7, 11.6]);
+  if (below && lip === "labret") { r.put(below[0], below[1], metal.high); r.put(below[0], below[1] + 1, metal.shade); }
+  if (below && lip === "plate") for (let dy = -1; dy <= 1; dy++) for (let dx = -3; dx <= 3; dx++)
+    if (Math.abs(dx) < 3 || dy === 0) r.put(below[0] + dx, below[1] + dy, dy < 0 ? "#d2a67c" : dy ? "#8a5f42" : "#b98558");
+  // Cosmetics that sit in patches: a round of red on each cheek, or a square of pale paste.
+  const makeup = a.wearing.makeup;
+  if (makeup === "rouge" || makeup === "thanaka") for (const side of [-1, 1]) {
+    const at = onFace([side * (m.eyeX + 2.2), -4.2, 9.8]);
+    if (!at) continue;
+    const tint = makeup === "rouge" ? "#c8404a" : "#ead9a0", strength = makeup === "rouge" ? 0.42 : 0.6, reach = makeup === "rouge" ? 2 : 3;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -reach; dx <= reach; dx++)
+      if ((makeup === "thanaka" || dx * dx + dy * dy <= 5) && r.matAt(at[0] + dx, at[1] + dy) === MAT.skin)
+        r.put(at[0] + dx, at[1] + dy, mix(r.at(at[0] + dx, at[1] + dy) ?? s.base, tint, strength));
+    // A black silk patch on one cheek, for about half of those who paint.
+    if (makeup === "rouge" && side < 0 && roll(m, "patch") < 0.5) for (const [dx, dy] of [[2, -3], [3, -3], [2, -2], [3, -2]]) if (r.matAt(at[0] + dx, at[1] + dy) === MAT.skin) r.put(at[0] + dx, at[1] + dy, "#1c1a22");
+  }
   const marks = a.adornment?.marks;
   if (marks && marks !== "none") {
     const scar = a.adornment?.markStyle === "scar";
@@ -1910,6 +2307,17 @@ function accessories(r: Raster, m: Model, fr: Frame, put: Put, visible: Find, on
       if (scar) for (const [dx, dy] of pts) put(c[0] + dx + 1, c[1] + dy + 1, mix(s.base, s.shade, 0.6), [MAT.skin]);
       for (const [dx, dy] of pts) put(c[0] + dx, c[1] + dy, ink, [MAT.skin]);
     };
+    /** A line through points on the head, a pixel every `step`. */
+    const trace = (pts: V[], step = 1) => {
+      for (let i = 1; i < pts.length; i++) {
+        const a0 = fr.projectHead(pts[i - 1]), b0 = fr.projectHead(pts[i]);
+        const n = Math.max(1, Math.round(Math.max(Math.abs(b0[0] - a0[0]), Math.abs(b0[1] - a0[1])) / step));
+        for (let k = 0; k <= n; k++) {
+          const x = Math.round(a0[0] + (b0[0] - a0[0]) * k / n), y = Math.round(a0[1] + (b0[1] - a0[1]) * k / n);
+          if (r.matAt(x, y) === MAT.skin) dots([x, y], [[0, 0]]);
+        }
+      }
+    };
     switch (marks) {
       case "cheek-lines": dots(cheek, [[-2, 0], [-1, 0], [0, 0], [1, 0], [-2, 2], [-1, 2], [0, 2], [1, 2]]); break;
       case "cheek-dots": dots(cheek, [[-2, 0], [0, 0], [2, 0], [-1, 2], [1, 2]]); break;
@@ -1919,6 +2327,29 @@ function accessories(r: Raster, m: Model, fr: Frame, put: Put, visible: Find, on
       case "brow-band": dots(brow, [-10, -8, -6, -4, -2, 0, 2, 4, 6, 8].flatMap((dx) => [[dx, 0], [dx + 1, 0]])); break;
       case "temple-rays": dots(onFace([-m.headW + 3, 3, 8]), [[0, 0], [1, 1], [0, 3], [1, 3], [0, 6], [1, 5]]); break;
       case "nose-bar": dots(onFace([0, -1, 12]), [[-8, 0], [-7, 0], [-6, 0], [-5, 0], [-4, 0], [4, 0], [5, 0], [6, 0]]); break;
+      case "moko":
+        for (const side of [-1, 1]) {
+          const cx = side * (m.eyeX + 2.2);
+          trace([[side * 1.2, 4.6, 13.2], [side * 3.6, 7.4, 12.6], [side * 6.6, 9, 11.2]]);
+          trace([[side * 2.4, 4.4, 13], [side * 5.4, 6.2, 12], [side * 8, 6.8, 10.4]]);
+          trace([[cx - side * 2, -2.2, 10.4], [cx, -1.2, 10], [cx + side * 2.2, -3, 9], [cx + side * 1.4, -5.6, 9], [cx - side * 1, -6.2, 9.8], [cx - side * 1.6, -4.4, 10.2]]);
+          trace([[side * 3.2, m.mouthY + 3.6, 11.4], [side * (m.mouthW / 2 + 1.6), m.mouthY + 0.4, 10.6], [side * (m.mouthW / 2 + 1), m.mouthY - 2.6, 10.2]]);
+          trace([[side * 1.4, m.mouthY - 2.6, 11], [side * 2.6, m.chinY + 2.4, 10.4], [side * 1, m.chinY + 0.8, 10.4]]);
+        }
+        break;
+      case "lip-chin":
+        trace([[-m.mouthW / 2 + 0.8, m.mouthY, 11.8], [0, m.mouthY - 0.3, 12.6], [m.mouthW / 2 - 0.8, m.mouthY, 11.8]]);
+        for (const x of [-2.4, 0, 2.4]) trace([[x, m.mouthY - 2.4, 11.4], [x * 0.8, m.chinY + 1, 10.2]]);
+        break;
+      case "forehead-lines":
+        for (const y of [5.6, 7.8, 10]) trace([-7.5, -5, -2.5, 0, 2.5, 5, 7.5].map((x) => [x, y, 13.2 - x * x * 0.045] as V), scar ? 2 : 1);
+        break;
+      case "brow-dots":
+        trace([-9, -6, -3, 0, 3, 6, 9].map((x) => [x, 5.2 + Math.abs(x) * 0.05, 13.2 - x * x * 0.045] as V), 2.6);
+        break;
+      case "kohl":
+        for (const side of [-1, 1]) trace([[side * (m.eyeX + 2.6), 0.9, 10.6], [side * (m.eyeX + 4.4), 1.3, 9.6], [side * (m.eyeX + 5.6), 2, 8.6]]);
+        break;
     }
   }
 }
@@ -1966,7 +2397,7 @@ function garmentDetail(r: Raster, m: Model, project: Frame["projectBody"]) {
       for (const y of [-33, -38, -43]) button(0.2, y, 9.4, tones("#e8e4da", "cloth"));
       break;
     case "coat":
-      for (const y of [-41, -46]) button(-3.2, y, 9.8, fine ? metal : tones(cloth.deep, "cloth"));
+      if (a.wearing.motif !== "plain") for (const y of [-41, -46]) button(-3.2, y, 9.8, fine ? metal : tones(cloth.deep, "cloth"));
       break;
     case "robe":
       // Running stitch along the overlapping edge, and a tie at the side.
@@ -1981,8 +2412,8 @@ function garmentDetail(r: Raster, m: Model, project: Frame["projectBody"]) {
       }
       break;
     case "dress": {
-      // Lacing crossing down the front of the bodice.
-      for (let k = 0; k < 4; k++) {
+      // Lacing crossing down the front of the bodice; a plain dress is pinned or sewn shut.
+      if (a.wearing.motif !== "plain") for (let k = 0; k < 4; k++) {
         const y = -35 - k * 2.4;
         mark(-1, y, 9.2, trim.base);
         mark(1, y - 1.2, 9.2, trim.base);
@@ -1990,7 +2421,8 @@ function garmentDetail(r: Raster, m: Model, project: Frame["projectBody"]) {
       break;
     }
     case "gown":
-      for (let x = -10; x <= 10; x += 2) mark(x, -32.2, 8.6 - Math.abs(x) * 0.2, "#f4f0e8");
+      // Lace along the neckline, unless a cape or cloak lies over it.
+      if (!w.mantle && !w.cloak && !w.shoulderCloth) for (let x = -10; x <= 10; x += 2) mark(x, -32.2, 8.6 - Math.abs(x) * 0.2, "#f4f0e8");
       break;
     case "suit":
       for (let y = -27; y > -48; y -= 1) mark(0.3, y, 9.4, cloth.deep);

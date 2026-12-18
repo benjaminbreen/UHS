@@ -26,6 +26,7 @@ import {
   noseBridges,
   earOrnaments,
   noseOrnaments,
+  lipOrnaments,
   faceMarks,
   injuryScarKinds,
   markStyles,
@@ -303,6 +304,7 @@ export const characterAppearanceSchema = z.object({
     .object({
       ears: z.enum(earOrnaments).optional(),
       nose: z.enum(noseOrnaments).optional(),
+      lip: z.enum(lipOrnaments).optional(),
       marks: z.enum(faceMarks).optional(),
       markStyle: z.enum(markStyles).optional(),
       markColor: pixelColor.optional(),

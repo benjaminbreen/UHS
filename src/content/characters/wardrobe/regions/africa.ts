@@ -350,7 +350,10 @@ export const eastSouthernAfrica: readonly GarmentKit[] = [
     leggings: [{ value: "trousers", weight: 6, sex: ["male"] }, { value: "none", weight: 4 }],
     headwear: [{ value: "none", weight: 6 }, { value: "wrap", weight: 3 }, { value: "headscarf", weight: 3, sex: ["female"] }],
     footwear: [{ value: "none", weight: 7 }, { value: "sandals", weight: 2 }],
-    over: [{ value: "shoulder-cloth", weight: 7 }, { value: "mantle", weight: 2 }, { value: "none", weight: 2 }],
+    // The shamma: white cotton wound over the left shoulder.
+    drape: [{ value: "cloth", weight: 7, ages: ["youth", "adult", "elder"] }, { value: "none", weight: 2 }],
+    drapeDye: [{ value: "#ece6d6" }],
+    over: [{ value: "mantle", weight: 2 }, { value: "none", weight: 8 }],
     material: [{ value: "cotton" }],
     dye: [{ value: "bleached", weight: 6 }, { value: "undyed", weight: 5 }],
     trimPattern: [{ value: "diamond", weight: 4 }, { value: "step", weight: 3 }, { value: "cross-stitch", weight: 2 }],

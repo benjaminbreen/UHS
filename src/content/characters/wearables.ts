@@ -5,6 +5,9 @@ import {
   masks,
   neckwear,
   noseOrnaments,
+  lipOrnaments,
+  neckStyles,
+  drapes,
   earOrnaments,
   headwear,
   leggings,
@@ -88,6 +91,16 @@ const headLabel: Record<Exclude<(typeof headwear)[number], "none">, string> = {
   shako: "Shako",
   bearskin: "Bearskin cap",
   tam: "Tam",
+  galea: "Helmet with cheek guards",
+  morion: "Morion",
+  phrygian: "Phrygian cap",
+  bonnet: "Bonnet",
+  "fur-hat": "Fur hat",
+  keffiyeh: "Headcloth and cord",
+  skullcap: "Skullcap",
+  headtie: "Headtie",
+  chullo: "Knitted cap with ear flaps",
+  eboshi: "Eboshi (tall black cap)",
 };
 const legLabel: Record<Exclude<(typeof leggings)[number], "none">, string> = {
   hose: "Hose",
@@ -413,7 +426,7 @@ export const wearableItems: Record<ItemId, ItemDef> = Object.fromEntries(([
   ["street-wrap", { id: "street-wrap", name: "Full-length head and shoulder wrap", sprite: "wool", value: 3,
     wear: { slot: "over", look: { shroud: true } } }],
   ...masks.filter(mask => mask !== "none").map(mask => [`mask-${mask}`, {
-    id: `mask-${mask}`, name: { ruband: "Ruband (latticed face veil)", yashmak: "Yashmak (face veil)", niqab: "Niqab", haik: "Haik face covering", grille: "Pleated face grille", beak: "Beaked mask", bauta: "Bauta mask" }[mask],
+    id: `mask-${mask}`, name: { ruband: "Ruband (latticed face veil)", yashmak: "Yashmak (face veil)", niqab: "Niqab", litham: "Veil over the mouth", haik: "Haik face covering", grille: "Pleated face grille", beak: "Beaked mask", bauta: "Bauta mask" }[mask],
     sprite: "wool", value: 2, wear: { slot: "face", look: { mask } },
   }]),
   ...neckwear.filter(kind => kind !== "none").map(kind => [`neckwear-${kind}`, {
@@ -425,6 +438,17 @@ export const wearableItems: Record<ItemId, ItemDef> = Object.fromEntries(([
   }]),
   ...noseOrnaments.filter(nose => nose !== "none").map(nose => [`nose-${nose}`, {
     id: `nose-${nose}`, name: nose === "septum" ? "Septum ring" : `Nose ${nose}`, sprite: "coin", value: 3, wear: { slot: "nose", look: {}, ornament: { nose } },
+  }]),
+  ...lipOrnaments.filter(lip => lip !== "none").map(lip => [`lip-${lip}`, {
+    id: `lip-${lip}`, name: lip === "plate" ? "Lip disc" : "Lip plug", sprite: "coin", value: 3, wear: { slot: "lip", look: {}, ornament: { lip } },
+  }]),
+  ...neckStyles.filter(style => style !== "beads" && style !== "chain").map(style => [`neck-${style}`, {
+    id: `neck-${style}`, name: { collar: "Broad beaded collar", torc: "Neck ring", pendant: "Pendant on a cord", strings: "Strings of beads", rings: "Stacked neck rings" }[style],
+    sprite: "coin", value: style === "torc" || style === "collar" ? 9 : 5, wear: { slot: "neck", look: { necklace: true, neckStyle: style } },
+  }]),
+  ...drapes.filter(drape => drape !== "none").map(drape => [`drape-${drape}`, {
+    id: `drape-${drape}`, name: { toga: "Toga", praetexta: "Purple-bordered toga", palla: "Palla (draped mantle)", cloth: "Draped cloth" }[drape],
+    sprite: "wool", value: 6, wear: { slot: "over", look: { drape } },
   }]),
   [
     "earrings",

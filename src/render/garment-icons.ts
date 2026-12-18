@@ -22,6 +22,16 @@ const byId: Record<string, string> = {
   "headwear-kabuto": "helmet",
   "headwear-jaguar": "helmet",
   "headwear-eagle": "helmet",
+  "headwear-galea": "helmet",
+  "headwear-morion": "helmet",
+  "headwear-phrygian": "cap",
+  "headwear-bonnet": "mobcap",
+  "headwear-fur-hat": "bearskin",
+  "headwear-keffiyeh": "headscarf",
+  "headwear-skullcap": "cap",
+  "headwear-headtie": "wrap_head",
+  "headwear-chullo": "cap",
+  "headwear-eboshi": "cap",
   "headwear-official-cap": "cap",
   "belt-obi": "sash",
   "layer-plain": "shirt",
@@ -48,7 +58,9 @@ export function garmentIconFor(baseId: string): string | undefined {
   if (mapped) return mapped;
   if (baseId.startsWith("mask-")) return "veil";
   if (baseId.startsWith("neckwear-")) return "sash";
-  if (baseId.startsWith("ear-") || baseId.startsWith("nose-")) return "earrings";
+  if (baseId.startsWith("ear-") || baseId.startsWith("nose-") || baseId.startsWith("lip-")) return "earrings";
+  if (baseId.startsWith("neck-")) return "necklace";
+  if (baseId.startsWith("drape-")) return "cloak";
   const key = baseId.replace(
     /^(garment|headwear|leggings|footwear|belt)-/,
     "",

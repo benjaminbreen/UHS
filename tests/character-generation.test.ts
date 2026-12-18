@@ -588,6 +588,39 @@ it("reports atlas naming traditions without falsely claiming invented syllables"
   expect(evidence.some((e) => e.id === "character-names-roman-italy-100bce-476ce" && !!e.url)).toBe(true);
 });
 
+it("marks faces only where and when a people did", () => {
+  const marks = (id: string, year: number, sex: "male" | "female") => {
+    const setting = integratedSetting(settingFor(place(id), year));
+    return Array.from({ length: 60 }, (_, i) => generateCharacter(setting, "marks", `npc-${i}`, 35, undefined, undefined, undefined, sex).appearance.adornment?.marks ?? "none");
+  };
+  expect(marks("city-auckland", 1800, "male")).toContain("moko");
+  expect(marks("city-auckland", 1800, "female")).not.toContain("moko");
+  expect(marks("city-auckland", 1800, "female")).toContain("lip-chin");
+  expect(marks("city-auckland", 1990, "male")).not.toContain("moko");
+  expect(marks("city-hakodate", 1700, "female")).toContain("lip-chin");
+  expect(new Set(marks("kyoto", 1700, "female"))).toEqual(new Set(["none"]));
+  expect(marks("city-juba", 1900, "male")).toContain("forehead-lines");
+  expect(marks("cairo", -1300, "male").filter((m) => m === "kohl").length).toBeGreaterThan(20);
+});
+
+it("puts a plug or disc in the lip only among peoples who wore one", () => {
+  const lips = (id: string, year: number, sex: "male" | "female") => {
+    const setting = integratedSetting(settingFor(place(id), year));
+    return Array.from({ length: 80 }, (_, i) => generateCharacter(setting, "lips", `npc-${i}`, 35, undefined, undefined, undefined, sex).appearance.adornment?.lip ?? "none");
+  };
+  expect(lips("mexico", 1500, "male")).toContain("labret");
+  expect(new Set(lips("mexico", 1500, "female"))).toEqual(new Set(["none"]));
+  expect(new Set(lips("mexico", 1800, "male"))).toEqual(new Set(["none"]));
+  expect(lips("city-sitka", 1750, "female")).toContain("labret");
+  expect(new Set(lips("london", 1750, "female"))).toEqual(new Set(["none"]));
+});
+
+it("varies the player's clothes with the seed", () => {
+  const s = settingFor(place("london"), 1701);
+  const worn = new Set(["a", "b", "c", "d", "e", "f"].map((seed) => JSON.stringify(generateCharacter(s, seed, "player", 34).appearance.wearing)));
+  expect(worn.size).toBeGreaterThan(1);
+});
+
 it("uses actual household parents for patronymics and preserves family traditions", () => {
   const s = { ...settingFor(place("london"), 1850), placeId: "iceland-family", lon: -19, lat: 64.8,
     settlement: "village" as const, geographyMode: "configured" as const, water: "none" as const,

@@ -4,7 +4,7 @@ import type { RestingExpression } from "../../../core/persona";
 import { frameCount, type CharacterPose } from "../poses";
 import type { CarriedArt } from "../props";
 import { flush, luma, mix, ramp, type Ramp } from "../v2/pixels";
-import { drawHead, hairBehind, headSpans, hides as hatHides, type Head, type View } from "./head";
+import { drawHead, hairBehind, headSpans, hides as hatHides, LIP_PAINT, type Head, type View } from "./head";
 import { dollStyle, drawHybrid, hybridFigure, round as roundEven } from "./hybrid";
 import { irisOf } from "../../portraits/sculpted";
 import { clothColours, fabricLight, jacketSleeves } from "../cloth";
@@ -1949,10 +1949,10 @@ function palette(a: CharacterAppearance): Ramp[] {
   // Lips as the portrait paints them: coloured on women, a shade line on men.
   const light = [1, 3, 5].reduce((sum, i) => sum + parseInt(a.skin.slice(i, i + 2), 16), 0) / 3;
   const female = a.physique?.sex === "female";
-  p[LIP] = w.makeup === "goth" ? ramp("#2c1a30") : w.makeup === "ganguro" ? ramp("#eee4d6")
+  p[LIP] = LIP_PAINT[w.makeup ?? ""] ? ramp(LIP_PAINT[w.makeup!])
     : ramp(mix(a.skin, light > 170 ? "#c4506a" : "#7a2e3c", female ? 0.6 : 0.42), "skin");
   p[IRIS] = flat(irisOf(a), mix(irisOf(a), "#231a2b", 0.4));
-  p[BLUSH] = flat(mix(a.record?.powder ?? flush(a.skin), a.skin, 0.25));
+  p[BLUSH] = flat(w.makeup === "rouge" ? "#cf5560" : mix(a.record?.powder ?? flush(a.skin), a.skin, 0.25));
   p[EYE] = flat("#231a2b");
   p[GLASS] = ramp(hat === "visor" ? "#b8d8e8" : "#2c3440");
   p[STUBBLE] = ramp(mix(a.skin, a.hairColor, 0.4), "skin");
@@ -1978,6 +1978,7 @@ function palette(a: CharacterAppearance): Ramp[] {
     ornament === "flower" ? pick(["#e8455e", "#f4f1e6", "#f5c53d", "#e889b6"], 1)
       : ornament === "ribbon" ? pick(["#c23a3a", "#2f5fae", "#e0a93a", "#3a8a5a"], 2)
       : ornament === "comb" ? ((w.quality ?? 0) >= 2 ? "#d9a441" : "#7a4626")
+      : ornament === "feather" ? "#efe9dc"
       : "#d9a441",
   );
   // Plumes are white, black or dyed; a cockade is a pale rosette; a ribbon band is dark.
@@ -1988,7 +1989,7 @@ function palette(a: CharacterAppearance): Ramp[] {
   p[VEST] = dye(c.vest);
   p[SHAWL] = dye(c.shawl);
   // Ndyed wool for a toga, worked white for the candidate; a palla takes the shawl's dyes.
-  p[DRAPE] = w.drape === "palla" ? dye(c.shawl) : ramp("#ebe3cc");
+  p[DRAPE] = w.drape === "toga" || w.drape === "praetexta" ? ramp(c.drape) : dye(c.drape);
   p[PURPLE] = dye("#6e2348", 1.1);
   p[CLAY] = ramp("#a85a3a");
   // Black lacquer for a Japanese scabbard, pale wood for a kris, leather for the rest.
@@ -2251,7 +2252,7 @@ function drawUpright(
       if (crutchAt && !behind(crutchAt[2])) crutch(sheet, t, r);
       if (a.hurt === "wheelchair" && r.seated) wheelchair(sheet, t, d, r, true);
       if (workOver) implement(sheet, ...work!);
-      if (w.necklace) necklace(sheet, t, d, yOf, centre, w.neckStyle === "chain");
+      if (w.necklace) necklace(sheet, t, d, yOf, centre, w.neckStyle === "chain" || w.neckStyle === "pendant" || w.neckStyle === "torc");
       if (w.bag === "purse" || w.bag === "satchel") bag(fig, w.bag);
       if (w.neckwear && w.neckwear !== "none" && !["hood", "headscarf", "veil"].includes(w.headwear)) neckwear(fig, w.neckwear);
       if (w.wrist === "bangles") bangles(fig, r.arms.map((arm) => project(t, arm.end)).map(([x, y]) => [x, y] as const));
@@ -2415,7 +2416,7 @@ function drawUpright(
   belt(s, k, t, d, yOf, centre, width, drift);
   if (vested) waistcoat(s, k, t, d, yOf, centre, width, vest);
   if (k.g === "loincloth" || (bare && k.legs === SKIN)) loincloth(s, k, t, d, yOf, centre);
-  if (a.wearing.necklace) necklace(s, t, d, yOf, centre, a.wearing.neckStyle === "chain");
+  if (a.wearing.necklace) necklace(s, t, d, yOf, centre, a.wearing.neckStyle === "chain" || a.wearing.neckStyle === "pendant" || a.wearing.neckStyle === "torc");
   const w = a.wearing;
   if (w.apron && w.apron !== "none" && !bare) apron(fig, w.apron);
   if (w.bag === "purse" || w.bag === "satchel") bag(fig, w.bag);

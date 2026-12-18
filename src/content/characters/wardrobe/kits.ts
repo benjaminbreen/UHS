@@ -49,6 +49,8 @@ export const eraFloors: readonly GarmentKit[] = [
     footwear: [{ value: "none", weight: 4 }, { value: "sandals", weight: 2 }],
     belt: [{ value: "cord", weight: 3 }, { value: "none", weight: 2 }],
     over: [{ value: "none", weight: 6 }, { value: "shoulder-cloth" }],
+    // Shell beads and pierced teeth are among the oldest things people made.
+    neck: [{ value: "pendant", weight: 3 }, { value: "beads", weight: 3 }, { value: "strings", weight: 1 }, { value: "none", weight: 5 }],
   },
   {
     id: "floor-ancient",
@@ -86,6 +88,7 @@ export const eraFloors: readonly GarmentKit[] = [
       { value: "shoulder-cloth", weight: 2 },
       { value: "cloak", means: ["wealthy"], weight: 2 },
     ],
+    neck: [{ value: "beads", weight: 2, sex: ["female"] }, { value: "pendant", weight: 1 }, { value: "none", weight: 9 }],
   },
   {
     id: "floor-medieval",
@@ -127,6 +130,7 @@ export const eraFloors: readonly GarmentKit[] = [
       { value: "cloak", weight: 3 },
       { value: "shoulder-cloth" },
     ],
+    neck: [{ value: "beads", weight: 2, sex: ["female"] }, { value: "pendant", weight: 1 }, { value: "none", weight: 9 }],
   },
   {
     id: "floor-early-modern",
@@ -161,6 +165,7 @@ export const eraFloors: readonly GarmentKit[] = [
     ],
     belt: [{ value: "leather", weight: 4 }, { value: "sash", weight: 2 }],
     over: [{ value: "none", weight: 5 }, { value: "cloak", weight: 3 }],
+    neck: [{ value: "beads", weight: 2, sex: ["female"] }, { value: "pendant", weight: 2, sex: ["female"] }, { value: "chain", weight: 1, sex: ["male"], means: ["wealthy", "elite"] }, { value: "none", weight: 9 }],
   },
   {
     id: "floor-industrial",
@@ -193,6 +198,7 @@ export const eraFloors: readonly GarmentKit[] = [
     ],
     belt: [{ value: "leather", weight: 5 }, { value: "none", weight: 2 }],
     over: [{ value: "none", weight: 6 }, { value: "cloak", weight: 2 }],
+    neck: [{ value: "beads", weight: 2, sex: ["female"] }, { value: "pendant", weight: 2, sex: ["female"] }, { value: "none", weight: 9 }],
   },
   {
     id: "floor-postwar",

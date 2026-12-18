@@ -453,6 +453,7 @@ export function resolvedAppearance(engine: Engine, actor: VisibleActor, drawn: C
       ...drawn.adornment,
       ears: (actor.worn.ears && engine.item(actor.worn.ears)?.wear?.ornament?.ears) || "none",
       nose: (actor.worn.nose && engine.item(actor.worn.nose)?.wear?.ornament?.nose) || "none",
+      lip: (actor.worn.lip && engine.item(actor.worn.lip)?.wear?.ornament?.lip) || "none",
     } : drawn.adornment,
     wearing: actor.worn ? composeWearing(drawn.wearing, actor.worn, id => engine.item(id)) : drawn.wearing,
   };

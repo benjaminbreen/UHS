@@ -9,6 +9,7 @@ import {
   faceMarks,
   noseShapes,
   type CharacterAppearance,
+  headwear,
 } from "../src/core/character";
 import { expressions, type Expression } from "../src/render/portraits/constructed";
 import { paintSculpted } from "../src/render/portraits/sculpted";
@@ -45,33 +46,62 @@ if (which === "ears") {
       age: 28,
     })),
   );
+} else if (which === "hair") {
+  // Europe's dressed hair and wigs, a woman above and a man below, three-quarter then front.
+  // STYLES takes hairdress or headwear names; NECK, MARK (shape:style) and TRIM dress every cell.
+  out = process.env.OUT ?? "artifacts/portrait-lab/hair.png";
+  const [markShape, markStyle] = (process.env.MARK ?? "").split(":");
+  cols = 6;
+  const styles = (process.env.STYLES?.split(",") ?? ["none", "ringlets", "fontange", "close-curls", "pouf", "hedgehog", "periwig", "tied", "wig"]) as CharacterAppearance["wearing"]["hairdress"][];
+  const isHat = (d: unknown) => (headwear as readonly unknown[]).includes(d);
+  cells = (["female", "male"] as const).flatMap((sex, row) => styles.flatMap((d) => {
+    const base = generateAppearance("sheet-hair:" + row, 3, 30);
+    const a: CharacterAppearance = { ...base, physique: { strength: 40, ...base.physique, sex }, hair: sex === "female" ? "long" : "cropped", beard: "none",
+      hairColor: process.env.HAIRCOLOR ?? (["close-curls", "pouf", "powdered"].includes(d as string) ? "#e6e2d8" : sex === "female" ? "#6b4a2e" : "#3a2a20"),
+      adornment: markShape ? { marks: markShape as never, markStyle: (markStyle || "ink") as never, metal: "gold" } : base.adornment,
+      wearing: { ...base.wearing, headwear: isHat(d) ? d as never : "none", headColor: (d as string) === "wig" ? "#e6e2d8" : undefined, hairdress: isHat(d) ? "none" : d, earrings: false,
+        hatTrim: process.env.TRIM as never, necklace: !!process.env.NECK, neckStyle: process.env.NECK as never, garment: process.env.GARMENT as never ?? (sex === "female" ? "gown" : "coat") } };
+    return [{ a, age: 30, turn: 1 }, { a, age: 30, turn: 0 }];
+  }));
+} else if (which === "faces") {
+  // Twenty bare heads, three-quarter above and front below, to compare skull, jaw, chin, nose, eyes and mouth.
+  out = process.env.OUT ?? "artifacts/portrait-lab/faces.png";
+  cols = 10;
+  const people = Array.from({ length: 20 }, (_, i) => {
+    const a = bare(process.env.SEED ?? "sheet-faces", i, 30);
+    return { ...a, physique: { strength: 50, ...a.physique, sex: i % 2 ? "male" as const : "female" as const } };
+  });
+  cells = [0, 10].flatMap((from) => [1, 0].flatMap((turn) => people.slice(from, from + 10).map((a) => ({ a, age: 30, turn }))));
 } else if (which === "noses") {
   out = "artifacts/portrait-lab/noses.png";
   cols = 9;
   cells = [1, 0].flatMap(turn => noseShapes.map(nose => ({ a: { ...person, face: { ...person.face!, nose } }, age: 28, turn })));
 } else if (which === "world" || which === "cast") {
-  out = which === "cast" ? "artifacts/portrait-lab/cast.png" : "artifacts/portrait-lab/world-adornment.png";
+  out = process.env.OUT ?? (which === "cast" ? "artifacts/portrait-lab/cast.png" : "artifacts/portrait-lab/world-adornment.png");
   cols = 8;
   const { characterAppearance, generateCharacter } = await import("../src/content/characters/generate");
   const { integratedSetting } = await import("../src/content/geography/defaults");
   const { settingFor } = await import("../src/content/geography/resolve");
   const { places } = await import("../src/content/geography/places");
-  const settings: [string, number?][] = which === "world" ? [["congo"], ["kyoto"], ["rome"]] : [
+  // PLACE=versailles YEAR=1701 ROLE=Courtier: eight people of one place, year and role.
+  // Several years (YEAR=1660,1700,1775) give a row each, three-quarter view only.
+  const one = process.env.PLACE, years = (process.env.YEAR ?? "").split(",").map(Number).filter(Boolean);
+  const settings: [string, number?][] = one ? (years.length ? years : [undefined]).map((y) => [one, y]) : which === "world" ? [["congo"], ["kyoto"], ["rome"]] : [
     ["city-seoul", 1953], ["timbuktu", 1450], ["rome", 100], ["city-manila", 1870],
     ["cusco", 1450], ["paris", 1760], ["delhi", 1600], ["city-samarkand", 1420],
     ["kyoto", 1850], ["city-mombasa", 1900], ["city-chicago", 1935], ["city-oaxaca", 1650],
   ];
   cells = settings.flatMap(([id, year], row) => {
     const setting = integratedSetting(settingFor(places.find((q) => q.id === id)!, year));
-    return Array.from({ length: which === "cast" ? 2 : 8 }, (_, i) => {
+    return Array.from({ length: which === "cast" && !one ? 2 : 8 }, (_, i) => {
       const age = which === "cast" ? [13, 37, 68, 29, 46, 21, 58, 9][(row * 2 + i) % 8] : 20 + ((i * 7) % 45);
       const seed = `sheet-${id}`, who = `npc-${i}`;
       if (which === "world") return { a: characterAppearance(setting, seed, who, age), age };
       const sex = (row + i) % 2 ? "male" : "female";
-      return { a: generateCharacter(setting, seed, who, age, undefined, undefined, undefined, sex).appearance, age };
+      return { a: generateCharacter(setting, seed, who, one ? 22 + i * 6 : age, process.env.ROLE, undefined, undefined, sex).appearance, age: one ? 22 + i * 6 : age };
     });
   });
-  if (which === "cast") cells = cells.flatMap(cell => [{ ...cell, turn: 1 }, { ...cell, turn: 0 }]);
+  if (which === "cast") cells = years.length > 1 ? cells.map(cell => ({ ...cell, turn: 1 })) : cells.flatMap(cell => [{ ...cell, turn: 1 }, { ...cell, turn: 0 }]);
 } else if (which === "expressions") {
   out = "artifacts/portrait-lab/expressions.png";
   cols = 6;
@@ -79,7 +109,7 @@ if (which === "ears") {
     expressions.map((expression) => ({ a: bare("sheet-face:1", i, 28), age: 28, expression })),
   );
 }
-const fullBust = which === "cast";
+const fullBust = which === "cast" || which === "hair";
 const scale = Number(process.env.S ?? (fullBust ? 2 : 8)), pad = 1;
 const X = Number(process.env.X ?? (fullBust ? 0 : 12)), Y = Number(process.env.Y ?? (fullBust ? 0 : 8));
 const W = Number(process.env.W ?? (fullBust ? 64 : 40)), H = Number(process.env.H ?? (fullBust ? 80 : 40));

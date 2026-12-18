@@ -187,6 +187,26 @@ export const headwear = [
   "bearskin",
   /** A big slouched knit cap, room for locks inside: the Rastafarian tam. */
   "tam",
+  /** Roman and Greek: a bowl with a brow band and cheek guards; a hat trim gives it a crest. */
+  "galea",
+  /** The Spanish steel cap: a comb over the crown and a brim swept up to a point fore and aft. */
+  "morion",
+  /** A soft cap with its point flopped forward: Phrygia, Thrace, freedmen, and 1790s France. */
+  "phrygian",
+  /** The stiff brim round the face, tied under the chin: 1800 to 1870. */
+  "bonnet",
+  /** A deep band of fur round a cloth crown: the steppe, Russia, the far north. */
+  "fur-hat",
+  /** A square of cloth over the head and shoulders, held by a cord round the crown. */
+  "keffiyeh",
+  /** A small round cap on the crown: taqiyah, kippah, the Qing melon cap, the Central Asian doppa. */
+  "skullcap",
+  /** A stiff cloth tied up tall and wide above the brow: West African and Caribbean women. */
+  "headtie",
+  /** The Andean knitted cap with a point and ear flaps. */
+  "chullo",
+  /** The Japanese man's tall black cap of stiffened gauze, tied under the chin. */
+  "eboshi",
 ] as const;
 /** How the garment is patterned. `auto` keeps the hashed default. */
 export const motifs = [
@@ -295,7 +315,11 @@ export const neckwear = ["none", "neckerchief", "ruff", "cravat", "necktie", "bo
  * a net over the hair, a ribbon in a braid. */
 export const hairOrnaments = ["none", "comb", "pins", "flower", "net", "ribbon",
   /** A fan of long tortoiseshell pins and combs through a great swept-up knot: the Edo oiran. */
-  "kanzashi"] as const;
+  "kanzashi",
+  /** One or two upright feathers tied at the back of the head. */
+  "feather",
+  /** A band of metal across the top of the forehead with a pendant at the parting. */
+  "diadem"] as const;
 /** On a hat: a feather, a cockade, a ribbon band. */
 export const hatTrims = ["none", "feather", "cockade", "ribbon"] as const;
 /** A sleeveless layer over the shirt: plain cloth, or figured silk and brocade.
@@ -317,19 +341,50 @@ export const hairdresses = ["none", "queue", "tonsure", "shaven",
   "bun", "shimada", "heian", "crest", "bob", "beehive", "pouf",
   /** The Western man's queue tied with a ribbon, plain or powdered: about 1700 to 1800. */
   "tied", "powdered",
+  /** Europe's dressed hair and wigs, 1650s to 1790s. The full-bottomed wig of curls to
+   * the chest (1660s to 1715). Ringlets massed at the sides over a flat crown (1650s to
+   * 1670s). Curls piled over the forehead under a tower of pleated lace (1680s to 1710).
+   * Small curls close to the head (1715 to 1760s). The wide frizzed halo (1780s). */
+  "periwig", "ringlets", "fontange", "close-curls", "hedgehog",
   /** A child's shaved head with a forelock and tufts left: China and Japan. */
   "tufts",
   /** Late twentieth-century cuts: the punk's mohawk and spikes, the quiff of
    * the teddy boy and rocker, the afro, locks, and hair simply grown long. */
-  "mohawk", "spikes", "quiff", "afro", "locs", "long"] as const;
+  "mohawk", "spikes", "quiff", "afro", "locs", "long",
+  /** Two plaits hanging forward over the shoulders. */
+  "braids",
+  /** The Mongol man's cut: the crown shaved, a fringe over the brow, the rest plaited into a loop behind each ear. */
+  "braid-loops",
+  /** A shaved head with one plait left at the side: the Egyptian child. */
+  "sidelock",
+  /** Hair swept up full and soft over the forehead to a knot on the crown: about 1890 to 1912. */
+  "pompadour",
+  /** Rolls pinned up over the forehead, the rest in curls to the shoulder: the 1940s. */
+  "rolls",
+  /** A thick plait wound round the head like a crown. */
+  "crown-braid",
+  /** A coil of hair over each ear: Hopi girls' whorls, the plaits coiled at a medieval lady's temples, a Chinese girl's two knots. */
+  "side-buns",
+  /** Two bound plaits crossed over the head with their ends standing up above the brow: the Mexica married woman. */
+  "horns"] as const;
 /** Paint on the face as a look, not a cosmetic: the goth's pale face and dark
  * lips, the ganguro's deep tan and white lips. */
-export const makeups = ["none", "goth", "ganguro"] as const;
+export const makeups = ["none", "goth", "ganguro",
+  /** Cosmetics a period wore openly. Red on the cheeks and lips over a
+   * powdered face, often with a black patch (the eighteenth-century court). A face painted white with a
+   * small red mouth (Japanese oshiroi, Elizabethan ceruse). Red lips alone
+   * (from the 1920s). Pale thanaka paste in patches on the cheeks (Burma).
+   * Red ochre and fat over skin and hair (Himba). */
+  "rouge", "whitened", "lipstick", "thanaka", "ochre"] as const;
 /** Fashion's word on the beard: shaved clean, or grown. "none" leaves it to the person. */
 export const shaves = ["none", "clean", "full"] as const;
 /** Wool wound round the body over the tunic: the plain toga, the
  * purple-bordered toga praetexta of magistrates and boys, the woman's palla. */
-export const drapes = ["none", "toga", "praetexta", "palla"] as const;
+export const drapes = ["none", "toga", "praetexta", "palla",
+  /** A length of dyed cloth worn the same way, with no tunic needed under it:
+   * the Greek himation, the Akan man's cloth, the Ethiopian shamma, the
+   * Buddhist monk's robe, the end of a sari. */
+  "cloth"] as const;
 /** What holds a skirt out: the cone of the Spanish farthingale (about 1550 to 1620),
  * the dome of the crinoline (1856 to 1868), the bustle at the back (1870 to 1889). */
 export const silhouettes = ["none", "farthingale", "crinoline", "bustle",
@@ -341,7 +396,9 @@ export const silhouettes = ["none", "farthingale", "crinoline", "bustle",
  * women's street veils: the Ottoman yaşmak (white, below the eyes), the
  * Egyptian burqu' (black, hanging to the chest), the haik drawn across all
  * but one eye, and the burqa's grille. */
-export const masks = ["none", "beak", "bauta", "ruband", "yashmak", "niqab", "haik", "grille"] as const;
+export const masks = ["none", "beak", "bauta", "ruband", "yashmak", "niqab", "haik", "grille",
+  /** The end of a man's turban drawn across the nose and mouth: Tuareg and Sanhaja. */
+  "litham"] as const;
 /** Carried on the head on a cloth pad: a water jar, a basket, a bundle. */
 export const headLoads = ["none", "jar", "basket", "bundle"] as const;
 /** Work done walking: the distaff under the arm and the spindle turning below the hand. */
@@ -359,7 +416,11 @@ export const shields = ["none", "round", "tall"] as const;
  * lambda is Sparta's; the tiger face is the Chinese rattan shield's. */
 export const shieldMarks = ["none", "cowhide", "lambda", "cross", "chevron", "tiger", "bands", "rim"] as const;
 export const trimPatterns = ["none", "cross-stitch", "meander", "chevron", "diamond", "step", "dots", "strip", "cloud"] as const;
-export const neckStyles = ["beads", "chain"] as const;
+/** `collar` is the broad beaded collar of Egypt and the East African herders, `torc` a rigid ring open
+ * at the throat, `pendant` one piece on a cord, `strings` several rows of beads. */
+export const neckStyles = ["beads", "chain", "collar", "torc", "pendant", "strings",
+  /** Metal rings stacked from the collarbone to the jaw. */
+  "rings"] as const;
 export const beltStyles = ["none", "cord", "sash", "leather", "wide", "obi"] as const;
 export const headShapes = [
   "original",
@@ -433,6 +494,8 @@ export const noseShapes = [
 ] as const;
 export type NoseShape = (typeof noseShapes)[number];
 export const mouthShapes = ["narrow", "soft", "full", "wide"] as const;
+// Two in sixteen narrow, eleven the ordinary width (plain or with a lower lip), three wide.
+const mouthOdds = [2, 6, 5, 3].flatMap((n, i) => Array<(typeof mouthShapes)[number]>(n).fill(mouthShapes[i]));
 export const chinShapes = ["short", "average", "long"] as const;
 export const hairTextures = ["straight", "wavy", "curly", "coiled"] as const;
 export type HairTexture = (typeof hairTextures)[number];
@@ -458,8 +521,13 @@ export const earOrnaments = [
   "cuff",
 ] as const;
 export type EarOrnament = (typeof earOrnaments)[number];
-export const noseOrnaments = ["none", "stud", "ring", "septum"] as const;
+export const noseOrnaments = ["none", "stud", "ring", "septum",
+  /** A pin of bone or shell through the septum. */
+  "pin"] as const;
 export type NoseOrnament = (typeof noseOrnaments)[number];
+/** Through the lip: a plug below the lower lip, or a disc set into it. */
+export const lipOrnaments = ["none", "labret", "plate"] as const;
+export type LipOrnament = (typeof lipOrnaments)[number];
 /** Where a face mark sits. The pattern is schematic, never a specific design. */
 export const faceMarks = [
   "none",
@@ -471,6 +539,16 @@ export const faceMarks = [
   "forehead-mark",
   "nose-bar",
   "cheek-block",
+  /** Curved lines over the cheeks, brow and chin: the Māori man's moko. */
+  "moko",
+  /** The lips and a band down the chin: moko kauae, the Ainu woman's mouth, the chin tattoos of North Africa and Arabia. */
+  "lip-chin",
+  /** Level lines across the forehead: Nuer and Dinka scars, Igbo ichi, ash lines. */
+  "forehead-lines",
+  /** A row of raised dots along the brow: Shilluk. */
+  "brow-dots",
+  /** Dark lines round the eyes drawn out to the temple. */
+  "kohl",
 ] as const;
 export type FaceMark = (typeof faceMarks)[number];
 /** Ink sits in the skin, a scar stands off it, paint covers it. */
@@ -488,6 +566,7 @@ export type OrnamentMetal = (typeof ornamentMetals)[number];
 export type FaceAdornment = {
   ears?: EarOrnament;
   nose?: NoseOrnament;
+  lip?: LipOrnament;
   marks?: FaceMark;
   markStyle?: MarkStyle;
   /** Ink or paint colour. Scarification ignores it and uses the skin's tones. */
@@ -533,6 +612,7 @@ export const wearSlots = [
   "eyes",
   "face",
   "nose",
+  "lip",
   "neckwear",
 ] as const;
 export type WearSlot = (typeof wearSlots)[number];
@@ -623,7 +703,7 @@ export function generateFace(seed: string, index = 0, age = 30): CharacterFace {
       "narrow",
       "flat",
     ] as const),
-    mouth: pick("mouth", mouthShapes),
+    mouth: pick("mouth", mouthOdds),
     chin: pick("chin", chinShapes),
     hairTexture: pick("hair-texture", hairTextures),
     noseBridge: pick("nose-bridge", ["average", "average", "high", "low"] as const),
@@ -639,16 +719,18 @@ export function generateFace(seed: string, index = 0, age = 30): CharacterFace {
  * repetition, the way the appearance kit's other pools are. Absent pools fall
  * back to a deliberately thin worldwide spread: mostly nothing, a few ears.
  */
+/** One mark a population uses. `sex` keeps it to the men or the women who wore it. */
+export type MarkOption = { shape: Exclude<FaceMark, "none">; style: MarkStyle; color?: string; sex?: CharacterPhysique["sex"]; /** The age it was given; 12 unless said. */ from?: number };
 export type AdornmentPools = {
   ears?: readonly EarOrnament[];
   nose?: readonly NoseOrnament[];
   /** Where a nose ornament is one sex's convention, not everyone's. */
   noseSex?: CharacterPhysique["sex"];
-  marks?: readonly ("none" | { shape: Exclude<FaceMark, "none">; style: MarkStyle; color?: string })[];
-  marksFrom?: number;
-  marksSex?: CharacterPhysique["sex"];
+  marks?: readonly ("none" | MarkOption)[];
+  lips?: readonly ("none" | LipOption)[];
   metals?: readonly OrnamentMetal[];
 };
+export type LipOption = { shape: Exclude<LipOrnament, "none">; sex?: CharacterPhysique["sex"]; /** The age it was given; 14 unless said. */ from?: number };
 const worldwideEars: readonly EarOrnament[] = [
   "none",
   "none",
@@ -723,18 +805,20 @@ export function generateAdornment(
     pools.noseSex !== undefined &&
     pools.noseSex !== "unspecified" &&
     sex !== pools.noseSex;
-  const mark = age < (pools.marksFrom ?? 12) || (pools.marksSex && sex !== pools.marksSex)
-    ? "none" : pick("marks", pools.marks ?? ["none"] as const);
+  const rolled = pick("marks", pools.marks ?? ["none"] as const);
+  const mark = rolled === "none" || age < (rolled.from ?? 12) || (rolled.sex && rolled.sex !== sex) ? "none" : rolled;
+  const lip = pick("lips", pools.lips ?? ["none"] as const);
   return {
     ears: child && (ears === "spool" || ears === "hoop") ? "stud" : ears,
     nose: child || wrongSex ? "none" : pick("nose", nosePool),
+    ...(lip === "none" || age < (lip.from ?? 14) || (lip.sex && lip.sex !== sex) ? {} : { lip: lip.shape }),
     ...(mark === "none" ? { marks: mark } : { marks: mark.shape, markStyle: mark.style, markColor: mark.color }),
     metal: pick("metal", pools.metals ?? worldwideMetals),
   };
 }
 /** What a person is wearing on the face and what is worked into the skin. */
 export type AdornmentNote = {
-  kind: "ear" | "nose" | "neck" | "mark";
+  kind: "ear" | "nose" | "lip" | "neck" | "mark";
   label: string;
 };
 const METAL_WORD: Record<OrnamentMetal, string> = {
@@ -756,6 +840,7 @@ const NOSE_WORD: Record<Exclude<NoseOrnament, "none">, string> = {
   stud: "stud in the nose",
   ring: "ring through the nostril",
   septum: "ring through the septum",
+  pin: "pin through the septum",
 };
 const MARK_WORD: Record<Exclude<FaceMark, "none">, string> = {
   "cheek-lines": "Lines across both cheeks",
@@ -766,6 +851,11 @@ const MARK_WORD: Record<Exclude<FaceMark, "none">, string> = {
   "forehead-mark": "A mark on the forehead",
   "nose-bar": "A bar across the cheekbones",
   "cheek-block": "A block of colour on the cheek",
+  moko: "Curved lines over the cheeks, brow and chin",
+  "lip-chin": "Darkened lips and a band down the chin",
+  "forehead-lines": "Lines across the forehead",
+  "brow-dots": "A row of dots along the brow",
+  kohl: "Dark lines round the eyes",
 };
 const MARK_STYLE_WORD: Record<MarkStyle, string> = {
   ink: "inked into the skin",
@@ -789,13 +879,20 @@ export function describeAdornment(a: CharacterAppearance): AdornmentNote[] {
     notes.push({ kind: "ear", label: capital(`${metal} ${EAR_WORD[ears]}`) });
   const nose = a.adornment?.nose ?? "none";
   if (nose !== "none")
-    notes.push({ kind: "nose", label: capital(`${metal} ${NOSE_WORD[nose]}`) });
+    notes.push({ kind: "nose", label: capital(`${nose === "pin" ? "bone" : metal} ${NOSE_WORD[nose]}`) });
+  const lip = a.adornment?.lip ?? "none";
+  if (lip !== "none")
+    notes.push({ kind: "lip", label: lip === "plate" ? "Disc set in the lower lip" : "Plug below the lower lip" });
   if (a.wearing.necklace)
     notes.push({
       kind: "neck",
       label: capital(
-        a.wearing.neckStyle === "chain"
-          ? `${metal} chain`
+        a.wearing.neckStyle === "chain" ? `${metal} chain`
+          : a.wearing.neckStyle === "collar" ? "Broad beaded collar"
+          : a.wearing.neckStyle === "torc" ? `${metal} neck ring`
+          : a.wearing.neckStyle === "pendant" ? `${metal} pendant on a cord`
+          : a.wearing.neckStyle === "strings" ? "Strings of beads"
+          : a.wearing.neckStyle === "rings" ? `Stacked ${metal === "gold" ? "brass" : metal} neck rings`
           : `${metal} bead necklace`,
       ),
     });
@@ -918,6 +1015,8 @@ export type CharacterAppearance = {
   wearing: {
     sleeves?: (typeof sleeveStyles)[number];
     hem?: (typeof hemStyles)[number];
+    /** The colour of a draped cloth; a toga is always undyed wool. */
+    drapeColor?: string;
     shoulderCloth?: boolean;
     cut?: "straight" | "fitted" | "full";
     front?: "closed" | "open" | "cross";

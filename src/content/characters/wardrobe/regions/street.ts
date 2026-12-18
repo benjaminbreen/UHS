@@ -118,6 +118,7 @@ export const street: readonly GarmentKit[] = [
   }), priority: 3 },
   kit("clergy-theravada", "The saffron robe and the alms bowl", { years: [-250, 1950], cultures: ["southeast-asian"] }, {
     garment: [clergy("wrap")], dye: [clergy("saffron", 3), clergy("turmeric", 2)], hairdress: [shaven],
+    drape: [clergy("cloth")], drapeDye: [clergy("#c9762a", 3), clergy("#d39a2c", 2)],
     headwear: [clergy("none")], footwear: [clergy("none")], accessory: held(clergy, ["alms-bowl", 4], ["beads", 1]),
   }),
   kit("clergy-east-asia", "Buddhist monk: grey robe, begging bowl, a wide hat on the road", { years: [300, 1950], cultures: ["east-asian"] }, {
@@ -131,6 +132,7 @@ export const street: readonly GarmentKit[] = [
   }),
   kit("clergy-tibet", "Maroon robes of the Himalaya", { years: [800, 1950], cultures: ["inner-eurasian"], bounds: [78, 27, 100, 36] }, {
     garment: [clergy("robe")], dye: [clergy("madder")], hairdress: [shaven], headwear: [clergy("none")], accessory: held(clergy, ["beads", 3], ["alms-bowl", 1]),
+    drape: [clergy("cloth")], drapeDye: [clergy("#7a2c2e")],
   }),
   ...orthodox,
   kit("clergy-ethiopia", "Ethiopian priest: white shamma, turban, prayer staff", { years: [330, 1950], bounds: [35.5, 6, 43, 16.5] }, {

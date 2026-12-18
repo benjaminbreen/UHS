@@ -270,6 +270,9 @@ it("dresses the Andes and Mesoamerica from the loom, not from a pattern", () => 
     // Banding is the default patterning, and it has to contrast to be seen.
     expect(share(rows, (w) => w.motif === "stripes")).toBeGreaterThan(0.25);
     for (const w of rows) expect(w.trim).not.toBe(w.color);
+    // No turbans, and nothing thrown over a poncho.
+    expect(rows.map((w) => w.headwear)).not.toContain("wrap");
+    expect(rows.filter((w) => w.garment === "poncho" && (w.mantle || w.cloak))).toEqual([]);
   }
 });
 
@@ -451,8 +454,14 @@ it("spawns court dress for the few, and only while it existed", () => {
   expect(share(court, (w) => w.garment === "gown")).toBeGreaterThan(0.3);
   expect(share(court, (w) => w.silhouette === "pannier")).toBe(1);
   expect(court.map((w) => w.headwear)).not.toContain("wig");
-  // The full-bottomed wig belongs to the court before 1715.
-  expect(share(crowd("european", 1700, { means: "elite", sex: "male" }), (w) => w.headwear === "wig")).toBeGreaterThan(0.3);
+  // Hair and wigs follow the decade: ringlets, the full-bottomed wig and the fontange, small curls, the pouf, the hedgehog.
+  const worn = (year: number, sex: string) => new Set(crowd("european", year, { means: "elite", sex, age: 30 }, 40).map((w) => w.headwear === "none" ? w.hairdress : w.headwear));
+  for (const [year, hers, his] of [[1660, "ringlets", "long"], [1672, "ringlets", "periwig"], [1700, "fontange", "periwig"], [1740, "close-curls", "powdered"],
+    [1775, "pouf", "powdered"], [1788, "hedgehog", "powdered"]] as const) {
+    expect([...worn(year, "female")], `${year}`).toEqual([hers]);
+    expect([...worn(year, "male")], `${year}`).toContain(his);
+  }
+  expect(crowd("european", 1810, { means: "elite", sex: "male" }).map((w) => w.headwear)).not.toContain("wig");
   expect(court.map((w) => w.leggings)).not.toContain("trousers");
   // Court dress reaches the elite of any region, not only Europe.
   const hawaii = crowd("australian-pacific", 1860, { means: "elite", sex: "female" }, 200, [-157, 21]);
@@ -661,6 +670,56 @@ it("dresses the regions that had only a culture-wide kit in their own everyday c
   expect(ids("east-asian", 127, 37.6, 1700)).toContain("korea-joseon");
   expect(ids("east-asian", 88.6, 33.5, 1700)).toContain("tibetan");
   expect(ids("other-indigenous-american", -101, 44, 1850)).toContain("plains");
+  expect(ids("east-asian", 135.8, 35, 900)).toContain("japan-early");
+  expect(ids("north-african-west-asian", 31.2, 30, -1300)).toContain("egypt-linen");
+  const egypt = crowd("north-african-west-asian", -1300, {}, 200, [31.2, 30]);
+  for (const hat of ["wrap", "turban", "cap"]) expect(egypt.map((w) => w.headwear)).not.toContain(hat);
+  expect(crowd("east-asian", 900, {}, 200, [135.8, 35]).map((w) => w.headwear)).not.toContain("wrap");
+});
+
+it("hangs at the neck what the place and period wore there", () => {
+  const neck = (rows: ReturnType<typeof crowd>) => rows.map((w) => (w.necklace ? w.neckStyle : "none"));
+  const egypt = neck(crowd("north-african-west-asian", -1300, {}, 200, [31.2, 30]));
+  expect(share(egypt, (n) => n === "collar")).toBeGreaterThan(0.2);
+  expect(neck(crowd("european", -100, {}, 200, [4.8, 45.7]))).toContain("torc");
+  expect(neck(crowd("european", 1850))).not.toContain("torc");
+  // Han, Korean and Japanese dress left the neck bare.
+  expect(new Set(neck(crowd("east-asian", 1700, {}, 200, [135.8, 35])))).toEqual(new Set(["none"]));
+  const rome = (over: Record<string, unknown>) => neck(crowd("european", 100, over, 200, [12.5, 41.9]));
+  expect(share(rome({ sex: "male", age: 8, standing: "free" }), (n) => n === "pendant")).toBeGreaterThan(0.4);
+  expect(new Set(rome({ sex: "male", age: 40 }))).toEqual(new Set(["none"]));
+});
+
+it("puts the helmet of the period on a guard, and the bonnet on a Victorian woman", () => {
+  const hats = (rows: ReturnType<typeof crowd>) => rows.map((w) => w.headwear);
+  expect(share(hats(crowd("european", 100, { roles: ["guard"] }, 200, [12.5, 41.9])), (h) => h === "galea")).toBeGreaterThan(0.8);
+  expect(share(hats(crowd("european", 1550, { roles: ["guard"] })), (h) => h === "morion")).toBeGreaterThan(0.4);
+  expect(hats(crowd("european", 1300, { roles: ["guard"] }))).not.toContain("morion");
+  expect(share(hats(crowd("european", 1855, { sex: "female", means: "common" })), (h) => h === "bonnet")).toBeGreaterThan(0.4);
+  expect(hats(crowd("european", 1900, { sex: "female" }))).not.toContain("bonnet");
+  expect(share(hats(crowd("inner-eurasian", 1220)), (h) => h === "fur-hat")).toBeGreaterThan(0.15);
+});
+
+it("dresses hair, hats and draped cloth by people and decade", () => {
+  const of = <K extends string>(key: K, rows: ReturnType<typeof crowd>) => rows.map((w) => (w as Record<string, unknown>)[key]);
+  const grown = { sex: "female", age: 30 };
+  expect(share(of("hairdress", crowd("european", 1900, grown)), (h) => h === "pompadour")).toBeGreaterThan(0.5);
+  expect(of("hairdress", crowd("european", 1925, grown))).not.toContain("pompadour");
+  expect(share(of("hairdress", crowd("european", 1943, grown)), (h) => h === "rolls")).toBeGreaterThan(0.4);
+  expect(share(of("hairdress", crowd("inner-eurasian", 1250, { sex: "male", age: 30 }, 200, [106.9, 47.9])), (h) => h === "braid-loops")).toBeGreaterThan(0.6);
+  expect(of("hairdress", crowd("inner-eurasian", 1700, { sex: "male", age: 30 }, 200, [106.9, 47.9]))).not.toContain("braid-loops");
+  expect(share(of("hairdress", crowd("north-african-west-asian", -1300, { age: 7 }, 200, [32.6, 25.7])), (h) => h === "sidelock")).toBeGreaterThan(0.6);
+  expect(share(of("hairdress", crowd("mesoamerican", 1500, { sex: "female", age: 35 }, 200, [-99.1, 19.4])), (h) => h === "horns")).toBeGreaterThan(0.5);
+  expect(share(of("headwear", crowd("west-central-african", 1850, grown)), (h) => h === "headtie")).toBeGreaterThan(0.4);
+  expect(share(of("headwear", crowd("north-african-west-asian", 1900, { sex: "male", age: 30 }, 200, [36.3, 33.5])), (h) => h === "keffiyeh")).toBeGreaterThan(0.3);
+  expect(of("headwear", crowd("european", -430, { sex: "male" }, 200, [23.7, 38]))).not.toContain("phrygian");
+  expect(share(of("drape", crowd("european", -430, { age: 40 }, 200, [23.7, 38])), (d) => d === "cloth")).toBeGreaterThan(0.4);
+  expect(share(of("drape", crowd("south-asian", 1600, grown)), (d) => d === "cloth")).toBeGreaterThan(0.3);
+  expect(of("drape", crowd("european", 1600))).not.toContain("cloth");
+  expect(share(of("makeup", crowd("southeast-asian", 1850, grown, 200, [96.1, 22])), (m) => m === "thanaka")).toBeGreaterThan(0.5);
+  expect(share(of("makeup", crowd("european", 1750, { ...grown, means: "wealthy" })), (m) => m === "rouge")).toBeGreaterThan(0.6);
+  expect(of("makeup", crowd("european", 1750, { ...grown, means: "poor" }))).not.toContain("rouge");
+  expect(share(of("neckStyle", crowd("southeast-asian", 1900, grown, 200, [97.5, 19.5])), (n) => n === "rings")).toBeGreaterThan(0.6);
 });
 
 it("keeps the habit on Christian monks and nuns and the robe on Buddhist ones", () => {

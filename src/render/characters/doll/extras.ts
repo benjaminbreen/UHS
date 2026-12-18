@@ -544,9 +544,9 @@ export function shawl(f: Figure, kind: "plain" | "fringed" | "patterned", stripe
  * The sinus hangs in a curve across the front, the umbo bunches at the chest,
  * and a praetexta's straight edge is purple. A palla is worn the same way,
  * dyed and to the knee. */
-export function toga(f: Figure, kind: "toga" | "praetexta" | "palla") {
+export function toga(f: Figure, kind: "toga" | "praetexta" | "palla" | "cloth") {
   const { s, yOf } = f;
-  const hem = kind === "palla" ? 2 + Math.round(f.leg * 0.4) : 3;
+  const hem = kind === "palla" || kind === "cloth" ? 2 + Math.round(f.leg * 0.4) : 3;
   const front = !away(f) && f.cos > 0.2;
   const m = new Mask(), fold = new Mask(), lit = new Mask();
   // u runs from the wearer's right side (0) to the left (1).
