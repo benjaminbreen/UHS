@@ -2,6 +2,7 @@ import type { CharacterScope, SocietyCapability } from "../characters/context-ty
 import type { Evidence } from "../history/types";
 import type { SkillId } from "../../core/skills";
 import type { Stats } from "../../core/types";
+import type { VenueKind } from "../venues";
 
 export type CardEffect =
   /** How the day's work is going, which sets the wage. */
@@ -61,8 +62,8 @@ export type CardChoice = {
 };
 
 /** A moment in the day's work with a choice in it, said by or of a person
- * or, with no `who`, told. Text takes `{boss}`, `{Boss}` and `{name}`, the
- * person's first name. */
+ * or, with no `who`, told. Text takes `{boss}`, `{Boss}`, `{place}` and `{name}`,
+ * the person's first name. */
 export type ChoiceCard = {
   id: string;
   /** The recipe step it belongs to. */
@@ -93,6 +94,12 @@ export type ChoiceCard = {
   hunting?: { owed?: boolean; sold?: boolean; kill?: boolean };
   /** Only down mines working these. */
   mine?: readonly ("coal" | "metal" | "salt")[];
+  /** The kind of gathering place it happens at. Drawn only where the town has
+   * one; `{place}` in the text is its name here. */
+  at?: VenueKind;
+  /** What two townspeople are doing at that place, with a few more watching.
+   * The card waits until the player walks up to them. Needs `at`. */
+  cast?: string;
   /** Today's weather it needs: heat, rain or snow, or cold. */
   when?: "hot" | "wet" | "cold";
   text: string;

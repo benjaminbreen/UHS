@@ -73,6 +73,7 @@ import {
   Wheat,
 } from "lucide-react";
 import { skySeed, weatherAt } from "../core/weather";
+import { skyAt, starsOut } from "../core/sky/moment";
 import { seasonFor } from "../core/season";
 import { launchers } from "../core/combat";
 import { lightingAt } from "../render/lighting";
@@ -138,6 +139,7 @@ import { narratorPrompts } from "../narrator/prompts";
 import { ExchangeModal } from "./ExchangeModal";
 import { ShopModal } from "./ShopModal";
 import { TowerSection } from "./TowerSection";
+import { floorName, parseFloor } from "../world/tower";
 import { DialogueModal, ReadingToast } from "./DialogueModal";
 import { WorkCard } from "./WorkCard";
 import { Toasts } from "./Toasts";
@@ -208,6 +210,7 @@ import {
 import { dollStyle, setDollStyle, type DollStyle } from "../render/characters/doll/hybrid";
 import type { FaunaState } from "../core/fauna";
 // The task screen carries two megabytes of history; it loads when first opened.
+const NightSky = lazy(() => import("./NightSky").then((m) => ({ default: m.NightSky })));
 const TaskSky = lazy(() => import("./TaskSky").then((m) => ({ default: m.TaskSky })));
 const CharacterLab = lazy(() =>
   import("../dev/CharacterLab").then((m) => ({ default: m.CharacterLab })),
@@ -372,6 +375,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   const speaker = runtime.nearestSpeaker();
   const [audio, setAudio] = useState<AudioDirector | null>(null);
   const music = useSyncExternalStore(audio?.subscribe ?? noAudio, () => audio?.getSnapshot().music ?? false);
+  const [nightSky, setNightSky] = useState(false);
   const [sky, setSky] = useState<{ skill?: SkillId; pick?: Pick; levelUp?: boolean }>();
   const [task, setTask] = useState<TaskSource>();
   const [aimGoal, setAimGoal] = useState<string>();
@@ -681,6 +685,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     setComputer(undefined);
     setInstrument(undefined);
     setSky(undefined);
+    setNightSky(false);
     setTask(undefined);
     setBedtime(undefined);
     setRestOpen(false);
@@ -873,6 +878,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     setComputer(undefined);
     setInstrument(undefined);
     setSky(undefined);
+    setNightSky(false);
     setTask(undefined);
     setBedtime(undefined);
     setRestOpen(false);
@@ -1012,7 +1018,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     const pos = plan?.station?.pos ?? (plan?.door ? { ...plan.door, space: "outside" } : undefined) ??
       (goal.check.type === "reach" ? { x: goal.check.x, y: goal.check.y, space: "outside" } : undefined) ??
       visitPos;
-    const entrance = pos && pos.space !== p.pos.space && pos.space !== "outside" ? runtime.engine.world.place(pos.space)?.entrance : undefined;
+    const entrance = pos && pos.space !== p.pos.space && pos.space !== "outside" ? runtime.engine.placeOf(pos.space)?.entrance : undefined;
     const target = entrance ? { ...entrance, space: "outside" } : pos;
     setPreview(target ? { pos: target, label: plan?.where ?? visitName ?? goal.text } : undefined);
   };
@@ -1186,7 +1192,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   };
   overlayRef.current = {
     blocked: covered || !!card || setbackOpen || !!p.dead,
-    ownEscape: !!(setbackOpen || p.dead || modal === "evening" || (card && !covered) || inspectingOpen || making || gamingOpen || device || computer || instrument || sky || task || bedtimeOpen || runtime.fishing),
+    ownEscape: !!(setbackOpen || p.dead || modal === "evening" || (card && !covered) || inspectingOpen || making || gamingOpen || device || computer || instrument || sky || nightSky || task || bedtimeOpen || runtime.fishing),
     critical: !!(setbackOpen || p.dead),
   };
   useEffect(() => {
@@ -1397,7 +1403,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   const ambience = useMemo(() => {
     const world = runtime.engine.world;
     const layout = p.pos.space === "outside" ? undefined : runtime.engine.interiorOf(p.pos.space);
-    const outdoors = (layout && world.place(p.pos.space)?.entrance) ?? p.pos;
+    const outdoors = (layout && runtime.engine.placeOf(p.pos.space)?.entrance) ?? p.pos;
     const cell = world.topography?.(Math.floor(outdoors.x), Math.floor(outdoors.y));
     const near = (a: { x: number; y: number }) =>
       Math.hypot(a.x - p.pos.x, a.y - p.pos.y);
@@ -1439,7 +1445,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       } : p.pos.space.startsWith("cave:") ? { area: 220, finish: 2 } : undefined,
       year: setting?.year,
       culture: setting?.culture,
-      faith: p.pos.space !== "outside" ? sanctuaryAt(world.place(p.pos.space))?.faith ?? layout?.observance?.tradition : setting ? religiousProfile(setting)?.faith : undefined,
+      faith: p.pos.space !== "outside" ? sanctuaryAt(runtime.engine.placeOf(p.pos.space))?.faith ?? layout?.observance?.tradition : setting ? religiousProfile(setting)?.faith : undefined,
       lon: setting?.lon,
       lat: setting?.lat,
       fireDistance: Math.min(
@@ -1461,7 +1467,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       townSize: town.size,
       industrialDistance:
         p.pos.space !== "outside"
-          ? world.place(p.pos.space)?.landUse === "industrial" ? 0 : undefined
+          ? runtime.engine.placeOf(p.pos.space)?.landUse === "industrial" ? 0 : undefined
           : Math.min(
               ...world.places
                 .filter((b) => b.landUse === "industrial")
@@ -1514,7 +1520,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     if (layout?.institution) return audio?.setInterior(null);
     const stageStyle = layout?.plan.rooms.find((r) => r.styles.altar?.startsWith("stage-"))?.styles.altar;
     if (stageStyle) return audio?.setInterior(stageMusic(stageStyle));
-    const place = runtime.engine.world.place(p.pos.space);
+    const place = runtime.engine.placeOf(p.pos.space);
     if (computer) {
       const heavy = ["lathe", "spin", "turbine", "refinery", "kiln"].includes(computer.shell)
         || (computer.shell === "foundry" && ["cupola", "bessemer", "arc"].includes(computer.look));
@@ -1680,6 +1686,11 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
         runtime.engine.doorAnswer = runtime.engine.doorReply = undefined;
         openDialogue(answered);
       }
+      const sea = runtime.engine.pendingSeaVoyage;
+      if (sea) {
+        runtime.engine.pendingSeaVoyage = undefined;
+        void runtime.journey?.voyage({ lon: sea.lon, lat: sea.lat }, undefined, { name: sea.name, days: sea.days, aboard: true });
+      }
     }
   };
   const [timeAim, setTimeAim] = useState<number>();
@@ -1720,6 +1731,17 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   );
   const countryPlace = pack.name.match(/^Country (north|northeast|east|southeast|south|southwest|west|northwest) of (.+)$/);
   const interior = p.pos.space === "outside" ? undefined : runtime.engine.interiorOf(p.pos.space);
+  const storey = p.pos.space === "outside" ? undefined : parseFloor(p.pos.space);
+  const towerHere = storey ? runtime.engine.towerOf(storey.place) : undefined;
+  const towerFloor = towerHere?.floors[storey!.n];
+  const floorBadge = towerFloor && (storey!.n > 0 || towerFloor.kind === "lobby")
+    ? {
+        title: towerFloor.name,
+        sub: storey!.n > 0
+          ? `${floorName(storey!.n).replace(/^the /, "").replace(/^\w/, (c) => c.toUpperCase())}`
+          : runtime.engine.placeOf(p.pos.space)?.name ?? towerHere!.style.label,
+      }
+    : undefined;
   const institutionRoom = interior?.institution
     ? roomAt(interior, p.pos.x, p.pos.y)?.label : undefined;
   const placeTitle = countryPlace ? `${countryPlace[2]} countryside` : pack.name;
@@ -1755,6 +1777,9 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       : site.camp !== "none" ? `${runtime.engine.world.places.length} tents` : `${site.palms} palms`;
     details = [shelter, people ? `${people} ${people === 1 ? "other person" : "other people"}` : "Alone", `${p.inventory.water ?? 0} water`].join(" · ");
   }
+  // Anyone with the sky overhead can look up: indoors by the door, at sea from the deck, but not underground.
+  const lookUp = useMemo(() => !!setting && (!here || !!voyage) && starsOut(skyAt(setting, obs.clock), weather.night) ? () => { runtime.stop(); setNightSky(true); } : undefined,
+    [setting, here, voyage, Math.floor(obs.clock / 600), weather.night, runtime]);
   const localAction = voyage ? runtime.engine.shipVerb() : below && runtime.engine.complexVerb();
   const locationWeather = here ? (
     <div className="situation-status">
@@ -1765,14 +1790,15 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
         if (phone) setSidebar(false);
         doAction({ type: "interact", action: voyage ? "ship" : "complex", target: localAction.target });
       }}>{localAction.label}{localAction.target === "ship-rail" && " · 2 hr"} →</button>}
+      {lookUp && <button className="sky-look" onClick={lookUp}>Look at the sky</button>}
     </div>
   ) : (
     <>
       <div className="place-heading">
-        <h2 title={pack.name}>{institutionRoom ?? (phone ? regionLabel : placeTitle)}</h2>
-        {!phone && placeDirection && <span className="place-direction">{placeDirection}</span>}
+        <h2 title={floorBadge ? `${floorBadge.title} · ${floorBadge.sub}` : pack.name}>{institutionRoom ?? floorBadge?.title ?? (phone ? regionLabel : placeTitle)}</h2>
+        {!phone && placeDirection && !floorBadge && <span className="place-direction">{placeDirection}</span>}
         <p title={`${pack.date} · Day ${day} · ${timeLabel(obs.clock)}`}>
-          {!phone && <span className="place-region">{institutionRoom ? runtime.engine.world.place(p.pos.space)?.name : regionLabel}</span>}
+          {!phone && <span className="place-region">{institutionRoom ? runtime.engine.placeOf(p.pos.space)?.name : floorBadge ? floorBadge.sub : regionLabel}</span>}
           <em
             className={`season season-${season.id}`}
             style={{ ["--season" as string]: season.color }}
@@ -1789,6 +1815,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
         period={period}
         clock={timeLabel(obs.clock)}
         day={day}
+        onLook={lookUp}
       />
     </>
   );
@@ -1796,10 +1823,10 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     if (!preview) return undefined;
     const pos = preview.pos.space === "outside"
       ? preview.pos
-      : runtime.engine.world.place(preview.pos.space)?.entrance ?? preview.pos;
+      : runtime.engine.placeOf(preview.pos.space)?.entrance ?? preview.pos;
     const from = p.pos.space === "outside"
       ? p.pos
-      : runtime.engine.world.place(p.pos.space)?.entrance ?? p.pos;
+      : runtime.engine.placeOf(p.pos.space)?.entrance ?? p.pos;
     const dx = pos.x - from.x, dy = pos.y - from.y;
     const meters = Math.round(Math.hypot(dx, dy) * 2);
     const dirs = ["E", "SE", "S", "SW", "W", "NW", "N", "NE"];
@@ -2083,6 +2110,11 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
               onClose={() => setSky(undefined)}
             />
           )}
+          {nightSky && (
+            <Suspense fallback={null}>
+              <NightSky runtime={runtime} clock={obs.clock} weather={weather} onClose={() => setNightSky(false)} />
+            </Suspense>
+          )}
           {task && (
             <Suspense fallback={null}>
             <TaskSky
@@ -2230,7 +2262,9 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
             <Compass size={13} />
             {p.pos.space === "outside"
               ? `${p.pos.x * 2} m E · ${-p.pos.y * 2} m N`
-              : roomAt(runtime.engine.interiorOf(p.pos.space), p.pos.x, p.pos.y)?.label ?? runtime.engine.world.place(p.pos.space)?.name ?? "Interior"}
+              : floorBadge
+                ? `${floorBadge.title} · ${floorBadge.sub}`
+                : roomAt(runtime.engine.interiorOf(p.pos.space), p.pos.x, p.pos.y)?.label ?? runtime.engine.placeOf(p.pos.space)?.name ?? "Interior"}
           </div>
           {view.replay && (
             <div className="replay-bar">

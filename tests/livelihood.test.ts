@@ -1040,3 +1040,31 @@ it.runIf(!!process.env.FULL).each([
   e.state.clock=19*3600;
   expect(e.shopOf(seller.id)).toBeUndefined();
 },120000);
+
+it("stands a card's quarrel at a real place and holds the card until the player walks up",async()=>{
+  const a=await startAgent({setting:"Warrior in Oaxaca 1475",seed:"staged-card"},new RunRecord({mode:"run"}));
+  try {
+    const e=a.engine as any,t=e.trade();
+    const usable=CARDS.filter(c=>c.slot==="warrior-train" && e.usableCard(c,t));
+    expect(usable.map(c=>c.id)).toEqual(expect.arrayContaining(["warrior-meso-cacao","warrior-meso-captive"]));
+    // No tavern in Mesoamerica before the pulquería, so the watch's brawl is never drawn.
+    expect(e.usableCard(CARDS.find(c=>c.id==="watch-brawl")!,t)).toBe(false);
+    const card=CARDS.find(c=>c.id==="warrior-meso-cacao")!,place=e.cardPlace("market",t);
+    expect(place.label).toMatch(/^the /);
+    e.state.economy.work={day:t.day,stage:0,card:card.id,place:place.label};
+    expect(e.stage(card,place.pos,t)).toBe(true);
+    const cast=e.state.actors.filter((x:{activity?:string})=>x.activity==="Arguing over the count");
+    expect(cast).toHaveLength(2);
+    expect(e.workPlan().scene.label).toBe(`Trouble at ${place.label}`);
+    const asked=()=>e.cards.some((c:{choose?:{card:string}})=>c.choose?.card===card.id);
+    e.stagedStep(e.state.clock);
+    expect(asked()).toBe(false);
+    e.state.player.pos={x:place.pos.x,y:place.pos.y+3,space:"outside"};
+    e.stagedStep(e.state.clock);
+    expect(asked()).toBe(true);
+    expect(e.cards.find((c:{choose?:unknown})=>c.choose).text).toContain(place.label);
+    e.state.economy.work={day:t.day,stage:0};
+    e.stagedStep(e.state.clock);
+    expect(e.staged).toBeUndefined();
+  } finally {a.runtime.dispose();}
+},120000);

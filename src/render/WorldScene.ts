@@ -4212,8 +4212,9 @@ export class WorldScene extends Phaser.Scene {
       : [];
     const clock = this.runtime.displayClock(), light = lightingPreset(this.shadowPhase);
     const harbor = p.space === "outside" ? w.harbor?.() : undefined;
+    const harborLamps = p.space === "outside" ? (this.options.colorGrade !== false ? washAt(clock).lamps : 0) : -1;
     this.harbor.update(harbor,w.pack.setting,clock,this.tint,this.cameras.main.worldView,e.state.objects,
-      light.cast,this.options.shadows === false ? 0 : Math.min(1, light.opacity*this.sunStrength()*this.liveGraphics.shadowStrength),plan?.anchorage ?? (p.space==="outside" ? w.anchorage?.() : undefined),e.state.player.boat,p.space==="outside" ? w.terminal?.() : undefined);
+      light.cast,this.options.shadows === false ? 0 : Math.min(1, light.opacity*this.sunStrength()*this.liveGraphics.shadowStrength),plan?.anchorage ?? (p.space==="outside" ? w.anchorage?.() : undefined),e.state.player.boat,p.space==="outside" ? w.terminal?.() : undefined,harborLamps,time);
     const trainPeople = p.space === "outside"
       ? [
           p,

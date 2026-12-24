@@ -157,7 +157,7 @@ import {
 } from "./find";
 import { createWorld } from "../world/generate";
 import { parseFairSpace } from "../world/fair";
-import { floorSpace, parseFloor } from "../world/tower";
+import { floorName, floorSpace, parseFloor } from "../world/tower";
 import { commandSchema, snapshotSchema } from "./schema";
 import { ChunkCache } from "./chunks";
 import { LifeBook } from "./lives";
@@ -501,7 +501,7 @@ export class Runtime {
     const step = aim?.step;
     if (!aim || !step || step.type === "work" || step.done || this.engine.awayFromRoutine) return;
     const person = actors.find(a => a.id === step.actor && a.kind === "human" && !a.dead);
-    if (!person || (person.pos.space !== player.pos.space && person.pos.space !== "outside" && !this.engine.world.place(person.pos.space)))
+    if (!person || (person.pos.space !== player.pos.space && person.pos.space !== "outside" && !this.engine.placeOf(person.pos.space)))
       return { aim, step, verb: "blocked", hint: "You can’t reach this person here." };
     const { name } = person;
     const hint = step.type === "talk" && person.trust < 0
@@ -1171,7 +1171,7 @@ export class Runtime {
     const outside =
       pos.space === "outside"
         ? pos
-        : this.engine.world.place(pos.space)?.entrance;
+        : this.engine.placeOf(pos.space)?.entrance;
     const observation =
       refresh || !this.observation
         ? (this.observation = this.engine.observe())
@@ -2568,7 +2568,7 @@ export class Runtime {
     const lift = this.engine.towerLift();
     const worship = !fighting && !descend && !held && this.engine.worshipAction();
     if (fighting) alternate = { kind: "guard", label: "Guard" };
-    else if (lift) alternate = { kind: "lift", label: "Take the lift" };
+    else if (lift) alternate = { kind: "lift", label: lift.tower.style.lift.name === "Stairs" ? "Take the stairs" : "Take the lift" };
     else if (below)
       alternate = { kind: "climb", label: below.label, command: { type: "interact", target: below.target, action: "complex" } };
     else if (ship)
@@ -2687,7 +2687,17 @@ export class Runtime {
       this.spurMount();
       return verb;
     }
-    if (verb.kind === "talk" || verb.kind === "lift") return verb;
+    if (verb.kind === "talk") return verb;
+    if (verb.kind === "lift") {
+      const lift = this.engine.towerLift();
+      const problem = lift && this.engine.validate({ type: "interact", action: "lift", target: String(lift.n ? 0 : 1) });
+      if (problem) {
+        this.notice = problem;
+        this.emit();
+        return undefined;
+      }
+      return verb;
+    }
     if (verb.kind === "wave") {
       this.engine.wave(verb.actor);
       this.characterAction = {
@@ -2822,7 +2832,17 @@ export class Runtime {
     }
     let pos = station?.pos.space === p.space ? station.pos : plan.door;
     if (pos && pos.space !== p.space && pos.space !== "outside") {
-      const entrance = this.engine.world.place(pos.space)?.entrance;
+      const here = parseFloor(p.space), dest = parseFloor(pos.space);
+      if (p.space !== "outside" && here.place === dest.place) {
+        const room = this.engine.interiorOf(p.space), elev = room?.props.find((q) => q.kind === "elevator");
+        const tower = this.engine.towerOf(here.place);
+        if (elev && tower) {
+          const verb = tower.style.lift.name === "Stairs" ? "Take the stairs" : "Take the lift";
+          const label = floorName(dest.n, tower.floors[dest.n]?.kind === "home" ? "the ground floor" : undefined);
+          return { pos: { x: elev.x + 1, y: elev.y + 2, space: p.space }, label: `${verb} to ${label}`, work: true };
+        }
+      }
+      const entrance = this.engine.placeOf(pos.space)?.entrance;
       pos = entrance ? { ...entrance, space: "outside" } : undefined;
     }
     return pos && { pos, label: plan.field?.words?.verb ?? plan.where, work: true };

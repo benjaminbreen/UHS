@@ -111,6 +111,8 @@ export type Fair = {
   gov?: import("../settlements/government").GovComplexId;
   /** Set on procedurally planned port customs house & dockyard complexes. */
   harbor?: import("../settlements/waterfronts").PortFamilyId;
+  /** Set on procedurally planned scholarly precincts (libraries, universities, monasteries, madrasas, academies). */
+  scholar?: import("../settlements/scholarly").ScholarComplexId;
   /** What someone who starts here by a prompt is, when not a visitor. */
   role?: string;
   /** Cells to a plan unit, for areas placed by `at`. */
@@ -150,7 +152,7 @@ export const FAIR_ART = [
   "vitrine", "counter", "bales", "barrels", "sacks", "ingots", "statue", "vase", "engine", "dynamo", "locomotive",
   "phonograph", "telephone", "piano", "model", "loom", "press", "lamp-standard", "pyramid", "kiosk", "lift", "bath", "throne", "state-bed", "axe", "strongbox",
   "hollerith", "remington", "filter", "basin", "stove", "cupboard", "tank", "toilet", "toolset", "sewingmachine", "garment", "curtain", "chair", "mattress", "hallclock",
-  "scale", "rostrum", "brazier",
+  "scale", "rostrum", "brazier", "sky-instrument",
   "catalog-item",
   // Wall.
   "painting", "tapestry", "carpet", "panel", "map",
@@ -163,7 +165,7 @@ export const FAIR_SIZES: Partial<Record<FairArt, [number, number]>> = {
   painting: [2, 1], tapestry: [2, 1], carpet: [2, 1], map: [2, 1], panel: [2, 1],
   basin: [2, 1], stove: [2, 2], cupboard: [2, 1], tank: [2, 2], toilet: [2, 2], toolset: [3, 2], sewingmachine: [2, 2], filter: [2, 1], garment: [1, 1], curtain: [2, 1],
   chair: [2, 1], mattress: [3, 2], hallclock: [1, 1],
-  scale: [2, 1], rostrum: [2, 1], brazier: [2, 1],
+  scale: [2, 1], rostrum: [2, 1], brazier: [2, 1], "sky-instrument": [4, 2],
 };
 
 export type FairFind = {

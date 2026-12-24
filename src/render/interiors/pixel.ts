@@ -2229,7 +2229,7 @@ export class PixelRoom {
           }
       }
     this.decals(inside);
-    if (p.finish === 2 && ["tile", "terrazzo", "parquet", "plank", "flag"].includes(p.floorPattern)) this.inlay(inside);
+    if (p.finish === 2 && ["tile", "terrazzo", "parquet", "plank", "flag", "herringbone", "terracotta", "checker-marble"].includes(p.floorPattern)) this.inlay(inside);
     const sideDoorCells = new Set<string>();
     for (const dw of this.plan.doorways) if (dw.side) for (const [x, y] of dw.cells) sideDoorCells.add(`${x},${y}`);
     // A back wall stands on every floor cell with nothing behind it (excluding horizontal side-doorway necks,
@@ -2612,6 +2612,31 @@ export class PixelRoom {
       for (let j = 0; j < h; j++)
         for (let i = 0; i < w; i++)
           this.s(X + i, Y + j, i === 0 || i === w - 1 ? P.straw[1] : j % 24 === 0 ? P.straw[2] : ((i >> 1) + (j >> 1)) % 2 ? P.straw[3] : P.straw[4]);
+      return;
+    }
+    if (this.p.styles.rug === "kente") {
+      // West African strip-woven cloth mat in gold, crimson, emerald & indigo.
+      this.dim(X + 1, Y + h, w, 1, 0.85);
+      for (let j = 0; j < h; j++)
+        for (let i = 0; i < w; i++) {
+          const strip = Math.floor(j / 4) % 4, seg = Math.floor((i + strip * 3) / 5) % 4;
+          const col = i === 0 || i === w - 1 || j === 0 || j === h - 1 ? 0x241818 : [0xdca830, 0xae2c24, 0x2c6c42, 0x243a6c][(strip + seg) % 4];
+          this.s(X + i, Y + j, (i + j) % 5 === 0 ? scale(col, 0.88) : col);
+        }
+      return;
+    }
+    if (this.p.styles.rug === "hide" && !runner) {
+      // Tanned fur pelt hearth rug with organic pinched waist and warm banded coat.
+      const cx = (w - 1) / 2, cy = (h - 1) / 2, rx = w / 2, ry = h / 2;
+      for (let j = 0; j < h; j++)
+        for (let i = 0; i < w; i++) {
+          const nx = (i - cx) / rx, ny = (j - cy) / ry;
+          const pinch = 0.88 + 0.18 * Math.cos(ny * Math.PI * 2);
+          const d = Math.hypot(nx / pinch, ny);
+          if (d > 1) continue;
+          const col = d > 0.86 ? P.fur[1] : d < 0.35 ? P.fur[4] : P.fur[2 + ((i + j) & 1)];
+          this.s(X + i, Y + j, col);
+        }
       return;
     }
     if (style === 1 && !runner) {
@@ -3049,17 +3074,37 @@ export class PixelRoom {
         break;
       }
       case "tapestry": {
-        const x0 = X + 1, top = oy - 44, w = 14, h = 28;
+        const x0 = X + 1, top = oy - 44, w = 14, h = 28, motif = Math.abs(q.seed) % 4;
+        this.dim(x0 + 1, top + 1, w, h + 1, 0.82);
         this.r(x0 - 1, top - 2, w + 2, 2, W[3]);
-        this.s(x0 - 2, top - 2, W[4]);
-        this.s(x0 + w + 1, top - 2, W[4]);
+        this.s(x0 - 2, top - 2, P.brass[4]);
+        this.s(x0 + w + 1, top - 2, P.brass[4]);
         for (let j = 0; j < h; j++)
           for (let i = 0; i < w; i++) {
-            const dm = Math.abs(i - 6.5) + Math.abs((j % 12) - 6);
-            const c = i === 0 || i === w - 1 ? P.acc[1] : j % 12 === 0 ? P.trim[4] : dm < 3 ? P.acc3[4] : dm < 5 ? P.acc2[2] : dm === 6 ? P.trim[4] : P.acc[2 + ((i + j) & 1)];
-            this.s(x0 + i, top + j, c);
+            const fold = i % 5 === 4 ? 0.9 : 1;
+            let c: number;
+            if (i === 0 || i === w - 1) c = P.acc[1];
+            else if (j === 0 || j === h - 1) c = P.brass[4];
+            else if (motif === 1) {
+              // Stepped Anatolian/Persian medallion kilim hanging.
+              const dx = Math.abs(i - 6.5), dy = Math.abs(j - 13.5), dm = dx + dy;
+              c = dm < 3 ? P.brass[4] : dm < 5 ? P.linen[5] : dm < 8 ? P.acc2[2] : (j % 6 === 0 ? P.trim[4] : P.acc[2]);
+            } else if (motif === 2) {
+              // Pictorial millefleurs / heraldic banner with golden crest and deep foliage field.
+              const crest = Math.hypot((i - 6.5) / 3.8, (j - 11) / 5.5);
+              c = crest < 0.55 ? P.brass[4] : crest < 1 ? P.acc[3] : ((i * 3 + j * 5) % 11 === 0 ? P.linen[4] : (j > 20 ? P.leaf[2] : P.acc2[1]));
+            } else if (motif === 3) {
+              // Andean / African geometric stepped strip cloth.
+              const band = Math.floor(j / 5) % 3;
+              const step = Math.abs(((i + j) % 6) - 3) <= 1;
+              c = step ? (band === 0 ? P.brass[4] : P.linen[5]) : band === 0 ? P.acc[2] : band === 1 ? P.acc2[2] : P.acc3[2];
+            } else {
+              const dm = Math.abs(i - 6.5) + Math.abs((j % 12) - 6);
+              c = j % 12 === 0 ? P.trim[4] : dm < 3 ? P.acc3[4] : dm < 5 ? P.acc2[2] : dm === 6 ? P.trim[4] : P.acc[2 + ((i + j) & 1)];
+            }
+            this.s(x0 + i, top + j, fold < 1 ? scale(c, fold) : c);
           }
-        for (let i = 0; i < w; i += 2) this.r(x0 + i, top + h, 1, 2 + (i % 4 === 0 ? 1 : 0), P.acc[3]);
+        for (let i = 0; i < w; i += 2) this.r(x0 + i, top + h, 1, 2 + (i % 4 === 0 ? 1 : 0), P.brass[3]);
         break;
       }
       case "plates": {
@@ -4623,22 +4668,50 @@ export class PixelRoom {
           this.s(x0 + w + 1, top + h + 2, W[4]);
           break;
         }
-        // A modern household pins up what its place and year printed; the better off keep more paintings.
-        const art = style === "painting" && !p.program && p.era && p.era.year >= 1946 && hash(q.seed, 7, 3) >= (fin === 2 ? 0.5 : 0.2) ? wallArtFor(p.era) : [];
+        // Regional & historical prints/posters matched to place and era (before and after 1946).
+        const art = style === "painting" && !p.program && p.era && hash(q.seed, 7, 3) >= (p.era.year >= 1946 ? (fin === 2 ? 0.45 : 0.2) : 0.42) ? wallArtFor(p.era) : [];
         if (art.length) {
+          this.dim(X + 3, oy - 42, 12, 13, 0.85);
           paintPoster((x, y, c) => this.s(x, y, c), art[Math.floor(hash(q.seed, 3, 7) * art.length)], X + 8, oy - 43);
           break;
         }
         const x0 = X + 1, top = oy - 40, w = 14, h = 12, F = fin === 2 || style === "miniature" ? P.brass : W;
-        const portrait = hash(q.seed, 5, 1) < 0.35;
+        const subject = Math.floor(hash(q.seed, 5, 1) * 5);
+        this.dim(x0 + 1, top + 1, w, h, 0.84);
+        if (subject === 4 && fin >= 1 && style !== "miniature") {
+          // Gilt oval wall mirror with cool diagonal glass reflection.
+          for (let j = 0; j < h; j++)
+            for (let i = 0; i < w; i++) {
+              const d = Math.hypot((i - 6.5) / 5.5, (j - 5.5) / 5.2);
+              if (d > 1.05) continue;
+              if (d > 0.78) this.s(x0 + i, top + j, i + j < 11 ? P.brass[5] : P.brass[2]);
+              else this.s(x0 + i, top + j, (i - j === 1 || i - j === 2) ? 0xe6f2fa : i + j < 10 ? 0xaec8dc : 0x7a96ae);
+            }
+          break;
+        }
         for (let j = 0; j < h; j++)
           for (let i = 0; i < w; i++) {
             const e = Math.min(i, j, w - 1 - i, h - 1 - j);
             let c: number;
             if (e < 2) c = e === 0 ? F[1] : i < w / 2 && j < h / 2 ? F[4] : F[2];
-            else if (portrait) {
-              const dx = (i - w / 2 + 0.5) / 2.6, dy = (j - 5) / 2.6;
-              c = dx * dx + dy * dy < 1 ? P.pale[3] : j > 7 && Math.abs(i - w / 2 + 0.5) < 4 ? P.acc[2] : mix(P.acc2[1], P.wood[1], 0.5);
+            else if (subject === 0) {
+              // Classical bust portrait with dark drape, linen collar, and hair.
+              const dx = (i - 6.5) / 2.2, dy = (j - 4.8) / 2.2;
+              if (dx * dx + dy * dy < 1) c = j < 4 ? P.wood[1] : P.pale[3];
+              else if (j === 7 && Math.abs(i - 6.5) < 2) c = P.linen[5];
+              else if (j > 7 && Math.abs(i - 6.5) < 4) c = P.acc[2];
+              else c = mix(P.acc2[1], P.wood[1], 0.5);
+            } else if (subject === 1) {
+              // Floral still-life vase on a dark tabletop.
+              if (j >= 8) c = P.wood[2];
+              else if (j >= 6 && Math.abs(i - 6.5) < 2) c = P.clay[3];
+              else if (j >= 3 && j <= 5 && Math.abs(i - 6.5) < 3) c = ((i + j) & 1) ? P.acc[4] : P.leaf[3];
+              else c = mix(P.wood[1], P.acc2[2], 0.35);
+            } else if (subject === 2) {
+              // Golden sunset seascape with sail silhouette.
+              c = j < 6 ? mix(0xe8a45c, 0x6c8cb8, (5 - j) / 5) : (j === 6 && (i === 5 || i === 8) ? 0xf6e6b8 : 0x2c4e72);
+              if (i === 6 && j >= 3 && j <= 6) c = P.linen[5];
+              if (i === 7 && j >= 4 && j <= 6) c = P.linen[4];
             } else {
               const hill = 6 + Math.round(1.5 * Math.sin((i + q.seed) * 0.7));
               c = j < hill ? mix(P.acc2[4], P.linen[5], (j - 2) / 6) : j === hill ? P.leaf[3] : P.leaf[2 - (j > hill + 2 ? 1 : 0)];

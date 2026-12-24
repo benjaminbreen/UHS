@@ -93,7 +93,14 @@ under `ICE_THIN` the ice is drawn as a dark outlined pool.
   `coastal-freighter`, `harbor-tug`), period quay landmarks (treadwheel cranes,
   ancient Pharos beacons, stone/modern lighthouses), global boatyards/shipyards
   (`boatyards.ts`), and customs house quarters with port-watch sentries,
-  manifest/sea-passage boards and walk-in complexes (`src/content/harbor/plan.ts`). `quayPixel` in
+  manifest/sea-passage boards and walk-in complexes (`src/content/harbor/plan.ts`).
+  Players can book outward sea passages directly from the quay manifest board or
+  harbormaster's chart room (`MapTravel.voyage(..., sea)` → `embarkVoyage`), stepping
+  aboard period hulls (`roundship`, `carrack`, `galleon`, `dhow`, `junk`, `steamer`).
+  A booked ship's hull, name and flag come from the port it sails from. The voyage ends by
+  making landfall directly onto the destination port's quay. At dusk and night,
+  harbour beacons emit fireglow/embers and stone/modern lighthouses sweep rotating
+  beams across the water while tugs and pilot skiffs work the channel. `quayPixel` in
   `material-edges.ts` draws individual coping stones, the wet foot of the masonry,
   timber edge beams and the laid apron. South-facing edges expose more wall.
   Ground and water tiles follow the same shoreline distance field. The

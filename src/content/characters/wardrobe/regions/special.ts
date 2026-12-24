@@ -8,8 +8,8 @@ import type { GarmentKit } from "../types";
  * whatever the place would otherwise have worn.
  *
  * All but the aristocratic set are reached by role, which
- * is how a world-weaver prompt gets at them: ask for a sailor and you get a
- * sailor, wherever and whenever the world is set.
+ * is how a world-weaver prompt gets at them: ask for a soldier and you get a
+ * soldier, wherever the world is set.
  */
 
 export const workingSets: readonly GarmentKit[] = [
@@ -186,7 +186,8 @@ export const workingSets: readonly GarmentKit[] = [
   {
     id: "sailor",
     label: "Sailor · at sea",
-    scope: { years: [-1000000, 10001] },
+    // Before seamen had a dress of their own they wore what people wore ashore.
+    scope: { years: [1600, 10001] },
     priority: 2,
     garment: [
       { value: "shirt", weight: 6, roles: ["sailor"] },

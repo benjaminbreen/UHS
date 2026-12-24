@@ -350,10 +350,40 @@ export function theaterViewerSetting(
   };
 }
 
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+const MONTH = `(${MONTHS.join("|")}|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\\.?`;
+const DATED = [
+  // "7 January 1610", "the 7th of January"; then "January 7, 1610"; then a month with only its year, "January 1610".
+  new RegExp(`\\b(?:on\\s+)?(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}(?=$|[\\s,])`, "i"),
+  new RegExp(`\\b(?:on\\s+)?${MONTH}\\s+(\\d{1,2})(?:st|nd|rd|th)?(?=$|\\s*,|\\s+-?\\d)`, "i"),
+  new RegExp(`\\b(?:in\\s+)?${MONTH}(?=\\s*,?\\s*(?:ad\\s+)?-?\\d)`, "i"),
+];
+/** A day or month named in a prompt, and the prompt without it, so that "7 January 1610" is not the year 7. */
+export function calendarDay(input: string): { date: { month: number; day: number }; rest: string } | undefined {
+  const text = input.replace(/\bides of march\b/i, "15 March");
+  for (const [i, pattern] of DATED.entries()) {
+    const m = pattern.exec(text);
+    if (!m) continue;
+    const month = MONTHS.findIndex((name) => name.startsWith(m[i === 0 ? 2 : 1].toLowerCase().slice(0, 3))) + 1, day = i === 2 ? 1 : Number(m[i === 0 ? 1 : 2]);
+    if (day < 1 || day > [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]) continue;
+    return { date: { month, day }, rest: text.replace(m[0], " ").replace(/\s+,/g, ",").replace(/\s+/g, " ").replace(/^[\s,]+/, "").trim() };
+  }
+  return undefined;
+}
+function seasonOn({ month, day }: { month: number; day: number }, lat: number): WorldSetting["season"] {
+  const at = (month - 1) * 30.4 + day, i = at < 60 || at >= 335 ? 3 : at < 152 ? 0 : at < 244 ? 1 : 2;
+  return (["spring", "summer", "autumn", "winter"] as const)[lat < 0 ? (i + 2) % 4 : i];
+}
+
 /** A start can ask for a condition ("a blind beggar") and the weather ("a
  * snowy day") besides its place and work. A prompt that names only those, or
  * a role, gets a place and year where they fit. */
 export function resolveSetting(input: string, seed = "earth-2"): ReturnType<typeof resolvePrompt> {
+  const dated = calendarDay(input);
+  if (dated) {
+    const found = resolveSetting(dated.rest, seed);
+    return "error" in found ? found : { ...found, setting: { ...found.setting, date: dated.date, season: seasonOn(dated.date, found.setting.lat) } };
+  }
   const key = normalize(input).replace(/^(?:the|a|an) /, "");
   const row = authoredStarts.find((a) => a.keys.some((k) => normalize(k) === key));
   const base = row && resolveSetting(row.prompt, seed);

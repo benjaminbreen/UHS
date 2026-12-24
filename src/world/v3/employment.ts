@@ -19,7 +19,7 @@ import { random } from "../../core/random";
 
 /** Lay people a temple, church, mosque or monastery kept on: its scribes and
  * illuminators and binders, teachers, kitchen, bakehouse and brewhouse, sweepers, porters and masons. */
-const FOUNDATION_STAFF = new Set(["scribe", "illuminator", "bookbinder", "scholar", "sweeper", "cleaner", "charwoman", "servant", "domestic-servant", "cook", "baker",
+const FOUNDATION_STAFF = new Set(["scribe", "illuminator", "bookbinder", "scholar", "astronomer", "librarian", "professor", "student", "botanist", "schoolteacher", "sweeper", "cleaner", "charwoman", "servant", "domestic-servant", "cook", "baker",
   "brewer", "night-watchman", "musician", "porter", "mason", "stonemason", "candle-maker", "healer", "herbalist", "market-gardener"]);
 
 export type WorkplaceOffer = {
@@ -88,6 +88,10 @@ export function workplacesIn(
     if (p.claim.startsWith("religious-")) {
       add(p.id, "worship", p.name, p.entrance, 2);
       add(p.id, "foundation", p.name, p.entrance, 2);
+    }
+    if (p.claim.startsWith("scholar-")) {
+      add(p.id, "school", p.name, p.entrance, 4, ["professor", "schoolteacher", "student", "scholar"]);
+      add(p.id, "foundation", p.name, p.entrance, 4, ["astronomer", "librarian", "scribe", "illuminator", "bookbinder", "botanist", "scholar"]);
     }
   }
   for (const v of plan.venues ?? []) {

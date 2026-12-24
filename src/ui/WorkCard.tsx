@@ -58,10 +58,10 @@ export function WorkCard({ runtime, onDetails, carded, onFieldAction }: { runtim
   const field = plan.field, gather = plan.gather, pass = field?.selected, house = finished ? undefined : plan.house;
   const hostAct = house?.here ? engine.workHere() : undefined;
   const round = pass?.id ?? (gather && !gather.choosing ? gather.id : undefined);
-  const here = gather ? gather.here : field ? field.here : garden ? near(garden.pos) : !!engine.workHere() || (!!station && near(station.pos));
+  const here = plan.scene ? false : gather ? gather.here : field ? field.here : garden ? near(garden.pos) : !!engine.workHere() || (!!station && near(station.pos));
   // Indoors, Go goes through the door to the bench itself.
-  const target = garden ? garden.pos : station && station.pos.space !== "outside" ? station.pos : plan.door;
-  const place = garden ? "your garden" : plan.where;
+  const target = plan.scene ? plan.scene.pos : garden ? garden.pos : station && station.pos.space !== "outside" ? station.pos : plan.door;
+  const place = plan.scene ? plan.scene.label : garden ? "your garden" : plan.where;
   const first = house?.wants[0];
   const task = house ? (first ? `${first.name}: ${first.dish}${house.wants.length > 1 ? ` +${house.wants.length - 1}` : ""}` : house.closed ? "Closed for the night" : house.guests ? `${house.guests} in the house` : "A quiet house") : gather ? gather.title : field ? field.words?.title ?? (here ? "Choose fieldwork" : "Work your field") : finished ? "Done for today" : garden ? garden.task : plan.steps[now].task;
   const hours = gather || field || finished || garden || plan.steps[now].scene === "hunt" ? undefined : plan.hours[now] || undefined;
@@ -88,7 +88,7 @@ export function WorkCard({ runtime, onDetails, carded, onFieldAction }: { runtim
       {runtime.autopilot ? "Stop" : "Hunt"}
     </button>
   ) : finished || (plan.waiting && (carded || plan.coming)) ? undefined
-    : plan.waiting ? (
+    : plan.waiting && !plan.scene ? (
       <button className="primary" onClick={() => { engine.reofferCard(); runtime.emit(false); }} aria-label="Answer" title="Answer">
         <MessageCircle size={14} />
       </button>

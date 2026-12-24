@@ -505,30 +505,39 @@ export function pickHouseholdQuirk(
  * so every room in a house feels distinct rather than stamped from a single flat swatch. */
 export function varyRoomPalette(params: RoomParams, role: RoomParams["role"], seed: number): RoomParams {
   if (!role || params.floorPattern === "overlook-hex" || params.floorPattern === "snow-ground") return params;
-  const jitter = (((seed >>> 3) % 7) - 3) * 0.008;
+  const jitter = (((seed >>> 3) % 9) - 4) * 0.008;
+  const woodJ = (((seed >>> 7) % 5) - 2) * 0.006;
+  const floorL = (((seed >>> 11) % 5) - 2) * 0.012;
+  const accJ = (((seed >>> 14) % 7) - 3) * 0.015;
   if (role === "sleep") {
     return {
       ...params,
-      wall: shiftHue(params.wall, 0.04 + jitter, -0.02),
-      accent: shiftHue(params.accent, 0.08, -0.01),
+      wall: shiftHue(params.wall, 0.04 + jitter, -0.02 + floorL * 0.5),
+      floor: shiftHue(params.floor, woodJ, floorL),
+      wood: shiftHue(params.wood, woodJ, 0),
+      accent: shiftHue(params.accent, 0.08 + accJ, -0.01),
     };
   }
   if (role === "kitchen") {
     return {
       ...params,
       wall: shiftHue(params.wall, -0.02 + jitter, -0.01),
-      floor: shiftHue(params.floor, -0.01, -0.03),
+      floor: shiftHue(params.floor, -0.01 + woodJ, -0.03 + floorL),
+      wood: shiftHue(params.wood, woodJ, -0.01),
     };
   }
   if (role === "work" || role === "store") {
     return {
       ...params,
       wall: shiftHue(params.wall, jitter, -0.04),
+      floor: shiftHue(params.floor, woodJ, floorL - 0.01),
       wear: Math.min(1, params.wear + 0.08),
     };
   }
   return {
     ...params,
-    wall: shiftHue(params.wall, jitter, 0),
+    wall: shiftHue(params.wall, jitter, floorL * 0.4),
+    floor: shiftHue(params.floor, woodJ, floorL),
+    accent: shiftHue(params.accent, accJ, 0),
   };
 }

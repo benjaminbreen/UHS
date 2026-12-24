@@ -1111,7 +1111,7 @@ const recipes: Recipe[] = [
         title: "Training with weapons",
         steps: [
           { name: "arms", task: "See to your weapons", at: "home", scene: "craft", hours: 1 },
-          { name: "train", task: "Practise with the others", at: "wild", label: "the practice ground", scene: "walk", card: "watch-round", hours: 4 },
+          { name: "train", task: "Practise with the others", at: "wild", label: "the practice ground", scene: "walk", card: "warrior-train", hours: 4 },
           { name: "hall", task: "Eat and drink at your leader's table", at: "client", client: true, scene: "talk", hours: 2 },
         ],
       },

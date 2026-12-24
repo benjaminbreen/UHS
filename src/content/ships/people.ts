@@ -342,6 +342,65 @@ export const shipPeople: readonly SewerPerson[] = [
     basis: "documented",
   },
 
+  // The Mediterranean and European roundship.
+  {
+    id: "round-master", scope: { years: [-1200, 1450] }, kinds: ["roundship"], depths: ["deck"], post: "helm",
+    label: "Ship's master", dress: "shipowner", doing: "Watching the coast", manner: "work",
+    lines: [
+      "I own half of her. The other half belongs to four men who have never been to sea.",
+      "Nobody sensible sails between November and March. If you have to, you pay double.",
+      "By day I steer by the headlands. By night I keep the Bear on my left cheek.",
+      "If we have to throw cargo overboard in a storm, everyone aboard shares the loss. That's the law, and it's a good one.",
+    ],
+    party: [1, 0, 0], women: 0, ages: [30, 68], weight: 1,
+    deal: { verb: "Ask how they find the way", time: 900,
+      text: "They point out the two Bears and the star nearest the pole, and explain how high it should stand above the sea at home, and how much lower it sits by the coast of Africa." },
+    note: "Shipmasters part-owned vessels and pooled losses from jettison under the Rhodian sea law. Winter sailing was avoided from antiquity into the Middle Ages.",
+    basis: "documented",
+  },
+  {
+    id: "round-sailor", scope: { years: [-1200, 1450] }, kinds: ["roundship"], depths: ["deck"], post: "rail",
+    label: "Sailor", dress: "sailor", doing: "Mending a sail", manner: "crew",
+    lines: [
+      "She's slow, but she'd carry a village and all its goats.",
+      "You haul on these lines and the sail folds up like a blind. Let go too fast and it takes the skin off your hands.",
+      "Someone sneezed coming aboard. The master almost sent us all home.",
+      "She always leaks a little. We take turns at the bilge.",
+    ],
+    party: [0.4, 0.4, 0.2], women: 0, ages: [14, 58], weight: 5,
+    deal: { verb: "Help them haul in the sail", time: 1200, again: true, risk: [4, "a rope burn", 0.08],
+      text: "Four of you haul together until the wide sail gathers up under its yard. By the end your palms are burning." },
+    note: "Brailed square sails were standard in the ancient Mediterranean. Sneezing on the gangway was among the bad omens recorded for sailors.",
+    basis: "documented",
+  },
+  {
+    id: "round-helmsman", scope: { years: [-1200, 1450] }, kinds: ["roundship"], depths: ["deck"], post: "helm",
+    label: "Helmsman", dress: "sailor", doing: "Leaning on the steering oar", manner: "work",
+    lines: [
+      "There's an oar on each side, joined to one bar. Push it and she thinks about turning.",
+      "At night I pick a star low over the bow and follow it until it climbs too high. Then I pick another.",
+    ],
+    party: [1, 0, 0], women: 0, ages: [22, 60], weight: 1,
+    deal: { verb: "Take a turn steering", time: 1500, again: true,
+      text: "The bar is worn smooth where hands have held it. The ship answers slowly, and you learn to stop pushing before she has finished turning." },
+    note: "Quarter rudders worked by tiller bars steered Mediterranean ships until the stern rudder spread there around 1300.",
+    basis: "documented",
+  },
+  {
+    id: "round-merchant", scope: { years: [-1200, 1450] }, kinds: ["roundship"], depths: ["deck", "below"], post: "cargo",
+    label: "Merchant", dress: "merchant", doing: "Counting jars", manner: "work",
+    lines: [
+      "I borrowed the money for this cargo. If the ship sinks I owe nothing. If she arrives I owe a third more.",
+      "Wine out, grain home. It's dull, and it has fed my family for three generations.",
+      "I sleep on deck next to my own goods. So would you.",
+    ],
+    party: [0.7, 0.3, 0], women: 0, ages: [24, 66], weight: 1,
+    deal: { verb: "Trade with them", time: 600, buys: ["drink", "grain", "pepper", "silk", "fish"],
+      text: "They unseal a jar for you to taste, name a price, and wait to see what you say." },
+    note: "Sea loans, repaid with high interest only if the ship came in safely, financed Greek, Roman and medieval Italian trade.",
+    basis: "documented",
+  },
+
   // The dhow.
   {
     id: "dhow-sailor", scope: SAIL, kinds: ["dhow"], depths: ["deck"], post: "rail",

@@ -59,6 +59,8 @@ export function halfWidth(kind: ShipKind, u: number) {
     case "junk":
       // A flat transom at both ends, the bow narrower.
       return u < 0.12 ? 0.7 + 0.3 * ease(u / 0.12) : u < 0.66 ? 1 : 1 - 0.48 * ((u - 0.66) / 0.34) ** 1.5;
+    case "roundship":
+      return u < 0.24 ? 0.42 + 0.58 * ease(u / 0.24) : u < 0.6 ? 1 : Math.sqrt(Math.max(0, 1 - ((u - 0.6) / 0.4) ** 2.1));
     case "dhow":
       return u < 0.1 ? 0.74 + 0.26 * ease(u / 0.1) : u < 0.42 ? 1 : Math.max(0, 1 - ((u - 0.42) / 0.58) ** 1.6);
     case "steamer":
@@ -115,7 +117,7 @@ export function shipLevel(seed: string, hull: Hull, deck: number, place: { lon: 
     hull.masts.forEach((u, i) => put(`mast-${i}`, u, mid + (hull.kind === "junk" && i === 0 ? -2 : 0)));
     switch (hull.kind) {
       case "square-rigger": {
-        const galleon = hull.id === "galleon";
+        const galleon = hull.id === "galleon" || hull.id === "carrack";
         put(galleon ? "whipstaff" : "wheel", 0.1, mid, 1, 2);
         put("binnacle", 0.15, mid);
         put("skylight", 0.04, mid, 2, 2);
@@ -160,6 +162,22 @@ export function shipLevel(seed: string, hull: Hull, deck: number, place: { lon: 
         put("windlass", 0.9, mid, 2, 1);
         put("mats", 0.46, top + 1, 2, 1, false);
         lights.push({ x: col(0.02), y: y0 + mid, kind: "lantern" });
+        break;
+      }
+      case "roundship": {
+        // Steered by an oar at the quarter; the cook works on tiles in the stern.
+        put("tiller", 0.06, mid, 1, 2);
+        put("sand-hearth", 0.14, bottom - 1, 2, 1);
+        put("water-tank", 0.18, top + 1, 2, 1);
+        for (let r = 1; r < B - 1; r++) if (r !== mid && r !== mid + 1) put("breast-rail", hull.poop, r, 1, 1, true);
+        down(0.38, mid, 1);
+        put("jars", 0.44, top, 2, 1);
+        put("jars", 0.64, bottom, 2, 1);
+        put("sacks", 0.44, bottom - 1, 2, 2);
+        put("boat", 0.62, top, 5, 2);
+        put("ropes", 0.74, bottom, 1, 1, false);
+        put("windlass", 0.88, mid, 2, 1);
+        lights.push({ x: col(0.06), y: y0 + mid, kind: "lantern" });
         break;
       }
       case "dhow": {
@@ -233,7 +251,7 @@ export function shipLevel(seed: string, hull: Hull, deck: number, place: { lon: 
     }
   } else {
     const up = hull.kind === "steamer" && use === "stokehold" ? put("ladder", 0.27, bottom, 1, 1, false, { verb: "Climb up on deck", to: 0 })
-      : put("ladder", hull.kind === "steamer" ? 0.7 : hull.kind === "junk" || hull.kind === "dhow" ? 0.38 : 0.56, mid, 1, 1, false, { verb: deck === 1 ? "Climb up on deck" : "Climb up", to: deck - 1 });
+      : put("ladder", hull.kind === "steamer" ? 0.7 : hull.kind === "junk" || hull.kind === "dhow" || hull.kind === "roundship" ? 0.38 : 0.56, mid, 1, 1, false, { verb: deck === 1 ? "Climb up on deck" : "Climb up", to: deck - 1 });
     if (deck < hull.below.length && !(hull.kind === "steamer")) put("ladder-down", 0.66, mid, 1, 1, false, { verb: "Climb down", to: deck + 1 });
     for (const u of hull.masts) put("mast-foot", u, mid);
     const spread = (art: string, rows: number[], from: number, to: number, step: number, cw = 1, ch = 1) => {
@@ -255,8 +273,9 @@ export function shipLevel(seed: string, hull: Hull, deck: number, place: { lon: 
         spread("trunks", [top + 1, bottom - 1], 0.2, 0.8, 9, 2, 1);
         break;
       case "hold":
-        spread("cask", [top, bottom], 0.1, 0.9, 2);
-        spread(hull.kind === "dhow" ? "sacks" : "bales", [top + 1, bottom - 1], 0.18, 0.84, 5, 2, 1);
+        // Wine, oil and fish sauce went in stacked jars until barrels took over in late Roman times.
+        spread(hull.kind === "roundship" && place.year < 300 ? "jars" : "cask", [top, bottom], 0.1, 0.9, 2);
+        spread(hull.kind === "dhow" || hull.kind === "roundship" ? "sacks" : "bales", [top + 1, bottom - 1], 0.18, 0.84, 5, 2, 1);
         spread("cask", [mid - 1, mid + 2], 0.2, 0.3, 3);
         put("bilge", 0.45, mid + 2, 3, 1, false);
         break;

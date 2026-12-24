@@ -511,8 +511,8 @@ function institutionRanges(boxes: Box[], seed: number, court: boolean) {
   const [entry, ...wings] = boxes;
   if (seed % 2) wings.reverse();
   for (const wing of wings) wing.d += (seed >>> (wing.i % 8)) % 3;
-  const front = court ? [wings.shift()!, entry, wings.pop()!] : [entry];
-  if (!court) entry.w = wings.reduce((n, b) => n + b.w + GAP, -GAP);
+  const front = court && wings.length >= 3 ? [wings.shift()!, entry, wings.pop()!] : [entry];
+  if (front.length === 1) entry.w = Math.max(entry.w, wings.reduce((n, b) => n + b.w + GAP, -GAP));
   for (const b of front) b.d = entry.d;
   const rows = [front, wings].map(row => ({
     deep: Math.max(...row.map(b => b.d)) + BEHIND,

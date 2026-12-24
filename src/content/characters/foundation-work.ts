@@ -42,4 +42,58 @@ export const foundationLivelihoods: readonly Livelihood[] = [
     bounds: [-18, -35, 146, 72], capabilities: ["writing"], weight: 0.03, sex: "male", sexUntil: 1850, sexShare: 0.4, rank: "labouring",
     inventory: { water: 1, tool: 1 },
     labels: [{ scope: { years: [800, 1900], bounds: ISLAMIC }, label: "Mujallid" }] },
+  // Observers of the sky, calendar-keepers and later observatory fellows.
+  { id: "astronomer", label: "Astronomer", activity: "Keeping the record", tier: "town", years: [-2200, 10001],
+    capabilities: ["writing"], weight: 0.025, sex: "male", sexUntil: 1880, sexShare: 0.25, rank: "gentry",
+    inventory: { water: 1, ledger: 1 },
+    labels: [
+      { scope: { years: [-2200, -200], bounds: [28, 22, 60, 40] }, label: "Stargazer" },
+      { scope: { years: [-300, 1912], bounds: [100, 18, 146, 46] }, label: "Taishi Astronomer" },
+      { scope: { years: [-300, 1850], bounds: [66, 5, 98, 35] }, label: "Jyotishi" },
+      { scope: { years: [700, 1910], bounds: ISLAMIC }, label: "Munajjim" },
+      { scope: { years: [1650, 1945], bounds: [-11, 35, 40, 62] }, label: "Observatory Fellow" },
+      { scope: { years: [1950, 10001] }, label: "Astrophysicist" },
+    ] },
+  // Keepers of tablet houses, papyrus scrolls, monastic armaria and research libraries.
+  { id: "librarian", label: "Librarian", activity: "Keeping the record", tier: "town", years: [-2200, 10001],
+    capabilities: ["writing"], weight: 0.03, sex: "male", sexUntil: 1875, sexShare: 0.55, rank: "middling",
+    inventory: { water: 1, ledger: 1 },
+    labels: [
+      { scope: { years: [-2200, -300], bounds: [28, 22, 60, 40] }, label: "Keeper of Tablets" },
+      { scope: { years: [-400, 550], bounds: [-10, 29, 38, 48] }, label: "Keeper of Scrolls" },
+      { scope: { years: [500, 1550], bounds: [-11, 35, 40, 62] }, label: "Armarius" },
+      { scope: { years: [700, 1910], bounds: ISLAMIC }, label: "Khazin al-Kutub" },
+      { scope: { years: [-200, 1850], bounds: [66, 5, 110, 35] }, label: "Sutra Keeper" },
+    ] },
+  // Masters, lecturers, mudarrisin, acharyas and university professors.
+  { id: "professor", label: "Professor", activity: "Keeping the record", tier: "town", years: [-400, 10001],
+    capabilities: ["writing"], weight: 0.035, sex: "male", sexUntil: 1900, sexShare: 0.35, rank: "gentry",
+    inventory: { water: 1, ledger: 1 },
+    labels: [
+      { scope: { years: [-450, 550], bounds: [-10, 29, 38, 48] }, label: "Philosopher" },
+      { scope: { years: [-300, 1850], bounds: [66, 5, 110, 35] }, label: "Acharya" },
+      { scope: { years: [-200, 1912], bounds: [100, 18, 128, 46] }, label: "Boshi" },
+      { scope: { years: [1100, 1920], bounds: [128, 30, 146, 46] }, label: "Sensei" },
+      { scope: { years: [700, 1920], bounds: ISLAMIC }, label: "Mudarris" },
+      { scope: { years: [1150, 1650], bounds: [-11, 35, 35, 62] }, label: "Master of Arts" },
+    ] },
+  // Apprentices of letters, novices, madrasa talibs and university undergraduates.
+  { id: "student", label: "Student", activity: "Keeping the record", tier: "town", years: [-400, 10001],
+    capabilities: ["writing"], weight: 0.05, ages: [15, 29], sex: "male", sexUntil: 1890, sexShare: 0.45, rank: "middling",
+    inventory: { water: 1, bread: 1, ledger: 1 },
+    labels: [
+      { scope: { years: [-450, 550], bounds: [-10, 29, 38, 48] }, label: "Disciple" },
+      { scope: { years: [500, 1550], bounds: [-11, 35, 40, 62] }, label: "Novice" },
+      { scope: { years: [700, 1920], bounds: ISLAMIC }, label: "Talib" },
+      { scope: { years: [-200, 1912], bounds: [100, 18, 146, 46] }, label: "Academy Scholar" },
+      { scope: { years: [1200, 1945], bounds: [-85, 25, 35, 62] }, label: "Undergraduate" },
+    ] },
+  // Keepers of monastic physic gardens, herbalists and botanical naturalists.
+  { id: "botanist", label: "Botanist", activity: "At the workbench", tier: "town", years: [1000, 10001],
+    capabilities: ["writing"], weight: 0.02, sex: "male", sexUntil: 1870, sexShare: 0.35, rank: "middling",
+    inventory: { water: 1, tool: 1 },
+    labels: [
+      { scope: { years: [1000, 1600], bounds: [-11, 35, 40, 62] }, label: "Monastic Herbalist" },
+      { scope: { years: [1550, 1850], bounds: [-85, 25, 40, 62] }, label: "Physic Gardener" },
+    ] },
 ];

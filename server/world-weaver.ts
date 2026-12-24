@@ -267,6 +267,7 @@ User description: ${input.prompt}`;
       ...(ailment ? { ailment } : {}),
       ...(weather ? { weather } : {}),
       ...(weather && weatherSeason[weather] ? { season: weatherSeason[weather] } : {}),
+      ...("setting" in local && local.setting.date ? { date: local.setting.date, season: local.setting.season } : {}),
       ...(chosen.age ? { character: { age: chosen.age, hunger: 10, fatigue: 2 } } : {}),
       // A named film or play is left out: its keyword may be the subject here ("a sailor on the Potemkin").
       ...("setting" in local && local.setting.startIn && !local.setting.venueRoom ? { startIn: local.setting.startIn } : {}),

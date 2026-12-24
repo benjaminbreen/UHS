@@ -1,5 +1,6 @@
 import { FAIR_SIZES, fairFind, fairPeople, type Fair, type FairArea, type FairBuilding, type FairFind } from "../content/fairs";
 import { louisQuatorze, type PalaceStyle } from "../content/palaces/styles";
+import { computerModel } from "../content/computers";
 import { palaceProps } from "../content/props/palace";
 import { pickWeighted as pick, random, rngOf } from "../core/random";
 import type { Point } from "../core/types";
@@ -129,7 +130,7 @@ export function palaceBays(w: number) {
 }
 
 /** One area of a fair: always the same for the same world, fair and area. */
-export function fairLevel(seed: string, fair: Fair, id: string): FairLevel | undefined {
+export function fairLevel(seed: string, fair: Fair, id: string, where?: { lon: number; lat: number; year: number }): FairLevel | undefined {
   const plan = fair.areas.find((a) => a.id === id);
   if (!plan) return undefined;
   const [w, h] = sizeOf(fair, plan), look = plan.kind === "gallery" ? plan.look ?? fair.look ?? "shed" : "shed";
@@ -187,7 +188,7 @@ export function fairLevel(seed: string, fair: Fair, id: string): FairLevel | und
   const gate = L.exits.find((e) => e.to === "outside") ?? L.exits[0];
   if (gate) L.entry = { x: gate.x + (gate.w >> 1) + N4[gate.inward][0], y: gate.y + (gate.h >> 1) + N4[gate.inward][1] };
   else if (L.lifts[0]) L.entry = { x: L.lifts[0].x, y: L.lifts[0].y + 1 };
-  furnish(L, plan, rng, seed, fair);
+  furnish(L, plan, rng, seed, fair, where);
   return L;
 }
 
@@ -392,7 +393,7 @@ const isles = (w: number): Rect[] => {
 export const MACHINES: [string, number, number][] = [["engine", 3, 2], ["dynamo", 2, 2], ["pump", 3, 2], ["loom", 2, 1], ["press", 2, 1], ["dynamo", 2, 2], ["engine", 3, 2]];
 
 /** Exhibits, filler stands, decor and people. */
-function furnish(L: FairLevel, plan: FairArea, rng: () => number, seed: string, fair: Fair) {
+function furnish(L: FairLevel, plan: FairArea, rng: () => number, seed: string, fair: Fair, where = { lon: 0, lat: 45, year: 1800 }) {
   const { w, h } = L;
   const taken = new Uint8Array(w * h);
   for (const d of L.decor) if (d.solid) taken[d.y * w + d.x] = 1;
@@ -471,10 +472,17 @@ function furnish(L: FairLevel, plan: FairArea, rng: () => number, seed: string, 
       post(f.staff, [{ x, y: 3 }, { x: x + fw, y: 3 }]);
       return true;
     }
-    const spot = at.find((s) => free(s.x, s.y, fw, fh + (f.art === "kiosk" ? 1 : 0)));
+    const mid = { x: (w >> 1) - 2, y: Math.max(8, (h >> 1) - 1) };
+    const spot = f.art === "sky-instrument" && free(mid.x, mid.y, fw, fh) ? mid : at.find((s) => free(s.x, s.y, fw, fh + (f.art === "kiosk" ? 1 : 0)));
     if (!spot) return false;
     for (let y = spot.y; y < spot.y + fh; y++) for (let x = spot.x; x < spot.x + fw; x++) taken[y * w + x] = 1;
-    L.things.push(thing(L, f, n, spot.x, spot.y, false));
+    const placed = thing(L, f, n, spot.x, spot.y, false);
+    if (f.art === "sky-instrument") {
+      const model = computerModel("observatory", where);
+      placed.art = `sky:${model.look}`;
+      placed.name = model.name;
+    }
+    L.things.push(placed);
     post(f.staff ?? (f.tier === "common" && srng() < 0.5 ? standStaff : undefined), [{ x: spot.x + (fw >> 1), y: spot.y + fh }, { x: spot.x - 1, y: spot.y + fh - 1 }, { x: spot.x + fw, y: spot.y + fh - 1 }]);
     return true;
   };
@@ -593,7 +601,7 @@ function furnish(L: FairLevel, plan: FairArea, rng: () => number, seed: string, 
     const walls = ({
       classical: {
         gallery: ["console", "bust", "console", "", "bench", ""], ballroom: ["bench", "", "console", "", "bench", "bust"], drawing: ["console", "sofa", "", "bust", "sofa", ""],
-        dining: ["console", "", "bust", "console", "", ""], library: ["", "bust", "", "bench", "", ""], office: ["console", "", "sofa", "", "bust", ""],
+        dining: ["console", "", "bust", "console", "", ""], library: ["", "bust", "", "bench", "", ""], observatory: ["", "chest", "", "bench", "", ""], office: ["console", "", "sofa", "", "bust", ""],
         bedchamber: ["wardrobe", "", "chest", "console", "", "washstand"], antechamber: ["bench", "console", "bench", "bust", "", "console"], guard: ["armsrack", "bench", "", "armsrack", "bench", ""],
         vestibule: ["bust", "", "bench", "bust", "", ""], chapel: ["bench", "", "", "bench", "", ""], kitchen: ["dresser", "barrel", "", "dresser", "", "barrel"],
         bath: ["washstand", "", "screen", "closestool", "", "chest"], closet: ["console", "", "chest", "bust", "", ""],
@@ -737,7 +745,7 @@ function furnish(L: FairLevel, plan: FairArea, rng: () => number, seed: string, 
       if (room !== "chapel") for (const x of [1, w - 2]) for (let y = 6; y < h - 3; y += 4) stand(room === "kitchen" && y % 8 === 2 ? "palace:barrel" : "palace:pots", x, y);
     } else {
       // The middle of the floor: nothing in a gallery or a ballroom, the room's business in the rest.
-      const plain = ["bedchamber", "guard", "chapel", "kitchen", "bath", "closet"].includes(room);
+      const plain = ["bedchamber", "guard", "chapel", "kitchen", "bath", "closet", "observatory"].includes(room);
       if (room === "dining") {
         const len = Math.max(5, Math.min(15, w - 14)) | 1;
         put(`palace:dining:${len}`, (w - len) >> 1, my, len, 2);
@@ -765,11 +773,12 @@ function furnish(L: FairLevel, plan: FairArea, rng: () => number, seed: string, 
         for (let gx = 4; gx + 3 < w - 3; gx += 6) put("palace:trestle", gx, my, 3, 1);
       } else if (room === "bath") put("palace:tub", hx - 1, my, 2, 1);
       else if (room === "closet") put("palace:desk", hx - 1, my, 3, 1);
+      else if (room === "observatory") { put("palace:globe", hx - 6, my); if (put("palace:desk", hx + 4, my, 3, 1)) put("palace:chair", hx + 5, my + 2); }
       // Candle stands and stools down the side walls; orange trees in tubs along the windows of a state room.
       for (const x of [1, w - 2]) for (let y = 7, k = 0; y < h - 3; y += 3, k++) {
         if (L.cells[y * w + x] !== FLOOR || taken[y * w + x] || (plain && k % 2)) continue;
         taken[y * w + x] = 1;
-        L.decor.push({ type: room === "kitchen" ? "palace:barrel" : k % 2 ? "palace:stool" : "palace:torchere", x: k % 2 && x === 1 ? 2 : x, y, solid: true, v: rng() });
+        L.decor.push({ type: room === "kitchen" ? "palace:barrel" : k % 2 || room === "observatory" ? "palace:stool" : "palace:torchere", x: k % 2 && x === 1 ? 2 : x, y, solid: true, v: rng() });
       }
       if (!plain && room !== "antechamber" && !["bazaar", "arcade", "weighhouse", "teahouse", "exchange"].includes(room)) for (let k = 0; k <= bays.n; k += 2) {
         const x = Math.min(w - 2, bays.b0 + 3 * k), y = h - 3;
@@ -900,7 +909,7 @@ function furnish(L: FairLevel, plan: FairArea, rng: () => number, seed: string, 
     const tall = t.h ?? 1;
     (L.props ??= []).push({
       key: `exhibit-${f.id}`, x: t.x, y: t.y + tall - 1, description: `${f.look}${f.price ? ` ${f.price} ${fair.coin[f.price === 1 ? 0 : 1]}.` : ""}`,
-      sprite: `made:exhibit:${fair.id}:${plan.id}:${f.id}:${t.w ?? 1}x${tall}:${(t.x * 7 + t.y) % 10}${t.wall ? ":wall" : ""}`,
+      sprite: `made:exhibit:${fair.id}:${plan.id}:${f.id}:${t.w ?? 1}x${tall}:${(t.x * 7 + t.y) % 10}${t.wall ? ":wall" : ""}${t.art.startsWith("sky:") ? `:${t.art}` : ""}`,
       ...((t.w ?? 1) * tall > 1 ? { size: [t.w ?? 1, tall] as [number, number] } : {}),
     });
     t.prop = true;

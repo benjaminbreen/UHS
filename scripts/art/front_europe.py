@@ -61,6 +61,38 @@ SHOP = {'green': ramp(158, 0.07, lift=-0.2), 'black': ramp(270, 0.016, lift=-0.2
         'blue': ramp(250, 0.07, lift=-0.16), 'oxblood': ramp(24, 0.1, lift=-0.2),
         'brown': ramp(46, 0.07, lift=-0.18), 'grey': ramp(220, 0.02, lift=-0.08),
         'red': ramp(28, 0.13, lift=-0.1)}
+# New regional palettes: warm-light / violet-shadow value ladders.
+LUTETE = ramp(86, 0.024, lift=0.04)
+LUTETE_WARM = ramp(80, 0.036, lift=0.02)
+SCHONBRUNN = ramp(82, 0.095, lift=0.03)
+PISTACHIO = ramp(144, 0.048, lift=0.01)
+VIENNA_ROSE = ramp(30, 0.075, lift=0.02)
+VIENNA_TILE = ramp(34, 0.115, lift=-0.05)
+VERDIGRIS = ramp(164, 0.068, lift=-0.03)
+NEVA_MINT = ramp(176, 0.068, lift=0.01)
+NEVA_GOLD = ramp(80, 0.105, lift=0.02)
+NEVA_RED = ramp(26, 0.09, lift=-0.02)
+NEVA_BLUE = ramp(224, 0.055, lift=0.02)
+GRANITE_R = ramp(24, 0.035, lift=-0.15)
+IRON_GREEN = ramp(158, 0.075, lift=-0.08)
+IRON_RED = ramp(28, 0.105, lift=-0.08)
+CEDAR_O = ramp(42, 0.07, lift=-0.15)
+OCHRE_O = ramp(72, 0.09, lift=-0.02)
+SLATE_O = ramp(226, 0.048, lift=-0.05)
+OXBLOOD_O = ramp(24, 0.085, lift=-0.12)
+STONE_O = ramp(84, 0.032, lift=0.01)
+VENICE_ROSE = ramp(26, 0.082, lift=0.01)
+VENICE_OCHRE = ramp(74, 0.105, lift=0.0)
+VENICE_TERRA = ramp(34, 0.1, lift=-0.05)
+ISTRIAN = ramp(92, 0.016, lift=0.045)
+NORDIC_OCHRE = ramp(78, 0.1, lift=0.01)
+FALUN = ramp(26, 0.115, lift=-0.11)
+FJORD_BLUE = ramp(228, 0.055, lift=-0.04)
+BROWNSTONE = ramp(36, 0.068, lift=-0.14)
+SANDSTONE = ramp(74, 0.052, lift=-0.02)
+FOLIAGE = ramp(144, 0.09, lift=-0.12)
+BLOOM_RED = ramp(24, 0.13, lift=-0.04)
+BLOOM_GOLD = ramp(84, 0.13, lift=0.02)
 
 
 # ------------------------------------------------------------------ walls
@@ -424,6 +456,148 @@ def fascia(b, L, R, top, p, h=13):
     c.rect(L, top, R - L, 1, p[5])
     c.rect(L, top + h - 1, R - L, 1, p[5])
     b.sign(L + 3, top + 2, R - L - 6, h - 4, 'board')
+
+
+def clapboard(c, x, y, w, h, r, q=2, step=4, seed=0):
+    """Horizontal timber clapboards: crisp lit upper bevel and lower drip line."""
+    for yy in range(y, y + h):
+        row, ly = (yy - y) // step, (yy - y) % step
+        for xx in range(x, x + w):
+            k = h2(xx // 14, row, seed + 59)
+            b = q + (1 if k > 0.86 else -1 if k < 0.08 and q > 1 else 0)
+            col = r[min(7, b + 2)] if ly == step - 1 else r[max(0, b - 1)] if ly == 0 else r[b]
+            c.p(xx, yy, col)
+
+
+def standing_seam(c, L, R, y0, y1, r, pitch=9):
+    """Standing-seam sheet-metal or copper roof seen from above."""
+    span = max(1, y1 - y0)
+    for y in range(y0, y1):
+        t = (y - y0) / span
+        b = 4 if t < 0.28 else 3 if t < 0.72 else 2
+        for x in range(L, R):
+            sx = (x - L) % pitch
+            col = r[max(0, b - 1)] if sx == 0 else r[min(7, b + 2)] if sx == 1 else r[b]
+            if (y - y0) % 16 == 15 and sx > 1:
+                col = r[min(7, b + 1)]
+            c.p(x, y, col)
+    c.rect(L, y0, R - L, 2, r[1])
+    c.rect(L, y0 + 2, R - L, 1, r[4])
+
+
+def pediment(c, cx, y, w, r, curved=False):
+    """Triangular or segmental stucco/stone pediment above a window head."""
+    hw = w // 2
+    peak = 7 if not curved else 6
+    c.rect(cx - hw - 1, y - 2, w + 2, 1, r[0])
+    c.rect(cx - hw - 1, y - 1, w + 2, 1, r[3])
+    for i in range(-hw, hw + 1):
+        t = abs(i) / max(1, hw)
+        h = round(peak * (math.sqrt(max(0.0, 1 - t * t)) if curved else (1 - t)))
+        for k in range(1, h + 1):
+            col = r[0] if k == h else r[1] if k == h - 1 else r[2] if i < 0 else r[3]
+            c.p(cx + i, y - 2 - k, col)
+    op.cast(c, cx - hw, y, w, 3, 0.64)
+
+
+def flowerbox_eu(c, cx, y, w, seed=0):
+    """A lush window-sill flowerbox with foliage and blossoms."""
+    x = cx - w // 2
+    bloom = BLOOM_RED if seed % 2 == 0 else BLOOM_GOLD
+    c.rect(x, y - 3, w, 3, POT[3])
+    c.rect(x - 1, y - 4, w + 2, 1, POT[1])
+    c.rect(x, y - 3, w, 1, POT[5])
+    for xx in range(x - 1, x + w + 1):
+        h = 2 + int(h2(xx, seed, 61) * 3)
+        for k in range(h):
+            c.p(xx, y - 5 - k, FOLIAGE[1 if k == h - 1 else 2 if (xx + k) % 2 else 4])
+        if h >= 3 and h2(xx, seed, 62) < 0.38:
+            c.p(xx, y - 5 - h + 1, bloom[1])
+
+
+def awning_eu(c, x, y, w, r, b=None):
+    """A striped European canvas shop/cafe awning with scalloped fringe.
+    When `b` is passed, trims any registered night glow hidden behind the canvas."""
+    h = 9
+    op.cast(c, x + 2, y + h, w - 2, 4, 0.6)
+    for k in range(h):
+        sp = k // 3
+        for xx in range(x - sp, x + w + sp):
+            stripe = ((xx - x) // 4) % 2 == 0
+            q = (1 if k < 3 else 2 if k < 7 else 3) if stripe else (0 if k < 3 else 1 if k < 7 else 2)
+            c.p(xx, y + k, r[q] if stripe else WHITE[q])
+    for xx in range(x - 2, x + w + 2):
+        stripe = ((xx - x) // 4) % 2 == 0
+        c.p(xx, y + h, r[4] if stripe else WHITE[3])
+        if (xx - x) % 3 != 2:
+            c.p(xx, y + h + 1, r[5] if stripe else WHITE[4])
+    if b is not None and b.panes:
+        px, py, pw, ph, kind, on = b.panes[-1]
+        bot = y + h + 2
+        if py < bot < py + ph and px + pw > x and px < x + w:
+            b.panes[-1] = (px, bot, pw, py + ph - bot, kind, on)
+
+
+def arched_portal(c, cx, base, w, h, frame, door_r, fan=True, keystone=True):
+    """A round-arched timber street or carriage doorway in a stone surround."""
+    rad = w // 2
+    x, y = cx - rad, base - h
+    spring = y + rad
+    # Dressed stone frame & voussoir arch.
+    c.rect(x - 4, spring, 4, base - spring, frame[2])
+    c.rect(x - 4, spring, 1, base - spring, frame[0])
+    c.rect(x + w, spring, 4, base - spring, frame[3])
+    c.rect(x + w + 3, spring, 1, base - spring, frame[5])
+    cast_right(c, x + w + 4, spring, base - spring, 2, 0.72)
+    for yy in range(y - 5, spring + 1):
+        for xx in range(x - 5, x + w + 5):
+            d = math.hypot(xx + 0.5 - cx, yy + 0.5 - spring)
+            if rad <= d < rad + 4.8:
+                a = math.degrees(math.atan2(spring - yy, xx + 0.5 - cx))
+                joint = a % 18 < 2.2
+                c.p(xx, yy, frame[4] if joint else frame[0] if d > rad + 3.6 else frame[1] if yy < spring - 2 else frame[2])
+    if keystone:
+        c.rect(cx - 2, y - 6, 4, 7, frame[1])
+        c.rect(cx - 2, y - 6, 4, 1, frame[0])
+        c.rect(cx + 1, y - 5, 1, 6, frame[4])
+    # Recessed double timber door below springing.
+    if fan:
+        fanlight(c, cx, spring, rad, frame, WHITE)
+        panel_door(c, x, spring, w, base - spring, door_r)
+    else:
+        for yy in range(y, base):
+            for xx in range(x, x + w):
+                if yy >= spring or math.hypot(xx + 0.5 - cx, yy + 0.5 - spring) <= rad:
+                    c.p(xx, yy, door_r[3])
+        panel_door(c, x, spring - 1, w, base - spring + 1, door_r)
+        for yy in range(y, spring):
+            for xx in range(x, x + w):
+                d = math.hypot(xx + 0.5 - cx, yy + 0.5 - spring)
+                if d <= rad:
+                    if d > rad - 2:
+                        c.p(xx, yy, door_r[6])
+                    elif xx == cx:
+                        c.p(xx, yy, door_r[5])
+                    elif (xx - x) % 4 == 0:
+                        c.p(xx, yy, door_r[4])
+
+
+def venetian_chimney(b, cx, foot, wall, cap):
+    """Venice's flared inverted-cone funnel chimney (camino veneziano)."""
+    c = b.c
+    c.rect(cx - 3, foot - 14, 6, 14, wall[2])
+    c.rect(cx - 3, foot - 14, 2, 14, wall[1])
+    c.rect(cx + 2, foot - 14, 1, 14, wall[4])
+    for k in range(8):
+        hw = 3 + k // 2
+        yy = foot - 14 - k
+        c.rect(cx - hw, yy, 2 * hw, 1, wall[2])
+        c.rect(cx - hw, yy, 2, 1, wall[0])
+        c.rect(cx + hw - 2, yy, 2, 1, wall[4])
+    c.rect(cx - 7, foot - 23, 14, 2, cap[1])
+    c.rect(cx - 7, foot - 23, 14, 1, cap[0])
+    c.rect(cx - 6, foot - 21, 12, 1, cap[4])
+    b.smoke.append([cx, foot - 26, 'chimney'])
 
 
 # ------------------------------------------------------------------ the row
@@ -1110,6 +1284,973 @@ class Amsterdam(Row):
             stack(self, sx, u['top'] - round(gh * 0.3) - 6, 10, 10, self.s['wall'], 1, brick=True)
 
 
+# ------------------------------------------------------------------ Haussmann
+
+class Haussmann(Paris):
+    """Post-1853 Paris & Brussels boulevard block: dressed Lutèce limestone,
+    continuous wrought-iron balconies on the 2nd and top floors, zinc-ribbed
+    mansard with round oeil-de-boeuf dormers, and grand arched porte-cochère."""
+    HEAD = 84
+
+    def plan_units(self):
+        small = self.form in ('cottage', 'hut', 'stall')
+        etages = dict(row=2, tall=3, wide=2, hall=3, shop=2, cottage=1, hut=1, stall=0).get(self.form, 2)
+        out = []
+        for k, (x, w) in enumerate(self.split(176 if self.W > 220 else 400, 120)):
+            hs = [62] + ([] if small else [30]) + [56, 52, 46][:etages]
+            cols = self.bays(x, w, 44) if self.form != 'stall' else [x + w // 2]
+            grand = self.form in ('hall', 'wide') or len(cols) >= 4
+            d = len(cols) // 2 if grand else (0 if (k + self.seed) % 2 else len(cols) - 1)
+            out.append(dict(x=x, w=w, hs=hs, cols=cols, d=d, grand=grand, door_x=cols[d], entresol=not small))
+        return out
+
+    def paint_unit(self, u, s):
+        c, base = self.c, self.base
+        x, w, top, cols, wall = u['x'], u['w'], u['top'], u['cols'], s['wall']
+        fl = self.floors_of(u)
+        gt = fl[0][0]
+        if self.form == 'stall':
+            standing_seam(c, x - 3, x + w + 3, top - 16, top, ZINC, 7)
+            c.rect(x - 3, top, w + 6, 2, ZINC[4])
+            op.cast(c, x, top + 2, w, 4, 0.6)
+        else:
+            mansard(c, x - 1, x + w + 1, top - 38, top - 2, SLATE, ZINC)
+            for rx in range(x + 6, x + w - 4, 18):
+                c.rect(rx, top - 38, 1, 36, ZINC[1])
+                c.rect(rx + 1, top - 38, 1, 36, ZINC[4])
+            standing_seam(c, x + 5, x + w - 5, top - 52, top - 38, ZINC, 9)
+        fm.ashlar(c, x, top, w, gt - top, wall, 9, 24)
+        # Rusticated banded ground floor.
+        fm.ashlar(c, x, gt, w, base - gt, wall, 6, 20)
+        for yy in range(gt + 6, base - 2, 6):
+            c.rect(x, yy, w, 1, wall[3])
+            c.rect(x, yy + 1, w, 1, wall[0])
+        plinth(c, x, base - 8, w, 8, GRIS)
+        for t, b_ in fl[2 if u['entresol'] else 1:]:
+            band(c, x, b_ - 3, w, wall, 4)
+        if u['entresol']:
+            band(c, x, fl[1][0] + 1, w, wall, 4)
+        if self.form != 'stall':
+            cornice(c, x, top, w, wall)
+            for i, cx in enumerate(cols):
+                if len(cols) > 3 and i % 2 and not u['grand']:
+                    continue
+                self.oeil_dormer(cx, top - 4, wall)
+        for f, (t, b_) in enumerate(fl[1:], 1):
+            if u['entresol'] and f == 1:
+                for cx in cols:
+                    self.window(cx, b_ - 5, 18, 18, wall, guard=False, shut=None)
+                continue
+            first = f == (2 if u['entresol'] else 1)
+            top_f = f == len(fl) - 1
+            for cx in cols:
+                self.window(cx, b_ - 7, 20, b_ - t - 18, wall, True, s['shutter'], hooded=False)
+                if first:
+                    pediment(c, cx, t + 8, 26, wall, curved=(cols.index(cx) % 2 == 1))
+            if (first or top_f) and len(cols) >= 2:
+                self.balcony(x + 3, x + w - 3, b_ - 7, wall)
+                for k, cx in enumerate(cols):
+                    if h2(cx, b_, self.seed + k) < 0.35:
+                        flowerbox_eu(c, cx, b_ - 8, 12, self.seed + k)
+        self.ground(u, s)
+        # Signature gilded boulevard lamp beside the carriage door.
+        if self.form != 'stall':
+            dx = u['cols'][u['d']]
+            lx = dx + 16 if dx + 20 < x + w else dx - 19
+            c.rect(lx, base - 46, 3, 6, (242, 220, 156, 255))
+            c.rect(lx - 1, base - 47, 5, 1, IRON[2])
+            c.rect(lx, base - 40, 3, 1, IRON[3])
+            self.lamp(lx + 1, base - 43)
+
+    def oeil_dormer(self, cx, foot, wall):
+        """A sculpted stone & zinc Parisian dormer with curved pediment."""
+        c = self.c
+        w, h = 20, 30
+        x, y = cx - w // 2, foot - h
+        c.rect(x - 2, y - 4, w + 4, 5, ZINC[3])
+        c.rect(x - 2, y - 4, w + 4, 1, ZINC[1])
+        op.raised(c, x, y, w, h, wall, 1)
+        pediment(c, cx, y + 1, w + 4, ZINC, curved=True)
+        self.window(cx, foot - 4, 12, 18, wall, guard=False)
+        op.cast(c, x - 1, foot, w + 2, 2, 0.66)
+
+
+# ------------------------------------------------------------------ Vienna
+
+class Vienna(Row):
+    """Central European Baroque & Gründerzeit town row (Vienna, Prague,
+    Budapest, Munich, Warsaw): pastel plaster, rusticated stone plinth,
+    alternating triangular & segmental window pediments, red tile roof
+    with dormers and copper cresting."""
+    HEAD = 74
+
+    def plan_units(self):
+        small = self.form in ('cottage', 'hut', 'stall')
+        upper = dict(row=2, tall=3, wide=2, hall=3, shop=2, cottage=1, hut=1, stall=0).get(self.form, 2)
+        out = []
+        for k, (x, w) in enumerate(self.split(148 if self.W > 200 else 400, 100)):
+            n = upper + (1 if self.form == 'row' and len(self.split(148, 100)) > 1 and k % 2 else 0)
+            hs = [60] + [54, 50, 46][:n]
+            cols = self.bays(x, w, 44) if self.form != 'stall' else [x + w // 2]
+            grand = self.form in ('hall', 'wide')
+            d = len(cols) // 2 if (grand or len(cols) % 2 == 1) else (0 if (k + self.seed) % 2 else len(cols) - 1)
+            out.append(dict(x=x, w=w, hs=hs, cols=cols, d=d, door_x=cols[d],
+                            shop=self.form in ('shop', 'stall') or (not small and h2(self.seed, k, 13) < 0.45)))
+        return out
+
+    def paint_unit(self, u, s):
+        c, base = self.c, self.base
+        x, w, top, cols, wall = u['x'], u['w'], u['top'], u['cols'], s['wall']
+        fl = self.floors_of(u)
+        gt = fl[0][0]
+        if self.form == 'stall':
+            slates(c, x - 3, x + w + 3, top - 18, top, VIENNA_TILE, 4, 6)
+            c.rect(x - 3, top, w + 6, 2, VERDIGRIS[3])
+            op.cast(c, x, top + 2, w, 4, 0.6)
+        else:
+            rh = 44 if w >= 120 else 36
+            slates(c, x - 2, x + w + 2, top - rh, top - 2, VIENNA_TILE, 4, 6)
+            # Verdigris copper ridge cap & cresting.
+            c.rect(x - 2, top - rh - 2, w + 4, 2, VERDIGRIS[1])
+            c.rect(x - 2, top - rh, w + 4, 1, VERDIGRIS[4])
+            for rx in range(x + 4, x + w - 4, 12):
+                c.p(rx, top - rh - 3, VERDIGRIS[0])
+                c.p(rx, top - rh - 4, VERDIGRIS[2])
+        plaster(c, x, top, w, gt - top, wall, 2, self.seed + x)
+        # Rusticated grey-cream stone ground storey.
+        fm.ashlar(c, x, gt, w, base - gt, GRIS, 7, 22)
+        for yy in range(gt + 7, base - 2, 7):
+            c.rect(x, yy, w, 1, GRIS[4])
+            c.rect(x, yy + 1, w, 1, GRIS[0])
+        plinth(c, x, base - 8, w, 8, MOELLON)
+        band(c, x, gt - 3, w, WHITE, 4)
+        for t, b_ in fl[2:]:
+            band(c, x, b_ - 2, w, WHITE, 3)
+        if self.form != 'stall':
+            cornice(c, x, top, w, WHITE)
+            # Roof dormers above alternate bays.
+            for i, cx in enumerate(cols):
+                if len(cols) > 2 and i % 2:
+                    continue
+                self.dormer(cx, top - 4)
+        for f, (t, b_) in enumerate(fl[1:], 1):
+            piano = f == 1
+            for i, cx in enumerate(cols):
+                wh = b_ - t - (16 if piano else 18)
+                self.window(cx, b_ - 7, 20, wh, piano, curved=(i % 2 == 1), seed=self.seed + cx + f)
+                if piano and h2(cx, b_, self.seed) < 0.4:
+                    flowerbox_eu(c, cx, b_ - 7, 14, self.seed + i)
+        self.ground(u, s, gt)
+
+    def window(self, cx, sill_y, w, h, piano=False, curved=False, seed=0):
+        """A Mittel-Europa Kastenfenster in white plaster surround with pediment."""
+        c = self.c
+        x, y = cx - w // 2, sill_y - h
+        op.raised(c, x - 3, y - 3, w + 6, h + 3, WHITE, 1)
+        cast_right(c, x + w + 3, y - 2, h + 2, 2, 0.72)
+        pane(c, x, y, w, h, seed, h2(cx, sill_y, self.seed + 7) < 0.35)
+        casement_bars(c, x, y, w, h, WHITE)
+        # Upper transom bar typical of Austrian Kastenfenster.
+        c.rect(x + 1, y + h // 3, w - 2, 2, WHITE[0])
+        c.rect(x + 1, y + h // 3 + 2, w - 2, 1, WHITE[3])
+        op.reveal(c, x, y, w, h, 2)
+        self.panes.append((x + 2, y + 2, w - 4, h - 4, 'warm', h2(cx, sill_y, self.seed + 5) < 0.5))
+        if piano:
+            pediment(c, cx, y - 3, w + 10, WHITE, curved=curved)
+        else:
+            hood(c, x - 3, y - 3, w + 6, WHITE)
+        sill(c, x - 4, sill_y, w + 8, WHITE)
+
+    def dormer(self, cx, foot):
+        """A small gabled clay-tile dormer."""
+        c = self.c
+        w, h = 18, 22
+        x, y = cx - w // 2, foot - h
+        op.raised(c, x, y, w, h, WHITE, 1)
+        pediment(c, cx, y + 1, w + 6, VIENNA_TILE, curved=False)
+        pane(c, x + 4, y + 4, w - 8, h - 8, cx)
+        casement_bars(c, x + 4, y + 4, w - 8, h - 8, WHITE)
+        self.panes.append((x + 5, y + 5, w - 10, h - 10, 'warm', h2(cx, foot, self.seed) < 0.4))
+
+    def ground(self, u, s, gt):
+        c, base = self.c, self.base
+        x, w, cols, d = u['x'], u['w'], u['cols'], u['d']
+        dx = cols[d]
+        if self.form == 'stall':
+            p = SHOP[s['shop']]
+            fascia(self, x + 3, x + w - 3, gt + 6, p, 11)
+            shop_door(c, dx - 9, gt + 22, 18, base - gt - 22, p)
+            return
+        arched_portal(c, dx, base, 24, 48, WHITE, SHOP[s['door']], fan=True)
+        self.panes.append((dx - 8, base - 44, 16, 8, 'warm', True))
+        # Wrought-iron lantern over the Haustor.
+        c.rect(dx - 1, base - 52, 3, 5, (244, 224, 162, 255))
+        self.lamp(dx, base - 50)
+        pitch = w / len(cols)
+        for i, cx in enumerate(cols):
+            if i == d:
+                continue
+            if u['shop'] and pitch >= 36:
+                p = SHOP[s['shop']]
+                sw = min(34, round(pitch) - 10)
+                L, R = cx - sw // 2, cx + sw // 2
+                fascia(self, L, R, gt + 7, p, 10)
+                shop_glass(self, L + 2, R - 2, gt + 18, base - 14, base, p, WHITE, 2, 2)
+                if h2(cx, self.seed, 23) < 0.65:
+                    awning_eu(c, L - 1, gt + 17, sw + 2, [SHOP['oxblood'], SHOP['green'], SHOP['blue']][(self.seed + i) % 3], self)
+            else:
+                self.window(cx, base - 14, 18, 30, False, seed=self.seed + cx)
+                garde_corps(c, cx - 9, base - 25, 18, 11)
+
+    def party_stacks(self):
+        if self.form == 'stall':
+            return
+        for k, u in enumerate(self.units):
+            sx = u['x'] + 16 if k % 2 == 0 else u['x'] + u['w'] - 16
+            stack(self, sx, u['top'] - 34, 12, 14, WHITE, 2, smoke=k == 0)
+
+
+# ------------------------------------------------------------------ St. Petersburg
+
+class Petersburg(Row):
+    """Imperial Russian Neoclassical row (St. Petersburg, Moscow, Kyiv, Odessa):
+    pastel mint, gold or coral stucco with giant white pilasters, dentil
+    cornice, red-granite plinth, standing-seam green or iron-red metal roof."""
+    HEAD = 76
+
+    def plan_units(self):
+        small = self.form in ('cottage', 'hut', 'stall')
+        upper = dict(row=2, tall=3, wide=2, hall=2, shop=2, cottage=1, hut=1, stall=0).get(self.form, 2)
+        out = []
+        for k, (x, w) in enumerate(self.split(164 if self.W > 220 else 400, 108)):
+            hs = [60] + [54, 48, 44][:upper]
+            cols = self.bays(x, w, 42) if self.form != 'stall' else [x + w // 2]
+            d = len(cols) // 2 if len(cols) >= 3 else (0 if (k + self.seed) % 2 else len(cols) - 1)
+            out.append(dict(x=x, w=w, hs=hs, cols=cols, d=d, door_x=cols[d],
+                            ped=not small and w >= 120 and (self.form in ('hall', 'wide') or k == 0),
+                            shop=self.form in ('shop', 'stall') or (not small and h2(self.seed, k, 19) < 0.35)))
+        return out
+
+    def paint_unit(self, u, s):
+        c, base = self.c, self.base
+        x, w, top, cols, wall = u['x'], u['w'], u['top'], u['cols'], s['wall']
+        roof_r = s['roof']
+        fl = self.floors_of(u)
+        gt = fl[0][0]
+        if self.form == 'stall':
+            standing_seam(c, x - 3, x + w + 3, top - 16, top, roof_r, 8)
+            c.rect(x - 3, top, w + 6, 2, roof_r[4])
+            op.cast(c, x, top + 2, w, 4, 0.6)
+        else:
+            rh = 36 if w >= 120 else 28
+            standing_seam(c, x - 2, x + w + 2, top - rh, top - 2, roof_r, 9)
+        plaster(c, x, top, w, base - top, wall, 2, self.seed + x)
+        # Rusticated pale ground floor over St. Petersburg red granite plinth.
+        c.rect(x, gt, w, base - gt, wall[3])
+        for yy in range(gt + 8, base - 10, 8):
+            c.rect(x, yy, w, 1, wall[4])
+            c.rect(x, yy + 1, w, 1, wall[1])
+        plinth(c, x, base - 10, w, 10, GRANITE_R)
+        band(c, x, gt - 3, w, WHITE, 4)
+        # Giant white classical pilasters flanking bays on upper storeys.
+        if self.form != 'stall' and len(fl) > 1:
+            pxs = [x + 2, x + w - 7]
+            if len(cols) >= 3:
+                for k in range(1, len(cols)):
+                    pxs.append((cols[k - 1] + cols[k]) // 2 - 2)
+            for px in pxs:
+                c.rect(px, top + 7, 5, gt - top - 10, WHITE[1])
+                c.rect(px, top + 7, 1, gt - top - 10, WHITE[0])
+                c.rect(px + 4, top + 7, 1, gt - top - 10, WHITE[3])
+                c.rect(px - 1, top + 7, 7, 3, WHITE[0])
+                c.rect(px - 1, top + 10, 7, 1, WHITE[3])
+                c.rect(px - 1, gt - 6, 7, 3, WHITE[2])
+        if self.form != 'stall':
+            cornice(c, x, top, w, WHITE)
+            if u['ped']:
+                pw = min(w - 16, 92)
+                cx = x + w // 2
+                ph = 18
+                for k in range(ph):
+                    hw = round((pw / 2) * (1 - k / ph))
+                    c.rect(cx - hw, top - 4 - k, 2 * hw, 1, wall[2])
+                    c.rect(cx - hw - 1, top - 4 - k, 2, 1, WHITE[0])
+                    c.rect(cx + hw - 1, top - 4 - k, 2, 1, WHITE[3])
+                # Semicircular lunette window in the tympanum.
+                fanlight(c, cx, top - 5, 8, WHITE, WHITE)
+                self.panes.append((cx - 6, top - 12, 12, 6, 'warm', True))
+        for f, (t, b_) in enumerate(fl[1:], 1):
+            first = f == 1
+            for cx in cols:
+                wh = b_ - t - 16
+                self.window(cx, b_ - 6, 18, wh, first)
+        self.ground(u, s, gt)
+
+    def window(self, cx, sill_y, w, h, first=False):
+        c = self.c
+        x, y = cx - w // 2, sill_y - h
+        op.raised(c, x - 3, y - 3, w + 6, h + 3, WHITE, 1)
+        cast_right(c, x + w + 3, y - 2, h + 2, 2, 0.74)
+        pane(c, x, y, w, h, cx, h2(cx, sill_y, self.seed + 7) < 0.3)
+        casement_bars(c, x, y, w, h, WHITE)
+        op.reveal(c, x, y, w, h, 2)
+        self.panes.append((x + 2, y + 2, w - 4, h - 4, 'warm', h2(cx, sill_y, self.seed + 4) < 0.5))
+        if first:
+            pediment(c, cx, y - 3, w + 10, WHITE, curved=False)
+        else:
+            hood(c, x - 3, y - 3, w + 6, WHITE)
+        sill(c, x - 4, sill_y, w + 8, WHITE)
+
+    def ground(self, u, s, gt):
+        c, base = self.c, self.base
+        x, w, cols, d = u['x'], u['w'], u['cols'], u['d']
+        dx = cols[d]
+        if self.form == 'stall':
+            p = SHOP[s['shop']]
+            fascia(self, x + 3, x + w - 3, gt + 6, p, 11)
+            shop_door(c, dx - 9, gt + 22, 18, base - gt - 22, p)
+            return
+        arched_portal(c, dx, base, 22, 48, WHITE, SHOP[s['door']], fan=True)
+        self.panes.append((dx - 7, base - 44, 14, 7, 'warm', True))
+        steps(c, dx, base, 24, 2, GRANITE_R)
+        for i, cx in enumerate(cols):
+            if i == d:
+                continue
+            if u['shop'] and w / len(cols) >= 38:
+                p = SHOP[s['shop']]
+                sw = min(32, round(w / len(cols)) - 10)
+                L, R = cx - sw // 2, cx + sw // 2
+                fascia(self, L, R, gt + 7, p, 10)
+                shop_glass(self, L + 2, R - 2, gt + 18, base - 14, base, p, WHITE, 2, 2)
+            else:
+                # Arched ground window.
+                self.window(cx, base - 14, 18, 28, False)
+
+    def party_stacks(self):
+        if self.form == 'stall':
+            return
+        for k, u in enumerate(self.units):
+            sx = u['x'] + 14 if k % 2 == 0 else u['x'] + u['w'] - 14
+            stack(self, sx, u['top'] - 26, 12, 14, WHITE, 1, smoke=k == 0)
+
+
+# ------------------------------------------------------------------ Ottoman
+
+class Ottoman(Row):
+    """Istanbul, Anatolian & Balkan konak rowhouse (1500-1920): stone-and-brick
+    ground wall supporting jettied timber upper storeys on curved diagonal
+    brackets (eliböğründe), cantilevered cumba bay windows with wooden kafes
+    lattices, and wide overhanging red pantile eaves."""
+    HEAD = 68
+
+    def plan_units(self):
+        small = self.form in ('cottage', 'hut', 'stall')
+        upper = dict(row=2, tall=3, wide=2, hall=2, shop=1, cottage=1, hut=1, stall=0).get(self.form, 2)
+        out = []
+        for k, (x, w) in enumerate(self.split(124 if self.W > 180 else 400, 88)):
+            n = max(1 if not small else 0, upper - (1 if upper >= 2 and k % 2 and self.form == 'row' else 0))
+            hs = [58] + [50, 46, 42][:n]
+            cols = self.bays(x, w, 38) if self.form != 'stall' else [x + w // 2]
+            d = 0 if (k + self.seed) % 2 else len(cols) - 1
+            if self.form == 'hall' and len(cols) >= 3:
+                d = len(cols) // 2
+            out.append(dict(x=x, w=w, hs=hs, cols=cols, d=d, door_x=cols[d],
+                            cumba=not small and w >= 88,
+                            shop=self.form in ('shop', 'stall') or (not small and h2(self.seed, k, 29) < 0.35)))
+        return out
+
+    def paint_unit(self, u, s):
+        c, base = self.c, self.base
+        x, w, top, cols, wood = u['x'], u['w'], u['top'], u['cols'], s['wall']
+        fl = self.floors_of(u)
+        gt = fl[0][0]
+        # Ground storey: almaşık alternating stone & thin brick masonry.
+        fm.ashlar(c, x, gt, w, base - gt, STONE_O, 8, 18)
+        for yy in range(gt + 8, base - 4, 10):
+            c.rect(x, yy, w, 2, VIENNA_TILE[3])
+            c.rect(x, yy + 2, w, 1, VIENNA_TILE[5])
+        plinth(c, x, base - 6, w, 6, MOELLON)
+        # Upper storeys jettied slightly out over the stone ground wall.
+        if len(fl) > 1:
+            jet = 3
+            clapboard(c, x - jet, top, w + 2 * jet, gt - top, wood, 2, 4, self.seed + x)
+            # Corner timber trim boards.
+            for cx0 in (x - jet, x + w + jet - 3):
+                c.rect(cx0, top, 3, gt - top, WHITE[2] if wood is not OCHRE_O else CEDAR_O[4])
+                c.rect(cx0, top, 1, gt - top, WHITE[0] if wood is not OCHRE_O else CEDAR_O[2])
+            # Deep shadow & curved diagonal eliböğründe brackets under the jetty!
+            c.rect(x - jet, gt - 2, w + 2 * jet, 2, wood[4])
+            c.rect(x - jet, gt, w + 2 * jet, 1, wood[6])
+            op.cast(c, x, gt + 1, w, 7, 0.56)
+            for bx in range(x + 4, x + w - 6, 18):
+                for k in range(8):
+                    c.rect(bx + k // 2, gt + 1 + k, 3, 1, wood[4 if k > 2 else 3])
+                    c.p(bx + k // 2, gt + 1 + k, wood[2])
+            # Storey belt bands.
+            for t, b_ in fl[2:]:
+                c.rect(x - jet, b_ - 2, w + 2 * jet, 2, wood[4])
+                c.rect(x - jet, b_ - 2, w + 2 * jet, 1, wood[1])
+            # Upper windows and projecting cumba bay!
+            for f, (t, b_) in enumerate(fl[1:], 1):
+                is_cumba = u['cumba'] and f == len(fl) - 1
+                if is_cumba:
+                    self.cumba(x, w, t, b_, wood, s['trim'])
+                else:
+                    for cx in cols:
+                        self.ottoman_window(cx, b_ - 7, 16, b_ - t - 16, s['trim'], kafes=(f == 1))
+        # Wide overhanging red pantile eave & hipped roof.
+        over = 6
+        rh = 22 if self.form == 'stall' else (36 if w >= 110 else 30)
+        L, R = x - over, x + w + over
+        op.cast(c, x - 3, top + 2, w + 6, 7, 0.55)
+        for rx in range(L + 3, R - 3, 7):
+            c.rect(rx, top + 1, 3, 4, CEDAR_O[5])
+            c.rect(rx, top + 1, 1, 4, CEDAR_O[3])
+        for yy in range(top - rh, top + 1):
+            ins = round((top - yy) * 0.32) if self.form != 'stall' else 0
+            for xx in range(L + ins, R - ins):
+                lx = (xx - L) % 6
+                ly = (top - yy) % 8
+                q = 2 if lx < 4 else 5
+                if ly == 0:
+                    q = max(0, q - 1)
+                elif ly == 7:
+                    q = min(7, q + 2)
+                c.p(xx, yy, VIENNA_TILE[q])
+        ins = round(rh * 0.32) if self.form != 'stall' else 0
+        c.rect(L + ins, top - rh - 2, R - L - 2 * ins, 2, VIENNA_TILE[1])
+        c.rect(L + ins, top - rh, R - L - 2 * ins, 1, VIENNA_TILE[5])
+        self.ground(u, s, gt)
+
+    def ottoman_window(self, cx, sill_y, w, h, trim, kafes=False):
+        """A tall narrow Ottoman timber casement, optional wooden kafes screen."""
+        c = self.c
+        x, y = cx - w // 2, sill_y - h
+        c.rect(x - 2, y - 2, w + 4, h + 4, trim[1])
+        c.rect(x - 2, y - 2, w + 4, 1, trim[0])
+        c.rect(x + w + 1, y - 1, 1, h + 3, trim[3])
+        pane(c, x, y, w, h, cx)
+        c.rect(x + w // 2, y, 1, h, trim[1])
+        c.rect(x, y + h // 2, w, 1, trim[1])
+        if kafes:
+            # Fine wooden lattice across lower half so residents look out unseen.
+            for yy in range(y + h // 2, y + h):
+                for xx in range(x, x + w):
+                    if (xx + yy) % 3 == 0 or (xx - yy) % 3 == 0:
+                        c.p(xx, yy, CEDAR_O[2])
+        op.reveal(c, x, y, w, h, 2)
+        self.panes.append((x + 1, y + 1, w - 2, h - 2, 'warm', h2(cx, sill_y, self.seed + 5) < 0.58))
+        c.rect(x - 3, sill_y + 1, w + 6, 2, trim[2])
+
+    def cumba(self, x, w, t, b_, wood, trim):
+        """A projecting Ottoman cumba bay window supported on curved wooden
+        corbels with three rhythmic tall casement lights."""
+        c = self.c
+        cw = min(w - 16, 74)
+        cx = x + w // 2
+        lx = cx - cw // 2
+        # Corbels & crisp drop shadow underneath the projection.
+        op.cast(c, lx + 2, b_ + 1, cw, 6, 0.58)
+        cast_right(c, lx + cw, t + 4, b_ - t - 4, 3, 0.68)
+        for bx in (lx + 2, lx + cw - 6, cx - 2):
+            for k in range(6):
+                c.rect(bx, b_ + 1 + k, 4 - k // 2, 1, wood[4])
+                c.p(bx, b_ + 1 + k, wood[2])
+        clapboard(c, lx, t + 2, cw, b_ - t - 2, wood, 1, 4, self.seed + lx)
+        c.rect(lx, t + 2, 2, b_ - t - 2, trim[1])
+        c.rect(lx + cw - 2, t + 2, 2, b_ - t - 2, trim[3])
+        c.rect(lx - 1, b_ - 2, cw + 2, 2, trim[1])
+        c.rect(lx - 1, b_, cw + 2, 1, wood[5])
+        n = 3 if cw >= 52 else 2
+        for k in range(n):
+            wx = lx + round(cw * (k + 0.5) / n)
+            self.ottoman_window(wx, b_ - 6, 12, b_ - t - 14, trim, kafes=True)
+
+    def ground(self, u, s, gt):
+        c, base = self.c, self.base
+        x, w, cols, d = u['x'], u['w'], u['cols'], u['d']
+        dx = cols[d]
+        if self.form == 'stall':
+            p = SHOP['brown']
+            c.rect(x + 4, gt + 10, w - 8, base - gt - 10, p[4])
+            shop_glass(self, x + 7, x + w - 7, gt + 14, base - 13, base, p, CEDAR_O, 2, 2)
+            awning_eu(c, x + 3, gt + 6, w - 6, SHOP['oxblood'], self)
+            return
+        arched_portal(c, dx, base, 22, 46, STONE_O, CEDAR_O, fan=False)
+        # Hanging Ottoman copper porch lantern.
+        c.rect(dx - 1, base - 50, 3, 4, (245, 212, 134, 255))
+        self.lamp(dx, base - 48)
+        for i, cx in enumerate(cols):
+            if i == d:
+                continue
+            if u['shop'] and w / len(cols) >= 34:
+                sw = min(30, round(w / len(cols)) - 8)
+                L, R = cx - sw // 2, cx + sw // 2
+                c.rect(L, gt + 12, sw, base - gt - 12, CEDAR_O[4])
+                shop_glass(self, L + 2, R - 2, gt + 16, base - 12, base, CEDAR_O, CEDAR_O, 2, 2)
+                awning_eu(c, L - 1, gt + 9, sw + 2, [SHOP['oxblood'], SHOP['blue'], SHOP['green']][(self.seed + i) % 3], self)
+            else:
+                # Barred ground-floor stone-framed window.
+                wx, wy = cx - 7, base - 34
+                op.raised(c, wx - 2, wy - 2, 14 + 4, 20 + 4, STONE_O, 1)
+                pane(c, wx, wy, 14, 20, cx)
+                garde_corps(c, wx, wy, 14, 20)
+                self.panes.append((wx + 2, wy + 2, 10, 16, 'warm', h2(cx, base, self.seed) < 0.35))
+
+    def party_stacks(self):
+        if self.form == 'stall':
+            return
+        for k, u in enumerate(self.units):
+            sx = u['x'] + 16 if k % 2 == 0 else u['x'] + u['w'] - 16
+            stack(self, sx, u['top'] - 28, 10, 14, STONE_O, 1, smoke=k == 0)
+
+
+# ------------------------------------------------------------------ Venice
+
+class Venice(Row):
+    """Venetian Gothic & Renaissance palazzetto (Venice, Lagoon & Adriatic):
+    warm salmon, ochre or terracotta intonaco over pale Istrian stone plinths,
+    central grouped polifora loggia on marble colonnettes, louvered green
+    shutters, and flared Venetian funnel chimneys."""
+    HEAD = 74
+
+    def plan_units(self):
+        small = self.form in ('cottage', 'hut', 'stall')
+        upper = dict(row=2, tall=3, wide=2, hall=3, shop=2, cottage=1, hut=1, stall=0).get(self.form, 2)
+        out = []
+        for k, (x, w) in enumerate(self.split(144 if self.W > 200 else 400, 96)):
+            n = upper + (1 if self.form == 'row' and len(self.split(144, 96)) > 1 and k % 2 else 0)
+            hs = [58] + [54, 48, 44][:n]
+            cols = self.bays(x, w, 40) if self.form != 'stall' else [x + w // 2]
+            d = len(cols) // 2
+            out.append(dict(x=x, w=w, hs=hs, cols=cols, d=d, door_x=cols[d],
+                            polifora=not small and w >= 96,
+                            shop=self.form in ('shop', 'stall') or (not small and h2(self.seed, k, 37) < 0.38)))
+        return out
+
+    def paint_unit(self, u, s):
+        c, base = self.c, self.base
+        x, w, top, cols, wall = u['x'], u['w'], u['top'], u['cols'], s['wall']
+        fl = self.floors_of(u)
+        gt = fl[0][0]
+        rh = 18 if self.form == 'stall' else 32
+        slates(c, x - 3, x + w + 3, top - rh, top - 1, VIENNA_TILE, 4, 6)
+        c.rect(x - 3, top - rh - 1, w + 6, 2, VIENNA_TILE[1])
+        plaster(c, x, top, w, base - top, wall, 2, self.seed + x)
+        # Pale Istrian stone water-gate plinth.
+        plinth(c, x, base - 12, w, 12, ISTRIAN)
+        band(c, x, gt - 3, w, ISTRIAN, 3)
+        for t, b_ in fl[2:]:
+            band(c, x, b_ - 2, w, ISTRIAN, 2)
+        # Sawtooth Venetian dentelli eave cornice.
+        c.rect(x - 2, top - 2, w + 4, 2, ISTRIAN[0])
+        c.rect(x - 2, top, w + 4, 2, ISTRIAN[2])
+        for xx in range(x, x + w - 1, 4):
+            c.rect(xx, top + 2, 2, 2, ISTRIAN[1])
+            c.rect(xx + 2, top + 2, 2, 2, wall[4])
+        op.cast(c, x, top + 4, w, 3, 0.6)
+        for f, (t, b_) in enumerate(fl[1:], 1):
+            is_piano = f == 1
+            if u['polifora'] and is_piano:
+                # Central grouped Venetian Gothic arcade flanked by single arched windows!
+                cx = x + w // 2
+                pw = min(w - 28, 66) if w >= 120 else min(w - 16, 48)
+                self.polifora(cx, b_ - 6, pw, b_ - t - 14)
+                for sx in (x + 16, x + w - 16):
+                    if abs(sx - cx) >= pw // 2 + 13:
+                        self.venetian_window(sx, b_ - 7, 14, b_ - t - 18, s['shutter'], shut=True)
+            else:
+                for cx in cols:
+                    self.venetian_window(cx, b_ - 7, 16, b_ - t - 18, s['shutter'], shut=w / len(cols) >= 36)
+        self.ground(u, s, gt)
+
+    def venetian_window(self, cx, sill_y, w, h, shutter_r, shut=True):
+        """Pointed/ogee Venetian arched window in Istrian stone with folded shutters."""
+        c = self.c
+        x, y = cx - w // 2, sill_y - h
+        rad = w // 2
+        spring = y + rad
+        # Pale Istrian marble frame & pointed Gothic ogee head.
+        c.rect(x - 2, spring, w + 4, sill_y - spring, ISTRIAN[1])
+        for yy in range(y - 4, spring + 1):
+            t = max(0.0, (spring - yy) / (rad + 4))
+            hw = round((rad + 2) * (1 - t * 0.88))
+            c.rect(cx - hw, yy, 2 * hw, 1, ISTRIAN[0] if yy < y else ISTRIAN[1])
+            c.p(cx + hw, yy, ISTRIAN[3])
+        if shut:
+            persiennes(c, x, spring, w, sill_y - spring, shutter_r, closed=False)
+        pane(c, x, y + 1, w, h - 1, cx)
+        # Re-mask top corners of pane into an ogee pointed arch!
+        for yy in range(y, spring):
+            t = (spring - yy) / max(1, rad)
+            hw = max(2, round(rad * (1 - t * 0.85)))
+            for xx in range(x, x + w):
+                if abs(xx - cx + 0.5) > hw:
+                    c.p(xx, yy, ISTRIAN[2])
+        casement_bars(c, x, spring - 1, w, sill_y - spring + 1, WHITE)
+        self.panes.append((x + 2, spring, w - 4, sill_y - spring - 2, 'warm', h2(cx, sill_y, self.seed + 9) < 0.52))
+        sill(c, x - 3, sill_y, w + 6, ISTRIAN)
+
+    def polifora(self, cx, fy, w, h):
+        """Venice's grouped 3- or 4-light Gothic marble loggia on colonnettes
+        with pierced trefoil spandrels and carved Istrian stone balustrade."""
+        c = self.c
+        x, y = cx - w // 2, fy - h
+        lights = 4 if w >= 60 else 3
+        lw = (w - 4) // lights
+        # Istrian marble surround.
+        op.raised(c, x - 3, y - 3, w + 6, h + 3, ISTRIAN, 1)
+        cast_right(c, x + w + 3, y - 2, h + 2, 2, 0.72)
+        c.rect(x, y, w, h, ISTRIAN[2])
+        for k in range(lights):
+            ax = x + 2 + k * lw + 1
+            aw = lw - 2
+            acx = ax + aw // 2
+            spring = y + 12
+            # Dark arched gallery opening + warm interior lamp glow.
+            pane(c, ax, spring, aw, fy - spring, acx)
+            for yy in range(y + 5, spring):
+                t = (spring - yy) / 7
+                hw = max(1, round((aw / 2) * (1 - t * 0.82)))
+                c.rect(acx - hw, yy, 2 * hw, 1, PANE[6])
+            # Quatrefoil roundel punched in the marble spandrel above each arch!
+            c.rect(acx - 1, y + 2, 3, 2, PANE[7])
+            self.panes.append((ax + 1, spring + 1, aw - 2, fy - spring - 6, 'warm', True))
+            # Slender marble colonnette between bays.
+            if k < lights - 1:
+                px = ax + aw
+                c.rect(px, spring, 2, fy - spring, ISTRIAN[0])
+                c.rect(px + 1, spring, 1, fy - spring, ISTRIAN[3])
+                c.rect(px - 1, spring, 4, 2, ISTRIAN[0])
+        # Projecting carved stone balcony balustrade across the polifora!
+        c.rect(x - 5, fy - 1, w + 10, 3, ISTRIAN[1])
+        c.rect(x - 5, fy - 1, w + 10, 1, ISTRIAN[0])
+        c.rect(x - 5, fy + 2, w + 10, 2, ISTRIAN[3])
+        op.cast(c, x - 3, fy + 4, w + 6, 4, 0.62)
+        c.rect(x - 4, fy - 10, w + 8, 2, ISTRIAN[0])
+        for bx in range(x - 3, x + w + 3, 4):
+            c.rect(bx, fy - 8, 2, 7, ISTRIAN[1])
+            c.rect(bx + 1, fy - 8, 1, 7, ISTRIAN[3])
+
+    def ground(self, u, s, gt):
+        c, base = self.c, self.base
+        x, w, cols, d = u['x'], u['w'], u['cols'], u['d']
+        dx = cols[d]
+        if self.form == 'stall':
+            p = SHOP['oxblood']
+            fascia(self, x + 3, x + w - 3, gt + 6, p, 10)
+            shop_glass(self, x + 5, x + w - 5, gt + 17, base - 12, base, p, WHITE, 2, 2)
+            awning_eu(c, x + 3, gt + 16, w - 6, SHOP['oxblood'], self)
+            return
+        arched_portal(c, dx, base, 22, 46, ISTRIAN, SHOP[s['door']], fan=False)
+        steps(c, dx, base, 24, 2, ISTRIAN)
+        c.rect(dx - 1, base - 50, 3, 4, (246, 220, 150, 255))
+        self.lamp(dx, base - 48)
+        for i, cx in enumerate(cols):
+            if i == d:
+                continue
+            if u['shop'] and w / len(cols) >= 34:
+                sw = min(30, round(w / len(cols)) - 8)
+                L, R = cx - sw // 2, cx + sw // 2
+                p = SHOP[s['shop']]
+                fascia(self, L, R, gt + 7, p, 9)
+                shop_glass(self, L + 2, R - 2, gt + 17, base - 13, base, p, WHITE, 2, 2)
+                if h2(cx, self.seed, 41) < 0.7:
+                    awning_eu(c, L - 1, gt + 16, sw + 2, [SHOP['oxblood'], SHOP['blue'], SHOP['green']][(self.seed + i) % 3], self)
+            else:
+                wx, wy = cx - 7, base - 36
+                op.raised(c, wx - 2, wy - 2, 18, 24, ISTRIAN, 1)
+                pane(c, wx, wy, 14, 20, cx)
+                garde_corps(c, wx, wy, 14, 20)
+                self.panes.append((wx + 2, wy + 2, 10, 16, 'warm', h2(cx, base, self.seed) < 0.4))
+
+    def party_stacks(self):
+        if self.form == 'stall':
+            return
+        for k, u in enumerate(self.units):
+            sx = u['x'] + 18 if k % 2 == 0 else u['x'] + u['w'] - 18
+            venetian_chimney(self, sx, u['top'] - 28, self.colours(k)['wall'], ISTRIAN)
+
+
+# ------------------------------------------------------------------ Nordic
+
+class Nordic(Row):
+    """Scandinavian & Baltic merchant town row (Stockholm, Copenhagen, Bergen,
+    Tallinn, Helsinki 1650-1914): warm ochre plaster, Falun-red clapboard or
+    fjord slate-blue fronts, bright white 6-pane casements, steep black-tile
+    or copper roofs with curved Baltic wall-dormers."""
+    HEAD = 74
+
+    def plan_units(self):
+        small = self.form in ('cottage', 'hut', 'stall')
+        upper = dict(row=2, tall=3, wide=2, hall=2, shop=2, cottage=1, hut=1, stall=0).get(self.form, 2)
+        out = []
+        for k, (x, w) in enumerate(self.split(128 if self.W > 180 else 400, 88)):
+            n = max(1 if not small else 0, upper - (1 if upper >= 2 and k % 2 and self.form == 'row' else 0))
+            hs = [58] + [50, 46, 42][:n]
+            cols = self.bays(x, w, 40) if self.form != 'stall' else [x + w // 2]
+            d = 0 if (k + self.seed) % 2 else len(cols) - 1
+            if self.form == 'hall' and len(cols) >= 3:
+                d = len(cols) // 2
+            out.append(dict(x=x, w=w, hs=hs, cols=cols, d=d, door_x=cols[d],
+                            shop=self.form in ('shop', 'stall') or (not small and h2(self.seed, k, 47) < 0.35)))
+        return out
+
+    def paint_unit(self, u, s):
+        c, base = self.c, self.base
+        x, w, top, cols, wall = u['x'], u['w'], u['top'], u['cols'], s['wall']
+        fl = self.floors_of(u)
+        gt = fl[0][0]
+        rh = 18 if self.form == 'stall' else (44 if w >= 110 else 36)
+        if s['roof'] == 'copper':
+            standing_seam(c, x - 2, x + w + 2, top - rh, top - 1, VERDIGRIS, 8)
+        else:
+            slates(c, x - 2, x + w + 2, top - rh, top - 1, s['roof'], 4, 6)
+            c.rect(x - 2, top - rh - 1, w + 4, 2, s['roof'][1])
+        if s.get('timber'):
+            clapboard(c, x, top, w, base - top, wall, 2, 4, self.seed + x)
+            for cx0 in (x, x + w - 4):
+                c.rect(cx0, top, 4, base - top, WHITE[1])
+                c.rect(cx0 + 3, top, 1, base - top, WHITE[3])
+        else:
+            plaster(c, x, top, w, base - top, wall, 2, self.seed + x)
+        plinth(c, x, base - 10, w, 10, GRIS)
+        if self.form != 'stall':
+            cornice(c, x, top, w, WHITE)
+            # Signature curved Hanseatic/Nordic wall-dormer with loft hatch or attic light.
+            cx = x + w // 2
+            self.nordic_dormer(cx, top - 2, wall, s.get('timber', False))
+        for f, (t, b_) in enumerate(fl[1:], 1):
+            band(c, x, b_ - 2, w, WHITE, 2)
+            for i, cx in enumerate(cols):
+                self.window(cx, b_ - 7, 18, b_ - t - 16)
+                if f == 1 and h2(cx, b_, self.seed + i) < 0.38:
+                    flowerbox_eu(c, cx, b_ - 7, 12, self.seed + i)
+        self.ground(u, s, gt)
+
+    def nordic_dormer(self, cx, foot, wall, timber):
+        """A curved/bell Nordic attic dormer rising cleanly from the eave."""
+        c = self.c
+        w, h = 26, 26
+        x, y = cx - w // 2, foot - h
+        for yy in range(y - 6, foot):
+            t = max(0.0, (foot - yy) / (h + 6))
+            hw = round((w / 2) * (1 if t < 0.55 else math.cos((t - 0.55) / 0.45 * math.pi / 2)))
+            if hw >= 2:
+                c.rect(cx - hw, yy, 2 * hw, 1, wall[2])
+                c.rect(cx - hw, yy, 2, 1, WHITE[0])
+                c.rect(cx + hw - 2, yy, 2, 1, WHITE[3])
+        c.rect(cx - 2, y - 9, 4, 3, WHITE[0])
+        pane(c, cx - 6, y + 4, 12, 16, cx)
+        casement_bars(c, cx - 6, y + 4, 12, 16, WHITE)
+        self.panes.append((cx - 5, y + 5, 10, 14, 'warm', h2(cx, foot, self.seed) < 0.5))
+
+    def window(self, cx, sill_y, w, h):
+        c = self.c
+        x, y = cx - w // 2, sill_y - h
+        op.raised(c, x - 3, y - 3, w + 6, h + 4, WHITE, 1)
+        cast_right(c, x + w + 3, y - 2, h + 3, 2, 0.72)
+        pane(c, x, y, w, h, cx, h2(cx, sill_y, self.seed + 7) < 0.35)
+        casement_bars(c, x, y, w, h, WHITE)
+        op.reveal(c, x, y, w, h, 2)
+        self.panes.append((x + 2, y + 2, w - 4, h - 4, 'warm', h2(cx, sill_y, self.seed + 3) < 0.55))
+        sill(c, x - 4, sill_y, w + 8, WHITE)
+
+    def ground(self, u, s, gt):
+        c, base = self.c, self.base
+        x, w, cols, d = u['x'], u['w'], u['cols'], u['d']
+        dx = cols[d]
+        if self.form == 'stall':
+            p = SHOP[s['shop']]
+            fascia(self, x + 3, x + w - 3, gt + 6, p, 10)
+            shop_door(c, dx - 9, gt + 22, 18, base - gt - 22, p)
+            return
+        p = SHOP[s['door']]
+        op.raised(c, dx - 12, base - 48, 24, 48, WHITE, 1)
+        cast_right(c, dx + 12, base - 47, 47, 2, 0.74)
+        pane(c, dx - 9, base - 45, 18, 7)
+        c.rect(dx - 9, base - 38, 18, 1, WHITE[2])
+        panel_door(c, dx - 9, base - 37, 18, 37, p)
+        self.panes.append((dx - 8, base - 44, 16, 5, 'warm', True))
+        steps(c, dx, base, 22, 2, GRIS)
+        c.rect(dx + 13 if dx + 16 < x + w else dx - 16, base - 42, 3, 5, (245, 224, 162, 255))
+        self.lamp(dx + 14 if dx + 16 < x + w else dx - 15, base - 40)
+        for i, cx in enumerate(cols):
+            if i == d:
+                continue
+            if u['shop'] and w / len(cols) >= 34:
+                sw = min(32, round(w / len(cols)) - 8)
+                L, R = cx - sw // 2, cx + sw // 2
+                sp = SHOP[s['shop']]
+                fascia(self, L, R, gt + 7, sp, 10)
+                shop_glass(self, L + 2, R - 2, gt + 18, base - 13, base, sp, WHITE, 2, 2)
+            else:
+                self.window(cx, base - 14, 18, 28)
+
+    def party_stacks(self):
+        if self.form == 'stall':
+            return
+        for k, u in enumerate(self.units):
+            sx = u['x'] + 14 if k % 2 == 0 else u['x'] + u['w'] - 14
+            stack(self, sx, u['top'] - 34, 12, 14, RED, 1, brick=True, smoke=k == 0)
+
+
+# ------------------------------------------------------------------ Brownstone
+
+class Brownstone(Row):
+    """19th-century North American city rowhouse (New York, Boston, Philadelphia,
+    Montreal, Chicago 1780-1914): chocolate brownstone or pressed red brick,
+    high stone stoop with cast-iron railings, heavy bracketed Italianate
+    cornice, and cast-iron ground shopfronts."""
+    HEAD = 44
+
+    def plan_units(self):
+        small = self.form in ('cottage', 'hut', 'stall')
+        upper = dict(row=2, tall=3, wide=2, hall=3, shop=2, cottage=1, hut=1, stall=0).get(self.form, 2)
+        hs = [64] + {0: [], 1: [50], 2: [54, 48], 3: [54, 48, 44]}[upper]
+        out = []
+        for k, (x, w) in enumerate(self.split(104, 68)):
+            cols = self.bays(x, w, 34) if self.form != 'stall' else [x + w // 2]
+            d = 0 if k % 2 == 0 else len(cols) - 1
+            out.append(dict(x=x, w=w, hs=list(hs) if self.form != 'stall' else [60], cols=cols, d=d,
+                            door_x=cols[d],
+                            shop=self.form in ('shop', 'stall') or (not small and h2(self.seed, k, 53) < 0.32)))
+        return out
+
+    def paint_unit(self, u, s):
+        c, base = self.c, self.base
+        x, w, top, cols, wall, trim = u['x'], u['w'], u['top'], u['cols'], s['wall'], s['trim']
+        fl = self.floors_of(u)
+        gt = fl[0][0]
+        if self.form == 'stall':
+            slates(c, x - 3, x + w + 3, top - 14, top, SLATE, 4, 7)
+            c.rect(x - 3, top, w + 6, 2, IRON[3])
+            op.cast(c, x, top + 2, w, 4, 0.6)
+        else:
+            # Flat tar/gravel roof behind heavy bracketed Italianate cornice.
+            c.rect(x, top - 14, w, 14, SLATE[4])
+            c.rect(x, top - 14, w, 2, SLATE[2])
+        if s.get('brick'):
+            brickwork(c, x, top, w, gt - top, wall, 3, self.seed + x)
+        else:
+            fm.ashlar(c, x, top, w, gt - top, wall, 8, 22)
+        # Rusticated brownstone basement storey.
+        fm.ashlar(c, x, gt, w, base - gt, trim, 6, 18)
+        for yy in range(gt + 6, base - 2, 6):
+            c.rect(x, yy, w, 1, trim[5])
+            c.rect(x, yy + 1, w, 1, trim[1])
+        band(c, x, gt - 3, w, trim, 4)
+        if self.form != 'stall':
+            # Deep projecting Italianate bracketed cornice!
+            cr = s['cornice']
+            c.rect(x - 3, top - 10, w + 6, 2, cr[0])
+            c.rect(x - 3, top - 8, w + 6, 3, cr[1])
+            c.rect(x - 2, top - 5, w + 4, 3, cr[3])
+            c.rect(x - 1, top - 2, w + 2, 2, cr[5])
+            for bx in range(x + 2, x + w - 4, 9):
+                c.rect(bx, top, 4, 7, cr[3])
+                c.rect(bx, top, 1, 7, cr[1])
+                c.rect(bx + 3, top + 1, 1, 6, cr[5])
+            op.cast(c, x, top + 7, w, 5, 0.55)
+        for f, (t, b_) in enumerate(fl[1:], 1):
+            parlor = f == 1
+            for cx in cols:
+                wh = b_ - t - (12 if parlor else 16)
+                self.window(cx, b_ - 6, min(18, round(w / len(cols)) - 10), wh, trim, parlor)
+        self.ground(u, s, gt)
+
+    def window(self, cx, sill_y, w, h, trim, parlor=False):
+        c = self.c
+        x, y = cx - w // 2, sill_y - h
+        # Projecting carved stone lintel & corbelled sill.
+        op.raised(c, x - 3, y - 5, w + 6, 5, trim, 1)
+        if parlor:
+            c.rect(x - 4, y - 7, w + 8, 2, trim[0])
+            c.rect(x - 4, y - 5, w + 8, 1, trim[4])
+        op.cast(c, x - 2, y, w + 4, 2, 0.68)
+        pane(c, x, y, w, h, cx, h2(cx, sill_y, self.seed + 7) < 0.3)
+        sash_bars(c, x, y, w, h, WHITE if trim is not SANDSTONE else SHOP['brown'])
+        op.reveal(c, x, y, w, h, 3)
+        self.panes.append((x + 2, y + 2, w - 4, h - 4, 'warm', h2(cx, sill_y, self.seed + 5) < 0.5))
+        sill(c, x - 3, sill_y, w + 6, trim)
+
+    def ground(self, u, s, gt):
+        c, base = self.c, self.base
+        x, w, cols, d = u['x'], u['w'], u['cols'], u['d']
+        trim = s['trim']
+        if u['shop']:
+            p = SHOP[s['shop']]
+            L, R = x + 3, x + w - 3
+            top = gt + 6
+            fascia(self, L, R, top, p, 12)
+            op.cast(c, L, top + 12, R - L, 3, 0.6)
+            # Slender cast-iron storefront columns.
+            for px in (L, R - 4):
+                c.rect(px, top + 12, 4, base - top - 12, IRON[3])
+                c.rect(px, top + 12, 1, base - top - 12, IRON[1])
+            dw = 18
+            ddx = R - dw - 5 if d else L + 5
+            shop_door(c, ddx, top + 20, dw, base - top - 20, p)
+            a, b_ = (L + 5, ddx - 3) if d else (ddx + dw + 3, R - 5)
+            if b_ - a >= 10:
+                shop_glass(self, a, b_, top + 15, base - 13, base, p, IRON, max(1, round((b_ - a) / 14)), 2)
+                if h2(L, self.seed, 67) < 0.6:
+                    awning_eu(c, a - 1, top + 14, b_ - a + 2, [SHOP['green'], SHOP['oxblood'], SHOP['blue']][self.seed % 3], self)
+            return
+        dx = cols[d]
+        # High brownstone stoop staircase leading to recessed double door!
+        rise = 12
+        dh = 40
+        dy = base - rise - dh
+        op.raised(c, dx - 13, dy - 10, 26, dh + 10, trim, 1)
+        cast_right(c, dx + 13, dy - 9, dh + 9, 2, 0.72)
+        c.rect(dx - 15, dy - 13, 30, 3, trim[0])
+        c.rect(dx - 14, dy - 10, 28, 1, trim[4])
+        pane(c, dx - 9, dy - 8, 18, 7)
+        for xx in (dx - 3, dx + 3):
+            c.rect(xx, dy - 8, 1, 7, WHITE[2])
+        panel_door(c, dx - 9, dy, 18, dh, SHOP[s['door']])
+        self.panes.append((dx - 8, dy - 7, 16, 5, 'warm', True))
+        # Five wide brownstone stoop steps + stone cheek walls & cast-iron stair handrails.
+        for k in range(5):
+            tw = 24 + k * 2
+            sy = base - rise + k * 2 + 2
+            c.rect(dx - tw // 2, sy, tw, 2, trim[3])
+            c.rect(dx - tw // 2, sy, tw, 1, trim[0])
+        for side in (-1, 1):
+            nx = dx + side * 14 - (2 if side < 0 else 0)
+            c.rect(nx, base - rise - 8, 3, rise + 8, trim[2])
+            c.rect(nx, base - rise - 8, 1, rise + 8, trim[0])
+            c.rect(nx - 1, base - rise - 10, 5, 2, trim[1])
+            # Cast-iron stoop balusters flanking the steps.
+            for k in range(4):
+                bx = dx + side * (12 + k)
+                by = base - rise - 6 + k * 2
+                c.rect(bx, by, 1, 7, IRON[3])
+                c.p(bx, by - 1, IRON[1])
+        # Stoop gas globe lamp.
+        lx = dx + 15 if d == 0 else dx - 17
+        c.rect(lx, base - rise - 15, 3, 4, (248, 228, 168, 255))
+        self.lamp(lx + 1, base - rise - 13)
+        # Cast-iron area railings & ground-floor windows beside the stoop.
+        for i, cx in enumerate(cols):
+            if i == d:
+                continue
+            self.window(cx, base - 16, min(18, round(w / len(cols)) - 10), 28, trim, False)
+        L, R_ = x + 1, x + w - 1
+        if dx - 18 > L + 4:
+            railings(c, L, dx - 17, base, 14)
+        if R_ > dx + 20:
+            railings(c, dx + 17, R_, base, 14)
+
+    def party_stacks(self):
+        if self.form == 'stall':
+            return
+        for k, u in enumerate(self.units):
+            sx = u['x'] + 12 if k % 2 == 0 else u['x'] + u['w'] - 12
+            stack(self, sx, u['top'] - 14, 12, 12, RED, 2, brick=True, smoke=k == 0)
+
+
 # ------------------------------------------------------------------ looks
 # Dates and regions are chosen in src/content/graphics/.
 
@@ -1123,6 +2264,16 @@ LOOKS = {
                  dict(wall=GRIS, roof='mansard', shop='oxblood', shutter=PERSIENNE[1]),
                  dict(wall=BUFF, roof='tile', tile=TUILE, shop='black', shutter=PERSIENNE[2])],
         pool=dict(wall=[PLATRE, GRIS, BUFF], shop=['green', 'oxblood', 'black', 'brown', 'blue'],
+                  shutter=PERSIENNE)),
+    'haussmann': dict(
+        cls=Haussmann, label='Boulevard block', wall='limestone', roof='slate',
+        about='A Haussmann boulevard building in dressed Lutèce limestone: rusticated ground shops and carriage '
+              'portals, continuous wrought-iron balconies on the noble and top floors, and a zinc-ribbed slate '
+              'mansard with sculpted dormers.',
+        colours=[dict(wall=LUTETE, roof='mansard', shop='green', shutter=PERSIENNE[0]),
+                 dict(wall=LUTETE_WARM, roof='mansard', shop='blue', shutter=PERSIENNE[1]),
+                 dict(wall=PLATRE, roof='mansard', shop='oxblood', shutter=PERSIENNE[2])],
+        pool=dict(wall=[LUTETE, LUTETE_WARM, PLATRE], shop=['green', 'blue', 'oxblood', 'black'],
                   shutter=PERSIENNE)),
     'london': dict(
         cls=London, label='London terrace', wall='bengal-brick', roof='slate',
@@ -1145,6 +2296,64 @@ LOOKS = {
                  dict(wall=BAKSTEEN[2], roof=PAN[0], door='black', shutter='green', shutter_paint='green',
                       shop='brown')],
         pool=dict(wall=BAKSTEEN, roof=PAN, door=['green', 'oxblood', 'black', 'brown'])),
+    'vienna': dict(
+        cls=Vienna, label='Central European house', wall='ochre-plaster', roof='pantile',
+        about='A Central European Baroque and Gründerzeit town house: pastel ochre, sage or rose plaster over '
+              'a rusticated stone ground floor, alternating triangular and curved window pediments, and a '
+              'steep clay-tile roof crested in verdigris copper.',
+        colours=[dict(wall=SCHONBRUNN, door='brown', shop='green'),
+                 dict(wall=PISTACHIO, door='green', shop='oxblood'),
+                 dict(wall=VIENNA_ROSE, door='oxblood', shop='blue')],
+        pool=dict(wall=[SCHONBRUNN, PISTACHIO, VIENNA_ROSE, STUCCO],
+                  door=['brown', 'green', 'oxblood', 'black'], shop=['green', 'oxblood', 'blue', 'brown'])),
+    'petersburg': dict(
+        cls=Petersburg, label='Imperial town house', wall='ochre-plaster', roof='slate',
+        about='An Imperial Russian neoclassical town row: mint, ochre or coral stucco with giant white pilasters, '
+              'a red-granite plinth, a triangular pediment with lunette window, and a standing-seam painted '
+              'sheet-metal roof.',
+        colours=[dict(wall=NEVA_MINT, roof=IRON_GREEN, door='brown', shop='green'),
+                 dict(wall=NEVA_GOLD, roof=IRON_RED, door='green', shop='blue'),
+                 dict(wall=NEVA_RED, roof=IRON_GREEN, door='black', shop='oxblood')],
+        pool=dict(wall=[NEVA_MINT, NEVA_GOLD, NEVA_RED, NEVA_BLUE],
+                  roof=[IRON_GREEN, IRON_RED], door=['brown', 'green', 'black'], shop=['green', 'blue', 'oxblood'])),
+    'ottoman': dict(
+        cls=Ottoman, label='Ottoman konak', wall='timber', roof='pantile',
+        about='An Ottoman town house of Istanbul, Anatolia and the Balkans: banded stone-and-brick ground walls '
+              'supporting jettied timber upper storeys on curved diagonal brackets, cantilevered cumba bay '
+              'windows with wooden lattices, and wide red pantile eaves.',
+        colours=[dict(wall=CEDAR_O, trim=WHITE, shop='brown'),
+                 dict(wall=OCHRE_O, trim=WHITE, shop='oxblood'),
+                 dict(wall=SLATE_O, trim=WHITE, shop='blue')],
+        pool=dict(wall=[CEDAR_O, OCHRE_O, SLATE_O, OXBLOOD_O], shop=['brown', 'oxblood', 'blue', 'green'])),
+    'venice': dict(
+        cls=Venice, label='Venetian palazzetto', wall='rose-plaster', roof='pantile',
+        about='A Venetian canal house in rose, ochre or terracotta plaster over an Istrian stone plinth, with '
+              'a central grouped Gothic polifora loggia on marble colonnettes, louvered shutters and flared '
+              'Venetian funnel chimneys.',
+        colours=[dict(wall=VENICE_ROSE, door='brown', shop='oxblood', shutter=PERSIENNE[1]),
+                 dict(wall=VENICE_OCHRE, door='green', shop='blue', shutter=PERSIENNE[0]),
+                 dict(wall=VENICE_TERRA, door='oxblood', shop='green', shutter=PERSIENNE[1])],
+        pool=dict(wall=[VENICE_ROSE, VENICE_OCHRE, VENICE_TERRA, PLATRE],
+                  door=['brown', 'green', 'oxblood'], shop=['oxblood', 'blue', 'green'])),
+    'nordic': dict(
+        cls=Nordic, label='Nordic town house', wall='ochre-plaster', roof='pantile',
+        about='A Scandinavian and Baltic merchant house: ochre plaster, Falun-red clapboard or fjord-blue timber '
+              'with crisp white six-pane casements, curved wall-dormers, and steep black-tile or verdigris '
+              'copper roofs.',
+        colours=[dict(wall=NORDIC_OCHRE, roof=PAN[0], timber=False, door='green', shop='blue'),
+                 dict(wall=FALUN, roof=PAN[0], timber=True, door='black', shop='green'),
+                 dict(wall=FJORD_BLUE, roof='copper', timber=True, door='oxblood', shop='brown')],
+        pool=dict(wall=[NORDIC_OCHRE, FALUN, FJORD_BLUE, VIENNA_ROSE],
+                  roof=[PAN[0], PAN[1], 'copper'], door=['green', 'black', 'oxblood', 'brown'])),
+    'brownstone': dict(
+        cls=Brownstone, label='Brownstone row', wall='bengal-brick', roof='slate',
+        about='A nineteenth-century North American city rowhouse in chocolate brownstone or pressed red brick: '
+              'a high stone stoop with iron railings, heavy bracketed Italianate cornice, and cast-iron '
+              'storefronts along commercial blocks.',
+        colours=[dict(wall=BROWNSTONE, trim=BROWNSTONE, cornice=BROWNSTONE, brick=False, door='black', shop='green'),
+                 dict(wall=RED, trim=BROWNSTONE, cornice=IRON, brick=True, door='green', shop='oxblood'),
+                 dict(wall=SANDSTONE, trim=SANDSTONE, cornice=IRON, brick=False, door='oxblood', shop='blue')],
+        pool=dict(door=['black', 'green', 'oxblood', 'brown'], shop=['green', 'oxblood', 'blue', 'black'])),
 }
 
 

@@ -328,7 +328,7 @@ herding player keeps their own animals in the first pen.
 `ChoiceCard` and `CardChoice` are in `src/content/cards/types.ts`. A card has
 a `slot` (the recipe step it belongs to), an optional person (`who`: boss,
 neighbour, official or patient, with `as` for their role), an optional
-`scope` and `when` weather, its text, two or three choices, and an evidence
+`scope` and `when` weather, an optional place (`at`, `cast`), its text, two or three choices, and an evidence
 status. A choice may carry a `check` (stat, skill and odds; or `debtor`,
 going by how well off the person's house is), effects (`then`,
 `otherwise`), the line kept for the day, and a `word`: what the person and
@@ -356,6 +356,15 @@ card comes when they arrive, or is told without them if they cannot. A card stil
 unanswered when its day is over is closed with its `lapse` line and regard,
 or a plain line.
 
+**Places.** A card with `at` names a kind of gathering place from the venue
+table (`src/content/venues/`): a tavern, a market, an arena. It is drawn only
+where this town has one, and `{place}` in its text is that building's or
+ground's name here. With `cast`, two townspeople are stood at the place doing
+what `cast` says and up to three more watch (`stage` in the engine). The work
+panel reads "Trouble at …" with **Go**, and the card opens when the player is
+within five tiles, or is told after half an hour if they never come. The
+people go back to their day once it is answered.
+
 **Helping at someone's work.** A promise to help follows the person, not
 their name. The invitation and the work card name the same step of their
 trade. Meet them at work to choose how to help. You don't need to pick up
@@ -372,7 +381,7 @@ Decks in `src/content/cards/`:
 - `general.ts`: the general deck, two cards per family step (`tend-2` …
   `serve-3`), worded with `{good}` and `{work}`.
 - Trade and regional decks that override it where they match: `baker`,
-  `crafts`, `farm`, `rice`, `fishing`, `hunting`, `healer`, `rail`, `mine`
+  `crafts` (with the watch and the warrior's practice, `warrior-train`), `farm`, `rice`, `fishing`, `hunting`, `healer`, `rail`, `mine`
   (filtered by `mine` kind: coal, metal, salt).
 - `hazards.ts`: drowning, falls and rock falls, offered as choices.
 - `care.ts`: illness cards (see [LIVES.md](LIVES.md)).

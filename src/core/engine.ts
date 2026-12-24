@@ -102,9 +102,9 @@ import { fairEnter } from "./fair";
 import { churchBelow, tombEnter, tombMouthAt, tombMouthsNear } from "./tomb";
 import { prisonDailyGoals, prisonEnter, prisonNight, prisonServe } from "./prison";
 import { prisonAt, prisonFromPrompt, prisonStyles } from "../content/prisons";
-import { fairAt, fairById, govRoomForRole, marketRoomForRole } from "../content/fairs";
+import { fairAt, fairById, govRoomForRole, marketRoomForRole, scholarRoomForRole } from "../content/fairs";
 import { govSecurityFor } from "../content/settlements/government";
-import { seaRoutesFrom } from "../content/settlements/waterfronts";
+import { seaRoutesFrom, type SeaRoute } from "../content/settlements/waterfronts";
 import { tombAt, tombStyle } from "../content/tombs";
 import { complexAct, complexGround, complexInspect, complexMap, complexTime, complexVerb, isComplexId, walkedArea, type ComplexHost } from "./complex";
 import { folkOffer, folkRobbed, type FolkHost } from "./tunnel-folk";
@@ -224,7 +224,7 @@ import { amountIn, moneyFor } from "../content/economy/money";
 import { coinsFor, menuFor, type Dish } from "../content/economy/menus";
 import { CYCLE_SPECS, cycleDescription, cycleLabel, tradeCycle } from "./cycles";
 import { openGameFor, tableGames } from "../content/games";
-import { venueOfClaim } from "../content/venues";
+import { venueOfClaim, type VenueKind } from "../content/venues";
 import { beastOf } from "../content/economy/carrying";
 import { climbable, useOf } from "../content/props/uses";
 import { workplaceFor } from "../content/characters/workplace";
@@ -1101,6 +1101,8 @@ export class Engine {
       waiting: !!this.waitingCard(),
       /** Who is walking over with the waiting card. */
       coming: this.approaching?.card && this.approaching.card === this.waitingCard() ? this.actorsById?.get(this.approaching.id)?.name.split(" ")[0] : undefined,
+      /** Where the waiting card is happening, until the player gets there. */
+      scene: this.staged && !this.staged.offered ? { label: `Trouble at ${work?.place}`, pos: this.staged.at } : undefined,
       boss: t.process.paid === "wage" ? t.process.boss ?? bossTitle(this.world.pack.setting) : undefined,
       hours: t.process.steps.map((st) => st.hours ?? t.process.hours / t.process.stages.length),
       deadline: this.state.plot && !this.state.plot.ended ? this.state.plot.deadline : undefined,
@@ -1122,7 +1124,7 @@ export class Engine {
     const target = typeof station === "object" ? station : undefined;
     const step = t.process.steps[t.stage];
     const client = step?.client ? this.client(t) : undefined;
-    const place = target && target.pos.space !== "outside" ? this.world.place(target.pos.space) : undefined;
+    const place = target && target.pos.space !== "outside" ? this.placeOf(target.pos.space) : undefined;
     const host = client && this.state.actors.find((a) => client.members.includes(a.id));
     const where = !target ? undefined
       : client ? `${host?.name ?? "A neighbour"}'s house`
@@ -1339,7 +1341,7 @@ export class Engine {
     const t = this.trade(), g = this.gathering(t);
     if (!t || !g?.choosing) return;
     const p = this.state.player.pos;
-    const from = p.space === "outside" ? p : { ...(this.world.place(p.space)?.entrance ?? t.household.home), space: "outside" };
+    const from = p.space === "outside" ? p : { ...(this.placeOf(p.space)?.entrance ?? t.household.home), space: "outside" };
     const candidates = this.state.objects.filter(o => foodPatch(o, g.season) && !o.depleted &&
       (o.inventory[o.resource!.item] ?? 0) > 0 && (!o.owner || t.household.members.includes(o.owner)) && distance(from, o.pos) <= 110)
       .sort((a, b) => distance(from, a.pos) - distance(from, b.pos) || a.id.localeCompare(b.id));
@@ -1519,6 +1521,7 @@ export class Engine {
     return {
       boss: t?.process.boss ?? bossTitle(this.world.pack.setting),
       name: name ?? "they",
+      place: this.state.economy?.work?.place,
       work: t?.kit.activity.toLowerCase(),
       good: made ? (t.household.products?.[made] ? goodName(made, t.household.products[made]) : goodName(made)) : "work",
       piece: t?.piece ?? "the work",
@@ -1657,6 +1660,25 @@ export class Engine {
     fairEnter(host, fair, true, room, doorApproach(placed));
     return !!this.state.complex;
   }
+  /** Scholars, astronomers, librarians, professors, students, illuminators and botanists begin inside their city's scholarly precinct. */
+  private startInScholar(): boolean {
+    const p = this.state.player, t = this.trade(), work = t?.kit.id ?? "";
+    const role = `${p.role} ${this.world.pack.setting?.role ?? ""}`;
+    const specialty = /\b(?:scholar|astronomer|stargazer|munajjim|taishi|jyotishi|astrophysicist|librarian|armarius|khazin|professor|mudarris|acharya|boshi|sensei|philosopher|rhetor|student|novice|talib|disciple|undergraduate|botanist|herbalist|illuminator|bookbinder|tlamatini|tlacuilo|shaykh)\b/i.test(role);
+    const primary = specialty || ["scholar", "astronomer", "librarian", "professor", "student", "botanist", "illuminator", "bookbinder"].includes(work);
+    if (!primary) return false;
+    const placed =
+      this.world.places.find((b) => b.venueRoom && (b.claim?.startsWith("scholar-complex-") || fairById(b.venueRoom.venue)?.scholar)) ??
+      this.world.places.find((b) => b.venueRoom && b.claim?.startsWith("scholar-"));
+    if (!placed?.venueRoom) return false;
+    const fair = fairById(placed.venueRoom.venue);
+    if (!fair) return false;
+    const host = { ...this.complex, advance() {} };
+    const wanted = scholarRoomForRole(role);
+    const room = fair.areas.some((a) => a.id === wanted) ? wanted : fair.entry;
+    fairEnter(host, fair, true, room, doorApproach(placed));
+    return !!this.state.complex;
+  }
   /** Whether the day's first step is only getting ready at home for work done somewhere else. */
   private readying(t: NonNullable<ReturnType<Engine["trade"]>>) {
     const [first, next] = t.process.steps;
@@ -1723,7 +1745,7 @@ export class Engine {
   }
   /** The cell itself where someone can stand on it, else the nearest within two that they can. */
   private standNear(at: Position): Position | undefined {
-    const walk = at.space === "outside" ? undefined : this.world.place(at.space) && this.interiorOf(at.space)?.walk;
+    const walk = at.space === "outside" ? undefined : this.placeOf(at.space) && this.interiorOf(at.space)?.walk;
     if (at.space !== "outside" && !walk) return;
     // South first: a bench or a stall is worked from its front.
     for (const [dx, dy] of [[0, 0], [0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [0, 2], [2, 0], [-2, 0], [0, -2]]) {
@@ -1760,7 +1782,9 @@ export class Engine {
       return house ? put(this.indoorSpot(p, house, kept === "ill" ? "In bed" : "Sitting by the fire")) : door();
     }
     const named = () => {
-      const name = this.world.place(p.pos.space)?.name;
+      const at = parseFloor(p.pos.space), floor = at.n ? this.towerOf(at.place)?.floors[at.n] : undefined;
+      if (floor) return `${floor.name}, ${floorName(at.n)}`;
+      const name = this.placeOf(p.pos.space)?.name;
       return name && (/^the /i.test(name) ? `the ${name.slice(4)}` : `the ${name.toLowerCase()}`);
     };
     if (this.startAtDesk()) { start.moment = "work"; start.at = named(); p.activity = "Indoors"; return true; }
@@ -1771,7 +1795,7 @@ export class Engine {
       return house ? put(this.indoorSpot(p, house, "Sitting by the fire")) : door();
     }
     if (t && start.moment === "work") {
-      if (this.startInGovernment() || this.startInMarket()) return true;
+      if (this.startInScholar() || this.startInGovernment() || this.startInMarket()) return true;
       // A smallholder sees to the hens first.
       const hens = t.kit.activity === "Working the smallholding" && random(seed, "start-at-work") <= 0.5 && this.outbuildingSpot(t.household, "henhouse");
       if (hens) return put(hens, "your henhouse");
@@ -1953,6 +1977,65 @@ export class Engine {
   private houseOf(a?: Actor) {
     return a && this.state.households?.find((h) => h.members.includes(a.id));
   }
+  /** The nearest gathering place of this kind to the household, and its name
+   * as a sentence takes it. */
+  private cardPlace(kind: VenueKind, t: ReturnType<Engine["trade"]>) {
+    if (!t) return;
+    const home = t.household.home;
+    const plan = (this.world as Partial<import("../world/v3/generate").SettlementWorld>).planAt?.(home.x, home.y);
+    const v = (plan?.venues ?? []).filter((o) => o.venue.kind === kind)
+      .sort((a, b) => Math.hypot(a.pos.x - home.x, a.pos.y - home.y) - Math.hypot(b.pos.x - home.x, b.pos.y - home.y))[0];
+    if (!v) return;
+    const name = (v.placeId && this.world.place(v.placeId)?.name) || v.venue.label;
+    return { pos: { x: v.pos.x, y: v.pos.y, space: "outside" } as Position, label: name.replace(/^The /, "the ") };
+  }
+  private staged?: { card: ChoiceCard; at: Position; until: number; cast: string[]; offered?: true };
+  /** Stands a card's two people and a few onlookers where it happens. The
+   * card is held until the player is there, or told after half an hour. */
+  private stage(card: ChoiceCard, at: Position, t: NonNullable<ReturnType<Engine["trade"]>>) {
+    const s = this.state, p = s.player.pos, until = s.clock + 3600;
+    const seen = (q: Position) => q.space === p.space && this.visible(q);
+    const free = s.actors.filter((a) => a.kind === "human" && !a.dead && (a.age ?? 0) >= 16 && !a.terror &&
+      !t.household.members.includes(a.id) && this.atLeisure(a) && (a.pos.space === "outside" || !seen(a.pos)))
+      .sort((a, b) => distance(a.home, at) - distance(b.home, at));
+    const pair = free.filter((a) => sexOf(a) === "male" && (a.age ?? 0) < 60).slice(0, 2);
+    const cells = (r: number) => [[0, 1], [1, 1], [-1, 1], [1, 0], [-1, 0], [0, 2], [2, 1], [-2, 1], [2, 2], [-2, 2], [3, 1], [-3, 1], [0, 3]]
+      .filter(([x, y]) => Math.max(Math.abs(x), y) === r).map(([x, y]) => ({ x: at.x + x, y: at.y + y, space: at.space }))
+      .filter((c) => !this.blocked(c.x, c.y, c.space));
+    const [a, b] = cells(1);
+    if (pair.length < 2 || !b) return false;
+    const put = (who: Actor, to: Position, label: string, face: Point) => {
+      if (!seen(who.pos) && !seen(to)) this.moveActor(who, to);
+      else if (who.pos.space !== to.space) return;
+      who.errand = { to, label, until, face };
+      who.activity = label;
+      who.offRoutine = true;
+      cast.push(who.id);
+    };
+    const cast: string[] = [];
+    put(pair[0], a, card.cast!, b);
+    put(pair[1], b, card.cast!, a);
+    const ring = [...cells(2), ...cells(3)];
+    for (const o of free.filter((x) => !pair.includes(x)).slice(0, 3)) {
+      const to = ring.shift();
+      if (to) put(o, to, "Watching", a);
+    }
+    this.staged = { card, at, until: s.clock + 1800, cast };
+    return true;
+  }
+  private stagedStep(clock: number) {
+    const g = this.staged!, p = this.state.player.pos;
+    if (this.waitingCard() !== g.card.id) {
+      for (const id of g.cast) {
+        const a = this.actorsById?.get(id);
+        if (a?.errand) a.errand.until = clock;
+      }
+      this.staged = undefined;
+    } else if (!g.offered && (clock >= g.until || (p.space === g.at.space && distance(p, g.at) <= 5))) {
+      g.offered = true;
+      this.offerCard(g.card);
+    }
+  }
   /** A card with someone in it waits until they have walked over; if they
    * cannot come, it is told without them. */
   private bringCard(card: ChoiceCard, who?: Actor) {
@@ -2054,6 +2137,7 @@ export class Engine {
     return (!card.hazards || card.hazards === this.state.manifest.hazards) &&
       (!card.work || card.work.includes(t?.kit.activity ?? "")) &&
       (!card.who || !!this.cardPerson(card, t)) &&
+      (!card.at || !!this.cardPlace(card.at, t)) &&
       (!card.needs || (!!setting && card.needs.every((n) => capabilitiesFor(setting).has(n)))) &&
       (!card.fishing || this.fishingFits(card.fishing, t)) &&
       (!card.hunting || this.huntingFits(card.hunting, t)) &&
@@ -2841,7 +2925,9 @@ export class Engine {
       const who = this.cardPerson(card, t);
       work.card = card.id;
       work.who = who?.id;
-      this.bringCard(card, who);
+      const place = card.at && this.cardPlace(card.at, t);
+      work.place = place?.label;
+      if (!place || !card.cast || !this.stage(card, place.pos, t)) this.bringCard(card, who);
     }
     return card;
   }
@@ -3261,7 +3347,7 @@ export class Engine {
     }
     if (this.awayFromRoutine) return [];
     // Inside a building counts as standing at its door, where errand points are.
-    const door = p.pos.space === "outside" ? undefined : this.world.place(p.pos.space)?.entrance;
+    const door = p.pos.space === "outside" ? undefined : this.placeOf(p.pos.space)?.entrance;
     const at = door ? { ...p, pos: { ...door, space: "outside" } } : p;
     for (const g of s.goals ?? [])
       if (!g.done && goalDone(g, at, s.goalFlags!)) g.done = true;
@@ -3306,7 +3392,7 @@ export class Engine {
     const p = this.state.player;
     if (playerOwnsProp(this.state, o) || (!o.owner && action !== "strike")) return;
     // Smashing things inside an occupied home is a break-in however the door was opened.
-    const home = (action === "break" || action === "topple") && p.pos.space !== "outside" ? this.world.place(p.pos.space) : undefined;
+    const home = (action === "break" || action === "topple") && p.pos.space !== "outside" ? this.placeOf(p.pos.space) : undefined;
     if (home && this.state.households?.some((h) => h.residence === home.id && h.id !== p.householdId))
       this.breakIn(home, `Saw player smash things in ${home.name.toLowerCase()} with an axe`, "smashed things in");
     const memory = `property:${o.id}`;
@@ -3562,6 +3648,7 @@ export class Engine {
     caveLevels: new Map(),
     sewerSites: new Map(),
     sewerLevels: new Map(),
+    bookSeaVoyage: (route) => this.bookSeaVoyage(route),
     areas: new Map(),
   };
   private get complex() {
@@ -3583,6 +3670,26 @@ export class Engine {
     this.shipHost.world = this.world;
     this.shipHost.folk = this.folk;
     return this.shipHost;
+  }
+  /** Queued outward sea passage booked from a quay manifest board or customs chart room. */
+  pendingSeaVoyage?: SeaRoute;
+  /** Book a berth on a posted outward sailing and queue live embarkation for the runtime. */
+  bookSeaVoyage(route: SeaRoute) {
+    const p = this.state.player;
+    if ((p.inventory.coin ?? 0) < route.fare) {
+      this.event(`Passage to ${route.name} costs ${route.fare} coins.`);
+      return false;
+    }
+    p.inventory.coin = (p.inventory.coin ?? 0) - route.fare;
+    this.advance(60);
+    this.grantXp("wayfaring", 15);
+    this.pendingSeaVoyage = route;
+    this.event(`You pay ${route.fare} coins for a berth bound for ${route.name} (${route.days} day${route.days === 1 ? "" : "s"}) and head for the gangway.`, "world");
+    return true;
+  }
+  /** Put the player onto a live period vessel bound for `destination`, stepping ashore onto `shore`. */
+  embarkVoyage(days: number, shore: Point, destination?: string, home?: { lon: number; lat: number }) {
+    return shipStart(this.ships, { days, shore, destination, home });
   }
   /** The deck a space is, aboard the ship a life began on. */
   shipOf(space: string) {
@@ -4687,6 +4794,10 @@ export class Engine {
     for (const k of [...this.terrainCollision.keys()]) if (k.startsWith(`${space}:`)) this.terrainCollision.delete(k);
     return room;
   }
+  /** The building enclosing `space`, stripping any `@n` tower storey suffix. */
+  placeOf(space: string) {
+    return space === "outside" ? undefined : this.world.place(parseFloor(space).place);
+  }
   private towers = new Map<string, Tower | null>();
   /** The storeys of a building that is a tower, planned once. */
   towerOf(placeId: string) {
@@ -5121,11 +5232,16 @@ export class Engine {
     if (!room) return;
     this.advance(Math.round(10 + Math.abs(to - at.n) * at.tower.style.lift.perFloor));
     const door = room.props.find((q) => q.kind === "elevator");
-    const spot = door && [1, 2, 0].map((dy) => ({ x: door.x + ROOM_ORIGIN, y: door.y + ROOM_ORIGIN + dy })).find((q) => room.walk.has(`${q.x},${q.y}`));
+    const cells = door
+      ? [[0, 1], [0, 2], [-1, 1], [1, 1], [0, 0]].map(([dx, dy]) => ({ x: door.x + ROOM_ORIGIN + dx, y: door.y + ROOM_ORIGIN + dy })).filter((q) => room.walk.has(`${q.x},${q.y}`))
+      : [];
+    const spot = cells.find((q) => !this.actorAt({ ...q, space }, "player")) ?? cells[0];
     const p = this.state.player;
     p.pos = { ...(spot ?? room.entry), space };
     p.direction = 2;
-    this.event(`The lift takes you ${to > at.n ? "up" : "down"} to ${floorName(to)}: ${floor.name}.`);
+    const label = floorName(to, floor.kind === "home" ? "the ground floor" : undefined);
+    const stairs = at.tower.style.lift.name === "Stairs";
+    this.event(stairs ? `You take the stairs ${to > at.n ? "up" : "down"} to ${label}: ${floor.name}.` : `The lift takes you ${to > at.n ? "up" : "down"} to ${label}: ${floor.name}.`);
   }
   private indoorUses = new Map<string, Spot & { role: SpotRole; space: string; cooking?: boolean }>();
   private movedFurnishings(room: InteriorLayout, space: string) {
@@ -10960,6 +11076,7 @@ export class Engine {
       : ["thresh", "nursery", "sluice"].includes(c.site) ? "farming"
       : ["marketscale", "marketauction", "govarchive"].includes(c.site) ? "trade"
       : c.site === "markettea" || c.site === "govassembly" ? "speech"
+      : c.site === "observatory" ? "wayfaring"
       : ["mason", "minehoist", "potterykiln", "limekiln", "glasskiln", "kiln"].includes(c.site) ? "stonework"
       : "crafting";
     this.grantXp(skill, c.ok ? 6 : 2);
@@ -10999,6 +11116,13 @@ export class Engine {
         const give = this.item("herbs") ? "herbs" : "vegetables";
         p.inventory[give] = (p.inventory[give] ?? 0) + 1;
         bits.push(`+1 ${give}`);
+      } else if ((c.site === "scriptorium" || c.site === "observatory") && this.item("coin")) {
+        p.inventory.coin = (p.inventory.coin ?? 0) + 3;
+        bits.push("+3 coin");
+        if (!(p.inventory["scholar-pass"] ?? 0)) {
+          p.inventory["scholar-pass"] = 1;
+          bits.push("+1 Library Reader's Pass");
+        }
       } else if ((c.site === "marketscale" || c.site === "marketauction" || c.site === "govarchive" || c.site === "govassembly") && this.item("coin")) {
         const commission = c.site === "marketauction" || c.site === "govassembly" ? 4 : 3;
         p.inventory.coin = (p.inventory.coin ?? 0) + commission;
@@ -11050,6 +11174,8 @@ export class Engine {
       markettea: ["Fragrant to the last drop — best cup in the whole market.", "Perfect steep — brings half the merchants straight to the counter."],
       govarchive: ["Clean seal and clear docket — the chancellor will sign that without a question.", "Every figure tallied and stamped in order — fine chancery work."],
       govassembly: ["Clear speech — you carried the back benches cleanly.", "Well argued on the floor — that motion will hold through the season."],
+      scriptorium: ["Spotless hand and clear margin glosses — worthy of the rare stacks.", "Fine collation and crisp colophon — the keeper will shelve that at once."],
+      observatory: ["That agrees with mine. Put it in the book.", "Good. Measure it again tomorrow and we will know how far it moved."],
     };
     const badLines: Record<string, readonly string[]> = {
       bake: ["That batch is black as coal — pull it sooner!", "Burnt through — watch the hearth heat!"],
@@ -11067,6 +11193,7 @@ export class Engine {
       markettea: ["Boiled right over the lip — bitter as gall!", "Lift the pot off the coals once the foam rises!"],
       govarchive: ["Never press the state seal before the docket is logged in the register!", "Hold on — check the figures first or the auditors will send that back."],
       govassembly: ["You lost the floor — settle the chamber before calling a division!", "Too early for the vote — answer the objections first."],
+      scriptorium: ["Slow down! Collate the exemplar before putting ink to clean parchment.", "Smudged margins — proof every gloss before stamping the colophon."],
     };
     let remark: string | undefined;
     if (witness && !witness.dead) {
@@ -12875,6 +13002,15 @@ export class Engine {
         const canPay = (this.state.player.inventory.coin ?? 0) >= 2;
         interact("passage","Pay harbour dues for a port clearance (2 coins)",close && canPay,
           !close ? "Walk to the manifest board" : "Costs 2 coins");
+      }
+      const coins = this.state.player.inventory.coin ?? 0;
+      for (const r of seaRoutesFrom(this.world.pack.setting, 3)) {
+        affordances.push({
+          label: `Sail to ${r.name} (${r.days} day${r.days === 1 ? "" : "s"}, ${r.fare} coins)`,
+          command: { type: "interact" as const, target: `${id}#sail:${r.placeId}`, action: "passage" as const },
+          enabled: close && coins >= r.fare,
+          reason: !close ? "Walk to the manifest board" : `Costs ${r.fare} coins`,
+        });
       }
     }
     const boat = this.ownBoat(object);
@@ -16878,8 +17014,13 @@ export class Engine {
       case "host":
         if (this.hostAction(c.target)?.run() === "close") yield* this.doWork(false, true);
         break;
-      case "passage":
-        if(o?.passage){
+      case "passage": {
+        const sailMatch = /^(.+)#sail:(.+)$/.exec(c.target);
+        if (sailMatch) {
+          const board = this.object(sailMatch[1]);
+          const route = board?.seaPassage && seaRoutesFrom(this.world.pack.setting, 6).find((r) => r.placeId === sailMatch[2]);
+          if (route) this.bookSeaVoyage(route);
+        } else if(o?.passage){
           if (!o.passage.back) {
             if (!(p.inventory["ferry-ticket"] ?? 0)) break;
             p.inventory["ferry-ticket"]!--;
@@ -16898,6 +17039,7 @@ export class Engine {
           this.event(`You pay harbour dues at ${o.seaPassage.portName}. The customs clerk stamps your port clearance chit — harbour watchmen will wave you through the bonded quay.`);
         }
         break;
+      }
       case "salt-fish":
         if (o && c.item && cureFish(o,p.inventory,c.item,"player",this.state.clock))
           this.event(`You salt the ${this.item(c.item)!.name.toLowerCase()} and hang them under the reed roof.`);
@@ -17882,7 +18024,7 @@ export class Engine {
     const scene = g.scene && sceneFor(this.world.pack.setting, g.scene, s.plot?.words);
     const yours = scene?.spots.find((o) => o.role === "you");
     const spot = yours ? { x: g.at.x + yours.dx, y: g.at.y + yours.dy, space: "outside" } : { x: g.at.x, y: g.at.y + 2, space: "outside" };
-    const door = p.pos.space !== "outside" && this.world.place(p.pos.space)?.entrance;
+    const door = p.pos.space !== "outside" && this.placeOf(p.pos.space)?.entrance;
     const from = door ? { ...door, space: "outside" } : p.pos;
     // About walking pace, a metre a cell.
     const walk = Math.round(distance(from, spot) / 1.3);
@@ -17931,7 +18073,7 @@ export class Engine {
   private townGround(scene: Occasion, words: Record<string, string>, hall: boolean): { at: Position; exact: boolean } | undefined {
     const setting = this.world.pack.setting, s = this.state;
     if (!setting) return;
-    const me = s.player.pos.space === "outside" ? s.player.pos : { ...(this.world.place(s.player.pos.space)?.entrance ?? s.player.pos), space: "outside" };
+    const me = s.player.pos.space === "outside" ? s.player.pos : { ...(this.placeOf(s.player.pos.space)?.entrance ?? s.player.pos), space: "outside" };
     const nearest = (test: (o: import("./types").WorldObject) => boolean) =>
       s.objects.filter(test).sort((a, b) => distance(a.pos, me) - distance(b.pos, me))[0];
     const ids = scene === "match" && words.ring ? ["venue.wrestling-ground"] : scene === "hearing" && !hall ? ["venue.kgotla", "venue.assembly"]
@@ -18016,7 +18158,7 @@ export class Engine {
     // Enough to fill the places and two or three standing round, no more,
     // called out of the nearest houses as well as off the street.
     const from = (a: Actor): Position | undefined => {
-      const door = a.pos.space === "outside" ? undefined : this.world.place(a.pos.space)?.entrance;
+      const door = a.pos.space === "outside" ? undefined : this.placeOf(a.pos.space)?.entrance;
       return a.pos.space === "outside" ? a.pos : door && { ...door, space: "outside" };
     };
     const people = [
@@ -18034,7 +18176,7 @@ export class Engine {
       people.splice(people.indexOf(a), 1);
     };
     const place = (a: Actor, p?: (typeof spots)[number], to?: Position) => {
-      const inside = a.pos.space !== "outside" ? this.world.place(a.pos.space) : undefined;
+      const inside = a.pos.space !== "outside" ? this.placeOf(a.pos.space) : undefined;
       if (inside) this.moveActor(a, { ...doorApproach(inside), space: "outside" });
       a.errand = p
         ? { to: { x: at.x + p.dx, y: at.y + p.dy, space: "outside" }, label: g.label, until: g.until, pose: p.pose, face: { x: at.x + p.face[0], y: at.y + p.face[1] } }
@@ -18153,7 +18295,7 @@ export class Engine {
     if (this.tradersAt?.minute !== minute || this.tradersAt.count !== s.actors.length) {
       const setting = this.world.pack.setting, claim = setting && claimFor(setting);
       const list = s.actors.map(actor => {
-        const place = actor.pos.space !== "outside" ? this.world.place(actor.pos.space) : undefined;
+        const place = actor.pos.space !== "outside" ? this.placeOf(actor.pos.space) : undefined;
         return { actor, at: place?.door ?? place?.entrance ?? actor.pos, door: place?.id, merchant: isWayfarer(actor.id) && !isStallholder(actor.id) };
       });
       this.tradersAt = { minute, count: s.actors.length, list, collector: claim?.share ? this.collector(claim) : undefined };
@@ -19952,11 +20094,12 @@ export class Engine {
     if (p.pos.space !== "outside" || this.working || this.state.complex) return;
     const dist = distance(a.pos, p.pos);
     if (dist > 5.5) return;
-    const sec = govSecurityFor(this.world.pack.setting, precinct.govId, precinct.kind);
+    const sec = govSecurityFor(this.world.pack.setting, precinct.govId, precinct.kind === "scholar" ? "gov" : precinct.kind);
     const role = `${p.role} ${this.world.pack.setting?.role ?? ""}`;
     const ranked =
       (p.inventory["civic-seal"] ?? 0) > 0 ||
       (precinct.kind === "customs" && ((p.inventory["port-clearance"] ?? 0) > 0 || /\b(?:customs|harbormaster|harbourmaster|pilot|captain|sailor|mariner|shipwright|dockworker|shahbandar|dogana|shibosi|portorium)\b/i.test(role))) ||
+      (precinct.kind === "scholar" && ((p.inventory["scholar-pass"] ?? 0) > 0 || /\b(?:scholar|librarian|astronomer|professor|student|scribe|illuminator|bookbinder|botanist|monk|priest|teacher|schoolteacher|scientist|armarius|khazin|mudarris|acharya|boshi|sensei|tlamatini|shaykh)\b/i.test(role))) ||
       /\b(?:ruler|king|queen|emperor|empress|prince|princess|noble|lord|lady|senator|deputy|minister|chancellor|vizier|magistrate|judge|mandarin|archivist|treasurer|scribe|clerk|secretary|ambassador|diplomat|guard|sentry|soldier|officer|captain|priest|priestess)\b/i.test(role);
 
     // Armed outsiders near an active precinct sentry receive an immediate warning, then arrest or live combat.
@@ -20687,6 +20830,7 @@ export class Engine {
         this.laterStep(next);
       } else if (next % 60 === 0 && this.state.complaints?.[0]?.seen) this.keeperStep(next);
       if (this.approaching) this.approach(next);
+      if (this.staged) this.stagedStep(next);
       if (next % 60 === 0 && this.state.economy?.rounds) this.roundsStep(next);
       if (next % 300 === 0 && this.syncWayfarers(next)) actors=orderedActors();
       this.burnStep();

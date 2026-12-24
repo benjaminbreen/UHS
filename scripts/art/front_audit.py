@@ -285,6 +285,14 @@ def government():
         yield name, b.im, b, b.door_size[1], []
 
 
+def scholar():
+    """Modular 3/4 top-down scholarly precincts, monasteries, universities, libraries and observatories."""
+    from art.front_scholar import BUILDERS, build_scholar
+    for name in sorted(BUILDERS):
+        b = build_scholar(name)
+        yield name, b.im, b, b.door_size[1], []
+
+
 def families(prefixes=None):
     """Every look of the registered house families, at every street form."""
     from art.front_family import subjects as registered
@@ -293,7 +301,7 @@ def families(prefixes=None):
 
 
 GROUPS = dict(subjects=subjects, east_asian=east_asian, vernacular=vernacular, huts=huts, mudbrick=mudbrick,
-              meso=meso, worksites=worksites, sacred=sacred, modern_blocks=modern_blocks, industrial=industrial, farms=farms, markets=markets)
+              meso=meso, worksites=worksites, sacred=sacred, modern_blocks=modern_blocks, industrial=industrial, farms=farms, markets=markets, government=government, scholar=scholar)
 
 
 def _check(job):

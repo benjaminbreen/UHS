@@ -69,8 +69,13 @@ export function casaLook(setting: WorldSetting): CasaLook | undefined {
       if (portugal) return year >= 1830 ? "portugal" : year >= 1750 ? "brasil" : "lusa";
       return lat < 38.7 ? "andalucia" : "castilla";
     }
-    // Italy, without the Dalmatian shore across from it.
-    if (lon >= 7 && lon <= 18.5 && lat >= 36.5 && lat <= 45.9 && !(lon > 13.8 && lat > 42.5) && year >= 1100)
+    // Italy, without the Dalmatian shore or Venetian lagoon towns (which get euro-venice).
+    if (
+      lon >= 7 && lon <= 18.5 && lat >= 36.5 && lat <= 45.9 &&
+      !(lon > 13.8 && lat > 42.5) &&
+      !(town && year >= 1250 && year < 1900 && lon >= 11.8 && lon <= 13.85 && lat >= 45.0 && lat <= 45.85) &&
+      year >= 1100
+    )
       return year >= 1700 ? "toscana" : "toscana-early";
     if (lon >= 22.8 && lon <= 28.3 && lat >= 35 && lat <= 39.3 && year >= 1200) return "egeo";
   }

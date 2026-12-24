@@ -62,6 +62,7 @@ ARENISCA = ramp(72, 0.075, lift=0.01)      # golden sandstone, Salamanca and Ext
 SIENA = ramp(64, 0.095, lift=-0.01)
 SERENA = ramp(250, 0.014, lift=-0.05)      # pietra serena
 EGEO = ramp(246, 0.09, lift=-0.07)
+EGEO_TEAL = ramp(202, 0.085, lift=-0.05)
 TUFF = ramp(78, 0.03, lift=-0.05)          # Manila's adobe stone, a grey volcanic tuff
 MOLAVE = ramp(46, 0.07, lift=-0.1)
 LATERITE = ramp(24, 0.1, lift=-0.11)
@@ -803,22 +804,59 @@ def teatina(c, x, by, wall, q, top):
     c.rect(x - 1, by - 10, 20, 1, top[4])
 
 
-def azulejo(c, x, y, w, h):
-    """A Portuguese tile front: white tiles, a blue ring on each and a dot
-    where four meet."""
+def azulejo(c, x, y, w, h, glaze=None):
+    """A Portuguese tile front: glazed white tiles with a patterned ring/star
+    in cobalt, emerald or ochre and a dot where four tiles meet."""
+    g = glaze or EGEO
     for yy in range(y, y + h):
         for xx in range(x, x + w):
             lx, ly = xx % 8, yy % 8
             d = abs(lx - 4) + abs(ly - 4)
             if d == 2:
-                col = EGEO[2]
+                col = g[2]
+            elif d == 0:
+                col = g[1]
             elif lx < 1 and ly < 1:
-                col = EGEO[1]
+                col = g[3]
             elif lx == 0 or ly == 0:
-                col = CAL[1]
+                col = CAL[2]
             else:
                 col = CAL[0]
             c.p(xx, yy, col)
+
+
+def flowerbox(c, cx, y, w, seed=0):
+    """A terracotta window box with leaves and tiny blooms on a sill or rail."""
+    x = cx - w // 2
+    pot = CLAYS[0]
+    fol = P_GREEN
+    bloom = ALMAGRE if seed % 3 == 0 else YELLOW if seed % 3 == 1 else ROSE
+    c.rect(x, y - 4, w, 4, pot[3])
+    c.rect(x - 1, y - 5, w + 2, 1, pot[1])
+    c.rect(x, y - 4, w, 1, pot[5])
+    for xx in range(x - 1, x + w + 1):
+        h = 2 + int(h2(xx, seed, 53) * 3)
+        for k in range(h):
+            c.p(xx, y - 6 - k, fol[1 if k == h - 1 else 2 if (xx + k) % 2 else 4])
+        if h >= 3 and h2(xx, seed, 54) < 0.34:
+            c.p(xx, y - 6 - h + 1, bloom[1])
+
+
+def awning(c, x, y, w, r, seed=0):
+    """A striped canvas sun-awning over a shop bay."""
+    h = 9
+    op.cast(c, x + 2, y + h, w - 2, 4, 0.62)
+    for k in range(h):
+        sp = k // 3
+        for xx in range(x - sp, x + w + sp):
+            stripe = ((xx - x) // 4) % 2 == 0
+            q = (1 if k < 3 else 2 if k < 7 else 3) if stripe else (0 if k < 3 else 1 if k < 7 else 2)
+            c.p(xx, y + k, r[q] if stripe else CAL[q])
+    for xx in range(x - 2, x + w + 2):
+        stripe = ((xx - x) // 4) % 2 == 0
+        c.p(xx, y + h, r[4] if stripe else CAL[3])
+        if (xx - x) % 3 != 2:
+            c.p(xx, y + h + 1, r[5] if stripe else CAL[4])
 
 
 def persiana(c, cx, sill, w, h, trim, paint):
@@ -936,27 +974,162 @@ def escudo(c, x, y, r):
     op.cast(c, x + 2, y + len(ESCUDO), 6, 1, 0.76)
 
 
-def balcao(c, cx, base, trim, seed=0):
-    """Goa's balcao: a tiled porch on two columns at the head of the steps,
-    a masonry seat either side of the door."""
-    w, top = 58, base - 45
+def balcao(c, cx, base, trim, dw=22, pitch=48, seed=0, low=False):
+    """Goa's balcao: a generous tiled veranda porch on slender columns,
+    deep shadow under the eaves, twin masonry benches flanking the steps."""
+    w = min(74, max(54, round(pitch * 1.32)))
+    if w % 2:
+        w += 1
+    top = base - (45 if low else 48)
+    rh = 13 if low else 19
     x = cx - w // 2
+    # Deep shaded interior behind the columns, framing the doorway cleanly.
+    op.cast(c, x + 1, top + 2, w - 2, base - top - 2, 0.72)
     alero(c, x - 4, x + w + 4, top, x, x + w, 'plain', seed=seed)
-    tejado(c, x - 4, x + w + 4, top - 17, top, seed)
-    verges(c, x - 4, x + w + 4, top - 17, top)
-    caballete(c, x - 4, x + w + 4, top - 17)
-    for px0 in (x + 1, x + w - 6):
-        c.rect(px0, top + 2, 5, base - top - 2, trim[1])
+    tejado(c, x - 4, x + w + 4, top - rh, top, seed, hip=0.25)
+    verges(c, x - 4, x + w + 4, top - rh, top, hip=0.25)
+    ins = round(rh * 0.25)
+    caballete(c, x - 4 + ins, x + w + 4 - ins, top - rh)
+    # Four moulded whitewashed columns: outer corners plus inner pair framing steps.
+    inner_l = cx - dw // 2 - 5
+    inner_r = cx + dw // 2 + 1
+    cols_x = [x + 1, x + w - 5]
+    if inner_l - (x + 1) >= 12 and (x + w - 5) - inner_r >= 12:
+        cols_x.extend([inner_l, inner_r])
+    for px0 in cols_x:
+        c.rect(px0, top + 2, 4, base - top - 2, trim[1])
         c.rect(px0, top + 2, 1, base - top - 2, trim[0])
-        c.rect(px0 + 4, top + 2, 1, base - top - 2, trim[3])
-        c.rect(px0 - 1, top + 2, 7, 3, trim[1])
-        c.rect(px0 - 1, top + 4, 7, 1, trim[3])
-    for sx in (x - 8, x + w - 5):
-        c.rect(sx, base - 14, 13, 1, trim[0])
-        c.rect(sx, base - 13, 13, 3, trim[1])
-        c.rect(sx, base - 10, 13, 10, trim[2])
-        c.rect(sx + 12, base - 10, 1, 10, trim[4])
-    step_stone(c, x + 6, base + 2, w - 12, trim)
+        c.rect(px0 + 3, top + 2, 1, base - top - 2, trim[3])
+        c.rect(px0 - 1, top + 2, 6, 3, trim[1])
+        c.rect(px0 - 1, top + 2, 6, 1, trim[0])
+        c.rect(px0 - 1, top + 4, 6, 1, trim[3])
+        c.rect(px0 - 1, base - 4, 6, 4, trim[2])
+        c.rect(px0 - 1, base - 4, 6, 1, trim[0])
+    # Twin masonry balcao benches tucked inside the porch on either side of the steps.
+    sw = max(12, min(18, (w - dw - 8) // 2))
+    for sx in (x + 2, x + w - 2 - sw):
+        # Backrest & scrolled armrest lip
+        c.rect(sx, base - 18, sw, 2, trim[0])
+        c.rect(sx, base - 16, sw, 3, trim[1])
+        c.rect(sx, base - 13, sw, 1, trim[3])
+        # Seat slab & plinth face
+        c.rect(sx - 1, base - 12, sw + 2, 1, trim[0])
+        c.rect(sx - 1, base - 11, sw + 2, 2, trim[1])
+        c.rect(sx, base - 9, sw, 9, trim[2])
+        c.rect(sx + sw - 1, base - 9, 1, 9, trim[4])
+        c.rect(sx, base - 9, sw, 1, trim[4])
+    # Three stone entry steps between the benches.
+    for k in range(3):
+        stw = dw + 8 + k * 4
+        sy = base - 4 + k * 2
+        c.rect(cx - stw // 2, sy, stw, 2, trim[3])
+        c.rect(cx - stw // 2, sy, stw, 1, trim[0])
+
+
+def cabildo_arcade(c, x0, W, f1, base, cols, d, trim, wood, seed=0, lit=None):
+    """A civic hall's ground-floor stone arcade (portal / cabildo): round
+    arches on piers across the whole front, vaulted shade behind, studded
+    portal centred under the middle arch."""
+    h = base - f1
+    # Dressed masonry spandrel face across the ground storey.
+    fm.ashlar(c, x0, f1, W, h, trim, 7, 18)
+    c.rect(x0, f1, W, 1, trim[0])
+    c.rect(x0, f1 + 1, W, 2, trim[2])
+    op.cast(c, x0, f1 + 3, W, 2, 0.72)
+    pitch = W / len(cols)
+    aw = min(30, max(20, round(pitch) - 14))
+    if aw % 2:
+        aw -= 1
+    rad = aw // 2
+    ah = min(h - 14, 48)
+    ay = base - ah
+    spring = ay + rad
+    for k, cx in enumerate(cols):
+        ax = cx - rad
+        # Dark vaulted arcade bay behind the arch.
+        for yy in range(ay, base):
+            for xx in range(ax, ax + aw):
+                if yy >= spring or math.hypot(xx + 0.5 - cx, yy + 0.5 - spring) <= rad:
+                    depth_col = ROOM if yy < ay + 12 or xx < ax + 3 else ROOM2
+                    c.p(xx, yy, depth_col)
+        # Inner rear door/portal inside the shadowed gallery.
+        if k == d:
+            porton(c, cx - rad + 3, base - min(38, ah - 8), aw - 6, min(38, ah - 8), wood, postigo=True)
+            glow(lit, cx - 5, ay + 6, 10, 8, 2)
+        else:
+            # Recessed arch opening or lantern warm glow inside side bays.
+            c.rect(cx - 5, base - 26, 10, 26, (30, 21, 30, 255))
+            c.rect(cx - 5, base - 26, 10, 1, wood[5])
+            if (k + seed) % 2 == 0:
+                glow(lit, cx - 4, ay + 8, 8, 10, 2)
+        # Voussoir arch ring & keystone.
+        for yy in range(ay - 6, int(spring) + 1):
+            for xx in range(ax - 6, ax + aw + 6):
+                dist = math.hypot(xx + 0.5 - cx, yy + 0.5 - spring)
+                if rad < dist <= rad + 5:
+                    t = math.atan2(spring - yy - 0.5, xx + 0.5 - cx) / math.pi * 9
+                    joint = abs(t - round(t)) < 0.065 and 0 < round(t) < 9
+                    c.p(xx, yy, trim[4] if joint else trim[0] if dist > rad + 4 else trim[2] if dist < rad + 1 else trim[1])
+        c.rect(cx - 2, ay - 6, 4, 7, trim[1])
+        c.rect(cx - 2, ay - 6, 4, 1, trim[0])
+        c.rect(cx + 1, ay - 5, 1, 6, trim[4])
+        # Pier imposts flanking the arch springing.
+        for px0 in (ax - 5, ax + aw):
+            c.rect(px0, int(spring) - 2, 5, 3, trim[1])
+            c.rect(px0, int(spring) - 2, 5, 1, trim[0])
+            c.rect(px0, int(spring) + 1, 5, 1, trim[4])
+            c.rect(px0, base - 6, 5, 6, trim[2])
+            c.rect(px0, base - 6, 5, 1, trim[0])
+    # Moulded stone plinth across pier feet.
+    c.rect(x0, base - 2, W, 2, trim[3])
+
+
+def cycladic_vault(c, cx, pf, w, paint):
+    """A gentle Cycladic barrel-vaulted roof dome / stepped stair crown above
+    an Aegean whitewashed parapet."""
+    h = 13
+    x = cx - w // 2
+    for yy in range(pf - 3 - h, pf - 3):
+        t = (pf - 3 - yy) / h
+        hw = round((w / 2) * math.sqrt(max(0.0, 1 - (t * 0.92) ** 2)))
+        for xx in range(cx - hw, cx + hw):
+            side = (xx - cx) / max(1, hw)
+            col = paint[1] if side < -0.25 else paint[2] if side < 0.45 else paint[3]
+            if yy == pf - 3 - h or abs(xx - cx) >= hw - 1:
+                col = paint[0] if side < 0 else paint[4]
+            c.p(xx, yy, col)
+    c.rect(x - 1, pf - 4, w + 2, 2, CAL[0])
+    c.rect(x - 1, pf - 2, w + 2, 1, CAL[2])
+
+
+def cycladic_flue(c, x, by, wall, q, trim):
+    """A tall cylindrical whitewashed Aegean chimney pot."""
+    op.cast_right(c, x + 7, by - 12, 12, 2)
+    c.rect(x, by - 14, 7, 14, wall[q])
+    c.rect(x, by - 14, 2, 14, wall[max(0, q - 1)])
+    c.rect(x + 5, by - 14, 2, 14, wall[min(7, q + 2)])
+    c.rect(x - 1, by - 15, 9, 1, trim[0])
+    c.rect(x + 1, by - 18, 5, 3, CLAYS[0][2])
+    c.rect(x + 1, by - 18, 2, 3, CLAYS[0][1])
+    c.rect(x + 5, by - 18, 1, 3, CLAYS[0][5])
+
+
+def espadana(c, cx, top, trim, wall):
+    """A small stone bell-gable crest on the ridge of a pitched-roof civic hall."""
+    w, h = 24, 15
+    x = cx - w // 2
+    for k in range(h):
+        hw = max(4, round((w / 2) * (1 - (k / h) * 0.55)))
+        c.rect(cx - hw, top - k, 2 * hw, 1, wall[2] if isinstance(wall, list) else trim[2])
+        c.p(cx - hw, top - k, trim[0])
+        c.p(cx + hw - 1, top - k, trim[4])
+    c.rect(cx - 3, top - 11, 6, 8, ROOM)
+    c.rect(cx - 2, top - 12, 4, 1, ROOM)
+    c.rect(cx - 1, top - 9, 2, 4, BRONZE[2])
+    c.rect(cx - 5, top - h - 2, 10, 2, trim[1])
+    c.rect(cx - 5, top - h - 2, 10, 1, trim[0])
+    c.rect(cx - 1, top - h - 6, 2, 4, trim[1])
+    c.rect(cx - 2, top - h - 5, 4, 1, trim[0])
 
 
 def ventanuco(c, cx, sill, trim, paint, lit=None):
@@ -1008,7 +1181,8 @@ class Casa:
                     roof='azotea', eave='plain', hip=0.0, rise=None, deck=DECK, bays=None, door=None,
                     portal='cantera', dw=28, dh=50, win='reja-iron', up='balcon-iron', cajones=None, shop=False,
                     niche=False, remates=False, crest=False, escudo=False, cenefa=None, cunhais=False, string=True,
-                    canales=True, teatina=False, volada=False, balcao=False, foot=None, wear=0.5, seed=0)
+                    canales=True, teatina=False, volada=False, balcao=False, cabildo=False, cycladic=False,
+                    glaze=None, foot=None, wear=0.5, seed=0)
 
     def __init__(self, spec):
         s = self.s = {**self.DEFAULTS, **spec}
@@ -1018,7 +1192,7 @@ class Casa:
         self.rise = s['rise'] or (58 if s['roof'] == 'nipa' else min(44, round(44 * (0.5 + 0.5 * min(1.0, W / 140)))))
         self.jet = 3 if s['volada'] and n > 1 else 0
         self.x0 = 16 + (4 if self.jet else 0)
-        self.base = 14 + (51 if s['roof'] == 'azotea' else self.rise + 6) + sum(self.heights)
+        self.base = 14 + (51 if s['roof'] == 'azotea' else self.rise + 6 + (18 if s['cabildo'] else 0)) + sum(self.heights)
         self.eave = self.base - sum(self.heights)
         self.c = C(W + 2 * self.x0, self.base + 8 + (4 if s['balcao'] else 0))
         self.lit, self.sills, self.roof_px = {}, [], set()
@@ -1063,7 +1237,7 @@ class Casa:
         elif kind == 'tabla':
             fm.boards(c, x, y, w, h, MOLAVE)
         elif kind == 'azulejo':
-            azulejo(c, x, y, w, h)
+            azulejo(c, x, y, w, h, s.get('glaze'))
         else:
             encalado(c, x, y, w, h, kind, q, seed, s['wear'])
 
@@ -1157,13 +1331,15 @@ class Casa:
                 glazed(c, cx - 9, fy - 44, 18, 30, paint)
                 self.sills.append((cx - 13, fy - 9, 26))
         elif up == 'sacada':
-            for cx in self.cols:
-                glazed(c, cx - 9, fy - 46, 18, 43, paint)
-                c.rect(cx - 9, fy - 14, 18, 11, paint[3])
-                c.rect(cx - 9, fy - 14, 18, 1, paint[5])
-                c.rect(cx, fy - 13, 1, 10, paint[5])
+            for k, cx in enumerate(self.cols):
+                glazed(c, cx - 9, fy - 40, 18, 37, paint)
+                c.rect(cx - 9, fy - 12, 18, 9, paint[3])
+                c.rect(cx - 9, fy - 12, 18, 1, paint[5])
+                c.rect(cx, fy - 11, 1, 8, paint[5])
                 slab(c, cx - 15, fy, 30, trim)
                 iron_rail(c, cx - 15, fy, 30, 13)
+                if h2(cx, fy, seed + k) < 0.36:
+                    flowerbox(c, cx, fy - 1, 12, seed + k)
         elif up == 'hueco':
             for k, cx in enumerate(self.cols):
                 if self.compact:
@@ -1171,22 +1347,35 @@ class Casa:
                 else:
                     ventana(c, cx, fy - 13, 16, 28, trim, paint, 'hueco', flat, seed + k, lit=lit)
                     self.sills.append((cx - 15, fy - 3, 30))
+                    if h2(cx, fy, seed + k) < 0.35:
+                        flowerbox(c, cx, fy - 13, 10, seed + k)
         else:
             for k, cx in enumerate(self.cols):
                 wide = k == self.d and top
                 balcon(c, cx, fy, 18 if wide else 16, 38 if wide else 36, trim, paint, up[7:], flat, seed + k, wood,
                        lit)
+                if h2(cx, fy, seed + k + 3) < 0.32:
+                    flowerbox(c, cx, fy - 1, 12, seed + k)
 
     def ground(self):
         c, s = self.c, self.s
         base, trim, paint, wood, flat, seed, lit = self.base, s['trim'], s['paint'], s['wood'], s['flat'], s['seed'], self.lit
+        if s['cabildo'] and not self.compact and len(self.cols) >= 3:
+            f1 = base - self.heights[0]
+            cabildo_arcade(c, self.x0, self.W, f1, base, self.cols, self.d, trim, wood, seed, lit)
+            if s['escudo'] and self.floors > 1:
+                escudo(c, self.cols[self.d] - 4, f1 - 44, trim)
+            return
         sill = base - s['dado_h'] - 4
         win = s['win']
         for k, cx in enumerate(self.cols):
             if k == self.d:
                 continue
             if s['shop'] and not self.compact:
-                tienda(c, cx, base, min(round(self.pitch) - 12, 38), wood, trim, seed + k, lit)
+                sw = min(round(self.pitch) - 12, 38)
+                tienda(c, cx, base, sw, wood, trim, seed + k, lit)
+                if h2(cx, seed, 88) < 0.65:
+                    awning(c, cx - sw // 2 - 1, base - 45, sw + 2, [ALMAGRE, P_GREEN, P_BLUE, OCHRE][(seed + k) % 4], seed + k)
             elif self.compact and win not in ('porta', 'guilhotina', 'concha'):
                 ventanuco(c, cx, sill, trim, paint, lit)
             elif win == 'porta':
@@ -1206,14 +1395,25 @@ class Casa:
         dw, dh = self.door_size
         if self.all_shop:
             tienda(c, self.door_x, base, dw, wood, trim, seed, lit)
+            if h2(self.door_x, seed, 89) < 0.7:
+                awning(c, self.door_x - dw // 2 - 1, base - 45, dw + 2, [ALMAGRE, P_GREEN, OCHRE][seed % 3], seed)
         elif self.portal == 'porta':
             glazed_door(c, self.door_x, base, paint, dw, dh)
         else:
             portada(c, self.door_x, base, trim, self.portal, dw, dh, wood)
         if s['escudo'] and self.d + 1 < len(self.cols) and self.floors > 1 and not self.compact:
             escudo(c, (self.cols[self.d] + self.cols[self.d + 1]) // 2 - 4, base - self.heights[0] - 40, trim)
-        if s['balcao'] and self.pitch >= 46:
-            balcao(c, self.door_x, base, trim, seed)
+        if s['balcao'] and not s['shop'] and self.W >= 96 and self.pitch >= 38:
+            balcao(c, self.door_x, base, trim, dw, self.pitch, seed, low=self.floors == 1)
+        if s['cycladic'] and not self.compact:
+            # Whitewashed Aegean bench & terracotta pot flanking the door.
+            bx = self.door_x + dw // 2 + 6 if self.door_x < self.x0 + self.W // 2 else self.door_x - dw // 2 - 20
+            if self.x0 + 4 <= bx and bx + 14 <= self.x0 + self.W - 4:
+                c.rect(bx, base - 10, 14, 1, CAL[0])
+                c.rect(bx, base - 9, 14, 2, CAL[1])
+                c.rect(bx, base - 7, 14, 7, CAL[2])
+                c.rect(bx + 13, base - 7, 1, 7, CAL[4])
+                flowerbox(c, bx + 7, base - 10, 8, seed)
 
     # ---------------------------------------------------------------- roof
 
@@ -1233,6 +1433,8 @@ class Casa:
             verges(c, L, R, yw - self.rise, yw, s['hip'])
             ins = round(self.rise * s['hip'])
             caballete(c, L + ins, R - ins, yw - self.rise)
+            if s['cabildo'] and not self.compact and W >= 150:
+                espadana(c, cols[d], yw - self.rise - 1, trim, s['wall'])
             return
         cornisa(c, x0 - 2, yw - 7, W + 4, trim)
         op.cast(c, x0, yw, W, 4, 0.66)
@@ -1256,8 +1458,21 @@ class Casa:
         if s['remates'] and grand:
             for rx in [x0 - 1, x1 - 6] + ([cols[d] - 40, cols[d] + 34] if crest else [cols[d] - 3]):
                 remate(c, rx, pf - 3, trim)
+        if s['cycladic'] and W >= 120:
+            # Stepped Cycladic parapet corners & vaulted cobalt/whitewashed dome crown.
+            for sx in (x0, x1 - 16):
+                c.rect(sx, pf - 6, 16, 4, CAL[1])
+                c.rect(sx, pf - 6, 16, 1, CAL[0])
+                c.rect(sx + 15, pf - 5, 1, 3, CAL[3])
+            if W >= 140 or self.floors >= 2:
+                vault_col = s['paint'] if (seed % 2 == 0 or self.floors >= 2) else CAL
+                cycladic_vault(c, x0 + W // 2, pf, min(42, W // 3), vault_col)
         if W >= 96:
-            chimenea(c, x1 - 30 if d < len(cols) / 2 else x0 + 18, pf - 12, wr, q, trim)
+            fx = x1 - 28 if d < len(cols) / 2 else x0 + 18
+            if s['cycladic']:
+                cycladic_flue(c, fx, pf - 10, wr, q, trim)
+            else:
+                chimenea(c, fx, pf - 12, wr, q, trim)
         if s['teatina'] and grand:
             teatina(c, x0 + 30, pf - 8, wr, q, trim)
         if s['canales'] and not self.compact:
@@ -1391,7 +1606,7 @@ LOOKS = {
         about='A Brazilian sobrado: whitewash with doors and frames in one strong colour, sash lights, stone '
               'pilasters at the corners, a tile roof on a flared eave.',
         base=dict(wall=CAL, q=1, dado=None, trim=CANTARIA, cunhais=True, roof='teja', eave='beira', up='sacada',
-                  win='porta', portal='porta', paint=P_BLUE, string=False, h0=60, wear=0.4),
+                  win='porta', portal='porta', paint=P_BLUE, string=False, h0=60, h1=58, wear=0.4),
         colours=[dict(), dict(paint=P_RED), dict(paint=P_GREEN)],
         humble=dict(HUMBLE, cunhais=True, win='guilhotina', h0=58)),
     'lusa': dict(
@@ -1421,11 +1636,11 @@ LOOKS = {
         humble=dict(HUMBLE, wall='adobe', trim=CAL, flat=True, win='reja-wood', paint=PINE, wood=PINE)),
     'portugal': dict(
         label='Tiled house', wall='white-plaster', roof='pantile', floors=2, tall=3,
-        about='A Portuguese town house of the nineteenth century, its whole front in blue and white tile between '
+        about='A Portuguese town house of the nineteenth century, its whole front in glazed azulejo tile between '
               'stone frames, sash lights and iron balconies.',
-        base=dict(wall='azulejo', dado=None, trim=CORAL, cunhais=True, roof='teja', eave='beira', up='sacada',
-                  win='porta', portal='porta', paint=P_GREEN, string=False, h0=60, wear=0.3),
-        colours=[dict(), dict(wall=ROSE, paint=P_RED), dict(wall=YELLOW, paint=P_GREEN)],
+        base=dict(wall='azulejo', glaze=EGEO, dado=None, trim=CORAL, cunhais=True, roof='teja', eave='beira',
+                  up='sacada', win='porta', portal='porta', paint=P_GREEN, string=False, h0=60, h1=58, wear=0.3),
+        colours=[dict(), dict(glaze=P_GREEN, paint=P_RED), dict(glaze=OCHRE, paint=P_BLUE)],
         humble=dict(HUMBLE, wall=CAL, q=1, cunhais=True, win='guilhotina', h0=58)),
     'toscana': dict(
         label='Stuccoed house', wall='ochre-plaster', roof='pantile', floors=2, tall=3,
@@ -1445,12 +1660,14 @@ LOOKS = {
         humble=dict(HUMBLE, win='reja-wood')),
     'egeo': dict(
         label='Island house', wall='white-plaster', roof='flat', floors=1, tall=2,
-        about='An Aegean island house: a limed cube with a flat roof for catching rain, its door and shutters '
-              'painted blue.',
-        base=dict(wall=CAL, q=1, dado=None, trim=CAL, flat=True, portal='liso', dw=20, dh=42, h0=58, win='postigo',
-                  up='hueco', deck=ramp(92, 0.012, lift=0.03), canales=False, paint=EGEO, wood=EGEO, wear=0.2),
-        colours=[dict(), dict(paint=P_GREEN, wood=P_GREEN), dict(paint=CEDRO, wood=CEDRO, dado=EGEO, dado_h=8)],
-        humble=dict(HUMBLE)),
+        about='An Aegean island house: a limed Cycladic cube under a stepped parapet and vaulted crown, its '
+              'arched door and shutters painted cobalt or sea-green, with a whitewashed bench beside the step.',
+        base=dict(wall=CAL, q=1, dado=None, trim=CAL, flat=True, portal='arco', dw=22, dh=44, h0=62, win='postigo',
+                  up='hueco', deck=ramp(92, 0.012, lift=0.03), canales=False, cycladic=True, paint=EGEO, wood=EGEO,
+                  wear=0.2),
+        colours=[dict(), dict(paint=EGEO_TEAL, wood=EGEO_TEAL),
+                 dict(paint=P_GREEN, wood=P_GREEN, dado=EGEO, dado_h=8)],
+        humble=dict(HUMBLE, cycladic=False)),
     'bahay': dict(
         label='Bahay na bato', wall='field-stone', roof='pantile', floors=2, tall=2,
         about='A Philippine bahay na bato: a stone ground floor for stores and carriages, and over it a timber '
@@ -1496,7 +1713,8 @@ def house(look, variant=0, form='row', cells=12, seed=0):
         elif variant == 2:
             s.update(door=1, portal='liso', dw=22, dh=44, h0=64)
     if form == 'hall':
-        s.update(door=max(2, int((cells * 16 + 10) / 46)) // 2, escudo=True)
+        s.update(door=max(2, int((cells * 16 + 10) / 46)) // 2, escudo=True, cabildo=cells >= 10,
+                 crest=s.get('roof') == 'azotea')
     return Casa(s)
 
 

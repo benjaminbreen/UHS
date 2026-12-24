@@ -234,9 +234,9 @@ function baseView(runtime: Runtime, source: TaskSource): TaskView | undefined {
   const home = household
     ? (world.places.find((p) => p.id === household.residence)?.entrance ?? household.home)
     : actor.home;
-  const here = s.player.pos.space === "outside" ? s.player.pos : world.place(s.player.pos.space)?.entrance ?? s.player.pos;
+  const here = s.player.pos.space === "outside" ? s.player.pos : engine.placeOf(s.player.pos.space)?.entrance ?? s.player.pos;
   const whereOf = (label: string, pos?: Point & { space?: string }, actor?: string): TaskView["where"] => {
-    const out = pos?.space && pos.space !== "outside" ? world.place(pos.space)?.entrance : pos;
+    const out = pos?.space && pos.space !== "outside" ? engine.placeOf(pos.space)?.entrance : pos;
     return {
       label: out ? `${label}, ${bearing(here, out)}` : label,
       to: label.replace(/^At /, "").replace(/^(The|Where|Home|Out|On|There|Nearby|In)\b/, (w) => w.toLowerCase()),
@@ -244,7 +244,7 @@ function baseView(runtime: Runtime, source: TaskSource): TaskView | undefined {
       actor,
     };
   };
-  const findOf = (a: Actor) => whereOf(a.name.split(" ")[0], a.pos.space === "outside" ? a.pos : world.place(a.pos.space)?.entrance, a.id);
+  const findOf = (a: Actor) => whereOf(a.name.split(" ")[0], a.pos.space === "outside" ? a.pos : engine.placeOf(a.pos.space)?.entrance, a.id);
   const agenda = world.agenda?.(actor, s.clock);
   const occasionView = (
     item: AgendaItem & { pos?: Point },
@@ -343,7 +343,7 @@ function baseView(runtime: Runtime, source: TaskSource): TaskView | undefined {
         };
       }
       const station = plan?.station;
-      const home = station && station.pos.space !== "outside" ? world.place(station.pos.space) : undefined;
+      const home = station && station.pos.space !== "outside" ? engine.placeOf(station.pos.space) : undefined;
       const facts: Fact[] = [
         { label: "Your trade", text: `${kit?.label ?? actor.role}: ${(kit?.activity ?? "the day's work").toLowerCase()}, ${where}.` },
         ...(plan ? [{ label: "Today's work", text: plan.stages.map((st, i) => (i < plan.done ? `${st} ✓` : st)).join(" › ") }] : []),

@@ -7386,7 +7386,7 @@ button:disabled {
   cursor: pointer;
 }
 
-.modal-lift { width: min(720px, 100%); max-height: 94dvh; display: flex; flex-direction: column; }
+.modal-lift { width: min(760px, 100%); max-height: 92dvh; display: flex; flex-direction: column; overflow: hidden; }
 .modal.modal-visit { width: min(410px, 100%); overflow-wrap: anywhere; }
 .visit-header { display: flex; align-items: center; gap: 16px; padding-right: 40px; }
 .visit-header small { color: var(--gold); font: 600 13px var(--sans); }
@@ -7399,19 +7399,41 @@ button:disabled {
 .visit-actions .visit-risk { margin-top: 6px; border-color: transparent; background: none; color: #f6ad9f; }
 .visit-actions .visit-risk:first-child { border-color: currentColor; margin-top: 0; }
 .visit-actions .visit-ask:hover:not(:disabled) { background: var(--gold-hi); color: var(--bg); }
-.tower-section { display: flex; flex-direction: column; min-height: 0; gap: 8px; }
+.tower-section { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; gap: 8px; }
+.tower-head { display: flex; flex-direction: column; gap: 2px; padding-right: 36px; }
 .tower-section h2 { margin: 0; }
-.tower-body { display: grid; grid-template-columns: auto 1fr; gap: 16px; min-height: 0; max-height: 72dvh; }
-.tower-cut { overflow-y: auto; border: 2px solid var(--gold); background: #141826; }
+.tower-readout { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 4px; background: rgba(20, 24, 38, 0.72); font-size: 13px; color: var(--cream); }
+.tower-readout .tower-readout-floor { color: var(--gold); font-variant-numeric: tabular-nums; margin-right: 8px; }
+.tower-readout .tower-readout-hint { color: var(--muted); }
+.tower-readout .tower-go { flex: 0 0 auto; padding: 4px 10px; border: 1px solid var(--gold); border-radius: 4px; background: var(--gold); color: var(--bg); font: 600 12px var(--sans); cursor: pointer; }
+.tower-body { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 16px; flex: 1 1 auto; min-height: 0; max-height: 70dvh; overflow: hidden; }
+.tower-cut { overflow-y: auto; min-height: 0; border: 2px solid var(--gold); background: #141826; scrollbar-width: thin; }
 .tower-cut canvas { display: block; width: 352px; image-rendering: pixelated; cursor: pointer; }
-.tower-directory { list-style: none; margin: 0; padding: 0; overflow-y: auto; font-size: 13px; }
-.tower-directory button { display: flex; gap: 10px; width: 100%; text-align: left; padding: 3px 6px; background: none; border: 0; color: var(--cream); cursor: pointer; }
-.tower-directory .floors { min-width: 44px; color: var(--gold); font-variant-numeric: tabular-nums; }
-.tower-directory li.here button { background: rgba(232, 192, 96, 0.18); }
-.tower-directory li.hover button, .tower-directory button:hover { background: rgba(255, 255, 255, 0.08); }
+.tower-cut[data-riding="true"] canvas { cursor: progress; }
+.tower-directory { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; font-size: 13px; scrollbar-width: thin; }
+.tower-directory li { display: flex; flex-direction: column; }
+.tower-dir-row { display: flex; align-items: stretch; }
+.tower-directory button { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; text-align: left; padding: 4px 6px; background: none; border: 0; color: var(--cream); cursor: pointer; }
+.tower-directory button:disabled { opacity: 0.65; cursor: progress; }
+.tower-directory .tower-expand { flex: 0 0 auto; width: 26px; justify-content: center; padding: 2px; color: var(--muted); font-size: 11px; }
+.tower-directory .tower-expand:hover { color: var(--gold); }
+.tower-directory .floors { flex: 0 0 auto; min-width: 46px; color: var(--gold); font-variant-numeric: tabular-nums; }
+.tower-directory .tower-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.tower-badge { flex: 0 0 auto; padding: 1px 5px; border-radius: 3px; font: 600 10px/1.4 var(--sans); text-transform: uppercase; letter-spacing: 0.04em; background: rgba(232, 192, 96, 0.2); color: var(--gold); }
+.tower-badge.work { background: rgba(90, 190, 240, 0.2); color: #8ad8ff; }
+.tower-badge.goal { background: rgba(120, 220, 140, 0.2); color: #9cf0a8; }
+.tower-directory li.here > .tower-dir-row button:first-child, .tower-subfloor.here { background: rgba(232, 192, 96, 0.18); }
+.tower-directory li.hover > .tower-dir-row button:first-child, .tower-directory button:hover:not(:disabled), .tower-subfloor.hover { background: rgba(255, 255, 255, 0.08); }
+.tower-subfloors { display: flex; flex-wrap: wrap; gap: 4px; padding: 3px 6px 6px 56px; }
+.tower-directory .tower-subfloor { flex: 0 0 auto; width: auto; padding: 2px 7px; border: 1px solid var(--line); border-radius: 3px; font-variant-numeric: tabular-nums; font-size: 12px; color: var(--gold); }
 @media (max-width: 640px) {
-  .tower-body { grid-template-columns: 1fr; }
-  .tower-cut canvas { width: 100%; }
+  .modal.modal-lift { padding: 16px; height: calc(var(--viewport-height, 100dvh) - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); max-height: none; }
+  .tower-head { padding-right: 48px; }
+  .tower-body { grid-template-columns: 1fr; grid-template-rows: minmax(170px, 44%) minmax(150px, 1fr); gap: 10px; max-height: none; }
+  .tower-cut canvas { width: 100%; max-width: 352px; margin: 0 auto; }
+  .tower-directory button { min-height: 38px; padding: 6px 8px; }
+  .tower-directory .tower-expand { width: 38px; }
+  .tower-directory .tower-subfloor { min-height: 34px; padding: 4px 10px; }
 }
 
 .modal-map {
@@ -9895,7 +9917,7 @@ button:disabled {
   .settings-tabs button { flex: 0 0 auto; min-height: 44px; padding-inline: 10px; }
   .map-zoom button { width: 44px; height: 44px; }
   .modal > .close-modal { position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; z-index: 3; background: color-mix(in srgb, var(--bg) 96%, transparent); }
-  .modal:not(.modal-character):not(.modal-map):not(.modal-visit) > .close-modal { position: sticky; top: 0; float: right; margin-top: -48px; margin-right: -8px; }
+  .modal:not(.modal-character):not(.modal-map):not(.modal-visit):not(.modal-lift) > .close-modal { position: sticky; top: 0; float: right; margin-top: -48px; margin-right: -8px; }
   .modal.modal-visit { padding: 24px 16px 20px; }
   .modal-visit .visit-header { padding-right: 48px; }
   .modal-character {

@@ -4,9 +4,11 @@ export type Trade = "household" | "weaver" | "merchant" | "potter" | "scholar" |
 export type Shape = "rect" | "L" | "round" | "oval" | "apse" | "courtyard" | "terrace";
 export type WallPattern =
   | "plaster" | "brick" | "timber" | "panel" | "stripe" | "zellige" | "mud" | "stone"
-  | "bark" | "hide" | "felt" | "canvas" | "shoji" | "reed" | "deco" | "wallpaper" | "fresco" | "whakairo" | "spathe" | "band" | "ashlar" | "frieze" | "niched" | "pointed" | "round-arched" | "horseshoe" | "tile-arch" | "bracketed" | "painted-brackets";
+  | "bark" | "hide" | "felt" | "canvas" | "shoji" | "reed" | "deco" | "wallpaper" | "fresco" | "whakairo" | "spathe" | "band" | "ashlar" | "frieze" | "niched" | "pointed" | "round-arched" | "horseshoe" | "tile-arch" | "bracketed" | "painted-brackets"
+  | "wainscot" | "azulejo" | "log" | "coral-niche" | "taqcheh" | "tapa" | "kente-plaster";
 export type FloorPattern =
-  | "plank" | "tile" | "parquet" | "earth" | "mat" | "rushes" | "sand" | "flag" | "carpet" | "paper" | "terrazzo" | "linoleum" | "broadloom" | "overlook-hex" | "snow-ground" | "brick" | "lime" | "signinum";
+  | "plank" | "tile" | "parquet" | "earth" | "mat" | "rushes" | "sand" | "flag" | "carpet" | "paper" | "terrazzo" | "linoleum" | "broadloom" | "overlook-hex" | "snow-ground" | "brick" | "lime" | "signinum"
+  | "herringbone" | "terracotta" | "mosaic" | "woven-mat" | "checker-marble";
 /** "lift": an upper floor of a tower, reached by its lift; no door and no ladder. */
 export type Door = "door" | "flap" | "curtain" | "opening" | "none" | "lift";
 export type WindowStyle = "shutter" | "glazed" | "lattice" | "shoji" | "stained" | "none";
@@ -332,9 +334,14 @@ export function wallColor(p: RoomParams, P: Palette, u: number, v: number) {
   if (v < 5) return v === 4 ? Tr[5] : v === 3 ? Tr[4] : v === 0 ? Tr[1] : Tr[2];
   let c = wallPattern(p.wallPattern, p, P, u, v);
   if (p.finish >= 1 && p.dado && v < 17) c = v >= 15 ? Tr[v === 16 ? 5 : 3] : wallPattern(p.dado, p, P, u, v);
-  if (p.finish === 2 && v >= 40 && !["pointed","round-arched","tile-arch","horseshoe","bracketed","painted-brackets","whakairo", "spathe", "ashlar", "frieze", "niched"].includes(p.wallPattern)) {
+  else if (p.finish >= 1 && p.dado && v === 17) c = scale(c, 0.84);
+  if (p.finish >= 1 && v >= 45 && !["pointed", "round-arched", "tile-arch", "horseshoe", "bracketed", "painted-brackets", "whakairo", "spathe", "ashlar", "frieze", "niched", "shoji", "felt", "hide", "canvas", "bark", "reed"].includes(p.wallPattern)) {
+    // Crown moulding or ceiling-joist shadow along the top of finished back walls.
+    c = v === 47 ? Tr[4] : v === 46 ? Tr[2] : scale(c, 0.78);
+  }
+  if (p.finish === 2 && v >= 40 && v < 45 && !["pointed", "round-arched", "tile-arch", "horseshoe", "bracketed", "painted-brackets", "whakairo", "spathe", "ashlar", "frieze", "niched", "taqcheh", "coral-niche", "tapa"].includes(p.wallPattern)) {
     const band = v - 40;
-    if (band === 0 || band === 7) c = Tr[4];
+    if (band === 0) c = Tr[4];
     else if (band === 1) c = Tr[1];
     else {
       const k = (((u + band * 2) % 8) + 8) % 8;
@@ -481,11 +488,125 @@ function wallPattern(pat: WallPattern, p: RoomParams, P: Palette, u: number, v: 
       return Math.abs(k - 8) === (h % 9) ? P.brass[4] : Math.abs(k - 8) === (h % 9) + 1 ? P.brass[2] : W[3 + (h > 12 ? 1 : 0)];
     }
     case "wallpaper": {
+      const variant = Math.abs(p.seed) % 4;
+      if (variant === 1) {
+        // Damask trellis medallions on warm toned paper.
+        const mu = ((u % 14) + 14) % 14 - 7, mv = ((v % 16) + 16) % 16 - 8;
+        const d = Math.abs(mu) + Math.abs(mv);
+        if (d === 7) return mix(wash, P.acc[2], 0.35);
+        if (d <= 2) return d === 0 ? P.acc[5] : P.acc[3];
+        if (Math.abs(mu) === 2 && Math.abs(mv) === 2) return P.acc2[3];
+        return wash;
+      }
+      if (variant === 2) {
+        // Regency satin stripes with tiny woven buds.
+        const su = ((u % 10) + 10) % 10;
+        if (su === 0) return mix(wash, Tr[3], 0.35);
+        if (su === 5 && v % 10 === 5) return P.acc[4];
+        if (su === 5 && (v % 10 === 4 || v % 10 === 6)) return P.leaf[3];
+        return su < 5 ? mix(wash, W[4], 0.35) : mix(wash, P.acc[2], 0.22);
+      }
+      if (variant === 3) {
+        // Arts & Crafts scrolling vertical vine.
+        const mu = ((u % 16) + 16) % 16, mv = ((v % 16) + 16) % 16;
+        const stem = Math.round(8 + Math.sin(v * 0.39) * 2.5);
+        if (mu === stem) return P.leaf[2];
+        if (Math.abs(mu - stem) === 2 && (mv === 4 || mv === 12)) return P.leaf[3];
+        if (Math.abs(mu - (stem + (mv < 8 ? 3 : -3))) <= 1 && (mv === 2 || mv === 10)) return P.acc[4];
+        return wash;
+      }
       const row = Math.floor(v / 12), mu = (((u + (row & 1) * 6) % 12) + 12) % 12, mv = v % 12;
       if (u % 12 === 11 && (v & 1)) return W[3];
       if (mu === 6 && mv > 4 && mv < 10) return P.leaf[2];
       if ((mu === 5 || mu === 7) && mv === 7) return P.leaf[3];
       if (Math.abs(mu - 6) + Math.abs(mv - 4) <= 1) return mu === 6 && mv === 4 ? P.acc[5] : P.acc[3];
+      return wash;
+    }
+    case "wainscot": {
+      // Georgian / Victorian / Haussmannian recessed timber wainscot below a moulded chair rail.
+      if (v >= 20) {
+        if (Math.abs(p.seed) % 2 === 0) return wallPattern("wallpaper", p, P, u, v);
+        // Subtle tonal Regency pinstripe above the chair rail rather than loud awning bars.
+        return ((u % 6) + 6) % 6 < 2 ? mix(wash, P.acc[3], 0.14) : wash;
+      }
+      if (v === 19) return Tr[5];
+      if (v === 18) return Tr[3];
+      if (v === 17) return Tr[1];
+      const pu = ((u % 18) + 18) % 18, pv = v - 5;
+      if (pu === 0 || pu === 17) return Tr[1];
+      if (pu >= 3 && pu <= 14 && pv >= 2 && pv <= 9) {
+        if (pv === 9 || pu === 3) return Tr[1];
+        if (pv === 2 || pu === 14) return Tr[4];
+        return mix(Tr[2], P.wood[2], 0.35);
+      }
+      return pu === 1 ? Tr[4] : Tr[3];
+    }
+    case "azulejo": {
+      // Iberian / Colonial / Delft tin-glazed cobalt & ochre ceramic tilework.
+      const tu = ((u % 10) + 10) % 10, tv = ((v % 10) + 10) % 10;
+      const glaze = 0xede8dc, cobalt = 0x264b8c, cobaltLt = 0x4c78b8, ochre = 0xc8963a;
+      if (tu === 0 || tv === 0) return mix(glaze, P.stone[2], 0.32);
+      const dx = Math.abs(tu - 5), dy = Math.abs(tv - 5), dm = dx + dy;
+      if (dm === 0) return ochre;
+      if (dm === 1 || dm === 2) return cobalt;
+      if (dx === 2 && dy === 2) return cobaltLt;
+      if (tu === 1 || tv === 1) return mix(glaze, 0xffffff, 0.25);
+      return dm === 4 ? cobaltLt : glaze;
+    }
+    case "log": {
+      // Horizontal peeled-timber logs (Russian izba, Nordic cabin) with rounded upper-lit cylinders and pale chinking.
+      const lv = ((v - 5) % 9 + 9) % 9, row = Math.floor((v - 5) / 9);
+      if (lv === 0) return mix(P.linen[3], W[1], 0.35);
+      const grain = hash(u >> 3, row, p.seed + 17) < 0.2 ? -0.1 : 0;
+      const band = lv === 1 ? W[1] : lv === 2 ? W[2] : lv <= 4 ? W[3] : lv <= 6 ? W[4] : lv === 7 ? W[5] : W[2];
+      return grain ? scale(band, 0.9) : band;
+    }
+    case "coral-niche": {
+      // Swahili zidaka carved coral-rag plaster niches in repeating pointed wall alcoves.
+      const nu = ((u % 20) + 20) % 20;
+      if (v >= 42) return v === 42 ? W[1] : v === 43 ? W[5] : wash;
+      const dx = Math.abs(nu - 10);
+      const inNiche = v >= 16 && v < 36 && dx < (v > 29 ? Math.max(0, 5.5 - (v - 29) * 0.85) : 5.5);
+      if (inNiche) {
+        if (dx >= (v > 29 ? Math.max(0, 4.5 - (v - 29) * 0.85) : 4.5) || v === 16) return W[1];
+        return mix(W[1], P.stone[1], 0.45);
+      }
+      if (v === 15 && dx <= 5) return W[5];
+      return wash;
+    }
+    case "taqcheh": {
+      // Persian / Timurid / Ottoman pointed plaster wall alcoves with turquoise haft-rang spandrels.
+      const nu = ((u % 24) + 24) % 24, dx = Math.abs(nu - 12);
+      if (v < 16) return wallPattern("zellige", p, P, u, v);
+      if (v === 16) return P.brass[4];
+      const archLim = v > 31 ? Math.max(0, 7 - (v - 31) * 0.9) : 7;
+      if (v >= 19 && v < 39 && dx < archLim) {
+        if (dx >= archLim - 1.1) return nu < 12 ? W[1] : W[5];
+        return mix(wash, W[1], 0.32);
+      }
+      if (v >= 31 && v < 41 && dx >= archLim && dx < 9) {
+        return (u + v) % 3 === 0 ? 0x267c8c : 0x385e82;
+      }
+      return wash;
+    }
+    case "tapa": {
+      // Polynesian lashed dark timber posts with warm geometric tapa barkcloth wall panels.
+      const pu = ((u % 24) + 24) % 24;
+      if (pu < 3) return pu === 0 ? P.wood[4] : pu === 2 ? P.wood[1] : P.wood[2];
+      if (v === 16 || v === 34) return (u & 1) ? P.wood[1] : P.straw[4];
+      const gu = ((pu - 3) % 7 + 7) % 7, gv = v % 8;
+      const tri = Math.abs(gu - 3) + Math.abs(gv - 4) <= 2;
+      return tri ? (Math.floor(u / 24) % 2 ? 0x3a241a : 0x8e3a24) : wash;
+    }
+    case "kente-plaster": {
+      // West African sculpted earthen wall with red-ochre base dado and narrow woven indigo/gold strip hangings.
+      if (v < 15) return v === 14 ? 0x5c2418 : mix(0x9a3d28, W[2], vnoise(u, v, 8, p.seed) * 0.35);
+      const pu = ((u % 28) + 28) % 28;
+      if (pu >= 11 && pu <= 16 && v >= 18 && v <= 41) {
+        const band = Math.floor(v / 3) % 3;
+        return band === 0 ? 0x22386c : band === 1 ? ((pu + v) & 1 ? 0xdca834 : 0x22386c) : 0xa43424;
+      }
+      if (pu === 0 || pu === 1) return pu === 0 ? W[4] : W[2];
       return wash;
     }
     case "fresco": {
@@ -711,7 +832,7 @@ export function carpetColor(u: number, v: number, w: number, h: number, seed: nu
 }
 
 /** Open-air floor is paved whatever the rooms around it are floored with. */
-const OPEN_FLOORS: FloorPattern[] = ["earth", "sand", "flag", "terrazzo", "tile", "brick", "lime", "signinum"];
+const OPEN_FLOORS: FloorPattern[] = ["earth", "sand", "flag", "terrazzo", "tile", "brick", "lime", "signinum", "terracotta", "mosaic", "checker-marble"];
 /** An open court keeps a floor that can lie under the sky; boards, mats and carpets become paving. */
 export const courtParams = (p: RoomParams): RoomParams => p.shape === "terrace" ? p : ({ ...p, floorPattern: OPEN_FLOORS.includes(p.floorPattern) ? p.floorPattern : p.floorPattern === "rushes" ? "earth" : "flag", wear: p.wear * 0.5 });
 
@@ -867,21 +988,82 @@ export function floorColor(p: RoomParams, P: Palette, u: number, v: number) {
       else c = mix(base, F[4], hash(tu, tv, p.seed) * 0.08);
       break;
     }
+    case "herringbone": {
+      // Interlocking oak/walnut herringbone parquet: quiet alternating blocks with subtle grain.
+      const sx = Math.floor((u + v) / 10), sy = Math.floor((u - v + 4096) / 10);
+      const lu = ((u + v) % 10 + 10) % 10, lv = ((u - v) % 10 + 10) % 10;
+      const horiz = ((sx + sy) & 1) === 0;
+      const seam = horiz ? (lu === 0 || lv === 0 || lv === 5) : (lv === 0 || lu === 0 || lu === 5);
+      if (seam) c = mix(F[1], F[2], 0.65);
+      else {
+        const tone = 0.34 + hash(sx, sy, p.seed + 11) * 0.34;
+        c = soft(tone + (horiz ? 0.06 : -0.04));
+        if ((horiz && lv === 1) || (!horiz && lu === 1)) c = mix(c, F[4], 0.14);
+      }
+      break;
+    }
+    case "terracotta": {
+      // Hand-pressed Mediterranean / Iberian quarry tiles with kiln tone drift and lime grout.
+      const lu = ((u % 14) + 14) % 14, lv = ((v % 14) + 14) % 14;
+      const tu = Math.floor(u / 14), tv = Math.floor(v / 14);
+      if (lu === 0 || lv === 0) c = mix(P.linen[3], F[1], 0.52);
+      else {
+        const k = hash(tu, tv, p.seed + 23);
+        c = mix(F[2], F[4], 0.25 + k * 0.45);
+        if (lu === 1 || lv === 1) c = mix(c, F[5], 0.18);
+        else if (lu === 13 || lv === 13) c = mix(c, F[1], 0.15);
+      }
+      break;
+    }
+    case "mosaic": {
+      // Classical Roman / Byzantine quiet tesserae field with delicate border braid.
+      const tu = ((u % 4) + 4) % 4, tv = ((v % 4) + 4) % 4;
+      const bx = Math.min(u, p.w * 16 - 1 - u), by = Math.min(v, p.d * 16 - 1 - v), edge = Math.min(bx, by);
+      if (edge >= 10 && edge <= 15) {
+        c = (edge === 10 || edge === 15) ? F[1] : ((u + v) & 4) ? P.acc[3] : P.linen[4];
+      } else if (tu === 0 || tv === 0) {
+        c = mix(F[2], F[1], 0.35);
+      } else {
+        const k = hash(u >> 2, v >> 2, p.seed + 29);
+        c = ((u >> 2) + (v >> 2)) % 8 === 0 && k < 0.35 ? mix(F[3], P.acc[3], 0.35) : soft(0.45 + k * 0.35);
+      }
+      break;
+    }
+    case "woven-mat": {
+      // Braided palm / pandanus lauhala diagonal mat weave with dark border piping.
+      const mu = ((u % 12) + 12) % 12, mv = ((v % 12) + 12) % 12;
+      const diag = (((u + v) >> 2) & 1) === 0;
+      if (u % 32 === 0 || v % 32 === 0) c = mix(F[1], P.wood[1], 0.55);
+      else c = diag ? mix(F[3], F[4], (mu & 1) ? 0.45 : 0.2) : mix(F[2], F[3], (mv & 1) ? 0.5 : 0.25);
+      break;
+    }
+    case "checker-marble": {
+      // Classic Dutch / Venetian / Georgian diagonal black-and-cream marble slabs.
+      const su = Math.floor((u + v) / 18), sv = Math.floor((u - v + 4096) / 18);
+      const lu = ((u + v) % 18 + 18) % 18, lv = ((u - v) % 18 + 18) % 18;
+      const dark = ((su + sv) & 1) === 0;
+      const vein = vnoise(u, v, 12, p.seed + 31);
+      if (lu === 0 || lv === 0) c = mix(P.stone[1], F[1], 0.5);
+      else if (dark) c = mix(0x363a42, 0x565c66, vein * 0.45);
+      else c = mix(0xe4dccb, 0xf2ece0, 0.3 + vein * 0.4);
+      break;
+    }
     default: {
-      // Warm Stardew-style wood planks: 8px boards with staggered butt ends, soft bevel and subtle grain.
-      const row = Math.floor(v / 8), lv = v % 8, su = u + Math.floor(hash(row, 0, p.seed) * 96);
+      // Warm Stardew-style wood planks: seeded board width (6/8/10px) with staggered butt ends, soft bevel and grain.
+      const bw = [6, 8, 10][Math.abs(p.seed) % 3];
+      const row = Math.floor(v / bw), lv = v % bw, su = u + Math.floor(hash(row, 0, p.seed) * 96);
       const j = (i: number) => Math.floor((hash(i, row, p.seed + 3) - 0.5) * 24);
       let b = Math.floor(su / 64);
       if (su < b * 64 + j(b)) b--;
       const at = su - (b * 64 + j(b));
-      if (lv === 7 || at === 0) c = mix(F[1], F[2], 0.72);
+      if (lv === bw - 1 || at === 0) c = mix(F[1], F[2], 0.72);
       else {
-        const tone = [0.38, 0.5, 0.62, 0.52][Math.floor(hash(b, row, p.seed) * 4)];
+        const tone = [0.36, 0.48, 0.6, 0.52][Math.floor(hash(b, row, p.seed) * 4)];
         c = soft(tone);
         if (lv === 0) c = mix(c, F[4], 0.16);
-        else if (lv === 6) c = mix(c, F[2], 0.1);
-        else if (lv === 3 && hash(b + (at >> 3), row, p.seed + 19) < 0.22) c = mix(c, F[2], 0.14);
-        if ((at === 2 || at === 3) && (lv === 2 || lv === 5) && hash(b, row, p.seed + 7) < 0.35) c = mix(c, F[1], 0.28);
+        else if (lv === bw - 2) c = mix(c, F[2], 0.1);
+        else if (lv === (bw >> 1) && hash(b + (at >> 3), row, p.seed + 19) < 0.22) c = mix(c, F[2], 0.14);
+        if ((at === 2 || at === 3) && (lv === 1 || lv === bw - 3) && hash(b, row, p.seed + 7) < 0.35) c = mix(c, F[1], 0.28);
       }
     }
   }
@@ -926,7 +1108,7 @@ const FLOORED: Kind[] = ["rug", "cat", "clutter", "mat", "cushions", "ladder", "
 const SHRINE: Kind[] = ["offering", "standard", "votive", "guardian"];
 // Statues that stand along the side walls, as saints, arhats and icons do, not in rows down the floor.
 const SIDE_VOTIVES = ["saints", "arhat", "icon"];
-const HUNG: Kind[] = ["tapestry", "pegs", "plates", "map", "shrine", "horns", "clock", "elevator", "frame", "tankards", "tally"];
+const HUNG: Kind[] = ["tapestry", "pegs", "plates", "map", "shrine", "horns", "clock", "frame", "tankards", "tally"];
 
 export function planRoom(p: RoomParams): Prop[] {
   const r = rng(p.seed * 7919 + ["household", "weaver", "merchant", "potter", "scholar", "hunter", "host", "shopkeep"].indexOf(p.trade));
@@ -1143,6 +1325,31 @@ export function planRoom(p: RoomParams): Prop[] {
     }
   }
   setHearth();
+  const elevators: Prop[] = [];
+  const elevCount = p.furnish.filter((k) => k === "elevator").length;
+  for (let i = 0; i < elevCount; i++) {
+    const ex = onWall(1, (x) => {
+      const ty = top[x];
+      if (occ[ty][x] !== 0 || !inside(x, ty + 1) || occ[ty + 1][x] === 1) return -999;
+      if (p.program === "shop") return Math.abs(x - (w - 1) / 2) * 2 - (inside(x, ty + 2) && occ[ty + 2][x] === 1 ? 50 : 0);
+      const bank = elevators.length ? -Math.min(...elevators.map((e) => Math.abs(x - e.x))) * 1.4 : -Math.abs(x + 0.5 - w / 2) * 0.4;
+      return edge(x) * 2 + bank + fromDoor(x) * 0.3;
+    });
+    if (ex < 0) break;
+    const ey = top[ex];
+    elevators.push(add("elevator", ex, ey, 1, 0, true));
+    clear(ex, ey);
+    clear(ex, ey + 1);
+    clear(ex, ey + 2);
+    if (p.program !== "shop") {
+      clear(ex - 1, ey + 1);
+      clear(ex + 1, ey + 1);
+      if (elevCount === 1) {
+        clear(ex - 1, ey);
+        clear(ex + 1, ey);
+      }
+    }
+  }
   const windows: Prop[] = [];
   const nWin = p.windowStyle === "none" ? 0 : Math.min(p.windows, Math.max(1, Math.floor(cols / 5)));
   for (let i = 0; i < nWin; i++) {
@@ -1338,9 +1545,9 @@ export function planRoom(p: RoomParams): Prop[] {
     // As shops were fitted: stock along the back wall, broken where a window lets the light in; a long
     // counter across the room two rows before it, the keeper's walk between and a flap at one end; the
     // floor in front left open for customers, anything set out on it against the side walls.
-    const lit = new Set(windows.map((q) => q.x));
+    const lit = new Set([...windows.map((q) => q.x), ...elevators.map((q) => q.x)]);
     // A doorway keeps the floor before it clear, not the wall beside it.
-    const through = new Set((p.openings ?? []).map(([x, y]) => `${x},${y}`));
+    const through = new Set([...(p.openings ?? []).map(([x, y]) => `${x},${y}`), ...elevators.map((q) => `${q.x},${q.y}`)]);
     for (let x = 0; x < w; x++) if (top[x] >= 0 && occ[top[x]][x] === 2 && !through.has(`${x},${top[x]}`)) occ[top[x]][x] = 0;
     for (let x = 0; x + 2 <= w; x++)
       if (!lit.has(x) && !lit.has(x + 1) && place("stock", 2, 1, (cx, cy) => (cx === x && cy === top[x] && top[x + 1] === cy ? 1 : -1), false, true)) x++;
@@ -1448,6 +1655,12 @@ export function planRoom(p: RoomParams): Prop[] {
         continue;
       }
       place(p.seating === "chair" ? "ledge" : "cushions", 1, 1, (x, y) => (x === cx && y === cy ? 1 : -1), false, true);
+    }
+    // Synagogues with a central bimah also arrange inward-facing benches flanking the platform.
+    if (p.styles.lectern === "bimah" && pool && w >= 11 && d >= 9) {
+      for (const bx of [2, w - 3])
+        for (let by = Math.max(2, pool.y - 1); by <= Math.min(d - 3, pool.y + pool.d + 1); by += 2)
+          place("bench", 1, 1, (x, y) => (x === bx && y === by ? 1 : -1), false, true);
     }
   } else if (p.kit) {
     let run: Prop | undefined;

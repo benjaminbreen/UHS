@@ -35,20 +35,43 @@ const RULES: Rule[] = [
   { lon: [-12, 2], lat: [55, 61], to: -2000, pick: () => "skara-brae-house" },
   { lon: [-10, 30], lat: [44, 58], to: -2000, pick: () => "lbk-longhouse" },
   { lon: [110, 156], lat: [-45, -10], to: 1900, pick: (s) => (s.lat > -22 ? "arnhem-bark-shelter" : "gunditjmara-stone-house") },
+  { lon: [-180, -130], lat: [-26, 24], from: 100, to: 1945, pick: () => "polynesian-fale" },
+  { lon: [155, 180], lat: [-26, 12], from: 100, to: 1945, pick: () => "polynesian-fale" },
   { lon: [85, 125], lat: [40, 53], from: 1000, pick: () => "mongol-ger" },
   { lon: [-115, -93], lat: [30, 52], from: 1650, to: 1895, pick: () => "plains-tipi" },
-  { lon: [34, 60], lat: [14, 33], pick: (s) => (s.camp ? "bedouin-tent" : urban(s) ? "maghrebi-dar" : s.lat > 29 ? "fellah-house" : "bedouin-tent") },
+  { lon: [34, 60], lat: [14, 33], pick: (s) => (s.camp ? "bedouin-tent" : urban(s) ? (s.lon >= 44 && s.year >= 900 ? "persian-courtyard-house" : "maghrebi-dar") : s.lat > 29 ? "fellah-house" : "bedouin-tent") },
   { lon: [-18, 12], lat: [20, 37.5], from: 700, pick: (s) => (urban(s) ? "maghrebi-dar" : "amazigh-house") },
+  // Persia, Transoxiana and Iraq: iwan courtyard houses in towns from 900 CE.
+  { lon: [44, 74], lat: [24, 44], from: 900, to: 1945, pick: (s) => (urban(s) ? "persian-courtyard-house" : "fellah-house") },
   // The Nile, the Levant, Mesopotamia and the Persian plateau: mudbrick
   // villages, and the courtyard house in the towns of the Islamic centuries.
   { lon: [24, 62], lat: [22, 40], from: -3000, pick: (s) => (urban(s) && s.year >= 650 ? "maghrebi-dar" : "fellah-house") },
+  // Swahili Coast, Ethiopian Highlands, West Africa & Sahel.
+  { lon: [38.5, 45], lat: [-16, 4.5], from: 900, to: 1950, pick: () => "swahili-stone-house" },
+  { lon: [34, 43], lat: [5, 16], from: 500, to: 1950, pick: () => "ethiopian-house" },
+  { lon: [-12, 16], lat: [3, 11], from: 800, to: 1950, pick: () => "west-african-compound" },
   { lon: [-18, 25], lat: [10, 20], from: 500, pick: () => "sahel-mud-house" },
-  { lon: [-110, -80], lat: [8, 25], from: -1500, to: 1700, pick: () => "mesoamerican-house" },
+  // Colonial Latin America & Iberia (1500–1920), Goa & Spanish Manila.
+  { lon: [-110, -80], lat: [8, 25], from: -1500, to: 1549, pick: () => "mesoamerican-house" },
+  { lon: [-110, -34], lat: [-40, 25], from: 1550, to: 1919, pick: (s) => (urban(s) ? "iberian-casa" : s.lat < 5 && s.lon < -62 ? "andean-house" : "iberian-casa") },
   { lon: [-82, -62], lat: [-30, 5], from: 0, to: 1900, pick: () => "andean-house" },
+  { lon: [73.4, 74.6], lat: [14.7, 16], from: 1550, to: 1945, pick: () => "iberian-casa" },
+  { lon: [117, 127], lat: [5, 20.5], from: 1650, to: 1945, pick: (s) => (urban(s) ? "iberian-casa" : "stilt-house") },
   { lon: [5, 30], lat: [35, 46], from: -600, to: 500, pick: (s) => (s.camp ? "roman-army-tent" : "roman-domus") },
+  // Ottoman Anatolia & Balkans (1450–1920), Iberian Peninsula (1500–1920), Italy & Aegean (1100–1920).
+  { lon: [19, 44], lat: [36, 44.5], from: 1450, to: 1920, pick: (s) => (s.lon < 23 && s.lat < 39.5 ? "italian-casa" : "ottoman-konak") },
+  { lon: [-10, 3.5], lat: [36, 43.8], from: 1500, to: 1919, pick: () => "iberian-casa" },
+  { lon: [7, 28.5], lat: [35, 45.9], from: 1100, to: 1919, pick: () => "italian-casa" },
+  // Russia, Ukraine, Belarus & Eastern Europe (900–1917).
+  { lon: [22, 65], lat: [45, 68], from: 1750, to: 1919, pick: (s) => (urban(s) ? "imperial-flat" : "russian-izba") },
+  { lon: [22, 65], lat: [45, 68], from: 900, to: 1749, pick: () => "russian-izba" },
   { lon: [-12, 32], lat: [54, 72], from: 750, to: 1100, pick: () => "norse-longhouse" },
+  // Colonial & 19th-century North America + Victorian/Belle Époque Europe (1850–1919).
+  { lon: [-130, -52], lat: [24, 55], from: 1650, to: 1849, pick: () => "colonial-american-house" },
+  { lon: [-130, -52], lat: [24, 55], from: 1850, to: 1919, pick: (s) => (urban(s) ? "victorian-townhouse" : "colonial-american-house") },
+  { lon: [-11, 25], lat: [42, 68], from: 1850, to: 1919, pick: (s) => (urban(s) && s.lon >= 12 ? "imperial-flat" : "victorian-townhouse") },
   { lon: [2, 8], lat: [49.5, 54], from: 1550, to: 1800, pick: (s) => (urban(s) ? "flemish-townhouse" : "medieval-cottage") },
-  { lon: [-11, 30], lat: [42, 60], from: 1650, to: 1850, pick: (s) => (urban(s) ? "european-townhouse" : "medieval-cottage") },
+  { lon: [-11, 30], lat: [42, 60], from: 1650, to: 1849, pick: (s) => (urban(s) ? "european-townhouse" : "medieval-cottage") },
   { lon: [-11, 30], lat: [42, 60], from: 1000, to: 1700, pick: () => "medieval-cottage" },
   // Earlier than the surviving minka and Ming houses: their plans and kit are
   // the nearest documented, an inference for Heian Kyoto or Song Hangzhou.
@@ -59,6 +82,7 @@ const RULES: Rule[] = [
   { lon: [92, 130], lat: [-11, 23], from: -2000, to: 1960, pick: () => "stilt-house" },
   { lon: [68, 80], lat: [22, 31], from: 1500, pick: (s) => (urban(s) ? "rajasthani-haveli" : "gangetic-village-house") },
   { lon: [68, 92], lat: [8, 32], from: 1500, pick: () => "gangetic-village-house" },
+  { lon: [66, 92], lat: [6, 35], from: -1500, to: 1499, pick: () => "ancient-indian-house" },
   { lon: [-130, -60], lat: [25, 55], from: 1900, to: 1945, pick: (s) => (urban(s) ? "art-deco-apartments" : "farmhouse-1930s") },
   { lon: [-180, 180], lat: [-85, 85], from: 1920, to: 1945, pick: (s) => (urban(s) ? "art-deco-apartments" : "farmhouse-1930s") },
   { lon: [-180, 180], lat: [-85, 85], from: 1946, pick: (s) => (s.year < 1980 ? "postwar-home" : "contemporary-home") },
@@ -130,6 +154,8 @@ const PUBLIC: Rule[] = [
   { lon: [-106, -84], lat: [12, 24], from: 250, to: 1550, pick: () => "maya-temple" },
   { lon: [-11, 32], lat: [36, 72], from: 1200, to: 1900, pick: () => "council-chamber" },
   { lon: [-10, 30], lat: [35, 48], from: -130, to: 400, pick: () => "roman-basilica" },
+  { lon: [95, 132], lat: [18, 46], from: -200, to: 1911, pick: () => "confucian-academy" },
+  { lon: [-11, 32], lat: [36, 72], from: 1200, to: 1950, pick: () => "university-hall" },
   { lon: [-11, 32], lat: [36, 72], from: 1400, to: 1850, pick: () => "grammar-school" },
   { lon: [-180, 180], lat: [-60, 75], from: 1850, to: 1959, pick: () => "board-school" },
   { lon: [-180, 180], lat: [-90, 90], from: 1960, pick: () => "day-school" },

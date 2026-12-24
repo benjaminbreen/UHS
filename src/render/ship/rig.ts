@@ -3,7 +3,7 @@ import type { HullGeom } from "./hull";
 import type { Ramp, ShipPalette } from "./palette";
 import { Raster } from "./raster";
 
-export type Nation = "english" | "iberian" | "dutch" | "french" | "us" | "none";
+export type Nation = "english" | "iberian" | "dutch" | "french" | "us" | "venetian" | "genoese" | "levant" | "none";
 export type FlagSprite = { x: number; y: number; frames: Raster[] };
 export type Rig = { sails: Raster; flags: FlagSprite[]; bottom: number };
 
@@ -190,6 +190,13 @@ function ensign(nation: Nation, year: number, kind: string): ((u: number, v: num
       return year >= 1785 ? (_, v) => (v < 0.25 || v > 0.75 ? RED : GOLD) : (u, v) => (Math.abs(u - v) < 0.13 || Math.abs(u + v - 1) < 0.13 ? RED : WHITE);
     case "us":
       return (u, v) => (u < 0.42 && v < 0.54 ? ((Math.round(u * 14) + Math.round(v * 10)) % 2 ? WHITE : BLUE) : Math.floor(v * 13) % 2 ? WHITE : RED);
+    case "venetian":
+      // Saint Mark's lion, gold on red: at this size a body and a wing.
+      return (u, v) => ((u - 0.48) ** 2 / 0.05 + (v - 0.58) ** 2 / 0.035 < 1 || (Math.abs(u - 0.5 - (0.45 - v) * 0.6) < 0.12 && v > 0.18 && v < 0.5) ? GOLD : RED);
+    case "genoese":
+      return (u, v) => (Math.abs(u - 0.5) < 0.09 || Math.abs(v - 0.5) < 0.12 ? RED : WHITE);
+    case "levant":
+      return (u, v) => (year >= 1450 && (u - 0.42) ** 2 + ((v - 0.5) * 0.65) ** 2 < 0.05 && (u - 0.5) ** 2 + ((v - 0.5) * 0.65) ** 2 > 0.032 ? WHITE : RED);
     case "none":
       return kind === "dhow" ? () => RED : kind === "steamer" ? (u, v) => (Math.abs(v - 0.5) < 0.18 && u > 0.25 ? WHITE : RED) : undefined;
   }
@@ -216,16 +223,18 @@ export function paintRig(level: ShipLevel, g: HullGeom, p: ShipPalette, year: nu
   const stem: [number, number] = [g.X1 - 6, g.south(g.X1) - 10];
   let bowsprit: [number, number] = stem;
   if (hull.kind === "square-rigger" || hull.kind === "steamer") {
-    const len = hull.kind === "steamer" ? (year < 1890 ? 44 : 0) : hull.id === "galleon" ? 120 : 110;
+    const len = hull.kind === "steamer" ? (year < 1890 ? 44 : 0) : hull.id === "galleon" || hull.id === "carrack" ? 120 : 110;
     if (len) {
-      bowsprit = [stem[0] + len, stem[1] - len * (hull.id === "galleon" ? 0.55 : 0.32)];
+      bowsprit = [stem[0] + len, stem[1] - len * (hull.id === "galleon" || hull.id === "carrack" ? 0.55 : 0.32)];
       for (let k = 0; k < 4; k++) line(R, stem[0] - 10, stem[1] + k - 1 - 4, bowsprit[0], bowsprit[1] + Math.min(k, 2) - 1, wood[[1, 2, 2, 3][k]]);
       line(R, bowsprit[0] - 30, bowsprit[1] + 12, g.X1 - 4, g.keel(g.X1 - 4) - 2, ROPE);
     }
   }
 
   if (hull.kind === "square-rigger") {
-    const tiers = hull.id === "galleon" ? [56, 46, 26] : hull.id === "indiaman" ? [52, 46, 32, year >= 1780 ? 22 : 0] : [50, 48, 34, 24];
+    // A carrack carries one great sail to a mast with a scrap of topsail over it, and no headsails.
+    const carrack = hull.id === "carrack", old = carrack || hull.id === "galleon";
+    const tiers = carrack ? [78, 24] : hull.id === "galleon" ? [56, 46, 26] : hull.id === "indiaman" ? [52, 46, 32, year >= 1780 ? 22 : 0] : [50, 48, 34, 24];
     const tops: number[] = [];
     const iberian = nation === "iberian" && hull.id === "galleon" ? RED : undefined;
     for (const m of masts) {
@@ -238,8 +247,9 @@ export function paintRig(level: ShipLevel, g: HullGeom, p: ShipPalette, year: nu
       mast(R, m.x, m.foot - 30, top, 7, wood);
       shroud(m.x, m.foot - 52 - tiers[0] * scale - 4, 18);
       if (aft) {
-        if (hull.id === "galleon") lateen(R, [m.x + 70, m.foot - 50], [m.x - 92, m.foot - 196], [m.x - 64, m.foot - 52], p.sail, wood);
+        if (old) lateen(R, [m.x + 70, m.foot - 50], [m.x - 92, m.foot - 196], [m.x - 64, m.foot - 52], p.sail, wood);
         else spanker(R, m.x, m.foot - 44, 86, 104, p.sail, wood);
+        if (carrack) continue;
         const top2 = m.foot - 44 - 86 - 6;
         squareSail(R, m.x, top2 - 38, wide * 0.6, wide * 0.72, 36, p.sail);
         yard(R, m.x, top2 - 40, Math.round(wide * 0.34), wood);
@@ -270,11 +280,12 @@ export function paintRig(level: ShipLevel, g: HullGeom, p: ShipPalette, year: nu
       else {
         line(R, m.x, tops[m.i] + 20, bowsprit[0], bowsprit[1], ROPE);
         const reach = bowsprit[0] - m.x;
+        if (carrack) return;
         jib(R, [bowsprit[0] - 6, bowsprit[1] + 3], [m.x + 10, tops[m.i] + 40], [bowsprit[0] - reach * 0.62, bowsprit[1] - 26], p.sail);
         jib(R, [bowsprit[0] - 40, bowsprit[1] + 12], [m.x + 8, tops[m.i] + 84], [bowsprit[0] - reach * 0.78, bowsprit[1] - 4], p.sail);
       }
     });
-    if (hull.id === "galleon") {
+    if (old) {
       // The spritsail, slung under the bowsprit.
       const sx = stem[0] + 70, sy = stem[1] - 34;
       yard(R, sx, sy, 26, wood);
@@ -283,6 +294,30 @@ export function paintRig(level: ShipLevel, g: HullGeom, p: ShipPalette, year: nu
     const mainTop = tops[1] ?? tops[0];
     const main = masts.find((m) => m.i === 1) ?? masts[0];
     flags.push({ x: main.x - 52, y: mainTop - 10, frames: flag((_, v) => (v < 0.5 ? RED : WHITE), 52, 5) });
+  }
+
+  if (hull.kind === "roundship") {
+    // One broad square sail and a small one raked over the bow, until lateens took the Mediterranean in late antiquity.
+    const lateens = year >= 500;
+    for (const m of masts) {
+      const main = m.i === (lateens ? masts.length - 1 : 0), k = main ? 1 : lateens ? 0.7 : 0.46;
+      if (lateens) {
+        const top = m.foot - 176 * k;
+        mast(R, m.x, m.foot - 30, top, 6, wood);
+        for (const dx of [-16, 16]) line(R, m.x + dx, g.north(m.x + dx), m.x, top + 8, ROPE);
+        lateen(R, [m.x + L * 0.26 * k, m.foot - 46], [m.x - L * 0.3 * k, m.foot - 244 * k], [m.x - L * 0.22 * k, m.foot - 48], p.sail, wood);
+        continue;
+      }
+      const wide = L * 0.44 * k, h = 104 * k, y = m.foot - 58, top = y - h - 26 * k;
+      mast(R, m.x, m.foot - 30, top, main ? 8 : 5, wood);
+      shroud(m.x, y - h, 16 * k);
+      squareSail(R, m.x, y - h, wide, wide * 0.94, h, p.sail);
+      yard(R, m.x, y - h - 2, Math.round(wide / 2 + 8), wood);
+      // Brailing lines run up the face of the sail to gather it like a blind.
+      for (let x = -wide / 2 + 8; x < wide / 2; x += 14 * k + 4) for (let j = 4; j < h - 6; j += 2) R.set(m.x + x, y - h + j, ROPE_LIT);
+      for (const s of [-1, 1]) line(R, m.x + s * (wide / 2 + 6), y - h - 2, m.x, top + 4, ROPE);
+      if (main) flags.push({ x: m.x - 24, y: top - 6, frames: flag(() => RED, 24, 5) });
+    }
   }
 
   if (hull.kind === "dhow") {

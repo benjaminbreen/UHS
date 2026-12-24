@@ -1,9 +1,7 @@
+import { HALLEY_YEARS } from "../../core/sky/events";
 import { B, BRITAIN, CHINA, elderOf, fillIn, partnerWords, pickOf, pronounWords, temper } from "./common";
 import type { PlotTemplate } from "./types";
 
-/** Years Halley's comet came round, from the Shiji's record of 240 BCE on. */
-const HALLEY = [B(240), B(164), B(87), B(12), 66, 141, 218, 295, 374, 451, 530, 607, 684, 760, 837, 912, 989,
-  1066, 1145, 1222, 1301, 1378, 1456, 1531, 1607, 1682, 1759, 1835, 1910, 1986];
 /** Hale-Bopp, seen with the naked eye for eighteen months and brightest in spring 1997. */
 const HALE_BOPP = 1997;
 
@@ -17,7 +15,7 @@ export const comet: PlotTemplate = {
   },
   // After 1900 a comet nobody announced is not news; only the famous returns are.
   weight: (c) => (c.setting && elderOf(c)
-    ? (HALLEY.includes(c.setting.year) || c.setting.year === HALE_BOPP ? 0.9 : c.setting.year < 1900 ? 0.12 : 0) * temper(c, "openness") : 0),
+    ? (HALLEY_YEARS.includes(c.setting.year) || c.setting.year === HALE_BOPP ? 0.9 : c.setting.year < 1900 ? 0.12 : 0) * temper(c, "openness") : 0),
   cast: (c) => {
     const elder = elderOf(c);
     return elder && { elder };

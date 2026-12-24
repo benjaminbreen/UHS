@@ -30,7 +30,7 @@ export function calendarOf(setting: WorldSetting, clock: number) {
   const season = SEASONS[(first + Math.floor(day / 28)) % 4];
   const span = 365.25 / YEAR_DAYS;
   // The season ids are already flipped in the south; dates are not.
-  const from = SEASON_START[season] + (day % 28) * span + (setting.lat < 0 ? 182.6 : 0);
+  const from = setting.date ? (setting.date.month - 1) * 30.44 + setting.date.day + day * span : SEASON_START[season] + (day % 28) * span + (setting.lat < 0 ? 182.6 : 0);
   return { day, season, from: ((from - 1) % 365.25) + 1, span };
 }
 function covers(cal: ReturnType<typeof calendarOf>, dayOfYear: number) {

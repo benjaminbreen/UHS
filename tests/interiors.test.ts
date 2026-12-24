@@ -226,6 +226,19 @@ describe("interior profiles", () => {
     expect(interiorProfileFor({ lon: -90, lat: 41, year: 1935, settlement: "village" }).id).toBe("farmhouse-1930s");
     expect(interiorProfileFor({ lon: -90, lat: 41, year: 1962, settlement: "village" }).id).toBe("postwar-home");
     expect(interiorProfileFor({ lon: 113, lat: 22.6, year: 2010, settlement: "village" }).id).toBe("contemporary-home");
+    expect(interiorProfileFor({ lon: -0.1, lat: 51.5, year: 1885, settlement: "city" }).id).toBe("victorian-townhouse");
+    expect(interiorProfileFor({ lon: 16.37, lat: 48.21, year: 1890, settlement: "city" }).id).toBe("imperial-flat");
+    expect(interiorProfileFor({ lon: 37.6, lat: 55.7, year: 1650, settlement: "village" }).id).toBe("russian-izba");
+    expect(interiorProfileFor({ lon: 28.98, lat: 41.01, year: 1780, settlement: "city" }).id).toBe("ottoman-konak");
+    expect(interiorProfileFor({ lon: 12.33, lat: 45.44, year: 1650, settlement: "city" }).id).toBe("italian-casa");
+    expect(interiorProfileFor({ lon: -96.7, lat: 17.1, year: 1750, settlement: "city" }).id).toBe("iberian-casa");
+    expect(interiorProfileFor({ lon: 51.67, lat: 32.65, year: 1650, settlement: "city" }).id).toBe("persian-courtyard-house");
+    expect(interiorProfileFor({ lon: 39.2, lat: -6.16, year: 1500, settlement: "port" }).id).toBe("swahili-stone-house");
+    expect(interiorProfileFor({ lon: 5.62, lat: 6.34, year: 1600, settlement: "city" }).id).toBe("west-african-compound");
+    expect(interiorProfileFor({ lon: 37.47, lat: 12.6, year: 1680, settlement: "city" }).id).toBe("ethiopian-house");
+    expect(interiorProfileFor({ lon: 83.0, lat: 25.3, year: 800, settlement: "city" }).id).toBe("ancient-indian-house");
+    expect(interiorProfileFor({ lon: -71.06, lat: 42.36, year: 1780, settlement: "city" }).id).toBe("colonial-american-house");
+    expect(interiorProfileFor({ lon: -171.75, lat: -13.83, year: 1700, settlement: "village" }).id).toBe("polynesian-fale");
     // A home after 1945 has electric light and a kitchen of its year, and so does an older regional house lived in now.
     const kinds = (id: string, year: number) => {
       const b = planBuilding(interiorProfiles.find((p) => p.id === id)!, { seed: 7, status: 2, colorway: 0, w: 11, d: 8, shape: "rect", trade: "household", hour: 20, site: { lon: 0, lat: 40, year, settlement: "city" } });
@@ -257,6 +270,9 @@ describe("interior profiles", () => {
     expect(venue(3.05, 36.75, 1700, "venue.coffee-house")).toBe("kahvehane");
     expect(venue(-99, 19, 1450, "venue.sweat-lodge")).toBe("temazcal");
     expect(venue(4.9, 52.4, 1650, "venue.alehouse")).toBe("english-tavern");
+    expect(venue(118.8, 32.06, 1600, "venue.school")).toBe("confucian-academy");
+    expect(venue(-1.26, 51.75, 1650, "venue.university")).toBe("university-hall");
+    expect(venue(-0.1, 51.5, 1985, "venue.school")).toBe("day-school");
   });
 
   it("opens a building on the room its form makes, and fills the regions that fell back to an English cottage", () => {
@@ -414,7 +430,7 @@ describe("interior profiles", () => {
           const room = buildInterior({ id: `t-${id}-${n}`, access: "public", claim: `venue-${site.use}` } as Place, site, { fortune });
           const where = `${id} ${fortune} #${n}`;
           expect(interiorProfileFor(site).id, where).toBe(id);
-          expect(room.params.program, where).toBe("gather");
+          expect(room.plan.rooms.some((r) => r.program === "gather"), where).toBe(true);
           expect(room.seats.filter((s) => s.kind === seat).length, where).toBeGreaterThanOrEqual(4);
           for (const k of also) expect(room.props.some((q) => q.kind === k), `${where} ${k}`).toBe(true);
           expect(room.props.some((q) => q.kind === "bar"), where).toBe(false);
@@ -1676,6 +1692,43 @@ describe("towers", () => {
     e.act({ actionId: "lift", expectedRevision: e.state.revision, command: { type: "interact", action: "lift", target: "12" } });
     expect(e.state.player.pos.space).toBe(`${place!.id}@12`);
     expect(e.towerLift()?.n).toBe(12);
+    expect(e.placeOf(`${place!.id}@12`)?.id).toBe(place!.id);
+    expect(e.world.place(`${place!.id}@12`)).toBeUndefined();
+  });
+
+  it("places a reachable lift or stair landing in every tower room kind and multi-room flat block", () => {
+    for (const style of towerStyles) {
+      for (const [kind, profile] of Object.entries({ ...(style.lobby ? { lobby: style.lobby } : {}), ...style.rooms })) {
+        for (let i = 0; i < 8; i++) {
+          const room = buildInterior(
+            { id: `t-${style.id}-${kind}-${i}@5`, name: "Tower", sprite: `${style.frames}0-urban-tall`, access: "public", claim: "", w: 6, h: 6 } as Place,
+            { lon: -74, lat: 40.7, year: 1988, settlement: "city" },
+            { seed: `lift-${i}`, profile, storey: kind === "lobby" ? 0 : 5 },
+          );
+          const elevs = room.props.filter((q) => q.kind === "elevator");
+          expect(elevs.length, `${style.id}:${kind}#${i}`).toBeGreaterThan(0);
+          const door = elevs[0];
+          const landing = [[0, 1], [0, 2], [-1, 1], [1, 1], [0, 0]].some(([dx, dy]) => room.walk.has(`${door.x + ROOM_ORIGIN + dx},${door.y + ROOM_ORIGIN + dy}`));
+          expect(landing, `${style.id}:${kind}#${i} landing`).toBe(true);
+          const counter = room.props.find((q) => q.kind === "shopcounter");
+          if (counter) expect(door.y < counter.y && door.x >= counter.x && door.x < counter.x + counter.w, `${style.id}:${kind}#${i} behind counter`).toBe(false);
+        }
+      }
+    }
+    // Multi-room residential ground floors (like 1920s/1930s Art Deco walkups) must keep their stair/lift prop.
+    for (const year of [1920, 1930, 1965, 2005]) {
+      for (let i = 0; i < 4; i++) {
+        const room = buildInterior(
+          { id: `flat-${year}-${i}`, name: "Tenement", sprite: "mod-walkup-0-urban-tall", access: "household", claim: "", w: 6, h: 5 } as Place,
+          { lon: -74, lat: 40.7, year, settlement: "city" },
+          { seed: `flat-${i}`, storey: 0, lift: year < 1950 ? "stair" : "lift", fortune: (i % 3) * 0.4 },
+        );
+        const elevs = room.props.filter((q) => q.kind === "elevator");
+        expect(elevs, `flat ground floor ${year}#${i}`).toHaveLength(1);
+        const door = elevs[0];
+        expect([1, 2, 0].some((dy) => room.walk.has(`${door.x + ROOM_ORIGIN},${door.y + ROOM_ORIGIN + dy}`))).toBe(true);
+      }
+    }
   });
 
   it("recreates The Overlook Hotel and a solvable snow-capped Hedge Maze as a Shining easter egg", () => {

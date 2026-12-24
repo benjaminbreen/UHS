@@ -358,6 +358,19 @@ await withPage({}, async (page) => {
         const { interiorProfile } = await import("/src/content/interiors/index.ts" as string);
         groups.push({ name: "historical", profiles: ["roman-domus", "japanese-minka", "maghrebi-dar", "flemish-townhouse", "qin-farmhouse", "norse-longhouse"].map((id) => interiorProfile(id)) });
       }
+      if (ids.includes("global-homes")) {
+        const { interiorProfile } = await import("/src/content/interiors/index.ts" as string);
+        groups.push({
+          name: "global-homes",
+          profiles: [
+            "victorian-townhouse", "imperial-flat", "russian-izba",
+            "ottoman-konak", "italian-casa", "iberian-casa",
+            "persian-courtyard-house", "swahili-stone-house", "west-african-compound",
+            "ethiopian-house", "ancient-indian-house", "colonial-american-house",
+            "polynesian-fale", "flemish-townhouse", "european-townhouse",
+          ].map((id) => interiorProfile(id)),
+        });
+      }
       if (ids.includes("offices")) {
         const { officeFor } = await import("/src/content/interiors/offices.ts" as string);
         const rooms: [string, number][] = [["Offices", 1890], ["Offices", 1935], ["Offices", 1970], ["Offices", 1988], ["Offices", 2015], ["Telegraph office", 1890], ["Telephone exchange", 1935], ["Newspaper office", 1925]];

@@ -123,4 +123,64 @@ export const foundationRecipes: Recipe[] = [
       ] },
     ],
   },
+  {
+    ids: ["astronomer"],
+    rate: 1.8, rises: 7, skill: "wayfaring", wiki: ["Astronomy", "Observatory"], stations: ["desk", "bench"],
+    day: [
+      { title: "Charting the heavens", steps: [
+        { name: "check", task: "Check the meridian ring, plumb line and sighting scales", at: "workplace", scene: "craft", hours: 2 },
+        { name: "reckon", task: "Compute the solar noon altitude and planetary ephemeris", at: "workplace", scene: "craft", card: "scholar-sky", hours: 3 },
+        { name: "log", task: "Enter the corrected lunar tables in the observatory register", at: "workplace", scene: "craft", hours: 2 },
+      ] },
+      { title: "Working the equatorial dome", when: { years: [1650, 10001] }, steps: [
+        { name: "clock", task: "Rate the sidereal regulator clock and log the barometer", at: "workplace", scene: "craft", hours: 1 },
+        { name: "plate", task: "Reduce last night's star transit measurements and charts", at: "workplace", scene: "craft", card: "scholar-sky", hours: 4 },
+        { name: "dome", task: "Inspect the dome shutter and brass refractor lenses before dusk", at: "workplace", scene: "craft", hours: 2 },
+      ] },
+    ],
+  },
+  {
+    ids: ["librarian"],
+    rate: 1.4, rises: 7, skill: "trade", wiki: ["Library"], stations: ["desk"],
+    day: [
+      { title: "Keeping the library stacks", steps: [
+        { name: "inspect", task: "Air the cases and check the bindings and scroll labels for damp", at: "workplace", scene: "walk", card: "scholar-study", hours: 2 },
+        { name: "catalogue", task: "Register new acquisitions and collate damaged folios", at: "workplace", scene: "craft", hours: 3 },
+        { name: "readers", task: "Issue volumes to visiting scholars and lock the rare vault", at: "workplace", scene: "talk", hours: 2 },
+      ] },
+    ],
+  },
+  {
+    ids: ["professor"],
+    rate: 2.0, rises: 7, skill: "speech", wiki: ["University", "Madrasa"], stations: ["desk"],
+    day: [
+      { title: "Lecturing and disputation", steps: [
+        { name: "prepare", task: "Annotate your text and mark the authorities for today's lecture", at: "workplace", scene: "craft", card: "scholar-study", hours: 2 },
+        { name: "lecture", task: "Deliver the morning lecture and answer students' objections", at: "workplace", scene: "talk", card: "scholar-lecture", hours: 3 },
+        { name: "council", task: "Examine candidates and dine with the senior fellows", at: "workplace", scene: "talk", hours: 2 },
+      ] },
+    ],
+  },
+  {
+    ids: ["student"],
+    rate: 0.4, rises: 7, skill: "speech", wiki: ["Student"], stations: ["desk"],
+    day: [
+      { title: "A day of study", steps: [
+        { name: "attend", task: "Attend the master's morning lecture and take down the glosses", at: "workplace", scene: "talk", hours: 2 },
+        { name: "copy", task: "Copy passages in the reading hall and verify your citations", at: "workplace", scene: "craft", card: "scholar-study", hours: 3 },
+        { name: "debate", task: "Practise disputation with fellow students in the courtyard", at: "market", scene: "talk", card: "scholar-lecture", hours: 2 },
+      ] },
+    ],
+  },
+  {
+    ids: ["botanist"],
+    rate: 1.4, rises: 6, skill: "foraging", wiki: ["Botanical garden", "Physic garden"], stations: ["bench"],
+    day: [
+      { title: "Tending the physic garden", steps: [
+        { name: "beds", task: "Weed, water and label the medicinal and specimen beds", at: "workplace", scene: "tend", hours: 3 },
+        { name: "press", task: "Press dried leaves into the herbarium and sketch seed pods", at: "workplace", scene: "craft", card: "scholar-study", hours: 3 },
+        { name: "dispense", task: "Supply dried herbs to the infirmary and apothecary", at: "market", scene: "talk", hours: 1 },
+      ] },
+    ],
+  },
 ];

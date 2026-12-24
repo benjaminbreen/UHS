@@ -266,6 +266,8 @@ export const settingSchema = z
       .optional(),
     community: z.string().max(160),
     season: z.enum(["spring", "summer", "autumn", "winter"]),
+    /** The day the start asked for, "7 January 1610", in the calendar kept there then. */
+    date: z.object({ month: z.number().int().min(1).max(12), day: z.number().int().min(1).max(31) }).strict().optional(),
   })
   .strict()
   .refine((s) => !s.geographyRevision || !!s.environment, {

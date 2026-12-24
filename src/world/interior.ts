@@ -188,7 +188,27 @@ export function buildInterior(place: Place, site: InteriorSite, o: { childReside
   const kind = !works && place.access === "public" && !buildingUse(place.claim) && !home.uses ? (place.shopKind ? shopKinds.find(k => k.id === place.shopKind) : shopKind(`${place.name} ${o.ownerRole ?? ""} ${o.activity ?? ""}`, o.good)) : undefined;
   const own = works ?? (kind ? shopFor(home, kind, site, o.bench) : home);
   // The ground floor of a block of flats: the way up beside the family's own rooms.
-  const profile = o.lift ? { ...own, furnish: ["elevator" as const, ...(own.furnish ?? [])], styles: o.lift === "stair" ? { ...own.styles, elevator: "stair" } : own.styles } : own;
+  const liftStyle = o.lift === "stair" ? { ...own.styles, elevator: "stair" } : own.styles;
+  const liftRoom = o.lift && own.rooms ? own.rooms.findIndex((r) => (r.role ?? "entry") !== "lobby") : -1;
+  const profile = o.lift
+    ? {
+        ...own,
+        styles: liftStyle,
+        ...(liftRoom >= 0
+          ? {
+              rooms: own.rooms!.map((r, i) =>
+                i === liftRoom
+                  ? {
+                      ...r,
+                      furnish: ["elevator" as const, ...(r.furnish ?? own.furnish ?? []).filter((k) => k !== "elevator")],
+                      styles: o.lift === "stair" ? { ...r.styles, elevator: "stair" } : r.styles,
+                    }
+                  : r,
+              ),
+            }
+          : { furnish: ["elevator" as const, ...(own.furnish ?? []).filter((k) => k !== "elevator")] }),
+      }
+    : own;
   const status: Finish = o.fortune === undefined ? 1 : o.fortune < 0.34 ? 0 : o.fortune < 0.72 ? 1 : 2;
   const [tw, td] = profile.rooms?.[0].size ?? profile.size;
   const k = [1, 1.15, 1.3][status];
@@ -282,7 +302,8 @@ export function buildInterior(place: Place, site: InteriorSite, o: { childReside
   const of = (kinds: Kind[]) => props.filter((q) => kinds.includes(q.kind));
   const door = props.find((q) => q.kind === "door");
   const ladder = props.find((q) => q.kind === "ladder");
-  const exitProp = door ?? ladder;
+  const elevator = props.find((q) => q.kind === "elevator");
+  const exitProp = door ?? ladder ?? (plan.entrance[0] < 0 ? elevator : undefined);
   // The way out is the step below the entrance, outside the room, so no path across the room steps on it.
   let exit = plan.entrance[0] >= 0 ? at(plan.entrance[0], plan.entrance[1] + 1) : exitProp ? at(exitProp.x, exitProp.y) : at(Math.floor(params.w / 2), params.d - 1);
   if (plan.entrance[0] >= 0) (walk.add(key(exit)), floor.add(key(exit)));

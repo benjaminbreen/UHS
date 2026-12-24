@@ -675,3 +675,58 @@ it("bakes regional hulls & landmarks, places customs quarters with port sentries
   expect(rivPlan.anchorage).toBeDefined();
   expect(rivPlan.objects.find((o) => o.id === "gzr-merchant")?.sprite.startsWith("harbor-junk-")).toBe(true);
 });
+
+it("books direct sea passages from quay manifest boards and embarks onto period ship decks", async () => {
+  const { createSettingSession } = await import("../src/runtime/session");
+  const { seaRoutesFrom } = await import("../src/content/settlements/waterfronts");
+  const { hullFor } = await import("../src/content/ships");
+  const { CARDS } = await import("../src/content/cards");
+
+  // All maritime workday slots resolve to real cards.
+  for (const slot of ["harbor-quay", "harbor-rigging", "harbor-watch"]) {
+    expect(CARDS.some((c) => c.slot === slot), slot).toBe(true);
+  }
+  // Period hulls exist for ancient, Renaissance, East Asian, and modern ports.
+  expect(hullFor({ lon: 29.9, lat: 31.2, year: -100 }, "alex")?.id).toBe("roundship");
+  expect(hullFor({ lon: 12.3, lat: 45.4, year: 1520 }, "ven")?.id).toBe("carrack");
+  expect(hullFor({ lon: 129.9, lat: 32.7, year: 1640 }, "nag")?.id).toBe("junk");
+  expect(hullFor({ lon: -82.3, lat: 23.1, year: 1920 }, "hav")?.id).toBe("steamer");
+
+  // Inspecting a seaPassage board lists posted outward routes and booking deducts fare + queues voyage.
+  const res = resolveSetting("A merchant in Venice, 1520", "ven-voyage");
+  if ("error" in res) throw Error(res.error);
+  const e = createSettingSession(res.setting, "ven-voyage");
+  const routes = seaRoutesFrom(res.setting, 3);
+  expect(routes.length).toBeGreaterThanOrEqual(2);
+  const board: import("../src/core/types").WorldObject = {
+    id: "test-sea-board",
+    kind: "monument",
+    name: "Venice · Sailings & Manifest Board",
+    sprite: "harbor-yard-sign",
+    pos: { x: e.state.player.pos.x + 1, y: e.state.player.pos.y, space: "outside" },
+    inventory: {},
+    seaPassage: { portName: "Venice", family: "medieval-euro", cargoLabel: "silk" },
+  };
+  e.state.objects.push(board);
+  e.state.player.inventory.coin = 25;
+  const inspected = e.inspect(board.id)!;
+  const sailAff = inspected.affordances.find((a) => a.label.startsWith(`Sail to ${routes[0].name}`));
+  expect(sailAff?.enabled).toBe(true);
+  e.execute(sailAff!.command);
+  expect(e.pendingSeaVoyage?.placeId).toBe(routes[0].placeId);
+  expect(e.state.player.inventory.coin).toBe(25 - routes[0].fare);
+
+  // Embarking places the player on a live rolling ship deck with destination & quay shore.
+  const shore = { x: e.state.player.pos.x, y: e.state.player.pos.y };
+  expect(e.embarkVoyage(routes[0].days, shore, routes[0].name)).toBe(true);
+  expect(e.state.voyage?.destination).toBe(routes[0].name);
+  expect(e.state.player.pos.space).toBe("ship:voyage:0");
+  expect(e.shipLook()?.hull.id).toBe("carrack");
+  // A ship out of Venice is Venetian wherever it is bound.
+  const home = { lon: res.setting.lon, lat: res.setting.lat };
+  for (const r of routes) {
+    const out = createSettingSession(res.setting, "ven-voyage");
+    out.embarkVoyage(r.days, shore, r.name, home);
+    expect(out.shipLook()?.nation, r.name).toBe("venetian");
+  }
+});

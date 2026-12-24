@@ -484,3 +484,16 @@
 @keyframes fm-chip-fly { 0% { opacity: 1; transform: translate(0, 0) rotate(0deg); } 100% { opacity: 0; transform: translate(18px, -22px) rotate(140deg); } }
 @media (prefers-reduced-motion: reduce) { .fm-toast, .fm-wave, .fm-flame-lick, .fm-bellows-pump, .fm-bellows-pump-alt, .fm-arc-bolt, .fm-glow-pulse, .fm-smoke-puff, .fm-wind-streak, .fm-spark, .fm-bubble, .fm-flour, .fm-shaving { animation: none !important; } }
 
+.fm-observatory { font-family: var(--prose); min-width: 0; }
+.computer:has(.fm-observatory) { width: min(680px, 100%); }
+.fm-observatory .fm-header { font-size: 14px; letter-spacing: 0; text-transform: none; }
+.fm-observatory .fm-status { font-size: 15px; min-height: 3em; }
+.fm-observatory .fm-controls button { font: 400 14px/1.3 var(--prose); min-height: 36px; }
+.observatory-sky { display: grid; grid-template-columns: 1fr 144px; gap: 12px; }
+.observatory-sky canvas { display: block; width: 100%; image-rendering: pixelated; }
+.observatory-sky > canvas { border: 2px solid #8a6a34; cursor: grab; touch-action: none; }
+.observatory-side { display: grid; place-items: center; }
+.observatory-side canvas[hidden] { display: none; }
+.observatory-targets { justify-content: flex-start !important; }
+.observatory-log { margin: 0; padding-left: 20px; font-size: 14px; color: #cfc6ae; }
+@media (max-width: 720px) { .observatory-sky { grid-template-columns: 1fr 84px; gap: 8px; } }

@@ -151,14 +151,14 @@ export const roadRecipes: Recipe[] = [
     rises: 5, paid: "wage", boss: "mate", skill: "wayfaring", wiki: ["Sailor", "Seamanship"],
     day: [
       { title: "Working the ship in port", when: { years: [-3000, 1880] }, steps: [
-        { name: "cargo", task: "Hoist the cargo out of the hold and into the boats", at: "shore", label: "the ship", scene: "haul", hours: 3 },
-        { name: "rigging", task: "Mend sail and splice the worn ropes", at: "shore", label: "the ship", scene: "craft", hours: 3 },
-        { name: "ashore", task: "Go ashore for a drink with the rest of the watch", at: "market", label: "the waterfront", scene: "talk", hours: 2 },
+        { name: "cargo", task: "Hoist the cargo out of the hold and into the boats", at: "shore", label: "the ship", scene: "haul", card: "harbor-quay", hours: 3 },
+        { name: "rigging", task: "Mend sail and splice the worn ropes", at: "shore", label: "the ship", scene: "craft", card: "harbor-rigging", hours: 3 },
+        { name: "ashore", task: "Go ashore for a drink with the rest of the watch", at: "market", label: "the waterfront", scene: "talk", card: "harbor-watch", hours: 2 },
       ] },
       { title: "Working the steamer in port", when: { years: [1870, 10001] }, steps: [
-        { name: "cargo", task: "Rig the derricks and work cargo with the dock gang", at: "shore", label: "the ship", scene: "haul", hours: 3 },
-        { name: "paint", task: "Chip rust and paint the deck plating", at: "shore", label: "the ship", scene: "craft", hours: 3 },
-        { name: "ashore", task: "Take your shore leave on the waterfront", at: "market", label: "the waterfront", scene: "talk", hours: 2 },
+        { name: "cargo", task: "Rig the derricks and work cargo with the dock gang", at: "shore", label: "the ship", scene: "haul", card: "harbor-quay", hours: 3 },
+        { name: "paint", task: "Chip rust and paint the deck plating", at: "shore", label: "the ship", scene: "craft", card: "harbor-rigging", hours: 3 },
+        { name: "ashore", task: "Take your shore leave on the waterfront", at: "market", label: "the waterfront", scene: "talk", card: "harbor-watch", hours: 2 },
       ] },
       { title: "Looking for a ship", steps: [
         { name: "ask", task: "Ask round the harbour which ships need hands", at: "shore", scene: "walk", hours: 2 },

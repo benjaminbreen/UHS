@@ -2915,3 +2915,138 @@ export function GovAssemblyMachine({ model, world, audio, onClose, onOutcome }: 
     </div>
   );
 }
+
+/** Interactive Scriptorium & Manuscript Study Desk (collate text, ink/illuminate, proof glosses, register volume). */
+export function ScriptoriumMachine({ model, world, audio, onClose, onOutcome }: Shell) {
+  const works = [
+    { title: "On the Motions of the Spheres", tag: "ASTRONOMY" },
+    { title: "Herbal & Materia Medica", tag: "BOTANY" },
+    { title: "Chronicle of the Seven Seas", tag: "GEOGRAPHY" },
+    { title: "Elements of Plane Geometry", tag: "MATHEMATICS" },
+  ] as const;
+  const [idx, setIdx] = useState(0);
+  const [collated, setCollated] = useState(false);
+  const [inked, setInked] = useState(false);
+  const [proofed, setProofed] = useState(false);
+  const [volumes, setVolumes] = useState(0);
+  const [badge, setBadge] = useState<{ id: number; text: string; fail?: boolean } | null>(null);
+  const work = works[idx % works.length];
+  const [msg, setMsg] = useState(`Folio on desk: "${work.title}". Collate source [1], ink & illuminate [2], verify glosses [3], then bind & catalogue [4].`);
+
+  const digital = model.look === "digital";
+  const papyrus = model.look === "papyrus";
+  const imperial = model.look === "imperial";
+
+  const collate = () => {
+    play(audio, "sort", 0);
+    setCollated(true);
+    setMsg(`Source text collated for "${work.title}". Next: ink the clean folio & rubric [2].`);
+  };
+  const ink = () => {
+    if (!collated) {
+      play(audio, "craft-fail");
+      setBadge({ id: Date.now(), text: "Collate source first!", fail: true });
+      setMsg("Collate the exemplar [1] before putting ink to clean parchment.");
+      onOutcome?.(false, `Ink smudged before collating "${work.title}"`);
+      return;
+    }
+    play(audio, "chime", 0);
+    setInked(true);
+    setMsg("Clean hand laid down with rubric and margin ornament. Next: check glosses & colophon [3].");
+  };
+  const proof = () => {
+    if (!inked) {
+      play(audio, "sort", 0);
+      setBadge({ id: Date.now(), text: "Ink folio first!", fail: true });
+      setMsg("Finish copying and illuminating the leaf [2] before proofing.");
+      return;
+    }
+    play(audio, "stamp", 2);
+    setProofed(true);
+    setMsg("Marginal glosses verified and library colophon stamped! Ready to bind & catalogue [4].");
+  };
+  const register = () => {
+    if (!proofed) {
+      play(audio, "craft-fail");
+      setBadge({ id: Date.now(), text: "Complete all 3 steps!", fail: true });
+      setMsg("Finish collating [1], inking [2], and proofing [3] before cataloguing.");
+      onOutcome?.(false, `Unproofed folio filed at the scriptorium`);
+      return;
+    }
+    play(audio, "craft-win");
+    setVolumes((v) => v + 1);
+    setBadge({ id: Date.now(), text: `${work.tag} CATALOGUED ★` });
+    onOutcome?.(true, `Copied & catalogued "${work.title}"`);
+    const next = works[(idx + 1) % works.length];
+    setIdx((i) => i + 1);
+    setCollated(false);
+    setInked(false);
+    setProofed(false);
+    setMsg(`Volume shelved & Reader's Pass stamped! Next folio: "${next.title}".`);
+  };
+
+  useKeys((e) => {
+    if (e.key === "Escape") return onClose(), true;
+    if (e.key === "1") return collate(), true;
+    if (e.key === "2") return ink(), true;
+    if (e.key === "3") return proof(), true;
+    if (e.key === "4" || e.key === "Enter") return register(), true;
+    return false;
+  });
+
+  const progress = (collated ? 33 : 0) + (inked ? 33 : 0) + (proofed ? 34 : 0);
+  const leafBg = digital ? "#14212c" : papyrus ? "#d9c28c" : "#f2e8cf";
+  const accent = imperial ? "#c83b2b" : digital ? "#55c7a8" : "#9c2d2d";
+  const inkLine = digital ? "#72d4b8" : "#4a3726";
+
+  return (
+    <div className={`fm-panel fm-scriptorium is-${model.look}`}>
+      <Celebrate badge={badge} />
+      <div className="fm-header">
+        <span>{model.name}</span>
+        <b>{volumes} volumes catalogued · {world.year}</b>
+      </div>
+      <p className="fm-status">{msg}</p>
+      <div className="fm-scene fm-hearth">
+        <svg className="fm-svg" viewBox="0 0 360 112" aria-hidden="true">
+          <rect x="0" y="88" width="360" height="24" fill="#3a2b20" />
+          {/* Open two-page codex / scroll / terminal */}
+          <rect x="34" y="14" width="128" height="74" rx="3" fill={leafBg} stroke="#7c6348" strokeWidth="2" />
+          <rect x="164" y="14" width="128" height="74" rx="3" fill={leafBg} stroke="#7c6348" strokeWidth="2" />
+          {/* Illuminated initial capital */}
+          <rect x="44" y="24" width="22" height="22" rx="2" fill={inked ? accent : "#a69578"} stroke="#e7c66d" strokeWidth="1.5" />
+          <text x="55" y="40" textAnchor="middle" fill="#fff5d4" fontSize="13" fontWeight="bold">{work.title[0]}</text>
+          {/* Left-page source lines */}
+          {[28, 38, 48, 58, 68].map((y, i) => (
+            <line key={y} x1={i < 2 ? 72 : 44} y1={y} x2={150 - (i % 2) * 14} y2={y} stroke={collated ? inkLine : "#9a8a70"} strokeWidth="2" />
+          ))}
+          {/* Right-page copied & illuminated diagram */}
+          <circle cx="228" cy="48" r="20" fill="none" stroke={inked ? "#c9973b" : "#9a8a70"} strokeWidth="2" />
+          <ellipse cx="228" cy="48" rx="20" ry="8" fill="none" stroke={inked ? accent : "#9a8a70"} strokeWidth="1.4" />
+          {proofed && (
+            <g>
+              <circle cx="272" cy="72" r="9" fill={accent} stroke="#f1d588" strokeWidth="1.6" className="fm-glow-pulse" />
+              <text x="272" y="75" textAnchor="middle" fill="#fff5d4" fontSize="8">★</text>
+            </g>
+          )}
+          {/* Right-side inkpot & quill */}
+          <rect x="312" y="64" width="20" height="22" rx="3" fill="#2a2d36" stroke="#c99b44" strokeWidth="1.4" />
+          <line x1="322" y1="64" x2="342" y2="22" stroke="#f0e4c8" strokeWidth="2.5" />
+          <text x="163" y="10" textAnchor="middle" fill="#dfd4be" fontSize="8">{work.tag} · {work.title}</text>
+        </svg>
+        <div className="fm-hearth-stats">
+          <span>Collate: <b>{collated ? "Verified ★" : "Pending"}</b></span>
+          <span>Ink & Gild: <b>{inked ? "Finished ★" : "Pending"}</b></span>
+          <span>Colophon: <b>{proofed ? "Proofed ★" : "Pending"}</b></span>
+        </div>
+      </div>
+      <div className="fm-meter"><i style={{ width: `${progress}%` }} /></div>
+      <div className="fm-controls">
+        <button data-active={collated || undefined} onClick={collate}>[1] Collate Text</button>
+        <button data-active={inked || undefined} onClick={ink}>[2] Ink & Illuminate</button>
+        <button data-active={proofed || undefined} onClick={proof}>[3] Verify Glosses</button>
+        <button className="fm-primary" data-ready={proofed || undefined} onClick={register}>[4] Bind & Catalogue</button>
+      </div>
+    </div>
+  );
+}

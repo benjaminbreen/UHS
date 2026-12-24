@@ -3,6 +3,8 @@ import { fairById, fairFind, type Fair } from "../content/fairs";
 import { items } from "../content/packs";
 import { prisonAt } from "../content/prisons";
 import { govSecurityFor, type GovSecurityProfile } from "../content/settlements/government";
+import { scholarSecurityFor } from "../content/settlements/scholarly";
+import { seaRoutesFrom } from "../content/settlements/waterfronts";
 import { exitAt, N4, type AreaExit } from "../world/complex";
 import { fairLevel, fairSolid, fairSpace, fairWalkable, parseFairSpace, type FairLevel } from "../world/fair";
 import { areaTarget, arriveIn, cachedArea, complexRecord, takeFind, type ComplexHost } from "./complex";
@@ -27,7 +29,21 @@ const BRIBE = 5;
 const bribeCost = (run: FairRun, highSec = false) => (((run.warnings ?? 0) >= 2 ? BRIBE * 2 : BRIBE) * (highSec ? 2 : 1));
 
 function securityOf(h: ComplexHost, fair: Fair | undefined): GovSecurityProfile {
-  return govSecurityFor(h.world.pack.setting, fair?.gov, fair?.harbor ? "customs" : fair?.gov ? "gov" : "palace");
+  const base = govSecurityFor(h.world.pack.setting, fair?.gov, fair?.harbor ? "customs" : fair?.gov ? "gov" : "palace");
+  if (!fair?.scholar) return base;
+  const sc = scholarSecurityFor(fair.scholar);
+  return {
+    ...base,
+    guardTitle: sc.guardTitle,
+    bureaucratTitle: sc.guardTitle,
+    gateGreet: [sc.guardGreet],
+    gateWarn: [sc.warn1, sc.warn2],
+    parleyPass: sc.parleyPass,
+    parleyFail: sc.parleyFail,
+    bribeAccept: sc.bribeAccept,
+    bribeRefuse: sc.bribeRefuse,
+    doorBar: { ...base.doorBar, treasury: sc.warn1, archive: sc.warn1, private: sc.warn1 },
+  };
 }
 
 function playerArmed(h: ComplexHost): boolean {
@@ -51,6 +67,11 @@ function restrictionKind(h: ComplexHost, run: FairRun, toSpace: string): Restric
 
   if (fair.harbor) {
     if (at.area === "bonded-vault" || room === "store") return TREASURY_ROLES.test(role) ? undefined : "treasury";
+    return undefined;
+  }
+  if (fair.scholar) {
+    const isScholar = /\b(?:scholar|librarian|astronomer|professor|scribe|illuminator|bookbinder|monk|priest|student|botanist|armarius|khazin|mudarris|acharya|boshi|sensei|tlamatini|shaykh)\b/i.test(role);
+    if (at.area === "vault" || room === "store") return isScholar ? undefined : "archive";
     return undefined;
   }
   if (fair.gov) {
@@ -149,7 +170,7 @@ export const fairRun = (h: ComplexHost) => (h.state.complex?.kind === "fair" ? h
 
 export function fairLevelOf(h: ComplexHost, space: string) {
   const at = parseFairSpace(space), fair = at && fairById(at.fair);
-  return fair ? cachedArea(h, space, () => fairLevel(h.state.manifest.seed, fair, at.area), fairSolid) : undefined;
+  return fair ? cachedArea(h, space, () => fairLevel(h.state.manifest.seed, fair, at.area, h.world.pack.setting), fairSolid) : undefined;
 }
 
 export function fairGround(h: ComplexHost, space: string, x: number, y: number) {
@@ -217,9 +238,9 @@ export function fairInspect(h: ComplexHost, id: string): Inspection | undefined 
     const kind = restrictionKind(h, run, barred.to) ?? "private";
     const cost = bribeCost(run, kind === "treasury");
     const coinName = fair?.coin[1] ?? "coins";
-    const hasSeal = (p.inventory["civic-seal"] ?? 0) > 0 || (Boolean(fair?.harbor) && (p.inventory["port-clearance"] ?? 0) > 0);
+    const hasSeal = (p.inventory["civic-seal"] ?? 0) > 0 || (Boolean(fair?.harbor) && (p.inventory["port-clearance"] ?? 0) > 0) || (Boolean(fair?.scholar) && (p.inventory["scholar-pass"] ?? 0) > 0);
     const parleyCmd = {
-      label: hasSeal ? (fair?.harbor ? "Present stamped port clearance" : "Present sealed dispatch") : "State your business / talk your way past",
+      label: hasSeal ? (fair?.scholar ? "Present Library Reader's Pass" : fair?.harbor ? "Present stamped port clearance" : "Present sealed dispatch") : "State your business / talk your way past",
       enabled: !run.parleyed || hasSeal,
       reason: "Already questioned here",
       command: { type: "interact" as const, target: "fair-parley", action: "complex" as const },
@@ -261,10 +282,23 @@ export function fairInspect(h: ComplexHost, id: string): Inspection | undefined 
   const done = complexRecord(h.state, `fair:${level.fair}`).done.includes(thing.id);
   const broke = !!f.price && (p.inventory.coin ?? 0) < f.price;
   const spent = done && !f.keeps && !f.price;
+  const affordances = spent ? [] : [act(f.verb, !broke, "Not enough money")];
+  if (thing.find === "rutter-chart") {
+    const routes = seaRoutesFrom(h.world.pack.setting, 3);
+    const coins = p.inventory.coin ?? 0;
+    for (const r of routes) {
+      affordances.push({
+        label: `Book passage to ${r.name} (${r.days} day${r.days === 1 ? "" : "s"}, ${r.fare} coins)`,
+        enabled: coins >= r.fare,
+        reason: `Costs ${r.fare} coins`,
+        command: { type: "interact" as const, target: `fair-sail:${r.placeId}`, action: "complex" as const },
+      });
+    }
+  }
   return {
     id, name: thing.name, kind: "object", pos: { x: thing.x, y: thing.wall ? thing.y + 1 : thing.y, space: level.space },
     description: `${f.look}${f.price ? ` ${f.price} ${fairById(level.fair)?.coin[f.price === 1 ? 0 : 1] ?? "coins"}.` : ""}`,
-    affordances: spent ? [] : [act(f.verb, !broke, "Not enough money")],
+    affordances,
   };
 }
 
@@ -277,8 +311,8 @@ export function fairVerb(h: ComplexHost) {
   const barred = barredExitNear(h, run, c.level);
   if (barred) {
     const fair = fairById(c.level.fair);
-    const hasSeal = (h.state.player.inventory["civic-seal"] ?? 0) > 0 || (Boolean(fair?.harbor) && (h.state.player.inventory["port-clearance"] ?? 0) > 0);
-    const preferParley = hasSeal || (Boolean(fair?.gov || fair?.harbor) && !run.parleyed);
+    const hasSeal = (h.state.player.inventory["civic-seal"] ?? 0) > 0 || (Boolean(fair?.harbor) && (h.state.player.inventory["port-clearance"] ?? 0) > 0) || (Boolean(fair?.scholar) && (h.state.player.inventory["scholar-pass"] ?? 0) > 0);
+    const preferParley = hasSeal || (Boolean(fair?.gov || fair?.harbor || fair?.scholar) && !run.parleyed);
     const primary = fairInspect(h, preferParley ? "fair-parley" : "fair-bribe")?.affordances.find((a) => a.enabled);
     if (primary?.command.type === "interact") return { label: primary.label, target: primary.command.target };
   }
@@ -296,7 +330,7 @@ export function fairAct(h: ComplexHost, id: string) {
     const sec = securityOf(h, fair);
     const kind = restrictionKind(h, run, barred.to) ?? "private";
     const guard = doorGuard(h, c.level.space, p.pos);
-    const hasSeal = (p.inventory["civic-seal"] ?? 0) > 0 || (Boolean(fair?.harbor) && (p.inventory["port-clearance"] ?? 0) > 0);
+    const hasSeal = (p.inventory["civic-seal"] ?? 0) > 0 || (Boolean(fair?.harbor) && (p.inventory["port-clearance"] ?? 0) > 0) || (Boolean(fair?.scholar) && (p.inventory["scholar-pass"] ?? 0) > 0);
     const speech = levelOf(p.skills?.speech);
     const penalty = (kind === "treasury" ? 0.25 : 0) + (run.warnings ?? 0) * 0.12;
     const chance = hasSeal ? 1 : Math.min(0.85, Math.max(0.18, 0.28 + speech * 0.12 - penalty));
@@ -356,6 +390,12 @@ export function fairAct(h: ComplexHost, id: string) {
     return;
   }
   const { level } = c;
+  if (id.startsWith("fair-sail:")) {
+    const placeId = id.slice("fair-sail:".length);
+    const route = seaRoutesFrom(h.world.pack.setting, 6).find((r) => r.placeId === placeId);
+    if (route) h.bookSeaVoyage?.(route);
+    return;
+  }
   const lift = /^fair-lift:(\d+)$/.exec(id);
   if (lift) {
     const l = level.lifts[Number(lift[1])];

@@ -3237,6 +3237,256 @@ export function planSettlement(
             precinct: { id, name, street: ground.street },
           });
         },
+        paintScholarDistrict: ({
+          ground, ward, gate, id, venueId, scholarId, name, archetype, enclosure, paving,
+          heroRect, heroDoor, outbuildingRects, outbuildingDoors, courtProps, keeperRole, scholarRoles, seed: sSeed,
+        }) => {
+          const rect: Rect = { x: ground.x, y: ground.y, w: ground.w, h: ground.h };
+          precinctGrounds.push(ground);
+          const inner: Rect = ward
+            ? { x: ward.x + 1, y: ward.y + 1, w: ward.w - 2, h: ward.h - 2 }
+            : { x: rect.x + 1, y: rect.y + 1, w: rect.w - 2, h: rect.h - 2 };
+          const cuts = (plan.canals ??= new Map());
+          const baseStone = paving === "cobble" ? "cobble" : paving === "slab" ? "slab" : squareStone ?? "slab";
+          const entryPt = gate ?? ground.entry;
+          const axisX = heroDoor.x;
+          const buildingFoot = (px: number, py: number) =>
+            inside(heroRect, px, py) || outbuildingRects.some((r) => inside(r, px, py));
+
+          const walk = new Set<string>();
+          const markWalk = (r: Rect) => eachCell(r, (x, y) => walk.add(cellKey(x, y)));
+          markWalk({ x: ground.entry.x - 2, y: ground.entry.y - 2, w: 5, h: 5 });
+          markWalk({ x: entryPt.x - 2, y: entryPt.y - 2, w: 5, h: 5 });
+          markWalk({ x: heroRect.x, y: heroDoor.y, w: heroRect.w, h: 2 });
+          markWalk({ x: axisX - 1, y: heroDoor.y, w: 3, h: Math.max(1, inner.y + inner.h - heroDoor.y) });
+          const linkY = Math.min(inner.y + inner.h - 2, Math.max(heroDoor.y + 1, entryPt.y));
+          markWalk({ x: Math.min(entryPt.x, axisX) - 1, y: linkY - 1, w: Math.abs(entryPt.x - axisX) + 3, h: 3 });
+          for (const od of outbuildingDoors) {
+            markWalk({ x: od.x - 2, y: od.y, w: 5, h: 2 });
+            markWalk({ x: Math.min(od.x, axisX), y: od.y, w: Math.abs(od.x - axisX) + 1, h: 2 });
+          }
+
+          // 1. Base scholarly paving or swept earth courtyard (pedestrian-only: clear vehicle lanes).
+          eachCell(rect, (x, y) => {
+            const k = cellKey(x, y);
+            plan.reserved.add(k);
+            plan.lanes?.delete(k);
+            roads.delete(k);
+            if (ward && !inside(ward, x, y)) {
+              if (walk.has(k)) {
+                if (setSurface(k, "paving", 10)) { plan.pavement!.set(k, "court"); plan.streetSurfaces!.set(k, baseStone); }
+              } else if (setSurface(k, openGround, 9)) {
+                plan.pavement!.set(k, openGround === "grass" ? "verge" : "yard");
+              }
+              return;
+            }
+            if (paving === "sand") {
+              if (setSurface(k, "sand", 10)) plan.pavement!.set(k, "court");
+            } else if (setSurface(k, "paving", 10)) {
+              plan.pavement!.set(k, "court");
+              plan.streetSurfaces!.set(k, baseStone);
+            }
+          });
+
+          const buildingApron = (px: number, py: number) =>
+            (px >= heroRect.x - 1 && px <= heroRect.x + heroRect.w && py >= heroRect.y - 1 && py <= heroRect.y + heroRect.h + 1) ||
+            outbuildingRects.some((r) => px >= r.x - 1 && px <= r.x + r.w && py >= r.y - 1 && py <= r.y + r.h + 1);
+          const paintLawn = (r: Rect) =>
+            eachCell(r, (x, y) => {
+              if (!inside(inner, x, y) || buildingApron(x, y)) return;
+              const k = cellKey(x, y);
+              if (walk.has(k)) return;
+              if (setSurface(k, "grass", 11)) { plan.pavement!.set(k, "park"); plan.streetSurfaces?.delete(k); }
+            });
+          const paintBasin = (r: Rect) => {
+            eachCell({ x: r.x - 1, y: r.y - 1, w: r.w + 2, h: r.h + 2 }, (x, y) => {
+              if (!inside(inner, x, y) || buildingFoot(x, y)) return;
+              const k = cellKey(x, y);
+              if (setSurface(k, "paving", 12)) { plan.pavement!.set(k, "court"); plan.streetSurfaces!.set(k, "slab"); }
+            });
+            eachCell(r, (x, y) => {
+              if (!inside(inner, x, y) || buildingFoot(x, y)) return;
+              const k = cellKey(x, y);
+              if (setSurface(k, "water", 12)) {
+                plan.pavement?.delete(k); plan.streetSurfaces?.delete(k);
+                plan.solid.add(k); cuts.set(k, "wet");
+              }
+            });
+          };
+
+          const placedKeys = new Set<string>();
+          const placeScholarProp = (px: number, py: number, sprite: string, label: string, tag: string, prop?: string, allowOnWalk = false) => {
+            if (!inside(inner, px, py) || buildingFoot(px, py)) return false;
+            const k = cellKey(px, py);
+            if ((!allowOnWalk && walk.has(k)) || plan.solid.has(k) || placedKeys.has(k)) return false;
+            if (plan.objects.some((o) => Math.abs(o.pos.x - px) <= 1 && Math.abs(o.pos.y - py) <= 1)) return false;
+            placedKeys.add(k);
+            plan.solid.add(k);
+            plan.objects.push({
+              id: `${site.id}-scholar-${id}-${tag}-${px}-${py}`,
+              name: label,
+              kind: "monument",
+              ...(prop ? { prop } : {}),
+              sprite,
+              pos: pos({ x: px, y: py }),
+              inventory: {},
+              claim: "landscape",
+            });
+            return true;
+          };
+          const plantScholarTree = (px: number, py: number, key: number) => {
+            if (!pack.trees.length || !inside(inner, px, py) || buildingApron(px, py)) return false;
+            const k = cellKey(px, py);
+            if (walk.has(k) || plan.solid.has(k) || placedKeys.has(k)) return false;
+            const sprite = pack.trees[Math.abs(key) % pack.trees.length];
+            const env = treePlacementEnvelope(sprite, { x: px, y: py });
+            if (envelopeConflicts(plan.placement, env)) return false;
+            claimEnvelope(plan.placement, env);
+            placedKeys.add(k);
+            plan.objects.push({ id: `${site.id}-scholar-tree-${px}-${py}`, name: "Tree", kind: "tree", pos: pos({ x: px, y: py }), sprite, inventory: {} });
+            return true;
+          };
+
+          const courtTop = heroDoor.y + 2;
+          const courtBot = inner.y + inner.h - 2;
+          const courtH = courtBot - courtTop + 1;
+          const midY = courtTop + Math.floor(courtH / 2);
+          const centerX = inner.x + (inner.w >> 1);
+
+          // 2. Era- and culture-specific campus quadrangle / garden court composition.
+          if (archetype === "quad-cloister" || archetype === "peristyle-grove") {
+            const lw = Math.max(0, centerX - 3 - (inner.x + 1));
+            const rx = centerX + 3, rw = Math.max(0, inner.x + inner.w - 1 - rx);
+            const lawnTop = courtTop + 1;
+            if (courtBot - lawnTop >= 2) {
+              if (lw >= 2) paintLawn({ x: inner.x + 1, y: lawnTop, w: lw, h: courtBot - lawnTop });
+              if (rw >= 2) paintLawn({ x: rx, y: lawnTop, w: rw, h: courtBot - lawnTop });
+              if (lw >= 3) plantScholarTree(inner.x + 1 + Math.floor(lw / 2), lawnTop + 1, sSeed + 1);
+              if (rw >= 3) plantScholarTree(rx + Math.floor(rw / 2), lawnTop + 1, sSeed + 5);
+            }
+            const focusSprite = archetype === "peristyle-grove" ? "study-propb-monument-13" : "study-propb-monument-5";
+            placeScholarProp(centerX, midY, focusSprite, archetype === "peristyle-grove" ? "Marble peristyle column" : "Quadrangle fountain & sundial", "quad-focus", undefined, true);
+          } else if (archetype === "fountain-court" || archetype === "academy-garden") {
+            const bw = inner.w >= 20 ? 5 : 3;
+            const bh = courtH >= 7 ? 3 : 2;
+            if (courtH >= 4 && bw >= 3) {
+              const bx = centerX - (bw >> 1), by = Math.max(courtTop + 1, midY - 1);
+              eachCell({ x: bx, y: by, w: bw, h: bh }, (x, y) => walk.delete(cellKey(x, y)));
+              paintBasin({ x: bx, y: by, w: bw, h: bh });
+              markWalk({ x: bx - 2, y: by - 1, w: 2, h: bh + 2 });
+              markWalk({ x: bx + bw, y: by - 1, w: 2, h: bh + 2 });
+            }
+            plantScholarTree(inner.x + 2, courtBot - 2, sSeed + 3);
+            plantScholarTree(inner.x + inner.w - 3, courtBot - 2, sSeed + 7);
+          } else {
+            placeScholarProp(centerX, midY, "study-propb-monument-18", "Courtyard stone basin", "terrace-focus", undefined, true);
+            plantScholarTree(inner.x + 2, courtBot - 2, sSeed + 2);
+            plantScholarTree(inner.x + inner.w - 3, courtBot - 2, sSeed + 6);
+          }
+
+          // 3. Collegiate wrought-iron fencing & stone gate piers around fenced university quadrangles.
+          if (enclosure === "grille" && !ward) {
+            const parts: { x: number; y: number; frame: string }[] = [];
+            const putPart = (frame: string, px: number, py: number) => {
+              if (buildingFoot(px, py)) return;
+              const k = cellKey(px, py);
+              if (walk.has(k) || plan.solid.has(k)) return;
+              parts.push({ frame, x: px, y: py });
+              plan.solid.add(k);
+            };
+            const x0 = rect.x, x1 = rect.x + rect.w - 1, y0 = rect.y, y1 = rect.y + rect.h - 1;
+            for (let px = x0; px <= x1; px++) {
+              const corner = px === x0 || px === x1;
+              const rhythm = (px - x0) % 7 === 0;
+              const gapS = Math.abs(px - ground.entry.x) <= 2 && ground.entry.y >= y1 - 1;
+              const pierS = Math.abs(px - ground.entry.x) === 3 && ground.entry.y >= y1 - 1;
+              if (!gapS) putPart(`made:palace:${venueId}:cloister:${corner || pierS || rhythm ? "gate-pier" : "grille-ew"}:0`, px, y1);
+              putPart(`made:palace:${venueId}:cloister:${corner || rhythm ? "gate-pier" : "grille-ew"}:0`, px, y0);
+            }
+            for (let py = y0 + 1; py < y1; py++) {
+              const rhythm = (py - y0) % 7 === 0;
+              const gapE = Math.abs(py - ground.entry.y) <= 2 && ground.entry.x >= x1 - 1;
+              const gapW = Math.abs(py - ground.entry.y) <= 2 && ground.entry.x <= x0 + 1;
+              if (!gapE) putPart(`made:palace:${venueId}:cloister:${rhythm ? "gate-pier" : "grille-ns"}:0`, x1, py);
+              if (!gapW) putPart(`made:palace:${venueId}:cloister:${rhythm ? "gate-pier" : "grille-ns"}:0`, x0, py);
+            }
+            if (parts.length) plan.enclosures.push({ ...rect, gate: ground.entry, parts });
+          }
+
+          // 4. Period lamps & curated scholarly courtyard props (benches, notice boards, planters).
+          const lamp = lampFor(pack);
+          if (lamp) {
+            placeScholarProp(heroDoor.x - 3, heroDoor.y + 1, lamp.sprite, lamp.label, "lamp-l", undefined, true);
+            placeScholarProp(heroDoor.x + 3, heroDoor.y + 1, lamp.sprite, lamp.label, "lamp-r", undefined, true);
+          }
+          const propSpots: [number, number][] = [
+            [axisX - 4, courtTop + 1],
+            [axisX + 4, courtTop + 1],
+            [axisX - 4, courtBot - 1],
+            [axisX + 4, courtBot - 1],
+          ];
+          for (let i = 0; i < propSpots.length && courtProps.length; i++) {
+            const specProp = courtProps[i % courtProps.length];
+            const sp = propSprite(specProp.prop);
+            if (!sp) continue;
+            placeScholarProp(propSpots[i][0], propSpots[i][1], sp, specProp.label, `prop-${i}`, specProp.prop);
+          }
+
+          // 5. Post a Campus Beadle / Library Keeper + 3 active outdoor Scholars, Astronomers & Students.
+          const canStand = (q: Point) => {
+            if (!inside(rect, q.x, q.y) || buildingFoot(q.x, q.y)) return false;
+            const k = cellKey(q.x, q.y);
+            return !plan.solid.has(k) && plan.surface.get(k) !== "water" && dry({ ...q, w: 1, h: 1 }, false);
+          };
+          if (pack.setting) {
+            const keeperAt = [{ x: heroDoor.x - 2, y: heroDoor.y + 1 }, { x: heroDoor.x + 2, y: heroDoor.y + 1 }, { x: axisX, y: courtTop }].find(canStand);
+            if (keeperAt) {
+              const keeper = person(seed, pack.setting, `${site.id}-scholar-${scholarId}-keeper`, "librarian", keeperRole,
+                characterSex(seed, `${site.id}-scholar-keeper`) === "female" ? "female" : "male", 38 + (sSeed % 22), keeperAt, Number.MAX_SAFE_INTEGER);
+              delete keeper.wayfarer;
+              keeper.post = {
+                at: keeperAt,
+                rest: { x: keeperAt.x, y: Math.max(inner.y + 1, keeperAt.y - 1) },
+                night: false,
+                face: 2,
+                doing: `Keeping order at ${name}`,
+                precinct: { id, name, kind: "scholar", strict: false, bureaucrat: true },
+              };
+              plan.actors.push(keeper);
+            }
+            const jobs = ["professor", "astronomer", "student"] as const;
+            const scholarSpots: Point[] = [
+              { x: heroDoor.x + 2, y: heroDoor.y + 2 },
+              { x: centerX - 2, y: midY },
+              { x: centerX + 2, y: midY },
+              { x: centerX - 2, y: courtBot - 1 },
+              { x: centerX + 2, y: courtBot - 1 },
+            ];
+            let spawned = 0;
+            for (const spot of scholarSpots) {
+              if (spawned >= 3 || !canStand(spot)) continue;
+              const job = jobs[spawned % jobs.length];
+              const title = scholarRoles[spawned % scholarRoles.length] ?? "Scholar";
+              const a = person(seed, pack.setting, `${site.id}-scholar-${scholarId}-fellow-${spawned}`, job, title,
+                characterSex(seed, `${site.id}-scholar-${spawned}`) === "female" ? "female" : "male",
+                job === "student" ? 18 + (sSeed % 7) : 28 + ((sSeed + spawned * 9) % 30), spot, Number.MAX_SAFE_INTEGER);
+              delete a.wayfarer;
+              const doing = job === "astronomer" ? "Checking star charts" : job === "student" ? "Studying in the court" : `Conversing at ${name}`;
+              a.activity = doing;
+              a.post = { at: spot, rest: { x: heroDoor.x, y: heroDoor.y + 1 }, night: false, face: spawned % 2 === 0 ? 1 : 3, doing };
+              plan.actors.push(a);
+              spawned++;
+            }
+          }
+
+          plan.plots.push({
+            ...rect,
+            id: `${site.id}-precinct-${id}-${rect.x}-${rect.y}`,
+            kind: "public",
+            access: ground.entry,
+            precinct: { id, name, street: ground.street },
+          });
+        },
         wardDitch: (grounds, ward, gate, out, wet) => {
           const frontage = out.x < 0 ? ward.x - grounds.x : out.x > 0 ? grounds.x + grounds.w - ward.x - ward.w :
             grounds.y + grounds.h - ward.y - ward.h;

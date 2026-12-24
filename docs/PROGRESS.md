@@ -25,6 +25,57 @@ The owner keeps this list.
 
 ## Recent milestones
 
+- December 24: the real night sky. "Look at the sky" shows the stars, planets, Moon,
+  eclipses and comets of that night and place, under the names people there used
+  ([TIME.md](TIME.md#the-night-sky)). Observatories measure the same sky.
+- December 24: interior & exterior pixel-art quality, variety, and global coverage
+  upgrade. Expanded `src/render/interiors/` with 7 new procedural wall materials
+  (`wainscot`, `azulejo`, `log`, `coral-niche`, `taqcheh`, `tapa`, `kente-plaster`),
+  5 new floor patterns (`herringbone`, `terracotta`, `mosaic`, `woven-mat`,
+  `checker-marble`), 4 seeded Victorian/Regency wallpaper motifs, variable plank
+  widths, crown/chair-rail trim, 11 pre-1946 regional pixel-art wall works, 4
+  cultural tapestry motifs, kente/hide rugs, and subtle per-room palette variation;
+  added 12 new global & historical `InteriorProfile`s closing major regional/era
+  gaps (`victorian-townhouse`, `russian-izba`, `imperial-flat`, `iberian-casa`,
+  `italian-casa`, `ottoman-konak`, `persian-courtyard-house`, `swahili-stone-house`,
+  `west-african-compound`, `ethiopian-house`, `ancient-indian-house`,
+  `colonial-american-house`, `polynesian-fale`). Upgraded all four `casa` weak
+  spots in `scripts/art/front_iberia.py` (Cycladic vaulted `egeo`, four-column
+  shaded `goa` balcao, uncrowded glazed `portugal` azulejos, arcaded *cabildo*
+  civic halls, flowerboxes, and striped shop awnings) and expanded
+  `scripts/art/front_europe.py` from 3 to 10 global historic city families by
+  adding `haussmann`, `vienna`, `petersburg`, `ottoman`, `venice`, `nordic`, and
+  `brownstone`, wired across `src/content/graphics/european-houses.ts`. Completed an
+  educational & religious exterior/interior pass: overhauled all 25 scholarly sprites
+  in `scripts/art/front_scholar.py` (deep architectural window glass, recessed panelled
+  portals, calm masonry, dark gravel roofs, dark-glass botanical palm house) and wired
+  standalone schools (`src/content/venues/table.ts`) to dedicated school/academy sprites;
+  upgraded weakest sacred exteriors (`sacred-grove`, `galilean-synagogue`, double-tiered
+  Baroque wooden Ashkenazi synagogue, and carved `wharenui` in `front_sacred_africa.py`
+  and `front_sacred_world.py`); added `"school-modern"` and `"confucian-dais"` altars,
+  `confucian-academy` and `university-hall` interiors, multi-room `grammar-school`,
+  `madrasa`, and `quranic-school` layouts, inward synagogue bimah benches, and furnished
+  worship porches, synagogues, mosques, fire/Jain/Hindu temples, wats, shrines, heiau/marae,
+  and churches (`src/content/interiors/civic.ts`, `worship.ts`, `room.ts`).
+- December 23: living harbors & direct sea voyages + procedural scholarly precincts
+  (`-2600` to `2060`). Quayside manifest boards and customs chart rooms now book
+  direct sea passages onto live rolling ship decks (`roundship`, `carrack`, `galleon`,
+  `dhow`, `junk`, `steamer` in `src/content/ships/hulls.ts`, `MapTravel.voyage(..., sea)`)
+  making landfall on the destination port's quay, alongside rotating dusk/night
+  lighthouse searchlights, ancient beacon embers, patrolling harbour tugs/skiffs, and
+  maritime workday cards (`src/content/cards/harbor.ts`). Added 25 3/4 Stardew-style
+  scholarly building sprites (`scripts/art/front_scholar.py` — 10 global era × culture
+  families covering Alexandrian libraries, Mesopotamian edubas, Gothic rose-window
+  abbeys, collegiate clock-tower universities, four-iwan madrasas, Nalanda mahaviharas,
+  Confucian academies, Mesoamerican calmecacs, Timbuktu Sankore madrasas, and modern
+  research campuses, plus ancient armillary & domed telescope observatories, historic &
+  modern schools, and botanical conservatories), procedural campus/cloister grounds
+  (`src/content/settlements/scholarly.ts`, `paintScholarDistrict` in `plan.ts`), 20
+  walk-in 7-room scholarly complexes (`src/content/scholar/plan.ts`) with guarded
+  rare-manuscript vaults (`scholar-pass`), 5 new scholarly professions (`astronomer`,
+  `librarian`, `professor`, `student`, `botanist` in `foundation-work.ts`), workday
+  cards (`cards/scholar.ts`), an animated `[E]` scriptorium station (`ScriptoriumMachine`)
+  and working observatory instruments.
 - December 9: procedural monumental government districts and walk-in civic
   complexes (`-2600` to `2060`). Twenty 3/4 top-down Stardew-style hero and
   ministry-wing sprites across ten global era × culture families (Capitol Mall,

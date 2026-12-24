@@ -110,7 +110,7 @@ export type Economy = {
   /** The player's place in today's work: stages done, on which day; how it
    * is going, what the wage has gained or lost, the lines kept from its
    * cards, and the card still waiting for an answer. */
-  work?: { day: number; stage: number; cart?: string; delivered?: boolean; quality?: number; pay?: number; lines?: string[]; card?: string; who?: string; done?: boolean; drawn?: number; catch?: number; landed?: Inventory; harvest?: number; since?: number; tubs?: number };
+  work?: { day: number; stage: number; cart?: string; delivered?: boolean; quality?: number; pay?: number; lines?: string[]; card?: string; who?: string; /** Where the waiting card happens, as its text names it. */ place?: string; done?: boolean; drawn?: number; catch?: number; landed?: Inventory; harvest?: number; since?: number; tubs?: number };
   /** The day the household plot was last seen to. */
   side?: number;
   /** The seasons the household's field was last sown and weeded, which the harvest pays back. */
@@ -396,7 +396,7 @@ export type Actor = {
     precinct?: {
       id: string;
       name: string;
-      kind: "gov" | "palace" | "castle" | "customs";
+      kind: "gov" | "palace" | "castle" | "customs" | "scholar";
       govId?: import("../content/settlements/government").GovComplexId;
       strict?: boolean;
       bureaucrat?: boolean;

@@ -23,6 +23,7 @@ export type HullGeom = {
 const RAKE: Partial<Record<Hull["kind"], [number, number]>> = {
   "square-rigger": [0.07, 0.95],
   junk: [0.04, 0.92],
+  roundship: [0.12, 0.88],
   dhow: [0.1, 0.8],
   steamer: [0.06, 0.985],
 };
@@ -234,6 +235,18 @@ function paintSide(R: Raster, g: HullGeom, p: ShipPalette, level: ShipLevel, yea
   if (hull.kind === "dhow") {
     for (let i = 0; i < 14; i++) R.fill(bx + i * 0.9, g.YC - i * 1.4, 3, 2, p.wale[1]);
     R.fill(bx + 12, g.YC - 22, 3, 4, p.gilt[1]);
+  }
+  if (hull.kind === "roundship") {
+    // The stern post curls up and inboard like a goose's neck; the stem is a plain rounded timber.
+    for (let i = 0; i < 26; i++) {
+      const a = (i / 25) * 2.5, x = g.X0 + 5 - Math.sin(a) * 9 + i * 0.35, y = g.YC + 4 - i * 1.25;
+      R.fill(x, y, 4, 2, i > 21 ? p.gilt[1] : p.wale[1]);
+      R.set(x, y, i > 21 ? p.gilt[0] : p.rail[1]);
+    }
+    for (let i = 0; i < 9; i++) R.fill(bx + i * 0.7, g.YC + 4 - i * 1.5, 4, 2, p.wale[1]);
+    // The steering oar over the quarter.
+    const ox = g.X0 + 0.1 * hull.length * 16;
+    for (let y = g.south(ox) - 6; y < g.keel(ox) + 8; y++) R.fill(ox - (y - g.south(ox)) * 0.3, y, y > at(ox, 0.55) ? 7 : 3, 1, p.rail[y > at(ox, 0.55) ? 2 : 1]);
   }
   if (hull.kind === "steamer") {
     const ax = g.X0 + 0.95 * hull.length * 16, ay = at(ax, 0.2);

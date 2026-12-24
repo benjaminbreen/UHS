@@ -64,6 +64,11 @@ and do not serve as historical evidence.
 - **The author's earlier UHS geography catalog**: landscape descriptions in
   `scripts/data/legacy-areas.json`.
 
+- **Yale Bright Star Catalogue**, 5th revised edition (Hoffleit & Warren 1991,
+  VizieR V/50, fetched from vizier.cfa.harvard.edu): star positions, brightness,
+  colour and motion in `src/content/sky/stars.generated.json`, packed by
+  `scripts/pack-stars.py`.
+
 ## Historical evidence
 
 Sources cited by content live with the content: `src/content/packs.ts`,
