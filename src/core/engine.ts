@@ -104,6 +104,7 @@ import { prisonDailyGoals, prisonEnter, prisonNight, prisonServe } from "./priso
 import { prisonAt, prisonFromPrompt, prisonStyles } from "../content/prisons";
 import { fairAt, fairById, govRoomForRole, marketRoomForRole } from "../content/fairs";
 import { govSecurityFor } from "../content/settlements/government";
+import { seaRoutesFrom } from "../content/settlements/waterfronts";
 import { tombAt, tombStyle } from "../content/tombs";
 import { complexAct, complexGround, complexInspect, complexMap, complexTime, complexVerb, isComplexId, walkedArea, type ComplexHost } from "./complex";
 import { folkOffer, folkRobbed, type FolkHost } from "./tunnel-folk";
@@ -12868,6 +12869,14 @@ export class Engine {
       const fg = object.freight.good ?? "grain";
       interact("unload","Work the cargo sling",close && (object.inventory[fg]??0)>0,"Waiting for the next consignment");
     }
+    if(object.seaPassage){
+      interact("unload","Read sailings & harbour manifest",close,"Walk to the manifest board");
+      if(!(this.state.player.inventory["port-clearance"] ?? 0)){
+        const canPay = (this.state.player.inventory.coin ?? 0) >= 2;
+        interact("passage","Pay harbour dues for a port clearance (2 coins)",close && canPay,
+          !close ? "Walk to the manifest board" : "Costs 2 coins");
+      }
+    }
     const boat = this.ownBoat(object);
     if (boat) {
       const p = this.state.player;
@@ -16880,6 +16889,13 @@ export class Engine {
           const journey=(phase<240?600-phase:FERRY_PERIOD+600-phase);
           yield* this.advanceSteps(Math.ceil(journey));
           if(!p.dead){p.pos={...o.passage.destination,space:"outside"};this.event("You step off the cross-river ferry.");}
+        } else if(o?.seaPassage && (p.inventory.coin ?? 0) >= 2 && !(p.inventory["port-clearance"] ?? 0)){
+          p.inventory.coin = (p.inventory.coin ?? 0) - 2;
+          p.inventory["port-clearance"] = (p.inventory["port-clearance"] ?? 0) + 1;
+          o.seaPassage.duesPaid = true;
+          this.advance(60);
+          this.grantXp("trade", 12);
+          this.event(`You pay harbour dues at ${o.seaPassage.portName}. The customs clerk stamps your port clearance chit — harbour watchmen will wave you through the bonded quay.`);
         }
         break;
       case "salt-fish":
@@ -16917,6 +16933,15 @@ export class Engine {
           const store=this.object(o.freight.store);
           if(store && (o.inventory[fg]??0)>0){o.inventory[fg]!--;store.inventory[fg]=(store.inventory[fg]??0)+1;
             this.advance(60);this.event(`You land a sling of ${label} and enter it in the warehouse tally.`);}
+        } else if(o?.seaPassage){
+          const routes = seaRoutesFrom(this.world.pack.setting);
+          const cargoLine = o.seaPassage.cargoLabel ? `Inbound ${o.seaPassage.cargoLabel} clearing at the quay.` : "Harbour vessels clearing at the quay.";
+          const routeLine = routes.length
+            ? " Outward sailings posted: " + routes.map((r) => `${r.name} (${r.days} day${r.days === 1 ? "" : "s"}, ${r.fare} coins)`).join(", ") + ". Open the Region map to sail."
+            : " Coastal vessels depart with the morning tide.";
+          this.advance(30);
+          this.grantXp("wayfaring", 8);
+          this.event(`Harbour manifest · ${o.seaPassage.portName} · ${cargoLine}${routeLine}`);
         }
         break;
       case "launch":
@@ -19931,6 +19956,7 @@ export class Engine {
     const role = `${p.role} ${this.world.pack.setting?.role ?? ""}`;
     const ranked =
       (p.inventory["civic-seal"] ?? 0) > 0 ||
+      (precinct.kind === "customs" && ((p.inventory["port-clearance"] ?? 0) > 0 || /\b(?:customs|harbormaster|harbourmaster|pilot|captain|sailor|mariner|shipwright|dockworker|shahbandar|dogana|shibosi|portorium)\b/i.test(role))) ||
       /\b(?:ruler|king|queen|emperor|empress|prince|princess|noble|lord|lady|senator|deputy|minister|chancellor|vizier|magistrate|judge|mandarin|archivist|treasurer|scribe|clerk|secretary|ambassador|diplomat|guard|sentry|soldier|officer|captain|priest|priestess)\b/i.test(role);
 
     // Armed outsiders near an active precinct sentry receive an immediate warning, then arrest or live combat.

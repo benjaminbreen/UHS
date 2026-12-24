@@ -10,7 +10,9 @@ import { buildingModel } from "../../content/graphics/models";
 import { facingPropFrame } from "../../content/props/catalog";
 import { lampFor } from "../../content/settlements/ornaments";
 import { industrialized, modernity } from "../../content/settlements/modernity";
-import { portProfileFor } from "../../content/settlements/waterfronts";
+import { portCustomsFor, portProfileFor } from "../../content/settlements/waterfronts";
+import { harborVenueFor } from "../../content/fairs";
+import { watchman } from "./conveyances";
 import { cellKey, type SettlementPlan, type Rect, type Road } from "./types";
 import { navigableHull } from "../../core/watercraft";
 import { route } from "../../core/routing";
@@ -43,6 +45,7 @@ export type Harbor = {
   roadstead: Point;
   shed: Point;
   rails?: Point;
+  tug?: { x: number; y: number; heading: number };
 };
 const shift = (p: Point, x: number, y: number): Point => ({
   x: p.x + x,
@@ -527,6 +530,65 @@ export function planHarbor(
       const lamp = lampFor(pack);
       for (const [i, p] of [at(freight, 3, -3), at(freight, 3, 4)].entries())
         object("lamp-" + i, lamp.label, p, lamp.sprite);
+      // Harbour light at pier head and a steel tugboat standing off the pier.
+      const beaconSprite = s.year >= 1920 ? "harbor-lighthouse-modern" : "harbor-lighthouse-stone";
+      const headSpot = [at(freight, -20, 0), at(freight, 3, -6), at(freight, 3, 7)].find(
+        (p) => !plan.solid.has(cellKey(p.x, p.y)) && plan.objects.every((o) => o.pos.space !== "outside" || Math.abs(o.pos.x - p.x) > 1 || Math.abs(o.pos.y - p.y) > 1),
+      );
+      if (headSpot) object("lighthouse", s.year >= 1920 ? "Harbour light tower" : "Harbour stone lighthouse", headSpot, beaconSprite);
+      const tugHeading = axis === "x" ? (sign > 0 ? 2 : 6) : (sign > 0 ? 4 : 0);
+      const tugSpot = [at(freight, -14, -7), at(freight, -22, -5), at(freight, -25, 0)].find((p) => clear(p, 4, 3));
+      if (tugSpot) harbor.tug = { x: tugSpot.x, y: tugSpot.y, heading: tugHeading };
+      // Walk-in Harbormaster & Custom House beside the transit shed, with Port Police & passage board.
+      if (portSpec) {
+        const customs = portCustomsFor(s, portSpec.family);
+        const hComplex = harborVenueFor(portSpec.family, `${seed}:${plan.site.id}`);
+        const customBuilding = [
+          at(freight, 15, 14),
+          at(freight, 15, -14),
+          at(freight, 22, 12),
+          at(freight, 22, -12),
+        ]
+          .map((pt) => building(pt, customs.customsName, "worksite-wharf-store"))
+          .find((p) => buildable(p) && !plan.places.some((o) => p.x < o.x + o.w + 2 && p.x + p.w + 2 > o.x && p.y < o.y + o.h + 3 && p.y + p.h + 3 > o.y));
+        if (customBuilding) {
+          customBuilding.id = plan.site.id + "-customs-house";
+          customBuilding.claim = `harbor-customs-${portSpec.family}`;
+          customBuilding.description = customs.customsAbout;
+          customBuilding.venueRoom = { venue: hComplex.id, room: hComplex.entry };
+          install(customBuilding);
+          const board = object("passage-board", "Sailings & customs manifest board", shift(customBuilding.entrance, 2, 0), "harbor-departures");
+          board.description = `Posted steamship sailings, coastal passage fares and harbour manifest notices for ${s.location}.`;
+          board.seaPassage = { portName: s.location, family: portSpec.family, cargoLabel };
+          const guardSpot = shift(customBuilding.entrance, -2, 1);
+          if (sample(guardSpot.x, guardSpot.y).water >= 1 && !plan.solid.has(cellKey(guardSpot.x, guardSpot.y))) {
+            for (const night of [false, true]) {
+              const g = watchman(seed, pack, `${customBuilding.id}-watch${night ? "-n" : ""}`, [guardSpot, guardSpot], {
+                at: guardSpot, rest: guardSpot, night, torch: night, face: 2,
+                doing: `Keeping customs watch at ${customs.customsName}`,
+                precinct: { id: customBuilding.id, name: customs.customsName, kind: "customs", strict: false },
+              }, false, true);
+              g.role = customs.guardRole;
+              plan.actors.push(g);
+            }
+          }
+          const officerSpot = shift(customBuilding.entrance, 1, 1);
+          if (sample(officerSpot.x, officerSpot.y).water >= 1 && !plan.solid.has(cellKey(officerSpot.x, officerSpot.y))) {
+            const officer = watchman(seed, pack, `${customBuilding.id}-officer`, [officerSpot, officerSpot], {
+              at: officerSpot, rest: officerSpot, night: false, face: 2,
+              doing: `Checking steamship manifests at ${customs.customsName}`,
+              precinct: { id: customBuilding.id, name: customs.customsName, kind: "customs", strict: false, bureaucrat: true },
+            }, false, false);
+            officer.role = customs.officerRole;
+            plan.actors.push(officer);
+          }
+        } else {
+          // Even if the yard is tight, put the sailings & manifest board beside the freight warehouse.
+          const board = object("passage-board", "Sailings & customs manifest board", shift(warehouse.entrance, 5, 0), "harbor-departures");
+          board.description = `Posted steamship sailings, coastal passage fares and harbour manifest notices for ${s.location}.`;
+          board.seaPassage = { portName: s.location, family: portSpec.family, cargoLabel };
+        }
+      }
       parkLorry([shift(hand, 5, 1), shift(hand, -5, 2), shift(hand, 4, 5)]);
       return;
     }
@@ -657,6 +719,13 @@ export function planHarbor(
       at(ferry, 16, 6),
     ].entries())
       object("lamp-" + i, lamp.label, p, lamp.sprite);
+    const beaconSprite = s.year >= 1920 ? "harbor-lighthouse-modern" : "harbor-lighthouse-stone";
+    const headSpot = [at(freight, -20, 0), at(ferry, -20, 0)].find(
+      (p) => !plan.solid.has(cellKey(p.x, p.y)) && plan.objects.every((o) => o.pos.space !== "outside" || Math.abs(o.pos.x - p.x) > 1 || Math.abs(o.pos.y - p.y) > 1),
+    );
+    if (headSpot) object("lighthouse", s.year >= 1920 ? "Harbour light tower" : "Harbour stone lighthouse", headSpot, beaconSprite);
+    const tugSpot = [at(freight, -14, -7), at(freight, -22, -6)].find((p) => clear(p, 4, 3));
+    if (tugSpot) harbor.tug = { x: tugSpot.x, y: tugSpot.y, heading: sign > 0 ? 2 : 6 };
     const gateY=court.y+court.h-1;
     const booth=object("shelter","Ferry ticket booth",{x:court.gateX-3,y:gateY-2},"harbor-ticket-office");
     booth.prop="ferryTicketBooth";
@@ -969,44 +1038,57 @@ export function anchorageAt(a: Anchorage, clock: number) {
   return {merchant,lighter};
 }
 
-export function planAnchorage(plan: SettlementPlan, launch: Launch, store: Point, sample: Sample, limit: number, cargo: Anchorage["cargo"], moored = cargo === "grain") {
+export function planAnchorage(plan: SettlementPlan, launch: Launch, store: Point, sample: Sample, limit: number, cargo: Anchorage["cargo"], moored = cargo === "grain", river = false) {
   const n=launch.direction;
   const at=(d:number,k:number)=>shift(launch.water,n.x*d-n.y*k,n.y*d+n.x*k);
   const wet=(p:Point,clear:number)=>Math.abs(p.x)<limit-clear && Math.abs(p.y)<limit-clear &&
     sample(Math.round(p.x),Math.round(p.y)).water < -clear;
-  const water=(x:number,y:number)=>Math.abs(x)<limit && Math.abs(y)<limit && sample(x,y).water< -2;
-  const shallows=(x:number,y:number)=>Math.abs(x)<limit && Math.abs(y)<limit && sample(x,y).water< -1;
-  for(const side of [6,-6,10,-10]) {
-    let bank:Point|undefined, shore:Point|undefined;
-    for(let d=-10;d<=18;d++) {
-      const p=at(d,side);
-      if(sample(p.x,p.y).water>=1) bank=p;
-      if(bank && wet(p,moored ? 3 : 1.5) && [0,2,4,6].every(f=>navigableHull(p,f,false,shallows))) {shore=p;break;}
-    }
-    if(!bank || !shore || plan.solid.has(cellKey(bank.x,bank.y))) continue;
-    for(const [offshore,radius,span] of (moored ? [[7,0,0],[9,0,0],[6,0,0]] : [[15,9.9,18],[12,6,11],[10,3,14],[21,8,16]])) for(const sign of [1,-1]) {
-      const reach=span*sign;
-      const a:Anchorage={site:plan.site.id,cargo,anchor:at(offshore,side+sign*(moored ? 6 : 3)),outward:{x:n.x,y:n.y},shore,landing:bank,store,
-        radius,reach,porterPath:[]};
-      let clear=true;
-      if(moored){
-        const ship=anchorageAt(a,0).merchant;
-        clear=navigableHull(ship,ship.heading,true,water) && Math.abs(ship.x-bank.x)<=11 && ship.y-bank.y>=-5 && ship.y-bank.y<=10;
-      } else for(let i=0;i<=64 && clear;i++){
-        const angle=i*Math.PI/32,p=approachPoint(a,angle),next=approachPoint(a,angle+.001);
-        clear=navigableHull(p,bearing8(headingOf(next.x-p.x,next.y-p.y)),true,water);
+  const attempt = (compact: boolean) => {
+    const isMoored = compact ? true : moored;
+    const minWater = compact ? -0.6 : -2;
+    const minShallows = compact ? -0.35 : -1;
+    const water=(x:number,y:number)=>Math.abs(x)<limit && Math.abs(y)<limit && sample(x,y).water< minWater;
+    const shallows=(x:number,y:number)=>Math.abs(x)<limit && Math.abs(y)<limit && sample(x,y).water< minShallows;
+    const sides = compact ? [0, 4, -4, 8, -8] : [6, -6, 10, -10];
+    const stances = compact
+      ? [[5, 0, 0], [4, 0, 0], [6, 0, 0], [7, 0, 0]]
+      : isMoored
+        ? [[7, 0, 0], [9, 0, 0], [6, 0, 0]]
+        : [[15, 9.9, 18], [12, 6, 11], [10, 3, 14], [21, 8, 16]];
+    for(const side of sides) {
+      let bank:Point|undefined, shore:Point|undefined;
+      for(let d=-10;d<=18;d++) {
+        const p=at(d,side);
+        if(sample(p.x,p.y).water>=1) bank=p;
+        if(bank && wet(p,compact ? 1 : isMoored ? 3 : 1.5) && [0,2,4,6].every(f=>navigableHull(p,f,false,shallows))) {shore=p;break;}
       }
-      const alongside=lighterBerth(a);
-      const course=bearing8(headingOf(alongside.x-shore.x,alongside.y-shore.y));
-      for(let i=0;i<=24 && clear;i++)clear=navigableHull(between(shore,alongside,i/24),course,false,shallows);
-      if(!clear) continue;
-      const walk=route(bank,store,p=>plan.solid.has(cellKey(p.x,p.y)) || sample(p.x,p.y).water<.5 ? Infinity :
-        plan.traffic.has(cellKey(p.x,p.y)) ? 1 : 1.4,{maxNodes:4500});
-      if(walk.status!=="found") continue;
-      a.porterPath=[bank,...walk.path];
-      return a;
+      if(!bank || !shore || plan.solid.has(cellKey(bank.x,bank.y))) continue;
+      for(const [offshore,radius,span] of stances) for(const sign of [1,-1]) {
+        const reach=span*sign;
+        const a:Anchorage={site:plan.site.id,cargo,anchor:at(offshore,side+sign*(compact ? 4 : isMoored ? 6 : 3)),outward:{x:n.x,y:n.y},shore,landing:bank,store,
+          radius,reach,porterPath:[]};
+        let clear=true;
+        if(isMoored){
+          const ship=anchorageAt(a,0).merchant;
+          clear=navigableHull(ship,ship.heading,!compact,water) && Math.abs(ship.x-bank.x)<=11 && ship.y-bank.y>=-5 && ship.y-bank.y<=10;
+        } else for(let i=0;i<=64 && clear;i++){
+          const angle=i*Math.PI/32,p=approachPoint(a,angle),next=approachPoint(a,angle+.001);
+          clear=navigableHull(p,bearing8(headingOf(next.x-p.x,next.y-p.y)),true,water);
+        }
+        const alongside=lighterBerth(a);
+        const course=bearing8(headingOf(alongside.x-shore.x,alongside.y-shore.y));
+        for(let i=0;i<=24 && clear;i++)clear=navigableHull(between(shore,alongside,i/24),course,false,shallows);
+        if(!clear) continue;
+        const walk=route(bank,store,p=>plan.solid.has(cellKey(p.x,p.y)) || sample(p.x,p.y).water<.5 ? Infinity :
+          plan.traffic.has(cellKey(p.x,p.y)) ? 1 : 1.4,{maxNodes:4500});
+        if(walk.status!=="found") continue;
+        a.porterPath=[bank,...walk.path];
+        return a;
+      }
     }
-  }
+    return undefined;
+  };
+  return attempt(false) ?? (river ? attempt(true) : undefined);
 }
 
 const shipload=(cargo:Anchorage["cargo"], visual?: "sack" | "bale")=>(visual === "sack" || cargo==="grain") ? 72 : 3;
@@ -1022,7 +1104,7 @@ export type AnchorageMeta = {
 };
 
 export function installAnchorage(plan:SettlementPlan,a:Anchorage,facing:string,id:string,s:NonNullable<Pack["setting"]>,seed:string,sample:Sample,
-  paint:(r:Rect,t:"dirt"|"paving",reserve?:boolean)=>void, form: "fluyt"|"dhow" = "dhow", spice = false, meta?: AnchorageMeta) {
+  paint:(r:Rect,t:"dirt"|"paving",reserve?:boolean)=>void, form: "fluyt"|"dhow"|"junk"|"roundship"|"carrack" = "dhow", spice = false, meta?: AnchorageMeta) {
   const visual = meta?.cargoVisual ?? (a.cargo === "grain" ? "sack" : "bale");
   const sack = visual === "sack";
   const label = meta?.cargoLabel ?? (a.cargo === "grain" ? "Baltic grain" : a.cargo === "cloth" ? "cloth" : a.cargo.replace(/-/g, " "));

@@ -396,7 +396,7 @@ export type Actor = {
     precinct?: {
       id: string;
       name: string;
-      kind: "gov" | "palace" | "castle";
+      kind: "gov" | "palace" | "castle" | "customs";
       govId?: import("../content/settlements/government").GovComplexId;
       strict?: boolean;
       bureaucrat?: boolean;
@@ -463,6 +463,8 @@ export type WorldObject = {
   quayStock?: { item:ItemId; source:string; received:number; collected:number; carrying?:number };
   hoistedAt?: number;
   lighterage?: { cargo: ItemId; visual?: "sack" | "bale"; label?: string; store: string; porter: string; site: string; lift: number };
+  /** Quayside passage board / harbormaster's manifest desk: lets players book sea voyages and inspect manifests. */
+  seaPassage?: { portName: string; family: import("../content/settlements/waterfronts").PortFamilyId; cargoLabel?: string; duesPaid?: boolean };
   resource?: Resource;
   prop?: string;
   carriedBy?: "player";

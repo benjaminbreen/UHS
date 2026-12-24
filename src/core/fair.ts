@@ -27,7 +27,7 @@ const BRIBE = 5;
 const bribeCost = (run: FairRun, highSec = false) => (((run.warnings ?? 0) >= 2 ? BRIBE * 2 : BRIBE) * (highSec ? 2 : 1));
 
 function securityOf(h: ComplexHost, fair: Fair | undefined): GovSecurityProfile {
-  return govSecurityFor(h.world.pack.setting, fair?.gov, fair?.gov ? "gov" : "palace");
+  return govSecurityFor(h.world.pack.setting, fair?.gov, fair?.harbor ? "customs" : fair?.gov ? "gov" : "palace");
 }
 
 function playerArmed(h: ComplexHost): boolean {
@@ -49,6 +49,10 @@ function restrictionKind(h: ComplexHost, run: FairRun, toSpace: string): Restric
   const room = area?.palace?.room ?? fair.palace.room;
   const role = `${h.state.player.role} ${s?.role ?? ""} ${s?.brief?.work ?? ""}`;
 
+  if (fair.harbor) {
+    if (at.area === "bonded-vault" || room === "store") return TREASURY_ROLES.test(role) ? undefined : "treasury";
+    return undefined;
+  }
   if (fair.gov) {
     const sec = securityOf(h, fair);
     if (at.area === "treasury" || room === "store") return TREASURY_ROLES.test(role) ? undefined : "treasury";
@@ -213,9 +217,9 @@ export function fairInspect(h: ComplexHost, id: string): Inspection | undefined 
     const kind = restrictionKind(h, run, barred.to) ?? "private";
     const cost = bribeCost(run, kind === "treasury");
     const coinName = fair?.coin[1] ?? "coins";
-    const hasSeal = (p.inventory["civic-seal"] ?? 0) > 0;
+    const hasSeal = (p.inventory["civic-seal"] ?? 0) > 0 || (Boolean(fair?.harbor) && (p.inventory["port-clearance"] ?? 0) > 0);
     const parleyCmd = {
-      label: hasSeal ? "Present sealed dispatch" : "State your business / talk your way past",
+      label: hasSeal ? (fair?.harbor ? "Present stamped port clearance" : "Present sealed dispatch") : "State your business / talk your way past",
       enabled: !run.parleyed || hasSeal,
       reason: "Already questioned here",
       command: { type: "interact" as const, target: "fair-parley", action: "complex" as const },
@@ -273,8 +277,8 @@ export function fairVerb(h: ComplexHost) {
   const barred = barredExitNear(h, run, c.level);
   if (barred) {
     const fair = fairById(c.level.fair);
-    const hasSeal = (h.state.player.inventory["civic-seal"] ?? 0) > 0;
-    const preferParley = hasSeal || (Boolean(fair?.gov) && !run.parleyed);
+    const hasSeal = (h.state.player.inventory["civic-seal"] ?? 0) > 0 || (Boolean(fair?.harbor) && (h.state.player.inventory["port-clearance"] ?? 0) > 0);
+    const preferParley = hasSeal || (Boolean(fair?.gov || fair?.harbor) && !run.parleyed);
     const primary = fairInspect(h, preferParley ? "fair-parley" : "fair-bribe")?.affordances.find((a) => a.enabled);
     if (primary?.command.type === "interact") return { label: primary.label, target: primary.command.target };
   }
@@ -292,7 +296,7 @@ export function fairAct(h: ComplexHost, id: string) {
     const sec = securityOf(h, fair);
     const kind = restrictionKind(h, run, barred.to) ?? "private";
     const guard = doorGuard(h, c.level.space, p.pos);
-    const hasSeal = (p.inventory["civic-seal"] ?? 0) > 0;
+    const hasSeal = (p.inventory["civic-seal"] ?? 0) > 0 || (Boolean(fair?.harbor) && (p.inventory["port-clearance"] ?? 0) > 0);
     const speech = levelOf(p.skills?.speech);
     const penalty = (kind === "treasury" ? 0.25 : 0) + (run.warnings ?? 0) * 0.12;
     const chance = hasSeal ? 1 : Math.min(0.85, Math.max(0.18, 0.28 + speech * 0.12 - penalty));

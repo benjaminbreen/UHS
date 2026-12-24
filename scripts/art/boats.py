@@ -556,10 +556,12 @@ def review(out):
 def harbor_art(review_path=None, review_dhow=False):
     from art.atlas import pack_atlas
     from art.front_worksites import harbor_crane
-    from art.steamships import steamship, merchant_boat, cloth_bale
+    from art.steamships import steamship, merchant_boat, cloth_bale, harbor_tug
     items={}
     for form in ('harbor-ferry','coastal-freighter'):
         for heading in range(8):items[f'{form}-{heading}']=steamship(heading,form)
+    for heading in range(8):
+        items[f'harbor-tug-{heading}']=harbor_tug(heading)
     from art.props_b.terminal import terminal_art
     terminal_art(items)
     for heading in range(8):
@@ -609,9 +611,13 @@ def harbor_art(review_path=None, review_dhow=False):
             items[f'harbor-grain-landing-{direction}-{n}']=landing_skids(grain,direction,n)
     for heading in range(8):
         for finish in range(3):
-            for form in ('dhow','lighter','fluyt'):
+            for form in ('dhow','lighter','fluyt','junk','roundship','carrack'):
                 items[f'harbor-{form}-{finish}-{heading}']=merchant_boat(heading,form,finish=finish)
         items[f'harbor-fluyt-rig-{heading}']=merchant_boat(heading,'fluyt',rig=True)
+        for form in ('junk','roundship','carrack'):
+            for furled in (False,True):
+                tag=f'harbor-{form}-rig' + ('-furled' if furled else '')
+                items[f'{tag}-{heading}']=merchant_boat(heading,form,furled=furled,rig=True)
         for furled in (False,True):
             form='rig-furled' if furled else 'rig'
             for canvas in range(3):
@@ -822,11 +828,133 @@ def harbor_art(review_path=None, review_dhow=False):
         d.line((x+4,y+2,x+4,y-1,x+7,y-5),fill='#d7b881',width=2)
         d.line((x+6,y-8,x+10,y-8),fill='#635543');d.line((x+10,y+4,x+13,y+2),fill='#826b4f')
     im.info['anchor']=[30,50];items['harbor-platform-scale']=im
+
+    # Medieval & early-modern wooden treadwheel quay crane (Bruges / Gdansk / Venice / London).
+    cr=Image.new('RGBA',(98,118));d=ImageDraw.Draw(cr)
+    ink,oak_d,oak_m,oak_l,sh_d,sh_m,sh_l='#352e2d','#5a3d2b','#8a5d3b','#c4925e','#4a4c50','#6e7072','#9b9a94'
+    d.ellipse((14,96,70,114),fill=(42,38,40,88))
+    # Octagonal dressed-stone plinth.
+    d.polygon([(20,96),(28,88),(54,88),(62,96),(62,107),(54,111),(28,111),(20,107)],fill='#7b756c',outline=ink)
+    d.polygon([(20,96),(28,88),(54,88),(62,96),(54,101),(28,101)],fill='#aba392',outline='#58534d')
+    for x in (29,41,53):d.line((x,101,x,110),fill='#58534d')
+    # Timber drum house holding the double treadwheel.
+    d.rectangle((23,46,59,97),fill=oak_m,outline=ink)
+    d.rectangle((24,47,36,96),fill=oak_l)
+    d.rectangle((48,47,58,96),fill=oak_d)
+    for x in range(26,58,4):d.line((x,47,x,96),fill='#4f3628')
+    for y in (58,74,90):
+        d.line((23,y,59,y),fill=oak_d,width=2)
+        d.line((24,y-1,58,y-1),fill='#d4a66e')
+    # Arched doorway into the treadwheel base + dark wheel rim glimpse.
+    d.rectangle((34,74,47,96),fill='#2e2827',outline='#493426')
+    d.arc((36,77,46,92),180,360,fill='#9c6e44',width=2)
+    # Conical shingled roof cap with dormer opening for the boom.
+    d.polygon([(16,49),(41,14),(66,49),(58,53),(24,53)],fill=sh_m,outline=ink)
+    d.polygon([(17,49),(41,15),(41,52),(24,52)],fill=sh_l)
+    d.polygon([(41,15),(65,49),(58,52),(41,52)],fill=sh_d)
+    for row in range(22,49,5):
+        span=round((row-14)*0.72)
+        d.line((41-span,row,41+span,row),fill='#42454a')
+    d.rectangle((39,9,43,16),fill=oak_d,outline=ink);d.point((41,8),fill='#e0ba77')
+    # Projecting heavy braced oak jib boom, sheave wheel, rope and iron hook.
+    d.polygon([(52,37),(92,16),(94,21),(54,44)],fill=oak_l,outline=ink)
+    d.line((53,42,93,20),fill=oak_d,width=2)
+    d.line((55,58,79,28),fill=ink,width=5);d.line((55,57,78,28),fill=oak_m,width=3)
+    d.line((50,24,84,18),fill=ink,width=3);d.line((50,23,83,17),fill='#b98b56',width=1)
+    d.ellipse((86,15,95,24),fill='#5b6064',outline=ink);d.ellipse((89,18,92,21),fill='#d5b278')
+    d.line((91,24,91,82),fill='#9a7d56',width=2);d.line((90,24,90,82),fill='#d5b884')
+    d.rectangle((88,80,94,85),fill='#43474a',outline=ink)
+    d.arc((87,84,94,91),0,230,fill='#383c40',width=2)
+    cr.info['anchor']=[41,105];items['harbor-treadwheel-crane']=cr
+
+    # Ancient tiered limestone Pharos / harbor fire beacon (-1200..999).
+    ph=Image.new('RGBA',(66,126));d=ImageDraw.Draw(ph)
+    st_l,st_m,st_d,st_k='#e7d5ad','#c8b086','#977e5b','#473a2f'
+    d.ellipse((8,106,58,122),fill=(42,36,34,88))
+    # Tier 1: battered square ashlar podium.
+    d.polygon([(12,112),(15,64),(51,64),(54,112),(44,116),(22,116)],fill=st_m,outline=st_k)
+    d.polygon([(12,112),(15,64),(33,64),(33,115),(22,115)],fill=st_l)
+    d.polygon([(33,64),(51,64),(54,112),(44,115),(33,115)],fill=st_d)
+    for y in range(72,112,8):
+        d.line((14,y,52,y),fill='#826b4e')
+        for x in range(20+(y%16)//2,50,12):d.line((x,y,x,y+7),fill='#826b4e')
+    d.rectangle((13,60,53,65),fill=st_l,outline=st_k)
+    d.rectangle((28,94,38,113),fill='#382e29',outline='#5f4d3c')
+    # Tier 2: narrower octagonal upper shaft with arched light slits.
+    d.polygon([(18,60),(21,34),(45,34),(48,60)],fill=st_m,outline=st_k)
+    d.polygon([(18,60),(21,34),(33,34),(33,60)],fill=st_l)
+    d.polygon([(33,34),(45,34),(48,60),(33,60)],fill=st_d)
+    for x in (26,38):d.rectangle((x,42,x+2,52),fill='#3f352e')
+    d.rectangle((19,31,47,35),fill=st_l,outline=st_k)
+    # Tier 3: pillared lantern tholos + wrought-iron fire brazier & bright flame.
+    for x in (23,30,36,42):
+        d.rectangle((x,16,x+2,31),fill=st_l,outline=st_k)
+    d.ellipse((23,23,43,31),fill='#4b4039',outline=st_k)
+    d.polygon([(25,25),(33,6),(41,25),(37,28),(29,28)],fill='#e87c32')
+    d.polygon([(28,25),(33,11),(38,25)],fill='#f7c654')
+    d.polygon([(31,24),(33,16),(35,24)],fill='#fff5c4')
+    # Domed crowning canopy ring.
+    d.polygon([(20,16),(33,9),(46,16)],fill='#b86a46',outline=st_k)
+    d.line((22,16,44,16),fill='#e7c68c')
+    ph.info['anchor']=[33,114];items['harbor-beacon-ancient']=ph
+
+    # Classic tapered whitewashed masonry lighthouse (1000..1919).
+    lh=Image.new('RGBA',(60,134));d=ImageDraw.Draw(lh)
+    d.ellipse((10,114,50,129),fill=(38,38,42,88))
+    d.polygon([(14,120),(18,96),(42,96),(46,120),(38,124),(22,124)],fill='#7b7870',outline='#36383b')
+    d.polygon([(14,120),(18,96),(30,96),(30,123),(22,123)],fill='#a39d90')
+    d.rectangle((26,104,34,122),fill='#5d3c2b',outline='#342a26')
+    # Tapered whitewashed shaft with subtle limestone shading & dark stair slits.
+    d.polygon([(19,96),(23,36),(37,36),(41,96)],fill='#e2dcc8',outline='#3d4145')
+    d.polygon([(19,96),(23,36),(29,36),(29,96)],fill='#f5f0df')
+    d.polygon([(32,36),(37,36),(41,96),(34,96)],fill='#b7b5a7')
+    for y in (52,70,86):d.rectangle((28,y,31,y+6),fill='#38434a')
+    # Corbeled iron gallery deck & railing.
+    d.rectangle((17,33,43,37),fill='#474e52',outline='#2e3338')
+    d.line((17,27,43,27),fill='#363c40',width=2)
+    for x in range(18,44,5):d.line((x,27,x,34),fill='#4a5256')
+    # Glazed brass lantern room with glowing beacon core.
+    d.rectangle((22,16,38,33),fill='#e9b856',outline='#383d42')
+    d.rectangle((24,18,36,31),fill='#fce590')
+    d.ellipse((27,20,33,28),fill='#fff8d6')
+    for x in (26,30,34):d.line((x,16,x,33),fill='#495054')
+    # Verdigris copper dome & finial.
+    d.polygon([(20,17),(30,5),(40,17)],fill='#4e7d6c',outline='#2d4540')
+    d.polygon([(22,16),(30,6),(30,16)],fill='#78a894')
+    d.line((30,1,30,6),fill='#c8a962',width=2)
+    lh.info['anchor']=[30,122];items['harbor-lighthouse-stone']=lh
+
+    # Modern red-and-white banded steel/concrete harbor light (1920..2060).
+    lm=Image.new('RGBA',(60,134));d=ImageDraw.Draw(lm)
+    d.ellipse((10,114,50,129),fill=(36,38,44,88))
+    d.polygon([(15,120),(18,100),(42,100),(45,120),(38,124),(22,124)],fill='#6f7679',outline='#33393e')
+    d.polygon([(15,120),(18,100),(30,100),(30,123),(22,123)],fill='#959d9e')
+    # Alternating crisp red/white daymark bands up the cylindrical concrete tower.
+    bands=[(100,84,'#b94134','#da5948','#862d26'),(84,68,'#e5e4dc','#f7f6ee','#b9bbb4'),
+           (68,52,'#b94134','#da5948','#862d26'),(52,36,'#e5e4dc','#f7f6ee','#b9bbb4')]
+    for y0,y1,mid_c,lit_c,sh_c in bands:
+        t0,t1=(100-y0)/64,(100-y1)/64
+        w0,w1=11-t0*3.5,11-t1*3.5
+        d.polygon([(round(30-w0),y0),(round(30-w1),y1),(round(30+w1),y1),(round(30+w0),y0)],fill=mid_c,outline='#353b40')
+        d.polygon([(round(30-w0)+1,y0),(round(30-w1)+1,y1),(29,y1),(29,y0)],fill=lit_c)
+        d.polygon([(33,y1),(round(30+w1),y1),(round(30+w0),y0),(33,y0)],fill=sh_c)
+    d.rectangle((27,104,33,121),fill='#384046',outline='#262b30')
+    # Steel catwalk gallery, bright glass Fresnel drum, red cap & radar mast.
+    d.rectangle((16,33,44,37),fill='#4a5258',outline='#2b3036')
+    d.line((16,27,44,27),fill='#c9ced0',width=1)
+    for x in range(17,45,5):d.line((x,27,x,33),fill='#6c767c')
+    d.rectangle((22,17,38,33),fill='#82b8c4',outline='#313940')
+    d.rectangle((25,19,35,31),fill='#f9eb9b')
+    d.ellipse((27,21,33,29),fill='#ffffff')
+    d.polygon([(20,17),(30,8),(40,17)],fill='#b83e32',outline='#33393e')
+    d.line((30,2,30,9),fill='#d2d6d8',width=2);d.line((25,5,35,5),fill='#4c545a',width=2)
+    lm.info['anchor']=[30,122];items['harbor-lighthouse-modern']=lm
+
     from art.shadows import sprite_cast
     from art.stamp import write_stamp
     phases=json.loads((ROOT/'src/content/graphics/lighting.json').read_text())
     for key,im in list(items.items()):
-        if key.startswith(('harbor-stack','harbor-coil-yard','harbor-flood','harbor-reefer','harbor-lorry','harbor-ticket-office','harbor-fence','harbor-gate','harbor-river-')):
+        if key.startswith(('harbor-stack','harbor-coil-yard','harbor-flood','harbor-reefer','harbor-lorry','harbor-ticket-office','harbor-fence','harbor-gate','harbor-river-','harbor-treadwheel-crane','harbor-beacon-','harbor-lighthouse-')):
             im.info['shadowAnchor']=im.info['anchor']
             im.info['upright']=False
             items.update(sprite_cast(key,im,None,phases))

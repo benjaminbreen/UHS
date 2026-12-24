@@ -225,8 +225,13 @@ export class HarborLayer {
               Math.round(y+(-dy*(length+trail)+dx*side*(2+trail*.32))*.68),3,1);
           }
         }
-        const fluyt=id==="merchant" && boat.sprite.startsWith("harbor-fluyt-");
-        const hull=id==="lighter" ? id : fluyt ? "fluyt" : "dhow";
+        const hull = id === "lighter"
+          ? "lighter"
+          : boat.sprite.startsWith("harbor-junk-") ? "junk"
+          : boat.sprite.startsWith("harbor-roundship-") ? "roundship"
+          : boat.sprite.startsWith("harbor-carrack-") ? "carrack"
+          : boat.sprite.startsWith("harbor-fluyt-") ? "fluyt"
+          : "dhow";
         const bob=Math.round(Math.sin(clock*.075+length));
         draw(id,`harbor-${hull}-${v.finish}-${ship.heading}`,x,y+bob,y+5)?.setVisible(true);
         const deck=(u:number,v:number,z:number)=>({x:x+dx*u-dy*v,y:y+(dy*u+dx*v)*.68-z+bob});
@@ -255,7 +260,12 @@ export class HarborLayer {
         this.seats.set(v.skipper,{...(player?deck(length*.44,0,id==="merchant"?23:12):helm),depth:y+9,moving:ship.moving,rowing:rowing && !player});
         if(player)this.seats.set("player",{...helm,depth:y+9,moving:ship.moving,rowing});
         if(id==="merchant"){
-          const rig=fluyt ? "fluyt-rig" : (ship.moving ? "rig-" : "rig-furled-")+(v.canvas??0);
+          const rig =
+            hull === "fluyt"
+              ? "fluyt-rig"
+              : hull === "junk" || hull === "roundship" || hull === "carrack"
+                ? `${hull}-rig${ship.moving ? "" : "-furled"}`
+                : (ship.moving ? "rig-" : "rig-furled-") + (v.canvas ?? 0);
           draw(id+"/rig",`harbor-${rig}-${ship.heading}`,x,y+bob,y+10)?.setVisible(true);
         }
       }
@@ -361,6 +371,23 @@ export class HarborLayer {
           .fillStyle(i % 2 ? 0xa4a9a3 : 0x829294, 0.32 * (1 - life))
           .fillRect(px, py, size + 2, Math.max(2, size - 1));
         smoke.fillRect(px + 1, py - 1, size - 1, size + 1);
+      }
+    }
+    if (h.tug) {
+      const tx = h.tug.x * 16 + 8, ty = h.tug.y * 16 + 8;
+      const bob = Math.round(Math.sin(clock * 0.09 + 1.3));
+      const tg = this.water.get("tug") ?? this.scene.add.graphics();
+      this.water.set("tug", tg);
+      tg.clear().setDepth(ty + 4);
+      for (let i = 0; i < 6; i++) {
+        const rx = tx - 38 + i * 15 + Math.round(Math.sin(clock * 0.07 + i) * 2);
+        tg.fillStyle(i % 2 ? 0x90b9b2 : 0xdde9d5, 0.45).fillRect(rx, ty + 14 + (i % 2) * 3, 6, 1);
+      }
+      draw("harbor-tug", `harbor-tug-${h.tug.heading}`, tx, ty + bob, ty + 6)?.setVisible(true);
+      for (let i = 0; i < 3; i++) {
+        const life = ((clock * 0.09 + i * 6) % 18) / 18;
+        const sx = Math.round(tx - 6 + life * 14), sy = Math.round(ty - 46 + bob - life * 18);
+        smoke.fillStyle(0x9ca29f, 0.28 * (1 - life)).fillRect(sx, sy, 3 + Math.floor(life * 3), 2 + Math.floor(life * 2));
       }
     }
     const cx = h.crane.x * 16 + 8, cy = h.crane.y * 16 + 8;

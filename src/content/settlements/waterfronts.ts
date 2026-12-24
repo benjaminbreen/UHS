@@ -1,6 +1,7 @@
 import type { InteriorProfile, Look } from "../interiors/types";
 import { bce } from "../history/dates";
 import type { WorldSetting } from "../geography/types";
+import { places } from "../geography/places";
 import { hullWeights, waterOf, type FishingMethod } from "../economy/fishing";
 import { lifeway } from "./lifeways";
 import { industrialized } from "./modernity";
@@ -447,6 +448,161 @@ export function portProfileFor(s: WorldSetting, place?: string, radius?: number)
 }
 
 /** Whether a settlement's shoreline should be engineered with a masonry/timber quay bulkhead. */
+export type PortCustomsSpec = {
+  customsName: string;
+  customsAbout: string;
+  officerRole: string;
+  guardRole: string;
+  tavernName: string;
+  tavernAbout: string;
+  tavernItem: string;
+  chandlerName: string;
+  chandlerAbout: string;
+  chandlerItem: string;
+};
+
+/** Period- and region-authentic customs house, sailors' tavern, and ship chandler metadata for a maritime port. */
+export function portCustomsFor(s: WorldSetting, family: PortFamilyId): PortCustomsSpec {
+  const lon = s.lon, lat = s.lat, year = s.year;
+  const japan = s.culture === "east-asian" && inBox(lon, lat, 128, 30, 146, 46);
+  const med = inBox(lon, lat, -6, 30, 36, 46);
+  switch (family) {
+    case "ancient-med-nile":
+      return {
+        customsName: "Harbour Portorium & Customs",
+        customsAbout: "Limenarchs and customs scribes weigh incoming grain, oil and wine, stamp terracotta seals, and collect harbour dues.",
+        officerRole: "Portorium Collector",
+        guardRole: "Limenarch's Guard",
+        tavernName: "Quayside Sailors' Thermopolium",
+        tavernAbout: "Stone-countered wine shop where deckhands and grain pilots drink watered wine and swap sea routes.",
+        tavernItem: "wine",
+        chandlerName: "Ship Chandler & Cordage Store",
+        chandlerAbout: "Coils of hemp hawser, pine pitch, linen sailcloth and spare oars stacked beside the mole.",
+        chandlerItem: "wood",
+      };
+    case "medieval-euro":
+      return {
+        customsName: med ? "Dogana & Harbour Customs" : "Staple Custom House",
+        customsAbout: med
+          ? "Venetian-style sea customs house where scribes assess Levantine spices, wine and cloth before release to the city."
+          : "Stone weighhouse and customs hall collecting tonnage dues and sealing foreign consignments.",
+        officerRole: med ? "Dogana Clerk" : "Harbormaster",
+        guardRole: med ? "Dogana Watchman" : "Customs Watchman",
+        tavernName: med ? "Osteria del Porto" : "Quayside Mariners' Tavern",
+        tavernAbout: "Low-beamed dockside taproom filled with carrack crews, pilots and lightermen coming off watch.",
+        tavernItem: "wine",
+        chandlerName: "Ship Chandler & Sailmaker",
+        chandlerAbout: "Tarred rigging, canvas bolts, wooden blocks and salt provisions for outbound crews.",
+        chandlerItem: "cloth-bolt",
+      };
+    case "indian-ocean-dhow":
+      return {
+        customsName: "Shahbandar's Customs House",
+        customsAbout: "The port master's shaded court where monsoon manifests are tallied, customs duties levied, and merchants assigned berths.",
+        officerRole: "Shahbandar's Clerk",
+        guardRole: "Diwan Port Watch",
+        tavernName: year >= 1500 ? "Monsoon Coffee & Tea House" : "Harbour Sherbet & Tea Court",
+        tavernAbout: "Breezy waterfront pavilion where dhow nakhodas, pilots and caravan brokers gather between tides.",
+        tavernItem: year >= 1500 ? "coffee" : "tea",
+        chandlerName: "Rigging & Coir Chandler",
+        chandlerAbout: "Coir rope, shark-oil caulking, teak spars and woven cotton sails for monsoon voyages.",
+        chandlerItem: "cloth-bolt",
+      };
+    case "east-asian-junk":
+      return {
+        customsName: japan ? "Bugyōsho Harbour Office" : "Shibosi Maritime Customs",
+        customsAbout: japan
+          ? "Magistrate's waterfront office inspecting foreign cargo manifests, tallying silver and issuing berth permits."
+          : "Imperial maritime trade superintendency taxing silk, porcelain and tea cargoes and sealing bonded godowns.",
+        officerRole: japan ? "Harbour Magistrate Clerk" : "Maritime Trade Officer",
+        guardRole: japan ? "Bugyōsho Guard" : "Shibosi Patrol",
+        tavernName: japan ? "Wharfside Sake & Tea House" : "Harbour Tea & Wine Pavilion",
+        tavernAbout: "Lantern-lit waterside hall serving warm rice wine and tea to junk crews and river pilots.",
+        tavernItem: japan ? "rice-wine" : "tea",
+        chandlerName: "Junk Chandler & Rope Store",
+        chandlerAbout: "Bamboo sail battens, tung-oil caulking, hemp hawsers and camphor planks for coastal junks.",
+        chandlerItem: "wood",
+      };
+    case "atlantic-sail":
+      return {
+        customsName: "Custom House & Weighhouse",
+        customsAbout: "Tall-windowed port custom house with its Long Room for ship's masters, tidewaiters' watch desk and bonded cellars.",
+        officerRole: "Customs Gauger",
+        guardRole: "Tidewaiter",
+        tavernName: "The Anchor & Compass Tavern",
+        tavernAbout: "Smoky quayside tavern where deep-water sailors sign articles, hear shipping news and drink rum or wine.",
+        tavernItem: "wine",
+        chandlerName: "Ship Chandler & Cooper",
+        chandlerAbout: "Salt provisions, sailcloth bolts, oak staves, tar barrels and brass compasses for Atlantic crossings.",
+        chandlerItem: "salt",
+      };
+    case "industrial-steam":
+      return {
+        customsName: "Harbormaster & Custom House",
+        customsAbout: "Masonry port office managing berth assignments, steamship manifests, bonded freight sheds and maritime clearances.",
+        officerRole: "Customs Inspector",
+        guardRole: "Port Police",
+        tavernName: "Dockside Seamen's Tavern",
+        tavernAbout: "Brisk harbourfront public house crowded with stevedores, stokers, tug crews and coastal mates.",
+        tavernItem: "coffee",
+        chandlerName: "Marine Chandler & Outfitter",
+        chandlerAbout: "Steel wire hawsers, oilskins, brass lanterns, boiler fittings and ships' stores.",
+        chandlerItem: "wood",
+      };
+    case "modern-port":
+      return {
+        customsName: "Port Authority & Customs",
+        customsAbout: "Modern harbour control and customs inspection office overseeing vessel traffic, bonded freight and crew clearances.",
+        officerRole: "Customs Inspector",
+        guardRole: "Port Police",
+        tavernName: "Harbour Crew Café",
+        tavernAbout: "All-hours dockside diner and coffee bar for crane operators, pilots, lorry drivers and merchant crew.",
+        tavernItem: "coffee",
+        chandlerName: "Marine Supply Store",
+        chandlerAbout: "Mooring lines, safety gear, marine hardware and vessel provisions.",
+        chandlerItem: "wood",
+      };
+  }
+}
+
+export type SeaRoute = {
+  placeId: string;
+  name: string;
+  lon: number;
+  lat: number;
+  km: number;
+  days: number;
+  fare: number;
+};
+
+/** Real coastal destination ports reachable by sea from a port setting, scaled by era sailing range and speed. */
+export function seaRoutesFrom(s: Pick<WorldSetting, "placeId" | "lon" | "lat" | "year"> | undefined, limit = 3): SeaRoute[] {
+  if (!s) return [];
+  const rad = Math.PI / 180;
+  const distKm = (lon: number, lat: number) => {
+    const dLat = (lat - s.lat) * rad, dLon = (lon - s.lon) * rad;
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(s.lat * rad) * Math.cos(lat * rad) * Math.sin(dLon / 2) ** 2;
+    return Math.round(6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+  };
+  const maxKm = s.year < 500 ? 1500 : s.year < 1500 ? 2200 : s.year < 1885 ? 3600 : 6000;
+  const kmPerDay = s.year < 500 ? 110 : s.year < 1500 ? 155 : s.year < 1885 ? 220 : s.year < 1970 ? 520 : 740;
+  const seen = new Set<string>();
+  const out: SeaRoute[] = [];
+  for (const pl of places) {
+    if (pl.id === s.placeId || pl.settlement === "village" || pl.water === "none") continue;
+    if (!pl.water.startsWith("coast") && pl.water !== "island" && pl.water !== "ocean") continue;
+    if (seen.has(pl.name)) continue;
+    const km = distKm(pl.lon, pl.lat);
+    if (km < 45 || km > maxKm) continue;
+    seen.add(pl.name);
+    const days = Math.max(1, Math.round(km / kmPerDay));
+    const fare = Math.max(2, Math.min(8, Math.ceil(days * 0.75) + 1));
+    out.push({ placeId: pl.id, name: pl.name, lon: pl.lon, lat: pl.lat, km, days, fare });
+  }
+  out.sort((a, b) => a.km - b.km);
+  return out.slice(0, limit);
+}
+
 export function portQuay(s: WorldSetting, place?: string): { style: "sett" | "plank"; piers: boolean } | undefined {
   if (docklands(s)) return { style: "sett", piers: true };
   const p = portProfileFor(s, place);

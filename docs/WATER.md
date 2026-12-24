@@ -88,7 +88,12 @@ under `ICE_THIN` the ice is drawn as a dark outlined pool.
   `waterVisual.quay` (`"sett"` or `"plank"`). `portQuay()` (`waterfronts.ts`)
   engineers full masonry bulkheads with 4-way piers for industrial/modern ports
   (`docklands`) and masonry or timber quays (without modern finger piers) for
-  pre-industrial major ports (`portProfileFor`). `quayPixel` in
+  pre-industrial major ports (`portProfileFor`). Sailing and steam ports render
+  regional hull sprites (`junk`, `roundship`, `carrack`, `dhow`, `fluyt`,
+  `coastal-freighter`, `harbor-tug`), period quay landmarks (treadwheel cranes,
+  ancient Pharos beacons, stone/modern lighthouses), global boatyards/shipyards
+  (`boatyards.ts`), and customs house quarters with port-watch sentries,
+  manifest/sea-passage boards and walk-in complexes (`src/content/harbor/plan.ts`). `quayPixel` in
   `material-edges.ts` draws individual coping stones, the wet foot of the masonry,
   timber edge beams and the laid apron. South-facing edges expose more wall.
   Ground and water tiles follow the same shoreline distance field. The

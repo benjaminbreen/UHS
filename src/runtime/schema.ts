@@ -566,6 +566,7 @@ const actor = z.object({
 const object = z.object({
   vessel: z.object({form:z.enum(["merchant","lighter"]), site:z.string(), skipper:z.string(), finish:z.number(), canvas:z.number().optional(), heading:z.number().int().min(0).max(7), manual:z.boolean().optional(), underway:z.boolean().optional(), lastMove:z.number().optional(), loadCall:z.number().int().optional()}).optional(),
   lighterage: z.object({cargo:item,visual:z.enum(["sack","bale"]).optional(),label:z.string().optional(),store:z.string(),porter:z.string(),site:z.string(),lift:z.number().int()}).optional(),
+  seaPassage: z.object({portName:z.string(),family:z.enum(["ancient-med-nile","medieval-euro","indian-ocean-dhow","east-asian-junk","atlantic-sail","industrial-steam","modern-port"]),cargoLabel:z.string().optional(),duesPaid:z.boolean().optional()}).optional(),
   shopSupply: z.object({source:z.string(),input:item,item,yield:z.number().int().positive(),limit:z.number().int().positive()}).optional(),
   market:z.object({kind:z.enum(marketKinds),store:z.string().optional()}).optional(),
   consignment: z.object({item,days:z.number().int().positive(),units:z.number().int().positive()}).optional(),

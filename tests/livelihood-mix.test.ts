@@ -634,7 +634,9 @@ it("keeps domestic craft work available where processing profiles are not yet au
 it("requires a staffed boatyard only within the authored region, period and new revision",()=>{
   const s=settingFor("Boatwright in London 1650");
   expect(worksitesFor(s).some(p=>p.kind==="boatyard")).toBe(true);
-  for(const changed of [{worksiteRevision:2 as const},{year:1200},{year:1900},{lon:139.7,lat:35.7}])
+  for(const covered of [{year:1900},{lon:139.7,lat:35.7}])
+    expect(worksitesFor({...s,...covered}).some(p=>p.kind==="boatyard")).toBe(true);
+  for(const changed of [{worksiteRevision:2 as const},{year:1200},{year:-2000},{lon:-155.5,lat:19.6}])
     expect(worksitesFor({...s,...changed}).some(p=>p.kind==="boatyard")).toBe(false);
   const pack=packForSetting(s),plan=workPlan();
   expect(localWorkContext(plan,pack,"boatwright").livelihoods.some(l=>l.id==="boatwright")).toBe(false);

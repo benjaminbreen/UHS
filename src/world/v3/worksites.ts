@@ -11,7 +11,7 @@ import type { Rect, SettlementPlan } from "./types";
 import type { Sample } from "./roads";
 import { installAnchorage, planAnchorage } from "./harbor";
 import { launchAt, shoreDirections, type Launch } from "./shoreline";
-import { fishingWaterfront, sailingPort } from "../../content/settlements/waterfronts";
+import { fishingWaterfront, portProfileFor, sailingPort } from "../../content/settlements/waterfronts";
 import { industrialized, motorized } from "../../content/settlements/modernity";
 import { infillStone, streetPalette } from "../../content/settlements/streets/palettes";
 
@@ -57,7 +57,8 @@ export function planWorksites(
   const placed = new Set<string>();
   let processingCount = 0;
   const role = s.role?.toLowerCase().replace(/ /g,"-");
-  const priority=(p:ReturnType<typeof worksitesFor>[number])=>p.roles?.includes(role??"") || p.kind==="boatyard" && !!fishingWaterfront(s);
+  const isPortCity = !!portProfileFor(s, plan.site.namedId ?? (plan.site.home ? s.placeId : undefined), radius);
+  const priority=(p:ReturnType<typeof worksitesFor>[number])=>p.roles?.includes(role??"") || p.kind==="boatyard" && (!!fishingWaterfront(s) || isPortCity);
   const overlook = s.placeId === "overlook-hotel";
   const profiles = worksitesFor(s).sort((a,b) =>
     (overlook ? Number(b.kind === "inn") - Number(a.kind === "inn") : 0) ||
@@ -67,7 +68,7 @@ export function planWorksites(
     (a.revision && b.revision ? Number(!a.essential)-Number(!b.essential) || Number(!priority(a))-Number(!priority(b)) ||
     random(seed,"worksite-order",a.id)-random(seed,"worksite-order",b.id) : 0));
   for (const profile of profiles) {
-    if (profile.revision && !profile.essential && processingCount >= 2) continue;
+    if (profile.revision && !profile.essential && !(profile.kind === "boatyard" && isPortCity) && processingCount >= 2) continue;
     const slot = profile.kind === "caravanserai" ? "inn" : profile.kind;
     if (placed.has(slot)) continue;
     const station = CRAFT_STATION[profile.kind];

@@ -590,9 +590,88 @@ it("selects procedural global port profiles across eras, supports N/S piers, and
   const gzPile = gzPlan.objects.find((o) => o.lighterage?.site === gzSite.id)!;
   const gzStore = gzPlan.objects.find((o) => o.id === gzPile.lighterage!.store)!;
   const gzMerchant = gzPlan.objects.find((o) => o.id === gzSite.id + "-merchant")!;
+  expect(gzMerchant.sprite.startsWith("harbor-junk-")).toBe(true);
   const gzLighter = gzPlan.objects.find((o) => o.id === gzSite.id + "-lighter")!;
   const gzPorter = gzPlan.actors.find((a) => a.id === gzPile.lighterage!.porter)!;
   gzLighter.pos = { ...gzMerchant.pos };
   serviceAnchorage(gzPile, gzStore, gzMerchant, gzLighter, 1300, gzPorter);
   expect(gzLighter.inventory.silk).toBeGreaterThan(0);
+});
+
+it("bakes regional hulls & landmarks, places customs quarters with port sentries, expands shipyards, and runs sea passage manifests", async () => {
+  const fs = await import("node:fs");
+  const harborAtlas = JSON.parse(fs.readFileSync("public/packs/harbor.json", "utf8")) as { frames: Record<string, unknown> };
+  for (const key of [
+    "harbor-junk-0-2", "harbor-junk-rig-2", "harbor-junk-rig-furled-2",
+    "harbor-roundship-0-2", "harbor-roundship-rig-2", "harbor-roundship-rig-furled-2",
+    "harbor-carrack-0-2", "harbor-carrack-rig-2", "harbor-carrack-rig-furled-2",
+    "harbor-tug-2", "harbor-treadwheel-crane",
+    "harbor-beacon-ancient", "harbor-lighthouse-stone", "harbor-lighthouse-modern",
+  ]) expect(harborAtlas.frames[key], `harbor frame ${key}`).toBeDefined();
+
+  const { portCustomsFor, seaRoutesFrom } = await import("../src/content/settlements/waterfronts");
+  const { harborVenueFor, fairById } = await import("../src/content/fairs");
+  const { govSecurityFor } = await import("../src/content/settlements/government");
+  const { worksitesFor } = await import("../src/content/settlements/worksites");
+
+  // All 7 maritime families produce walk-in 6-room Customs & Dockyard complexes with guarded bonded vaults.
+  for (const fam of ["ancient-med-nile", "medieval-euro", "indian-ocean-dhow", "east-asian-junk", "atlantic-sail", "industrial-steam", "modern-port"] as const) {
+    const complex = harborVenueFor(fam, "harbor-test");
+    expect(fairById(complex.id)?.harbor).toBe(fam);
+    expect(complex.areas.length).toBe(6);
+    expect(complex.areas.some((a) => a.id === "bonded-vault" && a.palace?.room === "store")).toBe(true);
+  }
+
+  // Global boatyard/shipyard coverage across antiquity, Mediterranean, East Asia, Indian Ocean, Atlantic & industrial eras.
+  for (const [prompt, expectedYard] of [
+    ["A merchant in Alexandria, 100 BCE", "ancient-med-shipyard"],
+    ["A merchant in Venice, 1520", "mediterranean-arsenal"],
+    ["A merchant in Nagasaki, 1640", "junk-yard"],
+    ["A merchant in Kilwa, 1400", "dhow-yard"],
+    ["A merchant in Havana, 1760", "atlantic-naval-dockyard"],
+    ["A dockworker in Marseille, 1920", "industrial-steel-shipyard"],
+  ] as const) {
+    const r = resolveSetting(prompt, "yard-check");
+    if ("error" in r) throw Error(r.error);
+    const yards = worksitesFor(r.setting).filter((w) => w.kind === "boatyard");
+    expect(yards.some((w) => w.id === expectedYard), `${prompt} -> ${yards.map((w) => w.id)}`).toBe(true);
+  }
+
+  // Venice 1520 sailing port: carrack hull, treadwheel crane, customs house with walk-in venueRoom,
+  // Dogana port sentries, ship chandler, sailors' tavern, and interactive sea-passage manifest board.
+  const venRes = resolveSetting("A merchant in Venice, 1520", "ven-phase3");
+  if ("error" in venRes) throw Error(venRes.error);
+  const venSet = { ...integratedSetting(venRes.setting), settlement: "port" as const, water: "coast-s" as const };
+  const venPack = packForSetting(venSet);
+  const venSample = (_x: number, y: number) => ({ ...flat(), water: 44 - y });
+  const venSite = { id: "ven", cx: 0, cy: 0, home: true, center: { x: 0, y: 0 }, profile: settlementProfile(venSet) };
+  const venPlan = planSettlement(venSite, venPack, "ven-phase3", venSample, []);
+  const venShip = venPlan.objects.find((o) => o.id === "ven-merchant")!;
+  expect(venShip.sprite.startsWith("harbor-carrack-")).toBe(true);
+  expect(venPlan.objects.some((o) => o.sprite === "harbor-treadwheel-crane")).toBe(true);
+  expect(venPlan.objects.some((o) => o.sprite === "harbor-lighthouse-stone")).toBe(true);
+  const customs = venPlan.places.find((p) => p.claim === "harbor-customs-medieval-euro");
+  expect(customs?.venueRoom?.venue).toMatch(/^harbor-medieval-euro-/);
+  expect(venPlan.actors.some((a) => a.post?.precinct?.kind === "customs")).toBe(true);
+  expect(govSecurityFor(venSet, undefined, "customs").guardTitle).toBe("Dogana Watchman");
+  expect(portCustomsFor(venSet, "medieval-euro").customsName).toContain("Dogana");
+  expect(venPlan.places.some((p) => p.id.endsWith("-ship-chandler"))).toBe(true);
+  expect(venPlan.places.some((p) => p.id.endsWith("-sailors-tavern"))).toBe(true);
+  expect(venPlan.objects.some((o) => o.seaPassage?.family === "medieval-euro")).toBe(true);
+  expect(seaRoutesFrom(venSet).length).toBeGreaterThanOrEqual(2);
+
+  // Narrow river port (Guangzhou 1650 on a 12-cell river channel) lands its silk junk via compact river berth.
+  const rivRes = resolveSetting("A merchant in Guangzhou, 1650", "gz-river");
+  if ("error" in rivRes) throw Error(rivRes.error);
+  const rivSet = { ...integratedSetting(rivRes.setting), settlement: "port" as const, water: "river-ew" as const };
+  const rivPack = packForSetting(rivSet);
+  const rivSample = (_x: number, y: number) => ({
+    ...flat(),
+    kind: "river" as const,
+    water: y < 34 ? 34 - y : y > 46 ? y - 46 : -Math.min(y - 34, 46 - y),
+  });
+  const rivSite = { id: "gzr", cx: 0, cy: 0, home: true, center: { x: 0, y: 0 }, profile: settlementProfile(rivSet) };
+  const rivPlan = planSettlement(rivSite, rivPack, "gz-river", rivSample, []);
+  expect(rivPlan.anchorage).toBeDefined();
+  expect(rivPlan.objects.find((o) => o.id === "gzr-merchant")?.sprite.startsWith("harbor-junk-")).toBe(true);
 });

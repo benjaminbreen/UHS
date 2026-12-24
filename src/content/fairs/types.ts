@@ -109,6 +109,8 @@ export type Fair = {
   market?: import("../settlements/markets").MarketComplexId;
   /** Set on procedurally planned monumental government & civic complexes. */
   gov?: import("../settlements/government").GovComplexId;
+  /** Set on procedurally planned port customs house & dockyard complexes. */
+  harbor?: import("../settlements/waterfronts").PortFamilyId;
   /** What someone who starts here by a prompt is, when not a visitor. */
   role?: string;
   /** Cells to a plan unit, for areas placed by `at`. */
