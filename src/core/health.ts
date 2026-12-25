@@ -336,7 +336,7 @@ export function updateCourse(ail: Ailment, clock: number) {
   const duration = Math.max(3600, clock - ail.since);
   const care = Math.min(1, i.support / duration), rest = Math.min(1, i.rest / duration), strain = Math.min(1, i.strain / duration);
   const received = (until: number | undefined, length: number) => until === undefined ? 0 : Math.max(0, Math.min(clock, until) - Math.max(ail.since, until - length));
-  const treatmentTime = (ail.id === "wound" || ail.id === "venom" ? received(i.medicineUntil, 7 * DAY) : 0) + (ail.id === "flux" ? received(i.fluidsUntil, DAY) : 0);
+  const treatmentTime = (["wound", "venom", "plague", "childbed"].includes(ail.id) ? received(i.medicineUntil, 7 * DAY) : 0) + (ail.id === "flux" ? received(i.fluidsUntil, DAY) : 0);
   // Antivenom works in hours where antibiotics take half a day.
   const treatment = ail.id === "venom" ? 1 - 0.9 * Math.min(1, treatmentTime / 7200) : 1 - 0.7 * Math.min(1, treatmentTime / (12 * 3600));
   ail.course = i.roll < i.mortality * (1 + strain) * (1 - care * 0.4) * (1 - rest * 0.2) * treatment ? "die" : "mend";
@@ -365,7 +365,7 @@ export function observedIllnesses(s: Snapshot, who: string, setting?: WorldSetti
   });
 }
 
-export const practitioner = (a: Actor) => a.kind === "human" && !a.dead && (a.age ?? 30) >= 16 && /\b(healer|physician|doctor|surgeon|nurse|apothecary|herbalist)\b/i.test(a.role);
+export const practitioner = (a: Actor) => a.kind === "human" && !a.dead && (a.age ?? 30) >= 16 && /\b(healer|physician|doctor|surgeon|barber-surgeon|bone-setter|jarrah|nurse|apothecary|pharmacist|herbalist|midwife)\b/i.test(a.role);
 
 export function healthReport(s: Snapshot, a: Actor, setting?: WorldSetting) {
   const own = observedIllnesses(s, a.id, setting);

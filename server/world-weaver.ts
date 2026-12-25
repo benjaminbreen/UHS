@@ -133,7 +133,7 @@ export async function worldWeaver(
       : read?.situation && read.situation.camp !== "none" ? `in a ${read.situation.camp} camp` : "",
     read?.below === "fair" ? fair && !fair.generated ? `inside ${fair.name}` : ""
       : read?.below ? { cave: "in a cave", sewer: "in a sewer", mine: "down a mine", ship: "aboard a vessel", tomb: "inside a tomb", prison: "in prison", catacomb: "in the catacombs" }[read.below] : "",
-    read?.startIn && !read.venueRoom ? `inside a ${{ home: "house", hall: "public hall", temple: "place of worship", tavern: "tavern", bath: "bath house", school: "school", theatre: "theatre", hotel: "hotel", outside: "" }[read.startIn]}` : "",
+    read?.startIn && !read.venueRoom ? `inside a ${{ home: "house", hall: "public hall", temple: "place of worship", tavern: "tavern", bath: "bath house", school: "school", hospital: "hospital", university: "university", library: "library", observatory: "observatory", theatre: "theatre", hotel: "hotel", outside: "" }[read.startIn]}` : "",
   ].filter(Boolean);
   const q = normalize(input.prompt),
     matches = places.filter((p) =>

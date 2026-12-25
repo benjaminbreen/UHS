@@ -1586,10 +1586,12 @@ it("opens the civic buildings on the square into a working compound or covered s
 
 it("lays out hospital wards with repeated beds, a clear aisle and regional bedding", () => {
   const cases = [
+    { lon:12.5,lat:41.9,year:400,use:"worksite.roman-xenodochium",kind:"bed" },
     { lon:-.1,lat:51.5,year:1350,use:"worksite.european-infirmary",kind:"bed" },
     { lon:36.3,lat:33.5,year:1250,use:"worksite.bimaristan",kind:"bed" },
     { lon:-99.1,lat:19.4,year:1650,use:"worksite.colonial-hospital",kind:"bed" },
     { lon:139.7,lat:35.7,year:1800,use:"worksite.edo-infirmary",kind:"mat" },
+    { lon:118.8,lat:32.06,year:1500,use:"worksite.east-asian-infirmary",kind:"bed" },
     { lon:-.1,lat:51.5,year:1880,use:"worksite.pavilion-hospital",kind:"bed" },
     { lon:80.51,lat:8.35,year:1000,use:"worksite.sri-lankan-infirmary",kind:"bed" },
     { lon:77.2,lat:28.6,year:1950,use:"worksite.modern-ward",kind:"bed" },
@@ -1603,6 +1605,8 @@ it("lays out hospital wards with repeated beds, a clear aisle and regional beddi
       expect(layout.beds.every(b => b.kind === site.kind)).toBe(true);
       expect(layout.locks.size).toBe(0);
       expect(layout.work.some(s => s.kind === "basin"),site.use).toBe(true);
+      expect(layout.furniture.some(f => f.def === "room-apothecary-bench"), `${site.use} dispensary bench`).toBe(true);
+      expect(layout.furniture.some(f => f.def === "room-clinic-desk"), `${site.use} clinic desk`).toBe(true);
       for (const [i, room] of layout.rooms.entries()) {
         const inside = (x:number,y:number) => x>room.x && x<=room.x+room.w && y>room.y && y<=room.y+room.d;
         expect([...layout.walk].some(key => {const [x,y]=key.split(",").map(Number);return inside(x,y);}),site.use+" "+room.label).toBe(true);
@@ -1617,6 +1621,75 @@ it("lays out hospital wards with repeated beds, a clear aisle and regional beddi
       if(site.use==="worksite.sri-lankan-infirmary") expect(layout.rooms.filter(r=>r.role==="ward")).toHaveLength(4);
     }
   }
+});
+
+it("runs functional hospitals: clinical shifts, player ward admission, dispensary compounding and live bedside triage", async () => {
+  const { recipeFor } = await import("../src/content/economy/recipes");
+  const { infect } = await import("../src/core/health");
+  const { HEALER_CARDS } = await import("../src/content/cards/healer");
+  expect(HEALER_CARDS.length).toBeGreaterThanOrEqual(10);
+  expect(recipeFor(livelihoodById("physician")!, "hospital")?.day).toMatchObject({ title: "Hospital ward rounds" });
+  expect(recipeFor(livelihoodById("surgeon")!, "hospital")?.day).toMatchObject({ title: "Surgical ward and dressings" });
+  expect(recipeFor(livelihoodById("pharmacist")!, "hospital")?.day).toMatchObject({ title: "In the hospital dispensary" });
+
+  const start = resolveSetting("A physician in Bristol, 1955", "hospital-live");
+  if ("error" in start) throw Error(start.error);
+  const e = createSettingSession(start.setting, "hospital-live");
+  const hospital = e.world.places.find((p) => p.institution === "hospital");
+  expect(hospital, "Bristol 1955 should build a hospital").toBeDefined();
+  const room = e.interiorOf(hospital!.id)!;
+  expect(room.furniture.some((f) => f.def === "room-clinic-desk")).toBe(true);
+  expect(room.furniture.some((f) => f.def === "room-apothecary-bench")).toBe(true);
+
+  // Move the player beside a ward bed inside the hospital and test walk-in ward admission.
+  const bedObj = e.state.objects.find((o) => o.pos.space === hospital!.id && (o.prop === "room-bed" || o.prop === "room-mat"))!;
+  expect(bedObj).toBeDefined();
+  e.state.player.pos = { x: bedObj.pos.x, y: bedObj.pos.y + 1, space: hospital!.id };
+  e.state.player.health = 65;
+  e.state.player.fatigue = 55;
+  const playerAil = infect(e.state, "cough", e.state.player, start.setting, e.state.clock, "test", "air", true);
+  (e.state.ailments ??= []).push(playerAil);
+  e.execute({ type: "interact", action: "attend", target: bedObj.id });
+  expect(e.state.events.at(-1)?.text).toMatch(/ward bed|recover/i);
+  expect(e.state.player.health).toBeGreaterThan(65);
+  expect(playerAil.infection!.careUntil).toBeGreaterThan(e.state.clock);
+  // A physician player in a city with a hospital is employed at the hospital.
+  expect(e.world.activitySites?.("player")?.employment?.kind).toBe("hospital");
+
+  // Test remedy & ward care options inside the hospital.
+  const opts = e.careOptions("player");
+  expect(opts.some((o) => o.treatment === "remedy" && o.fits && !o.unavailable)).toBe(true);
+  expect(opts.some((o) => o.treatment === "rest" && /ward bed/i.test(o.label))).toBe(true);
+
+  // Test physic-garden herbarium compounding at the hospital dispensary.
+  e.state.player.inventory["pressed-herbarium"] = 1;
+  e.execute({ type: "craftwork", site: "apothecary", ok: true, label: "Willow-bark & quinine draught bottled!" });
+  expect(e.state.player.inventory["herbal-remedy"]).toBeGreaterThanOrEqual(2);
+  expect(e.state.player.inventory["pressed-herbarium"]).toBeUndefined();
+
+  // Test live bedside clinical triage on a sick patient with an unset fracture & wound infection.
+  const patient = e.state.actors.find((a) => a.kind === "human" && !a.dead && a.id !== e.state.player.id)!;
+  const woundAil = infect(e.state, "wound", patient, start.setting, e.state.clock, "test-wound", "wound", true);
+  e.state.ailments.push(woundAil);
+  patient.injury = { id: "broken-arm", name: "broken arm", since: e.state.clock - 3600, until: e.state.clock + 20 * 86400, open: true };
+  const cases = e.hospitalCases();
+  const c = cases.find((x) => x.id === patient.id);
+  expect(c?.unsetBone).toBe(true);
+  expect(c?.openWound).toBe(true);
+  e.execute({ type: "triage", target: patient.id, treatment: "consult" });
+  expect(patient.injury.set).toBe(true);
+  e.execute({ type: "triage", target: patient.id, treatment: "medicine" });
+  expect(woundAil.infection!.medicineUntil).toBeGreaterThan(e.state.clock);
+
+  // Test explicit hospital patient prompt routing and ward admission start.
+  const patientStart = resolveSetting("A hospital patient in Bristol, 1955", "patient-prompt");
+  if ("error" in patientStart) throw Error(patientStart.error);
+  expect(patientStart.setting.startIn).toBe("hospital");
+  expect(patientStart.setting.ailment).toBeDefined();
+  const pe = createSettingSession(patientStart.setting, "patient-prompt");
+  const pHosp = pe.world.places.find((p) => p.institution === "hospital");
+  expect(pe.state.player.pos.space).toBe(pHosp!.id);
+  expect(pe.state.events.some((ev) => /wake in (?:a |the ).*ward/i.test(ev.text))).toBe(true);
 });
 
 describe("towers", () => {

@@ -179,7 +179,7 @@ export const foundationRecipes: Recipe[] = [
       { title: "Tending the physic garden", steps: [
         { name: "beds", task: "Weed, water and label the medicinal and specimen beds", at: "workplace", scene: "tend", hours: 3 },
         { name: "press", task: "Press dried leaves into the herbarium and sketch seed pods", at: "workplace", scene: "craft", card: "scholar-study", hours: 3 },
-        { name: "dispense", task: "Supply dried herbs to the infirmary and apothecary", at: "market", scene: "talk", hours: 1 },
+        { name: "dispense", task: "Deliver dried medicinal herbs to the hospital dispensary and apothecary", at: "market", scene: "talk", card: "apothecary-counter", hours: 1 },
       ] },
     ],
   },

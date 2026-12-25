@@ -26,6 +26,7 @@ const SHELF: Record<string, ItemId[]> = {
   salt: ["salt"],
   fibre: ["wool", "flax", "cotton"],
   hide: ["hide"],
+  apothecary: ["herbal-remedy", "clean-dressing", "herbs"],
 };
 /** Goods whose makers also sell what they themselves wear. */
 const DRESSED: Record<string, RegExp> = {
@@ -91,6 +92,11 @@ export function stockFor(
   for (const g of goods) for (const id of worn) if (DRESSED[g]?.test(id)) ids.add(id);
   // Helmets and arrowheads from the smith, until guns made them obsolete.
   if (goods.includes("ironwork") && pack.year < 1650) ids.add("headwear-helmet").add("arrow");
+  if (goods.includes("apothecary") || /\b(apothecary|pharmacist|herbalist)\b/i.test(actor.role)) {
+    ids.add("herbal-remedy").add("clean-dressing").add("herbs");
+    if (pack.year >= 1945) ids.add("antibiotic-course");
+    if (pack.year >= 1970) ids.add("rehydration-salts");
+  }
   if (isWayfarer(actor.id) && !isStallholder(actor.id)) {
     for (const id of lacks) ids.add(id);
     for (const id of pack.commodities) if (roll("carry", id) < (lacks.length ? 0.25 : 0.6)) ids.add(id);

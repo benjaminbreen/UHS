@@ -1434,13 +1434,26 @@ export function BakeMachine({ model, audio, onClose, onOutcome }: Shell) {
 }
 
 /** -1500 mortar & pestle, 800 alembic & attar still, 1000 yaofang herb cabinet, 1550 apothecary, 1880 pharmacy. */
-export function ApothecaryMachine({ model, audio, onClose, onOutcome }: Shell) {
-  const alembic = model.look === "alembic", yaofang = model.look === "yaofang";
-  const formulas = yaofang
-    ? [{ name: "Ginseng & ginger decoction", grind: 3, drams: 3, steep: 2 }, { name: "Licorice & peony tonic", grind: 2, drams: 4, steep: 3 }]
-    : alembic
-      ? [{ name: "Damask rosewater & saffron attar", grind: 2, drams: 3, steep: 3 }, { name: "Myrrh & cardamom cordial", grind: 3, drams: 2, steep: 3 }]
-      : [{ name: "Willow-bark & chamomile draught", grind: 3, drams: 3, steep: 2 }, { name: "Fennel, mint & honey electuary", grind: 2, drams: 4, steep: 2 }];
+export function ApothecaryMachine({ model, world, audio, onClose, onOutcome }: Shell) {
+  const alembic = model.look === "alembic", yaofang = model.look === "yaofang", pharmacy = model.look === "pharmacy";
+  const formulas = pharmacy && world.year >= 1945
+    ? [
+        { name: "Penicillin antibiotic course", grind: 2, drams: 3, steep: 3 },
+        ...(world.year >= 1970 ? [{ name: "Oral rehydration saline packets", grind: 2, drams: 4, steep: 1 }] : []),
+        { name: "Antiseptic sterile dressing", grind: 1, drams: 2, steep: 2 },
+        { name: "Willow-bark & quinine draught", grind: 3, drams: 3, steep: 2 },
+      ]
+    : pharmacy
+      ? [
+          { name: "Carbolic antiseptic dressing", grind: 2, drams: 3, steep: 2 },
+          { name: "Quinine & willow-bark draught", grind: 3, drams: 3, steep: 2 },
+          { name: "Fennel, mint & honey electuary", grind: 2, drams: 4, steep: 2 },
+        ]
+      : yaofang
+        ? [{ name: "Ginseng & ginger decoction", grind: 3, drams: 3, steep: 2 }, { name: "Licorice & peony tonic", grind: 2, drams: 4, steep: 3 }, { name: "Herbal wound salve & dressing", grind: 2, drams: 2, steep: 2 }]
+        : alembic
+          ? [{ name: "Damask rosewater & saffron attar", grind: 2, drams: 3, steep: 3 }, { name: "Myrrh & cardamom cordial", grind: 3, drams: 2, steep: 3 }, { name: "Myrrh antiseptic dressing", grind: 2, drams: 3, steep: 2 }]
+          : [{ name: "Willow-bark & chamomile draught", grind: 3, drams: 3, steep: 2 }, { name: "Fennel, mint & honey electuary", grind: 2, drams: 4, steep: 2 }, { name: "Boiled linen antiseptic dressing", grind: 1, drams: 2, steep: 3 }];
   const [fIdx, setFIdx] = useState(0);
   const [grind, setGrind] = useState(0);
   const [drams, setDrams] = useState(0);

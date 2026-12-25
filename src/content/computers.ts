@@ -16,7 +16,7 @@ export type ComputerSite =
   | "dairy" | "thresh" | "nursery" | "sluice"
   | "marketscale" | "marketauction" | "markettea"
   | "govarchive" | "govassembly"
-  | "scriptorium" | "observatory";
+  | "scriptorium" | "observatory" | "clinic";
 /** console: lamps, card decks and a line printer. tty: a video terminal on a shared machine.
  * basic: a home micro that starts in BASIC. dos: a command prompt. desk: windows and a pointer.
  * typewriter: paper and a keyboard. adding: figures keyed and totalled. telegraph: a key and a tape.
@@ -32,7 +32,7 @@ export type ComputerShell =
   | "dairy" | "thresh" | "nursery" | "sluice"
   | "marketscale" | "marketauction" | "markettea"
   | "govarchive" | "govassembly"
-  | "scriptorium" | "observatory";
+  | "scriptorium" | "observatory" | "clinic";
 export type ComputerApp = "work" | "files" | "notes" | "sheet" | "mail" | "web" | "call" | "game" | "assistant";
 export type ComputerGame = "worm" | "catch" | "runner";
 
@@ -226,6 +226,14 @@ export const computerModels: readonly ComputerModel[] = [
     description: "Tin-glazed drug jars, a brass grain balance and glass flasks for compounding tinctures and cordials." },
   { site: "apothecary", from: 1880, name: "Compounding pharmacy bench", shell: "apothecary", look: "pharmacy",
     description: "Precision apothecary scales, porcelain mortars and graduated glass measures for preparing prescriptions." },
+  { site: "clinic", from: -1500, name: "Infirmary casebook & treatment table", shell: "clinic", look: "mortar",
+    description: "Bound ward registers, linen bandages, splints, herbal draughts and pulse notes for examining admitted patients." },
+  { site: "clinic", from: 800, where: [ARAB, PERSIA, IN], name: "Bimaristan physician's register & clinic desk", shell: "clinic", look: "alembic",
+    description: "Case ledgers, pulse and uroscopy charts, cooling syrups and surgical dressings kept beside the courtyard wards." },
+  { site: "clinic", from: 1860, name: "Nightingale ward desk & instrument tray", shell: "clinic", look: "apothecary",
+    description: "Clinical fever charts, wooden stethoscope, mercury thermometer, carbolic wash and sterile lint dressings." },
+  { site: "clinic", from: 1945, name: "Hospital nursing station & clinical chart desk", shell: "clinic", look: "pharmacy",
+    description: "Patient charts, stethoscope, blood-pressure cuff, oral rehydration packets and locked antibiotic cabinet." },
 
   { site: "clockmaker", from: -200, name: "Astrolabe and water-clock bench", shell: "clockmaker", look: "astrolabe",
     description: "Brass sighting plates, dividing compasses and geared water-clock escapements calibrated by hand." },
@@ -447,7 +455,7 @@ export const MACHINE_SITES: Record<string, readonly ComputerSite[]> = {
   "room-nursery-bench": ["nursery"], "room-sluice-gate": ["sluice"],
   "room-market-scale": ["marketscale"], "room-market-auction": ["marketauction"], "room-market-tea": ["markettea"],
   "room-gov-archive": ["govarchive"], "room-gov-rostrum": ["govassembly"],
-  "room-scriptorium": ["scriptorium"], "room-observatory": ["observatory"],
+  "room-scriptorium": ["scriptorium"], "room-observatory": ["observatory"], "room-clinic-desk": ["clinic"],
 };
 
 export function computerModel(site: ComputerSite, at: { lon: number; lat: number; year: number }): ComputerModel {

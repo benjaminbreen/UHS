@@ -674,6 +674,8 @@ export type PlayerCommand =
   | { type: "learn"; technique: import("./techniques").TechniqueId }
   | { type: "wait"; seconds: number }
   | { type: "care"; target: string; treatment: import("../content/health/infections").Treatment }
+  /** Clinical examination and treatment of a ward or outpatient case from a hospital clinic desk. */
+  | { type: "triage"; target: string; treatment: import("../content/health/infections").Treatment; note?: string }
   /** A sitting at a gaming table, settled when the player gets up: coin won or lost and the time it took. */
   | { type: "gamble"; game: string; net: number; minutes: number; outcome?: "caught" | "thrown-out" }
   /** A spell at the fishing grounds, settled when the player stops: what came out of the water and the time it took. */

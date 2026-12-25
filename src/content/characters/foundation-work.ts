@@ -96,4 +96,14 @@ export const foundationLivelihoods: readonly Livelihood[] = [
       { scope: { years: [1000, 1600], bounds: [-11, 35, 40, 62] }, label: "Monastic Herbalist" },
       { scope: { years: [1550, 1850], bounds: [-85, 25, 40, 62] }, label: "Physic Gardener" },
     ] },
+  // Bone-setters, barber-surgeons, Islamic jarrahs and operating-theatre surgeons.
+  { id: "surgeon", label: "Surgeon", activity: "Tending the sick", tier: "town", years: [-500, 10001],
+    capabilities: ["urban_settlement"], weight: 0.03, sex: "male", sexUntil: 1890, sexShare: 0.3, rank: "middling",
+    inventory: { water: 1, "doctor-bag": 1 },
+    labels: [
+      { scope: { years: [-500, 1100] }, label: "Bone-setter" },
+      { scope: { years: [750, 1900], bounds: ISLAMIC }, label: "Jarrah" },
+      { scope: { years: [1100, 1800], bounds: [-11, 35, 35, 62] }, label: "Barber-Surgeon" },
+      { scope: { years: [1950, 10001] }, label: "Hospital Surgeon" },
+    ] },
 ];

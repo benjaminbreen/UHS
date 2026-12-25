@@ -293,6 +293,7 @@ const AILMENT_WORDS: [string, RequestedAilment | undefined][] = [
   ["fever(?:ish)?|malaria|ague|typh(?:us|oid)|influenza|flu|grippe", "fever"],
   ["cough(?:ing)?|pneumonia|bronchitis|(?:head|chest) cold", "cough"],
   ["broken (?:arm|bone|wrist)", "break"],
+  ["(?:hospital|ward|infirmary|clinic|bimaristan)\\s+patient|patient(?=\\s+(?:in|at|of)\\b)", undefined],
   ["sick(?:ly|ness)?|ill(?:ness)?|unwell|ailing|diseased", undefined],
 ];
 const ANY_AILMENT: RequestedAilment[] = ["fever", "cough", "flux"];
@@ -316,12 +317,14 @@ const WEATHER_WORDS: [string, AskedWeather][] = [
 export const weatherSeason: Partial<Record<AskedWeather, WorldSetting["season"]>> = { blizzard: "winter", snow: "winter", hail: "spring", storm: "summer" };
 const COLD: readonly string[] = ["temperate", "boreal", "tundra"];
 // "Bath" alone is the English town, and "a tavern keeper" is a role.
-const NOT_A_ROLE = "(?!\\s*(?:keepers?|owners?|masters?|mistress|maids?|girls?|boys?|teachers?|attendants?|priests?)\\b)";
+const NOT_A_ROLE = "(?!\\s*(?:keepers?|owners?|masters?|mistress|maids?|girls?|boys?|teachers?|attendants?|priests?|orderl(?:y|ies)|nurses?|doctors?|physicians?|surgeons?|professors?|fellows?|librarians?|students?|clerks?)\\b)";
 const ROOM_WORDS: [string, (typeof momentRooms)[number]][] = [
   [`(?:church|chapel|cathedral|abbey|monastery|priory|convent|nunnery|mosque|synagogue|temple|shrine|pagoda|wat|kiva)${NOT_A_ROLE}`, "temple"],
   [`(?:tavern|inn|alehouse|pub|saloon|teahouse|tea house|coffee ?house|izakaya)${NOT_A_ROLE}`, "tavern"],
   [`(?:bath ?house|bathing house|public baths|the baths|hammam|sento|onsen|sweat ?lodge|temazcal)${NOT_A_ROLE}`, "bath"],
-  [`(?:school ?(?:room|house)?|madrasa)${NOT_A_ROLE}`, "school"],
+  [`(?:hospital|infirmary|bimaristan|lazaretto|dispensary|clinic|hospital ward)${NOT_A_ROLE}`, "hospital"],
+  [`(?:school ?(?:room|house)?|madrasa|yeshiva|terakoya|gurukula)${NOT_A_ROLE}`, "school"],
+  [`(?:library|scriptorium|bookhouse)${NOT_A_ROLE}`, "library"],
   [`(?:theatre|theater|playhouse|opera house|cinema)${NOT_A_ROLE}`, "theatre"],
   ["(?:town hall|guild ?hall|meeting ?house)", "hall"],
 ];
@@ -380,16 +383,13 @@ function seasonOn({ month, day }: { month: number; day: number }, lat: number): 
  * a role, gets a place and year where they fit. */
 export function resolveSetting(input: string, seed = "earth-2"): ReturnType<typeof resolvePrompt> {
   const dated = calendarDay(input);
-  if (dated) {
-    const found = resolveSetting(dated.rest, seed);
-    return "error" in found ? found : { ...found, setting: { ...found.setting, date: dated.date, season: seasonOn(dated.date, found.setting.lat) } };
-  }
   const key = normalize(input).replace(/^(?:the|a|an) /, "");
   const row = authoredStarts.find((a) => a.keys.some((k) => normalize(k) === key));
   const base = row && resolveSetting(row.prompt, seed);
   if (row && base && "setting" in base) {
     const setting = populateCharacter({
       ...base.setting,
+      ...(dated ? { date: dated.date } : {}),
       ...(row.role ? { role: row.role, characterName: row.name ?? row.role } : {}),
       ...(row.season ? { season: row.season } : {}),
       ...(row.weather ? { weather: row.weather } : {}),
@@ -397,6 +397,10 @@ export function resolveSetting(input: string, seed = "earth-2"): ReturnType<type
       brief: { ...base.setting.brief, ...row.brief },
     }, seed);
     return { setting, description: describeSetting(setting), needsInterpretation: false, authored: true };
+  }
+  if (dated) {
+    const found = resolveSetting(dated.rest, seed);
+    return "error" in found ? found : { ...found, setting: { ...found.setting, date: dated.date, season: seasonOn(dated.date, found.setting.lat) } };
   }
   const ill = CONDITION_WORDS.map(([w, c]) => [words(w), c] as const).filter(([w]) => w.test(input));
   const sick = AILMENT_WORDS.map(([w, c]) => [words(`(?:${w})${NOT_A_PATIENT}`), c] as const).filter(([w]) => w.test(input));
@@ -479,7 +483,8 @@ export function resolveSetting(input: string, seed = "earth-2"): ReturnType<type
     };
     return { setting, description: describeSetting(setting), needsInterpretation: false, ...(cleaned ? {} : { authored: true }) };
   }
-  const room = ROOM_WORDS.map(([w, c]) => [words(w), c] as const).filter(([w]) => w.test(input)).slice(0, 1);
+  const hasFair = !!fairFromPrompt(normalize(input));
+  const room = hasFair ? [] : ROOM_WORDS.map(([w, c]) => [words(w), c] as const).filter(([w]) => w.test(input)).slice(0, 1);
   if (!ill.length && !sick.length && !sky.length && !room.length) {
     const found = resolvePrompt(input, seed);
     return "error" in found ? roleStart(input, seed) : found;
@@ -506,7 +511,11 @@ export function resolveSetting(input: string, seed = "earth-2"): ReturnType<type
   if ("error" in found) found = roleStart(text, seed);
   // Only a prompt with nothing else in it ("a snowy day") gets a curated start; "hail in Kansas" stays an error.
   if ("error" in found && bare) {
-    const pool = curatedStarts.filter((s) => (!room.length && !ailment || s.year >= 0) && places.some((p) => p.id === s.placeId && (weather !== "snow" && weather !== "blizzard" || COLD.includes(p.climate))));
+    const wantHospital = room[0]?.[1] === "hospital";
+    const pool = curatedStarts.filter((s) =>
+      (!room.length && !ailment || s.year >= 0) &&
+      (!wantHospital || s.year >= 1200) &&
+      places.some((p) => p.id === s.placeId && (!wantHospital || p.settlement === "city" || p.settlement === "port") && (weather !== "snow" && weather !== "blizzard" || COLD.includes(p.climate))));
     const start = pool[Math.floor(random(seed, "asked-start", input) * pool.length)];
     const setting = populateCharacter({ ...settingFor(places.find((p) => p.id === start.placeId)!, start.year), role: start.role, characterName: start.role }, seed);
     found = { setting, description: describeSetting(setting), needsInterpretation: false };

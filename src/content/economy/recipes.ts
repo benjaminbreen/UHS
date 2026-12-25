@@ -1660,8 +1660,38 @@ const wardShift: Recipe = {
   rate: 1.3,
   day: { title: "A shift on the ward", steps: [
     { name: "supplies", task: "Collect clean cloths and fresh water", at: "supplies", scene: "haul", hours: 0.5 },
-    { name: "rounds", task: "Take water round the ward", at: "workplace", scene: "talk", hours: 2 },
+    { name: "rounds", task: "Take water round the ward", at: "workplace", scene: "talk", card: "hospital-ward", hours: 2 },
     { name: "beds", task: "Change the bedding and help patients settle", at: "workplace", scene: "tend", hours: 3 },
+  ] },
+};
+
+const physicianWardShift: Recipe = {
+  rises: 7, paid: "wage", skill: "foraging", wiki: ["Hospital", "History of medicine"],
+  rate: 2.8,
+  day: { title: "Hospital ward rounds", steps: [
+    { name: "rounds", task: "Examine the admitted patients on morning rounds", at: "workplace", scene: "talk", card: "hospital-ward", hours: 3 },
+    { name: "consult", task: "Review the worst fever cases at the ward desk", at: "workplace", scene: "talk", card: "heal-visit", hours: 2.5 },
+    { name: "prescribe", task: "Write prescriptions and check the dispensary stock", at: "supplies", scene: "craft", hours: 1.5 },
+  ] },
+};
+
+const surgeonWardShift: Recipe = {
+  rises: 7, paid: "wage", skill: "crafting", wiki: ["Surgery", "Hospital"],
+  rate: 2.6,
+  day: { title: "Surgical ward and dressings", steps: [
+    { name: "dress", task: "Clean wounds, change dressings and check splints", at: "workplace", scene: "craft", card: "surgeon-case", hours: 3 },
+    { name: "rounds", task: "Check post-operative and trauma patients on the ward", at: "workplace", scene: "talk", card: "hospital-ward", hours: 2.5 },
+    { name: "kit", task: "Clean the blades, linen bandages and instrument tray", at: "supplies", scene: "craft", hours: 1.5 },
+  ] },
+};
+
+const dispensaryShift: Recipe = {
+  rises: 7, paid: "wage", skill: "crafting", wiki: ["Apothecary", "Hospital pharmacy"],
+  rate: 1.8,
+  day: { title: "In the hospital dispensary", steps: [
+    { name: "compound", task: "Grind herbs and compound the doctors' prescriptions", at: "supplies", scene: "craft", card: "apothecary-counter", hours: 3 },
+    { name: "dispense", task: "Weigh out doses and carry draughts to the wards", at: "workplace", scene: "talk", card: "hospital-ward", hours: 2.5 },
+    { name: "stock", task: "Label jars and log the day's dispensary stores", at: "supplies", scene: "craft", hours: 1.5 },
   ] },
 };
 
@@ -1680,6 +1710,9 @@ const sanctuaryWork: Recipe = {
 };
 export const recipeFor = (kit: Livelihood, employer?: Institution) =>
   employer === "worship" && kit.fromBeliefs ? sanctuaryWork :
+  employer === "hospital" && kit.id === "physician" ? physicianWardShift :
+  employer === "hospital" && kit.id === "surgeon" ? surgeonWardShift :
+  employer === "hospital" && (kit.id === "pharmacist" || kit.id === "herbalist") ? dispensaryShift :
   employer === "hospital" && kit.activity === "Tending the sick" ? wardShift :
   recipes.find((r) => r.ids?.includes(kit.id)) ??
   recipes.find((r) => r.activities?.includes(kit.activity) || r.label?.test(kit.label));

@@ -164,7 +164,7 @@ import { livelihoodOf } from "../world/v3/routines";
 import { floorName, floorSpace, parseFloor, towerPlan, type Tower } from "../world/tower";
 import { towerStyleFor } from "../content/towers";
 import type { Staff } from "../content/towers/tenants";
-import { wardDuties } from "../content/settlements/worksites/hospitals";
+import { allHospitalDuties, hospitalDutyFor } from "../content/settlements/worksites/hospitals";
 import { worshipAct, worshipHours } from "../content/interiors/worship";
 import { passageOn } from "../content/interiors/scripture";
 import { beliefsForActor } from "../content/beliefs";
@@ -431,7 +431,11 @@ const MOMENT_ROOMS: Partial<Record<(typeof momentRooms)[number], RegExp>> = {
   temple: /^religious-|mosque|sufi-lodge|\.wat$|\.kiva$/,
   tavern: /tavern|alehouse|teahouse|coffee-house|kahvehane|izakaya|pulqueria|chicheria|chaikhana/,
   bath: /bath-house|hammam|sento|sweat|temazcal/,
-  school: /school|terakoya|madrasa|gurukula|calmecac|telpochcalli/,
+  school: /school|terakoya|madrasa|gurukula|calmecac|telpochcalli|academy|yeshiva/,
+  hospital: /worksite-.*(ward|infirmary|bimaristan|hospital)/,
+  university: /scholar-complex-|scholar-.*(university|college|madrasa|academy|lyceum|hall)/,
+  library: /scholar-.*(library|scriptorium|archive)|library/,
+  observatory: /scholar-.*observatory|observatory/,
   theatre: /playhouse|opera-house|theatre|cinema|noh-stage/,
   hotel: /overlook|hotel/,
 };
@@ -1679,6 +1683,39 @@ export class Engine {
     fairEnter(host, fair, true, room, doorApproach(placed));
     return !!this.state.complex;
   }
+  /** Hospital staff start their shift in the clinic/dispensary; admitted patients wake beside a ward bed. */
+  private startInHospital(asPatient: boolean): boolean {
+    const p = this.state.player;
+    const place = this.world.places.find((b) => b.institution === "hospital" && this.interiorOf(b.id)) ?? this.momentPlace("hospital");
+    const room = place && this.interiorOf(place.id);
+    if (!place || !room) return false;
+    const employed = this.world.activitySites?.("player")?.employment?.kind === "hospital";
+    const ill = (this.state.ailments ?? []).find((a) => a.who === p.id && severity(a, this.state.clock) > 0);
+    if (!asPatient) {
+      if (!employed) return false;
+      const desk = this.state.objects.find((o) => o.pos.space === place.id && (o.prop === "room-clinic-desk" || o.prop === "room-apothecary-bench"));
+      const near = desk && this.standNear(desk.pos);
+      p.pos = near ?? this.indoorSpot(p, place.id);
+      p.activity = "On ward duty";
+      return true;
+    }
+    if (!ill && (employed || practitioner(p))) {
+      const desk = this.state.objects.find((o) => o.pos.space === place.id && o.prop === "room-clinic-desk");
+      p.pos = (desk && this.standNear(desk.pos)) ?? this.indoorSpot(p, place.id);
+      p.activity = "On ward duty";
+      return true;
+    }
+    const occupied = new Set(this.state.actors.filter((a) => a.pos.space === place.id).map((a) => `${a.pos.x},${a.pos.y}`));
+    const beds = this.state.objects.filter((o) => o.pos.space === place.id && (o.prop === "room-bed" || o.prop === "room-mat"));
+    const bed = beds.find((b) => !occupied.has(`${b.pos.x},${b.pos.y}`)) ?? beds[0];
+    const beside = bed && this.standNear(bed.pos);
+    p.pos = beside ?? this.indoorSpot(p, place.id);
+    p.activity = "Resting in the ward";
+    if (ill?.infection) ill.infection.careUntil = Math.max(ill.infection.careUntil ?? 0, this.state.clock + 12 * 3600);
+    const at = /ward/i.test(place.name) ? `the ${place.name.toLowerCase()}` : `a ward at the ${place.name.toLowerCase()}`;
+    this.event(`You wake in ${at}. Fresh water has been left beside your bed; rest when you need to, or rise when you feel able.`);
+    return true;
+  }
   /** Whether the day's first step is only getting ready at home for work done somewhere else. */
   private readying(t: NonNullable<ReturnType<Engine["trade"]>>) {
     const [first, next] = t.process.steps;
@@ -1795,7 +1832,7 @@ export class Engine {
       return house ? put(this.indoorSpot(p, house, "Sitting by the fire")) : door();
     }
     if (t && start.moment === "work") {
-      if (this.startInScholar() || this.startInGovernment() || this.startInMarket()) return true;
+      if (this.startInScholar() || this.startInHospital(false) || this.startInGovernment() || this.startInMarket()) return true;
       // A smallholder sees to the hens first.
       const hens = t.kit.activity === "Working the smallholding" && random(seed, "start-at-work") <= 0.5 && this.outbuildingSpot(t.household, "henhouse");
       if (hens) return put(hens, "your henhouse");
@@ -2588,10 +2625,17 @@ export class Engine {
     if (!this.state.manifest.disease) return [];
     const s = this.state, p = s.player, a = target === p.id ? p : s.actors.find((a) => a.id === target);
     const own = a === p, clock = s.clock, ill = s.ailments?.find((ail) => ail.who === target && severity(ail, clock) > 0);
+    const spacePlace = p.pos.space === "outside" ? undefined : this.world.place(p.pos.space);
+    const inHospital = spacePlace?.institution === "hospital";
+    const charitableHospital = inHospital && /charitable|bimaristan|monastic|infirmary/i.test(spacePlace?.name ?? "");
     const providers = s.actors.filter(practitioner).sort((a, b) => distance(a.pos, p.pos) - distance(b.pos, p.pos) || a.id.localeCompare(b.id));
-    const provider = providers.find((a) => distance(a.pos, p.pos) <= 2.5);
-    const antibiotic = providers.find((a) => distance(a.pos, p.pos) <= 2.5 && (a.medicalStock?.antibiotic ?? 0) > 0);
-    const fluids = providers.find((a) => distance(a.pos, p.pos) <= 2.5 && (a.medicalStock?.rehydration ?? 0) > 0);
+    const reachable = (x: Actor) => distance(x.pos, p.pos) <= 2.5 || (inHospital && x.pos.space === p.pos.space);
+    const provider = providers.find(reachable);
+    const hasAntibioticItem = (p.inventory["antibiotic-course"] ?? 0) > 0;
+    const hasRehydrationItem = (p.inventory["rehydration-salts"] ?? 0) > 0;
+    const hasRemedyItem = (p.inventory["herbal-remedy"] ?? 0) > 0 || (p.inventory["pressed-herbarium"] ?? 0) > 0 || (p.inventory.herbs ?? 0) > 0;
+    const antibiotic = providers.find((a) => reachable(a) && (a.medicalStock?.antibiotic ?? 0) > 0);
+    const fluids = providers.find((a) => reachable(a) && (a.medicalStock?.rehydration ?? 0) > 0);
     const home = s.households?.find((h) => h.members.includes(p.id));
     const atHome = !!home && (p.pos.space === home.residence || distance(p.pos, home.home) <= 3);
     const hearth = s.objects.some((o) => o.kind === "fire" && !o.broken && !o.depleted && distance(o.pos, p.pos) <= 3);
@@ -2599,31 +2643,38 @@ export class Engine {
     const doctor = provider ?? providers[0], role = doctor?.role.toLowerCase();
     const wound = !!a?.injury?.open && a.injury.until > clock;
     const bone = own && !!injuryDef(p.injury?.id)?.bone && !p.injury!.set && p.injury!.until > clock;
-    const common = !a || a.dead || a.kind !== "human" ? "There is nobody here to look after." : !own && distance(a.pos, p.pos) > 2.5 ? `${name} is not here.` : undefined;
+    const common = !a || a.dead || a.kind !== "human" ? "There is nobody here to look after." : !own && distance(a.pos, p.pos) > 2.5 && !(inHospital && a.pos.space === p.pos.space) ? `${name} is not here.` : undefined;
+    const consultFee = charitableHospital ? 0 : 2;
+    const bacterial = !!ill && ["wound", "plague", "childbed"].includes(ill.id);
     const options: Record<Treatment, { label: string; note: string; line: string; minutes: number; coin: number; fits: boolean; problem?: string }> = {
-      rest: { label: "Go to bed", note: "Six hours in bed. Rest helps you mend; the work will wait.", line: "You went to bed.", minutes: 360, coin: 0, fits: own && !!ill,
-        problem: !own ? "You can only rest yourself." : undefined },
+      rest: inHospital
+        ? { label: "Rest in a ward bed", note: "Six hours of supervised ward rest with nursing care and clean water.", line: "The ward staff settled you into a bed and looked after you while you rested.", minutes: 360, coin: 0, fits: own && (!!ill || (p.health ?? 100) < 85),
+          problem: !own ? "You can only rest yourself." : undefined }
+        : { label: "Go to bed", note: "Six hours in bed. Rest helps you mend; the work will wait.", line: "You went to bed.", minutes: 360, coin: 0, fits: own && !!ill,
+          problem: !own ? "You can only rest yourself." : undefined },
       nurse: { label: `Sit with ${name}`, note: `An hour at the bedside. Being looked after helps, and ${name} will remember it, but you may catch it.`, line: `You sat with ${name} for an hour.`, minutes: 60, coin: 0, fits: !own && !!ill,
         problem: own ? "You can't nurse yourself; go to bed instead." : !ill ? `${name} is not ill.` : undefined },
-      "clean-wound": { label: "Wash and bind the wound", note: "Keeps it clean for a day. It won't cure an infection that has taken hold.", line: "You washed and bound the wound.", minutes: 20, coin: 0, fits: wound,
+      "clean-wound": { label: (p.inventory["clean-dressing"] ?? 0) > 0 ? "Wash and bind with clean linen dressing" : "Wash and bind the wound", note: "Keeps it clean for a day. It won't cure an infection that has taken hold.", line: "You washed and bound the wound.", minutes: 20, coin: 0, fits: wound,
         problem: !wound ? "There is no open wound." : undefined },
       consult: bone && !ill
-        ? { label: `Have ${doctor?.name ?? "a healer"} set the bone`, note: "An hour of pulling and binding. It mends sooner, and straight.", line: `${doctor?.name ?? "The healer"} set the bone and bound it.`, minutes: 60, coin: 2, fits: !!doctor,
-          problem: !provider ? doctor ? `${doctor.name} the ${role} is not here.` : "There is no healer here." : undefined }
-        : { label: `Ask ${doctor?.name ?? "a healer"} to look at ${name}`, note: `An hour, and the ${role ?? "healer"} looks after ${name} for a day.`, line: `${doctor?.name ?? "The healer"} looked at ${name}.`, minutes: 60, coin: 2, fits: !!ill && !!doctor,
-        problem: !ill ? `${own ? "You are" : `${name} is`} not ill.` : !provider ? doctor ? `${doctor.name} the ${role} is not here.` : "There is no healer here." : undefined },
+        ? { label: `Have ${doctor?.name ?? (inHospital ? "the ward surgeon" : "a healer")} set the bone`, note: charitableHospital ? "Charitable ward care. An hour of pulling and binding; it mends sooner, and straight." : "An hour of pulling and binding. It mends sooner, and straight.", line: `${doctor?.name ?? "The ward surgeon"} set the bone and bound it.`, minutes: 60, coin: consultFee, fits: !!doctor || inHospital,
+          problem: !provider && !inHospital ? doctor ? `${doctor.name} the ${role} is not here.` : "There is no healer here." : undefined }
+        : { label: `Ask ${doctor?.name ?? (inHospital ? "the ward physician" : "a healer")} to look at ${name}`, note: charitableHospital ? "Charitable ward care: examined and looked after for a day." : `An hour, and the ${role ?? "healer"} looks after ${name} for a day.`, line: `${doctor?.name ?? "The ward physician"} examined ${name} and saw to their care.`, minutes: 60, coin: consultFee, fits: !!ill && (!!doctor || inHospital),
+          problem: !ill ? `${own ? "You are" : `${name} is`} not ill.` : !provider && !inHospital ? doctor ? `${doctor.name} the ${role} is not here.` : "There is no healer here." : undefined },
+      remedy: { label: hasRemedyItem ? `Give compounded herbal remedy to ${name}` : `Draw herbal draught from dispensary`, note: "Eases fever and weakness and supports recovery for a day.", line: `Compounded herbal draught was given to ${name}.`, minutes: 25, coin: hasRemedyItem || charitableHospital ? 0 : 1, fits: !!ill && (hasRemedyItem || inHospital),
+        problem: !ill ? `${own ? "You are" : `${name} is`} not ill.` : !hasRemedyItem && !inHospital ? "You have no remedy or herbs on hand." : undefined },
       medicine: ill?.id === "venom"
-        ? { label: "Get antivenom", note: antibiotic ? `${antibiotic.name} can give it now.` : "If a doctor nearby keeps it.", line: "You were given antivenom.", minutes: 60, coin: 3, fits: (this.world.pack.setting?.year ?? 0) >= 1900,
-          problem: !antibiotic ? "No doctor nearby has any." : (ill.infection?.medicineUntil ?? 0) > clock ? "You have already had it." : undefined }
-        : { label: "Get antibiotics for the wound", note: antibiotic ? `${antibiotic.name} has a week's course to spare.` : "A week's course, if a doctor has one to spare.", line: "You got a course of antibiotics.", minutes: 60, coin: 3, fits: ill?.id === "wound",
-          problem: ill?.id !== "wound" ? "Only for an infected wound." : !antibiotic ? "No doctor nearby has any." : (ill.infection?.medicineUntil ?? 0) > clock ? "A course is already under way." : undefined },
-      rehydration: { label: "Get rehydration salts", note: "Mixed with clean water, they keep someone with diarrhea from drying out.", line: "You got rehydration salts.", minutes: 30, coin: 1, fits: ill?.id === "flux",
-        problem: ill?.id !== "flux" ? "Only for diarrhea." : !fluids ? "No doctor nearby has any." : (ill.infection?.fluidsUntil ?? 0) > clock ? "That's already done for today." : undefined },
+        ? { label: "Get antivenom", note: antibiotic || hasAntibioticItem ? `${antibiotic?.name ?? "Your medicine kit"} can give it now.` : "If a doctor or hospital keeps it.", line: "You were given antivenom.", minutes: 60, coin: hasAntibioticItem || charitableHospital ? 0 : 3, fits: (this.world.pack.setting?.year ?? 0) >= 1900,
+          problem: !antibiotic && !hasAntibioticItem && !inHospital ? "No doctor nearby has any." : (ill.infection?.medicineUntil ?? 0) > clock ? "You have already had it." : undefined }
+        : { label: "Get antibiotics", note: antibiotic || hasAntibioticItem ? "A week's antibacterial course for an infected wound, childbed fever or plague." : "A week's course, if a doctor or hospital has one to spare.", line: "A course of antibiotics was started.", minutes: 60, coin: hasAntibioticItem || charitableHospital ? 0 : 3, fits: bacterial,
+          problem: !bacterial ? "Only for an infected wound, childbed fever or plague." : !antibiotic && !hasAntibioticItem && !inHospital ? "No doctor nearby has any." : (ill.infection?.medicineUntil ?? 0) > clock ? "A course is already under way." : undefined },
+      rehydration: { label: "Get rehydration salts", note: "Mixed with clean water, they keep someone with diarrhea from drying out.", line: "Rehydration salts were mixed and drunk.", minutes: 30, coin: hasRehydrationItem || charitableHospital ? 0 : 1, fits: ill?.id === "flux",
+        problem: ill?.id !== "flux" ? "Only for diarrhea." : !fluids && !hasRehydrationItem && !inHospital ? "No doctor nearby has any." : (ill.infection?.fluidsUntil ?? 0) > clock ? "That's already done for today." : undefined },
       "prepare-food": { label: "Take care over food and water", note: "For a day the household drinks clean water and eats food cooked through.", line: "You saw to the household's food and water.", minutes: 30, coin: 0, fits: own && (!ill || ill.id === "flux"),
         problem: !own ? "Only for your own household." : !atHome && !hearth ? "Go home or find a cooking fire." : (p.preparedFoodUntil ?? 0) > clock ? "That's already done for today." : undefined },
     };
     const year = this.world.pack.setting?.year ?? 1500;
-    return treatments.filter((t) => (t !== "medicine" || year >= 1945) && (t !== "rehydration" || year >= 1970)).map((treatment) => {
+    return treatments.filter((t) => (t !== "medicine" || year >= 1945 || (ill?.id === "venom" && year >= 1900)) && (t !== "rehydration" || year >= 1970)).map((treatment) => {
       const o = options[treatment];
       return { treatment, label: o.label, note: o.note, line: o.line, fits: o.fits, minutes: o.minutes, coin: o.coin, practitioner: ["consult", "medicine", "rehydration"].includes(treatment) && providers[0] ? { id: providers[0].id, name: providers[0].name, pos: { ...providers[0].pos } } : undefined, unavailable: common ?? o.problem ?? ((p.inventory.coin ?? 0) < o.coin ? `You need ${o.coin} coins.` : undefined), command: { type: "care" as const, target, treatment } };
     });
@@ -2634,9 +2685,19 @@ export class Engine {
     const a = target === p.id ? p : s.actors.find((a) => a.id === target)!;
     const option = this.careOptions(target).find((o) => o.treatment === treatment)!;
     const ail = s.ailments?.find((ail) => ail.who === target && severity(ail, clock) > 0), i = ail?.infection;
+    const inHospital = p.pos.space !== "outside" && this.world.place(p.pos.space)?.institution === "hospital";
+    const reachable = (x: Actor) => distance(x.pos, p.pos) <= 2.5 || (inHospital && x.pos.space === p.pos.space);
     if (s.care?.who === target) delete s.care;
     p.inventory.coin = Math.max(0, (p.inventory.coin ?? 0) - option.coin);
-    if (treatment === "clean-wound" && a.injury) a.injury.cleanUntil = clock + 86400;
+    if (treatment === "clean-wound" && a.injury) {
+      const usedDressing = (p.inventory["clean-dressing"] ?? 0) > 0;
+      if (usedDressing) {
+        p.inventory["clean-dressing"]!--;
+        if (!p.inventory["clean-dressing"]) delete p.inventory["clean-dressing"];
+      }
+      a.injury.cleanUntil = clock + (usedDressing ? 129600 : 86400);
+      if (usedDressing) a.health = Math.min(100, (a.health ?? 100) + 5);
+    }
     if (treatment === "consult" && !ail && a === p && p.injury && injuryDef(p.injury.id)?.bone && !p.injury.set) {
       p.injury.set = true;
       p.injury.until = clock + (p.injury.until - clock) * 0.7;
@@ -2645,21 +2706,47 @@ export class Engine {
       p.preparedFoodUntil = clock + 86400;
       for (const member of s.actors) if (p.householdId && member.householdId === p.householdId) member.preparedFoodUntil = clock + 86400;
     }
+    if (treatment === "remedy") {
+      const spent = (["herbal-remedy", "pressed-herbarium", "herbs"] as const).find((k) => (p.inventory[k] ?? 0) > 0);
+      if (spent) {
+        p.inventory[spent]!--;
+        if (!p.inventory[spent]) delete p.inventory[spent];
+      }
+      a.health = Math.min(100, (a.health ?? 100) + 8);
+      a.fatigue = Math.max(0, a.fatigue - 8);
+      if (i) {
+        i.careUntil = Math.max(i.careUntil ?? 0, clock + 86400);
+        i.support += 4 * 3600;
+        i.progress += 4 * 3600;
+      }
+    }
+    if (treatment === "rest" && inHospital) {
+      a.health = Math.min(100, (a.health ?? 100) + 20);
+      if (i) i.careUntil = Math.max(i.careUntil ?? 0, clock + 86400);
+    }
     if (i) {
       if (treatment === "nurse" && ail.id === "flux")
         exposure(s, p, "flux", `${s.manifest.seed}:${a.id}:${i.exposed}`, "care", 0.06, clock);
-      if (treatment === "nurse" || treatment === "consult") i.careUntil = clock + 86400;
+      if (treatment === "nurse" || treatment === "consult") i.careUntil = Math.max(i.careUntil ?? 0, clock + 86400);
       if (treatment === "consult") {
-        const provider = s.actors.find((x) => practitioner(x) && distance(x.pos, p.pos) <= 2.5)!;
-        i.assessment = { by: provider.name, at: clock, text: `The symptoms suggest ${ail.id === "wound" ? "a wound that is infected" : ail.id === "flux" ? "an illness of the bowels" : ail.id === "cough" ? "an illness of the chest" : "an illness requiring observation"}; the cause is uncertain.` };
+        const provider = s.actors.find((x) => practitioner(x) && reachable(x));
+        const by = provider?.name ?? (inHospital ? "The ward physician" : "A healer");
+        i.assessment = { by, at: clock, text: `The symptoms suggest ${ail.id === "wound" ? "a wound that is infected" : ail.id === "flux" ? "an illness of the bowels" : ail.id === "cough" ? "an illness of the chest" : ail.id === "plague" ? "a pestilential fever" : ail.id === "childbed" ? "a fever after childbirth" : "an illness requiring observation"}; the cause is uncertain.` };
       }
       if (treatment === "medicine" || treatment === "rehydration") {
-        const key = treatment === "medicine" ? "antibiotic" : "rehydration";
-        const provider = s.actors.find((x) => practitioner(x) && distance(x.pos, p.pos) <= 2.5 && (x.medicalStock?.[key] ?? 0) > 0)!;
-        provider.medicalStock![key]--;
+        const itemKey = treatment === "medicine" ? "antibiotic-course" : "rehydration-salts";
+        const stockKey = treatment === "medicine" ? "antibiotic" : "rehydration";
+        if ((p.inventory[itemKey] ?? 0) > 0) {
+          p.inventory[itemKey]!--;
+          if (!p.inventory[itemKey]) delete p.inventory[itemKey];
+        } else {
+          const provider = s.actors.find((x) => practitioner(x) && reachable(x) && (x.medicalStock?.[stockKey] ?? 0) > 0);
+          if (provider?.medicalStock) provider.medicalStock[stockKey]--;
+        }
         if (treatment === "medicine") i.medicineUntil = clock + 7 * 86400;
         else i.fluidsUntil = clock + 86400;
       }
+      updateCourse(ail, clock);
     }
     diseaseEvent(s, { clock, kind: "treatment", who: target, disease: ail?.id ?? "prevention", treatment });
     if (treatment === "rest") this.sleep(option.minutes * 60);
@@ -2674,6 +2761,187 @@ export class Engine {
       this.regard(a, 1);
     }
     this.event(option.line);
+  }
+
+  /** Live patient roster for a hospital clinic desk: admitted ward patients first, then sick/injured townspeople. */
+  hospitalCases() {
+    const s = this.state, clock = s.clock, space = s.player.pos.space, setting = this.world.pack.setting;
+    const isHospital = space !== "outside" && this.world.place(space)?.institution === "hospital";
+    const cases: {
+      id: string; name: string; role: string; age: number; admitted: boolean;
+      ailmentId?: string; ailmentName: string; symptoms: string[]; severity: number; trend?: string;
+      injuryName?: string; openWound: boolean; unsetBone: boolean;
+      treatedCare: boolean; treatedMedicine: boolean; treatedFluids: boolean;
+      assessment?: { by: string; at: number; text: string };
+    }[] = [];
+    const seen = new Set<string>();
+    const pushActor = (a: Actor, admitted: boolean) => {
+      if (a.dead || a.kind !== "human" || seen.has(a.id)) return;
+      const ail = (s.ailments ?? []).find((x) => x.who === a.id && severity(x, clock) > 0);
+      const inj = a.injury && a.injury.until > clock ? a.injury : undefined;
+      if (!ail && !inj && !admitted) return;
+      seen.add(a.id);
+      const sev = ail ? severity(ail, clock) : inj ? 0.45 : 0.25;
+      const symptoms = ail ? symptomsOf(ail) : inj ? [inj.open ? `open wound (${inj.name})` : inj.name] : ["fatigue and low spirits"];
+      const i = ail?.infection;
+      const t = ail ? Math.max(0, clock - ail.since + (ail.infection?.progress ?? 0)) / Math.max(1, ail.days * 86400) : 0;
+      cases.push({
+        id: a.id, name: a.name, role: a.role, age: a.age ?? 30, admitted,
+        ailmentId: ail?.id,
+        ailmentName: ail ? nameFor(ailmentDef(ail.id), setting) : inj ? inj.name : "General convalescence",
+        symptoms,
+        severity: sev,
+        trend: ail ? (ail.course === "die" ? "worsening" : t < 0.38 ? "climbing" : "recovering") : "mending",
+        injuryName: inj?.name,
+        openWound: !!inj?.open,
+        unsetBone: !!inj && !!injuryDef(inj.id)?.bone && !inj.set,
+        treatedCare: !!i && (i.careUntil ?? 0) > clock,
+        treatedMedicine: !!i && (i.medicineUntil ?? 0) > clock,
+        treatedFluids: !!i && (i.fluidsUntil ?? 0) > clock,
+        assessment: i?.assessment,
+      });
+    };
+    if (isHospital) {
+      for (const a of s.actors) if (a.pos.space === space && (this.indoorUses.get(a.id)?.role === "bed" || this.laidUp(a.id))) pushActor(a, true);
+    }
+    for (const ail of s.ailments ?? []) {
+      if (severity(ail, clock) <= 0) continue;
+      const a = ail.who === s.player.id ? s.player : s.actors.find((x) => x.id === ail.who);
+      if (a && a !== s.player) pushActor(a, isHospital && a.pos.space === space);
+    }
+    for (const a of s.actors) {
+      if (a.injury && a.injury.until > clock) pushActor(a, isHospital && a.pos.space === space);
+    }
+    cases.sort((x, y) =>
+      Number(y.unsetBone || y.openWound) - Number(x.unsetBone || x.openWound) ||
+      Number(y.admitted) - Number(x.admitted) ||
+      y.severity - x.severity ||
+      x.id.localeCompare(y.id),
+    );
+    if (cases.length > 12) cases.length = 12;
+    // Ensure a calm ward still presents a real townsperson as an outpatient check-up case.
+    if (!cases.length) {
+      const outpatient = s.actors.find((a) => a.kind === "human" && !a.dead && !practitioner(a) && (a.age ?? 30) >= 16);
+      if (outpatient) pushActor(outpatient, false);
+    }
+    return cases;
+  }
+
+  private performTriage(c: Extract<PlayerCommand, { type: "triage" }>) {
+    const s = this.state, p = s.player, clock = s.clock;
+    const a = c.target === p.id ? p : s.actors.find((x) => x.id === c.target);
+    if (!a || a.dead) return;
+    const ail = (s.ailments ?? []).find((x) => x.who === a.id && severity(x, clock) > 0);
+    const i = ail?.infection;
+    const year = this.world.pack.setting?.year ?? 1500;
+    const inHospital = p.pos.space !== "outside" && this.world.place(p.pos.space)?.institution === "hospital";
+    this.advance(35 * 60);
+    p.fatigue = Math.min(100, p.fatigue + 2);
+    p.hunger = Math.min(100, p.hunger + 1);
+    const skill: SkillId = c.treatment === "clean-wound" || c.treatment === "remedy" ? "crafting" : c.treatment === "consult" ? "speech" : "foraging";
+    this.grantXp(skill, 6);
+    const bits: string[] = [`+6 ${skill}`];
+    let summary = `Treated ${a.name.split(" ")[0]}`;
+    if (c.treatment === "consult") {
+      if (a.injury && injuryDef(a.injury.id)?.bone && !a.injury.set && a.injury.until > clock) {
+        a.injury.set = true;
+        a.injury.until = clock + (a.injury.until - clock) * 0.7;
+        summary = `Set and splinted ${a.name.split(" ")[0]}'s ${a.injury.name}`;
+        bits.push("bone set");
+      } else {
+        const text = c.note?.trim() || (ail
+          ? `Examined for ${symptomsOf(ail).join(", ")}; supportive ward care ordered.`
+          : a.injury ? `Examined ${a.injury.name}; clean rest ordered.` : "Examined outpatient; rest and clean water advised.");
+        if (i) {
+          i.assessment = { by: p.name, at: clock, text };
+          i.careUntil = Math.max(i.careUntil ?? 0, clock + 86400);
+          i.support += 2 * 3600;
+        }
+        summary = `Examined ${a.name.split(" ")[0]} and updated the ward register`;
+      }
+    } else if (c.treatment === "nurse") {
+      a.health = Math.min(100, (a.health ?? 80) + 10);
+      if (i) {
+        i.careUntil = Math.max(i.careUntil ?? 0, clock + 86400);
+        i.rest += 3 * 3600;
+        i.support += 3 * 3600;
+      }
+      summary = `Nursed ${a.name.split(" ")[0]} with cool water and fresh linen`;
+    } else if (c.treatment === "clean-wound") {
+      const usedDressing = (p.inventory["clean-dressing"] ?? 0) > 0;
+      if (usedDressing) {
+        p.inventory["clean-dressing"]!--;
+        if (!p.inventory["clean-dressing"]) delete p.inventory["clean-dressing"];
+      }
+      if (a.injury) a.injury.cleanUntil = clock + (usedDressing ? 129600 : 86400);
+      a.health = Math.min(100, (a.health ?? 80) + 8);
+      if (i) {
+        i.careUntil = Math.max(i.careUntil ?? 0, clock + 86400);
+        i.progress += 4 * 3600;
+      }
+      summary = `Washed and dressed ${a.name.split(" ")[0]}'s wound`;
+    } else if (c.treatment === "remedy") {
+      const spent = (["herbal-remedy", "pressed-herbarium", "herbs"] as const).find((k) => (p.inventory[k] ?? 0) > 0);
+      if (spent) {
+        p.inventory[spent]!--;
+        if (!p.inventory[spent]) delete p.inventory[spent];
+      }
+      a.health = Math.min(100, (a.health ?? 80) + 12);
+      if (i) {
+        i.careUntil = Math.max(i.careUntil ?? 0, clock + 86400);
+        i.support += 6 * 3600;
+        i.progress += 6 * 3600;
+      }
+      summary = `Administered compounded herbal draught to ${a.name.split(" ")[0]}`;
+    } else if (c.treatment === "medicine" && (year >= 1945 || (ail?.id === "venom" && year >= 1900))) {
+      if ((p.inventory["antibiotic-course"] ?? 0) > 0) {
+        p.inventory["antibiotic-course"]!--;
+        if (!p.inventory["antibiotic-course"]) delete p.inventory["antibiotic-course"];
+      } else {
+        const provider = s.actors.find((x) => practitioner(x) && x.pos.space === p.pos.space && (x.medicalStock?.antibiotic ?? 0) > 0);
+        if (provider?.medicalStock) provider.medicalStock.antibiotic--;
+      }
+      if (i) i.medicineUntil = clock + 7 * 86400;
+      a.health = Math.min(100, (a.health ?? 80) + 12);
+      summary = ail?.id === "venom" ? `Administered antivenom to ${a.name.split(" ")[0]}` : `Started ${a.name.split(" ")[0]} on a course of antibiotics`;
+    } else if (c.treatment === "rehydration" && year >= 1970) {
+      if ((p.inventory["rehydration-salts"] ?? 0) > 0) {
+        p.inventory["rehydration-salts"]!--;
+        if (!p.inventory["rehydration-salts"]) delete p.inventory["rehydration-salts"];
+      } else {
+        const provider = s.actors.find((x) => practitioner(x) && x.pos.space === p.pos.space && (x.medicalStock?.rehydration ?? 0) > 0);
+        if (provider?.medicalStock) provider.medicalStock.rehydration--;
+      }
+      if (i) {
+        i.fluidsUntil = clock + 86400;
+        i.support += 4 * 3600;
+      }
+      summary = `Prepared oral rehydration fluids for ${a.name.split(" ")[0]}`;
+    }
+    if (ail) updateCourse(ail, clock);
+    diseaseEvent(s, { clock, kind: "treatment", who: a.id, disease: ail?.id ?? "clinical", treatment: c.treatment, detail: inHospital ? "hospital-triage" : "clinic" });
+    if (a !== p) this.regard(a, 2);
+    const fee = c.treatment === "medicine" || (c.treatment === "consult" && bits.includes("bone set")) ? 4 : 3;
+    if (this.item("coin")) {
+      p.inventory.coin = (p.inventory.coin ?? 0) + fee;
+      bits.push(`+${fee} coin`);
+    }
+    const t = this.trade();
+    if (t) {
+      s.economy ??= { hour: Math.floor(s.clock / 3600), stock: {}, short: {} };
+      const was = s.economy.work?.day === t.day ? s.economy.work : undefined;
+      if (!was?.done) {
+        const atOwnWork = this.world.activitySites?.("player")?.employment?.id === p.pos.space || this.world.place(p.pos.space)?.institution === "hospital";
+        const quality = Math.min(2, (was?.quality ?? 0) + 1);
+        const nextStage = atOwnWork && t.stage < t.process.stages.length ? t.stage + 1 : (was?.stage ?? t.stage);
+        s.economy.work = { ...was, day: t.day, stage: nextStage, quality, lines: [...(was?.lines ?? []), summary] };
+        bits.push("ward quality +1");
+        if (nextStage > t.stage && nextStage >= t.process.stages.length) this.finishWork({ ...t, stage: nextStage });
+      }
+    }
+    const payoff = bits.join(" · ");
+    this.lastCraftNote = { who: a !== p ? a.name : undefined, text: summary, ok: true, payoff };
+    this.event(`${summary} (${payoff}).`, "action");
   }
   private today() {
     const s = this.state;
@@ -3747,6 +4015,17 @@ export class Engine {
   startIn(where: (typeof momentRooms)[number]) {
     const p = this.state.player;
     if (where === "theatre") return this.startInTheatre();
+    if (where === "hospital") return this.startInHospital(true);
+    if (where === "university" || where === "library" || where === "observatory" || where === "school") {
+      const placed = this.world.places.find((b) => b.venueRoom && (b.claim?.startsWith("scholar-complex-") || fairById(b.venueRoom.venue)?.scholar));
+      const fair = placed?.venueRoom ? fairById(placed.venueRoom.venue) : undefined;
+      if (placed?.venueRoom && fair) {
+        const want = where === "observatory" ? "observatory" : where === "library" ? "library" : where === "school" ? "lecture" : "cloister";
+        const room = fair.areas.some((a) => a.id === want) ? want : fair.entry;
+        fairEnter({ ...this.complex, advance() {} }, fair, true, room, doorApproach(placed));
+        if (this.state.complex) return true;
+      }
+    }
     const place = this.momentPlace(where);
     if (place) {
       const room = this.interiorOf(place.id);
@@ -5273,8 +5552,8 @@ export class Engine {
     const rite = worshipAct(room.observance, label, this.state.clock);
     const wing = rite && (room.rooms.find(b => b.role === rite.room) ?? room.rooms[0]);
     const inWing = (p: Point) => !wing || roomAt(room, p.x, p.y) === wing;
-    const duty = wardDuties.find(d => d.label === label);
-    const duties = duty && (duty.supplies ? ["basin"] : ["bed","mat"]);
+    const duty = allHospitalDuties.find(d => d.label === label);
+    const duties = duty && (duty.supplies ? ["basin", "counter", "desk"] : ["bed", "mat"]);
     const teaching = room.rooms.some(b => b.role === "classroom") && this.world.activitySites?.(a.id)?.employment?.kind === "school";
     const stall = room.institution === "bazaar" && (label === "Minding the stall" || label === "Looking over the wares");
     const clerk = room.institution === "magistracy" && /record|writing/i.test(label);
@@ -11136,6 +11415,49 @@ export class Engine {
           p.inventory.coin = (p.inventory.coin ?? 0) + 2;
           bits.push("+2 coin");
         }
+      } else if (c.site === "apothecary") {
+        const year = this.world.pack.setting?.year ?? 1500;
+        const fromHerbarium = (p.inventory["pressed-herbarium"] ?? 0) > 0;
+        const fromHerbs = !fromHerbarium && (p.inventory.herbs ?? 0) > 0;
+        if (fromHerbarium) {
+          p.inventory["pressed-herbarium"]!--;
+          if (!p.inventory["pressed-herbarium"]) delete p.inventory["pressed-herbarium"];
+        } else if (fromHerbs) {
+          p.inventory.herbs!--;
+          if (!p.inventory.herbs) delete p.inventory.herbs;
+        }
+        const batch = fromHerbarium || fromHerbs ? 2 : 1;
+        if (year >= 1945 && /antibiotic|penicillin|sulfa/i.test(c.label) && this.item("antibiotic-course")) {
+          p.inventory["antibiotic-course"] = (p.inventory["antibiotic-course"] ?? 0) + 1;
+          bits.push("+1 antibiotic course");
+        } else if (year >= 1970 && /saline|rehydration/i.test(c.label) && this.item("rehydration-salts")) {
+          p.inventory["rehydration-salts"] = (p.inventory["rehydration-salts"] ?? 0) + batch;
+          bits.push(`+${batch} rehydration salts`);
+        } else if (/antiseptic|dressing|carbolic|salve/i.test(c.label) && this.item("clean-dressing")) {
+          p.inventory["clean-dressing"] = (p.inventory["clean-dressing"] ?? 0) + batch;
+          bits.push(`+${batch} clean dressing`);
+        } else if (this.item("herbal-remedy")) {
+          p.inventory["herbal-remedy"] = (p.inventory["herbal-remedy"] ?? 0) + batch;
+          bits.push(`+${batch} compounded remedy`);
+        }
+        if (fromHerbarium) bits.push("from physic herbarium");
+        // Restock hospital practitioners in the same building when compounding in a hospital dispensary.
+        if (p.pos.space !== "outside" && this.world.place(p.pos.space)?.institution === "hospital") {
+          let restocked = false;
+          for (const staff of s.actors) {
+            if (staff.pos.space !== p.pos.space || !practitioner(staff)) continue;
+            staff.medicalStock ??= { antibiotic: 0, rehydration: 0 };
+            if (year >= 1945) staff.medicalStock.antibiotic = Math.min(8, staff.medicalStock.antibiotic + 1);
+            if (year >= 1970) staff.medicalStock.rehydration = Math.min(10, staff.medicalStock.rehydration + 2);
+            restocked = true;
+          }
+          if (restocked) bits.push("ward dispensary restocked");
+        }
+        if (this.item("coin")) {
+          const tip = fromHerbarium ? 4 : 2;
+          p.inventory.coin = (p.inventory.coin ?? 0) + tip;
+          bits.push(`+${tip} coin`);
+        }
       } else if (this.item("coin") && this.world.place(p.pos.space)?.owner !== "player") {
         const tip = 2;
         p.inventory.coin = (p.inventory.coin ?? 0) + tip;
@@ -11285,6 +11607,28 @@ export class Engine {
     delete p.facing;
     p.seated = { on: o.id, pose: "sit", from };
     this.indoorUses.set("player", { ...target, role: "bed", space });
+    if (room?.institution === "hospital") {
+      const clock = this.state.clock;
+      const ail = (this.state.ailments ?? []).find((x) => x.who === p.id && severity(x, clock) > 0);
+      const injured = !!p.injury && p.injury.until > clock;
+      const hurt = (p.health ?? 100) < 100;
+      p.health = Math.min(100, (p.health ?? 100) + 18);
+      p.fatigue = Math.max(0, p.fatigue - 18);
+      if (ail?.infection) {
+        ail.infection.careUntil = Math.max(ail.infection.careUntil ?? 0, clock + 86400);
+        ail.infection.rest += 3 * 3600;
+        ail.infection.progress += 3 * 3600;
+        updateCourse(ail, clock);
+        diseaseEvent(this.state, { clock, kind: "treatment", who: p.id, disease: ail.id, treatment: "rest", detail: "hospital-ward-bed" });
+      }
+      if (p.injury?.open && p.injury.until > clock) p.injury.cleanUntil = Math.max(p.injury.cleanUntil ?? 0, clock + 86400);
+      const attendant = this.state.actors.find((a) => a.pos.space === space && practitioner(a));
+      const helper = attendant ? `${attendant.name} (${attendant.role.toLowerCase()})` : "A ward attendant";
+      if (ail || injured || hurt) {
+        return `${helper} checks your pulse, brings cool water and clean linen, and settles you in the ward bed to recover.`;
+      }
+      return `${helper} straightens the pillow as you lie down on the ward bed to rest.`;
+    }
     return o.prop === "room-mat"
       ? "You stretch out on the sleeping mat to rest."
       : `You lie down on the ${o.name.toLowerCase()} and pull up the covers.`;
@@ -13361,6 +13705,15 @@ export class Engine {
       const option = this.careOptions(c.target).find((o) => o.treatment === c.treatment);
       return option ? option.unavailable : "That care option is unavailable in this world.";
     }
+    if (c.type === "triage") {
+      const a = c.target === p.id ? p : this.state.actors.find((x) => x.id === c.target);
+      if (!a || a.dead || a.kind !== "human") return "There is no living patient to examine.";
+      const year = this.world.pack.setting?.year ?? 1500;
+      const ail = (this.state.ailments ?? []).find((x) => x.who === a.id && severity(x, this.state.clock) > 0);
+      if (c.treatment === "medicine" && year < 1945 && !(ail?.id === "venom" && year >= 1900)) return "Antibiotics are not yet available in this period.";
+      if (c.treatment === "rehydration" && year < 1970) return "Oral rehydration salts are not yet available in this period.";
+      return undefined;
+    }
     if (this.state.manifest.survival && c.type === "move" && c.run && p.fatigue >= 95) return "You are too exhausted to run; walk or rest.";
     if (c.type === "interact" && c.action === "descend")
       return p.perch || this.onWall() ? undefined : "You are not up anything.";
@@ -15318,6 +15671,7 @@ export class Engine {
       return;
     }
     if (c.type === "care") { this.giveCare(c.target, c.treatment); return; }
+    if (c.type === "triage") { this.performTriage(c); return; }
     if(c.type==="exchange"){
       const f=this.exchangeFloor();
       if(!f || orderProblem(f,c))return;
@@ -20254,8 +20608,11 @@ export class Engine {
   }
   private restInWard(a: Actor) {
     if (a.pos.space !== "outside" && this.world.place(a.pos.space)?.institution === "hospital" && this.indoorUses.get(a.id)?.role === "bed") return true;
+    const activeCases = (this.state.ailments ?? []).filter((x) => severity(x, this.state.clock) > 0);
+    const outbreak = activeCases.length >= 3 || activeCases.some((x) => x.id === "plague");
+    const maxRange = outbreak ? 115 : 60;
     const range = (p: Place) => Math.hypot(p.entrance.x - a.home.x, p.entrance.y - a.home.y);
-    const wards = this.world.places.filter(p => p.institution === "hospital" && range(p) <= 60 && !this.burningPlace(p.id))
+    const wards = this.world.places.filter(p => p.institution === "hospital" && range(p) <= maxRange && !this.burningPlace(p.id))
       .sort((p,q) => range(p) - range(q));
     for (const ward of wards) {
       const room = this.interiorOf(ward.id);
@@ -20324,7 +20681,7 @@ export class Engine {
         if (a.dead || a.terror || this.laidUp(a.id) || a.work.x !== place.entrance.x || a.work.y !== place.entrance.y) continue;
         const job = this.world.activitySites?.(a.id)?.employment;
         if (job?.id !== space || job.kind !== staff) continue;
-        const i = seated.size, label = rite ? (service?.peak && i === 0 && rite.service || rite.visit).label : staff === "school" ? "Teaching a class" : staff === "hospital" ? wardDuties[(i + hour) % wardDuties.length].label :
+        const i = seated.size, label = rite ? (service?.peak && i === 0 && rite.service || rite.visit).label : staff === "school" ? "Teaching a class" : staff === "hospital" ? hospitalDutyFor(a.role, hour, i).label :
           /magistrate|governor|judge/i.test(a.role) ? "Holding court" : "Writing in the register";
         seated.set(a.id, {space,label,index:i});
       }

@@ -18,6 +18,7 @@ import { games, type Pad } from "./games";
 import { JP, USSR, inRegion } from "../../content/interiors/regions";
 import { Adding, Composing, Keypunch, Loom, Switchboard, Telegraph, Typewriter } from "./machines";
 import { Observatory } from "./Observatory";
+import { ClinicPanel } from "./ClinicPanel";
 import { ApothecaryMachine, AuctionMachine, BakeMachine, BeamPressMachine, ClockmakerMachine, CraftKilnMachine, DairyMachine, FoundryMachine, GovArchiveMachine, GovAssemblyMachine, JoineryMachine, KilnMachine, LatheMachine, MillMachine, NurseryMachine, RefineryMachine, ScaleMachine, ScriptoriumMachine, SluiceMachine, SpinMachine, TeahouseMachine, ThreshMachine, TurbineMachine, VatMachine } from "./factory-machines";
 import "./devices.css";
 
@@ -502,6 +503,7 @@ export function ComputerPanel({ runtime, model, audio, onClose }: { runtime: Run
           : model.shell === "markettea" ? <TeahouseMachine {...shell} />
           : model.shell === "govarchive" ? <GovArchiveMachine {...shell} /> : model.shell === "govassembly" ? <GovAssemblyMachine {...shell} />
           : model.shell === "scriptorium" ? <ScriptoriumMachine {...shell} /> : model.shell === "observatory" ? <Observatory runtime={runtime} {...shell} />
+          : model.shell === "clinic" ? <ClinicPanel runtime={runtime} {...shell} />
           : <TextShell {...shell} />}
         {feedback && (
           <div className="fm-feedback" data-ok={feedback.ok ? "yes" : "no"} role="status">

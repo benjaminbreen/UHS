@@ -231,29 +231,57 @@ export function worksiteInterior(use: string, home: InteriorProfile, year?: numb
     pr.institution = "hospital";
     const { plan, cells, bedding } = site.ward;
     const modern = site.id === "modern-ward";
-    pr.regulars = {hours: [7,17], fill: 0};
+    const pavilion = site.id === "pavilion-hospital";
+    const bimaristan = site.id === "bimaristan";
+    const chapelHall = site.id === "european-infirmary" || site.id === "roman-xenodochium";
+    pr.regulars = {hours: [7,19], fill: 0};
     pr.door = "door";
-    pr.windowStyle = mat ? "shoji" : modern ? "glazed" : pr.windowStyle;
+    pr.windowStyle = mat ? "shoji" : modern || pavilion ? "glazed" : pr.windowStyle;
     pr.institutionPlan = plan === "court" ? "court" : "passage";
     if (modern) {
-      pr.styles = { bed: "clinical", shelf: "linen", clock: "wall", counter: "utility", screen: "privacy" };
+      pr.styles = { bed: "clinical", shelf: "linen", clock: "wall", counter: "utility", desk: "clinic", screen: "privacy" };
       pr.colorways = [
         { name: "Sea green", wall: "#e3e5d8", trim: "#638581", floor: "#a6b9b4", wood: "#aaa18b", accent: "#488884" },
         { name: "Ward blue", wall: "#e3e5df", trim: "#678392", floor: "#b9c5c6", wood: "#a59682", accent: "#537f9c" },
       ];
+    } else if (pavilion) {
+      pr.styles = { bed: "linen", shelf: "linen", clock: "wall", counter: "apothecary", desk: "clinic", screen: "privacy" };
+      pr.colorways = [
+        { name: "Nightingale cream", wall: "#ebe5d4", trim: "#4b5a58", floor: "#9e8566", wood: "#6e523a", accent: "#3f6a6c" },
+        { name: "Hospital sage", wall: "#dfe4da", trim: "#43534c", floor: "#988264", wood: "#684e36", accent: "#4e6d60" },
+      ];
+    } else {
+      pr.styles = { ...pr.styles, counter: "apothecary", desk: "clinic" };
     }
-    const work: RoomTemplate = { id: "prep", label: modern ? "Clean utility room" : "Preparation room", role: "work", size: [8,7],
-      program: "passage", furnish: modern ? ["basin","shelf","counter"] : ["basin","shelf","jars","basket"] };
+    const work: RoomTemplate = {
+      id: "prep",
+      label: modern ? "Nursing station & dispensary" : pavilion ? "Treatment room & dispensary" : "Dispensary & preparation room",
+      role: "work",
+      size: [9, 7],
+      program: "passage",
+      styles: { counter: modern ? "utility" : "apothecary", desk: "clinic" },
+      furnish: modern
+        ? ["basin", "shelf", "counter", "desk", "clock"]
+        : ["basin", "shelf", "counter", "desk", "jars", "basket"],
+    };
     const ward = (i: number): RoomTemplate => ({
       id: `ward-${i}`, label: cells ? "Patient room " + (i+1) : plan === "hall" ? "Infirmary hall" : "Ward " + (i+1),
       role: "ward", size: cells ? [6,6] : [12,11], sleep: bedding, program: cells ? "passage" : "ward",
-      furnish: modern ? ["clock","basin"] : ["basin","lamp"],
+      furnish: modern || pavilion ? ["clock","basin","lamp"] : chapelHall ? ["basin","lamp","shrine","tapers"] : ["basin","lamp"],
     });
-    const entry: RoomTemplate = { id: "entrance", label: plan === "court" ? "Hospital courtyard" : "Ward corridor",
-      role: "entry", ...(plan === "court" ? { styles: { pole: "stone" } } : {}), size: plan === "court" ? [12,11] : [14,5], shapes: [plan === "court" ? "courtyard" : "rect"],
-      program: "passage", furnish: modern ? ["bench","clock"] : ["bench"] };
+    const entry: RoomTemplate = {
+      id: "entrance",
+      label: bimaristan ? "Bimaristan fountain court" : plan === "court" ? "Hospital courtyard" : "Ward corridor",
+      role: "entry",
+      ...(plan === "court" ? { styles: { pole: "stone", ...(bimaristan ? { fountain: "pool" } : {}) } } : {}),
+      ...(bimaristan ? { looks: [{ wall: "taqcheh", dado: "zellige", floor: "tile" }, { wall: "taqcheh", dado: "zellige", floor: "tile" }, { wall: "taqcheh", dado: "zellige", floor: "tile" }] } : {}),
+      size: plan === "court" ? [12,11] : [14,5],
+      shapes: [plan === "court" ? "courtyard" : "rect"],
+      program: "passage",
+      furnish: modern || pavilion ? ["bench","clock","plant"] : bimaristan ? ["bench","plant","plant","lantern"] : ["bench","lantern"],
+    };
     const rooms = Array.from({length: cells ?? (plan === "hall" ? 1 : 2)}, (_, i) => ward(i));
-    pr.rooms = plan === "hall" ? [rooms[0], work, {id:"store",label:"Linen store",role:"store",size:[7,6],program:"passage",furnish:["shelf","chest","basket"]}]
+    pr.rooms = plan === "hall" ? [rooms[0], work, {id:"store",label:"Linen & herb store",role:"store",size:[7,6],program:"passage",furnish:["shelf","chest","basket","jars"]}]
       : [entry, rooms[0], work, ...rooms.slice(1)];
   }
   made.set(key,pr);

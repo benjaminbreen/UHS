@@ -56,7 +56,17 @@ The owner keeps this list.
   `confucian-academy` and `university-hall` interiors, multi-room `grammar-school`,
   `madrasa`, and `quranic-school` layouts, inward synagogue bimah benches, and furnished
   worship porches, synagogues, mosques, fire/Jain/Hindu temples, wats, shrines, heiau/marae,
-  and churches (`src/content/interiors/civic.ts`, `worship.ts`, `room.ts`).
+  and churches (`src/content/interiors/civic.ts`, `worship.ts`, `room.ts`). Phase 1
+  functioning hospitals & medical gameplay: expanded global hospitals (`roman-xenodochium`,
+  `east-asian-infirmary`, global `pavilion-hospital`) and staffed them via `hires` with
+  physicians, new `surgeon` livelihood, pharmacists, nurses, orderlies and midwives on
+  role-specific hospital shifts; equipped hospital preparation rooms with working
+  dispensary compounding benches (`ApothecaryMachine` yielding usable `herbal-remedy`,
+  `clean-dressing`, `rehydration-salts`, `antibiotic-course` with physic-garden
+  `pressed-herbarium` bonuses and ward stock replenishment) and interactive bedside
+  triage desks (`ClinicPanel` + `triage` command updating live patient infections and
+  fractures); wired player walk-in ward admission, charitable hospital fee waivers,
+  outbreak ward admission surge, and 10 medical/hospital choice cards (`healer.ts`).
 - December 23: living harbors & direct sea voyages + procedural scholarly precincts
   (`-2600` to `2060`). Quayside manifest boards and customs chart rooms now book
   direct sea passages onto live rolling ship decks (`roundship`, `carrack`, `galleon`,

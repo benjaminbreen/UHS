@@ -111,7 +111,7 @@ export function populateCharacter(
   const first = generateCharacter(setting, characterSeed, "player", firstAge, setting.role);
   // Pensions took the old out of wage work; before them people worked while they could.
   const held = livelihoodById(first.origin.livelihood)?.ages;
-  const [lo, hi] = held ?? [18, setting.year >= 1900 ? 66 : 76];
+  const lo = Math.max(18, held?.[0] ?? 18), hi = Math.max(lo + 1, held?.[1] ?? (setting.year >= 1900 ? 66 : 76));
   // Not an apprentice, a master or anyone whose work is held for set years.
   const old = !held && !["apprentice", "guild-master"].includes(first.origin.livelihood) &&
     random(seed, "starting-character", setting.placeId, setting.year, "old") < OLD_SHARE;

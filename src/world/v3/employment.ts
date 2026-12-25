@@ -34,7 +34,7 @@ export type WorkplaceOffer = {
 
 function institutionAt(l: Parameters<typeof institutionFor>[0], pack: Pack, plan:SettlementPlan, id:string, available = availableWork(plan, id)) {
   if(l.id==="fisher" && plan.waterfront?.members.some(m=>id===m.owner || id.startsWith(`${m.owner}-member-`)))return "fishery" as const;
-  const open = plan.employment?.find(o=>o.roles?.includes(l.id) && available(o.kind,l.id).length)?.kind;
+  const open = plan.employment?.find(o=>o.roles?.includes(l.id) && (id === "player" || available(o.kind,l.id).length))?.kind;
   const expected = processingInstitution[l.id];
   const processing = (pack.setting?.worksiteRevision ?? 1) >= 2 && !!expected && worksitesFor(pack.setting!)
     .some(p=>p.revision && p.kind === expected && p.roles?.includes(l.id));
@@ -235,7 +235,7 @@ export function assignLocalWork(
     : kit && institutionAt(kit,pack,plan,actor.id,available);
   let kind = employer();
   // A dyer or tanner with a shop of their own still works at the dyehouse or tannery.
-  if ((keepsShop(plan, actor.id) || apprenticedAtHome(plan, actor)) && !(kit && processingInstitution[kit.id] === kind)) kind = undefined;
+  if ((keepsShop(plan, actor.id) || apprenticedAtHome(plan, actor)) && !(kit && (processingInstitution[kit.id] === kind || kind === "hospital"))) kind = undefined;
   if (actor.id !== "player" && kind && !available(kind, kit!.id).length) {
     const replacement = generateCharacter(
       pack.setting,

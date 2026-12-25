@@ -9,7 +9,7 @@ import { sexOf } from "../../core/brief";
 import { beliefsForActor } from "../../content/beliefs";
 import { localCongregation } from "../../content/settlements/religious";
 import { livelihoodById } from "../../content/characters/livelihoods";
-import { wardDuties } from "../../content/settlements/worksites/hospitals";
+import { clinicalDuties, dispensaryDuties, wardDuties } from "../../content/settlements/worksites/hospitals";
 import { prepareLocalWork } from "./employment";
 import { carryKit, withLoads } from "../../content/economy/carrying";
 import { goodsOf } from "../../content/economy/goods";
@@ -1062,9 +1062,15 @@ export function routineFor(
       socialStop(plan,seed,id,home,actor,pack.setting),night(home),
     ];
   }
-  if (site.employment?.kind === "hospital" && label === "Tending the sick") {
+  if (site.employment?.kind === "hospital") {
     const ward = site.employment.id;
-    return [...wardDuties.map(duty => inside(plan, site.work, duty.label, duty.minutes, ward)),
+    const role = (actor?.role ?? "").toLowerCase();
+    const duties = /pharmacist|apothecary|herbalist/.test(role)
+      ? dispensaryDuties
+      : /physician|doctor|surgeon|barber-surgeon|bone-setter|jarrah|healer|midwife/.test(role)
+        ? clinicalDuties
+        : wardDuties;
+    return [...duties.map(duty => inside(plan, site.work, duty.label, duty.minutes, ward)),
       socialStop(plan, seed, id, home, actor, pack.setting), ...fireside(plan, seed, id, home, pack.year), night(home)];
   }
   if (site.employment && !["field", "pasture", "shore"].includes(site.employment.kind)) {

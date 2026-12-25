@@ -170,6 +170,49 @@ describe("random starts", () => {
     expect(over45 / 600).toBeLessThan(0.4);
   });
 
+  it("samples hospital staff, admitted patients, educators and students at era-scaled rates without breaking sex balance", () => {
+    const sample = (yearDraw: number, mode: "realistic" | "any", n = 400) => {
+      let urban = 0, hospStaff = 0, hospPatient = 0, eduStaff = 0, students = 0, men = 0;
+      const hospRole = /physician|doctor|surgeon|barber-surgeon|bone-setter|jarrah|nurse|pharmacist|apothecary|hospital|healer|herbalist|midwife/i;
+      const eduRole = /schoolteacher|teacher|professor|mudarris|acharya|boshi|sensei|philosopher|master of arts|scholar|librarian|armarius|khazin|keeper of|astronomer|stargazer|munajjim|taishi|jyotishi|observatory|astrophysicist|botanist|scientist/i;
+      const studentRole = /student|disciple|novice|talib|academy scholar|undergraduate/i;
+      for (let i = 0; i < n; i++) {
+        const { setting } = randomStartFromDraws(
+          new Uint32Array([(i * 2654435761) >>> 0, (i * 1597334677) >>> 0, yearDraw, (i * 2246822519) >>> 0]),
+          mode,
+          `inst-${mode}-${yearDraw}-${i}`,
+        );
+        if (characterSex(setting.character!.appearanceSeed!, "player") === "male") men++;
+        expect(setting.character!.age!).toBeGreaterThanOrEqual(18);
+        if (setting.settlement === "city" || setting.settlement === "port") {
+          urban++;
+          if (setting.startIn === "hospital") hospPatient++;
+          else if (hospRole.test(setting.role)) hospStaff++;
+          if (studentRole.test(setting.role)) students++;
+          else if (eduRole.test(setting.role)) eduStaff++;
+        }
+      }
+      return { urban, hospStaff, hospPatient, eduStaff, students, men, n };
+    };
+    // Modern realistic draw (~2005): healthy hospital & student presence.
+    const modern = sample(0xe800_0000, "realistic", 400);
+    expect(modern.urban).toBeGreaterThan(120);
+    expect(modern.hospPatient / modern.urban).toBeGreaterThan(0.005);
+    expect(modern.hospPatient / modern.urban).toBeLessThan(0.06);
+    expect((modern.hospStaff + modern.hospPatient) / modern.urban).toBeGreaterThan(0.025);
+    expect((modern.hospStaff + modern.hospPatient) / modern.urban).toBeLessThan(0.15);
+    expect(modern.students / modern.urban).toBeGreaterThan(0.04);
+    expect(modern.students / modern.urban).toBeLessThan(0.22);
+    expect(modern.eduStaff / modern.urban).toBeGreaterThan(0.01);
+    expect(Math.abs(modern.men / modern.n - 0.5)).toBeLessThan(0.07);
+
+    // Pre-industrial realistic draw (~1833): student share much smaller than modern.
+    const preIndustrial = sample(0xa800_0000, "realistic", 400);
+    expect(preIndustrial.urban).toBeGreaterThan(20);
+    expect(preIndustrial.students / preIndustrial.urban).toBeLessThan(modern.students / modern.urban);
+    expect(Math.abs(preIndustrial.men / preIndustrial.n - 0.5)).toBeLessThan(0.07);
+  });
+
   it.runIf(!!process.env.FULL)("leaves no place unreachable, including the curated anchors", () => {
     const seen = new Set<string>();
     for (let i = 0; i < 20000; i++)
