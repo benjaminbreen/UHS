@@ -7,14 +7,14 @@ import { canvasStat } from "./canvas-stat";
  * time alone, so scenery can be thrown away and rebuilt without a plume ever
  * jumping. Puffs move on whole pixels and thin out by losing pixels rather
  * than by fading, which is what keeps them pixel art. */
-export const SMOKE_KEY = "roof-smoke-2";
+export const SMOKE_KEY = "roof-smoke-3";
 export const STEAM_KEY = "industrial-steam-1";
 export const STACK_KEY = "industrial-stack-1";
 const FRAMES = 8;
-const CELL = 17;
+const CELL = 21;
 const STEAM_CELL = 29;
 const STACK_CELL = 25;
-const STEP_MS = 100;
+const STEP_MS = 65;
 
 export type SmokeKind = "chimney" | "vent" | "fire" | "steam" | "stack";
 type Plume = {
@@ -49,7 +49,7 @@ function ensureSheet(
   const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
   for (let f = 0; f < FRAMES; f++) {
     const t = f / (FRAMES - 1);
-    const r = (fourLobe ? 3.2 : 2) + t * radiusMax;
+    const r = (fourLobe ? 3.2 : 1.7) + t * radiusMax;
     const thin = Math.max(0, (t - 0.48) / 0.52) * 15;
     const lobes = fourLobe
       ? [
@@ -59,11 +59,18 @@ function ensureSheet(
           [-r * 0.18 * t, -r * 0.44 * t - 1, r * 0.68],
         ]
       : [
-          [0, 0, r],
-          [-r * 0.55 * t - 1, r * 0.25, r * 0.72],
-          [r * 0.6 * t + 1, -r * 0.2, r * 0.66],
+          [0, 0, r * 0.92],
+          [-r * 0.52 * t - 0.8, r * 0.22, r * 0.76],
+          [r * 0.55 * t + 0.8, -r * 0.22, r * 0.72],
+          [r * 0.15 * t, -r * 0.48 * t - 0.5, r * 0.58],
         ];
     const c = (cell - 1) / 2;
+    const hexRgb = (h: string) => [
+      parseInt(h.slice(1, 3), 16),
+      parseInt(h.slice(3, 5), 16),
+      parseInt(h.slice(5, 7), 16),
+    ];
+    const rgbTones = tones.map(hexRgb);
     for (let y = 0; y < cell; y++)
       for (let x = 0; x < cell; x++) {
         let best = -1,
@@ -80,9 +87,18 @@ function ensureSheet(
           }
         }
         if (best < 0) continue;
-        if (bayer[(y & 3) * 4 + (x & 3)] < thin - best * 6) continue;
-        const tone = lit > 0.42 ? 0 : lit > -0.05 ? 1 : lit > -0.52 ? 2 : 3;
-        ctx.fillStyle = tones[Math.min(3, tone + (t > 0.72 ? 1 : 0))];
+        if (fourLobe && bayer[(y & 3) * 4 + (x & 3)] < thin - best * 6) continue;
+        const tone = lit > 0.36 ? 0 : lit > -0.08 ? 1 : lit > -0.5 ? 2 : 3;
+        const idx = Math.min(3, tone + (t > 0.72 ? 1 : 0));
+        if (fourLobe) {
+          ctx.fillStyle = tones[idx];
+        } else {
+          // Soft feathered pixel rim; temporal dissolve is owned solely by place() alpha.
+          const edge = Math.min(1, best * 2.0);
+          const alpha = edge > 0.56 ? 0.92 : edge > 0.24 ? 0.58 : 0.28;
+          const [rr, gg, bb] = rgbTones[idx];
+          ctx.fillStyle = `rgba(${rr},${gg},${bb},${alpha})`;
+        }
         ctx.fillRect(f * cell + x, y, 1, 1);
       }
     canvas.add(String(f), 0, f * cell, 0, cell, cell);
@@ -92,8 +108,7 @@ function ensureSheet(
 }
 
 /** Eight frames of one puff's life: a tight bright knot, swelling, then
- * breaking up. Lit from the upper left like everything else; the holes that
- * open in the late frames are ordered, so they read as thinning, not noise. */
+ * thinning softly into sunlit wisps. Lit from the upper left like everything else. */
 export function ensureSmoke(scene: Phaser.Scene, kind: SmokeKind = "chimney") {
   if (kind === "steam") {
     return ensureSheet(
@@ -119,8 +134,8 @@ export function ensureSmoke(scene: Phaser.Scene, kind: SmokeKind = "chimney") {
     scene,
     SMOKE_KEY,
     CELL,
-    ["#e4dfd2", "#c9c4b6", "#aaa598", "#8b877c"],
-    5.5,
+    ["#f4efe4", "#dcd7cb", "#bebdc0", "#9ba0aa"],
+    5.8,
     false,
   );
 }
@@ -182,13 +197,11 @@ export function addPlume(
     });
   }
   const count =
-    kind === "steam" || kind === "stack"
+    kind === "steam" || kind === "stack" || kind === "fire"
       ? 9
       : kind === "chimney"
         ? 6
-        : kind === "fire"
-          ? 8
-          : 7;
+        : 7;
   const puffs = Array.from({ length: count }, () =>
     scene.add
       .image(x, y, key, "0")
@@ -234,7 +247,7 @@ function place(
       : plume.kind === "stack"
         ? 106
         : plume.kind === "fire"
-          ? 78
+          ? 58
           : chimney
             ? 66
             : 50;
@@ -254,8 +267,12 @@ function place(
     // Quick off the fire, slowing as it cools; the lean grows with height.
     const up = 1 - (1 - t) * (1 - t);
     const curl =
-      Math.sin(t * 7.2 + plume.seed * 40 + i) *
-      (heavy ? 3 + t * 9 : chimney ? 1.5 + t * 4 : 3 + t * 7);
+      Math.sin(t * (plume.kind === "fire" ? 8.8 : 7.2) + plume.seed * 40 + i) *
+      (heavy ? 3 + t * 9 : plume.kind === "fire" ? 1.8 + t * 5.2 : chimney ? 1.5 + t * 4 : 3 + t * 7);
+    const peak = plume.kind === "steam" ? 0.92 : heavy ? 0.85 : plume.kind === "fire" ? 0.82 : chimney ? 0.78 : 0.66;
+    const env = heavy
+      ? (t < 0.08 ? 0.55 : t < 0.72 ? peak : 0.5)
+      : peak * Math.min(1, t / 0.14) * (1 - t * t * 0.82);
     puff
       .setVisible(true)
       .setPosition(
@@ -267,17 +284,6 @@ function place(
           Math.min(FRAMES - 1, Math.floor(t * FRAMES) + (chimney ? 0 : 1)),
         ),
       )
-      // Three steps of alpha, not a fade: it arrives, hangs, and is gone.
-      .setAlpha(
-        t < 0.08
-          ? 0.55
-          : t < 0.72
-            ? plume.kind === "steam"
-              ? 0.92
-              : chimney
-                ? 0.85
-                : 0.7
-            : 0.5,
-      );
+      .setAlpha(Math.max(0.08, env));
   }
 }

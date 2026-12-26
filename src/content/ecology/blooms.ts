@@ -61,11 +61,13 @@ export function bloomsAt(
   if (!growth) return [];
   const season = (h.rainSeasonBlooms ? rainySeason : seasonal)[h.season] ?? 0.5;
   if (!season) return [];
+  let nearEdge = false;
   for (let dy = -1; dy <= 1; dy++)
     for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
       const n = sample(x + dx, y + dy);
-      if (!n || n.feature || n.height !== c.height)
-        return [];
+      if (!n || n.height !== c.height || n.surface === "water") return [];
+      if (n.feature || n.solid || n.pathArt?.length) nearEdge = true;
     }
   const wx = x + ox,
     wy = y + oy;
@@ -79,8 +81,13 @@ export function bloomsAt(
   const thick = h.lushness === undefined ? drift && colony > 0.68
     : colony > 0.72 && h.lushness > 0.22;
   const edge = h.grove === undefined ? 1 : 0.15 + groveEdge(h.grove) * 0.85;
-  const local = h.lushness === undefined ? (thick ? 0.22 : 0.008)
-    : thick ? 0.24 * h.lushness : 0.001 + 0.012 * h.lushness;
+  let local = h.lushness === undefined ? (thick ? 0.26 : 0.024)
+    : thick ? 0.28 * h.lushness : 0.001 + 0.028 * h.lushness;
+  // Shelter margins beside paths, trees, fences and walls gather daisy/buttercup tufts.
+  if (nearEdge && (c.groundWear ?? 0) < 0.58 && (h.lushness === undefined || h.lushness > 0.12)) {
+    const verge = h.lushness === undefined ? 0.16 : 0.17 * Math.min(1, h.lushness);
+    local = Math.max(local, verge);
+  }
   const chance = local * season * dense * growth * growth * edge;
   if (hash(wx, wy, 603) > chance) return [];
   const count = 1 + Math.floor(hash(wx, wy, 605) * (thick ? 3 : 1.6));

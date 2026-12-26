@@ -407,7 +407,8 @@ export class Drift {
       );
     }
     const t = time / 1000;
-    const active = Math.round(this.trees.length * style.perTree!);
+    const gustLift = 1 + Math.max(0, wind().strength - 0.3) * 1.1;
+    const active = Math.round(this.trees.length * style.perTree! * gustLift);
     for (let i = 0; i < this.motes.length; i++) {
       const m = this.motes[i];
       const sprite = this.sprites[i];

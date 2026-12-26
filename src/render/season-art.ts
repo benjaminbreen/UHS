@@ -264,6 +264,7 @@ export function driftStyle(
   rain = 0.6,
   blizzard = 0,
   dust = 0,
+  culture?: string,
 ): DriftStyle | undefined {
   // A blizzard's snow comes sideways, and far more of it.
   if (condition === "snow" && blizzard > 0.3)
@@ -283,19 +284,35 @@ export function driftStyle(
     (climate === "boreal" || climate === "tundra")
   )
     return drift("snow", SNOW, 90);
-  if (ecology === "desert" || ecology === "tropical-woodland") return undefined;
+  if (ecology === "desert") return undefined;
   if (season === "autumn" && climate !== "tropical")
     return drift(
       "leaf",
       ["#d98a3f", "#e0a84e", "#c9673a", "#b9903f"],
       wooded ? 130 : 55,
     );
-  if (season === "spring")
-    return drift(
-      "blossom",
-      ["#f4c3d6", "#f8dbe6", "#e9a6c1"],
-      wooded ? 100 : 45,
-    );
+  if (season === "spring" && ecology !== "tropical-woodland") {
+    // Save pink sakura petals for East Asian settings; elsewhere use hawthorn/apple ivory petals.
+    const petals = culture === "east-asian"
+      ? ["#f4c3d6", "#f8dbe6", "#e9a6c1"]
+      : ["#f7f3e4", "#ebe5ce", "#f6e6b8"];
+    return drift("blossom", petals, wooded ? 95 : 42);
+  }
+  if (
+    (season === "summer" || ecology === "tropical-woodland" || ecology === "savanna") &&
+    condition !== "overcast" &&
+    tempC >= 16
+  )
+    return {
+      ...drift(
+        "blossom",
+        ecology === "savanna" ? ["#f2e4b0", "#e6d08e"] : ["#faf5d4", "#ede8b6", "#f8f4e2"],
+        wooded ? 55 : 28,
+      ),
+      fall: [6, 13],
+      alpha: 0.62,
+      perTree: 0.28,
+    };
   return undefined;
 }
 
@@ -320,6 +337,51 @@ export function leafLitter(scene: Phaser.Scene, variant: number) {
     ctx.fillRect(x, y + 1, 2, 1);
     ctx.fillStyle = `#${colour.toString(16).padStart(6, "0")}`;
     ctx.fillRect(x, y, hash(i, variant, 869) < 0.5 ? 2 : 1, 1);
+  }
+  tex.refresh();
+  return key;
+}
+
+export type RootTuftStyle = "lush" | "savanna" | "autumn";
+const ROOT_TUFT_PAL: Record<RootTuftStyle, [string, string, string, string]> = {
+  lush: ["#274c1d", "#447828", "#6da438", "#98c84e"],
+  savanna: ["#4c4620", "#766e30", "#9e9442", "#c6ba5e"],
+  autumn: ["#3e4820", "#646c2a", "#8e8836", "#b89c46"],
+};
+/** Small hand-clustered grass and clover blades tucked across a tree's flared
+ * root toes, so trunks sit inside the meadow turf rather than on top of it. */
+export function rootTufts(scene: Phaser.Scene, style: RootTuftStyle, variant: number) {
+  const key = `root-tufts-${style}-${variant}`;
+  if (scene.textures.exists(key)) return key;
+  const w = 48, h = 18;
+  const tex = scene.textures.createCanvas(key, w, h)!;
+  const ctx = tex.getContext();
+  const [dark, mid, lit, tip] = ROOT_TUFT_PAL[style];
+  const clusters = 7 + (variant % 2);
+  for (let i = 0; i < clusters; i++) {
+    const u = (i / Math.max(1, clusters - 1)) * 2 - 1;
+    const cx = Math.round(w / 2 + u * 16 + (hash(i, variant, 881) - 0.5) * 4);
+    const cy = Math.round(12 + Math.cos(u * 1.4) * 3 + (hash(i, variant, 883) - 0.5) * 2);
+    // Tiny soft contact cushion under each root tuft.
+    ctx.fillStyle = "rgba(24,38,16,0.45)";
+    ctx.fillRect(cx - 2, cy + 1, 5, 1);
+    const blades = 3 + Math.floor(hash(i, variant, 885) * 2);
+    for (let b = 0; b < blades; b++) {
+      const dx = b - Math.floor(blades / 2);
+      const tall = 2 + Math.floor(hash(i * 7 + b, variant, 887) * 3);
+      const lean = dx < 0 ? -1 : dx > 0 ? 1 : 0;
+      for (let k = 0; k < tall; k++) {
+        const px = cx + dx + (k >= tall - 1 ? lean : 0);
+        const py = cy - k;
+        ctx.fillStyle = k === 0 ? dark : k === tall - 1 ? (dx <= 0 ? tip : lit) : mid;
+        ctx.fillRect(px, py, 1, 1);
+      }
+    }
+    if (style === "lush" && hash(i, variant, 889) < 0.28) {
+      ctx.fillStyle = hash(i, variant, 891) < 0.65 ? "#f5f0dc" : "#f2d256";
+      ctx.fillRect(cx, cy - 3, 1, 1);
+      ctx.fillRect(cx + 1, cy - 2, 1, 1);
+    }
   }
   tex.refresh();
   return key;

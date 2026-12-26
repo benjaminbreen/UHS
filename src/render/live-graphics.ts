@@ -100,12 +100,12 @@ export const PALETTE_PRESETS: PalettePreset[] = [
       paletteContrast: 0.18,
       paletteExposure: 0.04,
       paletteBlackPoint: 0.04,
-      paletteFoliagePop: 0,
-      paletteWarmPop: 0,
-      gradeBloom: 0,
+      paletteFoliagePop: 0.14,
+      paletteWarmPop: 0.14,
+      gradeBloom: 0.12,
       gradeSharpen: 0,
-      gradeSunHaze: 0,
-      gradeVignette: 0,
+      gradeSunHaze: 0.1,
+      gradeVignette: 0.08,
     },
   },
   {
@@ -176,12 +176,12 @@ export const PALETTE_PRESETS: PalettePreset[] = [
       paletteContrast: 0,
       paletteExposure: 0,
       paletteBlackPoint: 0,
-      paletteFoliagePop: 0,
-      paletteWarmPop: 0,
-      gradeBloom: 0,
+      paletteFoliagePop: 0.14,
+      paletteWarmPop: 0.14,
+      gradeBloom: 0.12,
       gradeSharpen: 0,
-      gradeSunHaze: 0,
-      gradeVignette: 0,
+      gradeSunHaze: 0.1,
+      gradeVignette: 0.08,
     },
   },
 ];
@@ -231,12 +231,12 @@ export const defaultLiveGraphicsSettings: LiveGraphicsSettings = {
   paletteContrast: 0.18,
   paletteExposure: 0.04,
   paletteBlackPoint: 0.04,
-  paletteFoliagePop: 0,
-  paletteWarmPop: 0,
-  gradeBloom: 0,
+  paletteFoliagePop: 0.14,
+  paletteWarmPop: 0.14,
+  gradeBloom: 0.12,
   gradeSharpen: 0,
-  gradeSunHaze: 0,
-  gradeVignette: 0,
+  gradeSunHaze: 0.1,
+  gradeVignette: 0.08,
   shadowStrength: 1,
   rimLightMode: "auto",
   rimLightStrength: 1,
@@ -244,7 +244,7 @@ export const defaultLiveGraphicsSettings: LiveGraphicsSettings = {
 };
 
 export const DISPLAY_SETTINGS_KEY = "uhs-display-settings";
-export const PALETTE_DEFAULT_VERSION = 2;
+export const PALETTE_DEFAULT_VERSION = 3;
 
 export const STORED_DISPLAY_NUMBERS = [
   "paletteWarmth",
@@ -289,11 +289,24 @@ export function storedDisplaySettings() {
     const stored = JSON.parse(localStorage.getItem(DISPLAY_SETTINGS_KEY) ?? "null");
     for (const key of ["occlusion", "tiltShift", "roundPixels"] as const)
       if (typeof stored?.[key] === "boolean") settings[key] = stored[key];
-    // Existing browsers saved paletteGrade: false when Original was default; upgrade once to Stardew Warm.
-    if (typeof stored?.paletteGrade === "boolean" && (stored.paletteV ?? 0) >= PALETTE_DEFAULT_VERSION)
+    // Existing browsers saved pre-Phase-6 zeroed bloom/haze/pop values; upgrade once on version bump.
+    const currentVersion = (stored?.paletteV ?? 0) >= PALETTE_DEFAULT_VERSION;
+    if (typeof stored?.paletteGrade === "boolean" && currentVersion)
       settings.paletteGrade = stored.paletteGrade;
+    const upgradedDefaults = new Set([
+      "paletteFoliagePop",
+      "paletteWarmPop",
+      "gradeBloom",
+      "gradeSunHaze",
+      "gradeVignette",
+    ]);
     for (const key of STORED_DISPLAY_NUMBERS)
-      if (typeof stored?.[key] === "number" && Number.isFinite(stored[key])) settings[key] = stored[key];
+      if (
+        typeof stored?.[key] === "number" &&
+        Number.isFinite(stored[key]) &&
+        (currentVersion || !upgradedDefaults.has(key) || stored[key] > 0)
+      )
+        settings[key] = stored[key];
     if (stored?.rimLightMode === "auto" || stored?.rimLightMode === "always" || stored?.rimLightMode === "off")
       settings.rimLightMode = stored.rimLightMode;
   } catch {}

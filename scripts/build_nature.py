@@ -424,8 +424,7 @@ if any(arg in sys.argv for arg in ['--deciduous','--village-trees','--tropical-t
             im.save(out/f'{name}.png')
     sprites.update(changed)
     pack_atlas(sprites,out,'atlas',512,module=True)
-    with TemporaryDirectory() as temp:
-        shadows.update(build_shadows(root,changed,{},Path(temp)))
+    shadows.update(build_shadows(root,changed,{},atlas_name=None))
     pack_shadows(shadows)
     print(f'Updated {len(changed)} nature frames. Art stamp {write_stamp(root)}')
     raise SystemExit(0)
@@ -484,7 +483,7 @@ for name,im in sprites.items():
     assert bbox and bbox[0]>0 and bbox[1]>0 and bbox[2]<im.width and bbox[3]<im.height,name
     im.save(out/f'{name}.png')
 pack_atlas(sprites,out,'atlas',512, module=True)
-with TemporaryDirectory() as temp:pack_shadows(build_shadows(root,sprites,{},Path(temp)))
+pack_shadows(build_shadows(root,sprites,{},atlas_name=None))
 review_sprites={**trees(), **understory(), **regional_trees(), **succulent_trees(), **rocks(), **boulders()}
 review=Image.new('RGB',(4*320,((len(review_sprites)+3)//4)*400),'#829456')
 for i,(name,im) in enumerate(review_sprites.items()):

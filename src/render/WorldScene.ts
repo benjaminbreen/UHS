@@ -327,7 +327,7 @@ import {
 import { puddleUnder, reflectIn, setGroundState, splashPuddle, updatePuddles } from "./puddles";
 import { meltPatch, openSnow, setFrost, setSnowCover, snowSteps } from "./snow-cover";
 import { tideAt } from "../content/geography/waterscapes";
-import { setWind } from "./wind";
+import { setWind, windVector } from "./wind";
 import { addPlume, type SmokeKind } from "./smoke";
 
 import {
@@ -343,6 +343,7 @@ import {
   LITTER_H,
   LITTER_W,
   leafLitter,
+  rootTufts,
   turnsColour,
 } from "./season-art";
 import { foodPatch, seasonAt, seasonIndex } from "../core/livelihood";
@@ -4416,12 +4417,21 @@ export class WorldScene extends Phaser.Scene {
       random(this.runtime.engine.state.manifest.seed, "hearth", id) < share
     );
   }
+  private worksiteSmoke(frame: string): [number, number, SmokeKind][] | undefined {
+    const base = frame.replace(/-(east|north|west)$/, "");
+    if (base.startsWith("worksite-charcoal-yard")) return [[48, 30, "vent"], [54, 32, "vent"]];
+    if (base.startsWith("worksite-foundry-yard")) return [[64, 34, "fire"]];
+    if (base === "worksite-brick-clamp") return [[240, 96, "vent"], [268, 100, "vent"]];
+    if (base === "worksite-pottery-kiln" || base === "worksite-lime-kiln") return [[277, 94, "chimney"]];
+    return undefined;
+  }
   /** A thread of smoke off the roof, leaning downwind. Anchored at the ridge
    * rather than the middle of the sprite: a thatched house vents through the
    * roof, not out of its front wall. */
   private lightHearth(
     id: string,
     placement: ReturnType<typeof buildingPlacement>,
+    frame?: string,
   ) {
     if (this.hearths.has(id)) return;
     const model = placement.model as typeof placement.model & {
@@ -4430,9 +4440,12 @@ export class WorldScene extends Phaser.Scene {
     const left = placement.x - model.anchor[0],
       top = placement.y - model.anchor[1];
     // A painter says where its smoke leaves; older art vents at the ridge.
+    const extra = frame ? this.worksiteSmoke(frame) : undefined;
     const points: [number, number, SmokeKind][] = model.smoke?.length
       ? model.smoke
-      : [[model.bounds[2] * 0.62, -2, "vent"]];
+      : extra?.length
+        ? extra
+        : [[model.bounds[2] * 0.62, -2, "vent"]];
     const strength = this.hearthStrength();
     const puffs = points.flatMap(([x, y, kind], n) => {
       const industrial = kind === "steam" || kind === "stack";
@@ -4479,32 +4492,34 @@ export class WorldScene extends Phaser.Scene {
       .setAlpha(lightAlpha[this.light.id])
       .setDepth(19001);
     // Smoke leaves from the top of the flame, not the middle of the sprite.
+    // Owned by this.fires (quenchFire destroys it); never push into this.layers,
+    // which clearLayers() tears down on terrain rebuilds while this.fires persists.
     const smoke = this.options.freeze
       ? []
       : addPlume(
           this,
           Math.round(x),
-          Math.round(y - image.height * 0.72),
+          Math.round(y - image.height * 0.68),
           "fire",
           1,
           image.depth + 2,
           this.tint,
         );
-    for (const puff of smoke) this.layers.push(puff);
     const frames = this.fireFrames.get(base) ?? 4;
+    const breeze = windVector();
     // Sparks off an open fire or a brazier; an oven keeps its fire inside.
     const embers =
       this.options.freeze || (frames < 8 && !base.includes("brazier"))
         ? undefined
         : this.add
             .particles(Math.round(x), Math.round(y - image.height * 0.45), ensureEmber(this), {
-              speedY: { min: -30, max: -12 },
-              speedX: { min: -6, max: 6 },
-              accelerationX: { min: -8, max: 8 },
-              lifespan: { min: 700, max: 1700 },
-              frequency: 150,
+              speedY: { min: -28, max: -12 },
+              speedX: { min: -5 + breeze.x * 6, max: 5 + breeze.x * 12 },
+              accelerationX: { min: -6 + breeze.x * 14, max: 6 + breeze.x * 20 },
+              lifespan: { min: 700, max: 1650 },
+              frequency: 170,
               alpha: { start: 1, end: 0 },
-              tint: [0xffe08a, 0xffa040, 0xff6a28],
+              tint: [0xffe496, 0xffa644, 0xff6a28],
               blendMode: Phaser.BlendModes.ADD,
             })
             .setDepth(19002);
@@ -5026,30 +5041,32 @@ export class WorldScene extends Phaser.Scene {
   }
   private castAlpha() {
     const sun = this.sunStrength();
-    const base = sun < 1 ? (sun < CLOUDED ? 0.6 : sun) : 1;
+    const base = sun < 1 ? (sun < CLOUDED ? 0.74 : sun) : 1;
     return Phaser.Math.Clamp(base * this.liveGraphics.shadowStrength, 0, 1);
   }
   private tiltShift?: TiltShiftPipeline;
   private nightGrade?: NightGradePipeline;
-  private lastGradeArgs: [number, number, ReturnType<typeof gradeAt> | undefined, number] = [0, 0, undefined, 1];
+  private lastGradeArgs: [number, number, ReturnType<typeof gradeAt> | undefined, number, number] = [0, 0, undefined, 1, 0];
   private syncPaletteGrade() {
     this.applyGrade(...this.lastGradeArgs);
   }
   /** The hour's grade outdoors, blue moonlight after dark, grey under cloud.
    * Off indoors, where a room has its own light. */
   private nightLevel = 0;
-  private applyGrade(amount: number, dull = 0, grade?: ReturnType<typeof gradeAt>, floor = 1) {
-    this.lastGradeArgs = [amount, dull, grade, floor];
+  private applyGrade(amount: number, dull = 0, grade?: ReturnType<typeof gradeAt>, floor = 1, golden = 0) {
+    this.lastGradeArgs = [amount, dull, grade, floor, golden];
     this.nightLevel = amount;
     const renderer = this.game.renderer;
     if (!(renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer)) return;
     const camera = this.cameras.main;
     const g = this.liveGraphics;
+    const effBloom = Math.min(0.45, g.gradeBloom + golden * 0.1 + amount * 0.08);
+    const effHaze = Math.min(0.45, g.gradeSunHaze + golden * 0.2);
     const hasPost =
       g.paletteGrade ||
-      g.gradeBloom > 0.001 ||
+      effBloom > 0.001 ||
       g.gradeSharpen > 0.001 ||
-      g.gradeSunHaze > 0.001 ||
+      effHaze > 0.001 ||
       g.gradeVignette > 0.001;
     if (amount <= 0 && dull <= 0 && !grade && !hasPost) {
       if (this.nightGrade) camera.removePostPipeline("NightGrade");
@@ -5082,9 +5099,9 @@ export class WorldScene extends Phaser.Scene {
     this.nightGrade.blackPoint = g.paletteBlackPoint;
     this.nightGrade.foliagePop = g.paletteFoliagePop;
     this.nightGrade.warmPop = g.paletteWarmPop;
-    this.nightGrade.bloom = g.gradeBloom;
+    this.nightGrade.bloom = effBloom;
     this.nightGrade.sharpen = g.gradeSharpen;
-    this.nightGrade.sunHaze = g.gradeSunHaze;
+    this.nightGrade.sunHaze = effHaze;
     this.nightGrade.vignette = g.gradeVignette;
   }
   private applyTiltShift() {
@@ -5423,10 +5440,11 @@ export class WorldScene extends Phaser.Scene {
     this.snowCast(image.setName("cast"));
     return image;
   }
-  /** Sun on lying snow, or on dew or frost on a clear morning's grass: now
-   * and then a crystal or a drop catches it and flashes. */
+  /** Sun on lying snow, dew on clear morning grass, or sunlit water surfaces:
+   * now and then a crystal, drop, or ripple catches it and flashes. */
   private glint(delta: number) {
     const dew = this.snow < 0.34 && this.light.id === "early-morning" && this.season !== "winter";
+    const sunDay = this.light.id !== "night" && this.light.id !== "dusk";
     if (
       this.options.freeze ||
       this.roomView ||
@@ -5434,11 +5452,9 @@ export class WorldScene extends Phaser.Scene {
       this.sewerView ||
       this.areaView ||
       this.shipView ||
-      (this.snow < 0.34 && !dew) ||
-      this.light.id === "night" ||
-      this.light.id === "dusk" ||
+      !sunDay ||
       this.sunStrength() < 0.85 ||
-      Math.random() > delta * 0.014
+      Math.random() > delta * 0.018
     )
       return;
     const view = this.cameras.main.worldView;
@@ -5446,15 +5462,11 @@ export class WorldScene extends Phaser.Scene {
       y = Math.floor(view.y + Math.random() * view.height);
     const cell = this.runtime.engine.world.topography?.(Math.floor(x / 16), Math.floor(y / 16));
     const lift = this.lift(x, y);
-    if (
-      !cell ||
-      cell.solid ||
-      cell.surface === "water" ||
-      cell.feature === "paving" ||
-      cell.pathArt?.length ||
-      (dew ? cell.surface !== "grass" || !!cell.field : cell.surface !== "snow" && !openSnow(x, y))
-    )
-      return;
+    if (!cell || cell.solid || cell.feature === "paving" || cell.pathArt?.length) return;
+    const waterSparkle = cell.surface === "water" && !cell.bridge;
+    const snowSparkle = this.snow >= 0.34 && (cell.surface === "snow" || openSnow(x, y));
+    const dewSparkle = dew && cell.surface === "grass" && !cell.field;
+    if (!waterSparkle && !snowSparkle && !dewSparkle) return;
     if (!this.textures.exists("snow-glint")) {
       const tex = this.textures.createCanvas("snow-glint", 3, 3)!;
       const ctx = tex.getContext();
@@ -5813,6 +5825,7 @@ export class WorldScene extends Phaser.Scene {
             this.weather.rain,
             this.weather.blizzard,
             this.weather.dust,
+            setting.culture,
           )
         : undefined,
       hashSeed(e.state.manifest.seed),
@@ -6645,6 +6658,30 @@ export class WorldScene extends Phaser.Scene {
                 if (tint !== this.tint) trunk.setTint(tint);
                 trunk.setCrop(0, cut, trunk.width, trunk.height - cut);
                 this.plantImages.get(`${x},${y}`)?.push(trunk);
+                if (
+                  cell &&
+                  !cell.feature &&
+                  !worked?.burnt &&
+                  this.snow < 0.34 &&
+                  (cell.surface === "grass" || cell.surface === "dry" || cell.surface === "damp")
+                ) {
+                  const tuftStyle =
+                    ecology === "savanna" || ecology === "dry-scrub" || cell.surface === "dry"
+                      ? "savanna"
+                      : this.season === "autumn"
+                        ? "autumn"
+                        : "lush";
+                  const tuft = this.add
+                    .image(
+                      trunk.x,
+                      trunk.y - 6,
+                      rootTufts(this, tuftStyle, Math.floor(random(e.state.manifest.seed, "root-tuft", x, y) * 4)),
+                    )
+                    .setOrigin(0.5, 0.85)
+                    .setTint(this.tint)
+                    .setDepth(trunk.depth + 0.25);
+                  this.layers.push(tuft);
+                }
               }
               if (spriteName === "rock" && w.topography) {
                 const cell = w.topography(x, y);
@@ -6839,14 +6876,14 @@ export class WorldScene extends Phaser.Scene {
             );
             this.addChurchBanner(b, placement, w.pack.setting, image.y);
             this.addShopSigns(b, placement, w.pack.setting, image.y);
-            const smokePts = (placement.model as { smoke?: [number, number, SmokeKind][] }).smoke;
+            const smokePts = (placement.model as { smoke?: [number, number, SmokeKind][] }).smoke ?? this.worksiteSmoke(image.frame.name);
             const alwaysSmoking = smokePts?.some(([, , k]) => k === "steam" || k === "stack");
             if (
               alwaysSmoking ||
               ((b.access === "household" || smokePts?.length) &&
                 this.hearthLit(b.id))
             )
-              this.lightHearth(b.id, placement);
+              this.lightHearth(b.id, placement, image.frame.name);
           }
         this.courtyardLighting.end();
         for (const fence of w.enclosures) {
@@ -8277,8 +8314,9 @@ export class WorldScene extends Phaser.Scene {
       0,
     );
     // Night proper only: dusk keeps its colour.
-    this.applyGrade(night, graded ? Math.min(1, weather / 0.3) : 0, graded ? gradeAt(clock) : undefined, 1 - haze);
-    this.mist?.tint(night, graded ? w.golden * (1 - weather / 0.3) : 0);
+    const clearGolden = graded ? w.golden * (1 - weather / 0.3) : 0;
+    this.applyGrade(night, graded ? Math.min(1, weather / 0.3) : 0, graded ? gradeAt(clock) : undefined, 1 - haze, clearGolden);
+    this.mist?.tint(night, clearGolden);
     const hour = (((clock / 3600) % 24) + 24) % 24;
     for (const l of this.lamps) {
       const on = lamps > 0 && (l.lit?.(hour) ?? true);
@@ -9035,12 +9073,18 @@ export class WorldScene extends Phaser.Scene {
         if (fire.image.frame.name !== name) fire.image.setFrame(name);
         const size = String(LIGHT_FLICKER[step % LIGHT_FLICKER.length]);
         const alpha = lightAlpha[this.light.id];
-        for (const glow of [fire.glow, fire.pool]) {
-          if (glow.frame.name !== size) glow.setFrame(size);
-          if (glow.alpha !== alpha) glow.setAlpha(alpha);
-          if (glow.visible !== alpha > 0) glow.setVisible(alpha > 0);
+        const open = fire.frames >= 8 || fire.base.includes("brazier");
+        const glowAlpha = open ? Math.max(alpha, 0.24) : alpha;
+        if (fire.glow.frame.name !== size) fire.glow.setFrame(size);
+        if (fire.glow.alpha !== glowAlpha) fire.glow.setAlpha(glowAlpha);
+        if (fire.glow.visible !== glowAlpha > 0) fire.glow.setVisible(glowAlpha > 0);
+        if (fire.pool.frame.name !== size) fire.pool.setFrame(size);
+        if (fire.pool.alpha !== alpha) fire.pool.setAlpha(alpha);
+        if (fire.pool.visible !== alpha > 0) fire.pool.setVisible(alpha > 0);
+        if (fire.embers) {
+          fire.embers.setVisible(open || alpha > 0);
+          fire.embers.setAlpha(alpha > 0 ? 0.95 : 0.62);
         }
-        fire.embers?.setVisible(alpha > 0);
       }
     const lampOverride = this.lightingOverride();
     const lampClock = this.runtime.timeVisualClock ?? this.runtime.engine.state.clock;

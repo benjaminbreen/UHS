@@ -6,22 +6,22 @@ import { gustAt } from "./wind";
 import { canvasStat } from "./canvas-stat";
 import { inRoom } from "./crops";
 
-export const FLOWER_ATLAS = "flowers-4";
+export const FLOWER_ATLAS = "flowers-5";
 const W = 9,
   H = 13;
 const tones = {
-  t: "#3a762e",
-  l: "#62a83e",
-  d: "#2c682c",
-  x: "#28682c",
+  t: "#356828",
+  l: "#5a9436",
+  d: "#275220",
+  x: "#1e3d19",
 };
 // Whole plants by habit, low to tall. p petal, s petal in shade, h lit petal,
 // c centre, t stem, l leaf, d leaf in shade, x ground shadow.
 const forms: Record<BloomHabit, string[][]> = {
   head: [
-    ["..p......", ".pcs..p..", "..s..pcs.", "..t...s..", ".ltl..t..", "..tdlltl.", "..xxxxx.."],
-    ["...php...", "..ppcps..", "...sss...", "....t....", "..l.t....", "..dlt.l..", "....tld..", "....t....", "...xxx..."],
-    ["...php...", "..phpps..", "..pccps..", "..pssss..", "...sss...", "....t....", "....t.l..", "..l.tld..", "..dlt....", "...dt....", "....t....", "...xxx..."],
+    ["..h...h..", ".pcs.pcs.", "..s.l.s..", ".ltdlldl.", "..dltld..", "..xxxxx.."],
+    ["..hp..h..", ".pcs.pcs.", "..s.l.s..", ".lt.t.tl.", ".dltltld.", "..ddtdd..", "..xxxxx.."],
+    ["...php...", "..phpps..", "..pccps..", ".hpssssh.", "pcs.t.pcs", ".s.ltl.s.", "..dltld..", "...dtd...", "..xxxxx.."],
   ],
   spike: [
     ["....h....", "...hp....", "....ps...", "...pcs...", "....t....", "..l.t.l..", "...ltl...", "...xxx..."],
@@ -29,18 +29,18 @@ const forms: Record<BloomHabit, string[][]> = {
     ["...h.....", "...p.....", "..hps....", "..pcs..h.", "..pps..p.", "..cps.hs.", "..pps.pc.", "...t..ps.", "...t...t.", ".l.t.l.t.", "..ltlltl.", "..dtd.td.", "..xxxxxx."],
   ],
   umbel: [
-    ["..pp.pp..", ".pcpppcs.", "..t.t.t..", "...ttt...", "..l.t.l..", "...ltd...", "...xxx..."],
-    ["..pp.pp..", ".pcpppcs.", "..sp.ps..", "..t.t.t..", "...ttt...", "....t....", "....t.l..", "..l.tld..", "..dlt....", "....t....", "...xxx..."],
+    ["..hp.hp..", ".pcpppcs.", "..t.t.t..", "...ttt...", "..l.t.l..", "...ltd...", "...xxx..."],
+    ["..hp.hp..", ".pcpppcs.", "..sp.ps..", "..t.t.t..", "...ttt...", "....t....", "....t.l..", "..l.tld..", "..dlt....", "....t....", "...xxx..."],
     [".hp.pp.ps", "pcpppcpps", ".sp.ps.s.", "..t.t.t..", "...ttt...", "....t....", "....t....", "....t.l..", "..l.tld..", "..dlt....", "....t....", "....t....", "...xxx..."],
   ],
   mat: [
-    ["..p...p..", ".pcs.pcs.", "..sldls..", ".ldlldld.", "..xxxxx.."],
-    ["...p.....", "..pcs.p..", ".p.s.pcs.", "pcs.l.s..", ".sldlldl.", ".ldldldd.", "..xxxxx.."],
-    ["...p.....", "..pcs.p..", ".p.s.pcs.", "pcs.p.s..", ".s.pcsl.p", "ldl.sldpc", "dldlldlds", ".xxxxxxx."],
+    ["..h...h..", ".pcs.pcs.", ".lsldlsd.", ".dldlddd.", "..xxxxx.."],
+    ["...h..h..", "..pcs.pcs", ".h.s.l.s.", "pcs.ldld.", ".sldlddd.", "..xxxxx.."],
+    ["...h.....", "..pcs.h..", ".h.s.pcs.", "pcs.h.s..", ".s.pcsl.h", "ldl.sldpc", "dldlldlds", ".xxxxxxx."],
   ],
   bell: [
-    ["..tt.....", ".t..t....", "pp..t....", "pps.t.l..", "s.s.tl...", "...xxx..."],
-    ["...tt....", "..t..t...", ".pp..t...", ".pps.tpp.", ".s.s.tpps", ".....ts.s", "....t....", "..l.t.l..", "...ltl...", "...xxx..."],
+    ["..tt.....", ".t..t....", "hp..t....", "pps.t.l..", "s.s.tl...", "...xxx..."],
+    ["...tt....", "..t..t...", ".hp..t...", ".pps.thp.", ".s.s.tpps", ".....ts.s", "....t....", "..l.t.l..", "...ltl...", "...xxx..."],
     ["...ttt...", "..t...t..", ".hp...t..", ".pps..t..", ".s.s.tt..", "....pt...", "...ppst..", "...s.st..", "......t..", "..l...t.l", "...l.tl..", "....ltd..", "....xxx.."],
   ],
 };
@@ -68,7 +68,8 @@ function flowerPixels(kind: string, frame: number) {
     for (let gx = 0; gx < row.length; gx++) {
       const x = gx + shift;
       if (row[gx] === "." || x < 0 || x >= W) continue;
-      out.set([...ink[row[gx]], 255], ((top + gy) * W + x) * 4);
+      const alpha = row[gx] === "x" ? 130 : 255;
+      out.set([...ink[row[gx]], alpha], ((top + gy) * W + x) * 4);
     }
   });
   return out;

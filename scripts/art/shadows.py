@@ -60,6 +60,9 @@ def sprite_cast(name,source,model,phases):
     ground_depth=min(12,model['footprint'][1]*3) if model else 0
     feet=[x for x,y in opaque if y>=bottom-2]
     left,right=(6,w-8) if model else (min(feet)-1,max(feet)+1)
+    crown_xs=[x for x,y in opaque if y<bottom-(bottom-top)*0.28]
+    crown_span=(max(crown_xs)-min(crown_xs)) if crown_xs else 0
+    is_tree=(not model) and name.startswith('nature-') and (bottom-top)>=56 and crown_span>=34
     for phase in phases:
         vx,vy=phase['cast'];alpha=round(255*phase['opacity'])
         # Low sun is for trees, people and vessels. A house is tall enough
@@ -89,11 +92,15 @@ def sprite_cast(name,source,model,phases):
                 g=max(y,ground.get(x,bottom))
                 elevation=(g-y)*height/max(1,bottom-top)
                 points.append((round(center+(x-center)*ux+elevation*vx),round(g+(x-center)*uy+elevation*vy)))
+        pool_rx=round(crown_span*0.44) if (is_tree and alpha) else 0
+        pool_ry=max(5,round(pool_rx*0.30)) if pool_rx else 0
+        pool_cx=round(center+vx*min(14,height*0.18))
+        pool_cy=round(bottom-1+vy*min(8,height*0.10))
         # Include a source-space ground pivot even for empty night projections.
-        minx=min([0,left]+[x for x,y in points])-2
-        maxx=max([w,right]+[x for x,y in points])+2
-        miny=min([bottom-2-ground_depth]+[y-ground_depth for x,y in points])-1
-        maxy=max([h,bottom+3]+[y+1 for x,y in points])+1
+        minx=min([0,left]+[x for x,y in points]+([pool_cx-pool_rx-3] if pool_rx else []))-2
+        maxx=max([w,right]+[x for x,y in points]+([pool_cx+pool_rx+3] if pool_rx else []))+2
+        miny=min([bottom-2-ground_depth]+[y-ground_depth for x,y in points]+([pool_cy-pool_ry-2] if pool_rx else []))-1
+        maxy=max([h,bottom+3]+[y+1 for x,y in points]+([pool_cy+pool_ry+2] if pool_rx else []))+1
         size=(maxx-minx+1,maxy-miny+1)
         im=Image.new('RGBA',size);d=ImageDraw.Draw(im)
         if model:
@@ -109,6 +116,30 @@ def sprite_cast(name,source,model,phases):
                 fd.line((x-minx,y-miny-1,x-minx,y-miny+1),fill=255)
             contact=Image.new('RGBA',size,CONTACT+(91,))
             im.alpha_composite(Image.composite(contact,Image.new('RGBA',size),soften(foot,1)))
+        elif is_tree:
+            # Soft leafy canopy shadow pool + projected crown with subtle sun-fleck dapple.
+            cast=Image.new('L',size);cd=ImageDraw.Draw(cast)
+            for x,y in points:
+                cd.rectangle((x-minx,y-miny,x-minx+1,y-miny+1),fill=255)
+            if pool_rx:
+                cd.ellipse((pool_cx-pool_rx-minx,pool_cy-pool_ry-miny,pool_cx+pool_rx-minx,pool_cy+pool_ry-miny),fill=255)
+            soft_cast=soften(cast,1.8)
+            if pool_rx and not name.endswith('-bare'):
+                # A few subtle sun-fleck pinholes near the canopy edge so shade breathes.
+                sp=soft_cast.load();hseed=sum(ord(ch)*(i+3) for i,ch in enumerate(name))
+                for k in range(6):
+                    ang=(hseed*0.37+k*1.09)%6.283
+                    rad=0.52+((hseed+k*13)%10)*0.035
+                    fx=round(pool_cx-minx+math.cos(ang)*pool_rx*rad)
+                    fy=round(pool_cy-miny+math.sin(ang)*pool_ry*rad)
+                    if 1<=fx<size[0]-2 and 1<=fy<size[1]-1:
+                        sp[fx,fy]=0;sp[fx+1,fy]=0
+            im.paste(SHADE+(alpha,),mask=soft_cast)
+            foot=Image.new('L',size);fd=ImageDraw.Draw(foot)
+            for x,y in base_profile(opaque,bottom,4):
+                fd.line((x-minx,y-miny-1,x-minx,y-miny+1),fill=255)
+            contact=Image.new('RGBA',size,CONTACT+(104,))
+            im.alpha_composite(Image.composite(contact,Image.new('RGBA',size),soften(foot,0.9)))
         else:
             for x,y in points:
                 d.rectangle((x-minx,y-miny-ground_depth,x-minx+1,y-miny+1),fill=SHADE+(alpha,))
@@ -177,7 +208,7 @@ def build_shadows(root, sprites, buildings, output=None, atlas_name='lighting-sh
     # Worksite casts are many and large; they page in with the towns that have them.
     work={k:v for k,v in result.items() if k.split(':',1)[1].startswith('worksite-')}
     houses={k:v for k,v in result.items() if k.split(':',1)[1] in buildings and k not in work}
-    atlas=pack_atlas({k:v for k,v in result.items() if k not in work and k not in houses},output or root/'public/packs',atlas_name,2048) if want_world else None
+    atlas=pack_atlas({k:v for k,v in result.items() if k not in work and k not in houses},output or root/'public/packs',atlas_name,2048) if (want_world and atlas_name) else None
     if work and (only_sheets is None or 'worksites' in only_sheets or 'worksite-shadows' in only_sheets):
         pack_atlas(work,output or root/'public/packs','worksite-shadows',2048,paged=True)
     sheets={}

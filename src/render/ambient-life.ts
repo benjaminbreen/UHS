@@ -24,16 +24,18 @@ type Spec = {
 const specs: Record<CritterKind, Spec> = {
   bird: { density: 20, depth: 18700, colors: ["#2b3242", "#39414f"] },
   butterfly: {
-    density: 18,
+    density: 22,
     depth: 18450,
     // Brimstone, cabbage white, small tortoiseshell, common blue.
-    colors: ["#f2d64b", "#f4f1e4", "#e0823a", "#8fb2e6"],
+    colors: ["#f4da54", "#f8f4e6", "#e4863c", "#8eb6ec"],
+    ink: "#30261e",
   },
   firefly: {
-    density: 70,
+    density: 78,
     // Above the night wash: a firefly the darkness dims is not a firefly.
     depth: 19100,
-    colors: ["#ffe9a0", "#d8f0a0"],
+    colors: ["#ffeda6", "#dcf4a2"],
+    ink: "#fffce0",
     additive: true,
   },
   midge: { density: 110, depth: 18450, colors: ["#3b3d33", "#4a4c40"] },
@@ -50,12 +52,12 @@ const shapes: Record<CritterKind, string[][]> = {
     [".....", "XX.XX", "..X..", ".....", "....."],
   ],
   butterfly: [
-    ["X.X..", ".X...", ".....", ".....", "....."],
-    ["XXX..", ".X...", ".....", ".....", "....."],
+    ["X...X", "XXoXX", ".XoX.", ".....", "....."],
+    [".X.X.", ".XoX.", "..o..", ".....", "....."],
   ],
   firefly: [
-    ["..X..", ".XXX.", "XXXXX", ".XXX.", "..X.."],
-    [".....", "..X..", ".XXX.", "..X..", "....."],
+    ["..X..", ".XoX.", "XoooX", ".XoX.", "..X.."],
+    [".....", "..X..", ".XoX.", "..X..", "....."],
   ],
   midge: [
     ["X....", ".....", ".....", ".....", "....."],
@@ -138,10 +140,10 @@ export function critterFor(
   const dusk = light === "dusk";
   const wet = condition === "rain" || condition === "snow" || condition === "dust";
   if (climate === "tundra" && season !== "summer") return undefined;
-  // Nothing much flies in the rain or the cold.
-  if (wet || tempC < 6) return undefined;
+  // Nothing much flies in heavy rain or freezing cold.
+  if (wet || tempC < 3) return undefined;
   if (night)
-    return tempC > 14 &&
+    return tempC > 13 &&
       ["temperate", "mediterranean", "tropical", "monsoon"].includes(climate) &&
       season !== "winter"
       ? "firefly"
@@ -150,12 +152,14 @@ export function critterFor(
     return "midge";
   if (
     (season === "spring" || season === "summer") &&
-    tempC > 13 &&
+    tempC >= 10 &&
     condition !== "overcast" &&
     !["desert", "tundra"].includes(ecology)
   )
     return "butterfly";
-  return light === "early-morning" || dusk ? "bird" : undefined;
+  return light === "early-morning" || light === "morning" || light === "afternoon" || dusk
+    ? "bird"
+    : undefined;
 }
 
 /** A second, sparser layer tied to the ground it flies over: gulls off the
@@ -441,24 +445,28 @@ export class AmbientLife {
       };
     }
     if (kind === "firefly") {
-      // A slow wander and a long blink, so the field pulses rather than glows.
-      const blink = Math.sin(t * 1.1 + c.phase * 4);
+      // Staggered warm sinusoidal lantern pulse near trees and wet edges.
+      const wave = Math.sin(t * 1.25 + c.phase * 4);
+      const pulse = Math.max(0, (wave + 0.15) / 1.15);
       return {
-        x: c.x + Math.sin(t * 0.5 + c.phase) * 22 + v.x * 7 * t,
-        y: c.y + Math.cos(t * 0.37 + c.phase * 1.3) * 14 - t * 2,
-        frame: blink > 0.55 ? 0 : 1,
-        alpha: Math.max(0, Math.min(0.78, (blink - 0.1) * 1.1)),
+        x: c.x + Math.sin(t * 0.48 + c.phase) * 20 + v.x * 6 * t,
+        y: c.y + Math.cos(t * 0.36 + c.phase * 1.3) * 13 - t * 1.6,
+        frame: pulse > 0.62 ? 0 : 1,
+        alpha: Math.min(0.92, pulse * pulse * 0.95),
       };
     }
-    // Butterflies: an aimless flutter that still drifts with the wind.
-    const gust = gustAt(t * 1000, c.x, c.y, c.phase);
+    // Butterflies: brief settle pauses over meadow clearings between fluttering darts.
+    const cycle = (t * 0.28 + c.phase) % 1;
+    const settled = cycle > 0.84;
+    const tt = settled ? t - ((cycle - 0.84) / 0.28) : t;
+    const gust = gustAt(tt * 1000, c.x, c.y, c.phase);
     return {
-      x: c.x + Math.sin(t * 0.8 + c.phase) * 26 + gust * 10 + v.x * 12 * t,
+      x: c.x + Math.sin(tt * 0.8 + c.phase) * 26 + gust * 10 + v.x * 11 * tt,
       y:
         c.y +
-        Math.cos(t * 0.6 + c.phase * 1.7 + flock) * 18 +
-        Math.sin(t * 3.4 + c.phase) * 3,
-      frame: Math.floor(t * 6 + c.phase) % 2,
+        Math.cos(tt * 0.6 + c.phase * 1.7 + flock) * 18 +
+        Math.sin(tt * 3.4 + c.phase) * (settled ? 0.5 : 3),
+      frame: settled ? (Math.floor(t * 1.5 + c.phase) % 2) : Math.floor(t * 7 + c.phase) % 2,
     };
   }
 }
