@@ -24,6 +24,7 @@ from art.worked_ground import worked_ground
 from art.rocks import rocks
 from art.boulders import boulders
 from art.props_b.wells import historical_wells
+from art.canopy import stardew_trees
 from art.atlas import pack_atlas
 from art.shadows import build_shadows
 from art.stamp import write_stamp
@@ -307,7 +308,7 @@ def pack_shadows(frames):
     pack_atlas({k:v for k,v in frames.items() if k.split(':')[0] not in first},root/'public/nature','shadows-2',4096)
 
 
-if any(arg in sys.argv for arg in ['--deciduous','--village-trees','--tropical-trees','--shrubs','--small-plants','--rocks-crates','--rock-sizes','--containers','--historical-wells','--mangroves']):
+if any(arg in sys.argv for arg in ['--deciduous','--village-trees','--tropical-trees','--stardew-trees','--shrubs','--small-plants','--rocks-crates','--rock-sizes','--containers','--historical-wells','--mangroves']):
     import json
     from tempfile import TemporaryDirectory
     from art.voxel_trees import deciduous_tree
@@ -349,6 +350,14 @@ if any(arg in sys.argv for arg in ['--deciduous','--village-trees','--tropical-t
         for name,im in changed.items():
             assert set(im.getchannel('A').getdata()) <= {0,255}
             assert len(im.getcolors(im.width*im.height)) <= 24
+            im.save(out/f'{name}.png')
+    if '--stardew-trees' in sys.argv:
+        changed.update(stardew_trees())
+        for name,im in changed.items():
+            if name in sprites:assert im.size==sprites[name].size,(name,im.size,sprites[name].size)
+            assert set(im.getchannel('A').getdata()) <= {0,255},name
+            assert len(im.getcolors(im.width*im.height)) <= 24,(name,len(im.getcolors(im.width*im.height)))
+            bb=im.getbbox();assert bb and bb[0]>0 and bb[1]>0 and bb[2]<im.width and bb[3]<im.height,(name,bb)
             im.save(out/f'{name}.png')
     if '--village-trees' in sys.argv or '--tropical-trees' in sys.argv:
         changed.update(village_trees() if '--village-trees' in sys.argv else {**tropical_trees(), **forest_trees(), **world_trees(), **world_plants(), **{f'nature-shrub-{k}': shrub(k) for k in ['gorse','bramble','blackthorn']}})
@@ -467,7 +476,7 @@ if '--tree-abc' in sys.argv:
         print(f'wrote {review/species}-abc.png', flush=True)
     raise SystemExit(0)
 out=root/'public/nature';out.mkdir(exist_ok=True)
-sprites={**trees(), **understory(), **voxel_trees(), **small_shrubs(), **shrubs(), **habitat_plants(), **regional_trees(), **village_trees(), **tropical_trees(), **succulent_trees(), **succulent_shrubs(), **fungi(), **dung(), **remains(), **worked_ground(), **rocks(), **boulders(), **historical_wells(), **forest_trees(), **world_trees(), **world_plants()}
+sprites={**trees(), **understory(), **voxel_trees(), **small_shrubs(), **shrubs(), **habitat_plants(), **regional_trees(), **village_trees(), **tropical_trees(), **succulent_trees(), **succulent_shrubs(), **fungi(), **dung(), **remains(), **worked_ground(), **rocks(), **boulders(), **historical_wells(), **forest_trees(), **world_trees(), **world_plants(), **stardew_trees()}
 for name,im in sprites.items():
     assert set(im.getchannel('A').getdata()) <= {0,255},name
     assert len(im.getcolors(im.width*im.height)) <= 24,name
