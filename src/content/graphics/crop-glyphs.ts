@@ -33,6 +33,13 @@ export const sproutGlyphs: CropGlyph[] = [
   ["00000", "00000", "00000", "00230", "00100", "00000"],
 ];
 
+/** Ripe golden grain sheaves for kitchen garden beds (amber ears over green stalks). */
+export const sheafGlyphs: CropGlyph[] = [
+  ["00400", "04440", "04340", "02320", "01210", "00100"],
+  ["04040", "04440", "03430", "02230", "01210", "00100"],
+  ["00440", "04430", "04320", "02220", "01210", "00100"],
+];
+
 export const GLYPH_W = 5;
 export const GLYPH_H = 6;
 /** Row of the glyph that sits on the ridge centre. */

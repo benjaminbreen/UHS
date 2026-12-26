@@ -3,10 +3,11 @@ ancient world that the later kit lacks. ~17 source pixels to a metre."""
 from math import cos, pi, sin
 from .core import Canvas, RAMPS, blob, revolve, belly, soft_outline, grass, jitter
 from .workshop import WOOD7, streak
-from .fire import block, STONE
+from .fire import block, STONE, STONE_ALT
 
-BARK = ['#231a14', '#3b2c20', '#57402c', '#735739', '#8f6f4a', '#aa8a60']
-CUT = ['#6e5236', '#9a7a54', '#c2a276', '#dcc195']
+BARK = ['#231a14', '#3b2c20', '#58412c', '#76593b', '#95734d', '#b39064']
+CUT = ['#735334', '#a48155', '#cfa976', '#ead09e']
+MOSS = ['#2d4721', '#466d31', '#679944', '#8cc058']
 CLAY = ['#2d1a13', '#4a2a1c', '#6b3f27', '#8d5836', '#ab7149', '#c58f63', '#dcb086']
 BUFF = RAMPS['buffclay7']
 
@@ -39,53 +40,93 @@ def _log_x(c, x0, x1, cy, half, b=BARK, cut=CUT):
 
 
 def seat_log(v=0):
- """0: a log rolled up to the fire. 1: a split log on two stubs, flat side
- up. 2: a stump, stood on end."""
+ """0: mossy furrowed fire log. 1: hewn split-timber fireside bench on mortised
+ legs. 2: root-flared rustic stump stool."""
  if v == 2:
-  c = Canvas(14, 16)
-  w = RAMPS[WOOD7[1]]
-  prof = belly(5, 14, [5.2, 5.4, 5.6, 6.0])
-  revolve(c, 7, prof, BARK, foot=1)
-  for y in range(2, 8):                               # the cut top
-   for x in range(0, 14):
-    u, t = (x + .5 - 7) / 5.4, (y + .5 - 5) / 2.6
+  c = Canvas(16, 15)
+  prof = belly(5, 13, [5.4, 5.5, 5.8, 6.4, 7.0])
+  revolve(c, 7.5, prof, BARK, foot=1)
+  # Vertical bark furrows & root buttress shade
+  for y in range(6, 14):
+   for x in (5, 9, 11):
+    if c.get(x, y) and (y + x) % 3 != 0:
+     c.set(x, y, BARK[1] if x > 8 else BARK[2])
+  # Sunlit sawn stump top with crisp growth rings
+  for y in range(2, 8):
+   for x in range(1, 15):
+    u, t = (x + .5 - 7.5) / 5.5, (y + .5 - 5.0) / 2.5
     r = u * u + t * t
     if r > 1: continue
-    c.set(x, y, CUT[1] if r > 0.7 else CUT[3] if (int(r * 6) % 2 == 0) else CUT[2])
-  c.set(7, 5, CUT[0])
-  soft_outline(c, BARK[1], BARK[3])
+    if r > 0.76: col = BARK[4] if t < 0 else BARK[2]
+    elif r < 0.09: col = CUT[0]
+    elif 0.30 < r < 0.44: col = CUT[1]
+    else: col = CUT[3] if u + t < 0.15 else CUT[2]
+    c.set(x, y, col)
+  c.set(3, 12, MOSS[1]); c.set(3, 11, MOSS[2]); c.set(4, 12, MOSS[2])
+  soft_outline(c, BARK[0], BARK[2])
   return c.image()
  c = Canvas(30, 14)
  if v == 1:
-  for x in (5, 24):                                   # the stubs
-   c.rect(x - 1, 8, x + 2, 13, BARK[2]); c.vline(x - 1, 8, 13, BARK[3])
-  for x in range(1, 29):                              # the split face, up
-   c.set(x, 5, CUT[3]); c.set(x, 6, CUT[2] if x % 5 else CUT[1])
-   c.set(x, 7, BARK[3]); c.set(x, 8, BARK[2]); c.set(x, 9, BARK[1])
-  streak(c, 2, 27, 6, CUT + [CUT[3], CUT[3], CUT[3]], 2)
-  for y in range(5, 10): c.set(0, y, CUT[2]); c.set(29, y, CUT[1])
+  # Sturdy chamfered split-oak fireside bench matching rustic plank carpentry
+  for lx in (5, 22):
+   for y in range(8, 13):
+    splay = -1 if (lx < 15 and y >= 11) else (1 if (lx > 15 and y >= 11) else 0)
+    c.set(lx + splay, y, BARK[4] if y > 8 else BARK[2])
+    c.set(lx + 1 + splay, y, BARK[3] if y > 8 else BARK[1])
+    c.set(lx + 2 + splay, y, BARK[1])
+  # Subtle recessed under-stretcher
+  for x in range(8, 22):
+   c.set(x, 10, BARK[2]); c.set(x, 11, BARK[1])
+  # Sunlit beveled timber plank top + bark-edged apron
+  for x in range(2, 28):
+   grain = (x * 5) % 9 == 0
+   c.set(x, 4, CUT[3] if x < 22 else CUT[2])
+   c.set(x, 5, CUT[2] if grain else (CUT[3] if x < 16 else CUT[2]))
+   c.set(x, 6, CUT[1] if grain else (CUT[2] if x < 24 else CUT[1]))
+   c.set(x, 7, BARK[4] if x < 18 else BARK[3])
+   c.set(x, 8, BARK[2] if x < 24 else BARK[1])
+  # Tenon peg marks on the plank face & rounded ends
+  for px in (6, 23):
+   c.set(px, 5, BARK[2])
+  for y in range(5, 8):
+   c.set(1, y, CUT[2] if y < 7 else BARK[2])
+   c.set(28, y, CUT[1] if y < 7 else BARK[1])
  else:
-  _log_x(c, 2, 27, 9, 4.2)
- soft_outline(c, BARK[1], BARK[3])
+  _log_x(c, 2, 27, 8.5, 4.3)
+  # Tiny sunlit moss tuft & knot along the log
+  for mx, my, mi in ((6, 5, 2), (7, 5, 3), (8, 6, 1), (15, 5, 2), (16, 5, 3)):
+   c.set(mx, my, MOSS[mi])
+ soft_outline(c, BARK[0], BARK[2])
  return c.image()
 
 
 def seat_stone(v=0):
- """A flat boulder dragged up to the fire, worn smooth on top where people
- sit. One has a hide thrown over it."""
+ """Warm sculpted mossy hearth boulders dragged up to the fire; v1 carries
+ a soft tanned hide draped over the worn sunlit top."""
  c = Canvas(20, 14)
- w, h = [(8.2, 3.6), (7.4, 3.4), (8.8, 3.0)][v]
- block(c, 10, 6, w, h, 3, WARMSTONE, v)
- for x in range(int(10 - w * 0.5), int(10 + w * 0.2)):  # the worn seat
-  c.set(x, 5, WARMSTONE[6])
+ ramp = STONE_ALT if v == 2 else STONE
+ w, h = [(8.0, 3.6), (7.6, 3.5), (8.4, 3.1)][v]
+ block(c, 10, 6.2, w, h, 3, ramp, v + 3)
+ # Worn sunlit upper seat facet
+ for x in range(int(10 - w * 0.52), int(10 + w * 0.25)):
+  c.set(x, 5, ramp[5])
+  if x < 10: c.set(x, 4, ramp[5])
  if v == 1:
   hide = HIDE[1]
-  for y in range(2, 9):
+  for y in range(2, 10):
    for x in range(4, 17):
-    u, t = (x + .5 - 10) / 6.4, (y + .5 - 5.2) / 3.2
+    u, t = (x + .5 - 10) / 6.3, (y + .5 - 5.4) / 3.2
     if u * u + t * t <= 1 + (jitter(x, y) % 3) * 0.08:
-     c.set(x, y, hide[5] if t < -0.2 and u < 0.2 else hide[4] if u < 0.5 else hide[3])
-  c.set(4, 9, hide[3]); c.set(16, 9, hide[2])        # the legs hanging down
+     col = hide[6] if (t < -0.35 and u < 0.15) else (hide[5] if t < 0.1 and u < 0.3 else (hide[4] if u < 0.55 else hide[2]))
+     if (x + y * 2) % 7 == 0 and t > -0.2: col = hide[3]
+     c.set(x, y, col)
+  c.set(4, 9, hide[3]); c.set(5, 10, hide[2])
+  c.set(15, 9, hide[2]); c.set(16, 10, hide[1])
+ else:
+  # Soft mossy tufts nestled along the base & flank
+  for mx, my, mi in ([(4, 9, 2), (5, 10, 1), (15, 9, 2)] if v == 0 else [(5, 9, 2), (6, 9, 3), (14, 8, 2)]):
+   c.set(mx, my, MOSS[mi])
+ soft_outline(c, ramp[0], ramp[2])
  return c.image()
 
 
@@ -277,21 +318,46 @@ def _wicker_pit(c, cx, cy, rx, ry):
 
 
 def grain_pit(v=0):
- """A village's storage pits, dug together in a patch of trodden clay:
- one sealed, one open and being emptied, one under a wicker lid."""
+ """Compact, sculpted rural storage pit dug into a warm earth patch:
+ v0 open pit with weighting boulder and coiled harvest basket,
+ v1 coiled golden-wicker covered pit with two weighting stones,
+ v2 clay-capped winter pit with pebble markers and grain basket."""
  from .vessels import open_basket
- c = Canvas(66, 32)
- _apron(c, 33, 17, 32, 13)
- order = [('sealed', 13, 15), ('open', 34, 12), ('wicker', 53, 17)]
- if v == 1: order = [('wicker', 13, 15), ('sealed', 34, 12), ('open', 53, 17)]
- if v == 2: order = [('open', 13, 15), ('wicker', 34, 12), ('sealed', 53, 17)]
- for kind, x, y in sorted(order, key=lambda o: o[2]):
-  {'sealed': _sealed_pit, 'open': _open_pit, 'wicker': _wicker_pit}[kind](c, x, y, 8.5, 4.4)
- # Spilled grain, and the basket it is being carried off in.
- for k in range(9):
-  x = 24 + jitter(k, v) % 18; y = 19 + jitter(v, k) % 6
-  if c.get(x, y) in EARTH: c.set(x, y, '#c9a24a' if k % 2 else '#a88234')
- _paste(c, open_basket(v % 3), 24 if v != 1 else 44, 30)
+ c = Canvas(48, 28)
+ cx, cy = 24, 16
+ # Soft dappled warm earth mound with irregular organic edges
+ for y in range(6, 26):
+  for x in range(3, 45):
+   u, t = (x + 0.5 - cx) / 19.5, (y + 0.5 - cy) / 8.8
+   d = u * u + t * t + (jitter(x // 2, y) % 5) * 0.04
+   if d > 1.0: continue
+   tone = 5 if (t < 0.1 and d < 0.55) else (4 if d < 0.72 else (3 if d < 0.90 else 2))
+   if jitter(x, y) % 9 == 0: tone = max(2, tone - 1)
+   c.set(x, y, EARTH[tone])
+ # Subtle dark ground rim under front lip of the mound
+ for x in range(9, 39):
+  if c.get(x, 24): c.set(x, 24, EARTH[1])
+ if v == 0:
+  _open_pit(c, 22, 14, 9.2, 4.6)
+  block(c, 13, 14.5, 4.2, 2.7, 2, STONE, 3)
+  block(c, 34, 13.0, 2.8, 1.9, 1, STONE_ALT, 7)
+  c.set(11, 16, MOSS[2]); c.set(12, 16, MOSS[1])
+  for gx, gy in ((26, 19), (28, 20), (29, 19), (22, 20), (24, 21)):
+   c.set(gx, gy, '#e2be58' if (gx + gy) % 2 else '#c49b3c')
+  _paste(c, open_basket(3), 31, 26)
+ elif v == 1:
+  _wicker_pit(c, 23, 14, 10.2, 5.0)
+  block(c, 14, 15.5, 3.6, 2.3, 2, STONE, 5)
+  block(c, 33, 12.5, 3.2, 2.1, 1, STONE_ALT, 11)
+  c.set(12, 17, MOSS[2]); c.set(35, 13, MOSS[2])
+  _paste(c, open_basket(4), 16, 26)
+ else:
+  _sealed_pit(c, 21, 14, 9.5, 4.4)
+  block(c, 33, 15.0, 3.8, 2.4, 2, STONE, 9)
+  c.set(35, 16, MOSS[2])
+  for gx, gy in ((16, 20), (18, 21), (24, 20), (25, 21)):
+   c.set(gx, gy, '#e2be58' if gx % 2 else '#c49b3c')
+  _paste(c, open_basket(3), 29, 26)
  return c.image()
 
 

@@ -17,6 +17,7 @@ import {
   GLYPH_W,
   rosetteGlyphs,
   rosetteRipeGlyphs,
+  sheafGlyphs,
   sproutGlyphs,
   type CropGlyph,
 } from "../content/graphics/crop-glyphs";
@@ -175,18 +176,27 @@ export function rasterFieldTile(
   };
 
   const low = crop.height === "low";
-  // Which glyph set, if any, stands on the ridges at this stage.
+  // Which glyph set, if any, stands on the ridges at this stage. Kitchen beds
+  // stay tended across seasons: early shoots in spring, golden sheaves when ripe.
   const glyphs: CropGlyph[] | undefined =
     kind === "fallow"
       ? undefined
       : stage === "sown"
-        ? sproutGlyphs
+        ? f.garden
+          ? low
+            ? rosetteGlyphs
+            : bladeGlyphs
+          : sproutGlyphs
         : stage === "green"
           ? low
             ? rosetteGlyphs
             : bladeGlyphs
-          : stage === "ripe" && low
-            ? rosetteRipeGlyphs
+          : stage === "ripe"
+            ? low
+              ? rosetteRipeGlyphs
+              : f.garden
+                ? sheafGlyphs
+                : undefined
             : undefined;
   // Value at a pixel of the glyph on this row, or 0. Plants sit one per
   // PLANT_PITCH along the row, jittered a pixel, so they read as sown by
@@ -195,9 +205,15 @@ export function rasterFieldTile(
     if (!glyphs) return 0;
     const k = Math.floor(along / PLANT_PITCH);
     const seed = hash(k, row, 857);
-    // Sprouts are sparse; blades under standing sprites thinner than the
-    // rosettes of a low crop, which are all it gets.
-    const keep = stage === "sown" ? 0.3 : glyphs === bladeGlyphs ? 0.55 : 0.94;
+    const keep = f.garden
+      ? stage === "sown"
+        ? 0.78
+        : 0.9
+      : stage === "sown"
+        ? 0.3
+        : glyphs === bladeGlyphs
+          ? 0.55
+          : 0.94;
     if (seed > keep) return 0;
     const g = glyphs[Math.floor(hash(k, row, 859) * glyphs.length)];
     const j = Math.floor(hash(k, row, 861) * 3) - 1;
@@ -361,6 +377,7 @@ const BED_RAMPS = {
   brick: ["#4a2820", "#7e3e2c", "#a8553c", "#c67254", "#baa992"].map(decode),
   stone: ["#4f4b44", "#7e796e", "#a59f92", "#c4beb0", "#dad4c6"].map(decode),
   bamboo: ["#322c16", "#645b2c", "#8c8140", "#b2a65a", "#cec278"].map(decode),
+  wattle: ["#322314", "#5c4226", "#83623a", "#ab8654", "#cca972"].map(decode),
 };
 
 /** Continuous 4-neighbour raised edging around a kitchen garden bed. */
@@ -485,6 +502,27 @@ function paintGardenBed(
         else if (onN) paint(px, py, gap ? r[1] : py === 1 ? body : r[2]);
         else if (onW) paint(px, py, gap ? r[1] : px === 1 ? body : r[2]);
         else paint(px, py, px === 14 ? r[0] : gap ? r[1] : body);
+      } else if (style === "wattle") {
+        // Woven hazel-hurdle garden bed edging: pegged upright stakes + braided willow rods.
+        const along = onN || onS ? wx : wy;
+        const stake = mod(along, 5) === 0;
+        const weave = (Math.floor(along / 3) + (onN || onS ? wy : wx)) & 1;
+        if (isCornerPost) {
+          const cap = (px === 1 || px === 13) && (py === 1 || py === 12);
+          paint(px, py, py === 14 || px === 14 ? r[0] : cap ? r[4] : r[1]);
+        } else if (onS) {
+          if (stake) paint(px, py, py === 12 ? r[4] : py === 14 ? r[0] : r[1]);
+          else paint(px, py, py === 14 ? r[0] : py === 12 ? (weave ? r[4] : r[3]) : weave ? r[2] : r[1]);
+        } else if (onN) {
+          if (stake) paint(px, py, py === 1 ? r[4] : r[1]);
+          else paint(px, py, py === 1 ? (weave ? r[4] : r[3]) : weave ? r[2] : r[1]);
+        } else if (onW) {
+          if (stake) paint(px, py, px === 1 ? r[4] : r[1]);
+          else paint(px, py, px === 1 ? (weave ? r[3] : r[2]) : r[1]);
+        } else {
+          if (stake) paint(px, py, px === 14 ? r[0] : r[3]);
+          else paint(px, py, px === 14 ? r[0] : weave ? r[3] : r[2]);
+        }
       } else {
         // Woven split-bamboo edging with internode joints and dark corner ties.
         const along = onN || onS ? wx : wy;

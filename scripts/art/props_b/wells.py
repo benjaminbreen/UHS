@@ -280,14 +280,83 @@ def kerb(c, cx, cy, rx, ry, rxi, ryi, wall, ramp, courses=3, across=6, blocks=11
 
 
 def low_well(v=0, frame=0):
- """About 2.4 m across the kerb and waist high; v0 fieldstone, v1 Med sandstone, v2 Kyoto tsukubai."""
+ """About 2.4 m across the kerb and waist high; v0 fieldstone, v1 Med sandstone,
+ v2 Kyoto tsukubai, v3 natural fieldstone spring basin (prehistoric/rural)."""
+ from math import cos
+ from .fire import block as cobble, STONE as WARM_STONE, STONE_ALT
  c = Canvas(46, 36)
  f = frame % 4
- moss = ['#2b4222', '#3e5f2e', '#58823c', '#74a44e']
- v = v % 3
+ moss = ['#2b4420', '#40652d', '#5d8d3e', '#80b452']
+ v = v % 4
+ if v == 3:
+  # Low mossy river-cobble ring around a sunlit sparkling spring pool.
+  cx, cy = 22.5, 21.0
+  rx, ry = 13.8, 6.8
+  # Water pool base first, shaded deep at the far rim and bright cerulean in front.
+  for y in range(13, 30):
+   for x in range(8, 38):
+    u = (x + 0.5 - cx) / (rx - 1.5)
+    t = (y + 0.5 - cy) / (ry - 1.0)
+    r = u * u + t * t
+    if r > 1.0:
+     continue
+    if t < -0.42:
+     col = '#24526b'
+    elif r > 0.72:
+     col = '#2f6b88'
+    elif t < 0.25 and u < 0.25:
+     col = '#7bc6de'
+    elif r < 0.42:
+     col = '#59aac8'
+    else:
+     col = '#418dad'
+    c.set(x, y, col)
+  # Animated sunlit spring ripples & dancing glints.
+  glints = [
+   [(17, 20, '#b5ebf7'), (18, 20, '#e6fcff'), (24, 22, '#9ce0f2'), (25, 22, '#b5ebf7'), (21, 18, '#9ce0f2')],
+   [(18, 20, '#b5ebf7'), (19, 21, '#e6fcff'), (25, 21, '#b5ebf7'), (26, 21, '#e6fcff'), (20, 23, '#9ce0f2')],
+   [(20, 21, '#e6fcff'), (21, 21, '#b5ebf7'), (16, 22, '#9ce0f2'), (27, 20, '#9ce0f2'), (23, 19, '#b5ebf7')],
+   [(17, 21, '#9ce0f2'), (23, 20, '#e6fcff'), (24, 20, '#b5ebf7'), (19, 19, '#b5ebf7'), (26, 22, '#9ce0f2')],
+  ][f]
+  for gx, gy, gc in glints:
+   c.set(gx, gy, gc)
+  # Back half of warm rounded mossy river boulders.
+  back_stones, front_stones = [], []
+  n = 11
+  for k in range(n):
+   a = 2 * pi * (k + 0.35) / n
+   j = jitter(k, 17)
+   sz = 3.5 + (j % 3) * 0.45
+   sx, sy = cx + rx * cos(a), cy + ry * sin(a)
+   ramp = STONE_ALT if k % 3 == 0 else WARM_STONE
+   (back_stones if sin(a) < 0 else front_stones).append((sy, sx, sz, ramp))
+  for sy, sx, sz, ramp in sorted(back_stones):
+   cobble(c, sx, sy, sz, sz * 0.64, max(2, int(sz * 0.52)), ramp, int(sx) + 5)
+  # Re-paint water surface cleanly inside inner ellipse so back cobble faces seat into the water.
+  for y in range(15, 27):
+   for x in range(11, 35):
+    u = (x + 0.5 - cx) / (rx - 3.0)
+    t = (y + 0.5 - cy) / (ry - 2.0)
+    if u * u + t * t <= 1.0 and t > -0.65:
+     if t < -0.35:
+      c.set(x, y, '#295d78')
+     elif t < 0.15 and u < 0.2:
+      c.set(x, y, '#7ec9e0' if u * u + t * t < 0.35 else '#5aacc9')
+     else:
+      c.set(x, y, '#4795b5')
+  for gx, gy, gc in glints:
+   c.set(gx, gy, gc)
+  for sy, sx, sz, ramp in sorted(front_stones):
+   cobble(c, sx, sy, sz, sz * 0.64, max(2, int(sz * 0.55)), ramp, int(sx) + 9)
+  # Tiny lush moss flecks nestled between sunlit river boulders.
+  for mx, my, mi in [(11, 20, 2), (12, 21, 3), (33, 22, 2), (34, 21, 1), (17, 13, 2), (18, 13, 3), (28, 27, 2)]:
+   c.set(mx, my, moss[mi])
+  im = c.image()
+  im.info['anchor'] = [int(cx) + c.PAD, int(cy + ry + 3) + c.PAD]
+  return im
  if v in (0, 1):
   stone = (
-   ['#383630', '#59564d', '#7b776b', '#9e9a8c', '#c0bcb0', '#dedad0']
+   ['#362c22', '#574a3c', '#7c6d59', '#9f8f79', '#c1b39b', '#ddd2bc']
    if v == 0
    else ['#452e1d', '#6d4c31', '#936c48', '#b68c62', '#d3ad80', '#e9cca0']
   )
@@ -314,7 +383,7 @@ def low_well(v=0, frame=0):
       c.set(x, y, stone[2] if (depth_s and u < -0.2) else (stone[1] if not seam else stone[0]))
      else:
       dist_e = abs(u) * 0.55 + max(0.0, 0.35 - t) * 0.7
-      col = '#172b38' if dist_e > 0.72 else ('#254659' if dist_e > 0.42 else ('#37667d' if t < 0.52 else '#2b5266'))
+      col = '#193545' if dist_e > 0.72 else ('#28556c' if dist_e > 0.42 else ('#4484a0' if t < 0.52 else '#336880'))
       c.set(x, y, col)
      continue
     if ((x - cx) / rx) ** 2 + ((y - top_y) / ry) ** 2 <= 1.0:

@@ -38,31 +38,43 @@ def _top(c, cx, half, y, p, open_rows=1):
 
 
 def pot(v=0):
- """A round cooking pot, 0.4 m across: the commonest thing in the world."""
+ """A plump hand-thrown terracotta cooking pot, 0.4 m across, with sunlit
+ burnished clay sheen and crisp rolled lip."""
  c = Canvas(11, 11)
- p = RAMPS[CLAY[v]]
+ clay = [
+  ['#33160d', '#582817', '#843f23', '#b05b32', '#d27c47', '#e9a36a', '#f7c896'],
+  ['#38281c', '#5d4732', '#84674a', '#ab8a67', '#cca982', '#e4c69f', '#f5e0be'],
+  ['#2e1310', '#51221b', '#7b3529', '#a54d3b', '#c86c52', '#e19272', '#f2ba9c'],
+ ][v % 3]
  cx = 5.0
- revolve(c, cx, belly(2, 9, [3.4, 4.8, 5.2, 4.2, 2.8]), p)
- _top(c, cx, 3.6, 0, p)
- for x, y in [(2, 8), (7, 7)]:                    # firing marks
-  c.set(x, y, p[1])
- c.hline(3, 6, 10, p[1])                          # it sits on its own shadow
- soft_outline(c, p[0], p[2])
+ revolve(c, cx, belly(2, 9, [3.3, 4.7, 5.0, 4.2, 2.8]), clay)
+ _top(c, cx, 3.6, 0, clay)
+ # Burnished specular shoulder gleam & warm hearth-char mark
+ c.set(3, 4, clay[6]); c.set(3, 5, clay[5]); c.set(4, 4, clay[5])
+ c.set(7, 8, clay[1])
+ c.hline(3, 7, 10, clay[1])
+ soft_outline(c, clay[0], clay[2])
  return c.image()
 
 
 def storage_jar(v=0):
- """A shoulder-height jar, 0.8 m: grain, oil, water kept indoors."""
+ """A shoulder-height jar, 0.8 m: warm burnished terracotta, buff clay, or
+ red-earth with turned collar ridges and sunlit sheen."""
  c = Canvas(14, 20)
- p = RAMPS[CLAY[v]]
+ clay = [
+  ['#33160d', '#582817', '#843f23', '#b05b32', '#d27c47', '#e9a36a', '#f7c896'],
+  ['#38281c', '#5d4732', '#84674a', '#ab8a67', '#cca982', '#e4c69f', '#f5e0be'],
+  ['#2e1310', '#51221b', '#7b3529', '#a54d3b', '#c86c52', '#e19272', '#f2ba9c'],
+ ][v % 3]
  cx = 6.5
- revolve(c, cx, belly(3, 18, [4.0, 6.2, 6.6, 5.4, 3.6, 3.2]), p)
- _top(c, cx, 4.4, 0, p, open_rows=2)
- for y in (8, 12):                                # the turning ridges
-  for x in range(3, 11):
-   if c.get(x, y): c.set(x, y, p[5] if x < 5 else p[4] if x < 8 else p[2])
- c.hline(4, 9, 19, p[1])
- soft_outline(c, p[0], p[2])
+ revolve(c, cx, belly(3, 18, [3.8, 6.0, 6.4, 5.4, 3.6, 3.2]), clay)
+ _top(c, cx, 4.2, 0, clay, open_rows=2)
+ for y in (8, 12):
+  for x in range(2, 12):
+   if c.get(x, y): c.set(x, y, clay[6] if x < 5 else (clay[4] if x < 8 else clay[2]))
+ c.set(4, 6, clay[6]); c.set(4, 7, clay[5]); c.set(5, 6, clay[5])
+ c.hline(4, 9, 19, clay[1])
+ soft_outline(c, clay[0], clay[2])
  return c.image()
 
 
@@ -264,70 +276,80 @@ def _small_bucket(v=0):
  return c.image()
 
 
-def basket(v=0, lid=False):
- """Coiled wicker: the weave is the whole of the shading.
+BASKET_STRAW = [
+ ['#3a2712', '#64441e', '#8e652e', '#b88940', '#d8ab58', '#eec978', '#fbe29e'],
+ ['#42341c', '#6e5832', '#987c4a', '#bfa168', '#dcc28a', '#efe0b2', '#faf1d2'],
+ ['#331f10', '#58371c', '#7f532c', '#a6723f', '#c69358', '#deb478', '#f0cfa0'],
+]
 
- A lid needs its own rows: drawn above the canvas it falls in the one-pixel
- margin and disappears.
- """
+
+def basket(v=0, lid=False):
+ """Coiled golden-straw basket: sunlit warm reed coils with crisp stitch ribs."""
  dy = 4 if lid else 0
  c = Canvas(12, 10 + dy)
- p = RAMPS[['wicker7', 'ash7', 'buffclay7'][v]]
+ p = BASKET_STRAW[v % 3]
  cx = 5.5
- prof = {y + dy: w for y, w in belly(2, 9, [5.6, 5.2, 4.6, 3.4]).items()}
+ prof = {y + dy: w for y, w in belly(2, 9, [5.5, 5.2, 4.6, 3.5]).items()}
  revolve(c, cx, prof, p)
- for y, half in prof.items():                     # coils: a light row, a dark
+ for y, half in prof.items():
   for x in range(int(cx - half), int(cx + half) + 1):
    u = (x + .5 - cx) / max(half, .5)
    if abs(u) > 1: continue
    if y % 2 == 0:
-    c.set(x, y, p[2] if u > 0.2 else p[4])
-   elif (x + y) % 2 == 0:
-    c.set(x, y, p[1] if u > 0.2 else p[5])
- for x in range(0, 12):                           # the rim and the dark inside
-  u = (x + .5 - cx) / 5.6
+    c.set(x, y, p[2] if u > 0.25 else (p[3] if u > -0.2 else p[4]))
+   else:
+    if (x + y) % 2 == 0:
+     c.set(x, y, p[2] if u > 0.35 else (p[6] if u < -0.15 else p[5]))
+    else:
+     c.set(x, y, p[1] if u > 0.45 else (p[4] if u < 0.1 else p[3]))
+ for x in range(0, 12):
+  u = (x + .5 - cx) / 5.5
   if abs(u) > 1: continue
-  c.set(x, 1 + dy, p[1]); c.set(x, dy, p[5] if u < -0.1 else p[3])
- if lid:                                          # a domed lid with a knob
-  for y, half in ((dy, 5.6), (dy - 1, 5.2), (dy - 2, 4.2), (dy - 3, 2.6)):
+  c.set(x, 1 + dy, p[1]); c.set(x, dy, p[6] if u < -0.15 else (p[5] if u < 0.45 else p[3]))
+ if lid:
+  for y, half in ((dy, 5.5), (dy - 1, 5.1), (dy - 2, 4.1), (dy - 3, 2.5)):
    for x in range(int(cx - half), int(cx + half) + 1):
     u = (x + .5 - cx) / half
     if abs(u) > 1: continue
-    c.set(x, y, p[5] if u < -0.2 else p[4] if u < 0.5 else p[2])
+    c.set(x, y, p[6] if u < -0.2 else p[5] if u < 0.45 else p[3])
   for x in range(0, 12):
    if c.get(x, dy + 1): c.set(x, dy + 1, p[1])
-  c.set(5, dy - 4, p[4]); c.set(6, dy - 4, p[2])
+  c.set(5, dy - 4, p[5]); c.set(6, dy - 4, p[3])
  soft_outline(c, p[0], p[2])
  return c.image()
 
 
 def _big_basket(v=0, lid=False):
- """A 0.5 m storage basket: coils banded round a revolved body, an open
- elliptical mouth, or a domed lid with a loop."""
+ """A 0.5 m golden-straw coiled storage basket with sunlit weave ridges,
+ stitched binding ticks, and an open elliptical mouth or domed lid."""
  dy = 3 if lid else 0
  c = Canvas(19, 15 + dy)
- p = RAMPS[['wicker7', 'ash7', 'buffclay7'][v]]
+ p = BASKET_STRAW[v % 3]
  cx = 9.0
- prof = {y + dy: h for y, h in belly(3, 14, [8.6, 8.4, 7.6, 6.0]).items()}
+ prof = {y + dy: h for y, h in belly(3, 14, [8.5, 8.3, 7.5, 6.0]).items()}
  revolve(c, cx, prof, p)
- for y, half in prof.items():                     # coils, and the stitches binding them
-  if y % 2: continue
+ for y, half in prof.items():
   for x in range(int(cx - half), int(cx + half) + 1):
    u = (x + .5 - cx) / max(half, .5)
    if abs(u) > 1: continue
-   c.set(x, y, p[2] if u > 0.25 else p[3])
-   if (x + y // 2 * 3) % 4 == 0 and y + 1 in prof: c.set(x, y + 1, p[5] if u < 0 else p[3])
+   if y % 2 == 0:
+    c.set(x, y, p[1] if u > 0.55 else (p[2] if u > 0.1 else p[3]))
+   else:
+    if (x + y // 2 * 3) % 3 == 0:
+     c.set(x, y, p[3] if u > 0.4 else (p[6] if u < -0.1 else p[5]))
+    else:
+     c.set(x, y, p[2] if u > 0.5 else (p[5] if u < -0.2 else p[4]))
  if lid:
-  for y in range(0, dy + 4):                      # a shallow dome
+  for y in range(0, dy + 4):
    for x in range(19):
-    U, V = (x + .5 - cx) / 8.8, (y + .5 - (dy + 3)) / (dy + 2.5)
+    U, V = (x + .5 - cx) / 8.7, (y + .5 - (dy + 3)) / (dy + 2.5)
     if U * U + V * V > 1 or y > dy + 3: continue
     lit = U * 0.6 + V * 0.8
-    c.set(x, y, p[6] if lit < -0.45 else p[5] if lit < 0.05 else p[4] if lit < 0.45 else p[3])
+    c.set(x, y, p[6] if lit < -0.4 else p[5] if lit < 0.08 else p[4] if lit < 0.45 else p[3])
   for x in range(2, 17): c.set(x, dy + 3, p[1] if x > 5 else p[2])
-  c.set(8, 0, p[5]); c.set(9, 0, p[4]); c.set(10, 0, p[3])
+  c.set(8, 0, p[6]); c.set(9, 0, p[4]); c.set(10, 0, p[3])
  else:
-  _mouth(c, cx, 3, 8.6, 2.6, p, (p[0], p[1]))
+  _mouth(c, cx, 3, 8.5, 2.6, p, (p[0], p[1]))
  soft_outline(c, p[0], p[2])
  return c.image()
 

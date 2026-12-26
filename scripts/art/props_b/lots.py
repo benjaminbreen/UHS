@@ -1072,117 +1072,160 @@ def date_palm():
 YARD = [mud_trough, roller, water_jar, pergola, banana, tulsi, cuezcomatl, date_palm]
 
 
-def _draw_log_stack(c, rows, birch, oak, walnut, shadow_top=False):
- min_x = min(lx for _, logs in rows for lx, _ in logs)
- max_x = max(lx + lw for _, logs in rows for lx, lw in logs)
- min_y = min(ry for ry, _ in rows)
- max_y = max(ry for ry, _ in rows) + 5
- for y in range(min_y + 1, max_y):
-  for x in range(min_x + 1, max_x - 1):
-   c.set(x, y, walnut[1])
- for r_idx, (ry, logs) in enumerate(rows):
-  for l_idx, (lx, lw) in enumerate(logs):
-   heart = birch if (r_idx + l_idx) % 3 != 0 else oak
-   for dy in range(5):
-    for dx in range(lw):
-     if (dx == 0 or dx == lw - 1) and (dy == 0 or dy == 4):
-      continue
-     if shadow_top and r_idx == 0 and dy <= 1:
-      col = walnut[1] if dy == 0 else walnut[2]
-     elif dy == 0:
-      col = walnut[4] if dx < lw - 1 else walnut[2]
-     elif dy == 4:
-      col = walnut[1]
-     elif dx == 0:
-      col = walnut[3]
-     elif dx == lw - 1:
-      col = walnut[2]
-     elif shadow_top and r_idx == 0 and dy == 2:
-      col = oak[3]
-     else:
-      col = heart[5] if (dy == 1 and dx <= lw // 2) else (heart[4] if dy <= 2 else heart[3])
-      if dy == 2 and dx == lw // 2:
-       col = oak[2]
-     c.set(lx + dx, ry + dy, col)
+def _draw_billet_end(c, cx, cy, rx, ry, bark, heart, split=False, shaded=False):
+ """One chunky round or split cordwood billet cut-end: crisp 1px bark rim,
+ bold honey-tan heartwood face with sunlit upper-left glow and subtle pith."""
+ for dy in range(-int(ry) - 1, int(ry) + 2):
+  for dx in range(-int(rx) - 1, int(rx) + 2):
+   u = dx / max(rx, 0.5)
+   t = dy / max(ry, 0.5)
+   if split and t > 0.42:
+    continue
+   r = u * u + t * t
+   if r > 1.02:
+    continue
+   px, py = int(round(cx + dx)), int(round(cy + dy))
+   if r > 0.66 or (split and t > 0.24):
+    if shaded:
+     col = bark[1] if t > 0 else bark[2]
+    else:
+     col = bark[4] if (t < -0.25 and u < 0.35) else (bark[3] if u < 0.3 else (bark[2] if t < 0.4 else bark[1]))
+   else:
+    if shaded:
+     col = heart[2] if u + t < 0 else heart[1]
+    else:
+     col = heart[5] if (u < 0.15 and t < -0.05) else (heart[4] if u + t < 0.45 else heart[3])
+     if abs(dx) <= 0.45 and abs(dy) <= 0.45 and rx >= 2.8:
+      col = heart[2]
+   c.set(px, py, col)
+
+
+def _draw_log_stack(c, rows, bark, heart, alt_heart, shadow_top=False):
+ for r_idx, (ry, billets) in enumerate(rows):
+  xs = [bx for bx, _, _, _ in billets]
+  x0, x1 = int(min(xs)) - 2, int(max(xs)) + 2
+  for y in range(int(ry) - 2, int(ry) + 3):
+   for x in range(x0, x1 + 1):
+    c.set(x, y, bark[0] if y >= ry else bark[1])
+ for r_idx, (ry, billets) in enumerate(rows):
+  for b_idx, (bx, rx, ry_b, split) in enumerate(billets):
+   h = alt_heart if (r_idx + b_idx) % 3 == 0 else heart
+   _draw_billet_end(c, bx, ry, rx, ry_b, bark, h, split=split, shaded=(shadow_top and r_idx == 0))
 
 
 def woodpile_cordwood():
- oak, walnut, birch = RAMPS['oak7'], RAMPS['walnut7'], RAMPS['birch7']
- c = Canvas(48, 30)
- for sx in (3, 43):
-  for y in range(8, 27):
-   c.set(sx, y, walnut[4]); c.set(sx + 1, y, walnut[2])
-  c.set(sx, 7, walnut[5]); c.set(sx + 1, 7, walnut[3])
- for y in range(7, 12):
-  for x in range(6, 42):
-   if (y == 7 and (x < 9 or x > 38 or x in (20, 21))) or (y == 8 and (x < 7 or x > 40)):
-    continue
-   tone = walnut[5] if y == 7 else (walnut[4] if y == 8 else (walnut[3] if y == 9 else (walnut[2] if y == 10 else walnut[1])))
-   if (x + y * 3) % 8 == 0: tone = walnut[2]
-   c.set(x, y, tone)
+ """Organic crowned pyramid of chunky round and split cordwood with receding
+ sunlit bark tops, bold honey-tan oval cut ends, rough end stakes, and chips."""
+ bark = ['#24170f', '#3d281a', '#5a3b24', '#7a5233', '#9a6b44', '#b8885c']
+ heart = ['#4a321b', '#76522d', '#9e7342', '#c3975d', '#deb77c', '#f0d49e']
+ alt = ['#3d2917', '#664628', '#8a633b', '#ad8352', '#c9a26d', '#dec08c']
+ c = Canvas(48, 32)
+ # Sturdy rustic end-stakes holding the base of the stack
+ for sx in (4, 42):
+  for y in range(13, 29):
+   c.set(sx, y, bark[4] if y < 26 else bark[3])
+   c.set(sx + 1, y, bark[2])
+  c.set(sx, 12, heart[4]); c.set(sx + 1, 12, heart[2])
+ # Receding sunlit furrowed bark lengths crowning the pyramid
+ crown = [(13, 35, 7), (11, 37, 8), (10, 38, 9), (8, 40, 10), (7, 41, 11), (6, 42, 12)]
+ for x0, x1, y in crown:
+  for x in range(x0, x1):
+   furrow = (x + y * 3) % 7 == 0
+   if y == 7: col = bark[5] if x < 26 else bark[4]
+   elif y <= 9: col = bark[3] if furrow else (bark[5] if x < 24 else bark[4])
+   elif y <= 11: col = bark[2] if furrow else (bark[4] if x < 30 else bark[3])
+   else: col = bark[2] if furrow else bark[3]
+   c.set(x, y, col)
+ # Chunky 3-tier crowned stack (4 top, 5 mid, 5 bottom) with crisp bold cut ends
  rows = [
-  (12, [(6, 6), (12, 5), (17, 7), (24, 6), (30, 5), (35, 7)]),
-  (17, [(5, 7), (12, 6), (18, 5), (23, 7), (30, 6), (36, 6)]),
-  (22, [(6, 6), (12, 7), (19, 6), (25, 5), (30, 7), (37, 5)]),
+  (13.2, [(14.5, 3.2, 2.5, False), (21.0, 3.3, 2.6, True), (27.5, 3.2, 2.5, False), (33.8, 3.1, 2.5, False)]),
+  (18.6, [(10.5, 3.3, 2.6, False), (17.2, 3.4, 2.7, False), (24.0, 3.3, 2.6, True),
+          (30.8, 3.4, 2.7, False), (37.4, 3.2, 2.5, False)]),
+  (24.2, [(9.5, 3.3, 2.7, False), (16.2, 3.4, 2.7, True), (23.2, 3.4, 2.7, False),
+          (30.2, 3.3, 2.7, False), (37.0, 3.4, 2.7, True)]),
  ]
- _draw_log_stack(c, rows, birch, oak, walnut)
- for cx, cy in [(10, 27), (16, 28), (28, 28), (34, 27)]:
-  c.set(cx, cy, birch[5]); c.set(cx + 1, cy, oak[3])
- soft_outline(c, walnut[0], oak[2])
+ _draw_log_stack(c, rows, bark, heart, alt)
+ # Scattered split kindling chips at the foot
+ for cx, cy in ((11, 29), (19, 30), (31, 30), (36, 29)):
+  c.set(cx, cy, heart[5]); c.set(cx + 1, cy, heart[3])
+ soft_outline(c, bark[0], bark[2])
  return c.image()
 
 
 def woodpile_rack():
- oak, walnut, birch, cedar = RAMPS['oak7'], RAMPS['walnut7'], RAMPS['birch7'], RAMPS['cedar7']
+ """Weathered cedar-shingled firewood shelter on stepped timber posts over
+ chunky stacked cordwood."""
+ bark = ['#24170f', '#3d281a', '#5a3b24', '#7a5233', '#9a6b44', '#b8885c']
+ heart = ['#4a321b', '#76522d', '#9e7342', '#c3975d', '#deb77c', '#f0d49e']
+ alt = ['#3d2917', '#664628', '#8a633b', '#ad8352', '#c9a26d', '#dec08c']
+ cedar = RAMPS['cedar7']
  c = Canvas(50, 36)
- for sx in (4, 43):
-  for y in range(11, 33):
-   c.set(sx, y, walnut[4]); c.set(sx + 1, y, walnut[2])
+ # Stepped timber end-posts extending 2px below the tucked base rail
+ for sx in (5, 43):
+  for y in range(13, 34):
+   c.set(sx, y, bark[4] if y > 15 else bark[2])
+   c.set(sx + 1, y, bark[2] if y > 15 else bark[1])
+ for x in range(7, 43):
+  c.set(x, 30, bark[3]); c.set(x, 31, bark[1])
  rows = [
-  (16, [(7, 6), (13, 6), (19, 5), (24, 7), (31, 6), (37, 5)]),
-  (21, [(6, 6), (12, 7), (19, 6), (25, 6), (31, 5), (36, 6)]),
-  (26, [(7, 7), (14, 5), (19, 7), (26, 6), (32, 6), (38, 4)]),
+  (17.5, [(11.0, 3.2, 2.5, False), (17.5, 3.3, 2.6, True), (24.0, 3.3, 2.6, False),
+          (30.6, 3.2, 2.5, False), (37.2, 3.3, 2.6, True)]),
+  (22.6, [(10.5, 3.3, 2.6, True), (17.2, 3.3, 2.6, False), (24.0, 3.4, 2.7, False),
+          (30.8, 3.3, 2.6, True), (37.5, 3.2, 2.6, False)]),
+  (27.6, [(11.2, 3.3, 2.5, False), (17.8, 3.3, 2.6, False), (24.5, 3.4, 2.6, True),
+          (31.2, 3.3, 2.6, False), (37.8, 3.2, 2.5, False)]),
  ]
- _draw_log_stack(c, rows, birch, oak, walnut, shadow_top=True)
+ _draw_log_stack(c, rows, bark, heart, alt, shadow_top=True)
+ # Sloped shingled cedar canopy roof with warm sunlit ridge & deep eave shade
  for y in range(4, 15):
-  for x in range(2, 48):
+  inset = max(0, (7 - y) // 2)
+  for x in range(2 + inset, 48 - inset):
    course = (y - 4) // 3
    seam = (x + (course % 2) * 3) % 6 == 0
-   if y == 4: col = cedar[6] if x < 25 else cedar[4]
+   if y == 4: col = cedar[6] if x < 28 else cedar[5]
    elif y == 14: col = cedar[1]
    elif y == 13: col = cedar[4] if not seam else cedar[2]
+   elif (y - 4) % 3 == 2: col = cedar[2] if x < 34 else cedar[1]
    else:
-    base = (4 if y < 9 else 3) - (1 if x > 34 else 0)
+    base = (5 if y < 8 else 4) - (1 if x > 34 else 0)
     col = cedar[max(1, base - 1)] if seam else cedar[base]
    c.set(x, y, col)
- soft_outline(c, walnut[0], cedar[2])
+ soft_outline(c, bark[0], cedar[2])
  return c.image()
 
 
 def woodpile_faggots():
- oak, walnut, birch, rope = RAMPS['oak7'], RAMPS['walnut7'], RAMPS['birch7'], RAMPS['rope']
- c = Canvas(48, 30)
- for bx, by, bw, bh in [(14, 19, 17, 5), (31, 19, 17, 5), (22, 12, 18, 5)]:
-  hw = bw // 2
-  for dy in range(-bh, bh + 1):
-   for dx in range(-hw, hw + 1):
-    if (abs(dy) == bh and abs(dx) < 3) or (abs(dy) >= bh - 1 and abs(dx) > hw - 1):
-     continue
-    px, py = bx + dx, by + dy
-    stripe = (py * 3 + (px // 3)) % 3
-    if abs(dx) >= hw - 1:
-     col = birch[5] if (dy < 0 and py % 2 == 0) else (oak[4] if dy <= 1 else walnut[2])
-    elif dy <= -2:
-     col = oak[5] if stripe == 0 else oak[4]
-    elif dy <= 1:
-     col = oak[4] if stripe == 0 else (walnut[4] if stripe == 1 else walnut[3])
-    else:
-     col = walnut[2] if stripe == 0 else walnut[1]
-    c.set(px, py, col)
-  for cx_off in (-1, 1):
-   for dy in range(-bh + 1, bh):
-    c.set(bx + cx_off, by + dy, rope[3] if dy < 0 else (rope[2] if dy < 2 else rope[0]))
- soft_outline(c, walnut[0], oak[2])
+ """Cozy fireside stack of split firewood billets bound with hemp twine,
+ seen in warm 3/4 view with bark lengths angling left and golden cut ends."""
+ bark = ['#24170f', '#3d281a', '#5a3b24', '#7a5233', '#9a6b44', '#b8885c']
+ heart = ['#4a321b', '#76522d', '#9e7342', '#c3975d', '#deb77c', '#f0d49e']
+ rope = RAMPS['rope']
+ c = Canvas(32, 20)
+ # Draw logs back-to-front in an angled 3-2-1 pyramid so cut faces pop on right
+ billets = [
+  (4, 14, 17, 15), (7, 15, 20, 16), (11, 16, 24, 17),   # bottom tier
+  (6, 11, 19, 12), (10, 12, 23, 13),                     # middle tier
+  (8, 8, 21, 9),                                         # crown log
+ ]
+ for idx, (x0, y0, x1, y1) in enumerate(billets):
+  n = max(1, x1 - x0)
+  for i in range(n + 1):
+   t = i / n
+   px = int(round(x0 + (x1 - x0) * t))
+   py = int(round(y0 + (y1 - y0) * t))
+   furrow = (px + idx * 3) % 5 == 0
+   c.set(px, py - 1, bark[5] if (idx >= 3 and not furrow) else bark[4])
+   c.set(px, py, bark[2] if furrow else bark[3])
+   c.set(px, py + 1, bark[1])
+  # Warm oval cut-end on the right face of each billet
+  _draw_billet_end(c, x1 + 1.5, y1, 2.3, 1.9, bark, heart, split=(idx % 2 == 1))
+ # Hemp twine band wrapped snugly around the middle of the stack
+ for y in range(8, 17):
+  rx = 14 + (y - 8) // 3
+  if c.get(rx, y):
+   c.set(rx, y, rope[3] if y < 11 else (rope[2] if y < 14 else rope[1]))
+   c.set(rx + 1, y, rope[2] if y < 12 else rope[0])
+ soft_outline(c, bark[0], bark[2])
  return c.image()
 
 

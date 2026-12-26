@@ -184,6 +184,7 @@ export function withProps(world: WorldModel, seed: string, state = propState()):
     o.sprite = def.sprite ?? ((native && mediterraneanProp(local, native)) || `study-prop${redrawn.has(def.family) ? "b" : ""}-${def.family}-${variant}`);
     o.kind = def.drink ? "well" : def.fire ? "fire" : "container";
     if (key === "leverPress" && variant === 1) o.name = "Screw press";
+    if (key === "well" && variant === 3) o.name = "Fieldstone spring basin";
     o.open = false;
     if (def.contents && !Object.values(o.inventory).some(Boolean)) o.inventory = { ...def.contents };
     dressWell(o, key);
@@ -379,6 +380,7 @@ export function withProps(world: WorldModel, seed: string, state = propState()):
         const variant = equipmentVariant(local,o.prop,old);
         if (variant !== old) o.sprite = o.sprite.replace(/-\d+$/,`-${variant}`);
         if (o.prop === "leverPress" && variant === 1) o.name = "Screw press";
+        if (o.prop === "well" && variant === 3) o.name = "Fieldstone spring basin";
       }
       index(o);
       if ((!planned || !!equipmentProps[o.prop ?? ""]) && o.prop && !usable(o.pos, o.id, o.prop)) {
@@ -462,6 +464,65 @@ export function withProps(world: WorldModel, seed: string, state = propState()):
         index(seat);
         done.add(seat.id);
       });
+      if (o.pos.space === "outside") {
+        const local = world.geography?.packAt(o.pos.x, o.pos.y)?.setting ?? world.pack.setting;
+        const woodSpot = ([
+          [side + 1, 3],
+          [-side - 1, 3],
+          [side + 2, 3],
+          [-side - 2, 3],
+          [side + 1, -3],
+          [-side - 1, -3],
+          [0, 5],
+          [0, -4],
+        ] as const)
+          .map(([dx, dy]) => ({ ...o.pos, x: o.pos.x + dx, y: o.pos.y + dy }))
+          .find((p) => seatFree(p, "woodpile"));
+        if (woodSpot) {
+          const stack: WorldObject = {
+            id: `${o.id}-firewood`,
+            name: "",
+            kind: "container",
+            pos: woodSpot,
+            sprite: "",
+            inventory: {},
+          };
+          stamp(stack, "woodpile");
+          stack.sprite = "study-propb-woodpile-2";
+          world.initialObjects.push(stack);
+          index(stack);
+          done.add(stack.id);
+        }
+        if ((local?.year ?? 0) >= -6000 && o.prop !== "threeStoneHearth") {
+          const potSpot = ([
+            [side, 1],
+            [-side, 1],
+            [1, 1],
+            [-1, 1],
+            [side, -1],
+            [-side, -1],
+            [side + 1, 0],
+            [-side - 1, 0],
+          ] as const)
+            .map(([dx, dy]) => ({ ...o.pos, x: o.pos.x + dx, y: o.pos.y + dy }))
+            .find((p) => seatFree(p, "pot"));
+          if (potSpot) {
+            const pot: WorldObject = {
+              id: `${o.id}-pot`,
+              name: "",
+              kind: "container",
+              pos: potSpot,
+              sprite: "",
+              inventory: {},
+            };
+            stamp(pot, "pot");
+            pot.sprite = "study-propb-earthen-pot-0";
+            world.initialObjects.push(pot);
+            index(pot);
+            done.add(pot.id);
+          }
+        }
+      }
     }
     // A band's shelter sprite already carries its fire and gear.
     const bare = urbanPack ? 0.75 : lifeway(world.pack.setting)?.camp.form === "band" ? 0.9 : 0.2;

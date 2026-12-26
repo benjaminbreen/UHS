@@ -1629,6 +1629,106 @@
     "roofMaterial": "tile",
     "height": 84
   },
+  "yard-shelter-thatch": {
+    "style": "shelter-thatch",
+    "label": "Thatched fodder shelter",
+    "footprint": [4, 2],
+    "description": "Open-sided timber-post shelter with layered golden thatch and woven hazel-wattle screens, stacked with hay sheaves and fodder.",
+    "wall": "wattle-and-daub",
+    "roof": "gable",
+    "roofMaterial": "thatch",
+    "height": 74
+  },
+  "yard-shelter-work": {
+    "style": "shelter-work",
+    "label": "Thatched work shelter",
+    "footprint": [4, 2],
+    "description": "Open-sided timber-and-wattle work bay under heavy thatch, sheltering a rotary quernstone and coiled grain baskets.",
+    "wall": "wattle-and-daub",
+    "roof": "gable",
+    "roofMaterial": "thatch",
+    "height": 74
+  },
+  "yard-shelter-palm": {
+    "style": "shelter-palm",
+    "label": "Palm-thatched work pavilion",
+    "footprint": [4, 2],
+    "description": "Lashed bamboo and timber open shelter under layered palm thatch, keeping mats, water jars, and harvest produce out of the sun and rain.",
+    "wall": "bamboo",
+    "roof": "gable",
+    "roofMaterial": "thatch",
+    "height": 74
+  },
+  "yard-shelter-ramada": {
+    "style": "shelter-ramada",
+    "label": "Pole-and-brush ramada",
+    "footprint": [4, 2],
+    "description": "Forked-post shade arbor roofed with cross-poles and thick brush over a low wind wall, shading grinding stones and water jars.",
+    "wall": "mud-plaster",
+    "roof": "flat",
+    "roofMaterial": "thatch",
+    "height": 64
+  },
+  "yard-shelter-bark": {
+    "style": "shelter-bark",
+    "label": "Bark drying arbor",
+    "footprint": [4, 2],
+    "description": "Arched elm-bark shelter on lashed sapling posts with braided maize ears hanging beneath the eaves and storage baskets inside.",
+    "wall": "bark",
+    "roof": "barrel",
+    "roofMaterial": "bark",
+    "height": 72
+  },
+  "yard-granary-staddle": {
+    "style": "granary-staddle",
+    "label": "Staddle-stone granary",
+    "footprint": [3, 2],
+    "description": "Timber-framed grain storehouse raised on mushroom-shaped stone staddle stones to keep harvest dry and clear of vermin.",
+    "wall": "weatherboard",
+    "roof": "gable",
+    "roofMaterial": "shingle",
+    "height": 78
+  },
+  "yard-granary-clay": {
+    "style": "granary-clay",
+    "label": "Raised mud granary",
+    "footprint": [3, 2],
+    "description": "Hand-plastered earthen cylinder granary raised on short timber stilts beneath a deep conical thatch cap.",
+    "wall": "mud-plaster",
+    "roof": "cone",
+    "roofMaterial": "thatch",
+    "height": 76
+  },
+  "yard-granary-stilt": {
+    "style": "granary-stilt",
+    "label": "Stilt granary",
+    "footprint": [3, 2],
+    "description": "Flared timber and woven-bamboo rice or millet storehouse raised on hardwood stilts with circular rat-guard discs under a sweeping thatch roof.",
+    "wall": "bamboo",
+    "roof": "gable",
+    "roofMaterial": "thatch",
+    "height": 82
+  },
+  "yard-granary-qullqa": {
+    "style": "granary-qullqa",
+    "label": "Stone qullqa storehouse",
+    "footprint": [4, 2],
+    "description": "Battered drystone mountain storehouse with trapezoidal doorway, high ventilation slits, and thick golden grass thatch.",
+    "wall": "field-stone",
+    "roof": "gable",
+    "roofMaterial": "thatch",
+    "height": 78
+  },
+  "yard-granary-kura": {
+    "style": "granary-kura",
+    "label": "Plastered storehouse",
+    "footprint": [3, 2],
+    "description": "Whitewashed plaster and cedar-wainscot storehouse on granite plinth blocks under a curved ceramic tile roof.",
+    "wall": "lime-plaster",
+    "roof": "gable",
+    "roofMaterial": "tile",
+    "height": 78
+  },
   "yard-stable-timber": {
     "style": "stable-timber",
     "label": "Timber barn stable",

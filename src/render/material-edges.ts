@@ -164,9 +164,17 @@ export function pathField(
   const area = materialCoverage(sample, x, y, cell.height, (c) => {
     if (!areaGround(c)) return 0;
     const patch = valueNoise((x + ox) * 16, (y + oy) * 16, 58, 619);
-    // Kept ground is whole; vacant ground is trodden earth with weeds in it.
-    return c.earth ? 1 : c.pavement === "vacant" ? 0.55 + patch * 0.45
-      : c.pavement === "yard" ? 0.65 + patch * 0.35 : 1;
+    // Kept ground is whole; beaten/swept rural yards soften slightly so corners don't read as ruled boxes.
+    const softEarth = c.pavement === "yard" && (c.earth === "beaten" || c.earth === "swept");
+    return c.earth
+      ? softEarth
+        ? 0.86 + patch * 0.14
+        : 1
+      : c.pavement === "vacant"
+        ? 0.55 + patch * 0.45
+        : c.pavement === "yard"
+          ? 0.65 + patch * 0.35
+          : 1;
   }, self ? 1 : 0);
   const softArea =
     cell.pavement === "yard" ||
@@ -175,7 +183,7 @@ export function pathField(
       const p = sample(ix + dx, iy + dy)?.pavement;
       return p === "yard" || p === "vacant";
     });
-  const yardWobble = softArea ? margin(x, y, ox, oy) * 1.4 : 0;
+  const yardWobble = softArea ? margin(x, y, ox, oy) * 1.85 : 0;
   const areaField: PathField = {
     coverage: clamp01((area - 0.2 + yardWobble) * 1.25),
     cross: 0.5,

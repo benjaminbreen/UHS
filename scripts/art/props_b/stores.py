@@ -231,19 +231,31 @@ def _sack(c, cx, base, rx, tall, p, lean=0):
 
 
 def grain_sacks(v=0):
- """Tied sacks stood together, the gathered necks and ears seen from above."""
- p = SACK if v != 1 else ['#57503a', '#7f775a', '#a8a07e', '#ccc5a3', '#e8e3c8']
+ """Plump woven burlap grain sacks tied at the neck with hemp twine."""
+ pals = [
+  ['#4e3c24', '#7a603b', '#a68757', '#ccb07d', '#e8d4a6'],
+  ['#483e2a', '#706344', '#988860', '#bfb084', '#ded3ac'],
+  ['#563e22', '#826037', '#ae8651', '#d4ae74', '#eed29c'],
+ ]
+ p = pals[v % 3]
+ twine = ['#422a16', '#7a522c', '#b4844c']
  c = Canvas(32, 26)
- for cx, by in ((8, 18), (23, 18), (15.5, 24)):
-  lathe(c, cx, by, [(0, 5.8), (2, 6.6), (7, 6.4), (10, 5.6), (11.5, 4.0), (12.2, 2.2)], p,
-        lambda z, a, i: i - (abs(a - .6) < .1 and z < 10), flat=False)
-  ny = by - 12.2 - 5.8 * K
-  c.hline(int(cx) - 1, int(cx) + 1, int(ny) + 1, p[0])
-  for dx, dy in ((-2, -1), (-1, -2), (1, -2), (2, -1), (0, -1)):
-   c.set(int(cx) + dx, int(ny) + dy, p[4] if dx < 0 else p[2])
+ for cx, by in ((8.5, 18), (22.5, 18), (15.5, 24)):
+  lathe(c, cx, by, [(0, 5.8), (2, 6.7), (7, 6.4), (10, 5.5), (11.6, 3.8), (12.4, 2.1)], p,
+        lambda z, a, i: i - (abs(a - .58) < .11 and z < 10) - (1 if (z in (3, 9) and abs(a) < 0.7 and i > 1) else 0),
+        flat=False)
+  ny = int(by - 12.2 - 5.8 * K)
+  # Hemp twine collar tied snugly around the gathered neck
+  c.set(int(cx) - 2, ny + 1, twine[0])
+  c.set(int(cx) - 1, ny + 1, twine[2]); c.set(int(cx), ny + 1, twine[1]); c.set(int(cx) + 1, ny + 1, twine[0])
+  c.set(int(cx) + 2, ny + 1, twine[0])
+  # Crinkled sunlit sack mouth ruffle
+  for dx, dy in ((-2, -1), (-1, -2), (0, -2), (1, -2), (2, -1), (-1, -1), (0, -1), (1, -1)):
+   c.set(int(cx) + dx, ny + dy, p[4] if dx < 0 else (p[3] if dx == 0 else p[2]))
  if v == 2:
-  for x, y in ((28, 24), (29, 24), (31, 24), (30, 23)): c.set(x, y, '#e3c264')
- c.outline(INK)
+  for x, y in ((27, 23), (28, 24), (29, 24), (30, 23), (26, 24)):
+   c.set(x, y, '#f0ce68' if (x + y) % 2 else '#cfa242')
+ soft_outline(c, '#342516', p[1])
  return c.image()
 
 

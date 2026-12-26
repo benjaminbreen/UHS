@@ -164,6 +164,8 @@ export function buildingUse(claim: string) {
   if (claim==="yard-henhouse")return "yard.henhouse";
   if (claim==="yard-byre")return "yard.byre";
   if (claim==="yard-stable")return "yard.stable";
+  if (claim==="yard-shelter")return "yard.shelter";
+  if (claim==="yard-granary")return "yard.granary";
   if (/^(religious|civic)-/.test(claim)) return claim.replace("-", ".");
 }
 
@@ -218,14 +220,14 @@ export function publicInteriorFor(site: InteriorSite): InteriorProfile | undefin
       furnish:["shelf","basket","crate","table","lamp"],styles:{shelf:"open"},
       looks:home.looks.map(l=>({...l,...(gear ? {wall:gear.wall,floor:gear.floor,windows:gear.windows==="none" ? 0 : 2} : {}),furnish:[]})) as unknown as InteriorProfile["looks"]};
   }
-  if (use === "yard.henhouse" || use === "yard.byre" || use === "yard.stable") {
-    const home = interiorProfileFor({ ...site, use: undefined }), byre = use === "yard.byre", stable = use === "yard.stable";
+  if (use === "yard.henhouse" || use === "yard.byre" || use === "yard.stable" || use === "yard.shelter" || use === "yard.granary") {
+    const home = interiorProfileFor({ ...site, use: undefined }), byre = use === "yard.byre", stable = use === "yard.stable", shelter = use === "yard.shelter", granary = use === "yard.granary";
     const grand = stable && !!site.frame && /gentry|palace/.test(site.frame);
-    return { ...home, id: `${grand ? "grand-stable" : stable ? "stable" : byre ? "byre" : "henhouse"}-${home.id}`, label: grand ? "Grand Stable" : stable ? "Stable" : byre ? "Byre" : "Henhouse", uses: [use], size: grand ? [11, 7] : stable ? [9, 6] : byre ? [8, 6] : [6, 5], rooms: undefined,
+    return { ...home, id: `${grand ? "grand-stable" : stable ? "stable" : byre ? "byre" : shelter ? "shelter" : granary ? "granary" : "henhouse"}-${home.id}`, label: grand ? "Grand Stable" : stable ? "Stable" : byre ? "Byre" : shelter ? "Work shelter" : granary ? "Granary" : "Henhouse", uses: [use], size: grand ? [11, 7] : stable ? [9, 6] : byre ? [8, 6] : [6, 5], rooms: undefined,
       program: undefined, sleep: "none", fire: "none", smokehole: false, pole: false, trades: ["household"], kits: { household: [] }, clutter: [], regulars: undefined,
       seating: "floor",
-      furnish: grand ? ["stall", "manger", "lantern", "stall", "manger", "stall", "sacks", "shelf", "lantern"] : stable ? ["stall", "manger", "lantern", "stall", "sacks", "shelf"] : byre ? ["stall", "manger", "lantern", "stall", "sacks"] : ["nestbox", "roost", "lantern", "basket", "sacks"],
-      looks: home.looks.map((l) => ({ ...l, windows: 2, furnish: [] })) as unknown as InteriorProfile["looks"] };
+      furnish: grand ? ["stall", "manger", "lantern", "stall", "manger", "stall", "sacks", "shelf", "lantern"] : stable ? ["stall", "manger", "lantern", "stall", "sacks", "shelf"] : byre ? ["stall", "manger", "lantern", "stall", "sacks"] : shelter ? ["sacks", "basket", "table", "manger"] : granary ? ["sacks", "sacks", "basket", "shelf"] : ["nestbox", "roost", "lantern", "basket", "sacks"],
+      looks: home.looks.map((l) => ({ ...l, windows: shelter ? 0 : 2, furnish: [] })) as unknown as InteriorProfile["looks"] };
   }
   if (use.startsWith("worksite.")) return worksiteInterior(use, interiorProfileFor({ ...site, use: undefined }), site.year);
   if (use.startsWith("farm.")) return farmComplexInterior(use.slice(5), interiorProfileFor({ ...site, use: undefined }));

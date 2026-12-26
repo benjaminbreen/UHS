@@ -136,9 +136,9 @@ function gardenRow(
   if (!crop || !planted(crop)) return [];
   const wx = x + ox,
     wy = y + oy;
-  // Kitchen greens and roots are succession-planted: overwintered greens grow
-  // alongside spring seedlings so beds look tended rather than uniformly bare.
-  if (drawn === "sprout" && (f.crop === "vegetables" || f.crop === "turnip") && hash(Math.floor(wx / 2), wy, 661) < 0.55)
+  // Kitchen beds are succession-planted: overwintered greens, pulses and early
+  // shoots grow alongside spring seedlings so beds read as tended, not bare.
+  if (drawn === "sprout" && hash(Math.floor(wx / 2), wy, 661) < 0.65)
     drawn = "green";
   const tall = crop.kind === "tree" || crop.kind === "vine" || crop.height === "tall";
   if (tall) {

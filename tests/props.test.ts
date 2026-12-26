@@ -28,7 +28,8 @@ import {
   propVisualCells,
 } from "../src/content/props/catalog";
 import { resolveSetting } from "../src/content/geography/resolve";
-import { buildingArtCells } from "../src/content/graphics/models";
+import { buildingArtCells, buildingModel } from "../src/content/graphics/models";
+import { yardKit } from "../src/content/settlements/yards";
 import { wallSignDefs } from "../src/content/props/signage";
 import { packs } from "../src/content/packs";
 import { withProps } from "../src/content/props/place";
@@ -137,6 +138,7 @@ describe("interactive props", () => {
     }
     for (let i=1;i<4;i++)expect(frames[`study-prop-oven-0-f${i}`]).toBeDefined();
     for (let i=1;i<8;i++)expect(frames[`study-prop-hearth-0-f${i}`]).toBeDefined();
+    expect(frames["study-propb-well-3"]).toBeDefined();
     expect(propSprite("spring")).toBe("study-propb-trough-1");
   });
   it("limits alternate equipment constructions without changing unrelated variations", () => {
@@ -146,6 +148,9 @@ describe("interactive props", () => {
     expect(equipmentVariant({...s,year:1350},"leverPress",1)).toBe(0);
     expect(equipmentVariant({...s,year:1700},"leverPress",1)).toBe(1);
     expect(equipmentVariant({...s,culture:"east-asian",year:1000},"bloomery",1)).toBe(0);
+    expect(equipmentVariant({...s,year:-1500},"well",0)).toBe(3);
+    expect(equipmentVariant({...s,year:-1500,settlement:"city"},"well",0)).toBe(0);
+    expect(equipmentVariant({...s,year:1350},"well",0)).toBe(0);
     expect(equipmentVariant(undefined,"basket",2)).toBe(2);
   });
   it("ships both approved container batches in indoor and outdoor regional kits", () => {
@@ -636,6 +641,45 @@ it("keeps European yard kit out of other regions", () => {
   expect(kit("european", 1700).has("waterButt")).toBe(true);
   expect(kit("andean", 1450).has("logHive")).toBe(false);
   expect(kit("australian-pacific", 1200).has("pot")).toBe(false);
+});
+
+it("pairs regional yard kits with era-authentic shelters, granaries, and garden beds", () => {
+  const framesOf = (q: string) => {
+    const r = resolveSetting(q) as any;
+    expect(r.error).toBeUndefined();
+    const y = yardKit(r.setting);
+    const buildings = y.props.filter((p) => p.building).map((p) => `${p.building!.kind}-${p.building!.form}`);
+    for (const p of y.props)
+      if (p.building && (p.building.kind === "shelter" || p.building.kind === "granary"))
+        expect(buildingModel(`yard-${p.building.kind}-${p.building.form}`).footprint.length).toBe(2);
+    return { bed: y.bed, buildings };
+  };
+  const bronze = framesOf("Bronze Age Britain");
+  expect(bronze.bed).toBe("wattle");
+  expect(bronze.buildings).toEqual(expect.arrayContaining(["shelter-thatch", "shelter-work"]));
+  expect(bronze.buildings.some((b) => b.startsWith("byre-") || b.startsWith("stable-"))).toBe(false);
+
+  const ethiopia = framesOf("Ethiopia 1500");
+  expect(ethiopia.bed).toBe("wattle");
+  expect(ethiopia.buildings).toContain("granary-clay");
+
+  const normandy = framesOf("medieval Normandy");
+  expect(normandy.buildings).toEqual(expect.arrayContaining(["byre-wattle", "henhouse-wattle", "granary-staddle", "stable-wattle"]));
+
+  const cahokia = framesOf("Cahokia 1150");
+  expect(cahokia.bed).toBe("wattle");
+  expect(cahokia.buildings).toContain("shelter-bark");
+  expect(cahokia.buildings.some((b) => b.startsWith("stable-"))).toBe(false);
+
+  const cusco = framesOf("Cusco 1450");
+  expect(cusco.buildings).toEqual(expect.arrayContaining(["granary-qullqa", "shelter-thatch"]));
+  expect(cusco.buildings.some((b) => b.startsWith("stable-"))).toBe(false);
+
+  const java = framesOf("Java 1500");
+  expect(java.buildings).toEqual(expect.arrayContaining(["granary-stilt", "shelter-palm"]));
+
+  const kyoto = framesOf("Kyoto 1350");
+  expect(kyoto.buildings).toContain("granary-kura");
 });
 
 it("keeps broad yard props clear of houses and one another", () => {

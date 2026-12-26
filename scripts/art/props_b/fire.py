@@ -9,29 +9,30 @@ from .core import Canvas, RAMPS, blob, jitter, soft_outline, grass, draw_grid, r
 from .workshop import WOOD7
 
 FRAMES = 8
-# outer red, orange, yellow, pale core
-FLAME = ['#7c2a17', '#c24a1c', '#ec8a2c', '#f7c451', '#fff0b8']
-EMBER = ['#3a1a10', '#6e2412', '#b0391a', '#e8702a', '#ffb65a']
-ASH = ['#2a2522', '#3d3631', '#554c44', '#6e645a', '#8a8074']
-STONE = ['#26282a', '#3a3d3e', '#55595a', '#6f7473', '#8b908c', '#a8ada6', '#c4c8bf']
-CHAR = ['#1b1512', '#2c211a', '#433125', '#5d4432', '#7a5a41']
+# outer crimson, rich orange, warm gold, pale luminous core
+FLAME = ['#8c2b14', '#d4511a', '#f28b24', '#fbd04e', '#fff6c2']
+EMBER = ['#451c10', '#7e2a13', '#c44519', '#f07d24', '#ffd066']
+ASH = ['#2c221b', '#413329', '#5a493c', '#736050', '#8f7b68']
+# Warm sun-baked river cobbles (never cold blue-grey) with a warmer ochre alternate.
+STONE = ['#2c241d', '#493e34', '#685b4d', '#867867', '#a49682', '#c0b39e', '#dad0bd']
+STONE_ALT = ['#2f231b', '#523f30', '#755c46', '#967a5e', '#b49879', '#ceb496', '#e3ceae']
+CHAR = ['#211711', '#38271c', '#573d2a', '#78553b', '#9a714f']
+FIREWOOD = ['#2b1c12', '#4c3220', '#6e492e', '#946540', '#b88558', '#d6aa7c']
 
-
-FLAME_EDGE = '#5a1c12'
+FLAME_EDGE = '#6e2212'
 
 
 def flame(c, cx, base, width, height, frame, seed=0, tongues=3):
  """A fire's flame: tongues that swell above the fuel and curl to a point,
- a pale core low in the middle, the whole edged in dark red. `width` is the
- half-width at the foot, `height` the tallest tongue."""
+ a pale luminous core low in the middle, softly rimmed above the coals."""
  ph = 2 * pi * frame / FRAMES
  spots = []
  for k in range(tongues):
   u = (k - (tongues - 1) / 2) / max((tongues - 1) / 2, 1) if tongues > 1 else 0
   a = seed * 1.7 + k * 2.3
-  h = height * (1 - 0.3 * abs(u)) * (0.84 + 0.1 * sin(ph + a) + 0.06 * sin(2 * ph + a * 1.3))
-  lean = 1.0 * sin(ph + a * 0.7) + u * 2.2
-  spots.append((cx + u * width * 0.5, h, width * (0.72 - 0.22 * abs(u)), lean, a))
+  h = height * (1 - 0.28 * abs(u)) * (0.85 + 0.1 * sin(ph + a) + 0.06 * sin(2 * ph + a * 1.3))
+  lean = 0.9 * sin(ph + a * 0.7) + u * 2.0
+  spots.append((cx + u * width * 0.52, h, width * (0.74 - 0.20 * abs(u)), lean, a))
  body = {}
  top = int(base - height * 1.2) - 2
  for y in range(top, base + 1):
@@ -41,23 +42,24 @@ def flame(c, cx, base, width, height, frame, seed=0, tongues=3):
     d = base - y + 0.5
     if d < 0 or d > h: continue
     t = d / h
-    half = hw * (1 - t) ** 1.05 * (0.85 + 0.65 * sin(pi * t)) + 0.45
-    mid = tx + lean * t * t + 1.3 * t * sin(4.2 * t + ph * 1 + a)
+    half = hw * (1 - t) ** 1.02 * (0.86 + 0.64 * sin(pi * t)) + 0.45
+    mid = tx + lean * t * t + 1.2 * t * sin(4.0 * t + ph + a)
     v = 1 - abs(x + 0.5 - mid) / half
-    if v > 0: heat = max(heat, v * (1 - 0.35 * t))
+    if v > 0: heat = max(heat, v * (1 - 0.34 * t))
    if heat <= 0: continue
-   # The core is a hot pocket low in the middle, not a band across the fire.
-   qx, qy = (x + .5 - cx) / (width * 0.8), (base - height * 0.2 - y) / (height * 0.36)
+   qx, qy = (x + .5 - cx) / (width * 0.85), (base - height * 0.22 - y) / (height * 0.38)
    core = 1 - (qx * qx + qy * qy) ** 0.5
-   val = heat * 0.55 + max(core, 0) * 0.75
-   body[(x, y)] = 0 if val < 0.2 else 1 if val < 0.42 else 2 if val < 0.68 else 3 if val < 0.92 else 4
+   val = heat * 0.55 + max(core, 0) * 0.78
+   body[(x, y)] = 0 if val < 0.2 else 1 if val < 0.42 else 2 if val < 0.67 else 3 if val < 0.90 else 4
  tx, h, hw, lean, a = max(spots, key=lambda s: s[1])
- if frame % 4 in (1, 2):                              # a lick breaking off the tip
-  y = int(base - h - 2 - frame % 2); x = int(tx + lean + 1.3 * sin(4.2 + ph + a))
-  body[(x, y)] = 1; body[(x, y - 1)] = 0
+ if frame % 4 in (1, 2):
+  y = int(base - h - 2 - frame % 2); x = int(tx + lean + 1.2 * sin(4.0 + ph + a))
+  body[(x, y)] = 2; body[(x, y - 1)] = 1
  for (x, y), i in body.items():
   c.set(x, y, FLAME[i])
+ # Warm tinted rim only on the upper tongues (keeps base glowing softly into the coals).
  for (x, y) in list(body):
+  if y >= base - 2: continue
   for dx, dy in ((1, 0), (-1, 0), (0, -1)):
    if (x + dx, y + dy) not in body: c.set(x + dx, y + dy, FLAME_EDGE)
 
@@ -68,7 +70,7 @@ def sparks(c, cx, base, height, frame, seed=0, n=3):
   f = (frame + k * 3 + seed) % FRAMES
   x = cx + ((jitter(k, seed) % 7) - 3) + (f // 3) * (1 if k % 2 else -1)
   y = base - height - 2 - f * 2
-  if f < 6: c.set(x, y, FLAME[3] if f < 3 else FLAME[2])
+  if f < 6: c.set(x, y, FLAME[4] if f < 2 else FLAME[3] if f < 4 else FLAME[2])
 
 
 def embers(c, cells, frame):
@@ -78,22 +80,21 @@ def embers(c, cells, frame):
 
 
 def block(c, x, y, w, h, face, ramp=STONE, seed=0):
- """A kerb stone seen from above and in front: a lit, rounded top and a
- darker face under it, `face` pixels deep, with its own dark edge so it
- stands apart from the stones beside it."""
+ """A sculpted river cobble seen from 3/4 above: sunlit rounded crown, rich
+ shaded face, and warm tinted umber outline so adjacent stones separate crisply."""
  j = jitter(int(x), int(y), seed)
  mask = {}
  for yy in range(int(y - h) - 1, int(y + h + face) + 2):
   for xx in range(int(x - w) - 1, int(x + w) + 2):
    u = (xx + .5 - x) / w
    tv = (yy + .5 - y) / h
-   if u * u + tv * tv <= 1:                           # the top
-    tone = 5 if u < -0.15 and tv < 0.15 else 4 if u < 0.45 else 3
-    if u * u + tv * tv > 0.62 and tv > 0.3: tone = 3
-    if (xx * 3 + yy + j) % 11 == 0: tone -= 1
+   if u * u + tv * tv <= 1:
+    tone = 6 if (u < -0.22 and tv < 0.0) else 5 if u < 0.12 and tv < 0.35 else 4 if u < 0.55 else 3
+    if u * u + tv * tv > 0.65 and tv > 0.25: tone = min(tone, 3)
+    if (xx * 3 + yy + j) % 13 == 0: tone = max(2, tone - 1)
     mask[(xx, yy)] = ramp[tone]
    elif abs(u) <= 1 and y <= yy + .5 <= y + face + h * (1 - u * u) ** 0.5:
-    mask[(xx, yy)] = ramp[2] if u < -0.3 else ramp[1] if u < 0.6 else ramp[0]
+    mask[(xx, yy)] = ramp[3] if u < -0.35 else ramp[2] if u < 0.45 else ramp[1]
  for (xx, yy), col in mask.items(): c.set(xx, yy, col)
  for (xx, yy) in mask:
   for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
@@ -102,45 +103,53 @@ def block(c, x, y, w, h, face, ramp=STONE, seed=0):
 
 
 def stone(c, x, y, rx, ry, ramp=STONE):
- block(c, x, y, rx, ry, max(1, int(ry * 0.8)), ramp)
+ block(c, x, y, rx, ry, max(1, int(ry * 0.85)), ramp)
 
 
 def ring(c, cx, cy, rx, ry, n, size, ramp=STONE, back=True, seed=0):
- """The half of a stone ring behind (back) or in front of the fire, drawn
- from the far side forward so each stone overlaps the one behind it."""
+ """The half of a river-cobble fire ring behind (back) or in front of the fire,
+ alternating warm stone ramps so the kerb reads as gathered natural cobbles."""
  stones = []
  for k in range(n):
   a = 2 * pi * (k + 0.5) / n + seed * 0.3
   if (sin(a) < 0) != back: continue
   j = jitter(k, seed)
-  s = size * (0.9 + (j % 4) * 0.07)
-  stones.append((cy + ry * sin(a), cx + rx * cos(a), s))
- for y, x, s in sorted(stones):
-  block(c, x, y, s, s * 0.62, max(2, int(s * 0.55)), ramp, seed + int(x))
+  s = size * (0.88 + (j % 4) * 0.08)
+  r = STONE_ALT if (ramp is STONE and (k + seed) % 3 == 0) else ramp
+  stones.append((cy + ry * sin(a), cx + rx * cos(a), s, r))
+ for y, x, s, r in sorted(stones, key=lambda o: o[0]):
+  block(c, x, y, s, s * 0.62, max(2, int(s * 0.6)), r, seed + int(x))
 
 
 def ash_bed(c, cx, cy, rx, ry):
+ """Dark char-and-ash hearth floor with a warm glowing ember core in the center."""
  for y in range(int(cy - ry) - 1, int(cy + ry) + 2):
   for x in range(int(cx - rx) - 1, int(cx + rx) + 2):
    u, v = (x + .5 - cx) / rx, (y + .5 - cy) / ry
    r = u * u + v * v
    if r > 1: continue
-   c.set(x, y, ASH[0] if r < 0.35 else ASH[1] if r < 0.7 else ASH[2] if jitter(x, y) % 3 else ASH[3])
+   if r < 0.22:
+    col = EMBER[2] if (x + y) % 2 else EMBER[1]
+   elif r < 0.48:
+    col = EMBER[0] if (x * 3 + y) % 3 else EMBER[1]
+   else:
+    col = ASH[0] if r < 0.68 else ASH[1] if r < 0.86 else ASH[2] if jitter(x, y) % 3 else ASH[3]
+   c.set(x, y, col)
 
 
-def log(c, x0, y0, x1, y1, ramp=CHAR, thick=2, char=0):
- """A length of wood, lit along its top, its far `char` fraction burnt
- black where it lies in the fire, a pale cut face at the near end."""
+def log(c, x0, y0, x1, y1, ramp=FIREWOOD, thick=2, char=0.45):
+ """A split firewood log: sunlit warm bark on top, pale cut heartwood at the
+ outer end, and glowing charred black-orange wood where it enters the fire."""
  n = max(abs(x1 - x0), abs(y1 - y0), 1)
  for i in range(n + 1):
   x = round(x0 + (x1 - x0) * i / n); y = round(y0 + (y1 - y0) * i / n)
   burnt = i > n * (1 - char)
   for k in range(thick):
-   tone = (4 if k == 0 else 3 if k < thick - 1 else 1) if thick > 2 else (3 if k == 0 else 1)
-   c.set(x, y + k, CHAR[min(tone, 2)] if burnt else ramp[tone])
+   tone = (4 if k == 0 else 3 if k < thick - 1 else 1) if thick > 2 else (4 if k == 0 else 2)
+   c.set(x, y + k, CHAR[min(tone, 2)] if burnt else ramp[min(tone, len(ramp) - 1)])
   if burnt and i % 3 == 0: c.set(x, y + thick - 1, EMBER[3])
- if thick > 2:                                        # the cut end
-  for k in range(thick): c.set(x0, y0 + k, '#c9a878' if 0 < k < thick - 1 else '#8d6e4a')
+ if thick > 2:
+  for k in range(thick): c.set(x0, y0 + k, '#e8cda0' if 0 < k < thick - 1 else '#9e794f')
 
 
 def _out(c, flame_top, cx=None, cy=None):
@@ -155,18 +164,23 @@ def _out(c, flame_top, cx=None, cy=None):
 
 
 def hearth(v=0, frame=0):
- """The small fire: a ring of grey stones round a few burning sticks. The
- fallback wherever nothing more particular is known."""
- c = Canvas(32, 40)
- cx, cy = 16, 30
- ring(c, cx, cy, 11.5, 5.8, 10, 3.3, back=True)
- ash_bed(c, cx, cy, 8.5, 4.0)
- flame(c, cx, 29, 5.0, 24, frame)
- log(c, 9, 30, 15, 28); log(c, 23, 30, 17, 28)        # the sticks, in front
- embers(c, [(12, 30), (15, 31), (19, 30), (14, 29), (18, 31), (21, 30), (11, 29)], frame)
- sparks(c, cx, 29, 24, frame)
- ring(c, cx, cy + 0.5, 11.5, 5.8, 10, 2.9, back=False)
- return _out(c, 24, *(16, 30))
+ """The domestic open hearth: warm river cobbles round crossed split logs,
+ glowing coals, and lively Stardew flames."""
+ c = Canvas(52, 38)
+ cx, cy = 26, 25
+ ring(c, cx, cy, 19.2, 6.8, 12, 3.8, back=True, seed=1)
+ ash_bed(c, cx, cy, 14.5, 5.0)
+ log(c, 1, 25, 23, 24, thick=3, char=0.45)
+ log(c, 50, 25, 29, 24, thick=3, char=0.45)
+ log(c, 16, 28, 34, 23, thick=2, char=0.55)
+ flame(c, cx, 25, 7.2, 18, frame, seed=0, tongues=4)
+ embers(c, [(17, 26), (21, 27), (26, 26), (30, 27), (34, 26), (22, 24), (29, 25)], frame)
+ sparks(c, cx, 25, 16, frame, seed=0, n=3)
+ ring(c, cx, cy + 0.6, 19.2, 6.8, 12, 3.5, back=False, seed=1)
+ # Subtle warm firelight bounce on inner cobble rims facing the flames
+ for fx, fy in ((12, 24), (16, 20), (35, 20), (40, 24), (22, 29), (30, 29)):
+  c.set(fx, fy, '#b57b4a')
+ return _out(c, 20, cx, cy)
 
 
 def _hollow(c, cx, cy, rx, ry, rim='#4a3b2c', floor='#3a2e24'):
@@ -179,55 +193,50 @@ def _hollow(c, cx, cy, rx, ry, rim='#4a3b2c', floor='#3a2e24'):
 
 
 def camp_hearth(v=0, frame=0):
- """A hunter's or herder's fire in a scooped hollow, a few big stones
- banked round it to hold the heat and a pot's weight."""
+ """A hunter's or herder's fire in a scooped hollow, warm river stones banked
+ round it to hold the heat and forked stakes carrying a roasting spit."""
  c = Canvas(40, 42)
  cx, cy = 20, 32
  _hollow(c, cx, cy, 16, 7)
- ring(c, cx, cy, 13, 5.5, 7, 4.4, back=True, seed=2)
- ash_bed(c, cx, cy, 9, 4)
+ ring(c, cx, cy, 13, 5.5, 7, 4.3, back=True, seed=2)
+ ash_bed(c, cx, cy, 9.5, 4.2)
  log(c, 10, 31, 18, 33, thick=3); log(c, 30, 31, 22, 33, thick=3)
- flame(c, cx, 32, 6.5, 28, frame, seed=1, tongues=4)
+ flame(c, cx, 32, 6.2, 24, frame, seed=1, tongues=4)
  embers(c, [(14, 34), (18, 35), (21, 33), (24, 35), (26, 34), (17, 33), (23, 34)], frame)
- sparks(c, cx, 32, 28, frame, seed=1, n=4)
+ sparks(c, cx, 32, 24, frame, seed=1, n=4)
  w = RAMPS[WOOD7[2]]
- for px in (4, 36):                                   # forked uprights and the spit
+ for px in (4, 36):
   c.vline(px, 20, 33, w[4]); c.vline(px + 1, 20, 33, w[2])
   c.set(px - 1, 19, w[4]); c.set(px + 2, 19, w[2])
  c.hline(3, 38, 20, w[5]); c.hline(3, 38, 21, w[2])
  meat = ['#3b1c14', '#5e2b1c', '#83402a', '#a45a38', '#c07a50']
  blob(c, [(20, 22.5, 5, 2.6)], meat)
- ring(c, cx, cy + 0.5, 13, 5.5, 7, 4.0, back=False, seed=2)
+ ring(c, cx, cy + 0.5, 13, 5.5, 7, 3.9, back=False, seed=2)
  return _out(c, 24, *(20, 32))
 
 
 def communal_hearth(v=0, frame=0):
- """The village's fire: a broad oval hearth kerbed with big stones, a
- clay floor baked hard inside, a tripod over it with a pot on its chain."""
- c = Canvas(58, 58)
- cx, cy = 29, 46
- ring(c, cx, cy, 23, 9.5, 14, 4.2, back=True, seed=3)
- _hollow(c, cx, cy, 19, 7.5, rim='#6b4a32', floor='#4a3325')
- ash_bed(c, cx, cy, 13, 5)
- w = RAMPS[WOOD7[1]]
- legs = [(12, 50), (46, 50), (31, 39)]                # the tripod
- apex = (29, 8)
- for lx, ly in legs[2:]:
-  log(c, apex[0], apex[1], lx, ly, ramp=[w[0], w[1], w[2], w[3], w[4]], thick=1)
- for lx, ly in [(10, 40), (48, 42), (22, 44), (37, 45)]:
-  log(c, lx, ly, cx + (lx - cx) // 3, cy - 1, thick=3)
- # The pot on its chain, over the fire.
- for y in range(apex[1] + 1, 24): c.set(29 if y % 2 else 30, y, '#3a3d3e')
- blob(c, [(29.5, 29, 6.5, 5.2)], ['#1a1614', '#2a2420', '#3e342d', '#54473c', '#6c5c4d', '#877563'])
- c.hline(24, 35, 24, '#2a2420'); c.hline(25, 34, 25, '#54473c')
- flame(c, cx, 46, 9.5, 20, frame, seed=2, tongues=5)
- embers(c, [(20, 47), (24, 48), (28, 47), (33, 48), (37, 47), (26, 46), (31, 46), (35, 46)], frame)
- sparks(c, cx, 40, 22, frame, seed=2, n=4)
- for lx, ly in legs[:2]:
-  log(c, apex[0], apex[1], lx, ly, ramp=[w[0], w[1], w[2], w[3], w[4]], thick=1)
- c.hline(27, 31, apex[1], w[4]); c.set(29, apex[1] - 1, w[3])  # lashing
- ring(c, cx, cy + 0.5, 23, 9.5, 14, 3.8, back=False, seed=3)
- return _out(c, 34, *(29, 46))
+ """The village gathering bonfire: chunky warm river cobbles, glowing ember bed,
+ crossed split firewood logs, and bright unobstructed roaring flames."""
+ c = Canvas(52, 44)
+ cx, cy = 26, 32
+ # Subtle scorched earth halo peeking just under the outer cobbles
+ _hollow(c, cx, cy + 0.5, 21.5, 8.8, rim='#5c4530', floor='#3e2d20')
+ ring(c, cx, cy, 19.2, 7.8, 12, 4.2, back=True, seed=3)
+ ash_bed(c, cx, cy, 15.2, 6.0)
+ # Crossed split firewood logs radiating cleanly into the glowing heart
+ log(c, 10, 29, 24, 32, thick=3, char=0.52)
+ log(c, 42, 29, 28, 32, thick=3, char=0.52)
+ log(c, 15, 34, 29, 29, thick=3, char=0.48)
+ log(c, 37, 34, 23, 29, thick=3, char=0.48)
+ flame(c, cx, 32, 8.8, 25, frame, seed=2, tongues=5)
+ embers(c, [(17, 33), (21, 34), (25, 33), (29, 34), (33, 33), (22, 31), (27, 31), (31, 32), (19, 32)], frame)
+ sparks(c, cx, 29, 24, frame, seed=2, n=5)
+ ring(c, cx, cy + 0.6, 19.2, 7.8, 12, 3.9, back=False, seed=3)
+ # Warm firelight bounce kissing the inner faces of the river cobbles
+ for fx, fy in ((11, 31), (16, 26), (36, 26), (41, 31), (20, 36), (32, 36)):
+  c.set(fx, fy, '#bf8049')
+ return _out(c, 24, cx, cy)
 
 
 def long_fire(v=0, frame=0):
@@ -238,18 +247,18 @@ def long_fire(v=0, frame=0):
  k = STONE
  back = [(x, cy - 5, 3.4) for x in range(6, 67, 6)]
  front = [(x + 3, cy + 5, 3.2) for x in range(5, 64, 6)]
- for x, y, s in back: block(c, x, y, s, s * 0.6, 2, k, x)
+ for i, (x, y, s) in enumerate(back): block(c, x, y, s, s * 0.6, 2, STONE_ALT if i % 3 == 0 else k, x)
  for x, y, s in [(3, cy, 3.4), (69, cy, 3.4)]: block(c, x, y, s * 0.8, s * 0.8, 2, k, x)
- for y in range(cy - 3, cy + 4):                      # the trench
+ for y in range(cy - 3, cy + 4):
   for x in range(7, 66):
-   c.set(x, y, ASH[0] if abs(y - cy) < 2 else ASH[1] if jitter(x, y) % 3 else ASH[2])
+   c.set(x, y, EMBER[1] if abs(y - cy) < 2 and (x + y) % 3 == 0 else ASH[0] if abs(y - cy) < 2 else ASH[1] if jitter(x, y) % 3 else ASH[2])
  for x0 in (9, 27, 45):
   log(c, x0, cy, x0 + 17, cy - 1, thick=3)
  for i, fx in enumerate((18, 36, 54)):
   flame(c, fx, cy + 1, 5.0 if i != 1 else 6.0, 17 if i != 1 else 22, frame, seed=i + 3, tongues=3)
  embers(c, [(x, cy + 2 - (x % 3 == 0)) for x in range(10, 64, 4)], frame)
  sparks(c, 36, cy + 1, 22, frame, seed=4, n=4)
- for x, y, s in front: block(c, x, y, s, s * 0.6, 2, k, x + 1)
+ for i, (x, y, s) in enumerate(front): block(c, x, y, s, s * 0.6, 2, STONE_ALT if i % 3 == 1 else k, x + 1)
  return _out(c, 24, *(36, 34))
 
 
@@ -259,16 +268,17 @@ def council_fire(v=0, frame=0):
  c = Canvas(56, 50)
  cx, cy = 28, 38
  _hollow(c, cx, cy, 24, 10, rim='#6a5a3c', floor='#5e4d34')
- ash_bed(c, cx, cy, 11, 4.5)
+ ash_bed(c, cx, cy, 11.5, 4.8)
  w = RAMPS[WOOD7[0]]
  bark = [w[0], w[1], w[2], w[3], w[4], w[5]]
- spokes = [(3, 37), (11, 30), (45, 30), (53, 37)]
- for x, y in spokes: log(c, x, y, cx + (x - cx) // 4, cy - 2 + (y - cy) // 4, ramp=bark, thick=4, char=0.3)
- flame(c, cx, 38, 8.5, 30, frame, seed=5, tongues=4)
+ spokes = [(5, 35), (11, 30), (45, 30), (51, 35)]
+ for x, y in spokes: log(c, x, y, cx + (x - cx) // 4, cy - 2 + (y - cy) // 4, ramp=bark, thick=4, char=0.35)
+ c.set(4, 35, bark[3]); c.set(52, 35, bark[2])
+ flame(c, cx, 38, 8.5, 28, frame, seed=5, tongues=4)
  embers(c, [(22, 40), (26, 41), (30, 40), (34, 41), (24, 39), (32, 39)], frame)
- sparks(c, cx, 38, 30, frame, seed=5, n=5)
- for x, y in [(12, 47), (44, 47)]:                    # the two logs toward us
-  log(c, x, y - 2, cx + (x - cx) // 4, cy + 1, ramp=bark, thick=4, char=0.3)
+ sparks(c, cx, 38, 28, frame, seed=5, n=5)
+ for x, y in [(12, 47), (44, 47)]:
+  log(c, x, y - 2, cx + (x - cx) // 4, cy + 1, ramp=bark, thick=4, char=0.35)
  return _out(c, 26, *(28, 38))
 
 
@@ -279,16 +289,16 @@ def earth_oven(v=0, frame=0):
  c = Canvas(58, 44)
  leaf = ['#1c2e17', '#2a4420', '#3c5e2a', '#527a35', '#6c9642', '#8cb356']
  earth = ['#2a1f16', '#3c2d22', '#54402f', '#6e5640', '#8a6f52', '#a38866']
- blob(c, [(22, 34, 18, 9)], earth)                    # the dome of earth
+ blob(c, [(22, 34, 18, 9)], earth)
  for k, (x, y, rx, a) in enumerate([(8, 38, 5, 1), (15, 41, 6, 0), (27, 41, 6, 0),
                                     (36, 38, 5, -1), (10, 30, 4, 1), (33, 30, 4, -1)]):
-  for i in range(-rx, rx + 1):                        # banana leaves at the edges
+  for i in range(-rx, rx + 1):
    yy = y + (i * a) // 3
    half = max(1, round(2.2 * (1 - (i / (rx + 1)) ** 2)))
    for j in range(-half, half + 1):
     c.set(x + i, yy + j, leaf[4] if j < 0 else leaf[3] if j == 0 else leaf[2])
-   c.set(x + i, yy, leaf[5] if i % 2 else leaf[4])    # the midrib
- for k, (sx, sy) in enumerate([(13, 27), (22, 25), (31, 28)]):  # steam
+   c.set(x + i, yy, leaf[5] if i % 2 else leaf[4])
+ for k, (sx, sy) in enumerate([(13, 27), (22, 25), (31, 28)]):
   for i in range(2):
    f = (frame + k * 3 + i * 4) % FRAMES
    yy = sy - f * 2
@@ -307,32 +317,62 @@ def earth_oven(v=0, frame=0):
 
 
 def three_stone(v=0, frame=0):
- """Three stones under a round pot, the fire fed by sticks pushed in from
- the sides and moved inward as they burn."""
- c = Canvas(40, 40)
- cx = 20
- ash_bed(c, cx, 33, 12, 4.5)
- for p, q in [((3, 32), (15, 33)), ((37, 31), (25, 33)), ((18, 38), (20, 34))]:
-  log(c, p[0], p[1], q[0], q[1], thick=2)
- block(c, 20, 27, 4, 2.6, 3, STONE, 1)               # the back stone
- flame(c, 13, 33, 3.2, 12, frame, seed=1, tongues=2)
- flame(c, 27, 33, 3.2, 12, frame, seed=4, tongues=2)
- clay = ['#2d1a13', '#4a2a1c', '#6b3f27', '#8d5836', '#ab7149', '#c58f63', '#dcb086']
- blob(c, [(20, 22, 9.5, 8.2)], clay)                  # the pot
- for x in range(12, 29):                              # soot on its underside
-  for y in range(25, 31):
-   if c.get(x, y) and (y > 27 or (x + y) % 2): c.set(x, y, '#2a1d17' if y > 27 else c.get(x, y))
- for y in range(12, 17):                              # its mouth
-  for x in range(13, 28):
-   u, t = (x + .5 - 20) / 6.5, (y + .5 - 14.5) / 2.4
+ """Human-scaled three-stone cooking hearth: three warm sculpted hearthstones,
+ long sticks fed in from three sides, lively flames, and a burnished clay pot
+ with curved handles and simmering steam."""
+ from .core import belly, revolve
+ c = Canvas(54, 38)
+ cx, cy = 27, 30
+ ash_bed(c, cx, cy, 13.5, 4.8)
+ # Firewood sticks pushed inward from left, right, and front with pale cut ends
+ log(c, 1, 29, 22, 30, thick=3, char=0.38)
+ log(c, 53, 29, 32, 30, thick=3, char=0.38)
+ log(c, 23, 35, 27, 31, thick=2, char=0.52)
+ # Rear warm hearthstone
+ block(c, cx, 24, 4.0, 2.4, 3, STONE_ALT, 1)
+ # Flames licking up behind/around the lower pot belly
+ flame(c, cx - 6, 30, 3.4, 11, frame, seed=1, tongues=2)
+ flame(c, cx + 6, 30, 3.4, 11, frame, seed=4, tongues=2)
+ embers(c, [(20, 31), (24, 32), (27, 32), (30, 32), (34, 31), (27, 30)], frame)
+ # Hand-thrown burnished terracotta cooking pot (human-scaled, revolved with soot base + ear handles)
+ clay = ['#361b12', '#5b2e1c', '#824327', '#a95c36', '#ca784a', '#e39a68', '#f5c090']
+ prof = belly(13, 27, [5.4, 7.6, 8.6, 8.2, 6.6, 4.6])
+ pot_c = Canvas(54, 38)
+ revolve(pot_c, cx - 0.5, prof, clay, foot=1, rimlight=True)
+ for y in range(23, 29):
+  for x in range(cx - 9, cx + 9):
+   if pot_c.get(x, y):
+    if y >= 26 or (y >= 24 and (x + y) % 2 == 0):
+     pot_c.set(x, y, clay[0] if y >= 27 else clay[1])
+ for y in range(11, 16):
+  for x in range(cx - 7, cx + 7):
+   u, t = (x + 0.5 - cx) / 5.6, (y + 0.5 - 13.0) / 2.0
    r = u * u + t * t
-   if r <= 1: c.set(x, y, clay[5] if r > 0.5 and t < 0.2 else clay[3] if r > 0.5 else clay[0])
- f = frame
- for i, (sx, sy) in enumerate([(19, 10), (21, 7), (20, 4)]):  # steam
-  if (i + f) % 4 != 3: c.set(sx + [0, 1, 0, -1][(i + f) % 4], sy - (f % 2), '#dcd8cc')
- block(c, 10, 34, 4.4, 2.8, 3, STONE, 2); block(c, 30, 34, 4.4, 2.8, 3, STONE, 3)
- flame(c, 20, 37, 2.8, 8, frame, seed=2, tongues=2)
- return _out(c, 26, *(20, 33))
+   if r <= 1.0:
+    if r > 0.52:
+     pot_c.set(x, y, clay[6] if (t < 0.0 and u < 0.25) else clay[4] if t < 0.35 else clay[2])
+    else:
+     pot_c.set(x, y, clay[0])
+ for side in (-1, 1):
+  hx = cx + side * 8 + (0 if side > 0 else -1)
+  pot_c.set(hx, 15, clay[4 if side < 0 else 2])
+  pot_c.set(hx + side, 16, clay[5 if side < 0 else 3])
+  pot_c.set(hx + side, 17, clay[3 if side < 0 else 2])
+  pot_c.set(hx + side, 18, clay[2 if side < 0 else 1])
+  pot_c.set(hx, 19, clay[1])
+ soft_outline(pot_c, clay[0], clay[2])
+ for (px, py), col in pot_c.px.items():
+  c.set(px, py, col)
+ # Gentle rising pale cooking steam wisps above mouth
+ for i, (sx, sy) in enumerate([(26, 9), (28, 6), (27, 3)]):
+  if (i + frame) % 4 != 3:
+   ox = [0, 1, 0, -1][(i + frame) % 4]
+   c.set(sx + ox, sy - (frame % 2), '#ece8dc' if i == 0 else '#d4d0c2')
+ # Two front hearthstones framing the pot & front flame lick
+ block(c, cx - 8.5, 30.5, 4.2, 2.5, 3, STONE, 2)
+ block(c, cx + 8.5, 30.5, 4.2, 2.5, 3, STONE_ALT, 3)
+ flame(c, cx, 33, 3.0, 8, frame, seed=2, tongues=2)
+ return _out(c, 22, cx, cy)
 
 
 FIRES_B = {

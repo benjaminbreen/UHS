@@ -250,43 +250,89 @@ def drying_rack(v=0, layer='all'):
 
 
 def trough(v=0):
- """A hollowed log on sleepers; variant 1 is carved stone."""
+ """A hollowed warm oak log on timber sleepers (v0, v2 mossy) or a warm
+ weathered carved limestone water/spring trough (v1). Keeps 50px width."""
  R = rnd(v, 2)
- c = Canvas(52, 25)
+ c = Canvas(52, 24)
  stone = v % 3 == 1
- side = STONE if stone else BARK
- rim = [STONE[2], STONE[3], '#e2e1e6'] if stone else CUT
+ mossy = v % 3 == 2
+ wstone = ['#362d24', '#554a3d', '#7a6e5d', '#9e917d', '#c1b59f', '#ded4bf']
+ bark = ['#2b1c12', '#472f1e', '#69472c', '#8b603b', '#ad7d4f', '#cca06a']
+ cut = ['#876138', '#b88b55', '#d9b176', '#f2d69e']
+ wat = ['#21506b', '#2e6f90', '#4492b5', '#6bc0db', '#a9e6f5', '#e4fbff']
+ moss = ['#2b4620', '#426b2f', '#649842', '#8ac058']
  if not stone:
-  for x in (8, 39):
-   c.rect(x, 20, x + 5, 24, BARK[1]); c.hline(x, x + 5, 20, BARK[0]); c.vline(x, 21, 24, BARK[2])
+  for sx in (7, 38):
+   for y in range(19, 23):
+    for x in range(sx, sx + 6):
+     c.set(x, y, bark[4] if (x == sx and y > 19) else (bark[1] if y == 19 or x == sx + 5 else bark[2]))
+ else:
+  for sx in (6, 37):
+   for y in range(19, 23):
+    for x in range(sx, sx + 9):
+     c.set(x, y, wstone[4] if (x <= sx + 1 and y > 19) else (wstone[1] if y == 19 or x >= sx + 7 else wstone[2]))
  groove = R.randint(0, 5)
- bottom = 23 if stone else 21
+ bottom = 20
+ # Outer body spans x=2..49 (48px) -> 50px after 1px soft_outline.
  for y in range(3, bottom + 1):
-  inset = min(3, max(0, 3 - (y - 3), (1 if stone else 3) - (bottom - y)))
+  inset = min(3, max(0, 2 - (y - 3), (1 if stone else 2) - (bottom - y)))
   for x in range(2 + inset, 50 - inset):
-   if y < 13: col = rim[1]
-   else:
-    col = side[3] if y == 13 else side[2] if y < 18 else side[1]
+   if y < 12:
     if stone:
-     if (x * 3 + y * 5 + groove) % 13 == 0 and y > 14: col = side[1 if y < 18 else 0]
-    elif (x + groove + (y > 17) * 3) % 6 == 0 and y > 14 and (x * 5 + y) % 4: col = side[0]
+     col = wstone[5] if y == 3 and x < 34 else (wstone[4] if y < 6 or x < 28 else wstone[3])
+    else:
+     col = cut[3] if (y == 3 and x < 36) else (cut[2] if (y < 6 or x < 32) else cut[1])
+   else:
+    if stone:
+     col = wstone[4] if y == 12 else (wstone[3] if y < 17 else (wstone[2] if y < 21 else wstone[1]))
+     if x > 38: col = wstone[max(1, wstone.index(col) - 1)]
+     if (x * 3 + y * 5 + groove) % 17 == 0 and y > 13: col = wstone[2 if y < 18 else 1]
+     if x in (17, 34) and y > 12: col = wstone[1]
+    else:
+     col = bark[5] if (y == 12 and x < 32) else (bark[4] if y == 12 else (bark[3] if y < 16 else (bark[2] if y < 19 else bark[1])))
+     if x > 40: col = bark[max(1, bark.index(col) - 1)]
+     if (x + groove + (y > 16) * 3) % 6 == 0 and y > 13 and (x * 5 + y) % 4: col = bark[1]
+     elif (x + groove) % 7 == 0 and y in (14, 15): col = bark[4]
    c.set(x, y, col)
- c.hline(5, 46, 3, rim[2]); c.hline(3, 48, 12, rim[0])
- for x in R.sample(range(8, 44), 5): c.set(x, 4, rim[0])
- for y in range(5, 12):
-  inset = 2 if y in (5, 11) else 1 if y in (6, 10) else 0
+ # Sunlit bevel along the outer lip & dark inner rim shadow
+ c.hline(5, 45, 3, wstone[5] if stone else cut[3])
+ c.hline(3, 47, 11, wstone[2] if stone else cut[0])
+ if not stone:
+  # Visible sawn log ends on left and right edges
+  for y in range(12, 19):
+   c.set(2 + (1 if y > 17 else 0), y, cut[2] if y < 15 else cut[1])
+   c.set(49 - (1 if y > 17 else 0), y, cut[1] if y < 15 else bark[1])
+ # Shaded hollow interior & clear sunlit rippling water
+ for y in range(5, 11):
+  inset = 2 if y in (5, 10) else 1 if y in (6, 9) else 0
   for x in range(6 + inset, 46 - inset):
-   c.set(x, y, side[0] if y == 5 else side[1] if y == 6 else WATER[0] if y == 7 else WATER[1])
- for _ in range(3):
-  x, y, n = R.randint(9, 36), R.randint(8, 10), R.randint(4, 9)
-  c.hline(x, x + n, y, WATER[2]); c.hline(x + 1, x + n // 2, y, WATER[3])
- x = R.randint(10, 38); c.set(x, 9, WATER[4])
- if R.random() < .7:
-  x = R.randint(12, 40); c.set(x, 9, LEAF[2]); c.set(x + 1, 9, LEAF[1]); c.set(x + 1, 8, LEAF[2])
- for _ in range(R.randint(2, 5)):
-  x, y = R.choice([R.randint(3, 8), R.randint(42, 47), R.randint(12, 38)]), R.randint(16, 19)
-  c.set(x, y, LEAF[1]); c.set(x + 1, y + 1, LEAF[1]); c.set(x, y - 1, LEAF[2])
- ink(c)
+   if y == 5:
+    col = wstone[1] if stone else bark[1]
+   elif y == 6:
+    col = wat[0] if x < 42 else wstone[1]
+   elif y == 7:
+    col = wat[1] if x > 36 else wat[2]
+   elif y == 8:
+    col = wat[3] if x < 32 else wat[2]
+   elif y == 9:
+    col = wat[3] if x < 24 else wat[2]
+   else:
+    col = wat[1]
+   c.set(x, y, col)
+ # Natural sunlit sky reflections & ripples
+ for rx, ry, rn in ((10, 7, 6), (22, 8, 8), (34, 7, 5), (15, 9, 5)):
+  c.hline(rx, rx + rn, ry, wat[4])
+  c.hline(rx + 1, rx + rn // 2, ry, wat[5])
+ # Drifting green leaf on the surface
+ lx = 28 if stone else 19
+ c.set(lx, 8, moss[2]); c.set(lx + 1, 8, moss[3]); c.set(lx + 1, 9, moss[1])
+ # Moss accents: subtle on stone/log, lush on v=2 mossy log
+ tufts = [(4, 17), (5, 18), (16, 19), (33, 18), (44, 17), (45, 18), (11, 14), (27, 15)] if mossy else (
+  [(5, 19), (18, 20), (43, 19)] if stone else [(5, 17), (43, 18)]
+ )
+ for mx, my in tufts:
+  c.set(mx, my, moss[1]); c.set(mx + 1, my, moss[2]); c.set(mx, my - 1, moss[3 if mossy else 2])
+ soft_outline(c, (wstone[0] if stone else bark[0]), (wstone[2] if stone else bark[2]))
  return c.image()
 
 

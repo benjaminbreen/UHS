@@ -25,9 +25,15 @@ Each family scored 0-2 on seven things, and these are the lowest totals:
 ## 1. Thin or unreadable silhouettes (12)
 
 - bicycle, bike-rack, cafe-terrace, works-fence, hurdle
-- stick (A), censer, bedroll, sack, seat-stone, burial-stone, mortar (A)
+- stick (A), censer, bedroll, sack, burial-stone, mortar (A)
 
 ## Done
+
+- Phase 3 rural yard, hearth & water props (`fire.py`, `wells.py`, `lots.py`, `ancient.py`, `fronts.py`, `yard.py`, `vessels.py`, `stores.py`):
+  `hearth`, `camp-hearth`, `communal-hearth`, `long-fire`, `council-fire`, `earth-oven`, `three-stone-hearth` (warm river cobbles, painterly flame/ember ramps, human-scaled clay pot on three-stone hearth, retiring `EQUIPMENT_FIRES` hearth overrides),
+  `well` (added variant 3 mossy fieldstone spring basin with animated glints for pre-1000 BCE rural settlements),
+  `woodpile` (crowned chunky cordwood pyramid, cedar-shingle firewood rack, 3/4 cord-tied fireside firewood stack),
+  `seat-log`, `seat-stone` (warm sculpted mossy hearth boulders + draped hide), `bench`, `grain-pit` (compact earthen rimmed pit with weighting stones & straw basket), `trough` (hollowed warm oak & stepped limestone), `earthen-pot`, `storage-jar`, `open-basket`, `lidded-basket`, and `grain-sacks`
 
 - Group 3 & 4 yard, agricultural and wayside props (`yard.py`, `wayside.py`, `lots.py`, `yardwork.py`, `town.py`, `farm.py`, `lifeways.py`, `settlement_details.py`, `fronts.py`):
   `wash-tub` (coopered 3/4 stave tub via `stave_body`, lug handles, zinc washboard, 6 wash palettes, 4-frame suds/bubbles),

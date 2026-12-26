@@ -1430,6 +1430,748 @@ def byre(style, info):
     return c.im
 
 
+# --------------------------------------------------------------- regional shelters & granaries
+
+_INT_DEEP = (42, 30, 22, 255)
+_INT_MID = (58, 43, 31, 255)
+_INT_FLOOR = (78, 59, 41, 255)
+_INT_FLOOR_LIT = (104, 81, 56, 255)
+# Curated honey-straw & wattle ramps harmonized with front_huts.py drum huts (light -> dark).
+_SHELTER_THATCH = [
+    (244, 220, 152, 255), (230, 196, 110, 255), (207, 164, 74, 255),
+    (169, 128, 52, 255), (133, 97, 37, 255), (99, 72, 29, 255), (67, 49, 21, 255),
+]
+_SHELTER_THATCH_ALT = [
+    (234, 208, 146, 255), (214, 180, 108, 255), (186, 148, 76, 255),
+    (150, 115, 55, 255), (118, 88, 40, 255), (87, 64, 29, 255), (60, 44, 21, 255),
+]
+_WATTLE_WARM = [
+    (208, 182, 140, 255), (184, 152, 108, 255), (155, 123, 80, 255),
+    (125, 96, 60, 255), (96, 72, 43, 255), (70, 51, 30, 255), (48, 35, 21, 255),
+]
+_SHELTER_BARK = [
+    (180, 148, 126, 255), (156, 124, 102, 255), (130, 99, 79, 255),
+    (104, 77, 60, 255), (80, 58, 45, 255), (58, 42, 33, 255), (40, 29, 23, 255),
+]
+_FIELDSTONE_WARM = ramp(48, 0.055, lift=-0.04)
+_CLAY_WARM = ramp(40, 0.11, lift=-0.01)
+
+
+def _h2(x, y, s=0):
+    n = ((x * 374761393 + y * 668265263 + s * 1442695041) & 0xFFFFFFFF)
+    n = ((n ^ (n >> 13)) * 1274126177) & 0xFFFFFFFF
+    return ((n ^ (n >> 16)) & 0xFFFF) / 65535.0
+
+
+def _round_post(c, x, y, w, h, pal):
+    """Heavy cylindrical barked timber post: lit left rim, warm core, shaded right."""
+    for yy in range(y, y + h):
+        for dx in range(w):
+            if dx == 0:
+                q = 1 if (yy + x) % 7 else 2
+            elif dx == w - 1:
+                q = 5
+            elif dx == w - 2 and w >= 4:
+                q = 4
+            else:
+                q = 3 if ((yy * 5 + dx * 3 + x) % 13) else 4
+            c.p(x + dx, yy, pal[q])
+    c.rect(x, y, w, min(3, h), pal[5])
+    c.rect(x, y, w, 1, pal[6])
+
+
+def _wattle_screen(c, x0, y0, w, h, pal, seed=0, dim=0):
+    """Woven hazel-wattle hurdle: alternating horizontal rods over upright stakes."""
+    for yy in range(y0, y0 + h):
+        ry = yy - y0
+        band = ry // 3
+        sub = ry % 3
+        # Uppermost courses softly shaded under roof overhang.
+        top_dim = 1 if ry < 6 else 0
+        for xx in range(x0, x0 + w):
+            rx = xx - x0
+            weave = ((rx // 4) + band) & 1
+            if sub == 2:
+                q = min(6, 5 + dim + top_dim)
+            elif sub == 0:
+                q = min(6, (1 if weave else 2) + dim + top_dim)
+            else:
+                q = min(6, (3 if weave else 4) + dim + top_dim)
+            c.p(xx, yy, pal[q])
+    for sx in range(x0 + 3, x0 + w - 2, 8):
+        c.rect(sx, y0 - 1, 2, h + 1, pal[min(6, 4 + dim)])
+        c.rect(sx, y0 - 1, 1, h, pal[min(6, 2 + dim)])
+        c.p(sx, y0 - 1, pal[min(6, 1 + dim)])
+
+
+def _shaggy_thatch_roof(c, x0, y0, w, d, pal, seed=0, taper=5, saddle=0, ridge_poles=True):
+    """Thick layered golden-wheat / palm thatch pitched roof with organic scalloped bundle laps,
+    feathery shaggy overhang eaves, and optional lashed ridge beam + crossed wind-spars."""
+    tiers = 4 if d >= 24 else 3
+    th = d / tiers
+    # Per-column organic wobble so tier laps ripple like combed straw, never ruled lines.
+    wob = [round((_h2(xx // 3, 3, seed + 5) - 0.5) * 2.4) for xx in range(w + 8)]
+    for row in range(d):
+        yy = y0 + row
+        t = row / max(1, d - 1)
+        if saddle:
+            # Sweeping concave saddle-ridge silhouette: ridge flares wider & arches up at ends.
+            inset = round((1 - t) * taper - (1 - t) * (1 - t) * saddle)
+        else:
+            inset = round((1 - t) * taper)
+        L = x0 + inset
+        R = x0 + w - inset
+        for xx in range(L, R):
+            u = (xx - L) / max(1, R - L - 1)
+            # Concave ridge dip for sweeping saddle roofs (higher at ends, gentle dip in middle).
+            if saddle:
+                cu = (xx - (x0 + (w - 1) / 2)) / max(1, w / 2)
+                dip = round(3.8 * (1 - cu * cu))
+                if row < dip:
+                    continue
+            wx = wob[max(0, min(len(wob) - 1, xx - x0))]
+            eff = max(0.0, row + wx * 0.65)
+            tier = min(tiers - 1, int(eff // th))
+            ty = eff - tier * th
+            bundle = (xx + tier * 2) // 3
+            bx = (xx + tier * 2) % 3
+            h = _h2(bundle, tier, seed + 17)
+            side_shift = -1 if u < 0.20 else (1 if u > 0.78 else 0)
+            if tier > 0 and ty < 1.1:
+                q = 5
+            elif tier > 0 and ty < 2.2 and h < 0.62:
+                q = 4
+            elif tier < tiers - 1 and ty >= th - 1.1 and h < 0.55:
+                q = 4
+            else:
+                base_q = 1 if ty < 2.2 else (2 if ty < th - 2.2 else 3)
+                groove = 1 if bx == 2 else (-1 if bx == 0 and h > 0.50 else 0)
+                q = base_q + groove + side_shift
+            if xx >= R - 2:
+                q = max(q, 5)
+            elif xx <= L + 1:
+                q = min(q, 2)
+            c.p(xx, yy, pal[max(0, min(6, q))])
+    # Feathery irregular overhanging straw eaves + dark shadowed underside wisps.
+    eave_y = y0 + d
+    for xx in range(x0, x0 + w):
+        h = _h2(xx // 2, 9, seed + 41)
+        hang = 1 if h < 0.25 else (2 if h < 0.62 else (3 if h < 0.88 else 4))
+        for k in range(hang):
+            col = pal[1 if (k == 0 and (xx & 1)) else (2 if k == 0 else (3 if k == 1 else 5))]
+            c.p(xx, eave_y + k, col)
+    rL = x0 + (taper - saddle)
+    rR = x0 + w - (taper - saddle)
+    if ridge_poles:
+        # Bundled golden ridge-crest roll + horizontal lashed timber ridge-beam & crossed wind-spars.
+        c.rect(rL + 1, y0 - 2, max(4, rR - rL - 2), 3, pal[2])
+        c.rect(rL + 2, y0 - 2, max(2, rR - rL - 4), 1, pal[0])
+        c.rect(rL + 1, y0 + 1, max(4, rR - rL - 2), 1, pal[5])
+        c.rect(rL - 2, y0 - 1, max(6, rR - rL + 4), 2, _WATTLE_WARM[3])
+        c.rect(rL - 2, y0 - 1, max(6, rR - rL + 4), 1, _WATTLE_WARM[1])
+        for lx in range(rL + 4, rR - 4, 8):
+            c.rect(lx, y0 - 2, 2, 4, _WATTLE_WARM[6])
+            c.p(lx, y0 - 2, _WATTLE_WARM[2])
+        for ex in (rL + 4, rR - 5):
+            for k in range(5):
+                c.p(ex - 2 + k, y0 - 4 + k, _WATTLE_WARM[1 if k < 2 else 4])
+                c.p(ex + 2 - k, y0 - 4 + k, _WATTLE_WARM[2 if k < 2 else 5])
+    elif saddle:
+        # Sweeping concave ridge-beam following the curved saddle silhouette + twin horn finials.
+        for xx in range(rL, rR):
+            cu = (xx - (x0 + (w - 1) / 2)) / max(1, w / 2)
+            dip = round(3.8 * (1 - cu * cu))
+            ry = y0 + dip
+            c.p(xx, ry - 1, _WATTLE_WARM[1])
+            c.p(xx, ry, _WATTLE_WARM[3])
+            c.p(xx, ry + 1, _WATTLE_WARM[6])
+        for side, fx in ((-1, rL), (1, rR - 1)):
+            for k in range(4):
+                c.p(fx + side * k, y0 - 1 - k, _WATTLE_WARM[1 if k > 1 else 3])
+                c.p(fx + side * k, y0 - k, _WATTLE_WARM[5])
+    else:
+        c.rect(rL, y0 - 1, max(4, rR - rL), 2, pal[1])
+        c.rect(rL, y0 + 1, max(4, rR - rL), 1, pal[5])
+
+
+def _woven_basket(c, cx, base_y, r=6, h=10):
+    """Plump coiled golden-straw woven basket with shaded elliptical mouth."""
+    pal = _SHELTER_THATCH
+    c.rect(cx - r + 1, base_y, r * 2 - 2, 1, pal[6])
+    for dy in range(h):
+        yy = base_y - 1 - dy
+        t = dy / max(1, h - 1)
+        half = round(r * (0.82 + 0.18 * math.sin(t * math.pi * 0.85)))
+        coil = dy % 2
+        for dx in range(-half, half + 1):
+            u = dx / max(1, half)
+            q = 1 if u < -0.35 else (2 if u < 0.2 else (4 if u < 0.7 else 5))
+            if coil == 1:
+                q = min(6, q + 1)
+            if (dx + dy * 2) % 3 == 0 and coil == 0:
+                q = max(0, q - 1)
+            c.p(cx + dx, yy, pal[q])
+    top_y = base_y - h
+    for dx in range(-r, r + 1):
+        c.p(cx + dx, top_y, pal[0 if dx < 1 else 2])
+        if abs(dx) <= r - 2:
+            c.p(cx + dx, top_y + 1, pal[6 if abs(dx) < r - 3 else 4])
+
+
+def _clay_jar(c, cx, base_y, r=4, h=10, band=False):
+    """Turned terracotta storage jar with sunlit upper-left shoulder and optional painted band."""
+    pal = CLAY_RICH
+    for dy in range(h):
+        yy = base_y - 1 - dy
+        t = dy / max(1, h - 1)
+        if t > 0.82:
+            half = max(2, r - 2)
+        else:
+            half = max(2, round(r * (0.62 + 0.44 * math.sin(t * math.pi * 1.1))))
+        for dx in range(-half, half + 1):
+            u = dx / max(1, half)
+            if band and 0.50 < t < 0.66:
+                q = 6 if (dx + dy) % 2 else 0
+            else:
+                q = 0 if (u < -0.25 and 0.45 < t < 0.78) else (1 if u < -0.15 else (3 if u < 0.45 else 5))
+            c.p(cx + dx, yy, pal[q])
+    c.rect(cx - 2, base_y - h - 1, 5, 1, pal[1])
+    c.rect(cx - 1, base_y - h, 3, 1, pal[6])
+
+
+def _tied_hay_sheaf(c, cx, base_y, h=22, w=11):
+    """Tall golden barley/hay sheaf tied at the waist with cord, resting on loose straw."""
+    pal = _SHELTER_THATCH
+    for sx in range(cx - w - 3, cx + w + 4):
+        if _h2(sx, base_y, 77) > 0.28:
+            c.p(sx, base_y - 1, pal[2 if sx < cx else 4])
+            c.p(sx, base_y, pal[4 if sx < cx else 6])
+    for dy in range(h):
+        yy = base_y - 1 - dy
+        t = dy / max(1, h - 1)
+        if t < 0.58:
+            half = round(w * (1.0 - 0.55 * (t / 0.58)))
+        else:
+            u2 = (t - 0.58) / 0.42
+            half = round(w * (0.45 + 0.34 * math.sin(u2 * math.pi * 0.85)))
+        for dx in range(-half, half + 1):
+            u = dx / max(1, half)
+            strand = (dx + (dy // 3)) % 2
+            q = 0 if (u < -0.25 and t > 0.65) else (1 if u < -0.2 else (2 if u < 0.28 else (4 if u < 0.72 else 5)))
+            if strand and q < 5:
+                q += 1
+            c.p(cx + dx, yy, pal[max(0, min(6, q))])
+    # Sunlit grain-head wisps peeking above crown
+    for dx in (-4, -1, 2, 4):
+        c.p(cx + dx, base_y - h - 1, pal[0 if dx < 1 else 2])
+    wy = base_y - 1 - round(h * 0.58)
+    bw = round(w * 0.48)
+    c.rect(cx - bw, wy, bw * 2 + 1, 2, _WATTLE_WARM[5])
+    c.rect(cx - bw + 1, wy, bw, 1, _WATTLE_WARM[2])
+
+
+def _quern_mill(c, cx, base_y):
+    """Carved stone rotary quern / hand-mill on a low timber stand with wooden handle peg."""
+    st = _FIELDSTONE_WARM
+    c.rect(cx - 10, base_y - 4, 20, 4, _WATTLE_WARM[5])
+    c.rect(cx - 9, base_y - 4, 18, 2, _WATTLE_WARM[3])
+    c.rect(cx - 9, base_y - 4, 10, 1, _WATTLE_WARM[1])
+    for dy in range(6):
+        yy = base_y - 4 - dy
+        for dx in range(-10, 11):
+            u = dx / 10.0
+            q = 1 if u < -0.35 else (2 if u < 0.25 else (4 if u < 0.72 else 5))
+            c.p(cx + dx, yy, st[q])
+    # Crisp shadow seam between lower bed-stone & upper runner stone
+    c.rect(cx - 9, base_y - 9, 19, 1, st[6])
+    for dy in range(5):
+        yy = base_y - 10 - dy
+        for dx in range(-9, 10):
+            u = dx / 9.0
+            q = 1 if u < -0.3 else (2 if u < 0.3 else (4 if u < 0.75 else 5))
+            c.p(cx + dx, yy, st[q])
+    for dy in range(-3, 4):
+        for dx in range(-9, 10):
+            if (dx / 9.0) ** 2 + (dy / 3.2) ** 2 <= 1.0:
+                q = 0 if (dx < 0 and dy < 0) else (1 if dy <= 0 else 2)
+                c.p(cx + dx, base_y - 15 + dy, st[q])
+    for dx in (-2, -1, 0, 1, 2):
+        c.p(cx + dx, base_y - 15, st[6] if abs(dx) <= 1 else st[0])
+    c.p(cx, base_y - 16, st[5])
+    c.rect(cx + 4, base_y - 23, 2, 8, _WATTLE_WARM[4])
+    c.rect(cx + 4, base_y - 23, 1, 7, _WATTLE_WARM[1])
+    c.p(cx + 4, base_y - 24, _WATTLE_WARM[0])
+
+
+def shelter(style, info):
+    """Open-sided regional post-and-beam work/fodder shelter (front-on Stardew style).
+    Forms: thatch (fodder/hay bay), work (quernstone & grain baskets), palm (tropical),
+    ramada (arid pole-and-brush), bark (woodland elm-bark drying arbor)."""
+    from art.front_huts import _finish_warm
+    kind = style.rsplit('-', 1)[1]
+    W, L, B, H = (60, 10, 92, 38) if kind == 'bark' else (64, 8, 92, 38)
+    c = C(W + 16, B + 8)
+    post = _SHELTER_BARK if kind == 'bark' else (RAMPS['cedar'] if kind == 'ramada' else (RAMPS['pine'] if kind == 'palm' else _WATTLE_WARM))
+    wattle_pal = _WATTLE_WARM if kind != 'palm' else RAMPS['pine']
+
+    # Deep warm-umber open bay & sunlit trodden earth floor
+    bay_y = B - H + 3
+    c.rect(L + 2, bay_y, W - 4, H - 3, _INT_DEEP)
+    c.rect(L + 3, B - 24, W - 6, 18, _INT_MID)
+    c.rect(L + 2, B - 6, W - 4, 6, _INT_FLOOR)
+    c.rect(L + 5, B - 4, W - 10, 3, _INT_FLOOR_LIT)
+
+    # Rear & inner side screens by regional construction tradition
+    if kind in ('thatch', 'work'):
+        _wattle_screen(c, L + 5, B - 28, W - 10, 22, wattle_pal, seed=11 if kind == 'thatch' else 29, dim=0)
+        _wattle_screen(c, L + 3, B - 22, 6, 19, wattle_pal, seed=3, dim=0)
+        _wattle_screen(c, L + W - 9, B - 22, 6, 19, wattle_pal, seed=7, dim=1)
+    elif kind == 'palm':
+        # Woven split-bamboo matting back wall with horizontal lash-poles
+        bp = RAMPS['pine']
+        for yy in range(B - 26, B - 6):
+            for xx in range(L + 6, L + W - 6):
+                weave = ((xx // 3) + (yy // 2)) & 1
+                q = 4 if (yy < B - 20) else (2 if weave else 3)
+                c.p(xx, yy, bp[q])
+        for yy in (B - 25, B - 16, B - 8):
+            c.rect(L + 5, yy, W - 10, 2, bp[4])
+            c.rect(L + 5, yy, W - 10, 1, bp[1])
+    elif kind == 'ramada':
+        # Low warm sunlit adobe rear wind-wall (open breeze above waist height)
+        ad = RAMPS['adobe']
+        c.rect(L + 4, B - 17, W - 8, 13, ad[3])
+        c.rect(L + 4, B - 17, W - 8, 2, ad[1])
+        c.rect(L + 4, B - 17, W - 8, 1, ad[0])
+        c.rect(L + 4, B - 15, W - 8, 1, ad[4])
+        c.rect(L + 4, B - 6, W - 8, 2, ad[5])
+    elif kind == 'bark':
+        bk = _SHELTER_BARK
+        for yy in range(B - 26, B - 6, 6):
+            c.rect(L + 5, yy, W - 10, 5, bk[4])
+            c.rect(L + 5, yy, W - 10, 1, bk[2])
+            c.rect(L + 5, yy + 5, W - 10, 1, bk[6])
+
+    for rx in (L + 7, L + W - 10):
+        c.rect(rx, bay_y, 3, H - 5, post[6])
+        c.rect(rx, bay_y, 1, H - 5, post[4])
+
+    # Interior storytelling contents (readable at 1x!)
+    if kind == 'thatch':
+        _tied_hay_sheaf(c, L + 22, B - 2, h=22, w=11)
+        # Rustic timber fodder manger with stuffed golden hay + terracotta pot
+        c.rect(L + 37, B - 14, 17, 2, _WATTLE_WARM[2])
+        c.rect(L + 37, B - 12, 17, 8, _WATTLE_WARM[5])
+        for xx in range(L + 38, L + 53, 3):
+            c.rect(xx, B - 13, 2, 7, _SHELTER_THATCH[1 if xx % 2 else 3])
+        c.rect(L + 37, B - 6, 17, 2, _WATTLE_WARM[3])
+        _clay_jar(c, L + 54, B - 1, r=3, h=8)
+    elif kind == 'work':
+        _clay_jar(c, L + 14, B - 2, r=4, h=9)
+        _quern_mill(c, L + 31, B - 2)
+        _woven_basket(c, L + 49, B - 1, r=6, h=10)
+    elif kind == 'palm':
+        # Woven floor mat + two terracotta water jars + basket + hanging curved plantain bunch
+        c.rect(L + 11, B - 5, 24, 4, _SHELTER_THATCH_ALT[3])
+        c.rect(L + 12, B - 5, 22, 1, _SHELTER_THATCH_ALT[1])
+        _clay_jar(c, L + 18, B - 2, r=4, h=10)
+        _clay_jar(c, L + 27, B - 3, r=3, h=8)
+        _woven_basket(c, L + 46, B - 2, r=6, h=10)
+        # Recognizable hanging green-gold banana/plantain cluster from hooked stem
+        c.rect(L + 47, bay_y + 1, 2, 4, post[5])
+        pl = RAMPS['palm']
+        for bi, (bx, by, bh) in enumerate(((43, 5, 8), (46, 4, 9), (49, 5, 8), (52, 6, 6))):
+            c.rect(L + bx, bay_y + by, 2, bh, pl[2 if bi < 2 else 3])
+            c.p(L + bx, bay_y + by, pl[0])
+            c.p(L + bx + 1, bay_y + by + bh - 1, pl[5])
+    elif kind == 'ramada':
+        # Carved basalt saddle metate with cylindrical mano + painted ollas + woven basket
+        st = _FIELDSTONE_WARM
+        c.rect(L + 12, B - 8, 13, 6, st[4])
+        c.rect(L + 13, B - 8, 11, 2, st[1])
+        c.rect(L + 15, B - 10, 7, 2, st[0])
+        _clay_jar(c, L + 33, B - 2, r=5, h=11, band=True)
+        _clay_jar(c, L + 43, B - 3, r=4, h=9, band=True)
+        _woven_basket(c, L + 52, B - 1, r=5, h=7)
+    elif kind == 'bark':
+        # Tapered braided golden & flint-corn ears hanging from peeled rafters + splint baskets
+        for i, mx in enumerate((L + 14, L + 22, L + 30, L + 38, L + 46)):
+            c.rect(mx, bay_y + 1, 1, 3, _SHELTER_THATCH_ALT[3])
+            # Pale peeled-back husk flare + tapered cob
+            c.rect(mx - 2, bay_y + 4, 5, 2, _SHELTER_THATCH[0])
+            cob = CLAY_RICH if i == 2 else _SHELTER_THATCH
+            c.rect(mx - 1, bay_y + 6, 3, 6, cob[1 if i % 2 else 2])
+            c.p(mx - 1, bay_y + 6, cob[0])
+            c.p(mx, bay_y + 12, cob[4])
+        _woven_basket(c, L + 19, B - 2, r=6, h=11)
+        _woven_basket(c, L + 41, B - 2, r=5, h=9)
+
+    # Front structural corner posts + anchored diagonal knee braces + notched eaves beam
+    for px in (L + 1, L + W - 5):
+        _round_post(c, px, B - H, 4, H, post)
+    if kind in ('thatch', 'work'):
+        for k in range(6):
+            c.rect(L + 4 + k, B - H + 8 - k, 2, 2, post[4])
+            c.p(L + 4 + k, B - H + 8 - k, post[1])
+            c.rect(L + W - 6 - k, B - H + 8 - k, 2, 2, post[5])
+            c.p(L + W - 6 - k, B - H + 8 - k, post[3])
+    c.rect(L - 1, B - H - 1, W + 2, 4, post[4])
+    c.rect(L - 1, B - H - 1, W + 2, 1, post[1])
+    c.rect(L - 1, B - H + 2, W + 2, 1, post[6])
+    if kind == 'palm':
+        for lx in (L + 1, L + W - 5):
+            c.rect(lx, B - H - 1, 4, 4, _SHELTER_THATCH[2])
+            c.rect(lx + 1, B - H, 2, 2, _SHELTER_THATCH[5])
+
+    # Warm shaded interior under eaves (k0=0.64 keeps warm umber above pure-black threshold)
+    cast(c, L + 3, B - H + 3, W - 6, 6, k0=0.64)
+
+    if kind == 'ramada':
+        # Sculptural thin flat-pitched brush & pole ramada deck with clear projecting cedar vigas
+        d = 14
+        ry = B - H - d
+        # Sunlit cedar viga beams protruding cleanly along eaves
+        for vx in range(L + 1, L + W, 7):
+            c.rect(vx, B - H - 1, 3, 4, post[3])
+            c.p(vx, B - H - 1, post[0])
+            c.p(vx + 2, B - H + 2, post[6])
+        # Horizontal bundled ocotillo/reed layers (broad calm strata, not noisy speckles)
+        for row in range(d):
+            yy = ry + row
+            t = row / max(1, d - 1)
+            inset = 2 if row == 0 else (1 if row == 1 else 0)
+            L0, R0 = L - 5 + inset, L + W + 5 - inset
+            for xx in range(L0, R0):
+                u = (xx - L0) / max(1, R0 - L0 - 1)
+                band = (row // 3)
+                sub = row % 3
+                h = _h2((xx + band * 3) // 4, band, 91)
+                if row == 0:
+                    q = 0 if u < 0.65 else 1
+                elif row >= d - 2:
+                    q = 5 if row == d - 1 else 4
+                elif sub == 2:
+                    q = 4
+                else:
+                    q = (1 if t < 0.35 else 2) + (1 if h > 0.6 else 0) + (1 if u > 0.8 else 0)
+                c.p(xx, yy, _SHELTER_THATCH_ALT[max(0, min(6, q))])
+        # Shaggy irregular overhanging twigs along bottom eave
+        for xx in range(L - 5, L + W + 5):
+            h = _h2(xx, 5, 93)
+            if h > 0.45:
+                c.p(xx, B - H, _SHELTER_THATCH_ALT[3 if h > 0.72 else 5])
+            if h > 0.76:
+                c.p(xx, B - H + 1, _SHELTER_THATCH_ALT[5])
+    elif kind == 'bark':
+        # Curved arched barrel-vaulted elm-bark roof with rounded gable shoulders & weight poles
+        d = 23
+        ry = B - H - d
+        bk = _SHELTER_BARK
+        for row in range(d):
+            yy = ry + row
+            t = row / max(1, d - 1)
+            # True convex barrel arch silhouette tapering gracefully over the top!
+            arch = math.sqrt(max(0.0, 1.0 - (1.0 - t) ** 2.2))
+            inset = round((1.0 - arch) * 11)
+            L0, R0 = L - 5 + inset, L + W + 5 - inset
+            for xx in range(L0, R0):
+                u = (xx - L0) / max(1, R0 - L0 - 1)
+                sx = (xx - L0) % 9
+                band_q = 0 if t < 0.16 else (1 if t < 0.38 else (2 if t < 0.68 else (3 if t < 0.88 else 5)))
+                if sx == 0:
+                    q = max(0, band_q - 1)
+                elif sx == 8:
+                    q = min(6, band_q + 2)
+                else:
+                    q = band_q + (1 if u > 0.76 else 0)
+                c.p(xx, yy, bk[max(0, min(6, q))])
+        for py, p_in in ((ry + 5, 4), (ry + 12, 1), (ry + 19, 0)):
+            c.rect(L - 4 + p_in, py, W + 8 - p_in * 2, 2, _WATTLE_WARM[3])
+            c.rect(L - 4 + p_in, py, W + 8 - p_in * 2, 1, _WATTLE_WARM[1])
+            c.rect(L - 4 + p_in, py + 2, W + 8 - p_in * 2, 1, bk[6])
+    elif kind == 'palm':
+        _shaggy_thatch_roof(c, L - 8, B - H - 25, W + 16, 25, RAMPS['palm'], seed=51, taper=5, saddle=3, ridge_poles=False)
+    else:
+        tpal = _SHELTER_THATCH if kind == 'thatch' else _SHELTER_THATCH_ALT
+        _shaggy_thatch_roof(c, L - 8, B - H - 27, W + 16, 27, tpal, seed=19 if kind == 'thatch' else 43, taper=5, ridge_poles=True)
+
+    _finish_warm(c)
+    info.update(x0=L, W=W, base=B, door_x=L + W // 2, door_h=34, door_width=24, door_leaf=False)
+    consolidate(c, rare=8)
+    return c.im
+
+
+def granary(style, info):
+    """Era & region-authentic raised granary / harvest storehouse (front-on Stardew style).
+    Forms: staddle (medieval European staddle-stone timber), clay (African raised gotera/banco),
+    stilt (SE/East Asian & Mesoamerican rat-guard stilt barn), qullqa (Andean battered drystone),
+    kura (East Asian whitewashed plaster & tiled storehouse)."""
+    from art import front_materials as m
+    from art.front_huts import _finish_warm
+    kind = style.rsplit('-', 1)[1]
+
+    if kind == 'qullqa':
+        W, L, B, H = 60, 10, 96, 40
+    elif kind == 'clay':
+        W, L, B, H = 56, 10, 96, 38
+    else:
+        W, L, B, H = 52, 10, 96, 40
+    c = C(W + 24, B + 8)
+    dx = L + W // 2
+
+    if kind == 'staddle':
+        # 3 mushroom-shaped limestone staddle stones with genuine open air between outer stems!
+        st = RAMPS['limestone']
+        floor_y = B - 13
+        # Subtle recessed shadow beam only right underneath the floor joists (air visible below!)
+        c.rect(L + 8, floor_y + 1, W - 16, 4, _INT_DEEP)
+        for sx in (L + 8, L + W // 2, L + W - 9):
+            c.rect(sx - 4, B - 3, 9, 3, st[4])
+            c.rect(sx - 3, B - 3, 7, 1, st[2])
+            c.rect(sx - 2, B - 9, 5, 6, st[3])
+            c.rect(sx - 2, B - 9, 2, 6, st[1])
+            c.rect(sx - 5, floor_y + 1, 11, 3, st[2])
+            c.rect(sx - 4, floor_y + 1, 8, 1, st[0])
+            c.rect(sx - 5, floor_y + 4, 11, 1, st[5])
+        chest_h = 27
+        chest_y = floor_y - chest_h
+        m.boards(c, L, chest_y, W, chest_h, WOOD_WARM, board=5)
+        c.rect(L - 1, floor_y - 2, W + 2, 3, OAK[4])
+        c.rect(L - 1, floor_y - 2, W + 2, 1, OAK[1])
+        for px in (L, L + W - 3):
+            c.rect(px, chest_y, 3, chest_h, OAK[4])
+            c.rect(px, chest_y, 1, chest_h, OAK[2])
+        ddx = L + 22
+        bevel(c, ddx - 8, chest_y + 4, 16, chest_h - 6, OAK, 3)
+        c.rect(ddx - 6, chest_y + 6, 12, chest_h - 8, WOOD_WARM[4])
+        for xx in range(ddx - 5, ddx + 6, 3):
+            c.rect(xx, chest_y + 6, 2, chest_h - 8, WOOD_WARM[3])
+            c.rect(xx, chest_y + 6, 1, chest_h - 8, WOOD_WARM[2])
+        for hy in (chest_y + 9, chest_y + 19):
+            c.rect(ddx - 6, hy, 5, 2, IRON[4])
+            c.p(ddx - 5, hy, IRON[1])
+        c.rect(ddx + 3, chest_y + 14, 2, 3, IRON[3])
+        c.p(ddx + 3, chest_y + 14, IRON[1])
+        for rung in range(4):
+            ry = B - 2 - rung * 3
+            lx = ddx - 4 + rung
+            c.rect(lx, ry, 9, 1, OAK[2])
+            c.rect(lx, ry + 1, 9, 1, OAK[5])
+        for side_off in (0, 8):
+            for k in range(13):
+                c.p(ddx - 4 + side_off + k // 4, B - k, OAK[3 if side_off == 0 else 5])
+        _louver_window(c, L + W - 16, chest_y + 7, 11, 9, OAK)
+        _outbuilding_roof(c, L - 6, chest_y - 24, W + 12, 24, 'timber', SHINGLE_RICH)
+        cast(c, L, chest_y, W, 4, k0=0.58)
+        dx = ddx
+
+    elif kind == 'clay':
+        # Sub-Saharan African raised earthen cylinder granary (Ethiopian gotera / banco)
+        cx = L + W // 2
+        R = 20
+        foot_y = B - 11
+        for sx in (cx - 14, cx - 5, cx + 5, cx + 14):
+            c.rect(sx - 1, foot_y, 3, 11, _WATTLE_WARM[5 if sx > cx else 4])
+            c.rect(sx - 1, foot_y, 1, 11, _WATTLE_WARM[2 if sx < cx else 3])
+        c.rect(cx - 16, foot_y - 1, 32, 3, _WATTLE_WARM[4])
+        c.rect(cx - 16, foot_y - 1, 32, 1, _WATTLE_WARM[1])
+        body_h = 27
+        for z in range(body_h):
+            t = z / max(1, body_h - 1)
+            rr = R * (0.90 + 0.12 * math.sin(t * math.pi * 0.85))
+            for xx in range(int(cx - rr) - 1, int(cx + rr) + 2):
+                dx0 = xx + 0.5 - cx
+                if abs(dx0) > rr:
+                    continue
+                u = dx0 / max(1.0, rr)
+                sy = round(foot_y - z + 0.22 * math.sqrt(max(0.0, rr * rr - dx0 * dx0)))
+                q = 1 if u < -0.35 else (2 if u < 0.08 else (3 if u < 0.45 else (4 if u < 0.78 else 5)))
+                if z < 3:
+                    q = min(6, q + 1)
+                elif _h2(xx // 3, z // 3, 73) > 0.78:
+                    q = max(0, q - 1)
+                c.p(xx, sy, _CLAY_WARM[q])
+        # Raised timber-framed grain hatch + leaning notched wooden ladder
+        hy = foot_y - 17
+        c.rect(cx - 5, hy, 11, 10, _WATTLE_WARM[5])
+        c.rect(cx - 4, hy + 1, 9, 8, _WATTLE_WARM[3])
+        c.rect(cx - 4, hy + 1, 9, 1, _WATTLE_WARM[1])
+        c.rect(cx - 3, hy + 2, 7, 6, _INT_MID)
+        c.rect(cx - 3, hy + 3, 7, 4, _WATTLE_WARM[4])
+        c.p(cx + 1, hy + 5, _WATTLE_WARM[1])
+        # Short leaning notched pole ladder up to hatch sill
+        for k in range(15):
+            lx = cx - 8 + k // 3
+            ly = B - k
+            c.rect(lx, ly, 4, 1, _WATTLE_WARM[2 if k % 3 else 5])
+            c.p(lx, ly, _WATTLE_WARM[0])
+        # Deep overhanging bundled golden-grass conical thatch cap
+        roof_base = foot_y - body_h + 4
+        cone_h = 29
+        RR = 27
+        tpal = _SHELTER_THATCH
+        for z in range(cone_h + 1):
+            t = z / max(1, cone_h)
+            rr = RR * ((1 - t) ** 0.86)
+            if rr < 0.8:
+                continue
+            for xx in range(int(cx - rr) - 1, int(cx + rr) + 2):
+                dx0 = xx + 0.5 - cx
+                if abs(dx0) > rr:
+                    continue
+                u = dx0 / max(1.0, rr)
+                sy = round(roof_base - z + 0.24 * math.sqrt(max(0.0, rr * rr - dx0 * dx0)))
+                phi = math.asin(max(-1.0, min(1.0, u)))
+                rib = int((phi + 1.6) * 11) % 3 == 0
+                wob = (_h2(int((phi + 2) * 8), 2, 88) - 0.5) * 0.14
+                tf = ((t + wob) * 3.5)
+                tier = int(tf)
+                tier_f = tf % 1
+                base_q = 1 if u < -0.32 else (2 if u < 0.10 else (3 if u < 0.48 else (4 if u < 0.78 else 5)))
+                if tier_f < 0.16 and tier > 0:
+                    q = min(6, base_q + 2)
+                else:
+                    q = base_q + (1 if rib else 0)
+                c.p(xx, sy, tpal[max(0, min(6, q))])
+        apex = roof_base - cone_h
+        c.rect(cx - 3, apex - 4, 7, 4, tpal[2])
+        c.rect(cx - 2, apex - 4, 3, 3, tpal[0])
+        c.rect(cx - 3, apex - 1, 7, 1, _WATTLE_WARM[5])
+        dx = cx
+
+    elif kind == 'stilt':
+        # Raised stilt rice/millet barn (lumbung / takakura) with rat-guard discs & true sweeping saddle roof
+        floor_y = B - 16
+        for sx in (L + 7, L + 16, L + W - 18, L + W - 9):
+            _round_post(c, sx, floor_y + 1, 3, 15, _WATTLE_WARM)
+            # Sculpted round wooden rat-guard disc right below floor joists
+            c.rect(sx - 4, floor_y + 3, 11, 2, WOOD_WARM[3])
+            c.rect(sx - 3, floor_y + 2, 9, 1, WOOD_WARM[1])
+            c.rect(sx - 3, floor_y + 5, 9, 1, _WATTLE_WARM[6])
+        c.rect(L + 3, floor_y - 2, W - 6, 3, _WATTLE_WARM[4])
+        c.rect(L + 3, floor_y - 2, W - 6, 1, _WATTLE_WARM[1])
+        c.rect(L + 4, floor_y + 1, W - 8, 1, _WATTLE_WARM[6])
+        bin_h = 22
+        bin_y = floor_y - bin_h
+        for row in range(bin_h):
+            yy = bin_y + row
+            inset = round((row / max(1, bin_h - 1)) * 4)
+            L0, R0 = L + 1 + inset, L + W - 1 - inset
+            for xx in range(L0, R0):
+                weave = ((xx // 3) + (row // 2)) & 1
+                q = 2 if (xx < L0 + 6 and weave) else (3 if weave else 4)
+                if xx >= R0 - 3:
+                    q = 5
+                c.p(xx, yy, RAMPS['pine'][q])
+        c.rect(L + 4, bin_y, 2, bin_h, _WATTLE_WARM[4])
+        c.rect(L + W - 6, bin_y, 2, bin_h, _WATTLE_WARM[5])
+        bevel(c, dx - 6, bin_y + 5, 12, 13, OAK, 3)
+        c.rect(dx - 4, bin_y + 7, 8, 9, WOOD_WARM[4])
+        c.rect(dx - 3, bin_y + 7, 3, 9, WOOD_WARM[2])
+        for k in range(18):
+            lx = dx - 2 + (k // 4)
+            ly = B - k
+            c.rect(lx, ly, 4, 1, _WATTLE_WARM[3 if k % 3 else 5])
+            c.p(lx, ly, _WATTLE_WARM[1])
+        _shaggy_thatch_roof(c, L - 7, bin_y - 25, W + 14, 25, _SHELTER_THATCH_ALT, seed=71, taper=6, saddle=5, ridge_poles=False)
+        cast(c, L + 2, bin_y, W - 4, 4, k0=0.60)
+
+    elif kind == 'qullqa':
+        # Inca / Andean battered warm drystone qullqa storehouse with trapezoidal doorway & ichu thatch
+        st = _FIELDSTONE_WARM
+        wall_y = B - H
+        for row in range(H):
+            yy = wall_y + row
+            t = 1.0 - row / max(1, H - 1)
+            inset = round(t * 4)
+            L0, R0 = L + inset, L + W - inset
+            course = row // 5
+            cy = row % 5
+            for xx in range(L0, R0):
+                off = (course * 5) % 9
+                blk = (xx + off) // 9
+                bx = (xx + off) % 9
+                h = _h2(blk, course, 103)
+                tone = 2 if h > 0.65 else (3 if h > 0.25 else 4)
+                if xx < L0 + 5:
+                    tone = max(1, tone - 1)
+                elif xx > R0 - 5:
+                    tone = min(5, tone + 1)
+                if cy == 4 or (bx == 8 and (course + blk) % 2):
+                    q = min(6, tone + 2)
+                elif cy == 0:
+                    q = max(0, tone - 1)
+                else:
+                    q = tone
+                c.p(xx, yy, st[q])
+        dh = 28
+        for row in range(dh):
+            yy = B - dh + row
+            t = row / max(1, dh - 1)
+            half = round(6 + t * 2.5)
+            c.rect(dx - half, yy, half * 2, 1, _INT_DEEP)
+            c.rect(dx - half - 2, yy, 2, 1, st[1])
+            c.rect(dx + half, yy, 2, 1, st[4])
+        c.rect(dx - 10, B - dh - 4, 20, 4, st[2])
+        c.rect(dx - 10, B - dh - 4, 20, 1, st[0])
+        c.rect(dx - 10, B - dh, 20, 1, st[6])
+        c.rect(dx - 5, B - 9, 5, 8, _SHELTER_THATCH_ALT[3])
+        c.rect(dx - 5, B - 9, 4, 2, _SHELTER_THATCH_ALT[1])
+        c.rect(dx + 1, B - 7, 5, 6, _SHELTER_THATCH_ALT[4])
+        c.rect(dx + 1, B - 7, 4, 2, _SHELTER_THATCH_ALT[2])
+        for vx in (L + 11, L + W - 15):
+            c.rect(vx, wall_y + 10, 4, 8, _INT_DEEP)
+            c.rect(vx - 1, wall_y + 9, 6, 1, st[1])
+            c.rect(vx - 1, wall_y + 18, 6, 1, st[5])
+        # Stone roof-lashing tie-pegs just under the eaves
+        for px in (L + 6, L + W - 8):
+            c.rect(px, wall_y + 4, 3, 2, st[1])
+            c.rect(px, wall_y + 6, 3, 1, st[6])
+        _shaggy_thatch_roof(c, L - 3, wall_y - 24, W + 6, 25, _SHELTER_THATCH, seed=107, taper=5, ridge_poles=True)
+        cast(c, L + 3, wall_y, W - 6, 5, k0=0.60)
+
+    elif kind == 'kura':
+        # East Asian whitewashed plaster & dark cedar storehouse (kura / cang)
+        wall_y = B - H
+        st = RAMPS['granite']
+        c.rect(L - 1, B - 5, W + 2, 5, st[4])
+        c.rect(L - 1, B - 5, W + 2, 1, st[1])
+        for sx in range(L + 8, L + W - 4, 10):
+            c.rect(sx, B - 5, 1, 5, st[6])
+        m.whitewash(c, L, wall_y, W, H - 17, RAMPS['whitewash'])
+        m.boards(c, L, B - 17, W, 12, RAMPS['cedar'], board=4)
+        c.rect(L, B - 18, W, 2, OAK[5])
+        c.rect(L, B - 18, W, 1, OAK[2])
+        dh = 28
+        c.rect(dx - 11, B - dh - 3, 22, dh + 1, RAMPS['whitewash'][3])
+        c.rect(dx - 11, B - dh - 3, 22, 2, RAMPS['whitewash'][1])
+        c.rect(dx - 9, B - dh - 1, 18, dh - 1, OAK[5])
+        c.rect(dx - 8, B - dh, 7, dh - 2, OAK[4])
+        c.rect(dx + 1, B - dh, 7, dh - 2, OAK[4])
+        c.rect(dx - 8, B - dh, 2, dh - 2, OAK[3])
+        c.rect(dx, B - dh, 1, dh - 2, IRON[7])
+        for by in (B - dh + 5, B - 11):
+            c.rect(dx - 8, by, 16, 2, IRON[5])
+            c.rect(dx - 8, by, 16, 1, IRON[2])
+        c.rect(dx - 2, B - 16, 5, 4, IRON[3])
+        # Low dressed granite threshold step beneath double door
+        c.rect(dx - 10, B - 2, 20, 2, st[2])
+        c.rect(dx - 10, B - 2, 20, 1, st[0])
+        c.rect(L + W - 14, wall_y + 6, 9, 7, OAK[6])
+        c.rect(L + W - 15, wall_y + 5, 11, 1, RAMPS['whitewash'][1])
+        for bx in (L + W - 12, L + W - 9):
+            c.rect(bx, wall_y + 6, 1, 7, RAMPS['whitewash'][3])
+        # Crisp dark timber eave beam under curved kawara roof
+        c.rect(L - 2, wall_y - 1, W + 4, 2, OAK[6])
+        _outbuilding_roof(c, L - 6, wall_y - 25, W + 12, 25, 'east', RAMPS['kawara'], ridge=RAMPS['whitewash'], curved=True)
+        cast(c, L, wall_y, W, 5, k0=0.58)
+
+    _finish_warm(c) if kind in ('clay', 'stilt', 'qullqa') else finish(c)
+    info.update(x0=L, W=W, base=B, door_x=dx, door_h=30, door_width=18, door_leaf=kind in ('staddle', 'kura'))
+    consolidate(c, rare=6)
+    return c.im
+
+
 def europe_service(v, W=104, info=None):
     """European neighbourhood service buildings (storehouse with projecting hoist
     lucarne, half-timbered craft workshop with pent awning & chimney pots,
@@ -1796,6 +2538,8 @@ def draw(style, info):
     if style.startswith(('plank-skiff-','reed-skiff-')):return clinker_hull(style.rsplit('-',1)[1],info,True,'plank' if style.startswith('plank-') else 'reed')
     if style.startswith('henhouse-'):return henhouse(style,info)
     if style.startswith('byre-'):return byre(style,info)
+    if style.startswith('shelter-'):return shelter(style,info)
+    if style.startswith('granary-'):return granary(style,info)
     if style.startswith('stable-'):
         from art.front_stables import draw_stable
         return draw_stable(style, info)

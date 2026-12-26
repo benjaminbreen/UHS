@@ -736,11 +736,12 @@
         46,
         36
       ],
-      "description": "A low masonry well kerb with radiating capstones and animated water glint, a carved sandstone cistern, or a mossy stone tsukubai basin with bamboo spout.",
+      "description": "A low masonry well kerb with radiating capstones and animated water glint, a carved sandstone cistern, a mossy stone tsukubai basin with bamboo spout, or a fieldstone spring basin.",
       "variants": [
         "Fieldstone",
         "Sandstone cistern",
-        "Stone tsukubai"
+        "Stone tsukubai",
+        "Fieldstone spring basin"
       ]
     },
     {

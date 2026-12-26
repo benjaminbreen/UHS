@@ -584,7 +584,5 @@ EQUIPMENT_B = {
     'lever-press':lambda v=0:live_equipment('lever_press',v),
 }
 EQUIPMENT_FIRES = {
-    'hearth':lambda v=0,f=0:live_equipment('hearth',0,f),
-    'three-stone-hearth':lambda v=0,f=0:live_equipment('hearth',1,f),
     'oven':lambda v=0,f=0:live_equipment('oven',v,f),
 }

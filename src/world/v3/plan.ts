@@ -4237,6 +4237,7 @@ export function planSettlement(
             : "timber";
   };
   const outbuilding = ({ kind, form }: NonNullable<YardProp["building"]>, free: Point[], id: string, owner: string, name: string, ownerRole?: string) => {
+    if (plan.places.some((p) => p.id === `${id}-${kind}`)) return false;
     const frame = kind === "stable" ? `yard-stable-${stableArchetype(form, ownerRole)}` : `yard-${kind}-${form}`;
     const [w, h] = buildingModel(frame).footprint;
     const open = new Set(free.map((p) => cellKey(p.x, p.y)));
@@ -4245,6 +4246,28 @@ export function planSettlement(
       return open.has(k) && !plan.solid.has(k) && !roads.has(k) && (!propCells.has(k) || buildingClearance.has(k)) &&
         !(placed && plan.placement.clearance.has(k));
     };
+    const description =
+      kind === "stable"
+        ? "A stable with stalls, a hay manger, and tack. The household's horses stand here at night."
+        : kind === "byre"
+          ? "A shed where the cattle stand at night, with a manger for their hay. They are milked here in the morning."
+          : kind === "shelter"
+            ? form === "work"
+              ? "An open-sided timber shelter with a stone quern and grain baskets, shaded from sun and rain."
+              : form === "bark"
+                ? "An open bark-roofed arbor for drying maize and keeping baskets off the wet ground."
+                : "An open-sided timber shelter for stacked hay, tools, and dry work out of the rain."
+            : kind === "granary"
+              ? form === "staddle"
+                ? "A timber granary raised on mushroom-shaped staddle stones to keep mice out of the grain."
+                : form === "clay"
+                  ? "A raised clay-plastered granary under a wide thatch cap, keeping grain dry above the ground."
+                  : form === "stilt"
+                    ? "A stilt granary with wooden rat-guards on its posts, holding the household's grain above the damp."
+                    : form === "qullqa"
+                      ? "A stone storehouse with high vent slits for keeping dried tubers and grain cool and dry."
+                      : "A plastered storehouse with heavy doors and stone footings, built to keep grain and goods safe from fire and damp."
+              : "A small house for the hens, with nest boxes and a perch. They are shut in here at night.";
     for (const at of free) {
       let fits = true;
       const baseTier = tier(at.x, at.y);
@@ -4254,11 +4277,7 @@ export function planSettlement(
       if (!fits) continue;
       const p: Place = {
         id: `${id}-${kind}`, name,
-        description: kind === "stable"
-          ? "A stable with stalls, a hay manger, and tack. The household's horses stand here at night."
-          : kind === "byre"
-            ? "A shed where the cattle stand at night, with a manger for their hay. They are milked here in the morning."
-            : "A small house for the hens, with nest boxes and a perch. They are shut in here at night.",
+        description,
         x: at.x, y: at.y, w, h, sprite: frame, entrance: { x: at.x + (w >> 1), y: at.y + h },
         owner, access: "household", claim: `yard-${kind}`, entranceLabel: "Enter",
       };
@@ -4267,7 +4286,7 @@ export function planSettlement(
       if (onStep(p.entrance.x, p.entrance.y)) continue;
       const art = buildingArtCells(frame, p);
       if (art.some(({ x, y }) => plan.built?.has(cellKey(x, y)))) continue;
-      if ((kind === "byre" || kind === "stable") && art.some(({ x, y }) => propCells.has(cellKey(x, y)) && !buildingClearance.has(cellKey(x, y)))) continue;
+      if ((kind === "byre" || kind === "stable" || kind === "shelter" || kind === "granary") && art.some(({ x, y }) => propCells.has(cellKey(x, y)) && !buildingClearance.has(cellKey(x, y)))) continue;
       if (placed) {
         const env = buildingPlacementEnvelope(frame, p, [p.entrance]);
         if (
@@ -4285,31 +4304,32 @@ export function planSettlement(
       });
       for (const q of art) propCells.add(cellKey(q.x, q.y));
       propCells.add(cellKey(p.entrance.x, p.entrance.y));
-      // Era/culture-matched working apron along the outbuilding's front threshold.
       const pavedApron: StreetMaterial | undefined =
         form === "brick"
           ? "cobble"
-          : form === "east" || form === "med" || form === "stone"
+          : form === "east" || form === "med" || form === "kura" || (form === "stone" && (pack.setting?.year ?? 0) >= 400)
             ? "slab"
             : undefined;
+      const organicRural = !pavedApron && !urban && (!yards.ground || yards.ground === "beaten" || yards.ground === "swept") && yards.styles.open >= 0.4;
       const earthApron: EarthFinish =
         form === "bamboo" || form === "adobe" ? "daub" : "beaten";
       const apronCells: Point[] = [];
       for (let x = p.x; x < p.x + p.w; x++) apronCells.push({ x, y: p.y + p.h });
       if (kind === "byre" || kind === "stable") apronCells.push({ x: p.entrance.x, y: p.entrance.y + 1 });
-      for (const q of apronCells) {
-        const k = cellKey(q.x, q.y);
-        if (plan.solid.has(k) || onStep(q.x, q.y) || sample(q.x, q.y).water < 4 || cultivatedAt(plan, q.x, q.y)) continue;
-        if (pavedApron) {
-          if (setSurface(k, "paving", 4)) {
-            plan.pavement!.set(k, "apron");
-            plan.streetSurfaces!.set(k, pavedApron);
+      if (!organicRural)
+        for (const q of apronCells) {
+          const k = cellKey(q.x, q.y);
+          if (plan.solid.has(k) || onStep(q.x, q.y) || sample(q.x, q.y).water < 4 || cultivatedAt(plan, q.x, q.y)) continue;
+          if (pavedApron) {
+            if (setSurface(k, "paving", 4)) {
+              plan.pavement!.set(k, "apron");
+              plan.streetSurfaces!.set(k, pavedApron);
+            }
+          } else if (setSurface(k, "dirt", 4)) {
+            plan.pavement!.set(k, "yard");
+            (plan.earth ??= new Map()).set(k, earthApron);
           }
-        } else if (setSurface(k, "dirt", 4)) {
-          plan.pavement!.set(k, "yard");
-          (plan.earth ??= new Map()).set(k, earthApron);
         }
-      }
       plan.places.push(p);
       plan.objects.push({ id: `${p.id}-exit`, kind: "exit", name: "Back to the yard", sprite: "door-open", pos: { x: 6, y: 9, space: p.id }, inventory: {}, owner });
       if (kind === "stable") {
@@ -4443,14 +4463,50 @@ export function planSettlement(
       });
     }
     const hasEquines = pack.setting ? faunaAt(pack.setting).some((f) => f.id === "horse" || f.id === "pony") : false;
-    const items = yards.props.filter(
+    const kitHasLivestock = yards.props.some(
+      (p) => p.building && (p.building.kind === "byre" || p.building.kind === "henhouse" || p.building.kind === "stable"),
+    );
+    const rolled = yards.props.filter(
       (p, n) =>
         !(p.building?.kind === "stable" && !hasEquines) &&
-        // The player's household keeps hens wherever its neighbours might.
-        (!p.role || p.role.test(role)) && (rand("yard-prop", i, n) < p.chance || (!!p.building && (owner === "player" || (p.building.kind === "byre" ? /dairy|milk/i : p.building.kind === "stable" ? /courier|ostler|carter|groom|farrier|knight|cavalry|muleteer/i : /cottager|crofter/i).test(role)))) &&
+        // The player's household keeps hens/stock wherever neighbours might; kits without stock sheds still grant a shelter.
+        (!p.role || p.role.test(role)) &&
+        (rand("yard-prop", i, n) < p.chance ||
+          (!!p.building &&
+            ((owner === "player" &&
+              (p.building.kind === "henhouse" ||
+                p.building.kind === "byre" ||
+                p.building.kind === "stable" ||
+                (!kitHasLivestock && p.building.kind === "shelter"))) ||
+              (p.building.kind === "byre"
+                ? /dairy|milk/i
+                : p.building.kind === "stable"
+                  ? /courier|ostler|carter|groom|farrier|knight|cavalry|muleteer/i
+                  : p.building.kind === "granary"
+                    ? /mill|grain|steward|reeve|bailiff/i
+                    : p.building.kind === "shelter"
+                      ? /shepherd|pastor|thatcher/i
+                      : /cottager|crofter/i).test(role)))) &&
         // A town with sewers has no privies.
         !(motorAge && urban && /privy/.test(p.family)),
     );
+    // Keep at most one form per outbuilding kind, and cap granary/shelter so no yard crowds past 2 outbuildings.
+    const kindChoices = new Map<string, YardProp[]>();
+    for (const p of rolled)
+      if (p.building) {
+        const list = kindChoices.get(p.building.kind) ?? [];
+        list.push(p);
+        kindChoices.set(p.building.kind, list);
+      }
+    const chosenBuildings = new Set<YardProp>();
+    for (const [kind, list] of kindChoices) {
+      const specialist =
+        (kind === "granary" && /mill|grain|steward|reeve|bailiff/i.test(role)) ||
+        (kind === "shelter" && /shepherd|pastor|thatcher/i.test(role));
+      if ((kind === "granary" || kind === "shelter") && chosenBuildings.size >= 2 && !specialist) continue;
+      chosenBuildings.add(list[i % list.length]);
+    }
+    const items = rolled.filter((p) => !p.building || chosenBuildings.has(p));
     for (const p of items) if (p.building && owner) byres.push({ item: p, id, owner, rect, door, i, role });
     const privy = privies[Math.floor(rand("privy-kind", i) * privies.length)];
     if (privy && !(motorAge && urban) && rand("privy-here", i) < 0.55)
@@ -4778,7 +4834,8 @@ export function planSettlement(
               (plan.earth ??= new Map()).set(k, mat as EarthFinish);
             }
           };
-          if (yards.ground)
+          const organicEarth = !urban && (yards.ground === "beaten" || yards.ground === "swept") && style !== "wrap";
+          if (yards.ground && !organicEarth)
             eachCell(toft, (x, y) => {
               // Kept ground is what the household's feet and broom reach.
               const dx = Math.max(base.x - x, 0, x - base.x - base.w + 1),
@@ -4794,17 +4851,19 @@ export function planSettlement(
           const apronDepth = !apron ? (yards.apron ?? 0) : 0;
           if (apronDepth && walkMat !== "stepping") {
             const apronMat: WalkSurface = walkMat ?? yards.ground ?? "beaten";
-            const ax0 = yards.border ? Math.max(rect.x, frontDoorX - 1) : rect.x;
-            const ax1 = yards.border ? Math.min(rect.x + rect.w - 1, frontDoorX + 1) : rect.x + rect.w - 1;
-            for (let dy = 0; dy < apronDepth; dy++)
-              for (let x = ax0; x <= ax1; x++) {
-                const y = rect.y + rect.h + dy;
-                if (inPlot(x, y) || fenced(x, y)) continue;
-                layWalkCell(x, y, apronMat, 4);
-              }
+            if (!organicEarth || isPavedWalk(apronMat)) {
+              const ax0 = yards.border ? Math.max(rect.x, frontDoorX - 1) : rect.x;
+              const ax1 = yards.border ? Math.min(rect.x + rect.w - 1, frontDoorX + 1) : rect.x + rect.w - 1;
+              for (let dy = 0; dy < apronDepth; dy++)
+                for (let x = ax0; x <= ax1; x++) {
+                  const y = rect.y + rect.h + dy;
+                  if (inPlot(x, y) || fenced(x, y)) continue;
+                  layWalkCell(x, y, apronMat, 4);
+                }
+            }
           }
           // Follow the actual door path to the street; rank 5 beats the door spur (4) without overwriting a main street (7+).
-          if (walkMat && southDoor) {
+          if (walkMat && southDoor && (!organicEarth || isPavedWalk(walkMat) || walkMat === "stepping")) {
             for (const p of walkPts)
               if (!inHouse(p.x, p.y) && !fenced(p.x, p.y))
                 layWalkCell(p.x, p.y, walkMat, 5);
@@ -4865,10 +4924,12 @@ export function planSettlement(
           free.sort(near);
           behind.sort((a, b) => a.y - b.y || near(a, b));
           const serviceTargets: Point[] = [];
+          let backBuilt = false;
           items
             .filter((p) => p.where === "yard" || p.where === "back" || p.where === "apron")
             .forEach((item, n) => {
-              if (item.building && owner && outbuilding(item.building, back.sort((a, b) => b.y - a.y || a.x - b.x), id, owner, item.name, role)) {
+              if (item.building && owner && !backBuilt && outbuilding(item.building, back.sort((a, b) => b.y - a.y || a.x - b.x), id, owner, item.name, role)) {
+                backBuilt = true;
                 serviceTargets.push(plan.places[plan.places.length - 1].entrance);
                 return;
               }
@@ -5011,6 +5072,7 @@ export function planSettlement(
           const pavedWalk =
             !!walkMat &&
             ["asphalt", "concrete", "baldosa", "calcada", "ashlar", "terracotta", "basalt", "cobble", "slab", "brick", "sett", "plank", "macadam"].includes(walkMat);
+          const organicEarth = !urban && (yards.ground === "beaten" || yards.ground === "swept");
           eachCell({ x: base.x - 2, y: base.y - 1, w: base.w + 4, h: base.h + 3 }, (x, y) => {
             const k = cellKey(x, y),
               atFront = !apron && y >= rect.y + rect.h && y < rect.y + rect.h + (yards.apron ?? 0) && x >= rect.x && x < rect.x + rect.w && (!yards.border || Math.abs(x - frontDoorX) <= 1),
@@ -5029,15 +5091,17 @@ export function planSettlement(
                 plan.streetSurfaces!.set(k, walkMat as StreetMaterial);
               }
             } else if (yards.ground || atFront) {
-              if (!setSurface(k, "dirt", 3) && plan.surface.get(k) !== "dirt") return;
-              plan.pavement!.set(k, "yard");
-              const earth = yards.ground ?? (walkMat && !pavedWalk && walkMat !== "stepping" ? (walkMat as EarthFinish) : undefined);
-              if (earth) (plan.earth ??= new Map()).set(k, earth);
+              if (!organicEarth) {
+                if (!setSurface(k, "dirt", 3) && plan.surface.get(k) !== "dirt") return;
+                plan.pavement!.set(k, "yard");
+                const earth = yards.ground ?? (walkMat && !pavedWalk && walkMat !== "stepping" ? (walkMat as EarthFinish) : undefined);
+                if (earth) (plan.earth ??= new Map()).set(k, earth);
+              }
             } else return;
             if (y >= rect.y + rect.h && !atWork(x, y) && Math.abs(x - door.x) > 1)
               front.push({ x, y });
           });
-          if (walkMat && southDoor) {
+          if (walkMat && southDoor && (!organicEarth || pavedWalk || walkMat === "stepping")) {
             for (const p of walkPts) {
               const k = cellKey(p.x, p.y);
               if (
@@ -8162,11 +8226,11 @@ export function planSettlement(
       const isPrivy = def?.where === "privy" || /privy/i.test(o.prop ?? "");
       if (isWell) {
         const mode = stoneTradition && !o.sprite.includes("shadoof") ? "stone" : "earth";
-        for (let dy = -1; dy <= 1; dy++)
-          for (let dx = -1; dx <= 1; dx++) {
-            if (mode === "earth" && Math.abs(dx) + Math.abs(dy) > 1 && dy !== 1) continue;
-            paintPad(x + dx, y + dy, dx === 0 && dy === 0, mode);
-          }
+        // Earthen wells and hearths sit in organic radial groundWear (desireLines), not a grid diamond.
+        if (mode === "stone")
+          for (let dy = -1; dy <= 1; dy++)
+            for (let dx = -1; dx <= 1; dx++)
+              paintPad(x + dx, y + dy, dx === 0 && dy === 0, mode);
       } else if (isOven) {
         const mode = stoneTradition ? "stone" : "earth";
         for (let dy = 0; dy <= 1; dy++)
@@ -8174,10 +8238,11 @@ export function planSettlement(
             paintPad(x + dx, y + dy, dx === 0 && dy === 0, mode);
       } else if (isFire) {
         const mode = urban && stoneTradition ? "stone" : "earth";
-        for (let dy = -1; dy <= 1; dy++)
-          for (let dx = -1; dx <= 1; dx++)
-            if (Math.abs(dx) + Math.abs(dy) <= 1)
-              paintPad(x + dx, y + dy, dx === 0 && dy === 0, mode);
+        if (mode === "stone")
+          for (let dy = -1; dy <= 1; dy++)
+            for (let dx = -1; dx <= 1; dx++)
+              if (Math.abs(dx) + Math.abs(dy) <= 1)
+                paintPad(x + dx, y + dy, dx === 0 && dy === 0, mode);
       } else if (isPrivy) {
         paintPad(x, y + 1, false, stoneTradition ? "step" : "earth");
       }

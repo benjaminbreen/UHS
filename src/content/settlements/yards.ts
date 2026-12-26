@@ -5,7 +5,7 @@ import type { EarthFinish } from "./urban-form/types";
 import type { StreetMaterial } from "./streets";
 
 export type GardenBorder = "flowers" | "herbs" | "shrubs";
-export type GardenBedStyle = "timber" | "brick" | "stone" | "bamboo" | "earth";
+export type GardenBedStyle = "timber" | "brick" | "stone" | "bamboo" | "wattle" | "earth";
 export type WalkSurface = StreetMaterial | EarthFinish | "stepping";
 
 /** What a house platform is faced with. plaster: lime stucco over rubble.
@@ -26,6 +26,8 @@ export type OutbuildingForm =
   | "bamboo"
   | "east";
 export type HenhouseForm = Exclude<OutbuildingForm, "stone" | "med">;
+export type ShelterForm = "thatch" | "work" | "palm" | "ramada" | "bark";
+export type GranaryForm = "staddle" | "clay" | "stilt" | "qullqa" | "kura";
 
 export type YardProp = {
   prop: string;
@@ -34,13 +36,15 @@ export type YardProp = {
   variants?: number;
   /** Pin a specific regional/era variant index instead of rolling across all variants. */
   variant?: number;
-  /** An animal house: where the yard has room, a small building of this
-   * kind and make stands in the back corner. A henhouse falls back to the
-   * coop prop; a byre to nothing. */
+  /** An animal house or yard outbuilding: where the yard has room, a small
+   * building of this kind and make stands behind or beside the house. A
+   * henhouse falls back to the coop prop; others to nothing. */
   building?:
     | { kind: "byre"; form: OutbuildingForm }
     | { kind: "stable"; form: OutbuildingForm }
-    | { kind: "henhouse"; form: HenhouseForm };
+    | { kind: "henhouse"; form: HenhouseForm }
+    | { kind: "shelter"; form: ShelterForm }
+    | { kind: "granary"; form: GranaryForm };
   name: string;
   /** An apron uses the kept ground at the front even when a full yard cannot fit. */
   where: "bed" | "wall" | "door" | "apron" | "yard" | "back";
@@ -130,6 +134,32 @@ const stable = (form: OutbuildingForm, chance = 0.16): YardProp => ({
   where: "back",
   chance,
   building: { kind: "stable", form },
+});
+const shelter = (form: ShelterForm, chance = 0.24, name?: string): YardProp => ({
+  prop: "shelter",
+  family: "shelter",
+  name:
+    name ??
+    (form === "work"
+      ? "Quern shelter"
+      : form === "ramada"
+        ? "Shade ramada"
+        : form === "bark"
+          ? "Drying arbor"
+          : form === "palm"
+            ? "Work pavilion"
+            : "Fodder shelter"),
+  where: "back",
+  chance,
+  building: { kind: "shelter", form },
+});
+const granary = (form: GranaryForm, chance = 0.24, name?: string): YardProp => ({
+  prop: "granary",
+  family: "granary",
+  name: name ?? (form === "qullqa" || form === "kura" ? "Storehouse" : "Granary"),
+  where: "back",
+  chance,
+  building: { kind: "granary", form },
 });
 const toft: YardKit = {
   id: "toft",
@@ -234,6 +264,7 @@ const toft: YardKit = {
       where: "back",
       chance: 0.1,
     },
+    granary("staddle", 0.34),
   ],
 };
 
@@ -319,6 +350,7 @@ const cottage: YardKit = {
       where: "back",
       chance: 0.15,
     },
+    granary("staddle", 0.14),
   ],
 };
 
@@ -348,6 +380,8 @@ const solar: YardKit = {
     { prop: "metate", family: "metate", name: "Metate and mano", where: "door", chance: 0.8 },
     { prop: "jar", family: "storage-jar", name: "Water jar", where: "door", chance: 0.7 },
     { prop: "threeStoneHearth", family: "three-stone-hearth", name: "Three-stone hearth", where: "yard", chance: 0.5 },
+    granary("stilt", 0.26, "Maize granary"),
+    shelter("palm", 0.22),
   ],
 };
 
@@ -378,7 +412,7 @@ const andean: YardKit = {
   styles: { wrap: 0.8, side: 0.15, open: 0.05 },
   beds: ["potato", "quinoa", "potato", "maize"],
   tree: { sprites: ["nature-polylepis"], chance: 0.35 },
-  props: [...stores, byre("stone", 0.18)],
+  props: [...stores, granary("qullqa", 0.38, "Qullqa storehouse"), shelter("thatch", 0.2)],
 };
 
 /** Southeast Asia: a yard under fruit trees and palms, hens loose beneath
@@ -400,6 +434,8 @@ const kampong: YardKit = {
     ...stores,
     { ...coop, chance: 0.4, building: { kind: "henhouse", form: "bamboo" } },
     byre("bamboo", 0.15),
+    granary("stilt", 0.34, "Rice granary"),
+    shelter("palm", 0.22),
   ],
 };
 
@@ -434,6 +470,8 @@ const zhouFarm: YardKit = {
       with: [{ prop: "basket", family: "open-basket", name: "Gathering basket", contents: { reeds: 2 }, dx: 2, dy: 0 }],
     },
     { prop: "jar", family: "storage-jar", name: "Storage jar", where: "yard", chance: 0.55 },
+    granary("stilt", 0.32, "Millet granary"),
+    shelter("thatch", 0.24),
   ],
 };
 
@@ -459,6 +497,7 @@ const eastAsian: YardKit = {
     ...stores,
     { ...coop, chance: 0.35, building: { kind: "henhouse", form: "east" } },
     byre("east", 0.18),
+    granary("kura", 0.22),
     { prop: "flowerTub", family: "flower-tub", variant: 2, name: "Potted azalea", where: "door", chance: 0.45 },
   ],
 };
@@ -498,6 +537,7 @@ const paepae: YardKit = {
     ...stores,
     { prop: "poundingMortar", family: "pounding-mortar", name: "Poi board and pounder", where: "door", chance: 0.6 },
     { prop: "earthOven", family: "earth-oven", name: "Earth oven", where: "yard", chance: 0.6 },
+    shelter("palm", 0.34),
   ],
 };
 
@@ -509,7 +549,7 @@ const woodland: YardKit = {
   ...plain,
   id: "woodland",
   ground: "swept",
-  bed: "earth",
+  bed: "wattle",
   mound: { face: "earth", rise: 13, sacred: true },
   back: [2, 3],
   styles: { wrap: 0.05, side: 0.35, open: 0.6 },
@@ -518,6 +558,7 @@ const woodland: YardKit = {
     ...stores,
     { prop: "poundingMortar", family: "pounding-mortar", name: "Corn mortar", where: "door", chance: 0.6 },
     { prop: "granaryStilt", family: "granary-stilt", variant: 2, name: "Corn crib", where: "back", chance: 0.5 },
+    shelter("bark", 0.38),
   ],
 };
 const americasNorthwest = (s: WorldSetting) => s.lon < -115 && s.lat > 40;
@@ -539,6 +580,7 @@ const pueblo: YardKit = {
     ...stores,
     { prop: "metate", family: "metate", name: "Metate and mano", where: "door", chance: 0.7 },
     { prop: "jar", family: "storage-jar", name: "Water jar", where: "door", chance: 0.6 },
+    shelter("ramada", 0.38),
   ],
 };
 
@@ -561,6 +603,7 @@ const westAsian: YardKit = {
     ...stores,
     { ...coop, chance: 0.3, building: { kind: "henhouse", form: "adobe" } },
     byre("adobe", 0.18),
+    shelter("ramada", 0.22),
   ],
 };
 
@@ -570,15 +613,16 @@ const croft: YardKit = {
   id: "croft",
   boundary: "era",
   ground: "beaten",
-  walk: ["beaten", "stepping"],
+  walk: ["beaten"],
   apron: 1,
-  bed: "earth",
+  bed: "wattle",
   front: [1, 2],
   styles: { wrap: 0.15, side: 0.4, open: 0.45 },
   beds: ["wheat", "barley", "beans", "flax"],
   tree: { chance: 0.6 },
   props: [
-    byre("stone"),
+    shelter("thatch", 0.34),
+    shelter("work", 0.30),
     ...stores,
     {
       prop: "jar",
@@ -636,12 +680,14 @@ const compound: YardKit = {
   ground: "swept",
   walk: ["swept"],
   apron: 1,
-  bed: "earth",
+  bed: "wattle",
   front: [2, 3],
   styles: { wrap: 0.1, side: 0.3, open: 0.6 },
   beds: ["sorghum", "millet", "beans", "yam"],
   tree: { sprites: ["nature-shea", "nature-acacia", "nature-baobab"], chance: 0.7 },
   props: [
+    granary("clay", 0.42),
+    shelter("ramada", 0.20),
     ...stores,
     {
       prop: "poundingMortar",
@@ -735,6 +781,7 @@ const angan: YardKit = {
       where: "door",
       chance: 0.65,
     },
+    shelter("palm", 0.2),
   ],
 };
 
@@ -771,6 +818,7 @@ const encampment: YardKit = {
       role: /herd|shepherd|drover|cattle|horse|camel/i,
       contents: { water: 4 },
     },
+    shelter("ramada", 0.2),
   ],
 };
 
@@ -826,14 +874,25 @@ const withOutbuildings = (
   };
 };
 
-const ensureStable = (kit: YardKit): YardKit => {
+const stableAllowed = (setting: WorldSetting | undefined): boolean => {
+  if (!setting) return true;
+  const { year, lon, lat } = setting;
+  if (year < -500) return false;
+  // Domestic horses reached the Americas and Oceania only after European contact.
+  if (lon < -30 && year < 1530) return false;
+  if (lat < 0 && (lon > 110 || lon < -130) && year < 1790) return false;
+  return true;
+};
+
+const ensureStable = (kit: YardKit, setting: WorldSetting | undefined): YardKit => {
+  if (!stableAllowed(setting)) return kit;
   const b = kit.props.find((p) => p.building?.kind === "byre");
   if (!b || kit.props.some((p) => p.building?.kind === "stable")) return kit;
   return { ...kit, props: [...kit.props, stable(b.building!.form as OutbuildingForm)] };
 };
 
 export function yardKit(setting: WorldSetting | undefined): YardKit {
-  return ensureStable(rawYardKit(setting));
+  return ensureStable(rawYardKit(setting), setting);
 }
 
 function rawYardKit(setting: WorldSetting | undefined): YardKit {
@@ -869,11 +928,27 @@ function rawYardKit(setting: WorldSetting | undefined): YardKit {
     (culture === "west-central-african" || culture === "east-southern-african") &&
     year < 1900
   )
-    return forest && keptTrees(setting).length ? { ...compound, id: "forest-compound", tree: { sprites: keptTrees(setting), chance: 0.75 } } : compound;
+    return forest && keptTrees(setting).length
+      ? {
+          ...compound,
+          id: "forest-compound",
+          tree: { sprites: keptTrees(setting), chance: 0.75 },
+          props: compound.props.map((p) =>
+            p.building?.kind === "shelter" ? shelter("palm", 0.22) : p,
+          ),
+        }
+      : compound;
   if (culture === "south-asian" && year >= 1000) {
     const base =
       climate === "arid"
-        ? { ...angan, bed: "earth" as const, tree: { sprites: ["nature-neem", "nature-date-palm", "nature-acacia"], chance: 0.68 } }
+        ? {
+            ...angan,
+            bed: "earth" as const,
+            tree: { sprites: ["nature-neem", "nature-date-palm", "nature-acacia"], chance: 0.68 },
+            props: angan.props.map((p) =>
+              p.building?.kind === "shelter" ? shelter("ramada", 0.2) : p,
+            ),
+          }
         : withOutbuildings(angan, "bamboo", "bamboo");
     return forest ? { ...base, tree: { sprites: keptTrees(setting), chance: 0.85 } } : base;
   }

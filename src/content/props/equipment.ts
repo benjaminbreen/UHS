@@ -22,7 +22,7 @@ export function equipmentVariant(s: WorldSetting | undefined, key: string, varia
   if (key === "trough")
     return variant === 1 && (european || westAsian || settlement === "city" || year >= 1850) ? 1 : 0;
   if (key === "well")
-    return eastern ? 2 : warmStone ? 1 : 0;
+    return year < -1000 && settlement !== "city" ? 3 : eastern ? 2 : warmStone ? 1 : 0;
   if (key === "bench")
     return eastern ? 2 : warmStone ? 1 : 0;
   if (key === "washingLine") {

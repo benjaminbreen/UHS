@@ -137,61 +137,85 @@ def bench(v=0):
     v = v % 3
     if v == 0:
         w = RAMPS['oak7']
-        for lx in (7, 36):
+        # Grounded sturdy mortised oak legs with subtle inner brace shadow
+        for lx in (7, 35):
             for y in range(11, 20):
-                c.set(lx, y, w[4]); c.set(lx + 1, y, w[3]); c.set(lx + 2, y, w[1])
-        for x in range(10, 36):
-            c.set(x, 15, w[3]); c.set(x, 16, w[1])
+                foot = 1 if y == 19 else 0
+                for x in range(lx - foot, lx + 3 + foot):
+                    if y == 11: col = w[1]
+                    elif x <= lx: col = w[5] if y < 17 else w[4]
+                    elif x == lx + 1: col = w[3]
+                    else: col = w[1]
+                    c.set(x, y, col)
+        # Recessed stretcher bar catching light along its top edge
+        for x in range(10, 35):
+            c.set(x, 15, w[4] if x < 24 else w[3])
+            c.set(x, 16, w[1])
+        # Two-plank beveled sunlit seat with woodgrain & peg joinery
         for y in range(5, 13):
             for x in range(4, 42):
                 if (x in (4, 41)) and y in (5, 12):
                     continue
-                if y == 5: col = w[5] if x < 30 else w[4]
+                grain = (x * 5 + y * 3) % 11 == 0
+                if y == 5: col = w[6] if x < 26 else w[5]
+                elif y == 6: col = w[4] if grain else (w[5] if x < 28 else w[4])
+                elif y == 7: col = w[3] if grain else (w[4] if x < 30 else w[3])
                 elif y == 8: col = w[2]
-                elif y < 11:
-                    grain = (x * 5 + y * 3) % 11 == 0
-                    col = w[4] if (x < 28 and not grain) else w[3]
+                elif y == 9: col = w[5] if x < 24 else w[4]
+                elif y == 10: col = w[3] if grain else (w[4] if x < 30 else w[3])
                 elif y == 11: col = w[2] if x < 34 else w[1]
                 else: col = w[1]
                 c.set(x, y, col)
-        for px in (8, 37):
-            c.set(px, 7, w[2]); c.set(px, 9, w[2])
+        for px in (8, 36):
+            c.set(px, 6, w[2]); c.set(px, 10, w[2])
         soft_outline(c, w[0], w[2])
     elif v == 1:
-        s = RAMPS['limestone']
+        # Warm sun-baked cream-limestone garden bench with carved pedestals & moss
+        s = ['#3a3329', '#5a5042', '#7d715e', '#a1947e', '#c5b8a0', '#e1d7c2']
+        moss = ['#3c622b', '#5d8d3e', '#82b453']
         for lx in (8, 33):
             for y in range(11, 20):
                 w_pad = 1 if y >= 18 else 0
                 for x in range(lx - w_pad, lx + 5 + w_pad):
-                    col = s[1] if y == 11 else (s[5] if (x == lx and y < 17) else (s[4] if x < lx + 2 else (s[3] if x < lx + 4 else s[1])))
+                    if y == 11: col = s[1]
+                    elif y == 18: col = s[5] if x <= lx + 1 else s[3]
+                    elif x <= lx: col = s[5] if y < 17 else s[4]
+                    elif x < lx + 3: col = s[4] if y < 16 else s[3]
+                    else: col = s[2] if x < lx + 4 else s[1]
                     c.set(x, y, col)
         for y in range(5, 12):
             for x in range(4, 42):
-                if y == 5: col = s[5] if x < 32 else s[4]
-                elif y < 9: col = s[4] if x < 30 else s[3]
+                if (x in (4, 41)) and y in (5, 11):
+                    continue
+                speck = (x * 7 + y * 13) % 19 == 0
+                if y == 5: col = s[5] if x < 30 else s[4]
+                elif y < 9: col = s[3] if speck else (s[4] if x < 30 else s[3])
                 elif y == 9: col = s[5] if x < 26 else s[4]
                 elif y == 10: col = s[3] if x < 32 else s[2]
                 else: col = s[1]
                 c.set(x, y, col)
+        c.set(9, 19, moss[1]); c.set(10, 18, moss[2]); c.set(37, 19, moss[0])
         soft_outline(c, s[0], s[2])
     else:
         b = RAMPS['bamboo7']
-        cord = '#3a2b1c'
+        cord = ['#3a2818', '#5e4429', '#8a6940']
         for lx in (8, 35):
             for y in range(11, 20):
-                c.set(lx, y, b[4] if y % 4 != 0 else b[1])
-                c.set(lx + 1, y, b[3] if y % 4 != 0 else b[1])
+                node = y % 4 == 0
+                c.set(lx, y, b[5] if not node else b[2])
+                c.set(lx + 1, y, b[3] if not node else b[1])
                 c.set(lx + 2, y, b[1])
         for x in range(11, 35):
-            c.set(x, 16, b[3] if x % 5 != 0 else b[1]); c.set(x, 17, b[1])
+            c.set(x, 15, b[4] if x % 5 != 0 else b[1])
+            c.set(x, 16, b[2] if x % 5 != 0 else b[1])
         for sy in (5, 7, 9):
             for x in range(4, 42):
                 node = (x % 7) == 0
-                c.set(x, sy, b[1] if node else (b[5] if x < 28 else b[4]))
-                c.set(x, sy + 1, b[1] if node else (b[3] if x < 32 else b[2]))
+                c.set(x, sy, b[2] if node else (b[6] if x < 22 else b[5]))
+                c.set(x, sy + 1, b[1] if node else (b[3] if x < 30 else b[2]))
         for lx in (8, 9, 36, 37):
             for y in range(5, 12):
-                c.set(lx, y, cord)
+                c.set(lx, y, cord[2] if (y % 2 == 0 and lx in (8, 36)) else cord[1 if y < 10 else 0])
         soft_outline(c, b[0], b[2])
     return c.image()
 
