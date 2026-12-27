@@ -34,7 +34,7 @@ export const PALACE_RISE = 64;
 const TALL = PALACE_RISE + 48;
 
 /** A palace floor, by the room's kind of floor: parquet de Versailles in panels a
- * bay square, or black and white marble. */
+ * bay square, or grey and white marble. */
 export function palaceFloor(R: Raster, X: number, Y: number, L: FairLevel, ax: number, ay: number) {
   use(L.palace);
   const { b0 } = palaceBays(L.w), laid = STYLE.floor, rug = laid === "carpet" && ax >= 3 && ax < L.w - 3 && ay >= 5 && ay < L.h - 3;
@@ -79,10 +79,11 @@ export function palaceFloor(R: Raster, X: number, Y: number, L: FairLevel, ax: n
       const ex = Math.min(gx - 16, (L.w - 1) * 16 - 1 - gx), ey = Math.min(gy - 48, (L.h - 1) * 16 - 1 - gy), e = Math.min(ex, ey);
       col = e >= 8 && e < 11 ? CLOTH[2] : e === 13 || e === 14 ? FIELD[2] : CREAM[1];
     } else if (kind === "marble") {
-      // Marble squares set on the diagonal: soft black and warm white, a thin joint, one vein to a slab.
-      const p = Math.floor((gx + gy) / 24), q = Math.floor((gx - gy + 4800) / 24), black = (p + q) % 2 === 0;
-      const pu = (gx + gy) % 24, qu = (gx - gy + 4800) % 24, vein = Math.abs(pu - 6 - Math.floor(h2(p, q, 2) * 10) - (qu >> 2)) === 0 && qu > 3 && qu < 20;
-      col = pu === 0 || qu === 0 ? (black ? "#3a3844" : "#d2cabc") : black ? (vein ? "#6a6876" : pu === 1 || qu === 1 ? "#5c5a68" : "#4c4a58") : vein ? "#ded8cc" : pu === 1 || qu === 1 ? "#fffdf8" : "#f1ece2";
+      // Grey and white marble squares set on the diagonal, near enough in value that people stand out on them; one slab in four is veined.
+      const p = Math.floor((gx + gy) / 24), q = Math.floor((gx - gy + 4800) / 24), pu = (gx + gy) % 24, qu = (gx - gy + 4800) % 24;
+      const M = (p + q) % 2 === 0 ? ["#aaa3a4", "#a19a9c", "#979093", "#b5aeae"] : ["#e7e0d3", "#e1d9cb", "#d6cdbf", "#efe9de"], at = h2(p, q, 2);
+      const vein = h2(p, q, 5) > 0.75 && qu > 4 + at * 6 && qu < 12 + at * 8 && pu === 6 + Math.floor(at * 10) + (at > 0.5 ? qu >> 2 : -(qu >> 2));
+      col = pu === 0 || qu === 0 ? M[2] : vein || pu === 1 || qu === 1 ? M[3] : M[h2(p, q, 9) > 0.6 ? 1 : 0];
     } else {
       // A panel a bay square: a plain frame with a small block at each corner, and inside it broad
       // strips woven on the diagonal. No drawn lines: one flat tone against the next, all close.
