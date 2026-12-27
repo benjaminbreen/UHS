@@ -534,15 +534,32 @@ const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, 
 function route(from: number, to: number, cols: number, rows: number, cost: (k: number) => number) {
   const g = new Float32Array(cols * rows).fill(Infinity), prev = new Int32Array(cols * rows).fill(-1);
   const tx = to % cols, ty = Math.floor(to / cols);
-  const open: [number, number][] = [[0, from]];
+  // A heap of [estimate, cell, cost when queued]. Scanning a list for the
+  // nearest cell stalled the map for seconds where many towns are in view.
+  const open: [number, number, number][] = [[0, from, 0]];
+  const push = (e: [number, number, number]) => {
+    let i = open.push(e) - 1;
+    for (let p = (i - 1) >> 1; i > 0 && open[p][0] > e[0]; i = p, p = (i - 1) >> 1) open[i] = open[p];
+    open[i] = e;
+  };
+  const pop = () => {
+    const top = open[0], last = open.pop()!;
+    if (!open.length) return top;
+    let i = 0;
+    for (let c = 1; c < open.length; i = c, c = 2 * i + 1) {
+      if (c + 1 < open.length && open[c + 1][0] < open[c][0]) c++;
+      if (open[c][0] >= last[0]) break;
+      open[i] = open[c];
+    }
+    open[i] = last;
+    return top;
+  };
   g[from] = 0;
   while (open.length) {
-    let best = 0;
-    for (let n = 1; n < open.length; n++) if (open[n][0] < open[best][0]) best = n;
-    const [, k] = open[best];
-    open[best] = open[open.length - 1];
-    open.pop();
+    const [, k, queued] = pop();
     if (k === to) break;
+    // A cheaper way here was found after this entry was queued.
+    if (queued > g[k]) continue;
     const x = k % cols, y = Math.floor(k / cols);
     for (const [dx, dy] of STEPS) {
         const nx = x + dx, ny = y + dy;
@@ -556,7 +573,7 @@ function route(from: number, to: number, cols: number, rows: number, cost: (k: n
         if (next >= g[n]) continue;
         g[n] = next;
         prev[n] = k;
-        open.push([next + Math.hypot(tx - nx, ty - ny) * 0.4, n]);
+        push([next + Math.hypot(tx - nx, ty - ny) * 0.4, n, g[n]]);
       }
   }
   if (g[to] === Infinity) return undefined;
