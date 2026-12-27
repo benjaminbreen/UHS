@@ -283,7 +283,7 @@ ${input.prompt}
               json_schema: { name: "world_setting", schema, strict: true },
             },
             max_completion_tokens: 6000,
-            reasoning_effort: "low",
+            reasoning_effort: "none",
             temperature: 1,
           }),
         },
