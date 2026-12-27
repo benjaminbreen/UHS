@@ -696,7 +696,7 @@ def build_buildings(root, sprites, only=()):
     global _PAINT,_FORCE
     _PAINT=paint
     _FORCE=tuple(only)
-    salt=[_hash(Path(__file__).resolve()),_hash(root/'src/content/graphics/lighting.json'),PIL.__version__]
+    salt=[_hash(Path(__file__).resolve()),[[p['id'],p['cast'],p['opacity']] for p in phases],PIL.__version__]
     for name,r in recipes.items():
         _KEYS[name]=hashlib.md5(json.dumps([salt,name,r,material(r)],sort_keys=True,default=repr).encode()).hexdigest()
         _BASE[name]=painted_from(r,painter_for(r))

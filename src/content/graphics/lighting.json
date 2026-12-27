@@ -1,5 +1,5 @@
 [
-  {"id":"early-morning","label":"Early morning","start":6,"hour":6,"cast":[-2.1,0.62],"opacity":0.32,"tint":"ffe1bb","ambient":"b18e65","ambientAlpha":0.04,"grade":{"shadow":[0.9,0.94,1.1],"light":[1.08,1.0,0.9],"curve":0.15}},
+  {"id":"early-morning","label":"Early morning","start":6,"hour":6,"cast":[-2.1,0.62],"opacity":0.32,"tint":"ffe9cb","ambient":"b18e65","ambientAlpha":0.04,"grade":{"shadow":[0.9,0.94,1.1],"light":[1.065,1.01,0.92],"curve":0.15}},
   {"id":"morning","label":"Morning","start":8,"hour":9,"cast":[-0.95,0.34],"opacity":0.32,"tint":"fff1db","ambient":"000000","ambientAlpha":0,"grade":{"shadow":[0.94,0.97,1.07],"light":[1.05,1.02,0.94],"curve":0.2}},
   {"id":"midday","label":"Midday","start":11,"hour":12,"cast":[0.22,0.22],"opacity":0.30,"tint":"ffffff","ambient":"000000","ambientAlpha":0,"grade":{"shadow":[0.95,0.98,1.06],"light":[1.02,1.01,0.98],"curve":0.22}},
   {"id":"afternoon","label":"Afternoon","start":14,"hour":15,"cast":[1.05,0.38],"opacity":0.32,"tint":"ffecd1","ambient":"000000","ambientAlpha":0,"grade":{"shadow":[0.93,0.95,1.07],"light":[1.08,1.02,0.9],"curve":0.22}},
