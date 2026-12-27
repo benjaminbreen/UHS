@@ -763,6 +763,8 @@ const otherCommands = [
   z.object({ type: z.literal("stow") }).strict(),
   z.object({ type: z.literal("deskwork"), right: z.number().int().min(0).max(12), of: z.number().int().min(1).max(12) }).strict(),
   z.object({ type: z.literal("care"), target: z.string().max(100), treatment: z.enum(treatments) }).strict(),
+  z.object({ type: z.literal("triage"), target: z.string().max(100), treatment: z.enum(treatments), note: z.string().max(240).optional() }).strict(),
+  z.object({ type: z.literal("observe"), targetId: z.string().max(64), name: z.string().max(120), line: z.string().max(240), notable: z.string().max(120).optional(), compile: z.boolean().optional() }).strict(),
   z
     .object({
       type: z.literal("gamble"),
@@ -1108,6 +1110,7 @@ export const snapshotSchema = z.object({
   encounter: z.object({ card: z.string().max(64), at: pos, clock: z.number() }).strict().optional(),
   later: z.array(z.object({ card: z.string().max(64), at: z.number(), who: z.string().max(100), asked: z.number().optional() }).strict()).max(50).optional(),
   care: z.object({ card: z.string().max(64), who: z.string().max(100), ailment: z.string().max(40), at: z.number() }).strict().optional(),
+  skyLog: z.array(z.object({ id: z.string().max(64), name: z.string().max(120), line: z.string().max(240), day: z.number().int(), year: z.number().int(), notable: z.string().max(120).optional() }).strict()).max(500).optional(),
   economy: z
     .object({
       hour: z.number().int(),

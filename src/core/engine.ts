@@ -1668,8 +1668,8 @@ export class Engine {
   private startInScholar(): boolean {
     const p = this.state.player, t = this.trade(), work = t?.kit.id ?? "";
     const role = `${p.role} ${this.world.pack.setting?.role ?? ""}`;
-    const specialty = /\b(?:scholar|astronomer|stargazer|munajjim|taishi|jyotishi|astrophysicist|librarian|armarius|khazin|professor|mudarris|acharya|boshi|sensei|philosopher|rhetor|student|novice|talib|disciple|undergraduate|botanist|herbalist|illuminator|bookbinder|tlamatini|tlacuilo|shaykh)\b/i.test(role);
-    const primary = specialty || ["scholar", "astronomer", "librarian", "professor", "student", "botanist", "illuminator", "bookbinder"].includes(work);
+    const specialty = /\b(?:scholar|astronomer|stargazer|munajjim|taishi|jyotishi|astrophysicist|librarian|armarius|khazin|professor|mudarris|acharya|boshi|sensei|philosopher|rhetor|student|novice|talib|disciple|undergraduate|botanist|herbalist|illuminator|bookbinder|tlamatini|tlacuilo|shaykh|scriptorium|sutra|geshe|scientist)\b/i.test(role);
+    const primary = specialty || ["scholar", "astronomer", "librarian", "professor", "student", "botanist", "illuminator", "bookbinder", "scientist"].includes(work);
     if (!primary) return false;
     const placed =
       this.world.places.find((b) => b.venueRoom && (b.claim?.startsWith("scholar-complex-") || fairById(b.venueRoom.venue)?.scholar)) ??
@@ -2941,6 +2941,100 @@ export class Engine {
     }
     const payoff = bits.join(" · ");
     this.lastCraftNote = { who: a !== p ? a.name : undefined, text: summary, ok: true, payoff };
+    this.event(`${summary} (${payoff}).`, "action");
+  }
+
+  private recordObservation(c: Extract<PlayerCommand, { type: "observe" }>) {
+    const s = this.state, p = s.player;
+    const day = Math.floor(s.clock / 86400);
+    const year = this.world.pack.setting?.year ?? 1500;
+    const log = (s.skyLog ??= []);
+    const witness = s.actors
+      .filter((a) => a.kind === "human" && !a.dead && a.id !== p.id && a.pos.space === p.pos.space && !this.asleep(a, p.pos.space, a.activity ?? ""))
+      .sort((a, b) => distance(a.pos, p.pos) - distance(b.pos, p.pos))[0];
+
+    if (c.compile) {
+      const todayCount = log.filter((x) => x.day === day).length;
+      if (log.length < 2) {
+        this.lastCraftNote = { ok: false, text: "Record at least two sightings before compiling a star table.", payoff: "need 2 sightings" };
+        return;
+      }
+      this.advance(35 * 60);
+      p.fatigue = Math.min(100, p.fatigue + 3);
+      this.grantXp("wayfaring", 10);
+      const bits: string[] = ["+10 wayfaring"];
+      if (this.item("star-ephemeris")) {
+        p.inventory["star-ephemeris"] = (p.inventory["star-ephemeris"] ?? 0) + 1;
+        bits.push("+1 planetary ephemeris chart");
+      }
+      if (this.item("coin")) {
+        const stipend = todayCount >= 3 ? 6 : 4;
+        p.inventory.coin = (p.inventory.coin ?? 0) + stipend;
+        bits.push(`+${stipend} coin patronage`);
+      }
+      if (this.item("scholar-pass") && !(p.inventory["scholar-pass"] ?? 0)) {
+        p.inventory["scholar-pass"] = 1;
+        bits.push("+1 Library Reader's Pass");
+      }
+      const t = this.trade();
+      if (t && ["astronomer", "professor", "student", "scientist", "scholar"].includes(t.kit.id)) {
+        s.economy ??= { hour: Math.floor(s.clock / 3600), stock: {}, short: {} };
+        const was = s.economy.work?.day === t.day ? s.economy.work : undefined;
+        if (!was?.done) {
+          const nextStage = Math.min(t.process.stages.length, (was?.stage ?? t.stage) + 1);
+          s.economy.work = { ...was, day: t.day, stage: nextStage, quality: Math.min(2, (was?.quality ?? 0) + 1), lines: [...(was?.lines ?? []), c.line] };
+          bits.push("shift advanced");
+          if (nextStage >= t.process.stages.length) this.finishWork({ ...t, stage: nextStage });
+        }
+      }
+      if (witness) {
+        this.regard(witness, 2);
+        bits.push(`${witness.name.split(" ")[0]} impressed`);
+      }
+      const summary = `Compiled and filed an ephemeris chart from ${log.length} logged sightings`;
+      const payoff = bits.join(" · ");
+      this.lastCraftNote = { ok: true, who: witness?.name, text: summary, payoff };
+      this.event(`${summary} (${payoff}).`, "action");
+      return;
+    }
+
+    if (log.some((x) => x.day === day && x.id === c.targetId)) {
+      this.lastCraftNote = { ok: false, text: "You already entered that sighting in tonight's register.", payoff: "already logged" };
+      return;
+    }
+    this.advance(20 * 60);
+    p.fatigue = Math.min(100, p.fatigue + 2);
+    const xp = c.notable ? 10 : 6;
+    this.grantXp("wayfaring", xp);
+    log.push({ id: c.targetId, name: c.name, line: c.line, day, year, ...(c.notable ? { notable: c.notable } : {}) });
+    const bits: string[] = [`+${xp} wayfaring`];
+    if (c.notable) bits.push(c.notable);
+    if (this.item("coin")) {
+      const stipend = c.notable ? 5 : 3;
+      p.inventory.coin = (p.inventory.coin ?? 0) + stipend;
+      bits.push(`+${stipend} coin`);
+    }
+    if (this.item("scholar-pass") && !(p.inventory["scholar-pass"] ?? 0)) {
+      p.inventory["scholar-pass"] = 1;
+      bits.push("+1 Library Reader's Pass");
+    }
+    const t = this.trade();
+    if (t && ["astronomer", "professor", "student", "scientist", "scholar"].includes(t.kit.id)) {
+      s.economy ??= { hour: Math.floor(s.clock / 3600), stock: {}, short: {} };
+      const was = s.economy.work?.day === t.day ? s.economy.work : undefined;
+      if (!was?.done) {
+        const nextStage = Math.min(t.process.stages.length, (was?.stage ?? t.stage) + 1);
+        s.economy.work = { ...was, day: t.day, stage: nextStage, quality: Math.min(2, (was?.quality ?? 0) + 1), lines: [...(was?.lines ?? []), c.line] };
+        bits.push("work quality +1");
+        if (nextStage > t.stage) {
+          bits.push("shift advanced");
+          if (nextStage >= t.process.stages.length) this.finishWork({ ...t, stage: nextStage });
+        }
+      }
+    }
+    const summary = `Logged ${c.line}`;
+    const payoff = bits.join(" · ");
+    this.lastCraftNote = { ok: true, who: witness?.name, text: summary, payoff };
     this.event(`${summary} (${payoff}).`, "action");
   }
   private today() {
@@ -11367,7 +11461,8 @@ export class Engine {
       s.economy ??= { hour: Math.floor(s.clock / 3600), stock: {}, short: {} };
       const was = s.economy.work?.day === t.day ? s.economy.work : undefined;
       if (!was?.done) {
-        const atOwnWork = t.household.residence === p.pos.space || this.world.activitySites?.("player")?.employment?.id === p.pos.space || this.world.place(p.pos.space)?.owner === "player";
+        const atOwnWork = t.household.residence === p.pos.space || this.world.activitySites?.("player")?.employment?.id === p.pos.space || this.world.place(p.pos.space)?.owner === "player"
+          || ((c.site === "scriptorium" || c.site === "observatory") && (!!s.complex || ["astronomer", "librarian", "professor", "student", "scholar", "illuminator", "bookbinder", "botanist", "scientist", "schoolteacher", "monastic"].includes(t.kit.id)));
         const delta = c.ok ? 1 : -1;
         const quality = Math.max(-2, Math.min(2, (was?.quality ?? 0) + delta));
         const nextStage = c.ok && atOwnWork && t.stage < t.process.stages.length ? t.stage + 1 : (was?.stage ?? t.stage);
@@ -11395,10 +11490,27 @@ export class Engine {
         const give = this.item("herbs") ? "herbs" : "vegetables";
         p.inventory[give] = (p.inventory[give] ?? 0) + 1;
         bits.push(`+1 ${give}`);
-      } else if ((c.site === "scriptorium" || c.site === "observatory") && this.item("coin")) {
-        p.inventory.coin = (p.inventory.coin ?? 0) + 3;
-        bits.push("+3 coin");
-        if (!(p.inventory["scholar-pass"] ?? 0)) {
+      } else if (c.site === "scriptorium" || c.site === "observatory") {
+        if (this.item("coin")) {
+          p.inventory.coin = (p.inventory.coin ?? 0) + 3;
+          bits.push("+3 coin");
+        }
+        if (c.site === "scriptorium") {
+          if (/herbal|botan|materia medica|bencao|badianus|physic/i.test(c.label) && this.item("pressed-herbarium")) {
+            p.inventory["pressed-herbarium"] = (p.inventory["pressed-herbarium"] ?? 0) + 1;
+            bits.push("+1 pressed herbarium");
+          } else if (/astronom|sphere|zij|ephemeris|tonalpohualli|astrophys|calendar/i.test(c.label) && this.item("star-ephemeris")) {
+            p.inventory["star-ephemeris"] = (p.inventory["star-ephemeris"] ?? 0) + 1;
+            bits.push("+1 planetary ephemeris chart");
+          } else if (this.item("rare-codex")) {
+            p.inventory["rare-codex"] = (p.inventory["rare-codex"] ?? 0) + 1;
+            bits.push("+1 illuminated treatise");
+          }
+        } else if (this.item("star-ephemeris")) {
+          p.inventory["star-ephemeris"] = (p.inventory["star-ephemeris"] ?? 0) + 1;
+          bits.push("+1 planetary ephemeris chart");
+        }
+        if (this.item("scholar-pass") && !(p.inventory["scholar-pass"] ?? 0)) {
           p.inventory["scholar-pass"] = 1;
           bits.push("+1 Library Reader's Pass");
         }
@@ -13986,6 +14098,7 @@ export class Engine {
         ? undefined
         : "There is nothing there to take off.";
     if (c.type === "snatched") return this.state.player.inventory[c.item] ? undefined : "There is nothing to take.";
+    if (c.type === "observe") return undefined;
     if (c.type === "narrate") return validateIntents(this, c.intents);
     if (c.type === "swing")
       return p.perch ? `Climb down from ${p.perch.label} first.` : undefined;
@@ -15672,6 +15785,7 @@ export class Engine {
     }
     if (c.type === "care") { this.giveCare(c.target, c.treatment); return; }
     if (c.type === "triage") { this.performTriage(c); return; }
+    if (c.type === "observe") { this.recordObservation(c); return; }
     if(c.type==="exchange"){
       const f=this.exchangeFloor();
       if(!f || orderProblem(f,c))return;

@@ -93,12 +93,16 @@ function eyepiece(g: CanvasRenderingContext2D, id: string | undefined, m: Moment
 }
 
 /** Turn the instrument on something that is really up there tonight, and write down how high it stands. */
-export function Observatory({ runtime, model, world, audio, onClose, onOutcome }: { runtime: Runtime; model: ComputerModel; world: ComputerWorld; audio?: ComputerAudio | null; onClose: () => void; onOutcome?: (ok: boolean, label: string) => void }) {
+export function Observatory({ runtime, model, world, audio, onClose }: { runtime: Runtime; model: ComputerModel; world: ComputerWorld; audio?: ComputerAudio | null; onClose: () => void; onOutcome?: (ok: boolean, label: string) => void }) {
   const e = runtime.engine, setting = e.world.pack.setting as WorldSetting, clock = e.state.clock, role = e.state.player.role;
-  const moment = useMemo(() => skyAt(setting, clock), [setting, clock]);
+  const dayNum = Math.floor(clock / 86400);
+  const [tick, setTick] = useState(0);
+  const moment = useMemo(() => skyAt(setting, clock), [setting, clock, tick]);
   const weather = weatherAt(skySeed(e.state.manifest), setting.climate, setting.season, clock), cover = coverOf(weather);
   const targets = useMemo(() => (cover === "covered" ? [] : targetsOf(moment, setting, role)), [cover, moment, setting, role]);
-  const [aimAt, setAimAt] = useState(targets[0]?.id), [log, setLog] = useState<{ id: string; line: string }[]>([]), [said, setSaid] = useState("");
+  const savedLog = e.state.skyLog ?? [];
+  const tonight = savedLog.filter((l) => l.day === dayNum);
+  const [aimAt, setAimAt] = useState(targets[0]?.id), [said, setSaid] = useState(""), [feedback, setFeedback] = useState("");
   const target = targets.find((t) => t.id === aimAt) ?? targets[0], lens = model.look === "parliament" || model.look === "digital";
   const sky = useRef<HTMLCanvasElement>(null), glass = useRef<HTMLCanvasElement>(null), painter = useRef<NightPainter>(null);
   const facing = useRef<Facing>({ az: target ? azimuth(target.at) + 24 : 180, alt: target ? clamp(altitude(target.at) - 12, 8, 78) : 35, fov: 40 }), held = useRef(new Set<string>());
@@ -135,13 +139,38 @@ export function Observatory({ runtime, model, world, audio, onClose, onOutcome }
 
   const read = () => {
     if (!target || !near) return setSaid(target ? `${target.name} is not in the ring yet.` : "");
-    if (log.some((l) => l.id === target.id)) return setSaid("You have written that one down. Try another.");
+    if (tonight.some((l) => l.id === target.id)) return setSaid("You have written that one down tonight. Try another.");
     const v = target.at, line = `${target.name}: ${reading(model.look, altitude(v))}, in the ${compass(azimuth(v))}`;
     void audio?.sound(machineSound("craft-win", 0), "factory-craft-win");
     const pole = target.id === "Alp UMi" && setting.lat > 0 && apart(v, [Math.cos(setting.lat * RAD), 0, Math.sin(setting.lat * RAD)]) < 5;
-    setLog((l) => [...l, { id: target.id, line }]);
+    const notable = target.id === "comet" ? "comet sighting"
+      : target.id === "guest" ? "guest star discovery"
+      : target.id === "moon" && moment.moon.eclipse > 0 ? "lunar eclipse timing"
+      : lens && target.id === "jupiter" ? "Jovian moons logged"
+      : lens && target.id === "saturn" ? "Saturn's rings sketched"
+      : lens && target.id === "venus" ? "phases of Venus verified"
+      : lens && target.id === "sun" && spotsOn(moment) > 0 ? "sunspot transit recorded"
+      : pole ? "latitude fixed by pole star" : undefined;
+    runtime.command({ type: "observe", targetId: target.id, name: target.name, line, notable });
+    const fb = e.craftFeedback;
+    setFeedback(fb ? `${fb.text} (${fb.payoff})` : `Logged ${line}`);
     setSaid(pole ? `${line}. This star stands so near the pole that its height is almost your distance north of the equator.` : target.id === "moon" && moment.moon.eclipse > 0 ? `${line}. The Earth's shadow is on it: write down the hour as well.` : target.id === "moon" ? `${line}. ${phaseName(moment.moon.age)}.` : `${line}.`);
-    onOutcome?.(true, `Measured ${line}`);
+    setTick((n) => n + 1);
+  };
+  const compileTable = () => {
+    runtime.command({ type: "observe", targetId: "ephemeris", name: "Star table", line: `Compiled ${savedLog.length} sightings into an ephemeris`, compile: true });
+    void audio?.sound(machineSound("craft-win", 0), "factory-craft-win");
+    const fb = e.craftFeedback;
+    setFeedback(fb ? `${fb.text} (${fb.payoff})` : "Compiled star table.");
+    setTick((n) => n + 1);
+  };
+  const waitForDusk = () => {
+    const tod = clock % 86400;
+    const targetSec = 21 * 3600;
+    const delta = tod < targetSec ? targetSec - tod : 86400 - tod + targetSec;
+    runtime.command({ type: "wait", seconds: Math.max(1800, delta) });
+    setSaid("Night falls over the observatory dome.");
+    setTick((n) => n + 1);
   };
   useEffect(() => {
     const keys: Record<string, string> = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };
@@ -162,8 +191,8 @@ export function Observatory({ runtime, model, world, audio, onClose, onOutcome }
     : `Turn ${Math.abs(off.turn) > RING * 0.6 ? off.turn > 0 ? "right" : "left" : ""}${Math.abs(off.turn) > RING * 0.6 && Math.abs(off.rise) > RING * 0.6 ? " and " : ""}${Math.abs(off.rise) > RING * 0.6 ? off.rise > 0 ? "up" : "down" : ""} to bring ${target.name} into the ring.`;
   const arrow = (id: string, label: string, face: string) => <button aria-label={label} onPointerDown={(ev) => { ev.currentTarget.setPointerCapture(ev.pointerId); held.current.add(id); }} onPointerUp={() => held.current.delete(id)} onPointerCancel={() => held.current.delete(id)}>{face}</button>;
   return (
-    <div className={`fm-panel fm-observatory is-${model.look}`}>
-      <div className="fm-header"><span>{model.name}</span><b>{nightLabel(moment.date, seasonAt(setting.season, clock))} · {timeLabel(clock)}</b></div>
+    <div className={`fm-panel fm-observatory is-${model.look}`} data-tick={tick}>
+      <div className="fm-header"><span>{model.name}</span><b>{nightLabel(moment.date, seasonAt(setting.season, clock))} · {timeLabel(clock)} · {savedLog.length} logged</b></div>
       <div className="observatory-sky">
         <canvas ref={sky} width={300} height={170} aria-hidden="true"
           onPointerDown={(ev) => { ev.currentTarget.setPointerCapture(ev.pointerId); drag.current = { x: ev.clientX, y: ev.clientY, f: facing.current }; }}
@@ -176,14 +205,21 @@ export function Observatory({ runtime, model, world, audio, onClose, onOutcome }
       </div>
       <p className="fm-status" aria-live="polite">{hint}{said && <><br /><b>{said}</b></>}</p>
       <div className="fm-controls observatory-targets">
-        {targets.map((t) => <button key={t.id} data-active={t.id === target?.id || undefined} onClick={() => { setAimAt(t.id); setSaid(""); }}>{t.name}{log.some((l) => l.id === t.id) ? " ✓" : ""}</button>)}
+        {targets.map((t) => <button key={t.id} data-active={t.id === target?.id || undefined} onClick={() => { setAimAt(t.id); setSaid(""); }}>{t.name}{tonight.some((l) => l.id === t.id) ? " ✓" : ""}</button>)}
       </div>
       <div className="fm-controls">
         {target ? <>{arrow("left", "Turn left", "←")}{arrow("up", "Tip up", "↑")}{arrow("down", "Tip down", "↓")}{arrow("right", "Turn right", "→")}
           <button className="fm-primary" data-ready={near || undefined} onClick={read}>Write down its height</button></>
-          : <button onClick={() => runtime.command({ type: "wait", seconds: 3600 })}>Wait an hour</button>}
+          : <button onClick={() => { runtime.command({ type: "wait", seconds: 3600 }); setTick((n) => n + 1); }}>Wait an hour</button>}
+        {day && <button onClick={waitForDusk}>Wait until dark (21:00)</button>}
+        {savedLog.length >= 2 && <button className="fm-primary" data-ready="yes" onClick={compileTable}>Compile &amp; publish star table</button>}
       </div>
-      {log.length > 0 && <ol className="observatory-log" aria-label={`Tonight's log, ${world.year}`}>{log.map((l) => <li key={l.id}>{l.line}</li>)}</ol>}
+      {feedback && <div className="fm-feedback" data-ok="yes" role="status"><b>★ {feedback}</b></div>}
+      {savedLog.length > 0 && (
+        <ol className="observatory-log" aria-label={`Observatory register, ${world.year}`}>
+          {savedLog.slice(-6).map((l, idx) => <li key={`${l.day}-${l.id}-${idx}`}>{l.line}{l.notable ? ` — ${l.notable}` : ""}</li>)}
+        </ol>
+      )}
     </div>
   );
 }

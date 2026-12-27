@@ -18,6 +18,7 @@ import { planCamp } from "./camps";
 import { railStaff, railVisitors } from "./rail-travellers";
 import { planConveyances, planSoldiers, watchman } from "./conveyances";
 import { govSecurityFor, type GovComplexId } from "../../content/settlements/government";
+import { monasticBuildingName, monasticProfile, monasticRoleAt } from "../../content/settlements/monasteries";
 import { religiousProfile, religiousScale, sanctuarySchool } from "../../content/settlements/religious";
 import {
   generateCharacter,
@@ -9597,12 +9598,59 @@ export function planSettlement(
       }
     }
   }
+  const applyMonasticActor = (a: Actor, mon: NonNullable<ReturnType<typeof monasticProfile>>, idx: number, hospital?: Place) => {
+    const role = a.guard ? (mon.roles.find((r) => /gate|bell/i.test(r)) ?? monasticRoleAt(mon.id, idx, seed, a.id))
+      : monasticRoleAt(mon.id, idx, seed, a.id);
+    const age = a.age ?? (20 + Math.floor(random(seed, "monastic-age", a.id) * 48));
+    const drawn = generateCharacter(pack.setting!, seed, a.id, age, role, undefined, undefined, mon.sex);
+    Object.assign(a, drawn, { role, age });
+    if (a.origin) {
+      a.origin.livelihood = "monastic";
+      a.origin.roleLabel = role;
+    }
+    const ws = plan.work.get(a.id);
+    if (ws) {
+      ws.role = role;
+      ws.label = role;
+      if (hospital && /infirm|amchi|physician|herbal/i.test(role)) {
+        ws.employment = { id: hospital.id, kind: "hospital", label: hospital.name };
+        ws.work = { ...hospital.entrance };
+      }
+    }
+  };
+  const monTown = pack.setting?.monastic ? monasticProfile(pack.setting.monastic) : undefined;
+  const monHospital = monTown ? plan.places.find((p) => p.institution === "hospital") : undefined;
+  let monConverted = new Set<string>();
+  if (monTown) {
+    let bIdx = 0;
+    for (const p of plan.places) {
+      if (p.access === "household" || !p.claim || /^house/.test(p.claim)) {
+        p.name = monasticBuildingName(monTown.id, bIdx++);
+        if (!p.description) p.description = monTown.note;
+      }
+    }
+    let mIdx = 0;
+    for (const a of plan.actors) {
+      if (a.kind !== "human") continue;
+      applyMonasticActor(a, monTown, mIdx++, monHospital);
+      monConverted.add(a.id);
+    }
+  }
   planRoutines(plan, seed, pack, sample);
   harborStaff(plan,pack,seed);
-  railVisitors(plan, seed, pack);
-  railStaff(plan, seed, pack);
+  if (!monTown) {
+    railVisitors(plan, seed, pack);
+    railStaff(plan, seed, pack);
+  }
   planConveyances(plan, seed, pack, sample);
-  planSoldiers(plan, seed, pack);
+  if (!monTown) planSoldiers(plan, seed, pack);
+  if (monTown) {
+    let mIdx = monConverted.size;
+    for (const a of plan.actors) {
+      if (a.kind !== "human" || monConverted.has(a.id)) continue;
+      applyMonasticActor(a, monTown, mIdx++, monHospital);
+    }
+  }
   // Props and routine markers claim ground after the fields were planted.
   for (const k of plan.fields?.keys() ?? [])
     if (plan.solid.has(k)) plan.fields!.delete(k);

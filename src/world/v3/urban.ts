@@ -2,6 +2,7 @@ import { civicProfile, royalGround } from "../../content/settlements/civic";
 import { MARKET_COMPLEXES, marketComplexFor } from "../../content/settlements/markets";
 import type { GovComplexSpec, GovGroundArchetype } from "../../content/settlements/government";
 import { scholarComplexFor, type ScholarComplexSpec, type ScholarGroundArchetype } from "../../content/settlements/scholarly";
+import { monasticProfile } from "../../content/settlements/monasteries";
 import { fairById, govRoomForRole, govVenueFor, marketVenueFor, palaceFor, scholarRoomForRole, scholarVenueFor, worldsFairAt } from "../../content/fairs";
 import type { StreetMaterial } from "../../content/settlements/streets";
 import { regionalLook } from "../../content/graphics/regional-looks";
@@ -388,7 +389,8 @@ export function urbanNeighborhood(
         if (api.dry({ x: site.center.x + x, y: site.center.y + y, w: 1, h: 1 }, false)) dry++;
     return dry / all;
   })();
-  const form: typeof fabric = landShare > 0.45 ? fabric : {
+  const mon = pack.setting?.monastic ? monasticProfile(pack.setting.monastic) : undefined;
+  const baseForm: typeof fabric = landShare > 0.45 ? fabric : {
     ...fabric,
     tiers: [Math.min(3, fabric.tiers[0]), fabric.tiers[1], fabric.tiers[2]],
     verge: 0,
@@ -398,6 +400,7 @@ export function urbanNeighborhood(
     greenSpaces: (fabric.greenSpaces ?? 0) / 3,
     lattice: fabric.plan === "orthogonal" && !!fabric.streetWall,
   };
+  const form: typeof fabric = mon && baseForm.wall === "none" ? { ...baseForm, wall: mon.wall } : baseForm;
   const plotted = plottedTown(pack);
   const compound = compoundCity(pack);
   // A plotted town also builds the plain cottages its villages do.
@@ -482,7 +485,7 @@ export function urbanNeighborhood(
     site.profile.buildings,
     pack.setting?.year ?? 0,
   );
-  const precincts = precinctPlans(
+  const precincts = mon ? [] : precinctPlans(
     pack.setting!,
     venuesFor(pack.setting, carries),
     site.profile.radius,
@@ -504,8 +507,8 @@ export function urbanNeighborhood(
   const order = ["large", "medium", "small"] as const;
   const sanctuaryFrame = (s: (typeof order)[number]) =>
     (sanctuary?.recipe === "mediterranean-shrine" && mediterraneanShrineFrame(pack.setting, s)) || `religious-${sanctuary!.recipe}-${s}-0`;
-  const sanctuaryScales = sanctuary && (congregations.length || /-mosque$|^(chinese|japanese)-temple$|^mediterranean-shrine$/.test(sanctuary.recipe))
-    ? (sanctuary.drawnAt ? [sanctuary.drawnAt] : order.slice(order.indexOf(religiousScale(site.profile.radius)))).filter(s => buildingModels[sanctuaryFrame(s)])
+  const sanctuaryScales = sanctuary && (mon || congregations.length || /-mosque$|^(chinese|japanese)-temple$|^mediterranean-shrine$/.test(sanctuary.recipe))
+    ? (sanctuary.drawnAt ? [sanctuary.drawnAt] : mon ? [...order] : order.slice(order.indexOf(religiousScale(site.profile.radius)))).filter(s => buildingModels[sanctuaryFrame(s)])
     : [];
   // Where the culture walled its sanctuaries, the ground keeps room for the
   // precinct wall at the sides and back.
@@ -581,9 +584,9 @@ export function urbanNeighborhood(
     pack.buildings.filter(f => buildingScale(f) === size && buildingModels[f]).slice(0,1)) : [];
   const ranges = civicMarketFrame ? [civicMarketFrame, ...fallbackRanges] : fallbackRanges;
   const central = !decodeURIComponent(site.id).includes("@");
-  const seat = central && royalGround(pack.setting!, site.name ?? (site.home ? pack.setting!.location : ""),
+  const seat = !mon && central && royalGround(pack.setting!, site.name ?? (site.home ? pack.setting!.location : ""),
     site.profile.radius >= 52 ? rand("castle-seat") : 1, site.profile.radius);
-  const hall = central && civic.forecourt && ranges[0] ? (() => {
+  const hall = !mon && central && civic.forecourt && ranges[0] ? (() => {
     const { footprint, entrance } = buildingModel(ranges[0]);
     return { footprint, entrance };
   })() : undefined;

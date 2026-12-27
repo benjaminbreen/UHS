@@ -8,6 +8,7 @@ import { catacombKindAt, catacombRole } from "../catacombs";
 import { eraAt, glacialTundraLatitude, LAST_YEAR, PRESENT_YEAR } from "../history/dates";
 import { random } from "../../core/random";
 import { populateCharacter } from "./character";
+import { MONASTIC_PROFILES, MONASTIC_SITES, monasticKindFor, monasticProfile } from "../settlements/monasteries";
 import { berthFor, atBerth } from "./regions/ports";
 import { places } from "./places";
 import historic from "./historic-places.generated.json" with { type: "json" };
@@ -330,6 +331,104 @@ const ROOM_WORDS: [string, (typeof momentRooms)[number]][] = [
 ];
 const words = (w: string) => new RegExp(`(?:\\b(?:with|in|on|on a|using|uses|has)\\s+)?(?:\\b(?:a|an)\\s+)?\\b(?:${w})\\b(?:\\s+(?:day|morning|weather))?`, "gi");
 
+/** Resolves named Christian & Buddhist monasteries (Cluny, Mount Athos, Nalanda, Koyasan, Sera, etc.)
+ * and generic monastery/abbey/convent/vihara prompts into self-contained monastic towns. */
+function monasticFromPrompt(input: string, seed: string): WorldSetting | undefined {
+  const q = normalize(input);
+  const site = MONASTIC_SITES.find((m) => m.keys.some((k) => new RegExp(`\\b${k.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&")}\\b`, "i").test(q)));
+  const generic = !site && /\b(?:monaster(?:y|ies)|abbey|priory|convent|nunnery|lavra|vihara|mahavihara|gompa)\b/i.test(q);
+  if (!site && !generic) return undefined;
+
+  const explicitYear = dateFromPrompt(input, -1000001);
+  const wantFemale = /\b(?:nun|abbess|prioress|convent|nunnery|bhikkhuni|sister)\b/i.test(q);
+  const wantPilgrim = /\b(?:pilgrim|visitor|travell?er|guest)\b/i.test(q);
+  const explicitRole = /\b(?:abbot|abbess|prior|prioress|hegumen|hieromonk|khenpo|lama|geshe|cantor|cantrix|armarius|infirmarian|cellarer|almoner|gatekeeper|novice|samanera|bhikkhu|bhikkhuni|scriptorium monk|sutra monk|herbalist monk|garden monk|amchi|monk|nun)\b/i.exec(input)?.[0];
+
+  let base: WorldSetting;
+  let kind: NonNullable<WorldSetting["monastic"]>;
+  if (site) {
+    const year = explicitYear === -1000001 ? site.year : Math.max(site.years[0], Math.min(site.years[1], explicitYear));
+    const anchor = places.find((p) => p.id === site.placeId) ?? places[0];
+    base = {
+      ...settingFor({
+        ...anchor,
+        name: site.name,
+        lon: site.lon,
+        lat: site.lat,
+        culture: site.culture,
+        climate: site.climate,
+        architecture: site.architecture,
+        water: site.water,
+        settlement: "city",
+        population: 6500,
+      }, year),
+      location: site.name,
+    };
+    kind = wantFemale && MONASTIC_PROFILES[site.kind].tradition === "christian" ? "christian-convent" : site.kind;
+  } else {
+    const stripped = input
+      .replace(/\b(?:a|an|the|in|at|of|inside|to)\s+(?:christian|catholic|orthodox|benedictine|cistercian|buddhist|theravada|mahayana|zen|chan|tibetan)?\s*(?:monaster(?:y|ies)|abbey|priory|convent|nunnery|lavra|vihara|mahavihara|gompa)\b/gi, " ")
+      .replace(/\b(?:christian|catholic|orthodox|benedictine|cistercian|buddhist|theravada|mahayana|zen|chan|tibetan|monk|nun|abbot|abbess|novice|bhikkhu|bhikkhuni|lama|pilgrim|visitor)\b/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    const resolved = stripped && !/^(?:a|an|the|in|at|of|person|someone)?$/i.test(stripped)
+      ? resolvePrompt(stripped, seed, false)
+      : undefined;
+    if (resolved && "setting" in resolved) {
+      base = { ...resolved.setting, settlement: "city", population: Math.min(12000, Math.max(4500, resolved.setting.population ?? 6500)) };
+      kind = monasticKindFor(base, input);
+      const prof = monasticProfile(kind)!;
+      base = { ...base, location: `${base.location} (${prof.label})` };
+    } else {
+      const wantBuddhist = /\b(?:buddh|theravada|mahayana|zen|chan|tibetan|vihara|gompa|bhikkhu|lama|sutra)\b/i.test(q);
+      const pool = MONASTIC_SITES.filter((m) =>
+        wantFemale ? m.kind === "christian-convent"
+        : wantBuddhist ? MONASTIC_PROFILES[m.kind].tradition === "buddhist"
+        : /\b(?:christian|catholic|orthodox|abbey|priory|lavra|benedictine|cistercian)\b/i.test(q) ? MONASTIC_PROFILES[m.kind].tradition === "christian"
+        : true,
+      );
+      const picked = pool[Math.floor(random(seed, "monastic-site", q) * pool.length)] ?? MONASTIC_SITES[0];
+      const year = explicitYear === -1000001 ? picked.year : explicitYear;
+      const anchor = places.find((p) => p.id === picked.placeId) ?? places[0];
+      base = {
+        ...settingFor({
+          ...anchor,
+          name: picked.name,
+          lon: picked.lon,
+          lat: picked.lat,
+          culture: picked.culture,
+          climate: picked.climate,
+          architecture: picked.architecture,
+          water: picked.water,
+          settlement: "city",
+          population: 6500,
+        }, year),
+        location: picked.name,
+      };
+      kind = picked.kind;
+    }
+  }
+
+  const profile = MONASTIC_PROFILES[kind];
+  const sex = wantFemale ? "female" : profile.sex;
+  const role = wantPilgrim
+    ? "Pilgrim"
+    : explicitRole
+      ? explicitRole[0].toUpperCase() + explicitRole.slice(1)
+      : profile.roles[Math.floor(random(seed, "monastic-player-role", q) * profile.roles.length)];
+  return populateCharacter(
+    {
+      ...base,
+      settlement: "city",
+      monastic: kind,
+      role,
+      characterName: role,
+      brief: { ...base.brief, work: wantPilgrim ? "pilgrim" : "monastic", sex },
+    },
+    seed,
+  );
+}
+
 /** Builds a ready-to-play WorldSetting for Settings → Developer → "Go to the theater". */
 export function theaterViewerSetting(
   presetId: string,
@@ -406,6 +505,20 @@ export function resolveSetting(input: string, seed = "earth-2"): ReturnType<type
   const sick = AILMENT_WORDS.map(([w, c]) => [words(`(?:${w})${NOT_A_PATIENT}`), c] as const).filter(([w]) => w.test(input));
   const ailment = !sick.length ? undefined : sick.find(([, c]) => c)?.[1] ?? ANY_AILMENT[Math.floor(random(seed, "ailment", input) * ANY_AILMENT.length)];
   const sky = WEATHER_WORDS.map(([w, c]) => [words(w), c] as const).filter(([w]) => w.test(input));
+  const monasticStart = !OVERLOOK_PROMPT.test(input) ? monasticFromPrompt(input, seed) : undefined;
+  if (monasticStart) {
+    const condition = !ill.length ? undefined : ill.find(([, c]) => c)?.[1] ?? ANY_CONDITION[Math.floor(random(seed, "condition", input) * ANY_CONDITION.length)];
+    const weather = sky[0]?.[1], season = weather && weatherSeason[weather];
+    const named = /\b(?:spring|summer|autumn|fall|winter)\b/i.test(input);
+    const setting = {
+      ...monasticStart,
+      ...(condition ? { condition } : {}),
+      ...(ailment ? { ailment } : {}),
+      ...(weather ? { weather } : {}),
+      ...(season && !named ? { season } : {}),
+    };
+    return { setting, description: describeSetting(setting), needsInterpretation: false };
+  }
   const theatre = !OVERLOOK_PROMPT.test(input) ? theatreStartFromPrompt(input) : undefined;
   if (theatre) {
     const condition = !ill.length ? undefined : ill.find(([, c]) => c)?.[1] ?? ANY_CONDITION[Math.floor(random(seed, "condition", input) * ANY_CONDITION.length)];

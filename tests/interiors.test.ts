@@ -1692,6 +1692,71 @@ it("runs functional hospitals: clinical shifts, player ward admission, dispensar
   expect(pe.state.events.some((ev) => /wake in (?:a |the ).*ward/i.test(ev.text))).toBe(true);
 });
 
+it("persists observatory sky logs, publishes ephemerides, closes the scriptorium-to-dispensary loop, and generates functional Christian and Buddhist monastic towns", async () => {
+  const { SCHOLAR_CARDS } = await import("../src/content/cards/scholar");
+  const { recipeFor } = await import("../src/content/economy/recipes");
+  expect(SCHOLAR_CARDS.length).toBeGreaterThanOrEqual(20);
+  expect(recipeFor(livelihoodById("monastic")!)).toBeDefined();
+
+  // Phase 2: Observatory persistence + discovery bonus + star-table publication + scriptorium closed-loop items.
+  const obsStart = resolveSetting("An astronomer in Oxford, 1885", "obs-phase2");
+  if ("error" in obsStart) throw Error(obsStart.error);
+  const oe = createSettingSession(obsStart.setting, "obs-phase2");
+  const coinBefore = oe.state.player.inventory.coin ?? 0;
+  oe.execute({ type: "observe", targetId: "jupiter", name: "Jupiter", line: "Jupiter: 34° 12′, in the south", notable: "Jovian moons logged" });
+  oe.execute({ type: "observe", targetId: "Alp UMi", name: "Polaris", line: "Polaris: 51° 45′, in the north", notable: "latitude fixed by pole star" });
+  expect(oe.state.skyLog).toHaveLength(2);
+  expect(oe.state.player.inventory.coin).toBeGreaterThan(coinBefore);
+  oe.execute({ type: "observe", targetId: "ephemeris", name: "Star table", line: "Compiled 2 sightings", compile: true });
+  expect(oe.state.player.inventory["star-ephemeris"]).toBeGreaterThanOrEqual(1);
+  expect(oe.state.player.inventory["scholar-pass"]).toBe(1);
+  // Scriptorium produces pressed-herbarium for botanical folios and rare-codex for general folios.
+  oe.execute({ type: "craftwork", site: "scriptorium", ok: true, label: "Copied & catalogued \"Physic Garden Herbal & Materia Medica\"" });
+  expect(oe.state.player.inventory["pressed-herbarium"]).toBeGreaterThanOrEqual(1);
+  oe.execute({ type: "craftwork", site: "scriptorium", ok: true, label: "Copied & catalogued \"Illuminated Psalter & Abbey Chronicle\"" });
+  expect(oe.state.player.inventory["rare-codex"]).toBeGreaterThanOrEqual(1);
+
+  // Phase 3: Named & generic Christian and Buddhist monastic town prompts.
+  for (const [prompt, expectedKind] of [
+    ["Cluny 1120", "benedictine-abbey"],
+    ["Mount Athos 1350", "orthodox-lavra"],
+    ["Bingen convent 1160", "christian-convent"],
+    ["Nalanda 700", "mahayana-monastery"],
+    ["Anuradhapura monastery 980", "theravada-vihara"],
+    ["Sera monastery 1650", "tibetan-gompa"],
+    ["A Buddhist monastery in Kyoto 1250", "mahayana-monastery"],
+  ] as const) {
+    const r = resolveSetting(prompt, "mon-resolve");
+    if ("error" in r) throw Error(`${prompt}: ${r.error}`);
+    expect(r.setting.monastic, prompt).toBe(expectedKind);
+    expect(r.setting.settlement, prompt).toBe("city");
+  }
+
+  // Generate full Christian abbey town (Cluny 1120) and Buddhist monastery town (Koyasan 1200).
+  const monasticRoleRe = /monk|nun|abbot|abbess|prior|prioress|hegumen|hieromonk|bhikkhu|bhikkhuni|samanera|lama|khenpo|geshe|novice/i;
+  for (const [prompt, routineRe] of [
+    ["Cluny 1120", /matins|vespers|chapter|scriptorium|infirmary|abbey|monastery/i],
+    ["Koyasan 1200", /dawn chanting|alms round|sutra|evening chanting|monastery|vihara/i],
+  ] as const) {
+    const res = resolveSetting(prompt, "mon-town");
+    if ("error" in res) throw Error(`${prompt}: ${res.error}`);
+    const me = createSettingSession(res.setting, "mon-town");
+    const humans = me.state.actors.filter((a) => a.kind === "human");
+    expect(humans.length, `${prompt} should populate monastic residents`).toBeGreaterThan(10);
+    for (const a of humans) {
+      expect(a.role, `${prompt} resident ${a.name} should hold a monastic role`).toMatch(monasticRoleRe);
+      expect(a.age ?? 25, `${prompt} resident ${a.name} should not be a young child`).toBeGreaterThanOrEqual(15);
+      expect(a.relations?.some((rel) => rel.kind === "partner"), `${prompt} celibate resident`).toBeFalsy();
+    }
+    expect(me.world.places.some((p) => p.claim.startsWith("religious-")), `${prompt} abbey church / Buddha hall`).toBe(true);
+    expect(me.world.places.some((p) => p.claim.startsWith("scholar-")), `${prompt} cloister / scriptorium`).toBe(true);
+    expect(me.world.places.some((p) => p.institution === "hospital"), `${prompt} monastic infirmary`).toBe(true);
+    expect(me.world.enclosures.length, `${prompt} perimeter wall`).toBeGreaterThan(0);
+    const anyRoutine = humans.map((a) => me.world.itinerary?.(a.id)).find((r) => r && r.segments.length > 0);
+    expect(anyRoutine?.segments.some((st) => routineRe.test(st.label)), `${prompt} canonical hours / sangha routine`).toBe(true);
+  }
+});
+
 describe("towers", () => {
   const towerIn = (prompt: string, frames: string, seed = "plan") => {
     const resolved = resolveSetting(prompt, "tower");

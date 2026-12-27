@@ -183,4 +183,25 @@ export const foundationRecipes: Recipe[] = [
       ] },
     ],
   },
+  {
+    ids: ["monastic"],
+    rate: 0.4, rises: 5, skill: "speech", wiki: ["Monasticism", "Rule of Saint Benedict", "Sangha"], stations: ["desk", "bench"],
+    day: [
+      { title: "Ora et Labora in the abbey", when: { bounds: [-18, 25, 50, 72] }, steps: [
+        { name: "matins", task: "Chant Matins and Lauds in the abbey church and attend morning Chapter", at: "shrine", scene: "rest", card: "monastic-hours", hours: 2 },
+        { name: "labour", task: "Copy manuscripts in the scriptorium, tend the physic garden, or nurse the infirmary", at: "workplace", scene: "craft", card: "monastic-labour", hours: 4 },
+        { name: "vespers", task: "Distribute bread at the almonry gate and return to choir for Vespers", at: "shrine", scene: "rest", card: "monastic-gate", hours: 2 },
+      ] },
+      { title: "A day in the Sangha", when: { bounds: [65, -10, 150, 50] }, steps: [
+        { name: "alms", task: "Chant at dawn in the main hall and walk the morning alms round", at: "shrine", scene: "walk", card: "monastic-alms", hours: 2 },
+        { name: "study", task: "Copy sutras, join the courtyard dharma debate, or tend the monastic infirmary", at: "workplace", scene: "craft", card: "monastic-debate", hours: 4 },
+        { name: "lamps", task: "Sweep the stupa court, welcome pilgrims, and light the evening lamps for chanting", at: "shrine", scene: "rest", card: "monastic-hours", hours: 2 },
+      ] },
+      { title: "A day in the monastery", steps: [
+        { name: "office", task: "Attend dawn prayer and morning reading in the cloister", at: "shrine", scene: "rest", card: "monastic-hours", hours: 2 },
+        { name: "work", task: "Keep your appointed monastery duty in the scriptorium, garden, or infirmary", at: "workplace", scene: "craft", card: "monastic-labour", hours: 4 },
+        { name: "evening", task: "Welcome travellers at the gate and gather for evening chanting", at: "shrine", scene: "rest", card: "monastic-gate", hours: 2 },
+      ] },
+    ],
+  },
 ];

@@ -676,6 +676,8 @@ export type PlayerCommand =
   | { type: "care"; target: string; treatment: import("../content/health/infections").Treatment }
   /** Clinical examination and treatment of a ward or outpatient case from a hospital clinic desk. */
   | { type: "triage"; target: string; treatment: import("../content/health/infections").Treatment; note?: string }
+  /** Astronomical sighting or compiled star-table publication at an observatory instrument. */
+  | { type: "observe"; targetId: string; name: string; line: string; notable?: string; compile?: boolean }
   /** A sitting at a gaming table, settled when the player gets up: coin won or lost and the time it took. */
   | { type: "gamble"; game: string; net: number; minutes: number; outcome?: "caught" | "thrown-out" }
   /** A spell at the fishing grounds, settled when the player stops: what came out of the water and the time it took. */
@@ -943,6 +945,8 @@ export type Snapshot = {
   economy?: Economy;
   /** Every kind of fish the player has landed: how many, and the heaviest. */
   fishLog?: Record<ItemId, { n: number; best: number }>;
+  /** Dated astronomical sightings recorded at observatories across this life. */
+  skyLog?: { id: string; name: string; line: string; day: number; year: number; notable?: string }[];
   /** A computer the player has sat down at and the screen has not yet opened for. */
   computer?: import("../content/computers").ComputerSite;
   /** What the player's day has held so far, for the evening's account. */

@@ -222,11 +222,18 @@ export const officeRecipes: Recipe[] = [
   {
     ids: ["scientist"],
     rate: 2.5, rises: 8, paid: "wage", boss: "laboratory director", skill: "crafting", wiki: ["Research and development", "Laboratory"],
-    day: { title: "A day in the laboratory", steps: [
-      { name: "set up", task: "Clean the glassware and set up the apparatus", at: "workplace", scene: "craft", hours: 2 },
-      { name: "run", task: "Run the trial and write down the readings", at: "workplace", scene: "craft", hours: 4 },
-      { name: "write", task: "Write up the results for the {boss}", at: "workplace", scene: "craft", hours: 2 },
-    ] },
+    day: [
+      { title: "Experiments in natural philosophy", when: { years: [-500, 1860] }, steps: [
+        { name: "apparatus", task: "Calibrate the brass balances, lenses and glassware", at: "workplace", scene: "craft", hours: 2 },
+        { name: "trial", task: "Run the day's trial and enter careful measurements in the notebook", at: "workplace", scene: "craft", card: "scholar-study", hours: 4 },
+        { name: "correspond", task: "Write up your findings for the academy and check the meridian tables", at: "workplace", scene: "craft", card: "scholar-sky", hours: 2 },
+      ] },
+      { title: "A day in the laboratory", when: { years: [1860, 10001] }, steps: [
+        { name: "set up", task: "Clean the glassware and calibrate the laboratory apparatus", at: "workplace", scene: "craft", hours: 2 },
+        { name: "run", task: "Run the trial and log the readings cleanly", at: "workplace", scene: "craft", card: "scholar-study", hours: 4 },
+        { name: "write", task: "Write up the results and review proofs for the {boss}", at: "workplace", scene: "craft", card: "scholar-lecture", hours: 2 },
+      ] },
+    ],
   },
   {
     ids: ["lawyer"],

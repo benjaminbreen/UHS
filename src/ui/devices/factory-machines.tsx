@@ -2931,12 +2931,54 @@ export function GovAssemblyMachine({ model, world, audio, onClose, onOutcome }: 
 
 /** Interactive Scriptorium & Manuscript Study Desk (collate text, ink/illuminate, proof glosses, register volume). */
 export function ScriptoriumMachine({ model, world, audio, onClose, onOutcome }: Shell) {
-  const works = [
-    { title: "On the Motions of the Spheres", tag: "ASTRONOMY" },
-    { title: "Herbal & Materia Medica", tag: "BOTANY" },
-    { title: "Chronicle of the Seven Seas", tag: "GEOGRAPHY" },
-    { title: "Elements of Plane Geometry", tag: "MATHEMATICS" },
-  ] as const;
+  const works = world.year >= 1950
+    ? [
+        { title: "Journal of Observational Astrophysics", tag: "ASTRONOMY" },
+        { title: "Regional Botanical & Herbarium Survey", tag: "BOTANY" },
+        { title: "Monograph on Molecular Chemistry", tag: "SCIENCE" },
+        { title: "Archival History & Diplomatic Corpus", tag: "HISTORY" },
+      ]
+    : world.year >= 1650 && (world.culture === "european" || world.culture === "anglo-american")
+      ? [
+          { title: "Treatise on Opticks & Planetary Ephemeris", tag: "ASTRONOMY" },
+          { title: "Physic Garden Herbal & Materia Medica", tag: "BOTANY" },
+          { title: "Philosophical Transactions & Natural History", tag: "SCIENCE" },
+          { title: "Elements of Fluxions & Geometry", tag: "MATHEMATICS" },
+        ]
+      : world.culture === "middle-eastern" || world.culture === "islamic"
+        ? [
+            { title: "Zij Star Tables & Planetary Longitudes", tag: "ASTRONOMY" },
+            { title: "Canon of Medicine & Herbal Simples", tag: "BOTANY" },
+            { title: "Book of Roads & Kingdoms", tag: "GEOGRAPHY" },
+            { title: "Compendious Book on Algebra", tag: "MATHEMATICS" },
+          ]
+        : world.culture === "south-asian" || world.culture === "southeast-asian"
+          ? [
+              { title: "Lotus Sutra & Prajnaparamita Gloss", tag: "SUTRA" },
+              { title: "Ayurvedic Herbal & Materia Medica", tag: "BOTANY" },
+              { title: "Siddhanta Lunar Calendar & Ephemeris", tag: "ASTRONOMY" },
+              { title: "Nyaya Treatise on Logic & Debate", tag: "PHILOSOPHY" },
+            ]
+          : world.culture === "east-asian"
+            ? [
+                { title: "Imperial Star Calendar & Ephemeris", tag: "ASTRONOMY" },
+                { title: "Compendium of Materia Medica (Bencao)", tag: "BOTANY" },
+                { title: "Sutra Commentary & Woodblock Proof", tag: "SUTRA" },
+                { title: "Annals of the Grand Historian (Shiji)", tag: "HISTORY" },
+              ]
+            : world.culture === "mesoamerican"
+              ? [
+                  { title: "Tonalpohualli Sacred Calendar Codex", tag: "ASTRONOMY" },
+                  { title: "Badianus Herbal & Medicinal Roots", tag: "BOTANY" },
+                  { title: "Tribute & Lineage Annals", tag: "HISTORY" },
+                  { title: "Songs of the Tlamatinime Sages", tag: "POETRY" },
+                ]
+              : [
+                  { title: "On the Motions of the Spheres & Computus", tag: "ASTRONOMY" },
+                  { title: "Dioscorides Herbal & Materia Medica", tag: "BOTANY" },
+                  { title: "Illuminated Psalter & Abbey Chronicle", tag: "CODEX" },
+                  { title: "Elements of Plane Geometry", tag: "MATHEMATICS" },
+                ];
   const [idx, setIdx] = useState(0);
   const [collated, setCollated] = useState(false);
   const [inked, setInked] = useState(false);

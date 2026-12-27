@@ -5,6 +5,7 @@ import { beliefOptions } from "../../beliefs";
 import { populationFor } from "../../characters/resolve";
 import type { WorldSetting } from "../../geography/types";
 import { placeById } from "../../geography/places";
+import { monasticProfile } from "../monasteries";
 import type { ReligiousProfile, ReligiousRule } from "./types";
 import { europeReligious } from "./europe";
 import { americasReligious } from "./americas";
@@ -43,6 +44,11 @@ function matchesSite(s: WorldSetting) {
 }
 
 export function religiousProfile(s: WorldSetting): ReligiousProfile | undefined {
+  if (s.monastic) {
+    const mon = monasticProfile(s.monastic);
+    const exact = mon && rules.find((p) => p.id === mon.religiousId);
+    if (exact) return exact;
+  }
   const here = matchesSite(s);
   return rules.find(p => !p.congregationOnly && here(p));
 }
@@ -58,6 +64,7 @@ export function sanctuarySchool(site: ReligiousProfile, year: number, seed: stri
 
 export function neighborhoodCongregations(s: WorldSetting, primary: ReligiousProfile, primarySchool: string | undefined,
   radius: number, seed: string, siteId: string) {
+  if (s.monastic) return [];
   if ((s.settlement !== "city" && s.settlement !== "port") || radius < 35) return [];
   const groups = populationFor(s)?.groups ?? [{community: undefined, share: 100}];
   const residents = groups.flatMap(g => beliefOptions(s, g.community).map(o =>

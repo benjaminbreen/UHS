@@ -106,4 +106,15 @@ export const foundationLivelihoods: readonly Livelihood[] = [
       { scope: { years: [1100, 1800], bounds: [-11, 35, 35, 62] }, label: "Barber-Surgeon" },
       { scope: { years: [1950, 10001] }, label: "Hospital Surgeon" },
     ] },
+  // Resident Christian and Buddhist monastics inside self-contained monastic communities.
+  { id: "monastic", label: "Monk", activity: "At the rite", tier: "town", years: [-400, 10001],
+    weight: 0, rank: "middling",
+    inventory: { water: 1, bread: 1, ledger: 1 },
+    labels: [
+      { scope: { years: [500, 1900], bounds: [-11, 35, 19, 62] }, label: "Benedictine Monk" },
+      { scope: { years: [400, 10001], bounds: [19, 34, 48, 64] }, label: "Orthodox Monk" },
+      { scope: { years: [-300, 10001], bounds: [68, 5, 108, 30] }, label: "Bhikkhu Monk" },
+      { scope: { years: [400, 10001], bounds: [100, 18, 146, 46] }, label: "Buddhist Monk" },
+      { scope: { years: [750, 10001], bounds: [76, 27, 104, 37] }, label: "Tibetan Monk" },
+    ] },
 ];

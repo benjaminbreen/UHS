@@ -9,6 +9,7 @@ import {
 } from "../ecology/profiles";
 import { z } from "zod";
 import { patterns } from "../settlements/profiles";
+import { monasticKinds } from "../settlements/monasteries";
 import { cultures } from "../history/types";
 import { requestableConditions } from "../health/conditions";
 import { requestableAilments } from "../health/ailments";
@@ -241,6 +242,7 @@ export const settingSchema = z
     water: z.enum(waters),
     settlement: z.enum(forms),
     settlementPattern: z.enum(patterns).optional(),
+    monastic: z.enum(monasticKinds).optional(),
     /** Gazetteer population at this date; sizes the footprint, nothing else. */
     population: z.number().int().min(0).optional(),
     architecture: z.enum(architectures),

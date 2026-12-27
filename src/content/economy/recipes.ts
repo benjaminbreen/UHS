@@ -1062,14 +1062,26 @@ const recipes: Recipe[] = [
     rises: 7,
     skill: "speech",
     wiki: ["Teacher"],
-    day: {
-      title: "A day of teaching",
-      steps: [
-        { name: "prepare", task: "Set the day's lessons", at: "home", scene: "craft", hours: 1 },
-        { name: "teach", task: "Teach the children their letters and sums", at: "workplace", scene: "talk", hours: 5 },
-        { name: "visit", task: "Call on a family about a child who stays away", at: "client", client: true, scene: "talk", hours: 1 },
-      ],
-    },
+    day: [
+      {
+        title: "Keeping the schoolroom",
+        when: { years: [-2000, 1900] },
+        steps: [
+          { name: "prepare", task: "Trim quills, chalk the slates and set the day's copy lines", at: "home", scene: "craft", hours: 1 },
+          { name: "teach", task: "Hear the pupils recite their letters, verses and sums", at: "workplace", scene: "talk", card: "scholar-lecture", hours: 5 },
+          { name: "visit", task: "Call on a household about a missing pupil and check copybooks", at: "client", client: true, scene: "talk", card: "scholar-study", hours: 1 },
+        ],
+      },
+      {
+        title: "A day of teaching",
+        when: { years: [1900, 10001] },
+        steps: [
+          { name: "prepare", task: "Prepare the day's lesson plan and mark exercise books", at: "home", scene: "craft", hours: 1 },
+          { name: "teach", task: "Lead the morning classes and question the pupils at the board", at: "workplace", scene: "talk", card: "scholar-lecture", hours: 5 },
+          { name: "review", task: "Meet a parent and file the attendance register", at: "client", client: true, scene: "talk", card: "scholar-study", hours: 1 },
+        ],
+      },
+    ],
   },
   {
     activities: ["Standing watch"],

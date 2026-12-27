@@ -25,6 +25,8 @@ The owner keeps this list.
 
 ## Recent milestones
 
+- December 25: **Observatory, academic/scientific gameplay, and self-contained Christian & Buddhist monastic towns**:
+  persistent `skyLog` with notable celestial discovery bonuses, dark-sky waiting, and `"star-ephemeris"` table publication in `Observatory.tsx`; regional/era folios in `ScriptoriumMachine` producing `"pressed-herbarium"`, `"star-ephemeris"`, and `"rare-codex"` (closing the botanical-to-hospital dispensary loop); 12 scholarly/scientific + 8 monastic choice cards and multi-era `schoolteacher`, `scientist`, and `monastic` workdays; and full walled Christian (`benedictine-abbey`, `orthodox-lavra`, `christian-convent`) and Buddhist (`theravada-vihara`, `mahayana-monastery`, `tibetan-gompa`) monastic towns (`Cluny`, `Mount Athos`, `Bingen`, `Nalanda`, `Koyasan`, `Shaolin`, `Sera`, etc., plus generic prompts) where every resident is a celibate monk/nun/novice following canonical hours or Sangha routines.
 - December 24: the real night sky. "Look at the sky" shows the stars, planets, Moon,
   eclipses and comets of that night and place, under the names people there used
   ([TIME.md](TIME.md#the-night-sky)). Observatories measure the same sky.

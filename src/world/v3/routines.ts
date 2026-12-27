@@ -10,6 +10,7 @@ import { beliefsForActor } from "../../content/beliefs";
 import { localCongregation } from "../../content/settlements/religious";
 import { livelihoodById } from "../../content/characters/livelihoods";
 import { clinicalDuties, dispensaryDuties, wardDuties } from "../../content/settlements/worksites/hospitals";
+import { monasticProfile } from "../../content/settlements/monasteries";
 import { prepareLocalWork } from "./employment";
 import { carryKit, withLoads } from "../../content/economy/carrying";
 import { goodsOf } from "../../content/economy/goods";
@@ -42,6 +43,78 @@ import { MAX_WADING_DEPTH, waterDepthAt } from "../../core/water-field";
 import { buildingRoofCells } from "../../content/graphics/models";
 import { asDoing, type AgendaItem } from "../../core/agenda";
 import type { Festival, PlaceWant } from "../../content/days/types";
+function monasticRoutine(
+  plan: SettlementPlan,
+  seed: string,
+  id: string,
+  home: Point,
+  role: string,
+  tradition: "christian" | "buddhist",
+): Station[] {
+  const sanctuary = plan.places.find((p) => p.claim.startsWith("religious-"));
+  const cloister = plan.places.find((p) => p.claim.startsWith("scholar-"));
+  const hospital = plan.places.find((p) => p.institution === "hospital");
+  const gate = plan.enclosures[0]?.gate ?? sanctuary?.entrance ?? home;
+  const well = wellAt(plan, home);
+  const r = role.toLowerCase();
+
+  const dawnOffice: Station = sanctuary
+    ? inside(plan, sanctuary.entrance, tradition === "christian" ? "Chanting Matins and Lauds" : "Dawn chanting and meditation", 80, sanctuary.id)
+    : { pos: home, activity: "rest", label: tradition === "christian" ? "Chanting Matins and Lauds" : "Dawn chanting and meditation", minutes: 80 };
+
+  const secondHour: Station = tradition === "buddhist"
+    ? { pos: nearby(plan, seed, `${id}-alms`, gate), activity: "visit", label: "Walking the morning alms round", minutes: 75 }
+    : cloister
+      ? inside(plan, cloister.entrance, "Attending Chapter in the cloister", 75, cloister.id)
+      : sanctuary
+        ? inside(plan, sanctuary.entrance, "Attending morning Chapter", 75, sanctuary.id)
+        : { pos: nearby(plan, seed, `${id}-chap`, home), activity: "visit", label: "Attending morning Chapter", minutes: 75 };
+
+  const dutyStation = (minutes: number): Station => {
+    if (hospital && /infirm|amchi|physician|herbal/.test(r)) {
+      return inside(plan, hospital.entrance, "Tending the sick in the monastic infirmary", minutes, hospital.id);
+    }
+    if (cloister && /scriptorium|armarius|sutra|woodblock|thangka|iconograph|geshe|dharma|teacher|cantor|prior|abbot|abbess|hegumen|khenpo|lama/.test(r)) {
+      const label = tradition === "buddhist" ? "Copying sutras and debating in the vihara" : "Copying manuscripts in the scriptorium";
+      return inside(plan, cloister.entrance, label, minutes, cloister.id);
+    }
+    if (/gate|almoner|bell/.test(r)) {
+      return { pos: nearby(plan, seed, `${id}-gate`, gate), activity: "work", label: "Keeping the monastery gate and almonry", minutes };
+    }
+    if (well && /garden|herbal|kitchen|tenzo|cellar|bake|lay/.test(r)) {
+      return { pos: nearby(plan, seed, `${id}-garden`, well), activity: "work", label: "Tending the monastery garden and stores", minutes };
+    }
+    const field = plan.plots.find((p) => p.kind === "field");
+    if (field) {
+      return { pos: nearby(plan, seed, `${id}-field`, field.access), activity: "work", label: "Working the monastery grounds", minutes };
+    }
+    return cloister
+      ? inside(plan, cloister.entrance, tradition === "buddhist" ? "Sweeping the court and studying sutras" : "Reading in the abbey cloister", minutes, cloister.id)
+      : { pos: nearby(plan, seed, `${id}-work`, sanctuary?.entrance ?? home), activity: "work", label: "Keeping monastery duties", minutes };
+  };
+
+  const refectory: Station = {
+    pos: nearby(plan, seed, `${id}-refectory`, home),
+    activity: "rest",
+    label: tradition === "christian" ? "Taking the silent refectory meal" : "Taking the midday sangha meal",
+    minutes: 55,
+  };
+
+  const vespers: Station = sanctuary
+    ? inside(plan, sanctuary.entrance, tradition === "christian" ? "Singing Vespers in the choir" : "Evening chanting and lighting the lamps", 85, sanctuary.id)
+    : { pos: home, activity: "rest", label: tradition === "christian" ? "Singing Vespers in the choir" : "Evening chanting and lighting the lamps", minutes: 85 };
+
+  return [
+    dawnOffice,
+    secondHour,
+    dutyStation(175),
+    refectory,
+    dutyStation(155),
+    vespers,
+    night(home),
+  ];
+}
+
 /** Ordered from the evening rest, so the leftover hours of a short routine
  * lengthen the night instead of padding an errand. */
 const night = (home: Point): Station => ({
@@ -393,6 +466,12 @@ export function memberRoutine(
   /** The shop the household buys from, where it has one. */
   market?: { pos: Point; label: string },
 ): Station[] {
+  const mon = plan.site.pack?.setting?.monastic ? monasticProfile(plan.site.pack.setting.monastic) : undefined;
+  if (mon) {
+    const actor = plan.actors.find((a) => a.id === id);
+    const site = plan.work.get(id);
+    return monasticRoutine(plan, seed, id, home, actor?.role ?? site?.role ?? mon.noviceRole, mon.tradition);
+  }
   const when = era(year);
   const water = wellAt(plan, home);
   const doors = neighbours(plan, id, home);
@@ -1061,6 +1140,10 @@ export function routineFor(
       {pos:member.nets,activity:"work",label:"Cleaning and stowing fishing gear",minutes:35},
       socialStop(plan,seed,id,home,actor,pack.setting),night(home),
     ];
+  }
+  const mon = pack.setting?.monastic ? monasticProfile(pack.setting.monastic) : undefined;
+  if (mon) {
+    return monasticRoutine(plan, seed, id, home, actor?.role ?? site.role ?? mon.noviceRole, mon.tradition);
   }
   if (site.employment?.kind === "hospital") {
     const ward = site.employment.id;

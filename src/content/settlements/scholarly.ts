@@ -12,6 +12,7 @@
  *     madrasa classroom wired as a working school venue for teachers and children.
  */
 import type { WorldSetting } from "../geography/types";
+import { monasticProfile } from "./monasteries";
 import type { PrecinctSiting } from "./precincts";
 
 export type ScholarComplexId =
@@ -533,16 +534,17 @@ export function scholarComplexFor(
     roleText,
   );
 
+  const mon = s.monastic ? monasticProfile(s.monastic) : undefined;
   const historic = HISTORIC_SEATS.find(
     (h) => h.match.test(placeName) && s.year >= h.years[0] && s.year <= h.years[1],
   );
-  const family = historic?.family ?? scholarFamilyFor(s);
+  const family = mon?.scholarFamily ?? historic?.family ?? scholarFamilyFor(s);
   if (!family) return undefined;
   const spec = SCHOLAR_COMPLEXES[family];
 
   // Scale procedurally by settlement size, population, historic standing, or scholarly start prompt.
   let tier: ScholarScaleTier | undefined;
-  if (historic || r >= 70 || pop >= 45000 || (scholarlyPrompt && r >= 48)) {
+  if (mon || historic || r >= 70 || pop >= 45000 || (scholarlyPrompt && r >= 48)) {
     tier = "grand";
   } else if (r >= 44 || pop >= 8000 || (scholarlyPrompt && r >= 28)) {
     tier = "college";
@@ -557,7 +559,7 @@ export function scholarComplexFor(
     /\b(astronom|observatory|star|planet|eclipse|calendar)\b/i.test(roleText);
   const hasConservatory =
     (tier === "grand" || /\b(botan|herb|physic|garden|naturalist)\b/i.test(roleText)) &&
-    s.year >= 1000 &&
+    (s.year >= 1000 || !!mon) &&
     (family === "medieval-abbey" || family === "collegiate-university" || family === "modern-campus");
 
   const shortPlace = placeName.split(",")[0].trim();

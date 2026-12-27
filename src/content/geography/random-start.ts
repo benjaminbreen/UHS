@@ -8,6 +8,7 @@ import { livelihoodById } from "../characters/livelihoods";
 import { pickMarketStart } from "../fairs";
 import { worksitesFor } from "../settlements/worksites";
 import { HOSPITAL_ROLES } from "../settlements/worksites/hospitals";
+import { MONASTIC_PROFILES, monasticKindForRandom } from "../settlements/monasteries";
 import { PLAGUES, type RequestedAilment } from "../health/ailments";
 import { workplaceFor } from "../characters/workplace";
 import { characterSex } from "../characters/generate";
@@ -350,7 +351,9 @@ function institutionStart(
   const studentShare = town && year >= -400
     ? (year >= 1945 ? 0.11 : year >= 1850 ? 0.07 : year >= 1500 ? 0.032 : mode === "any" ? 0.035 : 0.02)
     : hasRuralSchool ? (year >= 1945 ? 0.075 : 0.045) : 0;
-  const total = hospStaff + hospPatient + eduStaff + studentShare;
+  const monKind = town ? monasticKindForRandom(base) : undefined;
+  const monasticShare = !monKind ? 0 : mode === "any" ? 0.015 : 0.005;
+  const total = hospStaff + hospPatient + eduStaff + studentShare + monasticShare;
   if (!total) return undefined;
 
   const draw = random(seed, "institution-start");
@@ -411,12 +414,34 @@ function institutionStart(
     );
   }
 
-  const student = ctx.livelihoods.find((l) => l.id === "student") ?? (hasRuralSchool ? livelihoodById("student") : undefined);
-  if (!student || sexOdds(student, sex) <= 0) return undefined;
-  return populateCharacter(
-    { ...base, role: student.label, characterName: student.label, brief: { ...base.brief, work: student.id, ...briefSex } },
-    seed,
-  );
+  if (draw < hospStaff + hospPatient + eduStaff + studentShare) {
+    const student = ctx.livelihoods.find((l) => l.id === "student") ?? (hasRuralSchool ? livelihoodById("student") : undefined);
+    if (!student || sexOdds(student, sex) <= 0) return undefined;
+    return populateCharacter(
+      { ...base, role: student.label, characterName: student.label, brief: { ...base.brief, work: student.id, ...briefSex } },
+      seed,
+    );
+  }
+
+  if (monKind) {
+    const resolvedKind = sex === "female" && MONASTIC_PROFILES[monKind].tradition === "christian" ? "christian-convent" : monKind;
+    const profile = MONASTIC_PROFILES[resolvedKind];
+    if (sex !== "unspecified" && profile.sex !== sex) return undefined;
+    const role = profile.roles[Math.floor(workDraw * profile.roles.length)];
+    return populateCharacter(
+      {
+        ...base,
+        settlement: "city",
+        monastic: resolvedKind,
+        location: `${base.location} (${profile.label})`,
+        role,
+        characterName: role,
+        brief: { ...base.brief, work: "monastic", sex: profile.sex },
+      },
+      seed,
+    );
+  }
+  return undefined;
 }
 
 export function randomStart(mode: StartMode = "realistic") {
