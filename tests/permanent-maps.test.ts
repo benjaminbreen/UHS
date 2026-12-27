@@ -67,7 +67,7 @@ it("continues the coast across a border", () => {
   }
   expect(wet).toBeGreaterThan(0);
   expect(mismatch).toBeLessThanOrEqual(3);
-}, 60000);
+});
 it("starts land points on a land map", () => {
   let checked = 0;
   for (let i = 0; checked < 60 && i < 4000; i++) {
@@ -79,7 +79,7 @@ it("starts land points on a land map", () => {
     expect(permanentMap(mapForCoordinate({ lon, lat }), 1400).water, `${lon},${lat}`).toBe(false);
   }
   expect(checked).toBe(60);
-}, 30000);
+});
 it("names a map for its town, but never before the town exists", async () => {
   // The catalog point, on the Bosporus.
   const byzantium = mapForCoordinate({ lon: 29.0081, lat: 41.1069 });
@@ -259,7 +259,7 @@ it("bounds the existing generator without changing the underlying Earth terrain"
   expect(world.settlements).toHaveLength(0);
   expect(world.decoration(5000, 5000)).toBeUndefined();
   expect(world.prepare().plans).toHaveLength(0);
-}, 30000);
+});
 
 it("makes the squares beside a great city its suburbs, or settled country before its industry", async () => {
   const beijing = parseTile(mapForCoordinate({ lon: 116.4, lat: 39.9 }));

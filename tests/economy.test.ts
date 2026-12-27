@@ -141,7 +141,7 @@ it.runIf(!!process.env.FULL)("gives a 1987 US town groceries, beer and modern wo
   expect(e.state.player.age).toBeLessThan(56);
 });
 
-it("keeps generated Multan purchases and debts consistent with the actual suppliers", () => {
+it.runIf(!!process.env.FULL)("keeps generated Multan purchases and debts consistent with the actual suppliers", () => {
   const setting = settingFor(places.find((p) => p.id === "city-multan")!, -620);
   const e = createSettingSession({ ...setting, role: "Cook", character: { age: 48, hunger: 0, fatigue: 0 } }, "multan-credit");
   const households = e.state.households!;
@@ -1160,7 +1160,7 @@ it("draws a house its travellers by day and settles a tab by how they were kept"
   expect(Object.keys(houseKinds)).toContain(recipeFor({ id: "bartender", activity: "Keeping the house" } as never)!.hosts);
 });
 
-it("keeps an inn: people ask, the keeper draws and serves, and the till is counted at closing", () => {
+it.runIf(!!process.env.FULL)("keeps an inn: people ask, the keeper draws and serves, and the till is counted at closing", () => {
   const resolved = resolveSetting("Innkeeper in Canterbury 1380", "inn1");
   if ("error" in resolved) throw Error(resolved.error);
   const e = createSettingSession(resolved.setting, "inn1"), s = e.state;
@@ -1209,4 +1209,4 @@ it("keeps an inn: people ask, the keeper draws and serves, and the till is count
   expect(s.house!.served).toBeGreaterThan(3);
   expect(s.today?.made.coin ?? 0).toBeGreaterThan(0);
   expect(s.economy!.work!.done).toBe(true);
-}, 120000);
+});

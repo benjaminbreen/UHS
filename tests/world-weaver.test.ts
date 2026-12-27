@@ -185,7 +185,7 @@ describe("World Weaver setting resolution", () => {
     Object.assign(followUp.choices[0], { effect: "grant-any-item" });
     expect((await worldWeaver(request(), env, provider)).status).toBe(502);
   });
-  it("plays a named figure as themself: their work, people and aim, not a drawn trade", async () => {
+  it.runIf(!!process.env.FULL)("plays a named figure as themself: their work, people and aim, not a drawn trade", async () => {
     const alexandria = places.find((p) => p.id === "alexandria")!;
     const choice = {
       placeId: "alexandria", placeName: "Alexandria", lon: alexandria.lon, lat: alexandria.lat, year: -330,
@@ -273,7 +273,7 @@ describe("World Weaver setting resolution", () => {
     expect(s.record?.filter((r) => r.card === follow.id)).toHaveLength(1);
     // The opening answered, the rest of the day is the person's own.
     expect(engine.dailyGoals().find((g) => g.id === "day-of-work")?.text).toContain("a king of Macedon");
-  }, 60000);
+  });
   it("closes a missed opportunity and records it once", () => {
     const followUp = { within: 10, missed: "The cart leaves without you.", choices: [
       { label: "Take the seat", effort: "rush" as const, effect: "pay" as const, outcome: "You pay the driver." },
@@ -293,7 +293,7 @@ describe("World Weaver setting resolution", () => {
     expect(s.record?.filter((r) => r.card === "opening:follow")).toMatchObject([{ choice: -1, line: followUp.missed }]);
     expect(engine.validate({ type: "choose", card: "opening:follow", choice: 0 })).toBeTruthy();
   });
-  it("resolves every authored start, and sends a response to a building before its follow-up can be answered", () => {
+  it.runIf(!!process.env.FULL)("resolves every authored start, and sends a response to a building before its follow-up can be answered", () => {
     for (const row of authoredStarts) {
       const found = resolveSetting(`The ${row.keys[0].toUpperCase()}`, "authored");
       if ("error" in found) throw Error(`${row.keys[0]}: ${found.error}`);
@@ -329,7 +329,7 @@ describe("World Weaver setting resolution", () => {
     engine.act({ actionId: "tell", expectedRevision: s.revision, command: follow });
     expect(s.record?.at(-1)?.line).toMatch(/^The \w[\w ]* hears you out\.$/);
     expect(engine.awayFromRoutine).toBe(false);
-  }, 60000);
+  });
   it("gives every nested object in the model's schema the strict-mode shape", () => {
     const visit = (node: Record<string, unknown>): void => {
       if (node.type === "object" || (Array.isArray(node.type) && node.type.includes("object")))

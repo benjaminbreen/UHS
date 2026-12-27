@@ -241,7 +241,7 @@ it("moves wall-owned flat pixels cleared for living water into an underLiving ba
   expect(opaque).toBeGreaterThan(0);
 });
 
-it("keeps non-pier beach launches narrow and stamps wear beneath shore work stations", async () => {
+it.runIf(!!process.env.FULL)("keeps non-pier beach launches narrow and stamps wear beneath shore work stations", async () => {
   const { resolveSetting } = await import("../src/content/geography/resolve");
   const { packForSetting } = await import("../src/content/geography/pack");
   const { createSettlementWorld } = await import("../src/world/v3/generate");
@@ -380,7 +380,7 @@ it("bakes and selects all 4 procedural variants for coastal fishing and craft wo
   }
 });
 
-it("places outdoor craft stations with trodden groundWear in non-fishing craft yards", async () => {
+it.runIf(!!process.env.FULL)("places outdoor craft stations with trodden groundWear in non-fishing craft yards", async () => {
   const { resolveSetting } = await import("../src/content/geography/resolve");
   const { packForSetting } = await import("../src/content/geography/pack");
   const { createSettlementWorld } = await import("../src/world/v3/generate");

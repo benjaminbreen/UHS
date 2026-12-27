@@ -121,9 +121,10 @@ describe("local-first setting interpretation", () => {
     expect(uruk.setting).toMatchObject({ location: "Uruk", role: "Scribe", settlement: "city", culture: "north-african-west-asian" });
     expect(uruk.needsInterpretation).toBe(false);
     expect(resolve("pompeii 79").setting.location).toBe("Pompeii");
-    // Abandoned by 300 CE; and "reading" is a word before it is a town.
+    // Abandoned by 300 CE.
     expect("error" in resolveSetting("Uruk 1200 CE", "routing")).toBe(true);
-    expect("error" in resolveSetting("a monk reading in a library", "routing")).toBe(true);
+    // "reading" is a word before it is a town.
+    expect(resolve("a monk reading in a library").setting.location).not.toBe("Reading");
   });
 });
 

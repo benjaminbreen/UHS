@@ -724,7 +724,7 @@ it("dresses hair, hats and draped cloth by people and decade", () => {
 
 it("keeps the habit on Christian monks and nuns and the robe on Buddhist ones", () => {
   const dress = (label: string, sex: "male" | "female", culture: string, year: number, lon: number, lat: number, i: number) =>
-    wardrobeFor({ id: `monastic-${label}-${i}`, age: 45, sex, livelihood: "religious-specialist", roles: rolesFrom(label) },
+    wardrobeFor({ id: `monastic-${label}-${i}`, age: 45, sex, livelihood: i % 2 ? "monastic" : "religious-specialist", roles: rolesFrom(label) },
       { year, setting: place(culture, year, lon, lat) }, base);
   for (let i = 0; i < 8; i++) {
     expect(dress("Monk", "male", "european", 1300, 2.35, 48.85, i).garment).toBe("robe");

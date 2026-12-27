@@ -402,7 +402,7 @@ it.each([
       }
   }
   expect([...gaps]).toEqual([]);
-}, 120000);
+});
 
 it.each([
   "A railway labourer in London, 1900 CE",
@@ -412,7 +412,7 @@ it.each([
   if ("error" in resolved) throw Error(resolved.error);
   const e = createSettingSession(resolved.setting, "probe");
   expectTradePlaces(e);
-}, 120000);
+});
 
 it("names household work without implying marriage or assigning a day with no work plan", () => {
   const start = resolveSetting("A housewife in Kochi 360 CE", "aim-1025");
@@ -564,7 +564,7 @@ it.each([
       if(kind==="hospital") expect(room.props.filter(p=>p.kind==="bed" || p.kind==="mat").length).toBeGreaterThanOrEqual(4);
     }
   } finally {a.runtime.dispose();}
-},60000);
+});
 
 
 it("keeps the player's trade when fresh water prevents a dyehouse", async () => {
@@ -576,7 +576,7 @@ it("keeps the player's trade when fresh water prevents a dyehouse", async () => 
     expect(plan.steps.map((s) => s.name)).toEqual(["prepare", "dye", "dry"]);
     expect(plan.places.every(Boolean)).toBe(true);
   } finally {a.runtime.dispose();}
-},60000);
+});
 
 it("keeps a Kyoto fisher without a waterfront job and finds a bank to fish from", async () => {
   const a = await startAgent({ setting: "Fisherman in Kyoto 1350", seed: "world-a714bb14-1868-4875-ac9c-e93079735429" }, new RunRecord({mode:"run"}));
@@ -590,7 +590,7 @@ it("keeps a Kyoto fisher without a waterfront job and finds a bank to fish from"
     e.state.economy!.work = { day: Math.floor(e.state.clock / 86400), stage: 1 };
     expect(e.fishingHere()).toBeDefined();
   } finally { a.runtime.dispose(); }
-},60000);
+});
 
 it.each(["London 1650","Tokyo 1800","Nile valley 2000 BCE"])("creates reachable fishing households in %s",async query=>{
   const a=await startAgent({setting:`Fisher in ${query}`,seed:"fishing-waterfront-review"},new RunRecord({mode:"run"}));
@@ -710,7 +710,7 @@ it.each(["London 1650","Tokyo 1800","Nile valley 2000 BCE"])("creates reachable 
       process.stdout.write(`${query}: catch-carrying route ${before.path.length} → ${after.path.length} paces\n`);
     } finally {previous.runtime.dispose();}
   } finally {a.runtime.dispose();}
-},60000);
+});
 
 it("draws fishing practice from climate, date and tools rather than region",()=>{
   const base=resolveSetting("Fisher in Lagos 1700","fishing-practice");
@@ -786,7 +786,7 @@ it("takes the household boat out to fish, for NPCs and the player, where no regi
       expect(settled).toMatch(/fish buyer pays you/i);
     }
   } finally {a.runtime.dispose();}
-},120000);
+});
 
 it.each(["Lagos 1700","Tokyo 1800"])("keeps track of the catch from boat to buyer in %s",async(place)=>{
   const edo=place==="Tokyo 1800";
@@ -868,7 +868,7 @@ it.each(["Lagos 1700","Tokyo 1800"])("keeps track of the catch from boat to buye
     expect(e.state.player.inventory[big]).toBeUndefined();
     expect(e.state.player.inventory.coin??0).toBeGreaterThan(coin);
   } finally {a.runtime.dispose();}
-},120000);
+});
 
 it("sends the catch to buyers, dues or kin, and keeps it by the climate, from capabilities and date",()=>{
   const base=resolveSetting("Fisher in Lagos 1700","fishing-fate");
@@ -913,7 +913,7 @@ it("puts a fishing household's members to shore work and dries the catch on a ra
     const fits=CARDS.filter(c=>c.slot==="gather-3" && (e as any).usableCard(c));
     expect(fits.some(c=>c.fishing)).toBe(true);
   } finally {a.runtime.dispose();}
-},120000);
+});
 
 it("sends NPC hunters out to the far country and home with the kill",async()=>{
   const a=await startAgent({setting:"Hunter in Normandy 9000 BCE",seed:"hunt-probe"},new RunRecord({mode:"run"}));
@@ -926,7 +926,7 @@ it("sends NPC hunters out to the far country and home with the kill",async()=>{
     expect(segs.some(s=>s.label==="Carrying the kill home" && s.carry==="meat")).toBe(true);
     expect(e.state.households!.some(h=>h.makes?.includes("hide") && !h.members.includes("player"))).toBe(true);
   } finally {a.runtime.dispose();}
-},120000);
+});
 
 it("puts the rifle in a guerrilla's hands", () => {
   const a = { inventory: { rifle: 1 }, origin: { livelihood: "guerrilla" } } as never;
@@ -1039,7 +1039,7 @@ it.runIf(!!process.env.FULL).each([
   expect(counter.inventory[good]).toBe(before+added-1);
   e.state.clock=19*3600;
   expect(e.shopOf(seller.id)).toBeUndefined();
-},120000);
+});
 
 it("stands a card's quarrel at a real place and holds the card until the player walks up",async()=>{
   const a=await startAgent({setting:"Warrior in Oaxaca 1475",seed:"staged-card"},new RunRecord({mode:"run"}));
@@ -1067,4 +1067,4 @@ it("stands a card's quarrel at a real place and holds the card until the player 
     e.stagedStep(e.state.clock);
     expect(e.staged).toBeUndefined();
   } finally {a.runtime.dispose();}
-},120000);
+});

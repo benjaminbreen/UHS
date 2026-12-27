@@ -103,7 +103,7 @@ it.runIf(!!process.env.FULL)("gives long ids short aliases and takes aliases or 
     expect(await a.call("inspect", { target: `the ${name.toLowerCase()}` })).toBe(described);
     expect(a.record.entries.at(-1)!.input).not.toEqual({ target: alias });
   } finally { a.runtime.dispose(); }
-}, 60000);
+});
 
 it.runIf(!!process.env.FULL)("tells a dead player who can go on in their place, and goes on as them", async () => {
   const a = await agent();
@@ -117,7 +117,7 @@ it.runIf(!!process.env.FULL)("tells a dead player who can go on in their place, 
     expect(a.engine.state.player.dead).toBeUndefined();
     expect(a.engine.state.player.name).toBe(heir.name);
   } finally { a.runtime.dispose(); }
-}, 60000);
+});
 
 it.runIf(!!process.env.FULL)("draws the same random start from the same seed", async () => {
   const start = async () => {
@@ -126,7 +126,7 @@ it.runIf(!!process.env.FULL)("draws the same random start from the same seed", a
     return a.record.manifest.setting;
   };
   expect(await start()).toEqual(await start());
-}, 120000);
+});
 
 it.runIf(!!process.env.FULL)("crosses into the next map by a way out", async () => {
   const a = await agent();
@@ -138,7 +138,7 @@ it.runIf(!!process.env.FULL)("crosses into the next map by a way out", async () 
   expect(a.engine).not.toBe(before);
   expect(playerFacts(await a.call("look"))).toBe(original);
   a.runtime.dispose();
-}, 60000);
+});
 
 it.runIf(!!process.env.FULL)("lets a model live through its turns and keep a diary", async () => {
   const a = await agent();
@@ -169,7 +169,7 @@ it.runIf(!!process.env.FULL)("lists MCP tools before resolving the starting worl
     expect(failure.isError).toBe(true);
     expect(failure.content).toEqual([expect.objectContaining({ text: expect.stringContaining("No place or period matched") })]);
   } finally { await client.close(); }
-}, 60000);
+});
 
 it.runIf(!!process.env.FULL)("plays offline from piped commands and replays the recorded tool calls", () => {
   const out = mkdtempSync(join(tmpdir(), "uhs-play-"));
@@ -195,7 +195,7 @@ it.runIf(!!process.env.FULL)("plays offline from piped commands and replays the 
     });
     expect(replay).toContain("Agent replay verified: 3 tool calls");
   } finally { rmSync(out, { recursive: true, force: true }); }
-}, 120000);
+});
 
 function localAgent(seed = "shared-dialogue", options: { offline?: boolean } = {}) {
   const resolved = resolveSetting(setting, seed);

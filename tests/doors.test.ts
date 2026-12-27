@@ -973,7 +973,7 @@ describe("breaking in", () => {
 });
 
 describe("R120 failing-first reproducers for garrytan/UHS#15 (78cfabf)", () => {
-  it("public-building enter does not silently burn 10s when door.pos is occluded from a valid entrance tile (engine.ts:16522)", () => {
+  it.runIf(!!process.env.FULL)("public-building enter does not silently burn 10s when door.pos is occluded from a valid entrance tile (engine.ts:16522)", () => {
     const e = createSettingSession({ ...panelSetting("kyoto", 1350), season: "summer" }, "repro-16522");
     const pub = e.world.places.find(b => b.access !== "household" && !b.venueRoom && (() => {
       const d = e.doorOf(b.id);

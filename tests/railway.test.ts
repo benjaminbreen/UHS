@@ -107,7 +107,7 @@ it("staffs the station: a stationmaster and porters working the platform", () =>
   }
 });
 
-it("lays the line clear of every building, not through one", () => {
+it.runIf(!!process.env.FULL)("lays the line clear of every building, not through one", () => {
   for (const name of ["Manchester 1888", "London 1880"]) {
     const r = resolveSetting(name);
     if ("error" in r) throw Error(r.error);
@@ -131,7 +131,7 @@ it("lays the line clear of every building, not through one", () => {
   }
 });
 
-it("unloads a single open-coast berth into local stock without a ferry or a railway",async()=>{
+it.runIf(!!process.env.FULL)("unloads a single open-coast berth into local stock without a ferry or a railway",async()=>{
   const {serviceFreight,freightAt}=await import("../src/world/v3/harbor");
   const pier={x:-20,y:-2,w:24,h:5,root:{x:0,y:0},outward:{x:-1,y:0}};
   const sample=(x:number,y:number)=>({...flat(),water:x>=-20 && x<=2 && Math.abs(y)<=2 ? 1 : x});
@@ -151,7 +151,7 @@ it("unloads a single open-coast berth into local stock without a ferry or a rail
   expect([sling.inventory.grain,store.inventory.grain,buyer.inventory.grain,road.inventory.grain]).toEqual([0,0,6,6]);
 });
 
-it("works a freight pier and a cross-river ferry on one clock", async () => {
+it.runIf(!!process.env.FULL)("works a freight pier and a cross-river ferry on one clock", async () => {
   const {planHarbor, harborRoutine, ferryAt, freightAt, freightLift, serviceFreight}=await import("../src/world/v3/harbor");
   const {itineraryAt}=await import("../src/core/itinerary");
   const plan=town("wharf");
@@ -467,7 +467,7 @@ it.runIf(!!process.env.FULL)("walks a landed grain sack to the Amsterdam hoist a
   }
 });
 
-it.each([false,true])("transfers three booked loads through the crane, chassis and dispatch stock once (steel %s)", async steel=>{
+it.runIf(!!process.env.FULL).each([false,true])("transfers three booked loads through the crane, chassis and dispatch stock once (steel %s)", async steel=>{
   const {planHarbor,serviceFreight,containerMove}=await import("../src/world/v3/harbor");
   const plan=town("container-call");
   planHarbor(plan,pack,[],flat,()=>{},()=>false,"container-call",{x:0,y:0,name:"Test berth",automated:!steel,steel});
@@ -676,7 +676,7 @@ it("bakes regional hulls & landmarks, places customs quarters with port sentries
   expect(rivPlan.objects.find((o) => o.id === "gzr-merchant")?.sprite.startsWith("harbor-junk-")).toBe(true);
 });
 
-it("books direct sea passages from quay manifest boards and embarks onto period ship decks", async () => {
+it.runIf(!!process.env.FULL)("books direct sea passages from quay manifest boards and embarks onto period ship decks", async () => {
   const { createSettingSession } = await import("../src/runtime/session");
   const { seaRoutesFrom } = await import("../src/content/settlements/waterfronts");
   const { hullFor } = await import("../src/content/ships");

@@ -195,10 +195,11 @@ export function createSession(
   { snapshot, setting, content = 2, prepared }: SessionOptions = {},
 ) {
   const resolved = setting ?? snapshot?.manifest.setting;
-  const pack = resolved
+  const source = resolved
     ? packForSetting(settingSchema.parse(resolved))
     : packs[packId];
-  if (!pack) throw Error("Unsupported content pack.");
+  if (!source) throw Error("Unsupported content pack.");
+  const pack = { ...source };
   // A start the setting places itself: a scene, a building, or below ground.
   const moment = pack.setting?.brief?.moment;
   const opening = !!(moment || pack.setting?.brief?.choices);

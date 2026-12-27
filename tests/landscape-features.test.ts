@@ -128,7 +128,7 @@ describe("landscape features", () => {
   });
 });
 
-it("derives entrance wear without changing planted ground or the settlement layout", async () => {
+it.runIf(!!process.env.FULL)("derives entrance wear without changing planted ground or the settlement layout", async () => {
   const { resolveSetting } = await import("../src/content/geography/resolve");
   const { packForSetting } = await import("../src/content/geography/pack");
   const { createSettlementWorld } = await import("../src/world/v3/generate");
@@ -156,4 +156,4 @@ it("derives entrance wear without changing planted ground or the settlement layo
   }
   expect(JSON.stringify({ roads: plan.roads, surface: [...plan.surface],
     solid: [...plan.solid], places: plan.places })).toBe(before);
-}, 30000);
+});

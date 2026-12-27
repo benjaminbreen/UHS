@@ -110,7 +110,7 @@ describe("random starts", () => {
     }
   });
 
-  it("puts a realistic start where the people were, not where the map is dense", () => {
+  it.runIf(!!process.env.FULL)("puts a realistic start where the people were, not where the map is dense", () => {
     const share = (mode: "any" | "realistic") => {
       const counts: Record<string, number> = {};
       const byId = new Map(places.map((place) => [place.id, place]));

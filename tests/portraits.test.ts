@@ -162,7 +162,7 @@ it("uses the chosen full and partial brow connection rates with independent draw
   expect(inheritLikeness(own, [{ ...a, browConnection: "joined" }], "brow-family", "child").browConnection).toBe("none");
 });
 
-it("connects brows only across the bridge without rerolling anatomy, eyes or expression", async () => {
+it.runIf(!!process.env.FULL)("connects brows only across the bridge without rerolling anatomy, eyes or expression", async () => {
   const { paintSculpted, trace } = await import("../src/render/portraits/sculpted");
   const a = base({ browConnection: "none" });
   for (const turn of [0, 1]) for (const expression of ["neutral", "angry"] as const) {
@@ -230,7 +230,7 @@ it("keeps eye alignment at 10/89/1 and combined eye details at 60% of women and 
   expect(characterAppearanceSchema.parse(a).eyeAlignment).toBe(a.eyeAlignment);
 });
 
-it("varies irises, pupils and lashes inside the eye region without changing anatomy or a closed blink", async () => {
+it.runIf(!!process.env.FULL)("varies irises, pupils and lashes inside the eye region without changing anatomy or a closed blink", async () => {
   const { paintSculpted, trace } = await import("../src/render/portraits/sculpted");
   const normal = { irisSize: "default", pupilSize: "default", lowerLashes: false } as const;
   const generated = generateAppearance("jewelry-scar-review", 7, 36, { sex: "male" });
@@ -412,7 +412,7 @@ describe("portrait ornament", () => {
     const drawn = new Set(shown.map((ears) => pixels(base({ adornment: { ears, nose: "none", marks: "none" } }))));
     expect(drawn.size).toBe(shown.length);
   });
-  it("draws every face mark, and never over an eye or a hat", () => {
+  it.runIf(!!process.env.FULL)("draws every face mark, and never over an eye or a hat", () => {
     const drawn = new Set(
       faceMarks.map((marks) =>
         pixels(base({ adornment: { marks, ears: "none", nose: "none" } })),
@@ -420,7 +420,7 @@ describe("portrait ornament", () => {
     );
     expect(drawn.size).toBe(faceMarks.length);
   });
-  it("marks skin and nothing else", () => {
+  it.runIf(!!process.env.FULL)("marks skin and nothing else", () => {
     // Everything a hat, hood, beard or garment covers stays covered, and no
     // line is drawn through an eye.
     for (const headwear of ["none", "hood", "helmet"] as const) {

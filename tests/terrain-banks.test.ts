@@ -35,7 +35,7 @@ describe("terrain banks", () => {
         expect(tall / one).toBeLessThan(tier * 1.1);
       }
     } finally {
-      setGroundStyle(undefined);
+      setGroundStyle(defaultGroundStyle());
     }
   });
 });

@@ -144,7 +144,7 @@ describe("where the tables are", () => {
 });
 
 describe("street games", () => {
-  it("sits idle people down to the local game in the street, and lets the player in", () => {
+  it.runIf(!!process.env.FULL)("sits idle people down to the local game in the street, and lets the player in", () => {
     expect(openGameFor(panelSetting("london", 1400))?.id).toBe("hazard");
     expect(openGameFor(panelSetting("kyoto", 1750))?.id).toBe("chohan");
     expect(openGameFor(panelSetting("mesopotamia", 900))?.id).toBe("nard");

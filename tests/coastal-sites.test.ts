@@ -56,5 +56,5 @@ describe("coastal sites", () => {
         for (let dx = -r; dx <= r; dx += 4)
           wettest = Math.min(wettest, sample(x + dx, y + dy).water);
       expect(wettest).toBeLessThan(0);
-    }, 120000);
+    });
 });

@@ -74,7 +74,11 @@ Open another doc only when the task is about its subject:
 - `npm run typecheck` — run TypeScript with the build's heap limit.
 - `npm test` — the fast default: mechanics, terrain/rendering contracts, and
   representative integration checks. Keep repeated world builds, regional
-  matrices and exhaustive rendering combinations in `test:full`.
+  matrices and exhaustive rendering combinations in `test:full`. A case that
+  takes over ten seconds goes behind `it.runIf(!!process.env.FULL)`.
+  Test files share one loaded copy of the game, so put back anything global a
+  test changes; a file that uses `vi.mock` goes in `isolated` in
+  `vitest.config.ts`.
 - `npm run test:quick -- tests/<name>.test.ts` — run the default cases in a
   file, reuse cached transforms, and stop scheduling tests at the first failure.
   Add `-t "name"` to narrow it further.

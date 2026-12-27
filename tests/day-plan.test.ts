@@ -83,6 +83,7 @@ it("keeps everyone in through the siesta and still closes the day", () => {
 it("gives children named play destinations and one daily water errand", () => {
   const home = { x: 0, y: 0 };
   const plan = {
+    site: {},
     objects: [
       { kind: "well", name: "Irrigation well", pos: { x: 2, y: 0 } },
       { kind: "well", pos: { x: 80, y: 0 } },
@@ -112,6 +113,7 @@ it("gives children named play destinations and one daily water errand", () => {
 it("sends a child to an actual school once rather than a neighbour's house repeatedly", () => {
   const home = { x: 0, y: 0 };
   const plan = {
+    site: {},
     objects: [], plots: [], places: [], work: new Map(), gatherings: [{ x: 5, y: 5 }], solid: new Set<string>(), surface: new Map(),
     venues: [{ venue: { kind: "school", label: "The school" }, pos: { x: 10, y: 0 } }],
   } as unknown as Parameters<typeof memberRoutine>[0];
@@ -128,6 +130,7 @@ it("walks household errands once and keeps play spots out of mapped water", () =
   const home = { x: 0, y: 0 };
   const surface = new Map<string, "water">();
   const plan = {
+    site: {},
     objects: [{ kind: "well", pos: { x: 8, y: 0 } }], plots: [],
     work: new Map([["neighbour", { home: { x: 12, y: 0 } }]]),
     gatherings: [{ x: 5, y: 5 }], solid: new Set<string>(), surface,

@@ -621,7 +621,7 @@ it("varies the player's clothes with the seed", () => {
   expect(worn.size).toBeGreaterThan(1);
 });
 
-it("uses actual household parents for patronymics and preserves family traditions", () => {
+it.runIf(!!process.env.FULL)("uses actual household parents for patronymics and preserves family traditions", () => {
   const s = { ...settingFor(place("london"), 1850), placeId: "iceland-family", lon: -19, lat: 64.8,
     settlement: "village" as const, geographyMode: "configured" as const, water: "none" as const,
     environment: { ecology: "temperate-woodland" as const, landform: "plain" as const,
@@ -812,7 +812,7 @@ describe("a life for everyone you meet", () => {
     }
   });
 
-  it("writes every person in a town 300 to 1,000 words from one to six dated sentences", () => {
+  it.runIf(!!process.env.FULL)("writes every person in a town 300 to 1,000 words from one to six dated sentences", () => {
     const start = resolveSetting("Smith in Knoxville 1790", "life-stories");
     if ("error" in start) throw Error(start.error);
     const engine = createSettingSession(start.setting, "life-stories");
@@ -861,7 +861,7 @@ describe("a life for everyone you meet", () => {
     expect(wordCount(localLife(real).paragraphs.join(" "))).toBeGreaterThanOrEqual(300);
   }, 240000);
 
-  it("keeps real historical figures schema-valid in modern settings, legacy packs, and with abbreviations", () => {
+  it.runIf(!!process.env.FULL)("keeps real historical figures schema-valid in modern settings, legacy packs, and with abbreviations", () => {
     const modernStart = resolveSetting("Reporter in San Francisco 2025", "real-modern");
     if ("error" in modernStart) throw Error(modernStart.error);
     const modernEngine = createSettingSession(modernStart.setting, "real-modern");
@@ -920,5 +920,5 @@ describe("a life for everyone you meet", () => {
         expect(lifeStorySchema.safeParse(story).success, `${pack}:${about}:${wordCount(story.paragraphs.join(" "))}`).toBe(true);
       }
     }
-  }, 120000);
+  });
 });

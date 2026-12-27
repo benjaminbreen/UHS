@@ -85,7 +85,7 @@ describe("exposure, symptoms and care", () => {
     expect(conditionBody("asked", player, { ...setting, year: 1980 }).look).toBe("wheelchair");
     expect(conditionBody("asked", player, { ...setting, year: 1350 }).look).toBe("trolley");
   });
-  it("a start can ask to begin ill, and the plague goes to a plague year", () => {
+  it.runIf(!!process.env.FULL)("a start can ask to begin ill, and the plague goes to a plague year", () => {
     const pick = (q: string) => { const r = resolveSetting(q, "asked"); if ("error" in r) throw Error(r.error); return r.setting; };
     const plague = pick("black death");
     expect(plague).toMatchObject({ ailment: "plague" });
@@ -1031,7 +1031,7 @@ describe("shared deterministic foundation", () => {
     expect(e.pendingComputer).toBeUndefined();
     expect(e.pendingInstrument).toBeUndefined();
   });
-  it("non-survival collapse with an active adjacent fighter and no rescuer collapses once without recursing", () => {
+  it.runIf(!!process.env.FULL)("non-survival collapse with an active adjacent fighter and no rescuer collapses once without recursing", () => {
     const e = createSession("roman", "collapse-no-recurse");
     const s = e.state, p = s.player;
     delete s.manifest.survival;
@@ -1425,7 +1425,7 @@ describe("shared deterministic foundation", () => {
           ).toBeGreaterThan(0);
         }
       }
-  }, 20000);
+  });
   it("deduplicates action IDs and rejects stale or changed requests without advancing time", () => {
     const e = createSession();
     const req = {
@@ -1793,7 +1793,7 @@ describe("shared deterministic foundation", () => {
     expect(e.state.clock).toBeGreaterThanOrEqual(21 * 3600);
     expect(canonical(e.state.actors.map((a) => a.pos))).not.toBe(first);
     expect(restoreSession(e.snapshot()).hash()).toBe(e.hash());
-  }, 20000);
+  });
 });
 
 describe("survival and local danger", () => {

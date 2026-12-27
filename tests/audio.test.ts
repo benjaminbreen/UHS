@@ -134,7 +134,7 @@ describe("original soundtrack scores", () => {
     expect(situationTheme("arrival", "andean", 1400, 1)).toBe("gate-left-open--andes");
     expect(situationTheme("timeslip", undefined)).toBe("the-year-turns-over--anywhere");
   });
-  it("loops every layer of the layered pieces within the piece", () => {
+  it.runIf(!!process.env.FULL)("loops every layer of the layered pieces within the piece", () => {
     for (const theme of [...layeredThemes, ...Object.values(interiorThemes)])
       for (const period of periods) {
         const score = compose({

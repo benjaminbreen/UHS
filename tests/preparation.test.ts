@@ -51,7 +51,7 @@ it.each([true, false])("hands off a prepared world with phone memory policy %s",
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   }
-}, 60000);
+});
 
 it("publishes deferred crossings into the live world, and cancels a discarded map", () => {
   const exits = ["N", "E"].map(bearing => ({ id: bearing, to: bearing, bearing, mode: "land" }));

@@ -58,7 +58,7 @@ it("uses the carved stone trough in a medieval steppe plaza", () => {
   expect(plazaKitFor(pack)?.water?.sprite).toBe("study-propb-trough-1");
 });
 
-it("varies the plaster on neighbouring Oaxacan shops", () => {
+it.runIf(!!process.env.FULL)("varies the plaster on neighbouring Oaxacan shops", () => {
   const r = resolveSetting("Weaver in Oaxaca 1650");
   if ("error" in r) throw Error(r.error);
   const s = integratedSetting(r.setting);
@@ -95,7 +95,7 @@ it.runIf(!!process.env.FULL)("preserves ground purpose across settlement forms w
     }
   for (const role of ["court", "yard", "garden", "park", "vacant", "footway"])
     expect(seen.has(role), role).toBe(true);
-}, 60000);
+});
 
 it.each([
   ["London 1130", "hall-keep", "masonry", "ditch"],
@@ -236,7 +236,7 @@ it.each(["Potter in Tenochtitlan 1500", "Clerk in Beijing 1450"])("can walk from
   expect(reachesDoor.status).toBe("found");
 });
 
-it("keeps market pitches in public courts, with clear aisles and bounded density", () => {
+it.runIf(!!process.env.FULL)("keeps market pitches in public courts, with clear aisles and bounded density", () => {
   for (const query of ["Rome 100", "Kyoto 1700", "Isfahan 1600"]) {
     const r = resolveSetting(query);
     if ("error" in r) throw Error(r.error);
@@ -266,9 +266,9 @@ it("keeps market pitches in public courts, with clear aisles and bounded density
         expect(Math.abs(pitch.pos.x - other.pos.x) >= 4 || Math.abs(pitch.pos.y - other.pos.y) >= 3).toBe(true);
     }
   }
-}, 30000);
+});
 
-it("grades modest urban foundations through one tier and keeps steeper terrain out", () => {
+it.runIf(!!process.env.FULL)("grades modest urban foundations through one tier and keeps steeper terrain out", () => {
   const site = { id: "grade", cx: 0, cy: 0, home: true, center: { x: 0, y: 0 },
     profile: { ...settlementProfile(setting), radius: 74 } };
   const plan = (ground: (x: number) => ReturnType<typeof flat>) =>
@@ -290,7 +290,7 @@ it("grades modest urban foundations through one tier and keeps steeper terrain o
   const steep = plan(slope(28));
   expect(steep.places.some((b) => b.x < edge && b.x + b.w > edge)).toBe(false);
 });
-it("settles lowland terrace fragments while retaining hills and the low river margin", () => {
+it.runIf(!!process.env.FULL)("settles lowland terrace fragments while retaining hills and the low river margin", () => {
   const ground = (hill: number) => (x: number, y: number) => ({ ...flat(),
     elevation: x < -50 ? 0 : x < -44 ? 14 : Math.abs(x) < 36 && Math.abs(y) < 9 ? hill * 14 : 28,
     water: x < -50 ? -3 : x + 50,
@@ -337,8 +337,8 @@ it.runIf(!!process.env.FULL)("places regional buildings and retains historic tow
     if (shrine) expect(p.places.some((b) => b.sprite.startsWith(shrine))).toBe(true);
     else expect(p.places.some((b) => b.sprite.includes("mediterranean-shrine"))).toBe(false);
   }
-}, 30000);
-it("encloses public squares and courts with varied, non-overlapping ranges and reachable entrances", () => {
+});
+it.runIf(!!process.env.FULL)("encloses public squares and courts with varied, non-overlapping ranges and reachable entrances", () => {
   for (const [seed, radius] of [
     ["city-review", 74],
     ["rome", 74],
@@ -383,7 +383,7 @@ it("encloses public squares and courts with varied, non-overlapping ranges and r
       for (const q of road.points)
         expect(p.solid.has(`${q.x},${q.y}`)).toBe(false);
   }
-}, 30000);
+});
 it.runIf(!!process.env.FULL)("keeps a building drawn as a shop open to the public, by someone whose work a shop is", () => {
   const r = resolveSetting("Paris 1888");
   if ("error" in r) throw Error(r.error);
@@ -495,12 +495,12 @@ it.runIf(!!process.env.FULL)("zones an industrial-age city into a downtown, fact
   expect(interwar.objects.some((o) => o.sprite.includes("traffic-signal-0"))).toBe(true);
 });
 
-it("keeps urban geometry deterministic", () => {
+it.runIf(!!process.env.FULL)("keeps urban geometry deterministic", () => {
   expect(city("same").places).toEqual(city("same").places);
   expect(settlementProfile(setting).pattern).toBe("dense");
 });
 
-it("frames modern civic squares without roads, market stalls or a shared fire", () => {
+it.runIf(!!process.env.FULL)("frames modern civic squares without roads, market stalls or a shared fire", () => {
   const r = resolveSetting("Moscow 1975");
   if ("error" in r) throw Error(r.error);
   const s = integratedSetting(r.setting);

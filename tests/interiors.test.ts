@@ -27,7 +27,7 @@ import { towerStyles } from "../src/content/towers";
 import { towerPlan } from "../src/world/tower";
 import { resolveCharacterContext } from "../src/content/characters/resolve";
 import { officeFor } from "../src/content/interiors/offices";
-import { createSettingSession } from "../src/runtime/session";
+import { createSession, createSettingSession } from "../src/runtime/session";
 import { integratedSetting } from "../src/content/geography/defaults";
 import { beliefsForActor } from "../src/content/beliefs";
 import { officeAtSanctuary } from "../src/content/characters/officiant";
@@ -176,7 +176,7 @@ describe("interior profiles", () => {
     expect(e.validate(serve.command)).toBeTruthy();
     expect(e.validate({type:"interact",action:"participate",target:job!.id+"/row"})).toBeTruthy();
   });
-  it("plan every profile at every status, shape and size without overlaps or props outside the walls", () => {
+  it.runIf(!!process.env.FULL)("plan every profile at every status, shape and size without overlaps or props outside the walls", () => {
     for (const pr of interiorProfiles)
       for (const room of (pr.rooms ?? [pr]).map((_, i) => i))
       for (const status of [0, 1, 2] as const)
@@ -937,7 +937,7 @@ describe("interior profiles", () => {
       }
   });
 
-  it("builds multi-room pre-20th century industrial worksites with cultural and era machine modals", () => {
+  it.runIf(!!process.env.FULL)("builds multi-room pre-20th century industrial worksites with cultural and era machine modals", () => {
     const cases: readonly [string, number, number, number, string, string, string][] = [
       // [worksiteProfileId, year, lon, lat, expectedDef, expectedShell, expectedLook]
       ["european-watermill", 1450, -0.1, 51.5, "room-quern", "mill", "windmill"],
@@ -1021,7 +1021,7 @@ describe("interior profiles", () => {
     expect(e.craftFeedback?.ok).toBe(false);
   });
 
-  it("selects era/region farm complexes and builds walkable multi-room interiors for all 10 families", () => {
+  it.runIf(!!process.env.FULL)("selects era/region farm complexes and builds walkable multi-room interiors for all 10 families", () => {
     const pick = () => 0;
     const regions: [Parameters<typeof farmComplexesFor>[0], string][] = [
       [{ culture: "european", lon: -1.1, lat: 53.9, year: 1450, climate: "temperate", settlement: "village" }, "tithe-barn"],
@@ -1361,7 +1361,7 @@ describe("interior profiles", () => {
     }
   });
 
-  it("gives every theatre, opera house and cinema valid specialist staff and spawns them indoors", () => {
+  it.runIf(!!process.env.FULL)("gives every theatre, opera house and cinema valid specialist staff and spawns them indoors", () => {
     for (const profile of theatres) {
       expect(profile.rooms?.length, profile.id).toBeGreaterThanOrEqual(2);
       expect(profile.staff?.length, profile.id).toBeGreaterThan(0);
@@ -1397,7 +1397,7 @@ describe("interior profiles", () => {
     }
   });
 
-  it("assigns plays to live theatres, distinct multi-scene films across eras/regions, and drives onstage actor dialogue", () => {
+  it.runIf(!!process.env.FULL)("assigns plays to live theatres, distinct multi-scene films across eras/regions, and drives onstage actor dialogue", () => {
     const liveIds = ["elizabethan-playhouse", "proscenium-playhouse", "broadway-theatre", "opera-house", "noh-theatre", "kabuki-theatre"];
     for (const id of liveIds) {
       const profile = theatres.find((t) => t.id === id)!;
@@ -1623,15 +1623,17 @@ it("lays out hospital wards with repeated beds, a clear aisle and regional beddi
   }
 });
 
-it("runs functional hospitals: clinical shifts, player ward admission, dispensary compounding and live bedside triage", async () => {
+it("gives hospital staff their own working days", async () => {
   const { recipeFor } = await import("../src/content/economy/recipes");
-  const { infect } = await import("../src/core/health");
   const { HEALER_CARDS } = await import("../src/content/cards/healer");
   expect(HEALER_CARDS.length).toBeGreaterThanOrEqual(10);
   expect(recipeFor(livelihoodById("physician")!, "hospital")?.day).toMatchObject({ title: "Hospital ward rounds" });
   expect(recipeFor(livelihoodById("surgeon")!, "hospital")?.day).toMatchObject({ title: "Surgical ward and dressings" });
   expect(recipeFor(livelihoodById("pharmacist")!, "hospital")?.day).toMatchObject({ title: "In the hospital dispensary" });
+});
 
+it.runIf(!!process.env.FULL)("runs functional hospitals: player ward admission, dispensary compounding and live bedside triage", async () => {
+  const { infect } = await import("../src/core/health");
   const start = resolveSetting("A physician in Bristol, 1955", "hospital-live");
   if ("error" in start) throw Error(start.error);
   const e = createSettingSession(start.setting, "hospital-live");
@@ -1692,16 +1694,14 @@ it("runs functional hospitals: clinical shifts, player ward admission, dispensar
   expect(pe.state.events.some((ev) => /wake in (?:a |the ).*ward/i.test(ev.text))).toBe(true);
 });
 
-it("persists observatory sky logs, publishes ephemerides, closes the scriptorium-to-dispensary loop, and generates functional Christian and Buddhist monastic towns", async () => {
+it("keeps the sky log, sells a star table once, and reads monastery prompts", async () => {
   const { SCHOLAR_CARDS } = await import("../src/content/cards/scholar");
   const { recipeFor } = await import("../src/content/economy/recipes");
   expect(SCHOLAR_CARDS.length).toBeGreaterThanOrEqual(20);
   expect(recipeFor(livelihoodById("monastic")!)).toBeDefined();
 
   // Phase 2: Observatory persistence + discovery bonus + star-table publication + scriptorium closed-loop items.
-  const obsStart = resolveSetting("An astronomer in Oxford, 1885", "obs-phase2");
-  if ("error" in obsStart) throw Error(obsStart.error);
-  const oe = createSettingSession(obsStart.setting, "obs-phase2");
+  const oe = createSession("roman", "obs-phase2");
   const coinBefore = oe.state.player.inventory.coin ?? 0;
   oe.execute({ type: "observe", targetId: "jupiter", name: "Jupiter", line: "Jupiter: 34° 12′, in the south", notable: "Jovian moons logged" });
   oe.execute({ type: "observe", targetId: "Alp UMi", name: "Polaris", line: "Polaris: 51° 45′, in the north", notable: "latitude fixed by pole star" });
@@ -1736,7 +1736,9 @@ it("persists observatory sky logs, publishes ephemerides, closes the scriptorium
     expect(r.setting.settlement, prompt).toBe("city");
   }
 
-  // Generate full Christian abbey town (Cluny 1120) and Buddhist monastery town (Koyasan 1200).
+});
+
+it.runIf(!!process.env.FULL)("builds Christian and Buddhist monastic towns", () => {
   const monasticRoleRe = /monk|nun|abbot|abbess|prior|prioress|hegumen|hieromonk|bhikkhu|bhikkhuni|samanera|lama|khenpo|geshe|novice/i;
   for (const [prompt, routineRe] of [
     ["Cluny 1120", /matins|vespers|chapter|scriptorium|infirmary|abbey|monastery/i],

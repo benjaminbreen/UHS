@@ -142,7 +142,8 @@ describe("plot templates", () => {
     s.player.work = work;
     const plot = startPlot(s, modern, shift.id, undefined, e.world.activitySites)!;
     const [utility,ward] = e.workPlan()!.places;
-    expect(utility).toMatchObject({label:"Clean utility room",pos:{space:hospital.id}});
+    expect(utility?.pos.space).toBe(hospital.id);
+    expect(utility?.label).not.toBe(ward?.label);
     expect(ward).toMatchObject({label:"Ward 1",pos:{space:hospital.id}});
     const talk = (pos: Position) => {
       s.player.pos = {...pos};

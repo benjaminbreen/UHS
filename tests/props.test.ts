@@ -780,7 +780,7 @@ it.runIf(!!process.env.FULL)("keeps broad yard props clear of houses and one ano
   }
 });
 
-it("keeps trade works with their trade and yard props off house platforms", () => {
+it.runIf(!!process.env.FULL)("keeps trade works with their trade and yard props off house platforms", () => {
   const resolved = resolveSetting("Rice farmer in Chengdu 363 BCE") as any;
   const e = createSettingSession(resolved.setting, "kilns");
   const { world } = e;

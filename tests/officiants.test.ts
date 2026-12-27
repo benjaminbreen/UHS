@@ -50,7 +50,7 @@ describe("religious offices", () => {
     expect(officeAtSanctuary(elsewhere,"Priest",none,religiousProfile(elsewhere))).toBe(false);
   });
 
-  it("draws other congregations from locally supported traditions and available town size", () => {
+  it.runIf(!!process.env.FULL)("draws other congregations from locally supported traditions and available town size", () => {
     const sites = (prompt:string, radius:number, seed="faith-audit", school?:string) => {
       const s = settingFor(prompt), primary = religiousProfile(s);
       return primary ? neighborhoodCongregations(s,primary,school,radius,seed,"town").map(c => c.tradition) : [];

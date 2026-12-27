@@ -35,7 +35,7 @@ it.runIf(!!process.env.FULL)("keeps wild scenery out of cultivated plots in plac
   }
   expect(counts[0]).toBeGreaterThan(0);
   expect(counts[1]).toBe(0);
-}, 60000);
+});
 const base: WorldSetting = {
   ...settingFor(places.find((p) => p.id === "konya")!),
   lon: 103.5,
@@ -59,7 +59,7 @@ it("priority thinning is symmetric and uses larger crowns' growing space", () =>
   expect(retainsTree(0, 0, a, sample)).toBe(true);
   expect(retainsTree(3, 0, b, sample)).toBe(false);
 });
-it("shares groves between trees and understory without depending on query order", () => {
+it.runIf(!!process.env.FULL)("shares groves between trees and understory without depending on query order", () => {
   const setting: WorldSetting = { ...base, relief: 0 };
   const world = () => createSettlementWorld(packForSetting(setting), "scenery-composition");
   const forward = world(), reverse = world();
@@ -92,7 +92,7 @@ it("shares groves between trees and understory without depending on query order"
     }
   for (const { x, y } of cells.reverse())
     expect(reverse.decoration(x, y)).toEqual(forward.decoration(x, y));
-}, 30000);
+});
 it("revision 5 makes wet ground more favorable and exposed ground only sparsely favorable", () => {
   const open = {
     ecology: "grassland" as const,

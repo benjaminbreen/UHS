@@ -198,4 +198,4 @@ it.skip("attaches generated hamlet lanes to centerlines rather than painted shou
       for (const point of road.points) centers.add(`${point.x},${point.y}`);
     }
   }
-}, 30000);
+});

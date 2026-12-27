@@ -180,7 +180,7 @@ describe("community coverage", () => {
    * profile answers for. Reaching it silently is what put an indigenous-
    * American complexion range on an Anglo settler town, so no gazetteer place
    * at a playable date may land on it. */
-  it("never falls through to the unresearched profile", () => {
+  it.runIf(!!process.env.FULL)("never falls through to the unresearched profile", () => {
     const misses: string[] = [];
     for (const place of places)
       for (const year of [-2000, 1, 800, 1400, 1700, 1800, 1900, 2000]) {

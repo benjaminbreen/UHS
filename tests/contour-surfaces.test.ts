@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from "vitest";
+import { afterAll, afterEach, expect, it } from "vitest";
 import { contourSurfaces } from "../src/render/contour-surfaces";
 import { rasterTerrainContours } from "../src/render/terrain-contours";
 import { defaultGroundStyle, setGroundStyle } from "../src/render/ground-style";
@@ -37,6 +37,7 @@ const tiles = (sample: TopographySample, ox = 0): GroundTileData[] =>
     return { x, y, pixels };
   });
 afterEach(() => setGroundStyle(undefined));
+afterAll(() => setGroundStyle(defaultGroundStyle()));
 
 it("reassigns reshaped pixels to the material of their new tier", () => {
   const surfaces = contourSurfaces(sample, tiles(sample), 0, 0);

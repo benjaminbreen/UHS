@@ -185,7 +185,7 @@ describe("settlement layout and movement", () => {
       signatures.add(JSON.stringify(p.places.map((b) => [b.x, b.y, b.sprite])));
     }
     expect(signatures.size).toBe(patterns.length);
-  }, 30000);
+  });
   it("places crossings across rivers, never open sea", () => {
     const river = (_x: number, y: number): LandSample => ({
       ...flat(),
@@ -220,7 +220,7 @@ describe("settlement layout and movement", () => {
     for (const [id, w] of p.work)
       expect(e.findRoute(e.state.player.pos, w.work).status, id).toBe("found");
     expect(e.state.objects.some((o) => o.id.endsWith("-prop0"))).toBe(true);
-  }, 30000);
+  });
   it("resumes a cold resident's route across slices and caches the completed itinerary", () => {
     const pack = packForSetting({ ...setting(), geographyRevision: undefined, settlementPattern: "farmstead" });
     const seed = "pen-test";
@@ -256,7 +256,7 @@ describe("settlement layout and movement", () => {
     w.focusRoutines!(away.home.x, away.home.y, e.state.clock);
     expect(w.dormant!(away.id)).toBe(false);
     expect(w.itinerary!(away.id)).toBeDefined();
-  }, 120000);
+  });
   it("keeps closed pens contained and opens gates as explicit player commands", () => {
     const e = createSettingSession(
       {
@@ -292,7 +292,7 @@ describe("settlement layout and movement", () => {
       ),
     ).toBe(true);
     rt.dispose();
-  }, 20000);
+  });
 });
 it("renders the same chunks regardless of query order, including settlement boundaries", () => {
   const s = setting("Hellenistic Alexandria"),
@@ -318,7 +318,7 @@ it("renders the same chunks regardless of query order, including settlement boun
       expect(
         a.world.decoration(building.x + dx, building.y + dy),
       ).toBeUndefined();
-}, 30000);
+});
 it("herders open their own pens while working and close them when resting", () => {
   const e = createSettingSession(
     { ...setting("medieval Normandy"), settlementPattern: "farmstead" },
@@ -352,7 +352,7 @@ it("herders open their own pens while working and close them when resting", () =
     command: { type: "wait", seconds: 12 },
   });
   expect(gate.open).toBe(false);
-}, 120000);
+});
 
 it("pitches a herding camp on the steppe: no fields, no garden beds, doors to the south", () => {
   const s = setting("Mongolia 1250");

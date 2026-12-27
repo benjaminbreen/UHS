@@ -358,7 +358,7 @@ it("paints ice pale, flood water brown and a reef with a breaker line", () => {
   expect(foam).toBeGreaterThan(10);
 });
 
-it("freezes Lake Ladoga in winter and rings a Tuamotu atoll round its lagoon", () => {
+it.runIf(!!process.env.FULL)("freezes Lake Ladoga in winter and rings a Tuamotu atoll round its lagoon", () => {
   const world = (lon: number, lat: number, season: WorldSetting["season"], ecology: "boreal-woodland" | "tropical-woodland", water: WorldSetting["water"]) =>
     createSettingSession({ ...setting(ecology as never, water), lon, lat, season, climate: ecology === "boreal-woodland" ? "boreal" : "tropical" }, "waterscape").world;
   const count = (w: ReturnType<typeof world>, test: (v: NonNullable<ReturnType<NonNullable<typeof w.topography>>>["waterVisual"]) => boolean) => {

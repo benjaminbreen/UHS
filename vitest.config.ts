@@ -17,12 +17,27 @@ export const slow = [
   "farmland",
 ].map((name) => `tests/${name}.test.ts`);
 
+// These replace whole modules with vi.mock, so they cannot share loaded code.
+const isolated = [
+  "characters-world",
+  "ecology-sampling",
+  "portraits",
+  "river-continuity",
+  "terrain-style-initialization",
+  "water-rendering",
+].map((name) => `tests/${name}.test.ts`);
+const skipped = full ? [] : slow;
+
 export default defineConfig({
   // On macOS, Chokidar selects FSEvents before reading the polling variable.
   server: poll === "1" || poll === "true" ? { watch: { usePolling: true } } : undefined,
   test: {
-    include: ["tests/*.test.ts"],
-    exclude: full ? [] : slow,
+    // Loading the game takes longer than most tests, so a worker loads it once
+    // and runs many files: a test must not leave shared state changed.
+    projects: [
+      { extends: true, test: { name: "shared", include: ["tests/*.test.ts"], exclude: [...skipped, ...isolated], isolate: false } },
+      { extends: true, test: { name: "isolated", include: isolated } },
+    ],
     env: { FULL: full ? "1" : "" },
     // Each worker loads the world/content graph, about a gigabyte; bound
     // memory on shared machines.
@@ -31,7 +46,7 @@ export default defineConfig({
     execArgv: ["--no-experimental-webstorage"],
     // A town session takes half a minute alone and twice that while other
     // agents load the machine; a minute's limit failed sound tests.
-    testTimeout: 120000,
-    hookTimeout: 120000,
+    testTimeout: full ? 600000 : 120000,
+    hookTimeout: full ? 600000 : 120000,
   },
 });

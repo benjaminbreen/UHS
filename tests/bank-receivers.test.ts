@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from "vitest";
+import { afterAll, afterEach, expect, it } from "vitest";
 import { rasterTerrainContours, type TerrainReceivers } from "../src/render/terrain-contours";
 import { rasterBankShadows } from "../src/render/bank-shadows";
 import { defaultGroundStyle, setGroundStyle } from "../src/render/ground-style";
@@ -12,6 +12,7 @@ const sample: TopographySample = (x, y) => ({
   habitat: { ecology: "grassland", kind: "open", wet: 0.2, cover: 0.3, exposed: 0, season: "summer" },
 });
 afterEach(() => setGroundStyle(undefined));
+afterAll(() => setGroundStyle(defaultGroundStyle()));
 
 it("fits beach coverage to the curved cliff foot without painting the upper terrace", () => {
   setGroundStyle(defaultGroundStyle());

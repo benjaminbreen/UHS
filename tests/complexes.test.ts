@@ -466,7 +466,7 @@ describe("a palace planned as rooms and courts", () => {
     expect(resolveSetting("Richard Nixon in Paris, 1970")).toHaveProperty("error");
   });
 
-  it("starts the people of a ruler's household inside it, by the post the prompt names", () => {
+  it.runIf(!!process.env.FULL)("starts the people of a ruler's household inside it, by the post the prompt names", () => {
     const at = (prompt: string, seed?: string) => {
       const r = resolveSetting(prompt, seed);
       if (!("setting" in r)) throw new Error(r.error);
@@ -519,7 +519,7 @@ describe("a palace planned as rooms and courts", () => {
     expect(modern.setting.below).toBeUndefined();
   });
 
-  it("populates covered markets with authentic professions and starts market workers inside their matching zone", async () => {
+  it.runIf(!!process.env.FULL)("populates covered markets with authentic professions and starts market workers inside their matching zone", async () => {
     const { marketPeople } = await import("../src/content/markets/people");
     const { marketRoomForRole } = await import("../src/content/fairs");
     const { randomStartFromDraws } = await import("../src/content/geography/random-start");
@@ -834,7 +834,7 @@ describe("tombs", () => {
     expect(te.state.player.pos.space).toBe(`tomb:theban.${spot!.x},${spot!.y}:0`);
   });
 
-  it("leads down from a church into its crypt and back up into the church, with an errand to send people there", async () => {
+  it.runIf(!!process.env.FULL)("leads down from a church into its crypt and back up into the church, with an errand to send people there", async () => {
     const { createSettingSession } = await import("../src/runtime/session");
     const r = resolveSetting("A sexton in London, 1300");
     if (!("setting" in r)) throw new Error(r.error);
@@ -973,7 +973,7 @@ describe("prisons, gaols, and confinement", () => {
     expect(le.signals.some((s) => s.kind === "cue" && s.cue === "celebrate")).toBe(true);
   });
 
-  it("serves short sentences and fast-forwards multi-year & life sentences through years.ts", async () => {
+  it.runIf(!!process.env.FULL)("serves short sentences and fast-forwards multi-year & life sentences through years.ts", async () => {
     const { liveOn, liveYears } = await import("../src/core/time/years");
 
     // 1. Short sentence: prison dailyGoals replace outdoor chores, sleep ticks daysLeft, serveSentence releases cleanly

@@ -151,7 +151,7 @@ it("a boar paws the ground, then charges down a fixed line and hurts", () => {
   expect(engine.state.player.pos.x).toBeLessThan(0);
 });
 
-it("a venomous bite poisons over hours: a mamba's often kills, an adder's almost never", () => {
+it.runIf(!!process.env.FULL)("a venomous bite poisons over hours: a mamba's often kills, an adder's almost never", () => {
   const outcome = (species: string) => Array.from({ length: 12 }, (_, i) => {
     const engine = field(`venom-${species}-${i}`);
     const g = quarry(engine, species);

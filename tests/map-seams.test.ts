@@ -44,14 +44,14 @@ it("draws open water as open water, and never as a land bridge", async () => {
   ])
     expect(edgeLand(dx, dy), `${dx},${dy}`).toBe(0);
   expect(exits.every((e) => e.seam!.walkable === 0)).toBe(true);
-}, 120000);
+});
 
 it("keeps a continental map walkable out of every land border", async () => {
   const { exits, edgeLand, setting } = await portrait(london, 1400);
   expect(setting.geographyMode).toBe("earth");
   expect(exits.filter((e) => e.seam!.walkable > 0).length).toBeGreaterThan(0);
   expect(edgeLand(0, -1)).toBeGreaterThan(0);
-}, 120000);
+});
 
 it("pairs every walkable exit with a walkable arrival", async () => {
   const { permanentMap, permanentExits } = await import(
