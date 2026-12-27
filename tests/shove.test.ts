@@ -99,6 +99,9 @@ it("rolls a cart along its axle and not across it", () => {
   expect(isRefusal(planShove(w, wagon, east, 90))).toBe(false);
   const across = planShove(w, wagon, north, 90);
   expect(isRefusal(across) && across.refused).toBe("wheels");
+  wagon.sprite = "study-propb-wheelbarrow-1-south";
+  expect(isRefusal(planShove(w, wagon, north, 90))).toBe(false);
+  expect(planShove(w, wagon, east, 90)).toMatchObject({ refused: "wheels" });
 });
 
 it("weighs strength against the load", () => {

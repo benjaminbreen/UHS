@@ -13,9 +13,9 @@ from downloaded sprites, mockups or premium previews. Shadows
 
 **Exception: the tree study layer.** `src/assets/trees.png` and the growth
 strips in `src/assets/trees/` came from outside the project. They are not
-in any built atlas, but `src/render/scene-assets.ts` loads them for the
-optional tree study layer in the live graphics panel, so they ship in the
-build. Their licence has not been verified; one of them may be from the
+in any built atlas. `src/render/scene-assets.ts` loads them only in development
+for the optional tree study layer in the live graphics panel. Production uses
+the native trees. Their licence has not been verified; one of them may be from the
 Pixel Crawler free pack (Anokolisa), whose terms are in a PDF that was not
 retrieved. Remove them, or confirm the terms, before any public release that
 depends on them.
@@ -63,6 +63,11 @@ and do not serve as historical evidence.
   ecoregion lookup in `src/content/geography/travel/generated/ecoregions.json`.
 - **The author's earlier UHS geography catalog**: landscape descriptions in
   `scripts/data/legacy-areas.json`.
+
+- **Yale Bright Star Catalogue**, 5th revised edition (Hoffleit & Warren 1991,
+  VizieR V/50, fetched from vizier.cfa.harvard.edu): star positions, brightness,
+  colour and motion in `src/content/sky/stars.generated.json`, packed by
+  `scripts/pack-stars.py`.
 
 ## Historical evidence
 

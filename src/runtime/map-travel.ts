@@ -161,6 +161,8 @@ export class MapTravel {
       source.actors = source.actors.filter(a => a.id !== worker.id);
       dest.actors.push(worker);
       trip.across = remote;
+      if (remote) this.runtime.lives.trackMoved(worker, home.engine, away.engine, home.id, away.id);
+      else this.runtime.lives.clearMoved(worker.id, away.engine, away.id);
     }
     const at = itineraryAt(remote ? round.gather : round.town, Math.min(clock,round.unload*60+1));
     worker.pos = { x:Math.round(at.x),y:Math.round(at.y),space:"outside" };
@@ -526,6 +528,7 @@ export class MapTravel {
     next.plot = source.plot;
     next.introduced = source.introduced;
     next.lifeAim = source.lifeAim;
+    if (!this.visited.has(to) || !this.entered.has(to)) next.bonds = [];
     this.visited.delete(to);
     this.id = to;
     this.entered.add(to);
@@ -535,7 +538,11 @@ export class MapTravel {
   }
   /** A long journey the player does not walk: the map at the far end is
    * prepared and the days on the road pass at once. */
-  async voyage(to: Coordinate, rail?: { departs: number; label: string }) {
+  async voyage(
+    to: Coordinate,
+    rail?: { departs: number; label: string },
+    sea?: { name: string; days: number; aboard?: boolean },
+  ) {
     if (this.runtime.engine.state.encounter) { this.runtime.notice = "Answer the encounter before leaving."; this.runtime.emit(); return; }
     if (this.busy || this.closed) return;
     const id = mapForCoordinate(to);
@@ -548,10 +555,11 @@ export class MapTravel {
     }
     this.busy = true;
     this.runtime.stop(false);
-    this.runtime.notice = rail ? `Aboard the ${rail.label}…` : "Setting out…";
+    this.runtime.notice = rail ? `Aboard the ${rail.label}…` : sea ? `Boarding vessel for ${sea.name}…` : "Setting out…";
     this.runtime.emit(false);
     try {
       const plan = journeyPlan(tileCentre(this.id), to);
+      const from = this.runtime.engine.world.pack.setting;
       const destination = await this.load(id);
       if (this.closed) return;
       const world = destination.engine.world;
@@ -567,7 +575,25 @@ export class MapTravel {
       let point = world.blocked(aim.x, aim.y, "outside") ? world.spawn : aim;
       let seconds = plan.days * 86400;
       let told = `After ${plan.days} day${plan.days === 1 ? "" : "s"} on the road${plan.sea ? " and at sea" : ""}, you reach ${permanentMap(id, this.year).name}.`;
-      if (rail) {
+      let boardedShip = false;
+      if (sea) {
+        const s = world as SettlementWorld;
+        const at = s.planAt?.(Math.round(world.spawn.x), Math.round(world.spawn.y)) ?? s.planAt?.(0, 0);
+        const quaySpots = [
+          at?.anchorage?.landing,
+          at?.harbor ? { x: at.harbor.shed.x, y: at.harbor.shed.y + 2 } : undefined,
+          at?.harbor ? { x: at.harbor.crane.x, y: at.harbor.crane.y + 2 } : undefined,
+          ...(at?.places ?? []).filter((pl) => /customs|harbor|harbour|wharf|quay|dock/i.test(`${pl.name} ${pl.claim ?? ""}`)).map((pl) => pl.entrance),
+        ].filter((q): q is Point => !!q);
+        for (const q of quaySpots) {
+          for (const [dx, dy] of [[0, 0], [0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1]]) {
+            if (!world.blocked(q.x + dx, q.y + dy, "outside")) { point = { x: q.x + dx, y: q.y + dy }; break; }
+          }
+          if (point.x !== aim.x || point.y !== aim.y) break;
+        }
+        seconds = sea.aboard ? 60 : Math.max(1, sea.days) * 86400;
+        told = `After ${sea.days} day${sea.days === 1 ? "" : "s"} under sail, you step onto the quay at ${sea.name}.`;
+      } else if (rail) {
         // From the moment the train pulls out, at the line's pace; off onto
         // the platform at the far end, where there is one.
         const hours = plan.land / railSpeed(this.year);
@@ -600,7 +626,12 @@ export class MapTravel {
       }
       this.arrive(destination, id, point, seconds);
       this.arrival = undefined;
-      destination.engine.grantXp("wayfaring", 40 + Math.round(seconds / 8640));
+      if (sea?.aboard && destination.engine.embarkVoyage(sea.days, point, sea.name, from && { lon: from.lon, lat: from.lat })) {
+        boardedShip = true;
+        const v = destination.engine.state.voyage;
+        told = `Aboard ${v?.name ?? "the vessel"}, bound for ${sea.name} (${sea.days} day${sea.days === 1 ? "" : "s"} to landfall).`;
+      }
+      destination.engine.grantXp("wayfaring", boardedShip ? 25 : 40 + Math.round(seconds / 8640));
       destination.engine.event(told, "system");
       this.runtime.notice = told;
     } catch (e) {

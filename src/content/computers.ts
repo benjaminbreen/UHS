@@ -15,7 +15,8 @@ export type ComputerSite =
   | "bake" | "apothecary" | "clockmaker" | "joinery" | "shipyard" | "mason"
   | "dairy" | "thresh" | "nursery" | "sluice"
   | "marketscale" | "marketauction" | "markettea"
-  | "govarchive" | "govassembly";
+  | "govarchive" | "govassembly"
+  | "scriptorium" | "observatory" | "clinic";
 /** console: lamps, card decks and a line printer. tty: a video terminal on a shared machine.
  * basic: a home micro that starts in BASIC. dos: a command prompt. desk: windows and a pointer.
  * typewriter: paper and a keyboard. adding: figures keyed and totalled. telegraph: a key and a tape.
@@ -30,7 +31,8 @@ export type ComputerShell =
   | "bake" | "apothecary" | "clockmaker" | "joinery"
   | "dairy" | "thresh" | "nursery" | "sluice"
   | "marketscale" | "marketauction" | "markettea"
-  | "govarchive" | "govassembly";
+  | "govarchive" | "govassembly"
+  | "scriptorium" | "observatory" | "clinic";
 export type ComputerApp = "work" | "files" | "notes" | "sheet" | "mail" | "web" | "call" | "game" | "assistant";
 export type ComputerGame = "worm" | "catch" | "runner";
 
@@ -61,7 +63,7 @@ export type ComputerModel = {
     | "joiner" | "shipwright" | "mason"
     | "churn" | "milker" | "flail" | "kura" | "combine" | "victorian" | "hydroponic" | "noria" | "acequia"
     | "roman" | "bazaar" | "medieval" | "digital" | "exchange" | "hall" | "arcade" | "qahwa" | "cha" | "chai" | "espresso"
-    | "papyrus" | "imperial" | "chancery" | "rostrum" | "senate" | "parliament";
+    | "papyrus" | "sticks" | "imperial" | "chancery" | "rostrum" | "senate" | "parliament";
   apps?: readonly ComputerApp[];
   /** The line is a telephone call: it has to dial first. */
   dialup?: boolean;
@@ -224,6 +226,14 @@ export const computerModels: readonly ComputerModel[] = [
     description: "Tin-glazed drug jars, a brass grain balance and glass flasks for compounding tinctures and cordials." },
   { site: "apothecary", from: 1880, name: "Compounding pharmacy bench", shell: "apothecary", look: "pharmacy",
     description: "Precision apothecary scales, porcelain mortars and graduated glass measures for preparing prescriptions." },
+  { site: "clinic", from: -1500, name: "Infirmary casebook & treatment table", shell: "clinic", look: "mortar",
+    description: "Bound ward registers, linen bandages, splints, herbal draughts and pulse notes for examining admitted patients." },
+  { site: "clinic", from: 800, where: [ARAB, PERSIA, IN], name: "Bimaristan physician's register & clinic desk", shell: "clinic", look: "alembic",
+    description: "Case ledgers, pulse and uroscopy charts, cooling syrups and surgical dressings kept beside the courtyard wards." },
+  { site: "clinic", from: 1860, name: "Nightingale ward desk & instrument tray", shell: "clinic", look: "apothecary",
+    description: "Clinical fever charts, wooden stethoscope, mercury thermometer, carbolic wash and sterile lint dressings." },
+  { site: "clinic", from: 1945, name: "Hospital nursing station & clinical chart desk", shell: "clinic", look: "pharmacy",
+    description: "Patient charts, stethoscope, blood-pressure cuff, oral rehydration packets and locked antibiotic cabinet." },
 
   { site: "clockmaker", from: -200, name: "Astrolabe and water-clock bench", shell: "clockmaker", look: "astrolabe",
     description: "Brass sighting plates, dividing compasses and geared water-clock escapements calibrated by hand." },
@@ -317,6 +327,38 @@ export const computerModels: readonly ComputerModel[] = [
     description: "A polished hardwood rostrum with gavel, dispatch box and division bell facing the legislative hemicycle. Present the bill, answer floor objections and call the division." },
   { site: "govassembly", from: 1965, name: "Electronic chamber lectern & vote console", shell: "govassembly", look: "digital",
     description: "A microphone-equipped parliamentary podium linked to the chamber's illuminated aye/nay voting board and quorum display." },
+
+  { site: "scriptorium", from: -2600, name: "Clay-tablet & reed-stylus bench", shell: "scriptorium", look: "papyrus",
+    description: "Damp river-clay tablets, bevelled reed styli and lexical syllabaries. Press clean wedges, collate each line and set the tablet to dry." },
+  { site: "scriptorium", from: -400, where: [EU, UK, ARAB], name: "Alexandrian papyrus & scroll desk", shell: "scriptorium", look: "papyrus",
+    description: "Polished papyrus rolls, carbon ink, pumice scrapers and ivory scroll tags. Collate variant readings, ink the column cleanly and label the roll." },
+  { site: "scriptorium", from: 500, where: [EU, UK], name: "Illuminated vellum scriptorium lectern", shell: "scriptorium", look: "chancery",
+    description: "Ruled calfskin bifolia, goose quills, vermilion rubric and gold leaf. Copy the text, gild the initial, verify the glosses and sew the quire." },
+  { site: "scriptorium", from: 650, where: [ARAB, PERSIA, IN], name: "House of Wisdom translation & calligraphy desk", shell: "scriptorium", look: "chancery",
+    description: "Burnished rag paper, reed qalam pens, lapis pigment and bilingual glossaries for translating astronomy, medicine and philosophy." },
+  { site: "scriptorium", from: 600, where: [CN, JP, KR], name: "Academy brush, inkstone & commentary table", shell: "scriptorium", look: "imperial",
+    description: "Carved slate inkstone, wolf-hair brushes, vermilion scholar seals and bound classics on mulberry paper." },
+  { site: "scriptorium", from: 1500, name: "University study desk & rare-book lectern", shell: "scriptorium", look: "chancery",
+    description: "A sloped oak reading desk with chained reference folios, brass lamp, iron-gall inkwell and margin notebooks." },
+  { site: "scriptorium", from: 1985, name: "University research & manuscript terminal", shell: "scriptorium", look: "digital",
+    description: "A networked library catalogue and digital archival workstation for collating manuscripts, citations and research datasets." },
+
+  { site: "observatory", from: -2600, name: "Water clock and plumb-line sight", shell: "observatory", look: "papyrus",
+    description: "A dripping jar marked in hours, and a weighted string to line a star up against. It tells you when a star crosses the line, and roughly how high." },
+  { site: "observatory", from: -1500, where: [MX], name: "Crossed sighting sticks", shell: "observatory", look: "sticks",
+    description: "Two crossed staves on a carved block. A star is watched in the notch between them, night after night, until it comes back to the same place." },
+  { site: "observatory", from: -300, where: [EU, UK, ARAB, PERSIA, IN, CN, JP, KR], name: "Bronze armillary sphere", shell: "observatory", look: "roman",
+    description: "Bronze rings set like the circles of the sky. Turn them until the sights line up with a star, and read its place off the rings." },
+  { site: "observatory", from: 800, where: [ARAB, PERSIA, IN], name: "Great quadrant", shell: "observatory", look: "chancery",
+    description: "A quarter circle taller than a person, its brass edge cut into degrees and parts of degrees. A plumb line shows how high the sights are pointing." },
+  { site: "observatory", from: 1100, where: [EU, UK], name: "Great quadrant", shell: "observatory", look: "chancery",
+    description: "A quarter circle taller than a person, its brass edge cut into degrees and parts of degrees. A plumb line shows how high the sights are pointing." },
+  { site: "observatory", from: 1610, where: [EU, UK], name: "Refracting telescope", shell: "observatory", look: "parliament",
+    description: "Two lenses in a long tube. It shows moons beside Jupiter, a ring round Saturn and mountains on the Moon." },
+  { site: "observatory", from: 1720, name: "Refracting telescope", shell: "observatory", look: "parliament",
+    description: "Two lenses in a long tube. It shows moons beside Jupiter, a ring round Saturn and mountains on the Moon." },
+  { site: "observatory", from: 1975, name: "Computer-driven telescope", shell: "observatory", look: "digital",
+    description: "A white reflecting telescope that finds its own targets and sends what it sees to a screen." },
 
   { site: "turbine", from: 1882, name: "Steam dynamo switchboard", shell: "turbine", look: "dynamo",
     description: "A marble switchboard with brass rheostat, steam throttle wheel and synchronizing glow lamps feeding the town's first electric mains." },
@@ -413,6 +455,7 @@ export const MACHINE_SITES: Record<string, readonly ComputerSite[]> = {
   "room-nursery-bench": ["nursery"], "room-sluice-gate": ["sluice"],
   "room-market-scale": ["marketscale"], "room-market-auction": ["marketauction"], "room-market-tea": ["markettea"],
   "room-gov-archive": ["govarchive"], "room-gov-rostrum": ["govassembly"],
+  "room-scriptorium": ["scriptorium"], "room-observatory": ["observatory"], "room-clinic-desk": ["clinic"],
 };
 
 export function computerModel(site: ComputerSite, at: { lon: number; lat: number; year: number }): ComputerModel {

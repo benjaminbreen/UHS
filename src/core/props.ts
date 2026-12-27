@@ -8,6 +8,15 @@ import {
   type Position,
   type PlayerCommand,
 } from "./types";
+
+export function playerOwnsProp(s: Snapshot, o: WorldObject) {
+  return o.owner === "player" || o.owner === s.player.id;
+}
+export function pickupLabel(s: Snapshot, o: WorldObject, ordinary: string) {
+  if (!o.owner || o.kind === "item" || playerOwnsProp(s, o) || s.player.memories.includes(`property:${o.id}`)) return ordinary;
+  const owner = s.actors.find((a) => a.id === o.owner);
+  return `Steal ${owner ? `${owner.name}'s` : "the"} ${o.name.toLowerCase()}`;
+}
 export function propAffordances(
   s: Snapshot,
   o: WorldObject,
@@ -59,7 +68,7 @@ export function propAffordances(
   if (o.carriedBy) add("drop", "Put down", true);
   else if (d.portable && !o.broken)
     // Full hands swap rather than refuse: a dead end is worse than a juggle.
-    add("pickup", s.player.held ? "Swap for this" : "Pick up");
+    add("pickup", pickupLabel(s, o, s.player.held ? "Swap for this" : "Pick up"));
   if (d.container) {
     const [lift, shut] = Array.isArray(d.lid) ? d.lid : ["Lift the lid", "Put the lid back on"];
     add("look", o.broken ? "Look through spilled contents" : d.lid && !o.open && !o.tipped ? lift : "Look inside");

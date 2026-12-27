@@ -5,6 +5,7 @@ import { tvShowAt } from "../content/interiors/television";
 import { instrumentForProp, type InstrumentId } from "../audio/instruments";
 import type { Prop } from "../render/interiors/room";
 import { ROOM_ORIGIN, roomAt, type InteriorLayout, type Spot, type SpotRole } from "../world/interior";
+import { INCENSE } from "../content/props/senses";
 import { random } from "./random";
 import type { Actor, Inventory, Place, Point, Position, WorldObject } from "./types";
 
@@ -118,6 +119,8 @@ export function initialRoomPropState(
   const hour = ((clock / 3600) % 24 + 24) % 24;
   const dark = hour < 6 || hour >= 18 || room.params.windows === 0;
   const roll = random(seed, "room-init", key, q?.id ?? 0);
+  // A temple's incense burns from morning to night, whatever the light.
+  if (key === "room-brazier" && q && INCENSE.includes(room.plan.rooms[q.room ?? 0]?.styles.brazier ?? "")) return { open: hour >= 6 && hour < 21 };
   if (LIGHT_PROPS.has(key)) return { open: dark };
   if (key === "room-cooker") return { open: (hour >= 6 && hour < 8) || (hour >= 17 && hour < 19) };
   if (FIRE_PROPS.has(key)) return { open: hour < 10 || hour >= 16 };
@@ -612,7 +615,7 @@ export function performRoomAct(
   };
 }
 
-function adjacentStand(host: RoomPropHost, o: WorldObject, actorId: string, claimed?: Set<string>): Point | undefined {
+function adjacentStand(host: RoomPropHost, o: Pick<WorldObject,"pos"|"size">, actorId: string, claimed?: Set<string>, allowed?: (p:Point)=>boolean): Point | undefined {
   const [w, h] = o.size ?? [1, 1];
   const candidates: Point[] = [];
   for (let x = o.pos.x; x < o.pos.x + w; x++) candidates.push({ x, y: o.pos.y + h });
@@ -620,7 +623,7 @@ function adjacentStand(host: RoomPropHost, o: WorldObject, actorId: string, clai
   for (let x = o.pos.x; x < o.pos.x + w; x++) candidates.push({ x, y: o.pos.y - 1 });
   return candidates.find((pt) => {
     const pos = { ...pt, space: o.pos.space };
-    if (claimed?.has(`${pt.x},${pt.y}`)) return false;
+    if (claimed?.has(`${pt.x},${pt.y}`) || (allowed && !allowed(pt))) return false;
     if (pt.x === host.playerPos.x && pt.y === host.playerPos.y && o.pos.space === host.playerPos.space) return false;
     return !host.blocked(pt.x, pt.y, o.pos.space) && !host.actorAt(pos, actorId);
   });
@@ -1776,10 +1779,15 @@ function runPublicVenueRoutine(
         });
       }
     }
+    const counter = room.props.find(q => q.kind === "shopcounter" && (!shopRoom || room.rooms[q.room ?? 0] === shopRoom));
+    const displays = room.props.filter(q => q.kind === "display" && (!shopRoom || room.rooms[q.room ?? 0] === shopRoom));
     const browsers = awake.filter((a) => !busy(a) && !minders.includes(a) && !home.includes(a) && a.staff !== space);
     for (const [bi, browser] of browsers.entries()) {
-      const target = stockProps[(phase + bi * 2) % Math.max(1, stockProps.length)];
-      const spot = target && adjacentStand(host, target, browser.id, claimed);
+      const shelf = stockProps[(phase + bi * 2) % Math.max(1, stockProps.length)];
+      const piece = displays.length ? displays[(phase+bi)%displays.length] : counter;
+      const target = piece ? {pos:{x:piece.x+ROOM_ORIGIN,y:piece.y+ROOM_ORIGIN,space},size:[piece.w,Math.max(1,piece.d)] as [number,number]} : shelf;
+      const spot = target && adjacentStand(host,target,browser.id,claimed,
+        p => (!counter || p.y>counter.y+ROOM_ORIGIN) && room.walk.has(`${p.x},${p.y}`));
       if (target && spot) {
         claim(spot);
         assigned.add(browser.id);

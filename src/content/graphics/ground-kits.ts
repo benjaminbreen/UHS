@@ -23,7 +23,7 @@ const tropicalVillage: GroundKit = {
   name: "Tropical grass",
   note: "Guinea-grass clumps with arching blades on olive turf; orange and white weeds. Winter is the dry season. Target: the Haitian village mockup.",
   match: ["tropical-woodland:monsoon"],
-  commons: { base: "#6b8444", grainLight: "#78924d", clearAt: 0.3, fringe: 3, flowers: 0.2 },
+  commons: { base: "#6b8444", grainLight: "#738b49", clearAt: 0.3, fringe: 3, flowers: 0.12 },
   wear: 1,
   // Spring is the hot dry season before the monsoon; winter the cool dry one.
   seasons: { spring: season(0.75, 0.8, 0.3, 0.6), summer: asAuthored, autumn: season(1, 1, 0.8, 0.1), winter: season(0.85, 0.9, 0.5, 0.4) },
@@ -57,32 +57,32 @@ const temperateMeadow: GroundKit = {
   name: "Temperate meadow",
   note: "Hay meadow of cocksfoot and fescue under woodland: cool fresh green, mid-height clumps, daisy, buttercup and knapweed.",
   match: colourways("temperate-woodland", ["oak-hickory", "east-asian", "southern-beech", "conifer", "redwood", "pine-oak", "temperate-rain"]),
-  commons: { base: "#6f923e", grainLight: "#7fa248", clearAt: 0.3, fringe: 3, flowers: 0.26 },
+  commons: { base: "#6b9248", grainLight: "#74994f", clearAt: 0.3, fringe: 3, flowers: 0.15 },
   wear: 1,
   seasons: { spring: season(0.8, 0.75, 1.6, 0), summer: asAuthored, autumn: season(0.85, 0.95, 0.4, 0.35), winter: season(0.55, 0.6, 0, 0.7) },
-  turf: { base: "#638638", grainDark: "#577830", grainLight: "#769a43", grain: 0.24, grainSize: 2 },
+  turf: { base: "#5f8a43", grainDark: "#57803e", grainLight: "#67924a", grain: 0.24, grainSize: 2 },
   drifts: [
-    { tone: "#7d9f45", shade: "#53742e", coverage: 0.34, scale: 36, blade: 3, shadeDepth: 2 },
-    { tone: "#8dad4f", shade: "#628336", coverage: 0.14, scale: 22, blade: 3, shadeDepth: 1 },
+    { tone: "#6c9649", shade: "#50773a", coverage: 0.3, scale: 38, blade: 3, shadeDepth: 2 },
+    { tone: "#7aa253", shade: "#5f8642", coverage: 0.08, scale: 22, blade: 3, shadeDepth: 1 },
   ],
   tufts: {
-    heart: "#365422",
-    dark: "#496f2a",
-    mid: "#759e3c",
-    light: "#98be4e",
-    tip: "#b7d164",
+    heart: "#2f4a27",
+    dark: "#456b33",
+    mid: "#6f9a42",
+    light: "#96bd55",
+    tip: "#bcd46d",
     seedHead: "#d8d2a0",
     straw: "#b7a76a",
-    shadow: "#3a5923",
-    shadowAlpha: 0.32,
+    shadow: "#2c4226",
+    shadowAlpha: 0.4,
     density: 0.45,
     spacing: 17,
     colony: 0.85,
     colonyScale: 70,
     forms: [form(0.4, 6, 7, 2.5, 0.2, 0.15), form(0.4, 4, 5, 1.5, 0.1, 0.1), form(0.2, 3, 3, 1, 0, 0)],
   },
-  flowers: { petals: ["#faf7ee", "#faf7ee", "#f3d448"], center: "#e3ab28", stem: "#496f2a", density: 0.1, cluster: 4 },
-  soil: { edge: "#8d6b4a", shoulder: "#a8835c", tread: "#c09b71", centre: "#d3b288", grit: "#c2b398" },
+  flowers: { petals: ["#f4f1e6", "#f0cf3a", "#b98ac8"], center: "#e8b830", stem: "#456b33", density: 0.09, cluster: 4 },
+  soil: { edge: "#7b6448", shoulder: "#94795a", tread: "#a88c6a", centre: "#baa07c", grit: "#8a7f6e" },
 };
 
 const grazedSward: GroundKit = {
@@ -90,14 +90,11 @@ const grazedSward: GroundKit = {
   name: "Grazed upland sward",
   note: "Sheepwalk on thin upland and Atlantic soils: short close turf, nibbled stubble, daisies.",
   match: ["grassland:montane", "boreal-woodland:coastal"],
-  commons: { base: "#729144", grainLight: "#81a04f", clearAt: 0.25, fringe: 1, flowers: 0.28 },
+  commons: { base: "#739350", grainLight: "#7b9a57", clearAt: 0.25, fringe: 1, flowers: 0.2 },
   wear: 1,
   seasons: { spring: season(0.8, 0.8, 1.6, 0), summer: asAuthored, autumn: season(0.8, 0.9, 0.4, 0.35), winter: season(0.5, 0.6, 0, 0.75) },
-  turf: { base: "#65863d", grainDark: "#5a7936", grainLight: "#749546", grain: 0.3, grainSize: 2 },
-  drifts: [
-    { tone: "#7b9b49", shade: "#557435", coverage: 0.28, scale: 42, blade: 2, shadeDepth: 1 },
-    { tone: "#8ba854", shade: "#65843d", coverage: 0.1, scale: 24, blade: 2, shadeDepth: 1 },
-  ],
+  turf: { base: "#6c8b4b", grainDark: "#648245", grainLight: "#759451", grain: 0.3, grainSize: 2 },
+  drifts: [{ tone: "#789853", shade: "#5f7d43", coverage: 0.22, scale: 46, blade: 1, shadeDepth: 1 }],
   tufts: {
     heart: "#3f5a33",
     dark: "#56743d",
@@ -115,7 +112,7 @@ const grazedSward: GroundKit = {
     forms: [form(0.4, 3, 4, 1.5, 0.1, 0.15), form(0.6, 4, 3, 1, 0, 0)],
   },
   flowers: { petals: ["#f3f0e6"], center: "#e8c33a", stem: "#56743d", density: 0.1, cluster: 4 },
-  soil: { edge: "#866a4c", shoulder: "#a0815e", tread: "#b79770", centre: "#ccb088", grit: "#b3a58e" },
+  soil: { edge: "#7d6a50", shoulder: "#917b5d", tread: "#a58c6a", centre: "#b9a07c", grit: "#8a8070" },
 };
 
 const prairie: GroundKit = {
@@ -123,7 +120,7 @@ const prairie: GroundKit = {
   name: "Tallgrass prairie",
   note: "Big bluestem and switchgrass: busy golden-green bunchgrass with seed stalks, coneflower and goldenrod.",
   match: ["grassland", "grassland:prairie", "grassland:pampas"],
-  commons: { base: "#839450", grainLight: "#8fa05a", clearAt: 0.3, fringe: 4, flowers: 0.18 },
+  commons: { base: "#839450", grainLight: "#8b9b57", clearAt: 0.3, fringe: 4, flowers: 0.1 },
   wear: 1,
   seasons: { spring: season(0.7, 0.6, 1.3, 0), summer: asAuthored, autumn: season(1, 1.1, 0.5, 0.65), winter: season(0.8, 0.9, 0, 0.9) },
   turf: { base: "#788a45", grainDark: "#6e7f3f", grainLight: "#84944c", grain: 0.3, grainSize: 2 },
@@ -148,7 +145,7 @@ const prairie: GroundKit = {
     forms: [form(0.35, 7, 10, 2.5, 0.15, 0.6), form(0.4, 5, 7, 2, 0.1, 0.35), form(0.25, 3, 4, 1, 0, 0)],
   },
   flowers: { petals: ["#9b5b8e", "#e3b83a"], center: "#5b3a28", stem: "#5a6c33", density: 0.12, cluster: 4 },
-  soil: { edge: "#8e7550", shoulder: "#a68b61", tread: "#bd9f73", centre: "#d2b78a", grit: "#b3a488" },
+  soil: { edge: "#8e7550", shoulder: "#a2885f", tread: "#b59b70", centre: "#c8b084", grit: "#93846a" },
 };
 
 const steppe: GroundKit = {
@@ -187,7 +184,7 @@ const savanna: GroundKit = {
   name: "Savanna grass",
   note: "Tall tussock grass over laterite: green-gold in the rains, straw in the dry season, few flowers.",
   match: [...colourways("savanna", ["acacia", "cerrado", "eucalypt", "monsoon"]), "vegetation:savanna"],
-  commons: { base: "#97914f", grainLight: "#a49e5a", clearAt: 0.3, fringe: 4, flowers: 0.1 },
+  commons: { base: "#97914f", grainLight: "#a09a57", clearAt: 0.3, fringe: 4, flowers: 0.05 },
   wear: 1,
   seasons: { spring: season(0.9, 0.8, 0.8, 0.3), summer: season(1, 1, 1, 0.15), autumn: season(1, 1, 0.5, 0.55), winter: season(0.85, 0.9, 0.15, 0.8) },
   turf: { base: "#8a8c4a", grainDark: "#7f8144", grainLight: "#949651", grain: 0.28, grainSize: 2 },
@@ -212,7 +209,7 @@ const savanna: GroundKit = {
     forms: [form(0.4, 8, 12, 3, 0.35, 0.4), form(0.4, 6, 8, 2.5, 0.3, 0.25), form(0.2, 3, 4, 1, 0.1, 0)],
   },
   flowers: { petals: ["#e07a3a"], center: "#f2c040", stem: "#6c6a34", density: 0.02, cluster: 2 },
-  soil: { edge: "#8e5232", shoulder: "#aa673f", tread: "#c07c50", centre: "#d49568", grit: "#a68066" },
+  soil: { edge: "#8e5232", shoulder: "#a8643c", tread: "#b8744a", centre: "#c98a5e", grit: "#7e5a44" },
 };
 
 /** Authored green as in winter and spring; summer cures it to straw. */
@@ -221,7 +218,7 @@ const mediterranean: GroundKit = {
   name: "Mediterranean grass",
   note: "Annual grasses among scrub on limestone: green in winter and spring, bleached straw by high summer; lavender, chamomile, crocus.",
   match: colourways("dry-scrub", ["maquis", "chaparral", "mallee", "fynbos", "matorral"]),
-  commons: { base: "#86935a", grainLight: "#929f64", clearAt: 0.28, fringe: 2, flowers: 0.16 },
+  commons: { base: "#86935a", grainLight: "#8e9b61", clearAt: 0.28, fringe: 2, flowers: 0.08 },
   wear: 1,
   seasons: { spring: season(1, 1, 1.6, 0), summer: season(0.8, 0.9, 0.2, 0.75), autumn: season(0.85, 0.9, 0.3, 0.55), winter: season(1, 0.85, 0.8, 0.05) },
   turf: { base: "#7a8a4e", grainDark: "#708049", grainLight: "#839455", grain: 0.3, grainSize: 2 },
@@ -281,7 +278,7 @@ const boreal: GroundKit = {
   name: "Boreal clearing",
   note: "Taiga clearing: cool dark turf, low hair-grass, wood anemone and lingonberry.",
   match: colourways("boreal-woodland", ["larch"]),
-  commons: { base: "#66804c", grainLight: "#728c56", clearAt: 0.3, fringe: 2, flowers: 0.18 },
+  commons: { base: "#66804c", grainLight: "#6e8853", clearAt: 0.3, fringe: 2, flowers: 0.1 },
   wear: 1,
   seasons: { spring: season(0.7, 0.6, 1.4, 0.15), summer: asAuthored, autumn: season(0.8, 0.9, 0.3, 0.55), winter: season(0.4, 0.5, 0, 0.85) },
   turf: { base: "#5c7444", grainDark: "#546b3f", grainLight: "#657d4b", grain: 0.26, grainSize: 2 },
@@ -303,7 +300,7 @@ const boreal: GroundKit = {
     forms: [form(0.5, 5, 5, 2, 0.25, 0.2), form(0.5, 3, 3, 1, 0.1, 0)],
   },
   flowers: { petals: ["#e8e4f2", "#c0406a"], center: "#e0c040", stem: "#3e5530", density: 0.05, cluster: 3 },
-  soil: { edge: "#62513e", shoulder: "#7c684f", tread: "#937d62", centre: "#a89275", grit: "#999080" },
+  soil: { edge: "#5e5040", shoulder: "#75644e", tread: "#887660", centre: "#9a8870", grit: "#7a7468" },
 };
 
 const tundra: GroundKit = {
@@ -345,7 +342,7 @@ const wetMeadow: GroundKit = {
   name: "Wet meadow",
   note: "Lush damp grassland: upright rush and sedge clumps with brown heads, marsh marigold and ragged robin, dark peaty tracks.",
   match: colourways("wetland", ["marsh", "fen", "bog"]),
-  commons: { base: "#61844b", grainLight: "#6d9054", clearAt: 0.3, fringe: 3, flowers: 0.18 },
+  commons: { base: "#61844b", grainLight: "#688b50", clearAt: 0.3, fringe: 3, flowers: 0.1 },
   wear: 1,
   seasons: { spring: season(0.8, 0.7, 1.4, 0), summer: asAuthored, autumn: season(0.9, 1, 0.3, 0.45), winter: season(0.6, 0.7, 0, 0.75) },
   turf: { base: "#557744", grainDark: "#4e6e3f", grainLight: "#5c7f4a", grain: 0.26, grainSize: 2 },
@@ -367,7 +364,7 @@ const wetMeadow: GroundKit = {
     forms: [form(0.5, 7, 10, 1, 0, 0.4), form(0.5, 5, 7, 0.75, 0, 0.2)],
   },
   flowers: { petals: ["#f0c832", "#d070b0"], center: "#e8a020", stem: "#2f5229", density: 0.07, cluster: 3 },
-  soil: { edge: "#544533", shoulder: "#6c5942", tread: "#806c52", centre: "#948064", grit: "#8a8574" },
+  soil: { edge: "#4e4232", shoulder: "#645440", tread: "#74644c", centre: "#86765c", grit: "#6c6a5c" },
 };
 
 const evergreen = { spring: asAuthored, summer: asAuthored, autumn: asAuthored, winter: asAuthored };
@@ -470,3 +467,64 @@ export const groundKits: GroundKit[] = [
   sahel,
   tropicalVillage,
 ];
+
+/** What the soft look changes in a kit: brighter commons with more flowers,
+ * warmer soil ramps, and the temperate meadow and grazed sward retoned. */
+type Soft = { [K in "commons" | "turf" | "tufts" | "flowers" | "soil"]?: Partial<GroundKit[K]> } & { drifts?: GroundKit["drifts"] };
+const softTropical: Soft = { commons: { grainLight: "#78924d", flowers: 0.2 } };
+const softWet: Soft = {
+  commons: { grainLight: "#6d9054", flowers: 0.18 },
+  soil: { edge: "#544533", shoulder: "#6c5942", tread: "#806c52", centre: "#948064", grit: "#8a8574" },
+};
+const SOFT: Record<string, Soft> = {
+  "tropical-village": softTropical,
+  rainforest: softTropical,
+  "wet-meadow": softWet,
+  "tropical-wet": softWet,
+  "seasonal-wet": softWet,
+  "temperate-meadow": {
+    commons: { base: "#6f923e", grainLight: "#7fa248", flowers: 0.26 },
+    turf: { base: "#638638", grainDark: "#577830", grainLight: "#769a43" },
+    drifts: [
+      { tone: "#7d9f45", shade: "#53742e", coverage: 0.34, scale: 36, blade: 3, shadeDepth: 2 },
+      { tone: "#8dad4f", shade: "#628336", coverage: 0.14, scale: 22, blade: 3, shadeDepth: 1 },
+    ],
+    tufts: { heart: "#365422", dark: "#496f2a", mid: "#759e3c", light: "#98be4e", tip: "#b7d164", shadow: "#3a5923", shadowAlpha: 0.32 },
+    flowers: { petals: ["#faf7ee", "#faf7ee", "#f3d448"], center: "#e3ab28", stem: "#496f2a", density: 0.1 },
+    soil: { edge: "#8d6b4a", shoulder: "#a8835c", tread: "#c09b71", centre: "#d3b288", grit: "#c2b398" },
+  },
+  "grazed-sward": {
+    commons: { base: "#729144", grainLight: "#81a04f", flowers: 0.28 },
+    turf: { base: "#65863d", grainDark: "#5a7936", grainLight: "#749546" },
+    drifts: [
+      { tone: "#7b9b49", shade: "#557435", coverage: 0.28, scale: 42, blade: 2, shadeDepth: 1 },
+      { tone: "#8ba854", shade: "#65843d", coverage: 0.1, scale: 24, blade: 2, shadeDepth: 1 },
+    ],
+    soil: { edge: "#866a4c", shoulder: "#a0815e", tread: "#b79770", centre: "#ccb088", grit: "#b3a58e" },
+  },
+  prairie: {
+    commons: { grainLight: "#8fa05a", flowers: 0.18 },
+    soil: { shoulder: "#a68b61", tread: "#bd9f73", centre: "#d2b78a", grit: "#b3a488" },
+  },
+  savanna: {
+    commons: { grainLight: "#a49e5a", flowers: 0.1 },
+    soil: { shoulder: "#aa673f", tread: "#c07c50", centre: "#d49568", grit: "#a68066" },
+  },
+  mediterranean: { commons: { grainLight: "#929f64", flowers: 0.16 } },
+  boreal: {
+    commons: { grainLight: "#728c56", flowers: 0.18 },
+    soil: { edge: "#62513e", shoulder: "#7c684f", tread: "#937d62", centre: "#a89275", grit: "#999080" },
+  },
+};
+export const softGroundKits: GroundKit[] = groundKits.map((kit) => {
+  const s = SOFT[kit.id] ?? {};
+  return {
+    ...kit,
+    commons: { ...kit.commons, ...s.commons },
+    turf: { ...kit.turf, ...s.turf },
+    drifts: s.drifts ?? kit.drifts,
+    tufts: { ...kit.tufts, ...s.tufts },
+    flowers: { ...kit.flowers, ...s.flowers },
+    soil: { ...kit.soil, ...s.soil },
+  };
+});

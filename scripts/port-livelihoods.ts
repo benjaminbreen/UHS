@@ -324,8 +324,8 @@ writeFileSync(
         scopes[r.id],
         scopes[r.id]?.years ?? tierDates[r.tier],
       ) +
-      (r.needs.length ? `    capabilities: ${JSON.stringify(r.needs)},\n` : "") +
-      (r.needsAny.length ? `    anyCapability: ${JSON.stringify(r.needsAny)},\n` : "") +
+      ((needs: string[]) => needs.length ? `    capabilities: ${JSON.stringify(needs)},\n` : "")([...new Set([...r.needs, ...(scopes[r.id]?.capabilities ?? [])])]) +
+      ((any: string[]) => any.length ? `    anyCapability: ${JSON.stringify(any)},\n` : "")(scopes[r.id]?.anyCapability ?? r.needsAny) +
       (r.excludes.length ? `    withoutCapability: ${JSON.stringify(r.excludes)},\n` : "") +
       ((sex = scopes[r.id]?.sex ?? r.sex) =>
         sex ? `    sex: ${JSON.stringify(sex)},\n` : "")() +

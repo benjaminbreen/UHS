@@ -176,6 +176,9 @@
   border-color: var(--line-soft);
   margin-top: 24px;
 }
+.modal-settings .settings-row select {
+  min-width: 0;
+}
 .modal-settings .settings-footnote {
   border-color: var(--line-soft);
   padding-top: 16px;
@@ -218,4 +221,4 @@
 }
 .modal-settings .settings-fishing { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 8px 0; }
 .modal-settings .settings-fishing .action { grid-column: 1 / -1; margin: 0; }
-.modal-settings .settings-fishing select { min-width: 0; padding: 5px 6px; color: var(--text); background: var(--bg-2); border: 1px solid var(--frame-hi); border-radius: 3px; }
+.modal-settings .settings-fishing select { min-width: 0; contain: paint; padding: 5px 6px; color: var(--text); background: var(--bg-2); border: 1px solid var(--frame-hi); border-radius: 3px; }

@@ -4,6 +4,7 @@ import { bodySummary, severity } from "../core/health";
 import { INJURY_SCENE_MS, injuryDef, type InjuryPart } from "../content/health/injuries";
 import { dangerSummary } from "../core/danger";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Axe,
   Bandage,
@@ -387,25 +388,64 @@ function HurtFigure({ part }: { part: InjuryPart }) {
 
 /** Coming round after a beating or a drowning, or the card after a bad
  * injury: what happened, and what it means now. */
-export function SetbackCard({ setback }: { setback?: Setback }) {
-  const [dismissed, setDismissed] = useState(setback?.serial ?? 0);
+export function SetbackCard({
+  setback,
+  dismissed: controlledDismissed,
+  onDismiss,
+}: {
+  setback?: Setback;
+  dismissed?: number;
+  onDismiss?: (serial: number) => void;
+}) {
+  const [localDismissed, setLocalDismissed] = useState(setback?.serial ?? 0);
+  const dismissed = controlledDismissed ?? localDismissed;
+  const dismiss = (next: number) => {
+    setLocalDismissed(next);
+    onDismiss?.(next);
+  };
   // Behind an injury the card waits out the scene; a key pressed then must not close it unseen.
   const [shown, setShown] = useState(0);
+  const panel = useRef<HTMLDivElement>(null);
   const serial = setback?.serial ?? 0;
   useEffect(() => {
     const t = setTimeout(() => setShown(serial), INJURY_SCENE_MS + 500);
     return () => clearTimeout(t);
   }, [serial]);
-  if (!setback || setback.serial <= dismissed) return null;
+  const open = !!setback && setback.serial > dismissed;
+  const scene = setback?.kicker === "INJURED";
+  const ready = open && (!scene || shown === setback!.serial);
+  useEffect(() => {
+    if (!open) return;
+    (ready ? panel.current?.querySelector<HTMLElement>("button:not(:disabled)") ?? panel.current : panel.current)?.focus({ preventScroll: true });
+  }, [open, ready, serial]);
+  useEffect(() => {
+    if (!open) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "Escape" || e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (ready && !e.repeat && setback) dismiss(setback.serial);
+      } else if (e.key === "Tab") {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [open, ready, setback]);
+  if (!open || !setback) return null;
   const def = injuryDef(setback.injury);
-  const scene = setback.kicker === "INJURED";
-  const ready = !scene || shown === setback.serial;
-  return (
+  return createPortal(
     <div
+      ref={panel}
+      tabIndex={-1}
       className={`collapse-notice${scene ? " injury-card" : ""}`}
       role="alertdialog"
+      aria-modal="true"
       aria-label={setback.title}
       data-modal="true"
+      onKeyDown={(e) => { if (!e.metaKey && !e.ctrlKey && !e.altKey) { e.stopPropagation(); e.nativeEvent.stopPropagation(); } }}
     >
       <div>
         <small>{setback.kicker}</small>
@@ -418,11 +458,12 @@ export function SetbackCard({ setback }: { setback?: Setback }) {
           </ul>
         )}
         {ready && (
-          <button autoFocus onClick={() => setDismissed(setback.serial)}>
+          <button autoFocus onClick={() => dismiss(setback.serial)}>
             {scene ? "Carry on" : "Get up"}
           </button>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

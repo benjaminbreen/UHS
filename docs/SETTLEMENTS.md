@@ -194,6 +194,7 @@ counter on the left.
   beds behind apartment and commercial rows. Unbuilt ground is grass, never
   street stone. An old core the city grew round keeps its lanes, and older
   towns are laid as before (streets first, blocks read off the ground).
+  Loading yards, drying grounds, washing courts, pens and fuel stores that meet a street fit their goods around an open approach from that edge. A works yard prefers an entrance near its industrial neighbour. Carriers can stop at a goods yard where its open lane reaches the stock. Where a craft station fits, the worker collects supplies at the store, works at the station and takes the finished work back. In a fitted papermill, weaving yard, smithy or joiner’s yard, a day worker brings materials through the gate, unloads at the store, works a batch on the bench and carries the finished goods back. Paper, cloth, nails and bowls pile up beside their stations as they are made. Street lighting gives priority to crossing approaches and public doors. The crossing landing itself stays clear.
 - A row takes the land use of its ring (`ringOf`), so its houses fit its
   depth; a house whose roof would stand more than a cell over the walk
   behind is not offered to it, and a block none fit stays open ground. A
@@ -235,6 +236,10 @@ counter on the left.
   25-foot lot and the loft building (`walkup` and `brick`, `cottage` and
   `hut`), and slim towers seven cells wide (`deco`, `bubble`, `slab`,
   `tropic`, `shop`).
+- **A claim with no land.** Where the town a start asked for has no
+  buildable ground in its claim (a map square that is mostly harbour), it
+  takes the nearest ground on the map and builds on unclaimed land there
+  (`moved` on the site).
 - **A site short of land.** Where under 45% of a city's claim can be built
   on (an island, a point, a strip between rivers), the site is centred on
   its buildable ground (`settlements.ts`) and built tight (`landShare` in
@@ -501,13 +506,25 @@ counter on the left.
 
 ### Hospitals, schools and civic buildings
 
-Hospital interiors share the palace row planner. The regional worksite determines whether the entrance leads into an infirmary hall, a corridor serving wards, or a courtyard with rooms on several sides. Edo wards have sleeping mats, Sri Lankan monastic hospitals have individual patient rooms, and modern wards have wheeled beds and a clean utility room. Board schools and modern day schools use the corridor plan for classrooms and a teachers’ room. The rooms share one walkable floor behind the building’s street door.
+Hospital interiors share the palace row planner. The regional worksite determines whether the entrance leads into an infirmary hall, a corridor serving wards, or a courtyard with rooms on several sides. Edo wards have sleeping mats, Sri Lankan monastic hospitals have individual patient rooms, and modern wards have wheeled beds and a clean utility room. Board schools and modern day schools use the corridor plan for classrooms and a teachers’ room. The rooms share one walkable floor behind the building’s street door. Settled towns and cities from `-2600` to `2060` also receive procedural scholarly precincts (`src/content/settlements/scholarly.ts`, painted by `paintScholarDistrict` in `plan.ts` with 25 3/4 front-on sprites in `scripts/art/front_scholar.py`): grand libraries, monastic abbeys, universities, madrasas, mahaviharas, Confucian academies, calmecacs, Sankore earthen madrasas, and modern campuses flanked by scriptorium wings, ancient armillary or domed telescope observatories, botanical conservatories, and period town schoolhouses, all linking into walk-in multi-area complexes (`src/content/scholar/plan.ts`).
 
 China’s yamen, Korea’s dongheon, Japan’s town magistracy and the Mughal kotwali open onto a public court with a hearing hall or watch office, a clerks’ room and records. Large capitals, major metropolises (`radius >= 82`), and mid-sized regional cities (`radius >= 52`) in state-level eras also receive procedurally set-apart government districts (`src/content/settlements/government.ts`, wired through `royalGround`, `urban.ts`, and `paintGovDistrict` in `plan.ts`) across ten global era × culture families (neoclassical Capitol Mall, Beaux-Arts Palais, Egyptian Karnak temenos, Imperial Sinitic walled court, Classical Forum, Islamic/Mughal Charbagh Divan, Mesoamerican/Andean ceremonial precinct, Modernist civic plaza, Colonial Palacio Nacional, and African royal court) — each with a monumental hero edifice, flanking ministry/archive wings, era-appropriate reflecting pools/canals/parterres/dromoi/enclosures (compact perimeter walls & gatehouses on walled precincts, 4-sided wrought-iron fencing & stone piers on fenced civic grounds and royal palaces, rhythmic perimeter piers/bollards on open plazas), posted day/night culture-specific sentries and bureaucrats (`govSecurityFor`, `keepPost`), elite surrounding blocks, and walkable multi-area chambers (`src/content/government/plan.ts`). Covered markets and bazaars place an era- and region-dated market complex (`src/content/settlements/markets.ts`) at the head of the paved market court (with outdoor stalls and curated court props in front), whose street door opens via `venueRoom` into a multi-area procedural bazaar/market complex (`src/content/markets/plan.ts`, `docs/COMPLEXES.md`) with specialized guild lanes, central fountain courts, regional NPCs, and interactive `[E]` stations (`marketscale`, `marketauction`, `markettea`). Visitors and shoppers come during opening hours.
 
+### Monastic towns
+
+Naming a monastery (Cluny, Mount Athos, Nalanda, Koyasan) or asking for an abbey,
+convent, vihara or gompa starts in a walled town where everyone is a monk, nun or
+novice. The six kinds, their roles and their buildings are in
+`src/content/settlements/monasteries.ts`; `monasticRoutine` in `routines.ts` walks
+residents through the day's offices, work and meals.
+
 ### Sacred buildings
 
-The building’s regional and dated worship profile determines where its street door leads. A Gothic parish opens through a porch into a nave. A Maghrebi mosque has a washing court and rows facing a prayer niche. In a Sephardi synagogue the court leads to a prayer hall and a room for study. A Punjabi gurdwara has a canopied scripture and a kitchen for the shared meal. At a Buddhist stupa the player walks around the solid relic mound under the open sky.
+The building’s regional and dated worship profile determines where its street door leads. A Gothic parish opens through a porch into a nave. A Maghrebi mosque has a washing court and rows facing a prayer niche. In a Sephardi synagogue the court leads to a prayer hall and a room for study. A Punjabi gurdwara has a canopied scripture and a kitchen for the shared meal. At a Buddhist stupa the player walks around the solid relic mound under the open sky. A Mesopotamian temple belongs to the god of the nearest known cult city, Nanna at Ur or Marduk at Babylon, and shows that god's emblem on its standards and in the niche. Before about 2100 BCE it is a court and a broad cella filled with benches of worshippers' statues. From Ur III on it has the Babylonian plan: a court with a well, then an antecella and the cella on one axis, clay lions at the cella door, and storerooms of jars and tablets. Assyrian cellae are long rooms lined with gypsum slabs, and Hittite temples have a pillared court and a cella lit by windows.
+
+Every sanctum with an altar is laid out the same way, whatever its tradition: an offering table before the altar, incense or fire either side, standards flanking it, statues along the walls, a reed runner down the aisle, guardians at the door. Each tradition styles those pieces. A church has saints on plinths and candles, an Orthodox church icons on stands, a Chinese hall a table of fruit, a bronze censer, arhats and stone lions, a Hindu shrine a tray of marigolds and door guardians, a Greek temple a bronze tripod, a libation table and terracotta figurines, a Maya shrine effigy censers and maize, an Inca temple chicha and small gold figures, a Nile temple loaves and block statues under the god's standard.
+
+What changes with period, place and building use is data on the profile. `variants` patch styles, looks and rooms where they match a date range, a latitude, a use or a worship school; later ones win (the Orthodox templon before 1000, the Sahel mosque's mud walls and mats, the Pure Land nembutsu). `dedications` name the god of the nearest cult city within 120 km, or one chosen by the spot, put the name in the labels (`Temple of {god}`) and give the sanctum its emblem. Mesopotamian, Nile and classical temples have them. Code in `localWorship` is left only for rules that cross profiles: the churchyard's tradition and London's adapted buildings.
 
 Cities and ports can reserve street plots for one or two more congregations. The planner considers the local population shares, the worship buildings and schools attested for that place and year, and the size of the built district. Each congregation needs a plot with a street approach. A smaller community in modern London can use an adapted hall. Two temples in medieval Japan can belong to different schools. A large district can also support another parish church or neighbourhood mosque serving the same tradition. Residents choose the nearer suitable door for personal worship.
 
@@ -600,13 +617,25 @@ The street door opens into the shop even when its floor plan is mirrored. A gene
 ### Inside a house
 
 A building's rooms are planned from its profile (`content/interiors/`) and
-from the building as it stands on the map: `buildInterior` passes its storeys
-(the model's `stories`) and the ground it covers to `planBuilding`
-(`src/render/interiors/building.ts`).
+from the sprite it stands in: `buildInterior` passes the model's `stories`,
+its width, the column of its door and whether it is built round a court to
+`planBuilding` (`src/render/interiors/building.ts`).
 
-- A household's rooms are its profile's sizes and a little over (more for a
-  richer household), and larger again, never smaller, in a building that
-  covers more ground. Shops and public rooms keep the size their trade needs.
+- The interior is always roomier than the small sprite, but follows it. The
+  rooms are planned at their profile's sizes (a little over for a richer
+  household), then scaled, between 0.85× and 1.6×, so the floor of each
+  storey comes to about 0.6 × (4 + 1.5 × the sprite's width)² tiles: some
+  100 tiles behind a front six tiles wide, 290 behind one twelve wide. The
+  sprite's depth is not counted; sprites draw it too unevenly. Shops and
+  public rooms keep at least the size their trade needs.
+- A sprite with a court (a courtyard `roofPlan`, or a description of "a
+  court", "the first court", an atrium) is entered through one. A profile
+  without a courtyard room is given a plain court in front of its rooms.
+- A front seven tiles wide or less has its rooms one behind another from the
+  street door, and its upper floors' chambers behind their landing.
+- The plan is turned round where that puts the street door on the side of
+  the building it is on outside; a one-room interior has its door at the same
+  place along the wall.
 - Rooms stand apart. Neighbours are three columns from one another with dark
   between, joined by a short neck two rows wide with a post at each mouth.
   Rooms round a court still share a wall, as do a room and the one behind it.
@@ -623,17 +652,29 @@ from the building as it stands on the map: `buildInterior` passes its storeys
   profile of four rooms or more, the poorest excepted, have a passage from
   the street door with the rooms opening off either side, the kitchen and
   stores at the far end. The others keep their rooms in a row.
+- A room is furnished to a share of its floor set by what it is for: a store
+  most, then kitchens and workrooms, bedrooms, halls, sanctums least, an open
+  court less than half its role's share. After one pass of its list, a room
+  short of its share takes up to two more of each piece, but never a second
+  of a one-off such as an offering table, font, pulpit or well.
+  `npm run capture:interiors -- bare` prints the share each profile reaches,
+  barest first, and draws the barest; it is advice, not a test.
 - A room is furnished for what it is. The household eats in its kitchen or
   hall, so only that room has the laid table; a front room has a settle, a
   rug and a writing desk; a hearth has its firewood and a seat to either
   side. Each room is planned from its own seed, so two rooms of one kind
   differ. A small piece shut in by others on every side is left out.
+- An open court keeps its floor if it can lie under the sky: beaten earth,
+  sand, flags, tiles, baked brick, lime plaster (Çatalhöyük, Maya shrines,
+  Levantine houses) or opus signinum (Roman rooms). Boards, mats and carpets
+  become paving.
 - Courtyard houses, temples, hospitals and the grand inns with their own
   corridor plans are not given upper floors yet.
 
 `npm run capture:interiors -- storeys` draws the same houses and an inn in
 buildings of one, two and three storeys; `-- homes` draws four European
-houses room by room.
+houses room by room; `-- temples` shows a temple of each tradition, named for its city's god; `-- outside` fits houses and temples to sprites of
+different sizes.
 
 ### Shop signs
 

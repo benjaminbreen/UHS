@@ -1,13 +1,14 @@
 import { random } from "../../core/random";
 import { sexOf } from "../../core/brief";
 import { stapleOf } from "../agriculture";
-import { capabilitiesFor } from "../characters/resolve";
+import { capabilitiesFor, matchesCharacterScope } from "../characters/resolve";
+import { PAST_WORK } from "../geography/character";
 import { amountIn } from "../economy/money";
 import { pronounWords } from "./common";
 import { goodName, sellerOf } from "../economy/products";
 import { ruled } from "../history/order";
 import type { Actor, HouseholdPurchase } from "../../core/types";
-import type { Effect, PlotContext, PlotTemplate } from "./types";
+import type { Condition, Effect, PlotContext, PlotTemplate } from "./types";
 
 const BRITAIN = [-8, 49.5, 2, 59] as const;
 const MESOPOTAMIA = [38, 29, 50, 38] as const;
@@ -419,4 +420,119 @@ export const debt: PlotTemplate = {
       },
     },
   ],
+};
+
+const fired = (id: string): Condition => ({ type: "fired", id });
+const not = (id: string): Condition => ({ type: "not", of: fired(id) });
+const all = (...of: Condition[]): Condition => ({ type: "all", of });
+const speaking = (role: "creditor" | "friend"): Condition => ({ type: "speaking", role });
+const offer: Condition = all(not("closed"), not("credit"), not("cash"), not("pass"));
+const other = { id: "other", requires: "friend" } as const;
+const pass = { id: "pass" };
+
+export const washdayDebt: PlotTemplate = {
+  ...debt,
+  cast: (c) => {
+    const { player, setting, household } = c, credit = household?.credit;
+    if (!setting || !matchesCharacterScope({ places: ["city-richmond"], years: [1853, 1854] }, setting) ||
+      ((c.clock % 86400) + 86400) % 86400 >= 10 * 3600 ||
+      player.origin?.livelihood !== "washerwoman" || player.origin.standing !== "free" || (player.age ?? 0) < 18 ||
+      ((player.age ?? 0) >= PAST_WORK && !setting.brief?.figure) ||
+      !["african-diaspora", "us-anglo"].includes(player.origin.community) ||
+      !credit || credit.repayment !== "money" || credit.debtor !== player.id || credit.amount < 1) return;
+    const creditor = sellerOf(credit, c.households, c.actors);
+    if (!creditor || creditor.id !== credit.seller || creditor.origin?.standing !== "free" ||
+      creditor.householdId === household.id || (creditor.age ?? 0) < 18) return;
+    const friend = c.actors.find(a => a.kind === "human" && !a.dead && a.origin?.standing === "free" &&
+      (a.age ?? 0) >= 18 && a.trust > 0 && (a.inventory.coin ?? 0) >= 1 && a.householdId &&
+      a.householdId !== household.id && a.householdId !== creditor.householdId &&
+      player.relations?.some(r => r.other === a.id && r.kind === "friend"));
+    return friend ? { creditor, friend } : { creditor };
+  },
+  begin: (c, cast) => {
+    const start = debt.begin(c, cast), friend = cast.friend;
+    const registered = c.player.origin?.community === "african-diaspora";
+    return {
+      ...start,
+      words: {
+        ...start.words,
+        dueNow: String(start.owed),
+        customer: start.words.creditor,
+        friend: friend?.name ?? "",
+        linen: friend?.origin?.livelihood === "innkeeper" ? "My guests need sheets tonight." : "I've got one clean shirt left.",
+        load: cast.creditor?.origin?.livelihood === "baker" ? "aprons" : "shirts",
+        proof: registered ? "Your sealed copy of the register is at home. Virginia requires free Black residents like you to register every five years." : "",
+        trust: registered ? "I know you have your papers. You don't need to fetch them for me. " : "",
+      },
+      refs: { ...start.refs, ...(friend && { friend: friend.id }) },
+    };
+  },
+  opening: [],
+  journal: { opens: "washday", missed: "unpaid", notes: [
+    { after: "washday", line: "intro", label: "The bill", roles: ["creditor"] },
+    { after: "registered", line: "risk", label: "The law" },
+    { after: "other", line: "alternative", label: "Cash", roles: ["friend"] },
+  ] },
+  developments: [
+    { id: "check", when: all(offer, fired("registered"), speaking("creditor")),
+      then: [{ type: "choose", line: "check", from: "creditor", at: "creditor", choices: [{ id: "fetch" }, other, pass] }] },
+    { id: "home", when: all(offer, fired("fetch"), { type: "at", scene: "doorstep" }),
+      then: [{ type: "choose", line: "home", at: "doorstep", choices: [{ id: "copy" }, pass] }] },
+    { id: "order", when: all(offer, not("other"), { type: "any", of: [not("registered"), fired("copy")] }, speaking("creditor")),
+      then: [{ type: "choose", line: "order", from: "creditor", at: "creditor", choices: [{ id: "credit" }, other, pass] }] },
+    { id: "sheets", when: all(offer, fired("other"), speaking("friend")),
+      then: [{ type: "choose", line: "sheets", from: "friend", at: "friend", choices: [{ id: "cash" }, pass] }] },
+    { id: "credit-ready", when: all(fired("credit"), fired("worked"), speaking("creditor")),
+      then: [{ type: "choose", line: "credit-ready", from: "creditor", at: "creditor", choices: [{ id: "deliver" }] }] },
+    { id: "cash-ready", when: all(fired("cash"), fired("worked"), speaking("friend")),
+      then: [{ type: "choose", line: "cash-ready", from: "friend", at: "friend", choices: [{ id: "deliver" }] }] },
+    { id: "missed-credit", when: all(fired("credit"), not("deliver"), { type: "due" }),
+      then: [{ type: "regard", role: "creditor", delta: -1 }] },
+    { id: "missed-cash", when: all(fired("cash"), not("deliver"), { type: "due" }),
+      then: [{ type: "regard", role: "friend", delta: -1 }] },
+  ],
+  endings: [
+    { id: "missed", when: { type: "any", of: [fired("missed-credit"), fired("missed-cash")] } },
+    { id: "paid", when: all({ type: "settled" }, { type: "any", of: [not("cash"), fired("deliver")] }), quiet: true },
+    { id: "away", when: { type: "any", of: [
+      all({ type: "gone", role: "creditor" }, { type: "any", of: [not("cash"), fired("deliver")] }),
+      all(fired("other"), not("deliver"), not("pass"), not("closed"), { type: "gone", role: "friend" }),
+    ] } },
+    { id: "unpaid", when: { type: "due" }, quiet: true },
+  ],
+  wording: [{ title: "A basket against the bill", lines: {
+    intro: "You owe {creditor}, the {creditorRole}, {amount} for {good}. You've been invited in to discuss washing a basket of clothes for a dollar off the bill.",
+    threat: "{proof}",
+    aim: "{creditor} invited you in. Talk before you start work. Bring the washing back before 6 pm.",
+    balance: "Pay {creditor} what you can before 6 pm. The unpaid balance carries over.",
+    return: "Take the clean washing to {customer} and confirm delivery before 6 pm.",
+    risk: "Virginia Code, ch. 107, §§10–14: without the copy, a justice could jail you. Unpaid jail fees could mean being hired out against your will. Asking to see it is the customer's choice.",
+    alternative: "{friend} has washing too. A cash job won't pay the bill unless you take the money to {creditor}.",
+    check: "I can take a dollar off for the {load}. But I want to see the clerk's seal first. If I hire you and you haven't got your register, that could cost me five dollars.",
+    "fetch:label": "Go home for my copy",
+    "fetch:then": "The copy is at your front door. Bring it back before you start the washing.",
+    "other:label": "Turn down this load. Ask {friend} instead",
+    "other:then": "You leave the basket. Talk to {friend} before you start work.",
+    "pass:label": "No washing for hire today",
+    "pass:then": "The day is yours. You still owe for the {good}.",
+    home: "The paper is folded inside a dry cloth by your door. The court seal is still clear.",
+    "copy:label": "Take the registration copy",
+    "copy:then": "You tuck it away from the wet clothes. Take it back to {creditor}.",
+    order: "I need the {load} back before six. I'll cross a dollar off what you owe. No cash. Will you do it?",
+    "credit:label": "Take the basket for a dollar off",
+    "credit:then": "Use Washing day in Today, then bring the {load} back to {creditor} before 6 pm.",
+    sheets: "{trust}{linen} I'll give you a dollar in cash if you bring the washing back before six.",
+    "cash:label": "Take the basket for a dollar in cash",
+    "cash:then": "Use Washing day in Today, then take the clean linen to {friend} before 6 pm.",
+    "credit-ready": "Let me see that stain. Yes, it's out. Shall I put it against your bill?",
+    "cash-ready": "You got it dry! I was beginning to think I'd have to hang it up in here. Is that the whole basket?",
+    "deliver:label": "Hand over the clean washing",
+    credited: "That's a dollar off for the washing. {balance}",
+    wages: "Here's your dollar. Thank you for getting it back in time.",
+    short: "I don't have the dollar I promised you. I'm sorry. I can't pay you today.",
+    missed: "Six o'clock passed without the washing. {customer} counted on you. You earned nothing on the basket.",
+    paid: "The bill for {good} is paid.",
+    away: "The customer is no longer here. No further exchange took place.",
+    unpaid: "At six, you still owe {creditor} ${dueNow} for {good}.",
+  } }],
 };

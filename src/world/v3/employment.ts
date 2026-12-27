@@ -15,6 +15,12 @@ import { OFFICE_NAME, officeFor } from "../../content/interiors/offices";
 import { worksitesFor } from "../../content/settlements/worksites";
 import type { SettlementPlan, WorkSite } from "./types";
 import { floorName, floorSpace, towerPlan } from "../tower";
+import { random } from "../../core/random";
+
+/** Lay people a temple, church, mosque or monastery kept on: its scribes and
+ * illuminators and binders, teachers, kitchen, bakehouse and brewhouse, sweepers, porters and masons. */
+const FOUNDATION_STAFF = new Set(["scribe", "illuminator", "bookbinder", "scholar", "astronomer", "librarian", "professor", "student", "botanist", "schoolteacher", "sweeper", "cleaner", "charwoman", "servant", "domestic-servant", "cook", "baker",
+  "brewer", "night-watchman", "musician", "porter", "mason", "stonemason", "candle-maker", "healer", "herbalist", "market-gardener"]);
 
 export type WorkplaceOffer = {
   id: string;
@@ -28,7 +34,7 @@ export type WorkplaceOffer = {
 
 function institutionAt(l: Parameters<typeof institutionFor>[0], pack: Pack, plan:SettlementPlan, id:string, available = availableWork(plan, id)) {
   if(l.id==="fisher" && plan.waterfront?.members.some(m=>id===m.owner || id.startsWith(`${m.owner}-member-`)))return "fishery" as const;
-  const open = plan.employment?.find(o=>o.roles?.includes(l.id) && available(o.kind,l.id).length)?.kind;
+  const open = plan.employment?.find(o=>o.roles?.includes(l.id) && (id === "player" || available(o.kind,l.id).length))?.kind;
   const expected = processingInstitution[l.id];
   const processing = (pack.setting?.worksiteRevision ?? 1) >= 2 && !!expected && worksitesFor(pack.setting!)
     .some(p=>p.revision && p.kind === expected && p.roles?.includes(l.id));
@@ -79,8 +85,14 @@ export function workplacesIn(
       p.claim !== "civic-illustrative-public-hall"
     )
       add(p.id, "administration", p.name, p.entrance, 4);
-    if (p.claim.startsWith("religious-"))
+    if (p.claim.startsWith("religious-")) {
       add(p.id, "worship", p.name, p.entrance, 2);
+      add(p.id, "foundation", p.name, p.entrance, 2);
+    }
+    if (p.claim.startsWith("scholar-")) {
+      add(p.id, "school", p.name, p.entrance, 4, ["professor", "schoolteacher", "student", "scholar"]);
+      add(p.id, "foundation", p.name, p.entrance, 4, ["astronomer", "librarian", "scribe", "illuminator", "bookbinder", "botanist", "scholar"]);
+    }
   }
   for (const v of plan.venues ?? []) {
     if (!v.placeId || !plan.places.some((p) => p.id === v.placeId)) continue;
@@ -146,9 +158,15 @@ function availableWork(plan: SettlementPlan, id: string) {
   };
 }
 
-/** Whoever keeps a shop or workshop of their own works in it; no other place has to take them on. */
+/** Whoever keeps a shop or workshop of their own works in it; no other place has to take them on.
+ * A granary complex or a gasholder they own is not a shop, and a print shop or works that is
+ * itself a workplace takes them on as staff. */
 const keepsShop = (plan: SettlementPlan, id: string) =>
-  plan.places.some((p) => p.owner === id && p.access === "public" && !p.claim.startsWith("venue-"));
+  plan.places.some((p) => p.owner === id && p.access === "public" && p.claim === "landscape" &&
+    !plan.employment?.some((o) => o.id === p.id));
+/** An apprentice living in the master's house works in the master's shop. */
+const apprenticedAtHome = (plan: SettlementPlan, actor: Actor) =>
+  /^Apprentice /.test(actor.role) && !!actor.id.match(/^(.*)-member-\d+$/) && keepsShop(plan, actor.id.replace(/-member-\d+$/, ""));
 
 export function localWorkContext(
   plan: SettlementPlan,
@@ -174,14 +192,15 @@ export function localWorkContext(
   return {
     ...context,
     livelihoods: context.livelihoods.filter((l) => {
-      if (keeps) return true;
+      if (keeps && !processingInstitution[l.id]) return true;
       const kind = institutionAt(l,pack,plan,id,available);
       return !kind || available(kind, l.id).length > 0;
     }).map((l) => {
       // Weights sum to 100; a worksite's trades are often a fraction of one,
       // which left a placed caravanserai empty in a town of forty.
       const hiring = plan.employment?.some((o) => !o.owner && o.roles?.includes(l.id) && available(o.kind, l.id).length);
-      return hiring && (l.weight ?? 1) < 3 ? { ...l, weight: 3 } : l;
+      // An office floor takes every desk trade; the census desk share already sets how many.
+      return hiring && !isDeskJob(l.id) && (l.weight ?? 1) < 3 ? { ...l, weight: 3 } : l;
     }),
   };
 }
@@ -198,21 +217,26 @@ export function assignLocalWork(
   const offers = availableWork(plan, actor.id);
   const available: typeof offers = (kind,role) => {
     const open = offers(kind,role);
-    if (kind !== "worship") return open;
+    if (kind !== "worship" && kind !== "foundation") return open;
     const system = beliefsForActor(pack.setting,actor);
     return open.filter(o => {
-      const place = plan.places.find(p => p.id === o.id);
-      return officeAtSanctuary(pack.setting!,actor.role,system,sanctuaryAt(place),place?.worshipSchool);
+      const place = plan.places.find(p => p.id === o.id), site = sanctuaryAt(place);
+      // A sexton, and a fossor in the catacombs, served the church whatever the town's other gods.
+      const church = role === "sexton" || role === "fossor" && pack.year < 600;
+      return kind === "foundation" ? !!site && (church ? /Christian|Catholic|Orthodox|Anglican/i.test(site.faith) : !!system.worship?.includes(place?.worshipSchool ?? site.faith))
+        : officeAtSanctuary(pack.setting!,actor.role,system,site,place?.worshipSchool);
     });
   };
   let kit = livelihoodById(
     actor.origin?.specialty ?? actor.origin?.livelihood ?? "",
   );
-  const employer = () => kit?.fromBeliefs && available("worship",kit.id).length
-    ? "worship" as const : kit && institutionAt(kit,pack,plan,actor.id,available);
+  const employer = () => kit?.fromBeliefs && available("worship",kit.id).length ? "worship" as const
+    : kit && FOUNDATION_STAFF.has(kit.id) && random(seed, actor.id, "foundation") < 0.35 && available("foundation",kit.id).length ? "foundation" as const
+    : kit && institutionAt(kit,pack,plan,actor.id,available);
   let kind = employer();
-  if (keepsShop(plan, actor.id)) kind = undefined;
-  if (kind && !available(kind, kit!.id).length) {
+  // A dyer or tanner with a shop of their own still works at the dyehouse or tannery.
+  if ((keepsShop(plan, actor.id) || apprenticedAtHome(plan, actor)) && !(kit && (processingInstitution[kit.id] === kind || kind === "hospital"))) kind = undefined;
+  if (actor.id !== "player" && kind && !available(kind, kit!.id).length) {
     const replacement = generateCharacter(
       pack.setting,
       seed,
@@ -270,7 +294,10 @@ export function assignLocalWork(
   );
   const offer = options[0];
   if (!offer) return;
-  site.work = { ...offer.pos };
+  const yard = plan.places.find(p=>p.id===offer.id)?.claim.startsWith("worksite-") && plan.slots.get(offer.id);
+  const stand = yard && yard.work.find(p=>![...plan.work.values()].some(other=>other!==site &&
+    other.employment?.id===offer.id && other.work.x===p.x && other.work.y===p.y));
+  site.work = { ...(stand || offer.pos) };
   if (kind === "pasture") {
     const plot = plan.plots.find((p) => p.id === offer.id);
     const keeper = plot?.owner && plan.work.get(plot.owner);
@@ -284,7 +311,7 @@ export function assignLocalWork(
   }
   site.label = kit!.activity;
   site.employment = { id: offer.id, kind, label: offer.label };
-  actor.work = { ...offer.pos, space: "outside" };
+  actor.work = { ...site.work, space: "outside" };
 }
 
 export function prepareLocalWork(
@@ -301,14 +328,9 @@ export function prepareLocalWork(
   for (const [id, site] of owners) {
     let actor = plan.actors.find((a) => a.id === id);
     if (!actor && id === "player") {
-      const context = pack.setting.worksiteRevision ? localWorkContext(plan,pack,id,undefined,pack.setting.character?.appearanceSeed ?? seed) : undefined;
-      const kit = livelihoodById(pack.role.toLowerCase().replace(/ /g,"-"));
-      const unavailable = (pack.setting.worksiteRevision ?? 1) >= 2 && kit && institutionAt(kit,pack,plan,id) &&
-        !context?.livelihoods.some(l=>l.id===kit.id);
       actor = {id,kind:"human",...generateCharacter(
         pack.setting,pack.setting.character?.appearanceSeed ?? seed,id,
-        pack.setting.character?.age ?? 34,unavailable ? undefined : pack.role,
-        undefined,undefined,undefined,undefined,undefined,context,
+        pack.setting.character?.age ?? 34,pack.role,
       )} as Actor;
     }
     site.domesticWork ??= { ...site.work };

@@ -98,6 +98,11 @@ const kin: Record<string, string[]> = {
   "mercado butcher": ["butcher", "market-seller"],
   "market butcher": ["butcher", "market-seller"],
   "market greengrocer": ["grocer", "market-seller", "shopkeeper"],
+  grocer: ["grocer", "shopkeeper", "market-seller", "merchant", "trader"],
+  vintner: ["wine-merchant", "innkeeper", "merchant", "shopkeeper", "trader"],
+  "wine merchant": ["wine-merchant", "merchant", "innkeeper", "trader"],
+  sailor: ["sailor", "seaman", "boatman", "sea-fisher", "fisher", "dock-labourer", "porter"],
+  boatman: ["boatman", "ferryman", "sailor", "fisher", "porter"],
   "court poet": ["storyteller", "scribe", "musician"],
   tilemaker: ["brickmaker", "potter"],
   "manuscript copyist": ["scribe", "clerk"],
@@ -142,16 +147,17 @@ export function characterNameParts(
   inheritedTradition?: string,
   naming?: FamilyNaming,
 ): GeneratedName {
+  const given = s.familyName && (id === "player" || inheritedFamilies?.[0] === s.familyName) ? s.familyName : undefined;
   const drawn = context.traditions;
   if (!drawn) {
     let personal = inventedName(seed, id);
     for (let retry = 1; naming?.avoid?.has(personal) && retry < 12; retry++)
       personal = inventedName(seed, `${id}~name-${retry}`);
     return {
-      display: personal,
+      display: given ? `${personal} ${given}` : personal,
       personal,
-      families: [] as string[],
-      format: "invented",
+      families: given ? [given] : [],
+      format: given ? "personal-family" : "invented",
     };
   }
   const total = drawn.options.reduce((n, o) => n + o.weight, 0);
@@ -180,7 +186,15 @@ export function characterNameParts(
   let ending: string | undefined;
   let parentPersonal: string | undefined;
   let note = tradition.note;
-  if (tradition.format === "personal-patronymic" && tradition.patronymic) {
+  if (given) {
+    families.push(given);
+    format = tradition.format === "family-personal" || tradition.format === "personal-two-families"
+      ? tradition.format : "personal-family";
+    if (format === "personal-two-families")
+      families.push(inheritedFamilies?.[1] ?? pick(
+        tradition.secondFamilyNames ?? tradition.familyNames, seed, id, "second-family-name",
+      ));
+  } else if (tradition.format === "personal-patronymic" && tradition.patronymic) {
     const forms = tradition.patronymic.forms;
     parentPersonal = naming?.parentPersonal;
     if (!parentPersonal && s.namingRevision && forms)
@@ -485,8 +499,13 @@ export function characterAppearance(
     0,
     age,
     sex,
-    kit.markScope && !matchesCharacterScope(kit.markScope, s, context.community)
-      ? { ...kit.adornment, marks: undefined } : kit.adornment ?? { ears: ["none", "none", "none", "stud"] },
+    kit.adornment
+      ? {
+        ...kit.adornment,
+        marks: kit.adornment.marks?.filter((mark) => mark === "none" || !mark.scope || matchesCharacterScope(mark.scope, s, context.community)),
+        lips: kit.adornment.lips?.filter((lip) => lip === "none" || !lip.scope || matchesCharacterScope(lip.scope, s, context.community)),
+      }
+      : { ears: ["none", "none", "none", "stud"] },
   );
   // Re-roll the beard against the kit's density, not against the base roll:
   // filtering the base result would compound the two and leave almost every
@@ -539,7 +558,8 @@ export function generateCharacter(
   /** Set on the one retry below, so two one-sex trades cannot hand a person back and forth. */
   sexSettled = false,
 ) {
-  if (id === "player" && s.brief?.sex) sex = s.brief.sex;
+  const fixedSex = id === "player" && (s.brief?.sex ?? s.character?.sex);
+  if (fixedSex) sex = fixedSex;
   // Where a plural population is authored, each person draws their own
   // community, so the appearance palette and the naming kit stay in step.
   const community = familyNaming?.community ?? (id === "player" ? communityForWork(s,seed,id,requestedRole) : localContext?.community ?? characterCommunity(s,seed,id));
@@ -568,7 +588,7 @@ export function generateCharacter(
     system,
   );
   // Asking for work done by one sex asks for someone of it.
-  if (requestedRole && !sexSettled && drawn.sex && drawn.sex !== sex && !(id === "player" && s.brief?.sex) &&
+  if (requestedRole && !sexSettled && drawn.sex && drawn.sex !== sex && !fixedSex &&
     random(seed, "character-v1", id, "work-sex") >= (drawn.sexShare ?? 0))
     return generateCharacter(s, seed, id, age, requestedRole, explicitName, inheritedFamilies, drawn.sex, inheritedTradition, familyNaming, localContext, true);
   const livelihood = graded(drawn, s, seed, id, age);
@@ -608,7 +628,8 @@ export function generateCharacter(
     livelihood.rank,
   );
   const wearer = {
-    id, age, sex, livelihood: livelihood.id, rank: livelihood.rank, roles: rolesFrom(requestedRole, role), community,
+    // Every start's player has the same id, so the seed is what varies their clothes.
+    id: id === "player" ? seed : id, age, sex, livelihood: livelihood.id, rank: livelihood.rank, roles: rolesFrom(requestedRole, role), community, standing,
   };
   appearance.wearing = wardrobeFor(wearer, { year: s.year, setting: s }, appearance.wearing);
   if (age < 6) appearance.wearing.headwear = "none";
@@ -619,6 +640,7 @@ export function generateCharacter(
     undefined,
     appearance.wearing.color,
   );
+  appearance.wearing = { ...appearance.wearing, material: cloth.material, quality: cloth.quality };
   // Ornament follows the cloth. Someone in a worn shift wearing gold was the
   // one thing that made the whole ornament pass read as decoration.
   if (appearance.adornment)
@@ -632,7 +654,9 @@ export function generateCharacter(
         id,
       ),
     };
-  const accessory = accessoryFor(wearer,
+  // A visitor holds what the role they came as brings (a geisha's fan), never the
+  // tools of the trade they were drawn with: no doctor's bag on a tourist.
+  const accessory = accessoryFor(recognized ? wearer : { ...wearer, livelihood: "visitor" },
     { year: s.year, setting: s }, appearance.wearing.garment);
   const inventory: Inventory = eligibleInventory(livelihood.inventory, context);
   if (industrialized(s) && livelihood.tier !== "village" && livelihood.tier !== "prehistoric") {

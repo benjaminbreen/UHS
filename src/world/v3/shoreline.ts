@@ -57,7 +57,14 @@ export function launchAt(
  * bank the city's ground does not reach, or along a stream too narrow to
  * berth in. */
 export type QuayPier = Rect & {root: Point; outward: Point};
-export function bulkhead(water: (x: number, y: number) => number, c: Point, radius: number) {
+export function bulkhead(
+  water: (x: number, y: number) => number,
+  c: Point,
+  radius: number,
+  options?: { piers?: boolean; style?: "sett" | "plank" },
+) {
+  const withPiers = options?.piers ?? true;
+  const quayStyle = options?.style ?? "sett";
   const STEP = 12, span = Math.ceil(radius / STEP);
   const SPACING = 28, LENGTH = 20, HALF = 2;
   const ci = Math.round(c.x / STEP), cj = Math.round(c.y / STEP);
@@ -86,9 +93,18 @@ export function bulkhead(water: (x: number, y: number) => number, c: Point, radi
   const ground = () => {
     if (made) return made;
     made = new Set();
-    if (basin(ci, cj)) return made;
-    const queue = [[ci, cj]];
-    made.add(`${ci},${cj}`);
+    let start: [number, number] | undefined = !basin(ci, cj) ? [ci, cj] : undefined;
+    for (let r = 1; !start && r <= span; r++) {
+      for (let dj = -r; !start && dj <= r; dj++) {
+        for (let di = -r; !start && di <= r; di++) {
+          if (Math.abs(di) !== r && Math.abs(dj) !== r) continue;
+          if (!basin(ci + di, cj + dj)) start = [ci + di, cj + dj];
+        }
+      }
+    }
+    if (!start) return made;
+    const queue = [start];
+    made.add(`${start[0]},${start[1]}`);
     for (let n = 0; n < queue.length; n++) {
       const [i, j] = queue[n];
       for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -121,6 +137,7 @@ export function bulkhead(water: (x: number, y: number) => number, c: Point, radi
   const piers = () => {
     if (built) return built;
     built = [];
+    if (!withPiers) return built;
     const lo = -Math.ceil(radius / SPACING), hi = -lo;
     for (const alongX of [true, false])
       for (let n = lo; n <= hi; n++)
@@ -165,7 +182,7 @@ export function bulkhead(water: (x: number, y: number) => number, c: Point, radi
     const out = natural < 0 ? Math.max(0, Math.min(1, (-line - 4) / 8)) : 0;
     const water = Math.max(line + (natural - line) * out, deck);
     // Where the city's ground gives out, its shore runs back into the natural one.
-    return share > 0.99 ? { water, laid: deck > line ? "plank" : "sett" } : { water: natural + (water - natural) * share };
+    return share > 0.99 ? { water, laid: deck > line ? "plank" : quayStyle } : { water: natural + (water - natural) * share };
   };
   return Object.assign(sample,{piers});
 }

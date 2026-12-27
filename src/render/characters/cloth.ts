@@ -2,8 +2,9 @@ import type { CharacterAppearance } from "../../core/character";
 import { dyes, layerDye, type Material } from "../../content/characters/wardrobe/cloth";
 import { luma } from "./v2/pixels";
 
-/** How each fibre takes dye, against cotton: silk glows, wool and felt drink
- * the light, hemp and jute stay dull. */
+/** How each fibre takes dye, against cotton: wool and felt drink the light, hemp
+ * and jute stay dull. Silk is barely above cotton: its glow is sheen
+ * (`fabricLight`), and more chroma than this reads as an aniline dye. */
 const fibre: Record<Material, number> = {
   hide: 0.78,
   fur: 0.82,
@@ -15,7 +16,7 @@ const fibre: Record<Material, number> = {
   jute: 0.7,
   cotton: 1,
   ramie: 0.94,
-  silk: 1.15,
+  silk: 1.03,
   synthetic: 1.11,
 };
 const CLOTH_HATS = new Set(["headscarf", "veil", "hood", "turban", "wrap", "band", "kerchief"]);
@@ -55,17 +56,18 @@ export function clothColours(w: CharacterAppearance["wearing"]) {
   const n = [...(w.color + w.trim)].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 3);
   const pick = (list: readonly string[], salt: number) => list[(n + salt) % list.length];
   // Metal helmets, powdered wigs, glass visors and straw cones keep their own colour.
-  const hat = ["helmet", "nasal", "kettle"].includes(w.headwear) ? (w.armourColor ?? "#767d83")
+  const hat = ["helmet", "nasal", "kettle", "galea", "morion"].includes(w.headwear) ? (w.armourColor ?? "#767d83")
     : w.headwear === "kabuto" ? (w.armourColor ?? "#7a2e24") : w.headwear === "jaguar" ? "#c8923a" : w.headwear === "eagle" ? "#6a4a30" : w.headwear === "official-cap" || w.headwear === "mian" || w.headwear === "kanmuri" || w.headwear === "gat" ? "#24222a" : w.headwear === "nemes" ? "#2f4a8a" : w.headwear === "wig" ? "#e4e0d8" : w.headwear === "visor" ? "#c8d8e0"
     : w.headwear === "conical" ? (w.headColor ?? "#c9a45c")
     : w.headColor ?? (CLOTH_HATS.has(w.headwear) ? w.trim : w.lowerColor);
   return {
-    top: saturate(w.color, fibre[w.material ?? "cotton"] + (q >= 2 ? 0.08 : q < 0 ? -0.15 : 0)),
+    top: saturate(w.color, fibre[w.material ?? "cotton"] + (q >= 2 ? 0.03 : q < 0 ? -0.15 : 0)),
     lower: w.lowerColor,
     trim: w.trim,
     inner: w.innerColor ?? w.trim,
     hat,
     cloak: w.cloakColor,
+    drape: w.drape === "toga" || w.drape === "praetexta" ? "#ebe3cc" : w.drapeColor ?? pick(["#6a2e4a", "#2e4a5e", "#8a3a28", "#4a5a34", "#d8c8a8", "#3a3040"], 6),
     vest: w.vestColor ?? dyes[layerDye(w)].hex,
     apron: pick(["#e8e1cf", "#d9cdb0", "#ece7da"], 0),
     shawl: pick(["#6a2e4a", "#2e4a5e", "#8a3a28", "#4a5a34", "#d8c8a8", "#3a3040"], 6),

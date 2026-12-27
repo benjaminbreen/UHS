@@ -417,4 +417,4 @@ it("places outdoor craft stations with trodden groundWear in non-fishing craft y
   const loom = plan.objects.find((o) => o.pos.space === "outside" && o.sprite === "worksite-loom-frame");
   expect(loom).toBeDefined();
   expect(world.topography!(Math.floor(loom!.pos.x), Math.floor(loom!.pos.y)).groundWear ?? 0).toBeGreaterThan(0.5);
-}, 25000);
+});

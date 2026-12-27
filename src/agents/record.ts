@@ -2,7 +2,7 @@ import type { bodyState, healthResearch } from "../core/health";
 import type { dangerAt } from "../core/danger";
 import type { Position, Inventory } from "../core/types";
 import type { WorldSetting } from "../content/geography/types";
-import { costForUsage, parseUsage } from "./budget";
+import { costForUsage, parseModelResponse, requestMeta } from "./budget";
 
 export type Rationale = { intent?: string; reasoning?: string; expectation?: string };
 
@@ -139,16 +139,11 @@ export class RunRecord {
     const sum = { in: 0, out: 0 };
     for (const t of this.traces) {
       if (t.kind !== kind) continue;
-      let u;
-      try {
-        const body = JSON.parse((t.response as { body?: string })?.body ?? "");
-        u = body.usage ?? body.usageMetadata;
-      } catch {
-        continue;
-      }
-      if (!u) continue;
-      sum.in += u.prompt_tokens ?? (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.promptTokenCount ?? 0);
-      sum.out += u.completion_tokens ?? u.output_tokens ?? u.candidatesTokenCount ?? 0;
+      const raw = (t.response as { body?: string })?.body ?? "";
+      const { usage } = parseModelResponse(raw);
+      if (!usage) continue;
+      sum.in += usage.in + (usage.cacheRead ?? 0) + (usage.cacheWrite ?? 0);
+      sum.out += usage.out;
     }
     return sum;
   }
@@ -160,18 +155,11 @@ export class RunRecord {
       const req = t.request as { url?: string; body?: string } | undefined;
       const res = t.response as { status?: number; body?: string } | undefined;
       if (!res?.body || (res.status ?? 200) >= 400) continue;
-      try {
-        const body = JSON.parse(res.body) as { model?: string };
-        const usage = parseUsage(body);
-        if (!usage) continue;
-        let model = body.model ?? "";
-        if (!model && req?.body) {
-          try { model = (JSON.parse(req.body) as { model?: string }).model ?? ""; } catch { /* ignore */ }
-        }
-        usd += costForUsage(model, usage, req?.url ?? "");
-      } catch {
-        continue;
-      }
+      const parsed = parseModelResponse(res.body);
+      if (!parsed.usage) continue;
+      const meta = requestMeta(req?.body, req?.url ?? "");
+      const cost = costForUsage(parsed.model || meta.model, parsed.usage, req?.url ?? "", parsed.serviceTier ?? meta.serviceTier);
+      if (Number.isFinite(cost)) usd += cost;
     }
     return usd;
   }

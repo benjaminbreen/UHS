@@ -156,9 +156,7 @@ export class TerrainStream {
     };
     if (WORKER_LIMIT === 0 && !retained) {
       for (const worker of takeSpareTerrainWorkers(world)) worker.terminate();
-      setSnowCover(this.styling.snow ?? 0);
-      setFrost(this.styling.frost ?? 0);
-      if (this.styling.season) this.world.setSeason?.(this.styling.season, this.styling.tide);
+      this.applyInlineStyle();
       live.add(this);
       return;
     }
@@ -194,8 +192,21 @@ export class TerrainStream {
     worker.postMessage({ ...this.styling, season: seasonAt(setting.season, clock), tide: tideAt(setting, clock) });
     worker.postMessage({ warm: { x: cx * SIZE, y: cy * SIZE, prefix: `stream-${cx},${cy}` } } satisfies TerrainRequest);
   }
+  private applyInlineStyle() {
+    setGroundStyle(this.styling.style ?? undefined);
+    setSnowCover(this.styling.snow ?? 0);
+    setFrost(this.styling.frost ?? 0);
+    if (this.styling.season) this.world.setSeason?.(this.styling.season, this.styling.tide);
+  }
   private listen(r: Rasterizer) {
-    const canvas = this.scene.game.canvas;
+    const failed = (message: string) => {
+      if (!this.pool.includes(r)) return;
+      this.scene.game.canvas.dataset.terrainError = message;
+      this.stopWorkers();
+      this.applyInlineStyle();
+      if (!this.playable) this.standing = this.entryKey;
+      this.replan();
+    };
     r.worker.onmessage = (event) => {
       // The structured clone is already deserialised by the time this runs;
       // what is timed here is only the handover, not the decode.
@@ -211,17 +222,18 @@ export class TerrainStream {
         return;
       }
       r.busy = undefined;
-      if (data.error) {
-        canvas.dataset.terrainError = data.error;
-        return;
-      }
+      if (data.error) return failed(data.error);
       this.completed.push(data);
       span("worker message", performance.now() - handled);
     };
-    r.worker.onerror = (event) => {
-      r.busy = undefined;
-      canvas.dataset.terrainError = event.message;
-    };
+    r.worker.onerror = (event) => failed(event.message || "Terrain worker failed.");
+    r.worker.onmessageerror = () => failed("Could not read terrain from the worker.");
+  }
+  private stopWorkers() {
+    resumeSurveyInline(this.world);
+    for (const r of this.pool) r.worker.terminate();
+    this.pool = [];
+    this.prepared = undefined;
   }
   /** Grow only once there is a backlog worth splitting: a still camera should
    * not pay for a second world. */
@@ -260,6 +272,7 @@ export class TerrainStream {
   }
   /** Hand queued chunks to every idle worker. */
   private dispatch() {
+    if (!this.pool.length) return;
     if (this.queue.length >= 3) this.grow();
     for (const r of this.pool) {
       if (r.busy || r.sweeping || r.reserved) continue;
@@ -411,21 +424,31 @@ export class TerrainStream {
     free.sweeping = true;
     free.worker.postMessage({ previews: pending } satisfies TerrainRequest);
   }
-  update() {
+  /** `spare` is what is left of the frame, in milliseconds, once the rest of it has run. */
+  update(spare = perf.terrainInstallBudget) {
     if (this.hidden) return;
     if (!this.job && !this.rasterJob && !this.completed.length && !this.queue.length && !this.inlinePreviews.size && !this.inlineWater.size) return;
     // A chunk costs several frames' budget to compose, so it is spent in
     // slices: the generator stops between ground rows and the walk keeps its
     // frame. Draining whole chunks was the hitch on walking into new ground.
-    // Once the scene can be revealed, keep streaming within the play budget.
+    // Once the scene can be revealed, streaming takes what the frame has left:
+    // more standing still, less on a busy step. The ground underfoot and ahead
+    // keeps the whole budget either way.
+    const near = (key?: string) => !!key && !this.chunks.has(key);
+    const least = perf.terrainInstallBudget * (near(this.standing) || near(this.ahead) ? 1 : 0.5);
     const budget = this.playable
-      ? perf.terrainInstallBudget
+      ? Math.min(perf.terrainInstallBudget * 1.5, Math.max(spare, least))
       : Math.max(perf.terrainInstallBudget, 16);
     if (perf.terrainInstallBudget <= 0) return;
     const start = performance.now();
     while (performance.now() - start < budget) {
-      if (this.job || this.begin()) {
-        this.slice();
+      if (this.job || this.completed.length) {
+        try {
+          if (this.job || this.begin()) this.slice();
+        } catch (error) {
+          this.scene.game.canvas.dataset.terrainError = String(error);
+          this.abort();
+        }
         continue;
       }
       if (!this.pool.length) {
@@ -435,22 +458,38 @@ export class TerrainStream {
         }
         if (this.inlinePreviews.size) {
           const [id, preview] = this.inlinePreviews.entries().next().value!;
-          const step = preview.next();
-          if (step.done) {
+          try {
+            const step = preview.next();
+            if (step.done) {
+              this.inlinePreviews.delete(id);
+              if (step.value) this.showPreview(id, step.value);
+            }
+          } catch (error) {
+            this.scene.game.canvas.dataset.terrainError = String(error);
             this.inlinePreviews.delete(id);
-            this.showPreview(id, step.value);
           }
           continue;
         }
         if (this.inlineWater.size && (this.playable || this.ahead || this.standing !== this.entryKey)) {
           const [key, steps] = this.inlineWater.entries().next().value!;
-          if (steps.next().done) this.inlineWater.delete(key);
+          try {
+            if (steps.next().done) this.inlineWater.delete(key);
+          } catch (error) {
+            this.scene.game.canvas.dataset.terrainError = String(error);
+            this.inlineWater.delete(key);
+          }
           continue;
         }
         if (!this.rasterJob && !this.beginRaster()) break;
-        const step = this.rasterJob!.steps.next();
-        if (step.done) {
-          this.completed.push({ id: this.rasterJob!.id, ...step.value });
+        const job = this.rasterJob!;
+        try {
+          const step = job.steps.next();
+          if (step.done) {
+            this.rasterJob = undefined;
+            if (step.value) this.completed.push({ id: job.id, ...step.value });
+          }
+        } catch (error) {
+          this.scene.game.canvas.dataset.terrainError = String(error);
           this.rasterJob = undefined;
         }
         continue;
@@ -807,12 +846,7 @@ export class TerrainStream {
   restyle(style: GroundStyle | null) {
     this.generation++;
     this.styling = { ...this.styling, style };
-    if (!this.pool.length) {
-      setGroundStyle(style ?? undefined);
-      setSnowCover(this.styling.snow ?? 0);
-      setFrost(this.styling.frost ?? 0);
-      if (this.styling.season) this.world.setSeason?.(this.styling.season, this.styling.tide);
-    }
+    if (!this.pool.length) this.applyInlineStyle();
     for (const r of this.pool) {
       r.worker.postMessage(this.styling);
       // The old-style raster still in flight is dropped on arrival, so the
@@ -868,10 +902,7 @@ export class TerrainStream {
     this.abort();
     this.rasterJob = undefined;
     this.inlinePreviews.clear();
-    resumeSurveyInline(this.world);
-    for (const r of this.pool) r.worker.terminate();
-    this.pool = [];
-    this.prepared = undefined;
+    this.stopWorkers();
     for (const key of [...this.previews.keys()]) this.dropPreview(key);
     this.completed = [];
     for (const chunk of this.chunks.values()) this.release(chunk);

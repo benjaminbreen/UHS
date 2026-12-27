@@ -4,7 +4,7 @@ import type { RestingExpression } from "../../../core/persona";
 import { frameCount, type CharacterPose } from "../poses";
 import type { CarriedArt } from "../props";
 import { flush, luma, mix, ramp, type Ramp } from "../v2/pixels";
-import { drawHead, hairBehind, headSpans, hides as hatHides, type Head, type View } from "./head";
+import { drawHead, hairBehind, headSpans, hides as hatHides, LIP_PAINT, type Head, type View } from "./head";
 import { dollStyle, drawHybrid, hybridFigure, round as roundEven } from "./hybrid";
 import { irisOf } from "../../portraits/sculpted";
 import { clothColours, fabricLight, jacketSleeves } from "../cloth";
@@ -627,6 +627,30 @@ const actions: Partial<Record<CharacterPose, readonly Key[]>> = {
     { one: [1.2, 5.8, 0.2], nod: 1, tilt: 0.6, feet: [[0, 0, 0], [0.4, 0.6, 0.8]], face: "blush" },
     { one: [2, 6.2, 0.2], nod: 1, face: "blush" },
   ],
+  shiver: [
+    { hands: [[-5.4, -3, 2.4]], shoulders: 1, nod: 1, lean: 0.5, knee: 1, tilt: 0.5 },
+    { hands: [[-5.4, -2.8, 2.4]], shoulders: 2, nod: 1, lean: 0.6, knee: 1.5, tilt: -0.5, feet: [[0, 1.4, 0], [0, 0, 0]] },
+    { hands: [[-5.4, -3, 2.4]], shoulders: 1, nod: 1, lean: 0.5, knee: 1, tilt: 0.5 },
+    { hands: [[-5.4, -2.8, 2.4]], shoulders: 2, nod: 1, lean: 0.6, knee: 1.5, tilt: -0.5, feet: [[0, 0, 0], [0, 1.4, 0]] },
+  ],
+  cower: [
+    { one: [-1, 5, 2], shoulders: 1, nod: 1 },
+    { one: [-1.4, 8, 1.6], off: [-3, -3, 2.4], shoulders: 2, nod: 2, lean: 0.8, knee: 1 },
+    { one: [-1.6, 8.2, 1.6], off: [-3, -3, 2.4], shoulders: 2, nod: 2, lean: 1, knee: 1.5 },
+    { one: [-1.4, 8, 1.6], off: [-3, -3, 2.4], shoulders: 2, nod: 2, lean: 0.8, knee: 1 },
+  ],
+  "wipe-brow": [
+    { one: [-0.6, 4, 2.2] },
+    { one: [-1.2, 6, 2.4], nod: -1 },
+    { one: [-3.6, 6, 2.4], nod: -1, shoulders: 1, face: "squint" },
+    { one: [-1, -1, 1.6], face: "squint" },
+  ],
+  fan: [
+    { one: [-1.4, 3.4, 3.2], nod: -1 },
+    { one: [-2.6, 4.6, 3.4], nod: -1 },
+    { one: [-1.4, 3.4, 3.2], nod: -1 },
+    { one: [-2.6, 4.6, 3.4], nod: -1, face: "squint" },
+  ],
   nurse: [
     { one: [-1.6, -5.5, 2.2], lean: 0.4 },
     { one: [-2, -5, 2.4], lean: 0.8, nod: 1, face: "grit", knee: 1 },
@@ -941,11 +965,24 @@ function posed(d: Dims, a: CharacterAppearance, pose: CharacterPose, frame: numb
     hands[0] = [2.6, handY, reach];
     hands[1] = [-2.6, handY, reach];
     blink = !gallop && frame === 3;
+  } else if (pose === "pull" || pose === "bear") {
+    // Between a rickshaw's shafts or a chair's poles: a short quick stride, leaning into the load, a hand on each.
+    // Under a palanquin's pole the knees stay bent and one hand steadies it on the shoulder.
+    // Frame 8 is standing with the load.
+    const yoke = pose === "bear";
+    if (frame < 8) step(yoke ? 3.6 : 4.4, yoke ? 1.6 : 2, 0, false);
+    lean = yoke ? 0.4 : frame < 8 ? 2 : 0.6;
+    tilt = 0;
+    if (yoke) {
+      for (const f of feet) f.knee = (f.knee ?? 0.6) + 1;
+      hands[0] = [2.5, sh - 1, 1.5];
+    } else for (const [i, side] of [[0, 1], [1, -1]] as const) hands[i] = [side * 4.4, CYCLE_SEATS.pull.hand, 1.5];
+    moving = true;
   } else if (pose in CYCLE_SEATS) {
     // Astride a cycle: the hip at the saddle, the feet going round with the cranks, the hands on the grips.
     const c = CYCLE_SEATS[pose as CyclePose];
     seated = pose !== "cycle-stand";
-    lean = { cycle: 1.4, "cycle-tuck": 4, "cycle-high": 0.8, "cycle-ape": -0.4, "cycle-scoot": 1.6, "cycle-stand": 3.2, moto: 1.8 }[pose as CyclePose];
+    lean = { cycle: 1.4, "cycle-tuck": 4, "cycle-high": 0.8, "cycle-ape": -0.4, "cycle-scoot": 1.6, "cycle-stand": 3.2, moto: 1.8 }[pose as Exclude<CyclePose, "pull" | "bear">];
     if (pose === "cycle-scoot") step(4.2, 1.6, 0, false);
     rise = c.hip - d.hip;
     tilt = sway = 0;
@@ -1120,7 +1157,8 @@ function posed(d: Dims, a: CharacterAppearance, pose: CharacterPose, frame: numb
     const side = i === 0 ? 1 : -1;
     const shoulder: J = [side * shX + tilt, sh + rise + shoulders, lean];
     const target: J = [hand[0], hand[1] + rise, hand[2] + lean * 0.6];
-    return ik(shoulder, target, d.upper, d.fore, [side * 0.25, -0.2, -1]);
+    // The elbow hangs: down first, then back and a little out, so a hand brought to the chest or the face leaves it by the ribs.
+    return ik(shoulder, target, d.upper, d.fore, [side * 0.5, -1.2, -0.8]);
   });
   return { legs, arms, rise, lean, nod, seated, blink, sway, moving, face, lift, tilt, smear, tool, near, look, crutch: onCrutch, cane };
 }
@@ -1911,10 +1949,10 @@ function palette(a: CharacterAppearance): Ramp[] {
   // Lips as the portrait paints them: coloured on women, a shade line on men.
   const light = [1, 3, 5].reduce((sum, i) => sum + parseInt(a.skin.slice(i, i + 2), 16), 0) / 3;
   const female = a.physique?.sex === "female";
-  p[LIP] = w.makeup === "goth" ? ramp("#2c1a30") : w.makeup === "ganguro" ? ramp("#eee4d6")
+  p[LIP] = LIP_PAINT[w.makeup ?? ""] ? ramp(LIP_PAINT[w.makeup!])
     : ramp(mix(a.skin, light > 170 ? "#c4506a" : "#7a2e3c", female ? 0.6 : 0.42), "skin");
   p[IRIS] = flat(irisOf(a), mix(irisOf(a), "#231a2b", 0.4));
-  p[BLUSH] = flat(mix(a.record?.powder ?? flush(a.skin), a.skin, 0.25));
+  p[BLUSH] = flat(w.makeup === "rouge" ? "#cf5560" : mix(a.record?.powder ?? flush(a.skin), a.skin, 0.25));
   p[EYE] = flat("#231a2b");
   p[GLASS] = ramp(hat === "visor" ? "#b8d8e8" : "#2c3440");
   p[STUBBLE] = ramp(mix(a.skin, a.hairColor, 0.4), "skin");
@@ -1940,6 +1978,7 @@ function palette(a: CharacterAppearance): Ramp[] {
     ornament === "flower" ? pick(["#e8455e", "#f4f1e6", "#f5c53d", "#e889b6"], 1)
       : ornament === "ribbon" ? pick(["#c23a3a", "#2f5fae", "#e0a93a", "#3a8a5a"], 2)
       : ornament === "comb" ? ((w.quality ?? 0) >= 2 ? "#d9a441" : "#7a4626")
+      : ornament === "feather" ? "#efe9dc"
       : "#d9a441",
   );
   // Plumes are white, black or dyed; a cockade is a pale rosette; a ribbon band is dark.
@@ -1950,7 +1989,7 @@ function palette(a: CharacterAppearance): Ramp[] {
   p[VEST] = dye(c.vest);
   p[SHAWL] = dye(c.shawl);
   // Ndyed wool for a toga, worked white for the candidate; a palla takes the shawl's dyes.
-  p[DRAPE] = w.drape === "palla" ? dye(c.shawl) : ramp("#ebe3cc");
+  p[DRAPE] = w.drape === "toga" || w.drape === "praetexta" ? ramp(c.drape) : dye(c.drape);
   p[PURPLE] = dye("#6e2348", 1.1);
   p[CLAY] = ramp("#a85a3a");
   // Black lacquer for a Japanese scabbard, pale wood for a kris, leather for the rest.
@@ -2213,7 +2252,7 @@ function drawUpright(
       if (crutchAt && !behind(crutchAt[2])) crutch(sheet, t, r);
       if (a.hurt === "wheelchair" && r.seated) wheelchair(sheet, t, d, r, true);
       if (workOver) implement(sheet, ...work!);
-      if (w.necklace) necklace(sheet, t, d, yOf, centre, w.neckStyle === "chain");
+      if (w.necklace) necklace(sheet, t, d, yOf, centre, w.neckStyle === "chain" || w.neckStyle === "pendant" || w.neckStyle === "torc");
       if (w.bag === "purse" || w.bag === "satchel") bag(fig, w.bag);
       if (w.neckwear && w.neckwear !== "none" && !["hood", "headscarf", "veil"].includes(w.headwear)) neckwear(fig, w.neckwear);
       if (w.wrist === "bangles") bangles(fig, r.arms.map((arm) => project(t, arm.end)).map(([x, y]) => [x, y] as const));
@@ -2243,6 +2282,7 @@ function drawUpright(
       feet: r.legs.map((leg, i) => layer((sheet) => drawFoot(sheet, t, leg, k, Number(i !== r.near), true))),
       palmIndex: exchangeHand(a, r.near, !!prop),
       palm: (pose === "pay" || pose === "give" || pose === "receive") && (frame === 1 || frame === 2) ? pose : undefined,
+      crossed: pose === "fold-arms" ? 1 : pose === "shiver" ? 2 : 0,
       folded: r.seated || pose === "kneel",
       grip: [0, 1].map((i) => !!(r.tool || work || (crutchAt && i === 1) || (prop && !bowDrawn && (i === r.near || prop.kind === "both")))),
     }, ownHead ? layer((sheet) => drawHead({ ...headArgs, s: sheet })) : undefined,
@@ -2376,7 +2416,7 @@ function drawUpright(
   belt(s, k, t, d, yOf, centre, width, drift);
   if (vested) waistcoat(s, k, t, d, yOf, centre, width, vest);
   if (k.g === "loincloth" || (bare && k.legs === SKIN)) loincloth(s, k, t, d, yOf, centre);
-  if (a.wearing.necklace) necklace(s, t, d, yOf, centre, a.wearing.neckStyle === "chain");
+  if (a.wearing.necklace) necklace(s, t, d, yOf, centre, a.wearing.neckStyle === "chain" || a.wearing.neckStyle === "pendant" || a.wearing.neckStyle === "torc");
   const w = a.wearing;
   if (w.apron && w.apron !== "none" && !bare) apron(fig, w.apron);
   if (w.bag === "purse" || w.bag === "satchel") bag(fig, w.bag);

@@ -574,7 +574,7 @@ export type GovSecurityProfile = {
 export function govSecurityFor(
   s: Pick<WorldSetting, "culture" | "lon" | "lat" | "year" | "settlement"> | undefined,
   govId?: GovComplexId,
-  kind: "gov" | "palace" | "castle" = "gov",
+  kind: "gov" | "palace" | "castle" | "customs" = "gov",
 ): GovSecurityProfile {
   const family = govId ?? (s ? govFamilyFor(s) : undefined);
   const year = s?.year ?? 1850;
@@ -582,6 +582,69 @@ export function govSecurityFor(
   const lat = s?.lat ?? 45;
   const uk = lon >= -8 && lon <= 2 && lat >= 49.5 && lat <= 59;
   const france = lon >= -5 && lon <= 8.5 && lat >= 42 && lat <= 51.2;
+
+  if (kind === "customs") {
+    const eastAsian = s?.culture === "east-asian";
+    const japan = eastAsian && lon >= 128 && lon <= 146 && lat >= 30 && lat <= 46;
+    const indianOcean =
+      s?.culture === "north-african-west-asian" ||
+      s?.culture === "south-asian" ||
+      s?.culture === "east-southern-african" ||
+      s?.culture === "southeast-asian";
+    const med = lon >= -6 && lon <= 36 && lat >= 30 && lat <= 46;
+    const guardTitle =
+      year >= 1910
+        ? "Port Police"
+        : year < 500
+          ? "Limenarch's Guard"
+          : eastAsian
+            ? japan ? "Bugyōsho Guard" : "Shibosi Patrol"
+            : indianOcean
+              ? "Diwan Port Watch"
+              : med
+                ? "Dogana Watchman"
+                : uk ? "Tidewaiter" : "Customs Watchman";
+    const bureaucratTitle =
+      year >= 1910
+        ? "Customs Inspector"
+        : year < 500
+          ? "Portorium Collector"
+          : eastAsian
+            ? japan ? "Harbour Magistrate Clerk" : "Maritime Trade Officer"
+            : indianOcean
+              ? "Shahbandar's Clerk"
+              : med
+                ? "Dogana Clerk"
+                : "Harbormaster";
+    return {
+      guardTitle,
+      bureaucratTitle,
+      strictPrecinct: false,
+      armedForce: year < 1910,
+      gateWarn: [
+        "Hold on — bonded cargoes and ships' manifests pass through customs first. Keep clear of the sealed vaults.",
+        "State your ship or business at the quay; unmanifested goods are seized by the harbour watch.",
+      ],
+      gateGreet: [
+        "Papers in order — pass into the customs hall.",
+        "The harbormaster's desk is straight ahead.",
+      ],
+      weaponWarn: "Put that weapon away on the quay before the harbour watch detains you!",
+      doorBar: {
+        treasury: "The bonded cargo vault is under customs seal — no entry without a port clearance.",
+        archive: "Ships' manifests and tariff ledgers are for customs clerks only.",
+        assembly: "Harbormaster's council chamber — captains and officers only.",
+        guard: "Harbour watchroom — keep clear.",
+        private: "Customs officers' quarters — restricted.",
+      },
+      parleyPass: "Right, your manifest checks out — step inside, and touch nothing unsealed.",
+      parleyFail: "That story doesn't match the harbour ledger. Back onto the quay.",
+      bribeAccept: "Keep moving — I didn't see you slip past the seal.",
+      bribeRefuse: "Try bribing a customs officer again and you'll spend the night in the harbour lockup.",
+      seizeLine: "Smuggler at the bonded vault — arrest them!",
+      attackLine: "Armed smuggler on the quay — stop them!",
+    };
+  }
 
   if (kind === "castle") {
     const islamic = s?.culture === "north-african-west-asian";
@@ -679,8 +742,8 @@ export function govSecurityFor(
       };
     case "imperial-sinitic":
       return {
-        guardTitle: year >= 1368 && year <= 1644 ? "Jinyiwei Banner Guard" : "Imperial Banner Guard",
-        bureaucratTitle: "Grand Secretariat Clerk",
+        guardTitle: lon >= 124 ? "Palace Guard" : year >= 1368 && year <= 1644 ? "Jinyiwei Banner Guard" : year >= 1644 ? "Imperial Banner Guard" : "Palace Guard",
+        bureaucratTitle: lon >= 124 ? "Court Secretary" : "Grand Secretariat Clerk",
         strictPrecinct: true,
         armedForce: true,
         gateWarn: [
@@ -705,8 +768,10 @@ export function govSecurityFor(
       };
     case "classical-forum":
       return {
-        guardTitle: year < 450 ? "Praetorian Sentry" : "Imperial Excubitor",
-        bureaucratTitle: "Tabularium Keeper",
+        // Classical Athens policed its assembly with publicly owned Scythian archers.
+        guardTitle: lon > 19 && year < -146 ? "Scythian Archer"
+          : year < -27 ? "Lictor" : year < 312 ? "Praetorian Sentry" : year < 460 ? "Palace Guardsman" : "Imperial Excubitor",
+        bureaucratTitle: lon > 19 && year < -146 ? "Keeper of the Public Records" : "Tabularium Keeper",
         strictPrecinct: false,
         armedForce: true,
         gateWarn: [
@@ -731,7 +796,8 @@ export function govSecurityFor(
       };
     case "imperial-divan":
       return {
-        guardTitle: lon >= 26 && lon <= 45 && year >= 1380 ? "Janissary Gatekeeper" : "Imperial Halberdier",
+        guardTitle: lon >= 26 && lon <= 45 && year >= 1380 ? "Janissary Gatekeeper"
+          : lon >= 60 && year >= 1526 ? "Ahadi Guardsman" : lon >= 60 ? "Palace Guardsman" : "Caliph's Guardsman",
         bureaucratTitle: "Divan Secretary",
         strictPrecinct: true,
         armedForce: true,
@@ -891,7 +957,7 @@ export function govSecurityFor(
     case "capitol-mall":
     default:
       return {
-        guardTitle: uk ? "Parliamentary Guard" : "Capitol Police Officer",
+        guardTitle: uk ? "Parliamentary Guard" : lon >= -77.2 && lon <= -76.8 && lat >= 38.7 && lat <= 39.1 ? "Capitol Police Officer" : "Police Officer",
         bureaucratTitle: "Chief Clerk",
         strictPrecinct: false,
         armedForce: year < 1950,

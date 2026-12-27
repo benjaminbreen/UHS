@@ -1,5 +1,7 @@
 import type {
   AdornmentPools,
+  MarkOption,
+  LipOption,
   CharacterAppearance,
   CharacterFace,
   FacialHair,
@@ -159,8 +161,11 @@ export type AppearanceKit = QualifiedContent & {
    * marking the face and never for one community's actual pattern, which
    * would need its own sources. Omitted kits get a thin worldwide spread.
    */
-  adornment?: AdornmentPools;
-  markScope?: CharacterScope;
+  /** A mark with a `scope` is in the pool only inside it, so the plain "none" entries set how common marks are. */
+  adornment?: Omit<AdornmentPools, "marks" | "lips"> & {
+    marks?: readonly ("none" | (MarkOption & { scope?: CharacterScope }))[];
+    lips?: readonly ("none" | (LipOption & { scope?: CharacterScope }))[];
+  };
 };
 export type CommunityProfile = QualifiedContent & {
   scope: CharacterScope;

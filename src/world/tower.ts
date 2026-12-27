@@ -27,9 +27,9 @@ export function parseFloor(space: string) {
 }
 
 /** A storey as the lift names it, the street floor the first, as in New York, Moscow and Tokyo. */
-export function floorName(n: number) {
+export function floorName(n: number, ground = "the lobby") {
   const k = n + 1, t = k % 100;
-  return n ? `the ${k}${t >= 11 && t <= 13 ? "th" : ["th", "st", "nd", "rd"][k % 10] ?? "th"} floor` : "the lobby";
+  return n ? `the ${k}${t >= 11 && t <= 13 ? "th" : ["th", "st", "nd", "rd"][k % 10] ?? "th"} floor` : ground;
 }
 
 /** A firm's name from its kind's patterns, with local surnames. */

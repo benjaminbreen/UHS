@@ -1,6 +1,7 @@
 import { inventedNameNote } from "../content/characters/invented-name";
 import { resolveCharacterContext } from "../content/characters/resolve";
 import { fairById } from "../content/fairs";
+import { monasticProfile } from "../content/settlements/monasteries";
 import { theatres } from "../content/interiors/theatres";
 import { Flag } from "lucide-react";
 import { formatHistoricalYear } from "../core/calendar";
@@ -17,9 +18,17 @@ export function StartPreview({ setting }: { setting: WorldSetting }) {
   const region = describedRegionAt(setting.lon, setting.lat);
   const venue = setting.venue && fairById(setting.venue);
   const room = venue && venue.areas.find((a) => a.id === (setting.venueRoom ?? venue.entry));
+  const startInLabel: Partial<Record<NonNullable<WorldSetting["startIn"]>, string>> = {
+    hospital: "Hospital ward",
+    school: "School",
+    university: "University",
+    library: "Library",
+    observatory: "Observatory",
+  };
   const theatreLabel = !venue && setting.startIn === "theatre" && setting.venue
     ? theatres.find((t) => t.id === setting.venue)?.label
-    : undefined;
+    : !venue && setting.monastic ? monasticProfile(setting.monastic)?.label
+    : !venue && setting.startIn ? startInLabel[setting.startIn] : undefined;
   return (
     <div
       className="start-preview"

@@ -129,7 +129,7 @@ export const westCentralAfrica: readonly BeliefSystem[] = [
       "Smiths work iron in ritual quiet; metal holds power and must be treated with respect.",
     ],
     specialist:
-      "The lineage elder and the nkumu; the smith for technical knowledge; the rainmaker.",
+      "The lineage elder and the nkumu; the healer and the rainmaker; the smith for technical knowledge.",
     afterlife:
       "The dead become midzimu dwelling in or near the homestead, watching and guiding descendants; a death without proper rites can leave them stranded at Kalunga's boundary.",
     evidence: {
@@ -567,7 +567,8 @@ export const westCentralAfrica: readonly BeliefSystem[] = [
     realm: "african",
     label: "Dogon cosmology and Mande spirit practice",
     wiki: "https://en.wikipedia.org/wiki/Dogon_religion",
-    scope: { years: [1200, 1750], bounds: [-17.5, 10, -1, 17] },
+    // South of the Niger bend: Timbuktu, Gao and Djenné were Muslim towns.
+    scope: { years: [1200, 1750], bounds: [-17.5, 10, -1, 15.5] },
     powers: [
       {
         name: "Amma",

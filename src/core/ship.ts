@@ -12,6 +12,10 @@ export type Voyage = {
   landed?: boolean;
   /** Where the player steps ashore. */
   shore: Point;
+  /** Destination port name when embarked from a harbour manifest or chart room. */
+  destination?: string;
+  /** The port she sailed from, which decides her type, name, flag and crew. */
+  home?: { lon: number; lat: number };
   fed?: number;
   sick?: boolean;
   seen?: number;
@@ -31,13 +35,14 @@ const placeOf = (h: ShipHost) => {
   const s = h.world.pack.setting!;
   return { lon: s.lon, lat: s.lat, year: s.year };
 };
+const homeOf = (h: ShipHost, home = h.state.voyage?.home) => ({ ...placeOf(h), ...home });
 
 export function shipLevelOf(h: ShipHost, space: string) {
   const known = h.levels.get(space);
   if (known) return known;
   const deck = parseShipSpace(space), voyage = h.state.voyage, hull = voyage && hullById.get(voyage.hull);
   if (deck === undefined || !hull || !h.world.pack.setting || deck > hull.below.length) return undefined;
-  const level = shipLevel(h.state.manifest.seed, hull, deck, placeOf(h));
+  const level = shipLevel(h.state.manifest.seed, hull, deck, homeOf(h));
   const entry = { level, solid: shipSolid(level) };
   h.levels.set(space, entry);
   return entry;
@@ -72,16 +77,23 @@ function beside(h: ShipHost, level: ShipLevel, t: ShipThing): Point {
   return level.entry;
 }
 
-/** A new life aboard: put the player on the weather deck of whatever sails these waters. */
-export function shipStart(h: ShipHost) {
-  const place = placeOf(h), seed = h.state.manifest.seed;
+/** A new life aboard (or booked sea passage): put the player on the weather deck of whatever sails these waters. */
+export function shipStart(h: ShipHost, opts?: { days?: number; shore?: Point; destination?: string; home?: Voyage["home"] }) {
+  const place = homeOf(h, opts?.home), seed = h.state.manifest.seed;
   const hull = hullFor(place, seed, h.world.pack.setting?.ship);
   if (!hull) return false;
   const p = h.state.player;
-  const days = voyageDays(hull, seed);
+  const days = Math.max(1, Math.min(14, opts?.days ?? voyageDays(hull, seed)));
   // Landfall in the morning, a few days on.
   const lands = (Math.floor(h.state.clock / 86400) + days) * 86400 + 9 * 3600;
-  h.state.voyage = { hull: hull.id, name: shipName(hull, place, seed), lands, shore: { x: p.pos.x, y: p.pos.y } };
+  h.state.voyage = {
+    hull: hull.id,
+    name: shipName(hull, place, `${seed}|${h.state.clock}`),
+    lands,
+    shore: opts?.shore ? { ...opts.shore } : { x: p.pos.x, y: p.pos.y },
+    ...(opts?.destination && { destination: opts.destination }),
+    ...(opts?.home && { home: opts.home }),
+  };
   arrive(h, 0);
   return true;
 }
@@ -148,9 +160,12 @@ function seaView(h: ShipHost, level: ShipLevel) {
   const { lat } = placeOf(h), hour = ((h.state.clock / 3600) % 24 + 24) % 24, night = hour < 5.5 || hour > 19.5;
   const v = h.state.voyage!;
   if (level.hull.medium) return v.landed ? mediumWords[level.hull.medium].arrive : mediumWords[level.hull.medium].view;
-  if (v.landed) return "The coast is close now: surf on the beach, roofs, smoke going up.";
+  if (v.landed) return v.destination
+    ? `The harbour of ${v.destination} opens ahead: stone moles, cranes, roofs and smoke rising off the quay.`
+    : "The coast is close now: surf on the beach, roofs, smoke going up.";
   const days = Math.max(1, Math.ceil((v.lands - h.state.clock) / 86400));
-  const land = days > 1 ? `Nothing but sea all round. The mate reckons ${days} more days to landfall.` : "The mate says you'll see land by tomorrow morning.";
+  const target = v.destination ? `${v.destination}` : "landfall";
+  const land = days > 1 ? `Nothing but sea all round. The mate reckons ${days} more days to ${target}.` : `The mate says you'll sight ${target} by tomorrow morning.`;
   if (night) return `${land} The sea is black. ${Math.abs(lat) < 30 ? "Where the hull cuts it, the water glows green." : "The ship's lantern swings over the wake."}`;
   return `${land} ${Math.abs(lat) < 28 ? "Flying fish skip away from the bow and drop back in." : Math.abs(lat) > 38 ? "Grey swells come up from the south-west, long and slow." : "Dolphins are playing in the bow wave."}${level.hull.kind === "steamer" ? " The deck shakes with the engines." : ""}`;
 }
@@ -182,7 +197,9 @@ function ashore(h: ShipHost) {
   delete h.state.voyage;
   h.advance(30 * 60);
   const medium = hullById.get(v.hull)?.medium;
-  h.event(medium ? mediumWords[medium].leave : "You step ashore. The ground seems to roll under your feet for the first hour.");
+  h.event(medium ? mediumWords[medium].leave : v.destination
+    ? `You step down the gangway onto the quay at ${v.destination}. The stone feels steady under your sea legs.`
+    : "You step ashore. The ground seems to roll under your feet for the first hour.");
 }
 
 const RATION: Record<string, [string, string] | undefined> = {
@@ -232,5 +249,5 @@ export function shipTime(h: ShipHost) {
 /** Which ship a voyage is on, and the flag she flies, for the view. */
 export function voyageLook(h: ShipHost) {
   const v = h.state.voyage, hull = v && hullById.get(v.hull);
-  return hull && { hull, nation: shipNation(hull, placeOf(h)), name: v.name, lands: v.lands, landed: !!v.landed };
+  return hull && { hull, nation: shipNation(hull, homeOf(h)), name: v.name, lands: v.lands, landed: !!v.landed };
 }

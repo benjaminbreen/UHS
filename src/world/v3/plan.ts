@@ -1,4 +1,5 @@
 import { plantParterre, GRAVEL, BED, WATER } from "../fair";
+import { wares } from "../../content/economy/wares";
 import { markets, squareMarket } from "../../content/economy/exchanges";
 import { person } from "./wayfarers";
 import { harborStaff, planHarbor } from "./harbor";
@@ -10,13 +11,14 @@ import { regionalLook } from "../../content/graphics/regional-looks";
 import { mediterraneanShrineFrame, mediterraneanProp } from "../../content/graphics/mediterranean-buildings";
 import { resolveJunctions } from "./junctions";
 import { kerbsideFor } from "../../content/settlements/streets/kerbside";
-import { CYCLE_SPECS, cycleKindsFor, cycleLabel, cycleLookFor } from "../../core/cycles";
+import { CYCLE_SPECS, cycleKindsFor, cycleLabel, cycleLookFor, cycleLookOf, rickshawsAt } from "../../core/cycles";
 import { SITES, siteLayout } from "./sites";
 import { composeStreetGeometry } from "./street-geometry";
 import { planCamp } from "./camps";
 import { railStaff, railVisitors } from "./rail-travellers";
 import { planConveyances, planSoldiers, watchman } from "./conveyances";
 import { govSecurityFor, type GovComplexId } from "../../content/settlements/government";
+import { monasticBuildingName, monasticProfile, monasticRoleAt } from "../../content/settlements/monasteries";
 import { religiousProfile, religiousScale, sanctuarySchool } from "../../content/settlements/religious";
 import {
   generateCharacter,
@@ -26,12 +28,14 @@ import {
 } from "../../content/characters/generate";
 import { atWork } from "../../core/brief";
 import {
+  matchesCharacterScope,
   subsistenceFor,
   characterCommunity,
   characterStanding,
   townWorkContext,
   resolveCharacterContext,
   workAt,
+  sexOdds,
 } from "../../content/characters/resolve";
 import { workplaceFor } from "../../content/characters/workplace";
 import type { Livelihood, Rank } from "../../content/characters/context-types";
@@ -73,7 +77,7 @@ import { waysideFor } from "../../content/settlements/wayside";
 import { yardKit, type WalkSurface, type YardCompanion, type YardProp } from "../../content/settlements/yards";
 import type { EarthFinish } from "../../content/settlements/urban-form/types";
 import { choose, treeMix } from "../../content/ecology/vegetation";
-import { propDefs, propVisualCells, spriteVisualCells } from "../../content/props/catalog";
+import { facingPropFrame, propDefs, propVisualCells, spriteVisualCells } from "../../content/props/catalog";
 import { propKit, techFor } from "../../content/props/selection";
 import { processFor } from "../../content/economy/processes";
 import { shopKind, shopKinds } from "../../content/interiors/shops";
@@ -125,7 +129,7 @@ import {
 import { plazaKitFor, squareKind, type PlazaPiece } from "../../content/settlements/plaza";
 import type { Actor, Pack, Place, Point, Position, Terrain, WorldObject } from "../../core/types";
 import { proceduralName } from "../../content/geography/character";
-import { random } from "../../core/random";
+import { pickWeighted, random } from "../../core/random";
 import { noise } from "../geography/noise";
 import { KEEPERS, SHOP_TRADES } from "../../content/settlements/signs";
 import {
@@ -143,6 +147,7 @@ import {
 } from "../../content/graphics/building-scale";
 import {
   crossing,
+  directLine,
   line,
   planRoad,
   planAccess,
@@ -221,6 +226,9 @@ export function planSettlement(
   railbed: (x: number, y: number) => boolean = () => false,
   terminal?: import("./harbor").TerminalDistrict,
 ): SettlementPlan {
+  // The soft ground look wears dooryards into the turf instead of laying squares of kept earth.
+  const soft = !!pack.setting?.softGround;
+  const softCroft = (yards: { id: string }) => soft && yards.id === "croft";
   const c = site.center,
     profile = site.profile,
     r = profile.radius;
@@ -951,6 +959,13 @@ export function planSettlement(
     level ??= Math.round(sample(rect.x + (rect.w >> 1), rect.y + (rect.h >> 1)).elevation / 14);
     eachCell(rect, (x, y) => plan.groundLevels!.set(cellKey(x, y), level!));
   };
+  const aisles = new Set<string>();
+  const keepOpen = (p: Point) => {
+    const k = cellKey(p.x,p.y);
+    aisles.add(k);
+    plan.traffic.add(k);
+    plan.reserved.add(k);
+  };
   const marketPitch = (at: Point, id: string, index: number, trade?: number) => {
     const body = { x: at.x - 1, y: at.y, w: 3, h: 1 };
     if (!dry({ ...body, h: 2 }, false)) return;
@@ -961,18 +976,43 @@ export function planSettlement(
     });
     if (blocked || plan.objects.some((o) => Math.abs(o.pos.x - at.x) < 4 && Math.abs(o.pos.y - at.y) < 3 &&
       (o.prop === "marketCounter" || o.kind === "monument" || o.kind === "tree"))) return;
+    const free = (p: Point) => {
+      const k = cellKey(p.x,p.y);
+      return !plan.solid.has(k) && !plan.lanes?.has(k) && !aisles.has(k) &&
+        dry({ ...p,w:1,h:1 },false) && !plan.objects.some(o => o.pos.space === "outside" && o.pos.x === p.x && o.pos.y === p.y);
+    };
+    const front = [-1,0,1].map(dx => ({x:at.x+dx,y:at.y+1}));
+    if (!front.every(free) || ![-1,0,1].every(dx => !aisles.has(cellKey(at.x+dx,at.y)))) return;
+    const outward = at.x < c.x ? -1 : 1;
+    const layouts = [outward,-outward].map(side => ({
+      stand:{x:at.x+2*side,y:at.y}, stock:{x:at.x+2*side,y:at.y-1}, sign:{x:at.x-2*side,y:at.y},
+    })).filter(l => free(l.stand));
+    layouts.sort((a,b) => Number(free(b.stock)) - Number(free(a.stock)));
+    const layout = layouts[0];
+    if (!layout) return;
+    [...front,layout.stand].forEach(keepOpen);
     const setting = pack.setting;
     const sells = setting && stallGood({ ...setting, ecology: setting.environment?.ecology }, seed, id, marketTrades(pack));
     const stall = stallFor(pack, index, sells?.trade ?? trade);
     eachCell(body, (x, y) => { plan.solid.add(cellKey(x, y)); plan.reserved.add(cellKey(x, y)); });
     gradeGround({ ...body, h: 2 }, plan.groundLevels?.get(cellKey(at.x, at.y)) ?? Math.round(sample(at.x, at.y).elevation / 14));
+    const staple = sells?.good ?? "grain";
+    const item = setting && wares.find(w => w.good === staple && matchesCharacterScope(w.scope,setting))?.id ||
+      (["grain","bread","fish","meat","milk","oil"].includes(staple) ? staple : undefined);
     plan.objects.push({ id, name: stall.label, prop: "marketCounter", kind: "container", sprite: stall.sprite,
-      pos: pos(at), inventory: characterContext ? eligibleInventory({ grain: 6 }, characterContext) : { grain: 6 },
-      owner: `${site.id}-community`, sells: sells?.good,
+      pos: pos(at), inventory: !sells && item ? { [item]:6 } : {},
+      owner: `${site.id}-community`, sells: sells?.good, sellerStand: layout.stand, ...(sells && {marketDisplay:"packed" as const, marketReserve:item ? {[item]:6} : {}}),
       ...(sells && { description: `Where the ${sells.seller.toLowerCase()} sets out the day's goods.` }) });
-    const sign = stallSignFor(pack, sells?.mark), post = { x: at.x + 2, y: at.y };
-    const free = !plan.solid.has(cellKey(post.x, post.y)) && !plan.lanes?.has(cellKey(post.x, post.y)) && dry({ ...post, w: 1, h: 1 }, false);
-    if (sign && sells && free) {
+    const stock = sells?.good === "grain" || sells?.good === "salt" ? ["grainSacks","study-propb-grain-sacks-0"] :
+      sells?.good === "pots" || sells?.good === "oil" ? ["pot","study-propb-earthen-pot-0"] :
+      sells?.good === "fish" || sells?.good === "bread" ? ["basket","study-propb-open-basket-0"] : undefined;
+    if (sells && stock && propVisualCells(stock[0],layout.stock,stock[1]).every(free)) {
+      plan.objects.push({id:id+"-stock",name:sells.good==="salt" ? "Salt sacks" : propDefs[stock[0]].name,prop:stock[0],kind:"container",sprite:stock[1],away:true,
+        inventory:item ? {[item]:3} : {},pos:pos(layout.stock),owner:`${site.id}-community`});
+      plan.reserved.add(cellKey(layout.stock.x,layout.stock.y));
+    }
+    const sign = stallSignFor(pack, sells?.mark), post = layout.sign;
+    if (sign && sells && free(post)) {
       plan.solid.add(cellKey(post.x, post.y));
       plan.reserved.add(cellKey(post.x, post.y));
       plan.objects.push({ id: `${id}-sign`, name: `${sign.label} sign · ${sells.seller}`, prop: sign.prop, kind: "monument",
@@ -1083,6 +1123,13 @@ export function planSettlement(
     inventory: {},
   });
   if (piers.length || terminal) planHarbor(plan,pack,piers,sample,r=>paint(r,"paving",true,13,"apron"),railbed,seed,terminal);
+  for (const way of plan.harbor?.cartways ?? []) {
+    for (let i=1;i<way.points.length;i++) {
+      const a=way.points[i-1], b=way.points[i];
+      for (const p of directLine({x:Math.round(a.x),y:Math.round(a.y)},{x:Math.round(b.x),y:Math.round(b.y)}))
+        if (!plan.solid.has(cellKey(p.x,p.y))) keepOpen(p);
+    }
+  }
   planWorksites(plan, pack, seed, sample, dry, paint, (rect) => gradeGround(rect, undefined, true), connect, (rect) =>
     eachCell(rect, (x, y) => noRoad.add(cellKey(x, y))));
   planWaterfront(plan, pack, seed, sample, dry, paint, (rect)=>gradeGround(rect,undefined,true),connect,(rect)=>
@@ -1468,15 +1515,15 @@ export function planSettlement(
       ].entries()) {
         marketPitch({ x, y: court.y + court.h - 2 }, `${site.id}-market-${i}`, i + Math.floor(rand("stall") * 3));
       }
-      // Costermongers' barrows work the square's upper edge; in Tokyo the
-      // rickshaws wait there for fares.
-      if (industrialAge && meiji && min >= 9)
+      // Costermongers' barrows work the square's upper edge; where rickshaws
+      // ply for hire they wait there for fares, and can be taken out.
+      const stand = pack.setting && rickshawsAt(pack.setting.year, modernity(pack.setting).id) ? pack.setting : undefined;
+      if (stand && min >= 9)
         for (const [i, x] of [court.x + inset + 1, court.x + court.w - inset - 3].entries()) {
-          const at = { x, y: court.y + 2 };
+          const at = { x, y: court.y + 2 }, id = `${site.id}-square-rickshaw-${i}`;
           if (plan.solid.has(cellKey(x, at.y)) || !dry({ ...at, w: 1, h: 1 }, false)) continue;
-          plan.solid.add(cellKey(x, at.y));
-          plan.objects.push({ id: `${site.id}-square-rickshaw-${i}`, name: "Rickshaw", kind: "monument",
-            sprite: "study-propb-rickshaw-0", pos: pos(at), inventory: {} });
+          plan.objects.push({ id, name: "Rickshaw", kind: "monument", sprite: "cycle", cycle: cycleLookOf("rickshaw", stand.year, modernity(stand).id, `${seed}:${id}`),
+            pos: pos(at), inventory: {}, claim: "landscape" });
         }
       dressSquare(court, cx, cy);
       if (!kit && industrialAge && pack.setting?.culture === "european" && min >= 11)
@@ -1990,10 +2037,14 @@ export function planSettlement(
           }
         }
     };
-    const furnish = (piece: Furniture) => {
+    const workGear = new Set(plan.objects.filter(o => o.freight || o.prop === "lotWheelbarrow")
+      .flatMap(o => spriteVisualCells(o.sprite, o.pos).map(p => cellKey(p.x, p.y))));
+    const streetLamps: Furniture[] = [];
+    const furnish = (piece: Furniture, street = false) => {
+      if (street && piece.kind === "lamp") { streetLamps.push(piece); return; }
       const k = cellKey(piece.x, piece.y);
       if (
-        plan.solid.has(k) ||
+        plan.solid.has(k) || aisles.has(k) ||
         !dry({ x: piece.x, y: piece.y, w: 1, h: 1 }, false)
       )
         return;
@@ -2004,6 +2055,12 @@ export function planSettlement(
       if (piece.kind === "tree") {
         if (plan.placement.clearance.has(k)) return;
         if (pavement !== "verge" && squareEdge.get(k) !== "verge") return;
+        const sprite = industrialAge && meiji
+          ? `study-propb-city-willow-${Math.floor(rand("plane", piece.x, piece.y) * 2)}`
+          : industrialAge && !plotted
+          ? `study-propb-city-plane-${Math.floor(rand("plane", piece.x, piece.y) * 3)}`
+          : pack.trees[0];
+        if (workGear.size && treePlacementEnvelope(sprite, piece).clearance.some(p => workGear.has(cellKey(p.x,p.y)))) return;
         plan.solid.add(k);
         plan.reserved.add(k);
         plan.objects.push({
@@ -2011,12 +2068,7 @@ export function planSettlement(
           name: "Street tree",
           kind: "tree",
           pos: pos(piece),
-          // An industrial city planted its own plane, smaller than the wild tree.
-          sprite: industrialAge && meiji
-            ? `study-propb-city-willow-${Math.floor(rand("plane", piece.x, piece.y) * 2)}`
-            : industrialAge && !plotted
-            ? `study-propb-city-plane-${Math.floor(rand("plane", piece.x, piece.y) * 3)}`
-            : pack.trees[0],
+          sprite,
           inventory: {},
         });
         return;
@@ -2033,6 +2085,7 @@ export function planSettlement(
         pos: pos(piece),
         inventory: {},
       });
+      return true;
     };
     const campuses = plan.plots.filter(p => p.id.includes("-worksite-") || p.id.includes("-waterfront-"));
     const urbanDry = (rect: Rect, occupied = true) => dry(rect, occupied) &&
@@ -3185,6 +3238,256 @@ export function planSettlement(
             precinct: { id, name, street: ground.street },
           });
         },
+        paintScholarDistrict: ({
+          ground, ward, gate, id, venueId, scholarId, name, archetype, enclosure, paving,
+          heroRect, heroDoor, outbuildingRects, outbuildingDoors, courtProps, keeperRole, scholarRoles, seed: sSeed,
+        }) => {
+          const rect: Rect = { x: ground.x, y: ground.y, w: ground.w, h: ground.h };
+          precinctGrounds.push(ground);
+          const inner: Rect = ward
+            ? { x: ward.x + 1, y: ward.y + 1, w: ward.w - 2, h: ward.h - 2 }
+            : { x: rect.x + 1, y: rect.y + 1, w: rect.w - 2, h: rect.h - 2 };
+          const cuts = (plan.canals ??= new Map());
+          const baseStone = paving === "cobble" ? "cobble" : paving === "slab" ? "slab" : squareStone ?? "slab";
+          const entryPt = gate ?? ground.entry;
+          const axisX = heroDoor.x;
+          const buildingFoot = (px: number, py: number) =>
+            inside(heroRect, px, py) || outbuildingRects.some((r) => inside(r, px, py));
+
+          const walk = new Set<string>();
+          const markWalk = (r: Rect) => eachCell(r, (x, y) => walk.add(cellKey(x, y)));
+          markWalk({ x: ground.entry.x - 2, y: ground.entry.y - 2, w: 5, h: 5 });
+          markWalk({ x: entryPt.x - 2, y: entryPt.y - 2, w: 5, h: 5 });
+          markWalk({ x: heroRect.x, y: heroDoor.y, w: heroRect.w, h: 2 });
+          markWalk({ x: axisX - 1, y: heroDoor.y, w: 3, h: Math.max(1, inner.y + inner.h - heroDoor.y) });
+          const linkY = Math.min(inner.y + inner.h - 2, Math.max(heroDoor.y + 1, entryPt.y));
+          markWalk({ x: Math.min(entryPt.x, axisX) - 1, y: linkY - 1, w: Math.abs(entryPt.x - axisX) + 3, h: 3 });
+          for (const od of outbuildingDoors) {
+            markWalk({ x: od.x - 2, y: od.y, w: 5, h: 2 });
+            markWalk({ x: Math.min(od.x, axisX), y: od.y, w: Math.abs(od.x - axisX) + 1, h: 2 });
+          }
+
+          // 1. Base scholarly paving or swept earth courtyard (pedestrian-only: clear vehicle lanes).
+          eachCell(rect, (x, y) => {
+            const k = cellKey(x, y);
+            plan.reserved.add(k);
+            plan.lanes?.delete(k);
+            roads.delete(k);
+            if (ward && !inside(ward, x, y)) {
+              if (walk.has(k)) {
+                if (setSurface(k, "paving", 10)) { plan.pavement!.set(k, "court"); plan.streetSurfaces!.set(k, baseStone); }
+              } else if (setSurface(k, openGround, 9)) {
+                plan.pavement!.set(k, openGround === "grass" ? "verge" : "yard");
+              }
+              return;
+            }
+            if (paving === "sand") {
+              if (setSurface(k, "sand", 10)) plan.pavement!.set(k, "court");
+            } else if (setSurface(k, "paving", 10)) {
+              plan.pavement!.set(k, "court");
+              plan.streetSurfaces!.set(k, baseStone);
+            }
+          });
+
+          const buildingApron = (px: number, py: number) =>
+            (px >= heroRect.x - 1 && px <= heroRect.x + heroRect.w && py >= heroRect.y - 1 && py <= heroRect.y + heroRect.h + 1) ||
+            outbuildingRects.some((r) => px >= r.x - 1 && px <= r.x + r.w && py >= r.y - 1 && py <= r.y + r.h + 1);
+          const paintLawn = (r: Rect) =>
+            eachCell(r, (x, y) => {
+              if (!inside(inner, x, y) || buildingApron(x, y)) return;
+              const k = cellKey(x, y);
+              if (walk.has(k)) return;
+              if (setSurface(k, "grass", 11)) { plan.pavement!.set(k, "park"); plan.streetSurfaces?.delete(k); }
+            });
+          const paintBasin = (r: Rect) => {
+            eachCell({ x: r.x - 1, y: r.y - 1, w: r.w + 2, h: r.h + 2 }, (x, y) => {
+              if (!inside(inner, x, y) || buildingFoot(x, y)) return;
+              const k = cellKey(x, y);
+              if (setSurface(k, "paving", 12)) { plan.pavement!.set(k, "court"); plan.streetSurfaces!.set(k, "slab"); }
+            });
+            eachCell(r, (x, y) => {
+              if (!inside(inner, x, y) || buildingFoot(x, y)) return;
+              const k = cellKey(x, y);
+              if (setSurface(k, "water", 12)) {
+                plan.pavement?.delete(k); plan.streetSurfaces?.delete(k);
+                plan.solid.add(k); cuts.set(k, "wet");
+              }
+            });
+          };
+
+          const placedKeys = new Set<string>();
+          const placeScholarProp = (px: number, py: number, sprite: string, label: string, tag: string, prop?: string, allowOnWalk = false) => {
+            if (!inside(inner, px, py) || buildingFoot(px, py)) return false;
+            const k = cellKey(px, py);
+            if ((!allowOnWalk && walk.has(k)) || plan.solid.has(k) || placedKeys.has(k)) return false;
+            if (plan.objects.some((o) => Math.abs(o.pos.x - px) <= 1 && Math.abs(o.pos.y - py) <= 1)) return false;
+            placedKeys.add(k);
+            plan.solid.add(k);
+            plan.objects.push({
+              id: `${site.id}-scholar-${id}-${tag}-${px}-${py}`,
+              name: label,
+              kind: "monument",
+              ...(prop ? { prop } : {}),
+              sprite,
+              pos: pos({ x: px, y: py }),
+              inventory: {},
+              claim: "landscape",
+            });
+            return true;
+          };
+          const plantScholarTree = (px: number, py: number, key: number) => {
+            if (!pack.trees.length || !inside(inner, px, py) || buildingApron(px, py)) return false;
+            const k = cellKey(px, py);
+            if (walk.has(k) || plan.solid.has(k) || placedKeys.has(k)) return false;
+            const sprite = pack.trees[Math.abs(key) % pack.trees.length];
+            const env = treePlacementEnvelope(sprite, { x: px, y: py });
+            if (envelopeConflicts(plan.placement, env)) return false;
+            claimEnvelope(plan.placement, env);
+            placedKeys.add(k);
+            plan.objects.push({ id: `${site.id}-scholar-tree-${px}-${py}`, name: "Tree", kind: "tree", pos: pos({ x: px, y: py }), sprite, inventory: {} });
+            return true;
+          };
+
+          const courtTop = heroDoor.y + 2;
+          const courtBot = inner.y + inner.h - 2;
+          const courtH = courtBot - courtTop + 1;
+          const midY = courtTop + Math.floor(courtH / 2);
+          const centerX = inner.x + (inner.w >> 1);
+
+          // 2. Era- and culture-specific campus quadrangle / garden court composition.
+          if (archetype === "quad-cloister" || archetype === "peristyle-grove") {
+            const lw = Math.max(0, centerX - 3 - (inner.x + 1));
+            const rx = centerX + 3, rw = Math.max(0, inner.x + inner.w - 1 - rx);
+            const lawnTop = courtTop + 1;
+            if (courtBot - lawnTop >= 2) {
+              if (lw >= 2) paintLawn({ x: inner.x + 1, y: lawnTop, w: lw, h: courtBot - lawnTop });
+              if (rw >= 2) paintLawn({ x: rx, y: lawnTop, w: rw, h: courtBot - lawnTop });
+              if (lw >= 3) plantScholarTree(inner.x + 1 + Math.floor(lw / 2), lawnTop + 1, sSeed + 1);
+              if (rw >= 3) plantScholarTree(rx + Math.floor(rw / 2), lawnTop + 1, sSeed + 5);
+            }
+            const focusSprite = archetype === "peristyle-grove" ? "study-propb-monument-13" : "study-propb-monument-5";
+            placeScholarProp(centerX, midY, focusSprite, archetype === "peristyle-grove" ? "Marble peristyle column" : "Quadrangle fountain & sundial", "quad-focus", undefined, true);
+          } else if (archetype === "fountain-court" || archetype === "academy-garden") {
+            const bw = inner.w >= 20 ? 5 : 3;
+            const bh = courtH >= 7 ? 3 : 2;
+            if (courtH >= 4 && bw >= 3) {
+              const bx = centerX - (bw >> 1), by = Math.max(courtTop + 1, midY - 1);
+              eachCell({ x: bx, y: by, w: bw, h: bh }, (x, y) => walk.delete(cellKey(x, y)));
+              paintBasin({ x: bx, y: by, w: bw, h: bh });
+              markWalk({ x: bx - 2, y: by - 1, w: 2, h: bh + 2 });
+              markWalk({ x: bx + bw, y: by - 1, w: 2, h: bh + 2 });
+            }
+            plantScholarTree(inner.x + 2, courtBot - 2, sSeed + 3);
+            plantScholarTree(inner.x + inner.w - 3, courtBot - 2, sSeed + 7);
+          } else {
+            placeScholarProp(centerX, midY, "study-propb-monument-18", "Courtyard stone basin", "terrace-focus", undefined, true);
+            plantScholarTree(inner.x + 2, courtBot - 2, sSeed + 2);
+            plantScholarTree(inner.x + inner.w - 3, courtBot - 2, sSeed + 6);
+          }
+
+          // 3. Collegiate wrought-iron fencing & stone gate piers around fenced university quadrangles.
+          if (enclosure === "grille" && !ward) {
+            const parts: { x: number; y: number; frame: string }[] = [];
+            const putPart = (frame: string, px: number, py: number) => {
+              if (buildingFoot(px, py)) return;
+              const k = cellKey(px, py);
+              if (walk.has(k) || plan.solid.has(k)) return;
+              parts.push({ frame, x: px, y: py });
+              plan.solid.add(k);
+            };
+            const x0 = rect.x, x1 = rect.x + rect.w - 1, y0 = rect.y, y1 = rect.y + rect.h - 1;
+            for (let px = x0; px <= x1; px++) {
+              const corner = px === x0 || px === x1;
+              const rhythm = (px - x0) % 7 === 0;
+              const gapS = Math.abs(px - ground.entry.x) <= 2 && ground.entry.y >= y1 - 1;
+              const pierS = Math.abs(px - ground.entry.x) === 3 && ground.entry.y >= y1 - 1;
+              if (!gapS) putPart(`made:palace:${venueId}:cloister:${corner || pierS || rhythm ? "gate-pier" : "grille-ew"}:0`, px, y1);
+              putPart(`made:palace:${venueId}:cloister:${corner || rhythm ? "gate-pier" : "grille-ew"}:0`, px, y0);
+            }
+            for (let py = y0 + 1; py < y1; py++) {
+              const rhythm = (py - y0) % 7 === 0;
+              const gapE = Math.abs(py - ground.entry.y) <= 2 && ground.entry.x >= x1 - 1;
+              const gapW = Math.abs(py - ground.entry.y) <= 2 && ground.entry.x <= x0 + 1;
+              if (!gapE) putPart(`made:palace:${venueId}:cloister:${rhythm ? "gate-pier" : "grille-ns"}:0`, x1, py);
+              if (!gapW) putPart(`made:palace:${venueId}:cloister:${rhythm ? "gate-pier" : "grille-ns"}:0`, x0, py);
+            }
+            if (parts.length) plan.enclosures.push({ ...rect, gate: ground.entry, parts });
+          }
+
+          // 4. Period lamps & curated scholarly courtyard props (benches, notice boards, planters).
+          const lamp = lampFor(pack);
+          if (lamp) {
+            placeScholarProp(heroDoor.x - 3, heroDoor.y + 1, lamp.sprite, lamp.label, "lamp-l", undefined, true);
+            placeScholarProp(heroDoor.x + 3, heroDoor.y + 1, lamp.sprite, lamp.label, "lamp-r", undefined, true);
+          }
+          const propSpots: [number, number][] = [
+            [axisX - 4, courtTop + 1],
+            [axisX + 4, courtTop + 1],
+            [axisX - 4, courtBot - 1],
+            [axisX + 4, courtBot - 1],
+          ];
+          for (let i = 0; i < propSpots.length && courtProps.length; i++) {
+            const specProp = courtProps[i % courtProps.length];
+            const sp = propSprite(specProp.prop);
+            if (!sp) continue;
+            placeScholarProp(propSpots[i][0], propSpots[i][1], sp, specProp.label, `prop-${i}`, specProp.prop);
+          }
+
+          // 5. Post a Campus Beadle / Library Keeper + 3 active outdoor Scholars, Astronomers & Students.
+          const canStand = (q: Point) => {
+            if (!inside(rect, q.x, q.y) || buildingFoot(q.x, q.y)) return false;
+            const k = cellKey(q.x, q.y);
+            return !plan.solid.has(k) && plan.surface.get(k) !== "water" && dry({ ...q, w: 1, h: 1 }, false);
+          };
+          if (pack.setting) {
+            const keeperAt = [{ x: heroDoor.x - 2, y: heroDoor.y + 1 }, { x: heroDoor.x + 2, y: heroDoor.y + 1 }, { x: axisX, y: courtTop }].find(canStand);
+            if (keeperAt) {
+              const keeper = person(seed, pack.setting, `${site.id}-scholar-${scholarId}-keeper`, "librarian", keeperRole,
+                characterSex(seed, `${site.id}-scholar-keeper`) === "female" ? "female" : "male", 38 + (sSeed % 22), keeperAt, Number.MAX_SAFE_INTEGER);
+              delete keeper.wayfarer;
+              keeper.post = {
+                at: keeperAt,
+                rest: { x: keeperAt.x, y: Math.max(inner.y + 1, keeperAt.y - 1) },
+                night: false,
+                face: 2,
+                doing: `Keeping order at ${name}`,
+                precinct: { id, name, kind: "scholar", strict: false, bureaucrat: true },
+              };
+              plan.actors.push(keeper);
+            }
+            const jobs = ["professor", "astronomer", "student"] as const;
+            const scholarSpots: Point[] = [
+              { x: heroDoor.x + 2, y: heroDoor.y + 2 },
+              { x: centerX - 2, y: midY },
+              { x: centerX + 2, y: midY },
+              { x: centerX - 2, y: courtBot - 1 },
+              { x: centerX + 2, y: courtBot - 1 },
+            ];
+            let spawned = 0;
+            for (const spot of scholarSpots) {
+              if (spawned >= 3 || !canStand(spot)) continue;
+              const job = jobs[spawned % jobs.length];
+              const title = scholarRoles[spawned % scholarRoles.length] ?? "Scholar";
+              const a = person(seed, pack.setting, `${site.id}-scholar-${scholarId}-fellow-${spawned}`, job, title,
+                characterSex(seed, `${site.id}-scholar-${spawned}`) === "female" ? "female" : "male",
+                job === "student" ? 18 + (sSeed % 7) : 28 + ((sSeed + spawned * 9) % 30), spot, Number.MAX_SAFE_INTEGER);
+              delete a.wayfarer;
+              const doing = job === "astronomer" ? "Checking star charts" : job === "student" ? "Studying in the court" : `Conversing at ${name}`;
+              a.activity = doing;
+              a.post = { at: spot, rest: { x: heroDoor.x, y: heroDoor.y + 1 }, night: false, face: spawned % 2 === 0 ? 1 : 3, doing };
+              plan.actors.push(a);
+              spawned++;
+            }
+          }
+
+          plan.plots.push({
+            ...rect,
+            id: `${site.id}-precinct-${id}-${rect.x}-${rect.y}`,
+            kind: "public",
+            access: ground.entry,
+            precinct: { id, name, street: ground.street },
+          });
+        },
         wardDitch: (grounds, ward, gate, out, wet) => {
           const frontage = out.x < 0 ? ward.x - grounds.x : out.x > 0 ? grounds.x + grounds.w - ward.x - ward.w :
             grounds.y + grounds.h - ward.y - ward.h;
@@ -3360,6 +3663,8 @@ export function planSettlement(
               const rest = [at(-3), at(-4), at(-2)].find(open) ?? post;
               rests.push(rest);
               for (const night of [false, true]) {
+                // A gate had one porter on a shift; the pair flanks only a town's main gate by day.
+                if (j > 0 && (night || (!wall.precinct && i > 0))) continue;
                 const isGovWall = !!wall.precinct && wall.precinct.startsWith("gov-");
                 const wallGovId = isGovWall ? (wall.precinct!.slice(4) as GovComplexId) : undefined;
                 const wallSec = wall.precinct ? govSecurityFor(pack.setting, wallGovId, isGovWall ? "gov" : "castle") : undefined;
@@ -3423,6 +3728,26 @@ export function planSettlement(
       const [x, y] = k.split(",").map(Number);
       if (lane.at === mid - 1 && (((lane.axis === "x" ? x : y) % 6) + 6) % 6 === 3)
         furnish({ kind: "tree", x, y });
+    }
+    if (streetLamps.length) {
+      const lamp = lampFor(pack);
+      const lights = plan.objects.filter(o => o.pos.space === "outside" && (o.sprite === lamp.sprite || o.name === lamp.label)).map(o => o.pos as Point);
+      const landings = (plan.junctions ?? []).flatMap(j => j.approaches.filter(a=>a.crossing).flatMap(a=>a.landings));
+      const destinations = [...landings, ...plan.places.filter(p=>p.access === "public").map(p=>p.entrance)];
+      const priority = new Map<string,number>();
+      for (const p of destinations) for (let dy=-5;dy<=5;dy++) for (let dx=-5;dx<=5;dx++) {
+        const k=cellKey(p.x+dx,p.y+dy), d=dx*dx+dy*dy;
+        priority.set(k,Math.min(d,priority.get(k) ?? Infinity));
+      }
+      const landing = new Set(landings.map(p=>cellKey(p.x,p.y)));
+      const distance = (p:Point)=>priority.get(cellKey(p.x,p.y)) ?? Infinity;
+      for (const p of streetLamps.sort((a,b)=>distance(a)-distance(b))) {
+        if (!lamp.street || landing.has(cellKey(p.x,p.y))) continue;
+        const gap = distance(p)<=16 ? 6 : 10;
+        if (lights.some(q => (p.x-q.x)**2 + (p.y-q.y)**2 <= gap*gap)) continue;
+        if (furnish(p)) lights.push(p);
+      }
+      for (const p of landings) keepOpen(p);
     }
     controlCrossings();
     parkCars();
@@ -4191,32 +4516,41 @@ export function planSettlement(
     id: string,
     i: number,
     n: number,
+    inYard?: (x: number, y: number) => boolean,
+    support?: Point,
   ): boolean => {
-    const visual = propVisualCells(item.prop, at);
-    const cells = visual.map((p) => cellKey(p.x, p.y));
-    if (
-      cells.some((k) => plan.solid.has(k) || roads.has(k) || propCells.has(k)) ||
-      visual.some((p) => onStep(p.x, p.y))
-    )
-      return false;
-    cells.forEach((k) => propCells.add(k));
     const variant =
       "variant" in item && item.variant !== undefined
         ? item.variant
         : Math.floor(rand("yard-art", i, n) * (propDefs[item.prop]?.variants ?? ("variants" in item ? item.variants : undefined) ?? 3));
+    const sprite = facingPropFrame(propDefs[item.prop]?.sprite ?? `study-propb-${item.family}-${variant}`, at, support);
+    if (inYard && !inYard(at.x, at.y)) return false;
+    const visual = propVisualCells(item.prop, at, sprite);
+    const cells = visual.map((p) => cellKey(p.x, p.y));
+    if (
+      cells.some((k) => plan.solid.has(k) || roads.has(k) || propCells.has(k)) ||
+      visual.some((p) => onStep(p.x, p.y) || sample(p.x, p.y).water < 1)
+    )
+      return false;
+    cells.forEach((k) => propCells.add(k));
     plan.objects.push({
       id: `${id}-yard-${item.family}-${n}`,
       name: item.name,
       kind: "container",
       prop: item.prop,
-      sprite: propDefs[item.prop]?.sprite ?? `study-propb-${item.family}-${variant}`,
+      sprite,
       inventory: item.contents ?? {},
       pos: pos(at),
     });
     const flip = rand("yard-flip", i, n) < 0.5 ? -1 : 1;
-    ("with" in item ? (item.with ?? []) : []).forEach((c, k) =>
-      yardProp(c, { x: at.x + c.dx * flip, y: at.y + c.dy }, id, i, n * 10 + 100 + k),
-    );
+    if ("with" in item) item.with?.forEach((c, k) => {
+      for (const side of c.dx ? [flip, -flip] : [1]) {
+        const spot = { x: at.x + c.dx * side, y: at.y + c.dy };
+        // A wide variant can occupy the neighbour named by the yard kit.
+        if (c.dx && cells.includes(cellKey(spot.x, spot.y))) spot.x += Math.sign(c.dx) * side;
+        if (yardProp(c, spot, id, i, n * 10 + 100 + k, inYard, at)) break;
+      }
+    });
     return true;
   };
   /** A walk-in henhouse or byre on free cells behind the house, its door to
@@ -4284,6 +4618,7 @@ export function planSettlement(
       const door = paintedDoor(p);
       if (door) (p.door = door), (p.entrance = { x: door.x, y: door.y + 1 });
       if (onStep(p.entrance.x, p.entrance.y)) continue;
+      if (kind === "henhouse" && !clear(p.x+p.w-1,p.y+p.h+1)) continue;
       const art = buildingArtCells(frame, p);
       if (art.some(({ x, y }) => plan.built?.has(cellKey(x, y)))) continue;
       if ((kind === "byre" || kind === "stable" || kind === "shelter" || kind === "granary") && art.some(({ x, y }) => propCells.has(cellKey(x, y)) && !buildingClearance.has(cellKey(x, y)))) continue;
@@ -4310,26 +4645,38 @@ export function planSettlement(
           : form === "east" || form === "med" || form === "kura" || (form === "stone" && (pack.setting?.year ?? 0) >= 400)
             ? "slab"
             : undefined;
-      const organicRural = !pavedApron && !urban && (!yards.ground || yards.ground === "beaten" || yards.ground === "swept") && yards.styles.open >= 0.4;
+      const organicRural = soft && !pavedApron && !urban && (!yards.ground || yards.ground === "beaten" || yards.ground === "swept") && yards.styles.open >= 0.4;
       const earthApron: EarthFinish =
         form === "bamboo" || form === "adobe" ? "daub" : "beaten";
       const apronCells: Point[] = [];
       for (let x = p.x; x < p.x + p.w; x++) apronCells.push({ x, y: p.y + p.h });
-      if (kind === "byre" || kind === "stable") apronCells.push({ x: p.entrance.x, y: p.entrance.y + 1 });
-      if (!organicRural)
-        for (const q of apronCells) {
-          const k = cellKey(q.x, q.y);
-          if (plan.solid.has(k) || onStep(q.x, q.y) || sample(q.x, q.y).water < 4 || cultivatedAt(plan, q.x, q.y)) continue;
-          if (pavedApron) {
-            if (setSurface(k, "paving", 4)) {
-              plan.pavement!.set(k, "apron");
-              plan.streetSurfaces!.set(k, pavedApron);
-            }
-          } else if (setSurface(k, "dirt", 4)) {
-            plan.pavement!.set(k, "yard");
-            (plan.earth ??= new Map()).set(k, earthApron);
-          }
+      if (kind === "henhouse") {
+        const ramp = { x:p.x+p.w-1, y:p.y+p.h };
+        for (const q of [ramp,{...ramp,y:ramp.y+1}]) {
+          keepOpen(q); apronCells.push(q);
         }
+      }
+      if (kind === "byre" || kind === "stable") apronCells.push({ x: p.entrance.x, y: p.entrance.y + 1 });
+      for (const q of organicRural ? [] : apronCells) {
+        const k = cellKey(q.x, q.y);
+        if (plan.solid.has(k) || onStep(q.x, q.y) || sample(q.x, q.y).water < 4 || cultivatedAt(plan, q.x, q.y)) continue;
+        if (pavedApron) {
+          if (setSurface(k, "paving", 4)) {
+            plan.pavement!.set(k, "apron");
+            plan.streetSurfaces!.set(k, pavedApron);
+          }
+        } else if (setSurface(k, "dirt", 4)) {
+          plan.pavement!.set(k, "yard");
+          (plan.earth ??= new Map()).set(k, earthApron);
+        }
+      }
+      if (kind === "henhouse") {
+        const x=p.x+p.w-1,y=p.y+p.h+1;
+        for (const dx of [0,1,-1]) if (!roads.has(cellKey(x+dx,y)) && !plan.solid.has(cellKey(x+dx,y)) &&
+          !cultivatedAt(plan,x+dx,y) && clear(x+dx,y) && setSurface(cellKey(x+dx,y),"dirt",5)) {
+          (plan.earth ??= new Map()).set(cellKey(x+dx,y),"beaten");
+        }
+      }
       plan.places.push(p);
       plan.objects.push({ id: `${p.id}-exit`, kind: "exit", name: "Back to the yard", sprite: "door-open", pos: { x: 6, y: 9, space: p.id }, inventory: {}, owner });
       if (kind === "stable") {
@@ -4526,8 +4873,7 @@ export function planSettlement(
     items
       .filter((p) => p.where === "wall")
       .forEach((item, n) => {
-        const at = wallSpots[n];
-        if (at) yardProp(item, at, id, i, n);
+        wallSpots.some(at => yardProp(item, at, id, i, n));
       });
     if (southDoor)
       items
@@ -4745,16 +5091,15 @@ export function planSettlement(
             !propCells.has(cellKey(x, y)) &&
             !(gate && gate.x === x && gate.y === y);
           const rows = { x: plot.x + 1, y: plot.y + 1, w: plot.w - 2, h: plot.h - 3 };
+          const from = gate ?? work;
+          const alongX = rows.w >= rows.h;
+          const width = alongX ? rows.w : rows.h, depth = alongX ? rows.h : rows.w;
+          const cross = Math.max(1,Math.min(width-2,(alongX ? from.x-rows.x : from.y-rows.y)));
           const planted = (x: number, y: number) =>
-            x >= rows.x &&
-            x < rows.x + rows.w &&
-            y >= rows.y &&
-            y < rows.y + rows.h &&
-            // Trodden baulks the gardener works from: beds two rows deep
-            // with a path between, and one down a wide plot, so no plant is
-            // out of arm's reach.
-            !(rows.h >= 4 && (rows.h < 6 ? y === rows.y + (rows.h >> 1) : (y - rows.y) % 3 === 2)) &&
-            !(rows.w >= 6 && x === rows.x + (rows.w >> 1)) &&
+            x >= rows.x && x < rows.x+rows.w && y >= rows.y && y < rows.y+rows.h &&
+            !(depth >= 4 && (depth < 6 ? (alongX ? y-rows.y : x-rows.x) === (depth>>1) :
+              (alongX ? y-rows.y : x-rows.x)%3 === 2)) &&
+            !(width >= 6 && (alongX ? x-rows.x : y-rows.y) === cross) &&
             !open(x, y) &&
             !underRoof(x, y) &&
             !propCells.has(cellKey(x, y));
@@ -4767,6 +5112,8 @@ export function planSettlement(
             x <= rect.x + rect.w + er;
           const yardSkip = (x: number, y: number) =>
             inHouse(x, y) || (y < rect.y && underRoof(x, y));
+          const bedItem = items.find(p => p.where === "bed");
+          const bed: Point[] = [];
           const bnd = yardBoundary(i);
           encloseYard(
             style === "open" ? rows : area,
@@ -4774,6 +5121,7 @@ export function planSettlement(
             fenced,
             (x, y) => {
               if (!planted(x, y)) return undefined;
+              if (bedItem) bed.push({ x, y });
               const second =
                 rows.w >= 6
                   ? x > rows.x + (rows.w >> 1)
@@ -4813,7 +5161,7 @@ export function planSettlement(
           const isPavedWalk = (m?: WalkSurface): m is StreetMaterial =>
             !!m && ["asphalt", "concrete", "baldosa", "calcada", "ashlar", "terracotta", "basalt", "cobble", "slab", "brick", "sett", "plank", "macadam"].includes(m);
           const walkMat = yards.walk?.length
-            ? yards.walk[Math.floor(rand("yard-walk", i) * yards.walk.length)]
+            ? softCroft(yards) ? "beaten" : yards.walk[Math.floor(rand("yard-walk", i) * yards.walk.length)]
             : undefined;
           const layWalkCell = (x: number, y: number, mat: WalkSurface, rank: number) => {
             const k = cellKey(x, y);
@@ -4834,7 +5182,7 @@ export function planSettlement(
               (plan.earth ??= new Map()).set(k, mat as EarthFinish);
             }
           };
-          const organicEarth = !urban && (yards.ground === "beaten" || yards.ground === "swept") && style !== "wrap";
+          const organicEarth = soft && !urban && (yards.ground === "beaten" || yards.ground === "swept") && style !== "wrap";
           if (yards.ground && !organicEarth)
             eachCell(toft, (x, y) => {
               // Kept ground is what the household's feet and broom reach.
@@ -4898,15 +5246,29 @@ export function planSettlement(
             }
           }
           // What stands in the bed and the open yard.
-          const bedItem = items.find((p) => p.where === "bed");
-          if (bedItem)
-            yardProp(
-              bedItem,
-              { x: rows.x + (rows.w >> 1), y: rows.y + (rows.h >> 1) },
-              id,
-              i,
-              30,
-            );
+          if (bedItem) {
+            const cx = rows.x + (rows.w >> 1), cy = rows.y + (rows.h >> 1);
+            bed.sort((a, b) => Math.abs(a.x - cx) + Math.abs(a.y - cy) - Math.abs(b.x - cx) - Math.abs(b.y - cy));
+            bed.some(at => yardProp(bedItem, at, id, i, 30));
+          }
+          if (crop && style !== "open" && rand("garden-tool", i) < .45) {
+            const tools = ["rake", "spade"].filter(key => localProps.includes(key));
+            const tool = tools[Math.floor(rand("garden-tool-kind", i) * tools.length)];
+            if (tool) {
+              const store = { prop: tool, family: tool, name: propDefs[tool].name, where: "bed" as const, chance: 1 };
+              const edges: Point[] = [];
+              eachCell(area,(x,y) => {
+                if (inside(x,y) && !ring(x,y) && !inHouse(x,y) && !planted(x,y) && !open(x,y) &&
+                  !underRoof(x,y) && !plan.traffic.has(cellKey(x,y)) && Math.hypot(x-from.x,y-from.y)>1)
+                  edges.push({x,y});
+              });
+              edges.sort((a,b)=>Math.hypot(a.x-from.x,a.y-from.y)-Math.hypot(b.x-from.x,b.y-from.y));
+              edges.some(p=>{
+                const support=N4.map(([dx,dy])=>({x:p.x+dx,y:p.y+dy})).find(q=>fenceCells.has(cellKey(q.x,q.y)));
+                return !!support && yardProp(store,p,id,i,31,undefined,support);
+              });
+            }
+          }
           const free: Point[] = [],
             behind: Point[] = [],
             back: Point[] = [];
@@ -4921,6 +5283,7 @@ export function planSettlement(
           // Work things gather where the work is done; the coop and the hives
           // go to the far end of the back yard.
           const near = (a: Point, b: Point) => Math.hypot(a.x - work.x, a.y - work.y) - Math.hypot(b.x - work.x, b.y - work.y);
+          const yardCells = new Set(free.map(p => cellKey(p.x, p.y)));
           free.sort(near);
           behind.sort((a, b) => a.y - b.y || near(a, b));
           const serviceTargets: Point[] = [];
@@ -4937,7 +5300,8 @@ export function planSettlement(
               if (item.building) return;
               // A privy goes at the bottom of the back yard or not at all.
               const spots = item.where === "back" && (behind.length || propDefs[item.prop]?.where === "privy") ? behind : free;
-              const hit = spots.find((at) => (item.where !== "apron" || at.y >= rect.y + rect.h) && yardProp(item, at, id, i, 40 + n));
+              const inYard = (x: number, y: number) => yardCells.has(cellKey(x, y));
+              const hit = spots.find((at) => (item.where !== "apron" || at.y >= rect.y + rect.h) && yardProp(item, at, id, i, 40 + n, inYard));
               if (hit && /privy|oven/i.test(item.family)) serviceTargets.push(hit);
             });
           // Organic desire-line footpath from back-yard outbuildings downstream to the house door centerline.
@@ -5067,12 +5431,12 @@ export function planSettlement(
           const front: Point[] = [];
           const frontDoorX = southDoor ? door.x : rect.x + (rect.w >> 1);
           const walkMat = yards.walk?.length
-            ? yards.walk[Math.floor(rand("yard-walk", i) * yards.walk.length)]
+            ? softCroft(yards) ? "beaten" : yards.walk[Math.floor(rand("yard-walk", i) * yards.walk.length)]
             : undefined;
           const pavedWalk =
             !!walkMat &&
             ["asphalt", "concrete", "baldosa", "calcada", "ashlar", "terracotta", "basalt", "cobble", "slab", "brick", "sett", "plank", "macadam"].includes(walkMat);
-          const organicEarth = !urban && (yards.ground === "beaten" || yards.ground === "swept");
+          const organicEarth = soft && !urban && (yards.ground === "beaten" || yards.ground === "swept");
           eachCell({ x: base.x - 2, y: base.y - 1, w: base.w + 4, h: base.h + 3 }, (x, y) => {
             const k = cellKey(x, y),
               atFront = !apron && y >= rect.y + rect.h && y < rect.y + rect.h + (yards.apron ?? 0) && x >= rect.x && x < rect.x + rect.w && (!yards.border || Math.abs(x - frontDoorX) <= 1),
@@ -5783,7 +6147,7 @@ export function planSettlement(
         : lot.quarter === "market"
           ? "trader"
           : lot.quarter === "craft"
-            ? "craftsperson"
+            ? pickWeighted(() => rand("craft", i), workAt(characterContext!, "workshop", characterSex(seed, owner)), (l) => l.weight ?? 1)?.id ?? "craftsperson"
             : ruralAllowed &&
                 ((profile.livestock && canHerd && i % 3 === 1) ||
                   (stockyard && i % 9 === 4))
@@ -5801,9 +6165,12 @@ export function planSettlement(
                     "field",
                     characterSex(seed, owner),
                   )[0]?.id ?? "farmer")
+                : settlementKind === "camp" && characterContext
+                  ? pickWeighted(() => rand("band", i), workAt(characterContext, "wild", characterSex(seed, owner)),
+                      (l) => (l.weight ?? 1) * sexOdds(l, characterSex(seed, owner)))?.id
                 : takeUnstaffed();
     const preferredRanks: readonly Rank[] | undefined =
-      owner === "player"
+      owner === "player" || settlementKind === "camp"
         ? undefined
         : grandHouse
           ? ["elite", "gentry"]
@@ -8024,21 +8391,99 @@ export function planSettlement(
       if (lot.lawn)
         for (const [x, y] of pts)
           if (lot.lawn(y - y0) && setSurface(cellKey(x, y), "grass", 11)) plan.pavement!.set(cellKey(x, y), "garden");
-      lot.items.forEach((item, j) => {
-        const at = { x: x0 + item.x, y: y0 + item.y }, def = propDefs[item.prop];
-        const visual = propVisualCells(item.prop, at), span = def.span?.[0] ?? 0;
+      let items = lot.items.map(item => ({...item,x:x0+item.x,y:y0+item.y}));
+      const aisle = new Set<string>(), relief = new Map<string,boolean>();
+      const stepped = (x:number,y:number) => {
+        const k=cellKey(x,y);
+        if (!relief.has(k)) relief.set(k,onStep(x,y));
+        return relief.get(k)!;
+      };
+      let entry: Point | undefined;
+      if (["yard","court","fuel","drying","stand","pen"].includes(lot.use)) {
+        const mid = {x:x0+(w>>1),y:y0+(h>>1)};
+        const doors = (near ?? []).filter(b => b.landUse === "industrial" || b.name === "Railway station").map(b => b.entrance);
+        const gates = pts.flatMap(([x,y]) => N4.flatMap(([dx,dy]) => {
+          const k = cellKey(x+dx,y+dy);
+          if (cells.has(k) || plan.solid.has(k) || !(roads.has(k) || plan.pavement?.get(k) === "footway")) return [];
+          const distance = doors.length && lot.use === "yard" ? Math.min(...doors.map(p => Math.hypot(x-p.x,y-p.y))) : 0;
+          return [{x,y,dx,dy,score:distance + Math.abs(dx ? y-mid.y : x-mid.x)}];
+        })).sort((a,b) => a.score-b.score);
+        const tested = new Map<string,number>();
+        let best: {items:typeof items; path:Point[]; score:number} | undefined;
+        for (const gate of gates) {
+          const face=cellKey(gate.dx,gate.dy);
+          if ((tested.get(face) ?? 0)>=2) continue;
+          const strip: Point[] = [];
+          for (let n=0;n<Math.max(3,Math.ceil((gate.dx ? w : h)/2));n++) {
+            const p = {x:gate.x-gate.dx*n,y:gate.y-gate.dy*n}, k=cellKey(p.x,p.y);
+            if (!cells.has(k) || plan.solid.has(k) || propCells.has(k) || stepped(p.x,p.y)) break;
+            strip.push(p);
+          }
+          if (strip.length < 3) continue;
+          if (lot.use === "yard" || lot.use === "stand") {
+            const wide = [-1,1].map(side=>strip.map(p=>({x:p.x+gate.dy*side,y:p.y+gate.dx*side}))).find(row=>
+              row.every(p=>inLot(p.x,p.y) && !plan.solid.has(cellKey(p.x,p.y)) && !propCells.has(cellKey(p.x,p.y)) && !stepped(p.x,p.y)));
+            if (!wide) continue;
+            strip.push(...wide);
+          }
+          tested.set(face,(tested.get(face) ?? 0)+1);
+          const width = gate.dx ? h : w, depth = gate.dx ? w : h;
+          const template = planLot(pack.setting!,width,depth,`${seed}:${x0},${y0}`,beside,lot.use);
+          const lane = new Set(strip.map(p=>cellKey(p.x,p.y)));
+          const layouts = [false,true].map(mirror => {
+            const fitted: typeof items = [], used = new Set(lane);
+            for (const item of template.items) {
+              const u=mirror ? width-1-item.x : item.x, v=item.y;
+              const x=x0+(gate.dx ? gate.dx>0 ? v : w-1-v : u);
+              const y=y0+(gate.dy ? gate.dy>0 ? v : h-1-v : u);
+              const visual=propVisualCells(item.prop,{x,y},propDefs[item.prop].sprite);
+              if (visual.some(q=>!inLot(q.x,q.y) || used.has(cellKey(q.x,q.y)) || propCells.has(cellKey(q.x,q.y)) || stepped(q.x,q.y))) continue;
+              fitted.push({...item,x,y}); visual.forEach(q=>used.add(cellKey(q.x,q.y)));
+            }
+            return fitted;
+          });
+          const fitted=layouts.sort((a,b)=>b.length-a.length)[0];
+          const score=4*fitted.length-gate.score;
+          if (fitted.length && (!best || score>best.score)) best={items:fitted,path:strip,score};
+        }
+        if (best) {
+          items=best.items; entry=best.path[0];
+          for (const p of best.path) {
+            const k=cellKey(p.x,p.y);
+            aisle.add(k); keepOpen(p);
+            if (plan.surface.get(k)!=="paving" && setSurface(k,"dirt",5)) {
+              plan.pavement!.set(k,"yard");
+              (plan.earth ??= new Map()).set(k,"beaten");
+            }
+          }
+        } else if (lot.use === "yard" || lot.use === "stand") return;
+      }
+      const loads: Point[] = [];
+      items.forEach((item, j) => {
+        const at = { x: item.x, y: item.y }, def = propDefs[item.prop];
+        if (!def?.sprite) return;
+        const load = item.prop === "lotWheelbarrow" ? loads.sort((a,b)=>Math.hypot(a.x-at.x,a.y-at.y)-Math.hypot(b.x-at.x,b.y-at.y))[0] : undefined;
+        const sprite = facingPropFrame(def.sprite, at, load);
+        const visual = propVisualCells(item.prop, at, sprite), span = def.span?.[0] ?? 0;
         const own = Array.from({ length: span * 2 + 1 }, (_, d) => ({ x: at.x + d - span, y: at.y }));
-        if (!def || [...visual, ...own].some((p) => !inLot(p.x, p.y) || propCells.has(cellKey(p.x, p.y)) || onStep(p.x, p.y))) return;
+        if ([...visual, ...own].some((p) => !inLot(p.x, p.y) || aisle.has(cellKey(p.x,p.y)) || propCells.has(cellKey(p.x, p.y)) || onStep(p.x, p.y))) return;
         visual.forEach((p) => propCells.add(cellKey(p.x, p.y)));
         for (const p of own) {
           plan.reserved.add(cellKey(p.x, p.y));
-          if (def.solid) plan.solid.add(cellKey(p.x, p.y));
+          if (def.solid && !def.shove) plan.solid.add(cellKey(p.x, p.y));
         }
-        plan.objects.push({ id: `${id}-${j}`, name: def.name, kind: "monument", prop: item.prop, sprite: def.sprite!, inventory: {}, pos: pos(at) });
+        plan.objects.push({ id: `${id}-${j}`, name: def.name, kind: "monument", prop: item.prop, sprite, inventory: {}, pos: pos(at) });
+        if (lot.use === "yard" && !["lotCart","lotHandcart","lotWheelbarrow"].includes(item.prop)) loads.push(...own);
       });
+
+      if (lot.use === "yard" && entry && loads.length) {
+        const loading = loads.flatMap(p=>N4.map(([dx,dy])=>({x:p.x+dx,y:p.y+dy})))
+          .find(p=>aisle.has(cellKey(p.x,p.y)));
+        if (loading) plan.plots.push({id,kind:"freight",x:x0,y:y0,w,h,access:entry,loading});
+      }
       if (!lot.fenced && !lot.garden) return;
       // Fenced against its neighbours; a gap where it meets the street.
-      const fenced = (x: number, y: number) => inLot(x, y) &&
+      const fenced = (x: number, y: number) => inLot(x, y) && !aisle.has(cellKey(x,y)) &&
         [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => {
           if (inLot(x + dx, y + dy)) return false;
           if (!roads.has(cellKey(x + dx, y + dy))) return true;
@@ -8226,11 +8671,13 @@ export function planSettlement(
       const isPrivy = def?.where === "privy" || /privy/i.test(o.prop ?? "");
       if (isWell) {
         const mode = stoneTradition && !o.sprite.includes("shadoof") ? "stone" : "earth";
-        // Earthen wells and hearths sit in organic radial groundWear (desireLines), not a grid diamond.
-        if (mode === "stone")
+        // Under the soft look an earthen well or hearth sits in worn ground, not on a pad.
+        if (mode === "stone" || !soft)
           for (let dy = -1; dy <= 1; dy++)
-            for (let dx = -1; dx <= 1; dx++)
+            for (let dx = -1; dx <= 1; dx++) {
+              if (mode === "earth" && Math.abs(dx) + Math.abs(dy) > 1 && dy !== 1) continue;
               paintPad(x + dx, y + dy, dx === 0 && dy === 0, mode);
+            }
       } else if (isOven) {
         const mode = stoneTradition ? "stone" : "earth";
         for (let dy = 0; dy <= 1; dy++)
@@ -8238,7 +8685,7 @@ export function planSettlement(
             paintPad(x + dx, y + dy, dx === 0 && dy === 0, mode);
       } else if (isFire) {
         const mode = urban && stoneTradition ? "stone" : "earth";
-        if (mode === "stone")
+        if (mode === "stone" || !soft)
           for (let dy = -1; dy <= 1; dy++)
             for (let dx = -1; dx <= 1; dx++)
               if (Math.abs(dx) + Math.abs(dy) <= 1)
@@ -8261,7 +8708,7 @@ export function planSettlement(
       // A household with a henhouse keeps hens, and they scratch about it.
       const house = plan.places.find((b) => b.owner === owner);
       const coop = roost
-        ? { pos: pos(roost.entrance) }
+        ? { pos: pos({x:roost.x+roost.w-1,y:roost.y+roost.h}) }
         : house && plan.objects.find((o) => propDefs[o.prop ?? ""]?.family === "chicken-coop" && o.id.startsWith(`${house.id}-yard-`));
       const hens = coop && yardStock.find((k) => k.id === "chicken");
       const yard = hens ? coop.pos : plan.slots.get(owner)?.yard[0];
@@ -8279,8 +8726,10 @@ export function planSettlement(
       }
       const most = species.groupSize[1];
       const members: FaunaMember[] = [];
-      for (let dy = -1; dy <= (hens ? 2 : 1) && members.length < most; dy++)
-        for (let dx = -1; dx <= 1 && members.length < most; dx++) {
+      const offsets = roost ? [0,-1,1,-2,2] : [-1,0,1];
+      for (const dy of roost ? [1,0,2,-1,3] : hens ? [-1,0,1,2] : [-1,0,1])
+        for (const dx of offsets) {
+          if (members.length >= most) break;
           const x = yard.x + dx,
             y = yard.y + dy;
           if (
@@ -8573,7 +9022,7 @@ export function planSettlement(
             seed,
             actor.id,
             actor.age ?? 34,
-            "Gatherer",
+            characterContext?.livelihoods.some((l) => l.id === "gatherer") ? "Gatherer" : undefined,
           ),
         );
     }
@@ -8742,7 +9191,7 @@ export function planSettlement(
       const k = cellKey(x, y);
       const role = plan.pavement?.get(k);
       // The paved tree strip of a main street is part of its walk.
-      if (!sprite || !(role === "footway" || (role === "verge" && plan.surface.get(k) === "paving")) || plan.solid.has(k) || doors.has(k)) return false;
+      if (!sprite || aisles.has(k) || !(role === "footway" || (role === "verge" && plan.surface.get(k) === "paving")) || plan.solid.has(k) || doors.has(k)) return false;
       for (let dy = -clear; dy <= clear; dy++)
         for (let dx = -clear; dx <= clear; dx++) if (taken.has(cellKey(x + dx, y + dy))) return false;
       taken.add(k);
@@ -9161,6 +9610,7 @@ export function planSettlement(
     const boardAt=points.find(p=>roomy(p) && frontage(p)) ?? points.find(roomy) ??
       points.find(p=>free(p) && free({x:p.x,y:p.y+1}));
     if(boardAt){
+      keepOpen({x:boardAt.x,y:boardAt.y+1});
       const counter:WorldObject={id,kind:"monument",prop:"marketCounter",sprite:stallFor(pack,1,marketKind==="cloth" ? 5 : 0).sprite,
         pos:pos(boardAt),name:market.name,inventory:{}};
       plan.objects.push(counter);plan.solid.add(cellKey(boardAt.x,boardAt.y));
@@ -9185,7 +9635,7 @@ export function planSettlement(
       const stands:Point[]=[];
       for(let r=1;r<=5;r++)for(let dy=r;dy>=-r;dy--)for(let dx=-r;dx<=r;dx++){
         const at={x:boardAt.x+dx,y:boardAt.y+dy};
-        if(Math.max(Math.abs(dx),Math.abs(dy))===r && free(at))stands.push(at);
+        if(Math.max(Math.abs(dx),Math.abs(dy))===r && free(at) && !aisles.has(cellKey(at.x,at.y)))stands.push(at);
       }
       for(const [i,l] of market.listings.entries()){
         const want={x:boardAt.x+[-3,0,3][i],y:boardAt.y+1};
@@ -9205,12 +9655,59 @@ export function planSettlement(
       }
     }
   }
+  const applyMonasticActor = (a: Actor, mon: NonNullable<ReturnType<typeof monasticProfile>>, idx: number, hospital?: Place) => {
+    const role = a.guard ? (mon.roles.find((r) => /gate|bell/i.test(r)) ?? monasticRoleAt(mon.id, idx, seed, a.id))
+      : monasticRoleAt(mon.id, idx, seed, a.id);
+    const age = a.age ?? (20 + Math.floor(random(seed, "monastic-age", a.id) * 48));
+    const drawn = generateCharacter(pack.setting!, seed, a.id, age, role, undefined, undefined, mon.sex);
+    Object.assign(a, drawn, { role, age });
+    if (a.origin) {
+      a.origin.livelihood = "monastic";
+      a.origin.roleLabel = role;
+    }
+    const ws = plan.work.get(a.id);
+    if (ws) {
+      ws.role = role;
+      ws.label = role;
+      if (hospital && /infirm|amchi|physician|herbal/i.test(role)) {
+        ws.employment = { id: hospital.id, kind: "hospital", label: hospital.name };
+        ws.work = { ...hospital.entrance };
+      }
+    }
+  };
+  const monTown = pack.setting?.monastic ? monasticProfile(pack.setting.monastic) : undefined;
+  const monHospital = monTown ? plan.places.find((p) => p.institution === "hospital") : undefined;
+  let monConverted = new Set<string>();
+  if (monTown) {
+    let bIdx = 0;
+    for (const p of plan.places) {
+      if (p.access === "household" || !p.claim || /^house/.test(p.claim)) {
+        p.name = monasticBuildingName(monTown.id, bIdx++);
+        if (!p.description) p.description = monTown.note;
+      }
+    }
+    let mIdx = 0;
+    for (const a of plan.actors) {
+      if (a.kind !== "human") continue;
+      applyMonasticActor(a, monTown, mIdx++, monHospital);
+      monConverted.add(a.id);
+    }
+  }
   planRoutines(plan, seed, pack, sample);
   harborStaff(plan,pack,seed);
-  railVisitors(plan, seed, pack);
-  railStaff(plan, seed, pack);
+  if (!monTown) {
+    railVisitors(plan, seed, pack);
+    railStaff(plan, seed, pack);
+  }
   planConveyances(plan, seed, pack, sample);
-  planSoldiers(plan, seed, pack);
+  if (!monTown) planSoldiers(plan, seed, pack);
+  if (monTown) {
+    let mIdx = monConverted.size;
+    for (const a of plan.actors) {
+      if (a.kind !== "human" || monConverted.has(a.id)) continue;
+      applyMonasticActor(a, monTown, mIdx++, monHospital);
+    }
+  }
   // Props and routine markers claim ground after the fields were planted.
   for (const k of plan.fields?.keys() ?? [])
     if (plan.solid.has(k)) plan.fields!.delete(k);

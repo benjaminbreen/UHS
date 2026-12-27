@@ -191,7 +191,7 @@ export const eastSouthernAfrica: readonly BeliefSystem[] = [
       "Cattle or livestock are central to wealth, kinship, and ceremony.",
       "At a death, the body is buried near the homestead, joining protective ancestors.",
     ],
-    specialist: "The lineage elder; the smith for technical knowledge.",
+    specialist: "The lineage elder; the healer and the rainmaker; the smith for technical knowledge.",
     afterlife:
       "The dead become ancestors living in or near the homestead, watching the living.",
     evidence: {
@@ -259,7 +259,7 @@ export const eastSouthernAfrica: readonly BeliefSystem[] = [
       "Smiths work iron in ritual silence; the metal holds power.",
       "At a death, the body is buried in the homestead yard, joining the household's protective ancestors.",
     ],
-    specialist: "The lineage elder; the smith for technical knowledge.",
+    specialist: "The lineage elder; the healer and the rainmaker; the smith for technical knowledge.",
     afterlife:
       "The dead become ancestors living in or near the homestead, watching the descendants.",
     evidence: {

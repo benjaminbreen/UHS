@@ -1,5 +1,7 @@
 import type { LanguageWindow } from ".";
 
+const OAXACA: LanguageWindow["box"] = [[-98.6, 15.6, -94.6, 18.6]];
+
 export const americas: LanguageWindow[] = [
   {
     id: "sam-andes",
@@ -43,7 +45,7 @@ export const americas: LanguageWindow[] = [
   {
     id: "meso-oaxaca",
     years: [-1500, 1520],
-    box: [[-98.6, 15.6, -94.6, 18.6]],
+    box: OAXACA,
     hypotheses: [
       { label: "Zapotec (partly readable from about 600 BCE)", probability: 0.6, confidence: "attested",
         note: "Monte Albán's valley; Zapotec writing is older than Mayan and only partly read.",
@@ -52,6 +54,12 @@ export const americas: LanguageWindow[] = [
         draw: "Josserand's Proto-Mixtec; Colonial Mixtec (Reyes 1593)." },
       { label: "Mixe-Zoquean (reconstructed)", probability: 0.1, confidence: "reconstructed", note: "The Isthmus to the east." },
     ],
+  },
+  {
+    id: "oaxaca-contact",
+    years: [1520, 2100],
+    box: OAXACA,
+    brief: "Oaxaca has many languages, including varieties of Zapotec and Mixtec. After the conquest, Spanish is also possible. Choose for the speaker's community, date and audience, not from a name alone.",
   },
   {
     id: "meso-gulf-olmec",

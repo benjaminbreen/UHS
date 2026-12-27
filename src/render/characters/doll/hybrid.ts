@@ -1,6 +1,6 @@
 import type { CharacterAppearance } from "../../../core/character";
 import { clothColours, fabricLight, jacketSleeves } from "../cloth";
-import { brims, hides, headSpans, profileNose, scarPixels, type View } from "./head";
+import { brims, hides, headSpans, LIP_PAINT, markCells, profileNose, scarPixels, type View } from "./head";
 import * as G from "./hybrid-parts";
 import { spriteLight } from "../v2/pixels";
 import { irisOf } from "../../portraits/sculpted";
@@ -42,6 +42,8 @@ export type HybridRig = {
   folded?: boolean;
   /** Which hands close on something held. */
   grip?: boolean[];
+  /** Arms across the chest, drawn whole rather than as two strokes: 1 folded, 2 hugged tight. */
+  crossed?: number;
   /** A child: the head is drawn smaller. */
   small?: boolean;
   /** Build: columns added to each side of the drawn garment, or taken away when negative. */
@@ -88,12 +90,13 @@ export function hybridFigure(a: CharacterAppearance, ownHead: boolean): Fig | un
   const hooped = ["farthingale", "crinoline", "pannier"].includes(w.silhouette ?? "");
   const apron = on(w.apron) ? (w.apron === "leather" ? "#8c5c3a" : "#ece4d0") : undefined;
   let head: string[] | undefined;
-  // A bandaged head, a blind man's cloth or a leper's veil is drawn by the doll's head.
-  if (ownHead && !["head", "face", "blind", "leper"].includes(a.hurt ?? "")) {
+  // A bandaged head, a blind man's cloth, a leper's veil or a veil over the face is drawn by the doll's head.
+  if (ownHead && !["head", "face", "blind", "leper"].includes(a.hurt ?? "") && !["ruband", "yashmak", "niqab", "haik", "grille", "litham"].includes(w.mask ?? "")) {
     const hw = w.headwear ?? "none", hd = w.hairdress ?? "none";
     const dressed: Record<string, string> = { shimada: "shimada", chonmage: "chonmage", bun: "bun", queue: "braid", tied: "braid", powdered: "braid", shaven: "bald",
       tonsure: "bald", tufts: "bald", bob: "bob", heian: "long", locs: "locs", long: "long", crest: "crest", beehive: "bun", pouf: "curls", afro: "curls",
-      mohawk: "cropped", spikes: "cropped", quiff: "cropped" };
+      mohawk: "cropped", spikes: "cropped", quiff: "cropped", periwig: "long", ringlets: "curls", hedgehog: "curls", fontange: "bun", "close-curls": "bun",
+      braids: "braids", "braid-loops": "braid-loops", sidelock: "sidelock", "crown-braid": "crown-braid", "side-buns": "side-buns", horns: "horns", pompadour: "pompadour", rolls: "rolls" };
     const cut: Record<string, string> = { cropped: "cropped", curls: "curls", bob: "bob", long: "long", braid: "braid", topknot: "topknot", bald: "bald",
       original: a.physique?.sex === "female" ? "bun" : "cropped" };
     const styleCut = dressed[hd] ?? cut[a.hair] ?? "cropped";
@@ -212,11 +215,18 @@ function palette(a: CharacterAppearance, f: Fig) {
   // A light eye's pupil takes the iris colour too, or one pixel of it is lost beside the white.
   if (toHls(p.e)[1] > 0.3) p.P = mixedRgb(p.e, p.P, 0.45);
   p.E = mixedRgb(skin, rgb("#fbf8ed"), 0.86);
-  p.M = tone(mixed(a.skin, "#a04850", 0.35), -0.12, 0, 0.2);
+  // A pale face needs more red and more depth in the mouth for it to show at all.
+  const pale = Math.max(0, toHls(skin)[1] - 0.6);
+  p.M = LIP_PAINT[w.makeup ?? ""] ? rgb(LIP_PAINT[w.makeup!]) : tone(mixed(a.skin, "#a04850", 0.35 + pale * 0.6), -0.12 - pale * 0.2, 0, 0.2);
   p[":"] = mixedRgb(skin, p.M, 0.46);
+  const ad = a.adornment;
+  p["^"] = rgb(ad?.markColor ?? (ad?.markStyle === "paint" ? "#b8352c" : "#2a3550"));
+  p["*"] = rgb({ gold: "#d9a441", silver: "#c8ccd4", copper: "#c07040", bone: "#e8dcc0", shell: "#f0e0d0", jet: "#34303c" }[ad?.metal ?? "gold"] ?? "#d9a441");
+  p["!"] = mixed(a.skin, "#ecd9a0", 0.7);
   p[";"] = mixedRgb(skin, rgb("#221924"), 0.56);
   p.b = tone(rgb(a.skin), -0.3, 0.3);
   p.R = tone(mixed(a.skin, "#e8706a", a.ill === "fever" ? 0.5 : a.ill === "pox" ? 0.45 : 0.28), a.ill === "pox" ? -0.08 : 0, 0);
+  p["+"] = mixed(a.skin, "#cf4a58", 0.6);
   // The scene's light, as the doll's ramps take it: shadows lean to its cool,
   // lit tones to its warm, and at night the steps close up toward the middle.
   const { warm, cool, contrast } = spriteLight();
@@ -397,21 +407,29 @@ class Painter {
     const skin = far ? "zZZ" : outer > 0 ? "zS1" : "1Sz";
     const { root, mid, end } = a;
     const cuff = [mid[0] + (end[0] - mid[0]) * 0.72, mid[1] + (end[1] - mid[1]) * 0.72];
+    // A hand lifted to the shoulder or above: the arm leaves a rounded shoulder, and a slanting stretch of it is drawn a
+    // pixel wider, since three across a diagonal is two thick.
+    const lifted = !far && end[1] < root[1] + 2;
+    const limb = (p: P3, q: P3, ramp: string) => {
+      const dx = Math.abs(q[0] - p[0]), dy = Math.abs(q[1] - p[1]);
+      this.limb(layer, p, q, lifted && Math.min(dx, dy) > Math.max(dx, dy) * 0.45 ? ramp[0] + ramp[1] + ramp.slice(1) : ramp);
+    };
+    if (lifted) for (const dx of [-1, 0, 1]) for (const dy of [0, 1]) layer.set(round(root[0]) + dx, round(root[1]) + dy, this.pal[(sl === "bare" ? skin : cloth)[1]]);
     if (sl === "bare") {
-      this.limb(layer, root, mid, skin); this.limb(layer, mid, end, skin);
+      limb(root, mid, skin); limb(mid, end, skin);
     } else if (sl === "short") {
       const elbow = [root[0] + (mid[0] - root[0]) * 0.85, root[1] + (mid[1] - root[1]) * 0.85];
-      this.limb(layer, root, elbow, cloth);
-      this.limb(layer, mid, end, skin);
-      this.limb(layer, elbow, mid, far ? "Qpp" : "qQp");
+      limb(root, elbow, cloth);
+      limb(mid, end, skin);
+      limb(elbow, mid, far ? "Qpp" : "qQp");
     } else if (sl === "loose") {
-      this.limb(layer, root, mid, cloth);
-      this.limb(layer, mid, cuff, cloth);
+      limb(root, mid, cloth);
+      limb(mid, cuff, cloth);
       this.sleeveBag(layer, mid, cuff, far);
     } else {
-      this.limb(layer, root, mid, cloth);
-      this.limb(layer, mid, cuff, cloth);
-      this.limb(layer, cuff, end, jacket ? far ? "Ngg" : "XNg" : far ? "rrr" : "tTr");
+      limb(root, mid, cloth);
+      limb(mid, cuff, cloth);
+      limb(cuff, end, jacket ? far ? "Ngg" : "XNg" : far ? "rrr" : "tTr");
       // A sleeve gathers at the elbow.
       if (!far && Math.abs(end[0] - root[0]) < 2) layer.set(round(mid[0]) + outer * 2, round(mid[1]), this.pal[jacket ? "N" : "C"]);
     }
@@ -473,6 +491,45 @@ class Painter {
       set(m + 1, x0 - 1, "P"); set(m + 1, x1 + 1, "P");
     }
     return true;
+  }
+
+  /** Arms folded or hugged across the chest: the upper arms down the sides, the forearms one band over the other with a
+   * seam where they cross, and a hand showing at each end. Hugged, the band rises to the shoulders at either end. */
+  crossedArms(layer: Img, hug: boolean, backView: boolean) {
+    const { view: v, sx, arms } = this.rig;
+    const jacket = jacketSleeves(this.a.wearing), sl = jacket ? "fitted" : this.f.sleeves;
+    const [A, lit, dark] = sl === "bare" || sl === "short" ? ["S", "1", "z"] : jacket ? ["N", "X", "g"] : ["C", "c", "D"];
+    const upper = sl === "bare" ? ["S", "1", "z"] : jacket ? ["N", "X", "g"] : ["C", "c", "D"];
+    const y = round(this.rig.shoulderY) + (hug ? 2 : 3);
+    const put = (x: number, yy: number, ch: string) => layer.set(x, yy, this.pal[ch]);
+    const xs = arms.map((a) => round(a.root[0]));
+    for (const x of v === "side" ? [xs[this.rig.near]] : xs) {
+      const out = x >= this.rig.cTop ? 1 : -1;
+      for (let yy = round(this.rig.shoulderY) + 1; yy <= y + (backView ? 2 : 0); yy++)
+        [dark, upper[0], upper[1]].forEach((ch, k) => put(x + (k - 1) * out, yy, ch));
+    }
+    if (backView) return;
+    const [x0, x1] = v === "side"
+      ? [xs[this.rig.near] - (sx > 0 ? 1 : 4), xs[this.rig.near] + (sx > 0 ? 4 : 1)]
+      : [Math.min(...xs) - (hug ? 0 : 1), Math.max(...xs) + (hug ? 0 : 1)];
+    const mid = (x0 + x1) / 2;
+    for (let x = x0; x <= x1; x++) {
+      const lift = hug && Math.abs(x - mid) > 2.5 ? -1 : 0;
+      put(x, y + lift, x === x0 || x === x1 ? A : lit);
+      put(x, y + 1 + lift, A);
+      put(x, y + 2 + lift, x === x0 || x === x1 ? dark : A);
+    }
+    if (v === "side") {
+      const tip = sx > 0 ? x1 : x0;
+      put(tip, y + 1, "S"); put(tip, y + 2, "z");
+      return;
+    }
+    // One forearm over the other, and each hand on the opposite arm.
+    const m = round(mid);
+    put(m, y + 1, dark); put(m + 1, y + 2, dark);
+    const up = hug ? -1 : 0;
+    put(x0, y + 1 + up, "S"); put(x0 + 1, y + 1 + up, "S"); put(x0, y + 2 + up, "z");
+    put(x1, y + 2 + up, "S"); put(x1 - 1, y + 2 + up, "S"); put(x1, y + 1 + up, "1");
   }
 
   /** A fist round what it holds, an open hand raised, the edge of a hanging hand side on, or the hand at rest. */
@@ -571,9 +628,10 @@ class Painter {
     const farLeg = (n: number) => n === 0 && v !== "front" && v !== "back";
     legs.forEach((i, n) => (!folded || farLeg(n) || backView) && leg(i, farLeg(n)));
 
-    for (const i of arms) if (behind(i)) this.arm(im, rig.arms[i], true, backView, f.emptySleeve && i === 0, rig.grip?.[i]);
+    const crossed = rig.crossed && !rig.grip?.some(Boolean) && !f.emptySleeve ? rig.crossed : 0;
+    for (const i of arms) if (behind(i) && !crossed) this.arm(im, rig.arms[i], true, backView, f.emptySleeve && i === 0, rig.grip?.[i]);
     if (abehind) im.over(abehind);
-    const near = arms.filter((i) => !behind(i));
+    const near = crossed ? [] : arms.filter((i) => !behind(i));
     const raised = (i: number) => rig.arms[i].end[1] < rig.shoulderY - 3;
 
     if (f.skirt && !folded && G.SKIRT[v]) {
@@ -618,6 +676,7 @@ class Painter {
     if (f.dagger && (v === "side" || v === "q" || v === "bq")) this.stamp(im, G.DAGGER, round(rig.cHip - sx * 4) - 1, round(rig.hipY) - 3);
     if (mid) im.over(mid);
     if (!f.armsUnder) for (const i of near) if (!raised(i)) this.lined(im, (L) => this.arm(L, rig.arms[i], false, backView, f.emptySleeve && i === 0, rig.grip?.[i]));
+    if (crossed) this.lined(im, (L) => this.crossedArms(L, crossed === 2, backView));
     if (f.cowl && G.COWL[v]) {
       const [c, ca] = fit(G.COWL[v]!, v, rig.wide ?? 0);
       this.stamp(im, c, round(rig.cTop) - flip(c, ca), collar + 1, mir);
@@ -830,12 +889,13 @@ class Painter {
       }
       if (v === "side") {
         face[13][16] = ".";
-        for (const [x, y] of profileNose(this.a)) face[11 + y][x + 2] = y === 3 ? "z" : "S";
-        if (f?.nose === "short") {
-          face[12][16] = face[13][17] = face[14][16] = "S";
-          face[13][16] = "1";
-          face[14][15] = "z";
-        }
+        // profileNose counts columns on the old 16-wide head; its column 13 is the first one past this face's edge.
+        for (const [x, y] of profileNose(this.a)) face[11 + y][x + 3] = y === 3 ? "z" : "S";
+      } else {
+        // Seen from in front the nose is its shadow: one pixel, two across for a broad nose, two down for a long one.
+        const x = v === "front" ? 10 : 12;
+        if (f?.nose === "broad" || f?.nose === "flat" || f?.nose === "bulbous") face[13][x - 1] = "z";
+        else if (f?.nose === "aquiline" || f?.nose === "hooked") face[12][x] = "z";
       }
       const light = v === "front" ? 8 : v === "q" ? 11 : 13;
       for (const [x, y] of [[light - 1, 13], [light, 13], [light + 2, 12]]) if (face[y][x] === "S") face[y][x] = "1";
@@ -850,6 +910,31 @@ class Painter {
         const x = col + 4, y = row + 5;
         if (face[y] && "1SzZM".includes(face[y][x])) face[y][x] = "R";
       }
+      const skinAt = (x: number, y: number) => "1SzZR:".includes(face[y]?.[x] ?? ".");
+      const dab = (x: number, y: number, ink: string) => { if (skinAt(x, y)) face[y][x] = ink; };
+      const ink = this.a.adornment?.markStyle === "scar" ? "R" : "^";
+      for (const [col, row] of markCells(this.a, v)) dab(col + (v === "front" ? 3 : 4), row + 5, ink);
+      // The cheeks: the near one alone when the head is turned.
+      const cheeks = v === "front" ? [[5, 1], [14, -1]] : [[light + 1, -1]];
+      const paint = this.a.wearing.makeup;
+      for (const [x, inward] of cheeks) {
+        if (paint === "rouge") dab(x, 14, "+"), dab(x + inward, 14, "+");
+        if (paint === "thanaka") for (const y of [13, 14]) dab(x, y, "!"), dab(x + inward, y, "!");
+      }
+      const worn = this.a.adornment;
+      const lobes = v === "front" ? [4, 15] : v === "q" ? [6] : [7];
+      const ear = worn?.ears && worn.ears !== "none" ? worn.ears : this.a.wearing.earrings ? "stud" : undefined;
+      if (ear) for (const x of lobes) {
+        dab(x, ear === "cuff" ? 12 : 13, "*");
+        if (ear === "spool") dab(x, 12, "*");
+        if (ear === "hoop" || ear === "drop") dab(x, 14, "*");
+      }
+      const bridge = v === "front" ? 10 : v === "q" ? 12 : 15;
+      if (worn?.nose === "stud") dab(bridge + 1, 13, "*");
+      if (worn?.nose === "ring") dab(bridge + 1, 14, "*");
+      if (worn?.nose === "septum" || (worn?.nose === "pin" && v === "side")) dab(bridge, 14, "*");
+      // The pin's two ends show either side of the nose; a full bar reads as bared teeth.
+      else if (worn?.nose === "pin") dab(bridge - 1, 14, "*"), dab(bridge + 1, 14, "*");
     }
     const lenses: number[] = [];
     if (f && visible) {
@@ -893,11 +978,17 @@ class Painter {
       while (end > 0 && row[end] === ".") end--;
       const x = Math.min(end - 1, v === "front" ? 9 : v === "q" ? 13 : 14);
       for (let i = 0; i < row.length; i++) if (row[i] === "M") row[i] = "S";
-      const width = f.mouth === "narrow" || v === "side" ? 1 : 2;
-      for (let i = 0; i < width; i++) row[x + i] = "M";
-      if (f.mouth === "wide") row[x - 1] = "M";
+      row[x] = "M";
+      // In profile the line runs back from the lips, so the second pixel goes behind the first.
+      if (f.mouth !== "narrow") row[v === "side" ? x - 1 : x + 1] = "M";
+      if (f.mouth === "wide" && v !== "side") row[x - 1] = "M";
       if (f.mouth === "full" && !rig.face && face[16][x] !== ".") face[16][x] = ":";
       if (rig.face === "talk" && face[16][x] !== ".") face[16][x] = ":";
+      const lip = this.a.adornment?.lip;
+      if (lip && lip !== "none" && face[16][x] !== ".") {
+        face[16][x] = "*";
+        if (lip === "plate" && face[16][x + 1] !== ".") face[16][x + 1] = "*";
+      }
     }
     const look: Record<string, Record<string, string>> = { talk: { M: ";" }, o: { M: "b" }, grit: { M: "E" }, squint: { E: "S" } };
     const swap = rig.face && look[rig.face];
@@ -936,7 +1027,17 @@ class Painter {
     }
     for (const part of parts) {
       const chin = part in G.CHINS;
-      let rows = (chin ? G.CHINS : G.HEADS)[part === "locs" ? "long" : part]?.[v];
+      const laid = G.HEAD_OVERLAYS[part];
+      let rows = (chin ? G.CHINS : G.HEADS)[part === "locs" ? "long" : laid?.from ?? part]?.[v];
+      const over = laid?.over[v];
+      if (rows && over) {
+        rows = [...rows];
+        over[1].forEach((line, i) => {
+          const y = over[0] + i;
+          while (rows!.length <= y) rows!.push(".".repeat(20));
+          rows![y] = [...line].map((ch, x) => (ch === " " ? rows![y][x] : ch)).join("");
+        });
+      }
       if (part === "locs" && rows) rows = rows.map((row, y) => [...row].map((ch, x) =>
         ch === "." || y < 7 ? ch : y >= 15 + x % 5 && x % 3 === 2 ? "." : x % 3 === 1 ? "j" : ch).join(""));
       // A kerchief binds the crown: no hair stands above or beside its cloth.
@@ -1005,7 +1106,7 @@ class Painter {
     this.stamp(himg0, hair.map((r) => r.join("")), 0, 0);
     let himg = himg0;
     // Loose ends below the jaw swing with the stride; anything above it stays put, or it opens a seam.
-    if (Math.abs(rig.drift) >= 0.7 && parts.some((p) => ["long-band", "long", "locs", "crest", "braid", "headscarf", "bob", "hood", "veil", "wimple"].includes(p))) {
+    if (Math.abs(rig.drift) >= 0.7 && parts.some((p) => ["long-band", "long", "locs", "crest", "braid", "braids", "headscarf", "bob", "hood", "veil", "wimple"].includes(p))) {
       himg = new Img(20, 22);
       const dx = Math.sign(rig.drift) * (mir ? -1 : 1);
       for (let y = 0; y < 22; y++)

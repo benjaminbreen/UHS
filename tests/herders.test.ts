@@ -144,12 +144,18 @@ it("sends people off for days past the border and brings them back loaded", () =
   })) as unknown as Way[];
   const trips = Array.from({ length: 20 }, (_, d) => wayfarerDay(town, "seed", pack, ways, d)).flat()
     .filter((p) => p.actor.id.startsWith("wayfarer-trip-"));
-  const out = trips.filter((p) => p.itinerary.segments[0].label.startsWith("Off"));
-  const home = trips.filter((p) => p.itinerary.segments[0].label.startsWith("Coming home to Barnet"));
-  expect(out.length).toBeGreaterThan(3);
-  const back = home.find((p) => out.some((o) => o.actor.id === p.actor.id));
-  expect(back?.itinerary.segments[0].carry).toBe("hide");
-  expect(back?.actor.name).toBe(out.find((o) => o.actor.id === back!.actor.id)!.actor.name);
+  const out = new Map(trips.filter((p) => p.itinerary.segments[0].label.startsWith("Off")).map((p) => [p.actor.id, p]));
+  const home = trips.filter((p) => p.itinerary.segments[0].label.startsWith("Coming home to Barnet") &&
+    out.has(p.actor.id));
+  expect(out.size).toBeGreaterThan(3);
+  expect(home.length).toBeGreaterThan(0);
+  for (const back of home) {
+    const departure = out.get(back.actor.id)!;
+    expect(back.actor.name).toBe(departure.actor.name);
+    const activity = departure.itinerary.segments[0].label;
+    expect(activity).toMatch(/^Off (hunting|burning charcoal|cutting timber) /);
+    expect(back.itinerary.segments[0].carry).toBe(activity.startsWith("Off hunting ") ? "hide" : "wood");
+  }
 });
 
 it("drives a llama train along the party's road, a few tiles behind", () => {

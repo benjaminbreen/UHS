@@ -112,6 +112,18 @@ describe("interior profiles", () => {
     if (tradition === "Anglican") expect(residents.some(b => b.label === "No religious affiliation")).toBe(true);
   });
 
+  it.runIf(!!process.env.FULL)("keeps a sexton as the church's lay staff and starts the day inside", () => {
+    const seed = "a", start = resolveSetting("A sexton in York, 1400",seed);
+    if ("error" in start) throw Error(start.error);
+    const e = createSettingSession(start.setting,seed), p = e.state.player;
+    expect(p.role).toBe("Sexton");
+    const job = e.world.activitySites!("player")!.employment!;
+    expect(job.kind).toBe("foundation");
+    expect(p.pos.space).toBe(job.id);
+    const layout = e.interiorOf(job.id)!;
+    if (layout.rooms.some(r => r.role !== "sanctum")) expect(roomAt(layout,p.pos.x,p.pos.y)?.role).not.toBe("sanctum");
+  });
+
   it.runIf(!!process.env.FULL)("starts a granthi on duty inside and lets the player listen and serve in the proper rooms", () => {
     const seed = "service-2", start = resolveSetting("A granthi in Amritsar, 1750",seed);
     if ("error" in start) throw Error(start.error);
@@ -214,6 +226,19 @@ describe("interior profiles", () => {
     expect(interiorProfileFor({ lon: -90, lat: 41, year: 1935, settlement: "village" }).id).toBe("farmhouse-1930s");
     expect(interiorProfileFor({ lon: -90, lat: 41, year: 1962, settlement: "village" }).id).toBe("postwar-home");
     expect(interiorProfileFor({ lon: 113, lat: 22.6, year: 2010, settlement: "village" }).id).toBe("contemporary-home");
+    expect(interiorProfileFor({ lon: -0.1, lat: 51.5, year: 1885, settlement: "city" }).id).toBe("victorian-townhouse");
+    expect(interiorProfileFor({ lon: 16.37, lat: 48.21, year: 1890, settlement: "city" }).id).toBe("imperial-flat");
+    expect(interiorProfileFor({ lon: 37.6, lat: 55.7, year: 1650, settlement: "village" }).id).toBe("russian-izba");
+    expect(interiorProfileFor({ lon: 28.98, lat: 41.01, year: 1780, settlement: "city" }).id).toBe("ottoman-konak");
+    expect(interiorProfileFor({ lon: 12.33, lat: 45.44, year: 1650, settlement: "city" }).id).toBe("italian-casa");
+    expect(interiorProfileFor({ lon: -96.7, lat: 17.1, year: 1750, settlement: "city" }).id).toBe("iberian-casa");
+    expect(interiorProfileFor({ lon: 51.67, lat: 32.65, year: 1650, settlement: "city" }).id).toBe("persian-courtyard-house");
+    expect(interiorProfileFor({ lon: 39.2, lat: -6.16, year: 1500, settlement: "port" }).id).toBe("swahili-stone-house");
+    expect(interiorProfileFor({ lon: 5.62, lat: 6.34, year: 1600, settlement: "city" }).id).toBe("west-african-compound");
+    expect(interiorProfileFor({ lon: 37.47, lat: 12.6, year: 1680, settlement: "city" }).id).toBe("ethiopian-house");
+    expect(interiorProfileFor({ lon: 83.0, lat: 25.3, year: 800, settlement: "city" }).id).toBe("ancient-indian-house");
+    expect(interiorProfileFor({ lon: -71.06, lat: 42.36, year: 1780, settlement: "city" }).id).toBe("colonial-american-house");
+    expect(interiorProfileFor({ lon: -171.75, lat: -13.83, year: 1700, settlement: "village" }).id).toBe("polynesian-fale");
     // A home after 1945 has electric light and a kitchen of its year, and so does an older regional house lived in now.
     const kinds = (id: string, year: number) => {
       const b = planBuilding(interiorProfiles.find((p) => p.id === id)!, { seed: 7, status: 2, colorway: 0, w: 11, d: 8, shape: "rect", trade: "household", hour: 20, site: { lon: 0, lat: 40, year, settlement: "city" } });
@@ -245,6 +270,9 @@ describe("interior profiles", () => {
     expect(venue(3.05, 36.75, 1700, "venue.coffee-house")).toBe("kahvehane");
     expect(venue(-99, 19, 1450, "venue.sweat-lodge")).toBe("temazcal");
     expect(venue(4.9, 52.4, 1650, "venue.alehouse")).toBe("english-tavern");
+    expect(venue(118.8, 32.06, 1600, "venue.school")).toBe("confucian-academy");
+    expect(venue(-1.26, 51.75, 1650, "venue.university")).toBe("university-hall");
+    expect(venue(-0.1, 51.5, 1985, "venue.school")).toBe("day-school");
   });
 
   it("opens a building on the room its form makes, and fills the regions that fell back to an English cottage", () => {
@@ -402,7 +430,7 @@ describe("interior profiles", () => {
           const room = buildInterior({ id: `t-${id}-${n}`, access: "public", claim: `venue-${site.use}` } as Place, site, { fortune });
           const where = `${id} ${fortune} #${n}`;
           expect(interiorProfileFor(site).id, where).toBe(id);
-          expect(room.params.program, where).toBe("gather");
+          expect(room.plan.rooms.some((r) => r.program === "gather"), where).toBe(true);
           expect(room.seats.filter((s) => s.kind === seat).length, where).toBeGreaterThanOrEqual(4);
           for (const k of also) expect(room.props.some((q) => q.kind === k), `${where} ${k}`).toBe(true);
           expect(room.props.some((q) => q.kind === "bar"), where).toBe(false);
@@ -434,6 +462,28 @@ describe("interior profiles", () => {
     expect(east(116.4, 39.9, 1600)).toBe("chinese-temple");
     expect(east(126.98, 37.57, 1600)).toBe("korean-temple");
     expect(east(135.77, 35.01, 1700)).toBe("japanese-temple");
+  });
+
+  it("builds a temple for its period, its tradition and its city's god", () => {
+    const temple = (lon: number, lat: number, year: number, use = "religious.mesopotamian-temple") => {
+      const pr = interiorProfileFor({ lon, lat, year, use });
+      const b = planBuilding(pr, { seed: 3, status: 1, colorway: 0, w: 11, d: 8, hour: 11 });
+      return { pr, kinds: b.props.map((q) => q.kind), rooms: b.rooms.map((r) => r.label) };
+    };
+    const ur = temple(46.1, 30.96, -2600);
+    expect(ur.pr.label).toBe("Temple of Nanna");
+    expect(ur.rooms).toEqual(["Temple court", "Cella of Nanna"]);
+    expect(ur.kinds.filter((k) => k === "votive").length).toBeGreaterThan(2);
+    const babylon = temple(44.42, 32.54, -580);
+    expect(babylon.pr.label).toBe("Temple of Marduk");
+    expect(babylon.rooms).toEqual(expect.arrayContaining(["Temple court", "Antecella", "Cella of Marduk", "Temple storeroom"]));
+    expect(babylon.kinds).toEqual(expect.arrayContaining(["standard", "offering", "guardian", "well"]));
+    expect(temple(34.61, 40.02, -1300, "religious.hittite-temple").pr.rooms!.map((r) => r.id)).toEqual(["court", "hall", "store"]);
+    const athens = temple(23.73, 37.97, -430, "religious.greek-temple");
+    expect(athens.pr.label).toBe("Temple of Athena");
+    expect(athens.kinds).toEqual(expect.arrayContaining(["offering", "brazier", "votive"]));
+    expect(temple(32.65, 25.72, -1300, "religious.pharaonic-temple").pr.label).toBe("Temple of Amun");
+    expect(interiorProfileFor({ lon: 28.9, lat: 41, year: 800, use: "religious.byzantine-church" })!.styles!.altar).toBe("screen-templon");
   });
 
   it("builds each faith's own sanctuary where it was the town's", () => {
@@ -739,7 +789,7 @@ describe("interior profiles", () => {
     }
   });
 
-  it("gets everyone up by day, one keeper behind a shop's counter selling its stock and the household in the rooms behind", () => {
+  it.runIf(!!process.env.FULL)("gets everyone up by day, one keeper behind a shop's counter selling its stock and the household in the rooms behind", () => {
     const start = resolveSetting("A grocer in Thanh Hóa, 1969", "shops");
     if ("error" in start) throw Error(start.error);
     const e = createSettingSession(start.setting, "shops");
@@ -812,7 +862,7 @@ describe("interior profiles", () => {
     expect(home.furniture.some((f) => f.def === "room-computer")).toBe(true);
   });
 
-  it("starts an office worker at the desk with the day's work on the screen", () => {
+  it.runIf(!!process.env.FULL)("starts an office worker at the desk with the day's work on the screen", () => {
     const w: DeskWorld = { seed: "t", day: 1, year: 2010, place: "Leeds", user: "Ann", people: ["Bo", "Cy", "Di"] };
     for (const task of Object.keys(DESK_TASK_NAMES) as DeskTask[]) for (const stage of [0, 1, 2]) {
       const rounds = deskRounds(task, w, stage);
@@ -1118,7 +1168,7 @@ describe("interior profiles", () => {
     expect(stock.stock.hide).toBeUndefined();
   });
 
-  it("selects era/region covered markets, dresses courts with real props, and wires interactive market interiors", () => {
+  it.runIf(!!process.env.FULL)("selects era/region covered markets, dresses courts with real props, and wires interactive market interiors", () => {
     const regions: [Parameters<typeof marketComplexFor>[0], string | undefined][] = [
       [{ culture: "european", lon: 12.5, lat: 41.9, year: 100, settlement: "city" }, "macellum"],
       [{ culture: "north-african-west-asian", lon: 51.7, lat: 32.6, year: 1650, settlement: "city" }, "bazaar-qaysariyya"],
@@ -1410,7 +1460,7 @@ describe("interior profiles", () => {
     expect(speaker.pos.x).toBeLessThanOrEqual(layout.stage!.x1);
   });
 
-  it("resolves natural movie, opera, theatre, world-cinema and venue-role prompts into live seated or onstage starts", () => {
+  it.runIf(!!process.env.FULL)("resolves natural movie, opera, theatre, world-cinema and venue-role prompts into live seated or onstage starts", () => {
     const cases: [string, { venue: string; mode: string; role?: RegExp; minYear?: number }][] = [
       ["watching a movie", { venue: "multiplex|cinema|nickelodeon", mode: "seat", role: /moviegoer/i, minYear: 1910 }],
       ["watching a movie in 1920s Tokyo", { venue: "nickelodeon|cinema", mode: "seat", minYear: 1920 }],
@@ -1536,10 +1586,12 @@ it("opens the civic buildings on the square into a working compound or covered s
 
 it("lays out hospital wards with repeated beds, a clear aisle and regional bedding", () => {
   const cases = [
+    { lon:12.5,lat:41.9,year:400,use:"worksite.roman-xenodochium",kind:"bed" },
     { lon:-.1,lat:51.5,year:1350,use:"worksite.european-infirmary",kind:"bed" },
     { lon:36.3,lat:33.5,year:1250,use:"worksite.bimaristan",kind:"bed" },
     { lon:-99.1,lat:19.4,year:1650,use:"worksite.colonial-hospital",kind:"bed" },
     { lon:139.7,lat:35.7,year:1800,use:"worksite.edo-infirmary",kind:"mat" },
+    { lon:118.8,lat:32.06,year:1500,use:"worksite.east-asian-infirmary",kind:"bed" },
     { lon:-.1,lat:51.5,year:1880,use:"worksite.pavilion-hospital",kind:"bed" },
     { lon:80.51,lat:8.35,year:1000,use:"worksite.sri-lankan-infirmary",kind:"bed" },
     { lon:77.2,lat:28.6,year:1950,use:"worksite.modern-ward",kind:"bed" },
@@ -1553,6 +1605,8 @@ it("lays out hospital wards with repeated beds, a clear aisle and regional beddi
       expect(layout.beds.every(b => b.kind === site.kind)).toBe(true);
       expect(layout.locks.size).toBe(0);
       expect(layout.work.some(s => s.kind === "basin"),site.use).toBe(true);
+      expect(layout.furniture.some(f => f.def === "room-apothecary-bench"), `${site.use} dispensary bench`).toBe(true);
+      expect(layout.furniture.some(f => f.def === "room-clinic-desk"), `${site.use} clinic desk`).toBe(true);
       for (const [i, room] of layout.rooms.entries()) {
         const inside = (x:number,y:number) => x>room.x && x<=room.x+room.w && y>room.y && y<=room.y+room.d;
         expect([...layout.walk].some(key => {const [x,y]=key.split(",").map(Number);return inside(x,y);}),site.use+" "+room.label).toBe(true);
@@ -1566,6 +1620,144 @@ it("lays out hospital wards with repeated beds, a clear aisle and regional beddi
       expect(layout.rooms.some((_,i) => layout.plan.rooms[i].shape==="courtyard")).toBe(pr.institutionPlan==="court");
       if(site.use==="worksite.sri-lankan-infirmary") expect(layout.rooms.filter(r=>r.role==="ward")).toHaveLength(4);
     }
+  }
+});
+
+it("runs functional hospitals: clinical shifts, player ward admission, dispensary compounding and live bedside triage", async () => {
+  const { recipeFor } = await import("../src/content/economy/recipes");
+  const { infect } = await import("../src/core/health");
+  const { HEALER_CARDS } = await import("../src/content/cards/healer");
+  expect(HEALER_CARDS.length).toBeGreaterThanOrEqual(10);
+  expect(recipeFor(livelihoodById("physician")!, "hospital")?.day).toMatchObject({ title: "Hospital ward rounds" });
+  expect(recipeFor(livelihoodById("surgeon")!, "hospital")?.day).toMatchObject({ title: "Surgical ward and dressings" });
+  expect(recipeFor(livelihoodById("pharmacist")!, "hospital")?.day).toMatchObject({ title: "In the hospital dispensary" });
+
+  const start = resolveSetting("A physician in Bristol, 1955", "hospital-live");
+  if ("error" in start) throw Error(start.error);
+  const e = createSettingSession(start.setting, "hospital-live");
+  const hospital = e.world.places.find((p) => p.institution === "hospital");
+  expect(hospital, "Bristol 1955 should build a hospital").toBeDefined();
+  const room = e.interiorOf(hospital!.id)!;
+  expect(room.furniture.some((f) => f.def === "room-clinic-desk")).toBe(true);
+  expect(room.furniture.some((f) => f.def === "room-apothecary-bench")).toBe(true);
+
+  // Move the player beside a ward bed inside the hospital and test walk-in ward admission.
+  const bedObj = e.state.objects.find((o) => o.pos.space === hospital!.id && (o.prop === "room-bed" || o.prop === "room-mat"))!;
+  expect(bedObj).toBeDefined();
+  e.state.player.pos = { x: bedObj.pos.x, y: bedObj.pos.y + 1, space: hospital!.id };
+  e.state.player.health = 65;
+  e.state.player.fatigue = 55;
+  const playerAil = infect(e.state, "cough", e.state.player, start.setting, e.state.clock, "test", "air", true);
+  (e.state.ailments ??= []).push(playerAil);
+  e.execute({ type: "interact", action: "attend", target: bedObj.id });
+  expect(e.state.events.at(-1)?.text).toMatch(/ward bed|recover/i);
+  expect(e.state.player.health).toBeGreaterThan(65);
+  expect(playerAil.infection!.careUntil).toBeGreaterThan(e.state.clock);
+  // A physician player in a city with a hospital is employed at the hospital.
+  expect(e.world.activitySites?.("player")?.employment?.kind).toBe("hospital");
+
+  // Test remedy & ward care options inside the hospital.
+  const opts = e.careOptions("player");
+  expect(opts.some((o) => o.treatment === "remedy" && o.fits && !o.unavailable)).toBe(true);
+  expect(opts.some((o) => o.treatment === "rest" && /ward bed/i.test(o.label))).toBe(true);
+
+  // Test physic-garden herbarium compounding at the hospital dispensary.
+  e.state.player.inventory["pressed-herbarium"] = 1;
+  e.execute({ type: "craftwork", site: "apothecary", ok: true, label: "Willow-bark & quinine draught bottled!" });
+  expect(e.state.player.inventory["herbal-remedy"]).toBeGreaterThanOrEqual(2);
+  expect(e.state.player.inventory["pressed-herbarium"]).toBeUndefined();
+
+  // Test live bedside clinical triage on a sick patient with an unset fracture & wound infection.
+  const patient = e.state.actors.find((a) => a.kind === "human" && !a.dead && a.id !== e.state.player.id)!;
+  const woundAil = infect(e.state, "wound", patient, start.setting, e.state.clock, "test-wound", "wound", true);
+  e.state.ailments.push(woundAil);
+  patient.injury = { id: "broken-arm", name: "broken arm", since: e.state.clock - 3600, until: e.state.clock + 20 * 86400, open: true };
+  const cases = e.hospitalCases();
+  const c = cases.find((x) => x.id === patient.id);
+  expect(c?.unsetBone).toBe(true);
+  expect(c?.openWound).toBe(true);
+  e.execute({ type: "triage", target: patient.id, treatment: "consult" });
+  expect(patient.injury.set).toBe(true);
+  e.execute({ type: "triage", target: patient.id, treatment: "medicine" });
+  expect(woundAil.infection!.medicineUntil).toBeGreaterThan(e.state.clock);
+
+  // Test explicit hospital patient prompt routing and ward admission start.
+  const patientStart = resolveSetting("A hospital patient in Bristol, 1955", "patient-prompt");
+  if ("error" in patientStart) throw Error(patientStart.error);
+  expect(patientStart.setting.startIn).toBe("hospital");
+  expect(patientStart.setting.ailment).toBeDefined();
+  const pe = createSettingSession(patientStart.setting, "patient-prompt");
+  const pHosp = pe.world.places.find((p) => p.institution === "hospital");
+  expect(pe.state.player.pos.space).toBe(pHosp!.id);
+  expect(pe.state.events.some((ev) => /wake in (?:a |the ).*ward/i.test(ev.text))).toBe(true);
+});
+
+it("persists observatory sky logs, publishes ephemerides, closes the scriptorium-to-dispensary loop, and generates functional Christian and Buddhist monastic towns", async () => {
+  const { SCHOLAR_CARDS } = await import("../src/content/cards/scholar");
+  const { recipeFor } = await import("../src/content/economy/recipes");
+  expect(SCHOLAR_CARDS.length).toBeGreaterThanOrEqual(20);
+  expect(recipeFor(livelihoodById("monastic")!)).toBeDefined();
+
+  // Phase 2: Observatory persistence + discovery bonus + star-table publication + scriptorium closed-loop items.
+  const obsStart = resolveSetting("An astronomer in Oxford, 1885", "obs-phase2");
+  if ("error" in obsStart) throw Error(obsStart.error);
+  const oe = createSettingSession(obsStart.setting, "obs-phase2");
+  const coinBefore = oe.state.player.inventory.coin ?? 0;
+  oe.execute({ type: "observe", targetId: "jupiter", name: "Jupiter", line: "Jupiter: 34° 12′, in the south", notable: "Jovian moons logged" });
+  oe.execute({ type: "observe", targetId: "Alp UMi", name: "Polaris", line: "Polaris: 51° 45′, in the north", notable: "latitude fixed by pole star" });
+  expect(oe.state.skyLog).toHaveLength(2);
+  expect(oe.state.player.inventory.coin).toBeGreaterThan(coinBefore);
+  oe.execute({ type: "observe", targetId: "ephemeris", name: "Star table", line: "Compiled 2 sightings", compile: true });
+  expect(oe.state.player.inventory["star-ephemeris"]).toBeGreaterThanOrEqual(1);
+  expect(oe.state.player.inventory["scholar-pass"]).toBe(1);
+  // The same sightings cannot be sold as a second table.
+  const paid = oe.state.player.inventory.coin;
+  oe.execute({ type: "observe", targetId: "ephemeris", name: "Star table", line: "Compiled 2 sightings", compile: true });
+  expect(oe.state.player.inventory.coin).toBe(paid);
+  // Scriptorium produces pressed-herbarium for botanical folios and rare-codex for general folios.
+  oe.execute({ type: "craftwork", site: "scriptorium", ok: true, label: "Copied & catalogued \"Physic Garden Herbal & Materia Medica\"" });
+  expect(oe.state.player.inventory["pressed-herbarium"]).toBeGreaterThanOrEqual(1);
+  oe.execute({ type: "craftwork", site: "scriptorium", ok: true, label: "Copied & catalogued \"Illuminated Psalter & Abbey Chronicle\"" });
+  expect(oe.state.player.inventory["rare-codex"]).toBeGreaterThanOrEqual(1);
+
+  // Phase 3: Named & generic Christian and Buddhist monastic town prompts.
+  for (const [prompt, expectedKind] of [
+    ["Cluny 1120", "benedictine-abbey"],
+    ["Mount Athos 1350", "orthodox-lavra"],
+    ["Bingen convent 1160", "christian-convent"],
+    ["Nalanda 700", "mahayana-monastery"],
+    ["Anuradhapura monastery 980", "theravada-vihara"],
+    ["Sera monastery 1650", "tibetan-gompa"],
+    ["A Buddhist monastery in Kyoto 1250", "mahayana-monastery"],
+  ] as const) {
+    const r = resolveSetting(prompt, "mon-resolve");
+    if ("error" in r) throw Error(`${prompt}: ${r.error}`);
+    expect(r.setting.monastic, prompt).toBe(expectedKind);
+    expect(r.setting.settlement, prompt).toBe("city");
+  }
+
+  // Generate full Christian abbey town (Cluny 1120) and Buddhist monastery town (Koyasan 1200).
+  const monasticRoleRe = /monk|nun|abbot|abbess|prior|prioress|hegumen|hieromonk|bhikkhu|bhikkhuni|samanera|lama|khenpo|geshe|novice/i;
+  for (const [prompt, routineRe] of [
+    ["Cluny 1120", /matins|vespers|chapter|scriptorium|infirmary|abbey|monastery/i],
+    ["Koyasan 1200", /dawn chanting|alms round|sutra|evening chanting|monastery|vihara/i],
+  ] as const) {
+    const res = resolveSetting(prompt, "mon-town");
+    if ("error" in res) throw Error(`${prompt}: ${res.error}`);
+    const me = createSettingSession(res.setting, "mon-town");
+    const humans = me.state.actors.filter((a) => a.kind === "human");
+    expect(humans.length, `${prompt} should populate monastic residents`).toBeGreaterThan(10);
+    for (const a of humans) {
+      expect(a.role, `${prompt} resident ${a.name} should hold a monastic role`).toMatch(monasticRoleRe);
+      expect(a.age ?? 25, `${prompt} resident ${a.name} should not be a young child`).toBeGreaterThanOrEqual(15);
+      expect(a.relations?.some((rel) => rel.kind === "partner"), `${prompt} celibate resident`).toBeFalsy();
+    }
+    expect(me.world.places.some((p) => p.claim.startsWith("religious-")), `${prompt} abbey church / Buddha hall`).toBe(true);
+    expect(me.world.places.some((p) => p.claim.startsWith("scholar-")), `${prompt} cloister / scriptorium`).toBe(true);
+    expect(me.world.places.some((p) => p.institution === "hospital"), `${prompt} monastic infirmary`).toBe(true);
+    expect(me.world.enclosures.length, `${prompt} perimeter wall`).toBeGreaterThan(0);
+    const anyRoutine = humans.map((a) => me.world.itinerary?.(a.id)).find((r) => r && r.segments.length > 0);
+    expect(anyRoutine?.segments.some((st) => routineRe.test(st.label)), `${prompt} canonical hours / sangha routine`).toBe(true);
   }
 });
 
@@ -1642,6 +1834,43 @@ describe("towers", () => {
     e.act({ actionId: "lift", expectedRevision: e.state.revision, command: { type: "interact", action: "lift", target: "12" } });
     expect(e.state.player.pos.space).toBe(`${place!.id}@12`);
     expect(e.towerLift()?.n).toBe(12);
+    expect(e.placeOf(`${place!.id}@12`)?.id).toBe(place!.id);
+    expect(e.world.place(`${place!.id}@12`)).toBeUndefined();
+  });
+
+  it("places a reachable lift or stair landing in every tower room kind and multi-room flat block", () => {
+    for (const style of towerStyles) {
+      for (const [kind, profile] of Object.entries({ ...(style.lobby ? { lobby: style.lobby } : {}), ...style.rooms })) {
+        for (let i = 0; i < 8; i++) {
+          const room = buildInterior(
+            { id: `t-${style.id}-${kind}-${i}@5`, name: "Tower", sprite: `${style.frames}0-urban-tall`, access: "public", claim: "", w: 6, h: 6 } as Place,
+            { lon: -74, lat: 40.7, year: 1988, settlement: "city" },
+            { seed: `lift-${i}`, profile, storey: kind === "lobby" ? 0 : 5 },
+          );
+          const elevs = room.props.filter((q) => q.kind === "elevator");
+          expect(elevs.length, `${style.id}:${kind}#${i}`).toBeGreaterThan(0);
+          const door = elevs[0];
+          const landing = [[0, 1], [0, 2], [-1, 1], [1, 1], [0, 0]].some(([dx, dy]) => room.walk.has(`${door.x + ROOM_ORIGIN + dx},${door.y + ROOM_ORIGIN + dy}`));
+          expect(landing, `${style.id}:${kind}#${i} landing`).toBe(true);
+          const counter = room.props.find((q) => q.kind === "shopcounter");
+          if (counter) expect(door.y < counter.y && door.x >= counter.x && door.x < counter.x + counter.w, `${style.id}:${kind}#${i} behind counter`).toBe(false);
+        }
+      }
+    }
+    // Multi-room residential ground floors (like 1920s/1930s Art Deco walkups) must keep their stair/lift prop.
+    for (const year of [1920, 1930, 1965, 2005]) {
+      for (let i = 0; i < 4; i++) {
+        const room = buildInterior(
+          { id: `flat-${year}-${i}`, name: "Tenement", sprite: "mod-walkup-0-urban-tall", access: "household", claim: "", w: 6, h: 5 } as Place,
+          { lon: -74, lat: 40.7, year, settlement: "city" },
+          { seed: `flat-${i}`, storey: 0, lift: year < 1950 ? "stair" : "lift", fortune: (i % 3) * 0.4 },
+        );
+        const elevs = room.props.filter((q) => q.kind === "elevator");
+        expect(elevs, `flat ground floor ${year}#${i}`).toHaveLength(1);
+        const door = elevs[0];
+        expect([1, 2, 0].some((dy) => room.walk.has(`${door.x + ROOM_ORIGIN},${door.y + ROOM_ORIGIN + dy}`))).toBe(true);
+      }
+    }
   });
 
   it("recreates The Overlook Hotel and a solvable snow-capped Hedge Maze as a Shining easter egg", () => {

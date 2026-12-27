@@ -1,6 +1,7 @@
 import type { WorldSetting } from "../../content/geography/types";
 import { gathersPlants } from "../../content/characters/livelihoods";
 import { assignLocalWork, localWorkContext } from "./employment";
+import { monasticProfile, monasticRoleAt } from "../../content/settlements/monasteries";
 import { inheritLikeness } from "../../core/character";
 import { motorized } from "../../content/settlements/modernity";
 import { carryKit, withLoads } from "../../content/economy/carrying";
@@ -56,6 +57,8 @@ export function populateHouseholds(
   const form = pack.setting!.environment!.household;
   const year = pack.setting?.year ?? pack.year;
   const made: Household[] = [];
+  // Every name drawn so far in the town, so two neighbours are not both Norbu.
+  const townNames = new Set(world.initialActors.map((a) => a.name));
   let playerSelf: { sex: Sex; age: number; household: string } | undefined;
   let playerFriend: { a: Pick<Actor, "id" | "age" | "householdId" | "origin" | "relations">; home: Point } | undefined;
   const pending: {
@@ -98,19 +101,34 @@ export function populateHouseholds(
         relations: [],
         knownResources: [],
       });
-    if (adult && pack.setting?.characterRevision)
+    const mon = pack.setting?.monastic ? monasticProfile(pack.setting.monastic) : undefined;
+    if (adult && pack.setting?.characterRevision && !mon) {
+      townNames.delete(adult.name);
       Object.assign(
         adult,
-        generateCharacter(pack.setting, seed, adult.id, age, adult.role, undefined, undefined, adult.origin?.sex, undefined, {belief:adult.origin?.belief},
+        generateCharacter(pack.setting, seed, adult.id, age, adult.role, undefined, undefined, adult.origin?.sex, undefined, {belief:adult.origin?.belief, avoid:townNames},
           pack.setting.employmentRevision ? localWorkContext(plan, pack, adult.id, adult.origin?.community, seed) : undefined),
       );
-    if(adult && sites.employment?.kind==="fishery")assignLocalWork(plan,pack,seed,adult,sites);
+      townNames.add(adult.name);
+    }
+    if (adult && mon && pack.setting?.characterRevision) {
+      townNames.delete(adult.name);
+      const monRole = adult.role || monasticRoleAt(mon.id, made.length, seed, adult.id);
+      Object.assign(
+        adult,
+        generateCharacter(pack.setting, seed, adult.id, age, monRole, undefined, undefined, mon.sex, undefined, { belief: adult.origin?.belief, avoid: townNames }),
+        { role: monRole },
+      );
+      if (adult.origin) { adult.origin.livelihood = "monastic"; adult.origin.roleLabel = monRole; }
+      townNames.add(adult.name);
+    }
+    if(adult && !mon && sites.employment?.kind==="fishery")assignLocalWork(plan,pack,seed,adult,sites);
     const ownerCharacter = owner === "player" && pack.setting?.characterRevision
       ? generateCharacter(pack.setting,
           pack.setting.lifeStoryRevision ? pack.setting.character?.appearanceSeed ?? seed : seed,
-          owner, age, sites.role ?? pack.role, pack.characterName,undefined,undefined,undefined,undefined,
-          pack.setting.employmentRevision ? localWorkContext(plan,pack,owner,undefined,pack.setting.character?.appearanceSeed ?? seed) : undefined)
+          owner, age, sites.role ?? pack.role, pack.characterName)
       : undefined;
+    if (ownerCharacter) townNames.add(ownerCharacter.name);
     if (owner === "player" && pack.setting?.friendshipRevision)
       playerFriend = { a: { id: owner, age, householdId: id, origin: ownerCharacter?.origin, relations: [] }, home: household.home };
     const parent = adult?.origin ?? ownerCharacter?.origin;
@@ -143,6 +161,74 @@ export function populateHouseholds(
         ? ownerSex
         : characterSex(seed, owner) === "female" ? "female" : "male";
     if (owner === "player") playerSelf = { sex: holderSex, age, household: id };
+    if (mon) {
+      // Self-contained monastic dormitories house celibate brethren/sisters and novices, never secular families.
+      Object.assign(household, { infants: 0, babies: 0, makes: ["bread"] });
+      const count = owner === "player" ? 2 : 1 + Math.floor(random(seed, id, "monastic-cell-count") * 2);
+      const hospital = plan.places.find((p) => p.institution === "hospital");
+      for (let i = 0; i < count; i++) {
+        const memberId = `${owner}-monk-${i}`;
+        const isNovice = i === count - 1 && random(seed, memberId, "novice") < 0.45;
+        const mAge = isNovice
+          ? 16 + Math.floor(random(seed, memberId, "age") * 8)
+          : 22 + Math.floor(random(seed, memberId, "age") * 48);
+        const mRole = isNovice ? mon.noviceRole : monasticRoleAt(mon.id, made.length + i + 1, seed, memberId);
+        const drawn = generateCharacter(pack.setting!, seed, memberId, mAge, mRole, undefined, undefined, mon.sex, undefined, { avoid: townNames });
+        const a: Actor = {
+          id: memberId,
+          ...drawn,
+          role: mRole,
+          kind: "human",
+          pos: { ...sites.home, space: "outside" },
+          home: { ...sites.home, space: "outside" },
+          work: { ...sites.work, space: "outside" },
+          sprite: `human-${i % 3}-${(i + 2) % 6}`,
+          inventory: { water: 1, bread: 1 },
+          hunger: 8,
+          fatigue: 0,
+          activity: "At prayer",
+          trust: 2,
+          memories: [],
+          direction: 2,
+          age: mAge,
+          householdId: id,
+          relations: [{ other: owner, kind: isNovice ? "apprentice" : "co-resident", reciprocal: isNovice ? "master" : "co-resident" }],
+          knownResources: [],
+        };
+        if (a.origin) { a.origin.livelihood = "monastic"; a.origin.roleLabel = mRole; }
+        adult?.relations?.push({ other: memberId, kind: isNovice ? "master" : "co-resident", reciprocal: isNovice ? "apprentice" : "co-resident" });
+        townNames.add(a.name);
+        for (let r = 1; r < 6; r++) {
+          let found = false;
+          for (const [dx, dy] of [[r, 0], [-r, 0], [0, r], [0, -r]]) {
+            const p = { ...a.pos, x: a.pos.x + dx, y: a.pos.y + dy };
+            if (!world.blocked(p.x, p.y, "outside") && !world.initialActors.some((b) => b.pos.x === p.x && b.pos.y === p.y && b.pos.space === p.space)) {
+              a.pos = p;
+              found = true;
+              break;
+            }
+          }
+          if (found) break;
+        }
+        household.members.push(memberId);
+        world.initialActors.push(a);
+        const memberSite = {
+          ...sites,
+          role: mRole,
+          label: mRole,
+          work: hospital && /infirm|amchi|physician|herbal/i.test(mRole) ? { ...hospital.entrance } : { ...sites.work },
+          employment: hospital && /infirm|amchi|physician|herbal/i.test(mRole)
+            ? { id: hospital.id, kind: "hospital" as const, label: hospital.name }
+            : undefined,
+          gateId: undefined,
+          rackId: undefined,
+          pasture: undefined,
+        };
+        plan.work.set(memberId, memberSite);
+        pending.push({ id: memberId, a, child: false, site: memberSite, household });
+      }
+      continue;
+    }
     const story = householdStory({
       seed,
       id,
@@ -163,8 +249,9 @@ export function populateHouseholds(
       marriage: pack.setting?.lifeStoryRevision ? marriageAgeFor(pack.setting) : undefined,
       player: owner === "player",
       modern: year >= 1900,
-      // Live-in service went where the hand trades went, with cheap appliances and factory wages.
-      servants: !pack.setting || requirementMet("handwork", pack.setting),
+      // Live-in service went where the hand trades went, with cheap appliances and factory wages,
+      // and needs households with property: a band or an early farming village kept none.
+      servants: !pack.setting || requirementMet("handwork", pack.setting) && capabilitiesFor(pack.setting).has("heritable_land"),
       revised: !!pack.setting?.lifeStoryRevision,
       formalMarriage: !!practice && parent?.standing !== "unfree",
       apprentice: parent?.livelihood === "apprentice",
@@ -252,8 +339,14 @@ export function populateHouseholds(
           : lineage?.nameFamilies;
         const twoParents = revised && year < 2000 && holderSex === "female"
           ? [partner?.origin, parent] : [parent, partner?.origin];
-        const inherited =
-          lineal && (format === "family-personal" || format === "personal-family")
+        // A typed family surname also reaches the player's spouse and mother. Under
+        // two surnames the others keep the usual rule below.
+        const surname = owner === "player" && (format === "personal-two-families"
+          ? m.fromHead === "parent" && m.sex === "male"
+          : kin || m.fromHead === "parent" || m.fromHead === "partner")
+          ? pack.setting.familyName : undefined;
+        const inherited = surname ? [surname]
+          : lineal && (format === "family-personal" || format === "personal-family")
             ? father
             : kin &&
                 format === "personal-two-families" &&
@@ -289,7 +382,7 @@ export function populateHouseholds(
               belief: child ? lineage?.belief : undefined,
               parentPersonal: kin ? lineage?.namePersonal : undefined,
               personal: m.fromHead === "parent" && m.sex === "male" ? parent?.nameParentPersonal : undefined,
-              avoid: taken,
+              avoid: townNames,
             } : undefined,
             pack.setting!.employmentRevision ? localWorkContext(plan, pack, memberId, lineal ? lineage?.community : undefined, seed) : undefined,
           );
@@ -303,6 +396,7 @@ export function populateHouseholds(
           drawn = draw(salt);
         }
         Object.assign(a, drawn);
+        townNames.add(a.name);
         if (m.bound && a.origin) a.origin = { ...a.origin, standing: "unfree" };
         if (m.as === "wet nurse") a.role = "Wet nurse";
         if (m.role === "Apprentice" && kit && a.origin) {

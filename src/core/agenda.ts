@@ -30,7 +30,7 @@ export function calendarOf(setting: WorldSetting, clock: number) {
   const season = SEASONS[(first + Math.floor(day / 28)) % 4];
   const span = 365.25 / YEAR_DAYS;
   // The season ids are already flipped in the south; dates are not.
-  const from = SEASON_START[season] + (day % 28) * span + (setting.lat < 0 ? 182.6 : 0);
+  const from = setting.date ? (setting.date.month - 1) * 30.44 + setting.date.day + day * span : SEASON_START[season] + (day % 28) * span + (setting.lat < 0 ? 182.6 : 0);
   return { day, season, from: ((from - 1) % 365.25) + 1, span };
 }
 function covers(cal: ReturnType<typeof calendarOf>, dayOfYear: number) {
@@ -242,6 +242,7 @@ function bind(
             subject = c.short.seller;
             return true;
           }
+          if (t.is === "old") return false;
           const sick = c?.sick?.find((id) => id !== p.actor.id);
           const who = !c?.sick?.includes(p.actor.id) && p.kin.find((k) => k.actor.id === sick)?.actor;
           if (!who) return false;
@@ -256,6 +257,7 @@ function bind(
           if (t.is === "sentenced") return false;
           if (t.is === "burying" ? c?.burying : t.is === "mourning" && c?.mourning) vars.dead = c!.mourning!;
           else if (t.is === "sick" && c?.sick?.includes(k.actor.id)) vars.sick = first(k.actor);
+          else if (t.is === "old" && c?.old?.includes(k.actor.id)) vars.old = first(k.actor);
           else continue;
           subject = k.actor.id;
           return true;
@@ -339,7 +341,7 @@ function reason(t: Trigger, vars: Record<string, string>, f: Facts, p: Person): 
     case "seek-match":
       return [`Your household is looking for a match for ${vars.child}.`];
     case "household":
-      return [t.is === "sentenced" ? "It is your sentence." : t.is === "burying" ? "The burial is today." : t.is === "mourning" ? "There has been a death." : t.is === "sick" ? `${vars.sick} is ill in bed.` : `The house has run out of ${vars.good}.`];
+      return [t.is === "sentenced" ? "It is your sentence." : t.is === "burying" ? "The burial is today." : t.is === "mourning" ? "There has been a death." : t.is === "sick" ? `${vars.sick} is ill in bed.` : t.is === "old" ? `${vars.old} is too old to get about much.` : `The house has run out of ${vars.good}.`];
     case "fortune":
       return [t.below !== undefined ? "The household has little put by." : "The household is doing well."];
     case "rank":

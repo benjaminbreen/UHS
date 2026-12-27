@@ -71,9 +71,9 @@ how they behave, and which art sets draw them. Entry files:
   `dairy-farmer`) have their own recipe whose first and last steps are `at:
   "byre"`, a place role that resolves inside the household's byre, and their
   household always gets one. Smallholders (`cottager`, `crofter`) always get
-  a henhouse. NPCs of those trades begin and end the working day inside, and
-  the player of one has an even chance of starting the game there
-  (`startAtWork`). There is no poultry trade: the profiles' work lists are
+  a henhouse. NPCs of those trades begin and end the working day inside. A
+  dairy player who starts at work starts in the byre, and a smallholder who
+  starts at work has an even chance of starting in the henhouse (`startDay`). There is no poultry trade: the profiles' work lists are
   generated, and none offers one.
 
 ## Art sets

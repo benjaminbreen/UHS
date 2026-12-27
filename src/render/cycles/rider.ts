@@ -28,6 +28,8 @@ export interface CycleDraw {
   tint: number;
   /** The rider's doll texture for a pose, frame and heading. */
   riderTexture: (pose: CyclePose, frame: number, dir8: number) => string | undefined;
+  /** The same for whoever carries the back of a chair. */
+  mateTexture?: (pose: CyclePose, frame: number, dir8: number) => string | undefined;
 }
 
 /** Draws cycles: the ones standing about, and the ones being ridden, as a
@@ -52,6 +54,7 @@ export class CycleRider {
   private under = new Map<string, Image>();
   private over = new Map<string, Image>();
   private parked = new Map<string, Image>();
+  private mates = new Map<string, Image>();
 
   constructor(private scene: Phaser.Scene) {
     this.sprites = new CycleSprites(scene);
@@ -108,13 +111,16 @@ export class CycleRider {
   drop(id: string) {
     this.under.get(id)?.destroy();
     this.over.get(id)?.destroy();
+    this.mates.get(id)?.destroy();
     this.under.delete(id);
     this.over.delete(id);
+    this.mates.delete(id);
   }
 
   hide(id: string) {
     this.under.get(id)?.setVisible(false);
     this.over.get(id)?.setVisible(false);
+    this.mates.get(id)?.setVisible(false);
   }
 
   /** The ridden machine about the entity image `im`, which only marks the place: it is hidden. */
@@ -163,7 +169,8 @@ export class CycleRider {
     // A pose that sits further back moves along the machine, which on a diagonal is across and up or down.
     const shift = along ? sat.ahead - now.ahead : 0;
     const rx = along ? f.rider[0] + (turn ? (shift * 2) / 3 : shift) : 0, ry = f.rider[1] + sat.pedalUp - now.pedalUp - (turn * shift) / 3;
-    const frame = pose === "moto" ? 0 : pose === "cycle-scoot" && !o.moving ? 0 : crank;
+    const afoot = pose === "pull" || pose === "bear";
+    const frame = pose === "moto" ? 0 : afoot && !o.moving ? 8 : pose === "cycle-scoot" && !o.moving ? 0 : crank;
     const texture = o.riderTexture(pose, frame, dir8);
 
     const gx = im.x, gy = im.y - 2;
@@ -189,6 +196,8 @@ export class CycleRider {
     if (texture) {
       // The doll's feet stand three rows above the bottom of its frame.
       if (rider.texture.key !== texture) rider.setTexture(texture);
+      // The hidden marker holds the same frame: the doll cache frees every other frame of this person.
+      if (im.texture.key !== texture) im.setTexture(texture);
       place(rider.setOrigin(0.5, 1).setFlipX(false).setDepth(im.depth + 0.05), gx + s * rx, gy - ry + 3);
     } else rider.setVisible(false);
     let over = this.over.get(id);
@@ -197,6 +206,15 @@ export class CycleRider {
       if (over.texture.key !== f.over) over.setTexture(f.over);
       place(over.setOrigin(0.5, ORIGIN_Y).setFlipX(flip).setDepth(im.depth + 0.1), gx, im.y);
     } else over?.setVisible(false);
+    // The bearer behind keeps the opposite step.
+    const behind = f.mate && o.mateTexture?.(pose, o.moving ? (crank + 4) % 8 : 8, dir8);
+    let mate = this.mates.get(id);
+    if (f.mate && behind) {
+      if (!mate) this.mates.set(id, (mate = this.scene.add.image(gx, gy, behind)));
+      if (mate.texture.key !== behind) mate.setTexture(behind);
+      const depth = { back: -0.05, mid: 0.04, front: 0.15 }[f.mate.layer];
+      place(mate.setOrigin(0.5, 1).setFlipX(false).setDepth(im.depth + depth), gx + s * f.mate.at[0], gy - f.mate.at[1] + 3);
+    } else mate?.setVisible(false);
     im.setVisible(false);
   }
 }

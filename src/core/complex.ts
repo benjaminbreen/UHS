@@ -42,6 +42,8 @@ export type ComplexHost = {
   caveLevels: Map<string, { level: CaveLevel; solid: Set<number> }>;
   sewerSites: Map<string, SewerSite>;
   sewerLevels: Map<string, { level: SewerLevel; solid: Set<number> }>;
+  /** Queue a direct sea voyage booked inside a customs house or chart room. */
+  bookSeaVoyage?(route: import("../content/settlements/waterfronts").SeaRoute): void;
   /** Areas of the kinds that need only the seed and the space: fairs, tombs, prisons. */
   areas: Map<string, Cached>;
 };

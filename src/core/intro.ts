@@ -6,12 +6,11 @@ import { bondageFor } from "../content/households/bondage";
 import { nursingFor } from "../content/households/nursing";
 import { ritualKinFor } from "../content/households/ritual-kin";
 import { TIDINGS } from "../content/history/tidings";
-import { PLOTS } from "../content/plots";
 import { matchesCharacterScope } from "../content/characters/resolve";
 import { regionPhrase } from "../content/geography/region-label";
 import { unusualOf } from "./unusual";
 import { kinOf } from "./kin";
-import { plotKnown, plotRoleKnown } from "./plot";
+import { plotKnown, plotRoleKnown, plotTemplate } from "./plot";
 import { seasonAt } from "./livelihood";
 import { skySeed, weatherAt } from "./weather";
 import { random } from "./random";
@@ -49,6 +48,7 @@ export const herePhrase = (name: string) => (AREA.test(name) ? `the ${name}` : n
 function scene(s: Snapshot, setting: WorldSetting, here: string) {
   // A woven title keeps its proper nouns: "king of Macedon", not "macedon".
   const role = setting.brief?.work ? s.player.role.charAt(0).toLowerCase() + s.player.role.slice(1) : s.player.role.toLowerCase();
+  if (s.voyage) return `You are ${article(role)} ${role} aboard ${s.voyage.name}.`;
   const region = regionPhrase({ ...setting, location: here });
   const hilly = setting.relief > 0.6;
   const urban = setting.settlement === "city" || setting.settlement === "port";
@@ -71,11 +71,21 @@ function scene(s: Snapshot, setting: WorldSetting, here: string) {
     monsoon: setting.climate === "monsoon" && season === "summer",
   });
   const sky = options[Math.floor(random(s.manifest.seed, "intro", "sky") * options.length)];
-  if (here.startsWith("the "))
-    return `You begin another day as ${article(role)} ${role} in ${article(noun)} ${noun} ${/(coast|shore)$/i.test(here) ? "on" : "in"} ${here}, ${sky}.`;
+  const start = s.start, kept = start?.kept;
+  const lead = kept ? "You are" : start?.moment === "work" ? "You are at work as" : start?.moment === "evening" ? "You have finished a day's work as" : "You begin another day as";
   // A place named for its region already says where it is.
   const gloss = region ? `, ${article(noun)} ${noun}${where}` : "";
-  return `You begin another day as ${article(role)} ${role} in ${here}${gloss}, ${sky}.`;
+  const place = here.startsWith("the ") ? `${article(noun)} ${noun} ${/(coast|shore)$/i.test(here) ? "on" : "in"} ${here}` : `${here}${gloss}`;
+  const first = `${lead} ${article(role)} ${role} in ${place}, ${sky}.`;
+  if (!start || !kept && start.moment === "waking") return first;
+  const time = hour < 5 ? "still night" : hour < 8 ? "early morning" : hour < 11 ? "mid-morning" : hour < 14 ? "midday" : hour < 17 ? "afternoon" : hour < 21 ? "evening" : "night";
+  const at = !start.at ? (start.moment === "work" ? "at your work" : "at home") : /^(out|by|in|at|on) /.test(start.at) ? start.at : `at ${start.at}`;
+  const now = kept === "ill" ? "you are in bed at home"
+    : kept === "old" ? "you are at home by the fire. You leave most of the work to others now"
+    : start.moment === "evening" && start.at ? `you are in ${start.at}`
+    : `you are ${at}`;
+  // "…on a mild spring evening. It is evening and…" says it twice.
+  return sky.endsWith(time) ? `${first} Y${now.slice(1)}.` : `${first} It is ${time} and ${now}.`;
 }
 
 /** Who you are, and the heaviest thing on you. */
@@ -100,7 +110,7 @@ function tiding(setting: WorldSetting, here: string, community: string): IntroSp
  * fall on. */
 function plotParagraph(s: Snapshot): IntroSpan[] {
   const plot = s.plot;
-  const wording = plot && !plot.ended && plotKnown(plot) ? PLOTS.find((t) => t.id === plot.id)?.wording : undefined;
+  const wording = plot && !plot.ended && plotKnown(plot) ? plotTemplate(plot)?.wording : undefined;
   const lines = wording && { ...wording.at(-1)!.lines, ...wording[plot!.wording]?.lines };
   if (!plot || !lines) return [];
   const slot = (key: string): IntroSpan | string | undefined => {
@@ -281,7 +291,8 @@ export function composeIntro(s: Snapshot, setting?: WorldSetting, place?: string
     ...(setting?.brief?.hook ? sentence([{ text: setting.brief.hook }]) : []),
     ...(setting ? tiding(setting, here, s.player.origin?.community ?? "*") : []),
   ];
-  const there = (setting?.brief?.moment?.with ?? []).flatMap((n) => s.actors.find((a) => a.name === n) ?? []).map(person);
+  const there = (setting?.brief?.moment?.with ?? []).flatMap((n) =>
+    s.actors.find((a) => a.name === n && a.pos.space === s.player.pos.space) ?? []).map(person);
   const company = there.length
     ? sentence([...there.flatMap((x, i) => [...(i === 0 ? [] : [{ text: i === there.length - 1 ? " and " : ", " }]), x]), { text: ` ${there.length > 1 ? "are" : "is"} here with you.` }])
     : [];

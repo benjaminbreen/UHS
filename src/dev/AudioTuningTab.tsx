@@ -5,8 +5,10 @@ import {
   footstep,
   landing,
   scrape,
+  sprintAir,
   strike,
   takeoff,
+  vaultOff,
   work,
   type EventId,
   type Sound,
@@ -20,13 +22,16 @@ import {
 } from "../audio/sfx-tuning";
 
 /** Each group is a throttle key the game plays under, with a sample to audition. */
-const groups: { id: string; label: string; sample: () => Sound }[] = [
+const groups: { id: string; label: string; sample: () => Sound; every?: number }[] = [
   { id: "step", label: "Footsteps", sample: () => footstep("sand")! },
   { id: "strike", label: "Tool strikes", sample: () => strike("haft", "rock", "thud") },
   { id: "work", label: "Tool work", sample: () => work("dig") },
   { id: "scrape", label: "Pushing", sample: () => scrape("soil") },
   { id: "jump", label: "Jump", sample: () => takeoff("soil") },
   { id: "land", label: "Landing", sample: () => landing("soil", 1) },
+  { id: "vault", label: "Vault off someone", sample: () => vaultOff("man") },
+  // Looped at the flat-out stride, which is how it is heard.
+  { id: "sprint", label: "Sprint wind", sample: () => sprintAir(0.5 + 0.5 * Math.sin(performance.now() / 900)), every: 64 },
   { id: "hurt", label: "Hurt", sample: () => strike("blunt", "creature", "flinch", true) },
   { id: "air", label: "Combat whoosh", sample: () => strike("blunt", "air", "whoosh") },
   { id: "slam", label: "Combat slam", sample: () => strike("blunt", "soil", "thud", true) },
@@ -67,7 +72,7 @@ export function AudioTuningTab() {
       play();
       const c = tRef.current;
       // Walking covers roughly 64 px a second.
-      const ms = group === "step" ? (c.spacing! / 64) * 1000 : Math.max(c.gap, 250);
+      const ms = group === "step" ? (c.spacing! / 64) * 1000 : (current.every ?? Math.max(c.gap, 250));
       id = setTimeout(next, ms);
     };
     next();

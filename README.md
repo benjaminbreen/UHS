@@ -9,7 +9,8 @@ resource that I’m developing as a history professor interested in AI-assisted
 historical simulations. You begin with a person, place and date — “a baker in
 Ostia, 100 CE,” for example — and explore a generated world through the
 activities and obligations of an ordinary life. GPT-6 Luna powers the NPC
-dialogue and the narrator.
+dialogue and the narrator. Open a person's portrait and choose **Life story**
+to read about their past.
 
 The project is intended for both human and AI players. A student or someone
 interested in history can play through the browser; an AI agent can observe
@@ -147,6 +148,7 @@ npm run check         # typecheck, default tests and production build
 npm test              # fast routine suite
 npm run test:full     # optional world/scenario matrices and exhaustive checks
 npm run test:browser  # browser interactions, including mobile WebKit
+UHS_LOW_CPU=1 npm run test:browser  # one worker, no video; keeps traces and screenshots on failure
 ```
 
 Run `npm run test:quick -- tests/characters.test.ts` for a focused, cached run.

@@ -3,6 +3,7 @@ import type { LightingId } from "../render/lighting";
 import { toFahrenheit, type Weather } from "../core/weather";
 import { driftLean } from "../render/season-art";
 import { mountSky } from "./sky-shader";
+import "./night-sky.css";
 
 const skies: Record<LightingId, [string, string, string]> = {
   "early-morning": ["#101a3a", "#4d5c8f", "#e0a27a"],
@@ -333,6 +334,7 @@ export function WeatherPanel({
   clock,
   day,
   bare,
+  onLook,
 }: {
   weather: Weather;
   lighting: LightingId;
@@ -341,6 +343,8 @@ export function WeatherPanel({
   day?: number;
   /** Labels in a row; the sky fills the whole header behind them. */
   bare?: boolean;
+  /** Opens the night sky; given only when stars are out. */
+  onLook?: () => void;
 }) {
   const [unit, setUnit] = useState<"C" | "F">(() => {
     try {
@@ -391,6 +395,7 @@ export function WeatherPanel({
         <span className="sky-period">{period}</span>
         <span className="sky-condition">{weather.label}</span>
       </span>
+      {onLook && <button className="sky-look" onClick={onLook}>Look at the sky</button>}
     </div>
   );
 }

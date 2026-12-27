@@ -246,7 +246,7 @@ export function TouchControls({
                 onAlternate();
               }}
             >
-              <Alternate size={18} />
+              {alternate.kind === "pickup" && alternate.label.startsWith("Steal ") ? <small>Steal</small> : <Alternate size={18} />}
             </button>
           )}
         </div>

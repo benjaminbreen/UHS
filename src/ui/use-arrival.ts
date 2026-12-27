@@ -40,5 +40,9 @@ export function useArrival({ setting, engine, character, ready, onEnter }: {
   const appearance = resolved && resolved.engine === engine ? resolved.appearance : baseAppearance;
   const sex = player?.origin?.sex && player.origin.sex !== "unspecified"
     ? player.origin.sex : appearance?.physique?.sex ?? sexFromName(setting.characterName);
-  return { requested, setRequested, leaving, opening, player, age, appearance, sex };
+  const scene = setting.brief?.hook ?? setting.brief?.moment?.doing;
+  const aim = (!engine?.awayFromRoutine || setting.brief?.aim) && engine?.state.lifeAim;
+  const work = engine?.dailyGoals().find((g) => g.slot === "work")?.text;
+  const vessel = engine?.shipLook();
+  return { requested, setRequested, leaving, opening, player, age, appearance, sex, scene, aim, work, vessel };
 }

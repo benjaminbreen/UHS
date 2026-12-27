@@ -9,7 +9,8 @@ import { sexOf } from "../../core/brief";
 import { beliefsForActor } from "../../content/beliefs";
 import { localCongregation } from "../../content/settlements/religious";
 import { livelihoodById } from "../../content/characters/livelihoods";
-import { wardDuties } from "../../content/settlements/worksites/hospitals";
+import { clinicalDuties, dispensaryDuties, wardDuties } from "../../content/settlements/worksites/hospitals";
+import { monasticProfile } from "../../content/settlements/monasteries";
 import { prepareLocalWork } from "./employment";
 import { carryKit, withLoads } from "../../content/economy/carrying";
 import { goodsOf } from "../../content/economy/goods";
@@ -42,6 +43,78 @@ import { MAX_WADING_DEPTH, waterDepthAt } from "../../core/water-field";
 import { buildingRoofCells } from "../../content/graphics/models";
 import { asDoing, type AgendaItem } from "../../core/agenda";
 import type { Festival, PlaceWant } from "../../content/days/types";
+function monasticRoutine(
+  plan: SettlementPlan,
+  seed: string,
+  id: string,
+  home: Point,
+  role: string,
+  tradition: "christian" | "buddhist",
+): Station[] {
+  const sanctuary = plan.places.find((p) => p.claim.startsWith("religious-"));
+  const cloister = plan.places.find((p) => p.claim.startsWith("scholar-"));
+  const hospital = plan.places.find((p) => p.institution === "hospital");
+  const gate = plan.enclosures[0]?.gate ?? sanctuary?.entrance ?? home;
+  const well = wellAt(plan, home);
+  const r = role.toLowerCase();
+
+  const dawnOffice: Station = sanctuary
+    ? inside(plan, sanctuary.entrance, tradition === "christian" ? "Chanting Matins and Lauds" : "Dawn chanting and meditation", 80, sanctuary.id)
+    : { pos: home, activity: "rest", label: tradition === "christian" ? "Chanting Matins and Lauds" : "Dawn chanting and meditation", minutes: 80 };
+
+  const secondHour: Station = tradition === "buddhist"
+    ? { pos: nearby(plan, seed, `${id}-alms`, gate), activity: "visit", label: "Walking the morning alms round", minutes: 75 }
+    : cloister
+      ? inside(plan, cloister.entrance, "Attending Chapter in the cloister", 75, cloister.id)
+      : sanctuary
+        ? inside(plan, sanctuary.entrance, "Attending morning Chapter", 75, sanctuary.id)
+        : { pos: nearby(plan, seed, `${id}-chap`, home), activity: "visit", label: "Attending morning Chapter", minutes: 75 };
+
+  const dutyStation = (minutes: number): Station => {
+    if (hospital && /infirm|amchi|physician|herbal/.test(r)) {
+      return inside(plan, hospital.entrance, "Tending the sick in the monastic infirmary", minutes, hospital.id);
+    }
+    if (cloister && /scriptorium|armarius|sutra|woodblock|thangka|iconograph|geshe|dharma|teacher|cantor|prior|abbot|abbess|hegumen|khenpo|lama/.test(r)) {
+      const label = tradition === "buddhist" ? "Copying sutras and debating in the vihara" : "Copying manuscripts in the scriptorium";
+      return inside(plan, cloister.entrance, label, minutes, cloister.id);
+    }
+    if (/gate|almoner|bell/.test(r)) {
+      return { pos: nearby(plan, seed, `${id}-gate`, gate), activity: "work", label: "Keeping the monastery gate and almonry", minutes };
+    }
+    if (well && /garden|herbal|kitchen|tenzo|cellar|bake|lay/.test(r)) {
+      return { pos: nearby(plan, seed, `${id}-garden`, well), activity: "work", label: "Tending the monastery garden and stores", minutes };
+    }
+    const field = plan.plots.find((p) => p.kind === "field");
+    if (field) {
+      return { pos: nearby(plan, seed, `${id}-field`, field.access), activity: "work", label: "Working the monastery grounds", minutes };
+    }
+    return cloister
+      ? inside(plan, cloister.entrance, tradition === "buddhist" ? "Sweeping the court and studying sutras" : "Reading in the abbey cloister", minutes, cloister.id)
+      : { pos: nearby(plan, seed, `${id}-work`, sanctuary?.entrance ?? home), activity: "work", label: "Keeping monastery duties", minutes };
+  };
+
+  const refectory: Station = {
+    pos: nearby(plan, seed, `${id}-refectory`, home),
+    activity: "rest",
+    label: tradition === "christian" ? "Taking the silent refectory meal" : "Taking the midday sangha meal",
+    minutes: 55,
+  };
+
+  const vespers: Station = sanctuary
+    ? inside(plan, sanctuary.entrance, tradition === "christian" ? "Singing Vespers in the choir" : "Evening chanting and lighting the lamps", 85, sanctuary.id)
+    : { pos: home, activity: "rest", label: tradition === "christian" ? "Singing Vespers in the choir" : "Evening chanting and lighting the lamps", minutes: 85 };
+
+  return [
+    dawnOffice,
+    secondHour,
+    dutyStation(175),
+    refectory,
+    dutyStation(155),
+    vespers,
+    night(home),
+  ];
+}
+
 /** Ordered from the evening rest, so the leftover hours of a short routine
  * lengthen the night instead of padding an errand. */
 const night = (home: Point): Station => ({
@@ -393,6 +466,12 @@ export function memberRoutine(
   /** The shop the household buys from, where it has one. */
   market?: { pos: Point; label: string },
 ): Station[] {
+  const mon = plan.site.pack?.setting?.monastic ? monasticProfile(plan.site.pack.setting.monastic) : undefined;
+  if (mon) {
+    const actor = plan.actors.find((a) => a.id === id);
+    const site = plan.work.get(id);
+    return monasticRoutine(plan, seed, id, home, actor?.role ?? site?.role ?? mon.noviceRole, mon.tradition);
+  }
   const when = era(year);
   const water = wellAt(plan, home);
   const doors = neighbours(plan, id, home);
@@ -579,7 +658,7 @@ function stall(plan: SettlementPlan, seed: string, id: string) {
     .sort((a, b) => Math.hypot(a.pos.x - home.x, a.pos.y - home.y) - Math.hypot(b.pos.x - home.x, b.pos.y - home.y));
   if (pitches.length) {
     const pitch = pitches[Math.floor(random(seed, "routine", id, "stall-slot") * Math.min(3, pitches.length))];
-    return { x: pitch.pos.x, y: pitch.pos.y + 1 };
+    return pitch.sellerStand ?? { x: pitch.pos.x, y: pitch.pos.y + 1 };
   }
   const pub = plan.plots.find((p) => p.kind === "public");
   if (!pub || pub.w < 5 || pub.h < 5) return undefined;
@@ -688,6 +767,7 @@ function attachRack(
   pack: Pack,
   id: string,
   site: WorkSite,
+  sample: Sample,
 ) {
   if (site.rackId) return;
   // Open-air racks belong to a waterside that still cures its own catch. A
@@ -712,7 +792,7 @@ function attachRack(
       taken.add(cellKey(p.x, p.y));
   const free = (p: Point) => {
     const anchor = cellKey(p.x, p.y);
-    if (plan.reserved.has(anchor)) return false;
+    if (plan.reserved.has(anchor) || sample(p.x, p.y).water < 1) return false;
     return propVisualCells("dryingRack", p).every((q) => {
       const k = cellKey(q.x, q.y);
       return !plan.solid.has(k) && !plan.traffic.has(k) && !taken.has(k);
@@ -768,8 +848,9 @@ export function planRoutines(
     const actor = plan.actors.find((a) => a.id === id);
     if (site.gateId && actor?.kind !== "human") continue;
     const kit = livelihoodOf(pack, actor);
-    if (kit && workplaceFor(kit.activity) === "water" && site.employment?.kind!=="fishery")
-      attachRack(plan, seed, pack, id, site);
+    if (kit && site.employment?.kind !== "fishery" && workplaceFor(kit.activity) === "water" &&
+      processFor(kit, pack.setting?.economyRevision)?.stations.includes("drying-rack"))
+      attachRack(plan, seed, pack, id, site, sample);
     plan.stations.set(
       id,
       withLoads(
@@ -831,17 +912,20 @@ export function bindWorkStations(
     ]).filter((p) => !footprint.has(cellKey(p.x, p.y)) && free(p))
       .sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y))[0];
   };
-  const waterside = (from: Point) => {
+  // Washing is done kneeling at the bank, so any water will do; a fisher wades, so only shallows.
+  const waterside = (from: Point, wading = true) => {
     if (!world.topography) return undefined;
     let best: { stand: Point; water: Point; distance: number } | undefined;
-    for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+    // The town's shore point stands back from the water, so a washer looks further for the bank.
+    const reach = wading ? 4 : 8;
+    for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
       const stand = { x: from.x + dx, y: from.y + dy };
       if (world.terrain(stand.x, stand.y) === "water" || !free(stand)) continue;
       for (const [wx, wy] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) {
         const water = { x: stand.x + wx, y: stand.y + wy };
-        if (world.terrain(water.x, water.y) !== "water" ||
-            world.topography(water.x, water.y).waterDepth !== "shallow" ||
-            waterDepthAt(world.topography, water.x + 0.5, water.y + 0.5) > MAX_WADING_DEPTH) continue;
+        if (world.terrain(water.x, water.y) !== "water" || wading &&
+            (world.topography(water.x, water.y).waterDepth !== "shallow" ||
+            waterDepthAt(world.topography, water.x + 0.5, water.y + 0.5) > MAX_WADING_DEPTH)) continue;
         const distance = Math.hypot(dx, dy);
         if (!best || distance < best.distance) best = { stand, water, distance };
       }
@@ -908,7 +992,7 @@ export function bindWorkStations(
     if (matched) return { ...s, pos: matched.stand,
       target: { id: matched.o.id, x: matched.o.pos.x, y: matched.o.pos.y, family: matched.family } };
     if (washing || fishing) {
-      const edge = waterside(s.pos);
+      const edge = waterside(s.pos, !washing);
       if (edge) return { ...s, pos: edge.stand,
         target: { x: edge.water.x, y: edge.water.y, family: "shallow-water" } };
     }
@@ -1057,12 +1141,31 @@ export function routineFor(
       socialStop(plan,seed,id,home,actor,pack.setting),night(home),
     ];
   }
-  if (site.employment?.kind === "hospital" && label === "Tending the sick") {
+  const mon = pack.setting?.monastic ? monasticProfile(pack.setting.monastic) : undefined;
+  if (mon) {
+    return monasticRoutine(plan, seed, id, home, actor?.role ?? site.role ?? mon.noviceRole, mon.tradition);
+  }
+  if (site.employment?.kind === "hospital") {
     const ward = site.employment.id;
-    return [...wardDuties.map(duty => inside(plan, site.work, duty.label, duty.minutes, ward)),
+    const role = (actor?.role ?? "").toLowerCase();
+    const duties = /pharmacist|apothecary|herbalist/.test(role)
+      ? dispensaryDuties
+      : /physician|doctor|surgeon|barber-surgeon|bone-setter|jarrah|healer|midwife/.test(role)
+        ? clinicalDuties
+        : wardDuties;
+    return [...duties.map(duty => inside(plan, site.work, duty.label, duty.minutes, ward)),
       socialStop(plan, seed, id, home, actor, pack.setting), ...fireside(plan, seed, id, home, pack.year), night(home)];
   }
   if (site.employment && !["field", "pasture", "shore"].includes(site.employment.kind)) {
+    const yard = plan.slots.get(site.employment.id);
+    const station = yard?.furnished && plan.objects.find(o=>o.id===site.employment!.id+"-station");
+    if (station && yard?.work.some(p=>p.x===site.work.x && p.y===site.work.y) && yard.yard[0]) {
+      const bench: Station = {pos:site.work,activity:"work",label,minutes:135,
+        target:{id:station.id,x:station.pos.x,y:station.pos.y,family:worksiteStationFamily(station.sprite) ?? station.sprite}};
+      const stores: Station = {pos:yard.yard[0],activity:"haul",label:"Collecting supplies",minutes:15,carry:carryKit(pack).basket};
+      return [stores,bench,{...stores,label:"Taking finished work to the store"},bench,
+        socialStop(plan,seed,id,home,actor,pack.setting),...fireside(plan,seed,id,home,pack.year),night(home)];
+    }
     return [inside(plan, site.work, label, 300, site.employment.id),
       socialStop(plan, seed, id, home, actor, pack.setting), ...fireside(plan, seed, id, home, pack.year), night(home)];
   }
@@ -1215,6 +1318,13 @@ function workdayFor(
           doors.length >= 3 ? doors : [...doors, ...(plan.gatherings ?? [])];
         return circuit(plan, seed, id, stops.slice(0, 6), label, "visit");
       }
+      const yard=plan.plots.filter(p=>p.loading).sort((a,b)=>
+        Math.hypot(a.access.x-home.x,a.access.y-home.y)-Math.hypot(b.access.x-home.x,b.access.y-home.y))[0];
+      if (yard?.loading) return [
+        {pos:yard.access,activity:"haul",label:"Entering the goods yard",minutes:3},
+        {pos:yard.loading,activity:"haul",label:"Collecting a load",minutes:12},
+        ...haul,
+      ];
       return outdoors.roadOut
         ? [
             {

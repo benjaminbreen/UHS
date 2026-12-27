@@ -6,6 +6,10 @@ import type { Step } from "./processes";
 import { DESK_JOBS } from "../characters/city-work";
 import { futureRecipes } from "./future-recipes";
 import { streetRecipes } from "./street-recipes";
+import { craftRecipes } from "./craft-recipes";
+import { roadRecipes } from "./road-recipes";
+import { officeRecipes } from "./office-recipes";
+import { foundationRecipes } from "./foundation-recipes";
 import type { HouseKindId } from "./houses";
 
 /** Where a day or a piece belongs; unset, it belongs everywhere. */
@@ -18,13 +22,13 @@ type When = {
   bounds?: readonly [number, number, number, number];
 };
 /** Several `When`s: the day fits any of them. */
-type Day = { title: string; steps: Step[]; when?: When | readonly When[] };
+type Day = { title: string; steps: Step[]; when?: When | readonly When[]; exclusive?: boolean };
 const householdVisits: Day = {title:"Household visits",steps:[
   {name:"visit",task:"Call on a household",at:"client",client:true,scene:"talk",hours:2},
   {name:"receive",task:"Make time for people seeking advice",at:"home",scene:"talk",hours:2},
 ]};
 /** The day being worked and where: `pick` chooses among the days that fit. */
-export type Today = { pick: number; year: number; lon: number; lat: number; employer?: Institution; faith?: string; service?: string; lighterage?: "grain" | "cloth"; terminal?: boolean; steel?:boolean };
+export type Today = { pick: number; year: number; lon: number; lat: number; employer?: Institution; faith?: string; service?: string; lighterage?: string; terminal?: boolean; steel?:boolean };
 /** Work with a day of its own: steps in the trade's words, each somewhere,
  * and for the land a different day in each season. */
 export type Recipe = {
@@ -74,6 +78,10 @@ const OLD_GODS = [
 const recipes: Recipe[] = [
   ...futureRecipes,
   ...streetRecipes,
+  ...craftRecipes,
+  ...roadRecipes,
+  ...officeRecipes,
+  ...foundationRecipes,
   {
     ids:["boatwright"],skill:"crafting",wiki:["Boat building"],stations:["bench","woodpile"],
     rate: 1.5,
@@ -110,7 +118,7 @@ const recipes: Recipe[] = [
   },
   {
     ids:["dyer"],skill:"crafting",wiki:["Dyeing"],stations:["wash-tub","drying-rack"],
-    day:{title:"A day at the dyehouse",steps:[
+    day:{title:"Dyeing cloth",steps:[
       {name:"prepare",task:"Prepare the dye bath and sort the cloth",at:"workplace",scene:"craft",hours:2},
       {name:"dye",task:"Work cloth through dye and rinsing vats",at:"workplace",scene:"water",hours:4},
       {name:"dry",task:"Hang batches to dry and clean the vats",at:"workplace",scene:"craft",hours:2},
@@ -855,6 +863,35 @@ const recipes: Recipe[] = [
       steps: [{ name: "keep", task: "Serve whoever comes in, then count the till", at: "home", scene: "market", hours: 0 }],
     },
   },
+  // Not trades: the day of a player the start left at home (`state.start.kept`).
+  {
+    activities: ["Laid up"],
+    rises: 7,
+    skill: "speech",
+    wiki: ["Convalescence"],
+    day: {
+      title: "A day in bed",
+      steps: [
+        { name: "rest", task: "Rest and keep warm", at: "home", scene: "warm", hours: 3 },
+        { name: "caller", task: "Sit up for whoever comes to see you", at: "home", scene: "talk", hours: 1 },
+        { name: "sleep", task: "Sleep through the afternoon", at: "home", scene: "warm", hours: 3 },
+      ],
+    },
+  },
+  {
+    activities: ["Past work"],
+    rises: 7,
+    skill: "speech",
+    wiki: ["Old age"],
+    day: {
+      title: "A day about the house",
+      steps: [
+        { name: "fire", task: "See to the fire and the pot", at: "home", scene: "cook", hours: 2 },
+        { name: "caller", task: "Sit with whoever comes by", at: "home", scene: "talk", hours: 1 },
+        { name: "door", task: "Sit at the door and watch who passes", at: "door", scene: "talk", hours: 2 },
+      ],
+    },
+  },
   {
     activities: ["Household work", "Looking after the household", "Keeping the house"],
     rises: 5,
@@ -953,6 +990,15 @@ const recipes: Recipe[] = [
     wiki: ["Scribe", "Literacy"],
     day: [
       {
+        title: "Recording barley deliveries",
+        when: { years: [-3400, -500], bounds: [40, 29, 49, 36] }, exclusive: true,
+        steps: [
+          { name: "prepare", task: "Knead the clay and shape a tablet", at: "workplace", scene: "craft", hours: 1 },
+          { name: "count", task: "Mark each measure of barley with a reed", at: "workplace", scene: "craft", card: "scribe-barley", hours: 5 },
+          { name: "seal", task: "Roll the storekeeper’s seal across the damp clay", at: "workplace", scene: "craft", card: "scribe-seal", hours: 1 },
+        ],
+      },
+      {
         title: "A day of writing",
         steps: [
           { name: "prepare", task: "Make ready your writing things", at: "home", scene: "craft", hours: 1 },
@@ -963,9 +1009,9 @@ const recipes: Recipe[] = [
       {
         title: "Copying a text",
         steps: [
-          { name: "prepare", task: "Rule the lines and mix the ink", at: "home", scene: "craft", hours: 1 },
-          { name: "copy", task: "Copy the text, line by line", at: "home", scene: "craft", hours: 6 },
-          { name: "check", task: "Read it back against the original", at: "home", scene: "craft", card: "scribe-fee", hours: 1 },
+          { name: "prepare", task: "Rule the lines and mix the ink", at: "workplace", scene: "craft", hours: 1 },
+          { name: "copy", task: "Copy the text, line by line", at: "workplace", scene: "craft", hours: 6 },
+          { name: "check", task: "Read it back against the original", at: "workplace", scene: "craft", card: "scribe-fee", hours: 1 },
         ],
       },
       {
@@ -1016,14 +1062,26 @@ const recipes: Recipe[] = [
     rises: 7,
     skill: "speech",
     wiki: ["Teacher"],
-    day: {
-      title: "A day of teaching",
-      steps: [
-        { name: "prepare", task: "Set the day's lessons", at: "home", scene: "craft", hours: 1 },
-        { name: "teach", task: "Teach the children their letters and sums", at: "workplace", scene: "talk", hours: 5 },
-        { name: "visit", task: "Call on a family about a child who stays away", at: "client", client: true, scene: "talk", hours: 1 },
-      ],
-    },
+    day: [
+      {
+        title: "Keeping the schoolroom",
+        when: { years: [-2000, 1900] },
+        steps: [
+          { name: "prepare", task: "Trim quills, chalk the slates and set the day's copy lines", at: "home", scene: "craft", hours: 1 },
+          { name: "teach", task: "Hear the pupils recite their letters, verses and sums", at: "workplace", scene: "talk", card: "scholar-lecture", hours: 5 },
+          { name: "visit", task: "Call on a household about a missing pupil and check copybooks", at: "client", client: true, scene: "talk", card: "scholar-study", hours: 1 },
+        ],
+      },
+      {
+        title: "A day of teaching",
+        when: { years: [1900, 10001] },
+        steps: [
+          { name: "prepare", task: "Prepare the day's lesson plan and mark exercise books", at: "home", scene: "craft", hours: 1 },
+          { name: "teach", task: "Lead the morning classes and question the pupils at the board", at: "workplace", scene: "talk", card: "scholar-lecture", hours: 5 },
+          { name: "review", task: "Meet a parent and file the attendance register", at: "client", client: true, scene: "talk", card: "scholar-study", hours: 1 },
+        ],
+      },
+    ],
   },
   {
     activities: ["Standing watch"],
@@ -1065,7 +1123,7 @@ const recipes: Recipe[] = [
         title: "Training with weapons",
         steps: [
           { name: "arms", task: "See to your weapons", at: "home", scene: "craft", hours: 1 },
-          { name: "train", task: "Practise with the others", at: "wild", label: "the practice ground", scene: "walk", card: "watch-round", hours: 4 },
+          { name: "train", task: "Practise with the others", at: "wild", label: "the practice ground", scene: "walk", card: "warrior-train", hours: 4 },
           { name: "hall", task: "Eat and drink at your leader's table", at: "client", client: true, scene: "talk", hours: 2 },
         ],
       },
@@ -1601,7 +1659,7 @@ const fits = (w: When | readonly When[] | undefined, season: SeasonId, at?: Toda
 export function dayOf(recipe: Recipe, season: SeasonId, at?: Today): Day | undefined {
   if (!Array.isArray(recipe.day)) return "title" in recipe.day ? recipe.day : recipe.day[season];
   const days = recipe.day.filter((d) => fits(d.when, season, at));
-  return days[Math.floor((at?.pick ?? 0) * days.length)] ?? (recipe.activities?.includes("At the rite") ? householdVisits : recipe.day[0]);
+  return days.find((d) => d.exclusive) ?? days[Math.floor((at?.pick ?? 0) * days.length)] ?? (recipe.activities?.includes("At the rite") ? householdVisits : recipe.day[0]);
 }
 
 export function pieceOf(recipe: Recipe | undefined, season: SeasonId, at: Today | undefined, pick: number) {
@@ -1614,8 +1672,38 @@ const wardShift: Recipe = {
   rate: 1.3,
   day: { title: "A shift on the ward", steps: [
     { name: "supplies", task: "Collect clean cloths and fresh water", at: "supplies", scene: "haul", hours: 0.5 },
-    { name: "rounds", task: "Take water round the ward", at: "workplace", scene: "talk", hours: 2 },
+    { name: "rounds", task: "Take water round the ward", at: "workplace", scene: "talk", card: "hospital-ward", hours: 2 },
     { name: "beds", task: "Change the bedding and help patients settle", at: "workplace", scene: "tend", hours: 3 },
+  ] },
+};
+
+const physicianWardShift: Recipe = {
+  rises: 7, paid: "wage", skill: "foraging", wiki: ["Hospital", "History of medicine"],
+  rate: 2.8,
+  day: { title: "Hospital ward rounds", steps: [
+    { name: "rounds", task: "Examine the admitted patients on morning rounds", at: "workplace", scene: "talk", card: "hospital-ward", hours: 3 },
+    { name: "consult", task: "Review the worst fever cases at the ward desk", at: "workplace", scene: "talk", card: "heal-visit", hours: 2.5 },
+    { name: "prescribe", task: "Write prescriptions and check the dispensary stock", at: "supplies", scene: "craft", hours: 1.5 },
+  ] },
+};
+
+const surgeonWardShift: Recipe = {
+  rises: 7, paid: "wage", skill: "crafting", wiki: ["Surgery", "Hospital"],
+  rate: 2.6,
+  day: { title: "Surgical ward and dressings", steps: [
+    { name: "dress", task: "Clean wounds, change dressings and check splints", at: "workplace", scene: "craft", card: "surgeon-case", hours: 3 },
+    { name: "rounds", task: "Check post-operative and trauma patients on the ward", at: "workplace", scene: "talk", card: "hospital-ward", hours: 2.5 },
+    { name: "kit", task: "Clean the blades, linen bandages and instrument tray", at: "supplies", scene: "craft", hours: 1.5 },
+  ] },
+};
+
+const dispensaryShift: Recipe = {
+  rises: 7, paid: "wage", skill: "crafting", wiki: ["Apothecary", "Hospital pharmacy"],
+  rate: 1.8,
+  day: { title: "In the hospital dispensary", steps: [
+    { name: "compound", task: "Grind herbs and compound the doctors' prescriptions", at: "supplies", scene: "craft", card: "apothecary-counter", hours: 3 },
+    { name: "dispense", task: "Weigh out doses and carry draughts to the wards", at: "workplace", scene: "talk", card: "hospital-ward", hours: 2.5 },
+    { name: "stock", task: "Label jars and log the day's dispensary stores", at: "supplies", scene: "craft", hours: 1.5 },
   ] },
 };
 
@@ -1634,6 +1722,9 @@ const sanctuaryWork: Recipe = {
 };
 export const recipeFor = (kit: Livelihood, employer?: Institution) =>
   employer === "worship" && kit.fromBeliefs ? sanctuaryWork :
+  employer === "hospital" && kit.id === "physician" ? physicianWardShift :
+  employer === "hospital" && kit.id === "surgeon" ? surgeonWardShift :
+  employer === "hospital" && (kit.id === "pharmacist" || kit.id === "herbalist") ? dispensaryShift :
   employer === "hospital" && kit.activity === "Tending the sick" ? wardShift :
   recipes.find((r) => r.ids?.includes(kit.id)) ??
   recipes.find((r) => r.activities?.includes(kit.activity) || r.label?.test(kit.label));

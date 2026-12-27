@@ -216,45 +216,65 @@ def synagogue(spec=None, info=None):
 
 
 def galilean(s, info):
-    """A basilica facing Jerusalem: three doors in a stepped facade, pilasters,
-    carved lintels, the arched Syrian gable over the great door."""
+    """A Capernaum / Bar'am Galilean basilica facing Jerusalem: dressed ashlar
+    with fluted classical pilasters, carved pedimented lintels over three doors,
+    and an arched Syrian gable crowned by a terracotta pantile roof."""
     W = s['W']
     r = BASALT if s['look'] == 1 else LIME
-    wall_h = s.get('wall_h', 78)
-    rise = round(W * 0.26)
+    wall_h = s.get('wall_h', 82)
+    rise = round(W * 0.28)
     D = s.get('depth', 150)
-    roof_d = min(30, round(D * so.K * 0.4))
-    head = rise + roof_d + 10
-    c = C(W + 40, head + wall_h + 22)
+    roof_d = min(32, round(D * so.K * 0.42))
+    head = rise + roof_d + 12
+    c = C(W + 40, head + wall_h + 24)
     x0, base = 20, c.h - 6
     cx = x0 + W // 2
     eave = base - 8 - wall_h
-    gable_roof(c, cx, eave - rise, W, rise, roof_d, TILE)
+    gable_roof(c, cx, eave - rise, W, rise, roof_d, fp.tone_for('pantile', 'pantile'))
     face(c, x0, eave, W, base - 8 - eave, 'ashlar', r)
     pediment(c, cx, eave + 2, W, rise, 'ashlar', r)
     cornice(c, x0, eave, W, r, dentils=True)
-    # Syrian gable: an arched window under an arched fronton in the gable.
-    arch_window(c, cx, eave - rise + 18, 16, rise - 22, r, 'grille')
-    for i in range(-14, 15):
-        yy = eave - rise + 12 - round(math.sqrt(max(0, 196 - i * i)) * 0.5)
-        c.p(cx + i, yy, r[0]); c.p(cx + i, yy + 1, r[3])
-    pil = [x0 + 2, x0 + W - 8]
+    fp.cast_down(c, x0, x0 + W, eave + 6, 4, 0.36)
+    # Syrian gable: deep arched central window with radial conch shell & stone archivolt.
+    aw, ah = 18, max(18, rise - 22)
+    arch_window(c, cx, eave - rise + 18, aw, ah, r, 'grille')
+    for i in range(-15, 16):
+        yy = eave - rise + 14 - round(math.sqrt(max(0, 225 - i * i)) * 0.52)
+        c.p(cx + i, yy - 1, r[0]); c.p(cx + i, yy, r[1]); c.p(cx + i, yy + 1, r[4])
+    # Carved stone rosettes flanking the Syrian arch
+    if W >= 150:
+        for rx in (cx - W // 4, cx + W // 4):
+            ry = eave - rise // 3 - 4
+            c.rect(rx - 3, ry - 3, 7, 7, r[3])
+            c.rect(rx - 2, ry - 2, 5, 5, r[1])
+            c.p(rx, ry, r[0])
+    # Fluted classical pilasters with moulded Corinthian-style capitals & bases
+    pil = [x0 + 2, x0 + W - 9]
     side = s.get('doors', 3) == 3
     dw = 26
     sd = W // 4
     if side:
-        pil += [cx - sd // 2 - 2 - 6, cx + sd // 2 + 2]
+        pil += [cx - sd // 2 - 4, cx + sd // 2 - 2]
     for px in pil:
-        fp.raised(c, px, eave + 6, 6, base - 8 - eave - 6, r, 2)
-        c.rect(px - 1, eave + 6, 8, 3, r[0])
+        fp.raised(c, px, eave + 7, 7, base - 8 - eave - 7, r, 2)
+        c.rect(px + 2, eave + 12, 1, base - 20 - eave, r[4])
+        c.rect(px + 4, eave + 12, 1, base - 20 - eave, r[4])
+        c.rect(px - 2, eave + 7, 11, 4, r[1]); c.rect(px - 2, eave + 7, 11, 1, r[0])
+        c.rect(px - 1, base - 13, 9, 5, r[2]); c.rect(px - 1, base - 13, 9, 1, r[0])
+    # Central carved pedimented portal
     door_top = base - 8 - 50
-    carved_band(c, cx - dw // 2 - 6, door_top - 9, dw + 12, r)
+    carved_band(c, cx - dw // 2 - 7, door_top - 9, dw + 14, r)
+    # Triangular gable hood over central lintel
+    for k in range(7):
+        hw = round((dw // 2 + 8) * (1 - k / 7.0))
+        c.rect(cx - hw, door_top - 10 - k, 2 * hw, 1, r[2])
+        c.p(cx - hw, door_top - 10 - k, r[0]); c.p(cx + hw - 1, door_top - 10 - k, r[4])
     arch_door(c, cx, base - 8, dw, 50, r, 'square', band=3)
     if side:
         for sx in (cx - sd, cx + sd):
             carved_band(c, sx - 12, base - 8 - 40 - 8, 24, r, 'vine')
             arch_door(c, sx, base - 8, 16, 40, r, 'square', band=2)
-            arch_window(c, sx, eave + 12, 12, 16, r, 'grille')
+            arch_window(c, sx, eave + 12, 12, 18, r, 'grille')
     steps(c, cx, base, W + 8, 2, r, rise=4)
     ground_shadow(c, x0, x0 + W, base)
     return complete(c, info, x0, W, base, cx, 50, D)
@@ -403,38 +423,77 @@ def brody(s, info):
 
 
 def wooden(s, info):
-    """The wooden synagogue of the Polish-Lithuanian towns: a log hall under
-    a tiered, broken roof of silver shingle, low galleries along the front."""
+    """The Polish-Lithuanian Baroque wooden synagogue (Gwoździec / Wołpa style):
+    sweeping multi-tiered cedar-shingle roofs, twin corner alkierz pavilions,
+    paired round-headed sanctuary windows, and a carved timber veranda porch."""
     W = s['W']
     r = PINE
+    shingle_warm = ramp(46, 0.055, lift=-0.12)
     D = s.get('depth', 150)
-    wall_h = s.get('wall_h', 64)
-    c = C(W + 50, wall_h + 140)
-    x0, base = 25, c.h - 6
+    wall_h = max(72, s.get('wall_h', 74))
+    tiers = max(2, s.get('tiers', 2))
+    c = C(W + 56, wall_h + 152)
+    x0, base = 28, c.h - 6
     cx = x0 + W // 2
     top = base - wall_h
-    tiers = s.get('tiers', 2)
-    # the tiers rise from the back, the upper one smallest
-    t2 = top - 30
-    if tiers > 1:
-        fp.roof_band(c, x0 + 26, x0 + W - 26, t2 - 22, 26, 'shingle', SHINGLE, hip=0.9)
-        face(c, x0 + 34, t2 - 22, W - 68, 14, 'boards', r)
-        fp.cast_down(c, x0 + 34, x0 + W - 34, t2 - 21, 3, 0.4)
-    fp.roof_band(c, x0 - 6, x0 + W + 6, top, 34 if tiers > 1 else 44, 'shingle', SHINGLE, hip=0.5)
-    face(c, x0, top + 4, W, wall_h - 4, 'logs', r)
-    for k in range(2):
-        wx = x0 + W // 4 + k * W // 2
-        op.window(c, wx - 8, top + 14, 16, 22, frame='timber', infill='leaded')
-    # the gallery: a lean-to on posts across the front
-    gx0, gx1 = x0 + 8, x0 + W - 8
+    # Upper sweeping tiered roof rising proudly above a vertical boarded clerestory break
+    if tiers >= 2:
+        uw = max(68, W - 36)
+        ux0 = cx - uw // 2
+        t2 = top - 34
+        # Topmost baroque hipped shingle tier sitting cleanly on the clerestory eave
+        fp.roof_band(c, ux0 + 6, ux0 + uw - 6, t2 - 11, 30, 'shingle', shingle_warm, hip=0.68)
+        c.rect(ux0 + 26, t2 - 42, uw - 52, 3, shingle_warm[1])
+        for fx in (ux0 + 28, ux0 + uw - 28):
+            c.rect(fx, t2 - 49, 1, 8, GOLD[1]); c.p(fx, t2 - 50, GOLD[0])
+        # Boarded clerestory attic frieze seated on the lower roof ridge
+        face(c, ux0 + 14, t2 - 12, uw - 28, 16, 'boards', r)
+        fp.cast_down(c, ux0 + 14, ux0 + uw - 14, t2 - 11, 4, 0.45)
+        for wx in range(ux0 + 26, ux0 + uw - 26, 22):
+            c.rect(wx - 4, t2 - 8, 8, 8, VOID)
+            c.rect(wx - 5, t2 - 9, 10, 1, r[0])
+            c.rect(wx, t2 - 8, 1, 8, r[1])
+    # Main broad lower sweeping shingle roof seated directly on the sanctuary wall top
+    fp.roof_band(c, x0 - 8, x0 + W + 8, top + 3, 38, 'shingle', shingle_warm, hip=0.52)
+    # Main timber log sanctuary wall
+    face(c, x0, top + 2, W, wall_h - 2, 'logs', r)
+    fp.cast_down(c, x0, x0 + W, top + 3, 5, 0.42)
+    # Paired round-headed Baroque leaded sanctuary windows on the upper gallery level
+    n_win = 3 if W >= 170 else 2
+    for k in range(n_win):
+        wx = x0 + 26 + round((k + 0.5) * (W - 52) / n_win)
+        fp.window(c, 'roundhead', wx, top + 10, 14, 24, r, seed=k, glass='clear')
+    # Twin corner alkierz two-storey pavilions on medium & large synagogues!
+    if W >= 150:
+        pw = 28
+        for px0 in (x0 - 4, x0 + W - pw + 4):
+            py_top = top + 14
+            fp.roof_band(c, px0 - 3, px0 + pw + 3, py_top + 3, 20, 'shingle', shingle_warm, hip=0.82)
+            face(c, px0, py_top + 2, pw, base - py_top - 2, 'boards', r)
+            fp.cast_down(c, px0, px0 + pw, py_top + 3, 3, 0.42)
+            c.rect(px0, py_top + 2, 2, base - py_top - 2, r[1])
+            c.rect(px0 + pw - 2, py_top + 2, 2, base - py_top - 2, r[5])
+            fp.window(c, 'roundhead', px0 + pw // 2, py_top + 10, 10, 16, r, seed=px0, glass='clear')
+            op.window(c, px0 + pw // 2 - 5, base - 24, 10, 14, frame='timber', infill='leaded')
+    # Arcaded timber entrance porch (babiniec gallery) spanning between corner pavilions
+    gx0 = x0 + (26 if W >= 150 else 8)
+    gx1 = x0 + W - (26 if W >= 150 else 8)
     gy = base - 46
-    fp.roof_band(c, gx0 - 4, gx1 + 4, gy, 12, 'shingle', SHINGLE)
-    for px in range(gx0, gx1, (gx1 - gx0) // 5):
-        fp.raised(c, px, gy + 8, 4, base - gy - 8, r, 1)
-    c.rect(gx0, base - 14, gx1 - gx0, 2, r[1]); c.rect(gx0, base - 12, gx1 - gx0, 1, r[4])
-    arch_door(c, cx, base, 22, 40, r, 'square', wood=ramp(40, 0.06, lift=-0.16), band=2)
-    ground_shadow(c, x0, x0 + W, base)
-    return complete(c, info, x0 - 6, W + 12, base, cx, 40, D)
+    fp.roof_band(c, gx0 - 4, gx1 + 4, gy + 4, 12, 'shingle', shingle_warm)
+    fp.cast_down(c, gx0, gx1, gy + 4, 5, 0.45)
+    posts = max(3, (gx1 - gx0) // 24)
+    for k in range(posts + 1):
+        px = gx0 + round(k * (gx1 - gx0 - 4) / posts)
+        fp.raised(c, px, gy + 2, 4, base - gy - 2, r, 1)
+    # Turned wooden balustrade either side of the central doorway
+    for a, b_ in ((gx0 + 4, cx - 15), (cx + 15, gx1 - 4)):
+        if b_ > a + 4:
+            c.rect(a, base - 15, b_ - a, 2, r[1]); c.rect(a, base - 13, b_ - a, 1, r[4])
+            for xx in range(a + 2, b_ - 2, 4):
+                c.rect(xx, base - 12, 2, 10, r[2])
+    arch_door(c, cx, base, 22, 42, r, 'round', wood=ramp(40, 0.06, lift=-0.16), band=3)
+    ground_shadow(c, x0 - 4, x0 + W + 4, base)
+    return complete(c, info, x0 - 8, W + 16, base, cx, 42, D)
 
 
 # ------------------------------------------------------------------ fire temples
@@ -839,9 +898,10 @@ def marae(spec=None, info=None):
 
 
 def wharenui(spec=None, info=None):
-    """The meeting house gable-on: the carved bargeboards meeting under the
-    tekoteko, the porch deep under the roof, poupou panels down its sides,
-    the door and window in the shaded front wall."""
+    """The carved Māori meeting house (whare whakairo) gable-on: red-ochre
+    kowhaiwhai bargeboards (maihi) meeting beneath the tekoteko ancestor,
+    deep shadowed porch (mahau) with woven tukutuku panels, carved pare lintel,
+    amo side posts with paua-shell eyes, and central poupou ridge post."""
     s = {**dict(W=150, depth=170, carved=True), **(spec or {})}
     W, D = s['W'], s['depth']
     carved = s['carved']
@@ -849,69 +909,96 @@ def wharenui(spec=None, info=None):
     rise = round(W * 0.42)
     wall_h = 54
     roof_d = min(28, round(D * so.K * 0.35))
-    c = C(W + 40, wall_h + rise + roof_d + 40)
+    c = C(W + 40, wall_h + rise + roof_d + 44)
     x0, base = 20, c.h - 6
     cx = x0 + W // 2
     eave = base - wall_h
     top = eave - rise
     gable_roof(c, cx, top, W, rise, roof_d, fp.tone_for('thatch', 'reed') if carved else THATCH)
-    # the porch: its back wall in shade under the roof
+    # Recessed triangular porch back wall strictly masked inside the gable silhouette!
     pw = W - 18
-    face(c, cx - pw // 2, top + 6, pw, base - top - 6, 'boards', RAUPO)
-    for yy in range(top + 6, base):
-        half = min(pw / 2, (yy - top - 6) * (W / 2) / rise)
+    for yy in range(top + 4, base):
+        half = min(pw / 2, (yy - top - 2) * (W / 2) / rise)
         for xx in range(cx - pw // 2, cx + pw // 2):
             if abs(xx - cx) <= half:
-                fp.shade(c, xx, yy, 0.38 if yy < eave + 10 else 0.25)
+                is_seam = (xx - cx) % 6 == 0
+                if carved and yy >= eave + 4 and (xx - cx) % 14 in (4, 5, 6, 7, 8, 9):
+                    # Stepped woven tukutuku lattice panels between carved vertical slats!
+                    step = ((xx - cx) + (yy - eave)) % 4 == 0 or ((xx - cx) - (yy - eave)) % 4 == 0
+                    col = KAPA[2] if step else wood[4]
+                else:
+                    col = RAUPO[4 if is_seam else 3]
+                c.p(xx, yy, col)
+                fp.shade(c, xx, yy, 0.44 if yy < eave + 8 else 0.28)
+    # Painted kowhaiwhai heke rafters sloping down under the porch eaves
     if carved:
-        # painted rafters (heke) in the porch ceiling, kowhaiwhai scrolls
-        for i in range(-pw // 2 + 4, pw // 2 - 4, 6):
-            yy0 = top + 8 + round(abs(i) * rise / (W / 2))
-            for k in range(3):
-                c.p(cx + i, yy0 + k, KAPA[2] if k == 1 else KOKOWAI[3])
-    # door (left) and window (right) in the porch wall
+        for i in range(-pw // 2 + 4, pw // 2 - 4, 5):
+            yy0 = top + 6 + round(abs(i) * rise / (W / 2))
+            for k in range(5):
+                col = KAPA[1] if k == 2 and (i // 5) % 2 == 0 else KOKOWAI[2 if k < 3 else 4]
+                c.p(cx + i, yy0 + k, col)
+    # Central carved ridge post (pou mua / poutokomanawa) inside the porch
+    c.rect(cx - 3, top + 14, 7, base - top - 16, wood[3])
+    c.rect(cx - 3, top + 14, 2, base - top - 16, wood[1])
+    c.rect(cx + 3, top + 14, 1, base - top - 16, wood[5])
+    if carved:
+        for fy0 in range(eave + 4, base - 16, 16):
+            c.p(cx - 1, fy0, KAPA[0]); c.p(cx + 1, fy0, KAPA[0])
+            c.rect(cx - 1, fy0 + 3, 3, 2, VOID)
+    # Door (left) with carved pare lintel & window (right) in the shaded porch wall
     dx = cx - pw // 4
     arch_door(c, dx, base - 2, 18, 38, wood, 'square', wood=TOTARA, band=3)
-    op.raised(c, cx + pw // 4 - 10, base - 40, 20, 14, wood, 2)
-    c.rect(cx + pw // 4 - 7, base - 37, 14, 8, VOID)
-    # poupou: the carved side panels of the porch (amo at the front)
+    if carved:
+        # Carved pare lintel above door with paua-shell eyes
+        c.rect(dx - 13, base - 47, 26, 6, wood[2])
+        c.rect(dx - 13, base - 47, 26, 1, wood[0])
+        c.rect(dx - 13, base - 41, 26, 1, wood[5])
+        for px in (dx - 8, dx, dx + 8):
+            c.p(px - 1, base - 45, KAPA[0]); c.p(px + 1, base - 45, KAPA[0])
+    wx = cx + pw // 4
+    op.raised(c, wx - 11, base - 40, 22, 16, wood, 2)
+    c.rect(wx - 8, base - 37, 16, 10, VOID)
+    c.rect(wx - 8, base - 37, 16, 2, TOTARA[6])
+    # Carved amo side posts framing the porch mouth with paua-shell eyes
     for side in (-1, 1):
         px = cx + side * (W // 2 - 6) - 4
-        c.rect(px, eave - 6, 9, base - eave + 6, wood[3])
+        c.rect(px, eave - 6, 10, base - eave + 6, wood[3])
         c.rect(px, eave - 6, 2, base - eave + 6, wood[1])
-        c.rect(px + 8, eave - 6, 1, base - eave + 6, wood[5])
+        c.rect(px + 9, eave - 6, 1, base - eave + 6, wood[5])
         if carved:
             for k in range(3):
-                fy0 = eave + 2 + k * 18
-                c.rect(px + 2, fy0, 5, 3, wood[1])
-                c.p(px + 3, fy0 + 1, KAPA[1]); c.p(px + 5, fy0 + 1, KAPA[1])
-                c.rect(px + 3, fy0 + 5, 3, 2, VOID)
-                for j in range(8):
-                    c.p(px + 2 + j % 5, fy0 + 8 + j // 2, wood[4 if j % 2 else 2])
-    # maihi: the bargeboards, thick and painted, meeting at the apex
-    for i in range(-W // 2 - 4, W // 2 + 5):
-        yy = top + round(abs(i) * rise / (W / 2)) - 3
-        for k in range(6):
-            q = (1, 2, 2, 3, 4, 5)[k] if i < 0 else (2, 3, 3, 4, 5, 6)[k]
+                fy0 = eave + 2 + k * 17
+                c.rect(px + 2, fy0, 6, 4, wood[1])
+                c.p(px + 3, fy0 + 1, KAPA[0]); c.p(px + 6, fy0 + 1, KAPA[0])
+                c.rect(px + 3, fy0 + 5, 4, 2, VOID)
+                for j in range(10):
+                    c.p(px + 2 + j % 6, fy0 + 8 + j // 2, wood[4 if j % 2 else 2])
+    # Maihi: bold crimson & white kowhaiwhai bargeboards meeting at the gable apex
+    for i in range(-W // 2 - 5, W // 2 + 6):
+        yy = top + round(abs(i) * rise / (W / 2)) - 4
+        for k in range(7):
+            q = (0, 1, 2, 2, 3, 4, 5)[k] if i < 0 else (1, 2, 3, 3, 4, 5, 6)[k]
             col = wood[q]
-            if carved and k in (2, 3) and (i // 3) % 3 == 0:
-                col = KAPA[1 if i < 0 else 2]
+            if carved and k in (2, 3, 4) and ((i + k) // 3) % 3 == 0:
+                col = KAPA[0 if i < 0 else 1]
             c.p(cx + i, yy + k, col)
-        fp.shade(c, cx + i, yy + 6, 0.3)
-    # raparapa: the fingers at the bargeboards' feet
+        fp.shade(c, cx + i, yy + 7, 0.34)
+    # Raparapa: carved outstretched fingers at the bargeboards' feet
     for side in (-1, 1):
-        for j in range(3):
-            c.rect(cx + side * (W // 2 + 2 + j * 3) - (2 if side < 0 else 0), eave - 4 + j, 2, 5, wood[2])
-    # tekoteko: the ancestor at the apex
-    c.rect(cx - 4, top - 18, 9, 16, wood[2])
-    c.rect(cx - 3, top - 24, 7, 6, wood[2])
-    c.p(cx - 2, top - 22, KAPA[1]); c.p(cx + 2, top - 22, KAPA[1])
-    c.rect(cx - 1, top - 19, 3, 1, VOID)
-    c.rect(cx + 4, top - 18, 1, 16, wood[5])
-    c.rect(cx - 4, top - 10, 9, 1, wood[4])
+        for j in range(4):
+            c.rect(cx + side * (W // 2 + 2 + j * 3) - (2 if side < 0 else 0), eave - 4 + j, 2, 6, wood[1 if side < 0 else 2])
+    # Koruru carved mask & soaring tekoteko ancestor figure at the gable apex
+    c.rect(cx - 5, top - 2, 11, 9, wood[2]); c.rect(cx - 5, top - 2, 11, 1, wood[0])
+    c.p(cx - 3, top + 1, KAPA[0]); c.p(cx + 3, top + 1, KAPA[0]); c.rect(cx - 2, top + 4, 5, 2, VOID)
+    c.rect(cx - 4, top - 20, 9, 18, wood[2])
+    c.rect(cx - 3, top - 26, 7, 6, wood[1])
+    c.p(cx - 2, top - 24, KAPA[0]); c.p(cx + 2, top - 24, KAPA[0])
+    c.rect(cx - 1, top - 21, 3, 1, VOID)
+    c.rect(cx + 4, top - 20, 1, 18, wood[5])
+    c.rect(cx - 4, top - 11, 9, 1, wood[4])
     so.box(c, x0 + 4, base, W - 8, 3, 8, RAMPS['sandstone'])
     ground_shadow(c, x0, x0 + W, base)
-    return complete(c, info, x0 - 4, W + 8, base, dx, 38, D)
+    return complete(c, info, x0 - 5, W + 10, base, dx, 38, D)
 
 
 SWARD = ramp(128, 0.085, lift=-0.07)

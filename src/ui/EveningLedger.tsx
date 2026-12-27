@@ -3,6 +3,7 @@ import { gameAudio } from "../audio/director";
 import { formatHistoricalYear } from "../core/calendar";
 import { shownAs } from "../core/economy";
 import type { Evening } from "../core/types";
+import { skyAt } from "../core/sky/moment";
 import type { Weather } from "../core/weather";
 import { goodName } from "../content/economy/products";
 import type { Runtime } from "../runtime/session";
@@ -21,8 +22,6 @@ const noun = (runtime: Runtime, good: string) => {
   const h = s.households?.find((h) => h.members.includes(s.player.id));
   return goodName(good, h?.products?.[good] ?? h?.buys?.find((b) => b.good === good)?.product);
 };
-/** Days since a new moon, for a day number; any fixed start will do. */
-const moonAge = (day: number) => (day + 11) % 29.53;
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** A number that counts up once its row has arrived. */
@@ -281,9 +280,10 @@ export function EveningLedger({
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (!["Enter", " ", "Escape"].includes(e.key)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || !["Enter", " ", "Escape"].includes(e.key)) return;
       e.preventDefault();
       e.stopPropagation();
+      if (e.repeat) return;
       if (resting) {
         setResting(false);
         return;
@@ -299,12 +299,19 @@ export function EveningLedger({
   const dayOfSeason = (evening.day % 28) + 1;
   const year = setting?.year ?? engine.world.pack.year;
   return (
-    <div className="evening" role="dialog" aria-modal="true" aria-label="The day's account">
+    <div
+      className="evening"
+      role="dialog"
+      aria-modal="true"
+      data-modal="true"
+      aria-label="The day's account"
+      onKeyDown={(e) => { if (!e.metaKey && !e.ctrlKey && !e.altKey) { e.stopPropagation(); e.nativeEvent.stopPropagation(); } }}
+    >
       <SplashStars />
       <div
         className="evening-moon"
         aria-hidden="true"
-        style={{ ["--phase" as string]: moonAge(evening.day) / 29.53 }}
+        style={{ ["--phase" as string]: setting ? skyAt(setting, runtime.engine.state.clock).moon.age / 360 : 0.5 }}
       />
       <div className="evening-horizon" aria-hidden="true">
         <img

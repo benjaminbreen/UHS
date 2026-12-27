@@ -7,6 +7,11 @@ import type { StartBrief } from "../content/geography/types";
 
 export type KinKind = "partner" | "child" | "parent" | "sibling";
 
+export function partners(a: Actor, b: Actor) {
+  return a.relations?.some(r => r.kind === "partner" && r.other === b.id) ||
+    b.relations?.some(r => r.kind === "partner" && r.other === a.id);
+}
+
 /** What the player's own people remember of them: when each last spoke with
  * the player, when the player was last home, who is waiting on an answer. */
 export type KinState = {
@@ -29,6 +34,10 @@ export function kinOf(s: Snapshot): { actor: Actor; kind: KinKind }[] {
       ? [{ actor: a, kind: r.kind }]
       : [];
   });
+  const seenPartners = new Set(direct.filter((k) => k.kind === "partner").map((k) => k.actor.id));
+  for (const a of s.actors)
+    if (a.kind === "human" && !a.dead && a.id !== s.player.id && !seenPartners.has(a.id) && partners(s.player, a))
+      direct.push({ actor: a, kind: "partner" });
   // No sibling relation is recorded; a shared parent makes one.
   const parents = new Set(relations.filter((r) => r.kind === "parent").map((r) => r.other));
   const siblings = parents.size
@@ -135,7 +144,9 @@ export function nameBriefedPeople(s: Snapshot, brief?: StartBrief) {
   }
   const at = s.player.pos;
   const others = s.actors
-    .filter((a) => a.kind === "human" && !a.dead && (a.age ?? 30) >= 16 && a.householdId !== s.player.householdId && !kin.some((k) => k.actor.id === a.id))
+    // A fixed post or a vehicle would pull them out of the scene on the first tick.
+    .filter((a) => a.kind === "human" && !a.dead && !a.post && !a.watch && !a.guard && !a.mount &&
+      (a.age ?? 30) >= 16 && a.householdId !== s.player.householdId && !kin.some((k) => k.actor.id === a.id))
     .sort((a, b) => Math.hypot(a.pos.x - at.x, a.pos.y - at.y) - Math.hypot(b.pos.x - at.x, b.pos.y - at.y));
   for (const f of brief.figures ?? []) {
     // Of the nearest, whoever is closest to their age, so the face fits.

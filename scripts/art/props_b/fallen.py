@@ -23,6 +23,22 @@ def leaning(image, direction):
  return tilted
 
 
+def resting_tool(draw, v, facing):
+ from PIL import Image
+ im = draw(v)
+ # Keep the blade or teeth on the ground. The handle leans up to the support.
+ w,h = im.size
+ dx,dy = {'west':(-.35,.07),'east':(.35,.07),'north':(-.06,-.09),'south':(.06,.22)}[facing]
+ margin = round(h*.4)+1
+ out = Image.new('RGBA',(w+2*margin,h+2*margin))
+ for y in range(out.height):
+  row = round((y-margin-dy*(h-1))/(1-dy))
+  if 0 <= row < h:
+   out.paste(im.crop((0,row,w,row+1)),(margin+round((h-1-row)*dx),y))
+ ax,ay=im.info['anchor']; out.info['anchor']=out.info['shadowAnchor']=[ax+margin,ay+margin]
+ return out
+
+
 def milestone(v=0):
  c = Canvas(36, 15)
  p = RAMPS['limestone' if v == 0 else 'sandstone']

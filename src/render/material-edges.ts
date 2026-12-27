@@ -154,6 +154,7 @@ export function pathField(
     cell = sample(ix, iy)!;
   if (["garden", "park", "verge"].includes(cell.pavement ?? ""))
     return { coverage: 0, cross: 1.5, radius: 0 };
+  const soft = !!groundStyle()?.soft;
   // An earth court is an area, not a network reconstructed from soil cell centers.
   // So is an earth street and its footway, the trodden ground up to the fronts.
   const areaGround = (c: TopographyCell) => c.surface === "soil" &&
@@ -164,17 +165,11 @@ export function pathField(
   const area = materialCoverage(sample, x, y, cell.height, (c) => {
     if (!areaGround(c)) return 0;
     const patch = valueNoise((x + ox) * 16, (y + oy) * 16, 58, 619);
-    // Kept ground is whole; beaten/swept rural yards soften slightly so corners don't read as ruled boxes.
-    const softEarth = c.pavement === "yard" && (c.earth === "beaten" || c.earth === "swept");
-    return c.earth
-      ? softEarth
-        ? 0.86 + patch * 0.14
-        : 1
-      : c.pavement === "vacant"
-        ? 0.55 + patch * 0.45
-        : c.pavement === "yard"
-          ? 0.65 + patch * 0.35
-          : 1;
+    // Kept ground is whole; vacant ground is trodden earth with weeds in it.
+    // The soft look breaks a beaten or swept yard's edge a little, so its corners are not ruled.
+    if (soft && c.earth && c.pavement === "yard" && (c.earth === "beaten" || c.earth === "swept")) return 0.86 + patch * 0.14;
+    return c.earth ? 1 : c.pavement === "vacant" ? 0.55 + patch * 0.45
+      : c.pavement === "yard" ? 0.65 + patch * 0.35 : 1;
   }, self ? 1 : 0);
   const softArea =
     cell.pavement === "yard" ||
@@ -183,7 +178,7 @@ export function pathField(
       const p = sample(ix + dx, iy + dy)?.pavement;
       return p === "yard" || p === "vacant";
     });
-  const yardWobble = softArea ? margin(x, y, ox, oy) * 1.85 : 0;
+  const yardWobble = softArea ? margin(x, y, ox, oy) * (soft ? 1.85 : 1.4) : 0;
   const areaField: PathField = {
     coverage: clamp01((area - 0.2 + yardWobble) * 1.25),
     cross: 0.5,

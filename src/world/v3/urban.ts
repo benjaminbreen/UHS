@@ -1,7 +1,9 @@
 import { civicProfile, royalGround } from "../../content/settlements/civic";
 import { MARKET_COMPLEXES, marketComplexFor } from "../../content/settlements/markets";
 import type { GovComplexSpec, GovGroundArchetype } from "../../content/settlements/government";
-import { fairById, govRoomForRole, govVenueFor, marketVenueFor, palaceFor, worldsFairAt } from "../../content/fairs";
+import { scholarComplexFor, type ScholarComplexSpec, type ScholarGroundArchetype } from "../../content/settlements/scholarly";
+import { monasticProfile } from "../../content/settlements/monasteries";
+import { fairById, govRoomForRole, govVenueFor, marketVenueFor, palaceFor, scholarRoomForRole, scholarVenueFor, worldsFairAt } from "../../content/fairs";
 import type { StreetMaterial } from "../../content/settlements/streets";
 import { regionalLook } from "../../content/graphics/regional-looks";
 import { mediterraneanShrineFrame, watchtowerFrame, retainedTowerStyle } from "../../content/graphics/mediterranean-buildings";
@@ -131,7 +133,7 @@ export type UrbanSurface = {
   /** A walled yard round a church, with its trees and stones. */
   churchyard?(yard: Rect, church: Rect): void;
   /** A lamp, street tree or planter on the cell. */
-  furnish(piece: Furniture): void;
+  furnish(piece: Furniture, street?: boolean): void;
   /** Base ground of the built-up area: beaten earth or paving, with grass
    * left only where something plants it. */
   paintCity(holds: (x: number, y: number) => boolean): void;
@@ -185,6 +187,26 @@ export type UrbanSurface = {
     wingRects: readonly Rect[];
     wingDoors: readonly Point[];
     courtProps: GovComplexSpec["courtProps"];
+    seed: number;
+  }): void;
+  paintScholarDistrict?(spec: {
+    ground: PrecinctGround;
+    ward?: Rect;
+    gate?: Point;
+    id: string;
+    venueId: string;
+    scholarId: ScholarComplexSpec["id"];
+    name: string;
+    archetype: ScholarGroundArchetype;
+    enclosure: ScholarComplexSpec["enclosure"];
+    paving: ScholarComplexSpec["paving"];
+    heroRect: Rect;
+    heroDoor: Point;
+    outbuildingRects: readonly Rect[];
+    outbuildingDoors: readonly Point[];
+    courtProps: ScholarComplexSpec["courtProps"];
+    keeperRole: string;
+    scholarRoles: readonly string[];
     seed: number;
   }): void;
   wardDitch(grounds: Rect, ward: Rect, gate: Point, outward: Point, wet: boolean): void;
@@ -367,7 +389,8 @@ export function urbanNeighborhood(
         if (api.dry({ x: site.center.x + x, y: site.center.y + y, w: 1, h: 1 }, false)) dry++;
     return dry / all;
   })();
-  const form: typeof fabric = landShare > 0.45 ? fabric : {
+  const mon = pack.setting?.monastic ? monasticProfile(pack.setting.monastic) : undefined;
+  const baseForm: typeof fabric = landShare > 0.45 ? fabric : {
     ...fabric,
     tiers: [Math.min(3, fabric.tiers[0]), fabric.tiers[1], fabric.tiers[2]],
     verge: 0,
@@ -377,6 +400,7 @@ export function urbanNeighborhood(
     greenSpaces: (fabric.greenSpaces ?? 0) / 3,
     lattice: fabric.plan === "orthogonal" && !!fabric.streetWall,
   };
+  const form: typeof fabric = mon && baseForm.wall === "none" ? { ...baseForm, wall: mon.wall } : baseForm;
   const plotted = plottedTown(pack);
   const compound = compoundCity(pack);
   // A plotted town also builds the plain cottages its villages do.
@@ -461,7 +485,7 @@ export function urbanNeighborhood(
     site.profile.buildings,
     pack.setting?.year ?? 0,
   );
-  const precincts = precinctPlans(
+  const precincts = mon ? [] : precinctPlans(
     pack.setting!,
     venuesFor(pack.setting, carries),
     site.profile.radius,
@@ -483,8 +507,8 @@ export function urbanNeighborhood(
   const order = ["large", "medium", "small"] as const;
   const sanctuaryFrame = (s: (typeof order)[number]) =>
     (sanctuary?.recipe === "mediterranean-shrine" && mediterraneanShrineFrame(pack.setting, s)) || `religious-${sanctuary!.recipe}-${s}-0`;
-  const sanctuaryScales = sanctuary && (congregations.length || /-mosque$|^(chinese|japanese)-temple$|^mediterranean-shrine$/.test(sanctuary.recipe))
-    ? (sanctuary.drawnAt ? [sanctuary.drawnAt] : order.slice(order.indexOf(religiousScale(site.profile.radius)))).filter(s => buildingModels[sanctuaryFrame(s)])
+  const sanctuaryScales = sanctuary && (mon || congregations.length || /-mosque$|^(chinese|japanese)-temple$|^mediterranean-shrine$/.test(sanctuary.recipe))
+    ? (sanctuary.drawnAt ? [sanctuary.drawnAt] : mon ? [...order] : order.slice(order.indexOf(religiousScale(site.profile.radius)))).filter(s => buildingModels[sanctuaryFrame(s)])
     : [];
   // Where the culture walled its sanctuaries, the ground keeps room for the
   // precinct wall at the sides and back.
@@ -560,9 +584,9 @@ export function urbanNeighborhood(
     pack.buildings.filter(f => buildingScale(f) === size && buildingModels[f]).slice(0,1)) : [];
   const ranges = civicMarketFrame ? [civicMarketFrame, ...fallbackRanges] : fallbackRanges;
   const central = !decodeURIComponent(site.id).includes("@");
-  const seat = central && royalGround(pack.setting!, site.name ?? (site.home ? pack.setting!.location : ""),
+  const seat = !mon && central && royalGround(pack.setting!, site.name ?? (site.home ? pack.setting!.location : ""),
     site.profile.radius >= 52 ? rand("castle-seat") : 1, site.profile.radius);
-  const hall = central && civic.forecourt && ranges[0] ? (() => {
+  const hall = !mon && central && civic.forecourt && ranges[0] ? (() => {
     const { footprint, entrance } = buildingModel(ranges[0]);
     return { footprint, entrance };
   })() : undefined;
@@ -603,6 +627,23 @@ export function urbanNeighborhood(
     const [w, h] = model.footprint;
     requests.push({position:"outer", entries, sizes:[[w + 2, h + 2]]});
   }
+  const hasRail = site.rail ?? (!!zoning && site.profile.radius >= 40 && landShare > 0.45);
+  const scholar = central ? scholarComplexFor(pack.setting!, site.profile.radius, site.name ?? (site.home ? pack.setting!.location : "")) : undefined;
+  const scholarIndex = requests.length;
+  if (scholar) {
+    const pos = seat ? "outer" : scholar.spec.position;
+    requests.push({
+      position: pos,
+      entries: ["south", "west", "east"],
+      preferEntryOrder: true,
+      divertLane: scholar.tier === "grand" && !hasRail,
+      sizes: scholar.tier === "grand"
+        ? [[36, 26], [32, 24], [28, 22], [24, 20], [22, 18], [20, 16], [18, 15]]
+        : scholar.tier === "college"
+          ? [[28, 22], [24, 20], [22, 18], [20, 16], [18, 15]]
+          : [[14, 12], [12, 10]],
+    });
+  }
   const layout = composeUrban(
     site.id,
     site.center,
@@ -619,7 +660,7 @@ export function urbanNeighborhood(
     site.aspect,
     pack.year,
     requests,
-    site.rail ?? (!!zoning && site.profile.radius >= 40 && landShare > 0.45),
+    hasRail,
     lampFor(pack).street,
     api.river,
     rows,
@@ -1294,6 +1335,164 @@ export function urbanNeighborhood(
       piece: { name: `${worldsFair.name} Gate`, about: `The public entrance to ${worldsFair.name}.`, claim: "fair-gate",
         venueRoom: { venue: worldsFair.id, room: worldsFair.entry } } });
     api.paintForecourt({ x: point.x - 1, y: point.y, w: 3, h: 2 }, "slab");
+  }
+  const scholarGround = scholar ? layout.grounds[scholarIndex] : undefined;
+  if (scholar && scholarGround) {
+    const spec = scholar.spec;
+    const scholarVenue = scholarVenueFor(spec.id, `${site.id}:${seed}`);
+    if (scholar.tier === "school") {
+      const frame = buildingModels[spec.schoolFrame] ? spec.schoolFrame : spec.wingFrame;
+      if (buildingModels[frame]) {
+        const model = buildingModel(frame), [fw, fh] = model.footprint;
+        const fx = scholarGround.x + Math.max(1, Math.floor((scholarGround.w - fw) / 2));
+        const fy = scholarGround.y + 1;
+        const rect: Rect = { x: fx, y: fy, w: fw, h: fh };
+        const point: Point = { x: fx + model.entrance[0], y: fy + model.entrance[1] };
+        api.paintGround(scholarGround, spec.paving === "sand" ? "sand" : "paving", `scholar-${spec.id}`, spec.schoolLabel);
+        claimLandmark({
+          rect, yard: rect, frame, point, nx: 0, ny: -1, workPoint: point,
+          piece: {
+            name: spec.schoolLabel,
+            about: spec.about,
+            claim: `scholar-school-${spec.id}`,
+            venueRoom: { venue: scholarVenue.id, room: scholarRoomForRole("teacher") },
+          },
+        });
+        api.paintForecourt({ x: point.x - 1, y: point.y, w: 3, h: 2 }, spec.paving === "cobble" ? "cobble" : "slab");
+      }
+    } else {
+      const walledScholar =
+        (spec.enclosure === "cloister-wall" || spec.enclosure === "vermilion-wall" || spec.enclosure === "mudbrick-wall") &&
+        scholarGround.w >= 24 && scholarGround.h >= 18;
+      const wallMat = spec.enclosure === "mudbrick-wall" ? "mudbrick" : spec.enclosure === "vermilion-wall" ? "brick" : "limestone";
+      const rawWall = walledScholar ? wardCircuit(scholarGround, wallMat, `scholar-${spec.id}`, false, false, true) : undefined;
+      const wall = rawWall && rawWall.rect.w >= 20 && rawWall.rect.h >= 15 ? rawWall : undefined;
+      const ward = wall?.rect;
+      const gate = wall?.gates[0]?.opening[wall.gates[0].opening.length >> 1];
+      const inner: Rect = ward
+        ? { x: ward.x + 1, y: ward.y + 1, w: ward.w - 2, h: ward.h - 2 }
+        : { x: scholarGround.x + 1, y: scholarGround.y + 1, w: scholarGround.w - 2, h: scholarGround.h - 2 };
+      const mainCand = buildingModels[spec.mainFrame] ? spec.mainFrame : spec.wingFrame;
+      if (buildingModels[mainCand]) {
+        const mainModel0 = buildingModel(mainCand);
+        const heroFrame = mainModel0.footprint[0] <= inner.w ? mainCand : (buildingModels[spec.wingFrame] ? spec.wingFrame : mainCand);
+        const heroModel = buildingModel(heroFrame);
+        const [hw, hh] = heroModel.footprint;
+
+        const bm = buildingModels as Record<string, ReturnType<typeof buildingModel> | undefined>;
+        const leftFrame = bm[spec.wingFrame] ? spec.wingFrame : spec.outbuildingFrame;
+        const rightFrame = scholar.hasObservatory && bm[spec.observatoryFrame]
+          ? spec.observatoryFrame
+          : scholar.hasConservatory && bm[spec.outbuildingFrame]
+            ? spec.outbuildingFrame
+            : leftFrame;
+        const rightLabel = rightFrame === spec.observatoryFrame ? scholar.observatoryName
+          : rightFrame === spec.outbuildingFrame ? scholar.outbuildingName
+          : scholar.wingName;
+        const rightRoom = rightFrame === spec.observatoryFrame ? "observatory"
+          : rightFrame === spec.outbuildingFrame ? "garden"
+          : "lecture";
+        const rightClaim = rightFrame === spec.observatoryFrame ? `scholar-observatory-${spec.id}` : `scholar-wing-${spec.id}`;
+        const lm = bm[leftFrame];
+        const rm = bm[rightFrame];
+        const overOf = (m?: ReturnType<typeof buildingModel>) => {
+          if (!m) return 3;
+          const visH = m.anchor[1] - (m.visible?.[1] ?? 0);
+          return Math.max(2, Math.ceil((visH - m.footprint[1] * 16) / 16));
+        };
+        const maxOh = Math.max(lm?.footprint[1] ?? 0, rm?.footprint[1] ?? 0);
+        const maxOver = Math.max(overOf(lm), overOf(rm));
+        const rOver = overOf(rm);
+        const deepQuad = Boolean(rm) && inner.h >= hh + (rm?.footprint[1] ?? 0) + rOver + 2;
+        const sideBySide = !deepQuad && Boolean(rm) && inner.w >= hw + (rm?.footprint[0] ?? 0) + 1;
+
+        const padX = sideBySide && inner.w < hw + (rm?.footprint[0] ?? 0) + 4 ? 0 : 1;
+        const hx = sideBySide
+          ? inner.x + padX
+          : inner.x + Math.max(1, Math.floor((inner.w - hw) / 2));
+        const hy = inner.y + 1;
+        const heroRect: Rect = { x: hx, y: hy, w: hw, h: hh };
+        const heroDoor: Point = { x: hx + heroModel.entrance[0], y: hy + heroModel.entrance[1] };
+        claimLandmark({
+          rect: heroRect, yard: heroRect, frame: heroFrame, point: heroDoor, nx: 0, ny: -1, workPoint: heroDoor,
+          piece: {
+            name: scholar.heroName,
+            about: spec.about,
+            claim: `scholar-complex-${spec.id}`,
+            venueRoom: { venue: scholarVenue.id, room: scholarVenue.entry },
+          },
+        });
+        reserve({ x: heroDoor.x - 2, y: heroDoor.y, w: 5, h: 2 });
+
+        const outbuildingRects: Rect[] = [];
+        const outbuildingDoors: Point[] = [];
+        const placeOut = (frame: string, label: string, room: string, claimTag: string, ox: number, oy: number) => {
+          if (!bm[frame]) return false;
+          const m = buildingModel(frame), [ow, oh] = m.footprint;
+          const r: Rect = { x: ox, y: oy, w: ow, h: oh };
+          if (r.x < inner.x || r.x + r.w > inner.x + inner.w || r.y < inner.y || r.y + r.h > inner.y + inner.h - 1) return false;
+          if (!free({ ...r, h: oh + 1 })) return false;
+          const d: Point = { x: ox + m.entrance[0], y: oy + m.entrance[1] };
+          claimLandmark({
+            rect: r, yard: r, frame, point: d, nx: 0, ny: -1, workPoint: d,
+            piece: {
+              name: label,
+              about: `${label} of ${scholar.districtName}.`,
+              claim: claimTag,
+              venueRoom: { venue: scholarVenue.id, room },
+            },
+          });
+          reserve({ x: d.x - 1, y: d.y, w: 3, h: 2 });
+          outbuildingRects.push(r);
+          outbuildingDoors.push(d);
+          return true;
+        };
+
+        // Keep outbuilding roofs clear of the Hero Hall above them; flank side-by-side on compact quads.
+        if (deepQuad && rm) {
+          const wyR = Math.max(hy + hh + rOver, inner.y + inner.h - rm.footprint[1] - 1);
+          const wyBoth = Math.max(hy + hh + maxOver, inner.y + inner.h - maxOh - 1);
+          if (lm && inner.h >= hh + maxOh + maxOver + 2 && inner.w >= lm.footprint[0] + rm.footprint[0] + 6) {
+            placeOut(leftFrame, scholar.wingName, "scriptorium", `scholar-wing-${spec.id}`, inner.x + 1, wyBoth);
+            placeOut(rightFrame, rightLabel, rightRoom, rightClaim, inner.x + inner.w - rm.footprint[0] - 1, wyBoth);
+          } else if (inner.w >= rm.footprint[0] + 4) {
+            placeOut(rightFrame, rightLabel, rightRoom, rightClaim, inner.x + inner.w - rm.footprint[0] - 1, wyR);
+          }
+        } else if (sideBySide && rm) {
+          const oy = hy + Math.max(0, hh - rm.footprint[1]);
+          placeOut(rightFrame, rightLabel, rightRoom, rightClaim, inner.x + inner.w - rm.footprint[0] - padX, oy);
+        }
+        if (wall) standCircuit(wall, "a");
+        if (api.paintScholarDistrict) {
+          api.paintScholarDistrict({
+            ground: scholarGround,
+            ward,
+            gate,
+            id: `scholar-${spec.id}`,
+            venueId: scholarVenue.id,
+            scholarId: spec.id,
+            name: scholar.districtName,
+            archetype: spec.archetype,
+            enclosure: spec.enclosure,
+            paving: spec.paving,
+            heroRect,
+            heroDoor,
+            outbuildingRects,
+            outbuildingDoors,
+            courtProps: spec.courtProps,
+            keeperRole: spec.keeperRole,
+            scholarRoles: spec.scholarRoles,
+            seed: Math.floor(rand("scholar-ground") * 997),
+          });
+        } else {
+          api.paintGround(scholarGround, spec.paving === "sand" ? "sand" : "paving", `scholar-${spec.id}`, scholar.districtName, undefined, ward);
+        }
+        const stone = spec.paving === "cobble" ? "cobble" : "slab";
+        api.paintForecourt(scholarGround.approach, stone);
+        api.paintForecourt({ x: heroDoor.x - 2, y: heroDoor.y, w: 5, h: 2 }, stone);
+        for (const od of outbuildingDoors) api.paintForecourt({ x: od.x - 1, y: od.y, w: 3, h: 2 }, stone);
+      }
+    }
   }
   for (const ground of layout.grounds) {
     if (!ground) continue;
@@ -2136,7 +2335,7 @@ export function urbanNeighborhood(
   for (const piece of layout.furniture) {
     if (form.motor && piece.x >= plaza.x - 1 && piece.x <= plaza.x + plaza.w &&
       piece.y >= plaza.y - 1 && piece.y <= plaza.y + plaza.h + 6) continue;
-    api.furnish(piece);
+    api.furnish(piece, true);
   }
   api.paintCity((x, y) => layout.holds(x, y, 1));
   return [...lots, ...watchtowers];

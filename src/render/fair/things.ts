@@ -1,6 +1,7 @@
 import { box, drum } from "../ship/things";
 import { exhibitIcon, exhibitItem, stamp } from "./items";
 import { paintPalaceDecor } from "./palace";
+import { paintSkyInstrument } from "./sky-instruments";
 import { fairById, fairFind } from "../../content/fairs";
 import { louisQuatorze, type PalaceStyle } from "../../content/palaces/styles";
 import { hash } from "../../core/random";
@@ -67,6 +68,7 @@ export function paintFairCase(display: FairCase) {
 }
 
 export function paintFairThing(art: string, w: number, h: number, v: number, tint?: string, labelled = true, style?: PalaceStyle, stocked = true): FairSprite | undefined {
+  if (art.startsWith("sky:")) return paintSkyInstrument(art.slice(4));
   const W = w * 16, H = h * 16, pad = 8;
   const make = (rise: number): FairSprite & { X: number; Y: number } => ({ r: new Raster(W + pad * 2, H + rise + pad + 4), ox: pad, oy: rise, X: pad, Y: rise });
   const t = tint ? ramp(tint) : undefined;
@@ -1218,15 +1220,15 @@ function stall(v: number, cls = ""): FairSprite {
   return { r, ox: X, oy: Y };
 }
 
-/** An exhibit's picture from its sprite name, `made:exhibit:<fair>:<area>:<find>:<w>x<h>:<n>` with `:wall` when it hangs:
+/** An exhibit's picture from its sprite name, `made:exhibit:<fair>:<area>:<find>:<w>x<h>:<n>`, with `:wall` when it hangs and `:sky:<look>` for an observatory's instrument:
  * drawn as the area would draw it, the middle of the foot of the picture at the middle of the foot of its nearest left cell. */
 export function exhibitPicture(frame: string) {
-  const m = /^made:exhibit:([^:]+):([^:]+):([^:]+):(\d+)x(\d+):(\d+)(:wall)?$/.exec(frame);
+  const m = /^made:exhibit:([^:]+):([^:]+):([^:]+):(\d+)x(\d+):(\d+)(:wall)?(:sky:[a-z]+)?$/.exec(frame);
   const fair = m && fairById(m[1]), area = fair?.areas.find((a) => a.id === m![2]), f = m && fairFind(m[3]);
   if (!m || !fair || !f) return undefined;
   const palace = area?.kind === "gallery" && (area.look ?? fair.look) === "palace", style = palace ? { ...(fair.palace ?? louisQuatorze), ...area?.palace } : undefined;
   const w = Number(m[4]), h = Number(m[5]);
-  const s = paintFairThing(f.art, w, h, Number(m[6]) / 10, f.tint, (style?.order ?? "classical") === "classical", style);
+  const s = paintFairThing(m[8]?.slice(1) ?? f.art, w, h, Number(m[6]) / 10, f.tint, (style?.order ?? "classical") === "classical", style);
   if (!s) return undefined;
   // On a palace wall a hung thing has a bay to itself: in the middle of it, at eye height.
   const hung = !!m[7] && palace, mid = s.ox + 8 - (hung ? (3 - w) * 8 : 0), half = Math.max(mid, s.r.w - mid), foot = Math.min(s.r.h, s.oy + h * 16), out = new Raster(half * 2, foot + (hung ? 30 : 0));

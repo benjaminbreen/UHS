@@ -34,7 +34,7 @@ const json = (body: unknown, status = 200) =>
     },
   });
 const requestSchema = z
-  .object({ prompt: z.string().trim().min(1).max(2000) })
+  .object({ prompt: z.string().trim().min(1).max(2000), previous: z.string().max(500).optional() })
   .strict();
 // The model picks only what a description can settle. Climate, culture,
 // footprint and fabric at that date come from settingFor, which reads the
@@ -65,7 +65,8 @@ const weaverSchema = z
     vessel: z.enum(vessels).optional(),
     ...startBriefSchema.omit({ work: true }).shape,
   })
-  .strict();
+  .strict()
+  .required({ hook: true, choices: true });
 const digest = (s: string) => createHash("sha256").update(s).digest();
 const requestedName = (prompt: string) => {
   const match = /\b(?:I am|I'm|my name is|play as)\s+((?!A\b|An\b|The\b)[A-Z][\p{L}]+(?:[-'’][A-Z]?[\p{L}]+)*(?:\s+[A-Z][\p{L}]+(?:[-'’][A-Z]?[\p{L}]+)*)?)/u.exec(prompt);
@@ -89,7 +90,7 @@ export async function worldWeaver(
     return json(
       {
         error:
-          "World Weaver is not configured on this server. Procedural mode works without it.",
+          "World Weaver is not configured on this server. Choose Create offline to play.",
       },
       503,
     );
@@ -124,7 +125,16 @@ export async function worldWeaver(
     );
   }
   const local = resolveSetting(input.prompt);
-  if (!("error" in local) && (local.setting.situation || local.setting.placeId === "overlook-hotel")) return json({ setting: local.setting });
+  if ("setting" in local && local.authored) return json({ setting: local.setting });
+  // What the reply cannot change: the server stages these from the local reading whatever the model returns.
+  const read = "setting" in local ? local.setting : undefined, fair = read?.below === "fair" ? fairById(read.venue ?? "") : undefined;
+  const staged = [
+    read?.situation?.landform === "islet" ? "on a tiny island" : read?.situation?.landform === "open-ocean" ? "adrift on open water"
+      : read?.situation && read.situation.camp !== "none" ? `in a ${read.situation.camp} camp` : "",
+    read?.below === "fair" ? fair && !fair.generated ? `inside ${fair.name}` : ""
+      : read?.below ? { cave: "in a cave", sewer: "in a sewer", mine: "down a mine", ship: "aboard a vessel", tomb: "inside a tomb", prison: "in prison", catacomb: "in the catacombs" }[read.below] : "",
+    read?.startIn && !read.venueRoom ? `inside a ${{ home: "house", hall: "public hall", temple: "place of worship", tavern: "tavern", bath: "bath house", school: "school", hospital: "hospital", university: "university", library: "library", observatory: "observatory", theatre: "theatre", hotel: "hotel", outside: "" }[read.startIn]}` : "",
+  ].filter(Boolean);
   const q = normalize(input.prompt),
     matches = places.filter((p) =>
       [p.name, ...p.aliases].some((a) => q.includes(normalize(a))),
@@ -158,14 +168,20 @@ THE PERSON.
 - ailment: an illness the person starts the game already sick with, only when the description asks for one ("the Black Death", "dying of smallpox", "a plague victim"). "plague" is bubonic plague; "flux" is dysentery or cholera; "fever" covers malaria, typhus, typhoid and influenza; "cough" is a chest cold or pneumonia; "break" is a broken arm. For plague choose a place and year it struck (Florence or London 1348, London 1665, Marseille 1720, Bombay 1897) unless the description names others. Otherwise null; a plague doctor treats the plague and does not have it.
 - weather: the weather of the first morning, only when the description asks for it or the moment is known for it: "snow", "blizzard", "hail", "storm" (thunder), "rain", "dust" (a dust or sand storm), "clear". Choose a place where it can happen; snow and blizzards open in winter, hail in spring, storms in summer, and it is granted only where the local weather can produce it. Otherwise null.
 - community: one short phrase for their household or group, or "".
-- hook: one or two sentences, second person, present tense, on what makes this particular day matter.
+- hook: one or two sentences, second person, present tense. Put the player in a specific immediate predicament they can act on where they stand.
+- choices: two or three distinct responses possible here. Each reveals something different in its outcome and opens its own followUp. Give each branch a natural deadline (within, 10 to 180 minutes to decide after the discovery), one sentence for what happens if missed, and two new choices that act on that discovery and resolve it differently. For a cosmonaut with a silent radio, checking the clock could reveal a missed contact window, while listening could uncover a faint call sign. Let the next decision affect recovery.
+- At both stages use short verb labels, one-sentence second-person outcomes and different efforts. rush costs 5 minutes and 8 fatigue, steady costs 20 minutes and 2 fatigue, wait takes 45 minutes and relieves 4 fatigue.
+- at and who, on the first choices only: when a response means going somewhere or to someone, set one of them, never both. at is the kind of building it leads to: "home" (only the player's own house), "hall", "temple", "tavern", "bath", "school" or "theatre". who is the person it goes to: a name exactly as in kin or figures, or "boss" for whoever the player answers to at work (a master, foreman, steward, officer), or "neighbour" for an adult of a nearby household. The game supplies the boss and the neighbour as real people of the town, so use them for a master, employer, supplier, customer or friend you have not named; another person's house or shop is reached through who, not at. The game shows the way, and that followUp can be answered only once the player is there, so write the outcome as setting off and the followUp as what they find on arrival, and give it at least 45 minutes. Leave both null for a response made where the player stands. At least one response should lead somewhere or to someone, unless the player cannot leave where they are.
+- Slots: you do not know what the game will generate for this person's product or fields. In labels, outcomes and missed (never in hook), where the text refers to what they make or sell write {good}, and to what grows in their fields {crop}, instead of guessing a word: "count the {good} again", "the {crop} is ready". {boss} is the title of whoever they answer to and {work} what their days are spent doing ("baking"). Capitalise a slot only to start a sentence.
+- effect: trust or distrust changes the first person in moment.with by one point, or in the followUp of a response with who, that person. Use only for that person, on land. earn or pay changes one coin, receiveBread or giveBread one loaf. Use only when appropriate to this life and period. In a space capsule only, earlyReturn or lateReturn moves splashdown 90 minutes earlier or later. Otherwise use null. Give each branch a tangible tradeoff where possible. Always include an option requiring no possessions or companion. Never promise other game changes or invent a reward. A missed deadline closes that opportunity.
 - aim: what this person wants from their life in one sentence (text), why (reason) and how they go about it (means). A king wants a king's things.
 - kin: the parent, partner, child or sibling who share their roof at this place, by real name for a named figure; at most four. Empty when they are away from home that day.
 - figures: up to four famous or notable people who would be close by that day (Hephaestion beside Alexander), with role, sex and age that year. tie is what they are to the player as it reads after "your": "husband", "oldest friend", "jailer", "rival". about is one or two sentences on who they are and what they think and want on this day, written about them in the third person and naming the player by name, never "you". Always give age. Family who are in the scene but do not live under the player's roof there go here, not in kin (Gregory Bateson beside Margaret Mead at a conference: tie "husband"). Empty for an ordinary start unless someone notable is passing through.
 - tidings: up to four one-sentence items people there and then would be talking about. Real news of the wider world first (who rules, a war, a death, a discovery), then the everyday talk of that season: prices, a shortage, a tax, a strike, how the roads, post or buses are running, the weather that year. Never news about the player as if they were someone else.
 - documented: true where the record says it, false where you filled it in.
 All text is plain modern English, no period voice.
-Catalog: ${JSON.stringify(candidates)}
+${staged.length ? `ALREADY STAGED. The game has read this description as a start ${staged.join(", ")} and will stage that whatever you return. Choose a place and year where it fits, and set the hook, moment and choices there.\n` : ""}Catalog: ${JSON.stringify(candidates)}
+${input.previous ? `The player asked for another version. Keep every constraint of the original request. Choose a different predicament and vary unspecified details. Previous scene to avoid: ${JSON.stringify(input.previous)}` : ""}
 Request id (vary your year and name with it): ${randomUUID()}
 User description: ${input.prompt}`;
   const model = env.UHS_WORLD_WEAVER_MODEL ?? "gpt-6-luna";
@@ -199,7 +215,7 @@ User description: ${input.prompt}`;
       return json(
         {
           error:
-            "The model provider could not complete the request. Your description is preserved; procedural mode is available.",
+            "The model provider could not complete the request. Your description is saved here. Try again or choose Create offline.",
         },
         502,
       );
@@ -223,8 +239,10 @@ User description: ${input.prompt}`;
       settlement: chosen.settlement,
       architecture: chosen.architecture,
     };
-    const { figure, sex, hook, aim, kin, figures, tidings, moment } = chosen;
-    const brief = startBriefSchema.parse(JSON.parse(JSON.stringify({ figure: figure || undefined, work: chosen.work, sex, hook, aim,
+    const { figure, sex, choices, aim, kin, figures, tidings, moment } = chosen;
+    // The hook is read before the town exists, so a slot the model left in it gets a plain word.
+    const hook = chosen.hook.replace(/\{(\w+)\}/g, (_, slot: string) => ({ boss: "master", good: "goods", crop: "crop", work: "work" })[slot.toLowerCase()] ?? slot);
+    const brief = startBriefSchema.parse(JSON.parse(JSON.stringify({ figure: figure || undefined, work: chosen.work, sex, hook, choices, aim,
       kin: kin?.length ? kin : undefined, figures: figures?.length ? figures : undefined, tidings: tidings?.length ? tidings : undefined, moment })));
     const asked = chosen.vessel ? "ship" : chosen.below ?? ("error" in local ? undefined : local.setting.below);
     // A palace start is worked out again for the place and year chosen here, and also from who the person turned out to be:
@@ -244,19 +262,23 @@ User description: ${input.prompt}`;
       ...(Object.keys(brief).length ? { brief } : {}),
       ...(below ? { below } : {}),
       ...(venue ? { venue: venue.id } : {}),
-      ...(chosen.vessel ? { ship: chosen.vessel } : {}),
+      ...(below === "ship" ? { ship: chosen.vessel ?? ("setting" in local ? local.setting.ship : undefined) } : {}),
       ...(condition ? { condition } : {}),
       ...(ailment ? { ailment } : {}),
       ...(weather ? { weather } : {}),
       ...(weather && weatherSeason[weather] ? { season: weatherSeason[weather] } : {}),
+      ...("setting" in local && local.setting.date ? { date: local.setting.date, season: local.setting.season } : {}),
       ...(chosen.age ? { character: { age: chosen.age, hunger: 10, fatigue: 2 } } : {}),
+      // A named film or play is left out: its keyword may be the subject here ("a sailor on the Potemkin").
+      ...("setting" in local && local.setting.startIn && !local.setting.venueRoom ? { startIn: local.setting.startIn } : {}),
     });
-    return json({ setting: chosen.situation ? applySituation(setting, chosen.situation) : setting });
+    const situation = ("setting" in local && local.setting.situation) || chosen.situation;
+    return json({ setting: situation ? applySituation(setting, situation) : setting });
   } catch {
     return json(
       {
         error:
-          "World Weaver timed out or returned an unusable setting. Your description is preserved; procedural mode is available.",
+          "World Weaver timed out or returned an unusable setting. Your description is saved here. Try again or choose Create offline.",
       },
       502,
     );

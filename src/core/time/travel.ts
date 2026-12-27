@@ -28,6 +28,7 @@ export class TimeTravel {
   >();
   currentYear: number;
   arrival?: Arrival;
+  generation = 0;
   constructor(public origin: Engine) {
     const setting = this.origin.world.pack.setting;
     if (!setting) throw Error("Time travel requires a geographic world.");
@@ -41,6 +42,7 @@ export class TimeTravel {
   rebase(engine: Engine) {
     this.origin = engine;
     this.currentYear = engine.world.pack.setting!.year;
+    this.generation++;
     this.checkpoints.clear();
     this.arrival = undefined;
   }

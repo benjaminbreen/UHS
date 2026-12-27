@@ -141,6 +141,13 @@ const cellsAround = (at: Point, [left, right, behind, front]: [number, number, n
 /** The cells a placed sprite covers, for things drawn without a prop entry. */
 export const spriteVisualCells = (sprite: string | undefined, at: Point) => cellsAround(at, spriteReach(sprite));
 
+export function facingPropFrame(sprite: string, at: Point, target?: Point): string {
+  if (!target || !/^study-propb-(spade|rake|pitchfork|wheelbarrow)-\d+$/.test(sprite)) return sprite;
+  const dx = target.x - at.x, dy = target.y - at.y;
+  if (!dx && !dy) return sprite;
+  return sprite + "-" + (Math.abs(dx) > Math.abs(dy) ? dx < 0 ? "west" : "east" : dy < 0 ? "north" : "south");
+}
+
 /** Tiles covered by the readable silhouette of a placed prop. This is an art
  * composition envelope, not its movement collision footprint. */
 export function propVisualCells(key: string, at: Point, sprite?: string): Point[] {

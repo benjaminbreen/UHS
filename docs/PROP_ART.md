@@ -263,6 +263,8 @@ they jump.
 Every metric is compared against the median for its own kind, so a building
 is judged against buildings.
 
+Spades, rakes and pitchforks have four resting views per material. The blade or tines stay on the ground as the shaft leans toward its support. On the wheelbarrow the direction names the wheel end. Each view has its own ground pivot and baked shadows.
+
 ## Reviewing
 
 Open the prop lab (`/prop-lab`, or Settings → Prop lab) and tick **A/B compare**: the older

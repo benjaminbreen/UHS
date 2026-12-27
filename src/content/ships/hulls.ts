@@ -31,6 +31,24 @@ export const hulls: readonly Hull[] = [
   { ...SEALED, id: "void", kind: "nowhere", label: "The void", medium: "stars", years: [-1000000, 10000], length: 14, beam: 10, people: [],
     note: "A floor among the stars, for a vision or a place no setting covers. Fiction, not a place." },
   {
+    id: "roundship", kind: "roundship", label: "Merchant roundship",
+    years: [-1200, 1450], where: [at.mediterranean, at.europe, [-10, 22, 42, 46]],
+    length: 26, beam: 8, masts: [0.24, 0.54], below: ["hold"],
+    poop: 0.24, forecastle: 0.1, freeboard: 34, look: "oiled", head: "scroll",
+    people: ["round-master", "round-sailor", "round-helmsman", "round-merchant"],
+    weight: 3,
+    note: "Broad-beamed wooden merchantman of the ancient and medieval Mediterranean and European coast: deep cargo hold, deck awnings, and rowing tender.",
+  },
+  {
+    id: "carrack", kind: "square-rigger", label: "Carrack",
+    years: [1380, 1580], where: [at.mediterranean, at.europe, ATLANTIC],
+    length: 32, beam: 9, masts: [0.2, 0.5, 0.74], below: ["hold"],
+    poop: 0.3, forecastle: 0.22, freeboard: 44, ports: "painted", look: "varnish", head: "lion",
+    people: ["sailor", "bosun", "helmsman", "officer", "ship-cook", "ship-boy", "merchant-aboard", "carpenter-aboard"],
+    weight: 3,
+    note: "High-sided late medieval and Renaissance Mediterranean and Atlantic merchantman carrying silk, spices, wine and bulk grain.",
+  },
+  {
     id: "galleon", kind: "square-rigger", label: "Galleon",
     years: [1540, 1690], where: EUROPEAN_SEAS,
     length: 34, beam: 9, masts: [0.2, 0.5, 0.74], below: ["gundeck", "hold"],
@@ -59,7 +77,7 @@ export const hulls: readonly Hull[] = [
   },
   {
     id: "junk", kind: "junk", label: "Junk",
-    years: [960, 1920], where: [at.china, at.southeastAsia, [118, 22, 131, 34]],
+    years: [-200, 1950], where: [at.china, at.southeastAsia, [118, 22, 146, 46]],
     length: 32, beam: 10, masts: [0.27, 0.5, 0.8], below: ["compartments"],
     poop: 0.24, forecastle: 0.1, freeboard: 40, look: "varnish",
     people: ["junk-sailor", "junk-helmsman", "huozhang", "junk-cook", "junk-merchant", "nanyang-migrant"],
@@ -77,7 +95,7 @@ export const hulls: readonly Hull[] = [
   },
   {
     id: "steamer", kind: "steamer", label: "Steamship",
-    years: [1855, 1965], where: [ANYWHERE],
+    years: [1855, 2060], where: [ANYWHERE],
     length: 50, beam: 10, masts: [0.2, 0.78], below: ["steerage", "stokehold"],
     poop: 0.14, forecastle: 0.12, freeboard: 52, ports: "portholes", funnels: 1, look: "liner",
     people: ["deckhand", "steamer-officer", "steward", "stoker", "emigrant", "emigrant-child", "hajji", "lascar"],

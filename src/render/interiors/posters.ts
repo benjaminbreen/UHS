@@ -132,6 +132,76 @@ export const POSTERS: Record<string, Art> = {
       "gwwwwwwwwwg", "gwdwdwdwdwg", "gwwwwwwwwwg", "ggggggggggg",
     ],
   },
+  ukiyoe: {
+    ink: { f: 0x5c3e26, c: 0xecdcb8, b: 0x264878, l: 0x5280b4, w: WHITE, r: 0xb8382a },
+    rows: [
+      "ffffffffffff", "fcccccccrccf", "fccccccccccf", "fcccwwwccccf", "fccwllwccccf", "fcwlbbwllccf", "fwwbbbbbllcf", "fbbbbwbbblbf",
+      "fbwwbbbbbbbf", "fbbbbbbbbbbf", "ffffffffffff",
+    ],
+  },
+  shanshui: {
+    ink: { w: 0x5a3a22, s: 0xc4b08c, p: 0xede4ce, g: 0x76827c, k: 0x384240, r: 0xb43028 },
+    rows: [
+      "wwwwwwwwww", "ssssssssss", "spppppppps", "sppppppprs", "spppggppps", "sppgggkggs", "spggkkggks", "spppppppps",
+      "spgkkkppps", "spppppppps", "ssssssssss", "wwwwwwwwww",
+    ],
+  },
+  tughra: {
+    ink: { g: 0xd8ad44, d: 0x183834, t: 0x2a6660, y: 0xf4d878 },
+    rows: [
+      "gggggggggggg", "gddddddddddg", "gdttttyttttg", "gdtgggyggtdg", "gdgyygyyygdg", "gdgygggyggdg", "gdtyyyyyytdg", "gdtggggggtdg",
+      "gddddddddddg", "gggggggggggg",
+    ],
+  },
+  miniature: {
+    ink: { g: 0xd8a840, b: 0x284e8c, l: 0x568e50, r: 0xc43832, c: 0xf0dc98, w: WHITE },
+    rows: [
+      "gggggggggg", "gbbbbbbbbg", "gbbccbbbbg", "gblbbblbbg", "glllrllllg", "gllrwllllg", "glllrllllg", "gllbbblllg",
+      "gllbbblllg", "gggggggggg",
+    ],
+  },
+  seascape: {
+    ink: { f: 0x6c4828, g: 0xc89e48, s: 0x9ec0d8, c: 0xdce8f0, w: WHITE, m: 0x5a3a22, b: 0x2e587c, d: 0x1e3c58 },
+    rows: [
+      "gggggggggggg", "gfssssssssfg", "gfsccsssssfg", "gfssswssssfg", "gfsswwwsssfg", "gfsswwwmssfg", "gfbmmmmmmbfg", "gfbbbbbbbbfg",
+      "gfddbbddbbfg", "gggggggggggg",
+    ],
+  },
+  veduta: {
+    ink: { f: 0x6a4424, g: 0xd4a848, s: 0x8eb8dc, o: 0xd89660, r: 0xb64a32, w: WHITE, b: 0x2c6878 },
+    rows: [
+      "gggggggggggg", "gfssssssssfg", "gfssrrssssfg", "gfssrrssosfg", "gfoowwoooofg", "gfoowwoooofg", "gfbbbbbbbbfg", "gfbwbbbbwbfg",
+      "gfbbbbbbbbfg", "gggggggggggg",
+    ],
+  },
+  botanical: {
+    ink: { f: 0x5c3c24, p: 0xf0e8d4, g: 0x487a3c, l: 0x72a656, r: 0xc84654, y: 0xecd048 },
+    rows: [
+      "ffffffffff", "fppppppppf", "fppprrpppf", "fppryrrppf", "fppprrpppf", "fpppggpppf", "fpplgglppf", "fpppgppppf",
+      "fpplglpppf", "fppppppppf", "ffffffffff",
+    ],
+  },
+  lubok: {
+    ink: { r: 0xc02c24, y: 0xecd048, g: 0x3a7a42, b: 0x2a5496, p: 0xf2e8d2, k: 0x241c18 },
+    rows: [
+      "rrrrrrrrrrrr", "rppppppppppr", "rpkyykkggkpr", "rpyyyrgggkpr", "rppkrrbbkppr", "rpkbbkrrkppr", "rppppppppppr", "rpkkkkkkkkpr",
+      "rppppppppppr", "rrrrrrrrrrrr",
+    ],
+  },
+  retablo: {
+    ink: { t: 0x7c848c, g: 0xe0b442, b: 0x2c5698, r: 0xc0322c, s: SKIN, w: WHITE },
+    rows: [
+      "tttttttttt", "tggggggggt", "tgbbwwbbgt", "tgbwggwbgt", "tgbbssbbgt", "tgbrrrrbgt", "tgbrbbbrgt", "tgbrrrrbgt",
+      "tggggggggt", "tttttttttt",
+    ],
+  },
+  "azulejo-plaque": {
+    ink: { f: 0x583c24, w: 0xf0ece0, b: 0x264e94, l: 0x5884c4, y: 0xd4a23a },
+    rows: [
+      "ffffffffffff", "fwwwwwwwwwwf", "fwbbllllbbwf", "fwbwbbbbwbwf", "fwlbbbybblwf", "fwlbbbybblwf", "fwbwbbbbwbwf", "fwbbllllbbwf",
+      "fwwwwwwwwwwf", "ffffffffffff",
+    ],
+  },
 };
 /** Woven or printed lengths, drawn by rule rather than by hand. */
 const CLOTH: Record<string, (i: number, j: number, w: number, h: number) => number> = {
@@ -142,8 +212,15 @@ const CLOTH: Record<string, (i: number, j: number, w: number, h: number) => numb
   },
   // Wax print: yellow rings with an orange eye on indigo, under a rod.
   wax: (i, j) => (j === 0 ? 0x8a6a40 : i % 4 === 1 && j % 4 === 2 ? 0xf07820 : i % 4 < 3 && j % 4 > 0 && (i % 4 === 1 || j % 4 === 2) ? 0xf8d030 : 0x24307a),
+  // West African Kente strip cloth: alternating woven gold, crimson, emerald & indigo blocks under a timber rod.
+  kente: (i, j) => {
+    if (j === 0) return 0x6a4826;
+    const strip = Math.floor(i / 3) % 4, block = Math.floor((j + strip * 2) / 4) % 4;
+    if (j % 4 === 0) return 0x1c181a;
+    return [0xe4b22c, 0xb82e24, 0x2a6e44, 0x22386e][(strip + block) % 4];
+  },
 };
-const CLOTH_SIZE: Record<string, [number, number]> = { carpet: [14, 19], wax: [11, 17] };
+const CLOTH_SIZE: Record<string, [number, number]> = { carpet: [14, 19], wax: [11, 17], kente: [12, 18] };
 export const posterIds = [...Object.keys(POSTERS), ...Object.keys(CLOTH)];
 
 /** Draws poster `id` centred on `cx` with its top at `top`. */

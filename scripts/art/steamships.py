@@ -330,12 +330,13 @@ def steamship(heading,form,boxes=0):
 def merchant_boat(heading, form, furled=False, finish=0, rig=False):
     """Paint curved strakes, sheer and sails on the final pixel grid."""
     tender,fluyt=form=='lighter',form=='fluyt'
-    im=Image.new('RGBA',(266,284))
+    junk,roundship,carrack=form=='junk',form=='roundship',form=='carrack'
+    im=Image.new('RGBA',(266,296))
     d=ImageDraw.Draw(im)
     theta=heading*math.pi/4
     fx,fy=math.sin(theta),-math.cos(theta)
     scale=.55 if tender else 1.
-    pivot=198 if fluyt else 170
+    pivot=206 if (fluyt or junk or carrack) else 182 if roundship else 170
     def p(x,y,z):
         return (round(133+scale*(fx*x-fy*y)),round(pivot+scale*(.68*(fy*x+fx*y)-z)))
     def edge(points,ink,w=1):d.line(points,fill=ink,width=w)
@@ -362,13 +363,47 @@ def merchant_boat(heading, form, furled=False, finish=0, rig=False):
         dark,shadow,plank,honey,rim,stripe='#383439','#594037','#8d593b','#be8753','#e5bc80',['#58736a','#846245','#33564f'][finish]
         stations=[(-92,5,52),(-86,13,46),(-72,23,35),(-50,29,28),(-20,31,24),
                   (18,31,24),(46,29,26),(69,23,30),(83,14,32),(91,5,34),(94,0,35)]
-    if finish:
+    if junk:
+        dark,shadow,plank,honey,rim,stripe=[
+            ('#332828','#64382c','#9a5c39','#c9894f','#efc484','#b34432'),
+            ('#282a30','#4b3b34','#78543d','#ae7f50','#dfbc82','#466d6b'),
+            ('#372626','#6c3a2d','#8e4f34','#be7d4a','#e6ba7a','#9f382a'),
+        ][finish]
+        # Flat bluff bow and soaring square transom stern typical of East Asian coastal junks.
+        stations=[(-92,16,56),(-84,22,48),(-68,26,38),(-44,29,27),(-16,30,22),
+                  (16,30,22),(44,28,24),(68,24,29),(84,18,34),(92,12,37)]
+    if roundship:
+        dark,shadow,plank,honey,rim,stripe=[
+            ('#36282a','#63382e','#985c3a','#c88950','#efd093','#a34334'),
+            ('#2c2b30','#503c36','#80593e','#b48453','#e2be86','#4c6e7c'),
+            ('#382a27','#60392c','#8d5536','#bc814b','#ebc484','#c0843c'),
+        ][finish]
+        # Deep-bellied Greco-Roman corbita with graceful sweeping stern sheer.
+        stations=[(-92,6,48),(-84,16,40),(-68,25,31),(-44,29,25),(-14,31,22),
+                  (18,31,22),(46,28,24),(69,21,28),(84,12,34),(92,3,38),(95,0,40)]
+    if carrack:
+        dark,shadow,plank,honey,rim,stripe=[
+            ('#332b30','#583b34','#8b573b','#ba844f','#e7bf82','#9f3f34'),
+            ('#292d31','#473a37','#73533d','#a47a4e','#d9b67e','#436451'),
+            ('#342829','#54362e','#7d4c35','#ad7646','#e1b679','#8d6134'),
+        ][finish]
+        # High-sided European merchantman with raised sterncastle and bluff bow.
+        stations=[(-93,10,55),(-86,18,50),(-70,25,38),(-46,29,28),(-16,31,24),
+                  (18,31,24),(46,29,27),(69,23,34),(85,15,40),(93,6,43),(95,0,44)]
+    if finish and not (junk or roundship or carrack):
         stations=[(x*(1.045 if finish==1 else .96),b*(.91 if finish==1 else 1.04),
             z+(max(0,-x-55)*(.14 if finish==1 else -.10))) for x,b,z in stations]
     def rail(s,side,h):
         x,b,z=s
         belly=(1-min(1,abs(x)/99)**3)
-        width=(.72+.35*math.sin(h*math.pi)-.10*h) if fluyt else (.62+.38*h)
+        if fluyt or carrack:
+            width=(.72+.35*math.sin(h*math.pi)-.10*h)
+        elif roundship:
+            width=(.68+.34*math.sin(h*math.pi*.85))
+        elif junk:
+            width=(.74+.28*h)
+        else:
+            width=(.62+.38*h)
         return p(x*(.83+.17*h),b*side*width,h*z-(1-h)*(15 if tender else 10)*belly)
     sides=[(s,-1) for s in stations]+[(s,1) for s in reversed(stations)]
     def ring(h):return [rail(s,side,h) for s,side in sides]
@@ -452,6 +487,95 @@ def merchant_boat(heading, form, furled=False, finish=0, rig=False):
                     edge([p(-93,v,43),p(-93,v,48)],'#adbdab',2)
             edge([p(68,0,29),p(114,0,55)],dark,5)
             edge([p(68,0,30),p(114,0,56)],honey,3)
+        if junk:
+            # Square transom stern gallery, curved bamboo deckhouse roof, and painted bow eyes.
+            for side in (-1,1):
+                edge([rail(n,side,.86) for n in stations],stripe,3)
+                edge([rail(n,side,.72) for n in stations],'#4d3428',3)
+                if side*fx >= -.2:
+                    ex,ey=p(79,side*19,27)
+                    d.ellipse((ex-4,ey-3,ex+4,ey+3),fill='#efe3c4',outline=dark)
+                    d.ellipse((ex-2,ey-2,ex+2,ey+2),fill='#2c3138')
+                    d.point((ex-1,ey-1),fill='#fff6df')
+            # Aft slatted deck cabin rising toward the high square transom.
+            cab_base=[p(u,v,z) for u,v,z in [(-84,-16,38),(-52,-19,27),(-52,19,27),(-84,16,38)]]
+            cab_top=[p(u,v,z+14) for u,v,z in [(-84,-15,38),(-52,-18,27),(-52,18,27),(-84,15,38)]]
+            for i in range(4):
+                j=(i+1)%4
+                fill([cab_base[i],cab_base[j],cab_top[j],cab_top[i]],shadow if i%2 else plank)
+                edge([cab_base[i],cab_base[j],cab_top[j],cab_top[i]],dark)
+            # Arched bamboo matting roof over the stern cabin.
+            for k in range(5):
+                t0,t1=k/5,(k+1)/5
+                y0,y1=-16+32*t0,-16+32*t1
+                arch0,arch1=math.sin(t0*math.pi)*5,math.sin(t1*math.pi)*5
+                roof=[p(-85,y0,52+arch0),p(-51,y0,41+arch0),p(-51,y1,41+arch1),p(-85,y1,52+arch1)]
+                fill(roof,'#c89c62' if k in (1,2) else '#a67b4b' if k==3 else '#88613d')
+                edge([roof[0],roof[1]],'#63442e')
+            # Painted vermilion-and-gold transom rail and rudder post.
+            transom=[p(-92,v,z) for v,z in [(-15,36),(-15,56),(15,56),(15,36)]]
+            if fy<=.1:
+                fill(transom,stripe);edge(transom+[transom[0]],rim,2)
+                for v in (-9,-3,3,9):
+                    edge([p(-93,v,45),p(-93,v,52)],'#e8c474',2)
+            edge([p(-93,0,10),p(-93,0,58)],dark,4);edge([p(-93,0,12),p(-93,0,57)],'#b67d4a',2)
+        if roundship:
+            # Greco-Roman corbita: painted bow ophthalmos, curving swan-neck aphlaston, quarter steering oars, stern cabin.
+            for side in (-1,1):
+                edge([rail(n,side,.82) for n in stations],stripe,3)
+                edge([rail(n,side,.66) for n in stations],'#54372d',3)
+                if side*fx >= -.2:
+                    ex,ey=p(75,side*16,25)
+                    d.ellipse((ex-4,ey-2,ex+4,ey+3),fill='#f4e6c4',outline=dark)
+                    d.ellipse((ex-1,ey-1,ex+2,ey+2),fill='#2e3842')
+                # Broad-bladed quarter steering oars projecting aft.
+                edge([p(-62,side*24,22),p(-96,side*29,4)],dark,4)
+                edge([p(-62,side*24,23),p(-95,side*29,5)],honey,2)
+                blade=[p(-88,side*27,8),p(-102,side*31,2),p(-98,side*33,-2),p(-84,side*29,4)]
+                fill(blade,plank);edge(blade+[blade[0]],dark)
+            # Small arched terracotta/canvas stern deckhouse.
+            for k in range(4):
+                t0,t1=k/4,(k+1)/4
+                y0,y1=-13+26*t0,-13+26*t1
+                arch0,arch1=math.sin(t0*math.pi)*4,math.sin(t1*math.pi)*4
+                roof=[p(-76,y0,42+arch0),p(-50,y0,35+arch0),p(-50,y1,35+arch1),p(-76,y1,42+arch1)]
+                fill(roof,'#c66849' if k in (1,2) else '#9b4a36')
+                edge([roof[0],roof[1]],'#633228')
+            # Iconic curving swan-neck aphlaston rising at the stern.
+            swan=[p(-88,0,42),p(-96,0,52),p(-92,0,62),p(-80,0,65),p(-74,0,60)]
+            edge(swan,dark,5);edge([(x,y-1) for x,y in swan],rim,3)
+            edge([p(-84,0,63),p(-70,0,67)],'#e6b96a',2)
+            # Short forward artemon bowsprit.
+            edge([p(78,0,34),p(112,0,52)],dark,4);edge([p(78,0,35),p(112,0,53)],honey,2)
+        if carrack:
+            # Medieval cog / Venetian carrack: raised timber sterncastle, triangular forecastle, dark oak wales & shields.
+            for side in (-1,1):
+                edge([rail(n,side,.72) for n in stations],'#47332a',4)
+                edge([rail(n,side,.88) for n in stations],stripe,3)
+            # Sterncastle walls & battlemented deck.
+            sc_b=[p(u,v,z) for u,v,z in [(-93,-12,48),(-52,-21,30),(-52,21,30),(-93,12,48)]]
+            sc_t=[p(u,v,z+14) for u,v,z in [(-93,-11,48),(-52,-20,30),(-52,20,30),(-93,11,48)]]
+            for i in range(4):
+                j=(i+1)%4
+                fill([sc_b[i],sc_b[j],sc_t[j],sc_t[i]],shadow if i%2 else plank)
+                edge([sc_b[i],sc_b[j],sc_t[j],sc_t[i]],dark)
+            fill(sc_t,'#a87749');edge(sc_t+[sc_t[0]],rim,2)
+            # Heraldic pavise shields lined along the sterncastle rail.
+            for u in (-82,-70,-58):
+                for side in (-1,1):
+                    if side*fx < -.25: continue
+                    sx,sy=p(u,side*16,44+(abs(u)-58)*.4)
+                    d.rectangle((sx-2,sy-3,sx+2,sy+3),fill=stripe,outline=rim)
+                    d.point((sx,sy),fill='#f1d898')
+            # Overhanging triangular forecastle at the bow.
+            fc_b=[p(58,-17,32),p(98,0,46),p(58,17,32)]
+            fc_t=[p(58,-16,42),p(100,0,55),p(58,16,42)]
+            for i in range(3):
+                j=(i+1)%3
+                fill([fc_b[i],fc_b[j],fc_t[j],fc_t[i]],plank if i!=2 else shadow)
+                edge([fc_b[i],fc_b[j],fc_t[j],fc_t[i]],dark)
+            fill(fc_t,'#b38252');edge(fc_t+[fc_t[0]],rim,2)
+            edge([p(74,0,44),p(116,0,62)],dark,4);edge([p(74,0,45),p(116,0,63)],honey,2)
         # Rope coil and tiller stay with the hull even when it is unoccupied.
         x,y=p(-51,9,22)
         for r in (5,3):
@@ -492,6 +616,147 @@ def merchant_boat(heading, form, furled=False, finish=0, rig=False):
         x,y=p(-65,0,102)
         for k,col in enumerate(('#b96142','#e9d9b3','#536f87')):
             fill([(x,y+3*k),(x-9,y+1+3*k),(x-16,y+3*k),(x-16,y+3+3*k),(x-9,y+4+3*k),(x,y+3+3*k)],col)
+        return trim()
+
+    if junk:
+        # Two-masted East Asian battened lug-sail rig (raked foremast + tall mainmast).
+        masts=[(44,108,26,5),(-10,144,36,7)]
+        for u,height,span,battens in sorted(masts,key=lambda m:fy*m[0]):
+            rake=8 if u>0 else -4
+            foot=p(u,0,22);head=p(u+rake,0,height)
+            edge([foot,head],dark,5);edge([p(u-1,0,23),head],honey,2)
+            for s in (-1,1):edge([head,p(u-10,s*18,28)],'#6e5744')
+            brace=span*.58*(1 if fx*fy<0 else -1)
+            if furled:
+                # Accordion-folded bamboo battens neatly bundled low across the mast.
+                z0=42 if u<0 else 36
+                left=p(u-brace*.9,-span*.72,z0-3);right=p(u+brace*.9,span*.72,z0+4)
+                edge([left,right],'#543d2d',5)
+                for k in range(3):
+                    off=k*3
+                    edge([(left[0],left[1]-off),(right[0],right[1]-off)],'#c49a62' if k==1 else '#9c7347',3)
+                edge([head,right],'#7b6248');edge([head,left],'#7b6248')
+            else:
+                z_lo=38 if u<0 else 34
+                z_hi=height-10
+                # Battened trapezoidal lug sail: slightly taller aft peak than fore luff.
+                tl=p(u+rake-brace*.78,-span*.68,z_hi-8);tr=p(u+rake+brace*.95,span*.82,z_hi+6)
+                bl=p(u-brace*.90,-span*.76,z_lo);br=p(u+brace*.90,span*.76,z_lo+3)
+                for b_i in range(battens):
+                    t0,t1=b_i/battens,(b_i+1)/battens
+                    a0,b0=mix(tl,bl,t0),mix(tr,br,t0)
+                    a1,b1=mix(tl,bl,t1),mix(tr,br,t1)
+                    # Gentle leeward billow on each bamboo-ribbed panel.
+                    bulge=round(math.sin((t0+t1)*math.pi*.5)*6)
+                    bx,by=round((fx*2-fy*6)*bulge*.25),round(bulge*.4)
+                    panel=[(a0[0]+bx,a0[1]+by),(b0[0]+bx,b0[1]+by),(b1[0]+bx,b1[1]+by),(a1[0]+bx,a1[1]+by)]
+                    tone=('#d8b177','#cba066','#bd9159','#d3aa70')[b_i%4]
+                    fill(panel,tone)
+                    edge([panel[0],panel[1]],'#6b4c35',2)
+                    edge([(panel[0][0],panel[0][1]+1),(panel[1][0],panel[1][1]+1)],'#ebd09c')
+                edge([tl,bl],'#73553e',2);edge([tr,br],'#6b4d37',2)
+                edge([head,mix(tl,tr,.5)],'#5f4837',2)
+                for b_i in (1,3,battens-1):
+                    edge([mix(tr,br,b_i/battens),p(u-34,10,30)],'#7c634b')
+        # Crimson silk masthead pennant.
+        mx,my=p(-14,0,145)
+        fill([(mx,my),(mx-12,my+2),(mx-22,my+5),(mx-12,my+7),(mx,my+5)],'#b63f32')
+        edge([(mx,my+1),(mx-14,my+4)],'#e8b86a')
+        return trim()
+
+    if roundship:
+        # Greco-Roman corbita: heavy central mast + striped linen square sail with brailing lines.
+        foot=p(2,0,20);head=p(0,0,136)
+        for pt_end in [p(90,0,40),p(-68,-20,30),p(-68,20,30),p(-6,-24,24),p(-6,24,24)]:
+            edge([head,pt_end],'#725a46')
+        edge([foot,head],dark,6);edge([p(1,0,21),head],'#b67d49',3)
+        edge([p(0,0,22),head],'#e6b676')
+        span=44
+        brace=span*.68*(1 if fx*fy<0 else -1)
+        left=p(-brace,-span*.86,112);right=p(brace,span*.86,112)
+        edge([left,right],'#5e4332',4);edge([(left[0],left[1]-1),(right[0],right[1]-1)],'#cc985e',2)
+        if furled:
+            # Scalloped linen sail brailed neatly up under the yard.
+            for j in range(6):
+                a,b=mix(left,right,j/6),mix(left,right,(j+1)/6)
+                mid=mix(a,b,.5)
+                bot=(mid[0],mid[1]+9)
+                fill([a,b,(b[0],b[1]+3),bot,(a[0],a[1]+3)],'#d5be94')
+                edge([a,(mid[0],bot[1]-2),b],'#f7e8c4',2)
+                edge([a,bot,b],'#8b6d52')
+        else:
+            bl=p(-brace*.95,-span*.80,44);br=p(brace*.95,span*.80,44)
+            def sq(t,h):
+                top=mix(left,right,t);bot=mix(bl,br,t)
+                a=mix(top,bot,h)
+                belly=math.sin(t*math.pi)*math.sin(h*math.pi*.85)
+                return (a[0]+round((fx*8-fy*14)*belly),a[1]+round((9+fx*4)*belly-4*math.sin(t*6*math.pi)*h))
+            for i in range(12):
+                a,b=i/12,(i+1)/12
+                band=(i//2)%2
+                for lo,hi,c0,c1 in [(0,.25,'#f6e7c2','#d27656'),(.25,.70,'#ebd5a9','#be6045'),(.70,1,'#d9be90','#9f4c38')]:
+                    fill([sq(a,lo),sq(b,lo),sq(b,hi),sq(a,hi)],c1 if band and lo>=.25 and hi<=.70 else c0)
+                if i%2==0 and i:
+                    edge([sq(a,h) for h in (0,.25,.55,.85,1)],'#9e7d5d')
+            edge([sq(i/12,1) for i in range(13)],'#8d6d52',2)
+            edge([bl,p(-44,-16,28)],'#7c634d');edge([br,p(-44,16,28)],'#7c634d')
+        # Small forward artemon spar.
+        edge([p(98,-12,48),p(116,12,56)],'#6b4e38',2)
+        return trim()
+
+    if carrack:
+        # Medieval/Renaissance European carrack: tall mainmast with fighting top + aft lateen mizzen.
+        masts=[(-4,152,40),(-64,104,24)]
+        for u,height,span in sorted(masts,key=lambda m:fy*m[0]):
+            head=p(u-2,0,height)
+            for s in (-1,1):
+                ends=[p(u+v,s*18,30) for v in (-14,-6,2)]
+                for end in ends:edge([head,end],'#615244')
+            edge([p(u,0,24),head],dark,5);edge([p(u-1,0,25),head],honey,2)
+            if u>-20:
+                # Fighting top (crow's nest) below the masthead.
+                top=p(u-1,0,height*.78)
+                d.ellipse((top[0]-8,top[1]-3,top[0]+8,top[1]+4),fill='#7d583c',outline=dark)
+                d.arc((top[0]-7,top[1]-3,top[0]+7,top[1]+3),180,360,fill=rim)
+                brace=span*.70*(1 if fx*fy<0 else -1)
+                left=p(u-brace,-span*.86,height*.68);right=p(u+brace,span*.86,height*.68)
+                edge([left,right],'#5b4232',4)
+                if furled:
+                    for j in range(6):
+                        a,b=mix(left,right,j/6),mix(left,right,(j+1)/6);mid=mix(a,b,.5)
+                        bot=(mid[0],mid[1]+7)
+                        fill([a,b,(b[0],b[1]+2),bot,(a[0],a[1]+2)],'#cab58f')
+                        edge([a,(mid[0],bot[1]-2),b],'#f2e2ba',2)
+                else:
+                    bl=p(u-brace*.92,-span*.80,42);br=p(u+brace*.92,span*.80,42)
+                    def cq(t,h):
+                        top_p=mix(left,right,t);bot_p=mix(bl,br,t)
+                        a=mix(top_p,bot_p,h)
+                        belly=math.sin(t*math.pi)*math.sin(h*math.pi*.85)
+                        return (a[0]+round((fx*9-fy*14)*belly),a[1]+round((10+fx*4)*belly))
+                    for i in range(12):
+                        a,b=i/12,(i+1)/12
+                        for lo,hi,c in [(0,.25,'#f5e4bc'),(.25,.75,'#ebd3a6'),(.75,1,'#d5ba8e')]:
+                            fill([cq(a,lo),cq(b,lo),cq(b,hi),cq(a,hi)],c)
+                    # Heraldic crimson cross motif centered on the main course.
+                    fill([cq(.44,.22),cq(.56,.22),cq(.56,.78),cq(.44,.78)],'#a93f32')
+                    fill([cq(.24,.44),cq(.76,.44),cq(.76,.56),cq(.24,.56)],'#a93f32')
+                    edge([cq(i/12,1) for i in range(13)],'#8b6d52',2)
+            else:
+                # Lateen mizzen yard on the sterncastle.
+                m1,m2=p(u+20,-14,height*.55),p(u-24,18,height*1.04)
+                edge([m1,m2],'#5c4333',3)
+                if furled:
+                    for j in range(4):
+                        a,b=mix(m1,m2,j/4),mix(m1,m2,(j+1)/4);mid=mix(a,b,.5)
+                        fill([a,b,(mid[0],mid[1]+6)],'#d8c39b')
+                else:
+                    clew=p(u-20,10,56)
+                    fill([m1,m2,clew],'#ead5aa');edge([m1,m2,clew,m1],'#977759')
+        # Forked Venetian/medieval masthead streamer.
+        sx,sy=p(-6,0,153)
+        fill([(sx,sy),(sx-16,sy+2),(sx-24,sy+1),(sx-18,sy+4),(sx-24,sy+7),(sx-15,sy+6),(sx,sy+5)],'#b13d32')
+        edge([(sx,sy+2),(sx-14,sy+4)],'#f0cb7a')
         return trim()
 
     foot=p(10,0,18);head=p(4,0,112)
@@ -582,3 +847,80 @@ def cloth_bale():
     d.line((18,8,20,7),fill='#e0af78')
     im.info['anchor']=[11,15]
     return im
+
+
+def harbor_tug(heading):
+    """Compact 8-heading steel harbor tugboat with rope fenders, pilothouse and raked funnel."""
+    im=Image.new('RGBA',(184,156))
+    d=ImageDraw.Draw(im)
+    a=math.pi*heading/4
+    fx,fy=math.sin(a),-math.cos(a)
+    rx,ry=math.cos(a),math.sin(a)
+    def pt(x,y,z):
+        return round(92+fx*x+rx*y),round(102+(fy*x+ry*y)*.68-z)
+    def poly(pts,col,edge=None):d.polygon([pt(*p) for p in pts],fill=col,outline=edge)
+    def line(pts,col,w=1):d.line([pt(*p) for p in pts],fill=col,width=w)
+    def lid(shape,z,col,edge=None):poly([(x,y,z) for x,y in shape],col,edge)
+    def depth(x,y):return x*fy+y*ry
+    L,B,H=58,19,14
+    stations=[(-1,.22),(-.92,.66),(-.72,.94),(-.35,1),(.35,1),(.72,.86),(.91,.48),(1,0)]
+    half=[(L*u,B*v) for u,v in stations]
+    hull=half+[(x,-y) for x,y in reversed(half) if y]
+    def hullpt(p,t,scale):
+        x,y=p;return (x*(.94+.06*t),y*scale,(H+5*(max(0,x/L)**2))*t)
+    faces=sorted(zip(hull,hull[1:]+hull[:1]),key=lambda pair:sum(x*fy+y*ry for x,y in pair))
+    for u,v in faces:
+        light=((u[0]+v[0])*fx/(2*L)+(u[1]+v[1])*rx/(2*B))
+        k=1 if light<-.4 else 2 if light<.5 else 3
+        for lo,hi,s0,s1,col in [(0,.22,.86,.94,RED[3]),(.22,.36,.94,.98,RED[1 if k==1 else 2]),
+                                (.36,.82,.98,1,STEEL[k]),(.82,1,1.02,1,('#d7a55e','#b88246','#855b33','#63442a')[k])]:
+            poly([hullpt(u,lo,s0),hullpt(v,lo,s0),hullpt(v,hi,s1),hullpt(u,hi,s1)],col)
+    top=[hullpt(p,1,1) for p in hull]
+    poly(top,WOOD[2],STEEL[3])
+    line(top+[top[0]],CREAM[1],2)
+    # Chunky bow pushing fender and rubber/rope side tires.
+    bx,by=pt(L*1.01,0,H*.75)
+    d.ellipse((bx-5,by-5,bx+5,by+6),fill='#383534',outline='#685c4c')
+    for side in (-1,1):
+        if depth(0,side)<0:continue
+        for u in (-30,-4,24):
+            tx,ty=pt(u,side*(B+1),H*.56)
+            d.ellipse((tx-3,ty-4,tx+3,ty+4),fill='#2e3236',outline='#60605a')
+    # Deckhouse, wheelhouse, raked crimson-and-black funnel, and aft tow bitt.
+    def box(x,y,z,l,b,h,pal,top_col=None):
+        sh=[(x-l,y-b),(x+l,y-b),(x+l,y+b),(x-l,y+b)]
+        for u,v in zip(sh,sh[1:]+sh[:1]):
+            dx,dy=v[0]-u[0],v[1]-u[1];n=math.hypot(dx,dy)
+            nx,ny=(dy*fx-dx*rx)/n,(dy*fy-dx*ry)/n
+            if ny<-.01:continue
+            poly([(*u,z),(*v,z),(*v,z+h),(*u,z+h)],pal[1 if nx<-.3 else 3 if nx>.45 else 2],INK)
+        lid(sh,z+h,top_col or pal[0],pal[2])
+    fittings=[]
+    def deckhouse():
+        box(2,0,H+1,24,11,11,CREAM,SLATE[1])
+        box(12,0,H+12,11,9,10,WOOD,CREAM[1])
+        for u in (6,12,18):
+            for side in (-1,1):
+                if depth(0,side)>0:
+                    px,py=pt(u,side*9,H+17)
+                    d.rectangle((px-2,py-2,px+2,py+2),fill='#4f7a80',outline=WOOD[0])
+    def funnel():
+        fx0,fy0=pt(-11,0,H+12);fx1,fy1=pt(-15,0,H+36)
+        d.polygon([(fx0-6,fy0),(fx0+6,fy0),(fx1+5,fy1),(fx1-5,fy1)],fill=RED[2],outline=INK)
+        d.line((fx0-3,fy0-1,fx1-2,fy1+2),fill=RED[0],width=3)
+        d.polygon([(fx1-5,fy1),(fx1+5,fy1),(fx1+5,fy1+7),(fx1-5,fy1+7)],fill='#32383e',outline=INK)
+        d.ellipse((fx1-5,fy1-2,fx1+5,fy1+2),fill='#24282c',outline=STEEL[1])
+    def towbitt():
+        box(-38,0,H+1,4,5,5,STEEL,CREAM[1])
+        line([(-38,-7,H+5),(-38,7,H+5)],CREAM[1],2)
+    fittings.extend([(depth(2,0),deckhouse),(depth(-12,0),funnel),(depth(-38,0),towbitt)])
+    for _,fn in sorted(fittings,key=lambda v:v[0]):fn()
+    # Mast & masthead lamp.
+    line([(14,0,H+22),(12,0,H+41)],WOOD[3],2)
+    line([(12,-7,H+34),(12,7,H+34)],CREAM[2],1)
+    mx,my=pt(12,0,H+42)
+    d.ellipse((mx-2,my-2,mx+2,my+2),fill='#f4da88',outline=INK)
+    b=im.getbbox()
+    out=im.crop(b)
+    out.info['anchor']=[92-b[0],102-b[1]]
+    return out

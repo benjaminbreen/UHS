@@ -524,6 +524,16 @@ export function takeoff(on: HitClass | Sound): Sound {
     noise(0.01, 0.14, 0.03, 260, { to: 520, q: 1, attack: 0.05 }),
   ];
 }
+/** Air past the ears at a flat-out run: one soft breath a stride, each a
+ * little different, overlapping into a wind that never holds still. `gust`
+ * runs 0 to 1. Low-passed, not band-passed, so it does not hiss. */
+export function sprintAir(gust: number): Sound {
+  const g = (0.007 + 0.008 * gust) * rand(0.75, 1.2);
+  return [
+    noise(0, rand(0.15, 0.22), g, rand(450, 750), { to: rand(800, 1400), filter: "lowpass", q: 0.5, attack: 0.07 }),
+    noise(0.02, rand(0.08, 0.13), g * 0.3, rand(1800, 2600), { filter: "lowpass", q: 0.5, attack: 0.04 }),
+  ];
+}
 /** Feet coming back to it. `weight` 1 is a hop; a fall or a roll is 2. */
 export function landing(on: HitClass | Sound, weight = 1): Sound {
   const w = Math.min(2, weight);
@@ -1141,6 +1151,16 @@ export function bumpPerson(kind: VoiceKind, annoyed = false): Sound {
       wave: annoyed ? "sawtooth" : "triangle",
       attack: 0.008,
     }),
+  ];
+}
+/** Both hands down on a back and the push off it: a slap, a knock, the air of
+ * going over, and from a person the breath knocked out of them. */
+export function vaultOff(voice?: VoiceKind): Sound {
+  return [
+    noise(0, 0.045, 0.07, 1400, { q: 0.8, attack: 0.003 }),
+    ...body("creature", 0.5),
+    noise(0.04, 0.17, 0.06, 420, { to: 1300, q: 1.1, attack: 0.06 }),
+    ...(voice ? shift(bumpPerson(voice, true), 0.05, 0.7) : []),
   ];
 }
 /** The player's own body: what a hurt, an illness or an empty stomach sounds

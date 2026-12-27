@@ -37,6 +37,8 @@ export type Site = {
   profile: SettlementProfile;
   name?: string;
   namedId?: string;
+  /** Its place's claim held no ground, so it stands outside it and builds on unclaimed land. */
+  moved?: boolean;
   pack?: import("../../core/types").Pack;
   accepts?(x: number, y: number): boolean;
   /** Where density concentrates, in local tile coordinates. Omitted, the
@@ -68,7 +70,8 @@ export type Road = {
 export type Plot = Rect & {
   precinct?: { id: string; name: string; street: Point; garden?: Rect };
   id: string;
-  kind: "household" | "field" | "pasture" | "public";
+  kind: "household" | "field" | "pasture" | "public" | "freight";
+  loading?: Point;
   owner?: string;
   access: Point;
   baselineYear?: number;

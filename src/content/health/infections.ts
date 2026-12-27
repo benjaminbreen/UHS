@@ -21,5 +21,5 @@ export const infections: Record<string, {
   venom: { route: "wound", incubation: [0, 0], before: 0, immunity: 0, symptoms: ["swelling and pain spreading from the bite", "vomiting and sweating", "drooping eyelids and weakness"] },
 };
 
-export type Treatment = "rest" | "nurse" | "clean-wound" | "consult" | "medicine" | "rehydration" | "prepare-food";
-export const treatments: readonly Treatment[] = ["rest", "nurse", "clean-wound", "consult", "medicine", "rehydration", "prepare-food"];
+export type Treatment = "rest" | "nurse" | "clean-wound" | "consult" | "remedy" | "medicine" | "rehydration" | "prepare-food";
+export const treatments: readonly Treatment[] = ["rest", "nurse", "clean-wound", "consult", "remedy", "medicine", "rehydration", "prepare-food"];

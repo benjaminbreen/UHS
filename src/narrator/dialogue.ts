@@ -1,7 +1,7 @@
 import type { Actor, Favour, Household, WalkOff } from "../core/types";
 import { healthReport, observedIllnesses, practitioner } from "../core/health";
 import { orderKeeper } from "../content/history/order";
-import { telling } from "../core/word";
+import { bareObject, publicRole, telling } from "../core/word";
 import { amountIn } from "../content/economy/money";
 import { goodName, sellerOf } from "../content/economy/products";
 import { describeStats, statsOf } from "../core/stats";
@@ -24,7 +24,12 @@ import { STANCE_VOICE, stanceOf } from "../content/plots/stance";
 import { evaluateHostileSpeech, isAuthorityRole } from "../core/prison";
 import { voiceBrief } from "./voice";
 import { AT_ODDS, regardBetween } from "../core/household";
+import { partners } from "../core/kin";
 import { talkOf } from "../content/history/tidings";
+import { householdWays } from "../content/history/households";
+import { residenceFor } from "../content/households/residence";
+import { stapleOf } from "../content/agriculture";
+import { religiousPractice } from "./prompt";
 import { isVisitor } from "../world/v3/rail-travellers";
 // Dialogue has no Gemini path; it follows the setting otherwise.
 const dialogueProvider = () => (narratorProvider() === "haiku" ? "haiku" : "openai");
@@ -156,36 +161,219 @@ function anger(actor: Actor, clock: number) {
   return `${how}${fresh(actor, clock) ? " It happened within the hour and is still hot." : ""} People here did not soften their anger to be polite; do not make yourself reasonable or measured about a real wrong.`;
 }
 
+type Tie = "" | "household" | "neighbour" | "trade" | "village" | "quarter" | "work";
+/** How two people of one place would know each other, kinship aside: the same
+ * roof, near homes, trade between their households, a place small enough that
+ * everyone is known, the same quarter, workplaces near each other. Empty for strangers. */
+function tie(runtime: Runtime, a: Actor, b: Actor): Tie {
+  const state = runtime.engine.state, setting = runtime.engine.world.pack.setting;
+  if (a.id === b.id || a.kind !== "human" || b.kind !== "human" || a.dead || b.dead || isVisitor(a.id) || isVisitor(b.id)) return "";
+  if (a.householdId && a.householdId === b.householdId) return "household";
+  const households = state.households ?? [];
+  const home = (x: Actor) => households.find((h) => h.members.includes(x.id)) ?? households.find((h) => h.id === x.householdId);
+  const mine = home(a), theirs = home(b);
+  if (mine && theirs) {
+    if (mine === theirs) return "household";
+    if (distance(mine.home, theirs.home) < 25) return "neighbour";
+    if (mine.buys?.some((buy) => buy.from === theirs.id) || theirs.buys?.some((buy) => buy.from === mine.id)) return "trade";
+    if (setting && ["village", "farm", "camp"].includes(setting.settlement)) return "village";
+    if (a.origin?.community && a.origin.community === b.origin?.community) return "quarter";
+  }
+  return (a.age ?? 30) >= 13 && (b.age ?? 30) >= 13 && a.work && b.work && a.work.space === b.work.space && distance(a.work, b.work) < 8 ? "work" : "";
+}
+
 /** How this person would plausibly know the player, from where they both
  * live and who their households deal with. Empty for a stranger. */
 function acquaintance(runtime: Runtime, actor: Actor) {
-  const state = runtime.engine.state, p = state.player, setting = runtime.engine.world.pack.setting;
+  const state = runtime.engine.state, p = state.player;
   const travel = runtime.timeTravel;
   if (travel && travel.currentYear !== travel.origin.world.pack.setting?.year) return "";
-  const kin = actor.relations?.find((r) => r.other === p.id);
-  if (actor.trust < 0)
-    return `${kin ? `The player is your ${kin.kind}, but you` : "You know the player but"} ${actor.trust < -4 ? "are hostile toward" : "distrust"} them. Past familiarity does not erase this ill feeling.`;
-  if (kin?.kind === "friend")
-    return "The player is a friend of yours. Talk to them as a friend would.";
-  if (kin || actor.householdId === p.householdId)
-    return `The player is family${kin ? `: your ${kin.kind}` : ", of your own household"}. You know them as well as anyone.`;
-  const households = state.households ?? [];
-  const mine = households.find((h) => h.members.includes(p.id));
-  const theirs = households.find((h) => h.id === actor.householdId);
-  if (!mine || !theirs) return "";
-  const near = distance(mine.home, theirs.home) < 25;
+  const kin = partners(actor, p) ? "partner" : actor.relations?.find(r => r.other === p.id)?.kind;
+  const distrust = actor.trust < 0 ? `You ${actor.trust < -4 ? "are hostile toward" : "distrust"} them. Past familiarity does not erase this ill feeling.` : "";
+  const beloved = state.bonds?.find(b => b.kind === "beloved" && b.with === actor.id && b.mutual);
+  if (beloved && kin !== "partner")
+    return `You and the player have feelings for each other but are not married to each other.${beloved.secret ? " Keep it private." : ""}${beloved.opposed ? " Your family opposes the relationship." : ""}${distrust ? ` ${distrust}` : ""}`;
+  if (distrust)
+    return `${kin ? `The player is your ${kin}.` : "You know the player."} ${distrust}`;
+  if (kin === "friend")
+    return "The player is a friend of yours. Talk to them as a friend would: by name, no introductions, picking up where you left off, with things only friends say.";
+  const how = tie(runtime, actor, p);
+  if (kin || how === "household" || (actor.householdId && actor.householdId === p.householdId)) {
+    const label = !kin || kin === "co-resident" ? "a member of your household" : `your ${kin}`;
+    return `The player is ${label}. You know them as well as anyone. Talk as people who live together do: by name or kin term, no greetings or introductions, about the house, the meals, the work and the others in it, with the ease or the irritation that comes of it.`;
+  }
   const age = actor.age ?? 30, theirAge = p.age ?? 30;
   const peer = Math.abs(age - theirAge) <= (age < 13 ? 3 : 12) && (age < 13 || sexLabel(actor) === sexLabel(p));
-  if (near && peer && random(state.manifest.seed, "player-friend", actor.id) < 0.25)
+  if (how === "neighbour" && peer && random(state.manifest.seed, "player-friend", actor.id) < 0.25)
     return "The player is a friend of yours, from the same street, for years. Talk to them as a friend would.";
-  if (near) return "Neighbours: you have lived near the player's household for years and know them and their family by name.";
-  if (mine.buys?.some((b) => b.from === theirs.id) || theirs.buys?.some((b) => b.from === mine.id))
-    return "Your households trade with each other, so you know the player by name and through their household's work.";
-  if (setting && ["village", "farm", "camp"].includes(setting.settlement))
-    return "Everyone knows everyone in a place this size: you know the player by sight and name, and their family.";
-  if (actor.origin?.community && actor.origin.community === p.origin?.community)
-    return "You know the player's face and family from around the quarter, though not well.";
+  if (how === "neighbour") return "Neighbours: you have lived near the player's household for years and know them and their family by name.";
+  if (how === "work") return "You work near the player and know them by sight and name.";
+  if (how === "trade") return "Your households do business with each other, so you know the player by name.";
+  if (how === "village") return "Everyone knows everyone in a place this size: you know the player by sight and name, and their family.";
+  if (how === "quarter") return "You know the player's face and family from around the quarter, though not well.";
   return "";
+}
+
+/** Ill feeling that rests only on what they were told about the player:
+ * they saw nothing, and nothing was done to them. */
+function heardOnly(actor: Actor) {
+  return actor.trust < 0 && actor.trust >= -4 && actor.wronged === undefined
+    && !(actor.memories ?? []).some((memory) => !/^(spoke|regard|told):/.test(memory))
+    && (actor.word ?? []).some((w) => w.hops > 0 && !w.about && w.tone < 0);
+}
+
+const TIED: Record<Exclude<Tie, "">, string> = {
+  household: "of your household", neighbour: "a neighbour", trade: "your households do business",
+  village: "known to you by sight and name", quarter: "known to you by sight", work: "works near you",
+};
+/** What this speaker would call the other person to them, or nothing if they
+ * have no way of knowing them. Kin words are the recorded ones, never guessed. */
+function knownAs(runtime: Runtime, speaker: Actor, other: Actor) {
+  const { state } = runtime.engine;
+  const kin = partners(speaker, other) ? "partner" : speaker.relations?.find((r) => r.other === other.id)?.kind;
+  const how = tie(runtime, speaker, other);
+  if (other.id === state.player.id) {
+    const travel = runtime.timeTravel;
+    if (travel && travel.currentYear !== travel.origin.world.pack.setting?.year) return undefined;
+    const beloved = state.bonds?.some((b) => b.kind === "beloved" && b.with === speaker.id && b.mutual);
+    return kin || how || beloved ? "the player themself" : undefined;
+  }
+  if (kin) return kin === "co-resident" ? TIED.household : `your ${kin}`;
+  return how ? TIED[how] : runtime.engine.keeper()?.id === other.id ? "who keeps order here" : undefined;
+}
+const worksAs = (other: Actor) => {
+  const role = (other.age ?? 30) < 13 ? "child" : publicRole(other.role);
+  return role && `${/^[aeiou]/.test(role) ? "an" : "a"} ${role}`;
+};
+const NAME_TOKEN = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:[-'’][\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*/gu;
+const normName = (text: string) => text.normalize("NFC").replace(/’/g, "'").replace(/[ \t]+/g, " ").trim().toLowerCase();
+const cleanToken = (raw: string) => normName(raw.replace(/['’]s$/i, ""));
+const adjacent = (source: string, a: RegExpMatchArray, b: RegExpMatchArray) =>
+  /^[ \t]+$/.test(source.slice(a.index! + a[0].length, b.index!));
+function firstName(actor: Actor) {
+  const full = actor.name.normalize("NFC"), personal = actor.origin?.namePersonal?.trim().normalize("NFC");
+  if (personal && (full === personal || full.startsWith(`${personal} `) || full.endsWith(` ${personal}`) || full.includes(` ${personal} `)))
+    return personal;
+  return full.split(" ")[0];
+}
+/** People of one name, each told apart from the rest: by work and tie, then by age, then by whose house. */
+function glosses(runtime: Runtime, people: [Actor, string][], named = false) {
+  const { state } = runtime.engine;
+  const plain = people.map(([other, how]) => (other.id === state.player.id ? [how] : [worksAs(other), how]).filter(Boolean).join(", "));
+  return people.map(([other], i) => {
+    const group = people.filter((_, j) => plain[j] === plain[i]).map(([a]) => a);
+    const age = Math.round(other.age ?? 30);
+    const ages = group.map((a) => Math.round(a.age ?? 30));
+    const sameAge = group.filter((a) => a.id !== other.id && Math.round(a.age ?? 30) === age);
+    const head = state.actors.find((a) => a.id === state.households?.find((h) => h.members.includes(other.id))?.members[0]);
+    const house = head && head.id !== other.id ? `, of ${head.name}'s household` : "";
+    const apart = group.length < 2 ? ""
+      : group.length === 2 && !sameAge.length
+        ? (age > ages.find((x) => x !== age)! ? ", the older" : ", the younger")
+      : new Set(ages).size > 1 ? `, about ${age}${sameAge.length ? house : ""}`
+      : house;
+    return `${named ? `${other.name}, ` : ""}${plain[i]}${apart}`;
+  });
+}
+const CLOSE = ["the player themself", TIED.household, TIED.work, TIED.neighbour, TIED.trade, "who keeps order here", TIED.village, TIED.quarter];
+const closeness = (how: string) => (CLOSE.includes(how) ? CLOSE.indexOf(how) + 1 : 1);
+/** Everyone of this name the speaker has a way of knowing, closest first. */
+function knownNamed(runtime: Runtime, speaker: Actor, name: string) {
+  const { state } = runtime.engine, key = normName(name);
+  return [state.player, ...state.actors]
+    .filter((other) => other.kind === "human" && !other.dead && other.id !== speaker.id && (normName(other.name) === key || normName(firstName(other)) === key))
+    .flatMap((other): [Actor, string][] => {
+      const how = knownAs(runtime, speaker, other);
+      return how ? [[other, how]] : [];
+    })
+    .sort((x, y) => closeness(x[1]) - closeness(y[1]));
+}
+const listed = (all: string[]) => `${all.slice(0, 3).join("; ")}${all.length > 3 ? "; and others" : ""}`;
+
+// Everyday English words that are also names in the pools: said plainly, they are words.
+const ORDINARY = new Set("may king long rose sun white green brown black young grace faith hope joy will mark bill rich dawn june april august summer autumn sky lily daisy ivy pearl ruby amber jade bishop baker smith cook mason carter miller hunter fisher potter weaver taylor page lord prince duke earl noble wise good best love small short strong art pat don ray van dean dale glen heath lane ford wood hill field brook stone gold silver penny sandy lucky happy merry angel star moon snow rain storm wolf fox bear hawk drake robin jay dove swan chance patience constance victor guy bob sue hall wells banks rivers price sage reed rush".split(" "));
+/** Names of people here that the player has just said, as the player would mean them. */
+function namesSaid(runtime: Runtime, lines: string[]) {
+  const { state } = runtime.engine;
+  const people = [state.player, ...state.actors].filter((a) => a.kind === "human" && !a.dead);
+  const full = new Map(people.map((a) => [normName(a.name), a.name]));
+  const first = new Map(people.map((a) => [normName(firstName(a)), firstName(a)]));
+  let maxWords = 2;
+  for (const key of full.keys()) maxWords = Math.max(maxWords, key.split(" ").length);
+  for (const key of first.keys()) maxWords = Math.max(maxWords, key.split(" ").length);
+  const said = new Map<string, string>();
+  const containsPhrase = (key: string, phrase: string) =>
+    key === phrase || key.startsWith(`${phrase} `) || key.endsWith(` ${phrase}`) || key.includes(` ${phrase} `);
+  for (const line of [...lines].reverse()) {
+    const text = line.normalize("NFC");
+    const tokens = [...text.matchAll(NAME_TOKEN)];
+    let coveredUntil = -1;
+    for (let i = 0; i < tokens.length; i++) {
+      if (i < coveredUntil) continue;
+      let maxRun = 1;
+      while (maxRun < maxWords && i + maxRun < tokens.length && adjacent(text, tokens[i + maxRun - 1], tokens[i + maxRun])) maxRun++;
+      let matched = false;
+      for (let n = maxRun; n >= 2; n--) {
+        const phrase = tokens
+          .slice(i, i + n)
+          .map((t, idx) => (idx === n - 1 ? cleanToken(t[0]) : normName(t[0])))
+          .join(" ");
+        const hit = full.get(phrase) ?? (![...said.keys()].some((k) => containsPhrase(k, phrase)) ? first.get(phrase) : undefined);
+        if (hit) {
+          said.set(phrase, hit);
+          coveredUntil = i + n;
+          matched = true;
+          break;
+        }
+      }
+      if (matched) continue;
+      const token = tokens[i];
+      const word = cleanToken(token[0]), name = first.get(word);
+      if (!name || [...said.keys()].some((phrase) => phrase.split(" ").includes(word))) continue;
+      const opens = !/[^\s"'“‘(]/.test(text.slice(0, token.index).replace(/^.*[.!?]/s, ""));
+      const marked = token[0][0] !== token[0][0].toLowerCase() && !opens;
+      // A script without capitals has no short common words to mistake for a name.
+      if (marked || word === word.toUpperCase() || (word.length >= 3 && !ORDINARY.has(word))) said.set(word, name);
+    }
+  }
+  return [...said.values()].slice(0, 2);
+}
+/** For each name the player has said: who the speaker knows by it, so they can
+ * answer about the right one, ask which, or say they know nobody of that name. */
+function peopleNamed(runtime: Runtime, speaker: Actor, lines: string[], context: string) {
+  const body = context.normalize("NFC");
+  const contextTokens = [...body.matchAll(NAME_TOKEN)];
+  return namesSaid(runtime, lines).flatMap((name) => {
+    const key = normName(name), own = normName(speaker.name) === key || normName(firstName(speaker)) === key;
+    const known = knownNamed(runtime, speaker, name);
+    if (known.length)
+      return `The player named "${name}". ${own ? "Besides yourself you" : "You"} know ${known.length === 1 ? "one" : known.length === 2 ? "two" : "several"}: ${listed(glosses(runtime, known, true))}.${known.length > 1 ? " If it is not clear which they mean, ask which, or say which you take them to mean." : ""}`;
+    const want = [...name.normalize("NFC").matchAll(NAME_TOKEN)].map((m) => normName(m[0]));
+    const inContext = want.length > 0 && contextTokens.some((_, i) =>
+      i + want.length <= contextTokens.length
+      && want.every((tok, j) =>
+        (j === 0 || adjacent(body, contextTokens[i + j - 1], contextTokens[i + j]))
+        && (j === want.length - 1 ? cleanToken(contextTokens[i + j][0]) : normName(contextTokens[i + j][0])) === tok,
+      ),
+    );
+    return own || speaker.figure?.real || inContext ? [] : `You know nobody living here called ${name}. Say so rather than guess.`;
+  });
+}
+/** Who the people in a story about the player are to this speaker. */
+function whoTheyAre(runtime: Runtime, speaker: Actor, ids: (string | undefined)[]) {
+  const { state } = runtime.engine;
+  return [...new Set(ids)].flatMap((id) => {
+    const other = id && id !== speaker.id ? state.actors.find((a) => a.id === id && a.kind === "human") : undefined;
+    if (!other) return [];
+    const role = worksAs(other) || "someone here";
+    if (other.dead) {
+      const kin = partners(speaker, other) ? "partner" : speaker.relations?.find((r) => r.other === other.id)?.kind;
+      const was = kin ? (kin === "co-resident" ? TIED.household : `your ${kin}`)
+        : speaker.householdId && speaker.householdId === other.householdId ? TIED.household : undefined;
+      return `${other.name} was ${[role, was, "now dead"].filter(Boolean).join(", ")}.`;
+    }
+    return `${other.name} is ${[role, knownAs(runtime, speaker, other) ?? "not someone you know well"].join(", ")}.`;
+  });
 }
 
 /** Whether the player character would know who this is: kin, neighbour,
@@ -197,6 +385,8 @@ export function knowsPlayer(runtime: Runtime, actor: Actor) {
 function openness(actor: Actor, met: boolean, stats: ReturnType<typeof statsOf>) {
   if ((actor.age ?? 30) < 13 && actor.trust >= 0)
     return "A child. Children are curious about strangers, say what they think, ask questions back, and wander off the subject; shyness is possible, stiff adult caution is not.";
+  if (heardOnly(actor))
+    return "You are wary of them because of what you were told, not anything you saw. Guarded, not silent: you can say what you heard and from whom, that you did not see it yourself, and what you would need to see or hear to settle it. One person's account is one account however often it is repeated. For this you may use up to two short sentences, even if you usually say less.";
   if (actor.trust < -1)
     return "They want nothing to do with you. Answer curtly or refuse to answer.";
   if (actor.trust < 0)
@@ -236,7 +426,7 @@ function onTheirMind(seed: string, clock: number, actor: Actor, exchange: number
   ].filter(Boolean).join("; ");
 }
 
-function now(runtime: Runtime) {
+function now(runtime: Runtime, heard: string) {
   const { state, world } = runtime.engine;
   const setting = world.pack.setting;
   const clock = state.clock;
@@ -244,10 +434,72 @@ function now(runtime: Runtime) {
   const part = hour < 5 ? "night" : hour < 8 ? "early morning" : hour < 12 ? "morning" : hour < 14 ? "midday" : hour < 18 ? "afternoon" : hour < 21 ? "evening" : "night";
   const weather = weatherAt(skySeed(state.manifest), setting?.climate ?? "temperate", setting?.season ?? "spring", clock);
   const before = [2, 1].map((days) => weatherAt(skySeed(state.manifest), setting?.climate ?? "temperate", setting?.season ?? "spring", clock - days * 86400).label.toLowerCase());
-  return `${part}, ${seasonAt(setting?.season ?? "spring", clock)}, ${weather.label.toLowerCase()}, about ${Math.round(weather.tempC)}°C (${before[0] === before[1] ? `${before[0]} the last two days` : `${before[0]} two days ago, ${before[1]} yesterday`})`;
+  // The last days' weather is sent only when the talk turns to it: given every time, every opening line was about the rain.
+  const past = /weather|rain|snow|wind|storm|sun|cold|hot|heat|dry|wet|mud|road|street|crop|harvest|field|season|week|yesterday|these last days/i.test(heard)
+    ? ` (${before[0] === before[1] ? `${before[0]} the last two days` : `${before[0]} two days ago, ${before[1]} yesterday`})`
+    : "";
+  return `${part}, ${seasonAt(setting?.season ?? "spring", clock)}, ${weather.label.toLowerCase()}, about ${Math.round(weather.tempC)}°C${past}`;
 }
 
 /** Small, local-only context: enough to ground a voice without resending the world card. */
+/** The local particulars a small model will not reach for unprompted: without them a Kyoto dyer and a Lagos fisher talk alike. */
+function wayOfLife(runtime: Runtime, actor: Actor) {
+  const { state, world } = runtime.engine;
+  const setting = world.pack.setting;
+  if (!setting) return "";
+  const ways = householdWays(setting, actor.role);
+  const staple = stapleOf(setting);
+  const custom = [
+    staple ? `${staple} is the everyday food` : "",
+    residenceFor(setting) ? `where a married couple lives: ${residenceFor(setting)!.label}`
+      : ways.stays === "daughter" ? "a man who marries moves into his wife's family's house"
+      : ways.stays === "son" ? "a bride moves into her husband's family's house"
+      : "a married couple sets up a house of its own",
+    ways.wives > 1 ? "a well-off man may have more than one wife" : "",
+  ].filter(Boolean);
+  return [
+    `How people live here: ${custom.join("; ")}.`,
+    religiousPractice(state.manifest.seed, actor, setting),
+    `Speak from inside ${setting.location} in ${world.pack.date}: its own foods, tools, houses, work, kin terms, forms of address and customs, named as someone here would name them (a local word gets a gloss of a few words). Nothing that would do for any village anywhere. All this is background that shows in a passing word now and then, not a subject to bring up.`,
+  ].join("\n");
+}
+
+const NEWS: Partial<Record<string, (who: string, e: { as?: string; name?: string; cause?: string }) => string>> = {
+  died: (who, e) => `${e.as ? `${who}'s ${e.as}` : `someone in ${who}'s household`}${e.name ? `, ${e.name},` : ""} died${e.cause ? ` (${e.cause})` : ""}`,
+  born: (who, e) => `${who}'s household had a ${e.as === "son" || e.as === "daughter" ? e.as : "baby"}`,
+  wed: (who, e) => e.name ? `${e.name} married into ${who}'s house${e.as ? ` as ${e.as}` : ""}` : `there was a wedding in ${who}'s household`,
+  fire: (who) => `${who}'s house caught fire`,
+  robbed: (who) => `${who}'s household was robbed`,
+  "bad-year": (who, e) => `${who}'s household had a bad year${e.as ? `: ${e.as}` : ""}`,
+  "good-year": (who) => `${who}'s household did well`,
+  left: (who, e) => (e.name ? `${e.name} left ${who}'s household` : ""),
+};
+/** What neighbours would be saying about each other, from the households' own records: news that is true of this world. */
+function localNews(runtime: Runtime, actor: Actor) {
+  const { state, world } = runtime.engine;
+  const year = world.pack.setting?.year;
+  if (year === undefined) return [];
+  const items = (state.households ?? []).flatMap((household) => {
+    if (household.id === actor.householdId) return [];
+    const head = state.actors.find((a) => a.householdId === household.id && !/-member-/.test(a.id) && a.id !== state.player.id);
+    if (!head) return [];
+    return (household.history ?? []).flatMap((e) => {
+      const say = NEWS[e.kind];
+      const said = say && e.year >= year - 1 ? say(head.name, e) : "";
+      return said ? [`${said} ${e.year === year ? "this year" : "last year"}`] : [];
+    });
+  });
+  const short = new Map<string, number>();
+  for (const goods of Object.values(state.economy?.short ?? {})) for (const good of goods) short.set(good, (short.get(good) ?? 0) + 1);
+  for (const [good, n] of short) if (n >= 2) items.push(`${goodName(good)} is hard to come by just now`);
+  // Each person has heard some of it, not all, so two neighbours do not recite the same list.
+  return items
+    .map((item, i) => ({ item, order: random(state.manifest.seed, "news", actor.id, i) }))
+    .sort((a, b) => a.order - b.order)
+    .slice(0, 4)
+    .map((n) => n.item);
+}
+
 /** What this household has lately gone short of, and from whom. */
 function goingWithout(runtime: Runtime, household?: Household) {
   const state = runtime.engine.state;
@@ -309,7 +561,8 @@ function forSale(runtime: Runtime, actor: Actor, stats: ReturnType<typeof statsO
   return `${call ? `You recently called to passers-by: ${call.text} ` : ""}${shop.coined ? "Your current prices" : "Goods you offer for barter"}: ${goods.join(", ")}. If the player wants to buy or sell, agree and set "trade". ${pitch} How hard anyone sells also follows the custom of this place and date: haggling and calling out to strangers is normal in some markets and unseemly in others.`;
 }
 
-export function dialogueContext(runtime: Runtime, actor: Actor, exchange = 0) {
+/** `heard` is the player's line and this turn's cue, which decide what is worth sending. */
+export function dialogueContext(runtime: Runtime, actor: Actor, exchange = 0, heard = "", life = runtime.lives.recall(actor)) {
   const engine = runtime.engine;
   const state = engine.state;
   const place = actor.pos.space !== "outside" ? engine.world.place(actor.pos.space) : undefined;
@@ -319,12 +572,17 @@ export function dialogueContext(runtime: Runtime, actor: Actor, exchange = 0) {
     ? state.households?.find((h) => h.id === actor.householdId)
     : undefined;
   const intruding = engine.trespassing(actor);
-  const family = (actor.relations ?? [])
-    .map((relation) => {
-      const other = [state.player, ...state.actors].find((candidate) => candidate.id === relation.other);
-      return other ? `${relation.kind} ${other.name}` : undefined;
-    })
-    .filter(Boolean);
+  const ties = (actor.relations ?? []).flatMap((relation) => {
+    const other = [state.player, ...state.actors].find((candidate) => candidate.id === relation.other);
+    if (!other || other.id === actor.id) return [];
+    return [{ kind: relation.kind, name: other.id === state.player.id ? `${other.name} (the player)` : other.name }];
+  });
+  const tied = (kinds: string[]) => ties.filter((t) => kinds.includes(t.kind)).map((t) => (t.kind === "co-resident" ? t.name : `${t.kind} ${t.name}`));
+  const family = tied(["partner", "parent", "child", "parent-in-law", "child-in-law", "ritual-kin"]);
+  if (partners(actor, state.player) && !actor.relations?.some(r => r.other === state.player.id && r.kind === "partner"))
+    family.push(`partner ${state.player.name} (the player)`);
+  const house = tied(["co-resident", "servant", "apprentice", "master"]);
+  const friends = tied(["friend"]);
   const stats = statsOf(state.manifest.seed, actor);
   const rude = engine.nuisance.get(actor.id);
   const temperament = describeStats(stats).filter((word) => !["frail", "strong", "clumsy", "nimble", "easily spent", "tireless"].includes(word));
@@ -371,7 +629,7 @@ export function dialogueContext(runtime: Runtime, actor: Actor, exchange = 0) {
     .map(named);
   const told = (actor.memories ?? []).filter((memory) => memory.startsWith("told:")).map((memory) => `"${memory.slice(5)}"`);
   const brief = setting?.brief, fig = actor.figure, p = state.player;
-  const playerKin = actor.relations?.some((r) => r.other === p.id) || actor.householdId === p.householdId;
+  const playerKin = partners(actor, p) || actor.relations?.some(r => r.other === p.id) || (actor.householdId && actor.householdId === p.householdId);
   const present = brief?.moment?.with.includes(actor.name);
   const known = fig ? `You know the player well${fig.tie ? `: you are their ${fig.tie}` : ""}.` : acquaintance(runtime, actor);
   // The start brief is the day's story: whoever is part of it, or knows the player, is told it.
@@ -385,25 +643,36 @@ export function dialogueContext(runtime: Runtime, actor: Actor, exchange = 0) {
       ].filter(Boolean).join("\n")
     : "";
   const nameOf = (id: string) => state.actors.find((a) => a.id === id)?.name;
-  const hearsay = (actor.word ?? [])
+  // One teller's story reaches a hearer in more than one wording; it is still one account.
+  const heardOf = (actor.word ?? [])
     .filter((w) => w.hops > 0 && !w.about)
+    .filter((w, _, all) => w.object || !all.some((o) => o !== w && o.object && o.from === w.from && o.hops === w.hops && (w.act === `${o.act} ${o.object}` || (o.victim === w.victim && w.act.startsWith(o.act)))));
+  const hearsay = heardOf
     .map((w) => {
       const teller = w.hops === 1 && w.from ? nameOf(w.from) : undefined;
       return `${teller ? `${teller} told you` : "people say"} the player ${telling(w, nameOf)}`;
     });
+  const tellers = whoTheyAre(runtime, actor, heardOf.flatMap((w) => [w.hops === 1 ? w.from : undefined, w.hops < 2 ? w.victim : undefined]));
+  const owners = whoTheyAre(runtime, actor, (actor.memories ?? []).filter((memory) => !/^(spoke|regard|told):/.test(memory)).slice(-4)
+    .flatMap((memory) => memory.match(/[a-z][\w~-]*\d[\w~-]*/gi) ?? []).map((token) => engine.state.objects.find((o) => o.id === token)?.owner));
+  const namesakes = knownNamed(runtime, actor, firstName(actor));
   const gossip = (actor.word ?? []).filter((w) => w.about).slice(0, 3).map((w) => w.act);
   const open = state.asks?.find((x) => x.by === actor.id);
-  const free = !open && actor.trust >= 0 && !intruding && (state.asks?.length ?? 0) < 3 && (actor.age ?? 30) >= 12 && actor.householdId !== state.player.householdId;
+  const free = !open && actor.trust >= 0 && engine.canWorkTogether(actor) && !intruding && (state.asks?.length ?? 0) < 3 && (actor.age ?? 30) >= 12 && !(actor.householdId && actor.householdId === state.player.householdId);
   const want = free ? engine.askFor(actor) : undefined;
   const targets = free ? engine.favourTargets(actor) : undefined;
-  const favour = open
+  const work = free && engine.helpWith(actor);
+  const favour = open?.kind === "help" && !engine.canWorkTogether(actor)
+    ? `You previously asked the player to ${open.what}, but you won't work together right now.`
+    : open
     ? `You have asked the player to ${open.what}${open.accepted ? ", and they promised" : ""}. If they answer now, set "ask" to "accepted" or "declined".`
     : targets
       ? [
-          "If it comes up naturally and the player seems decent, you may ask a favour that grows out of your own life: \"bring\" a thing, \"talk-to\" a person, \"go-to\" a place, or \"help\" with your own work today (target: your own name).",
+          "If it comes up naturally and the player seems decent, you may ask a favour that grows out of your own life: \"bring\" a thing, \"talk-to\" a person, or \"go-to\" a place.",
           `People: ${targets.people.slice(0, 5).join(", ") || "none"}. Places: ${targets.places.slice(0, 5).join(", ") || "none"}. Things: ${targets.goods.slice(0, 5).join(", ") || "none"}.`,
           want ? `One thing that is really pressing: ${want.what}.` : "",
-          'If you ask, set "ask" to "made" and "favour" to {kind, target (from those lists), what (a few words)}. If the player offers to help with your work and you would take it, set "ask" to "accepted" and "favour" to {kind: "help", target: your own name, what}.',
+          'If you ask, set "ask" to "made" and "favour" to {kind, target (from those lists), what (a few words)}.',
+          work ? `For help with your work, invite them to meet you where you work to ${work.what}. Don't ask them to pick up your property. Use "favour" {kind: "help", target: your own name, what: "${work.what}"} and set "ask" to "made" if asking or "accepted" if accepting their offer.` : "",
         ].filter(Boolean).join(" ")
       : "";
   const feeling = actor.trust < -4 ? "angry with you" : actor.trust < 0 ? "wary of you" : actor.trust > 2 ? "warm toward you" : "neutral toward you";
@@ -421,8 +690,12 @@ export function dialogueContext(runtime: Runtime, actor: Actor, exchange = 0) {
   const justNow = !!rude && state.clock - rude.at < 180;
   const mind = onTheirMind(state.manifest.seed, state.clock, actor, exchange, justNow);
   const talk = setting ? talkOf(setting, actor.origin?.community ?? "*") : [];
+  const news = localNews(runtime, actor);
   return [
     `NPC: ${actor.name}; ${sexLabel(actor)}; age ${actor.age ?? "adult"}; ${actor.role}.`,
+    life ? `Life story: ${life.slice(0, 900)}` : "",
+    namesakes.length ? `${namesakes.length > 1 ? `Others called ${firstName(actor)} you know` : `Another ${firstName(actor)} you know`}: ${listed(glosses(runtime, namesakes))}.` : "",
+    `Setting: ${engine.world.pack.name}, ${engine.world.pack.date}. Keeps order here: ${engine.keeper()?.id === actor.id ? `you yourself, as ${orderKeeper(setting).who}; people bring you their complaints` : `${orderKeeper(setting).who}${engine.keeper() ? `, ${engine.keeper()!.name}` : ""}`}.`,
     // Said only when there is something to say: three lines of "none" in every prompt bought nothing.
     health !== "No symptoms to report." || healer ? `Health you can report: ${health} Describe it as someone here and now would; invent no cases, causes, diagnoses or cures. Talk treats nobody.` : "",
     seen || healer ? `Visible symptoms in the player: ${seen || "none"}.` : "",
@@ -442,16 +715,19 @@ export function dialogueContext(runtime: Runtime, actor: Actor, exchange = 0) {
       : "",
     terrified(runtime, actor)
       ? `${actor.terror!.cause === "assault" ? "THE PLAYER HAS STRUCK YOU." : actor.terror!.cause === "anger" ? "YOU HAVE LOST YOUR TEMPER AND ARE THREATENING THE PLAYER." : "YOU ARE TERRIFIED. The player has broken into your home with a heavy tool and is inside, or right there, smashing things."} ${actor.terror!.fight ? "You are fighting them off: scream at them to get out, threaten, call for help." : "You are cowering: plead, beg them not to hurt anyone, scream for help."} Speak ONLY IN CAPITAL LETTERS, breathless, with many exclamation marks!!! Nothing calm, nothing polite, no questions about what they want.`
-      : anger(actor, state.clock),
+      : heardOnly(actor) ? "" : anger(actor, state.clock),
     intruding
       ? engine.canAnswerWarning(actor) ? "You are waiting for their answer." : intrusionReaction(state.manifest.seed, actor, stats)
       : `Openness: ${openness(actor, met.length > 0 || !!known || !!actor.encounters?.length, stats)}`,
     fig ? "" : `Background: ${background.join("; ")}.`,
-    `Doing: ${actor.activity.toLowerCase()}. Location: ${place ? `indoors, in ${place.name}` : `outdoors in ${location}, on foot in the open; no desk, counter or furniture unless the context names it`}. Now: ${now(runtime)}.`,
+    wayOfLife(runtime, actor),
+    `Doing: ${actor.activity.toLowerCase()}. Location: ${place ? `indoors, in ${place.name}` : `outdoors in ${location}, on foot in the open; no desk, counter or furniture unless the context names it`}. Now: ${now(runtime, heard)}.`,
     plotContext ? "On their mind: the events above and what they personally mean to you; let this concern develop across the conversation rather than repeating the obligation." : fig ? "On their mind: today, as above." : mind ? `On their mind: ${mind}.` : "",
     goingWithout(runtime, household),
     betweenHouses(runtime, household),
-    fig ? "" : family.length ? `Family: ${family.join(", ")}.` : household ? "Family: household member." : "Family: lives alone.",
+    fig ? "" : family.length ? `Family: ${family.join(", ")}.` : house.length || (household?.members.length ?? 1) > 1 ? "" : "Lives alone.",
+    fig || !house.length ? "" : `Also in your household: ${house.join(", ")}.`,
+    fig || !friends.length ? "" : `Friends: ${friends.join(", ")}.`,
     temperament.length ? `Temperament: ${temperament.join(", ")}.` : "",
     holds.length ? `Holds:\n- ${holds.join("\n- ")}` : "",
     possessions.length ? `Has: ${possessions.join(", ")}.` : "Has: ordinary work things.",
@@ -464,10 +740,10 @@ export function dialogueContext(runtime: Runtime, actor: Actor, exchange = 0) {
       return `${when}, firsthand (account addressed to the player): ${e.text}`;
     }),
     grievances.length
-      ? `Your memories, oldest first (these may be older events): ${grievances.join("; ")}. This happened; it is not hearsay, and you have not forgotten it.`
+      ? `Your memories, oldest first (these may be older events): ${grievances.join("; ")}. This happened; it is not hearsay, and you have not forgotten it.${owners.length ? ` Whose it was: ${owners.join(" ")}` : ""}`
       : "",
     hearsay.length
-      ? `Heard about the player, second-hand and maybe wrong or exaggerated: ${hearsay.join("; ")}. It colours how you take them; you may bring it up, ask if it is true, or keep your distance.`
+      ? `Heard about the player, second-hand and maybe wrong or exaggerated: ${hearsay.join("; ")}. It colours how you take them; you may bring it up, ask if it is true, or keep your distance.${tellers.length ? ` ${tellers.join(" ")}` : ""} You heard this; you did not see it.`
       : "",
     favour,
     actor.owes ? "The player gave you a day's help with your work, and you owe them one in return. If they call it in, honour it." : "",
@@ -475,9 +751,9 @@ export function dialogueContext(runtime: Runtime, actor: Actor, exchange = 0) {
     known,
     met.length ? `Already ${feeling}; remembers you saying: ${met.join("; ")}.` : known || actor.encounters?.length ? "" : "Has not met the player before.",
     told.length ? `What you told the player in earlier talk: ${told.join(" ")} It stays true: keep your story the same, and do not say it again as if for the first time.` : "",
-    `The wider world: you know what an ordinary person of your standing here and now knows (who rules, the wars, prices, the season's news and rumours) and have opinions on it, right or wrong, like anyone. Nothing from after this date.`,
+    news.length ? `Local news you have heard: ${news.join("; ")}.` : "",
     talk.length ? `People here are talking about: ${talk.join(" ")} Your view of it follows your "Holds" and your standing. It is common talk, not something to recite.` : "",
-    `Setting: ${engine.world.pack.name}, ${engine.world.pack.date}. Keeps order here: ${engine.keeper()?.id === actor.id ? `you yourself, as ${orderKeeper(setting).who}; people bring you their complaints` : `${orderKeeper(setting).who}${engine.keeper() ? `, ${engine.keeper()!.name}` : ""}`}.`,
+    `Asked for news, you talk about what is listed here first. Beyond it you know what someone of your standing here would have heard of real events of this place and date, and have opinions on it, right or wrong. Never invent a war, a ruler, a death or a disaster; if you know of nothing, say so, or talk about something small: a price, a neighbour, the work. Nothing from after this date.`,
   ]
     .filter(Boolean)
     .join("\n");
@@ -515,7 +791,8 @@ function dialogueInterruption(runtime: Runtime, actor: Actor, exchange: number) 
   const choice = choices[Math.floor(random(seed, ...key, "kind") * choices.length)];
   if (choice === "person") {
     const other = people[Math.floor(random(seed, ...key, "person") * people.length)];
-    return `Just now, nearby ${other.name}, a ${other.role}, has called to you with a question while you are speaking with the player. Let the two exchanges briefly overlap if that feels natural.`;
+    const role = worksAs(other);
+    return `Just now, nearby ${other.name}${role ? `, ${role},` : ""} has called to you with a question while you are speaking with the player. Let the two exchanges briefly overlap if that feels natural.`;
   }
   if (choice === "animal") {
     const animal = animals[Math.floor(random(seed, ...key, "animal") * animals.length)];
@@ -560,27 +837,52 @@ function recordedLoss(runtime: Runtime, actor: Actor) {
 const MOVES: [line: string, weight: (s: ReturnType<typeof statsOf>) => number][] = [
   ["you do not feel like answering that. Dodge it, answer something easier, or turn it back on them.", (s) => 200 - s.extraversion - s.agreeableness],
   ["your own concern, or something you can see, pulls you off the question. Answer it in passing, if at all.", (s) => s.extraversion + s.openness],
-  ["you are more curious about the player than about their question. Ask them something.", (s) => s.extraversion + s.openness],
+  ["you are more curious about the player than about their question. Ask them something.", (s) => (s.extraversion + s.openness) / 2],
   ["you say something more honest or private than you meant to.", (s) => s.extraversion + s.neuroticism],
   ["the question rubs you the wrong way, a little. Let it show without making a scene.", (s) => 100 - s.agreeableness + s.neuroticism],
   ["you have no patience for talk. One word, a grunt, or a look.", (s) => 2 * (100 - s.extraversion)],
-  ["before or after your answer you pass a remark on the weather these last days, the season, or the state of the roads or streets.", (s) => s.extraversion + s.agreeableness],
+  ["before or after your answer you pass a remark on the weather these last days, the season, or the state of the roads or streets.", (s) => (s.extraversion + s.agreeableness) / 3],
   ["this puts you in mind of something in the common talk or the news of the wider world. Say what you think of it.", (s) => s.extraversion + s.openness],
   ["you have a view on this and give it at more length than they asked for.", (s) => s.extraversion + 100 - s.agreeableness],
 ];
-function dialogueMove(runtime: Runtime, actor: Actor, exchange: number) {
+function dialogueMove(runtime: Runtime, actor: Actor, exchange: number, asked = false) {
   const { state } = runtime.engine;
   const key = ["dialogue-move", actor.id, state.clock, exchange] as const;
+  if (heardOnly(actor) && !asked && !terrified(runtime, actor) && !runtime.engine.trespassing(actor) && random(state.manifest.seed, ...key, "chance") < 0.4) {
+    const nameOf = (id: string) => state.actors.find((a) => a.id === id)?.name;
+    const raw = actor.word?.find((w) => w.hops > 0 && w.hops < 3 && !w.about && w.tone < 0 && (w.act === "made off with" || w.act === "took") && w.object && w.object !== (w.victim ? nameOf(w.victim) : undefined))?.object;
+    const thing = raw ? bareObject(raw) : "";
+    const moves = [...(thing ? [`ask where the ${thing} is now`] : []), "ask who else saw it", "say what it would take for you to believe them"];
+    return `This turn: ${moves[Math.floor(random(state.manifest.seed, ...key, "kind") * moves.length)]}. Drop this if the player has just said something that needs a straight answer: an insult, a threat, an offer, real news.`;
+  }
   if (actor.trust < 0 || terrified(runtime, actor) || runtime.engine.trespassing(actor) || random(state.manifest.seed, ...key, "chance") >= 0.4) return "";
   const stats = statsOf(state.manifest.seed, actor);
   const weights = MOVES.map(([, weight]) => Math.max(1, weight(stats)));
   let at = random(state.manifest.seed, ...key, "kind") * weights.reduce((a, b) => a + b);
   const move = MOVES[weights.findIndex((w) => (at -= w) < 0)] ?? MOVES[0];
-  return `This turn: ${move[0]} Drop this if the player has just said something that needs a straight answer: a threat, an offer, real news.`;
+  return `This turn: ${move[0]} Drop this if the player has just said something that needs a straight answer: an insult, a threat, an offer, real news.`;
 }
 
 /** The situation a conversation opens on when the player rings someone instead of walking up to them. */
 export const PHONE_CALL = "The player has rung you on the telephone. You are wherever you would be at this hour and they are somewhere else: you can hear them but not see them, and nothing can be handed over, shown or led to. Answer as you would answer the phone.";
+
+function dialogueRequest(context: string, options: object, transcript?: string[], ending = "") {
+  const encoder = new TextEncoder();
+  const lines = context.split("\n");
+  for (;;) {
+    const user = [
+      lines.join("\n"),
+      transcript && `Conversation so far:\n${transcript.join("\n") || "none."}`,
+      ending,
+    ].filter(Boolean).join("\n\n");
+    const body = JSON.stringify({ user, provider: dialogueProvider(), ...options });
+    if (user.length <= 8000 && encoder.encode(body).length <= 10000) return { user, body };
+    if (transcript?.length) transcript.shift();
+    // Keep identity, life and immediate events at the front, and the latest turn at the end.
+    else if (lines.length) lines.splice(Math.floor(lines.length * .7), 1);
+    else throw Error("Conversation context is too long.");
+  }
+}
 
 export async function dialogueTurn(
   runtime: Runtime,
@@ -596,6 +898,7 @@ export async function dialogueTurn(
 ): Promise<DialogueReply> {
   const actor = runtime.engine.state.actors.find((candidate) => candidate.id === actorId);
   if (!actor) return { text: "", error: "That person is no longer here." };
+  const life = runtime.lives.recall(actor, input);
   if (isAuthorityRole(actor) && runtime.engine.state.complex?.kind !== "prison") {
     const fug = runtime.engine.state.fugitive;
     if (fug) {
@@ -638,41 +941,44 @@ export async function dialogueTurn(
   const transcript = history
     .slice(-24)
     .map((line) => `${line.speaker === "npc" ? actor.name : "Player"}: ${line.action ? `[${line.action}] ` : ""}${line.text}`);
-  const setting = runtime.engine.world.pack.setting;
-  const context = [
-    situation === PHONE_CALL ? dialogueContext(runtime, actor, history.length).replace(/^In front of you:.*\n/m, "") : dialogueContext(runtime, actor, history.length),
-    realLanguage && setting ? languageBrief(setting.lon, setting.lat, setting.year) : "",
-  ].filter(Boolean).join("\n\n");
   const { state } = runtime.engine;
   const animals = [...new Set((state.fauna ?? []).flatMap((group) => faunaProfile(group.speciesId)?.label.toLowerCase().replace(/ study$/, "") ?? []))];
   const lastEncounter = actor.encounters?.at(-1);
   const continuing = lastEncounter && state.clock - lastEncounter.time < 300;
+  // An insult or threat gets an answer to itself: a burp or a remark on the roads beside it reads as nonsense.
+  const hostile = evaluateHostileSpeech(input) !== "none";
   // Not to open on, and not twice running.
-  const aside = continuing || plotBrief(runtime, actor) || !history.length || history.filter((line) => line.speaker === "npc").at(-1)?.action ? "" : dialogueInterruption(runtime, actor, history.length);
-  const turn = aside || (input.trim() && !continuing && !situation && !plotBrief(runtime, actor) ? dialogueMove(runtime, actor, history.length) : "");
+  const aside = hostile || continuing || plotBrief(runtime, actor) || !history.length || history.filter((line) => line.speaker === "npc").at(-1)?.action ? "" : dialogueInterruption(runtime, actor, history.length);
+  const asked = !!history.filter((line) => line.speaker === "npc").at(-1)?.text.trim().endsWith("?");
+  const turn = aside || (input.trim() && !hostile && !continuing && !situation && !plotBrief(runtime, actor) ? dialogueMove(runtime, actor, history.length, asked) : "");
+  const setting = runtime.engine.world.pack.setting;
+  const base = dialogueContext(runtime, actor, history.length, `${input} ${turn}`, life);
+  const context = [
+    situation === PHONE_CALL ? base.replace(/^In front of you:.*\n/m, "") : base,
+    realLanguage && setting ? languageBrief(setting.lon, setting.lat, setting.year) : "",
+  ].filter(Boolean).join("\n\n");
   // A manner sent every turn is worn every turn, so after the first reply it rests on about half of them.
   const plain = history.length >= 2 && random(state.manifest.seed, "voice-plain", actor.id, state.clock, history.length) < 0.5;
   const voice = voiceBrief(state.manifest.seed, actor, statsOf(state.manifest.seed, actor), animals, recordedLoss(runtime, actor), !!actor.figure?.real, plain, `${input} ${turn}`);
+  const said = [...history.filter((line) => line.speaker === "player").map((line) => line.text), input].filter((line, i, all) => line.trim() && all.lastIndexOf(line) === i).slice(-3);
+  const named = peopleNamed(runtime, actor, said, base);
   const latest = [
     situation ? `Just now: ${situation}` : "",
     turn,
+    asked && !named.some((line) => line.includes("ask which")) ? "Your last line asked them something; this one does not end with a question." : "",
+    ...named,
     continuing && !history.length ? "Continue from your latest firsthand exchange if relevant. Its outcome is settled." : "",
     input.trim() ? `Player says: ${input.trim().slice(0, 400)}` : "Begin with one brief spoken line to the player.",
   ].filter(Boolean).join("\n\n");
   // The voice goes after the transcript, next to the player's line, where a small model weighs it most.
-  const compose = () => [context, `Conversation so far:\n${transcript.join("\n") || "none."}`, voice, latest].join("\n\n");
-  let user = compose();
-  while (user.length > 8000 && transcript.length) {
-    transcript.shift();
-    user = compose();
-  }
   const began = Date.now();
   try {
+    const { user, body } = dialogueRequest(context, { realLanguage, ...(hear && !realLanguage ? { stream: true } : {}) }, transcript, `${voice}\n\n${latest}`);
     const response = await runtime.modelFetch("/api/dialogue", {
       method: "POST",
       signal,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ user, realLanguage, provider: dialogueProvider(), ...(hear && !realLanguage ? { stream: true } : {}) }),
+      body,
     });
     type Reply = {
       text?: string;
@@ -719,7 +1025,8 @@ export async function dialogueTurn(
           `round ${Date.now() - began}ms · upstream ${data.ms.upstream}ms · ` +
           `${data.tokens?.out ?? 0} out (${data.tokens?.reasoning ?? 0} reasoning)`,
       );
-    if (!response.ok || !data.text) return { text: "", error: data.error ?? "The conversation is unavailable." };
+    if (signal?.aborted) return { text: "", aborted: true };
+    if (!response.ok || data.error || !data.text?.trim()) return { text: "", error: data.error ?? "The conversation is unavailable." };
     // Whatever the model makes of it, a terrified person shouts.
     const refusing = data.trespass === "refused" && runtime.engine.trespassing(actor);
     const offended = (data.regard ?? 0) <= -2;
@@ -793,7 +1100,7 @@ export async function explainDialogue(line: DialogueLine, signal?: AbortSignal, 
       method: "POST",
       signal,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ provider: dialogueProvider(), user: line.context, realLanguage: !!line.original, explain: { dialogue: line.text, original: line.original, language: line.language } }),
+      body: dialogueRequest(line.context, { realLanguage: !!line.original, explain: { dialogue: line.text, original: line.original, language: line.language } }).body,
     });
     const data = (await response.json()) as { explanation?: string; error?: string };
     return response.ok && data.explanation ? { explanation: data.explanation.trim() } : { error: data.error ?? "The explanation is unavailable." };

@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
 import {
   HITCH_MS,
-  frameTick,
+  holdProfiler,
   resetProfile,
   sampleProfile,
-  setProfiling,
   type FrameBreakdown,
 } from "../render/perf-switches";
 import { engineFps } from "../render/frame-cap";
@@ -47,14 +46,13 @@ const EMPTY: Sample = {
 export function FpsMeter() {
   const [sample, setSample] = useState<Sample>(EMPTY);
   useEffect(() => {
-    setProfiling(true);
+    const release = holdProfiler();
     let raf = 0;
     let reported = performance.now();
     let frames = 0;
     const history: number[] = [];
     const tick = () => {
       const now = performance.now();
-      frameTick(now);
       frames++;
       if (now - reported > 400) {
         const elapsed = now - reported;
@@ -98,7 +96,7 @@ export function FpsMeter() {
     raf = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(raf);
-      setProfiling(false);
+      release();
     };
   }, []);
   const peak = Math.max(33, ...sample.history);

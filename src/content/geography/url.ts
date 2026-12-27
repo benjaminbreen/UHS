@@ -215,7 +215,7 @@ export type ParsedScenarioUrl = {
   explicitSeed: boolean;
   pace?: "quick" | "full";
   autoStart: boolean;
-  source: "path" | "query";
+  source: "path" | "query" | "life";
 };
 
 function resolveNamed(
@@ -261,7 +261,22 @@ export function parseScenarioUrl(
   pathname: string,
   search = "",
   defaultSeed = "earth-2",
+  hash = "",
 ): ParsedScenarioUrl | undefined {
+  if (hash.startsWith("#life=")) {
+    if (hash.length > 64000) return;
+    try {
+      const bytes = Uint8Array.from(atob(hash.slice(6).replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+      const { setting, seed, pace } = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+      if (typeof seed !== "string" || !seed.length || seed.length > 100 || setting?.playableMap !== undefined ||
+        (pace !== "quick" && pace !== "full")) return;
+      const parsed = settingSchema.safeParse(setting);
+      if (!parsed.success) return;
+      return { setting: parsed.data, seed, explicitSeed: true, pace, autoStart: false, source: "life" };
+    } catch {
+      return;
+    }
+  }
   const q = new URLSearchParams(search);
   const explicitSeed = !!q.get("seed")?.trim();
   const seed = q.get("seed")?.trim() || defaultSeed;
@@ -367,6 +382,7 @@ export function resolvePathSetting(
 }
 
 export type ScenarioUrlOptions = {
+  exact?: boolean;
   seed?: string;
   pace?: "quick" | "full";
   exactCoords?: boolean;
@@ -378,6 +394,13 @@ export function scenarioUrl(
   setting: WorldSetting,
   options: ScenarioUrlOptions = {},
 ): string {
+  if (options.exact && options.seed) {
+    // The map and its border data are rebuilt from the coordinates and seed.
+    const { playableMap: _, ...start } = setting;
+    const data = JSON.stringify({ setting: start, seed: options.seed, pace: options.pace ?? "full" });
+    const bytes = new TextEncoder().encode(data);
+    return "/#life=" + btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
   const year = urlYear(setting.year);
   const useCoords =
     options.exactCoords || setting.placeId.startsWith("coord-");

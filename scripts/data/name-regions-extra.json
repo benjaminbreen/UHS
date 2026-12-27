@@ -534,6 +534,18 @@
       "culture": "east-southern-african",
       "like": "sub-saharan-african-southern-africa",
       "why": "The southern Africa box ran from the Cape to Zimbabwe, so Johannesburg drew Shona names."
+    },
+    "north-american-iroquoia": {
+      "label": "Iroquoia",
+      "bounds": [
+        -81,
+        41.8,
+        -74,
+        45.2
+      ],
+      "culture": "other-indigenous-american",
+      "like": "north-american-northeastern-seaboard",
+      "why": "Haudenosaunee and Wendat country, from the Mohawk valley to Lake Simcoe. The seaboard and Great Lakes windows split it evenly with Algonquian names, which belong to New England, the Hudson and the upper Lakes, not to the Onondaga or the Seneca."
     }
   }
 }

@@ -1225,5 +1225,101 @@ describe("procedural government districts and civic complexes", () => {
     fairTime(host);
     expect(e.state.actors.some((a) => a.pos.space === rotunda.space && a.terror?.fight)).toBe(true);
   });
+
+  it("procedurally builds global scholarly precincts, outbuildings, professions, stations and walk-in complexes", async () => {
+    const { SCHOLAR_COMPLEXES, scholarComplexFor } = await import("../src/content/settlements/scholarly");
+    const { fairById, scholarVenueFor } = await import("../src/content/fairs");
+    const { buildingModels } = await import("../src/content/graphics/models");
+    const { computerModel } = await import("../src/content/computers");
+    const { livelihoodById } = await import("../src/content/characters/livelihoods");
+    const { CARDS } = await import("../src/content/cards");
+    const { packForSetting } = await import("../src/content/geography/pack");
+    const { settlementProfile } = await import("../src/content/settlements/profiles");
+    const { planSettlement } = await import("../src/world/v3/plan");
+    const { fairEnter, fairTime, fairInspect, fairAct } = await import("../src/core/fair");
+    const { fairLevel } = await import("../src/world/fair");
+    type ComplexHost = import("../src/core/complex").ComplexHost;
+
+    // 1. Every one of the 10 scholarly families has baked main/wing/observatory/outbuilding/school sprites and a 7-room Fair complex.
+    for (const spec of Object.values(SCHOLAR_COMPLEXES)) {
+      for (const frame of [spec.mainFrame, spec.wingFrame, spec.observatoryFrame, spec.outbuildingFrame, spec.schoolFrame]) {
+        expect(buildingModels[frame], `${spec.id}: ${frame}`).toBeDefined();
+      }
+      const venue = scholarVenueFor(spec.id, "scholar-test");
+      expect(fairById(venue.id)?.scholar).toBe(spec.id);
+      expect(venue.areas.length).toBe(7);
+      expect(venue.areas.some((a) => a.id === "observatory")).toBe(true);
+      expect(venue.areas.some((a) => a.id === "vault" && a.palace?.room === "store")).toBe(true);
+    }
+
+    // 2. New scholarly professions, cards and era-scoped scriptorium/observatory stations resolve cleanly.
+    for (const id of ["astronomer", "librarian", "professor", "student", "botanist"]) {
+      expect(livelihoodById(id), id).toBeDefined();
+    }
+    for (const slot of ["scholar-study", "scholar-lecture", "scholar-sky"]) {
+      expect(CARDS.some((c) => c.slot === slot), slot).toBe(true);
+    }
+    expect(computerModel("scriptorium", { lon: 29.9, lat: 31.2, year: -100 }).shell).toBe("scriptorium");
+    expect(computerModel("observatory", { lon: 66.9, lat: 39.6, year: 1430 }).shell).toBe("observatory");
+    expect(computerModel("observatory", { lon: -1.25, lat: 51.75, year: 1850 }).shell).toBe("observatory");
+    expect(computerModel("scriptorium", { lon: -71.1, lat: 42.37, year: 2010 }).look).toBe("digital");
+
+    // 3. Procedural global selection works across historic seats AND arbitrary cities worldwide.
+    for (const [prompt, expected] of [
+      ["A librarian in Alexandria, 100 BCE", "alexandrian-library"],
+      ["A scribe in Babylon, 1750 BCE", "mesopotamian-eduba"],
+      ["A monk in Canterbury, 1100", "medieval-abbey"],
+      ["A student in Oxford, 1850", "collegiate-university"],
+      ["An astronomer in Samarkand, 1430", "islamic-madrasa"],
+      ["A scholar in Nalanda, 650", "buddhist-vihara"],
+      ["A scholar in Nanjing, 1600", "east-asian-academy"],
+      ["A sage in Tenochtitlan, 1480", "meso-calmecac"],
+      ["A scholar in Timbuktu, 1520", "sahelian-sankore"],
+      ["A professor in Tokyo, 1995", "modern-campus"],
+      ["A teacher in Prague, 1780", "collegiate-university"],
+    ] as const) {
+      const r = resolveSetting(prompt, "sch-sel");
+      if (!("setting" in r)) throw new Error(r.error);
+      expect(scholarComplexFor(r.setting, 75)?.spec.id, prompt).toBe(expected);
+    }
+
+    // 4. Full settlement placement: Oxford 1850 gets a fenced Collegiate University + Observatory + Library complex + scholars!
+    const oxRes = resolveSetting("An astronomer in Oxford, 1850", "ox-1850");
+    if (!("setting" in oxRes)) throw new Error(oxRes.error);
+    const oxPack = packForSetting(oxRes.setting);
+    const flat = () => ({ kind: "river" as const, elevation: 12, water: 20, biome: "temperate" as const, slope: 0, forest: 0, soil: "loam" as const, wet: 0, moisture: 0.4, snow: false });
+    const oxPlan = planSettlement({ id: "ox", cx: 0, cy: 0, home: true, center: { x: 0, y: 0 }, profile: settlementProfile(oxRes.setting) }, oxPack, "ox-1850", flat, []);
+    const hero = oxPlan.places.find((p) => p.claim === "scholar-complex-collegiate-university");
+    expect(hero?.venueRoom?.venue).toMatch(/^scholar-collegiate-university-/);
+    expect(oxPlan.places.some((p) => p.claim === "scholar-observatory-collegiate-university")).toBe(true);
+    expect(oxPlan.actors.some((a) => a.post?.precinct?.kind === "scholar")).toBe(true);
+
+    // 5. Walk-in complex vault security: outsider baker is stopped at rare-manuscript vault until holding a Library Reader's Pass.
+    const bakerRes = resolveSetting("A baker in Oxford, 1850", "scholar-vault-check");
+    if (!("setting" in bakerRes)) throw new Error(bakerRes.error);
+    const e = smallSession(bakerRes.setting, "scholar-vault-check");
+    const venue = scholarVenueFor("collegiate-university", "sv");
+    const host = (e as any).complex as ComplexHost;
+    fairEnter(host, venue, true, "observatory", { x: 10, y: 10 });
+    const obs = fairLevel("scholar-vault-check", fairById(venue.id)!, "observatory")!;
+    // The instrument is the period's own: a telescope here, a quadrant in Samarkand.
+    const instrument = (at: { lon: number; lat: number; year: number }) => fairLevel("s", fairById(venue.id)!, "observatory", at)!.props?.find((p) => p.key === "exhibit-scholar-station-observatory")?.sprite ?? "";
+    const oxford = instrument({ lon: -1.25, lat: 51.75, year: 1850 }), samarkand = instrument({ lon: 66.9, lat: 39.6, year: 1430 });
+    expect(oxford).toMatch(/:sky:parliament$/);
+    expect(samarkand).toMatch(/:sky:chancery$/);
+    const { exhibitPicture } = await import("../src/render/fair/things");
+    expect(exhibitPicture(oxford)!.data).not.toEqual(exhibitPicture(samarkand)!.data);
+    const vaultExit = obs.exits.find((x) => x.to.endsWith(":vault"));
+    if (vaultExit) {
+      e.state.player.pos = { x: vaultExit.x, y: vaultExit.y, space: obs.space };
+      fairTime(host);
+      expect(e.state.player.pos.space).toBe(obs.space);
+      expect(fairInspect(host, "fair-parley")?.affordances[0]?.label).toMatch(/State your business/);
+      e.state.player.inventory["scholar-pass"] = 1;
+      expect(fairInspect(host, "fair-parley")?.affordances[0]?.label).toBe("Present Library Reader's Pass");
+      fairAct(host, "fair-parley");
+      expect((e.state.complex as any).admitted).toBe(true);
+    }
+  });
 });
 

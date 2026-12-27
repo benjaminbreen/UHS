@@ -39,6 +39,8 @@ export interface CycleArt {
   pose: CyclePose;
   /** Where each tyre meets the ground, right of the anchor. */
   contact: [number, number];
+  /** A carried chair's rear bearer: placed as `rider` is, and drawn behind the frame, with the rider, or in front of it. */
+  mate?: { at: [number, number]; layer: "back" | "mid" | "front" };
 }
 
 type C = readonly [number, number, number, number];
@@ -191,6 +193,10 @@ const GEO: Readonly<Record<CycleKind, Geo>> = {
   cub: { rR: 6, rF: 6, twR: 1, twF: 1, xr: -10, xf: 10, bb: [-3, 5], spokesR: 4, spokesF: 4, bar: 6 },
   dirtbike: { rR: 6, rF: 7, twR: 2, twF: 2, xr: -11, xf: 11, bb: [-3, 6], spokesR: 4, spokesF: 4, bar: 7 },
   sportbike: { rR: 6, rF: 6, twR: 2, twF: 2, xr: -11, xf: 11, bb: [-4, 6], spokesR: 0, spokesF: 0, bar: 5 },
+  sedan: { rR: 1, rF: 1, twR: 1, twF: 1, xr: 0, xf: 0, bb: [0, 0], spokesR: 0, spokesF: 0, bar: 6 },
+  palanquin: { rR: 1, rF: 1, twR: 1, twF: 1, xr: 0, xf: 0, bb: [0, 0], spokesR: 0, spokesF: 0, bar: 6 },
+  // One axle; `rickshaw()` draws the rest in pixels.
+  rickshaw: { rR: 8.5, rF: 8.5, twR: 1, twF: 1, xr: -16, xf: -16, bb: [0, 0], spokesR: 4, spokesF: 4, bar: 6 },
 };
 
 function seat(kind: CycleKind) {
@@ -776,6 +782,159 @@ function endOn(under: Layer, over: Layer, look: CycleLook, st: CycleState, back:
 }
 
 /** The handlebar seen across a machine turned an eighth: the near grip a pixel lower than the far one. */
+const HOOD = hex("#4a4354"), PAPER = hex("#f0e2b8"), BRASS = hex("#c9a227");
+/** How far ahead of the frame's anchor the puller stands, and how far apart puller and seat are drawn end-on. */
+const SHAFT = 7, END_GAP = 15;
+
+/** A pulled rickshaw, in pixels. The puller is the rider: the near shaft goes
+ * over them, and end-on the seat stands up the screen from them or down it. */
+function rickshaw(under: Layer, over: Layer, look: CycleLook, view: CycleView, st: CycleState): CycleArt {
+  const paint = hex(look.paint), cushion = hex(look.accent), wood = look.tyre === "cream";
+  const tyre = wood ? IRON : TYRES[look.tyre], g = GEO.rickshaw;
+  const lamp = (l: Layer, x: number, y: number) => {
+    if (look.front !== "lamp") return;
+    l.rect(x, y, x + 2, y + 3, st.lit ? LENS : PAPER);
+    l.rect(x, y + 4, x + 2, y + 4, RED);
+    l.rect(x, y - 1, x + 2, y - 1, RED);
+  };
+  under.k = over.k = 1;
+  const down = !!(st.parked || st.fallen);
+  if (view === "front" || view === "back") {
+    const back = view === "back";
+    // Away from the viewer the seat is nearer than the puller and covers them to the shoulders.
+    const l = back ? over : under, y0 = back ? -8 : END_GAP - 1;
+    for (const sx of [-1, 1]) {
+      for (let y = 0; y <= 22; y++) {
+        l.put(sx * 11, y0 + y, tyre);
+        if (y > 0 && y < 22) l.put(sx * 10, y0 + y, y % 3 === (st.spin ?? 0) % 3 ? lite(tyre, 0.25) : tyre);
+      }
+      l.rect(sx * 9, y0 + 22, sx * 12, y0 + 23, paint);
+    }
+    l.rect(-9, y0 + 11, 9, y0 + 11, IRON);
+    if (back) {
+      l.blob([[-9, y0 + 12], [9, y0 + 12], [9, y0 + 23], [-9, y0 + 23]], paint);
+      l.blob([[-10, y0 + 22], [10, y0 + 22], [10, y0 + 30], [7, y0 + 34], [-7, y0 + 34], [-10, y0 + 30]], HOOD);
+      l.rect(-8, y0 + 27, 8, y0 + 27, lite(HOOD, 0.14));
+      lamp(l, -13, y0 + 14);
+    } else {
+      l.blob([[-10, y0 + 20], [10, y0 + 20], [10, y0 + 32], [7, y0 + 36], [-7, y0 + 36], [-10, y0 + 32]], HOOD);
+      l.rect(-8, y0 + 21, 8, y0 + 32, dark(HOOD, 0.7));
+      l.blob([[-7, y0 + 21], [7, y0 + 21], [7, y0 + 30], [-7, y0 + 30]], dark(cushion, 0.82), dark(cushion, 0.6), undefined);
+      l.blob([[-8, y0 + 17], [8, y0 + 17], [8, y0 + 20], [-8, y0 + 20]], cushion);
+      l.blob([[-9, y0 + 10], [9, y0 + 10], [9, y0 + 16], [-9, y0 + 16]], paint);
+      l.rect(-7, y0 + 8, 7, y0 + 9, WOOD_D);
+      for (const sx of [-1, 1]) l.line(sx * 8, y0 + 12, sx * 7, down ? 1 : CYCLE_SEATS.pull.hand, WOOD);
+      lamp(l, -13, y0 + 12);
+    }
+    if (st.shadow) for (let x = -12; x <= 12; x++) under.put(x, y0, [SHADOW_CONTACT[0], SHADOW_CONTACT[1], SHADOW_CONTACT[2], 112]);
+    return { under: under.data, over: over.data, rider: [0, back ? END_GAP - 8 : 0], pose: "pull", contact: [0, 0] };
+  }
+  const turn = view === "quarter" ? 1 : view === "quarter-back" ? -1 : 0;
+  under.quarter = over.quarter = turn;
+  const cx = Math.round(g.xr * K), r = Math.round(g.rR * K);
+  if (st.shadow) for (let y = -1; y <= 1; y++) for (let x = cx - r + Math.abs(y); x <= -8 - Math.abs(y); x++)
+    under.put(x, y, y === 0 ? [SHADOW_CONTACT[0], SHADOW_CONTACT[1], SHADOW_CONTACT[2], 112] : [SHADOW[0], SHADOW[1], SHADOW[2], 84]);
+  if (turn) {
+    // The far wheel, showing past the body on a diagonal.
+    under.nudge = turn * 5;
+    under.ring(cx, r + 5, r, dark(tyre, 0.8));
+    under.nudge = 0;
+  }
+  // The hood is a fan of oilcloth on hoops, pivoted at the seat back.
+  under.blob([[-29, 21], [-33, 23], [-33, 31], [-29, 36], [-16, 36], [-12, 33]], HOOD);
+  under.line(-29, 22, -23, 35, lite(HOOD, 0.14));
+  under.line(-28, 22, -16, 34, lite(HOOD, 0.14));
+  under.line(-13, 13, SHAFT + 4, (down ? 1 : CYCLE_SEATS.pull.hand) + 1, WOOD_D);
+  under.blob([[-32, 13], [-14, 13], [-11, 11], [-7, 10], [-7, 12], [-12, 15], [-13, 20], [-16, 22], [-30, 22], [-33, 25], [-33, 14]], paint);
+  under.rect(-31, 20, -15, 20, BRASS);
+  under.rect(-27, 12, -17, 12, IRON);
+  lamp(under, -10, 15);
+  under.k = K;
+  fender(under, g.xr, g.rR, paint, 25, 160);
+  wheel(under, g.xr, g.rR, 1, look, g.spokesR, st, { wood });
+  under.k = 1;
+  // The near shaft crosses in front of the puller; with nobody between them the shafts rest on the ground.
+  (down ? under : over).line(-13, 12, SHAFT + 4, down ? 0 : CYCLE_SEATS.pull.hand, WOOD);
+  under.quarter = over.quarter = 0;
+  const across = (x: number) => (turn ? Math.round((x * 2) / 3) : x);
+  return { under: under.data, over: over.data, rider: [across(SHAFT), -Math.round((turn * SHAFT) / 3)], pose: "pull", contact: [across(cx), across(cx)] };
+}
+
+/** Where the two bearers of a carried chair stand along it, and how far apart the three are drawn end-on. */
+const LEAD = 6, TAIL = -32, BORNE_GAP = 15;
+
+/** A sedan chair on its two poles or a palanquin under its one, in pixels,
+ * between the rider at the front and the mate at the back. */
+function chair(under: Layer, over: Layer, look: CycleLook, view: CycleView, st: CycleState): CycleArt {
+  const sedan = look.kind === "sedan", paint = hex(look.paint), accent = hex(look.accent);
+  const pose = cyclePose(look.kind), down = !!(st.parked || st.fallen);
+  // Set down, a chair stands on the ground with its poles through the brackets; carried, it hangs clear.
+  const lift = down ? 0 : 3, pole = down ? (sedan ? 8 : 14) : CYCLE_SEATS[pose].hand;
+  const contact: C = [SHADOW_CONTACT[0], SHADOW_CONTACT[1], SHADOW_CONTACT[2], 112];
+  under.k = over.k = 1;
+  if (view === "front" || view === "back") {
+    const back = view === "back", l = back ? over : under, y0 = back ? 0 : BORNE_GAP, b = y0 + lift;
+    // The poles run from the near bearer's hands or shoulder back to the chair.
+    const near = back ? -BORNE_GAP : 0;
+    if (sedan) {
+      for (const sx of [-1, 1]) l.line(sx * 10, near + pole - 2, sx * 10, y0 + pole, WOOD);
+      l.blob([[-9, b], [9, b], [9, b + 27], [-9, b + 27]], paint);
+      l.blob([[-10, b + 27], [10, b + 27], [8, b + 31], [-8, b + 31]], dark(paint, 0.8));
+      l.rect(-8, b + 26, 8, b + 26, BRASS);
+      if (!back) {
+        l.rect(-5, b + 15, 5, b + 23, GLASS);
+        l.rect(-5, b + 23, 5, b + 23, accent);
+        l.rect(-5, b + 15, -5, b + 22, accent);
+        l.rect(-8, b + 11, 8, b + 11, dark(paint));
+        l.put(6, b + 10, BRASS);
+      } else l.rect(-4, b + 17, 4, b + 23, dark(paint, 0.5));
+      if (lift) for (const sx of [-1, 1]) l.rect(sx * 8, b - 2, sx * 8, b - 1, IRON);
+    } else {
+      l.line(1, near + pole, 1, y0 + pole, WOOD);
+      l.line(0, b + 12, 0, y0 + pole, IRON);
+      l.blob([[-8, b], [8, b], [8, b + 9], [-8, b + 9]], paint);
+      l.blob([[-9, b + 9], [9, b + 9], [6, b + 12], [-6, b + 12]], accent);
+      l.rect(-4, b + 3, 4, b + 7, dark(paint, 0.5));
+      if (lift) for (const sx of [-1, 1]) l.rect(sx * 7, b - 2, sx * 7, b - 1, WOOD_D);
+    }
+    if (st.shadow) for (let x = -9; x <= 9; x++) under.put(x, y0, contact);
+    return { under: under.data, over: over.data, rider: [0, back ? BORNE_GAP : 0], pose, contact: [0, 0],
+      mate: { at: [0, back ? -BORNE_GAP : BORNE_GAP * 2], layer: back ? "front" : "back" } };
+  }
+  const turn = view === "quarter" ? 1 : view === "quarter-back" ? -1 : 0;
+  under.quarter = over.quarter = turn;
+  const front = down ? under : over;
+  if (st.shadow) for (let y = -1; y <= 1; y++) for (let x = (sedan ? -23 : -26) + Math.abs(y); x <= (sedan ? -4 : 0) - Math.abs(y); x++)
+    under.put(x, y, y === 0 ? contact : [SHADOW[0], SHADOW[1], SHADOW[2], 84]);
+  if (sedan) {
+    under.line(TAIL - 3, pole + 1, LEAD + 4, pole + 1, WOOD_D);
+    under.blob([[-22, lift], [-5, lift], [-5, lift + 27], [-22, lift + 27]], paint);
+    under.blob([[-23, lift + 27], [-4, lift + 27], [-6, lift + 31], [-21, lift + 31]], dark(paint, 0.8));
+    under.rect(-21, lift + 26, -6, lift + 26, BRASS);
+    under.rect(-18, lift + 15, -9, lift + 23, GLASS);
+    under.rect(-18, lift + 23, -9, lift + 23, accent);
+    under.rect(-18, lift + 15, -18, lift + 22, accent);
+    under.rect(-21, lift + 11, -6, lift + 11, dark(paint));
+    if (lift) for (const x of [-21, -6]) under.rect(x, lift - 2, x, lift - 1, IRON);
+    front.line(TAIL - 3, pole, LEAD + 4, pole, WOOD);
+    for (const x of [-21, -6]) front.put(x, pole, IRON);
+  } else {
+    under.blob([[-25, lift], [-1, lift], [-1, lift + 9], [-25, lift + 9]], paint);
+    under.blob([[-27, lift + 9], [1, lift + 9], [-3, lift + 12], [-23, lift + 12]], accent);
+    under.rect(-20, lift + 3, -6, lift + 7, dark(paint, 0.5));
+    under.rect(-20, lift + 3, -14, lift + 7, accent);
+    under.rect(-24, lift + 1, -2, lift + 1, dark(paint));
+    if (lift) for (const x of [-24, -2]) under.rect(x, lift - 2, x, lift - 1, WOOD_D);
+    for (const x of [-21, -5]) under.line(x, lift + 12, x, pole + 1, IRON);
+    // One springy pole, bowed up between the two shoulders.
+    front.curve([TAIL - 5, pole], [-13, pole + 3], [LEAD + 5, pole], WOOD);
+  }
+  under.quarter = over.quarter = 0;
+  const across = (x: number) => (turn ? Math.round((x * 2) / 3) : x);
+  const at = (x: number): [number, number] => [across(x), -Math.round((turn * x) / 3)];
+  return { under: under.data, over: over.data, rider: at(LEAD), pose, contact: [across(-13), across(-13)], mate: { at: at(TAIL), layer: "mid" } };
+}
+
 function crossBars(l: Layer, look: CycleLook, turn: number) {
   const kind = look.kind, spec = CYCLE_SPECS[kind], s = seat(kind);
   if (kind === "draisine") return;
@@ -795,6 +954,11 @@ function crossBars(l: Layer, look: CycleLook, turn: number) {
 
 export function paintCycle(look: CycleLook, view: CycleView, st: CycleState = {}): CycleArt {
   K = CYCLE_SPECS[look.kind].motor ? 1.45 : 1.3;
+  if (CYCLE_SPECS[look.kind].pulled) {
+    const under = new Layer(), over = new Layer();
+    under.flat = over.flat = !!st.fallen;
+    return (look.kind === "rickshaw" ? rickshaw : chair)(under, over, look, st.fallen ? "side" : view, st);
+  }
   const under = new Layer(), over = new Layer(), g = GEO[look.kind], s = seat(look.kind);
   if (st.shadow) {
     const x0 = Math.round(g.xr * K) - Math.round(g.rR * K), x1 = Math.round(g.xf * K) + Math.round(g.rF * K);

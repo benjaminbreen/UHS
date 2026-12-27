@@ -90,6 +90,8 @@ const byActivity: Record<string, Entry> = {
   "Selling tobacco": ["serve"],
   "Making up betel": ["serve"],
   "Keeping the house": ["serve"],
+  "Laid up": ["serve"],
+  "Past work": ["serve"],
   "Keeping the record": ["serve"],
   "Standing watch": ["serve"],
   "Watching the road": ["gather"],
@@ -117,7 +119,7 @@ const indoors = new Set([
   "Working the grain", "Cooking", "Brewing", "Working cloth", "Weaving",
   "Twisting fibre", "Making clothes", "Household craft work", "Making shoes",
   "At the workbench", "Making instruments", "Turning pots", "Making candles", "Keeping the record",
-  "Household work", "Looking after the household", "Keeping the house",
+  "Household work", "Looking after the household", "Keeping the house", "Laid up", "Past work",
   "Tending the sick", "Playing and telling", "Selling tobacco", "Making up betel",
   "Hearing cases", "Minding the business",
 ]);
@@ -125,7 +127,7 @@ const indoors = new Set([
 /** Where a recipe's step is done, found on the map rather than at a prop. */
 /** `home` is inside the house at its work spot, `yard` the store out front, `door` the street door.
  * `byre` and `henhouse` are inside the household's own, or its yard where it has none. */
-export type PlaceRole = "supplies" | "workplace" | "station" | "line" | "home" | "yard" | "door" | "field" | "pasture" | "water" | "sick" | "market" | "client" | "wild" | "shore" | "well" | "gear" | "grounds" | "pit" | "face" | "byre" | "henhouse";
+export type PlaceRole = "supplies" | "workplace" | "station" | "line" | "home" | "yard" | "door" | "field" | "pasture" | "water" | "sick" | "market" | "client" | "wild" | "shore" | "well" | "gear" | "grounds" | "pit" | "face" | "byre" | "henhouse" | "shrine";
 /** One stage of a day: a short name for the strip, the thing to do, and
  * whether it happens at a client's house instead of at home. A recipe's step
  * also names its place, the task screen's scene for it and its card. */
@@ -208,6 +210,9 @@ const callOuts: [RegExp, Step[]][] = [
   ]],
 ];
 
+/** The stand-in livelihood of a player kept at home; its steps draw no work cards. */
+export const KEPT_IN = "kept-in";
+
 export type Process = {
   family: ProcessFamily;
   title?: string;
@@ -234,14 +239,16 @@ export function processFor(kit: Livelihood, revision = 0, season: SeasonId = "sp
   if (["basket-maker", "basket-weaver"].includes(kit.id)) stations.splice(0, stations.length, "open-basket");
   const recipe = recipeFor(kit, today?.employer);
   const dockPorter = kit.id === "porter" && today?.lighterage;
-  const grain = dockPorter==="grain";
+  const grain = dockPorter === "grain";
+  const cloth = dockPorter === "cloth";
+  const cargoName = dockPorter ? dockPorter.replace(/-/g, " ") : "";
   const day = today?.terminal && kit.id==="dockworker" ? {title:today.steel ? "Working the steel wharf" : "Working the container berth",steps:[
     {name:"manifest",task:"Check the inbound vessel manifest",at:"shore",scene:"talk",hours:.025},
     {name:"transfer",task:"Supervise the discharge to row B",at:"shore",scene:"haul",hours:.5},
     {name:"release",task:today.steel ? "Check the coil numbers and release the load" : "Check the seals and release the load for collection",at:"workplace",scene:"craft",hours:.25},
-  ] satisfies Step[]} : dockPorter ? { title: grain ? "Landing Baltic grain" : "Landing the cloth consignment", steps: [
-    {name:"lift-load",task:grain ? "Shoulder a grain sack at the lighter landing" : "Collect a cloth bale from the lighter landing",at:"shore",scene:"haul",hours:0},
-    {name:"stack-load",task:grain ? "Take the sack to the warehouse hoist" : "Deliver the bale to the cloth counter",at:"workplace",scene:"haul",hours:0},
+  ] satisfies Step[]} : dockPorter ? { title: grain ? "Landing Baltic grain" : cloth ? "Landing the cloth consignment" : `Landing the ${cargoName} consignment`, steps: [
+    {name:"lift-load",task:grain ? "Shoulder a grain sack at the lighter landing" : cloth ? "Collect a cloth bale from the lighter landing" : `Collect a ${cargoName} load from the lighter landing`,at:"shore",scene:"haul",hours:0},
+    {name:"stack-load",task:grain ? "Take the sack to the warehouse hoist" : cloth ? "Deliver the bale to the cloth counter" : "Deliver the load to the quay store",at:"workplace",scene:"haul",hours:0},
   ] satisfies Step[] } : recipe && dayOf(recipe, season, today);
   // A step with no card of its own draws the general deck for its family at
   // the second and third steps.
@@ -262,7 +269,7 @@ export function processFor(kit: Livelihood, revision = 0, season: SeasonId = "sp
       // drawn at the well.
       ...(st.at === "wild" && workplace === "extraction" ? { at: undefined } : {}),
       ...(st.name === "load" && kit.activity === "Carrying water" ? { at: undefined, task: "Fill the vessels at the well" } : {}),
-      ...(i && !dockPorter && !today?.terminal && !(today?.employer === "hospital" && kit.activity === "Tending the sick") && (hunting || !st.card && !gathersPlants(kit)) ? { card: hunting ? `hunt-${i + 1}` : `${family}-${i + 1}` } : {}),
+      ...(i && !dockPorter && !today?.terminal && !(today?.employer === "hospital" && kit.activity === "Tending the sick") && (hunting || !st.card && !gathersPlants(kit) && kit.id !== KEPT_IN) ? { card: hunting ? `hunt-${i + 1}` : `${family}-${i + 1}` } : {}),
     }));
   return {
     family, ...processFamilies[family], title: day?.title, skill: hunting ? "hunting" : recipe?.skill, wiki: recipe?.wiki, paid: recipe?.paid, rate: recipe?.rate ?? 1, boss: recipe?.boss, hosts: recipe?.hosts, rises: recipe?.rises ?? 6, bench: recipe?.bench,

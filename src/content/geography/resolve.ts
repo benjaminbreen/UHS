@@ -1,4 +1,4 @@
-import { sailingPort } from "../settlements/waterfronts";
+import { portProfileFor, sailingPort } from "../settlements/waterfronts";
 import { nearestBankPoint, toAtlas, fromAtlas } from "../../world/geography/atlas";
 import { applySituation, normalize, situationFromPrompt } from "./situation";
 import { courtStart, fairFromPrompt, marketStart, postFor, residentFromPrompt, requestedRoom, venueFor } from "../fairs";
@@ -8,21 +8,27 @@ import { catacombKindAt, catacombRole } from "../catacombs";
 import { eraAt, glacialTundraLatitude, LAST_YEAR, PRESENT_YEAR } from "../history/dates";
 import { random } from "../../core/random";
 import { populateCharacter } from "./character";
+import { MONASTIC_PROFILES, MONASTIC_SITES, monasticKindFor, monasticProfile } from "../settlements/monasteries";
 import { berthFor, atBerth } from "./regions/ports";
 import { places } from "./places";
+import historic from "./historic-places.generated.json" with { type: "json" };
+import { resolveMapEnvironment } from "../../world/travel/environment";
 import { urbanized } from "../settlements/urban-form";
 import { industrialized } from "../settlements/modernity";
 import { farms } from "./onsets";
 import { integratedSetting } from "./defaults";
-import { matchesCharacterScope, populationFor, resolveCharacterContext } from "../characters/resolve";
+import { matchesCharacterScope, populationFor, resolveCharacterContext, sexOdds } from "../characters/resolve";
+import { characterSex } from "../characters/generate";
 import { localLabels } from "../characters/livelihood-labels.generated";
 import { beliefOptions } from "../beliefs";
-import { officiantsFor } from "../characters/officiant";
+import { asOfficiant, officiantsFor } from "../characters/officiant";
 import { placeAtYear } from "./eras";
 import { workplaceFor } from "../characters/workplace";
-import { momentRooms, settingSchema, type AtlasPlace, type WorldSetting } from "./types";
+import { momentRooms, playerAge, settingSchema, type AtlasPlace, type WorldSetting } from "./types";
 import { curatedStarts } from "./curated-starts";
+import { authoredStarts, overlookBrief } from "./authored-starts";
 import { livelihoodById, livelihoodIds } from "../characters/livelihoods";
+import type { Livelihood } from "../characters/context-types";
 import { encodeTheatreRoom, resolveTheatreVenueId, THEATER_VIEWER_PRESETS, theatreStartFromPrompt, type TheatreStartMode } from "../interiors/performances";
 import type { RequestedCondition } from "../health/conditions";
 import { PLAGUES, type RequestedAilment } from "../health/ailments";
@@ -74,12 +80,13 @@ const upTo = (year: number) => {
   if (year > LAST_YEAR) throw Error(`The game runs up to ${LAST_YEAR}.`);
   return year;
 };
+const AGE = /\b(\d+)[ -]years?[ -]old\b|(?<!-)\baged (\d{1,3})\b(?! (?:bc|bce|ad|ce)\b)|(?<!\b(?:ice|bronze|iron|stone|copper|dark|golden|silver|middle|gilded|axial|heroic|classical|modern|atomic|space)[ -])\bage (1[0-2]\d|\d{1,2})\b(?! (?:bc|bce|ad|ce)\b)/;
 export function dateFromPrompt(
   input: string,
   fallback: number,
   seed?: string,
 ): number {
-  const q = normalize(input).replace(
+  const q = normalize(input).replace(AGE, " ").replace(
     /(\d(?:st|nd|rd|th)?)-century/g,
     "$1 century",
   );
@@ -116,11 +123,28 @@ export function dateFromPrompt(
     )
   );
 }
-/** A start whose work is a field lives among its fields, not in the city. */
+/** A start whose work is a field lives among its fields, and a hunter or gatherer in a village, not in the city. */
 export function tillersHome(s: WorldSetting, role: string): WorldSetting["settlement"] {
-  const work = resolveCharacterContext(s).livelihoods.find((l) => l.label === role);
+  const urban = s.settlement === "city" || s.settlement === "port";
+  const named = (x: WorldSetting) => resolveCharacterContext(x).livelihoods.find((l) => l.label === role);
+  // Work that needs open country is not on a city's list, so look for it outside.
+  const work = named(s) ?? (urban ? named({ ...s, settlement: "village" }) : undefined);
   const tills = work && (work.workplace ?? workplaceFor(work.activity)) === "field";
-  return tills && s.settlement !== "camp" && s.settlement !== "village" ? "farm" : s.settlement;
+  if (tills && s.settlement !== "camp" && s.settlement !== "village") return "farm";
+  return urban && work?.requires?.includes("countryside") ? "village" : s.settlement;
+}
+
+/** Trades that live on the bank or the quay. */
+export const WATERSIDE_WORK = ["fisher", "boatman", "ferryman", "boatwright", "shipwright", "dockworker"];
+/** Work for a start that names none, drawn from what is done here and open to the player's sex. `draw` is in [0, 1). */
+export function localWork(s: WorldSetting, seed: string, draw: number, keep: (l: Livelihood) => boolean = () => true) {
+  const sex = characterSex(seed, "player");
+  const work = resolveCharacterContext(s).livelihoods
+    .flatMap((l) => (l.fromBeliefs ? asOfficiant(l, s, seed, "player") ?? [] : l))
+    .filter((l) => sexOdds(l, sex) > 0 && keep(l));
+  const weight = (l: Livelihood) => (l.weight ?? 1) * sexOdds(l, sex);
+  let pick = draw * work.reduce((sum, l) => sum + weight(l), 0);
+  return work.find((l) => (pick -= weight(l)) < 0) ?? work[work.length - 1];
 }
 
 /** The gazetteer point is often the town centre. A waterfront household can live
@@ -270,6 +294,7 @@ const AILMENT_WORDS: [string, RequestedAilment | undefined][] = [
   ["fever(?:ish)?|malaria|ague|typh(?:us|oid)|influenza|flu|grippe", "fever"],
   ["cough(?:ing)?|pneumonia|bronchitis|(?:head|chest) cold", "cough"],
   ["broken (?:arm|bone|wrist)", "break"],
+  ["(?:hospital|ward|infirmary|clinic|bimaristan)\\s+patient|patient(?=\\s+(?:in|at|of)\\b)", undefined],
   ["sick(?:ly|ness)?|ill(?:ness)?|unwell|ailing|diseased", undefined],
 ];
 const ANY_AILMENT: RequestedAilment[] = ["fever", "cough", "flux"];
@@ -293,16 +318,116 @@ const WEATHER_WORDS: [string, AskedWeather][] = [
 export const weatherSeason: Partial<Record<AskedWeather, WorldSetting["season"]>> = { blizzard: "winter", snow: "winter", hail: "spring", storm: "summer" };
 const COLD: readonly string[] = ["temperate", "boreal", "tundra"];
 // "Bath" alone is the English town, and "a tavern keeper" is a role.
-const NOT_A_ROLE = "(?!\\s*(?:keepers?|owners?|masters?|mistress|maids?|girls?|boys?|teachers?|attendants?|priests?)\\b)";
+const NOT_A_ROLE = "(?!\\s*(?:keepers?|owners?|masters?|mistress|maids?|girls?|boys?|teachers?|attendants?|priests?|orderl(?:y|ies)|nurses?|doctors?|physicians?|surgeons?|professors?|fellows?|librarians?|students?|clerks?)\\b)";
 const ROOM_WORDS: [string, (typeof momentRooms)[number]][] = [
   [`(?:church|chapel|cathedral|abbey|monastery|priory|convent|nunnery|mosque|synagogue|temple|shrine|pagoda|wat|kiva)${NOT_A_ROLE}`, "temple"],
   [`(?:tavern|inn|alehouse|pub|saloon|teahouse|tea house|coffee ?house|izakaya)${NOT_A_ROLE}`, "tavern"],
   [`(?:bath ?house|bathing house|public baths|the baths|hammam|sento|onsen|sweat ?lodge|temazcal)${NOT_A_ROLE}`, "bath"],
-  [`(?:school ?(?:room|house)?|madrasa)${NOT_A_ROLE}`, "school"],
+  [`(?:hospital|infirmary|bimaristan|lazaretto|dispensary|clinic|hospital ward)${NOT_A_ROLE}`, "hospital"],
+  [`(?:school ?(?:room|house)?|madrasa|yeshiva|terakoya|gurukula)${NOT_A_ROLE}`, "school"],
+  [`(?:library|scriptorium|bookhouse)${NOT_A_ROLE}`, "library"],
   [`(?:theatre|theater|playhouse|opera house|cinema)${NOT_A_ROLE}`, "theatre"],
   ["(?:town hall|guild ?hall|meeting ?house)", "hall"],
 ];
 const words = (w: string) => new RegExp(`(?:\\b(?:with|in|on|on a|using|uses|has)\\s+)?(?:\\b(?:a|an)\\s+)?\\b(?:${w})\\b(?:\\s+(?:day|morning|weather))?`, "gi");
+
+/** Resolves named Christian & Buddhist monasteries (Cluny, Mount Athos, Nalanda, Koyasan, Sera, etc.)
+ * and generic monastery/abbey/convent/vihara prompts into self-contained monastic towns. */
+function monasticFromPrompt(input: string, seed: string): WorldSetting | undefined {
+  const q = normalize(input);
+  const site = MONASTIC_SITES.find((m) => m.keys.some((k) => new RegExp(`\\b${k.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&")}\\b`, "i").test(q)));
+  const generic = !site && /\b(?:monaster(?:y|ies)|abbey|priory|convent|nunnery|lavra|vihara|mahavihara|gompa)\b/i.test(q);
+  if (!site && !generic) return undefined;
+
+  const explicitYear = dateFromPrompt(input, -1000001);
+  const wantFemale = /\b(?:nun|abbess|prioress|convent|nunnery|bhikkhuni|sister)\b/i.test(q);
+  const wantPilgrim = /\b(?:pilgrim|visitor|travell?er|guest)\b/i.test(q);
+  const explicitRole = /\b(?:abbot|abbess|prior|prioress|hegumen|hieromonk|khenpo|lama|geshe|cantor|cantrix|armarius|infirmarian|cellarer|almoner|gatekeeper|novice|samanera|bhikkhu|bhikkhuni|scriptorium monk|sutra monk|herbalist monk|garden monk|amchi|monk|nun)\b/i.exec(input)?.[0];
+
+  let base: WorldSetting;
+  let kind: NonNullable<WorldSetting["monastic"]>;
+  if (site) {
+    const year = explicitYear === -1000001 ? site.year : Math.max(site.years[0], Math.min(site.years[1], explicitYear));
+    const anchor = places.find((p) => p.id === site.placeId) ?? places[0];
+    base = {
+      ...settingFor({
+        ...anchor,
+        name: site.name,
+        lon: site.lon,
+        lat: site.lat,
+        culture: site.culture,
+        climate: site.climate,
+        architecture: site.architecture,
+        water: site.water,
+        settlement: "city",
+        population: 6500,
+      }, year),
+      location: site.name,
+    };
+    kind = wantFemale && MONASTIC_PROFILES[site.kind].tradition === "christian" ? "christian-convent" : site.kind;
+  } else {
+    const stripped = input
+      .replace(/\b(?:a|an|the|in|at|of|inside|to)\s+(?:christian|catholic|orthodox|benedictine|cistercian|buddhist|theravada|mahayana|zen|chan|tibetan)?\s*(?:monaster(?:y|ies)|abbey|priory|convent|nunnery|lavra|vihara|mahavihara|gompa)\b/gi, " ")
+      .replace(/\b(?:christian|catholic|orthodox|benedictine|cistercian|buddhist|theravada|mahayana|zen|chan|tibetan|monk|nun|abbot|abbess|novice|bhikkhu|bhikkhuni|lama|pilgrim|visitor)\b/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    const resolved = stripped && !/^(?:a|an|the|in|at|of|person|someone)?$/i.test(stripped)
+      ? resolvePrompt(stripped, seed, false)
+      : undefined;
+    if (resolved && "setting" in resolved) {
+      base = { ...resolved.setting, settlement: "city", population: Math.min(12000, Math.max(4500, resolved.setting.population ?? 6500)) };
+      kind = monasticKindFor(base, input);
+      const prof = monasticProfile(kind)!;
+      base = { ...base, location: `${base.location} (${prof.label})` };
+    } else {
+      const wantBuddhist = /\b(?:buddh|theravada|mahayana|zen|chan|tibetan|vihara|gompa|bhikkhu|lama|sutra)\b/i.test(q);
+      const pool = MONASTIC_SITES.filter((m) =>
+        wantFemale ? m.kind === "christian-convent"
+        : wantBuddhist ? MONASTIC_PROFILES[m.kind].tradition === "buddhist"
+        : /\b(?:christian|catholic|orthodox|abbey|priory|lavra|benedictine|cistercian)\b/i.test(q) ? MONASTIC_PROFILES[m.kind].tradition === "christian"
+        : true,
+      );
+      const picked = pool[Math.floor(random(seed, "monastic-site", q) * pool.length)] ?? MONASTIC_SITES[0];
+      const year = explicitYear === -1000001 ? picked.year : explicitYear;
+      const anchor = places.find((p) => p.id === picked.placeId) ?? places[0];
+      base = {
+        ...settingFor({
+          ...anchor,
+          name: picked.name,
+          lon: picked.lon,
+          lat: picked.lat,
+          culture: picked.culture,
+          climate: picked.climate,
+          architecture: picked.architecture,
+          water: picked.water,
+          settlement: "city",
+          population: 6500,
+        }, year),
+        location: picked.name,
+      };
+      kind = picked.kind;
+    }
+  }
+
+  const profile = MONASTIC_PROFILES[kind];
+  const sex = wantFemale ? "female" : profile.sex;
+  const role = wantPilgrim
+    ? "Pilgrim"
+    : explicitRole
+      ? explicitRole[0].toUpperCase() + explicitRole.slice(1)
+      : profile.roles[Math.floor(random(seed, "monastic-player-role", q) * profile.roles.length)];
+  return populateCharacter(
+    {
+      ...base,
+      settlement: "city",
+      monastic: kind,
+      role,
+      characterName: role,
+      brief: { ...base.brief, work: wantPilgrim ? "pilgrim" : "monastic", sex },
+    },
+    seed,
+  );
+}
 
 /** Builds a ready-to-play WorldSetting for Settings → Developer → "Go to the theater". */
 export function theaterViewerSetting(
@@ -327,14 +452,73 @@ export function theaterViewerSetting(
   };
 }
 
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+const MONTH = `(${MONTHS.join("|")}|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\\.?`;
+const DATED = [
+  // "7 January 1610", "the 7th of January"; then "January 7, 1610"; then a month with only its year, "January 1610".
+  new RegExp(`\\b(?:on\\s+)?(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}(?=$|[\\s,])`, "i"),
+  new RegExp(`\\b(?:on\\s+)?${MONTH}\\s+(\\d{1,2})(?:st|nd|rd|th)?(?=$|\\s*,|\\s+-?\\d)`, "i"),
+  new RegExp(`\\b(?:in\\s+)?${MONTH}(?=\\s*,?\\s*(?:ad\\s+)?-?\\d)`, "i"),
+];
+/** A day or month named in a prompt, and the prompt without it, so that "7 January 1610" is not the year 7. */
+export function calendarDay(input: string): { date: { month: number; day: number }; rest: string } | undefined {
+  const text = input.replace(/\bides of march\b/i, "15 March");
+  for (const [i, pattern] of DATED.entries()) {
+    const m = pattern.exec(text);
+    if (!m) continue;
+    const month = MONTHS.findIndex((name) => name.startsWith(m[i === 0 ? 2 : 1].toLowerCase().slice(0, 3))) + 1, day = i === 2 ? 1 : Number(m[i === 0 ? 1 : 2]);
+    if (day < 1 || day > [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]) continue;
+    return { date: { month, day }, rest: text.replace(m[0], " ").replace(/\s+,/g, ",").replace(/\s+/g, " ").replace(/^[\s,]+/, "").trim() };
+  }
+  return undefined;
+}
+function seasonOn({ month, day }: { month: number; day: number }, lat: number): WorldSetting["season"] {
+  const at = (month - 1) * 30.4 + day, i = at < 60 || at >= 335 ? 3 : at < 152 ? 0 : at < 244 ? 1 : 2;
+  return (["spring", "summer", "autumn", "winter"] as const)[lat < 0 ? (i + 2) % 4 : i];
+}
+
 /** A start can ask for a condition ("a blind beggar") and the weather ("a
  * snowy day") besides its place and work. A prompt that names only those, or
  * a role, gets a place and year where they fit. */
 export function resolveSetting(input: string, seed = "earth-2"): ReturnType<typeof resolvePrompt> {
+  const dated = calendarDay(input);
+  const key = normalize(input).replace(/^(?:the|a|an) /, "");
+  const row = authoredStarts.find((a) => a.keys.some((k) => normalize(k) === key));
+  const base = row && resolveSetting(row.prompt, seed);
+  if (row && base && "setting" in base) {
+    const setting = populateCharacter({
+      ...base.setting,
+      ...(dated ? { date: dated.date } : {}),
+      ...(row.role ? { role: row.role, characterName: row.name ?? row.role } : {}),
+      ...(row.season ? { season: row.season } : {}),
+      ...(row.weather ? { weather: row.weather } : {}),
+      character: row.age ? { age: row.age, hunger: 10, fatigue: 2 } : undefined,
+      brief: { ...base.setting.brief, ...row.brief },
+    }, seed);
+    return { setting, description: describeSetting(setting), needsInterpretation: false, authored: true };
+  }
+  if (dated) {
+    const found = resolveSetting(dated.rest, seed);
+    return "error" in found ? found : { ...found, setting: { ...found.setting, date: dated.date, season: seasonOn(dated.date, found.setting.lat) } };
+  }
   const ill = CONDITION_WORDS.map(([w, c]) => [words(w), c] as const).filter(([w]) => w.test(input));
   const sick = AILMENT_WORDS.map(([w, c]) => [words(`(?:${w})${NOT_A_PATIENT}`), c] as const).filter(([w]) => w.test(input));
   const ailment = !sick.length ? undefined : sick.find(([, c]) => c)?.[1] ?? ANY_AILMENT[Math.floor(random(seed, "ailment", input) * ANY_AILMENT.length)];
   const sky = WEATHER_WORDS.map(([w, c]) => [words(w), c] as const).filter(([w]) => w.test(input));
+  const monasticStart = !OVERLOOK_PROMPT.test(input) ? monasticFromPrompt(input, seed) : undefined;
+  if (monasticStart) {
+    const condition = !ill.length ? undefined : ill.find(([, c]) => c)?.[1] ?? ANY_CONDITION[Math.floor(random(seed, "condition", input) * ANY_CONDITION.length)];
+    const weather = sky[0]?.[1], season = weather && weatherSeason[weather];
+    const named = /\b(?:spring|summer|autumn|fall|winter)\b/i.test(input);
+    const setting = {
+      ...monasticStart,
+      ...(condition ? { condition } : {}),
+      ...(ailment ? { ailment } : {}),
+      ...(weather ? { weather } : {}),
+      ...(season && !named ? { season } : {}),
+    };
+    return { setting, description: describeSetting(setting), needsInterpretation: false };
+  }
   const theatre = !OVERLOOK_PROMPT.test(input) ? theatreStartFromPrompt(input) : undefined;
   if (theatre) {
     const condition = !ill.length ? undefined : ill.find(([, c]) => c)?.[1] ?? ANY_CONDITION[Math.floor(random(seed, "condition", input) * ANY_CONDITION.length)];
@@ -410,9 +594,10 @@ export function resolveSetting(input: string, seed = "earth-2"): ReturnType<type
       venue,
       venueRoom,
     };
-    return { setting, description: describeSetting(setting), needsInterpretation: false };
+    return { setting, description: describeSetting(setting), needsInterpretation: false, ...(cleaned ? {} : { authored: true }) };
   }
-  const room = ROOM_WORDS.map(([w, c]) => [words(w), c] as const).filter(([w]) => w.test(input)).slice(0, 1);
+  const hasFair = !!fairFromPrompt(normalize(input));
+  const room = hasFair ? [] : ROOM_WORDS.map(([w, c]) => [words(w), c] as const).filter(([w]) => w.test(input)).slice(0, 1);
   if (!ill.length && !sick.length && !sky.length && !room.length) {
     const found = resolvePrompt(input, seed);
     return "error" in found ? roleStart(input, seed) : found;
@@ -439,7 +624,11 @@ export function resolveSetting(input: string, seed = "earth-2"): ReturnType<type
   if ("error" in found) found = roleStart(text, seed);
   // Only a prompt with nothing else in it ("a snowy day") gets a curated start; "hail in Kansas" stays an error.
   if ("error" in found && bare) {
-    const pool = curatedStarts.filter((s) => (!room.length && !ailment || s.year >= 0) && places.some((p) => p.id === s.placeId && (weather !== "snow" && weather !== "blizzard" || COLD.includes(p.climate))));
+    const wantHospital = room[0]?.[1] === "hospital";
+    const pool = curatedStarts.filter((s) =>
+      (!room.length && !ailment || s.year >= 0) &&
+      (!wantHospital || s.year >= 1200) &&
+      places.some((p) => p.id === s.placeId && (!wantHospital || p.settlement === "city" || p.settlement === "port") && (weather !== "snow" && weather !== "blizzard" || COLD.includes(p.climate))));
     const start = pool[Math.floor(random(seed, "asked-start", input) * pool.length)];
     const setting = populateCharacter({ ...settingFor(places.find((p) => p.id === start.placeId)!, start.year), role: start.role, characterName: start.role }, seed);
     found = { setting, description: describeSetting(setting), needsInterpretation: false };
@@ -454,6 +643,37 @@ const workLabels = livelihoodIds.map(livelihoodById).flatMap((l) => !l ? [] : [
   { label: l.label, years: l.years, bounds: l.bounds },
   ...(l.labels ?? []).map((x) => ({ label: x.label, years: x.scope.years, bounds: x.scope.bounds ?? l.bounds })),
 ]).sort((a, b) => b.label.length - a.label.length);
+
+/** A town of the travel gazetteer that the prompt names and the start list lacks: Uruk, Babylon, Pompeii.
+ * Many are also words ("Reading", "Nice", "Band"), so the name must be capitalised,
+ * follow "in" or "at", or lead the prompt. A dated prompt must fall within the town's life. */
+function historicPlace(input: string, q: string, asked: number): AtlasPlace | undefined {
+  const raw = input.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  let best: AtlasPlace | undefined, bestRank = 0;
+  // Rows come most trusted first: a later, undated row for a site already found abandoned does not revive it.
+  const gone: [number, number][] = [];
+  for (const [label, lon, lat, phases] of historic as [string, number, number, number[]][]) {
+    const name = label.split(/[()/?]/).map((n) => n.trim()).find((n) => n.length > 3 && has(q, n));
+    if (!name) continue;
+    const word = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (!new RegExp(`\\b${word}\\b`).test(raw) && !new RegExp(`(?:^|\\b(?:in|at|near|of|from)\\s+)${word}\\b`, "i").test(raw)) continue;
+    // Phases are [year, rank, year, rank, ...]: 0 gone, 1 village, 2 town, 3 city.
+    const peak = Math.max(...phases.filter((_, k) => k % 2));
+    const year = asked === -1000001 ? phases[phases.findIndex((v, k) => k % 2 === 1 && v === peak) - 1] : asked;
+    let rank = 0;
+    for (let k = 0; k < phases.length && phases[k] <= year; k += 2) rank = phases[k + 1];
+    if (!rank && year >= phases[0]) gone.push([lon, lat]);
+    if (rank <= bestRank || gone.some(([x, y]) => Math.abs(x - lon) < 0.5 && Math.abs(y - lat) < 0.5)) continue;
+    const e = resolveMapEnvironment({ lon, lat }, year);
+    bestRank = rank;
+    best = {
+      id: `historic-${normalize(name).replace(/\W+/g, "-")}`, name, aliases: [], lon, lat, year,
+      climate: e.climate, relief: e.relief, culture: e.culture, architecture: e.architecture, water: e.water,
+      settlement: rank < 2 ? "village" : e.water.startsWith("coast") ? "port" : "city",
+    };
+  }
+  return best;
+}
 
 /** "A car thief", "a thief": no place or date, so pick a city and a year
  * where the work was done. */
@@ -507,6 +727,7 @@ function overlookFromPrompt(input: string, seed: string) {
   s.startIn = "hotel";
   s.brief = {
     ...s.brief,
+    ...overlookBrief,
     figure: s.characterName,
     sex: wendy ? "female" : "male",
     work: hallorann ? "cook" : "caretaker",
@@ -521,7 +742,7 @@ function overlookFromPrompt(input: string, seed: string) {
   else if (/\blobby\b/i.test(input)) s.venueRoom = "Overlook Lobby";
   else s.venueRoom = "Colorado Lounge";
   const setting = populateCharacter(s, seed);
-  return { setting, description: describeSetting(setting), needsInterpretation: false };
+  return { setting, description: describeSetting(setting), needsInterpretation: false, authored: true };
 }
 
 function resolvePrompt(
@@ -534,6 +755,8 @@ function resolvePrompt(
       description: string;
       needsInterpretation: boolean;
       reason?: string;
+      /** A keyword start that is complete as written (the Overlook, a bare "kabuki"): World Weaver returns it untouched. */
+      authored?: boolean;
     }
   | { error: string } {
   const q = normalize(input);
@@ -581,12 +804,15 @@ function resolvePrompt(
   if ((!place || matches[0].score <= 0.1) && choices.length)
     place =
       choices[Math.floor(random(seed, "starting-region", q) * choices.length)];
-  const located = !!zone || (matches[0]?.score ?? 0) > 0.1 || has(locationWords, "roman");
+  const older = !zone && (matches[0]?.score ?? 0) <= 0.1 && !resident ? historicPlace(input, locationWords, requestedYear) : undefined;
+  if (older) place = older;
+  const located = !!zone || !!older || (matches[0]?.score ?? 0) > 0.1 || has(locationWords, "roman");
   const requestedFair = resident?.venue ?? fairFromPrompt(q, located ? place : undefined);
   const explicitBelow = belowFromPrompt(q);
   const below = explicitBelow === "prison" ? "prison" : requestedFair ? "fair" : explicitBelow;
   const undated = requestedYear === -1000001;
-  if (below && (!located || (requestedFair?.named?.test(q) && (matches[0]?.score ?? 0) <= 0.1))) {
+  // A named venue like Buckingham Palace outranks a town called Buckingham.
+  if (below && (!located || (requestedFair && (!requestedFair.generated || requestedFair.named?.test(q)) && (matches[0]?.score ?? 0) <= 0.1))) {
     const fair = requestedFair;
     const [id, year] = below === "ship" ? shipPlace(q) : below === "fair" && fair ? [fair.place, fair.years[0]] : below === "tomb" ? tombFromPrompt(q)?.place ?? BELOW_PLACES.tomb : below === "catacomb" && PARIS_BONES.test(q) ? ["paris", 1810] : BELOW_PLACES[below];
     const found = places.find((p) => p.id === id);
@@ -628,11 +854,16 @@ function resolvePrompt(
       return { error: `${figure} is playable in ${places.find((p) => p.id === resident.venue.place)?.name}, ${formatHistoricalYear(first)}–${formatHistoricalYear(last)}.` };
     const port=/\b(dockworker|longshoreman|stevedore|docklands|docks|port|wharf|terminal|eemhaven|maasvlakte)\b/.test(q) && berthFor(place.id,year);
     const wantsBank=/\b(fisher|fisherman|fisherwoman|fishing|boatwright|boatman|stevedore|longshoreman|dockworker|waterfront|docks)\b/.test(q);
-    const sailingQuay=sailingPort(place.id,year) && /\b(porter|sailor|lighterman|quay|wharf|docklands|port|harbou?r|beurs|exchange|broker|moneylender|merchant|trader|baker|grocer)\b/.test(q);
-    const bank=!port && (wantsBank || sailingQuay) && watersidePlace(place,year);
+    const quayPrompt=/\b(porter|sailor|lighterman|quay|wharf|docklands|port|harbou?r|beurs|exchange|broker|moneylender|merchant|trader|baker|grocer|vintner|draper)\b/.test(q);
+    const bankPlace=!port && (wantsBank || quayPrompt) ? watersidePlace(place,year) : undefined;
+    const sailingQuay=quayPrompt && (!!sailingPort(place.id,year) || (!!bankPlace && portProfileFor(settingFor(bankPlace,year),place.id)?.mode==="sailing"));
+    const bank=(wantsBank || sailingQuay) ? bankPlace : undefined;
     const s = settingFor(port ? atBerth(place,port) : bank || place, year);
+    // settingFor judges a town by its region's date of first towns; this rank is the place's own record.
+    if (older && place.id === older.id && older.settlement !== "village") s.settlement = older.settlement;
     if (port || bank) s.settlementPattern="waterfront";
     const roles: [RegExp, string][] = [
+      [/\bhousewife\b/, "Homemaker"],
       [/\bhunter\b/, "Hunter"],
       [/\blegionary\b|\bsoldier\b/, "Legionary"],
       [/\bfarmer\b|\bpeasant\b/, "Farmer"],
@@ -670,14 +901,19 @@ function resolvePrompt(
     ];
     // A generated palace exists only for some years: asked for outside them, the start is an ordinary one.
     const venue = resident?.venue ?? (below === "fair" ? venueFor(q, s.year, seed, s.lon, s.lat) : undefined), inside = below === "fair" && !venue ? undefined : below;
-    const context = resolveCharacterContext(s);
-    const namedRole = context.livelihoods.flatMap((livelihood) => [
-      livelihood.label,
-      ...[...(livelihood.labels ?? []), ...(localLabels[livelihood.id] ?? [])]
-        .filter((label) => matchesCharacterScope(label.scope, s) &&
-          (!label.ecologies || !!s.environment?.ecology && label.ecologies.includes(s.environment.ecology)))
-        .map((label) => label.label),
-    ]).sort((a, b) => b.length - a.length).find((label) => has(q, label));
+    const freeBlack = has(q, "free black");
+    const context = resolveCharacterContext(s, freeBlack ? "african-diaspora" : undefined);
+    const mill = context.livelihoods.find(l => l.id === "mill-worker");
+    if (mill) roles.push([/\bmill girl\b/, mill.label]);
+    const scopedLabel = (label: { scope: Parameters<typeof matchesCharacterScope>[0]; ecologies?: readonly string[] }) =>
+      matchesCharacterScope(label.scope, s) &&
+      (!label.ecologies || !!s.environment?.ecology && label.ecologies.includes(s.environment.ecology));
+    const roleEntries = context.livelihoods.flatMap((livelihood) => [
+      { label: livelihood.label, livelihood, authored: true },
+      ...(livelihood.labels ?? []).filter(scopedLabel).map((label) => ({ label: label.label, livelihood, authored: true })),
+      ...(localLabels[livelihood.id] ?? []).filter(scopedLabel).map((label) => ({ label: label.label, livelihood, authored: false })),
+    ]);
+    const namedRole = [...roleEntries].sort((a, b) => b.label.length - a.label.length).find((x) => has(q, x.label))?.label;
     const offices = context.livelihoods.some(l => l.fromBeliefs) ? (populationFor(s)?.groups.map(g => g.community) ?? [context.community]).flatMap(c => beliefOptions(s,c).flatMap(b => officiantsFor(s,b.system))).filter(o => o.tier !== "household") : [];
     const genericOffice = ["priest","monk","nun"].find(term => has(q,term));
     const variants = genericOffice ? [...new Set(offices.filter(o => o.label.toLowerCase().split(" ").includes(genericOffice)).map(o => o.label))].sort() : [];
@@ -712,11 +948,28 @@ function resolvePrompt(
         if (market) { s.below = "fair"; s.venue = market.venue.id; s.venueRoom = market.room; s.role = market.role; s.brief = { ...s.brief, work: market.work }; }
       }
     }
-    if (has(q, "free black")) s.community = "Free Black household";
+    const diaspora = freeBlack && (context.profile.scope.communities?.includes("african-diaspora") || context.profile.id === "community.haitian-rural");
+    if (diaspora) s.community = "Free Black household";
     s.characterName = figure ?? s.role;
     if (place.id==="ur" && year>=-1799 && year<=-1699 && /\bea[- ]nasir\b/.test(q)) {
       s.characterName="Ea-nasir"; s.role="Copper merchant"; s.brief={...s.brief,sex:"male"};
     }
+    const female = /\b(?:woman|female|girl)\b/.test(q);
+    const male = /\b(?:man|male|boy|guy)\b/.test(q);
+    const requestedSex = female ? "female" : male ? "male"
+      : /\b(?:fisherwoman|washerwoman)\b/.test(q) ? "female" : /\bfisherman\b/.test(q) ? "male" : undefined;
+    const ageWords = AGE.exec(q);
+    const age = ageWords && Number(ageWords[1] ?? ageWords[2] ?? ageWords[3]);
+    const requestedAge = s.character?.age ?? playerAge.safeParse(age).data;
+    const roleKey = s.role.toLowerCase();
+    const work = (s.brief?.work ? context.livelihoods.find(l => l.id === s.brief!.work) ?? livelihoodById(s.brief.work) : undefined)
+      ?? context.livelihoods.find(l => l.id === roleKey || l.label.toLowerCase() === roleKey)
+      ?? roleEntries.find(x => x.authored && x.label.toLowerCase() === roleKey)?.livelihood
+      ?? roleEntries.find(x => x.label.toLowerCase() === roleKey)?.livelihood;
+    const mismatch = (female && male) || (requestedSex && s.brief?.sex && requestedSex !== s.brief.sex)
+      || (age !== null && requestedAge !== age)
+      || (work && sexOdds(work, requestedSex) === 0)
+      || (work?.ages && requestedAge !== undefined && (requestedAge < work.ages[0] || requestedAge >= work.ages[1]));
     if (/\bfarm(?:er|stead)?\b/.test(q)) s.settlement = "farm";
     else s.settlement = tillersHome(s, s.role);
     if (/\bcamp\b|\blegionary\b|\bshaman\b/.test(q)) s.settlement = "camp";
@@ -738,12 +991,13 @@ function resolvePrompt(
     const recognized = [
       ...(resident?.aliases ?? []),
       ...(venue ? [venue.prompt.exec(q)?.[0], venue.named?.exec(q)?.[0], room?.label, venue.role, post?.match, title,
-        "palace", "royal", "court", "household", "circa", "female", "male", "play as", "start as", "begin as"] : []),
-      ...places.flatMap((p) => [p.name, ...p.aliases]),
+        "palace", "royal", "court", "household", "circa", "play as", "start as", "begin as"] : []),
+      ...places.flatMap((p) => [p.name, ...p.aliases]), older?.name,
       ...periods.flatMap(([words]) => words),
       ...zones.flatMap(([words]) => words),
       // A spacecraft in Renaissance Florence is not understood.
-      "free black", ...(vesselOf(q) && (!vesselOf(q)![5] || year >= vesselOf(q)![3]) ? [vesselOf(q)![0].exec(q)?.[0]] : []),
+      diaspora && "free black", "female", "male", ageWords?.[0],
+      ...(vesselOf(q) && (!vesselOf(q)![5] || year >= vesselOf(q)![3]) ? [vesselOf(q)![0].exec(q)?.[0]] : []),
       "sewer dweller", "sewer dwellers", "cave dweller", "sewer worker", "sewer man", "sewerman", "sewer", "sewers", "tosher", "flusher", "cave man", "caveman", "cave woman", "cave", "caves", "cavern", "grotto",
       "coal miner", "coal mine", "miner", "miners", "mine", "mining", "collier", "colliery", "pit man", "pitman", "pit boy", "hewer", "down the pit",
       "tomb robber", "tomb robbers", "burial chamber", "valley of the kings", "tomb", "tombs", "castle", "castles",
@@ -767,10 +1021,23 @@ function resolvePrompt(
         " ",
       )
       .trim();
+    // A prompt that names only a place and a time starts as someone who lives and works there.
+    if (s.role === "Traveler" && !rest && !inside && !namedRole) {
+      const work = localWork(s, seed, random(seed, "local-work", q), (l) =>
+        tillersHome(s, l.label) === s.settlement && (s.settlementPattern === "waterfront" || !WATERSIDE_WORK.includes(l.id)));
+      if (work) {
+        s.role = s.characterName = work.label;
+        if (work.fromBeliefs) s.brief = { ...s.brief, work: work.id };
+      }
+    }
     const dated = !undated;
     // An underground or shipboard start with no place has its own default place.
-    const needsInterpretation = (!venue && !inside && (!located || !dated)) || !!rest;
-    const setting = populateCharacter(s, seed);
+    const needsInterpretation = (!venue && !inside && (!located || !dated)) || !!rest || !!mismatch;
+    const setting = populateCharacter(s, seed, {
+      ...(requestedAge !== undefined && { age: requestedAge }),
+      ...(requestedSex && !s.brief?.sex && { sex: requestedSex }),
+      ...(diaspora && { community: "african-diaspora", standing: "free" }),
+    });
     return {
       setting,
       description: describeSetting(setting),
@@ -779,7 +1046,7 @@ function resolvePrompt(
         ? "No specific place or culture zone was identified."
         : !venue && !dated
           ? "No period or date was identified."
-          : rest
+          : rest || mismatch
             ? "Some details need interpretation."
             : undefined,
     };

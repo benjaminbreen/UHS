@@ -182,3 +182,166 @@ export function dieCanvas(marked: boolean): HTMLCanvasElement {
   dice.set(marked, c);
   return c;
 }
+
+const IVORY = { hi: "#fffaf0", base: "#efe6cf", shade: "#c9bc9b" };
+export const PIP_DIE = 13;
+const PIP_SPOTS: Record<number, [number, number][]> = {
+  1: [[0, 0]],
+  2: [[-1, -1], [1, 1]],
+  3: [[-1, -1], [0, 0], [1, 1]],
+  4: [[-1, -1], [1, -1], [-1, 1], [1, 1]],
+  5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]],
+  6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]],
+};
+const pipDice = new Map<number, HTMLCanvasElement>();
+/** A bone die from above; the ace is red, as on Japanese and many European dice. */
+export function pipDieCanvas(n: number): HTMLCanvasElement {
+  const hit = pipDice.get(n);
+  if (hit) return hit;
+  const c = document.createElement("canvas");
+  c.width = c.height = PIP_DIE;
+  const ctx = c.getContext("2d")!;
+  const S = PIP_DIE;
+  ctx.fillStyle = INK;
+  ctx.fillRect(1, 0, S - 2, S);
+  ctx.fillRect(0, 1, S, S - 2);
+  ctx.fillStyle = IVORY.base;
+  ctx.fillRect(1, 1, S - 2, S - 2);
+  ctx.fillStyle = IVORY.hi;
+  ctx.fillRect(1, 1, S - 3, 1);
+  ctx.fillRect(1, 1, 1, S - 3);
+  ctx.fillStyle = IVORY.shade;
+  ctx.fillRect(2, S - 2, S - 3, 1);
+  ctx.fillRect(S - 2, 2, 1, S - 3);
+  for (const [dx, dy] of PIP_SPOTS[n]) {
+    const x = Math.round(S / 2 - 1 + dx * 3.2), y = Math.round(S / 2 - 1 + dy * 3.2);
+    ctx.fillStyle = n === 1 ? RED : INK;
+    ctx.fillRect(x, y, 2, 2);
+    if (n === 1) ctx.fillRect(x - 1, y, 4, 2), ctx.fillRect(x, y - 1, 2, 4);
+  }
+  pipDice.set(n, c);
+  return c;
+}
+
+let cup: HTMLCanvasElement | undefined;
+/** The chō-han dealer's cup, woven cane, turned down over the dice. */
+export function cupCanvas(): HTMLCanvasElement {
+  if (cup) return cup;
+  cup = document.createElement("canvas");
+  cup.width = 22;
+  cup.height = 18;
+  const ctx = cup.getContext("2d")!;
+  for (let y = 0; y < 18; y++)
+    for (let x = 0; x < 22; x++) {
+      const dx = (x + 0.5 - 11) / 10.5, dy = (y + 0.5 - 17) / 16.5;
+      if (dx * dx + dy * dy > 1 || y > 16) continue;
+      const edge = (Math.abs(dx) + 0.1) ** 2 + (dy - 0.06) ** 2 > 1 || y === 16;
+      const weave = (x + (y >> 1) * 2) % 4 < 2;
+      ctx.fillStyle = edge ? INK : y < 4 ? "#c99a5a" : x > 15 ? (weave ? "#7a5228" : "#6a4520") : weave ? "#a8763e" : "#8e6130";
+      ctx.fillRect(x, y, 1, 1);
+    }
+  ctx.fillStyle = "#4a2f16";
+  ctx.fillRect(2, 14, 18, 1);
+  return cup;
+}
+
+export const MAN = 9;
+const men = new Map<number, HTMLCanvasElement>();
+/** A tables man: pale boxwood for the near side, dark for the far. */
+export function manCanvas(side: number): HTMLCanvasElement {
+  const hit = men.get(side);
+  if (hit) return hit;
+  const c = document.createElement("canvas");
+  c.width = c.height = MAN;
+  const ctx = c.getContext("2d")!;
+  const m = MAN / 2;
+  dot(ctx, m, m, 4.6, INK);
+  dot(ctx, m, m, 3.7, side === 0 ? "#e9d9b4" : "#4a2a22");
+  dot(ctx, m - 0.6, m - 0.6, 2.2, side === 0 ? "#fbf0d6" : "#6b3c2e");
+  dot(ctx, m, m, 0.9, side === 0 ? "#c9b48a" : "#2e1a15");
+  men.set(side, c);
+  return c;
+}
+
+/** Board geometry for tables: two quarters either side of the bar, a tray for men borne off at the right. */
+export const T = { F: 4, PW: 11, BAR: 10, TRAY: 14, H: 56, GAP: 8 };
+export const TABLES_W = T.F * 2 + T.PW * 12 + T.BAR + T.TRAY;
+export const TABLES_H = T.F * 2 + T.H * 2 + T.GAP;
+/** Board index 0–11 runs along the bottom from the right; 12–23 along the top from the left. */
+export function pointX(i: number) {
+  const c = i < 12 ? 11 - i : i - 12;
+  return T.F + c * T.PW + (c >= 6 ? T.BAR : 0);
+}
+export const barX = T.F + 6 * T.PW;
+export const trayX = T.F + 12 * T.PW + T.BAR + 2;
+
+let tablesBoard: HTMLCanvasElement | undefined;
+export function tablesCanvas(): HTMLCanvasElement {
+  if (tablesBoard) return tablesBoard;
+  const c = (tablesBoard = document.createElement("canvas"));
+  c.width = TABLES_W;
+  c.height = TABLES_H;
+  const ctx = c.getContext("2d")!;
+  ctx.fillStyle = "#3a2414";
+  ctx.fillRect(0, 0, TABLES_W, TABLES_H);
+  ctx.fillStyle = "#6b4427";
+  ctx.fillRect(1, 1, TABLES_W - 2, TABLES_H - 2);
+  ctx.fillStyle = "#d9c49a";
+  ctx.fillRect(T.F, T.F, 12 * T.PW + T.BAR, TABLES_H - T.F * 2);
+  ctx.fillStyle = "#6b4427";
+  ctx.fillRect(barX, 1, T.BAR, TABLES_H - 2);
+  ctx.fillStyle = "#4e301a";
+  ctx.fillRect(barX + T.BAR / 2 - 1, 1, 2, TABLES_H - 2);
+  ctx.fillStyle = "#2a1a0e";
+  ctx.fillRect(trayX, T.F, T.TRAY - 4, TABLES_H - T.F * 2);
+  for (let i = 0; i < 24; i++) {
+    const x0 = pointX(i), top = i >= 12;
+    const color = i % 2 ? "#7c2f22" : "#2f4a3a";
+    for (let r = 0; r < T.H - 6; r++) {
+      const half = ((T.PW - 1) / 2) * (1 - r / (T.H - 6));
+      if (half < 0.9) break;
+      const y = top ? T.F + r : TABLES_H - T.F - 1 - r;
+      for (let x = 0; x < T.PW; x++) {
+        const d = Math.abs(x - (T.PW - 1) / 2);
+        if (d > half) continue;
+        ctx.fillStyle = d > half - 1 ? INK : color;
+        ctx.fillRect(x0 + x, y, 1, 1);
+      }
+    }
+  }
+  return c;
+}
+
+const DIGITS = ["111101101101111", "010110010010111", "111001111100111", "111001111001111", "101101111001001", "111100111001111", "111100111101111", "111001001001001", "111101111101111", "111101111001111"];
+/** A number in a 3×5 pixel hand, cream on ink. */
+export function digits(ctx: CanvasRenderingContext2D, n: number, x: number, y: number) {
+  const s = String(n);
+  ctx.fillStyle = INK;
+  ctx.fillRect(x - 1, y - 1, s.length * 4 + 1, 7);
+  ctx.fillStyle = "#fbf2dc";
+  [...s].forEach((d, k) => [...DIGITS[+d]].forEach((on, i) => on === "1" && ctx.fillRect(x + k * 4 + (i % 3), y + Math.floor(i / 3), 1, 1)));
+}
+
+const seedPiles = new Map<number, HTMLCanvasElement>();
+/** Grey nicker seeds heaped in a pit; past twenty the heap stops growing. */
+export function seedsCanvas(n: number, size = 22): HTMLCanvasElement {
+  const key = Math.min(n, 20) * 100 + size;
+  const hit = seedPiles.get(key);
+  if (hit) return hit;
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const ctx = c.getContext("2d")!;
+  for (let k = 0; k < Math.min(n, 20); k++) {
+    // A sunflower spiral keeps the heap round and the seeds apart.
+    const r = 2.1 * Math.sqrt(k + 0.5), a = k * 2.39996;
+    const x = Math.round(size / 2 - 2 + r * Math.cos(a)), y = Math.round(size / 2 - 1 + r * Math.sin(a) * 0.85);
+    ctx.fillStyle = INK;
+    ctx.fillRect(x, y, 4, 3);
+    ctx.fillStyle = k % 3 ? "#8d8a7c" : "#a5a291";
+    ctx.fillRect(x, y, 3, 2);
+    ctx.fillStyle = "#c9c6b4";
+    ctx.fillRect(x, y, 1, 1);
+  }
+  seedPiles.set(key, c);
+  return c;
+}

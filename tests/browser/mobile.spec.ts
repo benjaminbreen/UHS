@@ -6,6 +6,45 @@ test.use({
   isMobile: true,
 });
 
+test("a custom description waits for submission and keeps the offline preview above Begin", async ({ page }) => {
+  const prompts: string[] = [];
+  await page.route("**/api/world-weaver", async (route) => {
+    const req = route.request();
+    if (req.method() === "GET") return route.fulfill({ json: { enabled: true, requiresCode: true } });
+    expect(req.headers()["x-world-weaver-code"]).toBe("class");
+    prompts.push(req.postDataJSON().prompt);
+    await route.fulfill({ status: 429, json: { error: "World Weaver is busy." } });
+  });
+  await page.goto("/");
+  const field = page.getByLabel("Describe a life");
+  await expect(field).toBeEmpty();
+  await page.locator(".splash-examples button").first().click();
+  await expect(field).not.toBeEmpty();
+  const text = "I'm a printer in London in 1666. My brother and I have until dusk to save our type from the fire.";
+  await field.fill(text);
+  const create = page.getByRole("button", { name: /^Create my start/ });
+  await expect(create).toBeDisabled();
+  await page.getByLabel("World Weaver access code").fill("class");
+  await field.focus();
+  expect(prompts).toEqual([]);
+  await create.click();
+  await expect(page.getByRole("alert")).toContainText("busy");
+  await expect(field).toHaveValue(text);
+  await page.getByLabel("Create offline").check();
+  const warning = page.getByText(/Some details couldn’t be matched/);
+  await expect(warning).toBeInViewport();
+  await expect(page.locator(".start-preview")).toContainText("London");
+  const begin = page.getByRole("button", { name: "Begin", exact: true });
+  expect((await warning.boundingBox())!.y).toBeLessThan((await begin.boundingBox())!.y);
+  await page.getByRole("button", { name: "More starts" }).click();
+  await page.getByText("Set the details yourself").click();
+  await page.getByLabel("Starting year").fill("1650");
+  await expect(page.getByRole("dialog").locator(".start-preview")).toContainText("1650");
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await expect(field).toHaveValue(text);
+  expect(prompts).toEqual([text]);
+});
+
 test("a custom phone start runs one retiring world worker and no terrain worker", async ({ page }) => {
   await page.addInitScript(() => {
     const w = window as any, Native = window.Worker;
@@ -27,12 +66,10 @@ test("a custom phone start runs one retiring world worker and no terrain worker"
     };
   });
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Choose starting details" })).toBeVisible();
+  await expect(page.getByLabel("Describe a life")).toBeVisible();
   expect(await page.evaluate(() => (window as any).worldWorkers.length)).toBe(0);
-  await page.getByRole("button", { name: "Choose starting details" }).click();
-  const setup = page.getByRole("dialog", { name: "Create a world" });
-  await setup.getByLabel("Describe your starting situation").fill("A Roman baker in Rome, 100 CE");
-  await setup.getByRole("button", { name: "Begin", exact: true }).click();
+  await page.getByLabel("Describe a life").fill("A Roman baker in Rome, 100 CE");
+  await page.getByRole("button", { name: "Begin", exact: true }).click();
   await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });
   await expect(page.locator(".game-container canvas")).toHaveAttribute("data-terrain-ready", "true", { timeout: 60000 });
   expect(await page.evaluate(() => (window as any).worldWorkers.length)).toBe(1);
@@ -114,7 +151,6 @@ async function enterLife(page: Page) {
     "true",
     { timeout: 40000 },
   );
-  await page.getByRole("button", { name: "Begin your day", exact: true }).click();
   await expect(page.locator(".plot-card")).toBeHidden();
   await page.evaluate(() => {
     const r = (window as any).__uhs;
@@ -146,6 +182,41 @@ async function reachable(locator: Locator) {
     return el === hit || el.contains(hit);
   })).toBe(true);
 }
+
+test("a passerby's story is ready before opening their portrait and stays the same in conversation", async ({ page }) => {
+  await page.route("**/api/life", route => route.fulfill({ status: 503, json: { error: "Offline" } }));
+  await page.route("**/api/dialogue", route => route.fulfill({ status: 503, json: { error: "Offline" } }));
+  await enterLife(page);
+  const id = await page.evaluate(() => {
+    const r = (window as any).__uhs;
+    const person = r.engine.state.actors.find((a: any) => a.kind === "human" && !a.dead && a.age >= 18);
+    person.pos = { ...r.engine.state.player.pos };
+    r.emit();
+    return person.id;
+  });
+  await expect.poll(() => page.evaluate(id => {
+    const r = (window as any).__uhs;
+    return r.lives.get(r.engine.state.actors.find((a: any) => a.id === id))?.story?.local;
+  }, id)).toBe(true);
+  await page.evaluate(id => (window as any).__uhs.select(id), id);
+  await page.locator("button.focus-thumbnail.portrait").click();
+  await page.getByRole("button", { name: /Life story/ }).first().click();
+  const reader = page.locator(".life-body");
+  await expect(reader).toBeVisible();
+  const story = await reader.innerText();
+  expect(story.trim().split(/\s+/).length).toBeGreaterThanOrEqual(300);
+  expect(await reader.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await reachable(page.locator(".life-close"));
+  await page.screenshot({ path: `artifacts/mobile/life-${page.viewportSize()?.width}.png` });
+  await page.locator(".life-close").click();
+  await page.getByRole("button", { name: "Close dialog", exact: true }).click();
+  await page.evaluate(() => (window as any).__uhs.select());
+  await page.keyboard.press("q");
+  await page.locator(".dialogue-life").click();
+  await expect(reader).toHaveText(story, { useInnerText: true });
+  await page.locator(".life-close").click();
+  await expect(page.locator(".dialogue-life")).toBeFocused();
+});
 
 test.describe("phone screenshots", () => {
   test.use({ viewport: { width: 440, height: 956 }, deviceScaleFactor: 3 });
@@ -179,8 +250,11 @@ test("opening stories keep their action visible and their text readable", async 
     r.engine.state.clock++;
     r.emit();
   });
+  await page.getByRole("button", { name: "Open character panel" }).click();
+  await page.getByRole("tab", { name: "Today" }).click();
+  await page.getByRole("button", { name: "Read your opening story" }).click();
   const card = page.locator(".plot-card"), reader = card.locator(".plot-reader");
-  const begin = card.getByRole("button", { name: "Begin your day", exact: true });
+  const begin = card.getByRole("button", { name: "Return to game", exact: true });
   await expect(begin).toBeFocused();
   for (const [width, height] of [[320, 568], [390, 664], [844, 390], [1440, 900]]) {
     await page.setViewportSize({ width, height });
@@ -426,6 +500,14 @@ test("phone dialogs, sheets, and menus stay usable across sizes and rotation", a
     await expect(page.locator(".touch-stick")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
+  expect(errors).toEqual([]);
+});
+
+test("the narrator and game fit the phone keyboard viewport", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await enterLife(page);
+  await page.evaluate(() => { const r = (window as any).__uhs; r.stop(); r.ambientRate = 0; });
   await page.setViewportSize({ width: 390, height: 664 });
   // The game follows its container back out after a keyboard or a bar has squeezed it.
   await page.setViewportSize({ width: 390, height: 330 });
@@ -515,4 +597,308 @@ test("joystick walks, sprint is deliberate, and cancellation clears movement", a
   await page.getByRole("button", { name: "Close open panel", exact: true }).click({ position: { x: 4, y: 4 } });
   await page.keyboard.press("Shift");
   expect(await x()).toBe(stopped);
+});
+
+test("fishing lesson -> dialogue -> mobile keyboard -> dismiss keyboard -> close dialogue -> return to lesson -> resume play preserves focus, movement, and world state", async ({ page, browserName }) => {
+  test.setTimeout(360000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const shotDir = process.env.UHS_TRACK_A_SHOT_DIR;
+  let turnRequests = 0;
+  let releaseReply!: () => void;
+  let onReplyHeld!: () => void;
+  let replyHeld = Promise.resolve();
+  let holdNextReply = false;
+  await page.route("**/api/dialogue", async (route) => {
+    const body = route.request().postDataJSON();
+    const user: string = body?.user ?? "";
+    if (user.includes("Player says:")) {
+      turnRequests++;
+      if (holdNextReply) {
+        holdNextReply = false;
+        const gate = new Promise<void>((resolve) => { releaseReply = resolve; });
+        onReplyHeld();
+        await gate;
+      }
+      return route.fulfill({
+        json: {
+          text: "Keep the reed line taut against the tide and I will meet you right back by the skiff.",
+          action: "gestures toward the landing baskets",
+          regard: 0,
+        },
+      });
+    }
+    return route.fulfill({ json: { text: "Wait a moment before you cast out.", regard: 0 } });
+  });
+
+  await page.goto("/?start=Housewife%20in%20Kochi%20360%20CE&seed=kochi-751&go=1");
+  await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });
+  await expect(page.locator(".game-container canvas")).toHaveAttribute("data-ready", "true", { timeout: 120000 });
+  await expect(page.locator(".plot-card")).toBeHidden();
+
+  // 1. Start a Kochi fishing lesson with real ambientRate active (proving runtime.hold pauses ambient time).
+  const ids = await page.evaluate(() => {
+    const r = (window as any).__uhs, e = r.engine, s = e.state;
+    r.stop();
+    r.ambientRate = 20;
+    s.clock = Math.floor(s.clock / 86400) * 86400 + 8 * 3600;
+    s.introduced = true;
+    s.evening = undefined;
+    e.cards = [];
+    s.plot = undefined;
+    const fisher = s.actors.find((a: any) => a.kind === "human" && !a.dead && /fish/i.test(a.role) && a.householdId !== s.player.householdId)
+      ?? s.actors.find((a: any) => a.kind === "human" && !a.dead && a.householdId !== s.player.householdId);
+    fisher.role = "Fisher";
+    fisher.trust = 1;
+    fisher.health = 100;
+    fisher.offRoutine = true;
+    delete fisher.terror;
+    delete fisher.shuns;
+    fisher.pos = { ...s.player.pos, x: s.player.pos.x + 1 };
+    fisher.work = { ...fisher.pos };
+    s.player.direction = 1;
+    s.player.memories = [];
+    s.player.skills = { ...(s.player.skills ?? {}), fishing: 0 };
+    s.player.helped = {};
+    delete s.player.held;
+    delete s.player.heldItem;
+    const basket = {
+      id: "kochi-mobile-landing-baskets",
+      name: "Baskets for the fresh catch",
+      kind: "container",
+      prop: "basket",
+      sprite: "basket",
+      pos: { ...s.player.pos, y: s.player.pos.y + 1 },
+      owner: fisher.id,
+      inventory: {},
+    };
+    s.objects = s.objects.filter((o: any) => o.id !== basket.id);
+    s.objects.push(basket);
+    s.asks = [];
+    e.answerAsk(fisher, "accepted", { kind: "help", target: fisher.name, what: "fish with hand lines" });
+    (e as any).helpStep();
+    r.emit();
+    return { fisherId: fisher.id as string, basketId: basket.id as string };
+  });
+
+  const lessonFloor = page.locator(".plot-floor[data-modal='true']:not(.dialogue-floor)");
+  await expect(lessonFloor).toBeVisible({ timeout: 15000 });
+  await expect(page.locator(".touch-controls")).toBeHidden();
+  await expect(lessonFloor.locator(".work-choices button").first()).toBeEnabled({ timeout: 10000 });
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest(".work-choices"))).toBe(true);
+  const clockAtLessonOpen = await page.evaluate(() => (window as any).__uhs.engine.state.clock);
+  const posAtLessonOpen = await page.evaluate(() => ({ ...(window as any).__uhs.engine.state.player.pos }));
+  await page.locator(".game-container").focus();
+  for (const code of ["KeyE", "KeyF", "KeyQ", "KeyW", "KeyA", "KeyS", "KeyD", "KeyX", "Space"]) {
+    await page.keyboard.press(code);
+  }
+  await page.waitForTimeout(350);
+  expect(await page.evaluate(({ basketId }) => {
+    const r = (window as any).__uhs, s = r.engine.state;
+    const basket = s.objects.find((o: any) => o.id === basketId);
+    return {
+      held: r.held,
+      clock: s.clock,
+      pos: { ...s.player.pos },
+      carried: basket?.carriedBy,
+      stolen: s.player.memories.includes(`property:${basketId}`),
+    };
+  }, ids)).toEqual({
+    held: true,
+    clock: clockAtLessonOpen,
+    pos: posAtLessonOpen,
+    carried: undefined,
+    stolen: false,
+  });
+
+  // 2. Open dialogue while the fishing lesson remains preserved underneath.
+  await page.evaluate(({ fisherId }) => {
+    const r = (window as any).__uhs;
+    r.engine.allyCall = fisherId;
+    r.emit();
+  }, ids);
+  const dialogueFloor = page.locator(".dialogue-floor");
+  const input = page.getByRole("textbox", { name: "Your response" });
+  const closeBtn = page.getByRole("button", { name: "Close conversation" });
+  await expect(dialogueFloor).toBeVisible();
+  await expect(dialogueFloor).not.toHaveAttribute("data-modal", "true");
+  await expect(lessonFloor).toBeHidden();
+  await expect(page.locator(".dialogue-line.npc:not([data-typing])")).toBeVisible();
+  await expect(input).toBeFocused();
+  const clockAfterDialogueOpen = await page.evaluate(() => (window as any).__uhs.engine.state.clock);
+  expect(await page.evaluate(() => (window as any).__uhs.held)).toBe(true);
+
+  // 3. Summon mobile keyboard (visualViewport 420px@80) and reply with double-submit + shortcut isolation checks.
+  await input.focus();
+  await page.evaluate(() => {
+    const vv = window.visualViewport!;
+    Object.defineProperty(vv, "height", { configurable: true, get: () => 420 });
+    Object.defineProperty(vv, "offsetTop", { configurable: true, get: () => 80 });
+    vv.dispatchEvent(new Event("resize"));
+    vv.dispatchEvent(new Event("scroll"));
+  });
+  await expect(dialogueFloor).toHaveAttribute("data-keyboard", "true");
+
+  holdNextReply = true;
+  replyHeld = new Promise<void>((resolve) => { onReplyHeld = resolve; });
+  await input.fill("Will you wait by the skiff?");
+  await input.press("Enter");
+  await input.press("Enter");
+  await replyHeld;
+  await expect(input).toBeFocused();
+  await expect(input).toHaveAttribute("readonly", "");
+  await expect(input).toHaveAttribute("aria-busy", "true");
+  await expect(input).not.toHaveAttribute("data-walkable", "");
+  expect(turnRequests).toBe(1);
+  // Blur input while thinking so WorldScene.dialogueThinking() is exercised directly on mobile too, then refocus.
+  await page.locator(".game-container").focus();
+  await expect(input).not.toBeFocused();
+  for (const code of ["KeyE", "KeyF", "KeyQ", "KeyD", "ArrowRight", "Space", "KeyX"]) {
+    await page.keyboard.press(code);
+  }
+  await input.focus();
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(({ basketId }) => {
+    const r = (window as any).__uhs, s = r.engine.state;
+    return {
+      held: r.held,
+      clock: s.clock,
+      pos: { ...s.player.pos },
+      stolen: s.player.memories.includes(`property:${basketId}`),
+    };
+  }, ids)).toEqual({
+    held: true,
+    clock: clockAfterDialogueOpen,
+    pos: posAtLessonOpen,
+    stolen: false,
+  });
+
+  releaseReply();
+  await expect(page.locator(".dialogue-line.npc:not([data-typing])")).toContainText("back by the skiff.");
+  await expect(input).toBeFocused();
+  await expect(input).not.toHaveAttribute("readonly", "");
+  expect(turnRequests).toBe(1);
+  // One committed spoken turn advances exactly 60s (proving zero duplicate commits and zero ambient tick).
+  const clockAfterReply = await page.evaluate(() => (window as any).__uhs.engine.state.clock);
+  expect(clockAfterReply).toBe(clockAfterDialogueOpen + 60);
+
+  const kbGeometry = await page.evaluate(() => {
+    const dlg = document.querySelector(".dialogue-speech")!.getBoundingClientRect();
+    const inp = document.querySelector(".dialogue-input input")!.getBoundingClientRect();
+    const close = document.querySelector('button[aria-label="Close conversation"]')!.getBoundingClientRect();
+    return { dlgTop: dlg.top, dlgBottom: dlg.bottom, inpBottom: inp.bottom, closeTop: close.top };
+  });
+  expect(kbGeometry.dlgTop).toBeGreaterThanOrEqual(79);
+  expect(kbGeometry.dlgBottom).toBeLessThanOrEqual(501);
+  expect(kbGeometry.closeTop).toBeGreaterThanOrEqual(79);
+  expect(kbGeometry.inpBottom).toBeLessThanOrEqual(501);
+  if (shotDir) await page.screenshot({ path: `${shotDir}/mobile-${browserName}-dialogue-keyboard.png`, animations: "disabled" });
+
+  // 4. Dismiss mobile keyboard cleanly without stealing focus or advancing time.
+  await input.blur();
+  await page.evaluate(() => {
+    delete (window.visualViewport as any).height;
+    delete (window.visualViewport as any).offsetTop;
+    window.visualViewport!.dispatchEvent(new Event("resize"));
+  });
+  await expect(dialogueFloor).not.toHaveAttribute("data-keyboard", "true");
+  await expect(input).not.toBeFocused();
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => (window as any).__uhs.engine.state.clock)).toBe(clockAfterReply);
+
+  // 5. Close dialogue and return cleanly to the fishing lesson with focus restored and zero duplicates.
+  await closeBtn.click();
+  await expect(dialogueFloor).toBeHidden();
+  await expect(lessonFloor).toBeVisible();
+  const choice = lessonFloor.locator(".work-choices button").nth(2);
+  await expect(choice).toBeEnabled({ timeout: 10000 });
+  expect(await page.evaluate(({ basketId }) => {
+    const r = (window as any).__uhs, e = r.engine, s = e.state;
+    return {
+      held: r.held,
+      clock: s.clock,
+      queuedCards: e.cards.length,
+      lessonFloors: document.querySelectorAll(".plot-floor:not(.dialogue-floor)").length,
+      focusInsideLesson: !!document.activeElement?.closest(".plot-floor"),
+      stolen: s.player.memories.includes(`property:${basketId}`),
+    };
+  }, ids)).toEqual({
+    held: true,
+    clock: clockAfterReply,
+    queuedCards: 0,
+    lessonFloors: 1,
+    focusInsideLesson: true,
+    stolen: false,
+  });
+  if (shotDir) await page.screenshot({ path: `${shotDir}/mobile-${browserName}-return-to-lesson.png`, animations: "disabled" });
+
+  // 6. Complete the fishing lesson and resume play: verify zero stale modals/locks, world resumes, and player moves again.
+  await choice.click();
+  await expect(page.locator(".work-outcome")).toBeVisible();
+  expect(await page.evaluate(() => (window as any).__uhs.engine.cards.filter((c: any) => c.choose?.card?.startsWith("help:")).length)).toBe(0);
+  await page.evaluate(() => { (window as any).__uhs.engine.cards = []; });
+  const continueBtn = page.getByRole("button", { name: "Continue" });
+  await expect(continueBtn).toBeFocused();
+  await continueBtn.click();
+  await expect(lessonFloor).toBeHidden();
+  await expect(page.locator(".touch-controls")).toBeVisible();
+
+  const resumedState = await page.evaluate(({ fisherId, basketId }) => {
+    const r = (window as any).__uhs, e = r.engine, s = e.state;
+    const fisher = s.actors.find((a: any) => a.id === fisherId);
+    const basket = s.objects.find((o: any) => o.id === basketId);
+    return {
+      held: r.held,
+      staleModals: document.querySelectorAll('[data-modal="true"], .dialogue-floor, .collapse-notice').length,
+      headerInert: !!document.querySelector("header")?.hasAttribute("inert"),
+      mainInert: !!document.querySelector("main")?.hasAttribute("inert"),
+      queuedCards: e.cards.length,
+      fisherAsks: (s.asks ?? []).filter((a: any) => a.by === fisherId).length,
+      helpedCount: Object.values(s.player.helped ?? {}).reduce((sum: number, n: any) => sum + Number(n), 0),
+      fisherTrust: fisher.trust,
+      fisherOwes: !!fisher.owes,
+      basketCarried: basket?.carriedBy,
+      stolen: s.player.memories.includes(`property:${basketId}`),
+    };
+  }, ids);
+  expect(resumedState).toEqual({
+    held: false,
+    staleModals: 0,
+    headerInert: false,
+    mainInert: false,
+    queuedCards: 0,
+    fisherAsks: 0,
+    helpedCount: 1,
+    fisherTrust: expect.any(Number),
+    fisherOwes: true,
+    basketCarried: undefined,
+    stolen: false,
+  });
+  expect(resumedState.fisherTrust).toBeGreaterThanOrEqual(4);
+  expect(turnRequests).toBe(1);
+
+  // Confirm player can actually move again after closing dialogue + lesson, and ambient displayClock resumes.
+  const walkKey = await page.evaluate(() => {
+    const r = (window as any).__uhs, e = r.engine, p = e.state.player.pos;
+    const dirs: [string, number, number][] = [
+      ["ArrowRight", 1, 0], ["ArrowLeft", -1, 0], ["ArrowDown", 0, 1], ["ArrowUp", 0, -1],
+    ];
+    return dirs.find(([, dx, dy]) => !e.blocked(p.x + dx, p.y + dy, p.space) && !e.actorAt({ ...p, x: p.x + dx, y: p.y + dy }))?.[0] ?? "ArrowRight";
+  });
+  const posBeforeMove = await page.evaluate(() => ({ ...(window as any).__uhs.engine.state.player.pos }));
+  const displayClockBefore = await page.evaluate(() => (window as any).__uhs.displayClock());
+  await page.locator(".game-container").focus();
+  await page.keyboard.down(walkKey);
+  try {
+    await expect.poll(async () => {
+      const cur = await page.evaluate(() => ({ ...(window as any).__uhs.engine.state.player.pos }));
+      return cur.x !== posBeforeMove.x || cur.y !== posBeforeMove.y;
+    }, { timeout: 5000 }).toBe(true);
+  } finally {
+    await page.keyboard.up(walkKey);
+  }
+  await expect.poll(
+    () => page.evaluate(() => (window as any).__uhs.displayClock()),
+    { timeout: 3000 },
+  ).toBeGreaterThan(displayClockBefore);
+  if (shotDir) await page.screenshot({ path: `${shotDir}/mobile-${browserName}-resumed-play.png`, animations: "disabled" });
 });

@@ -24,6 +24,8 @@ export type RoomChoice = {
   /** The building as it stands outside: its storeys, and the ground it covers in tiles. */
   storeys?: number;
   plot?: number;
+  /** The sprite outside: its width in tiles, the column of its door, and whether it is built round a court. */
+  outside?: { w: number; door: number; court: boolean };
   /** Geographic/era context used for organic secret back-rooms and era-appropriate quirks. */
   site?: BackroomSite;
   /** Optional forced secret back-room id (e.g. from a prompt asking for a speakeasy or wunderkammer). */

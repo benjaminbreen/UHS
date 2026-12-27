@@ -91,6 +91,9 @@ function parse(sentence: string): Officiant[] {
           : TEMPLE.test(phrase)
             ? "temple"
             : "local";
+      // Rulers, headmen and craftsmen named beside the officiants: they already have work of their own.
+      if (/^(?:king|queen|chief|chieftain|leader|lord|village lord|village headman|headman|smith|specialist|teacher)$/i.test(singular(phrase)))
+        continue;
       // A curaca was the lord of an ayllu, not its priest; the shrine had its own keeper.
       const label = /^curaca$/i.test(singular(phrase)) ? "Huaca keeper" : title(singular(phrase));
       if (seen.has(label.toLowerCase())) continue;

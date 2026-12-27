@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { currentVitals, lastSession } from "../runtime/vitals";
+import { currentVitals, frameReport, lastSession } from "../runtime/vitals";
 
 /** On-device readout for the counters in runtime/vitals, shown only when
  * vitalsEnabled(). Tapping cycles, so the readout never sits on the command bar for good. */
@@ -64,6 +64,7 @@ export function VitalsOverlay() {
       {crashed ? "\n⚠ last session died without unload — tap for detail" : ""}
       {view === "full" ? report("previous session", previous) : ""}
       {view === "full" ? report("now", vitals) : ""}
+      {view === "full" ? `\n\n— frames —\n${frameReport()}` : ""}
       {view === "full" && previous && (
         <button
           type="button"

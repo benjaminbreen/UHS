@@ -623,14 +623,68 @@ def shrine_compound(spec=None, info=None):
 # ------------------------------------------------------------------ the sacred grove
 
 def great_tree(c, cx, by, s=1.0, kind='ceiba'):
-    """A silk-cotton or iroko tree: a buttressed trunk and a wide crown."""
-    so.lathe(c, cx, by, [(0, 9 * s), (4 * s, 5 * s), (12 * s, 3.6 * s), (46 * s, 3 * s)], BARK, ribs=6)
+    """A sacred silk-cotton (ceiba) or iroko tree: flaring buttress roots,
+    fissured bark, tied white ritual cloth, and Stardew-clustered leaf crowns."""
+    seed = int(cx * 13 + by * 7)
+    # Flaring buttress roots gripping the earth
     for side in (-1, 1):
-        for k in range(int(10 * s)):
-            c.p(cx + side * (4 * s + k), by - 2 - (10 * s - k) // 3, BARK[2 if side < 0 else 5])
-    clumps = [(0, -2, 56, 24), (-24, 2, 48, 18), (24, 0, 50, 19), (-10, 6, 64, 16), (14, 5, 66, 16)]
-    for dx, dy, zc, R in sorted(clumps, key=lambda q: -q[1]):
-        so.sphere(c, cx + dx * s, by + dy * s * so.K, zc * s, R * s, LEAF, squash=0.7)
+        for k in range(int(14 * s)):
+            h_root = max(2, int((14 * s - k) * 0.42))
+            rx = round(cx + side * (3 * s + k))
+            for dy in range(h_root):
+                q = 1 if (side < 0 and dy == h_root - 1) else 2 if side < 0 else 4 if dy > 1 else 5
+                c.p(rx, round(by - dy), BARK[q])
+    # Tall slightly curved fissured trunk
+    th = int(48 * s)
+    for dy in range(th):
+        t = dy / max(1, th)
+        hw = max(3, round((7.5 * (1 - t) ** 1.3 + 3.0) * s))
+        sway = round(math.sin(t * 2.4) * 1.6 * s)
+        yy = round(by - dy)
+        for dx in range(-hw, hw + 1):
+            nx = dx / max(1.0, hw)
+            q = 1 if nx < -0.55 else 2 if nx < -0.05 else 3 if nx < 0.45 else 4 if nx < 0.8 else 5
+            if (dx + dy // 3) % 4 == 0 and abs(nx) < 0.8:
+                q = min(6, q + 1)
+            c.p(cx + sway + dx, yy, BARK[q])
+    # Ritual white cotton cloth band tied around the sacred trunk
+    cy_band = round(by - 17 * s)
+    bw = round(4.5 * s)
+    for dy in range(int(5 * s)):
+        for dx in range(-bw, bw + 1):
+            q = 0 if dx < -bw // 3 else 1 if dx < bw // 2 else 3
+            c.p(cx + dx, cy_band - dy, CLOTH[q])
+    # Major forked boughs reaching into the canopy
+    for side in (-1, 1):
+        for k in range(int(18 * s)):
+            bx = round(cx + side * (2 + k * 0.85))
+            by0 = round(by - 36 * s - k * 0.65)
+            c.rect(bx - 1, by0, 3, 3, BARK[3 if side < 0 else 5])
+    # Layered organic foliage clusters: deep shade below, rich mid-green, sunlit top-left crowns
+    blobs = [
+        (-28, -46, 15, 3), (28, -44, 15, 4), (-14, -42, 16, 4), (16, -40, 16, 4), (0, -44, 18, 3),
+        (-30, -54, 13, 2), (26, -54, 14, 3), (-16, -56, 16, 2), (14, -56, 16, 3), (0, -58, 17, 2),
+        (-22, -62, 12, 1), (-6, -66, 14, 1), (10, -64, 13, 2), (-12, -52, 12, 2), (6, -50, 13, 3),
+    ]
+    for idx, (dx0, dy0, rad, base_q) in enumerate(blobs):
+        bx = round(cx + dx0 * s)
+        by0 = round(by + dy0 * s)
+        R = max(5, round(rad * s))
+        for dy in range(-R, R + 1):
+            for dx in range(-R, R + 1):
+                # Organic ruffled leaf perimeter instead of smooth sphere
+                ang_n = h2((dx + bx) // 2, (dy + by0) // 2, seed + idx)
+                dist = math.hypot(dx * 0.88, dy * 1.15)
+                if dist > R * (0.76 + 0.30 * ang_n):
+                    continue
+                # Light falls from top-left; bottom rim dips into deep canopy shadow
+                lit = (dx * 0.45 + dy * 0.72) / max(1.0, R)
+                q = base_q + (2 if lit > 0.42 else 1 if lit > 0.12 else -1 if lit < -0.34 else 0)
+                if ang_n > 0.78 and lit < 0.25:
+                    q -= 1
+                elif ang_n < 0.16:
+                    q += 1
+                c.p(bx + dx, by0 + dy, LEAF[max(0, min(6, q))])
 
 
 def round_hut(c, cx, by, R=20, H=26, roof=STRAW, door=True):

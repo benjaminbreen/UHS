@@ -6,6 +6,8 @@ laid flat (no terrain height) and depth-sorted as the game sorts.
     python3 scripts/town-sheet/compose.py --crop 300,250,1500,1250 london-1308
     npm run town:sheet -- --square paris-1888   # only the main square and its streets
     npm run town:sheet -- --districts chicago-1955   # the whole map as a land-use plan
+    TOWN_PROP='wheelbarrow-.*-east$' npm run town:sheet -- manchester-1900
+    TOWN_FOCUS='{"baghdad-1000":[-37,16]}' npm run town:sheet -- baghdad-1000
     TOWN_AT=-60,115 npm run town:sheet -- chicago-1955   # look that many cells off the centre
 
 Writes artifacts/towns/<name>.png and artifacts/towns/panel.png.
@@ -56,7 +58,8 @@ def compose(name, sheets, models, crop=None):
         if not spr: continue
         x, y = px(o['x'], o['y'])
         ax = piv['x'] * spr.width if piv else spr.width / 2
-        draw.append((o['y'] * 16 + 10, o['sprite'], round(x + 8 - ax), y + 16 - spr.height))
+        ay = piv['y'] * spr.height if piv else spr.height
+        draw.append((o['y'] * 16 + 10, o['sprite'], round(x + 8 - ax), round(y + 16 - ay)))
     # Grounded shadows for streetcars go beneath depth-sorted sprites; streetcars and overhead wires depth-sort with trees and buildings.
     if t.get('trams'):
         sh = Image.new('RGBA', (W, W), (0, 0, 0, 0))

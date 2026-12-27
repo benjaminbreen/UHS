@@ -2,6 +2,11 @@
   "version": 1,
   "status": "review studies; not gameplay definitions or historical eligibility. size is the pixel budget for the family at the character's scale (~17px per metre).",
   "families": [
+    {"id": "batch-paper", "name": "Pressed paper quires", "group": "Trade & craft", "size": [40, 23], "description": "Pressed paper quires", "variants": ["Small", "Medium", "Large"]},
+    {"id": "batch-cloth", "name": "Folded lengths of cloth", "group": "Trade & craft", "size": [40, 23], "description": "Folded lengths of cloth", "variants": ["Small", "Medium", "Large"]},
+    {"id": "batch-iron", "name": "Trays of forged nails", "group": "Trade & craft", "size": [40, 23], "description": "Trays of forged nails", "variants": ["Small", "Medium", "Large"]},
+    {"id": "batch-bowls", "name": "Turned wooden bowls", "group": "Trade & craft", "size": [40, 23], "description": "Turned wooden bowls", "variants": ["Small", "Medium", "Large"]},
+    {"id": "folded-pitch", "name": "Folded market trestle and tied cover", "group": "Trade & craft", "size": [40, 23], "description": "Folded market trestle and tied cover", "variants": ["Olive", "Russet", "Slate"]},
     {
       "id": "earthen-pot",
       "name": "Plain earthen pot",

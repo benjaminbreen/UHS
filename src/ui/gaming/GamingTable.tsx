@@ -3,8 +3,8 @@ import { createPortal } from "react-dom";
 import type { CharacterAppearance } from "../../core/character";
 import type { TableGame } from "../../content/games";
 import { boneCanvas } from "./art";
-import { BoneThrow, Coins, Dice, Face, Pool, Sprite, UrBoard } from "./parts";
-import { useBones, useUr, type Money, type Sitting } from "./play";
+import { BoneThrow, Coins, Dice, Face, OwareBoard, PipDice, Pool, Sprite, TablesBoard, UrBoard } from "./parts";
+import { useBones, useChoHan, useHazard, useOware, useTables, useUr, type Money, type Sitting } from "./play";
 import "./gaming.css";
 
 /** Someone at the table: a person from the room, drawn as the world draws them. */
@@ -221,6 +221,29 @@ function Bones({ game, seed, place, seats, purse, money, onLeave }: Props) {
   );
 }
 
+function Purse({ money, purse, stake, stakes, setStake, locked, label = "Stake" }: { money: Money; purse: number; stake: number; stakes: number[]; setStake: (n: number) => void; locked: boolean; label?: string }) {
+  return (
+    <div className="g-purse">
+      <div>
+        <small>Your purse</small>
+        <b>{money(purse)}</b>
+      </div>
+      {stakes.length > 0 && (
+        <div>
+          <small>{label}</small>
+          <span className="g-seg">
+            {stakes.map((n) => (
+              <button key={n} aria-pressed={stake === n} onClick={() => setStake(n)} disabled={locked}>
+                {n}
+              </button>
+            ))}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Ur({ game, seed, place, seats, purse, money, onLeave }: Props) {
   const them = seats[0];
   const g = useUr(seed, them.name, purse, money);
@@ -257,24 +280,7 @@ function Ur({ game, seed, place, seats, purse, money, onLeave }: Props) {
         )}
       </div>
       <Rail game={game} place={place} log={g.log} onLeave={leave}>
-        {purse !== undefined && (
-          <div className="g-purse">
-            <div>
-              <small>Your purse</small>
-              <b>{money(g.purse)}</b>
-            </div>
-            <div>
-              <small>Stake</small>
-              <span className="g-seg">
-                {[1, 2].map((n) => (
-                  <button key={n} aria-pressed={g.stake === n} onClick={() => g.setStake(n)} disabled={g.started}>
-                    {n}
-                  </button>
-                ))}
-              </span>
-            </div>
-          </div>
-        )}
+        {purse !== undefined && <Purse money={money} purse={g.purse} stake={g.stake} stakes={[0, 1, 2]} setStake={g.setStake} locked={g.started} />}
         <p className="g-note" aria-live="polite">
           {g.note}
         </p>
@@ -295,11 +301,193 @@ function Ur({ game, seed, place, seats, purse, money, onLeave }: Props) {
   );
 }
 
+function ChoHan({ game, seed, place, seats, purse, money, onLeave }: Props) {
+  const g = useChoHan(seed, seats.map((s) => s.name), purse, money);
+  const leave = () => onLeave(g.sitting());
+  useKey("Escape", leave);
+  const [dealer, ...punters] = seats;
+  const call = (i: number) => g.calls[i] && <span className="g-call">{g.calls[i]}</span>;
+  return (
+    <div className="g-room">
+      <div className="g-table">
+        <div className="g-seats" style={{ gridTemplateColumns: `repeat(${seats.length}, 1fr)` }}>
+          <div className="g-seat">
+            <Plaque seat={dealer}>the dealer</Plaque>
+          </div>
+          {punters.map((seat, k) => (
+            <div key={seat.id} className="g-seat">
+              <Plaque seat={seat} />
+              <div className="g-spot">{call(k + 1)}</div>
+            </div>
+          ))}
+        </div>
+        <div className="g-pot">
+          <PipDice dice={g.dice} scale={6} tumbling={g.rolling} covered={g.rolling || !g.dice} />
+          <span>{g.dice ? `${g.dice[0] + g.dice[1]}: ${(g.dice[0] + g.dice[1]) % 2 ? "han" : "chō"}` : "the cup is down"}</span>
+        </div>
+        <div className="g-seat g-you">
+          <div className="g-spot">{call(0)}</div>
+        </div>
+      </div>
+      <Rail game={game} place={place} log={g.log} onLeave={leave}>
+        {purse !== undefined && <Purse money={money} purse={g.purse} stake={g.stake} stakes={g.stakes} setStake={g.setStake} locked={g.rolling} label="Bet" />}
+        <p className="g-note" aria-live="polite">
+          {g.note}
+        </p>
+        <div className="g-actions">
+          <button className="filled-button" onClick={() => g.call("chō")} disabled={g.rolling}>
+            Chō · even
+          </button>
+          <button className="filled-button" onClick={() => g.call("han")} disabled={g.rolling}>
+            Han · odd
+          </button>
+        </div>
+      </Rail>
+    </div>
+  );
+}
+
+function Hazard({ game, seed, place, seats, purse, money, onLeave }: Props) {
+  const them = seats[0];
+  const g = useHazard(seed, them.name, purse, money);
+  const leave = () => onLeave(g.sitting());
+  useKey(" ", g.throwDice);
+  useKey("Escape", leave);
+  return (
+    <div className="g-room">
+      <div className="g-table">
+        <div className="g-seat g-them">
+          <Plaque seat={them}>setting against you</Plaque>
+        </div>
+        <div className="g-pot">
+          <PipDice dice={g.dice} scale={6} tumbling={g.rolling} />
+          <span>{g.chance === undefined ? `main ${g.main}` : `main ${g.main} · chance ${g.chance}`}</span>
+        </div>
+        <div className="g-seat g-you">
+          <Coins n={g.purse} max={40} />
+        </div>
+      </div>
+      <Rail game={game} place={place} log={g.log} onLeave={leave}>
+        {purse !== undefined && <Purse money={money} purse={g.purse} stake={g.stake} stakes={[0, 1, 2, 5]} setStake={g.setStake} locked={g.chance !== undefined} />}
+        <div className="g-purse">
+          <div>
+            <small>Main</small>
+            <span className="g-seg">
+              {[5, 6, 7, 8, 9].map((n) => (
+                <button key={n} aria-pressed={g.main === n} onClick={() => g.setMain(n)} disabled={g.chance !== undefined}>
+                  {n}
+                </button>
+              ))}
+            </span>
+          </div>
+        </div>
+        <p className="g-note" aria-live="polite">
+          {g.note}
+        </p>
+        <div className="g-actions">
+          <button className="filled-button" onClick={g.throwDice} disabled={g.rolling}>
+            Throw <kbd>Space</kbd>
+          </button>
+        </div>
+      </Rail>
+    </div>
+  );
+}
+
+function Tables({ game, seed, place, seats, purse, money, onLeave }: Props) {
+  const them = seats[0];
+  const g = useTables(seed, them.name, purse, money);
+  const leave = () => onLeave(g.sitting());
+  useKey(" ", g.throwDice);
+  useKey("Escape", leave);
+  const done = g.game.winner !== undefined;
+  return (
+    <div className="g-room">
+      <div className="g-table is-ur">
+        <div className={`g-seat g-them${g.game.turn === 1 && !done ? " is-turn" : ""}`}>
+          <Plaque seat={them} />
+        </div>
+        <div className="g-ur-board">
+          <TablesBoard game={g.game} moves={g.moves} onMove={g.move} scale={4} />
+          <PipDice dice={g.shown} scale={4} tumbling={g.rolling} />
+        </div>
+        {purse !== undefined && (
+          <div className="g-pot">
+            <Coins n={g.started ? g.stake * 2 : 0} />
+            <span>{g.started ? `${money(g.stake * 2)} staked` : "no stake yet"}</span>
+          </div>
+        )}
+      </div>
+      <Rail game={game} place={place} log={g.log} onLeave={leave}>
+        {purse !== undefined && <Purse money={money} purse={g.purse} stake={g.stake} stakes={[0, 1, 2]} setStake={g.setStake} locked={g.started} />}
+        <p className="g-note" aria-live="polite">
+          {g.note}
+        </p>
+        <div className="g-actions">
+          {done ? (
+            <button className="filled-button" onClick={g.again}>
+              Play again
+            </button>
+          ) : (
+            <button className="filled-button" onClick={g.throwDice} disabled={g.game.turn !== 0 || g.game.dice.length > 0 || g.rolling}>
+              Throw <kbd>Space</kbd>
+            </button>
+          )}
+        </div>
+        <p className="g-hint">{g.moves.length ? "Click a ringed man, then where it goes. Men borne off go in the tray at the right." : g.started ? "Getting up now forfeits your stake." : " "}</p>
+      </Rail>
+    </div>
+  );
+}
+
+function Oware({ game, place, seats, purse, money, onLeave }: Props) {
+  const them = seats[0];
+  const g = useOware(them.name, purse, money);
+  const leave = () => onLeave(g.sitting());
+  useKey("Escape", leave);
+  const done = g.game.winner !== undefined;
+  return (
+    <div className="g-room">
+      <div className="g-table is-ur">
+        <div className={`g-seat g-them${g.game.turn === 1 && !done ? " is-turn" : ""}`}>
+          <Plaque seat={them} />
+        </div>
+        <OwareBoard game={g.game} moves={g.moves} onSow={g.sow} scale={3} />
+        {purse !== undefined && (
+          <div className="g-pot">
+            <Coins n={g.started ? g.stake * 2 : 0} />
+            <span>{g.started ? `${money(g.stake * 2)} staked` : "no stake yet"}</span>
+          </div>
+        )}
+      </div>
+      <Rail game={game} place={place} log={g.log} onLeave={leave}>
+        {purse !== undefined && <Purse money={money} purse={g.purse} stake={g.stake} stakes={[0, 1, 2]} setStake={g.setStake} locked={g.started} />}
+        <p className="g-note" aria-live="polite">
+          {g.note}
+        </p>
+        {done && (
+          <div className="g-actions">
+            <button className="filled-button" onClick={g.again}>
+              Play again
+            </button>
+          </div>
+        )}
+        <p className="g-hint">{g.moves.length ? "Click one of your pits, on the near row, to sow it." : g.started ? "Getting up now forfeits your stake." : " "}</p>
+      </Rail>
+    </div>
+  );
+}
+
+const TABLES = { knucklebones: Bones, ur: Ur, chohan: ChoHan, hazard: Hazard, tables: Tables, oware: Oware };
+
 /** A table game in a gaming house or tavern: the people and the board are the interface, the rail keeps the books. */
 export function GamingTable(props: Props) {
   return createPortal(
     <div className="g-overlay" role="dialog" aria-modal="true" data-modal="true" aria-label={props.game.title}>
-      {props.game.engine === "ur" ? <Ur {...props} /> : <Bones {...props} />}
+      {(() => {
+        const Game = TABLES[props.game.engine];
+        return <Game {...props} />;
+      })()}
     </div>,
     document.body,
   );

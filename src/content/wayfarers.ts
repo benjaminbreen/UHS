@@ -27,8 +27,8 @@ export type Wayfarer = {
   speed?: number;
   /** The pack animals they drive: a fauna species, and how many. */
   animal?: { species: string; count: readonly [number, number] };
-  /** They come by on a bicycle or a motorcycle of the place and year. */
-  ride?: "pedal" | "motor";
+  /** They come by on a bicycle or a motorcycle of the place and year, or between the shafts of a rickshaw. */
+  ride?: "pedal" | "motor" | "rickshaw";
   /** Who meets them: farmers and herders unless it says otherwise. */
   lifeway?: "foraging" | "any";
   weight: number;
@@ -921,6 +921,22 @@ export const wayfarers: readonly Wayfarer[] = [
     lifeway: "any",
     weight: 2,
     note: "Motorcycles, and from the 1950s mopeds and scooters, were the first motor transport most households could afford; documented.",
+  },
+  {
+    id: "rickshaw-puller",
+    scope: { years: [1870, 1950], bounds: [66, -11, 146, 46] },
+    label: "Rickshaw puller",
+    dress: "rickshaw-puller",
+    going: "Pulling an empty rickshaw to {to}",
+    doing: "Looking for a fare",
+    halt: "rest",
+    party: ALONE,
+    women: 0,
+    speed: 1.6,
+    ride: "rickshaw",
+    lifeway: "any",
+    weight: 4,
+    note: "The jinrikisha spread from Tokyo after 1869 to Shanghai (1874), Singapore (1880) and Calcutta, and was the commonest hired transport of Asian cities until the pedicab and the motor replaced it; documented.",
   },
 ];
 

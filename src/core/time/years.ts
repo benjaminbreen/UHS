@@ -619,6 +619,7 @@ export function liveOn(engine: Engine, life: Life, year: number): Engine {
       if (hh) hh.history!.push({ year: died + 1, kind: "joined", name: a.name });
       for (const b of s.actors) if (b.relations) b.relations = b.relations.filter((r) => r.other !== a.id);
       if (p.relations) p.relations = p.relations.filter((r) => r.other !== a.id);
+      if (s.bonds) s.bonds = s.bonds.filter((b) => b.with !== a.id);
     } else gone.add(a.id);
   }
 

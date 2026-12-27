@@ -7,6 +7,7 @@ import { editedDecoration, tileKey } from "../src/core/tile-edits";
 import { fellingSwings } from "../src/content/ecology/vegetation";
 import { BURN_SECONDS, oreAt, TORCH_SECONDS } from "../src/content/ecology/metals";
 import { isOpenFlameLight } from "../src/core/fire";
+import { ROOM_ORIGIN } from "../src/world/interior";
 import type { Engine } from "../src/core/engine";
 import type { Decoration } from "../src/core/types";
 
@@ -1108,4 +1109,54 @@ it("warms near fire or torches and supports improvised cooking and flint campfir
   engine.execute(sparkCmd);
   expect(engine.state.fires?.some((f) => f.object === "flint-crate")).toBe(true);
   expect(snapshotSchema.safeParse(engine.snapshot()).success).toBe(true);
+});
+
+it("ignites a wooden chair placed onto a floor candle and triggers mishaps when jumping near painted room candles", () => {
+  const engine = createSession("roman", "chair-on-candle");
+  const place = engine.world.places[0];
+  const space = place.id;
+  const p = engine.state.player;
+  p.pos = { x: ROOM_ORIGIN + 3, y: ROOM_ORIGIN + 3, space };
+  p.direction = 1;
+  p.facing = 1;
+  engine.state.clock = 6 * 3600 + 600; // 06:10 morning — table candles are still lit.
+  const floor = new Set<string>();
+  for (let y = 1; y <= 8; y++) for (let x = 1; x <= 8; x++) floor.add(`${ROOM_ORIGIN + x},${ROOM_ORIGIN + y}`);
+  engine.interiorOf = () => ({
+    params: { styles: {}, windowStyle: "shutter", program: "home" },
+    floor,
+    locks: new Set<string>(),
+    props: [
+      { id: 10, kind: "clutter", item: "candles", x: 4, y: 3, w: 1, d: 1, wall: false, on: true, seed: 1 },
+      { id: 11, kind: "table", x: 6, y: 3, w: 2, d: 1, wall: false, on: false, seed: 2 },
+    ],
+  } as never);
+  engine.state.objects = [
+    {
+      id: "held-chair",
+      name: "Chair",
+      kind: "container",
+      prop: "room-chair",
+      carriedBy: "player",
+      pos: { ...p.pos },
+      sprite: "study-prop-chair-0",
+      inventory: {},
+    },
+  ];
+  p.held = "held-chair";
+
+  // Putting the wooden chair down directly onto the floor beeswax candle ignites the chair and snuffs the candle.
+  engine.execute({ type: "interact", target: "held-chair", action: "drop" });
+  expect(engine.isRoomPropSnuffed(space, 10)).toBe(true);
+  expect(engine.state.fires?.some((f) => f.space === space && f.object === "held-chair")).toBe(true);
+  expect(engine.smokeIn(space)).toBeGreaterThan(0);
+  expect(engine.state.events.some((ev) => /floor candle.*catches fire/i.test(ev.text))).toBe(true);
+
+  // Jumping beside the lit morning table candle knocks it over and starts a fire too.
+  engine.state.fires = [];
+  p.pos = { x: ROOM_ORIGIN + 5, y: ROOM_ORIGIN + 3, space };
+  engine.execute({ type: "move", dx: 0, dy: 1, jump: "short" });
+  expect(engine.isRoomPropSnuffed(space, 11)).toBe(true);
+  expect(engine.state.fires?.some((f) => f.space === space)).toBe(true);
+  expect(engine.state.events.some((ev) => /table candle/i.test(ev.text))).toBe(true);
 });

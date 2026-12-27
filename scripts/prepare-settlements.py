@@ -8,7 +8,8 @@ GeoNames populated places as the twentieth-century floor. Each becomes phases
 of [year, rank, year, rank, ...] with rank 0 gone, 1 village, 2 town, 3 city.
 
 Downloads go in scripts/source-cache (see SOURCES for URLs and checksums).
-Run: python3 scripts/prepare-settlements.py
+Run: python3 scripts/prepare-settlements.py, then
+node scripts/prepare-historic-places.mjs for the towns a start prompt can name.
 """
 import csv
 import gzip

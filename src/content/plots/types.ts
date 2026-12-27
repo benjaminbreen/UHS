@@ -62,7 +62,7 @@ export type Condition =
 /** One answer on a choice card. Its button reads line `<id>:label`; choosing
  * fires `id`, shows line `<id>:then` if there is one, and a failed check also
  * fires and shows `<id>:failed`. A check's stat may be a word, "{stat}". */
-export type PlotChoice = { id: string; minutes?: number; check?: { stat: keyof Stats | `{${string}}`; skill?: SkillId; odds: number } };
+export type PlotChoice = { id: string; requires?: PlotRole; minutes?: number; check?: { stat: keyof Stats | `{${string}}`; skill?: SkillId; odds: number } };
 
 export type Effect =
   | { type: "approach"; role: PlotRole; line: string }

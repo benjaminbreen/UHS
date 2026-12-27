@@ -6,6 +6,7 @@ import { places } from "../src/content/geography/places";
 import { actorAppearance, appearanceForAge } from "../src/core/character";
 import { restingPortraitPoseOf } from "../src/core/persona";
 import { statsOf } from "../src/core/stats";
+import { holdProfiler, profileReport, span } from "../src/render/perf-switches";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -122,4 +123,26 @@ it("matches full-world visibility after movement, interiors and building changes
   check();
   engine.world.places.pop();
   check();
+});
+
+it("reports a run's frames by section and counts the hitches", () => {
+  let now = 0, frame: FrameRequestCallback | undefined;
+  vi.stubGlobal("performance", { now: () => now });
+  vi.stubGlobal("requestAnimationFrame", (next: FrameRequestCallback) => ((frame = next), 1));
+  vi.stubGlobal("cancelAnimationFrame", () => (frame = undefined));
+  const release = holdProfiler();
+  const tick = (ms: number) => ((now += ms), frame!(now));
+  tick(16);
+  for (const [ms, terrain] of [[16, 4], [16, 4], [40, 30]]) {
+    span("terrain", terrain);
+    tick(ms);
+  }
+  const report = profileReport();
+  expect(report).toMatchObject({ frames: 3, worst: 40, hitches: 1 });
+  expect(report.sections[0]).toEqual({ name: "terrain", mean: 12.67, worst: 30 });
+  expect(report.sections[1]).toMatchObject({ name: "unattributed", worst: 12 });
+  expect(report.log[0].sections[0]).toEqual(["terrain", 30]);
+  release();
+  expect(frame).toBeUndefined();
+  expect(profileReport().frames).toBe(0);
 });

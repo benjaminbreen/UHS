@@ -31,16 +31,24 @@ const NAMES: Record<string, readonly string[]> = {
   emigrant: ["Annie Jane", "Star of the West", "Ticonderoga", "Marco Polo", "Dunbrody", "Lord Ashley", "Bride of Erin", "Sea King", "Western Star", "Hopewell"],
   iberian: ["San José", "Nuestra Señora del Rosario", "Santa Ana", "San Pedro", "Bom Jesus", "São Gabriel", "Santiago", "La Concepción"],
   dutch: ["Batavia", "Amsterdam", "Zeelandia", "Hollandia", "Vergulde Draeck", "Witte Leeuw", "Mauritius"],
+  italian: ["San Marco", "Leone d'Oro", "Stella Maris", "San Giorgio", "Santa Maria della Grazia", "Buona Ventura", "La Veneziana", "San Niccolò"],
+  classical: ["Isis", "Tyche", "Eirene", "Castor", "Soteira", "Alexandria", "Aphrodite", "Nereis"],
+  greek: ["Hagios Nikolaos", "Theotokos", "Hagios Phokas", "Archangelos", "Hagia Sophia", "Stavros"],
+  levant: ["Mubarak", "al-Nasr", "Fath al-Bahr", "Bushra", "Salama", "al-Mansur", "al-Hilal", "Nusrat"],
+  northern: ["Christopher", "Grace Dieu", "Trinity", "Saint Mary", "Saint Nicholas", "Godbiete", "Margarete", "Katherine"],
   french: ["Saint-Géran", "La Belle Poule", "Le Comte d'Artois", "L'Espérance", "La Bonne Mère", "Saint-Louis"],
   junk: ["True Star", "Golden Peace", "Abundant Harvest", "Fair Wind", "Lasting Fortune", "Golden Dragon", "Ten Thousand Li", "Smooth Voyage"],
   dhow: ["Salama", "Fath al-Khayr", "Mubarak", "al-Nasr", "Ghazi", "Bushra", "al-Hamdi", "Zahra"],
   steamer: ["City of Glasgow", "Pomerania", "Hellas", "Bavaria", "Columbia", "Rajputana", "Saxonia", "Orient", "Patria", "Rotterdam", "Lombardia", "Kiangsu"],
 };
 
-/** Who flies what at the stern, by where she is bound and when. */
-export function shipNation(hull: Hull, p: Place): "english" | "iberian" | "dutch" | "french" | "us" | "none" {
-  if (hull.kind === "junk" || hull.kind === "dhow") return "none";
+/** Who flies what at the stern: by her home port, or where she is bound when that is not known. */
+export function shipNation(hull: Hull, p: Place): "english" | "iberian" | "dutch" | "french" | "us" | "venetian" | "genoese" | "levant" | "none" {
+  if (hull.kind === "junk" || hull.kind === "dhow" || hull.kind === "roundship") return "none";
   const { lon, lat, year } = p;
+  if (year < 1798 && inBox([12, 40, 20, 46.5], p)) return "venetian";
+  if (year < 1865 && inBox([7, 36, 18.6, 45], p)) return "genoese";
+  if (year < 1923 && (inBox([20, 30, 37, 42], p) || inBox([-6, 30, 20, 35.9], p) || inBox([1, 30, 12, 37.4], p))) return "levant";
   if (year < 1830 && (inBox([-10, 36, 3.5, 44], p) || (lon < -34 && lat < 30 && lon > -120) || inBox([116, 4, 127, 20], p))) return "iberian";
   if (year < 1800 && (inBox([3, 50.5, 7.5, 53.6], p) || inBox([95, -11, 141, 6], p) || inBox([17, -35, 20, -33], p))) return "dutch";
   if (inBox([-5, 42.3, 8, 51.1], p) || (year < 1765 && inBox([-80, 42, -59, 52], p))) return "french";
@@ -51,7 +59,10 @@ export function shipNation(hull: Hull, p: Place): "english" | "iberian" | "dutch
 export function shipName(hull: Hull, p: Place, seed: string) {
   if (hull.medium) return hull.label;
   const nation = shipNation(hull, p);
+  const round = () => p.year < 600 ? NAMES.classical : inBox([7, 36, 18.6, 46.5], p) ? NAMES.italian : p.lat > 46 ? NAMES.northern
+    : inBox([19, 37, 30, 42], p) ? NAMES.greek : p.lat < 37.4 ? NAMES.levant : NAMES.iberian;
   const list = hull.kind === "junk" ? NAMES.junk : hull.kind === "dhow" ? NAMES.dhow : hull.kind === "steamer" ? NAMES.steamer
+    : hull.kind === "roundship" ? round() : nation === "venetian" || nation === "genoese" ? NAMES.italian
     : hull.id === "emigrant-ship" && nation === "english" ? NAMES.emigrant : NAMES[nation === "us" ? "english" : nation === "none" ? "english" : nation];
   const name = list[hash(`${seed}|ship-name`) % list.length];
   return hull.kind === "steamer" ? `SS ${name}` : name;

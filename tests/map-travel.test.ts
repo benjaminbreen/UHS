@@ -1,4 +1,8 @@
 import { expect, it, vi } from "vitest";
+import { setImmediate as flush } from "node:timers/promises";
+import { LifeBook, type LifeStore } from "../src/runtime/lives";
+import { TimeTravel } from "../src/core/time/travel";
+import type { Actor } from "../src/core/types";
 import { Engine } from "../src/core/engine";
 import { createSession, Runtime } from "../src/runtime/session";
 import { stageEntranceSurvey } from "../src/runtime/terrain-worker-owner";
@@ -400,6 +404,443 @@ it("does not prefetch neighbouring maps in the background on phones, but still c
     expect(travel.id).toBe(b);
   } finally {
     spy.mockRestore();
+    runtime.dispose();
+  }
+});
+
+function remoteStory(tag: string, sources: { title: string; url: string }[] = []) {
+  const sentence = `${tag} kept a ledger by the river gate and remembered the winter dye vat that broke before dawn.`;
+  const words = Array.from({ length: 340 }, (_, i) => (i % 17 === 0 ? tag : "craft")).join(" ");
+  return { paragraphs: [`${sentence} ${words}.`, `Later seasons tested ${tag} along the market road.`], sources, local: false };
+}
+
+function makeMemoryStore() {
+  const rows = new Map<string, any>();
+  const store: LifeStore = {
+    get: async (k) => rows.get(k),
+    claim: async (c) => {
+      const hit = rows.get(c.key);
+      if (hit) return { won: false, entry: hit };
+      rows.set(c.key, c);
+      return { won: true, entry: c };
+    },
+    settle: async (k, story, base) => {
+      const hit = rows.get(k);
+      if (hit?.story) return hit;
+      const done = { ...(hit ?? base), story, requestId: undefined, deadline: undefined };
+      rows.set(k, done);
+      return done;
+    },
+    list: async (pt) => [...rows.values()].filter((r) => r.playthrough === pt),
+    putIfUnsettled: async (entries) => {
+      for (const e of entries) if (!rows.get(e.key)?.story) rows.set(e.key, e);
+    },
+  };
+  return { rows, store };
+}
+
+function makeFakeLocks() {
+  const held = new Map<string, { release: () => void; waiters: (() => void)[] }>();
+  const request = async <T>(name: string, a: any, b?: any): Promise<T> => {
+    const opts = typeof a === "function" ? {} : a;
+    const cb: (lock: { name: string } | null) => Promise<T> = typeof a === "function" ? a : b;
+    if (held.has(name)) {
+      if (opts.ifAvailable) return cb(null);
+      await new Promise<void>((res) => held.get(name)!.waiters.push(res));
+    }
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      const cur = held.get(name);
+      held.delete(name);
+      cur?.waiters.shift()?.();
+    };
+    held.set(name, { release, waiters: [] });
+    try { return await cb({ name }); } finally { release(); }
+  };
+  return {
+    locks: { request } as unknown as LockManager,
+    forceReleaseAll: () => { for (const v of [...held.values()]) v.release(); },
+  };
+}
+
+it("keeps Runtime.lives side-effect free before start and local-only for offline starts", async () => {
+  const { runtime } = fixture();
+  const fetchSpy = vi.fn(async () => new Response("{}", { status: 503 }));
+  runtime.modelFetch = fetchSpy;
+  try {
+    expect(runtime.lives).toBeInstanceOf(LifeBook);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    const npc = runtime.engine.state.actors.find((a) => a.kind === "human")!;
+    const before = runtime.lives.meet(npc);
+    expect(before.story?.local).toBe(true);
+    expect(runtime.lives.recall(npc)).toContain(npc.name);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    const stop = runtime.lives.start(false);
+    await flush();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    stop();
+  } finally { runtime.dispose(); }
+});
+
+it("meets crowds beyond the UI cap, enforces max 2 concurrent, prioritizes selected, and is StrictMode safe", async () => {
+  const { runtime } = fixture();
+  const p = runtime.engine.state.player.pos;
+  const base = runtime.engine.state.actors.find((a) => a.kind === "human")!;
+  const crowd: Actor[] = Array.from({ length: 10 }, (_, i) => ({
+    ...structuredClone(base),
+    id: `crowd-${i}`,
+    name: `Person ${i}`,
+    pos: { x: p.x + 1 + (i % 3), y: p.y + Math.floor(i / 3), space: "outside" },
+    dead: i === 9 ? "fever" : undefined,
+  }));
+  const sheep: Actor = { ...structuredClone(base), id: "sheep-1", name: "Woolly", kind: "sheep", pos: { x: p.x + 1, y: p.y, space: "outside" } };
+  runtime.engine.state.actors = [...crowd, sheep];
+  runtime.emit();
+
+  let active = 0, peak = 0;
+  const order: string[] = [];
+  const resolvers: (() => void)[] = [];
+  runtime.modelFetch = async (_url, init) => {
+    const body = JSON.parse(String(init?.body ?? "{}"));
+    order.push(body.outline.name);
+    active++; peak = Math.max(peak, active);
+    await new Promise<void>((r) => resolvers.push(r));
+    active--;
+    return new Response(JSON.stringify(remoteStory(body.outline.name)), { status: 200 });
+  };
+  let notifications = 0;
+  const { subscribe } = runtime.lives;
+  const unsub = subscribe(() => notifications++);
+  try {
+    // React StrictMode double-mount on the same runtime.
+    const stop1 = runtime.lives.start(true);
+    stop1();
+    const stop2 = runtime.lives.start(true);
+    await flush();
+    expect(peak).toBe(2);
+    expect(order).toHaveLength(2);
+    // All 9 living humans met (past the 8-person UI cap), never dead or animals.
+    for (let i = 0; i < 9; i++) expect(runtime.lives.get(crowd[i])?.outline.name).toBe(`Person ${i}`);
+    expect(runtime.lives.get(crowd[9])).toBeUndefined();
+    expect(runtime.lives.get(sheep)).toBeUndefined();
+    const initialRec = runtime.lives.get(crowd[0])!;
+    expect(initialRec.story).toBeUndefined();
+    // Selecting a queued NPC promotes them to the front.
+    runtime.select(crowd[7].id);
+    resolvers.shift()!();
+    await flush();
+    expect(order[2]).toBe("Person 7");
+    const updatedRec = runtime.lives.get(crowd[0])!;
+    expect(updatedRec).not.toBe(initialRec);
+    expect(updatedRec.story?.local).toBe(false);
+    expect(notifications).toBeGreaterThan(0);
+    while (resolvers.length) { resolvers.shift()!(); await flush(); }
+    stop2();
+  } finally { unsub(); runtime.dispose(); }
+});
+
+it("falls back locally on 503, non-https source, or 30s timeout and drops late replies", async () => {
+  vi.useFakeTimers();
+  const { runtime } = fixture();
+  const p = runtime.engine.state.player.pos;
+  const base = runtime.engine.state.actors.find((a) => a.kind === "human")!;
+  const actors: Actor[] = [0, 1, 2].map((i) => ({
+    ...structuredClone(base),
+    id: `npc-${i}`,
+    name: `Villager ${i}`,
+    pos: { x: p.x + 1 + i, y: p.y, space: "outside" },
+  }));
+  runtime.engine.state.actors = actors;
+  runtime.emit();
+  let releaseSlow!: () => void;
+  runtime.modelFetch = async (_url, init) => {
+    const body = JSON.parse(String(init?.body ?? "{}"));
+    if (body.outline.name === "Villager 0") return new Response("{}", { status: 503 });
+    if (body.outline.name === "Villager 1") {
+      return new Response(JSON.stringify(remoteStory("Villager 1", [{ title: "Bad", url: "http://example.com" }])), { status: 200 });
+    }
+    await new Promise<void>((r) => { releaseSlow = r; });
+    return new Response(JSON.stringify(remoteStory("LateStory")), { status: 200 });
+  };
+  try {
+    const stop = runtime.lives.start(true);
+    await flush();
+    expect(runtime.lives.get(actors[0])?.story?.local).toBe(true);
+    expect(runtime.lives.get(actors[1])?.story?.local).toBe(true);
+    expect(runtime.lives.get(actors[2])?.story).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(30_000);
+    const settled = runtime.lives.get(actors[2])!;
+    expect(settled.story?.local).toBe(true);
+    releaseSlow();
+    await flush();
+    expect(runtime.lives.get(actors[2])).toBe(settled);
+    stop();
+  } finally { runtime.dispose(); vi.useRealTimers(); }
+});
+
+it("reconciles a pending export with a finished story and falls back locally on another device", async () => {
+  const { runtime } = fixture();
+  const npc = runtime.engine.state.actors.find(a => a.kind === "human")!;
+  runtime.engine.state.actors = [];
+  runtime.emit();
+  const { store } = makeMemoryStore();
+  const first = new LifeBook(runtime, store), second = new LifeBook(runtime, store);
+  const portable = new LifeBook(runtime, makeMemoryStore().store);
+  const fetch = vi.fn(async () => new Response(JSON.stringify(remoteStory("Summer"))));
+  runtime.modelFetch = fetch;
+  try {
+    first.start(true);
+    first.meet(npc);
+    const pending = first.export();
+    await flush();
+    expect(first.get(npc)?.story?.local).toBe(false);
+    second.restore(pending);
+    second.start(true);
+    portable.start(true);
+    portable.restore(pending);
+    await flush();
+    expect(second.get(npc)?.story).toEqual(first.get(npc)?.story);
+    expect(portable.get(npc)?.story?.local).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  } finally { first.dispose(); second.dispose(); portable.dispose(); runtime.dispose(); }
+});
+
+it("keeps both recovery requests inside the same two slots when another tab closes", async () => {
+  const { locks, forceReleaseAll } = makeFakeLocks();
+  vi.stubGlobal("navigator", { locks });
+  const { runtime } = fixture();
+  const npc = runtime.engine.state.actors.find(a => a.kind === "human")!;
+  const crowd = Array.from({ length: 4 }, (_, i) => ({ ...npc, id: `waiting-${i}` }));
+  runtime.engine.state.actors = [];
+  runtime.emit();
+  const { store } = makeMemoryStore();
+  const first = new LifeBook(runtime, store), second = new LifeBook(runtime, store);
+  const releases: (() => void)[] = [];
+  runtime.modelFetch = async () => {
+    await new Promise<void>(resolve => releases.push(resolve));
+    return new Response(JSON.stringify(remoteStory("Summer")));
+  };
+  try {
+    second.restore(first.export());
+    first.start(true);
+    for (const person of crowd.slice(0, 2)) first.meet(person);
+    await flush();
+    expect(releases).toHaveLength(2);
+    second.start(true);
+    for (const person of crowd) second.meet(person);
+    await flush();
+    first.dispose();
+    forceReleaseAll();
+    await flush();
+    expect(releases).toHaveLength(4);
+    for (const release of releases.splice(0)) release();
+    await flush();
+    expect(releases).toHaveLength(2);
+  } finally {
+    first.dispose(); second.dispose(); runtime.dispose();
+    for (const release of releases) release();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("enforces cross-tab single-writer, recovers lost-tab request UUID within deadline, and degrades on broken storage", async () => {
+  const { locks, forceReleaseAll } = makeFakeLocks();
+  vi.stubGlobal("navigator", { locks });
+  const { store } = makeMemoryStore();
+  const f1 = fixture(), f2 = fixture();
+  const npc1 = f1.runtime.engine.state.actors.find((a) => a.kind === "human")!;
+  const npc2 = f2.runtime.engine.state.actors.find((a) => a.kind === "human")!;
+  f1.runtime.engine.state.actors = [npc1];
+  f2.runtime.engine.state.actors = [npc2];
+  npc1.pos = { ...f1.runtime.engine.state.player.pos, x: f1.runtime.engine.state.player.pos.x + 1 };
+  npc2.pos = { ...f2.runtime.engine.state.player.pos, x: f2.runtime.engine.state.player.pos.x + 1 };
+  f1.runtime.emit(); f2.runtime.emit();
+  const book1 = new LifeBook(f1.runtime, store);
+  const book2 = new LifeBook(f2.runtime, store);
+  book2.restore(book1.export());
+
+  const ids: string[] = [];
+  let releaseFirst!: () => void;
+  f1.runtime.modelFetch = async (_u, init) => {
+    ids.push(JSON.parse(String(init?.body ?? "{}")).id);
+    await new Promise<void>((r) => { releaseFirst = r; });
+    return new Response(JSON.stringify(remoteStory("TabOne")), { status: 200 });
+  };
+  f2.runtime.modelFetch = async (_u, init) => {
+    ids.push(JSON.parse(String(init?.body ?? "{}")).id);
+    return new Response(JSON.stringify(remoteStory("Recovered")), { status: 200 });
+  };
+  try {
+    const s1 = book1.start(true);
+    await flush();
+    const s2 = book2.start(true);
+    await flush();
+    // Single writer while tab 1 holds the lock.
+    expect(ids).toHaveLength(1);
+    // Simulate tab 1 dying mid-request before committing: lock releases, tab 2 reissues the exact same UUID.
+    book1.dispose();
+    forceReleaseAll();
+    await flush();
+    expect(ids).toHaveLength(2);
+    expect(ids[1]).toBe(ids[0]);
+    expect(book2.get(npc2)?.story?.paragraphs[0]).toContain("Recovered");
+    releaseFirst();
+    s1(); s2();
+
+    // Missing/broken browser storage falls back to temporary memory records without crashing.
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("document", {});
+    const broken: LifeStore = {
+      get: async () => { throw Error("blocked"); },
+      claim: async () => { throw Error("blocked"); },
+      settle: async () => { throw Error("blocked"); },
+      list: async () => { throw Error("blocked"); },
+      putIfUnsettled: async () => { throw Error("blocked"); },
+    };
+    const f3 = fixture();
+    const npc3 = f3.runtime.engine.state.actors.find((a) => a.kind === "human")!;
+    npc3.pos = { ...f3.runtime.engine.state.player.pos, x: f3.runtime.engine.state.player.pos.x + 1 };
+    f3.runtime.emit();
+    const book3 = new LifeBook(f3.runtime, broken);
+    const s3 = book3.start(false);
+    await flush();
+    expect(book3.get(npc3)?.story?.local).toBe(true);
+    expect(book3.get(npc3)?.temporary).toBe(true);
+    s3(); book3.dispose(); f3.runtime.dispose();
+  } finally {
+    vi.unstubAllGlobals();
+    book1.dispose(); book2.dispose();
+    f1.runtime.dispose(); f2.runtime.dispose();
+  }
+});
+
+it("preserves continuity across map travel, moved workers, save/restore, replacements, and time-travel timelines", async () => {
+  const { make, exits, runtime } = fixture();
+  const home = runtime.engine, away = make(b);
+  const worker = home.state.actors.find((x) => x.kind === "human")!;
+  worker.id = "food-worker";
+  worker.pos = { x: -189, y: 0, space: "outside" };
+  worker.home = { ...worker.pos };
+  worker.householdId = "food-family";
+  worker.origin = { revision: 1, profile: "test", community: "local", livelihood: "gatherer", notes: [] };
+  home.world.pack.setting!.characterRevision = 1;
+  home.state.households = [{ id: "food-family", members: [worker.id], home: worker.home, storeId: "food-store" }];
+  home.state.objects.push({ id: "food-store", name: "Basket", kind: "container", pos: { ...worker.home }, sprite: "basket", inventory: { fruit: 0 } });
+  away.state.objects.push({ id: "next-food", name: "Fruit tree", kind: "tree", pos: { x: 184, y: 0, space: "outside" }, sprite: "ecology-fruit-tree", inventory: { fruit: 6 }, resource: { item: "fruit", capacity: 6, regrowSeconds: 86400, seasons: ["spring", "summer", "autumn", "winter"], readyAt: 0 } });
+  home.world.blocked = away.world.blocked = () => false;
+
+  const travel = new MapTravel(runtime, a, 1300, async () => away, exits, () => []);
+  const fetchSpy = vi.fn(async (_u: RequestInfo | URL, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? "{}"));
+    return new Response(JSON.stringify(remoteStory(body.outline.name, [{ title: "Ref", url: "https://example.org/ref" }])), { status: 200 });
+  });
+  runtime.modelFetch = fetchSpy;
+
+  try {
+    const stop = runtime.lives.start(true);
+    const homeRec = runtime.lives.meet(worker);
+    await flush();
+    const settledWorker = runtime.lives.get(worker)!;
+    expect(settledWorker).not.toBe(homeRec);
+    expect(settledWorker.story?.local).toBe(false);
+
+    // Mutable pos, age, and name keep the exact same record.
+    worker.age = (worker.age ?? 30) + 5;
+    worker.name = "Renamed Gatherer";
+    expect(runtime.lives.get(worker)).toBe(settledWorker);
+
+    // Move worker to away map via gathering trip, cross over, verify exact same record.
+    travel.observe(); await flush(); travel.observe();
+    const there = away.world.outing!.route, pause = there.segments.find((s) => s.activity === "gather")!;
+    home.state.clock = Math.ceil(((there.start + pause.from + 5) * 60) / 12) * 12 - 12;
+    home.advance(12);
+    await travel.cross(travel.entrances[0]);
+    const awayWorker = runtime.engine.state.actors.find((x) => x.id === worker.id)!;
+    expect(runtime.lives.get(awayWorker)).toBe(settledWorker);
+
+    // Export while worker is on away map; identical new start is independent; restore preserves worker without redispatching.
+    const saved = runtime.lives.export();
+    const freshRuntime = fixture().runtime;
+    expect(freshRuntime.lives.export().playthrough).not.toBe(saved.playthrough);
+    freshRuntime.dispose();
+
+    const awaySnap = runtime.engine.snapshot();
+    const restoredAway = new Engine(away.world, away.items, awaySnap);
+    // Inject an untrusted non-https record alongside valid exported data.
+    const tampered = structuredClone(saved) as any;
+    tampered.records["bad-key"] = {
+      outline: settledWorker.outline,
+      story: { ...remoteStory("Bad"), sources: [{ title: "Evil", url: "javascript:alert(1)" }] },
+    };
+    const callsBeforeRestore = fetchSpy.mock.calls.length;
+    runtime.replace(restoredAway, false, false, tampered);
+    await flush();
+    expect(runtime.lives.get(restoredAway.state.actors.find((x) => x.id === worker.id)!)?.story?.paragraphs).toEqual(settledWorker.story?.paragraphs);
+    expect(Object.keys(runtime.lives.export().records)).not.toContain("bad-key");
+    // No dispatch for the restored worker on replace.
+    expect(fetchSpy.mock.calls.filter((c) => JSON.parse(String(c[1]?.body ?? "{}")).outline.name === worker.name)).toHaveLength(0);
+    expect(callsBeforeRestore).toBeGreaterThan(0);
+
+    // Replacement with new origin on the same actor ID gets a distinct record.
+    const replaced = restoredAway.state.actors.find((x) => x.id === worker.id)!;
+    replaced.origin = { revision: 1, profile: "newcomer", community: "stranger", livelihood: "smith", notes: [] };
+    expect(runtime.lives.get(replaced)).toBeUndefined();
+
+    // New game without lives resets cleanly.
+    runtime.replace(make(a), false, false);
+    expect(runtime.lives.export().playthrough).not.toBe(saved.playthrough);
+
+    // Time travel distinguishes eras while preserving origin era checkpoint and temporal save/restore.
+    const ttBase = runtime.engine;
+    const resident = ttBase.state.actors.find((x) => x.kind === "human")!;
+    runtime.lives.meet(resident);
+    await flush();
+    const settledOrigin = runtime.lives.get(resident)!;
+    const tt = new TimeTravel(ttBase);
+    runtime.timeTravel = tt;
+    const future = tt.prepare(tt.currentYear + 120, ttBase);
+    tt.commit(future);
+    runtime.replace(future.engine, false, true);
+    const futureResident = future.engine.state.actors.find((x) => x.id === resident.id)!;
+    expect(runtime.lives.get(futureResident)).toBeUndefined();
+    runtime.lives.meet(futureResident);
+    await flush();
+    const settledFuture = runtime.lives.get(futureResident)!;
+    expect(settledFuture.story?.local).toBe(false);
+    const temporalExport = runtime.lives.export();
+    expect(temporalExport.timeline).toContain("/t:");
+
+    // Returning to the origin year checkpoint restores the original resident's record.
+    const backOrigin = tt.prepare(ttBase.world.pack.setting!.year, future.engine);
+    tt.commit(backOrigin);
+    runtime.replace(backOrigin.engine, false, true);
+    expect(runtime.lives.get(backOrigin.engine.state.actors.find((x) => x.id === resident.id)!)).toBe(settledOrigin);
+
+    // Restoring the exported temporal save keeps the temporal timeline record even without world.temporal.
+    const plainRestoredFuture = new Engine({ ...future.engine.world, temporal: undefined }, future.engine.items, future.engine.snapshot());
+    runtime.replace(plainRestoredFuture, false, false, temporalExport);
+    expect(runtime.lives.get(plainRestoredFuture.state.actors.find((x) => x.id === resident.id)!)?.story?.paragraphs).toEqual(settledFuture.story?.paragraphs);
+    stop();
+  } finally { runtime.dispose(); }
+});
+
+it("clears fabricated bonds on fresh travel maps while preserving saved bonds on return", async () => {
+  const { make, exits, runtime } = fixture();
+  const home = runtime.engine, away = make(b);
+  const homeBeloved = home.state.actors.find((x) => x.kind === "human")!;
+  const awayStranger = away.state.actors.find((x) => x.kind === "human")!;
+  home.state.bonds = [{ kind: "beloved", with: homeBeloved.id, mutual: true }];
+  away.state.bonds = [{ kind: "beloved", with: awayStranger.id, mutual: true }];
+  home.world.blocked = away.world.blocked = () => false;
+  const travel = new MapTravel(runtime, a, 1300, async (id) => (id === b ? away : home), exits, () => []);
+  try {
+    await travel.cross(travel.entrances[0]);
+    expect(runtime.engine.state.bonds).toEqual([]);
+    await travel.cross(travel.entrances[0]);
+    expect(runtime.engine.state.bonds).toEqual([{ kind: "beloved", with: homeBeloved.id, mutual: true }]);
+  } finally {
     runtime.dispose();
   }
 });

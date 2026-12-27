@@ -13,13 +13,43 @@ Entry files: `src/content/economy/recipes.ts`, `src/content/economy/processes.ts
 
 ## The shape of a day
 
+World Weaver starts with a decision in Today. Each response reveals a
+different problem with two ways to resolve it. The countdown starts after
+the first action and stops when you choose a response. Missing the deadline
+closes the opportunity and records what happened. Actions show their time,
+fatigue and any change to trust, inventory or splashdown time. You need the
+item to give it away and the person nearby to change their trust.
+A response can lead to a person or a kind of building (`who`, `at`). `who`
+is one of the opening's named people, or "boss" or "neighbour", which the
+game fills with real people of the town. Today
+then offers **Go to …**, the second decision can only be answered there, and
+its countdown is at least 45 minutes. A town without that building drops the
+requirement. Labels and outcomes may use the work cards' slots (`{boss}`,
+`{work}`, `{good}`, `{crop}`).
+
+An opening sets aside the first day's work, errands and callers only until
+it is answered or lapses; then the day is the person's own. A staged scene
+with nothing to decide holds the whole first day.
+Away from town, the sidebar shows the voyage, remaining
+light underground or camp supplies. Prison has its own routine and map.
+
 The player wakes at the trade's hour (a recipe's `rises`: bakers at three,
 farmers at dawn). Today lists the day's work, its occasions (festivals,
-errands, commissions) and the plot. Each entry is somewhere. The player walks
+errands, commissions) and the plot. A full day's work requires a work plan;
+without one, only tasks with their own completion conditions can appear.
+Each entry is somewhere. The player walks
 there, a card may come up, and holding F does the step (on a phone, one tap of Work works on
 until tapped again). At night the ledger
 tells the day back and offers **Another day**, **Let the years pass** or
 **To the end**.
+
+When a life aim asks you to speak to someone or bring them food or water,
+**Find** on Today or the aim’s detail card walks to that person. **Show on map**
+marks where they were, not where they’re going. Time pauses briefly on
+arrival so you can choose
+**Talk** or take the item in hand and choose **Give**. A greeting counts toward
+the aim when the person feels neutral or better. On a phone, Today reopens
+when you find them.
 
 Every card trades one scarce thing for another: hours, coin, the batch, the
 goodwill of a person. No choice is free and every effect shows on the ledger.
@@ -123,8 +153,9 @@ workplace, with cards in `cards/office.ts`. The work of `future-work.ts` has its
 `future-recipes.ts` and cards in `cards/future.ts`. The street trades, with the lamplighter, night watchman, water carrier
 and chimney sweep, have theirs in `street-recipes.ts` and `cards/street.ts`. Office staff are paid a wage by
 their supervisor (a recipe's `boss` names who pays, where it is not the
-local foreman). Scholars and scribes keep the
-older day of writing for whoever needs it.
+local foreman). Scribes write for clients, copy texts or keep accounts. In
+Mesopotamia from about 3400 to 500 BCE they shape a clay tablet, tally barley
+deliveries and roll a seal. The count and seal can each cost time or pay.
 
 A recipe's `paid` says how the day turns into coin: a wage (3), takings (2,
 plus the goods made) or a client's fee (2 to 5, more from a richer house).
@@ -162,6 +193,10 @@ a proper day; do not add a new step system.
 - `pit` and `face` (`minePlace` in `src/core/sewer.ts`): the shaft bottom or
   adit mouth of the household's mine, and the day's stall at a face, stope or
   salt chamber. The last step at the pit brings the miner back up.
+
+The player keeps the requested trade even if the town has no vacancy or
+specialist workshop. The household work site remains available. A fisher
+without a boat works from a reachable bank when there is one.
 
 At the `grounds` step a fisher plays the fishing game instead of holding to
 work (`src/ui/fishing/`, opened by the work card's **Fish** button or F). It
@@ -210,10 +245,54 @@ by the step's hours, four or more wrong lowers the day's quality, five or six
 right raises it, and the step's card is drawn as usual.
 
 A desk worker whose workplace has the job's machine starts the game at nine
-beside it, with it open (`startAtDesk`, called from `startAtWork`); a printer
+beside it, with it open (`startAtDesk`, called from `startDay`); a printer
 who keeps a shop starts at the press in it. Plot and event cards wait until
 the player gets up. Where the map built no office, or before 1700, they start
 like anyone else and work by holding.
+
+## Where and when the first day opens
+
+Arrival shows the person and place while the world loads. A World Weaver
+opening also shows the scene. **Enter life** goes straight to play. On the
+first day, **Read your opening story** in Today opens the illustrated
+account of the household and its circumstances. If the start includes a
+scene, Today puts it first and offers a conversation with a named person in
+view, the person's aim, or a look nearby.
+
+`openDay` in the engine picks the moment from the seed and sets the clock;
+`startDay` puts the player there. Both read the trade's own steps.
+
+- **At work** (three in four). The player stands where the day's current step
+  is done (`stepWhere`): the field, the pasture, a client's door, the
+  workplace, the market, or the bench at home for a trade worked there. A
+  first step that is only getting ready at home for work elsewhere (`readying`)
+  counts as done, and the clock is the trade's rising hour plus that step. One
+  in five of all starts is one to three hours later still. Officials start in a
+  government complex and market trades at a covered-market stall where the
+  city has one. A place the player cannot be put (a boat out on the water, a
+  mine level) falls back to waking at home.
+- **Waking** (one in five). At home at the trade's rising hour.
+- **Evening** (one in twenty). Six in the evening or later with the day's work
+  marked done, in a tavern or its local kind if the map has one (half the
+  time), else at home. Trades whose day ends after nine at night start at work
+  instead.
+- **Kept in.** A player who is bedridden at the start is in bed at home, and
+  one aged 76 or over is at home by the fire, whatever the moment. Their day
+  is not their trade's: `trade()` swaps in the `KEPT_IN` livelihood, whose
+  recipes are "A day in bed" and "A day about the house". Neither draws work
+  cards or makes goods. At the `caller` step someone comes in and sits with
+  the player for two hours (`bringCaller`): kin from another house if any
+  can, who bring bread, grain or fish, else one of the player's own house. The old are
+  kept in every day; the ill until the first morning the illness lets them
+  up (`state.start.until`), after which the trade's day returns. See
+  [LIVES.md](LIVES.md).
+- A house with no interior puts the player at its door instead.
+
+The choice is kept in `state.start`, and the first sentence of the opening
+card reads it: "You are at work as…", "You have finished a day's work as…",
+then the time of day and the place. A staged start (a scene, `startIn`, below
+ground) and the authored `roman` pack skip all of this and open at the rising
+hour as before.
 
 Desk trades are employed by offices (`institutionFor` gives them
 `administration`) and keep no shop of their own. They take a plain `Offices`
@@ -249,7 +328,7 @@ herding player keeps their own animals in the first pen.
 `ChoiceCard` and `CardChoice` are in `src/content/cards/types.ts`. A card has
 a `slot` (the recipe step it belongs to), an optional person (`who`: boss,
 neighbour, official or patient, with `as` for their role), an optional
-`scope` and `when` weather, its text, two or three choices, and an evidence
+`scope` and `when` weather, an optional place (`at`, `cast`), its text, two or three choices, and an evidence
 status. A choice may carry a `check` (stat, skill and odds; or `debtor`,
 going by how well off the person's house is), effects (`then`,
 `otherwise`), the line kept for the day, and a `word`: what the person and
@@ -257,7 +336,8 @@ anyone watching tell others the player did, at the tone of the choice's
 regard. A note under a choice says only what its effects do.
 
 Effects (`CardEffect`): `day`, `pay`, `minutes`, `sleep`, `fatigue`, `item`,
-`forfeit`, `regard`, `hurt`, `tend`, `care`, `go`, `risk` (may start an
+`splashdown` (minutes added to a capsule flight), `forfeit`, `regard`,
+`hurt`, `tend`, `care`, `go`, `risk` (may start an
 illness). With the person's household: `give` (the day's goods off the wage
 and into their store), `credit` (their house owes yours, as a
 `Household.credit` that sours each day it is unpaid), `collect`, `forgive`.
@@ -276,12 +356,32 @@ card comes when they arrive, or is told without them if they cannot. A card stil
 unanswered when its day is over is closed with its `lapse` line and regard,
 or a plain line.
 
+**Places.** A card with `at` names a kind of gathering place from the venue
+table (`src/content/venues/`): a tavern, a market, an arena. It is drawn only
+where this town has one, and `{place}` in its text is that building's or
+ground's name here. With `cast`, two townspeople are stood at the place doing
+what `cast` says and up to three more watch (`stage` in the engine). The work
+panel reads "Trouble at …" with **Go**, and the card opens when the player is
+within five tiles, or is told after half an hour if they never come. The
+people go back to their day once it is answered.
+
+**Helping at someone's work.** A promise to help follows the person, not
+their name. The invitation and the work card name the same step of their
+trade. Meet them at work to choose how to help. You don't need to pick up
+their belongings, and the promise isn't permission to take them. Use **Later** or
+Escape to put the card away without spending the hours. It can come back
+after ten game minutes. The work waits while they distrust you, shun you,
+pose a threat, or while an active fight is nearby (within ten tiles in the same
+space). The same checks apply when answering an open card. Talking is separate.
+Starting the work in time keeps the promise even if the hours run past its
+deadline, unless a collapse, death, or loss of cooperation interrupts the shift.
+
 Decks in `src/content/cards/`:
 
 - `general.ts`: the general deck, two cards per family step (`tend-2` …
   `serve-3`), worded with `{good}` and `{work}`.
 - Trade and regional decks that override it where they match: `baker`,
-  `crafts`, `farm`, `rice`, `fishing`, `hunting`, `healer`, `rail`, `mine`
+  `crafts` (with the watch and the warrior's practice, `warrior-train`), `farm`, `rice`, `fishing`, `hunting`, `healer`, `rail`, `mine`
   (filtered by `mine` kind: coal, metal, salt).
 - `hazards.ts`: drowning, falls and rock falls, offered as choices.
 - `care.ts`: illness cards (see [LIVES.md](LIVES.md)).

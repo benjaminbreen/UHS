@@ -1,7 +1,7 @@
 import swatchData from "./generated/turf-swatches.json" with { type: "json" };
 import { DEFAULT_TERRAIN_RISE, setTerrainRise } from "./terrain-projection";
 import type { GroundKit } from "./ground-kit";
-import { groundKits } from "../content/graphics/ground-kits";
+import { groundKits, softGroundKits } from "../content/graphics/ground-kits";
 
 /** Experimental restyling of ground and banks, shared by the main thread and
  * the terrain worker. Off by default: with no style set every raster keeps its
@@ -114,6 +114,9 @@ export type GroundStyle = {
   /** Turf and paths painted from the kit each place picks (see `pickKit`);
    * without them grass falls back to the habitat palettes. */
   kits?: GroundKit[];
+  /** The softer turf, path edges and earth finishes, switched on in Settings
+   * to compare against the look the game shipped with. */
+  soft?: boolean;
 };
 
 /** Altitude steps the style panel exposes a row for. */
@@ -196,6 +199,9 @@ export function defaultGroundStyle(): GroundStyle {
     },
   };
 }
+
+/** The default style with the soft look's kits and painters. */
+export const softGroundStyle = (): GroundStyle => ({ ...defaultGroundStyle(), kits: softGroundKits, soft: true });
 
 /** On by default, in the game as well as the labs. The worker imports this
  * module too, so both threads start from the same style; the lab posts an

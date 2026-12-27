@@ -175,6 +175,89 @@ export const workDress: readonly GarmentKit[] = [
       ],
     }),
   ),
+  // What hung at the neck where the regional kit does not say. Most people in most places wore nothing there;
+  // the floors say so, and these are the cultures where that is wrong.
+  ...([
+    // Strung glass, stone and gold, and the marriage necklace.
+    ["south-asian", [{ value: "strings", weight: 3, sex: ["female"], means: ["common", "wealthy", "elite"] }, { value: "beads", weight: 4, sex: ["female"] },
+      { value: "pendant", weight: 2, sex: ["female"] }, { value: "none", weight: 2, sex: ["female"] }, { value: "beads", weight: 1, sex: ["male"] }, { value: "none", weight: 5, sex: ["male"] }]],
+    ["southeast-asian", [{ value: "beads", weight: 2, sex: ["female"] }, { value: "strings", weight: 1, sex: ["female"], means: ["wealthy", "elite"] }, { value: "pendant", weight: 1 }, { value: "none", weight: 7 }]],
+    // Han, Korean and Japanese dress left the neck bare; rank and wealth showed in the hair and at the belt.
+    ["east-asian", [{ value: "none" }]],
+    ["west-central-african", [{ value: "beads", weight: 4, sex: ["female"] }, { value: "strings", weight: 2, sex: ["female"] }, { value: "beads", weight: 1, sex: ["male"] },
+      { value: "pendant", weight: 1 }, { value: "none", weight: 5 }]],
+    ["east-southern-african", [{ value: "beads", weight: 4, sex: ["female"] }, { value: "strings", weight: 2, sex: ["female"] }, { value: "beads", weight: 2, sex: ["male"] }, { value: "none", weight: 5 }]],
+    // Amulets against the eye on both sexes.
+    ["north-african-west-asian", [{ value: "beads", weight: 2, sex: ["female"] }, { value: "pendant", weight: 2 }, { value: "strings", weight: 1, sex: ["female"], means: ["wealthy", "elite"] }, { value: "none", weight: 7 }]],
+    ["inner-eurasian", [{ value: "beads", weight: 2, sex: ["female"] }, { value: "strings", weight: 2, sex: ["female"], ages: ["adult", "elder"] }, { value: "pendant", weight: 1 }, { value: "none", weight: 7 }]],
+    // Jade and shell for those who could command them.
+    ["mesoamerican", [{ value: "strings", weight: 3, means: ["wealthy", "elite"] }, { value: "beads", weight: 2 }, { value: "pendant", weight: 1 }, { value: "none", weight: 7 }]],
+    ["andean", [{ value: "beads", weight: 2 }, { value: "pendant", weight: 1 }, { value: "none", weight: 8 }]],
+    // Shell, bone and tooth, and the gorget on the breast.
+    ["other-indigenous-american", [{ value: "strings", weight: 2 }, { value: "pendant", weight: 3 }, { value: "beads", weight: 3 }, { value: "none", weight: 5 }]],
+    ["australian-pacific", [{ value: "pendant", weight: 3 }, { value: "strings", weight: 2 }, { value: "beads", weight: 1 }, { value: "none", weight: 6 }]],
+  ] as const).map(([culture, neck]): GarmentKit => ({
+    id: `${culture}-necklaces`,
+    label: "What was worn at the neck",
+    scope: { years: [-3000, 1900], cultures: [culture] },
+    neck,
+  })),
+  {
+    // Flat collars of wire and trade beads, one above another, on Maasai and Samburu women.
+    id: "maasai-collars",
+    label: "East African herders · beaded collars",
+    scope: { years: [1850, 10001], bounds: [34, -5.5, 39.5, 3] },
+    village: true,
+    neck: [{ value: "collar", weight: 7, sex: ["female"], ages: ["youth", "adult", "elder"] }, { value: "strings", weight: 2, sex: ["female"] },
+      { value: "beads", weight: 3, sex: ["male"] }, { value: "none", weight: 3 }],
+  },
+  {
+    // The shuka: a red or blue sheet knotted over one shoulder, trade cotton in place of hide from the late nineteenth century.
+    id: "maasai-shuka",
+    label: "East African herders · the red cloth",
+    scope: { years: [1890, 10001], bounds: [34, -5.5, 39.5, 3] },
+    village: true,
+    drape: [{ value: "cloth", weight: 7 }, { value: "none", weight: 2 }],
+    drapeDye: [{ value: "#a8322a", weight: 4 }, { value: "#b8452c", weight: 2 }, { value: "#2e4a7a", weight: 1 }],
+  },
+  {
+    // Brass coils from girlhood, added to over the years.
+    id: "kayan-rings",
+    label: "Kayan · brass neck coils",
+    scope: { years: [1000, 10001], bounds: [96.6, 18.6, 98.4, 20.4] },
+    village: true,
+    neck: [{ value: "rings", weight: 8, sex: ["female"] }, { value: "none", weight: 2 }],
+  },
+  {
+    // Idzila: brass and copper rings at the neck, given by a husband.
+    id: "ndebele-rings",
+    label: "Ndebele · neck rings",
+    scope: { years: [1850, 10001], bounds: [28, -26.5, 30.5, -24.5] },
+    village: true,
+    neck: [{ value: "rings", weight: 6, sex: ["female"], ages: ["adult", "elder"] }, { value: "beads", weight: 3 }, { value: "none", weight: 3 }],
+  },
+  {
+    id: "akan-cloth",
+    label: "Akan · the man's cloth over the shoulder",
+    scope: { years: [1600, 10001], cultures: ["west-central-african"], bounds: [-3.5, 4.5, 1.5, 8.5] },
+    drape: [{ value: "cloth", weight: 6, sex: ["male"], ages: ["adult", "elder"] }, { value: "none", weight: 4 }],
+    drapeDye: [{ value: "#c79a2e", weight: 3 }, { value: "#2e4a7a", weight: 3 }, { value: "#8a3a28", weight: 2 }, { value: "#e8e0c8", weight: 3 }],
+  },
+  {
+    // The himation over the chiton, or by itself on a man.
+    id: "greece-himation",
+    label: "Greece · the himation",
+    scope: { years: [-700, 330], bounds: [19, 34, 30, 42] },
+    drape: [{ value: "cloth", weight: 5, ages: ["adult", "elder"] }, { value: "none", weight: 4 }],
+    drapeDye: [{ value: "#e6dcc2", weight: 4 }, { value: "#b9863a", weight: 2 }, { value: "#8a3a28", weight: 2 }, { value: "#4a5a7a", weight: 1 }],
+  },
+  {
+    // The free end of the sari, over the left shoulder.
+    id: "sari-pallu",
+    label: "South Asia · the sari's end over the shoulder",
+    scope: { years: [200, 10001], cultures: ["south-asian"] },
+    drape: [{ value: "cloth", weight: 6, sex: ["female"], ages: ["youth", "adult", "elder"], garments: ["wrap", "dress", "long-tunic"] }, { value: "none", weight: 3 }],
+  },
   // Carrying on the head, on a ring of cloth: the ordinary way to move water,
   // washing and market goods across Africa, South Asia, Southeast Asia, Egypt
   // and the Levant, Mesoamerica and the Mediterranean.

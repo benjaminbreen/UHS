@@ -43,13 +43,24 @@ for (const { name, query, seed, radius, settlementLayout, centre, precinct } of 
     if (!plot) throw Error(`Missing ${precinct} in ${name}`);
     at = { x: plot.x + (plot.w >> 1), y: plot.y + (plot.h >> 1) };
   }
+  if (process.env.TOWN_PROP) {
+    const pattern = new RegExp(process.env.TOWN_PROP);
+    const nearest = e.state.objects.filter((o: {sprite:string;pos:{space:string}}) => o.pos.space === "outside" && pattern.test(o.sprite))
+      .sort((a: {pos:{x:number;y:number}}, b: {pos:{x:number;y:number}}) =>
+        Math.hypot(a.pos.x-at.x,a.pos.y-at.y) - Math.hypot(b.pos.x-at.x,b.pos.y-at.y))[0];
+    if (!nearest) { console.error(name, "no matching outdoor prop"); process.exitCode = 1; continue; }
+    at = nearest.pos;
+    console.log(name, nearest.sprite, at.x, at.y);
+  }
+  const focus = process.env.TOWN_FOCUS && JSON.parse(process.env.TOWN_FOCUS)[name];
+  if (focus) at = { x: focus[0], y: focus[1] };
   // TOWN_DISTRICTS: the whole map as a land-use plan, without the ground raster.
   const districts = !!process.env.TOWN_DISTRICTS;
   // TOWN_AT=dx,dy looks that many cells off the centre: a suburb, the docks.
   const [ox, oy] = (process.env.TOWN_AT ?? "0,0").split(",").map(Number);
   const cx = districts ? 0 : Math.round(at.x) + ox,
     cy = districts ? 0 : Math.round(at.y) + oy;
-  const R = districts ? 192 : radius ?? 40;
+  const R = districts ? 192 : focus?.[2] ?? radius ?? 40;
   // A city can be several sites (its quarters), each with its own plan.
   const plans = new Set<any>();
   const groundRoles: Record<string, string> = {};

@@ -987,7 +987,7 @@ export const indigenousAmericas: readonly BeliefSystem[] = [
     realm: "path",
     label: "Eastern Woodlands Iroquoian practice",
     wiki: "https://en.wikipedia.org/wiki/Haudenosaunee_creation_myth",
-    scope: { years: [1200, 1901], bounds: [-81, 41.5, -73.5, 46.5] },
+    scope: { years: [900, 1901], bounds: [-81, 41.5, -73.5, 46.5] },
     powers: [
       {
         name: "Sky Woman",

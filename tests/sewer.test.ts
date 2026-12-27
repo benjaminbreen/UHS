@@ -294,6 +294,8 @@ describe("ships", () => {
     let n = 0;
     const act = (target: string) => expect(e.act({ actionId: `v${n++}`, expectedRevision: e.state.revision, command: { type: "interact", target, action: "ship" } }).status).toBe("completed");
     expect(e.shipLook()?.hull.id).toBe("indiaman");
+    expect(e.dailyGoals()).toEqual([]);
+    expect(e.workPlan()).toBeUndefined();
     act(e.shipVerb()!.target);
     expect(e.state.player.pos.space).toBe("ship:voyage:1");
     act(e.shipVerb()!.target);
@@ -304,6 +306,7 @@ describe("ships", () => {
     act("ship-ashore");
     expect(e.state.player.pos).toEqual({ ...shore, space: "outside" });
     expect(e.state.voyage).toBeUndefined();
+    expect(e.awayFromRoutine).toBe(false);
     expect(e.state.actors.some((a) => a.underground)).toBe(false);
   });
 });

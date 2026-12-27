@@ -2,7 +2,7 @@ import { crops } from "../content/agriculture/crops";
 import { vehicleAt } from "../world/v3/conveyances";
 import type { TimeTravel } from "../core/time/travel";
 import { roofless } from "../core/time/structure";
-import { launchers, type FaunaTier } from "../core/combat";
+import { launchers, weaponOf, type FaunaTier } from "../core/combat";
 import { gameAudio } from "../audio/director";
 import { bodily, type EventId } from "../audio/sfx";
 import { voiceOf } from "../audio/voices";
@@ -75,7 +75,7 @@ import type {
 } from "../render/tool-effects";
 import { allowedHeights, type BodyRecord, type CharacterAppearance } from "../core/character";
 import { characterAppearanceSchema } from "./schema";
-import { heldObject, nearbyProp } from "../core/props";
+import { heldObject, nearbyProp, pickupLabel } from "../core/props";
 import { withProps } from "../content/props/place";
 import { amountIn } from "../content/economy/money";
 import { propDefs } from "../content/props/catalog";
@@ -156,8 +156,11 @@ import {
   type FindTarget,
 } from "./find";
 import { createWorld } from "../world/generate";
+import { parseFairSpace } from "../world/fair";
+import { floorName, floorSpace, parseFloor } from "../world/tower";
 import { commandSchema, snapshotSchema } from "./schema";
 import { ChunkCache } from "./chunks";
+import { LifeBook } from "./lives";
 import { z } from "zod";
 import { settingSchema, type WorldSetting } from "../content/geography/types";
 import { packForSetting } from "../content/geography/pack";
@@ -168,7 +171,12 @@ import { colorwayLabels } from "../content/ecology/variants";
 import { biomeNames, ecoregionNear } from "../content/geography/ecoregions";
 import { fromAtlas, toAtlas } from "../world/geography/coordinates";
 import { ensureLifeAim, lifeAimOf } from "../core/life-aim";
-import { startPlot, type PlotCard } from "../core/plot";
+import { regardLabel } from "../core/regard";
+import { plotTemplate, startPlot, type PlotCard } from "../core/plot";
+import { washdayDebt } from "../content/plots/debt";
+import { processFor } from "../content/economy/processes";
+import { seasonAt } from "../core/livelihood";
+import type { SeasonId } from "../core/season";
 import { ailmentDef, infect, seedAilments, severity, start as startAilment } from "../core/health";
 import { bondsFor } from "../core/bonds";
 import { GOAL_TEMPLATES } from "../content/goals/templates";
@@ -191,6 +199,10 @@ export function createSession(
     ? packForSetting(settingSchema.parse(resolved))
     : packs[packId];
   if (!pack) throw Error("Unsupported content pack.");
+  // A start the setting places itself: a scene, a building, or below ground.
+  const moment = pack.setting?.brief?.moment;
+  const opening = !!(moment || pack.setting?.brief?.choices);
+  const staged = !!(opening || pack.setting?.below || pack.setting?.startIn);
   let world = resolved
     ? createSettlementWorld(pack, seed, prepared)
     : createWorld(pack, seed);
@@ -264,10 +276,10 @@ export function createSession(
       }
     }
     // The day starts at the trade's hour, known once the player has a trade.
-    if (resolved) {
+    if (resolved && staged) {
       engine.state.clock = engine.rises() * 3600;
       for (const e of engine.state.events) e.time = engine.state.clock;
-    }
+    } else if (resolved) engine.openDay();
     if (resolved?.situation?.landform === "open-ocean") engine.state.player.inventory = { water: 2, bread: 2 };
     engine.state.player.stats = rollStats(seed, engine.state.player);
     // A habitual smoker or chewer starts with a few days' supply.
@@ -283,18 +295,26 @@ export function createSession(
       (["eat", "food-store", "sleep", "water", "firewood"].includes(goal.id) ? "need" : "social");
   }
   nameBriefedPeople(engine.state, pack.setting?.brief);
-  // A staged opening is the day's story: no drawn plot, and nobody down with a fever beside it.
-  const moment = pack.setting?.brief?.moment;
-  const plot = moment || (snapshot && !snapshot.plot) ? undefined : startPlot(engine.state, pack.setting, undefined, undefined, world.activitySites);
-  if (!engine.state.ailments) {
-    const s = engine.state, asked = pack.setting?.ailment;
-    s.ailments = moment ? [] : seedAilments(s, pack.setting, new Set(Object.values(s.plot?.cast ?? {})));
+  const seedAil = !engine.state.ailments;
+  const asked = seedAil ? pack.setting?.ailment ??
+    (!snapshot && resolved && !staged && !pack.setting?.brief && random(seed, "start-ill") < 0.04 ? (["fever", "flux", "cough", "break"] as const)[Math.floor(random(seed, "start-ill", "which") * 4)] : undefined) : undefined;
+  const playerAil = asked ? (engine.state.manifest.disease
+    ? infect(engine.state, asked, engine.state.player, pack.setting, engine.state.clock, "initial", "outside", true)
+    : startAilment(seed, ailmentDef(asked), engine.state.player, healthPerson(engine.state.player, pack.setting), engine.state.clock, true, false)) : undefined;
+  if (playerAil) engine.state.ailments = [playerAil];
+  // A staged scene or a named figure's day is the story: no drawn plot beside it. Nobody is down with a fever beside any opening.
+  const plot = moment || pack.setting?.brief?.figure || pack.setting?.below === "ship" || pack.setting?.situation || (snapshot && !snapshot.plot)
+    ? undefined : startPlot(engine.state, pack.setting, undefined, undefined, world.activitySites,
+      !snapshot && !staged ? () => openingWorkSteps(engine) : undefined);
+  if (seedAil) {
+    const s = engine.state;
+    s.ailments = opening ? [] : seedAilments(s, pack.setting, new Set(Object.values(s.plot?.cast ?? {})));
     // A start that asked to be ill ("the Black Death") begins a day or two into it.
-    if (asked) s.ailments = [...s.ailments.filter((a) => a.who !== s.player.id), s.manifest.disease
-      ? infect(s, asked, s.player, pack.setting, s.clock, "initial", "outside", true)
-      : startAilment(seed, ailmentDef(asked), s.player, healthPerson(s.player, pack.setting), s.clock, true, false)];
+    if (playerAil) s.ailments = [...s.ailments.filter((a) => a.who !== s.player.id), playerAil];
   }
   if (!snapshot) engine.runEconomy();
+  if (!snapshot && plot && plotTemplate(plot) === washdayDebt && engine.state.economy && !engine.state.economy.work)
+    engine.state.economy.work = { day: Math.floor(plot.began / 86400), stage: 0, drawn: 0 };
   engine.state.bonds ??= bondsFor(engine.state, pack.setting);
   if (plot && !plot.ended && !plot.aim?.revision) {
     plot.aim = lifeAimOf(seed, pack.setting, engine.state.player, engine.state.actors, engine.state.households, engine.state);
@@ -302,8 +322,24 @@ export function createSession(
   ensureLifeAim(engine.state, pack.setting);
   if (!snapshot && pack.setting?.below) engine.startBelow(pack.setting.below);
   if (!snapshot && moment) engine.startMoment(moment);
-  else if (!snapshot && !pack.setting?.below && !(pack.setting?.startIn && engine.startIn(pack.setting.startIn))) engine.startAtWork();
+  else if (!snapshot && !pack.setting?.below && !(pack.setting?.startIn && engine.startIn(pack.setting.startIn)) && !opening) engine.startDay();
+  if (!snapshot && !pack.setting?.below && !pack.setting?.situation) engine.standTradeMachine();
   return engine;
+}
+/** Reads day-zero process steps without calling workPlan(), so engine.previews stays empty before startPlot. */
+function openingWorkSteps(engine: Engine) {
+  const s = engine.state, setting = engine.world.pack.setting;
+  if (engine.awayFromRoutine) return;
+  const kit = livelihoodOf(engine.world.pack, s.player);
+  if (!kit || !s.households?.some((h) => h.members.includes("player"))) return;
+  const day = Math.floor(s.clock / 86400);
+  const season = (setting ? seasonAt(setting.season, day * 86400 + 43200) : "spring") as SeasonId;
+  const today = setting && {
+    employer: engine.world.activitySites?.("player")?.employment?.kind,
+    pick: random(s.manifest.seed, "workday", day),
+    year: setting.year, lon: setting.lon, lat: setting.lat,
+  };
+  return processFor(kit, setting?.economyRevision, season, today)?.steps;
 }
 /** Origin records "unspecified" where the name kit decided sex; the drawn
  * body still has one, and dressing without it puts men in dresses. */
@@ -326,7 +362,12 @@ export function restoreSession(value: unknown) {
   for (const e of [save.player, ...save.actors, ...save.objects]) {
     if (ids.has(e.id)) throw Error("Duplicate entity identity in save.");
     ids.add(e.id);
-    if (e.pos.space !== "outside" && !engine.world.place(e.pos.space))
+    const { space } = e.pos;
+    if (space === "outside" || engine.world.place(space)) continue;
+    const room = parseFairSpace(space);
+    if (room && (e !== save.player || (save.complex?.kind === "fair" && save.complex.fair === room.fair)) && engine.areaOf(space)) continue;
+    const { place, n } = parseFloor(space);
+    if (!n || floorSpace(place, n) !== space || !engine.towerOf(place)?.floors[n])
       throw Error("Unknown interior in save.");
   }
   if (save.player.id !== "player") throw Error("Invalid player identity.");
@@ -354,12 +395,14 @@ export function restoreSession(value: unknown) {
  * rather than a routine moves steps across the screen. */
 const IDLE_BLOCK = 12;
 const ROUTE_LIMIT_NOTICE = "Route search reached its limit. Try a closer spot.";
-export const JUMP_MS = 260;
-export const LONG_JUMP_MS = 300;
 export const JUMP_CHARGE_MS = 240;
-/** Airtime scales with the tiles cleared: 260, 300, 340, 380. */
-// Long enough in the air to strike from it, as in Zelda.
-export const jumpMs = (distance: number) => 300 + 50 * distance;
+/** Airtime by tiles cleared, long enough to strike from the air. Off a run it
+ * is timed from `stride`, the milliseconds a tile was taking, so the jump
+ * covers ground about as fast as the run did. */
+export const jumpMs = (distance: number, stride?: number) =>
+  stride
+    ? Math.min(300 + 50 * distance, Math.max(distance * stride, 230 + 20 * distance))
+    : 300 + 50 * distance;
 /** A cycle hangs in the air longer than a jumper on foot: time enough for a trick. */
 export const CYCLE_AIR = 1.5;
 // Whole steps only: at 1.5x some art pixels draw 1 screen pixel wide and others 2.
@@ -410,10 +453,21 @@ export function resolvedAppearance(engine: Engine, actor: VisibleActor, drawn: C
       ...drawn.adornment,
       ears: (actor.worn.ears && engine.item(actor.worn.ears)?.wear?.ornament?.ears) || "none",
       nose: (actor.worn.nose && engine.item(actor.worn.nose)?.wear?.ornament?.nose) || "none",
+      lip: (actor.worn.lip && engine.item(actor.worn.lip)?.wear?.ornament?.lip) || "none",
     } : drawn.adornment,
     wearing: actor.worn ? composeWearing(drawn.wearing, actor.worn, id => engine.item(id)) : drawn.wearing,
   };
 }
+
+export type AimAction = {
+  aim: NonNullable<Snapshot["lifeAim"]>;
+  step: Extract<NonNullable<AimAction["aim"]["step"]>, { actor: string }>;
+  person?: Actor;
+  verb: "find" | "talk" | "hold" | "give" | "blocked";
+  label?: string;
+  hint?: string;
+  item?: ItemId;
+};
 
 export class Runtime {
   timeTravel?: TimeTravel;
@@ -423,6 +477,7 @@ export class Runtime {
   /** The written record of this playthrough. Human play produces the same
    * document an agent does, minus the stated reasoning. */
   chronicle!: Chronicle;
+  readonly lives: LifeBook;
   journey?: import("./map-travel").MapTravel;
   /** Set while the player holds a ticket for the train at the platform: the
    * map then plans the journey by rail. */
@@ -440,6 +495,45 @@ export class Runtime {
     const goals = this.engine.dailyGoals();
     const first = goals.find((g) => g.slot === "own");
     return this.quick ? goals.filter((g) => g.slot !== "own" || g === first) : goals;
+  }
+  aimAction(): AimAction | undefined {
+    const { lifeAim: aim, player, actors } = this.engine.state;
+    const step = aim?.step;
+    if (!aim || !step || step.type === "work" || step.done || this.engine.awayFromRoutine) return;
+    const person = actors.find(a => a.id === step.actor && a.kind === "human" && !a.dead);
+    if (!person || (person.pos.space !== player.pos.space && person.pos.space !== "outside" && !this.engine.placeOf(person.pos.space)))
+      return { aim, step, verb: "blocked", hint: "You can’t reach this person here." };
+    const { name } = person;
+    const hint = step.type === "talk" && person.trust < 0
+      ? `${name} is ${regardLabel(person.trust).toLowerCase()}. A greeting counts when they feel neutral or friendlier.` : undefined;
+    if (distance(player.pos, person.pos) > 2.5 || !this.engine.visible(person.pos))
+      return { aim, step, person, verb: "find", label: `Find ${name}`, hint };
+    if (step.type === "talk") return { aim, step, person, verb: "talk", label: `Talk to ${name}`, hint };
+    const held = player.heldItem && step.items.includes(player.heldItem) ? player.heldItem : undefined;
+    const item = held ?? step.items.find(id => (player.inventory[id] ?? 0) > 0);
+    const what = item && this.item(item)?.name.toLowerCase();
+    if (!what) return { aim, step, person, verb: "blocked", hint: "You need food or water to give." };
+    return { aim, step, person, item, verb: held ? "give" : "hold", label: held ? `Give ${what} to ${name}` : `Hold ${what}` };
+  }
+  runAimAction(shown: AimAction, onFound: () => void) {
+    if (this.replay || this.workInProgress || this.timeTravelLocked) return;
+    this.flushAmbient();
+    const now = this.aimAction();
+    if (!now?.person || now.aim !== shown.aim || now.step !== shown.step || now.person !== shown.person ||
+        now.verb !== shown.verb || now.item !== shown.item) {
+      this.emit();
+      return;
+    }
+    const { id, name } = now.person;
+    if (now.verb === "find") {
+      this.setOff({ kind: "seek", actor: id, label: name });
+      this.arrival = onFound;
+      this.setGuide(undefined);
+    } else if (now.verb === "talk") return id;
+    else if (now.verb === "hold" && now.item) {
+      if (this.command({ type: "hold", item: now.item })?.status === "completed") this.syncAmbient(6000);
+    }
+    else if (now.verb === "give" && now.item) this.command({ type: "give", target: id, item: now.item });
   }
   /** Developer setting: the player is drawn as a horse. */
   devHorse = (() => {
@@ -825,7 +919,7 @@ export class Runtime {
                     ? 6
                     : 11,
             duration: command.jump
-              ? jumpMs(leap.distance) * (this.engine.state.player.riding?.cycle ? CYCLE_AIR : 1)
+              ? jumpMs(leap.distance, this.leapStride) * (this.engine.state.player.riding?.cycle ? CYCLE_AIR : 1)
               : command.run
                 ? 210
                 : leap.distance === 2
@@ -836,7 +930,8 @@ export class Runtime {
             ? "hang"
             : (leap.drop ?? 0) >= 3
               ? "roll"
-              : (leap.drop ?? 0) === 2 || (command.run && leap.distance >= 4)
+              // At full stretch the landing staggers, unless a sprint carries it through.
+              : (leap.drop ?? 0) === 2 || (command.run && leap.distance >= 4 && !this.leapStride)
                 ? "stumble"
                 : "land"),
         };
@@ -1037,6 +1132,7 @@ export class Runtime {
   constructor(engine: Engine, options: { cacheTerrain?: boolean } = {}) {
     this.chunks = new ChunkCache(options.cacheTerrain !== false);
     this.engine = engine;
+    this.lives = new LifeBook(this);
     this.attachChronicle(engine);
     this.warmRoads(engine);
     this.syncAmbient();
@@ -1075,7 +1171,7 @@ export class Runtime {
     const outside =
       pos.space === "outside"
         ? pos
-        : this.engine.world.place(pos.space)?.entrance;
+        : this.engine.placeOf(pos.space)?.entrance;
     const observation =
       refresh || !this.observation
         ? (this.observation = this.engine.observe())
@@ -1120,6 +1216,7 @@ export class Runtime {
   }
   dispose() {
     this.disposed = true;
+    this.lives.dispose();
     this.journey?.dispose();
     releaseTerrainWorker(this.engine.world);
     this.stop(false);
@@ -1170,7 +1267,7 @@ export class Runtime {
       ZOOM_STEPS[Math.min(ZOOM_STEPS.length - 1, Math.max(0, i + steps))],
     );
   }
-  replace(engine: Engine, preserveJourney = false, preserveTime = false) {
+  replace(engine: Engine, preserveJourney = false, preserveTime = false, lives?: unknown) {
     this.work = undefined;
     this.workHold = undefined;
     if (preserveJourney) this.timeTravel?.rebase(engine);
@@ -1179,7 +1276,8 @@ export class Runtime {
     releaseTerrainWorker(this.engine.world, engine.world);
     this.replay = undefined;
     this.offer = undefined;
-    this.stop();
+    this.visit = undefined;
+    this.stop(false);
     this.engine = engine;
     this.attachChronicle(engine);
     this.warmRoads(engine);
@@ -1188,6 +1286,10 @@ export class Runtime {
     this.selected = undefined;
     this.syncAmbient();
     this.notice = "A new day, a different world.";
+    if (!preserveJourney && !preserveTime) {
+      if (lives !== undefined) this.lives.restore(lives);
+      else this.lives.reset();
+    }
     this.emit();
     this.onChange?.();
   }
@@ -1202,7 +1304,7 @@ export class Runtime {
   displayClock() {
     if (this.work) return this.work.clock;
     if (this.timeVisualClock !== undefined) return this.timeVisualClock;
-    if (this.timeTravelLocked || this.held || this.engine.state.player.dead) return this.engine.state.clock;
+    if (this.timeTravelLocked || this.held || this.visit || this.engine.state.player.dead) return this.engine.state.clock;
     if (this.journey?.busy) return this.engine.state.clock;
     // A short grace period means the gaps between walking steps contribute
     // nothing; only actually standing still lets the clock run on.
@@ -1223,9 +1325,9 @@ export class Runtime {
     this.held = on;
     this.syncAmbient();
   }
-  private syncAmbient() {
+  private syncAmbient(graceMs = 0) {
     this.ambientBase = this.engine.state.clock;
-    this.ambientAt = performance.now();
+    this.ambientAt = performance.now() + graceMs;
   }
   /** Hands the drawn time back to the simulation, so positions the player can
    * click on agree with the ones on screen. */
@@ -1254,12 +1356,16 @@ export class Runtime {
    * answered here instead, from the loaded world: no model call, the same
    * answer every time, and the player walks off at once. */
   async say(input: string): Promise<Turn> {
+    if (this.visit) return { text: "", outcomes: [] };
+    const engine = this.engine;
     const terms = parseFind(input);
+    const plan = parsePlan(input, this.engine);
     let turn: Turn;
     if (terms && /^caves?(?: (?:mouth|entrance)s?)?$/.test(terms.join(" "))) {
       turn = this.findCave(input);
+    } else if (plan?.kind === "missing-kin") {
+      turn = this.log(input, "There’s no record of anyone here matching that relationship. Try their name.");
     } else {
-      const plan = parsePlan(input, this.engine);
       let found: FindTarget | undefined;
       if (!plan && terms) {
         this.engine.syncFauna();
@@ -1267,6 +1373,7 @@ export class Runtime {
       }
       const animal = terms && namedAnimal(terms);
       const routed = plan || found || animal ? undefined : await routePlan(this.engine, input, this.modelFetch);
+      if (this.visit || this.engine !== engine) return { text: "", outcomes: [] };
       if (plan ?? routed) turn = this.startPlan(input, (plan ?? routed)!);
       else if (found && !(animal && /\b(my|our)\b/i.test(input) && this.leftBehind(animal))) turn = this.walkToFound(input, found);
       else if (animal) turn = this.noneFound(input, animal);
@@ -1330,7 +1437,7 @@ export class Runtime {
     return card.choose?.card === "offer" ? !!this.offer : this.engine.canShowCard(card);
   }
   setOff(plan: Plan) {
-    if (this.workInProgress) return;
+    if (this.workInProgress || this.visit) return;
     this.flushAmbient();
     this.stop(false);
     this.autopilot = new Autopilot(plan, this.engine);
@@ -1351,6 +1458,7 @@ export class Runtime {
     } else if ("route" in step) this.route = step.route;
     else if ("command" in step) {
       const result = this.command(step.command);
+      if (step.command.type === "interact" && step.command.action === "knock") this.engine.doorAnswer = undefined;
       // A shut door or a refused harvest ends the errand with the engine's reason.
       if (result?.status === "rejected") this.finish(result.reason ?? "You can go no further.");
       else if (step.end) this.stop();
@@ -1365,6 +1473,10 @@ export class Runtime {
       if (plan.kind === "seek" && this.engine.state.care) {
         this.engine.reofferCard();
         this.emit(false);
+      }
+      if (step.found && arrive) {
+        if (!this.engine.cards.some((c) => c.kind !== "title" && this.canShowCard(c))) this.syncAmbient(6000);
+        arrive();
       }
     }
   }
@@ -1478,8 +1590,46 @@ export class Runtime {
     const id = Object.keys(held).find((k) => (held[k] ?? 0) > (before[k] ?? 0));
     return { id, text: making.description };
   }
+  visit?: NonNullable<ReturnType<Engine["visitDoor"]>> & {
+    title: string; from: Position; revision: number; open: boolean;
+    phase: "ask" | "confirm" | "reply"; reply?: string; speaker?: Actor; invited?: boolean;
+  };
+  visitChoice(shown: NonNullable<Runtime["visit"]>, choice: "ask" | "leave" | "enter" | "risk" | "confirm" | "talk") {
+    if (this.visit !== shown) return;
+    const { door, place, phase, speaker } = shown;
+    const e = this.engine, s = e.state;
+    this.visit = undefined;
+    this.syncAmbient();
+    const enter = { type: "interact", action: "enter", target: place.id } as const;
+    if (choice === "leave" || s.revision !== shown.revision || distance(s.player.pos, shown.from) ||
+      e.doorOf(place.id) !== door || !!door.open !== shown.open || s.encounter || s.player.dead ||
+      !!e.visitDoor(enter) === !!shown.invited) {
+      this.emit(false);
+      return;
+    }
+    if (choice === "risk" && door.open && !shown.invited) this.visit = { ...shown, phase: "confirm", reply: undefined, speaker: undefined };
+    if (choice === "confirm" && phase === "confirm" && door.open) this.command({ ...enter, uninvited: true });
+    if (choice === "enter" && shown.invited) this.command(enter);
+    const canTalk = (a?: Actor) => !!a && (a.shuns ?? 0) <= s.clock && !e.validate({ type: "interact", action: "talk", target: a.id });
+    if (choice === "talk" && phase === "reply" && canTalk(speaker)) {
+      this.emit(false);
+      return speaker!.id;
+    }
+    if (choice === "ask" && phase === "ask") {
+      const result = this.dispatch({ type: "interact", action: "knock", target: door.id });
+      if (result?.status === "completed" && e.doorReply) {
+        const actor = s.actors.find(a => a.id === e.doorAnswer);
+        this.visit = { ...shown, phase: "reply", revision: s.revision, open: !!door.open,
+          reply: e.doorReply, invited: !!door.open && !e.visitDoor(enter) && e.doorVerdict(place, "player") === "open",
+          speaker: canTalk(actor) ? actor : undefined };
+      }
+      e.doorAnswer = e.doorReply = undefined;
+      this.syncAmbient();
+    }
+    this.emit(false);
+  }
   command(command: PlayerCommand) {
-    if (this.timeTravelLocked || this.workInProgress) return;
+    if (this.timeTravelLocked || this.workInProgress || this.visit) return;
     if (this.passing && command.type === "interact" && command.action === "work") return;
     if (this.replay) {
       this.notice = "Continue from this point before taking a new action.";
@@ -1495,6 +1645,19 @@ export class Runtime {
     }
     if (this.tappedWalk?.search) this.stop(false);
     if (parsed.data.type !== "pass") this.flushAmbient();
+    const home = this.engine.visitDoor(parsed.data);
+    if (home && !(parsed.data.type === "interact" && parsed.data.uninvited && parsed.data.action === "enter")) {
+      this.stop(false);
+      this.selected = undefined;
+      const s = this.engine.state;
+      const owner = s.actors.find(a => a.id === home.place.owner && !a.dead &&
+        s.households?.some(h => h.residence === home.place.id && h.members.includes(a.id)));
+      this.visit = { ...home, phase: "ask", revision: s.revision, from: { ...s.player.pos }, open: !!home.door.open,
+        title: owner ? `${owner.name}’s home` : "Private home" };
+      this.notice = "";
+      this.emit(false);
+      return;
+    }
     const result = this.dispatch(parsed.data);
     this.syncAmbient();
     return result;
@@ -1687,7 +1850,8 @@ export class Runtime {
                     : s === "cat" ? "purr"
                       : "rest",
         );
-    } else if (command.type === "interact" && command.action === "knock")
+    } else if (command.type === "interact" && command.action === "knock" &&
+      state.objects.some(o => o.id === command.target && o.knocked === state.clock))
       void audio.event("knock");
     else if (command.type === "interact" && command.action === "launch" && !previousBoat && state.player.boat)
       void audio.event("boatLaunch");
@@ -1734,6 +1898,7 @@ export class Runtime {
     return s.actors
       .filter(
         (a) =>
+          !a.dead &&
           a.kind === "human" &&
           a.pos.space === p.pos.space &&
           distance(a.pos, p.pos) <= 2.5 &&
@@ -1874,7 +2039,7 @@ export class Runtime {
       primaryLabel: toolCommand
         ? toolLabel!
         : primary
-          ? `${held ? "Strike" : "Pick up"} ${target!.name.toLowerCase()}`
+          ? held ? `Strike ${target!.name.toLowerCase()}` : pickupLabel(s, target!, `Pick up ${target!.name.toLowerCase()}`)
           : gather
             ? "Gather the fallen log"
           : toolAction
@@ -1915,21 +2080,51 @@ export class Runtime {
           ? `Split the ${plantName(plant?.sprite)}`
           : `Chop the ${plantName(plant?.sprite)}`;
   }
+  private inSwingReach(a: Actor) {
+    const s = this.engine.state,
+      p = s.player,
+      d = [
+        [0, -1],
+        [1, 0],
+        [0, 1],
+        [-1, 0],
+      ][p.direction],
+      side = [-d[1], d[0]],
+      dx = a.pos.x - p.pos.x,
+      dy = a.pos.y - p.pos.y,
+      fwd = dx * d[0] + dy * d[1],
+      lat = dx * side[0] + dy * side[1],
+      reach = weaponOf(heldObject(s)?.prop, p.heldItem ? this.engine.item(p.heldItem)?.hand : undefined).reach ?? 0;
+    return reach ? fwd >= 1 && fwd <= reach && lat === 0 : fwd === 1 && Math.abs(lat) <= 1;
+  }
   /** The one speaker the action key will reach: in range, and roughly in
    * front, so walking past someone does not hijack F. */
   facingSpeaker() {
-    const p = this.engine.state.player,
+    const s = this.engine.state,
+      p = s.player,
       d = [
         [0, -1],
         [1, 0],
         [0, 1],
         [-1, 0],
       ][p.direction];
-    const a = this.nearestSpeaker();
-    if (!a) return undefined;
-    const dx = a.pos.x - p.pos.x,
-      dy = a.pos.y - p.pos.y;
-    return dx * d[0] + dy * d[1] > 0 ? a : undefined;
+    const ahead = (a: Actor) => (a.pos.x - p.pos.x) * d[0] + (a.pos.y - p.pos.y) * d[1] > 0;
+    const visible = s.actors.filter(
+      (a) =>
+        !a.dead &&
+        a.kind === "human" &&
+        a.pos.space === p.pos.space &&
+        distance(a.pos, p.pos) <= 2.5 &&
+        this.engine.visible(a.pos) &&
+        ahead(a),
+    );
+    if (this.engine.fighting()) {
+      const fighter = visible
+        .filter((a) => a.terror?.fight && s.clock <= a.terror.until && this.inSwingReach(a))
+        .sort((a, b) => distance(a.pos, p.pos) - distance(b.pos, p.pos))[0];
+      if (fighter) return fighter;
+    }
+    return visible.sort((a, b) => distance(a.pos, p.pos) - distance(b.pos, p.pos))[0];
   }
   /** The building the player is facing, within a stride of its wall. Same
    * footprint test a click uses, so F picks what a click would. */
@@ -1965,6 +2160,8 @@ export class Runtime {
     if (!door || !place || roofless(place)) return undefined;
     const command = (action: "open" | "knock") =>
       ({ type: "interact", target: door.id, action }) as Verb["command"];
+    if (this.engine.visitDoor({ type: "interact", target: place.id, action: "enter" }))
+      return { kind: "door", label: this.engine.visitLabel(door), command: command("knock") };
     if (door.open)
       return {
         kind: "door",
@@ -2045,7 +2242,7 @@ export class Runtime {
     const c = this.propControls();
     const p = this.engine.state.player;
     if (p.riding?.cycle) {
-      const motor = CYCLE_SPECS[p.riding.cycle.look.kind].motor;
+      const { motor, pulled } = CYCLE_SPECS[p.riding.cycle.look.kind];
       const pump = this.rideGait === 0 && !p.riding.cycle.tuned ? this.engine.nearbyHorseFixture("bike-pump") : undefined;
       return {
         primary: pump
@@ -2053,7 +2250,7 @@ export class Runtime {
           : { kind: "use", label: motor ? "Sound the horn" : "Ring the bell", command: { type: "interact", action: "ring-bell", target: "mount" } },
         alternate: {
           kind: "use",
-          label: this.engine.nearbyHorseFixture("bike-rack") ? "Lock up & get off" : "Get off",
+          label: pulled ? "Set it down" : this.engine.nearbyHorseFixture("bike-rack") ? "Lock up & get off" : "Get off",
           command: { type: "interact", action: "dismount-animal", target: "mount" },
         },
       };
@@ -2168,7 +2365,6 @@ export class Runtime {
           }
         : undefined;
     const speaker = this.facingSpeaker();
-    // In a fight F is the blow and E the guard.
     const fighting = this.engine.fighting();
     const other = speaker ? undefined : this.nearestSpeaker();
     const place = this.facingPlace();
@@ -2272,7 +2468,14 @@ export class Runtime {
     else if (farm) primary = farm;
     else if (here) primary = { kind: "work", label: here.label, command: here.command };
     else if (launch?.command.type === "interact") primary = { kind: "use", label: launch.label, command: launch.command };
-    else if (speaker && !fighting)
+    else if (
+      speaker &&
+      !(
+        fighting &&
+        ((speaker.terror && speaker.terror.until >= this.engine.state.clock) ||
+          (speaker.defends && speaker.defends.until >= this.engine.state.clock))
+      )
+    )
       primary = {
         kind: "talk",
         label: `Talk to ${speaker.name}`,
@@ -2306,7 +2509,8 @@ export class Runtime {
                     ? `Brand with ${hands.name.toLowerCase()}`
                     : `Swing ${hands.name.toLowerCase()}`,
       };
-    else if (speaker && !held && !item) primary = { kind: "strike", label: `Hit ${speaker.name}` };
+    else if (speaker && !held && !item && speaker.terror?.fight && this.engine.state.clock <= speaker.terror.until && this.inSwingReach(speaker))
+      primary = { kind: "strike", label: `Hit ${speaker.name}` };
     else if (held)
       primary = { kind: "throw", label: `Throw ${held.name.toLowerCase()}` };
     else if (item)
@@ -2364,7 +2568,7 @@ export class Runtime {
     const lift = this.engine.towerLift();
     const worship = !fighting && !descend && !held && this.engine.worshipAction();
     if (fighting) alternate = { kind: "guard", label: "Guard" };
-    else if (lift) alternate = { kind: "lift", label: "Take the lift" };
+    else if (lift) alternate = { kind: "lift", label: lift.tower.style.lift.name === "Stairs" ? "Take the stairs" : "Take the lift" };
     else if (below)
       alternate = { kind: "climb", label: below.label, command: { type: "interact", target: below.target, action: "complex" } };
     else if (ship)
@@ -2438,7 +2642,7 @@ export class Runtime {
     const cycle = !mountVerb && !fighting && !descend && !p.afloat ? this.engine.cycleNear() : undefined;
     if (cycle) {
       const price = cycle.price && cycle.theirs && this.engine.world.pack.setting ? amountIn(this.engine.world.pack.setting, cycle.price, true) : cycle.price ? `${cycle.price} coin` : undefined;
-      const ride: Verb = { kind: "use", label: cycle.down ? `Pick up ${cycle.label}` : `Ride ${cycle.label}`, command: { type: "interact", action: "mount-cycle", target: cycle.target } };
+      const ride: Verb = { kind: "use", label: cycle.down ? `Pick up ${cycle.label}` : `${cycle.borne ? "Carry" : cycle.pulled ? "Pull" : "Ride"} ${cycle.label}`, command: { type: "interact", action: "mount-cycle", target: cycle.target } };
       if (price) alternate = { kind: "use", label: `Buy ${cycle.label} (${price})`, command: { type: "interact", action: "buy-cycle", target: cycle.target } };
       if (primary?.kind === "strike" && !primary.command) primary = ride;
       // A machine at your elbow is more likely wanted than the roof behind it.
@@ -2483,7 +2687,17 @@ export class Runtime {
       this.spurMount();
       return verb;
     }
-    if (verb.kind === "talk" || verb.kind === "lift") return verb;
+    if (verb.kind === "talk") return verb;
+    if (verb.kind === "lift") {
+      const lift = this.engine.towerLift();
+      const problem = lift && this.engine.validate({ type: "interact", action: "lift", target: String(lift.n ? 0 : 1) });
+      if (problem) {
+        this.notice = problem;
+        this.emit();
+        return undefined;
+      }
+      return verb;
+    }
     if (verb.kind === "wave") {
       this.engine.wave(verb.actor);
       this.characterAction = {
@@ -2618,7 +2832,17 @@ export class Runtime {
     }
     let pos = station?.pos.space === p.space ? station.pos : plan.door;
     if (pos && pos.space !== p.space && pos.space !== "outside") {
-      const entrance = this.engine.world.place(pos.space)?.entrance;
+      const here = parseFloor(p.space), dest = parseFloor(pos.space);
+      if (p.space !== "outside" && here.place === dest.place) {
+        const room = this.engine.interiorOf(p.space), elev = room?.props.find((q) => q.kind === "elevator");
+        const tower = this.engine.towerOf(here.place);
+        if (elev && tower) {
+          const verb = tower.style.lift.name === "Stairs" ? "Take the stairs" : "Take the lift";
+          const label = floorName(dest.n, tower.floors[dest.n]?.kind === "home" ? "the ground floor" : undefined);
+          return { pos: { x: elev.x + 1, y: elev.y + 2, space: p.space }, label: `${verb} to ${label}`, work: true };
+        }
+      }
+      const entrance = this.engine.placeOf(pos.space)?.entrance;
       pos = entrance ? { ...entrance, space: "outside" } : undefined;
     }
     return pos && { pos, label: plan.field?.words?.verb ?? plan.where, work: true };
@@ -2726,8 +2950,32 @@ export class Runtime {
   driveHeading?: number;
   move(dx: number, dy: number, traverse = false, run = false) {
     this.stop(false);
-    if (this.engine.state.player.drivingVehicle) return this.command({ type: "move", dx, dy, heading: this.driveHeading });
-    if (this.engine.state.player.riding) return this.command({ type: "move", dx, dy, run });
+    const player = this.engine.state.player;
+    if (player.drivingVehicle) return this.command({ type: "move", dx, dy, heading: this.driveHeading });
+    if (player.riding) return this.command({ type: "move", dx, dy, run });
+    this.flushAmbient();
+    const running = run && this.engine.gait().run;
+    const stepCmd = traverse
+      ? { type: "move" as const, dx, dy, traverse }
+      : running
+        ? { type: "move" as const, dx, dy, run: true }
+        : { type: "move" as const, dx, dy };
+    if (
+      !traverse &&
+      !player.seated &&
+      !player.perch &&
+      !player.boat &&
+      !player.guidingPlough &&
+      !player.drivingCart &&
+      (!running || !this.engine.hasRunUp(dx, dy)) &&
+      this.engine.blockingHumanAhead(dx, dy) &&
+      !this.engine.validate(stepCmd)
+    ) {
+      this.bump = undefined;
+      this.engine.clearRunUp();
+      this.face(dx, dy);
+      return this.command({ type: "pass", seconds: 1 });
+    }
     // A pot stops you once, which is long enough to read what it is and to
     // pick it up if that is what you wanted. Walk into it again and you step
     // over it: a yard of vessels should cost a hop, not a detour. A crate is
@@ -2772,12 +3020,16 @@ export class Runtime {
     running = false,
     /** Extra arc height in pixels: a kick off a wall starts above the ground. */
     lift = 0,
+    /** See `jumpMs`. */
+    stride?: number,
   ) {
     this.stop(false);
     this.engine.lastLeap = undefined;
     this.leapLift = lift;
+    this.leapStride = stride;
     this.command({ type: "move", dx, dy, jump: power, run: running });
     this.leapLift = 0;
+    this.leapStride = undefined;
     // F already held as the jump goes: it comes down as a blow.
     if (this.charge) this.armPlunge();
     return this.engine.leapDistance();
@@ -2798,6 +3050,7 @@ export class Runtime {
     return true;
   }
   private leapLift = 0;
+  private leapStride?: number;
   /** A line for the event bar that no command produced. */
   remark(text: string) {
     this.notice = text;
@@ -2942,10 +3195,12 @@ export class Runtime {
     return status === "found";
   }
   walkTo(target: Point) {
+    if (this.visit) return false;
     this.stop(false);
     return this.acceptWalk(finishSteps(this.walkPath(this.engine.state.player.pos, target, true)));
   }
   tapToWalk(target: Point) {
+    if (this.visit) return;
     this.stop(false);
     this.startTapSearch(target, false);
   }
@@ -2979,6 +3234,7 @@ export class Runtime {
   /** Walks up to a thing. With `arrive`, does it there: the focus panel's
    * actions that only need the player nearer. */
   approach(id: string, arrive?: () => void) {
+    if (this.visit) return;
     this.flushAmbient();
     const target = this.engine.inspect(id);
     if (!target) return;
@@ -3072,7 +3328,7 @@ export class Runtime {
     this.emit();
   }
   tick() {
-    if (this.timeTravelLocked || this.workInProgress || this.passing || this.fishing || this.engine.state.player.dead) return;
+    if (this.visit || this.timeTravelLocked || this.workInProgress || this.passing || this.fishing || this.engine.state.player.dead) return;
     if (this.tappedWalk?.search) return;
     if (this.replay) {
       if (this.replay.playing) this.stepReplay();
@@ -3098,6 +3354,7 @@ export class Runtime {
       // the world in one lump just before the blow, and the quarry is gone.
       const block =
         this.engine.state.clock < this.engine.combatUntil ||
+        this.engine.fighting() ||
         this.engine.fireUntil() > this.engine.state.clock ||
         this.charge ||
         this.aiming ||
@@ -3246,6 +3503,7 @@ export class Runtime {
     const commands =
       envelope.commands ?? envelope.entries?.map((e) => e.request);
     if (!commands) throw Error("Missing trajectory commands.");
+    this.visit = undefined;
     this.stop(false);
     this.engine = createSession(
       envelope.manifest.pack,

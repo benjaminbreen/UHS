@@ -45,9 +45,11 @@ export function regionalSettlements(
     context.canSettle(x, y) &&
     Math.max(Math.abs(x - s.center.x), Math.abs(y - s.center.y)) <
       s.profile.radius &&
-    (s.namedId
-      ? context.placeAt(x, y)?.id === s.namedId
-      : !context.placeAt(x, y));
+    (s.moved
+      ? (context.placeAt(x, y)?.id ?? s.namedId) === s.namedId
+      : s.namedId
+        ? context.placeAt(x, y)?.id === s.namedId
+        : !context.placeAt(x, y));
   for (const [key, sites] of prepared ?? [])
     cache.set(
       key,
@@ -175,12 +177,13 @@ export function regionalSettlements(
         : water === "lake"
           ? "lake"
           : "river";
-      const usable = candidates.filter((q) => {
+      let moved = false;
+      const fits = (q: Point) => {
         if (!context.canSettle(q.x, q.y)) return false;
         // A named place's centre stays inside its own claim; a search that
         // crosses a river lands the city in the next borough.
         const owner = context.placeAt(q.x, q.y)?.id;
-        if (p.namedId ? owner !== p.namedId : owner !== undefined) return false;
+        if (moved ? owner && owner !== p.namedId : p.namedId ? owner !== p.namedId : owner !== undefined) return false;
         const f = sample(q.x, q.y);
         return (
           f.water >= 5 &&
@@ -194,7 +197,18 @@ export function regionalSettlements(
             return n.water >= 5 && n.elevation === f.elevation;
           })
         );
-      });
+      };
+      let usable = candidates.filter(fits);
+      // The town a start asked for is not dropped where its claim is all
+      // water (Bombay's square is mostly harbour): it takes the nearest
+      // ground on the map.
+      if (!usable.length && home && p.namedId) {
+        moved = true;
+        const all: Point[] = [];
+        for (let y = oy + 8; y < oy + REGION_CELL; y += 8)
+          for (let x = ox + 8; x < ox + REGION_CELL; x += 8) all.push({ x, y });
+        usable = all.filter(fits);
+      }
       const available = Math.max(
         0,
         ...usable.map((q) => sample(q.x, q.y).water),
@@ -251,6 +265,7 @@ export function regionalSettlements(
         pack,
         cores: p.cores,
         aspect: p.aspect,
+        ...(moved ? { moved } : {}),
       };
       site.accepts = accepts(site);
       // A city at a point or on a strip of land has half its claim in the

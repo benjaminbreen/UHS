@@ -202,3 +202,35 @@ button.g-plaque:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--gold), 
 .g-leave { align-self: start; display: inline-flex; gap: 8px; align-items: center; font: 14px var(--prose); color: var(--muted); }
 .g-leave:hover { color: var(--cream); }
 .g-leave kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 3px; font: 10px var(--pixel); color: var(--gold); }
+.g-dice.is-shaking span, .g-dice.is-shaking canvas { animation: g-shake 140ms ease-in-out infinite alternate; }
+@keyframes g-shake {
+  from { transform: translate(-4%, -6%) rotate(-5deg); }
+  to { transform: translate(4%, 0) rotate(5deg); }
+}
+.g-oware {
+  justify-self: center;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 3px solid #2a1a0e;
+  border-radius: 40px;
+  background: linear-gradient(#8a5a30, #6b4123);
+  box-shadow: inset 0 2px 0 #b07a44, 0 10px 14px #000a;
+}
+.g-pits { display: grid; grid-template-columns: repeat(6, auto); gap: 8px; }
+.g-pit, .g-store {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 40%, #3a2312, #4e301a 70%);
+  box-shadow: inset 0 3px 4px #0009;
+}
+.g-store { border-radius: 40px; padding: 18px 6px; }
+.g-pit canvas { max-width: 6vw; height: auto !important; }
+.g-pit small, .g-store small { position: absolute; bottom: -4px; right: -2px; font: 11px var(--pixel); color: #f3e2c2; text-shadow: 0 1px 0 #000; }
+.g-pit.is-live { cursor: pointer; box-shadow: inset 0 3px 4px #0009, 0 0 0 2px var(--gold); }
+.g-pit.is-live:hover { background: radial-gradient(circle at 50% 40%, #5a3a1e, #4e301a 70%); }

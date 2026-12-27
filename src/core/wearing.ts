@@ -41,6 +41,7 @@ export function bareWearing(base: Wearing): Wearing {
     mantle: false,
     belt: "none",
     shoulderCloth: false,
+    drape: undefined,
     leggings: "none",
     footwear: "none",
     material: undefined,
@@ -118,15 +119,17 @@ export function wornFromWearing(
   if (w.shroud) worn.over = dyeAt(w.cloakColor) ? of("street-wrap", w.cloakColor, "over") : "street-wrap";
   else if (w.cloak) worn.over = of("cloak", w.cloakColor, "over");
   else if (w.mantle) worn.over = of("mantle", w.cloakColor, "over");
+  else if (w.drape && w.drape !== "none") worn.over = `drape-${w.drape}`;
   else if (w.shoulderCloth) worn.over = of("shoulder-cloth", w.cloakColor, "over");
   if (w.belt && w.belt !== "none") worn.belt = of(`belt-${w.belt}`, w.trim);
-  if (w.necklace) worn.neck = w.neckStyle === "chain" ? "chain" : "necklace";
+  if (w.necklace) worn.neck = !w.neckStyle || w.neckStyle === "beads" ? "necklace" : w.neckStyle === "chain" ? "chain" : `neck-${w.neckStyle}`;
   if (w.eyewear && w.eyewear !== "none") worn.eyes = w.eyewear;
   if (w.mask && w.mask !== "none") worn.face = `mask-${w.mask}`;
   if (w.neckwear && w.neckwear !== "none") worn.neckwear = `neckwear-${w.neckwear}`;
   if (adornment?.ears && adornment.ears !== "none") worn.ears = `ear-${adornment.ears}`;
   else if (w.earrings) worn.ears = "earrings";
   if (adornment?.nose && adornment.nose !== "none") worn.nose = `nose-${adornment.nose}`;
+  if (adornment?.lip && adornment.lip !== "none") worn.lip = `lip-${adornment.lip}`;
   if (w.leggings && w.leggings !== "none") worn.legs = of(`leggings-${w.leggings}`, w.lowerColor, "legs");
   if (w.footwear && w.footwear !== "none")
     worn.feet = of(`footwear-${w.footwear}`, w.lowerColor);

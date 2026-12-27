@@ -38,7 +38,7 @@ export const marketItems: Record<string, readonly [name: string, sprite: string,
   "roman-figs": ["Honeyed figs and flatbread", "fruit", 2, "Warm sesame flatbread folded around sweet dried figs."],
   "guild-cake": ["Spiced market honey cake", "bread", 2, "A dense medieval cake spiced with ginger, honey and cloves."],
   "arcade-tea": ["Steeped green tea", "cup", 2, "Fragrant steamed green tea paired with a sweet bean confection."],
-  "chowk-chai": ["Hot masala chai", "cup", 2, "Sweet spiced tea simmered with crushed ginger and green cardamom in a clay cup."],
+  "chowk-chai": ["Rose sherbet", "cup", 2, "Rose water, lime and sugar, cooled in a clay cup."],
   "portales-cacao": ["Spiced plaza chocolate", "cup", 2, "Frothy hot cacao whisked with cinnamon and toasted vanilla."],
   "african-cakes": ["Peppered millet cakes", "bread", 2, "Warm millet cakes and roasted groundnuts wrapped in a leaf."],
   "victorian-coffee": ["Market coffee and roll", "cup", 2, "Hot dark coffee and a fresh buttered roll from the dawn market urn."],
@@ -234,10 +234,10 @@ export const chowkFinds: readonly FairFind[] = [
     { staff: "sa-sarraf", tint: "#dba83c" },
   ),
   station(
-    "sa-chai-kettle", "Chowk masala chai brass kettle", "brazier", "markettea",
-    "Simmer and pour masala chai",
-    "A wide hammered-brass kettle bubbling with ginger, cardamom and sweet milk over glowing charcoal.",
-    "You step behind the steaming masala chai brazier.",
+    "sa-chai-kettle", "Chowk sherbet pot", "brazier", "markettea",
+    "Stir and ladle sherbet",
+    "A wide clay pot of rose sherbet sweating in the shade, beside a pan of sweets over charcoal.",
+    "You step behind the sherbet pot.",
     { staff: "sa-chai", tint: "#d49038" },
   ),
   station(
@@ -262,7 +262,7 @@ export const chowkFinds: readonly FairFind[] = [
   f("sa-sweets-tray", "Saffron sweets and clay chai cups", "barrels", ["tea", "bakery"], "common",
     "Tiered brass platters heaped with glistening jalebis, pistachio barfi and fresh clay tea cups.",
     "You buy a steaming clay cup of spiced masala chai.",
-    { tint: "#e09a38", verb: "Buy masala chai (1 coin)", price: 1, loot: { "chowk-chai": 1 }, staff: "sa-chai", keeps: true }),
+    { tint: "#e09a38", verb: "Buy rose sherbet (1 coin)", price: 1, loot: { "chowk-chai": 1 }, staff: "sa-chai", keeps: true }),
 ];
 
 // 6. Colonial Portales & Mercado

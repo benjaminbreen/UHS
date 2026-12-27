@@ -1,5 +1,6 @@
 import type Phaser from "phaser";
 import { cellHash as hash, valueNoise as noise } from "../core/noise";
+import { groundStyle } from "./ground-style";
 
 /** A ground-cover kit for turf, its plants and paths. Altitude, banks and ramps
  * stay with the contour renderer; a kit only colours their lips. */
@@ -196,6 +197,8 @@ export function kitPalette(kit: GroundKit): Rgb[] {
 export const kitSoil = (kit: GroundKit): Rgb[] =>
   [kit.soil.edge, kit.soil.shoulder, kit.soil.tread, kit.soil.centre, kit.soil.grit].map(rgb);
 
+const spike = (x: number, salt: number, max: number) =>
+  max > 0 ? Math.floor(hash(x, 0, salt) ** 0.8 * (max + 1)) : 0;
 const field = (x: number, y: number, scale: number, salt: number) =>
   noise(x, y, scale, salt) * 0.7 + noise(x, y, scale / 2.3, salt + 1) * 0.3;
 
@@ -206,6 +209,35 @@ const lush = (x: number, y: number) => Math.min(1.6, Math.max(0.2, (field(x, y, 
 /** Ground trodden past the kit's threshold: a lobed edge, not a ring. */
 const commonsAt = (kit: GroundKit, trod: Trod, x: number, y: number) =>
   trod(x, y) + (noise(x, y, 11, 1401) - 0.5) * 0.2 > kit.commons.clearAt;
+
+/** Turf without its plants: base, drifts with bladed tops and shaded feet,
+ * grain; on the commons, short plain grass that wild blades fringe. */
+function turfPixel(kit: GroundKit, r: Resolved, wx: number, wy: number, trod: Trod): Rgb {
+  const g = Math.max(1, Math.round(kit.turf.grainSize));
+  const n = hash(Math.floor(wx / g), Math.floor(wy / g), 1109);
+  if (commonsAt(kit, trod, wx, wy) && commonsAt(kit, trod, wx, wy + spike(wx, 1403, kit.commons.fringe))) {
+    if (n > 1 - kit.turf.grain / 3) return r.commonsLight;
+    // Broad soft patches of the wild turf's tone keep a cleared green from reading as a flat fill.
+    return field(wx, wy, 30, 1407) > 0.6 ? r.commonsPatch : r.commons;
+  }
+  const raw = (d: Resolved["drifts"][number], x: number, y: number) =>
+    field(x, y, d.scale, 1100 + d.k * 13) > d.threshold;
+  const inside = (d: Resolved["drifts"][number], x: number, y: number) =>
+    raw(d, x, y) || raw(d, x, y + spike(x + d.k * 997, 1155 + d.k, d.blade));
+  let c = r.base;
+  for (const d of r.drifts) {
+    if (inside(d, wx, wy)) c = d.toneRgb;
+    else
+      for (let i = 1; i <= d.shadeDepth; i++)
+        if (inside(d, wx, wy - i)) {
+          c = d.shadeRgb;
+          break;
+        }
+  }
+  if (n < kit.turf.grain / 2) return mix(c, r.grainDark, 0.7);
+  if (n > 1 - kit.turf.grain / 2) return mix(c, r.grainLight, 0.7);
+  return c;
+}
 
 // Subtle hand-authored 2-3 px blade accents clustered gently in organic meadow sweeps.
 const WHISPERS = [
@@ -218,7 +250,7 @@ const WHISPERS = [
 /** Calm velvety Stardew-style pixel turf: broad gentle sunlit rolls stepped in
  * four close greens with fine pixel-blade feathering (no camo islands, no Bayer
  * mesh, no airbrushed gradients) plus organic hand-pixeled blade accents. */
-function turfPixel(kit: GroundKit, r: Resolved, wx: number, wy: number, trod: Trod): Rgb {
+function softTurfPixel(kit: GroundKit, r: Resolved, wx: number, wy: number, trod: Trod): Rgb {
   const tRaw = trod(wx, wy);
   const cleared = Math.max(0, Math.min(1, (tRaw - (kit.commons.clearAt - 0.14)) / 0.28));
   // Very broad sunlit swells (~125 px) broken only by fine 1x3 vertical blade offsets at transitions.
@@ -485,18 +517,19 @@ export function kitTuftFrame(scene: Phaser.Scene, kit: GroundKit, season: string
 }
 
 function floretStamp(kit: GroundKit, petal: Rgb, small: boolean) {
+  const soft = !!groundStyle()?.soft;
   const out = new Map<number, Pixel>();
   const set = (dx: number, dy: number, c: Rgb, a = 1) => out.set(dx * 64 + dy, { c, a });
   const stem = rgb(kit.flowers.stem),
-    leaf = mix(stem, rgb(kit.tufts.light), 0.42),
-    under = mix(petal, stem, 0.34);
-  const top = small ? -2 : -3;
+    leaf = mix(stem, rgb(kit.tufts.light), soft ? 0.42 : 0.45),
+    under = mix(petal, stem, soft ? 0.34 : 0.4);
+  const top = small ? -2 : soft ? -3 : -4;
   for (const dx of [-1, 0, 1]) set(dx, 1, rgb(kit.tufts.shadow), kit.tufts.shadowAlpha * 0.7);
   for (let dy = 0; dy > top; dy--) set(0, dy, stem);
   set(-1, 0, stem);
   set(1, 0, leaf);
   if (!small) {
-    set(-1, -1, stem);
+    if (soft) set(-1, -1, stem);
     set(1, -1, leaf);
   }
   // A cross of petals, the lower one in shade, round a lit centre.
@@ -669,8 +702,10 @@ export function kitGroundPixel(
   paintPlants = true,
 ): Rgb {
   const r = resolve(kit, season);
-  const ground = turfPixel(r.kit, r, wx, wy, trod);
+  const soft = !!groundStyle()?.soft;
+  const ground = (soft ? softTurfPixel : turfPixel)(r.kit, r, wx, wy, trod);
   if (!paintPlants) {
+    if (!soft) return ground;
     // Clearing greens suppress tall wild sprites, so keep low grazed tufts and daisy pockets in the ground raster.
     const clearing = trod(wx, wy) > 0.15 ? clearingPlantPixel(r, wx, wy, wild, trod) : undefined;
     return clearing ? (clearing.a >= 1 ? clearing.c : mix(ground, clearing.c, clearing.a)) : ground;

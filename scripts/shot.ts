@@ -4,20 +4,26 @@
  *   npm run shot -- [out.png] ["a prompt"] [more.png "another prompt" ...]
  *   npm run shot -- artifacts/ostia.png "A Roman baker in Ostia, 100 CE"
  *
- * Visual playtest (shared Agent commands + shot/zoom/at/key/click):
+ * Visual playtest (the shared Agent commands, and the page as a person uses it):
  *   printf 'look\nshot artifacts/1.png\ngoto b1\nenter b1\nshot artifacts/2.png\n' |
  *     npm run shot -- --play --setting "Weaver in Oaxaca 1650" --seed play1
- *     (verbs beyond the agent's: shot, zoom, at <x> <y>, key <Key>, js <expression over r>)
+ *     (verbs beyond the agent's: shot, ui, text, click, dblclick, rightclick, hover, fill, select, type,
+ *      key, hold, tap, drag, scroll, pause, zoom, at, js, eval; see docs/AGENTS.md)
  *   npm run shot -- --play --setting "Weaver in Oaxaca 1650" --script steps.txt
  *
  * Starts an offline private Vite server by default (UHS_OFFLINE=1, UHS_STILL=1).
  * Set UHS_URL or PORT to use a running server, or UHS_SHOT_TIMEOUT_MS for the deadline.
+ * UHS_GROUND=soft or UHS_GROUND=classic picks the ground look.
+ * UHS_VIEWPORT="390x844@3" UHS_BROWSER=webkit plays at phone size in the engine behind iOS Safari.
  */
-import { launchBrowser, startGameServer } from "./capture/lib";
+import { enforceOfflineRoutes, launchBrowser, SAFE_LOCAL_API, startGameServer } from "./capture/lib";
 import { expect, type Browser, type Locator, type Page } from "@playwright/test";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import { loadEnv } from "vite";
+import { SpendBudget } from "../src/agents/budget";
+import { gameServices } from "./agent-environment";
 
 const argv = process.argv.slice(2);
 const has = (flag: string) => argv.includes(flag);
@@ -33,10 +39,42 @@ const flagAll = (name: string) => {
 };
 
 const playMode = has("--play") || has("--script") || flagAll("--cmd").length > 0;
-const paid = has("--paid") || process.env.UHS_ALLOW_PAID === "1";
+if (has("--uncapped") || has("--no-budget"))
+  throw Error("Uncapped paid capture is refused; use --max-usd <amount>.");
+const paid = has("--paid") && !has("--offline");
+const budget = paid ? new SpendBudget(has("--max-usd") ? Number(flag("--max-usd")) : undefined) : undefined;
+const paidEnv: Record<string, string | undefined> | undefined = paid
+  ? { ...loadEnv("development", process.cwd(), ""), ...process.env }
+  : undefined;
 const shotTimeout = Number(process.env.UHS_SHOT_TIMEOUT_MS ?? 120000);
 if (!Number.isSafeInteger(shotTimeout) || shotTimeout <= 0 || shotTimeout > 2 ** 31 - 1)
   throw Error("UHS_SHOT_TIMEOUT_MS must be a positive timeout in milliseconds.");
+
+async function enforceCappedPaidRoutes(
+  page: Page,
+  origin: string,
+  cap: SpendBudget,
+  env: Record<string, string | undefined>,
+) {
+  const serve = gameServices(env, cap);
+  await page.route(/\/api\//, async (route) => {
+    const req = route.request();
+    const reqUrl = new URL(req.url());
+    if (reqUrl.origin !== origin || !reqUrl.pathname.startsWith("/api/")) return route.continue();
+    if (SAFE_LOCAL_API.test(reqUrl.pathname)) return route.continue();
+    if (req.method() === "GET") {
+      if (reqUrl.pathname === "/api/world-weaver") return route.fulfill({ json: { enabled: false } });
+      if (reqUrl.pathname === "/api/time-arrival" || reqUrl.pathname === "/api/task-lore")
+        return route.fulfill({ json: { available: false } });
+    }
+    const res = await serve(reqUrl.pathname, { method: req.method(), headers: req.headers(), body: req.postData() });
+    return route.fulfill({
+      status: res.status,
+      headers: Object.fromEntries(res.headers),
+      body: await res.text(),
+    });
+  });
+}
 
 const log = (msg: string) => (playMode ? console.error(msg) : console.log(msg));
 
@@ -63,9 +101,9 @@ async function openWorld(
   seed: string | undefined,
   label: string,
 ) {
-  // UHS_VIEWPORT="390x844" for a phone.
-  const [width, height] = (process.env.UHS_VIEWPORT ?? "1440x1100").split("x").map(Number);
-  const page = await browser.newPage({ viewport: { width, height }, hasTouch: width < 700, isMobile: width < 700 });
+  // UHS_VIEWPORT="390x844" for a phone, "390x844@3" for a phone's pixel density as well.
+  const [width, height, deviceScaleFactor = 1] = (process.env.UHS_VIEWPORT ?? "1440x1100").split(/[x@]/).map(Number);
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor, hasTouch: width < 700, isMobile: width < 700 });
   page.setDefaultTimeout(shotTimeout);
   const started = performance.now();
   const elapsed = () => `${((performance.now() - started) / 1000).toFixed(1)}s`;
@@ -79,7 +117,7 @@ async function openWorld(
     rejectRun(failure);
   };
   page.on("pageerror", (error) => stop(Error(`Browser error: ${error.message}`, { cause: error })));
-  page.on("crash", () => stop(Error("Chrome crashed while running the game.")));
+  page.on("crash", () => stop(Error("The browser crashed while running the game.")));
   // A real load, not `framenavigated`: Begin rewrites the URL with pushState.
   page.on("domcontentloaded", () => {
     if (submitted) stop(Error("The game page navigated or reloaded after Begin."));
@@ -90,7 +128,7 @@ async function openWorld(
     stage = next;
     log(`shot ${label} [${elapsed()}] ${stage}`);
   };
-  const startError = page.locator(".modal-world [role='alert'], .splash-content:not([inert]) .splash-error").filter({ visible: true });
+  const startError = page.locator(".splash-content:not([inert]) [role='alert']").filter({ visible: true });
   const waitForStart = async (target: Locator) => {
     await target.filter({ visible: true }).or(startError).first().waitFor();
     if (await startError.first().isVisible())
@@ -101,32 +139,27 @@ async function openWorld(
     const url = new URL(site);
     url.searchParams.set("start", prompt);
     if (seed) url.searchParams.set("seed", seed);
+    if (process.env.UHS_GROUND) url.searchParams.set("ground", process.env.UHS_GROUND);
+    if (paid) await enforceCappedPaidRoutes(page, url.origin, budget!, paidEnv!);
+    else await enforceOfflineRoutes(page, url.origin);
     await page.goto(url.href, { waitUntil: "domcontentloaded" });
     await page.locator("#opening-prompt").fill(prompt);
     phase("submitting the starting prompt");
     submitted = true;
-    await page.getByRole("button", { name: "Begin", exact: true }).click();
-    // A prompt that only partly matches opens the details dialog, whose own
-    // Begin starts play; one that matches outright starts at once.
-    const confirm = page.locator(".modal-world").getByRole("button", { name: "Begin", exact: true });
-    await waitForStart(confirm.or(page.locator(".arrival, .descent")));
-    if (await confirm.isVisible()) await confirm.click();
+    const begin = page.locator(".splash-begin:enabled");
+    await waitForStart(begin);
+    await begin.click();
     const enter = page.getByRole("button", { name: /Enter life/ });
     phase("generating the world");
     await waitForStart(enter);
     phase("entering the game");
     await enter.click();
     await page.waitForFunction(() => !!(window as any).historySim);
-    // An office worker's game opens at the computer and the intro card waits behind it.
     const computer = page.locator(".computer .computer-name button");
-    const intro = page.getByRole("button", { name: /^(Begin your day|Continue)$/ });
-    await computer.or(intro).first().waitFor({ timeout: shotTimeout });
     if (await computer.isVisible()) {
       if (process.env.UHS_COMPUTER) return;
       await computer.click();
     }
-    phase("dismissing the intro card");
-    await intro.click();
     await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: shotTimeout });
     phase("initializing the renderer");
     await waitVisualSettle(page, shotTimeout);
@@ -209,6 +242,42 @@ async function* commandStream(): AsyncGenerator<string> {
   }
 }
 
+const frames = (page: Page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+/** A control by what a person would call it: the label of a button, tab, link, field or option,
+ * else any text on the page. Anything that reads as a selector (".today button") is one. */
+async function control(page: Page, target: string): Promise<Locator> {
+  if (/^(?:[.#[]|css=|xpath=|text=|[a-z][\w-]*[.#[:])/.test(target)) return page.locator(target).first();
+  const named = (["button", "tab", "link", "menuitem", "checkbox", "radio", "option", "switch", "textbox", "combobox", "slider"] as const)
+    .map((role) => page.getByRole(role, { name: target }))
+    .reduce((a, b) => a.or(b))
+    .or(page.getByLabel(target)).or(page.getByPlaceholder(target))
+    .filter({ visible: true });
+  return (await named.count()) ? named.first() : page.getByText(target).filter({ visible: true }).first();
+}
+
+/** What can be pressed, filled or picked right now, each with the pixel to tap. */
+const controlsOnScreen = (page: Page) => page.evaluate(() => {
+  const seen: { role: string; label: string; x: number; y: number; disabled?: true; value?: string }[] = [];
+  const query = "button, a[href], input, select, textarea, summary, [role=button], [role=tab], [role=link], [role=menuitem], [role=checkbox], [role=radio], [role=switch], [role=slider], [role=option], [contenteditable=true]";
+  for (const el of document.querySelectorAll<HTMLElement>(query)) {
+    const box = el.getBoundingClientRect(), style = getComputedStyle(el);
+    if (box.width < 2 || box.height < 2 || box.bottom < 0 || box.right < 0 || box.top > innerHeight || box.left > innerWidth) continue;
+    if (style.visibility === "hidden" || style.display === "none" || el.closest("[inert]")) continue;
+    const x = Math.round(box.left + box.width / 2), y = Math.round(box.top + box.height / 2);
+    // Something else drawn over it, a modal say, takes the click instead.
+    const top = document.elementFromPoint(x, y);
+    if (top && top !== el && !el.contains(top) && !top.contains(el)) continue;
+    const field = el as HTMLInputElement;
+    const label = (el.getAttribute("aria-label") || el.innerText || el.title || field.placeholder || el.getAttribute("name") || "").replace(/\s+/g, " ").trim().slice(0, 90);
+    const disabled = field.disabled || el.getAttribute("aria-disabled") === "true";
+    seen.push({ role: el.getAttribute("role") ?? (el.tagName === "A" ? "link" : el.tagName === "INPUT" ? field.type : el.tagName.toLowerCase()), label, x, y,
+      ...(disabled ? { disabled: true as const } : {}),
+      ...(/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) ? { value: field.type === "checkbox" || field.type === "radio" ? String(field.checked) : field.value.slice(0, 90) } : {}) });
+  }
+  return seen.slice(0, 150);
+});
+
 async function runVisualPlay(browser: Browser, site: string) {
   const prompt = flag("--setting") ?? "A Roman baker in Ostia, 100 CE";
   const seed = flag("--seed") ?? process.env.UHS_SEED;
@@ -228,93 +297,202 @@ async function runVisualPlay(browser: Browser, site: string) {
         const r = (window as any).__uhs;
         r.stop();
         const record = new RunRecord({ mode: "play", offline });
-        const agent = new Agent(r, record, { offline, timeTravel, concern });
+        const agent = new Agent(r, record, { offline, timeTravel, concern, manageLives: false });
         (window as any).__uhsPlay = { agent, record, parsePlayLine };
       },
       { offline: !paid, timeTravel, concern },
     );
     phase("ready for commands");
-    const reply = (obj: unknown) => console.log(JSON.stringify(obj));
+    // From here a browser error is reported on the next reply instead of ending the session.
+    interrupted.catch(() => {});
+    const pageErrors: string[] = [];
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+    const reply = (obj: object) => console.log(JSON.stringify(pageErrors.length ? { ...obj, pageErrors: pageErrors.splice(0) } : obj));
     for await (const raw of commandStream()) {
       const line = raw.trim();
       if (!line || line.startsWith("#")) continue;
       const [, verb, rest = ""] = /^(\S+)(?:\s+(.*))?$/.exec(line)!;
       if (verb === "quit" || verb === "q") break;
-      if (verb === "shot" || verb === "screenshot") {
-        const out = rest.trim() || "artifacts/shot.png";
-        await waitVisualSettle(page);
-        mkdirSync(dirname(out), { recursive: true });
-        await page.screenshot({ path: out });
-        const state = await page.evaluate(() => {
-          const r = (window as any).__uhs, s = r.engine.state;
-          return { pos: s.player.pos, zoom: r.zoom, clock: s.clock, hash: r.engine.hash() };
-        });
-        reply({ tool: "shot", status: "saved", path: resolve(out), ...state });
-        continue;
-      }
-      if (verb === "zoom") {
-        const z = Number(rest);
-        if (!Number.isFinite(z) || z <= 0) {
-          reply({ tool: "zoom", status: "invalid", text: `Invalid zoom: ${rest}` });
+      // One command that fails says so and the session goes on.
+      try {
+        if (verb === "shot" || verb === "screenshot") {
+          const out = rest.trim() || "artifacts/shot.png";
+          await waitVisualSettle(page);
+          mkdirSync(dirname(out), { recursive: true });
+          await page.screenshot({ path: out });
+          const state = await page.evaluate(() => {
+            const r = (window as any).__uhs, s = r.engine.state;
+            return { pos: s.player.pos, zoom: r.zoom, clock: s.clock, hash: r.engine.hash() };
+          });
+          reply({ tool: "shot", status: "saved", path: resolve(out), ...state });
           continue;
         }
-        await page.evaluate((level) => (window as any).__uhs.setZoom(level), z);
-        await waitVisualSettle(page);
-        reply({ tool: "zoom", status: "completed", zoom: z });
-        continue;
-      }
-      if (verb === "at") {
-        const xy = /^(-?\d+)\s+(-?\d+)(?:\s+(\S+))?$/.exec(rest);
-        if (!xy) {
-          reply({ tool: "at", status: "invalid", text: "Usage: at <x> <y> [space]" });
+        if (verb === "zoom") {
+          const z = Number(rest);
+          if (!Number.isFinite(z) || z <= 0) {
+            reply({ tool: "zoom", status: "invalid", text: `Invalid zoom: ${rest}` });
+            continue;
+          }
+          await page.evaluate((level) => (window as any).__uhs.setZoom(level), z);
+          await waitVisualSettle(page);
+          reply({ tool: "zoom", status: "completed", zoom: z });
           continue;
         }
-        await page.evaluate(
-          ([x, y, space]) => {
-            const r = (window as any).__uhs;
-            r.engine.state.player.pos = { x, y, space: space ?? r.engine.state.player.pos.space };
-            r.emit();
-          },
-          [Number(xy[1]), Number(xy[2]), xy[3]] as const,
-        );
-        await waitVisualSettle(page);
-        reply({ tool: "at", status: "completed", x: Number(xy[1]), y: Number(xy[2]) });
-        continue;
+        if (verb === "at") {
+          const xy = /^(-?\d+)\s+(-?\d+)(?:\s+(\S+))?$/.exec(rest);
+          if (!xy) {
+            reply({ tool: "at", status: "invalid", text: "Usage: at <x> <y> [space]" });
+            continue;
+          }
+          await page.evaluate(
+            ([x, y, space]) => {
+              const r = (window as any).__uhs;
+              r.engine.state.player.pos = { x, y, space: space ?? r.engine.state.player.pos.space };
+              r.emit();
+            },
+            [Number(xy[1]), Number(xy[2]), xy[3]] as const,
+          );
+          await waitVisualSettle(page);
+          reply({ tool: "at", status: "completed", x: Number(xy[1]), y: Number(xy[2]) });
+          continue;
+        }
+        if (verb === "js") {
+          // An expression over `r`, the live runtime: for finding things no verb reports.
+          reply({ tool: "js", value: await page.evaluate((src) => new Function("r", `return (${src})`)((window as any).__uhs), rest) });
+          continue;
+        }
+        if (verb === "tap") {
+          const xy = /^(\d+)\s+(\d+)$/.exec(rest.trim());
+          if (!xy) {
+            reply({ tool: "tap", status: "invalid", text: "Usage: tap <x> <y>, in viewport pixels" });
+            continue;
+          }
+          const x = Number(xy[1]), y = Number(xy[2]);
+          // A finger at phone size, where the game listens for touches; the mouse otherwise.
+          if ((page.viewportSize()?.width ?? 1440) < 700) await page.touchscreen.tap(x, y);
+          else await page.mouse.click(x, y);
+          await frames(page);
+          reply({ tool: "tap", status: "completed", x, y, pos: await page.evaluate(() => (window as any).__uhs.engine.state.player.pos) });
+          continue;
+        }
+        if (verb === "key") {
+          await page.keyboard.press(rest.trim());
+          await frames(page);
+          reply({ tool: "key", status: "completed", key: rest.trim() });
+          continue;
+        }
+        if (verb === "hold") {
+          // Held keys are how the player walks and works: "hold f 3000", "hold ArrowRight 1500".
+          const held = /^(\S+)\s+(\d+)$/.exec(rest.trim());
+          if (!held) {
+            reply({ tool: "hold", status: "invalid", text: "Usage: hold <key> <milliseconds>" });
+            continue;
+          }
+          await page.keyboard.down(held[1]);
+          await page.waitForTimeout(Number(held[2]));
+          await page.keyboard.up(held[1]);
+          await frames(page);
+          reply({ tool: "hold", status: "completed", key: held[1], ms: Number(held[2]), pos: await page.evaluate(() => (window as any).__uhs.engine.state.player.pos) });
+          continue;
+        }
+        if (verb === "type") {
+          await page.keyboard.type(rest);
+          await frames(page);
+          reply({ tool: "type", status: "completed", text: rest });
+          continue;
+        }
+        if (verb === "pause") {
+          // Real time, for a walk or an animation to play out; `wait` is game time.
+          const ms = Number(rest);
+          if (!Number.isFinite(ms) || ms < 0 || ms > 60000) {
+            reply({ tool: "pause", status: "invalid", text: "Usage: pause <milliseconds, up to 60000>" });
+            continue;
+          }
+          await page.waitForTimeout(ms);
+          reply({ tool: "pause", status: "completed", ms, ...(await page.evaluate(() => {
+            const s = (window as any).__uhs.engine.state;
+            return { pos: s.player.pos, clock: s.clock };
+          })) });
+          continue;
+        }
+        if (verb === "ui") {
+          reply({ tool: "ui", status: "completed", controls: await controlsOnScreen(page) });
+          continue;
+        }
+        if (verb === "text") {
+          const text = await (rest.trim() ? await control(page, rest.trim()) : page.locator("body")).innerText({ timeout: 5000 });
+          reply({ tool: "text", status: "completed", text: text.replace(/\n{3,}/g, "\n\n").slice(0, 6000) });
+          continue;
+        }
+        if (verb === "click" || verb === "dblclick" || verb === "rightclick" || verb === "hover") {
+          const target = rest.trim(), found = await control(page, target);
+          if (verb === "hover") await found.hover({ timeout: 5000 });
+          else if (verb === "dblclick") await found.dblclick({ timeout: 5000 });
+          else await found.click({ timeout: 5000, button: verb === "rightclick" ? "right" : "left" });
+          await frames(page);
+          reply({ tool: verb, status: "completed", target });
+          continue;
+        }
+        if (verb === "fill" || verb === "select") {
+          // "fill Seed = harvest", "select Pace = quick": the field as labelled, then what goes in it.
+          const parts = /^(.+?)\s+=\s*(.*)$/.exec(rest.trim());
+          if (!parts) {
+            reply({ tool: verb, status: "invalid", text: `Usage: ${verb} <label-or-selector> = <value>` });
+            continue;
+          }
+          const found = await control(page, parts[1]);
+          if (verb === "fill") await found.fill(parts[2], { timeout: 5000 });
+          else await found.selectOption({ label: parts[2] }, { timeout: 5000 }).catch(() => found.selectOption(parts[2], { timeout: 5000 }));
+          await frames(page);
+          reply({ tool: verb, status: "completed", target: parts[1], value: parts[2] });
+          continue;
+        }
+        if (verb === "drag") {
+          const n = rest.trim().split(/\s+/).map(Number);
+          if (n.length !== 4 || n.some((v) => !Number.isFinite(v))) {
+            reply({ tool: "drag", status: "invalid", text: "Usage: drag <x1> <y1> <x2> <y2>, in viewport pixels" });
+            continue;
+          }
+          await page.mouse.move(n[0], n[1]);
+          await page.mouse.down();
+          await page.mouse.move(n[2], n[3], { steps: 12 });
+          await page.mouse.up();
+          await frames(page);
+          reply({ tool: "drag", status: "completed", from: [n[0], n[1]], to: [n[2], n[3]] });
+          continue;
+        }
+        if (verb === "scroll") {
+          // The wheel, over a pixel when given: a panel scrolls, the map zooms.
+          const n = rest.trim().split(/\s+/).map(Number);
+          if (!Number.isFinite(n[0]) || (n.length !== 1 && n.length !== 3) || n.some((v) => !Number.isFinite(v))) {
+            reply({ tool: "scroll", status: "invalid", text: "Usage: scroll <dy> [x y]" });
+            continue;
+          }
+          if (n.length === 3) await page.mouse.move(n[1], n[2]);
+          await page.mouse.wheel(0, n[0]);
+          await frames(page);
+          reply({ tool: "scroll", status: "completed", dy: n[0] });
+          continue;
+        }
+        if (verb === "eval") {
+          const value = await page.evaluate(`(async (r) => { ${rest} })(window.__uhs)`);
+          await waitVisualSettle(page);
+          reply({ tool: "eval", status: "completed", value });
+          continue;
+        }
+        const result = await page.evaluate(async (cmdLine) => {
+          const { agent, record, parsePlayLine } = (window as any).__uhsPlay;
+          const parsed = parsePlayLine(cmdLine);
+          if (!parsed) return null;
+          if ("error" in parsed) return { tool: cmdLine.split(/\s+/, 1)[0], status: "invalid", text: parsed.error };
+          const text = await agent.call(parsed.tool, parsed.input);
+          const entry = record.entries.at(-1);
+          return { tool: parsed.tool, status: entry.status, text, clock: entry.clock, after: entry.after, hash: entry.hash };
+        }, line);
+        if (result) reply(result);
+      } catch (error) {
+        reply({ tool: verb, status: "error", text: String((error as Error).message ?? error).split("\n")[0] });
       }
-      if (verb === "js") {
-        // An expression over `r`, the live runtime: for finding things no verb reports.
-        reply({ tool: "js", value: await page.evaluate((src) => new Function("r", `return (${src})`)((window as any).__uhs), rest) });
-        continue;
-      }
-      if (verb === "key") {
-        await page.keyboard.press(rest.trim());
-        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-        reply({ tool: "key", status: "completed", key: rest.trim() });
-        continue;
-      }
-      if (verb === "click") {
-        const target = rest.trim();
-        await page.getByRole("button", { name: target }).or(page.locator(target)).first().click();
-        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-        reply({ tool: "click", status: "completed", target });
-        continue;
-      }
-      if (verb === "eval") {
-        const value = await page.evaluate(`(async (r) => { ${rest} })(window.__uhs)`);
-        await waitVisualSettle(page);
-        reply({ tool: "eval", status: "completed", value });
-        continue;
-      }
-      const result = await page.evaluate(async (cmdLine) => {
-        const { agent, record, parsePlayLine } = (window as any).__uhsPlay;
-        const parsed = parsePlayLine(cmdLine);
-        if (!parsed) return null;
-        if ("error" in parsed) return { tool: cmdLine.split(/\s+/, 1)[0], status: "invalid", text: parsed.error };
-        const text = await agent.call(parsed.tool, parsed.input);
-        const entry = record.entries.at(-1);
-        return { tool: parsed.tool, status: entry.status, text, clock: entry.clock, after: entry.after, hash: entry.hash };
-      }, line);
-      if (result) reply(result);
     }
   } finally {
     await page.close();
@@ -323,19 +501,24 @@ async function runVisualPlay(browser: Browser, site: string) {
 
 const server = await startGameServer({
   reuseDefault: false,
-  offline: !paid,
+  offline: true,
   log: (line) => log(`shot ${line}`),
   viteStdio: playMode ? "stderr" : "inherit",
 });
 let browser: Browser | undefined;
 let failed = 0;
 try {
-  log("shot launching Chrome");
+  log(`shot launching ${process.env.UHS_BROWSER === "webkit" ? "WebKit" : "Chrome"}`);
   browser = await launchBrowser();
   if (playMode) {
     await runVisualPlay(browser, server.url);
   } else {
-    const rest = argv.filter((a) => a !== "--paid");
+    const rest: string[] = [];
+    for (let i = 0; i < argv.length; i++) {
+      if (argv[i] === "--paid" || argv[i] === "--offline") continue;
+      if (argv[i] === "--max-usd") { i++; continue; }
+      rest.push(argv[i]);
+    }
     const jobs: [string, string][] = [];
     for (let i = 0; i < rest.length; i += 2)
       jobs.push([rest[i], rest[i + 1] ?? "A Roman baker in Ostia, 100 CE"]);

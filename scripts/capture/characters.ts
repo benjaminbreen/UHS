@@ -1351,6 +1351,7 @@ const presets: Record<string, (page: Page) => Promise<void>> = {
         ["london", 1350, "farmer", "clap"], ["london", 1350, "farmer", "listen"], ["london", 1350, "farmer", "fold-arms"], ["london", 1350, "shopkeeper", "gesture"],
         ["london", 1350, "shopkeeper", "shake-head"], ["london", 1350, "shopkeeper", "receive"], ["london", 1350, "farmer", "pay"],
         ["london", 1350, "guard", "halt-hand", "spear"],
+        ["london", 1350, "farmer", "shiver"], ["london", 1350, "farmer", "cower"], ["london", 1350, "shopkeeper", "wipe-brow"], ["london", 1350, "shopkeeper", "fan"],
       ];
       const views: [number, number, number][] = [0, 1, 2, 3].map((f) => [3, f, 1] as [number, number, number])
         .concat([0, 1, 2, 3].map((f) => [2, f, 1] as [number, number, number]), [[4, 1, 2], [4, 2, 2]]);
@@ -1395,6 +1396,43 @@ const presets: Record<string, (page: Page) => Promise<void>> = {
     });
     await writeDataUrl(sheets[0], out("social"));
     await writeDataUrl(sheets[1], out("social-pairs"));
+  },
+
+  /** Arms where they are hardest to draw: across the body, up to the head and held out, in a loose
+   * sleeve, a fitted one and bare, from in front, three-quarter and side on. */
+  async arms(page) {
+    await characterLab(page);
+    await page.evaluate("window.__name = (fn) => fn");
+    const sheet = await page.evaluate(async () => {
+      const { drawCharacterG } = await import("/src/render/characters/doll/draw.ts" as string);
+      const { places } = await import("/src/content/geography/places.ts" as string);
+      const { settingFor } = await import("/src/content/geography/resolve.ts" as string);
+      const { generateCharacter } = await import("/src/content/characters/generate.ts" as string);
+      const person = (placeId: string, year: number, trade: string) =>
+        generateCharacter(settingFor(places.find((p: any) => p.id === placeId), year), "arms-review", trade, 34, trade, undefined, undefined, "male").appearance;
+      const people = [person("london", 1350, "farmer"), person("london", 1820, "shopkeeper"), person("timbuktu", 1450, "farmer")];
+      const poses: [string, number][] = [
+        ["idle", 0], ["fold-arms", 1], ["shiver", 1], ["listen", 1], ["touch-face", 2], ["wipe-brow", 2], ["cower", 2],
+        ["adjust-hat", 2], ["fan", 1], ["raise-hand", 2], ["wave", 1], ["point", 2], ["pray", 1], ["shrug", 2],
+      ];
+      const views: [number, number][] = [[4, 2], [3, 2], [2, 1]];
+      const frame = document.createElement("canvas");
+      frame.width = frame.height = 80;
+      const fc = frame.getContext("2d")!;
+      const c = document.createElement("canvas");
+      c.width = people.length * views.length * 96; c.height = poses.length * 150;
+      const ctx = c.getContext("2d")!;
+      ctx.imageSmoothingEnabled = false; ctx.fillStyle = "#9aa59a"; ctx.fillRect(0, 0, c.width, c.height);
+      poses.forEach(([pose, f], row) => {
+        people.forEach((a, i) => views.forEach(([facing, dir], k) => {
+          drawCharacterG(fc, a, dir, pose, f, undefined, facing, "neutral");
+          ctx.drawImage(frame, 16, 8, 48, 72, (i * views.length + k) * 96, row * 150, 96, 144);
+        }));
+        ctx.fillStyle = "#26352c"; ctx.font = "12px monospace"; ctx.fillText(pose, 4, row * 150 + 148);
+      });
+      return c.toDataURL();
+    });
+    await writeDataUrl(sheet, out("arms"));
   },
 
   /** Clergy, officials, carriers and musicians: the street's known faces. */
@@ -1800,7 +1838,7 @@ const presets: Record<string, (page: Page) => Promise<void>> = {
   },
 
   /** Large, medium and small heads on the game renderer, bald and haired,
-   * front, profile and back. */
+   * front, three-quarter, profile and back; the last row gives each look a different nose. */
   async heads(page) {
     await characterLab(page);
     await page.evaluate(async () => {
@@ -1815,8 +1853,9 @@ const presets: Record<string, (page: Page) => Promise<void>> = {
         { hair: "long", beard: "none", hairColor: "#292823" },
         { hair: "curls", beard: "short" },
       ];
-      const sizes = ["large", "medium", "small"],
-        dirs = [2, 1, 0];
+      const sizes = ["large", "medium", "small", "noses"],
+        dirs = [[2, 4], [2, 3], [1, 2], [0, 0]],
+        noses = ["short", "aquiline", "hooked", "broad", "snub"];
       const b = document.createElement("canvas"),
         c = document.createElement("canvas");
       b.width = b.height = 80;
@@ -1829,9 +1868,10 @@ const presets: Record<string, (page: Page) => Promise<void>> = {
       ctx.fillRect(0, 0, c.width, c.height);
       sizes.forEach((headSize, row) =>
         looks.forEach((look, i) =>
-          dirs.forEach((d, j) => {
-            drawCharacter(bc, { ...originalAppearance, ...look, headSize }, d, "idle", 0);
-            ctx.drawImage(b, 22, 26, 28, 54, (i * 3 + j) * 90, row * 170, 84, 162);
+          dirs.forEach(([d, facing], j) => {
+            const a = headSize === "noses" ? { ...look, headSize: "medium", face: { nose: noses[i] } } : { ...look, headSize };
+            drawCharacter(bc, { ...originalAppearance, ...a }, d, "idle", 0, undefined, facing);
+            ctx.drawImage(b, 22, 26, 28, 54, (i * dirs.length + j) * 90, row * 170, 84, 162);
             ctx.fillStyle = "#2a2018";
             ctx.font = "12px monospace";
             if (!i && !j) ctx.fillText(headSize, 4, row * 170 + 14);
@@ -2334,7 +2374,7 @@ const presets: Record<string, (page: Page) => Promise<void>> = {
       const { places } = await import("/src/content/geography/places.ts" as string);
       const { settingFor } = await import("/src/content/geography/resolve.ts" as string);
       const { generateCharacter } = await import("/src/content/characters/generate.ts" as string);
-      const cellW = 60, cellH = 76, cols = 10, per = 6, z = 3;
+      const cellW = 84, cellH = 84, cols = 10, per = 6, z = 3;
       const doll = document.createElement("canvas"), bike = document.createElement("canvas");
       doll.width = doll.height = 80; bike.width = CYCLE_W; bike.height = CYCLE_H;
       const dc = doll.getContext("2d")!, bc = bike.getContext("2d")!;
@@ -2363,12 +2403,22 @@ const presets: Record<string, (page: Page) => Promise<void>> = {
             const x = col * cellW + cellW / 2, y = row * cellH + cellH - 9;
             const flip = face > 4;
             const art = paintCycle(look, frame < 0 ? "side" : VIEWS[face], { crank: Math.max(0, frame), spin: Math.max(0, frame) * 5, parked: frame === -1, fallen: frame === -2 });
-            put(art.under, x, y, flip);
+            if (frame < 0) put(art.under, x, y, flip);
+            // A chair's rear bearer goes down behind the frame, with the rider, or in front of it.
+            const behind = (layer: string) => {
+              if (frame < 0 || art.mate?.layer !== layer) return;
+              drawCharacterG(dc, c.appearance, face >> 1, art.pose, (frame + 4) % 8, undefined, face, "neutral");
+              ctx.drawImage(doll, Math.round(x + (flip ? -1 : 1) * art.mate.at[0] - 40), y - art.mate.at[1] - 77);
+            };
             if (frame >= 0) {
+              behind("back");
+              put(art.under, x, y, flip);
               drawCharacterG(dc, c.appearance, face >> 1, art.pose, frame, undefined, face, "neutral");
               ctx.drawImage(doll, Math.round(x + (flip ? -1 : 1) * art.rider[0] - 40), y - art.rider[1] - 77);
+              behind("mid");
             }
             put(art.over, x, y, flip);
+            behind("front");
           });
           ctx.fillStyle = "#1e2b1c"; ctx.font = "7px monospace";
           ctx.fillText(`${kind} ${year}`, 3, row * cellH + 8);

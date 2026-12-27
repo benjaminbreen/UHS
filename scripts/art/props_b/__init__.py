@@ -46,7 +46,12 @@ from .vessels import (pot, storage_jar, water_jug, amphora, glazed_jar,
 from . import vessels as _jars
 from . import carrying as _soft
 
+from .workshop import finished_batch, folded_pitch
+from functools import partial
+
 DRAW_B = {
+ 'folded-pitch': folded_pitch,
+ **{'batch-'+k:partial(finished_batch,k) for k in ('paper','cloth','iron','bowls')},
  **STORES,
  **FEASTING,
  'well': low_well,
@@ -267,6 +272,11 @@ STATES = {
  'pavement-board': {'fallen': _kerb.pavement_board_fallen},
  **PRIVY_STATES,
 }
+
+for family in ('spade', 'rake', 'pitchfork', 'wheelbarrow'):
+ STATES[family] = {d: partial(wheelbarrow, facing=d) if family == 'wheelbarrow'
+                   else partial(_fallen.resting_tool, DRAW_B[family], facing=d)
+                   for d in ('north','south','east','west')}
 
 TOPPLING = {'standing-stone', 'roman-milestone', 'rune-marker', 'stone-lantern', 'stool', 'dustbin', 'steel-drum', 'wheelie-bin', 'pavement-board'}
 

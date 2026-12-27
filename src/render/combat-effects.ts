@@ -4,6 +4,7 @@ import { bark, bumpAnimal, strike } from "../audio/sfx";
 import { beastVoiceOf } from "../audio/voices";
 import type { Signal, CreatureHit } from "../core/combat";
 import { flightMs, type SwingEffect, type ThrowEffect } from "./tool-effects";
+import { holdBeat } from "./player-feel";
 
 /** The contact frame of the swing pose, as in `ToolEffects`. */
 const CONTACT_MS = 140;
@@ -128,10 +129,7 @@ export class CombatEffects {
       });
       this.hitStop(false);
     }
-    this.scene.tweens.timeScale = 0;
-    this.scene.time.delayedCall(HIT_STOP_MS, () => {
-      this.scene.tweens.timeScale = 1;
-    });
+    holdBeat(this.scene, HIT_STOP_MS);
   }
   private hitStop(hard: boolean) {
     this.scene.cameras.main.shake(hard ? 140 : 90, hard ? 0.004 : 0.002);
@@ -140,10 +138,7 @@ export class CombatEffects {
       "hurt",
     );
     // Everything holds for a beat, then flies.
-    this.scene.tweens.timeScale = 0;
-    this.scene.time.delayedCall(HIT_STOP_MS, () => {
-      this.scene.tweens.timeScale = 1;
-    });
+    holdBeat(this.scene, HIT_STOP_MS);
   }
   /** The wide swing itself: a blade trail that follows the body round,
    * half the circle or all of it, drawn on the pixel grid. */
@@ -232,8 +227,7 @@ export class CombatEffects {
     this.scene.cameras.main.shake(190, 0.007);
     void gameAudio()?.sound(strike("blunt", "soil", "thud", true), "strike");
     if (!effect.creatures?.length) {
-      this.scene.tweens.timeScale = 0;
-      this.scene.time.delayedCall(HIT_STOP_MS, () => (this.scene.tweens.timeScale = 1));
+      holdBeat(this.scene, HIT_STOP_MS);
     }
   }
   private aimMark?: Phaser.GameObjects.Graphics;
@@ -399,10 +393,7 @@ export class CombatEffects {
     if (!player) return;
     this.burst(player.x, player.y - 10, BLOOD, 6);
     this.number(player.x, player.y - 30, String(damage), 0xff6a55, 2);
-    this.scene.tweens.timeScale = 0;
-    this.scene.time.delayedCall(HIT_STOP_MS, () => {
-      this.scene.tweens.timeScale = 1;
-    });
+    holdBeat(this.scene, HIT_STOP_MS);
   }
   private tell(id: string, seconds: number) {
     const image = this.view.entityAt(id);

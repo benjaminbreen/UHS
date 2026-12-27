@@ -35,6 +35,38 @@ const herdersOnly = (k: GarmentKit): GarmentKit =>
 
 export const westAsiaNorthAfrica: readonly GarmentKit[] = [
   {
+    id: "egypt-linen",
+    label: "Egypt · white linen and bare heads",
+    scope: { years: [-3100, -332], bounds: [24, 21, 36, 32] },
+    garment: [
+      { value: "loincloth", weight: 6, sex: ["male"] },
+      { value: "tunic", weight: 3, sex: ["male"] },
+      { value: "long-tunic", weight: 8, sex: ["female"] },
+      { value: "wrap", weight: 2, sex: ["female"] },
+    ],
+    headwear: [{ value: "none", weight: 9 }, { value: "band", weight: 2 }],
+    material: [{ value: "linen" }],
+    // Linen takes dye badly: nearly all of it stayed the colour of the flax or was bleached in the sun.
+    dye: [
+      { value: "bleached", weight: 6 },
+      { value: "undyed", weight: 6 },
+      { value: "greige", weight: 2 },
+      { value: "ochre", weight: 1 },
+      { value: "madder", weight: 1, means: ["wealthy"] },
+      { value: "indigo", weight: 1, means: ["wealthy"] },
+    ],
+    // The broad collar of faience beads on both sexes; an amulet on a cord for those without one.
+    neck: [{ value: "collar", weight: 8, means: ["wealthy", "elite"] }, { value: "collar", weight: 3, ages: ["youth", "adult", "elder"] },
+      { value: "pendant", weight: 3 }, { value: "beads", weight: 2, sex: ["female"] }, { value: "none", weight: 5, means: ["poor", "common"] }],
+  },
+  {
+    // Phrygians, Thracians and their neighbours, as Greek painters and Persian reliefs show them.
+    id: "phrygian-cap",
+    label: "Anatolia and Thrace · the soft pointed cap",
+    scope: { years: [-900, 300], bounds: [22, 36, 44, 45], except: [[19, 34, 25.3, 40.3]] },
+    headwear: [{ value: "phrygian", weight: 4, sex: ["male"], share: 0.4 }],
+  },
+  {
     id: "wana-ancient",
     label: "West Asia & North Africa · linen and the draped cloth",
     scope: { years: [-1000000, 650], cultures: ["north-african-west-asian"] },
@@ -260,6 +292,8 @@ export const westAsiaNorthAfrica: readonly GarmentKit[] = [
     over: [{ value: "cloak", weight: 6 }, { value: "none", weight: 3 }],
     material: [{ value: "wool", weight: 5 }, { value: "cotton", weight: 4 }],
     dye: [{ value: "undyed", weight: 6 }, { value: "soot", weight: 4 }, { value: "indigo", weight: 3 }, { value: "bark", weight: 2 }],
+    // A woman's savings worn as strings of coins and silver.
+    neck: [{ value: "strings", weight: 4, sex: ["female"], ages: ["adult", "elder"] }, { value: "pendant", weight: 2 }, { value: "beads", weight: 2, sex: ["female"] }, { value: "none", weight: 5 }],
   }),
   herdersOnly({
     // Tuareg men veil the face with the tagelmust, the indigo staining the
@@ -268,10 +302,13 @@ export const westAsiaNorthAfrica: readonly GarmentKit[] = [
     label: "Tuareg · the indigo veil",
     scope: { years: [500, 1950], bounds: [-4, 16, 12, 26] },
     garment: [{ value: "robe", weight: 6 }, { value: "open-robe", weight: 3 }, { value: "dress", weight: 5, sex: ["female"] }],
-    headwear: [{ value: "veil", weight: 9, sex: ["male"], ages: ["adult", "elder"] }, { value: "wrap", weight: 4, sex: ["male"] }, { value: "headscarf", weight: 7, sex: ["female"] }],
+    // The tagelmust: a man veils his mouth from manhood; women go unveiled.
+    headwear: [{ value: "turban", weight: 9, sex: ["male"], ages: ["adult", "elder"] }, { value: "wrap", weight: 4, sex: ["male"] }, { value: "headscarf", weight: 7, sex: ["female"] }],
+    mask: [{ value: "litham", weight: 9, sex: ["male"], ages: ["adult", "elder"] }, { value: "none", weight: 1 }],
     leggings: [{ value: "wide", weight: 7 }],
     footwear: [{ value: "sandals", weight: 8 }],
-    neck: [{ value: "beads", weight: 3 }, { value: "none", weight: 4 }],
+    // The cross of Agadez and leather amulet cases.
+    neck: [{ value: "pendant", weight: 4 }, { value: "beads", weight: 2 }, { value: "none", weight: 3 }],
     sidearm: [{ value: "sword", weight: 2, sex: ["male"], means: ["common", "wealthy"] }, { value: "none", weight: 6 }],
     dye: [{ value: "indigo", weight: 8 }, { value: "undyed", weight: 3 }, { value: "soot", weight: 2 }],
   }),

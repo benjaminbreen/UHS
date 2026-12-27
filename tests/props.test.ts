@@ -16,6 +16,7 @@ import type { WorldSetting } from "../src/content/geography/types";
 import { eras } from "../src/content/history/dates";
 import { describe, it, expect } from "vitest";
 import { about } from "../src/content/props/about";
+import { senseLine } from "../src/content/props/senses";
 import {
   createSession,
   createSettingSession,
@@ -23,6 +24,7 @@ import {
   Runtime,
 } from "../src/runtime/session";
 import {
+  facingPropFrame,
   propKit,
   propDefs,
   propVisualCells,
@@ -70,6 +72,56 @@ function fixture() {
   return { e, pot, stick };
 }
 describe("interactive props", () => {
+  it("passes on one witnessed pickup once, keeping the owner distinct from the witness", () => {
+    const { e, pot } = fixture(), s = e.state;
+    const [owner, witness, listener] = s.actors.filter((a) => a.kind === "human");
+    s.actors = [owner, witness, listener];
+    pot.owner = owner.id;
+    for (const a of [owner, witness]) {
+      a.pos = { ...pot.pos, y: pot.pos.y + (a === owner ? 1 : -1) };
+      a.trust = 1;
+      a.age = 72;
+    }
+    listener.pos = { ...pot.pos, x: pot.pos.x + 30 };
+    listener.trust = 1;
+    expect(interaction(e, pot, "pickup").status).toBe("completed");
+    expect(owner.trust).toBe(-7);
+    const story = { act: "made off with", object: "test pot", victim: owner.id };
+    expect(owner.word).toMatchObject([{ ...story, tone: -8 }]);
+    expect(witness.word).toMatchObject([{ ...story, tone: -4 }]);
+    expect(s.complaints?.find((c) => c.by === owner.id)?.story).toMatchObject({ ...story, tone: -4 });
+    expect(s.complaints?.find((c) => c.by === witness.id)?.story).toMatchObject({ ...story, tone: -4 });
+    const pass = (a: typeof owner) => (e as unknown as { pass(...args: unknown[]): void }).pass(a, listener, s.clock, true);
+    pass(owner);
+    pass(witness);
+    expect(listener.word).toMatchObject([{ ...story, hops: 1 }]);
+    expect(listener.trust).toBe(-1);
+  });
+  it("warns before taking a fisher's baskets, even when helping with the catch", () => {
+    const { e, pot } = fixture(), s = e.state;
+    const owner = s.actors.find((a) => a.kind === "human")!;
+    owner.name = "Geetha";
+    owner.role = "Fisher";
+    owner.pos = { ...pot.pos, y: pot.pos.y + 1 };
+    owner.trust = 1;
+    Object.assign(pot, { name: "Baskets for the fresh catch", prop: "basket", inventory: {} });
+    s.objects = [pot];
+    s.asks = [{ id: "catch", kind: "help", by: owner.id, what: "fish with hand lines", meet: owner.work, accepted: true, at: s.clock, until: s.clock + 86400 }];
+    const rt = new Runtime(e, { cacheTerrain: false });
+    const label = () => propAffordances(s, pot, true).find((a) => a.command.type === "interact" && a.command.action === "pickup")!.label;
+    expect(label()).toBe("Pick up");
+    pot.owner = s.player.id;
+    expect(label()).toBe("Pick up");
+    pot.owner = owner.id;
+    rt.emit();
+    expect(label()).toBe("Steal Geetha's baskets for the fresh catch");
+    expect(rt.verbs().alternate?.label).toBe(label());
+    expect(owner.trust).toBe(1);
+    expect(interaction(e, pot, "pickup").status).toBe("completed");
+    expect(owner.trust).toBe(-7);
+    expect(s.asks).toHaveLength(1);
+    rt.dispose();
+  });
   it("ships twelve distinct equipment objects with shared uses and individual art", () => {
     expect(Object.keys(equipmentProps)).toHaveLength(12);
     expect(new Set(Object.values(equipmentProps).map(d=>d.name)).size).toBe(12);
@@ -99,6 +151,20 @@ describe("interactive props", () => {
     expect(propDefs.ironPanBrazier.breakable).toBe("metal");
     expect(useOf(propDefs.brazier.family)?.use).toBe(useOf(propDefs.ironPanBrazier.family)?.use);
     expect(useOf(propDefs.joinerBench.family)?.use).toBe("craft");
+  });
+  it("faces a support or load without changing the construction or losing its shadow", () => {
+    const at = { x: 7, y: 3 };
+    for (const family of ["spade", "rake", "pitchfork", "wheelbarrow"]) for (const variant of [0, 1, 2]) {
+      const base = `study-propb-${family}-${variant}`;
+      for (const [x, y, side] of [[3, 2, "west"], [9, 3, "east"], [7, 8, "south"], [8, 0, "north"]] as const) {
+        const frame = facingPropFrame(base, at, { x, y });
+        expect(frame).toBe(`${base}-${side}`);
+        expect(propAtlas.frames).toHaveProperty(frame);
+        for (const phase of lighting) expect(propShadows.frames).toHaveProperty(`${phase.id}:${frame}`);
+      }
+      expect(facingPropFrame(base, at, at)).toBe(base);
+      expect(facingPropFrame(base, at)).toBe(base);
+    }
   });
   it("bounds named equipment by date and preserves both eligible constructions", () => {
     const s={culture:"european",year:100,settlement:"village"} as WorldSetting;
@@ -575,15 +641,16 @@ it("preserves planned market pitches and furniture while keeping optional stores
   const store: WorldObject = { id: "house-store", name: "Store", kind: "container", sprite: "basket",
     pos: { x: 12, y: 4, space: "outside" }, inventory: {} };
   const yardStore: WorldObject = { ...store, id: "yard-store", pos: { x: 24, y: 24, space: "outside" } };
+  const wharfStore = { ...store, id: "wharf-store", pos: { x: 40, y: 40, space: "outside" } };
   const workStore: WorldObject = { ...store, id: "work-store", pos: { x: 14, y: 4, space: "outside" }, inventory: { grain: 7 } };
   const world = { generatorVersion: 3, pack: { ...packs.roman, year: 1888,
     setting: { ...packs.roman.setting, settlement: "city" } },
-    settlements: [], places: [], initialActors: [], initialObjects: [pitch, bench, store, yardStore, workStore],
+    settlements: [], places: [], initialActors: [], initialObjects: [pitch, bench, store, yardStore, workStore, wharfStore],
     households: [{ storeId: workStore.id, residence: "home", members: ["smith"] }],
     spawn: { x: 0, y: 0, space: "outside" },
     terrain: () => "paving", decoration: () => undefined,
     topography: (x: number, y: number) => ({ height: 0, surface: "grass", feature: "paving",
-      pavement: x >= 18 && y >= 18 ? "yard" : "footway" }),
+      wharf: x >= 36 && y >= 36, pavement: x >= 18 && y >= 18 ? "yard" : "footway" }),
     blocked: (x: number, y: number) => x === 4 && y === 4,
   } as unknown as WorldModel;
   withProps(world, "public-ground");
@@ -682,7 +749,7 @@ it("pairs regional yard kits with era-authentic shelters, granaries, and garden 
   expect(kyoto.buildings).toContain("granary-kura");
 });
 
-it("keeps broad yard props clear of houses and one another", () => {
+it.runIf(!!process.env.FULL)("keeps broad yard props clear of houses and one another", () => {
   const cases = process.env.FULL ? [["Congo 1500", "yard-clearance"], ["Bronze Age Denmark", "a"]] : [["Bronze Age Denmark", "a"]];
   for (const [query, seed] of cases) {
     const resolved = resolveSetting(query) as any;
@@ -729,7 +796,7 @@ it("keeps trade works with their trade and yard props off house platforms", () =
       expect(!!world.topography?.(q.x, q.y)?.plinth, `${o.id} on a platform`).toBe(false);
 });
 
-it("houses a household's hens in a henhouse: in at dusk, eggs by morning", () => {
+it.runIf(!!process.env.FULL)("houses a household's hens in a henhouse: in at dusk, eggs by morning", () => {
   const resolved = resolveSetting("A farmer in Normandy, 1300") as any;
   expect(resolved.error).toBeUndefined();
   // A seed whose yards have room for one: a cramped back yard keeps a coop instead.
@@ -749,9 +816,18 @@ it("houses a household's hens in a henhouse: in at dusk, eggs by morning", () =>
   e.syncFauna();
   const flock = e.state.fauna!.find((g) => g.house === mine!.id)!;
   expect(flock.members.length).toBeGreaterThan(1);
+  expect(flock.home).toMatchObject({x:mine.x+mine.w-1,y:mine.y+mine.h});
+  const own = e.state.fauna!.find((g) => g.speciesId === "chicken" && g.house && g.owner === "player")!;
+  expect(own, "the player keeps a flock at the henhouse").toBeDefined();
+  expect(own.members.length).toBeGreaterThan(1);
+  own.shut = true;
   const hour = () => (e.state.clock / 3600) % 24;
   for (let i = 0; i < 40 && !(hour() >= 23); i++) e.advance(1800);
   expect(flock.burrowed, "the hens have gone in").toBeGreaterThan(e.state.clock);
+  if (flock === own) {
+    while (hour() >= 23 || hour() < 5) e.advance(1800);
+    own.shut = false;
+  }
   for (let i = 0; i < 40 && !(hour() >= 8 && hour() < 9); i++) e.advance(1800);
   expect(flock.burrowed).toBeUndefined();
   expect(flock.eggs).toBeGreaterThan(0);
@@ -769,7 +845,6 @@ it("houses a household's hens in a henhouse: in at dusk, eggs by morning", () =>
   expect(e.state.player.inventory.eggs).toBe(laid);
   expect(flock.eggs).toBe(0);
   // The player's own: left open at night, sooner or later the fox gets one; shut, never.
-  const own = e.state.fauna!.find((g) => g.house && g.owner === "player")!;
   const coop = e.world.place(own.house!)!;
   e.state.player.pos = { x: coop.entrance.x, y: coop.entrance.y + 3, space: "outside" };
   const nights = (shut: boolean, most: number) => {
@@ -924,7 +999,9 @@ it("lets indoor props be picked up and carried outside, while stools and chairs 
   const rt = new Runtime(e, { cacheTerrain: false });
   const verbs = rt.verbs();
   expect(verbs.primary?.label).toBe(`Sit on the ${seat.name.toLowerCase()}`);
-  expect(verbs.alternate?.label).toBe(`Pick up ${seat.name.toLowerCase()}`);
+  expect(seat.owner).toBeTruthy();
+  expect(seat.owner).not.toBe(e.state.player.id);
+  expect(verbs.alternate?.label).toBe(`Steal the ${seat.name.toLowerCase()}`);
 
   // Primary (F) sits on the stool/chair.
   expect(rt.runVerb("primary")?.kind).toBe("use");
@@ -1169,4 +1246,15 @@ it("supports indoor fires with cooking, shuttered windows, spinning craft wheels
   expect(interaction(e, icebox, "look").status).toBe("completed");
   expect(e.signals.some((s) => s.kind === "say" && s.who === witness.id && /icebox/i.test(s.text))).toBe(true);
   expect(witness.trust).toBe(trustBefore - 1);
+});
+
+it("gives what a room smells or sounds like, by the piece, its state and the place", () => {
+  const at = { year: -580, hour: 10 };
+  expect(senseLine({ ...at, prop: "room-brazier", lit: true, style: "stand", profile: "mesopotamian-temple" })).toMatch(/cedar and juniper/);
+  expect(senseLine({ ...at, prop: "room-brazier", lit: true, style: "stand", tradition: "Hindu" })).toMatch(/Sandalwood and camphor/);
+  expect(senseLine({ ...at, prop: "room-brazier", lit: false, style: "stand" })).toBeUndefined();
+  expect(senseLine({ ...at, prop: "room-hearth", lit: true, hour: 12 })).toMatch(/cooking/);
+  expect(senseLine({ ...at, prop: "room-stock", lit: false, style: "fish" })).toMatch(/fish/);
+  expect(senseLine({ ...at, prop: "room-stool", lit: false })).toBeUndefined();
+  for (const prop of ["room-brazier", "room-offering", "room-well", "room-stock", "room-clock"]) expect(propDefs[prop], prop).toBeDefined();
 });

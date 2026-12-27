@@ -68,7 +68,10 @@ const styles: Record<Cut, Style | undefined> = {
 /** The cut as drawn: a queue replaces the person's own; a tonsure is a crop with the crown shaved. */
 const hairOf = (a: CharacterAppearance): Cut => {
   const d = a.wearing.hairdress;
-  return !d || d === "none" ? a.hair : d === "tonsure" ? "cropped" : d === "shaven" ? "bald" : d === "chonmage" ? "topknot" : d === "powdered" ? "tied" : d;
+  return !d || d === "none" ? a.hair : d === "tonsure" ? "cropped" : d === "shaven" ? "bald" : d === "chonmage" ? "topknot" : d === "powdered" ? "tied"
+    // Europe's dressed hair at sprite scale: curls to the chest, curls at the sides, hair built up, hair kept close.
+    : d === "periwig" ? "long" : d === "ringlets" || d === "hedgehog" || d === "rolls" ? "curls" : d === "fontange" || d === "pompadour" ? "beehive"
+    : d === "close-curls" || d === "crown-braid" || d === "side-buns" || d === "horns" ? "bun" : d === "braids" ? "braid" : d === "braid-loops" ? "queue" : d === "sidelock" ? "bald" : d;
 };
 
 /** Broad and round heads fill the 14-column box; the rest are two columns
@@ -84,9 +87,9 @@ const jaws: Record<NonNullable<CharacterAppearance["jaw"]>, [number, number][]> 
 };
 
 export const hides = {
-  all: new Set(["hood", "headscarf", "veil", "wrap", "turban", "wig", "helmet", "kabuto", "jaguar", "eagle", "nemes", "wimple", "hennin", "dastar"]),
+  all: new Set(["hood", "headscarf", "veil", "wrap", "turban", "wig", "helmet", "galea", "kabuto", "jaguar", "eagle", "nemes", "wimple", "hennin", "dastar", "keffiyeh", "headtie"]),
   top: new Set(["cap", "bowler", "flat-cap", "ball-cap", "brimmed", "conical", "fez", "top-hat", "nasal", "kettle", "official-cap",
-    "fedora", "boater", "cloche", "beret", "kerchief", "peaked-cap", "pith-helmet", "mian", "kanmuri", "tricorne", "bicorne", "gat", "capotain", "bork", "mobcap", "shako", "bearskin", "tam"]),
+    "fedora", "boater", "cloche", "beret", "kerchief", "peaked-cap", "pith-helmet", "mian", "kanmuri", "tricorne", "bicorne", "gat", "capotain", "bork", "mobcap", "shako", "bearskin", "tam", "morion", "phrygian", "bonnet", "fur-hat", "skullcap", "chullo", "eboshi"]),
 };
 
 function hash(s: string) {
@@ -743,7 +746,28 @@ const markPixels: Record<string, { at: [number, number][]; pair: boolean }> = {
   "forehead-mark": { at: [[6, 5], [7, 5]], pair: false },
   "nose-bar": { at: [[5, 7], [6, 7], [7, 7], [8, 7]], pair: false },
   "cheek-block": { at: [[2, 8], [3, 8], [2, 9], [3, 9]], pair: true },
+  moko: { at: [[2, 8], [3, 9], [2, 10], [4, 4], [6, 12]], pair: true },
+  "lip-chin": { at: [[6, 11], [7, 11], [6, 12], [7, 12]], pair: false },
+  "forehead-lines": { at: Array.from({ length: 6 }, (_, i) => [i + 4, 4] as [number, number]), pair: false },
+  "brow-dots": { at: [[3, 4], [5, 4]], pair: true },
+  kohl: { at: [[2, 6]], pair: true },
 };
+
+/** Lips painted a colour of their own. */
+export const LIP_PAINT: Record<string, string> = { goth: "#2c1a30", ganguro: "#eee4d6", rouge: "#b0242c", lipstick: "#b0242c", whitened: "#b0242c" };
+
+/** A face mark's cells as [column, row] on the doll's head in this view. */
+export function markCells(a: CharacterAppearance, view: View): [number, number][] {
+  const mark = a.adornment?.marks;
+  if (!mark || mark === "none" || !markPixels[mark] || view === "back" || view === "bq") return [];
+  const { at, pair } = markPixels[mark];
+  const all = pair ? [...at, ...at.map(([c, r]) => [13 - c, r] as [number, number])] : at;
+  // Turned, the face is drawn across fewer columns, and in profile only the near half shows.
+  return all.flatMap(([c, r]) => {
+    const col = view === "front" ? c : view === "q" ? Math.round(4 + (c / 13) * 9) : c > 7 ? -1 : Math.round(7 + c * 0.8);
+    return col < 0 ? [] : [[col, r] as [number, number]];
+  });
+}
 
 /** Ink, paint or raised scar, only where the face shows. */
 export function scarPixels(a: CharacterAppearance, view: View, sx: number): [number, number][] {
@@ -777,16 +801,9 @@ function injuryScar(h: Head, lo: number) {
 
 function marks(h: Head, lo: number) {
   const { s, a, view } = h;
-  const mark = a.adornment?.marks;
-  if (!mark || mark === "none" || !markPixels[mark]) return;
   const { X, Y } = local(h);
   const scar = a.adornment?.markStyle === "scar";
-  const { at, pair } = markPixels[mark];
-  const all = pair ? [...at, ...at.map(([c, r]) => [13 - c, r] as [number, number])] : at;
-  for (const [c, r] of all) {
-    // Turned, the face is drawn across fewer columns, and in profile only the near half shows.
-    const col = view === "front" ? c : view === "q" ? Math.round(4 + (c / 13) * 9) : c > 7 ? -1 : Math.round(7 + c * 0.8);
-    if (col < 0) continue;
+  for (const [col, r] of markCells(a, view)) {
     const row = r >= 8 ? r + lo : r;
     if (s.at(X(col), Y(row))?.mat !== SKIN) continue;
     if (scar) s.px(X(col), Y(row), SKIN, 4);
@@ -838,10 +855,10 @@ function mask(h: Head, lo: number) {
   const [c0, c1] = view === "front" ? [1, 12] : view === "q" ? [3, 14] : [6, 14];
   const eyes = view === "front" ? [[3, 4], [9, 10]] : view === "q" ? [[5, 6], [10, 10]] : [[9, 9]];
   const veil = a.wearing.mask;
-  if (veil === "ruband" || veil === "yashmak" || veil === "niqab" || veil === "haik" || veil === "grille") {
+  if (veil === "ruband" || veil === "yashmak" || veil === "niqab" || veil === "haik" || veil === "grille" || veil === "litham") {
     // Street veils: below the eyes, or the whole face with one eye left free, or a grille over it.
     // Row 7 is the lower half of the eye.
-    const from = veil === "yashmak" || veil === "niqab" ? 8 : 3;
+    const from = veil === "yashmak" || veil === "niqab" || veil === "litham" ? 8 : 3;
     const to = veil === "niqab" || veil === "ruband" ? end + 4 : end + 1;
     for (let r = from; r <= to; r++) {
       const narrow = veil === "niqab" && r > end + 1 ? r - end - 1 : 0;
@@ -904,6 +921,12 @@ function hairOrnament(h: Head, st: Style, lo: number) {
     for (const [a0, b0, a1, b1] of sticks) deco.mask.line(X(a0), Y(b0), X(a1), Y(b1), 1);
     if (!back) deco.span(-1, 3, 10);
     for (const [, , a1, b1] of sticks) s.px(X(a1), Y(b1), PLUME, 4);
+  } else if (kind === "feather") {
+    const c = view === "front" ? 9 : back ? 4 : 2;
+    deco.mask.line(X(c), Y(0), X(c + (view === "front" ? 1 : -1)), Y(-6), 1);
+  } else if (kind === "diadem") {
+    if (!back) deco.span(st.line - 1, view === "front" ? 2 : view === "q" ? 5 : 8, view === "front" ? 11 : 13);
+    if (view === "front") deco.set(6, st.line).set(7, st.line);
   } else if (kind === "ribbon") {
     const r = Math.min(st.back + lo - 1, 11);
     if (back) deco.span(r, 5, 8).set(5, r + 1).set(8, r + 1);
@@ -937,8 +960,16 @@ function hatTrim(h: Head) {
   const { s, a, view } = h;
   const trim = a.wearing.hatTrim;
   const at = hatBands[a.wearing.headwear];
-  if (!trim || trim === "none" || !at) return;
   const { X, Y, m } = local(h);
+  // A horsehair crest fore and aft over the bowl: a ridge end-on, a comb in profile.
+  if (trim === "feather" && a.wearing.headwear === "galea") {
+    const crest = m();
+    if (view === "front" || view === "back") crest.span(-5, 6, 7).span(-4, 6, 7);
+    else crest.span(-5, 4, 9).span(-4, 3, 10);
+    s.put(crest.mask, PLUME, { ring: "ink", shade: 0.4, light: 0.3, top: true });
+    return;
+  }
+  if (!trim || trim === "none" || !at) return;
   const back = view === "back" || view === "bq";
   if (trim === "ribbon" && at.band) {
     const [r, c0, c1] = at.band;
@@ -1165,6 +1196,53 @@ function headwear(h: Head, lo: number) {
       if (sideways) k.rows(4, [[-1, 2], [-1, 1]]);
       if (view === "back" || view === "bq") k.span(4, 0, 13);
       break;
+    case "galea":
+      k.span(-3, 5, 8).span(-2, 3, 10).span(-1, 1, 12).rows(0, [[0, 13], [0, 13], [0, 13]]);
+      // A guard down each cheek from in front, one over the ear in profile, the flange at the nape from behind.
+      if (view === "front") k.rows(3, [[0, 1], [0, 1], [0, 1], [1, 1]]).rows(3, [[12, 13], [12, 13], [12, 13], [12, 12]]);
+      else if (sideways) k.rows(3, [[2, 5], [2, 5], [3, 5], [3, 4]]).span(3, -1, 0);
+      else k.rows(3, [[0, 13], [-1, 14]]);
+      if (front) extra.span(2, sideways ? 4 : 1, 12);
+      break;
+    case "morion":
+      // A comb over a tall bowl; the brim dips at the sides and rises to a point fore and aft.
+      k.span(-5, 6, 7).span(-4, 5, 8).span(-3, 4, 9).rows(-2, [[3, 10], [3, 10], [3, 10], [3, 10]]).span(2, -1, 14);
+      if (sideways) k.set(-2, 1).set(15, 1).set(-3, 0).set(16, 0);
+      else k.span(3, -2, 0).span(3, 13, 15);
+      break;
+    case "skullcap":
+      k.span(-1, 4, 9).span(0, 2, 11).span(1, 1, 12);
+      break;
+    case "headtie":
+      // Wider than the head at the top, pleats meeting over the brow.
+      k.span(-6, 4, 9).rows(-5, [[2, 11], [0, 13], [-1, 14], [-2, 15], [-2, 15], [-1, 14], [0, 13], [0, 13]]);
+      if (front) extra.set(view === "front" ? 6 : 10, 1).set(view === "front" ? 7 : 10, 2);
+      break;
+    case "chullo":
+      k.span(-3, 6, 7).span(-2, 5, 8).span(-1, 4, 9).span(0, 2, 11).rows(1, [[1, 12], [0, 13], [0, 13]]);
+      // A flap down over each ear, and the pattern band.
+      if (view === "front" || view === "back") k.rows(4, [[-1, 0], [-1, 0], [-1, 0], [0, 0]]).rows(4, [[13, 14], [13, 14], [13, 14], [13, 13]]);
+      else k.rows(4, [[2, 5], [2, 5], [3, 5], [3, 4]]);
+      extra.span(2, 0, 13);
+      break;
+    case "eboshi":
+      // A band round the head and the tall cap standing on it, leaning back.
+      k.span(1, 1, 12).span(2, 0, 13);
+      if (sideways) k.rows(-7, [[2, 6], [1, 7], [1, 8], [1, 8], [2, 9], [2, 9], [3, 10], [3, 10]]);
+      else k.rows(-7, [[5, 8], [4, 9], [4, 9], [4, 9], [3, 10], [3, 10], [3, 10], [3, 10]]);
+      break;
+    case "phrygian":
+      k.span(-1, 5, 8).span(0, 3, 10).rows(1, [[1, 12], [0, 13], [0, 13]]);
+      // The point stands up and falls forward.
+      if (sideways) k.span(-2, 7, 10).span(-3, 9, 12).span(-2, 11, 13);
+      else if (front) k.span(-2, 5, 8).span(-3, 5, 8).span(-1, 5, 8);
+      else k.span(-2, 5, 8);
+      break;
+    case "fur-hat":
+      // A cloth crown inside a deep band of fur.
+      k.span(-4, 5, 8).span(-3, 3, 10).span(-2, 2, 11).rows(-1, [[-1, 14], [-1, 14], [-1, 14], [-1, 14]]);
+      extra.span(-4, 5, 8).span(-3, 4, 9).span(-2, 3, 10);
+      break;
     case "nasal":
       [[6, 7], [5, 8], [4, 9], [3, 10], [2, 11], [1, 12], [0, 13], [0, 13]].forEach(([c0, c1], i) => k.span(i - 4, c0, c1));
       // The bar down over the nose.
@@ -1293,6 +1371,7 @@ function headwear(h: Head, lo: number) {
       else if (view !== "front") extra.mask.line(X(tip), Y(-11), X(6), Y(13), 3);
       break;
     }
+    case "bonnet":
     case "mobcap": {
       // Gathered linen over the crown, set back so the hair shows at the brow, a frill at the edge.
       const spans = headSpans(h);
@@ -1301,7 +1380,7 @@ function headwear(h: Head, lo: number) {
       if (view === "front") for (let r = 2; r <= 5; r++) k.span(r, spans[r][0] - 1, spans[r][0]).span(r, spans[r][1], spans[r][1] + 1);
       else if (view === "back" || view === "bq") for (let r = 2; r <= 6; r++) k.span(r, spans[r][0], spans[r][1]);
       else for (let r = 2; r <= 6; r++) k.span(r, spans[r][0], 4);
-      ring = "line";
+      if (hat === "mobcap") ring = "line";
       break;
     }
     case "capotain":
@@ -1328,6 +1407,7 @@ function headwear(h: Head, lo: number) {
       break;
     case "hood":
     case "headscarf":
+    case "keffiyeh":
     case "kerchief":
     case "wimple":
     case "veil": {
@@ -1359,6 +1439,8 @@ function headwear(h: Head, lo: number) {
       if (view === "front") for (let r = brow; r <= chin; r++) for (let x = 2 + cheek; x <= 11 - cheek; x++) if (!(r === chin && (x < 4 || x > 9))) k.mask.clear(X(x), Y(r));
       if (view === "q") for (let r = brow; r <= chin; r++) for (let x = 5 + cheek; x <= 14; x++) if (!(r === chin && x < 6 + cheek)) k.mask.clear(X(x), Y(r));
       if (view === "side") for (let r = brow; r <= chin; r++) for (let x = 7; x <= 14; x++) k.mask.clear(X(x), Y(r));
+      // The cord round the crown.
+      if (hat === "keffiyeh") extra.span(1, 0, 13);
       break;
     }
     case "visor": {
@@ -1427,7 +1509,7 @@ function headwear(h: Head, lo: number) {
   if (!extra.mask.empty()) {
     const accent = hat === "fillet" || hat === "turban" || hat === "kabuto" || hat === "eagle" || hat === "nemes" || hat === "shako" || hat === "bearskin" ? METAL : TRIM;
     // Felt hats carry a band of the same felt, darker; a boater's is ribbon.
-    const self = ["flat-cap", "ball-cap", "fedora", "cloche", "pillbox", "beret"].includes(hat);
+    const self = ["flat-cap", "ball-cap", "fedora", "cloche", "pillbox", "beret", "keffiyeh", "headtie"].includes(hat);
     s.put(extra.mask, hat === "plume" || hat === "jaguar" || hat === "mian" || hat === "hennin" ? WHITE : hat === "dastar" ? HAT : self ? HAT : accent, {
       ring: hat === "plume" || hat === "fez" ? "ink" : hat === "hennin" ? "line" : "none",
       shade: 0.3,

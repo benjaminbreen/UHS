@@ -7,6 +7,23 @@ generator turns it into a world. Entry files: `src/content/geography/types.ts`
 
 ## From prompt to setting
 
+The title screen and **New world** use the same form in `src/ui/Splash.tsx`.
+**Describe a life** accepts several lines. Choosing an example fills the field.
+**Create my start** or Enter sends the description to World Weaver. Shift+Enter
+adds a line. **Edit** keeps the result until the description changes.
+**Another version** sends the same request and the previous opening to Luna.
+It asks for a different opening and gives the new life a fresh seed.
+**Create offline** previews the local match and flags missing details before play.
+When World Weaver is unavailable, the form opens in offline mode.
+
+The suggested life, **Someone else** and **More starts** run locally. More starts
+holds the atlas, manual fields, family suggestions, curated lives and random
+start preferences. **Copy link** on arrival puts the setting, cast, opening,
+seed and pace in the URL fragment. Opening the link offers that life locally.
+It starts at the beginning, with no progress from the sender. Anyone with
+the link can read the scenario. Before generation the link shares only the
+description and pace.
+
 - **Procedural.** `src/content/geography/resolve.ts` reads bundled place names,
   period words, dates, roles and seasons offline. Exact dates beat period
   words; a period picks a year from its range with the world seed. Years are
@@ -21,7 +38,11 @@ generator turns it into a world. Entry files: `src/content/geography/types.ts`
   different office for the same person: “Senator Richard Nixon” opens in the
   Senate chamber. Its desks follow the [Senate seating plans](https://www.senate.gov/art-artifacts/decorative-art/furniture/senate-chamber-desks/content/choosing-seats.htm).
   Visitors use the venue entrance. The setup preview shows the opening room.
-  Unrecognised details are flagged, not dropped.
+  An explicit sex or age ("aged 24", "24-year-old") applies to the player.
+  Starts support ages 18–90. An age outside that range gets a partial match
+  with a generated adult, not a different historical year. Where the local
+  profiles support it, "free Black" fixes the player's community and free
+  status without changing the town's population. Unsupported details are flagged.
   A prompt may also ask for a lasting condition ("a blind beggar", see
   `docs/LIVES.md`) and the first day's weather: snow, blizzard, hail,
   thunder, rain, a dust storm or sun. Snow opens in winter, hail in spring and
@@ -32,32 +53,84 @@ generator turns it into a world. Entry files: `src/content/geography/types.ts`
   ordinary. A role with no place ("car thief", "a thief") gets a city and
   year inside that work's dates and region. Words for a vessel ("astronaut",
   "cosmonaut") go aboard it, but count as unrecognised before its date.
-- **World Weaver.** If the local matcher cannot resolve a request, the optional
+- **Authored starts.** `src/content/geography/authored-starts.ts` lists starts
+  asked for by name: "death of Socrates", "Ides of March", "last day of
+  Pompeii", "Ea-nasir", "Great Fire of London", "Apollo 8", "Versailles",
+  "Lincoln's last day", "Kon-Tiki", "Alexander Selkirk", "tomb robber",
+  "Paris exposition", "Chicago world's fair". A row is the keys, a prompt the
+  parser already places and stages, optionally who the player is, and a
+  hand-written `brief` in the shape World Weaver returns (hook, choices, aim,
+  kin, figures, tidings, moment). The whole prompt must be a key, so "Versailles
+  1750" is still an ordinary description. The Overlook's opening is
+  `overlookBrief` in the same file.
+- **World Weaver.** By default a submitted description goes to the optional
   `/api/world-weaver` endpoint (`server/world-weaver.ts`, Vercel handler
-  `api/world-weaver.ts`) interprets it into the same fields, including
-  coordinates for places outside the catalog. It uses `OPENAI_API_KEY` and
+  `api/world-weaver.ts`), even when the local matcher recognises it. The model
+  can supply coordinates for places outside the catalog. An explicit situation
+  recognised locally supplies its terrain, camp and head count. A keyword
+  start the matcher marks `authored` is returned as matched, with no model
+  call: the Overlook Hotel ("the shining", "redrum"), a film, play or kind
+  of theatre typed alone ("kabuki", "watching Casablanca"), and the rows of
+  `authored-starts.ts` (below). A room named
+  locally ("in a tavern") becomes `startIn` unless the model stages its own
+  moment. The model is told what the local reading will stage (underground,
+  aboard, a camp, a named house or fair, a room) so its hook fits. The endpoint uses `OPENAI_API_KEY` and
   `UHS_WORLD_WEAVER_MODEL` (default `gpt-6-luna`), is on when the key is set
   unless `UHS_WORLD_WEAVER_ENABLED=0`, and checks
   `UHS_WORLD_WEAVER_ACCESS_CODE` (`UHS_CLASSROOM_CODE` is an alias). Never give
   keys a `VITE_` prefix. The setting is saved whole, so replay never calls the
   model again. Tests inject a fake provider. It fills `condition` and
   `weather` like the parser, and falls back to the parser's reading of them.
+  Each generated life has an immediate problem and two or three responses
+  in Today. Each branch includes a timed follow-up, its two possible actions
+  and what happens if the player misses it. Both decisions come from the
+  same request. Luna can change the first companion's trust by one, give or
+  take one coin or loaf, or shift a capsule's splashdown by 90 minutes.
+  In a capsule, the action bar suggests things to do in flight and switches
+  to recovery prompts at splashdown.
   For a particular scene ("Socrates about to drink the hemlock") it also
   returns `brief.moment`: a kind of room, who of the named kin and figures is
   there, and what they are doing. `Engine.startMoment` starts the player in the
   nearest building of that kind (their own house if the town has none) with
   those people standing round for three hours, and the life then draws no plot
-  and seeds no ailments, and that day has no work card. The room is the town's
-  ordinary interior of that kind, so a prison is a public hall. Each figure
+  and seeds no ailments, and that day has no work card. A voyage, complex
+  or camp takes precedence over a suggested room. Each figure
   carries an age, a `tie` to the player and an `about` line onto their
   stand-in (`Actor.figure`); `dialogueContext` tells them who the player is,
   the day's hook and, for a documented figure, to answer as that real person.
+- **From your family.** The "Start from your family" panel in More starts
+  (`src/ui/FamilyStart.tsx`) takes a surname, the place a side of the family
+  lived and a decade, and `suggestAncestors` (`src/content/ancestry/`) offers
+  up to three communities that family plausibly belonged to, each with
+  procedural start prompts. It runs offline and stores nothing. The score is
+  place × Census group × surname evidence: destination weights from the 64
+  curated entries in `communities.json`, the 2010 Census surname file's
+  race/Hispanic shares, curated surname lists, Matheson's 1890 Irish birth
+  index and spelling rules (`surname.ts`). `scripts/ancestry/build_tables.py`
+  builds the two `*.generated.json` tables from the downloaded sources named in
+  its header. The community histories, destination weights and surname lists
+  are model-drafted from general knowledge and have not been checked against
+  sources. Each start carries coordinates (`at`), a town name (`place`) and a
+  livelihood id (`work`), so it loads without reading the sentence; its first
+  words stay as the role. A start also sets the typed surname (`familyName`)
+  and the naming community (`NAMING` in `FamilyStart.tsx`); homeland starts and
+  starts before 1750 are named from the place instead.
 - **Places.** `src/content/geography/places.ts` holds featured anchors and
   aliases over the generated Natural Earth catalog (`places.generated.json`,
   built by `npm run prepare:atlas`). Catalog rank is modern prominence;
   `src/content/settlements/urban-form/` and `src/content/geography/onsets.ts`
   date it down (when a place can be a town, when farming began). Before the
-  farming onset a place is a camp.
+  farming onset a place is a camp. A prompt that names no catalog place is
+  tried against `historic-places.generated.json`: the dated towns of the travel
+  gazetteer the catalog lacks (Uruk, Pompeii, Carthage), built from the
+  settlement bands by `node scripts/prepare-historic-places.mjs`. Such a place
+  takes its town rank from its own dated record, and a dated prompt must fall
+  within its life.
+- **Work.** A prompt that names a place and time but no work starts as someone
+  who works there, drawn as a random start draws it (`localWork` in
+  `resolve.ts`), kept to work that leaves the start in the place named. A
+  share of city starts still open at court or in the covered market. "Traveler" is
+  for a prompt that asks for one, or names work the place does not have.
 - **Content.** `src/content/geography/pack.ts` adapts a setting to the content
   and art packs. Buildings, households, props and labels resolve from
   coordinates and year; the twelve cultural families are fallbacks that dated

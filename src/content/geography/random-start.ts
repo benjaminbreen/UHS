@@ -1,14 +1,17 @@
 import { atBerth, berthFor } from "./regions/ports";
 import { places } from "./places";
 import population from "./population.generated.json" with { type: "json" };
-import { settingFor, tillersHome, watersidePlace } from "./resolve";
+import { localWork, settingFor, tillersHome, watersidePlace, WATERSIDE_WORK } from "./resolve";
 import { populateCharacter } from "./character";
 import { resolveCharacterContext, sexOdds } from "../characters/resolve";
 import { livelihoodById } from "../characters/livelihoods";
 import { pickMarketStart } from "../fairs";
+import { worksitesFor } from "../settlements/worksites";
+import { HOSPITAL_ROLES } from "../settlements/worksites/hospitals";
+import { MONASTIC_PROFILES, monasticKindForRandom } from "../settlements/monasteries";
+import { PLAGUES, type RequestedAilment } from "../health/ailments";
 import { workplaceFor } from "../characters/workplace";
 import { characterSex } from "../characters/generate";
-import { asOfficiant } from "../characters/officiant";
 import { industrialized } from "../settlements/modernity";
 import { cavePeople } from "../caves/people";
 import { personFits, sewerPeople, startTimes } from "../sewers";
@@ -300,28 +303,145 @@ export function randomStartFromDraws(
       return { seed, setting };
     }
   }
+  if (!workingBerth) {
+    const inst = institutionStart(base, year, town, sex, mode, seed, unit(draws[1] ?? 0));
+    if (inst) return { seed, setting: inst };
+  }
   // The work available here, rather than a fixed five; a Kyoto start can be a
   // dyer and a Manchester one a match worker.
-  const work = resolveCharacterContext(base).livelihoods.flatMap(l => {
-    const kit = l.fromBeliefs ? asOfficiant(l,base,seed,"player") : l;
-    return kit ? [kit] : [];
-  }).filter(l=>{
-    if (sexOdds(l, sex) === 0) return false;
+  const chosen = localWork(base, seed, unit(draws[1] ?? 0), (l) => {
     if (!workingBerth) return true;
     const workplace=l.workplace ?? workplaceFor(l.activity);
     return l.id!=="fisher" && workplace!=="field" && workplace!=="pasture";
   });
-  const weight = (l: (typeof work)[number]) => (l.weight ?? 1) * sexOdds(l, sex);
-  let pick = unit(draws[1] ?? 0) * work.reduce((sum, l) => sum + weight(l), 0);
-  const chosen = work.find(l=>(pick-=weight(l))<0) ?? work[work.length-1];
   const role=chosen.label;
   if (port && chosen.id==="dockworker" && base.placeId!==port.siteId)
     base={...settingFor(atBerth(portPlace,port),year),settlementPattern:"waterfront"};
-  else if(base.settlementPattern!=="waterfront" && ["fisher","boatman","ferryman","boatwright","shipwright","dockworker"].includes(chosen.id))
+  else if(base.settlementPattern!=="waterfront" && WATERSIDE_WORK.includes(chosen.id))
     base=bankDistrict();
   const setting = populateCharacter({ ...base, role, settlement: tillersHome(base, role),
     ...(chosen.fromBeliefs ? {brief:{...base.brief,work:chosen.id}} : {}) }, seed);
   return { seed, setting };
+}
+
+const HOSPITAL_STAFF_ROLES = new Set<string>(HOSPITAL_ROLES);
+const EDU_STAFF_ROLES = new Set(["schoolteacher", "professor", "scholar", "librarian", "astronomer", "botanist", "scientist"]);
+const PATIENT_AILMENTS: readonly RequestedAilment[] = ["fever", "cough", "flux", "break"];
+
+function institutionStart(
+  base: ReturnType<typeof settingFor>,
+  year: number,
+  town: boolean,
+  sex: ReturnType<typeof characterSex>,
+  mode: StartMode,
+  seed: string,
+  workDraw: number,
+) {
+  const hasHospital = town && worksitesFor(base).some((w) => w.kind === "hospital");
+  const isPlague = hasHospital && PLAGUES.some((p) =>
+    year >= p.years[0] && year <= p.years[1] &&
+    base.lon >= p.bounds[0] && base.lat >= p.bounds[1] && base.lon <= p.bounds[2] && base.lat <= p.bounds[3]);
+  const hasRuralSchool = !town && ((year >= 1870 && base.lon >= -125 && base.lon <= 146 && base.lat >= 24) || year >= 1950);
+
+  const hospStaff = !hasHospital ? 0 : year >= 1945 ? 0.05 : year >= 1850 ? 0.03 : mode === "any" ? 0.024 : 0.012;
+  const hospPatient = !hasHospital ? 0 : isPlague ? 0.04 : year >= 1945 ? 0.018 : year >= 1850 ? 0.012 : mode === "any" ? 0.012 : 0.008;
+  const eduStaff = town && year >= -2200
+    ? (year >= 1945 ? 0.04 : year >= 1850 ? 0.03 : year >= 1500 ? 0.02 : mode === "any" ? 0.022 : 0.012)
+    : hasRuralSchool ? (year >= 1945 ? 0.015 : 0.01) : 0;
+  const studentShare = town && year >= -400
+    ? (year >= 1945 ? 0.11 : year >= 1850 ? 0.07 : year >= 1500 ? 0.032 : mode === "any" ? 0.035 : 0.02)
+    : hasRuralSchool ? (year >= 1945 ? 0.075 : 0.045) : 0;
+  const monKind = town ? monasticKindForRandom(base) : undefined;
+  const monasticShare = !monKind ? 0 : mode === "any" ? 0.015 : 0.005;
+  const total = hospStaff + hospPatient + eduStaff + studentShare + monasticShare;
+  if (!total) return undefined;
+
+  const draw = random(seed, "institution-start");
+  if (draw >= total) return undefined;
+
+  const pickWeighted = <T extends { weight?: number }>(pool: T[]) => {
+    const w = (l: T) => Math.min(1.5, Math.max(0.5, l.weight ?? 1));
+    let pick = workDraw * pool.reduce((n, l) => n + w(l), 0);
+    return pool.find((l) => (pick -= w(l)) < 0) ?? pool[pool.length - 1];
+  };
+  const briefSex = sex !== "unspecified" ? { sex } : {};
+
+  if (draw < hospStaff) {
+    const ctx = resolveCharacterContext(base);
+    const pool = ctx.livelihoods.filter((l) => HOSPITAL_STAFF_ROLES.has(l.id) && sexOdds(l, sex) > 0);
+    const attendant = livelihoodById("hospital-attendant");
+    if (attendant && !pool.some((l) => l.id === attendant.id) && sexOdds(attendant, sex) > 0) pool.push(attendant);
+    if (!pool.length) return undefined;
+    const picked = pickWeighted(pool);
+    return populateCharacter(
+      { ...base, role: picked.label, characterName: picked.label, brief: { ...base.brief, work: picked.id, ...briefSex } },
+      seed,
+    );
+  }
+
+  if (draw < hospStaff + hospPatient) {
+    const chosen = (year < 1880
+      ? localWork(base, seed, workDraw, (l) => l.rank === "labouring" || l.rank === "destitute")
+      : undefined) ?? localWork(base, seed, workDraw);
+    const aRoll = random(seed, "hospital-patient-ailment");
+    const ailment: RequestedAilment = isPlague && aRoll < 0.5
+      ? "plague"
+      : PATIENT_AILMENTS[Math.floor(aRoll * PATIENT_AILMENTS.length)];
+    return populateCharacter(
+      {
+        ...base,
+        role: chosen.label,
+        ailment,
+        startIn: "hospital",
+        ...(chosen.fromBeliefs ? { brief: { ...base.brief, work: chosen.id } } : {}),
+      },
+      seed,
+    );
+  }
+
+  const ctx = resolveCharacterContext(base);
+  if (!ctx.capabilities.has("writing")) return undefined;
+
+  if (draw < hospStaff + hospPatient + eduStaff) {
+    const pool = ctx.livelihoods.filter((l) => EDU_STAFF_ROLES.has(l.id) && sexOdds(l, sex) > 0);
+    const teacher = hasRuralSchool ? livelihoodById("schoolteacher") : undefined;
+    if (!pool.length && teacher && sexOdds(teacher, sex) > 0) pool.push(teacher);
+    if (!pool.length) return undefined;
+    const picked = pickWeighted(pool);
+    return populateCharacter(
+      { ...base, role: picked.label, characterName: picked.label, brief: { ...base.brief, work: picked.id, ...briefSex } },
+      seed,
+    );
+  }
+
+  if (draw < hospStaff + hospPatient + eduStaff + studentShare) {
+    const student = ctx.livelihoods.find((l) => l.id === "student") ?? (hasRuralSchool ? livelihoodById("student") : undefined);
+    if (!student || sexOdds(student, sex) <= 0) return undefined;
+    return populateCharacter(
+      { ...base, role: student.label, characterName: student.label, brief: { ...base.brief, work: student.id, ...briefSex } },
+      seed,
+    );
+  }
+
+  if (monKind) {
+    const resolvedKind = sex === "female" && MONASTIC_PROFILES[monKind].tradition === "christian" ? "christian-convent" : monKind;
+    const profile = MONASTIC_PROFILES[resolvedKind];
+    if (sex !== "unspecified" && profile.sex !== sex) return undefined;
+    const role = profile.roles[Math.floor(workDraw * profile.roles.length)];
+    return populateCharacter(
+      {
+        ...base,
+        settlement: "city",
+        monastic: resolvedKind,
+        location: `${base.location} (${profile.label})`,
+        role,
+        characterName: role,
+        brief: { ...base.brief, work: "monastic", sex: profile.sex },
+      },
+      seed,
+    );
+  }
+  return undefined;
 }
 
 export function randomStart(mode: StartMode = "realistic") {

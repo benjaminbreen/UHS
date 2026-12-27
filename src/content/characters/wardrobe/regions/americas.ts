@@ -63,7 +63,6 @@ export const americas: readonly GarmentKit[] = [
       { value: "none", weight: 4 },
       { value: "cap", weight: 4 },
       { value: "band", weight: 4 },
-      { value: "wrap", weight: 3 },
       { value: "brimmed", weight: 2, livelihoods: ["farmer", "herder"] },
       { value: "fillet", weight: 2, means: ["wealthy"] },
       { value: "plume", weight: 2, means: ["wealthy"] },
@@ -160,7 +159,6 @@ export const americas: readonly GarmentKit[] = [
     headwear: [
       { value: "none", weight: 5 },
       { value: "band", weight: 4 },
-      { value: "wrap", weight: 3 },
       { value: "brimmed", weight: 2, livelihoods: ["farmer"] },
       { value: "plume", weight: 3, means: ["wealthy"] },
       { value: "fillet", weight: 2, means: ["wealthy"] },

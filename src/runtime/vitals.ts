@@ -7,6 +7,8 @@
  * session keeps a small snapshot there and the next load reads it back.
  */
 
+import { holdProfiler, profileReport, resetProfile } from "../render/perf-switches";
+
 type Counter = () => number;
 
 type Snapshot = {
@@ -38,6 +40,7 @@ export function vitalsEnabled() {
 /** The start screen's dev-mode box: the same switch as ?vitals=1. */
 export function setVitalsEnabled(on: boolean) {
   enabled = on;
+  profileFrames(on);
   try {
     if (on) localStorage.setItem(FLAG, String(Date.now() + STICKS_FOR_MS));
     else localStorage.removeItem(FLAG);
@@ -138,6 +141,42 @@ function write(force = false) {
   }
 }
 
+let releaseProfiler: (() => void) | undefined;
+
+/** Frame timing costs a few timer reads a frame, so it runs only while the
+ * readout is on or a measuring script asks for it. */
+function profileFrames(on: boolean) {
+  if (on === !!releaseProfiler) return;
+  if (!on) {
+    releaseProfiler!();
+    releaseProfiler = undefined;
+    for (const name of ["fps", "p95ms", "worstMs", "hitches"]) counters.delete(name);
+    return;
+  }
+  releaseProfiler = holdProfiler();
+  // One report serves all four counters of a snapshot.
+  let report = profileReport(), at = performance.now();
+  const frames = () => {
+    if (performance.now() - at > 900) (report = profileReport()), (at = performance.now());
+    return report;
+  };
+  watchCount("fps", () => frames().fps);
+  watchCount("p95ms", () => frames().p95);
+  watchCount("worstMs", () => frames().worst);
+  watchCount("hitches", () => frames().hitches);
+}
+
+/** Where the frames went: the slowest sections and the last few hitches. */
+export function frameReport() {
+  if (!releaseProfiler) return "";
+  const { sections, log } = profileReport();
+  const line = (parts: [string, number][]) => parts.map(([name, ms]) => `${name} ${ms.toFixed(1)}`).join(", ");
+  return [
+    `ms per frame: ${line(sections.slice(0, 6).map((s) => [s.name, s.mean]))}`,
+    ...log.map((hitch) => `${hitch.total.toFixed(0)} ms hitch: ${line(hitch.sections)}`),
+  ].join("\n");
+}
+
 /** The previous session's last snapshot, read once at install. */
 export function lastSession() {
   return previous;
@@ -171,7 +210,12 @@ export function installVitals() {
     now: currentVitals,
     last: lastSession,
     mark: markEvent,
+    // For a measuring script or a remote inspector: profile(true), play, frames().
+    profile: profileFrames,
+    frames: profileReport,
+    resetFrames: resetProfile,
   };
+  profileFrames(enabled);
 
   countWorkers();
   watchCount("domCanvas", () => document.getElementsByTagName("canvas").length);

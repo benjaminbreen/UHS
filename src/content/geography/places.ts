@@ -812,6 +812,8 @@ const aliases = new Set(
 const localNames: Record<string, string[]> = {
   "city-mwanza": ["lake victoria", "mwanza gulf"],
   "city-tokyo": ["edo"],
+  "city-kolkata": ["calcutta"],
+  "city-mumbai": ["bombay"],
   "city-luxor": ["thebes", "waset", "karnak"],
   "city-lahore": ["punjab", "punjab plains"],
   "city-new-orleans": ["mississippi delta", "lower mississippi"],

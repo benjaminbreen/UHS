@@ -51,7 +51,9 @@ export function edgeCrossings(
   for (let i = 0; i <= count + 1; i++) {
     const f =
       i <= count ? land.sample(...edgePoint(size, edge, i / count)) : undefined;
-    const wet = f && f.kind !== "sea" && f.water < 0;
+    // A delta's web differs on each side of the border; as crossings its
+    // stretches merged into rivers half a map wide.
+    const wet = f && f.kind !== "sea" && f.water < 0 && !f.web;
     if (wet) {
       if (start < 0) {
         start = i;

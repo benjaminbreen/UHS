@@ -1,8 +1,9 @@
 # Bicycles and motorcycles
 
 Seventeen kinds of machine, from the 1817 running machine to the sports
-motorcycle, each drawn procedurally, parked about towns of its period and
-ridable. They extend animal riding (`docs/FAUNA.md`, `src/core/riding.ts`):
+motorcycle, with the pulled rickshaw and the carried sedan chair and
+palanquin, each drawn procedurally, parked about
+towns of its period and ridable. They extend animal riding (`docs/FAUNA.md`, `src/core/riding.ts`):
 a ridden cycle is `player.riding` with a `cycle` field, so everything that
 already asks "is the player mounted" holds.
 
@@ -17,7 +18,8 @@ already asks "is the player mounted" holds.
 | Mount, park, spill, bell, pump, buy | `src/core/engine.ts` (`mount-cycle`, `cycle-spill`, `ring-bell`, `cycle-service`, `buy-cycle`) |
 | Input, momentum, skids, air tricks, sounds | `WorldScene.cycleInput` and the methods beside it |
 | Placement in towns | `parkCycles` in `src/world/v3/plan.ts` |
-| Passing riders | `wheelman`, `cyclist`, `motorcyclist` in `src/content/wayfarers.ts` |
+| Passing riders | `wheelman`, `cyclist`, `motorcyclist`, `rickshaw-puller` in `src/content/wayfarers.ts` |
+| The machine a trade starts with | `tradeCycle` in `src/core/cycles.ts`, stood by `Engine.standTradeMachine` |
 | Rack, pump and jump art | `scripts/art/props_b/kerbside.py` |
 
 ## The machines
@@ -44,6 +46,14 @@ two-to-one line), with the tread's width and the handlebar drawn across
 afterwards. A new kind drawn side-on gets its diagonals for nothing. The
 scene passes the eased eight-way facing, so a turn swings through the
 headings between, and a 360 in the air goes round all eight.
+
+Three kinds are `pulled`, worked on foot. The first is the rickshaw: the "rider" walks between its
+shafts in the doll's `pull` pose, and `rickshaw()` in the painter draws it in
+pixels behind them. Side-on the puller stands just ahead of the frame's
+anchor with the near shaft drawn over them. End-on the seat stands up the
+screen from the puller heading south and down it heading north, where its
+hood hides them to the shoulders. It is slow, does not hop, coast or spill,
+and its prompts say "Pull", "Take the shafts" and "Set it down".
 
 Review sheet: `npm run capture:characters -- cyclists`.
 
@@ -88,7 +98,40 @@ renames and gives a pump. From 1972 it lays a line of two jumps on open
 ground. Shop machines carry a `price` and the shopkeeper as `owner`; riding
 one off unpaid is theft like any other.
 
+The sedan chair and the palanquin are also `borne`: two carry them, and
+`chair()` draws both. A sedan chair is a closed box on two poles held at hand
+height (the `pull` pose); a palanquin hangs under one pole on the shoulder
+(the `bear` pose). A `sedan-chairman` gets the chair, as does a
+`palanquin-bearer` in China; elsewhere a bearer gets the palanquin, plain
+bamboo in Japan for the kago. The player takes the front. The object's `mate`
+names the actor who takes the back, made with the chair by
+`standTradeMachine` and held beside it by an errand. Lifting needs the mate
+within five cells ("It takes two to carry"). While the chair is up the mount
+records `cycle.mate`, the engine keeps that actor on the player's cell each
+tick (`bearStep`), and the scene hides their own figure and draws them at the
+rear pole from `CycleArt.mate`, a step out of time with the player. Setting
+it down stands the mate beside it again.
+
+A player whose trade works with a machine starts with one of their own
+(`owner: "player"`, id `player-machine`), stood beside them where the day
+opens out of doors or else by their door: a rickshaw puller's rickshaw from
+1869, an errand boy's carrier bicycle with its basket (1890 to 1960), a
+postman's from 1900, a courier's from 1895, a delivery rider's moped or
+bicycle, and a chairman's or bearer's chair with their mate standing by it. Where rickshaws plied for hire (`rickshawsAt`: Japan to 1945, China
+to 1950, south and south-east Asia) two wait at the upper edge of a paved
+square and can be taken out by anyone, and pullers pass on the roads.
+
 ## Not built
+
+- The cycle rickshaw. A puller after 1950 still gets the hand-pulled one.
+- A rickshaw or chair carries nobody. Fares are the day's work cards, not a
+  passenger on the seat.
+- Chairs for hire at a stand and passing chairs on the road. Only a player
+  in the trade has one.
+- The diagonals of the rickshaw and both chairs are the side view sheared,
+  and end-on a palanquin is hidden behind its bearers.
+- `study-propb-rickshaw-0`, the static sprite the Tokyo stands used, is still
+  in the prop atlas with nothing placing it.
 
 - The bicycle shop has no building frame of its own. It is one of the town's
   ordinary shops (a general dealer's where there is one), renamed, and known

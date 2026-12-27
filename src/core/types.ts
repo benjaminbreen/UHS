@@ -30,7 +30,7 @@ export type ItemDef = {
   sprite: string;
   value: number;
   /** A wearable: the slot it occupies and the look it adds when worn. */
-  wear?: { slot: WearSlot; look: Partial<CharacterAppearance["wearing"]>; ornament?: Pick<NonNullable<CharacterAppearance["adornment"]>, "ears" | "nose"> };
+  wear?: { slot: WearSlot; look: Partial<CharacterAppearance["wearing"]>; ornament?: Pick<NonNullable<CharacterAppearance["adornment"]>, "ears" | "nose" | "lip"> };
   /** Can be taken in hand. `strike` means it swings; `edge` means it cuts
    * rather than thumps. */
   hand?: { strike?: boolean; edge?: boolean; weapon?: "spear" };
@@ -110,7 +110,7 @@ export type Economy = {
   /** The player's place in today's work: stages done, on which day; how it
    * is going, what the wage has gained or lost, the lines kept from its
    * cards, and the card still waiting for an answer. */
-  work?: { day: number; stage: number; cart?: string; delivered?: boolean; quality?: number; pay?: number; lines?: string[]; card?: string; who?: string; done?: boolean; drawn?: number; catch?: number; landed?: Inventory; harvest?: number; since?: number; tubs?: number };
+  work?: { day: number; stage: number; cart?: string; delivered?: boolean; quality?: number; pay?: number; lines?: string[]; card?: string; who?: string; /** Where the waiting card happens, as its text names it. */ place?: string; done?: boolean; drawn?: number; catch?: number; landed?: Inventory; harvest?: number; since?: number; tubs?: number };
   /** The day the household plot was last seen to. */
   side?: number;
   /** The seasons the household's field was last sown and weeded, which the harvest pays back. */
@@ -354,7 +354,11 @@ export type Actor = {
   /** Passing through: off the map, and out of the snapshot, after `until`. */
   /** `train`: the pack animals the lead walker drives, as fauna. */
   /** `street`: the street trade whose round they walk. */
-  wayfarer?: { until: number; train?: { species: string; count: number }; street?: string };
+  workVisit?: string;
+  workedAt?: number;
+  workSeconds?: number;
+  workMaterial?: number;
+  wayfarer?: { until: number; workshop?:string; train?: { species: string; count: number }; street?: string };
   /** The bicycle or motorcycle they ride when out of doors. */
   cycle?: import("./cycles").CycleLook;
   plough?: { vehicle: string; step: number; at: number; resting?: boolean; sown?: number };
@@ -392,7 +396,7 @@ export type Actor = {
     precinct?: {
       id: string;
       name: string;
-      kind: "gov" | "palace" | "castle";
+      kind: "gov" | "palace" | "castle" | "customs" | "scholar";
       govId?: import("../content/settlements/government").GovComplexId;
       strict?: boolean;
       bureaucrat?: boolean;
@@ -449,7 +453,7 @@ export type WorldObject = {
   motor?: { facing: number; long: boolean; slim?: number; taken?: boolean; lastCall?: number; handled?: number; intakeDay?: number; delay?: number; yielding?: boolean };
   terminalVehicle?: "feeder" | "carrier";
   passage?: { destination: Point; back: boolean };
-  freight?: { store: string; call: number; local?: boolean; good?:"steel-coil"; boxes?: { picked: number; landed: number; hook: number; delivered: number; inbound: number } };
+  freight?: { store: string; call: number; local?: boolean; good?: ItemId; label?: string; boxes?: { picked: number; landed: number; hook: number; delivered: number; inbound: number } };
   vessel?: { form: "merchant" | "lighter"; site: string; skipper: string; finish: number; canvas?: number; heading: number; manual?: boolean; underway?: boolean; lastMove?: number; loadCall?: number };
   curing?: { counter: string; fish?: ItemId; count?: number; ready?: number; keeper?: string; intakeDay?: number };
   quayGoods?: string[];
@@ -458,7 +462,9 @@ export type WorldObject = {
   consignment?: { item: ItemId; days: number; units: number };
   quayStock?: { item:ItemId; source:string; received:number; collected:number; carrying?:number };
   hoistedAt?: number;
-  lighterage?: { cargo: "grain" | "cloth"; store: string; porter: string; site: string; lift: number };
+  lighterage?: { cargo: ItemId; visual?: "sack" | "bale"; label?: string; store: string; porter: string; site: string; lift: number };
+  /** Quayside passage board / harbormaster's manifest desk: lets players book sea voyages and inspect manifests. */
+  seaPassage?: { portName: string; family: import("../content/settlements/waterfronts").PortFamilyId; cargoLabel?: string; duesPaid?: boolean };
   resource?: Resource;
   prop?: string;
   carriedBy?: "player";
@@ -475,6 +481,11 @@ export type WorldObject = {
   description?: string;
   /** The good a market stall's keeper sells there. */
   sells?: string;
+  sellerStand?: Point;
+  marketReserve?: Inventory;
+  marketDisplay?: "packed" | "unpacking" | "open";
+  workshop?: { input:string; output:string; store:string; door:Point; gate:Point; stand:Point; pile:Point; receipt:Point; frame:string; trade:string; waiting?:number };
+
   placeId?: string;
   /** Clock at the last knock on this door; drives the rattle the scene draws. */
   knocked?: number;
@@ -531,6 +542,8 @@ export type WorldObject = {
   /** Asking price in coin while it stands for sale. */
   price?: number;
   /** A cycle with hard tyres and an oiled chain: a little faster until it is next spilled. */
+  /** Who carries the other end of a chair. */
+  mate?: string;
   tuned?: boolean;
   lean?: -1 | 1;
   /** Cells it stands on, across and down from `pos`, when more than one. */
@@ -661,6 +674,10 @@ export type PlayerCommand =
   | { type: "learn"; technique: import("./techniques").TechniqueId }
   | { type: "wait"; seconds: number }
   | { type: "care"; target: string; treatment: import("../content/health/infections").Treatment }
+  /** Clinical examination and treatment of a ward or outpatient case from a hospital clinic desk. */
+  | { type: "triage"; target: string; treatment: import("../content/health/infections").Treatment; note?: string }
+  /** Astronomical sighting or compiled star-table publication at an observatory instrument. */
+  | { type: "observe"; targetId: string; name: string; line: string; notable?: string; compile?: boolean }
   /** A sitting at a gaming table, settled when the player gets up: coin won or lost and the time it took. */
   | { type: "gamble"; game: string; net: number; minutes: number; outcome?: "caught" | "thrown-out" }
   /** A spell at the fishing grounds, settled when the player stops: what came out of the water and the time it took. */
@@ -681,6 +698,7 @@ export type PlayerCommand =
   | {
       type: "interact";
       target: string;
+      uninvited?: true;
       action:
         | "talk"
         /** Keeping your own house: serve a caller, draw at the bar, see to the pot, count the till. */
@@ -915,6 +933,8 @@ export type Snapshot = {
   lodging?: Record<string, { until: number; meal?: boolean; nights: number; room?: string }>;
   /** The opening card has been shown for this life. */
   introduced?: boolean;
+  /** How the first day opened, for the opening card: `at` names where the player was put, `kept` why they are not at work. */
+  start?: { moment: "waking" | "work" | "evening"; at?: string; kept?: "ill" | "old"; /** The first day an ill start is up again. */ until?: number };
   /** Illnesses and hurts under way, anyone's. */
   ailments?: import("./health").Ailment[];
   disease?: import("./health").DiseaseState;
@@ -925,6 +945,8 @@ export type Snapshot = {
   economy?: Economy;
   /** Every kind of fish the player has landed: how many, and the heaviest. */
   fishLog?: Record<ItemId, { n: number; best: number }>;
+  /** Dated astronomical sightings recorded at observatories across this life. */
+  skyLog?: { id: string; name: string; line: string; day: number; year: number; notable?: string }[];
   /** A computer the player has sat down at and the screen has not yet opened for. */
   computer?: import("../content/computers").ComputerSite;
   /** What the player's day has held so far, for the evening's account. */
@@ -945,6 +967,7 @@ export type Snapshot = {
   made?: { item: ItemId; clock: number; said: string }[];
   /** Every choice made at work over the life, for the account of it. */
   record?: { day: number; clock: number; card: string; choice: number; line: string }[];
+  openingDue?: number;
   /** A card about someone's illness, the player's own or kin's, waiting on an answer. */
   care?: { card: string; who: string; ailment: string; at: number };
   encounter?: { card: string; at: Position; clock: number };

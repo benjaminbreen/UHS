@@ -1660,6 +1660,7 @@ export function createSettlementWorld(
     // Mangroves stand out on tidal mud or shallow sea margins on their prop roots.
     if (
       waters?.mangrove &&
+      !f.quay &&
       f.kind === "sea" &&
       f.water < 0 &&
       (f.shelf !== undefined ? 1 + f.water / f.shelf > 0.2 : f.water > -2.6) &&
@@ -2009,6 +2010,7 @@ export function createSettlementWorld(
   const desireTracks = new WeakMap<SettlementPlan, ReturnType<typeof pathArt>>();
   /** Presentation-only wear follows entrances and outdoor activity, not every wall. */
   function desireLines(p: SettlementPlan) {
+    const soft = !!pack.setting?.softGround;
     const wear = new Map<string, number>();
     desirePaths.set(p, wear);
     const tracks: Road[] = [];
@@ -2066,7 +2068,7 @@ export function createSettlementWorld(
       anchor(place.entrance, 3.2, 1);
       // Organic elliptical dooryard wear hugging unpaved rural walls instead of a rectangular carpet.
       const ek = cellKey(place.entrance.x, place.entrance.y);
-      if (p.surface.get(ek) !== "paving" && p.pavement?.get(ek) !== "yard") {
+      if (soft && p.surface.get(ek) !== "paving" && p.pavement?.get(ek) !== "yard") {
         const cx = place.x + (place.w - 1) / 2,
           cy = place.y + place.h + 0.15;
         const rx = Math.max(2.9, place.w * 0.68 + 0.9),
@@ -2140,14 +2142,15 @@ export function createSettlementWorld(
       const narrow = /cypress|poplar|palm|young|sapling/.test(o.sprite ?? "");
       if (!narrow) stamp({ x: Math.floor(o.pos.x), y: Math.floor(o.pos.y) }, /bamboo/.test(o.sprite ?? "") ? 1.4 : 1.8, 0.55);
     }
-    // Outdoor work stations, hearths, and earthen wells wear an organic patch
-    // of trodden earth underneath and immediately around them.
+    // Outdoor work stations (mats, drying racks, net frames, counters) wear a
+    // soft patch of trodden earth underneath and around them; under the soft
+    // ground look hearths and earthen wells do too.
     for (const o of p.objects) {
       if (o.pos.space !== "outside" || o.kind === "tree") continue;
       const sprite = o.sprite ?? "";
       const wide = /^worksite-(fish|net|seine|dye-racks|pottery-rack|tanner-rack|loom-frame|smith-bench|carpenter-bench|mason-bench|press-yard|paper-yard|ropewalk|foundry-yard|soap-yard|silk-yard|charcoal-yard)|^harbor-(fish|quay-mat)|drying-rack/.test(sprite);
-      const isFire = o.kind === "fire";
-      const isWell = o.kind === "well";
+      const isFire = soft && o.kind === "fire";
+      const isWell = soft && o.kind === "well";
       if (!wide && !isFire && !isWell && /boat|skiff|canoe|ship|rock|stone|shrine|bench|lamp|post|sign/.test(sprite)) continue;
       const work = wide || isFire || isWell || ["dryingRack", "fishCounter", "fishCuringShed", "loom", "kiln", "forge", "vat", "trough", "well"].includes(o.prop ?? "");
       if (!work) continue;
@@ -2158,7 +2161,7 @@ export function createSettlementWorld(
       for (let dy = -Math.ceil(ry); dy <= Math.ceil(ry); dy++)
         for (let dx = -Math.ceil(rx); dx <= Math.ceil(rx); dx++) {
           const to = { x: cx + dx, y: cy + dy }, k = cellKey(to.x, to.y);
-          if (planted(k) || p.surface.get(k) === "paving" || land.sample(to.x, to.y).water < 0) continue;
+          if (planted(k) || (soft && p.surface.get(k) === "paving") || land.sample(to.x, to.y).water < 0) continue;
           const wobble = isFire || isWell ? 0.84 + noise(seed, to.x + land.origin.x, to.y + land.origin.y, 3, "dooryard") * 0.34 : 1;
           const d = Math.hypot(dx / (rx * wobble), dy / (ry * wobble));
           if (d >= 1) continue;

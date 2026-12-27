@@ -193,7 +193,7 @@ export const marketPeople: readonly SewerPerson[] = [
 
   // South Asian Chowk Bazaar
   mk("sa-spice", "Chowk spice merchant", "merchant", "Piling turmeric and cardamom pyramids", "work", [
-    "Malabar black pepper, green cardamom, Kashmiri saffron and sun-dried red chiles — every sack opened fresh this morning.",
+    "Malabar black pepper, green cardamom, Kashmiri saffron and long pepper — every sack opened fresh this morning.",
     "Smell the cloves — oil still beads when you press a fingernail into them.",
     "Need indigo cake or lac dye? The textile lane is right through the west arch.",
   ], { women: 0.15, ages: [24, 65], note: "Chowk bazaars organized spice, perfume, textile and metal trades around a central sandstone crossroads." }),
@@ -202,15 +202,15 @@ export const marketPeople: readonly SewerPerson[] = [
     "Cool in the hottest month of the year — that is why every court from Delhi to London asks for it.",
     "Step out of the glare and compare the indigo prints on the table.",
   ], { women: 0.25, ages: [22, 62], note: "Cotton muslin, chintz and silk brocade were the centerpiece of South Asian urban bazaars." }),
-  mk("sa-chai", "Chai and sweetmeat wallah", "cook", "Simmering spiced tea and saffron sweets", "work", [
-    "Crushed ginger, green cardamom, sweet buffalo milk and brisk tea — poured high into fresh clay cups!",
+  mk("sa-chai", "Sherbet and sweetmeat seller", "cook", "Stirring rose sherbet and frying sweets", "work", [
+    "Rose, lime and sugar sherbet, cooled in wet clay pots — a fresh cup for a copper!",
     "Take a warm jalebi or cardamom laddu while it's still crisp from the pan.",
     "Everyone from the silver moneychangers to the cart pullers meets at my kettle.",
   ], {
     women: 0.2,
     ages: [20, 60],
-    deal: sells("Buy hot masala chai and sweets (1 coin)", "chowk-chai", 1, "He pours frothy spiced chai from high above into a fresh terracotta cup, paired with a saffron sweet."),
-    note: "Sweetmeat (halwai) and spiced tea stalls stood at the heart of every chowk bazaar.",
+    deal: sells("Buy sherbet and sweets (1 coin)", "chowk-chai", 1, "He ladles cold rose sherbet into a fresh terracotta cup and adds a saffron sweet."),
+    note: "Sweetmeat sellers (halwai) and sherbet stalls stood in every chowk. Tea came only under British rule, and spiced milk tea was a 20th-century street drink.",
   }),
   mk("sa-sarraf", "Sarraf moneychanger", "money-changer", "Assaying silver rupees", "lookout", [
     "Silver rupees, copper dams, or bills of exchange drawn on Surat — I test every coin on the touchstone.",

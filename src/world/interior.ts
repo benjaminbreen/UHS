@@ -96,6 +96,7 @@ const FURNITURE: Partial<Record<Kind, string>> = {
   basket: "room-basket", sacks: "room-sacks", pack: "room-pack",
   coolamon: "coolamon",
   bench: "room-bench", screen: "palace-screen", stock: "room-stock", display: "room-goods", effigy: "room-effigy",
+  well: "room-well", votive: "room-votive", standard: "room-standard", offering: "room-offering", guardian: "room-guardian",
   nestbox: "room-nestbox", roost: "room-roost", stall: "room-stall", manger: "room-manger",
 };
 const BUILTIN_PROPS: Partial<Record<Kind, string>> = {
@@ -187,11 +188,33 @@ export function buildInterior(place: Place, site: InteriorSite, o: { childReside
   const kind = !works && place.access === "public" && !buildingUse(place.claim) && !home.uses ? (place.shopKind ? shopKinds.find(k => k.id === place.shopKind) : shopKind(`${place.name} ${o.ownerRole ?? ""} ${o.activity ?? ""}`, o.good)) : undefined;
   const own = works ?? (kind ? shopFor(home, kind, site, o.bench) : home);
   // The ground floor of a block of flats: the way up beside the family's own rooms.
-  const profile = o.lift ? { ...own, furnish: ["elevator" as const, ...(own.furnish ?? [])], styles: o.lift === "stair" ? { ...own.styles, elevator: "stair" } : own.styles } : own;
+  const liftStyle = o.lift === "stair" ? { ...own.styles, elevator: "stair" } : own.styles;
+  const liftRoom = o.lift && own.rooms ? own.rooms.findIndex((r) => (r.role ?? "entry") !== "lobby") : -1;
+  const profile = o.lift
+    ? {
+        ...own,
+        styles: liftStyle,
+        ...(liftRoom >= 0
+          ? {
+              rooms: own.rooms!.map((r, i) =>
+                i === liftRoom
+                  ? {
+                      ...r,
+                      furnish: ["elevator" as const, ...(r.furnish ?? own.furnish ?? []).filter((k) => k !== "elevator")],
+                      styles: o.lift === "stair" ? { ...r.styles, elevator: "stair" } : r.styles,
+                    }
+                  : r,
+              ),
+            }
+          : { furnish: ["elevator" as const, ...(own.furnish ?? []).filter((k) => k !== "elevator")] }),
+      }
+    : own;
   const status: Finish = o.fortune === undefined ? 1 : o.fortune < 0.34 ? 0 : o.fortune < 0.72 ? 1 : 2;
   const [tw, td] = profile.rooms?.[0].size ?? profile.size;
   const k = [1, 1.15, 1.3][status];
   const shapes = profile.shapes;
+  const whole = o.storey === undefined && !o.lift;
+  const model = buildingModels[place.sprite] as { stories?: number; footprint?: number[]; entrance?: number[]; roofPlan?: string; description?: string } | undefined;
   const building = planBuilding(profile, {
     seed: (profile.institutionPlan || profile.observance) && o.seed ? seedOf(o.seed + "/" + place.id) : seed,
     status,
@@ -202,7 +225,8 @@ export function buildInterior(place: Place, site: InteriorSite, o: { childReside
     trade: tradeFor(o.activity),
     hour: o.hour ?? 12,
     // A floor of a tower is one storey of it; any other building is planned whole.
-    storeys: o.storey === undefined && !o.lift ? (buildingModels[place.sprite] as { stories?: number } | undefined)?.stories : 1,
+    storeys: whole ? model?.stories : 1,
+    outside: whole && model?.footprint ? { w: model.footprint[0], door: model.entrance?.[0] ?? model.footprint[0] >> 1, court: /courtyard/.test(model.roofPlan ?? "") || /\b(a|the|its|first|inner|central) (court|courtyard|atrium)\b/i.test(model.description ?? "") } : undefined,
     childResident: o.childResident ?? ((o.children ?? 0) > 0),
     residents: o.residents,
     children: o.children,
@@ -278,7 +302,8 @@ export function buildInterior(place: Place, site: InteriorSite, o: { childReside
   const of = (kinds: Kind[]) => props.filter((q) => kinds.includes(q.kind));
   const door = props.find((q) => q.kind === "door");
   const ladder = props.find((q) => q.kind === "ladder");
-  const exitProp = door ?? ladder;
+  const elevator = props.find((q) => q.kind === "elevator");
+  const exitProp = door ?? ladder ?? (plan.entrance[0] < 0 ? elevator : undefined);
   // The way out is the step below the entrance, outside the room, so no path across the room steps on it.
   let exit = plan.entrance[0] >= 0 ? at(plan.entrance[0], plan.entrance[1] + 1) : exitProp ? at(exitProp.x, exitProp.y) : at(Math.floor(params.w / 2), params.d - 1);
   if (plan.entrance[0] >= 0) (walk.add(key(exit)), floor.add(key(exit)));
@@ -387,13 +412,13 @@ export function buildInterior(place: Place, site: InteriorSite, o: { childReside
           : q.kind === "vat"
             ? (rs.vat === "tanpit" ? "room-tan-pit" : rs.vat === "boiler" ? "room-boiler" : undefined)
             : q.kind === "counter"
-              ? (rs.counter === "oilpress" ? "room-oil-press" : rs.counter === "papermill" ? "room-paper-vat" : rs.counter === "sugarpress" ? "room-sugar-press" : rs.counter === "minehoist" ? "room-mine-hoist" : rs.counter === "joinery" ? "room-carpentry-bench" : rs.counter === "shipyard" ? "room-shipyard-bench" : rs.counter === "mason" ? "room-mason-bench" : rs.counter === "dairy" ? "room-dairy-bench" : rs.counter === "thresh" ? "room-thresh-floor" : rs.counter === "graincontrol" ? "room-grain-control" : rs.counter === "nursery" ? "room-nursery-bench" : rs.counter === "sluice" ? "room-sluice-gate" : rs.counter === "marketscale" ? "room-market-scale" : rs.counter === "marketauction" ? "room-market-auction" : rs.counter === "markettea" ? "room-market-tea" : undefined)
+              ? (rs.counter === "apothecary" || rs.counter === "utility" ? "room-apothecary-bench" : rs.counter === "oilpress" ? "room-oil-press" : rs.counter === "papermill" ? "room-paper-vat" : rs.counter === "sugarpress" ? "room-sugar-press" : rs.counter === "minehoist" ? "room-mine-hoist" : rs.counter === "joinery" ? "room-carpentry-bench" : rs.counter === "shipyard" ? "room-shipyard-bench" : rs.counter === "mason" ? "room-mason-bench" : rs.counter === "dairy" ? "room-dairy-bench" : rs.counter === "thresh" ? "room-thresh-floor" : rs.counter === "graincontrol" ? "room-grain-control" : rs.counter === "nursery" ? "room-nursery-bench" : rs.counter === "sluice" ? "room-sluice-gate" : rs.counter === "marketscale" ? "room-market-scale" : rs.counter === "marketauction" ? "room-market-auction" : rs.counter === "markettea" ? "room-market-tea" : undefined)
               : q.kind === "fixture" && !q.item
                 ? (rs.fixture === "press" ? "room-type-case" : rs.stock === "bread" ? "room-bread-oven" : rs.stock === "apothecary" ? "room-apothecary-bench" : rs.stock === "fine" ? "room-clockmaker-bench" : rs.stock === "timber" ? "room-carpentry-bench" : rs.stock === "tools" ? "room-anvil" : undefined)
                 : undefined;
       return {
         propId: q.id,
-        def: (q.kind === "fixture" && q.item ? FIXTURE_PROPS[q.item] : undefined) ?? wallDef ?? (q.kind === "fixture" && rs.fixture === "press" ? "room-type-case" : undefined) ?? BUILTIN_PROPS[q.kind] ?? (q.kind === "machine" ? MACHINE_PROPS[rs.machine ?? ""] ?? "room-terminal" : q.kind === "desk" && rs.desk === "computer" ? "room-computer" : q.kind === "desk" && rs.desk === "typewriter" ? "room-typewriter" : q.kind === "desk" && rs.desk === "desk-high" ? "room-ledger-desk" : q.kind === "stool" && rs.stool === "chair" ? "room-chair" : q.kind === "stock" && DRAWERS.test(rs.stock ?? "") ? "room-drawers" : FURNITURE[q.kind]!),
+        def: (q.kind === "fixture" && q.item ? FIXTURE_PROPS[q.item] : undefined) ?? wallDef ?? (q.kind === "fixture" && rs.fixture === "press" ? "room-type-case" : undefined) ?? BUILTIN_PROPS[q.kind] ?? (q.kind === "machine" ? MACHINE_PROPS[rs.machine ?? ""] ?? "room-terminal" : q.kind === "desk" && rs.desk === "clinic" ? "room-clinic-desk" : q.kind === "desk" && rs.desk === "computer" ? "room-computer" : q.kind === "desk" && rs.desk === "typewriter" ? "room-typewriter" : q.kind === "desk" && rs.desk === "desk-high" ? "room-ledger-desk" : q.kind === "stool" && rs.stool === "chair" ? "room-chair" : q.kind === "stock" && DRAWERS.test(rs.stock ?? "") ? "room-drawers" : FURNITURE[q.kind]!),
         pos: at(q.x, q.y),
         size: [q.w, Math.max(1, q.d)] as [number, number],
       };

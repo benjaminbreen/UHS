@@ -87,7 +87,14 @@ const SCOPES: Record<string, readonly CharacterScope[]> = {
   // A spring-driven clock or watch to repair.
   clocks: [at(1550, LATIN_EUROPE), ...colonial],
   // Coal or wood fires in chimneyed houses, swept by climbing boys.
-  chimneys: [at(1400, LATIN_EUROPE), at(1650, [-100, 25, -50, 55]), ...colonial],
+  // Only where winters call for a hearth fire: the colonial spread put sweeps in Lagos and Batavia.
+  chimneys: [at(1400, LATIN_EUROPE), at(1650, [-100, 25, -50, 55]), at(1700, EUROPE), at(1800, [110, -48, 179, -25]), at(1820, [16, -35, 33, -25]), at(1860, [-75, -56, -50, -30])],
+  // A European orchestra or opera house: the courts and capitals of Europe, then the cities of the
+  // Americas, Australia, Khedival Cairo, Meiji Japan and the treaty ports. Opera adds the Chinese stage.
+  orchestras: [at(1680, EUROPE), at(1780, [-125, -56, -30, 60]), at(1850, [110, -48, 179, -10]), at(1869, [29, 29, 33, 32]), at(1890, [128, 30, 146, 46]), at(1920, [118, 28, 125, 35])],
+  opera: [at(1650, EUROPE), at(1780, [-125, -56, -30, 60]), at(1790, [98, 18, 125, 42]), at(1850, [110, -48, 179, -10]), at(1869, [29, 29, 33, 32]), at(1890, [128, 30, 146, 46])],
+  // Millet and sorghum as the field crop: the savanna and Sahel, Sudan, and East and southern Africa. Not the coastal forest, where yams and cassava were grown.
+  millet: [at(-5000, [-17, 8, 40, 18]), at(-3000, [22, -20, 42, 15])],
   // A press for olives, sesame or linseed. The Americas pressed none before
   // the Spanish planted olives.
   "oil-press": [at(-3000, [-25, -35, 146, 72]), at(1550, [-120, -56, -30, 33]), ...colonial],

@@ -165,8 +165,43 @@ export const europe: readonly GarmentKit[] = [
     priority: 1.2,
     headwear: [{ value: "mobcap", weight: 5, sex: ["female"], means: ["poor", "common"], ages: ["adult", "elder"] },
       { value: "headscarf", weight: 2, sex: ["female"], means: ["poor"] }, { value: "brimmed", weight: 1, sex: ["female"], means: ["poor", "common"] },
-      { value: "brimmed", weight: 4, sex: ["female"], means: ["wealthy", "elite"] }, { value: "mobcap", weight: 1, sex: ["female"], means: ["wealthy", "elite"], ages: ["elder"] },
+      { value: "bonnet", weight: 5, sex: ["female"], means: ["wealthy", "elite"] }, { value: "bonnet", weight: 3, sex: ["female"], means: ["common"] },
+      { value: "brimmed", weight: 1, sex: ["female"], means: ["wealthy", "elite"] }, { value: "mobcap", weight: 1, sex: ["female"], means: ["wealthy", "elite"], ages: ["elder"] },
       { value: "none", weight: 2, sex: ["female"], ages: ["youth"] }],
+  },
+  {
+    // The bonnet's brim shrank through the 1850s and 1860s until the hat replaced it.
+    id: "eu-bonnet",
+    label: "Europe · the bonnet",
+    scope: { years: [1850, 1872], cultures: ["european"] },
+    priority: 1.2,
+    headwear: [{ value: "bonnet", weight: 6, sex: ["female"], means: ["common", "wealthy", "elite"], ages: ["youth", "adult", "elder"] },
+      { value: "bonnet", weight: 2, sex: ["female"], means: ["poor"] }, { value: "headscarf", weight: 3, sex: ["female"], means: ["poor"] },
+      { value: "mobcap", weight: 2, sex: ["female"], means: ["poor", "common"], ages: ["elder"] }, { value: "none", weight: 1, sex: ["female"], ages: ["child", "youth"] }],
+  },
+  {
+    // The red cap of the sans-culottes, taken from the Roman freedman's.
+    id: "bonnet-rouge",
+    label: "France · the red cap of liberty",
+    scope: { years: [1791, 1796], bounds: [-5, 42.3, 8.2, 51.1] },
+    priority: 1.2,
+    headwear: [{ value: "phrygian", weight: 3, sex: ["male"], means: ["poor", "common"], ages: ["youth", "adult"], share: 0.35 }],
+  },
+  {
+    // La Tène Gaul, Britain, Ireland and Iberia: the neck ring of gold, bronze or iron.
+    id: "celtic-torc",
+    label: "Iron Age Europe · the torc",
+    scope: { years: [-600, 100], bounds: [-10.5, 40, 19, 59] },
+    neck: [{ value: "torc", weight: 6, means: ["wealthy", "elite"] }, { value: "torc", weight: 2, roles: ["soldier"] }, { value: "torc", weight: 1, ages: ["adult", "elder"] },
+      { value: "beads", weight: 2, sex: ["female"] }, { value: "none", weight: 6 }],
+  },
+  {
+    // Glass and amber beads strung between a woman's two brooches; a hammer or a cross on a man's cord.
+    id: "norse-beads",
+    label: "Scandinavia · strings of glass beads",
+    scope: { years: [750, 1100], bounds: [4, 54.5, 25, 71] },
+    neck: [{ value: "strings", weight: 5, sex: ["female"], ages: ["youth", "adult", "elder"] }, { value: "beads", weight: 2, sex: ["female"] },
+      { value: "pendant", weight: 2, sex: ["male"] }, { value: "none", weight: 4 }],
   },
   {
     // White muslin from under the bust, after the Greek statues.
@@ -402,6 +437,11 @@ export const europe: readonly GarmentKit[] = [
     belt: [{ value: "cord", weight: 4 }, { value: "leather", weight: 3 }],
     // The hooded paenula and the lacerna for weather and the road.
     over: [{ value: "none", weight: 7 }, { value: "cloak", weight: 2 }],
+    // A freeborn boy wore the bulla, an amulet in a locket, until he took the toga of a man.
+    neck: [{ value: "pendant", weight: 6, sex: ["male"], ages: ["child"], standing: ["free"] }, { value: "none", weight: 2, sex: ["male"], ages: ["child"] },
+      { value: "none", sex: ["male"], ages: ["youth", "adult", "elder"] },
+      { value: "beads", weight: 3, sex: ["female"] }, { value: "pendant", weight: 2, sex: ["female"] }, { value: "strings", weight: 2, sex: ["female"], means: ["wealthy", "elite"] },
+      { value: "none", weight: 6, sex: ["female"] }],
     material: [{ value: "wool", weight: 6 }, { value: "linen", weight: 3 }],
     dye: [
       { value: "undyed", weight: 6 },
@@ -830,11 +870,13 @@ export const europe: readonly GarmentKit[] = [
     motif: [{ value: "band", weight: 5 }, { value: "plain", weight: 4 }],
     leggings: [{ value: "wrapped", weight: 6 }, { value: "trousers", weight: 4 }],
     headwear: [
-      { value: "cap", weight: 6, sex: ["male"] },
+      { value: "cap", weight: 4, sex: ["male"] },
+      { value: "fur-hat", weight: 4, sex: ["male"] },
       { value: "none", weight: 3, sex: ["male"] },
       { value: "headscarf", weight: 5, sex: ["female"] },
       { value: "kerchief", weight: 3, sex: ["female"] },
     ],
+    neck: [{ value: "strings", weight: 3, sex: ["female"] }, { value: "beads", weight: 2, sex: ["female"] }, { value: "pendant", weight: 2 }, { value: "none", weight: 6 }],
     footwear: [{ value: "shoes", weight: 6 }, { value: "boots", weight: 4, means: ["common", "wealthy"] }],
     belt: [{ value: "sash", weight: 7 }, { value: "cord", weight: 2 }],
     over: [{ value: "none", weight: 5 }, { value: "cloak", weight: 3 }],

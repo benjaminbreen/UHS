@@ -1,0 +1,65 @@
+/* The night sky: pixels to the edges, the game's own type and stepped panels over them. */
+.night {
+  --pixel: "Pixelify Sans", "Silkscreen", monospace;
+  --text: #f0e6cf;
+  --muted: #a7b6cc;
+  --accent: #e8c27e;
+  --glass: #080b1ae0;
+  --glass-edge: color-mix(in srgb, var(--gold) 60%, transparent);
+  --steps: polygon(0 4px, 2px 4px, 2px 2px, 4px 2px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 2px) calc(100% - 4px), calc(100% - 2px) calc(100% - 2px), calc(100% - 4px) calc(100% - 2px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 4px), 0 calc(100% - 4px));
+  --edge: drop-shadow(1px 0 0 var(--glass-edge)) drop-shadow(-1px 0 0 var(--glass-edge)) drop-shadow(0 1px 0 var(--glass-edge)) drop-shadow(0 -1px 0 var(--glass-edge));
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  overflow: hidden;
+  color: var(--text);
+  font: 400 15px/1.45 var(--prose);
+  background: #04030c;
+  -webkit-font-smoothing: antialiased;
+  animation: night-open 0.9s ease-out both;
+}
+@keyframes night-open { from { opacity: 0; } }
+.night button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.night button:focus-visible { outline: 1px dashed var(--accent); outline-offset: 2px; }
+.night-view { position: absolute; inset: 0; touch-action: none; cursor: grab; }
+.night-view:active { cursor: grabbing; }
+.night-view[data-pointing] { cursor: pointer; }
+.night-view canvas { position: absolute; top: 0; left: 0; display: block; }
+.night-pixels { image-rendering: pixelated; }
+.night-words { pointer-events: none; }
+.night-head { position: absolute; top: 20px; left: 24px; max-width: min(520px, 60vw); pointer-events: none; text-shadow: 0 1px 0 #04030c, 0 0 8px #04030c; }
+.night-head h2 { margin: 0; font: 600 25px/1.2 var(--prose); color: #fff4d8; }
+.night-head p { margin: 3px 0 0; color: var(--muted); }
+.night-head .night-plight { color: var(--accent); }
+.night-close { position: absolute; top: 18px; right: 20px; width: 40px; height: 40px; font-size: 18px !important; background: var(--glass) !important; clip-path: var(--steps); }
+.night-card { position: absolute; right: 24px; top: 74px; width: 312px; max-height: calc(100% - 210px); overflow: auto; padding: 14px 16px 15px; background: var(--glass); clip-path: var(--steps); animation: night-open 0.3s ease-out both; }
+.night-card h3 { margin: 0 0 6px; font: 400 20px/1.2 var(--pixel); color: #fff4d8; }
+.night-card h3 small { display: block; margin-top: 2px; font: 400 15px/1.3 var(--prose); color: var(--accent); }
+.night-card p { margin: 0 0 8px; }
+.night-card .night-fact { color: var(--muted); }
+.night-evidence { display: inline-block; font-size: 13px; color: var(--muted); border-bottom: 1px dotted var(--muted); }
+.night-back { display: block; margin-top: 10px; color: var(--accent) !important; text-decoration: underline; text-underline-offset: 3px; }
+.night-foot { position: absolute; left: 24px; right: 24px; bottom: 20px; display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
+.night-foot > * { pointer-events: auto; }
+.night-up, .night-tools, .night-whose { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.night-tools { justify-content: space-between; }
+.night-foot button { min-height: 34px; padding: 5px 13px; font: 400 15px/1.3 var(--pixel); background: var(--glass); clip-path: var(--steps); white-space: nowrap; }
+.night-foot button small { margin-left: 7px; font: 400 13px/1 var(--prose); opacity: 0.72; }
+.night-foot button:hover { background: #18203af0; }
+.night-foot button[data-on], .night-foot button[aria-pressed="true"] { background: var(--accent); color: #141a2e; }
+.night-foot button:disabled { opacity: 0.5; cursor: default; }
+.night-hour kbd { margin-left: 5px; padding: 0 4px; font: 400 12px/16px var(--pixel); border: 1px solid #f0e6cf55; }
+@media (max-width: 720px) {
+  .night-head { top: max(12px, env(safe-area-inset-top)); left: 14px; max-width: calc(100vw - 84px); }
+  .night-head h2 { font-size: 21px; }
+  .night-close { top: max(10px, env(safe-area-inset-top)); right: 12px; width: 44px; height: 44px; }
+  .night-card { left: 12px; right: 12px; top: auto; bottom: calc(154px + env(safe-area-inset-bottom)); width: auto; max-height: 30vh; padding: 11px 13px; font-size: 14px; }
+  .night-foot { left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); gap: 8px; }
+  .night-up, .night-whose { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+  .night-foot button { min-height: 40px; flex: none; }
+  .night-hour kbd { display: none; }
+}
+/* The way in, beside the weather. */
+.sky-look { font: inherit; color: var(--gold-bright, #f0d48a); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.situation-status button + .sky-look { margin-left: 14px; }
+.sky-look:hover { color: #fff4cc; }

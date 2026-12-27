@@ -441,11 +441,10 @@ oblique painter does.
 - Entrances follow the drawn door for eave-front European houses and every
   registered family. Gabled houses have a centred door. Roman, Persian, East
   Asian and civic painters still use the footprint's middle.
-- `casa` weak spots:
-  - The Aegean cube is plain.
-  - The Goan porch is small.
-  - The Portuguese upper windows crowd the eave.
-  - Its hall form is a wide house, not an arcaded cabildo.
+- `front_europe.py` covers ten historic city row families (`paris`, `haussmann`,
+  `london`, `amsterdam`, `vienna`, `petersburg`, `ottoman`, `venice`, `nordic`,
+  `brownstone`); older `period-*` sprites still serve pre-1830 North American
+  Federal towns.
 - Roman relief and dipinto fixtures exist but are not hung in game. The
   fascia is hung blank.
 - Corner immeubles are plain fronts.

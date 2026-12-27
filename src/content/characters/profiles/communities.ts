@@ -112,13 +112,33 @@ export const appearanceKits: AppearanceKit[] = [
     noseBridges: ["low", "average"],
     mouths: ["full", "full", "wide", "soft"],
     garments: ["wrap", "skirt", "tunic", "long-tunic", "robe"],
-    markScope: { years: [1800, 1930], bounds: [3, 7, 5, 9] },
     sources: ["https://upload.wikimedia.org/wikipedia/commons/7/71/History_of_Yoruba.pdf"],
     adornment: {
       ears: ["none", "none", "hoop", "hoop", "stud", "spool", "drop"],
       nose: ["none", "none", "none", "none", "none", "stud", "ring"],
-      marks: ["none", "none", { shape: "cheek-lines", style: "scar" }],
-      marksFrom: 3,
+      lips: [
+        "none",
+        // Mursi and Suri women: a clay disc in the lower lip from about fifteen.
+        { shape: "plate", sex: "female", from: 15, scope: { years: [1700, 10001], bounds: [35, 4.8, 36.8, 6.8] } },
+        { shape: "plate", sex: "female", from: 15, scope: { years: [1700, 10001], bounds: [35, 4.8, 36.8, 6.8] } },
+        // Sara women of the Chari.
+        { shape: "plate", sex: "female", from: 15, scope: { years: [1800, 1960], bounds: [15, 8, 20, 11] } },
+        // Makonde: the ndonya, a plug in the lip.
+        { shape: "labret", sex: "female", from: 14, scope: { years: [1700, 1960], bounds: [38.5, -12.5, 40.5, -10] } },
+      ],
+      marks: [
+        "none", "none",
+        // Yoruba lineage marks, cut in early childhood; the Ife heads of about 1300 already show them.
+        { shape: "cheek-lines", style: "scar", from: 3, scope: { years: [1250, 1950], bounds: [2.5, 6, 6, 9.5] } },
+        // Hausa and Kanuri marks down the cheeks.
+        { shape: "cheek-lines", style: "scar", from: 3, scope: { years: [1400, 1950], bounds: [4, 10, 15, 14.5] } },
+        // Nuer and Dinka gaar: lines cut across a youth's brow at initiation.
+        { shape: "forehead-lines", style: "scar", sex: "male", from: 14, scope: { years: [1600, 2000], bounds: [27, 4.5, 34.5, 12.5] } },
+        // The Shilluk row of raised dots above the eyebrows.
+        { shape: "brow-dots", style: "scar", from: 14, scope: { years: [1600, 2000], bounds: [31, 9, 33.5, 11.8] } },
+        // Igbo ichi, cut on titled men around Nri and Awka.
+        { shape: "forehead-lines", style: "scar", sex: "male", from: 20, scope: { years: [1300, 1930], bounds: [6.3, 5, 8, 6.8] } },
+      ],
       metals: ["gold", "copper", "copper", "bone", "shell"],
     },
   },
@@ -146,6 +166,20 @@ export const appearanceKits: AppearanceKit[] = [
     adornment: {
       ears: ["none", "none", "none", "none", "none", "stud", "drop"],
       metals: ["gold", "silver", "jet"],
+      marks: [
+        "none", "none",
+        // The Wei zhi, about 290: the men of Wa, great and small, tattoo their faces.
+        { shape: "cheek-lines", style: "ink", color: "#33414a", sex: "male", scope: { years: [-300, 500], bounds: [129, 30, 142, 41.5] } },
+        { shape: "cheek-lines", style: "ink", color: "#33414a", sex: "male", scope: { years: [-300, 500], bounds: [129, 30, 142, 41.5] } },
+        // Ainu women: tattooed round the mouth, begun in girlhood and finished at marriage.
+        { shape: "lip-chin", style: "ink", color: "#2c3a44", sex: "female", from: 13, scope: { years: [700, 1900], bounds: [139.3, 41.3, 146, 45.6] } },
+        { shape: "lip-chin", style: "ink", color: "#2c3a44", sex: "female", from: 13, scope: { years: [700, 1900], bounds: [139.3, 41.3, 146, 45.6] } },
+        // Atayal and Seediq: a band down the forehead, earned by weaving or by taking a head.
+        { shape: "forehead-mark", style: "ink", color: "#2c3a44", from: 14, scope: { years: [1400, 1920], bounds: [120.7, 23.6, 121.9, 25] } },
+        { shape: "forehead-mark", style: "ink", color: "#2c3a44", from: 14, scope: { years: [1400, 1920], bounds: [120.7, 23.6, 121.9, 25] } },
+        // Li women of Hainan.
+        { shape: "cheek-lines", style: "ink", color: "#2c3a44", sex: "female", from: 12, scope: { years: [0, 1950], bounds: [108.5, 18.1, 110.3, 19.6] } },
+      ],
     },
   },
   {
@@ -171,7 +205,9 @@ export const appearanceKits: AppearanceKit[] = [
       ears: ["none", "none", "hoop", "stud", "drop", "drop"],
       nose: ["none", "none", "stud", "stud", "ring"],
       noseSex: "female",
-      marks: ["none", "none", "none", "none", "none", { shape: "forehead-mark", style: "paint", color: "#8d332c" }],
+      // Lampblack round the eyes of women and small children.
+      marks: ["none", "none", "none", "none", { shape: "forehead-mark", style: "paint", color: "#8d332c", from: 1 }, { shape: "forehead-mark", style: "paint", color: "#8d332c", from: 1 },
+        { shape: "kohl", style: "paint", color: "#1d1b1e", sex: "female", from: 1 }, { shape: "kohl", style: "paint", color: "#1d1b1e", sex: "female", from: 1 }],
       metals: ["gold", "gold", "silver", "copper"],
     },
   },
@@ -198,6 +234,9 @@ export const appearanceKits: AppearanceKit[] = [
     adornment: {
       ears: ["none", "none", "none", "stud", "hoop", "spool"],
       metals: ["gold", "silver", "shell", "bone"],
+      // Chin women of the hills west of the Irrawaddy.
+      marks: ["none", "none", { shape: "cheek-lines", style: "ink", color: "#2c3a44", sex: "female", scope: { years: [1000, 1960], bounds: [92.5, 20, 94.5, 24.5] } },
+        { shape: "cheek-lines", style: "ink", color: "#2c3a44", sex: "female", scope: { years: [1000, 1960], bounds: [92.5, 20, 94.5, 24.5] } }],
     },
   },
   {
@@ -224,6 +263,17 @@ export const appearanceKits: AppearanceKit[] = [
       nose: ["none", "none", "none", "none", "ring", "stud"],
       noseSex: "female",
       metals: ["gold", "gold", "silver", "copper"],
+      marks: [
+        "none", "none", "none",
+        // Kohl on women from Morocco to Iran, in any century.
+        { shape: "kohl", style: "paint", color: "#1d1b1e", sex: "female", scope: { years: [-3000, 10001], bounds: [-13, 12, 63, 42] } },
+        // Egypt: galena round the eyes of men, women and children.
+        ...Array.from({ length: 5 }, () => ({ shape: "kohl", style: "paint", color: "#1d1b1e", from: 1, scope: { years: [-3100, 400], bounds: [24, 21, 36, 32] } }) as const),
+        // Amazigh women: the line down the chin.
+        ...Array.from({ length: 2 }, () => ({ shape: "lip-chin", style: "ink", color: "#2e4650", sex: "female", from: 14, scope: { years: [-500, 1960], bounds: [-13, 27, 12, 37.5] } }) as const),
+        // Bedouin and Kurdish women: dots and lines on the chin.
+        { shape: "chin-lines", style: "ink", color: "#2e4650", sex: "female", from: 14, scope: { years: [600, 1960], bounds: [34, 14, 60, 38.5] } },
+      ],
     },
   },
   {
@@ -246,13 +296,33 @@ export const appearanceKits: AppearanceKit[] = [
     heads: ["broad", "original", "oval"],
     facialHair: "sparse",
     garments: ["wrap", "skirt", "tunic", "long-tunic", "robe"],
-    markScope: { years: [1850, 10001], bounds: [-54, -10, -50, -5] },
     sources: ["https://ignca.gov.in/man-and-mask/masks/masks_detail/group/Kayapo%20Ceremonial%20Masks%20%28Para%29.html"],
     adornment: {
       ears: ["none", "none", "none", "spool", "spool", "stud", "hoop"],
       nose: ["none", "none", "none", "none", "septum", "ring"],
-      marks: ["none", "none", { shape: "cheek-block", style: "paint", color: "#9e422b" }, { shape: "cheek-lines", style: "paint", color: "#292527" }],
-      marksFrom: 2,
+      lips: [
+        "none", "none", "none", "none",
+        // The Mexica tentetl: a noble's or seasoned warrior's lip plug.
+        { shape: "labret", sex: "male", from: 20, scope: { years: [1200, 1530], bounds: [-104, 16, -94, 22] } },
+        // Tlingit, Haida and Tsimshian women of rank.
+        { shape: "labret", sex: "female", scope: { years: [500, 1880], bounds: [-140, 52, -128, 60] } },
+        { shape: "labret", sex: "female", scope: { years: [500, 1880], bounds: [-140, 52, -128, 60] } },
+        // Kayapó and Suyá men: a wooden disc.
+        { shape: "plate", sex: "male", from: 18, scope: { years: [1500, 10001], bounds: [-54, -12, -50, -5] } },
+        { shape: "plate", sex: "male", from: 18, scope: { years: [1500, 10001], bounds: [-54, -12, -50, -5] } },
+      ],
+      marks: [
+        "none", "none",
+        // Kayapó: annatto red and genipap black.
+        { shape: "cheek-block", style: "paint", color: "#9e422b", from: 2, scope: { years: [1850, 10001], bounds: [-54, -10, -50, -5] } },
+        { shape: "cheek-lines", style: "paint", color: "#292527", from: 2, scope: { years: [1850, 10001], bounds: [-54, -10, -50, -5] } },
+        // Mojave and Quechan: lines down the chin on both sexes.
+        { shape: "chin-lines", style: "ink", color: "#313842", scope: { years: [1000, 1900], bounds: [-115.6, 32.3, -113.8, 35.6] } },
+        // Yurok, Hupa and Karuk women: three bars on the chin.
+        { shape: "chin-lines", style: "ink", color: "#313842", sex: "female", scope: { years: [1000, 1900], bounds: [-124.4, 40, -122.8, 42.1] } },
+        // Landa on Yucatán: the men scarred and tattooed their faces.
+        { shape: "cheek-dots", style: "scar", sex: "male", from: 16, scope: { years: [-500, 1600], bounds: [-92.5, 14, -86.5, 21.7] } },
+      ],
       metals: ["gold", "copper", "shell", "bone", "jet"],
     },
   },
@@ -274,16 +344,19 @@ export const appearanceKits: AppearanceKit[] = [
     hairTextures: ["straight", "straight", "straight"],
     noseBridges: ["low", "low", "average"],
     heads: ["broad", "broad", "original"],
-    mouths: ["soft", "full", "narrow"],
+    mouths: ["soft", "soft", "soft", "full", "full", "wide", "narrow"],
     facialHair: "sparse",
     garments: ["coat", "coat", "long-tunic", "tunic", "wrap"],
-    markScope: { years: [1750, 1910], bounds: [-85, 66, -77, 71] },
     sources: ["https://www.itk.ca/wp-content/uploads/2016/10/1973-May-InuktitutMagazine-IUCANS-EN_0.pdf"],
     adornment: {
       ears: ["none", "none", "none", "none", "stud", "hoop"],
       nose: ["none"],
-      marks: ["none", "none", { shape: "chin-lines", style: "ink", color: "#313842" }],
-      marksSex: "female", marksFrom: 16,
+      // Unangan and Yupik men, and women on the Bering Sea coast: plugs below the corners of the mouth.
+      lips: ["none", "none", { shape: "labret", scope: { years: [-500, 1900], bounds: [-180, 51, -140, 72] } },
+        // Tlingit, Haida and Tsimshian women of rank.
+        { shape: "labret", sex: "female", scope: { years: [500, 1880], bounds: [-140, 52, -128, 60] } }],
+      // Women's chin lines, sewn in with a sooted thread, from the Bering Strait to Greenland.
+      marks: ["none", "none", { shape: "chin-lines", style: "ink", color: "#313842", sex: "female", from: 16, scope: { years: [-1500, 1920], bounds: [-170, 55, -18, 82] } }],
       metals: ["copper", "bone", "shell", "jet"],
     },
   },
@@ -305,13 +378,19 @@ export const appearanceKits: AppearanceKit[] = [
     noseBridges: ["low", "average"],
     heads: ["broad", "original", "oval"],
     garments: ["wrap", "skirt", "tunic", "long-tunic"],
-    markScope: { years: [1774, 1900], bounds: [-141, -11, -138, -7] },
     sources: ["https://natlib.govt.nz/records/22624990"],
     adornment: {
       ears: ["none", "none", "none", "hoop", "spool", "stud"],
-      nose: ["none", "none", "none", "none", "none", "septum"],
-      marks: ["none", "none", { shape: "brow-band", style: "ink", color: "#2d373a" }],
-      marksSex: "male", marksFrom: 18,
+      // A bone or shell through the septum in New Guinea and Australia; a ring elsewhere.
+      nose: ["none", "none", "none", "none", "septum", "pin"],
+      marks: [
+        "none", "none",
+        // The Marquesas: bands across the face.
+        { shape: "brow-band", style: "ink", color: "#2d373a", sex: "male", from: 18, scope: { years: [1000, 1900], bounds: [-141, -11, -138, -7] } },
+        // Aotearoa: a man's full moko, and the moko kauae on a woman's lips and chin.
+        ...Array.from({ length: 2 }, () => ({ shape: "moko", style: "ink", color: "#26323a", sex: "male", from: 18, scope: { years: [1250, 1880], bounds: [166, -47.5, 179, -34] } }) as const),
+        ...Array.from({ length: 2 }, () => ({ shape: "lip-chin", style: "ink", color: "#26323a", sex: "female", from: 16, scope: { years: [1250, 1950], bounds: [166, -47.5, 179, -34] } }) as const),
+      ],
       metals: ["shell", "bone", "bone", "jet"],
     },
   },
@@ -348,6 +427,23 @@ const profileEvidence = (note: string, sources: string[]) => ({
 });
 
 const fallbackEvidence = (note: string) => ({ sources: [], note });
+
+/** Immigrant groups, named from `us-immigrant-names.ts`; the box takes in Hawaii. */
+function usImmigrants(groups: readonly (readonly [string, string, string])[]): CommunityProfile[] {
+  return groups.map(([key, label, palette]) => ({
+    id: `community.us-${key}`,
+    label: `${label} community, 1750–2026`,
+    scope: { years: [1750, 10001], bounds: [-161, 18, -66, 52], communities: [`us-${key}`] },
+    priority: 93,
+    appearance: `appearance.${palette}-broad`,
+    livelihoods: ["farmer", "herder", "craftsperson", "trader", "fisher", "gatherer", "traveler"],
+    allowedItems: [
+      "water", "fruit", "berries", "wood", "fish", "tool", "obsidian",
+      "grain", "bread", "flax", "wool", "fodder", "coin",
+    ],
+    ...profileEvidence(`${label} families who settled in the United States and Hawaii.`, ["https://doi.org/10.1017/CHOL9780521382892"]),
+  }));
+}
 
 export const communityProfiles: CommunityProfile[] = [
   {
@@ -1004,7 +1100,7 @@ export const communityProfiles: CommunityProfile[] = [
     label: "Latino community in the United States, 1848–2026",
     scope: {
       years: [1848, 10001],
-      bounds: [-125, 25, -93, 42],
+      bounds: [-161, 18, -66, 52],
       communities: ["us-latino"],
     },
     priority: 93,
@@ -1022,7 +1118,7 @@ export const communityProfiles: CommunityProfile[] = [
     label: "Chinese-American community, 1850–2026",
     scope: {
       years: [1850, 10001],
-      bounds: [-125, 32, -114, 49],
+      bounds: [-161, 18, -66, 52],
       communities: ["us-chinese"],
     },
     priority: 93,
@@ -1035,6 +1131,39 @@ export const communityProfiles: CommunityProfile[] = [
     ],
     ...profileEvidence("Chinese settlement on the Pacific coast from the gold rush, concentrated in the cities and the railway towns.", ["https://doi.org/10.1017/CHOL9780521382892"]),
   },
+  ...usImmigrants([
+    ["irish", "Irish-American", "europe"],
+    ["italian", "Italian-American", "europe"],
+    ["polish", "Polish-American", "europe"],
+    ["jewish", "American Ashkenazi Jewish", "europe"],
+    ["armenian", "Armenian-American", "west-asia"],
+    ["portuguese", "Portuguese-American", "europe"],
+    ["japanese", "Japanese-American", "east-asia"],
+    ["acadian", "Cajun", "europe"],
+    ["czech", "Czech-American", "europe"],
+    ["filipino", "Filipino-American", "southeast-asia"],
+    ["french-canadian", "Franco-American", "europe"],
+    ["greek", "Greek-American", "europe"],
+    ["korean", "Korean-American", "east-asia"],
+    ["levantine", "Lebanese and Syrian American", "west-asia"],
+    ["lithuanian", "Lithuanian-American", "europe"],
+    ["okinawan", "Okinawan-American", "east-asia"],
+    ["russian", "Russian-American", "europe"],
+    ["rusyn", "Rusyn-American", "europe"],
+    ["sikh", "Punjabi American", "south-asia"],
+    ["finnish", "Finnish-American", "europe"],
+    ["hungarian", "Hungarian-American", "europe"],
+    ["slovak", "Slovak-American", "europe"],
+    ["croatian", "Croatian and Slovene American", "europe"],
+    ["danish", "Danish-American", "europe"],
+    ["basque", "Basque-American", "europe"],
+    ["assyrian", "Assyrian-American", "west-asia"],
+    ["west-indian", "West Indian American", "africa"],
+    ["haitian", "Haitian-American", "africa"],
+    ["vietnamese", "Vietnamese-American", "southeast-asia"],
+    ["hmong", "Hmong-American", "southeast-asia"],
+    ["asian-indian", "Indian-American", "south-asia"],
+  ]),
   {
     id: "community.ottoman-muslim",
     label: "Ottoman Muslim community, 1450–1923",

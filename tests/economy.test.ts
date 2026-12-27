@@ -1,3 +1,4 @@
+import { outdoorTradeStop } from "../src/core/shop";
 import { smallSession } from "./fixtures";
 import { items } from "../src/content/packs";
 import { it, expect, vi } from "vitest";
@@ -39,6 +40,37 @@ const village = (): Household[] => {
 };
 const everyone = (h: Household) => h.members.length;
 const ledger = (): Economy => ({ hour: 0, stock: {}, short: {} });
+
+it("moves the same market stock between its cover, the counter and its customers",()=>{
+  const a:Parameters<typeof outdoorTradeStop>[0]={inventory:{}}, p={x:0,y:0,space:"outside"};
+  const stall:WorldObject={id:"pitch",name:"Stall",pos:p,sprite:"stall",kind:"container",inventory:{},marketReserve:{bread:4},marketDisplay:"packed"};
+  a.inventory={bread:2};
+  const serve=(phase:string,t:number)=>outdoorTradeStop(a,stall,"market-"+phase,t,()=>undefined);
+  serve("unpack",12); expect([a.inventory.bread,stall.marketReserve!.bread,stall.inventory.bread]).toEqual([0,5,1]);
+  serve("open",600); expect(stall.inventory.bread).toBe(6);
+  stall.inventory.bread!-=2;
+  serve("close",3600); serve("close",3612);
+  expect(stall.inventory.bread).toBe(0); expect(stall.marketReserve!.bread).toBe(4);
+});
+
+it("carries a delivery through storage and makes each finished unit from one input",()=>{
+  const a:Parameters<typeof outdoorTradeStop>[0]={inventory:{}}, p={x:0,y:0,space:"outside"};
+  const bin:WorldObject={id:"bin",name:"Store",pos:p,sprite:"crate",kind:"container",inventory:{}};
+  const o:WorldObject={...bin,id:"vat",inventory:{},workshop:{input:"paper-fibre",output:"paper-quire",frame:"paper",store:"bin",door:p,gate:p,pile:p,receipt:p,stand:p,trade:"scribe"}};
+  a.inventory={"paper-fibre":8};
+  const stop=(phase:string,t:number)=>outdoorTradeStop(a,o,"yard-"+phase,t,id=>id===bin.id ? bin : undefined);
+  stop("deliver",0);stop("deliver",12);
+  expect(o.workshop!.waiting).toBe(8);expect(a.inventory["paper-fibre"]).toBe(0);
+  stop("unload",48);expect(a.inventory["paper-fibre"]).toBe(8);expect(bin.inventory).toEqual({});
+  stop("receive",60);stop("draw",120);stop("draw",132);
+  expect(bin.inventory["paper-fibre"]).toBe(4);
+  stop("work",300);stop("work",7200);
+  expect(o.inventory["paper-quire"]).toBeUndefined();
+  for(let t=7212;t<=16200;t+=12) stop("work",t);
+  expect(o.inventory["paper-quire"]).toBe(4);
+  stop("lift",16300);expect(a.inventory["paper-quire"]).toBe(4);expect(o.inventory["paper-quire"]).toBe(0);
+  stop("store",16500);stop("store",16512);expect(bin.inventory).toEqual({"paper-fibre":4,"paper-quire":4});
+});
 
 it("keeps basket weaving and cordage away from cloth looms", () => {
   const kit = (id: string) => commonLivelihoods.find((l) => l.id === id)!;
@@ -98,7 +130,7 @@ it("does not consume alcohol in households that do not want it", () => {
   expect(e.stock.brewer.drink).toBe(30);
 });
 
-it("gives a 1987 US town groceries, beer and modern work, not hand trades", () => {
+it.runIf(!!process.env.FULL)("gives a 1987 US town groceries, beer and modern work, not hand trades", () => {
   const start = resolveSetting("A delivery rider in Orlando, 1987 CE", "a");
   if ("error" in start) throw Error(start.error);
   const e = createSettingSession(start.setting, "a");
@@ -154,8 +186,10 @@ it.runIf(!!process.env.FULL)("routes work and children's errands to their actual
   expect(turn?.target?.id).toBeTruthy();
   expect(Math.abs(turn!.pos.x - turn!.target!.x) + Math.abs(turn!.pos.y - turn!.target!.y)).toBe(1);
   expect(world.initialObjects.some((o) => o.id === turn!.target!.id)).toBe(true);
+  // A trader keeps a shop of their own and minds its counter.
   const trader = world.initialActors.find((a) => a.origin?.livelihood === "trader" &&
-    world.itinerary?.(a.id)?.segments.some((s) => s.target?.family === "market-counter"));
+    world.itinerary?.(a.id)?.segments.some((s) => s.label === "Minding the shop counter" && s.placeId &&
+      world.places.some((p) => p.id === s.placeId && p.owner === a.id || a.id.startsWith(`${p.owner}-member-`) && p.id === s.placeId)));
   expect(trader, "merchant at a counter").toBeTruthy();
   const shore = world.initialActors.flatMap((a) => world.itinerary?.(a.id)?.segments ?? [])
     .find((s) => s.target?.family === "shallow-water" && /washing clothes/.test(s.label.toLowerCase()));
@@ -191,7 +225,7 @@ it.runIf(!!process.env.FULL)("keeps indoor workers at their actual workplace and
   const misplaced = [...plan.stations].flatMap(([id, stations]) => stations
     .filter((s) => /rite|record|watch|sick/i.test(s.label) && s.activity === "rest")
     .filter((s) => plan.places.some((p) => p.entrance.x === s.pos.x && p.entrance.y === s.pos.y &&
-      p.access === "household" && p.owner !== id)));
+      p.access === "household" && p.owner !== id && !id.startsWith(`${p.owner}-member-`))));
   expect(misplaced).toHaveLength(0);
   const social = [...plan.stations].flatMap(([id, stations]) => stations
     .filter((s) => s.label.startsWith("At ") && s.label !== "At school" &&
@@ -298,6 +332,8 @@ function railwaySession() {
   const engine = smallSession(settingFor(places.find((p) => p.id === "london")!, 1900), "city-review");
   engine.world.places[1].name = "Railway Station";
   engine.state.player.origin!.livelihood = "railway-labourer";
+  // This seed's winter nights freeze; the cold would kill a labourer left out on the line.
+  delete engine.state.manifest.hazards;
   return engine;
 }
 
@@ -540,6 +576,9 @@ it("varies a trade's day by place and period, naming only what was made there an
   const days = (id: string, year: number, lon: number, lat: number) =>
     new Set(PICKS.map((pick) => processFor(kit(id), 1, "spring", { pick, year, lon, lat })?.title));
   expect(days("carver", -5000, 116, 40)).toContain("Grinding jade");
+  expect(days("scribe", -2999, 45.6, 31.3)).toEqual(new Set(["Recording barley deliveries"]));
+  expect(days("scribe", 1350, 45.6, 31.3)).toContain("Copying a text");
+  expect(days("scribe", -2999, 32, 26)).not.toContain("Recording barley deliveries");
   expect(days("carver", 1350, 0, 51)).not.toContain("Grinding jade");
   expect(days("smith", -1500, 32, 26)).toContain("Casting {piece}");
   expect(days("smith", 1350, 0, 51)).not.toContain("Casting {piece}");
@@ -982,7 +1021,11 @@ it.runIf(!!process.env.FULL)("starts a corn factor at the inland market with gra
   const {prepareConnectedStart}=await import("../src/runtime/map-travel");
   const seed="market-day",r=resolveSetting("A corn factor in Stamford 1780",seed);
   if("error" in r)throw Error(r.error);
-  const e=await prepareConnectedStart(r.setting,seed),p=e.state.player,f=e.exchangeFloor()!;
+  const e=await prepareConnectedStart(r.setting,seed),p=e.state.player;
+  // A factor with a shop of their own wakes there; the trading is at the board in the square.
+  const board=e.state.objects.find(o=>o.market?.kind==="corn")!;
+  p.pos={...board.pos,y:board.pos.y+1};
+  const f=e.exchangeFloor()!;
   expect([p.role,f.kind]).toEqual(["Corn factor","corn"]);
   expect(f.people.map(a=>a?.role)).toEqual(["Grain factor","Sheep dealer","Cattle dealer"]);
   expect(f.animals.filter(g=>g.market===f.place.id).map(g=>g.speciesId).sort()).toEqual(["cattle","cattle","sheep","sheep"]);
@@ -996,7 +1039,7 @@ it.runIf(!!process.env.FULL)("starts a corn factor at the inland market with gra
 it("turns a farm laid up into a household short of bread with someone to ask", () => {
   const v = village(), economy: Economy = { hour: 0, stock: {}, short: {} };
   const ailments = v[0].members.map((who) => ({ id: "fever", who, since: 0, days: 30 }));
-  const s = { clock: 10 * 86400, households: v, economy, ailments } as never;
+  const s = { clock: 10 * 86400, households: v, economy, ailments, actors: [], player: { id: "player" } } as never;
   const sick = householdConditions(s).get("farm")?.sick ?? [];
   expect(sick).toEqual(v[0].members);
   runEconomy(v, economy, 24 * 21, (h) => h.members.filter((m) => !sick.includes(m)).length);

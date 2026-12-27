@@ -27,7 +27,10 @@ who call on the player. Entry files: `src/content/plots/`, `src/core/plot.ts`,
   `types.ts`. `stepPlot` evaluates conditions every game minute, so clocks
   measured in hours bite. `endPlot` closes it. Plot state is plain data in
   `engine.state.plot` and crosses map travel. A life that starts underground
-  (`setting.below`) draws no plot whose opening sets a gathering.
+  (`setting.below`) draws no plot whose opening sets a gathering. A start
+  with a staged scene (`brief.moment`) or a named figure draws none. One with
+  only an opening decision may, and nobody brings its cards until that
+  decision is answered or lapses.
 - **Cards.** `engine.cards` feeds `PlotCard.tsx`. A `choose` effect puts up a
   decision card. Answers fire their id for developments and endings.
 - **Reach.** Plot cards, care cards about kin and household deaths are
@@ -61,6 +64,33 @@ who call on the player. Entry files: `src/content/plots/`, `src/core/plot.ts`,
   outside the places and years it names. Short events (a blackout, a
   broadcast, a strike, a sudden bank freeze, the Malvinas call-up) also need
   the season they fell in.
+
+## A basket against the bill
+
+In Richmond in 1853 a free adult washerwoman with an unpaid money account,
+a living free adult supplier and a washing day can open in **Debt** instead
+of drawing a random plot. Talk to the supplier before starting work. In the
+free Black resident's story the supplier wants to see the sealed registration
+copy at home. In the white resident's story the same work is offered directly.
+Either can decline or pay. A trusted friend with cash can offer another load.
+
+The supplier invites the player inside for the visit. Take one basket,
+heat the water, wash and hang the clothes at home, then return to that
+customer and confirm delivery before 6 pm. The supplier credits a dollar;
+the friend pays a dollar from their own purse if they still have it. **Pay**
+is separate. Refusal leaves the bill intact; missing an accepted delivery
+also costs goodwill. The people, prices, promises and visit are fictional.
+
+[Virginia Code, ch. 107 §§6–14 (1849)](https://archive.org/details/codevirginiawit00virggoog/page/468/mode/1up)
+required five-year registration. Someone hiring a free Black person who lacked
+the attested copy risked a five-dollar forfeiture. Asking to inspect it was
+the supplier's precaution, not the text of the law. A justice could jail a
+resident over twelve without the copy; unpaid jail fees could mean compulsory
+hiring. [Richmond court records](https://uncommonwealth.lva.virginia.gov/blog/2023/01/25/i-have-this-day-committed-to-jail-an-exhibition-from-virginia-untold/)
+document both registration evidence and hiring for fees. Neither is a penalty
+for turning down laundry. [Two local washerwomen bought adjoining lots in
+1856](https://doi.org/10.21220/s2-4e0j-nz83); neither the job nor registration
+determined how much a person owned.
 
 ## Kin
 

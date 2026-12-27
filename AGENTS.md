@@ -90,6 +90,11 @@ Open another doc only when the task is about its subject:
   with `--setting`, `--seed`, and `--script` / `--cmd` / stdin to drive a live
   browser session with `Agent` commands and `shot <out.png>` at any step.
   Each shot has a 120-second deadline (`UHS_SHOT_TIMEOUT_MS`).
+  `UHS_VIEWPORT="390x844@3" UHS_BROWSER=webkit` gives the phone layout in the
+  engine behind iOS Safari.
+- `npm run measure:performance` — frame times by section, against a built
+  preview. `PERF_BROWSER=webkit PERF_MOBILE=1 PERF_WALK=24` is the phone walk.
+  See `docs/PERFORMANCE.md`.
 - `npm run town:sheet` — a generated settlement without a browser. Use before
   and after changing layout, yards or building art.
 - `npm run capture:characters -- <preset>` and `npm run capture:terrain -- <review>`

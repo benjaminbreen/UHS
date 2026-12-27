@@ -61,7 +61,7 @@ deterministic pipeline in `src/content/characters/`. It makes no model calls.
   `src/world/v3/employment.ts` reconciles resident occupations with the work
   actually available, and gives each worker a real destination. No mine, mill
   or hospital is invented to employ someone.
-- **Religious work.** A local office such as imam, parish priest or granthi can take a post at a sanctuary in the generated town. An opening shift starts inside. A day of household visits starts out in the settlement. Independent practitioners need no building. Occupation weights are estimates for the place and period.
+- **Religious work.** A local office such as imam, parish priest or granthi can take a post at a sanctuary in the generated town. Independent practitioners need no building. Each sanctuary also keeps two lay staff of its own faith: a sexton or gravedigger (the fossor of Rome's catacombs, 150–500) always, and about a third of the scribes, illuminators, bookbinders, scholars, cooks, bakers, brewers, sweepers, servants, porters, masons, musicians, gatekeepers, healers and gardeners who could be taken on. A player in either post starts the first morning inside it; the lay staff start in a side room, not before the altar. The copyist of a scriptorium, madrasa or sutra hall is the scribe under a local name. A pilgrim is a start, not a resident (`foundation-work.ts`, weight 0): their day is the devotions at the shrine, by region (Latin Europe and Jerusalem, Mecca, the Ganges, Bodh Gaya, Japan). Occupation weights are estimates for the place and period.
 - **Names.** Name kits declare their format (`personal`, `personal-family`,
   `personal-patronymic`, and others). A patronymic is never inherited as a
   family name, and custom names are never split. Children take components from
@@ -72,7 +72,16 @@ deterministic pipeline in `src/content/characters/`. It makes no model calls.
   pools, because the Old World pools carry Heinrich and Aoife. Slavic pools carry
   feminine surname forms (derived in `scripts/port-name-kits.ts`), and
   `misfiled` in `name-traditions.json` drops names filed under the wrong sex.
-  Regenerate with `npx tsx scripts/port-name-kits.ts`.
+  Regenerate with `npx tsx scripts/port-name-kits.ts`. `populateHouseholds`
+  passes the names already used in the town as `avoid`, so a pool with names
+  left never gives two neighbours the same one.
+- **Immigrant families.** The `us-*` rows of `usImmigrants` in
+  `profiles/communities.ts` (`us-irish`, `us-portuguese`, `us-korean`,
+  `us-asian-indian` and the rest) take their kits from
+  `profiles/us-immigrant-names.ts`. Like any chosen community, it names the
+  whole town. A setting's `familyName` is the player's
+  surname; in the player's household their spouse, children and parents take it
+  too (under two-surname custom, only the father, and children by the usual rule).
 - **Revision pins.** New worlds pin `characterRevision`, `namingRevision`,
   `beliefRevision` and `employmentRevision` in the setting
   (`src/content/geography/defaults.ts`). Settings without them take older
@@ -104,7 +113,10 @@ dress built from shared parts (`eu-18c-suit`, `eu-18c-gown` in
 `regions/europe.ts`, `court-georgian` in `regions/special.ts`): a coat with
 `cut: "full"` is skirted, `wrist: "cuffs"` and `"ruffles"` finish a sleeve,
 `leggings: "breeches"` shows stockings and buckled shoes, and
-`silhouette: "pannier"` opens a gown over its petticoat.
+`silhouette: "pannier"` opens a gown over its petticoat. Fashionable hair
+follows the decade in `regions/headdress.ts` (`cut-ringlets` to `cut-queue`):
+each span names the woman's and the man's style for people of means, and
+powder is a `hairDye` some of them take.
 
 The shared clothes of the present are in `regions/contemporary.ts`: crew-neck T-shirts
 (`garment: "tee"`, with plain, printed and sports variants), `leggings: "jeans"` and `"shorts"`, a zipped
@@ -128,7 +140,9 @@ have separate collars, shoulders and hems. An unsewn wrap crosses the
 shoulder and can hang on a slant. A full robe spreads at the shoulder and hem.
 The kosode kit supplies a wearable obi. A leather belt on another cross-front
 robe has a buckle and no rear bow. The cloth's fibre determines how its dye
-takes the light. Each ankle uses the doll's shared footwear drawing.
+takes the light: on the bust, silk and linen reach the brightest tone and wool,
+felt and hide stay matte. Silk is only a little more saturated than cotton;
+its glow is sheen, and more colour than that reads as a modern dye. Each ankle uses the doll's shared footwear drawing.
 Hoods, veils, headscarves, kerchiefs and wimples each have their own grid.
 In rain, someone with a lowered hood or a shawl can draw it over a bare head.
 Hats and scarves already being worn stay as they are.
@@ -251,7 +265,12 @@ aside when facing the viewer. In a conversation or exchange, both people
 look toward their partner. Their brows and glasses stay in place as their
 pupils shift.
 
-The default sprite uses the person's mouth shape at rest and in speech.
+The default sprite uses the person's mouth shape at rest and in speech. A
+narrow mouth is one pixel, the two ordinary shapes are two (`soft` plain, `full`
+with a lower lip under it) and a wide one is three; in profile every shape but
+narrow is two. About one face in eight is narrow and one in five wide
+(`mouthOdds` in `src/core/character.ts`), unless the region's appearance kit
+gives its own `mouths` pool.
 A half-smile lifts one corner, a smile lifts both, and worry raises the
 inner brows. A blink closes each eye to one line. Children's cheeks keep a
 little colour, and freckles and weathering follow the cheek as the head turns.
@@ -268,7 +287,36 @@ sprite's clothes and colours through `clothColours`. Both use the worn face veil
 outer wrap, neckwear and ornaments. The portrait draws the wrap over the
 shoulders and the face veil over the animated mouth. Fitted coats show a shirt
 front, folded collar points and lapels. A worn necktie sits under the collar
-and disappears behind the waistcoat.
+and disappears behind the waistcoat. A cravat is white linen, as on the sprite.
+Dressed hair (`hairdress`) shows where the bust has the style: shaved, or
+worn down. The late twentieth-century cuts keep the person's own hair. Styles
+with a shape of their own are each modelled as a mass (`periodHair`): Europe's
+ringlets, full-bottomed wig, fontange with its lace, small close curls, pouf,
+hedgehog, and a man's hair tied or powdered; the samurai's shaved pate and
+folded tail, the Manchu queue, the tonsure, the shimada, a knot at the back
+of the crown, the beehive, two plaits over the shoulders, the Mongol shaved
+crown with looped plaits, the Egyptian child's sidelock, the pompadour, 1940s
+rolls, a plait wound round the head, coils over the ears, and the Mexica
+woman's bound plaits. Which people and years wear each is in `hairdos`
+(`wardrobe/regions/headdress.ts`); most are offered to a `share` of the
+wearers they fit, at priority 1 so they sit above the regional kit. On the
+sprite a style without its own hand-drawn grid is another style's grid with
+rows laid over it (`HEAD_OVERLAYS` in `doll/hybrid-parts.ts`).
+The default sprite also draws, a pixel or two each, the face mark, ear, nose
+and lip ornaments, painted lips, rouge and thanaka, in the same face grid as
+the eyes and mouth; hair laid over the face hides what it covers. The rolled wig (`headwear:
+"wig"`) shares the tied hair's shape with a second row of curls. Nothing
+stands higher than the frame. For a tall hat or dressed head (`TALL` in
+`sculpted.ts`: the top hat, gat, eboshi, headtie, fontange, pouf and beehive)
+the whole bust is drawn a few pixels lower, so the frame gains that room above
+the crown and loses it off the chest. Hair
+ornaments are drawn on the near side of the crown, except the net, the
+upright `feather` and the `diadem` across the brow.
+`makeup` covers cosmetics a period wore openly as well as the modern looks:
+`rouge` (red cheeks and lips on a powdered face, with a black patch on about
+half), `whitened`, `lipstick`, Burmese `thanaka` and Himba `ochre`. The skin
+and hair tints are applied in `groomed`; the cheek patches are drawn on the
+bust. The rules for who wears them are in `hairdos` too.
 - **Expressions.** `constructed.ts` names the twelve expressions, the blink
   frames and the speaking mouth (`visemeFor`). The bust's `SHOWN` table turns
   each expression into brow, lid and mouth offsets, scaled by `intensity`, over
@@ -284,6 +332,16 @@ and disappears behind the waistcoat.
   brow connection, eye alignment and detail, injury scars and
   adornment each have their own seeded stream. Adding one never rerolls the
   others.
+- **Skull, jaw and chin.** The bust rolls head width and height, jaw width,
+  the angle of the jaw, chin width, height and how far it comes forward,
+  cheekbones, brow ridge, eye depth, eye length, ear size and the length of
+  the upper lip, each shared with kin through `lineage`. A square jaw is the
+  jaw's own egg with a squarer outline from the front and the same profile
+  (`squaredEgg`); masses added at the corners or the chin read as swellings,
+  and a chin much wider or further forward than now shows as a ball in
+  three-quarter view. The nose bridge gets a soft light down the ridge and a
+  soft shade on its far side, longer and stronger for a high or humped nose;
+  a dark line there read as a scar.
 - **Eye colour.** Each appearance kit lists its `irises`, weighted by region
   as art direction: mostly blue, grey, green and hazel in Europe, a wide
   spread in West Asia and Inner Eurasia, browns elsewhere. Generation stores
@@ -294,10 +352,24 @@ and disappears behind the waistcoat.
   a person shaves or changes clothes.
 - **Ageing.** One stored recipe ages continuously: cheeks, jaw, lids, greying,
   hairline and lines.
-- **Adornment.** Ear and nose ornaments and face marks (ink, scar or paint) come
-  from `AppearanceKit.adornment`. A mark pairs its placement with a material
-  and pigment. A kit can restrict it by place, period, age and sex. Holi powder
-  comes from the festival day and can appear alongside permanent marks.
+- **Adornment.** Ear, nose and lip ornaments and face marks (ink, scar or paint) come
+  from `AppearanceKit.adornment`. Lip plugs and discs (`lips`) are scoped the
+  same way as marks and are worn in their own `lip` slot. A mark pairs its placement with a material
+  and pigment, and each mark in the pool carries its own `scope` (place and
+  period), `sex` and starting age (`from`). A scoped mark is in the pool only
+  inside its scope, so the plain `"none"` entries set how common marking is
+  there. The pools hold, among others, Yoruba, Hausa, Nuer, Shilluk and Igbo
+  scarification, Māori moko and moko kauae, Ainu and Amazigh women's lip and
+  chin tattoos, Inuit chin lines, the Wa men of the Wei zhi, and kohl in Egypt,
+  West Asia and South Asia. Holi powder comes from the festival day and can
+  appear alongside permanent marks.
+  - What hangs at the neck is a wardrobe slot (`neck`): beads, a chain, the
+    broad beaded `collar` (Egypt, Maasai), a `torc` (Iron Age Europe), a
+    `pendant` on a cord (the Roman boy's bulla, amulets), `strings` of beads, or
+    stacked `rings` (Kayan, Ndebele). Each style is its own item.
+    The period floors in `wardrobe/kits.ts` leave most necks bare; the
+    `*-necklaces` kits in `regions/work-dress.ts` say where that is wrong, and
+    East Asia is explicitly bare.
   - The drawn marks are schematic. They stand for the practice of marking the
     face, never for a particular community's design or meaning.
   - `describeAdornment` (`src/core/character.ts`) names what is worn, in plain
@@ -305,15 +377,53 @@ and disappears behind the waistcoat.
 
 `raster.ts` is the bust's pixel buffer: materials, draw order and contour.
 
+Soldiers' helmets by period are in `regions/guards.ts`: the Greek and Roman
+bowl with cheek guards (`galea`, crested for some), the nasal helm, the kettle
+hat and the `morion`. A tied head-cloth (`wrap`) is drawn close to the skull
+with a knot over one ear; only `turban` is wound high. In the portrait a steel
+helmet or fur hat has a minimum height above the brow so it does not flatten
+on a low skull.
+
+Hats of one people or faith (the `keffiyeh` and cord, the `skullcap`, the West
+African `headtie`, the Andean `chullo`, the Japanese `eboshi`) are `hat-*`
+kits at the end of `headdress` in `regions/headdress.ts`. The Tuareg man's
+mouth veil is the `litham` mask over a turban.
+
+A `drape` is cloth over the left shoulder and under the right arm, worn as an
+item in the `over` slot: the Roman toga and palla, and `cloth` for the Greek
+himation, the Ethiopian shamma, the Akan man's cloth, the Maasai shuka, the
+end of a sari and the Theravada or Tibetan monk's robe. `drapeDye` sets its
+colour. A robe folded across the chest (`front: "cross"`) is drawn with a
+crossed collar, not an open front.
+
 The offline `npx tsx scripts/portrait-sheets.ts cast` sheet renders 24 fixed
-characters in front and three-quarter views. The `noses` preset holds the
-person fixed and varies only the nose profile.
+characters in front and three-quarter views. With `PLACE=versailles YEAR=1701
+ROLE=Courtier` (and `OUT=` for the file) it renders eight people of one place,
+year and role instead. The `hair` preset takes `STYLES` (hairdress or headwear
+names), `NECK`, `MARK=shape:style`, `TRIM` and `GARMENT`, so one hat, necklace
+or face mark can be checked on a woman and a man in both views. The `noses` preset holds the person fixed and varies
+only the nose profile. The `faces` preset shows twenty bare heads in
+three-quarter and front views, for comparing skull, jaw, chin, nose, eyes and
+mouth.
 
 ## The character panel
 
 Click the sidebar portrait, or a person under **Around you**, to open
-`src/ui/CharacterPanel.tsx`. It has three tabs: Profile, Household and
-Abilities. Nothing new is stored on an actor; everything is derived.
+`src/ui/CharacterPanel.tsx`. The tabs are Profile, Household, Stats, Beliefs
+and Ideology.
+
+**Life story** on a person's profile or conversation portrait opens their
+300–1,000-word past. Meeting a person starts it, not opening the panel.
+The story and conversation share a seeded outline based on age, livelihood,
+place, date and known ties. The outline is available while prose is being
+written. Current events take precedence over the past. Reading does not
+introduce you to a stranger or change the simulation.
+
+A local writer in `src/narrator/life.ts` writes the story from the outline;
+no model is called. The final text is kept with the game and its world
+export, outside the simulation hash.
+
+The panel also shows:
 - `src/core/stats.ts`: strength, agility, endurance, wit and five personality
   traits, rolled from seed and actor id.
 - `src/core/persona.ts`: disposition and standing. Standing is separate from
@@ -365,7 +475,7 @@ scope rules as name kits, with wide era floors so every date lands somewhere.
   - `modern`: ordinary people since 1970, a row per region
   - `expressions`, `weapons`, `work`
   - `portrait-age`
-- **More sheets.** `npx tsx scripts/portrait-sheets.ts expressions|ears|marks|noses|nose-ornament`.
+- **More sheets.** `npx tsx scripts/portrait-sheets.ts expressions|ears|marks|noses|nose-ornament|hair|faces`.
 - **Tests:**
   - `tests/characters.test.ts`, `characters-world.test.ts`
   - `character-generation.test.ts`, `portraits.test.ts`

@@ -34,7 +34,9 @@ A border is the same line of Earth seen from both sides, so coasts, rivers
 and relief run straight across. `sampleSeam` in `seams.ts` records each
 border's profile, and `boundaryWater` (`v3/boundary-water.ts`) joins water
 across it; only the outer band blends.
-`waterways.ts` and `water-edges.ts` match rivers across the edge;
+`waterways.ts` and `water-edges.ts` match rivers across the edge. A delta's
+web of distributaries is laid by the seed, differs on each side and is not
+carried across.
 `entrances.ts` first searches inward from the preferred border crossings,
 using bounded path searches and checking movement in the travel direction. If
 a search fails, one shared flood fill finds reachable alternatives or shores.

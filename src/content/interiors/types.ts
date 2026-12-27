@@ -62,6 +62,21 @@ export type RoomStaff = {
   count?: number;
   hours?: [number, number];
 };
+/** Whom a temple belongs to. `before` gives an older name and the year it changed. */
+export type Dedication = { name: string; before?: [number, string]; from?: number; at?: [number, number][]; styles?: Partial<Record<Kind, string>> };
+/** A change to a profile for a period, a place or a building use. Styles and looks
+ * merge over the profile's; `room` patches rooms by id the same way. */
+export type ProfileVariant = {
+  from?: number;
+  before?: number;
+  use?: RegExp;
+  /** North of this latitude. */
+  north?: number;
+  school?: string;
+  set?: Partial<Omit<InteriorProfile, "variants" | "looks">>;
+  looks?: [Partial<Look>, Partial<Look>, Partial<Look>];
+  room?: Record<string, Partial<RoomTemplate>>;
+};
 export type InteriorProfile = {
   shopKind?: string;
   id: string;
@@ -107,4 +122,9 @@ export type InteriorProfile = {
   /** Specialist professions that staff this venue indoors (e.g. actors,
    * ticket takers, concession sellers, projectionists, ballerinas, critics). */
   staff?: readonly RoomStaff[];
+  /** Applied in order, so a later variant wins. */
+  variants?: ProfileVariant[];
+  /** The nearest within 120 km, else one chosen by the spot. `{god}` in labels becomes its name,
+   * and its styles go to the sanctum. */
+  dedications?: Dedication[];
 };

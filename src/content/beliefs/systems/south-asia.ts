@@ -1046,7 +1046,8 @@ const southAsiaBase: readonly BeliefSystem[] = [
     features: ["sacred-texts"],
     label: "Himalayan and Newar syncretic practice",
     wiki: "https://en.wikipedia.org/wiki/Newar_Buddhism",
-    scope: { years: [400, 1800], bounds: [80, 26.5, 88.5, 30.5] },
+    // The hills and the Kathmandu valley, not the Gangetic plain below them.
+    scope: { years: [400, 1800], bounds: [80, 27.3, 88.5, 30.5] },
     powers: [
       {
         name: "Taleju",

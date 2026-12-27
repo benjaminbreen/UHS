@@ -158,7 +158,7 @@ export function SplashStars() {
       const target = e.target as HTMLElement;
       if (
         target.closest(
-          "button, input, a, select, label, img, .splash-more-panel, .modal-backdrop",
+          "button, input, textarea, a, select, label, img, .modal-backdrop",
         )
       )
         return;

@@ -6,6 +6,7 @@ import type { CreatureHit } from "../core/combat";
 import type { Point } from "../core/types";
 import { spritePalette } from "./sprite-palette";
 import { LootEffects } from "./loot-effects";
+import { holdBeat } from "./player-feel";
 import { flushBirds } from "./ambient-life";
 import type { CharacterPose } from "./characters/poses";
 import { iconCarriedArt } from "./characters/props";
@@ -982,14 +983,7 @@ export class ToolEffects {
     if (effect.kind === "fell") this.fell(effect, target);
     // A blow that bites holds for a beat, as a swing that lands does.
     if (["hit", "buck", "mine", "shatter", "fell"].includes(effect.kind)) {
-      const tweens = this.scene.tweens;
-      tweens.timeScale = 0;
-      this.scene.time.delayedCall(
-        effect.kind === "hit" || effect.kind === "buck"
-          ? HIT_STOP_MS
-          : HIT_STOP_MS + 35,
-        () => (tweens.timeScale = 1),
-      );
+      holdBeat(this.scene, effect.kind === "hit" || effect.kind === "buck" ? HIT_STOP_MS : HIT_STOP_MS + 35);
     }
   }
   /** A quick crescent in the direction of the blow. */

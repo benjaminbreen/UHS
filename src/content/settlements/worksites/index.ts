@@ -8,11 +8,18 @@ import { estateProfiles } from "./estates";
 import { factoryProfiles } from "./factories";
 import { innProfiles } from "./inns";
 import { worksiteFits } from "./types";
+import { monasticProfile } from "../monasteries";
 import type { WorldSetting } from "../../geography/types";
 export const worksiteProfiles = [...millProfiles, ...mineProfiles, ...hospitalProfiles, ...innProfiles, ...processingProfiles, ...boatyardProfiles,
   ...craftProfiles, ...estateProfiles, ...factoryProfiles];
 export function worksitesFor(s: WorldSetting) {
   if (s.settlement === "camp") return [];
+  if (s.monastic) {
+    const mon = monasticProfile(s.monastic)!;
+    const hosp = hospitalProfiles.find((h) => h.id === mon.hospitalId) ?? hospitalProfiles[0];
+    const base = worksiteProfiles.filter((p) => worksiteFits(p, s) && (p.kind === "mill" || p.kind === "hospital"));
+    return base.some((p) => p.kind === "hospital") ? base : [hosp, ...base];
+  }
   const fit = worksiteProfiles.filter(p => worksiteFits(p, s));
   // A start down a mine needs a mine, famous or not.
   if (s.below !== "mine" || fit.some(p => p.kind === "mine")) return fit;

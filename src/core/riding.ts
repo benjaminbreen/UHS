@@ -73,7 +73,7 @@ export interface PlayerMount {
   /** Recent over-spur warning count (resets when stamina recovers). */
   strained?: number;
   /** A bicycle or motorcycle. Its object stays in the world's list, marked carried, under `id`. */
-  cycle?: { look: CycleLook; id: string; tuned?: boolean };
+  cycle?: { look: CycleLook; id: string; tuned?: boolean; mate?: string };
 }
 
 export const cycleSpecies = (kind: CycleKind) => `cycle:${kind}`;

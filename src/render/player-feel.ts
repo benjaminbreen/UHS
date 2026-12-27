@@ -68,6 +68,12 @@ function snowPrint(scene: Phaser.Scene, name: string) {
   return key;
 }
 
+/** Everything tweened holds for a beat, so a blow or a hard landing has weight. */
+export function holdBeat(scene: Phaser.Scene, ms: number) {
+  scene.tweens.timeScale = 0;
+  scene.time.delayedCall(ms, () => (scene.tweens.timeScale = 1));
+}
+
 export type Fidget = {
   /** A pose to play through once, or none when it is only a look. */
   pose?: CharacterPose;
@@ -185,6 +191,22 @@ export class PlayerFeel {
   step(im: Sprite, surface: HitClass) {
     const puff = SURFACES[surface]?.puff;
     if (puff) this.puff(im.x, im.y, puff, 2, 0.5);
+  }
+
+  /** Air torn past someone running flat out: a short line beside them, left behind. */
+  streak(x: number, y: number, dx: number, dy: number, depth: number) {
+    const across = (Math.random() - 0.5) * 22, length = 5 + Math.random() * 6;
+    const line = this.scene.add
+      .rectangle(x + (dx ? dx * 6 : across), y - 12 + (dx ? across : dy * 6), dx ? length : 1, dx ? 1 : length, 0xffffff, 0.5)
+      .setDepth(depth);
+    this.scene.tweens.add({
+      targets: line,
+      x: line.x - dx * 14,
+      y: line.y - dy * 14,
+      alpha: 0,
+      duration: 180,
+      onComplete: () => line.destroy(),
+    });
   }
 
   /** A breath on cold air: a small white cloud out from the mouth that
@@ -449,7 +471,8 @@ export class PlayerFeel {
   idle(
     time: number,
     still: boolean,
-    state: { injured: boolean; hurt?: HurtLook; tired: boolean; cold: boolean; hat: boolean; held: boolean; burden: boolean },
+    /** `cold` runs 1 to 3 with the chill; `rained` is rain with nothing overhead. */
+    state: { injured: boolean; hurt?: HurtLook; tired: boolean; cold: number; hot: boolean; rained: boolean; hat: boolean; held: boolean; burden: boolean },
     roll: () => number,
   ): Fidget | undefined {
     if (!still) {
@@ -459,15 +482,21 @@ export class PlayerFeel {
     }
     if (this.fidget && time < this.fidget.until) return this.fidget;
     this.fidget = undefined;
-    if (!this.nextFidget) this.nextFidget = time + 11000 + roll() * 11000;
+    // The colder it gets the less time between shivers; rain on a bare head is as restless.
+    if (!this.nextFidget)
+      this.nextFidget = time + (state.cold >= 3 ? 1200 + roll() * 900 : state.cold === 2 || state.rained ? 2800 + roll() * 2200 : state.cold || state.hot ? 6000 + roll() * 5000 : 11000 + roll() * 11000);
     if (time < this.nextFidget) return undefined;
     this.nextFidget = 0;
     const r = roll();
     // Hurt: weight shifted on the crutch, a hand to the bandaged head, or a wince.
     this.fidget = state.injured
       ? { pose: state.hurt === "crutch" ? "sway" : state.hurt === "head" ? "touch-face" : "hurt", from: time, until: time + (state.hurt === "crutch" ? 1200 : 640) }
-      : state.cold && r < 0.6
-        ? { shiver: true, from: time, until: time + 800 }
+      : state.cold && (state.cold > 1 || r < 0.6)
+        ? { pose: state.held || state.burden ? undefined : "shiver", shiver: true, from: time, until: time + (state.held || state.burden ? 800 : 1300) }
+        : state.rained && !state.held && !state.burden
+          ? { pose: "cower", from: time, until: time + 1800 }
+        : state.hot && !state.held && r < 0.6
+          ? { pose: r < 0.4 ? "wipe-brow" : "fan", from: time, until: time + 900 }
         : state.tired && r < 0.55
           ? { pose: "stoop", from: time, until: time + 1200 }
           : r < 0.3

@@ -67,7 +67,8 @@ art-directed, not astronomy.
 Each band sets a cast vector, opacity, colour multiplier and ambient wash.
 `scripts/art/shadows.py` projects each silhouette into six integer-pixel masks
 using the recipe's height. Contact shadows follow the base pixels and stay put
-as the cast turns. Night and interiors use contact masks only. The masks live in
+as the cast turns. A large tree also gets a soft pool of shade under its crown.
+Night and interiors use contact masks only. The masks live in
 one atlas (`lighting-shadows.png/json`); the scene swaps frame names when the
 band changes, with no runtime image processing.
 
