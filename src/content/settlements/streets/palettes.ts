@@ -16,9 +16,10 @@ const stoneTown = (stone: StreetMaterial): StreetPalette => ({
   // Side streets in the main street's stone, never a third stone.
   local: [stone],
   lane: ["earth", "earth", "cobble"],
-  square: ["slab", "slab", stone],
   // A basalt street's raised walks were limestone or beaten earth behind
-  // kerbs, never more basalt: Pompeii's crepidines.
+  // kerbs, never more basalt: Pompeii's crepidines. Its forum was dressed
+  // limestone or travertine too, so the square is never the carriageway's stone.
+  square: stone === "basalt" ? ["slab"] : ["slab", "slab", stone],
   footway: stone === "basalt" ? ["slab"] : ["slab", stone],
 });
 const kits = Object.fromEntries(
@@ -93,5 +94,8 @@ export function oldCorePalette(setting: WorldSetting): { street: StreetSurface; 
 export function infillStone(palette: StreetPalette): StreetMaterial | undefined {
   const dressed = [...palette.footway, ...palette.square].find((m) => m !== "earth" && m !== "plank");
   if (!dressed) return undefined;
-  return palette.main.includes("brick") ? "brick" : palette.main.includes("asphalt") || palette.main.includes("concrete") ? undefined : "cobble";
+  if (palette.main.includes("brick")) return "brick";
+  // A basalt street's slab walk ends at its kerb, on beaten earth: a third stone reads as patches.
+  if (palette.main.includes("asphalt") || palette.main.includes("concrete") || palette.main.includes("basalt")) return undefined;
+  return "cobble";
 }

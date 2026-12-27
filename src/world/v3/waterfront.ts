@@ -201,8 +201,10 @@ export function planWaterfront(
               const placeId=plan.site.id+"-"+business.kind;
               const frame=regionalFrame(business.frame, fallbackSprite, placeId);
               const model=buildingModel(frame),[wide,deep]=model.footprint;
-              searchLot: for(let d=10;d<=72;d+=4)for(let j=0;j<24;j++){
+              // Along the water first: a port's houses do not stand in the town square.
+              searchLot: for(const reach of [12,Infinity])for(let d=10;d<=72;d+=4)for(let j=0;j<24;j++){
                 const angle=j*Math.PI/12, x=store.x+Math.round(Math.cos(angle)*d), y=store.y+Math.round(Math.sin(angle)*d);
+                if(sample(x,y).water>reach)continue;
                 const rect={x:x-Math.floor(wide/2),y:y-deep,w:wide,h:deep};
                 const apron={x:rect.x-1,y:rect.y-1,w:wide+2,h:deep+5};
                 if(apron.x <= -limit || apron.y <= -limit || apron.x+apron.w>=limit || apron.y+apron.h>=limit ||

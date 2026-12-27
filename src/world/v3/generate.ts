@@ -2512,6 +2512,9 @@ export function createSettlementWorld(
       }
       if (scape && t !== "paving" && t !== "bridge") cell.landscape = scape;
     }
+    let quay = f.quay;
+    if (!quay && f.water < 2.5 && f.water > -8)
+      for (const p of nearby(x, y)) quay ??= p.embankment?.get(cellKey(x, y));
     cell.waterVisual = {
       distance: f.water,
       kind: f.kind,
@@ -2519,7 +2522,8 @@ export function createSettlementWorld(
       shoreWidth: f.shoreWidth ?? 3,
       flow: f.waterFlow ?? [0, 1],
       frozenMargin: f.snow,
-      ...(f.quay ? { quay: f.quay } : {}),
+      ...(quay ? { quay } : {}),
+      ...(quay && !f.quay ? { embanked: true as const } : {}),
       ...(f.waterGradient ? { gradient: f.waterGradient } : {}),
     };
     if (waters && (f.water < 0 || f.seasonal || f.shelf !== undefined)) {

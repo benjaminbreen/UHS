@@ -95,6 +95,11 @@ export type UrbanForm = {
    * round it, so it keeps its lanes and houses inside the ring. Set from the
    * region's zoning, not by a fabric entry. */
   oldCore?: boolean;
+  /** A town built up to its frontage: houses along a street share their
+   * side walls, and a block is one row deep, so every street has fronts
+   * along it. Without it a row keeps a cell between neighbours and a block
+   * holds two rows back to back. */
+  partyWalls?: boolean;
   /** A dense core of continuous street fronts: each block is one row of
    * houses facing south, as deep as they are drawn, and the streets are the
    * gaps between rows. Set once the region has industrialised, not by a

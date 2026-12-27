@@ -81,6 +81,32 @@ gateway records its street opening, outward direction, jambs and whether a
 walk crosses overhead. Covered gates span either street axis. The night
 leaves close the road below while the watch can still cross above.
 
+A block is filled from its street edges (`terrace` in `urban.ts`). Each house
+keeps the ground its painted roof covers behind it clear of other houses;
+`marginsOf` measures that from the model's `visible` box, not from the sprite
+canvas. In a pre-industrial town the row facing south is laid first, since its
+fronts are what the street shows, and it takes only houses whose roofs stay on
+the block and the street behind it, so a shallow block gets the low houses and
+the frontage beyond stays clear. The row on a block's north edge is seen from
+behind, so it takes only houses low enough not to rise over the fronts across
+its street (`streetBehind`). A fabric with `partyWalls` joins the houses of a
+row and lays its blocks one row deep, so every street has fronts along it;
+elsewhere a row keeps a cell between neighbours and a block holds two rows
+back to back.
+
+A town that paves its streets walls the river it stands on. `embank` in
+`plan.ts` marks the bank inside the built outline and paves two cells behind
+it as a walk in the footway's stone; the quay painter draws the wall
+(`docs/WATER.md`). Squares and courts stop at the waterline. A port's customs
+house, chandler and tavern look for a site along the water before anywhere
+else (`planWaterfront`), so they do not stand in the square.
+
+The city of Rome uses `roman-grown-city`: irregular blocks, an offset forum
+and six gates, after the Severan marble plan. Other Roman towns keep
+`roman-insula-grid`, which follows Pompeii. Both build party walls. Their
+street houses are one painter's kit (`front_roman.py`): low ranges of shops,
+shops with rooms over them, plain houses, the atrium house and brick insulae.
+
 Precincts take a street frontage before the surrounding lots are filled.
 The amphitheatre seeks an outer street with access to its south passage,
 the ballcourt takes an end entrance and markets keep a clear approach to
@@ -355,6 +381,10 @@ counter on the left.
   and `concrete`; `europe.ts`, `italy.ts`, `north-america.ts`), tram windows
   and regional streetcar fleets (`trams.ts`), signals and signs (`control.ts`),
   kerbs (`kerbside.ts`).
+- A pre-industrial stone town lays one stone per role (`stoneTown` in
+  `streets/palettes.ts`). Where the carriageway is basalt, as in Roman Italy,
+  the square and the footways are always limestone slab, and the walk ends at
+  its kerb on beaten earth: no band of filler stone (`infillStone`) beside it.
 - Streetcars (`src/core/trams.ts`, `src/render/trams.ts`, sprites in
   `scripts/art/trains.py` packed into `public/props/trains.png`) run along both
   east–west and north–south arterial `Lane` corridors (`tram` and `tramCross`

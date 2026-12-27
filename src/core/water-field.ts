@@ -67,6 +67,7 @@ export const QUAY_DROP = 14;
 export function quayWater(sample: TopographySample, x: number, y: number) {
   const d = waterDistance(sample, x, y);
   if (d >= 0 || waterDistance(sample, x, y - QUAY_DROP / 16) >= 0) return;
+  if (sample(Math.floor(x), Math.floor(y))?.waterVisual?.embanked) return d;
   return d - 6 * Math.max(0, 1 + d / 8);
 }
 export function coastDistance(

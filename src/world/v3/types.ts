@@ -123,6 +123,8 @@ export type SettlementPlan = {
   >;
   parterre?: Rect & import("../fair").Parterre;
   pavement?: Map<string, Pavement>;
+  /** Bank cells a paved town has walled along its river, and what the wall is built of. */
+  embankment?: Map<string, "sett" | "plank">;
   /** Open ground whose finish the plan chose, over the town form's default. */
   earth?: Map<string, import("../../content/settlements/urban-form/types").EarthFinish>;
   /** Cells of a house platform; `steps` is the one its stair comes down from. */

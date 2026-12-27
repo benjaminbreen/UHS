@@ -177,6 +177,7 @@ import {
 } from "../../content/settlements/lifeways";
 import { landmarkTree, parkTrees } from "../../content/settlements/landmark-trees";
 import { planLot } from "../../content/settlements/lots";
+import { portProfileFor } from "../../content/settlements/waterfronts";
 import { crownRadius } from "./vegetation-spacing";
 import {
   buildingPlacementEnvelope,
@@ -455,6 +456,8 @@ export function planSettlement(
     palette && (squareStone && palette.footway.includes(squareStone)
       ? squareStone
       : chooseStreetSurface(palette, "footway", rand("footways")));
+  // Timber revetment where the port builds in timber; masonry everywhere else.
+  const riverWall = pack.setting && portProfileFor(pack.setting)?.bulkhead === "timber" ? "plank" as const : "sett" as const;
   // A city claim is not a single paved surface. Roads, footways, yards and
   // planted spaces add their own higher-ranked surfaces over this base.
   // Worn earth between an old town's streets; lawn in a modern one.
@@ -1605,6 +1608,8 @@ export function planSettlement(
       gradeGround(court);
       const material = squareStone;
       eachCell(court, (x, y) => {
+        // Paving stops at the bank: a court laid over the river was a slab in the water.
+        if (sample(x, y).water < 0) return;
         const key = cellKey(x, y);
         plan.reserved.add(key);
         if (!square) {
@@ -1926,6 +1931,7 @@ export function planSettlement(
       gradeGround(court);
       const material = squareStone;
       eachCell(court, (x, y) => {
+        if (sample(x, y).water < 0) return;
         const k = cellKey(x, y);
         plan.reserved.add(k);
         roads.add(k);
@@ -2115,6 +2121,24 @@ export function planSettlement(
             )
               plan.pavement!.set(k, "footway");
           }),
+        // A town that paves its streets walls the river it is built along:
+        // stone to the water, not a paved corner ending in mud.
+        embank: profile.paved
+          ? (x, y) => {
+              const f = sample(x, y);
+              if (f.quay || f.kind !== "river" || f.water <= -8 || f.water >= 2.5) return;
+              const k = cellKey(x, y);
+              (plan.embankment ??= new Map()).set(k, riverWall);
+              // Blocks stop four cells from water; the walk takes the half by the wall.
+              if (f.water < 0 || plan.solid.has(k) || roads.has(k)) return;
+              plan.reserved.add(k);
+              roads.add(k);
+              if (setSurface(k, "paving", 5)) {
+                plan.pavement!.set(k, "footway");
+                if (footwaySurface) plan.streetSurfaces!.set(k, footwaySurface);
+              }
+            }
+          : undefined,
         bridge: (() => {
           const ends = [
             ...connections.filter((p) => p.kind === "bridge"),

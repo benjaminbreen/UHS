@@ -94,7 +94,8 @@ it("connects modern districts around pedestrian squares before parcel placement"
 it("selects street fabric by culture, date and place, with a labelled fallback", () => {
   expect(at("east-asian", 116, 40, 1450).id).toBe("chinese-ward-grid");
   expect(at("east-asian", 135, 35, 1200).id).toBe("japanese-capital-grid");
-  expect(at("european", 12.5, 41.9, -100).id).toBe("roman-insula-grid");
+  expect(at("european", 12.5, 41.9, -100).id).toBe("roman-grown-city");
+  expect(at("european", 14.5, 40.75, 50).id).toBe("roman-insula-grid");
   expect(at("european", 12.5, 41.9, 1300).id).toBe("medieval-market-town");
   expect(at("north-african-west-asian", 44, 33, 900).id).toBe("medina-quarter");
   expect(at("north-african-west-asian", 44, 33, -1000).id).toBe(

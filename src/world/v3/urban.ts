@@ -166,6 +166,8 @@ export type UrbanSurface = {
   river?(x: number, y: number): boolean;
   /** Paved strip between a riverside street and the water. */
   paintQuay?(rect: Rect): void;
+  /** Wall the river bank at this cell and pave the walk behind the wall. */
+  embank?(x: number, y: number): void;
   /** Where a bridge meets this bank; an offset square gathers at it. */
   bridge?: Point;
   /** A precinct's own ground: walkable, public, one surface. */
@@ -519,8 +521,11 @@ export function urbanNeighborhood(
   };
   // Two rows back to back, and behind the front one room for its drawn roof or both yards.
   const median = (v: number[]) => v.sort((a, b) => a - b)[v.length >> 1];
-  const rows = !frames.length ? 0 : Math.min(32, 2 * median(frames.map((f) => buildingModel(f).footprint[1])) +
-    Math.max(median(frames.map((f) => marginsOf(f)[1])), 2 * (form.backs ?? 0)));
+  // A fabric of party-wall rows builds one row to a block, so every street has fronts along it.
+  const rows = !frames.length ? 0 : form.partyWalls
+    ? median(frames.map((f) => buildingModel(f).footprint[1])) + median(frames.map((f) => marginsOf(f)[1])) + 1
+    : Math.min(32, 2 * median(frames.map((f) => buildingModel(f).footprint[1])) +
+      Math.max(median(frames.map((f) => marginsOf(f)[1])), 2 * (form.backs ?? 0)));
   /** Cells from a frame's drawn top to the foot of its wall. */
   // A tower stands on its footprint and rises over the rows behind it; counting
   // its drawn height left every tower block as open ground.
@@ -695,6 +700,7 @@ export function urbanNeighborhood(
     for (let y = bed.y; y < bed.y + bed.h; y++)
       for (let x = bed.x; x < bed.x + bed.w; x++) railBed.add(cellKey(x, y));
   }
+  let blockCells: Set<string> | undefined;
   // Where an oblique house's side wall and roof overhang its footprint, no
   // other house may stand, and it may not stand in another's.
   const bodies = new Set<string>(),
@@ -1500,6 +1506,12 @@ export function urbanNeighborhood(
     api.paintForecourt(ground.approach);
   }
   if (api.bank) riverside();
+  if (api.embank) {
+    const half = layout.half + 4;
+    for (let y = site.center.y - half; y <= site.center.y + half; y++)
+      for (let x = site.center.x - half; x <= site.center.x + half; x++)
+        if (layout.holds(x, y, 0)) api.embank(x, y);
+  }
 
   const watchtowers: UrbanLot[] = [];
   const precinctVenues = new Set<string>();
@@ -3445,26 +3457,20 @@ export function urbanNeighborhood(
     const yard = detached(block) ? GARDEN : (form.backs ?? 0);
     let top = block.y,
       bottom = block.y + block.h;
-    const north = terrace(
-      block,
-      top,
-      "north",
-      band++,
-      Math.min(deepest + yard, bottom - top),
-    );
-    out.push(...north.lots);
-    top += north.depth || Math.min(deepest, bottom - top);
-    if (bottom - top >= shallowest) {
-      const south = terrace(
-        block,
-        bottom,
-        "south",
-        band++,
-        Math.min(deepest + yard, bottom - top),
-      );
+    const layNorth = () => {
+      const north = terrace(block, top, "north", band++, Math.min(deepest + yard, bottom - top));
+      out.push(...north.lots);
+      top += north.depth || Math.min(deepest, bottom - top);
+    };
+    const laySouth = () => {
+      if (bottom - top < shallowest) return;
+      const south = terrace(block, bottom, "south", band++, Math.min(deepest + yard, bottom - top));
       out.push(...south.lots);
       bottom -= south.depth || Math.min(deepest, bottom - top);
-    }
+    };
+    // An old town's fronts face the viewer first; the row seen from behind takes what is left.
+    if (zoning) layNorth(), laySouth();
+    else laySouth(), layNorth();
     // A perimeter block closes its ends, leaving the court in the middle.
     if (
       zoning &&
@@ -3516,6 +3522,16 @@ export function urbanNeighborhood(
     return out;
   }
 
+  /** Cells of street north of a block's top edge before the next block begins. */
+  function streetBehind(block: Block, edge: number) {
+    blockCells ??= new Set(layout.blocks.flatMap((b) => cells(b)));
+    let gap = 12;
+    for (let x = block.x; x < block.x + block.w; x += 3)
+      for (let k = 1; k <= gap; k++)
+        if (blockCells.has(cellKey(x, edge - k))) gap = k - 1;
+    return gap;
+  }
+
   /** One row of houses along a frontage, all opening the same way. `edge` is
    * the frontage line: the row's top for a north-facing row, its bottom for
    * a south-facing one, and likewise left and right for the columns. Returns
@@ -3537,11 +3553,20 @@ export function urbanNeighborhood(
     const vertical = face === "east" || face === "west";
     const nx = face === "west" ? 1 : face === "east" ? -1 : 0,
       ny = face === "north" ? 1 : face === "south" ? -1 : 0;
+    // Seen from behind, an old town's row stays low enough not to rise over
+    // the fronts across its street: those are the ones the street shows.
+    const old = !zoning && !open && !vertical;
+    const across = old && face === "north" ? streetBehind(block, edge) : Infinity;
+    // Its own row keeps its roofs on the block and the street behind, clear
+    // of the frontage beyond: a shallow block takes the low houses.
+    const stands = old && face === "south" ? block.h + streetBehind(block, block.y) : Infinity;
     const fitting = framesForBlock(block).filter((base) => {
       const [w, h] = buildingModel(base).footprint;
       return (
         (vertical ? w : h) <= maxDepth &&
-        !!buildingModels[face === "south" ? base : `${base}-${face}`]
+        !!buildingModels[face === "south" ? base : `${base}-${face}`] &&
+        marginsOf(base)[1] <= across &&
+        h + marginsOf(base)[1] <= stands
       );
     });
     // A row's roofs stay on its own block, at most a cell onto the walk
@@ -3560,7 +3585,7 @@ export function urbanNeighborhood(
     const spacing =
       use === "industrial"
         ? 2
-        : tight || (modern && block.reach < 0.5) || (use && !open)
+        : tight || (modern && block.reach < 0.5) || (use && !open) || (form.partyWalls && !open)
           ? 0
           : 1;
     const start = from ?? (vertical ? block.y : block.x),
@@ -3780,8 +3805,11 @@ function marginsOf(frame: string): number[] {
   // Declared margins are missing or 0 on most front-view houses; the sprite's bounds are not.
   const drawn = buildingArtCells(frame, { x: 0, y: 0, w, h });
   const [right, behind] = model.margins ?? [0, 0];
+  const roof = -Math.min(0, ...drawn.map((c) => c.y));
   return [
     Math.max(right, Math.max(...drawn.map((c) => c.x)) + 1 - w),
-    Math.max(behind, -Math.min(0, ...drawn.map((c) => c.y))),
+    // Declared margins were measured from the canvas, which most families
+    // paint well short of; the painted box is what stands over the lot behind.
+    (model as { visible?: number[] }).visible ? roof : Math.max(behind, roof),
   ];
 }

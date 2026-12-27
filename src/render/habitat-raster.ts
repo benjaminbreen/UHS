@@ -55,7 +55,7 @@ import {
   shorePixel,
   tidalFlat,
 } from "./material-edges";
-import { waterDistance } from "../core/water-field";
+import { quayWater, waterDistance } from "../core/water-field";
 import { waterPalette } from "./water-style";
 import {
   paletteKey,
@@ -451,13 +451,21 @@ export function rasterHabitatTile(
   const v = cell.waterVisual;
   // A quay's wall and the edge of its apron cross these cells at the wall's
   // own angle. A paved cell keeps its top: a street may run along the quay.
-  if (v?.quay && cell.surface !== "water" && !cell.bridge)
+  if (v?.quay && cell.surface !== "water" && !cell.bridge) {
+    const paved = cell.feature === "paving";
     for (let py = 0; py < 16; py++)
       for (let px = 0; px < 16; px++) {
-        const stone = quayPixel(sample, x + (px + 0.5) / 16, y + (py + 0.5) / 16,
-          (x + ox) * 16 + px, (y + oy) * 16 + py, v.quay, cell.feature !== "paving");
+        const cx = x + (px + 0.5) / 16, cy = y + (py + 0.5) / 16;
+        const wx = (x + ox) * 16 + px, wy = (y + oy) * 16 + py;
+        let stone: readonly number[] | undefined = quayPixel(sample, cx, cy, wx, wy, v.quay, !paved);
+        // Paving stops at the wall: past it a paved cell shows the river, as bare ground does.
+        if (!stone && paved) {
+          const d = waterDistance(sample, cx, cy);
+          if (d < 0) stone = shorePixel(cell, quayWater(sample, cx, cy) ?? d, wx, wy);
+        }
         if (stone) tile.pixels.set([...stone, 255], (py * 16 + px) * 4);
       }
+  }
   if (v?.shelf !== undefined && v.distance < 1.6 && cell.surface !== "water" && cell.feature !== "paving" && !cell.bridge)
     for (let py = 0; py < 16; py++)
       for (let px = 0; px < 16; px++) {

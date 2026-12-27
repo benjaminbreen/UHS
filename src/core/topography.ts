@@ -138,6 +138,8 @@ export type TopographyCell = {
     /** A city's bulkhead or pier: the shore is a wall, not a beach, and the
      * ground behind it is laid with this. */
     quay?: "sett" | "plank";
+    /** A river wall, not a berth: the bed below it is the river's own. */
+    embanked?: true;
     /** Unit gradient of `distance` at the cell centre, for narrow streams. */
     gradient?: readonly [number, number];
     /** Walkable ice; "floes" is broken pack drifting on open water. */

@@ -84,6 +84,13 @@ under `ICE_THIN` the ice is drawn as a dark outlined pool.
 ## Rendering
 
 - Mapped lakes and sea inlets carry their signed shoreline distance onto the dry bank. The sand, shallows and waterline follow the same polygon between cell centres.
+- **River walls.** A town with paved streets walls the river inside its built
+  outline (`plan.embankment`, set by `embank` in `v3/plan.ts`): the same
+  `waterVisual.quay` flag as a port's quay, so the wall face and the no-wading
+  rule are the quay's. `waterVisual.embanked` keeps the river's own shallows
+  below the wall, where a port's berth is dredged deep. It is a plank revetment
+  where the port profile builds in timber and masonry elsewhere. The walk
+  behind the wall is the town's own footway stone, not wharf setts.
 - **Quays.** Cells beside a city's bulkhead or pier carry
   `waterVisual.quay` (`"sett"` or `"plank"`). `portQuay()` (`waterfronts.ts`)
   engineers full masonry bulkheads with 4-way piers for industrial/modern ports

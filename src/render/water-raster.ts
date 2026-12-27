@@ -419,9 +419,10 @@ export function rasterWaterTile(
     for (let px = 0; px < 16; px++) {
       const wx = gx + px,
         wy = gy + py;
-      const laid = cell.bridge ? undefined : cell.waterVisual?.quay;
+      const laid = cell.waterVisual?.quay;
       const berth = laid && quayWater(sample, x + (px + 0.5) / 16, y + (py + 0.5) / 16);
-      const stone = laid && berth === undefined &&
+      // A bridge has its own abutment, over the same deep water as the wall beside it.
+      const stone = laid && !cell.bridge && berth === undefined &&
         quayPixel(sample, x + (px + 0.5) / 16, y + (py + 0.5) / 16, wx, wy, laid, true);
       if (stone) {
         pixels.set([...stone, 255], (py * 16 + px) * 4);
