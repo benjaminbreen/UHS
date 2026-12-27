@@ -33,7 +33,7 @@ const purseTrades = [
 // Papers, tools of a calling, and the road.
 const satchelTrades = [
   "scribe", "clerk", "bank-clerk", "schoolteacher", "healer", "herbalist", "midwife", "postman", "traveler",
-  "religious-specialist", "storyteller", "pharmacist", "musician", "notary", "journalist", "courier",
+  "religious-specialist", "monastic", "storyteller", "pharmacist", "musician", "notary", "journalist", "courier",
 ];
 export const kerchiefTrades = [
   "sailor", "boatman", "dock-worker", "dock-labourer", "navvy", "railway-labourer", "miner", "coal-miner",

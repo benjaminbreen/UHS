@@ -550,6 +550,7 @@ export function resolveCharacterContext(
     ? tieredLivelihoods.filter(
         (l) =>
           (!l.tier || tierApplies(l.tier, s, capabilities) || l.fromBeliefs && s.settlement !== "camp" && s.year >= 1900) &&
+          (l.id !== "monastic" || !!s.monastic) &&
           supported(l) &&
           inScope(l, s, localRequirements) &&
           needsMet(l.needs ?? authoredNeeds.get(l.id)),

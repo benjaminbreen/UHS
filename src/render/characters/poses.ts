@@ -245,7 +245,7 @@ export function workPoseFor(activity: string, label: string, family = "", trade 
   }
   if (activity === "work" && trade) {
     if (trade === "storyteller") return "talk";
-    if (trade === "religious-specialist") return held === "censer" ? "cense" : "pray";
+    if (trade === "religious-specialist" || trade === "monastic") return held === "censer" ? "cense" : "pray";
     if (/^(scribe|clerk|bank-clerk|tax-collector|toll-keeper|schoolteacher|stationmaster|headman)$/.test(trade)) return "work-write";
     if (/^(innkeeper|publican|waiter|bronze-caster)$/.test(trade)) return "work-pour";
     if (trade === "knife-grinder") return "work-scrape";

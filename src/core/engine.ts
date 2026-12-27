@@ -16834,7 +16834,7 @@ export class Engine {
       }
       const ask = this.state.asks?.find((x) => x.by === a.id && (x.kind === "food" ? !!def.edible : x.item === c.item));
       if (ask) this.grant(ask, a);
-      const alms = a.origin?.livelihood === "religious-specialist" && (c.item === "coin" || !!def.edible) && !peace;
+      const alms = /^(religious-specialist|monastic)$/.test(a.origin?.livelihood ?? "") && (c.item === "coin" || !!def.edible) && !peace;
       if (alms) this.regard(a, 1);
       const response = alms
         ? `"${BLESSINGS[this.world.pack.setting?.culture ?? ""] ?? "Bless you for it."}"`

@@ -13,7 +13,7 @@ import type { Accessory, GarmentKit, Option } from "../types";
  * the lamplighter's pole); weights and colours are art direction.
  */
 
-const CLERGY = ["religious-specialist"];
+const CLERGY = ["religious-specialist", "monastic"];
 const OFFICIALS = ["scribe", "tax-collector", "toll-keeper", "clerk", "notary"];
 const DOCTORS = ["physician"];
 const MONEY = ["money-changer", "moneylender", "jeweller", "broker", "banker"];

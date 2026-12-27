@@ -368,7 +368,8 @@ function monasticFromPrompt(input: string, seed: string): WorldSetting | undefin
   } else {
     const stripped = input
       .replace(/\b(?:a|an|the|in|at|of|inside|to)\s+(?:christian|catholic|orthodox|benedictine|cistercian|buddhist|theravada|mahayana|zen|chan|tibetan)?\s*(?:monaster(?:y|ies)|abbey|priory|convent|nunnery|lavra|vihara|mahavihara|gompa)\b/gi, " ")
-      .replace(/\b(?:christian|catholic|orthodox|benedictine|cistercian|buddhist|theravada|mahayana|zen|chan|tibetan|monk|nun|abbot|abbess|novice|bhikkhu|bhikkhuni|lama|pilgrim|visitor)\b/gi, " ")
+      .replace(/\b(?:christian|catholic|orthodox|benedictine|cistercian|buddhist|theravada|mahayana|zen|chan|tibetan|monk|nun|abbot|abbess|prior|prioress|hegumen|cantor|infirmarian|cellarer|almoner|gatekeeper|novice|bhikkhu|bhikkhuni|lama|pilgrim|visitor)\b/gi, " ")
+      .replace(/\bof\s+(?=(?:in|at|near|on)\b)/gi, " ")
       .replace(/\s+/g, " ")
       .trim();
     const resolved = stripped && !/^(?:a|an|the|in|at|of|person|someone)?$/i.test(stripped)
@@ -382,7 +383,8 @@ function monasticFromPrompt(input: string, seed: string): WorldSetting | undefin
     } else {
       const wantBuddhist = /\b(?:buddh|theravada|mahayana|zen|chan|tibetan|vihara|gompa|bhikkhu|lama|sutra)\b/i.test(q);
       const pool = MONASTIC_SITES.filter((m) =>
-        wantFemale ? m.kind === "christian-convent"
+        (m.kind === "christian-convent") !== wantFemale ? false
+        : wantFemale ? true
         : wantBuddhist ? MONASTIC_PROFILES[m.kind].tradition === "buddhist"
         : /\b(?:christian|catholic|orthodox|abbey|priory|lavra|benedictine|cistercian)\b/i.test(q) ? MONASTIC_PROFILES[m.kind].tradition === "christian"
         : true,
