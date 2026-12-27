@@ -189,7 +189,7 @@ export function Observatory({ runtime, model, world, audio, onClose }: { runtime
   const day = altitude(moment.sun) > -1;
   const hint = !target ? cover === "covered" ? `${weather.label}. The sky is hidden, and there is nothing to measure until it clears.` : day ? "The Sun is too low to measure and the stars are not out." : "Nothing bright enough stands high enough just now."
     : near ? lens ? throughLens(target.id, moment, setting.year) : `${target.name} is in the ring. Read its height off the instrument.`
-    : `Turn ${Math.abs(off.turn) > RING * 0.6 ? off.turn > 0 ? "right" : "left" : ""}${Math.abs(off.turn) > RING * 0.6 && Math.abs(off.rise) > RING * 0.6 ? " and " : ""}${Math.abs(off.rise) > RING * 0.6 ? off.rise > 0 ? "up" : "down" : ""} to bring ${target.name} into the ring.`;
+    : `Turn ${Math.abs(off.turn) > RING * 0.6 ? off.turn > 0 ? "right" : "left" : ""}${Math.abs(off.turn) > RING * 0.6 && Math.abs(off.rise) > RING * 0.6 ? " and " : ""}${Math.abs(off.rise) > RING * 0.6 ? off.rise > 0 ? "up" : "down" : ""} to bring ${target.name.replace(/^The /, "the ")} into the ring.`;
   const arrow = (id: string, label: string, face: string) => <button aria-label={label} onPointerDown={(ev) => { ev.currentTarget.setPointerCapture(ev.pointerId); held.current.add(id); }} onPointerUp={() => held.current.delete(id)} onPointerCancel={() => held.current.delete(id)}>{face}</button>;
   return (
     <div className={`fm-panel fm-observatory is-${model.look}`} data-tick={tick}>

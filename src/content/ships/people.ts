@@ -395,7 +395,7 @@ export const shipPeople: readonly SewerPerson[] = [
       "I sleep on deck next to my own goods. So would you.",
     ],
     party: [0.7, 0.3, 0], women: 0, ages: [24, 66], weight: 1,
-    deal: { verb: "Trade with them", time: 600, buys: ["drink", "grain", "pepper", "silk", "fish"],
+    deal: { verb: "Trade with them", time: 600, buys: ["wine", "grain", "pepper", "silk", "fish"],
       text: "They unseal a jar for you to taste, name a price, and wait to see what you say." },
     note: "Sea loans, repaid with high interest only if the ship came in safely, financed Greek, Roman and medieval Italian trade.",
     basis: "documented",
