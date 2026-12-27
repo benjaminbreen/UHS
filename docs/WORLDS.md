@@ -66,21 +66,48 @@ description and pace.
 - **World Weaver.** By default a submitted description goes to the optional
   `/api/world-weaver` endpoint (`server/world-weaver.ts`, Vercel handler
   `api/world-weaver.ts`), even when the local matcher recognises it. The model
-  can supply coordinates for places outside the catalog. An explicit situation
-  recognised locally supplies its terrain, camp and head count. A keyword
-  start the matcher marks `authored` is returned as matched, with no model
+  can supply coordinates for places outside the catalog. Its own picks repeat
+  (the first catalog place, the same age, the same trade and mishap), so for
+  whatever a description leaves open the server draws a place, year, sex, age
+  and trade with `randomStart` and a kind of opening event, and tells the
+  model to use them. The catalog it sees is shuffled and carries only id, name
+  and coordinates. It writes BCE years as plain negatives (399 BCE is -399)
+  and the server converts them to astronomical years. It stays in real history
+  unless the description itself names a fictional world, character or story
+  ("the sewer" is a real sewer; "ninja turtles in the sewer" is not); then it
+  stages that story at the real place and year that fit it best, with
+  everything from the story marked undocumented. What the local matcher
+  finds in a description (a camp or island, underground, aboard, in prison, a
+  named house or fair, a room, a condition, an illness, the weather) goes to
+  the model as a hint, and only what the model returns is staged: keywords
+  misread sentences such as "just released from prison" or "a blind alley".
+  An explicit calendar date is the one thing still taken from the matcher. A
+  keyword start the matcher marks `authored` is returned as matched, with no model
   call: the Overlook Hotel ("the shining", "redrum"), a film, play or kind
   of theatre typed alone ("kabuki", "watching Casablanca"), and the rows of
-  `authored-starts.ts` (below). A room named
-  locally ("in a tavern") becomes `startIn` unless the model stages its own
-  moment. The model is told what the local reading will stage (underground,
-  aboard, a camp, a named house or fair, a room) so its hook fits. The endpoint uses `OPENAI_API_KEY` and
+  `authored-starts.ts` (below). The endpoint uses `OPENAI_API_KEY` and
   `UHS_WORLD_WEAVER_MODEL` (default `gpt-6-luna`), is on when the key is set
   unless `UHS_WORLD_WEAVER_ENABLED=0`, and checks
   `UHS_WORLD_WEAVER_ACCESS_CODE` (`UHS_CLASSROOM_CODE` is an alias). Never give
   keys a `VITE_` prefix. The setting is saved whole, so replay never calls the
-  model again. Tests inject a fake provider. It fills `condition` and
-  `weather` like the parser, and falls back to the parser's reading of them.
+  model again. Tests inject a fake provider.
+  One address may make 12 starts a minute, or 120 when the deployment asks
+  for an access code, since a class shares its school's address. Twelve
+  requests run at once on a server instance; up to 60 more wait up to 25
+  seconds for a turn before being told it is busy, and the splash tries a
+  busy reply again three times by itself. A reply that does not fit the
+  schema is asked for once more. The server then mends what the model gets
+  wrong against its own rules: a trust change with nobody to hold it is
+  dropped (the game would refuse that response until a companion was
+  near), a response with both a building and a person keeps the person, a
+  person it never introduced becomes the neighbour, and company it never
+  introduced is left out of the opening moment.
+  `npm run weaver:sheet` puts a fixed set of descriptions to the endpoint
+  and checks each reply: keywords that should and should not stage a place,
+  real history against asked-for fiction, BCE years, and three takes of open
+  descriptions that should differ. It writes `artifacts/weaver/`, makes no
+  calls without `--paid` (about $0.20 a run), and takes `--only`,
+  `--repeat`, `--model` and `--effort`.
   Each generated life has an immediate problem and two or three responses
   in Today. Each branch includes a timed follow-up, its two possible actions
   and what happens if the player misses it. Both decisions come from the

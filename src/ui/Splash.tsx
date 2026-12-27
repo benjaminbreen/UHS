@@ -88,7 +88,6 @@ export function Splash({
     ["Versailles", "Versailles"],
     ["Apollo 8", "Apollo 8"],
     ["Kon-Tiki", "Kon-Tiki"],
-    ["Lincoln", "Lincoln's last day"],
     ["Ea-nasir", "Ea-nasir"],
     ["Casablanca", "Watching Casablanca"],
     ["Kabuki", "Kabuki"],
@@ -101,6 +100,28 @@ export function Splash({
     ["Tram conductor", "Tram conductor in Lisbon, 1925"],
     ["Miller in Transylvania", "Miller in Transylvania, 1700"],
     ["Blacksmith in Benin", "Blacksmith in Benin, 1600"],
+    ["Tibetan novice", "Novice in a Tibetan monastery, 1680"],
+    ["Zen kitchen monk", "Kitchen monk in a Zen monastery in Kyoto, 1250"],
+    ["Infirmary nun", "Infirmarian nun in an abbey in England, 1340"],
+    ["Comet watcher", "Astronomer in Florence, 5 October 1858"],
+    ["Guest star", "Astronomer in Kaifeng, 10 July 1054"],
+    ["Samarkand astronomer", "Astronomer in Samarkand, 1430"],
+    ["Timbuktu librarian", "Librarian in Timbuktu, 1550"],
+    ["Baghdad physician", "Physician in a hospital in Baghdad, 980"],
+    ["Night nurse", "Night nurse in Glasgow, 1925"],
+    ["Plague year", "Baker with the plague in Marseille, 1720"],
+    ["Sewer hunter", "Tosher in the sewers of London, 1851"],
+    ["Junk cook", "Cook on a junk from Guangzhou, 1760"],
+    ["Emigrant ship", "Emigrant on a ship from Liverpool, 1850"],
+    ["Stoker", "Stoker on a steamship, 1905"],
+    ["Silver miner", "Silver miner in Potosí, 1600"],
+    ["Catacomb digger", "Gravedigger in the catacombs of Rome, 380"],
+    ["Debtor", "Debtor in the Marshalsea, 1750"],
+    ["Palace cook", "Palace cook in Mysore, 1790"],
+    ["Carpet seller", "Carpet seller in the bazaar of Isfahan, 1620"],
+    ["Blind musician", "Blind musician in Kyoto, 1400"],
+    ["Switchboard", "Telephone operator in Buenos Aires, 1928"],
+    ["Robot mechanic", "Robot mechanic in Shenzhen, 2042"],
   ];
   // A fresh order each visit; the shuffle button deals the next row from it.
   const [order] = useState(() => examples.map((_, i) => i).sort(() => Math.random() - 0.5));
@@ -412,12 +433,21 @@ export function Splash({
         if (!text || local || !access?.enabled) return;
         setBusy("World Weaver is creating your opening scene…");
         const failed = "World Weaver couldn’t create this start. Try again or choose Create offline.";
-        const response = await fetch("/api/world-weaver", {
+        const ask = () => fetch("/api/world-weaver", {
           method: "POST",
           signal: abort.signal,
           headers: { "Content-Type": "application/json", "X-World-Weaver-Code": token },
           body: JSON.stringify({ prompt: text, previous }),
         }).catch(() => null);
+        let response = await ask();
+        // A class pressing Create together can outrun the server for a moment.
+        for (const wait of [3000, 6000, 12000]) {
+          if (response?.status !== 429) break;
+          setBusy("World Weaver is busy. Trying again…");
+          await new Promise((done) => setTimeout(done, wait));
+          abort.signal.throwIfAborted();
+          response = await ask();
+        }
         const result = await response?.json().catch(() => null);
         if (!response?.ok) throw Error(result?.error || failed);
         const { settingSchema } = await import("../content/geography/types");

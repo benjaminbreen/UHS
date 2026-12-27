@@ -13,7 +13,7 @@ test("a custom description waits for submission and keeps the offline preview ab
     if (req.method() === "GET") return route.fulfill({ json: { enabled: true, requiresCode: true } });
     expect(req.headers()["x-world-weaver-code"]).toBe("class");
     prompts.push(req.postDataJSON().prompt);
-    await route.fulfill({ status: 429, json: { error: "World Weaver is busy." } });
+    await route.fulfill({ status: 502, json: { error: "World Weaver timed out." } });
   });
   await page.goto("/");
   const field = page.getByLabel("Describe a life");
@@ -28,7 +28,7 @@ test("a custom description waits for submission and keeps the offline preview ab
   await field.focus();
   expect(prompts).toEqual([]);
   await create.click();
-  await expect(page.getByRole("alert")).toContainText("busy");
+  await expect(page.getByRole("alert")).toContainText("timed out");
   await expect(field).toHaveValue(text);
   await page.getByLabel("Create offline").check();
   const warning = page.getByText(/Some details couldn’t be matched/);
