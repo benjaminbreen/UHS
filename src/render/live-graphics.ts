@@ -102,8 +102,8 @@ export const PALETTE_PRESETS: PalettePreset[] = [
       paletteContrast: 0.18,
       paletteExposure: 0.04,
       paletteBlackPoint: 0.04,
-      paletteFoliagePop: 0.14,
-      paletteWarmPop: 0.14,
+      paletteFoliagePop: 0.06,
+      paletteWarmPop: 0.06,
       gradeBloom: 0.12,
       gradeSharpen: 0,
       gradeSunHaze: 0.1,
@@ -178,8 +178,8 @@ export const PALETTE_PRESETS: PalettePreset[] = [
       paletteContrast: 0,
       paletteExposure: 0,
       paletteBlackPoint: 0,
-      paletteFoliagePop: 0.14,
-      paletteWarmPop: 0.14,
+      paletteFoliagePop: 0.06,
+      paletteWarmPop: 0.06,
       gradeBloom: 0.12,
       gradeSharpen: 0,
       gradeSunHaze: 0.1,
@@ -234,8 +234,8 @@ export const defaultLiveGraphicsSettings: LiveGraphicsSettings = {
   paletteContrast: 0.18,
   paletteExposure: 0.04,
   paletteBlackPoint: 0.04,
-  paletteFoliagePop: 0.14,
-  paletteWarmPop: 0.14,
+  paletteFoliagePop: 0.06,
+  paletteWarmPop: 0.06,
   gradeBloom: 0.12,
   gradeSharpen: 0,
   gradeSunHaze: 0.1,
@@ -247,7 +247,7 @@ export const defaultLiveGraphicsSettings: LiveGraphicsSettings = {
 };
 
 export const DISPLAY_SETTINGS_KEY = "uhs-display-settings";
-export const PALETTE_DEFAULT_VERSION = 3;
+export const PALETTE_DEFAULT_VERSION = 4;
 
 export const STORED_DISPLAY_NUMBERS = [
   "paletteWarmth",
@@ -293,7 +293,7 @@ export function storedDisplaySettings() {
     const stored = JSON.parse(localStorage.getItem(DISPLAY_SETTINGS_KEY) ?? "null");
     for (const key of ["occlusion", "tiltShift", "roundPixels", "softGround"] as const)
       if (typeof stored?.[key] === "boolean") settings[key] = stored[key];
-    // Existing browsers saved pre-Phase-6 zeroed bloom/haze/pop values; upgrade once on version bump.
+    // Saved bloom, haze and pop values give way to the new defaults once when the version is bumped.
     const currentVersion = (stored?.paletteV ?? 0) >= PALETTE_DEFAULT_VERSION;
     if (typeof stored?.paletteGrade === "boolean" && currentVersion)
       settings.paletteGrade = stored.paletteGrade;
@@ -308,7 +308,7 @@ export function storedDisplaySettings() {
       if (
         typeof stored?.[key] === "number" &&
         Number.isFinite(stored[key]) &&
-        (currentVersion || !upgradedDefaults.has(key) || stored[key] > 0)
+        (currentVersion || !upgradedDefaults.has(key))
       )
         settings[key] = stored[key];
     if (stored?.rimLightMode === "auto" || stored?.rimLightMode === "always" || stored?.rimLightMode === "off")

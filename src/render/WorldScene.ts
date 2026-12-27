@@ -5242,8 +5242,8 @@ export class WorldScene extends Phaser.Scene {
     if (!(renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer)) return;
     const camera = this.cameras.main;
     const g = this.liveGraphics;
-    const effBloom = Math.min(0.45, g.gradeBloom + golden * 0.1 + amount * 0.08);
-    const effHaze = Math.min(0.45, g.gradeSunHaze + golden * 0.2);
+    const effBloom = Math.min(0.45, g.gradeBloom + golden * 0.03 + amount * 0.08);
+    const effHaze = Math.min(0.45, g.gradeSunHaze + golden * 0.05);
     const hasPost =
       g.paletteGrade ||
       effBloom > 0.001 ||
@@ -8487,7 +8487,7 @@ export class WorldScene extends Phaser.Scene {
     const weather = this.weatherWash() * (1 - 0.67 * haze);
     const night = graded ? Phaser.Math.Clamp((w.alpha - 0.14) / 0.28, 0, 1) : 0;
     // Low sun is lost behind cloud.
-    const golden = graded ? w.golden * 0.14 * (1 - weather / 0.3) : 0;
+    const golden = graded ? w.golden * 0.07 * (1 - weather / 0.3) : 0;
     const rainLamp = weather > 0.14 ? Math.min(1, (weather - 0.14) * 2.2) : 0;
     const lamps = graded ? Math.min(1, Math.max(w.lamps, rainLamp * 0.42)) : 0;
     const wetness = this.weather?.wetness ?? 0;
