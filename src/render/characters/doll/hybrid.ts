@@ -169,6 +169,10 @@ function tone(base: RGB, dl: number, warm: number, sat = 1.4): RGB {
   let [h, l, s] = toHls(base);
   // Whites and greys keep their hue in shadow; pulled toward violet through red, they go pink.
   if (s < 0.2 && dl < 0) return quantise(fromHls([h, Math.max(0.03, l + dl), s]));
+  // Cream and yellow would too: they stay on their own hue.
+  if (dl < 0 && l > 0.6 && h > 0.05 && h < 0.2) warm *= 0.15;
+  // Blue warmed toward gold goes through mint.
+  if (dl > 0 && h > 0.4 && h < 0.75) warm *= 0.3;
   const target = dl > 0 ? 0.13 : 0.72;
   const d = mod1(target - h + 0.5) - 0.5;
   h = mod1(h + d * Math.min(1, Math.abs(dl) * 1.6) * warm);
@@ -197,12 +201,12 @@ function palette(a: CharacterAppearance, f: Fig) {
   // Black hair shines blue, as in ukiyo-e and most pixel art.
   if (black) Object.assign(p, { h: mixed(hairHex, "#8a94b8", 0.55), H: mixed(hairHex, "#4a5068", 0.4), j: mixed(hairHex, "#2a2c3c", 0.3) });
   const cloth = clothColours(w), sheen = fabricLight[w.material ?? "cotton"];
-  ramp(rgb(cloth.top), "vcCDd", [0.04 + sheen * 0.65, 0.02, -0.05, -0.10 - sheen * 0.2, -0.21], 0.45);
+  ramp(rgb(cloth.top), "vcCDd", [0.05 + sheen * 0.55, 0.015, -0.07, -0.14 - sheen * 0.2, -0.24], 0.45);
   ramp(rgb(cloth.vest), "VXNg", [0.10, 0.02, -0.09, -0.19]);
   // Denim from raw indigo to stonewash, and black, picked as the doll picks it.
   const outfit = [...(w.color + w.trim)].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 3);
   const lower = w.leggings === "jeans" ? ["#3f5f8f", "#2f4468", "#6f8fb4", "#3f5f8f", "#2c2e38"][(outfit + 4) % 5] : w.lowerColor || w.color;
-  ramp(rgb(lower), "lLmn", [0.13, 0.03, -0.09, -0.19], 0.55);
+  ramp(rgb(lower), "lLmn", [0.11, 0.02, -0.1, -0.21], 0.5);
   ramp(rgb(w.trim || w.color), "tTr", [0.09, 0, -0.1]);
   ramp(rgb(w.innerColor || "#ded0b0"), "qQp", [0.06, 0, -0.1]);
   ramp(rgb(w.headColor || w.color), "yYw9", [0.08, 0, -0.12, -0.24]);
@@ -215,6 +219,7 @@ function palette(a: CharacterAppearance, f: Fig) {
   // A light eye's pupil takes the iris colour too, or one pixel of it is lost beside the white.
   if (toHls(p.e)[1] > 0.3) p.P = mixedRgb(p.e, p.P, 0.45);
   p.E = mixedRgb(skin, rgb("#fbf8ed"), 0.86);
+  p["("] = mixedRgb(skin, p.j, 0.65);
   // A pale face needs more red and more depth in the mouth for it to show at all.
   const pale = Math.max(0, toHls(skin)[1] - 0.6);
   p.M = LIP_PAINT[w.makeup ?? ""] ? rgb(LIP_PAINT[w.makeup!]) : tone(mixed(a.skin, "#a04850", 0.35 + pale * 0.6), -0.12 - pale * 0.2, 0, 0.2);
@@ -430,9 +435,11 @@ class Painter {
       limb(root, mid, cloth);
       limb(mid, cuff, cloth);
       limb(cuff, end, jacket ? far ? "Ngg" : "XNg" : far ? "rrr" : "tTr");
-      // A sleeve gathers at the elbow.
-      if (!far && Math.abs(end[0] - root[0]) < 2) layer.set(round(mid[0]) + outer * 2, round(mid[1]), this.pal[jacket ? "N" : "C"]);
     }
+    // Two strokes meeting at an angle can leave a lone pixel out at the elbow.
+    const [ex, ey] = [round(mid[0]), round(mid[1])];
+    for (let y = ey - 2; y <= ey + 2; y++) for (let x = ex - 3; x <= ex + 3; x++)
+      if (layer.alpha(x, y) && [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => layer.alpha(x + dx, y + dy)).length < 2) layer.clear(x, y);
     this.hand(layer, end, mid, far || backView, grip);
   }
 
@@ -456,7 +463,7 @@ class Painter {
       if (face[y]?.[x] && face[y][x] !== ".") face[y][x] = ch;
     };
     for (const [a, b] of runs) {
-      for (let y = r - 2; y <= r + 1; y++) for (let x = a - 1; x <= b + 1; x++) if ("jJEPe".includes(face[y]?.[x] ?? ".")) face[y][x] = "S";
+      for (let y = r - 2; y <= r + 1; y++) for (let x = a - 1; x <= b + 1; x++) if ("(jJEPe".includes(face[y]?.[x] ?? ".")) face[y][x] = "S";
       // Toward the nose, and away from it.
       const inn = Math.abs(a - mid) <= Math.abs(b - mid) ? a : b, out = inn === a ? b : a;
       if (kind === "glee" || kind === "blush") {
@@ -646,7 +653,7 @@ class Painter {
     const lag = Math.abs(rig.sway) < 0.6 ? 0 : (rig.sway > 0 ? -1 : 1) * (v === "front" || v === "back" ? 1 : -sx);
     const armour = this.a.wearing.armour;
     const plate = armour && armour !== "none" ? round(rig.hipY) - collar + (armour === "mail" || armour === "lamellar" ? 3 : armour === "quilted" ? 2 : 0) : -1;
-    const cloth = this.cloth(g, anc0, v, plate, hipRow, f.wrap ? hipRow + 1 : 99);
+    const cloth = this.cloth(lit(g, mir, hipRow), anc0, v, plate, hipRow, f.wrap ? hipRow + 1 : 99);
     cloth.forEach((row, r) => {
       if (folded && collar + r > round(rig.hipY) + 1) return;
       const k = Math.min(1, r / 10);
@@ -961,15 +968,17 @@ class Painter {
         }
         const [b0, b1] = [brows[2 * i] + d, brows[2 * i + 1] + d];
         const [inner, outer] = w > p ? [b0, b1] : [b1, b0];
-        face[10][inner] = face[10][outer] = f.brows === "heavy" ? "J" : "j";
-        if (f.brows === "arched") [face[10][outer], face[9][outer]] = ["S", "j"];
+        // A brow dark and close over the eye scowls, so only a heavy or a serious one sits there.
+        const low = f.brows === "heavy" || (!rig.face && rig.mood === "serious"), ink = f.brows === "heavy" ? "J" : "(";
+        face[low ? 10 : 9][inner] = ink;
+        face[low ? 10 : 9][outer] = f.brows === "arched" ? "j" : ink;
         if (!rig.face && rig.mood === "concerned") {
-          face[10][inner] = "S"; face[9][inner] = "j";
-          face[10][outer] = "j";
+          face[low ? 10 : 9][outer] = "S"; face[10][inner] = "S";
+          face[9][inner] = face[10][outer] = "j";
         }
         if (f.brows === "heavy" && face[10][outer + (outer - inner)] === "S") face[10][outer + (outer - inner)] = "J";
       });
-      if (v === "front" && this.a.browConnection === "joined") for (let x = brows[1] + sp; x < brows[2] - sp; x++) face[10][x] = "j";
+      if (v === "front" && this.a.browConnection === "joined") for (let x = brows[1] + sp; x < brows[2] - sp; x++) face[f.brows === "heavy" ? 10 : 9][x] = "j";
     }
     if (rig.blink) for (const y of [11, 12]) face[y] = face[y].map(ch => "PEe".includes(ch) ? y === 11 ? ";" : "S" : ch);
     if (visible && f) {
@@ -1028,7 +1037,9 @@ class Painter {
     for (const part of parts) {
       const chin = part in G.CHINS;
       const laid = G.HEAD_OVERLAYS[part];
-      let rows = (chin ? G.CHINS : G.HEADS)[part === "locs" ? "long" : laid?.from ?? part]?.[v];
+      // Between a hat and a bald man's fringe, bare skin seen from behind reads as a face with nothing on it.
+      const drawn = part === "locs" ? "long" : part === "bald" && hat && !visible ? "cropped" : laid?.from ?? part;
+      let rows = (chin ? G.CHINS : G.HEADS)[drawn]?.[v];
       const over = laid?.over[v];
       if (rows && over) {
         rows = [...rows];
@@ -1145,19 +1156,34 @@ class Painter {
   }
 }
 
-/** A drawn garment let out or taken in for the build. Front and back gain or lose a column two in from each edge;
- * side on, the depth changes in the middle of the body. */
+/** A drawn garment let out or taken in for the build, a column or two at each side of every row; turned, half that, the belly first. */
 function fit([g, anc]: readonly [readonly string[], number], v: View, wide: number): [readonly string[], number] {
   if (!wide) return [g, anc];
-  const w = Math.max(...g.map((r) => r.length)), n = Math.abs(wide);
-  const at = v === "side" ? [Math.min(w - 3, anc - 1)] : [2, w - 3];
-  let rows = g.map((r) => r.padEnd(w, ".")), a = anc;
-  for (let k = 0; k < n; k++)
-    for (const c of [...at].sort((p, q) => q - p)) {
-      rows = rows.map((r) => (wide > 0 ? r.slice(0, c) + r[c] + r.slice(c) : r.slice(0, c) + r.slice(c + 1)));
-      if (c < a) a += wide > 0 ? 1 : -1;
-    }
-  return [rows, a];
+  const n = Math.abs(wide), square = v === "front" || v === "back", back = square ? n : n >> 1, front = square ? n : n - back;
+  const rows = g.map((row) => {
+    const l = row.search(/[^.]/), body = row.slice(l).replace(/\.+$/, ""), lead = ".".repeat(Math.max(0, l));
+    // A neck or a point keeps its width.
+    if (body.length < 7) return wide > 0 ? ".".repeat(back) + row : row.slice(back);
+    return lead + (wide > 0 ? body.slice(0, 2) + body[1].repeat(back) + body.slice(2, -2) + body.at(-2)!.repeat(front) + body.slice(-2)
+      : body.slice(0, 2) + body.slice(2 + back, body.length - 2 - front) + body.slice(-2));
+  });
+  return [rows, anc + (wide > 0 ? back : -back)];
+}
+
+/** Cloth is lit here, not in the drawings, so it falls from the upper left whichever way the figure faces: a lit
+ * shoulder, a broad middle, a shaded side, one long fold below the hip and a dark hem. */
+function lit(rows: readonly string[], mir: boolean, hip: number) {
+  const last = rows.length - 1;
+  return rows.map((row, y) => {
+    const l = row.search(/[^.]/), span = row.replace(/\.+$/, "").length - 1 - l;
+    return [...row].map((ch, x) => {
+      if (!"vcCDd".includes(ch)) return ch;
+      const t = (mir ? span - x + l : x - l) / Math.max(1, span), low = y > hip ? 0.06 : 0;
+      let k = t < (y < 4 ? 0.3 : 0.14) && y <= hip + 1 ? 0 : t < 0.6 - low ? 1 : t < 0.86 - low ? 2 : 3;
+      if (y > hip + 1 && y < last - 1 && Math.abs(t - 0.38 + (y - hip) * 0.012) * span < 0.5) k = 2;
+      return "vcCDd"[y === last ? k + 1 : k];
+    }).join("");
+  });
 }
 
 /** Draws B or C into the frame. `head` and `behind` are the doll's own head
