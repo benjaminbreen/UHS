@@ -134,6 +134,13 @@ area.
 - Using noise to repair the wrong solid or weak value separation.
 - Baking grass, flowers or a patch of ground into the sprite. The terrain
   draws those.
+- Lighting every tile. A roof of per-tile highlights reads as a checkerboard.
+  The ribs or courses carry the read and the pans between stay flat
+  (`fm.imbrex`).
+- Grand orders on ordinary fabric, such as marble columns between street
+  shops. An ordinary Mediterranean street house is a plain plastered
+  rectangle over a painted or stone foot, with dark openings under timber
+  lintels (`Tabernae`, `Casa`, the classical `insula`).
 
 **Shade from a normal, not across the sprite.** A diagonal wipe puts one
 gradient on a sphere, a cylinder and a flat roof. Give the surface a normal
@@ -288,7 +295,7 @@ podium towers subclass it. Review with
 | `front_house.py`, `front_eave.py` | Gabled and eave-front houses: roof coverings, hips, dormers, stacks |
 | `front_houses.py` | Pre-industrial European house families as specs |
 | `front_church.py`, `front_civic.py`, `front_landmarks.py` | Churches with regional `STYLES`; civic halls with `HALL_STYLES`; one-off landmarks routed from `civic_spec` |
-| `front_roman.py`, `front_classical.py`, `front_classical_props.py` | Roman houses, insulae, shops, domus, temples, thermae; watchtowers, shrines, street fittings |
+| `front_roman.py`, `front_classical.py`, `front_classical_props.py` | Roman houses, insulae, shops, domus, temples, thermae; Greek, Egyptian and Levantine street houses, watchtowers, shrines, street fittings |
 | `front_persian.py`, `front_westasia.py` | `compound`, the courtyard form; Iranian, Levantine, Arabian, Nile and Maghrebi houses |
 | `front_ancient.py` | Wires the Roman and Iranian frames to those builders |
 | `front_sinitic.py` | Chinese (Yunnan adobe among them), Korean and Japanese houses, halls, compounds, shops, temples, theatres |
@@ -326,8 +333,10 @@ falls through to the old code.
   front edge. Anything above or beside it is overhang, never collision.
 - **Model fields.** The model publishes `anchor` (under the middle of the
   front wall), `entrance` (the cell the drawn door stands in), `door`,
-  `visible` (the painted part, which planners keep clear) and `occlusion`. Oblique frames also publish `margins`: the tiles they overhang
-  to the right and behind.
+  `visible` (the painted part, which planners keep clear) and `occlusion`. Oblique frames also publish `margins`: the tiles their
+  canvas overhangs to the right and behind. The town planner trusts `visible`
+  over `margins` for the ground behind a house, so a low sprite packs closer:
+  a family's ordinary street house should be low.
 - **Smoke.** A painter lists where smoke leaves in `self.smoke`, as
   `[x, y, 'chimney' | 'vent']` in sprite pixels. `src/render/smoke.ts` does
   the rest. A building with no hearth publishes nothing.
@@ -384,7 +393,11 @@ bake, the atlas or the renderer.
 6. On approval, bake with `npm run art`. Check one shot in game
    (`npm run shot`) and one town without the browser (`npm run town:sheet`,
    or `npm run town:sheet -- london-1308` for a single setting). Add a setting
-   to `scripts/town-sheet/panel.json` when you add a region.
+   to `scripts/town-sheet/panel.json` when you add a region. A partial bake
+   (`npm run art -- --sheets buildings`) rewrites only the sheets it names,
+   and one painter's frames are spread over `buildings`, `civic`,
+   `sacred-buildings`, `regional-buildings` and `worksites`: name each sheet
+   the painter reaches, or its temples and worksites keep their old art.
 7. If the new work beats a gold master, re-pin it with
    `front_review.py --pin <name>`. A bare `--pin` lists the masters and their
    drift. `casa-caribe`, `casa-bahay` and `casa-oaxaca` are the regional

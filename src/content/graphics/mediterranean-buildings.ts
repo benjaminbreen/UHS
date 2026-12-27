@@ -34,7 +34,7 @@ export function mediterraneanShrineFrame(setting: WorldSetting | undefined, scal
 
 export function mediterraneanInsulaFrames(setting: WorldSetting): string[] {
   const style = mediterraneanStyle(setting);
-  return style && ["roman", "greek", "egypt", "levant"].includes(style)
+  return style && ["greek", "egypt", "levant"].includes(style)
     ? [`house-classical-insula-${style}-0`] : [];
 }
 

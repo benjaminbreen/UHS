@@ -446,36 +446,22 @@ def kahgel(c, x0, y0, w, h, r=None):
 
 def imbrex(c, x0, y0, w, h, r=None, col=11, course=10):
     """Roman roof tiles on a slope facing us, as a high camera sees them: the
-    rounded imbrices are the tiles we read, each a lit barrel with a dark
-    channel of tegula between it and the next, each course lapping the one
-    below with a lit lip and a shadow under it. Tiles vary in clay from one
-    to the next. World coordinates, so rows painted one at a time line up."""
+    imbrices run down the slope as narrow ribs lit on their left, the wide
+    tegulae lie flat between them, and each course laps the one below with a
+    line of shadow. The ribs carry the read; an odd tile here and there is a
+    different clay. World coordinates, so rows painted one at
+    a time line up."""
     r = r or RAMPS['tegula']
     warm, dark = ramp(50, 0.13, lift=0.02), ramp(30, 0.12, lift=-0.08)
-    across = (5, 3, 2, 1, 1, 2, 3, 4)
 
     def f(x, y):
         lx, ly = x % col, y % course
-        rr = r
         k = h2(x // col, y // course, 401)
-        rr = r if k < 0.6 else warm if k < 0.82 else dark
-        if lx >= len(across):
-            q = (6, 5, 6)[lx - len(across)] if lx - len(across) < 3 else 6
-            if ly >= course - 2:
-                q = 7
-            return rr[q]
-        q = across[lx]
-        if ly == 0:
-            q = min(7, q + 2)
-        elif ly == 1:
-            q = min(7, q + 1)
-        elif ly == course - 3:
-            q = max(0, q - 1)
-        elif ly == course - 2:
-            q = 5 if 1 <= lx <= 6 else 6
-        elif ly == course - 1:
-            q = 6
-        return rr[q]
+        rr = r if k < 0.9 else warm if k < 0.97 else dark
+        if lx < 3:
+            q = (1, 2, 5)[lx]
+            return rr[q + 1 if ly == 0 else q]
+        return rr[4 if ly == 0 else 3]
     fill(c, x0, y0, w, h, f)
 
 

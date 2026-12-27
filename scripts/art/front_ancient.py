@@ -61,7 +61,8 @@ from art.front_classical import BUILDERS as CLASSICAL_BUILDERS  # noqa: E402
 from art.front_materials import lit  # noqa: E402
 
 SCALE = 1.45
-WALLS = ['stucco', 'stucco-ochre', 'stucco', 'render']
+WALLS = ['render', 'ochre', 'render', 'ochre']
+DADOS = ['pompeian-red', 'oxblood', 'ochre', 'pompeian-red']
 SHOPS = [('bakery', 'wine'), ('thermopolium', 'cloth'), ('wine', 'bakery'), ('cloth', 'thermopolium')]
 
 
@@ -71,16 +72,21 @@ def roman_spec(form, v, nw, seed):
     shops = SHOPS[v % len(SHOPS)]
     if form in (None, 'cottage', 'hut'):
         heights = [64] if form == 'hut' or v % 2 == 0 else [64, 46]
-        return 'casa', dict(W=W, storeys=[WALLS[v % len(WALLS)]], heights=heights, seed=seed)
+        return 'casa', dict(W=W, storeys=[WALLS[v % len(WALLS)]], heights=heights, seed=seed, dado=DADOS[v % len(DADOS)])
+    # Most street frontage was a low range of shops; the insula is its taller neighbour.
+    wall = WALLS[(v + 1) % len(WALLS)]
+    low = dict(storeys=[wall], heights=[70], rise=38)
+    plain = dict(storeys=[wall, wall], dado=DADOS[(v + 1) % len(DADOS)])
     if form == 'row':
-        return 'insula', dict(W=W, heights=[76, 56], seed=seed, shops=shops * 3,
-                              tone='tegula-pale' if v % 2 else 'tegula')
+        if v % 2 == 0:
+            return 'tabernae', dict(W=W, shops=(shops * 3)[:max(2, min(4, W // 56))], seed=seed, **{**plain, **low})
+        return 'insula', dict(W=W, heights=[76, 56], seed=seed, shops=shops * 3, tone='tegula-pale')
     if form == 'tall':
         return 'insula', dict(W=W, heights=[76, 56, 50, 46][:3 + v % 2], seed=seed, shops=shops * 3)
     if form == 'shop':
-        return 'tabernae', dict(W=W, shops=shops[:max(1, min(2, W // 80))], seed=seed)
+        return 'tabernae', dict(W=W, shops=shops[:max(1, min(2, W // 80))], seed=seed, **{**plain, **(low if v % 2 else {})})
     if form == 'inn':
-        return 'tabernae', dict(W=W, shops=('thermopolium', 'wine', 'cloth')[:max(1, min(3, W // 76))], seed=seed)
+        return 'tabernae', dict(W=W, shops=('thermopolium', 'wine', 'cloth')[:max(1, min(3, W // 76))], seed=seed, **plain)
     if form == 'wide':
         return 'domus', dict(W=W, seed=seed, shops=shops * 2)
     if form == 'stall':
@@ -162,13 +168,13 @@ def spec_for(name, r):
     m = re.match(r'roman-domus-roman-(italian|north-african|eastern)-(medium|large)-(\d+)$', base)
     if m:
         region, v = m.group(1), int(m.group(3))
-        wall = {'italian': 'stucco', 'north-african': 'stucco-ochre', 'eastern': 'sandstone'}[region]
+        wall = {'italian': 'render', 'north-african': 'ochre', 'eastern': 'sandstone'}[region]
         return ('domus', dict(W=nw * 16, storeys=[wall], tone='tegula-pale' if region == 'north-african' else 'tegula',
                               seed=seed, shops=SHOPS[v % len(SHOPS)] * 2)), (nw, fh)
     m = re.match(r'roman-insula-roman-(italian|north-african|eastern)-(medium|large)-(\d+)$', base)
     if m:
         region, size, v = m.group(1), m.group(2), int(m.group(3))
-        wall = {'italian': 'stucco', 'north-african': 'stucco-ochre', 'eastern': 'sandstone'}[region]
+        wall = {'italian': 'render', 'north-african': 'ochre', 'eastern': 'sandstone'}[region]
         heights = [72, 52] if size == 'medium' else [72, 52, 48]
         return ('insula', dict(W=nw * 16, storeys=[wall], heights=heights,
                                tone='tegula-pale' if region == 'north-african' else 'tegula',
@@ -260,8 +266,7 @@ def new_recipes(recipes):
                 **src, 'label': {'small': 'Schola', 'medium': 'Schola', 'large': 'Schola'}[scale],
                 'description': 'A school under a columned porch: the master\'s chair, benches, and boys at their wax tablets.',
                 'family': 'schola', 'footprint': [fw, src['footprint'][1]],
-                'frontAncient': ('temple', dict(kind='ionic', columns=n, podium=10, col_h=56, depth=52,
-                                                dedication='SCHOLA'))}
+                'frontAncient': ('temple', dict(kind='ionic', columns=n, podium=10, col_h=56, depth=52))}
         tmpl = recipes.get(f'religious-mesopotamian-temple-{scale}-0')
         for recipe, looks in TEMPLE_LOOKS.items():
             for look, kind in enumerate(looks):
@@ -269,10 +274,6 @@ def new_recipes(recipes):
                 fw = -(-temple_width(kind, n) // 16)
                 fh = {'small': 8, 'medium': 10, 'large': 12}[scale]
                 spec = dict(kind=kind, columns=n, depth=60 + fh * 2)
-                if recipe == 'greek-temple' or kind == 'tuscan':
-                    spec['dedication'] = ''
-                elif scale == 'large':
-                    spec['dedication'] = 'IOVI OPTIMO MAXIMO'
                 recipes[f'religious-{recipe}-{scale}-{look}'] = {
                     **{k: v for k, v in tmpl.items() if k not in ('sacredVoxel', 'style', 'shadowFrame')},
                     'label': {'small': 'Temple', 'medium': 'Temple', 'large': 'Great temple'}[scale],

@@ -449,6 +449,11 @@
     "centre": "square"
   },
   {
+    "name": "athens-430bce",
+    "query": "Athens 430 BCE",
+    "centre": "square"
+  },
+  {
     "name": "seoul-1750",
     "query": "Seoul 1750",
     "centre": "square"
