@@ -159,7 +159,9 @@ under the hat's edge, and the hat shades the face and hair below it, two rows
 under a brim. Crests, side plaits, coiled curls and locs have distinct shapes. The eyes follow the stored face as the doll's do: iris colour
 from `irisOf` (a light eye's pupil takes it too), one row for small eyes and a two-row white for large, a dark lid
 line over narrow eyes and monolids, spacing a pixel in or out, and straight,
-arched, heavy or joined brows. An exposed hairline can be low, high or peaked.
+arched, heavy or joined brows. Brows are soft and sit a row clear of the eye; only a
+heavy or a serious one comes down on it. Seen from behind, a bald man in a hat has
+cropped hair under it. An exposed hairline can be low, high or peaked.
 Sideburns follow the temples, a chinstrap runs under the jaw and a handlebar
 moustache turns up at the ends. Long and forked beards extend below the chin.
 Sitting, kneeling
@@ -182,13 +184,19 @@ glasses, hair and hats follow its turn. The scene passes `appearance.ill`
   the old who were never heavy turn slight), a toddler under six, a child of
   six to twelve, and a teenager who is narrower in the shoulder (`growth`). In
   style C the drawn garments, skirts and cowls are let out or taken in by a
-  column or two each side for the build (`fit` in `hybrid.ts`), and a child's
-  head is two columns and a row smaller.
+  column or two each side for the build, half that on a turned body and at the
+  belly first (`fit` in `hybrid.ts`), and a child's head is two columns and a
+  row smaller.
 - **Parts.** Every part is a pixel mask at final size. `paint.ts` records a
   material and one of five tones per pixel; colour comes from `ramp()` at the
   end.
 - **Wardrobe as rules.** Garments, hair, beards and headwear are rules over the
   joints, so a new kit item works in every facing and pose.
+- **Light on cloth.** `lit` in `hybrid.ts` tones the drawn garments of style C:
+  a lit shoulder, a broad middle, a shaded side, one long fold below the hip and
+  a dark hem, from the upper left whichever way the figure faces. In the garment
+  grids `v c C D d` therefore all mean cloth; draw openings, trim and aprons in
+  their own letters.
 - **Fibre and wear.** Silk takes a sheen, fur takes pale tips. Worn cloth
   frays, and fine cloth is embroidered.
 - **Faces.** The skin is flat with one shaded column. An eye is its pupil

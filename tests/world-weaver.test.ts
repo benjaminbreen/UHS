@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { z } from "zod";
 import { resolveSetting, settingFor } from "../src/content/geography/resolve";
 import { places } from "../src/content/geography/places";
@@ -81,11 +81,13 @@ describe("World Weaver setting resolution", () => {
         { label: "Watch the smoke", effort: "wait", outcome: "You spot a second plume.", followUp },
       ],
     };
-    const provider = (async () => {
+    let sent = "", extra = {};
+    const provider = (async (_url, init) => {
       calls++;
+      sent = JSON.parse(init!.body as string).messages[0].content;
       return new Response(
         JSON.stringify({
-          choices: [{ message: { content: JSON.stringify(choice) } }],
+          choices: [{ message: { content: JSON.stringify({ ...choice, ...extra }) } }],
         }),
       );
     }) as typeof fetch;
@@ -130,9 +132,20 @@ describe("World Weaver setting resolution", () => {
     const body = await response.json();
     expect(body.setting).toEqual({ ...setting, brief: { hook: choice.hook, choices: choice.choices } });
     expect(calls).toBe(1);
+    // The place drawn for an open description is one the model can pick by id.
+    const catalog: { id: string }[] = JSON.parse(/^Catalog: (.*)$/m.exec(sent)![1]);
+    expect(catalog.map((p) => p.id)).toContain(/\(catalog id ([\w-]+)\)/.exec(sent)![1]);
+    expect(Object.keys(catalog[0])).toEqual(["id", "name", "lon", "lat"]);
+    expect(sent).toContain("<description>\nElizabethan London\n</description>");
+    // What the keywords find is a hint in the prompt. Only what the model returns is staged.
+    const hinted = await worldWeaver(request("class", "Roman military camp"), env, provider);
+    expect((await hinted.json()).setting.situation).toBeUndefined();
+    expect(sent).toContain("KEYWORD READING. A keyword match on the description suggests a start in a military camp.");
+    extra = { situation: JSON.parse(/situation is (\{[^}]*\})\./.exec(sent)![1]) };
     const camp = await worldWeaver(request("class", "Roman military camp"), env, provider);
     expect((await camp.json()).setting.situation.camp).toBe("military");
-    expect(calls).toBe(2);
+    extra = {};
+    expect(calls).toBe(3);
     // Its own caller, so these do not spend the shared per-minute budget.
     const keyword = async (prompt: string) => (await (await worldWeaver(new Request("http://local/api/world-weaver", {
       method: "POST",
@@ -143,10 +156,36 @@ describe("World Weaver setting resolution", () => {
     expect(overlook).toMatchObject({ placeId: "overlook-hotel", startIn: "hotel", venueRoom: "Colorado Lounge" });
     expect(settingSchema.safeParse(overlook).success).toBe(true);
     expect(await keyword("kabuki")).toMatchObject({ startIn: "theatre", venue: "kabuki-theatre" });
-    expect(calls).toBe(2);
-    expect((await keyword("a sailor on the Potemkin in Odessa, 1905")).startIn).toBeUndefined();
+    expect(calls).toBe(3);
+    expect(await keyword("a farmer in London, 1600, whose son is away at school and who fears the plague")).not.toHaveProperty("startIn");
+    expect(sent).toContain('inside a school, ill with "plague"');
+    extra = { startIn: "tavern" };
     expect((await keyword("in a tavern in London, 1600")).startIn).toBe("tavern");
-    expect(calls).toBe(4);
+    extra = {};
+    expect(calls).toBe(5);
+    // The model's slips are mended: trust with nobody to hold it, a place and a person at once, a name it never introduced.
+    extra = { choices: [{ ...choice.choices[0], effect: "trust", at: "temple", who: "Hob" }, choice.choices[1]] };
+    const mended = (await keyword("Elizabethan London")).brief.choices[0];
+    expect(mended.who).toBe("neighbour");
+    expect(mended).not.toHaveProperty("effect");
+    expect(mended).not.toHaveProperty("at");
+    extra = {};
+    // A class on one address, more of them than run at once: the last waits its turn and none is refused.
+    const gates: (() => void)[] = [];
+    const gated = (async () => {
+      await new Promise<void>((open) => gates.push(open));
+      return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(choice) } }] }));
+    }) as typeof fetch;
+    const crowd = Array.from({ length: 13 }, () => worldWeaver(new Request("http://local/api/world-weaver", {
+      method: "POST",
+      headers: { "X-World-Weaver-Code": "class", "x-forwarded-for": "school" },
+      body: JSON.stringify({ prompt: "Elizabethan London" }),
+    }), env, gated));
+    await vi.waitFor(() => expect(gates).toHaveLength(12), { timeout: 20000 });
+    gates[0]();
+    await vi.waitFor(() => expect(gates).toHaveLength(13), { timeout: 20000 });
+    gates.slice(1).forEach((open) => open());
+    expect((await Promise.all(crowd)).map((r) => r.status)).toEqual(Array(13).fill(200));
     const named = await worldWeaver(
       new Request("http://local/api/world-weaver", {
         method: "POST",
@@ -188,7 +227,7 @@ describe("World Weaver setting resolution", () => {
   it.runIf(!!process.env.FULL)("plays a named figure as themself: their work, people and aim, not a drawn trade", async () => {
     const alexandria = places.find((p) => p.id === "alexandria")!;
     const choice = {
-      placeId: "alexandria", placeName: "Alexandria", lon: alexandria.lon, lat: alexandria.lat, year: -330,
+      placeId: "alexandria", placeName: "Alexandria", lon: alexandria.lon, lat: alexandria.lat, year: -331,
       role: "king of Macedon", characterName: "Alexander", community: "the Macedonian court",
       climate: alexandria.climate, water: alexandria.water, relief: alexandria.relief, culture: alexandria.culture,
       settlement: alexandria.settlement, architecture: alexandria.architecture,
@@ -221,6 +260,8 @@ describe("World Weaver setting resolution", () => {
     );
     expect(response.status).toBe(200);
     const { setting } = await response.json();
+    // The model's -331 is 331 BCE, which the game counts as -330.
+    expect(setting.year).toBe(-330);
     const link = new URL(scenarioUrl(setting, { exact: true, seed: "alexander", pace: "quick" }), "https://example.test");
     const shared = parseScenarioUrl(link.pathname, link.search, "different", link.hash)!;
     expect(shared).toMatchObject({ setting, seed: "alexander", pace: "quick", source: "life" });

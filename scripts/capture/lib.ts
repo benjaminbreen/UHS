@@ -13,8 +13,12 @@ export let base =
 export function launchBrowser() {
   if (process.env.UHS_BROWSER === "webkit") return webkit.launch();
   const path = process.env.CHROME_PATH;
-  return chromium.launch(path ? { executablePath: path } : { channel: "chrome" });
+  return chromium.launch(path ? { executablePath: path } : { channel: "chrome", args: chromeArgs });
 }
+
+/** Playwright's own disabled features plus MacAppCodeSignClone. Without it, installed
+ * Chrome leaves a 750 MB copy of itself in the temp folder after every run. */
+export const chromeArgs = ["--disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,BlockOriginHeaderModificationOnRedirect,Translate,AutoDeElevate,OptimizationHints,MacAppCodeSignClone"];
 
 export function captureErrors(page: Page) {
   const errors: string[] = [];

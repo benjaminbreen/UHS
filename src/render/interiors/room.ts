@@ -1038,14 +1038,14 @@ export function floorColor(p: RoomParams, P: Palette, u: number, v: number) {
       break;
     }
     case "checker-marble": {
-      // Classic Dutch / Venetian / Georgian diagonal black-and-cream marble slabs.
+      // Dutch, Venetian or Georgian diagonal slabs, grey and cream: true black shouts down whoever stands on it.
       const su = Math.floor((u + v) / 18), sv = Math.floor((u - v + 4096) / 18);
       const lu = ((u + v) % 18 + 18) % 18, lv = ((u - v) % 18 + 18) % 18;
       const dark = ((su + sv) & 1) === 0;
       const vein = vnoise(u, v, 12, p.seed + 31);
       if (lu === 0 || lv === 0) c = mix(P.stone[1], F[1], 0.5);
-      else if (dark) c = mix(0x363a42, 0x565c66, vein * 0.45);
-      else c = mix(0xe4dccb, 0xf2ece0, 0.3 + vein * 0.4);
+      else if (dark) c = mix(0x958e90, 0xa9a2a3, vein * 0.6);
+      else c = mix(0xdcd3c3, 0xe9e2d5, 0.2 + vein * 0.5);
       break;
     }
     default: {

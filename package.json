@@ -39,6 +39,7 @@
     "agent:serve": "vite-node scripts/agent.ts -- serve",
     "agent:play": "vite-node scripts/agent.ts -- play",
     "dialogue:sheet": "vite-node scripts/dialogue-sheet.ts --",
+    "weaver:sheet": "vite-node scripts/weaver-sheet.ts --",
     "agent:run": "vite-node scripts/agent.ts -- run",
     "agent:batch": "vite-node scripts/agent.ts -- batch",
     "prepare:tile-names": ".venv/bin/python scripts/prepare-tile-names.py",
