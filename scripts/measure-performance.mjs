@@ -132,7 +132,10 @@ async function sampleMemory(page) {
     },
   };
 }
-const browser = await (safari ? webkit.launch() : chromium.launch({ channel: "chrome" }));
+// Playwright's own disabled features plus MacAppCodeSignClone. Without it, installed
+// Chrome leaves a 750 MB copy of itself in the temp folder after every run.
+const chromeArgs = ["--disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,BlockOriginHeaderModificationOnRedirect,Translate,AutoDeElevate,OptimizationHints,MacAppCodeSignClone"];
+const browser = await (safari ? webkit.launch() : chromium.launch({ channel: "chrome", args: chromeArgs }));
 const reports = [];
 try {
   for (const world of process.env.PERF_WORLD ? ["custom"] : ["anatolia", "alexandria"]) {

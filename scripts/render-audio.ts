@@ -10,6 +10,7 @@ import { compose, type Arrangement } from "../src/audio/score";
 import { situationThemes } from "../src/audio/situation-themes";
 import { layeredThemes } from "../src/audio/layered-themes";
 import { interiorThemes } from "../src/audio/interior-themes";
+import { chromeArgs } from "./capture/lib";
 
 const output = join(process.cwd(), "public/audio/previews");
 await mkdir(output, { recursive: true });
@@ -18,7 +19,7 @@ await mkdir(wavOutput, { recursive: true });
 const browser = await chromium.launch(
   process.env.CHROME_PATH
     ? { executablePath: process.env.CHROME_PATH }
-    : { channel: "chrome" },
+    : { channel: "chrome", args: chromeArgs },
 );
 const previews: Arrangement[] = [
   { themeId: "first-green", season: "spring", period: "day", era: "pastoral" },
