@@ -11,7 +11,13 @@ export const shared = {
   uHeroNdc: { value: new THREE.Vector4(0.5, 0.5, 1, 1) },
   uSnow: { value: 0 },
   uWet: { value: 0 },
+  uDay: { value: 1 },
 };
+/** Lamplight, as a painter would: warm, soft-edged, and free when nothing is lit. */
+export const LAMPS = 5;
+export const lampUniforms = { uLamp: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4()) }, uLamps: { value: 0 } };
+export const lampGlsl = `uniform vec4 uLamp[${LAMPS}]; uniform int uLamps;
+  vec3 lamplight(vec3 at, vec3 n, vec3 paint) { vec3 sum = vec3(0.0); for (int i = 0; i < ${LAMPS}; i++) { if (i >= uLamps) break; vec3 l = uLamp[i].xyz - at; float d = length(l), near = max(0.0, 1.0 - d / 6.5); sum += (0.25 + 0.75 * max(0.0, dot(n, (viewMatrix * vec4(l / max(d, 0.001), 0.0)).xyz))) * near * near * uLamp[i].w / (0.55 + d * d * 0.42); } return paint * sum * vec3(1.0, 0.6, 0.27); }`;
 type Shader = { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string };
 type Opt = {
   rough?: number; metal?: number; map?: THREE.Texture; normal?: THREE.Texture; normalScale?: number; vertex?: boolean;
@@ -22,6 +28,10 @@ type Opt = {
   /** Takes settled snow on what faces up. */
   snow?: boolean;
   double?: boolean;
+  /** A texture laid on by world position, so it runs true across every piece. */
+  detail?: { map: THREE.Texture; relief: THREE.Texture; scale: number; bump?: number; /** Boards to a tile, each cut from its own part of the tree. */ boards?: number };
+  /** Thin enough for light to come through: leaves and blades. */
+  thin?: boolean;
   /** A thread of sky light round the edge, to lift a figure off the ground. */
   rim?: boolean; emissive?: THREE.Texture; colour?: THREE.ColorRepresentation; gloss?: boolean;
 };
@@ -36,7 +46,8 @@ export function clay(o: Opt = {}) {
   if (o.emissive) { m.emissiveMap = o.emissive; m.emissive.set(0xffffff); m.emissiveIntensity = 0; }
   const snow = o.snow ?? true;
   m.onBeforeCompile = (s: Shader) => {
-    Object.assign(s.uniforms, shared);
+    Object.assign(s.uniforms, shared, lampUniforms);
+    if (o.detail) Object.assign(s.uniforms, { tDetail: { value: o.detail.map }, tDetailN: { value: o.detail.relief } });
     s.vertexShader = s.vertexShader
       .replace("#include <common>", `#include <common>\nuniform float uTime; uniform vec2 uWind; uniform vec3 uHero; varying vec3 vWorld; varying vec3 vUp;${o.gloss ? "attribute float gloss; varying float vGloss;" : ""}`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
@@ -63,13 +74,20 @@ export function clay(o: Opt = {}) {
             wp = instanceMatrix * wp; up = mat3(instanceMatrix) * up;
           #endif
           vWorld = (modelMatrix * wp).xyz; vUp = normalize(mat3(modelMatrix) * up); }`);
+    // A leaf is lit the same from either side; flipping its normal turns the far side black.
+    if (o.thin) s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin.replace(/gl_FrontFacing \? 1\.0 : - ?1\.0/, "1.0"));
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", `#include <common>\nuniform float uSnow; uniform float uWet; uniform vec4 uHeroNdc; uniform vec3 uHero; varying vec3 vWorld; varying vec3 vUp;${o.gloss ? "varying float vGloss;" : ""}`)
+      .replace("#include <common>", `#include <common>\n${lampGlsl}\nuniform float uSnow; uniform float uWet; uniform float uDay; uniform vec4 uHeroNdc; uniform vec3 uHero; varying vec3 vWorld; varying vec3 vUp;${o.gloss ? "varying float vGloss;" : ""}${o.detail ? "uniform sampler2D tDetail, tDetailN;" : ""}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
+        ${o.detail ? `vec3 face = abs(normalize(vUp)); vec2 duv = (face.y > 0.6 ? vWorld.xz : face.x > face.z ? vWorld.zy : vWorld.xy) * ${o.detail.scale.toFixed(3)}; ${o.detail.boards ? `{ float board = floor(vWorld.z * ${o.detail.boards.toFixed(1)}); duv += vec2(fract(sin(board * 12.9898) * 43758.5), board * 0.371); }` : ""} diffuseColor.rgb *= texture2D(tDetail, duv).rgb * 1.12;` : ""}
         ${snow ? `{ float drift = smoothstep(0.45, 0.8, normalize(vUp).y + (sin(vWorld.x * 3.1) * sin(vWorld.z * 2.7)) * 0.08) * uSnow; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.97), drift); }` : ""}`)
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
         ${o.gloss ? "roughnessFactor = mix(0.86, 0.14, vGloss);" : "roughnessFactor *= 1.0 - uWet * 0.35 * smoothstep(0.3, 0.9, vUp.y);"}`)
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+        ${o.detail ? `{ vec3 b = texture2D(tDetailN, duv).xyz * 2.0 - 1.0; vec3 t1 = face.y > 0.6 || face.z > face.x ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0), t2 = face.y > 0.6 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0); normal = normalize(normal + (viewMatrix * vec4(t1 * b.x + t2 * b.y, 0.0)).xyz * ${(o.detail.bump ?? 0.6).toFixed(2)}); }` : ""}`)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+        if (uLamps > 0) totalEmissiveRadiance += lamplight(vWorld, normal, diffuseColor.rgb);
+        ${o.thin ? "totalEmissiveRadiance += diffuseColor.rgb * diffuseColor.rgb * (0.1 + 0.2 * smoothstep(0.0, 0.9, normalize(vUp).y)) * uDay;" : ""}
         ${o.rim ? "{ float edge = 1.0 - saturate(dot(normalize(vNormal), normalize(vViewPosition))); totalEmissiveRadiance += diffuseColor.rgb * pow(edge, 2.6) * 0.32; }" : ""}`)
       .replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
         ${o.veil ? `{ vec2 d = (gl_FragCoord.xy * uHeroNdc.w - uHeroNdc.xy); d.y *= 0.86;
@@ -78,7 +96,7 @@ export function clay(o: Opt = {}) {
             float grid = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
             if (hole * uHeroNdc.z > grid) discard; } }` : ""}`);
   };
-  m.customProgramCacheKey = () => `clay:${o.sway ?? 0}:${!!o.veil}:${snow}:${!!o.gloss}:${!!o.rim}`;
+  m.customProgramCacheKey = () => `clay:${o.sway ?? 0}:${!!o.veil}:${snow}:${!!o.gloss}:${!!o.rim}:${!!o.thin}:${o.detail ? `${o.detail.scale}/${o.detail.bump ?? 0.6}/${o.detail.boards ?? 0}` : ""}`;
   return m;
 }
 

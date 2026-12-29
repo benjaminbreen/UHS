@@ -1,16 +1,16 @@
 import * as THREE from "three";
 import type { TopographyCell, TopographySample } from "../../core/topography";
 import { ball, block, clay, join, part, ring, tube } from "./clay";
-import { CHUNK, elevation, surfaceHeight, TIER, turfColour } from "./ground";
+import { CHUNK, elevation, layAt, surfaceHeight, TIER, turfColour } from "./ground";
 import { bodyColour, bounds, hash, lum, palette, seedOf, toy, type Pixels } from "./pixels";
 
-export type Mould = { geo: THREE.BufferGeometry; mat: THREE.Material; shadow: boolean };
+export type Mould = { geo: THREE.BufferGeometry; mat: THREE.Material; shadow: boolean; /** What casts the shadow, where the model is too fine to. */ cast?: THREE.BufferGeometry };
 export type Sprite = (name: string) => Pixels | undefined;
 
 const mats = {
-  leaf: () => clay({ vertex: true, gloss: true, sway: 0.012, veil: true, double: true }),
-  blade: () => clay({ vertex: true, gloss: true, sway: 0.55, double: true }),
-  crop: () => clay({ vertex: true, gloss: true, sway: 0.24, double: true }),
+  leaf: () => clay({ vertex: true, gloss: true, sway: 0.012, veil: true, double: true, thin: true }),
+  blade: () => clay({ vertex: true, gloss: true, sway: 0.5, double: true, thin: true }),
+  crop: () => clay({ vertex: true, gloss: true, sway: 0.24, double: true, thin: true }),
   solid: () => clay({ vertex: true, gloss: true, veil: false }),
 };
 const made: Partial<Record<keyof typeof mats, THREE.Material>> = {};
@@ -21,37 +21,32 @@ function spread(n: number, i: number) {
   const y = 1 - ((i + 0.5) / n) * 2, r = Math.sqrt(1 - y * y), a = i * 2.3999632;
   return new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
 }
-/** Overlapping leaves on a ball, lit at their tips, over a dark heart. */
+/** Pointed leaves laid over a ball like shingles, deep blue-green beneath and sunlit on top. The first part is the heart, which casts the shadow. */
 function foliage(centre: THREE.Vector3, r: [number, number, number], leaf: number, dark: THREE.Color, light: THREE.Color, seed: number, count = 0, droop = 0.25) {
-  const n = count || Math.min(340, Math.round(((r[0] * r[1] + r[0] * r[2] + r[1] * r[2]) * 4.4) / (leaf * leaf)));
-  const pos: number[] = [], nor: number[] = [], colour: number[] = [], gloss: number[] = [], index: number[] = [], c = new THREE.Color();
-  const up = new THREE.Vector3(0, 1, 0), size = new THREE.Vector3(...r);
+  const n = count || Math.min(520, Math.round(((r[0] * r[1] + r[0] * r[2] + r[1] * r[2]) * 9.2) / (leaf * leaf)));
+  const pos: number[] = [], nor: number[] = [], colour: number[] = [], gloss: number[] = [], index: number[] = [], c = new THREE.Color(), size = v3(...r);
+  const deep = dark.clone().multiplyScalar(0.55).lerp(new THREE.Color("#06303a"), 0.3), glow = light.clone().lerp(new THREE.Color("#eaff8a"), 0.07);
   for (let i = 0; i < n; i++) {
     const d = spread(n, i);
-    if (d.y < -0.72) continue;
-    const j = hash(i, seed, 1), at = d.clone().multiply(size).add(centre);
-    // Leaves hang like shingles: the tip lies down and out from the root.
-    const down = up.clone().multiplyScalar(-1).addScaledVector(d, d.y).normalize();
-    if (Math.abs(d.y) > 0.97) down.set(Math.cos(i), 0, Math.sin(i));
-    down.applyAxisAngle(d, (j - 0.5) * 1.5);
-    const side = new THREE.Vector3().crossVectors(d, down).normalize(), len = leaf * (0.85 + j * 0.5), wide = leaf * (0.42 + hash(i, seed, 2) * 0.14);
-    const tip = at.clone().addScaledVector(down, len * (0.72 - droop * 0.2)).addScaledVector(d, len * (0.42 - droop * 0.5));
-    const mid = at.clone().addScaledVector(down, len * 0.3).addScaledVector(d, len * 0.3);
-    const base = pos.length / 3, sky = 0.5 + d.y * 0.42;
-    const put = (p: THREE.Vector3, t: number, bend: THREE.Vector3) => {
+    if (d.y < -0.8) continue;
+    const j = hash(i, seed, 1), q = hash(i, seed, 2), lift = 0.96 + hash(i, seed, 3) * 0.1, at = d.clone().multiply(size).multiplyScalar(lift).add(centre), down = v3(0, -1, 0).addScaledVector(d, d.y);
+    // At the crown there is no downhill, so leaves there fan out as a rosette.
+    if (down.length() < 0.28) down.set(Math.cos(i * 2.4), 0, Math.sin(i * 2.4)).addScaledVector(d, -d.dot(down));
+    down.normalize().applyAxisAngle(d, (j - 0.5) * 1.3);
+    const side = v3(0, 0, 0).crossVectors(d, down).normalize(), len = leaf * (0.95 + j * 0.45), wide = len * (0.29 + q * 0.07), base = pos.length / 3, sky = d.y * 0.5 + 0.5, hue = (q - 0.5) * 0.3;
+    const put = (along: number, across: number, up: number, t: number) => {
+      const p = at.clone().addScaledVector(down, along * len).addScaledVector(side, across * wide).addScaledVector(d, up * len);
       pos.push(p.x, p.y, p.z);
-      const q = d.clone().addScaledVector(bend, 0.42).normalize();
-      nor.push(q.x, q.y, q.z);
-      c.copy(dark).lerp(light, Math.min(1, Math.max(0, t * 0.62 + sky * 0.5 - 0.1 + (j - 0.5) * 0.26)));
+      const m = d.clone().addScaledVector(side, across * 0.5).addScaledVector(down, (along - 0.35) * 0.55).normalize();
+      nor.push(m.x, m.y, m.z);
+      const k = Math.min(1, Math.max(0, sky * 0.92 + t * 0.34 - 0.26 + hue * 0.6));
+      c.copy(deep).lerp(dark, Math.min(1, k * 2)).lerp(k > 0.5 ? glow : dark, Math.max(0, k * 2 - 1));
       colour.push(c.r, c.g, c.b);
-      gloss.push(0.06 + t * 0.12);
+      gloss.push(0.16 + t * 0.2);
     };
-    put(at.clone().addScaledVector(d, -len * 0.12), 0, down);
-    put(mid.clone().addScaledVector(side, wide), 0.55, side);
-    put(mid.clone().addScaledVector(side, -wide), 0.55, side.clone().negate());
-    put(mid.clone().addScaledVector(d, len * 0.1), 0.7, d);
-    put(tip, 1, down);
-    index.push(base, base + 1, base + 3, base, base + 3, base + 2, base + 1, base + 4, base + 3, base + 3, base + 4, base + 2);
+    const tip = 0.3 - droop * 0.5;
+    put(-0.12, 0, 0.02, 0); put(0.2, -0.86, 0.1, 0.35); put(0.2, 0, 0.17, 0.3); put(0.2, 0.86, 0.1, 0.35); put(0.55, -0.8, 0.08 + tip * 0.4, 0.7); put(0.55, 0, 0.16 + tip * 0.4, 0.62); put(0.55, 0.8, 0.08 + tip * 0.4, 0.7); put(1, 0, tip, 1);
+    index.push(...[0, 1, 2, 0, 2, 3, 1, 4, 5, 1, 5, 2, 2, 5, 6, 2, 6, 3, 4, 7, 5, 5, 7, 6].map((k) => base + k));
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
@@ -59,10 +54,12 @@ function foliage(centre: THREE.Vector3, r: [number, number, number], leaf: numbe
   g.setAttribute("color", new THREE.Float32BufferAttribute(colour, 3));
   g.setAttribute("gloss", new THREE.Float32BufferAttribute(gloss, 1));
   g.setIndex(index);
-  return [g, part(ball(12, 8), dark.clone().multiplyScalar(0.75), centre.toArray(), [0, 0, 0], [r[0] * 0.9, r[1] * 0.88, r[2] * 0.9], 0, dark.clone().lerp(light, 0.3))];
+  const heart = part(ball(14, 10), deep, centre.toArray(), [0, 0, 0], [r[0] * 0.95, r[1] * 0.93, r[2] * 0.95], 0, dark.clone().multiplyScalar(0.8));
+  heart.userData.heart = true;
+  return [heart, g];
 }
 /** A curved tapering blade from the ground. */
-function blade(x: number, z: number, h: number, w: number, lean: number, turn: number, low: THREE.Color, high: THREE.Color, gloss = 0.45, steps = 3) {
+function blade(x: number, z: number, h: number, w: number, lean: number, turn: number, low: THREE.Color, high: THREE.Color, gloss = 0.45, steps = 3, power = 0.8) {
   const pos: number[] = [], nor: number[] = [], colour: number[] = [], g: number[] = [], index: number[] = [], c = new THREE.Color(), cs = Math.cos(turn), sn = Math.sin(turn);
   for (let i = 0; i <= steps; i++) {
     const t = i / steps, out = lean * t * t, y = h * (t - 0.18 * lean * t * t), half = (w / 2) * (1 - t ** 1.8) + 0.004;
@@ -71,7 +68,7 @@ function blade(x: number, z: number, h: number, w: number, lean: number, turn: n
       pos.push(x + px * cs + pz * sn, y, z - px * sn + pz * cs);
       const nx = s * 0.55, nz = 0.75, ny = 0.75 + t * 0.4, l = Math.hypot(nx, ny, nz);
       nor.push((nx * cs + nz * sn) / l, ny / l, (-nx * sn + nz * cs) / l);
-      c.copy(low).lerp(high, t ** 0.8);
+      c.copy(low).lerp(high, t ** power);
       colour.push(c.r, c.g, c.b);
       g.push(gloss * (0.3 + t * 0.7));
     }
@@ -98,7 +95,7 @@ function clump(n: number, h: number, w: number, spreadBy: number, lean: number, 
 function trunk(h: number, r: number, bark: THREE.Color, lean = 0) {
   const g = new THREE.CylinderGeometry(r * 0.62, r, h, 9, 5), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
-    const y = p.getY(i) + h / 2, t = y / h, a = Math.atan2(p.getZ(i), p.getX(i)), flare = 1 + Math.max(0, 0.32 - t) ** 2 * 11 * (1 + 0.5 * Math.cos(a * 5));
+    const y = p.getY(i) + h / 2, t = y / h, a = Math.atan2(p.getZ(i), p.getX(i)), flare = 1 + Math.max(0, 0.24 - t) ** 2 * 13 * (1 + 0.6 * Math.cos(a * 5));
     p.setXYZ(i, p.getX(i) * flare + Math.sin(t * 2.2) * lean, y, p.getZ(i) * flare);
   }
   g.computeVertexNormals();
@@ -138,18 +135,18 @@ export const isTree = (n: string) => /^(nature-|ecology-(fruit|berry|branches|ac
 
 const tree = {
   broad(name: string, p: Pixels | undefined, seed: number) {
-    const [dark, light] = greens(p, "#1d5c2e", "#79bd3a"), bark = barkOf(p), W = Math.min(5.4, (p?.w ?? 96) / 16) * 0.8, H = Math.min(8, (p?.h ?? 104) / 16) * 0.78;
-    const layered = /ginkgo|poplar|birch|aspen|bamboo|beech|elm/.test(name), out = [trunk(H * 0.62, 0.19 + W * 0.045, bark)];
-    const blobs: [number, number, number, number][] = layered
-      ? [[0, 0.84, 0, 0.26], [0.17, 0.66, 0.06, 0.3], [-0.2, 0.6, -0.04, 0.3], [0.02, 0.5, 0.18, 0.3], [0.16, 0.44, -0.16, 0.26]]
-      : [[0, 0.72, 0, 0.36], [0.27, 0.6, 0.08, 0.28], [-0.28, 0.58, 0.03, 0.29], [0.03, 0.55, 0.26, 0.27], [-0.04, 0.6, -0.26, 0.28]];
-    for (const [i, [x, y, z, r]] of blobs.entries()) {
-      const k = r * W * (0.94 + hash(i, seed, 3) * 0.14);
-      out.push(...foliage(v3(x * W, y * H, z * W), [k, k * 0.86, k], 0.36 + W * 0.02, dark, light, seed + i));
+    const [dark, light] = greens(p, "#1a5a34", "#74bd3c"), bark = barkOf(p), W = Math.min(5.2, Math.max(2.6, (p?.w ?? 96) / 16)) * 0.74, H = Math.min(7.6, Math.max(3.2, (p?.h ?? 104) / 16)) * 0.76, slim = /ginkgo|poplar|birch|aspen|beech|elm|alder|willow/.test(name);
+    const base = H * 0.44, out = [trunk(H * 0.72, 0.1 + W * 0.034, bark)], lobes: [number, number, number, number][] = slim
+      ? [[0, 0.98, 0, 0.22], [0.2, 0.74, 0.1, 0.25], [-0.21, 0.7, 0.05, 0.25], [0.04, 0.6, -0.2, 0.24], [0.02, 0.48, 0.2, 0.26], [0.22, 0.36, -0.06, 0.22], [-0.2, 0.34, -0.08, 0.22]]
+      : [[0, 0.78, 0, 0.33], [0.29, 0.56, 0.08, 0.25], [-0.3, 0.54, 0.05, 0.26], [0.06, 0.5, 0.3, 0.25], [-0.06, 0.58, -0.28, 0.26], [0.22, 0.32, 0.24, 0.2], [-0.24, 0.32, 0.22, 0.2], [0.27, 0.34, -0.2, 0.2], [-0.26, 0.34, -0.2, 0.2]];
+    for (const [i, [x, y, z, r]] of lobes.entries()) {
+      const k = r * W * (0.95 + hash(i, seed, 3) * 0.16);
+      out.push(...foliage(v3(x * W, base + y * (H - base), z * W), [k, k * 0.88, k], 0.34 + W * 0.035, dark, light, seed + i));
     }
+    for (const [x, z] of [[0.24, 0.12], [-0.25, 0.08], [0.04, -0.24]]) { const l = Math.hypot(x * W, H * 0.2, z * W); out.push(part(tube(0.6, 1, 7), bark, [0, l / 2, 0], [0, 0, 0], [0.09, l, 0.09], 0.15).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(v3(0, 1, 0), v3(x * W, H * 0.2, z * W).normalize())).translate(0, H * 0.38, 0)); }
     if (/fruit|apple|orange|citrus|plum|peach|persimmon|mulberry|fig|pomegranate/.test(name)) {
       const f = new THREE.Color(/orange|citrus|persimmon/.test(name) ? "#f58a1f" : "#e33b2e");
-      for (let i = 0; i < 16; i++) { const d = spread(16, i); if (d.y > -0.5) out.push(part(ball(8, 6), f, [d.x * W * 0.5, H * 0.63 + d.y * H * 0.24, d.z * W * 0.5], [0, 0, 0], 0.13, 0.85)); }
+      for (let i = 0; i < 18; i++) { const d = spread(18, i); if (d.y > -0.6) out.push(part(ball(10, 8), f, [d.x * W * 0.5, base + (H - base) * 0.55 + d.y * (H - base) * 0.44, d.z * W * 0.5], [0, 0, 0], 0.13, 0.9)); }
     }
     return out;
   },
@@ -158,7 +155,7 @@ const tree = {
     const slim = /cypress/.test(name), out = [trunk(H * 0.5, 0.2, bark)], tiers = slim ? 7 : 6;
     for (let i = 0; i < tiers; i++) {
       const t = i / (tiers - 1), r = slim ? W * 0.24 * Math.sin(Math.PI * (0.25 + t * 0.7)) + 0.12 : W * 0.5 * (1 - t) ** 0.85 + 0.2, y = H * ((slim ? 0.12 : 0.24) + t * 0.72);
-      out.push(...foliage(v3(0, y, 0), [r, H * 0.085, r], 0.4, dark, light, seed + i, Math.round(56 + r * 74), 0.95));
+      out.push(...foliage(v3(0, y, 0), [r, H * 0.1, r], 0.46, dark, light, seed + i, Math.round(70 + r * 120), 0.85));
     }
     return out;
   },
@@ -186,7 +183,7 @@ const tree = {
     return out;
   },
   bush(name: string, p: Pixels | undefined, seed: number) {
-    const [dark, light] = greens(p, "#0f4f3c", "#4fa455"), r = Math.min(0.82, Math.max(0.4, (p ? Math.max(p.w, p.h) : 24) / 40)), out = foliage(v3(0, r * 0.72, 0), [r, r * 0.86, r], 0.3, dark, light, seed);
+    const [dark, light] = greens(p, "#0f5040", "#4fae58"), r = Math.min(0.8, Math.max(0.42, (p ? Math.max(p.w, p.h) : 24) / 42)), out = foliage(v3(0, r * 0.74, 0), [r, r * 0.88, r], 0.32, dark, light, seed);
     if (/berry|bramble|holly/.test(name)) for (let i = 0; i < 12; i++) { const d = spread(12, i); if (d.y > -0.2) out.push(part(ball(8, 6), i % 3 ? "#d6304a" : "#7a2a8c", [d.x * r * 1.02, r * 0.72 + d.y * r * 0.9, d.z * r * 1.02], [0, 0, 0], 0.075, 0.9)); }
     if (/gorse|broom|heath/.test(name)) for (let i = 0; i < 18; i++) { const d = spread(18, i); if (d.y > 0) out.push(part(ball(6, 5), /heath/.test(name) ? "#c65bb0" : "#ffd23d", [d.x * r * 1.05, r * 0.75 + d.y * r * 0.92, d.z * r * 1.05], [0, 0, 0], 0.07, 0.4)); }
     return out;
@@ -197,15 +194,20 @@ const tree = {
 export function plantMould(name: string, p: Pixels | undefined, variant: number): { parts: THREE.BufferGeometry[]; mat: keyof typeof mats } | undefined {
   const seed = (seedOf(name) + variant * 977) % 100000;
   if (/grass-tuft|tussock|nature-grass|sedge/.test(name)) {
-    const dry = /dry/.test(name), low = new THREE.Color(dry ? "#5d4c16" : "#06351c"), high = new THREE.Color(dry ? "#f0d970" : "#86d958"), parts = clump(16, 0.92, 0.17, 0.34, 0.32, low, high, seed, 0.3);
-    // Tips face the sky and roots do not, so a stand of it is bright above and deep below.
-    for (const g of parts) { const n = g.attributes.normal, y = g.attributes.position; for (let i = 0; i < n.count; i++) { const t = Math.min(1, y.getY(i) / 0.7), v = v3(n.getX(i), n.getY(i) * (0.2 + t * 1.5), n.getZ(i)).normalize(); n.setXYZ(i, v.x, v.y, v.z); } }
+    const dry = /dry/.test(name), low = new THREE.Color(dry ? "#6b5418" : "#083a26"), high = new THREE.Color(dry ? "#f3de7c" : "#83d957"), parts: THREE.BufferGeometry[] = [];
+    // Upright and close, so neighbouring tufts close up into one stand.
+    for (let i = 0; i < 30; i++) {
+      const a = i * 2.3999632, r = Math.sqrt((i + 0.5) / 30) * 0.44, j = hash(i, seed, 7), g = blade(Math.cos(a) * r, Math.sin(a) * r, 0.62 + j * 0.42, 0.105 + hash(i, seed, 8) * 0.035, 0.1 + r * 0.42 + j * 0.1, Math.PI / 2 - a + (j - 0.5) * 1.6, low, high, 0.42, 3, 1.7);
+      const n = g.attributes.normal, y = g.attributes.position;
+      for (let k = 0; k < n.count; k++) { const t = Math.min(1, y.getY(k) / 0.75), v = v3(n.getX(k) * 0.75, 0.25 + t * 0.95, n.getZ(k) * 0.75).normalize(); n.setXYZ(k, v.x, v.y, v.z); }
+      parts.push(g);
+    }
     return { parts, mat: "blade" };
   }
   if (/reed|cattail|papyrus|bulrush|cane$/.test(name)) return { parts: [...clump(12, 1.5, 0.1, 0.34, 0.24, new THREE.Color("#3f7a35"), new THREE.Color("#b5cc5a"), seed), ...[0, 1, 2].map((i) => part(tube(), "#7a4a22", [Math.cos(i * 2.1) * 0.16, 1.35 + i * 0.1, Math.sin(i * 2.1) * 0.16], [0, 0, 0], [0.045, 0.26, 0.045], 0.3))], mat: "crop" };
   if (/fern|bracken|greens|roots|herb|nettle|seedling|sprout|grazing|clover/.test(name)) {
     const [d, l] = greens(p, "#1d6b30", "#79c04a");
-    return { parts: clump(11, /fern|bracken/.test(name) ? 0.75 : 0.42, 0.2, 0.24, 0.62, d, l, seed, 0.4, 4), mat: "blade" };
+    return { parts: clump(11, /fern|bracken/.test(name) ? 0.75 : 0.4, 0.17, 0.2, 0.34, d, l, seed, 0.4, 4), mat: "blade" };
   }
   if (/branches|sticks|kindling/.test(name)) return { parts: Array.from({ length: 7 }, (_, i) => part(tube(0.7, 1, 7), i % 2 ? "#8a5d38" : "#a87546", [Math.cos(i * 2.4) * 0.1, 0.07 + i * 0.035, Math.sin(i * 2.4) * 0.1], [0, i * 1.1, Math.PI / 2 + (hash(i, seed) - 0.5) * 0.3], [0.045, 0.85 + hash(i, seed, 2) * 0.4, 0.045], 0.12)), mat: "solid" };
   if (/acorn/.test(name)) return { parts: Array.from({ length: 6 }, (_, i) => part(ball(9, 7), i % 3 ? "#b5763a" : "#7f9a3c", [Math.cos(i * 2.4) * 0.2, 0.06, Math.sin(i * 2.4) * 0.2], [0, i, 0.6], [0.07, 0.09, 0.07], 0.7)), mat: "solid" };
@@ -253,21 +255,24 @@ function flowers(seed: number, p?: Pixels) {
 function cropMould(crop: string, stage: string): { parts: THREE.BufferGeometry[]; n: number } | undefined {
   if (stage === "bare") return undefined;
   const C = (c: string) => new THREE.Color(c), ripe = stage === "ripe", s = seedOf(crop) % 999;
-  if (stage === "stubble") return { parts: clump(9, 0.2, 0.05, 0.2, 0.2, C("#9c7b35"), C("#e3c872"), s, 0.1, 1), n: 4 };
-  if (stage === "sown") return { parts: clump(5, 0.17, 0.13, 0.06, 0.7, C("#3f9048"), C("#a5e06a"), s, 0.2, 2), n: 4 };
+  if (stage === "stubble") return { parts: clump(11, 0.2, 0.05, 0.2, 0.05, C("#9c7b35"), C("#e3c872"), s, 0.1, 1), n: 4 };
+  if (stage === "sown") return { parts: clump(6, 0.17, 0.12, 0.05, 0.16, C("#236b32"), C("#7cc24c"), s, 0.2, 2), n: 4 };
   if (/wheat|barley|rye|oats|millet|teff|rice|flax/.test(crop)) {
-    const tall = 0.86, low = C(ripe ? "#b88a2c" : "#3a8a3a"), high = C(ripe ? "#ffdc6b" : "#a5d865"), out = clump(13, tall, 0.13, 0.24, 0.24, low, high, s, 0.2);
+    const tall = 0.86, low = C(ripe ? "#a2741f" : "#1f5f2c"), high = C(ripe ? "#ffd65c" : "#79bd45"), out = clump(15, tall, 0.115, 0.23, 0.13, low, high, s, 0.2);
     if (ripe) for (let i = 0; i < 6; i++) out.push(part(ball(7, 5), "#f2c445", [Math.cos(i * 2.4) * 0.2, tall * 0.94 - (i % 3) * 0.06, Math.sin(i * 2.4) * 0.2], [0.35, i, 0.3], [0.045, 0.13, 0.045], 0.45));
     return { parts: out, n: 4 };
   }
-  if (/maize|sorghum|sugarcane|sugar/.test(crop)) return { parts: [part(tube(0.8, 1, 7), "#6fa03c", [0, 0.8, 0], [0, 0, 0], [0.05, 1.6, 0.05], 0.4), ...clump(9, 1.2, 0.16, 0.05, 0.9, C("#2f7d34"), C(ripe ? "#c9c04f" : "#86c74a"), s, 0.45, 4), ...(ripe ? [part(ball(9, 7), "#ffcf3d", [0.12, 0.95, 0.08], [0, 0, -0.4], [0.075, 0.2, 0.075], 0.6)] : [])], n: 2 };
+  if (/maize|sorghum|sugarcane|sugar/.test(crop)) return { parts: [part(tube(0.8, 1, 7), "#6fa03c", [0, 0.8, 0], [0, 0, 0], [0.05, 1.6, 0.05], 0.4), ...clump(11, 1.35, 0.17, 0.05, 0.42, C("#2f7d34"), C(ripe ? "#c9c04f" : "#86c74a"), s, 0.45, 4), ...(ripe ? [part(ball(9, 7), "#ffcf3d", [0.12, 0.95, 0.08], [0, 0, -0.4], [0.075, 0.2, 0.075], 0.6)] : [])], n: 2 };
   if (/vine|beans|grape|hops/.test(crop)) return { parts: [part(tube(), "#8d6238", [0, 0.6, 0], [0, 0, 0], [0.045, 1.2, 0.045], 0.2), ...foliage(v3(0, 0.75, 0), [0.32, 0.5, 0.32], 0.25, C("#1f6a32"), C("#7cc04a"), s, 70), ...(ripe ? [0, 1, 2].map((i) => part(ball(8, 6), /vine|grape/.test(crop) ? "#6b2f8f" : "#d94b3a", [Math.cos(i * 2.1) * 0.32, 0.6 + i * 0.12, Math.sin(i * 2.1) * 0.32], [0, 0, 0], [0.08, 0.12, 0.08], 0.8)) : [])], n: 1 };
   if (/tea|cotton|tobacco|mulberry|olive|orchard|date/.test(crop)) return { parts: [...foliage(v3(0, 0.34, 0), [0.36, 0.32, 0.36], 0.24, C("#155233"), C("#5aae4a"), s, 90), ...(ripe && /cotton/.test(crop) ? [0, 1, 2, 3, 4].map((i) => part(ball(8, 6), "#ffffff", [Math.cos(i * 1.3) * 0.3, 0.45 + (i % 2) * 0.12, Math.sin(i * 1.3) * 0.3], [0, 0, 0], 0.085, 0.1)) : [])], n: 1 };
-  if (/squash|pumpkin|melon|gourd/.test(crop)) return { parts: [...clump(9, 0.34, 0.3, 0.26, 0.8, C("#256e33"), C("#74b944"), s, 0.35), ...(ripe ? [part(ball(12, 8), "#f08a24", [0.12, 0.15, 0.1], [0, 0, 0], [0.2, 0.15, 0.2], 0.7)] : [])], n: 1 };
+  if (/squash|pumpkin|melon|gourd/.test(crop)) return { parts: [...clump(11, 0.36, 0.3, 0.24, 0.26, C("#256e33"), C("#74b944"), s, 0.35), ...(ripe ? [part(ball(12, 8), "#f08a24", [0.12, 0.15, 0.1], [0, 0, 0], [0.2, 0.15, 0.2], 0.7)] : [])], n: 1 };
   // Leafy rows: cabbages, turnips, roots.
-  return { parts: [...clump(10, 0.36, 0.34, 0.12, 0.7, C("#2f8440"), C("#9bdc68"), s, 0.25, 3), ...(ripe ? [part(ball(10, 7), "#b9e37e", [0, 0.14, 0], [0, 0, 0], [0.15, 0.13, 0.15], 0.5)] : [])], n: 4 };
+  return { parts: [...clump(13, 0.34, 0.24, 0.07, 0.24, C("#17542c"), C("#6fbb48"), s, 0.25, 3), ...(ripe ? [part(ball(10, 7), "#b9e37e", [0, 0.14, 0], [0, 0, 0], [0.15, 0.13, 0.15], 0.5)] : [])], n: 4 };
 }
 
+let ghost: THREE.Material | undefined;
+/** Drawn only into the shadow map. */
+const unseen = () => (ghost ??= new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
 /** Collects placed copies and turns them into instanced meshes. */
 export class Press {
   private piles = new Map<string, { m: THREE.Matrix4[]; c: THREE.Color[] }>();
@@ -276,7 +281,7 @@ export class Press {
     let mould = Press.moulds.get(key);
     if (mould === undefined) {
       const made = make();
-      mould = made ? { geo: join(made.parts), mat: mat(made.mat), shadow: made.shadow ?? true } : null;
+      mould = made ? { cast: made.parts.some((g) => g.userData.heart) ? join(made.parts.filter((g) => g.userData.heart || g.attributes.position.count < 400).map((g) => g.clone())) : undefined, geo: join(made.parts), mat: mat(made.mat), shadow: made.shadow ?? true } : null;
       Press.moulds.set(key, mould);
     }
     if (!mould) return false;
@@ -290,7 +295,15 @@ export class Press {
     for (const [key, pile] of this.piles) {
       const mould = Press.moulds.get(key)!, mesh = new THREE.InstancedMesh(mould.geo, mould.mat, pile.m.length);
       pile.m.forEach((m, i) => { mesh.setMatrixAt(i, m); mesh.setColorAt(i, pile.c[i]); });
-      mesh.castShadow = mould.shadow;
+      mesh.castShadow = mould.shadow && !mould.cast;
+      if (mould.cast && mould.shadow) {
+        const shade = new THREE.InstancedMesh(mould.cast, unseen(), pile.m.length);
+        shade.instanceMatrix = mesh.instanceMatrix;
+        shade.castShadow = true;
+        shade.computeBoundingSphere();
+        shade.name = `press:shade:${key}`;
+        to.add(shade);
+      }
       mesh.receiveShadow = true;
       mesh.computeBoundingSphere();
       mesh.name = `press:${key}`;
@@ -342,6 +355,7 @@ export function* dress(near: TopographySample, cx: number, cz: number, g: Garden
         }
         if (g.season !== "winter" && !bare && c.surface !== "dry" && hash(x >> 2, z >> 2, 71) < 0.3 && r(72) < 0.2) press.put(`bloom${Math.floor(hash(x >> 2, z >> 2, 73) * 5)}`, () => ({ parts: flowers(Math.floor(hash(x >> 2, z >> 2, 73) * 5)), mat: "blade", shadow: false }), place(x + r(74), y(r(74), r(75)), z + r(75), r(76) * 6, 0.9 + r(77) * 0.4));
       }
+      if (g.season !== "winter" || c.surface !== "snow") fringe(press, near, x, z, c, g.season, y);
       if (c.surface === "soil" && !c.field && r(80) < 0.07) press.put("pebble", () => ({ parts: [rock(9, new THREE.Color("#d9c3a0"))], mat: "solid", shadow: false }), place(x + r(81), y(r(81), r(82)) + 0.01, z + r(82), r(83) * 6, 0.05 + r(84) * 0.06));
       ledge(press, near, x, z, c, r);
       if (c.bridge || c.pier) deck(press, near, x, z, c, r);
@@ -351,9 +365,26 @@ export function* dress(near: TopographySample, cx: number, cz: number, g: Garden
   press.flush(group);
   return rest;
 }
+/** Turf spilling over the edge of whatever is laid beside it. */
+function fringe(press: Press, near: TopographySample, x: number, z: number, c: TopographyCell, season: string, y: (dx: number, dz: number) => number) {
+  if (c.surface === "water" || c.bridge || c.field) return;
+  const bare = (px: number, pz: number) => { const l = layAt(near, px, pz); return l[0] + l[1] + l[2] + l[3] > 0.5; };
+  // Most cells are all one thing, and four looks settle it.
+  const corners = [bare(x + 0.08, z + 0.08), bare(x + 0.92, z + 0.08), bare(x + 0.08, z + 0.92), bare(x + 0.92, z + 0.92), bare(x + 0.5, z + 0.5)];
+  if (corners.every((v) => v === corners[0])) return;
+  const turf = turfColour(c, season), tint = new THREE.Color(turf[0] * 1.05, turf[1] * 1.08, turf[2]);
+  for (let i = 0; i < 20; i++) {
+    const px = hash(x * 31 + i, z, 91), pz = hash(x, z * 31 + i, 92);
+    if (bare(x + px, z + pz)) continue;
+    for (const [dx, dz] of [[0, 0.12], [0.12, 0], [-0.12, 0], [0, -0.12]]) if (bare(x + px + dx, z + pz + dz)) {
+      press.put("fringe", () => { const parts = [0, 1, 2, 3, 4].map((k) => blade((k - 2) * 0.05, 0, 0.11 + (k % 2) * 0.05, 0.075, 0.1 + (k % 3) * 0.035, (k - 2) * 0.24, new THREE.Color(0.55, 0.55, 0.55), new THREE.Color(1.12, 1.08, 1), 0.02, 2)); for (const b of parts) { const n = b.attributes.normal; for (let k = 0; k < n.count; k++) n.setXYZ(k, n.getX(k) * 0.2, 0.96, n.getZ(k) * 0.2); } return { parts, mat: "blade", shadow: false }; }, place(x + px, y(px, pz) - 0.015, z + pz, Math.atan2(dx, dz) + (hash(i, x, 93) - 0.5) * 0.7, 0.8 + hash(i, z, 94) * 0.55), tint);
+      break;
+    }
+  }
+}
 /** Short turf, lit as the ground is so it reads as texture and not as weeds. */
 const sprig = () => {
-  const parts = clump(9, 0.17, 0.1, 0.13, 0.26, new THREE.Color(1.02, 1.02, 1.02), new THREE.Color(1.75, 1.6, 1.4), 3, 0.03, 2);
+  const parts = clump(9, 0.17, 0.09, 0.13, 0.09, new THREE.Color(0.6, 0.6, 0.6), new THREE.Color(1.2, 1.14, 1.05), 3, 0.02, 2);
   for (const g of parts) { const n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, n.getX(i) * 0.12, 0.99, n.getZ(i) * 0.12); }
   return { parts, mat: "blade" as const, shadow: false };
 };
@@ -371,7 +402,7 @@ function ledge(press: Press, near: TopographySample, x: number, z: number, c: To
     const n = near(x + dx, z + dz);
     if (!n || n.height >= c.height || n.ramp && n.height + 1 >= c.height) continue;
     const built = !!(c.edge ?? n.edge) || c.feature === "paving" || !!c.pavement, top = c.height * TIER, ex = x + 0.5 + dx * 0.43, ez = z + 0.5 + dz * 0.43;
-    if (built) press.put("slab", () => ({ parts: [part(block(1.02, 0.3, 0.46, 0.26), "#e9dcc0", [0, 0, 0], [0, 0, 0], 1, 0.3, "#fff6e0")], mat: "solid" }), place(ex, top - 0.02, ez, along ? Math.PI / 2 : 0, [0.96 + r(i) * 0.05, 0.92 + r(i + 4) * 0.2, 1]), new THREE.Color().setScalar(0.88 + r(i + 8) * 0.14));
+    if (built) press.put("slab", () => ({ parts: [part(block(1.0, 0.36, 0.58, 0.32), "#cdbb98", [0, 0, 0.02], [0, 0, 0], 1, 0.3, "#f3e6c8")], mat: "solid" }), place(ex, top - 0.02, ez, along ? Math.PI / 2 : 0, [0.96 + r(i) * 0.05, 0.92 + r(i + 4) * 0.2, 1]), new THREE.Color().setScalar(0.88 + r(i + 8) * 0.14));
     else if (r(i + 12) < 0.72) press.put(`crag${Math.floor(r(i + 16) * 3)}`, () => ({ parts: [rock(40 + Math.floor(r(i + 16) * 3), new THREE.Color("#b49a7c"), 0.8)], mat: "solid" }), place(ex + (r(i + 20) - 0.5) * 0.3, top - 0.18 - r(i + 24) * 0.25, ez + (r(i + 28) - 0.5) * 0.3, r(i + 32) * 6, [0.42 + r(i + 36) * 0.24, 0.3 + r(i + 40) * 0.2, 0.36 + r(i + 44) * 0.16]), new THREE.Color().setScalar(0.85 + r(i + 48) * 0.2));
   }
 }

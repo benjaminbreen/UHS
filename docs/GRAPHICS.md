@@ -94,7 +94,8 @@ instead of rasterising it.
 |---|---|
 | `index.ts` | The view: camera shots, streaming, picking, lamps, when to hand back to 2D |
 | `lens.ts` | The camera rig, and the picture after it: contact shade, tilt-shift, bloom, tone |
-| `ground.ts`, `swatch.ts` | Terrain and water, from `topography` |
+| `ground.ts` | Terrain and water, from `topography` |
+| `swatch.ts` | Turf, earth, setts, stone, straw, boards, plaster and wool, painted by the GPU at start |
 | `plants.ts`, `walls.ts` | Vegetation, crops, ledges, bridges, fences, town walls |
 | `houses.ts`, `solids.ts` | Buildings, read from their own sprites |
 | `rooms.ts` | Interiors, from `interiorOf` |
@@ -104,7 +105,8 @@ instead of rasterising it.
 No 3D asset is stored. Building façades are drawn square on, so `houses.ts`
 finds the eave in the sprite, lifts frames and sinks openings into real relief,
 takes windows from the `-glow` frame, and folds the roof from its outline.
-Colours come from the sprites throughout, so a new building or prop appears
+Lamplight is a few lines in the shared shader (`clay.ts`), not `PointLight`s, which
+cost half the frame even unlit. Colours come from the sprites throughout, so a new building or prop appears
 here without extra work. A prop with no builder is turned or padded from its
 outline.
 

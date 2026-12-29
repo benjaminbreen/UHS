@@ -2,7 +2,8 @@ import type Phaser from "phaser";
 import * as THREE from "three";
 import type { Place } from "../../core/types";
 import type { WorldScene } from "../WorldScene";
-import { shared, studio } from "./clay";
+import { LAMPS, lampUniforms, shared, studio } from "./clay";
+import { paintWith } from "./swatch";
 import { buildGround, CHUNK, depthInto, elevation, groundTint, patch, surfaceHeight, TIER, WATERLINE } from "./ground";
 import { Lens, Rig, type Shot } from "./lens";
 import { bleed, painted, paintTexture, readFrame, type Pixels } from "./pixels";
@@ -15,7 +16,7 @@ import { Person } from "./people";
 import { dress, Press, type Garden } from "./plants";
 import { seedOf } from "./pixels";
 import { hourLight } from "./sky";
-import { buildRoom, stand, windowGlass, type Room } from "./rooms";
+import { buildRoom, stand, sunbeam, windowGlass, type Room } from "./rooms";
 import { plump } from "./solids";
 import { flame, lampGlass, thing, type Model } from "./things";
 import { wallPiece, type WallPart } from "./walls";
@@ -24,8 +25,6 @@ import { wallPiece, type WallPart } from "./walls";
 const RISE = 20;
 type Chunk = { group: THREE.Group; stamp: string };
 type Prop = { group: THREE.Group; name: string; x: number; y: number; light?: THREE.Vector3; seen: number; tall: number };
-/** Every lit pixel pays for each of these, so they are few and go to the nearest flames. */
-const LAMPS = 4;
 const looks = new WeakMap<object, string>();
 /** The scene remakes equal appearances; only a changed one is a new model. */
 const lookKey = (a: object) => { let k = looks.get(a); if (!k) looks.set(a, (k = JSON.stringify(a))); return k; };
@@ -47,7 +46,11 @@ export class Diorama {
   private hero = new THREE.Vector3();
   private last = performance.now();
   private size = "";
-  private ratio = Math.min(1.5, window.devicePixelRatio || 1);
+  /** The sharpest this screen and machine have earned. */
+  private most = Math.min(1.5, window.devicePixelRatio || 1);
+  private ratio = this.most;
+  private raised = false;
+  private calm = 0;
   private slow = 0;
   private off: (() => void)[] = [];
   private people = new Map<string, Person>();
@@ -58,7 +61,6 @@ export class Diorama {
   private items = new Map<string, Model>();
   private air: Air;
   private marks: Marks;
-  private bulbs = Array.from({ length: LAMPS }, () => new THREE.PointLight("#ffb566", 0, 7, 1.7));
   private movers = new Map<Phaser.GameObjects.Image, { group: THREE.Group; frame: string; yaw: number }>();
   private mounts = new Map<string, Beast>();
   private away = false;
@@ -75,6 +77,8 @@ export class Diorama {
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: "high-performance", stencil: false });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    // Drawn every other frame: half the cost, and nobody sees a shadow's thirtieth of a second.
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.info.autoReset = false;
     this.canvas.className = "diorama-canvas";
     Object.assign(this.canvas.style, { position: "absolute", inset: "0", width: "100%", height: "100%", pointerEvents: "none" });
@@ -86,11 +90,12 @@ export class Diorama {
     this.world.environmentIntensity = 0.34;
     this.world.background = new THREE.Color("#8fc3e8");
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(3072, 3072);
+    this.sun.shadow.mapSize.set(2560, 2560);
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.035;
-    this.sun.shadow.radius = 2.6;
-    this.world.add(this.sun, this.sun.target, this.fill, ...this.bulbs);
+    this.sun.shadow.radius = 3.4;
+    this.world.add(this.sun, this.sun.target, this.fill);
+    paintWith(this.renderer);
     this.air = new Air(this.world);
     this.marks = new Marks(this.world, holder);
     this.off.push(() => { this.air.dispose(); this.marks.dispose(); });
@@ -145,7 +150,7 @@ export class Diorama {
     const indoors = e.state.player.pos.space !== "outside";
     this.spot(player, (player.getData("arcLift") as number) || 0, this.hero);
     const zoom = rt.zoom, tall = 27 / zoom ** 0.92;
-    const shot: Shot = { x: this.hero.x, y: indoors ? 0 : elevation(e.world.topography!, this.hero.x, this.hero.z), z: this.hero.z, tall, pitch: 57 - Math.min(16, (zoom - 1) * 4) };
+    const shot: Shot = { x: this.hero.x, y: indoors ? 0 : elevation(e.world.topography!, this.hero.x, this.hero.z), z: this.hero.z, tall, pitch: 55 - Math.min(16, (zoom - 1) * 4.5) };
     this.enter(indoors ? e.state.player.pos.space : undefined);
     if (this.room) {
       // Indoors the picture is one room, held still while you are in it.
@@ -186,8 +191,9 @@ export class Diorama {
     if (!this.begun && this.tick > 2) return;
     this.lens.blur = this.blur ? (this.room ? 0.55 : 1) : 0;
     this.fade(dt);
+    this.renderer.shadowMap.needsUpdate = this.tick % 2 === 0;
     this.renderer.info.reset();
-    this.lens.render(this.world, this.rig.focus, 0.85);
+    this.lens.render(this.world, this.rig.focus, 1);
     this.adapt(dt);
   }
   private hidden = 0;
@@ -208,7 +214,10 @@ export class Diorama {
   private adapt(dt: number) {
     if (document.hidden) return;
     this.slow = this.slow * 0.96 + (dt > 0.022 ? 1 : 0) * 0.04;
-    if (this.slow > 0.8 && this.ratio > 0.8) { this.ratio = Math.max(0.8, this.ratio * 0.85); this.slow = 0.2; this.size = ""; }
+    this.calm = this.slow < 0.12 ? this.calm + dt : 0;
+    // Loading is slow on any machine, so a drop is not for good; one that recurs is.
+    if (this.slow > 0.8 && this.ratio > 0.8) { if (this.raised) this.most = this.ratio * 0.9; this.ratio = Math.max(0.8, this.ratio * 0.87); this.slow = 0.3; this.size = ""; }
+    else if (this.calm > 4 && this.ratio < this.most * 0.99) { this.ratio = Math.min(this.most, this.ratio * 1.12); this.raised = true; this.calm = 0; this.size = ""; }
   }
   private fit() {
     const box = this.scene.game.canvas.parentElement!, key = `${box.clientWidth}x${box.clientHeight}@${this.ratio}`;
@@ -561,18 +570,19 @@ export class Diorama {
     holder.addEventListener("mouseleave", leave);
     this.off.push(() => { input.transformPointer = plain; holder.removeEventListener("mousedown", press, true); holder.removeEventListener("mousemove", hover); holder.removeEventListener("mouseleave", leave); this.scene.game.canvas.style.cursor = ""; });
   }
-  /** Lends the few real lights to the nearest flames. */
+  /** Tells the shaders where the nearest flames are. */
   private lamplight(t: number, indoors: boolean) {
     const st = this.st, hour = (((st.runtime.displayClock() / 3600) % 24) + 24) % 24, dark = indoors ? 1 : hourLight(hour, st.weather).dark, look = this.rig.look;
     for (const m of lampLit) m.emissiveIntensity = dark * 1.15;
     lampGlass().emissiveIntensity = 0.15 + dark * 3;
     const at: { p: THREE.Vector3; d: number; k: number }[] = [];
     for (const [id, s] of this.sets) if (s.light) { const fire = st.fires.has(id), p = s.light.clone().add(s.group.position); if (fire || dark > 0.05) at.push({ p, d: p.distanceTo(look), k: fire ? 0.35 + dark : dark }); }
-    if (this.room) { const day = 1 - hourLight(hour, st.weather).dark; windowGlass().emissiveIntensity = 0.12 + day * 1.7; for (const s of this.room.stands) if (s.light && s.group.visible && (s.group.userData.lit || (s.q.kind === "window" && day > 0.2))) { const p = s.light.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), s.group.rotation.y).add(s.group.position), w = s.q.kind === "window"; at.push({ p, d: p.distanceTo(look) + (w ? 6 : 0), k: w ? 0.2 * day : 0.72 }); } }
+    if (this.room) { const day = 1 - hourLight(hour, st.weather).dark; windowGlass().emissiveIntensity = 0.12 + day * 1.7; sunbeam().opacity = day * 0.24; for (const s of this.room.stands) if (s.light && s.group.visible && (s.group.userData.lit || (s.q.kind === "window" && day > 0.2))) { const p = s.light.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), s.group.rotation.y).add(s.group.position), w = s.q.kind === "window"; at.push({ p, d: p.distanceTo(look) + (w ? 6 : 0), k: w ? 0.2 * day : 0.72 }); } }
     if (dark > 0.05 && !indoors) for (const [id, g] of this.homes) { const b = st.runtime.engine.world.place(id); if (b && st.hearthLit(id)) { const p = new THREE.Vector3((b.door?.x ?? b.x + b.w / 2) + 0.5, g.position.y + 1.1, b.y + b.h + 0.55); at.push({ p, d: p.distanceTo(look) + 2, k: dark * 0.62 }); } }
     at.sort((a, b) => a.d - b.d);
-    // Dimmed, never removed: a change in how many there are rebuilds every shader.
-    this.bulbs.forEach((b, i) => { const s = at[i]; b.intensity = s ? s.k * (11 + Math.sin(t * 9 + i * 2) * 1 + Math.sin(t * 23 + i) * 0.6) : 0; if (s) b.position.copy(s.p); });
+    const lit = Math.min(LAMPS, at.length);
+    lampUniforms.uLamps.value = lit;
+    for (let i = 0; i < lit; i++) lampUniforms.uLamp.value[i].set(at[i].p.x, at[i].p.y, at[i].p.z, at[i].k * (4.6 + Math.sin(t * 9 + i * 2) * 0.35 + Math.sin(t * 23 + i) * 0.2));
   }
   private point(t: number) {
     const st = this.st, e = st.runtime.engine, s = (x: number, z: number) => new THREE.Vector3(x, e.world.topography && e.state.player.pos.space === "outside" ? surfaceHeight(e.world.topography, x, z) : 0, z);
@@ -588,12 +598,13 @@ export class Diorama {
   private relight(tall: number, indoors: boolean) {
     const st = this.st, hour = (((st.runtime.displayClock() / 3600) % 24) + 24) % 24, l = hourLight(hour, st.weather), look = this.rig.look;
     this.sun.color.copy(l.sun);
-    this.sun.intensity = indoors ? 0.7 + l.power * 0.36 : l.power;
+    this.sun.intensity = indoors ? 0.9 + l.power * 0.32 : l.power;
     (this.world.background as THREE.Color).set(indoors ? "#14204a" : "#8fc3e8");
     this.fill.color.copy(l.sky);
     this.fill.groundColor.copy(l.ground);
     this.fill.intensity = l.fill * (indoors ? 0.8 : 1.25);
-    this.world.environmentIntensity = 0.18 + 0.2 * (1 - l.dark);
+    this.world.environmentIntensity = 0.2 + 0.26 * (1 - l.dark);
+    shared.uDay.value = 1 - l.dark * 0.85;
     this.lens.exposure = l.exposure;
     this.lens.night = indoors ? 0 : l.dark;
     this.lens.cool.copy(l.cool);

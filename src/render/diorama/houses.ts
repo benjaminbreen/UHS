@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import type { Place } from "../../core/types";
 import { buildingModel } from "../../content/graphics/models";
-import { ball, block, clay, join, part, tube } from "./clay";
-import { alphaAt, bleed, bounds, hash, lum, noise, painted, paintTexture, palette, reliefTexture, seedOf, span, toy, type Pixels, type RGB } from "./pixels";
+import { ball, block, clay, join, part, ring, tube } from "./clay";
+import { alphaAt, bleed, bounds, hash, lum, noise, painted, paintTexture, palette, reliefTexture, seedOf, span, toy, unline, type Pixels, type RGB } from "./pixels";
+import { straw } from "./swatch";
 import { Mesher, plump, revolve } from "./solids";
 
 const PX = 1 / 16;
@@ -10,7 +11,8 @@ const PX = 1 / 16;
 const TALL = 0.84 / 16;
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
-let trimMat: THREE.Material | undefined;
+let trimMat: THREE.Material | undefined, thatchMat: THREE.Material | undefined;
+const thatchSkin = () => { if (!thatchMat) { const s = straw(); thatchMat = clay({ vertex: true, map: s.map, normal: s.relief, normalScale: 1.3, rough: 0.92, veil: true, double: true }); } return thatchMat; };
 const trim = () => (trimMat ??= clay({ vertex: true, gloss: true, veil: true, double: true }));
 
 type Band = { eave: number; base: number; top: number };
@@ -63,7 +65,7 @@ function read(p: Pixels, base: number, windowTop: number, flat: number): Read {
     }
     if (eave < 0) eave = flat ? Math.round(top + (base - top) * 0.24) : top + 3;
   }
-  const mid = spans[Math.min(p.h - 1, Math.floor((eave + base) / 2))] ?? [box.l, box.r], over = Math.max(0, (Math.max(...wide.slice(top, eave)) - (mid[1] - mid[0])) / 2);
+  const drawn = spans[Math.min(p.h - 1, Math.floor((eave + base) / 2))] ?? [box.l, box.r], mid: [number, number] = [drawn[0] + 1, drawn[1] - 1], over = Math.max(0, (Math.max(...wide.slice(top, eave)) - (mid[1] - mid[0])) / 2);
   const at = (y: number) => wide[Math.min(p.h - 1, Math.round(y))], ridge = at(top + 2) / Math.max(1, Math.max(...wide.slice(top, eave)));
   let peak = 0;
   if (peaked) { let y = top; while (y < eave && wide[y] < max * 0.93) y++; peak = y - top; }
@@ -126,13 +128,26 @@ function cover(m: Mesher, s: Slope, style: Style, tones: THREE.Color[], seed: nu
       m.tint(lift(u0, w0, h), lift(u1, w0, h), lift(u1, w1, 0.02), lift(u0, w1, 0.02), c, 0.38, c.clone().multiplyScalar(0.9));
       m.tint(lift(u0, w0, 0), lift(u1, w0, 0), lift(u1, w0, h), lift(u0, w0, h), c.clone().multiplyScalar(0.7), 0.2);
     }
-  } else if (style === "thatch") {
-    const rows = Math.max(3, Math.round(up / 0.62)), n = Math.max(8, Math.round(wide / 0.085));
-    for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) {
-      const u0 = i / n, u1 = (i + 1) / n, c = tone(i, j).multiplyScalar(0.9 + noise(i * 0.7, j * 3, seed) * 0.22), lip = 0.17, ragged = (q: number) => (hash(q, j, seed + 5) - 0.5) * 0.05, w0 = j / rows, w1 = Math.min(1, (j + 1.05) / rows);
-      m.tint(lift(u0, w0 - 0.012 + ragged(i), lip), lift(u1, w0 - 0.012 + ragged(i + 1), lip), lift(u1, w1, 0.09), lift(u0, w1, 0.09), c, 0.08, c.clone().multiplyScalar(1.1));
-      m.tint(lift(u0, w0 + 0.03 + ragged(i), -0.04), lift(u1, w0 + 0.03 + ragged(i + 1), -0.04), lift(u1, w0 - 0.012 + ragged(i + 1), lip), lift(u0, w0 - 0.012 + ragged(i), lip), c.clone().multiplyScalar(0.72), 0.02, c.clone().multiplyScalar(0.5));
+  }
+}
+/** Straw laid in thick rounded courses, each lapping the one below, over a deep shaggy eave. */
+function thatch(m: Mesher, s: Slope, tones: THREE.Color[], seed: number) {
+  const wide = s.a.distanceTo(s.b), ridge = s.d.distanceTo(s.c), up = Math.max(0.3, s.a.clone().lerp(s.b, 0.5).distanceTo(s.d.clone().lerp(s.c, 0.5))), out = s.b.clone().sub(s.a).cross(s.d.clone().sub(s.a)).normalize();
+  if (out.y < 0) out.negate();
+  const rows = Math.max(2, Math.round(up / 0.95)), n = Math.max(4, Math.round(wide / 0.2)), P: [number, number, number][] = [[0.05, -0.12, 0.42], [-0.02, -0.02, 0.62], [-0.035, 0.1, 0.86], [0, 0.2, 1.06], [0.16, 0.235, 1.1], [0.5, 0.2, 1], [0.86, 0.15, 0.84], [1.06, 0.1, 0.6]];
+  const flip = s.b.clone().sub(s.a).cross(s.d.clone().sub(s.a)).y < 0, hipped = wide > ridge + 0.4, run = s.b.clone().sub(s.a).normalize();
+  for (let j = 0; j < rows; j++) {
+    const base = m.pos.length / 3;
+    for (let k = 0; k < P.length; k++) for (let i = 0; i <= n; i++) {
+      const u = i / n, [along, h, shade] = P[k], shag = k < 4 ? (hash(i, j, seed + 5) - 0.5) * 0.075 * (j ? 0.7 : 1.3) : 0, w = Math.max(j ? 0 : -0.05, Math.min(1, (j + along) / rows + shag / up)), puff = (noise(u * wide * 0.8, j * 7 + k * 0.3, seed) - 0.5) * 0.07, p = on(s, u, w).addScaledVector(out, h * (j ? 0.8 : 1.15) + puff - 0.02);
+      // Faces run past a hip and into each other, so no corner is left open.
+      if (hipped && (i === 0 || i === n)) p.addScaledVector(run, i ? 0.2 : -0.2);
+      const c = tones[Math.floor(noise(u * wide * 0.5, j * 5, seed + 3) * tones.length * 0.999)].clone().multiplyScalar(shade * (1.12 + (noise(u * wide * 1.3, w * 9, seed + 4) - 0.5) * 0.3));
+      m.pos.push(p.x, p.y, p.z); m.colour.push(c.r, c.g, c.b); m.gloss.push(0);
+      const lean = wide > ridge + 0.4 ? (u - 0.5) * (wide - (wide - ridge) * w) : u * wide;
+      m.uv.push(lean * 0.42 + seed * 0.13, (w * up + h * 0.6) * 0.34 + j * 0.37);
     }
+    for (let k = 0; k < P.length - 1; k++) for (let i = 0; i < n; i++) { const a = base + k * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; if (flip) m.index.push(a, c, b, b, c, d); else m.index.push(a, b, c, b, d, c); }
   }
 }
 const along = (a: THREE.Vector3, b: THREE.Vector3, r: number, c: THREE.Color | string, gloss: number, rough = 0) => {
@@ -207,12 +222,12 @@ const kits = new Map<string, Kit>();
 export const lampLit = new Set<THREE.MeshStandardMaterial>();
 
 function* build(sprite: string, place: Pick<Place, "w" | "h">, art: Pixels, glowArt: Pixels | undefined): Generator<void, Kit> {
-  const model = buildingModel(sprite) as unknown as { anchor: number[]; door?: number[]; roof: string; roofMaterial: string; bounds: number[]; label: string }, seed = seedOf(sprite) % 9999, box = bounds(art), p = bleed(art), kit: Kit = [];
+  const model = buildingModel(sprite) as unknown as { anchor: number[]; door?: number[]; roof: string; roofMaterial: string; bounds: number[]; label: string }, seed = seedOf(sprite) % 9999, box = bounds(art), p = bleed(unline(art)), kit: Kit = [];
   const canvas = painted(p);
   yield;
   const map = paintTexture(canvas), relief = reliefTexture(p, 1.1), deep = Math.max(1.6, place.h - 0.15);
   const skin = (night?: THREE.Texture, o = {}) => { const m = clay({ map, normal: relief, rough: 0.66, veil: true, emissive: night, ...o }); if (night) lampLit.add(m); return m; };
-  const middle = (box.l + box.r) / 2 - model.anchor[0], base = Math.min(box.b, Math.max(model.anchor[1], box.b - 4));
+  const middle = (box.l + box.r) / 2 - model.anchor[0], base = Math.min(box.b, Math.max(model.anchor[1], box.b - 4)) - 1;
   if (ROUND.test(sprite)) {
     const night = paintTexture(painted(bleed(lamplight(p, glowArt, []), true))), g = revolve(art, PX * 0.94, 36, 1)!;
     const k = Math.min(1, deep / ((box.r - box.l) * PX));
@@ -225,8 +240,8 @@ function* build(sprite: string, place: Pick<Place, "w" | "h">, art: Pixels, glow
   }
   yield;
   const glowBox = glowArt && bounds(glowArt), door = model.door, lit = glowBox && glowBox.b > 0 ? glowBox.t : 1e9, firstOpening = lit > box.t + 34 ? Math.min(lit, door ? door[1] : 1e9) : door ? door[1] : 1e9, flat = /slate|tile|shingle|thatch|reed|kawara|giwa|terracotta/.test(model.roofMaterial) ? 0 : +(model.roof === "flat" || /^(tar|earth|lead)$/.test(model.roofMaterial)) + 2 * +(model.roofMaterial === "flat");
-  const r = read(art, base, firstOpening < 1e9 ? firstOpening : -1, flat), tone = (b: Band): THREE.Color[] => { const all = palette(p, { l: r.wall.l, r: r.wall.r, t: b.top + 2, b: Math.max(b.top + 4, b.eave - 2) }, 22).filter((o) => lum(o.c) > 0.13).slice(0, 4); const own = (all.length ? all : [{ c: [150, 110, 80] as RGB, n: 1 }]).map((o) => toy(o.c, 1.25, 1.02)), sum = all.reduce((q, o) => q + o.n, 0) || 1, mean = own.reduce((q, c, i) => q.add(c.clone().multiplyScalar((all[i]?.n ?? 1) / sum)), new THREE.Color(0, 0, 0)); return own.map((c) => c.lerp(mean, 0.62)); };
-  const drawn = tone(r.bands[r.bands.length - 1])[0].getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace), straw = drawn.h > 0.075 && drawn.h < 0.17 && drawn.s > 0.25, style = straw && /giwa|kawara|grey-tile|tar|flat/.test(model.roofMaterial) && r.roof !== "flat" ? "thatch" : r.roof !== "flat" && styleOf(model.roofMaterial) === "sheet" ? (r.over > 0.1 ? "shingle" : "rib") : styleOf(model.roofMaterial), east = /kawara|giwa|grey-tile/.test(model.roofMaterial) || /eastasian|japanese|chinese|korean|sinitic|machiya|asian-arcade/.test(sprite), hard = new Mesher(), parts: THREE.BufferGeometry[] = [], walls = new Mesher(p.w, p.h), holes: Parameters<typeof lamplight>[2] = [];
+  const r = read(art, base, firstOpening < 1e9 ? firstOpening : -1, flat), tone = (b: Band): THREE.Color[] => { const all = palette(p, { l: r.wall.l, r: r.wall.r, t: b.top + 2, b: Math.max(b.top + 4, b.eave - 2) }, 22).filter((o) => lum(o.c) > 0.13).slice(0, 4); const own = (all.length ? all : [{ c: [150, 110, 80] as RGB, n: 1 }]).map((o) => toy(o.c, Math.max(...o.c) - Math.min(...o.c) < 56 ? 0.82 : 1.22, 1.03)), sum = all.reduce((q, o) => q + o.n, 0) || 1, mean = own.reduce((q, c, i) => q.add(c.clone().multiplyScalar((all[i]?.n ?? 1) / sum)), new THREE.Color(0, 0, 0)); return own.map((c) => c.lerp(mean, 0.62)); };
+  const drawn = tone(r.bands[r.bands.length - 1])[0].getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace), straw = drawn.h > 0.075 && drawn.h < 0.17 && drawn.s > 0.25, style = straw && /giwa|kawara|grey-tile|tar|flat/.test(model.roofMaterial) && r.roof !== "flat" ? "thatch" : r.roof !== "flat" && styleOf(model.roofMaterial) === "sheet" ? (r.over > 0.1 ? "shingle" : "rib") : styleOf(model.roofMaterial), east = /kawara|giwa|grey-tile/.test(model.roofMaterial) || /eastasian|japanese|chinese|korean|sinitic|machiya|asian-arcade/.test(sprite), hard = new Mesher(), soft = new Mesher(), roof = (q: Slope, tones: THREE.Color[], n: number) => (style === "thatch" ? thatch(soft, q, tones, n) : cover(hard, q, style, tones, n)), parts: THREE.BufferGeometry[] = [], walls = new Mesher(p.w, p.h), holes: Parameters<typeof lamplight>[2] = [];
   const halls = r.bands.length, x0 = ((r.wall.l + r.wall.r) / 2 - model.anchor[0]) * PX, W = (r.wall.r - r.wall.l) * PX;
   for (const [i, b] of r.bands.entries()) {
     // The drawing leans depth into height, so a hall drawn higher stands further back.
@@ -252,41 +267,54 @@ function* build(sprite: string, place: Pick<Place, "w" | "h">, art: Pixels, glow
     }
     if (r.roof === "front") {
       const rise = gable * TALL, y = H + 0.02, pitch = rise / (W / 2), e = H - o * pitch, F = front + 0.34, K = back - 0.2, top2 = v(x0, y + rise + 0.05, F), topB = v(x0, y + rise + 0.05, K);
-      cover(hard, { a: v(L - o, e, K), b: v(L - o, e, F), c: top2, d: topB, sag: east ? 0.12 : 0, flick: 0 }, style, tones, seed);
-      cover(hard, { a: v(R + o, e, F), b: v(R + o, e, K), c: topB, d: top2, sag: east ? 0.12 : 0, flick: 0 }, style, tones, seed + 1);
+      roof({ a: v(L - o, e, K), b: v(L - o, e, F), c: top2, d: topB, sag: east ? 0.12 : 0, flick: 0 }, tones, seed);
+      roof({ a: v(R + o, e, F), b: v(R + o, e, K), c: topB, d: top2, sag: east ? 0.12 : 0, flick: 0 }, tones, seed + 1);
       parts.push(along(topB.clone().add(v(0, 0.06, -0.05)), top2.clone().add(v(0, 0.06, 0.05)), style === "thatch" ? 0.2 : 0.12, tones[0].clone().multiplyScalar(0.95), 0.3));
       for (const s of [-1, 1]) parts.push(along(v(x0 + s * (W / 2 + o), e - 0.02, F + 0.02), v(x0, y + rise, F + 0.02), 0.075, tones[1 % tones.length].clone().multiplyScalar(1.1), 0.3));
       continue;
     }
-    const thatch = style === "thatch", pitch = Math.min(style === "thatch" ? 1.25 : 0.95, Math.max(0.5, (rh * 0.62) / (depth / 2))), rise = pitch * (depth / 2 + o), hip = r.roof === "hip", e = H - 0.06, zf = front + o, zb = back - o, zm = (front + back) / 2, xl = L - o, xr = R + o, half = hip ? Math.max(0.3, (r.ridge * (W + o * 2)) / 2) : W / 2 + o * 0.8, y = e + rise, A = v(xl, e, zf), B = v(xr, e, zf), C = v(xr, e, zb), D = v(xl, e, zb), P = v(x0 - half, y, zm), Q = v(x0 + half, y, zm), sag = thatch ? -rise * 0.05 : east ? rise * 0.13 : 0, flick = east && style !== "thatch" ? 0.16 : 0;
-    cover(hard, { a: A, b: B, c: Q, d: P, sag, flick }, style, tones, seed);
+    const strawed = style === "thatch", pitch = Math.min(style === "thatch" ? 1.25 : 0.95, Math.max(0.5, (rh * 0.62) / (depth / 2))), rise = pitch * (depth / 2 + o), hip = r.roof === "hip", e = H - 0.06, zf = front + o, zb = back - o, zm = (front + back) / 2, xl = L - o, xr = R + o, half = hip ? Math.max(0.3, (r.ridge * (W + o * 2)) / 2) : W / 2 + o * 0.8, y = e + rise, A = v(xl, e, zf), B = v(xr, e, zf), C = v(xr, e, zb), D = v(xl, e, zb), P = v(x0 - half, y, zm), Q = v(x0 + half, y, zm), sag = strawed ? -rise * 0.05 : east ? rise * 0.13 : 0, flick = east && style !== "thatch" ? 0.16 : 0;
+    roof({ a: A, b: B, c: Q, d: P, sag, flick }, tones, seed);
     yield;
-    cover(hard, { a: C, b: D, c: P, d: Q, sag, flick }, style, tones, seed + 1);
-    if (hip) { cover(hard, { a: B, b: C, c: Q, d: Q, sag, flick }, style, tones, seed + 2); cover(hard, { a: D, b: A, c: P, d: P, sag, flick }, style, tones, seed + 3); }
+    roof({ a: C, b: D, c: P, d: Q, sag, flick }, tones, seed + 1);
+    if (hip) { roof({ a: B, b: C, c: Q, d: Q, sag, flick }, tones, seed + 2); roof({ a: D, b: A, c: P, d: P, sag, flick }, tones, seed + 3); }
     else for (const s of [-1, 1]) { const x = s > 0 ? R : L, g0 = v(x, H, front), g1 = v(x, H, back), g2 = v(x, H + (depth / 2) * pitch * 0.98, zm), m = walls.pos.length / 3; for (const q of [s > 0 ? g0 : g1, s > 0 ? g1 : g0, g2]) walls.pos.push(q.x, q.y, q.z); for (const [a, c] of [[pl + 1, b.eave + 3], [pr - 1, b.eave + 3], [(pl + pr) / 2, b.eave + 2]]) walls.uv.push(a / p.w, 1 - c / p.h); walls.index.push(m, m + 1, m + 2); }
     const cap = tones[tones.length > 2 ? 2 : 0].clone(), fat = style === "thatch" ? 0.24 : 0.13;
-    parts.push(along(P.clone().add(v(-0.05, 0.08, 0)), Q.clone().add(v(0.05, 0.08, 0)), fat, cap, style === "thatch" ? 0.05 : 0.4));
-    if (style === "thatch") for (let k = 0, n = Math.round((half * 2) / 0.55); k <= n; k++) parts.push(part(tube(1, 1, 10), tones[0].clone().multiplyScalar(0.62), [x0 - half + (k / n) * half * 2, y + 0.08, zm], [0, 0, Math.PI / 2], [fat * 1.06, 0.07, fat * 1.06], 0.05));
+    if (style === "thatch") {
+      // The ridge: a saddle of straw pegged down with hazel rods.
+      const saddle = tones.map((t) => t.clone().multiplyScalar(1.06)), low = 0.46;
+      for (const z of [-1, 1]) thatch(soft, z < 0 ? { a: v(x0 + half + 0.06, y - low * pitch + 0.17, zm - low), b: v(x0 - half - 0.06, y - low * pitch + 0.17, zm - low), c: v(x0 - half, y + 0.16, zm), d: v(x0 + half, y + 0.16, zm), sag: 0, flick: 0 } : { a: v(x0 - half - 0.06, y - low * pitch + 0.17, zm + low), b: v(x0 + half + 0.06, y - low * pitch + 0.17, zm + low), c: v(x0 + half, y + 0.16, zm), d: v(x0 - half, y + 0.16, zm), sag: 0, flick: 0 }, saddle, seed + 9 + z);
+      const n = Math.max(2, Math.round((half * 2) / 0.5)), rod = "#6b4526", at = (k: number, t: number) => v(x0 - half + (k / n) * half * 2, y + 0.34 - t * low * pitch, zm + t * low + 0.1);
+      for (let k = 0; k < n; k++) { parts.push(along(at(k, 0.25), at(k + 1, 0.95), 0.022, rod, 0.2), along(at(k, 0.95), at(k + 1, 0.25), 0.022, rod, 0.2)); }
+      parts.push(along(at(0, 0.25), at(n, 0.25), 0.026, rod, 0.2), along(at(0, 0.95), at(n, 0.95), 0.026, rod, 0.2));
+    } else parts.push(along(P.clone().add(v(-0.05, 0.08, 0)), Q.clone().add(v(0.05, 0.08, 0)), fat, cap, 0.4));
     if (hip && style !== "thatch") for (const [from, to] of [[A, P], [B, Q], [C, Q], [D, P]]) { let last = from.clone().add(v(0, flick + 0.06, 0)); for (let k = 1; k <= 4; k++) { const t = k / 4, q = from.clone().lerp(to, t); q.y += 0.08 - sag * Math.sin(Math.PI * t) + flick * (1 - t) ** 2; parts.push(along(last, q, 0.085, cap, 0.4)); last = q; } }
-    if (east) for (const q of [P, Q]) parts.push(part(ball(10, 8), cap, [q.x, q.y + 0.2, q.z], [0, 0, 0], [0.13, 0.22, 0.16], 0.4));
+    if (east && style !== "thatch") for (const q of [P, Q]) parts.push(part(ball(10, 8), cap, [q.x, q.y + 0.2, q.z], [0, 0, 0], [0.13, 0.22, 0.16], 0.4));
     if (east || /timber|wood/.test(sprite)) { const wood = "#6a4028"; for (let k = 0, n = Math.max(3, Math.round(W / 1.05)); k <= n; k++) parts.push(part(block(0.1, 0.12, o + 0.2, 0.3), wood, [L + 0.08 + (k / n) * (W - 0.16), H - 0.1, front + o * 0.4], [0, 0, 0], 1, 0.2)); }
     if (i === 0) for (const s of r.spikes) {
       const sw = (s.r - s.l) * PX * (s.r - s.l < 22 ? 0.72 : 1), sh = (s.b - s.t) * TALL * 0.8 + 0.5, cx = ((s.l + s.r) / 2 - model.anchor[0]) * PX, tone = toy(palette(p, { l: s.l, r: s.r, t: s.t, b: s.b })[0]?.c ?? [170, 90, 70], 1.15, 1.08), z = zm + 0.1;
       if (sw > 1.3) { const g = revolve(art, PX, 20, 1, s); if (g) { g.scale(1, 0.95, 1).translate(cx, y - 0.7, z); kit.push({ geo: g, mat: null as never }); parts.push(part(tube(1, 1, 20), tone, [cx, y - 1, z], [0, 0, 0], [sw * 0.46, 1, sw * 0.46], 0.2)); continue; } }
-      parts.push(part(block(sw * 0.86, sh, Math.min(0.7, sw), 0.12), tone.clone().multiplyScalar(0.92), [cx, y - 0.45 + sh / 2, z], [0, 0, 0], 1, 0.15, tone), part(block(sw * 1.08, 0.13, Math.min(0.84, sw * 1.2), 0.3), tone.clone().multiplyScalar(1.14), [cx, y - 0.5 + sh, z], [0, 0, 0], 1, 0.2));
+      const cw = Math.min(1.1, Math.max(0.42, sw * 0.86)), cd = Math.min(0.72, cw * 0.95), brick = palette(p, { l: s.l, r: s.r, t: s.t, b: s.b }).find((o) => lum(o.c) > 0.24)?.c ?? [168, 96, 74], clayed = toy(brick, 1.15, 1.06), y0 = y - 0.55, rows = Math.max(3, Math.round(sh / 0.17));
+      if (s.t > box.t + 1 || sw < 1.6) {
+        parts.push(part(block(cw * 0.94, sh, cd * 0.94, 0.05), clayed.clone().multiplyScalar(0.62), [cx, y0 + sh / 2, z]));
+        for (let q = 0; q < rows; q++) for (let k = 0; k < 2; k++) for (const face of [-1, 1]) { const by = y0 + ((q + 0.5) / rows) * sh, sx = (q % 2 ? 0.25 : -0.25) * 0.5, c = clayed.clone().multiplyScalar(0.86 + hash(q, k + face, seed) * 0.34); parts.push(part(block(cw * 0.46, (sh / rows) * 0.84, 0.08, 0.3), c, [cx + (k - 0.5) * cw * 0.5 + sx * cw * 0.12, by, z + face * cd * 0.46], [0, 0, 0], 1, 0.12), part(block(0.08, (sh / rows) * 0.84, cd * 0.46, 0.3), c, [cx + face * cw * 0.46, by, z + (k - 0.5) * cd * 0.5], [0, 0, 0], 1, 0.12)); }
+        parts.push(part(block(cw * 1.2, 0.12, cd * 1.24, 0.3), "#cfc4b2", [cx, y0 + sh, z], [0, 0, 0], 1, 0.2), part(block(cw * 1.06, 0.1, cd * 1.1, 0.3), clayed, [cx, y0 + sh + 0.1, z], [0, 0, 0], 1, 0.2));
+        for (let k = 0, n = cw > 0.62 ? 2 : 1; k < n; k++) { const px = cx + (n > 1 ? (k - 0.5) * cw * 0.5 : 0); parts.push(part(tube(0.86, 1, 14), "#cf7a52", [px, y0 + sh + 0.27, z], [0, 0, 0], [0.12, 0.28, 0.12], 0.3, "#e59a6c"), part(ring(0.22, 14), "#dd8a5e", [px, y0 + sh + 0.41, z], [Math.PI / 2, 0, 0], 0.105, 0.3), part(tube(1, 1, 12), "#241a1c", [px, y0 + sh + 0.405, z], [0, 0, 0], [0.075, 0.03, 0.075], 0)); }
+      } else parts.push(part(block(sw * 0.86, sh, Math.min(0.7, sw), 0.12), tone.clone().multiplyScalar(0.92), [cx, y0 + sh / 2, z], [0, 0, 0], 1, 0.15, tone));
     }
   }
   yield;
   // Ground a building on a low footing.
-  const foot = toy(palette(p, { l: r.wall.l, r: r.wall.r, t: base - 4, b: base }, 30)[0]?.c ?? [150, 145, 135], 0.45, 1.12), F = halls > 1 ? place.h - 0.2 : deep;
+  const low = palette(p, { l: r.wall.l, r: r.wall.r, t: base - 5, b: base }, 30).find((o) => lum(o.c) > 0.34)?.c ?? [152, 146, 136], foot = toy(low, 0.5, 1.02).lerp(new THREE.Color("#a49c8f"), 0.4), F = halls > 1 ? place.h - 0.2 : deep;
   parts.push(part(block(W + 0.22, 0.24, F + 0.16, 0.25), foot, [x0, 0.02, -F / 2], [0, 0, 0], 1, 0.15));
-  if (halls > 1) { const court = new THREE.Color("#d8cfbd"), tones = tone(r.bands[halls - 1]); parts.push(part(block(W, 0.1, F, 0.1), court, [x0, 0.12, -F / 2], [0, 0, 0], 1, 0.2)); for (const s of [-1, 1]) { const x = x0 + s * (W / 2 - 0.2); parts.push(part(block(0.4, 2.2, F * 0.66, 0.1), "#f2ead8", [x, 1.1, -F / 2], [0, 0, 0], 1, 0.15)); cover(hard, { a: v(x - 0.65, 2.1, -F * 0.84), b: v(x - 0.65, 2.1, -F * 0.16), c: v(x, 2.6, -F * 0.16), d: v(x, 2.6, -F * 0.84), sag: 0, flick: 0 }, style, tones, seed + 7); cover(hard, { a: v(x + 0.65, 2.1, -F * 0.16), b: v(x + 0.65, 2.1, -F * 0.84), c: v(x, 2.6, -F * 0.84), d: v(x, 2.6, -F * 0.16), sag: 0, flick: 0 }, style, tones, seed + 8); parts.push(along(v(x, 2.68, -F * 0.86), v(x, 2.68, -F * 0.14), 0.12, tones[0], 0.4)); } }
+  if (halls > 1) { const court = new THREE.Color("#d8cfbd"), tones = tone(r.bands[halls - 1]); parts.push(part(block(W, 0.1, F, 0.1), court, [x0, 0.12, -F / 2], [0, 0, 0], 1, 0.2)); for (const s of [-1, 1]) { const x = x0 + s * (W / 2 - 0.2); parts.push(part(block(0.4, 2.2, F * 0.66, 0.1), "#f2ead8", [x, 1.1, -F / 2], [0, 0, 0], 1, 0.15)); roof({ a: v(x - 0.65, 2.1, -F * 0.84), b: v(x - 0.65, 2.1, -F * 0.16), c: v(x, 2.6, -F * 0.16), d: v(x, 2.6, -F * 0.84), sag: 0, flick: 0 }, tones, seed + 7); roof({ a: v(x + 0.65, 2.1, -F * 0.16), b: v(x + 0.65, 2.1, -F * 0.84), c: v(x, 2.6, -F * 0.84), d: v(x, 2.6, -F * 0.16), sag: 0, flick: 0 }, tones, seed + 8); parts.push(along(v(x, 2.68, -F * 0.86), v(x, 2.68, -F * 0.14), 0.12, tones[0], 0.4)); } }
   if (door) { const cx = (door[0] + door[2] / 2 - model.anchor[0]) * PX, w = door[2] * PX; parts.push(part(block(w + 0.4, 0.14, 0.42, 0.3), foot.clone().multiplyScalar(1.12), [cx, 0.06, 0.16], [0, 0, 0], 1, 0.2)); }
   yield;
   const night = paintTexture(painted(lamplight(p, glowArt, holes))), wallMat = skin(night);
   for (const k of kit) k.mat = wallMat;
   if (!walls.empty) kit.push({ geo: walls.build(), mat: skin(undefined, { double: true }) });
   if (!hard.empty) parts.push(hard.build());
+  if (!soft.empty) kit.push({ geo: soft.build(), mat: thatchSkin() });
   kit.push({ geo: join(parts), mat: trim() });
   return kit;
 }

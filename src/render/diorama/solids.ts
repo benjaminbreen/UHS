@@ -79,14 +79,26 @@ export function plump(p: Pixels, scale: number, depth: number, round = 5) {
     uv.push((box.l + i - 1) / p.w, 1 - (box.t + j - 1) / p.h);
     return id[k];
   };
+  // Who stands next to whom round the outline, so its pixel steps can be eased into curves.
+  const ties = new Map<number, number[]>(), tie = (a: number, b: number) => { const l = ties.get(a); if (l) l.push(b); else ties.set(a, [b]); };
+  const rim = (a: number, b: number, c: number, d: number) => { tie(a, b); tie(b, a); tie(c, d); tie(d, c); };
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     if (!inside(i, j)) continue;
     const f = [vertex(i, j, 0), vertex(i, j + 1, 0), vertex(i + 1, j + 1, 0), vertex(i + 1, j, 0)], b = [vertex(i, j, 1), vertex(i, j + 1, 1), vertex(i + 1, j + 1, 1), vertex(i + 1, j, 1)];
     index.push(f[0], f[1], f[2], f[0], f[2], f[3], b[0], b[2], b[1], b[0], b[3], b[2]);
+    if (!inside(i - 1, j)) rim(f[0], f[1], b[0], b[1]);
+    if (!inside(i + 1, j)) rim(f[2], f[3], b[2], b[3]);
+    if (!inside(i, j - 1)) rim(f[3], f[0], b[3], b[0]);
+    if (!inside(i, j + 1)) rim(f[1], f[2], b[1], b[2]);
     if (!inside(i - 1, j)) index.push(f[0], b[0], b[1], f[0], b[1], f[1]);
     if (!inside(i + 1, j)) index.push(f[3], f[2], b[2], f[3], b[2], b[3]);
     if (!inside(i, j - 1)) index.push(f[0], f[3], b[3], f[0], b[3], b[0]);
     if (!inside(i, j + 1)) index.push(f[1], b[1], b[2], f[1], b[2], f[2]);
+  }
+  for (let pass = 0; pass < 4; pass++) {
+    const moved: [number, number, number][] = [];
+    for (const [k, near] of ties) { let x = 0, y = 0; for (const q of near) { x += pos[q * 3]; y += pos[q * 3 + 1]; } moved.push([k, pos[k * 3] * 0.4 + (x / near.length) * 0.6, pos[k * 3 + 1] * 0.4 + (y / near.length) * 0.6]); }
+    for (const [k, x, y] of moved) { pos[k * 3] = x; pos[k * 3 + 1] = y; }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));

@@ -68,6 +68,21 @@ export function bleed(p: Pixels, opaque = true): Pixels {
   if (opaque) for (let i = 3; i < data.length; i += 4) data[i] = 255;
   return { w: p.w, h: p.h, data };
 }
+/** Drops the dark line pixel art is outlined in, letting the paint inside it run to the edge. */
+export function unline(p: Pixels, deep = 2): Pixels {
+  const out = { w: p.w, h: p.h, data: new Uint8ClampedArray(p.data) }, solid = (x: number, y: number) => alphaAt(p, x, y) > 100, drop: number[] = [];
+  for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) {
+    const i = (y * p.w + x) * 4;
+    if (p.data[i + 3] <= 100 || p.data[i] * 0.3 + p.data[i + 1] * 0.59 + p.data[i + 2] * 0.11 > 74) continue;
+    let edge = false;
+    for (let d = 1; d <= deep && !edge; d++) edge = !solid(x - d, y) || !solid(x + d, y) || !solid(x, y - d) || !solid(x, y + d);
+    if (edge) drop.push(i);
+  }
+  for (const i of drop) out.data[i + 3] = 0;
+  const filled = bleed(out);
+  for (let i = 3; i < filled.data.length; i += 4) filled.data[i] = p.data[i];
+  return filled;
+}
 /** Scale2x: keeps drawn edges and rounds their steps. */
 function scale2x(p: Pixels): Pixels {
   const src = new Uint32Array(p.data.buffer, p.data.byteOffset, p.w * p.h), W = p.w * 2;

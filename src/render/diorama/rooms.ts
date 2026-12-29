@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { InteriorLayout } from "../../world/interior";
 import type { Prop, RoomParams } from "../interiors/room";
 import { ball, block, clay, cone, join, part, ring, tube, turned } from "./clay";
+import { surfaces } from "./swatch";
 import { hash, toy } from "./pixels";
 import { clump, place, Press } from "./plants";
 import { flame, lampGlass, thing, type Model } from "./things";
@@ -10,7 +11,22 @@ import { flame, lampGlass, thing, type Model } from "./things";
 const O = 1, WALL = 2.5, THICK = 0.34;
 type P = [number, number, number];
 type Parts = THREE.BufferGeometry[];
-type Fitting = { parts: Parts; glow?: Parts; pane?: Parts; light?: P; fire?: P; wall?: boolean };
+type Fitting = { parts: Parts; wool?: Parts; glow?: Parts; pane?: Parts; light?: P; fire?: P; wall?: boolean };
+let cloths: { boards: THREE.Material; plaster: THREE.Material; wool: THREE.Material } | undefined;
+const finishes = () => {
+  if (!cloths) { const s = surfaces(), of = (d: { map: THREE.Texture; relief: THREE.Texture }, scale: number, bump: number, boards?: number) => clay({ vertex: true, gloss: true, snow: false, detail: { ...d, scale, bump, boards } }); cloths = { boards: of(s.wood, 0.42, 0.5, 3), plaster: of(s.plaster, 0.34, 0.5), wool: of(s.wool, 0.8, 0.7) }; }
+  return cloths;
+};
+/** Sunlight standing in the air under a window. */
+let beam: THREE.MeshBasicMaterial | undefined;
+export const sunbeam = () => (beam ??= new THREE.MeshBasicMaterial({ color: "#ffe9b8", vertexColors: true, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+function shaft() {
+  const g = new THREE.BufferGeometry(), w = 0.36, top = 1.84, sill = 1.0, far = 2.5, pos = [-w, top, 0.12, w, top, 0.12, w * 1.5 + 0.5, 0.03, far, -w * 1.5 + 0.5, 0.03, far, -w, sill, 0.12, w, sill, 0.12, w * 1.4 + 0.3, 0.03, 1.1, -w * 1.4 + 0.3, 0.03, 1.1], f = [1, 1, 0.12, 0.12, 0.8, 0.8, 0.25, 0.25];
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(f.flatMap((v) => [v, v * 0.96, v * 0.86]), 3));
+  g.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 3, 2, 6, 3, 6, 7]);
+  return g;
+}
 let pane: THREE.MeshStandardMaterial | undefined;
 export const windowGlass = () => (pane ??= new THREE.MeshStandardMaterial({ color: "#dff1ff", emissive: "#cfe9ff", emissiveIntensity: 1.4, roughness: 0.25 }));
 const C = (c: THREE.ColorRepresentation) => new THREE.Color(c);
@@ -50,7 +66,17 @@ function fitting(q: Prop, p: RoomParams): Fitting {
     case "sofa": case "divan": case "settle": case "armchair": b(w * 0.96, 0.34, 0.76, dark, [0, 0.24, 0]); b(w * 0.9, 0.2, 0.66, acc, [0, 0.46, 0.04], 0.12, [0, 0, 0], 0.4); b(w * 0.94, 0.62, 0.2, acc, [0, 0.76, -0.3], 0.12, [-0.12, 0, 0], 0.35); for (const x of [-1, 1]) b(0.18, 0.52, 0.74, wood, [x * w * 0.46, 0.42, 0], 0.4, [0, 0, 0], 0.35); return { parts: out };
     case "bench": case "pew": case "stool": case "ledge": case "stall": if (q.kind === "stool") { out.push(part(tube(1, 0.94, 18), wood, [0, 0.44, 0], [0, 0, 0], [0.27, 0.1, 0.27], 0.4, pale), part(ball(14, 8), acc, [0, 0.5, 0], [0, 0, 0], [0.23, 0.07, 0.23], 0.1)); for (let i = 0; i < 3; i++) b(0.07, 0.42, 0.07, dark, [Math.cos(i * 2.1) * 0.17, 0.2, Math.sin(i * 2.1) * 0.17]); } else { b(w * 0.96, 0.11, 0.42, wood, [0, 0.46, 0.04], 0.4, [0, 0, 0], 0.25, pale); for (const x of [-1, 1]) b(0.12, 0.42, 0.36, dark, [x * w * 0.4, 0.21, 0.04]); if (q.kind === "pew") b(w * 0.96, 0.5, 0.09, wood, [0, 0.76, -0.17], 0.4); } return { parts: out };
     case "cushions": case "prayer": b(0.62, 0.15, 0.62, acc, [0, 0.09, 0], 0.1, [0, r(1) - 0.5, 0], 0.46); b(0.4, 0.16, 0.4, acc2, [0.03, 0.17, 0], 0.1, [0, r(2), 0], 0.46); return { parts: out };
-    case "rug": b(w * 0.98, 0.035, d * 0.98, acc, [0, 0.025, 0], 0.05, [0, 0, 0], 0.4); b(w * 0.84, 0.037, d * 0.8, "#f0dcaa", [0, 0.03, 0], 0.05, [0, 0, 0], 0.4); b(w * 0.76, 0.04, d * 0.7, acc.clone().multiplyScalar(0.8), [0, 0.035, 0], 0.05, [0, 0, 0], 0.4); for (let i = 0; i < Math.round(w); i++) b(0.4, 0.045, 0.4, acc2, [-w / 2 + 0.5 + i, 0.038, 0], 0.05, [0, Math.PI / 4, 0], 0.3); return { parts: out };
+    case "rug": {
+      const W = w * 0.98, D = d * 0.98, cream = C("#f1dfb4"), deep = acc.clone().multiplyScalar(0.62), at: Parts = [], lay = (sw: number, sd: number, c: THREE.ColorRepresentation, x = 0, z = 0, turn = 0, y = 0) => at.push(part(block(sw, 0.03, sd, 0.4), c, [x, 0.022 + y, z], [0, turn, 0], 1, 0.02));
+      lay(W, D, deep); lay(W - 0.14, D - 0.14, acc, 0, 0, 0, 0.004); lay(W - 0.42, D - 0.42, cream, 0, 0, 0, 0.008); lay(W - 0.54, D - 0.54, deep, 0, 0, 0, 0.012); lay(W - 0.7, D - 0.7, acc, 0, 0, 0, 0.016);
+      // A guard band of small lozenges, a row of medallions, and leaves turned into the corners.
+      for (const s of [-1, 1]) { for (let i = 0, n = Math.max(2, Math.round(W / 0.36)); i < n; i++) lay(0.1, 0.1, i % 2 ? cream : acc2, -W / 2 + 0.28 + (i / (n - 1)) * (W - 0.56), s * (D / 2 - 0.14), Math.PI / 4, 0.01); for (let i = 1, n = Math.max(2, Math.round(D / 0.36)); i < n - 1; i++) lay(0.1, 0.1, i % 2 ? cream : acc2, s * (W / 2 - 0.14), -D / 2 + 0.28 + (i / (n - 1)) * (D - 0.56), Math.PI / 4, 0.01); }
+      const m = Math.max(1, Math.round((W - 1) / 0.95)), r2 = Math.min(0.34, (D - 0.8) * 0.36);
+      for (let i = 0; i < m; i++) { const x = ((i + 0.5) / m - 0.5) * (W - 0.8); lay(r2 * 1.42, r2 * 1.42, cream, x, 0, Math.PI / 4, 0.02); lay(r2 * 1.14, r2 * 1.14, deep, x, 0, Math.PI / 4, 0.024); lay(r2 * 0.74, r2 * 0.74, acc2, x, 0, Math.PI / 4, 0.028); lay(r2 * 0.3, r2 * 0.3, cream, x, 0, 0, 0.032); }
+      for (const x of [-1, 1]) for (const z of [-1, 1]) lay(0.3, 0.12, acc2, x * (W / 2 - 0.55), z * (D / 2 - 0.5), x * z * 0.78, 0.02);
+      for (const s of [-1, 1]) for (let i = 0, n = Math.round(D / 0.085); i < n; i++) at.push(part(tube(1, 0.8, 5), "#efe2c2", [s * (W / 2 + 0.06), 0.014, -D / 2 + ((i + 0.5) / n) * D], [0, 0, Math.PI / 2 + (r(i) - 0.5) * 0.3], [0.014, 0.15, 0.018], 0));
+      return { parts: [], wool: at };
+    }
     case "chest": b(0.86, 0.4, 0.56, wood, [0, 0.22, 0], 0.4, [0, 0, 0], 0.1); out.push(part(new THREE.CylinderGeometry(0.28, 0.28, 0.86, 18, 1, false, -Math.PI / 2, Math.PI), pale, [0, 0.42, 0], [0, 0, Math.PI / 2], 1, 0.4)); for (const x of [-0.3, 0.3]) b(0.08, 0.44, 0.6, "#e6b84a", [x, 0.23, 0], 0.95); b(0.14, 0.17, 0.06, "#ffd45e", [0, 0.42, 0.3], 0.95); return { parts: out };
     case "jars": case "claybin": case "vat": case "casks": case "basin": case "font": if (q.kind === "casks") for (let i = 0; i < w; i++) { out.push(part(turned([[0, 0], [0.32, 0], [0.4, 0.45], [0.32, 0.9], [0, 0.9]], 18), wood, [-w / 2 + 0.5 + i, 0, 0], [0, 0, 0], 1, 0.35, pale)); for (const y of [0.18, 0.72]) out.push(part(ring(0.08, 22), "#5f6470", [-w / 2 + 0.5 + i, y, 0], [Math.PI / 2, 0, 0], 0.375, 0.8)); } else for (let i = 0; i < Math.max(1, Math.round(w * 1.4)); i++) jar(-w / 2 + 0.36 + i * 0.62, 0, (i % 2) * 0.2 - 0.1, 0.27 + r(i) * 0.09, JARS[(q.seed + i) % 6]); return { parts: out };
     case "plant": jar(0, 0, 0, 0.26, "#3f6fa8"); return { parts: [...out, ...clump(9, 1.15, 0.3, 0.12, 0.85, C("#1c6b34"), C("#7cc650"), q.seed % 99, 0.5, 5).map((g) => g.translate(0, 0.38, 0))] };
@@ -85,13 +111,13 @@ export function buildRoom(layout: InteriorLayout): Room {
   for (let y = 0; y < plan.d; y++) for (let x = 0; x < plan.w; x++) {
     if (!at(x, y)) continue;
     const p = roomOf(x, y), c = toy(p.floor, 1.25, 1), X = x + O + 0.5, Z = y + O + 0.5, k = p.floorPattern, tone = (s: number) => c.clone().multiplyScalar(0.88 + s * 0.24);
-    if (/plank|parquet|herring/.test(k)) for (let i = 0; i < 3; i++) press.put("floor-plank", () => ({ parts: [part(block(1, 0.1, 0.325, 0.14), "#ffffff", [0, 0, 0], [0, 0, 0], 1, 0.45)], mat: "solid", shadow: false }), place(X, -0.05, y + O + (i + 0.5) / 3), tone(hash(Math.floor((x + i * 1.3 + y) / 3), y * 3 + i, 3)));
+    if (/plank|parquet|herring/.test(k)) for (let i = 0; i < 3; i++) press.put("floor-plank", () => ({ parts: [part(block(1, 0.1, 0.325, 0.14), "#ffffff", [0, 0, 0], [0, 0, 0], 1, 0.45)], mat: "solid", shadow: false }), place(X, -0.05, y + O + (i + 0.5) / 3), tone(hash(Math.floor((x + Math.floor(hash(y * 3 + i, 7, 2) * 5)) / 3), y * 3 + i, 3) * 1.5 - 0.25));
     else if (/mat$|woven/.test(k)) press.put("floor-mat", () => ({ parts: [part(block(0.985, 0.1, 0.985, 0.06), "#ffffff", [0, 0, 0], [0, 0, 0], 1, 0.12)], mat: "solid", shadow: false }), place(X, -0.05, Z), tone(hash(x >> 1, y, 4)).multiplyScalar(1.06));
     else if (/earth|sand|snow|lime|rush|carpet|broadloom|linoleum|paper/.test(k)) press.put("floor-flat", () => ({ parts: [part(new THREE.BoxGeometry(1.001, 0.1, 1.001), "#ffffff", [0, 0, 0], [0, 0, 0], 1, 0.05)], mat: "solid", shadow: false }), place(X, -0.05, Z), tone(0.4 + hash(x, y, 5) * 0.14));
     else for (let i = 0; i < 4; i++) { const check = /checker|marble/.test(k) && (x + y) % 2; press.put("floor-tile", () => ({ parts: [part(block(0.485, 0.1, 0.485, 0.14), "#ffffff", [0, 0, 0], [0, 0, 0], 1, 0.6)], mat: "solid", shadow: false }), place(x + O + 0.25 + (i % 2) * 0.5, -0.05, y + O + 0.25 + (i >> 1) * 0.5), check ? C("#4a4350") : tone(hash(x * 2 + (i % 2), y * 2 + (i >> 1), 6))); }
   }
   const wall = (len: number, p: RoomParams, x: number, z: number, turn: number, low = false) => {
-    const base = toy(p.wall, 1.15, 1.02), beam = toy(p.trim, 1.25, 1.05), h = low ? 0.26 : WALL, g: Parts = [], end = new THREE.Matrix4().makeRotationY(turn).setPosition(x, 0, z);
+    const base = toy(p.wall, 1.15, 1.02), beam = toy(p.trim, 1.2, 1.12), h = low ? 0.26 : WALL, g: Parts = [], end = new THREE.Matrix4().makeRotationY(turn).setPosition(x, 0, z);
     g.push(part(new THREE.BoxGeometry(len, h, THICK), base.clone().multiplyScalar(0.84), [0, h / 2 - 0.05, 0], [0, 0, 0], 1, 0.1, base), part(block(len + 0.03, 0.14, THICK + 0.1, 0.2), beam, [0, h, 0], [0, 0, 0], 1, 0.35));
     if (!low) {
       const f = THICK / 2;
@@ -116,14 +142,17 @@ export function buildRoom(layout: InteriorLayout): Room {
   // The way out: a sill, a mat and daylight.
   const ex = plan.entrance[0] + O, ez = plan.entrance[1] + O + 1;
   hard.push(part(block(2, 0.12, 0.72, 0.2), "#c9a06a", [ex, -0.04, ez + 0.34], [0, 0, 0], 1, 0.3, "#f0cf98"), part(block(1.3, 0.04, 0.6, 0.3), "#b5563c", [ex, 0.02, ez - 0.42], [0, 0, 0], 1, 0.05));
-  const shell = new THREE.Mesh(join(hard), mat());
+  const shell = new THREE.Mesh(join(hard), finishes().plaster);
   shell.castShadow = shell.receiveShadow = true;
   group.add(shell);
   press.flush(group);
+  for (const m of group.children as THREE.InstancedMesh[]) m.material = /plank/.test(m.name) ? finishes().boards : finishes().plaster;
   const stands: Stand[] = [];
   for (const q of layout.props) {
     const f = fitting(q, plan.rooms[q.room ?? 0] ?? layout.params), g = new THREE.Group(), add = (parts: Parts, m: THREE.Material, shadow = true) => { const k = new THREE.Mesh(join(parts), m); k.castShadow = shadow; k.receiveShadow = true; g.add(k); return k; };
     if (f.parts.length) add(f.parts, mat());
+    if (f.wool) add(f.wool, finishes().wool, false);
+    if (q.kind === "window") add([shaft()], sunbeam(), false).name = "beam";
     if (f.pane) add(f.pane.map(plain), windowGlass(), false);
     const s: Stand = { group: g, q };
     if (f.glow) s.glow = add(f.glow.map(plain), lampGlass(), false);

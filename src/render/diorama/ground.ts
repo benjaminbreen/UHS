@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { TopographyCell, TopographySample } from "../../core/topography";
 import { waterDistance } from "../../core/water-field";
-import { shared } from "./clay";
+import { lampGlsl, lampUniforms, shared } from "./clay";
 import { noise } from "./pixels";
 import { groundSwatches, ripples } from "./swatch";
 
@@ -23,10 +23,10 @@ export function elevation(sample: TopographySample, x: number, z: number) {
 }
 
 const GRASS: Record<string, RGB> = {
-  default: [0.15, 0.315, 0.085], lush: [0.1, 0.28, 0.09], dry: [0.5, 0.47, 0.13], savanna: [0.68, 0.6, 0.2], desert: [0.86, 0.68, 0.4],
+  default: [0.14, 0.285, 0.075], lush: [0.09, 0.25, 0.08], dry: [0.5, 0.47, 0.13], savanna: [0.68, 0.6, 0.2], desert: [0.86, 0.68, 0.4],
   cold: [0.25, 0.4, 0.17], damp: [0.075, 0.3, 0.11],
 };
-const EARTH: RGB = [0.66, 0.46, 0.25], SAND: RGB = [0.86, 0.71, 0.45], SOIL: RGB = [0.3, 0.165, 0.085];
+const EARTH: RGB = [0.45, 0.285, 0.145], SAND: RGB = [0.76, 0.6, 0.36], SOIL: RGB = [0.3, 0.165, 0.085];
 const mix3 = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
 export function turfColour(c: TopographyCell | undefined, season: string): RGB {
@@ -37,10 +37,15 @@ export function turfColour(c: TopographyCell | undefined, season: string): RGB {
   if (c?.surface === "damp") g = mix3(g, GRASS.damp, 0.6);
   if (season === "autumn") g = mix3(g, [0.62, 0.55, 0.17], 0.35);
   if (season === "winter") g = mix3(g, [0.56, 0.55, 0.3], 0.4);
-  if (season === "spring") g = mix3(g, [0.2, 0.39, 0.095], 0.4);
+  if (season === "spring") g = mix3(g, [0.17, 0.335, 0.08], 0.4);
   return g;
 }
 const isPaved = (c: TopographyCell) => c.feature === "paving" || (!!c.streetMaterial && !/earth|dirt|soil|mud|sand|clay|gravel/.test(String(c.streetMaterial))) || c.waterVisual?.quay !== undefined && c.surface !== "water";
+/** What the ground is at a point, with the wander its edges are drawn with. */
+export function layAt(near: TopographySample, x: number, z: number) {
+  const wx = x + (noise(x * 0.9, z * 0.9, 21) - 0.5) * 0.5, wz = z + (noise(x * 0.9, z * 0.9, 22) - 0.5) * 0.5, straight = near(Math.floor(x), Math.floor(z));
+  return straight && (isPaved(straight) || straight.field) ? laid(straight, x, z) : laid(near(Math.floor(wx), Math.floor(wz)), wx, wz);
+}
 /** What is laid on a cell: r earth, g paving, b sand, a tilled soil. */
 function laid(c: TopographyCell | undefined, x: number, z: number): [number, number, number, number] {
   if (!c) return [0, 0, 0, 0];
@@ -58,14 +63,14 @@ function laid(c: TopographyCell | undefined, x: number, z: number): [number, num
 }
 
 const swatches = { value: undefined as ReturnType<typeof groundSwatches> | undefined };
-const tints = { uEarth: { value: new THREE.Color(...EARTH) }, uSand: { value: new THREE.Color(...SAND) }, uSoil: { value: new THREE.Color(...SOIL) }, uFlag: { value: new THREE.Color(0.75, 0.72, 0.66) }, uRock: { value: new THREE.Color(0.7, 0.5, 0.32) } };
+const tints = { uEarth: { value: new THREE.Color(...EARTH) }, uSand: { value: new THREE.Color(...SAND) }, uSoil: { value: new THREE.Color(...SOIL) }, uFlag: { value: new THREE.Color(0.31, 0.29, 0.27) }, uRock: { value: new THREE.Color(0.7, 0.5, 0.32) } };
 let ripple: THREE.Texture | undefined;
 
 function groundMaterial(splat: THREE.Texture) {
   const s = (swatches.value ??= groundSwatches());
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0, envMapIntensity: 0.55 });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, shared, tints, {
+    Object.assign(sh.uniforms, shared, lampUniforms, tints, {
       tSplat: { value: splat }, tTurf: { value: s.turf.map }, tTurfN: { value: s.turf.relief }, tEarth: { value: s.earth.map }, tEarthN: { value: s.earth.relief },
       tFlag: { value: s.flags.map }, tFlagN: { value: s.flags.relief }, tRock: { value: s.rock.map }, tRockN: { value: s.rock.relief },
     });
@@ -75,27 +80,33 @@ function groundMaterial(splat: THREE.Texture) {
       uniform sampler2D tSplat, tTurf, tTurfN, tEarth, tEarthN, tFlag, tFlagN, tRock, tRockN;
       uniform vec3 uEarth, uSand, uSoil, uFlag, uRock; uniform float uSnow, uWet;
       varying vec2 vPlot; varying vec3 vWorld; varying vec3 vSlope;
-      vec3 gBump; float gRough;`)
+      vec3 gBump; float gRough;
+      ${lampGlsl}`)
+      .replace("#include <emissivemap_fragment>", "if (uLamps > 0) totalEmissiveRadiance += lamplight(vWorld, normal, diffuseColor.rgb);")
       .replace("#include <color_fragment>", `
         vec2 g = vWorld.xz;
         vec4 lay = texture2D(tSplat, vPlot);
         vec3 slope = normalize(vSlope);
         float fuzz = (texture2D(tTurfN, g * 0.21).a - 0.5) * 0.34 + (texture2D(tEarthN, g * 0.53).a - 0.5) * 0.2;
         vec4 w = smoothstep(vec4(0.44), vec4(0.56), lay + fuzz * vec4(1.0, 0.35, 1.0, 0.5));
-        vec3 turf = texture2D(tTurf, g * 0.125).rgb * texture2D(tTurf, g * 0.031 + 0.3).rgb * 1.32 * vColor;
-        vec3 bump = texture2D(tTurfN, g * 0.25).xyz * 2.0 - 1.0;
+        // Two scales of brushwork over broad drifts of light and dark, so no lawn is one green.
+        float drift1 = texture2D(tTurf, g * 0.021 + 0.3).g, drift2 = texture2D(tTurf, g * 0.057 + 0.6).g;
+        vec3 turf = texture2D(tTurf, g * 0.16).rgb * mix(vec3(0.72, 0.8, 0.92), vec3(1.3, 1.22, 0.9), smoothstep(0.62, 0.98, drift1 * 0.6 + drift2 * 0.4)) * 1.12 * vColor;
+        turf *= 0.86 + 0.28 * texture2D(tTurfN, g * 0.44).a;
+        vec3 bump = texture2D(tTurfN, g * 0.3).xyz * 2.0 - 1.0; bump.xy *= 1.5;
         vec3 c = turf; gRough = 0.86;
         vec3 earthy = texture2D(tEarth, g * 0.14).rgb; vec3 earthN = texture2D(tEarthN, g * 0.14).xyz * 2.0 - 1.0;
         // Turf stands a little proud of a path: a darker lip, then the worn edge catching light.
         float lip = smoothstep(0.24, 0.46, lay.r + fuzz) * (1.0 - w.r);
-        c *= 1.0 - lip * 0.24;
-        float inner = 1.0 - smoothstep(0.5, 0.82, lay.r + fuzz);
+        c *= 1.0 - lip * 0.34;
+        float inner = 1.0 - smoothstep(0.5, 0.86, lay.r + fuzz);
+        // Trodden middles pale, damp edges darken, and a few wheel-worn streaks between.
+        earthy *= 0.9 + 0.2 * texture2D(tEarth, g * 0.047 + 0.2).r;
         c = mix(c, uSand * earthy * 1.04, w.b); bump = mix(bump, earthN * vec3(0.6, 0.6, 1.0), w.b);
-        c = mix(c, uEarth * earthy * (1.08 - inner * 0.12), w.r); bump = mix(bump, earthN, w.r);
+        c = mix(c, uEarth * earthy * (1.14 - inner * 0.34), w.r); bump = mix(bump, earthN, w.r);
         float row = lay.a > 0.02 ? sin(vWorld.z * 12.566) : 0.0;
         c = mix(c, uSoil * earthy * (0.92 + row * 0.2), w.a); bump = mix(bump, normalize(earthN + vec3(0.0, cos(vWorld.z * 12.566) * 0.75, 0.0)), w.a);
-        vec3 flagN = texture2D(tFlagN, g * 0.18).xyz * 2.0 - 1.0;
-        c = mix(c, uFlag * texture2D(tFlag, g * 0.18).rgb * 1.12, w.g); bump = mix(bump, flagN, w.g); gRough = mix(gRough, 0.6, w.g);
+        if (w.g > 0.0) { vec3 flagN = texture2D(tFlagN, g * 0.2).xyz * 2.0 - 1.0; c = mix(c, uFlag * texture2D(tFlag, g * 0.2).rgb * 1.18, w.g); bump = mix(bump, flagN, w.g); gRough = mix(gRough, 0.6, w.g); }
         // Faces: the same stone whichever way they look.
         float steep = smoothstep(0.86, 0.68, slope.y);
         if (steep > 0.0) {
@@ -112,7 +123,7 @@ function groundMaterial(splat: THREE.Texture) {
       .replace("#include <normal_fragment_maps>", `
         { vec3 up = slope; vec3 tx = normalize(vec3(1.0, -up.x / max(up.y, 0.2), 0.0)), tz = normalize(vec3(0.0, -up.z / max(up.y, 0.2), 1.0));
           if (steep > 0.5) { tx = normalize(cross(vec3(0.0, 1.0, 0.0), up)); tz = vec3(0.0, 1.0, 0.0); }
-          vec3 wn = normalize(up * max(gBump.z, 0.35) + (tx * gBump.x + tz * gBump.y) * 0.85);
+          vec3 wn = normalize(up * max(gBump.z, 0.35) + (tx * gBump.x + tz * gBump.y) * 1.05);
           normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz); }`);
   };
   m.customProgramCacheKey = () => "diorama-ground";
@@ -126,11 +137,13 @@ function waterMaterial() {
   ripple ??= ripples();
   const m = (waterMat = new THREE.MeshStandardMaterial({ roughness: 0.07, metalness: 0, transparent: true, envMapIntensity: 1.15 }));
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, shared, waterUniforms, { tRipple: { value: ripple } });
+    Object.assign(sh.uniforms, shared, lampUniforms, waterUniforms, { tRipple: { value: ripple } });
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float shore; varying float vShore; varying vec3 vWorld;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvShore = shore; vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
-      uniform float uTime, uFoam, uSnow; uniform vec3 uShallow, uDeep; uniform sampler2D tRipple; varying float vShore; varying vec3 vWorld; vec3 wBump;`)
+      uniform float uTime, uFoam, uSnow; uniform vec3 uShallow, uDeep; uniform sampler2D tRipple; varying float vShore; varying vec3 vWorld; vec3 wBump;
+      ${lampGlsl}`)
+      .replace("#include <emissivemap_fragment>", "if (uLamps > 0) totalEmissiveRadiance += lamplight(vWorld, normal, diffuseColor.rgb + 0.1);")
       .replace("#include <color_fragment>", `
         vec2 g = vWorld.xz;
         vec3 r1 = texture2D(tRipple, g * 0.11 + uTime * vec2(0.012, 0.017)).xyz * 2.0 - 1.0, r2 = texture2D(tRipple, g * 0.19 - uTime * vec2(0.019, 0.009)).xyz * 2.0 - 1.0;
@@ -247,9 +260,7 @@ export function* buildGround(near: TopographySample, cx: number, cz: number, sea
     if (j % 16 === 15) yield;
     for (let i = 0; i < E; i++) {
       const x = x0 + (i - 3.5) / TEXELS, z = z0 + (j - 3.5) / TEXELS;
-      const wx = x + (noise(x * 0.9, z * 0.9, 21) - 0.5) * 0.5, wz = z + (noise(x * 0.9, z * 0.9, 22) - 0.5) * 0.5;
-      const straight = near(Math.floor(x), Math.floor(z));
-      const v = straight && (isPaved(straight) || straight.field) ? laid(straight, x, z) : laid(near(Math.floor(wx), Math.floor(wz)), wx, wz);
+      const v = layAt(near, x, z);
       raw.set(v, (j * E + i) * 4);
     }
   }

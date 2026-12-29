@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { ball, block, clay, cone, join, part, ring, tube, turned } from "./clay";
 import { fenceParts, foliage, plantMould, mat as plantMat } from "./plants";
-import { bleed, bodyColour, bounds, lum, painted, paintTexture, palette, reliefTexture, seedOf, toy, type Pixels } from "./pixels";
+import { bleed, bodyColour, bounds, unline, lum, painted, paintTexture, palette, reliefTexture, seedOf, toy, type Pixels } from "./pixels";
 import { mover } from "./movers";
 import { plump, revolve, symmetry } from "./solids";
 
@@ -76,7 +76,7 @@ function make(n: string, art: Pixels | undefined): Model {
   if (/sack|grain-sacks|rice-bale/.test(n)) return one([[-0.24, 0, 0], [0.24, 0, 0.04], [0.02, 0.34, -0.02]].slice(0, /sacks|bale/.test(n) ? 3 : 1).flatMap(([x, y, z], i) => [part(ball(16, 12), c.clone().multiplyScalar(0.92 + i * 0.07), [x, 0.22 + y, z], [0, i, (i - 1) * 0.14], [0.27, 0.27, 0.23], 0.1), part(cone(9), c.clone().multiplyScalar(1.1), [x, 0.5 + y, z], [Math.PI, 0, 0], [0.09, 0.14, 0.09], 0.1), part(ring(0.3, 12), "#b0843f", [x, 0.45 + y, z], [Math.PI / 2, 0, 0], 0.055, 0.2)]));
   if (/wheel(?!ie)/.test(n)) return one([part(ring(0.13, 22), wood, [0, 0.5, 0], [0, 0, 0], 0.45, 0.3), ...[0, 1, 2].map((i) => part(block(0.07, 0.86, 0.06, 0.3), dark, [0, 0.5, 0], [0, 0, (i * Math.PI) / 3]))]);
   if (!art) return one([part(block(0.5, 0.5, 0.5, 0.2), c, [0, 0.25, 0])]);
-  const full = bleed(art), map = paintTexture(painted(full)), normal = reliefTexture(full, 0.9), up = (art.h - box.b) * PX * (/wallsign/.test(n) ? 1 : 0.2);
+  const full = bleed(unline(art)), map = paintTexture(painted(full)), normal = reliefTexture(full, 0.9), up = (art.h - box.b) * PX * (/wallsign/.test(n) ? 1 : 0.2);
   if (TURNED.test(n) && symmetry(art) > 0.78) { const g = revolve(art, PX * 0.92, 24); if (g) return [{ geo: g.translate(0, up, 0), mat: clay({ map, normal, rough: /jar|amphora|onggi|glaze|vase|zir|urn/.test(n) ? 0.32 : 0.62 }) }]; }
   const thick = /wallsign|signpost|board|notice|banner|flag|screen|drying|net|rail|line|torii|square-focus|arch/.test(n) ? 0.2 : Math.min(0.9, Math.max(0.16, Math.min(W, H) * 0.55)), g = plump(art, PX * 0.92, thick, /wallsign|board|sign/.test(n) ? 1.6 : Math.max(2.5, Math.min(W, H) * 5));
   return g ? [{ geo: g.translate(0, up, 0), mat: clay({ map, normal, rough: 0.55 }) }] : one([part(ball(8, 6), c, [0, 0.1, 0], [0, 0, 0], 0.12)]);

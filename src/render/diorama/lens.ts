@@ -14,12 +14,12 @@ const AO = `${DEPTH} varying vec2 uv0; uniform vec2 uTan; uniform vec2 uPixel;
     vec3 n = normalize(cross(abs(dx1.z) < abs(dx2.z) ? dx1 : dx2, abs(dy1.z) < abs(dy2.z) ? dy1 : dy2));
     float spin = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853, sum = 0.0;
     for (int i = 0; i < 12; i++) {
-      float f = (float(i) + 0.5) / 12.0, a = float(i) * 2.3999632 + spin, r = 0.95 * f;
+      float f = (float(i) + 0.5) / 12.0, a = float(i) * 2.3999632 + spin, r = 1.25 * f * f + 0.06;
       vec2 o = vec2(cos(a), sin(a)) * r / (uTan * -p.z) * 0.5;
       vec3 v = pos(uv0 + o) - p; float l = length(v);
-      sum += max(0.0, dot(n, v) / (l + 1e-4) - 0.1) * smoothstep(1.7, 0.2, l);
+      sum += max(0.0, dot(n, v) / (l + 1e-4) - 0.08) * smoothstep(2.1, 0.15, l);
     }
-    gl_FragColor = vec4(clamp(1.0 - sum / 12.0 * 1.75, 0.0, 1.0), -p.z, 0.0, 1.0);
+    gl_FragColor = vec4(pow(clamp(1.0 - sum / 12.0 * 1.7, 0.0, 1.0), 1.25), -p.z, 0.0, 1.0);
   }`;
 const AO_BLUR = `uniform sampler2D tMap; uniform vec2 uStep; varying vec2 uv0;
   void main() { vec2 c = texture2D(tMap, uv0).rg; float s = c.r, w = 1.0;
@@ -36,7 +36,7 @@ const BOKEH = `uniform sampler2D tMap; uniform vec2 uPixel; uniform float uRadiu
     for (int i = 1; i < 34; i++) { float r = sqrt(float(i) / 34.0), a = float(i) * 2.3999632; vec4 s = texture2D(tMap, uv0 + vec2(cos(a), sin(a)) * r * uRadius * uPixel);
       float k = smoothstep(r - 0.22, r + 0.1, s.a); k *= 1.0 + dot(s.rgb, vec3(0.33)) * 0.35; sum += s.rgb * k; w += k; far = max(far, s.a * step(r, s.a) * 0.75); }
     gl_FragColor = vec4(sum / w, max(c.a, far)); }`;
-const BRIGHT = `uniform sampler2D tMap; varying vec2 uv0; void main() { vec3 c = texture2D(tMap, uv0).rgb; float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(0.95, 2.1, l), 1.0); }`;
+const BRIGHT = `uniform sampler2D tMap; varying vec2 uv0; void main() { vec3 c = texture2D(tMap, uv0).rgb; float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(0.85, 2.0, l), 1.0); }`;
 const GAUSS = `uniform sampler2D tMap; uniform vec2 uStep; varying vec2 uv0; void main() { vec3 s = vec3(0.0); float w = 0.0; for (int i = -6; i <= 6; i++) { float k = exp(-float(i * i) * 0.085); s += texture2D(tMap, uv0 + uStep * float(i)).rgb * k; w += k; } gl_FragColor = vec4(s / w, 1.0); }`;
 const FINISH = `uniform sampler2D tMap, tSoft, tGlow; uniform float uNight, uExposure, uVibrance, uVignette, uWipe, uFlash; uniform vec2 uCentre; uniform float uAspect; uniform vec3 uCool, uWarm; varying vec2 uv0;
   // Khronos neutral: holds a paint's own hue until it is truly bright.
@@ -46,7 +46,7 @@ const FINISH = `uniform sampler2D tMap, tSoft, tGlow; uniform float uNight, uExp
     c += texture2D(tGlow, uv0).rgb * 0.5; c = neutral(c * uExposure);
     float l = dot(c, vec3(0.3, 0.59, 0.11)), s = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
     c = mix(vec3(l), c, 1.0 + uVibrance * (1.0 - s * 0.7)); c = mix(c, vec3(l) * vec3(0.62, 0.84, 1.55) + c * vec3(0.1, 0.04, 0.0), uNight * 0.5 * (1.0 - smoothstep(0.1, 0.5, l))); c *= mix(uCool, uWarm, smoothstep(0.08, 0.7, l));
-    c = pow(max(c, 0.0), vec3(1.0 / 2.2)); c = mix(c, c * c * (3.0 - 2.0 * c), 0.22);
+    c = pow(max(c, 0.0), vec3(1.0 / 2.2)); c = mix(c, c * c * (3.0 - 2.0 * c), 0.34);
     vec2 v = uv0 - 0.5; c *= 1.0 - uVignette * dot(v, v) * 1.8;
     // The scene opens and closes like an eye on whoever it follows.
     vec2 e = (uv0 - uCentre) * vec2(uAspect, 1.0); float r = uWipe * 1.5; c *= smoothstep(r - 0.006, r - 0.012, length(e) - 0.012) ;
@@ -58,7 +58,7 @@ export class Lens {
   camera = new THREE.PerspectiveCamera(26, 1, 1, 160);
   exposure = 1;
   blur = 1;
-  vibrance = 0.1;
+  vibrance = 0.16;
   /** Moonlight: how far colour drains to blue. */
   night = 0;
   /** 1 open, 0 shut. */
@@ -111,7 +111,7 @@ export class Lens {
     this.pass("ao", rt.shadeA, { tDepth: main.depthTexture, uRange, uTan: new THREE.Vector2(t * camera.aspect, t), uPixel: new THREE.Vector2(1 / w, 1 / h) });
     this.pass("aoBlur", rt.shadeB, { tMap: rt.shadeA.texture, uStep: new THREE.Vector2(1 / hw, 0) });
     this.pass("aoBlur", rt.shadeA, { tMap: rt.shadeB.texture, uStep: new THREE.Vector2(0, 1 / hh) });
-    this.pass("prep", rt.prep, { tMap: main.texture, tShade: rt.shadeA.texture, tDepth: main.depthTexture, uRange, uFocus: focus, uSoft: this.blur, uShade: shade, uShadeTint: new THREE.Color(0.2, 0.17, 0.3) });
+    this.pass("prep", rt.prep, { tMap: main.texture, tShade: rt.shadeA.texture, tDepth: main.depthTexture, uRange, uFocus: focus, uSoft: this.blur, uShade: shade, uShadeTint: new THREE.Color(0.13, 0.12, 0.27) });
     this.pass("bokeh", rt.soft, { tMap: rt.prep.texture, uPixel: new THREE.Vector2(1 / w, 1 / h), uRadius: h * 0.0088 });
     this.pass("bright", rt.glowB, { tMap: rt.soft.texture });
     const gw = rt.glowA.width, gh = rt.glowA.height;
