@@ -5,12 +5,12 @@ import { against, along, blend, dyed, lit, outline, plain, sheet, strand, warmed
 import { beard, face, hair, headgear, masked } from "./heads";
 import { hash, seedOf, toy } from "./pixels";
 
-export const [HIPS, CHEST, HEAD, ARM_L, ARM_R, HAND_L, HAND_R, LEG_L, LEG_R, EYES, SHIN_L, SHIN_R, FOOT_L, FOOT_R, PALM_L, PALM_R, BROW_L, BROW_R, MOUTH, MAW, GLEE, HAT, HAIR, HEM, CAPE] = Array.from({ length: 25 }, (_, i) => i);
+export const [HIPS, CHEST, HEAD, ARM_L, ARM_R, HAND_L, HAND_R, LEG_L, LEG_R, EYES, SHIN_L, SHIN_R, FOOT_L, FOOT_R, PALM_L, PALM_R, BROW_L, BROW_R, MOUTH, MAW, GLEE, HAT, HAIR, HEM, CAPE, CAPE_MID, CAPE_END] = Array.from({ length: 27 }, (_, i) => i);
 /** Joint positions at rest: a big head on a small body. */
 export const REST: [number, number, number, number][] = [
   [0, 0.42, 0, -1], [0, 0.56, 0, HIPS], [0, 0.86, 0, CHEST], [0.2, 0.82, 0, CHEST], [-0.2, 0.82, 0, CHEST], [0.255, 0.64, 0, ARM_L], [-0.255, 0.64, 0, ARM_R], [0.095, 0.4, 0, HIPS], [-0.095, 0.4, 0, HIPS], [0, 1.165, 0.33, HEAD],
   [0.097, 0.225, 0, LEG_L], [-0.097, 0.225, 0, LEG_R], [0.098, 0.075, 0, SHIN_L], [-0.098, 0.075, 0, SHIN_R], [0.274, 0.5, 0, HAND_L], [-0.274, 0.5, 0, HAND_R], [0.135, 1.29, 0.318, HEAD], [-0.135, 1.29, 0.318, HEAD], [0, 1.048, 0.327, HEAD], [0, 1.04, 0.32, HEAD], [0, 1.165, 0.33, HEAD],
-  [0, 1.28, -0.02, HEAD], [0, 1.2, -0.28, HEAD], [0, 0.5, 0, HIPS], [0, 0.84, -0.14, CHEST],
+  [0, 1.28, -0.02, HEAD], [0, 1.2, -0.28, HEAD], [0, 0.5, 0, HIPS], [0, 0.84, -0.14, CHEST], [0, 0.62, -0.3, CAPE], [0, 0.42, -0.37, CAPE_MID],
 ];
 type V = THREE.Vector3;
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), PI = Math.PI;
@@ -23,6 +23,8 @@ const skirtBlend = (top: number, hem: number, follow: number) => (x: number, y: 
   const t = Math.min(1, Math.max(0, (top - y) / (top - hem))) * follow, side = Math.min(1, Math.max(0, 0.5 + x * 2.4));
   return [[HIPS, 1 - t], [LEG_L, t * side * 0.78], [LEG_R, t * (1 - side) * 0.78], [HEM, t * 0.22]];
 };
+/** A cloak hangs from the shoulders by three joints, so a wave can run down it. */
+const cloakBlend = (_x: number, y: number): [number, number][] => { const at = (from: number) => Math.min(1, Math.max(0, (from - y) / 0.18)), a = at(0.86), b = Math.min(a, at(0.68)), c = Math.min(b, at(0.48)); return [[CHEST, 1 - a], [CAPE, a - b], [CAPE_MID, b - c], [CAPE_END, c]]; };
 /** Clothes worn to the calf or below. */
 export const FULL = new Set(["long-tunic", "robe", "dress", "open-robe", "gown", "wrap"]);
 const bump = (x: number, at: number, wide: number) => Math.exp(-(((x - at) / wide) ** 2));
@@ -125,9 +127,9 @@ export function figure(a: CharacterAppearance, age: number | undefined, id: stri
   if (w.mantle || w.shoulderCloth || w.shawl && w.shawl !== "none") { const c = w.shawl === "patterned" || w.shoulderCloth ? trim : w.mantle ? dyed(w.cloakColor ?? w.trim) : trim, y1 = 0.6, at = (az: number, v: number, out: V, more = 0) => { const r = (0.115 + (0.285 - 0.115) * Math.sin(Math.min(1, v * 1.25) * PI / 2)) * wide + 0.02 + more + Math.cos(az * 9) * 0.01 * v; return out.set(Math.sin(az) * r, 0.9 - (0.9 - y1) * v ** 1.5 - 0.05 * v * Math.max(0, Math.cos(az)), Math.cos(az) * r * 0.86); }; b.add(CHEST, sheet(34, 8, (u, v, out) => { at(u * PI * 2 - PI, v, out); }, (u, v) => lit(c, 1.02 - 0.16 * v * (0.5 - 0.5 * Math.cos((u * PI * 2 - PI) * 9))), { gloss: cloth, closed: true, weave: w.shawl === "patterned" ? { kind: "floral", u: 12, v: 3, ink: against(c, body) } : undefined })); b.add(CHEST, strand(34, 5, (t, l) => { at(t * PI * 2, 1, l.p); l.o.copy(l.p).setY(0.2).normalize(); l.w = 0.017; l.h = 0.013; }, piping, { gloss: pipe, closed: true })); if (w.shawl === "fringed") for (let i = 0; i < 30; i++) b.add(CHEST, part(ball(6, 5), piping, at((i / 30) * PI * 2, 1.07, v3()).toArray(), [0, 0, 0], [0.009, 0.03, 0.009], 0.2)); const p = at(0, 0.24, v3(), 0.012); b.add(CHEST, part(ball(12, 8), GOLD, p.toArray(), [0, 0, 0], [0.032, 0.032, 0.018], METAL)); }
   if (w.cloak) {
     const c = dyed(w.cloakColor ?? w.trim), low = long ? 0.12 : 0.2, half = 1.42, at = (u: number, v: number, out: V, more = 0) => { const az = PI + (u - 0.5) * 2 * (PI - half + 0.12 * Math.sin(v * PI)), r = (0.13 + 0.25 * Math.sin(Math.min(1, v * 2.2) * PI / 2) * 0.6 + 0.235 * v ** 1.1) * wide + 0.012 + more + Math.cos(az * 8) * 0.02 * v + 0.05 * bump(v, 0.45, 0.3) * Math.abs(Math.sin(az)); return out.set(Math.sin(az) * r, 0.9 - (0.9 - low) * v ** 1.12, Math.cos(az) * r * 0.92 - 0.012); };
-    b.add(CHEST, sheet(34, 12, (u, v, out) => { at(u, v, out); }, (u, v) => lit(c, 1.05 - 0.26 * v * (0.5 - 0.5 * Math.cos((PI + (u - 0.5) * 2 * (PI - half)) * 8))), { gloss: cloth }), bending(CHEST, CAPE, 0.84, 0.3));
-    b.add(CHEST, sheet(34, 1, (u, v, out) => { at(u, 0.9 + v * 0.105, out, 0.006); }, trim, { gloss: 0.25, weave: band(24) }), bending(CHEST, CAPE, 0.84, 0.3));
-    for (const u of [0, 1]) b.add(CHEST, strand(12, 5, (t, l) => { at(u, t, l.p, 0.004); l.o.set(u ? 0.4 : -0.4, 0.1, 1).normalize(); l.w = 0.017; l.h = 0.013; }, trim, { gloss: 0.25 }), bending(CHEST, CAPE, 0.84, 0.3));
+    b.add(CHEST, sheet(34, 12, (u, v, out) => { at(u, v, out); }, (u, v) => lit(c, 1.05 - 0.26 * v * (0.5 - 0.5 * Math.cos((PI + (u - 0.5) * 2 * (PI - half)) * 8))), { gloss: cloth }), cloakBlend);
+    b.add(CHEST, sheet(34, 1, (u, v, out) => { at(u, 0.9 + v * 0.105, out, 0.006); }, trim, { gloss: 0.25, weave: band(24) }), cloakBlend);
+    for (const u of [0, 1]) b.add(CHEST, strand(12, 5, (t, l) => { at(u, t, l.p, 0.004); l.o.set(u ? 0.4 : -0.4, 0.1, 1).normalize(); l.w = 0.017; l.h = 0.013; }, trim, { gloss: 0.25 }), cloakBlend);
     b.add(CHEST, strand(24, 6, (t, l) => { const az = 0.6 + t * (PI * 2 - 1.2); l.p.set(Math.sin(az) * 0.142, 0.892, Math.cos(az) * 0.13); l.o.set(Math.sin(az), 0.6, Math.cos(az)).normalize(); l.w = 0.042; l.h = 0.03; }, lit(c, 1.1), { gloss: cloth }));
     b.add(CHEST, strand(10, 5, (t, l) => { torso(-0.62 + t * 1.24, 0.838 - Math.sin(t * PI) * 0.028, 0.03, l.p); l.o.set(0, 0.4, 1).normalize(); l.w = l.h = 0.009; }, GOLD, { gloss: METAL })); for (const s of [-1, 1]) b.add(CHEST, part(ball(12, 8), GOLD, torso(s * 0.62, 0.84, 0.034, v3()).toArray(), [0, s * 0.6, 0], [0.034, 0.034, 0.018], METAL));
   }

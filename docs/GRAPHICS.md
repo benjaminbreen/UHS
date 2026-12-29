@@ -118,7 +118,8 @@ instead of rasterising it.
 | `rooms.ts`, `furnish.ts`, `centres.ts` | Interiors, from `interiorOf`: walls by `wallPattern`, floors by `floorPattern`; `CENTRES`, what stands at the head of a room for each style in `ALTARS`; and `FURNITURE`, a builder for every `Kind`, styled by `RoomParams.styles` |
 | `figure.ts`, `heads.ts` | A person's model from `CharacterAppearance`: body, clothes and what they carry; face, hair, beard, headwear and face marks |
 | `cloth.ts` | What people are made with: `sheet` for folded cloth, `strand` for straps and locks of hair, `dyed` for wardrobe colours, and `WEAVES`, the patterns the `woven` material draws |
-| `people.ts`, `moves.ts`, `tools.ts` | People moving: joints, springs and expressions; `MOVES`, a movement for every pose; and what each job puts in the hand |
+| `glide.ts` | Where people and animals are between tiles. The scene shares each step's start and length (`steps` in `stage()`), and `Glide` carries them through it with a little weight; the sprites' own tweens start a frame late and round to pixels |
+| `people.ts`, `moves.ts`, `tools.ts` | People moving: joints, springs, skids, and what trails after them; `MOVES`, a movement for every pose, with `go` for all travel on foot by real speed, `LEAPS` and `TOUCHES` for jumps and landings; and what each job puts in the hand |
 | `beasts.ts`, `quads.ts`, `birds.ts`, `snakes.ts` | Animals: `plans` and `BIRDS` give each species its build, `coatRoles` its breed's colours |
 | `wild.ts`, `finds.ts`, `stirs.ts` | Birds, squirrels, frogs, lizards and bees; what hangs in a tree; and what is shaken loose by a bump or a blow |
 | `movers.ts` | What a vehicle's frame name shows and where. `motors.ts` has cars, `coaches.ts` trams and trains, `ships.ts` ships and boats; carts, cabs and cycles are its own. Measurements come from the sprites' own scripts |

@@ -8,6 +8,7 @@ import { buildGround, CHUNK, depthInto, elevation, patch, sandColour, surfaceHei
 import { surfUniforms, waterTint, waterUniforms } from "./water";
 import { Stir, type Mover } from "./stir";
 import { Finds } from "./finds";
+import { Glide } from "./glide";
 import { Life } from "./life";
 import { Prints, Smudges } from "./prints";
 import { Lens, Rig, type Shot } from "./lens";
@@ -65,7 +66,7 @@ export class Diorama {
   private chunks = new Map<string, Chunk>();
   private sprites = new Map<string, Pixels | undefined>();
   private model?: unknown;
-  private hero = new THREE.Vector3();
+  private hero = new THREE.Vector3(); private scuffed = 0;
   private last = performance.now();
   private size = "";
   /** The sharpest this screen and machine have earned. */
@@ -179,6 +180,18 @@ export class Diorama {
     return out.set(x, surfaceHeight(sample, x, z - 0.42), z - 0.42);
   }
 
+  private glides = new Map<string, Glide>();
+  /** Where a figure is, carried smoothly from step to step. */
+  private travel(id: string, image: { x: number; y: number }, lift: number, now: number, dt: number, out: THREE.Vector3) {
+    this.spot(image, lift, out);
+    let g = this.glides.get(id);
+    if (!g) this.glides.set(id, (g = new Glide()));
+    const topo = this.st.runtime.engine.state.player.pos.space === "outside" && this.st.runtime.engine.world.topography;
+    g.follow(this.st.steps.get(id), out.x, out.z, now, dt, this.people.get(id)?.grip);
+    out.set(g.x, topo ? surfaceHeight(topo, g.x, g.z) : out.y, g.z);
+    return g;
+  }
+
   private frame() {
     this.st = this.scene.stage();
     const st = this.st, rt = st.runtime, e = rt.engine, now = performance.now(), dt = Math.min(0.1, (now - this.last) / 1000);
@@ -189,7 +202,7 @@ export class Diorama {
     if (this.stepAside()) return;
     if (this.model !== e.world) this.reset(e.world);
     const indoors = e.state.player.pos.space !== "outside";
-    this.spot(player, (player.getData("arcLift") as number) || 0, this.hero);
+    this.travel("player", player, (player.getData("arcLift") as number) || 0, now, dt, this.hero);
     this.swing(dt, dt > 0 && this.stood.distanceTo(this.hero) > dt * 0.5);
     const zoom = rt.zoom, tall = Math.max(4.5, Math.min(44, (24.5 / zoom ** 0.92) * this.wide));
     const shot: Shot = { x: this.hero.x, y: indoors ? 0 : elevation(e.world.topography!, this.hero.x, this.hero.z), z: this.hero.z, tall, pitch: Math.max(26, Math.min(84, 51.5 - Math.min(14, (zoom - 1) * 4.5) + this.tip)), yaw: this.yaw, pan: this.pan };
@@ -267,6 +280,18 @@ export class Diorama {
   }
   private feet = new Map<string, { foot: number; up: boolean; x: number; z: number }>();
   /** What a foot meets, and what comes of it. */
+  /** Dust, spray or snow off the heels of someone sliding. */
+  private scuff(at: THREE.Vector3, way: Glide, t: number) {
+    const topo = this.st.runtime.engine.world.topography;
+    if (this.room || !topo || t - this.scuffed < 0.028) return;
+    this.scuffed = t;
+    const c = topo(Math.floor(at.x), Math.floor(at.z)), v = Math.hypot(way.vx, way.vz) || 1, x = at.x + (way.vx / v) * 0.2, z = at.z + (way.vz / v) * 0.2;
+    if (!c) return;
+    if (depthInto(topo, x, z) > 0 && !c.bridge && !c.pier) { this.air.splash(x, at.y, z, 0.5); return; }
+    const snow = c.surface === "snow" || shared.uSnow.value > 0.45, paved = !!c.pavement || c.feature === "paving" || !!c.bridge;
+    this.air.puff(x, at.y, z, snow ? "#f4f9ff" : c.surface === "sand" ? `#${sandColour(c).getHexString()}` : paved ? "#d8cbb2" : "#c39a66", { size: 0.035 + Math.min(0.06, v * 0.006), life: 0.42, up: 0.7, spread: 0.9, grow: 2.2, n: 3 });
+    if (c.surface === "grass" && !snow && !paved) { const g = swardOf(c, this.st.season).turf; this.air.puff(x, at.y + 0.05, z, new THREE.Color(g[0] * 1.3, g[1] * 1.3, g[2] * 1.2), { size: 0.075, life: 0.7, up: 1.7, spread: 1.1, fall: 3.4, leaf: true, n: 2 }); }
+  }
   private tread(id: string, foot: number, at: THREE.Vector3, heading: number, o: { run: boolean; air: boolean; paw?: boolean; t: number }) {
     const topo = this.st.runtime.engine.world.topography, was = this.feet.get(id), landed = !!was?.up && !o.air;
     if (!was || was.up !== o.air || was.foot !== foot) this.feet.set(id, { foot, up: o.air, x: at.x, z: at.z });
@@ -433,6 +458,7 @@ export class Diorama {
       for (const x of map.values()) this.world.remove(x.group ?? (x as THREE.Object3D));
       map.clear();
     }
+    this.glides.clear();
     this.air.clear();
     this.life.clear();
     this.wild.clear();
@@ -676,7 +702,7 @@ export class Diorama {
       who.seen = this.tick;
       who.fit = this.room ? INDOORS : 1;
       const arc = (image.getData("arcLift") as number) || 0, held = st.held.get(id), burden = !!held && /study-prop|@(hand|arms|both|front)/.test(held) && !/stick|@head|@back/.test(held);
-      this.spot(image, arc, p);
+      const way = this.travel(id, image, arc, this.last, dt, p);
       let lift = arc / 16;
       if (id === "player" && me.perch) { const at = me.perch.at ?? me.pos; p.x = at.x + 0.5; p.z = at.y + 0.55; lift += me.perch.rise / 16; }
       const topo = !this.room && e.world.topography;
@@ -695,12 +721,13 @@ export class Diorama {
       } else if (this.mounts.has(id)) { this.world.remove(this.mounts.get(id)!.group); this.mounts.delete(id); }
       const bed = st.pillows.get(id);
       if (bed) { who.sleep(bed.x / 16 + 0.5, bed.y / 16 + (bed.upright ? 0.4 : 0.9), t); continue; }
-      who.update(ride && !ride.cycle ? { ...pose, pose: "ride" } : pose, p.x, p.y, p.z, lift, t, dt, burden, id !== "player" && Math.hypot(p.x - this.hero.x, p.z - this.hero.z) < 3.4 ? this.hero : undefined);
+      who.update(ride && !ride.cycle ? { ...pose, pose: "ride" } : pose, p.x, p.y, p.z, lift, t, dt, burden, id !== "player" && Math.hypot(p.x - this.hero.x, p.z - this.hero.z) < 3.4 ? this.hero : undefined, ride ? undefined : way, arc ? (image.getData("arc") as { progress?: number } | undefined)?.progress ?? 0.5 : 0);
+      if (who.sliding) this.scuff(p, way, t);
       this.carry(who, held, burden);
       if (who.landed) this.stroke(id, who);
-      this.tread(id, who.foot, who.group.position.clone().setY(p.y), who.heading, { run: pose.pose === "run" || pose.pose === "skid", air: arc > 1.5, t });
+      this.tread(id, who.foot, who.group.position.clone().setY(p.y), who.heading, { run: who.pace > 7.5, air: arc > 1.5, t });
     }
-    for (const [id, who] of this.people) if (who.seen !== this.tick) { this.world.remove(who.group); who.dispose(); this.people.delete(id); const m = this.mounts.get(id); if (m) { this.world.remove(m.group); this.mounts.delete(id); } }
+    for (const [id, who] of this.people) if (who.seen !== this.tick) { this.world.remove(who.group); who.dispose(); this.people.delete(id); this.glides.delete(id); const m = this.mounts.get(id); if (m) { this.world.remove(m.group); this.mounts.delete(id); } }
     for (const [id, f] of st.fauna) {
       const image = st.entities.get(id);
       if (!image?.visible) continue;
@@ -713,7 +740,7 @@ export class Diorama {
       }
       beast.seen = this.tick;
       const rise = (image.getData("rise") as number) || 0, state = (image.getData("act") as string) ?? f.state;
-      this.spot(image, rise, p);
+      this.travel(id, image, rise, this.last, dt, p);
       const wet = !this.room && e.world.topography ? depthInto(e.world.topography, p.x, p.z) : 0;
       if (wet > 0.15 && rise < 2) p.y = elevation(e.world.topography!, p.x, p.z) - WATERLINE;
       const near = Math.hypot(p.x - this.hero.x, p.z - this.hero.z), tame = /dog$|^cat$|horse|pony|foal/.test(f.species);
@@ -722,7 +749,7 @@ export class Diorama {
       const pace = this.feet.get(id), moved = pace ? Math.hypot(p.x - pace.x, p.z - pace.z) : 1;
       if (!pace || moved > 0.34 * f.scale) { this.tread(id, (pace?.foot ?? 0) + 1, p, pace ? Math.atan2(p.x - pace.x, p.z - pace.z) : 0, { run: false, air: false, paw: true, t }); this.feet.set(id, { foot: (pace?.foot ?? 0) + 1, up: false, x: p.x, z: p.z }); }
     }
-    for (const [id, b] of this.beasts) if (b.seen !== this.tick) { this.world.remove(b.group); this.beasts.delete(id); }
+    for (const [id, b] of this.beasts) if (b.seen !== this.tick) { this.world.remove(b.group); this.beasts.delete(id); this.glides.delete(id); }
   }
   /** Puts the thing they hold in their hand, on their head or in their arms. */
   private carry(who: Person, held: string | undefined, burden: boolean) {

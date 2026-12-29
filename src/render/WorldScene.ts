@@ -952,7 +952,7 @@ export class WorldScene extends Phaser.Scene {
   stage() {
     return {
       runtime: this.runtime, entities: this.entities, humans: this.humanActors, fauna: this.faunaSprites,
-      posed: this.characters?.posed, held: this.heldSprites, lamps: this.streetLights, fires: this.fires,
+      posed: this.characters?.posed, steps: this.steps, held: this.heldSprites, lamps: this.streetLights, fires: this.fires,
       season: this.season, weather: this.weather, snow: this.snow, carried: (prop: string) => this.characters?.carried(prop),
       traders: this.traders, cast: this.castPeople, relations: this.relationshipLabels, guide: this.guideAt,
       target: this.targetShown ? this.targetCell : undefined, pillows: this.pillows, hearthLit: (id: string) => this.hearthLit(id),
@@ -1138,6 +1138,8 @@ export class WorldScene extends Phaser.Scene {
   private diedAt?: number;
   private pendingDirection?: [number, number];
   private destinations = new Map<string, Position>();
+  /** The step each figure is taking, timed, for a view that moves them itself. */
+  private steps = new Map<string, import("./diorama/glide").Step>();
   /** The last roll animated, so a later shove of the same stone is a step. */
   private rolledSerial = -1;
   private lastTick = 0;
@@ -7437,6 +7439,7 @@ export class WorldScene extends Phaser.Scene {
       // A routine gives a position between tiles every frame, so there is
       // nothing to interpolate: tweening it would only lag the schedule.
       if (smooth) {
+        this.steps.delete(id);
         this.tweens.killTweensOf(im);
         if (shade) this.tweens.killTweensOf(shade);
         im.setPosition(tx, ty);
@@ -7475,6 +7478,7 @@ export class WorldScene extends Phaser.Scene {
       // travels nowhere.
       if (arc && !moved) this.launch(im, arc, im.x, im.y);
       if (!moved) return;
+      this.steps.delete(id);
       this.destinations.set(id, { ...pos });
       im.setData("perch", perchKey);
       im.setData("roofAt", roofAt);
@@ -7516,38 +7520,44 @@ export class WorldScene extends Phaser.Scene {
             });
           return;
         }
+        const pace: { delay?: number; duration: number } = actor && id !== "player" && !this.options.lab
+          ? this.npcPace(
+              id,
+              npcMotion(
+                e.state.manifest.seed,
+                id,
+                frame.startsWith("human-"),
+                e.state.clock,
+              ),
+            )
+          : roll
+            ? { duration: ROLL_MS * roll }
+            : {
+                duration:
+                  actor && w.topography && pos.space === "outside"
+                    ? Math.max(
+                        this.motionDuration,
+                        140 *
+                          wadingCost(
+                            waterDepthAt(
+                              w.topography,
+                              pos.x + 0.5,
+                              pos.y + 0.5,
+                            ),
+                          ),
+                      )
+                    : this.motionDuration,
+              };
+        if (!perchKey) this.steps.set(id, { x: pos.x, y: pos.y, at: performance.now(), ms: pace.duration });
+        // A tween begins a frame late, so at a run on a slow machine each step
+        // would fall further behind until the sprite jumped to catch up.
+        const behind = id === "player" ? Math.hypot(im.x - tx, im.y - ty) / 16 / (Math.hypot(pos.x - previous.x, pos.y - previous.y) || 1) - 1 : 0;
+        if (behind > 0.6) pace.duration /= behind + 0.4;
         this.tweens.add({
           targets: shade ? [im, shade] : im,
           x: tx,
           y: ty,
-          ...(actor && id !== "player" && !this.options.lab
-            ? this.npcPace(
-                id,
-                npcMotion(
-                  e.state.manifest.seed,
-                  id,
-                  frame.startsWith("human-"),
-                  e.state.clock,
-                ),
-              )
-            : roll
-              ? { duration: ROLL_MS * roll }
-              : {
-                  duration:
-                    actor && w.topography && pos.space === "outside"
-                      ? Math.max(
-                          this.motionDuration,
-                          140 *
-                            wadingCost(
-                              waterDepthAt(
-                                w.topography,
-                                pos.x + 0.5,
-                                pos.y + 0.5,
-                              ),
-                            ),
-                        )
-                      : this.motionDuration,
-                }),
+          ...pace,
           ease: "Linear",
         });
       } else {
@@ -7993,6 +8003,7 @@ export class WorldScene extends Phaser.Scene {
         this.fishingGear.remove(id);
         this.crafts.delete(id);
         this.entities.delete(id);
+        this.steps.delete(id);
         this.destinations.delete(id);
         this.actorFrames.delete(id);
         this.footfalls.delete(id);

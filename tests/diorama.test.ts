@@ -18,7 +18,8 @@ import { MOTORS, shell } from "../src/render/diorama/motors";
 import { mover } from "../src/render/diorama/movers";
 import { buildStreets, KERB } from "../src/render/diorama/streets";
 import { wallPiece } from "../src/render/diorama/walls";
-import { keys, posed, still, type Moment } from "../src/render/diorama/moves";
+import { Glide, type Step } from "../src/render/diorama/glide";
+import { chooseLeap, chooseTouch, keys, LEAPS, posed, still, TOUCHES, type Leap, type Moment } from "../src/render/diorama/moves";
 import { Person } from "../src/render/diorama/people";
 import { cover } from "../src/render/diorama/cover";
 import { plantMould, snowed } from "../src/render/diorama/flora";
@@ -69,7 +70,7 @@ describe("diorama view", () => {
     p.dispose();
   });
   it("gives every pose a movement of its own", () => {
-    const m: Moment = { t: 0, u: 0, n: 0, since: 0, stride: 0, speed: 0, seed: 2.3, climb: 0, lift: 0, old: false, child: false, robed: false, mood: "neutral", laden: false }, seen = new Map<string, string>(), shared: string[] = [];
+    const m: Moment = { t: 0, u: 0, n: 0, since: 0, stride: 0, speed: 0, seed: 2.3, climb: 0, lift: 0, push: 0, slide: 0, veer: 0, flight: 0, old: false, child: false, robed: false, mood: "neutral", laden: false }, seen = new Map<string, string>(), shared: string[] = [];
     for (const pose of poses) {
       const out = still(), going = /^(walk|run|wade|push|pull|guide-plough)$/.test(pose), told: string[] = [];
       for (let i = 0; i < 6; i++) { posed(pose, { ...m, t: 3 + i * 0.23, u: (i + 0.5) / 6, since: 0.1 + i * 0.23, stride: i * 1.1, speed: pose === "run" ? 7 : going ? 2.4 : 0, climb: 3 - i }, out); for (const k of keys) { expect(Number.isFinite(out[k]), `${pose} ${k}`).toBe(true); told.push(out[k].toFixed(3)); } }
@@ -77,6 +78,45 @@ describe("diorama view", () => {
     }
     // The two ways of naming a spade's work are one movement.
     expect(shared).toEqual(["shovel-dig = dig"]);
+  });
+  /** Steps begun on the first frame after they are due, as the scene begins them. */
+  const travel = (g: Glide, ms: number, frame: number, way: (n: number) => [number, number] | undefined, each: (t: number) => void) => {
+    let step: Step | undefined, x = 0, y = 0, due = 0, n = 0;
+    for (let t = 0; t < 2400; t += frame) {
+      const to = t >= due ? way(n) : undefined;
+      if (to) { x += to[0]; y += to[1]; n++; step = { x, y, at: t, ms }; due = t + ms; }
+      g.follow(step, x + 0.5, y + 0.58, t + 1, frame / 1000); each(t);
+    }
+    return { x: x + 0.5, y: y + 0.58 };
+  };
+  it("carries people evenly through steps that begin late, and stops where they stop", () => {
+    for (const [ms, frame] of [[140, 16.7], [64, 16.7], [64, 45]]) {
+      const g = new Glide(), pace: number[] = [], end = travel(g, ms, frame, (n) => n < 1500 / ms ? [1, 0] : undefined, (t) => { if (t > 500 && t < 1300) pace.push(g.vx); expect(g.x).toBeLessThan(1502 / ms + 1.62); });
+      expect(Math.min(...pace) / Math.max(...pace), `${ms} ms at ${frame}`).toBeGreaterThan(0.72);
+      expect(g.x).toBeCloseTo(end.x, 2);
+    }
+    // A stroll drawn a whole pixel at a time.
+    const g = new Glide(), pace: number[] = [];
+    for (let i = 0; i < 240; i++) { g.follow(undefined, Math.floor((i * 1.3 * 16) / 60) / 16, 0, i * 16.7 + 1, 1 / 60); if (i > 60) pace.push(g.vx); }
+    expect(Math.min(...pace)).toBeGreaterThan(0.8); expect(Math.max(...pace)).toBeLessThan(1.8);
+  });
+  it("digs its heels in to turn back at a run, and faces the new way after", () => {
+    const g = new Glide(), p = new Person(look({ cloak: true, headwear: "brimmed" }), 30, "x"); let slid = 0, facing = 2;
+    travel(g, 72, 16.7, (n) => { facing = n < 16 ? 2 : 6; return [n < 16 ? 1 : -1, 0]; }, (t) => { p.update({ appearance: p.look, pose: "run", frame: 0, facing, mood: "neutral" }, g.x, 0, g.z, 0, 5 + t / 1000, 0.0167, false, undefined, g); if (p.sliding) slid++; });
+    expect(slid).toBeGreaterThan(8); expect(slid).toBeLessThan(40);
+    expect(Math.sin(p.heading)).toBeLessThan(-0.95);
+    finite(p.group); p.dispose();
+  });
+  it("jumps and lands in different ways, never the same leap twice running", () => {
+    const m: Moment = { t: 1, u: 0, n: 0, since: 0, stride: 0, speed: 6, seed: 2.3, climb: 0, lift: 1, push: 0, slide: 0, veer: 0, flight: 0.45, old: false, child: false, robed: false, mood: "neutral", laden: false };
+    const told = Object.values(LEAPS).map((leap) => { const s = still(); leap(s, m); return keys.map((k) => { expect(Number.isFinite(s[k])).toBe(true); return s[k].toFixed(2); }).join(); });
+    expect(new Set(told).size).toBe(told.length);
+    for (const { act } of Object.values(TOUCHES)) { const s = still(); act(s, 1, 2); for (const k of ["hy", "lean", "hop", "tilt"] as const) expect(Math.abs(s[k])).toBeLessThan(0.02); }
+    let last: Leap | undefined; const seen = new Set<Leap>();
+    for (let i = 0; i < 40; i++) { const next = chooseLeap(12, i, 2.3, last, false); expect(next).not.toBe(last); seen.add((last = next)); }
+    expect(seen.size).toBeGreaterThan(2);
+    expect(chooseLeap(12, 1, 2.3, undefined, true)).toBe("reach");
+    expect(chooseTouch(1, 6, 1, 2.3, false, true)).toBe("skip");
   });
   it("lands a blow on the scene's own frame and keeps feet on the ground", () => {
     const p = new Person(look(), 30, "x"), low = new THREE.Vector3(), at = (frame: number, i: number) => p.update({ appearance: p.look, pose: "axe-chop", frame, facing: 2, mood: "neutral" }, 0, 0, 0, 0, 5 + i / 60, 1 / 60, false);
