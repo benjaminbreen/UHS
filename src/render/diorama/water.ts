@@ -95,8 +95,9 @@ export function waterMaterial() {
             c = mix(c, uShallow, near * 0.6);
           }
         } else if (sea < 0.98) {
+          // The second line fades where the two banks meet, or a stream is full of rings.
           float lap = sin(uTime * 0.8 + blot * 14.0) * 0.03;
-          wFoam = (smoothstep(0.09, 0.03, d + lap) * 0.62 + smoothstep(0.045, 0.0, abs(d - 0.42 + lap * 2.0 + (blot2 - 0.5) * 0.34)) * 0.3) * (1.0 - ice) * (1.0 - sea);
+          wFoam = (smoothstep(0.09, 0.03, d + lap) * 0.62 + smoothstep(0.045, 0.0, abs(d - 0.42 + lap * 2.0 + (blot2 - 0.5) * 0.34)) * 0.3 * smoothstep(0.45, 0.85, length(vShore.zw))) * (1.0 - ice) * (1.0 - sea);
           if (d < -0.02) discard;
         }
         // Rings from whatever is moving in it.

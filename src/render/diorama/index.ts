@@ -16,7 +16,8 @@ import { Beast } from "./beasts";
 import { buildCliffs } from "./cliffs";
 import { looseStone } from "./crags";
 import { strew } from "./shores";
-import { house, lampLit } from "./houses";
+import { house } from "./buildings";
+import { lampLit } from "./kit";
 import { Marks } from "./marks";
 import { mover, MOVER } from "./movers";
 import { Person } from "./people";
@@ -380,18 +381,17 @@ export class Diorama {
   }
   private nextHome() {
     const w = this.st.runtime.engine.world, look = this.rig.look;
-    let best: { b: Place; art: Pixels; d: number } | undefined;
+    let best: { b: Place; d: number } | undefined;
     for (const b of w.places) {
       if (this.homes.has(b.id)) continue;
       const d = Math.hypot(Math.max(b.x - look.x, 0, look.x - b.x - b.w), Math.max(b.y - look.z, 0, look.z - b.y - b.h));
       if (d > this.span.reach || (best && d >= best.d)) continue;
-      const art = this.pixels(b.sprite);
-      if (art) best = { b, art, d };
+      best = { b, d };
     }
     return best;
   }
-  private *raise({ b, art }: { b: Place; art: Pixels }) {
-    const topo = this.st.runtime.engine.world.topography, g = yield* house(b, art, this.pixels(`${b.sprite.replace(/-(north|east|west)$/, "")}-glow`));
+  private *raise({ b }: { b: Place }) {
+    const topo = this.st.runtime.engine.world.topography, g = yield* house(b);
     g.position.y = topo ? elevation(topo, b.x + b.w / 2, b.y + b.h + 0.4) : 0;
     g.userData.tall = new THREE.Box3().setFromObject(g).max.y - g.position.y;
     this.homes.set(b.id, g);
@@ -653,7 +653,7 @@ export class Diorama {
     const at: { p: THREE.Vector3; d: number; k: number }[] = [];
     for (const [id, s] of this.sets) if (s.light) { const fire = st.fires.has(id), p = s.light.clone().add(s.group.position); if (fire || dark > 0.05) at.push({ p, d: p.distanceTo(look), k: fire ? 0.35 + dark : dark }); }
     if (this.room) { const day = 1 - hourLight(hour, st.weather).dark; windowGlass().emissiveIntensity = 0.12 + day * 1.7; sunbeam().opacity = day * 0.24; for (const s of this.room.stands) if (s.light && s.group.visible && (s.group.userData.lit || (s.q.kind === "window" && day > 0.2))) { const p = s.light.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), s.group.rotation.y).add(s.group.position), w = s.q.kind === "window"; at.push({ p, d: p.distanceTo(look) + (w ? 6 : 0), k: w ? 0.2 * day : 0.72 }); } }
-    if (dark > 0.05 && !indoors) for (const [id, g] of this.homes) { const b = st.runtime.engine.world.place(id); if (b && st.hearthLit(id)) { const p = new THREE.Vector3((b.door?.x ?? b.x + b.w / 2) + 0.5, g.position.y + 1.1, b.y + b.h + 0.55); at.push({ p, d: p.distanceTo(look) + 2, k: dark * 0.62 }); } }
+    if (dark > 0.05 && !indoors) for (const [id, g] of this.homes) { if (st.hearthLit(id)) { const p = g.position.clone().add(g.userData.front as THREE.Vector3); at.push({ p, d: p.distanceTo(look) + 2, k: dark * 0.62 }); } }
     at.sort((a, b) => a.d - b.d);
     const lit = Math.min(LAMPS, at.length);
     lampUniforms.uLamps.value = lit;

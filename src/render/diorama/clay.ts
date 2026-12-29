@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { stirGlsl, stirUniforms } from "./stir";
 
@@ -172,28 +171,39 @@ export function studio(renderer: THREE.WebGLRenderer) {
 }
 
 export type Paint = THREE.Color | THREE.ColorRepresentation;
-/** Bakes a colour (or a gradient up its height), and a transform, into a part. */
-export function part(g: THREE.BufferGeometry, paint: Paint, at: [number, number, number] = [0, 0, 0], rot: [number, number, number] = [0, 0, 0], scale: number | [number, number, number] = 1, gloss = 0.35, top?: Paint) {
-  const geo = g.clone();
-  if (!geo.index) geo.setIndex([...Array(geo.attributes.position.count).keys()]);
-  const s = typeof scale === "number" ? [scale, scale, scale] : scale;
-  geo.computeBoundingBox();
-  const lo = geo.boundingBox!.min.y, hi = geo.boundingBox!.max.y;
-  const a = new THREE.Color(paint as THREE.ColorRepresentation), b = top === undefined ? a : new THREE.Color(top as THREE.ColorRepresentation);
-  const n = geo.attributes.position.count, colour = new Float32Array(n * 3), shine = new Float32Array(n).fill(gloss), c = new THREE.Color();
-  for (let i = 0; i < n; i++) {
-    c.copy(a).lerp(b, top === undefined ? 0 : (geo.attributes.position.getY(i) - lo) / Math.max(1e-4, hi - lo));
-    colour.set([c.r, c.g, c.b], i * 3);
+const tint0 = new THREE.Color(), tint1 = new THREE.Color(), turn = new THREE.Matrix3();
+/** A copy of a shape, moved by `m` and coloured, or shaded from `paint` at its foot to `top`. Buildings make thousands, so it goes straight to the arrays. */
+export function bake(g: THREE.BufferGeometry, m: THREE.Matrix4, paint: Paint, gloss = 0.35, top?: Paint) {
+  const p = g.attributes.position.array, q = g.attributes.normal.array, n = p.length / 3, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), e = m.elements, r = turn.getNormalMatrix(m).elements;
+  const a = tint0.set(paint as THREE.ColorRepresentation), b = top === undefined ? a : tint1.set(top as THREE.ColorRepresentation);
+  let lo = 0, up = 0;
+  if (top !== undefined) { let hi = -Infinity; lo = Infinity; for (let i = 1; i < p.length; i += 3) { if (p[i] < lo) lo = p[i]; if (p[i] > hi) hi = p[i]; } up = 1 / Math.max(1e-4, hi - lo); }
+  for (let i = 0; i < n * 3; i += 3) {
+    const x = p[i], y = p[i + 1], z = p[i + 2], u = q[i], v = q[i + 1], w = q[i + 2], t = top === undefined ? 0 : (y - lo) * up;
+    pos[i] = e[0] * x + e[4] * y + e[8] * z + e[12]; pos[i + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; pos[i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+    const nx = r[0] * u + r[3] * v + r[6] * w, ny = r[1] * u + r[4] * v + r[7] * w, nz = r[2] * u + r[5] * v + r[8] * w, l = 1 / (Math.hypot(nx, ny, nz) || 1);
+    nor[i] = nx * l; nor[i + 1] = ny * l; nor[i + 2] = nz * l;
+    col[i] = a.r + (b.r - a.r) * t; col[i + 1] = a.g + (b.g - a.g) * t; col[i + 2] = a.b + (b.b - a.b) * t;
   }
-  geo.setAttribute("color", new THREE.BufferAttribute(colour, 3));
-  geo.setAttribute("gloss", new THREE.BufferAttribute(shine, 1));
-  geo.deleteAttribute("uv");
-  return geo.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)), new THREE.Vector3(s[0], s[1], s[2])));
-}
-export function join(parts: THREE.BufferGeometry[]) {
-  const out = mergeGeometries(parts, false)!;
-  for (const p of parts) p.dispose();
+  const out = new THREE.BufferGeometry();
+  for (const [name, list, size] of [["position", pos, 3], ["normal", nor, 3], ["color", col, 3], ["gloss", new Float32Array(n).fill(gloss), 1]] as const) out.setAttribute(name, new THREE.BufferAttribute(list, size));
+  out.setIndex(g.index ?? new THREE.BufferAttribute(Uint32Array.from({ length: n }, (_, i) => i), 1));
   return out;
+}
+const spot = new THREE.Matrix4(), where = new THREE.Vector3(), size = new THREE.Vector3(), spin = new THREE.Quaternion(), tilt = new THREE.Euler();
+/** `bake`, by position, turn and scale. */
+export function part(g: THREE.BufferGeometry, paint: Paint, at: [number, number, number] = [0, 0, 0], rot: [number, number, number] = [0, 0, 0], scale: number | [number, number, number] = 1, gloss = 0.35, top?: Paint) {
+  if (typeof scale === "number") size.setScalar(scale); else size.set(...scale);
+  return bake(g, spot.compose(where.set(...at), spin.setFromEuler(tilt.set(...rot)), size), paint, gloss, top);
+}
+/** One geometry from many with the same attributes. */
+export function join(parts: THREE.BufferGeometry[]) {
+  const out = new THREE.BufferGeometry(); let verts = 0, corners = 0;
+  for (const p of parts) { verts += p.attributes.position.count; corners += p.index!.count; }
+  for (const name of Object.keys(parts[0].attributes)) { const k = parts[0].attributes[name].itemSize, list = new Float32Array(verts * k); let at = 0; for (const p of parts) { const a = p.attributes[name]; if (!a) throw Error(`no ${name} to join`); list.set(a.array, at); at += a.array.length; } out.setAttribute(name, new THREE.BufferAttribute(list, k)); }
+  const index = verts > 65535 ? new Uint32Array(corners) : new Uint16Array(corners); let at = 0, base = 0;
+  for (const p of parts) { const a = p.index!.array; for (let i = 0; i < a.length; i++) index[at++] = a[i] + base; base += p.attributes.position.count; p.dispose(); }
+  return out.setIndex(new THREE.BufferAttribute(index, 1));
 }
 
 const memo = new Map<string, THREE.BufferGeometry>();

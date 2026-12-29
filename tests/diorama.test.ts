@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { beardStyles, garments, hairdresses, hairStyles, headwear, leggings, type CharacterAppearance } from "../src/core/character";
 import type { TopographyCell } from "../src/core/topography";
+import { buildingModels } from "../src/content/graphics/models";
 import { Beast } from "../src/render/diorama/beasts";
+import { house, siteOf } from "../src/render/diorama/buildings";
 import { buildCliffs } from "../src/render/diorama/cliffs";
 import { strew } from "../src/render/diorama/shores";
 import { masonry, type EdgeStyle } from "../src/content/settlements/terraces";
@@ -160,5 +162,28 @@ describe("diorama view", () => {
     expect(depthInto(sea("solid"), 4.5, 12.5)).toBeLessThan(0);
     expect(surfaceHeight(sea("solid"), 4.5, 12.5)).toBeCloseTo(-WATERLINE, 5);
     expect(surfaceHeight(sea(), 4.5, 12.5)).toBeLessThan(-WATERLINE - 0.5);
+  });
+  const plot = (sprite: string, entrance?: [number, number]) => { const [w, h] = buildingModels[sprite].footprint, [ex, ey] = entrance ?? buildingModels[sprite].entrance; return { sprite, x: 40, y: 20, w, h, entrance: { x: 40 + ex, y: 20 + ey } }; };
+  const raised = (p: ReturnType<typeof plot>) => { const g = house(p); for (;;) { const s = g.next(); if (s.done) return s.value; } };
+  it("models every family of building, inside its plot and at a size people fit", () => {
+    const seen = new Set<string>();
+    for (const frame of Object.keys(buildingModels)) {
+      const family = process.env.FULL ? frame.replace(/-(north|east|west)$/, "") : frame.split(/-(?:small|medium|large|grand|tiny|urban|north|east|west|\d)/)[0];
+      if (frame.endsWith("-glow") || seen.has(family)) continue;
+      seen.add(family);
+      const p = plot(frame), g = raised(p), box = new THREE.Box3().setFromObject(g);
+      try { finite(g); } catch (e) { throw Error(`${frame}: ${e}`); }
+      expect(box.max.y, frame).toBeGreaterThan(0.3);
+      expect(box.max.y, frame).toBeLessThan(45);
+      // Eaves, steps and sails may overhang; walls may not wander into the next plot.
+      expect(Math.max(p.x - box.min.x, box.max.x - p.x - p.w, p.y - box.min.z, box.max.z - p.y - p.h), frame).toBeLessThan(2.4);
+    }
+    expect(seen.size).toBeGreaterThan(200);
+  }, 60_000);
+  it("puts the door where people go in, whichever way the sprite faces", () => {
+    expect(siteOf(plot("euro-ottoman-0-east")).facing).toBe("east");
+    expect(siteOf(plot("euro-ottoman-0-east", [2, 3])).facing).toBe("south");
+    const g = raised(plot("euro-ottoman-0-east")), door = g.position.clone().add(g.userData.front as THREE.Vector3), [ex, ey] = buildingModels["euro-ottoman-0-east"].entrance;
+    expect(Math.hypot(door.x - (40 + ex + 0.5), door.z - (20 + ey + 0.5))).toBeLessThan(0.8);
   });
 });

@@ -106,26 +106,32 @@ instead of rasterising it.
 | `plants.ts`, `walls.ts` | Planting a chunk, crops, bridges, fences, town walls |
 | `stir.ts`, `prints.ts` | A patch round the player that is walked through: ripples and bent grass (two small GPU simulations), and footprints |
 | `life.ts` | Butterflies, fish, crabs, fireflies, dragonflies and mist. Decoration only: nothing here is simulated or can be met |
-| `houses.ts`, `solids.ts` | Buildings, read from their own sprites |
+| `buildings.ts` | One building: its plot, which way its door faces, and which builder makes it |
+| `traditions.ts` | `TRADITIONS`: how each region and date builds, matched on the family name. Later rows override earlier ones |
+| `assemble.ts`, `roofs.ts`, `openings.ts`, `kit.ts` | What those styles are made with: storeys, wings and porches; roofs laid tile by tile; windows, doors and chimneys; blocks, posts and wall finishes |
+| `huts.ts`, `halls.ts`, `monuments.ts`, `worksites.ts` | Builders for what is not a house: tents and round huts, public halls and theatres, temples and churches, workshops, farms, stations and factories |
 | `rooms.ts` | Interiors, from `interiorOf` |
 | `people.ts`, `beasts.ts`, `movers.ts`, `things.ts` | People from `CharacterAppearance`, animals, vehicles and boats, props |
 | `clay.ts`, `sky.ts`, `air.ts`, `marks.ts` | The shared material, light by the hour, weather and dust, name tags |
 
-No 3D asset is stored. Building façades are drawn square on, so `houses.ts`
-finds the eave in the sprite, lifts frames and sinks openings into real relief,
-takes windows from the `-glow` frame, and folds the roof from its outline.
+No 3D asset is stored. Buildings are modelled in code from the catalogue entry
+(`buildingModel`: family, wall, roof, storeys, plot), never from the sprite. The
+sprite and the model are separate drawings of one building, so a change to one
+does not reach the other. A new family is built by the first row it matches in
+`HUTS`, `HALLS`, `WORKSITES` or `MONUMENTS`, else as a house from `TRADITIONS`;
+add a row when the result is wrong for its place or date. Anything slow goes in
+`Works.later`, so a palace is built over several frames.
 Lamplight is a few lines in the shared shader (`clay.ts`), not `PointLight`s, which
-cost half the frame even unlit. Colours come from the sprites throughout, so a new building or prop appears
-here without extra work. A prop with no builder is turned or padded from its
-outline.
+cost half the frame even unlit. Props take their colours from their sprites, and
+one with no builder is turned or padded from its outline (`solids.ts`).
 
 The scene takes over again, in pixels, wherever there is no model yet: caves,
 sewers, mines, tombs, fairs and ship interiors, and at the wheel of a car or on
 a cycle. An error in the view also returns the player to the pixel style.
 
 The interface skin is `src/ui/diorama.css` and `DioramaHud.tsx`.
-`tests/diorama.test.ts` checks that every garment, hat, pose and piece of
-furniture still has a model.
+`tests/diorama.test.ts` checks that every garment, hat, pose, piece of
+furniture and building family still has a model.
 
 ## Checks
 

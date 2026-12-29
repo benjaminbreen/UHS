@@ -1,36 +1,9 @@
 import * as THREE from "three";
 import { alphaAt, bounds, span, type Pixels } from "./pixels";
 
-/** Vertex buffers filled by hand, with texture coordinates in sprite pixels. */
-export class Mesher {
-  pos: number[] = []; uv: number[] = []; colour: number[] = []; gloss: number[] = []; index: number[] = [];
-  constructor(private w = 1, private h = 1) {}
-  quad(a: THREE.Vector3Like, b: THREE.Vector3Like, c: THREE.Vector3Like, d: THREE.Vector3Like, t: [number, number, number, number, number, number, number, number]) {
-    const k = this.pos.length / 3;
-    for (const p of [a, b, c, d]) this.pos.push(p.x, p.y, p.z);
-    for (let i = 0; i < 8; i += 2) this.uv.push(t[i] / this.w, 1 - t[i + 1] / this.h);
-    this.index.push(k, k + 1, k + 2, k, k + 2, k + 3);
-  }
-  tint(a: THREE.Vector3Like, b: THREE.Vector3Like, c: THREE.Vector3Like, d: THREE.Vector3Like, col: THREE.Color, gloss = 0.3, low = col) {
-    const k = this.pos.length / 3;
-    for (const [i, p] of [a, b, c, d].entries()) { this.pos.push(p.x, p.y, p.z); const q = i < 2 ? low : col; this.colour.push(q.r, q.g, q.b); this.gloss.push(gloss); }
-    this.index.push(k, k + 1, k + 2, k, k + 2, k + 3);
-  }
-  get empty() { return !this.index.length; }
-  build() {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
-    if (this.uv.length) g.setAttribute("uv", new THREE.Float32BufferAttribute(this.uv, 2));
-    if (this.colour.length) { g.setAttribute("color", new THREE.Float32BufferAttribute(this.colour, 3)); g.setAttribute("gloss", new THREE.Float32BufferAttribute(this.gloss, 1)); }
-    g.setIndex(this.index);
-    g.computeVertexNormals();
-    return g;
-  }
-}
-
 /** Turns a sprite's outline about its middle: jars, huts, haystacks. The drawing wraps the front and mirrors behind. */
-export function revolve(p: Pixels, scale: number, sides = 28, flat = 1, from?: { l: number; r: number; t: number; b: number }) {
-  const box = from ?? bounds(p), rows: [number, number, number][] = [], step = Math.max(1, Math.round((box.b - box.t) / 26));
+export function revolve(p: Pixels, scale: number, sides = 28) {
+  const box = bounds(p), rows: [number, number, number][] = [], step = Math.max(1, Math.round((box.b - box.t) / 26));
   for (let y = box.t; y < box.b; y += step) {
     let l = -1, r = -1;
     for (let x = box.l; x < box.r; x++) if (alphaAt(p, x, y) > 100) { if (l < 0) l = x; r = x; }
@@ -43,7 +16,7 @@ export function revolve(p: Pixels, scale: number, sides = 28, flat = 1, from?: {
   for (const [y, l, r] of rows)
     for (let i = 0; i < S; i++) {
       const a = (i / sides) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), half = (r - l) / 2, cx = (l + r) / 2;
-      pos.push(((cx - mid) * 0.5 + c * half) * scale, (box.b - y) * scale, s * half * scale * flat);
+      pos.push(((cx - mid) * 0.5 + c * half) * scale, (box.b - y) * scale, s * half * scale);
       // The outline's own dark rim stays off the model.
       uv.push((cx + c * Math.max(0, half - 1.4)) / p.w, 1 - (Math.min(box.b - 1.5, Math.max(box.t + 1.5, y + 0.5))) / p.h);
     }
