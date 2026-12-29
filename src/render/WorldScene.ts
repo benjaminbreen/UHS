@@ -958,6 +958,7 @@ export class WorldScene extends Phaser.Scene {
       target: this.targetShown ? this.targetCell : undefined, pillows: this.pillows, hearthLit: (id: string) => this.hearthLit(id),
       phone: phoneLayout(), aiming: !!this.launcher() || this.aimStarted !== undefined || /^(throwing-stick|harpoon)$/.test(this.runtime.engine.state.player.heldItem ?? ""),
       blocked: this.modalOpen,
+      knock: this.bonk ? { ...this.bonk, hard: true } : this.bump ? { ...this.bump, hard: false } : undefined, moods: this.cues.showing(), swarmed: !!this.runtime.engine.state.player.bees,
       hover: (id: string | undefined, x: number, y: number) => id ? this.showHover(id, { x, y } as Phaser.Input.Pointer) : this.hideHover(),
       frame: (name: string) => {
         const key = this.texture(name);
@@ -9087,6 +9088,8 @@ export class WorldScene extends Phaser.Scene {
         jy = (Math.floor(this.poseOffset(id) / 7) % 5) - 2;
       const ground = pose.y + jy - this.lift(pose.x, pose.y);
       im.setPosition(pose.x + jx, ground - pose.alt - pose.hop);
+      // For a view that has a third dimension: height off the ground, and what the animal is shown doing.
+      im.setData({ rise: pose.alt + pose.hop, act: state, watching });
       const depth = pose.y + jy - 2;
       if (im.depth !== depth) im.setDepth(depth);
       this.shadeFauna(

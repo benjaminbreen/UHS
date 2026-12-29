@@ -3,7 +3,9 @@ import * as THREE from "three";
 import { beardStyles, garments, hairdresses, hairStyles, headwear, leggings, type CharacterAppearance } from "../src/core/character";
 import type { TopographyCell } from "../src/core/topography";
 import { buildingModels } from "../src/content/graphics/models";
-import { Beast } from "../src/render/diorama/beasts";
+import { faunaStates } from "../src/core/fauna";
+import { faunaProfiles } from "../src/content/fauna";
+import { creature } from "../src/render/diorama/beasts";
 import { house, siteOf } from "../src/render/diorama/buildings";
 import { buildCliffs } from "../src/render/diorama/cliffs";
 import { strew } from "../src/render/diorama/shores";
@@ -11,6 +13,7 @@ import { masonry, type EdgeStyle } from "../src/content/settlements/terraces";
 import type { WorldSetting } from "../src/content/geography/types";
 import { buildGround, depthInto, elevation, surfaceHeight, swardOf, TIER, WATERLINE } from "../src/render/diorama/ground";
 import { mover } from "../src/render/diorama/movers";
+import { keys, posed, still, type Moment } from "../src/render/diorama/moves";
 import { Person } from "../src/render/diorama/people";
 import { cover } from "../src/render/diorama/cover";
 import { plantMould, snowed } from "../src/render/diorama/flora";
@@ -54,6 +57,32 @@ describe("diorama view", () => {
     p.group.traverse((o) => { for (const v of [...o.position.toArray(), o.rotation.x, o.rotation.y, o.rotation.z]) expect(Number.isFinite(v)).toBe(true); });
     p.dispose();
   });
+  it("gives every pose a movement of its own", () => {
+    const m: Moment = { t: 0, u: 0, n: 0, since: 0, stride: 0, speed: 0, seed: 2.3, climb: 0, lift: 0, old: false, child: false, robed: false, mood: "neutral", laden: false }, seen = new Map<string, string>(), shared: string[] = [];
+    for (const pose of poses) {
+      const out = still(), going = /^(walk|run|wade|push|pull|guide-plough)$/.test(pose), told: string[] = [];
+      for (let i = 0; i < 6; i++) { posed(pose, { ...m, t: 3 + i * 0.23, u: (i + 0.5) / 6, since: 0.1 + i * 0.23, stride: i * 1.1, speed: pose === "run" ? 7 : going ? 2.4 : 0, climb: 3 - i }, out); for (const k of keys) { expect(Number.isFinite(out[k]), `${pose} ${k}`).toBe(true); told.push(out[k].toFixed(3)); } }
+      const as = told.join(); if (seen.has(as)) shared.push(`${pose} = ${seen.get(as)}`); else seen.set(as, pose);
+    }
+    // The two ways of naming a spade's work are one movement.
+    expect(shared).toEqual(["shovel-dig = dig"]);
+  });
+  it("lands a blow on the scene's own frame and keeps feet on the ground", () => {
+    const p = new Person(look(), 30, "x"), low = new THREE.Vector3(), at = (frame: number, i: number) => p.update({ appearance: p.look, pose: "axe-chop", frame, facing: 2, mood: "neutral" }, 0, 0, 0, 0, 5 + i / 60, 1 / 60, false);
+    for (let i = 0; i < 12; i++) at(1, i); expect(p.landed).toBe(""); at(2, 12); expect(p.landed).toBe("axe-chop");
+    for (let i = 0; i < 90; i++) { p.update({ appearance: p.look, pose: "walk", frame: (i >> 3) % 8, facing: 2, mood: "neutral" }, i * 0.045, 0, 0, 0, 8 + i / 60, 1 / 60, false); p.group.updateMatrixWorld(true); }
+    const feet = (p.group.children[0] as THREE.SkinnedMesh).skeleton.bones.slice(12, 14).map((b) => b.getWorldPosition(low).y);
+    expect(Math.min(...feet)).toBeGreaterThan(0.03); expect(Math.min(...feet)).toBeLessThan(0.14);
+    p.dispose();
+  });
+  it("builds every species and moves it soundly through everything it does", () => {
+    for (const { id } of faunaProfiles) {
+      const c = creature(id, id, 3), box = new THREE.Box3(), v = new THREE.Vector3(); finite(c.group);
+      let x = 0, t = 0; for (const state of faunaStates) for (let i = 0; i < 6; i++) { const v0 = /flee|chase|flight/.test(state) ? 6 : /wander|trot|stalk/.test(state) ? 1.2 : 0; t += 1 / 30; x += v0 / 30; c.update({ x, y: 0, z: 0, facing: "east", state, scale: 1, t, dt: 1 / 30, up: state === "flight" ? 1.5 : 0, gaze: i % 2 ? new THREE.Vector3(x + 1, 0, 1) : undefined }); }
+      c.group.updateMatrixWorld(true); c.group.traverse((o) => { if (o instanceof THREE.Bone) { o.getWorldPosition(v); if (![v.x, v.y, v.z].every(Number.isFinite)) throw Error(`${id}: ${o.id} is lost`); box.expandByPoint(v); } });
+      expect(box.max.y - box.min.y, id).toBeLessThan(6); expect(box.min.y, id).toBeGreaterThan(-1.6);
+    }
+  }, 30_000);
   it("furnishes a room with every kind of piece", () => {
     const kinds: Kind[] = ["door", "window", "hearth", "shelf", "tapestry", "pegs", "plates", "map", "shrine", "horns", "dresser", "loom", "spinwheel", "basket", "bolts", "vat", "counter", "jars", "crate", "sacks", "throw", "claybin", "potrack", "desk", "scrolls", "firewood", "broom", "bed", "mat", "boxbed", "chest", "table", "stool", "lowtable", "cushions", "divan", "plant", "lamp", "lantern", "rug", "cat", "nestbox", "roost", "stall", "manger", "firepit", "irori", "brazier", "stove", "pole", "ladder", "quern", "hides", "coolamon", "screen", "fountain", "pack", "armchair", "sofa", "radio", "range", "icebox", "tv", "fridge", "cooker", "sink", "clock", "elevator", "clutter", "frame", "bar", "casks", "bench", "settle", "tankards", "tally", "ledge", "pool", "slab", "basin", "altar", "pew", "prayer", "font", "stock", "shopcounter", "fixture", "anvil", "machine", "furnace", "tapers", "display", "well"];
     const w = 12, d = 9, params = { seed: 1, w, d, wall: "#d7c49e", trim: "#6b4a30", floor: "#c6b07c", wood: "#9a7a52", accent: "#4d6a4a", wallPattern: "mud", floorPattern: "plank" } as RoomParams;
@@ -66,7 +95,7 @@ describe("diorama view", () => {
   it("has a model for plants, props, animals and vehicles without their art", () => {
     for (const n of ["nature-oak", "nature-sugi", "nature-bamboo-clump", "nature-date-palm", "grass-tuft", "rock", "nature-understory-fungi", "nature-hazel"]) for (const g of plantMould(n, undefined, 0)!.parts) finite(g);
     for (const n of ["study-propb-crate-0", "study-propb-pitch-roman-3", "study-propb-farm-cart-0", "study-propb-framed-well-0", "study-propb-lantern-post-1", "study-prop-stick-0", "study-propb-flower-tub-0", "study-classical-fountain", "fire", "gate", "boat-clinker", "never-heard-of-it"]) for (const p of thing(n, undefined)) finite(p.geo);
-    for (const s of ["horse", "cattle", "sheep", "chicken", "duck", "cat", "red-deer", "woolly-mammoth", "ostrich", "unknown"]) { const b = new Beast(s, undefined, s, 1); b.update(0, 0, 0, "east", "graze", 1, 0, 1 / 60); finite(b.group); }
+    for (const s of ["horse", "sheep", "chicken", "unknown"]) finite(creature(s, s, 1).group);
     for (const n of ["vehicle-sedan-1968-1-ne", "vehicle-ox-plough-0-e", "boat-clinker-3-back", "train-blue-coach0-1"]) for (const p of mover(n, undefined)!.model) finite(p.geo);
   });
   it("stands people on the height the game walks them on", () => {
@@ -171,6 +200,8 @@ describe("diorama view", () => {
       const family = process.env.FULL ? frame.replace(/-(north|east|west)$/, "") : frame.split(/-(?:small|medium|large|grand|tiny|urban|north|east|west|\d)/)[0];
       if (frame.endsWith("-glow") || seen.has(family)) continue;
       seen.add(family);
+      // A fifth of them by default: the whole catalogue takes half a minute.
+      if (!process.env.FULL && seen.size % 5) continue;
       const p = plot(frame), g = raised(p), box = new THREE.Box3().setFromObject(g);
       try { finite(g); } catch (e) { throw Error(`${frame}: ${e}`); }
       expect(box.max.y, frame).toBeGreaterThan(0.3);

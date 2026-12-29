@@ -39,6 +39,8 @@
 
 .diorama-tags { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .diorama-tag { position: absolute; left: 0; top: 0; padding: 3px 11px 4px; border-radius: 99px; background: #2a1c18c7; color: var(--toy-cream); font: 700 13px var(--toy, system-ui); white-space: nowrap; will-change: transform; }
+.diorama-tag[data-tone="say"] { max-width: 260px; padding: 7px 14px 8px; border-radius: 16px; background: #fff8e6; color: #3a2a20; white-space: normal; text-align: center; box-shadow: 0 3px 0 #0003; animation: diorama-say 0.28s cubic-bezier(0.3, 1.6, 0.5, 1); }
+@keyframes diorama-say { from { scale: 0.4; opacity: 0; } }
 .diorama-tag[data-tone="plot"] { background: #b8322fd9; }
 .diorama-tag[data-tone="kin"] { background: #2f6b4fd9; }
 

@@ -2,8 +2,8 @@ import * as THREE from "three";
 import type { Weather } from "../../core/weather";
 import { ball, clay } from "./clay";
 
-type Puff = { p: THREE.Vector3; v: THREE.Vector3; age: number; life: number; size: number; grow: number; c: THREE.Color; /** How fast it drops. */ fall: number; leaf: boolean; spin: number };
-const MAX = 320, DROPS = 1400;
+type Puff = { p: THREE.Vector3; v: THREE.Vector3; age: number; life: number; size: number; grow: number; c: THREE.Color; /** How fast it drops. */ fall: number; leaf: boolean; spin: number; /** Ground to come to rest on. */ floor?: number; glow: boolean };
+const MAX = 640, DROPS = 1400;
 
 /** A curled leaf, about one unit long. */
 function leafShape() {
@@ -17,6 +17,7 @@ export class Air {
   private puffs: Puff[] = [];
   private cloud = new THREE.InstancedMesh(ball(10, 7), clay({ rough: 0.9, snow: false }), MAX);
   private leaves = new THREE.InstancedMesh(leafShape(), clay({ rough: 0.6, snow: false, double: true }), MAX);
+  private embers = new THREE.InstancedMesh(ball(6, 5), new THREE.MeshBasicMaterial({ toneMapped: false }), 160);
   private fall: THREE.InstancedMesh;
   private drops = Array.from({ length: DROPS }, () => ({ x: Math.random(), y: Math.random(), z: Math.random(), k: 0.7 + Math.random() * 0.6 }));
   private kind = "";
@@ -30,14 +31,19 @@ export class Air {
     this.fall = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false }), DROPS);
     this.fall.frustumCulled = false;
     this.fall.count = 0;
-    world.add(this.cloud, this.leaves, this.fall);
+    this.embers.frustumCulled = false; this.embers.count = 0; this.embers.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(160 * 3).fill(1), 3);
+    world.add(this.cloud, this.leaves, this.embers, this.fall);
   }
-  puff(x: number, y: number, z: number, colour: THREE.ColorRepresentation, o: { size?: number; life?: number; up?: number; spread?: number; grow?: number; n?: number; fall?: number; leaf?: boolean } = {}) {
+  puff(x: number, y: number, z: number, colour: THREE.ColorRepresentation, o: { size?: number; life?: number; up?: number; spread?: number; grow?: number; n?: number; fall?: number; leaf?: boolean; floor?: number; glow?: boolean } = {}) {
     for (let i = 0; i < (o.n ?? 1) && this.puffs.length < MAX; i++) {
       const a = Math.random() * 6.28, r = (o.spread ?? 0.6) * (0.4 + Math.random() * 0.6);
-      this.puffs.push({ p: new THREE.Vector3(x + Math.cos(a) * 0.08, y + 0.08, z + Math.sin(a) * 0.08), v: new THREE.Vector3(Math.cos(a) * r, (o.up ?? 0.5) * (0.6 + Math.random() * 0.8), Math.sin(a) * r), age: 0, life: (o.life ?? 0.5) * (0.8 + Math.random() * 0.4), size: (o.size ?? 0.12) * (0.7 + Math.random() * 0.6), grow: o.grow ?? 0.6, c: new THREE.Color(colour), fall: o.fall ?? 0, leaf: !!o.leaf, spin: Math.random() * 6.28 });
+      this.puffs.push({ p: new THREE.Vector3(x + Math.cos(a) * 0.08, y + 0.08, z + Math.sin(a) * 0.08), v: new THREE.Vector3(Math.cos(a) * r, (o.up ?? 0.5) * (0.6 + Math.random() * 0.8), Math.sin(a) * r), age: 0, life: (o.life ?? 0.5) * (0.8 + Math.random() * 0.4), size: (o.size ?? 0.12) * (0.7 + Math.random() * 0.6), grow: o.grow ?? 0.6, c: new THREE.Color(colour), fall: o.fall ?? 0, leaf: !!o.leaf, spin: Math.random() * 6.28, floor: o.floor, glow: !!o.glow });
     }
   }
+  /** Sparks and embers: they light themselves. */
+  glow(x: number, y: number, z: number, colour: THREE.ColorRepresentation, o: { up?: number; spread?: number; fall?: number; n?: number; life?: number; size?: number } = {}) { this.puff(x, y, z, new THREE.Color(colour).multiplyScalar(2.6), { size: 0.022, life: 0.5, grow: 0, ...o, glow: true }); }
+  /** A slow ball of smoke, swelling and leaning downwind as it climbs. */
+  smoke(x: number, y: number, z: number, big: boolean, tone = big ? "#a9a49e" : "#cfc9c0") { this.puff(x, y, z, tone, { size: big ? 0.24 : 0.1, life: big ? 4.4 : 3, up: big ? 0.9 : 0.55, spread: 0.12, grow: big ? 2.6 : 2.2, fall: -0.32 }); }
   /** Drops thrown up where something breaks the surface. */
   splash(x: number, y: number, z: number, force: number) {
     this.puff(x, y, z, "#eefcff", { size: 0.035 + force * 0.03, life: 0.5 + force * 0.25, up: 1.5 + force * 2.2, spread: 0.5 + force * 0.7, fall: 9, grow: 0, n: Math.round(3 + force * 9) });
@@ -45,24 +51,26 @@ export class Air {
   /** `idle` is what hangs in the air of a place when nothing falls from the sky. */
   update(dt: number, look: THREE.Vector3, tall: number, w: Weather | undefined, indoors: boolean, wind: THREE.Vector2, idle?: { colour: string; amount: number; size: number }) {
     this.puffs = this.puffs.filter((p) => (p.age += dt) < p.life);
-    let balls = 0, flat = 0;
+    let balls = 0, flat = 0, hot = 0;
     for (const p of this.puffs) {
       p.v.multiplyScalar(Math.exp(-dt * (p.leaf ? 2.8 : p.fall ? 0.4 : 2.4)));
       p.v.y -= p.fall * dt;
       p.p.addScaledVector(p.v, dt);
-      p.p.x += wind.x * dt * (p.leaf ? 0.6 : 0.25) * Math.min(1, p.age);
+      const lain = p.floor !== undefined && p.p.y <= p.floor + 0.03;
+      if (lain) { p.p.y = p.floor! + 0.03; p.v.multiplyScalar(0.6); } else p.p.x += (wind.x * (p.leaf ? 0.6 : 0.25) * Math.min(1, p.age) + (p.leaf ? Math.sin(p.age * 3.1 + p.spin) * 0.5 : 0)) * dt;
       const t = p.age / p.life, k = p.size * (1 + p.grow * t) * Math.min(1, t * 8) * (1 - t ** 3);
       if (p.leaf) {
-        this.q.setFromEuler(this.e.set(p.spin + p.age * 5, p.spin * 2 + p.age * 2.4, Math.sin(p.age * 6 + p.spin) * 0.9));
+        if (lain) this.q.setFromEuler(this.e.set(0.1, p.spin * 2, 0)); else this.q.setFromEuler(this.e.set(p.spin + p.age * 3.4, p.spin * 2 + p.age * 2.4, Math.sin(p.age * 4 + p.spin) * 0.9));
         this.m.compose(p.p, this.q, this.s.setScalar(k));
         this.leaves.setMatrixAt(flat, this.m);
         this.leaves.setColorAt(flat++, p.c);
-      } else {
+      } else if (p.glow) { if (hot < 160) { this.embers.setMatrixAt(hot, this.m.compose(p.p, this.q.identity(), this.s.setScalar(k))); this.embers.setColorAt(hot++, p.c); } } else {
         this.m.compose(p.p, this.q.identity(), this.s.set(k, k * 0.86, k));
         this.cloud.setMatrixAt(balls, this.m);
         this.cloud.setColorAt(balls++, p.c);
       }
     }
+    this.embers.count = hot; this.embers.instanceMatrix.needsUpdate = this.embers.instanceColor!.needsUpdate = true;
     this.cloud.count = balls;
     this.leaves.count = flat;
     this.leaves.instanceMatrix.needsUpdate = this.leaves.instanceColor!.needsUpdate = true;
@@ -91,5 +99,5 @@ export class Air {
     this.fall.instanceMatrix.needsUpdate = true;
   }
   clear() { this.puffs = []; }
-  dispose() { this.world.remove(this.cloud, this.leaves, this.fall); this.cloud.dispose(); this.leaves.dispose(); this.fall.dispose(); }
+  dispose() { this.world.remove(this.cloud, this.leaves, this.embers, this.fall); this.embers.dispose(); this.cloud.dispose(); this.leaves.dispose(); this.fall.dispose(); }
 }

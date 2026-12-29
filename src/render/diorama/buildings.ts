@@ -34,13 +34,16 @@ export function* house(place: Pick<Place, "sprite" | "w" | "h" | "x" | "y"> & { 
     if (special) special(w, site); else raise(w, styleFor(site, w), site);
     yield;
     kit = yield* w.build();
-    for (const [k, old] of kits) { if (kits.size < MOST) break; for (const p of old) p.geo.dispose(); kits.delete(k); }
+    for (const [k, old] of kits) { if (kits.size < MOST) break; for (const p of [old, ...old.turns].flatMap((q) => q.parts)) p.geo.dispose(); kits.delete(k); }
   } else kits.delete(key);
   kits.set(key, kit);
   const g = new THREE.Group();
-  for (const k of kit) { const m = new THREE.Mesh(k.geo, k.mat); m.castShadow = m.receiveShadow = true; g.add(m); }
+  const hang = (to: THREE.Object3D, parts: Kit["parts"]) => { for (const k of parts) { const m = new THREE.Mesh(k.geo, k.mat); m.castShadow = m.receiveShadow = true; to.add(m); } };
+  hang(g, kit.parts);
+  g.userData.turns = kit.turns.map(({ at, axis, speed, parts }) => { const o = new THREE.Group(); o.position.copy(at); hang(o, parts); g.add(o); return { o, axis, speed }; });
   g.position.set(place.x + place.w / 2, 0, place.y + place.h / 2);
   g.rotation.y = TURNS[facing];
   g.userData.front = new THREE.Vector3(site.door, 1.1, site.D / 2 + 0.55).applyAxisAngle(new THREE.Vector3(0, 1, 0), g.rotation.y);
+  g.userData.vents = kit.vents.map(({ at, big }) => ({ at: at.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), g.rotation.y), big }));
   return g;
 }

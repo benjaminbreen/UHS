@@ -7,12 +7,13 @@ import { paintWith } from "./swatch";
 import { buildGround, CHUNK, depthInto, elevation, groundTint, patch, sandColour, surfaceHeight, swardOf, TIER, WATERLINE } from "./ground";
 import { surfUniforms, waterTint, waterUniforms } from "./water";
 import { Stir, type Mover } from "./stir";
+import { Finds } from "./finds";
 import { Life } from "./life";
 import { Prints } from "./prints";
 import { Lens, Rig, type Shot } from "./lens";
 import { bleed, painted, paintTexture, readFrame, type Pixels } from "./pixels";
 import { Air } from "./air";
-import { Beast } from "./beasts";
+import { creature, type Creature } from "./beasts";
 import { buildCliffs } from "./cliffs";
 import { looseStone } from "./crags";
 import { strew } from "./shores";
@@ -27,12 +28,14 @@ import { hourLight } from "./sky";
 import { buildRoom, stand, sunbeam, windowGlass, type Room } from "./rooms";
 import { plump } from "./solids";
 import { flame, lampGlass, thing, type Model } from "./things";
+import { chips, jolt, labour, sheds } from "./stirs";
 import { wallPiece, type WallPart } from "./walls";
+import { Wild } from "./wild";
 
 /** Pixels the 2D scene lifts a sprite by for one altitude step. */
 const RISE = 20;
 type Chunk = { group: THREE.Group; stamp: string };
-type Prop = { group: THREE.Group; name: string; x: number; y: number; light?: THREE.Vector3; seen: number; tall: number };
+type Prop = { group: THREE.Group; name: string; x: number; y: number; light?: THREE.Vector3; seen: number; tall: number; at: THREE.Vector3; /** Rocking since something hit it, or swinging in the wind if it hangs. */ rock: { x: number; z: number; vx: number; vz: number }; hangs: boolean; firm: boolean };
 const looks = new WeakMap<object, string>();
 /** The scene remakes equal appearances; only a changed one is a new model. */
 const lookKey = (a: object) => { let k = looks.get(a); if (!k) looks.set(a, (k = JSON.stringify(a))); return k; };
@@ -62,7 +65,7 @@ export class Diorama {
   private slow = 0;
   private off: (() => void)[] = [];
   private people = new Map<string, Person>();
-  private beasts = new Map<string, Beast>();
+  private beasts = new Map<string, Creature>();
   private sets = new Map<string, Prop>();
   private homes = new Map<string, THREE.Group>();
   private walls = new Map<string, WallPart[]>();
@@ -72,8 +75,10 @@ export class Diorama {
   private stir: Stir;
   private life: Life;
   private prints: Prints;
+  private wild: Wild;
+  private finds: Finds;
   private movers = new Map<Phaser.GameObjects.Image, { group: THREE.Group; frame: string; yaw: number }>();
-  private mounts = new Map<string, Beast>();
+  private mounts = new Map<string, Creature>();
   private away = false;
   private room?: Room & { space: string };
   private tick = 0;
@@ -111,7 +116,9 @@ export class Diorama {
     this.stir = new Stir(this.renderer);
     this.life = new Life(this.world, this.air, this.stir);
     this.prints = new Prints(this.world);
-    this.off.push(() => { this.air.dispose(); this.marks.dispose(); this.stir.dispose(); this.life.dispose(); this.prints.dispose(); });
+    this.wild = new Wild(this.world, this.air, this.stir);
+    this.finds = new Finds(this.world, this.air);
+    this.off.push(() => { this.air.dispose(); this.marks.dispose(); this.stir.dispose(); this.life.dispose(); this.prints.dispose(); this.wild.dispose(); this.finds.clear(); });
     const cameras = scene.cameras as unknown as { getVisibleChildren(c: unknown[], cam: unknown): unknown[] }, visible = cameras.getVisibleChildren;
     cameras.getVisibleChildren = (c, cam) => (this.away ? visible.call(cameras, c, cam) : []);
     this.off.push(() => { cameras.getVisibleChildren = visible; });
@@ -186,6 +193,7 @@ export class Diorama {
     this.tidy(now / 1000);
     this.furnish(now / 1000);
     this.cast(now / 1000, dt);
+    this.answer(now / 1000, dt, indoors);
     this.traffic();
     this.relight(seen, indoors);
     this.lamplight(now / 1000, indoors);
@@ -202,6 +210,7 @@ export class Diorama {
     if (!indoors) this.stir.update(this.hero.x, this.hero.z, this.stirring(dt), dt);
     const dusk = hourLight((((rt.displayClock() / 3600) % 24) + 24) % 24, st.weather);
     if (e.world.topography) this.life.update(dt, now / 1000, { look: this.rig.look, hero: this.hero, topo: e.world.topography, season: st.season, dark: dusk.dark, rain: waterUniforms.uRain.value, snow: st.snow, mist: st.weather?.condition === "mist" ? 0.42 : 0, sky: dusk.sky, indoors });
+    if (e.world.topography) this.stray(dt, now / 1000, dusk.dark, indoors);
     this.point(now / 1000);
     const n = this.hero.clone().setY(this.hero.y + 0.9).project(this.lens.camera), h = this.canvas.height;
     shared.uHeroNdc.value.set((n.x * 0.5 + 0.5) * this.canvas.width * (760 / h), (n.y * 0.5 + 0.5) * 760, this.veil(dt), 760 / h);
@@ -248,6 +257,78 @@ export class Diorama {
     // Pushing through something leafy shakes a little of it loose.
     const d = this.st.runtime.engine.world.decoration(Math.floor(x), Math.floor(z));
     if (d && /tuft|shrub|bush|fern|ginger|scrub|heath|reed|sedge|tussock/.test(d.sprite)) { const g = swardOf(c, this.st.season).turf, dry = /dry|gold/.test(d.sprite); this.air.puff(x, at.y + 0.35, z, dry ? "#e6cd7a" : new THREE.Color(g[0] * 1.2, g[1] * 1.35, g[2]), { size: 0.1, life: 1, up: 1.3, spread: 0.9, fall: 2.2, leaf: true, n: o.run ? 4 : 2 }); }
+  }
+  private lastKnock = 0;
+  /** What is standing in a cell, set shaking by whatever ran into it. */
+  private touch(x: number, z: number, dx: number, dz: number, force: number) {
+    const st = this.st, w = st.runtime.engine.world, topo = w.topography; if (!topo || this.room) { this.rattle(x, z, dx, dz, force); return ""; }
+    const d = w.decoration(Math.floor(x), Math.floor(z)), y = surfaceHeight(topo, x, z), s = jolt({ air: this.air, x: Math.floor(x) + 0.5, y, z: Math.floor(z) + 0.55, dx, dz, force, sprite: d?.sprite, tall: (this.pixels(d?.sprite ?? "")?.h ?? 50) / 20, season: st.season, snow: st.snow });
+    if (s?.tree && force > 0.6 && Math.random() < 0.4 && shared.uDay.value > 0.4) this.wild.flush(Math.floor(x) + 0.5, s.tall * 0.7, Math.floor(z) + 0.5, 2 + Math.floor(Math.random() * 3));
+    const hit = this.rattle(x, z, dx, dz, force), home = w.places.find((b) => x > b.x && x < b.x + b.w && z > b.y && z < b.y + b.h);
+    if (home && force > 0.6) this.air.puff(x - dx * 0.6, y + 0.9, z - dz * 0.6, "#efe2c8", { size: 0.08, life: 0.6, up: 0.2, spread: 0.7, fall: 2, n: 6 });
+    return d?.sprite ?? hit ?? (home ? "wall" : "");
+  }
+  private rattle(x: number, z: number, dx: number, dz: number, force: number) {
+    let name: string | undefined;
+    for (const s of this.sets.values()) if (Math.abs(s.at.x - x) < 0.8 && Math.abs(s.at.z - z) < 0.8) { const k = (force * (s.firm ? 0.25 : 3.4)) / Math.max(0.8, s.tall); s.rock.vz -= dx * k; s.rock.vx += dz * k; name = s.name; }
+    return name;
+  }
+  /** A stroke coming down: what it hits shakes, and something flies off it. */
+  private stroke(id: string, who: Person) {
+    const pose = who.landed, topo = this.st.runtime.engine.world.topography, g = who.group.position; who.landed = "";
+    if (Math.hypot(g.x - this.hero.x, g.z - this.hero.z) > 13) return;
+    const at = who.hand.getWorldPosition(new THREE.Vector3()), dx = Math.sin(who.heading), dz = Math.cos(who.heading), x = g.x + dx * 0.9, z = g.z + dz * 0.9, floor = topo && !this.room ? surfaceHeight(topo, x, z) : 0;
+    if (/^(work|play|cense)/.test(pose)) { labour(this.air, this.marks, pose, at.set(at.x + dx * 0.18, at.y, at.z + dz * 0.18), floor, id.length + g.x); return; }
+    if (!/swing|chop|pick|slash|dig|till|rake|reap|sickle|scythe|thrust|jab|kick|plunge/.test(pose)) return;
+    const what = this.touch(x, z, dx, dz, /chop|kick|pick/.test(pose) ? 1 : 0.6);
+    chips(this.air, pose, new THREE.Vector3(x, g.y + (/dig|till/.test(pose) ? 0.1 : 0.75), z), floor, what, topo?.(Math.floor(x), Math.floor(z)));
+  }
+  private beats = new Map<string, number>();
+  /** True once every `gap` seconds for each name. */
+  private every(name: string, t: number, gap: number) { const next = this.beats.get(name) ?? t + (seedOf(name) % 100) / 100 * gap; if (t < next) { if (!this.beats.has(name)) this.beats.set(name, next); return false; } if (this.beats.size > 400) this.beats.clear(); this.beats.set(name, t + gap * (0.85 + Math.random() * 0.3)); return true; }
+  /** Bumps, fires, chimneys, sails, cold breath and feelings: everything that answers to something else. */
+  private answer(t: number, dt: number, indoors: boolean) {
+    const st = this.st, me = st.runtime.engine.state.player, look = this.rig.look, wind = shared.uWind.value.x, tilt = Math.asin(Math.min(0.99, Math.max(0, (this.lens.camera.position.y - look.y) / this.rig.focus))) * 0.55;
+    if (st.knock && st.knock.at !== this.lastKnock) { const { dx, dy, hard, at } = st.knock; this.lastKnock = at; this.touch(me.pos.x + dx + 0.5, me.pos.y + dy + 0.5, dx, dy, hard ? 1.15 : 0.5); if (hard) for (let i = 0; i < 4; i++) this.marks.float("star", this.hero.clone().add(new THREE.Vector3(Math.cos(i * 1.57) * 0.42, 1.75 + (i % 2) * 0.12, Math.sin(i * 1.57) * 0.3)), i * 1.7, 0.9); }
+    const quake = this.scene.cameras.main.shakeEffect as unknown as { isRunning: boolean; intensity: { x: number } }; if (quake.isRunning) this.rig.shake = Math.max(this.rig.shake, Math.min(0.7, quake.intensity.x * 55));
+    // Rocking dies away; what hangs is never quite still.
+    const h = Math.min(0.03, dt); for (const s of this.sets.values()) {
+      const r = s.rock, lull = s.hangs ? (Math.sin(t * 1.7 + s.at.x) * 0.06 + Math.sin(t * 2.9 + s.at.z) * 0.03) * wind : 0, k = s.hangs ? 32 : 150, c = s.hangs ? 1.6 : 7;
+      if (!s.hangs && Math.abs(r.x) + Math.abs(r.z) + Math.abs(r.vx) + Math.abs(r.vz) < 0.002) continue;
+      r.vx += (-r.x * k - r.vx * c) * h; r.vz += ((lull - r.z) * k - r.vz * c) * h; r.x = Math.max(-0.4, Math.min(0.4, r.x + r.vx * h)); r.z = Math.max(-0.5, Math.min(0.5, r.z + r.vz * h));
+      s.group.rotation.x = r.x; s.group.rotation.z = r.z; if (s.hangs) { const l = Math.max(0.8, s.tall * 0.8); s.group.position.set(s.at.x + Math.sin(r.z) * l, s.at.y + (1 - Math.cos(r.z)) * l, s.at.z); }
+    }
+    for (const [id] of st.fires) { const s = this.sets.get(id); if (!s) continue; if (this.every(`ember${id}`, t, 0.16)) this.air.glow(s.at.x, s.at.y + 0.5, s.at.z, "#ff9a3c", { up: 1.7, spread: 0.35, fall: -0.4, life: 1, size: 0.018 }); if (this.every(`fire${id}`, t, 0.55)) this.air.smoke(s.at.x, s.at.y + 0.85, s.at.z, false, "#d9d2c8"); }
+    if (!indoors) for (const [id, g] of this.homes) {
+      for (const q of g.userData.turns as { o: THREE.Object3D; axis: "x" | "z"; speed: number }[]) q.o.rotation[q.axis] += q.speed * dt * (q.axis === "z" ? 0.4 + wind : 1);
+      const vents = g.userData.vents as { at: THREE.Vector3; big: boolean }[]; if (!vents.length || Math.hypot(g.position.x - look.x, g.position.z - look.z) > 21) continue;
+      const lit = st.hearthLit(id); for (const [i, q] of vents.entries()) if ((q.big || (lit && i === 0)) && this.every(`vent${id}${i}`, t, q.big ? 0.42 : 0.5)) this.air.smoke(g.position.x + q.at.x, g.position.y + q.at.y, g.position.z + q.at.z, q.big);
+    }
+    const head = (id: string) => { const w = this.people.get(id); return w && w.group.position.clone().add(new THREE.Vector3(0, w.tall + 0.12, 0)); }, chill = (st.weather?.tempC ?? 15) < 4 && !indoors;
+    for (const [id, w] of this.people) {
+      const g = w.group.position; if (Math.hypot(g.x - this.hero.x, g.z - this.hero.z) > 12) continue;
+      if (st.pillows.has(id)) { if (this.every(`zz${id}`, t, 1.7)) this.marks.float("sleep", g.clone().add(new THREE.Vector3(0.2, 0.75, -0.9)), seedOf(id), 2.4); }
+      else if (chill && this.every(`breath${id}`, t, 2.7)) this.air.puff(g.x + Math.sin(w.heading) * 0.42, g.y + w.tall * 0.68, g.z + Math.cos(w.heading) * 0.42, "#ffffff", { size: 0.06, life: 1.1, up: 0.22, spread: 0.1, grow: 2.2, n: 2 });
+    }
+    this.marks.feelings(st.moods.marks.flatMap((m) => { const at = head(m.who); return m.glyph && at ? [{ id: m.who, glyph: m.glyph, at, age: m.age / 1000, left: m.left / 1000 }] : []; }), t, tilt);
+    this.marks.drift(dt, tilt);
+    for (const m of st.moods.marks) { const w = this.people.get(m.who); if (!w) continue; const { x, y, z } = w.group.position, up = y + w.tall * 0.76; if (m.kind === "cry" && this.every(`tear${m.who}`, t, 0.13)) this.air.puff(x + (Math.random() < 0.5 ? -0.3 : 0.3), up, z + 0.2, "#7ccaf5", { size: 0.04, life: 0.6, up: 1.3, spread: 0.7, fall: 7, grow: 0 }); if (m.kind === "fury" && this.every(`steam${m.who}`, t, 0.12)) for (const s of [-1, 1]) this.air.puff(x + s * 0.42, up + 0.1, z, "#ffffff", { size: 0.08, life: 0.5, up: 0.6, spread: 0.4, grow: 1.5 }); if (/joy|celebrate/.test(m.kind) && this.every(`joy${m.who}`, t, 0.2)) this.air.glow(x, up + 0.3, z, "#ffd84a", { up: 2.2, spread: 1.4, fall: 5, n: 3, life: 0.7, size: 0.03 }); }
+  }
+  private trees: { x: number; z: number; tall: number; sprite: string }[] = [];
+  /** Wild things, falling leaves and what hangs in the trees. */
+  private stray(dt: number, t: number, dark: number, indoors: boolean) {
+    const st = this.st, e = st.runtime.engine, w = e.world, topo = w.topography!, look = this.rig.look;
+    if (!indoors && this.tick % 40 === 1) {
+      this.trees = []; const finds: Parameters<Finds["sync"]>[0] = [];
+      for (let z = Math.floor(look.z) - 11; z < look.z + 9; z++) for (let x = Math.floor(look.x) - 15; x < look.x + 15; x++) { const d = w.decoration(x, z); if (!d?.solid || !d.sprite.startsWith("nature-")) continue; const tall = (this.pixels(d.sprite)?.h ?? 50) / 20; if (!sheds(d.sprite, tall, st.season, 0)?.tree) continue; this.trees.push({ x: x + 0.5, z: z + 0.5, tall, sprite: d.sprite }); const kind = e.treeFind(x, z); if (kind) finds.push({ key: `${x},${z}`, kind, x: x + 0.5, y: surfaceHeight(topo, x + 0.5, z + 0.5), z: z + 0.5, tall }); }
+      this.finds.sync(finds);
+    }
+    this.finds.update(dt, t, look);
+    // A tree lets a leaf go now and then, and many of them in the autumn.
+    if (!indoors && this.trees.length && Math.random() < dt * (st.season === "autumn" ? 5 : st.season === "spring" ? 2 : 0.7) * shared.uWind.value.x * 1.6) { const q = this.trees[Math.floor(Math.random() * this.trees.length)], s = sheds(q.sprite + (st.season === "autumn" || st.season === "spring" ? `-${st.season}` : ""), q.tall, st.season, st.snow); if (s && !s.bare && !s.needle) { const y = surfaceHeight(topo, q.x, q.z); this.air.puff(q.x + (Math.random() - 0.5) * 2, y + s.tall * (0.5 + Math.random() * 0.35), q.z + (Math.random() - 0.2) * 1.2, s.tones[Math.floor(Math.random() * s.tones.length)], { size: 0.12, life: 4.4, up: 0.1, spread: 0.3, fall: 1.3, leaf: true, floor: y }); } }
+    const sets = [...this.sets.values()].filter((s) => Math.hypot(s.at.x - look.x, s.at.z - look.z) < 16), up = (s: Prop, h: number) => s.at.clone().setY(s.at.y + h);
+    this.wild.update(dt, t, { look, hero: this.hero, pace: this.people.get("player")?.pace ?? 0, topo, season: st.season, dark, rain: waterUniforms.uRain.value, snow: st.snow, tempC: st.weather?.tempC ?? 16, indoors, hives: [...sets.filter((s) => /hive/.test(s.name)).slice(0, 4).map((s) => up(s, 0.6)), ...this.finds.hives().slice(0, 3)], ripe: sets.filter((s) => /dung|offal|midden|rubbish|carcass|fish-(table|tray|mat|rack)|fishmonger|butcher|meat/.test(s.name)).slice(0, 5).map((s) => up(s, 0.45)), swarmed: st.swarmed,
+      tree: (x, z) => this.trees.filter((q) => Math.hypot(q.x - x, q.z - z) < 5).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0], blocked: (x, z) => !!w.decoration(Math.floor(x), Math.floor(z))?.solid || w.places.some((b) => x > b.x - 0.4 && x < b.x + b.w + 0.4 && z > b.y - 0.4 && z < b.y + b.h + 0.4) });
   }
   private went = new Map<THREE.Object3D, THREE.Vector3>();
   /** Everyone near enough to bend the grass or ring the water, nearest first. */
@@ -304,6 +385,8 @@ export class Diorama {
     }
     this.air.clear();
     this.life.clear();
+    this.wild.clear();
+    this.finds.clear();
     this.prints.clear();
     this.walls.clear();
     for (const e of world.enclosures) for (const p of e.parts ?? []) {
@@ -481,7 +564,7 @@ export class Diorama {
         if (performance.now() > this.budget) { if (set) set.seen = this.tick; continue; }
         if (set) this.world.remove(set.group);
         const group = this.model3d(name);
-        set = { group, name, x: NaN, y: NaN, light: group.userData.light, seen: 0, tall: (this.pixels(name)?.h ?? 0) / 20 };
+        set = { group, name, x: NaN, y: NaN, light: group.userData.light, seen: 0, tall: (this.pixels(name)?.h ?? 0) / 20, at: new THREE.Vector3(), rock: { x: 0, z: 0, vx: 0, vz: 0 }, hangs: /wallsign|shop-sign|lantern|bell$|hanging|wind-?chime/.test(name), firm: /well|statue|fountain|kiln|oven|anvil|altar|stone|rock|obelisk|stele|tomb|grave|monument|pillar|bed|wall/.test(name) };
         this.sets.set(id, set);
         this.world.add(group);
         if (st.fires.has(id) && !set.light) { set.light = new THREE.Vector3(0, 0.7, 0); const f = this.model3d("", flame(0.17, 0.5)); f.position.y = 0.45; f.name = "flame"; group.add(f); }
@@ -492,7 +575,8 @@ export class Diorama {
         set.x = image.x; set.y = image.y;
         const arc = (image.getData("arcLift") as number) || 0;
         this.spot(image, arc, p);
-        set.group.position.set(p.x, p.y + arc / 16, p.z);
+        set.at.set(p.x, p.y + arc / 16, p.z);
+        set.group.position.copy(set.at);
         set.group.scale.setScalar(Math.abs(image.scaleX) < 0.9 ? 0.6 : 1);
         set.group.rotation.y = /wallsign|sign|board|pitch|counter|bench|table/.test(name) ? 0 : ((seedOf(id) % 100) / 100 - 0.5) * 0.5;
       }
@@ -532,14 +616,15 @@ export class Diorama {
       const ride = st.humans.get(id)?.riding;
       if (ride && !ride.cycle) {
         let mount = this.mounts.get(id);
-        if (!mount) { this.mounts.set(id, (mount = new Beast(ride.speciesId, undefined, `${ride.speciesId}+${ride.coat ?? ""}`, 1))); this.world.add(mount.group); }
-        mount.update(p.x, p.y, p.z, ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"][pose.facing] ?? "south", "idle", 1, t, dt);
+        if (!mount) { this.mounts.set(id, (mount = creature(ride.speciesId, `${ride.speciesId}${ride.coat ? `+${ride.coat.replace(/-/g, "_")}` : ""}`, 1))); this.world.add(mount.group); }
+        mount.update({ x: p.x, y: p.y, z: p.z, facing: ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"][pose.facing] ?? "south", state: "idle", scale: 1, t, dt });
         lift += /camel|elephant/.test(ride.speciesId) ? 1.25 : 0.72;
       } else if (this.mounts.has(id)) { this.world.remove(this.mounts.get(id)!.group); this.mounts.delete(id); }
       const bed = st.pillows.get(id);
       if (bed) { who.sleep(bed.x / 16 + 0.5, bed.y / 16 + (bed.upright ? 0.4 : 0.9), t); continue; }
       who.update(ride && !ride.cycle ? { ...pose, pose: "ride" } : pose, p.x, p.y, p.z, lift, t, dt, burden, id !== "player" && Math.hypot(p.x - this.hero.x, p.z - this.hero.z) < 3.4 ? this.hero : undefined);
       this.carry(who, held, burden);
+      if (who.landed) this.stroke(id, who);
       this.tread(id, who.foot, who.group.position.clone().setY(p.y), who.heading, { run: pose.pose === "run" || pose.pose === "skid", air: arc > 1.5, t });
     }
     for (const [id, who] of this.people) if (who.seen !== this.tick) { this.world.remove(who.group); who.dispose(); this.people.delete(id); const m = this.mounts.get(id); if (m) { this.world.remove(m.group); this.mounts.delete(id); } }
@@ -549,14 +634,18 @@ export class Diorama {
       let beast = this.beasts.get(id);
       if (!beast) {
         if (performance.now() > this.budget) continue;
-        const name = String(image.frame.name), art = this.pixels(name);
-        beast = new Beast(f.species, art, f.art ?? f.species, seedOf(id) % 100);
+        beast = creature(f.species, f.art ?? f.species, seedOf(id) % 100);
         this.beasts.set(id, beast);
         this.world.add(beast.group);
       }
       beast.seen = this.tick;
-      this.spot(image, 0, p);
-      beast.update(p.x, p.y, p.z, f.facing, f.state, f.scale, t, dt);
+      const rise = (image.getData("rise") as number) || 0, state = (image.getData("act") as string) ?? f.state;
+      this.spot(image, rise, p);
+      const wet = !this.room && e.world.topography ? depthInto(e.world.topography, p.x, p.z) : 0;
+      if (wet > 0.15 && rise < 2) p.y = elevation(e.world.topography!, p.x, p.z) - WATERLINE;
+      const near = Math.hypot(p.x - this.hero.x, p.z - this.hero.z), tame = /dog$|^cat$|horse|pony|foal/.test(f.species);
+      // Sprites keep low so they stay over their cell; a model has room to climb.
+      beast.update({ x: p.x, y: p.y, z: p.z, facing: f.facing, state, scale: f.scale, t, dt, up: (rise / 16) * (rise > 8 ? 2.1 : 1), gaze: near < (tame ? 3.4 : 5) && (tame || image.getData("watching")) ? this.hero : undefined, tame });
       const pace = this.feet.get(id), moved = pace ? Math.hypot(p.x - pace.x, p.z - pace.z) : 1;
       if (!pace || moved > 0.34 * f.scale) { this.tread(id, (pace?.foot ?? 0) + 1, p, pace ? Math.atan2(p.x - pace.x, p.z - pace.z) : 0, { run: false, air: false, paw: true, t }); this.feet.set(id, { foot: (pace?.foot ?? 0) + 1, up: false, x: p.x, z: p.z }); }
     }
@@ -668,6 +757,7 @@ export class Diorama {
     this.marks.traders(st.traders.flatMap((q) => { const w = this.people.get(q.id); return w ? [w.group.position.clone().add(new THREE.Vector3(0, w.tall + 0.62, 0))] : q.door ? [s(q.door.x + 0.5, q.door.y + 0.6).add(new THREE.Vector3(0, 2.1, 0))] : []; }), t);
     const names: { id: string; text: string; tone: string; at: THREE.Vector3 }[] = [];
     for (const [id, w] of this.people) { const kin = st.relations.get(id), role = st.cast.get(id); if (id !== "player" && (kin || role || id === chosen)) names.push({ id, text: kin ?? e.inspect(id)?.name ?? "", tone: role ?? "plain", at: w.group.position.clone().add(new THREE.Vector3(0, w.tall + 0.36, 0)) }); }
+    for (const l of st.moods.lines) { const w = this.people.get(l.who); if (w) names.push({ id: `say:${l.who}`, text: l.text, tone: "say", at: w.group.position.clone().add(new THREE.Vector3(0, w.tall + 0.55, 0)) }); }
     this.marks.labels(names, this.lens.camera, this.canvas.clientWidth, this.canvas.clientHeight);
   }
   private relight(tall: number, indoors: boolean) {

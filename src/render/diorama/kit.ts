@@ -38,7 +38,7 @@ function skin(f: Finish) {
   }
   return m;
 }
-let trimSkin: THREE.Material | undefined, litGlass: THREE.MeshStandardMaterial | undefined, dimGlass: THREE.MeshStandardMaterial | undefined;
+let ragSkin: THREE.Material | undefined, trimSkin: THREE.Material | undefined, litGlass: THREE.MeshStandardMaterial | undefined, dimGlass: THREE.MeshStandardMaterial | undefined;
 /** Materials that come alight at dusk; the view turns them up. */
 export const lampLit = new Set<THREE.MeshStandardMaterial>();
 const glazing = (lit: boolean) => {
@@ -47,7 +47,9 @@ const glazing = (lit: boolean) => {
   if (lit) { m.emissive.set("#ffae52"); m.emissiveIntensity = 0; lampLit.add(m); litGlass = m; } else dimGlass = m;
   return m;
 };
-export type Kit = { geo: THREE.BufferGeometry; mat: THREE.Material }[];
+type Pieces = { geo: THREE.BufferGeometry; mat: THREE.Material }[];
+/** A finished building: what stands still, what turns (sails, wheels), and where its smoke gets out. */
+export type Kit = { parts: Pieces; turns: { at: THREE.Vector3; axis: "x" | "z"; speed: number; parts: Pieces }[]; vents: { at: THREE.Vector3; big: boolean }[] };
 
 /** Flat pieces that share a finish, laid out in world units so brick stays the size of brick. */
 export class Sheet {
@@ -76,7 +78,7 @@ export class Sheet {
 }
 /** Everything one building is made of, sorted by material. */
 export class Works {
-  private sheets = new Map<Finish, Sheet>(); private trims: THREE.BufferGeometry[] = []; private lit: THREE.BufferGeometry[] = []; private dark: THREE.BufferGeometry[] = [];
+  private sheets = new Map<Finish, Sheet>(); private trims: THREE.BufferGeometry[] = []; private lit: THREE.BufferGeometry[] = []; private rags: THREE.BufferGeometry[] = []; private wheels: { at: THREE.Vector3; axis: "x" | "z"; speed: number; own: Works }[] = []; private vents: Kit["vents"] = []; private dark: THREE.BufferGeometry[] = [];
   private jobs: (() => void)[] = [];
   constructor(readonly seed: number) {}
   /** Work that can wait for `build`, which does it a piece at a time: a palace in one go would hold up a frame. */
@@ -86,6 +88,12 @@ export class Works {
   sheet(f: Finish) { let s = this.sheets.get(f); if (!s) this.sheets.set(f, (s = new Sheet(SPAN[f]))); return s; }
   add(...g: THREE.BufferGeometry[]) { this.trims.push(...g); }
   glass(g: THREE.BufferGeometry, lit: boolean) { (lit ? this.lit : this.dark).push(g); }
+  /** Cloth that moves in the wind, more the further `loose` says it is from where it is tied. */
+  cloth(g: THREE.BufferGeometry, loose: (x: number, y: number, z: number) => number) { const p = g.attributes.position, k = new Float32Array(p.count); for (let i = 0; i < p.count; i++) k[i] = Math.max(0, Math.min(1, loose(p.getX(i), p.getY(i), p.getZ(i)))); g.setAttribute("loose", new THREE.BufferAttribute(k, 1)); this.rags.push(g); }
+  /** Something that turns about `at`, in radians a second. Build it round nothing: it is hung there afterwards. */
+  turning(at: THREE.Vector3, axis: "x" | "z", speed: number, make: (w: Works) => void) { const own = new Works(this.seed); make(own); this.wheels.push({ at, axis, speed, own }); }
+  /** Where smoke leaves when the hearth is lit. */
+  vent(x: number, y: number, z: number, big = false) { this.vents.push({ at: v(x, y, z), big }); }
   /** A rounded block, by its middle. */
   box(w: number, h: number, d: number, x: number, y: number, z: number, c: Paint, o: { top?: Paint; round?: number; rot?: [number, number, number]; gloss?: number } = {}) { this.add(part(block(w, h, d, o.round ?? 0.16), c, [x, y, z], o.rot, 1, o.gloss ?? 0.18, o.top)); }
   /** A round post or beam between two points. */
@@ -100,12 +108,14 @@ export class Works {
     for (const job of this.jobs) { job(); yield; }
     // The lens warms and saturates everything; paint mixed for it is a little greyer than it looks, and white is not quite white.
     const calm = (a: ArrayLike<number> & { [i: number]: number }) => { for (let i = 0; i < a.length; i += 3) { const l = a[i] * 0.3 + a[i + 1] * 0.59 + a[i + 2] * 0.11, lid = l > 0.5 ? (0.5 + (l - 0.5) * 0.42) / l : 1; for (let k = 0; k < 3; k++) a[i + k] = (l + (a[i + k] - l) * 0.84) * lid; } };
-    const out: Kit = [];
+    const out: Pieces = [], turns: Kit["turns"] = [];
     for (const [f, s] of this.sheets) if (s.index.length) { calm(s.col); out.push({ geo: s.build(), mat: skin(f) }); yield; }
     if (this.trims.length) { const geo = join(this.trims); yield; calm(geo.attributes.color.array as unknown as number[]); out.push({ geo, mat: (trimSkin ??= clay({ vertex: true, gloss: true, veil: true, double: true })) }); yield; }
     if (this.lit.length) out.push({ geo: join(this.lit), mat: glazing(true) });
     if (this.dark.length) out.push({ geo: join(this.dark), mat: glazing(false) });
-    return out;
+    if (this.rags.length) out.push({ geo: join(this.rags), mat: (ragSkin ??= clay({ vertex: true, gloss: true, veil: true, double: true, flap: true })) });
+    for (const { at, axis, speed, own } of this.wheels) turns.push({ at, axis, speed, parts: (yield* own.build()).parts });
+    return { parts: out, turns, vents: this.vents };
   }
 }
 /** One side of a wall, for hanging things on: `u` along it, `y` up, `out` away from it. */

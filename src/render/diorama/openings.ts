@@ -108,11 +108,12 @@ export function chimney(w: Works, x: number, y: number, z: number, H: number, ki
   else for (let i = 0; i < rows; i++) for (const s of [-1, 1]) for (const k of [-1, 1]) { const b = i % 2 ? 0.58 : 0.42, l = s > 0 ? b : 1 - b; w.box(W * l * 0.98, (H / rows) * 0.95, D * 0.49, x + (s > 0 ? W / 2 - (W * l) / 2 : -W / 2 + (W * l) / 2), y + ((i + 0.5) / rows) * H, z + k * D * 0.25, dim(c, 0.74 + w.r(i * 4 + s + k, 51) * 0.34), { round: 0.14 }); }
   w.box(W * 1.26, 0.12, D * 1.3, x, y + H + 0.03, z, dim(kind === "brick" ? "#d8c9ae" : c, 0.86), { top: kind === "brick" ? "#e6d9c0" : c }); w.box(W * 1.1, 0.08, D * 1.12, x, y + H + 0.12, z, c);
   for (let i = 0, n = o.pots ?? 2; i < n; i++) { const px = x + (n > 1 ? (i / (n - 1) - 0.5) * W * 0.52 : 0); w.rod(v(px, y + H + 0.14, z), v(px, y + H + 0.44, z), 0.105, "#c4683f", { end: 0.085, sides: 12, top: "#e08f5e" }); w.add(part(ring(0.26, 12), "#d8794c", [px, y + H + 0.43, z], [Math.PI / 2, 0, 0], 0.085, 0.3)); }
+  w.vent(x, y + H + 0.5, z, H > 4.4);
 }
 /** Cloth stretched over a shop front, striped, with a scalloped hem. */
 export function awning(w: Works, f: Face, u: number, y: number, W: number, D: number, a: string, b: string) {
   const n = Math.max(4, Math.round(W / 0.3)), fall = 0.42;
-  for (let i = 0; i < n; i++) { const c = C(i % 2 ? a : b), x = -W / 2 + ((i + 0.5) / n) * W, l = Math.hypot(D, fall), t = Math.atan2(fall, D); w.add(f.pin(part(block(W / n, 0.045, l, 0.2), c.clone().multiplyScalar(0.8), [x, -fall / 2, D / 2], [t, 0, 0], 1, 0.12, c), u, y)); w.add(f.pin(part(tube(1, 1, 12), c, [x, -fall - 0.05, D], [Math.PI / 2, 0, 0], [W / n / 2, 0.04, 0.12], 0.12), u, y)); }
+  for (let i = 0; i < n; i++) { const c = C(i % 2 ? a : b), x = -W / 2 + ((i + 0.5) / n) * W, l = Math.hypot(D, fall), t = Math.atan2(fall, D); const edge = f.at(u, y).dot(f.n), loose = (px: number, _y: number, pz: number) => ((px * f.n.x + pz * f.n.z - edge) / D) ** 2 * 0.8; w.cloth(f.pin(part(block(W / n, 0.045, l, 0.2), c.clone().multiplyScalar(0.8), [x, -fall / 2, D / 2], [t, 0, 0], 1, 0.12, c), u, y), loose); w.cloth(f.pin(part(tube(1, 1, 12), c, [x, -fall - 0.05, D], [Math.PI / 2, 0, 0], [W / n / 2, 0.04, 0.12], 0.12), u, y), loose); }
   for (const s of [-1, 1]) w.rod(f.at(u + (s * W) / 2, y - 0.75, 0.02), f.at(u + (s * W) / 2, y - fall, D), 0.022, "#5a4636", { sides: 6 });
 }
 /** Oak framing pegged over a panel wall. */

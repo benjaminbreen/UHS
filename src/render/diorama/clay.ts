@@ -12,7 +12,16 @@ export const shared = {
   uSnow: { value: 0 },
   uWet: { value: 0 },
   uDay: { value: 1 },
+  /** What was last run into or struck: where, when, how hard, and which way it was pushed. */
+  uKnock: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, -99, 0)) },
+  uKnockDir: { value: Array.from({ length: 4 }, () => new THREE.Vector2()) },
 };
+let knocks = 0;
+/** Sets whatever grows about a spot shaking. */
+export function knock(x: number, z: number, dx: number, dz: number, force: number) {
+  const i = knocks++ % 4, l = Math.hypot(dx, dz) || 1;
+  shared.uKnock.value[i].set(x, z, shared.uTime.value, force); shared.uKnockDir.value[i].set(dx / l, dz / l);
+}
 /** Lamplight, as a painter would: warm, soft-edged, and free when nothing is lit. */
 export const LAMPS = 5;
 /** Distance to the nearest joint, and each block's own number. */
@@ -55,6 +64,8 @@ type Opt = {
   rough?: number; metal?: number; map?: THREE.Texture; normal?: THREE.Texture; normalScale?: number; vertex?: boolean;
   /** Bends with the wind by its height above the ground. */
   sway?: number;
+  /** Cloth: moves by its `loose` attribute, 0 where it is fast and 1 where it hangs free. */
+  flap?: boolean;
   /** Low enough for snow to cover. */
   buried?: boolean;
   /** Rides on the water: lifts and tips with the swell and with rings going by. */
@@ -92,7 +103,7 @@ export function clay(o: Opt = {}) {
     Object.assign(s.uniforms, shared, lampUniforms, o.sway || o.afloat ? stirUniforms : {});
     if (o.detail) Object.assign(s.uniforms, { tDetail: { value: o.detail.map }, tDetailN: { value: o.detail.relief } });
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", `#include <common>\nuniform float uTime; ${o.buried ? "uniform float uSnow;" : ""} uniform vec2 uWind; uniform vec3 uHero; ${o.sway || o.afloat ? stirGlsl : ""} varying vec3 vWorld; varying vec3 vUp;${o.gloss ? "attribute float gloss; varying float vGloss;" : ""}${o.coursed ? "attribute vec3 bond; varying vec3 vBond;" : ""}`)
+      .replace("#include <common>", `#include <common>\nuniform float uTime; ${o.buried ? "uniform float uSnow;" : ""} uniform vec2 uWind; uniform vec3 uHero; uniform vec4 uKnock[4]; uniform vec2 uKnockDir[4]; ${o.flap ? "attribute float loose;" : ""} ${o.sway || o.afloat ? stirGlsl : ""} varying vec3 vWorld; varying vec3 vUp;${o.gloss ? "attribute float gloss; varying float vGloss;" : ""}${o.coursed ? "attribute vec3 bond; varying vec3 vBond;" : ""}`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
         ${o.gloss ? "vGloss = gloss;" : ""}${o.coursed ? "vBond = bond;" : ""}
         ${o.buried ? "transformed *= 1.0 - smoothstep(0.3, 0.62, uSnow);" : ""}
@@ -104,6 +115,7 @@ export function clay(o: Opt = {}) {
           vec2 at = (im * vec4(transformed, 1.0)).xz, su = stirUv(at); float ring = su.x > 0.0 && su.x < 1.0 && su.y > 0.0 && su.y < 1.0 ? texture2D(tRing, su).r : 0.0;
           transformed.y += sin(uTime * 1.05 + at.x * 0.9 + at.y * 0.5) * 0.026 + sin(uTime * 0.7 - at.x * 0.5 + at.y * 1.1) * 0.02 + ring * 0.55;
         }` : ""}
+        ${o.flap ? `{ vec3 at = (modelMatrix * vec4(position, 1.0)).xyz; float gust = 0.55 + 0.45 * sin(uTime * 0.9 - at.x * 0.3 - at.z * 0.2); transformed += normal * (sin(uTime * 4.3 + at.x * 2.6 + at.z * 1.7 - at.y * 3.0) * 0.6 + sin(uTime * 7.9 + at.x * 5.1 - at.y * 4.0) * 0.3) * loose * (0.03 + 0.09 * length(uWind)) * gust; }` : ""}
         ${o.sway ? `{
           mat4 im = modelMatrix;
           #ifdef USE_INSTANCING
@@ -117,6 +129,9 @@ export function clay(o: Opt = {}) {
           vec2 push = uWind * (0.35 + gust * 0.65), su = stirUv(root.xz), bent = su.x > 0.0 && su.x < 1.0 && su.y > 0.0 && su.y < 1.0 ? texture2D(tBend, su).xy : vec2(0.0);
           float near = min(1.0, length(bent)) * ${o.sway > 0.2 ? "1.0" : "0.0"};
           push += bent * ${o.sway > 0.2 ? "2.7" : "9.0"};
+          float shiver = 0.0;
+          for (int i = 0; i < 4; i++) { float age = uTime - uKnock[i].z; if (uKnock[i].w > 0.0 && age >= 0.0 && age < 2.6) { float hit = uKnock[i].w * smoothstep(1.25, 0.35, distance(root.xz, uKnock[i].xy)) * exp(-age * 2.5); push += uKnockDir[i] * sin(age * 18.0) * hit * ${o.sway > 0.2 ? "2.6" : "3.4"}; shiver += hit * exp(-age * 1.2); } }
+          transformed += vec3(sin(uTime * 41.0 + position.y * 12.0 + position.x * 7.0), 0.6 * sin(uTime * 47.0 + position.x * 13.0), cos(uTime * 38.0 + position.y * 11.0 + position.z * 9.0)) * 0.055 * shiver * smoothstep(0.7, 1.5, hgt);
           mat3 back = mat3(im);
           transformed += (vec3(push.x, -near * 0.7, push.y) * back) * bend / max(0.2, dot(back[0], back[0]));
         }` : ""}`)
@@ -157,7 +172,7 @@ export function clay(o: Opt = {}) {
             float grid = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
             if (hole * uHeroNdc.z > grid) discard; } }` : ""}`);
   };
-  m.customProgramCacheKey = () => `clay:${o.sway ?? 0}:${!!o.afloat}:${!!o.buried}:${!!o.veil}:${snow}:${!!o.gloss}:${!!o.rim}:${!!o.thin}:${o.detail ? `${o.detail.scale}/${o.detail.bump ?? 0.6}/${o.detail.boards ?? 0}` : ""}:${o.carved ? `${o.carved.grain}/${o.carved.depth}/${o.carved.soft ?? 0}` : ""}:${o.wild ? `${o.wild.rock}/${o.wild.depth}/${o.wild.second.getHexString()}` : ""}:${o.coursed ? JSON.stringify(o.coursed) : ""}`;
+  m.customProgramCacheKey = () => `clay:${o.sway ?? 0}:${!!o.flap}:${!!o.afloat}:${!!o.buried}:${!!o.veil}:${snow}:${!!o.gloss}:${!!o.rim}:${!!o.thin}:${o.detail ? `${o.detail.scale}/${o.detail.bump ?? 0.6}/${o.detail.boards ?? 0}` : ""}:${o.carved ? `${o.carved.grain}/${o.carved.depth}/${o.carved.soft ?? 0}` : ""}:${o.wild ? `${o.wild.rock}/${o.wild.depth}/${o.wild.second.getHexString()}` : ""}:${o.coursed ? JSON.stringify(o.coursed) : ""}`;
   return m;
 }
 
@@ -238,5 +253,44 @@ export function block(w: number, h: number, d: number, r = 0.18) {
 }
 /** A turned solid from a profile of [radius, height]. */
 export function turned(profile: [number, number][], sides = 16) {
-  return new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), sides);
+  // A profile drawn from the top down would come out inside out.
+  const up = profile[0][1] > profile[profile.length - 1][1] ? [...profile].reverse() : profile;
+  return new THREE.LatheGeometry(up.map(([r, y]) => new THREE.Vector2(r, y)), sides);
+}
+/** Parts hung on bones: each corner follows one, or shares itself between a few. */
+export class Build {
+  parts: THREE.BufferGeometry[] = [];
+  add(bone: number, g: THREE.BufferGeometry, blend?: (x: number, y: number, z: number) => [number, number][]) {
+    const n = g.attributes.position.count, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      const w = blend?.(g.attributes.position.getX(i), g.attributes.position.getY(i), g.attributes.position.getZ(i)) ?? [[bone, 1]];
+      w.slice(0, 4).forEach(([b, k], j) => { si[i * 4 + j] = b; sw[i * 4 + j] = k; });
+    }
+    g.setAttribute("skinIndex", new THREE.BufferAttribute(si, 4));
+    g.setAttribute("skinWeight", new THREE.BufferAttribute(sw, 4));
+    this.parts.push(g);
+    return this;
+  }
+}
+export type Station = { p: THREE.Vector3; w: number; h: number };
+const _t = new THREE.Vector3(), _s = new THREE.Vector3(), _n = new THREE.Vector3();
+/** A smooth body drawn through stations, each an oval `w` across and `h` high. `paint` is given how far along (0 to 1), the angle from the top, and the place. */
+export function sweep(at: Station[], rings: number, sides: number, paint: (t: number, a: number, p: THREE.Vector3) => THREE.Color, gloss = 0.3, across = new THREE.Vector3(1, 0, 0)) {
+  const n = (rings + 1) * (sides + 1), pos = new Float32Array(n * 3), col = new Float32Array(n * 3), along = new Float32Array(n), index: number[] = [], last = at.length - 1, path = new THREE.CatmullRomCurve3(at.map((s) => s.p), false, "centripetal");
+  const mix = (t: number, k: "w" | "h") => { const q = t * last, i = Math.min(last - 1, Math.floor(q)), f = q - i, a = at[Math.max(0, i - 1)][k], b = at[i][k], c = at[i + 1][k], d = at[Math.min(last, i + 2)][k]; return Math.max(0.002, 0.5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f * f + (3 * b - a - 3 * c + d) * f * f * f)); };
+  for (let j = 0; j <= rings; j++) {
+    const t = j / rings, p = path.getPoint(t), w = mix(t, "w"), h = mix(t, "h");
+    path.getTangent(t, _t); _s.copy(across).addScaledVector(_t, -across.dot(_t)).normalize(); _n.crossVectors(_t, _s);
+    for (let i = 0; i <= sides; i++) {
+      const a = (i / sides) * Math.PI * 2, k = j * (sides + 1) + i, q = new THREE.Vector3().copy(p).addScaledVector(_s, Math.sin(a) * w).addScaledVector(_n, Math.cos(a) * h), c = paint(t, a > Math.PI ? Math.PI * 2 - a : a, q);
+      q.toArray(pos, k * 3); c.toArray(col, k * 3); along[k] = t;
+      if (j < rings && i < sides) { const b = k + 1, d = k + sides + 1; index.push(k, d, b, b, d, d + 1); }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.setAttribute("gloss", new THREE.BufferAttribute(new Float32Array(n).fill(gloss), 1)); g.setIndex(index); g.computeVertexNormals();
+  // The seam's two edges must agree.
+  const m = g.attributes.normal; for (let j = 0; j <= rings; j++) { const a = j * (sides + 1), b = a + sides; _n.set(m.getX(a) + m.getX(b), m.getY(a) + m.getY(b), m.getZ(a) + m.getZ(b)).normalize(); m.setXYZ(a, _n.x, _n.y, _n.z); m.setXYZ(b, _n.x, _n.y, _n.z); }
+  g.userData.along = along;
+  return g;
 }

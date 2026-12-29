@@ -105,13 +105,16 @@ instead of rasterising it.
 | `cover.ts` | What grows between those plants, by ecology and colourway |
 | `plants.ts`, `walls.ts` | Planting a chunk, crops, bridges, fences, town walls |
 | `stir.ts`, `prints.ts` | A patch round the player that is walked through: ripples and bent grass (two small GPU simulations), and footprints |
-| `life.ts` | Butterflies, fish, crabs, fireflies, dragonflies and mist. Decoration only: nothing here is simulated or can be met |
+| `life.ts` | Butterflies, fish, crabs, fireflies, dragonflies and mist. Like `wild.ts`, decoration only: nothing here is simulated or can be met |
 | `buildings.ts` | One building: its plot, which way its door faces, and which builder makes it |
 | `traditions.ts` | `TRADITIONS`: how each region and date builds, matched on the family name. Later rows override earlier ones |
 | `assemble.ts`, `roofs.ts`, `openings.ts`, `kit.ts` | What those styles are made with: storeys, wings and porches; roofs laid tile by tile; windows, doors and chimneys; blocks, posts and wall finishes |
 | `huts.ts`, `halls.ts`, `monuments.ts`, `worksites.ts` | Builders for what is not a house: tents and round huts, public halls and theatres, temples and churches, workshops, farms, stations and factories |
 | `rooms.ts` | Interiors, from `interiorOf` |
-| `people.ts`, `beasts.ts`, `movers.ts`, `things.ts` | People from `CharacterAppearance`, animals, vehicles and boats, props |
+| `people.ts`, `moves.ts`, `tools.ts` | People from `CharacterAppearance`; `MOVES`, a movement for every pose; and what each job puts in the hand |
+| `beasts.ts`, `quads.ts`, `birds.ts`, `snakes.ts` | Animals: `plans` and `BIRDS` give each species its build, `coatRoles` its breed's colours |
+| `wild.ts`, `finds.ts`, `stirs.ts` | Birds, squirrels, frogs, lizards and bees; what hangs in a tree; and what is shaken loose by a bump or a blow |
+| `movers.ts`, `things.ts` | Vehicles and boats, props |
 | `clay.ts`, `sky.ts`, `air.ts`, `marks.ts` | The shared material, light by the hour, weather and dust, name tags |
 
 No 3D asset is stored. Buildings are modelled in code from the catalogue entry
@@ -121,6 +124,14 @@ does not reach the other. A new family is built by the first row it matches in
 `HUTS`, `HALLS`, `WORKSITES` or `MONUMENTS`, else as a house from `TRADITIONS`;
 add a row when the result is wrong for its place or date. Anything slow goes in
 `Works.later`, so a palace is built over several frames.
+
+People and animals are skinned models posed in code, on springs, with the legs
+solved to reach where each foot is put. The scene still picks the pose and its
+frame; `Person.moment` turns those into a smooth clock, so a hammer lands on
+its own sound. `MOVES` is typed by `CharacterPose`, so a new pose will not
+compile without a movement. `WorldScene.stage()` also passes what was bumped
+into, what people feel and say, and each animal's height off the ground.
+
 Lamplight is a few lines in the shared shader (`clay.ts`), not `PointLight`s, which
 cost half the frame even unlit. Props take their colours from their sprites, and
 one with no builder is turned or padded from its outline (`solids.ts`).
@@ -130,8 +141,8 @@ sewers, mines, tombs, fairs and ship interiors, and at the wheel of a car or on
 a cycle. An error in the view also returns the player to the pixel style.
 
 The interface skin is `src/ui/diorama.css` and `DioramaHud.tsx`.
-`tests/diorama.test.ts` checks that every garment, hat, pose, piece of
-furniture and building family still has a model.
+`tests/diorama.test.ts` checks that every garment, hat, pose, species, piece of
+furniture and building family still has a model, and that no two poses move alike.
 
 ## Checks
 
