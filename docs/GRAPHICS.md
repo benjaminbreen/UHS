@@ -95,8 +95,10 @@ instead of rasterising it.
 | `index.ts` | The view: camera shots, streaming, picking, lamps, when to hand back to 2D |
 | `lens.ts` | The camera rig, and the picture after it: contact shade, tilt-shift, bloom, tone |
 | `relief.ts` | Where each altitude step runs, as one smooth line that the ground, rock and coping share |
-| `cliffs.ts` | Rock faces, coping, end stones, steps up ramps and waterfalls along those lines; stone by `rock` and `edge` |
-| `ground.ts` | Terrain and water, from `topography` |
+| `cliffs.ts` | Built walls where a cell has an `edge`, faced by `masonry()` in `terraces.ts`; also steps up ramps and waterfalls |
+| `crags.ts` | Natural cliffs everywhere else, one shape per `rock`; their break patterns are `WILD` in `clay.ts` |
+| `ground.ts` | Terrain and water, from `topography`: beaches shelve to the waterline, sand and water take the climate's colours |
+| `shores.ts` | Shells, weed, shingle and sea ice along the water, by climate |
 | `swatch.ts` | Turf, earth, setts, stone, straw, boards, plaster and wool, painted by the GPU at start |
 | `plants.ts`, `walls.ts` | Vegetation, crops, bridges, fences, town walls |
 | `houses.ts`, `solids.ts` | Buildings, read from their own sprites |

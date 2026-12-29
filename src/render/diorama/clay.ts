@@ -22,6 +22,31 @@ const CARVE = `
     for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec3 c = i + vec3(float(x), float(y), float(z)), q = c + 0.5 + (vec3(rnd(c), rnd(c + 17.3), rnd(c + 41.7)) - 0.5) * vec3(0.72, 0.5, 0.72); float d = distance(p, q); if (d < a) { b = a; a = d; id = rnd(c + 7.7); } else if (d < b) b = d; }
     return vec4(b - a, id, 0.0, 0.0); }
   float swell(float s) { float k = clamp(s * 2.1, 0.0, 1.0); return sqrt(1.0 - (1.0 - k) * (1.0 - k)); }`;
+/** How each rock breaks, by position in the world: x height, y shade, z how far towards the second colour. */
+const WILD_TOOLS = `
+  float vn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec2 e = vec2(0.0, 1.0);
+    return mix(mix(mix(rnd(i), rnd(i + e.yxx), f.x), mix(rnd(i + e.xyx), rnd(i + e.yyx), f.x), f.y), mix(mix(rnd(i + e.xxy), rnd(i + e.yxy), f.x), mix(rnd(i + e.xyy), rnd(i + e.yyy), f.x), f.y), f.z); }
+  vec2 cell2(vec2 p) { vec2 i = floor(p); float a = 9.0, b = 9.0, id = 0.0;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 c = i + vec2(float(x), float(y)), q = c + 0.5 + (vec2(rnd(vec3(c, 3.1)), rnd(vec3(c, 8.7))) - 0.5) * 0.62; float d = distance(p, q); if (d < a) { b = a; a = d; id = rnd(vec3(c, 5.3)); } else if (d < b) b = d; }
+    return vec2(b - a, id); }
+  vec3 beds(vec3 p, float per, float cut, float wander) { float y = p.y + wander * vn(vec3(p.xz * 0.7, 1.0)), s = y * per + 0.8 * sin(y * 2.3); float id = floor(s), f = fract(s), r = rnd(vec3(id, 2.0, 9.0)), edge = min(f, 1.0 - f), x = cell2(p.xz / (cut * (0.7 + r * 0.8)) + id * 3.7).x;
+    return vec3(r * 0.8 + swell(edge * 1.5) * 0.45 * swell(x * 1.6 + 0.12), mix(0.42, 1.0, smoothstep(0.0, 0.13, edge)) * mix(0.62, 1.0, smoothstep(0.0, 0.07, x)) * (0.84 + 0.3 * r), rnd(vec3(id, 6.0, 1.0))); }`;
+const WILD = {
+  chalk: `float gully = vn(vec3(p.xz * 2.1, p.y * 0.35)), f = p.y * 1.7 + 0.75 * vn(vec3(p.xz * 0.9, 4.0)), dash = smoothstep(0.5, 0.62, vn(vec3(p.xz * 6.0, floor(f) * 5.0))), line = smoothstep(0.06, 0.02, abs(fract(f) - 0.5) + 0.02 * vn(p * 14.0)) * dash, crack = cell2(p.xz * 1.1 + p.y * 0.22).x;
+    return vec3(gully * 1.1 + vn(p * 5.5) * 0.3 - line * 0.12, (0.84 + 0.22 * gully) * mix(0.66, 1.0, smoothstep(0.0, 0.05, crack)), line * 0.8);`,
+  limestone: `vec2 c = cell2(p.xz / 0.62 + 0.22 * vn(vec3(p.xz * 1.5, p.y * 1.6))); float stain = smoothstep(0.5, 0.8, vn(vec3(p.xz * 4.5, p.y * 0.55))), bed = abs(fract(p.y * 1.1 + 0.9 * vn(vec3(p.xz * 0.8, 2.0)) + c.y * 0.35) - 0.5) + 0.3 * step(vn(vec3(p.xz * 2.2, 7.0)), 0.5);
+    return vec3(swell(c.x * 0.75) * 0.9 + vn(p * 3.4) * 0.5 + vn(p * 9.0) * 0.14, (0.82 + 0.3 * c.y) * mix(0.42, 1.0, smoothstep(0.0, 0.16, c.x)) * mix(0.6, 1.0, smoothstep(0.0, 0.05, bed)), stain * 0.6);`,
+  granite: `vec4 c = carve(p / vec3(1.25, 0.8, 1.25)); float moss = smoothstep(0.66, 0.78, vn(p * 3.3)), speck = vn(p * 26.0);
+    return vec3(swell(c.x * 0.62) * 1.2, mix(0.22, 1.0, smoothstep(0.01, 0.1, c.x)) * (0.82 + 0.3 * c.y) * (0.9 + 0.2 * speck), moss * 0.6);`,
+  basalt: `vec2 c = cell2(p.xz / 0.3); float y = p.y * 1.25 + c.y * 5.0, q = smoothstep(1.0, 0.9, abs(fract(y) - 0.5) * 2.0);
+    return vec3(swell(c.x) * mix(0.75, 1.0, q), (0.72 + 0.5 * c.y) * mix(0.22, 1.0, smoothstep(0.01, 0.14, c.x)) * mix(0.55, 1.0, q), c.y * 0.35);`,
+  sandstone: `return beds(p, 4.6, 0.95, 0.16);`,
+  redstone: `vec3 b = beds(p, 3.7, 1.5, 0.12); float varnish = smoothstep(0.55, 0.85, vn(vec3(p.xz * 5.0, p.y * 0.4))); return vec3(b.x, b.y * (1.0 - varnish * 0.34), b.z);`,
+  shale: `vec3 b = beds(p + vec3(0.0, p.x * 0.15 + p.z * 0.1, 0.0), 9.0, 0.5, 0.1); return vec3(b.x * 0.7, b.y, b.z * 0.7);`,
+  laterite: `vec2 c = cell2(p.xz / 0.42 + 0.1 * sin(p.y * 3.0)); float b = vn(vec3(p.xz * 0.6, p.y * 5.0));
+    return vec3(swell(c.x * 0.6) * 1.15 + b * 0.12, mix(0.5, 1.0, smoothstep(0.0, 0.3, c.x)) * (0.86 + 0.24 * c.y), smoothstep(0.45, 0.8, b) * 0.6);`,
+};
+export type Wild = keyof typeof WILD;
 export const lampUniforms = { uLamp: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4()) }, uLamps: { value: 0 } };
 export const lampGlsl = `uniform vec4 uLamp[${LAMPS}]; uniform int uLamps;
   vec3 lamplight(vec3 at, vec3 n, vec3 paint) { vec3 sum = vec3(0.0); for (int i = 0; i < ${LAMPS}; i++) { if (i >= uLamps) break; vec3 l = uLamp[i].xyz - at; float d = length(l), near = max(0.0, 1.0 - d / 6.5); sum += (0.25 + 0.75 * max(0.0, dot(n, (viewMatrix * vec4(l / max(d, 0.001), 0.0)).xyz))) * near * near * uLamp[i].w / (0.55 + d * d * 0.42); } return paint * sum * vec3(1.0, 0.6, 0.27); }`;
@@ -37,6 +62,10 @@ type Opt = {
   double?: boolean;
   /** Cut into rounded blocks of this size, with fine dark joints, by position in the world. */
   carved?: { grain: [number, number, number]; depth: number; soft?: number };
+  /** Left as nature broke it. `second` is the colour of its bands, stains or lichen. */
+  wild?: { rock: Wild; depth: number; second: THREE.Color };
+  /** Laid in courses. Needs a `bond` attribute: how far along its tile's edge, and a number for the corner at each end. */
+  coursed?: { /** Courses to a unit of height, and blocks to a tile. */ rows: number; per: number; bevel: number; depth: number; mortar: THREE.Color; /** How much one block differs from the next. */ mottle: number };
   /** A texture laid on by world position, so it runs true across every piece. */
   detail?: { map: THREE.Texture; relief: THREE.Texture; scale: number; bump?: number; /** Boards to a tile, each cut from its own part of the tree. */ boards?: number };
   /** Thin enough for light to come through: leaves and blades. */
@@ -45,6 +74,7 @@ type Opt = {
   rim?: boolean; emissive?: THREE.Texture; colour?: THREE.ColorRepresentation; gloss?: boolean;
 };
 
+const rgb = (c: THREE.Color) => `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
 /** The one toy material: painted resin under a softbox. */
 export function clay(o: Opt = {}) {
   const m = new THREE.MeshStandardMaterial({
@@ -58,9 +88,9 @@ export function clay(o: Opt = {}) {
     Object.assign(s.uniforms, shared, lampUniforms);
     if (o.detail) Object.assign(s.uniforms, { tDetail: { value: o.detail.map }, tDetailN: { value: o.detail.relief } });
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", `#include <common>\nuniform float uTime; uniform vec2 uWind; uniform vec3 uHero; varying vec3 vWorld; varying vec3 vUp;${o.gloss ? "attribute float gloss; varying float vGloss;" : ""}`)
+      .replace("#include <common>", `#include <common>\nuniform float uTime; uniform vec2 uWind; uniform vec3 uHero; varying vec3 vWorld; varying vec3 vUp;${o.gloss ? "attribute float gloss; varying float vGloss;" : ""}${o.coursed ? "attribute vec3 bond; varying vec3 vBond;" : ""}`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
-        ${o.gloss ? "vGloss = gloss;" : ""}
+        ${o.gloss ? "vGloss = gloss;" : ""}${o.coursed ? "vBond = bond;" : ""}
         ${o.sway ? `{
           mat4 im = modelMatrix;
           #ifdef USE_INSTANCING
@@ -86,16 +116,22 @@ export function clay(o: Opt = {}) {
     // A leaf is lit the same from either side; flipping its normal turns the far side black.
     if (o.thin) s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin.replace(/gl_FrontFacing \? 1\.0 : - ?1\.0/, "1.0"));
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", `#include <common>\n${lampGlsl}\nuniform float uSnow; uniform float uWet; uniform float uDay; uniform vec4 uHeroNdc; uniform vec3 uHero; varying vec3 vWorld; varying vec3 vUp;${o.gloss ? "varying float vGloss;" : ""}${o.detail ? "uniform sampler2D tDetail, tDetailN;" : ""}${o.carved ? CARVE : ""}`)
+      .replace("#include <common>", `#include <common>\n${lampGlsl}\nuniform float uSnow; uniform float uWet; uniform float uDay; uniform vec4 uHeroNdc; uniform vec3 uHero; varying vec3 vWorld; varying vec3 vUp;${o.gloss ? "varying float vGloss;" : ""}${o.detail ? "uniform sampler2D tDetail, tDetailN;" : ""}${o.carved || o.wild || o.coursed ? CARVE : ""}${o.wild ? `${WILD_TOOLS} vec3 wild(vec3 p) { ${WILD[o.wild.rock]} }` : ""}${o.coursed ? "varying vec3 vBond;" : ""}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         ${o.carved ? `vec3 grain = vec3(${o.carved.grain.map((v) => v.toFixed(3)).join(", ")}); vec4 cut = carve(vWorld / grain); float joint = smoothstep(0.012, ${(0.075 + (o.carved.soft ?? 0)).toFixed(3)}, cut.x), brow = smoothstep(0.02, 0.42, cut.x);
           diffuseColor.rgb *= mix(vec3(0.2, 0.13, 0.15), vec3(1.0), joint) * (0.8 + cut.y * 0.4) * mix(vec3(0.74, 0.66, 0.66), vec3(1.1, 1.05, 1.0), brow);` : ""}
+        ${o.wild ? `vec3 rough = wild(vWorld); float worn = smoothstep(0.55, 0.95, normalize(vUp).y) * ${o.wild.rock === "basalt" ? "0.3" : "0.8"}; rough.y = mix(rough.y, 0.96, worn); diffuseColor.rgb = mix(diffuseColor.rgb, ${rgb(o.wild.second)} * (0.4 + 0.6 * diffuseColor.r / max(diffuseColor.r, 0.35)), rough.z) * mix(vec3(0.3, 0.2, 0.24), vec3(1.0), smoothstep(0.1, 0.9, rough.y)) * (0.35 + 0.65 * rough.y);` : ""}
+        ${o.coursed ? `float lift = floor(vWorld.y * ${o.coursed.rows.toFixed(2)}), odd = mod(lift, 2.0), along = vBond.x * ${o.coursed.per.toFixed(1)} + 0.5 * odd, nth = floor(along); vec2 inside = vec2(fract(along), fract(vWorld.y * ${o.coursed.rows.toFixed(2)})), gap2 = min(inside, 1.0 - inside) / vec2(${o.coursed.per.toFixed(1)}, ${o.coursed.rows.toFixed(2)}); float gap = min(gap2.x, gap2.y);
+          float whose = odd > 0.5 && nth < 0.5 ? vBond.y : odd > 0.5 && nth > ${(o.coursed.per - 0.5).toFixed(1)} ? vBond.z : vBond.y * 0.37 + vBond.z * 0.61 + nth * 0.173, own = rnd(vec3(whose * 91.0, lift, 4.0));
+          float bed = smoothstep(${(o.coursed.bevel * 0.35).toFixed(4)}, ${o.coursed.bevel.toFixed(4)}, gap); diffuseColor.rgb = mix(${rgb(o.coursed.mortar)} * (0.35 + 0.65 * smoothstep(0.0, 0.35, diffuseColor.g)), diffuseColor.rgb * (1.0 + (own - 0.5) * ${o.coursed.mottle.toFixed(2)}) * vec3(1.0, 1.0 - (fract(own * 7.0) - 0.5) * ${(o.coursed.mottle * 0.22).toFixed(3)}, 1.0 - (fract(own * 13.0) - 0.5) * ${(o.coursed.mottle * 0.3).toFixed(3)}), bed);` : ""}
         ${o.detail ? `vec3 face = abs(normalize(vUp)); vec2 duv = (face.y > 0.6 ? vWorld.xz : face.x > face.z ? vWorld.zy : vWorld.xy) * ${o.detail.scale.toFixed(3)}; ${o.detail.boards ? `{ float board = floor(vWorld.z * ${o.detail.boards.toFixed(1)}); duv += vec2(fract(sin(board * 12.9898) * 43758.5), board * 0.371); }` : ""} diffuseColor.rgb *= texture2D(tDetail, duv).rgb * 1.12;` : ""}
         ${snow ? `{ float drift = smoothstep(0.45, 0.8, normalize(vUp).y + (sin(vWorld.x * 3.1) * sin(vWorld.z * 2.7)) * 0.08) * uSnow; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.97), drift); }` : ""}`)
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
         ${o.gloss ? "roughnessFactor = mix(0.86, 0.14, vGloss);" : "roughnessFactor *= 1.0 - uWet * 0.35 * smoothstep(0.3, 0.9, vUp.y);"}`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
         ${o.carved ? `{ float e = 0.035; vec3 p = vWorld; float h0 = swell(cut.x), hx = swell(carve((p + vec3(e, 0.0, 0.0)) / grain).x), hy = swell(carve((p + vec3(0.0, e, 0.0)) / grain).x), hz = swell(carve((p + vec3(0.0, 0.0, e)) / grain).x); vec3 g = vec3(hx - h0, hy - h0, hz - h0) / e * ${o.carved.depth.toFixed(3)}, wn = normalize(vUp); g -= wn * dot(g, wn); normal = normalize((viewMatrix * vec4(normalize(wn - g), 0.0)).xyz); }` : ""}
+        ${o.wild ? `{ float e = 0.03; vec3 p = vWorld, g = vec3(wild(p + vec3(e, 0.0, 0.0)).x - rough.x, wild(p + vec3(0.0, e, 0.0)).x - rough.x, wild(p + vec3(0.0, 0.0, e)).x - rough.x) / e * ${o.wild.depth.toFixed(3)}, wn = normalize(vUp); g -= wn * dot(g, wn); normal = normalize((viewMatrix * vec4(normalize(wn - g * (1.0 - worn * 0.7)), 0.0)).xyz); }` : ""}
+        ${o.coursed ? `{ vec3 wn = normalize(vUp), run = normalize(cross(wn, vec3(0.0, 1.0, 0.0)) + 1e-4); float fall = (1.0 - smoothstep(0.0, ${(o.coursed.bevel * 1.7).toFixed(4)}, gap)) * ${o.coursed.depth.toFixed(2)}; vec3 tip = gap2.x < gap2.y ? run * (inside.x < 0.5 ? -1.0 : 1.0) : vec3(0.0, inside.y < 0.5 ? -1.0 : 1.0, 0.0); normal = normalize((viewMatrix * vec4(normalize(wn + tip * fall), 0.0)).xyz); }` : ""}
         ${o.detail ? `{ vec3 b = texture2D(tDetailN, duv).xyz * 2.0 - 1.0; vec3 t1 = face.y > 0.6 || face.z > face.x ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0), t2 = face.y > 0.6 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0); normal = normalize(normal + (viewMatrix * vec4(t1 * b.x + t2 * b.y, 0.0)).xyz * ${(o.detail.bump ?? 0.6).toFixed(2)}); }` : ""}`)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
         if (uLamps > 0) totalEmissiveRadiance += lamplight(vWorld, normal, diffuseColor.rgb);
@@ -108,7 +144,7 @@ export function clay(o: Opt = {}) {
             float grid = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
             if (hole * uHeroNdc.z > grid) discard; } }` : ""}`);
   };
-  m.customProgramCacheKey = () => `clay:${o.sway ?? 0}:${!!o.veil}:${snow}:${!!o.gloss}:${!!o.rim}:${!!o.thin}:${o.detail ? `${o.detail.scale}/${o.detail.bump ?? 0.6}/${o.detail.boards ?? 0}` : ""}:${o.carved ? `${o.carved.grain}/${o.carved.depth}/${o.carved.soft ?? 0}` : ""}`;
+  m.customProgramCacheKey = () => `clay:${o.sway ?? 0}:${!!o.veil}:${snow}:${!!o.gloss}:${!!o.rim}:${!!o.thin}:${o.detail ? `${o.detail.scale}/${o.detail.bump ?? 0.6}/${o.detail.boards ?? 0}` : ""}:${o.carved ? `${o.carved.grain}/${o.carved.depth}/${o.carved.soft ?? 0}` : ""}:${o.wild ? `${o.wild.rock}/${o.wild.depth}/${o.wild.second.getHexString()}` : ""}:${o.coursed ? JSON.stringify(o.coursed) : ""}`;
   return m;
 }
 

@@ -4,10 +4,13 @@ import { beardStyles, garments, hairdresses, hairStyles, headwear, leggings, typ
 import type { TopographyCell } from "../src/core/topography";
 import { Beast } from "../src/render/diorama/beasts";
 import { buildCliffs } from "../src/render/diorama/cliffs";
+import { strew } from "../src/render/diorama/shores";
+import { masonry, type EdgeStyle } from "../src/content/settlements/terraces";
+import type { WorldSetting } from "../src/content/geography/types";
 import { elevation, surfaceHeight, TIER } from "../src/render/diorama/ground";
 import { mover } from "../src/render/diorama/movers";
 import { Person } from "../src/render/diorama/people";
-import { plantMould } from "../src/render/diorama/plants";
+import { plantMould, Press } from "../src/render/diorama/plants";
 import { buildRoom } from "../src/render/diorama/rooms";
 import { thing } from "../src/render/diorama/things";
 import { defaultLiveGraphicsSettings } from "../src/render/live-graphics";
@@ -89,5 +92,39 @@ describe("diorama view", () => {
     for (const _ of buildCliffs(cell, 0, 0, "summer", group)) void _;
     finite(group);
     expect(group.children.some((m) => m instanceof THREE.Mesh && (m.material as THREE.Material).transparent)).toBe(true);
+  });
+  it("walls a step in town and leaves it as rock outside", () => {
+    const names = (edge?: EdgeStyle, rock: TopographyCell["rock"] = "basalt") => {
+      const cell = (_x: number, y: number): TopographyCell => ({ height: y < 4 ? 1 : 0, surface: "grass", rock, ...(edge && { edge }) }), group = new THREE.Group();
+      for (const _ of buildCliffs(cell, 0, 0, "summer", group)) void _;
+      finite(group);
+      return group.children.map((m) => m.name);
+    };
+    expect(names()).toContain("press:column");
+    expect(names("ashlar")).not.toContain("press:column");
+    for (const rock of ["chalk", "limestone", "granite", "sandstone", "redstone", "shale", "laterite"] as const) expect(names(undefined, rock).length).toBeGreaterThan(2);
+  });
+  it("faces town walls by place and date", () => {
+    const at = (culture: WorldSetting["culture"], lon: number, lat: number, year: number, edge: EdgeStyle = "rubble") => masonry({ culture, lon, lat, year, settlement: "city" } as WorldSetting, edge);
+    expect(at("european", 23.7, 38, -430, "ashlar")).toBe("marble");
+    expect(at("european", 12.5, 41.9, 100, "ashlar")).toBe("travertine");
+    expect(at("andean", -72, -13.5, 1500)).toBe("fitted-andesite");
+    expect(at("mesoamerican", -99, 19.4, 1500)).toBe("lime-stucco");
+    expect(at("east-asian", 135.7, 35, 1650)).toBe("ishigaki");
+    expect(at("east-asian", 116.4, 39.9, 1650)).toBe("grey-brick");
+    expect(at("south-asian", 78, 27.2, 1640)).toBe("red-sandstone");
+    expect(at("west-central-african", -3, 16.8, 1400, "adobe")).toBe("banco");
+    expect(at("european", -2, 53.5, 1850, "brick")).toBe("brick");
+    expect(at("east-asian", 116.4, 39.9, 1990, "concrete")).toBe("concrete");
+  });
+  it("shelves a beach down to the water and strews it by climate", () => {
+    const shore = (ecology: "tropical-woodland" | "tundra") => (_x: number, y: number): TopographyCell => ({ height: 0, surface: y > 7 ? "water" : "sand", rock: "granite", habitat: { ecology } as TopographyCell["habitat"], waterVisual: { distance: 7.5 - y, kind: "sea", ecology, shoreWidth: 5, flow: [0, 0], frozenMargin: false } }), cell = shore("tundra");
+    const down = [2.5, 5.5, 7, 7.9].map((y) => surfaceHeight(cell, 8.5, y));
+    expect(down).toEqual([...down].sort((a, b) => b - a));
+    expect(down[0] - down[3]).toBeGreaterThan(0.25);
+    const lying = (eco: Parameters<typeof shore>[0]) => { const press = new Press(), group = new THREE.Group(); for (let i = 0; i < 6; i++) for (const _ of strew(shore(eco), i, 0, press)) void _; press.flush(group); finite(group); return group.children.map((m) => m.name).join(); };
+    expect(lying("tundra")).toMatch(/floe/);
+    expect(lying("tropical-woodland")).toMatch(/starfish|scallop|conch|coral/);
+    expect(lying("tropical-woodland")).not.toMatch(/floe/);
   });
 });

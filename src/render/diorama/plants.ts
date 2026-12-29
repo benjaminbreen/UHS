@@ -17,6 +17,20 @@ const mats = {
 const made: Partial<Record<keyof typeof mats, THREE.Material>> = {};
 export const mat = (k: keyof typeof mats) => (made[k] ??= mats[k]());
 
+/** One palm leaf: a rib that arches over, hung with a comb of narrow leaflets down each side. */
+function frond(turn: number, rise: number, long: number, dark: THREE.Color, light: THREE.Color) {
+  const out: THREE.BufferGeometry[] = [], n = 12, at = v3(0, 0, 0), up = v3(0, 1, 0), m = new THREE.Matrix4();
+  for (let i = 0; i < n; i++) {
+    const s = i / (n - 1), angle = rise - s * s * 1.75 - s * 0.35, along = v3(Math.cos(angle), Math.sin(angle), 0), size = 0.2 + 0.52 * Math.sin(Math.PI * Math.min(1, 0.16 + s * 0.8));
+    at.addScaledVector(along, long / n);
+    for (const side of i === n - 1 ? [0] : [-1, 1]) {
+      const dir = along.clone().multiplyScalar(side ? 0.62 : 1).add(v3(0, side ? -0.34 - s * 0.3 : -0.2, side)).normalize(), face = up.clone().addScaledVector(dir, -dir.y).normalize();
+      out.push(blade(0, 0, size, 0.105, 0.14, 0, dark.clone().lerp(light, 0.1 + s * 0.2), dark.clone().lerp(light, 0.55 + s * 0.4), 0.5, 3).applyMatrix4(m.makeBasis(dir.clone().cross(face), dir, face).setPosition(at)));
+    }
+  }
+  const rib = part(tube(0.35, 1, 6), light.clone().lerp(new THREE.Color("#c9b35a"), 0.4), [0, 0.32, 0], [0, 0, 0], [0.035, 0.64, 0.035], 0.4).rotateZ(rise - Math.PI / 2);
+  return [...out, rib].map((g) => g.rotateY(turn));
+}
 /** Points spread evenly over a ball. */
 function spread(n: number, i: number) {
   const y = 1 - ((i + 0.5) / n) * 2, r = Math.sqrt(1 - y * y), a = i * 2.3999632;
@@ -119,7 +133,7 @@ const barkOf = (p?: Pixels) => {
 };
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
-function rock(seed: number, colour: THREE.Color, flat = 0.72) {
+export function rock(seed: number, colour: THREE.Color, flat = 0.72) {
   const g = new THREE.IcosahedronGeometry(1, 2), p = g.attributes.position, d = v3(0, 0, 0);
   const planes = Array.from({ length: 9 }, (_, i) => ({ n: v3(hash(i, seed, 1) - 0.5, hash(i, seed, 2) - 0.35, hash(i, seed, 3) - 0.5).normalize(), k: 0.68 + hash(i, seed, 4) * 0.22 }));
   for (let i = 0; i < p.count; i++) {
@@ -169,12 +183,11 @@ const tree = {
     return out;
   },
   palm(p: Pixels | undefined, seed: number, short: boolean) {
-    const [dark, light] = greens(p, "#1c6b2f", "#8ccb3f"), H = short ? 1.7 : 4.6, out = [trunk(H, 0.17, barkOf(p), short ? 0.1 : 0.5)], top = short ? 0.1 : 0.4;
-    for (let i = 0; i < 11; i++) {
-      const g = blade(0, 0, 1.15, short ? 0.62 : 0.46, 1.9 + hash(i, seed) * 0.4, (i / 11) * Math.PI * 2, dark, light, 0.5, 6);
-      out.push(g.translate(top, H - 0.08, 0));
-    }
-    if (!short) for (let i = 0; i < 4; i++) out.push(part(ball(8, 6), "#8a5a2c", [top + Math.cos(i * 1.6) * 0.2, H - 0.18, Math.sin(i * 1.6) * 0.2], [0, 0, 0], 0.14, 0.5));
+    const [d, l] = greens(p, "#1c6b2f", "#8ccb3f"), dark = d.lerp(new THREE.Color("#17602e"), 0.6), light = l.lerp(new THREE.Color("#86c943"), 0.6);
+    if (short) return [trunk(1.7, 0.17, barkOf(p), 0.1), ...Array.from({ length: 11 }, (_, i) => blade(0, 0, 1.15, 0.62, 1.9 + hash(i, seed) * 0.4, (i / 11) * Math.PI * 2, dark, light, 0.5, 6).translate(0.1, 1.62, 0))];
+    const H = 4.6, bark = barkOf(p).lerp(new THREE.Color("#a98c66"), 0.6), out = [trunk(H, 0.15, bark, 0.5)];
+    for (let i = 0; i < 13; i++) out.push(...frond(i * 2.39996, 0.95 - (i / 13) * 1.15 + hash(i, seed) * 0.12, 1.85 + hash(i, seed, 2) * 0.35, dark, light).map((g) => g.translate(0.4, H - 0.06, 0)));
+    for (let i = 0; i < 5; i++) out.push(part(ball(9, 7), i % 2 ? "#7a4e28" : "#5f8a34", [0.4 + Math.cos(i * 1.26) * 0.2, H - 0.2, Math.sin(i * 1.26) * 0.2], [0, 0, 0], [0.12, 0.14, 0.12], 0.55));
     return out;
   },
   bamboo(seed: number) {
@@ -195,7 +208,7 @@ const tree = {
 };
 
 /** The model for a plant or stone the 2D world names by its sprite. */
-export function plantMould(name: string, p: Pixels | undefined, variant: number): { parts: THREE.BufferGeometry[]; mat: keyof typeof mats } | undefined {
+export function plantMould(name: string, p: Pixels | undefined, variant: number, tone?: THREE.Color): { parts: THREE.BufferGeometry[]; mat: keyof typeof mats } | undefined {
   const seed = (seedOf(name) + variant * 977) % 100000;
   if (/grass-tuft|tussock|nature-grass|sedge/.test(name)) {
     const dry = /dry/.test(name), low = new THREE.Color(dry ? "#6b5418" : "#083a26"), high = new THREE.Color(dry ? "#f3de7c" : "#83d957"), parts: THREE.BufferGeometry[] = [];
@@ -217,7 +230,7 @@ export function plantMould(name: string, p: Pixels | undefined, variant: number)
   if (/acorn/.test(name)) return { parts: Array.from({ length: 6 }, (_, i) => part(ball(9, 7), i % 3 ? "#b5763a" : "#7f9a3c", [Math.cos(i * 2.4) * 0.2, 0.06, Math.sin(i * 2.4) * 0.2], [0, i, 0.6], [0.07, 0.09, 0.07], 0.7)), mat: "solid" };
   if (/fungi|mushroom/.test(name)) return { parts: [0, 1, 2].flatMap((i) => { const s = 0.75 + hash(i, seed) * 0.5, x = Math.cos(i * 2.2) * 0.17, z = Math.sin(i * 2.2) * 0.17; return [part(tube(0.8, 1), "#f3e6cf", [x, 0.09 * s, z], [0, 0, 0], [0.05 * s, 0.18 * s, 0.05 * s], 0.4), part(new THREE.SphereGeometry(1, 12, 6, 0, 7, 0, 1.6), i ? "#d9583b" : "#c98a4b", [x, 0.15 * s, z], [0, 0, 0], [0.14 * s, 0.12 * s, 0.14 * s], 0.8)]; }), mat: "solid" };
   if (/^rock$|nature-(rock|boulder|stone|outcrop|pebble)|boulder/.test(name)) {
-    const c = p ? toy(bodyColour(p), 1.05, 1.05) : new THREE.Color("#9b9a94"), big = Math.min(1.5, Math.max(0.42, (p?.w ?? 20) / 36));
+    const c = (p ? toy(bodyColour(p), 1.05, 1.05) : new THREE.Color("#9b9a94")).lerp(tone ?? new THREE.Color(), tone ? 0.85 : 0), big = Math.min(1.5, Math.max(0.42, (p?.w ?? 20) / 36));
     return { parts: [rock(seed, c).scale(big * 0.66, big * 0.66, big * 0.6).translate(0, big * 0.22, 0), rock(seed + 5, c).scale(big * 0.3, big * 0.3, big * 0.3).translate(big * 0.55, big * 0.08, big * 0.2)], mat: "solid" };
   }
   if (/^log$|nature-log|fallen/.test(name)) return { parts: [part(tube(1, 1, 12), "#8a5c37", [0, 0.2, 0], [0, 0.3, Math.PI / 2], [0.21, 1.4, 0.21], 0.15), part(tube(1, 1, 12), "#e2b980", [0, 0.2, 0], [0, 0.3, Math.PI / 2], [0.17, 1.42, 0.17], 0.2)], mat: "solid" };
@@ -321,6 +334,8 @@ export const place = (x: number, y: number, z: number, turn = 0, s: number | [nu
 export type Garden = {
   sample: TopographySample; season: string; year: number; sprite: Sprite;
   decoration(x: number, z: number): { sprite: string; id: string } | undefined;
+  /** What colour a kind of rock is. */
+  stone(rock: NonNullable<TopographyCell["rock"]>): THREE.Color;
   tile(x: number, z: number): { cut?: unknown; dug?: unknown; stage?: unknown; picked?: unknown; trodden?: unknown } | undefined;
 };
 /** Everything growing, lying or laid along a ledge in one chunk. Returns what it could not model. */
@@ -337,7 +352,8 @@ export function* dress(near: TopographySample, cx: number, cz: number, g: Garden
         const tuft = /grass-tuft/.test(d.sprite), px = 0.5 + (tuft ? (r(1) - 0.5) * 0.4 : (r(1) - 0.5) * 0.16), pz = 0.5 + (tuft ? (r(2) - 0.5) * 0.4 : 0.08);
         const name = g.season === "autumn" || g.season === "spring" || g.season === "winter" ? seasonal(d.sprite, g) : d.sprite, variant = Math.floor(r(3) * 3), size = tuft ? 0.8 + r(4) * 0.35 : 0.9 + r(4) * 0.22;
         const turf = tuft ? turfColour(c, g.season) : undefined;
-        const ok = press.put(`${name}:${variant}`, () => plantMould(name, g.sprite(name) ?? g.sprite(d.sprite), variant), place(x + px, y(px, pz) - 0.03, z + pz, r(5) * 6.28, size),
+        const stone = c.rock && /^rock$|nature-(rock|boulder|stone|outcrop|pebble)|boulder/.test(name) ? c.rock : undefined;
+        const ok = press.put(`${name}:${variant}:${stone ?? ""}`, () => plantMould(name, g.sprite(name) ?? g.sprite(d.sprite), variant, stone && g.stone(stone)), place(x + px, y(px, pz) - 0.03, z + pz, r(5) * 6.28, size),
           turf ? new THREE.Color(0.75 + turf[0] * 0.55, 0.72 + turf[1] * 0.46, 0.8 + turf[2] * 0.5) : new THREE.Color().setScalar(0.92 + r(6) * 0.16));
         if (!ok) rest.push({ sprite: d.sprite, id: d.id, x: x + 0.5, z: z + 0.55 });
       }

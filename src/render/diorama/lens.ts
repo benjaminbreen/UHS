@@ -36,7 +36,7 @@ const BOKEH = `uniform sampler2D tMap; uniform vec2 uPixel; uniform float uRadiu
     for (int i = 1; i < 34; i++) { float r = sqrt(float(i) / 34.0), a = float(i) * 2.3999632; vec4 s = texture2D(tMap, uv0 + vec2(cos(a), sin(a)) * r * uRadius * uPixel);
       float k = smoothstep(r - 0.22, r + 0.1, s.a); k *= 1.0 + dot(s.rgb, vec3(0.33)) * 0.35; sum += s.rgb * k; w += k; far = max(far, s.a * step(r, s.a) * 0.75); }
     gl_FragColor = vec4(sum / w, max(c.a, far)); }`;
-const BRIGHT = `uniform sampler2D tMap; varying vec2 uv0; void main() { vec3 c = texture2D(tMap, uv0).rgb; float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(0.85, 2.0, l), 1.0); }`;
+const BRIGHT = `uniform sampler2D tMap; varying vec2 uv0; void main() { vec3 c = texture2D(tMap, uv0).rgb; float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(1.15, 2.6, l), 1.0); }`;
 const GAUSS = `uniform sampler2D tMap; uniform vec2 uStep; varying vec2 uv0; void main() { vec3 s = vec3(0.0); float w = 0.0; for (int i = -6; i <= 6; i++) { float k = exp(-float(i * i) * 0.085); s += texture2D(tMap, uv0 + uStep * float(i)).rgb * k; w += k; } gl_FragColor = vec4(s / w, 1.0); }`;
 const FINISH = `uniform sampler2D tMap, tSoft, tGlow; uniform float uNight, uExposure, uVibrance, uVignette, uWipe, uFlash; uniform vec2 uCentre; uniform float uAspect; uniform vec3 uCool, uWarm; varying vec2 uv0;
   // Khronos neutral: holds a paint's own hue until it is truly bright.

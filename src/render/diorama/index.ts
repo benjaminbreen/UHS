@@ -4,12 +4,14 @@ import type { Place } from "../../core/types";
 import type { WorldScene } from "../WorldScene";
 import { LAMPS, lampUniforms, shared, studio } from "./clay";
 import { paintWith } from "./swatch";
-import { buildGround, CHUNK, depthInto, elevation, groundTint, patch, surfaceHeight, TIER, WATERLINE } from "./ground";
+import { buildGround, CHUNK, depthInto, elevation, groundTint, patch, surfaceHeight, TIER, WATERLINE, waterTint } from "./ground";
 import { Lens, Rig, type Shot } from "./lens";
 import { bleed, painted, paintTexture, readFrame, type Pixels } from "./pixels";
 import { Air } from "./air";
 import { Beast } from "./beasts";
 import { buildCliffs } from "./cliffs";
+import { looseStone } from "./crags";
+import { strew } from "./shores";
 import { house, lampLit } from "./houses";
 import { Marks } from "./marks";
 import { mover, MOVER } from "./movers";
@@ -246,6 +248,7 @@ export class Diorama {
     this.chunks.clear();
     this.rig.cut();
     groundTint("#b98a5c", "#d6cbb5");
+    waterTint(world.pack.setting?.environment?.ecology ?? "");
   }
   private drop(c: Chunk) {
     this.world.remove(c.group);
@@ -297,9 +300,12 @@ export class Diorama {
   }
   private *layChunk({ key, cx, cz }: { key: string; cx: number; cz: number }) {
     const st = this.st, e = st.runtime.engine, w = e.world, stamp = this.stamp(key), near = patch(w.topography!, cx, cz);
-    const garden: Garden = { sample: w.topography!, season: st.season, year: w.pack.setting?.year ?? 1500, sprite: this.pixels, decoration: (x, z) => w.decoration(x, z), tile: (x, z) => e.state.tiles?.[`${x},${z}`] as never };
+    const garden: Garden = { sample: w.topography!, season: st.season, year: w.pack.setting?.year ?? 1500, sprite: this.pixels, decoration: (x, z) => w.decoration(x, z), stone: looseStone, tile: (x, z) => e.state.tiles?.[`${x},${z}`] as never };
     const group = yield* buildGround(near, cx, cz, st.season), rest = yield* dress(near, cx, cz, garden, group), wall = this.walls.get(key);
-    yield* buildCliffs(near, cx, cz, st.season, group);
+    yield* buildCliffs(near, cx, cz, st.season, group, w.pack.setting);
+    const beach = new Press();
+    yield* strew(near, cx, cz, beach);
+    beach.flush(group);
     if (wall) { const press = new Press(); for (const p of wall) wallPiece(press, p, elevation(w.topography!, p.x + 0.5, p.y + 0.5)); press.flush(group); }
     for (const r of rest) { yield; const m = this.model3d(r.sprite); m.position.set(r.x, surfaceHeight(near, r.x, r.z), r.z); group.add(m); }
     const old = this.chunks.get(key);
