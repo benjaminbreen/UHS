@@ -20,6 +20,7 @@ import { formatHistoricalYear } from "../../core/calendar";
 import { mediterraneanInsulaFrames } from "../graphics/mediterranean-buildings";
 import { casaHouses, casaLook } from "../graphics/iberian-houses";
 import { euroHouses, euroLook } from "../graphics/european-houses";
+import { bazaarHouses } from "../graphics/bazaar-houses";
 import { straitsHouses } from "../graphics/straits-houses";
 import type { Pack } from "../../core/types";
 import type { WorldSetting } from "./types";
@@ -309,11 +310,11 @@ export function packForSetting(setting: WorldSetting): Pack {
   const vernacular = vernacularHouses(setting);
   const casa = casaHouses(setting);
   const euro = euroHouses(setting);
-  const straits = casa.length ? [] : straitsHouses(setting);
+  const rows = casa.length ? [] : [...straitsHouses(setting), ...bazaarHouses(setting)];
   const buildings = prehistoric
     ? prehistoric
-    : straits.length
-      ? straits
+    : rows.length
+      ? rows
     : modernCity
       ? [...casa, ...modernFlatFrontKit(setting)]
       : casa.length

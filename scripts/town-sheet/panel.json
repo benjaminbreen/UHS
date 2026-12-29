@@ -511,5 +511,10 @@
     "query": "Buenos Aires 1955",
     "radius": 56,
     "centre": "square"
-  }
+  },
+  {"name": "mangaluru-1921", "query": "A merchant in Mangaluru, 1921", "centre": "square", "radius": 44},
+  {"name": "mumbai-1910", "query": "A merchant in Mumbai, 1910", "centre": "square", "radius": 44},
+  {"name": "lahore-1910", "query": "A merchant in Lahore, 1910", "centre": "square", "radius": 44},
+  {"name": "kolkata-1900", "query": "A merchant in Kolkata, 1900", "centre": "square", "radius": 44},
+  {"name": "madurai-1900", "query": "A merchant in Madurai, 1900", "centre": "square", "radius": 44}
 ]

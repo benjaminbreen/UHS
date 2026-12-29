@@ -232,6 +232,9 @@ export const modernForms: UrbanFormRule[] = [
   },
   {
     id: "old-city-and-civil-lines",
+    // Close behind the street row, gullies of lower houses.
+    backs: 1,
+    alleys: 0.6,
     label: "Old city, civil lines and housing colonies",
     culture: "south-asian",
     from: 1880,
@@ -242,7 +245,7 @@ export const modernForms: UrbanFormRule[] = [
     regularity: 0.35,
     courts: 0.45,
     deadEnds: 0.3,
-    tiers: [5, 2, 1],
+    tiers: [4, 2, 1],
     storeys: 4,
     gates: 4,
     wall: "none",
@@ -256,7 +259,7 @@ export const modernForms: UrbanFormRule[] = [
     ],
     squares: 1,
     verge: 2,
-    greenSpaces: 0.1,
+    greenSpaces: 0.05,
     furniture: ["lamp", "tree"],
     square: { focus: "statue", corners: ["tree", "bench"], hearth: "hidden" },
     evidence: {

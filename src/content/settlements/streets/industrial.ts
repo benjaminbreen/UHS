@@ -37,8 +37,20 @@ const styledMotor = (square: "baldosa" | "calcada" | "ashlar" | "terracotta" | "
   square: [square],
   footway: [footway],
 });
+/** Before asphalt, and on side streets long after it: crushed stone rolled into
+ * the earth, with a paved walk in front of the houses. A lane is all walk. */
+const metalled = (
+  footway: "brick" | "slab" | "ashlar",
+  square: "baldosa" | "ashlar" | "terracotta" | "slab" = "slab",
+): StreetPalette => ({
+  main: ["macadam"],
+  local: ["macadam"],
+  lane: [footway],
+  square: [square],
+  footway: [footway],
+});
 const mainOnly = (
-  local: "earth" | "asphalt",
+  local: "macadam" | "asphalt",
   square: "baldosa" | "calcada" | "ashlar" | "terracotta" | "concrete" = "concrete",
   footway: "baldosa" | "ashlar" | "concrete" = "concrete",
 ): StreetPalette => ({
@@ -46,7 +58,7 @@ const mainOnly = (
   local: [local],
   lane: ["earth"],
   square: [square],
-  footway: [local === "earth" ? "earth" : footway],
+  footway: [footway],
 });
 
 const stages: Record<string, Stage[]> = {
@@ -95,30 +107,34 @@ const stages: Record<string, Stage[]> = {
         footway: ["brick"],
       },
     },
-    { until: 1955, palette: mainOnly("earth", "ashlar", "ashlar") },
+    { until: 1955, palette: mainOnly("macadam", "ashlar", "ashlar") },
     { until: 10001, palette: styledMotor("ashlar", "ashlar") },
   ],
   "east-asia": [
-    { until: 1950, palette: mainOnly("earth", "ashlar", "ashlar") },
+    { until: 1930, palette: metalled("slab", "ashlar") },
+    { until: 1950, palette: mainOnly("macadam", "ashlar", "ashlar") },
     { until: 1975, palette: mainOnly("asphalt", "ashlar", "ashlar") },
     { until: 10001, palette: styledMotor("ashlar", "ashlar") },
   ],
   "west-asia-north-africa": [
-    { until: 1950, palette: mainOnly("earth", "terracotta", "baldosa") },
+    { until: 1930, palette: metalled("slab", "terracotta") },
+    { until: 1950, palette: mainOnly("macadam", "terracotta", "baldosa") },
     { until: 1975, palette: mainOnly("asphalt", "terracotta", "baldosa") },
     { until: 10001, palette: styledMotor("baldosa", "baldosa") },
   ],
   "south-asia": [
-    { until: 1955, palette: mainOnly("earth", "terracotta", "baldosa") },
+    { until: 1930, palette: metalled("brick", "terracotta") },
+    { until: 1955, palette: mainOnly("macadam", "terracotta", "baldosa") },
     { until: 1980, palette: mainOnly("asphalt", "terracotta", "baldosa") },
     { until: 10001, palette: styledMotor("baldosa", "baldosa") },
   ],
   "southeast-asia": [
-    { until: 1955, palette: mainOnly("earth", "terracotta", "baldosa") },
+    { until: 1930, palette: metalled("brick", "terracotta") },
+    { until: 1955, palette: mainOnly("macadam", "terracotta", "baldosa") },
     { until: 1980, palette: mainOnly("asphalt", "baldosa", "baldosa") },
     { until: 10001, palette: styledMotor("baldosa", "baldosa") },
   ],
-  australasia: [{ until: 1925, palette: mainOnly("earth") }],
+  australasia: [{ until: 1925, palette: metalled("ashlar", "ashlar") }],
 };
 
 /** Undefined before the region industrialises or outside its cities. */
@@ -138,5 +154,6 @@ export function industrialStreets(s: WorldSetting): StreetPalette | undefined {
   const own = stages[id];
   if (own) return own.find((stage) => s.year < stage.until)?.palette ?? motorCity;
   // Elsewhere the main roads were metalled first and the rest caught up late.
-  return s.year < 1975 ? mainOnly(s.year < 1950 ? "earth" : "asphalt", "baldosa", "baldosa") : motorCity;
+  if (s.year < 1930) return metalled("slab", "baldosa");
+  return s.year < 1975 ? mainOnly(s.year < 1950 ? "macadam" : "asphalt", "baldosa", "baldosa") : motorCity;
 }

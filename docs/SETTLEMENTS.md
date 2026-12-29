@@ -190,6 +190,12 @@ counter on the left.
   ground against a shore or the town's edge takes a dead-end street from the
   one street it has.
   The avenues stand far enough apart for a street and an alley between them.
+- **Main roads** of a row city run straight through. Its gates stand in facing
+  pairs (`facingGates` in `blocks.ts`), so the region's roads and the town's
+  meet in line, and the square moves to a dry corner of the crossing. In
+  a town that grew without a grid, further north-south avenues are only as
+  wide as a side street, since doors face south and nothing would front them.
+  Parks take side-street blocks first.
 - **The square** of a row city is a block at the corner of the two main
   streets (`cornerSquare`), not a ring road; rows bring their own streets to
   its other sides. A court or market takes one of the row blocks.
@@ -230,6 +236,14 @@ counter on the left.
   half-width away from it.
 
 - `modernity.ts` dates two onsets per region: industry and mass car ownership.
+- Outside Europe and the Americas a railway-age city metals its streets with
+  macadam and paves the walks (`metalled` in `streets/industrial.ts`); asphalt
+  comes to the main roads about 1930. A main street takes the main surface
+  however narrow it is. Tracks a works was first reached by are dropped where
+  a street is laid over them (`clearTracks`).
+- Government grounds follow rank (`govComplexFor`): a named seat or a city of
+  about a million gets capital grounds, other cities a provincial precinct. A
+  British Indian town has a collectorate unless it is a prince's capital.
 - After the industrial onset a city levels its site (`townTerraces` in
   `plan.ts`): rises and hollows go to the city's commonest level. Only a hill
   covering a sixth of the town, and the low margin along water, keep a step.
@@ -279,6 +293,9 @@ counter on the left.
   in `regions/north-america.ts`), most of it taken from the Hudson, so its
   avenues fit. The local lower-Hudson water polygon from 1850 gives the working waterfront a navigable channel on its west side. The region map still shows the atlas's island.
 - **Edo fishing landings.** A graded earth approach with timber edging leads to a short plank stage. The household’s wasen rides alongside on a slack line. Open bays in the gear store hold rope and sculls. Net rails and sorting trays stand on worn earth, with carrying baskets and a hooped tub where the yard has room. Fishers board from the end of the stage. Where the yard has room, a fishmonger trades named fish and salt at an indigo-curtained counter from 06:00 to 18:00. A full tray lowers the price for that species. At the open-sided reed shed, one measure of salt cures up to three fish of one species in six game hours. The fish remain on the rack until collected. Shore workers draw their own lots from household fish stocks and take the cured fish to the counter.
+- **Quay street.** Ground between the last houses and the apron of a working
+  port is laid in the quay's setts and lit (`quayStreet` in `plan.ts`), so a
+  street follows the water at whatever angle the shore runs.
 - **Docklands.** An industrial city of 100,000 or a waterside port of 20,000 or more (`docklands`
   in `content/settlements/waterfronts.ts`) has a built shore instead of a
   beach or fishing landing. `bulkhead` in `v3/shoreline.ts` reads the natural
@@ -341,7 +358,9 @@ counter on the left.
   document the terminal opening dates and equipment.
 - `npx tsx scripts/town-sheet/density.ts "New York 1930" "Chicago 1950"`
   counts a generated city's buildings, tall buildings, towers and strip
-  shops over the whole map. Run it before and after changing layout.
+  shops over the whole map, and scores its plan: doors on a street, street
+  length built up, vacant ground, bends in main roads, buried tracks and
+  crowded statues. Run it before and after changing layout.
 - Where a city of 1900 to 1960 stands in the Iberian or Italian world, its
   pack carries the older house of the place (`casaLook`) beside the modern
   kit, and its housing and shop streets are built of that house; downtown,
@@ -351,7 +370,10 @@ counter on the left.
 - A Southeast Asian town before its industry is built of shop-house rows
   (`straitsHouses`, the fronts of its date); once zoned, the same looks come
   by block from `street-looks.ts`, with the Shanghai lane house for the
-  treaty ports' housing. Estates and self-built
+  treaty ports' housing. A South Asian town from its industrial onset until
+  1950 is built the same way (`bazaarHouses`), in the street house of its
+  region: tiled coast rows, chawls, arched bazaar rows, Bengal town houses or
+  verandah rows. Estates and self-built
   quarters come by date and share as before. A quarter standing apart from
   the middle, and the town of a suburb map, has shops but no downtown.
 - A city of a million claims 184 cells of its map's 192 and is built out to
@@ -366,7 +388,10 @@ counter on the left.
   in `city-populations.ts`; an anchor with no row there at the date is built
   as a small town.
 - No trade stands more than a few times in one city (`repeats`).
-- An industrial town gets a double-track railway past the old centre, a
+- `railways.ts` dates the railway's arrival: by town where the year is known,
+  else between its country's first line and the year most of its towns were
+  joined up. A country with no railway has none.
+- An industrial town on the railway gets a double-track line past the old centre, a
   station block with a platform, level crossings, and a girder bridge over
   rivers up to `RAIL_BRIDGE` cells.
 - `modern-buildings.ts` (`modernBuildings(setting, landUse)`) picks modern
@@ -378,8 +403,9 @@ counter on the left.
 
 - `streets/` chooses surface by place and date (`industrial.ts` selects
   regional civic paving including `baldosa`, `calcada`, `ashlar`, `terracotta`,
-  and `concrete`; `europe.ts`, `italy.ts`, `north-america.ts`), tram windows
-  and regional streetcar fleets (`trams.ts`), signals and signs (`control.ts`),
+  and `concrete`; `europe.ts`, `italy.ts`, `north-america.ts`), the cities
+  that ran trams, with their years and when the wires went up
+  (`tram-cities.ts`), regional streetcar fleets (`trams.ts`), signals and signs (`control.ts`),
   kerbs (`kerbside.ts`).
 - A pre-industrial stone town lays one stone per role (`stoneTown` in
   `streets/palettes.ts`). Where the carriageway is basalt, as in Roman Italy,

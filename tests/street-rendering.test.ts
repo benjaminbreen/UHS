@@ -198,6 +198,10 @@ it("uses dated NYC mixes without spreading them to other places or periods", asy
     "sett",
   );
   expect(chooseStreetSurface(p, "lane", 0.4)).toBe("earth");
+  // Railway-age streets elsewhere are metalled, side streets too; asphalt waits for the car.
+  const lahore = (year: number) => streetPalette({ lon: 74.34, lat: 31.55, year, culture: "south-asian", settlement: "city" } as WorldSetting);
+  expect(lahore(1890)).toMatchObject({ main: ["macadam"], local: ["macadam"], footway: ["brick"] });
+  expect(lahore(1940)).toMatchObject({ main: ["asphalt"], local: ["macadam"] });
 });
 
 it("renders each material distinctly and preserves selected square materials", () => {

@@ -1,9 +1,10 @@
 import type { WorldSetting } from "../geography/types";
+import { kmBetween } from "../geography/distance";
 import type { LandUse } from "./zoning";
 import { buildingModels } from "../graphics/models";
 
 /** Street looks of 1850 on, drawn by scripts/art/front_modern.py,
- * front_modern_world.py and front_homes.py, with the year each became
+ * front_modern_world.py, front_homes.py and the regional modules, with the year each became
  * ordinary and the blocks that build it. An `accent` is a one-off (a bank, a
  * picture palace) that stands in another look's block rather than filling
  * one. After `until` builders moved on: the houses stand, but fewer blocks
@@ -27,7 +28,7 @@ const LOOKS = {
   stalinka: { since: 1935, uses: ["downtown", "commercial", "tenement"] },
   panelka: { since: 1960, uses: ["tenement", "estate", "commercial"] },
   tehran: { since: 1935, uses: ["commercial", "downtown", "tenement"] },
-  delhi: { since: 1930, uses: ["commercial", "downtown", "tenement", "informal"] },
+  delhi: { since: 1945, uses: ["commercial", "downtown", "tenement", "informal"] },
   veranda: { since: 1890, uses: ["commercial", "downtown"] },
   bokaap: { since: 1900, uses: ["tenement", "rowhouse"] },
   "brick-mx": { since: 1920, uses: ["commercial"] },
@@ -47,6 +48,13 @@ const LOOKS = {
   "shophouse-late": { since: 1895, until: 1940, uses: ["commercial", "rowhouse", "tenement", "downtown"] },
   "shophouse-deco": { since: 1930, until: 1965, uses: ["commercial", "rowhouse", "tenement", "downtown"] },
   lilong: { since: 1870, until: 1949, uses: ["rowhouse", "tenement"] },
+  // South Asian streets of the railway age (front_bazaar.py), by region.
+  canara: { since: 1865, until: 1950, uses: ["commercial", "rowhouse", "tenement", "downtown"] },
+  chawl: { since: 1870, until: 1950, uses: ["commercial", "rowhouse", "tenement", "downtown"] },
+  bazaar: { since: 1850, until: 1950, uses: ["commercial", "rowhouse", "tenement", "downtown"] },
+  calcutta: { since: 1830, until: 1950, uses: ["commercial", "rowhouse", "tenement", "downtown"] },
+  thinnai: { since: 1850, until: 1950, uses: ["commercial", "rowhouse", "tenement", "downtown"] },
+  saracenic: { since: 1875, until: 1930, uses: ["commercial", "downtown"], accent: true },
   storey: { since: 1950, uses: ["commercial", "downtown", "tenement"] },
   habana: { since: 1900, uses: ["commercial", "downtown", "tenement"] },
   mission: { since: 1915, uses: ["commercial"] },
@@ -129,6 +137,19 @@ const HOMES: { looks: Mix; at: At; km: number; w?: number; from?: number }[] = [
   { looks: { stalinka: 1, panelka: 1 }, at: [[37.6, 55.8], [30.3, 59.9], [30.5, 50.4], [27.6, 53.9], [44.5, 48.7], [82.9, 55], [69.2, 41.3], [76.9, 43.2], [49.1, 55.8], [104.3, 52.3], [131.9, 43.1]], km: 650, from: 1930 },
   { looks: { tehran: 1 }, at: [[51.4, 35.7], [51.7, 32.7], [59.6, 36.3], [46.3, 38.1], [52.5, 29.6]], km: 700 },
   { looks: { delhi: 2.2, brise: 1.0 }, at: [[77.2, 28.6], [72.9, 19.1], [88.4, 22.6], [80.3, 13.1], [74.3, 31.5], [67, 24.9], [90.4, 23.8], [78.5, 17.4]], km: 900 },
+  // India's older streets: tile and laterite on the wet coast, galleried chawls by the mills, plastered brick on the plains,
+  // shuttered classical fronts in Bengal, raised verandahs in the south. Each gives way to `delhi` where it stands.
+  { looks: { canara: 1, delhi: 1 }, at: [[74.85, 12.9], [75.78, 11.25], [76.25, 9.97], [76.95, 8.5], [74.1, 14.8], [80.2, 6.05]], km: 130, w: 3 },
+  { looks: { chawl: 1, delhi: 1 }, at: [[72.84, 18.95], [73.86, 18.52], [73.79, 20], [72.83, 21.17], [72.58, 23.03], [75.92, 17.68], [79.09, 21.15]], km: 230, w: 3 },
+  {
+    looks: { bazaar: 1, delhi: 1 },
+    at: [[77.23, 28.65], [78.02, 27.18], [80.95, 26.85], [83, 25.32], [85.14, 25.61], [75.79, 26.92], [73.02, 26.29], [74.34, 31.55], [71.47, 30.2], [71.58, 34.01], [67.01, 24.86], [75.86, 22.72], [79.95, 23.17], [78.47, 17.38], [75.34, 19.88]],
+    km: 330,
+    w: 3,
+  },
+  { looks: { calcutta: 1, delhi: 1 }, at: [[88.36, 22.57], [90.41, 23.81], [88.27, 24.18], [91.8, 22.34], [85.88, 20.46]], km: 230, w: 3 },
+  { looks: { thinnai: 1, delhi: 1 }, at: [[80.28, 13.09], [78.7, 10.8], [78.12, 9.93], [76.96, 11.01], [77.59, 12.97], [76.64, 12.3], [80.65, 16.51], [83.3, 17.69], [80.01, 9.66]], km: 230, w: 3 },
+  { looks: { saracenic: 1 }, at: [[72.84, 18.95], [88.36, 22.57], [80.28, 13.09], [77.23, 28.65], [74.34, 31.55], [78.47, 17.38], [76.64, 12.3], [73.2, 22.31], [75.79, 26.92], [80.95, 26.85], [67.01, 24.86]], km: 60, w: 0.35 },
   { looks: { veranda: 2, bokaap: 1 }, at: [[18.4, -33.9]], km: 250 },
   { looks: { veranda: 2, brick: 1, chambers: 1 }, at: [[28, -26.2], [31, -29.9], [25.6, -33.9], [28.2, -25.7]], km: 700 },
   { looks: { veranda: 2, brick: 1, strip: 1, bank: 1, office: 1, chambers: 1.5, emporium: 1, pub: 0.6 }, at: [[151.2, -33.9], [153, -27.5], [145, -37.8], [115.9, -32], [138.6, -34.9]], km: 900 },
@@ -194,13 +215,8 @@ const INFLUENCES: { looks: Mix; at: At; km: number; share: [year: number, share:
   },
 ];
 
-const KM_PER_DEGREE = 111.2;
-function km(s: { lon: number; lat: number }, [lon, lat]: At[number]) {
-  const dx = (s.lon - lon) * Math.cos(((s.lat + lat) / 2) * (Math.PI / 180));
-  return Math.hypot(dx, s.lat - lat) * KM_PER_DEGREE;
-}
 const reach = (s: { lon: number; lat: number }, at: At, range: number) =>
-  Math.max(...at.map((p) => Math.exp(-((km(s, p) / range) ** 2))));
+  Math.max(...at.map(([lon, lat]) => Math.exp(-((kmBetween(s, { lon, lat }) / range) ** 2))));
 
 function curve(points: [number, number][], year: number) {
   if (year < points[0][0]) return 0;

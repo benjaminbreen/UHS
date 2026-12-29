@@ -544,9 +544,11 @@ export function scholarComplexFor(
 
   // Scale procedurally by settlement size, population, historic standing, or scholarly start prompt.
   let tier: ScholarScaleTier | undefined;
-  if (mon || historic || r >= 70 || pop >= 45000 || (scholarlyPrompt && r >= 48)) {
+  // After 1800 a large town was no longer a seat of learning for being large.
+  const late = s.year >= 1800;
+  if (mon || historic || r >= (late ? 120 : 70) || pop >= (late ? 600000 : 45000) || (scholarlyPrompt && r >= 48)) {
     tier = "grand";
-  } else if (r >= 44 || pop >= 8000 || (scholarlyPrompt && r >= 28)) {
+  } else if (r >= (late ? 76 : 44) || pop >= (late ? 90000 : 8000) || (scholarlyPrompt && r >= 28)) {
     tier = "college";
   } else if (r >= 26 || scholarlyPrompt) {
     if (s.year >= -400 || family === "mesopotamian-eduba") tier = "school";

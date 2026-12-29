@@ -177,7 +177,7 @@ import {
 } from "../../content/settlements/lifeways";
 import { landmarkTree, parkTrees } from "../../content/settlements/landmark-trees";
 import { planLot } from "../../content/settlements/lots";
-import { portProfileFor } from "../../content/settlements/waterfronts";
+import { docklands, portProfileFor } from "../../content/settlements/waterfronts";
 import { crownRadius } from "./vegetation-spacing";
 import {
   buildingPlacementEnvelope,
@@ -666,7 +666,7 @@ export function planSettlement(
   const kerb = pack.setting && urban ? kerbsideFor(pack.setting) : undefined;
   /** Each paved cell of a straight composed street records where it sits
    * across the road; where two streets overlap it is a junction. */
-  // A large city's arterials carry the trams, where it ran them.
+  // A city's arterials carry the trams, where it ran them; a village beside it has none.
   const trams =
     !!pack.setting && tramways(pack.setting) && profile.radius >= 50;
   const carriageway = (road: Road, tram = false) => {
@@ -824,6 +824,8 @@ export function planSettlement(
    * street rather than refusing it: the runs either side still serve their
    * blocks, where refusing the whole segment left them with no street at all.
    * `span` is the total width in cells. */
+  /** Cells of the main streets, however narrow. */
+  const mains = new Set<string>();
   const lay = (
     a: Point,
     b: Point,
@@ -889,6 +891,7 @@ export function planSettlement(
       );
       if (!outside && !kind && !old)
         carriageway(road, trams && label.startsWith("street-0"));
+      if (label.startsWith("street-0")) roadCells(road, (x, y) => mains.add(cellKey(x, y)));
       first ??= road;
       // A street that meets a creek crosses it: the wet gap to the next run
       // is decked over, so the network is not cut in two by a stream.
@@ -3059,10 +3062,13 @@ export function planSettlement(
             const classical = pack.year < 650;
             const pTop = wingRects.length ? Math.max(...wingRects.map((w) => w.y + w.h + 2)) : courtTop + 2;
             if (courtBot - pTop >= 4 && inner.w >= 20) {
-              paintLawn({ x: inner.x + 2, y: pTop, w: 4, h: Math.min(4, courtBot - pTop) });
-              paintLawn({ x: inner.x + inner.w - 6, y: pTop, w: 4, h: Math.min(4, courtBot - pTop) });
-              plantGovTree(inner.x + 3, pTop + 1, gSeed + 1);
-              plantGovTree(inner.x + inner.w - 5, pTop + 1, gSeed + 2);
+              // A forum is paved from wall to wall; a later plaza is two lawns under trees, a walk between.
+              const lawnW = classical ? 4 : Math.max(4, Math.floor(inner.w / 2) - 7), lawnH = classical ? Math.min(4, courtBot - pTop) : courtBot - pTop - 1;
+              for (const [i, x] of [inner.x + 2, inner.x + inner.w - 2 - lawnW].entries()) {
+                paintLawn({ x, y: pTop, w: lawnW, h: lawnH });
+                for (let n = 0, tx = x + 1; tx < x + lawnW; tx += 5, n++)
+                  for (const ty of lawnH > 6 ? [pTop + 1, pTop + lawnH - 2] : [pTop + 1]) plantGovTree(tx, ty, gSeed + i * 20 + n * 2 + ty);
+              }
             }
             placeMonument(
               axisX,
@@ -3075,7 +3081,7 @@ export function planSettlement(
             );
             placeMonument(
               axisX - 5,
-              heroDoor.y + 1,
+              Math.min(heroDoor.y + 6, midY),
               classical ? "study-propb-monument-14" : "study-propb-monument-2",
               classical ? "Statue of a magistrate" : "Bronze civic statue",
               "statue-l",
@@ -3084,7 +3090,7 @@ export function planSettlement(
             );
             placeMonument(
               axisX + 5,
-              heroDoor.y + 1,
+              Math.min(heroDoor.y + 6, midY),
               classical ? "study-propb-monument-14" : "study-propb-monument-3",
               classical ? "Statue of a magistrate" : "Bronze civic statue",
               "statue-r",
@@ -9469,7 +9475,7 @@ export function planSettlement(
       // A town that paves its walks leaves its back ground as laid; earth there reads as a hole.
       else if (role && back.has(role)) { if (t === "paving" && !paved(draw.footway)) lay(k, "earth"); }
       else if (role === "lane" || (!role && rank === 6)) way.set(k, draw.lane);
-      else if (!role && (rank === 7 || rank === 8)) way.set(k, rank === 8 ? draw.main : draw.local);
+      else if (!role && (rank === 7 || rank === 8)) way.set(k, rank === 8 || mains.has(k) ? draw.main : draw.local);
     }
     for (const [k, s] of way) lay(k, s, true);
     // No footway of its own: the house fronts the street, whatever it is.
@@ -9484,6 +9490,56 @@ export function planSettlement(
         }
       lay(k, near && way.get(near), !!near);
     }
+  }
+  /** A working port has a street along its water: the ground between the last
+   * houses and the quay's own apron is laid with the quay's setts, whatever
+   * angle the shore runs at, and lit. */
+  function quayStreet() {
+    const buried = new Set(plan.plots.filter((p) => p.kind !== "public" || p.precinct).flatMap((p) => {
+      const out: string[] = [];
+      eachCell(p, (x, y) => out.push(cellKey(x, y)));
+      return out;
+    }));
+    const open = new Set<Pavement | undefined>([undefined, "footway", "vacant", "yard", "verge"]);
+    const lamp = lampFor(pack), lamps: Point[] = [];
+    const reach = Math.ceil(profile.radius);
+    for (let y = c.y - reach; y <= c.y + reach; y++)
+      for (let x = c.x - reach; x <= c.x + reach; x++) {
+        const k = cellKey(x, y), water = sample(x, y).water;
+        if (water < 3.5 || water > 7.5 || Math.hypot(x - c.x, y - c.y) > profile.radius || plan.solid.has(k) ||
+          plan.lanes?.has(k) || buried.has(k) || plan.fields?.has(k) || plan.tracks?.has(k) || !open.has(plan.pavement?.get(k))) continue;
+        plan.surface.set(k, "paving");
+        plan.streetSurfaces!.set(k, "sett");
+        plan.pavement!.set(k, "apron");
+        plan.earth?.delete(k);
+        plan.streetGeometry?.delete(k);
+        if (water > 5 && water < 6 && lamp.sprite && !plan.reserved.has(k) && lamps.every((o) => Math.hypot(o.x - x, o.y - y) >= 14)) {
+          lamps.push({ x, y });
+          plan.objects.push({ id: `${site.id}-quay-lamp-${x}-${y}`, name: lamp.label, kind: "monument", sprite: lamp.sprite, pos: pos({ x, y }), inventory: {}, claim: "landscape" });
+          plan.solid.add(k);
+        }
+        plan.reserved.add(k);
+      }
+  }
+  /** The tracks a town's works were first reached by are older than its
+   * streets: where a street has since been laid over one, the track is gone. */
+  function clearTracks() {
+    const street = new Set<string>();
+    for (const r of plan.roads) if (/-(street|old)-\d/.test(r.id)) roadCells(r, (x, y) => street.add(cellKey(x, y)));
+    plan.roads = plan.roads.flatMap((r) => {
+      if (r.kind !== "path" || !/-(worksite|waterfront)-/.test(r.id)) return [r];
+      const runs: Point[][] = [[]];
+      for (const p of r.points) {
+        if (!street.has(cellKey(p.x, p.y))) runs.at(-1)!.push(p);
+        else if (runs.at(-1)!.length) {
+          // One cell onto the street, so the track still joins it.
+          runs.at(-1)!.push(p);
+          runs.push([]);
+        }
+      }
+      return runs.filter((points) => points.length > 1)
+        .map((points, i) => ({ ...r, id: i ? `${r.id}-${i}` : r.id, points, cost: points.length }));
+    });
   }
   /** A neighbourhood street is laid toward an anchor before any house; where
    * no house, work spot or other road came to it, the tail runs out in grass. */
@@ -9582,7 +9638,9 @@ export function planSettlement(
   // Paved pockets belong to a town that paves its walks; elsewhere ground off the street is earth.
   const pavesWalks = !!footwaySurface && footwaySurface !== "earth" && footwaySurface !== "plank";
   if (palette) stepGround(plan, roads, seed, motorAge || pavesWalks ? infillStone(palette) : undefined, pavesWalks ? squareStone : undefined);
+  if (urban && fabric.streetWall) clearTracks();
   if (palette && urban && !motorAge) resolveGround();
+  if (urban && profile.paved && pack.setting && docklands(pack.setting)) quayStreet();
   levelAprons();
   // The gate, the hall and the paving between them share one terrace.
   for (const ground of precinctGrounds) {
@@ -9593,9 +9651,9 @@ export function planSettlement(
   }
   if (kerb) kerbFixtures(kerb, kit);
   parkCycles();
-  // A town laid out for cars was graded for them: streets and blocks one
+  // A city built up along its streets graded them: streets and blocks one
   // step off the centre's level are brought to it, so no bank crosses a road.
-  if (motorAge && urban) {
+  if ((motorAge || fabric.streetWall) && urban) {
     const base = Math.round(sample(c.x, c.y).elevation / 14);
     plan.groundLevels ??= new Map();
     for (const k of new Set([...plan.groundLevels.keys(), ...plan.pavement!.keys(), ...(plan.lanes?.keys() ?? []), ...roads])) {
