@@ -24,7 +24,10 @@ import { cover } from "../src/render/diorama/cover";
 import { plantMould, snowed } from "../src/render/diorama/flora";
 import { reliefOf } from "../src/render/diorama/relief";
 import { Press } from "../src/render/diorama/plants";
-import { buildRoom } from "../src/render/diorama/rooms";
+import { CENTRES } from "../src/render/diorama/centres";
+import { ALTARS } from "../src/render/interiors/altars";
+import { buildRoom, sink } from "../src/render/diorama/rooms";
+import { Rig } from "../src/render/diorama/lens";
 import { thing } from "../src/render/diorama/things";
 import { defaultLiveGraphicsSettings } from "../src/render/live-graphics";
 import { poses } from "../src/render/characters/poses";
@@ -91,6 +94,22 @@ describe("diorama view", () => {
       expect(box.max.y - box.min.y, id).toBeLessThan(6); expect(box.min.y, id).toBeGreaterThan(-1.6);
     }
   }, 30_000);
+  it("turns the camera about its subject and keeps it inside the map from any side", () => {
+    const camera = new THREE.PerspectiveCamera(26, 1.5, 1, 100), frame = { l: -40, r: 40, t: -40, b: 40 };
+    for (let i = 0; i < 8; i++) {
+      const yaw = (i * Math.PI) / 4, rig = new Rig();
+      rig.update(camera, { x: 3, y: 0, z: -2, tall: 12, pitch: 47, yaw }, 0.016);
+      expect(Math.atan2(camera.position.x - 3, camera.position.z + 2)).toBeCloseTo(Math.atan2(Math.sin(yaw), Math.cos(yaw)), 4);
+      rig.cut();
+      rig.update(camera, { x: 39, y: 0, z: 39, tall: 12, pitch: 47, yaw, frame }, 0.016);
+      if (i % 2 === 0) expect(Math.max(rig.look.x, rig.look.z)).toBeLessThan(35);
+    }
+  });
+  it("gives each faith and office its own centrepiece, and only churches a cross", () => {
+    const row = (style: string) => CENTRES.findIndex(([q]) => q.test(style)), church = row("gothic");
+    expect(Object.keys(ALTARS).filter((k) => row(k) === church).sort()).toEqual(["baroque", "gothic", "romanesque", "screen-iconostasis", "screen-templon"]);
+    expect(Object.keys(ALTARS).filter((k) => row(k) === CENTRES.length - 1)).toEqual(["dais-plain"]);
+  });
   it("furnishes a room with every kind of piece", () => {
     const kinds: Kind[] = ["door", "window", "hearth", "shelf", "tapestry", "pegs", "plates", "map", "shrine", "horns", "dresser", "loom", "spinwheel", "basket", "bolts", "vat", "counter", "jars", "crate", "sacks", "throw", "claybin", "potrack", "desk", "scrolls", "firewood", "broom", "bed", "mat", "boxbed", "chest", "table", "stool", "lowtable", "cushions", "divan", "plant", "lamp", "lantern", "rug", "cat", "nestbox", "roost", "stall", "manger", "firepit", "irori", "brazier", "stove", "pole", "ladder", "quern", "hides", "coolamon", "screen", "fountain", "pack", "armchair", "sofa", "radio", "range", "icebox", "tv", "fridge", "cooker", "sink", "clock", "elevator", "clutter", "frame", "bar", "casks", "bench", "settle", "tankards", "tally", "ledge", "pool", "slab", "basin", "altar", "pew", "prayer", "font", "stock", "shopcounter", "fixture", "anvil", "machine", "furnace", "tapers", "display", "well"];
     const w = 12, d = 9, params = { seed: 1, w, d, wall: "#d7c49e", trim: "#6b4a30", floor: "#c6b07c", wood: "#9a7a52", accent: "#4d6a4a", wallPattern: "mud", floorPattern: "plank" } as RoomParams;
@@ -99,6 +118,11 @@ describe("diorama view", () => {
     const room = buildRoom(layout);
     expect(room.stands).toHaveLength(kinds.length);
     finite(room.group);
+    // North, east, south, west: the side the camera is on goes, and the rest stand.
+    const up = (x: number, z: number) => { sink(room, new THREE.Vector2(x, z), 0); return room.sides.map((s) => s.up); };
+    expect(up(0, 1)).toEqual([1, 1, 0, 1]);
+    expect(up(0, -1)).toEqual([0, 1, 1, 1]);
+    expect(up(Math.SQRT1_2, Math.SQRT1_2)).toEqual([1, 0, 0, 1]);
   });
   it("has a model for plants, props, animals and vehicles without their art", () => {
     for (const n of ["nature-oak", "nature-sugi", "nature-bamboo-clump", "nature-date-palm", "grass-tuft", "rock", "nature-understory-fungi", "nature-hazel"]) for (const g of plantMould(n, undefined, 0)!.parts) finite(g);

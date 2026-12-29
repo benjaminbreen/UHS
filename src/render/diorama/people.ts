@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { CharacterAppearance } from "../../core/character";
 import type { PosedFigure } from "../characters/world";
 import { frameCount, poseTiming } from "../characters/poses";
-import { clay } from "./clay";
+import { clay, shared } from "./clay";
 import { ARM_L, ARM_R, BROW_L, BROW_R, CAPE, CHEST, EYES, figure, FOOT_L, FOOT_R, FULL, GLEE, HAIR, HAND_L, HAND_R, HAT, HEAD, HEM, HIPS, LEG_L, LEG_R, MAW, MOUTH, PALM_L, PALM_R, REST, SHIN_L, SHIN_R } from "./figure";
 import { fidget, keys, posed, still, type Key, type Moment } from "./moves";
 import { seedOf } from "./pixels";
@@ -40,7 +40,10 @@ export class Person {
   private hat = loose(); private brim = loose(); private hair = loose(); private lock = loose(); private hem = loose(); private hemSide = loose(); private cape = loose(); private pot = loose();
   readonly hand = new THREE.Object3D();
   readonly headBone: THREE.Object3D;
-  readonly tall: number;
+  private readonly height: number;
+  /** Indoors people stand a little smaller, to suit the furniture. */
+  fit = 1;
+  get tall() { return this.height * this.fit; }
   /** How fast they are going, units a second. */
   get pace() { return this.speed; }
   /** The pose whose stroke has just come down, for whoever is watching to take. */
@@ -71,7 +74,7 @@ export class Person {
     this.hand.position.set(-0.006, -0.05, 0.03);
     this.bones[PALM_R].add(this.hand);
     this.headBone = this.bones[HEAD];
-    this.tall = 1.56 * scale;
+    this.height = 1.56 * scale;
   }
   /** Where they are in the pose, kept in step with the scene's frames so a hammer falls on its own sound. */
   private moment(p: PosedFigure, t: number, lift: number, laden: boolean): Moment {
@@ -120,7 +123,7 @@ export class Person {
     this.yaw += spun;
     // Leans into a turn, as anyone does at a run.
     this.bank += (Math.max(-0.26, Math.min(0.26, turn * Math.min(1, this.speed / 5) * 0.46)) - this.bank) * (1 - Math.exp(-dt * 10));
-    this.group.position.set(x, y + lift + n.hop * this.size, z);
+    this.group.position.set(x, y + lift + n.hop * this.size * this.fit, z);
     this.group.rotation.set(0, this.yaw + n.turn, -this.bank);
     // Lying down turns about the hips, which come to rest just off the ground.
     const down = Math.abs(Math.sin(n.pitch)), hub = p.pose === "roll" ? 0.3 : 0.42 - 0.26 * down;
@@ -138,7 +141,7 @@ export class Person {
     b[MOUTH].scale.set(open > 0.06 ? 0.001 : 1 + Math.abs(grin) * 0.15, open > 0.06 ? 0.001 : Math.max(0.16, Math.abs(grin)), 1); b[MOUTH].rotation.z = grin < 0 ? Math.PI : 0;
     // Squash and stretch, as a soft toy would.
     const air = Math.max(-0.24, Math.min(0.2, Math.min(0.1, lift * 0.1) + this.give));
-    this.group.scale.set(1 - air * 0.55, 1 + air, 1 - air * 0.55);
+    this.group.scale.set(1 - air * 0.55, 1 + air, 1 - air * 0.55).multiplyScalar(this.fit);
   }
   /** Joints from the numbers. Feet are put where they are wanted and the legs made to reach. */
   private pose3d(lying: boolean) {
@@ -147,7 +150,7 @@ export class Person {
     b[HIPS].rotation.set(n.lean * 0.3, n.twist * -0.35, n.tilt);
     b[CHEST].rotation.set(n.lean * 0.7, n.twist * 1.1, -n.tilt * 0.75);
     // Heads lean back from the camera, whichever way they face, so it sees a face and not a crown.
-    const facing = this.yaw + n.twist * 0.75 + n.look, front = Math.cos(facing), back = lying ? 0 : front > 0 ? 0.36 : 0.1;
+    const facing = this.yaw + n.twist * 0.75 + n.look - Math.atan2(shared.uView.value.x, shared.uView.value.y), front = Math.cos(facing), back = lying ? 0 : front > 0 ? 0.36 : 0.1;
     b[HEAD].rotation.set(n.nod * 0.8 - n.lean * 0.6 - back * front, n.look - n.twist * 0.6, n.cock - n.tilt * 0.2 - (lying ? 0 : 0.2) * Math.sin(facing));
     b[ARM_L].rotation.set(n.alx, n.aly, n.alz); b[ARM_R].rotation.set(n.arx, n.ary, n.arz);
     // Short arms and big heads: a hand going up reaches further than it should, and wider.
@@ -207,7 +210,7 @@ export class Person {
     this.mesh.position.set(0, 0, 0);
     this.mesh.rotation.x = -1.45;
     const b = this.bones; b[EYES].scale.y = 0.12; b[GLEE].scale.setScalar(0.001); b[MOUTH].scale.set(1, 0.3, 1); b[MAW].scale.setScalar(breath > 0.5 ? 0.45 : 0.001);
-    this.group.scale.set(1, 1 + breath * 0.025, 1);
+    this.group.scale.set(1, 1 + breath * 0.025, 1).multiplyScalar(this.fit);
   }
   dispose() { this.mesh.geometry.dispose(); this.mesh.skeleton.dispose(); }
 }

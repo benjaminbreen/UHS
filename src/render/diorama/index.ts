@@ -25,7 +25,7 @@ import { Person } from "./people";
 import { dress, Press, type Garden } from "./plants";
 import { seedOf } from "./pixels";
 import { hourLight } from "./sky";
-import { buildRoom, stand, sunbeam, windowGlass, type Room } from "./rooms";
+import { buildRoom, INDOORS, sink, stand, sunbeam, sunpool, windowGlass, type Room } from "./rooms";
 import { plump } from "./solids";
 import { flame, lampGlass, thing, type Model } from "./things";
 import { chips, jolt, labour, sheds } from "./stirs";
@@ -39,6 +39,8 @@ const RISE = 20;
 /** Fires that people light and let go out. */
 const BURNS = /brazier|hearth|council-fire|long-fire|fire-basket|oven|stove|tannur|oil-drum/;
 const CREAM = new THREE.Color("#fff0d2"), PALE = new THREE.Color("#ffeedd");
+/** An eighth of a turn: steering goes eight ways, so the camera rests on eighths. */
+const EIGHTH = Math.PI / 4;
 const COMPASS = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
 /** What an image shows: its frame, or for a painted canvas its texture. */
 const drawnAs = (o: Phaser.GameObjects.Image) => (o.frame?.name === "__BASE" ? o.texture.key : o.frame?.name ?? "");
@@ -90,13 +92,18 @@ export class Diorama {
   private movers = new Map<Phaser.GameObjects.Image, { group: THREE.Group; name: string; m: Ride; team: { who: Creature; ahead: number; side: number }[]; fresh: boolean }>();
   private mounts = new Map<string, Creature>();
   private away = false;
-  private room?: Room & { space: string };
+  private room?: Room & { space: string; /** The one of its rooms the player is in. */ now?: number };
   private tick = 0;
   private budget = 0;
   /** Tilt-shift, from the player's own setting. */
   blur = true;
+  /** The camera can be dragged about, and pulled further out. */
+  free = false;
+  /** Where the camera stands round its subject, in radians, and how it has been moved from there. */
+  private yaw = 0; private spin = 0; private spun = 0;
+  private pan = new THREE.Vector2(); private wide = 1; private tip = 0; private dragging = false;
 
-  constructor(private scene: WorldScene, private onFail?: (error: unknown) => void) {
+  constructor(private scene: WorldScene, private onFail?: (error: unknown) => void, private onFree?: () => void) {
     this.st = scene.stage();
     const game = scene.game.canvas, holder = game.parentElement!;
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: "high-performance", stencil: false });
@@ -133,7 +140,10 @@ export class Diorama {
     const cameras = scene.cameras as unknown as { getVisibleChildren(c: unknown[], cam: unknown): unknown[] }, visible = cameras.getVisibleChildren;
     cameras.getVisibleChildren = (c, cam) => (this.away ? visible.call(cameras, c, cam) : []);
     this.off.push(() => { cameras.getVisibleChildren = visible; });
+    // First, so that a drag begun on a house moves the camera and does not choose the house.
+    this.steer(holder);
     this.listen(holder);
+    this.off.push(() => { scene.bearing = 0; });
     scene.setOffstage(true);
     this.off.push(() => scene.setOffstage(false));
     // An error thrown here would stop the game's own loop, so the view gives up instead.
@@ -180,20 +190,34 @@ export class Diorama {
     if (this.model !== e.world) this.reset(e.world);
     const indoors = e.state.player.pos.space !== "outside";
     this.spot(player, (player.getData("arcLift") as number) || 0, this.hero);
-    const zoom = rt.zoom, tall = 24.5 / zoom ** 0.92;
-    const shot: Shot = { x: this.hero.x, y: indoors ? 0 : elevation(e.world.topography!, this.hero.x, this.hero.z), z: this.hero.z, tall, pitch: 51.5 - Math.min(14, (zoom - 1) * 4.5) };
+    this.swing(dt, dt > 0 && this.stood.distanceTo(this.hero) > dt * 0.5);
+    const zoom = rt.zoom, tall = Math.max(4.5, Math.min(44, (24.5 / zoom ** 0.92) * this.wide));
+    const shot: Shot = { x: this.hero.x, y: indoors ? 0 : elevation(e.world.topography!, this.hero.x, this.hero.z), z: this.hero.z, tall, pitch: Math.max(26, Math.min(84, 51.5 - Math.min(14, (zoom - 1) * 4.5) + this.tip)), yaw: this.yaw, pan: this.pan };
     this.enter(indoors ? e.state.player.pos.space : undefined);
     if (this.room) {
       // Indoors the picture is one room, held still while you are in it.
       const x = this.hero.x - 1, z = this.hero.z - 1, r = this.room.layout.rooms.find((q) => x >= q.x - 0.2 && x < q.x + q.w + 0.2 && z >= q.y - 0.6 && z < q.y + q.d + 0.4), a = this.lens.camera.aspect;
-      shot.tall = tall * 0.88;
-      shot.pitch = 54;
+      const { x: vx, y: vz } = shared.uView.value;
+      shot.tall = tall * 0.92;
+      shot.pitch = Math.max(26, Math.min(84, 49 + this.tip));
       shot.y = 0;
-      if (r) { const fit = Math.max(r.d + 2.4, (r.w + 3) / a); shot.tall = Math.min(fit, tall * 1.02); shot.frame = { l: r.x - 0.6, r: r.x + r.w + 2.6, t: r.y - 1.5, b: r.y + r.d + 2.2 }; }
+      if (r) {
+        // The whole room at once where it will go, the far wall included, with space left beyond that wall and not before the near one.
+        const across = r.w * Math.abs(vz) + r.d * Math.abs(vx), deep = r.w * Math.abs(vx) + r.d * Math.abs(vz), p = (shot.pitch * Math.PI) / 180, m = 1.4, far = 1.3, near = 1;
+        if (!this.free) shot.tall = Math.min(Math.max(9.5, deep * Math.sin(p) + 3.3 * Math.cos(p) + 2.4, (across + 2.6) / a), tall * 1.08);
+        shot.frame = this.free ? undefined : { l: r.x + 1 - m - Math.max(0, vx) * far - Math.max(0, -vx) * near, r: r.x + r.w + 1 + m + Math.max(0, -vx) * far + Math.max(0, vx) * near, t: r.y + 1 - m - Math.max(0, vz) * far - Math.max(0, -vz) * near, b: r.y + r.d + 1 + m + Math.max(0, -vz) * far + Math.max(0, vz) * near };
+        this.room.now = this.room.layout.rooms.indexOf(r);
+      }
+      // The light follows the player from room to room, and takes in the whole house when the camera is let go.
+      const lit = shared.uRoom.value, k = 1 - Math.exp(-dt * 6), plan = this.room.layout.plan, to = r && !this.pan.length() ? [r.x + 0.7, r.y + 0.7, r.x + r.w + 1.3, r.y + r.d + 1.3] : [0, 0, plan.w + 2, plan.d + 2];
+      if (lit.x < -1e4) lit.set(to[0], to[1], to[2], to[3]); else lit.set(lit.x + (to[0] - lit.x) * k, lit.y + (to[1] - lit.y) * k, lit.z + (to[2] - lit.z) * k, lit.w + (to[3] - lit.w) * k);
+      sink(this.room, shared.uView.value, dt);
     }
     const map = e.world.pack.setting?.playableMap?.size;
+    if (!this.room) shared.uRoom.value.set(-1e5, -1e5, 1e5, 1e5);
     if (!indoors && map) shot.frame = { l: -map / 2, r: map / 2, t: -map / 2, b: map / 2 };
     const seen = this.rig.update(this.lens.camera, shot, dt);
+    shared.uView.value.set(Math.sin(this.rig.yaw), Math.cos(this.rig.yaw));
     this.tick++;
     this.begun ||= this.scene.game.canvas.dataset.terrainPlayable === "true";
     const playable = this.begun && this.opened > 0;
@@ -322,8 +346,8 @@ export class Diorama {
       if (st.pillows.has(id)) { if (this.every(`zz${id}`, t, 1.7)) this.marks.float("sleep", g.clone().add(new THREE.Vector3(0.2, 0.75, -0.9)), seedOf(id), 2.4); }
       else if (chill && this.every(`breath${id}`, t, 2.7)) this.air.puff(g.x + Math.sin(w.heading) * 0.42, g.y + w.tall * 0.68, g.z + Math.cos(w.heading) * 0.42, "#ffffff", { size: 0.06, life: 1.1, up: 0.22, spread: 0.1, grow: 2.2, n: 2 });
     }
-    this.marks.feelings(st.moods.marks.flatMap((m) => { const at = head(m.who); return m.glyph && at ? [{ id: m.who, glyph: m.glyph, at, age: m.age / 1000, left: m.left / 1000 }] : []; }), t, tilt);
-    this.marks.drift(dt, tilt);
+    this.marks.feelings(st.moods.marks.flatMap((m) => { const at = head(m.who); return m.glyph && at ? [{ id: m.who, glyph: m.glyph, at, age: m.age / 1000, left: m.left / 1000 }] : []; }), t, tilt, this.rig.yaw);
+    this.marks.drift(dt, tilt, this.rig.yaw);
     for (const m of st.moods.marks) { const w = this.people.get(m.who); if (!w) continue; const { x, y, z } = w.group.position, up = y + w.tall * 0.76; if (m.kind === "cry" && this.every(`tear${m.who}`, t, 0.13)) this.air.puff(x + (Math.random() < 0.5 ? -0.3 : 0.3), up, z + 0.2, "#7ccaf5", { size: 0.04, life: 0.6, up: 1.3, spread: 0.7, fall: 7, grow: 0 }); if (m.kind === "fury" && this.every(`steam${m.who}`, t, 0.12)) for (const s of [-1, 1]) this.air.puff(x + s * 0.42, up + 0.1, z, "#ffffff", { size: 0.08, life: 0.5, up: 0.6, spread: 0.4, grow: 1.5 }); if (/joy|celebrate/.test(m.kind) && this.every(`joy${m.who}`, t, 0.2)) this.air.glow(x, up + 0.3, z, "#ffd84a", { up: 2.2, spread: 1.4, fall: 5, n: 3, life: 0.7, size: 0.03 }); }
   }
   private trees: { x: number; z: number; tall: number; sprite: string }[] = [];
@@ -374,10 +398,12 @@ export class Diorama {
   private veil(dt: number) {
     const w = this.st.runtime.engine.world, { x, y, z } = this.hero;
     if (this.tick % 5 === 0) {
-      const slope = Math.tan(Math.asin(Math.min(0.99, (this.lens.camera.position.y - this.rig.look.y) / this.rig.focus))), over = (dz: number, tall: number) => dz > 0 && dz * slope < tall - 0.9;
-      this.covered = !this.room && (w.places.some((b) => x > b.x - 0.6 && x < b.x + b.w + 0.6 && over(b.y - z + 0.4, 9) && b.y + b.h > z && this.homes.has(b.id) && over(b.y + b.h / 2 - z, (this.homes.get(b.id)!.userData.tall as number) - y + this.homes.get(b.id)!.position.y))
-        || [...this.sets.values()].some((s) => s.tall > 2 && Math.abs(s.group.position.x - x) < 1.9 && over(s.group.position.z - z, s.tall + s.group.position.y - y))
-        || [0, 1, 2, 3, 4].some((dz) => [-2, -1, 0, 1, 2].some((dx) => { const d = w.decoration(Math.floor(x) + dx, Math.floor(z) + dz + 1); return !!d?.solid && d.sprite.startsWith("nature-") && over(dz + 0.6, Math.min(5, (this.pixels(d.sprite)?.h ?? 0) / 20)); })));
+      const slope = Math.tan(Math.asin(Math.min(0.99, (this.lens.camera.position.y - this.rig.look.y) / this.rig.focus))), over = (d: number, tall: number) => d > 0 && d * slope < tall - 0.9, { x: vx, y: vz } = shared.uView.value, near = (px: number, pz: number) => (px - x) * vx + (pz - z) * vz, off = (px: number, pz: number) => Math.abs((px - x) * vz - (pz - z) * vx);
+      // Whether the line of sight, on its way up to the camera, passes through a building's plot below its top.
+      const behind = (b: Place) => { const h = this.homes.get(b.id); if (!h) return false; const top = (h.userData.tall as number) - y + h.position.y; for (let d = 0.4; d < 10; d += 0.6) if (over(d, top) && x + vx * d > b.x - 0.4 && x + vx * d < b.x + b.w + 0.4 && z + vz * d > b.y && z + vz * d < b.y + b.h + 0.4) return true; return false; };
+      this.covered = !this.room && (w.places.some((b) => Math.abs(b.x + b.w / 2 - x) < b.w / 2 + 10 && Math.abs(b.y + b.h / 2 - z) < b.h / 2 + 10 && behind(b))
+        || [...this.sets.values()].some((s) => s.tall > 2 && off(s.group.position.x, s.group.position.z) < 1.9 && over(near(s.group.position.x, s.group.position.z), s.tall + s.group.position.y - y))
+        || [1, 2, 3, 4, 5].some((d) => [-2, -1, 0, 1, 2].some((s) => { const t = w.decoration(Math.floor(x + vx * d + vz * s), Math.floor(z + vz * d - vx * s)); return !!t?.solid && t.sprite.startsWith("nature-") && over(d - 0.4, Math.min(5, (this.pixels(t.sprite)?.h ?? 0) / 20)); })));
     }
     this.hidden += ((this.covered ? 1 : 0) - this.hidden) * (1 - Math.exp(-dt * 9));
     return this.hidden;
@@ -507,7 +533,9 @@ export class Diorama {
   /** Marks what is in reach and lets go of what is far behind. */
   private survey(tall: number) {
     const cam = this.rig.look, across = tall * this.lens.camera.aspect * 0.64 + 5;
-    this.span = { l: cam.x - across, r: cam.x + across, t: cam.z - tall * 1.15 - 3, b: cam.z + tall * 0.65 + 4, reach: across + 6 };
+    const { x: i, y: c } = shared.uView.value, up = tall * 1.15 + 3, down = tall * 0.65 + 4, xs: number[] = [], zs: number[] = [];
+    for (const u of [-across, across]) for (const v of [-up, down]) { xs.push(cam.x + u * c + v * i); zs.push(cam.z + v * c - u * i); }
+    this.span = { l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...zs), b: Math.max(...zs), reach: across + 6 };
     if (this.tick % 30) return;
     for (const [key, c] of this.chunks) { const [cx, cz] = key.split(",").map(Number); if (Math.hypot((cx + 0.5) * CHUNK - cam.x, (cz + 0.5) * CHUNK - cam.z) > across + CHUNK * 3) { this.drop(c); this.chunks.delete(key); } }
     for (const [id, g] of this.homes) if (g.position.distanceTo(cam) > this.span.reach * 1.5 + 24) { this.world.remove(g); this.homes.delete(id); }
@@ -583,7 +611,9 @@ export class Diorama {
     const st = this.st, objects = new Map(st.runtime.engine.state.objects.filter((o) => o.pos.space === r.space).map((o) => [o.id, o]));
     for (const s of r.stands) {
       const o = objects.get(`${r.space}-room-${s.q.id}`), f = r.layout.furniture.find((q) => q.propId === s.q.id);
-      if (f) { s.group.visible = !!o && !o.carriedBy && !o.broken; if (o) stand(s, o.pos.x, o.pos.y); s.group.rotation.x = o?.tipped ? 1.4 : 0; s.group.rotation.z = (o?.lean ?? 0) * 0.16; }
+      const gone = s.hugs !== undefined && r.sides[s.hugs].up < 0.5; s.group.visible = !gone;
+      if (s.q.kind === "window") for (const c of s.group.children) if (c.name === "beam" || c.name === "pane") c.visible = !r.now || r.now < 0 || s.q.room === r.now || this.pan.length() > 0;
+      if (f) { s.group.visible = !gone && !!o && !o.carriedBy && !o.broken; if (o) stand(s, o.pos.x, o.pos.y); s.group.rotation.x = o?.tipped ? 1.4 : 0; s.group.rotation.z = (o?.lean ?? 0) * 0.16; }
       const lit = o ? !!o.open || (s.q.on && o.open === undefined) : s.q.on;
       if (s.fire) { s.fire.visible = lit; s.fire.scale.set(1 + Math.sin(t * 11 + s.q.id) * 0.1, 1 + Math.sin(t * 14 + s.q.id) * 0.16, 1); }
       s.group.userData.lit = s.q.kind === "window" ? false : lit;
@@ -644,6 +674,7 @@ export class Diorama {
         }
       }
       who.seen = this.tick;
+      who.fit = this.room ? INDOORS : 1;
       const arc = (image.getData("arcLift") as number) || 0, held = st.held.get(id), burden = !!held && /study-prop|@(hand|arms|both|front)/.test(held) && !/stick|@head|@back/.test(held);
       this.spot(image, arc, p);
       let lift = arc / 16;
@@ -687,7 +718,7 @@ export class Diorama {
       if (wet > 0.15 && rise < 2) p.y = elevation(e.world.topography!, p.x, p.z) - WATERLINE;
       const near = Math.hypot(p.x - this.hero.x, p.z - this.hero.z), tame = /dog$|^cat$|horse|pony|foal/.test(f.species);
       // Sprites keep low so they stay over their cell; a model has room to climb.
-      beast.update({ x: p.x, y: p.y, z: p.z, facing: f.facing, state, scale: f.scale, t, dt, up: (rise / 16) * (rise > 8 ? 2.1 : 1), gaze: near < (tame ? 3.4 : 5) && (tame || image.getData("watching")) ? this.hero : undefined, tame });
+      beast.update({ x: p.x, y: p.y, z: p.z, facing: f.facing, state, scale: f.scale * (this.room ? INDOORS : 1), t, dt, up: (rise / 16) * (rise > 8 ? 2.1 : 1), gaze: near < (tame ? 3.4 : 5) && (tame || image.getData("watching")) ? this.hero : undefined, tame });
       const pace = this.feet.get(id), moved = pace ? Math.hypot(p.x - pace.x, p.z - pace.z) : 1;
       if (!pace || moved > 0.34 * f.scale) { this.tread(id, (pace?.foot ?? 0) + 1, p, pace ? Math.atan2(p.x - pace.x, p.z - pace.z) : 0, { run: false, air: false, paw: true, t }); this.feet.set(id, { foot: (pace?.foot ?? 0) + 1, up: false, x: p.x, z: p.z }); }
     }
@@ -768,13 +799,65 @@ export class Diorama {
       last = performance.now();
       const st = this.st, at = local(e), id = st.blocked || st.phone ? undefined : this.pick(...at);
       st.hover(id, ...at);
-      this.scene.game.canvas.style.cursor = id ? "pointer" : "default";
+      if (!this.dragging) this.scene.game.canvas.style.cursor = id ? "pointer" : this.free ? "grab" : "default";
     };
     const leave = () => this.st.hover(undefined, 0, 0);
     holder.addEventListener("mousedown", press, true);
     holder.addEventListener("mousemove", hover);
     holder.addEventListener("mouseleave", leave);
     this.off.push(() => { input.transformPointer = plain; holder.removeEventListener("mousedown", press, true); holder.removeEventListener("mousemove", hover); holder.removeEventListener("mouseleave", leave); this.scene.game.canvas.style.cursor = ""; });
+  }
+  private stood = new THREE.Vector3(); private lamp = new THREE.Vector3();
+  /** Eases the camera round, and home again once the player walks on. */
+  private swing(dt: number, walking: boolean) {
+    this.stood.copy(this.hero);
+    if (this.spin && performance.now() - this.spun > 260) this.yaw += this.spin * dt * 2.3;
+    this.scene.bearing = this.away ? 0 : ((Math.round(this.yaw / EIGHTH) % 8) + 8) % 8;
+    if (this.dragging || (this.free && !walking)) return;
+    const home = Math.exp(-dt * (this.free ? 3.2 : 7));
+    this.pan.multiplyScalar(home); if (this.pan.length() < 0.01) this.pan.set(0, 0);
+    if (!this.free) { this.tip *= home; this.wide = 1 + (this.wide - 1) * home; }
+  }
+  /** Turns the camera an eighth of the way round. */
+  turn(way: number) { this.yaw = (Math.round(this.yaw / EIGHTH) + way) * EIGHTH; }
+  /** Z and C turn the camera, V lets it go; let go, it is dragged about with the mouse. */
+  private steer(holder: HTMLElement) {
+    const canvas = this.scene.game.canvas, typing = () => { const a = document.activeElement as HTMLElement | null; return !!a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable); }, way = (e: KeyboardEvent) => (e.code === "KeyZ" ? 1 : e.code === "KeyC" ? -1 : 0);
+    const down = (e: KeyboardEvent) => {
+      if (e.repeat || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || this.away || this.scene.stage().blocked || typing() || document.querySelector('[data-modal="true"], [data-world-input-blocked="true"]')) return;
+      if (e.code === "KeyV") this.onFree?.();
+      if (!way(e)) return;
+      this.spin = way(e); this.spun = performance.now(); this.turn(this.spin);
+    };
+    const up = (e: KeyboardEvent) => { if (way(e) !== this.spin || !this.spin) return; if (performance.now() - this.spun > 260) this.turn(0); this.spin = 0; }, lost = () => { this.spin = 0; this.dragging = false; };
+    let from: MouseEvent | undefined, moved = false, sent = false;
+    const press = (e: MouseEvent) => {
+      if (sent || !this.free || this.away || e.target !== canvas || e.button > 1 || e.metaKey || e.ctrlKey) return;
+      const st = this.scene.stage(); if (st.blocked || st.aiming || st.phone) return;
+      from = e; moved = false; e.stopImmediatePropagation(); e.preventDefault();
+    };
+    const drag = (e: MouseEvent) => {
+      if (!from) return;
+      const dx = e.movementX, dy = e.movementY;
+      if (!moved && Math.hypot(e.clientX - from.clientX, e.clientY - from.clientY) < 5) return;
+      moved = this.dragging = true; canvas.style.cursor = "grabbing"; e.stopImmediatePropagation();
+      if (from.shiftKey || from.button === 1) { this.yaw -= dx * 0.006; this.tip = Math.max(-30, Math.min(34, this.tip + dy * 0.16)); return; }
+      // The ground stays under the pointer.
+      const cam = this.lens.camera, unit = (2 * this.rig.focus * Math.tan((cam.fov * Math.PI) / 360)) / canvas.clientHeight, lean = Math.max(0.35, (cam.position.y - this.rig.look.y) / this.rig.focus), { x: i, y: c } = shared.uView.value, u = -dx * unit, v = (-dy * unit) / lean;
+      this.pan.x += u * c + v * i; this.pan.y += v * c - u * i; this.pan.clampLength(0, 46);
+    };
+    const drop = (e: MouseEvent) => {
+      if (!from) return;
+      const was = from; from = undefined; this.dragging = false; canvas.style.cursor = "grab";
+      if (moved || was.button) return;
+      // A press that never moved was a click after all.
+      sent = true; canvas.dispatchEvent(new MouseEvent("mousedown", was)); sent = false;
+      canvas.dispatchEvent(new MouseEvent("mouseup", e));
+    };
+    const wheel = (e: WheelEvent) => { if (!this.free || this.away || e.target !== canvas || this.scene.stage().blocked) return; e.preventDefault(); e.stopImmediatePropagation(); const now = 24.5 / this.st.runtime.zoom ** 0.92; this.wide = Math.max(4.5 / now, Math.min(44 / now, this.wide * Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * (e.ctrlKey ? 0.012 : 0.0035)))); };
+    window.addEventListener("keydown", down); window.addEventListener("keyup", up); window.addEventListener("blur", lost);
+    holder.addEventListener("mousedown", press, true); window.addEventListener("mousemove", drag, true); window.addEventListener("mouseup", drop, true); holder.addEventListener("wheel", wheel, { capture: true, passive: false });
+    this.off.push(() => { window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); window.removeEventListener("blur", lost); holder.removeEventListener("mousedown", press, true); window.removeEventListener("mousemove", drag, true); window.removeEventListener("mouseup", drop, true); holder.removeEventListener("wheel", wheel, true); });
   }
   /** Tells the shaders where the nearest flames are. */
   private lamplight(t: number, indoors: boolean) {
@@ -783,7 +866,7 @@ export class Diorama {
     lampGlass().emissiveIntensity = 0.15 + dark * 3;
     const at: { p: THREE.Vector3; d: number; k: number }[] = [];
     for (const [id, s] of this.sets) if (s.light) { const fire = st.fires.has(id), p = s.light.clone().add(s.group.position); if (fire || dark > 0.05) at.push({ p, d: p.distanceTo(look), k: fire ? 0.35 + dark : dark }); }
-    if (this.room) { const day = 1 - hourLight(hour, st.weather).dark; windowGlass().emissiveIntensity = 0.12 + day * 1.7; sunbeam().opacity = day * 0.24; for (const s of this.room.stands) if (s.light && s.group.visible && (s.group.userData.lit || (s.q.kind === "window" && day > 0.2))) { const p = s.light.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), s.group.rotation.y).add(s.group.position), w = s.q.kind === "window"; at.push({ p, d: p.distanceTo(look) + (w ? 6 : 0), k: w ? 0.2 * day : 0.72 - 0.42 * day }); } }
+    if (this.room) { const day = 1 - hourLight(hour, st.weather).dark; windowGlass().emissiveIntensity = 0.12 + day * 1.7; sunbeam().opacity = day * 0.16; sunpool().opacity = day * 0.62; for (const s of this.room.stands) if (s.light && s.group.visible && (s.group.userData.lit || (s.q.kind === "window" && day > 0.2))) { const p = s.light.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), s.group.rotation.y).add(s.group.position), w = s.q.kind === "window"; at.push({ p, d: p.distanceTo(look) + (w ? 6 : 0), k: w ? 0.2 * day : 0.72 - 0.42 * day }); } }
     if (dark > 0.05 && !indoors) for (const [id, g] of this.homes) { if (st.hearthLit(id)) { const p = g.position.clone().add(g.userData.front as THREE.Vector3); at.push({ p, d: p.distanceTo(look) + 2, k: dark * 0.62 }); } }
     at.sort((a, b) => a.d - b.d);
     const lit = Math.min(LAMPS, at.length);
@@ -810,25 +893,27 @@ export class Diorama {
     this.fill.color.copy(l.sky);
     this.fill.groundColor.copy(l.ground);
     if (indoors) { this.sun.color.set("#ff9f52").lerp(CREAM, 0.3 + day * 0.7); this.fill.color.set("#7c6ea8").lerp(PALE, day); this.fill.groundColor.set("#6b4630"); }
-    this.sun.intensity = indoors ? 1.1 + day * 2.5 : l.power;
+    this.sun.intensity = indoors ? 0.9 + day * 1.9 : l.power;
+    this.sun.shadow.intensity = indoors ? 0.6 : 1;
     this.fill.intensity = indoors ? 0.55 + day * 0.75 : l.fill * 1.25;
-    (this.world.background as THREE.Color).set(indoors ? "#07060b" : "#8fc3e8");
+    (this.world.background as THREE.Color).set(indoors ? "#0d090e" : "#8fc3e8");
     this.world.environmentIntensity = indoors ? 0.2 + day * 0.24 : 0.2 + 0.26 * day;
     shared.uDay.value = 1 - l.dark * 0.85;
     this.lens.exposure = indoors ? 1.08 : l.exposure;
     this.lens.vibrance = indoors ? -0.02 : 0.15;
     // Cool light from behind, so roofs, crowns and shoulders stand clear of what is below them.
     this.back.intensity = indoors ? 0.35 : 0.35 + day * 0.75;
-    this.back.position.set(look.x + l.from.x * -14, look.y + 13, look.z - 30); this.back.target.position.copy(look);
-    this.lens.side = l.from.x; this.lens.leak = indoors ? 0.5 : 1;
+    const { x: vx, y: vz } = shared.uView.value, side = l.from.x * vz - l.from.z * vx;
+    this.back.position.set(look.x - vx * 30 - vz * side * 14, look.y + 13, look.z - vz * 30 + vx * side * 14); this.back.target.position.copy(look);
+    this.lens.side = side; this.lens.leak = indoors ? 0.5 : 1;
     this.lens.night = indoors ? 0 : l.dark;
     this.lens.cool.copy(l.cool);
     this.lens.warm.copy(l.warm);
     const reach = Math.max(14, tall * 1.5), cam = this.sun.shadow.camera, texel = (reach * 2) / this.sun.shadow.mapSize.x;
     // Moved in whole texels, or every shadow edge crawls as you walk.
-    const x = Math.round(look.x / texel) * texel, z = Math.round((look.z - tall * 0.2) / texel) * texel;
+    const x = Math.round((look.x - shared.uView.value.x * tall * 0.2) / texel) * texel, z = Math.round((look.z - shared.uView.value.y * tall * 0.2) / texel) * texel;
     this.sun.target.position.set(x, look.y, z);
-    this.sun.position.set(x, look.y, z).addScaledVector(l.from, 60);
+    this.sun.position.set(x, look.y, z).addScaledVector(indoors ? this.lamp.set(l.from.x * 0.4, 1.3, 0.42).normalize() : l.from, 60);
     if (cam.right !== reach) {
       Object.assign(cam, { left: -reach, right: reach, top: reach, bottom: -reach, near: 10, far: 120 });
       cam.updateProjectionMatrix();
@@ -844,4 +929,5 @@ export class Diorama {
 }
 const drawable = (i: unknown) => i instanceof HTMLImageElement || i instanceof HTMLCanvasElement || i instanceof ImageBitmap;
 const paintedMap = (p: Pixels) => paintTexture(painted(bleed(p)));
-export const mountDiorama = (scene: WorldScene, onFail?: (error: unknown) => void) => new Diorama(scene, onFail);
+/** `onFail` is told when the view gives up, and `onFree` when the player asks to let the camera go or call it back. */
+export const mountDiorama = (scene: WorldScene, onFail?: (error: unknown) => void, onFree?: () => void) => new Diorama(scene, onFail, onFree);

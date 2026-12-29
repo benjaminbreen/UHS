@@ -72,6 +72,9 @@ import {
   Moon,
   Handshake,
   Wheat,
+  Move,
+  RotateCcw,
+  RotateCw,
 } from "lucide-react";
 import { skySeed, weatherAt } from "../core/weather";
 import { skyAt, starsOut } from "../core/sky/moment";
@@ -1132,6 +1135,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     scene?.applyLiveGraphics(patch);
     if (
       patch.visualStyle !== undefined ||
+      patch.freeCamera !== undefined ||
       patch.occlusion !== undefined ||
       patch.softGround !== undefined ||
       patch.tiltShift !== undefined ||
@@ -1144,6 +1148,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
         const payload: Record<string, unknown> = {
           paletteV: PALETTE_DEFAULT_VERSION,
           visualStyle: next.visualStyle,
+          freeCamera: next.freeCamera,
           occlusion: next.occlusion,
           softGround: next.softGround,
           tiltShift: next.tiltShift,
@@ -1156,7 +1161,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       } catch {}
   };
   const diorama = liveGraphics.visualStyle === "diorama";
-  const dioramaView = useRef<{ blur: boolean; dispose(): void } | undefined>(undefined);
+  const dioramaView = useRef<{ blur: boolean; free: boolean; turn(way: number): void; dispose(): void } | undefined>(undefined);
   useEffect(() => {
     const g = game.current;
     if (!diorama || !g) return;
@@ -1165,8 +1170,9 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       const mount = () => {
         if (left) return;
         if (!g.scene?.isActive("world")) { wait = requestAnimationFrame(mount); return; }
-        dioramaView.current = mountDiorama(g.scene.getScene("world") as WorldScene, () => updateLiveGraphics({ visualStyle: "pixel" }));
+        dioramaView.current = mountDiorama(g.scene.getScene("world") as WorldScene, () => updateLiveGraphics({ visualStyle: "pixel" }), () => updateLiveGraphics({ freeCamera: !liveGraphicsRef.current.freeCamera }));
         dioramaView.current.blur = liveGraphicsRef.current.tiltShift;
+        dioramaView.current.free = liveGraphicsRef.current.freeCamera;
       };
       mount();
     });
@@ -1178,8 +1184,10 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     };
   }, [diorama, runtime]);
   useEffect(() => {
-    if (dioramaView.current) dioramaView.current.blur = liveGraphics.tiltShift;
-  }, [liveGraphics.tiltShift]);
+    if (!dioramaView.current) return;
+    dioramaView.current.blur = liveGraphics.tiltShift;
+    dioramaView.current.free = liveGraphics.freeCamera;
+  }, [liveGraphics.tiltShift, liveGraphics.freeCamera]);
   // The model fills the window; the panel is a button away.
   useEffect(() => {
     if (!phone) setSidebar(!diorama);
@@ -2284,6 +2292,16 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
             >
               <Plus size={17} />
             </button>
+            {diorama && ([["left", 1, "Z", RotateCcw], ["right", -1, "C", RotateCw]] as const).map(([side, way, key, Icon]) => (
+              <button key={side} aria-label={`Turn the camera ${side}`} data-tip={`Turn ${side} (${key})`} onClick={() => dioramaView.current?.turn(way)}>
+                <Icon size={16} />
+              </button>
+            ))}
+            {diorama && !phone && (
+              <button aria-label="Free camera" aria-pressed={liveGraphics.freeCamera} data-tip="Free camera (V)" onClick={() => updateLiveGraphics({ freeCamera: !liveGraphics.freeCamera })}>
+                <Move size={16} />
+              </button>
+            )}
             <button
               aria-label="Toggle character panel"
               data-tip="Panel"
@@ -2595,6 +2613,12 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
               <span>
                 <kbd>M</kbd> Map
               </span>
+              {diorama && (
+                <span title="Z and C turn the camera. V lets you drag it.">
+                  <kbd>Z</kbd>
+                  <kbd>C</kbd> Turn
+                </span>
+              )}
             </div>
             <button
               className="hints-toggle"
@@ -4238,6 +4262,19 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                       <option value="diorama">Diorama (3D)</option>
                     </select>
                   </div>
+                  {diorama && !phone && (
+                    <label className="settings-row">
+                      <span>
+                        Free camera
+                        <small> Drag to move, scroll to zoom, Shift-drag to turn and tilt. It comes back when you walk. V switches it</small>
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={liveGraphics.freeCamera}
+                        onChange={(e) => updateLiveGraphics({ freeCamera: e.target.checked })}
+                      />
+                    </label>
+                  )}
                   <label className="settings-row">
                     <span>
                       New ground art

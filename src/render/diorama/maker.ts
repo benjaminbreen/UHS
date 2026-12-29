@@ -73,4 +73,6 @@ export class Maker {
   glow(g: THREE.BufferGeometry, at: P3) { const q = g.clone().translate(...at); for (const k of Object.keys(q.attributes)) if (k !== "position" && k !== "normal") q.deleteAttribute(k); this.lit.push(q); this.light ??= new THREE.Vector3(...at); return this; }
   fire(at: P3, s = 1) { this.fires.push([at, s]); this.light ??= new THREE.Vector3(at[0], at[1] + 0.35, at[2]); return this; }
 }
+/** A candle, and its flame if it is lit. */
+export const candle = (m: Maker, at: P3, h = 0.2, lit = true) => { m.drum(0.032, h, "#fff6e0", at, { gloss: 0.4 }).ball([0.036, 0.012, 0.036], "#fff0cc", [at[0], at[1] + h, at[2]]); if (lit) m.glow(new THREE.SphereGeometry(0.028, 8, 6).scale(1, 1.9, 1), [at[0], at[1] + h + 0.055, at[2]]); };
 export { C as dye };

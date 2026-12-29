@@ -966,6 +966,8 @@ export class WorldScene extends Phaser.Scene {
       },
     };
   }
+  /** How far another view has turned its camera, in eighths; steering follows what the player sees. */
+  bearing = 0;
   /** Keep simulating, hearing and steering, but leave the drawing to another view. */
   setOffstage(on: boolean) {
     if (this.characters) this.characters.offstage = on;
@@ -11744,6 +11746,10 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     this.touchDragged = true;
+    if (this.bearing) {
+      const a = (this.bearing * Math.PI) / 4;
+      [dx, dy] = [dx * Math.cos(a) + dy * Math.sin(a), dy * Math.cos(a) - dx * Math.sin(a)];
+    }
     const range = this.aimKind === "bow" ? this.runtime.engine.bowRange() : this.runtime.engine.missile().range;
     const reach = 2 + (range - 2) * Math.min(1, dist / 70);
     const p = this.runtime.engine.state.player.pos;
@@ -11751,13 +11757,18 @@ export class WorldScene extends Phaser.Scene {
     this.aimTarget = { x: p.x + this.touchOffset.x, y: p.y + this.touchOffset.y };
   }
   private direction(): [number, number] {
-    if (this.touchStick) return [this.touchStick.dx, this.touchStick.dy];
+    if (this.touchStick) return this.turned(this.touchStick.dx, this.touchStick.dy);
     const has = (arrow: string, letter: string) =>
       Number(this.heldDirections.has(arrow) || this.heldDirections.has(letter));
-    return [
+    return this.turned(
       has("arrowright", "d") - has("arrowleft", "a"),
       has("arrowdown", "s") - has("arrowup", "w"),
-    ];
+    );
+  }
+  private turned(dx: number, dy: number): [number, number] {
+    if (!this.bearing || (!dx && !dy)) return [dx, dy];
+    const a = Math.atan2(dy, dx) - (this.bearing * Math.PI) / 4;
+    return [Math.round(Math.cos(a)), Math.round(Math.sin(a))];
   }
 }
 

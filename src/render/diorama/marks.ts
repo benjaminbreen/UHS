@@ -49,21 +49,21 @@ export class Marks {
   private signs = new Map<string, THREE.Mesh>(); private loose: { mesh: THREE.Mesh; age: number; life: number; seed: number }[] = [];
   private toy = clay({ vertex: true, gloss: true, snow: false, rim: true, double: true });
   /** What people feel, popping up over them, bobbing and shrinking away. Times are in seconds. */
-  feelings(list: { id: string; glyph: Glyph; at: THREE.Vector3; age: number; left: number }[], t: number, tilt: number) {
+  feelings(list: { id: string; glyph: Glyph; at: THREE.Vector3; age: number; left: number }[], t: number, tilt: number, yaw: number) {
     const keep = new Set<string>();
     for (const f of list) {
       const id = `${f.id}:${f.glyph}`; keep.add(id); let m = this.signs.get(id);
-      if (!m) { this.signs.set(id, (m = new THREE.Mesh(form(f.glyph), this.toy))); m.castShadow = true; this.world.add(m); }
+      if (!m) { this.signs.set(id, (m = new THREE.Mesh(form(f.glyph), this.toy))); m.castShadow = true; m.rotation.order = "YXZ"; this.world.add(m); }
       const u = Math.min(1, f.age / 0.32), pop = u < 1 ? 1 + 2.7 * (u - 1) ** 3 + 1.7 * (u - 1) ** 2 : 1, beat = f.glyph === "heart" ? 1 + Math.max(0, Math.sin(t * 9)) * 0.14 : f.glyph === "vein" ? 1 + Math.sin(t * 22) * 0.1 : 1, k = Math.max(0.001, pop * beat * Math.min(1, f.left / 0.16)) * 1.25;
       m.position.copy(f.at); m.position.y += 0.26 + Math.sin(t * 5) * 0.025 + (f.glyph === "bang" ? Math.max(0, Math.sin(Math.min(1, f.age / 0.4) * Math.PI)) * 0.16 : 0); if (f.glyph === "sweat") { m.position.x += 0.26; m.position.y -= 0.12 + ((f.age * 1.2) % 1) * 0.14; }
-      m.scale.setScalar(k); m.rotation.set(-tilt, 0, f.glyph === "note" ? Math.sin(t * 7) * 0.24 : f.glyph === "bang" || f.glyph === "vein" ? Math.sin(t * 24) * 0.09 : f.glyph === "query" ? Math.sin(t * 3) * 0.16 : f.glyph === "spiral" ? t * -5 : 0);
+      m.scale.setScalar(k); m.rotation.set(-tilt, yaw, f.glyph === "note" ? Math.sin(t * 7) * 0.24 : f.glyph === "bang" || f.glyph === "vein" ? Math.sin(t * 24) * 0.09 : f.glyph === "query" ? Math.sin(t * 3) * 0.16 : f.glyph === "spiral" ? t * -5 : 0);
       if (f.glyph === "star") m.rotation.y = t * 4;
     }
     for (const [id, m] of this.signs) if (!keep.has(id)) { this.world.remove(m); this.signs.delete(id); }
   }
   /** Lets one go to drift up and away: a note from a lute, a breath of sleep. */
-  float(glyph: Glyph, at: THREE.Vector3, seed: number, life = 1.7) { if (this.loose.length > 24) return; const mesh = new THREE.Mesh(form(glyph), this.toy); mesh.position.copy(at); this.world.add(mesh); this.loose.push({ mesh, age: 0, life, seed }); }
-  drift(dt: number, tilt: number) { this.loose = this.loose.filter((o) => { o.age += dt; const u = o.age / o.life; if (u >= 1) { this.world.remove(o.mesh); return false; } o.mesh.position.y += dt * 0.55; o.mesh.position.x += Math.sin(o.age * 4 + o.seed) * dt * 0.35; o.mesh.scale.setScalar(Math.max(0.001, Math.sin(Math.PI * Math.min(1, u * 1.15)) ** 0.5 * 0.95)); o.mesh.rotation.set(-tilt, 0, Math.sin(o.age * 5 + o.seed) * 0.3); return true; }); }
+  float(glyph: Glyph, at: THREE.Vector3, seed: number, life = 1.7) { if (this.loose.length > 24) return; const mesh = new THREE.Mesh(form(glyph), this.toy); mesh.position.copy(at); mesh.rotation.order = "YXZ"; this.world.add(mesh); this.loose.push({ mesh, age: 0, life, seed }); }
+  drift(dt: number, tilt: number, yaw: number) { this.loose = this.loose.filter((o) => { o.age += dt; const u = o.age / o.life; if (u >= 1) { this.world.remove(o.mesh); return false; } o.mesh.position.y += dt * 0.55; o.mesh.position.x += Math.sin(o.age * 4 + o.seed) * dt * 0.35; o.mesh.scale.setScalar(Math.max(0.001, Math.sin(Math.PI * Math.min(1, u * 1.15)) ** 0.5 * 0.95)); o.mesh.rotation.set(-tilt, yaw, Math.sin(o.age * 5 + o.seed) * 0.3); return true; }); }
   guide(at: THREE.Vector3 | undefined, t: number) { this.aim.visible = !!at; if (at) { this.aim.position.copy(at).setY(at.y + 0.25 + Math.abs(Math.sin(t * 3)) * 0.18); this.aim.rotation.y = t * 1.6; } }
   traders(at: THREE.Vector3[], t: number) {
     while (this.coins.length < at.length) { const m = new THREE.Mesh(this.coin, this.gold); this.world.add(m); this.coins.push(m); }

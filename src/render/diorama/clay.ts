@@ -12,6 +12,10 @@ export const shared = {
   uSnow: { value: 0 },
   uWet: { value: 0 },
   uDay: { value: 1 },
+  /** The room the player is in, as west, north, east and south: what lies outside it falls into shadow. */
+  uRoom: { value: new THREE.Vector4(-1e5, -1e5, 1e5, 1e5) },
+  /** Along the ground from the player toward the camera. */
+  uView: { value: new THREE.Vector2(0, 1) },
   /** What was last run into or struck: where, when, how hard, and which way it was pushed. */
   uKnock: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, -99, 0)) },
   uKnockDir: { value: Array.from({ length: 4 }, () => new THREE.Vector2()) },
@@ -170,7 +174,7 @@ export function clay(o: Opt = {}) {
     // A leaf is lit the same from either side; flipping its normal turns the far side black.
     if (o.thin) s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin.replace(/gl_FrontFacing \? 1\.0 : - ?1\.0/, "1.0"));
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", `#include <common>\n${lampGlsl}\nuniform float uSnow; uniform float uWet; uniform float uDay; uniform vec4 uHeroNdc; uniform vec3 uHero; varying vec3 vWorld; varying vec3 vUp;${o.gloss ? "varying float vGloss;" : ""}${o.woven ? `varying vec3 vWeave; varying vec3 vInk; ${WEAVE}` : ""}${o.detail ? "uniform sampler2D tDetail, tDetailN;" : ""}${o.carved || o.wild || o.coursed ? CARVE : ""}${o.wild ? `${WILD_TOOLS} vec3 wild(vec3 p) { ${WILD[o.wild.rock]} }` : ""}${o.coursed ? "varying vec3 vBond;" : ""}`)
+      .replace("#include <common>", `#include <common>\n${lampGlsl}\nuniform float uSnow; uniform float uWet; uniform float uDay; uniform vec4 uHeroNdc; uniform vec3 uHero; uniform vec2 uView; uniform vec4 uRoom; varying vec3 vWorld; varying vec3 vUp;${o.gloss ? "varying float vGloss;" : ""}${o.woven ? `varying vec3 vWeave; varying vec3 vInk; ${WEAVE}` : ""}${o.detail ? "uniform sampler2D tDetail, tDetailN;" : ""}${o.carved || o.wild || o.coursed ? CARVE : ""}${o.wild ? `${WILD_TOOLS} vec3 wild(vec3 p) { ${WILD[o.wild.rock]} }` : ""}${o.coursed ? "varying vec3 vBond;" : ""}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         ${o.woven ? "diffuseColor.rgb = mix(diffuseColor.rgb, vInk, woven(vWeave));" : ""}
         ${o.carved ? `vec3 grain = vec3(${o.carved.grain.map((v) => v.toFixed(3)).join(", ")}); vec4 cut = carve(vWorld / grain); float joint = smoothstep(0.012, ${(0.075 + (o.carved.soft ?? 0)).toFixed(3)}, cut.x), brow = smoothstep(0.02, 0.42, cut.x);
@@ -193,10 +197,12 @@ export function clay(o: Opt = {}) {
         if (uLamps > 0) totalEmissiveRadiance += lamplight(vWorld, normal, diffuseColor.rgb);
         ${o.thin ? "totalEmissiveRadiance += diffuseColor.rgb * diffuseColor.rgb * (0.1 + 0.2 * smoothstep(0.0, 0.9, normalize(vUp).y)) * uDay;" : ""}
         ${o.rim ? "{ float edge = 1.0 - saturate(dot(normalize(vNormal), normalize(vViewPosition))); float high = 0.55 + 0.45 * normalize(vUp).y; float pale = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)); totalEmissiveRadiance += (diffuseColor.rgb * 0.3 + vec3(0.1, 0.13, 0.17) * uDay * high * smoothstep(0.0, 0.3, pale)) * pow(edge, 2.8); }" : ""}`)
+      .replace("#include <opaque_fragment>", `{ float away = max(max(uRoom.x - vWorld.x, vWorld.x - uRoom.z), max(uRoom.y - vWorld.z, vWorld.z - uRoom.w)); outgoingLight *= 1.0 - 0.88 * smoothstep(0.1, 1.3, away); }
+        #include <opaque_fragment>`)
       .replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
         ${o.veil ? `{ vec2 d = (gl_FragCoord.xy * uHeroNdc.w - uHeroNdc.xy); d.y *= 0.86;
           float hole = 1.0 - smoothstep(58.0, 92.0, length(d));
-          if (vWorld.z > uHero.z + 0.35 && vWorld.y > uHero.y + 0.45 && hole > 0.0) {
+          if (dot(vWorld.xz - uHero.xz, uView) > 0.35 && vWorld.y > uHero.y + 0.45 && hole > 0.0) {
             float grid = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
             if (hole * uHeroNdc.z > grid) discard; } }` : ""}`);
   };

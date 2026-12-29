@@ -153,6 +153,10 @@ export type Shot = {
   tall: number;
   /** Degrees down from level. */
   pitch: number;
+  /** Which side of the subject the camera stands, in radians: 0 south of it, a quarter turn east. */
+  yaw: number;
+  /** How far the camera has been dragged from its subject. */
+  pan?: THREE.Vector2;
   /** The camera's own ground never goes past these. */
   frame?: { l: number; r: number; t: number; b: number };
   close?: boolean;
@@ -160,11 +164,12 @@ export type Shot = {
 /** A hand-held-steady follow: leads a run, settles on a stop, leans in for a talk. */
 export class Rig {
   private x = new Spring(0); private y = new Spring(0); private z = new Spring(0);
-  private tall = new Spring(16); private pitch = new Spring(52); private lx = new Spring(0); private lz = new Spring(0);
+  private tall = new Spring(16); private pitch = new Spring(52); private lx = new Spring(0); private lz = new Spring(0); private turn = new Spring(0);
   private last?: { x: number; z: number };
   private vx = 0; private vz = 0;
   focus = 20;
   look = new THREE.Vector3();
+  yaw = 0;
   shake = 0;
   cut() { this.last = undefined; }
   update(camera: THREE.PerspectiveCamera, s: Shot, dt: number) {
@@ -179,18 +184,22 @@ export class Rig {
     const lx = this.lx.to(speed ? (this.vx / speed) * reach : 0, 0.55, dt), lz = this.lz.to(speed ? (this.vz / speed) * reach * 0.8 : 0, 0.55, dt);
     let gx = s.x + lx, gz = s.z + lz;
     const half = (s.tall / 2) * camera.aspect, pitch = (s.pitch * Math.PI) / 180, deep = s.tall / 2 / Math.sin(pitch);
+    if (s.pan) { gx += s.pan.x; gz += s.pan.y; }
+    // `u` runs to the right of the picture and `v` down it, whichever way the camera looks.
+    const c = Math.cos(s.yaw), i = Math.sin(s.yaw), u = (px: number, pz: number) => px * c - pz * i, v = (px: number, pz: number) => px * i + pz * c;
     if (s.frame) {
-      const f = s.frame, clamp = (v: number, a: number, b: number) => (a > b ? (a + b) / 2 : Math.max(a, Math.min(b, v)));
-      gx = clamp(gx, f.l + half, f.r - half);
-      gz = clamp(gz, f.t + deep, f.b - deep);
+      const f = s.frame, us = [u(f.l, f.t), u(f.r, f.t), u(f.l, f.b), u(f.r, f.b)], vs = [v(f.l, f.t), v(f.r, f.t), v(f.l, f.b), v(f.r, f.b)], clamp = (q: number, list: number[], m: number) => { const a = Math.min(...list) + m, b = Math.max(...list) - m; return a > b ? (a + b) / 2 : Math.max(a, Math.min(b, q)); };
+      const gu = clamp(u(gx, gz), us, half), gv = clamp(v(gx, gz), vs, deep);
+      gx = gu * c + gv * i; gz = gv * c - gu * i;
     }
-    if (fresh) { this.x.jump(gx); this.y.jump(s.y); this.z.jump(gz); this.tall.jump(s.tall); this.pitch.jump(s.pitch); this.lx.jump(0); this.lz.jump(0); }
+    if (fresh) { this.turn.jump(s.yaw); this.x.jump(gx); this.y.jump(s.y); this.z.jump(gz); this.tall.jump(s.tall); this.pitch.jump(s.pitch); this.lx.jump(0); this.lz.jump(0); }
+    this.yaw = this.turn.to(s.yaw, 0.17, dt);
     const x = this.x.to(gx, 0.16, dt), y = this.y.to(s.y, 0.3, dt), z = this.z.to(gz, 0.16, dt), tall = this.tall.to(s.tall, 0.42, dt), p = (this.pitch.to(s.pitch, 0.5, dt) * Math.PI) / 180;
     const far = tall / 2 / Math.tan((camera.fov * Math.PI) / 360);
     this.shake *= Math.exp(-dt * 9);
     const jx = Math.sin(performance.now() * 0.05) * this.shake * 0.2, jy = Math.cos(performance.now() * 0.063) * this.shake * 0.2;
     this.look.set(x, y + 0.7, z);
-    camera.position.set(x + jx, y + 0.7 + Math.sin(p) * far + jy, z + Math.cos(p) * far);
+    camera.position.set(x + jx + Math.sin(this.yaw) * Math.cos(p) * far, y + 0.7 + Math.sin(p) * far + jy, z + Math.cos(this.yaw) * Math.cos(p) * far);
     camera.lookAt(x + jx, y + 0.7 + jy, z);
     camera.near = Math.max(1, far * 0.35);
     camera.far = far * 3.2 + 20;

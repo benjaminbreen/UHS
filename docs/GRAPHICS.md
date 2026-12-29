@@ -114,7 +114,7 @@ instead of rasterising it.
 | `traditions.ts` | `TRADITIONS`: how each region and date builds, matched on the family name. Later rows override earlier ones |
 | `assemble.ts`, `roofs.ts`, `openings.ts`, `kit.ts` | What those styles are made with: storeys, wings and porches; roofs laid tile by tile; windows, doors and chimneys; blocks, posts and wall finishes |
 | `huts.ts`, `halls.ts`, `monuments.ts`, `worksites.ts` | Builders for what is not a house: tents and round huts, public halls and theatres, temples and churches, workshops, farms, stations and factories |
-| `rooms.ts`, `furnish.ts` | Interiors, from `interiorOf`: walls by `wallPattern`, floors by `floorPattern`, and `FURNITURE`, a builder for every `Kind`, styled by `RoomParams.styles` |
+| `rooms.ts`, `furnish.ts`, `centres.ts` | Interiors, from `interiorOf`: walls by `wallPattern`, floors by `floorPattern`; `CENTRES`, what stands at the head of a room for each style in `ALTARS`; and `FURNITURE`, a builder for every `Kind`, styled by `RoomParams.styles` |
 | `figure.ts`, `heads.ts` | A person's model from `CharacterAppearance`: body, clothes and what they carry; face, hair, beard, headwear and face marks |
 | `cloth.ts` | What people are made with: `sheet` for folded cloth, `strand` for straps and locks of hair, `dyed` for wardrobe colours, and `WEAVES`, the patterns the `woven` material draws |
 | `people.ts`, `moves.ts`, `tools.ts` | People moving: joints, springs and expressions; `MOVES`, a movement for every pose; and what each job puts in the hand |
@@ -139,6 +139,19 @@ frame; `Person.moment` turns those into a smooth clock, so a hammer lands on
 its own sound. `MOVES` is typed by `CharacterPose`, so a new pose will not
 compile without a movement. `WorldScene.stage()` also passes what was bumped
 into, what people feel and say, and each animal's height off the ground.
+
+Z and C turn the camera an eighth of the way round, or steadily while held. V,
+or Free camera in Settings, lets it go: drag to move it, scroll to zoom,
+Shift-drag to turn and tilt. It comes back when the player walks. The view tells
+the scene how far it has turned (`WorldScene.bearing`), so keys and the touch
+stick follow the picture. Nothing in the view may assume the camera looks north:
+`shared.uView` points along the ground toward it.
+
+Rooms stand open to the camera. Each side of a house is its own piece, and
+`sink` in `rooms.ts` lowers whichever sides are in the way, along with what hangs
+on them. Rooms the player is not in fall into shadow (`shared.uRoom`). People are
+drawn at `INDOORS` scale inside, to suit the furniture. Floors are the `FLOORS`
+in `swatch.ts`: unbroken, near-white and low in contrast, coloured by the room.
 
 Lamplight is a few lines in the shared shader (`clay.ts`), not `PointLight`s, which
 cost half the frame even unlit. Props take their colours from their sprites.
