@@ -56,6 +56,28 @@ const WILD = {
     return vec3(swell(c.x * 0.6) * 1.15 + b * 0.12, mix(0.5, 1.0, smoothstep(0.0, 0.3, c.x)) * (0.86 + 0.24 * c.y), smoothstep(0.45, 0.8, b) * 0.6);`,
 };
 export type Wild = keyof typeof WILD;
+/** How much ink a pattern lays at a place: the first number is which, in the order of WEAVES. It melts to a tint where it is too small to draw. */
+const WEAVE = `
+  float ln(float d, float w, float e) { return 1.0 - smoothstep(w - e, w + e, abs(d)); }
+  float woven(vec3 k) { int n = int(k.x + 0.5); if (n == 0) return 0.0; vec2 q = k.yz, i = floor(q), f = fract(q), c = f - 0.5, a = abs(c); float e = clamp(max(fwidth(q.x), fwidth(q.y)), 0.004, 0.5), m = 0.0;
+    if (n == 1) m = ln(c.y, 0.2, e) + ln(a.y - 0.36, 0.035, e);
+    else if (n == 2) m = ln(c.x, 0.17, e);
+    else if (n == 3) m = 0.5 * ln(c.x, 0.2, e) + 0.5 * ln(c.y, 0.2, e) + 0.35 * ln(a.x - 0.4, 0.03, e) + 0.35 * ln(a.y - 0.4, 0.03, e);
+    else if (n == 4) m = 1.0 - smoothstep(0.25 - e, 0.25 + e, length(c));
+    else if (n == 5) { float d = a.x + a.y; m = ln(d - 0.4, 0.055, e) + 1.0 - smoothstep(0.17 - e, 0.17 + e, d); }
+    else if (n == 6) m = ln(fract(f.y + a.x + 0.25) - 0.5, 0.2, e);
+    else if (n == 7) { vec2 g = f * vec2(6.0, 5.0), j = floor(g); float r = j.y; m = r < 0.5 || r > 3.5 ? 1.0 : 0.0; if (r > 0.5 && r < 3.5) m = j.x < 0.5 || (r > 2.5 && j.x < 4.5 && j.x > 0.5) || (j.x > 1.5 && j.x < 2.5 && r > 1.5) ? 1.0 : 0.0; m *= 0.95; if (r > 0.5 && r < 1.5) m = j.x < 0.5 ? 1.0 : 0.0; }
+    else if (n == 8) m = step(floor(a.x * 8.0) / 4.0, 1.0 - abs(floor(f.y * 5.0) - 2.0) / 2.5 - 0.12);
+    else if (n == 9) m = (1.0 - smoothstep(0.075 - e, 0.075 + e, abs(a.x - a.y))) * step(max(a.x, a.y), 0.38);
+    else if (n == 10) { float w = mod(i.x + i.y, 2.0); m = w < 0.5 ? step(0.5, fract(f.y * 3.0)) : ln(c.x, 0.14, e) + ln(a.x - 0.4, 0.06, e); }
+    else if (n == 11) { float d = min(min(length(c - vec2(-0.16, 0.04)) - 0.17, length(c - vec2(0.17, 0.05)) - 0.15), length(c - vec2(0.0, -0.1)) - 0.18); m = ln(d, 0.045, e); }
+    else if (n == 12) { vec2 z = c + vec2(mod(i.y, 2.0) * 0.5 - 0.25, 0.0); z.x = fract(z.x + 0.5) - 0.5; float t = atan(z.y, z.x), r = length(z); m = (1.0 - smoothstep(0.0, e * 1.5, r - 0.2 - 0.08 * cos(t * 5.0))) * smoothstep(0.05, 0.08 + e, r); }
+    else if (n == 13) { float r = length(c), t = atan(c.y, c.x); m = ln(r - 0.36, 0.045, e) + (1.0 - smoothstep(0.0, e * 1.5, r - 0.15 - 0.08 * cos(t * 4.0))) + (1.0 - smoothstep(0.09 - e, 0.09 + e, length(a - 0.5))); }
+    else if (n == 14) m = 0.35 * smoothstep(0.1, 0.5, a.x);
+    else if (n == 15) { vec2 z = vec2(fract(q.x + mod(i.y, 2.0) * 0.5) - 0.5, c.y); m = smoothstep(0.2, 0.42, length(z)); }
+    else if (n == 16) { vec2 z = vec2(fract(q.x + mod(i.y, 2.0) * 0.5) - 0.5, f.y); m = smoothstep(0.62, 0.95, z.y + z.x * z.x * 1.5) * 0.85; }
+    else if (n == 17) { float r = length(q - vec2(2.0, 1.5)); m = 0.5 + 0.5 * sin(atan(q.y - 1.5, q.x - 2.0) * 3.0 + r * 5.0); }
+    return mix(clamp(m, 0.0, 1.0), 0.4, smoothstep(0.22, 0.5, e)); }`;
 export const lampUniforms = { uLamp: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4()) }, uLamps: { value: 0 } };
 export const lampGlsl = `uniform vec4 uLamp[${LAMPS}]; uniform int uLamps;
   vec3 lamplight(vec3 at, vec3 n, vec3 paint) { vec3 sum = vec3(0.0); for (int i = 0; i < ${LAMPS}; i++) { if (i >= uLamps) break; vec3 l = uLamp[i].xyz - at; float d = length(l), near = max(0.0, 1.0 - d / 6.5); sum += (0.25 + 0.75 * max(0.0, dot(n, (viewMatrix * vec4(l / max(d, 0.001), 0.0)).xyz))) * near * near * uLamp[i].w / (0.55 + d * d * 0.42); } return paint * sum * vec3(1.0, 0.6, 0.27); }`;
@@ -88,7 +110,9 @@ type Opt = {
   /** Thin enough for light to come through: leaves and blades. */
   thin?: boolean;
   /** A thread of sky light round the edge, to lift a figure off the ground. */
-  rim?: boolean; emissive?: THREE.Texture; colour?: THREE.ColorRepresentation; gloss?: boolean;
+  rim?: boolean;
+  /** Cloth with patterns of `cloth.ts` woven in, by its `weave` and `ink` attributes. */
+  woven?: boolean; emissive?: THREE.Texture; colour?: THREE.ColorRepresentation; gloss?: boolean;
 };
 
 const rgb = (c: THREE.Color) => `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
@@ -105,9 +129,9 @@ export function clay(o: Opt = {}) {
     Object.assign(s.uniforms, shared, lampUniforms, o.sway || o.afloat ? stirUniforms : {});
     if (o.detail) Object.assign(s.uniforms, { tDetail: { value: o.detail.map }, tDetailN: { value: o.detail.relief } });
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", `#include <common>\nuniform float uTime; ${o.buried ? "uniform float uSnow;" : ""} uniform vec2 uWind; uniform vec3 uHero; uniform vec4 uKnock[4]; uniform vec2 uKnockDir[4]; ${o.flap ? "attribute float loose;" : ""} ${o.sway || o.afloat ? stirGlsl : ""} varying vec3 vWorld; varying vec3 vUp;${o.gloss ? "attribute float gloss; varying float vGloss;" : ""}${o.coursed ? "attribute vec3 bond; varying vec3 vBond;" : ""}`)
+      .replace("#include <common>", `#include <common>\nuniform float uTime; ${o.buried ? "uniform float uSnow;" : ""} uniform vec2 uWind; uniform vec3 uHero; uniform vec4 uKnock[4]; uniform vec2 uKnockDir[4]; ${o.flap ? "attribute float loose;" : ""} ${o.sway || o.afloat ? stirGlsl : ""} varying vec3 vWorld; varying vec3 vUp;${o.gloss ? "attribute float gloss; varying float vGloss;" : ""}${o.woven ? "attribute vec3 weave; attribute vec3 ink; varying vec3 vWeave; varying vec3 vInk;" : ""}${o.coursed ? "attribute vec3 bond; varying vec3 vBond;" : ""}`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
-        ${o.gloss ? "vGloss = gloss;" : ""}${o.coursed ? "vBond = bond;" : ""}
+        ${o.gloss ? "vGloss = gloss;" : ""}${o.woven ? "vWeave = weave; vInk = ink;" : ""}${o.coursed ? "vBond = bond;" : ""}
         ${o.buried ? "transformed *= 1.0 - smoothstep(0.3, 0.62, uSnow);" : ""}
         ${o.afloat ? `{
           mat4 im = modelMatrix;
@@ -146,8 +170,9 @@ export function clay(o: Opt = {}) {
     // A leaf is lit the same from either side; flipping its normal turns the far side black.
     if (o.thin) s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin.replace(/gl_FrontFacing \? 1\.0 : - ?1\.0/, "1.0"));
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", `#include <common>\n${lampGlsl}\nuniform float uSnow; uniform float uWet; uniform float uDay; uniform vec4 uHeroNdc; uniform vec3 uHero; varying vec3 vWorld; varying vec3 vUp;${o.gloss ? "varying float vGloss;" : ""}${o.detail ? "uniform sampler2D tDetail, tDetailN;" : ""}${o.carved || o.wild || o.coursed ? CARVE : ""}${o.wild ? `${WILD_TOOLS} vec3 wild(vec3 p) { ${WILD[o.wild.rock]} }` : ""}${o.coursed ? "varying vec3 vBond;" : ""}`)
+      .replace("#include <common>", `#include <common>\n${lampGlsl}\nuniform float uSnow; uniform float uWet; uniform float uDay; uniform vec4 uHeroNdc; uniform vec3 uHero; varying vec3 vWorld; varying vec3 vUp;${o.gloss ? "varying float vGloss;" : ""}${o.woven ? `varying vec3 vWeave; varying vec3 vInk; ${WEAVE}` : ""}${o.detail ? "uniform sampler2D tDetail, tDetailN;" : ""}${o.carved || o.wild || o.coursed ? CARVE : ""}${o.wild ? `${WILD_TOOLS} vec3 wild(vec3 p) { ${WILD[o.wild.rock]} }` : ""}${o.coursed ? "varying vec3 vBond;" : ""}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
+        ${o.woven ? "diffuseColor.rgb = mix(diffuseColor.rgb, vInk, woven(vWeave));" : ""}
         ${o.carved ? `vec3 grain = vec3(${o.carved.grain.map((v) => v.toFixed(3)).join(", ")}); vec4 cut = carve(vWorld / grain); float joint = smoothstep(0.012, ${(0.075 + (o.carved.soft ?? 0)).toFixed(3)}, cut.x), brow = smoothstep(0.02, 0.42, cut.x);
           diffuseColor.rgb *= mix(vec3(0.2, 0.13, 0.15), vec3(1.0), joint) * (0.8 + cut.y * 0.4) * mix(vec3(0.74, 0.66, 0.66), vec3(1.1, 1.05, 1.0), brow);` : ""}
         ${o.wild ? `vec3 rough = wild(vWorld); float worn = smoothstep(0.55, 0.95, normalize(vUp).y) * ${o.wild.rock === "basalt" ? "0.3" : "0.8"}; rough.y = mix(rough.y, 0.96, worn); diffuseColor.rgb = mix(diffuseColor.rgb, ${rgb(o.wild.second)} * (0.4 + 0.6 * diffuseColor.r / max(diffuseColor.r, 0.35)), rough.z) * mix(vec3(0.3, 0.2, 0.24), vec3(1.0), smoothstep(0.1, 0.9, rough.y)) * (0.35 + 0.65 * rough.y);` : ""}
@@ -167,7 +192,7 @@ export function clay(o: Opt = {}) {
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
         if (uLamps > 0) totalEmissiveRadiance += lamplight(vWorld, normal, diffuseColor.rgb);
         ${o.thin ? "totalEmissiveRadiance += diffuseColor.rgb * diffuseColor.rgb * (0.1 + 0.2 * smoothstep(0.0, 0.9, normalize(vUp).y)) * uDay;" : ""}
-        ${o.rim ? "{ float edge = 1.0 - saturate(dot(normalize(vNormal), normalize(vViewPosition))); totalEmissiveRadiance += diffuseColor.rgb * pow(edge, 2.6) * 0.32; }" : ""}`)
+        ${o.rim ? "{ float edge = 1.0 - saturate(dot(normalize(vNormal), normalize(vViewPosition))); float high = 0.55 + 0.45 * normalize(vUp).y; float pale = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)); totalEmissiveRadiance += (diffuseColor.rgb * 0.3 + vec3(0.1, 0.13, 0.17) * uDay * high * smoothstep(0.0, 0.3, pale)) * pow(edge, 2.8); }" : ""}`)
       .replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
         ${o.veil ? `{ vec2 d = (gl_FragCoord.xy * uHeroNdc.w - uHeroNdc.xy); d.y *= 0.86;
           float hole = 1.0 - smoothstep(58.0, 92.0, length(d));
@@ -175,7 +200,7 @@ export function clay(o: Opt = {}) {
             float grid = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
             if (hole * uHeroNdc.z > grid) discard; } }` : ""}`);
   };
-  m.customProgramCacheKey = () => `clay:${!!o.worn}:${o.sway ?? 0}:${!!o.flap}:${!!o.afloat}:${!!o.buried}:${!!o.veil}:${snow}:${!!o.gloss}:${!!o.rim}:${!!o.thin}:${o.detail ? `${o.detail.scale}/${o.detail.bump ?? 0.6}/${o.detail.boards ?? 0}` : ""}:${o.carved ? `${o.carved.grain}/${o.carved.depth}/${o.carved.soft ?? 0}` : ""}:${o.wild ? `${o.wild.rock}/${o.wild.depth}/${o.wild.second.getHexString()}` : ""}:${o.coursed ? JSON.stringify(o.coursed) : ""}`;
+  m.customProgramCacheKey = () => `clay:${!!o.worn}:${o.sway ?? 0}:${!!o.flap}:${!!o.afloat}:${!!o.buried}:${!!o.veil}:${snow}:${!!o.gloss}:${!!o.rim}:${!!o.woven}:${!!o.thin}:${o.detail ? `${o.detail.scale}/${o.detail.bump ?? 0.6}/${o.detail.boards ?? 0}` : ""}:${o.carved ? `${o.carved.grain}/${o.carved.depth}/${o.carved.soft ?? 0}` : ""}:${o.wild ? `${o.wild.rock}/${o.wild.depth}/${o.wild.second.getHexString()}` : ""}:${o.coursed ? JSON.stringify(o.coursed) : ""}`;
   return m;
 }
 

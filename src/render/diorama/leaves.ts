@@ -23,6 +23,8 @@ export function spread(n: number, i: number) {
 }
 /** Pointed leaves laid over a ball like shingles, deep blue-green beneath and sunlit on top. The first part is the heart, which casts the shadow. */
 export function foliage(centre: THREE.Vector3, r: [number, number, number], leaf: number, dark: THREE.Color, light: THREE.Color, seed: number, count = 0, droop = 0.25) {
+  // Few big plates, each catching the light its own way, read as leaves from here; many small ones read as fur.
+  if (!count) leaf *= 1.26;
   const n = count || Math.min(520, Math.round(((r[0] * r[1] + r[0] * r[2] + r[1] * r[2]) * 9.2) / (leaf * leaf)));
   const pos: number[] = [], nor: number[] = [], colour: number[] = [], gloss: number[] = [], index: number[] = [], c = new THREE.Color(), size = v3(...r);
   const deep = dark.clone().multiplyScalar(0.55).lerp(new THREE.Color("#06303a"), 0.3), glow = light.clone().lerp(new THREE.Color("#eaff8a"), 0.07);
@@ -33,16 +35,16 @@ export function foliage(centre: THREE.Vector3, r: [number, number, number], leaf
     // At the crown there is no downhill, so leaves there fan out as a rosette.
     if (down.length() < 0.28) down.set(Math.cos(i * 2.4), 0, Math.sin(i * 2.4)).addScaledVector(d, -d.dot(down));
     down.normalize().applyAxisAngle(d, (j - 0.5) * 1.3);
-    const side = v3(0, 0, 0).crossVectors(d, down).normalize(), len = leaf * (0.95 + j * 0.45), wide = len * (0.29 + q * 0.07), base = pos.length / 3, sky = d.y * 0.5 + 0.5, hue = (q - 0.5) * 0.3;
+    const side = v3(0, 0, 0).crossVectors(d, down).normalize(), len = leaf * (0.95 + j * 0.45), wide = len * (0.35 + q * 0.08), tint = (hash(i, seed, 4) - 0.5) * 0.26, turn = (hash(i, seed, 5) - 0.5) * 0.5, base = pos.length / 3, sky = d.y * 0.5 + 0.5, hue = (q - 0.5) * 0.3;
     const put = (along: number, across: number, up: number, t: number) => {
       const p = at.clone().addScaledVector(down, along * len).addScaledVector(side, across * wide).addScaledVector(d, up * len);
       pos.push(p.x, p.y, p.z);
-      const m = d.clone().addScaledVector(side, across * 0.5).addScaledVector(down, (along - 0.35) * 0.55).normalize();
+      const m = d.clone().addScaledVector(side, across * 0.62 + turn).addScaledVector(down, (along - 0.35) * 0.7 + turn * 0.6).normalize();
       nor.push(m.x, m.y, m.z);
-      const k = Math.min(1, Math.max(0, sky * 0.92 + t * 0.34 - 0.26 + hue * 0.6));
+      const k = Math.min(1, Math.max(0, sky * 0.94 + t * 0.34 - 0.26 + hue * 0.6 + tint));
       c.copy(deep).lerp(dark, Math.min(1, k * 2)).lerp(k > 0.5 ? glow : dark, Math.max(0, k * 2 - 1));
       colour.push(c.r, c.g, c.b);
-      gloss.push(0.16 + t * 0.2);
+      gloss.push(0.24 + t * 0.26);
     };
     const tip = 0.3 - droop * 0.5;
     put(-0.12, 0, 0.02, 0); put(0.2, -0.86, 0.1, 0.35); put(0.2, 0, 0.17, 0.3); put(0.2, 0.86, 0.1, 0.35); put(0.55, -0.8, 0.08 + tip * 0.4, 0.7); put(0.55, 0, 0.16 + tip * 0.4, 0.62); put(0.55, 0.8, 0.08 + tip * 0.4, 0.7); put(1, 0, tip, 1);

@@ -37,3 +37,24 @@ export class Prints {
   clear() { this.mark.array.fill(-1e4); this.mark.needsUpdate = true; }
   dispose() { this.world.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.dispose(); this.mat.dispose(); }
 }
+
+const STANDING = 72;
+/** The soft warm dark where someone meets the ground, so nobody seems to float. */
+export class Smudges {
+  private mesh: THREE.InstancedMesh; private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private up = new THREE.Vector3(0, 1, 0); private n = 0;
+  constructor(private world: THREE.Scene) {
+    const mat = new THREE.ShaderMaterial({ vertexShader: "varying vec2 v; varying float k; void main() { v = position.xz * 2.0; k = instanceColor.r; gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0); }", fragmentShader: "varying vec2 v; varying float k; void main() { float d = 1.0 - smoothstep(0.0, 1.0, length(v)); gl_FragColor = vec4(mix(vec3(1.0), vec3(0.34, 0.2, 0.22), d * d * k), 1.0); }", transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, toneMapped: false });
+    this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat, STANDING);
+    this.mesh.setColorAt(0, new THREE.Color(1, 1, 1));
+    this.mesh.frustumCulled = false;
+    world.add(this.mesh);
+  }
+  begin() { this.n = 0; }
+  put(at: THREE.Vector3, slope: THREE.Vector3, size: number, dark: number) {
+    if (this.n >= STANDING) return;
+    this.mesh.setMatrixAt(this.n, this.m.compose(at, this.q.setFromUnitVectors(this.up, slope), new THREE.Vector3(size, 1, size)));
+    this.mesh.instanceColor!.setX(this.n++, dark);
+  }
+  end() { this.mesh.count = this.n; this.mesh.instanceMatrix.needsUpdate = this.mesh.instanceColor!.needsUpdate = true; }
+  dispose() { this.world.remove(this.mesh); this.mesh.geometry.dispose(); (this.mesh.material as THREE.Material).dispose(); this.mesh.dispose(); }
+}

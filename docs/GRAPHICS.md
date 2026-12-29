@@ -108,14 +108,16 @@ instead of rasterising it.
 | `cover.ts` | What grows between those plants, by ecology and colourway |
 | `streets.ts`, `pavings.ts` | Roads: how deep a carriageway is sunk, kerbs, gutters, paint, lids, tram and railway track, wires, platforms; and `BODIES`, a surface for every `StreetMaterial` |
 | `plants.ts`, `walls.ts` | Planting a chunk, crops, bridges, fences; town walls, towers, gates and stairs by material |
-| `stir.ts`, `prints.ts` | A patch round the player that is walked through: ripples and bent grass (two small GPU simulations), and footprints |
+| `stir.ts`, `prints.ts` | A patch round the player that is walked through: ripples and bent grass (two small GPU simulations), footprints, and the soft dark under everyone's feet |
 | `life.ts` | Butterflies, fish, crabs, fireflies, dragonflies and mist. Like `wild.ts`, decoration only: nothing here is simulated or can be met |
 | `buildings.ts` | One building: its plot, which way its door faces, and which builder makes it |
 | `traditions.ts` | `TRADITIONS`: how each region and date builds, matched on the family name. Later rows override earlier ones |
 | `assemble.ts`, `roofs.ts`, `openings.ts`, `kit.ts` | What those styles are made with: storeys, wings and porches; roofs laid tile by tile; windows, doors and chimneys; blocks, posts and wall finishes |
 | `huts.ts`, `halls.ts`, `monuments.ts`, `worksites.ts` | Builders for what is not a house: tents and round huts, public halls and theatres, temples and churches, workshops, farms, stations and factories |
 | `rooms.ts`, `furnish.ts` | Interiors, from `interiorOf`: walls by `wallPattern`, floors by `floorPattern`, and `FURNITURE`, a builder for every `Kind`, styled by `RoomParams.styles` |
-| `people.ts`, `moves.ts`, `tools.ts` | People from `CharacterAppearance`; `MOVES`, a movement for every pose; and what each job puts in the hand |
+| `figure.ts`, `heads.ts` | A person's model from `CharacterAppearance`: body, clothes and what they carry; face, hair, beard, headwear and face marks |
+| `cloth.ts` | What people are made with: `sheet` for folded cloth, `strand` for straps and locks of hair, `dyed` for wardrobe colours, and `WEAVES`, the patterns the `woven` material draws |
+| `people.ts`, `moves.ts`, `tools.ts` | People moving: joints, springs and expressions; `MOVES`, a movement for every pose; and what each job puts in the hand |
 | `beasts.ts`, `quads.ts`, `birds.ts`, `snakes.ts` | Animals: `plans` and `BIRDS` give each species its build, `coatRoles` its breed's colours |
 | `wild.ts`, `finds.ts`, `stirs.ts` | Birds, squirrels, frogs, lizards and bees; what hangs in a tree; and what is shaken loose by a bump or a blow |
 | `movers.ts` | What a vehicle's frame name shows and where. `motors.ts` has cars, `coaches.ts` trams and trains, `ships.ts` ships and boats; carts, cabs and cycles are its own. Measurements come from the sprites' own scripts |

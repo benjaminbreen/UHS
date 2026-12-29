@@ -158,7 +158,9 @@ function groundMaterial(splat: THREE.Texture, laid?: { slots: THREE.Texture; lay
         // Broad soft patches under a fine nap: a lawn is smooth from here, and never one green.
         vec4 fr1 = texture2D(tFroth, g * 0.026 + 0.3), fr2 = texture2D(tFroth, g * 0.071 + 0.6);
         float drift1 = fr1.b, wisp = texture2D(tTurf, g * 0.16).g, bald = smoothstep(0.4, 0.66, drift1 * 0.62 + fr2.b * 0.42) * vLie.y;
-        vec3 turf = mix(vColor, vUnder, bald) * (0.66 + 0.46 * wisp) * (0.88 + 0.26 * fr2.b) * 1.06;
+        vec3 turf = mix(vColor, vUnder, bald) * (0.62 + 0.5 * wisp) * (0.82 + 0.34 * fr2.b) * 1.04;
+        // Deeper and cooler in the hollows of its own nap, flecked with blades that catch the light.
+        { float fleck = texture2D(tTurf, g * 0.47 + 0.3).g, l = dot(turf, vec3(0.3, 0.59, 0.11)); turf = mix(vec3(l), turf, 0.9) * mix(vec3(0.66, 0.8, 0.76), vec3(0.98, 0.99, 0.92), smoothstep(0.3, 0.7, fr1.b * 0.55 + fr2.b * 0.45)) * (0.7 + 0.52 * fleck); }
         vec3 bump = texture2D(tTurfN, g * 0.3).xyz * 2.0 - 1.0; bump.xy *= 0.62;
         vec3 c = turf; gRough = 0.88;
         if (vLie.x > 0.01 && w.b < 0.99) { float s = dune(g); c *= mix(vec3(1.0), mix(vec3(0.74, 0.72, 0.66), vec3(1.07, 1.06, 1.03), s), vLie.x); }
@@ -170,10 +172,10 @@ function groundMaterial(splat: THREE.Texture, laid?: { slots: THREE.Texture; lay
         vec3 earthy = texture2D(tEarth, g * 0.14).rgb; vec3 earthN = texture2D(tEarthN, g * 0.14).xyz * 2.0 - 1.0;
         // Turf stands a little proud of a path: a darker lip, then the worn edge catching light.
         float lip = smoothstep(0.24, 0.46, lay.r + fuzz) * (1.0 - w.r);
-        c *= 1.0 - lip * 0.34;
+        c *= 1.0 - lip * vec3(0.5, 0.4, 0.46);
         float inner = 1.0 - smoothstep(0.5, 0.86, lay.r + fuzz);
         // Trodden middles pale, damp edges darken, and a few wheel-worn streaks between.
-        earthy *= 0.9 + 0.2 * texture2D(tEarth, g * 0.047 + 0.2).r;
+        earthy *= (0.74 + 0.36 * texture2D(tEarth, g * 0.047 + 0.2).r) * (0.76 + 0.34 * texture2D(tEarth, g * 0.41 + 0.6).r);
         // Sand: broad bands the wind laid, fine ripples between, and what the last waves wetted.
         float soak = 0.0;
         if (w.b > 0.0 || vStrand.x > -2.2) {
@@ -188,13 +190,13 @@ function groundMaterial(splat: THREE.Texture, laid?: { slots: THREE.Texture; lay
           }
           c *= 1.0 - soak * vec3(0.4, 0.37, 0.31); gRough = mix(gRough, 0.2, soak * w.b);
         }
-        c = mix(c, vDirt * earthy * (1.14 - inner * 0.34), w.r); bump = mix(bump, earthN, w.r);
+        c = mix(c, vDirt * earthy * (vec3(1.12) - inner * vec3(0.34, 0.42, 0.46)), w.r); bump = mix(bump, normalize(earthN * vec3(1.5, 1.5, 1.0) + vec3(texture2D(tEarthN, g * 0.41 + 0.6).xy * 1.2 - 0.6, 0.0)), w.r);
         float row = lay.a > 0.02 ? sin(vWorld.z * 12.566) : 0.0;
         c = mix(c, uSoil * earthy * (0.92 + row * 0.2), w.a); bump = mix(bump, normalize(earthN + vec3(0.0, cos(vWorld.z * 12.566) * 0.75, 0.0)), w.a);
         ${laid ? `{ vec2 p = g * 0.25, dx = dFdx(p), dy = dFdy(p); if (w.g > 0.0) { vec4 slot = texture2D(tSlots, vPlot); vec4 paved = vec4(0.0); vec3 rise = vec3(0.0); float all = 1e-4;
           // Where two pavings meet, stone interlocks with stone.
           for (int i = 0; i < 4; i++) if (slot[i] > 0.02) { vec4 n = textureGrad(tPaveN, vec3(p, uLayers[i]), dx, dy); float k = slot[i] * smoothstep(0.3, 0.62, slot[i] + (n.a - 0.5) * 0.24); paved += textureGrad(tPave, vec3(p, uLayers[i]), dx, dy) * k; rise += (n.xyz * 2.0 - 1.0) * k; all += k; }
-          paved /= all; paved.rgb *= 0.9 + 0.2 * fr1.b; c = mix(c, paved.rgb, w.g); bump = mix(bump, normalize(rise / all + vec3(0.0, 0.0, 0.001)), w.g); gRough = mix(gRough, paved.a, w.g); } }` : ""}
+          paved /= all; paved.rgb *= mix(vec3(0.87, 0.83, 0.8), vec3(1.05, 1.02, 0.98), smoothstep(0.28, 0.68, fr1.b * 0.6 + fr2.b * 0.4)); { float kerb = 1.0 - smoothstep(0.56, 0.92, lay.g + fuzz * 0.6); paved.rgb = mix(paved.rgb, vDirt * earthy, kerb * 0.62); } c = mix(c, paved.rgb, w.g); bump = mix(bump, normalize(rise / all + vec3(0.0, 0.0, 0.001)), w.g); gRough = mix(gRough, paved.a, w.g); } }` : ""}
         c *= 1.0 - 0.3 * smoothstep(0.7, 0.35, slope.y);
         float lying = max(uSnow, clamp(-vStrand.y, 0.0, 1.0)), drift = lying * smoothstep(0.5, 0.9, slope.y) * smoothstep(0.1, 0.6, lying + fuzz);
 // Snow lies in long soft drifts, blue where they turn from the light, with a glint here and there.

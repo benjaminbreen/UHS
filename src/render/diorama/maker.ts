@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { ball, block, cone, part, ring, tube, turned } from "./clay";
+import { sheet, type Weave } from "./cloth";
 import { foliage } from "./leaves";
 import { hash } from "./pixels";
 
@@ -47,9 +48,19 @@ export class Maker {
   jar(s: number, c: Tint, at: P3 = [0, 0, 0], shape: "jar" | "jug" | "bowl" | "amphora" | "bottle" | "pot" = "jar", gloss = 0.5) {
     const p: Record<string, [number, number][]> = { jar: [[0, 0], [0.5, 0], [0.98, 0.7], [0.92, 1.2], [0.5, 1.56], [0.58, 1.72], [0.46, 1.74], [0.36, 1.5]], jug: [[0, 0], [0.5, 0], [0.82, 0.5], [0.72, 1], [0.34, 1.4], [0.42, 1.72], [0.32, 1.72], [0.24, 1.4]], bowl: [[0, 0], [0.36, 0], [0.42, 0.08], [1, 0.62], [0.92, 0.62], [0.3, 0.14], [0, 0.12]], amphora: [[0, 0], [0.12, 0], [0.7, 1], [0.74, 1.5], [0.3, 2.05], [0.24, 2.5], [0.34, 2.6], [0.2, 2.6]], bottle: [[0, 0], [0.4, 0], [0.42, 0.9], [0.14, 1.3], [0.14, 1.7], [0.19, 1.74], [0, 1.74]], pot: [[0, 0], [0.6, 0], [1, 0.4], [1, 0.8], [0.78, 1.06], [0.9, 1.16], [0.8, 1.16], [0.66, 1]] };
     this.lathe(p[shape], C(c).multiplyScalar(0.84), at, s, gloss, C(c).multiplyScalar(1.08));
+    // Slip-painted bands round the belly, dark between two pale lines.
+    const belly = { jar: 1.12, jug: 0.86, pot: 0.72, amphora: 1.5 }[shape as string], painted = C(c).getHSL({ h: 0, s: 0, l: 0 }).l > 0.4 ? "#4a2433" : "#f3dcae", line = painted === "#f3dcae" ? "#4a2433" : "#f3dcae";
+    if (belly && s > 0.12 && this.r(91) < 0.75) { const at2 = (p[shape] as [number, number][]), wide = (y: number) => { let i = 0; while (i < at2.length - 2 && y > at2[i + 1][1]) i++; const [r0, y0] = at2[i], [r1, y1] = at2[i + 1]; return r0 + (r1 - r0) * Math.min(1, Math.max(0, (y - y0) / (y1 - y0 || 1))); }, y = belly, h = 0.2;
+      this.out.push(part(turned([[wide(y - h) * 1.012, y - h], [wide(y) * 1.012, y], [wide(y + h * 0.4) * 1.012, y + h * 0.4]], 24), painted, at, [0, 0, 0], s, gloss)); for (const q of [y - h, y + h * 0.4]) this.ring(s * wide(q) * 1.01, 0.028, line, [at[0], at[1] + s * q, at[2]], undefined, gloss); }
     if (shape === "jug") this.ring(s * 0.34, 0.24, c, [at[0] + s * 0.62, at[1] + s * 1.1, at[2]], [0, 0, 0], gloss);
     if (shape === "amphora") for (const q of [-1, 1]) this.ring(s * 0.3, 0.2, c, [at[0] + q * s * 0.34, at[1] + s * 2.1, at[2]], [0, 0, 0], gloss);
     if (shape === "pot" || shape === "jar") this.out.push(part(tube(1, 1, 16), STUFF.soot, [at[0], at[1] + s * (shape === "pot" ? 0.94 : 1.56), at[2]], [0, 0, 0], [s * (shape === "pot" ? 0.62 : 0.38), 0.01, s * (shape === "pot" ? 0.62 : 0.38)], 0));
+    return this;
+  }
+  /** Cloth hung over an edge, facing the front, in soft folds with a border at its foot. */
+  cloth(w: number, h: number, at: P3, c: Tint, weave: Weave, edge: Tint) {
+    const hang = (x: number, v: number, out: THREE.Vector3, more = 0) => out.set(at[0] + (x - 0.5) * w, at[1] - v * h, at[2] + 0.012 + more + 0.03 * v * (0.5 + 0.5 * Math.cos(x * w * 13)));
+    this.out.push(sheet(Math.max(8, Math.round(w * 12)), 4, (u, v, out) => { hang(u, v, out); }, (u, v) => C(c).multiplyScalar(1 - 0.22 * v * (0.5 - 0.5 * Math.cos(u * w * 13))), { gloss: 0.08, weave }), sheet(Math.max(8, Math.round(w * 12)), 1, (u, v, out) => { hang(u, 0.84 + v * 0.17, out, 0.006); }, C(edge), { gloss: 0.1, weave: { kind: "diamond", u: Math.round(w * 9), v: 1, ink: C(c).multiplyScalar(0.7) } }));
     return this;
   }
   sack(s: number, c: Tint, at: P3 = [0, 0, 0], open?: Tint) { this.ball([s, s * 1.02, s * 0.84], c, [at[0], at[1] + s * 0.86, at[2]], 0.08); if (open) this.lathe([[0.62, 0], [0.8, 0.12], [0.74, 0.3], [0.6, 0.26]], C(c).multiplyScalar(1.08), [at[0], at[1] + s * 1.42, at[2]], s, 0.08).ball([s * 0.62, s * 0.2, s * 0.62], open, [at[0], at[1] + s * 1.64, at[2]], 0.1); else this.cone(s * 0.34, s * 0.5, C(c).multiplyScalar(1.1), [at[0], at[1] + s * 1.95, at[2]], { rot: [Math.PI, 0, 0], gloss: 0.08 }).ring(s * 0.19, 0.3, STUFF.rope, [at[0], at[1] + s * 1.76, at[2]]); return this; }

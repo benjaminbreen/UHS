@@ -258,14 +258,17 @@ function strokes(cells: [number, number, TopographyCell][], near: TopographySamp
     for (const s of c.pathArt ?? []) if (first(s.a, s.b)) highway(s, near, inside, paint);
   }
 }
+const offLine = (q: PathStroke, x: number, z: number) => { const dx = q.b[0] - q.a[0], dz = q.b[1] - q.a[1], t = Math.max(0, Math.min(1, ((x - q.a[0]) * dx + (z - q.a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - q.a[0] - dx * t, z - q.a[1] - dz * t); };
 function highway(s: PathStroke, near: TopographySample, inside: (x: number, z: number) => boolean, paint: Paint) {
   const dx = s.b[0] - s.a[0], dz = s.b[1] - s.a[1], len = Math.hypot(dx, dz), r = s.radius;
   if (len < 0.01 || (!s.paved && (s.ruts === false || r < 0.8))) return;
   const ux = dx / len, uz = dz / len, at: Frame = (u, v) => [s.a[0] + ux * v - uz * u, s.a[1] + uz * v + ux * u], from = s.offset ?? 0, n = Math.max(1, Math.round(len));
+  // Swept yards keep no ruts, and where several ways lie together wheels never took one line.
+  const worn = (i: number) => { const [x, z] = at(0, ((i + 0.5) / n) * len), c = near(Math.floor(x), Math.floor(z)); return !!c && !c.pavement && !c.pathArt?.some((q) => `${q.a}` !== `${s.b}` && `${q.b}` !== `${s.a}` && (`${q.a}` !== `${s.a}` || `${q.b}` !== `${s.b}`) && offLine(q, x, z) < 1.1); };
   for (let i = 0; i < n; i++) {
     const v0 = (i / n) * len, v1 = ((i + 1) / n) * len, [mx, mz] = at(0, (v0 + v1) / 2), c = near(Math.floor(mx), Math.floor(mz));
     if (!inside(mx, mz) || !c || c.feature === "paving" || c.bridge || c.surface === "water") continue;
-    if (!s.paved) { const w = (v: number, k: number) => 0.55 * Math.max(0, noise((from + v) * 0.35, k + r * 7, 41) * 1.7 - 0.45); for (const k of [-1, 1]) paint.rut(at, k * Math.min(0.62, r * 0.45) + (noise((from + v0) * 0.5, k, 5) - 0.5) * 0.1, 0.13, v0, v1, w(v0, k), w(v1, k)); continue; }
+    if (!s.paved) { if (!worn(i)) continue; const w = (v: number, k: number) => (worn(v === v0 ? i - 1 : i + 1) ? 0.5 : 0) * Math.max(0, noise((from + v) * 0.35, k + r * 7, 41) * 1.7 - 0.45); for (const k of [-1, 1]) paint.rut(at, k * Math.min(0.62, r * 0.45) + (noise((from + v0) * 0.5, k, 5) - 0.5) * 0.1, 0.13, v0, v1, w(v0, k), w(v1, k)); continue; }
     if (s.paved === "gravel") { for (const k of [-1, 1]) paint.rut(at, k * r * 0.45, 0.2, v0, v1, 0.16, 0.16); continue; }
     const stop = s.stop && Math.hypot(mx - s.stop.at[0], mz - s.stop.at[1]) < 2;
     if (!stop) for (const k of [-1, 1]) paint.quad(at, k * (r - 0.31) - 0.05, k * (r - 0.31) + 0.05, v0, v1);

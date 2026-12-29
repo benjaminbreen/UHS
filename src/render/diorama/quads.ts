@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { coatRoles } from "../../content/fauna";
 import { ball, Build, clay, cone, join, part, ring, sweep, tube, type Station } from "./clay";
+import { warmed } from "./cloth";
 import { hash, noise, toy } from "./pixels";
 
 type Plan = {
@@ -84,10 +85,10 @@ function quadruped(species: string, key: string): Mould {
   if (p.nature === "pig") put(HEAD, part(tube(1.05, 1, 16), c.nose, H(0, -0.12, tip + 0.02), [Math.PI / 2 + droop, 0, 0], [k * 0.36, k * 0.16, k * 0.32], 0.6, c.nose.clone().multiplyScalar(1.15))), both((s) => put(HEAD, part(ball(7, 5), "#7a3f3c", H(s * 0.13, -0.1, tip + 0.11), [0, 0, 0], [k * 0.055, k * 0.09, k * 0.03], 0.3)));
   else if (p.nature === "croc") both((s) => put(HEAD, part(ball(8, 6), c.dark, H(s * 0.14, 0.02, tip - 0.1), [0, 0, 0], k * 0.09, 0.4)));
   else if (!p.trunk) put(HEAD, part(ball(12, 9), c.nose, H(0, 0.06, tip - 0.06), [droop, 0, 0], [k * (p.foot === "hoof" ? 0.3 : 0.2), k * 0.16, k * 0.12], 0.9)), p.foot === "hoof" && !p.trunk && both((s) => put(HEAD, part(ball(7, 5), "#1a1210", H(s * 0.16, 0.0, tip + 0.02), [0, s * 0.5, 0], [k * 0.05, k * 0.06, k * 0.03], 0.4)));
-  const ex = p.foot === "paw" && p.nature !== "croc" ? 0.46 : 0.74, ez = p.foot === "paw" ? 0.66 : 0.42, es = p.nature === "giant" ? 0.13 : p.nature === "small" ? 0.27 : p.nature === "croc" ? 0.17 : p.foot === "paw" ? 0.25 : 0.225, high = p.nature === "croc" ? 0.72 : species === "frog" ? 0.8 : 0.34, slit = p.nature === "cat" && species !== "cat" || p.nature === "croc" ? c.eye : undefined;
+  const ex = p.foot === "paw" && p.nature !== "croc" ? 0.46 : 0.74, ez = p.foot === "paw" ? 0.66 : 0.42, es = p.nature === "giant" ? 0.13 : p.nature === "small" ? 0.31 : p.nature === "croc" ? 0.17 : p.foot === "paw" ? 0.31 : 0.265, high = p.nature === "croc" ? 0.72 : species === "frog" ? 0.8 : 0.34, slit = p.nature === "cat" && species !== "cat" || p.nature === "croc" ? c.eye : undefined;
   both((s) => {
     if (slit) put(HEAD, part(ball(12, 9), slit, H(s * ex, high, ez), [0, 0, 0], k * es, 1), part(ball(9, 7), "#0c0808", H(s * (ex + 0.035), high, ez + 0.08), [0, 0, 0], [k * es * 0.62, k * es * 0.72, k * es * 0.62], 1)); else put(HEAD, part(ball(12, 9), "#160d0a", H(s * ex, high, ez), [0, 0, 0], k * es, 1));
-    put(HEAD, part(ball(7, 5), "#ffffff", H(s * (ex + 0.05), high + es * 0.42, ez + es * 0.62), [0, 0, 0], k * es * 0.34, 1));
+    put(HEAD, part(ball(7, 5), "#ffffff", H(s * (ex + 0.05), high + es * 0.42, ez + es * 0.62), [0, 0, 0], k * es * 0.36, 1), part(ball(6, 5), "#ffffff", H(s * (ex + 0.02) - 0.05, high - es * 0.36, ez + es * 0.86), [0, 0, 0], k * es * 0.17, 1));
     put(LIDS, part(ball(12, 8), c.main.clone().multiplyScalar(0.92), H(s * ex, high + 0.01, ez), [0, 0, 0], k * es * 1.14, G));
     const ear = s > 0 ? EAR_L : EAR_R, [x, y, z] = [s * 0.62, 0.72, -0.1], long = p.ear === "long" ? (p.nature === "small" && p.gait !== "roo" ? 1.15 : 1.0) : p.ear === "up" ? (p.foot === "hoof" || species === "cat" ? 0.52 : 0.72) : p.ear === "round" ? 0.4 : 0.66, w = p.ear === "long" ? 0.27 : p.ear === "round" ? 0.36 : 0.32;
     if (p.trunk) { put(ear, part(ball(16, 10), c.main.clone().multiplyScalar(0.94), H(s * 1.25, 0.2, -0.42), [0, s * 0.62, 0], [k * (/asian|mammoth|mastodon/.test(species) ? 0.6 : 0.92), k * (/asian|mammoth|mastodon/.test(species) ? 0.72 : 1.08), k * 0.07], G), part(ball(14, 9), c.inner.clone().lerp(c.main, 0.55), H(s * 1.27, 0.2, -0.36), [0, s * 0.62, 0], [k * (/asian|mammoth|mastodon/.test(species) ? 0.48 : 0.76), k * (/asian|mammoth|mastodon/.test(species) ? 0.6 : 0.92), k * 0.05], G)); return; }
@@ -140,6 +141,8 @@ function quadruped(species: string, key: string): Mould {
   if (p.tail && p.tail !== "curl") { const g = cord([0, 0.25, 0.5, 0.75, 1].map(T), tw, (t, a, q) => { const end = p.tail === "horse" ? 1 : ease((t - 0.62) * 6), o = paint(a, q, 0.7); if (p.tail === "horse" || p.tail === "bush" || p.tail === "cat" || p.tail === "thick" && p.nature !== "croc") o.lerp(p.tail === "bush" && /fox|dog/.test(species) ? c.patch : c.point, end); if (/deer|rabbit|hare|gazelle/.test(species)) o.lerp(c.patch, 0.7); return o; }, 18, 10, p.tail === "horse" ? 0.3 : G, V(1, 0, 0)); b.add(TAIL, g, shares(g, (t) => { const q = Math.min(3.999, t * 4), i = Math.floor(q), w = ease((q - i - 0.5) * 1.4 + 0.0); return i < 3 ? [[TAIL + i, 1 - w], [TAIL + i + 1, w]] : [[TAIL + 3, 1]]; })); if (p.tail === "tuft" || p.tail === "rope") { const e = T(1); put(TAIL + 3, part(ball(9, 7), c.point, [0, e.y, e.z], [0.2, 0, 0], [r * 0.13, r * (p.tail === "tuft" ? 0.34 : 0.24), r * 0.13], 0.1)); } }
   if (p.tail === "curl") put(TAIL, cord([0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => V(Math.sin(i * 1.05) * r * 0.17, ty + Math.cos(i * 1.05) * r * 0.17 - r * 0.1, tz - i * r * 0.045)), [0.075, 0.075, 0.07, 0.07, 0.065, 0.06, 0.055, 0.045, 0.02].map((q) => q * r), () => c.main, 26, 7, G, V(0, 0, 1)));
   if (p.trunk) { const tr = (q: number) => V(...H(0, -0.05 - q * 2.75, 0.98 + Math.sin(q * 2.4) * 0.42)); for (let i = 0; i < 4; i++) { const q = tr(i / 4); joint(TRUNK + i, 0, q.y, q.z, i ? TRUNK + i - 1 : HEAD); } const g = cord([0, 0.25, 0.5, 0.75, 1].map(tr), [k * 0.52, k * 0.36, k * 0.27, k * 0.2, k * 0.16], (t, a) => c.main.clone().multiplyScalar(0.94 - (Math.sin(t * 90) > 0.5 ? 0.12 : 0)).lerp(c.belly, ease((a / Math.PI - 0.75) * 4) * 0.2), 30, 12, G, V(1, 0, 0)); b.add(TRUNK, g, shares(g, (t) => { const q = Math.min(3.999, t * 4), i = Math.floor(q), w = ease((q - i - 0.5) * 1.4); return i < 3 ? [[TRUNK + i, 1 - w], [TRUNK + i + 1, w]] : [[TRUNK + 3, 1]]; })); } else for (let i = 0; i < 4; i++) joint(TRUNK + i, 0, hy, hz, HEAD);
+  if (species === "dog" || species === "cat") { const q = base.clone().lerp(top, 0.62), g = k * (species === "cat" ? 0.8 : 0.86); put(NECK, part(ring(0.17, 20), species === "cat" ? "#d23a30" : "#2f7f8c", [0, q.y, q.z], [-rise, 0, 0], g, 0.4), part(ball(9, 7), "#f3bd3a", [0, q.y - Math.cos(rise) * g * 1.12, q.z + Math.sin(rise) * g * 1.12], [0, 0, 0], k * 0.17, 0.95)); }
+  warmed(b.parts, 0, h);
   return { geo: join(b.parts), rest, plan: p, thigh, shin, ground: footH, r, rise, graze: rise + (p.neck && p.neck > 0.25 ? 1.15 : 0.62) };
 }
 
@@ -166,7 +169,7 @@ export class Quad implements Creature {
     let m = moulds.get(key); if (!m) moulds.set(key, (m = quadruped(species, key))); this.m = m;
     this.bones = m.rest.map(() => new THREE.Bone());
     m.rest.forEach(([x, y, z, p], i) => { const q = p < 0 ? [0, 0, 0] : m.rest[p]; this.bones[i].position.set(x - q[0], y - q[1], z - q[2]); if (p >= 0) this.bones[p].add(this.bones[i]); });
-    this.mesh = new THREE.SkinnedMesh(m.geo, coat()); this.mesh.add(this.bones[ROOT]); this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(this.bones)); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.group.add(this.mesh);
+    this.mesh = new THREE.SkinnedMesh(m.geo, coat()); this.mesh.add(this.bones[ROOT]); this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(this.bones)); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.group.add(this.mesh); this.group.userData.spread = m.plan.l * 1.25;
   }
   update(o: Doing) {
     const { x, y, z, t, dt, scale } = o, { plan: p } = this.m, n = this.now;

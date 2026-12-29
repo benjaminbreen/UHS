@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { beardStyles, garments, hairdresses, hairStyles, headwear, leggings, type CharacterAppearance } from "../src/core/character";
+import { armours, bags, beardStyles, beltStyles, earOrnaments, faceMarks, footwear, garments, hairdresses, hairOrnaments, hairStyles, headLoads, headwear, leggings, makeups, masks, motifs, neckStyles, neckwear, shields, sidearms, silhouettes, trimPatterns, type CharacterAppearance } from "../src/core/character";
 import type { TopographyCell } from "../src/core/topography";
 import { buildingModels } from "../src/content/graphics/models";
 import { faunaStates } from "../src/core/fauna";
@@ -54,6 +54,9 @@ describe("diorama view", () => {
       ...garments.map((garment) => look({ garment })), ...headwear.map((h) => look({ headwear: h, headColor: "#aa8844" })), ...hairdresses.map((hairdress) => look({ hairdress })),
       ...hairStyles.map((hair) => look({}, { hair })), ...beardStyles.map((beard) => look({}, { beard })), ...leggings.map((l) => look({ garment: "shirt", leggings: l })),
     ];
+    // Everything worn with something, a few at a time.
+    const parts = { armour: armours, bag: bags, belt: beltStyles, footwear, hairOrnament: hairOrnaments, headLoad: headLoads, makeup: makeups, mask: masks, motif: motifs, neckStyle: neckStyles, neckwear, shield: shields, sidearm: sidearms, silhouette: silhouettes, trimPattern: trimPatterns };
+    for (let i = 0; i < motifs.length; i++) looks.push(look({ garment: garments[i % garments.length], necklace: true, quality: i % 3, ...Object.fromEntries(Object.entries(parts).map(([k, list]) => [k, list[i % list.length]])) }, { adornment: { ears: earOrnaments[i % earOrnaments.length], marks: faceMarks[i % faceMarks.length] } }));
     for (const a of looks) { const p = new Person(a, 30, "x"); finite(p.group); p.dispose(); }
   });
   it("poses people without breaking the skeleton", () => {

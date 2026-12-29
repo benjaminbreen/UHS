@@ -9,7 +9,7 @@ import { surfUniforms, waterTint, waterUniforms } from "./water";
 import { Stir, type Mover } from "./stir";
 import { Finds } from "./finds";
 import { Life } from "./life";
-import { Prints } from "./prints";
+import { Prints, Smudges } from "./prints";
 import { Lens, Rig, type Shot } from "./lens";
 import { bleed, painted, paintTexture, readFrame, type Pixels } from "./pixels";
 import { Air } from "./air";
@@ -59,6 +59,7 @@ export class Diorama {
   private rig = new Rig();
   private sun = new THREE.DirectionalLight();
   private fill = new THREE.HemisphereLight();
+  private back = new THREE.DirectionalLight("#c9e2ff", 0);
   private chunks = new Map<string, Chunk>();
   private sprites = new Map<string, Pixels | undefined>();
   private model?: unknown;
@@ -83,6 +84,7 @@ export class Diorama {
   private stir: Stir;
   private life: Life;
   private prints: Prints;
+  private smudges: Smudges;
   private wild: Wild;
   private finds: Finds;
   private movers = new Map<Phaser.GameObjects.Image, { group: THREE.Group; name: string; m: Ride; team: { who: Creature; ahead: number; side: number }[]; fresh: boolean }>();
@@ -117,16 +119,17 @@ export class Diorama {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.035;
     this.sun.shadow.radius = 3.4;
-    this.world.add(this.sun, this.sun.target, this.fill);
+    this.world.add(this.sun, this.sun.target, this.fill, this.back, this.back.target);
     paintWith(this.renderer);
     this.air = new Air(this.world);
     this.marks = new Marks(this.world, holder);
     this.stir = new Stir(this.renderer);
     this.life = new Life(this.world, this.air, this.stir);
     this.prints = new Prints(this.world);
+    this.smudges = new Smudges(this.world);
     this.wild = new Wild(this.world, this.air, this.stir);
     this.finds = new Finds(this.world, this.air);
-    this.off.push(() => { this.air.dispose(); this.marks.dispose(); this.stir.dispose(); this.life.dispose(); this.prints.dispose(); this.wild.dispose(); this.finds.clear(); });
+    this.off.push(() => { this.air.dispose(); this.marks.dispose(); this.stir.dispose(); this.life.dispose(); this.prints.dispose(); this.smudges.dispose(); this.wild.dispose(); this.finds.clear(); });
     const cameras = scene.cameras as unknown as { getVisibleChildren(c: unknown[], cam: unknown): unknown[] }, visible = cameras.getVisibleChildren;
     cameras.getVisibleChildren = (c, cam) => (this.away ? visible.call(cameras, c, cam) : []);
     this.off.push(() => { cameras.getVisibleChildren = visible; });
@@ -177,16 +180,16 @@ export class Diorama {
     if (this.model !== e.world) this.reset(e.world);
     const indoors = e.state.player.pos.space !== "outside";
     this.spot(player, (player.getData("arcLift") as number) || 0, this.hero);
-    const zoom = rt.zoom, tall = 27 / zoom ** 0.92;
-    const shot: Shot = { x: this.hero.x, y: indoors ? 0 : elevation(e.world.topography!, this.hero.x, this.hero.z), z: this.hero.z, tall, pitch: 55 - Math.min(16, (zoom - 1) * 4.5) };
+    const zoom = rt.zoom, tall = 24.5 / zoom ** 0.92;
+    const shot: Shot = { x: this.hero.x, y: indoors ? 0 : elevation(e.world.topography!, this.hero.x, this.hero.z), z: this.hero.z, tall, pitch: 51.5 - Math.min(14, (zoom - 1) * 4.5) };
     this.enter(indoors ? e.state.player.pos.space : undefined);
     if (this.room) {
       // Indoors the picture is one room, held still while you are in it.
       const x = this.hero.x - 1, z = this.hero.z - 1, r = this.room.layout.rooms.find((q) => x >= q.x - 0.2 && x < q.x + q.w + 0.2 && z >= q.y - 0.6 && z < q.y + q.d + 0.4), a = this.lens.camera.aspect;
-      shot.tall = tall * 0.8;
+      shot.tall = tall * 0.88;
       shot.pitch = 54;
       shot.y = 0;
-      if (r) { const fit = Math.max(r.d + 2.4, (r.w + 3) / a); shot.tall = Math.min(fit, tall * 0.92); shot.frame = { l: r.x - 0.6, r: r.x + r.w + 2.6, t: r.y - 1.5, b: r.y + r.d + 2.2 }; }
+      if (r) { const fit = Math.max(r.d + 2.4, (r.w + 3) / a); shot.tall = Math.min(fit, tall * 1.02); shot.frame = { l: r.x - 0.6, r: r.x + r.w + 2.6, t: r.y - 1.5, b: r.y + r.d + 2.2 }; }
     }
     const map = e.world.pack.setting?.playableMap?.size;
     if (!indoors && map) shot.frame = { l: -map / 2, r: map / 2, t: -map / 2, b: map / 2 };
@@ -202,6 +205,7 @@ export class Diorama {
     this.furnish(now / 1000);
     this.cast(now / 1000, dt);
     this.answer(now / 1000, dt, indoors);
+    this.smudge(indoors);
     this.traffic(dt);
     this.relight(seen, indoors);
     this.lamplight(now / 1000, indoors);
@@ -337,6 +341,18 @@ export class Diorama {
     const sets = [...this.sets.values()].filter((s) => Math.hypot(s.at.x - look.x, s.at.z - look.z) < 16), up = (s: Prop, h: number) => s.at.clone().setY(s.at.y + h);
     this.wild.update(dt, t, { look, hero: this.hero, pace: this.people.get("player")?.pace ?? 0, topo, season: st.season, dark, rain: waterUniforms.uRain.value, snow: st.snow, tempC: st.weather?.tempC ?? 16, indoors, hives: [...sets.filter((s) => /hive/.test(s.name)).slice(0, 4).map((s) => up(s, 0.6)), ...this.finds.hives().slice(0, 3)], ripe: sets.filter((s) => /dung|offal|midden|rubbish|carcass|fish-(table|tray|mat|rack)|fishmonger|butcher|meat/.test(s.name)).slice(0, 5).map((s) => up(s, 0.45)), swarmed: st.swarmed,
       tree: (x, z) => this.trees.filter((q) => Math.hypot(q.x - x, q.z - z) < 5).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0], blocked: (x, z) => !!w.decoration(Math.floor(x), Math.floor(z))?.solid || w.places.some((b) => x > b.x - 0.4 && x < b.x + b.w + 0.4 && z > b.y - 0.4 && z < b.y + b.h + 0.4) });
+  }
+  /** Lays the dark under everyone's feet, fainter and wider as they leave the ground. */
+  private smudge(indoors: boolean) {
+    const topo = indoors ? undefined : this.st.runtime.engine.world.topography, at = new THREE.Vector3(), slope = new THREE.Vector3(0, 1, 0), e = 0.2;
+    this.smudges.begin();
+    for (const [list, size] of [[this.people, 1.25], [this.beasts, 1]] as const) for (const o of list.values()) {
+      const p = o.group.position; if (Math.abs(p.x - this.hero.x) > 20 || Math.abs(p.z - this.hero.z) > 18 || topo && depthInto(topo, p.x, p.z) > 0) continue;
+      const y = topo ? surfaceHeight(topo, p.x, p.z) : 0, up = Math.max(0, p.y - y); if (up > 2.4) continue;
+      if (topo) slope.set(surfaceHeight(topo, p.x - e, p.z) - surfaceHeight(topo, p.x + e, p.z), e * 2, surfaceHeight(topo, p.x, p.z - e) - surfaceHeight(topo, p.x, p.z + e)).normalize();
+      this.smudges.put(at.set(p.x, y + 0.02, p.z), slope, (o instanceof Person ? o.tall / 1.75 : (o.group.userData.spread ?? 0.5)) * size * (1 + up * 0.35), 0.85 / (1 + up * 2.2));
+    }
+    this.smudges.end();
   }
   private went = new Map<THREE.Object3D, THREE.Vector3>();
   /** Everyone near enough to bend the grass or ring the water, nearest first. */
@@ -799,7 +815,12 @@ export class Diorama {
     (this.world.background as THREE.Color).set(indoors ? "#07060b" : "#8fc3e8");
     this.world.environmentIntensity = indoors ? 0.2 + day * 0.24 : 0.2 + 0.26 * day;
     shared.uDay.value = 1 - l.dark * 0.85;
-    this.lens.exposure = indoors ? 1.06 : l.exposure;
+    this.lens.exposure = indoors ? 1.08 : l.exposure;
+    this.lens.vibrance = indoors ? -0.02 : 0.15;
+    // Cool light from behind, so roofs, crowns and shoulders stand clear of what is below them.
+    this.back.intensity = indoors ? 0.35 : 0.35 + day * 0.75;
+    this.back.position.set(look.x + l.from.x * -14, look.y + 13, look.z - 30); this.back.target.position.copy(look);
+    this.lens.side = l.from.x; this.lens.leak = indoors ? 0.5 : 1;
     this.lens.night = indoors ? 0 : l.dark;
     this.lens.cool.copy(l.cool);
     this.lens.warm.copy(l.warm);

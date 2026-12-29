@@ -4,6 +4,7 @@ import { plantMould } from "./flora";
 import { fenceParts, mat as plantMat } from "./plants";
 import { bleed, bodyColour, bounds, unline, lum, painted, paintTexture, palette, reliefTexture, seedOf, toy, type Pixels } from "./pixels";
 import { CIVIC, type Look } from "./civic";
+import { plain } from "./cloth";
 import { CRAFT } from "./craft";
 import { Maker } from "./maker";
 import { mover } from "./movers";
@@ -12,7 +13,7 @@ import { plump, revolve, symmetry } from "./solids";
 
 export type Model = { geo: THREE.BufferGeometry; mat: THREE.Material; /** Where a flame or bulb sits. */ light?: THREE.Vector3 }[];
 const PX = 1 / 16;
-let solid: THREE.Material | undefined, glow: THREE.MeshStandardMaterial | undefined;
+let solid: THREE.Material | undefined, fabric: THREE.Material | undefined, glow: THREE.MeshStandardMaterial | undefined;
 const resin = () => (solid ??= clay({ vertex: true, gloss: true }));
 /** Shared by every lamp glass; the hour sets how hard it shines. */
 export const lampGlass = () => (glow ??= new THREE.MeshStandardMaterial({ color: "#ffd9a0", emissive: "#ffab4a", emissiveIntensity: 0.2, roughness: 0.4 }));
@@ -27,7 +28,9 @@ function look(n: string, tones: THREE.Color[], c: THREE.Color, hue: THREE.Color,
   return { n, i, v: FAMILIES.get(m?.[1] ?? "")?.[i] ?? "", tones, c, hue, W, H };
 }
 export function finish(m: Maker): Model {
-  const out: Model = m.out.length ? [{ geo: join(m.out), mat: resin(), light: m.light }] : [];
+  const cloth = m.out.some((g) => g.attributes.weave);
+  if (cloth) plain(m.out);
+  const out: Model = m.out.length ? [{ geo: join(m.out), mat: cloth ? (fabric ??= clay({ vertex: true, gloss: true, woven: true, double: true })) : resin(), light: m.light }] : [];
   if (m.lit.length) out.push({ geo: join(m.lit), mat: lampGlass(), light: m.light });
   for (const [[x, y, z], s] of m.fires) for (const f of flame(0.2 * s, 0.62 * s)) out.push({ geo: f.geo.clone().translate(x, y - 0.14 * (1 - s) - 0.1, z), mat: f.mat });
   return out;

@@ -5,11 +5,11 @@ type Key = { h: number; sun: string; power: number; sky: string; ground: string;
 const keys: Key[] = [
   { h: 0, sun: "#86a6ff", power: 1.5, sky: "#3b56b8", ground: "#1a2150", fill: 0.7, exposure: 0.98, from: [-0.62, 1.05, 0.5], cool: [0.8, 0.93, 1.26], warm: [1.04, 1, 0.98] },
   { h: 4.6, sun: "#97acff", power: 1.4, sky: "#4a60bb", ground: "#272a58", fill: 0.72, exposure: 0.98, from: [0.75, 0.9, 0.5], cool: [0.82, 0.93, 1.22], warm: [1.04, 1, 0.98] },
-  { h: 6.2, sun: "#ffbd8a", power: 4, sky: "#8fa2ec", ground: "#6d5a78", fill: 0.72, exposure: 1.02, from: [1.4, 0.8, 0.34], cool: [0.86, 0.93, 1.16], warm: [1.08, 1, 0.92] },
-  { h: 8.5, sun: "#ffe7c4", power: 4.7, sky: "#9cc3ff", ground: "#6f7a58", fill: 0.7, exposure: 0.98, from: [1.05, 1.15, 0.44], cool: [0.87, 0.96, 1.13], warm: [1.05, 1.01, 0.95] },
-  { h: 12, sun: "#fff6e4", power: 5, sky: "#a6ccff", ground: "#6c7c56", fill: 0.72, exposure: 0.96, from: [-0.62, 1.3, 0.46], cool: [0.88, 0.97, 1.12], warm: [1.03, 1.01, 0.97] },
-  { h: 15.5, sun: "#ffe6bf", power: 4.8, sky: "#9abfff", ground: "#75735a", fill: 0.7, exposure: 0.98, from: [-1.08, 1.08, 0.42], cool: [0.86, 0.95, 1.14], warm: [1.06, 1.01, 0.93] },
-  { h: 18, sun: "#ffa86a", power: 4.7, sky: "#8f8ce0", ground: "#6b5272", fill: 0.7, exposure: 1.02, from: [-1.5, 0.76, 0.34], cool: [0.84, 0.9, 1.2], warm: [1.1, 0.99, 0.88] },
+  { h: 6.2, sun: "#ffbd8a", power: 4, sky: "#8fa2ec", ground: "#a8687a", fill: 0.88, exposure: 1.02, from: [1.4, 0.8, 0.34], cool: [0.95, 0.92, 1.1], warm: [1.08, 1, 0.93] },
+  { h: 8.5, sun: "#ffe7c4", power: 4.7, sky: "#9cc3ff", ground: "#c08a66", fill: 0.74, exposure: 0.94, from: [1.05, 1.15, 0.44], cool: [0.96, 0.95, 1.06], warm: [1.05, 1.01, 0.95] },
+  { h: 12, sun: "#fff6e4", power: 5, sky: "#a6ccff", ground: "#b98f68", fill: 0.76, exposure: 0.92, from: [-0.62, 1.3, 0.46], cool: [0.96, 0.96, 1.05], warm: [1.04, 1.01, 0.96] },
+  { h: 15.5, sun: "#ffe6bf", power: 4.8, sky: "#9abfff", ground: "#c48860", fill: 0.74, exposure: 0.94, from: [-1.08, 1.08, 0.42], cool: [0.97, 0.94, 1.06], warm: [1.06, 1.01, 0.94] },
+  { h: 18, sun: "#ffa86a", power: 4.7, sky: "#8f8ce0", ground: "#b0626c", fill: 0.94, exposure: 1.02, from: [-1.5, 0.76, 0.34], cool: [0.94, 0.88, 1.14], warm: [1.1, 0.99, 0.89] },
   { h: 19.6, sun: "#c39cf4", power: 2.3, sky: "#6f7ee0", ground: "#46406c", fill: 0.8, exposure: 1.02, from: [-0.95, 0.95, 0.46], cool: [0.82, 0.91, 1.22], warm: [1.05, 1, 0.97] },
   { h: 21, sun: "#86a6ff", power: 1.5, sky: "#3b56b8", ground: "#1a2150", fill: 0.7, exposure: 0.98, from: [-0.62, 1.05, 0.5], cool: [0.8, 0.93, 1.26], warm: [1.04, 1, 0.98] },
 ];
