@@ -84,6 +84,9 @@ the manner of the 2019 *Link's Awakening* remake. `?style=diorama` turns it on
 for one visit. Players on the pixel style never download it: `App.tsx` imports
 `src/render/diorama/` only when it is chosen.
 
+Complexes (palaces, fairs, tombs, prisons), caves, sewers and ships' decks have
+no 3D version, nor does driving or cycling: there the view hands back to pixels.
+
 It is a view, not a second game. `WorldScene` keeps running and still decides
 everything on screen: movement, jumps, schedules, poses, sound, input. The
 diorama reads `WorldScene.stage()` once a frame and never writes to the world.
@@ -103,18 +106,21 @@ instead of rasterising it.
 | `swatch.ts` | Turf, earth, setts, stone, straw, boards, plaster and wool, painted by the GPU at start |
 | `leaves.ts`, `flora.ts` | Leaf and bough shapes, and `SPECIES`: a form for every plant the world names |
 | `cover.ts` | What grows between those plants, by ecology and colourway |
-| `plants.ts`, `walls.ts` | Planting a chunk, crops, bridges, fences, town walls |
+| `streets.ts`, `pavings.ts` | Roads: how deep a carriageway is sunk, kerbs, gutters, paint, lids, tram and railway track, wires, platforms; and `BODIES`, a surface for every `StreetMaterial` |
+| `plants.ts`, `walls.ts` | Planting a chunk, crops, bridges, fences; town walls, towers, gates and stairs by material |
 | `stir.ts`, `prints.ts` | A patch round the player that is walked through: ripples and bent grass (two small GPU simulations), and footprints |
 | `life.ts` | Butterflies, fish, crabs, fireflies, dragonflies and mist. Like `wild.ts`, decoration only: nothing here is simulated or can be met |
 | `buildings.ts` | One building: its plot, which way its door faces, and which builder makes it |
 | `traditions.ts` | `TRADITIONS`: how each region and date builds, matched on the family name. Later rows override earlier ones |
 | `assemble.ts`, `roofs.ts`, `openings.ts`, `kit.ts` | What those styles are made with: storeys, wings and porches; roofs laid tile by tile; windows, doors and chimneys; blocks, posts and wall finishes |
 | `huts.ts`, `halls.ts`, `monuments.ts`, `worksites.ts` | Builders for what is not a house: tents and round huts, public halls and theatres, temples and churches, workshops, farms, stations and factories |
-| `rooms.ts` | Interiors, from `interiorOf` |
+| `rooms.ts`, `furnish.ts` | Interiors, from `interiorOf`: walls by `wallPattern`, floors by `floorPattern`, and `FURNITURE`, a builder for every `Kind`, styled by `RoomParams.styles` |
 | `people.ts`, `moves.ts`, `tools.ts` | People from `CharacterAppearance`; `MOVES`, a movement for every pose; and what each job puts in the hand |
 | `beasts.ts`, `quads.ts`, `birds.ts`, `snakes.ts` | Animals: `plans` and `BIRDS` give each species its build, `coatRoles` its breed's colours |
 | `wild.ts`, `finds.ts`, `stirs.ts` | Birds, squirrels, frogs, lizards and bees; what hangs in a tree; and what is shaken loose by a bump or a blow |
-| `movers.ts`, `things.ts` | Vehicles and boats, props |
+| `movers.ts` | What a vehicle's frame name shows and where. `motors.ts` has cars, `coaches.ts` trams and trains, `ships.ts` ships and boats; carts, cabs and cycles are its own. Measurements come from the sprites' own scripts |
+| `things.ts` | Props, by sprite: `CIVIC` (`civic.ts`) for streets and squares, `CRAFT` (`craft.ts`) for yards, trades and shrines, `statues.ts` for statuary. The variant's name in `props.json` picks the design. A prop with no row is turned or padded from its outline (`solids.ts`) |
+| `maker.ts` | `Maker`, the pieces props and furniture are put together from |
 | `clay.ts`, `sky.ts`, `air.ts`, `marks.ts` | The shared material, light by the hour, weather and dust, name tags |
 
 No 3D asset is stored. Buildings are modelled in code from the catalogue entry
@@ -133,8 +139,7 @@ compile without a movement. `WorldScene.stage()` also passes what was bumped
 into, what people feel and say, and each animal's height off the ground.
 
 Lamplight is a few lines in the shared shader (`clay.ts`), not `PointLight`s, which
-cost half the frame even unlit. Props take their colours from their sprites, and
-one with no builder is turned or padded from its outline (`solids.ts`).
+cost half the frame even unlit. Props take their colours from their sprites.
 
 The scene takes over again, in pixels, wherever there is no model yet: caves,
 sewers, mines, tombs, fairs and ship interiors, and at the wheel of a car or on
@@ -142,7 +147,7 @@ a cycle. An error in the view also returns the player to the pixel style.
 
 The interface skin is `src/ui/diorama.css` and `DioramaHud.tsx`.
 `tests/diorama.test.ts` checks that every garment, hat, pose, species, piece of
-furniture and building family still has a model, and that no two poses move alike.
+furniture, vehicle, town wall and building family still has a model, and that no two poses move alike.
 
 ## Checks
 

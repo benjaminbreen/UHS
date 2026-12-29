@@ -66,6 +66,8 @@ type Opt = {
   sway?: number;
   /** Cloth: moves by its `loose` attribute, 0 where it is fast and 1 where it hangs free. */
   flap?: boolean;
+  /** Paint underfoot: rubbed through in flakes. */
+  worn?: boolean;
   /** Low enough for snow to cover. */
   buried?: boolean;
   /** Rides on the water: lifts and tips with the swell and with rings going by. */
@@ -153,6 +155,7 @@ export function clay(o: Opt = {}) {
           float whose = odd > 0.5 && nth < 0.5 ? vBond.y : odd > 0.5 && nth > ${(o.coursed.per - 0.5).toFixed(1)} ? vBond.z : vBond.y * 0.37 + vBond.z * 0.61 + nth * 0.173, own = rnd(vec3(whose * 91.0, lift, 4.0));
           float bed = smoothstep(${(o.coursed.bevel * 0.35).toFixed(4)}, ${o.coursed.bevel.toFixed(4)}, gap); diffuseColor.rgb = mix(${rgb(o.coursed.mortar)} * (0.35 + 0.65 * smoothstep(0.0, 0.35, diffuseColor.g)), diffuseColor.rgb * (1.0 + (own - 0.5) * ${o.coursed.mottle.toFixed(2)}) * vec3(1.0, 1.0 - (fract(own * 7.0) - 0.5) * ${(o.coursed.mottle * 0.22).toFixed(3)}, 1.0 - (fract(own * 13.0) - 0.5) * ${(o.coursed.mottle * 0.3).toFixed(3)}), bed);` : ""}
         ${o.detail ? `vec3 face = abs(normalize(vUp)); vec2 duv = (face.y > 0.6 ? vWorld.xz : face.x > face.z ? vWorld.zy : vWorld.xy) * ${o.detail.scale.toFixed(3)}; ${o.detail.boards ? `{ float board = floor(vWorld.z * ${o.detail.boards.toFixed(1)}); duv += vec2(fract(sin(board * 12.9898) * 43758.5), board * 0.371); }` : ""} diffuseColor.rgb *= texture2D(tDetail, duv).rgb * 1.12;` : ""}
+        ${o.worn ? "{ vec2 p = vWorld.xz * 6.0, i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec4 q = fract(sin(vec4(dot(i, vec2(12.99, 78.23)), dot(i + vec2(1.0, 0.0), vec2(12.99, 78.23)), dot(i + vec2(0.0, 1.0), vec2(12.99, 78.23)), dot(i + 1.0, vec2(12.99, 78.23)))) * 43758.5); if (mix(mix(q.x, q.y, f.x), mix(q.z, q.w, f.x), f.y) > 0.86) discard; }" : ""}
         ${snow ? `{ float drift = smoothstep(0.45, 0.8, normalize(vUp).y + (sin(vWorld.x * 3.1) * sin(vWorld.z * 2.7)) * 0.08) * uSnow; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6, 0.67, 0.78), drift); }` : ""}`)
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
         ${o.gloss ? "roughnessFactor = mix(0.86, 0.14, vGloss);" : "roughnessFactor *= 1.0 - uWet * 0.35 * smoothstep(0.3, 0.9, vUp.y);"}`)
@@ -172,7 +175,7 @@ export function clay(o: Opt = {}) {
             float grid = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
             if (hole * uHeroNdc.z > grid) discard; } }` : ""}`);
   };
-  m.customProgramCacheKey = () => `clay:${o.sway ?? 0}:${!!o.flap}:${!!o.afloat}:${!!o.buried}:${!!o.veil}:${snow}:${!!o.gloss}:${!!o.rim}:${!!o.thin}:${o.detail ? `${o.detail.scale}/${o.detail.bump ?? 0.6}/${o.detail.boards ?? 0}` : ""}:${o.carved ? `${o.carved.grain}/${o.carved.depth}/${o.carved.soft ?? 0}` : ""}:${o.wild ? `${o.wild.rock}/${o.wild.depth}/${o.wild.second.getHexString()}` : ""}:${o.coursed ? JSON.stringify(o.coursed) : ""}`;
+  m.customProgramCacheKey = () => `clay:${!!o.worn}:${o.sway ?? 0}:${!!o.flap}:${!!o.afloat}:${!!o.buried}:${!!o.veil}:${snow}:${!!o.gloss}:${!!o.rim}:${!!o.thin}:${o.detail ? `${o.detail.scale}/${o.detail.bump ?? 0.6}/${o.detail.boards ?? 0}` : ""}:${o.carved ? `${o.carved.grain}/${o.carved.depth}/${o.carved.soft ?? 0}` : ""}:${o.wild ? `${o.wild.rock}/${o.wild.depth}/${o.wild.second.getHexString()}` : ""}:${o.coursed ? JSON.stringify(o.coursed) : ""}`;
   return m;
 }
 

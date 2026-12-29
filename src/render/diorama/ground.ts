@@ -1,11 +1,14 @@
 import * as THREE from "three";
 import type { TopographyCell, TopographySample } from "../../core/topography";
 import { waterDistance } from "../../core/water-field";
+import { soils } from "../habitat-soils";
 import { beachTint } from "../habitat-raster";
 import { lampGlsl, lampUniforms, shared } from "./clay";
+import { pavings, PAVINGS, type Paving } from "./pavings";
 import { noise } from "./pixels";
 import { elevation, reliefOf, sameGround, TIER } from "./relief";
 import { froth, groundSwatches } from "./swatch";
+import { laidHeight, paveAt } from "./streets";
 import { surfGlsl, surfUniforms, waterSheet, waterUniforms } from "./water";
 
 /** Tiles on a chunk's side, and mesh vertices per tile. */
@@ -82,6 +85,21 @@ export function sandColour(c: TopographyCell | undefined) {
   return s;
 }
 const isPaved = (c: TopographyCell) => c.feature === "paving" || (!!c.streetMaterial && !/earth|dirt|soil|mud|sand|clay|gravel/.test(String(c.streetMaterial))) || c.waterVisual?.quay !== undefined && c.surface !== "water";
+const dirts = new Map<string, THREE.Color>();
+/** Bare earth: red on laterite, pale on loess, black in the fens. */
+export function soilColour(c: TopographyCell | undefined) {
+  const id = `${c?.habitat?.ecology}:${c?.habitat?.colorway}`;
+  let e = dirts.get(id);
+  if (!e) {
+    const ramp = (soils as Record<string, number[][]>)[id]?.[2];
+    e = ramp ? new THREE.Color().setRGB(ramp[0] / 255, ramp[1] / 255, ramp[2] / 255, THREE.SRGBColorSpace) : new THREE.Color(...EARTH);
+    if (ramp) { const h = e.getHSL({ h: 0, s: 0, l: 0 }); e.setHSL(h.h, Math.min(0.72, h.s * 1.25), h.l * 0.86).lerp(new THREE.Color(...EARTH), 0.25); }
+    dirts.set(id, e);
+  }
+  return e;
+}
+/** What a country road is surfaced with, where one is. */
+const roadway = (c: TopographyCell, x: number, z: number): Paving | undefined => { const s = c.pathArt?.find((q) => { const dx = q.b[0] - q.a[0], dy = q.b[1] - q.a[1], t = Math.max(0, Math.min(1, ((x - q.a[0]) * dx + (z - q.a[1]) * dy) / (dx * dx + dy * dy || 1))); return !!q.paved && Math.hypot(x - q.a[0] - dx * t, z - q.a[1] - dy * t) < q.radius; }); return s && (s.paved === "gravel" ? "macadam" : "asphalt"); };
 /** What the ground is at a point, with the wander its edges are drawn with. */
 export function layAt(near: TopographySample, x: number, z: number) {
   const straight = near(Math.floor(x), Math.floor(z)), kept = straight?.pathArt?.length || straight?.surface === "soil" || straight?.pavement, far = kept ? 0.5 : 1.5, wx = x + (noise(x * 0.9, z * 0.9, 21) - 0.5) * 0.5 + (noise(x * 0.34, z * 0.34, 23) - 0.5) * (far - 0.5), wz = z + (noise(x * 0.9, z * 0.9, 22) - 0.5) * 0.5 + (noise(x * 0.34, z * 0.34, 24) - 0.5) * (far - 0.5);
@@ -92,11 +110,11 @@ function laid(c: TopographyCell | undefined, x: number, z: number): [number, num
   if (!c) return [0, 0, 0, 0];
   if (c.ramp && c.surface !== "sand") return [1, 0, 0, 0];
   if (c.feature === "field" || c.field) return c.field?.garden || c.surface === "soil" || c.field ? [0, 0, 0, 1] : [0, 0, 0, 0];
-  if (isPaved(c)) return [0, 1, 0, 0];
+  if (isPaved(c)) return paveAt(c, x, z) ? [0, 1, 0, 0] : [0.9, 0, 0, 0];
   for (const s of c.pathArt ?? []) {
     const [ax, ay] = s.a, dx = s.b[0] - ax, dy = s.b[1] - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - ay) * dy) / (dx * dx + dy * dy || 1)));
     const d = Math.hypot(x - ax - dx * t, z - ay - dy * t);
-    if (d < s.radius) return s.paved ? [0, 1, 0, 0] : [1, 0, 0, 0];
+    if (d < s.radius) return s.paved && d < s.radius - 0.12 ? [0, 1, 0, 0] : [1, 0, 0, 0];
   }
   // The bed is what the beach is made of, and shows wherever the waterline misses the tile.
   if (c.surface === "sand" || (c.waterVisual?.kind === "sea" && (c.surface === "water" || c.surface === "gravel"))) return [0, 0, 1, 0];
@@ -106,22 +124,22 @@ function laid(c: TopographyCell | undefined, x: number, z: number): [number, num
 }
 
 const swatches = { value: undefined as ReturnType<typeof groundSwatches> | undefined };
-const tints = { uEarth: { value: new THREE.Color(...EARTH) }, uSoil: { value: new THREE.Color(...SOIL) }, uFlag: { value: new THREE.Color(0.31, 0.29, 0.27) } };
+const tints = { uSoil: { value: new THREE.Color(...SOIL) } };
 
-function groundMaterial(splat: THREE.Texture) {
+function groundMaterial(splat: THREE.Texture, laid?: { slots: THREE.Texture; layers: number[] }) {
   const s = (swatches.value ??= groundSwatches());
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0, envMapIntensity: 0.55 });
+  const pave = laid && pavings(), m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0, envMapIntensity: 0.55 });
   m.onBeforeCompile = (sh) => {
     waterUniforms.tFroth.value ??= froth();
     Object.assign(sh.uniforms, shared, lampUniforms, tints, surfUniforms, { tFroth: waterUniforms.tFroth }, {
       tSplat: { value: splat }, tTurf: { value: s.turf.map }, tTurfN: { value: s.turf.relief }, tEarth: { value: s.earth.map }, tEarthN: { value: s.earth.relief },
-      tFlag: { value: s.flags.map }, tFlagN: { value: s.flags.relief },
+      ...(laid && { tSlots: { value: laid.slots }, uLayers: { value: laid.layers }, tPave: { value: pave!.map }, tPaveN: { value: pave!.relief } }),
     });
-    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 plot; attribute vec3 sand, strand, under; attribute vec4 lie; varying vec3 vSand, vStrand, vUnder; varying vec4 vLie; varying vec2 vPlot; varying vec3 vWorld; varying vec3 vSlope;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvPlot = plot; vSand = sand; vStrand = strand; vUnder = under; vLie = lie; vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz; vSlope = normal;");
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 plot; attribute vec3 sand, strand, under, dirt; varying vec3 vDirt; attribute vec4 lie; varying vec3 vSand, vStrand, vUnder; varying vec4 vLie; varying vec2 vPlot; varying vec3 vWorld; varying vec3 vSlope;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvPlot = plot; vDirt = dirt; vSand = sand; vStrand = strand; vUnder = under; vLie = lie; vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz; vSlope = normal;");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
-      uniform sampler2D tFroth, tSplat, tTurf, tTurfN, tEarth, tEarthN, tFlag, tFlagN;
-      uniform vec3 uEarth, uSoil, uFlag; uniform float uSnow, uWet, uTime;
+      uniform sampler2D tFroth, tSplat, tTurf, tTurfN, tEarth, tEarthN; ${laid ? "uniform sampler2D tSlots; uniform highp sampler2DArray tPave, tPaveN; uniform float uLayers[4];" : ""}
+      uniform vec3 uSoil; varying vec3 vDirt; uniform float uSnow, uWet, uTime;
       varying vec2 vPlot; varying vec3 vWorld; varying vec3 vSlope; varying vec3 vSand, vStrand, vUnder; varying vec4 vLie;
       vec3 gBump; float gRough; float gGlint = 0.0;
       ${surfGlsl}
@@ -170,10 +188,13 @@ function groundMaterial(splat: THREE.Texture) {
           }
           c *= 1.0 - soak * vec3(0.4, 0.37, 0.31); gRough = mix(gRough, 0.2, soak * w.b);
         }
-        c = mix(c, uEarth * earthy * (1.14 - inner * 0.34), w.r); bump = mix(bump, earthN, w.r);
+        c = mix(c, vDirt * earthy * (1.14 - inner * 0.34), w.r); bump = mix(bump, earthN, w.r);
         float row = lay.a > 0.02 ? sin(vWorld.z * 12.566) : 0.0;
         c = mix(c, uSoil * earthy * (0.92 + row * 0.2), w.a); bump = mix(bump, normalize(earthN + vec3(0.0, cos(vWorld.z * 12.566) * 0.75, 0.0)), w.a);
-        if (w.g > 0.0) { vec3 flagN = texture2D(tFlagN, g * 0.2).xyz * 2.0 - 1.0; c = mix(c, uFlag * texture2D(tFlag, g * 0.2).rgb * 1.18, w.g); bump = mix(bump, flagN, w.g); gRough = mix(gRough, 0.6, w.g); }
+        ${laid ? `{ vec2 p = g * 0.25, dx = dFdx(p), dy = dFdy(p); if (w.g > 0.0) { vec4 slot = texture2D(tSlots, vPlot); vec4 paved = vec4(0.0); vec3 rise = vec3(0.0); float all = 1e-4;
+          // Where two pavings meet, stone interlocks with stone.
+          for (int i = 0; i < 4; i++) if (slot[i] > 0.02) { vec4 n = textureGrad(tPaveN, vec3(p, uLayers[i]), dx, dy); float k = slot[i] * smoothstep(0.3, 0.62, slot[i] + (n.a - 0.5) * 0.24); paved += textureGrad(tPave, vec3(p, uLayers[i]), dx, dy) * k; rise += (n.xyz * 2.0 - 1.0) * k; all += k; }
+          paved /= all; paved.rgb *= 0.9 + 0.2 * fr1.b; c = mix(c, paved.rgb, w.g); bump = mix(bump, normalize(rise / all + vec3(0.0, 0.0, 0.001)), w.g); gRough = mix(gRough, paved.a, w.g); } }` : ""}
         c *= 1.0 - 0.3 * smoothstep(0.7, 0.35, slope.y);
         float lying = max(uSnow, clamp(-vStrand.y, 0.0, 1.0)), drift = lying * smoothstep(0.5, 0.9, slope.y) * smoothstep(0.1, 0.6, lying + fuzz);
 // Snow lies in long soft drifts, blue where they turn from the light, with a glint here and there.
@@ -189,7 +210,7 @@ function groundMaterial(splat: THREE.Texture) {
           vec3 wn = normalize(up * max(gBump.z, 0.35) + (tx * gBump.x + tz * gBump.y) * 1.05);
           normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz); }`);
   };
-  m.customProgramCacheKey = () => "diorama-ground";
+  m.customProgramCacheKey = () => `diorama-ground:${!!laid}`;
   return m;
 }
 
@@ -279,6 +300,7 @@ export function surfaceHeight(near: TopographySample, x: number, z: number, mesh
     if (d > -wide) y -= WATERLINE * (d >= 0 ? 1 : w > 0.36 ? (1 + d / wide) ** 1.5 : ease(1 + d / wide));
     if (d > 0) y -= Math.min(1.1, d * (0.5 - 0.3 * seaward(near, x, z)));
   } else if (d > -0.35) y -= WATERLINE * ease(Math.min(1, (d + 0.35) / 0.35)) + Math.min(1.1, Math.max(0, d) * 0.5);
+  y += laidHeight(near, x, z);
   // A lawn is never quite flat.
   if (d < -1 && near(tx, tz)?.surface === "grass" && relief.level(tx, tz)) y += (noise(x * 0.35, z * 0.35, 5) - 0.5) * 0.12 * Math.min(1, edgeOf(relief, tx, tz, x, z) * 1.5, Math.max(0, -d - 3.6 + (near(tx, tz)?.waterVisual ? 0 : 4)));
   return y;
@@ -294,12 +316,12 @@ export { elevation, TIER };
 /** How far water lies below the ground it is cut into. */
 export const WATERLINE = 0.34;
 
-const TRAITS = 13;
+const TRAITS = 16;
 /** The ground's colours and habits at any point of a chunk, eased across several tiles so that no tile shows its edge. */
 function blend(near: TopographySample, cx: number, cz: number, season: string) {
   const n = CHUNK + PAD * 2, x0 = cx * CHUNK - PAD, z0 = cz * CHUNK - PAD, out = new Float32Array(TRAITS);
   let a = new Float32Array(n * n * TRAITS);
-  for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) { const c = near(x0 + x, z0 + z), s = swardOf(c, season), g = sandColour(c); a.set([...s.turf, ...s.patch, s.dune, s.much, s.crack, s.litter, g.r, g.g, g.b], (z * n + x) * TRAITS); }
+  for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) { const c = near(x0 + x, z0 + z), s = swardOf(c, season), g = sandColour(c), e = soilColour(c); a.set([...s.turf, ...s.patch, s.dune, s.much, s.crack, s.litter, g.r, g.g, g.b, e.r, e.g, e.b], (z * n + x) * TRAITS); }
   for (let pass = 0; pass < 4; pass++) {
     const b = new Float32Array(a.length), step = pass % 2 ? n : 1;
     for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) { const i = z * n + x, at = pass % 2 ? z : x, l = at ? i - step : i, r = at < n - 1 ? i + step : i; for (let k = 0; k < TRAITS; k++) b[i * TRAITS + k] = a[l * TRAITS + k] * 0.28 + a[i * TRAITS + k] * 0.44 + a[r * TRAITS + k] * 0.28; }
@@ -323,7 +345,7 @@ export function* buildGround(near: TopographySample, cx: number, cz: number, sea
   const N = CHUNK * FINE + 1, x0 = cx * CHUNK, z0 = cz * CHUNK, group = new THREE.Group();
   const B = N + 2, high = new Float32Array(B * B);
   for (let j = 0; j < B; j++) { for (let i = 0; i < B; i++) high[j * B + i] = surfaceHeight(near, x0 + (i - 1) / FINE, z0 + (j - 1) / FINE, true); if (j % 8 === 7) yield; }
-  const pos = new Float32Array(N * N * 3), nor = new Float32Array(N * N * 3), colour = new Float32Array(N * N * 3), plot = new Float32Array(N * N * 2), sand = new Float32Array(N * N * 3), strand = new Float32Array(N * N * 3), country = countryOf(near, cx, cz, season), bare = new Float32Array(N * N * 3), lie = new Float32Array(N * N * 4), relief = reliefOf(near);
+  const pos = new Float32Array(N * N * 3), nor = new Float32Array(N * N * 3), colour = new Float32Array(N * N * 3), plot = new Float32Array(N * N * 2), sand = new Float32Array(N * N * 3), strand = new Float32Array(N * N * 3), country = countryOf(near, cx, cz, season), bare = new Float32Array(N * N * 3), dirt = new Float32Array(N * N * 3), lie = new Float32Array(N * N * 4), relief = reliefOf(near);
   const S = CHUNK * TEXELS + 2;
   for (let j = 0; j < N; j++)
     for (let i = 0; i < N; i++) {
@@ -336,6 +358,7 @@ export function* buildGround(near: TopographySample, cx: number, cz: number, sea
       bare.set(q.subarray(3, 6), k * 3);
       lie.set(q.subarray(6, 10), k * 4);
       sand.set(q.subarray(10, 13), k * 3);
+      dirt.set(q.subarray(13, 16), k * 3);
       strand.set([Math.max(-9, bedDepth(near, x - 1e-3, z - 1e-3)), snowy(near, x, z) > 0 ? -snowy(near, x, z) : at?.waterVisual ? seaward(near, x - 1e-3, z - 1e-3) : 0, 1 - 0.5 * ease(Math.min(1, Math.max(0, (under - 0.1) / 0.34)))], k * 3);
       plot.set([((i / FINE) * TEXELS + 1) / S, ((j / FINE) * TEXELS + 1) / S], k * 2);
     }
@@ -357,16 +380,18 @@ export function* buildGround(near: TopographySample, cx: number, cz: number, sea
   geo.setAttribute("sand", new THREE.BufferAttribute(sand, 3));
   geo.setAttribute("strand", new THREE.BufferAttribute(strand, 3));
   geo.setAttribute("under", new THREE.BufferAttribute(bare, 3));
+  geo.setAttribute("dirt", new THREE.BufferAttribute(dirt, 3));
   geo.setAttribute("lie", new THREE.BufferAttribute(lie, 4));
   geo.setIndex(new THREE.BufferAttribute(index, 1));
 
-  const E = S + 6, raw = new Float32Array(E * E * 4);
+  const E = S + 6, raw = new Float32Array(E * E * 4), what = new Int8Array(E * E).fill(-1), much = new Map<number, number>();
   for (let j = 0; j < E; j++) {
     if (j % 16 === 15) yield;
     for (let i = 0; i < E; i++) {
       const x = x0 + (i - 3.5) / TEXELS, z = z0 + (j - 3.5) / TEXELS;
       const v = layAt(near, x, z);
       raw.set(v, (j * E + i) * 4);
+      if (v[1]) { const c = near(Math.floor(x), Math.floor(z)), k = PAVINGS.indexOf((c && (isPaved(c) ? paveAt(c, x, z) : roadway(c, x, z))) ?? "slab"); what[j * E + i] = k; much.set(k, (much.get(k) ?? 0) + 1); }
     }
   }
   yield;
@@ -376,7 +401,20 @@ export function* buildGround(near: TopographySample, cx: number, cz: number, sea
   splat.magFilter = splat.minFilter = THREE.LinearFilter;
   splat.needsUpdate = true;
   yield;
-  const mesh = new THREE.Mesh(geo, groundMaterial(splat));
+  // Four pavings to a chunk; anything rarer takes the commonest.
+  const layers = [...much].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k]) => k);
+  let laid: { slots: THREE.Texture; layers: number[] } | undefined;
+  if (layers.length) {
+    const pile = new Float32Array(E * E * 4), out = new Uint8Array(S * S * 4);
+    for (let i = 0; i < E * E; i++) if (what[i] >= 0) pile[i * 4 + Math.max(0, layers.indexOf(what[i]))] = 1;
+    const soft = blur(blur(pile, E, 1), E, E);
+    for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) for (let k = 0; k < 4; k++) out[(j * S + i) * 4 + k] = soft[((j + 3) * E + i + 3) * 4 + k] * 255;
+    const slots = new THREE.DataTexture(out, S, S, THREE.RGBAFormat);
+    slots.magFilter = slots.minFilter = THREE.LinearFilter; slots.needsUpdate = true;
+    laid = { slots, layers: [0, 1, 2, 3].map((i) => layers[i] ?? layers[0]) };
+    yield;
+  }
+  const mesh = new THREE.Mesh(geo, groundMaterial(splat, laid));
   mesh.receiveShadow = mesh.castShadow = true;
   mesh.name = "ground";
   group.add(mesh);
@@ -400,7 +438,3 @@ function blur(src: Float32Array, n: number, step: number) {
       }
   return out;
 }
-export const groundTint = (flag: THREE.ColorRepresentation, earth?: THREE.ColorRepresentation) => {
-  tints.uFlag.value.set(flag);
-  if (earth) tints.uEarth.value.set(earth);
-};

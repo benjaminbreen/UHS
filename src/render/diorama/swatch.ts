@@ -27,7 +27,7 @@ function tex(data: Uint8Array, size: number, srgb: boolean) {
   return t;
 }
 /** `body` sets `rgb` and a height `h` from `uv`. The pixels are read back so they outlive the renderer. */
-function swatch(body: string, relief: number, size = SIZE, colour = true): Swatch {
+export function swatch(body: string, relief: number, size = SIZE, colour = true): Swatch {
   if (!painter) return { map: tex(new Uint8Array([255, 255, 255, 255]), 1, true), relief: tex(new Uint8Array([128, 128, 255, 128]), 1, false) };
   const scene = new THREE.Scene(), eye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), sheet = new THREE.Mesh(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)));
   sheet.frustumCulled = false;
@@ -60,9 +60,6 @@ export const groundSwatches = () => ({
     float k = 0.7 + big * 0.14 + mid * 0.12 + stroke * 0.19; rgb = vec3(k * (0.94 + big * 0.12), k, k * (0.82 + (1.0 - big) * 0.2)); h = 0.3 + stroke * 0.55;`, 1.6),
   earth: swatch(`float big = wn(uv, 4.0, 11.0), mid = wn(uv, 13.0, 12.0), fine = wn(uv, 70.0, 13.0); vec2 p = cells(uv, 22.0, 14.0, 0.9); float stone = p.y > 0.8 ? smoothstep(0.42, 0.62, p.x) : 0.0;
     float k = 0.82 + big * 0.12 + mid * 0.08 + fine * 0.05 + stone * 0.1; rgb = vec3(k, k * (0.985 - (1.0 - big) * 0.03), k * (0.96 - (1.0 - mid) * 0.05)); h = 0.4 + fine * 0.12 + mid * 0.2 + stone * 0.35;`, 2.2),
-  // Domed setts bedded in sandy mortar, a little moss in the joints.
-  flags: swatch(`vec2 c = cells(uv, 13.0, 21.0, 0.5); float top = smoothstep(0.04, 0.3, c.x), wear = wn(uv, 40.0, 22.0), moss = smoothstep(0.5, 0.75, wn(uv, 7.0, 23.0)) * 0.5, k = 0.72 + c.y * 0.24 + wear * 0.08 + top * 0.06, j = 0.5 + wear * 0.12;
-    rgb = mix(j * vec3(1.02 - moss * 0.35, 0.94 + moss * 0.1, 0.78 - moss * 0.3), k * vec3(1.0 + (c.y - 0.5) * 0.09, 1.0, 0.98 - (c.y - 0.5) * 0.12), smoothstep(0.03, 0.15, c.x)); h = top * 0.85 + wear * 0.1;`, 3.2),
 });
 /** Sawn boards, lime plaster and woven wool: near-white, to be laid over a piece's own colour. */
 export const surfaces = () => ({
@@ -71,6 +68,14 @@ export const surfaces = () => ({
   plaster: swatch(`float big = wn(uv, 5.0, 81.0), mid = wn(uv, 14.0, 82.0), fine = wn(uv, 60.0, 83.0), k = 0.86 + big * 0.12 + (mid - 0.5) * 0.1 + (fine - 0.5) * 0.05; rgb = k * vec3(1.0, 0.99, 0.965); h = big * 0.3 + mid * 0.5 + fine * 0.2;`, 1.8),
   wool: swatch(`vec2 p = uv * 72.0, i = floor(p), f = fract(p) - 0.5; float over = mod(i.x + i.y, 2.0); h = over > 0.5 ? 1.0 - f.y * f.y * 4.0 : 1.0 - f.x * f.x * 4.0; rgb = vec3(0.74 + h * 0.22 + (hash(i, 91.0) - 0.5) * 0.12);`, 1.4),
 });
+/** Floors laid in a pattern: near-white, each two world units across. */
+export const parquetry = {
+  herring: () => swatch(`vec2 p = uv * 16.0; float c = floor(p.x), r = floor(p.y), k = mod(c - r, 8.0), along, across, id; if (k < 4.0) { along = fract(p.x) + k; across = fract(p.y); id = hash(vec2(mod(c - k, 16.0), mod(r, 16.0)), 501.0); } else { k = 7.0 - k; along = fract(p.y) + k; across = fract(p.x); id = hash(vec2(mod(c, 16.0), mod(r - k, 16.0)), 502.0); }
+    float e = min(min(across, 1.0 - across), min(along, 4.0 - along)), face = smoothstep(0.02, 0.09, e), grain = wn(vec2(uv.x + id, uv.y), 90.0, 503.0); rgb = vec3(0.78 + id * 0.3) * vec3(1.0, 0.97, 0.92) * (0.95 + (grain - 0.5) * 0.14) * mix(0.55, 1.0, face); h = face * 0.7;`, 2.0),
+  mosaic: () => swatch(`vec2 c = cells(uv, 40.0, 511.0, 0.3), q = abs(fract(uv * 2.0) - 0.5); float ring = length(q), band = step(abs(max(q.x, q.y) - 0.43), 0.035), rose = step(abs(ring - 0.27), 0.028) + step(ring, 0.1), face = smoothstep(0.04, 0.2, c.x); vec3 t = mix(vec3(1.0, 0.97, 0.9), vec3(0.62, 0.27, 0.2), clamp(rose, 0.0, 1.0)); t = mix(t, vec3(0.25, 0.27, 0.33), band); rgb = t * (0.86 + c.y * 0.2) * mix(0.6, 1.0, face); h = face * 0.6;`, 1.8),
+  terrazzo: () => swatch(`vec2 a = cells(uv, 26.0, 521.0, 0.95), b = cells(uv, 47.0, 524.0, 0.95); float s = step(0.24, a.x) * step(0.45, a.y), t = step(0.26, b.x) * step(0.5, b.y); vec3 base = vec3(0.97); base = mix(base, mix(vec3(0.7, 0.5, 0.42), vec3(0.55, 0.57, 0.62), step(0.72, a.y)), s * 0.75); base = mix(base, vec3(0.82, 0.76, 0.66), t * 0.7); rgb = base; h = 0.5;`, 0.4),
+  weave: () => swatch(`float n = 56.0, y = uv.y * n, f = fract(y) - 0.5, id = hash(vec2(floor(y), 1.0), 531.0), knot = smoothstep(0.02, 0.0, abs(fract(uv.x * 6.0) - 0.5)); h = sqrt(max(0.0, 1.0 - f * f * 3.6)) * (1.0 - knot * 0.4); rgb = vec3(0.8 + h * 0.2 + (id - 0.5) * 0.09) * vec3(1.0, 0.99, 0.93);`, 1.6),
+};
 /** Combed straw: long strands lying down the roof. */
 export const straw = () => swatch(`float top = 0.0, tone = 0.5; for (int q = 0; q < 4; q++) { float f = float(q), n = 46.0 + f * 14.0, x = uv.x * n + f * 0.31, cx = mod(floor(x), n), len = 3.0 + mod(cx, 3.0), y = uv.y * len + hash(vec2(cx, f), 51.0), cy = mod(floor(y), len), s = (1.0 - abs(fract(x) - 0.5) * 2.0) * (0.55 + hash(vec2(cx, cy), 52.0 + f) * 0.45); if (s > top) { top = s; tone = hash(vec2(cx, cy), 60.0 + f); } }
   float k = 0.5 + top * 0.36 + (tone - 0.5) * 0.26 + (wn(uv, 5.0, 61.0) - 0.5) * 0.16; rgb = k * vec3(1.03, 0.97 - (tone - 0.5) * 0.06, 0.86 - (tone - 0.5) * 0.12); h = top;`, 2.6);

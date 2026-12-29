@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { TopographyCell, TopographySample } from "../../core/topography";
 import { ball, block, clay, join, part, tube } from "./clay";
+import { walls } from "./swatch";
 import { cover } from "./cover";
 import { plantMould, SHEDS, snowed } from "./flora";
 import { CHUNK, elevation, layAt, surfaceHeight, turfColour } from "./ground";
@@ -11,6 +12,8 @@ import { hash, seedOf, type Pixels } from "./pixels";
 export type Mould = { geo: THREE.BufferGeometry; mat: THREE.Material; shadow: boolean; /** What casts the shadow, where the model is too fine to. */ cast?: THREE.BufferGeometry };
 export type Sprite = (name: string) => Pixels | undefined;
 
+/** Masonry laid by where it stands, so courses run on from one piece to the next. */
+const walling = (of: "ashlar" | "brick" | "rubble" | "mud", scale: number) => { const s = walls[of](); return clay({ vertex: true, gloss: true, veil: true, detail: { map: s.map, relief: s.relief, scale, bump: 0.95 } }); };
 const mats = {
   leaf: () => clay({ vertex: true, gloss: true, sway: 0.012, veil: true, double: true, thin: true }),
   blade: () => clay({ vertex: true, gloss: true, sway: 0.5, double: true, thin: true }),
@@ -18,6 +21,11 @@ const mats = {
   solid: () => clay({ vertex: true, gloss: true, veil: false }),
   flower: () => clay({ vertex: true, gloss: true, sway: 0.5, double: true, thin: true, buried: true }),
   mound: () => clay({ vertex: true, gloss: true, buried: true }),
+  ashlar: () => walling("ashlar", 0.42),
+  bricks: () => walling("brick", 0.5),
+  rubble: () => walling("rubble", 0.4),
+  daub: () => walling("mud", 0.3),
+  timber: () => clay({ vertex: true, gloss: true }),
   afloat: () => clay({ vertex: true, gloss: true, afloat: true }),
 };
 const made: Partial<Record<keyof typeof mats, THREE.Material>> = {};

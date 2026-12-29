@@ -12,7 +12,12 @@ import { strew } from "../src/render/diorama/shores";
 import { masonry, type EdgeStyle } from "../src/content/settlements/terraces";
 import type { WorldSetting } from "../src/content/geography/types";
 import { buildGround, depthInto, elevation, surfaceHeight, swardOf, TIER, WATERLINE } from "../src/render/diorama/ground";
+import props from "../src/content/graphics/props.json" with { type: "json" };
+import type { StreetStroke } from "../src/world/v3/street-geometry";
+import { MOTORS, shell } from "../src/render/diorama/motors";
 import { mover } from "../src/render/diorama/movers";
+import { buildStreets, KERB } from "../src/render/diorama/streets";
+import { wallPiece } from "../src/render/diorama/walls";
 import { keys, posed, still, type Moment } from "../src/render/diorama/moves";
 import { Person } from "../src/render/diorama/people";
 import { cover } from "../src/render/diorama/cover";
@@ -96,7 +101,49 @@ describe("diorama view", () => {
     for (const n of ["nature-oak", "nature-sugi", "nature-bamboo-clump", "nature-date-palm", "grass-tuft", "rock", "nature-understory-fungi", "nature-hazel"]) for (const g of plantMould(n, undefined, 0)!.parts) finite(g);
     for (const n of ["study-propb-crate-0", "study-propb-pitch-roman-3", "study-propb-farm-cart-0", "study-propb-framed-well-0", "study-propb-lantern-post-1", "study-prop-stick-0", "study-propb-flower-tub-0", "study-classical-fountain", "fire", "gate", "boat-clinker", "never-heard-of-it"]) for (const p of thing(n, undefined)) finite(p.geo);
     for (const s of ["horse", "sheep", "chicken", "unknown"]) finite(creature(s, s, 1).group);
-    for (const n of ["vehicle-sedan-1968-1-ne", "vehicle-ox-plough-0-e", "boat-clinker-3-back", "train-blue-coach0-1"]) for (const p of mover(n, undefined)!.model) finite(p.geo);
+    for (const n of ["vehicle-sedan-1968-1-ne", "vehicle-ox-plough-0-e", "boat-clinker-3-back", "train-blue-coach0-1"]) for (const p of mover(n)!.model) finite(p.geo);
+  });
+  it("has a model for everything that rolls or floats", () => {
+    const look = (kind: string) => `cycle:${JSON.stringify({ kind, paint: "#2f4a3a", accent: "#b83a36", tyre: "black", saddle: "#6b4226" })}:side:0:u`;
+    const names = [...Object.keys(MOTORS).map((m) => `vehicle-${m}-0-e`), ...["horse-cream", "clerestory-ochre", "vintage-green", "double-crimson", "pcc-teal", "lrv-silver"].map((t) => `train-tram-${t}-0`), ...["early", "victorian", "american", "american-late", "edwardian", "diesel", "streamline-us", "soviet", "blue", "modern"].flatMap((s) => ["loco", "coach0", "wagon0", "wagon2"].map((k) => `train-${s}-${k}-0`)),
+      ...["junk", "dhow", "roundship", "carrack", "fluyt", "lighter"].map((h) => `harbor-${h}-0-2`), "harbor-ferry-2", "harbor-tug-2", ...["clinker", "wasen", "papyrus", "dugout", "bark", "hide", "raft"].map((b) => `boat-${b}-2`), ...["hittite-chariot", "farm-cart-pony", "ox-plough", "buffalo-cart"].map((c) => `vv-${c}-walk-2-0-back`), "vcab-hansom-walk-2-0", ...["roadster", "penny", "scooter", "moto-classic", "rickshaw", "sedan", "palanquin"].map(look)];
+    for (const n of names) { const m = mover(n); if (!m) throw Error(`${n} has no model`); for (const p of m.model) finite(p.geo); }
+    expect(new Set(names.map((n) => mover(n)!.model[0].geo)).size).toBe(names.length);
+  });
+  it("turns bodywork outward whichever way it is drawn", () => {
+    const volume = (g: THREE.BufferGeometry) => { const p = g.attributes.position, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(); let v = 0; for (let i = 0; i < g.index!.count; i += 3) { a.fromBufferAttribute(p, g.index!.getX(i)); b.fromBufferAttribute(p, g.index!.getX(i + 1)); c.fromBufferAttribute(p, g.index!.getX(i + 2)); v += a.dot(b.cross(c)) / 6; } return v; };
+    const at = [-1, 0, 1].map((z) => ({ z, w: 0.5, lo: 0, hi: 1, n: 4 }));
+    expect(volume(shell(at, "#fff", 0.5))).toBeGreaterThan(1);
+    expect(volume(shell(at.slice().reverse(), "#fff", 0.5))).toBeGreaterThan(1);
+  });
+  it("models the props towns are furnished with", () => {
+    const blank = thing("never-heard-of-it", undefined)[0].geo.attributes.position.count, plain: string[] = [];
+    for (const f of props.families) {
+      if (/^(exhibit|cave|sewer|mine|tomb|catacomb|prison|palace|harbor)/.test(f.id)) continue;
+      const m = thing(`study-propb-${f.id}-0`, undefined);
+      for (const p of m) finite(p.geo);
+      if (m.length === 1 && m[0].geo.attributes.position.count === blank) plain.push(f.id);
+    }
+    expect(plain.length, plain.join(" ")).toBeLessThan(30);
+  });
+  it("sinks a kerbed road below its footway and lays the kerb face up", () => {
+    const stroke: StreetStroke = { a: [8, -20], b: [8, 40], radius: 2, walk: 2, material: "asphalt", footway: "concrete" };
+    const cell = (x: number): TopographyCell => { const d = Math.abs(x + 0.5 - 8); return d < 4 ? { height: 0, surface: "gravel", feature: "paving", streetMaterial: d < 2 ? "asphalt" : "concrete", pavement: d < 2 ? undefined : "footway", streetGeometry: { strokes: [stroke], edge: false } } : { height: 0, surface: "grass" }; };
+    expect(surfaceHeight(cell, 8, 8)).toBeCloseTo(-KERB, 2);
+    expect(surfaceHeight(cell, 11, 8)).toBeCloseTo(0, 2);
+    const group = new THREE.Group();
+    for (const _ of buildStreets(cell, 0, 0, 16, (x, z) => surfaceHeight(cell, x, z, true), new Press(), group, false)) void _;
+    const kerbs = group.getObjectByName("kerbs") as THREE.Mesh, g = kerbs.geometry, p = g.attributes.position, v = [0, 1, 2].map(() => new THREE.Vector3());
+    let up = 0;
+    for (let i = 0; i < g.index!.count; i += 3) { v.forEach((q, k) => q.fromBufferAttribute(p, g.index!.getX(i + k))); up += v[1].sub(v[0]).cross(v[2].sub(v[0])).y; }
+    expect(up).toBeGreaterThan(0);
+  });
+  it("builds every part of a town wall in every stuff it is made of", () => {
+    const press = new Press(), group = new THREE.Group();
+    let x = 0;
+    for (const s of ["limestone", "masonry", "brick", "mudbrick", "earth", "laterite", "drystone", "palisade"]) for (const f of [`wall-${s}-10-3`, `wall-${s}-5-1`, `tower-${s}-a`, `tower-${s}-b`, `stair-${s}-east-2`, `gate-${s}-4`, `gate-${s}-pier-front`, `gate-${s}-side-5-1`]) wallPiece(press, { x: x++, y: 0, frame: f }, 0);
+    press.flush(group);
+    finite(group);
   });
   it("stands people on the height the game walks them on", () => {
     const cell = (x: number): TopographyCell => (x < 0 ? { height: 0, surface: "grass" } : x === 0 ? { height: 0, surface: "grass", ramp: "e" } : { height: 1, surface: "grass" });
