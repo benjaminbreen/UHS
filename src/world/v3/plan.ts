@@ -179,6 +179,7 @@ import { landmarkTree, parkTrees } from "../../content/settlements/landmark-tree
 import { planLot } from "../../content/settlements/lots";
 import { docklands, portProfileFor } from "../../content/settlements/waterfronts";
 import { crownRadius } from "./vegetation-spacing";
+import { QUAY_APRON, QUAY_STREET, RIVER_WALK } from "../../core/water-field";
 import {
   buildingPlacementEnvelope,
   claimEnvelope,
@@ -2031,9 +2032,8 @@ export function planSettlement(
             ].some(([dx, dy]) => {
               const n = cellKey(x + dx, y + dy);
               // An earth street has no kerb.
-              return (
-                roads.has(n) && (!plotted || plan.surface.get(n) === "paving")
-              );
+              const laid = plan.surface.get(n);
+              return roads.has(n) && (plotted ? laid === "paving" : laid !== "dirt");
             });
           if (
             profile.paved &&
@@ -2129,7 +2129,7 @@ export function planSettlement(
         embank: profile.paved
           ? (x, y) => {
               const f = sample(x, y);
-              if (f.quay || f.kind !== "river" || f.water <= -8 || f.water >= 2.5) return;
+              if (f.quay || f.kind !== "river" || f.water <= -8 || f.water >= RIVER_WALK) return;
               const k = cellKey(x, y);
               (plan.embankment ??= new Map()).set(k, riverWall);
               // Blocks stop four cells from water; the walk takes the half by the wall.
@@ -9506,7 +9506,7 @@ export function planSettlement(
     for (let y = c.y - reach; y <= c.y + reach; y++)
       for (let x = c.x - reach; x <= c.x + reach; x++) {
         const k = cellKey(x, y), water = sample(x, y).water;
-        if (water < 3.5 || water > 7.5 || Math.hypot(x - c.x, y - c.y) > profile.radius || plan.solid.has(k) ||
+        if (water < QUAY_APRON - 0.75 || water >= QUAY_STREET || Math.hypot(x - c.x, y - c.y) > profile.radius || plan.solid.has(k) ||
           plan.lanes?.has(k) || buried.has(k) || plan.fields?.has(k) || plan.tracks?.has(k) || !open.has(plan.pavement?.get(k))) continue;
         plan.surface.set(k, "paving");
         plan.streetSurfaces!.set(k, "sett");
@@ -10025,30 +10025,34 @@ function stepGround(plan: SettlementPlan, routes: Set<string>, seed: string, inf
       plan.surface.set(k, "dirt");
       (plan.earth ??= new Map()).set(k, "sand");
     }
-  if (!infill) return;
+  if (!infill && !plan.embankment) return;
   // A small pocket shut in by paving and walls takes the stone round it.
   const seen = new Set<string>();
   for (const k of [...plan.surface.keys()]) {
     if (seen.has(k) || !open(k)) continue;
     const pocket = [k];
-    let stone: string | undefined;
+    let stone: string | undefined, bank: string | undefined;
     seen.add(k);
     for (let i = 0; i < pocket.length; i++) {
       const [x, y] = pocket[i].split(",").map(Number);
       for (const [dx, dy] of N4) {
         const n = cellKey(x + dx, y + dy);
         if (stoneAt(n) && ["footway", "square", "court"].includes(plan.pavement?.get(n) ?? "")) stone ??= n;
+        if (stoneAt(n) && plan.embankment?.has(n)) bank ??= n;
         if (seen.has(n) || !open(n)) continue;
         seen.add(n);
         pocket.push(n);
       }
     }
+    // A scrap behind a river walk is paved in any town, or the walk's edge is a row of holes.
+    if (bank && pocket.length <= 8) for (const c of pocket) pave(c, (plan.streetSurfaces!.get(bank) ?? "slab") as StreetMaterial, "footway");
     // A larger one is a yard of worn setts, too small to grade out to earth.
-    if (!plaza) continue;
+    if (!infill || !plaza || (bank && pocket.length <= 8)) continue;
     if (stone && pocket.length <= 48)
       for (const c of pocket) pave(c, plan.streetSurfaces!.get(stone) as StreetMaterial, plan.pavement!.get(stone)!);
     else if (pocket.length <= 160) for (const c of pocket) pave(c, infill, "apron");
   }
+  if (!infill) return;
   const step = new Map<string, number>();
   let front: string[] = [];
   for (const k of plan.surface.keys()) if (stoneAt(k)) front.push(k);

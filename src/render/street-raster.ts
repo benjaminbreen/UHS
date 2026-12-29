@@ -1,6 +1,6 @@
 import { asphaltPixel, curbRiseAt, platformSection, wharfInset, dustOf, pavingGrade, pavingStonePixel, sandBank, sunAndSand } from "./paving-stones";
 import { carriagewayPixel, concreteRoadPixel, gutterPixel, levelCrossing, railPixel } from "./carriageway";
-import { dressedUrban, kerbCorner, kerbed, paved, pavingMask, roadwayMaterial, wornEdge } from "./paving-edge";
+import { besideWalk, dressedUrban, enclosed, kerbCorner, kerbed, paved, pavingMask, riverWalk, roadwayMaterial, walkMask, wornEdge } from "./paving-edge";
 import { SHADOW } from "./shadow-style";
 import type { TopographyCell, TopographySample } from "../core/topography";
 import type { StreetMaterial } from "../content/settlements/streets";
@@ -147,6 +147,22 @@ export function kerbEdgePixel(strokes: StreetStroke[], wx: number, wy: number): 
   const d = streetUnionDistance(strokes, ax, ay) * 16;
   return d > 0 ? kerbAt(strokes, throughStroke(strokes, ax, ay), d, ax, ay, wx, wy, [0, 0, 0]) : undefined;
 }
+/** The kerb of a riverside walk `d` pixels inside its edge, or on the ground
+ * past it (less than nothing) the kerb's face and shadow. (`nx`, `ny`) points
+ * at the ground. As `bedCurbPixel` and the ground's own kerb face draw them
+ * along a cell. */
+export function walkKerbPixel(d: number, nx: number, ny: number, wx: number, wy: number, under: RGB): RGB | undefined {
+  const joint = mod(Math.abs(ny) >= Math.abs(nx) ? wx : wy, 13) === 0;
+  if (d >= 4) return undefined;
+  if (d >= 3) return lit(KERB, -7);
+  if (d >= 1) return lit(KERB, joint ? -4 : d >= 2 ? 4 : nx + ny > 0 ? 7 : 5);
+  if (d >= 0) return lit(KERB, -11);
+  const out = Math.floor(-d), face = Math.round(3 * Math.max(0, ny)), shade = Math.round(4 * Math.max(0, ny) + 4 * Math.max(0, nx));
+  if (out < face) return lit(KERB, (joint ? -19 : -9) - out * 3);
+  if (out === face && nx + ny > 0) return KERB_FOOT;
+  const past = out - face;
+  return past <= Math.max(shade, 1) ? mix(under, SHADOW, shade ? 0.42 - (past / (shade + 1)) * 0.34 : 0.2) : undefined;
+}
 /** Pixels of kerb and cast shadow `kerbTone` draws on the road, past which sand banks. */
 const KERB_REACH: Record<Side, number> = { n: 11, s: 5, w: 8, e: 5 };
 const SQUARE_LIP: Record<Side, number[]> = { n: [1], s: [-2, 1], w: [1], e: [-1] };
@@ -289,22 +305,28 @@ export function rasterStreetTile(
     !c.lane &&
     (DRESSED_KERB.has(material) || (!!c.streetGeometry && !c.streetGeometry.edge)) &&
     (kerb || c.pavement === "footway" || c.pavement === "square" || c.pavement === "court" || c.pavement === "verge");
+  // A riverside walk is kerbed along its own line, not at these cells' sides.
+  const walk = riverWalk(c);
+  const lined = (dx: number, dy: number) => walk && besideWalk(at(dx, dy));
   const bedCurbAt = (dx: number, dy: number) => {
-    if (!bedCurbCell) return false;
+    if (!bedCurbCell || lined(dx, dy)) return false;
     const n = at(dx, dy);
-    return !!n && !paved(n) && n.surface !== "water" && n.height === c.height;
+    return !!n && !paved(n) && n.surface !== "water" && n.height === c.height && !enclosed(sample, x + dx, y + dy);
   };
   const bedN = bedCurbAt(0, -1), bedS = bedCurbAt(0, 1), bedW = bedCurbAt(-1, 0), bedE = bedCurbAt(1, 0);
+  // Where the walk's paving reaches across to this street, no kerb stands between them.
+  const met = (on: boolean, dx: number, dy: number) => (on && !walk ? walkMask(sample, x + dx, y + dy, ox, oy)?.at : undefined);
+  const metN = met(bedN, 0, -1), metS = met(bedS, 0, 1), metW = met(bedW, -1, 0), metE = met(bedE, 1, 0);
   const bedDiag = bedCurbCell
     ? ([[-1, -1], [1, -1], [-1, 1], [1, 1]] as const).filter(([dx, dy]) => !bedCurbAt(dx, 0) && !bedCurbAt(0, dy) && bedCurbAt(dx, dy))
     : [];
   const bedCurbPixel = (px: number, py: number, wx: number, wy: number): RGB | undefined => {
     if (!(bedN || bedS || bedW || bedE || bedDiag.length)) return undefined;
     let bd = 99, bAlong = wx, bOutwardLight = false;
-    if (bedN && py < bd) { bd = py; bAlong = wx; bOutwardLight = false; }
-    if (bedS && 15 - py < bd) { bd = 15 - py; bAlong = wx; bOutwardLight = true; }
-    if (bedW && px < bd) { bd = px; bAlong = wy; bOutwardLight = false; }
-    if (bedE && 15 - px < bd) { bd = 15 - px; bAlong = wy; bOutwardLight = true; }
+    if (bedN && py < bd && !(metN && metN(px, 15) >= 0)) { bd = py; bAlong = wx; bOutwardLight = false; }
+    if (bedS && 15 - py < bd && !(metS && metS(px, 0) >= 0)) { bd = 15 - py; bAlong = wx; bOutwardLight = true; }
+    if (bedW && px < bd && !(metW && metW(15, py) >= 0)) { bd = px; bAlong = wy; bOutwardLight = false; }
+    if (bedE && 15 - px < bd && !(metE && metE(0, py) >= 0)) { bd = 15 - px; bAlong = wy; bOutwardLight = true; }
     for (const [dx, dy] of bedDiag) {
       const r = Math.hypot(dx < 0 ? px + 0.5 : 15.5 - px, dy < 0 ? py + 0.5 : 15.5 - py);
       if (r < bd) { bd = Math.floor(r); bAlong = wx + wy; bOutwardLight = dx + dy > 0; }
@@ -338,10 +360,10 @@ export function rasterStreetTile(
     : [];
   // A raised footway keeps a cut kerb; every other street edge wears into the
   // ground beside it, along the mask's contour rather than the cell's.
-  const mask = dressedUrban(sample, x, y) || dais ? undefined : pavingMask(sample, x, y, ox, oy);
+  const mask = dressedUrban(sample, x, y) || dais || walk ? undefined : pavingMask(sample, x, y, ox, oy);
   const worn = (dx: number, dy: number) => !kerb && wornEdge(at(dx, dy));
   const cut = (dx: number, dy: number) =>
-    edge(dx, dy) && !(mask && worn(dx, dy));
+    edge(dx, dy) && !(mask && worn(dx, dy)) && !lined(dx, dy);
   const north = cut(0, -1) && !kerbN && !bedN,
     south = cut(0, 1) && !kerbS && !bedS,
     west = cut(-1, 0) && !kerbW && !bedW,

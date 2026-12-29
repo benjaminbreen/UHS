@@ -14,7 +14,7 @@ import { commutes, isVisitor, railDaySteps } from "./rail-travellers";
 import { bindWorkStations, dayStations, dogWalk, livelihoodOf, placeFor, relief } from "./routines";
 import { kinGraves } from "../../core/graves";
 import { adjacentTerrain } from "../travel/terrain-preview";
-import { waterDepthAt, MAX_WADING_DEPTH, QUAY_APRON } from "../../core/water-field";
+import { waterDepthAt, MAX_WADING_DEPTH, QUAY_APRON, RIVER_WALK } from "../../core/water-field";
 import { mapEntrances, type MapEntrance } from "../travel/entrances";
 import { plantClass, understorySize } from "../../content/ecology/vegetation";
 import {
@@ -2513,7 +2513,7 @@ export function createSettlementWorld(
       if (scape && t !== "paving" && t !== "bridge") cell.landscape = scape;
     }
     let quay = f.quay;
-    if (!quay && f.water < 2.5 && f.water > -8)
+    if (!quay && f.water < RIVER_WALK && f.water > -8)
       for (const p of nearby(x, y)) quay ??= p.embankment?.get(cellKey(x, y));
     cell.waterVisual = {
       distance: f.water,

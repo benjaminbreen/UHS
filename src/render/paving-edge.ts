@@ -1,6 +1,7 @@
 import type { TopographyCell, TopographySample } from "../core/topography";
 import { raisedFieldEdge } from "./field-raster";
 import { cellHash as hash } from "../core/noise";
+import { QUAY_STREET, RIVER_WALK, waterDistance } from "../core/water-field";
 
 export const paved = (n?: TopographyCell) =>
   n?.feature === "paving" || !!n?.bridge;
@@ -33,6 +34,75 @@ export function roadwayMaterial(sample: TopographySample, x: number, y: number) 
       }
   return undefined;
 }
+/** A riverside walk's cells are chosen by their distance from the water, so that
+ * line is its inland edge; the cells only step along it. */
+export const riverWalk = (c?: TopographyCell) =>
+  c?.feature === "paving" && c.pavement === "footway" && !!c.waterVisual?.embanked && !c.streetGeometry;
+/** Ground that paving's edge may cross, just past a distance from the water. */
+const openPast = (c: TopographyCell | undefined, from: number) =>
+  !!c?.waterVisual && c.waterVisual.distance >= from && c.waterVisual.distance < from + 2 && !paved(c) && !c.pier &&
+  c.surface !== "water" && !c.field && c.feature !== "field" && !c.plinth && !c.gardenBorder && !c.streetGeometry;
+export const besideWalk = (c?: TopographyCell) => openPast(c, RIVER_WALK);
+export const AROUND = [[0, -1], [-1, 0], [1, 0], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]] as const;
+/** Ground narrower than this between a walk and a street is paved over. */
+const SLIVER = 1.6;
+/** How far inside a riverside walk a point lies, in cells, and less than
+ * nothing past its edge. Undefined in cells the edge does not reach. */
+export function walkMargin(sample: TopographySample, x: number, y: number): number | undefined {
+  const cx = Math.floor(x), cy = Math.floor(y), c = sample(cx, cy);
+  const open = (i: number, j: number) => besideWalk(sample(i, j)) && !enclosed(sample, i, j);
+  if (riverWalk(c) ? !AROUND.some(([i, j]) => open(cx + i, cy + j)) : !open(cx, cy) || !AROUND.some(([i, j]) => riverWalk(sample(cx + i, cy + j)))) return undefined;
+  const past = waterDistance(sample, x, y) - RIVER_WALK;
+  if (past < -1 || past > SLIVER) return -past;
+  let street = 9, sx = 0, sy = 0;
+  for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+    const n = sample(cx + i, cy + j);
+    if (!streetPaved(n) || riverWalk(n)) continue;
+    const dx = x - Math.max(cx + i, Math.min(cx + i + 1, x)), dy = y - Math.max(cy + j, Math.min(cy + j + 1, y)), d = Math.hypot(dx, dy);
+    if (d < street) [street, sx, sy] = [d, dx, dy];
+  }
+  if (street > 2) return -past;
+  // The gap narrows slowly between nearly parallel edges: its rate turns the
+  // width left to close into a distance.
+  const gx = (waterDistance(sample, x + 0.25, y) - waterDistance(sample, x - 0.25, y)) * 2 + sx / (street || 1),
+    gy = (waterDistance(sample, x, y + 0.25) - waterDistance(sample, x, y - 0.25)) * 2 + sy / (street || 1);
+  return Math.max(-past, (SLIVER - past - street) / Math.max(0.12, Math.hypot(gx, gy)));
+}
+/** The same for a cell's own pixels, in native pixels; a walk with no made
+ * kerb wanders as worn paving does. */
+export function walkMask(sample: TopographySample, x: number, y: number, ox: number, oy: number) {
+  if (walkMargin(sample, x + 0.5, y + 0.5) === undefined) return undefined;
+  const c = sample(x, y),
+    stone = riverWalk(c) ? c! : sample(...(AROUND.map(([i, j]) => [x + i, y + j] as const).find(([i, j]) => riverWalk(sample(i, j)))!))!,
+    kerbed = DRESSED_URBAN.has(stone.streetMaterial ?? "");
+  return {
+    stone,
+    kerbed,
+    at: (px: number, py: number) =>
+      walkMargin(sample, x + (px + 0.5) / 16, y + (py + 0.5) / 16)! * 16 +
+      (kerbed ? 0 : (smooth((x + ox) * 16 + px, (y + oy) * 16 + py, 11, 881) - 0.5) * 2.6),
+  };
+}
+
+/** A port's street along its quay: its edges follow the water too. */
+export const quayStreet = (c?: TopographyCell) =>
+  c?.pavement === "apron" && c.streetMaterial === "sett" && !!c.waterVisual && c.waterVisual.distance < QUAY_STREET;
+/** How far inside such a street a point lies, where its edge crosses open ground. */
+export function quayStreetMargin(sample: TopographySample, x: number, y: number) {
+  const cx = Math.floor(x), cy = Math.floor(y), c = sample(cx, cy);
+  return quayStreet(c) || (openPast(c, QUAY_STREET) && AROUND.some(([i, j]) => quayStreet(sample(cx + i, cy + j))))
+    ? QUAY_STREET - waterDistance(sample, x, y) : undefined;
+}
+/** The cell whose stone lies at a point where such a street meets other paving, if not the point's own. */
+export function acrossQuayStreet(sample: TopographySample, x: number, y: number) {
+  const cx = Math.floor(x), cy = Math.floor(y), c = sample(cx, cy);
+  if (c?.feature !== "paving" || c.lane || c.streetGeometry || !(c.waterVisual && c.waterVisual.distance < QUAY_STREET + 1.5)) return undefined;
+  const beyond = (n?: TopographyCell) => streetPaved(n) && !n!.lane && !n!.streetGeometry && !!n!.waterVisual && n!.waterVisual.distance >= QUAY_STREET,
+    other = quayStreet(c) ? beyond : beyond(c) ? quayStreet : undefined,
+    near = other && AROUND.map(([i, j]) => sample(cx + i, cy + j)).find(other);
+  return near && waterDistance(sample, x, y) >= QUAY_STREET === quayStreet(c) ? near : undefined;
+}
+
 const DRESSED_URBAN = new Set(["concrete", "baldosa", "calcada", "ashlar", "terracotta", "sett", "brick"]);
 /** A made city footway, plaza, or paved verge keeps a crisp stone curb rather
  * than wearing a muddy soil margin into neighbouring grass beds. */
@@ -119,20 +189,23 @@ export function pavingMask(
   ox: number,
   oy: number,
 ): ((px: number, py: number) => number) | undefined {
-  const solid: boolean[] = [];
+  const solid: boolean[] = [], dock = !!sample(x, y)?.waterVisual?.quay;
   let open = false,
-    any = false;
+    any = false,
+    ground = false;
   for (let j = -1; j <= 1; j++)
     for (let i = -1; i <= 1; i++) {
       const n = sample(x + i, y + j);
-      // Kerbed footways and platforms keep cut edges; soft aprons stay out of the street mask.
-      const s = (!wornEdge(n) && !softPaving(n)) || enclosed(sample, x + i, y + j);
+      // Kerbed footways and platforms keep cut edges; soft aprons stay out of the street mask,
+      // but a dock's paving runs straight on into its street.
+      const s = (!wornEdge(n) && (dock || !softPaving(n))) || enclosed(sample, x + i, y + j);
       solid.push(s);
       if (!s) open = true;
+      ground ||= wornEdge(n);
       if (streetPaved(n) && n?.pavement !== "dais" && !dressedUrban(sample, x + i, y + j))
         any = true;
     }
-  if (!open || !any) return undefined;
+  if (!open || !any || !ground) return undefined;
   const span = (c: number, i: number) =>
     Math.max(0, Math.min(c + K, 16 * i + 16) - Math.max(c - K, 16 * i));
   return (px, py) => {

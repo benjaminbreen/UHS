@@ -36,7 +36,7 @@ const flat = () => ({
   kind: "river" as const,
   snow: false,
 });
-function city(seed: string, radius = 74) {
+function city(seed: string, radius = 74, ground: Parameters<typeof planSettlement>[3] = flat) {
   return planSettlement(
     {
       id: "city",
@@ -48,7 +48,7 @@ function city(seed: string, radius = 74) {
     },
     packForSetting(setting),
     seed,
-    flat,
+    ground,
     [],
   );
 }
@@ -864,4 +864,14 @@ it("selects era-and-region streetcars with baked sprites and runs trams on E-W a
   const hitEvents = sim2.step(0.1, { people: [{ id: "player", x: hitX, y: hitY, player: true }] });
   expect(hitEvents.some((e) => e.kind === "hit" && e.player)).toBe(true);
   expect(mover.speed).toBe(0);
+});
+
+it("leaves no scraps of ground behind a river walk", () => {
+  const river = (x: number, y: number) => ({ ...flat(), water: Math.abs(x * 0.5 - y + 14) * 0.9 - 5 });
+  const p = city("slanted-river", 48, river);
+  const paved = (k: string) => p.surface.get(k) === "paving", around = (k: string) => { const [x, y] = k.split(",").map(Number); return [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([dx, dy]) => `${x + dx},${y + dy}`); };
+  const walk = [...p.embankment!.keys()].filter(paved);
+  expect(walk.length).toBeGreaterThan(40);
+  const holes = walk.flatMap(around).filter((k) => !paved(k) && !p.embankment!.has(k) && !p.solid.has(k) && p.pavement!.get(k) === "vacant" && around(k).every((n) => paved(n) || p.embankment!.has(n)));
+  expect(holes).toEqual([]);
 });

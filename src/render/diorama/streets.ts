@@ -3,7 +3,8 @@ import type { PathStroke, TopographyCell, TopographySample } from "../../core/to
 import { PARKING, STALL, type RoadMarkings } from "../../content/settlements/streets/markings";
 import { streetDistance, streetUnionDistance, strokeFrame, strokeSection, throughStroke, type StreetStroke } from "../../world/v3/street-geometry";
 import { laneLids } from "../carriageway";
-import { dressedUrban } from "../paving-edge";
+import { waterDistance } from "../../core/water-field";
+import { besideWalk, dressedUrban, enclosed, riverWalk, walkMargin } from "../paving-edge";
 import { block, clay, join, part, ring, tube, turned } from "./clay";
 import { pavingOf, type Paving } from "./pavings";
 import { hash, noise } from "./pixels";
@@ -53,28 +54,32 @@ export function laidHeight(near: TopographySample, x: number, z: number) {
 }
 
 type Line = { x: number; z: number; nx: number; nz: number; s: number }[];
-/** The kerb lines through a chunk, each a chain of points with the way to the footway. */
-function kerbLines(near: TopographySample, x0: number, z0: number, size: number) {
-  const step = 0.25, n = size / step + 1, f = new Float32Array(n * n).fill(1), field = (x: number, z: number) => {
-    let c = near(Math.floor(x - 1e-4), Math.floor(z - 1e-4));
-    for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!c?.streetGeometry) c = near(Math.floor(x + i), Math.floor(z + j));
-    return across(c, x, z)?.d ?? 1;
-  };
+/** The kerb lines through a chunk. */
+const kerbLines = (near: TopographySample, x0: number, z0: number, size: number) => contours(x0, z0, size, (x, z) => {
+  let c = near(Math.floor(x - 1e-4), Math.floor(z - 1e-4));
+  for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!c?.streetGeometry) c = near(Math.floor(x + i), Math.floor(z + j));
+  return across(c, x, z)?.d ?? 1;
+});
+/** Where a field crosses nothing in a chunk, each line a chain of points with the way uphill. No line runs where the field is NaN. */
+function contours(x0: number, z0: number, size: number, field: (x: number, z: number) => number) {
+  const step = 0.25, n = size / step + 1, f = new Float32Array(n * n).fill(1);
   let any = false;
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const v = field(x0 + i * step, z0 + j * step); f[j * n + i] = v || 1e-5; any ||= v < 0; }
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const v = field(x0 + i * step, z0 + j * step); f[j * n + i] = v === 0 ? 1e-5 : v; any ||= v < 0; }
   if (!any) return [];
   const ends = new Map<string, { to: string; x: number; z: number }>(), starts = new Set<string>(), id = (x: number, z: number) => `${Math.round(x * 512)},${Math.round(z * 512)}`;
   const cut = (i: number, j: number, k: number, l: number) => { const a = f[j * n + i], b = f[l * n + k], t = a / (a - b); return [x0 + (i + (k - i) * t) * step, z0 + (j + (l - j) * t) * step] as const; };
   const link = (a: readonly [number, number], b: readonly [number, number]) => { const p = id(...a), q = id(...b); if (p === q) return; ends.set(p, { to: q, x: a[0], z: a[1] }); if (!ends.has(q)) ends.set(q, { to: "", x: b[0], z: b[1] }); starts.add(q); };
   for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
     const a = f[j * n + i] < 0, b = f[j * n + i + 1] < 0, c = f[(j + 1) * n + i + 1] < 0, d = f[(j + 1) * n + i] < 0, m = +a | (+b << 1) | (+c << 2) | (+d << 3);
-    if (!m || m === 15) continue;
+    if (!m || m === 15 || Number.isNaN(f[j * n + i] + f[j * n + i + 1] + f[(j + 1) * n + i + 1] + f[(j + 1) * n + i])) continue;
     const N = () => cut(i, j, i + 1, j), E = () => cut(i + 1, j, i + 1, j + 1), S = () => cut(i, j + 1, i + 1, j + 1), W = () => cut(i, j, i, j + 1);
     // Always with the road on the same hand, so the pieces chain.
     if (m === 1) link(N(), W()); else if (m === 2) link(E(), N()); else if (m === 3) link(E(), W()); else if (m === 4) link(S(), E()); else if (m === 6) link(S(), N()); else if (m === 7) link(S(), W());
     else if (m === 8) link(W(), S()); else if (m === 9) link(N(), S()); else if (m === 11) link(E(), S()); else if (m === 12) link(W(), E()); else if (m === 13) link(N(), E()); else if (m === 14) link(W(), N());
     else if (m === 5) { link(N(), W()); link(S(), E()); } else { link(E(), N()); link(W(), S()); }
   }
+  // Across the end of a line only one side is known.
+  const slope = (ax: number, az: number, bx: number, bz: number) => { const a = field(ax, az), b = field(bx, bz); return (Number.isNaN(a) ? 0 : a) - (Number.isNaN(b) ? 0 : b); };
   const lines: Line[] = [], walk = (from: string) => {
     const line: Line = [];
     let at = from, s = 0;
@@ -82,7 +87,7 @@ function kerbLines(near: TopographySample, x0: number, z0: number, size: number)
       const e = ends.get(at);
       if (!e) break;
       ends.delete(at);
-      const last = line.at(-1), h = 0.2, gx = field(e.x + h, e.z) - field(e.x - h, e.z), gz = field(e.x, e.z + h) - field(e.x, e.z - h), l = Math.hypot(gx, gz) || 1;
+      const last = line.at(-1), h = 0.2, gx = slope(e.x + h, e.z, e.x - h, e.z), gz = slope(e.x, e.z + h, e.x, e.z - h), l = Math.hypot(gx, gz) || 1;
       if (last) s += Math.hypot(e.x - last.x, e.z - last.z);
       line.push({ x: e.x, z: e.z, nx: gx / l, nz: gz / l, s });
       at = e.to;
@@ -139,12 +144,41 @@ export function* buildStreets(near: TopographySample, cx: number, cz: number, si
     }
   }
   yield;
+  if (cells.some(([, , c]) => c.waterVisual?.quay)) quays(near, x0, z0, size, height, stone);
+  yield;
   for (const [x, z, c] of cells) { cell(near, x, z, c, press, paint, height, electric); }
   yield;
   strokes(cells, near, inside, paint);
   rails(cells, inside, near, press, height);
   if (stone.length) { const m = new THREE.Mesh(join(stone), kerbMat()); m.castShadow = m.receiveShadow = true; m.name = "kerbs"; group.add(m); }
   paint.flush(group);
+}
+/** Distance from the water at a quay. The cell a bridge lands on is dry to its edge. */
+export function quayDistance(near: TopographySample, x: number, z: number) {
+  const tx = Math.floor(x), tz = Math.floor(z), c = near(tx, tz), d = waterDistance(near, x, z);
+  return d < 0.06 && c?.surface !== "water" && !c?.bridge && [[0, 1], [1, 0], [0, -1], [-1, 0]].some(([i, j]) => near(tx + i, tz + j)?.bridge) ? 0.06 : d;
+}
+const RIM = [[-0.1, -0.12], [-0.1, 0.06], [-0.07, 0.085], [0.05, 0.085], [0.08, 0.06], [0.08, -0.12]] as const;
+/** A quay's coping and the wall under it down into the water, as distances behind the edge. */
+const COPING = [[0.0, -0.3], [0.0, -0.09], [-0.06, -0.07], [-0.05, 0.05], [0.0, 0.075], [0.41, 0.075], [0.45, 0.05], [0.46, -0.04]] as const, FACE = [[-0.05, -1.5], [-0.03, -0.3], [0.0, -0.28]] as const;
+const TIMBER = [[0.02, -1.5], [0.02, -0.13], [-0.07, -0.12], [-0.06, 0.06], [-0.02, 0.09], [0.3, 0.09], [0.33, 0.07], [0.34, -0.04]] as const;
+/** The river wall along the water's own line, and the kerb where its walk meets the ground behind. */
+function quays(near: TopographySample, x0: number, z0: number, size: number, height: (x: number, z: number) => number, stone: THREE.BufferGeometry[]) {
+  const at = (x: number, z: number) => near(Math.floor(x - 1e-4), Math.floor(z - 1e-4)), lengths = (l: Line, long: number, put: (a: number, b: number, k: number) => void) => { for (let s = 0, i = 0, end = l.at(-1)!.s; s < end - 0.05; s += long, i++) put(s, Math.min(end, s + long * 0.988), i); };
+  for (const l of contours(x0, z0, size, (x, z) => { const c = at(x, z); return c?.waterVisual?.quay && c.waterVisual.kind !== "canal" && !c.pier ? quayDistance(near, x - 1e-4, z - 1e-4) : NaN; })) {
+    const wood = at(l[0].x, l[0].z)?.waterVisual?.quay === "plank", rise = (x: number, z: number, nx: number, nz: number) => height(x + nx * 0.5, z + nz * 0.5);
+    lengths(l, wood ? 1.7 : 1.15, (a, b, i) => {
+      const m = along(l, (a + b) / 2), t = 0.86 + hash(Math.round(m.x * 8), Math.round(m.z * 8), 3) * 0.2;
+      stone.push(part(run(l, a, b, wood ? TIMBER : COPING, rise), new THREE.Color(wood ? "#94683f" : "#cdbf9f").multiplyScalar(t), [0, 0, 0], [0, 0, 0], 1, 0.22));
+      if (!wood) stone.push(part(run(l, a, b, FACE, rise), new THREE.Color("#8d8473").multiplyScalar(t * (i % 2 ? 0.94 : 1)), [0, 0, 0], [0, 0, 0], 1, 0.12));
+      else stone.push(part(tube(0.94, 1, 9), "#6f4c30", [m.x - m.nx * 0.12, rise(m.x, m.z, m.nx, m.nz) - 0.55, m.z - m.nz * 0.12], [0, 0, 0], [0.12, 1.5, 0.12], 0.15, "#a77c50"));
+    });
+  }
+  for (const l of contours(x0, z0, size, (x, z) => walkMargin(near, x - 1e-4, z - 1e-4) ?? NaN)) {
+    const m0 = along(l, 0.1), c = [0.4, 0.8, 1.2].map((d) => at(m0.x + m0.nx * d, m0.z + m0.nz * d)).find(riverWalk);
+    if (c && !dressedUrban(near, Math.floor(m0.x + m0.nx * 0.5), Math.floor(m0.z + m0.nz * 0.5)) && !/concrete|baldosa|calcada|ashlar|terracotta|sett|brick/.test(c.streetMaterial ?? "")) continue;
+    lengths(l, 1.02, (a, b) => { const m = along(l, (a + b) / 2); stone.push(part(run(l, a, b, RIM, (x, z, nx, nz) => height(x + nx * 0.3, z + nz * 0.3)), new THREE.Color(DRESSED).multiplyScalar(0.9 + hash(Math.round(m.x * 8), Math.round(m.z * 8), 6) * 0.16), [0, 0, 0], [0, 0, 0], 1, 0.22)); });
+  }
 }
 let kerbStuff: THREE.Material | undefined, paintStuff: THREE.Material | undefined, rutStuff: THREE.Material | undefined;
 const kerbMat = () => (kerbStuff ??= clay({ vertex: true, gloss: true }));
@@ -219,7 +253,7 @@ function cell(near: TopographySample, x: number, z: number, c: TopographyCell, p
   // A dressed footway or square keeps a low stone rim against the beds and lawns beside it.
   if (dressedUrban(near, x, z) && !l) for (const [dx, dz, turn] of SIDES) {
     const n = near(x + dx, z + dz);
-    if (!n || n.feature === "paving" || n.bridge || n.surface === "water" || n.height !== c.height) continue;
+    if (!n || n.feature === "paving" || n.bridge || n.surface === "water" || n.height !== c.height || (riverWalk(c) && besideWalk(n)) || enclosed(near, x + dx, z + dz) || (walkMargin(near, X + dx * 0.55, Z + dz * 0.55) ?? -1) > 0) continue;
     press.put("rim", () => ({ parts: [part(block(1.02, 0.17, 0.17, 0.2), DRESSED, [0, 0, -0.5], [0, 0, 0], 1, 0.22)], mat: solid }), place(X, y, Z, turn), new THREE.Color().setScalar(0.9 + hash(x * 5 + dx, z * 5 + dz, 6) * 0.16));
   }
   if (c.pavement === "square") for (const [dx, dz, turn] of SIDES) { const n = near(x + dx, z + dz); if (n?.feature === "paving" && n.height === c.height && (!n.pavement || n.pavement === "footway" || n.pavement === "verge") && !(n.streetGeometry && !n.streetGeometry.edge && !n.pavement)) press.put("frame", () => ({ parts: [part(block(1.02, 0.09, 0.3, 0.22), "#e2d8c3", [0, 0, -0.35], [0, 0, 0], 1, 0.25)], mat: solid, shadow: false }), place(X, y, Z, turn), new THREE.Color().setScalar(0.88 + hash(x * 5 + dx, z * 5 + dz, 6) * 0.16)); }

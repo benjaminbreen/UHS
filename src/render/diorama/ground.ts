@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { TopographyCell, TopographySample } from "../../core/topography";
-import { waterDistance } from "../../core/water-field";
+import { QUAY_APRON, waterDistance } from "../../core/water-field";
+import { acrossQuayStreet, AROUND, enclosed, quayStreet, quayStreetMargin, riverWalk, walkMargin } from "../paving-edge";
 import { soils } from "../habitat-soils";
 import { beachTint } from "../habitat-raster";
 import { lampGlsl, lampUniforms, shared } from "./clay";
@@ -8,7 +9,7 @@ import { pavings, PAVINGS, type Paving } from "./pavings";
 import { noise } from "./pixels";
 import { elevation, reliefOf, sameGround, TIER } from "./relief";
 import { froth, groundSwatches } from "./swatch";
-import { laidHeight, paveAt } from "./streets";
+import { laidHeight, paveAt, quayDistance } from "./streets";
 import { surfGlsl, surfUniforms, waterSheet, waterUniforms } from "./water";
 
 /** Tiles on a chunk's side, and mesh vertices per tile. */
@@ -100,8 +101,24 @@ export function soilColour(c: TopographyCell | undefined) {
 }
 /** What a country road is surfaced with, where one is. */
 const roadway = (c: TopographyCell, x: number, z: number): Paving | undefined => { const s = c.pathArt?.find((q) => { const dx = q.b[0] - q.a[0], dy = q.b[1] - q.a[1], t = Math.max(0, Math.min(1, ((x - q.a[0]) * dx + (z - q.a[1]) * dy) / (dx * dx + dy * dy || 1))); return !!q.paved && Math.hypot(x - q.a[0] - dx * t, z - q.a[1] - dy * t) < q.radius; }); return s && (s.paved === "gravel" ? "macadam" : "asphalt"); };
+/** How far inside a quay's paving a point lies, where that edge follows the water and not the cells. */
+export function quayMargin(near: TopographySample, x: number, z: number) {
+  const c = near(Math.floor(x), Math.floor(z));
+  return c?.waterVisual?.quay && !c.waterVisual.embanked && c.feature !== "paving" && c.surface !== "water" && !c.bridge ? QUAY_APRON - waterDistance(near, x, z) : walkMargin(near, x, z) ?? quayStreetMargin(near, x, z);
+}
+/** The paving round a one-cell slot, which closes over it. */
+const slot = (near: TopographySample, x: number, z: number) => enclosed(near, x, z) ? AROUND.slice(0, 4).map(([i, j]) => near(x + i, z + j)).find((n) => n?.feature === "paving") : undefined;
+/** The paving at a point, whichever cell it belongs to. */
+function paverAt(near: TopographySample, x: number, z: number): Paving {
+  const tx = Math.floor(x), tz = Math.floor(z), c = near(tx, tz)!, walk = !isPaved(c) && (slot(near, tx, tz) ?? AROUND.map(([i, j]) => near(tx + i, tz + j)).find((n) => riverWalk(n) || quayStreet(n)));
+  const over = acrossQuayStreet(near, x, z);
+  return (over ? paveAt(over, x, z) : isPaved(c) ? paveAt(c, x, z) : walk ? paveAt(walk, x, z) : roadway(c, x, z)) ?? "slab";
+}
 /** What the ground is at a point, with the wander its edges are drawn with. */
-export function layAt(near: TopographySample, x: number, z: number) {
+export function layAt(near: TopographySample, x: number, z: number): [number, number, number, number] {
+  const margin = quayMargin(near, x, z);
+  if (acrossQuayStreet(near, x, z) || (margin !== undefined ? margin > 0 : slot(near, Math.floor(x), Math.floor(z)))) return [0, 1, 0, 0];
+  if (margin !== undefined && isPaved(near(Math.floor(x), Math.floor(z))!)) return [0, 0, 0, 0];
   const straight = near(Math.floor(x), Math.floor(z)), kept = straight?.pathArt?.length || straight?.surface === "soil" || straight?.pavement, far = kept ? 0.5 : 1.5, wx = x + (noise(x * 0.9, z * 0.9, 21) - 0.5) * 0.5 + (noise(x * 0.34, z * 0.34, 23) - 0.5) * (far - 0.5), wz = z + (noise(x * 0.9, z * 0.9, 22) - 0.5) * 0.5 + (noise(x * 0.34, z * 0.34, 24) - 0.5) * (far - 0.5);
   return straight && (isPaved(straight) || straight.field) ? laid(straight, x, z) : laid(near(Math.floor(wx), Math.floor(wz)), wx, wz);
 }
@@ -242,16 +259,19 @@ export function patch(sample: TopographySample, cx: number, cz: number) {
 const wet = (c?: TopographyCell) => !!c && (c.surface === "water" || !!c.bridge || !!c.pier) && !c.dryChannel;
 /** Shore distance into the water, 0 or less on land. */
 export function depthInto(near: TopographySample, x: number, z: number) {
-  return near(Math.floor(x), Math.floor(z))?.waterVisual?.ice === "solid" ? -1 : bedDepth(near, x, z);
+  const c = near(Math.floor(x), Math.floor(z));
+  return c?.waterVisual?.ice === "solid" ? -1 : dryQuay(c) ? Math.min(-0.02, bedDepth(near, x, z)) : bedDepth(near, x, z);
 }
+/** A quay's cells bear a walker to their edge, though its wall may cut across them. */
+const dryQuay = (c?: TopographyCell) => !!c?.waterVisual?.quay && c.surface !== "water";
 /** The same under ice that bears. */
 function bedDepth(near: TopographySample, x: number, z: number) {
   const c = near(Math.floor(x), Math.floor(z));
   if (!c) return -1;
   if (!c.waterVisual) return wet(c) ? edgeDistance(near, x, z) : -1;
   if (c.waterVisual.kind === "canal" && !c.bridge) return softEdge(near, x, z);
-  if (c.waterVisual.quay || c.bridge || c.pier) return wet(c) ? edgeDistance(near, x, z) : -1;
-  return -waterDistance(near, x, z);
+  if (c.waterVisual.quay) return -quayDistance(near, x, z);
+  return c.bridge || c.pier ? edgeDistance(near, x, z) : -waterDistance(near, x, z);
 }
 /** A dug channel's banks, rounded off where it turns by tiles. */
 function softEdge(near: TopographySample, x: number, z: number) {
@@ -285,17 +305,18 @@ function snowy(near: TopographySample, x: number, z: number) {
   for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (near(Math.floor(x + i * 0.9 - 1e-3), Math.floor(z + j * 0.9 - 1e-3))?.surface === "snow") n++;
   return Math.min(1, n / 5);
 }
-/** 1 at sea and 0 up a river, easing through the mouth between them. */
+/** 1 at sea and 0 up a river, easing through the mouth between them. No wave runs up a quay. */
 function seaward(near: TopographySample, x: number, z: number) {
   let sea = 0, all = 0;
-  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const v = near(Math.floor(x + i * 1.4), Math.floor(z + j * 1.4))?.waterVisual; if (v) { all++; sea += +(v.kind === "sea"); } }
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const v = near(Math.floor(x + i * 1.4), Math.floor(z + j * 1.4))?.waterVisual; if (v) { all++; sea += +(v.kind === "sea" && !v.quay); } }
   return all ? sea / all : 0;
 }
 /** The surface as modelled: steps fall sharply behind their rock, and water lies in a bed that beaches shelve into. */
 export function surfaceHeight(near: TopographySample, x: number, z: number, mesh = false) {
   const relief = reliefOf(near), tx = Math.floor(x), tz = Math.floor(z);
   let y = relief.height(x, z, mesh);
-  const d = bedDepth(near, x, z);
+  let d = bedDepth(near, x, z);
+  if (!mesh && dryQuay(near(tx, tz))) d = -9;
   if (!mesh && d > 0 && near(tx, tz)?.waterVisual?.ice === "solid") return y - WATERLINE;
   if (d > -3.6 && near(tx, tz)?.waterVisual) {
     const cx = Math.floor(x - 0.5), cz = Math.floor(z - 0.5), qx = x - 0.5 - cx, qz = z - 0.5 - cz, w = (shelving(near, cx, cz) * (1 - qx) + shelving(near, cx + 1, cz) * qx) * (1 - qz) + (shelving(near, cx, cz + 1) * (1 - qx) + shelving(near, cx + 1, cz + 1) * qx) * qz, wide = Math.max(0.35, w);
@@ -393,7 +414,7 @@ export function* buildGround(near: TopographySample, cx: number, cz: number, sea
       const x = x0 + (i - 3.5) / TEXELS, z = z0 + (j - 3.5) / TEXELS;
       const v = layAt(near, x, z);
       raw.set(v, (j * E + i) * 4);
-      if (v[1]) { const c = near(Math.floor(x), Math.floor(z)), k = PAVINGS.indexOf((c && (isPaved(c) ? paveAt(c, x, z) : roadway(c, x, z))) ?? "slab"); what[j * E + i] = k; much.set(k, (much.get(k) ?? 0) + 1); }
+      if (v[1]) { const k = PAVINGS.indexOf(near(Math.floor(x), Math.floor(z)) ? paverAt(near, x, z) : "slab"); what[j * E + i] = k; much.set(k, (much.get(k) ?? 0) + 1); }
     }
   }
   yield;

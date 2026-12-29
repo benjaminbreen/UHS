@@ -99,7 +99,11 @@ A town that paves its streets walls the river it stands on. `embank` in
 it as a walk in the footway's stone; the quay painter draws the wall
 (`docs/WATER.md`). Squares and courts stop at the waterline. A port's customs
 house, chandler and tavern look for a site along the water before anywhere
-else (`planWaterfront`), so they do not stand in the square.
+else (`planWaterfront`), so they do not stand in the square. The walk's inland edge is the river's own line at
+`RIVER_WALK` cells, drawn across the cells it cuts by `walkMargin` in
+`src/render/paving-edge.ts`, in both views. `stepGround` paves any scrap of
+ground of eight cells or fewer shut in behind it. An earth path takes no
+footway.
 
 The city of Rome uses `roman-grown-city`: irregular blocks, an offset forum
 and six gates, after the Severan marble plan. Other Roman towns keep

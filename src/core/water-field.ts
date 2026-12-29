@@ -59,6 +59,10 @@ function bilinearWaterDistance(sample: TopographySample, x: number, y: number) {
 }
 /** Cells of laid apron behind a quay wall, measured square to the wall. */
 export const QUAY_APRON = 3.75;
+/** The same behind a walled river: the walk a town keeps along it. */
+export const RIVER_WALK = 2.5;
+/** How far a working port's street along its quay reaches from the water. */
+export const QUAY_STREET = 7.5;
 /** Rows of wall face showing below a quay's rim. */
 export const QUAY_DROP = 14;
 /** Water before a quay, dredged for berths: six cells deeper at the wall

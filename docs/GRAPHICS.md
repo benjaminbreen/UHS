@@ -106,7 +106,7 @@ instead of rasterising it.
 | `swatch.ts` | Turf, earth, setts, stone, straw, boards, plaster and wool, painted by the GPU at start |
 | `leaves.ts`, `flora.ts` | Leaf and bough shapes, and `SPECIES`: a form for every plant the world names |
 | `cover.ts` | What grows between those plants, by ecology and colourway |
-| `streets.ts`, `pavings.ts` | Roads: how deep a carriageway is sunk, kerbs, gutters, paint, lids, tram and railway track, wires, platforms; and `BODIES`, a surface for every `StreetMaterial` |
+| `streets.ts`, `pavings.ts` | Roads: how deep a carriageway is sunk, kerbs, quay walls, gutters, paint, lids, tram and railway track, wires, platforms; and `BODIES`, a surface for every `StreetMaterial` |
 | `plants.ts`, `walls.ts` | Planting a chunk, crops, bridges, fences; town walls, towers, gates and stairs by material |
 | `stir.ts`, `prints.ts` | A patch round the player that is walked through: ripples and bent grass (two small GPU simulations), footprints, and the soft dark under everyone's feet |
 | `life.ts` | Butterflies, fish, crabs, fireflies, dragonflies and mist. Like `wild.ts`, decoration only: nothing here is simulated or can be met |
@@ -114,6 +114,7 @@ instead of rasterising it.
 | `traditions.ts` | `TRADITIONS`: how each region and date builds, matched on the family name. Later rows override earlier ones |
 | `assemble.ts`, `roofs.ts`, `openings.ts`, `kit.ts` | What those styles are made with: storeys, wings and porches; roofs laid tile by tile; windows, doors and chimneys; blocks, posts and wall finishes |
 | `huts.ts`, `halls.ts`, `monuments.ts`, `worksites.ts` | Builders for what is not a house: tents and round huts, public halls and theatres, temples and churches, workshops, farms, stations and factories |
+| `bazaars.ts` | The South Asian street houses of `scripts/art/front_bazaar.py` |
 | `rooms.ts`, `furnish.ts`, `centres.ts` | Interiors, from `interiorOf`: walls by `wallPattern`, floors by `floorPattern`; `CENTRES`, what stands at the head of a room for each style in `ALTARS`; and `FURNITURE`, a builder for every `Kind`, styled by `RoomParams.styles` |
 | `figure.ts`, `heads.ts` | A person's model from `CharacterAppearance`: body, clothes and what they carry; face, hair, beard, headwear and face marks |
 | `cloth.ts` | What people are made with: `sheet` for folded cloth, `strand` for straps and locks of hair, `dyed` for wardrobe colours, and `WEAVES`, the patterns the `woven` material draws |

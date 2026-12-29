@@ -266,6 +266,19 @@ describe("diorama view", () => {
     expect(surfaceHeight(sea("solid"), 4.5, 12.5)).toBeCloseTo(-WATERLINE, 5);
     expect(surfaceHeight(sea(), 4.5, 12.5)).toBeLessThan(-WATERLINE - 0.5);
   });
+  it("walls a quay along the water's own line and keeps people on it dry", () => {
+    const quay = (x: number, y: number): TopographyCell => { const distance = (12 - x - y) * 0.7; return { height: 0, surface: distance < 0 ? "water" : "gravel", ...(distance >= 0 && distance < 2.5 && { feature: "paving", pavement: "footway", streetMaterial: "ashlar" }), ...(distance >= 2.5 && { surface: "grass" }), waterVisual: { distance, kind: "river", ecology: "grassland", shoreWidth: 2, flow: [1, 0], frozenMargin: false, ...(distance < 2.5 && { quay: "sett", embanked: true }) } } as TopographyCell; };
+    // The wall runs corner to corner across these cells, so its foot is off their edges.
+    expect(surfaceHeight(quay, 6.75, 6.75, true)).toBeLessThan(-WATERLINE);
+    expect(surfaceHeight(quay, 6.95, 5.95)).toBeCloseTo(0, 1);
+    expect(depthInto(quay, 6.95, 5.95)).toBeLessThan(0);
+    const group = new THREE.Group();
+    for (const _ of buildStreets(quay, 0, 0, 16, (x, z) => surfaceHeight(quay, x, z, true), new Press(), group, false)) void _;
+    finite(group);
+    const p = (group.getObjectByName("kerbs") as THREE.Mesh).geometry.attributes.position, lines = Array.from({ length: p.count }, (_, i) => p.getX(i) + p.getZ(i));
+    // Coping and kerb both keep to their own slanted line.
+    expect(lines.every((v) => Math.abs(v - 13) < 0.85 || Math.abs(v - 9.43) < 0.35)).toBe(true);
+  });
   const plot = (sprite: string, entrance?: [number, number]) => { const [w, h] = buildingModels[sprite].footprint, [ex, ey] = entrance ?? buildingModels[sprite].entrance; return { sprite, x: 40, y: 20, w, h, entrance: { x: 40 + ex, y: 20 + ey } }; };
   const raised = (p: ReturnType<typeof plot>) => { const g = house(p); for (;;) { const s = g.next(); if (s.done) return s.value; } };
   it("models every family of building, inside its plot and at a size people fit", () => {
@@ -285,6 +298,14 @@ describe("diorama view", () => {
     }
     expect(seen.size).toBeGreaterThan(200);
   }, 60_000);
+  it("models the railway-age street houses of South Asia", () => {
+    for (const look of ["canara", "chawl", "bazaar", "calcutta", "thinnai", "saracenic"]) for (const form of ["row", "tall"]) {
+      const frame = Object.keys(buildingModels).find((k) => k.startsWith(`mod-${look}-1-urban-${form}`))!, p = plot(frame), g = raised(p), box = new THREE.Box3().setFromObject(g);
+      finite(g);
+      expect(box.max.y, frame).toBeGreaterThan(2.4);
+      expect(Math.max(p.x - box.min.x, box.max.x - p.x - p.w, p.y - box.min.z, box.max.z - p.y - p.h), frame).toBeLessThan(1.2);
+    }
+  });
   it("puts the door where people go in, whichever way the sprite faces", () => {
     expect(siteOf(plot("euro-ottoman-0-east")).facing).toBe("east");
     expect(siteOf(plot("euro-ottoman-0-east", [2, 3])).facing).toBe("south");

@@ -7,7 +7,7 @@ export type DoorStyle = "plank" | "arched" | "panel" | "double" | "paper" | "cur
 export type Joinery = { frame: Paint; leaf?: Paint; stone?: Paint; glass?: THREE.ColorRepresentation };
 const GLASS = "#27405a", NIGHT = "#1c1a22";
 /** An arch's outline above its springing, as points round from left to right. */
-function crown(W: number, kind: "round" | "point" | "horseshoe" | "ogee" | "flat", n = 10): [number, number][] {
+export function crown(W: number, kind: "round" | "point" | "horseshoe" | "ogee" | "flat", n = 10): [number, number][] {
   return Array.from({ length: n + 1 }, (_, i) => {
     const t = i / n, a = Math.PI * (1 - t), x = (Math.cos(a) * W) / 2, k = Math.abs(2 * t - 1);
     if (kind === "round") return [x, (Math.sin(a) * W) / 2];
@@ -18,15 +18,15 @@ function crown(W: number, kind: "round" | "point" | "horseshoe" | "ogee" | "flat
   });
 }
 /** A flat plate with an arched head, facing south. */
-function plate(W: number, H: number, head: [number, number][], thick: number, c: Paint, gloss: number, top?: Paint) {
+export function plate(W: number, H: number, head: [number, number][], thick: number, c: Paint, gloss: number, top?: Paint) {
   const s = new THREE.Shape(); s.moveTo(-W / 2, 0); s.lineTo(W / 2, 0); for (const [x, y] of [...head].reverse()) s.lineTo(x, H + y); s.closePath();
   const g = new THREE.ExtrudeGeometry(s, { depth: thick, bevelEnabled: false }); g.deleteAttribute("uv");
   return part(g, c, [0, 0, 0], [0, 0, 0], 1, gloss, top);
 }
 /** Stones set round an arch, and up its sides. */
-function surround(w: Works, f: Face, u: number, y: number, W: number, H: number, head: [number, number][], c: Paint, size: number, out: number, jambs = true) {
-  for (let i = 0; i < head.length - 1; i++) { const [x0, y0] = head[i], [x1, y1] = head[i + 1], a = Math.atan2(y1 - y0, x1 - x0), l = Math.hypot(x1 - x0, y1 - y0); w.add(f.pin(part(block(l * 1.14, size, out * 2, 0.2), dim(c as THREE.ColorRepresentation, 0.78 + w.r(i, 61) * 0.2), [(x0 + x1) / 2 - Math.sin(a) * size * 0.42, H + (y0 + y1) / 2 + Math.cos(a) * size * 0.42, 0], [0, 0, a], 1, 0.16, c), u, y)); }
-  if (jambs) for (const s of [-1, 1]) for (let i = 0, n = Math.max(2, Math.round(H / 0.3)); i < n; i++) w.add(f.pin(part(block(size * (i % 2 ? 1.45 : 1.05), (H / n) * 0.95, out * 2, 0.2), dim(c as THREE.ColorRepresentation, 0.78 + w.r(i, 62 + s) * 0.2), [s * (W / 2 + size * (i % 2 ? 0.6 : 0.42)), ((i + 0.5) / n) * H, 0], [0, 0, 0], 1, 0.16, c), u, y));
+export function surround(w: Works, f: Face, u: number, y: number, W: number, H: number, head: [number, number][], c: Paint, size: number, out: number, jambs = true, /** Every other stone, in a banded arch. */ band = c) {
+  for (let i = 0; i < head.length - 1; i++) { const [x0, y0] = head[i], [x1, y1] = head[i + 1], a = Math.atan2(y1 - y0, x1 - x0), l = Math.hypot(x1 - x0, y1 - y0); w.add(f.pin(part(block(l * 1.14, size, out * 2, 0.2), dim((i % 2 ? band : c) as THREE.ColorRepresentation, 0.78 + w.r(i, 61) * 0.2), [(x0 + x1) / 2 - Math.sin(a) * size * 0.42, H + (y0 + y1) / 2 + Math.cos(a) * size * 0.42, 0], [0, 0, a], 1, 0.16, c), u, y)); }
+  if (jambs) for (const s of [-1, 1]) for (let i = 0, n = Math.max(2, Math.round(H / 0.3)); i < n; i++) w.add(f.pin(part(block(size * (i % 2 ? 1.45 : 1.05), (H / n) * 0.95, out * 2, 0.2), dim((i % 2 ? band : c) as THREE.ColorRepresentation, 0.78 + w.r(i, 62 + s) * 0.2), [s * (W / 2 + size * (i % 2 ? 0.6 : 0.42)), ((i + 0.5) / n) * H, 0], [0, 0, 0], 1, 0.16, c), u, y));
 }
 /** A window with its frame, bars, sill and whatever shuts it. `u` is its middle and `y` its foot. */
 export function window3(w: Works, f: Face, u: number, y: number, W: number, H: number, style: WindowStyle, j: Joinery, n = 0) {

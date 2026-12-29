@@ -11,7 +11,8 @@ import type { TopographySample } from "../src/core/topography";
 import { resolveJunctions } from "../src/world/v3/junctions";
 import { cellKey, type SettlementPlan } from "../src/world/v3/types";
 import { composeStreetGeometry, streetDistance, streetUnionDistance } from "../src/world/v3/street-geometry";
-import { enclosed, kerbed, roadwayMaterial } from "../src/render/paving-edge";
+import { enclosed, kerbed, roadwayMaterial, walkMargin } from "../src/render/paving-edge";
+import { waterDistance } from "../src/core/water-field";
 
 it("keeps diagonal asphalt, curb and sidewalk continuous across tile boundaries", () => {
   const stroke = { a: [-10.5, -10.5] as [number, number], b: [20.5, 20.5] as [number, number], radius: 2.5 };
@@ -340,4 +341,43 @@ it("renders regional civic paving seamlessly and adds 3D shadowed curbs around u
   const footIdx = (3 * 16 + 7) * 4;
   expect([curbed[footIdx], curbed[footIdx + 1], curbed[footIdx + 2]]).toEqual([38, 40, 52]);
   expect(curbed.slice(0, 64)).not.toEqual(plain.slice(0, 64));
+});
+
+/** A river running at a slant, the walk along it, and a street north of that. */
+const riverside = (streetMaterial: "ashlar" | "cobble"): TopographySample => (x, y) => {
+  const distance = (6 - x * 0.55 - (y + 0.5) + 0.5) * 0.88, walk = distance >= 0 && distance < 2.5, street = y < -6;
+  return {
+    height: 0,
+    surface: distance < 0 ? "water" : walk || street ? "gravel" : "grass",
+    ...((walk || street) && { feature: "paving", pavement: "footway", streetMaterial }),
+    habitat: { ecology: "grassland", kind: "meadow", wet: 0.4, cover: 0.5, exposed: 0, season: "spring" },
+    waterVisual: { distance, kind: "river", ecology: "grassland", shoreWidth: 2, flow: [1, 0], frozenMargin: false, ...(distance < 2.5 && { quay: "sett", embanked: true }) },
+  } as ReturnType<TopographySample>;
+};
+it("ends a riverside walk along the river's line and not its cells", () => {
+  const near = riverside("ashlar");
+  let crossed = 0;
+  for (let x = -3; x < 6; x += 0.13)
+    for (let y = -4; y < 6; y += 0.13) {
+      const m = walkMargin(near, x, y);
+      if (m === undefined) continue;
+      const line = 2.5 - waterDistance(near, x, y);
+      if (Math.abs(line) < 0.5) { crossed++; expect(m).toBeCloseTo(line, 5); }
+    }
+  expect(crossed).toBeGreaterThan(100);
+  // Where the walk and the street close to a sliver the ground between is paved.
+  const gap = Array.from({ length: 240 }, (_, i) => 4 + i * 0.05).filter((x) => (walkMargin(near, x, -5.9) ?? 9) < 0);
+  const wedge = Array.from({ length: 240 }, (_, i) => 4 + i * 0.05).filter((x) => { const d = waterDistance(near, x, -5.9); return d > 2.5 && d < 3.9; });
+  expect(gap.length).toBeLessThan(wedge.length);
+});
+it("draws that edge the same from any chunk, leaving no hole", () => {
+  for (const material of ["ashlar", "cobble"] as const) {
+    const near = riverside(material);
+    for (const [x, y] of [[0, 2], [1, 2], [2, 1], [3, 1], [-1, 3]]) {
+      const tile = rasterHabitatTile(near, x, y, 0, 0).pixels;
+      expect([...tile].every((v, i) => i % 4 !== 3 || v === 255)).toBe(true);
+      const moved = rasterHabitatTile((i, j) => near(i + 16, j + 16), x - 16, y - 16, 16, 16).pixels;
+      expect(moved).toEqual(tile);
+    }
+  }
 });
