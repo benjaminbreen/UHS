@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { ball, block, clay, cone, join, part, ring, tube, turned } from "./clay";
-import { fenceParts, foliage, plantMould, mat as plantMat } from "./plants";
+import { plantMould } from "./flora";
+import { foliage } from "./leaves";
+import { fenceParts, mat as plantMat } from "./plants";
 import { bleed, bodyColour, bounds, unline, lum, painted, paintTexture, palette, reliefTexture, seedOf, toy, type Pixels } from "./pixels";
 import { mover } from "./movers";
 import { plump, revolve, symmetry } from "./solids";

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { stirGlsl, stirUniforms } from "./stir";
 
 /** Uniforms every material reads. */
 export const shared = {
@@ -55,6 +56,10 @@ type Opt = {
   rough?: number; metal?: number; map?: THREE.Texture; normal?: THREE.Texture; normalScale?: number; vertex?: boolean;
   /** Bends with the wind by its height above the ground. */
   sway?: number;
+  /** Low enough for snow to cover. */
+  buried?: boolean;
+  /** Rides on the water: lifts and tips with the swell and with rings going by. */
+  afloat?: boolean;
   /** Opens round the player when it stands in front of them. */
   veil?: boolean;
   /** Takes settled snow on what faces up. */
@@ -85,12 +90,21 @@ export function clay(o: Opt = {}) {
   if (o.emissive) { m.emissiveMap = o.emissive; m.emissive.set(0xffffff); m.emissiveIntensity = 0; }
   const snow = o.snow ?? true;
   m.onBeforeCompile = (s: Shader) => {
-    Object.assign(s.uniforms, shared, lampUniforms);
+    Object.assign(s.uniforms, shared, lampUniforms, o.sway || o.afloat ? stirUniforms : {});
     if (o.detail) Object.assign(s.uniforms, { tDetail: { value: o.detail.map }, tDetailN: { value: o.detail.relief } });
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", `#include <common>\nuniform float uTime; uniform vec2 uWind; uniform vec3 uHero; varying vec3 vWorld; varying vec3 vUp;${o.gloss ? "attribute float gloss; varying float vGloss;" : ""}${o.coursed ? "attribute vec3 bond; varying vec3 vBond;" : ""}`)
+      .replace("#include <common>", `#include <common>\nuniform float uTime; ${o.buried ? "uniform float uSnow;" : ""} uniform vec2 uWind; uniform vec3 uHero; ${o.sway || o.afloat ? stirGlsl : ""} varying vec3 vWorld; varying vec3 vUp;${o.gloss ? "attribute float gloss; varying float vGloss;" : ""}${o.coursed ? "attribute vec3 bond; varying vec3 vBond;" : ""}`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
         ${o.gloss ? "vGloss = gloss;" : ""}${o.coursed ? "vBond = bond;" : ""}
+        ${o.buried ? "transformed *= 1.0 - smoothstep(0.3, 0.62, uSnow);" : ""}
+        ${o.afloat ? `{
+          mat4 im = modelMatrix;
+          #ifdef USE_INSTANCING
+            im = modelMatrix * instanceMatrix;
+          #endif
+          vec2 at = (im * vec4(transformed, 1.0)).xz, su = stirUv(at); float ring = su.x > 0.0 && su.x < 1.0 && su.y > 0.0 && su.y < 1.0 ? texture2D(tRing, su).r : 0.0;
+          transformed.y += sin(uTime * 1.05 + at.x * 0.9 + at.y * 0.5) * 0.026 + sin(uTime * 0.7 - at.x * 0.5 + at.y * 1.1) * 0.02 + ring * 0.55;
+        }` : ""}
         ${o.sway ? `{
           mat4 im = modelMatrix;
           #ifdef USE_INSTANCING
@@ -99,11 +113,11 @@ export function clay(o: Opt = {}) {
           vec3 root = (im * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
           float hgt = max(0.0, transformed.y);
           float bend = hgt * hgt * ${o.sway.toFixed(3)};
-          float gust = sin(uTime * 1.7 + root.x * 0.45 + root.z * 0.3) * 0.6 + sin(uTime * 3.1 + root.x * 1.3 - root.z * 0.9) * 0.4;
-          vec2 push = uWind * (0.35 + gust * 0.65);
-          vec2 away = root.xz - uHero.xz;
-          float near = ${o.sway > 0.2 ? "1.0 - smoothstep(0.15, 0.95, length(away))" : "0.0"};
-          push += normalize(away + 0.001) * near * 2.6;
+          // Gusts cross the ground as bands, so a whole field leans in turn and not all at once.
+          float gust = sin(uTime * 1.5 - dot(root.xz, vec2(0.42, 0.27))) * 0.45 + sin(uTime * 0.7 - dot(root.xz, vec2(0.13, 0.19))) * 0.5 + sin(uTime * 3.4 + root.x * 1.7 - root.z * 1.1) * 0.22;
+          vec2 push = uWind * (0.35 + gust * 0.65), su = stirUv(root.xz), bent = su.x > 0.0 && su.x < 1.0 && su.y > 0.0 && su.y < 1.0 ? texture2D(tBend, su).xy : vec2(0.0);
+          float near = min(1.0, length(bent)) * ${o.sway > 0.2 ? "1.0" : "0.0"};
+          push += bent * ${o.sway > 0.2 ? "2.7" : "9.0"};
           mat3 back = mat3(im);
           transformed += (vec3(push.x, -near * 0.7, push.y) * back) * bend / max(0.2, dot(back[0], back[0]));
         }` : ""}`)
@@ -125,7 +139,7 @@ export function clay(o: Opt = {}) {
           float whose = odd > 0.5 && nth < 0.5 ? vBond.y : odd > 0.5 && nth > ${(o.coursed.per - 0.5).toFixed(1)} ? vBond.z : vBond.y * 0.37 + vBond.z * 0.61 + nth * 0.173, own = rnd(vec3(whose * 91.0, lift, 4.0));
           float bed = smoothstep(${(o.coursed.bevel * 0.35).toFixed(4)}, ${o.coursed.bevel.toFixed(4)}, gap); diffuseColor.rgb = mix(${rgb(o.coursed.mortar)} * (0.35 + 0.65 * smoothstep(0.0, 0.35, diffuseColor.g)), diffuseColor.rgb * (1.0 + (own - 0.5) * ${o.coursed.mottle.toFixed(2)}) * vec3(1.0, 1.0 - (fract(own * 7.0) - 0.5) * ${(o.coursed.mottle * 0.22).toFixed(3)}, 1.0 - (fract(own * 13.0) - 0.5) * ${(o.coursed.mottle * 0.3).toFixed(3)}), bed);` : ""}
         ${o.detail ? `vec3 face = abs(normalize(vUp)); vec2 duv = (face.y > 0.6 ? vWorld.xz : face.x > face.z ? vWorld.zy : vWorld.xy) * ${o.detail.scale.toFixed(3)}; ${o.detail.boards ? `{ float board = floor(vWorld.z * ${o.detail.boards.toFixed(1)}); duv += vec2(fract(sin(board * 12.9898) * 43758.5), board * 0.371); }` : ""} diffuseColor.rgb *= texture2D(tDetail, duv).rgb * 1.12;` : ""}
-        ${snow ? `{ float drift = smoothstep(0.45, 0.8, normalize(vUp).y + (sin(vWorld.x * 3.1) * sin(vWorld.z * 2.7)) * 0.08) * uSnow; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.97), drift); }` : ""}`)
+        ${snow ? `{ float drift = smoothstep(0.45, 0.8, normalize(vUp).y + (sin(vWorld.x * 3.1) * sin(vWorld.z * 2.7)) * 0.08) * uSnow; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6, 0.67, 0.78), drift); }` : ""}`)
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
         ${o.gloss ? "roughnessFactor = mix(0.86, 0.14, vGloss);" : "roughnessFactor *= 1.0 - uWet * 0.35 * smoothstep(0.3, 0.9, vUp.y);"}`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
@@ -144,7 +158,7 @@ export function clay(o: Opt = {}) {
             float grid = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
             if (hole * uHeroNdc.z > grid) discard; } }` : ""}`);
   };
-  m.customProgramCacheKey = () => `clay:${o.sway ?? 0}:${!!o.veil}:${snow}:${!!o.gloss}:${!!o.rim}:${!!o.thin}:${o.detail ? `${o.detail.scale}/${o.detail.bump ?? 0.6}/${o.detail.boards ?? 0}` : ""}:${o.carved ? `${o.carved.grain}/${o.carved.depth}/${o.carved.soft ?? 0}` : ""}:${o.wild ? `${o.wild.rock}/${o.wild.depth}/${o.wild.second.getHexString()}` : ""}:${o.coursed ? JSON.stringify(o.coursed) : ""}`;
+  m.customProgramCacheKey = () => `clay:${o.sway ?? 0}:${!!o.afloat}:${!!o.buried}:${!!o.veil}:${snow}:${!!o.gloss}:${!!o.rim}:${!!o.thin}:${o.detail ? `${o.detail.scale}/${o.detail.bump ?? 0.6}/${o.detail.boards ?? 0}` : ""}:${o.carved ? `${o.carved.grain}/${o.carved.depth}/${o.carved.soft ?? 0}` : ""}:${o.wild ? `${o.wild.rock}/${o.wild.depth}/${o.wild.second.getHexString()}` : ""}:${o.coursed ? JSON.stringify(o.coursed) : ""}`;
   return m;
 }
 

@@ -4,11 +4,12 @@ import type { WorldSetting } from "../../content/geography/types";
 import { masonry, type Masonry } from "../../content/settlements/terraces";
 import { block, clay, part, shared, tube } from "./clay";
 import { brinkMeshes, crag, cragBody, cragOf, cragSkin, Rock, shoulder, type Brinks, type Spot } from "./crags";
-import { CHUNK, layAt, surfaceHeight, turfColour, WATERLINE, waterUniforms } from "./ground";
+import { CHUNK, countryOf, layAt, surfaceHeight, turfColour, WATERLINE } from "./ground";
+import { waterUniforms } from "./water";
 import { hash, noise } from "./pixels";
 import { Press, turfBlades, place } from "./plants";
 import { reliefOf, TIER, UP } from "./relief";
-import { surfaces } from "./swatch";
+import { froth, surfaces } from "./swatch";
 
 /** Distances from the step's line, downhill positive. The band is set back so both sides keep room to walk. */
 const BACK = -0.35, LIP = 0.13, FOOT = 0.36, COPE = 0.27;
@@ -66,15 +67,17 @@ let spill: THREE.MeshStandardMaterial | undefined;
 /** Water going over a step: streaks running down into white. */
 const fall = () => {
   if (spill) return spill;
+  waterUniforms.tFroth.value ??= froth();
   spill = new THREE.MeshStandardMaterial({ roughness: 0.2, transparent: true, side: THREE.DoubleSide });
   spill.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uTime: shared.uTime, uShallow: waterUniforms.uShallow });
+    Object.assign(s.uniforms, { uTime: shared.uTime, uShallow: waterUniforms.uShallow, uMid: waterUniforms.uMid, tFroth: waterUniforms.tFroth });
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float gloss; varying float vDown; varying vec3 vWorld;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvDown = gloss; vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uTime; uniform vec3 uShallow; varying float vDown; varying vec3 vWorld;")
-      .replace("#include <color_fragment>", `float across = vWorld.x * 0.8 + vWorld.z * 0.8, run = vWorld.y * 1.6 + uTime * 3.4;
-        float streak = sin(across * 19.0 + sin(run * 1.3) * 0.5) * 0.5 + sin(across * 43.0 + run * 2.0) * 0.3 + sin(across * 11.0 - run * 2.6) * 0.35;
-        float white = smoothstep(0.1, 0.75, streak * 0.5 + 0.28 + smoothstep(0.62, 1.0, vDown) * 0.8 + smoothstep(0.16, 0.0, vDown) * 0.35);
-        diffuseColor = vec4(mix(uShallow * 0.9, vec3(1.0), white), mix(0.82, 0.96, white));`);
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uTime; uniform vec3 uShallow, uMid; uniform sampler2D tFroth; varying float vDown; varying vec3 vWorld;")
+      .replace("#include <color_fragment>", `float across = vWorld.x * 0.8 + vWorld.z * 0.8, run = vWorld.y * 0.16 + uTime * 0.42;
+        // Long ropes of white over blue, quickest in the middle, breaking up into spray at the foot.
+        float rope = texture2D(tFroth, vec2(across * 0.42, run * 0.5)).b, thread = texture2D(tFroth, vec2(across * 1.25 + 0.3, run * 0.9)).b;
+        float white = smoothstep(0.42, 0.72, rope * 0.62 + thread * 0.45 + smoothstep(0.55, 1.0, vDown) * 0.42 + smoothstep(0.14, 0.0, vDown) * 0.24);
+        diffuseColor = vec4(mix(mix(uMid, uShallow, 0.35 + rope * 0.4), vec3(0.97, 1.0, 0.99), white), mix(0.86, 0.98, white));`);
   };
   return spill;
 };
@@ -164,7 +167,7 @@ export function* buildCliffs(near: TopographySample, cx: number, cz: number, sea
   };
   for (const [r, m] of [[rock, stone()], [cascade, fall()], ...[...faces].map(([l, q]) => [q, l] as const)] as [Rock, THREE.Material][]) if (r.index.length) { yield; put(new THREE.Mesh(r.build(), m)); }
   yield;
-  for (const m of brinkMeshes(brinks)) put(m);
+  for (const m of brinkMeshes(brinks, countryOf(near, cx, cz, season))) put(m);
   press.flush(group);
 }
 /** The high and low ground along the next stretch of the same edge. */

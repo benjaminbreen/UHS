@@ -99,6 +99,10 @@ export class Beast {
     if (this.tail) this.tail.rotation.set(0, Math.sin(t * (/dog/.test(this.species) ? 11 : 2.4) + this.seed) * 0.4, 0);
     this.body.position.y = -this.drop + Math.abs(Math.cos(this.stride)) * 0.03 * go + (p.hop ? Math.abs(Math.sin(this.stride * 0.7)) * 0.22 * go : 0);
     this.body.rotation.x = run * a * 0.07;
+    this.body.rotation.z = Math.sin(this.stride) * 0.035 * go;
+    // Breathing, and a give in the back at every stride.
+    const breath = Math.sin(t * (resting ? 1.5 : 2.4) + this.seed) * 0.014, give = Math.abs(Math.sin(this.stride)) * 0.035 * go;
+    this.body.scale.set(1 + breath + give * 0.5, 1 + breath * 1.4 - give, 1 - breath * 0.4 + give * 0.4);
     this.group.position.set(x, y, z);
     this.group.rotation.y = this.yaw;
     this.group.scale.setScalar(scale);

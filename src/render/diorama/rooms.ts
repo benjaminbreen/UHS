@@ -4,7 +4,8 @@ import type { Prop, RoomParams } from "../interiors/room";
 import { ball, block, clay, cone, join, part, ring, tube, turned } from "./clay";
 import { surfaces } from "./swatch";
 import { hash, toy } from "./pixels";
-import { clump, place, Press } from "./plants";
+import { clump } from "./leaves";
+import { place, Press } from "./plants";
 import { flame, lampGlass, thing, type Model } from "./things";
 
 /** Room cell (0, 0) is game cell (1, 1). */

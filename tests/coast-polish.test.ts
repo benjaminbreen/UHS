@@ -7,6 +7,7 @@ import { shorePolishDefaults } from "../src/render/living-water/polish";
 import { rasterLivingWater } from "../src/render/living-water/mask";
 import { rasterHabitatTile, beachTint } from "../src/render/habitat-raster";
 import { puddlesAt } from "../src/render/puddles";
+import { rockAt } from "../src/content/geography/rock";
 import type { TopographySample } from "../src/core/topography";
 it("narrows a beach continuously beside a rise instead of cutting it at a tile boundary", () => {
   const sample: TopographySample = (x) => ({
@@ -417,4 +418,10 @@ it.runIf(!!process.env.FULL)("places outdoor craft stations with trodden groundW
   const loom = plan.objects.find((o) => o.pos.space === "outside" && o.sprite === "worksite-loom-frame");
   expect(loom).toBeDefined();
   expect(world.topography!(Math.floor(loom!.pos.x), Math.floor(loom!.pos.y)).groundWear ?? 0).toBeGreaterThan(0.5);
+});
+it("makes high ocean islands of basalt and atolls of coral limestone", () => {
+  const at = (lon: number, lat: number) => rockAt(lon, lat, "tropical-woodland");
+  expect([at(-149.5, -17.5), at(55.5, -21.1), at(-61, 14.7)]).toEqual(["basalt", "basalt", "basalt"]); // Tahiti, Réunion, Martinique
+  expect([at(-146, -16), at(73.5, 4.2)]).toEqual(["limestone", "limestone"]); // Tuamotus, Maldives
+  expect(at(-60, -3)).toBe("laterite"); // the Amazon
 });

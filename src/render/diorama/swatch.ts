@@ -27,7 +27,7 @@ function tex(data: Uint8Array, size: number, srgb: boolean) {
   return t;
 }
 /** `body` sets `rgb` and a height `h` from `uv`. The pixels are read back so they outlive the renderer. */
-function swatch(body: string, relief: number, size = SIZE): Swatch {
+function swatch(body: string, relief: number, size = SIZE, colour = true): Swatch {
   if (!painter) return { map: tex(new Uint8Array([255, 255, 255, 255]), 1, true), relief: tex(new Uint8Array([128, 128, 255, 128]), 1, false) };
   const scene = new THREE.Scene(), eye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), sheet = new THREE.Mesh(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)));
   sheet.frustumCulled = false;
@@ -48,7 +48,7 @@ function swatch(body: string, relief: number, size = SIZE): Swatch {
   const map = pass("paint(vUv, c, h); gl_FragColor = vec4(c, 1.0);");
   const bump = pass(`float l, r, d, u; paint(vUv, c, h); paint(vUv - vec2(${e}, 0.0), c, l); paint(vUv + vec2(${e}, 0.0), c, r); paint(vUv - vec2(0.0, ${e}), c, d); paint(vUv + vec2(0.0, ${e}), c, u); gl_FragColor = vec4(normalize(vec3((l - r) * ${k}, (d - u) * ${k}, 1.0)) * 0.5 + 0.5, h);`);
   sheet.geometry.dispose();
-  return { map: tex(map, size, true), relief: tex(bump, size, false) };
+  return { map: tex(map, size, colour), relief: tex(bump, size, false) };
 }
 
 /** The ground's paints. Turf, earth and rock are near-white multipliers so each place keeps its own colour. */
@@ -63,10 +63,6 @@ export const groundSwatches = () => ({
   // Domed setts bedded in sandy mortar, a little moss in the joints.
   flags: swatch(`vec2 c = cells(uv, 13.0, 21.0, 0.5); float top = smoothstep(0.04, 0.3, c.x), wear = wn(uv, 40.0, 22.0), moss = smoothstep(0.5, 0.75, wn(uv, 7.0, 23.0)) * 0.5, k = 0.72 + c.y * 0.24 + wear * 0.08 + top * 0.06, j = 0.5 + wear * 0.12;
     rgb = mix(j * vec3(1.02 - moss * 0.35, 0.94 + moss * 0.1, 0.78 - moss * 0.3), k * vec3(1.0 + (c.y - 0.5) * 0.09, 1.0, 0.98 - (c.y - 0.5) * 0.12), smoothstep(0.03, 0.15, c.x)); h = top * 0.85 + wear * 0.1;`, 3.2),
-  // Rough courses of rounded stone, every other row set over.
-  rock: swatch(`float wob = (wn(uv, 6.0, 34.0) - 0.5) * 0.3, y = uv.y * 5.0 + wob, row = floor(y), rw = mod(row, 5.0), x = uv.x * 4.0 + mod(rw, 2.0) * 0.5 + hash(vec2(rw, 3.0), 31.0) * 0.3 + wob * 0.6, cx = mod(floor(x), 4.0), id = hash(vec2(cx, rw), 32.0), wear = wn(uv, 24.0, 33.0);
-    vec2 e = min(vec2(min(fract(x), 1.0 - fract(x)) * 1.5, min(fract(y), 1.0 - fract(y))) * 2.6, 1.0); e = sqrt(max(vec2(0.0), 1.0 - (1.0 - e) * (1.0 - e))); float dome = e.x * e.y, k = (0.4 + smoothstep(0.02, 0.3, dome) * 0.5) * (0.84 + id * 0.26) + (wear - 0.5) * 0.12;
-    rgb = k * vec3(1.02 + (id - 0.5) * 0.1, 0.98 - id * 0.04, 0.95 - id * 0.1); h = dome * 0.8 + wear * 0.2;`, 3.4),
 });
 /** Sawn boards, lime plaster and woven wool: near-white, to be laid over a piece's own colour. */
 export const surfaces = () => ({
@@ -80,3 +76,8 @@ export const straw = () => swatch(`float top = 0.0, tone = 0.5; for (int q = 0; 
   float k = 0.5 + top * 0.36 + (tone - 0.5) * 0.26 + (wn(uv, 5.0, 61.0) - 0.5) * 0.16; rgb = k * vec3(1.03, 0.97 - (tone - 0.5) * 0.06, 0.86 - (tone - 0.5) * 0.12); h = top;`, 2.6);
 /** Ripples for water. */
 export const ripples = () => swatch(`h = wn(uv, 8.0, 41.0) * 0.55 + wn(uv, 19.0, 42.0) * 0.3 + wn(uv, 43.0, 43.0) * 0.15; rgb = vec3(h);`, 5, 256).relief;
+
+/** Three water patterns in one: a lace of bubbles, the net of light on a bed, and broad soft blots. */
+export const froth = () => swatch(`vec2 w = uv + (vec2(wn(uv, 7.0, 101.0), wn(uv, 7.0, 102.0)) - 0.5) * 0.09; vec2 a = cells(w, 8.0, 103.0, 0.95), b = cells(uv, 19.0, 106.0, 0.95), n = cells(w, 7.0, 109.0, 0.9);
+  float lace = max(1.0 - smoothstep(0.0, 0.3, a.x), (1.0 - smoothstep(0.0, 0.26, b.x)) * 0.72), net = exp(-n.x * 5.5), blot = clamp((wn(uv, 5.0, 111.0) * 0.52 + wn(uv, 11.0, 112.0) * 0.3 + wn(uv, 27.0, 113.0) * 0.18 - 0.5) * 1.75 + 0.5, 0.0, 1.0);
+  rgb = vec3(lace, net, blot); h = blot;`, 1, 512, false).map;

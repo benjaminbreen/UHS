@@ -305,9 +305,15 @@ export class Person {
   private now = still();
   private yaw = 0;
   private stride = 0;
+  /** Counts footfalls; even is the left foot. */
+  foot = 0;
+  heading = 0;
   private at = new THREE.Vector3(NaN, 0, 0);
   private speed = 0;
+  private rate = still();
   private seed: number;
+  /** Squash (below nothing) and stretch, on a spring of its own. */
+  private give = 0; private giveRate = 0; private aloft = false; private bank = 0; private was = 0;
   readonly hand: THREE.Object3D;
   readonly headBone: THREE.Object3D;
   readonly tall: number;
@@ -336,21 +342,35 @@ export class Person {
     this.headBone = this.bones[HEAD];
     this.tall = 1.56 * scale;
   }
-  update(p: PosedFigure, x: number, y: number, z: number, lift: number, t: number, dt: number, laden: boolean) {
+  /** `gaze` is someone worth turning the head to. */
+  update(p: PosedFigure, x: number, y: number, z: number, lift: number, t: number, dt: number, laden: boolean, gaze?: THREE.Vector3) {
     if (Number.isNaN(this.at.x)) { this.at.set(x, y, z); this.yaw = ((4 - p.facing) * Math.PI) / 4; }
     const step = Math.hypot(x - this.at.x, z - this.at.z), v = dt > 0 && step < 3 ? step / dt : 0;
     this.speed += (v - this.speed) * (1 - Math.exp(-dt * 12));
     this.stride += Math.min(step, 1) * (this.speed > 7 ? 3.3 : 4.3);
     this.at.set(x, y, z);
-    const want = stance(p.pose, p.frame, t, this.stride, this.speed, this.seed, laden), n = this.now, snap = STRIKE.test(p.pose) || p.pose === "jump" ? 30 : /walk|run/.test(p.pose) ? 26 : 13, k = 1 - Math.exp(-dt * snap), ease = (a: number, b: number) => a + (b - a) * k;
-    for (const key of ["hips", "lean", "twist", "tilt", "nod", "eL", "eR", "lL", "lR", "splay", "hop"] as const) n[key] = ease(n[key], want[key]);
-    n.look += (want.look - n.look) * (1 - Math.exp(-dt * 5));
-    for (const key of ["aL", "aR"] as const) for (const a of ["x", "y", "z"] as const) n[key][a] = ease(n[key][a], want[key][a]);
+    this.foot = Math.floor(this.stride / Math.PI + 0.5);
+    this.heading = this.yaw;
+    const want = stance(p.pose, p.frame, t, this.stride, this.speed, this.seed, laden), n = this.now, v2 = this.rate, still2 = !/walk|run/.test(p.pose) && this.speed < 0.4;
+    if (still2 && /^(idle|breathe|stand|listen|talk|gesture)$/.test(p.pose)) this.fidget(want, t);
+    if (gaze && still2 && !want.lie) { const to = Math.atan2(gaze.x - x, gaze.z - z) - this.yaw, off = Math.atan2(Math.sin(to), Math.cos(to)); if (Math.abs(off) < 1.9) { want.look = Math.max(-0.95, Math.min(0.95, off)); want.twist += want.look * 0.16; } }
+    // Stiff enough to keep time with the feet, loose enough to swing past and settle.
+    const stiff = STRIKE.test(p.pose) || p.pose === "jump" ? 620 : /walk|run/.test(p.pose) ? 760 : 170, damp = 2 * Math.sqrt(stiff) * (/walk|run/.test(p.pose) ? 0.8 : 0.52), beats = Math.max(1, Math.ceil(dt / 0.012)), h = dt / beats;
+    for (let i = 0; i < beats; i++) {
+      for (const key of ["hips", "lean", "twist", "tilt", "nod", "eL", "eR", "lL", "lR", "splay", "hop"] as const) { v2[key] += ((want[key] - n[key]) * stiff - v2[key] * damp) * h; n[key] += v2[key] * h; }
+      for (const key of ["aL", "aR"] as const) for (const a of ["x", "y", "z"] as const) { v2[key][a] += ((want[key][a] - n[key][a]) * stiff * 0.8 - v2[key][a] * damp * 0.82) * h; n[key][a] += v2[key][a] * h; }
+      this.giveRate += (-this.give * 320 - this.giveRate * 17) * h; this.give += this.giveRate * h;
+    }
+    n.look += (want.look - n.look) * (1 - Math.exp(-dt * 6));
+    if (this.aloft !== lift > 0.12) { this.aloft = lift > 0.12; this.giveRate += this.aloft ? 2.4 : -4.2; }
+    if (this.foot !== this.was) { this.was = this.foot; this.giveRate -= this.speed > 5 ? 0.85 : 0.4; }
     const goal = ((4 - p.facing) * Math.PI) / 4, turn = Math.atan2(Math.sin(goal - this.yaw), Math.cos(goal - this.yaw));
     this.yaw += turn * (1 - Math.exp(-dt * 16));
+    // Leans into a turn, as anyone does at a run.
+    this.bank += (Math.max(-0.22, Math.min(0.22, turn * Math.min(1, this.speed / 5) * 0.4)) - this.bank) * (1 - Math.exp(-dt * 10));
     const b = this.bones, up = lift + n.hop;
     this.group.position.set(x, y + up, z);
-    this.group.rotation.set(0, this.yaw, 0);
+    this.group.rotation.set(0, this.yaw, -this.bank);
     this.mesh.rotation.x = want.lie === 1 ? 1.5 : want.lie === 2 ? -1.5 : want.lie === 3 ? ((t * 11) % (Math.PI * 2)) : 0;
     this.mesh.position.y = want.lie === 3 ? 0.35 : want.lie ? 0.16 : 0;
     b[HIPS].position.y = 0.42 + n.hips;
@@ -367,8 +387,21 @@ export class Person {
     const blink = (t * 0.27 + this.seed) % 1 < 0.035 || want.lie === 2 || (p.pose === "idle" && p.frame === 3);
     b[EYES].scale.y = blink ? 0.12 : 1;
     // Squash and stretch, as a soft toy would.
-    const air = Math.min(0.12, lift * 0.12);
-    this.group.scale.set(1 - air * 0.5, 1 + air, 1 - air * 0.5);
+    const air = Math.max(-0.24, Math.min(0.2, Math.min(0.1, lift * 0.1) + this.give));
+    this.group.scale.set(1 - air * 0.55, 1 + air, 1 - air * 0.55);
+  }
+  /** Small things people do while standing about, each at their own time. */
+  private fidget(s: Stance, t: number) {
+    const slow = Math.sin(t * 0.55 + this.seed * 2);
+    s.tilt += slow * 0.045; s.lL += slow * 0.05; s.lR -= slow * 0.05;
+    const turn = t * 0.085 + this.seed * 1.37, u = (turn % 1) / 0.17, which = Math.floor(turn) % 5;
+    if (u > 1) return;
+    const k = Math.sin(Math.PI * u) ** 0.6;
+    if (which === 0) { s.aL = { x: -0.4 * k, y: 0, z: 2.6 * k }; s.aR = { x: -0.4 * k, y: 0, z: -2.6 * k }; s.lean -= 0.16 * k; s.nod -= 0.24 * k; s.hips += 0.03 * k; }
+    else if (which === 1) { s.aR = { x: -1.9 * k, y: 0, z: 0.36 * k }; s.eR = -1.7 * k + Math.sin(t * 19) * 0.14 * k; s.nod += 0.14 * k; }
+    else if (which === 2) { s.lR -= 0.16 * k * Math.max(0, Math.sin(t * 13)); s.look = 0.3 * k; }
+    else if (which === 3) { s.look = 0.75 * Math.sin(u * 6.28) * k; s.twist += s.look * 0.2; }
+    else { s.aL.x -= 0.75 * k; s.aR.x -= 0.75 * k; s.eL -= 1.1 * k; s.eR -= 1.1 * k; s.nod += 0.28 * k; }
   }
   /** On their back in bed, breathing slowly. */
   sleep(x: number, z: number, t: number) {

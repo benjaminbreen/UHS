@@ -4,7 +4,11 @@ import type { Place } from "../../core/types";
 import type { WorldScene } from "../WorldScene";
 import { LAMPS, lampUniforms, shared, studio } from "./clay";
 import { paintWith } from "./swatch";
-import { buildGround, CHUNK, depthInto, elevation, groundTint, patch, surfaceHeight, TIER, WATERLINE, waterTint } from "./ground";
+import { buildGround, CHUNK, depthInto, elevation, groundTint, patch, sandColour, surfaceHeight, swardOf, TIER, WATERLINE } from "./ground";
+import { surfUniforms, waterTint, waterUniforms } from "./water";
+import { Stir, type Mover } from "./stir";
+import { Life } from "./life";
+import { Prints } from "./prints";
 import { Lens, Rig, type Shot } from "./lens";
 import { bleed, painted, paintTexture, readFrame, type Pixels } from "./pixels";
 import { Air } from "./air";
@@ -64,13 +68,15 @@ export class Diorama {
   private items = new Map<string, Model>();
   private air: Air;
   private marks: Marks;
+  private stir: Stir;
+  private life: Life;
+  private prints: Prints;
   private movers = new Map<Phaser.GameObjects.Image, { group: THREE.Group; frame: string; yaw: number }>();
   private mounts = new Map<string, Beast>();
   private away = false;
   private room?: Room & { space: string };
   private tick = 0;
   private budget = 0;
-  private dust = 0;
   /** Tilt-shift, from the player's own setting. */
   blur = true;
 
@@ -101,7 +107,10 @@ export class Diorama {
     paintWith(this.renderer);
     this.air = new Air(this.world);
     this.marks = new Marks(this.world, holder);
-    this.off.push(() => { this.air.dispose(); this.marks.dispose(); });
+    this.stir = new Stir(this.renderer);
+    this.life = new Life(this.world, this.air, this.stir);
+    this.prints = new Prints(this.world);
+    this.off.push(() => { this.air.dispose(); this.marks.dispose(); this.stir.dispose(); this.life.dispose(); this.prints.dispose(); });
     const cameras = scene.cameras as unknown as { getVisibleChildren(c: unknown[], cam: unknown): unknown[] }, visible = cameras.getVisibleChildren;
     cameras.getVisibleChildren = (c, cam) => (this.away ? visible.call(cameras, c, cam) : []);
     this.off.push(() => { cameras.getVisibleChildren = visible; });
@@ -185,7 +194,13 @@ export class Diorama {
     shared.uWet.value = st.weather?.wetness ?? 0;
     const wind = st.weather?.wind as { speed?: number; dir?: number } | undefined;
     shared.uWind.value.set(0.5 + Math.min(1.6, (wind?.speed ?? 0.3)) * 0.4, 0.2);
-    this.air.update(dt, this.rig.look, seen, st.weather, indoors, shared.uWind.value);
+    waterUniforms.uRain.value = st.weather?.condition === "rain" ? 0.35 + (st.weather.rain ?? 0.5) * 0.65 : 0;
+    surfUniforms.uSurf.value = 0.85 + Math.min(1, (wind?.speed ?? 0.3) * 0.5) * 0.45;
+    this.air.update(dt, this.rig.look, seen, st.weather, indoors, shared.uWind.value, this.hanging());
+    this.prints.update(now / 1000, !indoors);
+    if (!indoors) this.stir.update(this.hero.x, this.hero.z, this.stirring(dt), dt);
+    const dusk = hourLight((((rt.displayClock() / 3600) % 24) + 24) % 24, st.weather);
+    if (e.world.topography) this.life.update(dt, now / 1000, { look: this.rig.look, hero: this.hero, topo: e.world.topography, season: st.season, dark: dusk.dark, rain: waterUniforms.uRain.value, snow: st.snow, mist: st.weather?.condition === "mist" ? 0.42 : 0, sky: dusk.sky, indoors });
     this.point(now / 1000);
     const n = this.hero.clone().setY(this.hero.y + 0.9).project(this.lens.camera), h = this.canvas.height;
     shared.uHeroNdc.value.set((n.x * 0.5 + 0.5) * this.canvas.width * (760 / h), (n.y * 0.5 + 0.5) * 760, this.veil(dt), 760 / h);
@@ -198,6 +213,54 @@ export class Diorama {
     this.renderer.info.reset();
     this.lens.render(this.world, this.rig.focus, 1);
     this.adapt(dt);
+  }
+  /** Pollen, spores, drifting leaves or ice dust: whatever the air of this country carries on a dry day. */
+  private hanging() {
+    const st = this.st, topo = st.runtime.engine.world.topography, h = topo?.(Math.floor(this.hero.x), Math.floor(this.hero.z))?.habitat, eco = h?.ecology ?? "";
+    return /tropical|wetland/.test(eco) ? { colour: "#fff6c4", amount: 0.9, size: 0.03 } : /desert|savanna|scrub/.test(eco) ? { colour: "#ffe2ac", amount: 0.7, size: 0.026 } : eco === "tundra" ? { colour: "#ffffff", amount: 0.8, size: 0.022 } : st.season === "winter" ? undefined : { colour: "#fffbe0", amount: 0.6, size: 0.03 };
+  }
+  private feet = new Map<string, { foot: number; up: boolean; x: number; z: number }>();
+  /** What a foot meets, and what comes of it. */
+  private tread(id: string, foot: number, at: THREE.Vector3, heading: number, o: { run: boolean; air: boolean; paw?: boolean; t: number }) {
+    const topo = this.st.runtime.engine.world.topography, was = this.feet.get(id), landed = !!was?.up && !o.air;
+    if (!was || was.up !== o.air || was.foot !== foot) this.feet.set(id, { foot, up: o.air, x: at.x, z: at.z });
+    if (this.room || !topo || !was || o.air || (was.foot === foot && !landed)) return;
+    const x = at.x, z = at.z, c = topo(Math.floor(x), Math.floor(z)), near = Math.hypot(x - this.hero.x, z - this.hero.z), me = id === "player";
+    if (!c || near > 16) return;
+    const side = foot % 2 ? 0.1 : -0.1, px = x + Math.cos(heading) * side, pz = z - Math.sin(heading) * side, wet = depthInto(topo, x, z), snow = c.surface === "snow" || (shared.uSnow.value > 0.45 && !c.pavement), paved = !!c.pavement || c.feature === "paving" || c.bridge || c.pier;
+    if (wet > 0 && !c.bridge && !c.pier) {
+      const force = landed ? 1 : o.run ? 0.5 : 0.16;
+      this.stir.splash(px, pz, 0.05 + force * 0.17, 0.2 + force * 0.18);
+      if (landed || o.run || me) this.air.splash(px, at.y + Math.max(0, elevation(topo, x, z) - WATERLINE - at.y), pz, force);
+      return;
+    }
+    if (paved) { if (landed) this.air.puff(x, at.y, z, "#e9dfcb", { size: 0.07, life: 0.35, up: 0.4, spread: 1.1, n: 5 }); return; }
+    const sand = c.surface === "sand" || (c.waterVisual?.kind === "sea" && c.surface === "gravel"), muddy = c.surface === "damp" || c.surface === "soil" || (shared.uWet.value > 0.4 && !!c.pathArt?.length), tone = sand ? `#${sandColour(c).clone().lerp(new THREE.Color("#ffffff"), 0.18).getHexString()}` : snow ? "#f4f9ff" : "#dcc39a";
+    if (sand || snow || muddy) {
+      const h = 0.12, y = surfaceHeight(topo, px, pz), slope = new THREE.Vector3(surfaceHeight(topo, px - h, pz) - surfaceHeight(topo, px + h, pz), h * 2, surfaceHeight(topo, px, pz - h) - surfaceHeight(topo, px, pz + h)).normalize(), washed = sand && c.waterVisual?.kind === "sea" && wet > -1.25;
+      this.prints.put(new THREE.Vector3(px, y + 0.012, pz), slope, heading, o.t, washed ? 2.4 : snow ? 60 : sand ? 26 : 12, snow ? [0.52, 0.64, 0.84] : sand ? [0.52, 0.48, 0.43] : [0.5, 0.45, 0.4], o.paw ? 0.2 : 0.36, !!o.paw);
+    }
+    if (landed) this.air.puff(x, at.y, z, sand || snow ? tone : "#e9dfc4", { size: 0.1, life: 0.45, up: 0.6, spread: 1.3, n: 8 });
+    else if ((sand || snow) && (o.run || me)) this.air.puff(px, at.y, pz, tone, { size: o.run ? 0.1 : 0.045, life: o.run ? 0.42 : 0.3, up: o.run ? 0.8 : 0.35, spread: o.run ? 0.7 : 0.35, fall: 1.4, n: o.run ? 3 : 1 });
+    else if (o.run && !snow && (c.surface === "grass" || c.surface === "damp" || c.surface === "dry") && !(c.pathArt?.length)) { const g = swardOf(c, this.st.season).turf; this.air.puff(px, at.y + 0.05, pz, new THREE.Color(g[0] * 1.3, g[1] * 1.3, g[2] * 1.2), { size: 0.075, life: 0.7, up: 1.5, spread: 0.9, fall: 3.4, leaf: true, n: 2 }); }
+    else if (o.run && me) this.air.puff(px, at.y, pz, "#e6d3a8", { size: 0.065, life: 0.4, up: 0.5, spread: 0.6, n: 3 });
+    // Pushing through something leafy shakes a little of it loose.
+    const d = this.st.runtime.engine.world.decoration(Math.floor(x), Math.floor(z));
+    if (d && /tuft|shrub|bush|fern|ginger|scrub|heath|reed|sedge|tussock/.test(d.sprite)) { const g = swardOf(c, this.st.season).turf, dry = /dry|gold/.test(d.sprite); this.air.puff(x, at.y + 0.35, z, dry ? "#e6cd7a" : new THREE.Color(g[0] * 1.2, g[1] * 1.35, g[2]), { size: 0.1, life: 1, up: 1.3, spread: 0.9, fall: 2.2, leaf: true, n: o.run ? 4 : 2 }); }
+  }
+  private went = new Map<THREE.Object3D, THREE.Vector3>();
+  /** Everyone near enough to bend the grass or ring the water, nearest first. */
+  private stirring(dt: number) {
+    const topo = this.st.runtime.engine.world.topography, out: (Mover & { d: number })[] = [], old = this.went;
+    this.went = new Map();
+    for (const [list, size] of [[this.people, 0.34], [this.beasts, 0.3]] as const) for (const { group } of list.values()) {
+      const p = group.position, d = Math.hypot(p.x - this.hero.x, p.z - this.hero.z);
+      if (d > 14) continue;
+      const was = old.get(group), step = was && dt > 0 && was.distanceTo(p) < 2 ? 1 / dt : 0;
+      this.went.set(group, p.clone());
+      out.push({ d, x: p.x, z: p.z, vx: was ? (p.x - was.x) * step : 0, vz: was ? (p.z - was.z) * step : 0, size, wet: !!topo && depthInto(topo, p.x, p.z) > 0 });
+    }
+    return out.sort((a, b) => a.d - b.d);
   }
   private hidden = 0;
   private covered = false;
@@ -239,6 +302,8 @@ export class Diorama {
       map.clear();
     }
     this.air.clear();
+    this.life.clear();
+    this.prints.clear();
     this.walls.clear();
     for (const e of world.enclosures) for (const p of e.parts ?? []) {
       const key = `${Math.floor(p.x / CHUNK)},${Math.floor(p.y / CHUNK)}`, list = this.walls.get(key);
@@ -247,7 +312,7 @@ export class Diorama {
     for (const c of this.chunks.values()) this.drop(c);
     this.chunks.clear();
     this.rig.cut();
-    groundTint("#b98a5c", "#d6cbb5");
+    groundTint("#d6cbb5");
     waterTint(world.pack.setting?.environment?.ecology ?? "");
   }
   private drop(c: Chunk) {
@@ -371,7 +436,10 @@ export class Diorama {
       if (image.frame?.name !== m.frame && image.frame) { m.frame = image.frame.name; m.yaw = mover(m.frame, this.pixels(m.frame))?.yaw ?? m.yaw; }
       const b = image.getBounds();
       this.spot({ x: b.centerX, y: b.centerY + b.height * 0.2 }, 0, p);
-      if (/^boat/.test(m.frame) && topo) p.y = elevation(topo, p.x, p.z) - WATERLINE;
+      const boat = /^boat/.test(m.frame) && !!topo, sway = performance.now() / 1000 + p.x;
+      if (boat) p.y = elevation(topo, p.x, p.z) - WATERLINE + Math.sin(sway * 1.1) * 0.035;
+      m.group.rotation.z = boat ? Math.sin(sway * 0.8) * 0.035 : 0;
+      m.group.rotation.x = boat ? Math.sin(sway * 1.3 + 1) * 0.02 : 0;
       m.group.visible = image.visible;
       m.group.position.copy(p);
       m.group.rotation.y += Math.atan2(Math.sin(m.yaw - m.group.rotation.y), Math.cos(m.yaw - m.group.rotation.y)) * 0.25;
@@ -470,12 +538,9 @@ export class Diorama {
       } else if (this.mounts.has(id)) { this.world.remove(this.mounts.get(id)!.group); this.mounts.delete(id); }
       const bed = st.pillows.get(id);
       if (bed) { who.sleep(bed.x / 16 + 0.5, bed.y / 16 + (bed.upright ? 0.4 : 0.9), t); continue; }
-      who.update(ride && !ride.cycle ? { ...pose, pose: "ride" } : pose, p.x, p.y, p.z, lift, t, dt, burden);
+      who.update(ride && !ride.cycle ? { ...pose, pose: "ride" } : pose, p.x, p.y, p.z, lift, t, dt, burden, id !== "player" && Math.hypot(p.x - this.hero.x, p.z - this.hero.z) < 3.4 ? this.hero : undefined);
       this.carry(who, held, burden);
-      if (id === "player") {
-        const run = pose.pose === "run" || pose.pose === "skid";
-        if (run && t > this.dust && !arc) { this.dust = t + 0.085; this.air.puff(p.x, p.y, p.z + 0.1, "#f6ead0", { size: 0.1, life: 0.42, up: 0.7, spread: 0.7, n: 2 }); }
-      }
+      this.tread(id, who.foot, who.group.position.clone().setY(p.y), who.heading, { run: pose.pose === "run" || pose.pose === "skid", air: arc > 1.5, t });
     }
     for (const [id, who] of this.people) if (who.seen !== this.tick) { this.world.remove(who.group); who.dispose(); this.people.delete(id); const m = this.mounts.get(id); if (m) { this.world.remove(m.group); this.mounts.delete(id); } }
     for (const [id, f] of st.fauna) {
@@ -492,6 +557,8 @@ export class Diorama {
       beast.seen = this.tick;
       this.spot(image, 0, p);
       beast.update(p.x, p.y, p.z, f.facing, f.state, f.scale, t, dt);
+      const pace = this.feet.get(id), moved = pace ? Math.hypot(p.x - pace.x, p.z - pace.z) : 1;
+      if (!pace || moved > 0.34 * f.scale) { this.tread(id, (pace?.foot ?? 0) + 1, p, pace ? Math.atan2(p.x - pace.x, p.z - pace.z) : 0, { run: false, air: false, paw: true, t }); this.feet.set(id, { foot: (pace?.foot ?? 0) + 1, up: false, x: p.x, z: p.z }); }
     }
     for (const [id, b] of this.beasts) if (b.seen !== this.tick) { this.world.remove(b.group); this.beasts.delete(id); }
   }

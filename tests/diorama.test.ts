@@ -7,10 +7,13 @@ import { buildCliffs } from "../src/render/diorama/cliffs";
 import { strew } from "../src/render/diorama/shores";
 import { masonry, type EdgeStyle } from "../src/content/settlements/terraces";
 import type { WorldSetting } from "../src/content/geography/types";
-import { elevation, surfaceHeight, TIER } from "../src/render/diorama/ground";
+import { buildGround, depthInto, elevation, surfaceHeight, swardOf, TIER, WATERLINE } from "../src/render/diorama/ground";
 import { mover } from "../src/render/diorama/movers";
 import { Person } from "../src/render/diorama/people";
-import { plantMould, Press } from "../src/render/diorama/plants";
+import { cover } from "../src/render/diorama/cover";
+import { plantMould, snowed } from "../src/render/diorama/flora";
+import { reliefOf } from "../src/render/diorama/relief";
+import { Press } from "../src/render/diorama/plants";
 import { buildRoom } from "../src/render/diorama/rooms";
 import { thing } from "../src/render/diorama/things";
 import { defaultLiveGraphicsSettings } from "../src/render/live-graphics";
@@ -126,5 +129,36 @@ describe("diorama view", () => {
     expect(lying("tundra")).toMatch(/floe/);
     expect(lying("tropical-woodland")).toMatch(/starfish|scallop|conch|coral/);
     expect(lying("tropical-woodland")).not.toMatch(/floe/);
+  });
+  it("gives each species a form of its own, bare or under snow", () => {
+    const names = ["acacia", "baobab", "banyan", "ceiba", "mangrove", "silver-birch", "riverside-willow", "eucalyptus", "jacaranda", "araucaria", "redwood", "larch", "boreal-spruce", "date-palm", "coconut-palm", "doum-palm", "tree-fern", "banana", "joshua-tree", "quiver-tree", "candelabra-spurge", "saguaro", "prickly-pear", "grass-tree", "understory-tropical-ginger", "understory-sagebrush"], sizes = new Set<number>();
+    for (const n of names) { const m = plantMould(`nature-${n}`, undefined, 0)!; m.parts.forEach(finite); sizes.add(m.parts.reduce((k, g) => k + g.attributes.position.count, 0)); }
+    expect(sizes.size).toBe(names.length);
+    const leafy = plantMould("nature-larch", undefined, 0)!, winter = plantMould("nature-larch-bare", undefined, 0)!;
+    winter.parts.forEach(finite);
+    expect(winter.parts.length).not.toBe(leafy.parts.length);
+    snowed(winter.parts).forEach(finite);
+  });
+  it("lays different ground and undergrowth in every kind of country", () => {
+    const seen = new Set<string>();
+    for (const ecology of ["grassland", "savanna", "temperate-woodland", "boreal-woodland", "tropical-woodland", "wetland", "dry-scrub", "desert", "tundra"] as const) {
+      const cell = (): TopographyCell => ({ height: 0, surface: ecology === "desert" ? "sand" : "grass", rock: "granite", habitat: { ecology } as TopographyCell["habitat"] }), press = new Press(), group = new THREE.Group();
+      for (let i = 0; i < 1600; i++) cover(press, cell, reliefOf(cell), i % 40, Math.floor(i / 40), cell(), "summer");
+      press.flush(group);
+      finite(group);
+      seen.add(group.children.map((m) => m.name.replace(/:\d+$/, "")).sort().filter((n, i, a) => n !== a[i - 1]).join());
+      seen.add(swardOf(cell(), "summer").turf.join());
+    }
+    expect(seen.size).toBe(18);
+  });
+  it("runs the sea up the sand, and bears weight on solid ice", () => {
+    const sea = (ice?: "solid") => (_x: number, y: number): TopographyCell => ({ height: 0, surface: y > 7 ? "water" : "sand", waterVisual: { distance: 7.5 - y, kind: ice ? "lake" : "sea", ecology: "temperate-woodland", shoreWidth: 5, flow: [0, 0], frozenMargin: false, ice } });
+    const build = (near: ReturnType<typeof sea>) => { const g = buildGround(near, 0, 0, "summer"); for (;;) { const s = g.next(); if (s.done) return s.value; } };
+    const group = build(sea()), sheet = group.children.find((m) => m.name === "water") as THREE.Mesh, z = sheet.geometry.attributes.position;
+    finite(group);
+    expect(Math.min(...Array.from({ length: z.count }, (_, i) => z.getZ(i)))).toBeLessThan(6.6);
+    expect(depthInto(sea("solid"), 4.5, 12.5)).toBeLessThan(0);
+    expect(surfaceHeight(sea("solid"), 4.5, 12.5)).toBeCloseTo(-WATERLINE, 5);
+    expect(surfaceHeight(sea(), 4.5, 12.5)).toBeLessThan(-WATERLINE - 0.5);
   });
 });

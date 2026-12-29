@@ -97,10 +97,15 @@ instead of rasterising it.
 | `relief.ts` | Where each altitude step runs, as one smooth line that the ground, rock and coping share |
 | `cliffs.ts` | Built walls where a cell has an `edge`, faced by `masonry()` in `terraces.ts`; also steps up ramps and waterfalls |
 | `crags.ts` | Natural cliffs everywhere else, one shape per `rock`; their break patterns are `WILD` in `clay.ts` |
-| `ground.ts` | Terrain and water, from `topography`: beaches shelve to the waterline, sand and water take the climate's colours |
+| `ground.ts` | Terrain, from `topography`. `SWARDS`, `REGIONS` and `SCAPES` say how each ecology, colourway and landscape feature is painted |
+| `water.ts` | Seas, rivers, lakes and ice. Waves are bands of distance from the shore; `surfGlsl` is shared with the sand they wet |
 | `shores.ts` | Shells, weed, shingle and sea ice along the water, by climate |
 | `swatch.ts` | Turf, earth, setts, stone, straw, boards, plaster and wool, painted by the GPU at start |
-| `plants.ts`, `walls.ts` | Vegetation, crops, bridges, fences, town walls |
+| `leaves.ts`, `flora.ts` | Leaf and bough shapes, and `SPECIES`: a form for every plant the world names |
+| `cover.ts` | What grows between those plants, by ecology and colourway |
+| `plants.ts`, `walls.ts` | Planting a chunk, crops, bridges, fences, town walls |
+| `stir.ts`, `prints.ts` | A patch round the player that is walked through: ripples and bent grass (two small GPU simulations), and footprints |
+| `life.ts` | Butterflies, fish, crabs, fireflies, dragonflies and mist. Decoration only: nothing here is simulated or can be met |
 | `houses.ts`, `solids.ts` | Buildings, read from their own sprites |
 | `rooms.ts` | Interiors, from `interiorOf` |
 | `people.ts`, `beasts.ts`, `movers.ts`, `things.ts` | People from `CharacterAppearance`, animals, vehicles and boats, props |

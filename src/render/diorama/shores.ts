@@ -3,11 +3,12 @@ import type { TopographySample } from "../../core/topography";
 import { ball, block, cone, part, ring, tube } from "./clay";
 import { CHUNK, depthInto, sandColour, surfaceHeight, WATERLINE } from "./ground";
 import { hash, noise } from "./pixels";
-import { place, rock, type Press } from "./plants";
+import { rock } from "./leaves";
+import { place, type Press } from "./plants";
 import { TIER } from "./relief";
 
 const C = (c: string) => new THREE.Color(c);
-type Made = { parts: THREE.BufferGeometry[]; mat: "solid" | "blade"; shadow?: boolean };
+type Made = { parts: THREE.BufferGeometry[]; mat: "solid" | "blade" | "afloat"; shadow?: boolean };
 /** What the sea leaves on a warm beach. */
 const WARM: [string, () => Made][] = [
   ["scallop", () => ({ parts: [-2, -1, 0, 1, 2].map((k) => part(ball(8, 6), k % 2 ? "#ffd9c4" : "#f4a48c", [Math.sin(k * 0.36) * 0.05, 0.02, -Math.cos(k * 0.36) * 0.05], [0, -k * 0.36, 0], [0.024, 0.024, 0.066], 0.5, "#fff3e6")), mat: "solid" })],
@@ -29,9 +30,9 @@ function floe(seed: number): Made {
   const g = new THREE.ExtrudeGeometry(shape, { depth: 0.12, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.045, bevelSegments: 2 });
   g.deleteAttribute("uv");
   g.rotateX(-Math.PI / 2);
-  return { parts: [part(g, "#3f9cc6", [0, -0.05, 0], [0, 0, 0], 1, 0.3, "#d3e4ee")], mat: "solid" };
+  return { parts: [part(g, "#3f9cc6", [0, -0.05, 0], [0, 0, 0], 1, 0.3, "#d3e4ee")], mat: "afloat" };
 }
-const berg = (seed: number): Made => ({ parts: [rock(seed, C("#a9d3e6"), 1.1).scale(0.62, 0.72, 0.5).translate(0, 0.1, 0), part(block(0.5, 0.4, 0.4, 0.2), "#58abd0", [0.42, 0.02, 0.18], [0.1, 0.6, 0.12], 1, 0.4, "#dcebf3")], mat: "solid" });
+const berg = (seed: number): Made => ({ parts: [rock(seed, C("#a9d3e6"), 1.1).scale(0.62, 0.72, 0.5).translate(0, 0.1, 0), part(block(0.5, 0.4, 0.4, 0.2), "#58abd0", [0.42, 0.02, 0.18], [0.1, 0.6, 0.12], 1, 0.4, "#dcebf3")], mat: "afloat" });
 
 /** Whatever lies along the water's edge in one chunk, by climate. */
 export function* strew(near: TopographySample, cx: number, cz: number, press: Press) {

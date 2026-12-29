@@ -1,9 +1,10 @@
 import * as THREE from "three";
 import type { TopographyCell, TopographySample } from "../../core/topography";
 import { clay, part, tube, type Wild } from "./clay";
-import { groundLayer, layAt, sandColour, surfaceHeight, turfColour, WATERLINE } from "./ground";
+import { groundLayer, layAt, surfaceHeight, turfColour, WATERLINE } from "./ground";
 import { hash, noise } from "./pixels";
-import { place, type Press, rock as boulder, turfBlades } from "./plants";
+import { rock as boulder } from "./leaves";
+import { place, type Press, turfBlades } from "./plants";
 import { TIER } from "./relief";
 import { surfaces } from "./swatch";
 
@@ -55,8 +56,8 @@ const CRAGS: Record<Wild, Crag> = {
 export const cragOf = (c: TopographyCell, o?: TopographyCell): Wild => c.rock ?? o?.rock ?? "sandstone";
 export const cragBody = (w: Wild) => CRAGS[w].body;
 /** Loose stones have weathered longer than the face they fell from. */
-export const looseStone = (w: Wild) => CRAGS[w].body.clone().lerp(CRAGS[w].foot, 0.45).lerp(C("#8f8a84"), 0.25);
-const SNOW = C("#eef4fc");
+export const looseStone = (w: Wild) => CRAGS[w].body.clone().lerp(CRAGS[w].foot, 0.45).lerp(C("#9a8f84"), 0.42);
+const SNOW = C("#bccae2");
 const skins = new Map<Wild, THREE.Material>();
 export const cragSkin = (w: Wild) => { let m = skins.get(w); if (!m) skins.set(w, (m = clay({ vertex: true, gloss: true, detail: { ...surfaces().plaster, scale: 0.8, bump: 0.3 }, wild: { rock: w, depth: CRAGS[w].depth, second: CRAGS[w].second } }))); return m; };
 
@@ -68,24 +69,26 @@ const hung = (x: number, y: number, z: number, turn: number, s: [number, number,
 const BRINK: [number, number][] = [[-0.84, -0.03], [-0.7, 0.006], [-0.34, 0.03], [-0.2, 0.05], [-0.08, 0.045], [0.0, -0.05]];
 /** Where the turf gives out, uphill of the line. */
 const worn = (x: number, z: number) => (noise(x * 1.1, z * 1.1, 14) - 0.5) * 0.3 + (noise(x * 4.3, z * 4.3, 12) - 0.5) * 0.09;
-export type Brinks = Map<string, { rock: Rock; sand: THREE.Color; lay: [number, number, number, number]; snow: boolean }>;
-function brink(to: Brinks, near: TopographySample, l: Spot[], top: number, c: TopographyCell, season: string) {
-  const m = l[l.length >> 1], v = layAt(near, m.x - m.nx * 0.45, m.z - m.nz * 0.45), lay = v.map((n) => +(n > 0.5)) as typeof v, sand = sandColour(c), snow = c.surface === "snow", id = `${lay.join()}${sand.getHexString()}${snow}`, t = turfColour(c, season);
+export type Country = (x: number, z: number) => Float32Array;
+export type Brinks = Map<string, { rock: Rock; lay: [number, number, number, number]; snow: boolean }>;
+function brink(to: Brinks, near: TopographySample, l: Spot[], top: number, c: TopographyCell) {
+  const m = l[l.length >> 1], v = layAt(near, m.x - m.nx * 0.45, m.z - m.nz * 0.45), lay = v.map((n) => +(n > 0.5)) as typeof v, snow = c.surface === "snow", id = `${lay.join()}${snow}`, white = new THREE.Color(1, 1, 1);
   let b = to.get(id);
-  if (!b) to.set(id, (b = { rock: new Rock(), sand, lay, snow }));
+  if (!b) to.set(id, (b = { rock: new Rock(), lay, snow }));
   b.rock.strip(BRINK.length, l.length, (i, j) => {
-    const s = l[i], [out, up] = BRINK[j], w = j > 2 ? worn(s.x, s.z) : 0, k = 0.9 + noise(s.x * 0.13, s.z * 0.13, 9) * 0.2;
-    return [s.x + s.nx * (out + w), top + up, s.z + s.nz * (out + w), new THREE.Color(t[0] * k, t[1] * k, t[2] * k), j > 4 ? 0.7 : 1];
+    const s = l[i], [out, up] = BRINK[j], w = j > 2 ? worn(s.x, s.z) : 0;
+    return [s.x + s.nx * (out + w), top + up, s.z + s.nz * (out + w), white, j > 4 ? 0.7 : 1];
   });
 }
 /** Meshes for the brinks, in the ground's own material so there is no seam behind them. */
-export function brinkMeshes(brinks: Brinks) {
-  return [...brinks.values()].map(({ rock, sand, lay, snow }) => {
-    const g = rock.build(), n = g.attributes.normal, count = n.count, v = new THREE.Vector3();
+export function brinkMeshes(brinks: Brinks, country: Country) {
+  return [...brinks.values()].map(({ rock, lay, snow }) => {
+    const g = rock.build(), n = g.attributes.normal, count = n.count, v = new THREE.Vector3(), colour = new Float32Array(count * 3), under = new Float32Array(count * 3), lie = new Float32Array(count * 4), sand = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) { const x = rock.pos[i * 3], z = rock.pos[i * 3 + 2], q = country(x, z), k = 0.9 + noise(x * 0.13, z * 0.13, 9) * 0.2; colour.set([q[0] * k, q[1] * k, q[2] * k], i * 3); under.set(q.subarray(3, 6), i * 3); lie.set(q.subarray(6, 10), i * 4); sand.set(q.subarray(10, 13), i * 3); }
+    for (const [name, a, w] of [["color", colour, 3], ["under", under, 3], ["lie", lie, 4], ["sand", sand, 3]] as const) g.setAttribute(name, new THREE.BufferAttribute(a, w));
     // Turf stays turf as it goes over: the ground's shader turns anything steeper to stone.
     for (let i = 0; i < count; i++) { v.fromBufferAttribute(n, i); v.y = rock.pos[i * 3 + 1] % TIER < 0.04 ? 9 : Math.max(v.y, 0.75); v.normalize(); n.setXYZ(i, v.x, v.y, v.z); }
     g.setAttribute("plot", new THREE.BufferAttribute(new Float32Array(count * 2).fill(0.5), 2));
-    g.setAttribute("sand", new THREE.BufferAttribute(new Float32Array(count * 3).map((_, i) => [sand.r, sand.g, sand.b][i % 3]), 3));
     g.setAttribute("strand", new THREE.BufferAttribute(new Float32Array(count * 3).map((_, i) => [-9, snow ? -1 : 0, rock.gloss[(i / 3) | 0]][i % 3]), 3));
     g.deleteAttribute("gloss");
     return new THREE.Mesh(g, groundLayer(lay));
@@ -103,10 +106,10 @@ export function crag(rock: Rock, brinks: Brinks, press: Press, near: TopographyS
     return [s.x + s.nx * out, y, s.z + s.nz * out, col, wet && low < 0.2 ? 0.5 : 0.1];
   });
   if (crown) {
-    brink(brinks, near, l, top, c, season);
+    brink(brinks, near, l, top, c);
     // Bare rock comes through along the edge, so it reads from every side.
     const cap: [number, number, number][] = [[-0.3, -0.05, 0.8], [-0.17, 0.045, 0.98], [-0.04, 0.085, 1.08], [0.05, 0.05, 1.14], [NaN, -0.06, 1]];
-    rock.strip(cap.length, l.length, (i, j) => { const s = l[i], [a, up, k2] = cap[j], end = at(s, 0, top - 0.06), out = Number.isNaN(a) ? end : Math.min(a, end - 0.02 * (4 - j)), lump = j && j < 4 ? (noise(s.x * 2.6, s.z * 2.6, 15) - 0.5) * 0.08 - (j < 3 ? 0.13 * Math.min(1, Math.max(0, (worn(s.x, s.z) - 0.01) / 0.06)) : 0) : 0; return [s.x + s.nx * out, top + up + lump, s.z + s.nz * out, col.copy(lit).lerp(SNOW, c.surface === "snow" ? 0.8 - j * 0.2 : 0).multiplyScalar(k2), 0.12]; });
+    rock.strip(cap.length, l.length, (i, j) => { const s = l[i], [a, up, k2] = cap[j], end = at(s, 0, top - 0.06), out = Number.isNaN(a) ? end : Math.min(a, end - 0.02 * (4 - j)), lump = j && j < 4 ? (noise(s.x * 2.6, s.z * 2.6, 15) - 0.5) * 0.08 - (j < 3 ? 0.13 * Math.min(1, Math.max(0, (worn(s.x, s.z) - 0.01) / 0.06)) : 0) : 0; return [s.x + s.nx * out, top + up + lump, s.z + s.nz * out, col.copy(lit).lerp(SNOW, c.surface === "snow" ? 0.97 - j * 0.06 : 0).multiplyScalar(k2), 0.12]; });
   }
   const spot = (r: number) => { const t = r * (l.length - 1), a = l[Math.floor(t)], b = l[Math.min(l.length - 1, Math.floor(t) + 1)], f = t % 1; return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, nx: a.nx, nz: a.nz }; }, mid = l[l.length >> 1], r = (n: number) => hash(Math.round(mid.x * 16) + n * 7, Math.round(mid.z * 16) + k * 5, 83 + n);
   if (crown && soft) {
