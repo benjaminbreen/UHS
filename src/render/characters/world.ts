@@ -30,8 +30,23 @@ import { timed } from "../perf-switches";
 import { addPixelTexture, releaseCanvas, releaseTexture } from "../resources";
 import type { CharacterFrameRequest, CharacterFrameResponse } from "./worker";
 
+/** What a figure is doing, for a view that models people instead of drawing their frames. */
+export type PosedFigure = {
+  appearance: CharacterAppearance;
+  pose: CharacterPose;
+  frame: number;
+  /** Eight-way, clockwise from north. */
+  facing: number;
+  prop?: string;
+  age?: number;
+  mood: RestingExpression;
+};
+
 /** Scene-owned frames, retained for backtracking and bounded by texture count. */
 export class WorldCharacters {
+  readonly posed = new Map<string, PosedFigure>();
+  /** Another view is on screen: poses are recorded and no frame is rasterised. */
+  offstage = false;
   private props = new Map<string, CarriedArt>();
   private cache = new Map<
     string,
@@ -295,6 +310,13 @@ export class WorldCharacters {
       this.appearances.set(actor.id, resolved);
     }
     resolved.used = this.scene.time.now;
+    if (this.offstage) {
+      this.posed.set(actor.id, {
+        appearance: resolved.appearance, pose, frame, prop, age: actor.age,
+        facing: actor.facing ?? actor.direction * 2, mood: mood ?? resolved.expression,
+      });
+      return "__DEFAULT";
+    }
     const a = resolved.appearance,
       art = this.carried(prop);
     const expression = mood ?? resolved.expression;
@@ -410,7 +432,8 @@ export class WorldCharacters {
     return entry.key;
   }
   shadow(key: string, phase: LightingId) {
-    const entry = this.cache.get(this.frameSignatures.get(key)!)!;
+    const entry = this.cache.get(this.frameSignatures.get(key)!);
+    if (!entry) return key;
     let texture = entry.shadows.get(phase);
     if (!texture && entry.canvas) {
       texture = `${key}-shadow-${phase}`;

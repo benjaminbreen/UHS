@@ -1,0 +1,78 @@
+/* The Diorama style's interface: the model fills the window and everything else floats on it. */
+:root:root .app[data-visual-style="diorama"] {
+  --toy: ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", "Nunito", "Varela Round", "Quicksand", system-ui, sans-serif;
+  --toy-cream: #fff5dc;
+  --toy-ink: #4a2f1f;
+  position: relative;
+  padding: 0;
+  gap: 0;
+}
+:root:root .app[data-visual-style="diorama"]:has(.desktop-topbar) { grid-template-rows: minmax(0, 1fr) auto; gap: 0; }
+:root:root .app[data-visual-style="diorama"]:has(.desktop-topbar) .world-pane { grid-row: 1; }
+:root:root .app[data-visual-style="diorama"]:has(.desktop-topbar) .sidebar { grid-row: 1; margin: 0; }
+:root:root .app[data-visual-style="diorama"] .workspace { gap: 0; }
+:root:root .app[data-visual-style="diorama"] .world-pane { border: 0; border-radius: 0; box-shadow: none; background: #14204a; }
+:root:root .app[data-visual-style="diorama"] .world-pane::before { display: none; }
+:root:root .app[data-visual-style="diorama"] .game-container { position: absolute; inset: 0; border-radius: 0; background: #14204a; }
+:root:root .app[data-visual-style="diorama"] .game-container canvas { image-rendering: auto; }
+
+.diorama-hud { position: absolute; inset: 0; z-index: 2; pointer-events: none; font-family: var(--toy); }
+.diorama-hearts { position: absolute; left: 22px; top: 18px; display: flex; gap: 3px; filter: drop-shadow(0 2px 0 #0005) drop-shadow(0 4px 8px #0004); }
+.diorama-hearts svg { width: 27px; height: 27px; overflow: visible; }
+.diorama-hearts path { stroke: #3c0f18; stroke-width: 2.2; stroke-linejoin: round; paint-order: stroke; }
+.diorama-hearts .empty { fill: #5a2630b8; }
+.diorama-hearts .full { fill: #f5333f; }
+.diorama-hearts .shine { fill: #ffd5d2; }
+.diorama-hearts[data-low] svg { animation: diorama-beat 0.8s ease-in-out infinite; }
+@keyframes diorama-beat { 50% { transform: scale(1.14); } }
+.diorama-clock { position: absolute; left: 24px; top: 52px; padding: 2px 11px 3px; border-radius: 99px; background: #2a1c1899; color: var(--toy-cream); font-size: 14px; font-weight: 700; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+.diorama-slots { position: absolute; right: 24px; top: 18px; display: flex; align-items: flex-start; gap: 14px; }
+.diorama-slot { position: relative; width: 72px; height: 72px; display: grid; place-items: center; border-radius: 50%; border: 3px solid #fff8e6; background: radial-gradient(circle at 35% 28%, #fff9e8d9, #e9d8b0c7 70%); box-shadow: 0 3px 0 #0003, 0 8px 18px #0004; color: var(--toy-ink); pointer-events: auto; }
+.diorama-slot.small { width: 52px; height: 52px; transition: transform 0.16s cubic-bezier(0.3, 1.8, 0.5, 1); }
+.diorama-slot.small:hover { transform: scale(1.08); }
+.diorama-slot.small:active { transform: scale(0.94); }
+.diorama-slot[data-empty] { opacity: 0.55; }
+.diorama-slot svg { color: var(--toy-ink); }
+.diorama-slot kbd { position: absolute; left: -7px; bottom: -4px; min-width: 25px; height: 25px; display: grid; place-items: center; border-radius: 99px; border: 2px solid #fff8e6; background: var(--toy-ink); color: var(--toy-cream); font: 800 12px var(--toy); }
+.diorama-title { position: absolute; left: 50%; bottom: 23%; translate: -50% 0; padding: 7px 34px 9px; border-radius: 99px; background: #2a1c18b3; color: var(--toy-cream); font-size: 25px; font-weight: 800; letter-spacing: 0.01em; white-space: nowrap; animation: diorama-title 2.6s ease both; }
+@keyframes diorama-title { 0% { opacity: 0; transform: translateY(12px) scale(0.94); } 12%, 78% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-6px); } }
+
+.diorama-tags { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.diorama-tag { position: absolute; left: 0; top: 0; padding: 3px 11px 4px; border-radius: 99px; background: #2a1c18c7; color: var(--toy-cream); font: 700 13px var(--toy, system-ui); white-space: nowrap; will-change: transform; }
+.diorama-tag[data-tone="plot"] { background: #b8322fd9; }
+.diorama-tag[data-tone="kin"] { background: #2f6b4fd9; }
+
+/* Header and footer float free of their bars. */
+:root:root .app[data-visual-style="diorama"] .desktop-topbar { position: absolute; z-index: 6; left: 50%; top: 14px; translate: -50% 0; height: 44px; padding: 0 8px; border-radius: 99px; background: #2a1c18a6; opacity: 0.32; transition: opacity 0.18s; }
+:root:root .app[data-visual-style="diorama"] .desktop-topbar:is(:hover, :focus-within) { opacity: 1; }
+:root:root .app[data-visual-style="diorama"] .desktop-topbar .brand,
+:root:root .app[data-visual-style="diorama"] .desktop-topbar .donate,
+:root:root .app[data-visual-style="diorama"] .topbar-sky { display: none; }
+:root:root .app[data-visual-style="diorama"] .desktop-topbar .header-actions { border: 0; background: none; box-shadow: none; }
+:root:root .app[data-visual-style="diorama"] .desktop-bottom-bar { position: absolute; z-index: 4; left: 0; right: 0; bottom: 0; border: 0; padding: 12px 22px 18px; background: none; box-shadow: none; }
+:root:root .app[data-visual-style="diorama"] .map-controls { top: 106px; right: 24px; height: 36px; border: 0; border-radius: 99px; padding: 0 5px; background: #2a1c1899; color: var(--toy-cream); opacity: 0.55; box-shadow: none; }
+:root:root .app[data-visual-style="diorama"] .map-controls:is(:hover, :focus-within) { opacity: 1; }
+:root:root .app[data-visual-style="diorama"] .prop-prompts > button.key-prompt { height: 44px; padding: 0 20px 1px 6px; gap: 11px; border: 0; border-radius: 99px; background: #2a1c18c7; color: var(--toy-cream); font: 700 16px var(--toy); box-shadow: 0 3px 10px #0003; }
+:root:root .app[data-visual-style="diorama"] .prop-prompts > button.key-prompt kbd { width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 50%; background: #ffd45e; color: var(--toy-ink); font: 800 15px var(--toy); box-shadow: inset 0 -3px 0 #d99a2c; }
+:root:root .app[data-visual-style="diorama"] .desktop-bottom-bar .quick-actions { padding: 0 8px; border-radius: 99px; background: #2a1c1899; }
+:root:root .app[data-visual-style="diorama"] .desktop-bottom-bar .command-input { border: 0; border-radius: 99px; background: #2a1c1899; font-family: var(--toy); }
+:root:root .app[data-visual-style="diorama"] .desktop-bottom-bar .command-input button { border-radius: 50%; }
+:root:root .app[data-visual-style="diorama"] .world-tooltip { padding: 4px 13px 5px; border: 0; border-radius: 99px; background: #2a1c18d9; font: 700 14px var(--toy); }
+:root:root .app[data-visual-style="diorama"] .sidebar { border-radius: 26px 0 0 26px; border: 0; box-shadow: -10px 0 40px #0006; font-family: var(--toy); }
+:root:root .app[data-visual-style="diorama"]:not(.sidebar-hidden) .map-controls { opacity: 0.8; }
+:root:root .app[data-visual-style="diorama"] .plot-card { border: 0; border-image: none; border-radius: 28px; background: #1d1310e0; box-shadow: 0 16px 50px #0007; font-family: var(--toy); }
+:root:root .app[data-visual-style="diorama"] .plot-card * { font-family: var(--toy); image-rendering: auto; }
+:root:root .app[data-visual-style="diorama"] .hud-top { top: 16px; }
+
+@media (max-width: 760px) {
+  .diorama-hearts { left: 14px; top: 12px; }
+  .diorama-hearts svg { width: 22px; height: 22px; }
+  .diorama-clock { left: 14px; top: 40px; }
+  .diorama-slots { right: 12px; top: 10px; gap: 8px; }
+  .diorama-slot { width: 52px; height: 52px; }
+  .diorama-slot.small { display: none; }
+  .diorama-title { font-size: 19px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .diorama-title, .diorama-hearts[data-low] svg { animation: none; }
+}

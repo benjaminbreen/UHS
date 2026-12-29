@@ -16,6 +16,7 @@ import { CharacterPanel } from "./CharacterPanel";
 import { scenarioUrl } from "../content/geography/url";
 import { readQuick } from "./start-mode";
 import "./settings.css";
+import { DioramaHud } from "./DioramaHud";
 import {
   lazy,
   Suspense,
@@ -1130,6 +1131,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       | undefined;
     scene?.applyLiveGraphics(patch);
     if (
+      patch.visualStyle !== undefined ||
       patch.occlusion !== undefined ||
       patch.softGround !== undefined ||
       patch.tiltShift !== undefined ||
@@ -1141,6 +1143,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       try {
         const payload: Record<string, unknown> = {
           paletteV: PALETTE_DEFAULT_VERSION,
+          visualStyle: next.visualStyle,
           occlusion: next.occlusion,
           softGround: next.softGround,
           tiltShift: next.tiltShift,
@@ -1152,6 +1155,35 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
         localStorage.setItem(DISPLAY_SETTINGS_KEY, JSON.stringify(payload));
       } catch {}
   };
+  const diorama = liveGraphics.visualStyle === "diorama";
+  const dioramaView = useRef<{ blur: boolean; dispose(): void } | undefined>(undefined);
+  useEffect(() => {
+    const g = game.current;
+    if (!diorama || !g) return;
+    let left = false, wait = 0;
+    void import("../render/diorama").then(({ mountDiorama }) => {
+      const mount = () => {
+        if (left) return;
+        if (!g.scene?.isActive("world")) { wait = requestAnimationFrame(mount); return; }
+        dioramaView.current = mountDiorama(g.scene.getScene("world") as WorldScene, () => updateLiveGraphics({ visualStyle: "pixel" }));
+        dioramaView.current.blur = liveGraphicsRef.current.tiltShift;
+      };
+      mount();
+    });
+    return () => {
+      left = true;
+      cancelAnimationFrame(wait);
+      dioramaView.current?.dispose();
+      dioramaView.current = undefined;
+    };
+  }, [diorama, runtime]);
+  useEffect(() => {
+    if (dioramaView.current) dioramaView.current.blur = liveGraphics.tiltShift;
+  }, [liveGraphics.tiltShift]);
+  // The model fills the window; the panel is a button away.
+  useEffect(() => {
+    if (!phone) setSidebar(!diorama);
+  }, [diorama, phone]);
   const resetLiveGraphics = () => {
     updateLiveGraphics(defaultLiveGraphicsSettings);
     runtime.setZoom(2);
@@ -1849,6 +1881,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   return (
     <div className={`app ${!sidebar ? "sidebar-hidden" : ""}`}
       data-alt-ui={altUi ? "true" : undefined}
+      data-visual-style={diorama ? "diorama" : undefined}
       data-world-input-blocked={touchBlocked || undefined}
       data-phone-overlay={phone && (sheetOpen ? "sheet" : restOpen ? "rest" : narratorOpen ? "narrator" : undefined)}>
       {!phone && !below && !voyage && <SkyScene className="topbar-sky" weather={weather} lighting={lighting} />}
@@ -2017,6 +2050,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
             aria-label="Playable historical world. WASD or arrows to walk, Shift to run, Space to jump. Hold Space to charge a longer jump; jumping while running clears an extra tile (two to four). F does the action shown on screen — talk, pick up, swing, throw or climb. E does the second action shown, such as putting down what you hold. Up a tree or on a wall, Space with a direction jumps down that side."
             tabIndex={0}
           />
+          {diorama && <DioramaHud runtime={runtime} onBag={() => { runtime.select(); setSideTab("inventory"); setSidebar(true); if (phone) setSheetSnap("half"); }} onMap={() => setModal("map")} />}
           <ReadingToast runtime={runtime} look={storyLook} heard={!active || covered || touchBlocked || p.dead || gamingOpen || runtime.passing || runtime.held ? undefined : reading} />
           {card && !covered && (
             <PlotCard
@@ -4189,6 +4223,20 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                         <Plus size={17} />
                       </button>
                     </div>
+                  </div>
+                  <div className="settings-row">
+                    <span>
+                      Visual style
+                      <small> Diorama draws the same world as a lit 3D model. Experimental</small>
+                    </span>
+                    <select
+                      aria-label="Visual style"
+                      value={liveGraphics.visualStyle}
+                      onChange={(e) => updateLiveGraphics({ visualStyle: e.target.value as LiveGraphicsSettings["visualStyle"] })}
+                    >
+                      <option value="pixel">Pixel art</option>
+                      <option value="diorama">Diorama (3D)</option>
+                    </select>
                   </div>
                   <label className="settings-row">
                     <span>

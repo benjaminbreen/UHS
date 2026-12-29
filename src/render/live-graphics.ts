@@ -21,8 +21,11 @@ export type TreePalette =
 export type LitterPalette = "none" | "woodland" | "grassland" | "mixed";
 
 export type FrameCap = 30 | 60;
+/** `diorama` draws the same world as a lit 3D model. */
+export type VisualStyle = "pixel" | "diorama";
 
 export type LiveGraphicsSettings = {
+  visualStyle: VisualStyle;
   frameCap: FrameCap;
   roundPixels: boolean;
   occlusion: boolean;
@@ -189,6 +192,7 @@ export const PALETTE_PRESETS: PalettePreset[] = [
 ];
 
 export const defaultLiveGraphicsSettings: LiveGraphicsSettings = {
+  visualStyle: "pixel",
   frameCap: 60,
   roundPixels: true,
   occlusion: false,
@@ -268,6 +272,7 @@ export const STORED_DISPLAY_NUMBERS = [
 
 export function storedDisplaySettings() {
   const settings = {
+    visualStyle: defaultLiveGraphicsSettings.visualStyle,
     occlusion: defaultLiveGraphicsSettings.occlusion,
     softGround: defaultLiveGraphicsSettings.softGround,
     tiltShift: defaultLiveGraphicsSettings.tiltShift,
@@ -293,6 +298,7 @@ export function storedDisplaySettings() {
     const stored = JSON.parse(localStorage.getItem(DISPLAY_SETTINGS_KEY) ?? "null");
     for (const key of ["occlusion", "tiltShift", "roundPixels", "softGround"] as const)
       if (typeof stored?.[key] === "boolean") settings[key] = stored[key];
+    if (stored?.visualStyle === "diorama") settings.visualStyle = "diorama";
     // Saved bloom, haze and pop values give way to the new defaults once when the version is bumped.
     const currentVersion = (stored?.paletteV ?? 0) >= PALETTE_DEFAULT_VERSION;
     if (typeof stored?.paletteGrade === "boolean" && currentVersion)
@@ -316,6 +322,9 @@ export function storedDisplaySettings() {
     // `?ground=soft` or `?ground=classic` decides it for one visit, for screenshots.
     const ground = new URLSearchParams(location.search).get("ground");
     if (ground) settings.softGround = ground === "soft";
+    // `?style=diorama` or `?style=pixel`, likewise.
+    const style = new URLSearchParams(location.search).get("style");
+    if (style === "diorama" || style === "pixel") settings.visualStyle = style;
   } catch {}
   return settings;
 }

@@ -948,6 +948,28 @@ export class WorldScene extends Phaser.Scene {
   private shipView?: ShipView;
   /** The view of a fair's, palace's, tomb's or prison's area: the kinds walked from area to area. */
   private areaView?: FairView | TombView | PrisonView;
+  /** The live state another view of this scene draws from. It reads and never writes. */
+  stage() {
+    return {
+      runtime: this.runtime, entities: this.entities, humans: this.humanActors, fauna: this.faunaSprites,
+      posed: this.characters?.posed, held: this.heldSprites, lamps: this.streetLights, fires: this.fires,
+      season: this.season, weather: this.weather, snow: this.snow, carried: (prop: string) => this.characters?.carried(prop),
+      traders: this.traders, cast: this.castPeople, relations: this.relationshipLabels, guide: this.guideAt,
+      target: this.targetShown ? this.targetCell : undefined, pillows: this.pillows, hearthLit: (id: string) => this.hearthLit(id),
+      phone: phoneLayout(), aiming: !!this.launcher() || this.aimStarted !== undefined || /^(throwing-stick|harpoon)$/.test(this.runtime.engine.state.player.heldItem ?? ""),
+      blocked: this.modalOpen,
+      hover: (id: string | undefined, x: number, y: number) => id ? this.showHover(id, { x, y } as Phaser.Input.Pointer) : this.hideHover(),
+      frame: (name: string) => {
+        const key = this.texture(name);
+        return key !== "__DEFAULT" && this.textures.get(key).has(name) ? this.textures.getFrame(key, name) : undefined;
+      },
+    };
+  }
+  /** Keep simulating, hearing and steering, but leave the drawing to another view. */
+  setOffstage(on: boolean) {
+    if (this.characters) this.characters.offstage = on;
+  }
+
   /** A space that draws and lights itself: a generated room or a cave. */
   private selfLit(space: string) {
     const e = this.runtime.engine;

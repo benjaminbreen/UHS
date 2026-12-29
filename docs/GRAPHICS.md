@@ -44,6 +44,7 @@ Outdoor play uses a mild tilt-shift by default. A broad band around the player s
 | Prop art | `scripts/art/props_b/`, built by `npm run art:props` ([PROP_ART.md](PROP_ART.md)) |
 | Shadows | `scripts/art/shadows.py` |
 | The scene | `src/render/WorldScene.ts`: one Phaser scene for gameplay and the labs |
+| The optional 3D view of the scene | `src/render/diorama/` (see below) |
 
 `npm run art` rebuilds the building atlases into `public/packs/`. Generated
 atlases and models are committed, so playing and building need no Python.
@@ -75,6 +76,45 @@ band changes, with no runtime image processing.
 Colour treatment multiplies existing pixels; lit and shaded planes are baked
 into sprites. Improve silhouettes and material planes before reaching for a
 more elaborate renderer.
+
+## Diorama style (experimental, off by default)
+
+Settings → Visual style → Diorama draws the same world as a lit 3D model, in
+the manner of the 2019 *Link's Awakening* remake. `?style=diorama` turns it on
+for one visit. Players on the pixel style never download it: `App.tsx` imports
+`src/render/diorama/` only when it is chosen.
+
+It is a view, not a second game. `WorldScene` keeps running and still decides
+everything on screen: movement, jumps, schedules, poses, sound, input. The
+diorama reads `WorldScene.stage()` once a frame and never writes to the world.
+While it is up the scene draws nothing, and `WorldCharacters` records each pose
+instead of rasterising it.
+
+| File | Builds |
+|---|---|
+| `index.ts` | The view: camera shots, streaming, picking, lamps, when to hand back to 2D |
+| `lens.ts` | The camera rig, and the picture after it: contact shade, tilt-shift, bloom, tone |
+| `ground.ts`, `swatch.ts` | Terrain and water, from `topography` |
+| `plants.ts`, `walls.ts` | Vegetation, crops, ledges, bridges, fences, town walls |
+| `houses.ts`, `solids.ts` | Buildings, read from their own sprites |
+| `rooms.ts` | Interiors, from `interiorOf` |
+| `people.ts`, `beasts.ts`, `movers.ts`, `things.ts` | People from `CharacterAppearance`, animals, vehicles and boats, props |
+| `clay.ts`, `sky.ts`, `air.ts`, `marks.ts` | The shared material, light by the hour, weather and dust, name tags |
+
+No 3D asset is stored. Building façades are drawn square on, so `houses.ts`
+finds the eave in the sprite, lifts frames and sinks openings into real relief,
+takes windows from the `-glow` frame, and folds the roof from its outline.
+Colours come from the sprites throughout, so a new building or prop appears
+here without extra work. A prop with no builder is turned or padded from its
+outline.
+
+The scene takes over again, in pixels, wherever there is no model yet: caves,
+sewers, mines, tombs, fairs and ship interiors, and at the wheel of a car or on
+a cycle. An error in the view also returns the player to the pixel style.
+
+The interface skin is `src/ui/diorama.css` and `DioramaHud.tsx`.
+`tests/diorama.test.ts` checks that every garment, hat, pose and piece of
+furniture still has a model.
 
 ## Checks
 
