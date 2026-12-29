@@ -3,24 +3,16 @@ import type { TopographyCell, TopographySample } from "../../core/topography";
 import { waterDistance } from "../../core/water-field";
 import { lampGlsl, lampUniforms, shared } from "./clay";
 import { noise } from "./pixels";
+import { elevation, reliefOf, sameGround, TIER } from "./relief";
 import { groundSwatches, ripples } from "./swatch";
 
 /** Tiles on a chunk's side, and mesh vertices per tile. */
 export const CHUNK = 16;
 const FINE = 4, TEXELS = 8;
-/** One altitude step in model units; a tile is one unit wide. */
-export const TIER = 1;
 const PAD = 4;
 
 export type Land = { sample: TopographySample; season: string };
 type RGB = [number, number, number];
-
-export function elevation(sample: TopographySample, x: number, z: number) {
-  const tx = Math.floor(x), tz = Math.floor(z), c = sample(tx, tz);
-  if (!c) return 0;
-  const fx = x - tx, fz = z - tz;
-  return (c.height + (c.ramp ? { n: 1 - fz, e: fx, s: fz, w: 1 - fx }[c.ramp] : 0)) * TIER;
-}
 
 const GRASS: Record<string, RGB> = {
   default: [0.14, 0.285, 0.075], lush: [0.09, 0.25, 0.08], dry: [0.5, 0.47, 0.13], savanna: [0.68, 0.6, 0.2], desert: [0.86, 0.68, 0.4],
@@ -49,6 +41,7 @@ export function layAt(near: TopographySample, x: number, z: number) {
 /** What is laid on a cell: r earth, g paving, b sand, a tilled soil. */
 function laid(c: TopographyCell | undefined, x: number, z: number): [number, number, number, number] {
   if (!c) return [0, 0, 0, 0];
+  if (c.ramp && c.surface !== "sand") return [1, 0, 0, 0];
   if (c.feature === "field" || c.field) return c.field?.garden || c.surface === "soil" || c.field ? [0, 0, 0, 1] : [0, 0, 0, 0];
   if (isPaved(c)) return [0, 1, 0, 0];
   for (const s of c.pathArt ?? []) {
@@ -108,7 +101,7 @@ function groundMaterial(splat: THREE.Texture) {
         c = mix(c, uSoil * earthy * (0.92 + row * 0.2), w.a); bump = mix(bump, normalize(earthN + vec3(0.0, cos(vWorld.z * 12.566) * 0.75, 0.0)), w.a);
         if (w.g > 0.0) { vec3 flagN = texture2D(tFlagN, g * 0.2).xyz * 2.0 - 1.0; c = mix(c, uFlag * texture2D(tFlag, g * 0.2).rgb * 1.18, w.g); bump = mix(bump, flagN, w.g); gRough = mix(gRough, 0.6, w.g); }
         // Faces: the same stone whichever way they look.
-        float steep = smoothstep(0.86, 0.68, slope.y);
+        float steep = smoothstep(0.6, 0.42, slope.y);
         if (steep > 0.0) {
           vec2 f = abs(slope.x) > abs(slope.z) ? vec2(vWorld.z, vWorld.y) : vec2(vWorld.x, vWorld.y);
           vec3 stone = texture2D(tRock, f * vec2(0.22, 0.3)).rgb * uRock * (0.78 + 0.3 * fract(vWorld.y + 0.02));
@@ -172,10 +165,12 @@ function waterMaterial() {
 export function patch(sample: TopographySample, cx: number, cz: number) {
   const n = CHUNK + PAD * 2, cells: (TopographyCell | undefined)[] = [];
   for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) cells.push(sample(cx * CHUNK + x - PAD, cz * CHUNK + z - PAD));
-  return (x: number, z: number) => {
+  const near = (x: number, z: number) => {
     const i = x - cx * CHUNK + PAD, j = z - cz * CHUNK + PAD;
     return i < 0 || j < 0 || i >= n || j >= n ? sample(x, z) : cells[j * n + i];
   };
+  sameGround(near, sample);
+  return near;
 }
 const wet = (c?: TopographyCell) => !!c && (c.surface === "water" || !!c.bridge || !!c.pier) && !c.dryChannel;
 /** Shore distance into the water, 0 or less on land. */
@@ -199,25 +194,25 @@ function edgeDistance(near: TopographySample, x: number, z: number) {
     }
   return best;
 }
-const RING = [[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3], [0.21, 0.21], [-0.21, 0.21], [0.21, -0.21], [-0.21, -0.21]];
 const ease = (t: number) => t * t * (3 - 2 * t);
-/** The surface as modelled: steps become short rounded banks and water lies in a bed. */
+/** The surface as modelled: steps fall sharply behind their rock, and water lies in a bed. */
 export function surfaceHeight(near: TopographySample, x: number, z: number) {
-  let lo = Infinity, hi = -Infinity, sum = 0;
-  for (const [dx, dz] of RING) {
-    const e = elevation(near, x + dx, z + dz);
-    lo = Math.min(lo, e);
-    hi = Math.max(hi, e);
-    sum += e;
-  }
-  const t = hi - lo > 0.3 ? ease(ease((sum / RING.length - lo) / (hi - lo))) : (sum / RING.length - lo) / Math.max(1e-6, hi - lo);
-  let y = hi > lo ? lo + (hi - lo) * t : lo;
+  const relief = reliefOf(near), tx = Math.floor(x), tz = Math.floor(z);
+  let y = relief.height(x, z);
   const d = depthInto(near, x, z);
   if (d > -0.35) y -= 0.16 * ease(Math.min(1, (d + 0.35) / 0.35)) + Math.min(1.1, Math.max(0, d) * 0.5);
-  const c = near(Math.floor(x), Math.floor(z));
-  if (c?.surface === "grass" && hi === lo && d < -1) y += (noise(x * 0.35, z * 0.35, 5) - 0.5) * 0.12;
+  // A lawn is never quite flat.
+  if (d < -1 && near(tx, tz)?.surface === "grass" && relief.level(tx, tz)) y += (noise(x * 0.35, z * 0.35, 5) - 0.5) * 0.12 * Math.min(1, edgeOf(relief, tx, tz, x, z) * 1.5);
   return y;
 }
+/** How far a point is from any tile that is not level, up to one. */
+function edgeOf(relief: ReturnType<typeof reliefOf>, tx: number, tz: number, x: number, z: number) {
+  let best = 1;
+  for (const [i, j, d] of [[1, 0, tx + 1 - x], [-1, 0, x - tx], [0, 1, tz + 1 - z], [0, -1, z - tz]] as const) if (d < best && !relief.level(tx + i, tz + j)) best = d;
+  for (const [i, j] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) if (!relief.level(tx + i, tz + j)) best = Math.min(best, Math.hypot(i > 0 ? tx + 1 - x : x - tx, j > 0 ? tz + 1 - z : z - tz));
+  return best;
+}
+export { elevation, TIER };
 export const WATERLINE = 0.2;
 
 /** Yields every few rows, so a chunk is laid over several frames. */

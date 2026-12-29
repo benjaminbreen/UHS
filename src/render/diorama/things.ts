@@ -51,6 +51,11 @@ function make(n: string, art: Pixels | undefined): Model {
     return one(out);
   }
   if (/pitch|market-(counter|display)|stall|counter|booth/.test(n)) return one(stall(W, tones, vivid, seed, H > 1.7 || /pitch/.test(n)));
+  if (/prop-stick|(^|-)branch(-|$)/.test(n)) {
+    // A fallen branch: a crooked limb, two twigs and a leaf or two still on.
+    const bark = new THREE.Color("#8a5d38"), pale = new THREE.Color("#b98552"), limb = (x: number, z: number, l: number, r: number, turn: number, up: number) => part(tube(0.72, 1, 9), bark, [x, r + 0.01 + Math.sin(up) * l * 0.5, z], [0, turn, Math.PI / 2 - up], [r, l, r], 0.15, pale);
+    return one([limb(-0.24, 0, 0.56, 0.06, 0.12, 0), limb(0.24, -0.03, 0.52, 0.048, -0.22, 0.05), limb(0.14, 0.13, 0.32, 0.03, -0.95, 0.12), limb(-0.12, -0.12, 0.26, 0.026, 0.9, 0.16), part(ball(8, 6), "#6fae45", [0.27, 0.11, 0.24], [0.4, 0.6, 0.2], [0.09, 0.015, 0.05], 0.2), part(ball(8, 6), "#8cc255", [0.5, 0.1, 0.04], [0.2, -0.5, 0.3], [0.085, 0.015, 0.045], 0.2)]);
+  }
   if (/crate|chest|box|coffer|bale|trunk/.test(n)) {
     const w = Math.min(1.1, W * 0.9), h = Math.min(0.9, H * 0.58), d = Math.min(0.8, w * 0.8), out = [part(block(w, h, d, 0.08), c.clone().multiplyScalar(0.86), [0, h / 2, 0], [0, 0, 0], 1, 0.2, c)];
     if (/bale/.test(n)) for (const x of [-0.25, 0.25]) out.push(part(block(0.06, h * 1.05, d * 1.06, 0.3), "#8a6a3a", [x * w, h / 2, 0]));

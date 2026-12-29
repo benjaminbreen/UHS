@@ -94,9 +94,11 @@ instead of rasterising it.
 |---|---|
 | `index.ts` | The view: camera shots, streaming, picking, lamps, when to hand back to 2D |
 | `lens.ts` | The camera rig, and the picture after it: contact shade, tilt-shift, bloom, tone |
+| `relief.ts` | Where each altitude step runs, as one smooth line that the ground, rock and coping share |
+| `cliffs.ts` | Rock faces, coping, end stones, steps up ramps and waterfalls along those lines; stone by `rock` and `edge` |
 | `ground.ts` | Terrain and water, from `topography` |
 | `swatch.ts` | Turf, earth, setts, stone, straw, boards, plaster and wool, painted by the GPU at start |
-| `plants.ts`, `walls.ts` | Vegetation, crops, ledges, bridges, fences, town walls |
+| `plants.ts`, `walls.ts` | Vegetation, crops, bridges, fences, town walls |
 | `houses.ts`, `solids.ts` | Buildings, read from their own sprites |
 | `rooms.ts` | Interiors, from `interiorOf` |
 | `people.ts`, `beasts.ts`, `movers.ts`, `things.ts` | People from `CharacterAppearance`, animals, vehicles and boats, props |

@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import type { TopographyCell, TopographySample } from "../../core/topography";
 import { ball, block, clay, join, part, ring, tube } from "./clay";
-import { CHUNK, elevation, layAt, surfaceHeight, TIER, turfColour } from "./ground";
+import { CHUNK, elevation, layAt, surfaceHeight, turfColour } from "./ground";
+import { reliefOf } from "./relief";
 import { bodyColour, bounds, hash, lum, palette, seedOf, toy, type Pixels } from "./pixels";
 
 export type Mould = { geo: THREE.BufferGeometry; mat: THREE.Material; shadow: boolean; /** What casts the shadow, where the model is too fine to. */ cast?: THREE.BufferGeometry };
@@ -104,6 +105,9 @@ function trunk(h: number, r: number, bark: THREE.Color, lean = 0) {
 const greens = (p: Pixels | undefined, dark: string, light: string): [THREE.Color, THREE.Color] => {
   if (!p) return [new THREE.Color(dark), new THREE.Color(light)];
   const b = bounds(p), leafy = palette(p, { l: b.l, r: b.r, t: b.t, b: b.t + Math.ceil((b.b - b.t) * 0.6) }, 26).filter((o) => o.n > 5 && Math.max(...o.c) - Math.min(...o.c) > 34 && !(o.c[0] > o.c[1] * 1.12 && o.c[0] < 150)).sort((x, y) => lum(x.c) - lum(y.c));
+  // Bark and blossom share the upper sprite with the leaves; where green is a fair part of it, green is the leaf.
+  const green = leafy.filter((o) => o.c[1] > o.c[0] * 0.92 && o.c[1] > o.c[2]), sum = (l: typeof leafy) => l.reduce((n, o) => n + o.n, 0);
+  if (green.length > 1 && sum(green) > sum(leafy) * 0.35) leafy.splice(0, leafy.length, ...green);
   if (leafy.length < 2) return [new THREE.Color(dark), new THREE.Color(light)];
   const lo = leafy[Math.floor(leafy.length * 0.2)].c, hi = leafy[Math.floor(leafy.length * 0.8)].c;
   return [toy(lo, 1.25, 0.82), toy(hi, 1.22, 1.02)];
@@ -321,14 +325,15 @@ export type Garden = {
 };
 /** Everything growing, lying or laid along a ledge in one chunk. Returns what it could not model. */
 export function* dress(near: TopographySample, cx: number, cz: number, g: Garden, group: THREE.Group) {
-  const press = new Press(), rest: { sprite: string; id: string; x: number; z: number }[] = [];
+  const relief = reliefOf(near), press = new Press(), rest: { sprite: string; id: string; x: number; z: number }[] = [];
   for (let z = cz * CHUNK; z < (cz + 1) * CHUNK; z++) {
     yield;
     for (let x = cx * CHUNK; x < (cx + 1) * CHUNK; x++) {
       const c = near(x, z);
       if (!c) continue;
+      const flat = relief.level(x, z), clear = (px: number, pz: number) => flat || !relief.rocky(x + px, z + pz);
       const r = (k: number) => hash(x, z, k), d = g.decoration(x, z), y = (dx: number, dz: number) => surfaceHeight(near, x + dx, z + dz);
-      if (d) {
+      if (d && !(/grass-tuft|fungi|low-|flower/.test(d.sprite) && !clear(0.5, 0.5))) {
         const tuft = /grass-tuft/.test(d.sprite), px = 0.5 + (tuft ? (r(1) - 0.5) * 0.4 : (r(1) - 0.5) * 0.16), pz = 0.5 + (tuft ? (r(2) - 0.5) * 0.4 : 0.08);
         const name = g.season === "autumn" || g.season === "spring" || g.season === "winter" ? seasonal(d.sprite, g) : d.sprite, variant = Math.floor(r(3) * 3), size = tuft ? 0.8 + r(4) * 0.35 : 0.9 + r(4) * 0.22;
         const turf = tuft ? turfColour(c, g.season) : undefined;
@@ -343,6 +348,7 @@ export function* dress(near: TopographySample, cx: number, cz: number, g: Garden
         cropCount.set(key, n);
         for (let i = 0; i < n; i++) {
           const a = n === 1 ? 0.5 : n === 2 ? 0.25 + i * 0.5 : 0.25 + (i % 2) * 0.5, b = n === 1 || n === 2 ? 0.5 : 0.25 + (i >> 1) * 0.5;
+          if (!clear(a, b)) continue;
           press.put(key, () => { const m = cropMould(f.crop, stage)!; return { parts: m.parts, mat: "crop" }; }, place(x + a + (r(i + 20) - 0.5) * 0.1, y(a, b) - 0.02, z + b, r(i + 30) * 6.28, 0.88 + r(i + 40) * 0.24), new THREE.Color().setScalar(0.92 + r(i + 50) * 0.16));
         }
       }
@@ -351,13 +357,13 @@ export function* dress(near: TopographySample, cx: number, cz: number, g: Garden
         const turf = turfColour(c, g.season), bare = c.pathArt?.length;
         for (let i = 0; i < 2; i++) if (r(60 + i) < (bare ? 0.08 : 0.26)) {
           const px = r(62 + i), pz = r(64 + i);
+          if (!clear(px, pz)) continue;
           press.put("sprig", sprig, place(x + px, y(px, pz) - 0.02, z + pz, r(66 + i) * 6, 0.75 + r(68 + i) * 0.6), new THREE.Color(turf[0] * 1.02, turf[1] * 1.05, turf[2]));
         }
-        if (g.season !== "winter" && !bare && c.surface !== "dry" && hash(x >> 2, z >> 2, 71) < 0.3 && r(72) < 0.2) press.put(`bloom${Math.floor(hash(x >> 2, z >> 2, 73) * 5)}`, () => ({ parts: flowers(Math.floor(hash(x >> 2, z >> 2, 73) * 5)), mat: "blade", shadow: false }), place(x + r(74), y(r(74), r(75)), z + r(75), r(76) * 6, 0.9 + r(77) * 0.4));
+        if (g.season !== "winter" && !bare && c.surface !== "dry" && hash(x >> 2, z >> 2, 71) < 0.3 && r(72) < 0.2 && clear(r(74), r(75))) press.put(`bloom${Math.floor(hash(x >> 2, z >> 2, 73) * 5)}`, () => ({ parts: flowers(Math.floor(hash(x >> 2, z >> 2, 73) * 5)), mat: "blade", shadow: false }), place(x + r(74), y(r(74), r(75)), z + r(75), r(76) * 6, 0.9 + r(77) * 0.4));
       }
       if (g.season !== "winter" || c.surface !== "snow") fringe(press, near, x, z, c, g.season, y);
-      if (c.surface === "soil" && !c.field && r(80) < 0.07) press.put("pebble", () => ({ parts: [rock(9, new THREE.Color("#d9c3a0"))], mat: "solid", shadow: false }), place(x + r(81), y(r(81), r(82)) + 0.01, z + r(82), r(83) * 6, 0.05 + r(84) * 0.06));
-      ledge(press, near, x, z, c, r);
+      if (c.surface === "soil" && !c.field && r(80) < 0.07 && clear(r(81), r(82))) press.put("pebble", () => ({ parts: [rock(9, new THREE.Color("#d9c3a0"))], mat: "solid", shadow: false }), place(x + r(81), y(r(81), r(82)) + 0.01, z + r(82), r(83) * 6, 0.05 + r(84) * 0.06));
       if (c.bridge || c.pier) deck(press, near, x, z, c, r);
     }
   }
@@ -365,6 +371,8 @@ export function* dress(near: TopographySample, cx: number, cz: number, g: Garden
   press.flush(group);
   return rest;
 }
+/** A few short blades, lit as the ground is. */
+export const turfBlades = () => [0, 1, 2, 3, 4, 5].map((k) => { const b = blade((k - 2.5) * 0.045, (k % 2) * 0.02, 0.13 + (k % 3) * 0.045, 0.06, 0.05 + (k % 3) * 0.03, (k - 2.5) * 0.3, new THREE.Color(0.45, 0.45, 0.45), new THREE.Color(1.3, 1.24, 1.1), 0.03, 2); const n = b.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, n.getX(i) * 0.25, 0.95, n.getZ(i) * 0.25); return b; });
 /** Turf spilling over the edge of whatever is laid beside it. */
 function fringe(press: Press, near: TopographySample, x: number, z: number, c: TopographyCell, season: string, y: (dx: number, dz: number) => number) {
   if (c.surface === "water" || c.bridge || c.field) return;
@@ -375,7 +383,7 @@ function fringe(press: Press, near: TopographySample, x: number, z: number, c: T
   const turf = turfColour(c, season), tint = new THREE.Color(turf[0] * 1.05, turf[1] * 1.08, turf[2]);
   for (let i = 0; i < 20; i++) {
     const px = hash(x * 31 + i, z, 91), pz = hash(x, z * 31 + i, 92);
-    if (bare(x + px, z + pz)) continue;
+    if (bare(x + px, z + pz) || reliefOf(near).rocky(x + px, z + pz)) continue;
     for (const [dx, dz] of [[0, 0.12], [0.12, 0], [-0.12, 0], [0, -0.12]]) if (bare(x + px + dx, z + pz + dz)) {
       press.put("fringe", () => { const parts = [0, 1, 2, 3, 4].map((k) => blade((k - 2) * 0.05, 0, 0.11 + (k % 2) * 0.05, 0.075, 0.1 + (k % 3) * 0.035, (k - 2) * 0.24, new THREE.Color(0.55, 0.55, 0.55), new THREE.Color(1.12, 1.08, 1), 0.02, 2)); for (const b of parts) { const n = b.attributes.normal; for (let k = 0; k < n.count; k++) n.setXYZ(k, n.getX(k) * 0.2, 0.96, n.getZ(k) * 0.2); } return { parts, mat: "blade", shadow: false }; }, place(x + px, y(px, pz) - 0.015, z + pz, Math.atan2(dx, dz) + (hash(i, x, 93) - 0.5) * 0.7, 0.8 + hash(i, z, 94) * 0.55), tint);
       break;
@@ -395,17 +403,6 @@ const seasonal = (sprite: string, g: Garden) => {
   return g.sprite(name) ? name : sprite;
 };
 const N4 = [[0, -1, 0], [1, 0, 1], [0, 1, 0], [-1, 0, 1]] as const;
-/** Capstones where ground drops away: cut slabs in a town, broken rock in the open. */
-function ledge(press: Press, near: TopographySample, x: number, z: number, c: TopographyCell, r: (k: number) => number) {
-  if (c.ramp || c.surface === "water") return;
-  for (const [i, [dx, dz, along]] of N4.entries()) {
-    const n = near(x + dx, z + dz);
-    if (!n || n.height >= c.height || n.ramp && n.height + 1 >= c.height) continue;
-    const built = !!(c.edge ?? n.edge) || c.feature === "paving" || !!c.pavement, top = c.height * TIER, ex = x + 0.5 + dx * 0.43, ez = z + 0.5 + dz * 0.43;
-    if (built) press.put("slab", () => ({ parts: [part(block(1.0, 0.36, 0.58, 0.32), "#cdbb98", [0, 0, 0.02], [0, 0, 0], 1, 0.3, "#f3e6c8")], mat: "solid" }), place(ex, top - 0.02, ez, along ? Math.PI / 2 : 0, [0.96 + r(i) * 0.05, 0.92 + r(i + 4) * 0.2, 1]), new THREE.Color().setScalar(0.88 + r(i + 8) * 0.14));
-    else if (r(i + 12) < 0.72) press.put(`crag${Math.floor(r(i + 16) * 3)}`, () => ({ parts: [rock(40 + Math.floor(r(i + 16) * 3), new THREE.Color("#b49a7c"), 0.8)], mat: "solid" }), place(ex + (r(i + 20) - 0.5) * 0.3, top - 0.18 - r(i + 24) * 0.25, ez + (r(i + 28) - 0.5) * 0.3, r(i + 32) * 6, [0.42 + r(i + 36) * 0.24, 0.3 + r(i + 40) * 0.2, 0.36 + r(i + 44) * 0.16]), new THREE.Color().setScalar(0.85 + r(i + 48) * 0.2));
-  }
-}
 function deck(press: Press, near: TopographySample, x: number, z: number, c: TopographyCell, r: (k: number) => number) {
   const over = (dx: number, dz: number) => { const n = near(x + dx, z + dz); return !!n && n.surface === "water" && !n.bridge && !n.pier; }, y = elevation(near, x + 0.5, z + 0.5);
   const along = over(0, -1) || over(0, 1), stone = c.feature === "paving" || !!c.pavement;

@@ -15,6 +15,13 @@ export const shared = {
 };
 /** Lamplight, as a painter would: warm, soft-edged, and free when nothing is lit. */
 export const LAMPS = 5;
+/** Distance to the nearest joint, and each block's own number. */
+const CARVE = `
+  float rnd(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+  vec4 carve(vec3 p) { p += 0.13 * vec3(sin(p.y * 3.1 + p.z * 2.3), sin(p.x * 2.7 - p.z * 2.1), sin(p.y * 2.9 - p.x * 1.9)); vec3 i = floor(p); float a = 9.0, b = 9.0, id = 0.0;
+    for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec3 c = i + vec3(float(x), float(y), float(z)), q = c + 0.5 + (vec3(rnd(c), rnd(c + 17.3), rnd(c + 41.7)) - 0.5) * vec3(0.72, 0.5, 0.72); float d = distance(p, q); if (d < a) { b = a; a = d; id = rnd(c + 7.7); } else if (d < b) b = d; }
+    return vec4(b - a, id, 0.0, 0.0); }
+  float swell(float s) { float k = clamp(s * 2.1, 0.0, 1.0); return sqrt(1.0 - (1.0 - k) * (1.0 - k)); }`;
 export const lampUniforms = { uLamp: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4()) }, uLamps: { value: 0 } };
 export const lampGlsl = `uniform vec4 uLamp[${LAMPS}]; uniform int uLamps;
   vec3 lamplight(vec3 at, vec3 n, vec3 paint) { vec3 sum = vec3(0.0); for (int i = 0; i < ${LAMPS}; i++) { if (i >= uLamps) break; vec3 l = uLamp[i].xyz - at; float d = length(l), near = max(0.0, 1.0 - d / 6.5); sum += (0.25 + 0.75 * max(0.0, dot(n, (viewMatrix * vec4(l / max(d, 0.001), 0.0)).xyz))) * near * near * uLamp[i].w / (0.55 + d * d * 0.42); } return paint * sum * vec3(1.0, 0.6, 0.27); }`;
@@ -28,6 +35,8 @@ type Opt = {
   /** Takes settled snow on what faces up. */
   snow?: boolean;
   double?: boolean;
+  /** Cut into rounded blocks of this size, with fine dark joints, by position in the world. */
+  carved?: { grain: [number, number, number]; depth: number; soft?: number };
   /** A texture laid on by world position, so it runs true across every piece. */
   detail?: { map: THREE.Texture; relief: THREE.Texture; scale: number; bump?: number; /** Boards to a tile, each cut from its own part of the tree. */ boards?: number };
   /** Thin enough for light to come through: leaves and blades. */
@@ -77,13 +86,16 @@ export function clay(o: Opt = {}) {
     // A leaf is lit the same from either side; flipping its normal turns the far side black.
     if (o.thin) s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin.replace(/gl_FrontFacing \? 1\.0 : - ?1\.0/, "1.0"));
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", `#include <common>\n${lampGlsl}\nuniform float uSnow; uniform float uWet; uniform float uDay; uniform vec4 uHeroNdc; uniform vec3 uHero; varying vec3 vWorld; varying vec3 vUp;${o.gloss ? "varying float vGloss;" : ""}${o.detail ? "uniform sampler2D tDetail, tDetailN;" : ""}`)
+      .replace("#include <common>", `#include <common>\n${lampGlsl}\nuniform float uSnow; uniform float uWet; uniform float uDay; uniform vec4 uHeroNdc; uniform vec3 uHero; varying vec3 vWorld; varying vec3 vUp;${o.gloss ? "varying float vGloss;" : ""}${o.detail ? "uniform sampler2D tDetail, tDetailN;" : ""}${o.carved ? CARVE : ""}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
+        ${o.carved ? `vec3 grain = vec3(${o.carved.grain.map((v) => v.toFixed(3)).join(", ")}); vec4 cut = carve(vWorld / grain); float joint = smoothstep(0.012, ${(0.075 + (o.carved.soft ?? 0)).toFixed(3)}, cut.x), brow = smoothstep(0.02, 0.42, cut.x);
+          diffuseColor.rgb *= mix(vec3(0.2, 0.13, 0.15), vec3(1.0), joint) * (0.8 + cut.y * 0.4) * mix(vec3(0.74, 0.66, 0.66), vec3(1.1, 1.05, 1.0), brow);` : ""}
         ${o.detail ? `vec3 face = abs(normalize(vUp)); vec2 duv = (face.y > 0.6 ? vWorld.xz : face.x > face.z ? vWorld.zy : vWorld.xy) * ${o.detail.scale.toFixed(3)}; ${o.detail.boards ? `{ float board = floor(vWorld.z * ${o.detail.boards.toFixed(1)}); duv += vec2(fract(sin(board * 12.9898) * 43758.5), board * 0.371); }` : ""} diffuseColor.rgb *= texture2D(tDetail, duv).rgb * 1.12;` : ""}
         ${snow ? `{ float drift = smoothstep(0.45, 0.8, normalize(vUp).y + (sin(vWorld.x * 3.1) * sin(vWorld.z * 2.7)) * 0.08) * uSnow; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.97), drift); }` : ""}`)
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
         ${o.gloss ? "roughnessFactor = mix(0.86, 0.14, vGloss);" : "roughnessFactor *= 1.0 - uWet * 0.35 * smoothstep(0.3, 0.9, vUp.y);"}`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+        ${o.carved ? `{ float e = 0.035; vec3 p = vWorld; float h0 = swell(cut.x), hx = swell(carve((p + vec3(e, 0.0, 0.0)) / grain).x), hy = swell(carve((p + vec3(0.0, e, 0.0)) / grain).x), hz = swell(carve((p + vec3(0.0, 0.0, e)) / grain).x); vec3 g = vec3(hx - h0, hy - h0, hz - h0) / e * ${o.carved.depth.toFixed(3)}, wn = normalize(vUp); g -= wn * dot(g, wn); normal = normalize((viewMatrix * vec4(normalize(wn - g), 0.0)).xyz); }` : ""}
         ${o.detail ? `{ vec3 b = texture2D(tDetailN, duv).xyz * 2.0 - 1.0; vec3 t1 = face.y > 0.6 || face.z > face.x ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0), t2 = face.y > 0.6 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0); normal = normalize(normal + (viewMatrix * vec4(t1 * b.x + t2 * b.y, 0.0)).xyz * ${(o.detail.bump ?? 0.6).toFixed(2)}); }` : ""}`)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
         if (uLamps > 0) totalEmissiveRadiance += lamplight(vWorld, normal, diffuseColor.rgb);
@@ -96,7 +108,7 @@ export function clay(o: Opt = {}) {
             float grid = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
             if (hole * uHeroNdc.z > grid) discard; } }` : ""}`);
   };
-  m.customProgramCacheKey = () => `clay:${o.sway ?? 0}:${!!o.veil}:${snow}:${!!o.gloss}:${!!o.rim}:${!!o.thin}:${o.detail ? `${o.detail.scale}/${o.detail.bump ?? 0.6}/${o.detail.boards ?? 0}` : ""}`;
+  m.customProgramCacheKey = () => `clay:${o.sway ?? 0}:${!!o.veil}:${snow}:${!!o.gloss}:${!!o.rim}:${!!o.thin}:${o.detail ? `${o.detail.scale}/${o.detail.bump ?? 0.6}/${o.detail.boards ?? 0}` : ""}:${o.carved ? `${o.carved.grain}/${o.carved.depth}/${o.carved.soft ?? 0}` : ""}`;
   return m;
 }
 

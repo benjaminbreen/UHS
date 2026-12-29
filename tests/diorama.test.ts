@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { beardStyles, garments, hairdresses, hairStyles, headwear, leggings, type CharacterAppearance } from "../src/core/character";
 import type { TopographyCell } from "../src/core/topography";
 import { Beast } from "../src/render/diorama/beasts";
+import { buildCliffs } from "../src/render/diorama/cliffs";
 import { elevation, surfaceHeight, TIER } from "../src/render/diorama/ground";
 import { mover } from "../src/render/diorama/movers";
 import { Person } from "../src/render/diorama/people";
@@ -56,7 +57,7 @@ describe("diorama view", () => {
   });
   it("has a model for plants, props, animals and vehicles without their art", () => {
     for (const n of ["nature-oak", "nature-sugi", "nature-bamboo-clump", "nature-date-palm", "grass-tuft", "rock", "nature-understory-fungi", "nature-hazel"]) for (const g of plantMould(n, undefined, 0)!.parts) finite(g);
-    for (const n of ["study-propb-crate-0", "study-propb-pitch-roman-3", "study-propb-farm-cart-0", "study-propb-framed-well-0", "study-propb-lantern-post-1", "fire", "gate", "boat-clinker", "never-heard-of-it"]) for (const p of thing(n, undefined)) finite(p.geo);
+    for (const n of ["study-propb-crate-0", "study-propb-pitch-roman-3", "study-propb-farm-cart-0", "study-propb-framed-well-0", "study-propb-lantern-post-1", "study-prop-stick-0", "study-propb-flower-tub-0", "study-classical-fountain", "fire", "gate", "boat-clinker", "never-heard-of-it"]) for (const p of thing(n, undefined)) finite(p.geo);
     for (const s of ["horse", "cattle", "sheep", "chicken", "duck", "cat", "red-deer", "woolly-mammoth", "ostrich", "unknown"]) { const b = new Beast(s, undefined, s, 1); b.update(0, 0, 0, "east", "graze", 1, 0, 1 / 60); finite(b.group); }
     for (const n of ["vehicle-sedan-1968-1-ne", "vehicle-ox-plough-0-e", "boat-clinker-3-back", "train-blue-coach0-1"]) for (const p of mover(n, undefined)!.model) finite(p.geo);
   });
@@ -68,5 +69,25 @@ describe("diorama view", () => {
     // The modelled bank is rounded, but level ground either side of it is not moved.
     expect(surfaceHeight(cell, 4.5, 0.5)).toBeCloseTo(TIER, 0);
     expect(Math.abs(surfaceHeight(cell, -4.5, 0.5))).toBeLessThan(0.1);
+  });
+  it("draws steps as smooth lines without moving the ground people walk on", () => {
+    // A plateau with a staircase edge, a one-tile notch with a ramp in it, a two-step drop and a lone raised tile.
+    const map = ["..........", "..111111..", "..1111112.", ".11111122.", ".11^11222.", "..........", "....2.....", ".........."];
+    const cell = (x: number, y: number): TopographyCell => {
+      const c = map[y]?.[x] ?? ".";
+      return c === "^" ? { height: 0, surface: "grass", ramp: "n" } : { height: Number(c) || 0, surface: "grass" };
+    };
+    for (let y = 0; y < map.length; y++) for (let x = 0; x < map[0].length; x++) expect(surfaceHeight(cell, x + 0.5, y + 0.5), `tile ${x},${y}`).toBeCloseTo(elevation(cell, x + 0.5, y + 0.5), 0);
+    const group = new THREE.Group();
+    for (const _ of buildCliffs(cell, 0, 0, "summer", group)) void _;
+    expect(group.children.length).toBeGreaterThan(2);
+    finite(group);
+  });
+  it("lets water fall over a step instead of walling it in", () => {
+    const cell = (x: number, y: number): TopographyCell => ({ height: y < 4 ? 1 : 0, surface: x > 2 && x < 6 ? "water" : "grass" });
+    const group = new THREE.Group();
+    for (const _ of buildCliffs(cell, 0, 0, "summer", group)) void _;
+    finite(group);
+    expect(group.children.some((m) => m instanceof THREE.Mesh && (m.material as THREE.Material).transparent)).toBe(true);
   });
 });

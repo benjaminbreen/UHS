@@ -9,6 +9,7 @@ import { Lens, Rig, type Shot } from "./lens";
 import { bleed, painted, paintTexture, readFrame, type Pixels } from "./pixels";
 import { Air } from "./air";
 import { Beast } from "./beasts";
+import { buildCliffs } from "./cliffs";
 import { house, lampLit } from "./houses";
 import { Marks } from "./marks";
 import { mover, MOVER } from "./movers";
@@ -191,7 +192,7 @@ export class Diorama {
     if (!this.begun && this.tick > 2) return;
     this.lens.blur = this.blur ? (this.room ? 0.55 : 1) : 0;
     this.fade(dt);
-    this.renderer.shadowMap.needsUpdate = this.tick % 2 === 0;
+    this.renderer.shadowMap.needsUpdate = this.tick % 2 === 0 || !this.sun.shadow.map;
     this.renderer.info.reset();
     this.lens.render(this.world, this.rig.focus, 1);
     this.adapt(dt);
@@ -298,6 +299,7 @@ export class Diorama {
     const st = this.st, e = st.runtime.engine, w = e.world, stamp = this.stamp(key), near = patch(w.topography!, cx, cz);
     const garden: Garden = { sample: w.topography!, season: st.season, year: w.pack.setting?.year ?? 1500, sprite: this.pixels, decoration: (x, z) => w.decoration(x, z), tile: (x, z) => e.state.tiles?.[`${x},${z}`] as never };
     const group = yield* buildGround(near, cx, cz, st.season), rest = yield* dress(near, cx, cz, garden, group), wall = this.walls.get(key);
+    yield* buildCliffs(near, cx, cz, st.season, group);
     if (wall) { const press = new Press(); for (const p of wall) wallPiece(press, p, elevation(w.topography!, p.x + 0.5, p.y + 0.5)); press.flush(group); }
     for (const r of rest) { yield; const m = this.model3d(r.sprite); m.position.set(r.x, surfaceHeight(near, r.x, r.z), r.z); group.add(m); }
     const old = this.chunks.get(key);
