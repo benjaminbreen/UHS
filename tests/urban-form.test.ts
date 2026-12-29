@@ -215,6 +215,29 @@ it("keeps gates on the built edge and stable against the world seed", () => {
   expect(nearestGate(gates, center, { x: 20, y: 400 })!.ny).toBe(1);
 });
 
+it("runs a row-built city's main roads straight between facing gates", () => {
+  for (const [lon, lat] of [[74.34, 31.55], [74.85, 12.9]]) {
+    const form = { ...at("south-asian", lon, lat, 1910), streetWall: true };
+    expect(form.plan).toBe("organic");
+    const gates = urbanGates("site", center, 96, form);
+    for (const axis of ["x", "y"] as const) {
+      const pair = gates.filter((g) => g.axis === axis).map((g) => (axis === "x" ? g.point.y : g.point.x));
+      expect(pair).toHaveLength(2);
+      expect(pair[0]).toBe(pair[1]);
+    }
+    const layout = composeUrban("site", center, 96, form, "seed");
+    // Main roads keep to the two gate lines or run right across as avenues: none turns a corner.
+    const main = layout.streets.filter((s) => s.tier === 0);
+    const corners = new Map<string, Set<string>>();
+    for (const s of main) for (const p of [s.a, s.b]) {
+      const k = `${p.x},${p.y}`;
+      corners.set(k, (corners.get(k) ?? new Set()).add(s.a.y === s.b.y ? "x" : "y"));
+    }
+    const crossing = `${gates.find((g) => g.axis === "y")!.point.x},${gates.find((g) => g.axis === "x")!.point.y}`;
+    expect([...corners].filter(([k, axes]) => axes.size > 1 && k !== crossing)).toEqual([]);
+  }
+});
+
 it("brings gate roads through a straight dry opening on a tight river bend", () => {
   const form = at("east-asian", 116, 40, 1450);
   const dry = (x: number, y: number) => x + y * .7 < 22.5 && (y < -10 || x > -22.5);

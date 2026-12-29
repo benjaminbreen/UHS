@@ -40,6 +40,8 @@ import {
 import { zoningFor, type LandUse } from "../../content/settlements/zoning";
 import { modernBuildings, modernCivicBuilding, stationBuildings } from "../../content/settlements/modern-buildings";
 import { streetFrames, streetLooks } from "../../content/settlements/street-looks";
+import { onRailway } from "../../content/settlements/railways";
+import type { WorldSetting } from "../../content/geography/types";
 import { towerStyleFor } from "../../content/towers";
 import {
   BOULEVARD,
@@ -270,6 +272,17 @@ function isHistoric(frame: string): boolean {
   return frame.startsWith("modern-medina-");
 }
 
+/** The share of a town's blocks below which a street look is a rarity: it may
+ * fill a block of its own, but is not mixed in among the rest. */
+const ORDINARY = 0.1;
+
+/** Every street form of the looks a town ordinarily builds for one use. */
+function localFrames(setting: WorldSetting, use: LandUse): string[] {
+  const { blocks } = streetLooks(setting, use);
+  const own = blocks.filter((b) => b.share >= ORDINARY);
+  return (own.length ? own : blocks).flatMap(({ look }) => streetFrames(look));
+}
+
 function isModernKit(frame: string): boolean {
   return !!(buildingModels[frame] as { modern?: boolean } | undefined)?.modern;
 }
@@ -335,6 +348,8 @@ export function siteForm(site: Site, pack: Pack): UrbanForm {
     wall: decodeURIComponent(site.id).includes("@") || royalGround(pack.setting!, site.name ?? (site.home ? pack.setting!.location : ""))?.palace ? "none" : base.wall,
     motor,
     streetWall: industrialized(pack.setting!) && !plottedTown(pack),
+    // Before the car a street tree stood in the walk, not in a strip of its own.
+    ...(!motor && base.verge ? { verge: Math.min(1, base.verge) } : {}),
     ...(oldCore ? { oldCore, ring: true } : {}),
     ...(motor
       ? {
@@ -562,7 +577,7 @@ export function urbanNeighborhood(
   const closeRows = downtown || (outlying && !!zoning && year >= zoning.modernity.industrial + zoning.downtownAfter);
   const rowDepth = zoning && form.streetWall ? (() => {
     const likely = (use: LandUse) => {
-      const street = streetLooks(pack.setting!, use).blocks.flatMap(({ look }) => streetFrames(look as Parameters<typeof streetFrames>[0]));
+      const street = localFrames(pack.setting!, use);
       const rebuilt = street.length ? street : modernBuildings(pack.setting!, use).filter((f) => buildingModels[f] && !/-(north|east|west)$/.test(f));
       const depths = (rebuilt.length ? rebuilt : frames).map(drawn).sort((a, b) => a - b);
       // Behind a row of houses, their yards; a row of shops is built to its back wall.
@@ -632,7 +647,7 @@ export function urbanNeighborhood(
     const [w, h] = model.footprint;
     requests.push({position:"outer", entries, sizes:[[w + 2, h + 2]]});
   }
-  const hasRail = site.rail ?? (!!zoning && site.profile.radius >= 40 && landShare > 0.45);
+  const hasRail = site.rail ?? (!!zoning && site.profile.radius >= 40 && landShare > 0.45 && onRailway(pack.setting!));
   const scholar = central ? scholarComplexFor(pack.setting!, site.profile.radius, site.name ?? (site.home ? pack.setting!.location : "")) : undefined;
   const scholarIndex = requests.length;
   if (scholar) {
@@ -1065,7 +1080,8 @@ export function urbanNeighborhood(
       if (form.footways === "main" && s.tier > 0) continue;
       const span = layout.tiers[s.tier],
         // A side street in a town of cars has one narrow walk each side.
-        walk = s.tier < 2 && !(form.motor && !form.oldCore && s.tier) ? 2 : 1,
+        // and a grown quarter leaves its side streets one cell of margin.
+        walk = s.tier < 2 && !(s.tier && ((form.motor && !form.oldCore) || form.plan === "organic" || form.plan === "radial")) ? 2 : 1,
         lo = Math.floor((span - 1) / 2),
         hi = span - 1 - lo;
       const horizontal = s.a.y === s.b.y;
@@ -2053,7 +2069,7 @@ export function urbanNeighborhood(
     const mixed = use === "downtown" || use === "commercial" || use === "tenement" || use === "rowhouse";
     const pool = colouring(fabric, "look-colour", mixed);
     if (mixed && looks.blocks.length > 1) {
-      const others = looks.blocks.filter((b) => b.look !== fabric);
+      const others = looks.blocks.filter((b) => b.look !== fabric && b.share >= ORDINARY);
       const total = others.reduce((t, b) => t + b.share, 0);
       let roll = rand("second-look", block.x, block.y) * total;
       const second = others.find((b) => (roll -= b.share) < 0) ?? others[0];
@@ -2201,6 +2217,8 @@ export function urbanNeighborhood(
         r.y < rank.block.y + rank.block.h && rank.block.y < r.y + r.h))
       .sort(
         (a, b) =>
+          // The main streets were worth too much to leave as grass.
+          Number(onArterial(a.block)) - Number(onArterial(b.block)) ||
           rand("park", a.block.x, a.block.y) -
           rand("park", b.block.x, b.block.y),
       )
@@ -2212,7 +2230,8 @@ export function urbanNeighborhood(
     for (const { block: park } of parkRanks)
       for (const b of layout.blocks) {
         const use = uses.get(b);
-        if (b === park || b.low || (use !== zoning.inner && use !== zoning.outer)) continue;
+        // Near the centre a park was looked over by flats, not villas.
+        if (b === park || b.low || b.reach < 0.5 || (use !== zoning.inner && use !== zoning.outer)) continue;
         const apart = Math.max(b.x - (park.x + park.w), park.x - (b.x + b.w), b.y - (park.y + park.h), park.y - (b.y + b.h));
         if (apart > 10 || [...worksBlocks].some((w) => Math.hypot(w.x + w.w / 2 - b.x - b.w / 2, w.y + w.h / 2 - b.y - b.h / 2) < 60)) continue;
         uses.set(b, "villa");
@@ -2970,7 +2989,7 @@ export function urbanNeighborhood(
       // dropped behind any footway hides whatever is north of it.
       const wall = (f: string) => facing === "south" || !tallKit(f);
       // Leftover frontage is built in the street looks of the place where it has them.
-      const looked = here ? streetLooks(pack.setting!, here).blocks.flatMap(({ look }) => streetFrames(look as Parameters<typeof streetFrames>[0])) : [];
+      const looked = here ? localFrames(pack.setting!, here) : [];
       const available = looked.length ? looked : here ? framesFor(quarterFor(here), here).filter(wall) : [];
       const civicHomes = zoning && reach < 0.4 && !looked.length
         ? modernBuildings(pack.setting!, "tenement").filter(wall) : [];

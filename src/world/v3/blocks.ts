@@ -230,6 +230,10 @@ function wallOutline(center: Point, samples: Point[], gates: Gate[], frontage: n
   return { corners, bends, faceAt, holds };
 }
 
+/** A city built up along its streets has its gates in facing pairs, so each
+ * main road runs straight through from one side to the other. */
+const facingGates = (form: UrbanForm) => !!form.streetWall && !form.oldCore && form.plan !== "linear";
+
 /** Where through routes should meet the built edge. Pure in the site's own
  * identity so the regional road layer and the local planner agree without
  * either of them building the other's geometry. */
@@ -253,9 +257,9 @@ export function urbanGates(
       form.plan === "orthogonal" || form.plan === "linear"
         ? 0
         : even(
-            (random(siteId, "gate", i) - 0.5) *
+            (random(siteId, "gate", facingGates(form) ? s.axis : i) - 0.5) *
               half *
-              0.8 *
+              (facingGates(form) ? 0.4 : 0.8) *
               (1 - form.regularity),
           );
     // A walled gate has to stand on the circuit itself, so drifting it along
@@ -656,10 +660,14 @@ export function composeUrban(
           : form.plaza === "waterfront"
             ? 0.55
             : 0.3);
-  const focus = {
-    x: center.x + even(bias.x * offset),
-    y: center.y + even(bias.y * offset),
-  };
+  const straight = facingGates(form);
+  const lineOf = (axis: "x" | "y") => gates.find((g) => g.axis === axis)?.point;
+  const focus = straight
+    ? { x: lineOf("y")?.x ?? center.x, y: lineOf("x")?.y ?? center.y }
+    : {
+        x: center.x + even(bias.x * offset),
+        y: center.y + even(bias.y * offset),
+      };
   function squareUsable(at: Point, size: number) {
     for (let y = at.y - (size >> 1) - 2; y <= at.y + (size >> 1) + 2; y++)
       for (let x = at.x - (size >> 1) - 2; x <= at.x + (size >> 1) + 2; x++)
@@ -667,7 +675,7 @@ export function composeUrban(
     return true;
   }
   // A square pulled toward water or a bridge stops short of the bank.
-  if (usable)
+  if (usable && !straight)
     while (
       (focus.x !== center.x || focus.y !== center.y) &&
       !squareUsable(focus, size)
@@ -677,8 +685,16 @@ export function composeUrban(
     }
   // A motor-age square is the corner block at the main crossing: both main
   // roads run straight past it.
+  const corner = (sx: number, sy: number) => ({
+    x: sx > 0 ? focus.x + hiA + margin(0) + 1 : focus.x - loA - margin(0) - size,
+    y: sy > 0 ? focus.y + hiA + margin(0) + 1 : focus.y - loA - margin(0) - size,
+    w: size,
+    h: size,
+  });
+  // North of the main street for choice, where the houses behind it face it.
+  const corners = ([[1, -1], [-1, -1], [1, 1], [-1, 1]] as const).map(([sx, sy]) => corner(sx, sy));
   const plaza = cornerSquare
-    ? { x: focus.x + hiA + margin(0) + 1, y: focus.y - loA - margin(0) - size, w: size, h: size }
+    ? (straight && usable && corners.find((r) => squareUsable({ x: r.x + (size >> 1), y: r.y + (size >> 1) }, size))) || corners[0]
     : { x: focus.x - (size >> 1), y: focus.y - (size >> 1), w: size, h: size };
 
   // A street-wall city's rows bring their own streets to the square's sides.
@@ -699,14 +715,14 @@ export function composeUrban(
     // different side, as Sitte drew them turning like a pinwheel: the view
     // down a street closes on a building, and the middle of every side is
     // left to the buildings that front the square.
-    const pinwheel = grown(core.plan) && !framed;
+    const pinwheel = grown(core.plan) && !framed && !straight;
     const target = !pinwheel
       ? along === "x" ? focus.y : focus.x
       : along === "x"
         ? gate.nx < 0 ? plaza.y + hiA : plaza.y + plaza.h - 1 - loA
         : gate.ny < 0 ? plaza.x + plaza.w - 1 - loA : plaza.x + hiA;
     const startAcross = along === "x" ? gate.point.y : gate.point.x;
-    const legs = grown(core.plan)
+    const legs = grown(core.plan) && !straight
       ? 2 + Math.round(rand("bend-count", i))
       : startAcross === target
         ? 0
@@ -723,7 +739,7 @@ export function composeUrban(
       streets.push({ a: cursor, b: next, tier: 0 });
       cuts[along].add(turn);
       const bendTarget =
-        grown(core.plan) && leg < legs - 1
+        grown(core.plan) && !straight && leg < legs - 1
           ? Math.round(
               startAcross +
                 (target - startAcross) * t +
@@ -826,9 +842,11 @@ export function composeUrban(
         at,
       );
       if (hi - lo < 12) continue;
+      // Doors face south, so a wide north-south avenue has no fronts on it:
+      // only a city that planned its boulevards has more than the one.
       streets.push(
         axis === "x"
-          ? { a: { x: at, y: lo }, b: { x: at, y: hi }, tier: motorCore ? 1 : 0 }
+          ? { a: { x: at, y: lo }, b: { x: at, y: hi }, tier: motorCore || (straight && grown(core.plan)) ? 1 : 0 }
           : { a: { x: lo, y: at }, b: { x: hi, y: at }, tier: motorCore ? 1 : 0 },
       );
     }
