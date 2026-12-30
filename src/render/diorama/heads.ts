@@ -9,15 +9,15 @@ export type HeadBones = Record<"HEAD" | "EYES" | "BROW_L" | "BROW_R" | "MOUTH" |
 type V = THREE.Vector3;
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), PI = Math.PI;
 export const CROWN = v3(0, 1.18, 0), SKULL = v3(0.372, 0.345, 0.352);
-const GOLD = new THREE.Color("#f3bd3a"), INK = new THREE.Color("#1a1118");
-const CLOTH = 0.16, SKIN = 0.42, HAIR_GLOSS = 0.36, METAL = 0.95;
+const GOLD = new THREE.Color("#c4953a"), INK = new THREE.Color("#1a1118");
+const CLOTH = 0.16, SKIN = 0.27, HAIR_GLOSS = 0.26, METAL = 0.95;
 const ball = (w: number, h: number) => sphere(Math.max(6, Math.round(w * 0.78)), Math.max(4, Math.round(h * 0.76)));
 const bump = (x: number, at: number, wide: number) => Math.exp(-(((x - at) / wide) ** 2));
-const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** A direction from the middle of the head: `az` 0 is the face, `el` is up. */
 const toward = (az: number, el: number) => v3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
 const skull = (d: V, lift: number, out: V) => out.copy(d).multiply(SKULL).multiplyScalar(lift).add(CROWN);
-const metals: Record<string, string> = { gold: "#f3bd3a", silver: "#d6dde8", copper: "#d9824a", bone: "#f1e4c8", shell: "#f6d9cf", jet: "#2a2430" };
+const metals: Record<string, string> = { gold: "#c9993c", silver: "#b9bfc8", copper: "#a8643a", bone: "#f1e4c8", shell: "#f6d9cf", jet: "#2a2430" };
 /** Bends from the head into the hair's own bone between two heights. */
 const bending = (upper: number, lower: number, from: number, to: number) => (_x: number, y: number): [number, number][] => { const k = Math.min(1, Math.max(0, (from - y) / (from - to))); return [[upper, 1 - k], [lower, k]]; };
 /** The sheen on hair: its own colour, brighter and warmer. */
@@ -57,43 +57,45 @@ export function face(b: Build, B: HeadBones, a: CharacterAppearance, hair: THREE
   const fair = 0.42 + 0.58 * Math.min(1, base.g * 1.7), flush = tint(base, (a.ill === "fever" ? 1.5 : rouge ? 1.7 : 1) * fair), shadow = a.beard === "stubble" ? 0.42 : 0, dusk = blend(base, hair, 0.55), d = v3();
   b.add(B.HEAD, sheet(30, 20, (u, v, out) => { const az = u * PI * 2 - PI, ph = v * PI; at(d.set(Math.sin(az) * Math.sin(ph), Math.cos(ph), Math.cos(az) * Math.sin(ph)), out); }, (u, v) => {
     const az = Math.abs(u * PI * 2 - PI), el = PI / 2 - v * PI, c = base.clone();
-    c.lerp(flush, Math.min(1, 0.9 * bump(az, 0.68, 0.24) * bump(el, -0.3, 0.17) + 0.35 * bump(az, 0, 0.14) * bump(el, -0.16, 0.12)));
-    c.lerp(tint(base, 0.6 * fair), 0.4 * smooth(-0.55, -1, el));
+    // Weather and blood, not rouge: a little warmth over the cheekbones, shade in the sockets and under the jaw.
+    c.lerp(flush, Math.min(1, (rouge || a.ill === "fever" ? 0.95 : 0.3) * bump(az, 0.7, 0.3) * bump(el, -0.2, 0.2) + 0.12 * bump(az, 0, 0.14) * bump(el, -0.16, 0.12)));
+    c.multiplyScalar(1 - 0.13 * bump(az, 0.36, 0.2) * bump(el, 0.1, 0.13) - 0.12 * smooth(-0.6, -1.1, el) - (old ? 0.09 : 0) * bump(az, 0.52, 0.12) * bump(el, -0.3, 0.2));
     if (shadow) c.lerp(dusk, shadow * smooth(1.45, 1.1, az) * smooth(-0.22, -0.42, el - 0.12 * bump(az, 0, 0.32)) * (1 - 0.85 * bump(az, 0, 0.14) * bump(el, -0.38, 0.06)));
     return c;
   }, { gloss: SKIN, closed: true }));
-  const nose = f?.nose ?? "short", nw = { broad: 0.058, flat: 0.056, bulbous: 0.054, narrow: 0.034, straight: 0.038, aquiline: 0.038, hooked: 0.042, snub: 0.044, short: 0.043 }[nose], bridge = nose === "aquiline" || nose === "hooked" || nose === "straight" || nose === "narrow", red = tint(base, 0.62 * fair);
-  put(B.HEAD, ball(12, 9), 0, -0.17, 0.012, red, [nw, bridge ? 0.036 : 0.034, 0.036], 0.5);
-  if (bridge) put(B.HEAD, ball(10, 8), 0, -0.06, -0.002, tint(base, 0.2), [0.022, 0.075, 0.026], 0.45);
-  const shape = f?.eyeShape ?? "round", gap = f?.eyeSpacing === "close" ? -0.022 : f?.eyeSpacing === "wide" ? 0.024 : 0, tall = shape === "round" ? 0.083 : shape === "almond" ? 0.074 : 0.062, broad = shape === "round" ? 0.05 : 0.053, iris = new THREE.Color(a.eyeColor ?? "#4a2e1e"), lid = new THREE.Color("#241419"), kohl = make === "goth" || a.adornment?.marks === "kohl";
-  { const q = { h: 0, s: 0, l: 0 }; iris.getHSL(q); iris.setHSL(q.h, Math.min(0.9, q.s * 1.35 + 0.08), Math.min(0.5, q.l * 1.7 + 0.05)); }
+  const nose = f?.nose ?? "short", nw = { broad: 0.05, flat: 0.05, bulbous: 0.048, narrow: 0.031, straight: 0.034, aquiline: 0.035, hooked: 0.038, snub: 0.038, short: 0.037 }[nose], bridge = nose === "aquiline" || nose === "hooked" || nose === "straight" || nose === "narrow", red = blend(base, tint(base, 0.6 * fair), 0.4);
+  put(B.HEAD, ball(12, 9), 0, -0.15, 0.008, red, [nw, 0.032, nose === "flat" ? 0.026 : 0.034], SKIN);
+  put(B.HEAD, ball(12, 9), 0, -0.015, -0.007, base, [bridge ? 0.025 : 0.023, bridge ? 0.098 : 0.072, bridge ? 0.024 : 0.016], SKIN);
+  if (nose === "aquiline" || nose === "hooked") put(B.HEAD, ball(9, 7), 0, -0.02, 0.006, base, [0.019, 0.034, 0.018], SKIN);
+  for (const s of [-1, 1]) put(B.HEAD, ball(8, 6), s * nw * 2.3, -0.17, 0.0, red, [nw * 0.4, 0.018, 0.018], SKIN);
+  // Small and dark, as they are from any distance: a bead, the lid over it, and the shade it sits in.
+  const shape = f?.eyeShape ?? "round", gap = f?.eyeSpacing === "close" ? -0.022 : f?.eyeSpacing === "wide" ? 0.024 : 0, tall = shape === "round" ? 0.052 : shape === "almond" ? 0.044 : 0.032, broad = shape === "round" ? 0.033 : shape === "almond" ? 0.037 : 0.039, iris = irisOf(a.eyeColor), kohl = make === "goth" || a.adornment?.marks === "kohl", EL = 0.045;
   for (const s of [-1, 1]) {
-    const az = s * (0.372 + gap), slant = s * (shape === "round" ? 0.03 : 0.12);
-    // Dark all round, the colour low in the eye where light would gather, and two glints.
-    put(B.EYES, ball(16, 12), az, -0.045, 0.004, lid, [broad, tall, 0.024], 0.9, slant);
-    put(B.EYES, ball(12, 9), az, -0.075, 0.019, iris, [broad * 0.74, tall * 0.62, 0.013], 0.85, slant);
-    put(B.EYES, ball(10, 8), az, -0.045, 0.024, INK, [broad * 0.5, tall * 0.5, 0.012], 1, slant);
-    put(B.EYES, ball(9, 7), az + 0.036, 0.022, 0.034, "#ffffff", [0.0165, 0.0215, 0.008], 1);
-    put(B.EYES, ball(7, 5), az - 0.04, -0.13, 0.032, "#ffffff", [0.0085, 0.0095, 0.006], 1);
-    if (woman || kohl) { put(B.EYES, ball(10, 6), az + s * 0.02, 0.165 * (tall / 0.083), 0.012, INK, [broad * 1.12, 0.014, 0.016], 0.6, slant - s * 0.18); put(B.EYES, ball(8, 5), az + s * 0.155, 0.13 * (tall / 0.083), 0.008, INK, [0.026, 0.0095, 0.01], 0.6, s * 0.55); }
-    const brow = f?.brows ?? "straight", thick = brow === "heavy" ? 0.027 : woman ? 0.0145 : 0.021, tone = a.hair === "bald" && !old ? blend(hair, skin, 0.2) : blend(hair, "#2a1712", 0.25);
-    put(s > 0 ? B.BROW_L : B.BROW_R, ball(12, 7), az - s * 0.03, 0.335, 0.012, tone, [0.05, thick, 0.015], 0.25, s * (brow === "arched" ? 0.16 : -0.02));
-    put(s > 0 ? B.BROW_L : B.BROW_R, ball(10, 6), az + s * 0.12, brow === "arched" ? 0.322 : 0.318, 0.01, tone, [0.036, thick * 0.74, 0.013], 0.25, s * (brow === "arched" ? -0.5 : -0.3));
+    const az = s * (0.345 + gap), slant = s * (shape === "round" ? 0.03 : 0.14), sag = old ? 0.35 : 0;
+    put(B.EYES, ball(12, 10), az, EL, 0.002, INK, [broad, tall, 0.016], 0.3, slant);
+    put(B.EYES, ball(12, 9), az, EL - 0.006, 0.0085, iris, [broad * 0.86, tall * 0.8, 0.013], 0.3, slant); put(B.EYES, ball(9, 7), az, EL - 0.002, 0.0155, INK, [broad * 0.44, tall * 0.44, 0.0085], 0.3);
+    put(B.HEAD, ball(12, 7), az + s * 0.008, EL + tall * 2.35 - sag * 0.03, -0.001, lit(base, old ? 0.86 : 0.92), [broad * 1.5, 0.015 + sag * 0.012, 0.014], 0.3, slant - s * (0.08 + sag * 0.3));
+    if (woman || kohl) put(B.EYES, ball(10, 5), az + s * 0.012, EL + tall * 1.62, 0.01, INK, [broad * (kohl ? 1.35 : 1.15), kohl ? 0.009 : 0.0055, 0.011], 0.3, slant - s * 0.14);
+    if (kohl) put(B.EYES, ball(8, 5), az + s * 0.105, EL + 0.01, 0.006, INK, [0.022, 0.006, 0.008], 0.3, s * 0.12);
+    if (old) put(B.HEAD, ball(10, 5), az + s * 0.01, EL - 0.13, -0.002, lit(base, 0.86), [0.036, 0.009, 0.009], 0.25, s * 0.12);
+    const brow = f?.brows ?? "straight", thick = brow === "heavy" ? 0.018 : woman ? 0.0085 : 0.0125, tone = a.hair === "bald" && !old ? blend(hair, skin, 0.25) : blend(hair, skin, 0.12);
+    put(s > 0 ? B.BROW_L : B.BROW_R, ball(12, 6), az - s * 0.02, 0.27, 0.005, tone, [0.042, thick, 0.011], 0.12, s * (brow === "arched" ? 0.18 : 0.02));
+    put(s > 0 ? B.BROW_L : B.BROW_R, ball(10, 5), az + s * 0.1, brow === "arched" ? 0.268 : 0.262, 0.004, tone, [0.03, thick * 0.7, 0.01], 0.12, s * (brow === "arched" ? -0.42 : -0.24));
     // Ears, with the fold inside.
-    const ear = tint(base, 0.16);
-    if (!(COVERS.has(w.headwear) && w.headwear !== "wrap" && w.headwear !== "nemes" || w.shroud)) { b.add(B.HEAD, part(ball(12, 10), ear, [s * 0.374, 1.13, -0.012], [0, s * 0.35, s * 0.14], [0.043, 0.082, 0.062], SKIN)); b.add(B.HEAD, part(ball(8, 7), tint(base, 1), [s * 0.4, 1.135, 0.012], [0, s * 0.35, s * 0.14], [0.02, 0.05, 0.034], SKIN)); ornament(b, B, a, s); }
-    b.add(B.GLEE, part(arc(0.05, 0.0135, true), INK, [s * 0.133, 1.182, 0.341], [-0.02, s * 0.37, 0], 1, 0.7));
-    if (old) put(B.HEAD, ball(8, 5), az + s * 0.02, -0.29, 0, tint(base, 0.5), [0.05, 0.006, 0.006], 0.3, s * 0.2);
+    const ear = lit(base, 0.97);
+    if (!(COVERS.has(w.headwear) && w.headwear !== "wrap" && w.headwear !== "nemes" || w.shroud)) { b.add(B.HEAD, part(ball(12, 10), ear, [s * 0.374, 1.13, -0.012], [0, s * 0.35, s * 0.14], [0.043, 0.082, 0.062], SKIN)); b.add(B.HEAD, part(ball(8, 7), lit(base, 0.78), [s * 0.4, 1.135, 0.012], [0, s * 0.35, s * 0.14], [0.02, 0.05, 0.034], SKIN)); ornament(b, B, a, s); }
+    b.add(B.GLEE, part(arc(0.034, 0.0085, true), INK, [s * 0.121, 1.206, 0.341], [-0.02, s * 0.35, 0], 1, 0.4));
+    // From the wing of the nose to the corner of the mouth, deeper with the years.
+    if (age > 38) put(B.HEAD, ball(8, 6), s * 0.2, -0.29, -0.003, lit(base, old ? 0.78 : 0.87), [0.007, 0.05, 0.008], 0.2, s * 0.42);
   }
   if (f?.detail === "freckles") for (let i = 0; i < 10; i++) put(B.HEAD, ball(6, 4), (i % 2 ? 1 : -1) * (0.36 + hash(i, 3) * 0.42), -0.2 - hash(i, 5) * 0.14, 0, lit(tint(base, 0.6), 0.75), [0.0075, 0.0065, 0.003], 0.3);
-  if (rouge) for (const s of [-1, 1]) put(B.HEAD, ball(12, 6), s * 0.68, -0.29, 0.001, tint(base, 2), [0.05, 0.042, 0.005], 0.3);
   if (make === "thanaka") for (const s of [-1, 1]) put(B.HEAD, ball(14, 6), s * 0.64, -0.27, 0.002, "#f0dc9c", [0.074, 0.062, 0.006], 0.05);
-  marks(put, B, a, skin);
+  marks(put, B, a, skin); wounds(b, B, a, base);
   if (a.ill === "pox") for (let i = 0; i < 12; i++) put(B.HEAD, ball(6, 5), (hash(i, 21) - 0.5) * 2, -0.5 + hash(i, 23) * 0.95, 0, tint(base, 1.8), [0.013, 0.012, 0.006], 0.4);
-  const lip = make === "lipstick" || make === "whitened" || make === "rouge" ? new THREE.Color("#cf2238") : make === "goth" ? new THREE.Color("#3a1730") : blend(tint(base, 1.4), "#7a2430", 0.5), full = f?.mouth === "full", span = f?.mouth === "wide" ? 0.064 : f?.mouth === "narrow" ? 0.042 : 0.054;
-  b.add(B.MOUTH, part(arc(span, full ? 0.0125 : 0.0095, false), lip, [0, 1.05, 0.338], [0.16, 0, 0], 1, 0.5));
-  if (full && make !== "whitened") put(B.HEAD, ball(10, 6), 0, -0.43, 0.001, blend(lip, base, 0.35), [0.032, 0.013, 0.009], 0.55);
-  b.add(B.MAW, part(ball(16, 11), "#5a1420", [0, 1.04, 0.324], [0.2, 0, 0], [0.056, 0.053, 0.022], 0.5)); b.add(B.MAW, part(ball(10, 7), "#e8707a", [0, 1.014, 0.334], [0.2, 0, 0], [0.034, 0.02, 0.016], 0.6)); b.add(B.MAW, part(block(0.06, 0.018, 0.012, 0.4), "#fff8ec", [0, 1.078, 0.337], [0.2, 0, 0], 1, 0.7));
+  const lip = make === "lipstick" || make === "whitened" || make === "rouge" ? new THREE.Color("#cf2238") : make === "goth" ? new THREE.Color("#3a1730") : blend(lit(base, 0.62), "#6a2a26", 0.32), full = f?.mouth === "full", span = f?.mouth === "wide" ? 0.056 : f?.mouth === "narrow" ? 0.036 : 0.046;
+  b.add(B.MOUTH, part(arc(span, full ? 0.0095 : 0.0072, false), lip, [0, 1.047, 0.338], [0.16, 0, 0], 1, 0.25));
+  if (full && make !== "whitened") put(B.HEAD, ball(10, 6), 0, -0.43, 0.001, blend(lip, base, 0.35), [0.03, 0.011, 0.007], 0.3);
+  b.add(B.MAW, part(ball(16, 11), "#5a1420", [0, 1.04, 0.324], [0.2, 0, 0], [0.056, 0.053, 0.022], 0.5)); b.add(B.MAW, part(ball(10, 7), "#a8505a", [0, 1.014, 0.334], [0.2, 0, 0], [0.034, 0.02, 0.016], 0.6)); b.add(B.MAW, part(block(0.06, 0.018, 0.012, 0.4), "#fff8ec", [0, 1.078, 0.337], [0.2, 0, 0], 1, 0.7));
   if (w.eyewear && w.eyewear !== "none") {
     const dark = w.eyewear === "sunglasses", wire = dark ? INK : new THREE.Color("#c99a3a");
     for (const s of [-1, 1]) { put(B.HEAD, ring(0.12, 20), s * 0.385, -0.045, 0.05, wire, [0.086, 0.086, 0.086], 0.9); if (dark) put(B.HEAD, ball(16, 8), s * 0.385, -0.045, 0.046, "#1c2030", [0.084, 0.08, 0.01], 1); b.add(B.HEAD, part(tube(1, 1, 6), wire, [s * 0.292, 1.18, 0.2], [PI / 2, 0, -s * 0.52], [0.007, 0.26, 0.007], 0.9)); }
@@ -107,6 +109,19 @@ function ornament(b: Build, B: HeadBones, a: CharacterAppearance, s: number) {
   if (k === "drop") { b.add(B.HAIR, part(ball(8, 7), c, [x, y, z], [0, 0, 0], 0.017, METAL)); b.add(B.HAIR, part(ball(10, 8), blend(c, "#27a6a0", 0.75), [x + s * 0.006, y - 0.052, z], [0, 0, 0], [0.02, 0.034, 0.02], 1)); b.add(B.HAIR, part(ball(7, 6), c, [x + s * 0.006, y - 0.092, z], [0, 0, 0], 0.012, METAL)); }
   if (k === "spool") { b.add(B.HEAD, part(tube(1, 1, 16), c, [x + s * 0.012, y + 0.01, z], [0, 0, PI / 2], [0.05, 0.034, 0.05], METAL)); b.add(B.HEAD, part(ball(12, 6), blend(c, "#2f9c96", 0.6), [x + s * 0.03, y + 0.01, z], [0, 0, PI / 2], [0.03, 0.01, 0.03], 1)); }
   if (k === "cuff") b.add(B.HEAD, part(ring(0.24, 14), c, [s * 0.408, 1.17, -0.01], [0.3, 0, 0], [0.03, 0.03, 0.05], METAL));
+}
+/** Eye colours are given as painted in a dark pixel; in the round they need more light and more colour to be told apart. */
+function irisOf(hex = "#3a2418") { const c = new THREE.Color(hex), q = c.getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace); const cool = q.h > 0.2 && q.h < 0.75; return c.setHSL(q.h, cool ? Math.min(0.55, q.s * 1.5) : Math.min(0.46, q.s * 0.95), q.l < 0.2 ? q.l * 1.05 : Math.min(0.46, q.l * (cool ? 1.3 : 1.12)), THREE.SRGBColorSpace); }
+/** Old scars, and what a new wound is dressed with. */
+function wounds(b: Build, B: HeadBones, a: CharacterAppearance, base: THREE.Color) {
+  const at = visage(a), put = setter(b, at), k = a.injuryScar?.kind ?? "none", s = a.injuryScar?.side ?? 1, pale = blend(base, "#f3ddd0", 0.42), sore = blend(base, "#8a3f34", 0.4), linen = new THREE.Color("#ddd1b6"), blood = "#7d322a";
+  const cut = (az: number, el: number, long: number, turn: number) => { put(B.HEAD, ball(9, 5), s * az, el, 0.001, sore, [long * 1.08, 0.0125, 0.005], 0.25, s * turn); put(B.HEAD, ball(9, 5), s * az, el, 0.0045, pale, [long, 0.006, 0.005], 0.35, s * turn); };
+  if (k === "brow") cut(0.42, 0.27, 0.05, 1.25); if (k === "cheek") cut(0.62, -0.2, 0.068, -0.85); if (k === "temple") cut(0.84, 0.2, 0.048, 1.4); if (k === "lip") cut(0.13, -0.42, 0.034, 1.35);
+  if (k === "burn") for (let i = 0; i < 6; i++) put(B.HEAD, ball(9, 6), s * (0.56 + (i % 3) * 0.13), -0.14 - Math.floor(i / 2) * 0.12, -0.001, i % 2 ? sore : pale, [0.042, 0.034, 0.006], 0.42);
+  const round = (el: number, rise: number, off: number, wide: number) => strand(34, 5, (t, l) => { const az = t * PI * 2 - PI, e = el + rise * Math.cos(az); at(l.o.set(Math.sin(az) * Math.cos(e), Math.sin(e), Math.cos(az) * Math.cos(e)), l.p); l.o.copy(l.p).sub(new THREE.Vector3(0, 1.17, 0)).normalize(); l.p.addScaledVector(l.o, off); l.w = wide; l.h = 0.012; }, linen, { gloss: 0.14, closed: true });
+  if (a.hurt === "head" && (a.wearing.headwear ?? "none") === "none") { b.add(B.HEAD, round(0.44, 0.05, 0.05, 0.042)); b.add(B.HEAD, round(0.5, -0.09, 0.055, 0.036)); put(B.HEAD, ball(9, 6), 0.5, 0.47, 0.06, blood, [0.03, 0.024, 0.008], 0.12); for (const q of [0.4, -0.3]) b.add(B.HAIR, part(ball(9, 6), linen, [0.36, 1.2 - Math.abs(q) * 0.1, -0.16 + q * 0.04], [0, 0.4, q], [0.02, 0.075, 0.012], 0.14)); }
+  if (a.hurt === "face") { put(B.HEAD, block(1, 1, 1, 0.25), -0.62, -0.2, 0.003, linen, [0.1, 0.066, 0.012], 0.14, 0.35); put(B.HEAD, block(1, 1, 1, 0.25), -0.62, -0.2, 0.006, linen, [0.1, 0.066, 0.012], 0.14, -0.6); }
+  if (a.hurt === "leper") { b.add(B.HEAD, sheet(22, 6, (u, v, out) => { const az = (u - 0.5) * 2.7, e = -0.02 - v * 0.62; at(new THREE.Vector3(Math.sin(az) * Math.cos(e), Math.sin(e), Math.cos(az) * Math.cos(e)), out); out.x *= 1.04; out.z = out.z * 1.03 + 0.02 * Math.cos(az) + 0.045 * bump(az, 0, 0.3); }, (_u, v) => lit(linen, 1 - 0.18 * Math.abs(Math.sin(v * 9))), { gloss: 0.14 })); for (let i = 0; i < 4; i++) put(B.HEAD, ball(7, 5), -0.4 + i * 0.31, 0.4 + (i % 2) * 0.12, 0, sore, [0.022, 0.017, 0.005], 0.3); }
 }
 /** Paint, ink and scars, drawn as raised strokes. */
 function marks(put: ReturnType<typeof setter>, B: HeadBones, a: CharacterAppearance, skin: THREE.Color) {

@@ -2,16 +2,19 @@ import * as THREE from "three";
 import type { CharacterAppearance } from "../../core/character";
 import type { PosedFigure } from "../characters/world";
 import { frameCount, poseTiming } from "../characters/poses";
-import { clay, shared } from "./clay";
+import { dressed, shared } from "./clay";
 import { ARM_L, ARM_R, BROW_L, BROW_R, CAPE, CAPE_END, CAPE_MID, CHEST, EYES, figure, FOOT_L, FOOT_R, FULL, GLEE, HAIR, HAND_L, HAND_R, HAT, HEAD, HEM, HIPS, LEG_L, LEG_R, MAW, MOUTH, PALM_L, PALM_R, REST, SHIN_L, SHIN_R } from "./figure";
+import { ail, aidFor, SITS, type Aid } from "./aids";
 import type { Glide } from "./glide";
+import type { Bearing } from "./held";
+import { Infant } from "./infant";
 import { cadence, chooseLeap, chooseTouch, fidget, keys, LEAPS, posed, still, TOUCHES, type Key, type Leap, type Moment, type Touch } from "./moves";
 import { seedOf } from "./pixels";
 import { toolsFor } from "./tools";
 
 const THIGH = 0.175, SHIN = 0.15;
-let resin: THREE.MeshStandardMaterial | undefined;
-const material = () => (resin ??= clay({ vertex: true, gloss: true, snow: false, rim: true, woven: true, double: true }));
+/** Heads are modelled large and worn at this: about two and a half to the height. */
+const BIG = 0.79;
 
 const STRIKE = /^(swing|chop|slash|axe-chop|pick-strike|stick-swing|sickle-cut|scythe-sweep|spear-thrust|knife-thrust|thrust|pitchfork-jab|dig|shovel-dig|till|rake-pull|reap|spear-throw|cast)$/, REST_POSE = /^(idle|breathe|listen|fold-arms)$/, ON_FOOT = /^(idle|breathe|walk|run|setoff|halt|land|skid|pivot)$/;
 /** Hats with a brim to be blown back, and to hold on to. */
@@ -49,7 +52,6 @@ export class Person {
   /** The whole body tipped over its feet: forward to run, back to stop. */
   private rake = loose();
   readonly hand = new THREE.Object3D();
-  readonly headBone: THREE.Object3D;
   private readonly height: number;
   /** Indoors people stand a little smaller, to suit the furniture. */
   fit = 1;
@@ -63,31 +65,35 @@ export class Person {
   landed = "";
   private tools: { sit: string; mesh: THREE.Mesh }[] = [];
   seen = 0;
-  held?: { key: string; mesh: THREE.Object3D };
+  held?: { key: string; mesh: THREE.Object3D; bearing: Bearing };
+  /** The baby they carry, and the crutch or chair they go about with. */
+  readonly infant?: Infant; private readonly aid?: Aid;
   constructor(readonly look: CharacterAppearance, private age: number | undefined, id: string) {
-    const { geo, scale } = figure(look, age, id);
+    const { geo, scale, skin, hair } = figure(look, age, id);
     this.seed = (seedOf(id) % 628) / 100;
     this.size = scale;
     this.robed = FULL.has(look.wearing.garment);
     this.bones = REST.map(() => new THREE.Bone());
-    this.bones[HEAD].scale.setScalar(1.07);
     REST.forEach(([x, y, z, p], i) => {
       const from = p < 0 ? [0, 0, 0] : REST[p];
       this.bones[i].position.set(x - from[0], y - from[1], z - from[2]);
       if (p >= 0) this.bones[p].add(this.bones[i]);
     });
-    this.mesh = new THREE.SkinnedMesh(geo, material());
+    this.mesh = new THREE.SkinnedMesh(geo, dressed());
     this.mesh.add(this.bones[HIPS]);
     this.mesh.updateMatrixWorld(true);
     this.mesh.bind(new THREE.Skeleton(this.bones));
+    this.bones[HEAD].scale.setScalar(BIG); this.bones[HEAD].position.y += 0.03;
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
     this.mesh.scale.setScalar(scale);
     this.group.add(this.mesh);
     this.hand.position.set(-0.006, -0.05, 0.03);
     this.bones[PALM_R].add(this.hand);
-    this.headBone = this.bones[HEAD];
-    this.height = 1.56 * scale;
+    this.height = 1.415 * scale;
+    if (look.wearing.infant) { this.infant = new Infant(look, skin, hair, this.seed * 7); (this.infant.rolls ? this.mesh : this.bones[CHEST]).add(this.infant.group); }
+    this.aid = aidFor(look.hurt);
+    if (this.aid) this.mesh.add(this.aid.mesh);
   }
   /** Where they are in the pose, kept in step with the scene's frames so a hammer falls on its own sound. */
   private moment(p: PosedFigure, t: number, lift: number, laden: boolean, flight: number): Moment {
@@ -106,6 +112,47 @@ export class Person {
       mesh.position.set(x, y, z); this.bones[to].add(mesh);
     }
   }
+  /** Gives them a thing to carry, or with nothing named, empties their hands. */
+  take(key?: string, mesh?: THREE.Object3D, bearing: Bearing = "fist") {
+    this.held?.mesh.removeFromParent(); this.held = undefined;
+    if (!key || !mesh) return;
+    const from = new THREE.Group(), on = bearing === "head" ? HEAD : bearing === "arms" || bearing === "back" || bearing === "yoke" ? CHEST : -1;
+    from.add(mesh);
+    if (on === CHEST) { const [y, z] = bearing === "arms" ? [0.6, 0.36] : bearing === "back" ? [0.5, -0.33] : [0.885, -0.03]; from.position.set(0, y - REST[CHEST][1], z); }
+    else if (on === HEAD) from.position.set(0, 0.75, -0.02);
+    else if (bearing === "palm") mesh.position.set(0, 0.035, 0.03);
+    (on < 0 ? this.hand : this.bones[on]).add(from);
+    this.held = { key, mesh: from, bearing };
+  }
+  /** Arms for a baby that is not tied on. */
+  private nurse(want: Record<Key, number>) {
+    const how = this.look.wearing.infantCarry;
+    if (how === "hip") { want.alx = -0.5; want.alz = 0.36; want.aly = -0.5; want.el = -1.35; want.tilt -= 0.05; }
+    if (how === "arms") { want.alx = want.arx = -0.62; want.el = want.er = -1.2; want.aly = -0.62; want.ary = 0.62; want.nod += 0.12; }
+    if (how === "pram") { want.alx = want.arx = -0.62; want.el = want.er = -0.62; want.alz = -0.04; want.arz = 0.04; want.lean += 0.05; }
+  }
+  /** Arms for what they carry. */
+  private bear(want: Record<Key, number>) {
+    const how = this.held!.bearing;
+    if (how === "yoke") { want.alx = want.arx = -1.0; want.el = want.er = -1.75; want.alz = 0.34; want.arz = -0.34; return; }
+    if (how === "head") { want.arx = -2.75; want.er = -0.5; want.arz = -0.3; want.nod *= 0.3; want.cock *= 0.3; return; }
+    if (how === "palm") { want.arx = -0.42 + want.arx * 0.12; want.er = -1.1; want.arz = 0.04; want.ary = 0.1; }
+    else if (how === "fist") { want.arx = -0.55 + want.arx * 0.12; want.er = -0.85; want.arz = -0.14; want.ary = -0.1; }
+    else if (how === "hang") { want.arx = want.arx * 0.35 - 0.06; want.er = -0.14; want.arz = -0.2; }
+    else if (how === "tool") { want.arx = want.arx * 0.4 - 0.25; want.er = -0.7; want.arz = -0.1; }
+    want.wr = 0;
+  }
+  /** Keeps what they carry upright however the arm swings, but for a blow, which it follows. */
+  private level(striking: boolean) {
+    const { mesh, bearing } = this.held!, b = this.bones;
+    if (bearing === "tool" || (striking && bearing === "fist")) { mesh.rotation.set(2.36, 0, 0); return; }
+    if (bearing !== "fist" && bearing !== "palm" && bearing !== "hang") return;
+    _q.copy(b[HIPS].quaternion).multiply(b[CHEST].quaternion).multiply(b[ARM_R].quaternion).multiply(b[HAND_R].quaternion).multiply(b[PALM_R].quaternion);
+    mesh.quaternion.copy(_q.invert());
+    // A blind man's cane feels the ground ahead of him.
+    if (this.look.hurt === "blind") mesh.quaternion.multiply(_q.setFromEuler(_e.set(-0.7, 0, 0)));
+    if (bearing === "hang") mesh.quaternion.multiply(_q.setFromEuler(_e.set(this.hem.at * 1.1, 0, this.hemSide.at * 1.1)));
+  }
   /** `gaze` is someone worth turning the head to; `way` how they are carried there; `flight` 0 to 1 through a jump. */
   update(p: PosedFigure, x: number, y: number, z: number, lift: number, t: number, dt: number, laden: boolean, gaze?: THREE.Vector3, way?: Glide, flight = 0) {
     if (Number.isNaN(this.at.x)) { this.at.set(x, y, z); this.yaw = ((4 - p.facing) * Math.PI) / 4; this.high = lift; }
@@ -120,12 +167,15 @@ export class Person {
     this.foot = Math.floor(this.stride / Math.PI);
     this.heading = this.yaw;
     const rise = dt > 0 ? (lift - this.high) / dt : 0; this.high = lift; this.climb += (rise - this.climb) * (1 - Math.exp(-dt * 25));
-    const m = this.moment(p, t, lift, laden, flight), want = posed(p.pose, m, this.want), n = this.now, rate = this.rate, calm = !/walk|run/.test(p.pose) && this.speed < 0.4, going = (ON_FOOT.test(p.pose) || /^(wade|push|pull|guide-plough|carry|bear)$/.test(p.pose)) && this.speed > 0.3;
+    const m = this.moment(p, t, lift, laden, flight), free = ON_FOOT.test(p.pose) || REST_POSE.test(p.pose), hurt = this.look.hurt, want = posed((free && hurt && SITS[hurt]) || p.pose, m, this.want), n = this.now, rate = this.rate, calm = !/walk|run/.test(p.pose) && this.speed < 0.4, going = (ON_FOOT.test(p.pose) || /^(wade|push|pull|guide-plough|carry|bear)$/.test(p.pose)) && this.speed > 0.3;
     if (p.pose === "jump" && up) { this.leap ??= chooseLeap(this.speed, ++this.leaps, this.seed, this.lastLeap, plain); this.lastLeap = this.leap; for (const k of keys) if (!FACE.has(k)) want[k] = 0; LEAPS[this.leap](want, m); this.peak = Math.max(this.peak, lift); }
     if (this.touch) { const { long, act } = TOUCHES[this.touch.how], u = (t - this.touch.at) / long; if (u >= 1 || up || !ON_FOOT.test(p.pose)) this.touch = undefined; else act(want, u, t); }
     this.clutch(want, laden, t, dt);
     if (calm && REST_POSE.test(p.pose) && !laden) fidget(want, m);
     if (laden && !STRIKE.test(p.pose) && !want.pitch) { want.alx = want.arx = -1.05; want.alz = -0.08; want.arz = 0.08; want.el = want.er = -0.75; want.aly = -0.12; want.ary = 0.12; want.lean -= 0.06; }
+    if (free && this.infant && !laden) this.nurse(want);
+    if (this.held && !laden && free) this.bear(want);
+    if (free && hurt && !up) ail(want, hurt, m);
     if (gaze && calm && !want.pitch) { const to = Math.atan2(gaze.x - x, gaze.z - z) - this.yaw, off = Math.atan2(Math.sin(to), Math.cos(to)); if (Math.abs(off) < 1.9) { want.look = Math.max(-0.95, Math.min(0.95, off)); want.twist += want.look * 0.16; want.brow += 0.25; want.smile = Math.max(want.smile, p.mood === "concerned" || p.mood === "serious" ? -0.1 : 0.55); } }
     // Stiff enough to keep time, loose enough to swing past and settle.
     const strike = STRIKE.test(p.pose) || p.pose === "kick", stiff = strike ? 1500 : going || up || this.touch ? 1900 : 240, damp = 2 * Math.sqrt(stiff) * (strike ? 0.85 : going || up || this.touch ? 0.86 : 0.58), beats = Math.max(1, Math.ceil(dt / 0.01)), h = dt / beats;
@@ -162,10 +212,13 @@ export class Person {
     this.mesh.rotation.x = n.pitch;
     this.mesh.position.set(0, (hub - 0.42 * Math.cos(n.pitch)) * this.size, -0.42 * Math.sin(n.pitch) * this.size);
     this.pose3d(want.pitch !== 0);
+    if (this.held) this.level(strike);
+    if (this.infant) { this.infant.group.visible = true; this.infant.update(t, dt, this.speed); }
+    if (this.aid) { this.aid.mesh.visible = free; for (const w of this.aid.wheels) w.rotation.x += (this.speed * dt) / (w.userData.r * this.size); if (hurt === "crutch") this.aid.mesh.rotation.set(-0.06 - Math.sin(this.stride) * 0.34 * Math.min(1, this.speed / 2.5), 0, -0.07); }
     this.dangle(dt, dt > 0 ? (this.speed - before) / dt : 0, spun / Math.max(dt, 0.001), t);
     for (const o of this.tools) if (o.sit !== "right" && o.sit !== "left" && o.sit !== "chest") this.span(o, t, dt);
     const b = this.bones, blink = (t * 0.27 + this.seed) % 1 < 0.035 || (t * 0.27 + this.seed * 1.7) % 4 < 0.03 ? 1 : 0, glee = n.glee > 0.5 ? 1 : 0, shut = Math.max(blink, Math.min(1, n.lids));
-    b[EYES].scale.set(1, glee ? 0.001 : Math.max(0.12, 1 - shut * 0.9) * (1 + Math.max(0, n.brow - 0.6) * 0.18), 1); b[EYES].position.x = REST[EYES][0] + n.gaze * 0.016;
+    b[EYES].scale.set(1, glee ? 0.001 : Math.max(0.14, 1 - shut * 0.86) * (1 + Math.max(0, n.brow - 0.6) * 0.18), 1); b[EYES].position.x = REST[EYES][0] + n.gaze * 0.016;
     b[GLEE].scale.setScalar(glee || 0.001);
     for (const [i, s] of [[BROW_L, 1], [BROW_R, -1]]) { b[i].position.y = REST[i][1] - REST[HEAD][1] + n.brow * 0.026 - Math.max(0, n.cross) * 0.02; b[i].rotation.z = s * n.cross * 0.42; }
     const open = Math.max(0, Math.min(1.2, n.maw)), grin = n.smile;
@@ -201,7 +254,7 @@ export class Person {
     b[HEAD].rotation.set(n.nod * 0.8 - n.lean * 0.6 - back * front, n.look - n.twist * 0.6, n.cock - n.tilt * 0.2 - (lying ? 0 : 0.2) * Math.sin(facing));
     b[ARM_L].rotation.set(n.alx, n.aly, n.alz); b[ARM_R].rotation.set(n.arx, n.ary, n.arz);
     // Short arms and big heads: a hand going up reaches further than it should, and wider.
-    for (const [i, x, z, s2] of [[ARM_L, n.alx, n.alz, 1], [ARM_R, n.arx, n.arz, -1]]) { const up = Math.max(0, -Math.cos(z) * Math.cos(x)); b[i].scale.y = 1 + 0.95 * up; b[i].position.x = s2 * (REST[ARM_L][0] + 0.17 * up); }
+    for (const [i, x, z, s2] of [[ARM_L, n.alx, n.alz, 1], [ARM_R, n.arx, n.arz, -1]]) { const up = Math.max(0, -Math.cos(z) * Math.cos(x)); b[i].scale.y = 1 + 0.6 * up; b[i].position.x = s2 * (REST[ARM_L][0] + 0.11 * up); }
     b[HAND_L].rotation.x = Math.min(0.05, n.el); b[HAND_R].rotation.x = Math.min(0.05, n.er);
     b[PALM_L].rotation.x = n.wl; b[PALM_R].rotation.x = n.wr;
     _hip.setFromEuler(b[HIPS].rotation);
@@ -257,6 +310,8 @@ export class Person {
   }
   /** On their back in bed, breathing slowly, and turning over now and then. */
   sleep(x: number, z: number, t: number) {
+    if (this.infant) this.infant.group.visible = false;
+    if (this.aid) this.aid.mesh.visible = false;
     const n = this.now, breath = Math.sin(t * 1.4 + this.seed), over = Math.sin(t * 0.11 + this.seed * 2) > 0.2 ? 0.55 : -0.25;
     for (const k of keys) n[k] = 0;
     this.yaw = 0; n.look += over; n.smile = 0.3; n.alx = -0.5; n.aly = -0.5; n.el = -1.1; n.arz = -0.3; n.flz = 0.02; n.lean = breath * 0.02;
@@ -268,5 +323,5 @@ export class Person {
     const b = this.bones; b[EYES].scale.y = 0.12; b[GLEE].scale.setScalar(0.001); b[MOUTH].scale.set(1, 0.3, 1); b[MAW].scale.setScalar(breath > 0.5 ? 0.45 : 0.001);
     this.group.scale.set(1, 1 + breath * 0.025, 1).multiplyScalar(this.fit);
   }
-  dispose() { this.mesh.geometry.dispose(); this.mesh.skeleton.dispose(); }
+  dispose() { this.infant?.dispose(); this.aid?.mesh.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); this.mesh.geometry.dispose(); this.mesh.skeleton.dispose(); }
 }

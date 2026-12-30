@@ -8,6 +8,7 @@ import { buildGround, CHUNK, depthInto, elevation, patch, sandColour, surfaceHei
 import { surfUniforms, waterTint, waterUniforms } from "./water";
 import { Stir, type Mover } from "./stir";
 import { Finds } from "./finds";
+import { heldItem, heldLoad, type Held } from "./held";
 import { Glide } from "./glide";
 import { Life } from "./life";
 import { Prints, Smudges } from "./prints";
@@ -28,7 +29,7 @@ import { seedOf } from "./pixels";
 import { hourLight } from "./sky";
 import { buildRoom, INDOORS, sink, stand, sunbeam, sunpool, windowGlass, type Room } from "./rooms";
 import { plump } from "./solids";
-import { flame, lampGlass, thing, type Model } from "./things";
+import { flame, lampGlass, thing } from "./things";
 import { chips, jolt, labour, sheds } from "./stirs";
 import { buildStreets } from "./streets";
 import { tramStyle } from "../../content/settlements/streets/trams";
@@ -49,7 +50,7 @@ type Chunk = { group: THREE.Group; stamp: string };
 type Prop = { group: THREE.Group; name: string; x: number; y: number; light?: THREE.Vector3; seen: number; tall: number; at: THREE.Vector3; /** Rocking since something hit it, or swinging in the wind if it hangs. */ rock: { x: number; z: number; vx: number; vz: number }; flames: THREE.Object3D[]; hangs: boolean; firm: boolean };
 const looks = new WeakMap<object, string>();
 /** The scene remakes equal appearances; only a changed one is a new model. */
-const lookKey = (a: object) => { let k = looks.get(a); if (!k) looks.set(a, (k = JSON.stringify(a))); return k; };
+const lookKey = (a: object) => { let k = looks.get(a); if (!k) looks.set(a, (k = JSON.stringify(a, (q, v) => (q === "infantMood" ? undefined : v)))); return k; };
 
 /** The world as a tabletop model: a view on the running scene that decides nothing. */
 export class Diorama {
@@ -81,7 +82,9 @@ export class Diorama {
   private sets = new Map<string, Prop>();
   private homes = new Map<string, THREE.Group>();
   private walls = new Map<string, WallPart[]>();
-  private items = new Map<string, Model>();
+  private items = new Map<string, Held>();
+  /** When the household's baby was last played with, so a new time is noticed. */
+  private played: number | undefined | null = null;
   private air: Air;
   private marks: Marks;
   private stir: Stir;
@@ -368,6 +371,13 @@ export class Diorama {
     const head = (id: string) => { const w = this.people.get(id); return w && w.group.position.clone().add(new THREE.Vector3(0, w.tall + 0.12, 0)); }, chill = (st.weather?.tempC ?? 15) < 4 && !indoors;
     for (const [id, w] of this.people) {
       const g = w.group.position; if (Math.hypot(g.x - this.hero.x, g.z - this.hero.z) > 12) continue;
+      const baby = !st.pillows.has(id) && w.infant;
+      if (baby) {
+        const at = baby.head.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.2, 0)), own = st.runtime.engine.state.baby?.with === id ? st.runtime.engine.state.baby : undefined;
+        if (own && own.played !== this.played) { if (own.played !== undefined && this.played !== null) { baby.laugh(t); this.marks.float("note", at, 3); this.marks.float("note", at.clone().add(new THREE.Vector3(0.22, 0.1, 0)), 8); } this.played = own.played; }
+        if (baby.mood === "asleep" && this.every(`zz-baby${id}`, t, 2.6)) this.marks.float("sleep", at, seedOf(id) + 3, 1.9);
+        if (baby.mood === "watching" && this.every(`coo${id}`, t, 9)) this.marks.float("note", at, seedOf(id) + 5);
+      }
       if (st.pillows.has(id)) { if (this.every(`zz${id}`, t, 1.7)) this.marks.float("sleep", g.clone().add(new THREE.Vector3(0.2, 0.75, -0.9)), seedOf(id), 2.4); }
       else if (chill && this.every(`breath${id}`, t, 2.7)) this.air.puff(g.x + Math.sin(w.heading) * 0.42, g.y + w.tall * 0.68, g.z + Math.cos(w.heading) * 0.42, "#ffffff", { size: 0.06, life: 1.1, up: 0.22, spread: 0.1, grow: 2.2, n: 2 });
     }
@@ -701,7 +711,8 @@ export class Diorama {
       }
       who.seen = this.tick;
       who.fit = this.room ? INDOORS : 1;
-      const arc = (image.getData("arcLift") as number) || 0, held = st.held.get(id), burden = !!held && /study-prop|@(hand|arms|both|front)/.test(held) && !/stick|@head|@back/.test(held);
+      if (who.infant) who.infant.mood = (e.state.baby?.with === id ? e.state.baby.mood : pose.appearance.wearing.infantMood) ?? "asleep";
+      const arc = (image.getData("arcLift") as number) || 0, key = (image.getData("heldSprite") as string | null) ?? st.held.get(id) ?? (/^(stick|blind)$/.test(pose.appearance.hurt ?? "") ? "icon:walking-cane" : undefined), held = key ? this.held(key) : undefined;
       const way = this.travel(id, image, arc, this.last, dt, p);
       let lift = arc / 16;
       if (id === "player" && me.perch) { const at = me.perch.at ?? me.pos; p.x = at.x + 0.5; p.z = at.y + 0.55; lift += me.perch.rise / 16; }
@@ -721,9 +732,9 @@ export class Diorama {
       } else if (this.mounts.has(id)) { this.world.remove(this.mounts.get(id)!.group); this.mounts.delete(id); }
       const bed = st.pillows.get(id);
       if (bed) { who.sleep(bed.x / 16 + 0.5, bed.y / 16 + (bed.upright ? 0.4 : 0.9), t); continue; }
-      who.update(ride && !ride.cycle ? { ...pose, pose: "ride" } : pose, p.x, p.y, p.z, lift, t, dt, burden, id !== "player" && Math.hypot(p.x - this.hero.x, p.z - this.hero.z) < 3.4 ? this.hero : undefined, ride ? undefined : way, arc ? (image.getData("arc") as { progress?: number } | undefined)?.progress ?? 0.5 : 0);
+      who.update(ride && !ride.cycle ? { ...pose, pose: "ride" } : pose, p.x, p.y, p.z, lift, t, dt, held?.bearing === "arms", id !== "player" && Math.hypot(p.x - this.hero.x, p.z - this.hero.z) < 3.4 ? this.hero : undefined, ride ? undefined : way, arc ? (image.getData("arc") as { progress?: number } | undefined)?.progress ?? 0.5 : 0);
       if (who.sliding) this.scuff(p, way, t);
-      this.carry(who, held, burden);
+      this.carry(who, key, held);
       if (who.landed) this.stroke(id, who);
       this.tread(id, who.foot, who.group.position.clone().setY(p.y), who.heading, { run: who.pace > 7.5, air: arc > 1.5, t });
     }
@@ -751,26 +762,25 @@ export class Diorama {
     }
     for (const [id, b] of this.beasts) if (b.seen !== this.tick) { this.world.remove(b.group); this.beasts.delete(id); this.glides.delete(id); }
   }
-  /** Puts the thing they hold in their hand, on their head or in their arms. */
-  private carry(who: Person, held: string | undefined, burden: boolean) {
-    if (who.held?.key === held) return;
-    if (who.held) who.held.mesh.removeFromParent();
-    who.held = undefined;
-    if (!held) return;
-    let model = this.items.get(held);
-    if (!model) {
-      const art = this.st.carried(held) as unknown as { image: HTMLCanvasElement; width: number; height: number } | undefined;
-      if (!art) return;
-      const px = art.image.getContext("2d", { willReadFrequently: true })!.getImageData(0, 0, art.width, art.height), geo = plump({ w: art.width, h: art.height, data: px.data }, 1 / 26, 0.16, 2);
-      if (!geo) return;
-      this.items.set(held, (model = [{ geo, mat: new THREE.MeshStandardMaterial({ map: paintedMap({ w: art.width, h: art.height, data: px.data }), roughness: 0.45 }) }]));
-    }
-    const mesh = this.model3d("", model), k = burden ? 1.2 : 0.8;
-    mesh.scale.setScalar(k);
-    if (/@head/.test(held)) { mesh.position.y = 0.74; who.headBone.add(mesh); }
-    else if (burden) { mesh.position.set(0.25, -0.12, 0.16); who.hand.add(mesh); }
-    else { mesh.position.set(0, -0.06, 0.06); mesh.rotation.set(0.5, 0.4, 0); who.hand.add(mesh); }
-    who.held = { key: held, mesh };
+  /** What they hold, as a model: an item by its id, or a prop by its sprite. Puffed up from its picture if there is neither. */
+  private held(key: string): Held | undefined {
+    const [name, style] = key.split("@");
+    const own = name.startsWith("icon:") ? heldItem(name.slice(5)) : heldLoad(name, style, () => thing(name.split("+")[0], this.pixels(name.split("+")[0])));
+    if (own || this.items.has(key)) return own ?? this.items.get(key);
+    const art = this.st.carried(key) as unknown as { image: HTMLCanvasElement; width: number; height: number } | undefined;
+    if (!art) return undefined;
+    const pixels = { w: art.width, h: art.height, data: art.image.getContext("2d", { willReadFrequently: true })!.getImageData(0, 0, art.width, art.height).data }, geo = plump(pixels, 1 / 26, 0.16, 2);
+    if (!geo) return undefined;
+    const flat: Held = { model: [{ geo, mat: new THREE.MeshStandardMaterial({ map: paintedMap(pixels), roughness: 0.8 }) }], bearing: "fist", scale: 0.7 };
+    this.items.set(key, flat);
+    return flat;
+  }
+  private carry(who: Person, key: string | undefined, held: Held | undefined) {
+    if (who.held?.key === (held && key)) return;
+    if (!held) return who.take();
+    const mesh = this.model3d("", held.model);
+    mesh.scale.setScalar(held.scale ?? 1);
+    who.take(key, mesh, held.bearing);
   }
   /** The scene's own fades become an iris closing on the player. */
   private fade(dt: number) {

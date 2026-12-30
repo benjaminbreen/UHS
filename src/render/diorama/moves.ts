@@ -46,7 +46,7 @@ const face = (s: Stance, f: Partial<Pick<Stance, "brow" | "cross" | "smile" | "m
 const speak = (s: Stance, t: number, seed: number, loud = 1) => { const phrase = sin(t * 1.1 + seed * 3) > -0.75 ? 1 : 0; s.maw = max(0, sin(t * 15 + seed) * 0.5 + sin(t * 9.3 + seed * 2) * 0.5) * 0.8 * phrase * loud; s.nod += sin(t * 5.1 + seed) * 0.035 * phrase; s.brow += sin(t * 1.7 + seed) * 0.3; };
 /** Down on one knee (the right), or both. */
 const kneel = (s: Stance, both = false) => { s.hy = both ? -0.2 : -0.17; if (both) { foot(s, "l", 0.02, 0.01, -0.2, 1.3); foot(s, "r", 0.02, 0.01, -0.2, 1.3); } else { foot(s, "l", 0.03, 0, 0.14); foot(s, "r", 0.02, 0.01, -0.2, 1.2); } };
-const RESTS: Record<RestingExpression, Partial<Stance>> = { neutral: { smile: 0.12 }, smile: { smile: 0.75, brow: 0.15 }, soft: { smile: 0.42, lids: 0.08 }, serious: { smile: -0.2, cross: 0.35 }, concerned: { smile: -0.4, cross: -0.6, brow: 0.35 } };
+const RESTS: Record<RestingExpression, Partial<Stance>> = { neutral: { smile: 0.09 }, smile: { smile: 0.42, brow: 0.08 }, soft: { smile: 0.2, lids: 0.08 }, serious: { smile: -0.2, cross: 0.35 }, concerned: { smile: -0.4, cross: -0.6, brow: 0.35 } };
 
 /** Hips over the standing foot, a slow breath, and nobody's arms quite the same. */
 const idle: Move = (s, m) => {

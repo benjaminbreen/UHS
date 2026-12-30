@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { ball, block, clay, join, part, tube, turned } from "./clay";
+import { ball, block, clay, dressed, join, part, tube, turned } from "./clay";
 import { plantMould } from "./flora";
 import { fenceParts, mat as plantMat } from "./plants";
 import { bleed, bodyColour, bounds, unline, lum, painted, paintTexture, palette, reliefTexture, seedOf, toy, type Pixels } from "./pixels";
@@ -27,10 +27,10 @@ function look(n: string, tones: THREE.Color[], c: THREE.Color, hue: THREE.Color,
   const m = /^study-propb?-(.+?)-(\d+)(?:-|$)/.exec(n), i = Number(m?.[2] ?? 0);
   return { n, i, v: FAMILIES.get(m?.[1] ?? "")?.[i] ?? "", tones, c, hue, W, H };
 }
-export function finish(m: Maker): Model {
-  const cloth = m.out.some((g) => g.attributes.weave);
+export function finish(m: Maker, borne = false): Model {
+  const cloth = borne || m.out.some((g) => g.attributes.weave);
   if (cloth) plain(m.out);
-  const out: Model = m.out.length ? [{ geo: join(m.out), mat: cloth ? (fabric ??= clay({ vertex: true, gloss: true, woven: true, double: true })) : resin(), light: m.light }] : [];
+  const out: Model = m.out.length ? [{ geo: join(m.out), mat: borne ? dressed() : cloth ? (fabric ??= clay({ vertex: true, gloss: true, woven: true, double: true })) : resin(), light: m.light }] : [];
   if (m.lit.length) out.push({ geo: join(m.lit), mat: lampGlass(), light: m.light });
   for (const [[x, y, z], s] of m.fires) for (const f of flame(0.2 * s, 0.62 * s)) out.push({ geo: f.geo.clone().translate(x, y - 0.14 * (1 - s) - 0.1, z), mat: f.mat });
   return out;

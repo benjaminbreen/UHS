@@ -81,7 +81,11 @@ const WEAVE = `
     else if (n == 15) { vec2 z = vec2(fract(q.x + mod(i.y, 2.0) * 0.5) - 0.5, c.y); m = smoothstep(0.2, 0.42, length(z)); }
     else if (n == 16) { vec2 z = vec2(fract(q.x + mod(i.y, 2.0) * 0.5) - 0.5, f.y); m = smoothstep(0.62, 0.95, z.y + z.x * z.x * 1.5) * 0.85; }
     else if (n == 17) { float r = length(q - vec2(2.0, 1.5)); m = 0.5 + 0.5 * sin(atan(q.y - 1.5, q.x - 2.0) * 3.0 + r * 5.0); }
-    return mix(clamp(m, 0.0, 1.0), 0.4, smoothstep(0.22, 0.5, e)); }`;
+    return mix(clamp(m, 0.0, 1.0), 0.4, smoothstep(0.22, 0.5, e)); }
+  /** Four samples to a pixel: a stepped key or a zigzag has no soft edge of its own. */
+  float inked(vec3 k) { if (k.x < 0.5) return 0.0; vec2 x = dFdx(k.yz) * 0.25, y = dFdy(k.yz) * 0.25; return 0.25 * (woven(vec3(k.x, k.yz + x + y)) + woven(vec3(k.x, k.yz + x - y)) + woven(vec3(k.x, k.yz - x + y)) + woven(vec3(k.x, k.yz - x - y))); }
+  float speck(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+  float fuzz(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(speck(i), speck(i + vec3(1, 0, 0)), f.x), mix(speck(i + vec3(0, 1, 0)), speck(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(speck(i + vec3(0, 0, 1)), speck(i + vec3(1, 0, 1)), f.x), mix(speck(i + vec3(0, 1, 1)), speck(i + vec3(1, 1, 1)), f.x), f.y), f.z); }`;
 export const lampUniforms = { uLamp: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4()) }, uLamps: { value: 0 } };
 export const lampGlsl = `uniform vec4 uLamp[${LAMPS}]; uniform int uLamps;
   vec3 lamplight(vec3 at, vec3 n, vec3 paint) { vec3 sum = vec3(0.0); for (int i = 0; i < ${LAMPS}; i++) { if (i >= uLamps) break; vec3 l = uLamp[i].xyz - at; float d = length(l), near = max(0.0, 1.0 - d / 6.5); sum += (0.25 + 0.75 * max(0.0, dot(n, (viewMatrix * vec4(l / max(d, 0.001), 0.0)).xyz))) * near * near * uLamp[i].w / (0.55 + d * d * 0.42); } return paint * sum * vec3(1.0, 0.6, 0.27); }`;
@@ -115,7 +119,7 @@ type Opt = {
   thin?: boolean;
   /** A thread of sky light round the edge, to lift a figure off the ground. */
   rim?: boolean;
-  /** Cloth with patterns of `cloth.ts` woven in, by its `weave` and `ink` attributes. */
+  /** Cloth, by the `fab` attribute (see STUFFS in `cloth.ts`), with patterns woven in by `weave` and `ink`. */
   woven?: boolean; emissive?: THREE.Texture; colour?: THREE.ColorRepresentation; gloss?: boolean;
 };
 
@@ -133,9 +137,9 @@ export function clay(o: Opt = {}) {
     Object.assign(s.uniforms, shared, lampUniforms, o.sway || o.afloat ? stirUniforms : {});
     if (o.detail) Object.assign(s.uniforms, { tDetail: { value: o.detail.map }, tDetailN: { value: o.detail.relief } });
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", `#include <common>\nuniform float uTime; ${o.buried ? "uniform float uSnow;" : ""} uniform vec2 uWind; uniform vec3 uHero; uniform vec4 uKnock[4]; uniform vec2 uKnockDir[4]; ${o.flap ? "attribute float loose;" : ""} ${o.sway || o.afloat ? stirGlsl : ""} varying vec3 vWorld; varying vec3 vUp;${o.gloss ? "attribute float gloss; varying float vGloss;" : ""}${o.woven ? "attribute vec3 weave; attribute vec3 ink; varying vec3 vWeave; varying vec3 vInk;" : ""}${o.coursed ? "attribute vec3 bond; varying vec3 vBond;" : ""}`)
+      .replace("#include <common>", `#include <common>\nuniform float uTime; ${o.buried ? "uniform float uSnow;" : ""} uniform vec2 uWind; uniform vec3 uHero; uniform vec4 uKnock[4]; uniform vec2 uKnockDir[4]; ${o.flap ? "attribute float loose;" : ""} ${o.sway || o.afloat ? stirGlsl : ""} varying vec3 vWorld; varying vec3 vUp;${o.gloss ? "attribute float gloss; varying float vGloss;" : ""}${o.woven ? "attribute vec3 weave; attribute vec3 ink; attribute float fab; varying vec3 vWeave; varying vec3 vInk; varying vec3 vRest; varying float vFab;" : ""}${o.coursed ? "attribute vec3 bond; varying vec3 vBond;" : ""}`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
-        ${o.gloss ? "vGloss = gloss;" : ""}${o.woven ? "vWeave = weave; vInk = ink;" : ""}${o.coursed ? "vBond = bond;" : ""}
+        ${o.gloss ? "vGloss = gloss;" : ""}${o.woven ? "vWeave = weave; vInk = ink; vRest = position; vFab = fab;" : ""}${o.coursed ? "vBond = bond;" : ""}
         ${o.buried ? "transformed *= 1.0 - smoothstep(0.3, 0.62, uSnow);" : ""}
         ${o.afloat ? `{
           mat4 im = modelMatrix;
@@ -174,9 +178,20 @@ export function clay(o: Opt = {}) {
     // A leaf is lit the same from either side; flipping its normal turns the far side black.
     if (o.thin) s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin.replace(/gl_FrontFacing \? 1\.0 : - ?1\.0/, "1.0"));
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", `#include <common>\n${lampGlsl}\nuniform float uSnow; uniform float uWet; uniform float uDay; uniform vec4 uHeroNdc; uniform vec3 uHero; uniform vec2 uView; uniform vec4 uRoom; varying vec3 vWorld; varying vec3 vUp;${o.gloss ? "varying float vGloss;" : ""}${o.woven ? `varying vec3 vWeave; varying vec3 vInk; ${WEAVE}` : ""}${o.detail ? "uniform sampler2D tDetail, tDetailN;" : ""}${o.carved || o.wild || o.coursed ? CARVE : ""}${o.wild ? `${WILD_TOOLS} vec3 wild(vec3 p) { ${WILD[o.wild.rock]} }` : ""}${o.coursed ? "varying vec3 vBond;" : ""}`)
+      .replace("#include <common>", `#include <common>\n${lampGlsl}\nuniform float uSnow; uniform float uWet; uniform float uDay; uniform vec4 uHeroNdc; uniform vec3 uHero; uniform vec2 uView; uniform vec4 uRoom; varying vec3 vWorld; varying vec3 vUp;${o.gloss ? "varying float vGloss;" : ""}${o.woven ? `varying vec3 vWeave; varying vec3 vInk; varying vec3 vRest; varying float vFab; ${WEAVE}` : ""}${o.detail ? "uniform sampler2D tDetail, tDetailN;" : ""}${o.carved || o.wild || o.coursed ? CARVE : ""}${o.wild ? `${WILD_TOOLS} vec3 wild(vec3 p) { ${WILD[o.wild.rock]} }` : ""}${o.coursed ? "varying vec3 vBond;" : ""}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
-        ${o.woven ? "diffuseColor.rgb = mix(diffuseColor.rgb, vInk, woven(vWeave));" : ""}
+        ${o.woven ? `float stuff = floor(vFab + 0.01), soil = clamp((vFab - stuff) / 0.9, 0.0, 1.0), ply = 0.0, grade = length(fwidth(vRest));
+        if (stuff > 0.5) {
+          // Uneven dye first, then the yarn: slubs in linen, nap on wool, creases in hide. Too small to draw, they melt away.
+          float dye = fuzz(vRest * 6.0) * 0.6 + fuzz(vRest * 15.0 + 7.0) * 0.4 - 0.5, near = 1.0 - smoothstep(0.004, 0.014, grade);
+          ply = stuff < 1.5 ? (fuzz(vRest * vec3(16.0, 120.0, 16.0)) + fuzz(vRest * vec3(120.0, 14.0, 120.0)) - 1.0) * near : stuff < 2.5 ? (fuzz(vRest * 52.0) + fuzz(vRest * 95.0) - 1.0) * near : stuff < 3.5 ? 0.0 : (abs(fuzz(vRest * 19.0) - 0.5) + abs(fuzz(vRest * 41.0) - 0.5) - 0.5) * 1.3 * near;
+          float ink = inked(vWeave) * (0.86 + ply * 0.5);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vInk, clamp(ink, 0.0, 1.0));
+          diffuseColor.rgb *= 1.0 + dye * (stuff > 3.5 ? 0.42 : 0.2) + ply * (stuff > 3.5 ? 0.3 : stuff > 1.5 ? 0.22 : 0.17);
+          // Worn clothes carry the road at the hem and the work in patches.
+          float dirt = soil * clamp(smoothstep(0.4, 0.05, vRest.y) * 0.75 + smoothstep(0.58, 0.78, fuzz(vRest * 4.3 + 3.0)) * 0.5, 0.0, 0.85);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19, 0.135, 0.085) * (0.6 + 0.6 * dot(diffuseColor.rgb, vec3(0.33))), dirt * 0.62);
+        } else diffuseColor.rgb = mix(diffuseColor.rgb, vInk, inked(vWeave));` : ""}
         ${o.carved ? `vec3 grain = vec3(${o.carved.grain.map((v) => v.toFixed(3)).join(", ")}); vec4 cut = carve(vWorld / grain); float joint = smoothstep(0.012, ${(0.075 + (o.carved.soft ?? 0)).toFixed(3)}, cut.x), brow = smoothstep(0.02, 0.42, cut.x);
           diffuseColor.rgb *= mix(vec3(0.2, 0.13, 0.15), vec3(1.0), joint) * (0.8 + cut.y * 0.4) * mix(vec3(0.74, 0.66, 0.66), vec3(1.1, 1.05, 1.0), brow);` : ""}
         ${o.wild ? `vec3 rough = wild(vWorld); float worn = smoothstep(0.55, 0.95, normalize(vUp).y) * ${o.wild.rock === "basalt" ? "0.3" : "0.8"}; rough.y = mix(rough.y, 0.96, worn); diffuseColor.rgb = mix(diffuseColor.rgb, ${rgb(o.wild.second)} * (0.4 + 0.6 * diffuseColor.r / max(diffuseColor.r, 0.35)), rough.z) * mix(vec3(0.3, 0.2, 0.24), vec3(1.0), smoothstep(0.1, 0.9, rough.y)) * (0.35 + 0.65 * rough.y);` : ""}
@@ -187,8 +202,13 @@ export function clay(o: Opt = {}) {
         ${o.worn ? "{ vec2 p = vWorld.xz * 6.0, i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec4 q = fract(sin(vec4(dot(i, vec2(12.99, 78.23)), dot(i + vec2(1.0, 0.0), vec2(12.99, 78.23)), dot(i + vec2(0.0, 1.0), vec2(12.99, 78.23)), dot(i + 1.0, vec2(12.99, 78.23)))) * 43758.5); if (mix(mix(q.x, q.y, f.x), mix(q.z, q.w, f.x), f.y) > 0.86) discard; }" : ""}
         ${snow ? `{ float drift = smoothstep(0.45, 0.8, normalize(vUp).y + (sin(vWorld.x * 3.1) * sin(vWorld.z * 2.7)) * 0.08) * uSnow; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6, 0.67, 0.78), drift); }` : ""}`)
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
-        ${o.gloss ? "roughnessFactor = mix(0.86, 0.14, vGloss);" : "roughnessFactor *= 1.0 - uWet * 0.35 * smoothstep(0.3, 0.9, vUp.y);"}`)
+        ${o.gloss ? `roughnessFactor = mix(0.86, 0.14, vGloss);${o.woven ? " if (stuff > 0.5) roughnessFactor = stuff < 2.5 ? 0.97 : stuff < 3.5 ? 0.44 : 0.66;" : ""}` : "roughnessFactor *= 1.0 - uWet * 0.35 * smoothstep(0.3, 0.9, vUp.y);"}`)
+      .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>
+        ${o.woven ? "{ float metal = smoothstep(0.88, 0.93, vGloss) * (1.0 - smoothstep(0.965, 0.99, vGloss)); metalnessFactor = metal * 0.82; roughnessFactor = mix(roughnessFactor, 0.36, metal); }" : ""}`)
+      .replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>
+        ${o.woven ? "material.specularColor *= stuff < 0.5 ? 0.8 : stuff < 2.5 ? 0.12 : stuff < 3.5 ? 1.0 : 0.55;" : ""}`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+        ${o.woven ? `if (stuff > 0.5) { vec3 sx = normalize(dFdx(vViewPosition) + 1e-7), sy = normalize(dFdy(vViewPosition) + 1e-7); vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1); vec3 lean = sign(det) * (dFdx(ply) * r1 + dFdy(ply) * r2); normal = normalize(max(abs(det), 0.2) * normal + clamp(lean, -0.6, 0.6) * (stuff > 3.5 ? 0.5 : 0.32)); }` : ""}
         ${o.carved ? `{ float e = 0.035; vec3 p = vWorld; float h0 = swell(cut.x), hx = swell(carve((p + vec3(e, 0.0, 0.0)) / grain).x), hy = swell(carve((p + vec3(0.0, e, 0.0)) / grain).x), hz = swell(carve((p + vec3(0.0, 0.0, e)) / grain).x); vec3 g = vec3(hx - h0, hy - h0, hz - h0) / e * ${o.carved.depth.toFixed(3)}, wn = normalize(vUp); g -= wn * dot(g, wn); normal = normalize((viewMatrix * vec4(normalize(wn - g), 0.0)).xyz); }` : ""}
         ${o.wild ? `{ float e = 0.03; vec3 p = vWorld, g = vec3(wild(p + vec3(e, 0.0, 0.0)).x - rough.x, wild(p + vec3(0.0, e, 0.0)).x - rough.x, wild(p + vec3(0.0, 0.0, e)).x - rough.x) / e * ${o.wild.depth.toFixed(3)}, wn = normalize(vUp); g -= wn * dot(g, wn); normal = normalize((viewMatrix * vec4(normalize(wn - g * (1.0 - worn * 0.7)), 0.0)).xyz); }` : ""}
         ${o.coursed ? `{ vec3 wn = normalize(vUp), run = normalize(cross(wn, vec3(0.0, 1.0, 0.0)) + 1e-4); float fall = (1.0 - smoothstep(0.0, ${(o.coursed.bevel * 1.7).toFixed(4)}, gap)) * ${o.coursed.depth.toFixed(2)}; vec3 tip = gap2.x < gap2.y ? run * (inside.x < 0.5 ? -1.0 : 1.0) : vec3(0.0, inside.y < 0.5 ? -1.0 : 1.0, 0.0); normal = normalize((viewMatrix * vec4(normalize(wn + tip * fall), 0.0)).xyz); }` : ""}
@@ -196,7 +216,8 @@ export function clay(o: Opt = {}) {
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
         if (uLamps > 0) totalEmissiveRadiance += lamplight(vWorld, normal, diffuseColor.rgb);
         ${o.thin ? "totalEmissiveRadiance += diffuseColor.rgb * diffuseColor.rgb * (0.1 + 0.2 * smoothstep(0.0, 0.9, normalize(vUp).y)) * uDay;" : ""}
-        ${o.rim ? "{ float edge = 1.0 - saturate(dot(normalize(vNormal), normalize(vViewPosition))); float high = 0.55 + 0.45 * normalize(vUp).y; float pale = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)); totalEmissiveRadiance += (diffuseColor.rgb * 0.3 + vec3(0.1, 0.13, 0.17) * uDay * high * smoothstep(0.0, 0.3, pale)) * pow(edge, 2.8); }" : ""}`)
+        ${o.woven ? "if (stuff > 0.5) { float graze = 1.0 - saturate(abs(dot(normalize(vNormal), normalize(vViewPosition)))); totalEmissiveRadiance += diffuseColor.rgb * pow(graze, stuff < 2.5 ? 1.7 : 2.6) * (stuff < 1.5 ? 0.2 : stuff < 2.5 ? 0.4 : stuff < 3.5 ? 0.5 : 0.1) * (0.3 + 0.7 * uDay); }" : ""}
+        ${o.rim ? `${o.woven ? "if (stuff <= 0.5) " : ""}` + "{ float edge = 1.0 - saturate(dot(normalize(vNormal), normalize(vViewPosition))); float high = 0.55 + 0.45 * normalize(vUp).y; float pale = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)); totalEmissiveRadiance += (diffuseColor.rgb * 0.3 + vec3(0.1, 0.13, 0.17) * uDay * high * smoothstep(0.0, 0.3, pale)) * pow(edge, 2.8); }" : ""}`)
       .replace("#include <opaque_fragment>", `{ float away = max(max(uRoom.x - vWorld.x, vWorld.x - uRoom.z), max(uRoom.y - vWorld.z, vWorld.z - uRoom.w)); outgoingLight *= 1.0 - 0.88 * smoothstep(0.1, 1.3, away); }
         #include <opaque_fragment>`)
       .replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
@@ -211,6 +232,9 @@ export function clay(o: Opt = {}) {
 }
 
 /** A soft studio: big light panels give everything the rounded toy highlight. */
+let body: THREE.MeshStandardMaterial | undefined;
+/** What people wear, and all they carry. */
+export const dressed = () => (body ??= clay({ vertex: true, gloss: true, snow: false, rim: true, woven: true, double: true }));
 export function studio(renderer: THREE.WebGLRenderer) {
   const pm = new THREE.PMREMGenerator(renderer), room = new RoomEnvironment();
   const env = pm.fromScene(room, 0.05).texture;

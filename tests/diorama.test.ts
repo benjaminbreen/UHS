@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { armours, bags, beardStyles, beltStyles, earOrnaments, faceMarks, footwear, garments, hairdresses, hairOrnaments, hairStyles, headLoads, headwear, leggings, makeups, masks, motifs, neckStyles, neckwear, shields, sidearms, silhouettes, trimPatterns, type CharacterAppearance } from "../src/core/character";
+import { armours, bags, beardStyles, beltStyles, earOrnaments, faceMarks, footwear, garments, hairdresses, hairOrnaments, hairStyles, headLoads, headwear, leggings, makeups, masks, motifs, neckStyles, neckwear, shields, sidearms, silhouettes, trimPatterns, type CharacterAppearance, type HurtLook } from "../src/core/character";
 import type { TopographyCell } from "../src/core/topography";
 import { buildingModels } from "../src/content/graphics/models";
 import { faunaStates } from "../src/core/fauna";
@@ -30,6 +30,9 @@ import { ALTARS } from "../src/render/interiors/altars";
 import { buildRoom, sink } from "../src/render/diorama/rooms";
 import { Rig } from "../src/render/diorama/lens";
 import { thing } from "../src/render/diorama/things";
+import { heldItem, heldLoad } from "../src/render/diorama/held";
+import { itemColors } from "../src/render/item-art";
+import { portableProps } from "../src/render/characters/props";
 import { defaultLiveGraphicsSettings } from "../src/render/live-graphics";
 import { poses } from "../src/render/characters/poses";
 import type { InteriorLayout } from "../src/world/interior";
@@ -62,6 +65,45 @@ describe("diorama view", () => {
     const parts = { armour: armours, bag: bags, belt: beltStyles, footwear, hairOrnament: hairOrnaments, headLoad: headLoads, makeup: makeups, mask: masks, motif: motifs, neckStyle: neckStyles, neckwear, shield: shields, sidearm: sidearms, silhouette: silhouettes, trimPattern: trimPatterns };
     for (let i = 0; i < motifs.length; i++) looks.push(look({ garment: garments[i % garments.length], necklace: true, quality: i % 3, ...Object.fromEntries(Object.entries(parts).map(([k, list]) => [k, list[i % list.length]])) }, { adornment: { ears: earOrnaments[i % earOrnaments.length], marks: faceMarks[i % faceMarks.length] } }));
     for (const a of looks) { const p = new Person(a, 30, "x"); finite(p.group); p.dispose(); }
+  });
+  it("models everything a person can hold, at a size a hand can manage", () => {
+    const items = [...Object.keys(itemColors), "garment-tunic~wool.madder.1", "footwear-boots", "headwear-turban", "axe", "spade"].map((id) => [id, heldItem(id)] as const);
+    const loads = portableProps.flatMap(({ sprite }) => [undefined, "head", "back"].map((how) => [`${sprite}@${how}`, heldLoad(sprite, how, () => thing(sprite, undefined))] as const));
+    for (const [id, held] of [...items, ...loads]) {
+      if (!held) throw Error(`${id} has no model`);
+      const box = new THREE.Box3();
+      for (const { geo } of held.model) { finite(geo); geo.computeBoundingBox(); box.union(geo.boundingBox!); }
+      expect(box.getSize(new THREE.Vector3()).multiplyScalar(held.scale ?? 1).length(), id).toBeLessThan(1.9);
+    }
+    expect(heldLoad("study-propb-basket-0", undefined, () => [])!.bearing).toBe("hang");
+    expect(heldLoad("study-propb-basket-0+bread+2", "head", () => [])!.bearing).toBe("head");
+  });
+  it("keeps what is carried upright as the arm swings, and lets a blow swing it", () => {
+    const p = new Person(look(), 30, "x"), up = () => new THREE.Vector3(0, 1, 0).applyQuaternion(p.held!.mesh.getWorldQuaternion(new THREE.Quaternion())).y, go = (pose: string) => { for (let i = 0; i < 40; i++) p.update({ appearance: p.look, pose: pose as never, frame: 1, facing: 4, mood: "neutral" as never }, i * 0.05, 0, 0, 0, i / 30, 1 / 30, false); p.group.updateMatrixWorld(true); };
+    p.take("spear", new THREE.Mesh(new THREE.BoxGeometry()), "fist");
+    go("walk"); expect(up()).toBeGreaterThan(0.999);
+    go("spear-thrust"); expect(up()).toBeLessThan(0.9);
+    p.take(); expect(p.held).toBeUndefined(); p.dispose();
+  });
+  it("carries a baby every way there is, and has it cry real tears", () => {
+    for (const infantCarry of ["back", "board", "hip", "arms", "pram"] as const) {
+      const p = new Person(look({ infant: true, infantCarry }), 28, "x"), shown = () => { let n = 0; p.infant!.group.traverse((o) => { if (o.visible) n++; }); return n; }, count: Record<string, number> = {};
+      for (const mood of ["asleep", "watching", "fussing", "crying"] as const) { p.infant!.mood = mood; for (let i = 0; i < 30; i++) p.update({ appearance: p.look, pose: "walk", frame: i % 4, facing: 4, mood: "neutral" as never }, i * 0.05, 0, 0, 0, i / 30, 1 / 30, false); finite(p.group); count[mood] = shown(); }
+      expect(count.crying).toBeGreaterThan(count.watching + 8);
+      p.dispose();
+    }
+  });
+  it("shows every injury, on the body or in how it moves", () => {
+    const stance = (hurt?: HurtLook) => {
+      const p = new Person(look({}, { hurt }), 40, "x"); let n = 0;
+      for (let i = 0; i < 50; i++) p.update({ appearance: p.look, pose: "walk", frame: i % 4, facing: 4, mood: "neutral" as never }, i * 0.06, 0, 0, 0, i / 30, 1 / 30, false);
+      finite(p.group); p.group.traverse((o) => { if (o instanceof THREE.Mesh) n += o.geometry.attributes.position.count; });
+      const bones: number[] = []; p.group.traverse((o) => { if (o instanceof THREE.Bone) bones.push(o.rotation.x, o.rotation.y, o.position.y); });
+      p.dispose(); return { n, bones };
+    }, well = stance();
+    for (const hurt of ["sling", "crutch", "splint", "head", "face", "hand", "arm", "ribs", "stick", "blind", "peg", "empty-sleeve", "leper", "trolley", "wheelchair"] as const) {
+      const q = stance(hurt); expect(q.n !== well.n || q.bones.some((v, i) => Math.abs(v - well.bones[i]) > 0.02), hurt).toBe(true);
+    }
   });
   it("poses people without breaking the skeleton", () => {
     const p = new Person(look(), 30, "x");
