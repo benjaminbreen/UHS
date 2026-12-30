@@ -406,6 +406,16 @@ describe("diorama view", () => {
     }
     expect(seen.size).toBeGreaterThan(200);
   }, 60_000);
+  it("roofs a village without a gap, at a cost a street of them can bear", () => {
+    const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0);
+    for (const frame of ["house-cottage-thatch-0", "house-cottage-timber-0", "house-longhouse-0", "house-early-stone-0", "house-early-timber-0", "turf-house-norse-turf-small-0", "andes-house-cusco-small-0"]) {
+      const p = plot(frame), g = raised(p), meshes: THREE.Object3D[] = []; let tris = 0;
+      g.updateMatrixWorld(true); g.traverse((m) => { if (m instanceof THREE.Mesh) { meshes.push(m); tris += m.geometry.index!.count / 3; } });
+      expect(tris, frame).toBeLessThan(45_000);
+      // Down through the roof from above, hips and ridge included: the first thing met is roof, never the wall or the floor.
+      for (let i = 0; i <= 8; i++) for (let j = 0; j <= 4; j++) { ray.set(new THREE.Vector3(p.x + 0.35 + (i / 8) * (p.w - 0.7), 40, p.y + 0.35 + (j / 4) * (p.h - 0.7)), down); const y = ray.intersectObjects(meshes, false)[0]?.point.y ?? 0; expect(y, `${frame} at ${i},${j}`).toBeGreaterThan(1.6); }
+    }
+  });
   it("models the railway-age street houses of South Asia", () => {
     for (const look of ["canara", "chawl", "bazaar", "calcutta", "thinnai", "saracenic"]) for (const form of ["row", "tall"]) {
       const frame = Object.keys(buildingModels).find((k) => k.startsWith(`mod-${look}-1-urban-${form}`))!, p = plot(frame), g = raised(p), box = new THREE.Box3().setFromObject(g);

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { bake, clay, join, part, tube, type Paint } from "./clay";
 import { hash } from "./pixels";
-import { straw, surfaces, walls, type Swatch } from "./swatch";
+import { groundSwatches, straw, surfaces, walls, type Swatch } from "./swatch";
 
 export const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const UP = v(0, 1, 0);
@@ -26,15 +26,15 @@ export function block(w: number, h: number, d: number, r = 0.16) {
   g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("normal", chamfer.normal);
   return g.setIndex(thin ? chamfer.faces : chamfer.all);
 }
-export type Finish = keyof typeof walls | "plaster" | "thatch";
+export type Finish = keyof typeof walls | "plaster" | "thatch" | "turf";
 /** World units across one repeat of each finish. */
-const SPAN: Record<Finish, number> = { brick: 2, ashlar: 2.4, rubble: 2.6, boards: 1.9, planks: 1.9, logs: 1.9, mud: 3.4, reed: 2, cloth: 2.4, plaster: 3, thatch: 1.6 };
+const SPAN: Record<Finish, number> = { brick: 2, ashlar: 2.4, rubble: 2.6, boards: 1.9, planks: 1.9, logs: 1.9, mud: 3.4, reed: 2, cloth: 2.4, plaster: 3, thatch: 1.6, turf: 3.2 };
 const skins = new Map<Finish, THREE.Material>();
 function skin(f: Finish) {
   let m = skins.get(f);
   if (!m) {
-    const s: Swatch = f === "plaster" ? surfaces().plaster : f === "thatch" ? straw() : walls[f]();
-    skins.set(f, (m = clay({ vertex: true, map: s.map, normal: s.relief, normalScale: f === "thatch" ? 1.3 : 1, rough: f === "thatch" || f === "mud" ? 0.92 : 0.78, veil: true, double: f === "thatch" || f === "cloth" })));
+    const s: Swatch = f === "plaster" ? surfaces().plaster : f === "thatch" ? straw() : f === "turf" ? groundSwatches().turf : walls[f]();
+    skins.set(f, (m = clay({ vertex: true, map: s.map, normal: s.relief, normalScale: f === "thatch" ? 1.3 : 1, rough: f === "thatch" || f === "mud" || f === "turf" ? 0.92 : 0.78, veil: true, double: f === "thatch" || f === "turf" || f === "cloth" })));
   }
   return m;
 }

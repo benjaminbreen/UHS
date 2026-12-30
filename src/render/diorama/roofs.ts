@@ -14,16 +14,22 @@ export type RoofStyle = {
   ridge?: string; wood?: string; rafters?: boolean; barge?: string; ornament?: "chiwen" | "cross" | "finial" | "horns";
   /** Thickness of thatch or turf. */
   thick?: number;
+  /** How far an old ridge has sunk in the middle and lifted at its ends. */
+  bow?: number;
+  /** Where thatch is cut higher over a door or a window: along the front from its left end, how wide, how high. */
+  brows?: { at: number; wide: number; rise: number }[];
 };
+/** The line of a bowed ridge, 0 to 1 along it. */
+export const bowed = (bow: number, t: number) => bow * (1.5 * (2 * t - 1) ** 2 - 0.6);
 /** One side of a roof. `at(s, q, h)`: s along the eave, q from eave 0 to ridge 1, h off the surface. */
 class Slope {
   readonly n: THREE.Vector3; readonly long: number;
-  constructor(readonly o: THREE.Vector3, readonly t: THREE.Vector3, readonly L: number, readonly up: THREE.Vector3, readonly li = 0, readonly ri = 0, readonly cap = 1, readonly sag = 0, readonly flick = 0) { this.n = t.clone().cross(up).normalize(); this.long = up.length(); }
+  constructor(readonly o: THREE.Vector3, readonly t: THREE.Vector3, readonly L: number, readonly up: THREE.Vector3, readonly li = 0, readonly ri = 0, readonly cap = 1, readonly sag = 0, readonly flick = 0, /** Lifts or sinks it, by s and q. */ readonly warp?: (s: number, q: number) => number) { this.n = t.clone().cross(up).normalize(); this.long = up.length(); }
   left(q: number) { return this.li * Math.min(Math.max(0, q), this.cap); }
   right(q: number) { return this.L - this.ri * Math.min(Math.max(0, q), this.cap); }
   at(s: number, q: number, h = 0) {
     const p = this.o.clone().addScaledVector(this.t, s).addScaledVector(this.up, q).addScaledVector(this.n, h), e = Math.abs((2 * s) / this.L - 1);
-    p.y += -this.sag * Math.sin(Math.PI * Math.min(1, Math.max(0, q))) + this.flick * (1 - Math.min(1, Math.max(0, q))) ** 2.6 * (0.16 + 0.84 * e ** 3.2);
+    p.y += -this.sag * Math.sin(Math.PI * Math.min(1, Math.max(0, q))) + this.flick * (1 - Math.min(1, Math.max(0, q))) ** 2.6 * (0.16 + 0.84 * e ** 3.2) + (this.warp?.(s, Math.min(1, Math.max(0, q))) ?? 0);
     return p;
   }
 }
@@ -81,21 +87,49 @@ function barrels(w: Works, S: Slope, tones: THREE.Color[], o: { gap: number; r: 
   }
   k.to(w);
 }
-/** A thick coat laid in courses, each swelling to its lower edge, rounded over at the eave and the ends. */
-function thatched(w: Works, S: Slope, tones: THREE.Color[], T: number, finish: Finish = "thatch", courses = 3) {
-  const sheet = w.sheet(finish), nu = Math.max(6, Math.round(S.L / 0.42)), rows: [number, number][] = [[0.05, -0.1], [-0.012, 0.0], [-0.02, 0.5], [0.0, 0.88]], per = Math.max(3, Math.round(S.long / courses / 0.3));
-  for (let c = 0; c < courses; c++) for (let j = c ? 0 : 1; j <= per; j++) { const f = j / per; rows.push([(c + f) / courses + (c && !j ? 0.004 : 0), 1 + (courses > 1 ? 0.24 * (1 - f) : 0) - (c && !j ? 0.02 : 0)]); }
-  const hipL = S.li > 0, hipR = S.ri > 0;
+/**
+ * Thatch: a thick coat, and over it courses of bundles, each its own length and swell, with ragged butts and the shade
+ * under them. One net, so there is nothing to show through. Turf is the coat alone, lumpy and grown over.
+ */
+function thatched(w: Works, S: Slope, tones: THREE.Color[], T: number, finish: Finish = "thatch", courses = Math.max(3, Math.round(S.long / 0.46))) {
+  const sheet = w.sheet(finish), straw = finish === "thatch" && courses > 1, nu = Math.max(8, Math.round(S.L / (straw ? 0.115 : 0.3))), WIDE = 0.37, hipL = S.li > 0, hipR = S.ri > 0;
+  type Row = { q: number; h: number; shade: number; course: number; butt: number; /** The shade under a course: its ragged line, without its swell. */ under?: true };
+  const rows: Row[] = [{ q: 0.05, h: -0.1 * T, shade: 0.3, course: 0, butt: 0 }, { q: -0.012, h: 0, shade: 0.4, course: 0, butt: 1 }, { q: -0.03, h: 0.42 * T, shade: 0.72, course: 0, butt: 1 }, { q: -0.016, h: 0.84 * T, shade: 1.02, course: 0, butt: 1 }];
+  if (straw) for (let c = 0; c < courses; c++) {
+    if (c) rows.push({ q: c / courses, h: T + 0.012, shade: 0.4, course: c, butt: 1, under: true }, { q: c / courses - 0.02 / S.long, h: T + 0.1, shade: 1.16, course: c, butt: 1 });
+    rows.push({ q: (c + 0.34) / courses, h: T + 0.082, shade: 1.02, course: c, butt: 0.5 }, { q: (c + 0.8) / courses, h: T + 0.035, shade: 0.8, course: c, butt: 0.1 });
+  } else for (let j = 1, n = Math.max(3, Math.round(S.long / 0.3)); j < n; j++) rows.push({ q: j / n, h: T, shade: 0.9 + (j / n) * 0.14, course: 0, butt: 0 });
+  rows.push({ q: 1, h: T, shade: 0.94, course: courses - 1, butt: 0 });
   sheet.net(nu + 4, rows.length - 1, (i, j) => {
-    // Two thick coats meeting at a hip each run on to the mitre between them.
-    const [q, k] = rows[j], mitre = T * Math.max(0, k) * (S.up.y / S.long), l = S.left(q) - (hipL ? mitre : 0), r = S.right(q) + (hipR ? mitre : 0), side = i < 2 ? -1 : i > nu + 2 ? 1 : 0, f = side < 0 ? 0 : side > 0 ? 1 : (i - 2) / nu, s = l + (r - l) * f, edge = side && !(side < 0 ? hipL : hipR) ? (i === 0 || i === nu + 4 ? -0.1 : 0.62) : 1;
-    const lump = (noise(s * 1.6 + w.seed, q * S.long * 1.4, 7) - 0.5) * 0.1, h = T * k * edge + (k > 0.6 && edge > 0.5 ? lump * T * 2.2 : 0), p = S.at(s, q, h);
-    if (side && edge < 1) p.addScaledVector(S.t, (side * (i === 1 || i === nu + 3 ? 0.05 : 0.0)));
-    const fresh = noise(s * 0.4 + w.seed, q * 2 + 4, 5), step = courses > 1 ? Math.abs(((q * courses) % 1) - 0.98) < 0.06 : false, c = tones[0].clone().lerp(tones[1 % tones.length], fresh).lerp(tones[2 % tones.length], Math.max(0, noise(s * 1.2, q * 3, 9) - 0.55)).multiplyScalar((k < 0.3 ? 0.42 : k < 0.7 ? 0.7 : 1) * (step ? 0.7 : 1) * (0.86 + 0.2 * q));
-    return { p, uv: [s, q * S.long], c };
+    const { q: q0, h: h0, shade: lit, course, butt, under } = rows[j], side = i < 2 ? -1 : i > nu + 2 ? 1 : 0, f = side < 0 ? 0 : side > 0 ? 1 : (i - 2) / nu, mitre = Math.max(0, h0) * (S.up.y / S.long) * 1.05, l = S.left(q0) - (hipL ? mitre : 0), r = S.right(q0) + (hipR ? mitre : 0), s = l + (r - l) * f;
+    const along = (s + course * 0.21 + 40) / WIDE, id = Math.floor(along), x = (along - id) * 2 - 1, own = hash(id, course, w.seed + 3), swell = straw ? (1 - x * x) * 0.05 * (0.4 + butt * 0.6) + (own - 0.5) * 0.05 * butt : (noise(s * 1.5 + w.seed, q0 * S.long * 1.3, 7) - 0.5) * 0.2 * T;
+    const q = q0 + (straw && course + butt > 0.9 && j > 3 ? ((own - 0.5) * 0.13 + x * x * 0.045) * butt / S.long : 0), edge = side && !(side < 0 ? hipL : hipR) ? (i === 0 || i === nu + 4 ? -0.1 : 0.62) : 1;
+    const p = S.at(s, q, h0 * edge + (h0 > 0.5 * T && edge > 0.5 && !under ? swell : 0));
+    const fresh = noise(s * 0.4 + w.seed, q * 2 + 4, 5), c = tones[0].clone().lerp(tones[1 % tones.length], straw ? fresh * 0.5 + own * 0.5 : fresh).lerp(tones[2 % tones.length], Math.max(0, noise(s * 1.2, q * 3, 9) - 0.5));
+    // Rain greys the lower courses, and each bundle is darker at its sides.
+    return { p, uv: [s, q * S.long], c: (straw ? c.lerp(GREY, 0.2 * (1 - q)) : c).multiplyScalar(lit * (straw ? 1 - x * x * 0.2 * (0.3 + butt * 0.7) : 1) * (0.9 + 0.14 * q)) };
   });
-  // Loose ends along the eave, so the edge is straw and not dough.
-  if (finish === "thatch") { const n = Math.round(S.L / 0.075); for (let i = 0; i < n; i++) { const s = ((i + hash(i, 1, w.seed)) / n) * S.L, a = S.at(s, 0.01, T * (0.1 + hash(i, 2, w.seed) * 0.62)), out = S.up.clone().normalize().negate(), l = 0.1 + hash(i, 3, w.seed) * 0.12, b = a.clone().addScaledVector(out, l).add(v(0, -0.03 - hash(i, 4, w.seed) * 0.05, 0)), x = S.t.clone().multiplyScalar(0.018); sheet.quad([b.clone().sub(x.clone().multiplyScalar(0.3)), b.clone().add(x.clone().multiplyScalar(0.3)), a.clone().add(x), a.clone().sub(x)], tones[i % tones.length].clone().multiplyScalar(0.8 + hash(i, 5, w.seed) * 0.4), [[s, 0], [s + 0.03, 0], [s + 0.03, 0.2], [s, 0.2]], [1.1, 1.1, 0.7, 0.7], S.n); } }
+  // Loose ends along the eave, so the edge is straw or grass and not dough.
+  const n = Math.round(S.L / (straw ? 0.06 : 0.05)), green = finish === "turf";
+  if (finish !== "mud") for (let i = 0; i < n; i++) {
+    const s = ((i + hash(i, 1, w.seed)) / n) * S.L, a = S.at(s, -0.01, T * (0.1 + hash(i, 2, w.seed) * 0.72)), out = S.up.clone().normalize().negate(), long = (green ? 0.12 : 0.09) + hash(i, 3, w.seed) * 0.13, b = a.clone().addScaledVector(out, long).add(v(0, -0.03 - hash(i, 4, w.seed) * (green ? 0.12 : 0.05), 0)), x = S.t.clone().multiplyScalar(green ? 0.026 : 0.02), c = tones[Math.floor(hash(i, 5, w.seed) * tones.length)];
+    sheet.quad([b.clone().addScaledVector(x, -0.3), b.clone().addScaledVector(x, 0.3), a.clone().add(x), a.clone().sub(x)], c, [[s, 0], [s + 0.02, 0], [s + 0.02, long], [s, long]], green ? [1.25, 1.25, 0.6, 0.6] : [1.12, 1.12, 0.62, 0.62]);
+  }
+  // And blades standing all over a turf roof.
+  if (green) { const k = new Chips(); for (let i = 0, m = Math.round(S.L * S.long * 9); i < m; i++) { const q = hash(i, 11, w.seed), l = S.left(q), s = l + hash(i, 12, w.seed) * (S.right(q) - l), a = S.at(s, q, T * 0.92), tall = 0.1 + hash(i, 13, w.seed) * 0.16, lean = v((hash(i, 14, w.seed) - 0.5) * 0.14, tall, (hash(i, 15, w.seed) - 0.3) * 0.12), x = v(0.022, 0, 0), c = tones[i % tones.length]; k.face([a.clone().sub(x), a.clone().add(x), a.clone().add(lean)], c, [0.7, 0.7, 1.5], 0.2, [S.n, S.n, S.n]); } k.to(w); }
+}
+/** A hood of straw over the point where three slopes meet, which none of them quite reaches. */
+function hood(w: Works, at: THREE.Vector3, pitch: number, tones: THREE.Color[]) {
+  const n = 18; w.sheet("thatch").net(n, 4, (i, j) => { const a = -(i / n) * Math.PI * 2, r = [0, 0.3, 0.62, 0.9, 0.86][j] * (1 + (j > 2 ? (hash(i % n, 5, w.seed) - 0.5) * 0.22 : 0)); return { p: at.clone().add(v(Math.cos(a) * r, -r * pitch * 0.96 + [0.16, 0.13, 0.12, 0.09, -0.06][j], Math.sin(a) * r)), uv: [a * 0.8, r], c: tones[0].clone().lerp(tones[1 % tones.length], hash(i % n, j, w.seed)).multiplyScalar([1, 1.02, 1, 1.08, 0.45][j]) }; });
+}
+const GREY = C("#8b8168"), CORD = "#6f5232";
+/** A fat roll of straw bound with cord, along a line of points, its cut ends showing. */
+function roll(w: Works, pts: THREE.Vector3[], r: number, tones: THREE.Color[], o: { ends?: [boolean, boolean]; bind?: number } = {}) {
+  const line = new THREE.CatmullRomCurve3(pts), l = line.getLength(), n = Math.max(3, Math.round(l / 0.24)), m = 9, frames = Array.from({ length: n + 1 }, (_, i) => { const p = line.getPoint(i / n), t = line.getTangent(i / n), x = t.clone().cross(v(0, 1, 0)).normalize(); return { p, x, y: x.clone().cross(t).normalize() }; });
+  w.sheet("thatch").net(m, n, (i, j) => { const a = (i / m) * Math.PI * 2, { p, x, y } = frames[j], fat = r * (1.06 + 0.1 * Math.sin(j * 1.3 + w.seed) + (noise(j * 0.8 + w.seed, (i % m) * 0.9, 4) - 0.5) * 0.44), up = Math.sin(a); return { p: p.clone().addScaledVector(x, Math.cos(a) * fat).addScaledVector(y, up * fat), uv: [a * r, (j / n) * l], c: tones[0].clone().lerp(tones[2 % tones.length], hash(j, i % m, w.seed) * 0.8).multiplyScalar(0.66 + 0.36 * up) }; });
+  for (let i = 0, k = Math.max(1, Math.round(l / (o.bind ?? 0.52))); i < k; i++) { const t = (i + 0.5) / k, p = line.getPoint(t), d = line.getTangent(t); w.rod(p.clone().addScaledVector(d, -0.017), p.clone().addScaledVector(d, 0.017), r * 1.1, CORD, { sides: 10, gloss: 0.05 }); }
+  // Cut straw is paler than weathered, in rings where it was rolled.
+  (o.ends ?? [true, true]).forEach((yes, i) => { if (!yes) return; const p = line.getPoint(i), d = line.getTangent(i).multiplyScalar(i ? 1 : -1); for (const [k, tone] of [[1.02, 0.86], [0.72, 1.14], [0.44, 0.8], [0.22, 1.1]] as const) w.rod(p.clone().addScaledVector(d, -0.02), p.clone().addScaledVector(d, 0.022 + (1 - k) * 0.016), r * k, tones[1 % tones.length].clone().multiplyScalar(tone), { sides: 10, gloss: 0.05 }); });
 }
 /** Lapped leaves of palm, pandanus or grass, tips hanging free. */
 function leaves(w: Works, S: Slope, tones: THREE.Color[], T: number) {
@@ -126,21 +160,22 @@ function lay(w: Works, S: Slope, r: RoofStyle) {
   else if (r.cover === "barrel") barrels(w, S, tones, { gap: 0.29, r: 0.098, step: 0.42, gloss: 0.3 });
   else if (r.cover === "east") barrels(w, S, tones, { gap: 0.27, r: 0.066, step: 0.5, ends: true, gloss: 0.42 });
   else if (r.cover === "thatch") thatched(w, S, tones, r.thick ?? 0.3);
-  else if (r.cover === "turf") thatched(w, S, tones, r.thick ?? 0.34, "mud", 1);
+  else if (r.cover === "turf") thatched(w, S, tones, r.thick ?? 0.34, "turf", 1);
   else if (r.cover === "palm") leaves(w, S, tones, r.thick ?? 0.2);
   else sheets(w, S, tones, r.cover === "lead" ? 0.55 : 0.2, r.cover === "lead" ? 0.035 : 0.05, r.cover === "lead" ? 0.4 : 0.5);
 }
-/** What closes the line where two slopes meet. */
-function ridge(w: Works, a: THREE.Vector3, b: THREE.Vector3, r: RoofStyle, hip = false) {
-  const l = a.distanceTo(b), c = C(r.cover === "lead" ? r.tones[0] : r.ridge ?? r.tones[0]), d = b.clone().sub(a).normalize(), lift = v(0, 1, 0);
+/** What closes the line where two slopes meet. `bend` is how far that line has sunk or lifted, 0 to 1 along it. */
+function ridge(w: Works, a: THREE.Vector3, b: THREE.Vector3, r: RoofStyle, hip = false, bend: (t: number) => number = () => 0) {
+  const l = a.distanceTo(b), c = C(r.cover === "lead" ? r.tones[0] : r.ridge ?? r.tones[0]), d = b.clone().sub(a).normalize(), lift = v(0, 1, 0), on = (t: number) => a.clone().lerp(b, t).add(v(0, bend(Math.min(1, Math.max(0, t))), 0));
   if (l < 0.1) return;
   if (r.cover === "thatch" || r.cover === "palm" || r.cover === "turf") {
     if (hip) return;
-    // A saddle of fresh straw, pegged down with crossed rods.
-    const t = r.thick ?? 0.3, side = v(-d.z, 0, d.x), fall = r.pitch, wide = 0.5, tone = C(r.tones[r.cover === "turf" ? 0 : 1 % r.tones.length]), s = w.sheet(r.cover === "turf" ? "mud" : "thatch"), n = Math.max(4, Math.round(l / 0.3)), prof = [[-1, 0.02], [-0.98, 0.1], [-0.5, 0.13], [-0.16, 0.16], [0, 0.19], [0.16, 0.16], [0.5, 0.13], [0.98, 0.1], [1, 0.02]];
-    const top = t / Math.cos(Math.atan(fall));
-    s.net(n, prof.length - 1, (i, j) => { const [x, h] = prof[j], scallop = Math.abs(x) > 0.9 ? Math.abs(Math.sin((i / n) * Math.PI * Math.round(l / 0.6))) * 0.09 : 0, off = x * (wide + scallop), p = a.clone().addScaledVector(d, (i / n) * (l + 0.16) - 0.08).addScaledVector(side, off); p.y += top - Math.abs(off) * fall + h * (i === 0 || i === n ? 0.7 : 1); return { p, uv: [(i / n) * l, off + 1], c: tone.clone().multiplyScalar(j === 0 || j === prof.length - 1 ? 0.62 : 1.06) }; });
-    if (r.cover === "thatch") for (const z of [-1, 1]) for (let i = 0, m = Math.max(2, Math.round(l / 0.5)); i < m; i++) { const q = (f: number, o: number) => { const p = a.clone().addScaledVector(d, ((i + f) / m) * l).addScaledVector(side, z * o); p.y += top - o * fall + 0.15; return p; }; w.rod(q(0, 0.12), q(1, 0.42), 0.018, "#7a5230", { sides: 5 }); w.rod(q(0, 0.42), q(1, 0.12), 0.018, "#7a5230", { sides: 5 }); w.rod(q(0, 0.42), q(1, 0.42), 0.02, "#7a5230", { sides: 5 }); }
+    // A saddle of fresh straw pegged down with crossed rods, and a bound roll along the top; or turf heaped over.
+    const straw = r.cover !== "turf", t = r.thick ?? 0.3, side = v(-d.z, 0, d.x), fall = r.pitch, tones = r.tones.map(C), tone = tones[straw ? 1 % tones.length : 0], n = Math.max(6, Math.round(l / 0.16)), top = t / Math.cos(Math.atan(fall)), prof = straw ? [[-1, -0.02], [-0.98, 0.1], [-0.5, 0.12], [-0.16, 0.12], [0, 0.12], [0.16, 0.12], [0.5, 0.12], [0.98, 0.1], [1, -0.02]] : [[-1, -0.05], [-0.7, 0.05], [-0.35, 0.02], [-0.12, -0.02], [0, -0.03], [0.12, -0.02], [0.35, 0.02], [0.7, 0.05], [1, -0.05]], wide = straw ? 0.52 : 0.5;
+    w.sheet(straw ? "thatch" : "turf").net(n, prof.length - 1, (i, j) => { const [x, h] = prof[j], tooth = Math.abs(x) > 0.9 && straw ? Math.abs((((i / n) * l) / 0.34) % 1 - 0.5) * 0.24 : 0, off = x * (wide + tooth), p = on(i / n).addScaledVector(d, (i / n - 0.5) * 0.12).addScaledVector(side, off); p.y += top - Math.abs(off) * fall + h; return { p, uv: [(i / n) * l, off + 1], c: tone.clone().multiplyScalar(j === 0 || j === prof.length - 1 ? 0.5 : straw ? 1.06 : 0.96) }; }, !straw);
+    if (!straw) return;
+    if (r.cover === "thatch") for (const z of [-1, 1]) for (let i = 0, m = Math.max(2, Math.round(l / 0.5)); i < m; i++) { const q = (f: number, o: number) => { const p = on((i + f) / m).addScaledVector(side, z * o); p.y += top - o * fall + 0.15; return p; }; w.rod(q(0, 0.2), q(1, 0.44), 0.017, "#7a5a36", { sides: 5 }); w.rod(q(0, 0.44), q(1, 0.2), 0.017, "#7a5a36", { sides: 5 }); }
+    const crest = (k: number) => on(k).add(v(0, top + 0.12, 0)).addScaledVector(d, (k - 0.5) * 0.3); roll(w, Array.from({ length: 9 }, (_, i) => crest(i / 8)), Math.min(0.2, 0.09 + t * 0.26), tones);
     return;
   }
   if (r.cover === "east") {
@@ -150,7 +185,7 @@ function ridge(w: Works, a: THREE.Vector3, b: THREE.Vector3, r: RoofStyle, hip =
     return;
   }
   const step = r.cover === "barrel" ? 0.36 : 0.44, n = Math.max(1, Math.round(l / step)), fat = r.cover === "barrel" ? 0.125 : r.cover === "metal" || r.cover === "lead" ? 0.07 : 0.1;
-  for (let i = 0; i < n; i++) { const p = a.clone().lerp(b, i / n).addScaledVector(lift, 0.07), q = a.clone().lerp(b, Math.min(1, (i + 1.08) / n)).addScaledVector(lift, 0.05); w.rod(p, q, fat * 1.08, c.clone().multiplyScalar(0.86 + hash(i, 2, w.seed) * 0.26), { end: fat * 0.94, sides: 10, gloss: 0.32 }); }
+  for (let i = 0; i < n; i++) { const p = on(i / n).addScaledVector(lift, 0.07), q = on(Math.min(1, (i + 1.08) / n)).addScaledVector(lift, 0.05); w.rod(p, q, fat * 1.08, c.clone().multiplyScalar(0.86 + hash(i, 2, w.seed) * 0.26), { end: fat * 0.94, sides: 10, gloss: 0.32 }); }
 }
 /** A pitched roof over a rectangle whose walls stop at `y`. Returns the height of the ridge. */
 export function roof(w: Works, b0: { x0: number; x1: number; z0: number; z1: number; y: number }, r: RoofStyle, wall?: { finish: Finish; tone: THREE.ColorRepresentation }) {
@@ -165,23 +200,27 @@ export function roof(w: Works, b0: { x0: number; x1: number; z0: number; z1: num
   const side = v(front ? 0 : 1, 0, front ? -1 : 0), len = (front ? D : W) + (hipped ? over : verge) * 2, hipRun = hipped ? Math.min(run, len / 2) : 0;
   // The two long slopes. Facing the eave, the first is the front or the right-hand one.
   const starts = front ? [v(b.x1 + over, eave, b.z1 + verge), v(b.x0 - over, eave, b.z0 - verge)] : [v(b.x0 - (hipped ? over : verge), eave, b.z1 + over), v(b.x1 + (hipped ? over : verge), eave, b.z0 - over)], ups = front ? [v(-run, top - eave, 0), v(run, top - eave, 0)] : [v(0, top - eave, -run), v(0, top - eave, run)];
-  for (const i of [0, 1]) w.later(() => lay(w, new Slope(starts[i], side.clone().multiplyScalar(i ? -1 : 1), len, ups[i], hipRun, hipRun, cap, sag, flick), r));
+  const bow = r.bow ?? 0, brow = (s: number, q: number) => (r.brows ?? []).reduce((a, k) => a + k.rise * Math.exp(-(((s - (hipped ? over : verge) - k.at) / k.wide) ** 2)) * (1 - q) ** 1.5, 0), slope = (i: number) => new Slope(starts[i], side.clone().multiplyScalar(i ? -1 : 1), len, ups[i], hipRun, hipRun, cap, sag, flick, bow || r.brows ? (s, q) => bowed(bow, s / len) * q + (i ? 0 : brow(s, q)) : undefined), tip = bowed(bow, (hipRun * cap) / len), straw = r.cover === "thatch", T = r.thick ?? 0.3;
+  for (const i of [0, 1]) w.later(() => lay(w, slope(i), r));
+  // Straw rolled and bound up each gable, from a curl at the eave to the ridge.
+  if (straw && !hipped) for (const i of [0, 1]) for (const s of [0.02, len - 0.02]) w.later(() => { const S = slope(i), R = Math.min(0.2, 0.08 + T * 0.27); roll(w, [-0.07, 0.02, 0.2, 0.4, 0.6, 0.8, 0.98].map((q) => S.at(s, q, T * 0.62 + (q < 0 ? 0.05 : 0))), R, r.tones.map(C), { ends: [true, false], bind: 0.6 }); });
   const e0 = front ? v(xm, top, b.z1 + verge) : v(b.x0 - (hipped ? over : verge) + hipRun * cap, top, zm), e1 = front ? v(xm, top, b.z0 - verge) : v(b.x1 + (hipped ? over : verge) - hipRun * cap, top, zm);
   if (hipped) {
+    if (straw && cap === 1) for (const [p, t] of [[e0, 0], [e1, 1]] as const) w.later(() => hood(w, p.clone().add(v(t ? 0.12 : -0.12, tip + T / Math.cos(Math.atan(r.pitch)), 0)), r.pitch, r.tones.map(C)));
     const ends: [THREE.Vector3, THREE.Vector3, THREE.Vector3][] = [[v(b.x1 + over, eave, b.z1 + over), v(0, 0, -1), v(-hipRun, top - eave, 0)], [v(b.x0 - over, eave, b.z0 - over), v(0, 0, 1), v(hipRun, top - eave, 0)]];
-    for (const [o, t, up] of ends) w.later(() => lay(w, new Slope(o, t, D + over * 2, up.clone().multiplyScalar(cap), run * cap, run * cap, 1, sag * cap, flick), r));
-    for (const [cx, cz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const foot = v(cx > 0 ? b.x1 + over : b.x0 - over, eave + flick, cz > 0 ? b.z1 + over : b.z0 - over), head = v(foot.x - cx * hipRun * cap, eave + (top - eave) * cap - (cap < 1 ? sag * 0.9 : 0), foot.z - cz * run * cap); let last = foot; for (let i = 1; i <= 5; i++) { const t = i / 5, p = foot.clone().lerp(head, t); p.y = eave + (head.y - eave) * t - sag * Math.sin(Math.PI * t) * 0.8 + flick * (1 - t) ** 2.6; ridge(w, last, p, r, true); last = p; } }
+    for (const [o, t, up] of ends) w.later(() => lay(w, new Slope(o, t, D + over * 2, up.clone().multiplyScalar(cap), run * cap, run * cap, 1, sag * cap, flick, bow ? (_s, q) => tip * q : undefined), r));
+    for (const [cx, cz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const foot = v(cx > 0 ? b.x1 + over : b.x0 - over, eave + flick, cz > 0 ? b.z1 + over : b.z0 - over), head = v(foot.x - cx * hipRun * cap, eave + (top - eave) * cap - (cap < 1 ? sag * 0.9 : 0), foot.z - cz * run * cap); let last = foot; if (straw) { const out = v(cx, 0, cz).normalize(); w.later(() => roll(w, [-0.03, 0.15, 0.35, 0.55, 0.75, 0.97].map((t) => foot.clone().lerp(head, t).add(v(0, tip * t + T * 0.92 + (t < 0 ? -0.05 : 0), 0)).addScaledVector(out, T * 0.4)), Math.min(0.17, 0.07 + T * 0.22), r.tones.map(C), { ends: [true, false], bind: 0.7 })); continue; } for (let i = 1; i <= 5; i++) { const t = i / 5, p = foot.clone().lerp(head, t); p.y = eave + (head.y - eave) * t - sag * Math.sin(Math.PI * t) * 0.8 + flick * (1 - t) ** 2.6; ridge(w, last, p, r, true); last = p; } }
     if (cap < 1) for (const s of [-1, 1]) { const x = (s > 0 ? e1.x : e0.x) - s * 0.12, y = eave + (top - eave) * cap - sag * 0.8, z = run * (1 - cap); const f = new Face(v(x, 0, zm + s * z), v(x, 0, zm - s * z), y - 0.1, y); walling(w, f, "plaster", wall?.tone ?? "#efe6d2", { head: (u) => y + (top - y) * (1 - Math.abs((2 * u) / f.long - 1)), foot: false, eave: false }); for (const k of [-1, 1]) w.beam(v(x + s * 0.1, y, zm + k * (z + 0.05)), v(x + s * 0.1, top + 0.04, zm), 0.09, 0.14, wood); }
   } else {
     // Boards or a stone lip up the gable ends.
     const c = r.barge ?? (r.cover === "lead" ? r.tones[r.tones.length - 1] : wood);
     for (const p of [e0, e1]) for (const k of [-1, 1]) {
-      const straw = r.cover === "thatch" || r.cover === "palm" || r.cover === "turf", at = (q: number) => { const o = (1 - q) * run * k, m = front ? v(xm + o, 0, p.z) : v(p.x, 0, zm + o); m.y = eave + (top - eave) * q - sag * Math.sin(Math.PI * q) + flick * (1 - q) ** 2.6 - (straw ? 0.04 : -0.01); return m; };
-      for (let i = 0; i < (sag ? 4 : 1); i++) { const n = sag ? 4 : 1; w.beam(at(i / n), at((i + 1) / n), 0.075, straw ? 0.12 : 0.17, c, v(0, 1, 0)); }
+      const soft = straw || r.cover === "palm" || r.cover === "turf", at = (q: number) => { const o = (1 - q) * run * k, m = front ? v(xm + o, 0, p.z) : v(p.x, 0, zm + o); m.y = eave + (top - eave) * q - sag * Math.sin(Math.PI * q) + flick * (1 - q) ** 2.6 + bowed(bow, 0) * q - (soft ? 0.04 : -0.01); return m; };
+      for (let i = 0; i < (sag ? 4 : 1); i++) { const n = sag ? 4 : 1; w.beam(at(i / n), at((i + 1) / n), 0.075, soft ? 0.12 : 0.17, c, v(0, 1, 0)); }
       if (r.ornament === "horns") w.beam(at(0.94), at(1).add(front ? v(-k * 0.42, 0.62, 0) : v(0, 0.62, -k * 0.42)), 0.07, 0.1, c, v(0, 1, 0));
     }
   }
-  ridge(w, e0, e1, r);
+  ridge(w, e0, e1, r, false, (t) => bowed(bow, (hipRun * cap + t * (len - hipRun * cap * 2)) / len));
   if (r.ornament === "finial" || r.ornament === "cross") for (const p of [e0, e1]) { w.rod(p.clone().add(v(0, 0.05, 0)), p.clone().add(v(0, 0.55, 0)), 0.035, r.ridge ?? "#c9a24a", { gloss: 0.6 }); if (r.ornament === "cross") w.rod(p.clone().add(v(-0.13, 0.4, 0)), p.clone().add(v(0.13, 0.4, 0)), 0.03, r.ridge ?? "#c9a24a", { gloss: 0.6 }); else w.add(part(ball(9, 7), r.ridge ?? "#c9a24a", [p.x, p.y + 0.36, p.z], [0, 0, 0], 0.08, 0.6)); }
   // Under the eaves: shade, and the ends of the rafters.
   const under = new Chips(), dark = dim(wood, 0.36), drop = r.cover === "thatch" ? 0.02 : 0.05;

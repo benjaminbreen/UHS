@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { ball, part, ring, turned } from "./clay";
+import { part, ring, turned } from "./clay";
 import { posy } from "./cover";
 import { bloom } from "./flora";
 import { foliage, v3 } from "./leaves";
@@ -16,20 +16,44 @@ export type Setting = {
 const lushness = (eco: string) => (/tropical|wetland/.test(eco) ? 1 : /temperate|woodland/.test(eco) ? 0.85 : /mediterranean|scrub|chaparral/.test(eco) ? 0.7 : /grassland|savanna/.test(eco) ? 0.5 : /boreal/.test(eco) ? 0.4 : /desert/.test(eco) ? 0.16 : /tundra/.test(eco) ? 0.08 : 0.6);
 const BLOSSOM = [["hot", /tropical|savanna|mediterranean|scrub/, ["#c93f86", "#d9632f", "#e8ddc8", "#c9a02c"]], ["mild", /./, ["#e6dccb", "#cf7f94", "#8583c4", "#c98f3a"]]] as const;
 
+type Touch = (from: THREE.Vector3, way: THREE.Vector3) => { p: THREE.Vector3; n: THREE.Vector3 } | undefined;
+const CELL = 0.5;
+/**
+ * Feels for a building along one of its own axes: where a line from outside first meets it, and which way it faces there.
+ * Its triangles are sorted once into columns along each axis, so a touch tries a few of them and not all fifty thousand.
+ */
+function* surfaces(home: THREE.Object3D): Generator<void, Touch> {
+  home.updateMatrixWorld(true);
+  const back = home.matrixWorld.clone().invert(), m = new THREE.Matrix4(), v = new THREE.Vector3(), tri: number[] = [], columns = [0, 1, 2].map(() => new Map<number, number[]>()), key = (a: number, b: number) => a * 4096 + b, meshes: THREE.Mesh[] = [];
+  home.traverse((o) => { if (o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh)) meshes.push(o); });
+  for (const mesh of meshes) {
+    const g = mesh.geometry as THREE.BufferGeometry, pos = g.attributes.position, index = g.index, n = index ? index.count : pos.count; m.multiplyMatrices(back, mesh.matrixWorld);
+    for (let i = 0; i < n; i += 3) {
+      const at = tri.length; for (let k = 0; k < 3; k++) { v.fromBufferAttribute(pos, index ? index.getX(i + k) : i + k).applyMatrix4(m); tri.push(v.x, v.y, v.z); }
+      for (let axis = 0; axis < 3; axis++) { const a = (axis + 1) % 3, b = (axis + 2) % 3, lo = (q: number) => Math.floor(Math.min(tri[at + q], tri[at + 3 + q], tri[at + 6 + q]) / CELL), hi = (q: number) => Math.floor(Math.max(tri[at + q], tri[at + 3 + q], tri[at + 6 + q]) / CELL); for (let x = lo(a); x <= hi(a); x++) for (let y = lo(b); y <= hi(b); y++) { const c = columns[axis], id = key(x, y); let l = c.get(id); if (!l) c.set(id, (l = [])); l.push(at); } }
+      if (i % 9000 === 8997) yield;
+    }
+    yield;
+  }
+  return (from, way) => {
+    const f = from.toArray(), w = way.toArray(), axis = w.findIndex((q) => q !== 0), a = (axis + 1) % 3, b = (axis + 2) % 3, sign = w[axis]; let best = Infinity, hit = -1;
+    for (const at of columns[axis].get(key(Math.floor(f[a] / CELL), Math.floor(f[b] / CELL))) ?? []) {
+      const x0 = tri[at + a], y0 = tri[at + b], x1 = tri[at + 3 + a] - x0, y1 = tri[at + 3 + b] - y0, x2 = tri[at + 6 + a] - x0, y2 = tri[at + 6 + b] - y0, d = x1 * y2 - x2 * y1; if (Math.abs(d) < 1e-9) continue;
+      const px = f[a] - x0, py = f[b] - y0, s = (px * y2 - x2 * py) / d, t = (x1 * py - px * y1) / d; if (s < 0 || t < 0 || s + t > 1) continue;
+      const far = (tri[at + axis] + s * (tri[at + 3 + axis] - tri[at + axis]) + t * (tri[at + 6 + axis] - tri[at + axis]) - f[axis]) * sign; if (far > 0 && far < best) { best = far; hit = at; }
+    }
+    if (hit < 0) return undefined;
+    const c = (k: number) => new THREE.Vector3(tri[hit + k], tri[hit + k + 1], tri[hit + k + 2]), o = c(0), n = c(3).sub(o).cross(c(6).sub(o)).normalize(); if (n.dot(way) > 0) n.negate();
+    return { p: from.clone().addScaledVector(way, best), n };
+  };
+}
 /**
  * Greenery on and about a finished building: a creeper up a corner and along the eaves, moss and grass on an old roof,
  * pots by the door, and whatever seeds itself at the foot of the walls. It feels for the walls with rays, so it fits any building.
  */
 export function* garland(home: THREE.Object3D, s: Setting): Generator<void, THREE.Group> {
   const out = new THREE.Group(), press = new Press(), r = (k: number) => hash(s.seed, k, 611), lush = lushness(s.ecology) * (s.season === "winter" ? 0.45 : 1), modern = s.year > 1945 && s.storeys > 2, autumn = s.season === "autumn" && /temperate|boreal/.test(s.ecology), flowering = s.season !== "winter";
-  home.updateMatrixWorld(true);
-  const meshes: THREE.Object3D[] = [], ray = new THREE.Raycaster(), inward = new THREE.Matrix3(), back = home.matrixWorld.clone().invert(); home.traverse((o) => { if (o instanceof THREE.Mesh) meshes.push(o); });
-  const feel = (from: THREE.Vector3, way: THREE.Vector3) => {
-    ray.set(from.clone().applyMatrix4(home.matrixWorld), way.clone().transformDirection(home.matrixWorld)); ray.far = 14;
-    const hit = ray.intersectObjects(meshes, false)[0]; if (!hit?.face) return undefined;
-    const n = hit.face.normal.clone().applyMatrix3(inward.getNormalMatrix(hit.object.matrixWorld)).transformDirection(back); if (n.dot(way) > 0) n.negate();
-    return { p: hit.point.applyMatrix4(back), n };
-  };
+  const feel = yield* surfaces(home);
   const flat = new THREE.Vector3(0, 0, 1), q = new THREE.Quaternion(), spin = new THREE.Quaternion(), on = (p: THREE.Vector3, n: THREE.Vector3, size: number, turn: number, axis = flat) => new THREE.Matrix4().compose(p, q.setFromUnitVectors(axis, n).multiply(spin.setFromAxisAngle(axis, turn)), v3(size, size, size)).clone();
   const [, , hues] = BLOSSOM.find(([, where]) => where.test(s.ecology))!, hue = hues[Math.floor(r(1) * hues.length)], side = s.door > 0.2 ? -1 : s.door < -0.2 ? 1 : r(2) < 0.5 ? -1 : 1, half = s.W / 2;
   const kind = autumn ? ["#5a1f16", "#c9582a"] : /tropical/.test(s.ecology) ? ["#1c5a34", "#6fb845"] : ["#2c5a30", "#8ab84e"];
@@ -40,7 +64,7 @@ export function* garland(home: THREE.Object3D, s: Setting): Generator<void, THRE
   if (!modern && r(3) < lush * 0.72) {
     const rich = 0.55 + r(4) * 0.45, x0 = side * (half - 0.35), climb: { x: number; y: number; k: number }[] = []; let top = 0.3;
     // How high the wall goes before it turns into eaves.
-    for (let y = 0.5; y < 7; y += 0.35) { yield; const h = feel(v3(x0, y, s.D / 2 + 5), v3(0, 0, -1)); if (!h || h.n.z < 0.6 || h.p.z < s.D / 2 - 2.2) break; top = y; }
+    for (let y = 0.5; y < 7; y += 0.35) { yield; const h = feel(v3(x0, y, s.D / 2 + 5), v3(0, 0, -1)); if (!h || h.n.z < 0.6 || h.n.y > 0.3 || h.p.z < s.D / 2 - 2.2) break; top = y; }
     yield;
     // An open shed has nothing to climb.
     if (top > 1.2) {
@@ -50,7 +74,7 @@ export function* garland(home: THREE.Object3D, s: Setting): Generator<void, THRE
     for (const [i, c] of climb.entries()) {
       if (i % 2) yield;
       if (byDoor(c.x, c.y)) continue;
-      const h = feel(v3(c.x, c.y, s.D / 2 + 5), v3(0, 0, -1)); if (!h || h.n.z < 0.35) continue;
+      const h = feel(v3(c.x, c.y, s.D / 2 + 5), v3(0, 0, -1)); if (!h || h.n.z < 0.35 || h.n.y > 0.4) continue;
       ivy(on(h.p, h.n, c.k * (0.8 + r(220 + i) * 0.45), r(260 + i) * 6.3), i);
       if (flowering && !autumn && r(300 + i) < 0.42) blossom(on(h.p.clone().addScaledVector(h.n, 0.03).add(v3((r(340 + i) - 0.5) * 0.2, (r(380 + i) - 0.5) * 0.2, 0)), h.n, 0.8 + r(420 + i) * 0.5, r(460 + i) * 6.3));
     }
@@ -68,7 +92,7 @@ export function* garland(home: THREE.Object3D, s: Setting): Generator<void, THRE
       const h = feel(v3((r(600 + i) - 0.5) * (s.W - 0.6), 14, s.D / 2 - r(620 + i) ** 1.4 * s.D * 0.75), v3(0, -1, 0));
       if (!h || h.n.y < 0.35 || h.n.y > 0.985 || h.p.y < 1) continue;
       if (soft && r(640 + i) < 0.45) press.put("roof-grass", tuft(7, 0.2, 0.06, 0.09, 0.1, 5, 0.4), on(h.p, v3(0, 1, 0), 0.8 + r(660 + i) * 0.6, r(680 + i) * 6.3, v3(0, 1, 0)), s.turf);
-      else press.put("roof-moss", () => ({ parts: [[0, 0, 0.15], [0.14, 0.05, 0.1], [-0.1, 0.1, 0.085]].map(([x, z, k]) => part(ball(10, 6), "#3a4322", [x, 0, z], [0, 0, 0], [k, k * 0.2, k * 0.9], 0.08, "#69743a")), mat: "solid", shadow: false }), on(h.p, h.n, 0.8 + r(700 + i) * 0.9, r(720 + i) * 6.3, v3(0, 1, 0)));
+      else press.put("roof-moss", () => ({ parts: [mossy(3), mossy(8).scale(0.6, 1, 0.6).translate(0.15, 0, 0.07)], mat: "solid", shadow: false }), on(h.p, h.n, 0.8 + r(700 + i) * 0.9, r(720 + i) * 6.3, v3(0, 1, 0)));
       if (soft && flowering && r(740 + i) < 0.3) press.put(`posy:${hue}`, posies(hue), on(h.p, v3(0, 1, 0), 0.7, r(760 + i) * 6.3, v3(0, 1, 0)));
     }
     yield;
@@ -105,4 +129,11 @@ export function* garland(home: THREE.Object3D, s: Setting): Generator<void, THRE
   press.flush(out);
   return out;
 }
+/** A patch of moss: low, ragged at the edge, darker where it is thin. */
+const mossy = (seed: number) => {
+  const n = 16, pos: number[] = [0, 0.045, 0], col: number[] = [], index: number[] = [], thick = C("#646540"), thin = C("#4d4a30"); thick.toArray(col, 0);
+  for (const [k, y] of [[0.55, 0.04], [1, -0.005]]) for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, r = k * 0.13 * (0.72 + hash(i, seed) * 0.5) * (1 + 0.25 * Math.sin(a * 2 + seed)); pos.push(Math.cos(a) * r, y, Math.sin(a) * r); (k < 1 ? thick.clone().multiplyScalar(0.85 + hash(i, seed, 2) * 0.35) : thin).toArray(col, col.length); }
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; index.push(0, 1 + j, 1 + i, 1 + i, 1 + j, 1 + n + i, 1 + j, 1 + n + j, 1 + n + i); }
+  const o = new THREE.BufferGeometry(); o.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); o.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); o.setAttribute("gloss", new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3).fill(0.04), 1)); o.setIndex(index); o.computeVertexNormals(); return o;
+};
 const posies = (hue: string) => () => ({ parts: posy(5, 0.075, 0.2, [hue, new THREE.Color(hue).lerp(new THREE.Color("#fff6e6"), 0.35).getStyle()], "#e0b64a", 0.15, 3), mat: "flower" as const, shadow: false });
