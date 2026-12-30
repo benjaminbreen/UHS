@@ -276,6 +276,7 @@ export function KeyPrompt({
       className={`key-prompt ${className ?? ""}`}
       data-down={down || undefined}
       data-kind={kind}
+      data-key={letter}
       data-holding={hold !== undefined || undefined}
       onClick={onClick}
     >

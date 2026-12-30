@@ -1,0 +1,66 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { glyphForPower } from "../src/content/beliefs/icons";
+import { hourOf, PROFILE_TABS, tabBeside } from "../src/ui/ProfileScreen";
+import { chosenInterface, INTERFACE_KEY } from "../src/ui/theme";
+import { clearOf, groupPrompts, keepIn, shortVerb } from "../src/ui/world-prompts";
+
+describe("the choice of interface", () => {
+  const visit = (search: string, kept?: string) => {
+    vi.stubGlobal("location", { search });
+    vi.stubGlobal("localStorage", { getItem: (key: string) => (key === INTERFACE_KEY ? (kept ?? null) : null) });
+  };
+  afterEach(() => vi.unstubAllGlobals());
+  it("is Classic until someone chooses", () => {
+    visit("");
+    expect(chosenInterface()).toBe("classic");
+    visit("", "nonsense");
+    expect(chosenInterface()).toBe("classic");
+  });
+  it("keeps the choice, and lets a link overrule it for one visit", () => {
+    visit("", "new");
+    expect(chosenInterface()).toBe("new");
+    visit("?ui=classic", "new");
+    expect(chosenInterface()).toBe("classic");
+    visit("?ui=new&style=pixel");
+    expect(chosenInterface()).toBe("new");
+  });
+});
+
+describe("prompts over the world", () => {
+  it("gathers what acts on one thing, and leaves the rest loose", () => {
+    const { over, loose } = groupPrompts([{ target: "nadia", node: "F" }, { target: "nadia", node: "T" }, undefined, { target: "sacks", node: "E" }, { node: "X" }]);
+    expect(over).toEqual([["nadia", ["F", "T"]], ["sacks", ["E"]]]);
+    expect(loose).toEqual(["X"]);
+  });
+  it("drops a name already standing over it, and nothing else", () => {
+    expect(shortVerb("Talk to Nadia", "Nadia")).toBe("Talk");
+    expect(shortVerb("Trade with Umm", "Umm Kulthum")).toBe("Trade");
+    expect(shortVerb("Order from Li Wei", "Li Wei")).toBe("Order");
+    expect(shortVerb("Look inside grain sacks", "Nadia")).toBe("Look inside grain sacks");
+    expect(shortVerb("Talk to Nadia")).toBe("Talk to Nadia");
+  });
+  it("stays in the window and clear of the open panel", () => {
+    const size = { w: 200, h: 40 }, pane = { w: 1280, h: 800 };
+    expect(keepIn({ x: 10, y: 5 }, size, pane, 0)).toEqual({ x: 112, y: 52 });
+    expect(keepIn({ x: 1270, y: 790 }, size, pane, 336)).toEqual({ x: 1280 - 336 - 112, y: 704 });
+  });
+  it("rises above a prompt already there", () => {
+    const placed = [{ x: 500, y: 300, w: 180, h: 60 }];
+    expect(clearOf({ x: 520, y: 290 }, { w: 200, h: 40 }, placed).y).toBe(232);
+    expect(clearOf({ x: 900, y: 290 }, { w: 200, h: 40 }, placed).y).toBe(290);
+  });
+});
+
+describe("the profile", () => {
+  it("turns the figure an hour with each tab, from five o'clock", () => {
+    expect(PROFILE_TABS.map(([id]) => hourOf(id))).toEqual([5, 6, 7, 8, 9]);
+  });
+  it("goes round at either end", () => {
+    expect(tabBeside("profile", 1)).toBe("household");
+    expect(tabBeside("profile", -1)).toBe("ideology");
+    expect(tabBeside("ideology", 1)).toBe("profile");
+  });
+  it("draws God as a star, not a face", () => {
+    for (const name of ["God", "Allah"]) expect(glyphForPower({ name, rank: "paramount", domain: "creation, judgement" } as Parameters<typeof glyphForPower>[0])).toBe("star");
+  });
+});

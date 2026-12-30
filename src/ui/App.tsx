@@ -17,6 +17,11 @@ import { scenarioUrl } from "../content/geography/url";
 import { readQuick } from "./start-mode";
 import "./settings.css";
 import { DioramaHud } from "./DioramaHud";
+import { Hearts } from "./Hearts";
+import { CornerBar, PortraitFace } from "./PortraitBar";
+import { WorldPrompts } from "./WorldPrompts";
+import { groupPrompts, shortVerb } from "./world-prompts";
+import "./interface.css";
 import {
   lazy,
   Suspense,
@@ -112,7 +117,7 @@ const DialogueTester = import.meta.env.DEV
       import("../dev/DialogueTester").then((m) => ({ default: m.DialogueTester })),
     )
   : undefined;
-import type { AimAction, Runtime } from "../runtime/session";
+import type { AimAction, Runtime, Verb } from "../runtime/session";
 import { createSettingSession, restoreSession, ZOOM_STEPS } from "../runtime/session";
 
 const formatZoom = (z: number) =>
@@ -198,6 +203,12 @@ import {
   accentHex,
   applyProseFont,
   applyTheme,
+  chosenInterface,
+  INTERFACES,
+  INTERFACE_KEY,
+  PANEL_KEY,
+  PANEL_STATES,
+  type InterfaceId,
   stored,
   type AccentId,
   type BackgroundId,
@@ -572,13 +583,8 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   const [promptIdx, setPromptIdx] = useState(0);
   const [settingsTab, setSettingsTab] = useState("Display");
   const [dollArt, setDollArt] = useState<DollStyle>(dollStyle);
-  const [altUi, setAltUi] = useState(() => {
-    try {
-      return localStorage.getItem("uhs.altUi") !== "0";
-    } catch {
-      return true;
-    }
-  });
+  const [interfaceId, setInterfaceId] = useState(chosenInterface);
+  const newUi = interfaceId === "new" && !phone;
   const [linkStatus, setLinkStatus] = useState("");
   useEffect(() => {
     const setting = obs.manifest.setting;
@@ -1188,10 +1194,38 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     dioramaView.current.blur = liveGraphics.tiltShift;
     dioramaView.current.free = liveGraphics.freeCamera;
   }, [liveGraphics.tiltShift, liveGraphics.freeCamera]);
-  // The model fills the window; the panel is a button away.
+  // The model fills the window; the panel is a button away. The New interface keeps it as it was left.
   useEffect(() => {
-    if (!phone) setSidebar(!diorama);
-  }, [diorama, phone]);
+    if (!phone) setSidebar(newUi ? stored<"folded" | "open">(PANEL_KEY, PANEL_STATES, "folded") === "open" : !diorama);
+  }, [diorama, phone, newUi]);
+  const face = useRef<HTMLButtonElement>(null);
+  // The panel's own map is built when it is first unfolded, then kept: a map takes a moment to draw.
+  const panelSeen = useRef(false);
+  if (sidebar) panelSeen.current = true;
+  const foldPanel = (open: boolean) => {
+    if (!open) runtime.select();
+    setSidebar(open);
+    try {
+      localStorage.setItem(PANEL_KEY, open ? "open" : "folded");
+    } catch {
+      /* private mode */
+    }
+    document.querySelector<HTMLElement>(".game-container")?.focus({ preventScroll: true });
+  };
+  const foldPanelRef = useRef(() => {});
+  foldPanelRef.current = () => { if (newUi) foldPanel(!sidebar); };
+  // What is picked out is described on the panel, which unfolds for as long as it is.
+  const unfolded = useRef(false);
+  useEffect(() => {
+    if (!newUi) return;
+    if (selection && !sidebar) {
+      unfolded.current = true;
+      setSidebar(true);
+    } else if (!selection && unfolded.current) {
+      unfolded.current = false;
+      setSidebar(false);
+    }
+  }, [newUi, selection?.id]);
   const resetLiveGraphics = () => {
     updateLiveGraphics(defaultLiveGraphicsSettings);
     runtime.setZoom(2);
@@ -1271,7 +1305,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
         return;
       }
       if (e.key === "Escape") {
-        if (overlay.ownEscape || document.querySelector(".life-story")) return;
+        if (overlay.ownEscape || document.querySelector(".life-story, .inspect")) return;
         setCharacterOpen(false);
         setPortraitOpen(false);
         setAudioOpen(false);
@@ -1295,6 +1329,11 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       )
         return;
       if (e.code === "Space") e.preventDefault();
+      if (e.key === "Tab" && !e.shiftKey && newUi) {
+        e.preventDefault();
+        if (!e.repeat) foldPanelRef.current();
+        return;
+      }
       if (e.code === "KeyF" && e.repeat && fieldHold && performance.now() >= nextStroke) {
         const action = runtime.fieldVerb()?.command;
         if (action?.action === fieldHold) {
@@ -1360,7 +1399,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       window.removeEventListener("keyup", release);
       window.removeEventListener("blur", cancel);
     };
-  }, [modal, audioOpen, characterOpen, runtime]);
+  }, [modal, audioOpen, characterOpen, runtime, newUi]);
   useEffect(() => {
     const listener = (e: KeyboardEvent) => {
       if (e.code !== "Backquote" || !(e.metaKey || e.ctrlKey)) return;
@@ -1886,10 +1925,76 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     return () => window.clearInterval(id);
   }, [active, promptHints.length, command, narratorOpen, modal]);
   const activePrompt = promptHints.length ? promptHints[promptIdx % promptHints.length] : undefined;
+  const timeControl = (
+    <div className="time-control">
+      {pack.setting && (
+        <button className="time-step" aria-label="A century earlier" data-tip="A century earlier" onClick={() => openTime(-100)}>
+          <ChevronLeft size={16} />
+        </button>
+      )}
+      <button className="time-pill" onClick={() => openTime(0)} data-tip={pack.setting ? "Change place or time" : "Change your world"}>
+        <TimeHistory size={15} />
+        <strong title={here ?? pack.name}>{here ?? countryPlace?.[2] ?? pack.name}</strong>
+        <i className="time-sep" aria-hidden="true" />
+        <span className="time-year">{pack.date}</span>
+        <span className="time-ruler" aria-hidden="true" />
+      </button>
+      {pack.setting && (
+        <button className="time-step" aria-label="A century later" data-tip="A century later" onClick={() => openTime(100)}>
+          <ChevronRight size={16} />
+        </button>
+      )}
+    </div>
+  );
+  const worldScene = () => game.current?.scene.getScene("world") as WorldScene | undefined;
+  const targetName = (id: string) => runtime.engine.state.actors.find((a) => a.id === id && a.kind === "human")?.name;
+  /** Over its target the New interface has said who, so the prompt need only say what. */
+  const verbLabel = (label: string, target?: string) => (newUi && target ? shortVerb(label, targetName(target)) : label);
+  const verbTarget = (verb?: Verb) => verb && (verb.actor ?? verb.command?.target ?? verb.over);
+  const primaryPrompt = verbs.primary && (
+    <KeyPrompt
+      key={verbs.primary.label}
+      code="KeyF"
+      letter="F"
+      label={verbLabel(verbs.primary.label, verbTarget(verbs.primary))}
+      kind={verbs.primary.kind}
+      hold={verbs.primary.kind === "work" ? runtime.workHold : undefined}
+      onClick={() => runVerb("primary")}
+    />
+  );
+  const tradePrompt = trader && (
+    <KeyPrompt
+      key={`trade-${trader.id}`}
+      code="KeyT"
+      letter="T"
+      label={verbLabel(`${trader.pos.space !== "outside" && runtime.engine.interiorOf(trader.pos.space)?.params.program === "serve" ? "Order from" : "Trade with"} ${trader.name.split(" ")[0]}`, trader.id)}
+      kind="trade"
+      onClick={() => openShop(trader.id)}
+    />
+  );
+  const alternatePrompt = verbs.alternate && (
+    <KeyPrompt
+      key={verbs.alternate.label}
+      code="KeyE"
+      letter="E"
+      label={verbLabel(verbs.alternate.label, verbTarget(verbs.alternate))}
+      className={verbs.alternate.kind === "pickup" && verbs.alternate.label.startsWith("Steal ") ? "theft-prompt" : undefined}
+      kind={verbs.alternate.kind}
+      onClick={() => runVerb("alternate")}
+    />
+  );
+  const prompts = newUi ? groupPrompts([
+    primaryPrompt && { target: verbTarget(verbs.primary), node: primaryPrompt },
+    tradePrompt && { target: trader?.id, node: tradePrompt },
+    alternatePrompt && { target: verbTarget(verbs.alternate), node: alternatePrompt },
+  ]) : undefined;
+  const busy = !!card || (covered && !runtime.workInProgress);
   return (
     <div className={`app ${!sidebar ? "sidebar-hidden" : ""}`}
-      data-alt-ui={altUi ? "true" : undefined}
       data-visual-style={diorama ? "diorama" : undefined}
+      data-interface={newUi ? "new" : undefined}
+      data-hud={diorama && !newUi ? "toy" : undefined}
+      data-busy={busy || undefined}
       data-world-input-blocked={touchBlocked || undefined}
       data-phone-overlay={phone && (sheetOpen ? "sheet" : restOpen ? "rest" : narratorOpen ? "narrator" : undefined)}>
       {!phone && !below && !voyage && <SkyScene className="topbar-sky" weather={weather} lighting={lighting} />}
@@ -1938,27 +2043,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
             />
           </div>
         )}
-        {!phone && (
-          <div className="time-control">
-            {pack.setting && (
-              <button className="time-step" aria-label="A century earlier" data-tip="A century earlier" onClick={() => openTime(-100)}>
-                <ChevronLeft size={16} />
-              </button>
-            )}
-            <button className="time-pill" onClick={() => openTime(0)} data-tip={pack.setting ? "Change place or time" : "Change your world"}>
-              <TimeHistory size={15} />
-              <strong title={here ?? pack.name}>{here ?? countryPlace?.[2] ?? pack.name}</strong>
-              <i className="time-sep" aria-hidden="true" />
-              <span className="time-year">{pack.date}</span>
-              <span className="time-ruler" aria-hidden="true" />
-            </button>
-            {pack.setting && (
-              <button className="time-step" aria-label="A century later" data-tip="A century later" onClick={() => openTime(100)}>
-                <ChevronRight size={16} />
-              </button>
-            )}
-          </div>
-        )}
+        {!phone && !newUi && timeControl}
         {phone && <button
           className="world-selector"
           onClick={() => { setModal(runtime.engine.world.pack.setting ? "time" : "world"); setError(""); }}
@@ -2058,13 +2143,22 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
             aria-label="Playable historical world. WASD or arrows to walk, Shift to run, Space to jump. Hold Space to charge a longer jump; jumping while running clears an extra tile (two to four). F does the action shown on screen — talk, pick up, swing, throw or climb. E does the second action shown, such as putting down what you hold. Up a tree or on a wall, Space with a direction jumps down that side."
             tabIndex={0}
           />
-          {diorama && <DioramaHud runtime={runtime} onBag={() => { runtime.select(); setSideTab("inventory"); setSidebar(true); if (phone) setSheetSnap("half"); }} onMap={() => setModal("map")} />}
-          <ReadingToast runtime={runtime} look={storyLook} heard={!active || covered || touchBlocked || p.dead || gamingOpen || runtime.passing || runtime.held ? undefined : reading} />
+          {diorama && !newUi && <DioramaHud runtime={runtime} onBag={() => { runtime.select(); setSideTab("inventory"); setSidebar(true); if (phone) setSheetSnap("half"); }} onMap={() => setModal("map")} />}
+          {prompts && !busy && <WorldPrompts scene={worldScene} over={prompts.over} nameOf={targetName} right={sidebar ? 336 : 0} zoom={view.zoom} />}
+          {newUi && active && (!here || areaMap) && (
+            <button className="round-map" aria-label="Open the map" onClick={() => setModal("map")}>
+              <span>{areaMap ? <AreaMap map={areaMap} /> : <Minimap runtime={runtime} route={guide?.pos.space === "outside" ? guide.pos : undefined} highlight={minimapHighlight} />}</span>
+              <kbd>M</kbd>
+            </button>
+          )}
+          <ReadingToast runtime={runtime} look={newUi ? "new" : storyLook} solid={newUi && diorama} heard={!active || covered || touchBlocked || p.dead || gamingOpen || runtime.passing || runtime.held ? undefined : reading} />
           {card && !covered && (
             <PlotCard
               runtime={runtime}
               card={card}
               look={storyLook}
+              fresh={newUi}
+              solid={newUi && diorama}
               onLook={lookAt}
               onAnswer={(id, line) => openDialogue(id, undefined, line)}
               onClose={() => setCard(undefined)}
@@ -2077,7 +2171,8 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
               actorId={dialogueActorId}
               situation={situation}
               said={said}
-              look={storyLook}
+              look={newUi ? "new" : storyLook}
+              solid={newUi && diorama}
               onClose={() => {
                 setModal(null);
                 setDialogueActorId(null);
@@ -2173,7 +2268,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
             inventory={p.inventory}
             world={obs.manifest.seed}
             from={mount}
-            bag={bagButton}
+            bag={newUi && !sidebar ? face : bagButton}
             fallback={sheetSummary}
             sprite={(item) => runtime.item(item)?.sprite}
             onGain={() => setSideTab("inventory")}
@@ -2377,17 +2472,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                   </span>
                 )}
                 {verbs.held && <span className="prompt-note">Holding <b>{verbs.held.name}</b></span>}
-                {verbs.primary && (
-                  <KeyPrompt
-                    key={verbs.primary.label}
-                    code="KeyF"
-                    letter="F"
-                    label={verbs.primary.label}
-                    kind={verbs.primary.kind}
-                    hold={verbs.primary.kind === "work" ? runtime.workHold : undefined}
-                    onClick={() => runVerb("primary")}
-                  />
-                )}
+                {prompts ? prompts.loose : primaryPrompt}
                 {p.heldItem === "bow"
                   ? <span>Click · Shoot, hold to draw harder · {p.inventory.arrow ?? 0} arrows</span>
                   : p.heldItem === "sling"
@@ -2399,16 +2484,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                   : p.heldItem === "throwing-stick" || p.heldItem === "harpoon"
                   ? <span>Click · Throw, hold to aim</span>
                   : (p.held || p.heldItem) && <span className="prompt-note"><kbd>X</kbd> Throw, hold to aim</span>}
-                {trader && (
-                  <KeyPrompt
-                    key={`trade-${trader.id}`}
-                    code="KeyT"
-                    letter="T"
-                    label={`${trader.pos.space !== "outside" && runtime.engine.interiorOf(trader.pos.space)?.params.program === "serve" ? "Order from" : "Trade with"} ${trader.name.split(" ")[0]}`}
-                    kind="trade"
-                    onClick={() => openShop(trader.id)}
-                  />
-                )}
+                {!prompts && tradePrompt}
                 {atExchange && <KeyPrompt code="KeyG" letter="G" label={atExchange.kind==="beurs" ? "Trade on the Beurs" : "Trade at market"} kind="trade" onClick={()=>setModal("exchange")}/>}
                 {(tableHere ?? streetGame) && (
                   <KeyPrompt key="table" code="KeyG" letter="G" label={tableHere ? `Sit down to ${tableHere.game.title.toLowerCase()}` : "Join the game"} kind="trade" onClick={sitDown} />
@@ -2462,31 +2538,21 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                       : `${baby.name} is with ${runtime.engine.state.actors.find((a) => a.id === baby.with)?.name.split(" ")[0] ?? "someone"}`}
                   </span>
                 )}
-                {verbs.alternate && (
-                  <KeyPrompt
-                    key={verbs.alternate.label}
-                    code="KeyE"
-                    letter="E"
-                    label={verbs.alternate.label}
-                    className={verbs.alternate.kind === "pickup" && verbs.alternate.label.startsWith("Steal ") ? "theft-prompt" : undefined}
-                    kind={verbs.alternate.kind}
-                    onClick={() => runVerb("alternate")}
-                  />
-                )}
+                {!prompts && alternatePrompt}
               </div>
             )}
             <div className="quick-actions">
-              <button onClick={talkToNearest} aria-label="Talk" data-tip={`Talk · ${speaker ? "Enter" : "Q"}`}>
+              {!newUi && <button onClick={talkToNearest} aria-label="Talk" data-tip={`Talk · ${speaker ? "Enter" : "Q"}`}>
                 <MessageCircle size={17} />
                 <span>Talk</span>
                 <kbd data-wide={speaker ? true : undefined}>{speaker ? "Enter" : "Q"}</kbd>
-              </button>
+              </button>}
               <button onClick={inspectNearest} aria-label="Inspect" data-tip="Inspect · R">
                 <Search size={19} />
                 <span>Inspect</span>
                 <kbd>R</kbd>
               </button>
-              {!phone && <button onClick={() => setModal("map")} aria-label="Travel" data-tip="Travel · M">
+              {!phone && !newUi && <button onClick={() => setModal("map")} aria-label="Travel" data-tip="Travel · M">
                 <MapIcon size={17} />
                 <span>Travel</span>
                 <kbd>M</kbd>
@@ -2630,7 +2696,8 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
             </button>
           </footer>
         </section>
-        <aside className="sidebar" data-sheet-snap={sheetSnap}>
+        <aside className="sidebar" data-sheet-snap={sheetSnap} inert={newUi && !sidebar}>
+          {newUi && <CornerBar runtime={runtime} place={here ?? institutionRoom ?? floorBadge?.title ?? placeTitle} weather={weather} lighting={lighting} />}
           <div className="phone-sheet-header">
           <button
             className="mobile-sheet-grabber"
@@ -2730,6 +2797,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
               </div>
             </button>
             {!phone && <Vitals
+              hearts={newUi ? <Hearts health={p.health ?? 100} className="corner-hearts" /> : undefined}
               engine={runtime.engine}
               onCare={(command) => runtime.command(command)}
               health={p.health ?? 100}
@@ -2737,7 +2805,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
               clock={obs.clock}
             />}
           </section>
-          {!phone && <section className="location-weather" data-institution={institutionRoom ? true : undefined}>{locationWeather}</section>}
+          {!phone && <section className="location-weather" data-institution={institutionRoom ? true : undefined}>{locationWeather}{newUi && timeControl}</section>}
           {(!here || areaMap) && <section className="region-section frame">
             <div className="section-heading">
               <h2>Map</h2>
@@ -2764,7 +2832,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
               aria-label="Open regional map"
               onClick={() => setModal("map")}
             >
-              {!phone && active && (areaMap ? <AreaMap map={areaMap} /> : <Minimap runtime={runtime} regional={mapRegion} route={guide?.pos.space === "outside" ? guide.pos : undefined} highlight={minimapHighlight} />)}
+              {!phone && active && (!newUi || panelSeen.current) && (areaMap ? <AreaMap map={areaMap} /> : <Minimap runtime={runtime} regional={mapRegion} route={guide?.pos.space === "outside" ? guide.pos : undefined} highlight={minimapHighlight} />)}
               <span className="north">N ↑</span>
               {!minimapHighlight && <span className="map-open-cue" aria-hidden="true">Open map ↗</span>}
               <span className="map-scale" style={areaMap ? { display: "none" } : undefined}>
@@ -3279,6 +3347,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
             )}
           </section>
         </aside>
+        {newUi && <PortraitFace runtime={runtime} open={sidebar} solid={diorama} face={face} onToggle={() => foldPanel(!sidebar)} onProfile={() => openCharacter(p.id)} />}
       </main>
       <div className="statusbar">
         <span>
@@ -3473,6 +3542,8 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                 onAction={doAction}
                 onSelect={setCharacterId}
                 onTask={(source) => { setModal(null); setTask(source); }}
+                fresh={newUi}
+                solid={diorama}
               />
             )}
             {modal === "inventory" && (
@@ -3789,22 +3860,6 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                   className="settings-tools"
                 >
                   <p>Inspect artwork and content in the development labs.</p>
-                  <label className="settings-row">
-                    <span>Compact UI (decluttered layout)</span>
-                    <input
-                      type="checkbox"
-                      checked={altUi}
-                      onChange={(e) => {
-                        const next = e.target.checked;
-                        setAltUi(next);
-                        try {
-                          localStorage.setItem("uhs.altUi", next ? "1" : "0");
-                        } catch {
-                          /* A private window keeps it for the session. */
-                        }
-                      }}
-                    />
-                  </label>
                   <label className="settings-row">
                     <span>Warm palette (Stardew color grade)</span>
                     <input
@@ -4262,6 +4317,27 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                       <option value="diorama">Diorama (3D)</option>
                     </select>
                   </div>
+                  {!phone && <div className="settings-row">
+                    <span>
+                      Interface
+                      <small> New keeps the screen clear: a portrait and the sky in the corner, and Tab for the panel. Experimental</small>
+                    </span>
+                    <select
+                      aria-label="Interface"
+                      value={interfaceId}
+                      onChange={(e) => {
+                        const next = e.target.value as InterfaceId;
+                        setInterfaceId(next);
+                        try {
+                          localStorage.setItem(INTERFACE_KEY, next);
+                        } catch {
+                          /* private mode */
+                        }
+                      }}
+                    >
+                      {INTERFACES.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+                    </select>
+                  </div>}
                   {diorama && !phone && (
                     <label className="settings-row">
                       <span>
@@ -4284,22 +4360,6 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                       type="checkbox"
                       checked={liveGraphics.softGround}
                       onChange={(e) => updateLiveGraphics({ softGround: e.target.checked })}
-                    />
-                  </label>
-                  <label className="settings-row">
-                    <span>Compact UI (decluttered layout)</span>
-                    <input
-                      type="checkbox"
-                      checked={altUi}
-                      onChange={(e) => {
-                        const next = e.target.checked;
-                        setAltUi(next);
-                        try {
-                          localStorage.setItem("uhs.altUi", next ? "1" : "0");
-                        } catch {
-                          /* A private window keeps it for the session. */
-                        }
-                      }}
                     />
                   </label>
                   {([

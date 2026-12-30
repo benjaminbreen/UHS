@@ -339,7 +339,7 @@
     0 3px 0 0 var(--ink),
     9px 9px 0 0 color-mix(in srgb, var(--ink) 60%, transparent);
 }
-.plot-veil:not([data-look="framed"]) .plot-card {
+.plot-veil[data-look="pixel"] .plot-card {
   width: min(560px, 100%);
   animation: plot-rise 0.32s steps(5) both;
 }
@@ -400,12 +400,12 @@
 }
 
 /* Someone speaking: the box along the bottom, their face in its own frame. */
-.plot-floor:not([data-look="framed"]) .plot-speech {
+.plot-floor[data-look="pixel"] .plot-speech {
   width: min(760px, 100%);
   pointer-events: auto;
   animation: plot-up 0.24s steps(4) both;
 }
-.plot-floor:not([data-look="framed"]) .plot-speech-row { display: flex; gap: 18px; padding: 18px 20px 16px; }
+.plot-floor[data-look="pixel"] .plot-speech-row { display: flex; gap: 18px; padding: 18px 20px 16px; }
 .plot-portrait {
   flex: none;
   width: 104px;
@@ -418,7 +418,7 @@
 }
 .plot-portrait canvas { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
 .plot-speech-body { position: relative; flex: 1; min-width: 0; }
-.plot-floor:not([data-look="framed"]) .plot-name {
+.plot-floor[data-look="pixel"] .plot-name {
   position: absolute;
   top: -32px;
   left: 0;
@@ -428,7 +428,7 @@
   background: var(--edge);
   box-shadow: inset 0 2px 0 0 var(--hi), -2px 0 0 0 var(--ink), 2px 0 0 0 var(--ink), 0 -2px 0 0 var(--ink);
 }
-.plot-floor:not([data-look="framed"]) .plot-speech p {
+.plot-floor[data-look="pixel"] .plot-speech p {
   margin: 8px 0 0;
   min-height: 3.2em;
   font: 18px / 1.5 var(--book);
@@ -486,8 +486,8 @@
   max-height: min(74dvh, calc(100% - 8px), 640px);
   min-height: 0;
 }
-.plot-floor.dialogue-floor:not([data-look="framed"]) .dialogue-speech { width: min(800px, 100%); }
-.plot-floor.dialogue-floor:not([data-look="framed"]) .plot-frame { padding: 7px; }
+.plot-floor.dialogue-floor[data-look="pixel"] .dialogue-speech { width: min(800px, 100%); }
+.plot-floor.dialogue-floor[data-look="pixel"] .plot-frame { padding: 7px; }
 .dialogue-speech :is(.pf, .pf-lit, .pf-wood, .pf-dark, .pf-body, .plot-frame) {
   display: flex;
   flex-direction: column;
@@ -529,7 +529,7 @@
 .dialogue-tools .icon-button[aria-expanded="true"] { color: var(--plot-text); opacity: 1; }
 .dialogue-tools .icon-button:disabled { opacity: 0.3; cursor: default; }
 .dialogue-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-.plot-floor:not([data-look="framed"]) .dialogue-speech .plot-name { position: static; }
+.plot-floor[data-look="pixel"] .dialogue-speech .plot-name { position: static; }
 .plot-floor.dialogue-floor .dialogue-speech p.dialogue-meta {
   display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px;
   margin: 0; min-height: 0;
@@ -646,7 +646,7 @@
   .plot-choices { align-items: center; }
   .plot-speech-row { padding: 16px 14px 14px; gap: 12px; }
   .plot-portrait { width: 72px; height: 86px; }
-  .plot-floor:not([data-look="framed"]) .plot-speech p { font-size: 17px; }
+  .plot-floor[data-look="pixel"] .plot-speech p { font-size: 17px; }
 }
 @media (max-width: 640px), (pointer: coarse) and (max-width: 1024px) {
   .plot-floor.dialogue-floor {

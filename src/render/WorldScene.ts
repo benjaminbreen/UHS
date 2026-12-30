@@ -968,6 +968,21 @@ export class WorldScene extends Phaser.Scene {
   }
   /** How far another view has turned its camera, in eighths; steering follows what the player sees. */
   bearing = 0;
+  /** Another view's answer to `headOf`, while it is the one drawing. */
+  projector?: (id: string) => Point | undefined;
+  /** Just above a person, thing or `tile:x,y`, in pixels from the canvas's corner. Undefined when it is not in view. */
+  headOf(id: string): Point | undefined {
+    if (this.projector) return this.projector(id);
+    const image = this.entities.get(id), view = this.cameras.main.worldView, zoom = this.cameras.main.zoom;
+    let x: number, y: number;
+    if (image?.active) [x, y] = [image.getBounds().centerX, this.headTop(image) - 4];
+    else {
+      const at = this.runtime.engine.tileAt(id) ?? this.runtime.engine.inspect(id)?.pos;
+      if (!at) return undefined;
+      [x, y] = [at.x * 16 + 8, at.y * 16 - 8];
+    }
+    return view.contains(x, y) ? { x: (x - view.x) * zoom, y: (y - view.y) * zoom } : undefined;
+  }
   /** Keep simulating, hearing and steering, but leave the drawing to another view. */
   setOffstage(on: boolean) {
     if (this.characters) this.characters.offstage = on;

@@ -15,6 +15,7 @@ The owner keeps this list.
 
 ## Half done
 
+- **New interface.** Off by default ([GRAPHICS.md](GRAPHICS.md#interface-classic-and-new)). The full-window story cards, the map, the evening and Settings still have the Classic look.
 - **Consolidation.** The table in [ARCHITECTURE.md](ARCHITECTURE.md#where-the-code-doubles-up) lists the systems that still exist twice.
 - **Buildings.**
   - Some families are still drawn by the oblique and older painters, so a town can mix the two styles.

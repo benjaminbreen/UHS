@@ -147,6 +147,8 @@ export class Diorama {
     const cameras = scene.cameras as unknown as { getVisibleChildren(c: unknown[], cam: unknown): unknown[] }, visible = cameras.getVisibleChildren;
     cameras.getVisibleChildren = (c, cam) => (this.away ? visible.call(cameras, c, cam) : []);
     this.off.push(() => { cameras.getVisibleChildren = visible; });
+    this.scene.projector = this.headOf;
+    this.off.push(() => { this.scene.projector = undefined; });
     // First, so that a drag begun on a house moves the camera and does not choose the house.
     this.steer(holder);
     this.listen(holder);
@@ -591,12 +593,27 @@ export class Diorama {
     for (const part of model) { const m = new THREE.Mesh(part.geo, part.mat); m.castShadow = !(part.mat instanceof THREE.MeshBasicMaterial); m.receiveShadow = true; g.add(m); if (part.light) g.userData.light = part.light; }
     return g;
   }
+  /** `WorldScene.headOf`, in this picture. */
+  private headOf = (id: string) => {
+    const e = this.st.runtime.engine, who = this.people.get(id), set = this.sets.get(id), at = new THREE.Vector3();
+    if (who) at.copy(who.group.position).setY(who.group.position.y + who.tall + 0.3);
+    else if (set) at.copy(set.group.position).setY(set.group.position.y + Math.min(2.4, set.tall) + 0.25);
+    else {
+      const p = e.tileAt(id) ?? e.inspect(id)?.pos, topo = e.state.player.pos.space === "outside" ? e.world.topography : undefined;
+      if (!p) return undefined;
+      at.set(p.x + 0.5, (topo ? surfaceHeight(topo, p.x + 0.5, p.y + 0.5) : 0) + 1.2, p.y + 0.5);
+    }
+    at.project(this.lens.camera);
+    if (at.z > 1 || Math.abs(at.x) > 1 || Math.abs(at.y) > 1) return undefined;
+    return { x: (at.x * 0.5 + 0.5) * this.canvas.clientWidth, y: (0.5 - at.y * 0.5) * this.canvas.clientHeight };
+  };
   /** Hands the picture back to the 2D scene wherever there is no model yet: underground, aboard ship, at the wheel. */
   private stepAside() {
     const e = this.st.runtime.engine, me = e.state.player, space = me.pos.space, away = (space !== "outside" && !e.interiorOf?.(space)) || !!me.drivingVehicle || !!me.riding?.cycle || (space === "outside" && !e.world.topography);
     if (away !== this.away) {
       this.away = away;
       this.scene.setOffstage(!away);
+      this.scene.projector = away ? undefined : this.headOf;
       this.canvas.style.visibility = this.marks.layer.style.visibility = away ? "hidden" : "";
       this.scene.game.canvas.style.opacity = away ? "" : "0";
       this.rig.cut();

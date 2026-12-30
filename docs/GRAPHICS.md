@@ -166,9 +166,32 @@ The scene takes over again, in pixels, wherever there is no model yet: caves,
 sewers, mines, tombs, fairs and ship interiors, and at the wheel of a car or on
 a cycle. An error in the view also returns the player to the pixel style.
 
-The interface skin is `src/ui/diorama.css` and `DioramaHud.tsx`.
+Under the Classic interface the skin is `src/ui/diorama.css` and `DioramaHud.tsx`; see below for the New one.
 `tests/diorama.test.ts` checks that every garment, hat, pose, species, piece of
 furniture, vehicle, town wall and building family still has a model, and that no two poses move alike.
+
+## Interface: Classic and New
+
+Settings → Interface chooses the layout, apart from the visual style, so either goes
+with pixels or the 3D view. Classic is the default. `?ui=new` or `?ui=classic` decides
+it for one visit. Phones always have their own layout.
+
+New (`src/ui/interface.css`, on `.app[data-interface="new"]`) lets the world fill the
+window. It restyles the same side panel, header and bottom bar rather than drawing its
+own, so a change to what they hold reaches both. Only the profile is laid out afresh.
+
+| Part | Source |
+|---|---|
+| The corner: portrait, sky, hearts and signs; what is in hand | `PortraitBar.tsx` |
+| A face or a standing figure, in pixels or modelled | `Likeness.tsx`; the 3D ones are drawn in `src/render/diorama/bust.ts`, a face once for each look |
+| The profile's five tabs. Q and E go through them and the figure turns an hour with each | `ProfileScreen.tsx`, laid out from what `CharacterPanel.tsx` works out for both |
+| Conversations, passing remarks and overheard readings | the same cards, on `Board` with `look="new"` |
+| The panel: Tab or the portrait folds it, and it is remembered. Picking something out unfolds it for as long as it is picked | `foldPanel` in `App.tsx` |
+| Prompts over what they act on | `WorldPrompts.tsx`, placed by `WorldScene.headOf` |
+
+`headOf` answers for whichever view is drawing: the 3D view sets `projector` while it is
+up. A `Verb` says what it acts on with `actor`, its command's target, or `over`; one that
+says none of these stands at the foot of the window.
 
 ## Checks
 

@@ -124,6 +124,8 @@ export type Verb = {
   /** Talk: whom to open the dialogue panel on. Inspect: what to select. */
   actor?: string;
   command?: Extract<PlayerCommand, { type: "interact" }>;
+  /** What it is done to, where neither of those says: a thing, or a `tile:x,y`. */
+  over?: string;
 };
 export const WORK_STAGE_MS = 1100;
 const TOOL_POSES: Record<ToolAction, CharacterPose> = {
@@ -2385,6 +2387,7 @@ export class Runtime {
             label: descend
               ? `Climb down from ${p.perch?.label ?? "the wall"}`
               : `Climb ${climbTarget!.label.toLowerCase()}`,
+            over: descend ? p.id : climbTarget!.roof ? Engine.tileTarget(climbTarget!.at.x, climbTarget!.at.y) : climbTarget!.id,
           }
         : undefined;
     let primary: Verb | undefined;
