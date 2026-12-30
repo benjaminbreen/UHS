@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import "./sun";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { stirGlsl, stirUniforms } from "./stir";
 

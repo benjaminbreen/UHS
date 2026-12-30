@@ -31,6 +31,9 @@ import { buildRoom, sink } from "../src/render/diorama/rooms";
 import { Rig } from "../src/render/diorama/lens";
 import { thing } from "../src/render/diorama/things";
 import { heldItem, heldLoad } from "../src/render/diorama/held";
+import { garland } from "../src/render/diorama/garland";
+import { hourLight } from "../src/render/diorama/sky";
+import { pools } from "../src/render/diorama/sun";
 import { itemColors } from "../src/render/item-art";
 import { portableProps } from "../src/render/characters/props";
 import { defaultLiveGraphicsSettings } from "../src/render/live-graphics";
@@ -276,6 +279,27 @@ describe("diorama view", () => {
     expect(group.children.length).toBeGreaterThan(2);
     finite(group);
   });
+  it("lights the hours so shade is shade and night can still be played in", () => {
+    const clear = { condition: "clear", rain: 0 } as never, wet = { condition: "rain", rain: 0.8 } as never;
+    for (let h = 0; h < 24; h += 0.5) { const l = hourLight(h, clear); expect(l.exposure, `${h}`).toBeGreaterThan(0.6); expect(l.from.y).toBeGreaterThan(0.4); }
+    expect(hourLight(12, clear).exposure).toBeLessThan(hourLight(23, clear).exposure);
+    expect(hourLight(12, wet).power).toBeLessThan(hourLight(12, clear).power * 0.7);
+    // Three still has the places the sunlight is patched into, and every lit material is given it.
+    expect(THREE.ShaderChunk.lights_fragment_begin).toContain("sunPool( vViewPosition");
+    expect(THREE.UniformsUtils.clone(THREE.ShaderLib.standard.uniforms).uPools.value).toBe(pools);
+  });
+  it("dresses a house in what grows there, clear of its door and never in mid air", () => {
+    const wall = new THREE.Group(); wall.add(new THREE.Mesh(new THREE.BoxGeometry(6, 3, 4).translate(0, 1.5, 0)));
+    const dress = (o: Partial<Parameters<typeof garland>[1]>) => { const it = garland(wall, { ecology: "temperate-forest", season: "summer", year: 1500, seed: 1, W: 6, D: 4, door: 0, storeys: 1, roofing: "thatch", turf: new THREE.Color("#5a7a3a"), ground: () => ({ y: 0, soft: true }), ...o }); let q = it.next(); while (!q.done) q = it.next(); return q.value; };
+    const count = (g: THREE.Object3D, what: RegExp) => { let n = 0; g.traverse((m) => { if (m instanceof THREE.InstancedMesh && what.test(m.name) && !/shade/.test(m.name)) n += m.count; }); return n; };
+    const many = (o: Partial<Parameters<typeof garland>[1]>, what: RegExp) => Array.from({ length: 24 }, (_, seed) => count(dress({ ...o, seed }), what)).reduce((a, b) => a + b, 0);
+    expect(many({}, /ivy/)).toBeGreaterThan(many({ ecology: "desert" }, /ivy/) * 2);
+    expect(many({ season: "winter" }, /blossom|posy/)).toBe(0);
+    expect(many({ storeys: 5, year: 1990 }, /ivy/)).toBe(0);
+    expect(many({ year: -9000 }, /pot/)).toBe(0);
+    const m = new THREE.Matrix4(), p = new THREE.Vector3();
+    for (let seed = 0; seed < 8; seed++) dress({ seed }).traverse((o) => { if (o instanceof THREE.InstancedMesh && /ivy|blossom/.test(o.name)) for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); p.setFromMatrixPosition(m); expect(Math.max(Math.abs(p.x) - 3, Math.abs(p.z) - 2)).toBeCloseTo(0, 0); if (p.z > 1.9 && p.y < 1.7) expect(Math.abs(p.x)).toBeGreaterThan(0.5); } });
+  });
   it("lets water fall over a step instead of walling it in", () => {
     const cell = (x: number, y: number): TopographyCell => ({ height: y < 4 ? 1 : 0, surface: x > 2 && x < 6 ? "water" : "grass" });
     const group = new THREE.Group();
@@ -288,6 +312,8 @@ describe("diorama view", () => {
       const cell = (_x: number, y: number): TopographyCell => ({ height: y < 4 ? 1 : 0, surface: "grass", rock, ...(edge && { edge }) }), group = new THREE.Group();
       for (const _ of buildCliffs(cell, 0, 0, "summer", group)) void _;
       finite(group);
+      // The strip along a cliff top is drawn with the ground's material, and goes black without all its colours.
+      group.traverse((m) => { if (m instanceof THREE.Mesh && m.geometry.attributes.strand) for (const k of ["color", "under", "sand", "dirt", "lie", "plot"]) expect(m.geometry.attributes[k], k).toBeDefined(); });
       return group.children.map((m) => m.name);
     };
     expect(names()).toContain("press:column");

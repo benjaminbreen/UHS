@@ -83,9 +83,9 @@ function brink(to: Brinks, near: TopographySample, l: Spot[], top: number, c: To
 /** Meshes for the brinks, in the ground's own material so there is no seam behind them. */
 export function brinkMeshes(brinks: Brinks, country: Country) {
   return [...brinks.values()].map(({ rock, lay, snow }) => {
-    const g = rock.build(), n = g.attributes.normal, count = n.count, v = new THREE.Vector3(), colour = new Float32Array(count * 3), under = new Float32Array(count * 3), lie = new Float32Array(count * 4), sand = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) { const x = rock.pos[i * 3], z = rock.pos[i * 3 + 2], q = country(x, z), k = 0.9 + noise(x * 0.13, z * 0.13, 9) * 0.2; colour.set([q[0] * k, q[1] * k, q[2] * k], i * 3); under.set(q.subarray(3, 6), i * 3); lie.set(q.subarray(6, 10), i * 4); sand.set(q.subarray(10, 13), i * 3); }
-    for (const [name, a, w] of [["color", colour, 3], ["under", under, 3], ["lie", lie, 4], ["sand", sand, 3]] as const) g.setAttribute(name, new THREE.BufferAttribute(a, w));
+    const g = rock.build(), n = g.attributes.normal, count = n.count, v = new THREE.Vector3(), colour = new Float32Array(count * 3), under = new Float32Array(count * 3), lie = new Float32Array(count * 4), sand = new Float32Array(count * 3), dirt = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) { const x = rock.pos[i * 3], z = rock.pos[i * 3 + 2], q = country(x, z), k = 0.9 + noise(x * 0.13, z * 0.13, 9) * 0.2; colour.set([q[0] * k, q[1] * k, q[2] * k], i * 3); under.set(q.subarray(3, 6), i * 3); lie.set(q.subarray(6, 10), i * 4); sand.set(q.subarray(10, 13), i * 3); dirt.set(q.subarray(13, 16), i * 3); }
+    for (const [name, a, w] of [["color", colour, 3], ["under", under, 3], ["lie", lie, 4], ["sand", sand, 3], ["dirt", dirt, 3]] as const) g.setAttribute(name, new THREE.BufferAttribute(a, w));
     // Turf stays turf as it goes over: the ground's shader turns anything steeper to stone.
     for (let i = 0; i < count; i++) { v.fromBufferAttribute(n, i); v.y = rock.pos[i * 3 + 1] % TIER < 0.04 ? 9 : Math.max(v.y, 0.75); v.normalize(); n.setXYZ(i, v.x, v.y, v.z); }
     g.setAttribute("plot", new THREE.BufferAttribute(new Float32Array(count * 2).fill(0.5), 2));

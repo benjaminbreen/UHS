@@ -120,7 +120,18 @@ export function layAt(near: TopographySample, x: number, z: number): [number, nu
   if (acrossQuayStreet(near, x, z) || (margin !== undefined ? margin > 0 : slot(near, Math.floor(x), Math.floor(z)))) return [0, 1, 0, 0];
   if (margin !== undefined && isPaved(near(Math.floor(x), Math.floor(z))!)) return [0, 0, 0, 0];
   const straight = near(Math.floor(x), Math.floor(z)), kept = straight?.pathArt?.length || straight?.surface === "soil" || straight?.pavement, far = kept ? 0.5 : 1.5, wx = x + (noise(x * 0.9, z * 0.9, 21) - 0.5) * 0.5 + (noise(x * 0.34, z * 0.34, 23) - 0.5) * (far - 0.5), wz = z + (noise(x * 0.9, z * 0.9, 22) - 0.5) * 0.5 + (noise(x * 0.34, z * 0.34, 24) - 0.5) * (far - 0.5);
-  return straight && (isPaved(straight) || straight.field) ? laid(straight, x, z) : laid(near(Math.floor(wx), Math.floor(wz)), wx, wz);
+  if (straight && (isPaved(straight) || straight.field)) return laid(straight, x, z);
+  const own = near(Math.floor(wx), Math.floor(wz));
+  return earthOrTurf(own) ? trodden(near, wx, wz, own!) : laid(own, wx, wz);
+}
+const earthOrTurf = (c?: TopographyCell) => !!c && (c.surface === "soil" || c.surface === "grass" || c.surface === "damp" || c.surface === "dry") && !c.pathArt?.length && !c.ramp && !c.feature && !c.field && !isPaved(c);
+/** Bare earth is known a tile at a time; eased over its neighbours, a yard has a worn edge and not a staircase. */
+function trodden(near: TopographySample, x: number, z: number, own: TopographyCell): [number, number, number, number] {
+  const cx = Math.floor(x), cz = Math.floor(z), fx = x - cx - 0.5, fz = z - cz - 0.5, w = (f: number, i: number) => (i ? 0.5 * (0.5 + i * f) ** 2 : 0.75 - f * f);
+  let bare = 0, all = 0;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const c = i || j ? near(cx + i, cz + j) : own; if (!earthOrTurf(c)) continue; const k = w(fx, i) * w(fz, j); all += k; if (c!.surface === "soil") bare += k; }
+  bare /= all || 1;
+  return bare > 0.5 ? [1, 0, 0, 0] : [Math.max(own.surface === "soil" ? 0.3 : 0, Math.max(0, (own.groundWear ?? 0) - 0.15) * 1.1, bare * 0.6), 0, 0, 0];
 }
 /** What is laid on a cell: r earth, g paving, b sand, a tilled soil. */
 function laid(c: TopographyCell | undefined, x: number, z: number): [number, number, number, number] {
@@ -193,6 +204,8 @@ function groundMaterial(splat: THREE.Texture, laid?: { slots: THREE.Texture; lay
         float inner = 1.0 - smoothstep(0.5, 0.86, lay.r + fuzz);
         // Trodden middles pale, damp edges darken, and a few wheel-worn streaks between.
         earthy *= (0.74 + 0.36 * texture2D(tEarth, g * 0.047 + 0.2).r) * (0.76 + 0.34 * texture2D(tEarth, g * 0.41 + 0.6).r);
+        // Dust lies pale and warm on the rises; the hollows hold damp, darker and less yellow.
+        { float hollow = smoothstep(0.62, 0.3, fr1.b * 0.55 + fr2.b * 0.45); earthy *= mix(vec3(1.0), vec3(0.6, 0.6, 0.66), hollow); }
         // Sand: broad bands the wind laid, fine ripples between, and what the last waves wetted.
         float soak = 0.0;
         if (w.b > 0.0 || vStrand.x > -2.2) {
@@ -213,7 +226,7 @@ function groundMaterial(splat: THREE.Texture, laid?: { slots: THREE.Texture; lay
         ${laid ? `{ vec2 p = g * 0.25, dx = dFdx(p), dy = dFdy(p); if (w.g > 0.0) { vec4 slot = texture2D(tSlots, vPlot); vec4 paved = vec4(0.0); vec3 rise = vec3(0.0); float all = 1e-4;
           // Where two pavings meet, stone interlocks with stone.
           for (int i = 0; i < 4; i++) if (slot[i] > 0.02) { vec4 n = textureGrad(tPaveN, vec3(p, uLayers[i]), dx, dy); float k = slot[i] * smoothstep(0.3, 0.62, slot[i] + (n.a - 0.5) * 0.24); paved += textureGrad(tPave, vec3(p, uLayers[i]), dx, dy) * k; rise += (n.xyz * 2.0 - 1.0) * k; all += k; }
-          paved /= all; paved.rgb *= mix(vec3(0.87, 0.83, 0.8), vec3(1.05, 1.02, 0.98), smoothstep(0.28, 0.68, fr1.b * 0.6 + fr2.b * 0.4)); { float kerb = 1.0 - smoothstep(0.56, 0.92, lay.g + fuzz * 0.6); paved.rgb = mix(paved.rgb, vDirt * earthy, kerb * 0.62); } c = mix(c, paved.rgb, w.g); bump = mix(bump, normalize(rise / all + vec3(0.0, 0.0, 0.001)), w.g); gRough = mix(gRough, paved.a, w.g); } }` : ""}
+          paved = all > 0.01 ? paved / all : vec4(vDirt * earthy, 0.86); paved.rgb *= mix(vec3(0.87, 0.83, 0.8), vec3(1.05, 1.02, 0.98), smoothstep(0.28, 0.68, fr1.b * 0.6 + fr2.b * 0.4)); { float kerb = 1.0 - smoothstep(0.56, 0.92, lay.g + fuzz * 0.6); paved.rgb = mix(paved.rgb, vDirt * earthy, kerb * 0.62); } c = mix(c, paved.rgb, w.g); bump = mix(bump, normalize(rise / all + vec3(0.0, 0.0, 0.001)), w.g); gRough = mix(gRough, paved.a, w.g); } }` : ""}
         c *= 1.0 - 0.3 * smoothstep(0.7, 0.35, slope.y);
         float lying = max(uSnow, clamp(-vStrand.y, 0.0, 1.0)), drift = lying * smoothstep(0.5, 0.9, slope.y) * smoothstep(0.1, 0.6, lying + fuzz);
 // Snow lies in long soft drifts, blue where they turn from the light, with a glint here and there.

@@ -3,11 +3,12 @@ import type { TopographyCell, TopographySample } from "../../core/topography";
 import { ball, block, clay, join, part, tube } from "./clay";
 import { walls } from "./swatch";
 import { cover } from "./cover";
+import { looseStone } from "./crags";
 import { plantMould, SHEDS, snowed } from "./flora";
 import { CHUNK, elevation, layAt, surfaceHeight, turfColour } from "./ground";
 import { reliefOf } from "./relief";
-import { blade, clump, foliage, rock, v3 } from "./leaves";
-import { hash, seedOf, type Pixels } from "./pixels";
+import { blade, clump, foliage, v3 } from "./leaves";
+import { hash, noise, seedOf, type Pixels } from "./pixels";
 
 export type Mould = { geo: THREE.BufferGeometry; mat: THREE.Material; shadow: boolean; /** What casts the shadow, where the model is too fine to. */ cast?: THREE.BufferGeometry };
 export type Sprite = (name: string) => Pixels | undefined;
@@ -99,6 +100,8 @@ export type Garden = {
   decoration(x: number, z: number): { sprite: string; id: string } | undefined;
   /** What colour a kind of rock is. */
   stone(rock: NonNullable<TopographyCell["rock"]>): THREE.Color;
+  /** Whether something people have put there stands on a tile. */
+  taken(x: number, z: number): boolean;
   tile(x: number, z: number): { cut?: unknown; dug?: unknown; stage?: unknown; picked?: unknown; trodden?: unknown } | undefined;
 };
 /** Everything growing, lying or laid along a ledge in one chunk. Returns what it could not model. */
@@ -140,9 +143,9 @@ export function* dress(near: TopographySample, cx: number, cz: number, g: Garden
           press.put("sprig", sprig, place(x + px, y(px, pz) - 0.02, z + pz, r(66 + i) * 6, 0.75 + r(68 + i) * 0.6), new THREE.Color(turf[0] * 1.02, turf[1] * 1.05, turf[2]));
         }
       }
-      if (!d && !worked?.dug) cover(press, near, relief, x, z, c, g.season);
-      if (g.season !== "winter" || c.surface !== "snow") fringe(press, near, x, z, c, g.season, y);
-      if (c.surface === "soil" && !c.field && r(80) < 0.07 && clear(r(81), r(82))) press.put("pebble", () => ({ parts: [rock(9, new THREE.Color("#d9c3a0"))], mat: "solid", shadow: false }), place(x + r(81), y(r(81), r(82)) + 0.01, z + r(82), r(83) * 6, 0.05 + r(84) * 0.06));
+      const free = !d && !worked?.dug && !g.taken(x, z);
+      if (free) cover(press, near, relief, x, z, c, g.season);
+      if (g.season !== "winter" || c.surface !== "snow") { verge(press, near, x, z, c, g.season, y); if (free) meadow(press, near, x, z, c, g.season, y); }
       if (c.bridge || c.pier) deck(press, near, x, z, c, r);
     }
   }
@@ -152,21 +155,49 @@ export function* dress(near: TopographySample, cx: number, cz: number, g: Garden
 }
 /** A few short blades, lit as the ground is. */
 export const turfBlades = () => [0, 1, 2, 3, 4, 5].map((k) => { const b = blade((k - 2.5) * 0.045, (k % 2) * 0.02, 0.13 + (k % 3) * 0.045, 0.06, 0.05 + (k % 3) * 0.03, (k - 2.5) * 0.3, new THREE.Color(0.45, 0.45, 0.45), new THREE.Color(1.3, 1.24, 1.1), 0.03, 2); const n = b.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, n.getX(i) * 0.25, 0.95, n.getZ(i) * 0.25); return b; });
-/** Turf spilling over the edge of whatever is laid beside it. */
-function fringe(press: Press, near: TopographySample, x: number, z: number, c: TopographyCell, season: string, y: (dx: number, dz: number) => number) {
+/** A tuft with body: each blade keeps some of its own shape, and enough of the ground's light to belong to it. */
+export const tuft = (n: number, tall: number, wide: number, spread: number, lean: number, seed: number, upright: number) => () => {
+  const parts = clump(n, tall, wide, spread, lean, new THREE.Color(0.26, 0.36, 0.34), new THREE.Color(1.02, 1.16, 0.82), seed, 0.42, 3);
+  for (const g of parts) { const m = g.attributes.normal; for (let i = 0; i < m.count; i++) { const x = m.getX(i) * (1 - upright), z = m.getZ(i) * (1 - upright), y = m.getY(i) + upright, l = Math.hypot(x, y, z); m.setXYZ(i, x / l, y / l, z / l); } }
+  return { parts, mat: "blade" as const };
+};
+/** A stone worn round by feet and rain, mostly sunk. */
+export const cobble = (seed: number) => () => { const g = new THREE.SphereGeometry(1, 14, 8), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), a = Math.atan2(z, x), k = 1 + 0.1 * Math.sin(a * 2 + seed) + 0.07 * Math.sin(a * 3 + seed * 2.3); p.setXYZ(i, x * k, Math.sign(p.getY(i)) * Math.abs(p.getY(i)) ** 0.7 * 0.4, z * k * 0.84); } g.computeVertexNormals(); return { parts: [part(g, new THREE.Color(0.62, 0.6, 0.6), [0, 0, 0], [0, 0, 0], 1, 0.34, new THREE.Color(1.06, 1.04, 1))], mat: "solid" as const }; };
+/** Where turf meets what is laid beside it: blades spill over the edge, taller ones stand behind, and stones lie along the bare side. */
+function verge(press: Press, near: TopographySample, x: number, z: number, c: TopographyCell, season: string, y: (dx: number, dz: number) => number) {
   if (c.surface === "water" || c.bridge || c.field) return;
-  const bare = (px: number, pz: number) => { const l = layAt(near, px, pz); return l[0] + l[1] + l[2] + l[3] > 0.5; };
+  const lay = (px: number, pz: number) => layAt(near, px, pz), bare = (px: number, pz: number) => { const l = lay(px, pz); return l[0] + l[1] + l[2] + l[3] > 0.5; };
+  const stony = looseStone(c.rock ?? "limestone"), set = (px: number, pz: number, i: number, lo: number, hi: number) => { const s = lo + hash(i, z, 97) ** 2 * (hi - lo); press.put(`cobble${Math.floor(hash(x, i, 98) * 3)}`, cobble(Math.floor(hash(x, i, 98) * 3) * 2 + 1), place(x + px, y(px, pz) + s * 0.06, z + pz, hash(i, x, 96) * 6.3, s), stony.clone().lerp(new THREE.Color(0.62, 0.55, 0.44), 0.45).multiplyScalar(0.8 + hash(i, x, 99) * 0.35)); };
   // Most cells are all one thing, and four looks settle it.
   const corners = [bare(x + 0.08, z + 0.08), bare(x + 0.92, z + 0.08), bare(x + 0.08, z + 0.92), bare(x + 0.92, z + 0.92), bare(x + 0.5, z + 0.5)];
-  if (corners.every((v) => v === corners[0])) return;
-  const turf = turfColour(c, season), tint = new THREE.Color(turf[0] * 1.05, turf[1] * 1.08, turf[2]);
-  for (let i = 0; i < 20; i++) {
-    const px = hash(x * 31 + i, z, 91), pz = hash(x, z * 31 + i, 92);
-    if (bare(x + px, z + pz) || reliefOf(near).rocky(x + px, z + pz)) continue;
-    for (const [dx, dz] of [[0, 0.12], [0.12, 0], [-0.12, 0], [0, -0.12]]) if (bare(x + px + dx, z + pz + dz)) {
-      press.put("fringe", () => { const parts = [0, 1, 2, 3, 4].map((k) => blade((k - 2) * 0.05, 0, 0.11 + (k % 2) * 0.05, 0.075, 0.1 + (k % 3) * 0.035, (k - 2) * 0.24, new THREE.Color(0.55, 0.55, 0.55), new THREE.Color(1.12, 1.08, 1), 0.02, 2)); for (const b of parts) { const n = b.attributes.normal; for (let k = 0; k < n.count; k++) n.setXYZ(k, n.getX(k) * 0.2, 0.96, n.getZ(k) * 0.2); } return { parts, mat: "blade", shadow: false }; }, place(x + px, y(px, pz) - 0.015, z + pz, Math.atan2(dx, dz) + (hash(i, x, 93) - 0.5) * 0.7, 0.8 + hash(i, z, 94) * 0.55), tint);
+  if (corners.every((v) => v === corners[0])) {
+    // Out in the open, stones lie in loose drifts.
+    if (corners[0] && !c.pavement && noise(x * 0.31, z * 0.31, 44) > 0.6 && hash(x, z, 45) < 0.4 && lay(x + 0.5, z + 0.5)[0] > 0.6 && !c.waterVisual) for (let i = 0; i < 1 + hash(x, z, 46) * 2; i++) set(hash(x, i, 47), hash(z, i, 48), i, 0.05, 0.17);
+    return;
+  }
+  const turf = turfColour(c, season), tint = new THREE.Color(turf[0] * 1.02, turf[1] * 1.06, turf[2] * 0.95);
+  for (let i = 0; i < 46; i++) {
+    const px = hash(x * 31 + i, z, 91), pz = hash(x, z * 31 + i, 92), here = lay(x + px, z + pz), open = here[0] + here[1] + here[2] + here[3] > 0.5;
+    if (reliefOf(near).rocky(x + px, z + pz)) continue;
+    if (open) { if (i < 9 && here[0] > 0.6) for (const [dx, dz] of [[0, 0.24], [0.24, 0], [-0.24, 0], [0, -0.24]]) if (!bare(x + px + dx, z + pz + dz)) { set(px, pz, i, 0.06, 0.18); break; } continue; }
+    for (const [dx, dz] of [[0, 0.13], [0.13, 0], [-0.13, 0], [0, -0.13]]) if (bare(x + px + dx, z + pz + dz)) {
+      const k = Math.floor(hash(i, x, 95) * 2);
+      press.put(`verge${k}`, tuft(10, 0.24, 0.075, 0.1, 0.13, k + 4, 0.5), place(x + px, y(px, pz) - 0.02, z + pz, Math.atan2(dx, dz) + (hash(i, x, 93) - 0.5) * 0.9, 0.75 + hash(i, z, 94) * 0.6), tint);
       break;
     }
+  }
+}
+/** Open grass left to grow comes up in beds, thick enough to wade through. */
+function meadow(press: Press, near: TopographySample, x: number, z: number, c: TopographyCell, season: string, y: (dx: number, dz: number) => number) {
+  if (c.surface !== "grass" && c.surface !== "damp" || c.field || c.pathArt?.length || (c.tended ?? 0) + (c.groundWear ?? 0) > 0.3 || c.ramp || /desert|tundra/.test(c.habitat?.ecology ?? "")) return;
+  const bed = noise(x * 0.17, z * 0.17, 71) * 0.7 + noise(x * 0.42, z * 0.42, 72) * 0.3;
+  if (bed < 0.56) return;
+  const turf = turfColour(c, season), tint = new THREE.Color(turf[0] * 0.72, turf[1] * 0.86, turf[2] * 0.66), thick = Math.min(1, (bed - 0.56) * 9);
+  for (let i = 0; i < 5; i++) {
+    const px = hash(x, z, 73 + i), pz = hash(x, z, 79 + i), k = Math.floor(hash(x, z, 85 + i) * 3);
+    if (hash(x, z, 88 + i) > 0.45 + thick * 0.55 || reliefOf(near).rocky(x + px, z + pz)) continue;
+    const l = layAt(near, x + px, z + pz); if (l[0] + l[1] + l[2] + l[3] > 0.3) continue;
+    press.put(`meadow${k}`, tuft(11, 0.44, 0.095, 0.2, 0.22, k + 11, 0.4), place(x + px, y(px, pz) - 0.03, z + pz, hash(x, z, 91 + i) * 6.3, 0.72 + thick * 0.24 + hash(x, z, 94 + i) * 0.26), tint.clone().multiplyScalar(0.9 + hash(x, z, 97 + i) * 0.24));
   }
 }
 /** Short turf, lit as the ground is so it reads as texture and not as weeds. */

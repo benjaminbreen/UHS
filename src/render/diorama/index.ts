@@ -3,11 +3,13 @@ import * as THREE from "three";
 import type { Place } from "../../core/types";
 import type { WorldScene } from "../WorldScene";
 import { LAMPS, lampUniforms, shared, studio } from "./clay";
+import { pools, skylight } from "./sun";
 import { paintWith } from "./swatch";
-import { buildGround, CHUNK, depthInto, elevation, patch, sandColour, surfaceHeight, swardOf, TIER, WATERLINE } from "./ground";
+import { buildGround, CHUNK, depthInto, elevation, layAt, patch, sandColour, surfaceHeight, swardOf, TIER, turfColour, WATERLINE } from "./ground";
 import { surfUniforms, waterTint, waterUniforms } from "./water";
 import { Stir, type Mover } from "./stir";
 import { Finds } from "./finds";
+import { garland } from "./garland";
 import { heldItem, heldLoad, type Held } from "./held";
 import { Glide } from "./glide";
 import { Life } from "./life";
@@ -19,7 +21,7 @@ import { creature, type Creature } from "./beasts";
 import { buildCliffs } from "./cliffs";
 import { looseStone } from "./crags";
 import { strew } from "./shores";
-import { house } from "./buildings";
+import { house, siteOf } from "./buildings";
 import { lampLit } from "./kit";
 import { Marks } from "./marks";
 import { mover, MOVER, type Mover as Ride } from "./movers";
@@ -64,6 +66,8 @@ export class Diorama {
   private sun = new THREE.DirectionalLight();
   private fill = new THREE.HemisphereLight();
   private back = new THREE.DirectionalLight("#c9e2ff", 0);
+  /** What shiny things reflect, in a room and under the sky. */
+  private shine: Record<"in" | "out", THREE.Texture>;
   private chunks = new Map<string, Chunk>();
   private sprites = new Map<string, Pixels | undefined>();
   private model?: unknown;
@@ -122,8 +126,7 @@ export class Diorama {
     game.style.opacity = "0";
     this.off.push(() => { game.style.opacity = ""; this.canvas.remove(); });
     this.lens = new Lens(this.renderer);
-    this.world.environment = studio(this.renderer);
-    this.world.environmentIntensity = 0.34;
+    this.shine = { in: studio(this.renderer), out: skylight(this.renderer) };
     this.world.background = new THREE.Color("#8fc3e8");
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2560, 2560);
@@ -257,7 +260,7 @@ export class Diorama {
     shared.uWind.value.set(0.5 + Math.min(1.6, (wind?.speed ?? 0.3)) * 0.4, 0.2);
     waterUniforms.uRain.value = st.weather?.condition === "rain" ? 0.35 + (st.weather.rain ?? 0.5) * 0.65 : 0;
     surfUniforms.uSurf.value = 0.85 + Math.min(1, (wind?.speed ?? 0.3) * 0.5) * 0.45;
-    this.air.update(dt, this.rig.look, seen, st.weather, indoors, shared.uWind.value, this.hanging());
+    this.air.update(dt, this.rig.look, seen, st.weather, indoors, shared.uWind.value, this.hanging(), (x, z) => { const topo = e.world.topography; return topo ? Math.max(surfaceHeight(topo, x, z), depthInto(topo, x, z) > 0 ? elevation(topo, x, z) - WATERLINE : -9) : 0; });
     this.prints.update(now / 1000, !indoors);
     if (!indoors) this.stir.update(this.hero.x, this.hero.z, this.stirring(dt), dt);
     const dusk = hourLight((((rt.displayClock() / 3600) % 24) + 24) % 24, st.weather);
@@ -534,7 +537,8 @@ export class Diorama {
   }
   private *layChunk({ key, cx, cz }: { key: string; cx: number; cz: number }) {
     const st = this.st, e = st.runtime.engine, w = e.world, stamp = this.stamp(key), near = patch(w.topography!, cx, cz);
-    const garden: Garden = { sample: w.topography!, season: st.season, year: w.pack.setting?.year ?? 1500, sprite: this.pixels, decoration: (x, z) => w.decoration(x, z), stone: looseStone, tile: (x, z) => e.state.tiles?.[`${x},${z}`] as never };
+    const stood = new Set(e.state.objects.flatMap((o) => (o.pos.space === "outside" && !o.carriedBy ? [0, 1].map((d) => `${Math.floor(o.pos.x)},${Math.floor(o.pos.y) + d}`) : [])));
+    const garden: Garden = { taken: (x, z) => stood.has(`${x},${z}`), sample: w.topography!, season: st.season, year: w.pack.setting?.year ?? 1500, sprite: this.pixels, decoration: (x, z) => w.decoration(x, z), stone: looseStone, tile: (x, z) => e.state.tiles?.[`${x},${z}`] as never };
     const group = yield* buildGround(near, cx, cz, st.season), rest = yield* dress(near, cx, cz, garden, group), wall = this.walls.get(key);
     yield* buildCliffs(near, cx, cz, st.season, group, w.pack.setting);
     const beach = new Press();
@@ -565,6 +569,12 @@ export class Diorama {
     g.userData.tall = new THREE.Box3().setFromObject(g).max.y - g.position.y;
     this.homes.set(b.id, g);
     this.world.add(g);
+    // Dressed once it stands, since the greenery feels for its walls.
+    if (!topo) return;
+    const { site } = siteOf(b), c = topo(Math.floor(b.x + b.w / 2), b.y + b.h) ?? topo(b.x, b.y), turf = turfColour(c, this.st.season), at = new THREE.Vector3(); g.updateMatrixWorld(true);
+    const green = yield* garland(g, { ecology: c?.habitat?.ecology ?? "", season: this.st.season, year: this.st.runtime.engine.world.pack.year, seed: seedOf(b.id) % 9973, W: site.W, D: site.D, door: site.door, storeys: site.storeys, roofing: site.roofing, turf: new THREE.Color(turf[0], turf[1] * 1.05, turf[2] * 0.95),
+      ground: (x, z) => { g.localToWorld(at.set(x, 0, z)); const lie = layAt(topo, at.x, at.z), cell = topo(Math.floor(at.x), Math.floor(at.z)); return !cell || cell.surface === "water" ? undefined : { y: surfaceHeight(topo, at.x, at.z) - g.position.y, soft: lie[1] < 0.5 }; } });
+    if (this.homes.get(b.id) === g) g.add(green);
   }
   /** Marks what is in reach and lets go of what is far behind. */
   private survey(tall: number) {
@@ -903,7 +913,7 @@ export class Diorama {
     lampGlass().emissiveIntensity = 0.15 + dark * 3;
     const at: { p: THREE.Vector3; d: number; k: number }[] = [];
     for (const [id, s] of this.sets) if (s.light) { const fire = st.fires.has(id), p = s.light.clone().add(s.group.position); if (fire || dark > 0.05) at.push({ p, d: p.distanceTo(look), k: fire ? 0.35 + dark : dark }); }
-    if (this.room) { const day = 1 - hourLight(hour, st.weather).dark; windowGlass().emissiveIntensity = 0.12 + day * 1.7; sunbeam().opacity = day * 0.16; sunpool().opacity = day * 0.62; for (const s of this.room.stands) if (s.light && s.group.visible && (s.group.userData.lit || (s.q.kind === "window" && day > 0.2))) { const p = s.light.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), s.group.rotation.y).add(s.group.position), w = s.q.kind === "window"; at.push({ p, d: p.distanceTo(look) + (w ? 6 : 0), k: w ? 0.2 * day : 0.72 - 0.42 * day }); } }
+    if (this.room) { const day = 1 - hourLight(hour, st.weather).dark; windowGlass().emissiveIntensity = 0.12 + day * 1.7; sunbeam().opacity = day * 0.24; sunpool().opacity = day * 0.8; for (const s of this.room.stands) if (s.light && s.group.visible && (s.group.userData.lit || (s.q.kind === "window" && day > 0.2))) { const p = s.light.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), s.group.rotation.y).add(s.group.position), w = s.q.kind === "window"; at.push({ p, d: p.distanceTo(look) + (w ? 6 : 0), k: w ? 0.2 * day : 0.72 - 0.42 * day }); } }
     if (dark > 0.05 && !indoors) for (const [id, g] of this.homes) { if (st.hearthLit(id)) { const p = g.position.clone().add(g.userData.front as THREE.Vector3); at.push({ p, d: p.distanceTo(look) + 2, k: dark * 0.62 }); } }
     at.sort((a, b) => a.d - b.d);
     const lit = Math.min(LAMPS, at.length);
@@ -930,22 +940,26 @@ export class Diorama {
     this.fill.color.copy(l.sky);
     this.fill.groundColor.copy(l.ground);
     if (indoors) { this.sun.color.set("#ff9f52").lerp(CREAM, 0.3 + day * 0.7); this.fill.color.set("#7c6ea8").lerp(PALE, day); this.fill.groundColor.set("#6b4630"); }
-    this.sun.intensity = indoors ? 0.9 + day * 1.9 : l.power;
-    this.sun.shadow.intensity = indoors ? 0.6 : 1;
-    this.fill.intensity = indoors ? 0.55 + day * 0.75 : l.fill * 1.25;
-    (this.world.background as THREE.Color).set(indoors ? "#0d090e" : "#8fc3e8");
-    this.world.environmentIntensity = indoors ? 0.2 + day * 0.24 : 0.2 + 0.26 * day;
+    this.sun.intensity = indoors ? 0.75 + day * 1.75 : l.power;
+    this.sun.shadow.intensity = indoors ? 0.86 : 1 - Math.min(0.72, l.grey * 0.95);
+    this.fill.intensity = indoors ? 0.3 + day * 0.42 : l.fill * (0.9 - day * 0.26 + l.grey * 0.7);
+    (this.world.background as THREE.Color).set(indoors ? "#0d090e" : "#3b4a3a");
+    this.world.environment = indoors ? this.shine.in : this.shine.out;
+    this.world.environmentIntensity = indoors ? 0.12 + day * 0.15 : 0.24 + 0.3 * day;
+    this.world.environmentRotation.y = indoors ? 0 : Math.atan2(l.from.z, l.from.x);
+    // Clouds go over at a walk. Under a grey sky there are no pools of sun to see.
+    const drift = (this.last / 1000) * 0.03;
+    Object.assign(pools, { x: drift, y: drift * 0.55, z: indoors ? 0 : (0.4 + 0.42 * day) * (1 - Math.min(1, l.grey * 1.5)), w: indoors ? 0 : 0.5 * day * (1 - Math.min(1, l.grey * 1.6)) });
     shared.uDay.value = 1 - l.dark * 0.85;
-    this.lens.exposure = indoors ? 1.08 : l.exposure;
-    this.lens.vibrance = indoors ? -0.02 : 0.15;
+    this.lens.exposure = indoors ? 0.98 - day * 0.16 : l.exposure; this.lens.bloomFrom = indoors ? 1.05 : 0.78;
+    this.lens.vibrance = indoors ? 0.06 : 0.2;
     // Cool light from behind, so roofs, crowns and shoulders stand clear of what is below them.
-    this.back.intensity = indoors ? 0.35 : 0.35 + day * 0.75;
+    this.back.intensity = indoors ? 0.35 : 0.3 + day * 0.45;
     const { x: vx, y: vz } = shared.uView.value, side = l.from.x * vz - l.from.z * vx;
     this.back.position.set(look.x - vx * 30 - vz * side * 14, look.y + 13, look.z - vz * 30 + vx * side * 14); this.back.target.position.copy(look);
     this.lens.side = side; this.lens.leak = indoors ? 0.5 : 1;
     this.lens.night = indoors ? 0 : l.dark;
-    this.lens.cool.copy(l.cool);
-    this.lens.warm.copy(l.warm);
+    if (indoors) { this.lens.cool.setRGB(0.95, 0.95, 1.06); this.lens.warm.setRGB(1.06, 1, 0.95); } else { this.lens.cool.copy(l.cool); this.lens.warm.copy(l.warm); }
     const reach = Math.max(14, tall * 1.5), cam = this.sun.shadow.camera, texel = (reach * 2) / this.sun.shadow.mapSize.x;
     // Moved in whole texels, or every shadow edge crawls as you walk.
     const x = Math.round((look.x - shared.uView.value.x * tall * 0.2) / texel) * texel, z = Math.round((look.z - shared.uView.value.y * tall * 0.2) / texel) * texel;

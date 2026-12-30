@@ -12,6 +12,7 @@ function leafShape() {
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(index); g.computeVertexNormals();
   return g;
 }
+const RINGS = 130, STREAK = new THREE.BoxGeometry(1, 1, 1), MOTE = new THREE.SphereGeometry(0.6, 8, 6);
 /** Loose matter: dust under a running foot, smoke, splashes, and whatever falls from the sky. */
 export class Air {
   private puffs: Puff[] = [];
@@ -19,6 +20,9 @@ export class Air {
   private leaves = new THREE.InstancedMesh(leafShape(), clay({ rough: 0.6, snow: false, double: true }), MAX);
   private embers = new THREE.InstancedMesh(ball(6, 5), new THREE.MeshBasicMaterial({ toneMapped: false }), 160);
   private fall: THREE.InstancedMesh;
+  /** Where drops land: a ring that opens and is gone. */
+  private rings = new THREE.InstancedMesh(new THREE.RingGeometry(0.72, 1, 14).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#d5e6f2", transparent: true, opacity: 0.34, depthWrite: false }), RINGS);
+  private lands = Array.from({ length: RINGS }, (_, i) => ({ p: new THREE.Vector3(0, -99, 0), age: i / RINGS }));
   private drops = Array.from({ length: DROPS }, () => ({ x: Math.random(), y: Math.random(), z: Math.random(), k: 0.7 + Math.random() * 0.6 }));
   private kind = "";
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private s = new THREE.Vector3(); private a = new THREE.Vector3(); private e = new THREE.Euler();
@@ -28,11 +32,12 @@ export class Air {
     this.leaves.frustumCulled = false;
     this.leaves.count = 0;
     this.leaves.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3).fill(1), 3);
-    this.fall = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false }), DROPS);
+    this.fall = new THREE.InstancedMesh(STREAK as THREE.BufferGeometry, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false }), DROPS);
     this.fall.frustumCulled = false;
     this.fall.count = 0;
     this.embers.frustumCulled = false; this.embers.count = 0; this.embers.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(160 * 3).fill(1), 3);
-    world.add(this.cloud, this.leaves, this.embers, this.fall);
+    this.rings.frustumCulled = false; this.rings.count = 0;
+    world.add(this.cloud, this.leaves, this.embers, this.fall, this.rings);
   }
   puff(x: number, y: number, z: number, colour: THREE.ColorRepresentation, o: { size?: number; life?: number; up?: number; spread?: number; grow?: number; n?: number; fall?: number; leaf?: boolean; floor?: number; glow?: boolean } = {}) {
     for (let i = 0; i < (o.n ?? 1) && this.puffs.length < MAX; i++) {
@@ -49,7 +54,7 @@ export class Air {
     this.puff(x, y, z, "#eefcff", { size: 0.035 + force * 0.03, life: 0.5 + force * 0.25, up: 1.5 + force * 2.2, spread: 0.5 + force * 0.7, fall: 9, grow: 0, n: Math.round(3 + force * 9) });
   }
   /** `idle` is what hangs in the air of a place when nothing falls from the sky. */
-  update(dt: number, look: THREE.Vector3, tall: number, w: Weather | undefined, indoors: boolean, wind: THREE.Vector2, idle?: { colour: string; amount: number; size: number }) {
+  update(dt: number, look: THREE.Vector3, tall: number, w: Weather | undefined, indoors: boolean, wind: THREE.Vector2, idle?: { colour: string; amount: number; size: number }, floor?: (x: number, z: number) => number) {
     this.puffs = this.puffs.filter((p) => (p.age += dt) < p.life);
     let balls = 0, flat = 0, hot = 0;
     for (const p of this.puffs) {
@@ -77,8 +82,18 @@ export class Air {
     this.cloud.instanceMatrix.needsUpdate = true;
     this.cloud.instanceColor!.needsUpdate = true;
     const kind = indoors || !w ? "" : w.condition === "rain" ? "rain" : w.condition === "snow" ? "snow" : w.condition === "dust" ? "dust" : idle && idle.amount > 0 ? "idle" : "", mat = this.fall.material as THREE.MeshBasicMaterial;
-    if (kind !== this.kind) { this.kind = kind; mat.color.set(kind === "rain" ? "#cfe6ff" : kind === "dust" ? "#e6c58c" : "#ffffff"); mat.opacity = kind === "rain" ? 0.5 : kind === "idle" ? 0.62 : 0.92; }
+    if (kind !== this.kind) { this.kind = kind; this.fall.geometry = kind === "rain" ? STREAK : MOTE; mat.color.set(kind === "rain" ? "#cfe6ff" : kind === "dust" ? "#e6c58c" : "#ffffff"); mat.opacity = kind === "rain" ? 0.5 : kind === "idle" ? 0.62 : 0.92; }
     if (kind === "idle") mat.color.set(idle!.colour);
+    this.rings.count = 0;
+    if (kind === "rain" && floor) {
+      const many = Math.round(RINGS * (0.3 + w!.rain * 0.7));
+      for (let i = 0; i < many; i++) {
+        const l = this.lands[i]; l.age += dt / 0.34;
+        if (l.age >= 1) { l.age %= 1; const x = look.x + (Math.random() - 0.5) * tall * 1.7, z = look.z + (Math.random() - 0.5) * tall * 1.2; l.p.set(x, floor(x, z) + 0.02, z); if (i % 3 === 0) this.puff(x, l.p.y - 0.06, z, "#dcebf5", { size: 0.017, life: 0.2, up: 1.25, spread: 0.5, fall: 8, grow: 0, n: 2 }); }
+        this.rings.setMatrixAt(i, this.m.compose(l.p, this.q.identity(), this.s.setScalar(0.02 + 0.11 * Math.sqrt(l.age) * (1 - l.age * 0.2))));
+      }
+      this.rings.count = many; this.rings.instanceMatrix.needsUpdate = true;
+    }
     if (!kind) { this.fall.count = 0; return; }
     const force = kind === "idle" ? idle!.amount * 0.05 : kind === "rain" ? 0.35 + w!.rain * 0.65 : kind === "snow" ? 0.55 + w!.blizzard * 0.45 : w!.dust, n = Math.round(DROPS * Math.min(1, force)), box = tall * 1.7, high = tall * 0.95, speed = kind === "rain" ? 17 : kind === "snow" ? 1.7 + w!.blizzard * 3 : kind === "idle" ? 0.12 : 1;
     const slant = kind === "rain" ? wind.x * 0.12 : kind === "snow" ? wind.x * 0.5 + w!.blizzard * 2.6 : kind === "idle" ? wind.x * 0.35 : 5;
@@ -91,7 +106,7 @@ export class Air {
       // Wrapped round the camera, so walking never leaves the weather behind.
       const wrap = (u: number, c: number) => (((u - c / box) % 1) + 1) % 1 - 0.5, x = look.x + wrap(d.x, look.x) * box, z = look.z + wrap(d.z, look.z) * box;
       this.a.set(x + (kind === "snow" ? Math.sin(d.y * 20 + i) * 0.14 : kind === "idle" ? Math.sin(d.y * 40 + i) * 0.3 : 0), look.y + d.y * high, z);
-      const k = kind === "rain" ? this.s.set(0.014, 0.5 * d.k, 0.014) : this.s.setScalar(kind === "snow" ? 0.05 * d.k : kind === "idle" ? idle!.size * d.k * Math.min(1, d.y * 6, (1 - d.y) * 6) : 0.035 * d.k);
+      const k = kind === "rain" ? this.s.set(0.014, 0.5 * d.k, 0.014) : this.s.setScalar(kind === "snow" ? 0.05 * d.k : kind === "idle" ? idle!.size * d.k * Math.min(1, d.y * 6, (1 - d.y) * 6) * (0.35 + 0.9 * Math.max(0, Math.sin(d.y * 170 + i * 2.4)) ** 2) : 0.035 * d.k);
       this.m.compose(this.a, this.q, k);
       this.fall.setMatrixAt(i, this.m);
     }
@@ -99,5 +114,5 @@ export class Air {
     this.fall.instanceMatrix.needsUpdate = true;
   }
   clear() { this.puffs = []; }
-  dispose() { this.world.remove(this.cloud, this.leaves, this.embers, this.fall); this.embers.dispose(); this.cloud.dispose(); this.leaves.dispose(); this.fall.dispose(); }
+  dispose() { this.world.remove(this.cloud, this.leaves, this.embers, this.fall, this.rings); this.rings.dispose(); this.embers.dispose(); this.cloud.dispose(); this.leaves.dispose(); this.fall.dispose(); }
 }

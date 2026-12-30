@@ -107,7 +107,8 @@ instead of rasterising it.
 | `leaves.ts`, `flora.ts` | Leaf and bough shapes, and `SPECIES`: a form for every plant the world names |
 | `cover.ts` | What grows between those plants, by ecology and colourway |
 | `streets.ts`, `pavings.ts` | Roads: how deep a carriageway is sunk, kerbs, quay walls, gutters, paint, lids, tram and railway track, wires, platforms; and `BODIES`, a surface for every `StreetMaterial` |
-| `plants.ts`, `walls.ts` | Planting a chunk, crops, bridges, fences; town walls, towers, gates and stairs by material |
+| `garland.ts` | Creepers, moss, pots and wall-foot flowers on any building, by ecology, season and year. It finds the walls and roof with rays |
+| `plants.ts`, `walls.ts` | Planting a chunk: verges of grass and stones where turf meets a path, beds of tall grass, crops, bridges, fences; town walls, towers, gates and stairs by material |
 | `stir.ts`, `prints.ts` | A patch round the player that is walked through: ripples and bent grass (two small GPU simulations), footprints, and the soft dark under everyone's feet |
 | `life.ts` | Butterflies, fish, crabs, fireflies, dragonflies and mist. Like `wild.ts`, decoration only: nothing here is simulated or can be met |
 | `buildings.ts` | One building: its plot, which way its door faces, and which builder makes it |
@@ -127,7 +128,8 @@ instead of rasterising it.
 | `movers.ts` | What a vehicle's frame name shows and where. `motors.ts` has cars, `coaches.ts` trams and trains, `ships.ts` ships and boats; carts, cabs and cycles are its own. Measurements come from the sprites' own scripts |
 | `things.ts` | Props, by sprite: `CIVIC` (`civic.ts`) for streets and squares, `CRAFT` (`craft.ts`) for yards, trades and shrines, `statues.ts` for statuary. The variant's name in `props.json` picks the design. A prop with no row is turned or padded from its outline (`solids.ts`) |
 | `maker.ts` | `Maker`, the pieces props and furniture are put together from |
-| `clay.ts`, `sky.ts`, `air.ts`, `marks.ts` | The shared material, light by the hour, weather and dust, name tags |
+| `clay.ts`, `air.ts`, `marks.ts` | The shared material, weather and dust, name tags |
+| `sky.ts`, `sun.ts` | Light by the hour and weather, exposed for sunlit ground so shade stays dark; and drifting pools of sun, leaf flecks and shadows that soften with height, patched into three's own light chunks so every lit material has them |
 
 No 3D asset is stored. Buildings are modelled in code from the catalogue entry
 (`buildingModel`: family, wall, roof, storeys, plot), never from the sprite. The

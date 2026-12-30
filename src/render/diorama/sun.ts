@@ -1,0 +1,57 @@
+import * as THREE from "three";
+
+/**
+ * Sunlight for every lit material at once, so it is patched into three's own chunks and not into each shader: pools of
+ * sun and cloud shade drifting over the land, flecks as through leaves, and shadows sharp at a foot and soft from a roof.
+ * x and y are how far the clouds have drifted, z how strong the pools are, w the flecks.
+ */
+export const pools = { x: 0, y: 0, z: 0, w: 0 };
+// A plain object, because three copies vectors for each material and shares anything else.
+for (const k of ["standard", "physical"] as const) (THREE.ShaderLib[k].uniforms as Record<string, unknown>).uPools = { value: pools };
+
+const swap = (chunk: "lights_pars_begin" | "lights_fragment_begin" | "shadowmap_pars_fragment", from: string | RegExp, to: string) => {
+  const was = THREE.ShaderChunk[chunk], now = was.replace(from, to);
+  if (now === was) throw Error(`three's ${chunk} has changed: the diorama's sunlight no longer fits it`);
+  (THREE.ShaderChunk as Record<string, string>)[chunk] = now;
+};
+swap("lights_pars_begin", /^/, `
+  #ifdef STANDARD
+  uniform vec4 uPools;
+  float poolHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+  float poolNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(poolHash(i), poolHash(i + vec2(1.0, 0.0)), f.x), mix(poolHash(i + vec2(0.0, 1.0)), poolHash(i + 1.0), f.x), f.y); }
+  float sunPool(vec3 seen, vec3 toSun) {
+    if (uPools.z <= 0.0) return 1.0;
+    mat3 back = transpose(mat3(viewMatrix)); vec3 at = back * (-seen - viewMatrix[3].xyz), way = back * toSun;
+    // Where this ray came through the clouds, not what lies under it, so light bends up a wall as it should.
+    vec2 p = at.xz - way.xz / max(way.y, 0.3) * at.y, d = uPools.xy;
+    float n = poolNoise(p * 0.115 + d) * 0.62 + poolNoise(p * 0.31 + d * 1.7 + 9.0) * 0.38, sun = smoothstep(0.34, 0.62, n);
+    float leaves = poolNoise(p * 1.15 + vec2(sin(d.x * 9.0), cos(d.x * 7.0)) * 0.35) * 0.6 + poolNoise(p * 2.7 - vec2(sin(d.x * 13.0), d.y) * 0.4) * 0.4, under = smoothstep(0.52, 0.3, n);
+    return mix(1.0, 0.36 + 0.76 * sun, uPools.z) * mix(1.0, 0.62 + 0.9 * smoothstep(0.44, 0.66, leaves), uPools.w * (0.25 + 0.75 * under));
+  }
+  #endif
+`);
+swap("lights_fragment_begin", "directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow(", `
+		#ifdef STANDARD
+		directLight.color *= sunPool( vViewPosition, directLight.direction );
+		#endif
+		directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow(`);
+swap("shadowmap_pars_fragment", /float radius = shadowRadius \* texelSize\.x;[\s\S]*?\) \* 0\.2;/, `
+				float phi = interleavedGradientNoise( gl_FragCoord.xy ) * 6.28318530718, far = 0.0;
+				// A caster well above what it shades throws a softer edge. 1.6 units up, of the 110 the sun's camera sees.
+				for ( int k = 0; k < 4; k ++ ) far += 1.0 - texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( k, 4, phi ) * shadowRadius * 3.4 * texelSize.x, shadowCoord.z - 0.0145 ) );
+				float radius = shadowRadius * mix( 0.75, 3.1, far * 0.25 ) * texelSize.x;
+				shadow = 0.0;
+				for ( int k = 0; k < 9; k ++ ) shadow += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( k, 9, phi ) * radius, shadowCoord.z ) );
+				shadow /= 9.0;`);
+
+/** What shiny things reflect outdoors: a dim sky, one broad warm window where the sun stands, and a thin cool one opposite. */
+export function skylight(renderer: THREE.WebGLRenderer) {
+  const s = new THREE.Scene(), dome = new THREE.SphereGeometry(20, 24, 16), p = dome.attributes.position, c = new Float32Array(p.count * 3), top = new THREE.Color("#5f7fa8"), rim = new THREE.Color("#8f8f7c"), low = new THREE.Color("#3a3222"), q = new THREE.Color();
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i) / 20; (y > 0 ? q.copy(rim).lerp(top, Math.min(1, y * 1.6)) : q.copy(rim).lerp(low, Math.min(1, -y * 5))).toArray(c, i * 3); }
+  dome.setAttribute("color", new THREE.BufferAttribute(c, 3)); s.add(new THREE.Mesh(dome, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+  const pane = (w: number, h: number, x: number, y: number, z: number, hue: string, k: number) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(hue).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); };
+  pane(9, 7, 9, 11, 0, "#fff0d2", 17); pane(14, 2.2, -13, 6, 0, "#b9d4ff", 5); pane(3, 3, 3, 15, 7, "#ffffff", 9);
+  const pm = new THREE.PMREMGenerator(renderer), map = pm.fromScene(s, 0.03).texture;
+  pm.dispose(); s.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } });
+  return map;
+}
