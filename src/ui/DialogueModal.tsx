@@ -4,7 +4,8 @@ import { setRealLanguage, useRealLanguage } from "./real-language";
 import { sexFromName } from "../content/characters/name-sex";
 import type { Runtime } from "../runtime/session";
 import { dialogueTurn, commitDialogue, explainDialogue, knowsPlayer, type DialogueReply, type DialogueLine } from "../narrator/dialogue";
-import { CharacterSprite, npcFacing } from "./CharacterSprite";
+import { npcFacing } from "./CharacterSprite";
+import { Likeness } from "./Likeness";
 import { LifeStorySheet } from "./CharacterPanel";
 import type { Expression } from "../render/portraits/constructed";
 import { calm, useTypewriter } from "./motion";
@@ -15,13 +16,13 @@ import { greet, voice, type Sound } from "../audio/sfx";
 import { voiceOf } from "../audio/voices";
 import type { CueKind } from "../core/combat";
 import type { CallIn } from "../core/types";
-import { Choices, Frame, plotColours, type StoryLook } from "./PlotCard";
+import { Board, Choices, plotColours, type SpeechLook } from "./PlotCard";
 import { plotTemplate } from "../core/plot";
 import { regardCue, regardLabel, regardNotches, REGARD_NOTCHES } from "../core/regard";
 import { hash } from "../core/random";
 import type { Engine } from "../core/engine";
 
-export function ReadingToast({runtime, heard, look}: {runtime: Runtime; heard: ReturnType<Engine["overheardReading"]>; look: StoryLook}) {
+export function ReadingToast({runtime, heard, look, solid = false}: {runtime: Runtime; heard: ReturnType<Engine["overheardReading"]>; look: SpeechLook; /** Faces are the 3D view's. */ solid?: boolean}) {
   const [cursor, setCursor] = useState<{key: string; index: number}>();
   const state = runtime.engine.state;
   const key = heard && JSON.stringify([state.manifest.seed, runtime.engine.world.pack.setting?.year, state.player.pos.space, Math.floor(state.clock / 3600), heard.passage.title]);
@@ -43,14 +44,14 @@ export function ReadingToast({runtime, heard, look}: {runtime: Runtime; heard: R
   if (!heard || !line) return null;
   const {reader, passage} = heard;
   const speech = <div className="reading-line">
-    <div className="plot-portrait"><CharacterSprite appearance={runtime.appearanceFor(reader)} age={reader.age ?? 30} portrait speaking motion="npc" facing={npcFacing(reader.id)} /></div>
+    <div className="plot-portrait"><Likeness appearance={runtime.appearanceFor(reader)} age={reader.age ?? 30} id={reader.id} solid={solid} speaking motion="npc" facing={npcFacing(reader.id)} /></div>
     <div role="status" aria-live="polite" aria-atomic="true">
       <strong>{reader.name}</strong> <small>{passage.title} {line[0]} · translated</small>
       <p>{line[1]}</p>
     </div>
   </div>;
-  return <div className="plot-floor reading-toast" data-look={look} style={plotColours(runtime)}>
-    <div className="plot-speech">{look === "framed" ? <Frame>{speech}</Frame> : <div className="plot-frame">{speech}</div>}</div>
+  return <div className="plot-floor reading-toast" data-look={look} style={look === "new" ? undefined : plotColours(runtime)}>
+    <div className="plot-speech"><Board look={look}>{speech}</Board></div>
   </div>;
 }
 
@@ -114,7 +115,7 @@ const genderLabel = (actor: { name: string; origin?: { sex?: string }; appearanc
   return sex === "female" ? "Female" : sex === "male" ? "Male" : "Person";
 };
 
-export function DialogueModal({ runtime, actorId, situation, said, look, onClose, onTrade }: { runtime: Runtime; actorId: string; /** What the conversation opens on, when the player did not start it. */ situation?: string; /** A line they already spoke in the world, which the conversation picks up from. */ said?: string; look: StoryLook; onClose: () => void; /** The person agreed to show their goods or look at yours. */ onTrade?: () => void }) {
+export function DialogueModal({ runtime, actorId, situation, said, look, solid = false, onClose, onTrade }: { runtime: Runtime; actorId: string; /** What the conversation opens on, when the player did not start it. */ situation?: string; /** A line they already spoke in the world, which the conversation picks up from. */ said?: string; look: SpeechLook; /** Faces are the 3D view's. */ solid?: boolean; onClose: () => void; /** The person agreed to show their goods or look at yours. */ onTrade?: () => void }) {
   const actor = runtime.engine.state.actors.find((candidate) => candidate.id === actorId);
   const houses = runtime.engine.state.households, mine = houses?.find((h) => h.members.includes(runtime.engine.state.player.id));
   const owesHouse = !!mine && !!houses?.some((h) => h.members.includes(actorId) && h.credit?.from === mine.id);
@@ -460,11 +461,11 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
     { label: "No", pick: () => void submit("No. I won't pay you.") },
   ] : [];
 
-  const face = <div className="plot-portrait dialogue-portrait" data-took={took && !calm() ? took.cue : undefined}><CharacterSprite appearance={appearance} portrait age={actor.age ?? 30} speaking={speaking} expression={expression} viseme={viseme} motion="npc" facing={npcFacing(actor.id)} /></div>;
+  const face = <div className="plot-portrait dialogue-portrait" data-took={took && !calm() ? took.cue : undefined}><Likeness appearance={appearance} age={actor.age ?? 30} id={actor.id} solid={solid} speaking={speaking} expression={expression} viseme={viseme} motion="npc" facing={npcFacing(actor.id)} /></div>;
   const showLastTime = !!lastTime && !full && history.length <= 1;
   const hasNotices = !!giftNotice || explainOpen || showLastTime;
   const floorStyle = {
-    ...plotColours(runtime),
+    ...(look === "new" ? {} : plotColours(runtime)),
     ...(viewport ? { "--dialogue-vh": `${viewport.height}px`, "--dialogue-vtop": `${viewport.top}px` } : {}),
   } as CSSProperties;
   const inner = (
@@ -562,7 +563,7 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
               readOnly={busy}
               aria-busy={busy || undefined}
             />
-            <button type="submit" aria-label="Send response" disabled={!input.trim() || busy}><Send size={16} /></button>
+            <button type="submit" aria-label="Send response" disabled={!input.trim() || busy}>{look === "new" ? <kbd>Enter</kbd> : <Send size={16} />}</button>
           </form>
         )}
         <div className="plot-speech-actions" data-ready>
@@ -576,7 +577,7 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
               ...(!responding && !left ? [{ label: "Respond", pick: () => setResponding(true), primary: !plotChoices.length }] : []),
               ...(trading && onTrade && !busy && !left ? [{ label: "See what they have", pick: () => { abort.current?.abort(); onTrade(); }, primary: true }] : []),
               ...(owed.length && !busy && !left ? [{ label: `Call in ${first}'s debt`, pick: () => setCalling(true) }] : []),
-              { label: left && !actor.terror?.fight ? `${first} has gone` : responding || left ? "Leave" : "Continue", pick: close },
+              { label: left && !actor.terror?.fight ? `${first} has gone` : responding || left ? "Leave" : "Continue", pick: close, press: look === "new" ? "Esc" : undefined },
             ])}
           />
         </div>
@@ -598,7 +599,7 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
         role="dialog"
         aria-label={`Conversation with ${actor.name}`}
       >
-        {look === "framed" ? <Frame>{inner}</Frame> : <div className="plot-frame">{inner}</div>}
+        <Board look={look}>{inner}</Board>
       </section>
       {reading && <LifeStorySheet runtime={runtime} actor={actor} onClose={() => setReading(false)} />}
     </div>

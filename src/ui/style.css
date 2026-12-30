@@ -10095,11 +10095,9 @@ button:disabled {
   --alarm: #e8665a;
 }
 
-.desktop-topbar { height: 44px; gap: 0; }
 .desktop-topbar > .brand,
 .desktop-topbar > .header-actions { border: 0; background: none; box-shadow: none; }
-.desktop-topbar > .brand { padding-inline: 12px; }
-.desktop-topbar .brand > img { height: clamp(16px, 1.35vw, 21px); opacity: 0.9; transition: opacity var(--t-med); }
+.desktop-topbar .brand > img { height: clamp(16px, 1.35vw, 21px); transition: opacity var(--t-med); }
 .desktop-topbar .brand:hover > img { opacity: 1; }
 
 .desktop-topbar > .world-selector {
@@ -10131,25 +10129,21 @@ button:disabled {
 
 .desktop-topbar .header-actions { justify-content: flex-end; padding-inline: 2px; gap: 2px; }
 .desktop-topbar .header-actions > :is(button, a) {
-  height: 34px;
   min-height: 0;
   border: 0;
-  border-radius: 8px;
   background: none;
   box-shadow: none;
   transition: background-color var(--t-fast), color var(--t-fast), transform var(--t-fast) var(--ease-out);
 }
-.desktop-topbar .header-actions > :is(button, a):hover { background: #ffffff0d; }
 .desktop-topbar .header-actions > :is(button, a):active { transform: scale(0.94); }
 .desktop-topbar .header-actions > .icon-button { width: 34px; }
 .desktop-topbar .header-actions svg { transition: transform var(--t-med) var(--ease-back), color var(--t-fast); }
-.desktop-topbar .header-actions > .icon-button:hover svg { transform: translateY(-1px); color: var(--gold-hi); }
 .header-divider { width: 1px; height: 18px; margin: 0 6px; background: var(--line-soft); }
-.desktop-topbar .new-world { padding: 0 10px; font-size: 15px; color: color-mix(in srgb, var(--cream) 80%, transparent); }
+.desktop-topbar .new-world { color: color-mix(in srgb, var(--cream) 80%, transparent); }
 .desktop-topbar .new-world:hover { color: var(--cream); }
 .desktop-topbar .new-world svg { display: none; }
 .desktop-topbar .donate { margin-left: 0; padding: 0 12px 0 10px; font-size: 15px; color: color-mix(in srgb, var(--cream) 80%, transparent); }
-.desktop-topbar .donate:hover { color: var(--cream); background: color-mix(in srgb, var(--rose) 10%, transparent); }
+.desktop-topbar .donate:hover { background: color-mix(in srgb, var(--rose) 10%, transparent); }
 .desktop-topbar .donate:hover svg { animation: heart-thump 0.6s var(--ease-out); }
 @keyframes heart-thump {
   15% { transform: scale(1.25); }
@@ -10399,26 +10393,20 @@ button:disabled {
 /* Bottom bar: flat like the header. Ghost verbs, and the command field as
    the second inset well. */
 .desktop-bottom-bar {
-  grid-template-rows: 40px;
-  padding: 7px 10px;
-  gap: 10px;
   border-top-color: color-mix(in srgb, var(--line) 22%, transparent);
-  background: color-mix(in srgb, var(--bg) 55%, transparent);
 }
 .desktop-bottom-bar .quick-actions { gap: 2px; }
 .desktop-bottom-bar .quick-actions button {
   min-width: 0;
-  height: 40px;
   gap: 8px;
   padding: 0 12px;
   border: 0;
-  border-radius: 8px;
   background: none;
   box-shadow: none;
   font-size: 16px;
   transition: background-color var(--t-fast), transform var(--t-fast) var(--ease-out);
 }
-.desktop-bottom-bar .quick-actions button:hover { transform: none; background: #ffffff0d; box-shadow: none; }
+.desktop-bottom-bar .quick-actions button:hover { transform: none; box-shadow: none; }
 .desktop-bottom-bar .quick-actions button:is(:active, [data-down], [aria-expanded="true"]) {
   transform: scale(0.95);
   background: color-mix(in srgb, var(--gold) 12%, transparent);
@@ -10439,25 +10427,12 @@ button:disabled {
 .desktop-bottom-bar .quick-actions button:hover kbd { color: var(--cream); border-color: color-mix(in srgb, var(--cream) 50%, transparent); }
 .desktop-bottom-bar .quick-actions button:is(:active, [data-down]) kbd { color: var(--ink); background: var(--gold); border-color: var(--gold); translate: 0 1px; }
 .desktop-bottom-bar .command-input {
-  height: 40px;
-  padding: 3px;
-  border: 1px solid color-mix(in srgb, var(--line) 35%, transparent);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--bg-0) 75%, transparent);
-  box-shadow: inset 0 2px 4px #0008, inset 0 -1px 0 #ffffff0d;
   transition: border-color var(--t-med), box-shadow var(--t-med);
 }
 .desktop-bottom-bar .command-input:hover { border-color: color-mix(in srgb, var(--line) 60%, transparent); }
-.desktop-bottom-bar .command-input:focus-within {
-  border-color: var(--gold);
-  box-shadow: inset 0 2px 4px #0008, 0 0 0 3px color-mix(in srgb, var(--gold) 15%, transparent);
-}
-.desktop-bottom-bar .command-input input { font-size: 17px; padding: 0 12px; }
 .desktop-bottom-bar .command-input input:focus-visible { outline: none; }
 .desktop-bottom-bar .command-input button {
-  width: 34px;
   border: 0;
-  border-radius: 7px;
   background: none;
   transition: background-color var(--t-med), transform var(--t-fast) var(--ease-out);
 }
@@ -10468,17 +10443,15 @@ button:disabled {
 .desktop-bottom-bar .command-input:has(input:not(:placeholder-shown)) button:hover svg { transform: translateX(2px); }
 .desktop-bottom-bar .command-input button:active { transform: scale(0.92); }
 .desktop-bottom-bar .hints-toggle {
-  width: 38px;
   border: 0;
   border-radius: 8px;
   background: none;
   transition: background-color var(--t-fast), opacity var(--t-med);
 }
-.desktop-bottom-bar .hints-toggle:hover { background: #ffffff0d; }
 /* The dock is one row: the action prompts lead, the verbs are icons, and
    the command field keeps to a third of the width. */
 .desktop-bottom-bar { grid-template-columns: minmax(0, 1fr) auto minmax(240px, 30%) auto; }
-.desktop-bottom-bar .prop-prompts { min-width: 0; height: 40px; overflow: hidden; }
+.desktop-bottom-bar .prop-prompts { min-width: 0; overflow: hidden; }
 .desktop-bottom-bar .prop-prompts .theft-prompt {
   order: -1;
   flex: none;
@@ -10494,7 +10467,7 @@ button:disabled {
   overflow: hidden;
   font: 13px/1.2 var(--sans);
 }
-.desktop-bottom-bar .quick-actions button { width: 40px; padding: 0; justify-content: center; }
+.desktop-bottom-bar .quick-actions button { padding: 0; justify-content: center; }
 .desktop-bottom-bar .quick-actions button > span,
 .desktop-bottom-bar .quick-actions kbd { display: none; }
 .desktop-bottom-bar [data-tip]::after { top: auto; bottom: calc(100% + 9px); }
@@ -10560,11 +10533,7 @@ button:disabled {
 
 /* The header is the window's top edge, not a floating panel. */
 .desktop-topbar {
-  height: 50px;
   margin: -9px -9px 0;
-  padding: 0 9px;
-  background: color-mix(in srgb, var(--bg-0) 85%, transparent);
-  border-bottom: 1px solid color-mix(in srgb, var(--line) 22%, transparent);
 }
 
 
@@ -10672,7 +10641,6 @@ button:disabled {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--sidebar-w);
-  grid-template-rows: 50px minmax(0, 1fr);
   padding: 0;
   gap: 0;
 }
@@ -10692,17 +10660,12 @@ button:disabled {
   grid-row: 1;
   z-index: 1;
   margin: 0;
-  border-bottom: 0;
-  background: color-mix(in srgb, var(--bg-0) 82%, transparent);
-  backdrop-filter: blur(12px) saturate(0.7);
-  -webkit-backdrop-filter: blur(12px) saturate(0.7);
 }
-.desktop-topbar > .brand { flex: 0 0 auto; gap: 10px; }
-.desktop-topbar .brand > img { display: block; width: clamp(110px, 16vw, 240px); height: auto; max-height: 21px; }
+.desktop-topbar > .brand { flex: 0 0 auto; }
+.desktop-topbar .brand > img { display: block; height: auto; }
 .desktop-topbar > .header-actions { width: auto; justify-content: flex-start; }
 .desktop-topbar .donate { width: 34px; padding: 0; justify-content: center; }
 .desktop-topbar .new-world svg { display: block; }
-.desktop-topbar .time-control { left: 50vw; max-width: min(32vw, var(--time-control-width, 32vw)); }
 .app:has(.desktop-topbar) > .workspace { display: contents; }
 .app:has(.desktop-topbar) .world-pane {
   grid-column: 1;
@@ -10728,25 +10691,14 @@ button:disabled {
   border: 0;
   border-bottom: 1px solid var(--line-soft);
   border-radius: 0;
-  background: var(--bg-2);
   box-shadow: none;
   overflow: visible;
 }
 .app:has(.desktop-topbar) .sky-card::before { display: none; }
-.app:has(.desktop-topbar) .sky-card .character { width: calc(100% - 24px); margin: 10px 12px 8px; gap: 12px; }
-.app:has(.desktop-topbar) .sky-card .portrait { width: 72px; height: 84px; }
-.app:has(.desktop-topbar) .sky-card h1 { font-size: 23px; }
-.app:has(.desktop-topbar) .sky-card .role { font-size: 15px; }
-.app:has(.desktop-topbar) .sky-card .condition { font-size: 14px; }
-.app:has(.desktop-topbar) .sky-card .vitals { margin: 0 16px 8px; padding-top: 7px; }
 .app:has(.desktop-topbar) .location-weather {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--bg) 78%, transparent), color-mix(in srgb, var(--bg) 55%, transparent) 52%, color-mix(in srgb, var(--bg) 35%, transparent) 80%);
-  text-shadow: 0 1px 2px #0008;
 }
 .app:has(.desktop-topbar) .location-weather[data-institution] { grid-template-columns: 1fr; gap: 4px; }
 .location-weather .place-heading { min-width: 0; }
@@ -10769,8 +10721,6 @@ button:disabled {
 .location-weather .sky-period { margin-bottom: 3px; }
 .location-weather .sky-condition,
 .location-weather .sky-temp { font-size: 13px; }
-.app:has(.desktop-topbar) .region-section,
-.app:has(.desktop-topbar) .context-section { background: var(--bg-2); }
 .app:has(.desktop-topbar) .sidebar > .frame {
   border: 0;
   border-bottom: 1px solid var(--line-soft);
@@ -10788,30 +10738,17 @@ button:disabled {
   box-shadow: none;
 }
 .app:has(.desktop-topbar) .side-tabs button { border: 0; border-radius: 0; background: none; box-shadow: none; }
-.app:has(.desktop-topbar) .side-tabs button[aria-selected="true"] { color: var(--cream); box-shadow: inset 0 -3px var(--gold); }
-.app:has(.desktop-topbar) .today { gap: 16px; }
-.app:has(.desktop-topbar) .today-aim {
-  padding: 10px 12px;
-  border: 2px solid var(--frame-dark);
-  border-radius: 3px;
-  background: var(--bg-2);
-  box-shadow: inset 3px 0 var(--gold), var(--frame);
-}
-.app:has(.desktop-topbar) .today-aim b { font-size: 17px; line-height: 1.4; }
 .app:has(.desktop-topbar) .today-goals { gap: 0; }
 .app:has(.desktop-topbar) .today-goals > li { border-bottom: 1px solid var(--line-soft); }
-.app:has(.desktop-topbar) .today-goals > li > button { padding: 10px 2px; border: 0; border-radius: 0; background: none; gap: 8px; }
+.app:has(.desktop-topbar) .today-goals > li > button { border: 0; border-radius: 0; background: none; gap: 8px; }
 .app:has(.desktop-topbar) .today-goals > li > button:hover { background: #ffffff06; transform: none; }
 .app:has(.desktop-topbar) .today-icon { width: 24px; height: 24px; border: 0; border-radius: 0; background: none; }
 .app:has(.desktop-topbar) .today-work .work-card {
-  border: 0;
-  border-radius: 0;
-  background: none;
   box-shadow: none;
   backdrop-filter: none;
   text-shadow: none;
 }
-.app:has(.desktop-topbar) .today-work .work-card-head { padding: 10px 2px; gap: 8px; }
+.app:has(.desktop-topbar) .today-work .work-card-head { gap: 8px; }
 .app:has(.desktop-topbar) .today-work .work-icon { width: 24px; height: 24px; border: 0; background: none; }
 .app:has(.desktop-topbar) .today-work .work-hint { width: max-content; margin: -4px 2px 10px auto; color: var(--gold); font-size: 12px; }
 .app:has(.desktop-topbar) .today-head { color: var(--muted); }
@@ -11367,16 +11304,14 @@ svg.lucide :is(circle, rect, ellipse, polygon) { fill: color-mix(in srgb, curren
   color: var(--muted);
 }
 
-/* Alternative UI (Settings > Developer > Alternative UI): calmer archival
-   desktop layout with 1px hairlines, untruncated place/year, quiet utility
-   chrome, and no blurry sky gradient clashing with the pixel world. */
-:root .app[data-alt-ui="true"]:has(.desktop-topbar) {
+/* The Classic layout's chrome: hairlines, an untruncated place and year, and a sky dimmed behind the header. */
+:root .app:has(.desktop-topbar) {
   grid-template-rows: 46px minmax(0, 1fr);
 }
-:root .app[data-alt-ui="true"] > .topbar-sky {
+:root .app > .topbar-sky {
   opacity: 0.52;
 }
-:root .app[data-alt-ui="true"] .desktop-topbar {
+:root .app .desktop-topbar {
   height: 46px;
   padding: 0 12px;
   gap: 8px;
@@ -11386,16 +11321,16 @@ svg.lucide :is(circle, rect, ellipse, polygon) { fill: color-mix(in srgb, curren
   border-bottom: 1px solid color-mix(in srgb, var(--line) 36%, transparent);
   box-shadow: none;
 }
-:root .app[data-alt-ui="true"] .desktop-topbar > .brand {
+:root .app .desktop-topbar > .brand {
   padding-inline: 2px 10px;
   gap: 8px;
 }
-:root .app[data-alt-ui="true"] .desktop-topbar .brand > img {
+:root .app .desktop-topbar .brand > img {
   width: clamp(140px, 15vw, 200px);
   max-height: 17px;
   opacity: 0.94;
 }
-:root .app[data-alt-ui="true"] .desktop-topbar .time-control {
+:root .app .desktop-topbar .time-control {
   position: static;
   left: auto;
   top: auto;
@@ -11406,7 +11341,7 @@ svg.lucide :is(circle, rect, ellipse, polygon) { fill: color-mix(in srgb, curren
   border-left: 1px solid color-mix(in srgb, var(--line) 35%, transparent);
   gap: 2px;
 }
-:root .app[data-alt-ui="true"] .desktop-topbar .time-pill {
+:root .app .desktop-topbar .time-pill {
   height: 30px;
   padding: 0 10px;
   gap: 7px;
@@ -11416,65 +11351,65 @@ svg.lucide :is(circle, rect, ellipse, polygon) { fill: color-mix(in srgb, curren
   box-shadow: none;
   font-size: 15px;
 }
-:root .app[data-alt-ui="true"] .desktop-topbar .time-pill:hover {
+:root .app .desktop-topbar .time-pill:hover {
   border-color: color-mix(in srgb, var(--line) 45%, transparent);
   background: color-mix(in srgb, var(--bg-2) 80%, transparent);
 }
-:root .app[data-alt-ui="true"] .desktop-topbar .time-pill > svg { display: none; }
-:root .app[data-alt-ui="true"] .desktop-topbar .time-pill strong {
+:root .app .desktop-topbar .time-pill > svg { display: none; }
+:root .app .desktop-topbar .time-pill strong {
   overflow: visible;
   text-overflow: clip;
   color: var(--gold);
 }
-:root .app[data-alt-ui="true"] .desktop-topbar .time-sep {
+:root .app .desktop-topbar .time-sep {
   width: 3px;
   height: 3px;
   border-radius: 50%;
   background: color-mix(in srgb, var(--gold) 65%, transparent);
 }
-:root .app[data-alt-ui="true"] .desktop-topbar .time-step {
+:root .app .desktop-topbar .time-step {
   width: 24px;
   height: 24px;
   opacity: 0.35;
 }
-:root .app[data-alt-ui="true"] .desktop-topbar .time-control:hover .time-step,
-:root .app[data-alt-ui="true"] .desktop-topbar .time-step:focus-visible { opacity: 0.85; }
-:root .app[data-alt-ui="true"] .desktop-topbar > .header-actions {
+:root .app .desktop-topbar .time-control:hover .time-step,
+:root .app .desktop-topbar .time-step:focus-visible { opacity: 0.85; }
+:root .app .desktop-topbar > .header-actions {
   margin-left: auto;
   padding-inline: 0;
   gap: 2px;
   text-shadow: none;
 }
-:root .app[data-alt-ui="true"] .desktop-topbar .header-actions > :is(button, a) {
+:root .app .desktop-topbar .header-actions > :is(button, a) {
   height: 30px;
   border-radius: 4px;
   color: var(--muted);
 }
-:root .app[data-alt-ui="true"] .desktop-topbar .header-actions svg {
+:root .app .desktop-topbar .header-actions svg {
   color: currentColor;
   stroke-width: 1.9;
 }
-:root .app[data-alt-ui="true"] .desktop-topbar .header-actions > :is(button, a):hover {
+:root .app .desktop-topbar .header-actions > :is(button, a):hover {
   color: var(--cream);
   background: #ffffff0e;
 }
-:root .app[data-alt-ui="true"] .desktop-topbar .header-actions > .icon-button:hover svg {
+:root .app .desktop-topbar .header-actions > .icon-button:hover svg {
   color: var(--gold);
   transform: none;
 }
-:root .app[data-alt-ui="true"] .desktop-topbar .new-world {
+:root .app .desktop-topbar .new-world {
   padding: 0 8px;
   font-size: 13px;
   gap: 5px;
 }
-:root .app[data-alt-ui="true"] .desktop-topbar .header-divider {
+:root .app .desktop-topbar .header-divider {
   height: 16px;
   margin: 0 4px;
   background: color-mix(in srgb, var(--line) 32%, transparent);
 }
-:root .app[data-alt-ui="true"] .desktop-topbar .donate:hover { color: var(--rose); }
+:root .app .desktop-topbar .donate:hover { color: var(--rose); }
 
-:root .app[data-alt-ui="true"] .map-controls {
+:root .app .map-controls {
   top: 10px;
   right: 10px;
   border: 1px solid color-mix(in srgb, var(--line) 42%, transparent);
@@ -11484,57 +11419,57 @@ svg.lucide :is(circle, rect, ellipse, polygon) { fill: color-mix(in srgb, curren
   opacity: 0.58;
   transition: opacity 0.16s ease;
 }
-:root .app[data-alt-ui="true"] .map-controls:hover,
-:root .app[data-alt-ui="true"] .map-controls:focus-within { opacity: 1; }
-:root .app[data-alt-ui="true"] .map-controls button { width: 26px; height: 26px; }
-:root .app[data-alt-ui="true"] .map-controls button svg { color: var(--muted); stroke-width: 2; }
-:root .app[data-alt-ui="true"] .map-controls button:hover svg { color: var(--cream); }
-:root .app[data-alt-ui="true"] .map-controls span { font-size: 12px; color: var(--muted); }
+:root .app .map-controls:hover,
+:root .app .map-controls:focus-within { opacity: 1; }
+:root .app .map-controls button { width: 26px; height: 26px; }
+:root .app .map-controls button svg { color: var(--muted); stroke-width: 2; }
+:root .app .map-controls button:hover svg { color: var(--cream); }
+:root .app .map-controls span { font-size: 12px; color: var(--muted); }
 
-:root .app[data-alt-ui="true"]:has(.desktop-topbar) .sidebar {
+:root .app:has(.desktop-topbar) .sidebar {
   background: var(--bg);
   box-shadow: inset 1px 0 0 color-mix(in srgb, var(--line) 36%, transparent);
 }
-:root .app[data-alt-ui="true"]:has(.desktop-topbar) .sky-card,
-:root .app[data-alt-ui="true"]:has(.desktop-topbar) .region-section,
-:root .app[data-alt-ui="true"]:has(.desktop-topbar) .context-section {
+:root .app:has(.desktop-topbar) .sky-card,
+:root .app:has(.desktop-topbar) .region-section,
+:root .app:has(.desktop-topbar) .context-section {
   background: var(--bg);
   border-bottom-color: color-mix(in srgb, var(--line) 28%, transparent);
 }
-:root .app[data-alt-ui="true"]:has(.desktop-topbar) .sky-card .character {
+:root .app:has(.desktop-topbar) .sky-card .character {
   width: calc(100% - 28px);
   margin: 12px 14px 8px;
   gap: 12px;
 }
-:root .app[data-alt-ui="true"] .portrait {
+:root .app .portrait {
   border: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
   border-radius: 3px;
   box-shadow: none;
   background: color-mix(in srgb, var(--bg-2) 85%, #000);
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
-:root .app[data-alt-ui="true"] .character:hover .portrait {
+:root .app .character:hover .portrait {
   border-color: color-mix(in srgb, var(--gold) 75%, transparent);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--gold) 25%, transparent);
 }
-:root .app[data-alt-ui="true"]:has(.desktop-topbar) .sky-card .portrait { width: 66px; height: 74px; }
-:root .app[data-alt-ui="true"]:has(.desktop-topbar) .sky-card h1 { font-size: 21px; color: var(--cream); }
-:root .app[data-alt-ui="true"]:has(.desktop-topbar) .sky-card .role { font-size: 14px; color: var(--muted); }
-:root .app[data-alt-ui="true"]:has(.desktop-topbar) .sky-card .condition { font-size: 13px; opacity: 0.85; }
-:root .app[data-alt-ui="true"]:has(.desktop-topbar) .sky-card .vitals {
+:root .app:has(.desktop-topbar) .sky-card .portrait { width: 66px; height: 74px; }
+:root .app:has(.desktop-topbar) .sky-card h1 { font-size: 21px; color: var(--cream); }
+:root .app:has(.desktop-topbar) .sky-card .role { font-size: 14px; color: var(--muted); }
+:root .app:has(.desktop-topbar) .sky-card .condition { font-size: 13px; opacity: 0.85; }
+:root .app:has(.desktop-topbar) .sky-card .vitals {
   margin: 0 14px 10px;
   padding-top: 8px;
   border-top: 1px solid color-mix(in srgb, var(--line) 22%, transparent);
 }
 
-:root .app[data-alt-ui="true"]:has(.desktop-topbar) .location-weather {
+:root .app:has(.desktop-topbar) .location-weather {
   padding: 11px 14px;
   gap: 6px 12px;
   background: transparent;
   border-bottom: 1px solid color-mix(in srgb, var(--line) 34%, transparent);
   text-shadow: 0 1px 2px #0009;
 }
-:root .app[data-alt-ui="true"] .location-weather .sky-backdrop::after {
+:root .app .location-weather .sky-backdrop::after {
   background: linear-gradient(
     90deg,
     color-mix(in srgb, var(--bg) 82%, transparent) 18%,
@@ -11542,114 +11477,114 @@ svg.lucide :is(circle, rect, ellipse, polygon) { fill: color-mix(in srgb, curren
     color-mix(in srgb, var(--bg) 18%, transparent) 100%
   );
 }
-:root .app[data-alt-ui="true"] .location-weather h2 { font-size: 19px; color: var(--cream); }
-:root .app[data-alt-ui="true"] .location-weather .place-heading p {
+:root .app .location-weather h2 { font-size: 19px; color: var(--cream); }
+:root .app .location-weather .place-heading p {
   gap: 2px 6px;
   font-size: 12px;
   color: color-mix(in srgb, var(--cream) 82%, var(--muted));
 }
-:root .app[data-alt-ui="true"] .location-weather .place-heading .place-region {
+:root .app .location-weather .place-heading .place-region {
   color: color-mix(in srgb, var(--cream) 90%, var(--muted));
 }
-:root .app[data-alt-ui="true"] .location-weather .place-heading small {
+:root .app .location-weather .place-heading small {
   flex-basis: 100%;
   color: color-mix(in srgb, var(--cream) 76%, var(--muted));
 }
-:root .app[data-alt-ui="true"] .location-weather .sky > :is(span, button) {
+:root .app .location-weather .sky > :is(span, button) {
   text-shadow: 0 1px 3px #000b;
   font-size: 12px;
   color: var(--cream);
 }
 
-:root .app[data-alt-ui="true"]:has(.desktop-topbar) .region-section {
+:root .app:has(.desktop-topbar) .region-section {
   padding: 10px 14px 12px;
 }
-:root .app[data-alt-ui="true"] .region-section .section-heading {
+:root .app .region-section .section-heading {
   margin-bottom: 8px;
 }
-:root .app[data-alt-ui="true"] .region-section .section-heading h2 {
+:root .app .region-section .section-heading h2 {
   font-size: 14px;
   color: var(--muted);
 }
-:root .app[data-alt-ui="true"] .map-switcher {
+:root .app .map-switcher {
   border: 1px solid color-mix(in srgb, var(--line) 38%, transparent);
   border-radius: 4px;
   background: color-mix(in srgb, var(--bg-2) 65%, transparent);
   box-shadow: none;
 }
-:root .app[data-alt-ui="true"] .map-switcher button { font-size: 12px; padding: 3px 9px; }
-:root .app[data-alt-ui="true"] .map-button {
+:root .app .map-switcher button { font-size: 12px; padding: 3px 9px; }
+:root .app .map-button {
   border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
   border-radius: 3px;
   transition: border-color 0.16s ease;
 }
-:root .app[data-alt-ui="true"] .map-button:hover {
+:root .app .map-button:hover {
   border-color: color-mix(in srgb, var(--gold) 70%, transparent);
 }
 
-:root .app[data-alt-ui="true"]:has(.desktop-topbar) .context-section { padding-top: 2px; }
-:root .app[data-alt-ui="true"]:has(.desktop-topbar) .side-tabs {
+:root .app:has(.desktop-topbar) .context-section { padding-top: 2px; }
+:root .app:has(.desktop-topbar) .side-tabs {
   border-bottom-color: color-mix(in srgb, var(--line) 30%, transparent);
 }
-:root .app[data-alt-ui="true"]:has(.desktop-topbar) .side-tabs button {
+:root .app:has(.desktop-topbar) .side-tabs button {
   font-size: 14px;
   color: var(--muted);
 }
-:root .app[data-alt-ui="true"]:has(.desktop-topbar) .side-tabs button[aria-selected="true"] {
+:root .app:has(.desktop-topbar) .side-tabs button[aria-selected="true"] {
   color: var(--gold);
   box-shadow: inset 0 -2px var(--gold);
 }
-:root .app[data-alt-ui="true"]:has(.desktop-topbar) .today { gap: 12px; padding-top: 12px; }
-:root .app[data-alt-ui="true"]:has(.desktop-topbar) .today-aim {
+:root .app:has(.desktop-topbar) .today { gap: 12px; padding-top: 12px; }
+:root .app:has(.desktop-topbar) .today-aim {
   padding: 10px 12px;
   border: 1px solid color-mix(in srgb, var(--line) 36%, transparent);
   border-radius: 4px;
   background: color-mix(in srgb, var(--bg-2) 65%, transparent);
   box-shadow: none;
 }
-:root .app[data-alt-ui="true"]:has(.desktop-topbar) .today-aim small {
+:root .app:has(.desktop-topbar) .today-aim small {
   color: var(--gold);
   margin-bottom: 4px;
 }
-:root .app[data-alt-ui="true"]:has(.desktop-topbar) .today-aim b {
+:root .app:has(.desktop-topbar) .today-aim b {
   font-size: 15px;
   line-height: 1.42;
   font-weight: 400;
   color: var(--cream);
 }
-:root .app[data-alt-ui="true"]:has(.desktop-topbar) .today-work .work-card {
+:root .app:has(.desktop-topbar) .today-work .work-card {
   border: 1px solid color-mix(in srgb, var(--gold) 70%, transparent);
   border-radius: 4px;
   background: color-mix(in srgb, var(--gold) 7%, var(--bg-2));
   padding: 2px 6px;
   transition: border-color 0.16s ease, background-color 0.16s ease;
 }
-:root .app[data-alt-ui="true"]:has(.desktop-topbar) .today-work .work-card:hover {
+:root .app:has(.desktop-topbar) .today-work .work-card:hover {
   border-color: var(--gold);
   background: color-mix(in srgb, var(--gold) 11%, var(--bg-2));
 }
-:root .app[data-alt-ui="true"]:has(.desktop-topbar) .today-work .work-card-head { padding: 8px 4px; }
-:root .app[data-alt-ui="true"]:has(.desktop-topbar) .today-work .work-hint { display: none; }
-:root .app[data-alt-ui="true"] .work-actions .primary {
+:root .app:has(.desktop-topbar) .today-work .work-card-head { padding: 8px 4px; }
+:root .app:has(.desktop-topbar) .today-work .work-hint { display: none; }
+:root .app .work-actions .primary {
   border: 1px solid color-mix(in srgb, var(--gold) 85%, #000);
   border-radius: 3px;
   box-shadow: none;
   padding: 5px 12px;
   font-weight: 600;
 }
-:root .app[data-alt-ui="true"]:has(.desktop-topbar) .today-goals > li {
+:root .app:has(.desktop-topbar) .today-goals > li {
   border-bottom-color: color-mix(in srgb, var(--line) 24%, transparent);
 }
-:root .app[data-alt-ui="true"]:has(.desktop-topbar) .today-goals > li > button {
+:root .app:has(.desktop-topbar) .today-goals > li > button {
   padding: 9px 4px;
 }
-:root .app[data-alt-ui="true"] .today-icon svg,
-:root .app[data-alt-ui="true"] .work-icon svg {
+:root .app .today-icon svg,
+:root .app .work-icon svg {
   color: color-mix(in srgb, var(--gold) 82%, var(--muted));
   stroke-width: 1.9;
 }
 
-:root .app[data-alt-ui="true"] .desktop-bottom-bar {
+:root .app .desktop-bottom-bar {
   grid-template-rows: 36px;
   padding: 6px 12px;
   gap: 8px;
@@ -11657,46 +11592,46 @@ svg.lucide :is(circle, rect, ellipse, polygon) { fill: color-mix(in srgb, curren
   border-top: 1px solid color-mix(in srgb, var(--line) 36%, transparent);
   box-shadow: none;
 }
-:root .app[data-alt-ui="true"] .desktop-bottom-bar .prop-prompts { height: 36px; }
+:root .app .desktop-bottom-bar .prop-prompts { height: 36px; }
 .touch-alternate small { font: 10px/1 var(--sans); }
-:root .app[data-alt-ui="true"] .prop-prompts .key-prompt {
+:root .app .prop-prompts .key-prompt {
   height: 32px;
   border: 1px solid color-mix(in srgb, var(--line) 38%, transparent);
   border-radius: 4px;
   background: color-mix(in srgb, var(--bg-2) 65%, transparent);
   box-shadow: none;
 }
-:root .app[data-alt-ui="true"] .prop-prompts .key-prompt.theft-prompt {
+:root .app .prop-prompts .key-prompt.theft-prompt {
   height: auto;
   min-height: 32px;
 }
-:root .app[data-alt-ui="true"] .prop-prompts .key-prompt kbd {
+:root .app .prop-prompts .key-prompt kbd {
   border: 0;
   border-radius: 3px;
   box-shadow: none;
 }
-:root .app[data-alt-ui="true"] .desktop-bottom-bar .quick-actions button {
+:root .app .desktop-bottom-bar .quick-actions button {
   width: 34px;
   height: 34px;
   border-radius: 4px;
   color: var(--muted);
 }
-:root .app[data-alt-ui="true"] .desktop-bottom-bar .quick-actions button svg,
-:root .app[data-alt-ui="true"] .desktop-bottom-bar .hints-toggle svg {
+:root .app .desktop-bottom-bar .quick-actions button svg,
+:root .app .desktop-bottom-bar .hints-toggle svg {
   color: currentColor;
   stroke-width: 1.9;
 }
-:root .app[data-alt-ui="true"] .desktop-bottom-bar .quick-actions button:hover,
-:root .app[data-alt-ui="true"] .desktop-bottom-bar .hints-toggle:hover {
+:root .app .desktop-bottom-bar .quick-actions button:hover,
+:root .app .desktop-bottom-bar .hints-toggle:hover {
   color: var(--gold);
   background: #ffffff0c;
 }
-:root .app[data-alt-ui="true"] .desktop-bottom-bar .hints-toggle {
+:root .app .desktop-bottom-bar .hints-toggle {
   width: 32px;
   height: 34px;
   color: var(--muted);
 }
-:root .app[data-alt-ui="true"] .desktop-bottom-bar .command-input {
+:root .app .desktop-bottom-bar .command-input {
   height: 34px;
   padding: 2px 3px;
   border: 1px solid color-mix(in srgb, var(--line) 42%, transparent);
@@ -11704,15 +11639,15 @@ svg.lucide :is(circle, rect, ellipse, polygon) { fill: color-mix(in srgb, curren
   background: color-mix(in srgb, var(--bg-0) 75%, transparent);
   box-shadow: none;
 }
-:root .app[data-alt-ui="true"] .desktop-bottom-bar .command-input:focus-within {
+:root .app .desktop-bottom-bar .command-input:focus-within {
   border-color: var(--gold);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--gold) 35%, transparent);
 }
-:root .app[data-alt-ui="true"] .desktop-bottom-bar .command-input input {
+:root .app .desktop-bottom-bar .command-input input {
   font-size: 14px;
   padding: 0 10px;
 }
-:root .app[data-alt-ui="true"] .desktop-bottom-bar .command-input button {
+:root .app .desktop-bottom-bar .command-input button {
   width: 28px;
   border-radius: 3px;
 }

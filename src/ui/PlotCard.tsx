@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type R
 import { Check, Coins, HeartCrack, Hourglass, TrendingDown, TrendingUp, UserRound, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { CharacterSprite, npcFacing } from "./CharacterSprite";
+import { Likeness } from "./Likeness";
 import { formatHistoricalYear } from "../core/calendar";
 import { seasonFor } from "../core/season";
 import { sexOf } from "../core/brief";
@@ -20,6 +21,8 @@ import "./plot-card.css";
 
 /** Which dress the story cards wear: the framed slate, or the first pixel card. */
 export type StoryLook = "framed" | "pixel";
+/** What someone says is worn plain in the New interface; the full story cards keep the look chosen for them. */
+export type SpeechLook = StoryLook | "new";
 export const STORY_LOOK_KEY = "uhs.storyCards";
 
 /** A life with no plot gets first light over the hills, in the game's own blues. */
@@ -155,7 +158,7 @@ function Pixels({ rows, className, size }: { rows: string[]; className: string; 
 /** Choices as a menu of words with the hand beside the one in play, the way
  * the old console games asked. The first `primary` choice takes focus. */
 export function Choices({ items, focus }: {
-  items: { label: string; pick: () => void; primary?: boolean; note?: string; odds?: number; unavailable?: string }[];
+  items: { label: string; pick: () => void; primary?: boolean; note?: string; odds?: number; unavailable?: string; /** The key that does the same. */ press?: string }[];
   focus: React.RefObject<HTMLButtonElement | null>;
 }) {
   const first = Math.max(0, items.findIndex((i) => i.primary));
@@ -192,6 +195,7 @@ export function Choices({ items, focus }: {
           {i === on && <Pixels rows={HAND} className="plot-hand" size={[28, 18]} />}
           {item.label}
           {(item.unavailable ?? item.note) && <small className="plot-choice-note">{item.unavailable ?? item.note}</small>}
+          {item.press && <kbd>{item.press}</kbd>}
         </button>
       ))}
     </div>
@@ -314,6 +318,11 @@ export function Frame({ children }: { children: ReactNode }) {
       </div>
     </div>
   );
+}
+
+/** What a line is written on. */
+export function Board({ look, children }: { look: SpeechLook; children: ReactNode }) {
+  return look === "framed" ? <Frame>{children}</Frame> : <div className={look === "new" ? "speech-slab" : "plot-frame"}>{children}</div>;
 }
 
 type Asked = { span: IntroSpan; x: number; y: number };
@@ -459,10 +468,13 @@ export function cardCloseGate(
   };
 }
 
-export function PlotCard({ runtime, card, look: dress, onLook, onAnswer, onClose }: {
+export function PlotCard({ runtime, card, look: dress, fresh, solid = false, onLook, onAnswer, onClose }: {
   runtime: Runtime;
   card: Card;
   look: StoryLook;
+  /** The New interface, and whether faces are the 3D view's. */
+  fresh?: boolean;
+  solid?: boolean;
   /** Points the camera at someone, or back at the player with none. */
   onLook: (id?: string) => void;
   /** Opens the conversation with whoever just spoke. */
@@ -484,7 +496,7 @@ export function PlotCard({ runtime, card, look: dress, onLook, onAnswer, onClose
   const plot = runtime.engine.state.plot;
   const look = (plot && plotKnown(plot) && plotTemplate(plot)?.look) || DAWN;
   const setting = runtime.engine.world.pack.setting;
-  const colours = plotColours(runtime);
+  const colours = plotColours(runtime), speech: SpeechLook = fresh ? "new" : dress;
   const season = setting && seasonFor(setting.climate, setting.season, runtime.engine.state.clock).label.toLowerCase();
   const name = settlementName(runtime.engine.world.pack.name);
   const when = setting ? `${season ? `${season}, ` : ""}${formatHistoricalYear(setting.year)}` : "";
@@ -647,13 +659,7 @@ export function PlotCard({ runtime, card, look: dress, onLook, onAnswer, onClose
       <>
         {speaker && (
           <div className="plot-portrait">
-            <CharacterSprite
-              appearance={runtime.appearanceFor(speaker)}
-              age={speaker.age}
-              portrait
-              speaking={!done}
-              facing={npcFacing(speaker.id)}
-            />
+            <Likeness appearance={runtime.appearanceFor(speaker)} age={speaker.age} id={speaker.id} solid={solid} speaking={!done} facing={npcFacing(speaker.id)} />
           </div>
         )}
         <div className="plot-speech-body" data-fieldwork={card.choose && /^(field|patch):/.test(card.choose.card) || undefined}>
@@ -711,11 +717,11 @@ export function PlotCard({ runtime, card, look: dress, onLook, onAnswer, onClose
           <div className="plot-speech-actions" data-ready={done || outcome ? true : undefined}>
             <Choices
               focus={begin}
-              items={outcome ? [{ label: "Continue", pick: () => close(outcome.go ? () => runtime.setOff({ kind: "seek", actor: outcome.go!, label: runtime.engine.state.actors.find((a) => a.id === outcome.go)?.name ?? "them" }) : undefined), primary: true }] : [
+              items={outcome ? [{ label: "Continue", pick: () => close(outcome.go ? () => runtime.setOff({ kind: "seek", actor: outcome.go!, label: runtime.engine.state.actors.find((a) => a.id === outcome.go)?.name ?? "them" }) : undefined), primary: true, press: fresh ? "Enter" : undefined }] : [
                 ...(speaker && approached
-                  ? [{ label: "Answer", pick: () => { if (leaving || gate.current!.closed) return; onLook(); gate.current!.now(); onAnswer(speaker.id, line || card.text); }, primary: true }]
+                  ? [{ label: "Answer", pick: () => { if (leaving || gate.current!.closed) return; onLook(); gate.current!.now(); onAnswer(speaker.id, line || card.text); }, primary: true, press: fresh ? "Enter" : undefined }]
                   : []),
-                { label: speaker ? "Later" : "Continue", pick: () => (done ? close() : finish()) },
+                { label: speaker ? "Later" : "Continue", pick: () => (done ? close() : finish()), press: fresh ? (speaker ? "Esc" : "Enter") : undefined },
               ]}
             />
           </div>
@@ -727,8 +733,8 @@ export function PlotCard({ runtime, card, look: dress, onLook, onAnswer, onClose
       <div
         className="plot-floor"
         data-modal="true"
-        data-look={dress}
-        style={colours}
+        data-look={speech}
+        style={fresh ? undefined : colours}
         data-leaving={leaving || undefined}
         inert={leaving}
         onKeyDown={(e) => { if (!e.metaKey && !e.ctrlKey && !e.altKey) { e.stopPropagation(); e.nativeEvent.stopPropagation(); } }}
@@ -743,9 +749,7 @@ export function PlotCard({ runtime, card, look: dress, onLook, onAnswer, onClose
           aria-label={speaker ? `${speaker.name} speaks` : card.title}
           onClick={() => !done && finish()}
         >
-          {dress === "framed"
-            ? <Frame>{moment}<div className="plot-speech-row">{body}</div></Frame>
-            : <div className="plot-frame">{moment}<div className="plot-speech-row">{body}</div></div>}
+          <Board look={speech}>{moment}<div className="plot-speech-row">{body}</div></Board>
         </section>
       </div>
     );

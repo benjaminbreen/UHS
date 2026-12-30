@@ -169,11 +169,18 @@ export function Splash({
   const rollTimer = useRef<number>(undefined);
   useEffect(() => {
     const abort = new AbortController();
-    void fetch("/api/world-weaver", { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(5000)]) })
+    let gone = false;
+    // Safari before 17.4 has no AbortSignal.any, so one signal serves both.
+    const timeout = window.setTimeout(() => abort.abort(), 5000);
+    void fetch("/api/world-weaver", { signal: abort.signal })
       .then((r) => r.ok ? r.json() : null)
       .then((r) => setAccess({ enabled: !!r?.enabled, requiresCode: !!r?.requiresCode }))
-      .catch(() => { if (!abort.signal.aborted) setAccess({ enabled: false, requiresCode: false }); });
-    return () => abort.abort();
+      .catch(() => { if (!gone) setAccess({ enabled: false, requiresCode: false }); });
+    return () => {
+      gone = true;
+      window.clearTimeout(timeout);
+      abort.abort();
+    };
   }, []);
   useEffect(() => () => {
     controller.current?.abort();
