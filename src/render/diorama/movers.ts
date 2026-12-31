@@ -1,6 +1,4 @@
 import * as THREE from "three";
-import { trainPart } from "../../world/v3/railway";
-import { tramPart } from "../../core/trams";
 import type { CycleLook } from "../../core/cycles";
 import { ball, block, clay, cone, join, part, ring, tube, turned } from "./clay";
 import { rolling, tram } from "./coaches";
@@ -10,13 +8,10 @@ import { boat, ship } from "./ships";
 import { hash } from "./pixels";
 import type { Model } from "./things";
 
-/** Images the scene keeps outside its entity list, told apart by frame or, for painted canvases, by texture. */
-export const MOVER = /^(vehicle-|vv-(?!.*-front$)|vcab-|boat-(?!ground)|train-(?!.*glow$)|harbor-(?!box|case|grain|cloth|steel|\w+-rig|rig)|cycle:.*:u$)/;
 type G = THREE.BufferGeometry[];
 export type Mover = {
   model: Model; key: string; yaw: number;
-  /** From the image's own point to the middle of what it draws, in pixels, and how high that rides. */
-  dx: number; dy: number; up: number;
+  up: number;
   afloat?: boolean;
   /** Animals in harness, by how far ahead and to the side they go. */
   team?: { species: string; art: string; ahead: number; side: number }[];
@@ -26,19 +21,18 @@ const turn = (i: number) => Math.PI - (Math.max(0, i) * Math.PI) / 4;
 let resin: THREE.Material | undefined, floats: THREE.Material | undefined;
 const models = new Map<string, Model>();
 
-/** What a frame shows, and where. */
 export function mover(frame: string, flip = false): Mover | undefined {
-  const make = (key: string, build: () => G, o: Partial<Mover> = {}): Mover => { let m = models.get(key); if (!m) models.set(key, (m = [{ geo: join(build()), mat: o.afloat ? (floats ??= clay({ vertex: true, gloss: true })) : (resin ??= clay({ vertex: true, gloss: true })) }])); return { model: m, key, yaw: 0, dx: 0, dy: 0, up: 0, ...o }; };
+  const make = (key: string, build: () => G, o: Partial<Mover> = {}): Mover => { let m = models.get(key); if (!m) models.set(key, (m = [{ geo: join(build()), mat: o.afloat ? (floats ??= clay({ vertex: true, gloss: true })) : (resin ??= clay({ vertex: true, gloss: true })) }])); return { model: m, key, yaw: 0, up: 0, ...o }; };
   let m = /^vehicle-(.+)-(\d+)-([a-z]+)$/.exec(frame);
   if (m) { const [, name, paint, way] = m; return make(`car:${name}:${paint}`, () => (/lorry|truck/.test(name) ? lorry(Number(paint)) : /plough|cart|chariot/.test(name) ? cart(name) : motor(name, Number(paint))), { yaw: turn(HEADINGS.indexOf(way)) }); }
   m = /^vv-(.+)-(walk|trot)-(\d)-/.exec(frame);
-  if (m) { const name = m[1]; return make(`cart:${name}`, () => cart(name), { yaw: turn(Number(m[3])), dy: -4, team: TEAMS[name] }); }
+  if (m) { const name = m[1]; return make(`cart:${name}`, () => cart(name), { yaw: turn(Number(m[3])), team: TEAMS[name] }); }
   m = /^vcab-.*-(\d)-\d+$/.exec(frame);
-  if (m) return make("cab", () => cart("hansom"), { yaw: turn(Number(m[1])), dy: -4, team: TEAMS.hansom });
+  if (m) return make("cab", () => cart("hansom"), { yaw: turn(Number(m[1])), team: TEAMS.hansom });
   m = /^train-tram-(.+?)-(top-([ns])|top|\d+)$/.exec(frame);
-  if (m) { const key = m[1]; return make(`tram:${key}`, () => tram(key), { yaw: m[2].startsWith("top") ? (m[3] === "n" ? Math.PI : 0) : flip ? -Math.PI / 2 : Math.PI / 2, dy: m[2].startsWith("top") ? -tramPart(key as never).topLength / 2 : -7 }); }
+  if (m) { const key = m[1]; return make(`tram:${key}`, () => tram(key), { yaw: m[2].startsWith("top") ? (m[3] === "n" ? Math.PI : 0) : flip ? -Math.PI / 2 : Math.PI / 2 }); }
   m = /^train-(.+?)-(loco|tender|coach\d|wagon\d|brake)-(top-([ns])|top|\d+)$/.exec(frame);
-  if (m) { const [, set, piece, view, way] = m, p = trainPart(set as never, piece as never), end = view.startsWith("top"), long = p?.length ?? 100; return make(`train:${set}:${piece}`, () => rolling(set, piece), { yaw: end ? (way === "n" ? Math.PI : 0) : flip ? -Math.PI / 2 : Math.PI / 2, dx: 1 + (end ? (p?.width ?? 30) / 2 : long / 2), dy: end ? -long / 2 : -8, up: 0.2 }); }
+  if (m) { const [, set, piece, view, way] = m, end = view.startsWith("top"); return make(`train:${set}:${piece}`, () => rolling(set, piece), { yaw: end ? (way === "n" ? Math.PI : 0) : flip ? -Math.PI / 2 : Math.PI / 2, up: 0.2 }); }
   m = /^boat-(?:moored-)?([a-z]+)(-[a-z]+)*?-(\d|north|east|south|west)(-[a-z]+)?$/.exec(frame);
   if (m) { const way = m[3]; if (m[4] && !/back|under|far/.test(m[4])) return undefined; return make(`boat:${m[1]}${m[2] ?? ""}`, () => boat(m![1], m![2]), { yaw: turn(/\d/.test(way) ? Number(way) : ["north", "", "east", "", "south", "", "west"].indexOf(way)), afloat: true }); }
   if (frame.startsWith("harbor-")) {

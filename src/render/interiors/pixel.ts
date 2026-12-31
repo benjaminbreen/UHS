@@ -11,7 +11,7 @@ import { FIXED, LETTERS, SPRITES } from "./sprites";
 import { FITS, type Fit } from "./fits";
 import type { RoomPlan } from "./building";
 import {
-  carpetColor, courtParams, floorColor, hash, wornTiles, mix, palette, roomMask, scale, sky, sun, wallColor,
+  carpetColor, courtParams, floorColor, hash, wornTiles, mix, palette, roomMask, scale, shopFixture, sky, sun, wallColor,
   type Finish, type Kind, type Palette, type Prop, type RoomParams,
 } from "./room";
 
@@ -921,11 +921,10 @@ export class PixelRoom {
       }
     }
   }
-  /** The trade's own fixture: oven, forge, chopping block or workbench.
-   * `variant` is a bakehouse's own: tannur, metate or steamer. */
-  private fixture(style: string, X: number, base: number, PW: number, seed: number, variant?: string) {
+  private fixture(style: string, X: number, base: number, PW: number, seed: number) {
     const { P } = this, W = P.wood, cx = X + (PW >> 1);
-    if (style === "bread" && variant === "tannur") {
+    if (style === "press") return this.machine("press", X, base, PW, seed);
+    if (style === "tannur") {
       // A clay pot oven to the waist, the fire down inside it. Flatbread is
       // slapped onto its hot inner wall and lifted off with the hook.
       const C = P.clay, mx = cx - 3, top = base - 18;
@@ -954,7 +953,7 @@ export class PixelRoom {
       this.s(X + PW - 3, base - 23, P.iron[2]);
       return;
     }
-    if (style === "bread" && variant === "metate") {
+    if (style === "metate") {
       // Maize ground wet on the metate, a sloped stone on three legs with the
       // mano across it; the tortillas cook on the clay comal over three stones.
       const S = P.stone, C = P.clay, mx = cx - 9, kx = cx + 8;
@@ -977,7 +976,7 @@ export class PixelRoom {
       this.smoke.push({ x: kx, y: base - 10 });
       return;
     }
-    if (style === "bread" && variant === "steamer") {
+    if (style === "steamer") {
       // A brick stove, the bamboo steamers stacked on its pot: north China
       // steamed its wheat into buns.
       const C = P.clay, B = P.straw, sx = cx - 2;
@@ -997,7 +996,7 @@ export class PixelRoom {
       this.lights.push({ x: sx, y: base - 4, c: 0xff8a3a, rad: 30, k: 0.9, phase: seed % 100 });
       return;
     }
-    if (style === "bread") {
+    if (style === "oven") {
       // A domed bread oven of brick, the fire in its mouth, a peel leaning.
       for (let j = 0; j < 26; j++) {
         const half = j < 10 ? Math.round(Math.sqrt(1 - ((10 - j) / 10) ** 2) * 13) : 13;
@@ -5174,8 +5173,7 @@ export class PixelRoom {
           s: this.s.bind(this), g: this.g.bind(this), r: this.r.bind(this),
           lights: this.lights, fires: this.fires, flames: this.flames, smoke: this.smoke, notes: this.notes, birds: this.birds, t: this.t,
         }, q.item, X, Y, PW, PD, q.seed, q.on)) break;
-        if (p.styles.fixture === "press") this.machine("press", X, Y + PD - 2, PW, q.seed);
-        else this.fixture(p.styles.stock ?? "general", X, Y + PD - 2, PW, q.seed, p.styles.fixture);
+        this.fixture(shopFixture(p.styles, q.item), X, Y + PD - 2, PW, q.seed);
         break;
       case "machine":
         this.machine(p.styles.machine ?? "loom", X, Y + PD - 2, PW, q.seed);

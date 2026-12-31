@@ -24,13 +24,14 @@ class Studio {
   readonly renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
   readonly camera = new THREE.PerspectiveCamera(20, 1, 0.1, 30);
   readonly scene = new THREE.Scene();
+  private environment = studio(this.renderer);
   constructor() {
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     const sun = new THREE.DirectionalLight("#fff0d8", 2.5), back = new THREE.DirectionalLight("#9cc4ff", 1.6);
     sun.position.set(-2.5, 4, 4);
     back.position.set(3, 3, -4);
-    this.scene.environment = studio(this.renderer);
+    this.scene.environment = this.environment.texture;
     this.scene.environmentIntensity = 0.55;
     this.scene.add(sun, back, new THREE.HemisphereLight("#fff6e6", "#7a5a4a", 0.7));
   }
@@ -41,13 +42,12 @@ class Studio {
   }
   draw() { this.renderer.render(this.scene, this.camera); }
   dispose() {
-    this.scene.environment?.dispose();
+    this.environment.dispose();
     this.renderer.dispose();
     // Browsers allow only so many live contexts, and the game holds several.
     this.renderer.forceContextLoss();
   }
 }
-const release = (who: Person) => who.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
 
 /** Six is toward the viewer and five a little to their right, on a clock seen from above. */
 const facingAt = (hour: number) => 4 - ((6 - hour) * 2) / 3;
@@ -76,7 +76,7 @@ export function bust(appearance: CharacterAppearance, age: number | undefined, i
       canvas.width = canvas.height = size;
       canvas.getContext("2d")!.drawImage(s.renderer.domElement, 0, 0);
       s.scene.remove(who.group);
-      release(who);
+      who.dispose();
       closing = window.setTimeout(() => { room?.dispose(); room = undefined; }, 6000);
       done(canvas);
     } catch (error) { made.delete(key); fail(error); }
@@ -140,7 +140,7 @@ export class Sitter {
   private leave() {
     if (!this.who) return;
     this.studio.scene.remove(this.who.group);
-    release(this.who);
+    this.who.dispose();
     this.who = undefined;
   }
   dispose() {

@@ -1,3 +1,4 @@
+import type { VehicleFrame } from "./vehicles";
 import Phaser from "phaser";
 import { tramPart, tramTrackCell, type TramCar, type TramCorridor } from "../core/trams";
 import { SHADOW, SHADOW_CONTACT, SNOW_SHADOW } from "./shadow-style";
@@ -66,6 +67,7 @@ function tramShadowTexture(
 }
 
 export interface TramRenderOptions {
+  stage?: VehicleFrame[];
   corridors: TramCorridor[];
   cars: TramCar[];
   electric: boolean;
@@ -92,7 +94,7 @@ export class TramLayer {
   ) {}
 
   update(o: TramRenderOptions) {
-    this.syncWires(o.corridors, o.electric, o.cars[0]?.key ? tramPart(o.cars[0].key).height - 7 : 47);
+    this.syncWires(o.corridors, !o.stage && o.electric, o.cars[0]?.key ? tramPart(o.cars[0].key).height - 7 : 47);
     const seen = new Set<number>();
 
     for (const c of o.cars) {
@@ -104,13 +106,16 @@ export class TramLayer {
       const padY = alongX ? 96 : part.topHeight + 48;
       if (wx < o.view.x - padX || wx > o.view.right + padX || wy < o.view.y - padY || wy > o.view.bottom + padY)
         continue;
-      seen.add(c.id);
-
-      const lift = o.lift(wx, wy);
       const turn = ((Math.floor(c.rolled / 8) % 4) + 4) % 4;
       const frame = alongX
         ? `train-tram-${c.key}-${turn}`
         : `train-tram-${c.key}-top-${c.dir > 0 ? "s" : "n"}`;
+      if (o.stage) {
+        o.stage.push({ id: `tram-${c.id}`, frame, x: c.x, y: c.y, flip: alongX && c.dir < 0 });
+        continue;
+      }
+      seen.add(c.id);
+      const lift = o.lift(wx, wy);
       const glowFrame = alongX
         ? `train-tram-${c.key}-glow`
         : `${frame}-glow`;

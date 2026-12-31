@@ -43,17 +43,83 @@ test("New keeps one map and yields hidden actions to the world across style chan
   await expect(page.locator(".round-map canvas.minimap")).toHaveCount(1);
   expect(await map.evaluate((el, previous) => el === previous, before)).toBe(true);
   await expect(map).toHaveAttribute("data-map-builds", builds!);
+  const today = page.locator(".corner-actions").getByText("Today");
+  await today.click();
+  await expect(page.getByRole("tab", { name: "Today" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(today).toBeFocused();
+  await page.keyboard.down("f");
+  expect(await page.evaluate(() => (window as any).__uhs.workHold !== undefined)).toBe(true);
+  await page.keyboard.up("f");
+  await page.keyboard.press("m");
+  await page.getByRole("button", { name: "Earth", exact: true }).click();
+  await page.keyboard.press("Tab");
+  const globe = page.locator(".map-stage canvas[tabindex]");
+  await expect(globe).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".map-journey")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(globe).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".map-modal")).toHaveCount(0);
+  await page.evaluate(() => {
+    const r = (window as any).__uhs;
+    r.engine.state.player.heldItem = "water";
+    r.touch();
+  });
+  await expect.poll(() => page.evaluate(() => (window as any).uhsGame.scene.getScene("world").stage().posed.get("player")?.prop)).toBe("icon:water");
+  // Switch while airborne, before Phaser gets a chance to finish the jump.
+  expect(await page.evaluate(() => {
+    const scene = (window as any).uhsGame.scene.getScene("world"), im = scene.entities.get("player");
+    scene.launch(im, { duration: 600, height: 24 }, im.x, im.y);
+    return new Promise<boolean>((resolve) => {
+      im.getData("arc").once("update", () => {
+        const pos = scene.stage().position("player");
+        scene.setOffstage(false);
+        scene.setOffstage(true);
+        resolve(scene.stage().position("player") === pos && im.getData("arc").isActive());
+      });
+    });
+  })).toBe(true);
+  await expect.poll(() => page.evaluate(() => (window as any).uhsGame.scene.getScene("world").stage().position("player").arc)).toBeUndefined();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByLabel("Visual style", { exact: true }).selectOption("pixel");
   await page.keyboard.press("Escape");
   await waitVisualSettle(page);
   await expect(page.locator(".diorama-canvas")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => (window as any).uhsGame.scene.getScene("world").entities.get("player").getData("heldSprite"))).toBe("icon:water");
+  await page.evaluate(() => {
+    const r = (window as any).__uhs;
+    delete r.engine.state.player.heldItem;
+    r.touch();
+  });
   await expect(work).toBeVisible();
   await page.setViewportSize({ width: 780, height: 540 });
+  await expect.poll(() => work.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(r.right - 4, r.top + r.height / 2));
+  })).toBe(true);
+  await page.evaluate(() => {
+    const r = (window as any).__uhs;
+    r.engine.state.player.name = "Kalyanavarman Parameshwaravarman";
+    r.touch();
+  });
   await page.getByRole("navigation", { name: "Quick access" }).getByText("Inventory").click();
   await expect(page.getByRole("tab", { name: "Inventory" })).toBeFocused();
+  await expect(page.locator(".sky-card .character h1")).toContainText("Parameshwaravarman");
   await expect(page.locator(".region-section .map-button")).toBeHidden();
-  expect(await page.locator(".context-section").evaluate((el) => el.clientHeight - el.querySelector(".side-tabs")!.clientHeight)).toBeGreaterThan(60);
+  await expect.poll(() => page.locator(".context-section").evaluate((el) => el.clientHeight - el.querySelector(".side-tabs")!.clientHeight)).toBeGreaterThan(60);
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => {
+    const r = (window as any).__uhs;
+    r.command({ type: "sleep", seconds: r.engine.untilMorning() });
+  });
+  await expect(page.locator(".evening-sleep.ready")).toBeFocused({ timeout: 20000 });
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.getByRole("button", { name: "Let the years pass" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog", { name: "The years" })).toBeVisible();
   healthy();
 });
 
@@ -61,8 +127,13 @@ test("minimaps finish their first build and zoom rebuilds during view updates", 
   await page.goto("/?start=A%20Roman%20baker%20in%20Ostia%2C%20100%20CE&seed=minimap-rebuild");
   await page.getByRole("button", { name: "Begin", exact: true }).click();
   await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });
+  await waitVisualSettle(page);
   await expect(page.locator("canvas.minimap")).toHaveAttribute("data-map-builds", "1", { timeout: 30000 });
-  await page.getByRole("button", { name: "Open regional map", exact: true }).click();
+  await expect(page.locator(".corner-actions")).toBeVisible();
+  await expect(page.locator(".diorama-canvas")).toHaveCount(0);
+  expect(await page.evaluate(() => performance.getEntriesByType("resource")
+    .filter((e) => /\/three(\.js|\/)|\/diorama\/(index|bust)\.ts/.test(e.name)).map((e) => e.name))).toEqual([]);
+  await page.getByRole("button", { name: "Open the map", exact: true }).click();
   const map = page.locator("canvas.large-map");
   await expect(map).toHaveAttribute("data-map-builds", "1", { timeout: 30000 });
   const before = await map.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
@@ -78,6 +149,10 @@ test("minimaps finish their first build and zoom rebuilds during view updates", 
   }
   const after = await map.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
   expect(after).not.toEqual(before);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  await page.locator(".map-button").click();
+  await expect(page.locator(".map-modal")).toBeVisible();
 });
 
 test("props keep their atlas ground anchors across animation and redraws", async ({ page }) => {

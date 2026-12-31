@@ -125,5 +125,13 @@ export class Marks {
     }
     for (const [id, t] of this.tags) if (!keep.has(id)) { t.el.remove(); this.tags.delete(id); }
   }
-  dispose() { this.layer.remove(); this.world.remove(this.target, this.picked, this.aim, ...this.coins, ...this.signs.values(), ...this.loose.map((o) => o.mesh)); }
+  dispose() {
+    this.layer.remove();
+    this.world.remove(this.target, this.picked, this.aim, ...this.coins, ...this.signs.values(), ...this.loose.map((o) => o.mesh));
+    this.coin.dispose();
+    this.aim.geometry.dispose();
+    this.gold.dispose();
+    this.toy.dispose();
+    for (const m of [this.target, this.picked]) (m.material as THREE.Material).dispose();
+  }
 }

@@ -8,7 +8,7 @@ import { carryKit, parseLoad } from "../content/economy/carrying";
 import { propDefs } from "../content/props/catalog";
 import { portableProps } from "./characters/props";
 import { drawGarmentIcon } from "./garment-icons";
-import { Watercraft, drawBoatGrounding, drawMooring, mooredBoatFrame, boatPosture, boatCraft } from "./watercraft";
+import { Watercraft, drawBoatGrounding, drawMooring, mooredBoatFrame, boatPosture, boatCraft, boatFrame } from "./watercraft";
 import { FishingGear, type Gear } from "./fishing-gear";
 import { fishingWaterfront } from "../content/settlements/waterfronts";
 import { HarborLayer } from "./harbor";
@@ -25,7 +25,7 @@ import { CAR_HEADINGS, CAR_WAYS, carSpec, carStep } from "../core/cars";
 import { Traffic, trafficFacing } from "../core/traffic";
 import { parkedCar, parkingShare, vehiclePool } from "../content/settlements/vehicles";
 import { BabyEffects } from "./baby-effects";
-import { VehicleLayer, crewFrame, crewPlace, ploughStep, vehiclePose } from "./vehicles";
+import { VehicleLayer, type VehicleFrame, crewFrame, crewPlace, ploughStep, vehiclePose } from "./vehicles";
 import type { CharacterAppearance } from "../core/character";
 import type { SettlementPlan } from "../world/v3/types";
 import { ruinTexture, releaseRuins } from "./ruins";
@@ -188,8 +188,8 @@ import {
   railway as railSounds,
 } from "../audio/sfx";
 import { mountSpec, type MountGait } from "../core/riding";
-import { CYCLE_SPECS, cycleStep, cycleTrick, type CycleLook } from "../core/cycles";
-import { CycleRider, WHEELIE_MS } from "./cycles/rider";
+import { CYCLE_SPECS, cyclePose, cycleStep, cycleTrick, type CycleLook } from "../core/cycles";
+import { CycleRider, VIEWS as CYCLE_VIEWS, WHEELIE_MS } from "./cycles/rider";
 import { beastVoiceOf, callOf, voiceOf } from "../audio/voices";
 import { DUNG_DRY_HOURS, DUNG_FRESH_HOURS } from "../content/fauna/dung";
 import type { HitClass } from "../core/reactions";
@@ -429,6 +429,13 @@ export type StagePosition = Position & {
   wall?: WallWalk | number;
   lift?: number;
   arc?: number;
+  flight?: number;
+  frame?: string;
+  small?: boolean;
+  light?: "fire" | "lamp";
+  vehicle?: string;
+  flip?: boolean;
+  motor?: WorldObject["motor"];
   step?: Point & { at: number; ms: number; from?: Point };
 };
 /** How far off the cell centre a diagonal's band runs, by the corner it crosses. */
@@ -709,7 +716,8 @@ export class WorldScene extends Phaser.Scene {
       },
       handAt: (id, pose, facing, frame) => {
         const a = this.humanActors.get(id)?.appearance;
-        const prop = this.characters?.carried(this.entities.get(id)?.getData("heldSprite") ?? this.heldSprites.get(id));
+        const held = this.offstage ? this.characters?.posed.get(id)?.prop : this.entities.get(id)?.getData("heldSprite");
+        const prop = this.characters?.carried(held ?? this.heldSprites.get(id));
         const hurt = id === "player" ? this.runtime.engine.hurtLook() : this.bodyOf(id).hurt;
         return a && projectedHands(hurt ? { ...a, hurt } : a, pose, facing, frame, prop).find(h => h.exchange);
       },
@@ -867,6 +875,8 @@ export class WorldScene extends Phaser.Scene {
     StagePosition & {
       species: string;
       state: FaunaState;
+      act?: FaunaState;
+      watching?: boolean;
       phase: number;
       facing: FaunaFacing;
       scale: number;
@@ -943,19 +953,20 @@ export class WorldScene extends Phaser.Scene {
   private stagePosition(id: string): StagePosition | undefined {
     const dest = this.destinations.get(id);
     if (!dest) return this.faunaSprites.get(id);
+    const helm = this.harbor.pilotSeat(id)?.at;
+    if (helm) return { ...dest, ...helm };
     if (id !== "player") {
       const at = this.ambient.get(id);
-      return at ? { x: at.x, y: at.y, space: dest.space } : dest;
+      return at ? { ...dest, x: at.x, y: at.y } : dest;
     }
     const at = this.runtime.engine.state.player.perch?.at ?? this.mounted.get(id)?.at;
-    const arc = (this.entities.get(id)?.getData("arcLift") ?? 0) / 16;
-    return at || arc ? { ...dest, x: at?.x ?? dest.x, y: at?.y ?? dest.y, arc } : dest;
+    return at ? { ...dest, x: at.x, y: at.y } : dest;
   }
   /** The live state another view of this scene draws from. It reads and never writes. */
   stage() {
     return {
-      runtime: this.runtime, entities: this.entities, humans: this.humanActors, fauna: this.faunaSprites,
-      posed: this.characters?.posed, position: (id: string) => this.stagePosition(id), held: this.heldSprites, lamps: this.streetLights, fires: this.fires,
+      runtime: this.runtime, positions: this.destinations, humans: this.humanActors, fauna: this.faunaSprites, vehicles: this.movingVehicles,
+      posed: this.characters?.posed, position: (id: string) => this.stagePosition(id), held: this.heldSprites,
       season: this.season, weather: this.weather, snow: this.snow, carried: (prop: string) => this.characters?.carried(prop),
       traders: this.traders, cast: this.castPeople, relations: this.relationshipLabels, guide: this.guideAt,
       focus: this.focusOn, aim: this.aimEnd, destination: this.walkEnd, missed: this.missedWalk,
@@ -1013,8 +1024,10 @@ export class WorldScene extends Phaser.Scene {
     this.offstage = on;
     if (this.characters) this.characters.offstage = on;
     if (!this.ready || !changed) return;
-    // Offstage, these are names and places with nothing drawn on them.
-    for (const id of [...this.entities.keys()]) this.forget(id);
+    // The player's tween, camera follow and landing must survive a style switch.
+    for (const id of this.entities.keys()) if (id !== "player") this.forget(id);
+    for (const id of this.destinations.keys()) if (!this.entities.has(id)) this.destinations.delete(id);
+    if (!on) this.characters?.posed.clear();
     const outside = this.runtime.engine.state.player.pos.space === "outside", d = this.game.canvas.dataset;
     this.terrainStream?.setHidden(on || !outside);
     if (!on && outside) d.terrainPlayable = d.terrainReady = "false";
@@ -1096,6 +1109,7 @@ export class WorldScene extends Phaser.Scene {
   }
   /** The driven car's momentum; its heading is the engine's, copied each step. */
   private driving = { speed: 0, heading: 0, roll: 0, soundAt: 0, horn: 0, chainUntil: 0 };
+  private movingVehicles: VehicleFrame[] = [];
   private vehicleLayer = new VehicleLayer(this, (frame) => this.texture(frame));
   /** Crew in their vehicles: sitting or standing, which way the vehicle
    * faces, and the depth that puts them between its two layers. */
@@ -1885,7 +1899,7 @@ export class WorldScene extends Phaser.Scene {
     im.setScale(1 + 0.12 * t, 1 - 0.16 * t);
     if (t >= 1 && !this.chargeArmed) {
       this.chargeArmed = true;
-      const foot = im.y + ((im.getData("arcLift") as number) ?? 0);
+      const foot = im.y + (this.destinations.get("player")?.arc ?? 0) * 16;
       this.kickDust(im.x, foot, 5, 0.7);
       this.tweens.add({
         targets: im,
@@ -1897,9 +1911,13 @@ export class WorldScene extends Phaser.Scene {
       });
     }
   }
-  /** Sends a sprite along a parabola to its landing tile. The height above the
-   * ground is published as `arcLift`, which is what keeps the shadow behind.
-   * A heavy landing comes down short and staggers or rolls the rest of the
+  private jumpHeight(pixels: number, progress?: number) {
+    const at = this.destinations.get("player");
+    if (!at) return;
+    at.arc = pixels ? pixels / 16 : undefined;
+    at.flight = progress;
+  }
+  /** A heavy landing comes down short and staggers or rolls the rest of the
    * way; a caught ledge ends hanging below it and is hauled up. */
   private launch(
     im: Phaser.GameObjects.Image,
@@ -1936,7 +1954,7 @@ export class WorldScene extends Phaser.Scene {
         const p = tween.progress, q = p < 0.58 ? p / 1.16 : 0.5 + (p - 0.58) / 0.84;
         const rise = arc.height * Math.sin(Math.PI * q) ** 0.7;
         im.y -= rise;
-        im.setData("arcLift", rise);
+        this.jumpHeight(rise, p);
         // Stretch off the ground, square at the apex, squash into the landing.
         const shape = p < 0.25 ? p / 0.25 : p > 0.8 ? -(p - 0.8) / 0.2 : 0;
         im.setScale(1 - 0.12 * shape, 1 + 0.16 * shape);
@@ -1948,7 +1966,7 @@ export class WorldScene extends Phaser.Scene {
       },
       onComplete: () => {
         im.setPosition(ex, ey);
-        im.setData("arcLift", 0);
+        this.jumpHeight(0);
         if (after === "hang") {
           im.setScale(1, 1);
           // Dangle for two frames, then up over the edge.
@@ -3094,7 +3112,7 @@ export class WorldScene extends Phaser.Scene {
       duration: WALL_RUN_MS,
       ease: "Quad.easeOut",
       onUpdate: (tween: Phaser.Tweens.Tween) =>
-        im.setData("arcLift", rise * tween.progress),
+        this.jumpHeight(rise * tween.progress),
       onComplete: () => this.kickDust(im.x + dx * 5, im.y - 2, 4, 0.6),
     });
   }
@@ -3111,7 +3129,7 @@ export class WorldScene extends Phaser.Scene {
     const held = this.direction();
     this.tweens.killTweensOf(im);
     if (held[0] === run.dx && held[1] === run.dy) {
-      im.setData("arcLift", 0);
+      this.jumpHeight(0);
       this.runtime.climb();
       this.play(
         { pose: "hang", ms: poseTiming("hang"), first: 0, last: 3 },
@@ -3176,9 +3194,9 @@ export class WorldScene extends Phaser.Scene {
       duration: 180,
       ease: "Quad.easeIn",
       onUpdate: (tween: Phaser.Tweens.Tween) =>
-        im.setData("arcLift", 9 * (1 - tween.progress)),
+        this.jumpHeight(9 * (1 - tween.progress)),
       onComplete: () => {
-        im.setData("arcLift", 0);
+        this.jumpHeight(0);
         this.feel.land(im, 10, run.x, run.y);
         void gameAudio()?.sound(landing(this.jumpSurface(), 0.8), "land");
         this.kickDust(run.x, run.y, 3, 0.6);
@@ -3472,41 +3490,37 @@ export class WorldScene extends Phaser.Scene {
     const e = this.runtime.engine, v = a.mount && e.world.vehicle?.(a.mount.vehicle);
     if (!v || !a.mount) return undefined;
     if (v.delivery) {
-      const motor=this.entities.get(v.id)?.getData("motor") as WorldObject["motor"];
+      const motor = this.destinations.get(v.id)?.motor;
       if(motor?.taken || a.pos.space!=="outside")return;
       const at=deliveryAt(v,clock-(motor?.delay??0));
       if(!at.cab && !at.inOffice)return {x:at.x,y:at.y,activity:"visit",label:a.activity,moving:at.walking,direction:a.direction};
       return;
     }
     const p = e.state.player, step = a.plough && ploughStep(a.plough, clock);
-    const t = e.cartClock(v.id, clock), pose = vehiclePose(v, t, step);
+    const at = vehicleAt(v, e.cartClock(v.id, clock), step), pose = vehiclePose(v, at);
     const place = crewPlace(v, pose, a.mount.place);
     if (!place) return undefined;
-    const at = vehicleAt(v, t, step), walking = at.moving && !(p.drivingCart?.vehicle === v.id && p.drivingCart.haltedAt !== undefined);
+    const walking = at.moving && !(p.drivingCart?.vehicle === v.id && p.drivingCart.haltedAt !== undefined);
     const beside = !player && a.mount.place === 0 && (p.guidingPlough === a.id || p.drivingCart?.vehicle === v.id);
     const helper = beside && besideTeam(at);
-    const x = helper ? helper.x * 16 + 8 : place.x;
-    const y = helper ? helper.y * 16 + 16 : place.y;
+    const x = helper ? helper.x : this.offstage ? at.x + place.tileDX : (place.x - 8) / 16;
+    const y = helper ? helper.y : this.offstage ? at.y + place.tileDY : (place.y - 16) / 16;
     const role = beside ? (walking ? "walk" : "idle") : place.role;
-    const seat: Ambient = { x: (x - 8) / 16, y: (y - 16) / 16, activity: "visit", label: v.doing, moving: walking, direction: Math.round(pose.facing / 2) % 4 };
-    this.mounted.set(player ? "player" : a.id, { at: seat, role, frame: crewFrame(role, at.along, at.moving), facing: pose.facing, depth: beside ? y : place.depth });
+    const seat: Ambient = { x, y, activity: "visit", label: v.doing, moving: walking, direction: Math.round(pose.facing / 2) % 4 };
+    this.mounted.set(player ? "player" : a.id, { at: seat, role, frame: crewFrame(role, at.along, at.moving), facing: pose.facing, depth: beside ? y * 16 + 16 : place.depth });
     return seat;
   }
   /** Sitting down: on a prop, drawn on it facing out, in front of it; with
    * nothing under them, on the ground where they stand. */
   private seatPlayer(im: Phaser.GameObjects.Image, time: number) {
     const p = this.runtime.engine.state.player, seated = p.seated;
-    const on = seated?.on ? this.entities.get(seated.on) : undefined;
-    if (!seated || (seated.on && !on)) return false;
+    const at = seated?.on ? this.destinations.get(seated.on) : undefined;
+    if (!seated || (seated.on && !at)) return false;
     // Blink like anyone sitting still.
     const frame = time % 4200 < 140 ? 3 : 0;
-    if (!on) {
-      this.mounted.set("player", { role: seated.pose, frame, facing: p.facing ?? facingFromDirection(p.direction), depth: im.y });
-      return true;
-    }
-    const privy = PRIVY_DOOR.test(on.frame.name);
-    im.setPosition(on.x, on.y + (privy ? -2 : 1));
-    this.mounted.set("player", { at: this.destinations.get(seated.on!), role: seated.pose, frame, facing: facingFromDirection(2), depth: on.depth + 0.5 });
+    const on = seated.on && this.entities.get(seated.on);
+    if (on) im.setPosition(on.x, on.y + (PRIVY_DOOR.test(on.frame.name) ? -2 : 1));
+    this.mounted.set("player", { at, role: seated.pose, frame, facing: at ? facingFromDirection(2) : p.facing ?? facingFromDirection(p.direction), depth: on ? on.depth + 0.5 : im.y });
     return true;
   }
   private lastRideSerial = 0;
@@ -3575,7 +3589,7 @@ export class WorldScene extends Phaser.Scene {
     }
   }
   /** Motor traffic and streetcars near the player: stepped in real time, drawn, and made solid to the engine. */
-  private updateTraffic(plan: { lanes?: Map<string, import("../world/v3/types").Lane> } | undefined, setting: import("../content/geography/types").WorldSetting | undefined, time: number) {
+  private updateTraffic(plan: { lanes?: Map<string, import("../world/v3/types").Lane> } | undefined, setting: import("../content/geography/types").WorldSetting | undefined, time: number, stage?: VehicleFrame[]) {
     const e = this.runtime.engine, p = e.state.player, seen = new Set<string>();
     // Indoors there is no plan in hand: the street's traffic waits as it was.
     if (plan && this.trafficPlan !== plan) {
@@ -3652,9 +3666,11 @@ export class WorldScene extends Phaser.Scene {
       const d = this.driving, fast = mine?.car && Math.abs(d.speed) > carSpec(mine.car.model).cruise * 0.8;
       for (const c of t.sim.cars) {
         const id = `traffic-${c.id}`, x = c.x * 16 + 8, y = c.y * 16 + 8;
-        seen.add(id);
+        if (!stage) seen.add(id);
         if (x < view.x - 120 || x > view.right + 120 || y < view.y - 120 || y > view.bottom + 120) continue;
-        this.trafficCars.pose(id, { frame: `vehicle-${c.model}-${c.paint}-${CAR_HEADINGS[trafficFacing(c)]}`, x, y: y - this.lift(x, y), tint: this.tint, lit, cast: carLight.cast as [number, number], shadowOpacity: carShadowOpacity, snow: this.snowyCasts });
+        const frame = `vehicle-${c.model}-${c.paint}-${CAR_HEADINGS[trafficFacing(c)]}`;
+        if (stage) stage.push({ id, frame, x: c.x + 0.5, y: c.y + 0.5 });
+        else this.trafficCars.pose(id, { frame, x, y: y - this.lift(x, y), tint: this.tint, lit, cast: carLight.cast as [number, number], shadowOpacity: carShadowOpacity, snow: this.snowyCasts });
         // A car passed close at speed without touching it.
         const near = Math.hypot(c.x - p.pos.x, c.y - p.pos.y);
         if (!mine && near < 7 && c.speed > 1 && time - (t.heard.get(c.id) ?? -1e9) > 5000) {
@@ -3707,6 +3723,7 @@ export class WorldScene extends Phaser.Scene {
       }
       gameAudio()?.setRail(still ? { tram: 0, tramSpeed: 0 } : tr.sim.nearest(p.pos));
       this.trams.update({
+        stage,
         corridors: tr.sim.corridors,
         cars: tr.sim.cars,
         electric: tr.sim.profile.electric,
@@ -4285,6 +4302,8 @@ export class WorldScene extends Phaser.Scene {
     text.setText(label).setVisible(true).setPosition(x * 16 + 8, y * 16 + 12 - offset - this.lift(x * 16 + 8, y * 16 + 12));
   }
   private driveTrains(time: number) {
+    this.movingVehicles.length = 0;
+    const stage = this.offstage ? this.movingVehicles : undefined;
     const e = this.runtime.engine;
     const w = e.world as typeof e.world & { planAt?: (x: number, y: number) => SettlementPlan | undefined };
     const p = e.state.player.pos;
@@ -4296,7 +4315,7 @@ export class WorldScene extends Phaser.Scene {
     const harbor = p.space === "outside" ? w.harbor?.() : undefined;
     const harborLamps = p.space === "outside" ? (this.options.colorGrade !== false ? washAt(clock).lamps : 0) : -1;
     this.harbor.update(harbor,w.pack.setting,clock,this.tint,this.cameras.main.worldView,e.state.objects,
-      light.cast,this.options.shadows === false ? 0 : Math.min(1, light.opacity*this.sunStrength()*this.liveGraphics.shadowStrength),plan?.anchorage ?? (p.space==="outside" ? w.anchorage?.() : undefined),e.state.player.boat,p.space==="outside" ? w.terminal?.() : undefined,harborLamps,time);
+      light.cast,this.options.shadows === false ? 0 : Math.min(1, light.opacity*this.sunStrength()*this.liveGraphics.shadowStrength),plan?.anchorage ?? (p.space==="outside" ? w.anchorage?.() : undefined),e.state.player.boat,p.space==="outside" ? w.terminal?.() : undefined,harborLamps,time,stage);
     const trainPeople = p.space === "outside"
       ? [
           p,
@@ -4315,9 +4334,10 @@ export class WorldScene extends Phaser.Scene {
       this.options.colorGrade !== false ? washAt(this.runtime.displayClock()).lamps : 0,
       p,
       trainPeople,
+      stage,
     );
-    this.cabs.update(plan, w.pack.setting, e.state.manifest.seed, this.runtime.displayClock(), this.cameras.main.worldView, this.tint);
-    this.updateTraffic(plan, w.pack.setting, time);
+    this.cabs.update(plan, w.pack.setting, e.state.manifest.seed, this.runtime.displayClock(), this.cameras.main.worldView, this.tint, stage);
+    this.updateTraffic(plan, w.pack.setting, time, stage);
     const people = new Set<string>();
     for (const a of e.state.actors) if (a.pos.space === "outside" && Math.abs(a.pos.x - p.x) < 50 && Math.abs(a.pos.y - p.y) < 50) people.add(`${a.pos.x},${a.pos.y}`);
     this.robots.update({
@@ -4330,10 +4350,16 @@ export class WorldScene extends Phaser.Scene {
     const vehicles = [...(plan?.vehicles ?? [])];
     for (const v of vehicles) {
       if (!v.delivery) continue;
-      const image = this.entities.get(v.id),
-        motor = image?.getData("motor") as WorldObject["motor"];
-      if (!image || !motor || motor.taken || motor.yielding) continue;
+      const dest = this.destinations.get(v.id), motor = dest?.motor;
+      if (!motor || motor.taken || motor.yielding) continue;
       const pose = vehicleAt(v, clock - (motor.delay ?? 0));
+      if (this.offstage) {
+        dest.x = pose.x; dest.y = pose.y;
+        dest.frame = v.model.replace(/-\d$/, "-" + pose.facing);
+        continue;
+      }
+      const image = this.entities.get(v.id);
+      if (!image) continue;
       const x = pose.x * 16 + 8,
         y = pose.y * 16 + 16 - this.lift(x, pose.y * 16 + 16);
       const frame = v.model.replace(/-\d$/, "-" + pose.facing);
@@ -4380,7 +4406,7 @@ export class WorldScene extends Phaser.Scene {
       light.cast, Math.min(1, light.opacity * this.sunStrength() * this.liveGraphics.shadowStrength), this.options.shadows !== false,
       (id, t) => e.cartClock(id, t),
       v => e.state.player.guidingPlough === v.crew[0] || e.state.player.drivingCart?.vehicle === v.id
-        ? e.state.player : this.mountedActors.get(v.crew[0]));
+        ? e.state.player : this.mountedActors.get(v.crew[0]), stage);
   }
   /** Doors swing to follow the door objects the engine owns.
    *
@@ -7334,6 +7360,24 @@ export class WorldScene extends Phaser.Scene {
     ) => {
       keep.add(id);
       frame = reviewedPropFrame(frame, random(e.state.manifest.seed, "reviewed-prop", id));
+      const previous = this.destinations.get(id);
+      const rigid = this.layerOf(frame, "frame"), drawn = rigid ?? frame;
+      const fire = frame === "fire" || this.fireFrames.has(frame);
+      const lamp = fire ? undefined : lampLight(frame, w.pack.year, random(e.state.manifest.seed, "lamp-kind", id), w.pack.setting?.culture);
+      const movedTile = !previous || previous.x !== pos.x || previous.y !== pos.y || previous.space !== pos.space;
+      const roll = movedTile && rt.shoveEffect?.path && rt.shoveEffect.serial !== this.rolledSerial && rt.shoveEffect.ids.includes(id)
+        ? rt.shoveEffect.path.length : 0;
+      if (roll) this.rolledSerial = rt.shoveEffect!.serial;
+      if (this.offstage && !actor) {
+        const dest: StagePosition = movedTile ? { ...pos } : previous;
+        dest.frame = drawn;
+        dest.light = fire ? "fire" : lamp ? "lamp" : undefined;
+        if (movedTile && previous?.space === pos.space && Math.hypot(previous.x - pos.x, previous.y - pos.y) < (roll ? 22 : 4)) {
+          dest.step = { x: pos.x, y: pos.y, from: { x: previous.x, y: previous.y }, at: performance.now(), ms: roll ? ROLL_MS * roll : this.motionDuration };
+        }
+        this.destinations.set(id, dest);
+        return;
+      }
       const doll = actor && this.humanActors.has(id) && this.characters && perf.characterPoses;
       let im = this.entities.get(id);
       const on = this.perchCell(id) ?? pos;
@@ -7390,9 +7434,6 @@ export class WorldScene extends Phaser.Scene {
       }
       // One source pixel is one world pixel, for objects and their shadows.
       const texture = this.offstage ? "__DEFAULT" : this.texture(frame);
-      const rigid = this.layerOf(frame, "frame");
-      const drawn = rigid ?? frame;
-      if (this.offstage && im.getData("sprite") !== drawn) im.setData("sprite", drawn);
       // The pose pass owns the human texture and its origin between simulation updates.
       if (!doll && !this.offstage) {
         if (im.texture.key !== texture || animatedBase(im.frame.name) !== drawn)
@@ -7400,11 +7441,9 @@ export class WorldScene extends Phaser.Scene {
         if (im.frame.customPivot) im.setOriginFromFrame();
         else im.setOrigin(0.5, 1);
       }
-      if(id==="player" || this.crafts.has(id))this.craftOf(id).placeCrew(im);
-      const fire = frame === "fire" || this.fireFrames.has(frame);
+      if(!this.offstage && (id==="player" || this.crafts.has(id)))this.craftOf(id).placeCrew(im);
       if (this.fireFrames.has(frame)) this.lightFire(id, im, frame, tx, ty);
       else if (this.fires.has(id)) this.quenchFire(id);
-      const lamp = fire ? undefined : lampLight(frame, w.pack.year, random(e.state.manifest.seed, "lamp-kind", id), w.pack.setting?.culture);
       if (lamp) this.lightLamp(id, im, lamp, tx, ty);
       else if (this.streetLights.has(id)) this.douseLamp(id);
       // A fire keeps its own colour at night.
@@ -7479,7 +7518,6 @@ export class WorldScene extends Phaser.Scene {
         });
         return;
       }
-      const previous = this.destinations.get(id);
       // Climbing moves the sprite without moving the tile, so the tile alone
       // cannot say whether there is anything to redraw.
       const perch = id === "player" ? this.runtime.engine.state.player.perch : undefined;
@@ -7492,10 +7530,7 @@ export class WorldScene extends Phaser.Scene {
       const roofAt = perch?.roof && perch.at ? `${perch.at.x},${perch.at.y}` : "";
       const moved =
         (im.getData("roofAt") ?? "") !== roofAt ||
-        !previous ||
-        previous.x !== pos.x ||
-        previous.y !== pos.y ||
-        previous.space !== pos.space ||
+        movedTile ||
         wasPerched !== perchKey;
       const pending = id === "player" ? rt.characterAction : undefined;
       const arc =
@@ -7507,18 +7542,12 @@ export class WorldScene extends Phaser.Scene {
       if (arc && !moved) this.launch(im, arc, im.x, im.y);
       if (!moved) return;
       const dest: StagePosition = { ...pos };
+      if (this.offstage && !this.humanActors.has(id)) dest.frame = drawn;
       if (footing) dest.wall = footing.wall;
       else if (rise) dest.lift = (perch?.rise ?? rise) / 16;
       this.destinations.set(id, dest);
       im.setData("perch", perchKey);
       im.setData("roofAt", roofAt);
-      const roll =
-        rt.shoveEffect?.path &&
-        rt.shoveEffect.serial !== this.rolledSerial &&
-        rt.shoveEffect.ids.includes(id)
-          ? rt.shoveEffect.path.length
-          : 0;
-      if (roll) this.rolledSerial = rt.shoveEffect!.serial;
       // Going up something, or coming back down it, is hand over hand rather
       // than a walk or a jump; a jump off the edge already has its arc.
       if (
@@ -7580,7 +7609,7 @@ export class WorldScene extends Phaser.Scene {
                     : this.motionDuration,
               };
         dest.step = { x: on.x, y: on.y, at: performance.now(), ms: pace.duration };
-        if (!actor) dest.step.from = { x: previous.x, y: previous.y };
+
         // A tween begins a frame late, so at a run on a slow machine each step
         // would fall further behind until the sprite jumped to catch up.
         const behind = id === "player" ? Math.hypot(im.x - tx, im.y - ty) / 16 / (Math.hypot(pos.x - previous.x, pos.y - previous.y) || 1) - 1 : 0;
@@ -7612,6 +7641,14 @@ export class WorldScene extends Phaser.Scene {
     const carShadowOpacity = this.options.shadows === false ? 0 : carLight.opacity * this.sunStrength();
     for (const o of obs.objects) {
       if (o.carriedBy || o.id === flying) continue;
+      if (this.offstage && ((o.car && o.motor) || o.cycle)) {
+        keep.add(o.id);
+        this.destinations.set(o.id, {
+          ...o.pos, vehicle: o.cycle ? this.cycle.sprites.key(o.cycle, "side") : o.sprite,
+          flip: o.cycle && this.cycle.parkedFlip(o.id),
+        });
+        continue;
+      }
       if (o.car && o.motor) {
         carSeen.add(o.id);
         if (o.id !== e.state.player.drivingVehicle || !this.cars.has(o.id)) {
@@ -7698,7 +7735,11 @@ export class WorldScene extends Phaser.Scene {
             ? { ...o.pos, y: o.pos.y + o.size[1] - 1 }
             : o.pos,
       );
-      if(o.motor)this.entities.get(o.id)?.setData("motor",o.motor);
+      const dest = this.destinations.get(o.id);
+      if (dest) {
+        if (o.motor) dest.motor = o.motor;
+        if (o.kind === "item") dest.small = true;
+      }
       if (o.workshop) {
         const job=o.workshop, count=o.inventory[job.output]??0;
         if(count) renderEntity(o.id+":batch",job.frame+"-"+Math.min(2,Math.floor(count/2)),{...job.pile,space:o.pos.space},false,o.id);
@@ -7769,7 +7810,8 @@ export class WorldScene extends Phaser.Scene {
           if (!sprite) return;
           const id = `${store.id}:stock:${i}`;
           renderEntity(id, sprite, { ...store.pos, x: store.pos.x + (9 + 5 * i) / 16 });
-          this.entities.get(id)?.setScale(ITEM_SCALE);
+          if (this.offstage) this.destinations.get(id)!.small = true;
+          else this.entities.get(id)?.setScale(ITEM_SCALE);
           this.shadows.get(id)?.setVisible(false);
         });
       }
@@ -8014,6 +8056,7 @@ export class WorldScene extends Phaser.Scene {
     this.cycle.sweepParked(cycleSeen);
     this.cars.sweep(carSeen);
     for (const id of this.entities.keys()) if (!keep.has(id)) this.forget(id, struck.get(id)?.killed);
+    if (this.offstage) for (const id of this.destinations.keys()) if (!keep.has(id)) this.destinations.delete(id);
     const g = this.routeOverlay!;
     g.clear();
     if (rt.route.length) {
@@ -8045,6 +8088,7 @@ export class WorldScene extends Phaser.Scene {
   /** Takes down a figure or thing and all that goes with it. */
   private forget(id: string, dying = false) {
     const image = this.entities.get(id)!, shade = this.shadows.get(id);
+    this.characters?.posed.delete(id);
     this.cycle.drop(id);
     this.tweens.killTweensOf(image);
     if (shade) this.tweens.killTweensOf(shade);
@@ -8888,7 +8932,7 @@ export class WorldScene extends Phaser.Scene {
   }
   private placeFauna(dt: number) {
     for (const [id, bird] of this.riders)
-      if (!this.faunaSprites.has(id)) {
+      if (this.offstage || !this.faunaSprites.has(id)) {
         bird.destroy();
         this.riders.delete(id);
       }
@@ -9107,7 +9151,7 @@ export class WorldScene extends Phaser.Scene {
         im.setCrop(0, 0, im.frame.width, Math.round(im.frame.height * 0.6));
       else if (im.isCropped) im.setCrop();
       }
-      this.perchOnBack(id, im, f.state, f.young, profile);
+      if (!this.offstage) this.perchOnBack(id, im, f.state, f.young, profile);
       if (!profile?.directions && pose.heading) {
         const flip = pose.heading === "west";
         if (im.flipX !== flip) im.setFlipX(flip);
@@ -9127,7 +9171,8 @@ export class WorldScene extends Phaser.Scene {
       f.x = (pose.x + jx - 8) / 16;
       f.y = (pose.y + jy - 16) / 16;
       f.lift = (pose.alt + pose.hop) / 16;
-      im.setData({ act: state, watching });
+      f.act = state;
+      f.watching = watching;
       const depth = pose.y + jy - 2;
       if (im.depth !== depth) im.setDepth(depth);
       if (!this.offstage) this.shadeFauna(
@@ -9812,20 +9857,19 @@ export class WorldScene extends Phaser.Scene {
       const frame = this.actorFrames.get(id);
       // Height above the tile, mid-jump. Depth sorts on where the feet would
       // be, or a jumper passes behind whatever they are jumping over.
-      let arcLift = (im.getData("arcLift") as number) ?? 0;
+      const cell = this.destinations.get(id);
       // A launch interrupted mid-flight never reaches its onComplete, which
       // is what reset the lift. Left alone the figure hangs in the air until
       // the next jump lands and clears it. A walk tween that replaced it
       // still counts as tweening, so ask after the flight itself.
       if (
-        arcLift &&
+        cell?.flight !== undefined &&
         !(im.getData("arc") as Phaser.Tweens.Tween | undefined)?.isActive()
       ) {
-        im.setData("arcLift", 0);
+        this.jumpHeight(0);
         im.setScale(1, 1);
-        arcLift = 0;
       }
-      const cell = this.destinations.get(id);
+      const arcLift = (cell?.arc ?? 0) * 16;
       const footing = cell?.wall !== undefined ? this.wallFooting(id, cell) : undefined;
       const perched = frame ? footing?.rise ?? this.perchRise(id) : 0;
       if (id === "player") {
@@ -10232,14 +10276,15 @@ export class WorldScene extends Phaser.Scene {
           workFacing ??
           human.facing ??
           facingFromDirection(human.direction);
-        if (id === "player" || craft || this.crafts.has(id)) {
-          const setting=this.runtime.engine.state.manifest.setting;
-          const owner = boatObject?.owner;
-          this.craftOf(id).update(im,craft,this.tint,(setting?.year??0)>=1930,ahead,
-            boatType,
-            random(this.runtime.engine.state.manifest.seed,"boat-finish",id === "player" && !boatId ? "player" : owner ?? id));
+        if (this.offstage && cell) {
+          cell.vehicle = undefined;
+          cell.flip = undefined;
         }
-        im.setData("aboard",!!deck || craft==="boat" || craft==="raft");
+        if (craft || (!this.offstage && (id === "player" || this.crafts.has(id)))) {
+          const variation = random(this.runtime.engine.state.manifest.seed, "boat-finish", id === "player" && !boatId ? "player" : boatObject?.owner ?? id);
+          if (!this.offstage) this.craftOf(id).update(im, craft, this.tint, (boatSetting?.year ?? 0) >= 1930, ahead, boatType, variation);
+          else if (cell && craft !== "swimming") cell.vehicle = boatType ? boatFrame(boatType, ahead, variation) : `boat-${craft === "raft" ? "raft" : "clinker"}-${ahead}`;
+        }
         const family = at && !at.moving ? at.target?.family : undefined;
         const gear = outFishing && family?.startsWith("fishing-") ? family.slice(8) as Gear : family === "seine-rope" ? "rope" : undefined;
         if (gear) this.fishingGear.draw(id, gear, im.x, im.y, { x: at!.target!.x * 16 + 8, y: at!.target!.y * 16 + 8 }, im.depth, time, this.poseOffset(id));
@@ -10363,6 +10408,10 @@ export class WorldScene extends Phaser.Scene {
           im.setOrigin(0.5, originY).setVisible(true);
           this.ride(im, human.appearance, devHorseFrame, 0, 0, 0, originY);
           this.mountedRiders.get(id)?.setVisible(false);
+        } else if (cycleLook && this.offstage && cell) {
+          cell.vehicle = this.cycle.sprites.key(cycleLook, CYCLE_VIEWS[turn.facing]);
+          cell.flip = turn.facing > 4;
+          this.characters.frame(figure, cyclePose(cycleLook.kind), index, prop, 0, condition, this.feeling(id, human));
         } else if (cycleLook) {
           if (id === "player") this.riderImage?.setVisible(false);
           const look = cycleLook;
@@ -10396,7 +10445,7 @@ export class WorldScene extends Phaser.Scene {
               return key;
             }),
           });
-        } else if (ridingMount && mountSpecNow) {
+        } else if (!this.offstage && ridingMount && mountSpecNow) {
           this.cycle.hide(id);
           // Real directional pixel-art animal + real animated pixel-art character doll in the saddle!
           if (id === "player") this.riderImage?.setVisible(false);
@@ -10507,7 +10556,7 @@ export class WorldScene extends Phaser.Scene {
             im.setTexture(texture);
             im.setOrigin(0.5, 1);
           }
-          if(id==="player" || this.crafts.has(id))this.craftOf(id).placeCrew(im);
+          if(!this.offstage && (id==="player" || this.crafts.has(id)))this.craftOf(id).placeCrew(im);
         }
         if (canopy && prop === rainProp) {
           const rider = this.mountedRiders.get(id);
@@ -10710,7 +10759,9 @@ export class WorldScene extends Phaser.Scene {
         }
         if (im.getData("characterPose") !== pose)
           im.setData("characterPose", pose);
-        if (im.getData("heldSprite") !== (prop ?? null))
+        const model = this.offstage && this.characters.posed.get(id);
+        if (model) model.aboard = pilotSeat?.form ?? (deck ? "ferry" : craft === "boat" || craft === "raft" ? "boat" : undefined);
+        else if (im.getData("heldSprite") !== (prop ?? null))
           im.setData("heldSprite", prop ?? null);
         if (id === "player") {
           if (this.game.canvas.dataset.heldSprite !== (prop ?? ""))

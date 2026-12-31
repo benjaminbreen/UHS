@@ -145,5 +145,12 @@ export class Life {
     this.leaper.rotation.set(-1.15 * Math.cos(Math.PI * u), l.yaw, Math.sin(l.t * 40) * 0.12, "YXZ");
   }
   clear() { for (const o of [...this.flies, ...this.fish, ...this.crabs, ...this.sparks, ...this.darts]) o.on = false; }
-  dispose() { this.world.remove(this.group); this.group.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); }); for (const h of this.haze) { h.geometry.dispose(); (h.material as THREE.Material).dispose(); } }
+  dispose() {
+    this.world.remove(this.group);
+    for (const m of this.group.children) if (m instanceof THREE.Mesh) {
+      if (m instanceof THREE.InstancedMesh) m.dispose();
+      if (m !== this.glow) m.geometry.dispose();
+      if (m !== this.right) (m.material as THREE.Material).dispose();
+    }
+  }
 }

@@ -21,10 +21,14 @@ export class CycleSprites {
   private looks = new WeakMap<CycleLook, string>();
   constructor(private scene: Phaser.Scene) {}
 
-  frame(look: CycleLook, view: CycleView, st: CycleState = {}): CycleFrame {
+  key(look: CycleLook, view: CycleView) {
     let id = this.looks.get(look);
     if (!id) this.looks.set(look, (id = JSON.stringify(look)));
-    const key = `cycle:${id}:${view}:${st.crank ?? 0}:${st.spin ?? 0}:${st.blur ? 1 : 0}${st.parked ? 1 : 0}${st.fallen ? 1 : 0}${st.lit ? 1 : 0}${st.shadow ? 1 : 0}`;
+    return `cycle:${id}:${view}`;
+  }
+
+  frame(look: CycleLook, view: CycleView, st: CycleState = {}): CycleFrame {
+    const key = `${this.key(look, view)}:${st.crank ?? 0}:${st.spin ?? 0}:${st.blur ? 1 : 0}${st.parked ? 1 : 0}${st.fallen ? 1 : 0}${st.lit ? 1 : 0}${st.shadow ? 1 : 0}`;
     let frame = this.frames.get(key);
     if (frame) return frame;
     const art = paintCycle(look, view, st);

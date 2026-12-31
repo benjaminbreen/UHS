@@ -45,6 +45,11 @@ export class Maker {
   flowers(at: P3, r: number, n: number, dyes: Tint[]) { for (let i = 0; i < n; i++) { const a = i * 2.4, k = Math.sqrt((i + 0.5) / n); this.ball([0.07, 0.05, 0.07], dyes[i % dyes.length], [at[0] + Math.cos(a) * k * r, at[1] + r * 0.62 * Math.sqrt(1 - k * k * 0.8), at[2] + Math.sin(a) * k * r], 0.35); } return this; }
   /** A mound of round things. */
   heap(at: P3, r: number, size: number, n: number, dyes: Tint[], gloss = 0.5) { for (let i = 0; i < n; i++) { const a = i * 2.4, k = Math.sqrt((i + 0.4) / n); this.ball(size * (0.85 + this.r(i) * 0.3), dyes[Math.floor(this.r(i + 7) * dyes.length)], [at[0] + Math.cos(a) * k * r, at[1] + (1 - k * k) * r * 0.7 + size * 0.5, at[2] + Math.sin(a) * k * r], gloss); } return this; }
+  loaf([x, y, z]: P3, s = 1, crust: Tint = "#d9964a", crumb: Tint = "#f3cf96") {
+    this.ball([0.125 * s, 0.062 * s, 0.082 * s], crust, [x, y + 0.056 * s, z], 0.22);
+    for (let i = -1; i <= 1; i++) this.ball([0.013 * s, 0.01 * s, 0.05 * s], crumb, [x + i * 0.062 * s, y + (0.112 - Math.abs(i) * 0.01) * s, z], 0.1, [0, 0.45, -i * 0.22]);
+    return this;
+  }
   jar(s: number, c: Tint, at: P3 = [0, 0, 0], shape: "jar" | "jug" | "bowl" | "amphora" | "bottle" | "pot" = "jar", gloss = 0.5) {
     const p: Record<string, [number, number][]> = { jar: [[0, 0], [0.5, 0], [0.98, 0.7], [0.92, 1.2], [0.5, 1.56], [0.58, 1.72], [0.46, 1.74], [0.36, 1.5]], jug: [[0, 0], [0.5, 0], [0.82, 0.5], [0.72, 1], [0.34, 1.4], [0.42, 1.72], [0.32, 1.72], [0.24, 1.4]], bowl: [[0, 0], [0.36, 0], [0.42, 0.08], [1, 0.62], [0.92, 0.62], [0.3, 0.14], [0, 0.12]], amphora: [[0, 0], [0.12, 0], [0.7, 1], [0.74, 1.5], [0.3, 2.05], [0.24, 2.5], [0.34, 2.6], [0.2, 2.6]], bottle: [[0, 0], [0.4, 0], [0.42, 0.9], [0.14, 1.3], [0.14, 1.7], [0.19, 1.74], [0, 1.74]], pot: [[0, 0], [0.6, 0], [1, 0.4], [1, 0.8], [0.78, 1.06], [0.9, 1.16], [0.8, 1.16], [0.66, 1]] };
     this.lathe(p[shape], C(c).multiplyScalar(0.84), at, s, gloss, C(c).multiplyScalar(1.08));

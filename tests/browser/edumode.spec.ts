@@ -36,6 +36,7 @@ test("classroom entry requires consent and uploads human game actions", async ({
   await page.getByRole("button", { name: "Tell the narrator" }).click();
   await expect.poll(() => uploads.flatMap((b) => b.events).map((e) => e.kind), { timeout: 15000 })
     .toContain("text");
+  await page.getByRole("button", { name: "Open the side panel", exact: true }).click();
   await page.getByRole("button", { name: "Notebook", exact: true }).click();
   await page.getByLabel("Notebook entry").fill("I noticed the well.");
   await page.getByRole("button", { name: "Save observation" }).click();

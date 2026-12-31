@@ -369,6 +369,7 @@ test.describe("desktop conversation panel", () => {
 
     // Verify pixel look preserves the 7px carpenter frame around .dialogue-foot and keeps dialogue line typography.
     await page.getByRole("button", { name: "Settings" }).click();
+    await page.getByLabel("Interface", { exact: true }).selectOption("classic");
     await page.getByLabel("Story cards").selectOption("pixel");
     await page.keyboard.press("Escape");
     await page.evaluate((id) => {

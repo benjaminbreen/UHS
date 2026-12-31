@@ -161,6 +161,8 @@ export function buildRoom(layout: InteriorLayout): Room {
     stand(s, q.x + O, q.y + O);
     if (f.wall || size.setFromObject(g).max.y > 1.35) { const near = q.side ? (q.side === "w" ? 3 : 1) : SIDES.findIndex(([dx, dy]) => { const cx = dx > 0 ? q.x + q.w : dx < 0 ? q.x - 1 : q.x + q.w / 2, cy = dy > 0 ? q.y + q.d : dy < 0 ? q.y - 1 : q.y + q.d / 2; return !at(Math.floor(cx), Math.floor(cy)); }); if (near >= 0) s.hugs = near; }
   }
+  // The room and its furnishings have their own joined geometry. Their paints are shared.
+  group.addEventListener("removed", () => group.traverse((m) => { if (m instanceof THREE.Mesh) m.geometry.dispose(); }));
   return { group, stands, layout, sides };
 }
 const CUT = "#1d151d", HUNG = /^(window|map|clock|shrine|pegs|plates|horns)$/;

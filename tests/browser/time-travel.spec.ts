@@ -111,7 +111,8 @@ test("a historical journey preserves the original date and connects the family",
   const original = await state();
   expect(original.year).toBe(100);
   expect(original.place).toMatch(/Naples|Neapolis/);
-  await page.getByRole("button", { name: /Change place or time/ }).click();
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  await page.locator(".time-pill").click();
   await page.getByLabel("Exact destination year").fill("900");
   await page.keyboard.press("ArrowRight");
   expect((await state()).year).toBe(100);

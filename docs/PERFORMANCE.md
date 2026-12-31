@@ -82,6 +82,9 @@ tests.
   map shifts the ground it has and samples only the uncovered strip. It
   repaints whole when the world changes, a place comes to life, or the jump is
   longer than the map. The region and full-screen maps always repaint whole.
+  A corner map uses the frame budget only while rebuilding. A full-screen
+  map can paint four-millisecond slices between animation frames, so a slow
+  scene behind it does not hold up the next slice.
 - **Terrain streaming takes what is left of the frame.** The scene calls
   `TerrainStream.update` after Phaser has rendered, with ten milliseconds less
   what the frame has already spent. Streaming gets between half and one and a
@@ -203,6 +206,25 @@ npm run measure:performance -- sample-name
 - `PERF_MEMORY=1 PERF_MOBILE=1 PERF_WORLD="A baker in Paris, 1400 CE"` samples
   phone-sized memory.
 - `PERF_CARD_MS` and `PERF_IDLE_MS` change the holds.
+
+For a fixed walk and repeated room visits, use a production preview with
+the Kyoto dyer. Run each style twice with the same browser and no other
+games running. Change the output name for each run.
+
+```sh
+PERF_WORLD='A dyer in Kyoto, 1350' PERF_URL='http://127.0.0.1:4173/?style=diorama&ui=new&seed=review' \
+  PERF_VISITS=20 PERF_MEMORY=1 PERF_CARD_MS=1200 PERF_IDLE_MS=4000 PERF_FRAMES=120 \
+  npm run measure:performance -- kyoto-diorama-1
+```
+
+The walk starts at 07:10 in the game, after the morning crowd passes.
+After warming the route, `revisits.walk` covers 48 commanded steps across
+the chunk boundary at x = −64. `revisits.rooms` covers repeated visits to
+the same home, with a profile opened every five visits. Sample zero is the
+warm-up. Compare room counts with rooms and street counts with streets.
+Three's geometry and texture counts measure live resources in the main
+renderer. They do not measure GPU bytes or the separate portrait renderer.
+Use the memory samples by phase for the JS heap, including workers.
 
 The harness reads terrain metrics from the Phaser canvas (`data-ready`).
 `readyMs` measures time to terrain readiness and `visibleMs` waits for the

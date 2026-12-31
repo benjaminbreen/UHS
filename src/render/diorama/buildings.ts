@@ -11,8 +11,16 @@ import { hash, seedOf } from "./pixels";
 import { styleFor } from "./traditions";
 import { WORKSITES } from "./worksites";
 
-/** Models in memory, longest unused first. One dropped while still in view is sent to the GPU again. */
-const kits = new Map<string, Kit>(), MOST = 140;
+/** Models in memory, longest unused first. A street can need more than the cache holds. */
+const kits = new Map<string, Kit & { users: number }>(), MOST = 140;
+function trim(limit: number) {
+  for (const [key, kit] of kits) {
+    if (kits.size <= limit) break;
+    if (kit.users) continue;
+    for (const part of [kit, ...kit.turns].flatMap((q) => q.parts)) part.geo.dispose();
+    kits.delete(key);
+  }
+}
 const TURNS: Record<string, number> = { south: 0, east: Math.PI / 2, north: Math.PI, west: -Math.PI / 2 };
 /** The street a building faces, and its plot seen from there. */
 export function siteOf(place: Pick<Place, "sprite" | "w" | "h" | "x" | "y"> & { entrance?: { x: number; y: number } }) {
@@ -34,11 +42,17 @@ export function* house(place: Pick<Place, "sprite" | "w" | "h" | "x" | "y"> & { 
     const w = new Works((seedOf(base) + own * 2741) % 9973);
     if (special) special(w, site); else raise(w, styleFor(site, w), site);
     yield;
-    kit = yield* w.build();
-    for (const [k, old] of kits) { if (kits.size < MOST) break; for (const p of [old, ...old.turns].flatMap((q) => q.parts)) p.geo.dispose(); kits.delete(k); }
+    kit = { ...yield* w.build(), users: 0 };
+    trim(MOST - 1);
   } else kits.delete(key);
   kits.set(key, kit);
   const g = new THREE.Group();
+  g.addEventListener("added", () => { kit.users++; });
+  g.addEventListener("removed", () => {
+    kit.users--;
+    if (kits.size > MOST) trim(MOST);
+    g.traverse((m) => { if (m instanceof THREE.InstancedMesh) m.dispose(); });
+  });
   const hang = (to: THREE.Object3D, parts: Kit["parts"]) => { for (const k of parts) { const m = new THREE.Mesh(k.geo, k.mat); m.castShadow = m.receiveShadow = true; to.add(m); } };
   hang(g, kit.parts);
   g.userData.turns = kit.turns.map(({ at, axis, speed, parts }) => { const o = new THREE.Group(); o.position.copy(at); hang(o, parts); g.add(o); return { o, axis, speed }; });

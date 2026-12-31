@@ -238,7 +238,7 @@ let body: THREE.MeshStandardMaterial | undefined;
 export const dressed = () => (body ??= clay({ vertex: true, gloss: true, snow: false, rim: true, woven: true, double: true }));
 export function studio(renderer: THREE.WebGLRenderer) {
   const pm = new THREE.PMREMGenerator(renderer), room = new RoomEnvironment();
-  const env = pm.fromScene(room, 0.05).texture;
+  const env = pm.fromScene(room, 0.05);
   room.dispose();
   pm.dispose();
   return env;

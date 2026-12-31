@@ -38,6 +38,7 @@ export type PosedFigure = {
   /** Eight-way, clockwise from north. */
   facing: number;
   prop?: string;
+  aboard?: "boat" | "lighter" | "merchant" | "ferry";
   age?: number;
   mood: RestingExpression;
 };

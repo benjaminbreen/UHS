@@ -36,12 +36,19 @@ export function WorldPrompts({ scene, over, lead, nameOf, zoom }: {
   const targets = over.map(([id]) => id).join("|");
   useEffect(() => {
     if (!targets) return;
+    const root = layer.current?.closest(".app");
+    const corner = root?.querySelector<HTMLElement>(".corner-bar");
+    const shortcuts = root?.querySelector<HTMLElement>(".corner-actions");
     let frame = 0;
     const place = () => {
       frame = requestAnimationFrame(place);
       const box = layer.current, world = live.current.scene();
       if (!box) return;
       const pane = { w: box.clientWidth, h: box.clientHeight }, placed: { x: number; y: number; w: number; h: number }[] = [];
+      if (corner && shortcuts && !shortcuts.hidden) {
+        const w = pane.w - corner.getBoundingClientRect().left, h = shortcuts.offsetTop + shortcuts.offsetHeight;
+        placed.push({ x: pane.w - w / 2, y: h, w, h });
+      }
       let loose = 0;
       const z = live.current.zoom, reserve = (at?: { x: number; y: number }) => {
         if (at) placed.push({ x: at.x, y: at.y + BODY.h * z, w: BODY.w * z, h: BODY.h * z });

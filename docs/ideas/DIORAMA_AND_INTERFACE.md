@@ -1,17 +1,17 @@
 # Diorama and the new interface
 
-**Next up is the rest of Stage 5.** The checked items are on the
-`diorama-interaction` branch. Review the folded and open panel at play
-scale before carrying the same controls through the larger screens.
+**Next up is Stage 8.** Review the London bakehouse at play scale before
+extending the approach to Kyoto and Delhi. The checked work is on
+`diorama-interaction`. Stage 7 still needs device testing and a closer look
+at frame times through doors.
 
 A first-time player should be able to tell where and when they are, find
 work, recognize the tools, talk to someone, enter a building and find their
 way back. The same person, doorway or tool should answer in either view.
 
 Keep [one simulation](../ARCHITECTURE.md) and [two independent choices](../GRAPHICS.md#interface-classic-and-new).
-Pixel art stays the default visual style. Stage 6 decides whether New becomes
-the default desktop interface. Keep Classic selectable and retain the phone
-layout. Leave unmodelled spaces and vehicles on the existing pixel fallback.
+Fresh desktop sessions use New with pixel art. Keep Classic selectable and
+retain the phone layout. Unmodelled spaces and vehicles use the pixel fallback.
 
 ## 1. Make the review repeatable
 
@@ -98,7 +98,7 @@ prompt reaches the world. Test actual hit targets and keyboard focus.
 - [x] In `CharacterPanel` and `ProfileScreen`, replace placeholder household
   facts with residence and inventory data. Omit unknowns. Restore expandable
   day and belief evidence, including the claim and its status.
-- [ ] Carry New's typography, spacing, controls and focus behaviour through
+- [x] Carry New's typography, spacing, controls and focus behaviour through
   the existing map, Settings, evening and full-window story cards, one at a time.
 
 **Pass when** a keyboard-only player can find work, inspect an item, check a
@@ -108,31 +108,34 @@ No sticky tab row may cover the entire list.
 
 ## 6. Decide the desktop default
 
-- [ ] Play the opening through the evening in pixels and Diorama. Check
+- [x] Play the opening through the evening in pixels and Diorama. Check
   work, conversation, map, profile, time travel and return to play. Compare
   against Classic on the same seed. Check first load and movement against Stage 1.
-- [ ] Change the fallback in `chosenInterface` and its test only if New passes.
+- [x] Change the fallback in `chosenInterface` and its test only if New passes.
   Preserve explicit Classic choices, one-visit URL overrides and phone behaviour.
 
 **Pass when** a fresh desktop session opens New with pixels, never downloads
 Three.js and can complete the day. A returning Classic player keeps Classic.
 If the layout loses an essential action, keep Classic as default until fixed.
 
+The offline Kyoto review covered both styles through the evening in New,
+plus the same start in Classic. The round trip to 1450 and back restored
+Akiko. Conversation checks cover opening and leaving the card, with live
+dialogue services disabled.
+
 ## 7. Bound the cost of a long 3D session
 
-This can start after Stage 1. Finish it before adding denser models.
-
-- [ ] Finish removing projected coordinates from separately drawn traffic
+- [x] Finish removing projected coordinates from separately drawn traffic
   as its vehicle layers are touched. Use the same centres as the simulation.
-- [ ] Remove Diorama's remaining dependence on blank Phaser images, one
+- [x] Remove Diorama's remaining dependence on blank Phaser images, one
   group at a time. Start with prop identity, then held items, jumps and
   animal actions. Put each fact on the existing stage or pose entry. Drop
   the corresponding offstage image once no reader needs it. Check that
   switching back to pixels mid-action restores the correct pose and item.
-- [ ] Track ownership of room geometry, chunk materials and textures. Dispose
+- [x] Track ownership of room geometry, chunk materials and textures. Dispose
   resources on exit or eviction, retaining shared kits while still in use.
   Check world changes, interrupted builds and repeated style switches.
-- [ ] Compare two identical runs after warm-up. Cross chunk boundaries, revisit
+- [x] Compare two identical runs after warm-up. Cross chunk boundaries, revisit
   the same room 20 times, open profiles and change maps. Record renderer geometry
   and texture counts, frame-time percentiles, hitches and memory separately.
 
@@ -140,9 +143,43 @@ This can start after Stage 1. Finish it before adding denser models.
 rooms draw correctly and pixel play has no new cost. Check WebKit and a real
 iPad separately. Record any hardware still untested. Keep timings out of unit tests.
 
+### Desktop measurements
+
+The Kyoto runs use seed `review`, New, Chrome at 1440×1000 and 2× zoom,
+with a production build. Each crosses the same chunk boundary in both
+directions over 48 steps, then visits home 20 times after a warm-up visit.
+The profile opens every fifth visit. Counts below are for the main renderer.
+The original build is `0fe71d75` with the same sampling and presentation
+checks. Local captures are in `artifacts/performance/kyoto-7-*.json`.
+
+| Diorama measurement | Original | Run 1 | Run 2 |
+|---|---:|---:|---:|
+| Street geometries, warm → final | 264 → 1,448 | 205 → 211 | 205 → 209 |
+| Street textures | 110 → 395 | 79 → 82 | 79 → 82 |
+| Room geometries | 255 → 1,436 | 255 → 257 | 255 → 256 |
+| Room textures | 87 → 369 | 56 → 56 | 56 → 56 |
+| Walk p95 in ms | 32.1 | 30.5 | 27.8 |
+| Walk frames ≥ 24 ms | 43 | 37 | 32 |
+| Room visits p95 in ms | 34.5 | 34.6 | 35.9 |
+| Room visit frames ≥ 24 ms | 131 | 135 | 136 |
+| Sampled JS heap peak including workers, MB | 705 | 701 | 706 |
+
+The pixel comparison uses one visit. A passerby blocked the first attempt,
+so the harness now starts the walk at 07:10. Both pixel samples used this
+start. Walking p95 was 27.9 → 27.4 ms, with 36 → 33 hitches. The single
+room visit was 34.2 → 37.1 ms at p95. Peak JS heap was 1,071 → 1,085 MB.
+The earlier Diorama runs used the same route before adding the clock wait.
+Compare like styles only.
+
+Resource counts settle. Door transitions still hitch. Measure the first
+frame inside and the first frame back outside separately before changing
+what stays resident. GPU bytes were not measured. Time travel to 1450 and
+back was a separate functional check. WebKit stopped before the game loaded,
+and a physical iPad is untested.
+
 ## 8. Make work and its consequences recognizable
 
-- [ ] Start with the London bakehouse. Replace `fixture: tables` in
+- [x] Start with the London bakehouse. Replace `fixture: tables` in
   `diorama/furnish.ts` with a choice driven by the room's stock and fixture
   variant, as in `interiors/pixel.ts`. Use the [existing props](../PROPS.md#one-system-for-every-interior)
   for actions and state. Model the oven once, at the tile where it is used.

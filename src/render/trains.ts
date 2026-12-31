@@ -1,3 +1,4 @@
+import type { VehicleFrame } from "./vehicles";
 import Phaser from "phaser";
 import { ensureSmoke } from "./smoke";
 import { wind } from "./wind";
@@ -49,6 +50,7 @@ export class TrainLayer {
     lamps: number,
     ear: { x: number; y: number },
     people: readonly { x: number; y: number }[] = [],
+    stage?: VehicleFrame[],
   ) {
     this.lamps = lamps;
     this.ear = ear;
@@ -60,7 +62,7 @@ export class TrainLayer {
         if (!runs) this.runs.set(key, (runs = timetable(seed, key, setting, line)));
         const active = trainsAt(line, runs, clock);
         for (const train of active) {
-          this.drawTrain(line, train, seen, view, tint, now, freeze);
+          this.drawTrain(line, train, seen, view, tint, now, freeze, stage);
           if (freeze || train.speed <= 0.01) continue;
           const across = trackCentre(line, train.run.track);
           const alongX = line.axis === "x";
@@ -104,7 +106,7 @@ export class TrainLayer {
             }
           }
         }
-        this.drawSignals(key, line, runs, clock, setting.year, seen, tint);
+        if (!stage) this.drawSignals(key, line, runs, clock, setting.year, seen, tint);
         if (!freeze) this.listen(line, runs, clock);
       }
     gameAudio()?.setRail(
@@ -135,6 +137,7 @@ export class TrainLayer {
     tint: number,
     now: number,
     freeze: boolean,
+    stage?: VehicleFrame[],
   ) {
     const { run, head } = train;
     const across = trackCentre(line, run.track) * 16;
@@ -156,16 +159,23 @@ export class TrainLayer {
       const y1 = alongX ? across + 8 : hi;
       const y0 = y1 - (alongX ? part.sideHeight : hi - lo + part.height);
       if (x1 < view.x - 32 || x0 > view.right + 32 || y1 < view.y - 32 || y0 > view.bottom + 200) continue;
-      seen.add(id);
       // Wheels turn with the distance run, not the clock, so a standing
       // train's rods stand still.
       const step = part.kind === "steam" ? 23 : 9;
       const turn = ((Math.floor((run.dir * head * 16) / step) % 4) + 4) % 4;
       const frame = alongX
         ? `train-${run.set}-${key}-${turn}`
-        : part.kind === "steam"
+        : stage || part.kind === "steam"
           ? `train-${run.set}-${key}-top-${run.dir > 0 ? "s" : "n"}`
           : `train-${run.set}-${key}-top`;
+      if (stage) {
+        const middle = (front + back) / 32;
+        const x = alongX ? middle : across / 16, y = alongX ? across / 16 : middle;
+        stage.push({ id, frame, x, y, flip: alongX && run.dir < 0 });
+        if (part.smoke && !freeze) this.exhaust(id, part.steam, x * 16, y * 16, train.speed, now, undefined, tint);
+        continue;
+      }
+      seen.add(id);
       let image = this.cars.get(id);
       if (!image) {
         image = this.scene.add.image(0, 0, this.texture(frame), frame).setOrigin(0, 1);
@@ -271,19 +281,20 @@ export class TrainLayer {
   /** A puff from the chimney: often and hard while working, a lazy wisp
    * when standing. Puffs stay where they were let go, so a moving engine
    * leaves its trail lying along the line behind it. */
-  private exhaust(id: string, steam: boolean, x: number, y: number, speed: number, now: number, depth: number, tint: number) {
+  private exhaust(id: string, steam: boolean, x: number, y: number, speed: number, now: number, depth: number | undefined, tint: number) {
     // Four beats a turn of the wheels: slow as it starts, a patter at speed.
     const every = steam ? (speed > 0.03 ? Math.max(110, Math.min(900, 90 / speed)) : 700) : 900;
     const last = this.lastPuff.get(id) ?? 0;
     if (now - last < every) return;
     this.lastPuff.set(id, now);
-    const key = ensureSmoke(this.scene);
-    const image = this.scene.add.image(x, y, key, "0").setDepth(depth).setTint(tint);
     if (steam && speed > 0.03) {
       const near = Math.max(0, 1 - Math.hypot(x / 16 - this.ear.x, y / 16 - this.ear.y) / 40);
       const pan = Math.max(-1, Math.min(1, (x / 16 - this.ear.x) / 20));
       if (near > 0) void gameAudio()?.sound(railSounds.chuff(near, Math.min(1, 1.2 - speed)), "train-chuff", pan);
     }
+    if (depth === undefined) return;
+    const key = ensureSmoke(this.scene);
+    const image = this.scene.add.image(x, y, key, "0").setDepth(depth).setTint(tint);
     this.puffs.push({ image, born: now, x, y, drift: (Math.random() - 0.5) * 6, life: steam ? 2600 : 1600 });
   }
 

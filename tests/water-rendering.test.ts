@@ -235,7 +235,7 @@ it.each([["clinker",0],["wasen",0],["wasen",.5],["wasen",.99],["papyrus",0],["pa
       setOriginFromFrame:()=>im,setTint:()=>im,destroy:vi.fn()};
     images.push(im);return im;
   }}};
-  const craft=new Watercraft(scene as any,()=>"boats"),person={x:100,y:200,depth:50,width:80,height:80,setData:vi.fn(),setOrigin:vi.fn()} as any;
+  const craft=new Watercraft(scene as any,()=>"boats"),person={x:100,y:200,depth:50,width:80,height:80,setOrigin:vi.fn()} as any;
   for(let facing=0;facing<8;facing++){
     craft.update(person,"boat",0xffffff,false,facing,model,variation);
     expect(images).toHaveLength(2);
@@ -251,7 +251,6 @@ it.each([["clinker",0],["wasen",0],["wasen",.5],["wasen",.99],["papyrus",0],["pa
   craft.placeCrew(person);
   expect(person.setOrigin).toHaveBeenLastCalledWith(.5,1);
   expect(images.every(im=>!im.visible)).toBe(true);
-  expect(person.setData).toHaveBeenLastCalledWith("aboard",false);
   craft.dispose();
   expect(images.every(im=>im.destroy.mock.calls.length===1)).toBe(true);
   expect(mooredBoatFrame("worksite-fishing-boat-east")).toBe("boat-clinker-2");

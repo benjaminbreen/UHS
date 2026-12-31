@@ -11,18 +11,20 @@ describe("the choice of interface", () => {
     vi.stubGlobal("localStorage", { getItem: (key: string) => (key === INTERFACE_KEY ? (kept ?? null) : null) });
   };
   afterEach(() => vi.unstubAllGlobals());
-  it("is Classic until someone chooses", () => {
+  it("defaults to New without a valid choice", () => {
     visit("");
-    expect(chosenInterface()).toBe("classic");
+    expect(chosenInterface()).toBe("new");
     visit("", "nonsense");
-    expect(chosenInterface()).toBe("classic");
+    expect(chosenInterface()).toBe("new");
   });
   it("keeps the choice, and lets a link overrule it for one visit", () => {
     visit("", "new");
     expect(chosenInterface()).toBe("new");
     visit("?ui=classic", "new");
     expect(chosenInterface()).toBe("classic");
-    visit("?ui=new&style=pixel");
+    visit("", "classic");
+    expect(chosenInterface()).toBe("classic");
+    visit("?ui=new&style=pixel", "classic");
     expect(chosenInterface()).toBe("new");
   });
 });

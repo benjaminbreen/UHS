@@ -494,6 +494,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   const modal = panel === "world" ? "world" : visit ? "visit" : panel;
   const dismiss = () => {
     if (modal === "visit" && visit) runtime.visitChoice(visit, "leave");
+    if (modal === "map") runtime.rail = undefined;
     setDialogueActorId(null);
     setModal(null);
   };
@@ -513,7 +514,9 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     const panel = modalPanel.current;
     if (!panel) return;
     const previous = document.activeElement as HTMLElement | null;
-    panel.querySelector<HTMLButtonElement>(modal === "visit" ? ".visit-leave" : ".close-modal, .splash-return")?.focus({ preventScroll: true });
+    const fresh = panel.closest('[data-interface="new"]');
+    const firstControl = modal === "visit" ? ".visit-leave" : modal === "evening" ? ".inn-slumber, .evening-sleep" : ".close-modal, .splash-return";
+    panel.querySelector<HTMLElement>(firstControl)?.focus({ preventScroll: true });
     const trap = (event: KeyboardEvent) => {
       if (event.key !== "Tab") return;
       const controls = [...panel.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href], [tabindex="0"]')]
@@ -523,7 +526,16 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     };
     panel.addEventListener("keydown", trap);
-    return () => { panel.removeEventListener("keydown", trap); previous?.focus({ preventScroll: true }); };
+    return () => {
+      panel.removeEventListener("keydown", trap);
+      if (!fresh) return previous?.focus({ preventScroll: true });
+      // Wait until the workspace has lost its inert attribute.
+      queueMicrotask(() => {
+        if (document.activeElement !== document.body) return;
+        previous?.focus({ preventScroll: true });
+        if (document.activeElement === document.body) mount.current?.focus({ preventScroll: true });
+      });
+    };
   }, [modal]);
   useLayoutEffect(() => {
     if (modal === "visit") modalPanel.current?.querySelector<HTMLButtonElement>(".visit-leave")?.focus({ preventScroll: true });
@@ -596,9 +608,21 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   };
   const [promptIdx, setPromptIdx] = useState(0);
   const [settingsTab, setSettingsTab] = useState("Display");
+  const settingsSections = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { if (settingsSections.current) settingsSections.current.scrollTop = 0; }, [settingsTab]);
   const [dollArt, setDollArt] = useState<DollStyle>(dollStyle);
   const [interfaceId, setInterfaceId] = useState(chosenInterface);
   const newUi = interfaceId === "new" && !phone;
+  const moveSwatch = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!newUi || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+    const group = [...event.currentTarget.querySelectorAll("button")];
+    const index = group.indexOf(event.target as HTMLButtonElement);
+    if (index < 0) return;
+    event.preventDefault();
+    const next = group[(index + (event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1) + group.length) % group.length];
+    next.focus();
+    next.click();
+  };
   const [linkStatus, setLinkStatus] = useState("");
   useEffect(() => {
     const setting = obs.manifest.setting;
@@ -1227,7 +1251,9 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   const dockMap = useCallback((button: HTMLButtonElement | null) => {
     if (!button || !mapHost) return;
     button.prepend(mapHost);
-    return () => mapHost.remove();
+    // Portal clicks bypass the React button. Keep hover events on the canvas.
+    mapHost.onclick = () => setModal("map");
+    return () => { mapHost.onclick = null; mapHost.remove(); };
   }, [mapHost]);
   const opener = useRef<HTMLElement | null>(null);
   const unfolded = useRef(false);
@@ -1358,6 +1384,8 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
         runtime.stop();
         return;
       }
+      const shortcut = newUi && e.key.length === 1 && e.code !== "Space" && e.target instanceof HTMLButtonElement &&
+        e.target.closest(".corner-actions, .face, .face-key, .round-map, .world-prompt");
       if (
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLTextAreaElement ||
@@ -1367,7 +1395,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
         overlay.blocked ||
         document.querySelector('[data-modal="true"], [data-world-input-blocked="true"]') ||
         (e.target instanceof HTMLElement &&
-          (e.target.isContentEditable || e.target.tagName === "BUTTON")) ||
+          (e.target.isContentEditable || (e.target.tagName === "BUTTON" && !shortcut))) ||
         e.metaKey ||
         e.ctrlKey ||
         e.altKey
@@ -2814,7 +2842,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                 />
               </div>
               <div>
-                <h1>{p.name}</h1>
+                <h1 data-long={newUi && p.name.length > 16 ? "" : undefined} title={p.name}>{p.name}</h1>
                 <div className="role">
                   {p.role}
                   {playerSex === "female" && (
@@ -3436,6 +3464,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       {modal === "time" && <TimeModal runtime={runtime} aim={timeAim} onClose={() => setModal(null)} onNewWorld={openWorld} />}
       {modal === "evening" && evening && (
         <EveningLedger
+          panelRef={newUi ? modalPanel : undefined}
           runtime={runtime}
           evening={evening}
           onClose={() => setModal(null)}
@@ -3869,7 +3898,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
             )}
             {modal === "lift" && <TowerSection runtime={runtime} onClose={() => setModal(null)} />}
             {modal === "map" && (
-              <MapModal runtime={runtime} onClose={() => { runtime.rail = undefined; setModal(null); }} />
+              <MapModal runtime={runtime} fresh={newUi} onClose={dismiss} />
             )}
             {modal === "settings" && (
               <>
@@ -3921,6 +3950,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                     ),
                   )}
                 </div>
+                <div className="settings-sections" ref={settingsSections}>
                 <div
                   role="tabpanel"
                   id="settings-panel-Developer"
@@ -4389,7 +4419,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                   {!phone && <div className="settings-row">
                     <span>
                       Interface
-                      <small> New keeps the screen clear: a portrait and the sky in the corner, and Tab for the panel. Experimental</small>
+                      <small> New starts with a portrait in the corner. Press Tab to open the panel.</small>
                     </span>
                     <select
                       aria-label="Interface"
@@ -4467,12 +4497,13 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                   </div>
                   <div className="settings-row">
                     <span>Accent</span>
-                    <div className="swatches" role="radiogroup" aria-label="Accent colour">
+                    <div className="swatches" role="radiogroup" aria-label="Accent colour" onKeyDown={moveSwatch}>
                       {ACCENTS.map((a) => (
                         <button
                           key={a.id}
                           role="radio"
                           aria-checked={accent === a.id}
+                          tabIndex={newUi && accent !== a.id ? -1 : 0}
                           aria-label={a.name}
                           data-tip={a.name}
                           data-culture={a.id === "culture" || undefined}
@@ -4491,12 +4522,13 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                   </div>
                   <div className="settings-row">
                     <span>Palette</span>
-                    <div className="swatches" role="radiogroup" aria-label="Palette">
+                    <div className="swatches" role="radiogroup" aria-label="Palette" onKeyDown={moveSwatch}>
                       {BACKGROUNDS.map((b) => (
                         <button
                           key={b.id}
                           role="radio"
                           aria-checked={background === b.id}
+                          tabIndex={newUi && background !== b.id ? -1 : 0}
                           aria-label={b.name}
                           data-tip={b.name}
                           data-bg
@@ -4535,6 +4567,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                   <div className="settings-row">
                     <span>Model</span>
                     <select
+                      aria-label="Narrator model"
                       value={provider}
                       onChange={(e) => {
                         const next = e.target.value as typeof provider;
@@ -4685,6 +4718,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                   <small>
                     Original pixel art · Universal History Simulator
                   </small>
+                </div>
                 </div>
               </>
             )}

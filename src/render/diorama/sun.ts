@@ -51,7 +51,7 @@ export function skylight(renderer: THREE.WebGLRenderer) {
   dome.setAttribute("color", new THREE.BufferAttribute(c, 3)); s.add(new THREE.Mesh(dome, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
   const pane = (w: number, h: number, x: number, y: number, z: number, hue: string, k: number) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(hue).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); };
   pane(9, 7, 9, 11, 0, "#fff0d2", 17); pane(14, 2.2, -13, 6, 0, "#b9d4ff", 5); pane(3, 3, 3, 15, 7, "#ffffff", 9);
-  const pm = new THREE.PMREMGenerator(renderer), map = pm.fromScene(s, 0.03).texture;
+  const pm = new THREE.PMREMGenerator(renderer), map = pm.fromScene(s, 0.03);
   pm.dispose(); s.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } });
   return map;
 }

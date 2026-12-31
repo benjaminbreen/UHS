@@ -331,7 +331,7 @@ test.describe("private visits", () => {
       s.lifeAim = { id: "kin", text: "Keep in touch.", subjects: [another.id, host.id], step: { type: "talk", actor: host.id, text: `Speak with ${host.name}.`, done: false } };
       r.emit();
     }, host);
-    await page.getByRole("tab", { name: "Today" }).click();
+    await page.getByRole("button", { name: "Today", exact: true }).click();
     await page.locator(".aim-action").filter({ hasText: `Find ${host.name}` }).click();
     await expect(dialog).toBeVisible();
     expect(await page.evaluate(() => (window as any).__uhs.engine.state.lifeAim.step.done)).toBe(false);

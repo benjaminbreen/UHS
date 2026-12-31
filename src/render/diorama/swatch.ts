@@ -5,7 +5,10 @@ export type Swatch = { map: THREE.Texture; relief: THREE.Texture };
 const SIZE = 512;
 let painter: THREE.WebGLRenderer | undefined;
 /** The renderer swatches are painted with. Without one, as in tests, they are blank. */
-export const paintWith = (r: THREE.WebGLRenderer) => { painter = r; };
+export const paintWith = (r: THREE.WebGLRenderer) => {
+  painter = r;
+  return () => { if (painter === r) painter = undefined; };
+};
 
 const TOOLS = `precision highp float; varying vec2 vUv;
   float hash(vec2 p, float s) { p = fract(p * vec2(0.1031, 0.1030) + s * 0.0713); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.31 + p.y); }

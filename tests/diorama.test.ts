@@ -1,8 +1,9 @@
 import { FreeWalk } from "../src/render/free-walk";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { armours, bags, beardStyles, beltStyles, earOrnaments, faceMarks, footwear, garments, hairdresses, hairOrnaments, hairStyles, headLoads, headwear, leggings, makeups, masks, motifs, neckStyles, neckwear, shields, sidearms, silhouettes, trimPatterns, type CharacterAppearance, type HurtLook } from "../src/core/character";
 import type { TopographyCell } from "../src/core/topography";
+import type { Place } from "../src/core/types";
 import { buildingModels } from "../src/content/graphics/models";
 import { faunaStates } from "../src/core/fauna";
 import { faunaProfiles } from "../src/content/fauna";
@@ -12,11 +13,15 @@ import { buildCliffs } from "../src/render/diorama/cliffs";
 import { strew } from "../src/render/diorama/shores";
 import { masonry, type EdgeStyle } from "../src/content/settlements/terraces";
 import type { WorldSetting } from "../src/content/geography/types";
-import { buildGround, depthInto, elevation, surfaceHeight, swardOf, TIER, WATERLINE } from "../src/render/diorama/ground";
+import { buildGround, depthInto, disposeChunk, elevation, surfaceHeight, swardOf, TIER, WATERLINE } from "../src/render/diorama/ground";
 import props from "../src/content/graphics/props.json" with { type: "json" };
 import type { StreetStroke } from "../src/world/v3/street-geometry";
 import { MOTORS, shell } from "../src/render/diorama/motors";
 import { mover } from "../src/render/diorama/movers";
+import { crewPlace, VehicleLayer, type VehicleFrame } from "../src/render/vehicles";
+import type { Vehicle } from "../src/world/v3/conveyances";
+import { HarborLayer } from "../src/render/harbor";
+import { containerMove } from "../src/world/v3/harbor";
 import { buildStreets, KERB } from "../src/render/diorama/streets";
 import { walkHeight, wallPiece } from "../src/render/diorama/walls";
 import { Glide } from "../src/render/diorama/glide";
@@ -41,7 +46,8 @@ import { itemColors } from "../src/render/item-art";
 import { portableProps } from "../src/render/characters/props";
 import { defaultLiveGraphicsSettings } from "../src/render/live-graphics";
 import { poses } from "../src/render/characters/poses";
-import type { InteriorLayout } from "../src/world/interior";
+import { buildInterior, type InteriorLayout } from "../src/world/interior";
+import { furnish } from "../src/render/diorama/furnish";
 import type { Kind, Prop, RoomParams } from "../src/render/interiors/room";
 
 const finite = (o: THREE.Object3D | THREE.BufferGeometry) => {
@@ -238,6 +244,19 @@ describe("diorama view", () => {
     expect(Object.keys(ALTARS).filter((k) => row(k) === church).sort()).toEqual(["baroque", "gothic", "romanesque", "screen-iconostasis", "screen-templon"]);
     expect(Object.keys(ALTARS).filter((k) => row(k) === CENTRES.length - 1)).toEqual(["dais-plain"]);
   });
+  it("puts the hot oven on the London bakehouse's working tiles", () => {
+    const layout = buildInterior({ id: "t-baker", name: "Bakehouse", access: "public", claim: "landscape" } as Place, { lon: -0.1, lat: 51.5, year: 1650, settlement: "city" }, { ownerRole: "Baker" });
+    const f = layout.furniture.find((p) => p.def === "room-bread-oven")!;
+    const s = buildRoom(layout).stands.find((p) => p.q.id === f.propId)!;
+    expect(s.group.position.toArray()).toEqual([f.pos.x + f.size[0] / 2, 0, f.pos.y + f.size[1] / 2]);
+    expect(s.q.on && s.fire?.visible).toBe(true);
+    expect(s.hugs).toBeUndefined();
+    expect(s.light).toBeDefined();
+    const p = layout.plan.rooms[s.q.room ?? 0];
+    for (const fixture of ["press", "metate", "steamer", "tannur"])
+      expect(furnish(s.q, { ...p, styles: { ...p.styles, fixture } }).fires.length).toBe(fixture === "tannur" ? 1 : 0);
+    expect(furnish({ ...s.q, item: "quirk:birdcage" }, p).fires).toHaveLength(0);
+  });
   it("furnishes a room with every kind of piece", () => {
     const kinds: Kind[] = ["door", "window", "hearth", "shelf", "tapestry", "pegs", "plates", "map", "shrine", "horns", "dresser", "loom", "spinwheel", "basket", "bolts", "vat", "counter", "jars", "crate", "sacks", "throw", "claybin", "potrack", "desk", "scrolls", "firewood", "broom", "bed", "mat", "boxbed", "chest", "table", "stool", "lowtable", "cushions", "divan", "plant", "lamp", "lantern", "rug", "cat", "nestbox", "roost", "stall", "manger", "firepit", "irori", "brazier", "stove", "pole", "ladder", "quern", "hides", "coolamon", "screen", "fountain", "pack", "armchair", "sofa", "radio", "range", "icebox", "tv", "fridge", "cooker", "sink", "clock", "elevator", "clutter", "frame", "bar", "casks", "bench", "settle", "tankards", "tally", "ledge", "pool", "slab", "basin", "altar", "pew", "prayer", "font", "stock", "shopcounter", "fixture", "anvil", "machine", "furnace", "tapers", "display", "well"];
     const w = 12, d = 9, params = { seed: 1, w, d, wall: "#d7c49e", trim: "#6b4a30", floor: "#c6b07c", wood: "#9a7a52", accent: "#4d6a4a", wallPattern: "mud", floorPattern: "plank" } as RoomParams;
@@ -251,12 +270,87 @@ describe("diorama view", () => {
     expect(up(0, 1)).toEqual([1, 1, 0, 1]);
     expect(up(0, -1)).toEqual([0, 1, 1, 1]);
     expect(up(Math.SQRT1_2, Math.SQRT1_2)).toEqual([1, 0, 0, 1]);
+    const geometries = new Set<THREE.BufferGeometry>();
+    room.group.traverse((m) => {
+      if (!(m instanceof THREE.Mesh)) return;
+      geometries.add(m.geometry);
+      m.geometry.addEventListener("dispose", () => geometries.delete(m.geometry));
+    });
+    new THREE.Scene().add(room.group).remove(room.group);
+    expect(geometries.size).toBe(0);
+  });
+  it("releases each animal's bone texture without discarding the shared body", () => {
+    const a = creature("horse", "horse", 1), b = creature("horse", "horse", 1);
+    const horse = a.group.getObjectByProperty("isSkinnedMesh", true) as THREE.SkinnedMesh;
+    expect((b.group.getObjectByProperty("isSkinnedMesh", true) as THREE.SkinnedMesh).geometry).toBe(horse.geometry);
+    horse.skeleton.computeBoneTexture();
+    expect(horse.skeleton.boneTexture).toBeTruthy();
+    const discarded = vi.fn();
+    horse.geometry.addEventListener("dispose", discarded);
+    new THREE.Scene().add(a.group, b.group).remove(a.group);
+    horse.geometry.removeEventListener("dispose", discarded);
+    expect(horse.skeleton.boneTexture).toBeNull();
+    expect(discarded).not.toHaveBeenCalled();
+  });
+  it("releases the ground's two paving masks and street geometry, keeping shared moulds", () => {
+    const make = buildGround(() => ({ height: 0, surface: "gravel", feature: "paving", streetMaterial: "slab" }), 0, 0, "summer");
+    let step = make.next();
+    while (!step.done) step = make.next();
+    const group = step.value, soil = group.getObjectByName("ground") as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+    const kerb = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()), tree = new THREE.InstancedMesh(new THREE.BoxGeometry(), kerb.material, 1);
+    group.add(kerb, tree, new THREE.Group().add(new THREE.Mesh(tree.geometry, kerb.material)));
+    const owned = vi.fn(), shared = vi.fn();
+    soil.geometry.addEventListener("dispose", owned);
+    soil.material.addEventListener("dispose", owned);
+    kerb.geometry.addEventListener("dispose", owned);
+    tree.addEventListener("dispose", owned);
+    tree.geometry.addEventListener("dispose", shared);
+    kerb.material.addEventListener("dispose", shared);
+    const textures = vi.spyOn(THREE.DataTexture.prototype, "dispose");
+    try {
+      disposeChunk(group);
+      expect(textures).toHaveBeenCalledTimes(2);
+    } finally { textures.mockRestore(); }
+    expect(owned).toHaveBeenCalledTimes(4);
+    expect(shared).not.toHaveBeenCalled();
   });
   it("has a model for plants, props, animals and vehicles without their art", () => {
     for (const n of ["nature-oak", "nature-sugi", "nature-bamboo-clump", "nature-date-palm", "grass-tuft", "rock", "nature-understory-fungi", "nature-hazel"]) for (const g of plantMould(n, undefined, 0)!.parts) finite(g);
     for (const n of ["study-propb-crate-0", "study-propb-pitch-roman-3", "study-propb-farm-cart-0", "study-propb-framed-well-0", "study-propb-lantern-post-1", "study-prop-stick-0", "study-propb-flower-tub-0", "study-classical-fountain", "fire", "gate", "boat-clinker", "never-heard-of-it"]) for (const p of thing(n, undefined)) finite(p.geo);
     for (const s of ["horse", "sheep", "chicken", "unknown"]) finite(creature(s, s, 1).group);
     for (const n of ["vehicle-sedan-1968-1-ne", "vehicle-ox-plough-0-e", "boat-clinker-3-back", "train-blue-coach0-1"]) for (const p of mover(n)!.model) finite(p.geo);
+  });
+  it("places carts and ships from their routes without a sprite or a ground projection", () => {
+    const stage: VehicleFrame[] = [], view = { x: 0, y: 0, top: 0, left: 0, right: 960, bottom: 720 } as never;
+    const unused = (): never => { throw Error("requested pixel art"); };
+    const carts = new VehicleLayer(undefined as never, unused);
+    const plough: Vehicle = {
+      id: "plough", conveyance: "plough", model: "ox-plough", gait: "walk", label: "", doing: "", crew: [], rowLength: 1,
+      path: [{ x: 8, y: 12 }, { x: 9, y: 12 }], loop: false, phase: 0, speed: 1, waits: [0, 0],
+    };
+    carts.update([plough], () => 0.25, unused, 0, view, 0, unused, [], 0, false, () => 0, unused, stage);
+    expect(stage[0]).toMatchObject({ id: "plough", x: 8.75, y: 12.5 });
+    const seat = (facing: number) => crewPlace(plough, { facing, x: 0, y: 0, depth: 0 }, 0)!;
+    expect(seat(0).tileDY).toBeCloseTo(1.95);
+    expect(seat(2).tileDX).toBeCloseTo(-1.95);
+    expect(mover(stage[0].frame)?.yaw).toBeCloseTo(Math.PI / 2);
+    const harbor = new HarborLayer(undefined as never, unused);
+    const terminal = { x: 20, y: 20, name: "port", automated: true, yard: { x: 0, y: 0, w: 1, h: 1 }, store: "", manifest: "" };
+    const clock = 1312, { ship } = containerMove(clock);
+    harbor.update(undefined, undefined, clock, 0, view, [], [], 0, undefined, undefined, terminal, 0, 0, stage);
+    expect(stage).toHaveLength(2);
+    expect(stage[1].x).toBeCloseTo(20.5 + ship.x);
+    expect(stage[1].y).toBeCloseTo(20.5 + ship.y - 55 / 16);
+    expect(mover(stage[1].frame)?.yaw).toBeCloseTo(Math.PI - ship.heading * Math.PI / 4);
+    const anchor = { x: 21, y: 16 };
+    const port = { site: "quay", cargo: "grain", outward: { x: 0, y: 1 }, anchor, shore: anchor, landing: anchor, store: anchor, radius: 5, reach: 6, porterPath: [] };
+    const boat = { id: "ship", sprite: "harbor-dhow-1-0", vessel: { form: "merchant", site: port.site, skipper: "pilot", finish: 1 } };
+    stage.length = 0;
+    harbor.update(undefined, undefined, 2455, 0, view, [boat as never], [], 0, port, boat.id, undefined, 0, 0, stage);
+    const helm = harbor.pilotSeat("player")!.at!;
+    expect(Math.hypot(helm.x + 0.5 - stage[0].x, helm.y + 0.5 - stage[0].y)).toBeCloseTo(Math.hypot(87 * 0.8, 6) / 16);
+    harbor.update(undefined, undefined, clock, 0, view, [], [], 0, undefined, undefined, undefined, 0, 0, stage);
+    expect(harbor.pilotSeat("player")).toBeUndefined();
   });
   it("has a model for everything that rolls or floats", () => {
     const look = (kind: string) => `cycle:${JSON.stringify({ kind, paint: "#2f4a3a", accent: "#b83a36", tyre: "black", saddle: "#6b4226" })}:side:0:u`;

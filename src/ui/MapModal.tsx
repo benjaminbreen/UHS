@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Amphora, Beef, Crosshair, Droplet, Fish, Gem, Minus, Mountain, Pickaxe, Plus, Sprout, TreePine, Wheat, type LucideIcon } from "lucide-react";
 import type { Runtime } from "../runtime/session";
 import type { Point } from "../core/types";
@@ -36,7 +36,7 @@ const railTime = (hours: number) => {
   return m < 60 ? `About ${m} minutes` : `About ${Math.floor(m / 60)} hour${m >= 120 ? "s" : ""}${m % 60 ? ` ${m % 60} minutes` : ""}`;
 };
 
-export function MapModal({ runtime, onClose }: { runtime: Runtime; onClose: () => void }) {
+export function MapModal({ runtime, fresh = false, onClose }: { runtime: Runtime; fresh?: boolean; onClose: () => void }) {
   const world = runtime.engine.world;
   const pack = world.pack;
   const player = runtime.engine.state.player.pos;
@@ -75,6 +75,21 @@ export function MapModal({ runtime, onClose }: { runtime: Runtime; onClose: () =
     .sort((a, b) => a.metres - b.metres);
   const selected = settlements.find((s) => s.id === (chosen ?? hover));
   const card = settlements.find((s) => s.id === chosen);
+  const detail = useRef<HTMLDivElement>(null);
+  const clearDetail = () => { setChosen(undefined); setDestination(undefined); };
+  const scale = (world: boolean) => {
+    if (fresh && earth !== world) clearDetail();
+    setEarth(world);
+  };
+  useLayoutEffect(() => {
+    const panel = detail.current;
+    if (!fresh || !panel) return;
+    const previous = document.activeElement as HTMLElement | null;
+    panel.focus({ preventScroll: true });
+    return () => {
+      if (document.activeElement === document.body || panel.contains(document.activeElement)) previous?.focus({ preventScroll: true });
+    };
+  }, [fresh, chosen, destination]);
 
   const toWorld = (el: HTMLElement, clientX: number, clientY: number) => {
     const r = el.getBoundingClientRect();
@@ -215,6 +230,16 @@ export function MapModal({ runtime, onClose }: { runtime: Runtime; onClose: () =
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (fresh && (e.metaKey || e.ctrlKey || e.altKey)) return;
+      if (fresh && (e.key === "Escape" || e.key.toLowerCase() === "m")) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!e.repeat) {
+          if (e.key === "Escape" && detail.current) clearDetail();
+          else onClose();
+        }
+        return;
+      }
       if (earth || (e.target as HTMLElement).closest?.("input, textarea")) return;
       const step = span / 6;
       const moves: Record<string, [number, number]> = {
@@ -229,8 +254,8 @@ export function MapModal({ runtime, onClose }: { runtime: Runtime; onClose: () =
       else if (e.key.toLowerCase() === "p" && regional) togglePeriod();
       else if (e.key.toLowerCase() === "l" && regional) setLens(lens === "none" ? "resources" : lens === "resources" ? "trade" : lens === "trade" ? "prices" : "none");
     };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
+    window.addEventListener("keydown", key, fresh);
+    return () => window.removeEventListener("keydown", key, fresh);
   });
 
   const nice = [50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000];
@@ -253,7 +278,7 @@ export function MapModal({ runtime, onClose }: { runtime: Runtime; onClose: () =
       }),
     };
   })();
-  const journey = destination && <div className="map-journey">
+  const journey = destination && <div ref={detail} tabIndex={fresh ? -1 : undefined} className="map-journey" aria-live="polite">
     {!plan ? <span>Finding the road…</span> : <>
       <strong>{plan.name}</strong>
       {plan.error ? <span>{plan.error}</span> : plan.hours !== undefined ? <span>
@@ -286,8 +311,8 @@ export function MapModal({ runtime, onClose }: { runtime: Runtime; onClose: () =
           onClick={() => setLens(lens === l ? "none" : l)}>{l === "resources" ? "Resources" : l === "trade" ? "Trade" : "Prices"}</button>)}
       </div>}
       {regional && <div className="map-toggle" role="group" aria-label="Map scale">
-        <button aria-pressed={!earth} onClick={() => setEarth(false)}>Region</button>
-        <button aria-pressed={earth} onClick={() => setEarth(true)}>Earth</button>
+        <button aria-pressed={!earth} onClick={() => scale(false)}>Region</button>
+        <button aria-pressed={earth} onClick={() => scale(true)}>Earth</button>
       </div>}
     </header>
     <div className="map-body">
@@ -295,7 +320,7 @@ export function MapModal({ runtime, onClose }: { runtime: Runtime; onClose: () =
         {earth && setting ? (
           <>
             <ArrivalMap lon={lonLat.lon} lat={lonLat.lat} year={setting.year} place={setting.location}
-              pick={destination} onPick={setDestination} />
+              keyboard={fresh} pick={destination} onPick={setDestination} />
             {destination ? journey : <p className="map-journey-hint">Choose a destination to plan a journey</p>}
           </>
         ) : <>
@@ -323,6 +348,7 @@ export function MapModal({ runtime, onClose }: { runtime: Runtime; onClose: () =
               const r = e.currentTarget.getBoundingClientRect();
               const reach = (span / r.width) * 18;
               const hit = settlements.find((s) => Math.hypot(s.x - at.x, s.y - at.y) < reach);
+              if (fresh) setDestination(undefined);
               setChosen(hit?.id);
             }}
             onPointerCancel={() => { drag.current = undefined; }}
@@ -405,7 +431,7 @@ export function MapModal({ runtime, onClose }: { runtime: Runtime; onClose: () =
               </>}
           </div>}
           {journey}
-          {card && <div className="map-card" style={toScreen(card)}>
+          {card && <div ref={detail} tabIndex={fresh ? -1 : undefined} className="map-card" style={fresh ? undefined : toScreen(card)}>
             <strong>{card.name}</strong>
             {card.metres < 30 ? <span>You are here</span> : <>
               <span>{distance(card.metres)} · about {walk(card.metres)} on foot</span>
@@ -437,7 +463,7 @@ export function MapModal({ runtime, onClose }: { runtime: Runtime; onClose: () =
               aria-pressed={s.id === chosen}
               onMouseEnter={() => setHover(s.id)}
               onMouseLeave={() => setHover(undefined)}
-              onClick={() => { setChosen(s.id); setCenter({ x: (s.x + here.x) / 2, y: (s.y + here.y) / 2 }); }}
+              onClick={() => { if (fresh) setDestination(undefined); setChosen(s.id); setCenter({ x: (s.x + here.x) / 2, y: (s.y + here.y) / 2 }); }}
             >
               <span>{s.name}</span>
               <small>{s.metres < 30 ? "You are here" : `${distance(s.metres)} · ${walk(s.metres)}`}</small>

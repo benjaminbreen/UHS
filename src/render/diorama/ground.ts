@@ -442,9 +442,6 @@ export function* buildGround(near: TopographySample, cx: number, cz: number, sea
   yield;
   const blurred = blur(across, E, E), data = new Uint8Array(S * S * 4);
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) for (let k = 0; k < 4; k++) data[(j * S + i) * 4 + k] = blurred[((j + 3) * E + i + 3) * 4 + k] * 255;
-  const splat = new THREE.DataTexture(data, S, S, THREE.RGBAFormat);
-  splat.magFilter = splat.minFilter = THREE.LinearFilter;
-  splat.needsUpdate = true;
   yield;
   // Four pavings to a chunk; anything rarer takes the commonest.
   const layers = [...much].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k]) => k);
@@ -456,19 +453,30 @@ export function* buildGround(near: TopographySample, cx: number, cz: number, sea
     yield;
     const soft = blur(wide, E, E);
     for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) for (let k = 0; k < 4; k++) out[(j * S + i) * 4 + k] = soft[((j + 3) * E + i + 3) * 4 + k] * 255;
+    yield;
     const slots = new THREE.DataTexture(out, S, S, THREE.RGBAFormat);
     slots.magFilter = slots.minFilter = THREE.LinearFilter; slots.needsUpdate = true;
     laid = { slots, layers: [0, 1, 2, 3].map((i) => layers[i] ?? layers[0]) };
-    yield;
   }
+  const splat = new THREE.DataTexture(data, S, S, THREE.RGBAFormat);
+  splat.magFilter = splat.minFilter = THREE.LinearFilter;
+  splat.needsUpdate = true;
   const mesh = new THREE.Mesh(geo, groundMaterial(splat, laid));
+  geo.addEventListener("dispose", () => { mesh.material.dispose(); splat.dispose(); laid?.slots.dispose(); });
   mesh.receiveShadow = mesh.castShadow = true;
   mesh.name = "ground";
   group.add(mesh);
-  yield;
   const sheet = waterSheet(near, x0, z0, CHUNK, { depth: (x, z) => bedDepth(near, x, z), ground: (x, z) => surfaceHeight(near, x, z, true), seaward: (x, z) => seaward(near, x, z), wet, tier: TIER, line: WATERLINE });
   if (sheet) group.add(sheet);
   return group;
+}
+/** Terrain, cliffs and streets own their meshes. Instances and nested prop groups share their moulds. */
+export function disposeChunk(group: THREE.Group) {
+  group.removeFromParent();
+  for (const m of group.children) {
+    if (m instanceof THREE.InstancedMesh) m.dispose();
+    else if (m instanceof THREE.Mesh) m.geometry.dispose();
+  }
 }
 /** One pass of a five-wide blur along `step`. */
 function blur(src: Float32Array, n: number, step: number) {

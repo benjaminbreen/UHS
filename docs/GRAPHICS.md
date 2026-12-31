@@ -93,14 +93,22 @@ diorama reads `WorldScene.stage()` and never writes to the world. Its
 lift separate. Add half a tile on each axis to stand at the centre. The
 scene also supplies the guide, tap outcome, aim endpoint and conversation
 subject. The model projects them through its own camera.
-While it is up the scene is `offstage`: it draws nothing, streams no 2D ground,
-loads no sprites, and `WorldCharacters` records each pose instead of rasterising
-it. An offstage image is blank and carries the name of its sprite as data, which
-is what the diorama reads. Small creatures, leaf litter and thieving monkeys
+While the model is up the scene is `offstage`. It skips pixel ground and
+ordinary prop images. The same destinations carry the prop frame, light and
+movement. `WorldCharacters` records each pose and held item. Vehicles supply
+centres in tiles, already centred. Actor images still drive the camera,
+tweens, cues and combat. The player's jump survives a style switch.
+Small creatures, leaf litter and thieving monkeys
 belong to the 2D picture and stop with it. The arrival screen then waits for the
 model's own ground, and for the paints and shaders in `stock.ts`: add a new
 outdoor material there, or the first one met on a walk drops a frame. When the picture goes back to
 pixels the model stays up until the 2D ground is ready.
+
+An outdoor chunk owns its ground textures and joined meshes. A room owns
+its joined furniture and walls. Removing either releases these resources,
+leaving shared moulds and paints available. Switching worlds cancels unfinished
+chunks. Switching styles also releases the view's render targets and WebGL
+context after any pending shader compilation finishes.
 
 On foot, the player moves freely in the 3D view and not from tile to tile
 (`FreeWalk` in `src/render/free-walk.ts`, driven by `WorldScene.stroll`). The
@@ -181,6 +189,11 @@ Rooms stand open to the camera. Each side of a house is its own piece, and
 on them. Rooms the player is not in fall into shadow (`shared.uRoom`). People are
 drawn at `INDOORS` scale inside, to suit the furniture. Floors are the `FLOORS`
 in `swatch.ts`: unbroken, near-white and low in contrast, coloured by the room.
+Both views use `shopFixture` in `interiors/room.ts` to distinguish a bakehouse
+oven or tannur from a steamer, metate or press. The model uses the same
+oven shapes indoors and outdoors. A bakehouse sets loaves on low displays
+so the oven mouth stays visible. The same loaf appears in a hand and on
+the table.
 
 Lamplight is a few lines in the shared shader (`clay.ts`), not `PointLight`s, which
 cost half the frame even unlit. Props take their colours from their sprites.
@@ -198,7 +211,7 @@ furniture, vehicle, town wall and building family still has a model, and that no
 ## Interface: Classic and New
 
 Settings → Interface chooses the layout, apart from the visual style, so either goes
-with pixels or the 3D view. Classic is the default. `?ui=new` or `?ui=classic` decides
+with pixels or the 3D view. New is the desktop default. `?ui=new` or `?ui=classic` decides
 it for one visit. Phones always have their own layout. Tablets wider than 1024px keep
 the desktop layout and add the thumb stick and buttons (`TOUCH_QUERY` in
 `src/runtime/device.ts`, `src/ui/touch-controls.css`); the buttons then stand in for
@@ -217,6 +230,8 @@ own, so a change to what they hold reaches both. Only the profile is laid out af
 | Tab from play enters the panel, then navigates. Escape folds it. Selecting something opens it temporarily. Both map buttons share one live map. | `foldPanel` and `dockMap` in `App.tsx` |
 | Prompts over what they act on. One leads (`leading` in `world-prompts.ts`); the rest are fainter | `WorldPrompts.tsx`, placed by `WorldScene.headOf` |
 | While walking, secondary prompts leave pointer and keyboard navigation. Key hints and the bottom bar fade. | `useWalkingMark` sets `data-walking` on the app |
+| Escape closes the selected destination before the map. With Earth focused, arrows pan, + and − zoom and Enter selects the centre. | `MapModal.tsx`, `ArrivalMap.tsx` |
+| Settings, opening stories and the evening ledger scroll their content independently of the controls. | `App.tsx`, `PlotCard.tsx`, `EveningLedger.tsx` |
 
 `headOf` answers for whichever view is drawing: the 3D view sets `projector` while it is
 up. A `Verb` says what it acts on with `actor`, its command's target, or `over`; one that

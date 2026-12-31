@@ -148,6 +148,7 @@ export class Lens {
     this.pass("finish", null, { tMap: rt.prep.texture, tSoft: rt.soft.texture, tGlow: rt.glowB.texture, uSide: this.side, uLeak: this.leak, uNight: this.night, uExposure: this.exposure, uVibrance: this.vibrance, uVignette: 0.44, uWipe: this.wipe, uFlash: this.flash, uCentre: this.centre, uAspect: camera.aspect, uCool: this.cool, uWarm: this.warm });
   }
   dispose() {
+    this.tri.geometry.dispose();
     this.main.depthTexture?.dispose();
     this.main.dispose();
     Object.values(this.rt).forEach((r) => r.dispose());

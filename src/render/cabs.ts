@@ -1,3 +1,4 @@
+import type { VehicleFrame } from "./vehicles";
 import type Phaser from "phaser";
 import { route } from "../core/routing";
 import { random } from "../core/random";
@@ -26,7 +27,7 @@ export class CabLayer {
   ) {}
 
   update(plan: SettlementPlan | undefined, setting: WorldSetting | undefined, seed: string, clock: number,
-    view: Phaser.Geom.Rectangle, tint: number) {
+    view: Phaser.Geom.Rectangle, tint: number, stage?: VehicleFrame[]) {
     const seen = new Set<string>();
     if (plan && setting && setting.year >= 1834 && setting.year < 1925 && REGIONS.has(modernity(setting).id))
       for (const [i, cab] of this.fleet(plan, seed).entries()) {
@@ -36,10 +37,11 @@ export class CabLayer {
           y = at.y * 16 + 12;
         if (x < view.x - 100 || x > view.right + 100 || y < view.y - 60 || y > view.bottom + 140) continue;
         const id = `${plan.site.id}-cab-${i}`;
-        seen.add(id);
         const frame = at.moving
           ? `vcab-hansom-trot-${at.facing}-${Math.floor(at.along / (STRIDE / 8)) % 8}`
           : `vcab-hansom-walk-${at.facing}-0`;
+        if (stage) { stage.push({ id, frame, x: at.x + 0.5, y: at.y + 0.5 }); continue; }
+        seen.add(id);
         let image = this.images.get(id);
         if (!image) {
           image = this.scene.add.image(x, y, this.texture(frame), frame).setOrigin(0.5, 112 / 148);

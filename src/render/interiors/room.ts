@@ -252,6 +252,12 @@ function warm(hex: string) {
   return "#" + c.toString(16).padStart(6, "0");
 }
 export type Palette = ReturnType<typeof palette>;
+export function shopFixture({ stock, fixture }: RoomParams["styles"] = {}, item?: string) {
+  if (item) return "general";
+  if (fixture === "press") return "press";
+  if (stock !== "bread") return stock ?? "general";
+  return fixture === "tannur" || fixture === "metate" || fixture === "steamer" ? fixture : "oven";
+}
 export function roomPropSprite(p: RoomParams, q: Prop): string {
   const style = (p.styles as Record<string, string | undefined>)[q.kind] ?? "";
   return `made:room:${q.kind}:${style}:${p.finish}:${p.wood.replace(/^#/, "")}:${p.accent.replace(/^#/, "")}:${q.seed}`;
@@ -1575,8 +1581,9 @@ export function planRoom(p: RoomParams): Prop[] {
         break;
       }
     }
+    const fixture = shopFixture(p.styles);
     for (const k of ["fixture", "throw"] as Kind[])
-      if (has(k)) place(k, k === "fixture" ? 2 : 1, 1, (x, y) => (y > row && (x === 0 || x + (k === "fixture" ? 2 : 1) === w) ? 2 - Math.abs(y - row - 2) * 0.2 : -1), k === "throw", true);
+      if (has(k)) place(k, k === "fixture" ? 2 : 1, 1, (x, y) => (y > row && (x === 0 || x + (k === "fixture" ? 2 : 1) === w) ? 2 - Math.abs(y - row - 2) * 0.2 : -1), k === "throw" || fixture === "oven" || fixture === "tannur", true);
     if (has("loom")) place("loom", 3, 2, (x,y) => y > row ? walls(x,y,3,2) + underWindow(x,y,3) : -1);
     const lane = p.entrance ?? Math.floor(w / 2);
     if (has("effigy")) place("effigy", 1, 1, (x, y) => (y >= d - 2 && Math.abs(x - lane) >= 2 && Math.abs(x - lane) <= 3 ? 1 + y * 0.1 : -1), false, true);

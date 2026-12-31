@@ -34,4 +34,5 @@ export class Finds {
     }
   }
   clear() { for (const h of this.hung.values()) this.world.remove(h.mesh); this.hung.clear(); }
+  dispose() { this.clear(); this.skin.dispose(); }
 }
