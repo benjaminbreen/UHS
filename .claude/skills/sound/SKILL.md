@@ -92,15 +92,14 @@ in `src/core/weather.ts`), which also sets the visible rain's density.
   distracting dripping in a tropical rain at night. Check any one-shot that
   repeats every second or so at its in-game rate, not just in a render.
 
-## Not yet done
+## Being compared now
 
-**Rain regressed.** Rules 1–5 describe the grain rain built with `scatter()`.
-Commit `d440f3f3` removed `scatter()`, the wash and roof beds, so the
-committed rain bed is low-pass plus band-pass noise again, which rules 1 and 2
-reject. It is not known whether that was deliberate. The grain version can be
-read with `git show 54722d8c:src/audio/ambience.ts`. Restore it through the
-loop above before tuning rain further.
+`docs/AUDIO.md`, "Current and improved": two builds of ambience, footsteps,
+speech and interface, chosen by ear in the studio's Compare tab. Read the
+`compare` lines in `verdicts.jsonl` first. The improved rain in `beds.ts`
+follows rules 1–5; the current one is filtered noise, since `d440f3f3` removed
+the earlier drop-built rain. Match loudness with `npm run audio:ambience --
+--compare` after any change to either side.
 
-Wind, water, town and fire beds are still filtered noise loops from before this
-loop existed; they want the same treatment. The decision on recorded samples
-for some beds (versus synthesis) is still open with the user.
+The decision on recorded samples for some beds (versus synthesis) is still open
+with the user.

@@ -153,6 +153,8 @@ export class CueEffects {
       spring: (who: string, sx: number, sy: number) => void;
       /** Someone went down in a collision; `self` is how the player did, if they did. */
       knocked: (who: string, self: "sprawl" | "supine" | undefined, ms: number) => void;
+      /** A line put up over someone's head. */
+      said: (who: string, line: string) => void;
       /** How this person greets someone, here and now. */
       greeting: (who: string) => CharacterPose;
       /** Flash and hold on a blow landed or caught. */
@@ -183,6 +185,7 @@ export class CueEffects {
   /** People knocked off their feet: flat for `lie`, then getting up. */
   private floored = new Map<string, { pose: "sprawl" | "supine"; from: number; lie: number; air: number }>();
   private say(who: string, line: string) {
+    this.view.said(who, line);
     this.said.get(who)?.text.destroy();
     // Clear any nearby active speech bubble so consecutive stage/crowd lines never stack on top of each other.
     const speaker = this.view.entityAt(who);

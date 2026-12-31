@@ -19,6 +19,7 @@ import {
 import { AudioDirector } from "../audio/director";
 import { listeningScenes } from "../audio/ambience-scenes";
 import { AmbienceTab } from "./AmbienceTab";
+import { CompareTab } from "./CompareTab";
 import {
   compose,
   periods,
@@ -86,7 +87,7 @@ export function AudioLab({
   const { arrangement, beat } = state;
   const score = useMemo(() => compose(arrangement), [arrangement]);
   const library = slotThemes(arrangement.season);
-  const [tab, setTab] = useState<"music" | "effects" | "ambience">("music");
+  const [tab, setTab] = useState<"music" | "effects" | "ambience" | "compare">("music");
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
   const [lastEffect, setLastEffect] = useState("");
@@ -221,6 +222,13 @@ export function AudioLab({
             onClick={() => setTab("ambience")}
           >
             Weather &amp; place <span>{listeningScenes.length} scenes</span>
+          </button>
+          <button
+            role="tab"
+            aria-selected={tab === "compare"}
+            onClick={() => setTab("compare")}
+          >
+            Compare <span>current / improved</span>
           </button>
           <div className="audio-status">
             <i className={state.playing ? "is-playing" : ""} />
@@ -597,6 +605,8 @@ export function AudioLab({
             </div>
           ) : tab === "ambience" ? (
             <AmbienceTab director={director} />
+          ) : tab === "compare" ? (
+            <CompareTab director={director} />
           ) : (
             <section className="audio-effects">
               <div className="audio-label">

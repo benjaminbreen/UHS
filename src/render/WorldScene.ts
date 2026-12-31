@@ -148,6 +148,11 @@ import type { Point, Position, WorldModel, WorldObject } from "../core/types";
 import { surfaceAt, hasQuay } from "./materials";
 import { gameAudio } from "../audio/director";
 import { slingWhirl, streetSound } from "../audio/sfx";
+import { improved } from "../audio/soundscape";
+import { spoken } from "../audio/speech";
+import { tongueAt } from "../audio/tongues";
+import { shoeOf, type Tread } from "../audio/touches";
+import { talkerOf } from "../audio/voices";
 import { streetTrade as streetOccupation } from "../content/street-trades";
 import { TreeFinds } from "./tree-finds";
 import {
@@ -746,6 +751,12 @@ export class WorldScene extends Phaser.Scene {
         this.play({ pose: self, ms: poseTiming(self), first: 0, last: 3, then: { pose: up, ms: rise, first: 0, last: 3, for: rise * 4 } }, ms);
         this.nextInput = Math.max(this.nextInput, this.time.now + ms + rise * 4);
         this.cameras.main.shake(140, 0.004);
+      },
+      said: (who, line) => {
+        const a = this.runtime.engine.state.actors.find((x) => x.id === who), p = this.runtime.engine.state.player, home = this.runtime.engine.world.pack.setting;
+        if (!a || !improved("speech") || a.pos.space !== p.pos.space) return;
+        const far = Math.hypot(a.pos.x - p.pos.x, a.pos.y - p.pos.y);
+        if (far < 14) void gameAudio()?.speak(spoken(tongueAt(home?.lon, home?.lat, home?.year), talkerOf(a), Math.min(2.6, line.length * 0.045), line.trim().at(-1), 0.85 * (1 - far / 16)), (a.pos.x - p.pos.x) / 12);
       },
       greeting: (who) => {
         const a = this.humanActors.get(who);
@@ -2714,12 +2725,22 @@ export class WorldScene extends Phaser.Scene {
       ? "snow"
       : ground;
   }
+  private leftFoot = false;
   private footstepAt(
     cell: { x: number; y: number; space: string },
     puddle: "water" | "ice" | undefined,
     water: number,
     running: boolean,
   ) {
+    const out = cell.space === "outside", im = this.entities.get("player");
+    this.leftFoot = !this.leftFoot;
+    const by: Tread = {
+      shoe: shoeOf(this.humanActors.get("player")?.appearance?.wearing.footwear),
+      wet: out ? this.weather?.wetness : 0,
+      tempC: this.weather?.tempC,
+      litter: out && !!im && this.leafPiles.some((p) => Math.abs(im.x - p.x) < LITTER_W / 2 && Math.abs(im.y - p.y) < LITTER_H / 2),
+      left: this.leftFoot,
+    };
     if (water > 0.025) return footstep("water", running);
     if (this.runtime.engine.iceUnder(cell.x, cell.y, cell.space) !== undefined) return iceSound.step(running);
     const ground = this.underfoot(cell, puddle);
@@ -2736,12 +2757,14 @@ export class WorldScene extends Phaser.Scene {
           : floor === "plank" || floor === "parquet" ? "timber"
           : "fiber",
           running,
+          undefined,
+          by,
         );
       // Underground there is only rock to walk on.
-      return footstep(ground, running) ?? footstep("rock", running);
+      return footstep(ground, running, undefined, by) ?? footstep("rock", running, undefined, by);
     }
-    if (ground === "snow") return [...(footstep(ground, running) ?? []), ...((this.weather?.tempC ?? 0) < -8 ? bodily.frost() : [])];
-    if (engine.world.terrain(cell.x, cell.y, cell.space) === "rock") return footstep("rock", running);
+    if (ground === "snow") return [...(footstep(ground, running, undefined, by) ?? []), ...((this.weather?.tempC ?? 0) < -8 ? bodily.frost() : [])];
+    if (engine.world.terrain(cell.x, cell.y, cell.space) === "rock") return footstep("rock", running, undefined, by);
     const field = engine.world.topography?.(cell.x, cell.y)?.field;
     const { hit } = engine.hitClass(cell.x, cell.y, cell.space);
     // Grass tufts stay silent: they cover every meadow.
@@ -2761,7 +2784,7 @@ export class WorldScene extends Phaser.Scene {
           : (this.weather?.wetness ?? 0) > 0.4 && (ground === "soil" || ground === "grass")
             ? "sodden"
             : ground;
-    return footstep(surface, running, through);
+    return footstep(surface, running, through, by);
   }
   /** The fungus a foot comes down on, by how it answers. Brackets on logs
    * and the termite mound are not trodden on. */

@@ -1,9 +1,14 @@
 import type { HitClass, ReactionKind, ToolClass } from "../core/reactions";
+import { improved } from "./soundscape";
+import { struck, tine, tread, type Tread } from "./touches";
 
-/** One synthesized layer: a filtered noise burst or a decaying tone. A sound is
- * a list of these, built fresh each time so no two plays are identical. */
+/** One synthesized layer: a filtered noise burst, a decaying tone, or a
+ * waveform written out beforehand. A sound is a list of these, built fresh each
+ * time so no two plays are identical. */
 export type Layer = {
-  kind: "noise" | "tone";
+  kind: "noise" | "tone" | "sample";
+  /** For a sample: the waveform at SAMPLE_RATE. `freq` is then its playback speed. */
+  samples?: Float32Array<ArrayBuffer>;
   /** Seconds after the sound starts. */
   at: number;
   dur: number;
@@ -20,6 +25,9 @@ export type Layer = {
   hold?: number;
 };
 export type Sound = Layer[];
+export const SAMPLE_RATE = 22050;
+export const sample = (at: number, samples: Float32Array<ArrayBuffer>, gain: number, speed = 1): Layer =>
+  ({ kind: "sample", at, dur: samples.length / SAMPLE_RATE / speed, gain, freq: speed, samples });
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 /** A value wobbled by a few percent, so repeats do not sound stamped out. */
@@ -660,9 +668,11 @@ export function footstep(
   ground: HitClass | "paddy" | "furrow" | "sodden",
   running = false,
   through?: Through,
+  by: Tread = {},
 ): Sound | undefined {
   const g = running ? 1.25 : 1;
-  const step = footfall(ground, g);
+  const written = improved("footsteps") && tread(ground, running, by, SAMPLE_RATE);
+  const step = written ? [sample(0, written, 0.2)] : footfall(ground, g);
   const leaves = through ? brushing(through, g) : [];
   return step || leaves.length ? [...(step ?? []), ...leaves] : undefined;
 }
@@ -778,6 +788,7 @@ const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
 const degree = (n: number) => SCALE[((n % 5) + 5) % 5] + 12 * Math.floor(n / 5);
 function pluck(at: number, n: number, gain: number, dur = 0.42): Sound {
   const f = hz(degree(n));
+  if (improved("interface")) return [sample(at, tine(f, dur * 1.5, SAMPLE_RATE), gain * 0.75)];
   return [
     tone(at, dur, gain, f, { attack: 0.004 }),
     tone(at, dur * 0.45, gain * 0.3, f * 2, { attack: 0.004 }),
@@ -792,8 +803,67 @@ export type InterfaceKind =
   | "open" | "close" | "tab" | "tap" | "more" | "less" | "send" | "deny"
   | "dialogue" | "map" | "bag" | "craft" | "sheet"
   | "row" | "seal" | "card" | "commit" | "notice" | "warn" | "prompt" | "tock";
+/** The rebuilt interface: small things of wood, paper and wax being handled. */
+function touch(kind: InterfaceKind): Sound {
+  const wood = (at: number, hz: number, gain: number): Layer =>
+    sample(at, struck([[hz, 9, 1], [hz * 1.62, 6, 0.5], [hz * 2.71, 3.5, 0.25], [hz * 0.34, 12, 0.5]], 0.25, SAMPLE_RATE), gain);
+  const paper = (at: number, span: number, gain: number, low = 1800): Sound => [
+    noise(at, span, gain * 0.5, low * 1.6, { filter: "lowpass", q: 0.4, attack: span * 0.35 }),
+    ...grains(at, span, Math.round(span * 90), (t) => noise(t, rand(0.003, 0.009), gain * rand(0.2, 1), vary(low * 1.7, 0.4), { q: 0.8, attack: 0.001 })),
+  ];
+  switch (kind) {
+    case "tap":
+      return [wood(0, vary(880, 0.04), 0.013)];
+    case "tab":
+      return [...paper(0, 0.05, 0.007), wood(0.035, vary(760, 0.03), 0.018)];
+    case "more":
+      return [wood(0, 1020, 0.014)];
+    case "less":
+      return [wood(0, 740, 0.015)];
+    case "prompt":
+      return [wood(0, 1320, 0.012)];
+    case "tock":
+      return [wood(0, vary(520, 0.03), 0.045)];
+    case "row":
+      return [...paper(0, 0.03, 0.012, 2600), wood(0.012, vary(940, 0.08), 0.034)];
+    case "open":
+      return [wood(0, 560, 0.024), ...pluck(0.02, 5, 0.013, 0.3), ...pluck(0.08, 8, 0.013, 0.4)];
+    case "close":
+      return [...pluck(0, 8, 0.01, 0.25), ...pluck(0.06, 5, 0.011, 0.3), wood(0.07, 430, 0.024)];
+    case "dialogue":
+      return [...pluck(0, 7, 0.05, 0.35), ...pluck(0.1, 9, 0.055, 0.55)];
+    case "sheet":
+      return [...paper(0, 0.12, 0.02), ...pluck(0.06, 5, 0.045, 0.4)];
+    case "map":
+      return [...paper(0, 0.16, 0.03), ...paper(0.17, 0.2, 0.036, 1400), wood(0.34, 260, 0.03)];
+    case "card":
+      return [...paper(0, 0.09, 0.028, 2300), wood(0.08, 340, 0.05), ...pluck(0.1, 5, 0.035, 0.4)];
+    case "bag":
+      return [
+        noise(0, 0.16, 0.03, 700, { filter: "lowpass", q: 0.4, attack: 0.05 }),
+        ...paper(0.02, 0.1, 0.01, 1100),
+        sample(0.13, struck([[2100, 16, 1], [3350, 11, 0.5], [5230, 6, 0.3]], 0.3, SAMPLE_RATE), 0.014),
+      ];
+    case "craft":
+      return [wood(0, 330, 0.06), sample(0.12, struck([[1720, 26, 1], [2790, 18, 0.6], [4480, 9, 0.3], [210, 14, 0.8]], 0.4, SAMPLE_RATE), 0.022)];
+    case "send":
+      return [...paper(0, 0.06, 0.01), ...pluck(0.02, 9, 0.02, 0.3)];
+    case "commit":
+      return [wood(0, 240, 0.075), ...pluck(0.03, 4, 0.04, 0.6), ...pluck(0.03, 7, 0.055, 0.6)];
+    case "seal":
+      return [wood(0, 170, 0.1), noise(0.01, 0.09, 0.03, 420, { filter: "lowpass", q: 0.4, attack: 0.02 }), ...paper(0.09, 0.05, 0.008)];
+    case "notice":
+      return pluck(0, 10, 0.012, 0.4);
+    case "warn":
+      return [wood(0, 300, 0.035), ...pluck(0, 2, 0.02, 0.4), ...pluck(0.15, 1, 0.023, 0.6)];
+    // A muffled double knock: no, without scolding.
+    case "deny":
+      return [0, 0.1].flatMap((at) => [wood(at, at ? 200 : 225, 0.06), noise(at, 0.04, 0.02, 380, { filter: "lowpass", attack: 0.004 })]);
+  }
+}
 /** The interface's own small voice: quiet, short, and each panel a little different. */
 export function interfaceClick(kind: InterfaceKind): Sound {
+  if (improved("interface")) return touch(kind);
   const click = (f: number, gain = 0.035): Sound => [
     tone(0, 0.045, gain, f, { to: f * 0.8, attack: 0.003 }),
     tone(0, 0.025, gain * 0.26, f * 1.5, { attack: 0.002 }),
@@ -1582,6 +1652,21 @@ export function playSound(
   for (const layer of sound) {
     const at = start + layer.at,
       end = at + layer.dur;
+    if (layer.samples) {
+      const src = ctx.createBufferSource(),
+        level = ctx.createGain();
+      src.buffer = ctx.createBuffer(1, layer.samples.length, SAMPLE_RATE);
+      src.buffer.copyToChannel(layer.samples, 0);
+      src.playbackRate.value = layer.freq;
+      level.gain.value = layer.gain;
+      src.connect(level).connect(out);
+      src.start(at);
+      src.onended = () => {
+        src.disconnect();
+        level.disconnect();
+      };
+      continue;
+    }
     const envelope = ctx.createGain();
     const attack = Math.min(layer.attack ?? 0.002, layer.dur * 0.5);
     envelope.gain.setValueAtTime(0, at);

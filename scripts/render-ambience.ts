@@ -4,13 +4,15 @@
  *   npm run audio:ambience                    every scene
  *   npm run audio:ambience -- drizzle-meadow  just these
  *   npm run audio:ambience -- --clap          also score with CLAP (.venv, slow first run)
+ *   npm run audio:ambience -- --compare       both builds of everything in comparisons.ts,
+ *                                             with loudness; add ids to narrow it
  *
  * Writes artifacts/audio-review/<scene>.wav and .png, and report.json. Needs
  * Chrome and ffmpeg; no dev server. Reference recordings are downloaded once
  * into artifacts/audio-ref/.
  */
 import { build } from "esbuild";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { extname, join } from "node:path";
@@ -21,9 +23,10 @@ const SECONDS = Number(process.env.SECONDS ?? 20);
 const SR = 44100;
 const args = process.argv.slice(2);
 const clap = args.includes("--clap");
+const compare = args.includes("--compare");
 const wanted = args.filter((a) => !a.startsWith("--"));
-const scenes = wanted.length ? listeningScenes.filter((s) => wanted.includes(s.id)) : listeningScenes;
-if (!scenes.length) throw Error(`No such scene. Scenes: ${listeningScenes.map((s) => s.id).join(", ")}`);
+const scenes = compare ? [] : wanted.length ? listeningScenes.filter((s) => wanted.includes(s.id)) : listeningScenes;
+if (!scenes.length && !compare) throw Error(`No such scene. Scenes: ${listeningScenes.map((s) => s.id).join(", ")}`);
 const out = "artifacts/audio-review",
   refDir = "artifacts/audio-ref";
 await mkdir(out, { recursive: true });
@@ -210,7 +213,9 @@ const describeMetrics = (m: Metrics) =>
 
 const bundle = await build({
   stdin: {
-    contents: `export { renderAmbience, ambienceFor } from "./src/audio/ambience";
+    contents: `export { renderAmbience, renderSound, ambienceFor } from "./src/audio/ambience";
+      export { comparisons } from "./src/audio/comparisons";
+      export { asBuild } from "./src/audio/soundscape";
       export { listeningScenes } from "./src/audio/ambience-scenes";`,
     resolveDir: process.cwd(),
     loader: "ts",
@@ -229,12 +234,12 @@ try {
   // tsx names the functions it passes to evaluate() with a helper the page lacks.
   await page.addScriptTag({ content: "window.__name = (f) => f;" });
   await page.addScriptTag({ content: bundle.outputFiles[0].text });
-  for (const scene of scenes) {
+  const render = async (id: string, build: "current" | "improved", pair = false) => {
     const pcm = await page.evaluate(
-      async ({ id, seconds }) => {
-        const api = (window as never as { UHSAudio: typeof import("../src/audio/ambience") & typeof import("../src/audio/ambience-scenes") }).UHSAudio;
-        const s = api.listeningScenes.find((x) => x.id === id)!;
-        const buffer = await api.renderAmbience(api.ambienceFor(s.scene), seconds);
+      async ({ id, seconds, build, pair }) => {
+        const api = (window as never as { UHSAudio: typeof import("../src/audio/ambience") & typeof import("../src/audio/ambience-scenes") & typeof import("../src/audio/comparisons") & typeof import("../src/audio/soundscape") }).UHSAudio;
+        const it = pair ? api.comparisons.find((x) => x.id === id)! : { mix: api.ambienceFor(api.listeningScenes.find((x) => x.id === id)!.scene), make: undefined };
+        const buffer = it.make ? await api.renderSound(api.asBuild(build, it.make)) : await api.renderAmbience(it.mix!, seconds, 44100, build);
         const enc = (a: Float32Array) => {
           const bytes = new Uint8Array(a.buffer.slice(0));
           let bin = "";
@@ -243,17 +248,42 @@ try {
         };
         return [enc(buffer.getChannelData(0)), enc(buffer.getChannelData(1))];
       },
-      { id: scene.id, seconds: SECONDS },
+      { id, seconds: SECONDS, build, pair },
     );
-    const [left, right] = pcm.map((b) => {
+    return pcm.map((b) => {
       const bytes = Buffer.from(b, "base64");
       return new Float32Array(bytes.buffer, bytes.byteOffset, bytes.length / 4);
     });
+  };
+  if (compare) {
+    const ids = await page.evaluate(() => (window as never as { UHSAudio: typeof import("../src/audio/comparisons") }).UHSAudio.comparisons.map((c) => c.id));
+    console.log("loudness in LUFS, current → improved; then each build's measures");
+    for (const id of ids.filter((id) => !wanted.length || wanted.some((w) => id.startsWith(w)))) {
+      const loud: number[] = [], lines: string[] = [];
+      for (const build of ["current", "improved"] as const) {
+        const [left, right] = await render(id, build, true), file = join(out, `${id}-${build}.wav`);
+        await writeFile(file, wavBytes(left, right));
+        const { stderr } = spawnSync("ffmpeg", ["-hide_banner", "-i", file, "-af", "apad=whole_dur=1,ebur128=framelog=quiet", "-f", "null", "-"], { encoding: "utf8" });
+        loud.push(Number(stderr.match(/I:\s+(-?[\d.]+) LUFS/g)?.at(-1)?.match(/-?[\d.]+/)?.[0]));
+        lines.push(`    ${build.padEnd(9)}${describeMetrics(analyse(Float32Array.from(left, (v, i) => (v + right[i]) / 2)).metrics)}`);
+      }
+      console.log(`${id.padEnd(20)} ${loud.map((l) => l.toFixed(1)).join(" → ")}  (${(loud[1] - loud[0]).toFixed(1)})`);
+      if (process.env.MEASURES) console.log(lines.join("\n"));
+    }
+  }
+  for (const scene of scenes) {
+    const [left, right] = await render(scene.id, "current"), after = await render(scene.id, "improved");
     const wav = join(out, `${scene.id}.wav`);
     await writeFile(wav, wavBytes(left, right));
-    const rows = [{ label: "Synth", file: wav, ...analyse(Float32Array.from(left, (v, i) => (v + right[i]) / 2)) }];
+    const improvedWav = join(out, `${scene.id}-improved.wav`);
+    await writeFile(improvedWav, wavBytes(after[0], after[1]));
+    const rows = [
+      { label: "Current", file: wav, ...analyse(Float32Array.from(left, (v, i) => (v + right[i]) / 2)) },
+      { label: "Improved", file: improvedWav, ...analyse(Float32Array.from(after[0], (v, i) => (v + after[1][i]) / 2)) },
+    ];
     for (const id of scene.refs) {
-      const file = await fetchReference(id);
+      const file = await fetchReference(id).catch((e: Error) => console.warn(`no reference: ${e.message}`));
+      if (!file) continue;
       rows.push({ label: `Ref · ${references[id].title}`, file, ...analyse(readMono(await readFile(file))) });
     }
     const png = await page.evaluate(
@@ -344,4 +374,4 @@ if (clap) {
       console.log(`  ${entry.scene.padEnd(18)} ${row.label.padEnd(40).slice(0, 40)} own ${s.own.toFixed(3)}  rank ${s.rank}/${listeningScenes.length}  best “${s.best}”  decoy “${s.decoy}” ${s.decoyScore.toFixed(3)}`);
     }
 }
-await writeFile(join(out, "report.json"), JSON.stringify(report, null, 2) + "\n");
+if (!compare) await writeFile(join(out, "report.json"), JSON.stringify(report, null, 2) + "\n");

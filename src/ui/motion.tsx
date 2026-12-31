@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { gameAudio } from "../audio/director";
 import { interfaceClick, type Sound } from "../audio/sfx";
+import { improved } from "../audio/soundscape";
+import { nextPhrase } from "../audio/speech";
 import type { Inventory } from "../core/types";
 import { ItemIcon } from "./components";
 
@@ -17,7 +19,14 @@ export function useTypewriter(
   sound: boolean | (() => Sound) = true,
   /** Called with each letter as it lands, for a mouth to follow. */
   onLetter?: (letter: string) => void,
+  /** Says a phrase aloud as its first letter lands, in place of the patter. */
+  onPhrase?: (seconds: number, ends: string) => void,
 ) {
+  const phrase = useRef(onPhrase);
+  phrase.current = onPhrase;
+  const spokenTo = useRef(0);
+  // How long a letter really takes here, in ms: a slow machine types slower than its timers ask.
+  const pace = useRef({ ms: 27, last: 0 });
   // Read through a ref so a fresh closure each render does not restart the
   // line, which would type the first word over and over.
   const letter = useRef(onLetter);
@@ -37,6 +46,7 @@ export function useTypewriter(
       return;
     }
     at.current = Math.min(at.current, text.length);
+    if (!at.current) spokenTo.current = 0;
     setShown(at.current);
     if (timer.current) return;
     const next = () => {
@@ -49,9 +59,18 @@ export function useTypewriter(
       const urgent = text.length < 90 && text.includes("!");
       const ch = text[at.current - 1];
       letter.current?.(ch);
+      const now = performance.now(), took = now - pace.current.last;
+      if (took < 200 && /[\p{L}\s]/u.test(text[at.current - 2] ?? "")) pace.current.ms += (took - pace.current.ms) * 0.15;
+      pace.current.last = now;
       // The director spaces effects out itself, so this patters, not buzzes.
       const currentSound = voice.current;
-      if (currentSound && /\S/.test(ch))
+      if (phrase.current && improved("speech")) {
+        const from = at.current - 1, said = nextPhrase(text, from, spokenTo.current);
+        if (said) {
+          spokenTo.current = from + said.length;
+          phrase.current((said.length * pace.current.ms) / 1000, said.ends);
+        }
+      } else if (currentSound && /\S/.test(ch))
         void (typeof currentSound === "function"
           ? gameAudio()?.sound(currentSound, "blip")
           : gameAudio()?.event("blip"));
@@ -68,11 +87,15 @@ export function useTypewriter(
   useEffect(() => () => {
     window.clearTimeout(timer.current);
     timer.current = 0;
+    if (phrase.current) gameAudio()?.quiet();
   }, []);
   return {
     text: text.slice(0, shown),
     done: shown >= text.length,
-    skip: () => setShown((at.current = text.length)),
+    skip: () => {
+      if (phrase.current) gameAudio()?.quiet();
+      setShown((at.current = text.length));
+    },
   };
 }
 

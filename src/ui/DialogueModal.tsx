@@ -12,7 +12,10 @@ import { visemeFor, type Viseme } from "../render/portraits/constructed";
 import { CueMark } from "./CueMark";
 import { gameAudio } from "../audio/director";
 import { greet, voice, type Sound } from "../audio/sfx";
-import { voiceOf } from "../audio/voices";
+import { talkerOf, voiceOf } from "../audio/voices";
+import { improved } from "../audio/soundscape";
+import { spoken } from "../audio/speech";
+import { tongueAt, tongueNamed } from "../audio/tongues";
 import type { CueKind } from "../core/combat";
 import type { CallIn } from "../core/types";
 import { Choices, Frame, plotColours, type StoryLook } from "./PlotCard";
@@ -87,10 +90,10 @@ function Glossed({ line, name }: { line: DialogueLine; name?: string }) {
 
 /** What the other person is saying, arriving as speech does. A click shows
  * the rest at once. */
-function SpokenLine({ line, name, heard, onSpeaking, onLetter, voice: speaking, pending }: { line: DialogueLine; name?: string; heard: Set<string>; onSpeaking: (speaking: boolean) => void; onLetter: (letter: string) => void; voice: () => Sound; /** More of the line is still on its way. */ pending?: boolean }) {
+function SpokenLine({ line, name, heard, onSpeaking, onLetter, voice: speaking, onPhrase, pending }: { onPhrase: (seconds: number, ends: string) => void; line: DialogueLine; name?: string; heard: Set<string>; onSpeaking: (speaking: boolean) => void; onLetter: (letter: string) => void; voice: () => Sound; /** More of the line is still on its way. */ pending?: boolean }) {
   const text = line.original ?? line.text;
   // Opening the reply box redraws the line; it has been said once already.
-  const typed = useTypewriter(text, heard.has(text), speaking, onLetter);
+  const typed = useTypewriter(text, heard.has(text), speaking, onLetter, onPhrase);
   const done = typed.done && !pending;
   useEffect(() => {
     if (done) heard.add(text);
@@ -353,7 +356,9 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
   // The voice follows the face: a cross line is spoken in a cross voice.
   const cross = ["angry", "stern", "disgust", "scowl"].includes(expression);
   const speaks = () => voice(voiceOf(actor), cross);
-  useEffect(() => void gameAudio()?.sound(greet(voiceOf(actor)), "greet", 0, 2000), [actorId]);
+  const setting = runtime.engine.world.pack.setting;
+  const aloud = (seconds: number, ends: string, language = "") => spoken(tongueNamed(language) ?? tongueAt(setting?.lon, setting?.lat, setting?.year), talkerOf(actor, cross), seconds, ends);
+  useEffect(() => void gameAudio()?.sound(() => improved("speech") ? aloud(0.35, "!") : greet(voiceOf(actor)), "greet", 0, 2000), [actorId]);
   /** `again` resends the line already at the end of the history, so a retry is not said twice. */
   const submit = async (said = input, again = false) => {
     const text = said.trim();
@@ -533,7 +538,7 @@ export function DialogueModal({ runtime, actorId, situation, said, look, onClose
         {lines.slice(start).map((line, i) => {
           const index = start + i;
           return line.speaker === "npc" && index === last ? (
-            <SpokenLine key={index} line={line} name={last ? actor.name : undefined} heard={heard} onSpeaking={setSpeaking} onLetter={mouth} voice={speaks} pending={!!arriving} />
+            <SpokenLine key={index} line={line} name={last ? actor.name : undefined} heard={heard} onSpeaking={setSpeaking} onLetter={mouth} voice={speaks} onPhrase={(seconds, ends) => void gameAudio()?.speak(aloud(seconds, ends, line.language))} pending={!!arriving} />
           ) : (
             <p className={`dialogue-line ${line.speaker}${index < last - 1 ? " past" : ""}`} key={index}><Glossed line={line} name={names[line.speaker]} /></p>
           );

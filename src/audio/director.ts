@@ -25,6 +25,7 @@ import { sung, voiceGain, type Voice } from "./wildlife";
 import { interiorThemes, type InteriorMusic } from "./interior-themes";
 import { situationTheme, type Situation, type ThreatMusic } from "./situation-themes";
 import { smallMemoryDevice } from "../runtime/device";
+import { buildOf, chooseBuild, soundParts, type Build, type SoundPart } from "./soundscape";
 
 export interface AudioState {
   loading: boolean;
@@ -39,8 +40,11 @@ export interface AudioState {
   sfxVolume: number;
   muted: boolean;
   levels: Record<Stem, number>;
+  /** Which build of each part plays, while two are being compared. */
+  builds: Record<SoundPart, Build>;
   error: string;
 }
+const builds = () => Object.fromEntries(soundParts.map((p) => [p, buildOf(p)])) as Record<SoundPart, Build>;
 interface Run {
   mix: MixBus;
   gain: GainNode;
@@ -287,6 +291,8 @@ export class AudioDirector {
   private timer?: ReturnType<typeof setInterval>;
   private pending?: ReturnType<typeof setTimeout>;
   private ambience?: Ambience;
+  /** Each build of the ambience is kept once made, so flipping is instant. */
+  private ambiences: Partial<Record<Build, { bus: GainNode; ambience: Ambience }>> = {};
   private haze?: BiquadFilterNode;
   private dazed = 0;
   private room?: Room;
@@ -333,6 +339,7 @@ export class AudioDirector {
     sfxVolume: 0.6,
     muted: false,
     levels: { ...defaultLevels },
+    builds: builds(),
     error: "",
   };
   constructor() {
@@ -416,8 +423,7 @@ export class AudioDirector {
       this.sfx.connect(this.master);
       this.room = new Room(this.ctx, this.sfx);
       this.room.set(this.heard(this.scene));
-      this.ambience = new Ambience(this.ctx, this.sfx, true, this.room.input(0));
-      this.ambience.set(this.heard(this.scene));
+      this.chooseAmbience(false);
       this.syncUnder();
     }
     if (this.ctx.state === "suspended") await this.ctx.resume();
@@ -805,14 +811,47 @@ export class AudioDirector {
   }
   /** The world's ambient picture: weather, water, a town, a fire, a roof. */
   private pinned?: AmbienceMix;
+  private pinnedBuild?: Build;
   /** Holds the ambience on a chosen scene, for listening in the studio;
    * undefined hands it back to the world. */
-  async pinScene(mix: AmbienceMix | undefined) {
+  async pinScene(mix: AmbienceMix | undefined, build?: Build) {
     const world = this.pinned ?? this.scene;
     this.pinned = undefined;
+    this.pinnedBuild = build;
     if (mix) await this.unlock();
     this.setScene(mix ?? world);
     if (mix) this.pinned = world;
+    if (this.ctx) this.chooseAmbience(!!build);
+  }
+  /** Brings up the chosen build of the ambience and silences the other. */
+  private chooseAmbience(instant: boolean) {
+    const ctx = this.ctx!, build = this.pinnedBuild ?? buildOf("ambience"), mix = this.heard(this.scene);
+    if (!this.ambiences[build]) {
+      const bus = ctx.createGain();
+      bus.gain.value = 0;
+      bus.connect(this.sfx!);
+      this.ambiences[build] = { bus, ambience: new Ambience(ctx, bus, true, this.room!.input(0), build) };
+    }
+    for (const [name, { bus, ambience }] of Object.entries(this.ambiences)) {
+      const on = name === build;
+      // The hour goes with the silence, or coming back would ring a bell.
+      ambience.set(on ? mix : { ...silence, hour: mix.hour, day: mix.day }, on && instant);
+      bus.gain.setTargetAtTime(on ? 1 : 0, ctx.currentTime, 0.08);
+      if (on) this.ambience = ambience;
+    }
+  }
+  setBuild(parts: readonly SoundPart[], build: Build) {
+    chooseBuild(parts, build);
+    this.patch({ builds: builds() });
+    if (this.ctx) this.chooseAmbience(true);
+  }
+  private liked: readonly SoundPart[] = soundParts;
+  /** Between the shipped sound and whichever improved parts were last on. */
+  flipBuild() {
+    const on = soundParts.filter((p) => buildOf(p) === "improved");
+    if (on.length) this.liked = on;
+    this.setBuild(on.length ? soundParts : this.liked, on.length ? "current" : "improved");
+    return !on.length;
   }
   setScene(mix: AmbienceMix) {
     if (this.pinned) {
@@ -941,6 +980,27 @@ export class AudioDirector {
       if (!this.disposed)
         this.patch({ error: `Sound effect unavailable: ${String(error)}` });
     }
+  }
+  private speaking?: GainNode;
+  /** Plays a line as it is said; the next one, or `quiet`, cuts it off. */
+  async speak(line: Sound, pan = 0) {
+    this.quiet();
+    const tuned = tuning("speech");
+    if (!line.length || this.disposed || this.state.muted || !this.state.sfxVolume || tuned.gain <= 0) return;
+    try {
+      const ctx = await this.unlock(), level = ctx.createGain();
+      this.quiet();
+      this.speaking = level;
+      level.connect(this.room!.input(pan));
+      playSound(ctx, level, applyTuning(line, tuned), ctx.currentTime + 0.01);
+      setTimeout(() => level.disconnect(), (Math.max(...line.map((l) => l.at + l.dur * tuned.length)) + 1) * 1000);
+    } catch {
+      /* Optional. */
+    }
+  }
+  quiet() {
+    if (this.ctx) this.speaking?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.03);
+    this.speaking = undefined;
   }
   /** An animal answering the player: one call from where it is. */
   async call(voice: Voice, pan = 0, volume = 1) {
@@ -1115,7 +1175,7 @@ export class AudioDirector {
     this.retire(true);
     document.removeEventListener("visibilitychange", this.visibility);
     this.autoplay();
-    this.ambience?.dispose();
+    for (const { ambience } of Object.values(this.ambiences)) ambience.dispose();
     clearTimeout(this.underEnd);
     this.underBed?.dispose();
     clearTimeout(this.railEnd);

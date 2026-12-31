@@ -1,9 +1,12 @@
 import { faunaCombat, faunaProfile } from "../content/fauna";
 import { sexFromName } from "../content/characters/name-sex";
+import { random } from "../core/random";
 import type { BeastVoice, VoiceKind } from "./sfx";
+import type { Speaker as Talker } from "./speech";
 import type { Voice } from "./wildlife";
 
 type Speaker = {
+  id?: string;
   name: string;
   age?: number;
   origin?: { sex?: string };
@@ -18,6 +21,9 @@ export function voiceOf(actor: Speaker): VoiceKind {
     sexFromName(actor.name);
   return sex === "female" ? "woman" : sex === "male" ? "man" : "neutral";
 }
+/** The same person always talks at the same pitch, with the same build of voice. */
+export const talkerOf = (actor: Speaker, cross = false): Talker =>
+  ({ kind: voiceOf(actor), self: random("voice", actor.id ?? "", actor.name), age: actor.age, cross });
 /** An animal's voice: what it sounds like matters less than how big it is
  * and whether it can fly off. */
 export function beastVoiceOf(speciesId: string): BeastVoice {

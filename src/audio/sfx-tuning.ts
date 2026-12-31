@@ -75,7 +75,7 @@ function persist() {
 
 export function applyTuning(sound: Sound, t: Tuning): Sound {
   return sound.map((l) => {
-    const f = l.kind === "tone" ? t.pitch : t.brightness;
+    const f = l.kind === "noise" ? t.brightness : t.pitch;
     return {
       ...l,
       at: l.at * t.length,

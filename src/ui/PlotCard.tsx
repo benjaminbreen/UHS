@@ -12,6 +12,10 @@ import type { Actor } from "../core/types";
 import type { PlotLook } from "../content/plots/types";
 import type { TaskLore } from "../content/task-lore/types";
 import { gameAudio } from "../audio/director";
+import { improved } from "../audio/soundscape";
+import { nextPhrase, spoken } from "../audio/speech";
+import { tongueAt } from "../audio/tongues";
+import { talkerOf } from "../audio/voices";
 import { drawEmblem, EMBLEM_H, EMBLEM_W } from "./plot-emblems";
 import { patternFor } from "./culture-theme";
 import type { Runtime } from "../runtime/session";
@@ -288,17 +292,24 @@ function Changes({ changes }: { changes: Outcome["changes"] }) {
 }
 
 /** Text that types itself out with a voice under it; a press finishes it. */
-function useTyped(text: string) {
+function useTyped(text: string, onPhrase?: (seconds: number, ends: string) => void) {
   const [shown, setShown] = useState(() => (still() ? text.length : 0));
+  const spokenTo = useRef(0);
+  const voiced = !!onPhrase && improved("speech");
+  useEffect(() => () => { if (voiced) gameAudio()?.quiet(); }, [voiced]);
   useEffect(() => {
     if (shown >= text.length) return;
     const id = window.setTimeout(() => {
       setShown((n) => n + 1);
-      if (shown % 3 === 0 && /\w/.test(text[shown])) void gameAudio()?.event("blip");
+      const said = voiced && nextPhrase(text, shown, spokenTo.current);
+      if (said) {
+        spokenTo.current = shown + said.length;
+        onPhrase((said.length * 29) / 1000, said.ends);
+      } else if (!voiced && shown % 3 === 0 && /\w/.test(text[shown])) void gameAudio()?.event("blip");
     }, /[,.;:?!”]/.test(text[shown - 1] ?? "") ? 170 : 26);
     return () => window.clearTimeout(id);
   }, [shown, text]);
-  return [text.slice(0, shown), shown >= text.length, () => setShown(text.length)] as const;
+  return [text.slice(0, shown), shown >= text.length, () => { if (voiced) gameAudio()?.quiet(); setShown(text.length); }] as const;
 }
 
 /** The wooden frame of the framed look: four stepped rims, outermost first. */
@@ -547,7 +558,9 @@ export function PlotCard({ runtime, card, look: dress, onLook, onAnswer, onClose
     return () => { window.clearTimeout(late); controller.abort(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attempt]);
-  const [typed, typedAll, finish] = useTyped(card.kind === "speech" || card.kind === "turn" ? line : "");
+  const home = runtime.engine.world.pack.setting;
+  const [typed, typedAll, finish] = useTyped(card.kind === "speech" || card.kind === "turn" ? line : "",
+    speaker && card.kind === "speech" ? (seconds, ends) => void gameAudio()?.speak(spoken(tongueAt(home?.lon, home?.lat, home?.year), talkerOf(speaker), seconds, ends)) : undefined);
   const done = typedAll && (!tailor || !!line);
   const close = (then?: () => void) => {
     if (leaving || gate.current!.closed) return;

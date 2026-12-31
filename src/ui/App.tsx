@@ -97,6 +97,7 @@ import { worshipAct } from "../content/interiors/worship";
 import { ROOM_ORIGIN, roomAt } from "../world/interior";
 import { moneyOf, pageTurn, pay, purse } from "../audio/handling";
 import { shopDoor } from "../audio/sfx";
+import { improved } from "../audio/soundscape";
 const AudioLab = lazy(() =>
   import("../dev/AudioLab").then((m) => ({ default: m.AudioLab })),
 );
@@ -1302,6 +1303,10 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       }
       if (e.key.toLowerCase() === "m") setModal("map");
       if (e.key.toLowerCase() === "n") setModal("notebook");
+      if (e.code === "Backslash" && !e.repeat) {
+        runtime.notice = gameAudio()?.flipBuild() ? "Sound: improved" : "Sound: current";
+        runtime.emit();
+      }
     };
     const release = (e: KeyboardEvent) => {
       if (e.code === "KeyF") { fieldHold = undefined; runtime.releaseCharge(); }
@@ -1580,14 +1585,19 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     observer.observe(document.body, { subtree: true, attributes: true, attributeFilter: ["aria-selected"], attributeOldValue: true });
     const tap = (event: MouseEvent) => {
       const button = event.target instanceof Element && event.target.closest("button");
-      if (!button || button.getAttribute("role") === "tab" || !button.closest('[role="dialog"]')) return;
+      if (!button || button.getAttribute("role") === "tab" || button.closest(".compare-row") || (!improved("interface") && !button.closest('[role="dialog"]'))) return;
       const label = button.getAttribute("aria-label") ?? "";
       void audio.interfaceSound(/^(one )?more\b/i.test(label) ? "more" : /^(one )?(less|fewer)\b/i.test(label) ? "less" : "tap");
     };
+    const turned = (event: Event) => {
+      if (improved("interface") && event.target instanceof Element && event.target.matches("select, input[type=checkbox], input[type=radio], input[type=range]")) void audio.interfaceSound("tock");
+    };
     document.addEventListener("click", tap, true);
+    document.addEventListener("change", turned, true);
     return () => {
       observer.disconnect();
       document.removeEventListener("click", tap, true);
+      document.removeEventListener("change", turned, true);
     };
   }, [audio]);
   useEffect(() => applyProseFont(proseFont), [proseFont]);

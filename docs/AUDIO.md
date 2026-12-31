@@ -19,6 +19,9 @@ making or tuning a sound, load the `sound` skill.
 | `sfx.ts`, `handling.ts`, `time.ts`, `voices.ts`, `sfx-tuning.{ts,json}` | Effects: steps, strikes, tools, handling, eating, doors, fire, trains, beasts and voices |
 | `ambience.ts` | `ambienceFor` (the ambient mix), `Room` (indoor echo by room size and finish), `surfaceFor`, `townKindFor`, `bellFor` |
 | `ambience-scenes.ts` | Listening scenes with their field-recording references |
+| `soundscape.ts` | Which build of each part plays while two are compared (see "Current and improved") |
+| `beds.ts`, `touches.ts`, `speech.ts`, `tongues.ts` | The improved build: ambience loops; footfalls, taps and tines; wordless speech; the sounds of each language family |
+| `comparisons.ts` | The pairs the Compare tab plays and `--compare` measures |
 
 ## Music
 
@@ -183,6 +186,38 @@ strikes the number of the watch.
 - a factory whistle from 1850 where no faith sounds
 
 These pairings are inference, not documented soundscapes.
+
+## Current and improved
+
+Two builds of the sound are in the game so they can be compared by ear. The
+current one is described above and plays by default. `\` switches builds
+while walking; the studio's **Compare** tab plays 56 pairs blind, counts votes
+by part, and sets each part (ambience, footsteps, speech, interface) on its
+own. Votes also go to `artifacts/audio-review/verdicts.jsonl`. When a part is
+settled, delete the losing branch.
+
+What the improved build changes:
+- **Ambience** (`setRebuilt` in `ambience.ts`): rain is drops on the local
+  surface and on the roof overhead. Wind gusts, brightening as it rises, and
+  moves leaves, needles, grass or bare twigs. The sea breaks in separate waves,
+  a river bubbles, lakes and canals lap. The town murmur is voices in the local
+  language.
+- **Footsteps** (`tread` in `touches.ts`): heel, roll and toe, left and right
+  slightly apart, by surface, footwear (bare, soft, hard, wood), wet paving,
+  snow by temperature, and leaf piles. Water, marsh and mud keep the current
+  recipes.
+- **Speech** (`speech.ts`): a phrase of made-up syllables for each phrase
+  typed, in a voice fixed to the person. The family comes from the reply's
+  language when it has one, else from the place and year (`tongueAt`, over
+  `content/history/languages`). The families are typological sketches, not
+  phonologies. Lines over people's heads are spoken too.
+- **Interface** (`touch` in `sfx.ts`): wood, paper and a thumb-piano tine for
+  every event note. All buttons tap, not only those in dialogs, and lists,
+  boxes and sliders tick.
+
+`npm run audio:ambience -- --compare` renders every pair and prints the
+loudness of each side. Keep the two within about 2 LUFS, or the louder one
+wins the vote.
 
 ## Studio and checks
 

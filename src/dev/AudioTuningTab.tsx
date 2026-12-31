@@ -13,6 +13,7 @@ import {
   type EventId,
   type Sound,
 } from "../audio/sfx";
+import { spoken } from "../audio/speech";
 import {
   resetTuning,
   setTuning,
@@ -24,6 +25,7 @@ import {
 /** Each group is a throttle key the game plays under, with a sample to audition. */
 const groups: { id: string; label: string; sample: () => Sound; every?: number }[] = [
   { id: "step", label: "Footsteps", sample: () => footstep("sand")! },
+  { id: "speech", label: "Speech (improved)", sample: () => spoken("romance", { kind: "woman", self: 0.5 }, 1.5) },
   { id: "strike", label: "Tool strikes", sample: () => strike("haft", "rock", "thud") },
   { id: "work", label: "Tool work", sample: () => work("dig") },
   { id: "scrape", label: "Pushing", sample: () => scrape("soil") },

@@ -33,6 +33,12 @@ import { doorApproach } from "../src/core/doors";
 import { createSession, Runtime } from "../src/runtime/session";
 import { happyYoungChildNear } from "../src/core/kin";
 import * as handling from "../src/audio/handling";
+import { comparisons } from "../src/audio/comparisons";
+import { asBuild } from "../src/audio/soundscape";
+import { utter, nextPhrase } from "../src/audio/speech";
+import { tongueAt, tongueNamed, tongues, type TongueId } from "../src/audio/tongues";
+import { languageWindow } from "../src/content/history/languages";
+import * as beds from "../src/audio/beds";
 
 describe("original soundtrack scores", () => {
   it("writes complete phrases and playable notes in every season, time and era", () => {
@@ -745,4 +751,61 @@ it("triggers playful home music only when happy young children are near or recen
   const far = { ...base, actors: [{ ...kid, pos: { space: "outside", x: 50, y: 50 } }] };
   expect(happyYoungChildNear(far as never)).toBe(false);
   expect(happyYoungChildNear({ ...far, kin: { since: 0, said: {}, talked: { k1: 35500 } } } as never)).toBe(true);
+});
+
+describe("the improved soundscape", () => {
+  const level = (x: Float32Array) => Math.sqrt(x.reduce((sum, v) => sum + v * v, 0) / x.length);
+
+  it("speaks every language family in finite, bounded sound of about the asked length", () => {
+    for (const id of Object.keys(tongues) as TongueId[]) {
+      const said = utter(id, { kind: "woman", self: 0.4 }, 2, "?");
+      expect(said.every((v) => Math.abs(v) <= 1), id).toBe(true);
+      expect(level(said), id).toBeGreaterThan(0.05);
+      expect(said.length / 22050, id).toBeGreaterThan(1.2);
+      expect(said.length / 22050, id).toBeLessThan(3);
+    }
+  });
+
+  it("hears the language of the place and year", () => {
+    const heard: [number, number, number, TongueId][] = [
+      [-0.1, 51.5, 1650, "english"], [2.35, 48.85, 1850, "french"], [31.2, 30, 1350, "semitic"], [51.7, 32.6, 1650, "iranian"],
+      [116.4, 39.9, 1000, "mandarin"], [135.8, 35, 1700, "japonic"], [103.9, 13.4, 1900, "khmer"], [-99.1, 19.4, 1350, "nahuatl"],
+      [-99.1, 19.4, 1750, "romance"], [-72, -13.5, 1650, "quechuan"], [39.2, -6.2, 1900, "bantu"], [-149.5, -17.6, 1770, "polynesian"],
+    ];
+    for (const [lon, lat, year, tongue] of heard) expect(tongueAt(lon, lat, year), `${lon},${lat} ${year}`).toBe(tongue);
+    // Every language the history content can name has a voice.
+    for (const place of places)
+      for (const year of [-3000, -500, 300, 1000, 1400]) {
+        const window = languageWindow(place.lon, place.lat, year);
+        for (const h of window && "hypotheses" in window ? window.hypotheses : []) expect(tongueNamed(h.label), h.label).toBeDefined();
+      }
+  });
+
+  it("says a typed line phrase by phrase, each once", () => {
+    const text = "Good morning, friend. Will you sit?", said: string[] = [];
+    let to = 0;
+    for (let at = 0; at < text.length; at++) {
+      const phrase = nextPhrase(text, at, to);
+      if (phrase) said.push(text.slice(at, (to = at + phrase.length)));
+    }
+    expect(said).toEqual(["Good morning,", "friend.", "Will you sit?"]);
+  });
+
+  it("builds both sides of every comparison, and leaves the shipped sound alone", () => {
+    for (const c of comparisons.filter((x) => x.make)) {
+      const before = asBuild("current", c.make!), after = asBuild("improved", c.make!);
+      expect(before.length && after.length, c.id).toBeGreaterThan(0);
+      expect(before.some((l) => l.samples), c.id).toBe(false);
+      expect(after.some((l) => l.samples), c.id).toBe(true);
+      for (const l of after) expect(Number.isFinite(l.gain * l.dur * l.freq), c.id).toBe(true);
+    }
+  });
+
+  it("writes loops that meet at the ends", () => {
+    for (const loop of [beds.wind("leaves", 3), beds.surf(15), beds.stream(2), beds.lapping(4), beds.fire(3), beds.crowd("bantu", 4), beds.rainWash(2)])
+      for (const side of loop) {
+        expect(side.every(Number.isFinite)).toBe(true);
+        expect(Math.abs(side[0] - side.at(-1)!)).toBeLessThan(6 * level(side) + 0.05);
+      }
+  });
 });

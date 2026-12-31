@@ -2,9 +2,13 @@ import type { Weather } from "../core/weather";
 import type { InteriorProfile, RoomRole, WorshipSound } from "../content/interiors/types";
 import type { FloorPattern } from "../render/interiors/room";
 import { handle, pageTurn, writing, writingTool, type Writing } from "./handling";
-import { footstep, noise, playSound, railway, ring, tone, type Sound } from "./sfx";
+import { footstep, noise, playSound, railway, ring, sample, SAMPLE_RATE, tone, type Sound } from "./sfx";
 import { cicadas, crickets, nightTrill, sung, voiceGain, voiceRest, type Voice } from "./wildlife";
 import { smallMemoryDevice } from "../runtime/device";
+import * as loops from "./beds";
+import { utter } from "./speech";
+import { tongueAt, type TongueId } from "./tongues";
+import { buildOf, type Build } from "./soundscape";
 
 type RoomCue =
   | WorshipSound
@@ -49,7 +53,12 @@ export interface AmbienceMix {
   water: number;
   /** Sea swell rather than running water: changes the water bed's colour. */
   swell: number;
+  waterKind?: "sea" | "river" | "lake" | "canal";
   town: number;
+  /** What the town's voices are speaking. */
+  tongue: TongueId;
+  /** Trees here have dropped their leaves: wind goes through twigs. */
+  bare?: boolean;
   /** Motor traffic all round, 0 to 1: the hum of a modern city. */
   traffic: number;
   /** Heavy industrial plant hum, steam and machinery nearby, 0 to 1. */
@@ -89,6 +98,7 @@ export const silence: AmbienceMix = {
   water: 0,
   swell: 0,
   town: 0,
+  tongue: "isolate",
   traffic: 0,
   industry: 0,
   fire: 0,
@@ -329,7 +339,10 @@ export function ambienceFor(scene: Scene): AmbienceMix {
     cicadas,
     water,
     swell,
+    waterKind: scene.water?.kind,
     town,
+    tongue: scene.lon === undefined ? "isolate" : tongueAt(scene.lon, scene.lat, scene.year),
+    bare: season === "winter" && climate !== "tropical" && climate !== "monsoon",
     traffic,
     industry,
     fire,
@@ -402,6 +415,7 @@ function grainBuffer(ctx: BaseAudioContext, seconds: number, perSecond: number, 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
 type Bed = { node: GainNode; start?: () => void };
+type RebuiltBed = "wash" | "roar" | "thatch" | "tile" | "fire" | `sparse-${Surface}` | `dense-${Surface}` | `wind-${Surface | "bare"}` | `water-${NonNullable<AmbienceMix["waterKind"]>}` | `crowd-${TongueId}`;
 /** One animal within earshot: it stays where it is and repeats its own song. */
 type Caller = { group: "birds" | "owls" | "frogs"; voice: Voice; songs: AudioBuffer[]; pan: number; gain: number; tone: number; next: number };
 
@@ -437,11 +451,15 @@ export class Ambience {
   private nextActivity = 0;
   private lastCue?: RoomCue;
   private heardCues = new Set<RoomCue>();
+  /** The rebuilt beds, each made the first time it is heard. */
+  private rebuilt = new Map<RebuiltBed, Bed>();
+  private rainBus: GainNode;
   constructor(
     private ctx: BaseAudioContext,
-    out: AudioNode,
+    private out: AudioNode,
     private live = true,
     roomOut: AudioNode = out,
+    private build: Build = buildOf("ambience"),
   ) {
     this.workSounds = ctx.createGain();
     this.workSounds.gain.value = 0;
@@ -473,6 +491,13 @@ export class Ambience {
       return g;
     };
     const short = this.live && smallMemoryDevice();
+    // Rain comes in sheets: two slow, unrelated swells on top of its level.
+    this.rainBus = loud(1);
+    const sheets = loud(1), dull = filter("highshelf", 5000);
+    dull.gain.value = -9;
+    lfo(0.071, 0.22, sheets.gain);
+    lfo(0.163, 0.12, sheets.gain);
+    this.rainBus.connect(dull).connect(sheets).connect(this.outside);
     const rain = loud(0);
     rain.connect(this.outside);
     this.beds.rain = {
@@ -598,15 +623,18 @@ export class Ambience {
       }
       glide(bed.node.gain, value, seconds);
     };
-    fade(this.beds.rain, mix.rain, 2.5);
+    if (this.build === "improved") this.setRebuilt(mix, fade, glide);
+    else {
+      fade(this.beds.rain, mix.rain, 2.5);
+      fade(this.beds.wind, mix.wind, 3);
+      fade(this.beds.water, mix.water, 2);
+      fade(this.beds.town, mix.town, 3);
+      fade(this.beds.fire, mix.fire, 1.2);
+    }
     fade(this.beds.hail, mix.hail, 1.5);
     fade(this.beds.grit, mix.grit, 3);
-    fade(this.beds.wind, mix.wind, 3);
-    fade(this.beds.water, mix.water, 2);
-    fade(this.beds.town, mix.town, 3);
     fade(this.beds.traffic, mix.traffic, 4);
     fade(this.beds.industry, mix.industry, 3);
-    fade(this.beds.fire, mix.fire, 1.2);
     fade(this.beds.crickets, mix.insects, 4);
     fade(this.beds.trill, mix.trill, 4);
     fade(this.beds.cicadas, mix.cicadas, 4);
@@ -615,6 +643,51 @@ export class Ambience {
     // A roof cuts the top off the outside world and drops its level.
     glide(this.outside.frequency, mix.inside ? 620 : 20000, 0.6);
     glide(this.chirps.gain, mix.inside ? 0.35 : 1, 0.6);
+  }
+  /** Rain, wind, water, town and fire from `beds.ts`. A bed belongs to one
+   * surface, water or language; when that changes, one fades under the next. */
+  private setRebuilt(mix: AmbienceMix, fade: (bed: Bed, value: number, seconds: number) => void, glide: (param: AudioParam, value: number, seconds: number) => void) {
+    const short = this.live && smallMemoryDevice() ? 0.6 : 1;
+    const wanted = new Map<RebuiltBed, number>();
+    const want = (id: RebuiltBed, level: number, seconds: number, make: () => loops.Loop, gain: number, tone: number, out: AudioNode = this.outside) => {
+      wanted.set(id, level);
+      let bed = this.rebuilt.get(id);
+      if (!bed) {
+        if (level <= 0) return;
+        const dull = this.ctx.createBiquadFilter(), trim = this.ctx.createGain();
+        dull.type = "lowpass";
+        dull.frequency.value = tone;
+        dull.Q.value = 0.5;
+        trim.gain.value = gain;
+        bed = this.bed(out, () => {
+          const [l, r] = make(), buffer = this.ctx.createBuffer(2, l.length, SAMPLE_RATE);
+          buffer.copyToChannel(l, 0);
+          buffer.copyToChannel(r, 1);
+          return buffer;
+        }, dull, trim);
+        this.rebuilt.set(id, bed);
+      }
+      fade(bed, level, seconds);
+    };
+    const r = mix.rain, on = mix.surface;
+    want("wash", r ** 0.8, 2.5, () => loops.rainWash(5.3 * short), 0.15, 7000, this.rainBus);
+    want("roar", ramp(r, 0.2, 1) ** 1.5, 2.5, () => loops.rainRoar(6.1), 0.25, 1800, this.rainBus);
+    want(`sparse-${on}`, Math.min(1, r * 4), 2.5, () => loops.patter(on, 11.3 * short, 28), 0.25, loops.patterTone(on), this.rainBus);
+    want(`dense-${on}`, ramp(r, 0.2, 0.9), 2.5, () => loops.patter(on, 6.3 * short, 520), 0.13, loops.patterTone(on), this.rainBus);
+    // Overhead rain is in the room with you, not muffled with the outdoors.
+    // Even a tiled roof drums a little through its timbers.
+    const roof = mix.inside * Math.min(1, r * 1.5);
+    want("thatch", roof * (1 - 0.6 * mix.hard), 1.2, () => loops.roofRain(false, 6.7 * short), 0.09, 2600, this.out);
+    want("tile", roof * mix.hard, 1.2, () => loops.roofRain(true, 5.9 * short), 0.1, 6000, this.out);
+    glide(this.rainBus.gain, 1 - 0.6 * mix.inside, 0.6);
+
+    const through = mix.bare && on === "leaves" ? "bare" : on;
+    want(`wind-${through}`, mix.wind, 3, () => loops.wind(through, 17.3 * short), 0.11, 7000);
+    const kind = mix.waterKind ?? (mix.swell ? "sea" : "river");
+    want(`water-${kind}`, mix.water, 2, () => (kind === "sea" ? loops.surf(31 * short) : kind === "river" ? loops.stream(9.7 * short) : loops.lapping(14.3 * short)), kind === "sea" ? 0.2 : kind === "river" ? 0.85 : 0.6, kind === "sea" ? 5000 : 4200);
+    want(`crowd-${mix.tongue}`, mix.town, 3, () => loops.crowd(mix.tongue, 13.1 * short), 0.06, 3400);
+    want("fire", mix.fire, 1.2, () => loops.fire(13.7 * short), 0.2, 6500, this.out);
+    for (const [id, bed] of this.rebuilt) if (!wanted.has(id)) fade(bed, 0, 2.5);
   }
   /** Schedules the one-off voices up to `until` on the context's clock: live,
    * a little ahead of now; offline, the whole render at once. */
@@ -645,7 +718,7 @@ export class Ambience {
     this.chorus("birds", birds > 0.02 ? 1 + Math.round(birds * 4.4) : 0, cast, at, 1 / (0.5 + 1.2 * birds));
     this.chorus("owls", owls > 0.02 ? 1 : 0, ["owl"], at, 1);
     this.chorus("frogs", frogs > 0.02 ? Math.ceil(frogs * 3) : 0, surface === "leaves" ? ["treefrog", "treefrog", "croaker"] : ["croaker"], at, 1 / (0.3 + frogs));
-    if (fire > 0.05 && Math.random() < 0.12 * fire) this.pop(at, fire);
+    if (this.build === "current" && fire > 0.05 && Math.random() < 0.12 * fire) this.pop(at, fire);
     const { town, townKind, traffic } = this.level;
     if (town > 0.05 && Math.random() < 0.035 * town)
       this.street(at, streetSounds[townKind], town);
@@ -662,7 +735,10 @@ export class Ambience {
   }
   /** One sound off the street: who and what depends on the period. */
   private street(at: number, makers: Maker[], level: number) {
-    const make = makers[Math.floor(Math.random() * makers.length)];
+    let make = makers[Math.floor(Math.random() * makers.length)];
+    // The bare two-tone call becomes someone saying something.
+    if (this.build === "improved" && make === call)
+      make = (g) => [sample(0, utter(this.level.tongue, { kind: Math.random() < 0.5 ? "man" : "woman", self: Math.random() }, rand(0.5, 1.4), ["", "!", "?"][Math.floor(Math.random() * 3)]), 0.05 * g)];
     this.oneShot(make(0.5 + 0.5 * level), this.outside, at);
   }
   private ring(bell: Bell, hour: number, level: number, weekday: number) {
@@ -809,12 +885,13 @@ export class Ambience {
     this.outside.disconnect();
     this.workSounds.disconnect();
     this.beds.fire.node.disconnect();
+    for (const bed of this.rebuilt.values()) bed.node.disconnect();
   }
 }
 
 /** The ambience for one scene, rendered offline with the live master chain:
  * what the review tools listen to. */
-export async function renderAmbience(mix: AmbienceMix, seconds: number, sampleRate = 44100) {
+export async function renderAmbience(mix: AmbienceMix, seconds: number, sampleRate = 44100, build: Build = "current") {
   const ctx = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate), sampleRate);
   const limiter = ctx.createDynamicsCompressor();
   limiter.threshold.value = -6;
@@ -827,9 +904,19 @@ export async function renderAmbience(mix: AmbienceMix, seconds: number, sampleRa
   level.connect(limiter);
   const room = new Room(ctx, level);
   room.set(mix);
-  const ambience = new Ambience(ctx, level, false, room.input(0));
+  const ambience = new Ambience(ctx, level, false, room.input(0), build);
   ambience.set(mix, true);
   ambience.advance(seconds);
+  return ctx.startRendering();
+}
+
+/** One effect at the level the game plays it, for the same tools. */
+export async function renderSound(sound: Sound, sampleRate = 44100) {
+  const ctx = new OfflineAudioContext(2, Math.ceil((Math.max(...sound.map((l) => l.at + l.dur)) + 0.1) * sampleRate), sampleRate);
+  const level = ctx.createGain();
+  level.gain.value = 0.6 * 0.72;
+  level.connect(ctx.destination);
+  playSound(ctx, level, sound, 0.02);
   return ctx.startRendering();
 }
 
