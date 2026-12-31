@@ -1,0 +1,126 @@
+/* A thumb stick, and what the hands can do. Wherever TOUCH_QUERY (runtime/device.ts) holds. */
+.touch-controls { display: none; }
+@media (max-width: 640px), (pointer: coarse) {
+  .touch-controls {
+    --stick: 96px;
+    --small: 44px;
+    --big: 72px;
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(var(--bottom-bar-h) + 12px);
+    z-index: 4;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    padding: 0 10px;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .touch-controls[hidden] { display: none; }
+  .touch-stick {
+    position: relative;
+    width: var(--stick);
+    height: var(--stick);
+    border: 1px solid color-mix(in srgb, var(--gold) 25%, transparent);
+    border-radius: 50%;
+    background: radial-gradient(color-mix(in srgb, var(--bg) 33%, transparent), color-mix(in srgb, var(--bg) 9%, transparent));
+    opacity: 0.8;
+    pointer-events: auto;
+    touch-action: none;
+  }
+  .touch-stick[data-run] { border-color: var(--gold); }
+  .touch-stick i {
+    position: absolute;
+    left: 30%;
+    top: 30%;
+    width: 40%;
+    height: 40%;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--bg-3) 69%, transparent);
+    box-shadow: 0 2px 8px #0008;
+    transition: transform 0.05s linear;
+  }
+  .touch-actions {
+    display: grid;
+    grid-template-columns: var(--small) var(--small) var(--big);
+    grid-template-areas: "tools tools primary" "jump run primary";
+    align-items: end;
+    justify-items: center;
+    gap: 6px;
+    pointer-events: none;
+  }
+  .touch-tools { grid-area: tools; display: grid; grid-template-columns: repeat(2, var(--small)); gap: 6px; }
+  .touch-tools:empty { display: none; }
+  .touch-jump { grid-area: jump; }
+  .touch-run { grid-area: run; }
+  .touch-actions button { pointer-events: auto; touch-action: none; }
+  .touch-primary,
+  .touch-small {
+    display: grid;
+    place-items: center;
+    color: var(--cream);
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--bg-2) 90%, transparent);
+    box-shadow: 0 3px 0 var(--bg-0), 0 6px 14px #0007;
+    transition: transform 0.06s ease-out, box-shadow 0.06s;
+  }
+  .touch-small { width: var(--small); height: var(--small); }
+  .touch-small small { font: 10px/1 var(--sans); }
+  .touch-small:is(.touch-run, .touch-jump) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+  .touch-small:is(.touch-run, .touch-jump) span { font: 10px/1 var(--sans); color: inherit; }
+  .touch-primary svg, .touch-run[aria-pressed="true"] svg { color: inherit; }
+  .touch-run { border-color: color-mix(in srgb, var(--gold) 40%, transparent); }
+  .touch-run[aria-pressed="true"] { background: var(--gold); color: var(--ink); }
+  .touch-primary {
+    grid-area: primary;
+    width: var(--big);
+    height: var(--big);
+    align-content: center;
+    color: var(--ink);
+    border-color: var(--gold-hi);
+    background: linear-gradient(var(--gold-hi), color-mix(in srgb, var(--gold) 85%, #000));
+  }
+  .touch-primary[data-kind="strike"]:not(:active) {
+    border-color: color-mix(in srgb, var(--gold) 68%, transparent);
+    background: color-mix(in srgb, var(--bg-2) 92%, transparent);
+    color: var(--gold-hi);
+  }
+  .touch-primary small {
+    display: -webkit-box;
+    max-width: calc(var(--big) - 10px);
+    overflow: hidden;
+    font: 10px/1.1 var(--sans);
+    text-align: center;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .touch-primary:active,
+  .touch-small:active { transform: translateY(3px); box-shadow: 0 0 0 var(--bg-0), 0 2px 6px #0007; }
+}
+@media (max-height: 500px) and (max-width: 1024px) and (pointer: coarse) {
+  .touch-controls { --stick: 80px; bottom: calc(var(--bottom-bar-h) + 8px); }
+}
+/* Tablets that keep the desktop layout, held at both sides. */
+@media (min-width: 1025px) and (pointer: coarse) {
+  .touch-controls { --stick: 124px; --small: 56px; --big: 88px; bottom: calc(24px + env(safe-area-inset-bottom)); padding: 0 calc(24px + env(safe-area-inset-right)) 0 calc(24px + env(safe-area-inset-left)); }
+  .touch-actions, .touch-tools { gap: 10px; }
+  .touch-primary small { font-size: 12px; }
+  .touch-small small, .touch-small:is(.touch-run, .touch-jump) span { font-size: 11px; }
+  /* There are no keys to name. */
+  :root:root:root .app :is(.key-prompt kbd, .hand-slot kbd, .round-map kbd, .face-key, .hints-toggle, .prompt-note:has(kbd)) { display: none; }
+  :root:root:root .app .key-prompt { padding-left: 6px; }
+}
+/* The New interface leaves both lower corners to the thumbs. */
+@media (min-width: 1025px) and (pointer: coarse) {
+  :root:root:root .app[data-interface="new"] .round-map { left: 24px; top: 20px; bottom: auto; width: 132px; height: 132px; }
+  :root:root:root .app[data-interface="new"] .hud-top { left: 184px; }
+  :root:root:root .app[data-interface="new"] .desktop-bottom-bar { right: 50%; transform: translateX(50%); }
+  :root:root:root .app[data-interface="new"]:not(.sidebar-hidden) .desktop-bottom-bar { right: calc(50% + (var(--panel-w) + var(--panel-gap)) / 2); }
+  :root:root:root .app[data-interface="new"]:not(.sidebar-hidden) .touch-controls { right: calc(var(--panel-w) + var(--panel-gap)); }
+  :root:root:root .app[data-interface="new"]:not(.sidebar-hidden) .command-input { display: none; }
+}

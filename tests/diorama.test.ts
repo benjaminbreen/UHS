@@ -1,3 +1,4 @@
+import { FreeWalk } from "../src/render/free-walk";
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { armours, bags, beardStyles, beltStyles, earOrnaments, faceMarks, footwear, garments, hairdresses, hairOrnaments, hairStyles, headLoads, headwear, leggings, makeups, masks, motifs, neckStyles, neckwear, shields, sidearms, silhouettes, trimPatterns, type CharacterAppearance, type HurtLook } from "../src/core/character";
@@ -429,5 +430,58 @@ describe("diorama view", () => {
     expect(siteOf(plot("euro-ottoman-0-east", [2, 3])).facing).toBe("south");
     const g = raised(plot("euro-ottoman-0-east")), door = g.position.clone().add(g.userData.front as THREE.Vector3), [ex, ey] = buildingModels["euro-ottoman-0-east"].entrance;
     expect(Math.hypot(door.x - (40 + ex + 0.5), door.z - (20 + ey + 0.5))).toBeLessThan(0.8);
+  });
+});
+
+describe("walking freely between tiles", () => {
+  /** Walks for a while across a map drawn with # for what is shut, as the scene does: a step for every crossing. */
+  const go = (map: string[], from: [number, number], way: [number, number], seconds: number, hz = 60) => {
+    const shut = (x: number, y: number) => (map[y]?.[x] ?? "#") === "#", walk = new FreeWalk(from[0] + 0.5, from[1] + 0.5), steps: string[] = [];
+    let [tx, ty] = from, leant = 0, near = Infinity;
+    for (let i = 0; i < seconds * hz; i++) {
+      const { cross, lean } = walk.advance(1 / hz, way[0], way[1], tx, ty, (dx, dy) => !shut(tx + dx, ty + dy));
+      if (lean) leant++;
+      if (cross) { tx += cross[0]; ty += cross[1]; steps.push(cross.join()); expect(shut(tx, ty)).toBe(false); }
+      for (let y = 0; y < map.length; y++) for (let x = 0; x < map[y].length; x++) if (shut(x, y)) near = Math.min(near, Math.hypot(Math.max(x - walk.x, 0, walk.x - x - 1), Math.max(y - walk.y, 0, walk.y - y - 1)));
+    }
+    return { walk, tile: [tx, ty], steps, leant, near };
+  };
+  const field = Array.from({ length: 12 }, () => ".".repeat(12));
+  it("goes any way it is steered, at the pace asked", () => {
+    const { walk } = go(field, [2, 2], [5, 2], 1);
+    expect((walk.y - 2.5) / (walk.x - 2.5)).toBeCloseTo(0.4, 2);
+    expect(walk.x).toBeGreaterThan(7);
+  });
+  it("covers the same ground at any frame rate", () => {
+    const at = [30, 60, 120].map((hz) => go(field, [2, 2], [7, 0], 1, hz).walk.x);
+    expect(Math.max(...at) - Math.min(...at)).toBeLessThan(0.15);
+  });
+  it("takes one step for each tile, and a slanting one on the slant", () => {
+    expect(go(field, [2, 2], [7, 0], 0.8).steps.every((s) => s === "1,0")).toBe(true);
+    expect(go(field, [2, 2], [5, 5], 0.8).steps.every((s) => s === "1,1")).toBe(true);
+  });
+  it("does not flicker between tiles along a seam", () => {
+    const walk = new FreeWalk(2.98, 2.5);
+    for (let i = 0; i < 60; i++) expect(walk.advance(1 / 60, i % 2 ? 0.6 : -0.6, 0, 2, 2, () => true).cross).toBeUndefined();
+  });
+  it("leans on a wall it meets square, and slides along one it meets at a slant", () => {
+    const map = ["........", "........", "########"], square = go(map, [1, 1], [0, 6], 0.5), slant = go(map, [1, 1], [5, 5], 0.8);
+    expect(square.leant).toBeGreaterThan(5); expect(square.near).toBeGreaterThan(0.29);
+    expect(slant.leant).toBe(0); expect(slant.tile[0]).toBeGreaterThan(3); expect(slant.near).toBeGreaterThan(0.29);
+  });
+  it("eases a shoulder round a corner into a gap one tile wide", () => {
+    const map = ["....####", "........", "....####"], walk = new FreeWalk(3.5, 1.75);
+    let tx = 3; const ty = 1;
+    for (let i = 0; i < 60; i++) { const { cross } = walk.advance(1 / 60, 6, 0, tx, ty, (dx, dy) => (map[ty + dy]?.[tx + dx] ?? "#") !== "#"); if (cross) tx += cross[0]; }
+    expect(tx).toBeGreaterThan(5);
+  });
+  it("comes back inside the tile when the engine will not have the step", () => {
+    const walk = new FreeWalk(3.15, 2.5); walk.vx = 5; walk.refuse(1, 0, 2, 2);
+    expect(walk.x).toBeCloseTo(2.7); expect(walk.vx).toBe(0);
+  });
+  it("can always walk away from something that has closed on it", () => {
+    const walk = new FreeWalk(3.05, 2.5);
+    for (let i = 0; i < 20; i++) walk.advance(1 / 60, -5, 0, 2, 2, (dx) => dx !== 1);
+    expect(walk.x).toBeLessThan(2.7);
   });
 });

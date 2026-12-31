@@ -51,7 +51,7 @@ export function outline(points: [y: number, r: number][]) {
 export function dyed(hex: string | undefined, or = "#e8c068") {
   const c = new THREE.Color(hex ?? or), q = { h: 0, s: 0, l: 0 };
   c.getHSL(q, THREE.SRGBColorSpace);
-  return c.setHSL(q.h, Math.min(0.56, q.s * 0.82), q.l > 0.74 ? Math.min(0.82, q.l) : 0.07 + q.l * 0.87, THREE.SRGBColorSpace);
+  return c.setHSL(q.h, Math.min(0.68, q.s * 0.96), q.l > 0.74 ? Math.min(0.84, q.l) : 0.11 + q.l * 0.84, THREE.SRGBColorSpace);
 }
 /** What a surface is made of, for the `woven` material: nothing that frays, a plain weave, wool, silk, hide. */
 export const STUFFS = { bare: 0, plain: 1, wool: 2, silk: 3, hide: 4 } as const;

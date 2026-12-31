@@ -1,9 +1,17 @@
 import type { ReactNode } from "react";
+import type { Verb } from "../runtime/session";
 
 /** One key prompt, and what in the world it acts on. */
 export type Prompt = { target?: string; node: ReactNode };
 
-/** Prompts that act on the same thing share one place over it; the rest have none. */
+/** Offers there is no hurry to take: they stand back for anything else in reach. */
+const MINOR = new Set<Verb["kind"]>(["wave", "look", "climb", "throw", "drop", "guard"]);
+/** Which of F's and E's actions is the one to show first. */
+export function leading(primary?: Verb, alternate?: Verb) {
+  return primary && alternate && MINOR.has(primary.kind) && !MINOR.has(alternate.kind) ? alternate : primary ?? alternate;
+}
+
+/** Prompts that act on the same thing share one place over it; the rest have none. The first is the one to show plainly. */
 export function groupPrompts(prompts: (Prompt | false | undefined)[]) {
   const over = new Map<string, ReactNode[]>(), loose: ReactNode[] = [];
   for (const p of prompts) {

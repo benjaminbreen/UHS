@@ -6525,115 +6525,7 @@ button:disabled {
   }
 }
 
-/* Touch controls: a thumb stick and what the hands can do. Phones only. */
-.touch-controls {
-  display: none;
-}
 @media (max-width: 640px), (pointer: coarse) and (max-width: 1024px) {
-  .touch-controls {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: calc(76px + 68px + 14px);
-    z-index: 4;
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    padding: 0 14px;
-    pointer-events: none;
-    user-select: none;
-    -webkit-user-select: none;
-    -webkit-touch-callout: none;
-  }
-  .touch-stick {
-    position: relative;
-    width: 104px;
-    height: 104px;
-    border-radius: 50%;
-    border: 1px solid color-mix(in srgb, var(--gold) 33%, transparent);
-    background: radial-gradient(color-mix(in srgb, var(--bg) 53%, transparent), color-mix(in srgb, var(--bg) 20%, transparent));
-    pointer-events: auto;
-    touch-action: none;
-  }
-  .touch-stick[data-run] {
-    border-color: var(--gold);
-  }
-  .touch-stick i {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 44px;
-    height: 44px;
-    margin: -22px 0 0 -22px;
-    border-radius: 50%;
-    border: 1px solid var(--line);
-    background: color-mix(in srgb, var(--bg-3) 90%, transparent);
-    box-shadow: 0 2px 8px #0008;
-    transition: transform 0.05s linear;
-  }
-  .touch-actions {
-    display: grid;
-    grid-template-columns: 44px 44px 72px;
-    grid-template-areas: "tools tools primary" "jump run primary";
-    align-items: end;
-    justify-items: center;
-    gap: 6px;
-    pointer-events: none;
-  }
-  .touch-tools { grid-area: tools; display: grid; grid-template-columns: repeat(2, 44px); gap: 6px; }
-  .touch-tools:empty { display: none; }
-  .touch-jump { grid-area: jump; }
-  .touch-run { grid-area: run; }
-  .touch-actions button {
-    pointer-events: auto;
-    touch-action: none;
-  }
-  .touch-primary,
-  .touch-small {
-    display: grid;
-    place-items: center;
-    color: var(--cream);
-    border: 1px solid var(--line);
-    border-radius: 50%;
-    background: color-mix(in srgb, var(--bg-2) 90%, transparent);
-    box-shadow:
-      0 3px 0 var(--bg-0),
-      0 6px 14px #0007;
-    transition:
-      transform 0.06s ease-out,
-      box-shadow 0.06s;
-  }
-  .touch-primary {
-    grid-area: primary;
-    width: 72px;
-    height: 72px;
-    gap: 0;
-    align-content: center;
-    color: var(--ink);
-    border-color: var(--gold-hi);
-    background: linear-gradient(var(--gold-hi), color-mix(in srgb, var(--gold) 85%, #000));
-  }
-  .touch-primary small {
-    max-width: 62px;
-    overflow: hidden;
-    font-size: 9px;
-    line-height: 1.05;
-    text-align: center;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-  }
-  .touch-small {
-    width: 44px;
-    height: 44px;
-  }
-  .touch-primary:active,
-  .touch-small:active {
-    transform: translateY(3px);
-    box-shadow:
-      0 0 0 var(--bg-0),
-      0 2px 6px #0007;
-  }
   /* The buttons say it; the written prompts and the zoom strip are for a
      keyboard and a mouse. Pinch zooms. */
   .prop-prompts,
@@ -6896,27 +6788,6 @@ button:disabled {
   }
   .narrator-said {
     font-size: 13px;
-  }
-
-  /* Smaller and fainter: the world is what you came to look at. */
-  .touch-controls {
-    bottom: calc(var(--bottom-bar-h) + 62px + 12px);
-  }
-  .touch-stick {
-    width: 88px;
-    height: 88px;
-    opacity: 0.55;
-    border-color: color-mix(in srgb, var(--gold) 25%, transparent);
-    background: radial-gradient(color-mix(in srgb, var(--bg) 33%, transparent), color-mix(in srgb, var(--bg) 9%, transparent));
-  }
-  .touch-stick[data-run] {
-    opacity: 0.8;
-  }
-  .touch-stick i {
-    width: 38px;
-    height: 38px;
-    margin: -19px 0 0 -19px;
-    background: color-mix(in srgb, var(--bg-3) 69%, transparent);
   }
 }
 
@@ -9813,24 +9684,6 @@ button:disabled {
     box-shadow: 0 -12px 40px #0006;
   }
   .quick-actions .rest-options button { width: 100%; min-height: 48px; font-size: 17px; padding: 10px; }
-  .touch-controls { bottom: calc(var(--bottom-bar-h) + 12px); padding: 0 10px; }
-  .touch-controls[hidden] { display: none; }
-  .touch-stick { width: 96px; height: 96px; opacity: 0.8; }
-  .touch-run {
-    min-width: 44px; min-height: 44px; border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent);
-    border-radius: 22px; background: color-mix(in srgb, var(--bg-2) 90%, transparent); color: var(--cream);
-    font: 10px var(--sans); pointer-events: auto; touch-action: none;
-  }
-  .touch-run[aria-pressed="true"] { background: var(--gold); color: var(--ink); }
-  .touch-run[aria-pressed="true"] svg { color: var(--ink); }
-  .touch-small:is(.touch-run, .touch-jump) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
-  .touch-small:is(.touch-run, .touch-jump) span { font: 10px/1 var(--sans); color: inherit; }
-  .touch-primary[data-kind="strike"]:not(:active) {
-    background: color-mix(in srgb, var(--bg-2) 92%, transparent);
-    color: var(--gold-hi);
-    border: 1px solid color-mix(in srgb, var(--gold) 68%, transparent);
-  }
-  .touch-primary small { font: 10px/1.1 var(--sans); }
   .narrator-tools button { display: grid; place-items: center; width: 44px; height: 44px; }
   .narrator-body { min-height: 0; max-height: min(38dvh, 260px); overscroll-behavior: contain; }
   .narrator-panel { z-index: 7; max-height: calc(var(--viewport-height, 100dvh) - var(--phone-top-h) - var(--bottom-bar-h) - 24px); overflow: auto; }
@@ -9981,8 +9834,6 @@ button:disabled {
   .app[data-phone-overlay="narrator"] .bottom-bar { grid-template-columns: minmax(0, 1fr) minmax(190px, 32%); }
   .quick-actions > button, .rest-menu > button { min-height: 44px; }
   .quick-actions button, .rest-menu > button { flex-direction: row; gap: 6px; }
-  .touch-controls { bottom: calc(var(--bottom-bar-h) + 8px); }
-  .touch-stick { width: 80px; height: 80px; }
   .world-status {
     grid-template-columns: max-content minmax(0, 270px) 1fr 90px;
     grid-template-areas: "vitals work . map" "events events . map";
@@ -11593,7 +11444,6 @@ svg.lucide :is(circle, rect, ellipse, polygon) { fill: color-mix(in srgb, curren
   box-shadow: none;
 }
 :root .app .desktop-bottom-bar .prop-prompts { height: 36px; }
-.touch-alternate small { font: 10px/1 var(--sans); }
 :root .app .prop-prompts .key-prompt {
   height: 32px;
   border: 1px solid color-mix(in srgb, var(--line) 38%, transparent);

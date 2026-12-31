@@ -42,6 +42,8 @@ import { Wild } from "./wild";
 const RISE = 20;
 /** Fires that people light and let go out. */
 const BURNS = /brazier|hearth|council-fire|long-fire|fire-basket|oven|stove|tannur|oil-drum/;
+/** The most pixels drawn: past this a sharper picture costs more than it shows. */
+const PIXELS = 2.1e6;
 const CREAM = new THREE.Color("#fff0d2"), PALE = new THREE.Color("#ffeedd");
 /** An eighth of a turn: steering goes eight ways, so the camera rests on eighths. */
 const EIGHTH = Math.PI / 4;
@@ -74,9 +76,9 @@ export class Diorama {
   private hero = new THREE.Vector3(); private scuffed = 0;
   private last = performance.now();
   private size = "";
-  /** The sharpest this screen and machine have earned. */
-  private most = Math.min(1.5, window.devicePixelRatio || 1);
-  private ratio = this.most;
+  /** How much of the full sharpness this machine has earned, and is drawn at now. */
+  private most = 1;
+  private share = 1;
   private raised = false;
   private calm = 0;
   private slow = 0;
@@ -100,6 +102,9 @@ export class Diorama {
   private movers = new Map<Phaser.GameObjects.Image, { group: THREE.Group; name: string; m: Ride; team: { who: Creature; ahead: number; side: number }[]; fresh: boolean }>();
   private mounts = new Map<string, Creature>();
   private away = false;
+  /** The 2D scene is wanted, whether or not it is ready to be shown. */
+  private called = false;
+  private calledAt = 0;
   private room?: Room & { space: string; /** The one of its rooms the player is in. */ now?: number };
   private tick = 0;
   private budget = 0;
@@ -154,7 +159,6 @@ export class Diorama {
     this.listen(holder);
     this.off.push(() => { scene.bearing = 0; });
     scene.setOffstage(true);
-    this.off.push(() => scene.setOffstage(false));
     // An error thrown here would stop the game's own loop, so the view gives up instead.
     const frame = () => {
       try { this.frame(); }
@@ -195,7 +199,7 @@ export class Diorama {
     let g = this.glides.get(id);
     if (!g) this.glides.set(id, (g = new Glide()));
     const topo = this.st.runtime.engine.state.player.pos.space === "outside" && this.st.runtime.engine.world.topography;
-    g.follow(this.st.steps.get(id), out.x, out.z, now, dt, this.people.get(id)?.grip);
+    if (id === "player" && this.st.walk) g.place(this.st.walk, out.x, out.z, now, dt); else g.follow(this.st.steps.get(id), out.x, out.z, now, dt, this.people.get(id)?.grip);
     out.set(g.x, topo ? surfaceHeight(topo, g.x, g.z) : out.y, g.z);
     return g;
   }
@@ -240,10 +244,12 @@ export class Diorama {
     const seen = this.rig.update(this.lens.camera, shot, dt);
     shared.uView.value.set(Math.sin(this.rig.yaw), Math.cos(this.rig.yaw));
     this.tick++;
-    this.begun ||= this.scene.game.canvas.dataset.terrainPlayable === "true";
     const playable = this.begun && this.opened > 0;
     this.budget = now + 9;
-    if (!indoors) { this.survey(seen); this.build(playable ? 5 : 12); }
+    // Ground missing from the picture is worth more of the frame than ground beyond it.
+    if (!indoors) { this.survey(seen); this.build(!playable ? 12 : this.gap() < this.span.reach ? 9 : 5); }
+    // The arrival screen waits for ground to stand on, which here is the model's own.
+    if (!this.begun && this.gap() > 13) { const d = this.scene.game.canvas.dataset; this.begun = true; d.terrainPlayable = d.terrainReady = "true"; }
     for (const c of this.chunks.values()) c.group.visible = !indoors;
     for (const h of this.homes.values()) h.visible = !indoors;
     this.tidy(now / 1000);
@@ -454,14 +460,14 @@ export class Diorama {
     this.slow = this.slow * 0.96 + (dt > 0.022 ? 1 : 0) * 0.04;
     this.calm = this.slow < 0.12 ? this.calm + dt : 0;
     // Loading is slow on any machine, so a drop is not for good; one that recurs is.
-    if (this.slow > 0.8 && this.ratio > 0.8) { if (this.raised) this.most = this.ratio * 0.9; this.ratio = Math.max(0.8, this.ratio * 0.87); this.slow = 0.3; this.size = ""; }
-    else if (this.calm > 4 && this.ratio < this.most * 0.99) { this.ratio = Math.min(this.most, this.ratio * 1.12); this.raised = true; this.calm = 0; this.size = ""; }
+    if (this.slow > 0.8 && this.share > 0.6) { if (this.raised) this.most = this.share * 0.9; this.share = Math.max(0.6, this.share * 0.87); this.slow = 0.3; }
+    else if (this.calm > 4 && this.share < this.most * 0.99) { this.share = Math.min(this.most, this.share * 1.12); this.raised = true; this.calm = 0; }
   }
   private fit() {
-    const box = this.scene.game.canvas.parentElement!, key = `${box.clientWidth}x${box.clientHeight}@${this.ratio}`;
+    const box = this.scene.game.canvas.parentElement!, key = `${box.clientWidth}x${box.clientHeight}@${this.share}`;
     if (key === this.size || !box.clientWidth) return;
     this.size = key;
-    this.renderer.setPixelRatio(this.ratio);
+    this.renderer.setPixelRatio(this.share * Math.min(2, window.devicePixelRatio || 1, Math.sqrt(PIXELS / (box.clientWidth * box.clientHeight))));
     this.renderer.setSize(box.clientWidth, box.clientHeight, false);
     this.lens.resize(this.canvas.width, this.canvas.height);
   }
@@ -537,6 +543,8 @@ export class Diorama {
     }
     return best;
   }
+  /** How far off the nearest unlaid ground is. */
+  private gap() { return this.room ? 99 : (this.nextChunk()?.d ?? 99); }
   private *layChunk({ key, cx, cz }: { key: string; cx: number; cz: number }) {
     const st = this.st, e = st.runtime.engine, w = e.world, stamp = this.stamp(key), near = patch(w.topography!, cx, cz);
     const stood = new Set(e.state.objects.flatMap((o) => (o.pos.space === "outside" && !o.carriedBy ? [0, 1].map((d) => `${Math.floor(o.pos.x)},${Math.floor(o.pos.y) + d}`) : [])));
@@ -609,10 +617,12 @@ export class Diorama {
   };
   /** Hands the picture back to the 2D scene wherever there is no model yet: underground, aboard ship, at the wheel. */
   private stepAside() {
-    const e = this.st.runtime.engine, me = e.state.player, space = me.pos.space, away = (space !== "outside" && !e.interiorOf?.(space)) || !!me.drivingVehicle || !!me.riding?.cycle || (space === "outside" && !e.world.topography);
+    const e = this.st.runtime.engine, me = e.state.player, space = me.pos.space, called = (space !== "outside" && !e.interiorOf?.(space)) || !!me.drivingVehicle || !!me.riding?.cycle || (space === "outside" && !e.world.topography);
+    if (called !== this.called) { this.called = called; this.calledAt = performance.now(); this.scene.setOffstage(!called); }
+    // The scene paints its ground afresh, so the model stays up until there is some, but not for long: they are already at the wheel.
+    const away = called && (this.away || !this.begun || this.scene.game.canvas.dataset.terrainPlayable === "true" || performance.now() - this.calledAt > 900);
     if (away !== this.away) {
       this.away = away;
-      this.scene.setOffstage(!away);
       this.scene.projector = away ? undefined : this.headOf;
       this.canvas.style.visibility = this.marks.layer.style.visibility = away ? "hidden" : "";
       this.scene.game.canvas.style.opacity = away ? "" : "0";
@@ -814,7 +824,7 @@ export class Diorama {
     const f = this.scene.cameras.main.fadeEffect as unknown as { isRunning: boolean; isComplete: boolean; direction: boolean; progress: number };
     const shut = f.isRunning ? (f.direction ? f.progress : 1 - f.progress) : f.isComplete && f.direction ? 1 : 0;
     // Stays shut until there is ground to stand on: at the start, out of a door for the first time, after a leap across the map.
-    const gap = this.room ? 99 : (this.nextChunk()?.d ?? 99);
+    const gap = this.gap();
     if (gap < 6) this.opened = 0;
     else if (!this.opened && gap > 13) this.opened = 0.001;
     if (this.opened) this.opened = Math.min(1, this.opened + dt / 0.8);
@@ -876,7 +886,7 @@ export class Diorama {
   private swing(dt: number, walking: boolean) {
     this.stood.copy(this.hero);
     if (this.spin && performance.now() - this.spun > 260) this.yaw += this.spin * dt * 2.3;
-    this.scene.bearing = this.away ? 0 : ((Math.round(this.yaw / EIGHTH) % 8) + 8) % 8;
+    this.scene.bearing = this.away ? 0 : (((this.rig.yaw / EIGHTH) % 8) + 8) % 8;
     if (this.dragging || (this.free && !walking)) return;
     const home = Math.exp(-dt * (this.free ? 3.2 : 7));
     this.pan.multiplyScalar(home); if (this.pan.length() < 0.01) this.pan.set(0, 0);
@@ -957,18 +967,20 @@ export class Diorama {
     this.fill.color.copy(l.sky);
     this.fill.groundColor.copy(l.ground);
     if (indoors) { this.sun.color.set("#ff9f52").lerp(CREAM, 0.3 + day * 0.7); this.fill.color.set("#7c6ea8").lerp(PALE, day); this.fill.groundColor.set("#6b4630"); }
-    this.sun.intensity = indoors ? 0.75 + day * 1.75 : l.power;
-    this.sun.shadow.intensity = indoors ? 0.86 : 1 - Math.min(0.72, l.grey * 0.95);
-    this.fill.intensity = indoors ? 0.3 + day * 0.42 : l.fill * (0.9 - day * 0.26 + l.grey * 0.7);
-    (this.world.background as THREE.Color).set(indoors ? "#0d090e" : "#3b4a3a");
+    this.sun.intensity = indoors ? 1.5 + day * 1.4 : l.power;
+    this.sun.shadow.intensity = indoors ? 0.8 : 0.9 - Math.min(0.62, l.grey * 0.85);
+    this.fill.intensity = indoors ? 0.72 + day * 0.32 : l.fill * (1 - day * 0.18 + l.grey * 0.7);
+    const bare = this.world.background as THREE.Color, topo = this.st.runtime.engine.world.topography, under = !indoors && topo?.(Math.floor(this.hero.x), Math.floor(this.hero.z));
+    // Beyond what is built lies the colour of the country, not a hole.
+    if (under) bare.setRGB(...turfColour(under, st.season)).multiplyScalar(0.5 + day); else bare.set(indoors ? "#0d090e" : "#3b4a3a");
     this.world.environment = indoors ? this.shine.in : this.shine.out;
-    this.world.environmentIntensity = indoors ? 0.12 + day * 0.15 : 0.24 + 0.3 * day;
+    this.world.environmentIntensity = indoors ? 0.16 + day * 0.15 : 0.28 + 0.32 * day;
     this.world.environmentRotation.y = indoors ? 0 : Math.atan2(l.from.z, l.from.x);
     // Clouds go over at a walk. Under a grey sky there are no pools of sun to see.
     const drift = (this.last / 1000) * 0.03;
     Object.assign(pools, { x: drift, y: drift * 0.55, z: indoors ? 0 : (0.4 + 0.42 * day) * (1 - Math.min(1, l.grey * 1.5)), w: indoors ? 0 : 0.5 * day * (1 - Math.min(1, l.grey * 1.6)) });
     shared.uDay.value = 1 - l.dark * 0.85;
-    this.lens.exposure = indoors ? 0.98 - day * 0.16 : l.exposure; this.lens.bloomFrom = indoors ? 1.05 : 0.78;
+    this.lens.exposure = indoors ? 1.36 - day * 0.3 : l.exposure; this.lens.bloomFrom = indoors ? 1.05 : 0.78;
     this.lens.vibrance = indoors ? 0.06 : 0.2;
     // Cool light from behind, so roofs, crowns and shoulders stand clear of what is below them.
     this.back.intensity = indoors ? 0.35 : 0.3 + day * 0.45;

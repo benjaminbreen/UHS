@@ -228,12 +228,14 @@ function groundMaterial(splat: THREE.Texture, laid?: { slots: THREE.Texture; lay
           for (int i = 0; i < 4; i++) if (slot[i] > 0.02) { vec4 n = textureGrad(tPaveN, vec3(p, uLayers[i]), dx, dy); float k = slot[i] * smoothstep(0.3, 0.62, slot[i] + (n.a - 0.5) * 0.24); paved += textureGrad(tPave, vec3(p, uLayers[i]), dx, dy) * k; rise += (n.xyz * 2.0 - 1.0) * k; all += k; }
           paved = all > 0.01 ? paved / all : vec4(vDirt * earthy, 0.86); paved.rgb *= mix(vec3(0.87, 0.83, 0.8), vec3(1.05, 1.02, 0.98), smoothstep(0.28, 0.68, fr1.b * 0.6 + fr2.b * 0.4)); { float kerb = 1.0 - smoothstep(0.56, 0.92, lay.g + fuzz * 0.6); paved.rgb = mix(paved.rgb, vDirt * earthy, kerb * 0.62); } c = mix(c, paved.rgb, w.g); bump = mix(bump, normalize(rise / all + vec3(0.0, 0.0, 0.001)), w.g); gRough = mix(gRough, paved.a, w.g); } }` : ""}
         c *= 1.0 - 0.3 * smoothstep(0.7, 0.35, slope.y);
+        // The ground is a stage: paler and quieter than whatever stands on it.
+        c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.9) * vec3(1.26, 1.2, 1.06);
         float lying = max(uSnow, clamp(-vStrand.y, 0.0, 1.0)), drift = lying * smoothstep(0.5, 0.9, slope.y) * smoothstep(0.1, 0.6, lying + fuzz);
 // Snow lies in long soft drifts, blue where they turn from the light, with a glint here and there.
         if (drift > 0.0) { float crest = dune(g * 1.15 + 7.0), deep = fr1.b * 0.5 + fr2.b * 0.5; vec3 laid = mix(vec3(0.27, 0.355, 0.62), vec3(0.6, 0.655, 0.745), clamp(0.1 + crest * 0.6 + deep * 0.5, 0.0, 1.0)); float full = drift * (1.0 - w.r * 0.2) * smoothstep(-0.1, -0.7, vStrand.x + (1.0 - max(vStrand.y, 0.0)) * -0.6); c = mix(c, laid, full); bump = mix(bump, normalize(vec3((texture2D(tTurfN, g * 0.05).xy * 2.0 - 1.0) * 0.5 + (fr2.rg - 0.5) * 0.12, 1.0)), full); gRough = mix(gRough, 0.62, full);
           vec2 p = g * 9.0, at = floor(p); float who = sh(vec3(at, 21.0)); gGlint = step(0.965, who) * smoothstep(0.22, 0.0, length(fract(p) - 0.5)) * pow(max(0.0, sin(uTime * (0.6 + who * 3.0) + who * 900.0)), 12.0) * full; }
         c *= vStrand.z;
-        c *= 1.0 - uWet * 0.22; gRough = mix(gRough, gRough * 0.62, uWet * (0.5 + 0.5 * max(w.r, w.g)));
+        c *= 1.0 - uWet * 0.15; gRough = mix(gRough, gRough * 0.62, uWet * (0.5 + 0.5 * max(w.r, w.g)));
         gBump = bump;
         diffuseColor.rgb = c;`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = gRough;")

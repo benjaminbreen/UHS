@@ -90,8 +90,16 @@ no 3D version, nor does driving or cycling: there the view hands back to pixels.
 It is a view, not a second game. `WorldScene` keeps running and still decides
 everything on screen: movement, jumps, schedules, poses, sound, input. The
 diorama reads `WorldScene.stage()` once a frame and never writes to the world.
-While it is up the scene draws nothing, and `WorldCharacters` records each pose
-instead of rasterising it.
+While it is up the scene is `offstage`: it draws nothing, streams no 2D ground,
+and `WorldCharacters` records each pose instead of rasterising it. The arrival
+screen then waits for the model's own ground. When the picture goes back to
+pixels the model stays up until the 2D ground is ready.
+
+On foot, the player moves freely in the 3D view and not from tile to tile
+(`FreeWalk` in `src/render/free-walk.ts`, driven by `WorldScene.stroll`). The
+engine still takes one step for each tile crossed and one for each push at
+something shut, so doors, shoves, falls and time work as they do in pixels.
+Jumps, climbs, mounts and tapped routes are still steps, which `Glide` smooths.
 
 | File | Builds |
 |---|---|
@@ -147,6 +155,10 @@ its own sound. `MOVES` is typed by `CharacterPose`, so a new pose will not
 compile without a movement. `WorldScene.stage()` also passes what was bumped
 into, what people feel and say, and each animal's height off the ground.
 
+The view draws at most `PIXELS` pixels, less on a machine that falls behind.
+Ground is drawn paler and less saturated than what stands on it (the last lines
+of the ground shader), and exposure rises under cloud, so rain is grey and not dark.
+
 Z and C turn the camera an eighth of the way round, or steadily while held. V,
 or Free camera in Settings, lets it go: drag to move it, scroll to zoom,
 Shift-drag to turn and tilt. It comes back when the player walks. The view tells
@@ -175,7 +187,10 @@ furniture, vehicle, town wall and building family still has a model, and that no
 
 Settings → Interface chooses the layout, apart from the visual style, so either goes
 with pixels or the 3D view. Classic is the default. `?ui=new` or `?ui=classic` decides
-it for one visit. Phones always have their own layout.
+it for one visit. Phones always have their own layout. Tablets wider than 1024px keep
+the desktop layout and add the thumb stick and buttons (`TOUCH_QUERY` in
+`src/runtime/device.ts`, `src/ui/touch-controls.css`); the buttons then stand in for
+the F and E prompts. Pushing the stick past its edge runs.
 
 New (`src/ui/interface.css`, on `.app[data-interface="new"]`) lets the world fill the
 window. It restyles the same side panel, header and bottom bar rather than drawing its
@@ -188,7 +203,8 @@ own, so a change to what they hold reaches both. Only the profile is laid out af
 | The profile's five tabs. Q and E go through them and the figure turns an hour with each | `ProfileScreen.tsx`, laid out from what `CharacterPanel.tsx` works out for both |
 | Conversations, passing remarks and overheard readings | the same cards, on `Board` with `look="new"` |
 | The panel: Tab or the portrait folds it, and it is remembered. Picking something out unfolds it for as long as it is picked | `foldPanel` in `App.tsx` |
-| Prompts over what they act on | `WorldPrompts.tsx`, placed by `WorldScene.headOf` |
+| Prompts over what they act on. One leads (`leading` in `world-prompts.ts`); the rest are fainter | `WorldPrompts.tsx`, placed by `WorldScene.headOf` |
+| What fades while the player walks: the other prompts, the key hints and the bottom bar | `useWalkingMark` sets `data-walking` on the app |
 
 `headOf` answers for whichever view is drawing: the 3D view sets `projector` while it is
 up. A `Verb` says what it acts on with `actor`, its command's target, or `over`; one that

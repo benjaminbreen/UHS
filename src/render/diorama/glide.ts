@@ -41,6 +41,17 @@ export class Glide {
       this.vz += (stiff * stiff * (rz - this.z) + 2 * stiff * (this.wz * LEAD - this.vz)) * h; this.z += this.vz * h;
     }
   }
+  private lag = { x: 0, z: 0 };
+  /** Someone walked freely is simply where they are. Whatever was left of the last step dies away. */
+  place(at: { x: number; y: number; vx: number; vy: number; wx: number; wy: number }, sx: number, sz: number, now: number, dt: number) {
+    if (now === this.last) return;
+    // The scene's middle of a tile is a half; feet are drawn a little south of it.
+    const x = at.x, z = at.y + 0.08;
+    if (this.step || Number.isNaN(this.x)) { const near = Math.hypot(this.x - x, this.z - z) < 2; this.lag = near ? { x: this.x - x, z: this.z - z } : { x: 0, z: 0 }; }
+    const k = Math.exp(-dt * 14); this.lag.x *= k; this.lag.z *= k;
+    this.last = now; this.sx = sx; this.sz = sz; this.own = this.step = undefined;
+    this.x = x + this.lag.x; this.z = z + this.lag.z; this.vx = at.vx; this.vz = at.vy; this.wx = at.wx; this.wz = at.wy;
+  }
   private along(now: number): [number, number] {
     const s = this.step!, k = Math.max(0, Math.min(1, (now - s.at) / this.ms));
     return [this.fx + (s.x + 0.5 - this.fx) * k, this.fz + (s.y + 0.58 - this.fz) * k];

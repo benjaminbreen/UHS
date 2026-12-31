@@ -50,7 +50,7 @@ const FINISH = `uniform sampler2D tMap, tSoft, tGlow; uniform float uSide, uLeak
     c += texture2D(tGlow, uv0).rgb * (0.55 + uNight * 0.5); c = neutral(c * uExposure);
     float l = dot(c, vec3(0.3, 0.59, 0.11)), s = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
     c = mix(vec3(l), c, 1.0 + uVibrance * (1.0 - s * 0.7)); c = mix(c, vec3(l) * vec3(0.62, 0.84, 1.55) + c * vec3(0.1, 0.04, 0.0), uNight * 0.5 * (1.0 - smoothstep(0.1, 0.5, l))); c *= mix(uCool, uWarm, smoothstep(0.08, 0.7, l));
-    c = pow(max(c, 0.0), vec3(1.0 / 2.2)); c = pow(c, vec3(1.07)); c = mix(c, c * c * (3.0 - 2.0 * c), 0.42);
+    c = pow(max(c, 0.0), vec3(1.0 / 2.2)); c = pow(c, vec3(1.02)); c = mix(c, c * c * (3.0 - 2.0 * c), 0.34);
     // Daylight falling in over the far corner, where the sun is kept.
     c += uWarm * vec3(0.085, 0.052, 0.018) * pow(max(0.0, uv0.y - abs(uv0.x - step(0.0, uSide)) * 0.7), 2.6) * (1.0 - uNight) * uLeak;
     vec2 v = uv0 - 0.5; c *= 1.0 - uVignette * dot(v, v) * 1.8;
@@ -122,13 +122,13 @@ export class Lens {
     this.pass("ao", rt.shadeA, { tDepth: main.depthTexture, uRange, uTan: new THREE.Vector2(t * camera.aspect, t), uPixel: new THREE.Vector2(1 / w, 1 / h) });
     this.pass("aoBlur", rt.shadeB, { tMap: rt.shadeA.texture, uStep: new THREE.Vector2(1 / hw, 0) });
     this.pass("aoBlur", rt.shadeA, { tMap: rt.shadeB.texture, uStep: new THREE.Vector2(0, 1 / hh) });
-    this.pass("prep", rt.prep, { tMap: main.texture, tShade: rt.shadeA.texture, tDepth: main.depthTexture, uRange, uFocus: focus, uSoft: this.blur, uShade: shade, uShadeTint: new THREE.Color(0.2, 0.11, 0.19) });
+    this.pass("prep", rt.prep, { tMap: main.texture, tShade: rt.shadeA.texture, tDepth: main.depthTexture, uRange, uFocus: focus, uSoft: this.blur, uShade: shade, uShadeTint: new THREE.Color(0.3, 0.19, 0.27) });
     this.pass("bokeh", rt.soft, { tMap: rt.prep.texture, uPixel: new THREE.Vector2(1 / w, 1 / h), uRadius: h * 0.0105 });
     this.pass("bright", rt.glowB, { tMap: rt.soft.texture, uFrom: this.bloomFrom / this.exposure });
     const gw = rt.glowA.width, gh = rt.glowA.height;
     this.pass("gauss", rt.glowA, { tMap: rt.glowB.texture, uStep: new THREE.Vector2(1.3 / gw, 0) });
     this.pass("gauss", rt.glowB, { tMap: rt.glowA.texture, uStep: new THREE.Vector2(0, 1.3 / gh) });
-    this.pass("finish", null, { tMap: rt.prep.texture, tSoft: rt.soft.texture, tGlow: rt.glowB.texture, uSide: this.side, uLeak: this.leak, uNight: this.night, uExposure: this.exposure, uVibrance: this.vibrance, uVignette: 0.62, uWipe: this.wipe, uFlash: this.flash, uCentre: this.centre, uAspect: camera.aspect, uCool: this.cool, uWarm: this.warm });
+    this.pass("finish", null, { tMap: rt.prep.texture, tSoft: rt.soft.texture, tGlow: rt.glowB.texture, uSide: this.side, uLeak: this.leak, uNight: this.night, uExposure: this.exposure, uVibrance: this.vibrance, uVignette: 0.44, uWipe: this.wipe, uFlash: this.flash, uCentre: this.centre, uAspect: camera.aspect, uCool: this.cool, uWarm: this.warm });
   }
   dispose() {
     this.main.depthTexture?.dispose();

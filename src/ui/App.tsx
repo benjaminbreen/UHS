@@ -6,7 +6,7 @@ import { amountIn } from "../content/economy/money";
 import { TimeModal } from "./time/TimeModal";
 import { Years } from "./time/Years";
 import { CharacterSprite, npcFacing } from "./CharacterSprite";
-import { usePhoneLayout } from "./use-phone";
+import { usePhoneLayout, useTouchPlay } from "./use-phone";
 import { phoneLayout } from "../runtime/device";
 import { abilitiesOf } from "../content/characters/abilities";
 import { livelihoodById } from "../content/characters/livelihoods";
@@ -19,8 +19,8 @@ import "./settings.css";
 import { DioramaHud } from "./DioramaHud";
 import { Hearts } from "./Hearts";
 import { CornerBar, PortraitFace } from "./PortraitBar";
-import { WorldPrompts } from "./WorldPrompts";
-import { groupPrompts, shortVerb } from "./world-prompts";
+import { useWalkingMark, WorldPrompts } from "./WorldPrompts";
+import { groupPrompts, leading, shortVerb } from "./world-prompts";
 import "./interface.css";
 import {
   lazy,
@@ -516,7 +516,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   }, [modal, visit]);
   const evening = runtime.engine.state.evening;
   const eveningSeen = useRef(evening?.day);
-  const phone = usePhoneLayout();
+  const phone = usePhoneLayout(), touch = useTouchPlay();
   const headerActions = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const actions = headerActions.current, header = actions?.parentElement;
@@ -654,7 +654,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     return () => window.removeEventListener("keydown", flash);
   }, []);
   const hintsShown =
-    hintsOn && !phone && !modal && !card && !narratorOpen && !restOpen && !audioOpen && !graphicsOpen;
+    hintsOn && !touch && !modal && !card && !narratorOpen && !restOpen && !audioOpen && !graphicsOpen;
   // A minute on screen, counted afresh each time it comes back.
   useEffect(() => {
     if (!hintsShown) return;
@@ -1053,6 +1053,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     if (!mount.current) return;
     const scene = new WorldScene(runtime);
     scene.applyLiveGraphics(liveGraphicsRef.current);
+    scene.setOffstage(liveGraphicsRef.current.visualStyle === "diorama");
     const g = new Phaser.Game({
       type: Phaser.AUTO,
       parent: mount.current,
@@ -1172,21 +1173,28 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     const g = game.current;
     if (!diorama || !g) return;
     let left = false, wait = 0;
+    const fail = (error: unknown) => {
+      console.error("Diorama view could not start:", error);
+      if (!left) updateLiveGraphics({ visualStyle: "pixel" });
+    };
     void import("../render/diorama").then(({ mountDiorama }) => {
       const mount = () => {
         if (left) return;
         if (!g.scene?.isActive("world")) { wait = requestAnimationFrame(mount); return; }
-        dioramaView.current = mountDiorama(g.scene.getScene("world") as WorldScene, () => updateLiveGraphics({ visualStyle: "pixel" }), () => updateLiveGraphics({ freeCamera: !liveGraphicsRef.current.freeCamera }));
+        try { dioramaView.current = mountDiorama(g.scene.getScene("world") as WorldScene, () => updateLiveGraphics({ visualStyle: "pixel" }), () => updateLiveGraphics({ freeCamera: !liveGraphicsRef.current.freeCamera })); }
+        catch (error) { fail(error); return; }
         dioramaView.current.blur = liveGraphicsRef.current.tiltShift;
         dioramaView.current.free = liveGraphicsRef.current.freeCamera;
       };
       mount();
-    });
+    }, fail);
     return () => {
       left = true;
       cancelAnimationFrame(wait);
       dioramaView.current?.dispose();
       dioramaView.current = undefined;
+      // Not when a new world is on its way: this scene would start painting as it was taken down.
+      if (liveGraphicsRef.current.visualStyle !== "diorama") (g.scene?.getScene("world") as WorldScene | undefined)?.setOffstage(false);
     };
   }, [diorama, runtime]);
   useEffect(() => {
@@ -1946,12 +1954,15 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       )}
     </div>
   );
+  const appRoot = useRef<HTMLDivElement>(null);
+  useWalkingMark(appRoot, newUi ? () => worldScene()?.walking : undefined);
   const worldScene = () => game.current?.scene.getScene("world") as WorldScene | undefined;
   const targetName = (id: string) => runtime.engine.state.actors.find((a) => a.id === id && a.kind === "human")?.name;
   /** Over its target the New interface has said who, so the prompt need only say what. */
   const verbLabel = (label: string, target?: string) => (newUi && target ? shortVerb(label, targetName(target)) : label);
   const verbTarget = (verb?: Verb) => verb && (verb.actor ?? verb.command?.target ?? verb.over);
-  const primaryPrompt = verbs.primary && (
+  // The touch buttons say what F and E do.
+  const primaryPrompt = !touch && verbs.primary && (
     <KeyPrompt
       key={verbs.primary.label}
       code="KeyF"
@@ -1972,7 +1983,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       onClick={() => openShop(trader.id)}
     />
   );
-  const alternatePrompt = verbs.alternate && (
+  const alternatePrompt = !touch && verbs.alternate && (
     <KeyPrompt
       key={verbs.alternate.label}
       code="KeyE"
@@ -1983,6 +1994,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       onClick={() => runVerb("alternate")}
     />
   );
+  const lead = verbTarget(leading(verbs.primary, verbs.alternate));
   const prompts = newUi ? groupPrompts([
     primaryPrompt && { target: verbTarget(verbs.primary), node: primaryPrompt },
     tradePrompt && { target: trader?.id, node: tradePrompt },
@@ -1990,7 +2002,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   ]) : undefined;
   const busy = !!card || (covered && !runtime.workInProgress);
   return (
-    <div className={`app ${!sidebar ? "sidebar-hidden" : ""}`}
+    <div ref={appRoot} className={`app ${!sidebar ? "sidebar-hidden" : ""}`}
       data-visual-style={diorama ? "diorama" : undefined}
       data-interface={newUi ? "new" : undefined}
       data-hud={diorama && !newUi ? "toy" : undefined}
@@ -2144,7 +2156,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
             tabIndex={0}
           />
           {diorama && !newUi && <DioramaHud runtime={runtime} onBag={() => { runtime.select(); setSideTab("inventory"); setSidebar(true); if (phone) setSheetSnap("half"); }} onMap={() => setModal("map")} />}
-          {prompts && !busy && <WorldPrompts scene={worldScene} over={prompts.over} nameOf={targetName} right={sidebar ? 336 : 0} zoom={view.zoom} />}
+          {prompts && !busy && <WorldPrompts scene={worldScene} over={prompts.over} lead={prompts.over.some(([id]) => id === lead) ? lead : prompts.loose.length ? undefined : prompts.over[0]?.[0]} nameOf={targetName} right={sidebar ? 336 : 0} zoom={view.zoom} />}
           {newUi && active && (!here || areaMap) && (
             <button className="round-map" aria-label="Open the map" onClick={() => setModal("map")}>
               <span>{areaMap ? <AreaMap map={areaMap} /> : <Minimap runtime={runtime} route={guide?.pos.space === "outside" ? guide.pos : undefined} highlight={minimapHighlight} />}</span>

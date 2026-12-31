@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { glyphForPower } from "../src/content/beliefs/icons";
 import { hourOf, PROFILE_TABS, tabBeside } from "../src/ui/ProfileScreen";
 import { chosenInterface, INTERFACE_KEY } from "../src/ui/theme";
-import { clearOf, groupPrompts, keepIn, shortVerb } from "../src/ui/world-prompts";
+import { clearOf, groupPrompts, keepIn, leading, shortVerb } from "../src/ui/world-prompts";
+import type { Verb } from "../src/runtime/session";
 
 describe("the choice of interface", () => {
   const visit = (search: string, kept?: string) => {
@@ -31,6 +32,13 @@ describe("prompts over the world", () => {
     const { over, loose } = groupPrompts([{ target: "nadia", node: "F" }, { target: "nadia", node: "T" }, undefined, { target: "sacks", node: "E" }, { node: "X" }]);
     expect(over).toEqual([["nadia", ["F", "T"]], ["sacks", ["E"]]]);
     expect(loose).toEqual(["X"]);
+  });
+  it("leads with what is nearer to hand than a wave", () => {
+    const verb = (kind: Verb["kind"]) => ({ kind, label: kind }) as Verb;
+    expect(leading(verb("wave"), verb("door"))?.kind).toBe("door");
+    expect(leading(verb("talk"), verb("door"))?.kind).toBe("talk");
+    expect(leading(verb("wave"), verb("climb"))?.kind).toBe("wave");
+    expect(leading(undefined, verb("door"))?.kind).toBe("door");
   });
   it("drops a name already standing over it, and nothing else", () => {
     expect(shortVerb("Talk to Nadia", "Nadia")).toBe("Talk");

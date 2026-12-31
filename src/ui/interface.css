@@ -268,7 +268,8 @@
 /* Prompts, over what they act on */
 .world-prompts { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
 .world-prompt { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; width: max-content; will-change: transform; }
-.world-prompt[data-loose] { left: 50%; top: auto; bottom: 92px; transform: translateX(-50%); }
+.world-prompt[data-loose] { left: 50%; top: auto; bottom: 92px; }
+.world-pane:has(.prop-prompts:not(:empty)) .world-prompt[data-loose] { bottom: 142px; }
 .world-prompt > strong { color: var(--cream); font: 400 20px/1 var(--display); text-shadow: var(--outline); }
 :root:root .app[data-interface="new"] :is(.world-prompt > div, .prop-prompts:not(:empty)) {
   display: flex;
@@ -286,6 +287,14 @@
   pointer-events: auto;
   animation: prompt-in 0.17s ease-out;
 }
+/* One prompt at a time asks to be read. */
+.world-prompt[data-rest] { opacity: 0.7; transition: opacity 0.25s; }
+.world-prompt[data-rest] > strong { font-size: 17px; }
+:root:root .app[data-interface="new"] .world-prompt[data-rest] .key-prompt { font-size: 14px; }
+.app[data-walking] .world-prompt[data-rest] { opacity: 0; pointer-events: none; }
+:root:root .app[data-interface="new"] .desktop-bottom-bar > :is(.quick-actions, .command-input, .hints-toggle) { transition: background-color 0.2s, box-shadow 0.2s, opacity 0.35s; }
+:root:root .app[data-interface="new"][data-walking] .desktop-bottom-bar:not(:hover, :focus-within) > :is(.quick-actions, .command-input, .hints-toggle) { opacity: 0.12; }
+:root:root .app[data-interface="new"][data-walking] .keyboard-hint { opacity: 0; }
 @keyframes prompt-in { from { opacity: 0; scale: 0.95; } }
 :root:root .app[data-interface="new"] .prop-prompts { position: fixed; left: 50%; bottom: 88px; margin: 0; transform: translateX(-50%); overflow: visible; }
 :root:root .app[data-interface="new"] .key-prompt { display: flex; align-items: center; gap: 9px; height: auto; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; font: 600 16px/1.2 var(--prose); animation: none; }
