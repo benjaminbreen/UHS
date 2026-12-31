@@ -34,6 +34,8 @@ describe("prompts over the world", () => {
     expect(loose).toEqual(["X"]);
   });
   it("leads with what is nearer to hand than a wave", () => {
+    expect(groupPrompts([false, { target: "door", node: "E" }, { target: "neighbour", node: "F" }]).lead).toBe("door");
+    expect(groupPrompts([{ node: "F" }, { target: "trader", node: "T" }]).lead).toBeUndefined();
     const verb = (kind: Verb["kind"]) => ({ kind, label: kind }) as Verb;
     expect(leading(verb("wave"), verb("door"))?.kind).toBe("door");
     expect(leading(verb("talk"), verb("door"))?.kind).toBe("talk");
@@ -49,13 +51,15 @@ describe("prompts over the world", () => {
   });
   it("stays in the window and clear of the open panel", () => {
     const size = { w: 200, h: 40 }, pane = { w: 1280, h: 800 };
-    expect(keepIn({ x: 10, y: 5 }, size, pane, 0)).toEqual({ x: 112, y: 52 });
-    expect(keepIn({ x: 1270, y: 790 }, size, pane, 336)).toEqual({ x: 1280 - 336 - 112, y: 704 });
+    expect(keepIn({ x: 10, y: 5 }, size, pane)).toEqual({ x: 112, y: 52 });
+    expect(keepIn({ x: 1270, y: 790 }, size, { ...pane, w: pane.w - 336 })).toEqual({ x: 1280 - 336 - 112, y: 704 });
   });
   it("rises above a prompt already there", () => {
     const placed = [{ x: 500, y: 300, w: 180, h: 60 }];
-    expect(clearOf({ x: 520, y: 290 }, { w: 200, h: 40 }, placed).y).toBe(232);
-    expect(clearOf({ x: 900, y: 290 }, { w: 200, h: 40 }, placed).y).toBe(290);
+    const size = { w: 200, h: 40 }, pane = { w: 1280, h: 800 };
+    expect(clearOf({ x: 520, y: 290 }, size, placed, pane).y).toBe(232);
+    expect(clearOf({ x: 900, y: 290 }, size, placed, pane).y).toBe(290);
+    expect(clearOf({ x: 700, y: 12 }, size, [{ x: 500, y: 96, w: 60, h: 80 }], { w: 600, h: 540 }).y).toBe(144);
   });
 });
 

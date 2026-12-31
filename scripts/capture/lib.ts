@@ -20,6 +20,31 @@ export function launchBrowser() {
  * Chrome leaves a 750 MB copy of itself in the temp folder after every run. */
 export const chromeArgs = ["--disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,BlockOriginHeaderModificationOnRedirect,Translate,AutoDeElevate,OptimizationHints,MacAppCodeSignClone"];
 
+export async function waitVisualSettle(page: Page, timeout = 90000) {
+  await page.waitForFunction(() => {
+    const game = document.querySelector<HTMLCanvasElement>(".game-container canvas[data-ready]");
+    if (!game || game.dataset.ready !== "true" || game.dataset.terrainReady !== "true") return false;
+    if (game.dataset.terrainPending && game.dataset.terrainPending !== "0") return false;
+    const model = game.parentElement?.querySelector<HTMLCanvasElement>(".diorama-canvas");
+    if (game.closest('[data-visual-style="diorama"]') && !model) return false;
+    const visible = model && !model.hidden ? model : game;
+    return visible.dataset.presented === "true";
+  }, null, { timeout });
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+}
+
+export function captureView() {
+  const game = document.querySelector<HTMLCanvasElement>(".game-container canvas[data-ready]")!;
+  const app = game.closest<HTMLElement>(".app")!.dataset;
+  return {
+    requestedStyle: new URLSearchParams(location.search).get("style") ?? app.visualStyle ?? "pixel",
+    style: game.parentElement?.querySelector(".diorama-canvas:not([hidden])") ? "diorama" : "pixel",
+    ui: app.interface ?? "classic",
+    viewport: [innerWidth, innerHeight, devicePixelRatio],
+    zoom: Number(game.dataset.cameraZoomTarget),
+  };
+}
+
 export function captureErrors(page: Page) {
   const errors: string[] = [];
   page.on("pageerror", (e) => {

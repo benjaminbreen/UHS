@@ -264,6 +264,7 @@ const FLIGHT_MS = 620;
 export function KeyPrompt({
   code,
   letter,
+  holdable,
   label,
   className,
   kind,
@@ -272,6 +273,7 @@ export function KeyPrompt({
 }: {
   code: string;
   letter: string;
+  holdable?: boolean;
   label: string;
   className?: string;
   kind?: string;
@@ -304,7 +306,7 @@ export function KeyPrompt({
       onClick={onClick}
     >
       <kbd>
-        {letter}
+        {holdable ? `Hold ${letter}` : letter}
         {hold !== undefined && <i className="key-ring" key={hold} />}
       </kbd>
       <span className="key-label">{label}</span>

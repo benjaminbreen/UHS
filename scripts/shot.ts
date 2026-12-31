@@ -16,7 +16,7 @@
  * UHS_GROUND=soft or UHS_GROUND=classic picks the ground look.
  * UHS_VIEWPORT="390x844@3" UHS_BROWSER=webkit plays at phone size in the engine behind iOS Safari.
  */
-import { enforceOfflineRoutes, launchBrowser, SAFE_LOCAL_API, startGameServer } from "./capture/lib";
+import { captureView, waitVisualSettle, enforceOfflineRoutes, launchBrowser, SAFE_LOCAL_API, startGameServer } from "./capture/lib";
 import { expect, type Browser, type Locator, type Page } from "@playwright/test";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -77,22 +77,6 @@ async function enforceCappedPaidRoutes(
 }
 
 const log = (msg: string) => (playMode ? console.error(msg) : console.log(msg));
-
-async function waitVisualSettle(page: Page, timeout = shotTimeout) {
-  await page.waitForFunction(
-    () => {
-      const canvas = document.querySelector<HTMLCanvasElement>(".game-container canvas");
-      if (!canvas || canvas.dataset.ready !== "true") return false;
-      if (canvas.dataset.terrainReady !== "true") return false;
-      if (canvas.dataset.terrainPending && canvas.dataset.terrainPending !== "0") return false;
-      const scene = (window as any).uhsGame?.scene.getScene("world");
-      return !scene?.fadingOut && !scene?.cameras?.main?.fadeEffect?.isRunning;
-    },
-    {},
-    { timeout },
-  );
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-}
 
 async function openWorld(
   browser: Browser,
@@ -190,19 +174,19 @@ async function shoot(browser: Browser, site: string, out: string, prompt: string
             },
             [x, y],
           );
-          await waitVisualSettle(page);
+          await waitVisualSettle(page, shotTimeout);
         }
         if (process.env.UHS_EVAL) {
           console.log(await page.evaluate(`(async (r) => { ${process.env.UHS_EVAL} })(window.__uhs)`));
           if (process.env.UHS_WAIT) await page.waitForTimeout(Number(process.env.UHS_WAIT));
-          await waitVisualSettle(page);
+          await waitVisualSettle(page, shotTimeout);
         }
         phase("capturing the screenshot");
         for (const key of process.env.UHS_KEYS ?? "") {
           await page.keyboard.press(key);
           await page.waitForTimeout(Number(process.env.UHS_WAIT ?? 300));
         }
-        await waitVisualSettle(page);
+        await waitVisualSettle(page, shotTimeout);
         mkdirSync(dirname(out), { recursive: true });
         const actual = await page.evaluate(() => {
           const r = (window as any).__uhs, s = r.engine.state;
@@ -211,7 +195,7 @@ async function shoot(browser: Browser, site: string, out: string, prompt: string
         if (process.env.UHS_SEED && actual.seed !== process.env.UHS_SEED)
           throw Error(`Expected seed ${process.env.UHS_SEED}, got ${actual.seed}`);
         await page.screenshot({ path: out });
-        console.log(JSON.stringify({ path: resolve(out), ...actual }));
+        console.log(JSON.stringify({ path: resolve(out), ...await page.evaluate(captureView), ...actual }));
       })(),
       interrupted,
     ]);
@@ -317,14 +301,14 @@ async function runVisualPlay(browser: Browser, site: string) {
       try {
         if (verb === "shot" || verb === "screenshot") {
           const out = rest.trim() || "artifacts/shot.png";
-          await waitVisualSettle(page);
+          await waitVisualSettle(page, shotTimeout);
           mkdirSync(dirname(out), { recursive: true });
           await page.screenshot({ path: out });
           const state = await page.evaluate(() => {
             const r = (window as any).__uhs, s = r.engine.state;
-            return { pos: s.player.pos, zoom: r.zoom, clock: s.clock, hash: r.engine.hash() };
+            return { seed: s.manifest.seed, location: s.manifest.setting?.location, year: s.manifest.setting?.year, pos: s.player.pos, zoom: r.zoom, clock: s.clock, hash: r.engine.hash() };
           });
-          reply({ tool: "shot", status: "saved", path: resolve(out), ...state });
+          reply({ tool: "shot", status: "saved", path: resolve(out), ...await page.evaluate(captureView), ...state });
           continue;
         }
         if (verb === "zoom") {
@@ -334,7 +318,7 @@ async function runVisualPlay(browser: Browser, site: string) {
             continue;
           }
           await page.evaluate((level) => (window as any).__uhs.setZoom(level), z);
-          await waitVisualSettle(page);
+          await waitVisualSettle(page, shotTimeout);
           reply({ tool: "zoom", status: "completed", zoom: z });
           continue;
         }
@@ -352,7 +336,7 @@ async function runVisualPlay(browser: Browser, site: string) {
             },
             [Number(xy[1]), Number(xy[2]), xy[3]] as const,
           );
-          await waitVisualSettle(page);
+          await waitVisualSettle(page, shotTimeout);
           reply({ tool: "at", status: "completed", x: Number(xy[1]), y: Number(xy[2]) });
           continue;
         }
@@ -476,7 +460,7 @@ async function runVisualPlay(browser: Browser, site: string) {
         }
         if (verb === "eval") {
           const value = await page.evaluate(`(async (r) => { ${rest} })(window.__uhs)`);
-          await waitVisualSettle(page);
+          await waitVisualSettle(page, shotTimeout);
           reply({ tool: "eval", status: "completed", value });
           continue;
         }

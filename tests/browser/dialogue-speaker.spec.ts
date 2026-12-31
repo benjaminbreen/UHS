@@ -32,6 +32,7 @@ test("conversation keeps the player's words under their name while waiting, on r
     state.plot = undefined;
     const actor = state.actors.find((a: any) => a.kind === "human" && !a.dead && a.age >= 18);
     actor.pos = { ...state.player.pos };
+    actor.offRoutine = true;
     actor.memories = ["spoke:0:earlier remark"];
     state.player.name = "Kalyanavarman Parameshwaravarman";
     r.engine.allyCall = actor.id;
@@ -150,6 +151,7 @@ test.describe("desktop conversation panel", () => {
       state.plot = undefined;
       const actor = state.actors.find((a: any) => a.kind === "human" && !a.dead && a.age >= 18);
       actor.pos = { ...state.player.pos };
+      actor.offRoutine = true;
       r.engine.allyCall = actor.id;
       r.emit();
       return { actorId: actor.id as string, actorName: actor.name as string };
@@ -235,7 +237,7 @@ test.describe("desktop conversation panel", () => {
       const r = (window as any).__uhs, state = r.engine.state;
       r.stop();
       const actor = state.actors.find((a: any) => a.id === id);
-      if (actor) actor.pos = { ...state.player.pos };
+      if (actor) Object.assign(actor, { pos: { ...state.player.pos }, offRoutine: true });
       r.emit();
     }, actorId);
 
@@ -461,6 +463,7 @@ test("phone conversation keeps reply pinned above virtual keyboard and transitio
     r.ambientRate = 0;
     const actor = state.actors.find((a: any) => a.kind === "human" && !a.dead && a.age >= 18);
     actor.pos = { ...state.player.pos };
+    actor.offRoutine = true;
     actor.memories = ["spoke:0:I will settle the account before dusk"];
     state.player.name = "Kalyanavarman Parameshwaravarman";
     r.engine.cards = [{

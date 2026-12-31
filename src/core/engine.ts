@@ -135,7 +135,7 @@ import { giftOf, type Form } from "./making";
 import { cellJobs, fieldJobs, fieldMinutes, fieldParcels, fieldWords, onParcel, type FieldJob, findPlace, waterfrontMember, type StepPlace } from "./work-places";
 import { biting, collectDried, cureFish, trophyFish, fishItemId, fishOf, catchFate, catchOf, fishingPractice, fishingWords, isFishingFind, preserveWords, waterOf, type Preserve } from "../content/economy/fishing";
 import { dangerOf, gameOf, GIVE_UP_HOURS, huntFate, huntWeapon, huntWords, keepsTraps } from "../content/economy/hunting";
-import { itineraryAt, type Itinerary, DAY_MINUTES } from "./itinerary";
+import { itineraryAt, type Ambient, type Itinerary, DAY_MINUTES } from "./itinerary";
 import { goalDone, heldCount, pickGoals } from "./goals";
 import { calendarOf, commissionFor, marketDay } from "./agenda";
 import { fareOf, houseAction, houseMarks, houseNext, houseTick, houseView, settle as settleHouse, type HouseHost, type Hosting } from "./hosting";
@@ -5967,6 +5967,13 @@ export class Engine {
   heldTool() {
     return propDefs[heldObject(this.state)?.prop ?? ""]?.tool;
   }
+  private actorAtImpact(x: number, y: number, space: string, human = false) {
+    return this.state.actors.find((a) => {
+      if (a.dead || a.pos.space !== space || (human && a.kind !== "human")) return false;
+      const at = this.actorTile(a, this.state.clock);
+      return at?.x === x && at.y === y;
+    });
+  }
   /** What a blow landing on this cell would find. Props first, then whoever
    * is standing there, then what grows on it, then the ground itself. */
   hitClass(
@@ -5998,9 +6005,7 @@ export class Engine {
         : (material[def?.breakable ?? ""] ?? "timber");
       return { hit, sprite: prop.sprite, prop };
     }
-    const actor = this.state.actors.find(
-      (a) => a.pos.x === x && a.pos.y === y && a.pos.space === space,
-    );
+    const actor = this.actorAtImpact(x, y, space);
     if (actor) return { hit: "creature", sprite: actor.id };
     if (space === "outside") {
       if (this.faunaAt(x, y)) return { hit: "creature" };
@@ -7556,9 +7561,10 @@ export class Engine {
     const a = targetId
       ? this.state.actors.find((x) => x.id === targetId && x.kind === "human" && !x.dead && x.pos.space === p.pos.space)
       : undefined;
-    if (a) p.direction = this.directionTo(p.pos, a.pos);
-    this.cue("player", "wave", a?.pos);
-    if (!a) {
+    const at = a && this.actorTile(a, clock);
+    if (at) p.direction = this.directionTo(p.pos, at);
+    this.cue("player", "wave", at);
+    if (!a || !at) {
       this.event("You raise a hand, though nobody nearby is looking.", "social");
       return "alone";
     }
@@ -7568,16 +7574,16 @@ export class Engine {
     }
     if (a.trust < WARY) {
       if (a.trust <= -3) {
-        a.direction = this.directionTo(a.pos, p.pos);
+        a.direction = this.directionTo(at, p.pos);
         this.cue(a.id, "anger", p.pos);
         this.event(`You wave to ${a.name}, who gives you a cold look and keeps going.`, "social");
       } else {
-        a.direction = (this.directionTo(a.pos, p.pos) + 2) % 4;
+        a.direction = (this.directionTo(at, p.pos) + 2) % 4;
         this.event(`You wave to ${a.name}, who pretends not to notice.`, "social");
       }
       return "cold";
     }
-    a.direction = this.directionTo(a.pos, p.pos);
+    a.direction = this.directionTo(at, p.pos);
     const stats = statsOf(this.state.manifest.seed, a);
     const recent = clock < (this.wavedAt.get(a.id) ?? -Infinity);
     this.wavedAt.set(a.id, clock + 60);
@@ -8017,11 +8023,15 @@ export class Engine {
   private nearMiss(at: Position, struckGroup?: string) {
     const clock = this.state.clock, seed = this.state.manifest.seed;
     const close = (q: Point) => Math.max(Math.abs(q.x - at.x), Math.abs(q.y - at.y)) <= 3;
-    const people = this.state.actors
-      .filter((a) => a.kind === "human" && !a.dead && !a.terror && a.id !== this.conversing && a.pos.space === at.space && close(a.pos))
+    const people = this.state.actors.flatMap((a) => {
+      if (a.kind !== "human" || a.dead || a.terror || a.id === this.conversing || a.pos.space !== at.space) return [];
+      const pos = this.actorTile(a, clock);
+      return pos && close(pos) ? [{ a, pos }] : [];
+    })
       .sort((a, b) => distance(a.pos, at) - distance(b.pos, at));
     let spoken = !!this.approaching;
-    for (const a of people) {
+    for (const { a, pos } of people) {
+      if (pos !== a.pos && !a.mount) this.moveActor(a, pos);
       this.cue(a.id, "alarm", at);
       this.nuisance.set(a.id, { what: "threw a rock that nearly hit you", at: clock });
       hear(a, { act: "nearly hit with a thrown rock", object: a.name, victim: a.id, tone: -2, at: clock, hops: 0 });
@@ -12770,6 +12780,32 @@ export class Engine {
     string,
     { target: string; tx: number; ty: number; from: string; path: Point[]; retryAt?: number; gateShut?: boolean }
   >();
+  /** A missing route leaves a resident indoors. Never run a route search to
+   * answer a question about who is here. */
+  residentAt(a: Actor, clock: number): Position | Ambient | undefined {
+    if (a.id === this.conversing || a.kind !== "human" || a.pos.space !== "outside") return a.pos;
+    if (a.mount) {
+      const v = this.world.vehicle?.(a.mount.vehicle);
+      if (!v || v.delivery) return a.pos;
+      const at = vehicleAt(v, this.cartClock(v.id, clock), a.plough?.step), p = this.state.player;
+      const beside = v.crew[0] === a.id && (p.drivingCart?.vehicle === v.id || p.guidingPlough === a.id);
+      const { x, y } = beside ? besideTeam(at) : at;
+      return { x, y, space: "outside" };
+    }
+    if (a.offRoutine || a.post || a.watch || !this.world.itinerary) return a.pos;
+    const routine = this.world.itinerary(a.id, 0);
+    if (!routine) return;
+    const at = itineraryAt(routine, clock);
+    if (at.activity !== "rest" || at.moving) return at;
+  }
+  /** Reach and sight use the occupied tile, while a walk is drawn between tiles. */
+  actorTile(a: Actor, clock: number): Position | undefined {
+    const at = this.residentAt(a, clock);
+    if (!at) return;
+    if (at === a.pos) return a.pos;
+    const x = Math.round(at.x), y = Math.round(at.y);
+    return x === a.pos.x && y === a.pos.y ? a.pos : { x, y, space: "outside" };
+  }
   visible(pos: Position) {
     return this.visibleFrom(this.state.player.pos, pos);
   }
@@ -12816,27 +12852,31 @@ export class Engine {
           )
         : [];
     const visible = (pos: Position) => this.visibleFrom(p, pos, places);
+    const actors: Observation["actors"] = [];
+    for (const a of s.actors) {
+      if (a.pos.space !== p.space) continue;
+      const pos = this.actorTile(a, s.clock);
+      if (pos && visible(pos)) actors.push({
+        id: a.id,
+        name: a.name,
+        role: a.role,
+        kind: a.kind,
+        pos,
+        sprite: a.sprite,
+        appearance: a.appearance,
+        origin: a.origin,
+        age: a.age,
+        held: a.held,
+        activity: a.activity,
+        direction: a.direction,
+        errand: a.errand,
+      });
+    }
     return copy({
       revision: s.revision,
       clock: s.clock,
       player: s.player,
-      actors: s.actors
-        .filter((a) => visible(a.pos))
-        .map((a) => ({
-          id: a.id,
-          name: a.name,
-          role: a.role,
-          kind: a.kind,
-          pos: a.pos,
-          sprite: a.sprite,
-          appearance: a.appearance,
-          origin: a.origin,
-          age: a.age,
-          held: a.held,
-          activity: a.activity,
-          direction: a.direction,
-          errand: a.errand,
-        })),
+      actors,
       objects: s.objects
         .filter((o) => visible(o.pos))
         .map((o) => ({
@@ -12863,21 +12903,19 @@ export class Engine {
     const p = this.state.player.pos;
     const d = (x: number, y: number) => Math.hypot(x - p.x, y - p.y);
     const out: NearbyThing[] = [];
-    for (const a of this.state.actors)
-      if (
-        a.id !== this.state.player.id &&
-        d(a.pos.x, a.pos.y) <= radius &&
-        a.pos.space === p.space &&
-        this.visible(a.pos)
-      )
+    for (const a of this.state.actors) {
+      if (a.id === this.state.player.id || a.pos.space !== p.space) continue;
+      const at = this.actorTile(a, this.state.clock);
+      if (at && d(at.x, at.y) <= radius && this.visible(at))
         out.push({
           id: a.id,
           name: a.name,
           detail: a.kind === "human" ? a.role : undefined,
           kind: a.kind === "human" ? "person" : "animal",
           sprite: a.sprite,
-          dist: d(a.pos.x, a.pos.y),
+          dist: d(at.x, at.y),
         });
+    }
     if (p.space === "outside")
       for (const g of this.state.fauna ?? []) {
         if (
@@ -13137,10 +13175,8 @@ export class Engine {
     if (object?.depleted && propDefs[object.prop ?? ""]?.act?.vanishes) return;
     const place = this.world.place(id);
     const mounted = actor?.mount && this.world.vehicle?.(actor.mount.vehicle);
-    const onCart = mounted && mounted.team && !mounted.rowLength ? vehicleAt(mounted, this.cartClock(mounted.id, this.state.clock)) : undefined;
-    const crew = onCart && (mounted && mounted.crew[0] === id && this.state.player.drivingCart?.vehicle === mounted.id ? besideTeam(onCart) : onCart);
     const pos =
-      (crew ? { x: crew.x, y: crew.y, space: "outside" } : undefined) ?? actor?.pos ??
+      (actor && this.actorTile(actor, this.state.clock)) ??
       (object?.carriedBy === "player" ? this.state.player.pos : object?.pos) ??
       (place ? { ...place.entrance, space: "outside" } : undefined);
     if (!pos || (!place && !this.visible(pos))) return;
@@ -15904,7 +15940,9 @@ export class Engine {
             continue;
           }
         }
-        const person = this.state.actors.find((a) => a.kind === "human" && !a.dead && a.pos.space === p.pos.space && a.pos.x === at.x && a.pos.y === at.y);
+        const person = this.actorAtImpact(at.x, at.y, p.pos.space, true);
+        if (person && !person.mount && (person.pos.x !== at.x || person.pos.y !== at.y))
+          this.moveActor(person, { x: at.x, y: at.y, space: p.pos.space });
         if (person && this.state.manifest.survival) {
           this.strikePerson(person, weapon.damage * force, push);
           told = `You strike ${person.name}.`;
@@ -17143,6 +17181,8 @@ export class Engine {
     switch (c.action) {
       case "talk":
         if (a) {
+          const at = this.actorTile(a, this.state.clock);
+          if (at && at !== a.pos && !a.mount) this.moveActor(a, at);
           if (this.intrusion?.done && this.intrusion.by === a.id && this.trespassing(a)) {
             this.faceEachOther(a);
             return;

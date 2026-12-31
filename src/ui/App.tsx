@@ -22,6 +22,7 @@ import { Hearts } from "./Hearts";
 import { CornerBar, PortraitFace } from "./PortraitBar";
 import { useWalkingMark, WorldPrompts } from "./WorldPrompts";
 import { groupPrompts, leading, shortVerb } from "./world-prompts";
+import { createPortal } from "react-dom";
 import "./interface.css";
 import {
   lazy,
@@ -397,9 +398,10 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   const aimButton = useRef<HTMLButtonElement>(null);
   const plot = runtime.engine.state.plot;
   const propControls = runtime.propControls();
-  const verbs = { ...runtime.verbs(), held: propControls.held };
+  const nearbyPeople = runtime.nearbyPeople();
+  const verbs = { ...runtime.verbs(nearbyPeople), held: propControls.held };
   const baby = runtime.engine.state.baby, tend = runtime.engine.tendNow();
-  const speaker = runtime.nearestSpeaker();
+  const speaker = runtime.nearestSpeaker(nearbyPeople);
   const [audio, setAudio] = useState<AudioDirector | null>(null);
   const music = useSyncExternalStore(audio?.subscribe ?? noAudio, () => audio?.getSnapshot().music ?? false);
   const [nightSky, setNightSky] = useState(false);
@@ -505,7 +507,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   const [yearsToEnd, setYearsToEnd] = useState(false);
   const atExchange=runtime.engine.exchangePlace();
   const innHere = !p.dead ? runtime.engine.innInfo(p.pos.space) : undefined;
-  const trader = runtime.nearestTrader();
+  const trader = runtime.nearestTrader(nearbyPeople);
   const modalPanel = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     const panel = modalPanel.current;
@@ -641,7 +643,8 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [command, setCommand] = useState("");
-  const [sidebar, setSidebar] = useState(true);
+  const panelOpen = () => stored<"folded" | "open">(PANEL_KEY, PANEL_STATES, "folded") === "open";
+  const [sidebar, setSidebar] = useState(() => !newUi || panelOpen());
   const [sheetSnap, setSheetSnap] = useState<"peek" | "half" | "full">("peek");
   const sheetPointerStart = useRef<number | null>(null);
   const sheetOpen = phone && sidebar && sheetSnap !== "peek";
@@ -1216,13 +1219,21 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   }, [liveGraphics.tiltShift, liveGraphics.freeCamera]);
   // The model fills the window; the panel is a button away. The New interface keeps it as it was left.
   useEffect(() => {
-    if (!phone) setSidebar(newUi ? stored<"folded" | "open">(PANEL_KEY, PANEL_STATES, "folded") === "open" : !diorama);
+    if (!phone) setSidebar(newUi ? panelOpen() : !diorama);
   }, [diorama, phone, newUi]);
   const face = useRef<HTMLButtonElement>(null);
-  // The panel's own map is built when it is first unfolded, then kept: a map takes a moment to draw.
-  const panelSeen = useRef(false);
-  if (sidebar) panelSeen.current = true;
+  // A portal keeps the map and its backing canvas alive as it changes buttons.
+  const mapHost = useMemo(() => newUi ? document.createElement("span") : null, [newUi]);
+  const dockMap = useCallback((button: HTMLButtonElement | null) => {
+    if (!button || !mapHost) return;
+    button.prepend(mapHost);
+    return () => mapHost.remove();
+  }, [mapHost]);
+  const opener = useRef<HTMLElement | null>(null);
+  const unfolded = useRef(false);
   const foldPanel = (open: boolean) => {
+    unfolded.current = false;
+    if (open) opener.current = document.activeElement as HTMLElement | null;
     if (!open) runtime.select();
     setSidebar(open);
     try {
@@ -1230,12 +1241,21 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     } catch {
       /* private mode */
     }
-    document.querySelector<HTMLElement>(".game-container")?.focus({ preventScroll: true });
+    requestAnimationFrame(() => {
+      const root = appRoot.current;
+      if (open) {
+        const section = root?.querySelector(".sidebar .context-section");
+        (section?.querySelector<HTMLElement>('[aria-selected="true"]') ?? section?.querySelector("button"))?.focus({ preventScroll: true });
+      } else {
+        const previous = opener.current;
+        (previous?.isConnected && !previous.closest("[inert]") ? previous : mount.current)?.focus({ preventScroll: true });
+        opener.current = null;
+      }
+    });
   };
-  const foldPanelRef = useRef(() => {});
-  foldPanelRef.current = () => { if (newUi) foldPanel(!sidebar); };
+  const foldPanelRef = useRef(foldPanel);
+  foldPanelRef.current = foldPanel;
   // What is picked out is described on the panel, which unfolds for as long as it is.
-  const unfolded = useRef(false);
   useEffect(() => {
     if (!newUi) return;
     if (selection && !sidebar) {
@@ -1260,6 +1280,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     }
   }, [selection?.id, phone, visit]);
   const toggleCharacterPanel = () => {
+    if (newUi) return foldPanel(!sidebar);
     if (sidebar) setSidebar(false);
     else {
       setSidebar(true);
@@ -1326,6 +1347,10 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       }
       if (e.key === "Escape") {
         if (overlay.ownEscape || document.querySelector(".life-story, .inspect")) return;
+        if (newUi && !overlay.blocked && !modal && !audioOpen && !appRoot.current?.classList.contains("sidebar-hidden")) {
+          foldPanelRef.current(false);
+          return;
+        }
         setCharacterOpen(false);
         setPortraitOpen(false);
         setAudioOpen(false);
@@ -1349,9 +1374,9 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       )
         return;
       if (e.code === "Space") e.preventDefault();
-      if (e.key === "Tab" && !e.shiftKey && newUi) {
+      if (e.key === "Tab" && !e.shiftKey && newUi && e.target === mount.current) {
         e.preventDefault();
-        if (!e.repeat) foldPanelRef.current();
+        if (!e.repeat) foldPanelRef.current(true);
         return;
       }
       if (e.code === "KeyF" && e.repeat && fieldHold && performance.now() >= nextStroke) {
@@ -1987,6 +2012,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       key={verbs.primary.label}
       code="KeyF"
       letter="F"
+      holdable={newUi && verbs.primary.kind === "work"}
       label={verbLabel(verbs.primary.label, verbTarget(verbs.primary))}
       kind={verbs.primary.kind}
       hold={verbs.primary.kind === "work" ? runtime.workHold : undefined}
@@ -2014,13 +2040,16 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       onClick={() => runVerb("alternate")}
     />
   );
-  const lead = verbTarget(leading(verbs.primary, verbs.alternate));
+  const first = leading(verbs.primary, verbs.alternate);
+  const main = primaryPrompt && { target: verbTarget(verbs.primary), node: primaryPrompt };
+  const other = alternatePrompt && { target: verbTarget(verbs.alternate), node: alternatePrompt };
   const prompts = newUi ? groupPrompts([
-    primaryPrompt && { target: verbTarget(verbs.primary), node: primaryPrompt },
+    ...(first === verbs.alternate ? [other, main] : [main, other]),
     tradePrompt && { target: trader?.id, node: tradePrompt },
-    alternatePrompt && { target: verbTarget(verbs.alternate), node: alternatePrompt },
   ]) : undefined;
   const busy = !!card || (covered && !runtime.workInProgress);
+  const smallMap = active && (!here || areaMap) && (areaMap ? <AreaMap map={areaMap} /> :
+    <Minimap runtime={runtime} regional={mapRegion} route={guide?.pos.space === "outside" ? guide.pos : undefined} highlight={minimapHighlight} />);
   return (
     <div ref={appRoot} className={`app ${!sidebar ? "sidebar-hidden" : ""}`}
       data-visual-style={diorama ? "diorama" : undefined}
@@ -2176,12 +2205,19 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
             tabIndex={0}
           />
           {diorama && !newUi && <DioramaHud runtime={runtime} onBag={() => { runtime.select(); setSideTab("inventory"); setSidebar(true); if (phone) setSheetSnap("half"); }} onMap={() => setModal("map")} />}
-          {prompts && !busy && <WorldPrompts scene={worldScene} over={prompts.over} lead={prompts.over.some(([id]) => id === lead) ? lead : prompts.loose.length ? undefined : prompts.over[0]?.[0]} nameOf={targetName} right={sidebar ? 336 : 0} zoom={view.zoom} />}
-          {newUi && active && (!here || areaMap) && (
-            <button className="round-map" aria-label="Open the map" onClick={() => setModal("map")}>
-              <span>{areaMap ? <AreaMap map={areaMap} /> : <Minimap runtime={runtime} route={guide?.pos.space === "outside" ? guide.pos : undefined} highlight={minimapHighlight} />}</span>
+          {prompts && !busy && <WorldPrompts scene={worldScene} over={prompts.over} lead={prompts.lead} nameOf={targetName} zoom={view.zoom} />}
+          {mapHost && smallMap && createPortal(smallMap, mapHost)}
+          {newUi && smallMap && !sidebar && (
+            <button ref={dockMap} className="round-map" aria-label="Open the map" onClick={() => setModal("map")}>
               <kbd>M</kbd>
             </button>
+          )}
+          {newUi && (
+            <nav className="corner-actions" aria-label="Quick access" hidden={sidebar || busy}>
+              <button onClick={() => { setSideTab("today"); foldPanel(true); }}>Today</button>
+              <button onClick={() => { setSideTab("inventory"); foldPanel(true); }}>Inventory</button>
+              <button aria-label="Settings" onClick={() => setModal("settings")}><Settings size={16} /></button>
+            </nav>
           )}
           <ReadingToast runtime={runtime} look={newUi ? "new" : storyLook} solid={newUi && diorama} heard={!active || covered || touchBlocked || p.dead || gamingOpen || runtime.passing || runtime.held ? undefined : reading} />
           {card && !covered && (
@@ -2346,7 +2382,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                 aria-label="Open regional map"
                 onClick={() => setModal("map")}
               >
-                {areaMap ? <AreaMap map={areaMap} /> : <Minimap runtime={runtime} regional={mapRegion} route={guide?.pos.space === "outside" ? guide.pos : undefined} highlight={minimapHighlight} />}
+                {smallMap}
                 <span className="minimap-expand" aria-hidden="true"><Maximize2 size={12} /> Map</span>
               </button>
             )}
@@ -2420,12 +2456,12 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
               <Plus size={17} />
             </button>
             {diorama && ([["left", 1, "Z", RotateCcw], ["right", -1, "C", RotateCw]] as const).map(([side, way, key, Icon]) => (
-              <button key={side} aria-label={`Turn the camera ${side}`} data-tip={`Turn ${side} (${key})`} onClick={() => dioramaView.current?.turn(way)}>
+              <button key={side} className="diorama-control" aria-label={`Turn the camera ${side}`} data-tip={`Turn ${side} (${key})`} onClick={() => dioramaView.current?.turn(way)}>
                 <Icon size={16} />
               </button>
             ))}
             {diorama && !phone && (
-              <button aria-label="Free camera" aria-pressed={liveGraphics.freeCamera} data-tip="Free camera (V)" onClick={() => updateLiveGraphics({ freeCamera: !liveGraphics.freeCamera })}>
+              <button className="diorama-control" aria-label="Free camera" aria-pressed={liveGraphics.freeCamera} data-tip="Free camera (V)" onClick={() => updateLiveGraphics({ freeCamera: !liveGraphics.freeCamera })}>
                 <Move size={16} />
               </button>
             )}
@@ -2712,7 +2748,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                 <kbd>M</kbd> Map
               </span>
               {diorama && (
-                <span title="Z and C turn the camera. V lets you drag it.">
+                <span className="diorama-control" title="Z and C turn the camera. V lets you drag it.">
                   <kbd>Z</kbd>
                   <kbd>C</kbd> Turn
                 </span>
@@ -2861,10 +2897,11 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
             </div>
             <button
               className="map-button"
+              ref={newUi && sidebar ? dockMap : undefined}
               aria-label="Open regional map"
               onClick={() => setModal("map")}
             >
-              {!phone && active && (!newUi || panelSeen.current) && (areaMap ? <AreaMap map={areaMap} /> : <Minimap runtime={runtime} regional={mapRegion} route={guide?.pos.space === "outside" ? guide.pos : undefined} highlight={minimapHighlight} />)}
+              {!phone && !newUi && smallMap}
               <span className="north">N ↑</span>
               {!minimapHighlight && <span className="map-open-cue" aria-hidden="true">Open map ↗</span>}
               <span className="map-scale" style={areaMap ? { display: "none" } : undefined}>
@@ -4371,7 +4408,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                     </select>
                   </div>}
                   {diorama && !phone && (
-                    <label className="settings-row">
+                    <label className="settings-row diorama-control">
                       <span>
                         Free camera
                         <small> Drag to move, scroll to zoom, Shift-drag to turn and tilt. It comes back when you walk. V switches it</small>

@@ -187,7 +187,8 @@ npm run measure:performance -- sample-name
 ```
 
 - `PERF_FIRST_STEP=1 PERF_WORLD="A gatherer in Acapulco, 1039 BCE"` measures the Begin click through the first keyboard move that changes the player’s position. It dismisses the opening card as soon as it can and records a screenshot. On desktop it also counts finished crossings at that step.
-- `PERF_URL` changes the server.
+- `PERF_URL` sets the server and accepts the game's choices, for example
+  `http://127.0.0.1:4173/?style=diorama&ui=new&seed=review`.
 - `PERF_PROFILE=1` writes Chrome CPU profiles. Minified names are unreadable:
   for a profile to read, build with `npx vite build --minify false`.
 - `PERF_WALK=24` then stands for four seconds and walks for 24 with held
@@ -203,7 +204,13 @@ npm run measure:performance -- sample-name
   phone-sized memory.
 - `PERF_CARD_MS` and `PERF_IDLE_MS` change the holds.
 
-The harness measures selection-to-visible-terrain time, long main-thread tasks,
+The harness reads terrain metrics from the Phaser canvas (`data-ready`).
+`readyMs` measures time to terrain readiness and `visibleMs` waits for the
+active renderer to present the scene with the fade open and the terrain
+queue drained. Check `view` for the requested and displayed styles, layout,
+viewport and zoom, especially in a space that uses the pixel fallback.
+
+The default run measures long main-thread tasks,
 360 frames and 40 movement commands. The movement loop waits for pending terrain
 to finish and stays close to its starting point. To measure streaming, also
 follow a continuous walk across chunk boundaries (`PERF_WALK`). Run one

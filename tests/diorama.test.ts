@@ -18,8 +18,9 @@ import type { StreetStroke } from "../src/world/v3/street-geometry";
 import { MOTORS, shell } from "../src/render/diorama/motors";
 import { mover } from "../src/render/diorama/movers";
 import { buildStreets, KERB } from "../src/render/diorama/streets";
-import { wallPiece } from "../src/render/diorama/walls";
-import { Glide, type Step } from "../src/render/diorama/glide";
+import { walkHeight, wallPiece } from "../src/render/diorama/walls";
+import { Glide } from "../src/render/diorama/glide";
+import type { StagePosition } from "../src/render/WorldScene";
 import { chooseLeap, chooseTouch, keys, LEAPS, posed, still, TOUCHES, type Leap, type Moment } from "../src/render/diorama/moves";
 import { Person } from "../src/render/diorama/people";
 import { cover } from "../src/render/diorama/cover";
@@ -30,6 +31,7 @@ import { CENTRES } from "../src/render/diorama/centres";
 import { ALTARS } from "../src/render/interiors/altars";
 import { buildRoom, sink } from "../src/render/diorama/rooms";
 import { Rig } from "../src/render/diorama/lens";
+import { guideEdge } from "../src/render/diorama/marks";
 import { thing } from "../src/render/diorama/things";
 import { heldItem, heldLoad } from "../src/render/diorama/held";
 import { garland } from "../src/render/diorama/garland";
@@ -133,13 +135,13 @@ describe("diorama view", () => {
   });
   /** Steps begun on the first frame after they are due, as the scene begins them. */
   const travel = (g: Glide, ms: number, frame: number, way: (n: number) => [number, number] | undefined, each: (t: number) => void) => {
-    let step: Step | undefined, x = 0, y = 0, due = 0, n = 0;
+    let step: StagePosition["step"], x = 0, y = 0, due = 0, n = 0;
     for (let t = 0; t < 2400; t += frame) {
       const to = t >= due ? way(n) : undefined;
       if (to) { x += to[0]; y += to[1]; n++; step = { x, y, at: t, ms }; due = t + ms; }
-      g.follow(step, x + 0.5, y + 0.58, t + 1, frame / 1000); each(t);
+      g.follow({ space: "outside", x, y, step }, t + 1, frame / 1000); each(t);
     }
-    return { x: x + 0.5, y: y + 0.58 };
+    return { x: x + 0.5, y: y + 0.5 };
   };
   it("carries people evenly through steps that begin late, and stops where they stop", () => {
     for (const [ms, frame] of [[140, 16.7], [64, 16.7], [64, 45]]) {
@@ -149,8 +151,20 @@ describe("diorama view", () => {
     }
     // A stroll drawn a whole pixel at a time.
     const g = new Glide(), pace: number[] = [];
-    for (let i = 0; i < 240; i++) { g.follow(undefined, Math.floor((i * 1.3 * 16) / 60) / 16, 0, i * 16.7 + 1, 1 / 60); if (i > 60) pace.push(g.vx); }
+    for (let i = 0; i < 240; i++) { g.follow({ space: "outside", x: Math.floor((i * 1.3 * 16) / 60) / 16, y: 0 }, i * 16.7 + 1, 1 / 60); if (i > 60) pace.push(g.vx); }
     expect(Math.min(...pace)).toBeGreaterThan(0.8); expect(Math.max(...pace)).toBeLessThan(1.8);
+  });
+  it("keeps a wall walker on the same tile through a jump and a return to free walking", () => {
+    const g = new Glide(), at = { space: "outside", x: -35, y: -50, wall: { kind: "wall" } } as const;
+    g.follow(at, 1, 0.016);
+    expect([g.x, g.z, walkHeight(at.wall)]).toEqual([-34.5, -49.5, 2.05]);
+    g.follow({ ...at, arc: 1.5 }, 17, 0.016);
+    expect([g.x, g.z]).toEqual([-34.5, -49.5]);
+    g.place(new FreeWalk(-34.5, -49.5), 33, 0.016);
+    expect([g.x, g.z]).toEqual([-34.5, -49.5]);
+    expect(walkHeight(3)).toBeLessThan(walkHeight(at.wall));
+    expect(walkHeight({ kind: "tower" })).toBeGreaterThan(walkHeight(at.wall));
+    expect(walkHeight({ kind: "wall", low: true })).toBeLessThan(1);
   });
   it("digs its heels in to turn back at a run, and faces the new way after", () => {
     const g = new Glide(), p = new Person(look({ cloak: true, headwear: "brimmed" }), 30, "x"); let slid = 0, facing = 2;
@@ -186,6 +200,28 @@ describe("diorama view", () => {
       expect(box.max.y - box.min.y, id).toBeLessThan(6); expect(box.min.y, id).toBeGreaterThan(-1.6);
     }
   }, 30_000);
+  it("points towards a distant guide even past the camera and after a turn", () => {
+    const camera = new THREE.PerspectiveCamera(26, 1.5, 1, 100);
+    const here = new THREE.Vector3(-34.5, 1.85, -49.5);
+    for (const yaw of [0, Math.PI / 2, Math.PI]) {
+      new Rig().update(camera, { x: here.x, y: 0, z: here.z, tall: 12, pitch: 47, yaw }, 0.016);
+      const edge = (p: THREE.Vector3) => guideEdge(p, camera, 1200, 800);
+      expect(edge(here)).toBeUndefined();
+      expect(edge(here.clone().add(new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(200)))?.y).toBeCloseTo(776);
+      expect(edge(here.clone().add(new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(70)))?.x).toBeCloseTo(1176);
+    }
+  });
+  it("keeps both speakers above the card at the edge of a room across turns and zooms", () => {
+    const camera = new THREE.PerspectiveCamera(26, 1.5, 1, 100);
+    for (const yaw of [0, Math.PI / 2, Math.PI, Math.PI * 1.75]) for (const tall of [4.5, 24]) {
+      const at = new THREE.Vector3(1, 0, 2);
+      new Rig().update(camera, { x: 0, y: 0, z: 0, tall, pitch: 47, yaw, frame: { l: -4, r: 4, t: -4, b: 4 }, subject: { at, conversation: true } }, 0.016);
+      for (const p of [new THREE.Vector3(), at]) {
+        expect(p.clone().project(camera).y).toBeGreaterThan(0);
+        expect(p.clone().setY(1.7).project(camera).y).toBeLessThan(1);
+      }
+    }
+  });
   it("turns the camera about its subject and keeps it inside the map from any side", () => {
     const camera = new THREE.PerspectiveCamera(26, 1.5, 1, 100), frame = { l: -40, r: 40, t: -40, b: 40 };
     for (let i = 0; i < 8; i++) {

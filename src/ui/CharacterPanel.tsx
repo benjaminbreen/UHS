@@ -32,7 +32,7 @@ import { abilityIcons, abilityTip, HOUSE_EVENTS, OBSERVANCE, PowerIcon, PowerNam
 import { ProfileScreen, type ProfileTab } from "./ProfileScreen";
 import { accentFor, patternFor, sceneFor } from "./culture-theme";
 import { ItemIcon, timeLabel } from "./components";
-import { ItemInspect } from "./ItemInspect";
+import { ItemInspect, itemKind } from "./ItemInspect";
 import { dayPlan } from "../core/itinerary";
 import { asDoing } from "../core/agenda";
 import type { TaskSource } from "./task-view";
@@ -580,32 +580,26 @@ export function CharacterPanel({
   const householdView = household
     ? groupHousehold(actor, household.members, everyone)
     : undefined;
-  // Placeholder until households carry real stores, tools and a recorded past.
-  const size = household?.members.length ?? 0;
-  const householdStats = [
-    {
-      icon: Home,
-      label: "Shelter",
-      value: size > 6 ? "Longhouse" : "Wood-and-bark house",
-    },
-    {
-      icon: Hammer,
-      label: "Tools",
-      value: size > 5 ? "Shared and varied" : "Basic",
-    },
-    { icon: BedDouble, label: "Sleeping places", value: String(size) },
-    { icon: Package, label: "Craft goods", value: "Some" },
-    {
-      icon: Users,
-      label: "Dependents",
-      value: String(
-        household?.members.filter((id) => {
-          const age = everyone.find((a) => a.id === id)?.age;
-          return age !== undefined && age < 14;
-        }).length ?? 0,
-      ),
-    },
-  ];
+  const householdStats = household ? [{ icon: Users, label: "Members", value: String(household.members.length) }] : [];
+  if (household && tab === "household") {
+    const home = household.residence && runtime.engine.placeOf(household.residence);
+    if (home && home.name) householdStats.push({ icon: Home, label: "Residence", value: home.name });
+    const store = state.objects.find((o) => o.id === household.storeId);
+    const stock = Object.entries(store?.inventory ?? {}).flatMap(([id, n]) => {
+      const item = n && n > 0 ? runtime.item(id) : undefined;
+      return item ? [`${item.name} ×${n}`] : [];
+    });
+    if (stock.length) householdStats.push({ icon: Package, label: "In storage", value: stock.join(", ") });
+    const tools = new Set<string>();
+    for (const member of everyone) {
+      if (!household.members.includes(member.id)) continue;
+      for (const [id, n] of Object.entries(member.inventory)) {
+        const item = n && n > 0 ? runtime.item(id) : undefined;
+        if (item && ["Tool", "Blade"].includes(itemKind(item))) tools.add(item.name);
+      }
+    }
+    if (tools.size) householdStats.push({ icon: Hammer, label: "Tools and blades", value: [...tools].join(", ") });
+  }
   const lifeLink = !isPlayer && actor.kind === "human" && (
     <button className="life-link" onClick={() => setReading(true)}>
       <BookOpen size={14} /> Life story
@@ -653,7 +647,10 @@ export function CharacterPanel({
   // The player's own round is walked by the player, so their day's doings
   // are listed from the goals rather than read off an itinerary.
   const errands = isPlayer
-    ? runtime.engine.dailyGoals().filter((g) => g.slot === "own")
+    ? runtime.engine.dailyGoals().filter((g) => g.slot === "own").map((g) => {
+        const entry = agenda?.festival?.id === g.id ? agenda.festival : agenda?.items.find((item) => item.id === g.id);
+        return { ...g, evidence: entry?.evidence, note: entry?.note };
+      })
     : [];
   const inspection = isPlayer ? undefined : runtime.engine.inspect(actor.id);
   // The mockup's one highlighted action; the rest stay in the Available list.
@@ -715,14 +712,15 @@ export function CharacterPanel({
           ? "worried"
           : "neutral";
 
-  const dayList = plan.length > 0 ? (
+  const dayList = plan.length || errands.length ? (
     <ol className="day-plan">
       {plan.map((entry, i) => {
         const Icon = dayIcons[entry.activity] ?? Hand;
         const next =
           entry.state === "later" &&
           !plan.some((e, j) => j < i && e.state === "later");
-        const doing = doings.get(entry.label);
+        const doing = agenda?.festival && entry.label === `Keeping ${agenda.festival.label}`
+          ? agenda.festival : doings.get(entry.label);
         return (
           <li
             key={entry.label}
@@ -759,7 +757,7 @@ export function CharacterPanel({
         );
       })}
       {errands.map((g) => (
-        <li key={g.id} data-state={g.done ? "done" : "later"} data-activity="visit" data-open={onTask ? true : undefined} role={onTask ? "button" : undefined} tabIndex={onTask ? 0 : undefined} onClick={() => onTask?.({ kind: "goal", id: g.id })}
+        <li key={g.id} title={g.note} data-state={g.done ? "done" : "later"} data-activity="visit" data-open={onTask ? true : undefined} role={onTask ? "button" : undefined} tabIndex={onTask ? 0 : undefined} onClick={() => onTask?.({ kind: "goal", id: g.id })}
           onKeyDown={(e) => {
             if (onTask && (e.key === "Enter" || e.key === " ")) {
               e.preventDefault();
@@ -768,7 +766,7 @@ export function CharacterPanel({
           }}>
           <Hand size={22} />
           <time>today</time>
-          <span>{g.text}</span>
+          <span>{g.text}{g.evidence && <small className="day-evidence">{g.evidence}</small>}</span>
           <em>{g.done ? "done" : ""}</em>
         </li>
       ))}
@@ -1233,10 +1231,6 @@ export function CharacterPanel({
         <div className="character-tab household-tab">
           {household && householdView ? (
             <>
-              <p className="household-line">
-                {household.members.length} people sharing one roof, one hearth,
-                and stored provisions.
-              </p>
               <div className="household-grid">
                 <section className="panel-card household-card">
                   <h3>

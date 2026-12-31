@@ -28,11 +28,12 @@ export function validateIntents(engine: Engine, intents: Intent[]) {
     if (i.type === "receive" || i.type === "converse") {
       const id = i.type === "receive" ? i.from : i.with;
       const actor = engine.state.actors.find((a) => a.id === id);
-      if (!actor || actor.kind !== "human")
+      const at = actor?.kind === "human" && engine.actorTile(actor, engine.state.clock);
+      if (!at)
         return i.type === "receive"
           ? "That person cannot give you anything."
           : "There is nobody there to speak with.";
-      if (distance(p.pos, actor.pos) > 2.5)
+      if (distance(p.pos, at) > 2.5)
         return i.type === "receive"
           ? "Move closer before accepting that."
           : "Move closer to speak with them.";

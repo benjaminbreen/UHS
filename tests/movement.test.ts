@@ -89,6 +89,92 @@ it("keeps routine collision positions current between simulation ticks", () => {
 });
 
 
+it("only offers street actions when the same resident is actually outside", () => {
+  const e = createSession("roman", "street-prompts"), p = e.state.player;
+  const a = e.state.actors.find((a) => a.kind === "human")!;
+  e.state.actors = [a];
+  e.state.clock = 9 * 3600;
+  p.direction = 1;
+  const door = { ...p.pos, x: p.pos.x + 2 };
+  Object.assign(a, { pos: door, offRoutine: false, activity: "Opening shop", stockroom: "counter", trust: 1, age: 30 });
+  e.state.objects.push({ id: "counter", name: "Counter", kind: "monument", sprite: "table", pos: door, inventory: {} });
+  const r = new Runtime(e, { cacheTerrain: false });
+  r.ambientRate = 0;
+  const actions = () => [r.nearestSpeaker(), r.facingSpeaker(), r.waveTarget(), r.nearestTrader()].map((t) => t?.id);
+  const present = Array(4).fill(a.id);
+  expect(actions()).toEqual(present);
+  let day: Itinerary | undefined;
+  const read = vi.fn((_id: string, _budget?: number) => day);
+  e.world.itinerary = read;
+  const talk = { type: "interact", action: "talk", target: a.id } as const;
+  const absent = () => {
+    expect(actions()).toEqual(Array(4).fill(undefined));
+    expect(e.observe().actors).toEqual([]);
+    expect(e.validate(talk)).toBeTruthy();
+    expect(e.wave(a.id)).toBe("alone");
+  };
+  absent();
+  day = { start: 540, period: 1440, segments: [
+    { from: 0, to: 1, pos: door, activity: "rest", label: "At home" },
+    { from: 1, to: 1440, pos: door, activity: "work", label: "Opening shop" },
+  ] };
+  absent();
+  vi.spyOn(r, "displayClock").mockReturnValue(e.state.clock + 60);
+  expect(actions()).toEqual(present);
+  expect(e.validate(talk)).toBeTruthy();
+  expect(a.pos).toBe(door);
+  expect(read.mock.calls.every(([id, budget]) => id === a.id && budget === 0)).toBe(true);
+  expect(r.beginDialogue(a.id).result?.status).toBe("completed");
+  r.dispose();
+});
+
+it("uses scheduled tiles without moving people or overriding a post, room or conversation", () => {
+  const e = createSession("roman", "street-tiles"), p = e.state.player;
+  const a = e.state.actors.find((a) => a.kind === "human")!;
+  e.state.actors = [a];
+  e.state.clock = 0;
+  p.direction = 1;
+  const start = { ...p.pos, x: p.pos.x + 20 }, goal = { ...p.pos, x: p.pos.x + 1 };
+  Object.assign(a, { pos: start, offRoutine: false });
+  e.world.itinerary = () => ({ start: 0, period: 10, segments: [
+    { from: 0, to: 10, pos: goal, path: [start], activity: "rest", label: "Walking home" },
+  ] });
+  const r = new Runtime(e, { cacheTerrain: false });
+  r.ambientRate = 0;
+  expect(r.facingSpeaker()).toMatchObject({ id: a.id, pos: goal });
+  expect(e.inspect(a.id)?.pos).toEqual(goal);
+  expect(a.pos).toBe(start);
+  e.conversing = a.id;
+  expect(e.actorTile(a, 0)).toBe(start);
+  e.conversing = undefined;
+  a.post = { at: start, rest: start };
+  expect(e.actorTile(a, 0)).toBe(start);
+  delete a.post;
+  a.offRoutine = true;
+  expect(e.actorTile(a, 0)).toBe(start);
+  a.offRoutine = false;
+  a.pos = { ...start, space: "home" };
+  expect(e.actorTile(a, 0)).toBe(a.pos);
+  a.pos = start;
+  expect(r.beginDialogue(a.id).result?.status).toBe("completed");
+  expect(a.pos).toEqual(goal);
+  r.dispose();
+});
+
+it("draws a moving rider between tiles but targets the occupied tile", () => {
+  const e = createSession("roman", "rider-tiles");
+  const a = e.state.actors.find((a) => a.kind === "human")!;
+  a.pos = { space: "outside", x: 2, y: 3 };
+  a.mount = { vehicle: "cart", place: 0 };
+  e.world.vehicle = () => ({
+    id: "cart", conveyance: "cart", model: "cart", label: "Cart", doing: "Driving", gait: "walk",
+    path: [a.pos, { x: 3, y: 3 }], loop: false, speed: 0.75, waits: [0, 0], phase: 0, crew: [a.id],
+  });
+  expect(e.residentAt(a, 1)?.x).toBe(2.75);
+  expect(e.actorTile(a, 1)).toEqual({ space: "outside", x: 3, y: 3 });
+  expect(a.pos.x).toBe(2);
+});
+
 it("holds a walking NPC through the talk command and subsequent conversation updates", () => {
   const e = createSession("roman", "talk-routine-position");
   const actor = e.state.actors.find((a) => a.kind === "human")!;

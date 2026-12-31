@@ -55,7 +55,12 @@ const FINISH = `uniform sampler2D tMap, tSoft, tGlow; uniform float uSide, uLeak
     c += uWarm * vec3(0.085, 0.052, 0.018) * pow(max(0.0, uv0.y - abs(uv0.x - step(0.0, uSide)) * 0.7), 2.6) * (1.0 - uNight) * uLeak;
     vec2 v = uv0 - 0.5; c *= 1.0 - uVignette * dot(v, v) * 1.8;
     // The scene opens and closes like an eye on whoever it follows.
-    vec2 e = (uv0 - uCentre) * vec2(uAspect, 1.0); float r = uWipe * 1.5; c *= smoothstep(r - 0.006, r - 0.012, length(e) - 0.012) ;
+    if (uWipe < 1.0) {
+      vec2 scale = vec2(uAspect, 1.0);
+      float farthest = length(max(uCentre, 1.0 - uCentre) * scale);
+      float r = uWipe * (farthest + 0.006);
+      c *= 1.0 - smoothstep(r - 0.006, r, length((uv0 - uCentre) * scale));
+    }
     c += uFlash; c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
     gl_FragColor = vec4(c, 1.0); }`;
 
@@ -174,7 +179,7 @@ export type Shot = {
   pan?: THREE.Vector2;
   /** The camera's own ground never goes past these. */
   frame?: { l: number; r: number; t: number; b: number };
-  close?: boolean;
+  subject?: { at: THREE.Vector3; conversation: boolean };
 };
 /** A hand-held-steady follow: leads a run, settles on a stop, leans in for a talk. */
 export class Rig {
@@ -195,7 +200,7 @@ export class Rig {
       this.vz += ((s.z - this.last!.z) / dt - this.vz) * k;
     } else this.vx = this.vz = 0;
     this.last = { x: s.x, z: s.z };
-    const speed = Math.hypot(this.vx, this.vz), reach = s.close ? 0 : Math.min(1, Math.max(0, (speed - 3) / 9)) * s.tall * 0.13;
+    const speed = Math.hypot(this.vx, this.vz), reach = s.subject ? 0 : Math.min(1, Math.max(0, (speed - 3) / 9)) * s.tall * 0.13;
     const lx = this.lx.to(speed ? (this.vx / speed) * reach : 0, 0.55, dt), lz = this.lz.to(speed ? (this.vz / speed) * reach * 0.8 : 0, 0.55, dt);
     let gx = s.x + lx, gz = s.z + lz;
     const half = (s.tall / 2) * camera.aspect, pitch = (s.pitch * Math.PI) / 180, deep = s.tall / 2 / Math.sin(pitch);
@@ -207,9 +212,22 @@ export class Rig {
       const gu = clamp(u(gx, gz), us, half), gv = clamp(v(gx, gz), vs, deep);
       gx = gu * c + gv * i; gz = gv * c - gu * i;
     }
-    if (fresh) { this.turn.jump(s.yaw); this.x.jump(gx); this.y.jump(s.y); this.z.jump(gz); this.tall.jump(s.tall); this.pitch.jump(s.pitch); this.lx.jump(0); this.lz.jump(0); }
+    let gy = s.y, height = s.tall;
+    if (s.subject) {
+      const { at, conversation } = s.subject;
+      if (conversation) {
+        const apart = Math.hypot(at.x - s.x, at.z - s.z);
+        height = Math.max(8, (apart + 2) / camera.aspect, apart * 2.4 + 4, Math.min(14, height));
+        // Aim below the pair along the camera's own down axis, past the room clamp.
+        const shift = height * 0.2 / Math.sin(pitch);
+        gx = (s.x + at.x) / 2 + i * shift;
+        gz = (s.z + at.z) / 2 + c * shift;
+        gy = (s.y + at.y) / 2;
+      } else { gx = at.x; gz = at.z; gy = at.y; }
+    }
+    if (fresh) { this.turn.jump(s.yaw); this.x.jump(gx); this.y.jump(gy); this.z.jump(gz); this.tall.jump(height); this.pitch.jump(s.pitch); this.lx.jump(0); this.lz.jump(0); }
     this.yaw = this.turn.to(s.yaw, 0.17, dt);
-    const x = this.x.to(gx, 0.16, dt), y = this.y.to(s.y, 0.3, dt), z = this.z.to(gz, 0.16, dt), tall = this.tall.to(s.tall, 0.42, dt), p = (this.pitch.to(s.pitch, 0.5, dt) * Math.PI) / 180;
+    const x = this.x.to(gx, 0.16, dt), y = this.y.to(gy, 0.3, dt), z = this.z.to(gz, 0.16, dt), tall = this.tall.to(height, 0.42, dt), p = (this.pitch.to(s.pitch, 0.5, dt) * Math.PI) / 180;
     const far = tall / 2 / Math.tan((camera.fov * Math.PI) / 360);
     this.shake *= Math.exp(-dt * 9);
     const jx = Math.sin(performance.now() * 0.05) * this.shake * 0.2, jy = Math.cos(performance.now() * 0.063) * this.shake * 0.2;

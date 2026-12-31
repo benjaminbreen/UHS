@@ -87,9 +87,12 @@ for one visit. Players on the pixel style never download it: `App.tsx` imports
 Complexes (palaces, fairs, tombs, prisons), caves, sewers and ships' decks have
 no 3D version, nor does driving or cycling: there the view hands back to pixels.
 
-It is a view, not a second game. `WorldScene` keeps running and still decides
-everything on screen: movement, jumps, schedules, poses, sound, input. The
-diorama reads `WorldScene.stage()` once a frame and never writes to the world.
+`WorldScene` keeps running for movement, jumps, poses, sound and input. The
+diorama reads `WorldScene.stage()` and never writes to the world. Its
+`position(id)` gives tile coordinates and space, with wall, stair and other
+lift separate. Add half a tile on each axis to stand at the centre. The
+scene also supplies the guide, tap outcome, aim endpoint and conversation
+subject. The model projects them through its own camera.
 While it is up the scene is `offstage`: it draws nothing, streams no 2D ground,
 loads no sprites, and `WorldCharacters` records each pose instead of rasterising
 it. An offstage image is blank and carries the name of its sprite as data, which
@@ -134,7 +137,7 @@ Jumps, climbs, mounts and tapped routes are still steps, which `Glide` smooths.
 | `cloth.ts` | What people are made with: `sheet` for folded cloth, `strand` for straps and locks of hair, `dyed` for wardrobe colours, `pleats` and `folded` for how cloth hangs, and `WEAVES`, the patterns the `woven` material draws. `plain` tells the shader what each part is made of (`STUFFS`: linen, wool, silk, hide) and how soiled |
 | `held.ts` | What people carry. `ITEMS` has a model for each item by its icon id, tinted with that item's own two colours, and says how it is borne (`Bearing`); `heldLoad` does the same for a prop on the move |
 | `infant.ts`, `aids.ts` | A carried baby, its four moods and its tears; crutch, wheelchair and trolley, and how each injury changes a person's movement |
-| `glide.ts` | Where people and animals are between tiles. The scene shares each step's start and length (`steps` in `stage()`), and `Glide` carries them through it with a little weight; the sprites' own tweens start a frame late and round to pixels |
+| `glide.ts` | Interpolates `position(id).step` for people and animals. Free walking already supplies the continuous centre. |
 | `people.ts`, `moves.ts`, `tools.ts` | People moving: joints, springs, skids, what trails after them, and what they carry kept upright as they go; `MOVES`, a movement for every pose, with `go` for all travel on foot by real speed, `LEAPS` and `TOUCHES` for jumps and landings; and what each job puts in the hand |
 | `beasts.ts`, `quads.ts`, `birds.ts`, `snakes.ts` | Animals: `plans` and `BIRDS` give each species its build, `coatRoles` its breed's colours |
 | `wild.ts`, `finds.ts`, `stirs.ts` | Birds, squirrels, frogs, lizards and bees; what hangs in a tree; and what is shaken loose by a bump or a blow |
@@ -184,7 +187,9 @@ cost half the frame even unlit. Props take their colours from their sprites.
 
 The scene takes over again, in pixels, wherever there is no model yet: caves,
 sewers, mines, tombs, fairs and ship interiors, and at the wheel of a car or on
-a cycle. An error in the view also returns the player to the pixel style.
+a cycle. The handoff removes 3D input handlers, resets the steering bearing
+and hides the camera controls. Returning restores the model's orientation.
+A renderer failure or lost WebGL context returns the player to pixel style.
 
 Under the Classic interface the skin is `src/ui/diorama.css` and `DioramaHud.tsx`; see below for the New one.
 `tests/diorama.test.ts` checks that every garment, hat, pose, species, piece of
@@ -205,13 +210,13 @@ own, so a change to what they hold reaches both. Only the profile is laid out af
 
 | Part | Source |
 |---|---|
-| The corner: portrait, sky, hearts and signs; what is in hand | `PortraitBar.tsx` |
+| Folded corner with place, date, time, portrait, health, held item and shortcuts to Today, Inventory and Settings | `PortraitBar.tsx`, `App.tsx` |
 | A face or a standing figure, in pixels or modelled | `Likeness.tsx`; the 3D ones are drawn in `src/render/diorama/bust.ts`, a face once for each look |
 | The profile's five tabs. Q and E go through them and the figure turns an hour with each | `ProfileScreen.tsx`, laid out from what `CharacterPanel.tsx` works out for both |
 | Conversations, passing remarks and overheard readings | the same cards, on `Board` with `look="new"` |
-| The panel: Tab or the portrait folds it, and it is remembered. Picking something out unfolds it for as long as it is picked | `foldPanel` in `App.tsx` |
+| Tab from play enters the panel, then navigates. Escape folds it. Selecting something opens it temporarily. Both map buttons share one live map. | `foldPanel` and `dockMap` in `App.tsx` |
 | Prompts over what they act on. One leads (`leading` in `world-prompts.ts`); the rest are fainter | `WorldPrompts.tsx`, placed by `WorldScene.headOf` |
-| What fades while the player walks: the other prompts, the key hints and the bottom bar | `useWalkingMark` sets `data-walking` on the app |
+| While walking, secondary prompts leave pointer and keyboard navigation. Key hints and the bottom bar fade. | `useWalkingMark` sets `data-walking` on the app |
 
 `headOf` answers for whichever view is drawing: the 3D view sets `projector` while it is
 up. A `Verb` says what it acts on with `actor`, its command's target, or `over`; one that

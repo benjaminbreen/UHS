@@ -208,7 +208,7 @@ function Home({ runtime, solid, household, groups: seen, hidden, houseFacts, tie
         {hidden > 0 && <p className="page-more">{hidden} more share the roof.</p>}
       </section>
       <section>
-        <h3>One roof, one hearth</h3>
+        <h3>Household</h3>
         <dl className="facts">{houseFacts.map((f) => <div key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>
         <h3>Family history</h3>
         {household.history?.length ? (
@@ -291,6 +291,7 @@ function Measure({ runtime, actor, stats, abilities }: Props) {
 
 function Faith({ actor, belief, hierarchy, power, onPower }: Props) {
   const first = actor.name.split(" ")[0], { nodes, edges, hidden } = hierarchy;
+  const evidence = belief.system.evidence;
   const at = new Map(nodes.map((n) => [n.power.name, { x: n.x, y: n.tier === "primary" ? 44 : 214, tier: n.tier }]));
   const source = power && wikiFor(belief.system, power), practices = belief.system.practice.map(practiceText).filter((t) => t !== belief.keeps).slice(0, 2);
   return (
@@ -323,13 +324,25 @@ function Faith({ actor, belief, hierarchy, power, onPower }: Props) {
           <p>{power.domain[0].toUpperCase() + power.domain.slice(1)}. {power.gloss}</p>
           {!!power.relations?.length && <p className="quiet">{power.relations.map((r) => `${r.kind.replaceAll("-", " ")} ${r.of}`).join("; ").replace(/^./, (c) => c.toUpperCase())}.</p>}
           {belief.system.afterlife && <p className="quiet">After death: {belief.system.afterlife[0].toLowerCase() + belief.system.afterlife.slice(1)}</p>}
-          <p className="quiet">{belief.system.evidence.status[0].toUpperCase() + belief.system.evidence.status.slice(1)}. {source && <a href={source} target="_blank" rel="noreferrer">See the source ↗</a>}</p>
+          {source && <p><a href={source} target="_blank" rel="noreferrer">Background on Wikipedia ↗</a></p>}
         </section>}
         <section>
           <h3>{belief.keeps ? `What ${first} keeps` : "What people do"}</h3>
           {belief.keeps && <p className="kept">{belief.keeps}</p>}
           {practices.map((text) => <p key={text} className={belief.keeps ? "quiet" : undefined}>{text}</p>)}
         </section>
+        <details className="belief-evidence">
+          <summary tabIndex={0}>Historical evidence · {evidence.status}</summary>
+          <p>{evidence.claim}</p>
+          {evidence.limitation && <p className="quiet">{evidence.limitation}</p>}
+          {evidence.sources.length > 0 && <ul aria-label="Sources">
+            {evidence.sources.map((ref) => (
+              <li key={ref}>{/^https?:\/\//.test(ref)
+                ? <a href={ref} target="_blank" rel="noreferrer">{ref.replace(/^https?:\/\/(www\.)?/, "").split("/")[0]} ↗</a>
+                : ref}</li>
+            ))}
+          </ul>}
+        </details>
       </div>
     </div>
   );

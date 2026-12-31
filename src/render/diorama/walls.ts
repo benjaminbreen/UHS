@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { StagePosition } from "../WorldScene";
 import { block, cone, part, tube, turned } from "./clay";
 import { hash } from "./pixels";
 import { fenceParts, place, Press } from "./plants";
@@ -11,7 +12,15 @@ const STUFFS: [RegExp, Stuff][] = [
   [/mudbrick/, { low: "#b98a5c", high: "#d8ae7c", mat: "daub", top: "step" }], [/brick/, { low: "#a8563f", high: "#c67355", mat: "bricks", top: "swallow" }], [/earth|turf|pise|rammed/, { low: "#a98458", high: "#c8a474", mat: "daub", top: "plain" }], [/palis|timber|wood|stock/, { low: "#7d5230", high: "#b98048", mat: "timber", top: "plain" }], [/./, { low: "#a8a198", high: "#ccc4b8", mat: "ashlar", top: "square" }],
 ];
 /** How high the walk along a town wall stands. */
-export const WALK = 2.05;
+const WALK = 2.05, TOWER = 3.05, GATE = 3.3, PIER = 2.9;
+
+export function walkHeight(wall: NonNullable<StagePosition["wall"]>, frame?: string) {
+  if (typeof wall === "number") return ((wall - 0.25) / 3) * (WALK + 0.05);
+  if (wall.low) return 0.74;
+  if (wall.kind === "tower") return frame && /^tower-(palis|timber|wood|stock)/.test(frame) ? 2.6 : TOWER;
+  if (wall.kind === "gate") return frame && /-side-|-pier-/.test(frame) ? PIER : GATE;
+  return WALK;
+}
 type G = THREE.BufferGeometry[];
 const box = (out: G, w: number, h: number, d: number, c: string, at: [number, number, number], round = 0.05, top?: string) => out.push(part(block(w, h, d, round), c, at, [0, 0, 0], 1, 0.12, top));
 /** The parapet along one side of a cell, standing on the walk: a low wall, then merlons with gaps to shoot through. `z` is the side it faces. */
@@ -57,7 +66,7 @@ export function wallPiece(press: Press, p: WallPart, y: number) {
   }
   if (p.frame.startsWith("tower-")) {
     if (s.mat === "timber") { put("bastion", () => { const g: G = []; for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; g.push(part(tube(0.94, 1, 9), s.low, [Math.cos(a) * 0.78, 1.5, Math.sin(a) * 0.78], [0, 0, 0], [0.18, 3, 0.18], 0.15, s.high), part(cone(9), "#e2b57c", [Math.cos(a) * 0.78, 3.16, Math.sin(a) * 0.78], [0, 0, 0], [0.17, 0.36, 0.17], 0.15)); } g.push(part(tube(1, 1, 14), "#a9713d", [0, 2.6, 0], [0, 0, 0], [0.8, 0.1, 0.8], 0.15)); return g; }); return; }
-    const round = /-b$/.test(p.frame), T = 3.05;
+    const round = /-b$/.test(p.frame), T = TOWER;
     put(round ? "drum" : "keep", () => {
       const g: G = [];
       if (round) { g.push(part(turned([[1.12, 0], [1.0, 0.5], [0.95, 2.6], [1.08, 2.86], [1.08, T], [0, T]], 28), s.low, [0, 0, 0], [0, 0, 0], 1, 0.12, s.high)); for (let i = 0; i < 11; i++) { const a = (i / 11) * Math.PI * 2, at: [number, number, number] = [Math.cos(a) * 0.96, T + 0.24, Math.sin(a) * 0.96]; g.push(part(block(0.34, 0.5, 0.24, 0.08), s.low, at, [0, Math.PI / 2 - a, 0], 1, 0.12, s.high)); if (s.top === "square") g.push(part(block(0.38, 0.07, 0.3, 0.3), s.high, [at[0], T + 0.52, at[2]], [0, Math.PI / 2 - a, 0], 1, 0.12)); } }
@@ -75,13 +84,13 @@ export function wallPiece(press: Press, p: WallPart, y: number) {
     return;
   }
   if (!p.frame.startsWith("gate-")) return;
-  if (/pier/.test(p.frame)) return void put("pier", () => { const g: G = []; box(g, 1.3, 2.9, 1.14, s.low, [0, 1.45, 0], 0.02, s.high); for (const [, turn] of SIDES) { const f: G = []; parapet(f, s, 1.1, 2.9, 0.66); for (const q of f) g.push(q.rotateY(turn)); } return g; });
+  if (/pier/.test(p.frame)) return void put("pier", () => { const g: G = []; box(g, 1.3, PIER, 1.14, s.low, [0, PIER / 2, 0], 0.02, s.high); for (const [, turn] of SIDES) { const f: G = []; parapet(f, s, 1.1, PIER, 0.66); for (const q of f) g.push(q.rotateY(turn)); } return g; });
   const side = /-side-(\d+)-(\d+)/.exec(p.frame);
   if (side) { const n = Number(side[1]), i = Number(side[2]); // The span over a gateway you pass through east to west.
-    put(`span${n}-${i}`, () => { const g: G = [], u = ((i + 0.5) / n) * 2 - 1, rise = 1.55 + 0.62 * Math.sqrt(Math.max(0, 1 - u * u)); box(g, 1.2, 2.9 - rise, 1.01, s.low, [0, (2.9 + rise) / 2, 0], 0.01, s.high); for (const t of [Math.PI / 2, -Math.PI / 2]) { const f: G = []; parapet(f, s, 1, 2.9, 0.62); box(f, 1, 0.1, 0.1, s.high, [0, 2.86, 0.62], 0.3); for (const q of f) g.push(q.rotateY(t)); } return g; }); return; }
+    put(`span${n}-${i}`, () => { const g: G = [], u = ((i + 0.5) / n) * 2 - 1, rise = 1.55 + 0.62 * Math.sqrt(Math.max(0, 1 - u * u)); box(g, 1.2, PIER - rise, 1.01, s.low, [0, (PIER + rise) / 2, 0], 0.01, s.high); for (const t of [Math.PI / 2, -Math.PI / 2]) { const f: G = []; parapet(f, s, 1, PIER, 0.62); box(f, 1, 0.1, 0.1, s.high, [0, 2.86, 0.62], 0.3); for (const q of f) g.push(q.rotateY(t)); } return g; }); return; }
   const n = Number(/-(\d+)$/.exec(p.frame)?.[1] ?? 4) || 4;
   put(`gatehouse${n}`, () => {
-    const g: G = [], H = 3.3, W = n + 2;
+    const g: G = [], H = GATE, W = n + 2;
     for (const q of [-1, 1]) { box(g, 1.24, H, 1.5, s.low, [q * (n / 2 + 0.56), H / 2, 0], 0.015, s.high); g.push(part(block(1.32, 0.5, 0.2, 0.05), s.low, [q * (n / 2 + 0.56), 0.2, 0.78], [-0.18, 0, 0], 1, 0.1)); slit(g, 2, 0.76, q * (n / 2 + 0.56)); }
     // The arch, cut from a stack of voussoirs, with the wall above it.
     const K = 13, R = n / 2, up = Math.min(1.0, R * 0.7), foot = 1.45;

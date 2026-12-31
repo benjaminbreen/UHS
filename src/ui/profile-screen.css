@@ -78,7 +78,7 @@
 .diamonds i[data-on] { background: currentColor; box-shadow: none; }
 .facts > div { display: flex; justify-content: space-between; gap: 14px; padding: 8px 0; border-bottom: 1px solid var(--thin); }
 .facts dt { color: var(--quiet); }
-.facts dd { text-align: right; }
+.facts dd { text-align: right; overflow-wrap: anywhere; }
 .facts dd::first-letter { text-transform: uppercase; }
 
 /* Profile */
@@ -91,7 +91,7 @@
 .profile-screen .day-plan li > svg { width: 20px; height: 20px; color: #a99bb8; }
 .profile-screen .day-plan time { color: var(--quiet); font: 500 15px/1.2 var(--prose); text-align: left; text-transform: capitalize; }
 .profile-screen .day-plan em { color: var(--quiet); font: 500 14px/1.2 var(--prose); }
-.profile-screen .day-plan .day-evidence { display: none; }
+.profile-screen .day-plan .day-evidence { display: block; margin: 2px 0 0; color: var(--teal); font: 500 13px/1.25 var(--prose); text-transform: capitalize; }
 .profile-screen .day-plan li:is([data-state="now"], [data-state="done"] + [data-state="later"], [data-state="later"]:first-child) { color: #ffe0a0; font-weight: 600; }
 .profile-screen .day-plan li:is([data-state="now"], [data-state="done"] + [data-state="later"], [data-state="later"]:first-child) :is(svg, time, em) { color: var(--gold); }
 .profile-screen .day-plan li[data-state="done"] { opacity: 0.6; }
@@ -202,9 +202,13 @@ button:hover > .medallion { filter: brightness(1.12); }
 .more-powers-line { align-self: flex-end; padding: 3px 12px !important; border: 0 !important; border-radius: 14px; background: rgb(27 19 34 / 0.72); font-size: 15px; }
 .more-powers-line button { padding: 0; border: 0; background: none; color: #ffe3a3 !important; }
 .more-powers-line button:is(:hover, [aria-pressed="true"]) { text-decoration: underline; text-underline-offset: 3px; }
-.faith-note { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 34px; margin-top: 12px; padding: 18px 24px 20px; border-radius: 12px; background: rgb(27 19 34 / 0.88); }
+.faith-note { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 14px 34px; margin-top: 12px; padding: 18px 24px 20px; border-radius: 12px; background: rgb(27 19 34 / 0.88); }
 .faith-note p + p { margin-top: 8px; }
 .faith-note .kept { color: #ffe0a0; }
+.belief-evidence { grid-column: 1 / -1; border-top: 1px solid var(--thin); overflow-wrap: anywhere; }
+.belief-evidence summary { padding: 12px 0 4px; color: var(--teal); cursor: pointer; }
+.belief-evidence summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.profile-screen .belief-evidence ul { margin: 10px 0 0 20px; list-style: disc; font-size: 15px; }
 
 /* Ideology */
 .stances { display: flex; justify-content: space-evenly; gap: 10px; margin-top: 30px; padding-bottom: 26px; border-bottom: 1px solid color-mix(in srgb, var(--gold) 40%, transparent); }

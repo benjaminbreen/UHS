@@ -1,5 +1,6 @@
 import { chromium, devices, webkit } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { captureView, waitVisualSettle } from "./capture/lib.ts";
 const base = process.env.PERF_URL ?? "http://127.0.0.1:4173";
 const label = process.argv[2] ?? "current";
 const frameCount = Number(process.env.PERF_FRAMES ?? 360);
@@ -204,7 +205,7 @@ try {
       const selectors = {
         portraitMs: ".arrival-details.is-ready, .descent-who p",
         engineMs: ".arrival-enter:not([disabled]), .descent-enter:not([disabled])",
-        playableMs: '.game-container canvas[data-terrain-playable="true"]',
+        playableMs: '.game-container canvas[data-ready][data-terrain-playable="true"]',
       };
       const observer = new MutationObserver(() => {
         for (const [stage, selector] of Object.entries(selectors))
@@ -225,7 +226,7 @@ try {
     }
     await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });
     const canvas = page.locator(
-      '.game-container canvas[data-terrain-ready="true"]',
+      '.game-container canvas[data-ready="true"][data-terrain-ready="true"]',
     );
     const [readyMs, entryMs] = firstStepOnly ? [] : await Promise.all([
       canvas.waitFor({ timeout: 90000 }).then(() => Date.now() - selection),
@@ -256,21 +257,20 @@ try {
       }
       if (!step) throw Error("No arrow key moved the player.");
       mkdirSync("artifacts/performance", { recursive: true });
+      await waitVisualSettle(page);
       await page.screenshot({ path: `artifacts/performance/${label}.png` });
       const edges = !mobile && step.mapId && await (await page.waitForFunction((key) => {
         const counts = window.edgeCounts[key];
         return counts && counts.ready === counts.total && counts;
       }, step.seed + "/" + step.mapId, { timeout: 120000 })).jsonValue();
-      reports.push({ world, from: first, ...step, edges, startupStages: await page.evaluate(() => window.startupStages), errors, memory: await memory?.stop() });
+      reports.push({ world, view: await page.evaluate(captureView), from: first, ...step, edges, startupStages: await page.evaluate(() => window.startupStages), errors, memory: await memory?.stop() });
       if (errors.length) throw Error(errors.join("\n"));
       await page.close();
       continue;
     }
-    // An indoor start streams no terrain, so the count is absent rather than zero.
-    await page.waitForFunction(() => {
-      const pending = document.querySelector(".game-container canvas")?.dataset.terrainPending;
-      return !pending || pending === "0";
-    }, null, { timeout: 90000 });
+    await waitVisualSettle(page);
+    const visibleMs = Date.now() - selection;
+    const view = await page.evaluate(captureView);
     if (memory) {
       memory.phase("idle");
       await page.waitForTimeout(Number(process.env.PERF_IDLE_MS ?? 30000));
@@ -365,7 +365,7 @@ try {
     }, frameCount);
     const walk = walkSeconds ? await walkSample(page, walkSeconds) : undefined;
     // Not `canvas`: after a walk the terrain is streaming again and no longer "ready".
-    const metrics = await page.locator(".game-container canvas").evaluate((c) => ({ ...c.dataset }));
+    const metrics = await page.locator(".game-container canvas[data-ready]").evaluate((c) => ({ ...c.dataset }));
     mkdirSync("artifacts/performance", { recursive: true });
     if (profiler) {
       const { profile } = await profiler.send("Profiler.stop");
@@ -390,6 +390,8 @@ try {
       world,
       shellMs,
       readyMs,
+      visibleMs,
+      view,
       entryMs,
       startupStages,
       startupTasks,

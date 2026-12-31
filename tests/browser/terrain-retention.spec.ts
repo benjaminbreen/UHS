@@ -1,4 +1,61 @@
 import { test, expect } from "@playwright/test";
+import { captureErrors, waitVisualSettle } from "../../scripts/capture/lib";
+
+test("New keeps one map and yields hidden actions to the world across style changes", async ({ page }) => {
+  const healthy = captureErrors(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/?start=A%20dyer%20in%20Kyoto%2C%201350&seed=review&go=1&style=diorama&ui=new");
+  await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });
+  await waitVisualSettle(page);
+  await page.evaluate(() => {
+    const r = (window as any).__uhs;
+    r.stop(); r.ambientRate = 0;
+  });
+  const game = page.locator(".game-container"), map = page.locator("canvas.minimap");
+  await expect(page.locator(".diorama-canvas")).toHaveAttribute("data-presented", "true");
+  await expect(map).toHaveCount(1);
+  await expect(map).toHaveAttribute("data-map-builds", /[1-9]/, { timeout: 30000 });
+  const before = await map.elementHandle(), builds = await map.getAttribute("data-map-builds");
+  const work = page.locator('.world-prompt:not([data-rest]) [data-key="F"]');
+  await expect(work).toContainText("Hold F");
+  const other = page.locator('.world-prompt[data-rest] [data-key="E"]');
+  await expect(other).toBeVisible();
+  await game.focus();
+  // Keep the same pair of actions while checking both states of the walking mark.
+  expect(await other.evaluate((el) => {
+    const app = el.closest(".app")!, box = el.getBoundingClientRect();
+    const hit = () => document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    app.setAttribute("data-walking", "");
+    el.focus();
+    const passed = hit()?.matches(".game-container canvas[data-ready]") && document.activeElement !== el;
+    app.removeAttribute("data-walking");
+    el.focus();
+    return passed && el.contains(hit()) && document.activeElement === el;
+  })).toBe(true);
+  await game.focus();
+  await page.keyboard.press("Tab");
+  await expect(page.locator('.sidebar [role=tab][aria-selected="true"]')).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.locator(".sidebar :focus")).toHaveCount(1);
+  await expect(page.locator(".map-button canvas.minimap")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(game).toBeFocused();
+  await expect(page.locator(".round-map canvas.minimap")).toHaveCount(1);
+  expect(await map.evaluate((el, previous) => el === previous, before)).toBe(true);
+  await expect(map).toHaveAttribute("data-map-builds", builds!);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByLabel("Visual style", { exact: true }).selectOption("pixel");
+  await page.keyboard.press("Escape");
+  await waitVisualSettle(page);
+  await expect(page.locator(".diorama-canvas")).toHaveCount(0);
+  await expect(work).toBeVisible();
+  await page.setViewportSize({ width: 780, height: 540 });
+  await page.getByRole("navigation", { name: "Quick access" }).getByText("Inventory").click();
+  await expect(page.getByRole("tab", { name: "Inventory" })).toBeFocused();
+  await expect(page.locator(".region-section .map-button")).toBeHidden();
+  expect(await page.locator(".context-section").evaluate((el) => el.clientHeight - el.querySelector(".side-tabs")!.clientHeight)).toBeGreaterThan(60);
+  healthy();
+});
 
 test("minimaps finish their first build and zoom rebuilds during view updates", async ({ page }) => {
   await page.goto("/?start=A%20Roman%20baker%20in%20Ostia%2C%20100%20CE&seed=minimap-rebuild");
