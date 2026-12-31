@@ -91,8 +91,12 @@ It is a view, not a second game. `WorldScene` keeps running and still decides
 everything on screen: movement, jumps, schedules, poses, sound, input. The
 diorama reads `WorldScene.stage()` once a frame and never writes to the world.
 While it is up the scene is `offstage`: it draws nothing, streams no 2D ground,
-and `WorldCharacters` records each pose instead of rasterising it. The arrival
-screen then waits for the model's own ground. When the picture goes back to
+loads no sprites, and `WorldCharacters` records each pose instead of rasterising
+it. An offstage image is blank and carries the name of its sprite as data, which
+is what the diorama reads. Small creatures, leaf litter and thieving monkeys
+belong to the 2D picture and stop with it. The arrival screen then waits for the
+model's own ground, and for the paints and shaders in `stock.ts`: add a new
+outdoor material there, or the first one met on a walk drops a frame. When the picture goes back to
 pixels the model stays up until the 2D ground is ready.
 
 On foot, the player moves freely in the 3D view and not from tile to tile
@@ -155,7 +159,10 @@ its own sound. `MOVES` is typed by `CharacterPose`, so a new pose will not
 compile without a movement. `WorldScene.stage()` also passes what was bumped
 into, what people feel and say, and each animal's height off the ground.
 
-The view draws at most `PIXELS` pixels, less on a machine that falls behind.
+The view draws at most `PIXELS` pixels. A machine that falls behind goes down
+`GRADES`, edge smoothing first and then sharpness, and stays there for the day.
+People out of doors and in rooms are made at two thirds of a portrait's sides
+(`coarser` in `clay.ts`).
 Ground is drawn paler and less saturated than what stands on it (the last lines
 of the ground shader), and exposure rises under cloud, so rain is grey and not dark.
 

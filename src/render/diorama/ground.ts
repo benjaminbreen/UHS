@@ -248,6 +248,8 @@ function groundMaterial(splat: THREE.Texture, laid?: { slots: THREE.Texture; lay
   return m;
 }
 
+/** The ground with nothing laid on it, and with paving. */
+export const groundMats = [false, true].map((laid) => () => { const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1); return groundMaterial(blank, laid ? { slots: blank, layers: [0, 0, 0, 0] } : undefined); });
 const layers = new Map<string, THREE.Material>();
 /** The ground's material where it is all one thing. */
 export function groundLayer(lay: [number, number, number, number]) {
@@ -261,9 +263,9 @@ export function groundLayer(lay: [number, number, number, number]) {
   return m;
 }
 /** A chunk's cells with a border, so a vertex never asks the world twice. */
-export function patch(sample: TopographySample, cx: number, cz: number) {
+export function* patch(sample: TopographySample, cx: number, cz: number) {
   const n = CHUNK + PAD * 2, cells: (TopographyCell | undefined)[] = [];
-  for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) cells.push(sample(cx * CHUNK + x - PAD, cz * CHUNK + z - PAD));
+  for (let z = 0; z < n; z++) { for (let x = 0; x < n; x++) cells.push(sample(cx * CHUNK + x - PAD, cz * CHUNK + z - PAD)); if (z % 2) yield; }
   const near = (x: number, z: number) => {
     const i = x - cx * CHUNK + PAD, j = z - cz * CHUNK + PAD;
     return i < 0 || j < 0 || i >= n || j >= n ? sample(x, z) : cells[j * n + i];
@@ -382,10 +384,12 @@ export function countryOf(near: TopographySample, cx: number, cz: number, season
 export function* buildGround(near: TopographySample, cx: number, cz: number, season: string): Generator<void, THREE.Group> {
   const N = CHUNK * FINE + 1, x0 = cx * CHUNK, z0 = cz * CHUNK, group = new THREE.Group();
   const B = N + 2, high = new Float32Array(B * B);
-  for (let j = 0; j < B; j++) { for (let i = 0; i < B; i++) high[j * B + i] = surfaceHeight(near, x0 + (i - 1) / FINE, z0 + (j - 1) / FINE, true); if (j % 8 === 7) yield; }
+  for (let j = 0; j < B; j++) { for (let i = 0; i < B; i++) high[j * B + i] = surfaceHeight(near, x0 + (i - 1) / FINE, z0 + (j - 1) / FINE, true); if (j % 4 === 3) yield; }
   const pos = new Float32Array(N * N * 3), nor = new Float32Array(N * N * 3), colour = new Float32Array(N * N * 3), plot = new Float32Array(N * N * 2), sand = new Float32Array(N * N * 3), strand = new Float32Array(N * N * 3), country = countryOf(near, cx, cz, season), bare = new Float32Array(N * N * 3), dirt = new Float32Array(N * N * 3), lie = new Float32Array(N * N * 4), relief = reliefOf(near);
   const S = CHUNK * TEXELS + 2;
-  for (let j = 0; j < N; j++)
+  yield;
+  for (let j = 0; j < N; j++) {
+    if (j % 8 === 7) yield;
     for (let i = 0; i < N; i++) {
       const k = j * N + i, h = (j + 1) * B + i + 1, x = x0 + i / FINE, z = z0 + j / FINE;
       pos.set([x, high[h], z], k * 3);
@@ -400,6 +404,7 @@ export function* buildGround(near: TopographySample, cx: number, cz: number, sea
       strand.set([Math.max(-9, bedDepth(near, x - 1e-3, z - 1e-3)), snowy(near, x, z) > 0 ? -snowy(near, x, z) : at?.waterVisual ? seaward(near, x - 1e-3, z - 1e-3) : 0, 1 - 0.5 * ease(Math.min(1, Math.max(0, (under - 0.1) / 0.34)))], k * 3);
       plot.set([((i / FINE) * TEXELS + 1) / S, ((j / FINE) * TEXELS + 1) / S], k * 2);
     }
+  }
   yield;
   const index = new Uint32Array((N - 1) * (N - 1) * 6);
   for (let j = 0, k = 0; j < N - 1; j++)
@@ -424,7 +429,7 @@ export function* buildGround(near: TopographySample, cx: number, cz: number, sea
 
   const E = S + 6, raw = new Float32Array(E * E * 4), what = new Int8Array(E * E).fill(-1), much = new Map<number, number>();
   for (let j = 0; j < E; j++) {
-    if (j % 16 === 15) yield;
+    if (j % 4 === 3) yield;
     for (let i = 0; i < E; i++) {
       const x = x0 + (i - 3.5) / TEXELS, z = z0 + (j - 3.5) / TEXELS;
       const v = layAt(near, x, z);
@@ -433,7 +438,9 @@ export function* buildGround(near: TopographySample, cx: number, cz: number, sea
     }
   }
   yield;
-  const blurred = blur(blur(raw, E, 1), E, E), data = new Uint8Array(S * S * 4);
+  const across = blur(raw, E, 1);
+  yield;
+  const blurred = blur(across, E, E), data = new Uint8Array(S * S * 4);
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) for (let k = 0; k < 4; k++) data[(j * S + i) * 4 + k] = blurred[((j + 3) * E + i + 3) * 4 + k] * 255;
   const splat = new THREE.DataTexture(data, S, S, THREE.RGBAFormat);
   splat.magFilter = splat.minFilter = THREE.LinearFilter;
@@ -445,7 +452,9 @@ export function* buildGround(near: TopographySample, cx: number, cz: number, sea
   if (layers.length) {
     const pile = new Float32Array(E * E * 4), out = new Uint8Array(S * S * 4);
     for (let i = 0; i < E * E; i++) if (what[i] >= 0) pile[i * 4 + Math.max(0, layers.indexOf(what[i]))] = 1;
-    const soft = blur(blur(pile, E, 1), E, E);
+    const wide = blur(pile, E, 1);
+    yield;
+    const soft = blur(wide, E, E);
     for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) for (let k = 0; k < 4; k++) out[(j * S + i) * 4 + k] = soft[((j + 3) * E + i + 3) * 4 + k] * 255;
     const slots = new THREE.DataTexture(out, S, S, THREE.RGBAFormat);
     slots.magFilter = slots.minFilter = THREE.LinearFilter; slots.needsUpdate = true;
@@ -456,7 +465,7 @@ export function* buildGround(near: TopographySample, cx: number, cz: number, sea
   mesh.receiveShadow = mesh.castShadow = true;
   mesh.name = "ground";
   group.add(mesh);
-
+  yield;
   const sheet = waterSheet(near, x0, z0, CHUNK, { depth: (x, z) => bedDepth(near, x, z), ground: (x, z) => surfaceHeight(near, x, z, true), seaward: (x, z) => seaward(near, x, z), wet, tier: TIER, line: WATERLINE });
   if (sheet) group.add(sheet);
   return group;

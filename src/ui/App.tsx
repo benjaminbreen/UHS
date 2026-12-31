@@ -7,7 +7,8 @@ import { TimeModal } from "./time/TimeModal";
 import { Years } from "./time/Years";
 import { CharacterSprite, npcFacing } from "./CharacterSprite";
 import { usePhoneLayout, useTouchPlay } from "./use-phone";
-import { phoneLayout } from "../runtime/device";
+import { landShare, phoneLayout } from "../runtime/device";
+import { shrinkCaches } from "../core/cache";
 import { abilitiesOf } from "../content/characters/abilities";
 import { livelihoodById } from "../content/characters/livelihoods";
 import { rolesFrom } from "../content/characters/wardrobe/roles";
@@ -349,23 +350,33 @@ function MountHud({ runtime }: { runtime: Runtime }) {
   );
 }
 
+const STROLL_REFRESH_MS = 220;
 export function App({ runtime, onReady, active = true }: { runtime: Runtime; writer: boolean; onReady?: () => void; active?: boolean }) {
   const onReadyRef = useRef(onReady);
   onReadyRef.current = onReady;
   const activeRef = useRef(active);
   activeRef.current = active;
+  const game = useRef<Phaser.Game | undefined>(undefined);
+  const worldScene = () => game.current?.scene?.getScene("world") as WorldScene | undefined;
   useEffect(() => {
     if (active) return runtime.lives.start(false);
   }, [active, runtime]);
   // The game steps inside its own frame. The interface renders in the task
   // after, so a step's frame carries the scene's work and not React's as well.
+  // On a walk through the 3D view it keeps to a few times a second; anything
+  // done with a key or a click reads the world as it is, not as last drawn.
   const subscribe = useCallback((notify: () => void) => {
-    let timer = 0;
+    let timer = 0, due = 0, last = 0;
     const stop = runtime.subscribe(() => {
-      timer ||= window.setTimeout(() => {
+      const now = performance.now(), wait = worldScene()?.strolling ? Math.max(0, last + STROLL_REFRESH_MS - now) : 0;
+      if (timer && due <= now + wait) return;
+      clearTimeout(timer);
+      due = now + wait;
+      timer = window.setTimeout(() => {
         timer = 0;
+        last = performance.now();
         notify();
-      });
+      }, wait);
     });
     return () => {
       stop();
@@ -1039,7 +1050,6 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   const sheetSummary = useRef<HTMLButtonElement>(null);
   const upload = useRef<HTMLInputElement>(null);
   const replayUpload = useRef<HTMLInputElement>(null);
-  const game = useRef<Phaser.Game | undefined>(undefined);
   useEffect(() => {
     const scene = game.current?.scene.getScene("world") as WorldScene | undefined;
     if (scene) scene.preview = preview;
@@ -1172,6 +1182,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   const dioramaView = useRef<{ blur: boolean; free: boolean; turn(way: number): void; dispose(): void } | undefined>(undefined);
   useEffect(() => {
     const g = game.current;
+    shrinkCaches(landShare(diorama));
     if (!diorama || !g) return;
     let left = false, wait = 0;
     const fail = (error: unknown) => {
@@ -1966,7 +1977,6 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   );
   const appRoot = useRef<HTMLDivElement>(null);
   useWalkingMark(appRoot, newUi ? () => worldScene()?.walking : undefined);
-  const worldScene = () => game.current?.scene.getScene("world") as WorldScene | undefined;
   const targetName = (id: string) => runtime.engine.state.actors.find((a) => a.id === id && a.kind === "human")?.name;
   /** Over its target the New interface has said who, so the prompt need only say what. */
   const verbLabel = (label: string, target?: string) => (newUi && target ? shortVerb(label, targetName(target)) : label);

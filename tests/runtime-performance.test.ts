@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { createSession, Runtime } from "../src/runtime/session";
+import { createSession, createSettingSession, Runtime } from "../src/runtime/session";
 import { prepareSettingSession } from "../src/runtime/preparation";
+import { smallSession } from "./fixtures";
 import { settingFor } from "../src/content/geography/resolve";
 import { places } from "../src/content/geography/places";
 import { actorAppearance, appearanceForAge } from "../src/core/character";
@@ -145,4 +146,38 @@ it("reports a run's frames by section and counts the hitches", () => {
   release();
   expect(frame).toBeUndefined();
   expect(profileReport().frames).toBe(0);
+});
+
+it.runIf(!!process.env.FULL)("plays out the same whether or not the land was looked over in spare time", () => {
+  const play = (ahead: boolean) => {
+    const engine = createSettingSession(settingFor(places.find((p) => p.id === "konya")!, 1400), "foresee");
+    for (let i = 0; i < 12; i++) {
+      if (ahead) { const look = engine.foresee(); for (let n = 0; n < 400 && !look.next().done; n++); }
+      engine.act({ actionId: `s${i}`, expectedRevision: engine.state.revision, command: i % 3 ? { type: "wait", seconds: 40 } : { type: "move", direction: "east" } } as never);
+    }
+    return JSON.stringify({ fauna: engine.state.fauna, actors: engine.state.actors.map((a) => [a.id, a.pos]), clock: engine.state.clock });
+  };
+  expect(play(true)).toBe(play(false));
+});
+
+it("looks over the land ahead without touching anything on it", () => {
+  const engine = smallSession(settingFor(places.find((p) => p.id === "konya")!, -9000), "foresee"), { world } = engine;
+  world.topography ??= () => ({ surface: "grass", height: 0 }) as ReturnType<NonNullable<typeof world.topography>>;
+  const all = () => JSON.stringify([engine.state, world.initialActors.length, world.initialObjects.length]), before = all();
+  let looked = 0;
+  for (const look = engine.foresee(); looked < 300 && !look.next().done;) looked++;
+  expect(looked).toBeGreaterThan(50);
+  expect(all()).toBe(before);
+});
+
+it("keeps all its land on a tablet in 3D, and a quarter of it on a phone", async () => {
+  const share = async (w: number, h: number, coarse: boolean, diorama: boolean) => {
+    vi.resetModules();
+    vi.stubGlobal("window", { screen: { width: w, height: h }, matchMedia: () => ({ matches: coarse }) });
+    return (await import("../src/runtime/device")).landShare(diorama);
+  };
+  expect(await share(1180, 820, true, true)).toBe(1);
+  expect(await share(1180, 820, true, false)).toBe(0.25);
+  expect(await share(390, 844, true, true)).toBe(0.25);
+  expect(await share(1512, 982, false, false)).toBe(1);
 });

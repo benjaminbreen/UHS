@@ -81,6 +81,7 @@ const fall = () => {
   };
   return spill;
 };
+export const cliffMats = [stone, fall];
 const cuts = new Map<Cut, THREE.Material>();
 const carved = (l: Look) => { let m = cuts.get(l.cut); if (!m) cuts.set(l.cut, (m = clay({ vertex: true, gloss: true, detail: { ...surfaces().plaster, scale: 0.9, bump: 0.3 }, ...l.cut }))); return m; };
 

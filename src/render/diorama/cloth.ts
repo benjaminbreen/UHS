@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { sides as fewer } from "./clay";
 
 /** Patterns the `woven` material draws, by number. */
 export const WEAVES = ["none", "stripes", "bars", "plaid", "dots", "diamond", "chevron", "meander", "step", "cross-stitch", "strip", "cloud", "floral", "roundel", "rib", "mail", "scale", "swirl"] as const;
@@ -9,7 +10,8 @@ export type Look = { gloss?: number; weave?: Weave; /** Joined edge to edge, so 
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _t = new THREE.Vector3();
 /** A surface over a grid: `u` runs round from the front toward the figure's left, `v` from the top down. */
-export function sheet(cols: number, rows: number, at: (u: number, v: number, out: THREE.Vector3) => void, paint: Paint, o: Look = {}) {
+export const sheet = (cols: number, rows: number, at: (u: number, v: number, out: THREE.Vector3) => void, paint: Paint, o: Look = {}) => mesh(fewer(cols, 10), fewer(rows, 4), at, paint, o);
+function mesh(cols: number, rows: number, at: (u: number, v: number, out: THREE.Vector3) => void, paint: Paint, o: Look) {
   const n = (cols + 1) * (rows + 1), pos = new Float32Array(n * 3), col = new Float32Array(n * 3), weave = new Float32Array(n * 3), ink = new Float32Array(n * 3), index: number[] = [], w = o.weave, kind = w ? WEAVES.indexOf(w.kind) : 0;
   for (let j = 0, k = 0; j <= rows; j++) for (let i = 0; i <= cols; i++, k++) {
     const u = i / cols, v = j / rows;
@@ -32,12 +34,13 @@ export function sheet(cols: number, rows: number, at: (u: number, v: number, out
 /** Where a strand is, which way is up from whatever it lies on, and how wide and thick it is there. */
 export type Lie = { p: THREE.Vector3; o: THREE.Vector3; w: number; h: number };
 /** A strap, sash or lock of hair. `lie` fills in the place for 0 to 1. A `half` strand has no underside. */
-export function strand(steps: number, sides: number, lie: (t: number, out: Lie) => void, paint: THREE.Color | ((t: number, top: number) => THREE.Color), o: Look & { half?: boolean } = {}) {
+export function strand(stops: number, round: number, lie: (t: number, out: Lie) => void, paint: THREE.Color | ((t: number, top: number) => THREE.Color), o: Look & { half?: boolean } = {}) {
+  const steps = fewer(stops, 5), sides = fewer(round, 4);
   const at: Lie[] = Array.from({ length: steps + 1 }, (_, j) => { const l = { p: new THREE.Vector3(), o: new THREE.Vector3(0, 0, 1), w: 0.02, h: 0.01 }; lie(j / steps, l); return l; });
   const across = at.map((l, j) => new THREE.Vector3().crossVectors(_t.copy(at[Math.min(steps, j + 1)].p).sub(at[Math.max(0, j - 1)].p), l.o).normalize());
   const up = at.map((_l, j) => new THREE.Vector3().crossVectors(across[j], _t.copy(at[Math.min(steps, j + 1)].p).sub(at[Math.max(0, j - 1)].p)).normalize());
   const arc = o.half ? Math.PI : Math.PI * 2, from = o.half ? -Math.PI / 2 : -Math.PI;
-  return sheet(sides, steps, (u, v, out) => { const j = Math.round(v * steps), l = at[j], a = from + u * arc; out.copy(l.p).addScaledVector(across[j], -Math.sin(a) * l.w).addScaledVector(up[j], Math.cos(a) * l.h); }, paint instanceof THREE.Color ? paint : (u, v) => paint(v, Math.cos(from + u * arc)), { ...o, closed: !o.half });
+  return mesh(sides, steps, (u, v, out) => { const j = Math.round(v * steps), l = at[j], a = from + u * arc; out.copy(l.p).addScaledVector(across[j], -Math.sin(a) * l.w).addScaledVector(up[j], Math.cos(a) * l.h); }, paint instanceof THREE.Color ? paint : (u, v) => paint(v, Math.cos(from + u * arc)), { ...o, closed: !o.half });
 }
 /** Points on a smooth line through a few. */
 export function along(points: THREE.Vector3[], closed = false) { const c = new THREE.CatmullRomCurve3(points, closed, "centripetal"); return (t: number, out: THREE.Vector3) => c.getPoint(Math.min(1, Math.max(0, t)), out); }

@@ -98,6 +98,12 @@ export class Lens {
       finish: mat(FINISH, ["tMap", "tSoft", "tGlow", "uSide", "uLeak", "uNight", "uExposure", "uVibrance", "uVignette", "uWipe", "uFlash", "uCentre", "uAspect", "uCool", "uWarm"]),
     };
   }
+  /** How many samples smooth each edge: the dearest thing in the picture. */
+  smooth(samples: number) {
+    if (this.main.samples === samples) return;
+    this.main.samples = samples;
+    this.main.dispose();
+  }
   resize(w: number, h: number) {
     const half = [Math.ceil(w / 2), Math.ceil(h / 2)] as const, small = [Math.ceil(w / 6), Math.ceil(h / 6)] as const;
     this.main.setSize(w, h);
@@ -106,6 +112,12 @@ export class Lens {
     for (const k of ["glowA", "glowB"] as const) this.rt[k].setSize(...small);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+  }
+  /** Builds the shaders `of` will need in `scene`, off this thread where the browser can. */
+  ready(of: THREE.Object3D, scene: THREE.Scene) {
+    // The same target it will be drawn to: the colour space is part of the shader.
+    this.renderer.setRenderTarget(this.main);
+    return this.renderer.compileAsync(of, this.camera, scene);
   }
   private pass(name: string, to: THREE.WebGLRenderTarget | null, values: Record<string, unknown>) {
     const m = this.mats[name];

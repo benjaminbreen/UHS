@@ -146,7 +146,7 @@ export function* buildStreets(near: TopographySample, cx: number, cz: number, si
   yield;
   if (cells.some(([, , c]) => c.waterVisual?.quay)) quays(near, x0, z0, size, height, stone);
   yield;
-  for (const [x, z, c] of cells) { cell(near, x, z, c, press, paint, height, electric); }
+  for (const [n, [x, z, c]] of cells.entries()) { if (n % 32 === 31) yield; cell(near, x, z, c, press, paint, height, electric); }
   yield;
   strokes(cells, near, inside, paint);
   rails(cells, inside, near, press, height);
@@ -181,7 +181,8 @@ function quays(near: TopographySample, x0: number, z0: number, size: number, hei
   }
 }
 let kerbStuff: THREE.Material | undefined, paintStuff: THREE.Material | undefined, rutStuff: THREE.Material | undefined;
-const kerbMat = () => (kerbStuff ??= clay({ vertex: true, gloss: true }));
+const kerbMat = () => (kerbStuff ??= clay({ vertex: true, gloss: true })), paintMat = () => (paintStuff ??= clay({ vertex: true, rough: 0.62, worn: true }));
+export const streetMats = [kerbMat, paintMat];
 
 const WHITE = new THREE.Color("#f4efe0"), YELLOW = new THREE.Color("#f2bb35");
 type Frame = (u: number, v: number) => readonly [number, number];
@@ -204,7 +205,7 @@ class Paint {
   }
   flush(to: THREE.Group) {
     const flat = (pos: number[], col: number[], size: number, index: number[], m: THREE.Material, name: string) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, size)); g.setAttribute("normal", new THREE.Float32BufferAttribute(pos.map((_, i) => +(i % 3 === 1)), 3)); g.setIndex(index); const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; mesh.name = name; to.add(mesh); };
-    if (this.pos.length) flat(this.pos, this.col, 3, this.index, (paintStuff ??= clay({ vertex: true, rough: 0.62, worn: true })), "paint");
+    if (this.pos.length) flat(this.pos, this.col, 3, this.index, paintMat(), "paint");
     if (this.soft.length) flat(this.soft, this.softCol, 4, this.softIndex, (rutStuff ??= Object.assign(clay({ vertex: true, rough: 0.95 }), { transparent: true, depthWrite: false })), "ruts");
   }
 }

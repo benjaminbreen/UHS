@@ -31,6 +31,7 @@ const mats = {
 };
 const made: Partial<Record<keyof typeof mats, THREE.Material>> = {};
 export const mat = (k: keyof typeof mats) => (made[k] ??= mats[k]());
+export const plantMats = (Object.keys(mats) as (keyof typeof mats)[]).map((k) => () => mat(k));
 
 /** A plant of a field crop, and how many stand in a cell. */
 function cropMould(crop: string, stage: string): { parts: THREE.BufferGeometry[]; n: number } | undefined {

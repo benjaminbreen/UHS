@@ -682,7 +682,7 @@ type Backing = {
 
 /** A repaint being spent a few milliseconds a frame. */
 type Rebuild = Backing & { steps: Generator<void> };
-/** Milliseconds a frame may spend repainting the map. */
+/** Milliseconds a frame may spend on the map. The corner map, once up, takes less when the game has left less. */
 const MAP_BUDGET_MS = 4;
 export function Minimap({
   runtime,
@@ -730,14 +730,14 @@ export function Minimap({
   // Spends the frame's map budget on a deferred rebuild. The old map stays on
   // screen until the new one is finished, which is a beat later at most.
   useEffect(() => {
-    let raf = requestAnimationFrame(function pump() {
+    let raf = requestAnimationFrame(function pump(began) {
       raf = requestAnimationFrame(pump);
       const building = job.current;
       if (!building) return;
       timed("minimap rebuild", () => {
-        const start = performance.now();
+        const start = performance.now(), budget = backing.current && !large ? Math.max(1.5, Math.min(MAP_BUDGET_MS, 11 - (start - began))) : MAP_BUDGET_MS;
         let step = building.steps.next();
-        while (!step.done && performance.now() - start < MAP_BUDGET_MS)
+        while (!step.done && performance.now() - start < budget)
           step = building.steps.next();
         if (!step.done) return;
         const previous = backing.current?.canvas;

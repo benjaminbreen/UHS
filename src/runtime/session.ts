@@ -1127,7 +1127,7 @@ export class Runtime {
   }
   private subscribers = new Set<() => void>();
   private disposed = false;
-  private cached: ReturnType<Runtime["view"]>;
+  private lastView: ReturnType<Runtime["view"]>;
   modelFetch: typeof fetch = (...args) => globalThis.fetch(...args);
   onChange?: () => void;
   onRecord?: (kind: "world" | "command" | "text" | "note" | "selection" | "dialogue", data: Record<string, unknown>) => void;
@@ -1139,7 +1139,7 @@ export class Runtime {
     this.attachChronicle(engine);
     this.warmRoads(engine);
     this.syncAmbient();
-    this.cached = this.view();
+    this.lastView = this.view();
     this.startJourney(engine);
   }
   /** Routes the day's travellers while the world is still loading; the world
@@ -1227,6 +1227,21 @@ export class Runtime {
     this.subscribers.clear();
   }
   getSnapshot = () => this.cached;
+  /** What the interface sees. Worked out when it is read, which on a walk is less often than the world changes. */
+  private get cached() {
+    if (this.unread) {
+      const { observe } = this.unread;
+      this.unread = undefined;
+      this.lastView = timed("runtime view", () => this.view(observe));
+    }
+    return this.lastView;
+  }
+  private unread?: { observe: boolean };
+  /** The observation as of now, for a caller who will keep it. */
+  private observed() {
+    void this.cached;
+    return this.observation!;
+  }
   subscribe = (listener: () => void) => {
     this.subscribers.add(listener);
     return () => {
@@ -1245,7 +1260,7 @@ export class Runtime {
         this.engine.state.manifest.setting,
       );
     if (!this.workInProgress) this.journey?.observe();
-    this.cached = timed("runtime view", () => this.view(refresh && !this.workInProgress));
+    this.unread = { observe: !!this.unread?.observe || (refresh && !this.workInProgress) };
     for (const listener of this.subscribers) listener();
   }
   /** Counts clicks on what is already selected, which open its photograph. */
@@ -1804,13 +1819,13 @@ export class Runtime {
         elapsedSeconds: 0,
         events: [],
         reason: this.notice,
-        observation: structuredClone(this.observation!),
+        observation: structuredClone(this.observed()),
       };
     }
     const result = this.actAndPresent({ ...request, command });
     if (result.status !== "rejected") this.onChange?.();
     this.emit();
-    return { ...result, observation: structuredClone(this.observation!) };
+    return { ...result, observation: structuredClone(this.observed()) };
   }
   private actAndPresent(request: CommandRequest) {
     const { command } = request;

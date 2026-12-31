@@ -54,7 +54,10 @@ export function swatch(body: string, relief: number, size = SIZE, colour = true)
 }
 
 /** The ground's paints. Turf, earth and rock are near-white multipliers so each place keeps its own colour. */
-export const groundSwatches = () => ({
+const drawn: { ground?: ReturnType<typeof paintGround>; surfaces?: ReturnType<typeof paintSurfaces> } = {};
+export const groundSwatches = () => (drawn.ground ??= paintGround());
+export const surfaces = () => (drawn.surfaces ??= paintSurfaces());
+const paintGround = () => ({
   // Overlapping short strokes, each a lighter tip over a darker root: the felt of a model lawn.
   turf: swatch(`float big = wn(uv, 5.0, 1.0), mid = wn(uv, 17.0, 2.0), stroke = 0.0;
     for (int q = 0; q < 3; q++) { float f = float(q), n = 34.0 + f * 9.0, m = floor(n * 0.62 + 0.5); vec2 p = vec2(uv.x * n + f * 0.37, uv.y * m + f * 0.61), i = floor(p);
@@ -99,7 +102,7 @@ export function floorSwatch(k: Floor) {
   return f;
 }
 /** Sawn boards, lime plaster and woven wool: near-white, to be laid over a piece's own colour. */
-export const surfaces = () => ({
+const paintSurfaces = () => ({
   wood: swatch(`float y = uv.y + (wn(uv, 4.0, 71.0) - 0.5) * 0.05, ring = sin((y * 11.0 + wn(uv, 3.0, 72.0) * 5.0) * 6.2831853) * 0.5 + 0.5, fibre = wn(vec2(uv.x * 0.0625, y), 128.0, 73.0); vec2 q = uv - vec2(0.31, 0.63); float knot = exp(-(q.x * q.x * 90.0 + q.y * q.y * 900.0)), k = 0.79 + ring * 0.1 + (fibre - 0.5) * 0.2 - knot * 0.15;
     rgb = k * vec3(1.02, 0.98, 0.92); h = 0.4 + ring * 0.25 + fibre * 0.3 - knot * 0.4;`, 1.6),
   plaster: swatch(`float big = wn(uv, 5.0, 81.0), mid = wn(uv, 14.0, 82.0), fine = wn(uv, 60.0, 83.0), k = 0.86 + big * 0.12 + (mid - 0.5) * 0.1 + (fine - 0.5) * 0.05; rgb = k * vec3(1.0, 0.99, 0.965); h = big * 0.3 + mid * 0.5 + fine * 0.2;`, 1.8),

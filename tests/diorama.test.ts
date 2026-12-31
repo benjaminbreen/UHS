@@ -115,6 +115,12 @@ describe("diorama view", () => {
     p.group.traverse((o) => { for (const v of [...o.position.toArray(), o.rotation.x, o.rotation.y, o.rotation.z]) expect(Number.isFinite(v)).toBe(true); });
     p.dispose();
   });
+  it("makes someone in the street from half the triangles, to the same size", () => {
+    const size = (grain: number) => { const p = new Person(look(), 30, "x", grain), g = (p.group.getObjectByProperty("isSkinnedMesh", true) as THREE.SkinnedMesh).geometry; g.computeBoundingBox(); return { faces: g.index!.count / 3, box: g.boundingBox!.getSize(new THREE.Vector3()) }; };
+    const fine = size(1), plain = size(0.66);
+    expect(plain.faces).toBeLessThan(fine.faces * 0.65);
+    expect(plain.box.distanceTo(fine.box)).toBeLessThan(0.05);
+  });
   it("gives every pose a movement of its own", () => {
     const m: Moment = { t: 0, u: 0, n: 0, since: 0, stride: 0, speed: 0, seed: 2.3, climb: 0, lift: 0, push: 0, slide: 0, veer: 0, flight: 0, old: false, child: false, robed: false, mood: "neutral", laden: false }, seen = new Map<string, string>(), shared: string[] = [];
     for (const pose of poses) {

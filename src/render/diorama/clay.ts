@@ -286,10 +286,15 @@ const once = (key: string, make: () => THREE.BufferGeometry) => {
   if (!g) memo.set(key, (g = make()));
   return g;
 };
-export const ball = (w = 14, h = 10) => once(`ball${w},${h}`, () => new THREE.SphereGeometry(1, w, h));
-export const tube = (top = 1, bottom = 1, sides = 12) => once(`tube${top},${bottom},${sides}`, () => new THREE.CylinderGeometry(top, bottom, 1, sides));
-export const cone = (sides = 12) => once(`cone${sides}`, () => new THREE.ConeGeometry(1, 1, sides));
-export const ring = (thick = 0.2, sides = 16) => once(`ring${thick},${sides}`, () => new THREE.TorusGeometry(1, thick, 8, sides));
+let grain = 1;
+/** Makes something with fewer sides to every shape in it, for what is only ever seen small. */
+export function coarser<T>(k: number, make: () => T): T { const was = grain; grain = k; try { return make(); } finally { grain = was; } }
+/** A count of sides at the grain in use, but never so few that a round thing shows corners. */
+export const sides = (n: number, least = 6) => (n <= least ? n : Math.max(least, Math.round(n * grain)));
+export const ball = (w = 14, h = 10) => { const a = sides(w), b = sides(h, 5); return once(`ball${a},${b}`, () => new THREE.SphereGeometry(1, a, b)); };
+export const tube = (top = 1, bottom = 1, round = 12) => { const n = sides(round); return once(`tube${top},${bottom},${n}`, () => new THREE.CylinderGeometry(top, bottom, 1, n)); };
+export const cone = (round = 12) => { const n = sides(round); return once(`cone${n}`, () => new THREE.ConeGeometry(1, 1, n)); };
+export const ring = (thick = 0.2, round = 16) => { const n = sides(round, 10), m = sides(8, 5); return once(`ring${thick},${n},${m}`, () => new THREE.TorusGeometry(1, thick, m, n)); };
 /** A box with rounded edges, `r` its corner as a share of the smallest side. */
 export function block(w: number, h: number, d: number, r = 0.18) {
   return once(`block${w.toFixed(3)},${h.toFixed(3)},${d.toFixed(3)},${r}`, () => {
@@ -311,10 +316,10 @@ export function block(w: number, h: number, d: number, r = 0.18) {
   });
 }
 /** A turned solid from a profile of [radius, height]. */
-export function turned(profile: [number, number][], sides = 16) {
+export function turned(profile: [number, number][], round = 16) {
   // A profile drawn from the top down would come out inside out.
   const up = profile[0][1] > profile[profile.length - 1][1] ? [...profile].reverse() : profile;
-  return new THREE.LatheGeometry(up.map(([r, y]) => new THREE.Vector2(r, y)), sides);
+  return new THREE.LatheGeometry(up.map(([r, y]) => new THREE.Vector2(r, y)), sides(round, 8));
 }
 /** Parts hung on bones: each corner follows one, or shares itself between a few. */
 export class Build {

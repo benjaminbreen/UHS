@@ -41,11 +41,17 @@ export const PAVINGS = Object.keys(BODIES) as Paving[];
 /** Softer the smoother it is laid. */
 const ROUGH: Partial<Record<Paving, number>> = { asphalt: 0.86, macadam: 0.92, ballast: 0.9, plank: 0.7, basalt: 0.5, calcada: 0.5, terracotta: 0.55 };
 
+type Sheet = { data: Uint8Array; width: number };
 let stack: { map: THREE.DataArrayTexture; relief: THREE.DataArrayTexture } | undefined;
 /** Every paving in one texture each for colour and relief, so a chunk can lay any four of them. */
 export function pavings() {
-  if (stack) return stack;
-  const sheets = PAVINGS.map((k) => { const s = swatch(BODIES[k][0], BODIES[k][1]); return { k, map: s.map.image as { data: Uint8Array; width: number }, relief: s.relief.image as { data: Uint8Array; width: number } }; });
+  for (const _ of layPavings());
+  return stack!;
+}
+export function* layPavings() {
+  if (stack) return;
+  const sheets: { k: Paving; map: Sheet; relief: Sheet }[] = [];
+  for (const k of PAVINGS) { const s = swatch(BODIES[k][0], BODIES[k][1]); sheets.push({ k, map: s.map.image as Sheet, relief: s.relief.image as Sheet }); yield; }
   const pile = (of: "map" | "relief") => {
     const n = sheets[0][of].width, data = new Uint8Array(n * n * 4 * sheets.length), t = new THREE.DataArrayTexture(data, n, n, sheets.length);
     sheets.forEach((s, i) => { data.set(s[of].data, i * n * n * 4); if (of === "map") for (let p = 3; p < n * n * 4; p += 4) data[i * n * n * 4 + p] = (ROUGH[s.k] ?? 0.66) * 255; });
@@ -54,7 +60,9 @@ export function pavings() {
     t.needsUpdate = true;
     return t;
   };
-  return (stack = { map: pile("map"), relief: pile("relief") });
+  const map = pile("map");
+  yield;
+  stack ??= { map, relief: pile("relief") };
 }
 
 const EARTHEN = /earth|dirt|soil|mud|sand|clay|gravel/;

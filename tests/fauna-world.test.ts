@@ -9,7 +9,7 @@ import {
   type FaunaWorld,
 } from "../src/core/fauna-sim";
 import type { FaunaGroup } from "../src/core/fauna";
-import { habitatTagsAt, prepareWildlife, spawnFauna } from "../src/world/v3/fauna";
+import { habitatTagsAt, prepareWildlife, scoutFauna, spawnFauna } from "../src/world/v3/fauna";
 import { remainsOf } from "../src/content/fauna/remains";
 import { ageRemains, pruneRemains, remainsObject } from "../src/core/remains";
 import type { WorldModel } from "../src/core/types";
@@ -820,6 +820,13 @@ describe("fauna spawning", () => {
       expect(g.members.length).toBeGreaterThanOrEqual(p.groupSize[0]);
     }
     expect(spawnFauna(world, "seed", 100, 100)).toEqual([]);
+  });
+  it("scouts every spot a spawn first asks about, and puts nothing there", () => {
+    const asked = new Set<string>(), scouted = { ...world, blocked: (x: number, y: number) => { asked.add(`${x},${y}`); return false; } } as WorldModel;
+    for (const _ of scoutFauna(scouted, "seed", 100, 100));
+    const plain = { ...world } as WorldModel, groups = spawnFauna(scouted, "seed", 100, 100);
+    expect(groups).toEqual(spawnFauna(plain, "seed", 100, 100));
+    for (const g of groups.filter((g) => !g.follows)) expect(asked).toContain(`${g.home.x},${g.home.y}`);
   });
   it("hands out overlapping prepared blocks once and surveys only new ground", () => {
     const spawn = { x: 100, y: 100, space: "outside" };

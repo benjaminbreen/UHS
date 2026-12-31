@@ -21,6 +21,13 @@ export function smallMemoryDevice() {
   return (cached = coarse && shortest <= 834);
 }
 
+/** How much of the land already worked out to keep. The 3D view holds none of the 2D ground's
+ * textures, which leaves a tablet room for all of it; with less, a walk works the same cells out again. */
+export function landShare(diorama: boolean) {
+  if (!smallMemoryDevice()) return 1;
+  return diorama && Math.min(window.screen.width, window.screen.height) >= 700 ? 1 : 0.25;
+}
+
 /** A world worker cannot ask what device it is on, so it is told. */
 export function tellMemory(worker: Worker) {
   if (smallMemoryDevice()) worker.postMessage({ shrinkCaches: true });

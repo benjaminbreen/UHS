@@ -14710,6 +14710,42 @@ export class Engine {
       this.event(`A ${name} got into the henhouse in the night. One hen is gone, and there are feathers by the door. Shut the pop-hole at dusk.`, "world");
     }
   }
+  private foreseen = new Set<string>();
+  private scouted = new Set<string>();
+  /**
+   * Works out the land that people and animals are about to ask about: round the player, then round each group. A cell's
+   * answer is kept and never differs, so when this runs, or whether it does, changes nothing that happens.
+   */
+  *foresee(): Generator<void, void> {
+    const w = this.world, p = this.state.player.pos;
+    if (p.space !== "outside" || !w.topography) return;
+    const habitat = (this.habitat ??= habitatScorer(w)), B = 8;
+    // The district they are walking towards fills all at once as they cross into it.
+    for (const [dx, dy] of [[40, 0], [-40, 0], [0, 40], [0, -40]]) {
+      const next = `${Math.floor((p.x + dx) / 128)},${Math.floor((p.y + dy) / 128)}`;
+      if (next === this.populatedDistrict || this.scouted.has(next)) continue;
+      this.scouted.add(next);
+      const edge = (at: number, d: number) => d > 0 ? Math.floor((at + d) / 128) * 128 : d < 0 ? Math.floor(at / 128) * 128 - 1 : at;
+      if (w.scout) yield* w.scout(edge(p.x, dx), edge(p.y, dy));
+    }
+    // The oldest cells have been let go by now.
+    if (this.foreseen.size > 800) this.foreseen.clear();
+    const blocks: [number, number, number][] = [], round = (x: number, y: number, r: number, far: number) => {
+      const bx = Math.floor(x / B), by = Math.floor(y / B);
+      for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (!this.foreseen.has(`${bx + i},${by + j}`)) blocks.push([bx + i, by + j, far + Math.hypot(i, j)]);
+    };
+    round(p.x, p.y, 5, 0);
+    for (const g of this.state.fauna ?? []) if (Math.abs(g.pos.x - p.x) <= 80 && Math.abs(g.pos.y - p.y) <= 80) round(g.pos.x, g.pos.y, 1, 4);
+    for (const [bx, by] of blocks.sort((a, b) => a[2] - b[2])) {
+      const id = `${bx},${by}`;
+      if (this.foreseen.has(id)) continue;
+      this.foreseen.add(id);
+      for (let y = by * B; y < (by + 1) * B; y++) {
+        for (let x = bx * B; x < (bx + 1) * B; x++) { habitat("", x, y); w.decoration(x, y); w.blocked(x, y, "outside"); }
+        yield;
+      }
+    }
+  }
   private stepFauna(clock: number) {
     if (this.state.player.inventory.hound) this.keepHound();
     const groups = this.state.fauna;

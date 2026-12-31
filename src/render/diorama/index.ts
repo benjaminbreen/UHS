@@ -5,6 +5,8 @@ import type { WorldScene } from "../WorldScene";
 import { LAMPS, lampUniforms, shared, studio } from "./clay";
 import { pools, skylight } from "./sun";
 import { paintWith } from "./swatch";
+import { layPavings, pavings } from "./pavings";
+import { stock } from "./stock";
 import { buildGround, CHUNK, depthInto, elevation, layAt, patch, sandColour, surfaceHeight, swardOf, TIER, turfColour, WATERLINE } from "./ground";
 import { surfUniforms, waterTint, waterUniforms } from "./water";
 import { Stir, type Mover } from "./stir";
@@ -44,6 +46,11 @@ const RISE = 20;
 const BURNS = /brazier|hearth|council-fire|long-fire|fire-basket|oven|stove|tannur|oil-drum/;
 /** The most pixels drawn: past this a sharper picture costs more than it shows. */
 const PIXELS = 2.1e6;
+/** Samples to an edge and share of the pixels, dearest first. Smoothing goes before sharpness: it costs a third of the frame. */
+const GRADES = [[2, 1], [0, 1], [0, 0.87], [0, 0.75], [0, 0.65]] as const;
+/** The grade this machine settled at and the day it did, so that it is found once and not on every visit. */
+const GRADE_KEY = "uhs-diorama-grade", today = () => Math.floor(Date.now() / 864e5);
+const kept = () => { try { const [g, d] = (localStorage.getItem(GRADE_KEY) ?? "").split("@").map(Number); return d === today() && GRADES[g] ? g : 0; } catch { return 0; } };
 const CREAM = new THREE.Color("#fff0d2"), PALE = new THREE.Color("#ffeedd");
 /** An eighth of a turn: steering goes eight ways, so the camera rests on eighths. */
 const EIGHTH = Math.PI / 4;
@@ -77,10 +84,9 @@ export class Diorama {
   private last = performance.now();
   private size = "";
   /** How much of the full sharpness this machine has earned, and is drawn at now. */
-  private most = 1;
-  private share = 1;
-  private raised = false;
-  private calm = 0;
+  private grade = kept();
+  /** Seconds since the scene opened. */
+  private open = 0;
   private slow = 0;
   private off: (() => void)[] = [];
   private people = new Map<string, Person>();
@@ -125,6 +131,8 @@ export class Diorama {
     // Drawn every other frame: half the cost, and nobody sees a shadow's thirtieth of a second.
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.info.autoReset = false;
+    // Asking whether a shader compiled waits for it to.
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.canvas.className = "diorama-canvas";
     Object.assign(this.canvas.style, { position: "absolute", inset: "0", width: "100%", height: "100%", pointerEvents: "none" });
     holder.insertBefore(this.canvas, game);
@@ -246,10 +254,11 @@ export class Diorama {
     this.tick++;
     const playable = this.begun && this.opened > 0;
     this.budget = now + 9;
-    // Ground missing from the picture is worth more of the frame than ground beyond it.
-    if (!indoors) { this.survey(seen); this.build(!playable ? 12 : this.gap() < this.span.reach ? 9 : 5); }
+    // What the frame has left, and more of it for ground missing from the picture than for ground beyond.
+    if (!indoors) { this.survey(seen); this.build(!playable ? 12 : Math.max(1.5, Math.min(this.gap() < this.lit ? 8 : 4, 9 - (now - this.scene.frameBegan)))); }
     // The arrival screen waits for ground to stand on, which here is the model's own.
-    if (!this.begun && this.gap() > 13) { const d = this.scene.game.canvas.dataset; this.begun = true; d.terrainPlayable = d.terrainReady = "true"; }
+    if (!this.begun) { const until = performance.now() + (this.gap() > 13 ? 12 : 0); do if (this.warming.next().done) { this.warm = true; break; } while (performance.now() < until); }
+    if (!this.begun && this.warm && this.gap() > 13) { const d = this.scene.game.canvas.dataset; this.begun = true; d.terrainPlayable = d.terrainReady = "true"; }
     for (const c of this.chunks.values()) c.group.visible = !indoors;
     for (const h of this.homes.values()) h.visible = !indoors;
     this.tidy(now / 1000);
@@ -286,6 +295,8 @@ export class Diorama {
     this.renderer.info.reset();
     this.lens.render(this.world, this.rig.focus, 1);
     this.adapt(dt);
+    const left = 10 - (performance.now() - this.scene.frameBegan);
+    if (left > 1 && playable) this.scene.foresee(Math.min(3, left));
   }
   /** Pollen, spores, drifting leaves or ice dust: whatever the air of this country carries on a dry day. */
   private hanging() {
@@ -454,20 +465,23 @@ export class Diorama {
     this.hidden += ((this.covered ? 1 : 0) - this.hidden) * (1 - Math.exp(-dt * 9));
     return this.hidden;
   }
-  /** Fewer pixels on a machine that cannot keep up, and back when it can. */
+  /** A lower grade on a machine that cannot keep up. Never back up: a change of smoothing stops the picture for a third of a second. */
   private adapt(dt: number) {
     if (document.hidden) return;
-    this.slow = this.slow * 0.96 + (dt > 0.022 ? 1 : 0) * 0.04;
-    this.calm = this.slow < 0.12 ? this.calm + dt : 0;
-    // Loading is slow on any machine, so a drop is not for good; one that recurs is.
-    if (this.slow > 0.8 && this.share > 0.6) { if (this.raised) this.most = this.share * 0.9; this.share = Math.max(0.6, this.share * 0.87); this.slow = 0.3; }
-    else if (this.calm > 4 && this.share < this.most * 0.99) { this.share = Math.min(this.most, this.share * 1.12); this.raised = true; this.calm = 0; }
+    this.open = this.opened < 1 ? 0 : this.open + dt;
+    // Loading is slow on any machine and says nothing of the picture's cost.
+    if (this.open < 5) { this.slow = 0; return; }
+    this.slow = this.slow * 0.992 + (dt > 0.022 ? 1 : 0) * 0.008;
+    if (this.slow < 0.45 || this.grade === GRADES.length - 1) return;
+    this.grade++; this.slow = 0;
+    try { localStorage.setItem(GRADE_KEY, `${this.grade}@${today()}`); } catch { /* Private browsing: found again next time. */ }
   }
   private fit() {
-    const box = this.scene.game.canvas.parentElement!, key = `${box.clientWidth}x${box.clientHeight}@${this.share}`;
+    const box = this.scene.game.canvas.parentElement!, key = `${box.clientWidth}x${box.clientHeight}@${this.grade}`, [samples, share] = GRADES[this.grade];
     if (key === this.size || !box.clientWidth) return;
     this.size = key;
-    this.renderer.setPixelRatio(this.share * Math.min(2, window.devicePixelRatio || 1, Math.sqrt(PIXELS / (box.clientWidth * box.clientHeight))));
+    this.lens.smooth(samples);
+    this.renderer.setPixelRatio(share * Math.min(2, window.devicePixelRatio || 1, Math.sqrt(PIXELS / (box.clientWidth * box.clientHeight))));
     this.renderer.setSize(box.clientWidth, box.clientHeight, false);
     this.lens.resize(this.canvas.width, this.canvas.height);
   }
@@ -502,12 +516,24 @@ export class Diorama {
       else if (o instanceof THREE.Mesh && (o.name === "ground" || o.name === "water")) o.geometry.dispose();
     });
   }
+  /** How far off ground is in the picture. */
+  private lit = 0;
   private span = { l: 0, r: 0, t: 0, b: 0, reach: 0 };
   private builder?: Generator<void, void>;
   /** 0 until the ground about the player is laid, then the scene opens. */
   private opened = 0;
   /** The scene has been playable once; after that only the model's own ground matters. */
   private begun = false;
+  private warm = false;
+  private warming = this.prepare();
+  /** The paints and shaders a walk will want: first met on the way, each is a dropped frame. */
+  private *prepare(): Generator<void, void> {
+    yield* layPavings();
+    for (const t of Object.values(pavings())) { this.renderer.initTexture(t); yield; }
+    let left = 0;
+    for (const o of stock()) { left++; void this.lens.ready(o, this.world).then(() => { left--; }); yield; }
+    for (const by = performance.now() + 3000; left && performance.now() < by;) yield;
+  }
   /** Chunks and buildings are made nearest first, a few milliseconds of them a frame. */
   private build(ms: number) {
     const until = performance.now() + ms;
@@ -533,7 +559,7 @@ export class Diorama {
     return this.st.season + (this.worked.by.get(key) ?? "");
   }
   private nextChunk() {
-    const { l, r, t, b } = this.span, cam = this.rig.look;
+    const { l, r, t, b } = this.span, look = this.rig.look, cam = { x: look.x + (this.st.walk?.vx ?? 0) * 0.7, z: look.z + (this.st.walk?.vy ?? 0) * 0.7 };
     let best: { key: string; cx: number; cz: number; d: number } | undefined;
     for (let cz = Math.floor(t / CHUNK); cz <= Math.floor(b / CHUNK); cz++) for (let cx = Math.floor(l / CHUNK); cx <= Math.floor(r / CHUNK); cx++) {
       const key = `${cx},${cz}`, have = this.chunks.get(key);
@@ -546,7 +572,7 @@ export class Diorama {
   /** How far off the nearest unlaid ground is. */
   private gap() { return this.room ? 99 : (this.nextChunk()?.d ?? 99); }
   private *layChunk({ key, cx, cz }: { key: string; cx: number; cz: number }) {
-    const st = this.st, e = st.runtime.engine, w = e.world, stamp = this.stamp(key), near = patch(w.topography!, cx, cz);
+    const st = this.st, e = st.runtime.engine, w = e.world, stamp = this.stamp(key), near = yield* patch(w.topography!, cx, cz);
     const stood = new Set(e.state.objects.flatMap((o) => (o.pos.space === "outside" && !o.carriedBy ? [0, 1].map((d) => `${Math.floor(o.pos.x)},${Math.floor(o.pos.y) + d}`) : [])));
     const garden: Garden = { taken: (x, z) => stood.has(`${x},${z}`), sample: w.topography!, season: st.season, year: w.pack.setting?.year ?? 1500, sprite: this.pixels, decoration: (x, z) => w.decoration(x, z), stone: looseStone, tile: (x, z) => e.state.tiles?.[`${x},${z}`] as never };
     const group = yield* buildGround(near, cx, cz, st.season), rest = yield* dress(near, cx, cz, garden, group), wall = this.walls.get(key);
@@ -591,7 +617,10 @@ export class Diorama {
     const cam = this.rig.look, across = tall * this.lens.camera.aspect * 0.64 + 5;
     const { x: i, y: c } = shared.uView.value, up = tall * 1.15 + 3, down = tall * 0.65 + 4, xs: number[] = [], zs: number[] = [];
     for (const u of [-across, across]) for (const v of [-up, down]) { xs.push(cam.x + u * c + v * i); zs.push(cam.z + v * c - u * i); }
-    this.span = { l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...zs), b: Math.max(...zs), reach: across + 6 };
+    // Two seconds further the way they are going, so that ground is there before it is seen.
+    const vx = this.st.walk?.vx ?? 0, vz = this.st.walk?.vy ?? 0;
+    this.lit = across - 2;
+    this.span = { l: Math.min(...xs) + Math.min(0, vx * 2), r: Math.max(...xs) + Math.max(0, vx * 2), t: Math.min(...zs) + Math.min(0, vz * 2), b: Math.max(...zs) + Math.max(0, vz * 2), reach: across + 6 };
     if (this.tick % 30) return;
     for (const [key, c] of this.chunks) { const [cx, cz] = key.split(",").map(Number); if (Math.hypot((cx + 0.5) * CHUNK - cam.x, (cz + 0.5) * CHUNK - cam.z) > across + CHUNK * 3) { this.drop(c); this.chunks.delete(key); } }
     for (const [id, g] of this.homes) if (g.position.distanceTo(cam) > this.span.reach * 1.5 + 24) { this.world.remove(g); this.homes.delete(id); }
@@ -698,7 +727,7 @@ export class Diorama {
     for (const [id, image] of st.entities) {
       if (own && id.startsWith(own)) continue;
       if (id === "player" || st.humans.has(id) || st.fauna.has(id)) continue;
-      const frame = String(image.frame?.name ?? ""), name = frame.replace(/-[fm]\d+$/, "");
+      const frame = String(image.getData("sprite") ?? image.frame?.name ?? ""), name = frame.replace(/-[fm]\d+$/, "");
       if (!image.visible || !name || name === "__BASE" || name === "__DEFAULT" || name === "door-open" || /door-open|^bank-|^human-/.test(name) || id.endsWith(":wall")) continue;
       let set = this.sets.get(id);
       if (!set || set.name !== name) {
@@ -741,7 +770,7 @@ export class Diorama {
         if (!who || performance.now() < this.budget) {
           if (performance.now() > this.budget && id !== "player") continue;
           if (who) { this.world.remove(who.group); who.dispose(); }
-          who = new Person(pose.appearance, pose.age, id);
+          who = new Person(pose.appearance, pose.age, id, 0.66);
           this.people.set(id, who);
           this.world.add(who.group);
         }

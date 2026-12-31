@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { CharacterAppearance } from "../../core/character";
 import type { PosedFigure } from "../characters/world";
 import { frameCount, poseTiming } from "../characters/poses";
-import { dressed, shared } from "./clay";
+import { coarser, dressed, shared } from "./clay";
 import { ARM_L, ARM_R, BROW_L, BROW_R, CAPE, CAPE_END, CAPE_MID, CHEST, EYES, figure, FOOT_L, FOOT_R, FULL, GLEE, HAIR, HAND_L, HAND_R, HAT, HEAD, HEM, HIPS, LEG_L, LEG_R, MAW, MOUTH, PALM_L, PALM_R, REST, SHIN_L, SHIN_R } from "./figure";
 import { ail, aidFor, SITS, type Aid } from "./aids";
 import type { Glide } from "./glide";
@@ -68,8 +68,9 @@ export class Person {
   held?: { key: string; mesh: THREE.Object3D; bearing: Bearing };
   /** The baby they carry, and the crutch or chair they go about with. */
   readonly infant?: Infant; private readonly aid?: Aid;
-  constructor(readonly look: CharacterAppearance, private age: number | undefined, id: string) {
-    const { geo, scale, skin, hair } = figure(look, age, id);
+  /** `grain` under 1 makes a plainer model, for someone in the street and not in a portrait. */
+  constructor(readonly look: CharacterAppearance, private age: number | undefined, id: string, grain = 1) {
+    const { geo, scale, skin, hair } = coarser(grain, () => figure(look, age, id));
     this.seed = (seedOf(id) % 628) / 100;
     this.size = scale;
     this.robed = FULL.has(look.wearing.garment);
