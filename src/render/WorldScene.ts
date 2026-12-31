@@ -965,6 +965,7 @@ export class WorldScene extends Phaser.Scene {
   /** The live state another view of this scene draws from. It reads and never writes. */
   stage() {
     return {
+      roomProps: this.roomView?.space === this.runtime.engine.state.player.pos.space ? this.roomView.props : undefined,
       runtime: this.runtime, positions: this.destinations, humans: this.humanActors, fauna: this.faunaSprites, vehicles: this.movingVehicles,
       posed: this.characters?.posed, position: (id: string) => this.stagePosition(id), held: this.heldSprites,
       season: this.season, weather: this.weather, snow: this.snow, carried: (prop: string) => this.characters?.carried(prop),
@@ -8160,7 +8161,8 @@ export class WorldScene extends Phaser.Scene {
       height,
     );
     // Furniture stands where the engine has it, and lies as the engine left it.
-    const byId = new Map(e.state.objects.filter((o) => o.prop).map((o) => [o.id, o]));
+    const byId = new Map<string, WorldObject>();
+    for (const o of e.state.objects) if (o.prop && o.id.startsWith(space)) byId.set(o.id, o);
     const external = new Map<number, WorldObject>();
     const atlasPiece = (id: number, o: WorldObject | undefined) => {
       const q = v!.props[id];
@@ -8270,6 +8272,7 @@ export class WorldScene extends Phaser.Scene {
       this.pillows.set(a.id, { x: v.image.x + at.x, y: v.image.y + at.y, upright: "upright" in at, depth: (ROOM_ORIGIN + row) * 16 + 9 - k * 0.1 });
       stamp += `sleep:${q?.id ?? `${cell.x},${cell.y}`}:${k};`;
     }
+    if (this.offstage) { v.litAt = -99; return; }
     v.pixel.extraLights = [];
     v.pixel.extraFires = [];
     const heldLight = carriedLightOf(e.state.player, e.state.objects, e.state.clock);
@@ -8306,9 +8309,8 @@ export class WorldScene extends Phaser.Scene {
     room.params.hour = hour;
     const relit = v.litAt === -99 || stamp !== v.stamp;
     if (relit) v.pixel.stale = true;
-    v.litAt = this.offstage ? -99 : hour;
+    v.litAt = hour;
     v.stamp = stamp;
-    if (this.offstage) return;
     for (const c of v.pixel.cutouts) {
       const at = v.pixel.cutoutAt(c), q = v.props[c.id];
       const o = external.get(c.id), image = v.cutouts.get(c.id)!;

@@ -11,7 +11,7 @@ import { FIXED, LETTERS, SPRITES } from "./sprites";
 import { FITS, type Fit } from "./fits";
 import type { RoomPlan } from "./building";
 import {
-  carpetColor, courtParams, floorColor, hash, wornTiles, mix, palette, roomMask, scale, shopFixture, sky, sun, wallColor,
+  carpetColor, courtParams, dryingCloth, floorColor, hash, wornTiles, wearAt, workResidue, vatDye, mix, palette, roomMask, scale, shopFixture, sky, sun, wallColor,
   type Finish, type Kind, type Palette, type Prop, type RoomParams,
 } from "./room";
 
@@ -23,6 +23,7 @@ export const FLOOR_X = S, FLOOR_Y = CAP + WH;
 const WIDE = new Map<string, string[]>();
 const FIT_GRIDS: Record<string, string[]> = Object.assign({}, ...Object.values(FITS).map((f) => f.grids));
 const CHROME = [0x2a2e34, 0x4a5058, 0x7a828c, 0xa8b0b8, 0xd0d6dc, 0xf4f6f8];
+const COPPER = [0x3a1a10, 0x7a3a1a, 0xb0602a, 0xd0864a, 0xe8b07a, 0xf8d8b0];
 const ENAMEL = [0x7c858c, 0x9ea8ae, 0xc2cacd, 0xdbe1e0, 0xeef1ec, 0xfcfdf8];
 const PLASTIC = [0x121418, 0x1e2228, 0x2c3138, 0x40464e, 0x5a626c, 0x808890];
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
@@ -63,6 +64,7 @@ export class PixelRoom {
   private ids = new Int16Array(0);
   private glow = new Uint8Array(0);
   private img?: ImageData;
+  private emission?: ImageData;
   private ctx: CanvasRenderingContext2D;
   private p!: RoomParams;
   private P!: Palette;
@@ -228,6 +230,7 @@ export class PixelRoom {
     this.ctx.canvas.width = this.W;
     this.ctx.canvas.height = this.H;
     this.img = this.ctx.createImageData(this.W, this.H);
+    this.emission = undefined;
     this.layCutouts();
   }
 
@@ -524,11 +527,20 @@ export class PixelRoom {
       const k = hash(x, base, seed);
       switch (style) {
         case "bread": {
-          const long = k < 0.4;
-          const bw = long ? 7 : 4;
-          this.r(x, base - 3, bw, 3, (i, j) => (j === 0 ? 0xe0b070 : i === 0 ? 0xc89050 : j === 2 ? 0x7a4a22 : 0xa86a32));
-          if (long) for (let i = 1; i < bw - 1; i += 2) this.s(x + i, base - 3, 0xf0d0a0);
-          x += bw + 1;
+          const oven = shopFixture(this.p.styles), left = x0 + w - x;
+          if (oven === "oven" && left >= SPRITES.loaf[0].length && k < 0.72) {
+            this.sprite("loaf", x, base - SPRITES.loaf.length);
+            x += SPRITES.loaf[0].length + 1;
+          } else {
+            const flat = oven === "tannur" || oven === "metate", R = oven === "steamer" ? P.linen : P.straw;
+            const bw = Math.min(left, flat ? 7 : 5), h = flat ? 2 : 4;
+            for (let j = 0; j < h; j++) {
+              const inset = j && j < h - 1 ? 0 : 1;
+              this.r(x + inset, base - h + j, bw - inset * 2, 1, (i) => R[j === h - 1 ? 1 : !j || !i ? 5 : i === bw - 1 ? 2 : 3]);
+            }
+            if (flat && k < 0.6) this.r(x + 1, base - 3, bw - 3, 1, R[4]);
+            x += bw + 1 + (k < 0.25 ? 2 : 0);
+          }
           break;
         }
         case "pots": {
@@ -630,10 +642,10 @@ export class PixelRoom {
   private groundDisplay(style: string, X: number, base: number, PW: number, seed: number) {
     const { P } = this;
     this.mat(X, base, PW, 7, seed);
+    if (style === "bread") return this.wares(style, X + 2, base - 2, PW - 4, seed);
     for (let k = 0; k < Math.floor((PW - 6) / 6); k++) {
       const cx = X + 5 + k * 6, cy = base - 4 + (k % 2);
-      if (style === "bread") for (let j = -1; j <= 1; j++) for (let i = -2; i <= 2; i++) this.s(cx + i, cy + j, j < 0 ? 0xe0a860 : 0x9a5a28);
-      else if (style === "cloth" || style === "leather") this.r(cx - 2, cy - 2, 5, 3, (_i, j) => (j === 0 ? P.dye[k % 3][4] : P.dye[k % 3][2]));
+      if (style === "cloth" || style === "leather") this.r(cx - 2, cy - 2, 5, 3, (_i, j) => (j === 0 ? P.dye[k % 3][4] : P.dye[k % 3][2]));
       else if (style === "pots") this.vase(cx, cy + 2, 5, (t) => 2.4 - Math.abs(t - 0.4) * 2, P.clay);
       else if (style === "tools") this.r(cx - 2, cy - 1, 5, 2, (i) => (i === 0 ? P.iron[2] : P.iron[4]));
       else for (let a = 0; a < 6; a++) this.s(cx - 1 + (a % 3), cy - 1 + (a >> 1) % 2, [0xc8a040, 0x8a3a2a, 0x6a8a3a][(a + k) % 3]);
@@ -725,17 +737,24 @@ export class PixelRoom {
       return;
     }
     // Shelves: a frame of posts and three boards, stocked.
-    const top = base - 38;
-    this.r(X + 1, top, 2, 38, (i) => W[i ? 2 : 4]);
-    this.r(X + PW - 3, top, 2, 38, (i) => W[i ? 1 : 3]);
-    this.r(X + 3, top, PW - 6, 38, (_i, j) => mix(W[1], 0x140c08, 0.4 + (j < 3 ? 0.2 : 0)));
-    if (style === "apothecary")
-      this.r(X + 3, base - 12, PW - 6, 12, (i, j) => (j % 4 === 0 || i % 7 === 0 ? W[1] : i % 7 === 3 && j % 4 === 2 ? P.brass[4] : W[3]));
-    for (const sy of style === "apothecary" ? [base - 26, base - 14] : [base - 26, base - 14, base - 2]) {
-      this.r(X + 3, sy, PW - 6, 2, (_i, j) => W[j ? 2 : 5]);
+    const cabinet = seed % 3 === 0, height = cabinet ? 27 : 38, top = base - height;
+    this.r(X + 1, top, 2, height, (i) => W[i ? 2 : 4]);
+    this.r(X + PW - 3, top, 2, height, (i) => W[i ? 1 : 3]);
+    this.r(X + 3, top, PW - 6, height, (i, j) => mix(W[i % 7 ? 2 : 1], 0x140c08, 0.75 - (j % 12) * 0.04));
+    if (cabinet) {
+      const half = (PW >> 1) - 3;
+      for (const x of [X + 3, X + (PW >> 1)]) {
+        this.r(x, base - 13, half - 1, 12, (i, j) => W[j === 0 || !i ? 4 : j === 11 || i === half - 2 ? 1 : j === 2 || i === 2 ? 2 : 3]);
+        this.r(x + (half >> 1) - 1, base - 9, 2, 2, (i, j) => P.brass[5 - i - 2 * j]);
+      }
+      this.jug(X + PW - 6, top - 2);
+    }
+    for (const sy of cabinet ? [base - 14] : [base - 26, base - 14, base - 2]) {
+      this.r(X + 2, sy - 1, PW - 4, 3, (i, j) => W[!j ? 3 : j === 1 ? 5 : i % 9 ? 2 : 1]);
       this.wares(style, X + 3, sy, PW - 6, seed + sy);
     }
-    this.wares(style, X + 3, base - 38 + 0, PW - 6, seed);
+    this.r(X, top - 2, PW, 3, (_i, j) => W[[5, 3, 1][j]]);
+    this.wares(style, X + 3, top - 2, PW - 10, seed);
   }
   /** A tobacconist's carved and painted figure on its plinth: the cigar-store
    * Indian of North America, holding out cigars and a hand of leaf, or the
@@ -816,7 +835,7 @@ export class PixelRoom {
           return 12;
         },
       ],
-      bread: [(x) => { for (let k = 0; k < 3; k++) this.r(x + k * 4, sit - 3 + (k % 2), 4, 3, (i, j) => (j === 0 ? 0xe0b070 : j === 2 ? 0x7a4a22 : i === 0 ? 0xc89050 : 0xa86a32)); return 13; }],
+      bread: [(x) => { this.wares(style, x, sit + 1, 14, seed); return 14; }],
       meat: [(x) => { this.r(x, sit - 3, 8, 3, (i, j) => (j === 0 ? W[5] : i === 0 ? W[4] : W[2])); this.r(x + 2, sit - 6, 4, 3, (i, j) => (j === 0 ? 0xf0e0d0 : i === 0 ? 0xd06a6a : 0xb0404a)); this.r(x + 6, sit - 5, 3, 2, P.iron[4]); return 10; }],
       cloth: [(x) => { this.r(x, sit - 4, 9, 4, (i, j) => (j === 0 ? P.acc[5] : i === 0 ? P.acc[4] : j === 3 ? P.acc[1] : P.acc[3])); this.r(x + 10, sit - 2, 3, 1, P.iron[4]); this.s(x + 11, sit - 3, P.iron[3]); return 14; }],
       leather: [(x) => { this.r(x, sit - 3, 6, 3, (i, j) => (j === 0 ? 0x8a5a32 : i === 5 ? 0x3a2414 : 0x6a4224)); this.r(x + 5, sit - 2, 3, 2, 0x4a2c18); return 9; }],
@@ -834,6 +853,13 @@ export class PixelRoom {
       ],
     };
     // A few things, each once, with the board showing between them.
+    if (style === "cloth" && x1 - x0 >= 30) {
+      const x = (x0 + x1) >> 1, R = P.dye[seed % 3];
+      this.wares(style, x + 8, sit + 1, x1 - x - 8, seed);
+      this.r(x - 5, sit - 4, 10, 14, (i, j) => i === 1 || i === 8 || j === 12 ? P.straw[4] : R[j === 9 || j === 13 ? 1 : j < 9 ? 4 : 3]);
+      this.r(x - 6, sit - 5, 12, 3, (i, j) => !i || i === 11 ? P.straw[4] : R[5 - j * 2]);
+      x1 = x - 7;
+    }
     const list = items[style] ?? items.general;
     let x = x0;
     for (let k = 0; k < Math.max(2, list.length) && x + 15 <= x1 + 2; k++) x += list[(k + seed) % list.length](x) + 5;
@@ -909,8 +935,16 @@ export class PixelRoom {
       }
       default: {
         // A plain board on panels; a balance where goods were sold by weight, and the trade's own wares.
-        this.r(X, top, PW, d, (i, j) => (j === 0 ? W[5] : i === 0 ? W[4] : W[3]));
-        this.r(X, top + d, PW, 14, (i, j) => (j === 0 ? W[2] : j === 13 ? W[0] : i % 12 === 0 ? W[1] : i % 12 === 1 ? W[3] : W[2]));
+        this.r(X, top, PW, d, (i, j) => {
+          const k = hash(i >> 2, j, seed);
+          if (style === "bread" && i > PW * 0.66 && j > 3 && hash(i, j, seed) < 0.16) return P.linen[4];
+          return W[!j ? 5 : !i || j % 5 === 1 || k < 0.12 ? 4 : j % 5 ? 3 : 2];
+        });
+        this.r(X, top + d, PW, 14, (i, j) => {
+          const u = i % T;
+          return W[j === 13 ? 0 : j === 1 || j === 3 || u === 2 ? 1 : j === 11 || u === 13 ? 3 : j === 12 || u === 1 ? 4 : 2];
+        });
+        this.r(X - 1, top + d - 1, PW + 2, 2, (_i, j) => W[j ? 3 : 5]);
         const weigh = ["general", "apothecary", "tea", "fine", "candles"].includes(style), bx = X + 8;
         if (weigh) {
           this.r(bx, top - 5, 1, 9, P.brass[3]);
@@ -1002,13 +1036,25 @@ export class PixelRoom {
         const half = j < 10 ? Math.round(Math.sqrt(1 - ((10 - j) / 10) ** 2) * 13) : 13;
         for (let i = -half; i <= half; i++) {
           const row = j >> 2, brick = ((i + (row & 1) * 3 + 20) % 6 === 0) || j % 4 === 0;
-          this.s(cx + i, base - 26 + j, brick ? P.clay[1] : P.clay[i < -half + 3 ? 4 : i > half - 3 ? 2 : 3]);
+          const n = hash(Math.floor((i + (row & 1) * 3 + 20) / 6), row, seed);
+          const shade = i < -half + 3 || j < 4 ? 4 : i > half - 4 ? 2 : 3;
+          this.s(cx + i, base - 26 + j, brick ? P.clay[1] : scale(P.clay[shade], 0.88 + n * 0.25));
         }
       }
-      for (let j = 0; j < 9; j++) for (let i = -5; i <= 5; i++) if (!(j < 3 && Math.abs(i) > 5 - (3 - j) * 1.6)) this.g(cx + i, base - 12 + j, j > 6 ? (hash(i, j, seed) < 0.5 ? 0xff9a3a : 0xd84a1a) : mix(0x2a0e08, 0xa83a14, j / 8));
+      for (let j = -9; j <= 4; j++) for (let i = -9; i <= 9; i++) {
+        const r = Math.hypot(i, Math.min(0, j)), k = hash(i, j, seed);
+        if (r > 8.6) continue;
+        const x = cx + i, y = base - 9 + j;
+        if (r > 5.6) {
+          const seam = j === 0 || (j < 0 && Math.abs(Math.cos(7 * Math.atan2(j, i))) > 0.96);
+          this.s(x, y, P.stone[seam || r < 6.3 ? 1 : i < -2 || j < -7 ? 4 : 3]);
+        } else if (j >= 3 || (j > -2 && k > 0.9)) this.g(x, y, k > 0.66 ? 0xffca60 : 0xef5817);
+        else this.g(x, y, mix(0x210d0a, 0xb53514, ((j + 6) / 9) ** 2));
+      }
+      this.r(cx - 10, base - 4, 21, 3, (i, j) => P.stone[!j && i > 3 && i < 17 ? 5 : j === 2 ? 1 : 3]);
       this.lights.push({ x: cx, y: base - 6, c: 0xff8a3a, rad: 46, k: 1.2, phase: seed % 100 });
-      for (let j = 0; j < 22; j++) this.s(cx + 14 + (j >> 3), base - 2 - j, W[3]);
-      this.r(cx + 15, base - 26, 4, 5, W[4]);
+      for (let j = 0; j < 21; j++) this.r(cx + 10 + (j >> 3), base - 1 - j, 2, 1, (i) => W[i ? 1 : 4]);
+      this.r(cx + 10, base - 26, 5, 6, (i, j) => W[!i || !j ? 5 : i === 4 || j === 5 ? 1 : i === 2 ? 3 : 4]);
       return;
     }
     if (style === "tools") {
@@ -1173,12 +1219,9 @@ export class PixelRoom {
     const barrel = (cx: number, h: number, R = W) => this.vase(cx, base, h, (t) => 4.2 - Math.abs(t - 0.5) * 2, R, false);
     switch (style) {
       case "bread": {
-        trestle(base - 12);
-        for (let k = 0; k < 5; k++) {
-          const cx = X + 5 + k * 5, cy = base - 14 + (k % 2);
-          for (let j = -2; j <= 1; j++) for (let i = -2; i <= 2; i++) if (i * i + j * j * 2 <= 6) this.s(cx + i, cy + j, j < 0 ? (i < 0 ? 0xe0a860 : 0xc88a48) : 0x9a5a28);
-          this.s(cx - 1, cy - 1, 0xf0c880);
-        }
+        trestle(base - 8);
+        this.r(X + 4, base - 8, PW - 9, 5, (i, j) => P.linen[j === 3 ? 2 : i % 5 === 1 ? 4 : j < 3 ? 5 : 3]);
+        this.wares(style, X + 3, base - 6, PW - 6, seed);
         return;
       }
       case "meat": {
@@ -2212,8 +2255,8 @@ export class PixelRoom {
             const u = cx * T + i, v = cy * T + j;
             const open = mask[cy * w + cx] === 2;
             let c = floorColor(open ? court : rp, P, u, v);
-            const wv = soft ? 0 : this.wearAt(u, v);
-            if (wv > 0.04) c = mix(c, earthy ? P.floor[3] : P.floor[4], Math.min(0.25, wv * (0.12 + rp.wear * 0.25)));
+            const wv = soft ? 0 : wearAt(this.worn, w, d, u / T, v / T);
+            if (wv > 0.04) c = mix(c, P.floor[4], Math.min(0.3, wv * ((earthy ? 0.24 : 0.12) + rp.wear * 0.25)));
             if (open) {
               // A kerb where the court meets the roofed floor, and the eave's shadow on it.
               const rn = cy > 0 && mask[(cy - 1) * w + cx] === 1, rs = cy < d - 1 && mask[(cy + 1) * w + cx] === 1;
@@ -2298,15 +2341,6 @@ export class PixelRoom {
     for (const d of this.debris) if (!d.rest) this.s(d.x, d.y, d.c);
   }
 
-  /** Wall tops: a band around the floor and the wall faces, cut where the
-   * walls stand between room and viewer. */
-  private wearAt(u: number, v: number) {
-    const { p, worn } = this, gx = u / T - 0.5, gy = v / T - 0.5;
-    const x0 = Math.max(0, Math.floor(gx)), y0 = Math.max(0, Math.floor(gy)), x1 = Math.min(p.w - 1, x0 + 1), y1 = Math.min(p.d - 1, y0 + 1);
-    const fx = Math.min(1, Math.max(0, gx - x0)), fy = Math.min(1, Math.max(0, gy - y0));
-    const a = worn[y0 * p.w + x0], b = worn[y0 * p.w + x1], c = worn[y1 * p.w + x0], d = worn[y1 * p.w + x1];
-    return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
-  }
   /** The way in, at the foot of the room as outside: a gap in the wall top
    * with a step down, posts either side, and a mat or a flap by the kind of door. */
   private threshold(solid: Uint8Array) {
@@ -2457,16 +2491,34 @@ export class PixelRoom {
   /** Small deliberate things on natural floors: pebbles, twigs, strewn rush
    * stalks, a sprig of strewing herb. Each has its own lit side and shadow. */
   private decals(inside: (x: number, y: number) => boolean) {
-    const { p, P, oy } = this, fp = p.floorPattern;
-    if (fp !== "earth" && fp !== "rushes" && fp !== "sand") return;
-    const F = P.floor, cell = fp === "rushes" ? 8 : 9;
+    const { p, oy, plan } = this;
+    for (const q of this.props) {
+      const mark = workResidue(plan.rooms[q.room ?? 0] ?? p, q);
+      if (!mark) continue;
+      const cx = Math.round(mark.x * T), cy = Math.round(mark.z * T);
+      for (let j = -4; j <= 7; j++) for (let i = -10; i <= 10; i++) {
+        const x = cx + i, y = cy + j, tx = Math.floor(x / T), ty = Math.floor(y / T), k = ty * p.w + tx;
+        if (!inside(tx, ty) || this.mask[k] !== 1 || plan.cells[k] !== mark.room) continue;
+        const d = (i + (j >> 1)) ** 2 / 90 + j * j / 56, h = hash(i, j, q.seed);
+        if (d > 1 || h < d * 0.94) continue;
+        const n = (oy + y) * this.W + S + x;
+        this.col[n] = mix(this.col[n], mark.ink, (h > 0.95 ? 0.5 : 0.24) * (1 - d * 0.65));
+      }
+    }
+    if (!plan.rooms.some((r) => r.floorPattern === "earth" || r.floorPattern === "rushes" || r.floorPattern === "sand")) return;
+    const cell = p.floorPattern === "rushes" ? 8 : 9;
+    let room = 0;
     const at = (x: number, y: number, c: number) => {
-      const cx = Math.floor(x / T), cy = Math.floor(y / T);
-      if (inside(cx, cy) && this.mask[cy * p.w + cx] === 1) this.s(S + x, oy + y, c);
+      const cx = Math.floor(x / T), cy = Math.floor(y / T), k = cy * p.w + cx;
+      if (inside(cx, cy) && this.mask[k] === 1 && plan.cells[k] === room) this.s(S + x, oy + y, c);
     };
     for (let gy = 0; gy < (p.d * T) / cell; gy++)
       for (let gx = 0; gx < (p.w * T) / cell; gx++) {
         const h = hash(gx, gy, p.seed + 21), x = gx * cell + Math.floor(hash(gx, gy, p.seed + 22) * cell), y = gy * cell + Math.floor(hash(gx, gy, p.seed + 23) * cell);
+        room = plan.cells[Math.floor(y / T) * p.w + Math.floor(x / T)];
+        const fp = plan.rooms[room]?.floorPattern;
+        if (fp !== "earth" && fp !== "rushes" && fp !== "sand") continue;
+        const P = this.palettes[room], F = P.floor;
         // Rushes lie mostly one way, as if swept, with a few across them.
         if (fp === "rushes" && h < 0.09) {
           const a = (hash(gx, gy, p.seed + 24) - 0.5) * 0.7 + (h < 0.08 ? Math.PI / 2.2 : 0.35), len = 4 + Math.floor(hash(gx, gy, p.seed + 25) * 4);
@@ -2488,7 +2540,7 @@ export class PixelRoom {
             at(x + k, y + (k >> 1), P.wood[k === 0 ? 4 : 2]);
             at(x + k, y + (k >> 1) + 1, F[1]);
           }
-        } else if (h > 0.3 && h < 0.3 && fp !== "sand") {
+        } else if (h > 0.3 && h < 0.308 && fp !== "sand") {
           at(x, y, P.straw[4]);
           at(x + 1, y + 1, P.straw[4]);
           at(x + 2, y + 1, P.straw[3]);
@@ -2786,7 +2838,10 @@ export class PixelRoom {
               if (pi + pj < 2 + hash(i, j, q.seed) * 3) c = mix(c, 0xd8ecf4, 0.55);
             }
             if (style === 1 && ((i + j) % 3 === 0 || (i - j + 30) % 3 === 0)) this.s(x0 + i, top + j, W[(i + j) % 2 ? 2 : 3]);
-            else if (style === 2) this.g(x0 + i, top + j, i % 5 === 0 || j % 6 === 0 ? P.trim[3] : mix(P.paper[5], c, 0.2));
+            else if (style === 2) {
+              if (i % 5 === 0 || j % 6 === 0) this.s(x0 + i, top + j, P.trim[3]);
+              else this.g(x0 + i, top + j, mix(0x596084, mix(P.paper[5], c, 0.2), sunNow.strength));
+            }
             else if (i === 4 || i === 5 || j === 10) this.s(x0 + i, top + j, P.trim[j === 10 || i === 4 ? 4 : 2]);
             else this.g(x0 + i, top + j, c);
           }
@@ -2843,13 +2898,17 @@ export class PixelRoom {
           leaf(Math.round(x0 + 5 + 7 * pr));
         }
         const moon = p.hour > 20 || p.hour < 4.5;
-        if (open > 0.02 && moon && style !== 2) {
-          const len = 44, skew = ((p.hour + 12) % 24 - 12) * -2.5;
-          this.beams.push({ x0: x0, x1: x0 + 10, top, floor: oy, len, skew, k: open * 0.35, c: 0x9fb4f0, sill: top + h, style });
-        }
-        if (open > 0.02 && sunNow.strength > 0) {
-          const len = 20 + (1 - sunNow.dir[2]) * 46, skew = (sunNow.dir[0] / Math.max(0.2, -sunNow.dir[1])) * len * -0.6;
-          this.beams.push({ x0: x0, x1: x0 + 10, top, floor: oy, len, skew, k: open * sunNow.strength * [1.1, 0.55, 0.35, 0.9][style], c: sunNow.color, sill: top + h, style });
+        if (this.plan && open > 0.02 && (sunNow.strength > 0 || (moon && style !== 2))) {
+          const reach = moon ? 44 : 20 + (1 - sunNow.dir[2]) * 46;
+          const slope = moon ? ((p.hour + 12) % 24 - 12) * -2.5 / reach : -0.6 * sunNow.dir[0] / Math.max(0.2, -sunNow.dir[1]);
+          const k = open * (moon ? 0.35 : sunNow.strength * [1.1, 0.55, 0.35, 0.9][style]);
+          // Low morning and evening sun can hit a side wall well before its patch ends.
+          let len = 0;
+          for (; len < reach; len++) {
+            const tx = q.x + Math.floor(((slope < 0 ? 3 : 12) + slope * len) / T), ty = q.y + Math.floor(len / T);
+            if (tx < 0 || tx >= this.plan.w || this.plan.cells[ty * this.plan.w + tx] !== (q.room ?? 0)) break;
+          }
+          if (len > 4) this.beams.push({ x0, x1: x0 + 10, top, floor: oy, len, skew: slope * len, k, c: moon ? 0x9fb4f0 : sunNow.color, sill: top + h, style });
         }
         this.lights.push({ x: x0 + 5, y: top + 11, c: mix(0x404a88, 0xbcd8ff, sunNow.strength), rad: 44, k: open * (0.1 + sunNow.strength * 0.35), phase: -1 });
         break;
@@ -3265,16 +3324,31 @@ export class PixelRoom {
         break;
       }
       case "vat": {
-        const cx = X + 8, base = Y + PD - 3, dye = P.dye[q.seed % 3];
-        this.vase(cx, base, 9, () => 6, W, false);
-        this.r(cx - 6, base - 2, 13, 1, P.iron[2]);
-        this.r(cx - 6, base - 6, 13, 1, P.iron[2]);
-        for (let i = -5; i <= 5; i++) {
-          const wave = Math.sin(this.t * 2 + i * 0.8 + q.seed) > 0.8;
-          this.s(cx + i, base - 9, wave ? dye[5] : dye[2]);
-          this.s(cx + i, base - 10, i === -5 || i === 5 ? W[4] : dye[3]);
+        const cx = X + 8, base = Y + PD - 2;
+        if (p.styles.vat === "boiler") {
+          this.vase(cx, base, 27, (t) => t < 0.12 ? 6 : t < 0.85 ? 7 : 7 * Math.sqrt((1 - t) / 0.15), COPPER, false);
+          for (const dy of [4, 14, 22]) this.r(cx - 7, base - dy, 15, 2, (i, j) => P.brass[j ? 1 : i < 6 ? 5 : 3]);
+          this.r(cx - 1, base - 32, 3, 7, (i) => COPPER[4 - i]);
+          this.r(cx - 2, base - 33, 5, 2, (_i, j) => COPPER[j ? 2 : 5]);
+          break;
         }
-        this.r(cx + 6, base - 14, 1, 7, W[3]);
+        const dye = p.styles.vat === "dyevat" ? vatDye(p, q.seed) : P.clay;
+        for (let i = -7; i <= 7; i++) {
+          const bow = Math.round(i * i / 24);
+          for (let j = 0; j < 11; j++) {
+            const shade = i < -5 || i > 4 ? 2 : i < -1 ? 4 : 3;
+            const c = j === 2 || j === 8 ? P.iron[shade + (i === -4 ? 1 : 0)] : W[!j || i % 3 === 1 ? 1 : shade];
+            this.s(cx + i, base - j - bow, c);
+          }
+          for (let j = -3; j <= 3; j++) {
+            const r = i * i / 52 + j * j / 11;
+            if (r < 1) this.s(cx + i, base - 12 + j, r > 0.55 ? W[j < 0 ? 2 : 5] : dye[j < 0 ? 1 : 3]);
+          }
+        }
+        this.r(cx - 3, base - 12, 3, 1, dye[5]);
+        for (let j = 0; j < 9; j++) this.r(cx + 3 + (j >> 2), base - 12 - j, 2, 1, (i) => W[i ? 2 : 5]);
+        if (p.styles.vat === "dyevat")
+          this.r(cx - 5, base - 11, 5, 8, (i, j) => dye[!j ? 5 : j === 7 ? 1 : [3, 5, 2, 4, 1][i]]);
         break;
       }
       case "counter": {
@@ -3501,6 +3575,15 @@ export class PixelRoom {
       case "potrack": {
         this.r(X + 2, Y + PD - 30, 2, 28, W[1]);
         this.r(X + PW - 4, Y + PD - 30, 2, 28, W[1]);
+        if (p.styles.vat === "dyevat") {
+          const top = Y + PD - 29;
+          this.r(X, top, PW, 2, (_i, j) => W[j ? 2 : 5]);
+          for (let k = 0; k < 3; k++) {
+            const x = X + 5 + 8 * k, { colors: R, length: h } = dryingCloth(p, q.seed, k);
+            this.r(x, top, 7, h, (i, j) => j === h - 2 ? P.linen[4] : R[!j ? 5 : i === 6 || j === h - 1 ? 1 : i === 2 ? 2 : i === 4 ? 4 : 3]);
+          }
+          break;
+        }
         for (const [by, R] of [[Y + PD - 6, P.clay], [Y + PD - 18, P.pale]] as const) {
           this.r(X + 1, by, PW - 2, 2, (_i, j) => W[j === 0 ? 4 : 2]);
           for (let k = 0; k < 4; k++) this.vase(X + 6 + k * 7, by - 1, 5 + (k % 2) * 3, (t) => 2.4 - t * 0.8 + (k % 2) * Math.sin(t * 3), R);
@@ -4863,7 +4946,7 @@ export class PixelRoom {
           // A brick stove let into the counter, copper kettles steaming on it, teapots at the end.
           this.r(X + 4, top + 1, 26, d - 3, (i, j) => (j === 0 ? P.clay[1] : (i + j) % 4 === 0 ? P.clay[2] : P.clay[3]));
           for (const kx of [X + 9, X + 22]) {
-            this.vase(kx, ty + 4, 6, (t) => 3.2 - Math.abs(t - 0.4) * 2.5, [0x3a1a10, 0x7a3a1a, 0xb0602a, 0xd0864a, 0xe8b07a, 0xf8d8b0]);
+            this.vase(kx, ty + 4, 6, (t) => 3.2 - Math.abs(t - 0.4) * 2.5, COPPER);
             this.r(kx + 3, ty, 3, 1, 0xb0602a);
             this.smoke.push({ x: kx, y: ty - 4 });
           }
@@ -5830,11 +5913,13 @@ export class PixelRoom {
     const { light: L, add: A, glow: G } = this.layers ?? (this.ownLayers ??= { light: make(), add: make(), glow: make() });
     for (const c of [L, A, G]) if (c.canvas.width !== W || c.canvas.height !== H) (c.canvas.width = W), (c.canvas.height = H);
     const sunNow = sun(p.hour), day = sunNow.strength;
-    const windows = this.props.filter((q) => q.kind === "window" && (q.on || p.windowStyle !== "shutter")).length;
+    let windows = 0;
+    for (const q of this.props)
+      if (q.kind === "window" && !q.hidden && !q.wrecked && (q.on || this.plan.rooms[q.room ?? 0]?.windowStyle !== "shutter")) windows++;
     const dusk = Math.max(0, 1 - Math.abs(p.hour - 18.6) / 1.8) + Math.max(0, 1 - Math.abs(p.hour - 6.2) / 1.4);
     // Night is a deep blue-violet; dusk and dawn amber; day near white, dimmer with fewer windows.
     const bright = 0.74 + Math.min(3, windows) * 0.08;
-    const dayCol = mix(0x282a62, mix(0x6a5a68, 0xfff0dc, bright), Math.min(1, day * 1.4));
+    const dayCol = mix(0x595e89, mix(0x77708a, 0xe6e6ef, bright), Math.min(1, day * 1.4));
     const amb = mix(dayCol, 0xe8a070, Math.min(0.55, dusk * 0.45) * (0.4 + day));
     const hex = (c: number, a = 1) => `rgba(${(c >> 16) & 255},${(c >> 8) & 255},${c & 255},${a})`;
     L.globalCompositeOperation = "source-over";
@@ -5852,13 +5937,14 @@ export class PixelRoom {
     const t = this.t;
     const allLights = this.extraLights.length ? [...this.lights, ...this.extraLights] : this.lights;
     for (const l of allLights) {
-      const flick = l.phase < 0 ? 1 : 0.9 + 0.07 * Math.sin(t * 7 + l.phase) + 0.03 * Math.sin(t * 19 + l.phase * 2);
-      const r = l.rad * 2.1 * flick, a = Math.min(1, l.k * 0.85);
+      const flick = l.phase < 0 ? 1 : 0.96 + 0.028 * Math.sin(t * 7 + l.phase) + 0.012 * Math.sin(t * 19 + l.phase * 2);
+      const r = l.rad * 2 * flick, a = Math.min(1, l.k * (0.88 - day * 0.36));
+      const bounce = l.phase < 0 ? l.c : mix(l.c, 0xffdcaa, 0.4);
       const g = L.createRadialGradient(l.x, l.y, 0, l.x, l.y, r);
       g.addColorStop(0, hex(l.c, a));
-      g.addColorStop(0.3, hex(l.c, a * 0.6));
-      g.addColorStop(0.65, hex(l.c, a * 0.18));
-      g.addColorStop(1, hex(l.c, 0));
+      g.addColorStop(0.3, hex(bounce, a * 0.66));
+      g.addColorStop(0.65, hex(bounce, a * 0.16));
+      g.addColorStop(1, hex(bounce, 0));
       L.fillStyle = g;
       L.save();
       // Pools lie on the floor: squashed a little, as the view looks down at an angle.
@@ -5868,24 +5954,28 @@ export class PixelRoom {
       L.fillRect(l.x - r, l.y - r, r * 2, r * 2);
       L.restore();
     }
-    // The sun on the floor: a soft-edged parallelogram, warm and bright.
-    L.filter = "blur(1px)";
+    A.clearRect(0, 0, W, H);
+    A.globalCompositeOperation = "lighter";
+    L.filter = "blur(0.5px)";
     for (const b of this.beams) {
-      const near = b.floor + b.len * 0.2, far = b.floor + b.len;
-      const s0 = b.skew * ((near - b.floor) / b.len), s1 = b.skew;
-      L.fillStyle = hex(b.c, Math.min(1, b.k * 0.95));
-      L.beginPath();
-      L.moveTo(b.x0 + s0, near);
-      L.lineTo(b.x1 + s0, near);
-      L.lineTo(b.x1 + s1, far);
-      L.lineTo(b.x0 + s1, far);
-      L.closePath();
-      L.fill();
+      if (b.len <= 0) continue;
+      // Paper diffuses the beam. Glass and lattice project their bars onto the floor.
+      const n = b.style === 1 ? 3 : b.style === 0 || b.style === 3 ? 2 : 1;
+      const gap = n === 3 ? 1 : 1.75;
+      const dx = (b.x1 - b.x0 + gap) / n, dy = (b.len * 0.8 + gap) / n;
+      for (const layer of [L, A]) {
+        if (layer === A && b.style === undefined) continue;
+        layer.save();
+        layer.transform(1, 0, b.skew / b.len, 1, b.x0 + b.skew * 0.2, b.floor + b.len * 0.2);
+        layer.fillStyle = hex(b.c, Math.min(1, b.k * (layer === L ? 0.68 : 0.085)));
+        layer.beginPath();
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) layer.rect(dx * x, dy * y, dx - gap, dy - gap);
+        layer.fill();
+        layer.restore();
+      }
     }
     L.filter = "none";
     // Added over the multiplied room: shafts of lit air and warm cores.
-    A.clearRect(0, 0, W, H);
-    A.globalCompositeOperation = "lighter";
     for (const b of this.beams) {
       const far = b.floor + b.len;
       const g = A.createLinearGradient(0, b.top, 0, far);
@@ -5904,13 +5994,14 @@ export class PixelRoom {
     for (const l of allLights) {
       if (l.phase < 0) continue;
       const r = l.rad * 0.45, g = A.createRadialGradient(l.x, l.y, 0, l.x, l.y, r);
-      g.addColorStop(0, hex(l.c, 0.28 * (1 - day * 0.6)));
+      g.addColorStop(0, hex(l.c, 0.21 * (1 - day * 0.6)));
       g.addColorStop(1, hex(l.c, 0));
       A.fillStyle = g;
       A.fillRect(l.x - r, l.y - r, r * 2, r * 2);
     }
     // What gives its own light keeps its colour: flames, embers, the sky in a window.
-    const lit = G.createImageData(W, H), src = this.img!.data, dst = lit.data;
+    const lit = this.emission ??= G.createImageData(W, H), src = this.img!.data, dst = lit.data;
+    dst.fill(0);
     for (let i = 0; i < this.glow.length; i++)
       if (this.glow[i]) {
         const o = i * 4;
@@ -5958,7 +6049,7 @@ export class PixelRoom {
       }
       // Pale drifting wisps over the whole room; if shutters are open, pull plumes toward each window.
       G.globalCompositeOperation = "source-over";
-      const openWins = this.props.filter((q) => q.kind === "window" && (q.on || p.windowStyle !== "shutter"));
+      const openWins = this.props.filter((q) => q.kind === "window" && (q.on || this.plan.rooms[q.room ?? 0]?.windowStyle !== "shutter"));
       for (const w of openWins) {
         const wx = S + (w.x + w.w * 0.5) * T;
         const wy = this.oy + w.y * T - 14;
@@ -5994,7 +6085,7 @@ export class PixelRoom {
     const { W, H, col, glow, p, oy } = this;
     const data = this.img!.data;
     const sunNow = sun(p.hour), day = sunNow.strength;
-    const windows = this.props.filter((q) => q.kind === "window" && (q.on || p.windowStyle !== "shutter")).length;
+    const windows = this.props.filter((q) => q.kind === "window" && (q.on || this.plan.rooms[q.room ?? 0]?.windowStyle !== "shutter")).length;
     const base = 0.22 + day * (0.3 + Math.min(3, windows) * 0.08), cool = 1 - day;
     const amb = [base * (1 - cool * 0.22), base * (1 - cool * 0.12), base];
     const lights = this.lights.map((l) => {
@@ -6312,7 +6403,6 @@ export class PixelRoom {
     const { W, H, ids, img } = this;
     const d = img!.data;
     const rug = this.props.find((q) => q.kind === "rug")?.id ?? -9;
-    const src = new Uint8ClampedArray(d);
     for (let y = 1; y < H - 1; y++)
       for (let x = 1; x < W - 1; x++) {
         const i = y * W + x, id = ids[i];
@@ -6322,8 +6412,8 @@ export class PixelRoom {
         // underneath, light along the top where the light falls, and a lit pixel just inside it.
         const below = ids[i + W] !== id, side = ids[i - 1] !== id || ids[i + 1] !== id, above = ids[i - W] !== id;
         const t = below ? 0.5 : side ? 0.32 : above ? 0.14 : 0;
-        if (t) for (let c = 0; c < 3; c++) d[o + c] = src[o + c] * (1 - t + t * [0.5, 0.34, 0.3][c]);
-        else if (ids[i - 2 * W] !== id && y > 1) for (let c = 0; c < 3; c++) d[o + c] = Math.min(255, src[o + c] * 1.1);
+        if (t) for (let c = 0; c < 3; c++) d[o + c] *= 1 - t + t * [0.5, 0.34, 0.3][c];
+        else if (ids[i - 2 * W] !== id && y > 1) for (let c = 0; c < 3; c++) d[o + c] *= 1.1;
       }
     if (this.hover < 0) return;
     const h = this.hover, pulse = 0.65 + 0.35 * Math.sin(this.t * 6);

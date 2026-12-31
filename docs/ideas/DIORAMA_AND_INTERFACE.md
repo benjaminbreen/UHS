@@ -204,8 +204,8 @@ and consequences survive.
 - [ ] Use the same actor, age and `CharacterAppearance` for the street,
   dialogue portrait and profile. Vary face shape, build, expression and posture.
   Compare several people from one household at once.
-- [ ] Vary wear where activity explains it. Try worn thresholds, soot near
-  ovens and faded plaster. Keep regional construction, doors and paths legible.
+- [x] Vary wear with activity. Trace worn paths from the threshold, stain
+  floors near tools and darken the wall above an oven.
 
 **Pass when** people are distinguishable while walking and the points of use
 remain clear in daylight, rain and lamplight. Compare before and after at the

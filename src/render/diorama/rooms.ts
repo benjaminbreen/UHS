@@ -1,12 +1,12 @@
 import * as THREE from "three";
 import type { InteriorLayout } from "../../world/interior";
-import type { Prop, RoomParams } from "../interiors/room";
+import { shopFixture, wearAt, workResidue, wornTiles, type Prop, type RoomParams } from "../interiors/room";
 import { block, clay, join, part } from "./clay";
 import { furnish, type Piece } from "./furnish";
 import { dye, Maker } from "./maker";
-import { WEAVES } from "./cloth";
+import { sheet, WEAVES } from "./cloth";
 import { floorSwatch, surfaces, walls, type Floor, type Swatch } from "./swatch";
-import { hash, toy } from "./pixels";
+import { hash, noise, toy } from "./pixels";
 import { flame, lampGlass, type Model } from "./things";
 
 /** Room cell (0, 0) is game cell (1, 1). */
@@ -55,20 +55,20 @@ const SIDES = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
 type Side = { wall: THREE.Group; cap: THREE.Group; trim: THREE.Group; up: number };
 export type Room = { group: THREE.Group; stands: Stand[]; layout: InteriorLayout; sides: Side[] };
 
-type Skin = "plaster" | "brick" | "ashlar" | "mud" | "reed" | "cloth" | "wool";
+type Skin = "plaster" | "wood" | "brick" | "ashlar" | "mud" | "reed" | "cloth" | "wool";
 const skins = new Map<Skin, THREE.Material>();
 /** A surface's own grain, near-white, over whatever colour the room gives it. */
 function skin(k: Skin) {
   let m = skins.get(k);
   if (!m) {
-    const s = surfaces(), of: Record<Skin, () => [Swatch, number, number, number?]> = { plaster: () => { const f = floorSwatch("lime"); return [f, f.scale * 1.3, 0.35]; }, wool: () => [s.wool, 0.8, 0.7], brick: () => [walls.brick(), 0.62, 0.9], ashlar: () => [walls.ashlar(), 0.42, 0.9], mud: () => [walls.mud(), 0.32, 0.8], reed: () => [walls.reed(), 0.55, 0.9], cloth: () => [walls.cloth(), 0.4, 0.5] }, [d, scale, bump, boards] = of[k]();
+    const s = surfaces(), of: Record<Skin, () => [Swatch, number, number, number?]> = { plaster: () => [s.plaster, 0.23, 0.27], wood: () => [s.wood, 0.46, 0.26], wool: () => [s.wool, 0.8, 0.7], brick: () => [walls.brick(), 0.62, 0.9], ashlar: () => [walls.ashlar(), 0.42, 0.9], mud: () => [walls.mud(), 0.32, 0.8], reed: () => [walls.reed(), 0.55, 0.9], cloth: () => [walls.cloth(), 0.4, 0.5] }, [d, scale, bump, boards] = of[k]();
     skins.set(k, (m = clay({ vertex: true, gloss: true, snow: false, detail: { map: d.map, relief: d.relief, scale, bump, boards } })));
   }
   return m;
 }
 const FLOORING: [RegExp, Floor][] = [[/plank/, "boards"], [/parquet|herring/, "herring"], [/^mat$/, "tatami"], [/woven|paper/, "weave"], [/overlook/, "hexes"], [/carpet|broadloom/, "wool"], [/mosaic/, "mosaic"], [/terrazzo|signinum/, "terrazzo"], [/linoleum/, "lino"], [/brick/, "brick"], [/lime|snow/, "lime"], [/rush/, "rushes"], [/earth|sand/, "earth"], [/flag/, "flag"], [/checker/, "marble"], [/terracotta/, "terracotta"]];
 /** How far each shines, 0 matt to 1 polished. */
-const SHEEN: Partial<Record<Floor, number>> = { boards: 0.4, herring: 0.46, tile: 0.55, marble: 0.66, mosaic: 0.42, terrazzo: 0.58, lino: 0.5, flag: 0.22, terracotta: 0.3 };
+const SHEEN: Partial<Record<Floor, number>> = { boards: 0.46, herring: 0.52, tile: 0.55, marble: 0.66, mosaic: 0.42, terrazzo: 0.58, lino: 0.5, flag: 0.31, terracotta: 0.34, brick: 0.24 };
 const laid = new Map<Floor, THREE.Material>();
 function flooring(k: Floor) {
   let m = laid.get(k);
@@ -81,13 +81,21 @@ const WALLS: [RegExp, Skin][] = [[/brick/, "brick"], [/stone|ashlar|coral|arched
 /** What a wall is dressed with, on its own face at z = 0, from -len/2 to len/2. */
 function dressing(m: Maker, p: RoomParams, len: number, seed: number) {
   const base = settled(p.wall, 1, 0.24, 0.8), trim = settled(p.trim, 1.1, 0.16, 0.62), acc = settled(p.accent, 1.2, 0.2, 0.52), k = `${p.wallPattern} ${p.dado ?? ""}`, dark = trim.clone().multiplyScalar(0.72), pale = base.clone().lerp(dye("#fff8e8"), 0.45), each = (step: number, f: (x: number, w: number, i: number) => void) => { const n = Math.max(1, Math.round(len / step)); for (let i = 0; i < n; i++) f(-len / 2 + ((i + 0.5) * len) / n, len / n, i); };
-  m.box(len, 0.17, 0.05, trim, [0, 0.08, 0.02], { round: 0.2, gloss: 0.4 }).box(len, 0.035, 0.075, trim, [0, 0.18, 0.02], { round: 0.4, gloss: 0.4 });
-  m.box(len, 0.12, 0.1, trim, [0, WALL - 0.14, 0.03], { round: 0.25, gloss: 0.35 });
+  const oiled = trim.clone().lerp(dye("#f5c88b"), 0.09);
+  m.box(len, 0.17, 0.085, dark, [0, 0.08, 0.03], { round: 0.12, gloss: 0.3, top: trim }).box(len, 0.045, 0.125, trim, [0, 0.18, 0.04], { round: 0.3, gloss: 0.45, top: oiled });
+  m.box(len, 0.15, 0.12, dark, [0, WALL - 0.14, 0.03], { round: 0.18, gloss: 0.35, top: oiled });
   // Above the height of a door the wall is plainer, under a rail.
   if (!/log|hide|felt|canvas|shoji|bracket|timber|wattle/.test(k)) m.box(len, 0.045, 0.07, trim, [0, 2.62, 0.03], { round: 0.35, gloss: 0.4 }).box(len, WALL - 2.8, 0.008, base.clone().lerp(dye("#fff4dc"), 0.22), [0, 2.62 + (WALL - 2.72) / 2, 0.004], { round: 0.02, gloss: 0.06 });
   const rail = (y: number) => m.box(len, 0.06, 0.09, trim, [0, y, 0.03], { round: 0.35, gloss: 0.45 });
   if (/log/.test(k)) { for (let i = 0; i < 12; i++) m.drum(0.15, len, base.clone().multiplyScalar(0.92 + hash(seed, i, 3) * 0.18), [0, 0.16 + i * 0.27, -0.02], { rot: [0, 0, Math.PI / 2], gloss: 0.15 }); return; }
-  if (/timber|wattle/.test(k)) { each(1.35, (x, w, i) => { m.box(0.14, WALL, 0.09, trim, [x - w / 2, WALL / 2, 0.03], { round: 0.14 }); if (i % 3 !== 1) m.rod([x - w / 2 + 0.1, i % 2 ? 1.22 : 0.2, 0.03], [x + w / 2 - 0.1, i % 2 ? 0.2 : 1.22, 0.03], 0.055, trim, 0.25); }); m.box(0.14, WALL, 0.09, trim, [len / 2, WALL / 2, 0.03], { round: 0.14 }).box(len, 0.13, 0.09, trim, [0, 1.28, 0.03], { round: 0.14 }); }
+  if (/timber|wattle/.test(k)) {
+    each(1.35, (x, w, i) => {
+      m.box(0.15, WALL, 0.12, dark, [x - w / 2, WALL / 2, 0.04], { round: 0.12, top: trim });
+      if (i % 3 !== 1) m.box(Math.hypot(w - 0.14, 1.04), 0.12, 0.09, trim, [x, 0.71, 0.025], { rot: [0, 0, (i % 2 ? -1 : 1) * Math.atan2(1.04, w - 0.14)], round: 0.16 });
+      m.box(0.045, 0.045, 0.03, oiled, [x - w / 2, 1.28, 0.123]);
+    });
+    m.box(0.15, WALL, 0.12, dark, [len / 2, WALL / 2, 0.04], { round: 0.12, top: trim }).box(len, 0.14, 0.12, trim, [0, 1.28, 0.055], { round: 0.14, top: oiled });
+  }
   if (/shoji|bracket/.test(k)) { each(1.05, (x, w) => { m.box(0.1, WALL, 0.09, dark, [x - w / 2, WALL / 2, 0.03], { round: 0.1, gloss: 0.5 }); if (/bracket/.test(k)) { for (let i = 0; i < 3; i++) m.box(0.16 + i * 0.15, 0.08, 0.12 + i * 0.05, i % 2 ? acc : dark, [x - w / 2, 2.04 + i * 0.1, 0.06 + i * 0.02], { round: 0.2 }); } else for (let i = 1; i < 6; i++) m.box(0.018, 0.34, 0.03, dark, [x - w / 2 + (i * w) / 6, 2.08, 0.02]); }); m.box(len, 0.09, 0.1, dark, [0, 1.84, 0.04], { gloss: 0.5 }); if (/shoji/.test(k)) m.box(len, 0.018, 0.03, dark, [0, 2.08, 0.02]); }
   if (/panel|wainscot/.test(k)) { rail(1.02); each(0.62, (x, w) => m.box(w - 0.02, 0.8, 0.035, trim, [x, 0.6, 0.02], { round: 0.03, gloss: 0.4 }).box(w - 0.17, 0.62, 0.05, trim.clone().multiplyScalar(1.12), [x, 0.6, 0.024], { round: 0.12, gloss: 0.45 }).box(w - 0.13, 0.66, 0.042, dark, [x, 0.6, 0.02], { round: 0.05 })); }
   if (/zellige|azulejo|tile/.test(k)) { const y1 = 1.16, blue = /azulejo/.test(k); m.box(len, y1 - 0.18, 0.03, blue ? "#f6f4ec" : acc.clone().multiplyScalar(0.7), [0, 0.18 + (y1 - 0.18) / 2, 0.012], { round: 0.02, gloss: 0.8 }); each(0.24, (x, w, i) => { for (let r = 0; r < 4; r++) m.box(w * 0.66, w * 0.66, 0.026, blue ? "#2f5aa0" : (i + r) % 2 ? "#f3ead6" : acc, [x, 0.31 + r * 0.24, 0.024], { rot: [0, 0, 0.785], round: 0.1, gloss: 0.9 }).box(w * 0.26, w * 0.26, 0.03, blue ? "#f3c94e" : (i + r) % 2 ? "#d8a23c" : "#f3ead6", [x, 0.31 + r * 0.24, 0.026], { rot: [0, 0, 0.785], round: 0.1, gloss: 0.9 }); }); rail(y1 + 0.02); }
@@ -103,28 +111,70 @@ function dressing(m: Maker, p: RoomParams, len: number, seed: number) {
 export function buildRoom(layout: InteriorLayout): Room {
   const { plan } = layout, group = new THREE.Group(), at = (x: number, y: number) => x >= 0 && y >= 0 && x < plan.w && y < plan.d && plan.mask[y * plan.w + x] !== 0, roomOf = (x: number, y: number) => plan.rooms[Math.max(0, plan.cells[y * plan.w + x])] ?? layout.params;
   const lay = (parts: Parts, m: THREE.Material, to: THREE.Object3D = group) => { if (!parts.length) return; const k = new THREE.Mesh(join(parts), m); k.castShadow = k.receiveShadow = true; to.add(k); };
-  // Floors run unbroken from wall to wall, and darken as they near one.
-  const floors = new Map<Floor, Parts>(), nearest = (x: number, z: number) => { let d = 1.4; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const cx = Math.floor(x) + i, cz = Math.floor(z) + j; if (!at(cx, cz)) d = Math.min(d, Math.hypot(Math.max(cx - x, 0, x - cx - 1), Math.max(cz - z, 0, z - cz - 1))); } return d; };
+  const worn = wornTiles(layout.params, layout.props, plan.mask), floors = new Map<Floor, Parts>();
+  const finishes = plan.rooms.map((p) => {
+    const k = FLOORING.find(([q]) => q.test(p.floorPattern))?.[1] ?? "tile";
+    const c = k === "hexes" ? dye("#ffffff") : k === "tatami" ? settled(p.floor, 1, 0.5, 0.64, 0.4).lerp(dye("#d3c491"), 0.6) : settled(p.floor, 1, 0.2, /snow|lime|marble/.test(p.floorPattern) ? 0.8 : 0.66, k === "rushes" ? 0.32 : 0.4);
+    const motif = k === "wool" && !/broadloom/.test(p.floorPattern) ? WEAVES.indexOf((["roundel", "floral", "diamond"] as const)[Math.abs(p.seed) % 3]) : 0;
+    return { k, c, motif, dark: c.clone().multiplyScalar(0.86), wear: 0.08 + (p.wear ?? 0) * 0.3, seed: p.seed };
+  });
+  const stains = layout.props.flatMap((q) => {
+    const mark = workResidue(plan.rooms[q.room ?? 0] ?? layout.params, q);
+    return mark ? [{ ...mark, ink: dye(mark.ink) }] : [];
+  });
+  const tile = new THREE.PlaneGeometry(1, 1, 3, 3).rotateX(-Math.PI / 2).deleteAttribute("uv"), tint = new THREE.Color();
   for (let y = 0; y < plan.d; y++) for (let x = 0; x < plan.w; x++) {
     if (!at(x, y)) continue;
-    const p = roomOf(x, y), k = FLOORING.find(([q]) => q.test(p.floorPattern))?.[1] ?? "tile", c = k === "hexes" ? dye("#ffffff") : k === "tatami" ? settled(p.floor, 1, 0.5, 0.64, 0.4).lerp(dye("#d3c491"), 0.6) : settled(p.floor, 1.05, 0.2, /snow|lime|marble/.test(p.floorPattern) ? 0.8 : 0.66, 0.4), g = new THREE.PlaneGeometry(1, 1, 3, 3).rotateX(-Math.PI / 2), n = g.attributes.position.count, col = new Float32Array(n * 3), weave = new Float32Array(n * 3), ink = new Float32Array(n * 3), dark = c.clone().multiplyScalar(0.86), motif = k === "wool" && !/broadloom/.test(p.floorPattern) ? WEAVES.indexOf((["roundel", "floral", "diamond"] as const)[(p.seed ?? 0) % 3]) : 0;
+    const room = plan.cells[y * plan.w + x], { k, c, motif, dark, wear, seed } = finishes[room] ?? finishes[0], sheen = SHEEN[k];
+    const nearby = stains.filter((s) => s.room === room && Math.abs(s.x - x - 0.5) < 1.4 && Math.abs(s.z - y - 0.5) < 1.1);
+    const g = tile.clone(), n = g.attributes.position.count, col = new Float32Array(n * 3), gloss = new Float32Array(n);
+    const weave = k === "wool" ? new Float32Array(n * 3) : undefined, ink = weave && new Float32Array(n * 3);
+    const edges = SIDES.map(([dx, dy]) => !at(x + dx, y + dy)), corners = SIDES.map(([dx, dy]) => !at(x + dx + dy, y + dy - dx));
     for (let i = 0; i < n; i++) {
-      const X = x + 0.5 + g.attributes.position.getX(i), Z = y + 0.5 + g.attributes.position.getZ(i), d = Math.min(1, nearest(X, Z) / 1.25), v = 0.62 + 0.38 * d * (2 - d);
-      col.set([c.r * v, c.g * v * (0.96 + v * 0.04), c.b * v], i * 3); weave.set([motif, X * 1.5, Z * 1.5], i * 3); dark.toArray(ink, i * 3);
+      const u = 0.5 + g.attributes.position.getX(i), v = 0.5 + g.attributes.position.getZ(i), X = x + u, Z = y + v;
+      const d = Math.min(edges[0] ? v : 1, edges[1] ? 1 - u : 1, edges[2] ? 1 - v : 1, edges[3] ? u : 1,
+        corners[0] ? Math.hypot(u, v) : 1, corners[1] ? Math.hypot(1 - u, v) : 1, corners[2] ? Math.hypot(1 - u, 1 - v) : 1, corners[3] ? Math.hypot(u, 1 - v) : 1);
+      const path = wearAt(worn, plan.w, plan.d, X, Z) * wear, grain = noise(X * 1.4, Z * 1.4, seed) - 0.5;
+      const light = (1 - 0.46 * (1 - d) ** 2) * (1 + grain * 0.09 + path * (1 + grain));
+      tint.copy(c);
+      for (const s of nearby) {
+        const dz = Z - s.z, r = 2.45 * (X - s.x + dz * 0.5) ** 2 + 4 * dz ** 2;
+        if (r < 1) tint.lerp(s.ink, (1 - r) * (0.2 + noise(X * 13, Z * 13, seed) * 0.4));
+      }
+      col[i * 3] = tint.r * light; col[i * 3 + 1] = tint.g * light * (1 + path * 0.15); col[i * 3 + 2] = tint.b * light * (1 + path * 0.35);
+      gloss[i] = sheen === undefined ? 0.06 : Math.min(0.78, sheen + path * 0.75 + grain * 0.09);
+      if (weave && ink) { weave.set([motif, X * 1.5, Z * 1.5], i * 3); dark.toArray(ink, i * 3); }
     }
-    g.deleteAttribute("uv"); g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.setAttribute("gloss", new THREE.BufferAttribute(new Float32Array(n).fill(SHEEN[k] ?? 0.06), 1)); g.setAttribute("weave", new THREE.BufferAttribute(weave, 3)); g.setAttribute("ink", new THREE.BufferAttribute(ink, 3));
+    g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.setAttribute("gloss", new THREE.BufferAttribute(gloss, 1));
+    if (weave && ink) { g.setAttribute("weave", new THREE.BufferAttribute(weave, 3)); g.setAttribute("ink", new THREE.BufferAttribute(ink, 3)); }
     let b = floors.get(k); if (!b) floors.set(k, (b = [])); b.push(g.translate(x + O + 0.5, 0, y + O + 0.5));
   }
   for (const [k, parts] of floors) lay(parts, flooring(k));
+  const fires = layout.props.filter(q => !q.hidden && !q.external && (
+    /^(hearth|firepit|irori|range|stove|brazier|furnace)$/.test(q.kind) ||
+    (q.kind === "fixture" && ["oven", "tannur", "tools"].includes(shopFixture(plan.rooms[q.room ?? 0]?.styles, q.item)))
+  ));
   // Each side of the house is its own piece, so whichever stands before the camera can sink out of the way.
   const sides: Side[] = SIDES.map(() => ({ wall: new THREE.Group(), cap: new THREE.Group(), trim: new THREE.Group(), up: 1 })), raw = SIDES.map(() => ({ wall: new Map<Skin, Parts>(), cap: [] as Parts, trim: [] as Parts }));
   const wall = (side: number, len: number, p: RoomParams, x: number, z: number) => {
     const base = settled(p.wall, 1, 0.24, /mud|stone|brick/.test(p.wallPattern) ? 0.62 : 0.8), turn = [0, -Math.PI / 2, Math.PI, Math.PI / 2][side], end = new THREE.Matrix4().makeRotationY(turn).setPosition(x, 0, z), of = WALLS.find(([k]) => k.test(p.wallPattern))?.[1] ?? "plaster", bins = raw[side], shell = (k: Skin, g: THREE.BufferGeometry) => { let b = bins.wall.get(k); if (!b) bins.wall.set(k, (b = [])); b.push(g.applyMatrix4(end)); };
     // Only the face toward the room is dressed: cut through, a wall shows dark, and so does its back.
-    const face = part(new THREE.BoxGeometry(len, WALL, THICK), base.clone().multiplyScalar(0.7), [0, WALL / 2 - 0.05, 0], [0, 0, 0], 1, 0.1, base), cut = dye(CUT);
-    for (let i = 0; i < face.attributes.normal.count; i++) if (face.attributes.normal.getZ(i) < 0.5) face.attributes.color.setXYZ(i, cut.r, cut.g, cut.b);
+    const soot: number[] = [], [dx, dz] = SIDES[side];
+    for (const q of fires) {
+      const u = q.x + O + q.w / 2 - x, v = q.y + O + q.d / 2 - z, dist = -dx * u - dz * v;
+      if (dist > 0 && dist < 1.7) soot.push(dx * v - dz * u);
+    }
+    const face = part(new THREE.BoxGeometry(len, WALL, THICK, Math.ceil(len * 2), 5), base, [0, WALL / 2 - 0.05, 0], [0, 0, 0], 1, 0.1), cut = dye(CUT);
+    const { normal, position, color } = face.attributes;
+    for (let i = 0; i < normal.count; i++) {
+      if (normal.getZ(i) < 0.5) { color.setXYZ(i, cut.r, cut.g, cut.b); continue; }
+      const u = position.getX(i), h = position.getY(i), d = Math.min(1, h, len / 2 - Math.abs(u));
+      let shade = 0.93 + 0.1 * noise(u, h, p.seed) - 0.28 * (1 - d) ** 2;
+      for (const t of soot) shade *= 1 - (0.16 + 0.42 * (p.soot ?? 0)) * Math.max(0, 1 - Math.abs(u - t) / (0.55 + h * 0.32)) * Math.min(1, h * 0.55);
+      color.setXYZ(i, base.r * shade, base.g * shade, base.b * shade);
+    }
     shell(of, face);
-    bins.cap.push(part(block(len + 0.02, 0.07, THICK + 0.03, 0.3), CUT, [0, 0, 0], [0, 0, 0], 1, 0.12).applyMatrix4(end));
+    bins.cap.push(part(block(len + 0.02, 0.07, THICK + 0.03, 0.3), CUT, [0, 0, 0], [0, 0, 0], 1, 0.3, settled(p.trim, 1, 0.26, 0.42)).applyMatrix4(end));
     const m = new Maker(Math.round(x * 7 + z * 13)); dressing(m, p, len, Math.round(x * 3 + z * 5));
     for (const g of m.out) bins.trim.push(g.translate(0, 0, THICK / 2).applyMatrix4(end));
   };
@@ -140,14 +190,40 @@ export function buildRoom(layout: InteriorLayout): Room {
       wall(side, n + a + b - 0.004, dy ? roomOf(from, q) : roomOf(q, from), dy ? mid : off, dy ? off : mid); from = -1;
     }
   });
-  raw.forEach((b, i) => { const s = sides[i]; for (const [k, parts] of b.wall) lay(parts, skin(k), s.wall); lay(b.cap, skin("plaster"), s.cap); lay(b.trim, skin("plaster"), s.trim); group.add(s.wall, s.cap, s.trim); });
-  // The way out: a sill between two posts, and a mat.
-  const ex = plan.entrance[0] + O, ez = plan.entrance[1] + O + 1, way = new Maker(3), jamb = settled(layout.params.trim, 1.1, 0.2, 0.55), dyed = settled(layout.params.accent, 1.2, 0.25, 0.5);
-  way.box(2.1, 0.12, 0.74, "#c9a06a", [ex, -0.06, ez + 0.36], { top: "#e8c48c" });
-  for (const s of [-1, 1]) way.box(0.2, 0.62, 0.42, jamb, [ex + s * 1.08, 0.28, ez + 0.17], { round: 0.14 }).ball([0.12, 0.1, 0.12], jamb, [ex + s * 1.08, 0.64, ez + 0.17], 0.4);
-  lay(way.out, skin("plaster"));
-  const mat2 = new Maker(4); mat2.box(1.4, 0.035, 0.66, dyed.clone().multiplyScalar(0.62), [ex, 0.016, ez - 0.44], { gloss: 0.02 }).box(1.24, 0.04, 0.5, dyed, [ex, 0.017, ez - 0.44], { gloss: 0.02 }); for (let i = 0; i < 5; i++) mat2.box(0.13, 0.044, 0.13, "#f3e2b4", [ex + (i - 2) * 0.23, 0.018, ez - 0.44], { rot: [0, 0.785, 0], gloss: 0.02 });
-  lay(mat2.out, skin("wool"));
+  raw.forEach((b, i) => { const s = sides[i]; for (const [k, parts] of b.wall) lay(parts, skin(k), s.wall); lay(b.cap, skin("wood"), s.cap); lay(b.trim, skin("plaster"), s.trim); group.add(s.wall, s.cap, s.trim); });
+  const way = new Maker(layout.params.seed);
+  for (const dw of plan.doorways) {
+    if (dw.secret || dw.stairs || !dw.cells.length) continue;
+    const [x, z] = dw.cells[0], along = dw.cells.length / 2, p = plan.rooms[dw.to];
+    const trim = settled(p.trim, 1, 0.25, 0.48);
+    way.box(dw.side ? 0.2 : 2, 0.052, dw.side ? 2 : 0.2, trim, [x + O + (dw.side ? 0 : 1), -0.01, z + O + (dw.side ? 1 : along)], { round: 0.28, top: trim.clone().multiplyScalar(1.35), gloss: 0.54 });
+  }
+  if (plan.entrance[0] >= 0 && plan.entrance[1] >= 0) {
+    const ex = plan.entrance[0] + O, ez = plan.entrance[1] + O + 1, p = roomOf(...plan.entrance);
+    const jamb = settled(p.trim, 1, 0.23, 0.52), end = jamb.clone().lerp(dye("#e0b880"), 0.21);
+    const masonry = /flag|brick|tile|terracotta|mosaic|lime|marble/.test(p.floorPattern);
+    const tread = masonry ? settled(p.floor, 0.72, 0.36, 0.62) : settled(p.wood, 1, 0.34, 0.55);
+    way.box(2.14, 0.14, 0.8, jamb, [ex, -0.115, ez + 0.4]);
+    for (let i = -1; i <= 1; i++) {
+      const c = tread.clone().multiplyScalar(i ? 0.88 : 1.08);
+      way.box(masonry ? 0.7 : 2.13, 0.085, masonry ? 0.78 : 0.254, c, [ex + (masonry ? i * 0.71 : 0), -0.035, ez + 0.4 + (masonry ? 0 : i * 0.26)], { round: 0.24, gloss: 0.45 });
+    }
+    for (const s of [-1, 1]) {
+      const x = ex + s * 1.08;
+      way.box(0.21, 0.54, 0.36, jamb, [x, 0.26, ez + 0.15], { round: 0.08, top: end })
+        .box(0.3, 0.14, 0.45, jamb, [x, 0.06, ez + 0.15], { round: 0.13, top: tread })
+        .box(0.26, 0.065, 0.41, jamb, [x, 0.55, ez + 0.15], { round: 0.2, top: end, gloss: 0.43 });
+    }
+    if (p.door === "door" || p.door === "curtain") {
+      const yarn = settled(p.accent, 1, 0.3, 0.46), hem = yarn.clone().multiplyScalar(0.52), stripe = yarn.clone().lerp(dye("#e7cc93"), 0.62);
+      const mat = sheet(28, 14, (u, v, out) => out.set(ex + (u - 0.5) * 1.48, 0.023 + 0.004 * Math.cos(u * 88), ez - 0.45 + (v - 0.5) * 0.7), (u, v) => {
+        const i = Math.round(Math.min(u, 1 - u) * 28), j = Math.round(Math.min(v, 1 - v) * 14);
+        return !i || !j ? hem : i === 2 || i === 4 || (j === 2 && i > 4 && i % 2) ? stripe : yarn;
+      }, { gloss: 0.03 });
+      lay([mat], skin("wool"));
+    }
+  }
+  lay(way.out, skin("wood"));
   const stands: Stand[] = [], size = new THREE.Box3();
   for (const q of layout.props) {
     const f = furnish(q, plan.rooms[q.room ?? 0] ?? layout.params), g = dressed(f, q), s: Stand = { group: g, q };
@@ -158,7 +234,7 @@ export function buildRoom(layout: InteriorLayout): Room {
     if (HUNG.test(q.kind) && f.wall) g.scale.set(1.12, 1.24, 1.12);
     group.add(g);
     stands.push(s);
-    stand(s, q.x + O, q.y + O);
+    stand(s, q);
     if (f.wall || size.setFromObject(g).max.y > 1.35) { const near = q.side ? (q.side === "w" ? 3 : 1) : SIDES.findIndex(([dx, dy]) => { const cx = dx > 0 ? q.x + q.w : dx < 0 ? q.x - 1 : q.x + q.w / 2, cy = dy > 0 ? q.y + q.d : dy < 0 ? q.y - 1 : q.y + q.d / 2; return !at(Math.floor(cx), Math.floor(cy)); }); if (near >= 0) s.hugs = near; }
   }
   // The room and its furnishings have their own joined geometry. Their paints are shared.
@@ -180,6 +256,7 @@ function dressed(f: Piece, q: Prop) {
   if (f.out.length) add(f.out, mat());
   if (f.wool.length) add(f.wool, skin("wool"), "", !/rug|prayer/.test(q.kind));
   if (q.kind === "window") { add([shaft()], sunbeam(), "beam", false); const m = new THREE.Mesh(puddle(), sunpool()); m.name = "beam"; m.renderOrder = 2; g.add(m); }
+  if (f.shutters.length) add(f.shutters, mat(), "shutters").visible = !q.on;
   if (f.panes.length) add(f.panes.map(plain), /window|tv/.test(q.kind) ? windowGlass() : clearGlass(), "pane", false);
   if (f.lit.length) add(f.lit, lampGlass(), "glow", false);
   if (f.fires.length) { const all = new THREE.Group(); all.name = "fire"; for (const [[x, y, z], s] of f.fires) for (const m of flame(0.2 * s, 0.55 * s) as Model) { const k = new THREE.Mesh(m.geo, m.mat); k.position.set(x, y - 0.12, z); all.add(k); } g.add(all); }
@@ -192,8 +269,8 @@ export function piece(name: string) {
 }
 const plain = (g: THREE.BufferGeometry) => { const c = g.clone(); for (const k of Object.keys(c.attributes)) if (k !== "position" && k !== "normal") c.deleteAttribute(k); return c; };
 /** Puts a piece with its corner at a game cell. */
-export function stand(s: Stand, x: number, y: number) {
-  const wall = s.group.userData.wall as boolean, q = s.q;
+export function stand(s: Stand, q: Prop) {
+  const wall = s.group.userData.wall as boolean, x = q.x + O, y = q.y + O;
   s.group.position.set(x + q.w / 2, 0, wall && q.d < 1 ? y + 0.04 : y + Math.max(q.d, wall ? 0 : 0.8) / 2);
   if (wall && q.d >= 1) s.group.position.z = y + 0.42;
 }

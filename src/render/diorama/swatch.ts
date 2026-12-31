@@ -74,8 +74,11 @@ const paintGround = () => ({
  * has to stand out against them, so nothing here strays far from its middle tone but a joint.
  */
 const FLOORS = {
-  boards: [4, 1.5, `float n = 14.0, y = uv.y * n, row = floor(y), f = fract(y), x = fract(uv.x + hash(vec2(row, 1.0), 601.0)), cut = 0.44 + hash(vec2(row, 2.0), 602.0) * 0.14, id = hash(vec2(row, step(cut, x)), 603.0), grain = wn2(uv, vec2(9.0, 210.0), 604.0), broad = wn2(uv, vec2(5.0, 42.0), 605.0), e = min(f, 1.0 - f) * 4.0 / n, b = min(min(x, 1.0 - x), abs(x - cut)) * 4.0, seam = smoothstep(0.003, 0.014, e) * smoothstep(0.002, 0.012, b);
-    rgb = vec3(0.94 + (id - 0.5) * 0.12 + (grain - 0.5) * 0.06 + (broad - 0.5) * 0.05) * vec3(1.0, 0.985 + id * 0.02, 0.955 + id * 0.05) * mix(vec3(0.66, 0.6, 0.56), vec3(1.0), seam); h = seam * 0.5 + grain * 0.05;`],
+  boards: [5, 1.6, `float n = 12.0, y = uv.y * n, row = mod(floor(y), n), f = fract(y), x = fract(uv.x + hash(vec2(row, 1.0), 601.0)), cut = 0.36 + hash(vec2(row, 2.0), 602.0) * 0.28, id = hash(vec2(row, step(cut, x)), 603.0);
+    float e = min(f, 1.0 - f) * 5.0 / n, b = min(min(x, 1.0 - x), abs(x - cut)) * 5.0, seam = smoothstep(0.002, 0.018, min(e, b)), peg = 1.0 - smoothstep(0.01, 0.024, length(vec2(b - 0.08, e - 0.08)));
+    vec2 grainUV = uv + vec2(0.0, 0.014 * wn2(uv, vec2(4.0, 14.0), 606.0));
+    float grain = wn2(grainUV, vec2(9.0, 170.0), 604.0), broad = wn2(grainUV, vec2(5.0, 42.0), 605.0);
+    rgb = vec3(0.93 + (id - 0.5) * 0.15 + (grain - 0.5) * 0.07 + (broad - 0.5) * 0.08 - peg * 0.22) * vec3(1.0, 0.978 + id * 0.03, 0.94 + id * 0.06) * mix(vec3(0.66, 0.6, 0.56), vec3(1.0), seam); h = seam * 0.55 + grain * 0.06 - peg * 0.24;`],
   herring: [1.7, 1.3, `vec2 p = uv * 8.0; float c = floor(p.x), r = floor(p.y), k = mod(c - r, 8.0), along, across, id, g; if (k < 4.0) { along = fract(p.x) + k; across = fract(p.y); id = hash(vec2(mod(c - k, 8.0), mod(r, 8.0)), 611.0); g = wn2(uv, vec2(12.0, 160.0), 613.0); } else { k = 7.0 - k; along = fract(p.y) + k; across = fract(p.x); id = hash(vec2(mod(c, 8.0), mod(r - k, 8.0)), 612.0); g = wn2(uv, vec2(160.0, 12.0), 614.0); }
     float e = min(min(across, 1.0 - across), min(along, 4.0 - along)) * 0.21, seam = smoothstep(0.003, 0.013, e); rgb = vec3(0.94 + (id - 0.5) * 0.13 + (g - 0.5) * 0.06) * vec3(1.0, 0.985 + id * 0.02, 0.955 + id * 0.05) * mix(vec3(0.7, 0.64, 0.6), vec3(1.0), seam); h = seam * 0.5;`],
   tile: [4, 1.5, `vec2 p = uv * 8.0, i = floor(p), f = fract(p), e = min(f, 1.0 - f) * 0.5; float id = hash(i, 621.0), seam = smoothstep(0.006, 0.02, min(e.x, e.y)), cloud = wn(uv, 9.0, 622.0); rgb = vec3(0.96 + (id - 0.5) * 0.06 + (cloud - 0.5) * 0.05) * mix(vec3(0.8, 0.77, 0.73), vec3(1.0), seam); h = seam * 0.6;`],
@@ -91,8 +94,17 @@ const FLOORS = {
   weave: [2, 1.2, `vec2 p = uv * 24.0, i = floor(p), f = fract(p) - 0.5; float over = mod(i.x + i.y, 2.0), a = over > 0.5 ? f.y : f.x, id = hash(i, 701.0), round = sqrt(max(0.0, 1.0 - a * a * 3.4)); rgb = vec3(0.86 + round * 0.1 + (id - 0.5) * 0.07); h = round * 0.6;`],
   earth: [6, 1.6, `float big = wn(uv, 5.0, 711.0), mid = wn(uv, 15.0, 712.0), fine = wn(uv, 90.0, 713.0), crack = (1.0 - smoothstep(0.0, 0.02, cells(uv + (mid - 0.5) * 0.05, 7.0, 714.0, 0.9).x)) * smoothstep(0.55, 0.75, big); rgb = vec3(0.92 + (big - 0.5) * 0.1 + (mid - 0.5) * 0.07 + (fine - 0.5) * 0.04 - crack * 0.12) * vec3(1.0, 0.99, 0.97); h = big * 0.4 + mid * 0.3 + fine * 0.08 - crack * 0.3;`],
   lime: [6, 0.9, `float big = wn(uv, 4.0, 721.0), mid = wn(uv, 13.0, 722.0), sweep = sin((uv.y * 9.0 + wn(uv, 4.0, 723.0) * 3.0) * 6.2831853) * 0.5 + 0.5; rgb = vec3(0.95 + (big - 0.5) * 0.06 + (mid - 0.5) * 0.04 + (sweep - 0.5) * 0.02); h = big * 0.4 + sweep * 0.12;`],
-  rushes: [3, 1.8, `float top = 0.0, tone = 0.5; for (int q = 0; q < 3; q++) { float n = 11.0 + float(q) * 4.0; vec2 p = uv * n, i = floor(p); for (int v = -1; v <= 1; v++) for (int u = -1; u <= 1; u++) { vec2 c = i + vec2(float(u), float(v)), w = mod(c, n), d = p - c - vec2(hash(w, 731.0), hash(w, 732.0)); float a = hash(w, 733.0 + float(q)) * 3.14159, l = d.x * cos(a) + d.y * sin(a), s = abs(d.y * cos(a) - d.x * sin(a)); if (abs(l) < 0.9 && s < 0.09) { float k = 1.0 - s / 0.09 * 0.6 + float(q) * 0.2; if (k > top) { top = k; tone = hash(w, 736.0); } } } }
-    rgb = vec3(top > 0.0 ? 0.9 + (tone - 0.5) * 0.14 : 0.74) * vec3(1.0, 0.98, 0.9); h = top * 0.5;`],
+  rushes: [5, 1.15, `float top = 0.0, tone = 0.5, bed = wn(uv, 4.0, 737.0), dust = wn(uv, 31.0, 738.0);
+    for (int q = 0; q < 2; q++) { float n = 14.0 + float(q) * 9.0; vec2 p = uv * n, i = floor(p);
+      for (int v = -1; v <= 1; v++) for (int u = -1; u <= 1; u++) {
+        vec2 c = i + vec2(float(u), float(v)), w = mod(c, n), d = p - c - vec2(hash(w, 731.0), hash(w, 732.0));
+        float a = hash(w, 733.0 + float(q)) * 3.14159, l = abs(d.x * cos(a) + d.y * sin(a)), s = abs(d.y * cos(a) - d.x * sin(a));
+        float k = (1.0 - smoothstep(0.02, 0.09, s)) * (1.0 - smoothstep(0.51, 0.84, l));
+        if (k > top) { top = k; tone = hash(w, 736.0); }
+      }
+    }
+    float reed = top * (0.2 + 0.8 * smoothstep(0.3, 0.73, bed));
+    rgb = vec3(0.84 + (bed - 0.5) * 0.1 + (dust - 0.5) * 0.055 + reed * (0.04 + tone * 0.08)) * vec3(1.0, 0.99, 0.96); h = bed * 0.3 + dust * 0.13 + reed * 0.19;`],
   wool: [2, 0.8, `float pile = wn(uv, 120.0, 741.0), soft = wn(uv, 9.0, 742.0); rgb = vec3(0.95 + (pile - 0.5) * 0.09 + (soft - 0.5) * 0.04); h = pile;`],
   brick: [4, 1.8, `float y = uv.y * 16.0, row = floor(y), x = uv.x * 8.0 + mod(row, 2.0) * 0.5, id = hash(vec2(mod(floor(x), 8.0), row), 751.0), wear = wn(uv, 30.0, 752.0); vec2 f = vec2(fract(x), fract(y)), e = min(f, 1.0 - f) * vec2(0.5, 0.25); float seam = smoothstep(0.006, 0.022, min(e.x, e.y)); rgb = mix(vec3(0.84, 0.8, 0.76), vec3(0.94 + (id - 0.5) * 0.14 + (wear - 0.5) * 0.06), seam); h = seam * 0.6;`],
   hexes: [3, 0.6, `vec2 p = uv * vec2(4.0, 2.0); p.y *= 1.0; vec2 a = fract(p) - 0.5, b = fract(p + 0.5) - 0.5, q = dot(a * vec2(1.0, 1.7), a * vec2(1.0, 1.7)) < dot(b * vec2(1.0, 1.7), b * vec2(1.0, 1.7)) ? a : b; q = abs(q); float d = max(q.x * 1.0, q.x * 0.5 + q.y * 0.9); rgb = d < 0.14 ? vec3(0.62, 0.12, 0.08) : d < 0.24 ? vec3(0.9, 0.42, 0.12) : d < 0.35 ? vec3(0.36, 0.16, 0.1) : d < 0.42 ? vec3(0.9, 0.42, 0.12) : vec3(0.5, 0.1, 0.08); rgb *= 0.94 + wn(uv, 110.0, 761.0) * 0.12; h = 0.5;`],

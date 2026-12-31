@@ -11,29 +11,29 @@ import { FITS } from "../../render/interiors/fits";
  */
 type ShopKind = { id: string; label: string; match: RegExp; fixture?: Kind[]; goods?: string[]; serves?: true };
 export const shopKinds: ShopKind[] = [
-  { id: "bread", label: "Bakehouse", match: /bak|bread|oven|pastr|confection|donut/, fixture: ["fixture"], goods: ["bread"] },
-  { id: "meat", label: "Butcher's shop", match: /butch|meat|slaughter|poulter|flesh/, fixture: ["fixture"], goods: ["meat"] },
-  { id: "fish", label: "Fish stall", match: /fish/, goods: ["fish"] },
-  { id: "tools", label: "Smithy", match: /smith|iron|forge|farrier|cutler|nail|armou?r/, fixture: ["fixture", "anvil"], goods: ["ironwork"] },
-  { id: "timber", label: "Workshop", match: /carpent|joiner|cooper|wheelwright|cabinet|turner|timber|wood/, fixture: ["fixture"], goods: ["timber"] },
-  { id: "pots", label: "Pottery", match: /\bpot|ceram|porcelain|kiln|tile/, fixture: ["throw"], goods: ["pots"] },
-  { id: "cloth", label: "Draper's shop", match: /weav|fuller|cloth|draper|mercer|tailor|silk|dye|linen|wool|textile|sew/, goods: ["cloth"] },
-  { id: "leather", label: "Leather shop", match: /leather|tann|cobbl|shoe|saddl|glov|cord/, fixture: ["fixture"], goods: ["leather"] },
+  { id: "bread", label: "Bakehouse", match: /bak|bread|oven|pastr|confection|donut/, fixture: ["fixture", "sacks", "basket"], goods: ["bread"] },
+  { id: "meat", label: "Butcher's shop", match: /butch|meat|slaughter|poulter|flesh/, fixture: ["fixture", "basin"], goods: ["meat"] },
+  { id: "fish", label: "Fish stall", match: /fish/, fixture: ["basket", "basin"], goods: ["fish"] },
+  { id: "tools", label: "Smithy", match: /smith|iron|forge|farrier|cutler|nail|armou?r/, fixture: ["fixture", "anvil", "firewood", "crate"], goods: ["ironwork"] },
+  { id: "timber", label: "Workshop", match: /carpent|joiner|cooper|wheelwright|cabinet|turner|timber|wood/, fixture: ["fixture", "crate", "stool"], goods: ["timber"] },
+  { id: "pots", label: "Pottery", match: /\bpot|ceram|porcelain|kiln|\btile/, fixture: ["throw", "claybin", "potrack"], goods: ["pots"] },
+  { id: "cloth", label: "Draper's shop", match: /weav|fuller|cloth|draper|mercer|tailor|silk|dye|linen|wool|textile|sew/, fixture: ["bolts", "basket"], goods: ["cloth"] },
+  { id: "leather", label: "Leather shop", match: /leather|tann|cobbl|shoe|saddl|glov|cord/, fixture: ["fixture", "hides", "stool"], goods: ["leather"] },
   { id: "candles", label: "Chandlery", match: /candle|chandl|soap|tallow|wax/, goods: ["light"] },
-  { id: "apothecary", label: "Apothecary", match: /apothec|drug|herb|physic|spice|perfum|pharmac|clinic/, fixture: ["fixture"], goods: ["oil"] },
+  { id: "apothecary", label: "Apothecary", match: /apothec|drug|herb|physic|spice|perfum|pharmac|clinic/, fixture: ["fixture", "jars"], goods: ["oil"] },
   { id: "cafe", label: "Café", match: /caf[eé]|coffee|ice cream|tea ?(house|room)/, goods: ["drink"], serves: true },
   { id: "pub", label: "Taproom", match: /publican|innkeep|tavern|bartend|barkeep|saloon|hotel/, goods: ["drink"], serves: true },
   { id: "eatery", label: "Eating house", match: /diner|burger|pizz|cook|waiter|restaura|noodle/, goods: ["drink"], serves: true },
-  { id: "tea", label: "Tea shop", match: /\btea\b/, goods: ["drink"] },
-  { id: "books", label: "Bookshop", match: /print|book|stationer|scribe/, goods: ["books"] },
-  { id: "fine", label: "Workshop", match: /lacquer|paint|jewel|gold|silver|engrav|clock|watch|glass/, fixture: ["fixture"], goods: ["finery"] },
-  { id: "drink", label: "Wine shop", match: /brew|wine|vint|distil|sake|ale\b/, goods: ["drink"] },
-  { id: "oil", label: "Oil shop", match: /\boil|press/, goods: ["oil"] },
+  { id: "tea", label: "Tea shop", match: /\btea\b/, fixture: ["jars", "basket"], goods: ["drink"] },
+  { id: "books", label: "Bookshop", match: /print|book|stationer|scribe/, fixture: ["stool", "scrolls"], goods: ["books"] },
+  { id: "fine", label: "Workshop", match: /lacquer|paint|jewel|gold|silver|engrav|clock|watch|glass/, fixture: ["fixture", "stool"], goods: ["finery"] },
+  { id: "drink", label: "Wine shop", match: /brew|wine|vint|distil|sake|ale\b/, fixture: ["jars"], goods: ["drink"] },
+  { id: "oil", label: "Oil shop", match: /\boil|press/, fixture: ["jars", "basket"], goods: ["oil"] },
   { id: "tobacco", label: "Tobacconist", match: /tobacc|snuff|cigar|paan|betel/, goods: ["tobacco"] },
   { id: "pet", label: "Pet shop", match: /pet shop|bird-?sell|bird fancier|canary|aquarium|menagerie/, goods: ["grain"] },
   { id: "music", label: "Music shop", match: /music shop|instrument|luthier|piano maker|harpsichord/, goods: ["instruments"] },
   { id: "grocery", label: "Grocer's shop", match: /grocer|provision/, goods: ["grain", "salt", "oil", "light", "tobacco"] },
-  { id: "general", label: "Shop", match: /trad|merchant|broker|factor|deal|grocer|shop|peddl|market|sell|monger|vendor|store|barber|hairdress|laund|station|mechanic|goods/, goods: ["grain", "salt", "oil", "light", "tobacco"] },
+  { id: "general", label: "Shop", match: /trad|merchant|broker|factor|deal|grocer|shop|peddl|market|sell|monger|vendor|store|barber|hairdress|laund|station|mechanic|goods/, fixture: ["sacks", "jars", "basket", "crate"], goods: ["grain", "salt", "oil", "light", "tobacco"] },
 ];
 const BY_GOOD: Record<string, string> = {
   bread: "bread", meat: "meat", fish: "fish", ironwork: "tools", timber: "timber", pots: "pots",
@@ -140,11 +140,17 @@ function servingHouse(home: InteriorProfile, kind: ShopKind, site: { lon: number
   return profile;
 }
 
+export function shopTool(bench?: string): Kind | undefined {
+  if (bench === "dye-vats") return "vat";
+  if (bench?.includes("loom")) return "loom";
+  if (bench === "workbench" || bench === "press") return "fixture";
+}
+
 export function shopFor(home: InteriorProfile, kind: ShopKind, site: { lon: number; lat: number; year: number }, bench?: string): InteriorProfile {
   if (kind.serves) return servingHouse(home, kind, site);
   const form = counterForm(site.lon, site.lat, site.year);
   const fixture = kind.id === "bread" ? breadFixture(site, bench) : bench === "press" ? "press" : undefined;
-  const tool: Kind | undefined = bench?.includes("loom") ? "loom" : bench === "workbench" || bench === "press" ? "fixture" : undefined;
+  const tool = shopTool(bench);
   const figure = shopFigure(kind, site);
   // The fitted shops (`FITS`): a Roman bar, and the grocer of packets and tins.
   const stock = form === "taberna" && (kind.id === "drink" || kind.id === "tea")
@@ -152,12 +158,27 @@ export function shopFor(home: InteriorProfile, kind: ShopKind, site: { lon: numb
     : kind.id === "pet" || kind.id === "music" || (kind.id === "grocery" && site.year < 1890)
       ? "general"
       : kind.id;
-  const key = `${home.id}:${kind.id}:${stock}:${form}:${fixture ?? ""}:${tool ?? ""}:${figure ?? ""}`;
+  const wood = stock === "bread" && !fixture && site.year < 1900;
+  const glazed = home.windowStyle === "shutter" && site.year >= 1700, clock = site.year >= 1650;
+  const key = `${home.id}:${kind.id}:${stock}:${form}:${fixture ?? ""}:${tool ?? ""}:${figure ?? ""}:${glazed}:${clock}:${wood}`;
   const known = shops.get(key);
   if (known) return known;
+  const furnish: Kind[] = FITS[stock] ? [] : [...(kind.fixture ?? [])];
+  if (tool && !furnish.includes(tool)) furnish.unshift(tool);
+  if (tool === "vat") furnish.splice(1, 0, "basin", "potrack");
+  if (wood) furnish.push("firewood");
+  const mat = form === "platform" && ["cloth", "tea", "general", "books", "fine"].includes(stock);
+  if (mat || (home.furnish.includes("rug") && !tool && !kind.fixture?.includes("fixture") && !furnish.includes("throw"))) furnish.push("rug");
+  if (stock === "cloth") furnish.push("tapestry");
+  else if (stock === "bread" || stock === "tools" || stock === "timber") furnish.push("pegs");
+  if (figure) furnish.push("effigy");
+  if (clock) furnish.push("clock");
+  furnish.push(...Array<"frame">(FITS[stock]?.hung.length ?? 1).fill("frame"));
+  if (!FITS[stock]) furnish.push(home.furnish.includes("lantern") ? "lantern" : "lamp");
+  furnish.push("plant", "chest");
   const shop: RoomTemplate = {
     id: "shop",
-    label: kind.label,
+    label: tool === "vat" ? "Dyehouse" : kind.label,
     role: "entry",
     program: "shop",
     size: [12, 9],
@@ -165,10 +186,10 @@ export function shopFor(home: InteriorProfile, kind: ShopKind, site: { lon: numb
     fire: "none",
     sleep: "none",
     // Glazed sashes in the shop, wherever the house still has shutters, from the eighteenth century.
-    ...(home.windowStyle === "shutter" && site.year >= 1700 ? { windowStyle: "glazed" as const } : {}),
-    furnish: [...(tool && !kind.fixture?.includes(tool) ? [tool] : []), ...(kind.fixture ?? []), ...(figure ? ["effigy" as const] : []), ...Array<"frame">(FITS[stock]?.hung.length ?? 1).fill("frame"), ...(site.year >= 1650 ? ["clock" as const] : []), "plant", "chest"],
-    styles: { stock, shopcounter: form, ...(fixture ? { fixture } : {}), ...(figure ? { effigy: figure } : {}) },
-    clutter: [],
+    ...(glazed ? { windowStyle: "glazed" as const } : {}),
+    furnish,
+    styles: { stock, shopcounter: form, ...(mat && !home.styles?.rug ? { rug: "reed" } : {}), ...(fixture ? { fixture } : {}), ...(tool === "vat" ? { vat: "dyevat" } : {}), ...(figure ? { effigy: figure } : {}) },
+    clutter: stock === "cloth" ? ["cloth", "yarn"] : stock === "pots" ? ["shards"] : stock === "bread" ? ["grain"] : [],
   };
   const rooms = (home.rooms ?? [{ id: "home", label: home.label, role: "hall" as const, size: home.size, shapes: home.shapes }])
     .map((r) => {

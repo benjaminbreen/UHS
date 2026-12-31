@@ -257,6 +257,15 @@ describe("diorama view", () => {
       expect(furnish(s.q, { ...p, styles: { ...p.styles, fixture } }).fires.length).toBe(fixture === "tannur" ? 1 : 0);
     expect(furnish({ ...s.q, item: "quirk:birdcage" }, p).fires).toHaveLength(0);
   });
+  it("hangs dyed cloth on the working dyehouse rack", () => {
+    const layout = buildInterior({ id: "t-dyer", name: "Dyer's workshop", access: "public", claim: "landscape" } as Place,
+      { lon: 135.7, lat: 35, year: 1350, settlement: "city" }, { bench: "wash-tub" });
+    expect(layout.plan.rooms[0].vatDyes).toHaveLength(1);
+    const rack = layout.furniture.find(f => f.def === "room-potrack")!;
+    const q = layout.props[rack.propId];
+    expect(furnish(q, layout.plan.rooms[q.room ?? 0]).wool.length).toBeGreaterThan(0);
+    finite(buildRoom(layout).group);
+  });
   it("furnishes a room with every kind of piece", () => {
     const kinds: Kind[] = ["door", "window", "hearth", "shelf", "tapestry", "pegs", "plates", "map", "shrine", "horns", "dresser", "loom", "spinwheel", "basket", "bolts", "vat", "counter", "jars", "crate", "sacks", "throw", "claybin", "potrack", "desk", "scrolls", "firewood", "broom", "bed", "mat", "boxbed", "chest", "table", "stool", "lowtable", "cushions", "divan", "plant", "lamp", "lantern", "rug", "cat", "nestbox", "roost", "stall", "manger", "firepit", "irori", "brazier", "stove", "pole", "ladder", "quern", "hides", "coolamon", "screen", "fountain", "pack", "armchair", "sofa", "radio", "range", "icebox", "tv", "fridge", "cooker", "sink", "clock", "elevator", "clutter", "frame", "bar", "casks", "bench", "settle", "tankards", "tally", "ledge", "pool", "slab", "basin", "altar", "pew", "prayer", "font", "stock", "shopcounter", "fixture", "anvil", "machine", "furnace", "tapers", "display", "well"];
     const w = 12, d = 9, params = { seed: 1, w, d, wall: "#d7c49e", trim: "#6b4a30", floor: "#c6b07c", wood: "#9a7a52", accent: "#4d6a4a", wallPattern: "mud", floorPattern: "plank" } as RoomParams;

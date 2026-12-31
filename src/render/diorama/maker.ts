@@ -68,7 +68,19 @@ export class Maker {
     this.out.push(sheet(Math.max(8, Math.round(w * 12)), 4, (u, v, out) => { hang(u, v, out); }, (u, v) => C(c).multiplyScalar(1 - 0.22 * v * (0.5 - 0.5 * Math.cos(u * w * 13))), { gloss: 0.08, weave }), sheet(Math.max(8, Math.round(w * 12)), 1, (u, v, out) => { hang(u, 0.84 + v * 0.17, out, 0.006); }, C(edge), { gloss: 0.1, weave: { kind: "diamond", u: Math.round(w * 9), v: 1, ink: C(c).multiplyScalar(0.7) } }));
     return this;
   }
-  sack(s: number, c: Tint, at: P3 = [0, 0, 0], open?: Tint) { this.ball([s, s * 1.02, s * 0.84], c, [at[0], at[1] + s * 0.86, at[2]], 0.08); if (open) this.lathe([[0.62, 0], [0.8, 0.12], [0.74, 0.3], [0.6, 0.26]], C(c).multiplyScalar(1.08), [at[0], at[1] + s * 1.42, at[2]], s, 0.08).ball([s * 0.62, s * 0.2, s * 0.62], open, [at[0], at[1] + s * 1.64, at[2]], 0.1); else this.cone(s * 0.34, s * 0.5, C(c).multiplyScalar(1.1), [at[0], at[1] + s * 1.95, at[2]], { rot: [Math.PI, 0, 0], gloss: 0.08 }).ring(s * 0.19, 0.3, STUFF.rope, [at[0], at[1] + s * 1.76, at[2]]); return this; }
+  sack(s: number, c: Tint, [x, y, z]: P3 = [0, 0, 0], open?: Tint) {
+    const seam = C(c).multiplyScalar(0.66), fold = C(c).multiplyScalar(1.12);
+    this.lathe([[0, 0], [0.76, 0], [0.98, 0.23], [0.99, 0.6], [0.9, 1.06], [0.86, 1.14], [0.89, 1.19], [0.75, 1.46]], seam, [x, y, z], [s, s, s * 0.9], 0.04, c, 14);
+    if (open) {
+      this.lathe([[0.73, 1.4], [0.83, 1.49], [0.83, 1.63], [0.77, 1.72], [0.65, 1.72], [0.6, 1.4]], c, [x, y, z], [s, s, s * 0.9], 0.05, fold, 14)
+        .ball([s * 0.69, s * 0.25, s * 0.62], open, [x, y + s * 1.56, z], 0.07);
+    } else {
+      this.lathe([[0.76, 1.45], [0.56, 1.63], [0.2, 1.78], [0.36, 2.04], [0.31, 2.1], [0.07, 1.85]], c, [x, y, z], s, 0.04, fold, 11)
+        .ring(s * 0.24, 0.31, STUFF.dark, [x, y + s * 1.78, z], undefined, 0.09);
+      if (s > 0.17) this.rod([x, y + 1.8 * s, z + 0.21 * s], [x + s * 0.34, y + 1.5 * s, z + 0.64 * s], s * 0.044, STUFF.rope);
+    }
+    return this;
+  }
   basket(r: number, h: number, c: Tint, at: P3 = [0, 0, 0], fill?: Tint[]) { this.lathe([[0, 0], [r * 0.74, 0], [r * 0.9, h * 0.5], [r, h], [r * 0.9, h], [r * 0.8, h * 0.5]], C(c).multiplyScalar(0.8), at, 1, 0.1, c); for (const k of [0.25, 0.55, 0.96]) this.ring(r * (0.77 + 0.24 * k), 0.09, C(c).multiplyScalar(k > 0.9 ? 1.12 : 0.76), [at[0], at[1] + h * k, at[2]], undefined, 0.1); this.lathe([[0, 0], [r * 0.84, 0]], C(c).multiplyScalar(0.5), [at[0], at[1] + h * 0.7, at[2]], 1, 0); if (fill) this.heap([at[0], at[1] + h * 0.72, at[2]], r * 0.7, r * 0.3, 9, fill); return this; }
   crate(w: number, h: number, d: number, c: Tint, at: P3 = [0, 0, 0], open?: Tint[]) { const [x, y, z] = at, e = C(c).multiplyScalar(0.72); this.box(w, h, d, C(c).multiplyScalar(0.9), [x, y + h / 2, z], { round: 0.04, top: c }); for (const a of [-1, 1]) for (const b of [-1, 1]) this.box(0.07, h * 1.02, 0.07, e, [x + a * (w / 2 - 0.02), y + h / 2, z + b * (d / 2 - 0.02)]); for (const s of [0.12, 0.5, 0.88]) for (const b of [-1, 1]) this.box(w * 1.02, h * 0.2, 0.03, C(c).multiplyScalar(1.02 + s * 0.1), [x, y + h * s, z + b * (d / 2 + 0.004)], { round: 0.2 }); if (open) this.box(w * 0.86, 0.02, d * 0.86, STUFF.soot, [x, y + h + 0.004, z], { gloss: 0 }).heap([x, y + h - 0.04, z], Math.min(w, d) * 0.4, Math.min(w, d) * 0.15, 11, open); return this; }
   barrel(r: number, h: number, c: Tint, at: P3 = [0, 0, 0], hoop: Tint = STUFF.iron) { this.lathe([[0, 0], [r * 0.8, 0], [r, h * 0.5], [r * 0.8, h], [r * 0.72, h], [r * 0.7, h - 0.04], [0, h - 0.04]], C(c).multiplyScalar(0.84), at, 1, 0.3, C(c).multiplyScalar(1.1)); for (const k of [0.1, 0.32, 0.68, 0.9]) this.ring(r * (1.012 - 0.72 * (k - 0.5) ** 2), 0.05, hoop, [at[0], at[1] + h * k, at[2]], undefined, 0.75); return this; }

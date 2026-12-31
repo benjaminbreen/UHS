@@ -189,14 +189,17 @@ Rooms stand open to the camera. Each side of a house is its own piece, and
 on them. Rooms the player is not in fall into shadow (`shared.uRoom`). People are
 drawn at `INDOORS` scale inside, to suit the furniture. Floors are the `FLOORS`
 in `swatch.ts`: unbroken, near-white and low in contrast, coloured by the room.
-Both views use `shopFixture` in `interiors/room.ts` to distinguish a bakehouse
-oven or tannur from a steamer, metate or press. The model uses the same
-oven shapes indoors and outdoors. A bakehouse sets loaves on low displays
-so the oven mouth stays visible. The same loaf appears in a hand and on
-the table.
+Both views read the same furniture positions and states from `WorldScene`.
+In `interiors/room.ts`, `shopFixture` distinguishes a bakehouse oven or tannur
+from a steamer, metate or press. `wornTiles` traces routes from the entrance
+to the working edges of furniture. `workResidue` gives both views the
+position and colour of flour, clay, dye spills and soot. The workstation in
+`content/computers.ts` supplies the dyes used in a vat and on its drying
+rack. The model uses the same oven shapes indoors and outdoors.
 
-Lamplight is a few lines in the shared shader (`clay.ts`), not `PointLight`s, which
-cost half the frame even unlit. Props take their colours from their sprites.
+The shared shader in `clay.ts` uses positive lamp strengths for warm flames
+and negative strengths for steady window light. Furniture and feet share
+one batch of contact shadows. Props take their colours from their sprites.
 
 The scene takes over again, in pixels, wherever there is no model yet: caves,
 sewers, mines, tombs, fairs and ship interiors, and at the wheel of a car or on

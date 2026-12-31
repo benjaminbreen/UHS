@@ -89,7 +89,18 @@ const WEAVE = `
   float fuzz(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(speck(i), speck(i + vec3(1, 0, 0)), f.x), mix(speck(i + vec3(0, 1, 0)), speck(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(speck(i + vec3(0, 0, 1)), speck(i + vec3(1, 0, 1)), f.x), mix(speck(i + vec3(0, 1, 1)), speck(i + vec3(1, 1, 1)), f.x), f.y), f.z); }`;
 export const lampUniforms = { uLamp: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4()) }, uLamps: { value: 0 } };
 export const lampGlsl = `uniform vec4 uLamp[${LAMPS}]; uniform int uLamps;
-  vec3 lamplight(vec3 at, vec3 n, vec3 paint) { vec3 sum = vec3(0.0); for (int i = 0; i < ${LAMPS}; i++) { if (i >= uLamps) break; vec3 l = uLamp[i].xyz - at; float d = length(l), near = max(0.0, 1.0 - d / 6.5); sum += (0.25 + 0.75 * max(0.0, dot(n, (viewMatrix * vec4(l / max(d, 0.001), 0.0)).xyz))) * near * near * uLamp[i].w / (0.55 + d * d * 0.42); } return paint * sum * vec3(1.0, 0.6, 0.27); }`;
+  vec3 lamplight(vec3 at, vec3 n, vec3 paint) {
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < ${LAMPS}; i++) {
+      if (i >= uLamps) break;
+      vec3 l = uLamp[i].xyz - at;
+      float d = length(l), near = max(0.0, 1.0 - d / 6.5);
+      vec3 tint = uLamp[i].w < 0.0 ? vec3(0.63, 0.8, 1.0) : vec3(1.0, 0.6, 0.27);
+      float face = max(0.0, dot(n, (viewMatrix * vec4(l / max(d, 0.001), 0.0)).xyz));
+      sum += tint * (0.25 + 0.75 * face) * near * near * abs(uLamp[i].w) / (0.55 + d * d * 0.42);
+    }
+    return paint * sum;
+  }`;
 type Shader = { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string };
 type Opt = {
   rough?: number; metal?: number; map?: THREE.Texture; normal?: THREE.Texture; normalScale?: number; vertex?: boolean;
