@@ -21,11 +21,11 @@ import {
   styleGroundPixel,
   type GroundMaterial,
 } from "./ground-style";
-import { kerbEdgePixel, rasterStreetTile } from "./street-raster";
+import { kerbEdgePixel, rasterStreetTile, walkKerbPixel } from "./street-raster";
 import { SHADOW } from "./shadow-style";
 import { streetUnionDistance } from "../world/v3/street-geometry";
 import { blacktopPixel } from "./carriageway";
-import { dressedUrban, enclosed, pavingMask, wornEdge, VERGE } from "./paving-edge";
+import { acrossQuayStreet, AROUND, besideWalk, dressedUrban, enclosed, pavingMask, quayStreet, quayStreetMargin, riverWalk, walkMask, wornEdge, VERGE } from "./paving-edge";
 import { dustOf, pavingGrade, pavingStonePixel, stoneUnit } from "./paving-stones";
 import { mottle, shade } from "./palette";
 import { kitGroundPixel, kitPalette, kitSoil, pickKit } from "./ground-kit";
@@ -446,6 +446,12 @@ export function rasterHabitatTile(
         if (road[i + 3]) tile.pixels.set(road.subarray(i, i + 4), i);
       }
   }
+  if (cell.feature === "paving" && cell.waterVisual && (acrossQuayStreet(sample, x + 0.1, y + 0.1) || acrossQuayStreet(sample, x + 0.9, y + 0.9) || acrossQuayStreet(sample, x + 0.9, y + 0.1) || acrossQuayStreet(sample, x + 0.1, y + 0.9)))
+    for (let py = 0; py < 16; py++)
+      for (let px = 0; px < 16; px++) {
+        const n = acrossQuayStreet(sample, x + (px + 0.5) / 16, y + (py + 0.5) / 16);
+        if (n) tile.pixels.set([...pavingStonePixel((x + ox) * 16 + px, (y + oy) * 16 + py, n.streetMaterial ?? "slab", pavingGrade(n.pavement)), 255], (py * 16 + px) * 4);
+      }
   // The tide's mud laps into the shore's own cells along the same line the
   // water tiles draw it to, whatever the beach here is made of.
   const v = cell.waterVisual;
@@ -507,9 +513,12 @@ function bareHabitatTile(
   }
   if (street && (cell.pavement === "apron" || cell.pavement === "stepping") && cell.habitat)
     return apronTile(sample, x, y, ox, oy, art, cell);
-  if (!street && (!cell.habitat || !wornEdge(cell)))
+  if (!street && cell.habitat && quayStreetMargin(sample, x + 0.5, y + 0.5) !== undefined)
+    return apronTile(sample, x, y, ox, oy, art, { ...cell, feature: "paving", pavement: "apron", streetMaterial: "sett" });
+  const line = cell.habitat && walkMask(sample, x, y, ox, oy);
+  if (!line && !street && (!cell.habitat || !wornEdge(cell)))
     return rasterGroundTile(sample, x, y, ox, oy, art, cell);
-  if (!street && enclosed(sample, x, y)) {
+  if (!line && !street && enclosed(sample, x, y)) {
     const n = [sample(x - 1, y), sample(x, y - 1)].find((c) => c?.feature === "paving") ?? ({} as Partial<TopographyCell>),
       pixels = new Uint8ClampedArray(1024);
     for (let py = 0; py < 16; py++)
@@ -520,8 +529,9 @@ function bareHabitatTile(
         );
     return { x, y, pixels };
   }
-  const mask =
-    cell.pavement === "dais" || dressedUrban(sample, x, y)
+  const mask = line
+    ? line.at
+    : cell.pavement === "dais" || dressedUrban(sample, x, y)
       ? undefined
       : pavingMask(sample, x, y, ox, oy);
   if (!mask)
@@ -531,15 +541,23 @@ function bareHabitatTile(
   // The nearest worn neighbour lends a paved cell its ground.
   let under = cell,
     lane: TopographyCell | undefined;
-  for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+  for (const [dx, dy] of AROUND) {
     const n = sample(x + dx, y + dy);
-    if (street && under === cell && n?.habitat && wornEdge(n))
+    if (street && under === cell && n?.habitat && (line ? besideWalk(n) : wornEdge(n)))
       under = { ...cell, feature: undefined, streetMaterial: undefined, pavement: n.pavement, earth: n.earth, surface: n.surface, habitat: cell.habitat ?? n.habitat };
     if (!street && !lane && n?.feature === "paving") lane = n;
   }
   if (street && under === cell) return rasterStreetTile(sample, x, y, ox, oy);
-  const top = street ? rasterStreetTile(sample, x, y, ox, oy).pixels : undefined;
-  const tile = rasterGroundTile(sample, x, y, ox, oy, art, under);
+  if (line) lane = line.stone;
+  const top = street ? rasterStreetTile(sample, x, y, ox, oy).pixels
+    // The walk's own paving, carried into the ground its edge crosses.
+    : line ? rasterStreetTile((qx, qy) => (qx === x && qy === y ? { ...line.stone, waterVisual: { ...cell.waterVisual!, embanked: true } } : sample(qx, qy)), x, y, ox, oy).pixels
+    : undefined;
+  const bare: TopographySample = (qx, qy) => {
+    const n = sample(qx, qy);
+    return riverWalk(n) ? { ...n!, feature: undefined, streetMaterial: undefined, pavement: under.pavement, earth: under.earth, surface: under.surface } : n;
+  };
+  const tile = rasterGroundTile(line ? bare : sample, x, y, ox, oy, art, under);
   const pixels = tile.pixels;
   const { soilPalette: soil } = habitatRamps(under.habitat!, art);
   const loose = street ? cell.streetMaterial : lane?.streetMaterial;
@@ -549,6 +567,15 @@ function bareHabitatTile(
     for (let px = 0; px < 16; px++) {
       const i = (py * 16 + px) * 4,
         d = mask(px, py);
+      if (line?.kerbed) {
+        if (d >= 0) pixels.set(top!.subarray(i, i + 4), i);
+        if (d < 4 && d > -10) {
+          const nx = mask(px - 1, py) - mask(px + 1, py), ny = mask(px, py - 1) - mask(px, py + 1), n = Math.hypot(nx, ny) || 1;
+          const kerb = walkKerbPixel(d, nx / n, ny / n, gx + px, gy + py, pixels.subarray(i, i + 3) as unknown as number[]);
+          if (kerb) pixels.set([kerb[0], kerb[1], kerb[2]], i);
+        }
+        continue;
+      }
       if (d >= 0) {
         if (top) {
           pixels.set(top.subarray(i, i + 4), i);
@@ -693,10 +720,13 @@ function apronTile(
   // and blended so the loss grades across the cell instead of by cell.
   const bare = (dx: number, dy: number) => (sample(x + dx, y + dy)?.feature === "paving" ? 0 : 1);
   const w = bare(-1, 0), e = bare(1, 0), n = bare(0, -1), s = bare(0, 1);
+  const quay = quayStreet(sample(x, y)) || quayStreetMargin(sample, x + 0.5, y + 0.5) !== undefined;
   const gone = (wx: number, wy: number) => {
     const u = (wx - gx) / 15,
       v = (wy - gy) / 15;
-    const loss = 0.1 + 0.58 * Math.max(w * (1 - u), e * u, n * (1 - v), s * v) ** 2;
+    const inside = quay ? quayStreetMargin(sample, x + (wx - gx + 0.5) / 16, y + (wy - gy + 0.5) / 16) : undefined;
+    const loss = inside === undefined ? 0.1 + 0.58 * Math.max(w * (1 - u), e * u, n * (1 - v), s * v) ** 2
+      : inside < 0 ? 1 : 0.02 + 0.6 * Math.max(0, 1 - inside * 1.4) ** 2;
     return stoneUnit(wx, wy, material) < loss;
   };
   for (let py = 0; py < 16; py++)

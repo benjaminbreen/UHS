@@ -2,7 +2,6 @@ import { describeAdornment, type WearSlot } from "../core/character";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import {
-  Amphora,
   BarChart3,
   BedDouble,
   BookOpen,
@@ -14,32 +13,23 @@ import {
   Moon,
   Sprout,
   Users,
-  Cog,
-  Compass,
   Crosshair,
-  Fish,
-  Grid2x2,
   Hammer,
   Hand,
-  Heart,
   Home,
   Leaf,
   MessageCircle,
-  Mountain,
   Package,
   Rabbit,
-  Sailboat,
-  Scissors,
-  ScrollText,
   ShoppingBag,
   Soup,
-  TreePine,
   Waves,
-  Wheat,
   X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { CharacterSprite, npcFacing } from "./CharacterSprite";
+import { abilityIcons, abilityTip, HOUSE_EVENTS, OBSERVANCE, PowerIcon, PowerName, roleOf, type HouseholdGroup, type HouseholdRow } from "./character-parts";
+import { ProfileScreen, type ProfileTab } from "./ProfileScreen";
 import { accentFor, patternFor, sceneFor } from "./culture-theme";
 import { ItemIcon, timeLabel } from "./components";
 import { ItemInspect } from "./ItemInspect";
@@ -59,10 +49,7 @@ import {
   beliefsForActor,
   wikiFor,
 } from "../content/beliefs";
-import { glyphForPower } from "../content/beliefs/icons";
 import { hopeFor } from "../content/beliefs/afterlife";
-import { deityIconFor } from "../content/beliefs/deity-icons";
-import { GlyphIcon } from "./GlyphIcon";
 import { stanceIcon } from "./StanceIcon";
 import { useWikiSummary } from "./useWikiSummary";
 import { outlookOf, outlookSentence, shortLabel } from "../core/outlook";
@@ -78,7 +65,7 @@ import {
   rarityLabels,
   rarityOf,
 } from "../content/characters/wardrobe/cloth";
-import type { Actor, HouseholdEvent, PlayerCommand } from "../core/types";
+import type { Actor, PlayerCommand } from "../core/types";
 import type { StationActivity } from "../core/itinerary";
 import type { PersonalBelief } from "../content/beliefs";
 import type { Power, RelationKind } from "../content/beliefs/types";
@@ -110,29 +97,6 @@ const conditionIcons: Record<string, LucideIcon> = {
   thirsty: Droplet,
 };
 
-const icons: Record<string, LucideIcon> = {
-  Amphora,
-  Cog,
-  Compass,
-  Crosshair,
-  Fish,
-  Grid2x2,
-  Hammer,
-  Heart,
-  Home,
-  Leaf,
-  Mountain,
-  Package,
-  Rabbit,
-  Sailboat,
-  Scissors,
-  ScrollText,
-  ShoppingBag,
-  Soup,
-  TreePine,
-  Waves,
-  Wheat,
-};
 const relationLabels: Record<string, string> = {
   partner: "partner",
   parent: "parent",
@@ -142,25 +106,6 @@ const relationLabels: Record<string, string> = {
   "child-in-law": "child-in-law",
   "ritual-kin": "kin by ceremony",
 };
-type HouseholdRow = {
-  person: Actor;
-  note: string;
-  isSelf: boolean;
-  isHead: boolean;
-};
-type HouseholdGroup = { label: string; rows: HouseholdRow[] };
-
-function roleOf(person: Actor): string {
-  if (person.age !== undefined && person.age < 2) return "Infant";
-  if (person.age !== undefined && person.age < 14) return "Child";
-  return (
-    person.origin?.roleLabel ??
-    (person.origin
-      ? (livelihoodById(person.origin.livelihood)?.label ?? person.role)
-      : person.role)
-  );
-}
-
 /* Groups the roof-sharers the way a household reads from the inside: the couple
  * at its head, then the generation above, then the children. */
 function groupHousehold(
@@ -243,9 +188,6 @@ function groupHousehold(
   return { groups, hidden };
 }
 
-const abilityTip = (stat: string, rank: number) =>
-  `${["Learning", "Practised", "Expert"][Math.max(0, Math.min(2, rank - 1))]}. Leans on ${stat}.`;
-
 const Pips = ({ rank, tone }: { rank: number; tone: string }) => (
   <span className="pips" data-tone={tone} aria-label={`${rank} of 3`}>
     {[1, 2, 3].map((i) => (
@@ -254,56 +196,12 @@ const Pips = ({ rank, tone }: { rank: number; tone: string }) => (
   </span>
 );
 
-function PowerIcon({
-  power,
-  large = false,
-}: {
-  power: Power;
-  large?: boolean;
-}) {
-  const source = deityIconFor(power.name);
-  return source ? (
-    <img
-      className="deity-icon"
-      src={source}
-      alt=""
-      width={large ? 96 : 64}
-      height={large ? 96 : 64}
-    />
-  ) : (
-    <GlyphIcon
-      glyph={glyphForPower(power)}
-      rank={power.rank}
-      scale={large ? 6 : 4}
-    />
-  );
-}
-
 type PowerNode = {
   power: Power;
   x: number;
   y: number;
   tier: "primary" | "secondary";
 };
-
-const OBSERVANCE: Record<PersonalBelief["observance"], string> = {
-  devout: "keeps the faith devoutly",
-  regular: "keeps the observances regularly",
-  occasional: "keeps the observances now and then",
-  indifferent: "pays the observances little mind",
-};
-
-/** A reconstructed name's asterisk, drawn in a face that has one. */
-function PowerName({ name }: { name: string }) {
-  return name.startsWith("*") ? (
-    <>
-      <span className="reconstructed" title="Reconstructed name">*</span>
-      {name.slice(1)}
-    </>
-  ) : (
-    <>{name}</>
-  );
-}
 
 export function beliefHierarchy(belief: PersonalBelief) {
   const featured = belief.system.powers
@@ -339,7 +237,7 @@ export function beliefHierarchy(belief: PersonalBelief) {
   const positions = new Map(nodes.map((node) => [node.power.name, node]));
   // Map units: the 268px map is 300 tall, so these clear the boxes (120 and 112px).
   const edge = (node: PowerNode) => (node.tier === "primary" ? node.y + 68 : node.y - 63);
-  const edges: { key: string; kind: RelationKind | "tier"; path: string }[] =
+  const edges: { key: string; kind: RelationKind | "tier"; path: string; from: string; to: string }[] =
     nodes.flatMap((node) =>
       (node.power.relations ?? []).flatMap((relation) => {
         const target = positions.get(relation.of);
@@ -359,6 +257,8 @@ export function beliefHierarchy(belief: PersonalBelief) {
           {
             key: `${node.power.name}-${relation.kind}-${target.power.name}`,
             kind: relation.kind,
+            from: node.power.name,
+            to: target.power.name,
             path: `M ${node.x} ${startY} V ${midY} H ${target.x} V ${endY}`,
           },
         ];
@@ -382,6 +282,8 @@ export function beliefHierarchy(belief: PersonalBelief) {
       edges.push({
         key: `${parent.power.name}-tier-${node.power.name}`,
         kind: "tier",
+        from: parent.power.name,
+        to: node.power.name,
         path: `M ${parent.x} ${edge(parent)} V ${midY} H ${node.x} V ${edge(node)}`,
       });
     }
@@ -522,21 +424,6 @@ function Equipment({
   );
 }
 
-const HOUSE_EVENTS: Record<HouseholdEvent["kind"], string> = {
-  wed: "A wedding",
-  born: "A birth",
-  died: "A death",
-  left: "Left the household",
-  joined: "Joined the household",
-  built: "The house was built",
-  inherited: "The house was inherited",
-  moved: "The household moved",
-  fire: "A fire",
-  "good-year": "A good year",
-  "bad-year": "A hard year",
-  robbed: "Robbed",
-};
-
 /** One person's past on its own sheet, over whatever opened it. */
 export function LifeStorySheet({ runtime, actor, onClose }: { runtime: Runtime; actor: Actor; onClose: () => void }) {
   const subscribe = useCallback((listener: () => void) => runtime.lives.subscribe(listener), [runtime]);
@@ -646,6 +533,8 @@ export function CharacterPanel({
   onAction,
   onSelect,
   onTask,
+  fresh = false,
+  solid = false,
 }: {
   runtime: Runtime;
   actorId: string;
@@ -653,10 +542,11 @@ export function CharacterPanel({
   onAction: (command: PlayerCommand) => void;
   onSelect: (id: string) => void;
   onTask?: (task: TaskSource) => void;
+  /** The New layout, and whether its figure is the 3D view's. */
+  fresh?: boolean;
+  solid?: boolean;
 }) {
-  const [tab, setTab] = useState<
-    "profile" | "household" | "stats" | "beliefs" | "ideology"
-  >("profile");
+  const [tab, setTab] = useState<ProfileTab>("profile");
   const [selectedStanceId, setSelectedStanceId] = useState<string | undefined>(
     undefined,
   );
@@ -825,18 +715,235 @@ export function CharacterPanel({
           ? "worried"
           : "neutral";
 
-  return (
-    <div
-      className="character-panel"
-      data-tab={tab}
-      style={
-        {
-          "--panel-scene": `url("${tab === "beliefs" ? `/backdrops/${hopeFor(belief.system)}` : sceneFor(culture, pack.setting?.year)}")`,
-          "--culture-accent": accentFor(culture),
-          "--culture-pattern": patternFor(culture),
-        } as CSSProperties
+  const dayList = plan.length > 0 ? (
+    <ol className="day-plan">
+      {plan.map((entry, i) => {
+        const Icon = dayIcons[entry.activity] ?? Hand;
+        const next =
+          entry.state === "later" &&
+          !plan.some((e, j) => j < i && e.state === "later");
+        const doing = doings.get(entry.label);
+        return (
+          <li
+            key={entry.label}
+            data-state={entry.state}
+            data-activity={entry.activity}
+            title={doing?.note}
+            data-open={onTask ? true : undefined}
+            role={onTask ? "button" : undefined}
+            tabIndex={onTask ? 0 : undefined}
+            onClick={() => onTask?.({ kind: "plan", actorId: actor.id, label: entry.label, activity: entry.activity, minute: entry.minute })}
+            onKeyDown={(e) => {
+              if (onTask && (e.key === "Enter" || e.key === " ")) {
+                e.preventDefault();
+                onTask({ kind: "plan", actorId: actor.id, label: entry.label, activity: entry.activity, minute: entry.minute });
+              }
+            }}
+          >
+            <Icon size={22} />
+            <time>{timeLabel(entry.minute * 60)}</time>
+            <span>
+              {entry.label}
+              {doing && <small className="day-evidence">{doing.evidence}</small>}
+            </span>
+            <em>
+              {entry.state === "now"
+                ? "now"
+                : entry.state === "done"
+                  ? "done"
+                  : next
+                    ? "next"
+                    : "later"}
+            </em>
+          </li>
+        );
+      })}
+      {errands.map((g) => (
+        <li key={g.id} data-state={g.done ? "done" : "later"} data-activity="visit" data-open={onTask ? true : undefined} role={onTask ? "button" : undefined} tabIndex={onTask ? 0 : undefined} onClick={() => onTask?.({ kind: "goal", id: g.id })}
+          onKeyDown={(e) => {
+            if (onTask && (e.key === "Enter" || e.key === " ")) {
+              e.preventDefault();
+              onTask({ kind: "goal", id: g.id });
+            }
+          }}>
+          <Hand size={22} />
+          <time>today</time>
+          <span>{g.text}</span>
+          <em>{g.done ? "done" : ""}</em>
+        </li>
+      ))}
+    </ol>
+  ) : (
+    <ol className="day-plan">
+      {[...state.events]
+        .reverse()
+        .slice(0, 4)
+        .map((e) => (
+          <li key={e.id} data-state="done">
+            <Moon size={17} />
+            <time>{timeLabel(e.time)}</time>
+            <span>{e.text}</span>
+          </li>
+        ))}
+    </ol>
+  );
+  const equipment = (
+    <Equipment
+      runtime={runtime}
+      hand={hand}
+      worn={actor.worn ?? {}}
+      wearing={actor.appearance?.wearing}
+      dragging={dragging}
+      onEquip={(item, slot) =>
+        isPlayer &&
+        runtime.command(
+          slot === "hand"
+            ? { type: "hold", item }
+            : { type: "wear", item },
+        )
       }
+      onClear={(slot) =>
+        isPlayer &&
+        runtime.command(
+          slot === "hand"
+            ? { type: "stow" }
+            : { type: "remove", slot: slot as WearSlot },
+        )
+      }
+    />
+  );
+  const handActions = isPlayer && hand && (
+    <div className="hand-actions">
+      <span>{hand.name}</span>
+      <button onClick={() => runtime.command({ type: "stow" })}>
+        Put away
+      </button>
+      {inHand && (
+        <button onClick={() => runtime.command({ type: "drop" })}>
+          Set down
+        </button>
+      )}
+    </div>
+  );
+  const belongings = (
+    <>
+      <ul className="belongings">
+        {goods.map(([id, n]) => (
+          <li key={id}>
+            <button
+              aria-pressed={(shown ?? goods[0]?.[0]) === id}
+              draggable={isPlayer}
+              onDragStart={(e) => {
+                e.dataTransfer.setData("text/plain", id);
+                setDragging(id);
+              }}
+              onDragEnd={() => setDragging(undefined)}
+              onClick={() =>
+                (shown ?? goods[0]?.[0]) === id
+                  ? setInspecting(id)
+                  : setShown(id)
+              }
+              onDoubleClick={() => setInspecting(id)}
+              title="Click again to inspect"
+            >
+              <ItemIcon id={id} sprite={runtime.item(id)?.sprite} scale={3} />
+              {n > 1 && <b>×{n}</b>}
+            </button>
+          </li>
+        ))}
+        {Array.from(
+          { length: (3 - (goods.length % 3)) % 3 || (goods.length ? 0 : 3) },
+          (_, i) => (
+            <li key={`empty-${i}`} className="empty" aria-hidden="true" />
+          ),
+        )}
+      </ul>
+      <div className="belonging-note">
+        {shownId && rarityFor(shownId) !== "common" && (
+          <b
+            className="rarity"
+            style={{ color: rarityColors[rarityFor(shownId)] }}
+          >
+            {rarityLabels[rarityFor(shownId)]}
+          </b>
+        )}
+        <strong>
+          {goods.length
+            ? (runtime.item(shown ?? goods[0][0])?.name ?? "")
+            : "Carries nothing."}
+        </strong>
+        {goods.length > 0 && (
+          <span>{runtime.item(shown ?? goods[0][0])?.description}</span>
+        )}
+        {shownDef && (
+          <button className="wear-action" onClick={() => setInspecting(shownId)}>
+            Inspect
+          </button>
+        )}
+        {isPlayer && equipAction && (
+          <button
+            className="wear-action"
+            onClick={() => runtime.command(equipAction.command)}
+          >
+            {equipAction.label}
+          </button>
+        )}
+      </div>
+    </>
+  );
+  const availableList = (
+    <ul className="available">
+      {available.map((a, i) => (
+        <li key={i}>
+          <button
+            disabled={!a.enabled}
+            title={a.reason}
+            onClick={() => {
+              onAction(a.command);
+              onClose();
+            }}
+          >
+            {a.command.type === "trade" ? (
+              <ShoppingBag size={14} />
+            ) : a.label.includes("Talk") ? (
+              <MessageCircle size={14} />
+            ) : (
+              <Hand size={14} />
+            )}
+            {a.label}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+  const talk = reputation(state).length ? (
+    <ul className="reputation">
+      {reputation(state).slice(0, 5).map((r) => (
+        <li key={r.what} data-tone={r.tone < 0 ? "ill" : "good"}>
+          You {r.what}
+          <small> · {r.people} {r.people === 1 ? "person has" : "people have"} heard</small>
+        </li>
+      ))}
+    </ul>
+  ) : (
+    <p className="character-about">Nobody here is talking about you yet.</p>
+  );
+  const followDay = follow && (
+    <button
+      className="follow-day"
+      disabled={!follow.enabled}
+      title={follow.reason}
+      onClick={() => {
+        onAction(follow.command);
+        onClose();
+      }}
     >
+      <i />
+      Follow {actor.name.split(" ")[0]}'s day
+    </button>
+  );
+  const sheets = (
+    <>
       {inspecting && runtime.item(inspecting) && (
         <ItemInspect
           id={inspecting}
@@ -864,6 +971,66 @@ export function CharacterPanel({
         />
       )}
       {reading && <LifeStorySheet runtime={runtime} actor={actor} onClose={() => setReading(false)} />}
+    </>
+  );
+  const doing = livelihood?.activity ?? `${they} ${isPlayer ? "keep" : "keeps"} to the day's work.`;
+  if (fresh)
+    return (
+      <>
+        {sheets}
+        <ProfileScreen
+          runtime={runtime}
+          actor={actor}
+          solid={solid}
+          tab={tab}
+          onTab={setTab}
+          doing={doing}
+          stats={stats}
+          abilities={held}
+          household={household}
+          groups={householdView?.groups ?? []}
+          hidden={householdView?.hidden ?? 0}
+          houseFacts={householdStats}
+          ties={members}
+          noHousehold={actor.identity?.household ? householdLine(state, actor) : `No household is recorded for ${actor.name}.`}
+          belief={belief}
+          hierarchy={hierarchy}
+          power={selectedPower}
+          onPower={setSelectedPowerName}
+          outlook={outlook.stances.length ? outlookSentence(outlook) : undefined}
+          stances={outlook.stances}
+          stance={stance}
+          onStance={setSelectedStanceId}
+          excerpt={excerpt ?? undefined}
+          saying={sayingFor(stats, pack.setting?.year, random(seed, "saying", actor.id))}
+          dayList={plan.length > 0 || isPlayer ? dayList : undefined}
+          equipment={equipment}
+          handActions={handActions}
+          belongings={belongings}
+          available={inspection && available.length > 0 ? availableList : undefined}
+          talk={isPlayer ? talk : undefined}
+          lifeLink={lifeLink}
+          followDay={followDay}
+          onSelect={onSelect}
+          onClose={onClose}
+          sheetOpen={!!inspecting || reading}
+        />
+      </>
+    );
+
+  return (
+    <div
+      className="character-panel"
+      data-tab={tab}
+      style={
+        {
+          "--panel-scene": `url("${tab === "beliefs" ? `/backdrops/${hopeFor(belief.system)}` : sceneFor(culture, pack.setting?.year)}")`,
+          "--culture-accent": accentFor(culture),
+          "--culture-pattern": patternFor(culture),
+        } as CSSProperties
+      }
+    >
+      {sheets}
       <i className="culture-strip" aria-hidden="true" />
       <header className="character-header">
         <span className="header-avatar" aria-hidden="true">
@@ -950,26 +1117,12 @@ export function CharacterPanel({
             <p className="character-quote">
               &ldquo;{sayingFor(stats, pack.setting?.year, random(seed, "saying", actor.id))}&rdquo;
             </p>
-            {follow && (
-              <button
-                className="follow-day"
-                disabled={!follow.enabled}
-                title={follow.reason}
-                onClick={() => {
-                  onAction(follow.command);
-                  onClose();
-                }}
-              >
-                <i />
-                Follow {actor.name.split(" ")[0]}'s day
-              </button>
-            )}
+            {followDay}
           </aside>
           <div className="character-main">
             <h3 className="eyebrow">Currently</h3>
             <h1>
-              {livelihood?.activity ??
-                `${they} ${isPlayer ? "keep" : "keeps"} to the day's work.`}
+              {doing}
             </h1>
             <p className="summary">
               {[
@@ -983,78 +1136,7 @@ export function CharacterPanel({
             {lifeLink}
             <div className="panel-card">
               <h3>Today</h3>
-              {plan.length > 0 ? (
-                <ol className="day-plan">
-                  {plan.map((entry, i) => {
-                    const Icon = dayIcons[entry.activity] ?? Hand;
-                    const next =
-                      entry.state === "later" &&
-                      !plan.some((e, j) => j < i && e.state === "later");
-                    const doing = doings.get(entry.label);
-                    return (
-                      <li
-                        key={entry.label}
-                        data-state={entry.state}
-                        data-activity={entry.activity}
-                        title={doing?.note}
-                        data-open={onTask ? true : undefined}
-                        role={onTask ? "button" : undefined}
-                        tabIndex={onTask ? 0 : undefined}
-                        onClick={() => onTask?.({ kind: "plan", actorId: actor.id, label: entry.label, activity: entry.activity, minute: entry.minute })}
-                        onKeyDown={(e) => {
-                          if (onTask && (e.key === "Enter" || e.key === " ")) {
-                            e.preventDefault();
-                            onTask({ kind: "plan", actorId: actor.id, label: entry.label, activity: entry.activity, minute: entry.minute });
-                          }
-                        }}
-                      >
-                        <Icon size={22} />
-                        <time>{timeLabel(entry.minute * 60)}</time>
-                        <span>
-                          {entry.label}
-                          {doing && <small className="day-evidence">{doing.evidence}</small>}
-                        </span>
-                        <em>
-                          {entry.state === "now"
-                            ? "now"
-                            : entry.state === "done"
-                              ? "done"
-                              : next
-                                ? "next"
-                                : "later"}
-                        </em>
-                      </li>
-                    );
-                  })}
-                  {errands.map((g) => (
-                    <li key={g.id} data-state={g.done ? "done" : "later"} data-activity="visit" data-open={onTask ? true : undefined} role={onTask ? "button" : undefined} tabIndex={onTask ? 0 : undefined} onClick={() => onTask?.({ kind: "goal", id: g.id })}
-                      onKeyDown={(e) => {
-                        if (onTask && (e.key === "Enter" || e.key === " ")) {
-                          e.preventDefault();
-                          onTask({ kind: "goal", id: g.id });
-                        }
-                      }}>
-                      <Hand size={22} />
-                      <time>today</time>
-                      <span>{g.text}</span>
-                      <em>{g.done ? "done" : ""}</em>
-                    </li>
-                  ))}
-                </ol>
-              ) : (
-                <ol className="day-plan">
-                  {[...state.events]
-                    .reverse()
-                    .slice(0, 4)
-                    .map((e) => (
-                      <li key={e.id} data-state="done">
-                        <Moon size={17} />
-                        <time>{timeLabel(e.time)}</time>
-                        <span>{e.text}</span>
-                      </li>
-                    ))}
-                </ol>
-              )}
+              {dayList}
             </div>
             <div className="character-pair">
               <div className="panel-card">
@@ -1070,7 +1152,7 @@ export function CharacterPanel({
                 <h3>Abilities</h3>
                 <ul className="ability-list">
                   {held.map(({ ability, rank }) => {
-                    const Icon = icons[ability.icon] ?? Hand;
+                    const Icon = abilityIcons[ability.icon] ?? Hand;
                     return (
                       <li key={ability.id} data-tone={ability.stat} data-tip={abilityTip(ability.stat, rank)}>
                         <Icon size={22} />
@@ -1095,18 +1177,7 @@ export function CharacterPanel({
             {isPlayer && (
               <div className="panel-card">
                 <h3>People say</h3>
-                {reputation(state).length ? (
-                  <ul className="reputation">
-                    {reputation(state).slice(0, 5).map((r) => (
-                      <li key={r.what} data-tone={r.tone < 0 ? "ill" : "good"}>
-                        You {r.what}
-                        <small> · {r.people} {r.people === 1 ? "person has" : "people have"} heard</small>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="character-about">Nobody here is talking about you yet.</p>
-                )}
+                {talk}
               </div>
             )}
           </div>
@@ -1145,131 +1216,14 @@ export function CharacterPanel({
               <p>{actor.identity?.household ? householdLine(state, actor) : "No household recorded here."}</p>
             )}
             <h3>Equipped</h3>
-            <Equipment
-              runtime={runtime}
-              hand={hand}
-              worn={actor.worn ?? {}}
-              wearing={actor.appearance?.wearing}
-              dragging={dragging}
-              onEquip={(item, slot) =>
-                isPlayer &&
-                runtime.command(
-                  slot === "hand"
-                    ? { type: "hold", item }
-                    : { type: "wear", item },
-                )
-              }
-              onClear={(slot) =>
-                isPlayer &&
-                runtime.command(
-                  slot === "hand"
-                    ? { type: "stow" }
-                    : { type: "remove", slot: slot as WearSlot },
-                )
-              }
-            />
-            {isPlayer && hand && (
-              <div className="hand-actions">
-                <span>{hand.name}</span>
-                <button onClick={() => runtime.command({ type: "stow" })}>
-                  Put away
-                </button>
-                {inHand && (
-                  <button onClick={() => runtime.command({ type: "drop" })}>
-                    Set down
-                  </button>
-                )}
-              </div>
-            )}
+            {equipment}
+            {handActions}
             <h3>Belongings</h3>
-            <ul className="belongings">
-              {goods.map(([id, n]) => (
-                <li key={id}>
-                  <button
-                    aria-pressed={(shown ?? goods[0]?.[0]) === id}
-                    draggable={isPlayer}
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData("text/plain", id);
-                      setDragging(id);
-                    }}
-                    onDragEnd={() => setDragging(undefined)}
-                    onClick={() =>
-                      (shown ?? goods[0]?.[0]) === id
-                        ? setInspecting(id)
-                        : setShown(id)
-                    }
-                    onDoubleClick={() => setInspecting(id)}
-                    title="Click again to inspect"
-                  >
-                    <ItemIcon id={id} sprite={runtime.item(id)?.sprite} scale={3} />
-                    {n > 1 && <b>×{n}</b>}
-                  </button>
-                </li>
-              ))}
-              {Array.from(
-                { length: (3 - (goods.length % 3)) % 3 || (goods.length ? 0 : 3) },
-                (_, i) => (
-                  <li key={`empty-${i}`} className="empty" aria-hidden="true" />
-                ),
-              )}
-            </ul>
-            <div className="belonging-note">
-              {shownId && rarityFor(shownId) !== "common" && (
-                <b
-                  className="rarity"
-                  style={{ color: rarityColors[rarityFor(shownId)] }}
-                >
-                  {rarityLabels[rarityFor(shownId)]}
-                </b>
-              )}
-              <strong>
-                {goods.length
-                  ? (runtime.item(shown ?? goods[0][0])?.name ?? "")
-                  : "Carries nothing."}
-              </strong>
-              {goods.length > 0 && (
-                <span>{runtime.item(shown ?? goods[0][0])?.description}</span>
-              )}
-              {shownDef && (
-                <button className="wear-action" onClick={() => setInspecting(shownId)}>
-                  Inspect
-                </button>
-              )}
-              {isPlayer && equipAction && (
-                <button
-                  className="wear-action"
-                  onClick={() => runtime.command(equipAction.command)}
-                >
-                  {equipAction.label}
-                </button>
-              )}
-            </div>
+            {belongings}
             {inspection && (
               <>
                 <h3>Available</h3>
-                <ul className="available">
-                  {available.map((a, i) => (
-                    <li key={i}>
-                      <button
-                        disabled={!a.enabled}
-                        title={a.reason}
-                        onClick={() => {
-                          onAction(a.command);
-                          onClose();
-                        }}
-                      >
-                        {a.command.type === "trade" ? (
-                          <ShoppingBag size={14} />
-                        ) : a.label.includes("Talk") ? (
-                          <MessageCircle size={14} />
-                        ) : (
-                          <Hand size={14} />
-                        )}
-                        {a.label}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                {availableList}
               </>
             )}
           </aside>
@@ -1444,7 +1398,7 @@ export function CharacterPanel({
             <h3>What {actor.name.split(" ")[0]} can do</h3>
             <ul className="ability-list wide">
               {held.map(({ ability, rank }) => {
-                const Icon = icons[ability.icon] ?? Hand;
+                const Icon = abilityIcons[ability.icon] ?? Hand;
                 return (
                   <li key={ability.id} data-tone={ability.stat} data-tip={abilityTip(ability.stat, rank)}>
                     <Icon size={16} />

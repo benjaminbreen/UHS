@@ -5344,7 +5344,7 @@ SCALES = {}
 
 
 def register():
-    front_family.register('mod', {k: dict(label=L[1], about=ABOUT[k][1], wall=ABOUT[k][0], roof='flat',
+    front_family.register('mod', {k: dict(painter=L[0], label=L[1], about=ABOUT[k][1], wall=ABOUT[k][0], roof=(ABOUT[k][2:] or ('flat',))[0],
                                           variants=len(L[2]), forms=set(FORMS[k].split()),
                                           **({'scales': SCALES[k]} if k in SCALES else {}))
                                   for k, L in LOOKS.items()}, house)

@@ -43,6 +43,14 @@ export function workerBudget() {
 export const PHONE_QUERY =
   "(max-width: 640px), (pointer: coarse) and (max-width: 1024px)";
 
+/** Screens played with a finger: every phone, and tablets too wide for the phone layout. */
+export const TOUCH_QUERY = "(max-width: 640px), (pointer: coarse)";
+
+/** Whether the touch controls are on right now. */
+export function touchPlay() {
+  return window.matchMedia?.(TOUCH_QUERY).matches ?? false;
+}
+
 /** Whether the phone layout is on right now. */
 export function phoneLayout() {
   return window.matchMedia?.(PHONE_QUERY).matches ?? false;

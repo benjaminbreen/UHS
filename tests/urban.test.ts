@@ -16,6 +16,7 @@ import { streetMix } from "../src/content/settlements/street-looks";
 import { planLot } from "../src/content/settlements/lots";
 import { parkTrees } from "../src/content/settlements/landmark-trees";
 import { tramStyle, tramways } from "../src/content/settlements/streets/trams";
+import { onRailway } from "../src/content/settlements/railways";
 import { TramSim } from "../src/core/trams";
 import trainFrames from "../public/props/trains.json" with { type: "json" };
 import natureFrames from "../src/render/generated/nature-atlas.json" with { type: "json" };
@@ -35,7 +36,7 @@ const flat = () => ({
   kind: "river" as const,
   snow: false,
 });
-function city(seed: string, radius = 74) {
+function city(seed: string, radius = 74, ground: Parameters<typeof planSettlement>[3] = flat) {
   return planSettlement(
     {
       id: "city",
@@ -47,7 +48,7 @@ function city(seed: string, radius = 74) {
     },
     packForSetting(setting),
     seed,
-    flat,
+    ground,
     [],
   );
 }
@@ -638,6 +639,17 @@ it("mixes twentieth-century street looks by place and date", () => {
   expect(singapore(1925)["shophouse-late"]).toBeGreaterThan(singapore(1925).shophouse!);
   expect(singapore(1955)["shophouse-deco"]).toBeGreaterThan(singapore(1955).shophouse!);
   expect(streetMix({ lon: 121.47, lat: 31.23, year: 1930 }, "rowhouse").lilong).toBeGreaterThan(0.5);
+  // South Asian streets of the railway age, by region, until concrete replaced them.
+  const street = (lon: number, lat: number, year: number) => {
+    const mix = streetMix({ lon, lat, year }, "tenement");
+    return Object.entries(mix).sort((a, b) => b[1] - a[1])[0]?.[0];
+  };
+  expect(street(74.85, 12.9, 1921)).toBe("canara");
+  expect(street(72.84, 18.95, 1910)).toBe("chawl");
+  expect(street(74.34, 31.55, 1910)).toBe("bazaar");
+  expect(street(88.36, 22.57, 1900)).toBe("calcutta");
+  expect(street(78.12, 9.93, 1900)).toBe("thinnai");
+  expect(street(77.23, 28.65, 1975)).toBe("delhi");
 });
 
 it("gives open lots a use from the place, inside the lot and drawn", () => {
@@ -758,6 +770,21 @@ it("selects valid regional park flora and replaces downtown kitchen gardens afte
   expect(uses1890.has("garden")).toBe(true);
 });
 
+it("gives trams and trains only to the cities that had them, from the year they did", () => {
+  const at = (query: string) => {
+    const r = resolveSetting(query);
+    if ("error" in r) throw Error(r.error);
+    return r.setting;
+  };
+  for (const q of ["Mangaluru 1921", "Hyderabad 1921", "Lagos 1920", "Venice 1920", "Shanghai 1900", "Bombay 1970"])
+    expect(tramways(at(q)), q).toBe(false);
+  for (const q of ["Houston 1900", "Manaus 1905", "Leipzig 1900"]) expect(tramways(at(q)), q).toBe(true);
+  for (const q of ["Mangaluru 1900", "Kathmandu 1950", "Kabul 1930", "Lhasa 1990", "Reykjavik 1920", "London 1829"])
+    expect(onRailway(at(q)), q).toBe(false);
+  for (const q of ["Mangaluru 1921", "Bombay 1860", "Medina 1912", "Lhasa 2015", "Lyon 1900"]) expect(onRailway(at(q)), q).toBe(true);
+  expect(onRailway(at("Medina 1950"))).toBe(false);
+});
+
 it("selects era-and-region streetcars with baked sprites and runs trams on E-W and N-S corridors", () => {
   const frames = trainFrames.frames as Record<string, unknown>;
   const check = (query: string, first: string, electric: boolean) => {
@@ -775,6 +802,9 @@ it("selects era-and-region streetcars with baked sprites and runs trams on E-W a
     }
   };
   check("Paris 1888", "horse-cream", false);
+  check("Bombay 1890", "horse-cream", false);
+  check("Bombay 1921", "double-crimson", true);
+  check("Karachi 1921", "vintage-green", false);
   check("Buenos Aires 1955", "vintage-crimson", true);
   check("London 1935", "double-crimson", true);
   check("Hong Kong 1965", "double-green", true);
@@ -834,4 +864,14 @@ it("selects era-and-region streetcars with baked sprites and runs trams on E-W a
   const hitEvents = sim2.step(0.1, { people: [{ id: "player", x: hitX, y: hitY, player: true }] });
   expect(hitEvents.some((e) => e.kind === "hit" && e.player)).toBe(true);
   expect(mover.speed).toBe(0);
+});
+
+it("leaves no scraps of ground behind a river walk", () => {
+  const river = (x: number, y: number) => ({ ...flat(), water: Math.abs(x * 0.5 - y + 14) * 0.9 - 5 });
+  const p = city("slanted-river", 48, river);
+  const paved = (k: string) => p.surface.get(k) === "paving", around = (k: string) => { const [x, y] = k.split(",").map(Number); return [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([dx, dy]) => `${x + dx},${y + dy}`); };
+  const walk = [...p.embankment!.keys()].filter(paved);
+  expect(walk.length).toBeGreaterThan(40);
+  const holes = walk.flatMap(around).filter((k) => !paved(k) && !p.embankment!.has(k) && !p.solid.has(k) && p.pavement!.get(k) === "vacant" && around(k).every((n) => paved(n) || p.embankment!.has(n)));
+  expect(holes).toEqual([]);
 });

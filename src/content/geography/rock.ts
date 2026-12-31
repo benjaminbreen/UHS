@@ -24,6 +24,27 @@ const boxes: readonly [Rock, number, number, number, number][] = [
   ["basalt", 36, 6, 42, 14], // Ethiopian highlands
   ["basalt", -7.5, 54.6, -5.5, 55.3], // Antrim
   ["basalt", -18.5, 27.5, -13, 29.5], // Canaries
+  ["basalt", -154.8, -18.2, -147.7, -15.7], // Tahiti and the Society Islands
+  ["basalt", -140.9, -10.7, -138.3, -7.8], // Marquesas
+  ["basalt", -172.9, -14.6, -169.3, -13.3], // Samoa
+  ["basalt", -109.6, -27.3, -109.1, -27], // Rapa Nui
+  ["basalt", 177, -19.3, 180, -16], // Fiji
+  ["basalt", 166.4, -20.3, 170.3, -13], // Vanuatu
+  ["basalt", -31.4, 36.8, -24.9, 39.8], // Azores
+  ["basalt", -17.4, 32.5, -16.2, 33.2], // Madeira
+  ["basalt", -25.5, 14.7, -22.5, 17.3], // Cape Verde
+  ["basalt", -5.9, -16.1, -5.6, -15.8], // St Helena
+  ["basalt", 55.1, -21.5, 57.9, -19.9], // Réunion and Mauritius
+  ["basalt", 43.1, -12.5, 44.6, -11.3], // Comoros
+  ["basalt", -7.8, 61.3, -6.2, 62.5], // Faroes
+  ["basalt", -62.9, 12, -60.8, 17.6], // the volcanic Lesser Antilles
+  ["basalt", 25.3, 36.3, 25.6, 36.5], // Santorini
+  ["basalt", 105.1, -8.9, 116.8, -5.8], // Java, Bali and Lombok
+  ["limestone", -149, -23, -134, -14], // the Tuamotu atolls
+  ["limestone", 72.5, -0.8, 73.8, 7.2], // Maldives
+  ["limestone", -79.4, 20.8, -72.6, 27.4], // Bahamas
+  ["limestone", -59.7, 13, -59.4, 13.4], // Barbados
+  ["limestone", 39, -6.6, 39.9, -4.8], // Zanzibar and Pemba
   ["chalk", -2, 50.5, 1.5, 51.5], // the Channel downs
   ["chalk", 0, 49.3, 2, 50.5], // Normandy
   ["chalk", 12, 54, 14.5, 55.2], // Møn and Rügen

@@ -1083,6 +1083,12 @@ describe("procedural government districts and civic complexes", () => {
     expect(govComplexFor(nanjing, "Small Hamlet", 24, 0.1)).toBeUndefined();
     expect(govComplexFor(probe("Ur", -3600, 46.1, 30.96, "north-african-west-asian"), "Ur", 90, 0.1)).toBeUndefined();
 
+    // A British Indian district town has a collectorate; a prince's capital keeps its court.
+    const raj = (name: string, lon: number, lat: number, year = 1921) => govComplexFor(probe(name, year, lon, lat, "south-asian"), name, 100, 0.2);
+    expect(raj("Mangalore", 74.85, 12.9)).toMatchObject({ tier: "provincial", heroName: "Collector's Office", spec: { id: "civic-colonial" } });
+    expect(raj("Hyderabad", 78.47, 17.38)?.spec.id).toBe("imperial-divan");
+    expect(raj("Delhi", 77.23, 28.65, 1650)).toMatchObject({ tier: "capital", spec: { id: "imperial-divan" } });
+
     // Era-scoped civic stations resolve across antiquity and modern times.
     expect(computerModel("govarchive", { lon: 32.6, lat: 25.7, year: -1350 }).shell).toBe("govarchive");
     expect(computerModel("govassembly", { lon: -77.0, lat: 38.9, year: 1920 }).shell).toBe("govassembly");

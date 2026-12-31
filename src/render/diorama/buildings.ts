@@ -1,0 +1,50 @@
+import * as THREE from "three";
+import type { Place } from "../../core/types";
+import { buildingModel } from "../../content/graphics/models";
+import { raise, type Site } from "./assemble";
+import { BAZAARS } from "./bazaars";
+import { HALLS } from "./halls";
+import { HUTS } from "./huts";
+import { Works, type Kit } from "./kit";
+import { MONUMENTS } from "./monuments";
+import { hash, seedOf } from "./pixels";
+import { styleFor } from "./traditions";
+import { WORKSITES } from "./worksites";
+
+/** Models in memory, longest unused first. One dropped while still in view is sent to the GPU again. */
+const kits = new Map<string, Kit>(), MOST = 140;
+const TURNS: Record<string, number> = { south: 0, east: Math.PI / 2, north: Math.PI, west: -Math.PI / 2 };
+/** The street a building faces, and its plot seen from there. */
+export function siteOf(place: Pick<Place, "sprite" | "w" | "h" | "x" | "y"> & { entrance?: { x: number; y: number } }) {
+  const m = buildingModel(place.sprite) as unknown as { wall: string; roofMaterial: string; stories?: number; label: string; height: number }, e = place.entrance,
+    // One side of a court stands as it is drawn. The town sometimes moves an entrance to another side of the plot than its sprite faces; people use the entrance.
+    facing = /^precinct/.test(place.sprite) ? "south" : !e ? place.sprite.match(/-(north|east|west)$/)?.[1] ?? "south" : e.y >= place.y + place.h ? "south" : e.y < place.y ? "north" : e.x >= place.x + place.w ? "east" : e.x < place.x ? "west" : "south", side = facing === "east" || facing === "west", base = /^precinct/.test(place.sprite) ? place.sprite : place.sprite.replace(/-(north|east|west)$/, "");
+  const ex = e ? e.x + 0.5 - place.x - place.w / 2 : 0, ez = e ? e.y + 0.5 - place.y - place.h / 2 : 0, door = facing === "south" ? ex : facing === "north" ? -ex : facing === "east" ? -ez : ez, role = base.match(/-(row|shop|wide|tall|cottage|hut|stall|inn|hall|colonnade|midrise|office)(-|$)/)?.[1] ?? "";
+  const W = side ? place.h : place.w, D = side ? place.w : place.h, storeys = m.stories ?? Math.max(1, Math.min(4, Math.round((m.height - 14) / 40)));
+  return { site: { W, D, door: Math.min(W / 2 - 0.7, Math.max(0.7 - W / 2, door)), storeys, role, family: base, wall: m.wall, roofing: m.roofMaterial, label: m.label } satisfies Site, facing, base };
+}
+/** A building's model, turned to its street, its origin at the middle of its plot. */
+export function* house(place: Pick<Place, "sprite" | "w" | "h" | "x" | "y"> & { entrance?: { x: number; y: number } }): Generator<void, THREE.Group> {
+  const { site, facing, base } = siteOf(place), special = [HUTS, HALLS, WORKSITES, MONUMENTS, BAZAARS].flatMap((list) => list.find(([q]) => q.test(base)) ?? [])[1] as ((w: Works, t: Site) => void) | undefined,
+    // Neighbours cut from one sprite are painted and fitted out differently.
+    own = special ? 0 : Math.floor(hash(place.x, place.y, 5) * 3), key = `${base}:${site.W}x${site.D}:${site.door.toFixed(1)}:${own}`;
+  let kit = kits.get(key);
+  if (!kit) {
+    yield;
+    const w = new Works((seedOf(base) + own * 2741) % 9973);
+    if (special) special(w, site); else raise(w, styleFor(site, w), site);
+    yield;
+    kit = yield* w.build();
+    for (const [k, old] of kits) { if (kits.size < MOST) break; for (const p of [old, ...old.turns].flatMap((q) => q.parts)) p.geo.dispose(); kits.delete(k); }
+  } else kits.delete(key);
+  kits.set(key, kit);
+  const g = new THREE.Group();
+  const hang = (to: THREE.Object3D, parts: Kit["parts"]) => { for (const k of parts) { const m = new THREE.Mesh(k.geo, k.mat); m.castShadow = m.receiveShadow = true; to.add(m); } };
+  hang(g, kit.parts);
+  g.userData.turns = kit.turns.map(({ at, axis, speed, parts }) => { const o = new THREE.Group(); o.position.copy(at); hang(o, parts); g.add(o); return { o, axis, speed }; });
+  g.position.set(place.x + place.w / 2, 0, place.y + place.h / 2);
+  g.rotation.y = TURNS[facing];
+  g.userData.front = new THREE.Vector3(site.door, 1.1, site.D / 2 + 0.55).applyAxisAngle(new THREE.Vector3(0, 1, 0), g.rotation.y);
+  g.userData.vents = kit.vents.map(({ at, big }) => ({ at: at.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), g.rotation.y), big }));
+  return g;
+}

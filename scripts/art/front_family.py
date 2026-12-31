@@ -34,7 +34,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / 'scripts'))
 
 MODULES = ('art.front_iberia', 'art.front_modern', 'art.front_modern_world', 'art.front_europe',
-           'art.front_homes', 'art.front_victorian', 'art.front_straits')
+           'art.front_homes', 'art.front_victorian', 'art.front_straits', 'art.front_bazaar')
 # Front-on houses are drawn at the adult's scale, so old footprints widen.
 SCALE = 1.45
 FAMILIES = {}
@@ -145,7 +145,9 @@ class FrontFamilyPainter:
 
     @staticmethod
     def painted_by(r):
-        return load()[r['frontFamily'][0]]['build']
+        prefix, look = r['frontFamily'][:2]
+        fam = load()[prefix]
+        return fam['looks'][look].get('painter', fam['build'])
 
     def render(self):
         return self.image

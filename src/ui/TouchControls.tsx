@@ -20,7 +20,9 @@ import {
   TrainFront,
   ArrowUpDown,
   type LucideIcon, Baby } from "lucide-react";
+import type { TouchStick } from "../render/free-walk";
 import type { Verb } from "../runtime/session";
+import "./touch-controls.css";
 
 const ICONS: Record<Verb["kind"], LucideIcon> = {
   talk: MessageCircle,
@@ -46,7 +48,7 @@ const ICONS: Record<Verb["kind"], LucideIcon> = {
 
 /** The scene's side of the controls. */
 export type TouchTarget = {
-  setTouchStick(stick?: { dx: number; dy: number; run: boolean; strength?: number }): void;
+  setTouchStick(stick?: TouchStick): void;
   touchJump(down: boolean): void;
   touchThrow(down: boolean): void;
   touchBow(down: boolean): void;
@@ -54,13 +56,17 @@ export type TouchTarget = {
   cancelAim(): void;
 };
 
-const RADIUS = 34;
+/** How far the knob travels, as a share of the stick's width. */
+const TRAVEL = 0.36;
+/** Pushed this many times further than the knob goes, the walk is a run; it holds until the thumb comes well back. */
+const RUN_AT = 1.45, WALK_AT = 1.15;
 const DEAD = 9;
 const buzz = (ms = 8) => navigator.vibrate?.(ms);
 
-/** A thumb stick on the left and what the hands can do on the right. A phone
- * has no F key to hold and no Shift, so the same holds live here: keep the
- * big button down to wind up, the throw button to aim, and Run to sprint. */
+/** A thumb stick on the left and what the hands can do on the right. A touch
+ * screen has no F key to hold and no Shift, so the same holds live here: keep
+ * the big button down to wind up, the throw button to aim, and push the stick
+ * past its edge, or hold Run, to sprint. */
 export function TouchControls({
   scene,
   enabled,
@@ -95,10 +101,10 @@ export function TouchControls({
   const [running, setRunning] = useState(false);
   const sprint = useRef(false);
   const pointer = useRef<number | undefined>(undefined);
-  const stick = useRef<{ dx: number; dy: number; run: boolean; strength: number } | undefined>(undefined);
+  const stick = useRef<TouchStick | undefined>(undefined);
   const latest = useRef({ scene, onPrimaryUp });
   latest.current = { scene, onPrimaryUp };
-  const centre = useRef({ x: 0, y: 0 });
+  const centre = useRef({ x: 0, y: 0, travel: 34 });
   const aimCentre = useRef({ x: 0, y: 0 });
   const releaseStick = () => {
     pointer.current = undefined;
@@ -141,9 +147,9 @@ export function TouchControls({
   const steer = (e: PointerEvent<HTMLDivElement>) => {
     const x = e.clientX - centre.current.x,
       y = e.clientY - centre.current.y;
-    const far = Math.hypot(x, y);
-    const k = far > RADIUS ? RADIUS / far : 1;
-    const run = sprint.current;
+    const far = Math.hypot(x, y), { travel } = centre.current;
+    const k = far > travel ? travel / far : 1;
+    const run = sprint.current || far > travel * (stick.current?.run ? WALK_AT : RUN_AT);
     setKnob({ x: x * k, y: y * k, run });
     if (far < DEAD) {
       stick.current = undefined;
@@ -154,8 +160,10 @@ export function TouchControls({
     stick.current = {
       dx: Math.round(Math.cos((step * Math.PI) / 4)),
       dy: Math.round(Math.sin((step * Math.PI) / 4)),
+      x: x / far,
+      y: y / far,
       run,
-      strength: Math.min(1, (far - DEAD) / (RADIUS - DEAD)),
+      strength: Math.min(1, (far - DEAD) / (travel - DEAD)),
     };
     scene()?.setTouchStick(stick.current);
   };
@@ -200,6 +208,7 @@ export function TouchControls({
           centre.current = {
             x: e.clientX,
             y: e.clientY,
+            travel: e.currentTarget.offsetWidth * TRAVEL,
           };
           e.currentTarget.setPointerCapture(e.pointerId);
           steer(e);

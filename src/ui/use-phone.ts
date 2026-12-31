@@ -1,22 +1,26 @@
 import { useEffect, useLayoutEffect, useState } from "react";
-import { PHONE_QUERY } from "../runtime/device";
+import { PHONE_QUERY, TOUCH_QUERY } from "../runtime/device";
 
 export { PHONE_QUERY };
 
+function useMedia(query: string) {
+  const [on, setOn] = useState(() => window.matchMedia?.(query).matches ?? false);
+  useEffect(() => {
+    const mq = window.matchMedia?.(query);
+    if (!mq) return;
+    const sync = () => setOn(mq.matches);
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, [query]);
+  return on;
+}
+/** Whether the touch controls are on, in either layout. */
+export const useTouchPlay = () => useMedia(TOUCH_QUERY);
 /** Whether the phone layout is on. Used where the two layouts want different
  * markup, not merely different CSS — a second Minimap costs a rebuild per
  * move, so only one of them is ever mounted. */
 export function usePhoneLayout() {
-  const [phone, setPhone] = useState(
-    () => window.matchMedia?.(PHONE_QUERY).matches ?? false,
-  );
-  useEffect(() => {
-    const mq = window.matchMedia?.(PHONE_QUERY);
-    if (!mq) return;
-    const sync = () => setPhone(mq.matches);
-    mq.addEventListener("change", sync);
-    return () => mq.removeEventListener("change", sync);
-  }, []);
+  const phone = useMedia(PHONE_QUERY);
   useLayoutEffect(() => {
     if (!phone) return;
     const viewport = window.visualViewport;

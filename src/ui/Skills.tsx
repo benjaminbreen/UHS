@@ -3,7 +3,7 @@ import type { PlayerCommand } from "../core/types";
 import { bodySummary, severity } from "../core/health";
 import { INJURY_SCENE_MS, injuryDef, type InjuryPart } from "../content/health/injuries";
 import { dangerSummary } from "../core/danger";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   Axe,
@@ -80,6 +80,17 @@ function Pips({ xp }: { xp: number }) {
   );
 }
 
+/** Sickness, hunger, tiredness and danger, in a word each. */
+export function bodySigns(engine: Engine): { id: string; label: string; Icon: LucideIcon; warn?: boolean; alarm?: boolean }[] {
+  const player = engine.state.player, danger = engine.danger(), hungry = player.hunger >= 70, tired = player.fatigue >= 70;
+  const ill = engine.state.ailments?.some((a) => a.who === player.id && severity(a, engine.state.clock) > 0);
+  return [
+    ...(ill ? [{ id: "ill", label: "Ill", Icon: Thermometer, warn: true }] : []),
+    { id: "food", label: hungry ? "Hungry" : "Fed", Icon: Soup, warn: hungry },
+    { id: "rest", label: tired ? "Tired" : "Rested", Icon: Moon, warn: tired },
+    { id: "danger", label: DANGER_LABEL[danger.level] ?? danger.level, Icon: danger.score > 0 ? ShieldAlert : Shield, warn: danger.level === "raised", alarm: danger.level === "high" || danger.level === "immediate" },
+  ];
+}
 export function Vitals({
   health,
   injury,
@@ -87,7 +98,10 @@ export function Vitals({
   engine,
   onCare,
   compact,
+  hearts: drawn,
 }: {
+  /** In place of the pixel hearts. */
+  hearts?: ReactNode;
   compact?: boolean;
   health: number;
   injury?: { name: string; until: number };
@@ -98,7 +112,6 @@ export function Vitals({
   const [details, setDetails] = useState(false);
   const danger = engine?.danger();
   const player = engine?.state.player;
-  const ill = !!player && engine!.state.ailments?.some((a) => a.who === player.id && severity(a, clock) > 0);
   const days = injury ? Math.ceil((injury.until - clock) / 86400) : 0;
   const was = useRef(health);
   const [flash, setFlash] = useState<{ kind: "hurt" | "heal"; n: number }>();
@@ -111,11 +124,11 @@ export function Vitals({
   const hp = Math.round(health);
   const tip = `Health ${hp} / 100${injury && days > 0 ? ` · ${injury.name}` : ""}`;
   const hearts = <>
-    <span className="hearts" data-tip={details ? undefined : tip}>
+    {drawn ?? <span className="hearts" data-tip={details ? undefined : tip}>
       {HEARTS.map((i) => (
         <HeartContainer key={i} fill={Math.max(0, Math.min(1, (health - i * 20) / 20))} />
       ))}
-    </span>
+    </span>}
     {injury && days > 0 && (
       <span className="vitals-injury">
         <Bandage size={12} /> {days}d
@@ -136,13 +149,9 @@ export function Vitals({
       {engine && player && danger && <>
         <button className="survival-toggle" aria-expanded={details} aria-label="Body and danger" onClick={() => setDetails(!details)}>
           {compact && hearts}
-          {ill && <span className="pip" data-warn><Thermometer size={13} /><span>Ill</span></span>}
-          <span className="pip" data-warn={player.hunger >= 70 || undefined}><Soup size={13} /><span>{player.hunger >= 70 ? "Hungry" : "Fed"}</span></span>
-          <span className="pip" data-warn={player.fatigue >= 70 || undefined}><Moon size={13} /><span>{player.fatigue >= 70 ? "Tired" : "Rested"}</span></span>
-          <span className="pip" data-warn={danger.level === "raised" || undefined} data-alarm={danger.level === "high" || danger.level === "immediate" || undefined}>
-            {danger.score > 0 ? <ShieldAlert size={13} /> : <Shield size={13} />}
-            <span>{DANGER_LABEL[danger.level] ?? danger.level}</span>
-          </span>
+          {bodySigns(engine).map((s) => (
+            <span className="pip" key={s.id} data-warn={s.warn || undefined} data-alarm={s.alarm || undefined}><s.Icon size={13} /><span>{s.label}</span></span>
+          ))}
           <ChevronDown className="survival-chevron" size={13} />
         </button>
         {details && <div className="survival-details" role="region" aria-label="Body and danger details">

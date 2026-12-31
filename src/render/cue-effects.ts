@@ -366,6 +366,12 @@ export class CueEffects {
     return this.view.greeting(who);
   }
 
+  /** What each person is feeling and saying, for a view that draws it its own way. Milliseconds in, and left. */
+  showing() {
+    const now = this.scene.time.now;
+    return { marks: [...this.playing].flatMap(([who, p]) => { const mark = ACTS[p.kind].mark; return now < p.until ? [{ who, kind: p.kind, glyph: mark?.glyph, age: now - p.from, left: p.until - now }] : []; }), lines: [...this.said].map(([who, s]) => ({ who, text: s.text.text, left: s.until - now })) };
+  }
+
   /** The scene times these poses for both participants. Walking can interrupt them. */
   playsOnPlayer(id: string) {
     const kind = this.playing.get(id)?.kind;

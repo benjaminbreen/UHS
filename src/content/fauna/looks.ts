@@ -130,3 +130,9 @@ export function faunaCoats(species: string, coat: string) {
     ]),
   );
 }
+
+/** The colours an animal's art is painted in, by role, for a view that models it: `cattle.zebu+red_pied`. */
+export function coatRoles(art: string): Record<string, string> | undefined {
+  const [stem, coat] = art.split("+"), species = stem.split(".")[0], spec = looks[species];
+  return spec && { ...spec.roles, ...(coat ? spec.coats[coat.replace(/_/g, "-")] : undefined) };
+}

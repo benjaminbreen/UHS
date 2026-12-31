@@ -44,6 +44,7 @@ Outdoor play uses a mild tilt-shift by default. A broad band around the player s
 | Prop art | `scripts/art/props_b/`, built by `npm run art:props` ([PROP_ART.md](PROP_ART.md)) |
 | Shadows | `scripts/art/shadows.py` |
 | The scene | `src/render/WorldScene.ts`: one Phaser scene for gameplay and the labs |
+| The optional 3D view of the scene | `src/render/diorama/` (see below) |
 
 `npm run art` rebuilds the building atlases into `public/packs/`. Generated
 atlases and models are committed, so playing and building need no Python.
@@ -75,6 +76,139 @@ band changes, with no runtime image processing.
 Colour treatment multiplies existing pixels; lit and shaded planes are baked
 into sprites. Improve silhouettes and material planes before reaching for a
 more elaborate renderer.
+
+## Diorama style (experimental, off by default)
+
+Settings → Visual style → Diorama draws the same world as a lit 3D model, in
+the manner of the 2019 *Link's Awakening* remake. `?style=diorama` turns it on
+for one visit. Players on the pixel style never download it: `App.tsx` imports
+`src/render/diorama/` only when it is chosen.
+
+Complexes (palaces, fairs, tombs, prisons), caves, sewers and ships' decks have
+no 3D version, nor does driving or cycling: there the view hands back to pixels.
+
+It is a view, not a second game. `WorldScene` keeps running and still decides
+everything on screen: movement, jumps, schedules, poses, sound, input. The
+diorama reads `WorldScene.stage()` once a frame and never writes to the world.
+While it is up the scene is `offstage`: it draws nothing, streams no 2D ground,
+and `WorldCharacters` records each pose instead of rasterising it. The arrival
+screen then waits for the model's own ground. When the picture goes back to
+pixels the model stays up until the 2D ground is ready.
+
+On foot, the player moves freely in the 3D view and not from tile to tile
+(`FreeWalk` in `src/render/free-walk.ts`, driven by `WorldScene.stroll`). The
+engine still takes one step for each tile crossed and one for each push at
+something shut, so doors, shoves, falls and time work as they do in pixels.
+Jumps, climbs, mounts and tapped routes are still steps, which `Glide` smooths.
+
+| File | Builds |
+|---|---|
+| `index.ts` | The view: camera shots, streaming, picking, lamps, when to hand back to 2D |
+| `lens.ts` | The camera rig, and the picture after it: contact shade, tilt-shift, bloom, tone |
+| `relief.ts` | Where each altitude step runs, as one smooth line that the ground, rock and coping share |
+| `cliffs.ts` | Built walls where a cell has an `edge`, faced by `masonry()` in `terraces.ts`; also steps up ramps and waterfalls |
+| `crags.ts` | Natural cliffs everywhere else, one shape per `rock`; their break patterns are `WILD` in `clay.ts` |
+| `ground.ts` | Terrain, from `topography`. `SWARDS`, `REGIONS` and `SCAPES` say how each ecology, colourway and landscape feature is painted |
+| `water.ts` | Seas, rivers, lakes and ice. Waves are bands of distance from the shore; `surfGlsl` is shared with the sand they wet |
+| `shores.ts` | Shells, weed, shingle and sea ice along the water, by climate |
+| `swatch.ts` | Turf, earth, setts, stone, straw, boards, plaster and wool, painted by the GPU at start |
+| `leaves.ts`, `flora.ts` | Leaf and bough shapes, and `SPECIES`: a form for every plant the world names |
+| `cover.ts` | What grows between those plants, by ecology and colourway |
+| `streets.ts`, `pavings.ts` | Roads: how deep a carriageway is sunk, kerbs, quay walls, gutters, paint, lids, tram and railway track, wires, platforms; and `BODIES`, a surface for every `StreetMaterial` |
+| `garland.ts` | Creepers, moss, pots and wall-foot flowers on any building, by ecology, season and year. It finds the walls and roof with rays |
+| `plants.ts`, `walls.ts` | Planting a chunk: verges of grass and stones where turf meets a path, beds of tall grass, crops, bridges, fences; town walls, towers, gates and stairs by material |
+| `stir.ts`, `prints.ts` | A patch round the player that is walked through: ripples and bent grass (two small GPU simulations), footprints, and the soft dark under everyone's feet |
+| `life.ts` | Butterflies, fish, crabs, fireflies, dragonflies and mist. Like `wild.ts`, decoration only: nothing here is simulated or can be met |
+| `buildings.ts` | One building: its plot, which way its door faces, and which builder makes it |
+| `traditions.ts` | `TRADITIONS`: how each region and date builds, matched on the family name. Later rows override earlier ones |
+| `assemble.ts`, `roofs.ts`, `openings.ts`, `kit.ts` | What those styles are made with: storeys, wings and porches; roofs laid tile by tile, thatch by the bundle, with a sagging `bow` and `brows` cut over doors; windows, doors, chimneys and framing (`hewn` for whole-tree oak); blocks, posts and wall finishes |
+| `dooryard.ts` | What a `homely` style adds: field stones along the foot of the walls, flower boxes, and the firewood, butts, benches and hives kept against them |
+| `huts.ts`, `halls.ts`, `monuments.ts`, `worksites.ts` | Builders for what is not a house: tents and round huts, public halls and theatres, temples and churches, workshops, farms, stations and factories |
+| `bazaars.ts` | The South Asian street houses of `scripts/art/front_bazaar.py` |
+| `rooms.ts`, `furnish.ts`, `centres.ts` | Interiors, from `interiorOf`: walls by `wallPattern`, floors by `floorPattern`; `CENTRES`, what stands at the head of a room for each style in `ALTARS`; and `FURNITURE`, a builder for every `Kind`, styled by `RoomParams.styles` |
+| `figure.ts`, `heads.ts` | A person's model from `CharacterAppearance`: body, clothes, wraps and bandages; face, eyes in their own colour, hair, beard, headwear, scars and face marks. Eyes are small and matt, with no highlight: keep faces plain enough for any life the game tells |
+| `cloth.ts` | What people are made with: `sheet` for folded cloth, `strand` for straps and locks of hair, `dyed` for wardrobe colours, `pleats` and `folded` for how cloth hangs, and `WEAVES`, the patterns the `woven` material draws. `plain` tells the shader what each part is made of (`STUFFS`: linen, wool, silk, hide) and how soiled |
+| `held.ts` | What people carry. `ITEMS` has a model for each item by its icon id, tinted with that item's own two colours, and says how it is borne (`Bearing`); `heldLoad` does the same for a prop on the move |
+| `infant.ts`, `aids.ts` | A carried baby, its four moods and its tears; crutch, wheelchair and trolley, and how each injury changes a person's movement |
+| `glide.ts` | Where people and animals are between tiles. The scene shares each step's start and length (`steps` in `stage()`), and `Glide` carries them through it with a little weight; the sprites' own tweens start a frame late and round to pixels |
+| `people.ts`, `moves.ts`, `tools.ts` | People moving: joints, springs, skids, what trails after them, and what they carry kept upright as they go; `MOVES`, a movement for every pose, with `go` for all travel on foot by real speed, `LEAPS` and `TOUCHES` for jumps and landings; and what each job puts in the hand |
+| `beasts.ts`, `quads.ts`, `birds.ts`, `snakes.ts` | Animals: `plans` and `BIRDS` give each species its build, `coatRoles` its breed's colours |
+| `wild.ts`, `finds.ts`, `stirs.ts` | Birds, squirrels, frogs, lizards and bees; what hangs in a tree; and what is shaken loose by a bump or a blow |
+| `movers.ts` | What a vehicle's frame name shows and where. `motors.ts` has cars, `coaches.ts` trams and trains, `ships.ts` ships and boats; carts, cabs and cycles are its own. Measurements come from the sprites' own scripts |
+| `things.ts` | Props, by sprite: `CIVIC` (`civic.ts`) for streets and squares, `CRAFT` (`craft.ts`) for yards, trades and shrines, `statues.ts` for statuary. The variant's name in `props.json` picks the design. A prop with no row is turned or padded from its outline (`solids.ts`) |
+| `maker.ts` | `Maker`, the pieces props and furniture are put together from |
+| `clay.ts`, `air.ts`, `marks.ts` | The shared material, weather and dust, name tags |
+| `sky.ts`, `sun.ts` | Light by the hour and weather, exposed for sunlit ground so shade stays dark; and drifting pools of sun, leaf flecks and shadows that soften with height, patched into three's own light chunks so every lit material has them |
+
+No 3D asset is stored. Buildings are modelled in code from the catalogue entry
+(`buildingModel`: family, wall, roof, storeys, plot), never from the sprite. The
+sprite and the model are separate drawings of one building, so a change to one
+does not reach the other. A new family is built by the first row it matches in
+`HUTS`, `HALLS`, `WORKSITES` or `MONUMENTS`, else as a house from `TRADITIONS`;
+add a row when the result is wrong for its place or date. Anything slow goes in
+`Works.later`, so a palace is built over several frames.
+
+People and animals are skinned models posed in code, on springs, with the legs
+solved to reach where each foot is put. The scene still picks the pose and its
+frame; `Person.moment` turns those into a smooth clock, so a hammer lands on
+its own sound. `MOVES` is typed by `CharacterPose`, so a new pose will not
+compile without a movement. `WorldScene.stage()` also passes what was bumped
+into, what people feel and say, and each animal's height off the ground.
+
+The view draws at most `PIXELS` pixels, less on a machine that falls behind.
+Ground is drawn paler and less saturated than what stands on it (the last lines
+of the ground shader), and exposure rises under cloud, so rain is grey and not dark.
+
+Z and C turn the camera an eighth of the way round, or steadily while held. V,
+or Free camera in Settings, lets it go: drag to move it, scroll to zoom,
+Shift-drag to turn and tilt. It comes back when the player walks. The view tells
+the scene how far it has turned (`WorldScene.bearing`), so keys and the touch
+stick follow the picture. Nothing in the view may assume the camera looks north:
+`shared.uView` points along the ground toward it.
+
+Rooms stand open to the camera. Each side of a house is its own piece, and
+`sink` in `rooms.ts` lowers whichever sides are in the way, along with what hangs
+on them. Rooms the player is not in fall into shadow (`shared.uRoom`). People are
+drawn at `INDOORS` scale inside, to suit the furniture. Floors are the `FLOORS`
+in `swatch.ts`: unbroken, near-white and low in contrast, coloured by the room.
+
+Lamplight is a few lines in the shared shader (`clay.ts`), not `PointLight`s, which
+cost half the frame even unlit. Props take their colours from their sprites.
+
+The scene takes over again, in pixels, wherever there is no model yet: caves,
+sewers, mines, tombs, fairs and ship interiors, and at the wheel of a car or on
+a cycle. An error in the view also returns the player to the pixel style.
+
+Under the Classic interface the skin is `src/ui/diorama.css` and `DioramaHud.tsx`; see below for the New one.
+`tests/diorama.test.ts` checks that every garment, hat, pose, species, piece of
+furniture, vehicle, town wall and building family still has a model, and that no two poses move alike.
+
+## Interface: Classic and New
+
+Settings → Interface chooses the layout, apart from the visual style, so either goes
+with pixels or the 3D view. Classic is the default. `?ui=new` or `?ui=classic` decides
+it for one visit. Phones always have their own layout. Tablets wider than 1024px keep
+the desktop layout and add the thumb stick and buttons (`TOUCH_QUERY` in
+`src/runtime/device.ts`, `src/ui/touch-controls.css`); the buttons then stand in for
+the F and E prompts. Pushing the stick past its edge runs.
+
+New (`src/ui/interface.css`, on `.app[data-interface="new"]`) lets the world fill the
+window. It restyles the same side panel, header and bottom bar rather than drawing its
+own, so a change to what they hold reaches both. Only the profile is laid out afresh.
+
+| Part | Source |
+|---|---|
+| The corner: portrait, sky, hearts and signs; what is in hand | `PortraitBar.tsx` |
+| A face or a standing figure, in pixels or modelled | `Likeness.tsx`; the 3D ones are drawn in `src/render/diorama/bust.ts`, a face once for each look |
+| The profile's five tabs. Q and E go through them and the figure turns an hour with each | `ProfileScreen.tsx`, laid out from what `CharacterPanel.tsx` works out for both |
+| Conversations, passing remarks and overheard readings | the same cards, on `Board` with `look="new"` |
+| The panel: Tab or the portrait folds it, and it is remembered. Picking something out unfolds it for as long as it is picked | `foldPanel` in `App.tsx` |
+| Prompts over what they act on. One leads (`leading` in `world-prompts.ts`); the rest are fainter | `WorldPrompts.tsx`, placed by `WorldScene.headOf` |
+| What fades while the player walks: the other prompts, the key hints and the bottom bar | `useWalkingMark` sets `data-walking` on the app |
+
+`headOf` answers for whichever view is drawing: the 3D view sets `projector` while it is
+up. A `Verb` says what it acts on with `actor`, its command's target, or `over`; one that
+says none of these stands at the foot of the window.
 
 ## Checks
 

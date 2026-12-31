@@ -62,3 +62,19 @@ export function applyTheme(accent: AccentId, background: BackgroundId, culture?:
     ["--text", b.text], ["--muted", b.muted], ["--rose", b.rose], ["--line", b.line], ["--frame-dark", b.frameDark], ["--frame-hi", b.frameHi]])
     root.setProperty(name, value);
 }
+
+/** How the game is laid out, apart from how the world is drawn: either goes with pixels or the 3D view. Phones have their own layout. */
+export const INTERFACES = [
+  { id: "classic", name: "Classic" },
+  { id: "new", name: "New" },
+] as const;
+export type InterfaceId = (typeof INTERFACES)[number]["id"];
+export const INTERFACE_KEY = "uhs.ui.interface";
+/** `?ui=new` or `?ui=classic` decides it for one visit. */
+export function chosenInterface(): InterfaceId {
+  const asked = new URLSearchParams(location.search).get("ui");
+  return INTERFACES.find((i) => i.id === asked)?.id ?? stored<InterfaceId>(INTERFACE_KEY, INTERFACES, "classic");
+}
+/** Whether the New interface's side panel was last left open. */
+export const PANEL_KEY = "uhs.ui.panel";
+export const PANEL_STATES = [{ id: "folded" }, { id: "open" }] as const;

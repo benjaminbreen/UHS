@@ -140,8 +140,9 @@ import {
 } from "./terrain-projection";
 import { buildingContains, buildingPlacement, multiplyTint } from "./buildings";
 import { churchBanner } from "../content/settlements/religious/banners";
+import { eighth, FreeWalk, type TouchStick } from "./free-walk";
 import { terrainVariant, type RenderOptions } from "./appearance";
-import { phoneLayout, smallMemoryDevice } from "../runtime/device";
+import { smallMemoryDevice, touchPlay } from "../runtime/device";
 import Phaser from "phaser";
 import { CYCLE_AIR, jumpMs, JUMP_CHARGE_MS, type Runtime } from "../runtime/session";
 import type { Point, Position, WorldModel, WorldObject } from "../core/types";
@@ -959,6 +960,60 @@ export class WorldScene extends Phaser.Scene {
   private shipView?: ShipView;
   /** The view of a fair's, palace's, tomb's or prison's area: the kinds walked from area to area. */
   private areaView?: FairView | TombView | PrisonView;
+  /** The live state another view of this scene draws from. It reads and never writes. */
+  stage() {
+    return {
+      runtime: this.runtime, entities: this.entities, humans: this.humanActors, fauna: this.faunaSprites,
+      posed: this.characters?.posed, steps: this.steps, held: this.heldSprites, lamps: this.streetLights, fires: this.fires,
+      season: this.season, weather: this.weather, snow: this.snow, carried: (prop: string) => this.characters?.carried(prop),
+      traders: this.traders, cast: this.castPeople, relations: this.relationshipLabels, guide: this.guideAt,
+      target: this.targetShown ? this.targetCell : undefined, pillows: this.pillows, hearthLit: (id: string) => this.hearthLit(id),
+      walk: this.walk, phone: touchPlay(), aiming: !!this.launcher() || this.aimStarted !== undefined || /^(throwing-stick|harpoon)$/.test(this.runtime.engine.state.player.heldItem ?? ""),
+      blocked: this.modalOpen,
+      knock: this.bonk ? { ...this.bonk, hard: true } : this.bump ? { ...this.bump, hard: false } : undefined, moods: this.cues.showing(), swarmed: !!this.runtime.engine.state.player.bees,
+      hover: (id: string | undefined, x: number, y: number) => id ? this.showHover(id, { x, y } as Phaser.Input.Pointer) : this.hideHover(),
+      frame: (name: string) => {
+        const key = this.texture(name);
+        return key !== "__DEFAULT" && this.textures.get(key).has(name) ? this.textures.getFrame(key, name) : undefined;
+      },
+    };
+  }
+  /** Whether the player is under way on foot. */
+  get walking() {
+    if (this.walk) return this.walk.speed > 0.5;
+    const im = this.entities.get("player");
+    return this.runtime.running || (!!im && this.tweens.isTweening(im));
+  }
+  /** How far another view has turned its camera, in eighths and parts of them; steering follows what the player sees. */
+  bearing = 0;
+  /** Another view's answer to `headOf`, while it is the one drawing. */
+  projector?: (id: string) => Point | undefined;
+  /** Just above a person, thing or `tile:x,y`, in pixels from the canvas's corner. Undefined when it is not in view. */
+  headOf(id: string): Point | undefined {
+    if (this.projector) return this.projector(id);
+    const image = this.entities.get(id), view = this.cameras.main.worldView, zoom = this.cameras.main.zoom;
+    let x: number, y: number;
+    if (image?.active) [x, y] = [image.getBounds().centerX, this.headTop(image) - 4];
+    else {
+      const at = this.runtime.engine.tileAt(id) ?? this.runtime.engine.inspect(id)?.pos;
+      if (!at) return undefined;
+      [x, y] = [at.x * 16 + 8, at.y * 16 - 8];
+    }
+    return view.contains(x, y) ? { x: (x - view.x) * zoom, y: (y - view.y) * zoom } : undefined;
+  }
+  /** Another view does the drawing. This scene still simulates, sounds and steers, but paints no figures and no ground. */
+  private offstage = false;
+  setOffstage(on: boolean) {
+    this.offstage = on;
+    if (this.characters) this.characters.offstage = on;
+    if (!this.ready) return;
+    const outside = this.runtime.engine.state.player.pos.space === "outside", d = this.game.canvas.dataset;
+    this.terrainStream?.setHidden(on || !outside);
+    if (on) return;
+    if (outside) d.terrainPlayable = d.terrainReady = "false";
+    this.draw();
+  }
+
   /** A space that draws and lights itself: a generated room or a cave. */
   private selfLit(space: string) {
     const e = this.runtime.engine;
@@ -1124,6 +1179,8 @@ export class WorldScene extends Phaser.Scene {
   private diedAt?: number;
   private pendingDirection?: [number, number];
   private destinations = new Map<string, Position>();
+  /** The step each figure is taking, timed, for a view that moves them itself. */
+  private steps = new Map<string, import("./diorama/glide").Step>();
   /** The last roll animated, so a later shove of the same stone is a step. */
   private rolledSerial = -1;
   private lastTick = 0;
@@ -1225,6 +1282,7 @@ export class WorldScene extends Phaser.Scene {
     });
     this.characters = new WorldCharacters(this, this.runtime.engine.state.manifest.seed);
     this.characters.palette = this.runtime.palette();
+    this.characters.offstage = this.offstage;
     this.wading = new WadingEffects(this);
     if (import.meta.env.DEV) this.prepareTreeStudySheet();
     this.events.once("shutdown", () => this.wading?.destroy());
@@ -1446,13 +1504,13 @@ export class WorldScene extends Phaser.Scene {
     this.input.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
       if (this.options.lab || this.modalOpen || pointer.event?.target !== this.game.canvas) return;
       // With a bow or sling in hand, a click shoots where it points; hold to draw harder.
-      if (this.launcher() && !phoneLayout() && (pointer.leftButtonDown() || pointer.rightButtonDown())) {
+      if (this.launcher() && !touchPlay() && (pointer.leftButtonDown() || pointer.rightButtonDown())) {
         this.mouseTarget = this.pointerCell(pointer);
         this.beginAim("bow", "mouse", "mouse");
         return;
       }
       const thrown = this.runtime.engine.state.player.heldItem;
-      if (pointer.rightButtonDown() || (!phoneLayout() && (thrown === "throwing-stick" || thrown === "harpoon"))) {
+      if (pointer.rightButtonDown() || (!touchPlay() && (thrown === "throwing-stick" || thrown === "harpoon"))) {
         this.mouseTarget = this.pointerCell(pointer);
         const player = this.runtime.engine.state.player;
         if (player.held || player.heldItem) this.beginAim("throw", "mouse", "mouse");
@@ -1490,7 +1548,7 @@ export class WorldScene extends Phaser.Scene {
       // A finger is a blunt pointer and walking is what it is mostly for: on a
       // phone a tap goes where it points instead of opening a panel over the
       // world. The Inspect button and the Around you list still select.
-      if (phoneLayout()) {
+      if (touchPlay()) {
         if (this.runtime.selected) this.runtime.select(undefined);
         this.walkFromPointer(x, y);
         return;
@@ -3168,7 +3226,7 @@ export class WorldScene extends Phaser.Scene {
       ) => {
         if (this.modalOpen || pointer.event?.target !== this.game.canvas || pointer.rightButtonDown()) return;
         // Ordinary taps walk. Exhibit taps open the source card.
-        if (phoneLayout() && !selectOnPhone) return;
+        if (touchPlay() && !selectOnPhone) return;
         event.stopPropagation();
         const clickedFauna = this.runtime.engine.state.fauna?.find((g) => g.id === id);
         if (clickedFauna && (clickedFauna.speciesId === "horse" || clickedFauna.speciesId === "wild-horse" || clickedFauna.speciesId === "pony")) {
@@ -4219,7 +4277,7 @@ export class WorldScene extends Phaser.Scene {
       this.rowGoal = undefined;
       const farmer = p.pos.space === "outside" && e.state.actors.find(a => a.plough && a.mount && Math.hypot(a.pos.x - p.pos.x, a.pos.y - p.pos.y) <= 2.5);
       if (farmer && !p.drivingCart && !p.held && !p.heldItem && e.state.fauna?.some(g => g.hitch === farmer.plough?.vehicle)) {
-        x = farmer.pos.x; y = farmer.pos.y; label = phoneLayout() ? "Take handles" : "F  Take handles";
+        x = farmer.pos.x; y = farmer.pos.y; label = touchPlay() ? "Take handles" : "F  Take handles";
       }
     }
     if (!label || this.modalOpen || this.options.lab) { this.fieldPrompt?.setVisible(false); return; }
@@ -6170,14 +6228,14 @@ export class WorldScene extends Phaser.Scene {
       this.monkeys?.clear();
       this.findsDirty = true;
       this.combatEffects?.dispose();
-      this.terrainStream?.setHidden(p.space !== "outside");
+      this.terrainStream?.setHidden(this.offstage || p.space !== "outside");
       this.terrainAnchor = undefined;
     }
     if (p.space !== this.effectsSpace) this.applyTiltShift();
     this.effectsSpace = p.space;
     // A life begun underground has no street to wait for.
     if (p.space !== "outside" && !this.terrainStream) this.game.canvas.dataset.terrainPlayable = this.game.canvas.dataset.terrainReady = "true";
-    if (w.topography && p.space === "outside") {
+    if (w.topography && p.space === "outside" && !this.offstage) {
       if (!this.terrainStream) {
         this.terrainStream = new TerrainStream(
           this,
@@ -7435,6 +7493,7 @@ export class WorldScene extends Phaser.Scene {
       // A routine gives a position between tiles every frame, so there is
       // nothing to interpolate: tweening it would only lag the schedule.
       if (smooth) {
+        this.steps.delete(id);
         this.tweens.killTweensOf(im);
         if (shade) this.tweens.killTweensOf(shade);
         im.setPosition(tx, ty);
@@ -7473,6 +7532,7 @@ export class WorldScene extends Phaser.Scene {
       // travels nowhere.
       if (arc && !moved) this.launch(im, arc, im.x, im.y);
       if (!moved) return;
+      this.steps.delete(id);
       this.destinations.set(id, { ...pos });
       im.setData("perch", perchKey);
       im.setData("roofAt", roofAt);
@@ -7514,38 +7574,44 @@ export class WorldScene extends Phaser.Scene {
             });
           return;
         }
+        const pace: { delay?: number; duration: number } = actor && id !== "player" && !this.options.lab
+          ? this.npcPace(
+              id,
+              npcMotion(
+                e.state.manifest.seed,
+                id,
+                frame.startsWith("human-"),
+                e.state.clock,
+              ),
+            )
+          : roll
+            ? { duration: ROLL_MS * roll }
+            : {
+                duration:
+                  actor && w.topography && pos.space === "outside"
+                    ? Math.max(
+                        this.motionDuration,
+                        140 *
+                          wadingCost(
+                            waterDepthAt(
+                              w.topography,
+                              pos.x + 0.5,
+                              pos.y + 0.5,
+                            ),
+                          ),
+                      )
+                    : this.motionDuration,
+              };
+        if (!perchKey) this.steps.set(id, { x: pos.x, y: pos.y, at: performance.now(), ms: pace.duration });
+        // A tween begins a frame late, so at a run on a slow machine each step
+        // would fall further behind until the sprite jumped to catch up.
+        const behind = id === "player" ? Math.hypot(im.x - tx, im.y - ty) / 16 / (Math.hypot(pos.x - previous.x, pos.y - previous.y) || 1) - 1 : 0;
+        if (behind > 0.6) pace.duration /= behind + 0.4;
         this.tweens.add({
           targets: shade ? [im, shade] : im,
           x: tx,
           y: ty,
-          ...(actor && id !== "player" && !this.options.lab
-            ? this.npcPace(
-                id,
-                npcMotion(
-                  e.state.manifest.seed,
-                  id,
-                  frame.startsWith("human-"),
-                  e.state.clock,
-                ),
-              )
-            : roll
-              ? { duration: ROLL_MS * roll }
-              : {
-                  duration:
-                    actor && w.topography && pos.space === "outside"
-                      ? Math.max(
-                          this.motionDuration,
-                          140 *
-                            wadingCost(
-                              waterDepthAt(
-                                w.topography,
-                                pos.x + 0.5,
-                                pos.y + 0.5,
-                              ),
-                            ),
-                        )
-                      : this.motionDuration,
-                }),
+          ...pace,
           ease: "Linear",
         });
       } else {
@@ -7991,6 +8057,7 @@ export class WorldScene extends Phaser.Scene {
         this.fishingGear.remove(id);
         this.crafts.delete(id);
         this.entities.delete(id);
+        this.steps.delete(id);
         this.destinations.delete(id);
         this.actorFrames.delete(id);
         this.footfalls.delete(id);
@@ -9088,6 +9155,8 @@ export class WorldScene extends Phaser.Scene {
         jy = (Math.floor(this.poseOffset(id) / 7) % 5) - 2;
       const ground = pose.y + jy - this.lift(pose.x, pose.y);
       im.setPosition(pose.x + jx, ground - pose.alt - pose.hop);
+      // For a view that has a third dimension: height off the ground, and what the animal is shown doing.
+      im.setData({ rise: pose.alt + pose.hop, act: state, watching });
       const depth = pose.y + jy - 2;
       if (im.depth !== depth) im.setDepth(depth);
       this.shadeFauna(
@@ -9610,6 +9679,8 @@ export class WorldScene extends Phaser.Scene {
           this.nextInput = time + this.motionDuration + this.afterHold();
         }
         this.lastTick = time;
+      } else if (this.stroll(time, delta)) {
+        this.pendingDirection = undefined;
       } else if (time >= this.nextInput && !this.inFlight() && (this.jumpStarted === undefined || this.chargingAtRun())) {
         const held = this.direction();
         const [dx, dy] = held.some(Boolean)
@@ -9731,133 +9802,7 @@ export class WorldScene extends Phaser.Scene {
           // Stopped on the edge; pressing on goes over.
         } else if ((dx || dy) && this.turnInPlace(dx, dy, time)) {
           // Turned without stepping; a held key walks on the next poll.
-        } else if (dx || dy) {
-          const gait = this.runtime.engine.gait();
-          if (!gait.run) this.shiftHeld = false;
-          if (this.shiftHeld) {
-            this.runSteps = Math.min(RUN_RAMP.length - 1, this.runSteps + 1);
-            this.lastRunStep = time;
-            this.lastRunDir = [dx, dy];
-          } else {
-            this.runSteps = 0;
-            this.lastRunDir = undefined;
-          }
-          this.motionDuration =
-            (this.shiftHeld ? RUN_RAMP[this.runSteps] * this.flowPace(time) : this.touchStick ? 260 - 80 * (this.touchStick.strength ?? 1) : 140) *
-            Math.hypot(dx, dy);
-          const p = this.runtime.engine.state.player.pos,
-            sample = this.runtime.engine.world.topography;
-          if (sample && p.space === "outside" && !this.runtime.engine.state.player.afloat) {
-            const depth = Math.max(
-              waterDepthAt(sample, p.x + 0.5, p.y + 0.5),
-              waterDepthAt(sample, p.x + dx + 0.5, p.y + dy + 0.5),
-            );
-            const ahead = sample(p.x + dx, p.y + dy);
-            if (depth > 0)
-              this.motionDuration =
-                140 * Math.hypot(dx, dy) * wadingCost(depth);
-            // Deep snow drags at every step off the beaten track.
-            else if (
-              this.snow > 0.5 &&
-              ahead &&
-              !ahead.pathArt?.length &&
-              ahead.feature !== "paving"
-            )
-              this.motionDuration *= 1 + (this.snow - 0.5) * 1.2;
-          }
-          this.motionDuration *= (1 + (this.runtime.engine.state.player.fatigue > 65 ? 0.14 : 0) + (this.loadWeights.get("player") ?? 0) * 0.12) / gait.pace;
-          if (this.shiftHeld) this.runMs = this.motionDuration / Math.hypot(dx, dy);
-          // Two slow swells that never line up, so the wind comes and goes.
-          if (this.shiftHeld && this.runSteps === RUN_RAMP.length - 1)
-            void gameAudio()?.sound(sprintAir(0.5 + 0.3 * Math.sin(time / 900) + 0.2 * Math.sin(time / 2300)), "sprint");
-          this.nextInput = time + this.motionDuration;
-          this.lastTick = time;
-          if (!this.vault(dx, dy, time)) {
-            const beforeMove = { ...this.runtime.engine.state.player.pos };
-            let moved = this.runtime.move(dx, dy, false, this.shiftHeld);
-            // A diagonal into a corner slides along whichever wall is open,
-            // rather than stopping dead. The engine is right to refuse the
-            // diagonal; it is the input that should try the other way.
-            if (moved?.status === "rejected" && dx && dy) {
-              const at = this.runtime.engine.state.player.pos;
-              const freeX = !this.runtime.engine.playerBlocked(at.x + dx, at.y);
-              const freeY = !this.runtime.engine.playerBlocked(at.x, at.y + dy);
-              if (freeX !== freeY)
-                moved = this.runtime.move(
-                  freeX ? dx : 0,
-                  freeX ? 0 : dy,
-                  false,
-                  this.shiftHeld,
-                );
-            }
-            // Pushing into a wall still turns you to face it, and shoves.
-            const shoulderTarget = this.runtime.engine.shoveTargetId(dx, dy);
-            const shouldered = moved?.status === "completed" &&
-              this.runtime.engine.state.player.pos.x === beforeMove.x &&
-              this.runtime.engine.state.player.pos.y === beforeMove.y &&
-              this.runtime.engine.state.objects.some(o => o.id === shoulderTarget && (o.lean || o.tipped));
-            const collided = moved?.status === "completed" && this.runtime.engine.lastImpact === "collision";
-            const pl = this.runtime.engine.state.player;
-            const p0 = pl.pos;
-            const stopped = moved?.status === "completed" &&
-              !pl.perch && !pl.drivingVehicle && !pl.riding && !pl.boat && !pl.guidingPlough && !pl.drivingCart &&
-              p0.space === beforeMove.space && p0.x === beforeMove.x && p0.y === beforeMove.y;
-            if (moved?.status === "completed" && this.runtime.engine.lastImpact === "muck") {
-              this.blockedFacing = undefined;
-              this.pushingAt = undefined;
-              this.fellInMuck(dx, dy, time);
-            } else if (moved?.status === "rejected" || shouldered || collided) {
-              if (
-                this.pushingAt === undefined &&
-                this.toolEffects?.brush({ x: p0.x + dx, y: p0.y + dy }, dx, dy, this.shiftHeld ? 1.6 : 1)
-              )
-                gameAudio()?.sound(scramble("brush", true), "bump");
-              this.runtime.face(dx, dy);
-              this.blockedFacing = facingFromStep(
-                dx,
-                dy,
-                this.runtime.engine.state.player.direction,
-              );
-              const self = this.entities.get("player");
-              // Walking into something gives a little: the body squashes against it, and indoors or on a prop dust jumps.
-              if (this.pushingAt === undefined && self && !this.runtime.engine.creatureAt(p0.x + dx, p0.y + dy, p0.space)) {
-                this.feel.spring(self, 1.06, 0.95, 140);
-                if (p0.space !== "outside" || this.runtime.engine.state.objects.some((o) => o.pos.space === p0.space && o.pos.x === p0.x + dx && o.pos.y === p0.y + dy))
-                  this.kickDust(self.x + dx * 7, self.y, 2, 0.4);
-              }
-              this.pushingAt = time;
-              this.bump = { dx, dy, at: time };
-              this.bumpedInto(dx, dy);
-            } else if (stopped) {
-              this.runSteps = 0;
-              this.lastRunDir = undefined;
-              this.blockedFacing = undefined;
-              this.pushingAt = undefined;
-            } else {
-              this.blockedFacing = undefined;
-              this.pushingAt = undefined;
-              // A walked drop can land as badly as a jumped one.
-              this.nextInput += this.afterHold();
-              this.strideUntil = this.nextInput + 150;
-              const at = this.runtime.engine.state.player.pos;
-              this.toolEffects?.brush(at, dx, dy, this.shiftHeld ? 0.8 : 0.45);
-              const impact = this.runtime.engine.lastImpact;
-              if (impact === "slide" || impact === "slip" || impact === "creak" || impact === "plunge") this.onIce(impact, time);
-              else if (
-                at.space === "outside" &&
-                puddleUnder(this, at.x * 16 + 8, at.y * 16 + 12, 4) === "ice" &&
-                Math.random() < (this.shiftHeld ? 0.65 : 0.25)
-              )
-                this.slip(dx, dy, time);
-            }
-            if (
-              (moved?.status === "rejected" || shouldered || collided) &&
-              this.shiftHeld &&
-              this.runSteps >= 2
-            )
-              this.bonkAt(dx, dy, time);
-          }
-        }
+        } else if (dx || dy) this.step(dx, dy, time);
       }
       const stride = this.runtime.quick && this.runtime.autopilot?.plan.kind === "go" ? 35 : 140;
       if (
@@ -9878,6 +9823,7 @@ export class WorldScene extends Phaser.Scene {
         }
       }
     }
+    else if (this.walk) this.walk.vx = this.walk.vy = 0;
     // Depth and the selection marker follow the displayed position, not the next tile.
     for (const [id, im] of this.entities) {
       if(id==="player" && this.runtime.engine.state.player.drivingVehicle) {
@@ -9939,7 +9885,7 @@ export class WorldScene extends Phaser.Scene {
       // The camera tracks the sprite, so cancel the arc or the world bobs.
       if (id === "player" && !this.options.lab) {
         const p = this.runtime.engine.state.player.pos;
-        const aim = phoneLayout() && this.aimStarted !== undefined ? this.aimTarget : undefined;
+        const aim = touchPlay() && this.aimStarted !== undefined ? this.aimTarget : undefined;
         const lead = this.cameraLead(im.x, im.y + arcLift, this.game.loop.delta);
         const x = aim ? Phaser.Math.Clamp((p.x - aim.x) * 8, -88, 88) : lead.x;
         const y = aim ? Phaser.Math.Clamp((p.y - aim.y) * 8, -88, 88) : lead.y;
@@ -9973,7 +9919,7 @@ export class WorldScene extends Phaser.Scene {
           time - this.pushingAt < PUSH_MS;
         // A late frame between two steps of a held walk is not a stop: without this the stride halts and sets off again.
         const striding = id === "player" && time < this.strideUntil && (this.direction().some(Boolean) || this.runtime.route.length > 0);
-        const moving = (!deck?.moving && (at ? at.moving : this.tweens.isTweening(im) || striding)) || pushing;
+        const moving = id === "player" && this.walk ? this.walk.speed > 0.35 || pushing : (!deck?.moving && (at ? at.moving : this.tweens.isTweening(im) || striding)) || pushing;
         const action =
           id === "player" ? this.runtime.characterAction : undefined;
         const elapsed = action ? performance.now() - action.at : Infinity;
@@ -11691,9 +11637,9 @@ export class WorldScene extends Phaser.Scene {
       ] as [number, number][]
     )[this.runtime.engine.state.player.direction];
   }
-  private touchStick?: { dx: number; dy: number; run: boolean; strength?: number };
-  /** The stick supplies direction and walking pace; the Run button supplies Shift. */
-  setTouchStick(stick?: { dx: number; dy: number; run: boolean; strength?: number }) {
+  private touchStick?: TouchStick;
+  /** The stick supplies direction and pace; pushed past its edge it supplies Shift. */
+  setTouchStick(stick?: TouchStick) {
     const was = this.touchStick;
     this.touchStick = stick;
     if (stick) {
@@ -11742,20 +11688,214 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     this.touchDragged = true;
+    if (this.bearing) {
+      const a = (this.bearing * Math.PI) / 4;
+      [dx, dy] = [dx * Math.cos(a) + dy * Math.sin(a), dy * Math.cos(a) - dx * Math.sin(a)];
+    }
     const range = this.aimKind === "bow" ? this.runtime.engine.bowRange() : this.runtime.engine.missile().range;
     const reach = 2 + (range - 2) * Math.min(1, dist / 70);
     const p = this.runtime.engine.state.player.pos;
     this.touchOffset = { x: Math.round(dx / dist * reach), y: Math.round(dy / dist * reach) };
     this.aimTarget = { x: p.x + this.touchOffset.x, y: p.y + this.touchOffset.y };
   }
+  private walk?: FreeWalk;
+  private walkShut = { key: "", at: 0, by: new Map<string, boolean>(), refused: "", until: 0, leanAt: 0 };
+  /**
+   * The model stands wherever the player steers it, not only on tiles. The engine still takes a step for every tile
+   * crossed, and for every push at something shut. False when a step is what is wanted: in the air, on a route, aboard.
+   */
+  private stroll(time: number, delta: number) {
+    const engine = this.runtime.engine, p = engine.state.player, held = this.direction().some(Boolean);
+    if (!this.offstage || p.dead || p.perch || p.riding || p.drivingVehicle || p.boat || p.guidingPlough || p.drivingCart || p.seated || engine.onWall() || this.inFlight() || (this.runtime.running && !held)) {
+      this.walk = undefined;
+      return false;
+    }
+    const { x: tx, y: ty, space } = p.pos, ready = time >= this.nextInput, dt = Math.min(0.05, delta / 1000);
+    if (this.walk && Math.max(Math.abs(this.walk.x - tx - 0.5), Math.abs(this.walk.y - ty - 0.5)) > 1.2) this.walk = undefined;
+    // Something has carried them off: a slide, a fall, a door. The steps show that, until it is over.
+    if (!this.walk && !ready) return true;
+    const walk = (this.walk ??= new FreeWalk(tx + 0.5, ty + 0.5)), shut = this.walkShut;
+    let wx = 0, wy = 0;
+    if (held && ready && (this.jumpStarted === undefined || this.chargingAtRun())) {
+      if (this.runtime.running) this.runtime.stop(false);
+      const s = this.touchStick, keys = this.held(), [kx, ky] = s ? [s.x, s.y] : keys, a = Math.atan2(ky, kx) - (this.bearing * Math.PI) / 4;
+      const [dx, dy] = eighth(Math.cos(a), Math.sin(a)), pace = ((Math.hypot(dx, dy) * 1000) / this.stepMs(dx, dy, time)) * (s && !this.shiftHeld ? (0.4 + 0.6 * s.strength) * ((260 - 80 * s.strength) / 140) : 1);
+      wx = Math.cos(a) * pace; wy = Math.sin(a) * pace;
+      this.runtime.face(dx, dy);
+    } else if (time - this.lastRunStep > RUN_GRACE_MS) this.runSteps = 0;
+    const key = `${space}:${tx},${ty}:${engine.state.revision}:${this.shiftHeld}`;
+    if (shut.key !== key || time - shut.at > 150) Object.assign(shut, { key, at: time, by: new Map() });
+    const open = (dx: number, dy: number) => {
+      const way = `${dx},${dy}`;
+      if (shut.refused === `${tx},${ty}:${way}` && time < shut.until) return false;
+      let ok = shut.by.get(way);
+      if (ok === undefined) shut.by.set(way, (ok = dx && dy ? !engine.playerBlocked(tx + dx, ty + dy)
+        : !engine.validate({ type: "move", dx, dy }) && !engine.vaultAhead(dx, dy) && !engine.blockingHumanAhead(dx, dy) && (this.shiftHeld || engine.dropAhead(dx, dy) < 2)));
+      return ok;
+    };
+    const { cross, lean } = walk.advance(dt, wx, wy, tx, ty, open), way = cross ?? lean;
+    if (!lean) shut.leanAt = 0; else shut.leanAt ||= time;
+    // A run at a fence goes straight over; otherwise a brush against something is not yet a push.
+    if (!ready || !way || (!cross && !this.shiftHeld && time - shut.leanAt < 70)) return true;
+    const [dx, dy] = way;
+    if (this.teeter(dx, dy, time)) walk.refuse(dx, dy, tx, ty);
+    else {
+      this.step(dx, dy, time);
+      const at = engine.state.player.pos;
+      if (at.space !== space || Math.max(Math.abs(at.x - tx - dx), Math.abs(at.y - ty - dy)) > 0 && (at.x !== tx || at.y !== ty)) { this.walk = undefined; return true; }
+      if (at.x === tx && at.y === ty) walk.refuse(dx, dy, tx, ty);
+      else if (this.nextInput <= time + this.motionDuration) { this.nextInput = time; return true; }
+    }
+    if (cross) Object.assign(shut, { refused: `${tx},${ty}:${dx},${dy}`, until: Math.max(time + 200, this.nextInput) });
+    return true;
+  }
+  /** One step on foot to the next tile, and whatever comes of it. */
+  private step(dx: number, dy: number, time: number) {
+    const gait = this.runtime.engine.gait();
+    if (!gait.run) this.shiftHeld = false;
+    if (this.shiftHeld) {
+      this.runSteps = Math.min(RUN_RAMP.length - 1, this.runSteps + 1);
+      this.lastRunStep = time;
+      this.lastRunDir = [dx, dy];
+    } else {
+      this.runSteps = 0;
+      this.lastRunDir = undefined;
+    }
+    this.motionDuration = this.stepMs(dx, dy, time);
+    if (this.shiftHeld) this.runMs = this.motionDuration / Math.hypot(dx, dy);
+    // Two slow swells that never line up, so the wind comes and goes.
+    if (this.shiftHeld && this.runSteps === RUN_RAMP.length - 1)
+      void gameAudio()?.sound(sprintAir(0.5 + 0.3 * Math.sin(time / 900) + 0.2 * Math.sin(time / 2300)), "sprint");
+    this.nextInput = time + this.motionDuration;
+    this.lastTick = time;
+    if (!this.vault(dx, dy, time)) {
+      const beforeMove = { ...this.runtime.engine.state.player.pos };
+      let moved = this.runtime.move(dx, dy, false, this.shiftHeld);
+      // A diagonal into a corner slides along whichever wall is open,
+      // rather than stopping dead. The engine is right to refuse the
+      // diagonal; it is the input that should try the other way.
+      if (moved?.status === "rejected" && dx && dy) {
+        const at = this.runtime.engine.state.player.pos;
+        const freeX = !this.runtime.engine.playerBlocked(at.x + dx, at.y);
+        const freeY = !this.runtime.engine.playerBlocked(at.x, at.y + dy);
+        if (freeX !== freeY)
+          moved = this.runtime.move(
+            freeX ? dx : 0,
+            freeX ? 0 : dy,
+            false,
+            this.shiftHeld,
+          );
+      }
+      // Pushing into a wall still turns you to face it, and shoves.
+      const shoulderTarget = this.runtime.engine.shoveTargetId(dx, dy);
+      const shouldered = moved?.status === "completed" &&
+        this.runtime.engine.state.player.pos.x === beforeMove.x &&
+        this.runtime.engine.state.player.pos.y === beforeMove.y &&
+        this.runtime.engine.state.objects.some(o => o.id === shoulderTarget && (o.lean || o.tipped));
+      const collided = moved?.status === "completed" && this.runtime.engine.lastImpact === "collision";
+      const pl = this.runtime.engine.state.player;
+      const p0 = pl.pos;
+      const stopped = moved?.status === "completed" &&
+        !pl.perch && !pl.drivingVehicle && !pl.riding && !pl.boat && !pl.guidingPlough && !pl.drivingCart &&
+        p0.space === beforeMove.space && p0.x === beforeMove.x && p0.y === beforeMove.y;
+      if (moved?.status === "completed" && this.runtime.engine.lastImpact === "muck") {
+        this.blockedFacing = undefined;
+        this.pushingAt = undefined;
+        this.fellInMuck(dx, dy, time);
+      } else if (moved?.status === "rejected" || shouldered || collided) {
+        if (
+          this.pushingAt === undefined &&
+          this.toolEffects?.brush({ x: p0.x + dx, y: p0.y + dy }, dx, dy, this.shiftHeld ? 1.6 : 1)
+        )
+          gameAudio()?.sound(scramble("brush", true), "bump");
+        this.runtime.face(dx, dy);
+        this.blockedFacing = facingFromStep(
+          dx,
+          dy,
+          this.runtime.engine.state.player.direction,
+        );
+        const self = this.entities.get("player");
+        // Walking into something gives a little: the body squashes against it, and indoors or on a prop dust jumps.
+        if (this.pushingAt === undefined && self && !this.runtime.engine.creatureAt(p0.x + dx, p0.y + dy, p0.space)) {
+          this.feel.spring(self, 1.06, 0.95, 140);
+          if (p0.space !== "outside" || this.runtime.engine.state.objects.some((o) => o.pos.space === p0.space && o.pos.x === p0.x + dx && o.pos.y === p0.y + dy))
+            this.kickDust(self.x + dx * 7, self.y, 2, 0.4);
+        }
+        this.pushingAt = time;
+        this.bump = { dx, dy, at: time };
+        this.bumpedInto(dx, dy);
+      } else if (stopped) {
+        this.runSteps = 0;
+        this.lastRunDir = undefined;
+        this.blockedFacing = undefined;
+        this.pushingAt = undefined;
+      } else {
+        this.blockedFacing = undefined;
+        this.pushingAt = undefined;
+        // A walked drop can land as badly as a jumped one.
+        this.nextInput += this.afterHold();
+        this.strideUntil = this.nextInput + 150;
+        const at = this.runtime.engine.state.player.pos;
+        this.toolEffects?.brush(at, dx, dy, this.shiftHeld ? 0.8 : 0.45);
+        const impact = this.runtime.engine.lastImpact;
+        if (impact === "slide" || impact === "slip" || impact === "creak" || impact === "plunge") this.onIce(impact, time);
+        else if (
+          at.space === "outside" &&
+          puddleUnder(this, at.x * 16 + 8, at.y * 16 + 12, 4) === "ice" &&
+          Math.random() < (this.shiftHeld ? 0.65 : 0.25)
+        )
+          this.slip(dx, dy, time);
+      }
+      if (
+        (moved?.status === "rejected" || shouldered || collided) &&
+        this.shiftHeld &&
+        this.runSteps >= 2
+      )
+        this.bonkAt(dx, dy, time);
+    }
+  }
+  /** How long that step takes, by pace, footing, load and health. */
+  private stepMs(dx: number, dy: number, time: number) {
+    let ms =
+      (this.shiftHeld ? RUN_RAMP[this.runSteps] * this.flowPace(time) : this.touchStick ? 260 - 80 * this.touchStick.strength : 140) *
+      Math.hypot(dx, dy);
+    const p = this.runtime.engine.state.player.pos,
+      sample = this.runtime.engine.world.topography;
+    if (sample && p.space === "outside" && !this.runtime.engine.state.player.afloat) {
+      const depth = Math.max(
+        waterDepthAt(sample, p.x + 0.5, p.y + 0.5),
+        waterDepthAt(sample, p.x + dx + 0.5, p.y + dy + 0.5),
+      );
+      const ahead = sample(p.x + dx, p.y + dy);
+      if (depth > 0)
+        ms =
+          140 * Math.hypot(dx, dy) * wadingCost(depth);
+      // Deep snow drags at every step off the beaten track.
+      else if (
+        this.snow > 0.5 &&
+        ahead &&
+        !ahead.pathArt?.length &&
+        ahead.feature !== "paving"
+      )
+        ms *= 1 + (this.snow - 0.5) * 1.2;
+    }
+    ms *= (1 + (this.runtime.engine.state.player.fatigue > 65 ? 0.14 : 0) + (this.loadWeights.get("player") ?? 0) * 0.12) / this.runtime.engine.gait().pace;
+    return ms;
+  }
   private direction(): [number, number] {
-    if (this.touchStick) return [this.touchStick.dx, this.touchStick.dy];
+    if (this.touchStick) return this.turned(this.touchStick.dx, this.touchStick.dy);
+    return this.turned(...this.held());
+  }
+  /** What the keys ask for, before the camera's turn. */
+  private held(): [number, number] {
     const has = (arrow: string, letter: string) =>
       Number(this.heldDirections.has(arrow) || this.heldDirections.has(letter));
-    return [
-      has("arrowright", "d") - has("arrowleft", "a"),
-      has("arrowdown", "s") - has("arrowup", "w"),
-    ];
+    return [has("arrowright", "d") - has("arrowleft", "a"), has("arrowdown", "s") - has("arrowup", "w")];
+  }
+  private turned(dx: number, dy: number): [number, number] {
+    if (!this.bearing || (!dx && !dy)) return [dx, dy];
+    const a = Math.atan2(dy, dx) - (this.bearing * Math.PI) / 4;
+    return [Math.round(Math.cos(a)), Math.round(Math.sin(a))];
   }
 }
 

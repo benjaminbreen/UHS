@@ -124,6 +124,8 @@ export type Verb = {
   /** Talk: whom to open the dialogue panel on. Inspect: what to select. */
   actor?: string;
   command?: Extract<PlayerCommand, { type: "interact" }>;
+  /** What it is done to, where neither of those says: a thing, or a `tile:x,y`. */
+  over?: string;
 };
 export const WORK_STAGE_MS = 1100;
 const TOOL_POSES: Record<ToolAction, CharacterPose> = {
@@ -1331,14 +1333,19 @@ export class Runtime {
     this.ambientAt = performance.now() + graceMs;
   }
   /** Hands the drawn time back to the simulation, so positions the player can
-   * click on agree with the ones on screen. */
-  flushAmbient() {
+   * click on agree with the ones on screen. `standing` is a player still doing
+   * nothing: starting their grace period over would freeze the town for it. */
+  flushAmbient(standing = false) {
     if (this.timeTravelLocked || this.workInProgress) return;
     if (this.journey?.busy) return;
-    const seconds = Math.floor(this.displayClock() - this.engine.state.clock);
+    const shown = this.displayClock(), seconds = Math.floor(shown - this.engine.state.clock);
     if (seconds >= 1)
       this.dispatch({ type: "pass", seconds: Math.min(3600, seconds) });
     this.syncAmbient();
+    if (standing) {
+      this.ambientBase = Math.max(this.engine.state.clock, shown);
+      this.ambientAt = performance.now() - 250;
+    }
   }
   item(id: ItemId) {
     return this.engine.item(id);
@@ -1455,7 +1462,7 @@ export class Runtime {
     const step = this.autopilot!.next();
     // Waiting, say for someone walking over with a card, spends time as standing still does.
     if ("wait" in step) {
-      if (this.displayClock() - this.engine.state.clock >= IDLE_BLOCK) this.flushAmbient();
+      if (this.displayClock() - this.engine.state.clock >= IDLE_BLOCK) this.flushAmbient(true);
     } else if ("route" in step) this.route = step.route;
     else if ("command" in step) {
       const result = this.command(step.command);
@@ -2380,6 +2387,7 @@ export class Runtime {
             label: descend
               ? `Climb down from ${p.perch?.label ?? "the wall"}`
               : `Climb ${climbTarget!.label.toLowerCase()}`,
+            over: descend ? p.id : climbTarget!.roof ? Engine.tileTarget(climbTarget!.at.x, climbTarget!.at.y) : climbTarget!.id,
           }
         : undefined;
     let primary: Verb | undefined;
@@ -3363,7 +3371,7 @@ export class Runtime {
           ? 6
           : IDLE_BLOCK;
       if (this.displayClock() - this.engine.state.clock >= block)
-        this.flushAmbient();
+        this.flushAmbient(true);
       return;
     }
     if (this.autopilot && !this.route.length) {

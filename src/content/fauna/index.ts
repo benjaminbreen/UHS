@@ -50,5 +50,5 @@ export function faunaAt(setting: WorldSetting) {
 export type { FaunaProfile, HabitatTag, DietTag, FaunaFacing } from "./types";
 export { eightWay, faunaFacings, faunaFrames, habitatTags } from "./types";
 export { faunaCombat } from "./combat";
-export { faunaArtStem, faunaLook, faunaCoats, type FaunaLook } from "./looks";
+export { coatRoles, faunaArtStem, faunaLook, faunaCoats, type FaunaLook } from "./looks";
 export type { FaunaCombat, Temper } from "./combat";

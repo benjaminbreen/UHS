@@ -1,0 +1,487 @@
+import { FreeWalk } from "../src/render/free-walk";
+import { describe, expect, it } from "vitest";
+import * as THREE from "three";
+import { armours, bags, beardStyles, beltStyles, earOrnaments, faceMarks, footwear, garments, hairdresses, hairOrnaments, hairStyles, headLoads, headwear, leggings, makeups, masks, motifs, neckStyles, neckwear, shields, sidearms, silhouettes, trimPatterns, type CharacterAppearance, type HurtLook } from "../src/core/character";
+import type { TopographyCell } from "../src/core/topography";
+import { buildingModels } from "../src/content/graphics/models";
+import { faunaStates } from "../src/core/fauna";
+import { faunaProfiles } from "../src/content/fauna";
+import { creature } from "../src/render/diorama/beasts";
+import { house, siteOf } from "../src/render/diorama/buildings";
+import { buildCliffs } from "../src/render/diorama/cliffs";
+import { strew } from "../src/render/diorama/shores";
+import { masonry, type EdgeStyle } from "../src/content/settlements/terraces";
+import type { WorldSetting } from "../src/content/geography/types";
+import { buildGround, depthInto, elevation, surfaceHeight, swardOf, TIER, WATERLINE } from "../src/render/diorama/ground";
+import props from "../src/content/graphics/props.json" with { type: "json" };
+import type { StreetStroke } from "../src/world/v3/street-geometry";
+import { MOTORS, shell } from "../src/render/diorama/motors";
+import { mover } from "../src/render/diorama/movers";
+import { buildStreets, KERB } from "../src/render/diorama/streets";
+import { wallPiece } from "../src/render/diorama/walls";
+import { Glide, type Step } from "../src/render/diorama/glide";
+import { chooseLeap, chooseTouch, keys, LEAPS, posed, still, TOUCHES, type Leap, type Moment } from "../src/render/diorama/moves";
+import { Person } from "../src/render/diorama/people";
+import { cover } from "../src/render/diorama/cover";
+import { plantMould, snowed } from "../src/render/diorama/flora";
+import { reliefOf } from "../src/render/diorama/relief";
+import { Press } from "../src/render/diorama/plants";
+import { CENTRES } from "../src/render/diorama/centres";
+import { ALTARS } from "../src/render/interiors/altars";
+import { buildRoom, sink } from "../src/render/diorama/rooms";
+import { Rig } from "../src/render/diorama/lens";
+import { thing } from "../src/render/diorama/things";
+import { heldItem, heldLoad } from "../src/render/diorama/held";
+import { garland } from "../src/render/diorama/garland";
+import { hourLight } from "../src/render/diorama/sky";
+import { pools } from "../src/render/diorama/sun";
+import { itemColors } from "../src/render/item-art";
+import { portableProps } from "../src/render/characters/props";
+import { defaultLiveGraphicsSettings } from "../src/render/live-graphics";
+import { poses } from "../src/render/characters/poses";
+import type { InteriorLayout } from "../src/world/interior";
+import type { Kind, Prop, RoomParams } from "../src/render/interiors/room";
+
+const finite = (o: THREE.Object3D | THREE.BufferGeometry) => {
+  const check = (g: THREE.BufferGeometry) => {
+    const p = g.attributes.position;
+    expect(p.count).toBeGreaterThan(0);
+    for (let i = 0; i < p.array.length; i++) if (!Number.isFinite(p.array[i])) throw Error(`vertex ${i} is ${p.array[i]}`);
+  };
+  if (o instanceof THREE.BufferGeometry) check(o);
+  else o.traverse((m) => { if (m instanceof THREE.Mesh) check(m.geometry); });
+};
+const look = (wearing: Partial<CharacterAppearance["wearing"]> = {}, rest: Partial<CharacterAppearance> = {}): CharacterAppearance => ({
+  height: 0, build: 0, skin: "#b57a50", hairColor: "#2a1c18", hair: "cropped", beard: "none", ...rest,
+  wearing: { garment: "tunic", color: "#a03a2a", lowerColor: "#4a3a2a", trim: "#e0b050", cloak: false, cloakColor: "#333333", headwear: "none", necklace: false, earrings: false, ...wearing },
+});
+
+describe("diorama view", () => {
+  it("is off unless chosen", () => {
+    expect(defaultLiveGraphicsSettings.visualStyle).toBe("pixel");
+  });
+  it("models every garment, hat, haircut and beard", () => {
+    const looks = [
+      ...garments.map((garment) => look({ garment })), ...headwear.map((h) => look({ headwear: h, headColor: "#aa8844" })), ...hairdresses.map((hairdress) => look({ hairdress })),
+      ...hairStyles.map((hair) => look({}, { hair })), ...beardStyles.map((beard) => look({}, { beard })), ...leggings.map((l) => look({ garment: "shirt", leggings: l })),
+    ];
+    // Everything worn with something, a few at a time.
+    const parts = { armour: armours, bag: bags, belt: beltStyles, footwear, hairOrnament: hairOrnaments, headLoad: headLoads, makeup: makeups, mask: masks, motif: motifs, neckStyle: neckStyles, neckwear, shield: shields, sidearm: sidearms, silhouette: silhouettes, trimPattern: trimPatterns };
+    for (let i = 0; i < motifs.length; i++) looks.push(look({ garment: garments[i % garments.length], necklace: true, quality: i % 3, ...Object.fromEntries(Object.entries(parts).map(([k, list]) => [k, list[i % list.length]])) }, { adornment: { ears: earOrnaments[i % earOrnaments.length], marks: faceMarks[i % faceMarks.length] } }));
+    for (const a of looks) { const p = new Person(a, 30, "x"); finite(p.group); p.dispose(); }
+  });
+  it("models everything a person can hold, at a size a hand can manage", () => {
+    const items = [...Object.keys(itemColors), "garment-tunic~wool.madder.1", "footwear-boots", "headwear-turban", "axe", "spade"].map((id) => [id, heldItem(id)] as const);
+    const loads = portableProps.flatMap(({ sprite }) => [undefined, "head", "back"].map((how) => [`${sprite}@${how}`, heldLoad(sprite, how, () => thing(sprite, undefined))] as const));
+    for (const [id, held] of [...items, ...loads]) {
+      if (!held) throw Error(`${id} has no model`);
+      const box = new THREE.Box3();
+      for (const { geo } of held.model) { finite(geo); geo.computeBoundingBox(); box.union(geo.boundingBox!); }
+      expect(box.getSize(new THREE.Vector3()).multiplyScalar(held.scale ?? 1).length(), id).toBeLessThan(1.9);
+    }
+    expect(heldLoad("study-propb-basket-0", undefined, () => [])!.bearing).toBe("hang");
+    expect(heldLoad("study-propb-basket-0+bread+2", "head", () => [])!.bearing).toBe("head");
+  });
+  it("keeps what is carried upright as the arm swings, and lets a blow swing it", () => {
+    const p = new Person(look(), 30, "x"), up = () => new THREE.Vector3(0, 1, 0).applyQuaternion(p.held!.mesh.getWorldQuaternion(new THREE.Quaternion())).y, go = (pose: string) => { for (let i = 0; i < 40; i++) p.update({ appearance: p.look, pose: pose as never, frame: 1, facing: 4, mood: "neutral" as never }, i * 0.05, 0, 0, 0, i / 30, 1 / 30, false); p.group.updateMatrixWorld(true); };
+    p.take("spear", new THREE.Mesh(new THREE.BoxGeometry()), "fist");
+    go("walk"); expect(up()).toBeGreaterThan(0.999);
+    go("spear-thrust"); expect(up()).toBeLessThan(0.9);
+    p.take(); expect(p.held).toBeUndefined(); p.dispose();
+  });
+  it("carries a baby every way there is, and has it cry real tears", () => {
+    for (const infantCarry of ["back", "board", "hip", "arms", "pram"] as const) {
+      const p = new Person(look({ infant: true, infantCarry }), 28, "x"), shown = () => { let n = 0; p.infant!.group.traverse((o) => { if (o.visible) n++; }); return n; }, count: Record<string, number> = {};
+      for (const mood of ["asleep", "watching", "fussing", "crying"] as const) { p.infant!.mood = mood; for (let i = 0; i < 30; i++) p.update({ appearance: p.look, pose: "walk", frame: i % 4, facing: 4, mood: "neutral" as never }, i * 0.05, 0, 0, 0, i / 30, 1 / 30, false); finite(p.group); count[mood] = shown(); }
+      expect(count.crying).toBeGreaterThan(count.watching + 8);
+      p.dispose();
+    }
+  });
+  it("shows every injury, on the body or in how it moves", () => {
+    const stance = (hurt?: HurtLook) => {
+      const p = new Person(look({}, { hurt }), 40, "x"); let n = 0;
+      for (let i = 0; i < 50; i++) p.update({ appearance: p.look, pose: "walk", frame: i % 4, facing: 4, mood: "neutral" as never }, i * 0.06, 0, 0, 0, i / 30, 1 / 30, false);
+      finite(p.group); p.group.traverse((o) => { if (o instanceof THREE.Mesh) n += o.geometry.attributes.position.count; });
+      const bones: number[] = []; p.group.traverse((o) => { if (o instanceof THREE.Bone) bones.push(o.rotation.x, o.rotation.y, o.position.y); });
+      p.dispose(); return { n, bones };
+    }, well = stance();
+    for (const hurt of ["sling", "crutch", "splint", "head", "face", "hand", "arm", "ribs", "stick", "blind", "peg", "empty-sleeve", "leper", "trolley", "wheelchair"] as const) {
+      const q = stance(hurt); expect(q.n !== well.n || q.bones.some((v, i) => Math.abs(v - well.bones[i]) > 0.02), hurt).toBe(true);
+    }
+  });
+  it("poses people without breaking the skeleton", () => {
+    const p = new Person(look(), 30, "x");
+    for (const pose of poses) for (let i = 0; i < 4; i++) p.update({ appearance: p.look, pose, frame: i, facing: i * 2, mood: "neutral" as never }, i * 0.2, 0, 0, 0, i, 1 / 30, i > 1);
+    p.group.traverse((o) => { for (const v of [...o.position.toArray(), o.rotation.x, o.rotation.y, o.rotation.z]) expect(Number.isFinite(v)).toBe(true); });
+    p.dispose();
+  });
+  it("gives every pose a movement of its own", () => {
+    const m: Moment = { t: 0, u: 0, n: 0, since: 0, stride: 0, speed: 0, seed: 2.3, climb: 0, lift: 0, push: 0, slide: 0, veer: 0, flight: 0, old: false, child: false, robed: false, mood: "neutral", laden: false }, seen = new Map<string, string>(), shared: string[] = [];
+    for (const pose of poses) {
+      const out = still(), going = /^(walk|run|wade|push|pull|guide-plough)$/.test(pose), told: string[] = [];
+      for (let i = 0; i < 6; i++) { posed(pose, { ...m, t: 3 + i * 0.23, u: (i + 0.5) / 6, since: 0.1 + i * 0.23, stride: i * 1.1, speed: pose === "run" ? 7 : going ? 2.4 : 0, climb: 3 - i }, out); for (const k of keys) { expect(Number.isFinite(out[k]), `${pose} ${k}`).toBe(true); told.push(out[k].toFixed(3)); } }
+      const as = told.join(); if (seen.has(as)) shared.push(`${pose} = ${seen.get(as)}`); else seen.set(as, pose);
+    }
+    // The two ways of naming a spade's work are one movement.
+    expect(shared).toEqual(["shovel-dig = dig"]);
+  });
+  /** Steps begun on the first frame after they are due, as the scene begins them. */
+  const travel = (g: Glide, ms: number, frame: number, way: (n: number) => [number, number] | undefined, each: (t: number) => void) => {
+    let step: Step | undefined, x = 0, y = 0, due = 0, n = 0;
+    for (let t = 0; t < 2400; t += frame) {
+      const to = t >= due ? way(n) : undefined;
+      if (to) { x += to[0]; y += to[1]; n++; step = { x, y, at: t, ms }; due = t + ms; }
+      g.follow(step, x + 0.5, y + 0.58, t + 1, frame / 1000); each(t);
+    }
+    return { x: x + 0.5, y: y + 0.58 };
+  };
+  it("carries people evenly through steps that begin late, and stops where they stop", () => {
+    for (const [ms, frame] of [[140, 16.7], [64, 16.7], [64, 45]]) {
+      const g = new Glide(), pace: number[] = [], end = travel(g, ms, frame, (n) => n < 1500 / ms ? [1, 0] : undefined, (t) => { if (t > 500 && t < 1300) pace.push(g.vx); expect(g.x).toBeLessThan(1502 / ms + 1.62); });
+      expect(Math.min(...pace) / Math.max(...pace), `${ms} ms at ${frame}`).toBeGreaterThan(0.72);
+      expect(g.x).toBeCloseTo(end.x, 2);
+    }
+    // A stroll drawn a whole pixel at a time.
+    const g = new Glide(), pace: number[] = [];
+    for (let i = 0; i < 240; i++) { g.follow(undefined, Math.floor((i * 1.3 * 16) / 60) / 16, 0, i * 16.7 + 1, 1 / 60); if (i > 60) pace.push(g.vx); }
+    expect(Math.min(...pace)).toBeGreaterThan(0.8); expect(Math.max(...pace)).toBeLessThan(1.8);
+  });
+  it("digs its heels in to turn back at a run, and faces the new way after", () => {
+    const g = new Glide(), p = new Person(look({ cloak: true, headwear: "brimmed" }), 30, "x"); let slid = 0, facing = 2;
+    travel(g, 72, 16.7, (n) => { facing = n < 16 ? 2 : 6; return [n < 16 ? 1 : -1, 0]; }, (t) => { p.update({ appearance: p.look, pose: "run", frame: 0, facing, mood: "neutral" }, g.x, 0, g.z, 0, 5 + t / 1000, 0.0167, false, undefined, g); if (p.sliding) slid++; });
+    expect(slid).toBeGreaterThan(8); expect(slid).toBeLessThan(40);
+    expect(Math.sin(p.heading)).toBeLessThan(-0.95);
+    finite(p.group); p.dispose();
+  });
+  it("jumps and lands in different ways, never the same leap twice running", () => {
+    const m: Moment = { t: 1, u: 0, n: 0, since: 0, stride: 0, speed: 6, seed: 2.3, climb: 0, lift: 1, push: 0, slide: 0, veer: 0, flight: 0.45, old: false, child: false, robed: false, mood: "neutral", laden: false };
+    const told = Object.values(LEAPS).map((leap) => { const s = still(); leap(s, m); return keys.map((k) => { expect(Number.isFinite(s[k])).toBe(true); return s[k].toFixed(2); }).join(); });
+    expect(new Set(told).size).toBe(told.length);
+    for (const { act } of Object.values(TOUCHES)) { const s = still(); act(s, 1, 2); for (const k of ["hy", "lean", "hop", "tilt"] as const) expect(Math.abs(s[k])).toBeLessThan(0.02); }
+    let last: Leap | undefined; const seen = new Set<Leap>();
+    for (let i = 0; i < 40; i++) { const next = chooseLeap(12, i, 2.3, last, false); expect(next).not.toBe(last); seen.add((last = next)); }
+    expect(seen.size).toBeGreaterThan(2);
+    expect(chooseLeap(12, 1, 2.3, undefined, true)).toBe("reach");
+    expect(chooseTouch(1, 6, 1, 2.3, false, true)).toBe("skip");
+  });
+  it("lands a blow on the scene's own frame and keeps feet on the ground", () => {
+    const p = new Person(look(), 30, "x"), low = new THREE.Vector3(), at = (frame: number, i: number) => p.update({ appearance: p.look, pose: "axe-chop", frame, facing: 2, mood: "neutral" }, 0, 0, 0, 0, 5 + i / 60, 1 / 60, false);
+    for (let i = 0; i < 12; i++) at(1, i); expect(p.landed).toBe(""); at(2, 12); expect(p.landed).toBe("axe-chop");
+    for (let i = 0; i < 90; i++) { p.update({ appearance: p.look, pose: "walk", frame: (i >> 3) % 8, facing: 2, mood: "neutral" }, i * 0.045, 0, 0, 0, 8 + i / 60, 1 / 60, false); p.group.updateMatrixWorld(true); }
+    const feet = (p.group.children[0] as THREE.SkinnedMesh).skeleton.bones.slice(12, 14).map((b) => b.getWorldPosition(low).y);
+    expect(Math.min(...feet)).toBeGreaterThan(0.03); expect(Math.min(...feet)).toBeLessThan(0.14);
+    p.dispose();
+  });
+  it("builds every species and moves it soundly through everything it does", () => {
+    for (const { id } of faunaProfiles) {
+      const c = creature(id, id, 3), box = new THREE.Box3(), v = new THREE.Vector3(); finite(c.group);
+      let x = 0, t = 0; for (const state of faunaStates) for (let i = 0; i < 6; i++) { const v0 = /flee|chase|flight/.test(state) ? 6 : /wander|trot|stalk/.test(state) ? 1.2 : 0; t += 1 / 30; x += v0 / 30; c.update({ x, y: 0, z: 0, facing: "east", state, scale: 1, t, dt: 1 / 30, up: state === "flight" ? 1.5 : 0, gaze: i % 2 ? new THREE.Vector3(x + 1, 0, 1) : undefined }); }
+      c.group.updateMatrixWorld(true); c.group.traverse((o) => { if (o instanceof THREE.Bone) { o.getWorldPosition(v); if (![v.x, v.y, v.z].every(Number.isFinite)) throw Error(`${id}: ${o.id} is lost`); box.expandByPoint(v); } });
+      expect(box.max.y - box.min.y, id).toBeLessThan(6); expect(box.min.y, id).toBeGreaterThan(-1.6);
+    }
+  }, 30_000);
+  it("turns the camera about its subject and keeps it inside the map from any side", () => {
+    const camera = new THREE.PerspectiveCamera(26, 1.5, 1, 100), frame = { l: -40, r: 40, t: -40, b: 40 };
+    for (let i = 0; i < 8; i++) {
+      const yaw = (i * Math.PI) / 4, rig = new Rig();
+      rig.update(camera, { x: 3, y: 0, z: -2, tall: 12, pitch: 47, yaw }, 0.016);
+      expect(Math.atan2(camera.position.x - 3, camera.position.z + 2)).toBeCloseTo(Math.atan2(Math.sin(yaw), Math.cos(yaw)), 4);
+      rig.cut();
+      rig.update(camera, { x: 39, y: 0, z: 39, tall: 12, pitch: 47, yaw, frame }, 0.016);
+      if (i % 2 === 0) expect(Math.max(rig.look.x, rig.look.z)).toBeLessThan(35);
+    }
+  });
+  it("gives each faith and office its own centrepiece, and only churches a cross", () => {
+    const row = (style: string) => CENTRES.findIndex(([q]) => q.test(style)), church = row("gothic");
+    expect(Object.keys(ALTARS).filter((k) => row(k) === church).sort()).toEqual(["baroque", "gothic", "romanesque", "screen-iconostasis", "screen-templon"]);
+    expect(Object.keys(ALTARS).filter((k) => row(k) === CENTRES.length - 1)).toEqual(["dais-plain"]);
+  });
+  it("furnishes a room with every kind of piece", () => {
+    const kinds: Kind[] = ["door", "window", "hearth", "shelf", "tapestry", "pegs", "plates", "map", "shrine", "horns", "dresser", "loom", "spinwheel", "basket", "bolts", "vat", "counter", "jars", "crate", "sacks", "throw", "claybin", "potrack", "desk", "scrolls", "firewood", "broom", "bed", "mat", "boxbed", "chest", "table", "stool", "lowtable", "cushions", "divan", "plant", "lamp", "lantern", "rug", "cat", "nestbox", "roost", "stall", "manger", "firepit", "irori", "brazier", "stove", "pole", "ladder", "quern", "hides", "coolamon", "screen", "fountain", "pack", "armchair", "sofa", "radio", "range", "icebox", "tv", "fridge", "cooker", "sink", "clock", "elevator", "clutter", "frame", "bar", "casks", "bench", "settle", "tankards", "tally", "ledge", "pool", "slab", "basin", "altar", "pew", "prayer", "font", "stock", "shopcounter", "fixture", "anvil", "machine", "furnace", "tapers", "display", "well"];
+    const w = 12, d = 9, params = { seed: 1, w, d, wall: "#d7c49e", trim: "#6b4a30", floor: "#c6b07c", wood: "#9a7a52", accent: "#4d6a4a", wallPattern: "mud", floorPattern: "plank" } as RoomParams;
+    const props = kinds.map((kind, id): Prop => ({ id, kind, x: id % 10, y: id % 8, w: 1 + (id % 3), d: id % 4 ? 1 : 0, wall: false, on: true, seed: id * 7, room: 0 }));
+    const layout = { params, plan: { w, d, mask: new Uint8Array(w * d).fill(1), cells: new Int16Array(w * d), rooms: [params], entrance: [5, 8], doorways: [] }, rooms: [], props, furniture: [] } as unknown as InteriorLayout;
+    const room = buildRoom(layout);
+    expect(room.stands).toHaveLength(kinds.length);
+    finite(room.group);
+    // North, east, south, west: the side the camera is on goes, and the rest stand.
+    const up = (x: number, z: number) => { sink(room, new THREE.Vector2(x, z), 0); return room.sides.map((s) => s.up); };
+    expect(up(0, 1)).toEqual([1, 1, 0, 1]);
+    expect(up(0, -1)).toEqual([0, 1, 1, 1]);
+    expect(up(Math.SQRT1_2, Math.SQRT1_2)).toEqual([1, 0, 0, 1]);
+  });
+  it("has a model for plants, props, animals and vehicles without their art", () => {
+    for (const n of ["nature-oak", "nature-sugi", "nature-bamboo-clump", "nature-date-palm", "grass-tuft", "rock", "nature-understory-fungi", "nature-hazel"]) for (const g of plantMould(n, undefined, 0)!.parts) finite(g);
+    for (const n of ["study-propb-crate-0", "study-propb-pitch-roman-3", "study-propb-farm-cart-0", "study-propb-framed-well-0", "study-propb-lantern-post-1", "study-prop-stick-0", "study-propb-flower-tub-0", "study-classical-fountain", "fire", "gate", "boat-clinker", "never-heard-of-it"]) for (const p of thing(n, undefined)) finite(p.geo);
+    for (const s of ["horse", "sheep", "chicken", "unknown"]) finite(creature(s, s, 1).group);
+    for (const n of ["vehicle-sedan-1968-1-ne", "vehicle-ox-plough-0-e", "boat-clinker-3-back", "train-blue-coach0-1"]) for (const p of mover(n)!.model) finite(p.geo);
+  });
+  it("has a model for everything that rolls or floats", () => {
+    const look = (kind: string) => `cycle:${JSON.stringify({ kind, paint: "#2f4a3a", accent: "#b83a36", tyre: "black", saddle: "#6b4226" })}:side:0:u`;
+    const names = [...Object.keys(MOTORS).map((m) => `vehicle-${m}-0-e`), ...["horse-cream", "clerestory-ochre", "vintage-green", "double-crimson", "pcc-teal", "lrv-silver"].map((t) => `train-tram-${t}-0`), ...["early", "victorian", "american", "american-late", "edwardian", "diesel", "streamline-us", "soviet", "blue", "modern"].flatMap((s) => ["loco", "coach0", "wagon0", "wagon2"].map((k) => `train-${s}-${k}-0`)),
+      ...["junk", "dhow", "roundship", "carrack", "fluyt", "lighter"].map((h) => `harbor-${h}-0-2`), "harbor-ferry-2", "harbor-tug-2", ...["clinker", "wasen", "papyrus", "dugout", "bark", "hide", "raft"].map((b) => `boat-${b}-2`), ...["hittite-chariot", "farm-cart-pony", "ox-plough", "buffalo-cart"].map((c) => `vv-${c}-walk-2-0-back`), "vcab-hansom-walk-2-0", ...["roadster", "penny", "scooter", "moto-classic", "rickshaw", "sedan", "palanquin"].map(look)];
+    for (const n of names) { const m = mover(n); if (!m) throw Error(`${n} has no model`); for (const p of m.model) finite(p.geo); }
+    expect(new Set(names.map((n) => mover(n)!.model[0].geo)).size).toBe(names.length);
+  });
+  it("turns bodywork outward whichever way it is drawn", () => {
+    const volume = (g: THREE.BufferGeometry) => { const p = g.attributes.position, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(); let v = 0; for (let i = 0; i < g.index!.count; i += 3) { a.fromBufferAttribute(p, g.index!.getX(i)); b.fromBufferAttribute(p, g.index!.getX(i + 1)); c.fromBufferAttribute(p, g.index!.getX(i + 2)); v += a.dot(b.cross(c)) / 6; } return v; };
+    const at = [-1, 0, 1].map((z) => ({ z, w: 0.5, lo: 0, hi: 1, n: 4 }));
+    expect(volume(shell(at, "#fff", 0.5))).toBeGreaterThan(1);
+    expect(volume(shell(at.slice().reverse(), "#fff", 0.5))).toBeGreaterThan(1);
+  });
+  it("models the props towns are furnished with", () => {
+    const blank = thing("never-heard-of-it", undefined)[0].geo.attributes.position.count, plain: string[] = [];
+    for (const f of props.families) {
+      if (/^(exhibit|cave|sewer|mine|tomb|catacomb|prison|palace|harbor)/.test(f.id)) continue;
+      const m = thing(`study-propb-${f.id}-0`, undefined);
+      for (const p of m) finite(p.geo);
+      if (m.length === 1 && m[0].geo.attributes.position.count === blank) plain.push(f.id);
+    }
+    expect(plain.length, plain.join(" ")).toBeLessThan(30);
+  });
+  it("sinks a kerbed road below its footway and lays the kerb face up", () => {
+    const stroke: StreetStroke = { a: [8, -20], b: [8, 40], radius: 2, walk: 2, material: "asphalt", footway: "concrete" };
+    const cell = (x: number): TopographyCell => { const d = Math.abs(x + 0.5 - 8); return d < 4 ? { height: 0, surface: "gravel", feature: "paving", streetMaterial: d < 2 ? "asphalt" : "concrete", pavement: d < 2 ? undefined : "footway", streetGeometry: { strokes: [stroke], edge: false } } : { height: 0, surface: "grass" }; };
+    expect(surfaceHeight(cell, 8, 8)).toBeCloseTo(-KERB, 2);
+    expect(surfaceHeight(cell, 11, 8)).toBeCloseTo(0, 2);
+    const group = new THREE.Group();
+    for (const _ of buildStreets(cell, 0, 0, 16, (x, z) => surfaceHeight(cell, x, z, true), new Press(), group, false)) void _;
+    const kerbs = group.getObjectByName("kerbs") as THREE.Mesh, g = kerbs.geometry, p = g.attributes.position, v = [0, 1, 2].map(() => new THREE.Vector3());
+    let up = 0;
+    for (let i = 0; i < g.index!.count; i += 3) { v.forEach((q, k) => q.fromBufferAttribute(p, g.index!.getX(i + k))); up += v[1].sub(v[0]).cross(v[2].sub(v[0])).y; }
+    expect(up).toBeGreaterThan(0);
+  });
+  it("builds every part of a town wall in every stuff it is made of", () => {
+    const press = new Press(), group = new THREE.Group();
+    let x = 0;
+    for (const s of ["limestone", "masonry", "brick", "mudbrick", "earth", "laterite", "drystone", "palisade"]) for (const f of [`wall-${s}-10-3`, `wall-${s}-5-1`, `tower-${s}-a`, `tower-${s}-b`, `stair-${s}-east-2`, `gate-${s}-4`, `gate-${s}-pier-front`, `gate-${s}-side-5-1`]) wallPiece(press, { x: x++, y: 0, frame: f }, 0);
+    press.flush(group);
+    finite(group);
+  });
+  it("stands people on the height the game walks them on", () => {
+    const cell = (x: number): TopographyCell => (x < 0 ? { height: 0, surface: "grass" } : x === 0 ? { height: 0, surface: "grass", ramp: "e" } : { height: 1, surface: "grass" });
+    expect(elevation(cell, -3.5, 0.5)).toBe(0);
+    expect(elevation(cell, 0.5, 0.5)).toBeCloseTo(TIER / 2);
+    expect(elevation(cell, 3.5, 0.5)).toBe(TIER);
+    // The modelled bank is rounded, but level ground either side of it is not moved.
+    expect(surfaceHeight(cell, 4.5, 0.5)).toBeCloseTo(TIER, 0);
+    expect(Math.abs(surfaceHeight(cell, -4.5, 0.5))).toBeLessThan(0.1);
+  });
+  it("draws steps as smooth lines without moving the ground people walk on", () => {
+    // A plateau with a staircase edge, a one-tile notch with a ramp in it, a two-step drop and a lone raised tile.
+    const map = ["..........", "..111111..", "..1111112.", ".11111122.", ".11^11222.", "..........", "....2.....", ".........."];
+    const cell = (x: number, y: number): TopographyCell => {
+      const c = map[y]?.[x] ?? ".";
+      return c === "^" ? { height: 0, surface: "grass", ramp: "n" } : { height: Number(c) || 0, surface: "grass" };
+    };
+    for (let y = 0; y < map.length; y++) for (let x = 0; x < map[0].length; x++) expect(surfaceHeight(cell, x + 0.5, y + 0.5), `tile ${x},${y}`).toBeCloseTo(elevation(cell, x + 0.5, y + 0.5), 0);
+    const group = new THREE.Group();
+    for (const _ of buildCliffs(cell, 0, 0, "summer", group)) void _;
+    expect(group.children.length).toBeGreaterThan(2);
+    finite(group);
+  });
+  it("lights the hours so shade is shade and night can still be played in", () => {
+    const clear = { condition: "clear", rain: 0 } as never, wet = { condition: "rain", rain: 0.8 } as never;
+    for (let h = 0; h < 24; h += 0.5) { const l = hourLight(h, clear); expect(l.exposure, `${h}`).toBeGreaterThan(0.6); expect(l.from.y).toBeGreaterThan(0.4); }
+    expect(hourLight(12, clear).exposure).toBeLessThan(hourLight(23, clear).exposure);
+    expect(hourLight(12, wet).power).toBeLessThan(hourLight(12, clear).power * 0.7);
+    // Three still has the places the sunlight is patched into, and every lit material is given it.
+    expect(THREE.ShaderChunk.lights_fragment_begin).toContain("sunPool( vViewPosition");
+    expect(THREE.UniformsUtils.clone(THREE.ShaderLib.standard.uniforms).uPools.value).toBe(pools);
+  });
+  it("dresses a house in what grows there, clear of its door and never in mid air", () => {
+    const wall = new THREE.Group(); wall.add(new THREE.Mesh(new THREE.BoxGeometry(6, 3, 4).translate(0, 1.5, 0)));
+    const dress = (o: Partial<Parameters<typeof garland>[1]>) => { const it = garland(wall, { ecology: "temperate-forest", season: "summer", year: 1500, seed: 1, W: 6, D: 4, door: 0, storeys: 1, roofing: "thatch", turf: new THREE.Color("#5a7a3a"), ground: () => ({ y: 0, soft: true }), ...o }); let q = it.next(); while (!q.done) q = it.next(); return q.value; };
+    const count = (g: THREE.Object3D, what: RegExp) => { let n = 0; g.traverse((m) => { if (m instanceof THREE.InstancedMesh && what.test(m.name) && !/shade/.test(m.name)) n += m.count; }); return n; };
+    const many = (o: Partial<Parameters<typeof garland>[1]>, what: RegExp) => Array.from({ length: 24 }, (_, seed) => count(dress({ ...o, seed }), what)).reduce((a, b) => a + b, 0);
+    expect(many({}, /ivy/)).toBeGreaterThan(many({ ecology: "desert" }, /ivy/) * 2);
+    expect(many({ season: "winter" }, /blossom|posy/)).toBe(0);
+    expect(many({ storeys: 5, year: 1990 }, /ivy/)).toBe(0);
+    expect(many({ year: -9000 }, /pot/)).toBe(0);
+    const m = new THREE.Matrix4(), p = new THREE.Vector3();
+    for (let seed = 0; seed < 8; seed++) dress({ seed }).traverse((o) => { if (o instanceof THREE.InstancedMesh && /ivy|blossom/.test(o.name)) for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); p.setFromMatrixPosition(m); expect(Math.max(Math.abs(p.x) - 3, Math.abs(p.z) - 2)).toBeCloseTo(0, 0); if (p.z > 1.9 && p.y < 1.7) expect(Math.abs(p.x)).toBeGreaterThan(0.5); } });
+  });
+  it("lets water fall over a step instead of walling it in", () => {
+    const cell = (x: number, y: number): TopographyCell => ({ height: y < 4 ? 1 : 0, surface: x > 2 && x < 6 ? "water" : "grass" });
+    const group = new THREE.Group();
+    for (const _ of buildCliffs(cell, 0, 0, "summer", group)) void _;
+    finite(group);
+    expect(group.children.some((m) => m instanceof THREE.Mesh && (m.material as THREE.Material).transparent)).toBe(true);
+  });
+  it("walls a step in town and leaves it as rock outside", () => {
+    const names = (edge?: EdgeStyle, rock: TopographyCell["rock"] = "basalt") => {
+      const cell = (_x: number, y: number): TopographyCell => ({ height: y < 4 ? 1 : 0, surface: "grass", rock, ...(edge && { edge }) }), group = new THREE.Group();
+      for (const _ of buildCliffs(cell, 0, 0, "summer", group)) void _;
+      finite(group);
+      // The strip along a cliff top is drawn with the ground's material, and goes black without all its colours.
+      group.traverse((m) => { if (m instanceof THREE.Mesh && m.geometry.attributes.strand) for (const k of ["color", "under", "sand", "dirt", "lie", "plot"]) expect(m.geometry.attributes[k], k).toBeDefined(); });
+      return group.children.map((m) => m.name);
+    };
+    expect(names()).toContain("press:column");
+    expect(names("ashlar")).not.toContain("press:column");
+    for (const rock of ["chalk", "limestone", "granite", "sandstone", "redstone", "shale", "laterite"] as const) expect(names(undefined, rock).length).toBeGreaterThan(2);
+  });
+  it("faces town walls by place and date", () => {
+    const at = (culture: WorldSetting["culture"], lon: number, lat: number, year: number, edge: EdgeStyle = "rubble") => masonry({ culture, lon, lat, year, settlement: "city" } as WorldSetting, edge);
+    expect(at("european", 23.7, 38, -430, "ashlar")).toBe("marble");
+    expect(at("european", 12.5, 41.9, 100, "ashlar")).toBe("travertine");
+    expect(at("andean", -72, -13.5, 1500)).toBe("fitted-andesite");
+    expect(at("mesoamerican", -99, 19.4, 1500)).toBe("lime-stucco");
+    expect(at("east-asian", 135.7, 35, 1650)).toBe("ishigaki");
+    expect(at("east-asian", 116.4, 39.9, 1650)).toBe("grey-brick");
+    expect(at("south-asian", 78, 27.2, 1640)).toBe("red-sandstone");
+    expect(at("west-central-african", -3, 16.8, 1400, "adobe")).toBe("banco");
+    expect(at("european", -2, 53.5, 1850, "brick")).toBe("brick");
+    expect(at("east-asian", 116.4, 39.9, 1990, "concrete")).toBe("concrete");
+  });
+  it("shelves a beach down to the water and strews it by climate", () => {
+    const shore = (ecology: "tropical-woodland" | "tundra") => (_x: number, y: number): TopographyCell => ({ height: 0, surface: y > 7 ? "water" : "sand", rock: "granite", habitat: { ecology } as TopographyCell["habitat"], waterVisual: { distance: 7.5 - y, kind: "sea", ecology, shoreWidth: 5, flow: [0, 0], frozenMargin: false } }), cell = shore("tundra");
+    const down = [2.5, 5.5, 7, 7.9].map((y) => surfaceHeight(cell, 8.5, y));
+    expect(down).toEqual([...down].sort((a, b) => b - a));
+    expect(down[0] - down[3]).toBeGreaterThan(0.25);
+    const lying = (eco: Parameters<typeof shore>[0]) => { const press = new Press(), group = new THREE.Group(); for (let i = 0; i < 6; i++) for (const _ of strew(shore(eco), i, 0, press)) void _; press.flush(group); finite(group); return group.children.map((m) => m.name).join(); };
+    expect(lying("tundra")).toMatch(/floe/);
+    expect(lying("tropical-woodland")).toMatch(/starfish|scallop|conch|coral/);
+    expect(lying("tropical-woodland")).not.toMatch(/floe/);
+  });
+  it("gives each species a form of its own, bare or under snow", () => {
+    const names = ["acacia", "baobab", "banyan", "ceiba", "mangrove", "silver-birch", "riverside-willow", "eucalyptus", "jacaranda", "araucaria", "redwood", "larch", "boreal-spruce", "date-palm", "coconut-palm", "doum-palm", "tree-fern", "banana", "joshua-tree", "quiver-tree", "candelabra-spurge", "saguaro", "prickly-pear", "grass-tree", "understory-tropical-ginger", "understory-sagebrush"], sizes = new Set<number>();
+    for (const n of names) { const m = plantMould(`nature-${n}`, undefined, 0)!; m.parts.forEach(finite); sizes.add(m.parts.reduce((k, g) => k + g.attributes.position.count, 0)); }
+    expect(sizes.size).toBe(names.length);
+    const leafy = plantMould("nature-larch", undefined, 0)!, winter = plantMould("nature-larch-bare", undefined, 0)!;
+    winter.parts.forEach(finite);
+    expect(winter.parts.length).not.toBe(leafy.parts.length);
+    snowed(winter.parts).forEach(finite);
+  });
+  it("lays different ground and undergrowth in every kind of country", () => {
+    const seen = new Set<string>();
+    for (const ecology of ["grassland", "savanna", "temperate-woodland", "boreal-woodland", "tropical-woodland", "wetland", "dry-scrub", "desert", "tundra"] as const) {
+      const cell = (): TopographyCell => ({ height: 0, surface: ecology === "desert" ? "sand" : "grass", rock: "granite", habitat: { ecology } as TopographyCell["habitat"] }), press = new Press(), group = new THREE.Group();
+      for (let i = 0; i < 1600; i++) cover(press, cell, reliefOf(cell), i % 40, Math.floor(i / 40), cell(), "summer");
+      press.flush(group);
+      finite(group);
+      seen.add(group.children.map((m) => m.name.replace(/:\d+$/, "")).sort().filter((n, i, a) => n !== a[i - 1]).join());
+      seen.add(swardOf(cell(), "summer").turf.join());
+    }
+    expect(seen.size).toBe(18);
+  });
+  it("runs the sea up the sand, and bears weight on solid ice", () => {
+    const sea = (ice?: "solid") => (_x: number, y: number): TopographyCell => ({ height: 0, surface: y > 7 ? "water" : "sand", waterVisual: { distance: 7.5 - y, kind: ice ? "lake" : "sea", ecology: "temperate-woodland", shoreWidth: 5, flow: [0, 0], frozenMargin: false, ice } });
+    const build = (near: ReturnType<typeof sea>) => { const g = buildGround(near, 0, 0, "summer"); for (;;) { const s = g.next(); if (s.done) return s.value; } };
+    const group = build(sea()), sheet = group.children.find((m) => m.name === "water") as THREE.Mesh, z = sheet.geometry.attributes.position;
+    finite(group);
+    expect(Math.min(...Array.from({ length: z.count }, (_, i) => z.getZ(i)))).toBeLessThan(6.6);
+    expect(depthInto(sea("solid"), 4.5, 12.5)).toBeLessThan(0);
+    expect(surfaceHeight(sea("solid"), 4.5, 12.5)).toBeCloseTo(-WATERLINE, 5);
+    expect(surfaceHeight(sea(), 4.5, 12.5)).toBeLessThan(-WATERLINE - 0.5);
+  });
+  it("walls a quay along the water's own line and keeps people on it dry", () => {
+    const quay = (x: number, y: number): TopographyCell => { const distance = (12 - x - y) * 0.7; return { height: 0, surface: distance < 0 ? "water" : "gravel", ...(distance >= 0 && distance < 2.5 && { feature: "paving", pavement: "footway", streetMaterial: "ashlar" }), ...(distance >= 2.5 && { surface: "grass" }), waterVisual: { distance, kind: "river", ecology: "grassland", shoreWidth: 2, flow: [1, 0], frozenMargin: false, ...(distance < 2.5 && { quay: "sett", embanked: true }) } } as TopographyCell; };
+    // The wall runs corner to corner across these cells, so its foot is off their edges.
+    expect(surfaceHeight(quay, 6.75, 6.75, true)).toBeLessThan(-WATERLINE);
+    expect(surfaceHeight(quay, 6.95, 5.95)).toBeCloseTo(0, 1);
+    expect(depthInto(quay, 6.95, 5.95)).toBeLessThan(0);
+    const group = new THREE.Group();
+    for (const _ of buildStreets(quay, 0, 0, 16, (x, z) => surfaceHeight(quay, x, z, true), new Press(), group, false)) void _;
+    finite(group);
+    const p = (group.getObjectByName("kerbs") as THREE.Mesh).geometry.attributes.position, lines = Array.from({ length: p.count }, (_, i) => p.getX(i) + p.getZ(i));
+    // Coping and kerb both keep to their own slanted line.
+    expect(lines.every((v) => Math.abs(v - 13) < 0.85 || Math.abs(v - 9.43) < 0.35)).toBe(true);
+  });
+  const plot = (sprite: string, entrance?: [number, number]) => { const [w, h] = buildingModels[sprite].footprint, [ex, ey] = entrance ?? buildingModels[sprite].entrance; return { sprite, x: 40, y: 20, w, h, entrance: { x: 40 + ex, y: 20 + ey } }; };
+  const raised = (p: ReturnType<typeof plot>) => { const g = house(p); for (;;) { const s = g.next(); if (s.done) return s.value; } };
+  it("models every family of building, inside its plot and at a size people fit", () => {
+    const seen = new Set<string>();
+    for (const frame of Object.keys(buildingModels)) {
+      const family = process.env.FULL ? frame.replace(/-(north|east|west)$/, "") : frame.split(/-(?:small|medium|large|grand|tiny|urban|north|east|west|\d)/)[0];
+      if (frame.endsWith("-glow") || seen.has(family)) continue;
+      seen.add(family);
+      // A fifth of them by default: the whole catalogue takes half a minute.
+      if (!process.env.FULL && seen.size % 5) continue;
+      const p = plot(frame), g = raised(p), box = new THREE.Box3().setFromObject(g);
+      try { finite(g); } catch (e) { throw Error(`${frame}: ${e}`); }
+      expect(box.max.y, frame).toBeGreaterThan(0.3);
+      expect(box.max.y, frame).toBeLessThan(45);
+      // Eaves, steps and sails may overhang; walls may not wander into the next plot.
+      expect(Math.max(p.x - box.min.x, box.max.x - p.x - p.w, p.y - box.min.z, box.max.z - p.y - p.h), frame).toBeLessThan(2.4);
+    }
+    expect(seen.size).toBeGreaterThan(200);
+  }, 60_000);
+  it("roofs a village without a gap, at a cost a street of them can bear", () => {
+    const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0);
+    for (const frame of ["house-cottage-thatch-0", "house-cottage-timber-0", "house-longhouse-0", "house-early-stone-0", "house-early-timber-0", "turf-house-norse-turf-small-0", "andes-house-cusco-small-0"]) {
+      const p = plot(frame), g = raised(p), meshes: THREE.Object3D[] = []; let tris = 0;
+      g.updateMatrixWorld(true); g.traverse((m) => { if (m instanceof THREE.Mesh) { meshes.push(m); tris += m.geometry.index!.count / 3; } });
+      expect(tris, frame).toBeLessThan(45_000);
+      // Down through the roof from above, hips and ridge included: the first thing met is roof, never the wall or the floor.
+      for (let i = 0; i <= 8; i++) for (let j = 0; j <= 4; j++) { ray.set(new THREE.Vector3(p.x + 0.35 + (i / 8) * (p.w - 0.7), 40, p.y + 0.35 + (j / 4) * (p.h - 0.7)), down); const y = ray.intersectObjects(meshes, false)[0]?.point.y ?? 0; expect(y, `${frame} at ${i},${j}`).toBeGreaterThan(1.6); }
+    }
+  });
+  it("models the railway-age street houses of South Asia", () => {
+    for (const look of ["canara", "chawl", "bazaar", "calcutta", "thinnai", "saracenic"]) for (const form of ["row", "tall"]) {
+      const frame = Object.keys(buildingModels).find((k) => k.startsWith(`mod-${look}-1-urban-${form}`))!, p = plot(frame), g = raised(p), box = new THREE.Box3().setFromObject(g);
+      finite(g);
+      expect(box.max.y, frame).toBeGreaterThan(2.4);
+      expect(Math.max(p.x - box.min.x, box.max.x - p.x - p.w, p.y - box.min.z, box.max.z - p.y - p.h), frame).toBeLessThan(1.2);
+    }
+  });
+  it("puts the door where people go in, whichever way the sprite faces", () => {
+    expect(siteOf(plot("euro-ottoman-0-east")).facing).toBe("east");
+    expect(siteOf(plot("euro-ottoman-0-east", [2, 3])).facing).toBe("south");
+    const g = raised(plot("euro-ottoman-0-east")), door = g.position.clone().add(g.userData.front as THREE.Vector3), [ex, ey] = buildingModels["euro-ottoman-0-east"].entrance;
+    expect(Math.hypot(door.x - (40 + ex + 0.5), door.z - (20 + ey + 0.5))).toBeLessThan(0.8);
+  });
+});
+
+describe("walking freely between tiles", () => {
+  /** Walks for a while across a map drawn with # for what is shut, as the scene does: a step for every crossing. */
+  const go = (map: string[], from: [number, number], way: [number, number], seconds: number, hz = 60) => {
+    const shut = (x: number, y: number) => (map[y]?.[x] ?? "#") === "#", walk = new FreeWalk(from[0] + 0.5, from[1] + 0.5), steps: string[] = [];
+    let [tx, ty] = from, leant = 0, near = Infinity;
+    for (let i = 0; i < seconds * hz; i++) {
+      const { cross, lean } = walk.advance(1 / hz, way[0], way[1], tx, ty, (dx, dy) => !shut(tx + dx, ty + dy));
+      if (lean) leant++;
+      if (cross) { tx += cross[0]; ty += cross[1]; steps.push(cross.join()); expect(shut(tx, ty)).toBe(false); }
+      for (let y = 0; y < map.length; y++) for (let x = 0; x < map[y].length; x++) if (shut(x, y)) near = Math.min(near, Math.hypot(Math.max(x - walk.x, 0, walk.x - x - 1), Math.max(y - walk.y, 0, walk.y - y - 1)));
+    }
+    return { walk, tile: [tx, ty], steps, leant, near };
+  };
+  const field = Array.from({ length: 12 }, () => ".".repeat(12));
+  it("goes any way it is steered, at the pace asked", () => {
+    const { walk } = go(field, [2, 2], [5, 2], 1);
+    expect((walk.y - 2.5) / (walk.x - 2.5)).toBeCloseTo(0.4, 2);
+    expect(walk.x).toBeGreaterThan(7);
+  });
+  it("covers the same ground at any frame rate", () => {
+    const at = [30, 60, 120].map((hz) => go(field, [2, 2], [7, 0], 1, hz).walk.x);
+    expect(Math.max(...at) - Math.min(...at)).toBeLessThan(0.15);
+  });
+  it("takes one step for each tile, and a slanting one on the slant", () => {
+    expect(go(field, [2, 2], [7, 0], 0.8).steps.every((s) => s === "1,0")).toBe(true);
+    expect(go(field, [2, 2], [5, 5], 0.8).steps.every((s) => s === "1,1")).toBe(true);
+  });
+  it("does not flicker between tiles along a seam", () => {
+    const walk = new FreeWalk(2.98, 2.5);
+    for (let i = 0; i < 60; i++) expect(walk.advance(1 / 60, i % 2 ? 0.6 : -0.6, 0, 2, 2, () => true).cross).toBeUndefined();
+  });
+  it("leans on a wall it meets square, and slides along one it meets at a slant", () => {
+    const map = ["........", "........", "########"], square = go(map, [1, 1], [0, 6], 0.5), slant = go(map, [1, 1], [5, 5], 0.8);
+    expect(square.leant).toBeGreaterThan(5); expect(square.near).toBeGreaterThan(0.29);
+    expect(slant.leant).toBe(0); expect(slant.tile[0]).toBeGreaterThan(3); expect(slant.near).toBeGreaterThan(0.29);
+  });
+  it("eases a shoulder round a corner into a gap one tile wide", () => {
+    const map = ["....####", "........", "....####"], walk = new FreeWalk(3.5, 1.75);
+    let tx = 3; const ty = 1;
+    for (let i = 0; i < 60; i++) { const { cross } = walk.advance(1 / 60, 6, 0, tx, ty, (dx, dy) => (map[ty + dy]?.[tx + dx] ?? "#") !== "#"); if (cross) tx += cross[0]; }
+    expect(tx).toBeGreaterThan(5);
+  });
+  it("comes back inside the tile when the engine will not have the step", () => {
+    const walk = new FreeWalk(3.15, 2.5); walk.vx = 5; walk.refuse(1, 0, 2, 2);
+    expect(walk.x).toBeCloseTo(2.7); expect(walk.vx).toBe(0);
+  });
+  it("can always walk away from something that has closed on it", () => {
+    const walk = new FreeWalk(3.05, 2.5);
+    for (let i = 0; i < 20; i++) walk.advance(1 / 60, -5, 0, 2, 2, (dx) => dx !== 1);
+    expect(walk.x).toBeLessThan(2.7);
+  });
+});

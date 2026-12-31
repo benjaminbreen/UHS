@@ -4,6 +4,7 @@ import type { SettlementWorld } from "../world/v3/generate";
 import type { PreparedSettlement } from "../world/v3/prepared";
 import type { TerrainRequest } from "../render/terrain-worker";
 import { TERRAIN_CHUNK_PAD as PAD, TERRAIN_CHUNK_SIZE as SIZE } from "../render/terrain-region";
+import { storedDisplaySettings } from "../render/live-graphics";
 import { workerBudget } from "./device";
 import { worldWorker } from "./world-worker";
 const workers = new WeakMap<WorldModel, Worker>();
@@ -93,7 +94,8 @@ export function releaseTerrainWorker(world: WorldModel, successor?: WorldModel) 
  * its first chunk than the warm one, which was most of the wait after Enter. */
 export function warmTerrainPool(world: WorldModel, seed: string) {
   const retained = peekTerrainWorker(world);
-  if (!retained || !world.topography) return;
+  // The 3D view lays its own ground. The one worker is kept for when it hands back to pixels.
+  if (!retained || !world.topography || storedDisplaySettings().visualStyle === "diorama") return;
   const cx = Math.floor(world.spawn.x / SIZE),
     cy = Math.floor(world.spawn.y / SIZE);
   const ground = { ground: { x: (cx - 1) * SIZE - PAD, y: (cy - 1) * SIZE - PAD, size: 3 * SIZE + 2 * PAD } } satisfies TerrainRequest;

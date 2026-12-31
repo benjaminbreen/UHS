@@ -1,5 +1,7 @@
 import type { WorldSetting } from "../../geography/types";
+import { kmBetween } from "../../geography/distance";
 import { modernity } from "../modernity";
+import { tramCities } from "./tram-cities";
 
 /** Streetcar sprite keys built in `scripts/art/trains.py` (`catalog.trams`). */
 export type TramKey =
@@ -24,42 +26,43 @@ export type TramProfile = {
   label: string;
 };
 
-/** When a region's cities ran street tramways, electric or horse-drawn, on
- * their main streets. Many closed after the war and some came back; these are
- * the broad windows, not any one city's line. */
-const windows: Record<string, [number, number]> = {
-  "north-america": [1888, 1950],
-  britain: [1880, 1960],
-  "western-europe": [1880, 10001],
-  "eastern-europe": [1890, 10001],
-  japan: [1895, 1970],
-  australasia: [1885, 1960],
-  "latin-america": [1880, 1960],
-  "south-asia": [1900, 1970],
-  "east-asia": [1905, 1975],
-  "southern-africa": [1900, 1960],
-  "west-asia-north-africa": [1900, 1960],
-  "southeast-asia": [1900, 1960],
+/** Where nearly every town this size laid a line, so `tram-cities.ts` lists
+ * only the ones whose dates matter. Anywhere else an unlisted city had none. */
+const everywhere: Record<string, { from: number; to: number; people: number }> = {
+  "north-america": { from: 1890, to: 1935, people: 15000 },
+  britain: { from: 1880, to: 1935, people: 40000 },
+  "western-europe": { from: 1890, to: 1950, people: 60000 },
+  "eastern-europe": { from: 1905, to: 10001, people: 120000 },
 };
 
-const isHongKong = (s: Pick<WorldSetting, "lon" | "lat">) =>
-  s.lon >= 113.5 && s.lon <= 114.6 && s.lat >= 22.1 && s.lat <= 22.6;
-const isVictoria = (s: Pick<WorldSetting, "lon" | "lat">) =>
-  s.lon >= 143 && s.lon <= 147 && s.lat >= -39 && s.lat <= -36.5;
+/** A city's trams reach this many km from its listed centre. */
+const REACH = 25;
+
+type Place = Pick<WorldSetting, "lon" | "lat" | "year">;
+
+function tramCity(s: Pick<Place, "lon" | "lat">) {
+  const near = tramCities
+    .map((city) => ({ city, d: kmBetween(s, city) }))
+    .filter(({ d }) => d < REACH)
+    .sort((a, b) => a.d - b.d);
+  return near[0]?.city;
+}
 
 export function tramways(s: WorldSetting) {
-  if (isHongKong(s) && s.year >= 1904) return true;
-  if (isVictoria(s) && s.year >= 1885) return true;
-  const w = windows[modernity(s).id];
-  return !!w && s.year >= w[0] && s.year < w[1];
+  const city = tramCity(s);
+  if (city) return city.years.some(([from, to]) => s.year >= from && s.year < to);
+  const w = s.culture === "european" ? everywhere[modernity(s).id] : undefined;
+  return !!w && s.year >= w.from && s.year < w.to && (s.population ?? 0) >= w.people;
 }
 
 /** Period and regional streetcar fleet for a city that runs trams. */
-export function tramStyle(s: Pick<WorldSetting, "lon" | "lat" | "year">): TramProfile {
+export function tramStyle(s: Place): TramProfile {
   const id = modernity(s).id;
   const y = s.year;
-  if (y < 1894) return { fleet: ["horse-cream"], electric: false, label: "Horsecar" };
-  if (isHongKong(s)) return { fleet: ["double-green", "double-crimson"], electric: true, label: "Tram" };
+  const city = tramCity(s);
+  if (city?.petrol && y >= city.petrol) return { fleet: ["vintage-green", "vintage-ochre"], electric: false, label: "Tram" };
+  if (y < (city?.electric ?? 1894)) return { fleet: ["horse-cream"], electric: false, label: "Horsecar" };
+  if (city?.name === "Hong Kong") return { fleet: ["double-green", "double-crimson"], electric: true, label: "Tram" };
   if (y >= 1978) {
     const tealFirst = id === "japan" || id === "east-asia" || id === "eastern-europe" || id === "latin-america";
     return {

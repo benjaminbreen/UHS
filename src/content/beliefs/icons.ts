@@ -3,6 +3,8 @@ import type { Power } from "./types";
 
 /** First match wins, so the specific rules come before the general ones. */
 const rules: [test: RegExp, glyph: string][] = [
+  // The God of the Abrahamic faiths is not pictured, least of all by a sun with a face.
+  [/^(god|allah|the one god|yahweh|adonai|hashem|the lord)$/, "star"],
   [
     /ancestral being|ancestral line|ancestral power|aumakua|the founders/,
     "ancestors",

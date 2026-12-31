@@ -15,7 +15,7 @@ same engine runs in the browser, in Node tests, in replay and under the agent
 | `src/world/` | World generation. `v3/` builds the local scene (`v3/generate.ts`, `v3/plan.ts` for settlements). `geography/` is shared Earth geography. `regional/` holds regional constraints for the planner. `travel/` holds the map squares and journeys. `worker.ts` runs generation off the main thread. Interiors, caves, sewers and ships sit at the top level. |
 | `src/content/` | Data and the resolvers that pick from it: history, geography, characters, beliefs, plots, cards, economy, props, settlements, ecology, fauna. |
 | `src/runtime/` | The live session (`session.ts`, `Runtime`), save and manifest schema (`schema.ts`), world preparation (`preparation.ts`, `prepared-store.ts`), map travel (`map-travel.ts`) and the autopilot. |
-| `src/render/` | The Phaser view (`WorldScene.ts`) and its painters, rasters and workers. |
+| `src/render/` | The Phaser view (`WorldScene.ts`) and its painters, rasters and workers. `diorama/` is an optional 3D view of the same running scene ([GRAPHICS](GRAPHICS.md)). |
 | `src/ui/` | React screens: `App.tsx`, panels, cards, modals. |
 | `src/audio/` | Music, ambience and effects. |
 | `src/narrator/`, `server/`, `api/` | Model calls. `api/*.ts` are the Vercel endpoints. They wrap `server/*.ts`. |

@@ -86,7 +86,8 @@ tests.
   `TerrainStream.update` after Phaser has rendered, with ten milliseconds less
   what the frame has already spent. Streaming gets between half and one and a
   half times `terrainInstallBudget`, and never less than the whole budget while
-  the chunk underfoot or ahead is missing.
+  the chunk underfoot or ahead is missing. None of it runs while the 3D view
+  draws, and only one terrain worker is kept for it.
 - **Interiors** (`PixelRoom` in `src/render/interiors/pixel.ts`) keep the
   room's painting until a prop, the hour or the damage changes. Flames, motes
   and the light layers are redrawn over it 30 times a second, 12 on a phone.

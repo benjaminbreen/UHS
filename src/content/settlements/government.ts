@@ -388,7 +388,7 @@ const HISTORIC_SEATS: readonly HistoricSeat[] = [
     wings: ["Grand Secretariat", "Board of Revenue"],
   },
   {
-    match: /^(istanbul|constantinople|baghdad|isfahan|cairo|damascus|cordoba|córdoba|fez|marrakech|samarkand|delhi|agra|lahore)$/i,
+    match: /^(istanbul|constantinople|baghdad|isfahan|cairo|damascus|cordoba|córdoba|fez|marrakech|samarkand)$/i,
     from: 650,
     to: 1924,
     forceFamily: "imperial-divan",
@@ -411,6 +411,19 @@ const HISTORIC_SEATS: readonly HistoricSeat[] = [
     to: 2060,
   },
 ];
+
+// The Mughal capitals, until the Crown took over what was left of the empire.
+const MUGHAL_SEATS: HistoricSeat = {
+  match: /^(delhi|agra|lahore)$/i,
+  from: 1206,
+  to: 1857,
+  forceFamily: "imperial-divan",
+  district: "Imperial Divan & Charbagh",
+  hero: "Imperial Divan & Grand Iwan",
+  wings: ["Vizier's Chancellery", "Imperial Treasury"],
+};
+/** Capitals whose own princes still held court under the Raj. */
+const PRINCELY = /^(hyderabad|mysore|mysuru|jaipur|jodhpur|udaipur|bikaner|jaisalmer|gwalior|baroda|vadodara|indore|bhopal|trivandrum|thiruvananthapuram|srinagar|jammu|patiala|rampur|junagadh|bhavnagar|kolhapur|kochi|cochin)\b/i;
 
 export type GovDistrictSelection = {
   spec: GovComplexSpec;
@@ -511,16 +524,18 @@ export function govComplexFor(
 ): GovDistrictSelection | undefined {
   if (s.settlement !== "city" && s.settlement !== "port") return undefined;
   const cleanName = placeName.trim();
-  const seat = HISTORIC_SEATS.find(
+  const seat = [...HISTORIC_SEATS, MUGHAL_SEATS].find(
     (h) => h.match.test(cleanName) && s.year >= h.from && s.year <= h.to,
   );
-  const familyId = seat?.forceFamily ?? govFamilyFor(s);
+  // A district town of British India was run from a collector's office.
+  const raj = s.culture === "south-asian" && s.year >= 1858 && s.year < 1948 && !PRINCELY.test(cleanName);
+  const familyId = seat?.forceFamily ?? (raj ? "civic-colonial" : govFamilyFor(s));
   if (!familyId) return undefined;
 
-  // Scale realistically to city importance: named historic seats and large metropolises get full
-  // capital-tier grounds; mid-sized regional cities get provincial government precincts; tiny towns skip.
+  // Named seats and the largest cities get full capital grounds, other cities a provincial precinct,
+  // small towns none. Cities grew after 1800, so size alone says less about rank.
   let tier: GovScaleTier | undefined;
-  if (seat || radius >= 76) {
+  if (seat || radius >= (s.year >= 1800 ? 120 : 76)) {
     tier = "capital";
   } else if (radius >= 50 && roll < 0.72) {
     tier = "provincial";
@@ -539,6 +554,14 @@ export function govComplexFor(
     seat?.hero ??
     (tier === "capital" ? spec.heroLabel : `Provincial ${spec.heroLabel}`);
   const wingNames = seat?.wings ?? spec.wingLabels;
+  if (raj && !seat)
+    return {
+      spec,
+      tier,
+      districtName: tier === "capital" ? `${cityLabel} Secretariat & Maidan` : `${cityLabel} Collectorate`,
+      heroName: tier === "capital" ? "Secretariat" : "Collector's Office",
+      wingNames: ["District Court", "Treasury & Record Room"],
+    };
   const venueId =
     seat?.venueId === "us-capitol" && s.year >= 1859 ? "us-capitol" : undefined;
 
