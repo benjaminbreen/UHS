@@ -238,6 +238,27 @@ it("runs a row-built city's main roads straight between facing gates", () => {
   }
 });
 
+it("cuts a Japanese grid capital into rows, with a row along every street laid for one", () => {
+  const form = at("east-asian", 135.77, 35.01, 1350);
+  expect(form).toMatchObject({ id: "japanese-capital-grid", streetWall: true });
+  for (const seed of ["rows-d", "rows-e", "rows-f"]) {
+    const layout = composeUrban("site", center, 75, form, seed, undefined, undefined, undefined, undefined, 1350,
+      undefined, false, false, undefined, 9, () => 9);
+    const rows = layout.blocks.filter((b) => b.row);
+    expect(rows.length, seed).toBeGreaterThan(20);
+    for (const s of layout.streets) {
+      if (s.tier === 0 || s.a.y !== s.b.y || Math.abs(s.a.x - s.b.x) < 12) continue;
+      const lo = Math.min(s.a.x, s.b.x), hi = Math.max(s.a.x, s.b.x);
+      // Doors face south: the row a street serves stands on its north side.
+      const fronted = rows.some((b) => {
+        const gap = s.a.y - (b.y + b.h - 1);
+        return gap >= 1 && gap <= 5 && b.x <= hi && b.x + b.w - 1 >= lo;
+      });
+      expect(fronted, `${seed}: street at y ${s.a.y}`).toBe(true);
+    }
+  }
+});
+
 it("brings gate roads through a straight dry opening on a tight river bend", () => {
   const form = at("east-asian", 116, 40, 1450);
   const dry = (x: number, y: number) => x + y * .7 < 22.5 && (y < -10 || x > -22.5);

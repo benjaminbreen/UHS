@@ -102,8 +102,8 @@ export type UrbanForm = {
   partyWalls?: boolean;
   /** A dense core of continuous street fronts: each block is one row of
    * houses facing south, as deep as they are drawn, and the streets are the
-   * gaps between rows. Set once the region has industrialised, not by a
-   * fabric entry. */
+   * gaps between rows. Set once the region has industrialised, or by an
+   * older fabric whose towns were built up to every street. */
   streetWall?: boolean;
   /** Streets on one even lattice over all the ground there is, avenues one
    * way and cross streets the other: a gridded city short of land. */

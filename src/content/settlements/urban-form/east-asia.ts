@@ -53,6 +53,7 @@ export const eastAsiaForms: UrbanFormRule[] = [
     bounds: [129.5, 30, 146, 46],
     plan: "orthogonal",
     block: [24, 24],
+    streetWall: true,
     regularity: 0.97,
     courts: 0.5,
     deadEnds: 0.06,
@@ -72,7 +73,7 @@ export const eastAsiaForms: UrbanFormRule[] = [
     evidence: {
       status: "inferred",
       sources: [],
-      note: "Square blocks on a strict module follow the Heian-kyo and Heijo-kyo capital plans, themselves modelled on Chang'an. Townhouses on narrow, deep lots fronting the streets, with gardens, wells and storehouses behind and open ground in the block's middle, follow medieval Kyoto's machi as described by Takahashi Yasuo. Applying it to a procedural neighborhood is an inference; the generator does not reproduce a named capital's ward divisions. Courts of fine raked gravel follow the gravel forecourts of Kyoto's temples and great houses; streets were beaten earth.",
+      note: "The strict module follows the Heian-kyo and Heijo-kyo capital plans, themselves modelled on Chang'an. Townhouses eave to eave on narrow, deep lots fronting the streets, with gardens, wells and storehouses behind, follow medieval Kyoto's machi as described by Takahashi Yasuo. Each square block is cut into rows one house deep with a street to each, because a door here faces south only; medieval Kyoto cut lanes (zushi) through its blocks to open their middles in the same way. Applying it to a procedural neighborhood is an inference; the generator does not reproduce a named capital's ward divisions. Courts of fine raked gravel follow the gravel forecourts of Kyoto's temples and great houses; streets were beaten earth.",
     },
   },
   {

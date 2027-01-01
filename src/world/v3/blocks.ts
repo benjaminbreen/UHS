@@ -1432,10 +1432,11 @@ export function composeUrban(
     for (const s of streets) {
       const [slo, shi] = spanOffsets(span(s.tier)), m = margin(s.tier);
       const x = axisOf(s) === "x";
-      const a0 = across(s) - slo - m, a1 = across(s) + shi + m, l0 = lo(s) - slo - m, l1 = hi(s) + shi + m;
+      const a0 = across(s) - slo - m, a1 = across(s) + shi + m;
       out = out.flatMap((b) => {
         const [b0, b1, c0, c1] = x ? [b.y, b.y + b.h - 1, b.x, b.x + b.w - 1] : [b.x, b.x + b.w - 1, b.y, b.y + b.h - 1];
-        if (a1 < b0 || a0 > b1 || l1 < c0 || l0 > c1) return [b];
+        // A street that ends at the lane beside a row has not cut it.
+        if (a1 < b0 || a0 > b1 || hi(s) < c0 || lo(s) > c1) return [b];
         const least = x ? 6 : 10;
         return [[b0, a0 - 1], [a1 + 1, b1]].filter(([from, to]) => to - from + 1 >= least)
           .map(([from, to]) => (x ? { ...b, y: from, h: to - from + 1 } : { ...b, x: from, w: to - from + 1 }));

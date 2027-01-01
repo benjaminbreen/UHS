@@ -347,7 +347,7 @@ export function siteForm(site: Site, pack: Pack): UrbanForm {
     ...base,
     wall: decodeURIComponent(site.id).includes("@") || royalGround(pack.setting!, site.name ?? (site.home ? pack.setting!.location : ""))?.palace ? "none" : base.wall,
     motor,
-    streetWall: industrialized(pack.setting!) && !plottedTown(pack),
+    streetWall: !!base.streetWall || (industrialized(pack.setting!) && !plottedTown(pack)),
     // Before the car a street tree stood in the walk, not in a strip of its own.
     ...(!motor && base.verge ? { verge: Math.min(1, base.verge) } : {}),
     ...(oldCore ? { oldCore, ring: true } : {}),
@@ -536,9 +536,11 @@ export function urbanNeighborhood(
   };
   // Two rows back to back, and behind the front one room for its drawn roof or both yards.
   const median = (v: number[]) => v.sort((a, b) => a - b)[v.length >> 1];
+  const oneRow = !frames.length ? 0
+    : median(frames.map((f) => buildingModel(f).footprint[1])) + median(frames.map((f) => marginsOf(f)[1])) + 1;
   // A fabric of party-wall rows builds one row to a block, so every street has fronts along it.
   const rows = !frames.length ? 0 : form.partyWalls
-    ? median(frames.map((f) => buildingModel(f).footprint[1])) + median(frames.map((f) => marginsOf(f)[1])) + 1
+    ? oneRow
     : Math.min(32, 2 * median(frames.map((f) => buildingModel(f).footprint[1])) +
       Math.max(median(frames.map((f) => marginsOf(f)[1])), 2 * (form.backs ?? 0)));
   /** Cells from a frame's drawn top to the foot of its wall. */
@@ -575,7 +577,8 @@ export function urbanNeighborhood(
     year >= zoning.modernity.industrial + zoning.downtownAfter &&
     (pack.setting?.population ?? Infinity) >= (zoning.downtownFrom ?? 0);
   const closeRows = downtown || (outlying && !!zoning && year >= zoning.modernity.industrial + zoning.downtownAfter);
-  const rowDepth = zoning && form.streetWall ? (() => {
+  // Before zoning every row is as deep as the town's own houses.
+  const rowDepth = !form.streetWall ? undefined : !zoning ? () => oneRow : (() => {
     const likely = (use: LandUse) => {
       const street = localFrames(pack.setting!, use);
       const rebuilt = street.length ? street : modernBuildings(pack.setting!, use).filter((f) => buildingModels[f] && !/-(north|east|west)$/.test(f));
@@ -587,7 +590,7 @@ export function urbanNeighborhood(
     const depth = { centre: likely(downtown ? "downtown" : "commercial"), inner: likely(zoning.inner), outer: likely(zoning.outer) };
     return (near: number, far: number, low = false) =>
       Math.max(...[near, (near + far) / 2, far].map((reach) => depth[ringOf(reach)][low ? "low" : "main"]));
-  })() : undefined;
+  })();
   const civic = civicProfile(pack.setting!);
   const civicMarketHero =
     civic.id === "bazaar" || civic.id === "english-market-hall"
@@ -3597,8 +3600,8 @@ export function urbanNeighborhood(
       pool[Math.floor(rand("range", block.x, block.y, key) * pool.length)];
     // Party walls in a modern centre; a cell between neighbours elsewhere, so
     // a row reads as houses rather than one wall.
-    // A plotted market row is a true terrace: the next house hides this
-    // one's side wall. Elsewhere each stands clear of its own overhang.
+    // A plotted market row is a true terrace. Elsewhere each stands clear of
+    // its own overhang.
     const tight = plotted && quarter === "market" && !vertical;
     const grand = quarter === "elite" && !tight && !modern;
     const spacing =
@@ -3701,14 +3704,20 @@ export function urbanNeighborhood(
         const model = buildingModel(frame),
           [w, h] = model.footprint;
         const along = vertical ? h : w;
-        if (cursor + along > end) continue;
+        // A tight row stands wall to wall only as far as its roofs allow:
+        // eaves drawn wider than the walls keep the next house off by their width.
+        const before = out.at(-1);
+        const lead = tight && before
+          ? Math.max(0, Math.round((eavesOf(before.frame)[1] + eavesOf(frame)[0]) / 16) - (cursor - before.rect.x - before.rect.w))
+          : 0;
+        if (cursor + lead + along > end) continue;
         // A grand house stands back from the street behind a forecourt: on
         // whichever street a detached one fronts, otherwise only where its
         // drawn door looks onto it.
         const setback = grand && (face === "south" || round) && (vertical ? w : h) + 3 <= maxDepth ? 3 : 0;
         const rect = vertical
           ? { x: face === "west" ? edge + setback : edge - w - setback, y: cursor, w, h }
-          : { x: cursor, y: face === "north" ? edge + setback : edge - h - setback, w, h };
+          : { x: cursor + lead, y: face === "north" ? edge + setback : edge - h - setback, w, h };
         const point = {
           x: rect.x + model.entrance[0],
           y: rect.y + model.entrance[1],
@@ -3784,7 +3793,7 @@ export function urbanNeighborhood(
         };
         if (!place(rank, lot)) continue;
         out.push(lot);
-        span = along + clear - spacing;
+        span = lead + along + clear - spacing;
         depth = Math.max(depth, deep + setback + (garden ? room : 0));
         break;
       }
@@ -3804,6 +3813,14 @@ export function urbanNeighborhood(
       }
     return { lots: out, depth };
   }
+}
+
+/** Pixels a frame is drawn past its walls to the left and to the right. */
+function eavesOf(frame: string): [number, number] {
+  const m = buildingModel(frame) as { visible?: number[]; anchor: number[]; footprint: number[] };
+  if (!m.visible) return [0, 0];
+  const half = m.footprint[0] * 8;
+  return [m.anchor[0] - half - m.visible[0], m.visible[2] - m.anchor[0] - half];
 }
 
 /** Cells a frame's drawing overhangs its footprint to the right and behind.

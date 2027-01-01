@@ -92,7 +92,12 @@ behind, so it takes only houses low enough not to rise over the fronts across
 its street (`streetBehind`). A fabric with `partyWalls` joins the houses of a
 row and lays its blocks one row deep, so every street has fronts along it;
 elsewhere a row keeps a cell between neighbours and a block holds two rows
-back to back.
+back to back. The Japanese capital grid (700–1600) sets `streetWall` instead, so
+Nara, Kyoto and Kamakura are cut into rows by `layRows`, each row as deep as
+the town's houses are drawn
+([street-wall cores](#industrial-and-motor-age-cities)). Its houses keep the
+cell between neighbours: their eaves are drawn wider than their walls, and
+wall to wall the roofs would overlap.
 
 A town that paves its streets walls the river it stands on. `embank` in
 `plan.ts` marks the bank inside the built outline and paves two cells behind
@@ -178,7 +183,8 @@ counter on the left.
 
 - **Street-wall cores.** Once a region has industrialised (`modernity.ts`) and
   the town is not plotted, `siteForm` sets `streetWall` and the town is laid
-  block first (`layRows` in `blocks.ts`). Doors only ever face south, so a
+  block first (`layRows` in `blocks.ts`). An older fabric may set the flag
+  itself. Doors only ever face south, so a
   block is one row of houses. Each piece of ground between the main streets
   is cut, from its south street up, into a main row, then either a street
   and another main row or an alley and the low row of mews, workshops or

@@ -306,6 +306,29 @@ it.runIf(!!process.env.FULL)("settles lowland terrace fragments while retaining 
     expect(p.groundLevels?.has("-55,0")).toBe(false);
   }
 });
+it("builds a Japanese grid capital in rows facing their streets, no roof drawn over its neighbour", () => {
+  const r = resolveSetting("Kyoto 1350");
+  if ("error" in r) throw Error(r.error);
+  const s = integratedSetting(r.setting);
+  const p = planSettlement({ id: "kyoto", cx: 0, cy: 0, home: true, center: { x: 0, y: 0 },
+    profile: { ...settlementProfile(s), radius: 74 } }, packForSetting(s), "panel", flat, []);
+  const houses = p.places.filter((b) => /house-japanese/.test(b.sprite ?? ""));
+  expect(houses.length).toBeGreaterThan(40);
+  // A house turned to front a street from behind hides its door under its own roof.
+  expect(houses.filter((b) => b.sprite!.endsWith("-north"))).toEqual([]);
+  const drawn = houses.map((b) => {
+    const m = buildingModels[b.sprite!] as unknown as { anchor: number[]; visible: number[] };
+    const left = (b.x + b.w / 2) * 16 - m.anchor[0];
+    return { b, left: left + m.visible[0], right: left + m.visible[2] };
+  });
+  for (const a of drawn)
+    for (const c of drawn) {
+      if (a.b.y + a.b.h !== c.b.y + c.b.h || c.b.x <= a.b.x || c.b.x - a.b.x - a.b.w > 3) continue;
+      // Eaves may touch; a quarter of a cell is the rounding of two overhangs.
+      expect(a.right - c.left, `${a.b.sprite} at ${a.b.x},${a.b.y}`).toBeLessThanOrEqual(4);
+    }
+});
+
 it.runIf(!!process.env.FULL)("places regional buildings and retains historic towers in later cities with reachable entrances", () => {
   for (const [query, style, retained] of [
     ["Rome 100 BCE", "roman", false], ["medieval London", "western", false], ["Alexandria 200", "egypt", false],
