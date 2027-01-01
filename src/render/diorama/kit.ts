@@ -51,7 +51,7 @@ const rags = () => (ragSkin ??= clay({ vertex: true, gloss: true, veil: true, do
 export const houseMats = [...(Object.keys(SPAN) as Finish[]).map((f) => () => skin(f)), () => glazing(true), () => glazing(false), rags, trims];
 type Pieces = { geo: THREE.BufferGeometry; mat: THREE.Material }[];
 /** A finished building: what stands still, what turns (sails, wheels), and where its smoke gets out. */
-export type Kit = { parts: Pieces; turns: { at: THREE.Vector3; axis: "x" | "z"; speed: number; parts: Pieces }[]; vents: { at: THREE.Vector3; big: boolean }[] };
+export type Kit = { parts: Pieces; lamps: THREE.Vector3[]; turns: { at: THREE.Vector3; axis: "x" | "z"; speed: number; parts: Pieces }[]; vents: { at: THREE.Vector3; big: boolean }[] };
 
 /** Flat pieces that share a finish, laid out in world units so brick stays the size of brick. */
 export class Sheet {
@@ -81,6 +81,7 @@ export class Sheet {
 /** Everything one building is made of, sorted by material. */
 export class Works {
   private sheets = new Map<Finish, Sheet>(); private trims: THREE.BufferGeometry[] = []; private lit: THREE.BufferGeometry[] = []; private rags: THREE.BufferGeometry[] = []; private wheels: { at: THREE.Vector3; axis: "x" | "z"; speed: number; own: Works }[] = []; private vents: Kit["vents"] = []; private dark: THREE.BufferGeometry[] = [];
+  readonly lamps: THREE.Vector3[] = [];
   private jobs: (() => void)[] = [];
   constructor(readonly seed: number) {}
   /** Work that can wait for `build`, which does it a piece at a time: a palace in one go would hold up a frame. */
@@ -117,7 +118,7 @@ export class Works {
     if (this.dark.length) out.push({ geo: join(this.dark), mat: glazing(false) });
     if (this.rags.length) out.push({ geo: join(this.rags), mat: rags() });
     for (const { at, axis, speed, own } of this.wheels) turns.push({ at, axis, speed, parts: (yield* own.build()).parts });
-    return { parts: out, turns, vents: this.vents };
+    return { parts: out, turns, lamps: this.lamps, vents: this.vents };
   }
 }
 /** One side of a wall, for hanging things on: `u` along it, `y` up, `out` away from it. */

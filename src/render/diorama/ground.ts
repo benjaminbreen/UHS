@@ -194,7 +194,7 @@ function groundMaterial(splat: THREE.Texture, laid?: { slots: THREE.Texture; lay
         if (vLie.x > 0.01 && w.b < 0.99) { float s = dune(g); c *= mix(vec3(1.0), mix(vec3(0.74, 0.72, 0.66), vec3(1.07, 1.06, 1.03), s), vLie.x); }
         if (vLie.z > 0.01) { float crack = smoothstep(0.62, 0.95, texture2D(tFroth, g * 0.085 + (fr2.b - 0.5) * 0.06).r) * vLie.z; c *= 1.0 - crack * 0.42; bump.xy *= 1.0 + crack; }
         // Leaves, each in its own cell of ground and turned its own way.
-        if (vLie.w > 0.01) for (int q = 0; q < 2; q++) { vec2 p = g * (3.1 + float(q) * 1.3) + float(q) * 4.7, at = floor(p); float who = sh(vec3(at, 11.0 + float(q))); if (who > vLie.w * (0.4 + 0.9 * fr2.b)) continue; float spin = who * 97.0; vec2 o = mat2(cos(spin), sin(spin), -sin(spin), cos(spin)) * (fract(p) - 0.5 - 0.3 * (vec2(sh(vec3(at, 2.0)), sh(vec3(at, 3.0))) - 0.5)); float leaf = smoothstep(0.02, -0.03, length(o * vec2(1.0, 2.1 + 3.0 * abs(o.x))) - 0.2), hue = sh(vec3(at, 5.0)); c = mix(c, mix(vec3(0.3, 0.13, 0.045), vec3(0.62, 0.36, 0.09), hue) * (0.8 + 0.5 * smoothstep(0.03, 0.0, abs(o.y))), leaf * (1.0 - w.r) * 0.9); }
+        if (vLie.w > 0.01) for (int q = 0; q < 2; q++) { vec2 p = g * (3.1 + float(q) * 1.3) + float(q) * 4.7, at = floor(p); float who = sh(vec3(at, 11.0 + float(q))); if (who > vLie.w * (0.4 + 0.9 * fr2.b)) continue; float spin = who * 97.0; vec2 o = mat2(cos(spin), sin(spin), -sin(spin), cos(spin)) * (fract(p) - 0.5 - 0.3 * (vec2(sh(vec3(at, 2.0)), sh(vec3(at, 3.0))) - 0.5)); float leaf = (1.0 - smoothstep(-0.03, 0.02, length(o * vec2(1.0, 2.1 + 3.0 * abs(o.x))) - 0.2)), hue = sh(vec3(at, 5.0)); c = mix(c, mix(vec3(0.3, 0.13, 0.045), vec3(0.62, 0.36, 0.09), hue) * (0.8 + 0.5 * (1.0 - smoothstep(0.0, 0.03, abs(o.y)))), leaf * (1.0 - w.r) * 0.9); }
         // Standing water in rich low ground.
         if (vLie.w < -0.01) { float pool = smoothstep(0.62, 0.66, drift1 * 0.5 + fr2.b * 0.55 - (1.0 + vLie.w) * 0.1) * (1.0 - w.r) * (1.0 - w.g), brim = smoothstep(0.56, 0.62, drift1 * 0.5 + fr2.b * 0.55 - (1.0 + vLie.w) * 0.1); c = mix(c, vec3(0.1, 0.085, 0.045), (brim - pool) * 0.6 * (1.0 - w.r)); c = mix(c, vec3(0.045, 0.1, 0.095), pool); gRough = mix(gRough, 0.06, pool); bump = mix(bump, vec3(0.0, 0.0, 1.0), pool); }
         vec3 earthy = texture2D(tEarth, g * 0.14).rgb; vec3 earthN = texture2D(tEarthN, g * 0.14).xyz * 2.0 - 1.0;
@@ -205,11 +205,11 @@ function groundMaterial(splat: THREE.Texture, laid?: { slots: THREE.Texture; lay
         // Trodden middles pale, damp edges darken, and a few wheel-worn streaks between.
         earthy *= (0.74 + 0.36 * texture2D(tEarth, g * 0.047 + 0.2).r) * (0.76 + 0.34 * texture2D(tEarth, g * 0.41 + 0.6).r);
         // Dust lies pale and warm on the rises; the hollows hold damp, darker and less yellow.
-        { float hollow = smoothstep(0.62, 0.3, fr1.b * 0.55 + fr2.b * 0.45); earthy *= mix(vec3(1.0), vec3(0.6, 0.6, 0.66), hollow); }
+        { float hollow = (1.0 - smoothstep(0.3, 0.62, fr1.b * 0.55 + fr2.b * 0.45)); earthy *= mix(vec3(1.0), vec3(0.6, 0.6, 0.66), hollow); }
         // Sand: broad bands the wind laid, fine ripples between, and what the last waves wetted.
         float soak = 0.0;
         if (w.b > 0.0 || vStrand.x > -2.2) {
-          float ragged = fr2.b, dry = smoothstep(-0.8, -2.4, vStrand.x), blown = sin(dot(g, vec2(5.2, 9.4)) + ragged * 9.0) * dry, band = dune(g);
+          float ragged = fr2.b, dry = (1.0 - smoothstep(-2.4, -0.8, vStrand.x)), blown = sin(dot(g, vec2(5.2, 9.4)) + ragged * 9.0) * dry, band = dune(g);
           vec3 sandy = vSand * mix(vec3(0.84, 0.87, 0.92), earthy / 0.8, 0.16) * (0.95 + 0.1 * ragged + blown * 0.022);
           sandy *= mix(vec3(1.0), mix(vec3(0.79, 0.77, 0.67), vec3(1.05, 1.04, 1.02), band), dry * 0.85);
           c = mix(c, sandy, w.b); bump = mix(bump, normalize(vec3(earthN.xy * 0.2 + vec2(0.48, 0.86) * cos(dot(g, vec2(5.2, 9.4)) + ragged * 9.0) * 0.12 * dry, 1.0)), w.b);
@@ -227,13 +227,13 @@ function groundMaterial(splat: THREE.Texture, laid?: { slots: THREE.Texture; lay
           // Where two pavings meet, stone interlocks with stone.
           for (int i = 0; i < 4; i++) if (slot[i] > 0.02) { vec4 n = textureGrad(tPaveN, vec3(p, uLayers[i]), dx, dy); float k = slot[i] * smoothstep(0.3, 0.62, slot[i] + (n.a - 0.5) * 0.24); paved += textureGrad(tPave, vec3(p, uLayers[i]), dx, dy) * k; rise += (n.xyz * 2.0 - 1.0) * k; all += k; }
           paved = all > 0.01 ? paved / all : vec4(vDirt * earthy, 0.86); paved.rgb *= mix(vec3(0.87, 0.83, 0.8), vec3(1.05, 1.02, 0.98), smoothstep(0.28, 0.68, fr1.b * 0.6 + fr2.b * 0.4)); { float kerb = 1.0 - smoothstep(0.56, 0.92, lay.g + fuzz * 0.6); paved.rgb = mix(paved.rgb, vDirt * earthy, kerb * 0.62); } c = mix(c, paved.rgb, w.g); bump = mix(bump, normalize(rise / all + vec3(0.0, 0.0, 0.001)), w.g); gRough = mix(gRough, paved.a, w.g); } }` : ""}
-        c *= 1.0 - 0.3 * smoothstep(0.7, 0.35, slope.y);
+        c *= 1.0 - 0.3 * (1.0 - smoothstep(0.35, 0.7, slope.y));
         // The ground is a stage: paler and quieter than whatever stands on it.
         c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.9) * vec3(1.26, 1.2, 1.06);
         float lying = max(uSnow, clamp(-vStrand.y, 0.0, 1.0)), drift = lying * smoothstep(0.5, 0.9, slope.y) * smoothstep(0.1, 0.6, lying + fuzz);
 // Snow lies in long soft drifts, blue where they turn from the light, with a glint here and there.
-        if (drift > 0.0) { float crest = dune(g * 1.15 + 7.0), deep = fr1.b * 0.5 + fr2.b * 0.5; vec3 laid = mix(vec3(0.27, 0.355, 0.62), vec3(0.6, 0.655, 0.745), clamp(0.1 + crest * 0.6 + deep * 0.5, 0.0, 1.0)); float full = drift * (1.0 - w.r * 0.2) * smoothstep(-0.1, -0.7, vStrand.x + (1.0 - max(vStrand.y, 0.0)) * -0.6); c = mix(c, laid, full); bump = mix(bump, normalize(vec3((texture2D(tTurfN, g * 0.05).xy * 2.0 - 1.0) * 0.5 + (fr2.rg - 0.5) * 0.12, 1.0)), full); gRough = mix(gRough, 0.62, full);
-          vec2 p = g * 9.0, at = floor(p); float who = sh(vec3(at, 21.0)); gGlint = step(0.965, who) * smoothstep(0.22, 0.0, length(fract(p) - 0.5)) * pow(max(0.0, sin(uTime * (0.6 + who * 3.0) + who * 900.0)), 12.0) * full; }
+        if (drift > 0.0) { float crest = dune(g * 1.15 + 7.0), deep = fr1.b * 0.5 + fr2.b * 0.5; vec3 laid = mix(vec3(0.27, 0.355, 0.62), vec3(0.6, 0.655, 0.745), clamp(0.1 + crest * 0.6 + deep * 0.5, 0.0, 1.0)); float full = drift * (1.0 - w.r * 0.2) * (1.0 - smoothstep(-0.7, -0.1, vStrand.x + (1.0 - max(vStrand.y, 0.0)) * -0.6)); c = mix(c, laid, full); bump = mix(bump, normalize(vec3((texture2D(tTurfN, g * 0.05).xy * 2.0 - 1.0) * 0.5 + (fr2.rg - 0.5) * 0.12, 1.0)), full); gRough = mix(gRough, 0.62, full);
+          vec2 p = g * 9.0, at = floor(p); float who = sh(vec3(at, 21.0)); gGlint = step(0.965, who) * (1.0 - smoothstep(0.0, 0.22, length(fract(p) - 0.5))) * pow(max(0.0, sin(uTime * (0.6 + who * 3.0) + who * 900.0)), 12.0) * full; }
         c *= vStrand.z;
         c *= 1.0 - uWet * 0.15; gRough = mix(gRough, gRough * 0.62, uWet * (0.5 + 0.5 * max(w.r, w.g)));
         gBump = bump;

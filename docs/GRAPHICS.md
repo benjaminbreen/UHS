@@ -82,7 +82,9 @@ more elaborate renderer.
 Settings → Visual style → Diorama draws the same world as a lit 3D model, in
 the manner of the 2019 *Link's Awakening* remake. `?style=diorama` turns it on
 for one visit. Players on the pixel style never download it: `App.tsx` imports
-`src/render/diorama/` only when it is chosen.
+`src/render/diorama/` only when it is chosen. In a development session add `&lightlab=on` to the
+Diorama URL to tune sun, fill, exposure, shadow strength, contact shade
+and grading live. These controls last until the view closes.
 
 Complexes (palaces, fairs, tombs, prisons), caves, sewers and ships' decks have
 no 3D version, nor does driving or cycling: there the view hands back to pixels.
@@ -174,8 +176,10 @@ The view draws at most `PIXELS` pixels. A machine that falls behind goes down
 `GRADES`, edge smoothing first and then sharpness, and stays there for the day.
 People out of doors and in rooms are made at two thirds of a portrait's sides
 (`coarser` in `clay.ts`).
-Ground is drawn paler and less saturated than what stands on it (the last lines
-of the ground shader), and exposure rises under cloud, so rain is grey and not dark.
+Ground is drawn paler and less saturated than what stands on it. Hour and
+weather set the sun, sky fill, colour of reflections and the balance of cool
+shadows and warm highlights. Cloud softens the light and reduces saturation.
+Turning off tilt shift skips the lens blur and feeds the sharp picture to bloom.
 
 Z and C turn the camera an eighth of the way round, or steadily while held. V,
 or Free camera in Settings, lets it go: drag to move it, scroll to zoom,
@@ -198,8 +202,13 @@ position and colour of flour, clay, dye spills and soot. The workstation in
 rack. The model uses the same oven shapes indoors and outdoors.
 
 The shared shader in `clay.ts` uses positive lamp strengths for warm flames
-and negative strengths for steady window light. Furniture and feet share
-one batch of contact shadows. Props take their colours from their sprites.
+and negative strengths for steady window light. One light casts shadows.
+In a room it shines from the main open window by day and from a lit fire
+or lamp at night, weakening with distance. Other lights add local colour.
+The cutaway hides window frames while the light and floor patch stay put.
+Closing the shutters stops both. At night, door lanterns join the nearby
+lights that illuminate the street. Furniture and feet share one batch of
+contact shadows. Props take their colours from their sprites.
 
 The scene takes over again, in pixels, wherever there is no model yet: caves,
 sewers, mines, tombs, fairs and ship interiors, and at the wheel of a car or on

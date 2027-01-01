@@ -49,11 +49,11 @@ export const windowGlass = () => (pane ??= new THREE.MeshStandardMaterial({ colo
 
 let resin: THREE.Material | undefined;
 const mat = () => (resin ??= clay({ vertex: true, gloss: true, snow: false }));
-export type Stand = { group: THREE.Group; q: Prop; light?: THREE.Vector3; fire?: THREE.Object3D; glow?: THREE.Object3D; /** The wall it stands against, if it is tall enough to go when that wall does. */ hugs?: number };
+export type Stand = { group: THREE.Group; q: Prop; light?: THREE.Vector3; lit?: boolean; fire?: THREE.Object3D; glow?: THREE.Object3D; /** The wall it stands against, if it is tall enough to go when that wall does. */ hugs?: number };
 /** North, east, south, west. */
 const SIDES = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
 type Side = { wall: THREE.Group; cap: THREE.Group; trim: THREE.Group; up: number };
-export type Room = { group: THREE.Group; stands: Stand[]; layout: InteriorLayout; sides: Side[] };
+export type Room = { group: THREE.Group; stands: Stand[]; layout: InteriorLayout; sides: Side[]; now?: number };
 
 type Skin = "plaster" | "wood" | "brick" | "ashlar" | "mud" | "reed" | "cloth" | "wool";
 const skins = new Map<Skin, THREE.Material>();
@@ -110,7 +110,8 @@ function dressing(m: Maker, p: RoomParams, len: number, seed: number) {
 /** A house with its lid off. */
 export function buildRoom(layout: InteriorLayout): Room {
   const { plan } = layout, group = new THREE.Group(), at = (x: number, y: number) => x >= 0 && y >= 0 && x < plan.w && y < plan.d && plan.mask[y * plan.w + x] !== 0, roomOf = (x: number, y: number) => plan.rooms[Math.max(0, plan.cells[y * plan.w + x])] ?? layout.params;
-  const lay = (parts: Parts, m: THREE.Material, to: THREE.Object3D = group) => { if (!parts.length) return; const k = new THREE.Mesh(join(parts), m); k.castShadow = k.receiveShadow = true; to.add(k); };
+  // Cutaway walls are solid behind the windows. The key enters at the pane.
+  const lay = (parts: Parts, m: THREE.Material, to: THREE.Object3D = group) => { if (!parts.length) return; const k = new THREE.Mesh(join(parts), m); k.castShadow = to === group; k.receiveShadow = true; to.add(k); };
   const worn = wornTiles(layout.params, layout.props, plan.mask), floors = new Map<Floor, Parts>();
   const finishes = plan.rooms.map((p) => {
     const k = FLOORING.find(([q]) => q.test(p.floorPattern))?.[1] ?? "tile";
@@ -269,8 +270,31 @@ export function piece(name: string) {
 }
 const plain = (g: THREE.BufferGeometry) => { const c = g.clone(); for (const k of Object.keys(c.attributes)) if (k !== "position" && k !== "normal") c.deleteAttribute(k); return c; };
 /** Puts a piece with its corner at a game cell. */
-export function stand(s: Stand, q: Prop) {
+function stand(s: Stand, q: Prop) {
   const wall = s.group.userData.wall as boolean, x = q.x + O, y = q.y + O;
   s.group.position.set(x + q.w / 2, 0, wall && q.d < 1 ? y + 0.04 : y + Math.max(q.d, wall ? 0 : 0.8) / 2);
   if (wall && q.d >= 1) s.group.position.z = y + 0.42;
+}
+
+const unlit = new THREE.MeshStandardMaterial({ color: "#d6b796", roughness: 0.5 });
+export function updateStand(r: Room, s: Stand, q: Prop, t: number) {
+  const moved = q.x !== s.q.x || q.y !== s.q.y, plan = r.layout.plan;
+  const gone = !moved && s.hugs !== undefined && r.sides[s.hugs].up < 0.5;
+  const window = q.kind === "window", present = !q.hidden && !q.broken && !q.wrecked;
+  s.group.visible = present && (!gone || window);
+  s.lit = false;
+  if (!present || (!s.group.visible && !s.light)) return;
+  stand(s, q);
+  s.group.rotation.x = q.tipped ? 1.4 : 0;
+  s.group.rotation.z = (q.lean ?? 0) * 0.16;
+  const room = moved ? plan.cells[q.y * plan.w + q.x] : q.room ?? 0;
+  const on = window ? q.on || plan.rooms[room]?.windowStyle !== "shutter"
+    : !q.snuffed && (q.on || (q.kind === "clutter" && q.item === "candles"));
+  const lit = s.lit = (r.now === -1 || room === r.now) && on;
+  // A cutaway hides the frame, but only the shutters can stop the light.
+  if (window) for (const c of s.group.children) {
+    c.visible = c.name === "beam" ? lit : !gone && (c.name === "pane" ? lit : c.name === "shutters" ? !on : true);
+  }
+  if (s.fire) { s.fire.visible = lit; s.fire.scale.set(1 + Math.sin(t * 11 + q.id) * 0.1, 1 + Math.sin(t * 14 + q.id) * 0.16, 1); }
+  if (s.glow instanceof THREE.Mesh) s.glow.material = lit ? lampGlass() : unlit;
 }

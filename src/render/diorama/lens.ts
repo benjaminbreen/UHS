@@ -20,7 +20,7 @@ const AO = `${DEPTH} varying vec2 uv0; uniform vec2 uTan; uniform vec2 uPixel;
       float f = (float(i) + 0.5) / 12.0, a = float(i) * 2.3999632 + spin, r = 1.25 * f * f + 0.06;
       vec2 o = vec2(cos(a), sin(a)) * r / (uTan * -p.z) * 0.5;
       vec3 v = pos((floor((at + o) / uPixel) + 0.5) * uPixel) - p; float l = length(v);
-      sum += max(0.0, dot(n, v) / (l + 1e-4) - 0.08) * smoothstep(2.1, 0.15, l);
+      sum += max(0.0, dot(n, v) / (l + 1e-4) - 0.08) * (1.0 - smoothstep(0.15, 2.1, l));
     }
     gl_FragColor = vec4(pow(clamp(1.0 - sum / 12.0 * 1.7, 0.0, 1.0), 1.25), -p.z, 0.0, 1.0);
   }`;
@@ -140,12 +140,13 @@ export class Lens {
     this.pass("aoBlur", rt.shadeB, { tMap: rt.shadeA.texture, uStep: new THREE.Vector2(1 / hw, 0) });
     this.pass("aoBlur", rt.shadeA, { tMap: rt.shadeB.texture, uStep: new THREE.Vector2(0, 1 / hh) });
     this.pass("prep", rt.prep, { tMap: main.texture, tShade: rt.shadeA.texture, tDepth: main.depthTexture, uRange, uFocus: focus, uSoft: this.blur, uShade: shade, uShadeTint: new THREE.Color(0.3, 0.19, 0.27) });
-    this.pass("bokeh", rt.soft, { tMap: rt.prep.texture, uPixel: new THREE.Vector2(1 / w, 1 / h), uRadius: h * 0.0105 });
-    this.pass("bright", rt.glowB, { tMap: rt.soft.texture, uFrom: this.bloomFrom / this.exposure });
+    if (this.blur > 0) this.pass("bokeh", rt.soft, { tMap: rt.prep.texture, uPixel: new THREE.Vector2(1 / w, 1 / h), uRadius: h * 0.0105 });
+    const tSoft = this.blur > 0 ? rt.soft.texture : rt.prep.texture;
+    this.pass("bright", rt.glowB, { tMap: tSoft, uFrom: this.bloomFrom / this.exposure });
     const gw = rt.glowA.width, gh = rt.glowA.height;
     this.pass("gauss", rt.glowA, { tMap: rt.glowB.texture, uStep: new THREE.Vector2(1.3 / gw, 0) });
     this.pass("gauss", rt.glowB, { tMap: rt.glowA.texture, uStep: new THREE.Vector2(0, 1.3 / gh) });
-    this.pass("finish", null, { tMap: rt.prep.texture, tSoft: rt.soft.texture, tGlow: rt.glowB.texture, uSide: this.side, uLeak: this.leak, uNight: this.night, uExposure: this.exposure, uVibrance: this.vibrance, uVignette: 0.44, uWipe: this.wipe, uFlash: this.flash, uCentre: this.centre, uAspect: camera.aspect, uCool: this.cool, uWarm: this.warm });
+    this.pass("finish", null, { tMap: rt.prep.texture, tSoft, tGlow: rt.glowB.texture, uSide: this.side, uLeak: this.leak, uNight: this.night, uExposure: this.exposure, uVibrance: this.vibrance, uVignette: 0.44, uWipe: this.wipe, uFlash: this.flash, uCentre: this.centre, uAspect: camera.aspect, uCool: this.cool, uWarm: this.warm });
   }
   dispose() {
     this.tri.geometry.dispose();

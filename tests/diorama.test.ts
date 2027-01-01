@@ -34,14 +34,14 @@ import { reliefOf } from "../src/render/diorama/relief";
 import { Press } from "../src/render/diorama/plants";
 import { CENTRES } from "../src/render/diorama/centres";
 import { ALTARS } from "../src/render/interiors/altars";
-import { buildRoom, sink } from "../src/render/diorama/rooms";
-import { Rig } from "../src/render/diorama/lens";
+import { buildRoom, sink, updateStand } from "../src/render/diorama/rooms";
+import { Lens, Rig } from "../src/render/diorama/lens";
 import { guideEdge } from "../src/render/diorama/marks";
 import { thing } from "../src/render/diorama/things";
 import { heldItem, heldLoad } from "../src/render/diorama/held";
 import { garland } from "../src/render/diorama/garland";
 import { hourLight } from "../src/render/diorama/sky";
-import { pools } from "../src/render/diorama/sun";
+import { pools, reflection } from "../src/render/diorama/sun";
 import { itemColors } from "../src/render/item-art";
 import { portableProps } from "../src/render/characters/props";
 import { defaultLiveGraphicsSettings } from "../src/render/live-graphics";
@@ -279,6 +279,22 @@ describe("diorama view", () => {
     expect(up(0, 1)).toEqual([1, 1, 0, 1]);
     expect(up(0, -1)).toEqual([0, 1, 1, 1]);
     expect(up(Math.SQRT1_2, Math.SQRT1_2)).toEqual([1, 0, 0, 1]);
+    const window = room.stands.find(s => s.q.kind === "window")!;
+    params.windowStyle = "shutter";
+    window.hugs = 1;
+    room.now = 0;
+    updateStand(room, window, window.q, 0);
+    expect(window.lit).toBe(true);
+    expect(window.group.getObjectByName("pane")?.visible).toBe(false);
+    expect(window.group.getObjectByName("beam")?.visible).toBe(true);
+    up(0, 1);
+    updateStand(room, window, window.q, 0);
+    expect(window.group.getObjectByName("pane")?.visible).toBe(true);
+    updateStand(room, window, { ...window.q, on: false }, 0);
+    expect(window.lit).toBe(false);
+    expect(window.group.getObjectByName("beam")?.visible).toBe(false);
+    updateStand(room, window, { ...window.q, broken: true }, 0);
+    expect(window.lit).toBe(false);
     const geometries = new Set<THREE.BufferGeometry>();
     room.group.traverse((m) => {
       if (!(m instanceof THREE.Mesh)) return;
@@ -425,13 +441,30 @@ describe("diorama view", () => {
     expect(group.children.length).toBeGreaterThan(2);
     finite(group);
   });
+  it("skips a draw and sends the sharp image to bloom when tilt shift is off", () => {
+    const render = vi.fn(), lens = new Lens({ render, setRenderTarget: vi.fn() } as unknown as THREE.WebGLRenderer);
+    const draw = (blur: number) => {
+      render.mockClear();
+      lens.blur = blur;
+      lens.render(new THREE.Scene(), 8, 1);
+      const final = render.mock.lastCall![0].children[0].material.uniforms;
+      expect(final.tSoft.value === final.tMap.value).toBe(!blur);
+      return render.mock.calls.length;
+    };
+    const sharp = draw(0);
+    expect(draw(1)).toBe(sharp + 1);
+    expect(draw(0)).toBe(sharp);
+    lens.dispose();
+  });
   it("lights the hours so shade is shade and night can still be played in", () => {
     const clear = { condition: "clear", rain: 0 } as never, wet = { condition: "rain", rain: 0.8 } as never;
     for (let h = 0; h < 24; h += 0.5) { const l = hourLight(h, clear); expect(l.exposure, `${h}`).toBeGreaterThan(0.6); expect(l.from.y).toBeGreaterThan(0.4); }
     expect(hourLight(12, clear).exposure).toBeLessThan(hourLight(23, clear).exposure);
     expect(hourLight(12, wet).power).toBeLessThan(hourLight(12, clear).power * 0.7);
     // Three still has the places the sunlight is patched into, and every lit material is given it.
-    expect(THREE.ShaderChunk.lights_fragment_begin).toContain("sunPool( vViewPosition");
+    const lights = THREE.ShaderChunk.lights_fragment_begin;
+    expect(lights.indexOf("sunPool( vViewPosition")).toBeGreaterThan(lights.indexOf("directionalLightShadow ="));
+    expect(THREE.UniformsUtils.clone(THREE.ShaderLib.standard.uniforms).uReflection.value).toBe(reflection);
     expect(THREE.UniformsUtils.clone(THREE.ShaderLib.standard.uniforms).uPools.value).toBe(pools);
   });
   it("dresses a house in what grows there, clear of its door and never in mid air", () => {

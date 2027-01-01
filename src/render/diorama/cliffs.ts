@@ -76,7 +76,7 @@ const fall = () => {
       .replace("#include <color_fragment>", `float across = vWorld.x * 0.8 + vWorld.z * 0.8, run = vWorld.y * 0.16 + uTime * 0.42;
         // Long ropes of white over blue, quickest in the middle, breaking up into spray at the foot.
         float rope = texture2D(tFroth, vec2(across * 0.42, run * 0.5)).b, thread = texture2D(tFroth, vec2(across * 1.25 + 0.3, run * 0.9)).b;
-        float white = smoothstep(0.42, 0.72, rope * 0.62 + thread * 0.45 + smoothstep(0.55, 1.0, vDown) * 0.42 + smoothstep(0.14, 0.0, vDown) * 0.24);
+        float white = smoothstep(0.42, 0.72, rope * 0.62 + thread * 0.45 + smoothstep(0.55, 1.0, vDown) * 0.42 + (1.0 - smoothstep(0.0, 0.14, vDown)) * 0.24);
         diffuseColor = vec4(mix(mix(uMid, uShallow, 0.35 + rope * 0.4), vec3(0.97, 1.0, 0.99), white), mix(0.86, 0.98, white));`);
   };
   return spill;

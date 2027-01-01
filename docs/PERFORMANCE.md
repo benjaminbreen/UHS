@@ -222,6 +222,12 @@ After warming the route, `revisits.walk` covers 48 commanded steps across
 the chunk boundary at x = −64. `revisits.rooms` covers repeated visits to
 the same home, with a profile opened every five visits. Sample zero is the
 warm-up. Compare room counts with rooms and street counts with streets.
+Each walk step reports time spent in `act` and in the two `observe` calls,
+in milliseconds. With `PERF_PROFILE=1`, the fixed walk gets its own
+`-route.cpuprofile` before the visits. Profile separately from timing runs.
+The model sections measure main-thread work, including submitting draws.
+They cannot tell how long the GPU took. Unattributed time includes waiting
+for the display.
 Three's geometry and texture counts measure live resources in the main
 renderer. They do not measure GPU bytes or the separate portrait renderer.
 Use the memory samples by phase for the JS heap, including workers.

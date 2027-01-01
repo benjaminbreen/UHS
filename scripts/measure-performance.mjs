@@ -47,7 +47,7 @@ async function walkSample(page, seconds) {
 }
 
 /** Kyoto, seed review. Cross x = -64 in both directions and go home through the same door. */
-async function revisit(page, memory) {
+async function revisit(page, memory, profiler) {
   const start = await page.evaluate(() => {
     const { player, places, clock } = window.historySim.observe();
     if (player.pos.x !== -72 || player.pos.y !== 59 || player.pos.space !== "outside" || !places[0])
@@ -55,17 +55,22 @@ async function revisit(page, memory) {
     return { ...player.pos, home: places[0].id, clock };
   });
   const run = (commands) => page.evaluate(async (commands) => {
-    const sim = window.historySim;
+    const sim = window.historySim, steps = [];
     for (const command of commands) {
+      const start = performance.now();
       const { revision, player } = sim.observe();
+      const observed = performance.now();
       const result = sim.act({ actionId: "visits-" + revision, expectedRevision: revision, command });
+      const sent = performance.now();
       if (result.status !== "completed") throw Error(JSON.stringify([command, result.reason]));
       for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame);
-      const at = sim.observe().player.pos;
+      const settled = performance.now(), at = sim.observe().player.pos;
+      steps.push({ observe: observed - start + (performance.now() - settled), act: sent - observed });
       if (command.type === "move" && at.space === player.pos.space &&
           (at.x !== player.pos.x + command.dx || at.y !== player.pos.y + command.dy))
         throw Error("Fixed route obstructed at " + JSON.stringify({ at, clock: sim.observe().clock }));
     }
+    return steps;
   }, commands);
   const route = Array.from({ length: 16 }, (_, i) => ({ type: "move", dx: i < 8 ? 1 : -1, dy: 0 }));
   const samples = [];
@@ -96,10 +101,16 @@ async function revisit(page, memory) {
   const profile = async (phase, action) => {
     memory?.phase(phase);
     await page.evaluate(() => { window.__vitals.profile(true); window.__vitals.resetFrames(); });
-    await action();
-    return page.evaluate(() => window.__vitals.frames());
+    const steps = await action();
+    return { ...await page.evaluate(() => window.__vitals.frames()), steps };
   };
+  await profiler?.send("Profiler.start");
   const walk = await profile("route", () => run([...route, ...route, ...route]));
+  if (profiler) {
+    const { profile } = await profiler.send("Profiler.stop");
+    mkdirSync("artifacts/performance", { recursive: true });
+    writeFileSync(`artifacts/performance/${label}-route.cpuprofile`, JSON.stringify(profile));
+  }
   await visit(0);
   const rooms = await profile("visits", async () => {
     for (let i = 1; i <= visits; i++) {
@@ -347,12 +358,12 @@ try {
       memory.phase("idle");
       await page.waitForTimeout(Number(process.env.PERF_IDLE_MS ?? 30000));
     }
-    const revisitSample = visits ? await revisit(page, memory) : undefined;
-    memory?.phase("movement");
     const profiler = process.env.PERF_PROFILE
       ? await page.context().newCDPSession(page)
       : undefined;
     await profiler?.send("Profiler.enable");
+    const revisitSample = visits ? await revisit(page, memory, profiler) : undefined;
+    memory?.phase("movement");
     await profiler?.send("Profiler.start");
     const sample = await page.evaluate(async (frameCount) => {
       const frames = [],

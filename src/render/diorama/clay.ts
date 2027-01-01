@@ -46,13 +46,13 @@ const WILD_TOOLS = `
   vec3 beds(vec3 p, float per, float cut, float wander) { float y = p.y + wander * vn(vec3(p.xz * 0.7, 1.0)), s = y * per + 0.8 * sin(y * 2.3); float id = floor(s), f = fract(s), r = rnd(vec3(id, 2.0, 9.0)), edge = min(f, 1.0 - f), x = cell2(p.xz / (cut * (0.7 + r * 0.8)) + id * 3.7).x;
     return vec3(r * 0.8 + swell(edge * 1.5) * 0.45 * swell(x * 1.6 + 0.12), mix(0.42, 1.0, smoothstep(0.0, 0.13, edge)) * mix(0.62, 1.0, smoothstep(0.0, 0.07, x)) * (0.84 + 0.3 * r), rnd(vec3(id, 6.0, 1.0))); }`;
 const WILD = {
-  chalk: `float gully = vn(vec3(p.xz * 2.1, p.y * 0.35)), f = p.y * 1.7 + 0.75 * vn(vec3(p.xz * 0.9, 4.0)), dash = smoothstep(0.5, 0.62, vn(vec3(p.xz * 6.0, floor(f) * 5.0))), line = smoothstep(0.06, 0.02, abs(fract(f) - 0.5) + 0.02 * vn(p * 14.0)) * dash, crack = cell2(p.xz * 1.1 + p.y * 0.22).x;
+  chalk: `float gully = vn(vec3(p.xz * 2.1, p.y * 0.35)), f = p.y * 1.7 + 0.75 * vn(vec3(p.xz * 0.9, 4.0)), dash = smoothstep(0.5, 0.62, vn(vec3(p.xz * 6.0, floor(f) * 5.0))), line = (1.0 - smoothstep(0.02, 0.06, abs(fract(f) - 0.5) + 0.02 * vn(p * 14.0))) * dash, crack = cell2(p.xz * 1.1 + p.y * 0.22).x;
     return vec3(gully * 1.1 + vn(p * 5.5) * 0.3 - line * 0.12, (0.84 + 0.22 * gully) * mix(0.66, 1.0, smoothstep(0.0, 0.05, crack)), line * 0.8);`,
   limestone: `vec2 c = cell2(p.xz / 0.62 + 0.22 * vn(vec3(p.xz * 1.5, p.y * 1.6))); float stain = smoothstep(0.5, 0.8, vn(vec3(p.xz * 4.5, p.y * 0.55))), bed = abs(fract(p.y * 1.1 + 0.9 * vn(vec3(p.xz * 0.8, 2.0)) + c.y * 0.35) - 0.5) + 0.3 * step(vn(vec3(p.xz * 2.2, 7.0)), 0.5);
     return vec3(swell(c.x * 0.75) * 0.9 + vn(p * 3.4) * 0.5 + vn(p * 9.0) * 0.14, (0.82 + 0.3 * c.y) * mix(0.42, 1.0, smoothstep(0.0, 0.16, c.x)) * mix(0.6, 1.0, smoothstep(0.0, 0.05, bed)), stain * 0.6);`,
   granite: `vec4 c = carve(p / vec3(1.25, 0.8, 1.25)); float moss = smoothstep(0.66, 0.78, vn(p * 3.3)), speck = vn(p * 26.0);
     return vec3(swell(c.x * 0.62) * 1.2, mix(0.22, 1.0, smoothstep(0.01, 0.1, c.x)) * (0.82 + 0.3 * c.y) * (0.9 + 0.2 * speck), moss * 0.6);`,
-  basalt: `vec2 c = cell2(p.xz / 0.3); float y = p.y * 1.25 + c.y * 5.0, q = smoothstep(1.0, 0.9, abs(fract(y) - 0.5) * 2.0);
+  basalt: `vec2 c = cell2(p.xz / 0.3); float y = p.y * 1.25 + c.y * 5.0, q = (1.0 - smoothstep(0.9, 1.0, abs(fract(y) - 0.5) * 2.0));
     return vec3(swell(c.x) * mix(0.75, 1.0, q), (0.72 + 0.5 * c.y) * mix(0.22, 1.0, smoothstep(0.01, 0.14, c.x)) * mix(0.55, 1.0, q), c.y * 0.35);`,
   sandstone: `return beds(p, 4.6, 0.95, 0.16);`,
   redstone: `vec3 b = beds(p, 3.7, 1.5, 0.12); float varnish = smoothstep(0.55, 0.85, vn(vec3(p.xz * 5.0, p.y * 0.4))); return vec3(b.x, b.y * (1.0 - varnish * 0.34), b.z);`,
@@ -176,7 +176,7 @@ export function clay(o: Opt = {}) {
           float near = min(1.0, length(bent)) * ${o.sway > 0.2 ? "1.0" : "0.0"};
           push += bent * ${o.sway > 0.2 ? "2.7" : "9.0"};
           float shiver = 0.0;
-          for (int i = 0; i < 4; i++) { float age = uTime - uKnock[i].z; if (uKnock[i].w > 0.0 && age >= 0.0 && age < 2.6) { float hit = uKnock[i].w * smoothstep(1.25, 0.35, distance(root.xz, uKnock[i].xy)) * exp(-age * 2.5); push += uKnockDir[i] * sin(age * 18.0) * hit * ${o.sway > 0.2 ? "2.6" : "3.4"}; shiver += hit * exp(-age * 1.2); } }
+          for (int i = 0; i < 4; i++) { float age = uTime - uKnock[i].z; if (uKnock[i].w > 0.0 && age >= 0.0 && age < 2.6) { float hit = uKnock[i].w * (1.0 - smoothstep(0.35, 1.25, distance(root.xz, uKnock[i].xy))) * exp(-age * 2.5); push += uKnockDir[i] * sin(age * 18.0) * hit * ${o.sway > 0.2 ? "2.6" : "3.4"}; shiver += hit * exp(-age * 1.2); } }
           transformed += vec3(sin(uTime * 41.0 + position.y * 12.0 + position.x * 7.0), 0.6 * sin(uTime * 47.0 + position.x * 13.0), cos(uTime * 38.0 + position.y * 11.0 + position.z * 9.0)) * 0.055 * shiver * smoothstep(0.7, 1.5, hgt);
           mat3 back = mat3(im);
           transformed += (vec3(push.x, -near * 0.7, push.y) * back) * bend / max(0.2, dot(back[0], back[0]));
@@ -201,7 +201,7 @@ export function clay(o: Opt = {}) {
           diffuseColor.rgb = mix(diffuseColor.rgb, vInk, clamp(ink, 0.0, 1.0));
           diffuseColor.rgb *= 1.0 + dye * (stuff > 3.5 ? 0.42 : 0.2) + ply * (stuff > 3.5 ? 0.3 : stuff > 1.5 ? 0.22 : 0.17);
           // Worn clothes carry the road at the hem and the work in patches.
-          float dirt = soil * clamp(smoothstep(0.4, 0.05, vRest.y) * 0.75 + smoothstep(0.58, 0.78, fuzz(vRest * 4.3 + 3.0)) * 0.5, 0.0, 0.85);
+          float dirt = soil * clamp((1.0 - smoothstep(0.05, 0.4, vRest.y)) * 0.75 + smoothstep(0.58, 0.78, fuzz(vRest * 4.3 + 3.0)) * 0.5, 0.0, 0.85);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19, 0.135, 0.085) * (0.6 + 0.6 * dot(diffuseColor.rgb, vec3(0.33))), dirt * 0.62);
         } else diffuseColor.rgb = mix(diffuseColor.rgb, vInk, inked(vWeave));` : ""}
         ${o.carved ? `vec3 grain = vec3(${o.carved.grain.map((v) => v.toFixed(3)).join(", ")}); vec4 cut = carve(vWorld / grain); float joint = smoothstep(0.012, ${(0.075 + (o.carved.soft ?? 0)).toFixed(3)}, cut.x), brow = smoothstep(0.02, 0.42, cut.x);

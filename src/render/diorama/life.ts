@@ -43,7 +43,7 @@ export class Life {
     this.haze = [0, 1].map((i) => {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(64, 64).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, uniforms: { tFroth: waterUniforms.tFroth, uTime: { value: 0 }, uThick: { value: 0 }, uTint: { value: new THREE.Color() }, uLayer: { value: i } },
         vertexShader: "varying vec3 vAt; varying vec2 vUv2; void main() { vUv2 = uv; vec4 w = modelMatrix * vec4(position, 1.0); vAt = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
-        fragmentShader: "uniform sampler2D tFroth; uniform float uTime, uThick, uLayer; uniform vec3 uTint; varying vec3 vAt; varying vec2 vUv2; void main() { vec2 g = vAt.xz; float a = texture2D(tFroth, g * 0.021 + uTime * vec2(0.0035, 0.0014) * (1.0 + uLayer) + uLayer * 0.4).b, b = texture2D(tFroth, g * 0.052 - uTime * vec2(0.002, 0.003)).b, e = smoothstep(0.5, 0.3, length(vUv2 - 0.5)); gl_FragColor = vec4(uTint, smoothstep(0.32, 0.85, a * 0.68 + b * 0.42) * uThick * e); }" }));
+        fragmentShader: "uniform sampler2D tFroth; uniform float uTime, uThick, uLayer; uniform vec3 uTint; varying vec3 vAt; varying vec2 vUv2; void main() { vec2 g = vAt.xz; float a = texture2D(tFroth, g * 0.021 + uTime * vec2(0.0035, 0.0014) * (1.0 + uLayer) + uLayer * 0.4).b, b = texture2D(tFroth, g * 0.052 - uTime * vec2(0.002, 0.003)).b, e = (1.0 - smoothstep(0.3, 0.5, length(vUv2 - 0.5))); gl_FragColor = vec4(uTint, smoothstep(0.32, 0.85, a * 0.68 + b * 0.42) * uThick * e); }" }));
       m.renderOrder = 5 + i; m.visible = false; this.group.add(m); return m;
     });
     this.group.add(this.leaper);

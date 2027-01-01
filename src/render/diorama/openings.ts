@@ -113,7 +113,11 @@ export function door3(w: Works, f: Face, u: number, y: number, style: DoorStyle,
   } else if (style === "bronze") { put(part(block(W, H, 0.08, 0.05), "#6d5a34", [0, H / 2, 0.03], [0, 0, 0], 1, 0.6, "#a58a4c")); for (let i = 0; i < 4; i++) for (const s of [-1, 1]) put(part(block(W * 0.36, H * 0.17, 0.05, 0.12), "#8a7340", [s * W * 0.23, H * (0.15 + i * 0.235), 0.075], [0, 0, 0], 1, 0.6)); for (const s of [-1, 1]) put(part(block(0.2, H + 0.1, 0.2, 0.1), j.stone ?? j.frame, [s * (W / 2 + 0.12), H / 2, 0.06], [0, 0, 0], 1, 0.18)); put(part(block(W + 0.7, 0.2, 0.3, 0.12), j.stone ?? j.frame, [0, H + 0.13, 0.08], [0, 0, 0], 1, 0.18)); }
   else if (style === "glass") { w.glass(f.pin(part(block(W, H, 0.03, 0.03), "#5f93ae", [0, H / 2, 0.02], [0, 0, 0], 1, 0.9, "#a9d3e4"), u, y), true); for (const x of [-W / 2, 0, W / 2]) bar(0.05, H, x, H / 2); bar(W + 0.06, 0.06, 0, H); bar(0.03, 0.3, 0.09, H * 0.48, 0.09, 0.03, "#e6e6e2"); }
   else { put(part(block(W, H, 0.05, 0.04), NIGHT, [0, H / 2, -0.01])); bar(0.14, H + 0.1, -W / 2 - 0.05, H / 2); bar(0.14, H + 0.1, W / 2 + 0.05, H / 2); bar(W + 0.5, 0.16, 0, H + 0.08, 0.06, 0.13); }
-  if (o.lamp) { const x = W / 2 + 0.42, h = H * 0.86; put(part(block(0.04, 0.04, 0.24, 0.2), iron, [x, h + 0.2, 0.12])); put(part(block(0.15, 0.05, 0.15, 0.2), iron, [x, h + 0.16, 0.22])); put(part(cone(4), iron, [x, h + 0.23, 0.22], [0, 0.78, 0], [0.12, 0.12, 0.12], 0.4)); w.glass(f.pin(part(block(0.12, 0.17, 0.12, 0.1), "#ffcf7a", [x, h + 0.04, 0.22], [0, 0, 0], 1, 0.6), u, y), true); }
+  if (o.lamp) {
+    const x = W / 2 + 0.42, h = H * 0.86;
+    w.lamps.push(f.at(u + x, y + h + 0.04, 0.32));
+    put(part(block(0.04, 0.04, 0.24, 0.2), iron, [x, h + 0.2, 0.12])); put(part(block(0.15, 0.05, 0.15, 0.2), iron, [x, h + 0.16, 0.22])); put(part(cone(4), iron, [x, h + 0.23, 0.22], [0, 0.78, 0], [0.12, 0.12, 0.12], 0.4)); w.glass(f.pin(part(block(0.12, 0.17, 0.12, 0.1), "#ffcf7a", [x, h + 0.04, 0.22], [0, 0, 0], 1, 0.6), u, y), true);
+  }
 }
 /** A stack with its cap and pots. */
 export function chimney(w: Works, x: number, y: number, z: number, H: number, kind: "brick" | "stone" | "plaster" | "mud", o: { W?: number; tone?: string; pots?: number } = {}) {

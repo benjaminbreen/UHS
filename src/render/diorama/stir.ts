@@ -22,7 +22,7 @@ const RING = `${HEAD} void main() { vec4 s = was(vec2(0.0)); float near = (was(v
     gl_FragColor = vec4(clamp(h, -1.0, 1.0), clamp(v, -1.0, 1.0), 0.0, 1.0) * vec4(vec2(rim()), 1.0, 1.0); }`;
 /** A damped spring under every blade, so grass whips back past upright and settles. */
 const BEND = `${HEAD} void main() { vec4 s = was(vec2(0.0)); vec2 g = (uv0 - 0.5) * ${SPAN.toFixed(1)} + uMid, f = -s.xy * 0.075 - s.zw * 0.13;
-    for (int i = 0; i < ${MOST}; i++) { if (i >= uMany) break; vec2 d = g - uAt[i].xy; float l = length(d), k = smoothstep(uAt[i].z * 2.1, 0.0, l); f += (d / (l + 0.06) * 0.2 + uGo[i].xy * 0.05) * k; }
+    for (int i = 0; i < ${MOST}; i++) { if (i >= uMany) break; vec2 d = g - uAt[i].xy; float l = length(d), k = (1.0 - smoothstep(0.0, uAt[i].z * 2.1, l)); f += (d / (l + 0.06) * 0.2 + uGo[i].xy * 0.05) * k; }
     vec2 v = s.zw + f, p = s.xy + v; float l = length(p); if (l > 1.3) p *= 1.3 / l;
     gl_FragColor = vec4(p, v) * rim(); }`;
 export type Mover = { x: number; z: number; vx: number; vz: number; size: number; wet: boolean; /** A splash, on top of what moving does. */ drop?: number };

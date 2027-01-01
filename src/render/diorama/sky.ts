@@ -21,13 +21,16 @@ export function hourLight(hour: number, w: Weather | undefined): Hour {
   const a = keys[i], b = keys[(i + 1) % keys.length], raw = (hour - a.h) / (((b.h - a.h + 24) % 24) || 24), t = raw * raw * (3 - 2 * raw);
   const c = (x: string, y: string) => new THREE.Color(x).lerp(new THREE.Color(y), t), n = (x: number, y: number) => x + (y - x) * t;
   const grey = !w ? 0 : w.condition === "rain" ? 0.55 + w.rain * 0.3 : w.condition === "snow" ? 0.6 : w.condition === "overcast" ? 0.5 : w.condition === "mist" ? 0.45 : w.condition === "dust" ? 0.4 : w.condition === "light-clouds" ? 0.12 : 0;
-  const sun = c(a.sun, b.sun).lerp(new THREE.Color("#e9ecf4"), grey * 0.5), power = n(a.power, b.power) * (1 - grey * 0.5), dull = (v: number, to: number) => v + (to - v) * Math.min(1, grey * 1.1);
+  const sun = c(a.sun, b.sun).lerp(new THREE.Color("#e9ecf4"), grey * 0.5), power = n(a.power, b.power) * (1 - grey * 0.5), haze = Math.min(1, grey * 1.1);
+  const cool = new THREE.Color(...a.cool).lerp(new THREE.Color(...b.cool), t);
+  const warm = new THREE.Color(...a.warm).lerp(new THREE.Color(...b.warm), t);
   return {
     sun, power, sky: c(a.sky, b.sky).lerp(new THREE.Color("#c4cede"), grey * 0.4), ground: c(a.ground, b.ground), fill: n(a.fill, b.fill) * (1 + grey * 0.6),
     // The eye opens under cloud: a wet morning is grey, not dark.
     exposure: n(a.exposure, b.exposure) * (1 + grey * 0.34),
     from: new THREE.Vector3(n(a.from[0], b.from[0]), n(a.from[1], b.from[1]), n(a.from[2], b.from[2])).normalize(),
-    cool: new THREE.Color(...(a.cool.map((v, k) => dull(n(v, b.cool[k]), [0.9, 0.98, 1.12][k])) as [number, number, number])), warm: new THREE.Color(...(a.warm.map((v, k) => dull(n(v, b.warm[k]), [0.97, 1, 1.02][k])) as [number, number, number])),
+    cool: cool.multiply(new THREE.Color(0.93, 0.995, 1.085)).lerp(new THREE.Color(0.83, 0.97, 1.15), haze),
+    warm: warm.lerp(new THREE.Color(0.96, 1, 1.04), haze),
     grey, dark: Math.min(1, Math.max(0, hour >= 12 ? (hour - 17.3) / 2 : (6.6 - hour) / 1.4)),
   };
 }

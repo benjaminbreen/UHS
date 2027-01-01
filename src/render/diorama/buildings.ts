@@ -59,6 +59,7 @@ export function* house(place: Pick<Place, "sprite" | "w" | "h" | "x" | "y"> & { 
   g.position.set(place.x + place.w / 2, 0, place.y + place.h / 2);
   g.rotation.y = TURNS[facing];
   g.userData.front = new THREE.Vector3(site.door, 1.1, site.D / 2 + 0.55).applyAxisAngle(new THREE.Vector3(0, 1, 0), g.rotation.y);
+  g.userData.lamps = kit.lamps.map(p => p.clone().applyQuaternion(g.quaternion));
   g.userData.vents = kit.vents.map(({ at, big }) => ({ at: at.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), g.rotation.y), big }));
   return g;
 }
