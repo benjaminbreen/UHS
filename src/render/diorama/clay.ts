@@ -308,7 +308,10 @@ export const cone = (round = 12) => { const n = sides(round); return once(`cone$
 export const ring = (thick = 0.2, round = 16) => { const n = sides(round, 10), m = sides(8, 5); return once(`ring${thick},${n},${m}`, () => new THREE.TorusGeometry(1, thick, m, n)); };
 /** A box with rounded edges, `r` its corner as a share of the smallest side. */
 export function block(w: number, h: number, d: number, r = 0.18) {
+  // A subpixel bevel costs nine times the geometry of a square edge.
+  if (Math.min(w, h, d) * r <= 0.005) r = 0;
   return once(`block${w.toFixed(3)},${h.toFixed(3)},${d.toFixed(3)},${r}`, () => {
+    if (!r) return new THREE.BoxGeometry(w, h, d);
     const k = Math.min(w, h, d) * r, g = new THREE.BoxGeometry(w, h, d, 3, 3, 3), p = g.attributes.position, nn = g.attributes.normal;
     const half = [w / 2, h / 2, d / 2], v = new THREE.Vector3(), c = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) {

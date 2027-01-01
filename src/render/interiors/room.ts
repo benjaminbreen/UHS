@@ -265,6 +265,8 @@ const materials = {
   linen: ramp("#d6ccb8"), straw: ramp("#c4a257"), dye: [ramp("#2d418f"), ramp("#a3302c"), ramp("#d4b23a")],
 };
 
+export const hasNoren = (p: RoomParams) => p.windowStyle === "shoji" && p.styles.stock === "cloth";
+
 export function vatDye(p: RoomParams, seed: number) {
   const dyes = p.vatDyes ?? materials.dye;
   return dyes[seed % dyes.length];
@@ -287,7 +289,7 @@ export function workResidue(p: RoomParams, q: Prop) {
     if (style === "oven" || style === "tannur" || style === "metate") ink = materials.linen[5];
     if (style === "tools") ink = materials.iron[0];
   }
-  if (ink !== undefined) return { room: q.room ?? 0, x: q.x + q.w / 2 + (q.seed % 7 - 3) / 16, z: q.y + q.d + 0.125, ink };
+  if (ink !== undefined) return { room: q.room ?? 0, x: q.x + (q.kind === "vat" ? 1 : q.w) / 2 + (q.seed % 7 - 3) / 16, z: q.y + q.d + 0.125, ink };
 }
 export function roomPropSprite(p: RoomParams, q: Prop): string {
   const style = (p.styles as Record<string, string | undefined>)[q.kind] ?? "";
@@ -1114,7 +1116,7 @@ export function floorColor(p: RoomParams, P: Palette, u: number, v: number) {
 
 type Rule = { w: number; d: number; place: "wall" | "corner" | "centre" | "any" | "fire" | "side"; by?: Kind[] };
 const RULES: Partial<Record<Kind, Rule>> = {
-  chest: { w: 1, d: 1, place: "wall" }, jars: { w: 2, d: 1, place: "wall" }, basket: { w: 1, d: 1, place: "any", by: ["loom", "spinwheel", "bolts", "sacks"] },
+  chest: { w: 1, d: 1, place: "wall" }, jars: { w: 2, d: 1, place: "wall", by: ["vat"] }, basket: { w: 1, d: 1, place: "any", by: ["loom", "spinwheel", "bolts", "sacks"] },
   crate: { w: 1, d: 1, place: "wall", by: ["sacks", "fixture"] }, sacks: { w: 1, d: 1, place: "corner", by: ["quern", "fixture", "crate"] }, plant: { w: 1, d: 1, place: "corner", by: ["window"] },
   lamp: { w: 1, d: 1, place: "corner", by: ["desk", "shopcounter", "table"] }, lantern: { w: 1, d: 1, place: "any", by: ["desk", "shopcounter", "table"] }, quern: { w: 1, d: 1, place: "fire", by: ["fixture"] },
   hides: { w: 1, d: 1, place: "side", by: ["vat", "fixture"] }, coolamon: { w: 1, d: 1, place: "fire" }, screen: { w: 2, d: 1, place: "wall" },
@@ -1385,12 +1387,13 @@ export function planRoom(p: RoomParams): Prop[] {
       }
     }
   }
+  const dyehouse = p.program === "shop" && p.styles.vat === "dyevat" && has("vat");
   const windows: Prop[] = [];
   const nWin = p.windowStyle === "none" ? 0 : Math.min(p.windows, Math.max(1, Math.floor(cols / 5)));
   for (let i = 0; i < nWin; i++) {
     const x = onWall(1, (x) =>
       // A shop keeps its back wall for stock: its windows go to the ends of it.
-      p.program === "shop" ? -Math.min(x, w - 1 - x) * 2 - (windows.some((o) => Math.abs(o.x - x) < 3) ? 9 : 0) :
+      p.program === "shop" ? -Math.abs(Math.min(x, w - 1 - x) - (dyehouse && cols >= 10 ? 2 : 0)) * 2 - (windows.some((o) => Math.abs(o.x - x) < 3) ? 9 : 0) :
       fromDoor(x) * 0.6 + edge(x) * 0.3 + (hearth ? Math.min(Math.abs(x - hearth.x), 3) * 0.3 : 0) +
       windows.reduce((s, o) => s + Math.min(Math.abs(x - o.x), 4) * 0.5, 0) -
       // Spaced along the wall, not pushed into a corner.
@@ -1583,6 +1586,14 @@ export function planRoom(p: RoomParams): Prop[] {
     // A doorway keeps the floor before it clear, not the wall beside it.
     const through = new Set([...(p.openings ?? []).map(([x, y]) => `${x},${y}`), ...elevators.map((q) => `${q.x},${q.y}`)]);
     for (let x = 0; x < w; x++) if (top[x] >= 0 && occ[top[x]][x] === 2 && !through.has(`${x},${top[x]}`)) occ[top[x]][x] = 0;
+    const lane = p.entrance ?? Math.floor(w / 2);
+    // Keep the rack beside a window, with space for the wet work in front.
+    const rack = dyehouse && has("potrack") && place("potrack", 2, 1, (x, y) => {
+      if (y !== top[x] || y !== top[x + 1] || lit.has(x) || lit.has(x + 1)) return -1;
+      const sun = windows.some(q => q.x === x - 1 || q.x === x + 2);
+      return 1 + (sun ? 4 : 0) + (x === 0 || x + 2 === w ? 2 : 0) + ((x < lane) === (lane < w / 2) ? 1 : 0);
+    }, false, true);
+    if (rack) for (let x = rack.x; x < rack.x + rack.w; x++) clear(x, rack.y + 1);
     const hung = new Set(props.filter(q => HUNG.includes(q.kind)).map(q => q.x));
     const slots = top.flatMap((y, x) => y >= 0 && y === top[x + 1] && !lit.has(x) && !lit.has(x + 1) && fits(x, y, 2, 1) ? [x] : []);
     const free = slots.filter(x => !hung.has(x) && !hung.has(x + 1));
@@ -1590,7 +1601,7 @@ export function planRoom(p: RoomParams): Prop[] {
       place("stock", 2, 1, (cx, cy) => cx === x && cy === top[x] ? 1 : -1, false, true);
     // What was hung where the stock now stands moves to bare wall, or comes down.
     const bare = (x: number) => top[x] >= 0 && occ[top[x]][x] === 0 && !props.some((q) => q.wall && q.x === x);
-    for (const q of props.filter((q) => HUNG.includes(q.kind) && props.some((o) => o.kind === "stock" && q.x >= o.x && q.x < o.x + o.w))) {
+    for (const q of props.filter((q) => HUNG.includes(q.kind) && props.some((o) => (o.kind === "stock" || o === rack) && q.x >= o.x && q.x < o.x + o.w))) {
       const x = top.findIndex((_, i) => bare(i));
       if (x >= 0) (q.x = x), (q.y = top[x]);
       else props.splice(props.indexOf(q), 1);
@@ -1613,18 +1624,23 @@ export function planRoom(p: RoomParams): Prop[] {
       }
     }
     const fixture = shopFixture(p.styles);
-    const lane = p.entrance ?? Math.floor(w / 2);
     for (let y = row + 1; y < d; y++) clear(lane, y);
     let workbench: Prop | undefined;
     for (const k of ["fixture", "throw", "vat", "loom"] as const) if (has(k)) {
       const pw = k === "fixture" ? 2 : RULES[k]!.w, pd = k === "loom" ? 2 : 1;
-      const tool = place(k, pw, pd, (x, y) => {
+      const bank = k === "vat" && rack && w >= 9 && d >= 7 && place(k, 2, 1, (x, y) => {
+        if ((x <= lane && x + 1 >= lane) || (x < lane) !== (rack.x < lane) || y < rack.y + 2 || y > d - 3) return -1;
+        if (occ[y + 1][x] === 1 || occ[y + 1][x + 1] === 1) return -1;
+        return 6 - Math.abs(x - rack.x - (x < lane ? 1 : -1)) - Math.abs(y - rack.y - 2);
+      }, false, true);
+      const tool = bank || place(k, pw, pd, (x, y) => {
         if (y <= row || !inside(x, y + pd)) return -10;
         return walls(x, y, pw, pd) * 2 - Math.abs(y - row - 2) * 0.7;
       }, k === "throw" || fixture === "oven" || fixture === "tannur");
       if (tool) {
         workbench ??= tool;
-        for (let x = tool.x; x < tool.x + pw; x++) clear(x, tool.y + pd);
+        for (let x = tool.x; x < tool.x + tool.w; x++) clear(x, tool.y + pd);
+        if (rack && k === "vat") rack.seed = tool.seed;
       }
     }
     if (has("effigy")) place("effigy", 1, 1, (x, y) => (y >= d - 2 && Math.abs(x - lane) >= 2 && Math.abs(x - lane) <= 3 ? 1 + y * 0.1 : -1), false, true);
@@ -1636,7 +1652,8 @@ export function planRoom(p: RoomParams): Prop[] {
         if (y < row + 2 || y > d - 3 || x < 1 || x + 2 >= w || (x < lane + 2 && x + 2 >= lane)) return -1;
         if (workbench && (x < lane) === (workbench.x < lane)) return -1;
         for (let j = y - 1; j <= y + 1; j++) for (let i = x - 1; i <= x + 2; i++) if (occ[j][i] === 1) return -1;
-        return 4 - Math.abs(y - (row + d) / 2) * 0.6 - Math.abs(x + 1 - (x < lane ? lane / 2 : (w + lane) / 2)) * 0.5;
+        const inset = x === 1 || x + 3 === w ? 0 : 0.6;
+        return 4 + inset - Math.abs(y - (row + d) / 2) * 0.6 - Math.abs(x + 1 - (x < lane ? lane / 2 : (w + lane) / 2)) * 0.5;
       }, false, true);
       if (island) {
         const t = island;
@@ -1648,7 +1665,7 @@ export function planRoom(p: RoomParams): Prop[] {
       }
     }
     // An apothecary shows its globes in the window, not on the floor.
-    if (stock !== "apothecary")
+    if (stock !== "apothecary" && !(dyehouse && island))
       for (let n = island ? 1 : 0; n < (fit?.floor.length ?? 2); n++) {
         // By the door first, then back toward the counter, a clear row between.
         const t = place("display", 2, 1, (x, y) => (y <= row + 1 || y > d - 2 || (x !== 0 && x + 2 !== w) || Math.abs(x + 1 - lane) < 3 ? -1 : 1 + y), false, true);
@@ -1921,7 +1938,7 @@ export function planRoom(p: RoomParams): Prop[] {
   // A public room's layout has already placed what it is for.
   // A broom leans on the back wall, in a corner where one is free.
   if (has("broom") && !p.program) place("broom", 1, 1, (x, y) => (y === top[x] ? 1 + (x === 0 || x === w - 1 ? 2 : 0) : -1), false, true);
-  const pool = p.furnish.filter((k) => RULES[k] && !(altar && SHRINE.includes(k)) && k !== "lowtable" && !(k === "table" && table && p.program !== "serve") && !(k === "broom" && !p.program) && !(k === "chest" && bed && p.finish > 0) && !(p.program === "shop" && ["loom", "vat", "anvil"].includes(k) && props.some(q => q.kind === k)) && !(p.program && p.program !== "passage" && ["table", "cushions", "prayer", "throw"].includes(k)));
+  const pool = p.furnish.filter((k) => RULES[k] && !(altar && SHRINE.includes(k)) && k !== "lowtable" && !(k === "table" && table && p.program !== "serve") && !(k === "broom" && !p.program) && !(k === "chest" && bed && p.finish > 0) && !(p.program === "shop" && ["loom", "vat", "anvil", "potrack"].includes(k) && props.some(q => q.kind === k)) && !(p.program && p.program !== "passage" && ["table", "cushions", "prayer", "throw"].includes(k)));
   const keep = Math.ceil(pool.length * [0.78, 0.9, 1][p.finish]), list = pool.slice(0, keep);
   // The list once over, then again until the room is as full as rooms for its use are: a store
   // crowded, a sanctum or a court mostly open floor. No more than a few of any one thing.
@@ -2101,7 +2118,7 @@ export function planRoom(p: RoomParams): Prop[] {
   const near1 = (item: string) => {
     const want: Record<string, Kind[]> = {
       shoes: ["door"], grain: ["sacks", "quern", "basket"], bowl: ["firepit", "irori", "hearth", "brazier", "range", "sink"],
-      pot: ["firepit", "irori", "hearth", "range", "stove", "cooker"], cloth: [sleepKind, "chest", "bolts", "vat"], cup: ["table", "lowtable"],
+      pot: ["firepit", "irori", "hearth", "range", "stove", "cooker"], cloth: [sleepKind, "chest", "bolts", "basket"], cup: ["table", "lowtable"],
       toy: [sleepKind, "rug", "cushions"], blocks: [sleepKind, "rug"], yarn: ["loom", "spinwheel", "basket", "armchair"], book: ["desk", "armchair", "shelf"],
       books: ["desk", "armchair", "shelf", "table"], bottles: ["table", "bar", "counter", "shelf"],
       candles: ["table", "desk", "hearth", "lowtable"], "potted-herb": ["window", "table", "counter"],

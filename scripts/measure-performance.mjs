@@ -79,15 +79,17 @@ async function revisit(page, memory, profiler) {
     const sample = await page.evaluate(() => {
       const info = document.querySelector(".diorama-canvas:not([hidden])")?.rendererInfo;
       const rendered = document.querySelector(".diorama-canvas:not([hidden])")?.dataset.space;
-      return { pos: window.historySim.observe().player.pos, rendered, gpu: info?.memory, heap: performance.memory?.usedJSHeapSize };
+      return { pos: window.historySim.observe().player.pos, rendered, gpu: info?.memory, render: info?.render, heap: performance.memory?.usedJSHeapSize };
     });
     if ((sample.rendered && sample.rendered !== space) || sample.pos.space !== space || (space === "outside" && (sample.pos.x !== start.x || sample.pos.y !== start.y - 1)))
       throw Error("Unexpected position in " + phase + ": " + JSON.stringify(sample.pos));
     samples.push({ phase, ...sample });
   };
+  let inside;
   const visit = async (i) => {
     await run([{ type: "interact", target: start.home, action: "enter" }]);
     await record("room-" + i, start.home);
+    if (i === 0) inside = await profile("inside", () => page.waitForTimeout(3000));
     await run([{ type: "move", dx: 0, dy: 1 }]);
     await record("street-" + i, "outside");
   };
@@ -125,7 +127,7 @@ async function revisit(page, memory, profiler) {
     }
   });
   await page.evaluate(() => window.__vitals.profile(false));
-  return { start, walk, rooms, samples };
+  return { start, walk, inside, rooms, samples };
 }
 
 async function sampleMemory(page) {

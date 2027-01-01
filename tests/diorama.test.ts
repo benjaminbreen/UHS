@@ -275,6 +275,15 @@ describe("diorama view", () => {
     expect(furnish(q, layout.plan.rooms[q.room ?? 0]).wool.length).toBeGreaterThan(0);
     const room = buildRoom(layout);
     finite(room.group);
+    const openings = room.stands.filter(s => s.q.kind === "window" && !s.q.room);
+    expect(openings).toHaveLength(2);
+    for (const s of openings) {
+      s.group.updateMatrixWorld();
+      const pane = s.group.getObjectByName("pane")!;
+      expect(new THREE.Box3().setFromObject(pane).getSize(new THREE.Vector3()).x).toBeCloseTo(2 * s.opening!);
+      const beam = s.group.getObjectByName("beam") as THREE.Mesh;
+      expect(beam.geometry.attributes.light.count).toBe(beam.geometry.attributes.position.count);
+    }
     const counter = room.stands.find(s => s.q.kind === "shopcounter")!;
     const woven = counter.group.children.find(m => m instanceof THREE.Mesh && m.geometry.attributes.weave) as THREE.Mesh;
     const { weave, fab, position } = woven.geometry.attributes;

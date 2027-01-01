@@ -159,7 +159,7 @@ Jumps, climbs, mounts and tapped routes are still steps, which `Glide` smooths.
 | `clay.ts`, `air.ts`, `marks.ts` | The shared material, weather and dust, name tags |
 | `sky.ts`, `sun.ts` | Light by the hour and weather, exposed for sunlit ground so shade stays dark; and drifting pools of sun, leaf flecks and shadows that soften with height, patched into three's own light chunks so every lit material has them |
 
-No 3D asset is stored. Buildings are modelled in code from the catalogue entry
+Buildings are modelled in code from the catalogue entry
 (`buildingModel`: family, wall, roof, storeys, plot), never from the sprite. The
 sprite and the model share the building’s site and the choice to hang washing
 on a flat roof (`roofWashing`). Each draws it where it fits. Terraces reserve
@@ -206,14 +206,20 @@ from a steamer, metate or press. `wornTiles` traces routes from the entrance
 to the working edges of furniture. `workResidue` gives both views the
 position and colour of flour, clay, dye spills and soot. The workstation in
 `content/computers.ts` supplies the dyes used in a vat and on its drying
-rack. The model uses the same oven shapes indoors and outdoors.
+rack. In a dye shop the wet work stands by the rack and the dry goods
+around the counter. Both views hang a split curtain over the back passage
+in cloth shops with shoji. The folds in `Maker.cloth` are five cross sections
+of linen suspended from four ties in Blender. The game fits them to each
+piece and weaves its pattern in the shader.
+The model uses the same oven shapes indoors and outdoors.
 
 The shared shader in `clay.ts` uses positive lamp strengths for warm flames
 and negative strengths for steady window light. One light casts shadows.
 In a room it shines from the main open window by day and from a lit fire
 or lamp at night, weakening with distance. Other lights add local colour.
-The cutaway hides window frames while the light and floor patch stay put.
-Closing the shutters stops both. At night, door lanterns join the nearby
+The key projects through up to four window openings onto floors, furniture
+and people. The cutaway hides frames while their shafts of light stay put.
+Closing the shutters stops both the shaft and the projected light. At night, door lanterns join the nearby
 lights that illuminate the street. Furniture and feet share one batch of
 contact shadows. Props take their colours from their sprites.
 

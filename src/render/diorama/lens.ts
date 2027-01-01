@@ -36,10 +36,14 @@ const AO_BLUR = `uniform sampler2D tMap; uniform vec2 uStep; varying vec2 uv0;
     for (int i = -3; i <= 3; i++) { if (i == 0) continue; vec2 t = texture2D(tMap, uv0 + uStep * float(i)).rg; float k = exp(-float(i * i) * 0.12) * step(abs(t.g - c.g), 0.35); s += t.r * k; w += k; }
     gl_FragColor = vec4(s / w, c.g, 0.0, 1.0); }`;
 /** Colour with the shade laid in, and the circle of confusion in alpha. */
-const PREP = `${DEPTH} uniform sampler2D tMap, tShade; uniform float uFocus, uSoft, uShade; uniform vec3 uShadeTint; varying vec2 uv0;
+const PREP = `${DEPTH} uniform sampler2D tMap, tShade; uniform float uFocus, uSoft, uShade, uInterior; uniform vec3 uShadeTint; varying vec2 uv0;
   void main() { vec3 c = texture2D(tMap, uv0).rgb; float z = dist(uv0), ao = mix(1.0, texture2D(tShade, uv0).r, uShade);
     // Light bounced about in a corner takes the colour of its walls, so shade deepens a colour and does not grey it.
     float peak = max(c.r, max(c.g, c.b)); vec3 own = c / max(peak, 1e-4); c *= mix(uShadeTint * (0.35 + 0.65 * own), vec3(1.0), pow(vec3(ao), 1.5 - own * 0.7));
+    if (uInterior > 0.0 && z > 0.999 * uRange.y) {
+      vec2 a = (uv0 - vec2(0.5, 0.64)) * vec2(1.12, 0.75);
+      c *= 0.24 + 3.7 * exp(-dot(a, a) * 5.3);
+    }
     float d = (z - uFocus) / uFocus, coc = (d < 0.0 ? smoothstep(0.1, 0.46, -d) * 0.8 : smoothstep(0.1, 0.5, d)) * uSoft;
     gl_FragColor = vec4(min(c, vec3(12.0)), coc); }`;
 const BOKEH = `uniform sampler2D tMap; uniform vec2 uPixel; uniform float uRadius; varying vec2 uv0;
@@ -90,6 +94,7 @@ export class Lens {
   vibrance = 0.15;
   /** How bright, once exposed, a thing must be to glow. */
   bloomFrom = 0.78;
+  interior = false;
   /** Which way the sun stands, and how much of it spills into the picture. */
   side = -1;
   leak = 1;
@@ -116,7 +121,7 @@ export class Lens {
     this.rt = { shadeA: target(THREE.RGFormat), shadeB: target(THREE.RGFormat), prep: target(), soft: target(), glowA: target(), glowB: target() };
     const mat = (fragmentShader: string, names: string[]) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false, uniforms: Object.fromEntries(names.map((n) => [n, { value: null }])) });
     this.mats = {
-      ao: mat(AO, ["tDepth", "uRange", "uTan", "uPixel"]), aoBlur: mat(AO_BLUR, ["tMap", "uStep"]), prep: mat(PREP, ["tMap", "tShade", "tDepth", "uRange", "uFocus", "uSoft", "uShade", "uShadeTint"]),
+      ao: mat(AO, ["tDepth", "uRange", "uTan", "uPixel"]), aoBlur: mat(AO_BLUR, ["tMap", "uStep"]), prep: mat(PREP, ["tMap", "tShade", "tDepth", "uRange", "uFocus", "uSoft", "uShade", "uInterior", "uShadeTint"]),
       bokeh: mat(BOKEH, ["tMap", "uPixel", "uRadius"]), bright: mat(BRIGHT, ["tMap", "uFrom"]), gauss: mat(GAUSS, ["tMap", "uStep"]),
       finish: mat(FINISH, ["tMap", "tSoft", "tGlow", "uSide", "uLeak", "uNight", "uExposure", "uVibrance", "uVignette", "uWipe", "uFlash", "uCentre", "uAspect", "uCool", "uWarm"]),
     };
@@ -157,7 +162,7 @@ export class Lens {
     this.pass("ao", rt.shadeA, { tDepth: main.depthTexture, uRange, uTan: new THREE.Vector2(t * camera.aspect, t), uPixel: new THREE.Vector2(1 / w, 1 / h) });
     this.pass("aoBlur", rt.shadeB, { tMap: rt.shadeA.texture, uStep: new THREE.Vector2(1 / hw, 0) });
     this.pass("aoBlur", rt.shadeA, { tMap: rt.shadeB.texture, uStep: new THREE.Vector2(0, 1 / hh) });
-    this.pass("prep", rt.prep, { tMap: main.texture, tShade: rt.shadeA.texture, tDepth: main.depthTexture, uRange, uFocus: focus, uSoft: this.blur, uShade: shade, uShadeTint: new THREE.Color(0.3, 0.19, 0.27) });
+    this.pass("prep", rt.prep, { tMap: main.texture, tShade: rt.shadeA.texture, tDepth: main.depthTexture, uRange, uFocus: focus, uSoft: this.blur, uShade: shade, uInterior: +this.interior, uShadeTint: new THREE.Color(0.3, 0.19, 0.27) });
     if (this.blur > 0) this.pass("bokeh", rt.soft, { tMap: rt.prep.texture, uPixel: new THREE.Vector2(1 / w, 1 / h), uRadius: h * 0.0105 });
     const tSoft = this.blur > 0 ? rt.soft.texture : rt.prep.texture;
     this.pass("bright", rt.glowB, { tMap: tSoft, uFrom: this.bloomFrom / this.exposure });

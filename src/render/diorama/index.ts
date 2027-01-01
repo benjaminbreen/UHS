@@ -4,7 +4,7 @@ import type { Place } from "../../core/types";
 import { open, mark } from "../perf-switches";
 import type { StagePosition, WorldScene } from "../WorldScene";
 import { LAMPS, lampUniforms, shared, studio } from "./clay";
-import { keyLight, pools, reflection, skylight } from "./sun";
+import { keyLight, pools, reflection, skylight, windows } from "./sun";
 import { paintWith } from "./swatch";
 import { layPavings, pavings } from "./pavings";
 import { stock } from "./stock";
@@ -32,7 +32,7 @@ import { Person } from "./people";
 import { dress, Press, type Garden } from "./plants";
 import { seedOf } from "./pixels";
 import { hourLight, type Hour } from "./sky";
-import { buildRoom, INDOORS, sink, updateStand, sunbeam, sunpool, windowGlass, type Room } from "./rooms";
+import { buildRoom, INDOORS, sink, updateStand, sunbeam, windowGlass, type Room } from "./rooms";
 import { plump } from "./solids";
 import { flame, lampGlass, thing } from "./things";
 import { chips, jolt, labour, sheds } from "./stirs";
@@ -52,7 +52,7 @@ const GRADES = [[2, 1], [0, 1], [0, 0.87], [0, 0.75], [0, 0.65]] as const;
 /** The grade this machine settled at and the day it did, so that it is found once and not on every visit. */
 const GRADE_KEY = "uhs-diorama-grade", today = () => Math.floor(Date.now() / 864e5);
 const kept = () => { try { const [g, d] = (localStorage.getItem(GRADE_KEY) ?? "").split("@").map(Number); return d === today() && GRADES[g] ? g : 0; } catch { return 0; } };
-const WHITE = new THREE.Color(), CREAM = new THREE.Color("#ffefd7"), PALE = new THREE.Color("#fff3e6");
+const UP = new THREE.Vector3(0, 1, 0), WHITE = new THREE.Color(), CREAM = new THREE.Color("#ffefd7"), PALE = new THREE.Color("#fff3e6");
 /** An eighth of a turn: steering goes eight ways, so the camera rests on eighths. */
 const EIGHTH = Math.PI / 4;
 const COMPASS = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
@@ -458,13 +458,13 @@ export class Diorama {
       if (Math.abs(p.x - this.hero.x) > 20 || Math.abs(p.z - this.hero.z) > 18 || (ground?.wet ?? 0) > 0) continue;
       const y = ground?.y ?? 0, up = Math.max(0, p.y - y); if (up > 2.4) continue;
       if (topo && ground) ground.slope ??= new THREE.Vector3(surfaceHeight(topo, p.x - e, p.z) - surfaceHeight(topo, p.x + e, p.z), e * 2, surfaceHeight(topo, p.x, p.z - e) - surfaceHeight(topo, p.x, p.z + e)).normalize();
-      this.smudges.put(at.set(p.x, y + 0.02, p.z), ground?.slope ?? slope, (o instanceof Person ? o.tall / 1.75 : (o.group.userData.spread ?? 0.5)) * size * (1 + up * 0.35), 0.85 / (1 + up * 2.2));
+      this.smudges.put(at.set(p.x, y + (indoors ? 0.05 : 0.02), p.z), ground?.slope ?? slope, (o instanceof Person ? o.tall / 1.75 : (o.group.userData.spread ?? 0.5)) * size * (1 + up * 0.35), 0.85 / (1 + up * 2.2));
     }
     if (this.room) for (const { q, group } of this.room.stands) {
       if (!group.visible || q.wall || q.d < 1 || /^(rug|clutter|mat|prayer|door|ladder)$/.test(q.kind)) continue;
       const p = group.position;
       if (Math.abs(p.x - this.hero.x) > 20 || Math.abs(p.z - this.hero.z) > 18) continue;
-      this.smudges.put(at.set(p.x, 0.014, p.z), slope, q.w + 1, 0.68, q.d + 1);
+      this.smudges.put(at.set(p.x, 0.052, p.z), slope, q.w + 1, 0.86, q.d + 1);
     }
     this.smudges.end();
   }
@@ -1055,21 +1055,29 @@ export class Diorama {
   /** Tells the shaders where the nearest flames are. */
   private lamplight(t: number, indoors: boolean, l: Hour) {
     const st = this.st, dark = indoors ? 1 : l.dark, look = this.rig.look;
-    let key: { p: THREE.Vector3; window: boolean; rank: number } | undefined;
+    let key: { p: THREE.Vector3; window: boolean; rank: number; yaw: number } | undefined;
     for (const m of lampLit) m.emissiveIntensity = dark * 1.15;
     lampGlass().emissiveIntensity = 0.15 + dark * 3;
     const at: { p: THREE.Vector3; d: number; k: number }[] = [];
     for (const [id, s] of this.sets) if (s.light) { const fire = st.positions.get(id)?.light === "fire", p = s.light.clone().add(s.group.position); if (fire || dark > 0.05) at.push({ p, d: p.distanceTo(look), k: fire ? 0.35 + dark : dark }); }
     if (this.room) {
       const day = 1 - l.dark, direct = day * (1 - Math.min(1, l.grey * 1.4));
-      windowGlass().emissiveIntensity = 0.04 + day * 1.45;
-      sunbeam().opacity = direct * 0.17;
-      sunpool().opacity = direct * 0.58;
+      windowGlass().emissive.set("#698fea").lerp(CREAM, day);
+      windowGlass().emissiveIntensity = 0.19 + day * 1.55;
+      sunbeam().uniforms.strength.value = direct;
+      windows.fill(0);
+      let offset = 0;
       for (const s of this.room.stands) if (s.light && s.lit) {
         const p = s.light.clone().applyQuaternion(s.group.quaternion).add(s.group.position);
         const window = s.q.kind === "window", hearth = s.fire && (s.q.kind === "fixture" || BURNS.test(s.q.kind) || s.q.kind === "irori");
         const rank = window ? 0.1 + day * (2 + Math.min(2, s.q.w) * 0.2) : hearth ? 1.4 : 1;
-        if (!key || rank > key.rank) key = { p, window, rank };
+        const yaw = s.group.rotation.y;
+        if (!key || rank > key.rank) key = { p, window, rank, yaw };
+        if (window && offset < windows.length) {
+          const a = s.group.position, half = s.opening!;
+          windows[offset++] = a.x; windows[offset++] = a.z;
+          windows[offset++] = Math.cos(yaw) * half; windows[offset++] = -Math.sin(yaw) * half;
+        }
         at.push({ p, d: p.distanceTo(look) + (window ? 2 : 0), k: window ? -0.34 * day - 0.06 : (s.q.kind === "fixture" ? 0.38 : 0.62) - 0.22 * day });
       }
     }
@@ -1115,17 +1123,18 @@ export class Diorama {
     this.sun.intensity = l.power * (1 - l.dark * 0.16);
     this.fill.intensity = l.fill * (1 - day * 0.18 + l.grey * 0.6);
     if (indoors) {
-      this.fill.color.set("#9899be").lerp(PALE, day * 0.62);
-      this.fill.groundColor.set("#a27963");
-      this.fill.intensity = 0.78 + day * 0.36;
-      this.sun.color.set("#b9cbff").lerp(CREAM, day);
+      this.fill.color.set("#889cdd").lerp(PALE, day * 0.43);
+      this.fill.groundColor.set("#936757");
+      this.fill.intensity = 0.66 + day * 0.38;
+      this.sun.color.set("#86adff").lerp(CREAM, day);
       this.sun.intensity = 0.48 + day * 0.6;
       if (key) {
         // Aim into the room, independent of the camera or the player's steps.
         const x = key.p.x - (room ? room.x + 1 + room.w / 2 : look.x), z = key.p.z - (room ? room.y + 1 + room.d / 2 : look.z);
-        from = this.lamp.set(x, Math.max(1.6, Math.hypot(x, z) * (key.window ? 0.9 : 0.69)), z).normalize();
-        Object.assign(keyLight, { x: key.p.x, y: key.p.y, z: key.p.z, w: key.window ? 0.043 : 0.125 });
-        this.sun.intensity = key.window ? 0.74 + day * (3.6 - l.grey * 1.4) : 3.35 - day * 0.95;
+        from = key.window ? this.lamp.set(0.41, 0.55, -1).applyAxisAngle(UP, key.yaw).normalize()
+          : this.lamp.set(x, Math.max(1.6, Math.hypot(x, z) * 0.69), z).normalize();
+        Object.assign(keyLight, { x: key.p.x, y: key.p.y, z: key.p.z, w: key.window ? -0.043 : 0.125 });
+        this.sun.intensity = key.window ? 1.17 + day * (3.62 - l.grey * 1.4) : 3.35 - day * 0.95;
         if (!key.window) this.sun.color.set("#ffb16a");
         else this.sun.color.lerp(l.sun, day * 0.45);
       }
@@ -1135,9 +1144,9 @@ export class Diorama {
     this.sun.shadow.intensity = Math.min(1, this.light.shadow * (indoors ? 0.9 : 0.94 - Math.min(0.62, l.grey * 0.85)));
     const bare = this.world.background as THREE.Color, topo = this.st.runtime.engine.world.topography, under = !indoors && topo?.(Math.floor(this.hero.x), Math.floor(this.hero.z));
     // Beyond what is built lies the colour of the country, not a hole.
-    if (under) bare.setRGB(...turfColour(under, this.st.season)).multiplyScalar(0.5 + day); else bare.set(indoors ? "#0d090e" : "#3b4a3a");
+    if (under) bare.setRGB(...turfColour(under, this.st.season)).multiplyScalar(0.5 + day); else bare.set(indoors ? "#191b2b" : "#3b4a3a");
     this.world.environment = (indoors ? this.shine.in : this.shine.out).texture;
-    this.world.environmentIntensity = indoors ? 0.15 + day * 0.12 : 0.2 + 0.34 * day;
+    this.world.environmentIntensity = indoors ? 0.105 + day * 0.15 : 0.2 + 0.34 * day;
     this.world.environmentRotation.y = indoors ? 0 : Math.atan2(l.from.z, l.from.x);
     const tint = indoors ? this.sun.color : l.sky;
     reflection.r = 0.62 + tint.r * 0.38;
@@ -1145,9 +1154,10 @@ export class Diorama {
     reflection.b = 0.62 + tint.b * 0.38;
     // Clouds go over at a walk. Under a grey sky there are no pools of sun to see.
     const drift = (this.last / 1000) * 0.03;
-    Object.assign(pools, { x: drift, y: drift * 0.55, z: indoors ? 0 : (0.16 + 0.33 * day) * (1 - Math.min(1, l.grey * 1.5)), w: indoors ? 0 : 0.26 * day * (1 - Math.min(1, l.grey * 1.6)) });
+    Object.assign(pools, { x: drift, y: drift * 0.55, z: indoors ? 0 : (0.16 + 0.33 * day) * (1 - Math.min(1, l.grey * 1.5)), w: indoors ? (key?.window ? (0.63 + day * 0.37) * Math.max(0, 1 - l.grey * 1.4) : 0) : 0.26 * day * (1 - Math.min(1, l.grey * 1.6)) });
     shared.uDay.value = 1 - l.dark * 0.85;
     this.lens.exposure = this.light.exposure * (indoors ? 1.42 - day * 0.28 : l.exposure * (1.05 + l.dark * 0.08));
+    this.lens.interior = indoors;
     this.lens.bloomFrom = indoors ? 1.05 : 0.88;
     this.lens.vibrance = this.light.grade * (indoors ? 0.035 : 0.055 - l.grey * 0.22 - l.dark * 0.09);
     // Cool light from behind, so roofs, crowns and shoulders stand clear of what is below them.
@@ -1155,9 +1165,9 @@ export class Diorama {
     const { x: vx, y: vz } = shared.uView.value, side = l.from.x * vz - l.from.z * vx;
     this.back.position.set(look.x - vx * 30 - vz * side * 14, look.y + 13, look.z - vz * 30 + vx * side * 14); this.back.target.position.copy(look);
     this.lens.side = side; this.lens.leak = indoors ? 0 : 0.78 * (1 - l.grey);
-    this.lens.night = indoors ? 0 : l.dark;
+    this.lens.night = indoors ? l.dark * (key && !key.window ? 0.65 : 0.93) : l.dark;
     if (indoors) {
-      this.lens.cool.setRGB(0.9, 0.95, 1.16);
+      this.lens.cool.setRGB(0.84 - 0.12 * l.dark, 0.94, 1.24 + 0.18 * l.dark);
       this.lens.warm.setRGB(1.055, 1, 0.95);
     } else {
       this.lens.cool.copy(l.cool);

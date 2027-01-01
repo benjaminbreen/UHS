@@ -225,7 +225,8 @@ PERF_WORLD='A dyer in Kyoto, 1350' PERF_URL='http://127.0.0.1:4173/?style=dioram
 
 The walk starts at 07:10 in the game, after the morning crowd passes.
 After warming the route, `revisits.walk` covers 48 commanded steps across
-the chunk boundary at x = −64. `revisits.rooms` covers repeated visits to
+the chunk boundary at x = −64. `revisits.inside` samples three seconds in
+the furnished home after settling. `revisits.rooms` covers repeated visits to
 the same home, with a profile opened every five visits. Sample zero is the
 warm-up. Compare room counts with rooms and street counts with streets.
 Each walk step reports time spent in `act` and in the two `observe` calls,

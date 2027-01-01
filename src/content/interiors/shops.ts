@@ -180,6 +180,7 @@ export function shopFor(home: InteriorProfile, kind: ShopKind, site: { lon: numb
   const shop: RoomTemplate = {
     id: "shop",
     label: tool === "vat" ? "Dyehouse" : kind.label,
+    ...(tool === "vat" ? { windows: 2 } : {}),
     role: "entry",
     program: "shop",
     size: [12, 9],
@@ -190,8 +191,8 @@ export function shopFor(home: InteriorProfile, kind: ShopKind, site: { lon: numb
     ...(glazed ? { windowStyle: "glazed" as const } : {}),
     furnish,
     styles: { stock, shopcounter: form, ...(mat && !home.styles?.rug ? { rug: "reed" } : {}), ...(fixture ? { fixture } : {}), ...(tool === "vat" ? { vat: "dyevat" } : {}), ...(figure ? { effigy: figure } : {}) },
-    clutter: stock === "cloth" ? ["cloth", "yarn", "cup"] : stock === "pots" ? ["shards", "bowl"] :
-      stock === "bread" ? ["grain", "bowl", "cloth"] : stock === "books" ? ["book", "paper"] : [],
+    clutter: stock === "cloth" ? ["cloth", "yarn"] : stock === "pots" ? ["shards", "bowl"] :
+      stock === "bread" ? ["grain", "cloth"] : stock === "books" ? ["book", "paper"] : [],
   };
   const rooms = (home.rooms ?? [{ id: "home", label: home.label, role: "hall" as const, size: home.size, shapes: home.shapes }])
     .map((r) => {

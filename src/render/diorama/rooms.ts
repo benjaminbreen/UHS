@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { InteriorLayout } from "../../world/interior";
-import { shopFixture, wearAt, workResidue, wornTiles, type Prop, type RoomParams } from "../interiors/room";
-import { block, clay, join, part } from "./clay";
+import { hasNoren, shopFixture, vatDye, wearAt, workResidue, wornTiles, type Prop, type RoomParams } from "../interiors/room";
+import { block, clay, join, part, shared } from "./clay";
 import { furnish, type Piece } from "./furnish";
 import { dye, Maker } from "./maker";
 import { plain as weave, sheet, STUFFS, WEAVES } from "./cloth";
@@ -17,30 +17,55 @@ const STUMP = 0.1;
 export const INDOORS = 0.8;
 type Parts = THREE.BufferGeometry[];
 /** Sunlight standing in the air under a window. */
-let beam: THREE.MeshBasicMaterial | undefined;
-export const sunbeam = () => (beam ??= new THREE.MeshBasicMaterial({ color: "#ffe9b8", vertexColors: true, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-function shaft() {
-  const g = new THREE.BufferGeometry(), w = 0.36, top = 1.84, sill = 1.0, far = 2.5, pos = [-w, top, 0.12, w, top, 0.12, w * 1.5 + 0.5, 0.03, far, -w * 1.5 + 0.5, 0.03, far, -w, sill, 0.12, w, sill, 0.12, w * 1.4 + 0.3, 0.03, 1.1, -w * 1.4 + 0.3, 0.03, 1.1], f = [1, 1, 0.12, 0.12, 0.8, 0.8, 0.25, 0.25];
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute("color", new THREE.Float32BufferAttribute(f.flatMap((v) => [v, v * 0.96, v * 0.86]), 3));
-  g.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 3, 2, 6, 3, 6, 7]);
-  return g;
-}
-/** The same sun where it lands, crossed by the bars of the window. */
-let pool: THREE.MeshBasicMaterial | undefined;
-export const sunpool = () => {
-  if (pool) return pool;
-  const n = 64, px = new Uint8Array(n * n * 4);
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const u = x / (n - 1), v = y / (n - 1), edge = Math.min(1, Math.min(u, 1 - u) * 14, Math.min(v, 1 - v) * 11), bar = Math.min(1, Math.max(0, Math.abs(u - 0.5) * 26 - 0.5)) * Math.min(1, Math.max(0, Math.abs(v - 0.5) * 22 - 0.5)), k = Math.max(0, edge) * (0.25 + 0.75 * bar) * (1 - v * 0.35); px.set([255 * k, 226 * k, 168 * k, 255], (y * n + x) * 4); }
-  const t = new THREE.DataTexture(px, n, n, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
-  return (pool = new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
-};
-function puddle() {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute([-0.42 + 0.26, 0.012, 0.75, 0.42 + 0.26, 0.012, 0.75, 0.66 + 0.62, 0.012, 2.5, -0.5 + 0.62, 0.012, 2.5], 3));
-  g.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
-  g.setIndex([0, 3, 2, 0, 2, 1]);
-  return g;
+let beam: THREE.ShaderMaterial | undefined;
+export const sunbeam = () => (beam ??= new THREE.ShaderMaterial({
+  uniforms: { uTime: shared.uTime, strength: { value: 0 } },
+  transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+  vertexShader: `attribute vec3 light; varying vec3 ray;
+    uniform float uTime;
+    void main() {
+      ray = light;
+      vec3 p = position;
+      if (ray.z > 0.) {
+        float t = uTime * 0.52 + ray.z;
+        p += vec3(0.065 * sin(t), 0.105 * cos(t * 0.76), 0.052 * sin(t * 1.4));
+        ray.z = 0.58 + 0.36 * cos(t * 2.3);
+      }
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
+    }`,
+  fragmentShader: `varying vec3 ray; uniform float strength;
+    void main() {
+      float mist = (1. - smoothstep(0.42, 1., abs(ray.x))) * (1. - smoothstep(0., 1., ray.y));
+      float mote = ray.z * (1. - smoothstep(0.2, 1., length(ray.xy)));
+      float a = ray.z > 0. ? mote : mist * (0.092 + 0.034 * cos(ray.x * 22.));
+      gl_FragColor = vec4(1., 0.83, 0.51, strength * a);
+    }`,
+}));
+function shaft(half: number, seed: number) {
+  const pos: number[] = [], light: number[] = [], index: number[] = [];
+  const quad = () => {
+    const i = pos.length / 3;
+    index.push(i, i + 1, i + 2, i, i + 2, i + 3);
+  };
+  for (const h of [1.44, 1.92]) {
+    quad();
+    for (const [u, t] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) {
+      const d = t * (h * 2 - 0.1);
+      pos.push(half * u * (1.04 + 0.35 * t) - d * 0.41, h * (1 - t) + 0.01, 0.12 + d);
+      light.push(u, t, 0);
+    }
+  }
+  for (let i = 0; i < 31; i++) {
+    const d = hash(i, seed, 17) * 1.8 + 0.23, y = 1.12 + hash(i, seed, 20) * 0.83 - d * 0.48;
+    const x = (hash(i, seed, 26) * 2 - 1) * half - d * 0.41, r = 0.006 + hash(i, seed, 37) * 0.014;
+    quad();
+    for (const [u, v] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) {
+      pos.push(x + u * r, y + v * r, d - v * r * 0.66);
+      light.push(u, v, 1 + i * 13.7);
+    }
+  }
+  return new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(pos, 3))
+    .setAttribute("light", new THREE.Float32BufferAttribute(light, 3)).setIndex(index);
 }
 let pane: THREE.MeshStandardMaterial | undefined, clear: THREE.MeshStandardMaterial | undefined;
 /** A case or a tank you look into. */
@@ -49,7 +74,7 @@ export const windowGlass = () => (pane ??= new THREE.MeshStandardMaterial({ colo
 
 let resin: THREE.Material | undefined;
 const mat = () => (resin ??= clay({ vertex: true, gloss: true, snow: false }));
-export type Stand = { group: THREE.Group; q: Prop; light?: THREE.Vector3; lit?: boolean; fire?: THREE.Object3D; glow?: THREE.Object3D; /** The wall it stands against, if it is tall enough to go when that wall does. */ hugs?: number };
+export type Stand = { group: THREE.Group; q: Prop; opening?: number; light?: THREE.Vector3; lit?: boolean; fire?: THREE.Object3D; glow?: THREE.Object3D; /** The wall it stands against, if it is tall enough to go when that wall does. */ hugs?: number };
 /** North, east, south, west. */
 const SIDES = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
 type Side = { wall: THREE.Group; cap: THREE.Group; trim: THREE.Group; up: number };
@@ -79,11 +104,30 @@ function flooring(k: Floor) {
 function settled(hex: string, sat: number, low: number, high: number, vivid = 0.6) { const c = toy(hex, sat, 1), q = { h: 0, s: 0, l: 0 }; c.getHSL(q, THREE.SRGBColorSpace); return c.setHSL(q.h, Math.min(vivid, q.s), Math.max(low, Math.min(high, q.l)), THREE.SRGBColorSpace); }
 const WALLS: [RegExp, Skin][] = [[/brick/, "brick"], [/stone|ashlar|coral|arched|pointed|horseshoe/, "ashlar"], [/mud|niched|wattle/, "mud"], [/reed|spathe|bark/, "reed"], [/hide|felt|canvas/, "cloth"]];
 /** What a wall is dressed with, on its own face at z = 0, from -len/2 to len/2. */
-function dressing(m: Maker, p: RoomParams, len: number, seed: number) {
+function dressing(m: Maker, p: RoomParams, len: number, seed: number, hangings: number[]) {
   const base = settled(p.wall, 1, 0.24, 0.8), trim = settled(p.trim, 1.1, 0.16, 0.62), acc = settled(p.accent, 1.2, 0.2, 0.52), k = `${p.wallPattern} ${p.dado ?? ""}`, dark = trim.clone().multiplyScalar(0.72), pale = base.clone().lerp(dye("#fff8e8"), 0.45), each = (step: number, f: (x: number, w: number, i: number) => void) => { const n = Math.max(1, Math.round(len / step)); for (let i = 0; i < n; i++) f(-len / 2 + ((i + 0.5) * len) / n, len / n, i); };
   const oiled = trim.clone().lerp(dye("#f5c88b"), 0.09);
   m.box(len, 0.17, 0.085, dark, [0, 0.08, 0.03], { round: 0.12, gloss: 0.3, top: trim }).box(len, 0.045, 0.125, trim, [0, 0.18, 0.04], { round: 0.3, gloss: 0.45, top: oiled });
   m.box(len, 0.15, 0.12, dark, [0, WALL - 0.14, 0.03], { round: 0.18, gloss: 0.35, top: oiled });
+  if (p.windowStyle === "shoji" || p.wallPattern === "shoji") {
+    const shadow = dark.clone().multiplyScalar(0.46);
+    m.box(len, 0.56, 0.025, shadow, [0, 0.46, 0.014], { round: 0 })
+      .box(len, 0.085, 0.13, trim, [0, 0.73, 0.048], { round: 0.15, top: oiled })
+      .box(len, 0.14, 0.16, dark, [0, 2.74, 0.05], { top: oiled })
+      .box(len, 0.31, 0.032, shadow, [0, 2.96, 0.016], { round: 0 });
+    each(0.26, (x, w, i) => m.box(w - 0.016, 0.48, 0.046, trim.clone().multiplyScalar(0.82 + 0.44 * m.r(i)), [x, 0.45, 0.025], { round: 0 }));
+    each(0.16, (x) => m.box(0.04, 0.3, 0.07, oiled, [x, 2.96, 0.04], { round: 0 }));
+    const bays = Math.max(1, Math.round(len / 2));
+    for (let i = 0; i <= bays; i++) {
+      const x = (i / bays - 0.5) * (len - 0.14);
+      if (i && i < bays && hangings.some((u) => Math.abs(x - u) < 0.78)) continue;
+      m.box(0.15, WALL - 0.1, 0.15, trim, [x, 1.58, 0.074], { round: 0.075, gloss: 0.38, top: oiled })
+        .box(0.3, 0.15, 0.24, dark, [x, 2.59, 0.09], { round: 0.12, top: oiled })
+        .box(0.46, 0.065, 0.285, trim, [x, 2.68, 0.1], { round: 0, top: oiled })
+        .box(0.087, 0.08, 0.04, oiled, [x, 2.59, 0.212], { round: 0 });
+    }
+    return;
+  }
   // Above the height of a door the wall is plainer, under a rail.
   if (!/log|hide|felt|canvas|shoji|bracket|timber|wattle/.test(k)) m.box(len, 0.045, 0.07, trim, [0, 2.62, 0.03], { round: 0.35, gloss: 0.4 }).box(len, WALL - 2.8, 0.008, base.clone().lerp(dye("#fff4dc"), 0.22), [0, 2.62 + (WALL - 2.72) / 2, 0.004], { round: 0.02, gloss: 0.06 });
   const rail = (y: number) => m.box(len, 0.06, 0.09, trim, [0, y, 0.03], { round: 0.35, gloss: 0.45 });
@@ -96,7 +140,13 @@ function dressing(m: Maker, p: RoomParams, len: number, seed: number) {
     });
     m.box(0.15, WALL, 0.12, dark, [len / 2, WALL / 2, 0.04], { round: 0.12, top: trim }).box(len, 0.14, 0.12, trim, [0, 1.28, 0.055], { round: 0.14, top: oiled });
   }
-  if (/shoji|bracket/.test(k)) { each(1.05, (x, w) => { m.box(0.1, WALL, 0.09, dark, [x - w / 2, WALL / 2, 0.03], { round: 0.1, gloss: 0.5 }); if (/bracket/.test(k)) { for (let i = 0; i < 3; i++) m.box(0.16 + i * 0.15, 0.08, 0.12 + i * 0.05, i % 2 ? acc : dark, [x - w / 2, 2.04 + i * 0.1, 0.06 + i * 0.02], { round: 0.2 }); } else for (let i = 1; i < 6; i++) m.box(0.018, 0.34, 0.03, dark, [x - w / 2 + (i * w) / 6, 2.08, 0.02]); }); m.box(len, 0.09, 0.1, dark, [0, 1.84, 0.04], { gloss: 0.5 }); if (/shoji/.test(k)) m.box(len, 0.018, 0.03, dark, [0, 2.08, 0.02]); }
+  if (/bracket/.test(k)) {
+    each(1.05, (x, w) => {
+      m.box(0.1, WALL, 0.09, dark, [x - w / 2, WALL / 2, 0.03], { round: 0.1, gloss: 0.5 });
+      for (let i = 0; i < 3; i++) m.box(0.16 + i * 0.15, 0.08, 0.12 + i * 0.05, i % 2 ? acc : dark, [x - w / 2, 2.04 + i * 0.1, 0.06 + i * 0.02], { round: 0.2 });
+    });
+    m.box(len, 0.09, 0.1, dark, [0, 1.84, 0.04], { gloss: 0.5 });
+  }
   if (/panel|wainscot/.test(k)) { rail(1.02); each(0.62, (x, w) => m.box(w - 0.02, 0.8, 0.035, trim, [x, 0.6, 0.02], { round: 0.03, gloss: 0.4 }).box(w - 0.17, 0.62, 0.05, trim.clone().multiplyScalar(1.12), [x, 0.6, 0.024], { round: 0.12, gloss: 0.45 }).box(w - 0.13, 0.66, 0.042, dark, [x, 0.6, 0.02], { round: 0.05 })); }
   if (/zellige|azulejo|tile/.test(k)) { const y1 = 1.16, blue = /azulejo/.test(k); m.box(len, y1 - 0.18, 0.03, blue ? "#f6f4ec" : acc.clone().multiplyScalar(0.7), [0, 0.18 + (y1 - 0.18) / 2, 0.012], { round: 0.02, gloss: 0.8 }); each(0.24, (x, w, i) => { for (let r = 0; r < 4; r++) m.box(w * 0.66, w * 0.66, 0.026, blue ? "#2f5aa0" : (i + r) % 2 ? "#f3ead6" : acc, [x, 0.31 + r * 0.24, 0.024], { rot: [0, 0, 0.785], round: 0.1, gloss: 0.9 }).box(w * 0.26, w * 0.26, 0.03, blue ? "#f3c94e" : (i + r) % 2 ? "#d8a23c" : "#f3ead6", [x, 0.31 + r * 0.24, 0.026], { rot: [0, 0, 0.785], round: 0.1, gloss: 0.9 }); }); rail(y1 + 0.02); }
   if (/stripe|wallpaper|deco/.test(k)) each(0.3, (x, w, i) => { m.box(w * 0.42, 2.42, 0.008, base.clone().lerp(acc, 0.14), [x, 1.41, 0.004], { round: 0.02, gloss: 0.08 }); for (let r = 0; r < 4; r++) m.box(0.07, 0.07, 0.012, pale, [x, 0.6 + r * 0.48 + (i % 2) * 0.24, 0.008], { rot: [0, 0, 0.785], round: 0.2, gloss: 0.08 }).box(0.03, 0.03, 0.016, acc, [x, 0.6 + r * 0.48 + (i % 2) * 0.24, 0.01], { rot: [0, 0, 0.785], gloss: 0.08 }); });
@@ -121,7 +171,7 @@ export function buildRoom(layout: InteriorLayout): Room {
   });
   const stains = layout.props.flatMap((q) => {
     const mark = workResidue(plan.rooms[q.room ?? 0] ?? layout.params, q);
-    return mark ? [{ ...mark, ink: dye(mark.ink) }] : [];
+    return mark ? [{ ...mark, ink: dye(mark.ink), wet: q.kind === "vat" }] : [];
   });
   const tile = new THREE.PlaneGeometry(1, 1, 3, 3).rotateX(-Math.PI / 2).deleteAttribute("uv"), tint = new THREE.Color();
   for (let y = 0; y < plan.d; y++) for (let x = 0; x < plan.w; x++) {
@@ -138,12 +188,16 @@ export function buildRoom(layout: InteriorLayout): Room {
       const path = wearAt(worn, plan.w, plan.d, X, Z) * wear, grain = noise(X * 1.4, Z * 1.4, seed) - 0.5;
       const light = (1 - 0.46 * (1 - d) ** 2) * (1 + grain * 0.09 + path * (1 + grain));
       tint.copy(c);
+      let wet = 0;
       for (const s of nearby) {
         const dz = Z - s.z, r = 2.45 * (X - s.x + dz * 0.5) ** 2 + 4 * dz ** 2;
-        if (r < 1) tint.lerp(s.ink, (1 - r) * (0.2 + noise(X * 13, Z * 13, seed) * 0.4));
+        if (r >= 1.45) continue;
+        const t = (1 - r / 1.45) * (0.36 + noise(X * 13, Z * 13, seed) * 0.56);
+        tint.lerp(s.ink, t);
+        if (s.wet) wet = Math.max(wet, t * 0.77);
       }
       col[i * 3] = tint.r * light; col[i * 3 + 1] = tint.g * light * (1 + path * 0.15); col[i * 3 + 2] = tint.b * light * (1 + path * 0.35);
-      gloss[i] = sheen === undefined ? 0.06 : Math.min(0.78, sheen + path * 0.75 + grain * 0.09);
+      gloss[i] = Math.min(0.78, wet + (sheen === undefined ? 0.06 : sheen + path * 0.75 + grain * 0.09));
       if (weave && ink) { weave.set([motif, X * 1.5, Z * 1.5], i * 3); dark.toArray(ink, i * 3); }
     }
     g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.setAttribute("gloss", new THREE.BufferAttribute(gloss, 1));
@@ -156,7 +210,8 @@ export function buildRoom(layout: InteriorLayout): Room {
     (q.kind === "fixture" && ["oven", "tannur", "tools"].includes(shopFixture(plan.rooms[q.room ?? 0]?.styles, q.item)))
   ));
   // Each side of the house is its own piece, so whichever stands before the camera can sink out of the way.
-  const sides: Side[] = SIDES.map(() => ({ wall: new THREE.Group(), cap: new THREE.Group(), trim: new THREE.Group(), up: 1 })), raw = SIDES.map(() => ({ wall: new Map<Skin, Parts>(), cap: [] as Parts, trim: [] as Parts }));
+  const sides: Side[] = SIDES.map(() => ({ wall: new THREE.Group(), cap: new THREE.Group(), trim: new THREE.Group(), up: 1 })), raw = SIDES.map(() => ({ wall: new Map<Skin, Parts>(), cap: [] as Parts, timber: [] as Parts, trim: [] as Parts }));
+  const hung = layout.props.filter(q => q.wall && !q.hidden && !q.d);
   const wall = (side: number, len: number, p: RoomParams, x: number, z: number) => {
     const base = settled(p.wall, 1, 0.24, /mud|stone|brick/.test(p.wallPattern) ? 0.62 : 0.8), turn = [0, -Math.PI / 2, Math.PI, Math.PI / 2][side], end = new THREE.Matrix4().makeRotationY(turn).setPosition(x, 0, z), of = WALLS.find(([k]) => k.test(p.wallPattern))?.[1] ?? "plaster", bins = raw[side], shell = (k: Skin, g: THREE.BufferGeometry) => { let b = bins.wall.get(k); if (!b) bins.wall.set(k, (b = [])); b.push(g.applyMatrix4(end)); };
     // Only the face toward the room is dressed: cut through, a wall shows dark, and so does its back.
@@ -170,14 +225,21 @@ export function buildRoom(layout: InteriorLayout): Room {
     for (let i = 0; i < normal.count; i++) {
       if (normal.getZ(i) < 0.5) { color.setXYZ(i, cut.r, cut.g, cut.b); continue; }
       const u = position.getX(i), h = position.getY(i), d = Math.min(1, h, len / 2 - Math.abs(u));
-      let shade = 0.93 + 0.1 * noise(u, h, p.seed) - 0.28 * (1 - d) ** 2;
+      let shade = 0.93 + 0.14 * noise(u, h, p.seed) - 0.38 * (1 - d) ** 2 - 0.32 * Math.max(0, h - 2.18);
       for (const t of soot) shade *= 1 - (0.16 + 0.42 * (p.soot ?? 0)) * Math.max(0, 1 - Math.abs(u - t) / (0.55 + h * 0.32)) * Math.min(1, h * 0.55);
       color.setXYZ(i, base.r * shade, base.g * shade, base.b * shade);
     }
-    shell(of, face);
+    shell(of === "mud" && p.windowStyle === "shoji" ? "plaster" : of, face);
     bins.cap.push(part(block(len + 0.02, 0.07, THICK + 0.03, 0.3), CUT, [0, 0, 0], [0, 0, 0], 1, 0.3, settled(p.trim, 1, 0.26, 0.42)).applyMatrix4(end));
-    const m = new Maker(Math.round(x * 7 + z * 13)); dressing(m, p, len, Math.round(x * 3 + z * 5));
-    for (const g of m.out) bins.trim.push(g.translate(0, 0, THICK / 2).applyMatrix4(end));
+    const hangings: number[] = [];
+    for (const q of hung) {
+      const u = q.x + O + q.w / 2 - x, v = q.y + O - z;
+      if (Math.abs(dx * u + dz * v) < 0.4) hangings.push(dx * v - dz * u);
+    }
+    const m = new Maker(Math.round(x * 7 + z * 13));
+    dressing(m, p, len, Math.round(x * 3 + z * 5), hangings);
+    const trim = p.windowStyle === "shoji" || /shoji|timber|log|wainscot|panel/.test(p.wallPattern) ? bins.timber : bins.trim;
+    for (const g of m.out) trim.push(g.translate(0, 0, THICK / 2).applyMatrix4(end));
   };
   const door = (x: number, y: number) => y === plan.entrance[1] && Math.abs(x - plan.entrance[0] + 0.5) < 1.1;
   SIDES.forEach(([dx, dy], side) => {
@@ -191,14 +253,34 @@ export function buildRoom(layout: InteriorLayout): Room {
       wall(side, n + a + b - 0.004, dy ? roomOf(from, q) : roomOf(q, from), dy ? mid : off, dy ? off : mid); from = -1;
     }
   });
-  raw.forEach((b, i) => { const s = sides[i]; for (const [k, parts] of b.wall) lay(parts, skin(k), s.wall); lay(b.cap, skin("wood"), s.cap); lay(b.trim, skin("plaster"), s.trim); group.add(s.wall, s.cap, s.trim); });
   const way = new Maker(layout.params.seed);
   for (const dw of plan.doorways) {
     if (dw.secret || dw.stairs || !dw.cells.length) continue;
     const [x, z] = dw.cells[0], along = dw.cells.length / 2, p = plan.rooms[dw.to];
     const trim = settled(p.trim, 1, 0.25, 0.48);
     way.box(dw.side ? 0.2 : 2, 0.052, dw.side ? 2 : 0.2, trim, [x + O + (dw.side ? 0 : 1), -0.01, z + O + (dw.side ? 1 : along)], { round: 0.28, top: trim.clone().multiplyScalar(1.35), gloss: 0.54 });
+    const shop = plan.rooms[dw.from];
+    if (dw.side || !hasNoren(shop)) continue;
+    const frame = new Maker(shop.seed), cloth = new Maker(shop.seed), cx = x + O + 1, cz = z + O + along;
+    const yarn = dye(vatDye(shop, shop.seed)[3]), bone = dye("#ffe7b2"), oak = dye(shop.trim), end = oak.clone().lerp(bone, 0.16);
+    frame.box(2.36, 0.19, 0.34, oak, [cx, 2.86, cz], { top: end })
+      .box(2.14, 0.08, 0.27, end, [cx, 2.72, cz + 0.045])
+      .rod([cx - 1.16, 2.59, cz + 0.18], [cx + 1.16, 2.59, cz + 0.18], 0.038, "#ba7830");
+    for (const s of [-1, 1]) {
+      const edge = cx + s;
+      frame.box(0.16, 2.92, 0.27, oak, [edge, 1.46, cz], { top: end })
+        .box(0.22, 0.22, 0.32, oak, [edge, 0.11, cz], { top: end })
+        .box(0.21, 0.11, 0.39, oak, [edge, 2.59, cz + 0.036], { top: end })
+        .ball(0.057, "#deac52", [cx + s * 1.16, 2.59, cz + 0.18], 0.65);
+      const mid = cx + s * 0.468;
+      for (const t of [-0.41, -0.13, 0.13, 0.41]) frame.box(0.085, 0.14, 0.055, yarn, [mid + t, 2.56, cz + 0.21], { round: 0 });
+      cloth.cloth(0.86, 1.01 + s * 0.018, [mid, 2.51, cz + 0.18], yarn, { kind: "diamond", u: 1, v: 1, ink: bone }, bone);
+    }
+    raw[0].timber.push(...frame.out);
+    weave(cloth.out, STUFFS.plain);
+    lay(cloth.out, skin("wool"), sides[0].trim);
   }
+  raw.forEach((b, i) => { const s = sides[i]; for (const [k, parts] of b.wall) lay(parts, skin(k), s.wall); lay(b.cap, skin("wood"), s.cap); lay(b.timber, skin("wood"), s.trim); lay(b.trim, skin("plaster"), s.trim); group.add(s.wall, s.cap, s.trim); });
   if (plan.entrance[0] >= 0 && plan.entrance[1] >= 0) {
     const ex = plan.entrance[0] + O, ez = plan.entrance[1] + O + 1, p = roomOf(...plan.entrance);
     const jamb = settled(p.trim, 1, 0.23, 0.52), end = jamb.clone().lerp(dye("#e0b880"), 0.21);
@@ -233,7 +315,9 @@ export function buildRoom(layout: InteriorLayout): Room {
     g.userData.wall = f.wall;
     if (q.side) g.rotation.y = q.side === "w" ? Math.PI / 2 : -Math.PI / 2;
     // What hangs on a wall is hung for the height of it.
-    if (HUNG.test(q.kind) && f.wall) g.scale.set(1.12, 1.24, 1.12);
+    if (HUNG.test(q.kind) && f.wall) g.scale.set(q.kind === "window" && q.w === 1 ? 0.96 : 1.12, 1.24, 1.12);
+    if (q.kind === "tapestry" && q.w === 1) g.scale.x = 0.78;
+    if (q.kind === "window") s.opening = f.panes[0].parameters.width * g.scale.x / 2;
     group.add(g);
     stands.push(s);
     stand(s, q);
@@ -260,7 +344,7 @@ function dressed(f: Piece, q: Prop) {
     weave(f.wool, STUFFS.wool);
     add(f.wool, skin("wool"), "", !/rug|prayer/.test(q.kind));
   }
-  if (q.kind === "window") { add([shaft()], sunbeam(), "beam", false); const m = new THREE.Mesh(puddle(), sunpool()); m.name = "beam"; m.renderOrder = 2; g.add(m); }
+  if (q.kind === "window") add([shaft(f.panes[0].parameters.width / 2, q.seed)], sunbeam(), "beam", false);
   if (f.shutters.length) add(f.shutters, mat(), "shutters").visible = !q.on;
   if (f.panes.length) add(f.panes.map(plain), /window|tv/.test(q.kind) ? windowGlass() : clearGlass(), "pane", false);
   if (f.lit.length) add(f.lit, lampGlass(), "glow", false);

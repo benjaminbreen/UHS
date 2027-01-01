@@ -6,6 +6,14 @@ import { hash } from "./pixels";
 
 export type Tint = THREE.ColorRepresentation;
 export type P3 = [number, number, number];
+// Millimetres across and out from a hanging metre of linen, sampled from a Blender cloth bake.
+const folds = [
+  [9, 10, 8, 49, 17, 42, -7, -30, -1, -32, 4, -17, 2, -8, 0, 35, 3, 64, 5, 21, -2, -41, -4, -32, -15, 23, -14, 52, -9, 52, -8, 30, -9, -10],
+  [-4, 17, 1, 58, -6, 13, -6, -40, 0, -43, 4, -27, 9, -23, 1, 27, 2, 59, 1, 11, -7, -52, -3, -46, -9, 4, -8, 32, -3, 44, 1, 37, -1, -14],
+  [-10, 23, -1, 55, -3, 16, -5, -40, -1, -51, 5, -39, 9, -28, 1, 22, 2, 55, 1, 6, -8, -57, -3, -54, -4, -10, -2, 14, 1, 33, 6, 36, 7, -9],
+  [-14, 24, -2, 51, -3, 14, -6, -42, -1, -55, 4, -45, 8, -29, 1, 19, 2, 51, 1, 3, -9, -61, -4, -59, 0, -22, 3, 1, 5, 21, 9, 32, 16, -5],
+  [-15, 22, -4, 47, -4, 10, -7, -45, -3, -59, 3, -46, 6, -30, 0, 17, 2, 47, 1, 0, -9, -64, -4, -63, 3, -33, 6, -12, 9, 9, 11, 24, 23, -3],
+];
 const UP = new THREE.Vector3(0, 1, 0), C = (c: Tint) => new THREE.Color(c);
 /** Colours most things are made of. */
 export const STUFF = { oak: "#a56a38", dark: "#6d4326", pale: "#cf9a5c", iron: "#3a3a44", steel: "#b4bac2", brass: "#dcae48", copper: "#c4703e", stone: "#b0a899", light: "#ddd4c2", granite: "#9a97a0", marble: "#eeeae0", clay: "#c2703f", mud: "#b98a58", straw: "#dcbb62", rope: "#d2b681", cloth: "#f0e6cf", leaf: "#2f7d3c", water: "#3fa7cf", glass: "#a9cbdc", red: "#c93b2f", blue: "#2f62a4", ochre: "#d99a3a", bronze: "#7a5a34", green: "#2f6b4c", soot: "#25232a", verdigris: "#5f9a82" };
@@ -72,8 +80,14 @@ export class Maker {
   }
   /** Cloth hung over an edge, facing the front, in soft folds with a border at its foot. */
   cloth(w: number, h: number, at: P3, c: Tint, weave: Weave, edge: Tint) {
-    const hang = (x: number, v: number, out: THREE.Vector3, more = 0) => out.set(at[0] + (x - 0.5) * w, at[1] - v * h, at[2] + 0.012 + more + 0.03 * v * (0.5 + 0.5 * Math.cos(x * w * 13)));
-    this.out.push(sheet(Math.max(8, Math.round(w * 12)), 4, (u, v, out) => { hang(u, v, out); }, (u, v) => C(c).multiplyScalar(1 - 0.22 * v * (0.5 - 0.5 * Math.cos(u * w * 13))), { gloss: 0.08, weave }), sheet(Math.max(8, Math.round(w * 12)), 1, (u, v, out) => { hang(u, 0.84 + v * 0.17, out, 0.006); }, C(edge), { gloss: 0.1, weave: { kind: "diamond", u: Math.round(w * 9), v: 1, ink: C(c).multiplyScalar(0.7) } }));
+    const hang = (u: number, v: number, out: THREE.Vector3, seam = 0) => {
+      const i = Math.min(15, Math.floor(u * 16)), j = Math.min(3, Math.floor(v * 4)), t = u * 16 - i;
+      const pick = (row: number, k: number) => folds[row][k] * (1 - t) + folds[row][k + 2] * t;
+      const offset = (k: number) => THREE.MathUtils.lerp(pick(j, k), pick(j + 1, k), v * 4 - j) / 1000;
+      out.set(at[0] + (u - 0.5 + offset(2 * i)) * w, at[1] - v * h, at[2] + 0.04 + seam + offset(2 * i + 1) * Math.min(h, w, 1.15));
+    };
+    this.out.push(sheet(16, 4, hang, (u, v) => C(c).multiplyScalar(0.93 + 0.095 * Math.sin(16 * u + 0.55) - 0.14 * (1 - v)), { gloss: 0.08, weave }),
+      sheet(16, 1, (u, v, out) => hang(u, 0.89 + v * 0.11, out, 0.008), C(edge), { gloss: 0.1, weave: { kind: "diamond", u: Math.round(w * 9), v: 1, ink: C(c).multiplyScalar(0.7) } }));
     return this;
   }
   sack(s: number, c: Tint, [x, y, z]: P3 = [0, 0, 0], open?: Tint) {

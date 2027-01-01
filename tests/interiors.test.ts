@@ -693,7 +693,14 @@ describe("interior profiles", () => {
       expect(shop.some(q => q.kind === supply), name).toBe(true);
       expect(workResidue(b.plan.rooms[0], tool), name).toBeDefined();
       expect(wornTiles(b.params, b.props, b.plan.mask)[(tool.y + tool.d) * b.plan.w + tool.x], name).toBeGreaterThan(0);
-      if (kind === "vat") expect(b.furniture.find(f => f.propId === tool.id)?.def).toBe("room-vat");
+      if (kind === "vat") {
+        expect(b.furniture.find(f => f.propId === tool.id), name).toMatchObject({ def: "room-vat", size: [2, 1] });
+        const rack = shop.find(q => q.kind === "potrack")!;
+        expect(rack.seed, name).toBe(tool.seed);
+        expect(Math.abs(rack.x - tool.x), name).toBeLessThanOrEqual(1);
+        for (const q of [rack, tool]) for (let i = 0; i < q.w; i++)
+          expect(b.walk.has(`${q.x + i + ROOM_ORIGIN},${q.y + q.d + ROOM_ORIGIN}`), name).toBe(true);
+      }
       const lane = b.plan.entrance[0], room = b.plan.rooms[0], left = lane - room.entrance!;
       const island = shop.find(q => q.kind === "display" && q.x > left && q.x + q.w < left + room.w);
       if (kind === "vat" || kind === "throw") expect(island, name).toBeDefined();
