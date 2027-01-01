@@ -73,7 +73,7 @@ export const INTERFACE_KEY = "uhs.ui.interface";
 /** `?ui=new` or `?ui=classic` decides it for one visit. */
 export function chosenInterface(): InterfaceId {
   const asked = new URLSearchParams(location.search).get("ui");
-  return INTERFACES.find((i) => i.id === asked)?.id ?? stored<InterfaceId>(INTERFACE_KEY, INTERFACES, "classic");
+  return INTERFACES.find((i) => i.id === asked)?.id ?? stored<InterfaceId>(INTERFACE_KEY, INTERFACES, "new");
 }
 /** Whether the New interface's side panel was last left open. */
 export const PANEL_KEY = "uhs.ui.panel";

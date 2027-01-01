@@ -1,9 +1,10 @@
 import { FreeWalk } from "../src/render/free-walk";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { armours, bags, beardStyles, beltStyles, earOrnaments, faceMarks, footwear, garments, hairdresses, hairOrnaments, hairStyles, headLoads, headwear, leggings, makeups, masks, motifs, neckStyles, neckwear, shields, sidearms, silhouettes, trimPatterns, type CharacterAppearance, type HurtLook } from "../src/core/character";
 import type { TopographyCell } from "../src/core/topography";
-import { buildingModels } from "../src/content/graphics/models";
+import type { Place } from "../src/core/types";
+import { buildingModels, roofWashing } from "../src/content/graphics/models";
 import { faunaStates } from "../src/core/fauna";
 import { faunaProfiles } from "../src/content/fauna";
 import { creature } from "../src/render/diorama/beasts";
@@ -12,14 +13,19 @@ import { buildCliffs } from "../src/render/diorama/cliffs";
 import { strew } from "../src/render/diorama/shores";
 import { masonry, type EdgeStyle } from "../src/content/settlements/terraces";
 import type { WorldSetting } from "../src/content/geography/types";
-import { buildGround, depthInto, elevation, surfaceHeight, swardOf, TIER, WATERLINE } from "../src/render/diorama/ground";
+import { buildGround, depthInto, disposeChunk, elevation, surfaceHeight, swardOf, TIER, WATERLINE } from "../src/render/diorama/ground";
 import props from "../src/content/graphics/props.json" with { type: "json" };
 import type { StreetStroke } from "../src/world/v3/street-geometry";
 import { MOTORS, shell } from "../src/render/diorama/motors";
 import { mover } from "../src/render/diorama/movers";
+import { crewPlace, VehicleLayer, type VehicleFrame } from "../src/render/vehicles";
+import type { Vehicle } from "../src/world/v3/conveyances";
+import { HarborLayer } from "../src/render/harbor";
+import { containerMove } from "../src/world/v3/harbor";
 import { buildStreets, KERB } from "../src/render/diorama/streets";
-import { wallPiece } from "../src/render/diorama/walls";
-import { Glide, type Step } from "../src/render/diorama/glide";
+import { walkHeight, wallPiece } from "../src/render/diorama/walls";
+import { Glide } from "../src/render/diorama/glide";
+import type { StagePosition } from "../src/render/WorldScene";
 import { chooseLeap, chooseTouch, keys, LEAPS, posed, still, TOUCHES, type Leap, type Moment } from "../src/render/diorama/moves";
 import { Person } from "../src/render/diorama/people";
 import { cover } from "../src/render/diorama/cover";
@@ -28,18 +34,20 @@ import { reliefOf } from "../src/render/diorama/relief";
 import { Press } from "../src/render/diorama/plants";
 import { CENTRES } from "../src/render/diorama/centres";
 import { ALTARS } from "../src/render/interiors/altars";
-import { buildRoom, sink } from "../src/render/diorama/rooms";
-import { Rig } from "../src/render/diorama/lens";
+import { buildRoom, sink, updateStand } from "../src/render/diorama/rooms";
+import { Lens, Rig } from "../src/render/diorama/lens";
+import { guideEdge } from "../src/render/diorama/marks";
 import { thing } from "../src/render/diorama/things";
 import { heldItem, heldLoad } from "../src/render/diorama/held";
 import { garland } from "../src/render/diorama/garland";
 import { hourLight } from "../src/render/diorama/sky";
-import { pools } from "../src/render/diorama/sun";
+import { pools, reflection } from "../src/render/diorama/sun";
 import { itemColors } from "../src/render/item-art";
 import { portableProps } from "../src/render/characters/props";
 import { defaultLiveGraphicsSettings } from "../src/render/live-graphics";
 import { poses } from "../src/render/characters/poses";
-import type { InteriorLayout } from "../src/world/interior";
+import { buildInterior, type InteriorLayout } from "../src/world/interior";
+import { furnish } from "../src/render/diorama/furnish";
 import type { Kind, Prop, RoomParams } from "../src/render/interiors/room";
 
 const finite = (o: THREE.Object3D | THREE.BufferGeometry) => {
@@ -51,6 +59,12 @@ const finite = (o: THREE.Object3D | THREE.BufferGeometry) => {
   if (o instanceof THREE.BufferGeometry) check(o);
   else o.traverse((m) => { if (m instanceof THREE.Mesh) check(m.geometry); });
 };
+function checkBounds(group: THREE.Group) {
+  const mesh = group.getObjectByProperty("isSkinnedMesh", true) as THREE.SkinnedMesh, at = new THREE.Vector3();
+  group.updateMatrixWorld(true);
+  for (let i = 0; i < mesh.geometry.attributes.position.count; i += 211)
+    if (!mesh.frustumCulled || !mesh.boundingSphere?.containsPoint(mesh.getVertexPosition(i, at))) throw Error(`Pose outside culling bound at vertex ${i}`);
+}
 const look = (wearing: Partial<CharacterAppearance["wearing"]> = {}, rest: Partial<CharacterAppearance> = {}): CharacterAppearance => ({
   height: 0, build: 0, skin: "#b57a50", hairColor: "#2a1c18", hair: "cropped", beard: "none", ...rest,
   wearing: { garment: "tunic", color: "#a03a2a", lowerColor: "#4a3a2a", trim: "#e0b050", cloak: false, cloakColor: "#333333", headwear: "none", necklace: false, earrings: false, ...wearing },
@@ -111,9 +125,18 @@ describe("diorama view", () => {
   });
   it("poses people without breaking the skeleton", () => {
     const p = new Person(look(), 30, "x");
-    for (const pose of poses) for (let i = 0; i < 4; i++) p.update({ appearance: p.look, pose, frame: i, facing: i * 2, mood: "neutral" as never }, i * 0.2, 0, 0, 0, i, 1 / 30, i > 1);
+    for (const pose of poses) for (let i = 0; i < 4; i++) {
+      p.update({ appearance: p.look, pose, frame: i, facing: i * 2, mood: "neutral" as never }, i * 0.2, 0, 0, 0, i, 1 / 30, i > 1);
+      if (i === 3) checkBounds(p.group);
+    }
     p.group.traverse((o) => { for (const v of [...o.position.toArray(), o.rotation.x, o.rotation.y, o.rotation.z]) expect(Number.isFinite(v)).toBe(true); });
     p.dispose();
+  });
+  it("makes someone in the street from half the triangles, to the same size", () => {
+    const size = (grain: number) => { const p = new Person(look(), 30, "x", grain), g = (p.group.getObjectByProperty("isSkinnedMesh", true) as THREE.SkinnedMesh).geometry; g.computeBoundingBox(); return { faces: g.index!.count / 3, box: g.boundingBox!.getSize(new THREE.Vector3()) }; };
+    const fine = size(1), plain = size(0.66);
+    expect(plain.faces).toBeLessThan(fine.faces * 0.65);
+    expect(plain.box.distanceTo(fine.box)).toBeLessThan(0.05);
   });
   it("gives every pose a movement of its own", () => {
     const m: Moment = { t: 0, u: 0, n: 0, since: 0, stride: 0, speed: 0, seed: 2.3, climb: 0, lift: 0, push: 0, slide: 0, veer: 0, flight: 0, old: false, child: false, robed: false, mood: "neutral", laden: false }, seen = new Map<string, string>(), shared: string[] = [];
@@ -127,13 +150,13 @@ describe("diorama view", () => {
   });
   /** Steps begun on the first frame after they are due, as the scene begins them. */
   const travel = (g: Glide, ms: number, frame: number, way: (n: number) => [number, number] | undefined, each: (t: number) => void) => {
-    let step: Step | undefined, x = 0, y = 0, due = 0, n = 0;
+    let step: StagePosition["step"], x = 0, y = 0, due = 0, n = 0;
     for (let t = 0; t < 2400; t += frame) {
       const to = t >= due ? way(n) : undefined;
       if (to) { x += to[0]; y += to[1]; n++; step = { x, y, at: t, ms }; due = t + ms; }
-      g.follow(step, x + 0.5, y + 0.58, t + 1, frame / 1000); each(t);
+      g.follow({ space: "outside", x, y, step }, t + 1, frame / 1000); each(t);
     }
-    return { x: x + 0.5, y: y + 0.58 };
+    return { x: x + 0.5, y: y + 0.5 };
   };
   it("carries people evenly through steps that begin late, and stops where they stop", () => {
     for (const [ms, frame] of [[140, 16.7], [64, 16.7], [64, 45]]) {
@@ -143,8 +166,20 @@ describe("diorama view", () => {
     }
     // A stroll drawn a whole pixel at a time.
     const g = new Glide(), pace: number[] = [];
-    for (let i = 0; i < 240; i++) { g.follow(undefined, Math.floor((i * 1.3 * 16) / 60) / 16, 0, i * 16.7 + 1, 1 / 60); if (i > 60) pace.push(g.vx); }
+    for (let i = 0; i < 240; i++) { g.follow({ space: "outside", x: Math.floor((i * 1.3 * 16) / 60) / 16, y: 0 }, i * 16.7 + 1, 1 / 60); if (i > 60) pace.push(g.vx); }
     expect(Math.min(...pace)).toBeGreaterThan(0.8); expect(Math.max(...pace)).toBeLessThan(1.8);
+  });
+  it("keeps a wall walker on the same tile through a jump and a return to free walking", () => {
+    const g = new Glide(), at = { space: "outside", x: -35, y: -50, wall: { kind: "wall" } } as const;
+    g.follow(at, 1, 0.016);
+    expect([g.x, g.z, walkHeight(at.wall)]).toEqual([-34.5, -49.5, 2.05]);
+    g.follow({ ...at, arc: 1.5 }, 17, 0.016);
+    expect([g.x, g.z]).toEqual([-34.5, -49.5]);
+    g.place(new FreeWalk(-34.5, -49.5), 33, 0.016);
+    expect([g.x, g.z]).toEqual([-34.5, -49.5]);
+    expect(walkHeight(3)).toBeLessThan(walkHeight(at.wall));
+    expect(walkHeight({ kind: "tower" })).toBeGreaterThan(walkHeight(at.wall));
+    expect(walkHeight({ kind: "wall", low: true })).toBeLessThan(1);
   });
   it("digs its heels in to turn back at a run, and faces the new way after", () => {
     const g = new Glide(), p = new Person(look({ cloak: true, headwear: "brimmed" }), 30, "x"); let slid = 0, facing = 2;
@@ -159,7 +194,7 @@ describe("diorama view", () => {
     let t = 0;
     const frame = (dt: number) => {
       t += dt;
-      g.place(walk, 0, 0, t * 1000, dt);
+      g.place(walk, t * 1000, dt);
       p.update(pose, g.x, 0, g.z, 0, t, dt, false, undefined, g);
     };
     walk.vx = walk.wx = 7;
@@ -193,11 +228,33 @@ describe("diorama view", () => {
   it("builds every species and moves it soundly through everything it does", () => {
     for (const { id } of faunaProfiles) {
       const c = creature(id, id, 3), box = new THREE.Box3(), v = new THREE.Vector3(); finite(c.group);
-      let x = 0, t = 0; for (const state of faunaStates) for (let i = 0; i < 6; i++) { const v0 = /flee|chase|flight/.test(state) ? 6 : /wander|trot|stalk/.test(state) ? 1.2 : 0; t += 1 / 30; x += v0 / 30; c.update({ x, y: 0, z: 0, facing: "east", state, scale: 1, t, dt: 1 / 30, up: state === "flight" ? 1.5 : 0, gaze: i % 2 ? new THREE.Vector3(x + 1, 0, 1) : undefined }); }
+      let x = 0, t = 0; for (const state of faunaStates) for (let i = 0; i < 6; i++) { const v0 = /flee|chase|flight/.test(state) ? 6 : /wander|trot|stalk/.test(state) ? 1.2 : 0; t += 1 / 30; x += v0 / 30; c.update({ x, y: 0, z: 0, facing: "east", state, scale: 1, t, dt: 1 / 30, up: state === "flight" ? 1.5 : 0, gaze: i % 2 ? new THREE.Vector3(x + 1, 0, 1) : undefined }); if (i === 5) checkBounds(c.group); }
       c.group.updateMatrixWorld(true); c.group.traverse((o) => { if (o instanceof THREE.Bone) { o.getWorldPosition(v); if (![v.x, v.y, v.z].every(Number.isFinite)) throw Error(`${id}: ${o.id} is lost`); box.expandByPoint(v); } });
       expect(box.max.y - box.min.y, id).toBeLessThan(6); expect(box.min.y, id).toBeGreaterThan(-1.6);
     }
   }, 30_000);
+  it("points towards a distant guide even past the camera and after a turn", () => {
+    const camera = new THREE.PerspectiveCamera(26, 1.5, 1, 100);
+    const here = new THREE.Vector3(-34.5, 1.85, -49.5);
+    for (const yaw of [0, Math.PI / 2, Math.PI]) {
+      new Rig().update(camera, { x: here.x, y: 0, z: here.z, tall: 12, pitch: 47, yaw }, 0.016);
+      const edge = (p: THREE.Vector3) => guideEdge(p, camera, 1200, 800);
+      expect(edge(here)).toBeUndefined();
+      expect(edge(here.clone().add(new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(200)))?.y).toBeCloseTo(776);
+      expect(edge(here.clone().add(new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(70)))?.x).toBeCloseTo(1176);
+    }
+  });
+  it("keeps both speakers above the card at the edge of a room across turns and zooms", () => {
+    const camera = new THREE.PerspectiveCamera(26, 1.5, 1, 100);
+    for (const yaw of [0, Math.PI / 2, Math.PI, Math.PI * 1.75]) for (const tall of [4.5, 24]) {
+      const at = new THREE.Vector3(1, 0, 2);
+      new Rig().update(camera, { x: 0, y: 0, z: 0, tall, pitch: 47, yaw, frame: { l: -4, r: 4, t: -4, b: 4 }, subject: { at, conversation: true } }, 0.016);
+      for (const p of [new THREE.Vector3(), at]) {
+        expect(p.clone().project(camera).y).toBeGreaterThan(0);
+        expect(p.clone().setY(1.7).project(camera).y).toBeLessThan(1);
+      }
+    }
+  });
   it("turns the camera about its subject and keeps it inside the map from any side", () => {
     const camera = new THREE.PerspectiveCamera(26, 1.5, 1, 100), frame = { l: -40, r: 40, t: -40, b: 40 };
     for (let i = 0; i < 8; i++) {
@@ -214,6 +271,43 @@ describe("diorama view", () => {
     expect(Object.keys(ALTARS).filter((k) => row(k) === church).sort()).toEqual(["baroque", "gothic", "romanesque", "screen-iconostasis", "screen-templon"]);
     expect(Object.keys(ALTARS).filter((k) => row(k) === CENTRES.length - 1)).toEqual(["dais-plain"]);
   });
+  it("puts the hot oven on the London bakehouse's working tiles", () => {
+    const layout = buildInterior({ id: "t-baker", name: "Bakehouse", access: "public", claim: "landscape" } as Place, { lon: -0.1, lat: 51.5, year: 1650, settlement: "city" }, { ownerRole: "Baker" });
+    const f = layout.furniture.find((p) => p.def === "room-bread-oven")!;
+    const s = buildRoom(layout).stands.find((p) => p.q.id === f.propId)!;
+    expect(s.group.position.toArray()).toEqual([f.pos.x + f.size[0] / 2, 0, f.pos.y + f.size[1] / 2]);
+    expect(s.q.on && s.fire?.visible).toBe(true);
+    expect(s.hugs).toBeUndefined();
+    expect(s.light).toBeDefined();
+    const p = layout.plan.rooms[s.q.room ?? 0];
+    for (const fixture of ["press", "metate", "steamer", "tannur"])
+      expect(furnish(s.q, { ...p, styles: { ...p.styles, fixture } }).fires.length).toBe(fixture === "tannur" ? 1 : 0);
+    expect(furnish({ ...s.q, item: "quirk:birdcage" }, p).fires).toHaveLength(0);
+  });
+  it("hangs dyed cloth on the working dyehouse rack", () => {
+    const layout = buildInterior({ id: "t-dyer", name: "Dyer's workshop", access: "public", claim: "landscape" } as Place,
+      { lon: 135.7, lat: 35, year: 1350, settlement: "city" }, { bench: "wash-tub" });
+    expect(layout.plan.rooms[0].vatDyes).toHaveLength(1);
+    const rack = layout.furniture.find(f => f.def === "room-potrack")!;
+    const q = layout.props[rack.propId];
+    expect(furnish(q, layout.plan.rooms[q.room ?? 0]).wool.length).toBeGreaterThan(0);
+    const room = buildRoom(layout);
+    finite(room.group);
+    const openings = room.stands.filter(s => s.q.kind === "window" && !s.q.room);
+    expect(openings).toHaveLength(2);
+    for (const s of openings) {
+      s.group.updateMatrixWorld();
+      const pane = s.group.getObjectByName("pane")!;
+      expect(new THREE.Box3().setFromObject(pane).getSize(new THREE.Vector3()).x).toBeCloseTo(2 * s.opening!);
+      const beam = s.group.getObjectByName("beam") as THREE.Mesh;
+      expect(beam.geometry.attributes.light.count).toBe(beam.geometry.attributes.position.count);
+    }
+    const counter = room.stands.find(s => s.q.kind === "shopcounter")!;
+    const woven = counter.group.children.find(m => m instanceof THREE.Mesh && m.geometry.attributes.weave) as THREE.Mesh;
+    const { weave, fab, position } = woven.geometry.attributes;
+    expect(fab.count).toBe(position.count);
+    expect(Array.from(weave.array).some((k, i) => i % 3 === 0 && k > 0)).toBe(true);
+  });
   it("furnishes a room with every kind of piece", () => {
     const kinds: Kind[] = ["door", "window", "hearth", "shelf", "tapestry", "pegs", "plates", "map", "shrine", "horns", "dresser", "loom", "spinwheel", "basket", "bolts", "vat", "counter", "jars", "crate", "sacks", "throw", "claybin", "potrack", "desk", "scrolls", "firewood", "broom", "bed", "mat", "boxbed", "chest", "table", "stool", "lowtable", "cushions", "divan", "plant", "lamp", "lantern", "rug", "cat", "nestbox", "roost", "stall", "manger", "firepit", "irori", "brazier", "stove", "pole", "ladder", "quern", "hides", "coolamon", "screen", "fountain", "pack", "armchair", "sofa", "radio", "range", "icebox", "tv", "fridge", "cooker", "sink", "clock", "elevator", "clutter", "frame", "bar", "casks", "bench", "settle", "tankards", "tally", "ledge", "pool", "slab", "basin", "altar", "pew", "prayer", "font", "stock", "shopcounter", "fixture", "anvil", "machine", "furnace", "tapers", "display", "well"];
     const w = 12, d = 9, params = { seed: 1, w, d, wall: "#d7c49e", trim: "#6b4a30", floor: "#c6b07c", wood: "#9a7a52", accent: "#4d6a4a", wallPattern: "mud", floorPattern: "plank" } as RoomParams;
@@ -227,12 +321,103 @@ describe("diorama view", () => {
     expect(up(0, 1)).toEqual([1, 1, 0, 1]);
     expect(up(0, -1)).toEqual([0, 1, 1, 1]);
     expect(up(Math.SQRT1_2, Math.SQRT1_2)).toEqual([1, 0, 0, 1]);
+    const window = room.stands.find(s => s.q.kind === "window")!;
+    params.windowStyle = "shutter";
+    window.hugs = 1;
+    room.now = 0;
+    updateStand(room, window, window.q, 0);
+    expect(window.lit).toBe(true);
+    expect(window.group.getObjectByName("pane")?.visible).toBe(false);
+    expect(window.group.getObjectByName("beam")?.visible).toBe(true);
+    up(0, 1);
+    updateStand(room, window, window.q, 0);
+    expect(window.group.getObjectByName("pane")?.visible).toBe(true);
+    updateStand(room, window, { ...window.q, on: false }, 0);
+    expect(window.lit).toBe(false);
+    expect(window.group.getObjectByName("beam")?.visible).toBe(false);
+    updateStand(room, window, { ...window.q, broken: true }, 0);
+    expect(window.lit).toBe(false);
+    const geometries = new Set<THREE.BufferGeometry>();
+    room.group.traverse((m) => {
+      if (!(m instanceof THREE.Mesh)) return;
+      geometries.add(m.geometry);
+      m.geometry.addEventListener("dispose", () => geometries.delete(m.geometry));
+    });
+    new THREE.Scene().add(room.group).remove(room.group);
+    expect(geometries.size).toBe(0);
+  });
+  it("releases each animal's bone texture without discarding the shared body", () => {
+    const a = creature("horse", "horse", 1), b = creature("horse", "horse", 1);
+    const horse = a.group.getObjectByProperty("isSkinnedMesh", true) as THREE.SkinnedMesh;
+    expect((b.group.getObjectByProperty("isSkinnedMesh", true) as THREE.SkinnedMesh).geometry).toBe(horse.geometry);
+    horse.skeleton.computeBoneTexture();
+    expect(horse.skeleton.boneTexture).toBeTruthy();
+    const discarded = vi.fn();
+    horse.geometry.addEventListener("dispose", discarded);
+    new THREE.Scene().add(a.group, b.group).remove(a.group);
+    horse.geometry.removeEventListener("dispose", discarded);
+    expect(horse.skeleton.boneTexture).toBeNull();
+    expect(discarded).not.toHaveBeenCalled();
+  });
+  it("releases the ground's two paving masks and street geometry, keeping shared moulds", () => {
+    const make = buildGround(() => ({ height: 0, surface: "gravel", feature: "paving", streetMaterial: "slab" }), 0, 0, "summer");
+    let step = make.next();
+    while (!step.done) step = make.next();
+    const group = step.value, soil = group.getObjectByName("ground") as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+    const kerb = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()), tree = new THREE.InstancedMesh(new THREE.BoxGeometry(), kerb.material, 1);
+    group.add(kerb, tree, new THREE.Group().add(new THREE.Mesh(tree.geometry, kerb.material)));
+    const owned = vi.fn(), shared = vi.fn();
+    soil.geometry.addEventListener("dispose", owned);
+    soil.material.addEventListener("dispose", owned);
+    kerb.geometry.addEventListener("dispose", owned);
+    tree.addEventListener("dispose", owned);
+    tree.geometry.addEventListener("dispose", shared);
+    kerb.material.addEventListener("dispose", shared);
+    const textures = vi.spyOn(THREE.DataTexture.prototype, "dispose");
+    try {
+      disposeChunk(group);
+      expect(textures).toHaveBeenCalledTimes(2);
+    } finally { textures.mockRestore(); }
+    expect(owned).toHaveBeenCalledTimes(4);
+    expect(shared).not.toHaveBeenCalled();
   });
   it("has a model for plants, props, animals and vehicles without their art", () => {
     for (const n of ["nature-oak", "nature-sugi", "nature-bamboo-clump", "nature-date-palm", "grass-tuft", "rock", "nature-understory-fungi", "nature-hazel"]) for (const g of plantMould(n, undefined, 0)!.parts) finite(g);
     for (const n of ["study-propb-crate-0", "study-propb-pitch-roman-3", "study-propb-farm-cart-0", "study-propb-framed-well-0", "study-propb-lantern-post-1", "study-prop-stick-0", "study-propb-flower-tub-0", "study-classical-fountain", "fire", "gate", "boat-clinker", "never-heard-of-it"]) for (const p of thing(n, undefined)) finite(p.geo);
     for (const s of ["horse", "sheep", "chicken", "unknown"]) finite(creature(s, s, 1).group);
     for (const n of ["vehicle-sedan-1968-1-ne", "vehicle-ox-plough-0-e", "boat-clinker-3-back", "train-blue-coach0-1"]) for (const p of mover(n)!.model) finite(p.geo);
+  });
+  it("places carts and ships from their routes without a sprite or a ground projection", () => {
+    const stage: VehicleFrame[] = [], view = { x: 0, y: 0, top: 0, left: 0, right: 960, bottom: 720 } as never;
+    const unused = (): never => { throw Error("requested pixel art"); };
+    const carts = new VehicleLayer(undefined as never, unused);
+    const plough: Vehicle = {
+      id: "plough", conveyance: "plough", model: "ox-plough", gait: "walk", label: "", doing: "", crew: [], rowLength: 1,
+      path: [{ x: 8, y: 12 }, { x: 9, y: 12 }], loop: false, phase: 0, speed: 1, waits: [0, 0],
+    };
+    carts.update([plough], () => 0.25, unused, 0, view, 0, unused, [], 0, false, () => 0, unused, stage);
+    expect(stage[0]).toMatchObject({ id: "plough", x: 8.75, y: 12.5 });
+    const seat = (facing: number) => crewPlace(plough, { facing, x: 0, y: 0, depth: 0 }, 0)!;
+    expect(seat(0).tileDY).toBeCloseTo(1.95);
+    expect(seat(2).tileDX).toBeCloseTo(-1.95);
+    expect(mover(stage[0].frame)?.yaw).toBeCloseTo(Math.PI / 2);
+    const harbor = new HarborLayer(undefined as never, unused);
+    const terminal = { x: 20, y: 20, name: "port", automated: true, yard: { x: 0, y: 0, w: 1, h: 1 }, store: "", manifest: "" };
+    const clock = 1312, { ship } = containerMove(clock);
+    harbor.update(undefined, undefined, clock, 0, view, [], [], 0, undefined, undefined, terminal, 0, 0, stage);
+    expect(stage).toHaveLength(2);
+    expect(stage[1].x).toBeCloseTo(20.5 + ship.x);
+    expect(stage[1].y).toBeCloseTo(20.5 + ship.y - 55 / 16);
+    expect(mover(stage[1].frame)?.yaw).toBeCloseTo(Math.PI - ship.heading * Math.PI / 4);
+    const anchor = { x: 21, y: 16 };
+    const port = { site: "quay", cargo: "grain", outward: { x: 0, y: 1 }, anchor, shore: anchor, landing: anchor, store: anchor, radius: 5, reach: 6, porterPath: [] };
+    const boat = { id: "ship", sprite: "harbor-dhow-1-0", vessel: { form: "merchant", site: port.site, skipper: "pilot", finish: 1 } };
+    stage.length = 0;
+    harbor.update(undefined, undefined, 2455, 0, view, [boat as never], [], 0, port, boat.id, undefined, 0, 0, stage);
+    const helm = harbor.pilotSeat("player")!.at!;
+    expect(Math.hypot(helm.x + 0.5 - stage[0].x, helm.y + 0.5 - stage[0].y)).toBeCloseTo(Math.hypot(87 * 0.8, 6) / 16);
+    harbor.update(undefined, undefined, clock, 0, view, [], [], 0, undefined, undefined, undefined, 0, 0, stage);
+    expect(harbor.pilotSeat("player")).toBeUndefined();
   });
   it("has a model for everything that rolls or floats", () => {
     const look = (kind: string) => `cycle:${JSON.stringify({ kind, paint: "#2f4a3a", accent: "#b83a36", tyre: "black", saddle: "#6b4226" })}:side:0:u`;
@@ -298,13 +483,30 @@ describe("diorama view", () => {
     expect(group.children.length).toBeGreaterThan(2);
     finite(group);
   });
+  it("skips a draw and sends the sharp image to bloom when tilt shift is off", () => {
+    const render = vi.fn(), lens = new Lens({ render, setRenderTarget: vi.fn() } as unknown as THREE.WebGLRenderer);
+    const draw = (blur: number) => {
+      render.mockClear();
+      lens.blur = blur;
+      lens.render(new THREE.Scene(), 8, 1);
+      const final = render.mock.lastCall![0].children[0].material.uniforms;
+      expect(final.tSoft.value === final.tMap.value).toBe(!blur);
+      return render.mock.calls.length;
+    };
+    const sharp = draw(0);
+    expect(draw(1)).toBe(sharp + 1);
+    expect(draw(0)).toBe(sharp);
+    lens.dispose();
+  });
   it("lights the hours so shade is shade and night can still be played in", () => {
     const clear = { condition: "clear", rain: 0 } as never, wet = { condition: "rain", rain: 0.8 } as never;
     for (let h = 0; h < 24; h += 0.5) { const l = hourLight(h, clear); expect(l.exposure, `${h}`).toBeGreaterThan(0.6); expect(l.from.y).toBeGreaterThan(0.4); }
     expect(hourLight(12, clear).exposure).toBeLessThan(hourLight(23, clear).exposure);
     expect(hourLight(12, wet).power).toBeLessThan(hourLight(12, clear).power * 0.7);
     // Three still has the places the sunlight is patched into, and every lit material is given it.
-    expect(THREE.ShaderChunk.lights_fragment_begin).toContain("sunPool( vViewPosition");
+    const lights = THREE.ShaderChunk.lights_fragment_begin;
+    expect(lights.indexOf("sunPool( vViewPosition")).toBeGreaterThan(lights.indexOf("directionalLightShadow ="));
+    expect(THREE.UniformsUtils.clone(THREE.ShaderLib.standard.uniforms).uReflection.value).toBe(reflection);
     expect(THREE.UniformsUtils.clone(THREE.ShaderLib.standard.uniforms).uPools.value).toBe(pools);
   });
   it("dresses a house in what grows there, clear of its door and never in mid air", () => {
@@ -435,6 +637,19 @@ describe("diorama view", () => {
       for (let i = 0; i <= 8; i++) for (let j = 0; j <= 4; j++) { ray.set(new THREE.Vector3(p.x + 0.35 + (i / 8) * (p.w - 0.7), 40, p.y + 0.35 + (j / 4) * (p.h - 0.7)), down); const y = ray.intersectObjects(meshes, false)[0]?.point.y ?? 0; expect(y, `${frame} at ${i},${j}`).toBeGreaterThan(1.6); }
     }
   });
+  it("keeps the washing on its own roof when neighbours share a building kit", () => {
+    const p = plot("mod-bazaar-2-urban-cottage");
+    const rags = (x: number) => {
+      const g = raised({ ...p, x, entrance: { ...p.entrance, x: p.entrance.x + x - p.x } });
+      let count = 0;
+      g.traverse(o => { if (o instanceof THREE.Mesh) count += o.geometry.attributes.loose?.count ?? 0; });
+      return count;
+    };
+    const sites = Array.from({ length: 30 }, (_, x) => ({ ...p, x }));
+    const wet = sites.find(roofWashing)!, dry = sites.find(s => !roofWashing(s))!;
+    expect(rags(wet.x)).toBeGreaterThan(rags(dry.x));
+    expect(roofWashing({ ...wet, sprite: "house-cottage-thatch-0" })).toBe(false);
+  });
   it("models the railway-age street houses of South Asia", () => {
     for (const look of ["canara", "chawl", "bazaar", "calcutta", "thinnai", "saracenic"]) for (const form of ["row", "tall"]) {
       const frame = Object.keys(buildingModels).find((k) => k.startsWith(`mod-${look}-1-urban-${form}`))!, p = plot(frame), g = raised(p), box = new THREE.Box3().setFromObject(g);
@@ -470,6 +685,15 @@ describe("walking freely between tiles", () => {
     expect((walk.y - 2.5) / (walk.x - 2.5)).toBeCloseTo(0.4, 2);
     expect(walk.x).toBeGreaterThan(7);
   });
+  it("only asks the engine about tiles a shoulder could meet this frame", () => {
+    const walk = new FreeWalk(2.5, 2.5), open = vi.fn(() => true);
+    walk.advance(1 / 60, 0, 0, 2, 2, open);
+    walk.advance(1 / 60, 6, 0, 2, 2, open);
+    expect(open).not.toHaveBeenCalled();
+    walk.x = 2.69;
+    walk.advance(1 / 60, 6, 0, 2, 2, open);
+    expect(open.mock.calls).toEqual([[1, 0]]);
+  });
   it("covers the same ground at any frame rate", () => {
     const at = [30, 60, 120].map((hz) => go(field, [2, 2], [7, 0], 1, hz).walk.x);
     expect(Math.max(...at) - Math.min(...at)).toBeLessThan(0.15);
@@ -484,15 +708,15 @@ describe("walking freely between tiles", () => {
   });
   it("takes off between tiles and keeps moving through a vault and its landing", () => {
     const walk = new FreeWalk(11.68, 4.37), g = new Glide();
-    g.place(walk, 10.5, 4.58, 0, 0);
+    g.place(walk, 0, 0);
     const fly = walk.launch(14.5, 4.5, 450);
     for (const t of [16, 39, 70, 225, 430, 450]) {
       const before = g.x;
       fly(t / 450);
-      g.place(walk, 10.5, 4.58, t, 1 / 60);
+      g.place(walk, t, 1 / 60);
       expect(g.x).toBeGreaterThan(before);
       expect(g.x).toBeCloseTo(11.68 + 2.82 * t / 450);
-      expect(g.z).toBeCloseTo(4.45 + 0.13 * t / 450);
+      expect(g.z).toBeCloseTo(4.37 + 0.13 * t / 450);
     }
     walk.advance(1 / 60, 7, 0, 14, 4, () => true);
     expect(walk.x).toBeGreaterThan(14.6);

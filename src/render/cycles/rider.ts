@@ -9,7 +9,7 @@ type Image = Phaser.GameObjects.Image;
 // The wheels stand two pixels up from the bottom edge of the cell.
 const ORIGIN_Y = (CYCLE_GROUND + 3) / CYCLE_H;
 // Round from north by eighths; the three westward headings are the eastward ones mirrored.
-const VIEWS = ["back", "quarter-back", "side", "quarter", "front", "quarter", "side", "quarter-back"] as const;
+export const VIEWS = ["back", "quarter-back", "side", "quarter", "front", "quarter", "side", "quarter-back"] as const;
 export const WHEELIE_MS = 720;
 
 export interface CycleDraw {
@@ -83,6 +83,12 @@ export class CycleRider {
     return out;
   }
 
+  parkedFlip(id: string) {
+    let h = 0;
+    for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
+    return !!(h & 4);
+  }
+
   /** A machine standing or lying where it was left. */
   drawParked(o: WorldObject, x: number, y: number, depth: number, tint: number, fresh: (im: Image) => void) {
     const f = this.sprites.frame(o.cycle!, "side", { crank: 1, parked: !o.tipped, fallen: !!o.tipped, shadow: true });
@@ -92,10 +98,8 @@ export class CycleRider {
       this.parked.set(o.id, im);
       fresh(im);
     }
-    let h = 0;
-    for (let i = 0; i < o.id.length; i++) h = (h * 31 + o.id.charCodeAt(i)) | 0;
     if (im.texture.key !== f.under) im.setTexture(f.under);
-    im.setPosition(x, y).setDepth(depth).setFlipX(!!(h & 4));
+    im.setPosition(x, y).setDepth(depth).setFlipX(this.parkedFlip(o.id));
     if (im.tintTopLeft !== tint) im.setTint(tint);
     return im;
   }

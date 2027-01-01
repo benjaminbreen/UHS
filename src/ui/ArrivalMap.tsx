@@ -7,11 +7,12 @@ import "./arrival.css";
 const W = 720, H = 340;
 const project = ([lon, lat]: number[]) => [(lon + 180) * 2, (85 - lat) * 2];
 
-export function ArrivalMap({ lon, lat, year, place, pick, onPick }: {
+export function ArrivalMap({ lon, lat, year, place, keyboard, pick, onPick }: {
   lon: number;
   lat: number;
   year: number;
   place: string;
+  keyboard?: boolean;
   /** A chosen destination, marked and joined to the traveller. */
   pick?: { lon: number; lat: number };
   onPick?: (p: { lon: number; lat: number }) => void;
@@ -104,6 +105,23 @@ export function ArrivalMap({ lon, lat, year, place, pick, onPick }: {
   const changeZoom = (factor: number) => setZoom((z) => Math.max(1, Math.min(12, z * factor)));
   return <div className="arrival-map">
     <canvas ref={canvas} width={W} height={H} aria-label={`Zoomable world map showing ${place}`}
+      tabIndex={keyboard ? 0 : undefined}
+      aria-description={keyboard ? "Arrow keys pan the map. Plus and minus zoom. Enter selects the centre." : undefined}
+      onKeyDown={keyboard ? (event) => {
+        if (event.metaKey || event.altKey || event.ctrlKey) return;
+        const [x, y] = center, step = (event.shiftKey ? 2 : 24) / zoom;
+        switch (event.key) {
+          case "ArrowLeft": setCenter([Math.max(0, x - step), y]); break;
+          case "ArrowRight": setCenter([Math.min(W, x + step), y]); break;
+          case "ArrowUp": setCenter([x, Math.max(0, y - step)]); break;
+          case "ArrowDown": setCenter([x, Math.min(H, y + step)]); break;
+          case "+": case "=": changeZoom(1.5); break;
+          case "-": changeZoom(1 / 1.5); break;
+          case "Enter": if (!event.repeat) onPick?.({ lon: x / 2 - 180, lat: 85 - y / 2 }); break;
+          default: return;
+        }
+        event.preventDefault();
+      } : undefined}
       onWheel={(event) => { event.preventDefault(); changeZoom(event.deltaY < 0 ? 1.25 : 0.8); }}
       onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); drag.current = { x: event.clientX, y: event.clientY, cx: center[0], cy: center[1] }; }}
       onPointerMove={(event) => { if (!drag.current) return; if (Math.hypot(event.clientX - drag.current.x, event.clientY - drag.current.y) > 4) drag.current.moved = true; const r = event.currentTarget.getBoundingClientRect(); setCenter([Math.max(0, Math.min(W, drag.current.cx - (event.clientX - drag.current.x) * W / r.width / zoom)), Math.max(0, Math.min(H, drag.current.cy - (event.clientY - drag.current.y) * H / r.height / zoom))]); }}

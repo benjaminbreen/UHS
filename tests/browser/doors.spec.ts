@@ -11,6 +11,62 @@ test("review captures fail on uncaught browser errors", async ({ page }) => {
   expect(assertHealthy).toThrow("capture regression");
 });
 
+test("Diorama hands steering and picking to the prison and takes them back on release", async ({ page }) => {
+  const healthy = captureErrors(page);
+  await page.goto("/?start=A%20baker%20in%20York%2C%20England%2C%201380&seed=review&go=1&style=diorama&ui=classic");
+  await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });
+  const model = page.locator(".diorama-canvas"), pixels = page.locator(".game-container canvas[data-ready]");
+  const bearing = () => page.evaluate(() => (window as any).uhsGame.scene.getScene("world").bearing);
+  const pos = () => page.evaluate(() => (window as any).__uhs.engine.state.player.pos);
+  await expect(model).toHaveAttribute("data-presented", "true", { timeout: 60000 });
+  await page.evaluate(() => {
+    const r = (window as any).__uhs;
+    r.stop(); r.ambientRate = 0; r.engine.cards = []; r.engine.state.plot = undefined;
+  });
+  await page.locator(".game-container").focus();
+  await page.keyboard.press("z");
+  await page.keyboard.press("z");
+  await expect.poll(bearing).toBeCloseTo(2);
+  await page.evaluate(() => {
+    const r = (window as any).__uhs;
+    r.engine.arrest("review", 1);
+    // The bed is immediately north of the starting tile.
+    r.command({ type: "move", dx: 0, dy: 1 });
+  });
+  await expect(model).toBeHidden();
+  await expect(pixels).toHaveAttribute("data-presented", "true");
+  await expect(pixels).toHaveCSS("opacity", "1");
+  await expect(page.locator(".diorama-control:visible")).toHaveCount(0);
+  expect(await bearing()).toBe(0);
+  const cell = await pos();
+  expect(cell.space).toMatch(/^prison:/);
+  await page.keyboard.down("ArrowUp");
+  await expect.poll(async () => (await pos()).y).toBeLessThan(cell.y);
+  await page.keyboard.up("ArrowUp");
+  expect((await pos()).x).toBe(cell.x);
+  const click = await pixels.evaluate((canvas, { x, y }) => {
+    const c = (window as any).uhsGame.scene.getScene("world").cameras.main, b = canvas.getBoundingClientRect();
+    return { x: b.x + (x * 16 + 8 - c.worldView.x) * c.zoom, y: b.y + (y * 16 + 8 - c.worldView.y) * c.zoom };
+  }, cell);
+  await page.mouse.click(click.x, click.y);
+  await expect.poll(pos).toEqual(cell);
+
+  await page.evaluate(() => {
+    const r = (window as any).__uhs;
+    r.engine.serveSentence(); r.touch();
+  });
+  await expect(model).toHaveAttribute("data-presented", "true", { timeout: 30000 });
+  await expect(page.getByRole("button", { name: "Turn the camera left" })).toBeVisible();
+  await expect.poll(bearing).toBeCloseTo(2);
+  await page.keyboard.press("c");
+  await expect.poll(bearing).toBeCloseTo(1);
+  await model.evaluate((canvas: HTMLCanvasElement) => canvas.getContext("webgl2")!.getExtension("WEBGL_lose_context")!.loseContext());
+  await expect(model).toHaveCount(0);
+  await expect(pixels).toHaveCSS("opacity", "1");
+  expect(await bearing()).toBe(0);
+  healthy();
+});
+
 /** The approach cell for a door, the way src/core/doors.ts computes it. */
 const APPROACH = `(place, d) => {
   const dx = d.pos.x - (place.x + (place.w - 1) / 2),
@@ -275,7 +331,7 @@ test.describe("private visits", () => {
       s.lifeAim = { id: "kin", text: "Keep in touch.", subjects: [another.id, host.id], step: { type: "talk", actor: host.id, text: `Speak with ${host.name}.`, done: false } };
       r.emit();
     }, host);
-    await page.getByRole("tab", { name: "Today" }).click();
+    await page.getByRole("button", { name: "Today", exact: true }).click();
     await page.locator(".aim-action").filter({ hasText: `Find ${host.name}` }).click();
     await expect(dialog).toBeVisible();
     expect(await page.evaluate(() => (window as any).__uhs.engine.state.lifeAim.step.done)).toBe(false);

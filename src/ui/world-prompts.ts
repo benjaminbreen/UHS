@@ -19,7 +19,8 @@ export function groupPrompts(prompts: (Prompt | false | undefined)[]) {
     if (!p.target) loose.push(p.node);
     else over.set(p.target, [...(over.get(p.target) ?? []), p.node]);
   }
-  return { over: [...over], loose };
+  const first = prompts.find((p) => !!p);
+  return { over: [...over], loose, lead: first ? first.target : undefined };
 }
 
 /** "Talk to Nadia" is "Talk" where her name already stands above it. */
@@ -34,16 +35,21 @@ export function shortVerb(label: string, name?: string) {
 
 type Box = { x: number; y: number; w: number; h: number };
 /** Raises a prompt clear of those already placed. `x` is its middle and `y` its foot. */
-export function clearOf(at: { x: number; y: number }, size: { w: number; h: number }, placed: Box[]) {
-  let y = at.y;
-  for (const p of placed)
-    if (Math.abs(at.x - p.x) < (size.w + p.w) / 2 && y > p.y - p.h - 8 && y - size.h < p.y + 8) y = p.y - p.h - 8;
-  return { x: at.x, y };
+export function clearOf(at: { x: number; y: number }, size: { w: number; h: number }, placed: Box[], pane: { w: number; h: number }) {
+  const { x, y } = keepIn(at, size, pane);
+  const column = placed.filter((p) => Math.abs(x - p.x) < (size.w + p.w) / 2);
+  const overlaps = (foot: number, p: Box) => foot > p.y - p.h - 8 && foot - size.h < p.y + 8;
+  let above = y;
+  for (const p of column.sort((a, b) => b.y - a.y)) if (overlaps(above, p)) above = p.y - p.h - 8;
+  if (above >= size.h + 12) return { x, y: above };
+  let below = y;
+  for (const p of column.reverse()) if (overlaps(below, p)) below = p.y + 8 + size.h;
+  return keepIn({ x, y: below }, size, pane);
 }
 
 /** Keeps a prompt of this size inside the window and out from under whatever stands along the right. */
-export function keepIn(at: { x: number; y: number }, size: { w: number; h: number }, pane: { w: number; h: number }, right: number) {
-  const edge = 12, low = size.w / 2 + edge, high = pane.w - right - size.w / 2 - edge;
+export function keepIn(at: { x: number; y: number }, size: { w: number; h: number }, pane: { w: number; h: number }) {
+  const edge = 12, low = size.w / 2 + edge, high = pane.w - size.w / 2 - edge;
   return {
     x: Math.max(low, Math.min(Math.max(low, high), at.x)),
     y: Math.max(size.h + edge, Math.min(pane.h - 96, at.y)),

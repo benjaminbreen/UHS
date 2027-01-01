@@ -6,12 +6,13 @@ import { PropLabHost } from "./dev/PropLabHost";
 import { installVitals, vitalsEnabled } from "./runtime/vitals";
 import { VitalsOverlay } from "./ui/VitalsOverlay";
 import { shrinkCaches } from "./core/cache";
-import { smallMemoryDevice } from "./runtime/device";
+import { landShare } from "./runtime/device";
+import { storedDisplaySettings } from "./render/live-graphics";
 import { Analytics } from "@vercel/analytics/react";
 const Game = lazy(() => import("./runtime/bootstrap").then((m) => ({ default: m.Game })));
 async function start() {
   installVitals();
-  if (smallMemoryDevice()) shrinkCaches();
+  shrinkCaches(landShare(storedDisplaySettings().visualStyle === "diorama"));
   if (window.location.pathname === "/edumode" || window.location.pathname === "/edumode/teacher") {
     const { EduMode, EduTeacher } = await import("./edu/EduMode");
     createRoot(document.getElementById("root")!).render(

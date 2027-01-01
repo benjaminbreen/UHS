@@ -47,9 +47,11 @@ const glazing = (lit: boolean) => {
   if (lit) { m.emissive.set("#ffae52"); m.emissiveIntensity = 0; lampLit.add(m); litGlass = m; } else dimGlass = m;
   return m;
 };
+const rags = () => (ragSkin ??= clay({ vertex: true, gloss: true, veil: true, double: true, flap: true })), trims = () => (trimSkin ??= clay({ vertex: true, gloss: true, veil: true, double: true }));
+export const houseMats = [...(Object.keys(SPAN) as Finish[]).map((f) => () => skin(f)), () => glazing(true), () => glazing(false), rags, trims];
 type Pieces = { geo: THREE.BufferGeometry; mat: THREE.Material }[];
 /** A finished building: what stands still, what turns (sails, wheels), and where its smoke gets out. */
-export type Kit = { parts: Pieces; turns: { at: THREE.Vector3; axis: "x" | "z"; speed: number; parts: Pieces }[]; vents: { at: THREE.Vector3; big: boolean }[] };
+export type Kit = { parts: Pieces; lamps: THREE.Vector3[]; turns: { at: THREE.Vector3; axis: "x" | "z"; speed: number; parts: Pieces }[]; vents: { at: THREE.Vector3; big: boolean }[] };
 
 /** Flat pieces that share a finish, laid out in world units so brick stays the size of brick. */
 export class Sheet {
@@ -79,8 +81,9 @@ export class Sheet {
 /** Everything one building is made of, sorted by material. */
 export class Works {
   private sheets = new Map<Finish, Sheet>(); private trims: THREE.BufferGeometry[] = []; private lit: THREE.BufferGeometry[] = []; private rags: THREE.BufferGeometry[] = []; private wheels: { at: THREE.Vector3; axis: "x" | "z"; speed: number; own: Works }[] = []; private vents: Kit["vents"] = []; private dark: THREE.BufferGeometry[] = [];
+  readonly lamps: THREE.Vector3[] = [];
   private jobs: (() => void)[] = [];
-  constructor(readonly seed: number) {}
+  constructor(readonly seed: number, readonly washing = false) {}
   /** Work that can wait for `build`, which does it a piece at a time: a palace in one go would hold up a frame. */
   later(job: () => void) { this.jobs.push(job); }
   r(n: number, m = 0) { return hash(n, m, this.seed); }
@@ -110,12 +113,12 @@ export class Works {
     const calm = (a: ArrayLike<number> & { [i: number]: number }) => { for (let i = 0; i < a.length; i += 3) { const l = a[i] * 0.3 + a[i + 1] * 0.59 + a[i + 2] * 0.11, lid = l > 0.5 ? (0.5 + (l - 0.5) * 0.42) / l : 1; for (let k = 0; k < 3; k++) a[i + k] = (l + (a[i + k] - l) * 0.84) * lid; } };
     const out: Pieces = [], turns: Kit["turns"] = [];
     for (const [f, s] of this.sheets) if (s.index.length) { calm(s.col); out.push({ geo: s.build(), mat: skin(f) }); yield; }
-    if (this.trims.length) { const geo = join(this.trims); yield; calm(geo.attributes.color.array as unknown as number[]); out.push({ geo, mat: (trimSkin ??= clay({ vertex: true, gloss: true, veil: true, double: true })) }); yield; }
+    if (this.trims.length) { const geo = join(this.trims); yield; calm(geo.attributes.color.array as unknown as number[]); out.push({ geo, mat: trims() }); yield; }
     if (this.lit.length) out.push({ geo: join(this.lit), mat: glazing(true) });
     if (this.dark.length) out.push({ geo: join(this.dark), mat: glazing(false) });
-    if (this.rags.length) out.push({ geo: join(this.rags), mat: (ragSkin ??= clay({ vertex: true, gloss: true, veil: true, double: true, flap: true })) });
+    if (this.rags.length) out.push({ geo: join(this.rags), mat: rags() });
     for (const { at, axis, speed, own } of this.wheels) turns.push({ at, axis, speed, parts: (yield* own.build()).parts });
-    return { parts: out, turns, vents: this.vents };
+    return { parts: out, turns, lamps: this.lamps, vents: this.vents };
   }
 }
 /** One side of a wall, for hanging things on: `u` along it, `y` up, `out` away from it. */

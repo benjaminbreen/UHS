@@ -1,12 +1,13 @@
 import { sanctuaryAt } from "../content/settlements/religious";
 import { buildingUse, interiorProfileFor, type InteriorSite } from "../content/interiors/select";
 import { filmFor, playFor, type FilmScript, type PlayScript } from "../content/interiors/performances";
-import { shopFor, shopKind, shopKinds } from "../content/interiors/shops";
+import { shopFor, shopKind, shopKinds, shopTool } from "../content/interiors/shops";
 import { factoryFor } from "../content/interiors/factories";
 import { officeFor } from "../content/interiors/offices";
 import type { InteriorProfile } from "../content/interiors/types";
 import { planBuilding, type PlacedRoom, type RoomPlan } from "../render/interiors/building";
-import type { Finish, Kind, Prop, RoomParams, Trade } from "../render/interiors/room";
+import { computerModel } from "../content/computers";
+import { ramp, type Finish, type Kind, type Prop, type RoomParams, type Trade } from "../render/interiors/room";
 import type { Place, Point } from "../core/types";
 import { buildingModels } from "../content/graphics/models";
 
@@ -185,8 +186,10 @@ export function buildInterior(place: Place, site: InteriorSite, o: { childReside
   const home = found.door === "none" && !site.roofHatch && site.frame ? { ...found, door: "door" as const } : found;
   // An industrial lot is its works; a house open to the street is its keeper's shop, if their trade keeps one.
   const works = o.profile ?? (buildingUse(place.claim) || home.uses ? undefined : place.landUse === "industrial" ? factoryFor(place.name, site.year, seed) : place.landUse === "downtown" ? officeFor(place.name, site.year) : undefined);
-  const kind = !works && place.access === "public" && !buildingUse(place.claim) && !home.uses ? (place.shopKind ? shopKinds.find(k => k.id === place.shopKind) : shopKind(`${place.name} ${o.ownerRole ?? ""} ${o.activity ?? ""}`, o.good)) : undefined;
-  const own = works ?? (kind ? shopFor(home, kind, site, o.bench) : home);
+  const tradeText = `${place.name} ${o.ownerRole ?? ""} ${o.activity ?? ""}`;
+  const kind = !works && place.access === "public" && !buildingUse(place.claim) && !home.uses ? (place.shopKind ? shopKinds.find(k => k.id === place.shopKind) : shopKind(tradeText, o.good)) : undefined;
+  const bench = kind?.id === "cloth" && (o.bench === "wash-tub" || /\bdye(?:r|ing|house|works)?\b/i.test(tradeText)) ? "dye-vats" : o.bench;
+  const own = works ?? (kind ? shopFor(home, kind, site, bench) : home);
   // The ground floor of a block of flats: the way up beside the family's own rooms.
   const liftStyle = o.lift === "stair" ? { ...own.styles, elevator: "stair" } : own.styles;
   const liftRoom = o.lift && own.rooms ? own.rooms.findIndex((r) => (r.role ?? "entry") !== "lobby") : -1;
@@ -243,6 +246,7 @@ export function buildInterior(place: Place, site: InteriorSite, o: { childReside
   let films: Record<number, FilmScript> | undefined;
   const usedFilms = new Set<string>();
   plan.rooms.forEach((r, ri) => {
+    if (r.styles.vat === "dyevat") r.vatDyes = computerModel("dyevat", site).dyes?.map(ramp);
     if (!r.styles.altar?.startsWith("stage-cinema")) return;
     const f = filmFor(site, seed + ri * 37, usedFilms);
     usedFilms.add(f.id);
@@ -333,7 +337,7 @@ export function buildInterior(place: Place, site: InteriorSite, o: { childReside
   // A bed sleeps two, as beds did; a mat or a box bed one.
   const beds = sleepers.flatMap((q) => cells(q).slice(0, q.kind === "bed" && building.rooms[q.room ?? 0].role !== "ward" && !(q.d > 1 && q.w < 3) ? 2 : 1).map((p): Spot => ({ ...p, facing: 2, kind: q.kind, propId: q.id, on: "bed" })));
   // The keeper works from behind the bar, facing the room.
-  const craftKind = o.bench?.includes("loom") ? "loom" : o.bench === "workbench" ? "fixture" : tradeFor(o.activity) === "potter" ? "throw" : undefined;
+  const craftKind = shopTool(bench) ?? (tradeFor(o.activity) === "potter" ? "throw" : undefined);
   const craft = craftKind ? props.filter(q => q.kind === craftKind && !q.item).flatMap(stands) : [];
   const stations = profile.observance ? of(["altar", "pulpit", "lectern", "basin", "range", "hearth"]) : profile.institutionPlan ? props.filter(q => {
     const role = building.rooms[q.room ?? 0].role;
@@ -346,7 +350,7 @@ export function buildInterior(place: Place, site: InteriorSite, o: { childReside
   const fixtures = of(["fixture", "anvil", "throw"]).flatMap(stands);
   const fire = of(FIRES).flatMap(stands);
   // A stool is turned to the table or the fire it stands at; anything with a back faces the room.
-  const boards = of(["table", "lowtable", "desk", "counter", ...FIRES]);
+  const boards = of(["table", "lowtable", "desk", "counter", "display", ...FIRES]);
   const toward = (p: Point) => {
     const hit = (dx: number, dy: number) => boards.some((b) => p.x + dx - ROOM_ORIGIN >= b.x && p.x + dx - ROOM_ORIGIN < b.x + b.w && p.y + dy - ROOM_ORIGIN >= b.y && p.y + dy - ROOM_ORIGIN < b.y + Math.max(1, b.d));
     return hit(1, 0) ? 1 : hit(-1, 0) ? 3 : hit(0, -1) ? 0 : 2;

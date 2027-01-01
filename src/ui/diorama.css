@@ -14,7 +14,9 @@
 :root:root .app[data-hud="toy"] .world-pane { border: 0; border-radius: 0; box-shadow: none; background: #14204a; }
 :root:root .app[data-hud="toy"] .world-pane::before { display: none; }
 :root:root .app[data-hud="toy"] .game-container { position: absolute; inset: 0; border-radius: 0; background: #14204a; }
-:root:root .app[data-visual-style="diorama"] .game-container canvas { image-rendering: auto; }
+:root:root .game-container .diorama-canvas { image-rendering: auto; }
+:root:root .game-container .diorama-canvas[hidden],
+:root:root .app:not(:has(.diorama-canvas:not([hidden]))) .diorama-control { display: none; }
 
 .diorama-hud { position: absolute; inset: 0; z-index: 2; pointer-events: none; font-family: var(--toy); }
 .diorama-hearts { position: absolute; left: 22px; top: 18px; display: flex; gap: 3px; filter: drop-shadow(0 2px 0 #0005) drop-shadow(0 4px 8px #0004); }
@@ -38,6 +40,15 @@
 @keyframes diorama-title { 0% { opacity: 0; transform: translateY(12px) scale(0.94); } 12%, 78% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-6px); } }
 
 .diorama-tags { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.diorama-arrow, .diorama-reticle, .diorama-sight { position: absolute; left: 0; top: 0; filter: drop-shadow(0 1px 2px #241005); }
+.diorama-arrow { margin: -10px; width: 20px; height: 20px; }
+.diorama-arrow::before { content: ""; position: absolute; inset: 0; background: #ffd354; clip-path: polygon(0 0, 100% 50%, 0 100%, 25% 50%); }
+.diorama-reticle { color: #ffdd78; margin: -10px; width: 20px; height: 20px; border: 2px solid; border-radius: 50%; box-shadow: 0 0 0 1px #321b0c; }
+.diorama-reticle[data-kind="walk"] { height: 12px; margin-top: -6px; }
+.diorama-reticle[data-kind="creature"], .diorama-reticle[data-kind="miss"] { color: #ff9477; }
+.diorama-reticle[data-kind="miss"]::before, .diorama-reticle[data-kind="miss"]::after { content: ""; position: absolute; inset: 7px -1px; background: currentColor; rotate: 45deg; }
+.diorama-reticle[data-kind="miss"]::after { rotate: -45deg; }
+.diorama-sight { width: 1px; height: 2px; transform-origin: left; background: #ffe4a1cc; }
 .diorama-tag { position: absolute; left: 0; top: 0; padding: 3px 11px 4px; border-radius: 99px; background: #2a1c18c7; color: var(--toy-cream); font: 700 13px var(--toy, system-ui); white-space: nowrap; will-change: transform; }
 .diorama-tag[data-tone="say"] { max-width: 260px; padding: 7px 14px 8px; border-radius: 16px; background: #fff8e6; color: #3a2a20; white-space: normal; text-align: center; box-shadow: 0 3px 0 #0003; animation: diorama-say 0.28s cubic-bezier(0.3, 1.6, 0.5, 1); }
 @keyframes diorama-say { from { scale: 0.4; opacity: 0; } }

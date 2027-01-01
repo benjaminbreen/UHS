@@ -1127,7 +1127,7 @@ export class Runtime {
   }
   private subscribers = new Set<() => void>();
   private disposed = false;
-  private cached: ReturnType<Runtime["view"]>;
+  private lastView: ReturnType<Runtime["view"]>;
   modelFetch: typeof fetch = (...args) => globalThis.fetch(...args);
   onChange?: () => void;
   onRecord?: (kind: "world" | "command" | "text" | "note" | "selection" | "dialogue", data: Record<string, unknown>) => void;
@@ -1139,7 +1139,7 @@ export class Runtime {
     this.attachChronicle(engine);
     this.warmRoads(engine);
     this.syncAmbient();
-    this.cached = this.view();
+    this.lastView = this.view();
     this.startJourney(engine);
   }
   /** Routes the day's travellers while the world is still loading; the world
@@ -1227,6 +1227,21 @@ export class Runtime {
     this.subscribers.clear();
   }
   getSnapshot = () => this.cached;
+  /** What the interface sees. Worked out when it is read, which on a walk is less often than the world changes. */
+  private get cached() {
+    if (this.unread) {
+      const { observe } = this.unread;
+      this.unread = undefined;
+      this.lastView = timed("runtime view", () => this.view(observe));
+    }
+    return this.lastView;
+  }
+  private unread?: { observe: boolean };
+  /** The observation as of now, for a caller who will keep it. */
+  private observed() {
+    void this.cached;
+    return this.observation!;
+  }
   subscribe = (listener: () => void) => {
     this.subscribers.add(listener);
     return () => {
@@ -1245,7 +1260,7 @@ export class Runtime {
         this.engine.state.manifest.setting,
       );
     if (!this.workInProgress) this.journey?.observe();
-    this.cached = timed("runtime view", () => this.view(refresh && !this.workInProgress));
+    this.unread = { observe: !!this.unread?.observe || (refresh && !this.workInProgress) };
     for (const listener of this.subscribers) listener();
   }
   /** Counts clicks on what is already selected, which open its photograph. */
@@ -1804,13 +1819,13 @@ export class Runtime {
         elapsedSeconds: 0,
         events: [],
         reason: this.notice,
-        observation: structuredClone(this.observation!),
+        observation: structuredClone(this.observed()),
       };
     }
     const result = this.actAndPresent({ ...request, command });
     if (result.status !== "rejected") this.onChange?.();
     this.emit();
-    return { ...result, observation: structuredClone(this.observation!) };
+    return { ...result, observation: structuredClone(this.observed()) };
   }
   private actAndPresent(request: CommandRequest) {
     const { command } = request;
@@ -1873,11 +1888,6 @@ export class Runtime {
     }
     return result;
   }
-  /**
-   * The person close enough to speak with, if any. The reach matches the
-   * distance `validateIntents` enforces, so a prompt never offers a
-   * conversation the engine will then refuse.
-   */
   /** One key for both directions: climb what is in reach, or come back down. */
   climb(dx = 0, dy = 0) {
     const p = this.engine.state.player;
@@ -1892,31 +1902,30 @@ export class Runtime {
     if (target)
       this.command({ type: "interact", target: target.id, action: "climb" });
   }
-  /** The closest person with goods out for sale, near enough to trade. */
-  nearestTrader() {
-    const p = this.engine.state.player;
-    return this.engine.state.actors
-      .filter((a) => a.kind === "human" && a.pos.space === p.pos.space && distance(a.pos, p.pos) <= 3 &&
-        a.trust >= 0 && this.engine.visible(a.pos) && this.engine.shopOf(a.id))
-      .sort((a, b) => distance(a.pos, p.pos) - distance(b.pos, p.pos))[0];
+  nearbyPeople() {
+    const e = this.engine, p = e.state.player.pos, people: Actor[] = [];
+    const clock = this.displayClock();
+    for (const a of e.state.actors) {
+      if (a.kind !== "human" || a.dead || a.pos.space !== p.space) continue;
+      const pos = e.actorTile(a, clock);
+      if (!pos) continue;
+      const dx = pos.x - p.x, dy = pos.y - p.y;
+      if (dx * dx + dy * dy <= 10 * 10 && e.visible(pos))
+        people.push(pos === a.pos ? a : { ...a, pos });
+    }
+    return people.sort((a, b) => distance(a.pos, p) - distance(b.pos, p));
   }
-  nearestSpeaker() {
-    const s = this.engine.state,
-      p = s.player;
-    return s.actors
-      .filter(
-        (a) =>
-          !a.dead &&
-          a.kind === "human" &&
-          a.pos.space === p.pos.space &&
-          distance(a.pos, p.pos) <= 2.5 &&
-          this.engine.visible(a.pos),
-      )
-      .sort((a, b) => distance(a.pos, p.pos) - distance(b.pos, p.pos))[0];
+  nearestTrader(people = this.nearbyPeople()) {
+    const p = this.engine.state.player.pos;
+    return people.find((a) => distance(a.pos, p) <= 3 && a.trust >= 0 && this.engine.shopOf(a.id));
+  }
+  nearestSpeaker(people = this.nearbyPeople()) {
+    const p = this.engine.state.player.pos;
+    return people.find((a) => distance(a.pos, p) <= 2.5);
   }
   /** Nearest visible human in waving range (across the street, not right in
    * front of you where Talk applies), preferring someone roughly ahead. */
-  waveTarget() {
+  waveTarget(people = this.nearbyPeople()) {
     const s = this.engine.state, p = s.player;
     const f = [
       [0, -1],
@@ -1924,23 +1933,15 @@ export class Runtime {
       [0, 1],
       [-1, 0],
     ][p.direction];
-    return s.actors
-      .filter(
-        (a) =>
-          a.kind === "human" &&
-          !a.dead &&
-          !a.terror &&
-          a.pos.space === p.pos.space &&
-          distance(a.pos, p.pos) > 1.6 &&
-          distance(a.pos, p.pos) <= 10 &&
-          this.engine.visible(a.pos),
-      )
-      .sort((a, b) => {
-        const da = distance(a.pos, p.pos), db = distance(b.pos, p.pos);
-        const fa = ((a.pos.x - p.pos.x) * f[0] + (a.pos.y - p.pos.y) * f[1]) / da;
-        const fb = ((b.pos.x - p.pos.x) * f[0] + (b.pos.y - p.pos.y) * f[1]) / db;
-        return (da - fa * 2.5) - (db - fb * 2.5);
-      })[0];
+    let target: Actor | undefined, best = Infinity;
+    for (const a of people) {
+      const d = distance(a.pos, p.pos);
+      if (a.terror || d <= 1.6) continue;
+      const ahead = ((a.pos.x - p.pos.x) * f[0] + (a.pos.y - p.pos.y) * f[1]) / d;
+      const score = d - ahead * 2.5;
+      if (score < best) { target = a; best = score; }
+    }
+    return target;
   }
   /** Two prop scans over everything the player can see. The UI asks on every
    * React render, which is every step; the answer only changes when the view
@@ -2107,7 +2108,7 @@ export class Runtime {
   }
   /** The one speaker the action key will reach: in range, and roughly in
    * front, so walking past someone does not hijack F. */
-  facingSpeaker() {
+  facingSpeaker(people = this.nearbyPeople()) {
     const s = this.engine.state,
       p = s.player,
       d = [
@@ -2116,23 +2117,13 @@ export class Runtime {
         [0, 1],
         [-1, 0],
       ][p.direction];
-    const ahead = (a: Actor) => (a.pos.x - p.pos.x) * d[0] + (a.pos.y - p.pos.y) * d[1] > 0;
-    const visible = s.actors.filter(
-      (a) =>
-        !a.dead &&
-        a.kind === "human" &&
-        a.pos.space === p.pos.space &&
-        distance(a.pos, p.pos) <= 2.5 &&
-        this.engine.visible(a.pos) &&
-        ahead(a),
-    );
+    const visible = people.filter((a) => distance(a.pos, p.pos) <= 2.5 &&
+      (a.pos.x - p.pos.x) * d[0] + (a.pos.y - p.pos.y) * d[1] > 0);
     if (this.engine.fighting()) {
-      const fighter = visible
-        .filter((a) => a.terror?.fight && s.clock <= a.terror.until && this.inSwingReach(a))
-        .sort((a, b) => distance(a.pos, p.pos) - distance(b.pos, p.pos))[0];
+      const fighter = visible.find((a) => a.terror?.fight && s.clock <= a.terror.until && this.inSwingReach(a));
       if (fighter) return fighter;
     }
-    return visible.sort((a, b) => distance(a.pos, p.pos) - distance(b.pos, p.pos))[0];
+    return visible[0];
   }
   /** The building the player is facing, within a stride of its wall. Same
    * footprint test a click uses, so F picks what a click would. */
@@ -2246,7 +2237,7 @@ export class Runtime {
       } else return verb("harvest", target, `Gather ${crop.name.toLowerCase()}`);
     }
   }
-  verbs(): { primary?: Verb; alternate?: Verb } {
+  verbs(nearby?: Actor[]): { primary?: Verb; alternate?: Verb } {
     const c = this.propControls();
     const p = this.engine.state.player;
     if (p.riding?.cycle) {
@@ -2372,9 +2363,10 @@ export class Runtime {
                   : undefined,
           }
         : undefined;
-    const speaker = this.facingSpeaker();
+    const people = nearby ?? this.nearbyPeople();
+    const speaker = this.facingSpeaker(people);
     const fighting = this.engine.fighting();
-    const other = speaker ? undefined : this.nearestSpeaker();
+    const other = speaker ? undefined : this.nearestSpeaker(people);
     const place = this.facingPlace();
     const door = this.doorVerb();
     const descend = !p.afloat && (!!p.perch || this.engine.onWall());
@@ -2427,17 +2419,19 @@ export class Runtime {
     };
     const light = [
       ...this.engine.state.objects
-        .filter((o) => o.pos.space === p.pos.space && isFlameSource(o, this.engine.state.clock))
+        .filter((o) => isFlameSource(o, this.engine.state.clock) && distance(o.pos, p.pos) <= 1.5)
         .map((o) => ({ type: "interact" as const, target: o.id, action: "light" as const })),
       ...(this.engine.state.fires ?? [])
-        .filter((f) => (f.space ?? "outside") === p.pos.space)
+        .filter((f) => (f.space ?? "outside") === p.pos.space && Math.max(Math.abs(f.x - p.pos.x), Math.abs(f.y - p.pos.y)) <= 1)
         .map((f) => ({ type: "interact" as const, target: Engine.tileTarget(f.x, f.y), action: "light" as const })),
       buildCamp,
     ].find((command) => !this.engine.validate(command));
     const douse = { ...burn, action: "douse" as const };
-    const fill = [
-      { type: "interact" as const, target: Engine.tileTarget(facing.x, facing.y), action: "fill" as const },
-      ...this.engine.state.objects.map((o) => ({ type: "interact" as const, target: o.id, action: "fill" as const })),
+    const fill = p.held && [
+      { ...burn, action: "fill" as const },
+      ...this.engine.state.objects
+        .filter((o) => propDefs[o.prop ?? ""]?.drink && distance(o.pos, p.pos) <= 1.5)
+        .map((o) => ({ type: "interact" as const, target: o.id, action: "fill" as const })),
     ].find((command) => !this.engine.validate(command));
     const hive = this.engine.hiveInReach();
     const farm = this.fieldVerb();
@@ -2544,7 +2538,7 @@ export class Runtime {
       };
     else if (fighting) primary = { kind: "strike", label: "Take a swing" };
     else {
-      const waver = this.waveTarget();
+      const waver = this.waveTarget(people);
       primary = {
         kind: "wave",
         label: waver ? `Wave to ${waver.name.split(" ")[0]}` : "Wave",
@@ -2708,6 +2702,7 @@ export class Runtime {
       return verb;
     }
     if (verb.kind === "wave") {
+      this.flushAmbient();
       this.engine.wave(verb.actor);
       this.characterAction = {
         serial: ++this.characterSerial,

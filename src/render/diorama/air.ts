@@ -114,5 +114,13 @@ export class Air {
     this.fall.instanceMatrix.needsUpdate = true;
   }
   clear() { this.puffs = []; }
-  dispose() { this.world.remove(this.cloud, this.leaves, this.embers, this.fall, this.rings); this.rings.dispose(); this.embers.dispose(); this.cloud.dispose(); this.leaves.dispose(); this.fall.dispose(); }
+  dispose() {
+    for (const m of [this.cloud, this.leaves, this.embers, this.fall, this.rings]) {
+      this.world.remove(m);
+      m.dispose();
+      (m.material as THREE.Material).dispose();
+    }
+    this.leaves.geometry.dispose();
+    this.rings.geometry.dispose();
+  }
 }

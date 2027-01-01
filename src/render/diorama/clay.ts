@@ -46,13 +46,13 @@ const WILD_TOOLS = `
   vec3 beds(vec3 p, float per, float cut, float wander) { float y = p.y + wander * vn(vec3(p.xz * 0.7, 1.0)), s = y * per + 0.8 * sin(y * 2.3); float id = floor(s), f = fract(s), r = rnd(vec3(id, 2.0, 9.0)), edge = min(f, 1.0 - f), x = cell2(p.xz / (cut * (0.7 + r * 0.8)) + id * 3.7).x;
     return vec3(r * 0.8 + swell(edge * 1.5) * 0.45 * swell(x * 1.6 + 0.12), mix(0.42, 1.0, smoothstep(0.0, 0.13, edge)) * mix(0.62, 1.0, smoothstep(0.0, 0.07, x)) * (0.84 + 0.3 * r), rnd(vec3(id, 6.0, 1.0))); }`;
 const WILD = {
-  chalk: `float gully = vn(vec3(p.xz * 2.1, p.y * 0.35)), f = p.y * 1.7 + 0.75 * vn(vec3(p.xz * 0.9, 4.0)), dash = smoothstep(0.5, 0.62, vn(vec3(p.xz * 6.0, floor(f) * 5.0))), line = smoothstep(0.06, 0.02, abs(fract(f) - 0.5) + 0.02 * vn(p * 14.0)) * dash, crack = cell2(p.xz * 1.1 + p.y * 0.22).x;
+  chalk: `float gully = vn(vec3(p.xz * 2.1, p.y * 0.35)), f = p.y * 1.7 + 0.75 * vn(vec3(p.xz * 0.9, 4.0)), dash = smoothstep(0.5, 0.62, vn(vec3(p.xz * 6.0, floor(f) * 5.0))), line = (1.0 - smoothstep(0.02, 0.06, abs(fract(f) - 0.5) + 0.02 * vn(p * 14.0))) * dash, crack = cell2(p.xz * 1.1 + p.y * 0.22).x;
     return vec3(gully * 1.1 + vn(p * 5.5) * 0.3 - line * 0.12, (0.84 + 0.22 * gully) * mix(0.66, 1.0, smoothstep(0.0, 0.05, crack)), line * 0.8);`,
   limestone: `vec2 c = cell2(p.xz / 0.62 + 0.22 * vn(vec3(p.xz * 1.5, p.y * 1.6))); float stain = smoothstep(0.5, 0.8, vn(vec3(p.xz * 4.5, p.y * 0.55))), bed = abs(fract(p.y * 1.1 + 0.9 * vn(vec3(p.xz * 0.8, 2.0)) + c.y * 0.35) - 0.5) + 0.3 * step(vn(vec3(p.xz * 2.2, 7.0)), 0.5);
     return vec3(swell(c.x * 0.75) * 0.9 + vn(p * 3.4) * 0.5 + vn(p * 9.0) * 0.14, (0.82 + 0.3 * c.y) * mix(0.42, 1.0, smoothstep(0.0, 0.16, c.x)) * mix(0.6, 1.0, smoothstep(0.0, 0.05, bed)), stain * 0.6);`,
   granite: `vec4 c = carve(p / vec3(1.25, 0.8, 1.25)); float moss = smoothstep(0.66, 0.78, vn(p * 3.3)), speck = vn(p * 26.0);
     return vec3(swell(c.x * 0.62) * 1.2, mix(0.22, 1.0, smoothstep(0.01, 0.1, c.x)) * (0.82 + 0.3 * c.y) * (0.9 + 0.2 * speck), moss * 0.6);`,
-  basalt: `vec2 c = cell2(p.xz / 0.3); float y = p.y * 1.25 + c.y * 5.0, q = smoothstep(1.0, 0.9, abs(fract(y) - 0.5) * 2.0);
+  basalt: `vec2 c = cell2(p.xz / 0.3); float y = p.y * 1.25 + c.y * 5.0, q = (1.0 - smoothstep(0.9, 1.0, abs(fract(y) - 0.5) * 2.0));
     return vec3(swell(c.x) * mix(0.75, 1.0, q), (0.72 + 0.5 * c.y) * mix(0.22, 1.0, smoothstep(0.01, 0.14, c.x)) * mix(0.55, 1.0, q), c.y * 0.35);`,
   sandstone: `return beds(p, 4.6, 0.95, 0.16);`,
   redstone: `vec3 b = beds(p, 3.7, 1.5, 0.12); float varnish = smoothstep(0.55, 0.85, vn(vec3(p.xz * 5.0, p.y * 0.4))); return vec3(b.x, b.y * (1.0 - varnish * 0.34), b.z);`,
@@ -89,7 +89,18 @@ const WEAVE = `
   float fuzz(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(speck(i), speck(i + vec3(1, 0, 0)), f.x), mix(speck(i + vec3(0, 1, 0)), speck(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(speck(i + vec3(0, 0, 1)), speck(i + vec3(1, 0, 1)), f.x), mix(speck(i + vec3(0, 1, 1)), speck(i + vec3(1, 1, 1)), f.x), f.y), f.z); }`;
 export const lampUniforms = { uLamp: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4()) }, uLamps: { value: 0 } };
 export const lampGlsl = `uniform vec4 uLamp[${LAMPS}]; uniform int uLamps;
-  vec3 lamplight(vec3 at, vec3 n, vec3 paint) { vec3 sum = vec3(0.0); for (int i = 0; i < ${LAMPS}; i++) { if (i >= uLamps) break; vec3 l = uLamp[i].xyz - at; float d = length(l), near = max(0.0, 1.0 - d / 6.5); sum += (0.25 + 0.75 * max(0.0, dot(n, (viewMatrix * vec4(l / max(d, 0.001), 0.0)).xyz))) * near * near * uLamp[i].w / (0.55 + d * d * 0.42); } return paint * sum * vec3(1.0, 0.6, 0.27); }`;
+  vec3 lamplight(vec3 at, vec3 n, vec3 paint) {
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < ${LAMPS}; i++) {
+      if (i >= uLamps) break;
+      vec3 l = uLamp[i].xyz - at;
+      float d = length(l), near = max(0.0, 1.0 - d / 6.5);
+      vec3 tint = uLamp[i].w < 0.0 ? vec3(0.63, 0.8, 1.0) : vec3(1.0, 0.6, 0.27);
+      float face = max(0.0, dot(n, (viewMatrix * vec4(l / max(d, 0.001), 0.0)).xyz));
+      sum += tint * (0.25 + 0.75 * face) * near * near * abs(uLamp[i].w) / (0.55 + d * d * 0.42);
+    }
+    return paint * sum;
+  }`;
 type Shader = { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string };
 type Opt = {
   rough?: number; metal?: number; map?: THREE.Texture; normal?: THREE.Texture; normalScale?: number; vertex?: boolean;
@@ -165,7 +176,7 @@ export function clay(o: Opt = {}) {
           float near = min(1.0, length(bent)) * ${o.sway > 0.2 ? "1.0" : "0.0"};
           push += bent * ${o.sway > 0.2 ? "2.7" : "9.0"};
           float shiver = 0.0;
-          for (int i = 0; i < 4; i++) { float age = uTime - uKnock[i].z; if (uKnock[i].w > 0.0 && age >= 0.0 && age < 2.6) { float hit = uKnock[i].w * smoothstep(1.25, 0.35, distance(root.xz, uKnock[i].xy)) * exp(-age * 2.5); push += uKnockDir[i] * sin(age * 18.0) * hit * ${o.sway > 0.2 ? "2.6" : "3.4"}; shiver += hit * exp(-age * 1.2); } }
+          for (int i = 0; i < 4; i++) { float age = uTime - uKnock[i].z; if (uKnock[i].w > 0.0 && age >= 0.0 && age < 2.6) { float hit = uKnock[i].w * (1.0 - smoothstep(0.35, 1.25, distance(root.xz, uKnock[i].xy))) * exp(-age * 2.5); push += uKnockDir[i] * sin(age * 18.0) * hit * ${o.sway > 0.2 ? "2.6" : "3.4"}; shiver += hit * exp(-age * 1.2); } }
           transformed += vec3(sin(uTime * 41.0 + position.y * 12.0 + position.x * 7.0), 0.6 * sin(uTime * 47.0 + position.x * 13.0), cos(uTime * 38.0 + position.y * 11.0 + position.z * 9.0)) * 0.055 * shiver * smoothstep(0.7, 1.5, hgt);
           mat3 back = mat3(im);
           transformed += (vec3(push.x, -near * 0.7, push.y) * back) * bend / max(0.2, dot(back[0], back[0]));
@@ -190,7 +201,7 @@ export function clay(o: Opt = {}) {
           diffuseColor.rgb = mix(diffuseColor.rgb, vInk, clamp(ink, 0.0, 1.0));
           diffuseColor.rgb *= 1.0 + dye * (stuff > 3.5 ? 0.42 : 0.2) + ply * (stuff > 3.5 ? 0.3 : stuff > 1.5 ? 0.22 : 0.17);
           // Worn clothes carry the road at the hem and the work in patches.
-          float dirt = soil * clamp(smoothstep(0.4, 0.05, vRest.y) * 0.75 + smoothstep(0.58, 0.78, fuzz(vRest * 4.3 + 3.0)) * 0.5, 0.0, 0.85);
+          float dirt = soil * clamp((1.0 - smoothstep(0.05, 0.4, vRest.y)) * 0.75 + smoothstep(0.58, 0.78, fuzz(vRest * 4.3 + 3.0)) * 0.5, 0.0, 0.85);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19, 0.135, 0.085) * (0.6 + 0.6 * dot(diffuseColor.rgb, vec3(0.33))), dirt * 0.62);
         } else diffuseColor.rgb = mix(diffuseColor.rgb, vInk, inked(vWeave));` : ""}
         ${o.carved ? `vec3 grain = vec3(${o.carved.grain.map((v) => v.toFixed(3)).join(", ")}); vec4 cut = carve(vWorld / grain); float joint = smoothstep(0.012, ${(0.075 + (o.carved.soft ?? 0)).toFixed(3)}, cut.x), brow = smoothstep(0.02, 0.42, cut.x);
@@ -238,7 +249,7 @@ let body: THREE.MeshStandardMaterial | undefined;
 export const dressed = () => (body ??= clay({ vertex: true, gloss: true, snow: false, rim: true, woven: true, double: true }));
 export function studio(renderer: THREE.WebGLRenderer) {
   const pm = new THREE.PMREMGenerator(renderer), room = new RoomEnvironment();
-  const env = pm.fromScene(room, 0.05).texture;
+  const env = pm.fromScene(room, 0.05);
   room.dispose();
   pm.dispose();
   return env;
@@ -286,13 +297,21 @@ const once = (key: string, make: () => THREE.BufferGeometry) => {
   if (!g) memo.set(key, (g = make()));
   return g;
 };
-export const ball = (w = 14, h = 10) => once(`ball${w},${h}`, () => new THREE.SphereGeometry(1, w, h));
-export const tube = (top = 1, bottom = 1, sides = 12) => once(`tube${top},${bottom},${sides}`, () => new THREE.CylinderGeometry(top, bottom, 1, sides));
-export const cone = (sides = 12) => once(`cone${sides}`, () => new THREE.ConeGeometry(1, 1, sides));
-export const ring = (thick = 0.2, sides = 16) => once(`ring${thick},${sides}`, () => new THREE.TorusGeometry(1, thick, 8, sides));
+let grain = 1;
+/** Makes something with fewer sides to every shape in it, for what is only ever seen small. */
+export function coarser<T>(k: number, make: () => T): T { const was = grain; grain = k; try { return make(); } finally { grain = was; } }
+/** A count of sides at the grain in use, but never so few that a round thing shows corners. */
+export const sides = (n: number, least = 6) => (n <= least ? n : Math.max(least, Math.round(n * grain)));
+export const ball = (w = 14, h = 10) => { const a = sides(w), b = sides(h, 5); return once(`ball${a},${b}`, () => new THREE.SphereGeometry(1, a, b)); };
+export const tube = (top = 1, bottom = 1, round = 12) => { const n = sides(round); return once(`tube${top},${bottom},${n}`, () => new THREE.CylinderGeometry(top, bottom, 1, n)); };
+export const cone = (round = 12) => { const n = sides(round); return once(`cone${n}`, () => new THREE.ConeGeometry(1, 1, n)); };
+export const ring = (thick = 0.2, round = 16) => { const n = sides(round, 10), m = sides(8, 5); return once(`ring${thick},${n},${m}`, () => new THREE.TorusGeometry(1, thick, m, n)); };
 /** A box with rounded edges, `r` its corner as a share of the smallest side. */
 export function block(w: number, h: number, d: number, r = 0.18) {
+  // A subpixel bevel costs nine times the geometry of a square edge.
+  if (Math.min(w, h, d) * r <= 0.005) r = 0;
   return once(`block${w.toFixed(3)},${h.toFixed(3)},${d.toFixed(3)},${r}`, () => {
+    if (!r) return new THREE.BoxGeometry(w, h, d);
     const k = Math.min(w, h, d) * r, g = new THREE.BoxGeometry(w, h, d, 3, 3, 3), p = g.attributes.position, nn = g.attributes.normal;
     const half = [w / 2, h / 2, d / 2], v = new THREE.Vector3(), c = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) {
@@ -311,11 +330,24 @@ export function block(w: number, h: number, d: number, r = 0.18) {
   });
 }
 /** A turned solid from a profile of [radius, height]. */
-export function turned(profile: [number, number][], sides = 16) {
+export function turned(profile: [number, number][], round = 16) {
   // A profile drawn from the top down would come out inside out.
   const up = profile[0][1] > profile[profile.length - 1][1] ? [...profile].reverse() : profile;
-  return new THREE.LatheGeometry(up.map(([r, y]) => new THREE.Vector2(r, y)), sides);
+  return new THREE.LatheGeometry(up.map(([r, y]) => new THREE.Vector2(r, y)), sides(round, 8));
 }
+export function skinned(geo: THREE.BufferGeometry, material: THREE.Material, bones: THREE.Bone[]) {
+  const mesh = new THREE.SkinnedMesh(geo, material);
+  mesh.add(bones[0]);
+  mesh.updateMatrixWorld(true);
+  mesh.bind(new THREE.Skeleton(bones), mesh.matrixWorld);
+  mesh.castShadow = mesh.receiveShadow = true;
+  // Leave room for moving limbs without skinning every vertex on the CPU for a first-frame bound.
+  if (!geo.boundingSphere) geo.computeBoundingSphere();
+  mesh.boundingSphere = geo.boundingSphere!.clone();
+  mesh.boundingSphere.radius *= 2;
+  return mesh;
+}
+
 /** Parts hung on bones: each corner follows one, or shares itself between a few. */
 export class Build {
   parts: THREE.BufferGeometry[] = [];

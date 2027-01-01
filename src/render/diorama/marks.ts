@@ -21,9 +21,21 @@ const GLYPHS: Record<Glyph, () => THREE.BufferGeometry[]> = {
 };
 const forms = new Map<Glyph, THREE.BufferGeometry>(), form = (g: Glyph) => { let f = forms.get(g); if (!f) forms.set(g, (f = join(GLYPHS[g]()))); return f; };
 
+/** Clip before dividing by depth so an arrow never reverses behind the camera. */
+export function guideEdge(at: THREE.Vector3, camera: THREE.Camera, w: number, h: number) {
+  const p = new THREE.Vector4(at.x, at.y, at.z, 1).applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix);
+  const x = p.x * w / 2, y = -p.y * h / 2, pad = 24;
+  const reach = Math.max(Math.abs(x) / (w / 2 - pad), Math.abs(y) / (h / 2 - pad));
+  if (!reach || (reach <= p.w && Math.abs(p.z) <= p.w)) return;
+  return { x: w / 2 + x / reach, y: h / 2 + y / reach, angle: Math.atan2(y, x) };
+}
+
 /** Signs laid over the model: names, coins over traders, where a click will take you. */
 export class Marks {
   readonly layer = document.createElement("div");
+  private arrow = document.createElement("i");
+  private reticle = document.createElement("i");
+  private sight = document.createElement("i");
   private tags = new Map<string, { el: HTMLElement; text: string }>();
   private target: THREE.Mesh; private aim: THREE.Mesh; private coins: THREE.Mesh[] = []; private picked: THREE.Mesh;
   private coin = join([part(tube(1, 1, 22), "#ffc93c", [0, 0, 0], [Math.PI / 2, 0, 0], [0.2, 0.07, 0.2], 0.95), part(tube(1, 1, 22), "#ffe58f", [0, 0, 0], [Math.PI / 2, 0, 0], [0.13, 0.085, 0.13], 0.95)]);
@@ -31,13 +43,18 @@ export class Marks {
   constructor(private world: THREE.Scene, holder: HTMLElement) {
     this.layer.className = "diorama-tags";
     this.layer.setAttribute("aria-hidden", "true");
-    holder.append(this.layer);
+    this.arrow.className = "diorama-arrow";
+    this.reticle.className = "diorama-reticle";
+    this.sight.className = "diorama-sight";
+    this.arrow.hidden = this.reticle.hidden = this.sight.hidden = true;
+    this.layer.append(this.arrow, this.reticle, this.sight);
     const flat = (c: string, o: number) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false });
     this.target = new THREE.Mesh(ring(0.07, 32), flat("#fff6c8", 0.5));
     this.picked = new THREE.Mesh(ring(0.1, 40), flat("#ffd75e", 0.95));
     this.aim = new THREE.Mesh(join([part(cone(4), "#ffcf3d", [0, 0, 0], [Math.PI, Math.PI / 4, 0], [0.2, 0.34, 0.2], 0.9), part(ball(8, 6), "#fff0b0", [0, 0.2, 0], [0, 0, 0], 0.06, 0.9)]), this.gold);
     for (const m of [this.target, this.picked]) m.rotation.x = Math.PI / 2;
     for (const m of [this.target, this.picked, this.aim]) { m.visible = false; m.renderOrder = 3; world.add(m); }
+    holder.append(this.layer);
   }
   ground(which: "target" | "picked", at: THREE.Vector3 | undefined, size: number, t: number) {
     const m = this[which];
@@ -64,7 +81,33 @@ export class Marks {
   /** Lets one go to drift up and away: a note from a lute, a breath of sleep. */
   float(glyph: Glyph, at: THREE.Vector3, seed: number, life = 1.7) { if (this.loose.length > 24) return; const mesh = new THREE.Mesh(form(glyph), this.toy); mesh.position.copy(at); mesh.rotation.order = "YXZ"; this.world.add(mesh); this.loose.push({ mesh, age: 0, life, seed }); }
   drift(dt: number, tilt: number, yaw: number) { this.loose = this.loose.filter((o) => { o.age += dt; const u = o.age / o.life; if (u >= 1) { this.world.remove(o.mesh); return false; } o.mesh.position.y += dt * 0.55; o.mesh.position.x += Math.sin(o.age * 4 + o.seed) * dt * 0.35; o.mesh.scale.setScalar(Math.max(0.001, Math.sin(Math.PI * Math.min(1, u * 1.15)) ** 0.5 * 0.95)); o.mesh.rotation.set(-tilt, yaw, Math.sin(o.age * 5 + o.seed) * 0.3); return true; }); }
-  guide(at: THREE.Vector3 | undefined, t: number) { this.aim.visible = !!at; if (at) { this.aim.position.copy(at).setY(at.y + 0.25 + Math.abs(Math.sin(t * 3)) * 0.18); this.aim.rotation.y = t * 1.6; } }
+  guide(at: THREE.Vector3 | undefined, t: number, camera: THREE.Camera, w: number, h: number) {
+    if (!at && !this.aim.visible && this.arrow.hidden) return;
+    if (at) {
+      this.aim.position.copy(at).setY(at.y + 1.85 + Math.abs(Math.sin(t * 3)) * 0.18);
+      this.aim.rotation.y = t * 1.6;
+    }
+    const edge = at && guideEdge(this.aim.position, camera, w, h);
+    this.aim.visible = !!at && !edge;
+    if (this.arrow.hidden === !!edge) this.arrow.hidden = !edge;
+    if (edge) this.arrow.style.transform = `translate(${edge.x}px,${edge.y}px) rotate(${edge.angle}rad)`;
+  }
+  action(at: THREE.Vector3 | undefined, kind: "walk" | "miss" | "aim" | "creature", hand: THREE.Vector3, camera: THREE.Camera, w: number, h: number) {
+    const { reticle, sight } = this;
+    if (!at && reticle.hidden) return;
+    const p = at?.project(camera);
+    if (!p || Math.abs(p.z) > 1) { reticle.hidden = sight.hidden = true; return; }
+    const x = (1 + p.x) * w / 2, y = (1 - p.y) * h / 2;
+    if (reticle.hidden) reticle.hidden = false;
+    if (reticle.dataset.kind !== kind) reticle.dataset.kind = kind;
+    reticle.style.transform = `translate(${x}px,${y}px)`;
+    const aiming = kind === "aim" || kind === "creature";
+    if (sight.hidden === aiming) sight.hidden = !aiming;
+    if (!aiming) return;
+    const from = hand.clone().setY(hand.y + 1).project(camera);
+    const dx = (from.x - p.x) * w / 2, dy = (p.y - from.y) * h / 2;
+    sight.style.transform = `translate(${x}px,${y}px) rotate(${Math.atan2(dy, dx)}rad) scaleX(${Math.max(0, Math.hypot(dx, dy) - 12)})`;
+  }
   traders(at: THREE.Vector3[], t: number) {
     while (this.coins.length < at.length) { const m = new THREE.Mesh(this.coin, this.gold); this.world.add(m); this.coins.push(m); }
     this.coins.forEach((m, i) => { m.visible = i < at.length; if (at[i]) { m.position.copy(at[i]); m.position.y += Math.sin(t * 2.4 + i) * 0.05; m.rotation.y = t * 1.8 + i; } });
@@ -82,5 +125,13 @@ export class Marks {
     }
     for (const [id, t] of this.tags) if (!keep.has(id)) { t.el.remove(); this.tags.delete(id); }
   }
-  dispose() { this.layer.remove(); this.world.remove(this.target, this.picked, this.aim, ...this.coins, ...this.signs.values(), ...this.loose.map((o) => o.mesh)); }
+  dispose() {
+    this.layer.remove();
+    this.world.remove(this.target, this.picked, this.aim, ...this.coins, ...this.signs.values(), ...this.loose.map((o) => o.mesh));
+    this.coin.dispose();
+    this.aim.geometry.dispose();
+    this.gold.dispose();
+    this.toy.dispose();
+    for (const m of [this.target, this.picked]) (m.material as THREE.Material).dispose();
+  }
 }

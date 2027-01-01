@@ -135,7 +135,7 @@ import { giftOf, type Form } from "./making";
 import { cellJobs, fieldJobs, fieldMinutes, fieldParcels, fieldWords, onParcel, type FieldJob, findPlace, waterfrontMember, type StepPlace } from "./work-places";
 import { biting, collectDried, cureFish, trophyFish, fishItemId, fishOf, catchFate, catchOf, fishingPractice, fishingWords, isFishingFind, preserveWords, waterOf, type Preserve } from "../content/economy/fishing";
 import { dangerOf, gameOf, GIVE_UP_HOURS, huntFate, huntWeapon, huntWords, keepsTraps } from "../content/economy/hunting";
-import { itineraryAt, type Itinerary, DAY_MINUTES } from "./itinerary";
+import { itineraryAt, type Ambient, type Itinerary, DAY_MINUTES } from "./itinerary";
 import { goalDone, heldCount, pickGoals } from "./goals";
 import { calendarOf, commissionFor, marketDay } from "./agenda";
 import { fareOf, houseAction, houseMarks, houseNext, houseTick, houseView, settle as settleHouse, type HouseHost, type Hosting } from "./hosting";
@@ -496,17 +496,31 @@ const covers = (o: WorldObject, x: number, y: number) => {
     ? Math.abs(o.pos.x - x) <= span[0] && Math.abs(o.pos.y - y) <= span[1]
     : o.pos.x === x && o.pos.y === y;
 };
-function indexObstacle(cells: Map<string, WorldObject[]>, o: WorldObject) {
-  if (o.kind !== "gate" && o.kind !== "door" && !o.prop) return;
-  const [sx, sy] = (o.prop && propDefs[o.prop]?.span) || [0, 0];
-  const [w, h] = o.size ?? [sx + 1, sy + 1];
-  for (let dy = o.size ? 0 : -sy; dy < h; dy++)
-    for (let dx = o.size ? 0 : -sx; dx < w; dx++) {
-      const key = `${o.pos.space}:${o.pos.x + dx},${o.pos.y + dy}`;
-      const here = cells.get(key);
-      if (here) here.push(o);
-      else cells.set(key, [o]);
-    }
+function indexObjects(objects: WorldObject[]) {
+  const cells = new Map<string, WorldObject[]>(), byId = new Map<string, WorldObject>();
+  const slings: WorldObject[] = [], lighterLandings: WorldObject[] = [], quayCounters: WorldObject[] = [], resources: WorldObject[] = [];
+  const rows = [];
+  for (const o of objects) {
+    if (!byId.has(o.id)) byId.set(o.id, o);
+    if (o.freight) slings.push(o);
+    if (o.lighterage) lighterLandings.push(o);
+    if (o.quayStock) quayCounters.push(o);
+    if (o.resource) resources.push(o);
+    const solid = o.kind === "gate" || o.kind === "door" || !!o.prop;
+    rows.push({ o, id: o.id, kind: o.kind, prop: o.prop, solid, x: o.pos.x, y: o.pos.y, space: o.pos.space,
+      w: o.size?.[0], h: o.size?.[1], freight: o.freight, lighterage: o.lighterage, quayStock: o.quayStock, resource: o.resource });
+    if (!solid) continue;
+    const [sx, sy] = (o.prop && propDefs[o.prop]?.span) || [0, 0];
+    const [w, h] = o.size ?? [sx + 1, sy + 1];
+    for (let dy = o.size ? 0 : -sy; dy < h; dy++)
+      for (let dx = o.size ? 0 : -sx; dx < w; dx++) {
+        const key = `${o.pos.space}:${o.pos.x + dx},${o.pos.y + dy}`;
+        const here = cells.get(key);
+        if (here) here.push(o);
+        else cells.set(key, [o]);
+      }
+  }
+  return { cells, byId, rows, resources, slings, lighterLandings, quayCounters };
 }
 export const nearestCell = (o: WorldObject, at: Position): Position =>
   o.size
@@ -3937,6 +3951,18 @@ export class Engine {
     events.push(this.event(text, "social", a.pos, interaction));
     if (events.length > 4) events.shift();
   }
+  private objectIndex = indexObjects([]);
+  private indexedObjects() {
+    // Objects can be moved, resized or replaced in place. Open and broken flags are read live.
+    const objects = this.state.objects, { rows } = this.objectIndex;
+    if (rows.length !== objects.length || rows.some((r, i) => {
+      const o = objects[i];
+      return o !== r.o || o.id !== r.id || o.kind !== r.kind || o.prop !== r.prop ||
+        o.freight !== r.freight || o.lighterage !== r.lighterage || o.quayStock !== r.quayStock || o.resource !== r.resource ||
+        (r.solid && (o.pos.x !== r.x || o.pos.y !== r.y || o.pos.space !== r.space || o.size?.[0] !== r.w || o.size?.[1] !== r.h));
+    })) this.objectIndex = indexObjects(objects);
+    return this.objectIndex;
+  }
   private tickObstacles?: Map<string, typeof this.state.objects>;
   private actorsAt?: Map<string, Actor[]>;
   private actorCell?: Map<string, string>;
@@ -3949,7 +3975,6 @@ export class Engine {
     if (job === "prepare" || job === "bank") return (this.loads ??= carryKit(this.world.pack)).tool;
     if (job === "water") return (this.loads ??= carryKit(this.world.pack)).vessel;
   }
-  private resourceObjects?: WorldObject[];
   private terrainCollision = new Map<string, boolean>();
   private folkHost: FolkHost = {
     state: undefined as never,
@@ -5967,6 +5992,13 @@ export class Engine {
   heldTool() {
     return propDefs[heldObject(this.state)?.prop ?? ""]?.tool;
   }
+  private actorAtImpact(x: number, y: number, space: string, human = false) {
+    return this.state.actors.find((a) => {
+      if (a.dead || a.pos.space !== space || (human && a.kind !== "human")) return false;
+      const at = this.actorTile(a, this.state.clock);
+      return at?.x === x && at.y === y;
+    });
+  }
   /** What a blow landing on this cell would find. Props first, then whoever
    * is standing there, then what grows on it, then the ground itself. */
   hitClass(
@@ -5998,9 +6030,7 @@ export class Engine {
         : (material[def?.breakable ?? ""] ?? "timber");
       return { hit, sprite: prop.sprite, prop };
     }
-    const actor = this.state.actors.find(
-      (a) => a.pos.x === x && a.pos.y === y && a.pos.space === space,
-    );
+    const actor = this.actorAtImpact(x, y, space);
     if (actor) return { hit: "creature", sprite: actor.id };
     if (space === "outside") {
       if (this.faunaAt(x, y)) return { hit: "creature" };
@@ -7556,9 +7586,10 @@ export class Engine {
     const a = targetId
       ? this.state.actors.find((x) => x.id === targetId && x.kind === "human" && !x.dead && x.pos.space === p.pos.space)
       : undefined;
-    if (a) p.direction = this.directionTo(p.pos, a.pos);
-    this.cue("player", "wave", a?.pos);
-    if (!a) {
+    const at = a && this.actorTile(a, clock);
+    if (at) p.direction = this.directionTo(p.pos, at);
+    this.cue("player", "wave", at);
+    if (!a || !at) {
       this.event("You raise a hand, though nobody nearby is looking.", "social");
       return "alone";
     }
@@ -7568,16 +7599,16 @@ export class Engine {
     }
     if (a.trust < WARY) {
       if (a.trust <= -3) {
-        a.direction = this.directionTo(a.pos, p.pos);
+        a.direction = this.directionTo(at, p.pos);
         this.cue(a.id, "anger", p.pos);
         this.event(`You wave to ${a.name}, who gives you a cold look and keeps going.`, "social");
       } else {
-        a.direction = (this.directionTo(a.pos, p.pos) + 2) % 4;
+        a.direction = (this.directionTo(at, p.pos) + 2) % 4;
         this.event(`You wave to ${a.name}, who pretends not to notice.`, "social");
       }
       return "cold";
     }
-    a.direction = this.directionTo(a.pos, p.pos);
+    a.direction = this.directionTo(at, p.pos);
     const stats = statsOf(this.state.manifest.seed, a);
     const recent = clock < (this.wavedAt.get(a.id) ?? -Infinity);
     this.wavedAt.set(a.id, clock + 60);
@@ -8017,11 +8048,15 @@ export class Engine {
   private nearMiss(at: Position, struckGroup?: string) {
     const clock = this.state.clock, seed = this.state.manifest.seed;
     const close = (q: Point) => Math.max(Math.abs(q.x - at.x), Math.abs(q.y - at.y)) <= 3;
-    const people = this.state.actors
-      .filter((a) => a.kind === "human" && !a.dead && !a.terror && a.id !== this.conversing && a.pos.space === at.space && close(a.pos))
+    const people = this.state.actors.flatMap((a) => {
+      if (a.kind !== "human" || a.dead || a.terror || a.id === this.conversing || a.pos.space !== at.space) return [];
+      const pos = this.actorTile(a, clock);
+      return pos && close(pos) ? [{ a, pos }] : [];
+    })
       .sort((a, b) => distance(a.pos, at) - distance(b.pos, at));
     let spoken = !!this.approaching;
-    for (const a of people) {
+    for (const { a, pos } of people) {
+      if (pos !== a.pos && !a.mount) this.moveActor(a, pos);
       this.cue(a.id, "alarm", at);
       this.nuisance.set(a.id, { what: "threw a rock that nearly hit you", at: clock });
       hear(a, { act: "nearly hit with a thrown rock", object: a.name, victim: a.id, tone: -2, at: clock, hops: 0 });
@@ -12754,8 +12789,7 @@ export class Engine {
     );
     // A room's first collision check can place its furniture.
     if (this.tickObstacles || (start.space !== "outside" && !this.interiors.has(start.space))) return yield* search;
-    const cells = new Map<string, WorldObject[]>();
-    for (const o of this.state.objects) if (o.pos.space === start.space) indexObstacle(cells, o);
+    const { cells } = this.indexedObjects();
     while (true) {
       // Rendering and simulation between slices must see their own obstacles.
       this.tickObstacles = cells;
@@ -12770,6 +12804,32 @@ export class Engine {
     string,
     { target: string; tx: number; ty: number; from: string; path: Point[]; retryAt?: number; gateShut?: boolean }
   >();
+  /** A missing route leaves a resident indoors. Never run a route search to
+   * answer a question about who is here. */
+  residentAt(a: Actor, clock: number): Position | Ambient | undefined {
+    if (a.id === this.conversing || a.kind !== "human" || a.pos.space !== "outside") return a.pos;
+    if (a.mount) {
+      const v = this.world.vehicle?.(a.mount.vehicle);
+      if (!v || v.delivery) return a.pos;
+      const at = vehicleAt(v, this.cartClock(v.id, clock), a.plough?.step), p = this.state.player;
+      const beside = v.crew[0] === a.id && (p.drivingCart?.vehicle === v.id || p.guidingPlough === a.id);
+      const { x, y } = beside ? besideTeam(at) : at;
+      return { x, y, space: "outside" };
+    }
+    if (a.offRoutine || a.post || a.watch || !this.world.itinerary) return a.pos;
+    const routine = this.world.itinerary(a.id, 0);
+    if (!routine) return;
+    const at = itineraryAt(routine, clock);
+    if (at.activity !== "rest" || at.moving) return at;
+  }
+  /** Reach and sight use the occupied tile, while a walk is drawn between tiles. */
+  actorTile(a: Actor, clock: number): Position | undefined {
+    const at = this.residentAt(a, clock);
+    if (!at) return;
+    if (at === a.pos) return a.pos;
+    const x = Math.round(at.x), y = Math.round(at.y);
+    return x === a.pos.x && y === a.pos.y ? a.pos : { x, y, space: "outside" };
+  }
   visible(pos: Position) {
     return this.visibleFrom(this.state.player.pos, pos);
   }
@@ -12816,27 +12876,31 @@ export class Engine {
           )
         : [];
     const visible = (pos: Position) => this.visibleFrom(p, pos, places);
+    const actors: Observation["actors"] = [];
+    for (const a of s.actors) {
+      if (a.pos.space !== p.space) continue;
+      const pos = this.actorTile(a, s.clock);
+      if (pos && visible(pos)) actors.push({
+        id: a.id,
+        name: a.name,
+        role: a.role,
+        kind: a.kind,
+        pos,
+        sprite: a.sprite,
+        appearance: a.appearance,
+        origin: a.origin,
+        age: a.age,
+        held: a.held,
+        activity: a.activity,
+        direction: a.direction,
+        errand: a.errand,
+      });
+    }
     return copy({
       revision: s.revision,
       clock: s.clock,
       player: s.player,
-      actors: s.actors
-        .filter((a) => visible(a.pos))
-        .map((a) => ({
-          id: a.id,
-          name: a.name,
-          role: a.role,
-          kind: a.kind,
-          pos: a.pos,
-          sprite: a.sprite,
-          appearance: a.appearance,
-          origin: a.origin,
-          age: a.age,
-          held: a.held,
-          activity: a.activity,
-          direction: a.direction,
-          errand: a.errand,
-        })),
+      actors,
       objects: s.objects
         .filter((o) => visible(o.pos))
         .map((o) => ({
@@ -12863,21 +12927,19 @@ export class Engine {
     const p = this.state.player.pos;
     const d = (x: number, y: number) => Math.hypot(x - p.x, y - p.y);
     const out: NearbyThing[] = [];
-    for (const a of this.state.actors)
-      if (
-        a.id !== this.state.player.id &&
-        d(a.pos.x, a.pos.y) <= radius &&
-        a.pos.space === p.space &&
-        this.visible(a.pos)
-      )
+    for (const a of this.state.actors) {
+      if (a.id === this.state.player.id || a.pos.space !== p.space) continue;
+      const at = this.actorTile(a, this.state.clock);
+      if (at && d(at.x, at.y) <= radius && this.visible(at))
         out.push({
           id: a.id,
           name: a.name,
           detail: a.kind === "human" ? a.role : undefined,
           kind: a.kind === "human" ? "person" : "animal",
           sprite: a.sprite,
-          dist: d(a.pos.x, a.pos.y),
+          dist: d(at.x, at.y),
         });
+    }
     if (p.space === "outside")
       for (const g of this.state.fauna ?? []) {
         if (
@@ -13137,10 +13199,8 @@ export class Engine {
     if (object?.depleted && propDefs[object.prop ?? ""]?.act?.vanishes) return;
     const place = this.world.place(id);
     const mounted = actor?.mount && this.world.vehicle?.(actor.mount.vehicle);
-    const onCart = mounted && mounted.team && !mounted.rowLength ? vehicleAt(mounted, this.cartClock(mounted.id, this.state.clock)) : undefined;
-    const crew = onCart && (mounted && mounted.crew[0] === id && this.state.player.drivingCart?.vehicle === mounted.id ? besideTeam(onCart) : onCart);
     const pos =
-      (crew ? { x: crew.x, y: crew.y, space: "outside" } : undefined) ?? actor?.pos ??
+      (actor && this.actorTile(actor, this.state.clock)) ??
       (object?.carriedBy === "player" ? this.state.player.pos : object?.pos) ??
       (place ? { ...place.entrance, space: "outside" } : undefined);
     if (!pos || (!place && !this.visible(pos))) return;
@@ -14710,6 +14770,42 @@ export class Engine {
       this.event(`A ${name} got into the henhouse in the night. One hen is gone, and there are feathers by the door. Shut the pop-hole at dusk.`, "world");
     }
   }
+  private foreseen = new Set<string>();
+  private scouted = new Set<string>();
+  /**
+   * Works out the land that people and animals are about to ask about: round the player, then round each group. A cell's
+   * answer is kept and never differs, so when this runs, or whether it does, changes nothing that happens.
+   */
+  *foresee(): Generator<void, void> {
+    const w = this.world, p = this.state.player.pos;
+    if (p.space !== "outside" || !w.topography) return;
+    const habitat = (this.habitat ??= habitatScorer(w)), B = 8;
+    // The district they are walking towards fills all at once as they cross into it.
+    for (const [dx, dy] of [[40, 0], [-40, 0], [0, 40], [0, -40]]) {
+      const next = `${Math.floor((p.x + dx) / 128)},${Math.floor((p.y + dy) / 128)}`;
+      if (next === this.populatedDistrict || this.scouted.has(next)) continue;
+      this.scouted.add(next);
+      const edge = (at: number, d: number) => d > 0 ? Math.floor((at + d) / 128) * 128 : d < 0 ? Math.floor(at / 128) * 128 - 1 : at;
+      if (w.scout) yield* w.scout(edge(p.x, dx), edge(p.y, dy));
+    }
+    // The oldest cells have been let go by now.
+    if (this.foreseen.size > 800) this.foreseen.clear();
+    const blocks: [number, number, number][] = [], round = (x: number, y: number, r: number, far: number) => {
+      const bx = Math.floor(x / B), by = Math.floor(y / B);
+      for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (!this.foreseen.has(`${bx + i},${by + j}`)) blocks.push([bx + i, by + j, far + Math.hypot(i, j)]);
+    };
+    round(p.x, p.y, 5, 0);
+    for (const g of this.state.fauna ?? []) if (Math.abs(g.pos.x - p.x) <= 80 && Math.abs(g.pos.y - p.y) <= 80) round(g.pos.x, g.pos.y, 1, 4);
+    for (const [bx, by] of blocks.sort((a, b) => a[2] - b[2])) {
+      const id = `${bx},${by}`;
+      if (this.foreseen.has(id)) continue;
+      this.foreseen.add(id);
+      for (let y = by * B; y < (by + 1) * B; y++) {
+        for (let x = bx * B; x < (bx + 1) * B; x++) { habitat("", x, y); w.decoration(x, y); w.blocked(x, y, "outside"); }
+        yield;
+      }
+    }
+  }
   private stepFauna(clock: number) {
     if (this.state.player.inventory.hound) this.keepHound();
     const groups = this.state.fauna;
@@ -15868,7 +15964,9 @@ export class Engine {
             continue;
           }
         }
-        const person = this.state.actors.find((a) => a.kind === "human" && !a.dead && a.pos.space === p.pos.space && a.pos.x === at.x && a.pos.y === at.y);
+        const person = this.actorAtImpact(at.x, at.y, p.pos.space, true);
+        if (person && !person.mount && (person.pos.x !== at.x || person.pos.y !== at.y))
+          this.moveActor(person, { x: at.x, y: at.y, space: p.pos.space });
         if (person && this.state.manifest.survival) {
           this.strikePerson(person, weapon.damage * force, push);
           told = `You strike ${person.name}.`;
@@ -17107,6 +17205,8 @@ export class Engine {
     switch (c.action) {
       case "talk":
         if (a) {
+          const at = this.actorTile(a, this.state.clock);
+          if (at && at !== a.pos && !a.mount) this.moveActor(a, at);
           if (this.intrusion?.done && this.intrusion.by === a.id && this.trespassing(a)) {
             this.faceEachOther(a);
             return;
@@ -21131,18 +21231,9 @@ export class Engine {
     for (const [id, block] of this.blockedSince)
       if (!this.playerOn(block.pos)) this.blockedSince.delete(id);
     this.failedWatchRoutes.clear();
-    this.tickObstacles = new Map();
-    this.objectsById = new Map();
-    this.resourceObjects = [];
-    const slings:WorldObject[]=[], lighterLandings:WorldObject[]=[], quayCounters:WorldObject[]=[];
-    for (const o of this.state.objects) {
-      if(o.freight)slings.push(o);
-      if(o.lighterage)lighterLandings.push(o);
-      if(o.quayStock)quayCounters.push(o);
-      if (!this.objectsById.has(o.id)) this.objectsById.set(o.id, o);
-      if (o.resource) this.resourceObjects.push(o);
-      indexObstacle(this.tickObstacles, o);
-    }
+    const { cells, byId, resources, slings, lighterLandings, quayCounters } = this.indexedObjects();
+    this.tickObstacles = cells;
+    this.objectsById = byId;
     this.householdsById = new Map();
     for (const h of this.state.households ?? [])
       if (!this.householdsById.has(h.id)) this.householdsById.set(h.id, h);
@@ -21331,7 +21422,7 @@ export class Engine {
       }
       if (this.world.pack.setting?.environment) {
         const season = seasonAt(this.world.pack.setting.season, next);
-        for (const o of this.resourceObjects) refreshResource(o, next, season);
+        for (const o of resources) refreshResource(o, next, season);
       }
       this.world.outing?.tick(next);
       this.walkAway(next);
@@ -21691,7 +21782,6 @@ export class Engine {
     this.actorsById = undefined;
     this.objectsById = undefined;
     this.householdsById = undefined;
-    this.resourceObjects = undefined;
     if (this.world.pack.setting && seasonAt(this.world.pack.setting.season, this.state.clock) !== this.objectSeason)
       this.syncSeason();
     if (player.pos.space !== this.lastIndoorSpace) {

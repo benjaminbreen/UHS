@@ -1,4 +1,5 @@
-import type { WorldObject } from "../core/types";
+import type { VehicleFrame } from "./vehicles";
+import type { Point, WorldObject } from "../core/types";
 import type Phaser from "phaser";
 import { containerMove, type ContainerTerminal, anchorageAt, type Anchorage, ferryAt, freightAt, freightLift, WHARF_STOPS, type Harbor } from "../world/v3/harbor";
 import { railSet } from "../world/v3/railway";
@@ -6,7 +7,7 @@ import type { WorldSetting } from "../content/geography/types";
 
 export class HarborLayer {
   private fleet?: { site: string; objects: readonly WorldObject[]; count: number; boats: WorldObject[] };
-  private seats=new Map<string,{x:number;y:number;depth:number;moving:boolean;rowing:boolean}>();
+  private seats = new Map<string, Point & { at?: Point; form: "merchant" | "lighter"; depth: number; moving: boolean; rowing: boolean }>();
   pilotSeat(id:string){return this.seats.get(id);}
   private slingIndex = -1;
   private ferry?: ReturnType<typeof ferryAt>;
@@ -41,8 +42,11 @@ export class HarborLayer {
     terminal?: ContainerTerminal,
     lamps = 0,
     time = 0,
+    stage?: VehicleFrame[],
   ) {
-    this.updateBeacons(objects, view, lamps, time);
+    if (!stage) this.updateBeacons(objects, view, lamps, time);
+    else if (this.images.size || this.water.size || this.beaconFx) this.dispose();
+    this.seats.clear();
     const draw = (
       id: string,
       frame: string,
@@ -73,6 +77,7 @@ export class HarborLayer {
     };
 
     if (terminal) {
+      this.ferry = undefined;
       const x=terminal.x*16+8,y=terminal.y*16+8;
       if (view.right<x-840 || view.left>x+840 || view.bottom<y-690 || view.top>y+420) {
         if(this.images.size)this.dispose();
@@ -81,6 +86,11 @@ export class HarborLayer {
       if(this.images.size && !this.images.has("gantry-back"))this.dispose();
       const tag=terminal.automated ? "auto" : "manual";
       const m=containerMove(clock);
+      const deckY=-55, sx=m.ship.x*16, sy=deckY+m.ship.y*16;
+      if (stage) {
+        stage.push({ id: "feeder", frame: "harbor-feeder-" + m.ship.heading, x: (x + sx) / 16, y: (y + sy) / 16 });
+        return;
+      }
       const frame=(id:string,name:string,dx:number,dy:number,z:number,depth:number)=>{
         return draw(id,name,x+dx,y+dy-z,y+depth)?.setVisible(true);
       };
@@ -113,8 +123,7 @@ export class HarborLayer {
         }
         for(let i=0;i<7;i++)floor.lineStyle(2,0xd3ab69,.8).lineBetween(x+183+i*9,y+106,x+194+i*9,y+93);
       }
-      const {gx,rackX,carrierX:vehicleX}=m, gy=10,deckY=-55,laneY=51;
-      const sx=m.ship.x*16, sy=deckY+m.ship.y*16;
+      const {gx,rackX,carrierX:vehicleX}=m, gy=10,laneY=51;
       const wake=this.water.get("feeder") ?? this.scene.add.graphics();
       this.water.set("feeder",wake);wake.clear().setDepth(y+sy-2);
       const a=m.ship.heading*Math.PI/4,dx=Math.sin(a),dy=-Math.cos(a);
@@ -189,7 +198,6 @@ export class HarborLayer {
       const schedule=anchorageAt(anchorage,clock);
       if(this.fleet?.site!==anchorage.site || this.fleet.objects!==objects || this.fleet.count!==objects.length)
         this.fleet={site:anchorage.site,objects,count:objects.length,boats:objects.filter(o=>o.vessel?.site===anchorage.site)};
-      this.seats.clear();
       for(const boat of this.fleet.boats){
         const v=boat.vessel!,id=v.form,timetable=schedule[id];
         const ship=v.manual ? {...boat.pos,heading:v.heading,moving:!!v.underway} : timetable;
@@ -199,9 +207,28 @@ export class HarborLayer {
           for(const [key,image] of this.images)if(key===id || key.startsWith(id+"/"))image.setVisible(false);
           this.water.get(id)?.setVisible(false);this.water.get(id+"/oars")?.setVisible(false);continue;
         }
+        const a=ship.heading*Math.PI/4,dx=Math.sin(a),dy=-Math.cos(a);
+        const hull = id === "lighter"
+          ? "lighter"
+          : boat.sprite.startsWith("harbor-junk-") ? "junk"
+          : boat.sprite.startsWith("harbor-roundship-") ? "roundship"
+          : boat.sprite.startsWith("harbor-carrack-") ? "carrack"
+          : boat.sprite.startsWith("harbor-fluyt-") ? "fluyt"
+          : "dhow";
+        const bob=Math.round(Math.sin(clock*.075+length));
+        const deck=(u:number,v:number,z:number)=>({x:x+dx*u-dy*v,y:y+(dy*u+dx*v)*.68-z+bob});
+        const seat = (u: number, side: number, height: number) => ({
+          ...deck(u, side, height), depth: y + 9, moving: ship.moving, form: id,
+          at: stage ? { x: ship.x + (dx * u - dy * side) / 16, y: ship.y + (dy * u + dx * side) / 16 } : undefined,
+        });
+        const player = playerBoat === boat.id, merchant = id === "merchant", rowing = !merchant && ship.moving;
+        const helm = seat(-length * (merchant ? 0.8 : 0.52), merchant ? 6 : 0, merchant ? 26 : 12);
+        this.seats.set(v.skipper, { ...(player ? seat(length * 0.44, 0, merchant ? 23 : 12) : helm), rowing: rowing && !player });
+        if (player) this.seats.set("player", { ...helm, rowing });
+        const frame = `harbor-${hull}-${v.finish}-${ship.heading}`;
+        if (stage) { stage.push({ id: boat.id, frame, x: ship.x + 0.5, y: ship.y + 0.5 }); continue; }
         const g=this.water.get(id) ?? this.scene.add.graphics();
         this.water.set(id,g);g.clear().setVisible(true).setDepth(y+3);
-        const a=ship.heading*Math.PI/4,dx=Math.sin(a),dy=-Math.cos(a);
         const keel=(u:number,v:number)=>({x:Math.round(x+dx*u-dy*v),y:Math.round(y+(dy*u+dx*v)*.68+beam*.36)});
         const rim=[[1,0],[.72,.57],[.30,.92],[-.28,1],[-.72,.83],[-.95,.31],
           [-.95,-.31],[-.72,-.83],[-.28,-1],[.30,-.92],[.72,-.57]].map(([u,v])=>keel(u*length,v*beam));
@@ -229,24 +256,13 @@ export class HarborLayer {
               Math.round(y+(-dy*(length+trail)+dx*side*(2+trail*.32))*.68),3,1);
           }
         }
-        const hull = id === "lighter"
-          ? "lighter"
-          : boat.sprite.startsWith("harbor-junk-") ? "junk"
-          : boat.sprite.startsWith("harbor-roundship-") ? "roundship"
-          : boat.sprite.startsWith("harbor-carrack-") ? "carrack"
-          : boat.sprite.startsWith("harbor-fluyt-") ? "fluyt"
-          : "dhow";
-        const bob=Math.round(Math.sin(clock*.075+length));
-        draw(id,`harbor-${hull}-${v.finish}-${ship.heading}`,x,y+bob,y+5)?.setVisible(true);
-        const deck=(u:number,v:number,z:number)=>({x:x+dx*u-dy*v,y:y+(dy*u+dx*v)*.68-z+bob});
+        draw(id,frame,x,y+bob,y+5)?.setVisible(true);
         for(let i=0;i<3;i++){
           const key=id+"/bale"+i;
           if(i>=(boat.inventory[anchorage.cargo]??0)){this.images.get(key)?.setVisible(false);continue;}
           const at=deck((id==="merchant"?14:4)+(i%2)*15,(i===2?1:-1)*6,id==="merchant"?19:10);
           draw(key,(anchorage.cargoVisual === "sack" || anchorage.cargo==="grain") ? "harbor-grain-sack" : "harbor-cloth-bale",at.x,at.y,y+7+i*.1)?.setVisible(true);
         }
-        const player=playerBoat===boat.id,helm=deck(-length*(id==="merchant"?.80:.52),id==="merchant"?6:0,id==="merchant"?26:12);
-        const rowing=id==="lighter" && ship.moving;
         if(id==="lighter"){
           const oars=this.water.get(id+"/oars") ?? this.scene.add.graphics();
           this.water.set(id+"/oars",oars);oars.clear().setVisible(rowing).setDepth(y+8);
@@ -261,8 +277,6 @@ export class HarborLayer {
             oars.lineStyle(3,0xab794f,1).lineBetween(blade.x,blade.y,tip.x,tip.y);
           }
         }
-        this.seats.set(v.skipper,{...(player?deck(length*.44,0,id==="merchant"?23:12):helm),depth:y+9,moving:ship.moving,rowing:rowing && !player});
-        if(player)this.seats.set("player",{...helm,depth:y+9,moving:ship.moving,rowing});
         if(id==="merchant"){
           const rig =
             hull === "fluyt"
@@ -286,6 +300,8 @@ export class HarborLayer {
           const dir = Math.cos(cycle * Math.PI * 2) >= 0 ? 1 : -1;
           const vx = -ny * dir, vy = nx * dir;
           const hd = ((Math.round((Math.atan2(vx, -vy) * 4) / Math.PI) % 8) + 8) % 8;
+          const frame = `harbor-lighter-1-${hd}`;
+          if (stage) { stage.push({ id: "pilot-skiff", frame, x: px / 16, y: py / 16 }); return; }
           const bob = Math.round(Math.sin(clock * 0.09 + 2.1));
           const sg = this.water.get("pilot-skiff") ?? this.scene.add.graphics();
           this.water.set("pilot-skiff", sg);
@@ -295,7 +311,7 @@ export class HarborLayer {
             sg.fillStyle(k % 2 ? 0x90b9b2 : 0xdde9d5, 0.55 - k * 0.09)
               .fillRect(Math.round(px - vx * trail), Math.round(py - vy * trail * 0.68 + 6), 4, 1);
           }
-          draw("pilot-skiff", `harbor-lighter-1-${hd}`, px, py + bob, py + 5)?.setVisible(true);
+          draw("pilot-skiff", frame, px, py + bob, py + 5)?.setVisible(true);
         } else {
           this.images.get("pilot-skiff")?.setVisible(false);
           this.water.get("pilot-skiff")?.setVisible(false);
@@ -317,10 +333,9 @@ export class HarborLayer {
       return;
     }
     if (!h.crossing && this.ferry) this.dispose();
-    const smoke = (this.steam ??= this.scene.add.graphics())
+    const smoke = stage ? undefined : (this.steam ??= this.scene.add.graphics())
       .clear()
       .setDepth(Math.max((h.crossing?.gate.y ?? h.shed.y), h.cargo.y) * 16 + 12);
-    const t = (this.tackle ??= this.scene.add.graphics()).clear();
     const ferry = h.crossing && ferryAt(h.crossing, clock),
       freight = freightAt(h, clock);
     this.ferry=ferry;
@@ -329,6 +344,7 @@ export class HarborLayer {
       ["coastal-freighter", freight],
     ] as const) {
       if (!ship) continue;
+      if (stage) { stage.push({ id, frame: `harbor-${id === "harbor-ferry" ? "ferry" : "freighter"}-${ship.heading}`, x: ship.x + 0.5, y: ship.y + 0.5 }); continue; }
       const x = ship.x * 16 + 8,
         y = ship.y * 16 + 8,
         theta = (ship.heading * Math.PI) / 4,
@@ -400,9 +416,9 @@ export class HarborLayer {
           );
         const size = 2 + Math.floor(life * 5);
         smoke
-          .fillStyle(i % 2 ? 0xa4a9a3 : 0x829294, 0.32 * (1 - life))
+          ?.fillStyle(i % 2 ? 0xa4a9a3 : 0x829294, 0.32 * (1 - life))
           .fillRect(px, py, size + 2, Math.max(2, size - 1));
-        smoke.fillRect(px + 1, py - 1, size - 1, size + 1);
+        smoke?.fillRect(px + 1, py - 1, size - 1, size + 1);
       }
     }
     if (h.tug) {
@@ -417,23 +433,37 @@ export class HarborLayer {
       const heading = Math.abs(velX) + Math.abs(velY) > 0.12
         ? ((Math.round((Math.atan2(velX, -velY) * 4) / Math.PI) % 8) + 8) % 8
         : h.tug.heading;
-      const bob = Math.round(Math.sin(clock * 0.09 + 1.3));
-      const tg = this.water.get("tug") ?? this.scene.add.graphics();
-      this.water.set("tug", tg);
-      tg.clear().setDepth(ty + 4);
-      const ta = (heading * Math.PI) / 4, tdx = Math.sin(ta), tdy = -Math.cos(ta);
-      for (let i = 0; i < 7; i++) {
-        const trail = 24 + ((clock * 0.25 + i * 7) % 34);
-        const rx = Math.round(tx - tdx * trail + (i % 2 ? -3 : 3)), ry = Math.round(ty - tdy * trail * 0.68 + 10);
-        tg.fillStyle(i % 2 ? 0x90b9b2 : 0xdde9d5, 0.52 * (1 - (trail - 24) / 42)).fillRect(rx, ry, 5, 1);
-      }
-      draw("harbor-tug", `harbor-tug-${heading}`, tx, ty + bob, ty + 6)?.setVisible(true);
-      for (let i = 0; i < 4; i++) {
-        const life = ((clock * 0.09 + i * 5) % 18) / 18;
-        const sx = Math.round(tx - tdx * 8 + life * 16), sy = Math.round(ty - 46 + bob - life * 20);
-        smoke.fillStyle(i % 2 ? 0xa4a9a3 : 0x869294, 0.3 * (1 - life)).fillRect(sx, sy, 3 + Math.floor(life * 4), 2 + Math.floor(life * 2));
+      if (stage) stage.push({ id: "harbor-tug", frame: `harbor-tug-${heading}`, x: tx / 16, y: ty / 16 });
+      else {
+        const bob = Math.round(Math.sin(clock * 0.09 + 1.3));
+        const tg = this.water.get("tug") ?? this.scene.add.graphics();
+        this.water.set("tug", tg);
+        tg.clear().setDepth(ty + 4);
+        const ta = (heading * Math.PI) / 4, tdx = Math.sin(ta), tdy = -Math.cos(ta);
+        for (let i = 0; i < 7; i++) {
+          const trail = 24 + ((clock * 0.25 + i * 7) % 34);
+          const rx = Math.round(tx - tdx * trail + (i % 2 ? -3 : 3)), ry = Math.round(ty - tdy * trail * 0.68 + 10);
+          tg.fillStyle(i % 2 ? 0x90b9b2 : 0xdde9d5, 0.52 * (1 - (trail - 24) / 42)).fillRect(rx, ry, 5, 1);
+        }
+        draw("harbor-tug", `harbor-tug-${heading}`, tx, ty + bob, ty + 6)?.setVisible(true);
+        for (let i = 0; i < 4; i++) {
+          const life = ((clock * 0.09 + i * 5) % 18) / 18;
+          const sx = Math.round(tx - tdx * 8 + life * 16), sy = Math.round(ty - 46 + bob - life * 20);
+          smoke?.fillStyle(i % 2 ? 0xa4a9a3 : 0x869294, 0.3 * (1 - life)).fillRect(sx, sy, 3 + Math.floor(life * 4), 2 + Math.floor(life * 2));
+        }
       }
     }
+    if (h.rails) {
+      const shunt = Math.max(0, Math.min(1, (freight.phase - 900) / 240, (1800 - freight.phase) / 240));
+      for (let i = 0; i < 2; i++) {
+        const x = h.rails.x + h.sign * ((i ? 2 : 5) + shunt * (i ? -1 : 2)), y = h.rails.y + (i ? 2.9 : 1);
+        const id = "wagon" + i, frame = "train-" + railSet(setting) + "-wagon" + i + "-0";
+        if (stage) stage.push({ id, frame, x, y });
+        else draw(id, frame, x * 16, y * 16 + 9, y * 16 + 8, 0.5, 1);
+      }
+    }
+    if (stage) return;
+    const t = (this.tackle ??= this.scene.add.graphics()).clear();
     const cx = h.crane.x * 16 + 8, cy = h.crane.y * 16 + 8;
     if (objects[this.slingIndex]?.id !== h.manifest) this.slingIndex=objects.findIndex(o=>o.id===h.manifest);
     const sling=objects[this.slingIndex];
@@ -528,24 +558,6 @@ export class HarborLayer {
           .lineBetween(ax, ay - 1, mx, my - 1)
           .lineBetween(mx, my - 1, ex, ey - 1);
       }
-    }
-    if (!h.rails) return;
-    const shunt = Math.max(
-      0,
-      Math.min(1, (freight.phase - 900) / 240, (1800 - freight.phase) / 240),
-    );
-    for (let i = 0; i < 2; i++) {
-      const x = (h.rails.x + h.sign*((i ? 2 : 5) + shunt * (i ? -1 : 2))) * 16,
-        y = (h.rails.y + (i ? 2.9 : 1)) * 16;
-      draw(
-        "wagon" + i,
-        "train-" + railSet(setting) + "-wagon" + i + "-0",
-        x,
-        y + 9,
-        y + 8,
-        0.5,
-        1,
-      );
     }
   }
   private updateBeacons(objects: readonly WorldObject[], view: Phaser.Geom.Rectangle, lamps: number, time: number) {

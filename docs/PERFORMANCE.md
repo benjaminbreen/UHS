@@ -82,6 +82,9 @@ tests.
   map shifts the ground it has and samples only the uncovered strip. It
   repaints whole when the world changes, a place comes to life, or the jump is
   longer than the map. The region and full-screen maps always repaint whole.
+  A corner map uses the frame budget only while rebuilding. A full-screen
+  map can paint four-millisecond slices between animation frames, so a slow
+  scene behind it does not hold up the next slice.
 - **Terrain streaming takes what is left of the frame.** The scene calls
   `TerrainStream.update` after Phaser has rendered, with ten milliseconds less
   what the frame has already spent. Streaming gets between half and one and a
@@ -93,9 +96,22 @@ tests.
   and the light layers are redrawn over it 30 times a second, 12 on a phone.
   A room whose props animate themselves (a sleeper, a plant, a cat, a
   television) is repainted 8 times a second.
+- **Obstacles** share one cell and object index across steps and tap routes.
+  `Engine.indexedObjects` checks the object list, positions, footprints and
+  memberships before reuse. Open and broken flags are read from the objects.
 - **The interface renders after the game's frame.** `App` hears the runtime in
   the task after an emit, so a step's frame carries the scene's work and not
-  React's as well.
+  React's as well. On a 3D walk it hears four or five times a second, not at
+  every tile. The view it reads is worked out only when something asks.
+- **The 3D view shares out each frame** (`Diorama.frame`). Ground and houses are
+  built in slices with what the game's own step has left, two seconds ahead of
+  the walk. What remains after drawing goes to `Engine.foresee`, which works out
+  land that people and animals will soon ask about. It only fills caches whose
+  answers never change, so how far it gets changes nothing that happens.
+  Residents' routes are not like that: they advance by fixed slices per tick.
+  People and animals use bounds that cover their animated poses for view
+  and shadow culling. The lens stores ambient occlusion and depth in two
+  half-resolution channels and skips the blur kernel in focused areas.
 - **Drawing** covers the viewport plus a margin, not the observation radius.
   Drawing never activates simulation content.
 - **NPC step timing.** `src/render/entity-presentation.ts` staggers NPC steps
@@ -180,7 +196,8 @@ npm run measure:performance -- sample-name
 ```
 
 - `PERF_FIRST_STEP=1 PERF_WORLD="A gatherer in Acapulco, 1039 BCE"` measures the Begin click through the first keyboard move that changes the player’s position. It dismisses the opening card as soon as it can and records a screenshot. On desktop it also counts finished crossings at that step.
-- `PERF_URL` changes the server.
+- `PERF_URL` sets the server and accepts the game's choices, for example
+  `http://127.0.0.1:4173/?style=diorama&ui=new&seed=review`.
 - `PERF_PROFILE=1` writes Chrome CPU profiles. Minified names are unreadable:
   for a profile to read, build with `npx vite build --minify false`.
 - `PERF_WALK=24` then stands for four seconds and walks for 24 with held
@@ -196,7 +213,42 @@ npm run measure:performance -- sample-name
   phone-sized memory.
 - `PERF_CARD_MS` and `PERF_IDLE_MS` change the holds.
 
-The harness measures selection-to-visible-terrain time, long main-thread tasks,
+For a fixed walk and repeated room visits, use a production preview with
+the Kyoto dyer. Run each style twice with the same browser and no other
+games running. Change the output name for each run.
+
+```sh
+PERF_WORLD='A dyer in Kyoto, 1350' PERF_URL='http://127.0.0.1:4173/?style=diorama&ui=new&seed=review' \
+  PERF_VISITS=20 PERF_MEMORY=1 PERF_CARD_MS=1200 PERF_IDLE_MS=4000 PERF_FRAMES=120 \
+  npm run measure:performance -- kyoto-diorama-1
+```
+
+At 07:10 the dyer steps south from (−66, 55) into the street. After two
+warm-up laps, `revisits.walk` covers six round trips from x = −66 to −62
+along y = 56, crossing the chunk boundary at x = −64 in both directions.
+The 48 steps follow a different route from the older town's (−72, 59)
+start. Compare builds using the same street layout and route.
+`revisits.inside` samples three seconds in
+the furnished home after settling. `revisits.rooms` covers repeated visits to
+the same home, with a profile opened every five visits. Sample zero is the
+warm-up. Compare room counts with rooms and street counts with streets.
+Each walk step reports time spent in `act` and in the two `observe` calls,
+in milliseconds. With `PERF_PROFILE=1`, the fixed walk gets its own
+`-route.cpuprofile` before the visits. Profile separately from timing runs.
+The model sections measure main-thread work, including submitting draws.
+They cannot tell how long the GPU took. Unattributed time includes waiting
+for the display.
+Three's geometry and texture counts measure live resources in the main
+renderer. They do not measure GPU bytes or the separate portrait renderer.
+Use the memory samples by phase for the JS heap, including workers.
+
+The harness reads terrain metrics from the Phaser canvas (`data-ready`).
+`readyMs` measures time to terrain readiness and `visibleMs` waits for the
+active renderer to present the scene with the fade open and the terrain
+queue drained. Check `view` for the requested and displayed styles, layout,
+viewport and zoom, especially in a space that uses the pixel fallback.
+
+The default run measures long main-thread tasks,
 360 frames and 40 movement commands. The movement loop waits for pending terrain
 to finish and stays close to its starting point. To measure streaming, also
 follow a continuous walk across chunk boundaries (`PERF_WALK`). Run one

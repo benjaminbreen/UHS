@@ -15,7 +15,7 @@ export function CornerBar({ runtime, place, weather, lighting }: { runtime: Runt
     <div className="corner-bar" aria-hidden="true">
       <div className="corner-sky">
         <SkyScene weather={weather} lighting={lighting} className="corner-weather" />
-        <b data-long={place.length > 11 || undefined}>{place}</b>
+        <b title={place} data-long={place.length > 11 || undefined}>{place}<small>{e.world.pack.date}</small></b>
         <b>{timeLabel(runtime.displayClock())}</b>
       </div>
       <div className="corner-body">

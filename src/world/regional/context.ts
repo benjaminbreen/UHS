@@ -6,7 +6,7 @@ import {
   type Colorway,
 } from "../../content/ecology/profiles";
 import { geographicClimate } from "../geography/climate";
-import { resolveCharacterContext } from "../../content/characters/resolve";
+import { characterProfile } from "../../content/characters/resolve";
 import { trimCache } from "../../core/cache";
 import type { Pack } from "../../core/types";
 import type { WorldSetting } from "../../content/geography/types";
@@ -555,9 +555,7 @@ export function createRegionalContext(start: WorldSetting) {
   }
   function packAt(x: number, y: number) {
     const s = settingAt(x, y);
-    const character = s.characterRevision
-      ? resolveCharacterContext(s)
-      : undefined;
+    const character = s.characterRevision ? characterProfile(s) : undefined;
     const k = JSON.stringify([
       character?.profile.id,
       character?.names?.id,

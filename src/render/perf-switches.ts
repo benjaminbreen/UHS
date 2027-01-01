@@ -177,6 +177,8 @@ export function timed<T>(name: string, body: () => T): T {
 }
 
 export function resetProfile() {
+  frameStart = 0;
+  sections.clear();
   log = [];
   hitches = [];
   lastHitch = 0;

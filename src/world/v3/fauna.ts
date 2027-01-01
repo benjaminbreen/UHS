@@ -185,12 +185,23 @@ export function spawnFauna(world: WorldModel, seed: string, x: number, y: number
   return groups;
 }
 
-function wildBlock(world: WorldModel, seed: string, { cx, cy, key: k }: { cx: number; cy: number; key: string }) {
-  const groups: FaunaGroup[] = [];
+/** Looks over the ground the next `spawnFauna` at a place will ask about, a spot at a time. Every answer is kept, so this decides nothing. */
+export function* scoutFauna(world: WorldModel, seed: string, x: number, y: number): Generator<void, void> {
+  for (const block of faunaBlocks(x, y)) {
+    if (spawned.get(world)?.has(block.key)) continue;
+    for (const { px, py, edge } of wildSpots(world, seed, block)) {
+      if (!world.blocked(px, py, "outside")) habitatTagsAt(world, px, py, edge);
+      yield;
+    }
+  }
+}
+
+/** Where the dice put a species in a block, before the ground has its say. */
+function* wildSpots(world: WorldModel, seed: string, { cx, cy, key: k }: { cx: number; cy: number; key: string }) {
   const setting = (
     world.geography?.packAt(cx * 64 + 32, cy * 64 + 32) ?? world.pack
   ).setting;
-  if (!setting?.environment) return groups;
+  if (!setting?.environment) return;
   // Herding as a share of how people here live: where it is most of it,
   // the country round a settlement is full of stock.
   const shares = subsistenceFor(setting)?.shares;
@@ -234,63 +245,70 @@ function wildBlock(world: WorldModel, seed: string, { cx, cy, key: k }: { cx: nu
       // fallow and waste were grazed, and its radius takes them all in.
       if (ranging && d > 70) continue;
       if (present >= chance(best, d)) continue;
-      if (world.blocked(px, py, "outside") || world.protectedCell?.(px, py)) continue;
-      const tags = habitatTagsAt(world, px, py, edge);
-      if (ranging && tags.has("field")) continue;
-      if (present >= chance(suitability(p, tags), d)) continue;
-      const members = placeMembers(
+      yield { p, i, px, py, ranging, edge, takes: (tags: Set<HabitatTag>) => present < chance(suitability(p, tags), d) };
+    }
+  }
+}
+
+function wildBlock(world: WorldModel, seed: string, block: { cx: number; cy: number; key: string }) {
+  const groups: FaunaGroup[] = [], { cx, cy, key: k } = block;
+  for (const { p, i, px, py, ranging, edge, takes } of wildSpots(world, seed, block)) {
+    if (world.blocked(px, py, "outside") || world.protectedCell?.(px, py)) continue;
+    const tags = habitatTagsAt(world, px, py, edge);
+    if (ranging && tags.has("field")) continue;
+    if (!takes(tags)) continue;
+    const members = placeMembers(
+      world,
+      seed,
+      `${k}:${p.id}:${i}`,
+      p,
+      px,
+      py,
+    );
+    if (!members.length) continue;
+    const bird = p.locomotion === "ground-and-flight";
+    groups.push({
+      id: `fauna-${p.id}-${cx}-${cy}-${i}`,
+      speciesId: p.id,
+      members,
+      pos: { x: px, y: py, space: "outside" },
+      home: { x: px, y: py, space: "outside" },
+      homeRadius: bird ? 10 : p.cohesionRadius * 3,
+      state: bird ? "perch" : ranging && p.art.graze ? "graze" : "idle",
+      nextDecisionAt: 0,
+      stride: 0,
+      since: 0,
+    });
+    // Young keep to the adults: a colony of kits with no doe is wrong.
+    const young = p.young && faunaProfile(p.young.id);
+    if (
+      young &&
+      random(seed, "fauna", k, p.id, i, "young") < p.young!.chance
+    ) {
+      const yx = px + 2,
+        yy = py + 1;
+      const kits = placeMembers(
         world,
         seed,
-        `${k}:${p.id}:${i}`,
-        p,
-        px,
-        py,
+        `${k}:${young.id}:${i}`,
+        young,
+        yx,
+        yy,
       );
-      if (!members.length) continue;
-      const bird = p.locomotion === "ground-and-flight";
-      groups.push({
-        id: `fauna-${p.id}-${cx}-${cy}-${i}`,
-        speciesId: p.id,
-        members,
-        pos: { x: px, y: py, space: "outside" },
-        home: { x: px, y: py, space: "outside" },
-        homeRadius: bird ? 10 : p.cohesionRadius * 3,
-        state: bird ? "perch" : ranging && p.art.graze ? "graze" : "idle",
-        nextDecisionAt: 0,
-        stride: 0,
-        since: 0,
-      });
-      // Young keep to the adults: a colony of kits with no doe is wrong.
-      const young = p.young && faunaProfile(p.young.id);
-      if (
-        young &&
-        random(seed, "fauna", k, p.id, i, "young") < p.young!.chance
-      ) {
-        const yx = px + 2,
-          yy = py + 1;
-        const kits = placeMembers(
-          world,
-          seed,
-          `${k}:${young.id}:${i}`,
-          young,
-          yx,
-          yy,
-        );
-        if (kits.length)
-          groups.push({
-            id: `fauna-${young.id}-${cx}-${cy}-${i}`,
-            speciesId: young.id,
-            members: kits,
-            pos: { x: yx, y: yy, space: "outside" },
-            home: { x: px, y: py, space: "outside" },
-            homeRadius: young.cohesionRadius * 2,
-            follows: `fauna-${p.id}-${cx}-${cy}-${i}`,
-            state: "idle",
-            nextDecisionAt: 0,
-            stride: 0,
-            since: 0,
-          });
-      }
+      if (kits.length)
+        groups.push({
+          id: `fauna-${young.id}-${cx}-${cy}-${i}`,
+          speciesId: young.id,
+          members: kits,
+          pos: { x: yx, y: yy, space: "outside" },
+          home: { x: px, y: py, space: "outside" },
+          homeRadius: young.cohesionRadius * 2,
+          follows: `fauna-${p.id}-${cx}-${cy}-${i}`,
+          state: "idle",
+          nextDecisionAt: 0,
+          stride: 0,
+          since: 0,
+        });
     }
   }
   return groups;

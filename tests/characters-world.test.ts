@@ -214,6 +214,20 @@ it("bounds retained textures while keeping the frame currently displayed", () =>
   expect(scene.textures.remove).not.toHaveBeenCalledWith(pinned);
 });
 
+it("evicts the least recently shown unpinned frame even when it was created later", () => {
+  vi.stubGlobal("Worker", undefined);
+  (characters as unknown as { limit: number }).limit = 3;
+  const first = characters.frame(actor, "walk", 0);
+  scene.time.now++;
+  const second = characters.frame(actor, "walk", 1);
+  scene.time.now++;
+  expect(characters.frame(actor, "walk", 0)).toBe(first);
+  characters.frame(actor, "walk", 2);
+  characters.frame(actor, "walk", 3);
+  expect(scene.textures.remove).toHaveBeenCalledWith(second);
+  expect(scene.textures.remove).not.toHaveBeenCalledWith(first);
+});
+
 it("bounds queued work and discards results after scene destruction", () => {
   for (let i = 0; i < 200; i++) characters.frame({ ...actor, facing: i }, "walk", 0);
   const queued = (characters as unknown as { pending: Map<string, unknown> }).pending;

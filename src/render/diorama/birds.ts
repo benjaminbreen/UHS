@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { coatRoles } from "../../content/fauna";
-import { ball, Build, cone, join, part, sweep, tube, type Station } from "./clay";
+import { ball, Build, cone, join, part, skinned, sweep, tube, type Station } from "./clay";
 import { hash, toy } from "./pixels";
 import { coat, cord, shares, TAU, V, YAW, type Creature, type Doing } from "./quads";
 
@@ -59,16 +59,17 @@ const none = () => Object.fromEntries(PARTS.map((q) => [q, 0])) as Body, ease = 
 
 export class Bird implements Creature {
   readonly group = new THREE.Group();
-  private bones: THREE.Bone[]; private m: Mould; private now = none(); private rate = none();
+  private bones: THREE.Bone[]; private m: Mould; private now = none(); private rate = none(); private want = none();
   private at = V(NaN, 0, 0); private yaw = NaN; private speed = 0; private stride = 0; private beat = 0; private high = 0; private bank = 0;
   seen = 0;
   constructor(readonly species: string, key: string, private seed: number) {
     const id = `${key}:${/chicken|rooster/.test(species) ? seed % 3 : 0}`; let m = moulds.get(id); if (!m) moulds.set(id, (m = bird(species, id))); this.m = m;
     this.bones = m.rest.map(() => new THREE.Bone()); m.rest.forEach(([x, y, z, p], i) => { const q = p < 0 ? [0, 0, 0] : m.rest[p]; this.bones[i].position.set(x - q[0], y - q[1], z - q[2]); if (p >= 0) this.bones[p].add(this.bones[i]); });
-    const mesh = new THREE.SkinnedMesh(m.geo, coat()); mesh.add(this.bones[ROOT]); mesh.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton(this.bones)); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; this.group.add(mesh);
+    this.group.add(skinned(m.geo, coat(), this.bones));
   }
   update(o: Doing) {
-    const { x, y, z, t, dt, scale, state } = o, { plan: p, legs } = this.m, n = this.now, w = none(), s = this.seed, up = o.up ?? 0;
+    const { x, y, z, t, dt, scale, state } = o, { plan: p, legs } = this.m, n = this.now, w = this.want, s = this.seed, up = o.up ?? 0;
+    for (const k of PARTS) w[k] = 0;
     if (Number.isNaN(this.at.x)) this.at.set(x, y, z);
     const dx = x - this.at.x, dz = z - this.at.z, step = Math.hypot(dx, dz), v = dt > 0 && step < 3 ? step / dt : 0; this.speed += (v - this.speed) * (1 - Math.exp(-dt * 9)); this.at.set(x, y, z);
     const goal = step > 0.004 && this.speed > 0.3 ? Math.atan2(dx, dz) : (YAW[o.facing] ?? 0); if (Number.isNaN(this.yaw)) this.yaw = goal; const off = Math.atan2(Math.sin(goal - this.yaw), Math.cos(goal - this.yaw)); this.yaw += off * (1 - Math.exp(-dt * 7));
@@ -103,11 +104,11 @@ export class Bird implements Creature {
     b[NECK].rotation.set(n.neck, n.turn * 0.35, 0); b[HEAD].rotation.set(n.nod, n.turn * 0.65, n.tip); b[JAW].rotation.x = Math.max(0, n.jaw) * 0.45; b[TAIL].rotation.set(-n.fan * 0.25, n.tail, 0); b[TAIL].scale.set(1 + Math.max(0, n.fan) * 0.7, 1, 1); b[CREST].rotation.x = Math.sin(this.beat * 0.5) * 0.05 * open - n.nod * 0.15;
     b[LIDS].scale.setScalar(n.lids > 0.4 ? 1 : 0.001); const fold = open > 0.12 ? 0.001 : 1; b[FOLD_L].scale.setScalar(fold); b[FOLD_R].scale.setScalar(fold);
     for (const [i, s] of [[WING, 1], [WING + 2, -1]]) { b[i].scale.set(wide, wide, wide); b[i].rotation.set(0.1 + flap * 0.12, s * (1 - open) * 0.8, s * (0.18 + flap * up) * open); b[i + 1].rotation.set(0, s * (Math.max(0, -Math.cos(this.beat)) * 0.35), s * late * up * 0.8 * open); }
-    const turn = new THREE.Quaternion().setFromEuler(b[ROOT].rotation), back = turn.clone().invert();
+    const turn = b[ROOT].quaternion, back = turn.clone().invert();
     for (const [i, x, y, z] of [[0, n.lx, n.ly, n.lz], [1, n.rx, n.ry, n.rz]]) {
       const B = LEGS + i * 3, A = rest[B][1] - rest[B + 1][1], C = rest[B + 1][1] - rest[B + 2][1], hip = V(rest[B][0], rest[B][1] - rest[ROOT][1], rest[B][2]).applyQuaternion(turn).add(b[ROOT].position), way = V(rest[B + 2][0] + x, foot + Math.max(-0.002, y), rest[B + 2][2] + z).sub(hip), d = Math.max(0.02 * legs + Math.abs(A - C), Math.min(A + C - 1e-4, way.length())); way.normalize();
       const X = V(0, 0.2, 1).cross(way).normalize(), lift = Math.acos(Math.max(-1, Math.min(1, (A * A + d * d - C * C) / (2 * A * d)))), knee = Math.PI - Math.acos(Math.max(-1, Math.min(1, (A * A + C * C - d * d) / (2 * A * C)))), Y = way.applyAxisAngle(X, lift).negate(), q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, X.clone().cross(Y)));
-      b[B].quaternion.copy(back).multiply(q); b[B + 1].rotation.x = -knee; q.multiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), -knee)).invert(); b[B + 2].quaternion.copy(q).multiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), y > legs * 0.12 ? 0.9 : 0));
+      b[B].quaternion.multiplyQuaternions(back, q); b[B + 1].rotation.x = -knee; q.multiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), -knee)).invert(); b[B + 2].quaternion.multiplyQuaternions(q, new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), y > legs * 0.12 ? 0.9 : 0));
     }
   }
 }

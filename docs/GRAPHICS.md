@@ -82,18 +82,37 @@ more elaborate renderer.
 Settings → Visual style → Diorama draws the same world as a lit 3D model, in
 the manner of the 2019 *Link's Awakening* remake. `?style=diorama` turns it on
 for one visit. Players on the pixel style never download it: `App.tsx` imports
-`src/render/diorama/` only when it is chosen.
+`src/render/diorama/` only when it is chosen. In a development session add `&lightlab=on` to the
+Diorama URL to tune sun, fill, exposure, shadow strength, contact shade
+and grading live. These controls last until the view closes.
 
 Complexes (palaces, fairs, tombs, prisons), caves, sewers and ships' decks have
 no 3D version, nor does driving or cycling: there the view hands back to pixels.
 
-It is a view, not a second game. `WorldScene` keeps running and still decides
-everything on screen: movement, jumps, schedules, poses, sound, input. The
-diorama reads `WorldScene.stage()` once a frame and never writes to the world.
-While it is up the scene is `offstage`: it draws nothing, streams no 2D ground,
-and `WorldCharacters` records each pose instead of rasterising it. The arrival
-screen then waits for the model's own ground. When the picture goes back to
+`WorldScene` keeps running for movement, jumps, poses, sound and input. The
+diorama reads `WorldScene.stage()` and never writes to the world. Its
+`position(id)` gives tile coordinates and space, with wall, stair and other
+lift separate. Add half a tile on each axis to stand at the centre. The
+scene also supplies the guide, tap outcome, aim endpoint and conversation
+subject. The model projects them through its own camera.
+While the model is up the scene is `offstage`. It skips pixel ground and
+ordinary prop images. The same destinations carry the prop frame, light and
+movement. `WorldCharacters` records each pose and held item. Vehicles supply
+centres in tiles, already centred. Actor images still drive the camera,
+tweens, cues and combat. The player's jump survives a style switch.
+Small creatures, leaf litter and thieving monkeys
+belong to the 2D picture and stop with it. The arrival screen then waits for the
+model's own ground, and for the paints and shaders in `stock.ts`: add a new
+outdoor material there, or the first one met on a walk drops a frame. When the picture goes back to
 pixels the model stays up until the 2D ground is ready.
+
+An outdoor chunk owns its ground textures and joined meshes. A room owns
+its joined furniture and walls. On leaving, the last room stays hidden until
+its house leaves the scene, the layout changes on re-entry or another room
+takes its place. Removing a room or chunk releases its resources,
+leaving shared moulds and paints available. Switching worlds cancels unfinished
+chunks. Switching styles also releases the view's render targets and WebGL
+context after any pending shader compilation finishes.
 
 On foot, the player moves freely in the 3D view and not from tile to tile
 (`FreeWalk` in `src/render/free-walk.ts`, driven by `WorldScene.stroll`). The
@@ -133,8 +152,8 @@ routes and mounted travel.
 | `cloth.ts` | What people are made with: `sheet` for folded cloth, `strand` for straps and locks of hair, `dyed` for wardrobe colours, `pleats` and `folded` for how cloth hangs, and `WEAVES`, the patterns the `woven` material draws. `plain` tells the shader what each part is made of (`STUFFS`: linen, wool, silk, hide) and how soiled |
 | `held.ts` | What people carry. `ITEMS` has a model for each item by its icon id, tinted with that item's own two colours, and says how it is borne (`Bearing`); `heldLoad` does the same for a prop on the move |
 | `infant.ts`, `aids.ts` | A carried baby, its four moods and its tears; crutch, wheelchair and trolley, and how each injury changes a person's movement |
-| `glide.ts` | Where people and animals are between tiles. The scene shares each step's start and length (`steps` in `stage()`), and `Glide` carries them through it with a little weight; the sprites' own tweens start a frame late and round to pixels |
-| `people.ts`, `moves.ts`, `tools.ts` | People moving: joints, springs, skids, what trails after them, and what they carry kept upright as they go; `MOVES`, a movement for every pose, with `go` for travel on foot, strides measured by distance on the ground, `LEAPS` and `TOUCHES` for jumps and landings; and what each job puts in the hand |
+| `glide.ts` | Interpolates `position(id).step` for people and animals. Free walking already supplies the continuous centre. |
+| `people.ts`, `moves.ts`, `tools.ts` | `MOVES` supplies a movement for every pose. `go` uses ground speed and distance travelled to set the stride. `LEAPS` and `TOUCHES` handle jumps and landings. The model keeps carried tools upright. |
 | `beasts.ts`, `quads.ts`, `birds.ts`, `snakes.ts` | Animals: `plans` and `BIRDS` give each species its build, `coatRoles` its breed's colours |
 | `wild.ts`, `finds.ts`, `stirs.ts` | Birds, squirrels, frogs, lizards and bees; what hangs in a tree; and what is shaken loose by a bump or a blow |
 | `movers.ts` | What a vehicle's frame name shows and where. `motors.ts` has cars, `coaches.ts` trams and trains, `ships.ts` ships and boats; carts, cabs and cycles are its own. Measurements come from the sprites' own scripts |
@@ -143,11 +162,13 @@ routes and mounted travel.
 | `clay.ts`, `air.ts`, `marks.ts` | The shared material, weather and dust, name tags |
 | `sky.ts`, `sun.ts` | Light by the hour and weather, exposed for sunlit ground so shade stays dark; and drifting pools of sun, leaf flecks and shadows that soften with height, patched into three's own light chunks so every lit material has them |
 
-No 3D asset is stored. Buildings are modelled in code from the catalogue entry
+Buildings are modelled in code from the catalogue entry
 (`buildingModel`: family, wall, roof, storeys, plot), never from the sprite. The
-sprite and the model are separate drawings of one building, so a change to one
-does not reach the other. A new family is built by the first row it matches in
-`HUTS`, `HALLS`, `WORKSITES` or `MONUMENTS`, else as a house from `TRADITIONS`;
+sprite and the model share the building’s site and the choice to hang washing
+on a flat roof (`roofWashing`). Each draws it where it fits. Terraces reserve
+space for stairwells, tanks and vents before placing awnings and pottery.
+A new family is built by the first row it matches in `HUTS`, `HALLS`,
+`WORKSITES`, `MONUMENTS` or `BAZAARS`, else as a house from `TRADITIONS`;
 add a row when the result is wrong for its place or date. Anything slow goes in
 `Works.later`, so a palace is built over several frames.
 
@@ -158,9 +179,17 @@ its own sound. `MOVES` is typed by `CharacterPose`, so a new pose will not
 compile without a movement. `WorldScene.stage()` also passes what was bumped
 into, what people feel and say, and each animal's height off the ground.
 
-The view draws at most `PIXELS` pixels, less on a machine that falls behind.
-Ground is drawn paler and less saturated than what stands on it (the last lines
-of the ground shader), and exposure rises under cloud, so rain is grey and not dark.
+The view draws at most `PIXELS` pixels. A machine that falls behind goes down
+`GRADES`, edge smoothing first and then sharpness, and stays there for the day.
+People out of doors and in rooms are made at two thirds of a portrait's sides
+(`coarser` in `clay.ts`).
+Ground is drawn paler and less saturated than what stands on it. Brick varies
+by whole courses and individual bricks. On irregular paving, patches of stone
+at two scales break up the repeat in both colour and relief. Hour and
+weather set the sun, sky fill, colour of reflections and the balance of cool
+shadows and warm highlights. At night the grade deepens blues outside warm
+pools of light. Cloud softens the light and reduces saturation.
+Turning off tilt shift skips the lens blur and feeds the sharp picture to bloom.
 
 Z and C turn the camera an eighth of the way round, or steadily while held. V,
 or Free camera in Settings, lets it go: drag to move it, scroll to zoom,
@@ -174,13 +203,34 @@ Rooms stand open to the camera. Each side of a house is its own piece, and
 on them. Rooms the player is not in fall into shadow (`shared.uRoom`). People are
 drawn at `INDOORS` scale inside, to suit the furniture. Floors are the `FLOORS`
 in `swatch.ts`: unbroken, near-white and low in contrast, coloured by the room.
+Both views read the same furniture positions and states from `WorldScene`.
+In `interiors/room.ts`, `shopFixture` distinguishes a bakehouse oven or tannur
+from a steamer, metate or press. `wornTiles` traces routes from the entrance
+to the working edges of furniture. `workResidue` gives both views the
+position and colour of flour, clay, dye spills and soot. The workstation in
+`content/computers.ts` supplies the dyes used in a vat and on its drying
+rack. In a dye shop the wet work stands by the rack and the dry goods
+around the counter. Both views hang a split curtain over the back passage
+in cloth shops with shoji. The folds in `Maker.cloth` are five cross sections
+of linen suspended from four ties in Blender. The game fits them to each
+piece and weaves its pattern in the shader.
+The model uses the same oven shapes indoors and outdoors.
 
-Lamplight is a few lines in the shared shader (`clay.ts`), not `PointLight`s, which
-cost half the frame even unlit. Props take their colours from their sprites.
+The shared shader in `clay.ts` uses positive lamp strengths for warm flames
+and negative strengths for steady window light. One light casts shadows.
+In a room it shines from the main open window by day and from a lit fire
+or lamp at night, weakening with distance. Other lights add local colour.
+The key projects through up to four window openings onto floors, furniture
+and people. The cutaway hides frames while their shafts of light stay put.
+Closing the shutters stops both the shaft and the projected light. At night, door lanterns join the nearby
+lights that illuminate the street. Furniture and feet share one batch of
+contact shadows. Props take their colours from their sprites.
 
 The scene takes over again, in pixels, wherever there is no model yet: caves,
 sewers, mines, tombs, fairs and ship interiors, and at the wheel of a car or on
-a cycle. An error in the view also returns the player to the pixel style.
+a cycle. The handoff removes 3D input handlers, resets the steering bearing
+and hides the camera controls. Returning restores the model's orientation.
+A renderer failure or lost WebGL context returns the player to pixel style.
 
 Under the Classic interface the skin is `src/ui/diorama.css` and `DioramaHud.tsx`; see below for the New one.
 `tests/diorama.test.ts` checks that every garment, hat, pose, species, piece of
@@ -189,7 +239,7 @@ furniture, vehicle, town wall and building family still has a model, and that no
 ## Interface: Classic and New
 
 Settings → Interface chooses the layout, apart from the visual style, so either goes
-with pixels or the 3D view. Classic is the default. `?ui=new` or `?ui=classic` decides
+with pixels or the 3D view. New is the desktop default. `?ui=new` or `?ui=classic` decides
 it for one visit. Phones always have their own layout. Tablets wider than 1024px keep
 the desktop layout and add the thumb stick and buttons (`TOUCH_QUERY` in
 `src/runtime/device.ts`, `src/ui/touch-controls.css`); the buttons then stand in for
@@ -201,13 +251,15 @@ own, so a change to what they hold reaches both. Only the profile is laid out af
 
 | Part | Source |
 |---|---|
-| The corner: portrait, sky, hearts and signs; what is in hand | `PortraitBar.tsx` |
+| Folded corner with place, date, time, portrait, health, held item and shortcuts to Today, Inventory and Settings | `PortraitBar.tsx`, `App.tsx` |
 | A face or a standing figure, in pixels or modelled | `Likeness.tsx`; the 3D ones are drawn in `src/render/diorama/bust.ts`, a face once for each look |
 | The profile's five tabs. Q and E go through them and the figure turns an hour with each | `ProfileScreen.tsx`, laid out from what `CharacterPanel.tsx` works out for both |
 | Conversations, passing remarks and overheard readings | the same cards, on `Board` with `look="new"` |
-| The panel: Tab or the portrait folds it, and it is remembered. Picking something out unfolds it for as long as it is picked | `foldPanel` in `App.tsx` |
+| Tab from play enters the panel, then navigates. Escape folds it. Selecting something opens it temporarily. Both map buttons share one live map. | `foldPanel` and `dockMap` in `App.tsx` |
 | Prompts over what they act on. One leads (`leading` in `world-prompts.ts`); the rest are fainter | `WorldPrompts.tsx`, placed by `WorldScene.headOf` |
-| What fades while the player walks: the other prompts, the key hints and the bottom bar | `useWalkingMark` sets `data-walking` on the app |
+| While walking, secondary prompts leave pointer and keyboard navigation. Key hints and the bottom bar fade. | `useWalkingMark` sets `data-walking` on the app |
+| Escape closes the selected destination before the map. With Earth focused, arrows pan, + and − zoom and Enter selects the centre. | `MapModal.tsx`, `ArrivalMap.tsx` |
+| Settings, opening stories and the evening ledger scroll their content independently of the controls. | `App.tsx`, `PlotCard.tsx`, `EveningLedger.tsx` |
 
 `headOf` answers for whichever view is drawing: the 3D view sets `projector` while it is
 up. A `Verb` says what it acts on with `actor`, its command's target, or `over`; one that

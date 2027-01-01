@@ -44,6 +44,11 @@ Everything the player or an agent does is a `PlayerCommand` (`src/core/types.ts`
 
 The UI, the agent tools and replay all use this path. Do not mutate state from React, Phaser or a tool handler.
 
+`Engine.residentAt(actor, clock)` decides whether a resident is present and where.
+It samples an existing itinerary without advancing it. The scene and nearby prompts
+use the displayed clock. Observation and command validation use simulation time.
+`actorTile` rounds the same position for reach. Drawing limits only affect the picture.
+
 ## Determinism
 
 - Randomness comes from `random(seed, ...keys)` (`src/core/random.ts`) or `engine.rng(key)`. The counter is saved, and `stateHash` checks it.

@@ -591,7 +591,9 @@ export function PlotCard({ runtime, card, look: dress, fresh, solid = false, onL
   useEffect(() => {
     if (withdrawnRef.current) return;
     const previous = document.activeElement as HTMLElement | null;
-    (begin.current ?? section.current)?.focus({ preventScroll: true });
+    const page = reader.current;
+    const start = fresh && page && page.scrollHeight > page.clientHeight ? page : begin.current ?? section.current;
+    start?.focus({ preventScroll: true });
     onLook(card.focus ?? card.speaker);
     return () => {
       const active = document.activeElement;
@@ -626,9 +628,9 @@ export function PlotCard({ runtime, card, look: dress, fresh, solid = false, onL
         const active = document.activeElement as HTMLElement | null;
         if (!active || !section.current.contains(active) || active === section.current) {
           e.preventDefault();
-          (e.shiftKey ? last : first).focus({ preventScroll: true });
-        } else if (e.shiftKey && active === first) { e.preventDefault(); last.focus({ preventScroll: true }); }
-        else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus({ preventScroll: true }); }
+          (e.shiftKey ? last : first).focus({ preventScroll: !fresh });
+        } else if (e.shiftKey && active === first) { e.preventDefault(); last.focus({ preventScroll: !fresh }); }
+        else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus({ preventScroll: !fresh }); }
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -789,6 +791,7 @@ export function PlotCard({ runtime, card, look: dress, fresh, solid = false, onL
   return createPortal(
     <div
       className="plot-veil"
+      data-interface={fresh ? "new" : undefined}
       data-modal="true"
       data-look={dress}
       style={colours}
@@ -800,7 +803,7 @@ export function PlotCard({ runtime, card, look: dress, fresh, solid = false, onL
         {dress === "framed" ? (
           <Frame>
             <i className="plot-band" aria-hidden="true" />
-            <div ref={reader} className="plot-reader">
+            <div ref={reader} className="plot-reader" tabIndex={fresh ? 0 : undefined}>
               {emblem}
               <div className="plot-copy">
                 <header className="plot-head">
@@ -822,16 +825,16 @@ export function PlotCard({ runtime, card, look: dress, fresh, solid = false, onL
             <i className="plot-band" aria-hidden="true" />
           </Frame>
         ) : (
-          <div className="plot-frame plot-old">
+          <div ref={fresh ? reader : undefined} className="plot-frame plot-old" tabIndex={fresh ? 0 : undefined}>
             {emblem}
             {place && <small className="plot-where">{place}</small>}
             <Wordmark text={card.title} />
             {text}
             {card.aim && <div className="plot-aim"><small>What you must do</small><Goal aim={card.aim} due={plot?.words.due} /></div>}
             <div className="plot-actions">{choices}</div>
+            {asked && <Ask runtime={runtime} asked={asked} />}
           </div>
         )}
-        {dress !== "framed" && asked && <Ask runtime={runtime} asked={asked} />}
       </section>
     </div>, document.body,
   );

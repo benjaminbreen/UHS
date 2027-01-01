@@ -181,7 +181,12 @@ export class LifeBook {
     this.ensureStore();
     if (!this.live) { for (const j of [...this.jobs.values()]) if (!j.settled) void this.settle(j, localLife(j.outline), this.epoch); this.queue = []; }
     void this.hydrate(this.epoch);
-    this.unsubRuntime = this.runtime.subscribe(() => this.prime());
+    // Not on every step: reading who is about means working out the whole view.
+    this.unsubRuntime = this.runtime.subscribe(() => {
+      const picked = this.runtime.selected;
+      if (picked && picked !== this.picked) this.prime(); else this.primeSoon();
+      this.picked = picked;
+    });
     this.prime(); this.pump();
     return () => { if (this.startToken === token) { this.started = false; this.unsubRuntime?.(); this.unsubRuntime = undefined; } };
   }
@@ -269,7 +274,12 @@ export class LifeBook {
     for (const [k, r] of this.records) if (!r.temporary) { this.records.set(k, makeRecord(r.outline, r.story, true)); changed = true; }
     if (changed) this.notify();
   }
-  private prime() {
+  private picked?: string;
+  private primeTimer?: ReturnType<typeof setTimeout>;
+  private primeSoon() { this.primeTimer ??= setTimeout(() => { this.primeTimer = undefined; this.prime(4); }, 250); }
+  /** `ms` is how long it may take over people not met before; the rest wait their turn. */
+  private prime(ms = Infinity) {
+    const by = performance.now() + ms;
     if (!this.started || this.disposed || this.runtime.timeTravelLocked || this.runtime.timeVisualClock !== undefined || this.runtime.journey?.busy || this.runtime.replay) return;
     const snap = this.runtime.getSnapshot(), sel = this.runtime.selected ?? snap.selection?.id;
     const seen = new Set(snap.observation.actors.filter(a => a.kind === "human").map(a => a.id));
@@ -280,6 +290,7 @@ export class LifeBook {
     for (const actor of visible) {
       const key = this.personKey(actor), hit = this.records.get(key);
       if (hit) { if (!hit.story && actor.id === sel) this.prioritize(key); continue; }
+      if (performance.now() > by) { this.primeSoon(); break; }
       const outline = lifeOutline(this.runtime, actor);
       if (!this.live) {
         const story = localLife(outline);

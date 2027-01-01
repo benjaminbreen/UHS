@@ -1,11 +1,14 @@
 import type Phaser from "phaser";
 import * as THREE from "three";
 import type { Place } from "../../core/types";
-import type { WorldScene } from "../WorldScene";
+import { open, mark } from "../perf-switches";
+import type { StagePosition, WorldScene } from "../WorldScene";
 import { LAMPS, lampUniforms, shared, studio } from "./clay";
-import { pools, skylight } from "./sun";
+import { keyLight, pools, reflection, skylight, windows } from "./sun";
 import { paintWith } from "./swatch";
-import { buildGround, CHUNK, depthInto, elevation, layAt, patch, sandColour, surfaceHeight, swardOf, TIER, turfColour, WATERLINE } from "./ground";
+import { layPavings, pavings } from "./pavings";
+import { stock } from "./stock";
+import { buildGround, CHUNK, depthInto, disposeChunk, elevation, layAt, patch, sandColour, surfaceHeight, swardOf, TIER, turfColour, WATERLINE } from "./ground";
 import { surfUniforms, waterTint, waterUniforms } from "./water";
 import { Stir, type Mover } from "./stir";
 import { Finds } from "./finds";
@@ -24,18 +27,18 @@ import { strew } from "./shores";
 import { house, siteOf } from "./buildings";
 import { lampLit } from "./kit";
 import { Marks } from "./marks";
-import { mover, MOVER, type Mover as Ride } from "./movers";
+import { mover, type Mover as Ride } from "./movers";
 import { Person } from "./people";
 import { dress, Press, type Garden } from "./plants";
 import { seedOf } from "./pixels";
-import { hourLight } from "./sky";
-import { buildRoom, INDOORS, sink, stand, sunbeam, sunpool, windowGlass, type Room } from "./rooms";
+import { hourLight, type Hour } from "./sky";
+import { buildRoom, INDOORS, sink, updateStand, sunbeam, windowGlass, type Room } from "./rooms";
 import { plump } from "./solids";
 import { flame, lampGlass, thing } from "./things";
 import { chips, jolt, labour, sheds } from "./stirs";
 import { buildStreets } from "./streets";
 import { tramStyle } from "../../content/settlements/streets/trams";
-import { wallPiece, type WallPart } from "./walls";
+import { walkHeight, wallPiece, type WallPart } from "./walls";
 import { Wild } from "./wild";
 
 /** Pixels the 2D scene lifts a sprite by for one altitude step. */
@@ -44,12 +47,15 @@ const RISE = 20;
 const BURNS = /brazier|hearth|council-fire|long-fire|fire-basket|oven|stove|tannur|oil-drum/;
 /** The most pixels drawn: past this a sharper picture costs more than it shows. */
 const PIXELS = 2.1e6;
-const CREAM = new THREE.Color("#fff0d2"), PALE = new THREE.Color("#ffeedd");
+/** Samples to an edge and share of the pixels, dearest first. Smoothing goes before sharpness: it costs a third of the frame. */
+const GRADES = [[2, 1], [0, 1], [0, 0.87], [0, 0.75], [0, 0.65]] as const;
+/** The grade this machine settled at and the day it did, so that it is found once and not on every visit. */
+const GRADE_KEY = "uhs-diorama-grade", today = () => Math.floor(Date.now() / 864e5);
+const kept = () => { try { const [g, d] = (localStorage.getItem(GRADE_KEY) ?? "").split("@").map(Number); return d === today() && GRADES[g] ? g : 0; } catch { return 0; } };
+const UP = new THREE.Vector3(0, 1, 0), WHITE = new THREE.Color(), CREAM = new THREE.Color("#ffefd7"), PALE = new THREE.Color("#fff3e6");
 /** An eighth of a turn: steering goes eight ways, so the camera rests on eighths. */
 const EIGHTH = Math.PI / 4;
 const COMPASS = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
-/** What an image shows: its frame, or for a painted canvas its texture. */
-const drawnAs = (o: Phaser.GameObjects.Image) => (o.frame?.name === "__BASE" ? o.texture.key : o.frame?.name ?? "");
 type Chunk = { group: THREE.Group; stamp: string };
 type Prop = { group: THREE.Group; name: string; x: number; y: number; light?: THREE.Vector3; seen: number; tall: number; at: THREE.Vector3; /** Rocking since something hit it, or swinging in the wind if it hangs. */ rock: { x: number; z: number; vx: number; vz: number }; flames: THREE.Object3D[]; hangs: boolean; firm: boolean };
 const looks = new WeakMap<object, string>();
@@ -69,7 +75,7 @@ export class Diorama {
   private fill = new THREE.HemisphereLight();
   private back = new THREE.DirectionalLight("#c9e2ff", 0);
   /** What shiny things reflect, in a room and under the sky. */
-  private shine: Record<"in" | "out", THREE.Texture>;
+  private shine: Record<"in" | "out", THREE.WebGLRenderTarget>;
   private chunks = new Map<string, Chunk>();
   private sprites = new Map<string, Pixels | undefined>();
   private model?: unknown;
@@ -77,10 +83,10 @@ export class Diorama {
   private last = performance.now();
   private size = "";
   /** How much of the full sharpness this machine has earned, and is drawn at now. */
-  private most = 1;
-  private share = 1;
-  private raised = false;
-  private calm = 0;
+  private grade = kept();
+  private light = { sun: 1, fill: 1, exposure: 1, shadow: 1, shade: 1, grade: 1 };
+  /** Seconds since the scene opened. */
+  private open = 0;
   private slow = 0;
   private off: (() => void)[] = [];
   private people = new Map<string, Person>();
@@ -99,13 +105,14 @@ export class Diorama {
   private smudges: Smudges;
   private wild: Wild;
   private finds: Finds;
-  private movers = new Map<Phaser.GameObjects.Image, { group: THREE.Group; name: string; m: Ride; team: { who: Creature; ahead: number; side: number }[]; fresh: boolean }>();
+  private movers = new Map<string, { group: THREE.Group; x: number; z: number; flip: boolean; seen: number; name: string; m: Ride; team: { who: Creature; ahead: number; side: number }[]; fresh: boolean }>();
   private mounts = new Map<string, Creature>();
-  private away = false;
+  private handBack?: () => void;
   /** The 2D scene is wanted, whether or not it is ready to be shown. */
   private called = false;
   private calledAt = 0;
-  private room?: Room & { space: string; /** The one of its rooms the player is in. */ now?: number };
+  private lastRoom?: Room & { space: string };
+  private get room() { return this.lastRoom?.group.visible ? this.lastRoom : undefined; }
   private tick = 0;
   private budget = 0;
   /** Tilt-shift, from the player's own setting. */
@@ -125,11 +132,11 @@ export class Diorama {
     // Drawn every other frame: half the cost, and nobody sees a shadow's thirtieth of a second.
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.info.autoReset = false;
+    Object.assign(this.canvas, { rendererInfo: this.renderer.info });
+    // Asking whether a shader compiled waits for it to.
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.canvas.className = "diorama-canvas";
     Object.assign(this.canvas.style, { position: "absolute", inset: "0", width: "100%", height: "100%", pointerEvents: "none" });
-    holder.insertBefore(this.canvas, game);
-    game.style.opacity = "0";
-    this.off.push(() => { game.style.opacity = ""; this.canvas.remove(); });
     this.lens = new Lens(this.renderer);
     this.shine = { in: studio(this.renderer), out: skylight(this.renderer) };
     this.world.background = new THREE.Color("#8fc3e8");
@@ -139,31 +146,41 @@ export class Diorama {
     this.sun.shadow.normalBias = 0.035;
     this.sun.shadow.radius = 3.4;
     this.world.add(this.sun, this.sun.target, this.fill, this.back, this.back.target);
-    paintWith(this.renderer);
+    this.off.push(paintWith(this.renderer));
     this.air = new Air(this.world);
-    this.marks = new Marks(this.world, holder);
     this.stir = new Stir(this.renderer);
     this.life = new Life(this.world, this.air, this.stir);
     this.prints = new Prints(this.world);
     this.smudges = new Smudges(this.world);
     this.wild = new Wild(this.world, this.air, this.stir);
     this.finds = new Finds(this.world, this.air);
-    this.off.push(() => { this.air.dispose(); this.marks.dispose(); this.stir.dispose(); this.life.dispose(); this.prints.dispose(); this.smudges.dispose(); this.wild.dispose(); this.finds.clear(); });
-    const cameras = scene.cameras as unknown as { getVisibleChildren(c: unknown[], cam: unknown): unknown[] }, visible = cameras.getVisibleChildren;
-    cameras.getVisibleChildren = (c, cam) => (this.away ? visible.call(cameras, c, cam) : []);
-    this.off.push(() => { cameras.getVisibleChildren = visible; });
-    this.scene.projector = this.headOf;
-    this.off.push(() => { this.scene.projector = undefined; });
-    // First, so that a drag begun on a house moves the camera and does not choose the house.
-    this.steer(holder);
-    this.listen(holder);
-    this.off.push(() => { scene.bearing = 0; });
     scene.setOffstage(true);
+    this.marks = new Marks(this.world, holder);
+    holder.insertBefore(this.canvas, game);
+    game.style.opacity = "0";
+    this.off.push(() => { this.handBack?.(); game.style.opacity = ""; this.canvas.remove(); });
+    this.off.push(() => { this.air.dispose(); this.marks.dispose(); this.stir.dispose(); this.life.dispose(); this.prints.dispose(); this.smudges.dispose(); this.wild.dispose(); this.finds.dispose(); });
+    const cameras = scene.cameras as unknown as { getVisibleChildren(c: unknown[], cam: unknown): unknown[] }, visible = cameras.getVisibleChildren;
+    cameras.getVisibleChildren = (c, cam) => (this.called ? visible.call(cameras, c, cam) : []);
+    this.off.push(() => { cameras.getVisibleChildren = visible; });
+    this.takeOver();
+    if (import.meta.env.DEV && new URLSearchParams(location.search).get("lightlab") === "on") {
+      void import("three/addons/libs/lil-gui.module.min.js").then(({ GUI }) => {
+        if (!this.off.length) return;
+        const panel = new GUI({ title: "Diorama lighting" });
+        for (const k of Object.keys(this.light) as (keyof typeof this.light)[]) panel.add(this.light, k, 0, k === "shade" ? 1 : 2, 0.01);
+        panel.add({ reset: () => panel.reset() }, "reset");
+        this.off.push(() => panel.destroy());
+      });
+    }
     // An error thrown here would stop the game's own loop, so the view gives up instead.
+    const fail = (error: unknown) => { console.error("Diorama view stopped:", error); this.dispose(); this.onFail?.(error); };
     const frame = () => {
       try { this.frame(); }
-      catch (error) { console.error("Diorama view stopped:", error); this.dispose(); this.onFail?.(error); }
+      catch (error) { fail(error); }
     };
+    this.canvas.addEventListener("webglcontextlost", fail);
+    this.off.push(() => this.canvas.removeEventListener("webglcontextlost", fail));
     // After the scene's own post-render work, which measures the time left to it from the start of the frame.
     scene.game.events.on("postrender", frame);
     this.off.push(() => scene.game.events.off("postrender", frame));
@@ -180,44 +197,52 @@ export class Diorama {
     this.sprites.set(name, p);
     return p;
   };
-  /** Where a 2D sprite stands on the model. */
-  private spot(image: { x: number; y: number }, lift: number, out: THREE.Vector3) {
-    const st = this.st, e = st.runtime.engine, x = image.x / 16;
-    let z = (image.y + lift) / 16;
-    if (e.state.player.pos.space !== "outside") return out.set(x, 0, z - 0.42);
-    const sample = e.world.topography;
-    if (!sample) return out.set(x, 0, z - 0.42);
-    const base = z;
-    for (let i = 0; i < 3; i++) z = base + (elevation(sample, x, z - 0.05) / TIER) * (RISE / 16);
-    return out.set(x, surfaceHeight(sample, x, z - 0.42), z - 0.42);
+  private walkway(x: number, y: number, wall?: StagePosition["wall"]) {
+    const e = this.st.runtime.engine;
+    if (wall === undefined) {
+      wall = e.stairAt(x, y)?.step ?? e.walkAt(x, y);
+      if (wall === undefined || (typeof wall !== "number" && wall.kind === "gate" && !e.onWall())) return 0;
+    }
+    const frame = typeof wall !== "number" && wall.kind !== "wall"
+      ? this.walls.get(`${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)}`)?.find((q) => q.x === x && q.y === y && q.frame.startsWith(wall.kind))?.frame
+      : undefined;
+    return walkHeight(wall, frame);
   }
-
-  private glides = new Map<string, Glide>();
+  private glides = new Map<string, Glide & { ground?: { x: number; z: number; clock: number; revision: number; y: number; wet: number; slope?: THREE.Vector3 } }>();
   /** Where a figure is, carried smoothly from step to step. */
-  private travel(id: string, image: { x: number; y: number }, lift: number, now: number, dt: number, out: THREE.Vector3) {
-    this.spot(image, lift, out);
+  private travel(id: string, pos: StagePosition, dt: number, out: THREE.Vector3) {
     let g = this.glides.get(id);
-    if (!g) this.glides.set(id, (g = new Glide()));
-    const topo = this.st.runtime.engine.state.player.pos.space === "outside" && this.st.runtime.engine.world.topography;
-    if (id === "player" && this.st.walk) g.place(this.st.walk, out.x, out.z, now, dt); else g.follow(this.st.steps.get(id), out.x, out.z, now, dt, this.people.get(id)?.grip);
-    out.set(g.x, topo ? surfaceHeight(topo, g.x, g.z) : out.y, g.z);
+    if (!g || g.space !== pos.space) this.glides.set(id, (g = new Glide(pos.space)));
+    if (id === "player" && this.st.walk) g.place(this.st.walk, this.last, dt);
+    else g.follow(pos, this.last, dt, this.people.get(id)?.grip);
+    const { world, state } = this.st.runtime.engine, topo = pos.space === "outside" && world.topography;
+    const { x, z, ground } = g, { clock, revision } = state;
+    if (topo && (!ground || ground.x !== x || ground.z !== z || ground.clock !== clock || ground.revision !== revision))
+      g.ground = { x, z, clock, revision, y: surfaceHeight(topo, x, z), wet: depthInto(topo, x, z) };
+    out.set(x, topo && pos.wall !== undefined ? elevation(topo, x, z) + this.walkway(pos.x, pos.y, pos.wall) : g.ground?.y ?? 0, z);
     return g;
   }
 
   private frame() {
+    open();
     this.st = this.scene.stage();
     const st = this.st, rt = st.runtime, e = rt.engine, now = performance.now(), dt = Math.min(0.1, this.scene.game.loop.rawDelta / 1000);
     this.last = now;
-    this.fit();
-    const player = st.entities.get("player");
-    if (!player) return;
-    if (this.stepAside()) return;
     if (this.model !== e.world) this.reset(e.world);
+    if (this.stepAside()) return;
+    this.fit();
+    const player = st.position("player");
+    if (player?.space !== e.state.player.pos.space) {
+      delete this.canvas.dataset.presented;
+      return;
+    }
     const indoors = e.state.player.pos.space !== "outside";
-    this.travel("player", player, (player.getData("arcLift") as number) || 0, now, dt, this.hero);
+    this.travel("player", player, dt, this.hero);
+    this.hero.y += player.lift ?? 0;
     this.swing(dt, dt > 0 && this.stood.distanceTo(this.hero) > dt * 0.5);
     const zoom = rt.zoom, tall = Math.max(4.5, Math.min(44, (24.5 / zoom ** 0.92) * this.wide));
-    const shot: Shot = { x: this.hero.x, y: indoors ? 0 : elevation(e.world.topography!, this.hero.x, this.hero.z), z: this.hero.z, tall, pitch: Math.max(26, Math.min(84, 51.5 - Math.min(14, (zoom - 1) * 4.5) + this.tip)), yaw: this.yaw, pan: this.pan };
+    const shot: Shot = { x: this.hero.x, y: indoors || player.wall !== undefined || player.lift ? this.hero.y : elevation(e.world.topography!, this.hero.x, this.hero.z), z: this.hero.z, tall, pitch: Math.max(26, Math.min(84, 51.5 - Math.min(14, (zoom - 1) * 4.5) + this.tip)), yaw: this.yaw, pan: this.pan };
+    mark("model stage");
     this.enter(indoors ? e.state.player.pos.space : undefined);
     if (this.room) {
       // Indoors the picture is one room, held still while you are in it.
@@ -231,8 +256,8 @@ export class Diorama {
         const across = r.w * Math.abs(vz) + r.d * Math.abs(vx), deep = r.w * Math.abs(vx) + r.d * Math.abs(vz), p = (shot.pitch * Math.PI) / 180, m = 1.4, far = 1.3, near = 1;
         if (!this.free) shot.tall = Math.min(Math.max(9.5, deep * Math.sin(p) + 3.3 * Math.cos(p) + 2.4, (across + 2.6) / a), tall * 1.08);
         shot.frame = this.free ? undefined : { l: r.x + 1 - m - Math.max(0, vx) * far - Math.max(0, -vx) * near, r: r.x + r.w + 1 + m + Math.max(0, -vx) * far + Math.max(0, vx) * near, t: r.y + 1 - m - Math.max(0, vz) * far - Math.max(0, -vz) * near, b: r.y + r.d + 1 + m + Math.max(0, -vz) * far + Math.max(0, vz) * near };
-        this.room.now = this.room.layout.rooms.indexOf(r);
       }
+      this.room.now = r && !this.pan.length() ? this.room.layout.rooms.indexOf(r) : -1;
       // The light follows the player from room to room, and takes in the whole house when the camera is let go.
       const lit = shared.uRoom.value, k = 1 - Math.exp(-dt * 6), plan = this.room.layout.plan, to = r && !this.pan.length() ? [r.x + 0.7, r.y + 0.7, r.x + r.w + 1.3, r.y + r.d + 1.3] : [0, 0, plan.w + 2, plan.d + 2];
       if (lit.x < -1e4) lit.set(to[0], to[1], to[2], to[3]); else lit.set(lit.x + (to[0] - lit.x) * k, lit.y + (to[1] - lit.y) * k, lit.z + (to[2] - lit.z) * k, lit.w + (to[3] - lit.w) * k);
@@ -241,25 +266,31 @@ export class Diorama {
     const map = e.world.pack.setting?.playableMap?.size;
     if (!this.room) shared.uRoom.value.set(-1e5, -1e5, 1e5, 1e5);
     if (!indoors && map) shot.frame = { l: -map / 2, r: map / 2, t: -map / 2, b: map / 2 };
+    const subject = st.focus && this.people.get(st.focus.id);
+    if (subject && st.focus) shot.subject = { at: subject.group.position, conversation: st.focus.conversation };
     const seen = this.rig.update(this.lens.camera, shot, dt);
+    this.scene.bearing = (((this.rig.yaw / EIGHTH) % 8) + 8) % 8;
     shared.uView.value.set(Math.sin(this.rig.yaw), Math.cos(this.rig.yaw));
     this.tick++;
     const playable = this.begun && this.opened > 0;
     this.budget = now + 9;
-    // Ground missing from the picture is worth more of the frame than ground beyond it.
-    if (!indoors) { this.survey(seen); this.build(!playable ? 12 : this.gap() < this.span.reach ? 9 : 5); }
+    // What the frame has left, and more of it for ground missing from the picture than for ground beyond.
+    if (!indoors) { this.survey(seen); this.build(!playable ? 12 : Math.max(1.5, Math.min(this.gap() < this.lit ? 8 : 4, 9 - (now - this.scene.frameBegan)))); }
     // The arrival screen waits for ground to stand on, which here is the model's own.
-    if (!this.begun && this.gap() > 13) { const d = this.scene.game.canvas.dataset; this.begun = true; d.terrainPlayable = d.terrainReady = "true"; }
+    if (!this.begun) { const until = performance.now() + (this.gap() > 13 ? 12 : 0); do if (this.warming.next().done) { this.warm = true; break; } while (performance.now() < until); }
+    if (!this.begun && this.warm && this.gap() > 13) { const d = this.scene.game.canvas.dataset; this.begun = true; d.terrainPlayable = d.terrainReady = "true"; }
     for (const c of this.chunks.values()) c.group.visible = !indoors;
     for (const h of this.homes.values()) h.visible = !indoors;
-    this.tidy(now / 1000);
+    mark("model stream");
+    if (this.room) for (const s of this.room.stands) updateStand(this.room, s, this.st.roomProps?.[s.q.id] ?? s.q, now / 1000);
     this.furnish(now / 1000);
-    this.cast(now / 1000, dt);
+    this.cast(now / 1000, dt, player);
     this.answer(now / 1000, dt, indoors);
     this.smudge(indoors);
     this.traffic(dt);
-    this.relight(seen, indoors);
-    this.lamplight(now / 1000, indoors);
+    mark("model actors");
+    const dusk = hourLight((((rt.displayClock() / 3600) % 24) + 24) % 24, st.weather);
+    this.relight(seen, indoors, dusk, now / 1000);
     shared.uTime.value = now / 1000;
     shared.uHero.value.copy(this.hero);
     shared.uSnow.value = st.snow;
@@ -271,7 +302,6 @@ export class Diorama {
     this.air.update(dt, this.rig.look, seen, st.weather, indoors, shared.uWind.value, this.hanging(), (x, z) => { const topo = e.world.topography; return topo ? Math.max(surfaceHeight(topo, x, z), depthInto(topo, x, z) > 0 ? elevation(topo, x, z) - WATERLINE : -9) : 0; });
     this.prints.update(now / 1000, !indoors);
     if (!indoors) this.stir.update(this.hero.x, this.hero.z, this.stirring(dt), dt);
-    const dusk = hourLight((((rt.displayClock() / 3600) % 24) + 24) % 24, st.weather);
     if (e.world.topography) this.life.update(dt, now / 1000, { look: this.rig.look, hero: this.hero, topo: e.world.topography, season: st.season, dark: dusk.dark, rain: waterUniforms.uRain.value, snow: st.snow, mist: st.weather?.condition === "mist" ? 0.42 : 0, sky: dusk.sky, indoors });
     if (e.world.topography) this.stray(dt, now / 1000, dusk.dark, indoors);
     this.point(now / 1000);
@@ -281,11 +311,18 @@ export class Diorama {
     // Behind the arrival screen the model is only built, not drawn.
     if (!this.begun && this.tick > 2) return;
     this.lens.blur = this.blur ? (this.room ? 0.55 : 1) : 0;
+    mark("model atmosphere");
     this.fade(dt);
-    this.renderer.shadowMap.needsUpdate = this.tick % 2 === 0 || !this.sun.shadow.map;
+    this.renderer.shadowMap.needsUpdate ||= this.tick % 2 === 0 || !this.sun.shadow.map;
     this.renderer.info.reset();
-    this.lens.render(this.world, this.rig.focus, 1);
+    this.lens.render(this.world, this.rig.focus, this.light.shade);
+    mark("model render submit");
+    if (this.canvas.dataset.space !== player.space) this.canvas.dataset.space = player.space;
+    const presented = this.begun && this.lens.wipe === 1 && (indoors || !this.builder);
+    if (presented !== (this.canvas.dataset.presented === "true")) this.canvas.dataset.presented = String(presented);
     this.adapt(dt);
+    const left = 10 - (performance.now() - this.scene.frameBegan);
+    if (left > 1 && playable) this.scene.foresee(Math.min(3, left));
   }
   /** Pollen, spores, drifting leaves or ice dust: whatever the air of this country carries on a dry day. */
   private hanging() {
@@ -373,7 +410,7 @@ export class Diorama {
       r.vx += (-r.x * k - r.vx * c) * h; r.vz += ((lull - r.z) * k - r.vz * c) * h; r.x = Math.max(-0.4, Math.min(0.4, r.x + r.vx * h)); r.z = Math.max(-0.5, Math.min(0.5, r.z + r.vz * h));
       s.group.rotation.x = r.x; s.group.rotation.z = r.z; if (s.hangs) { const l = Math.max(0.8, s.tall * 0.8); s.group.position.set(s.at.x + Math.sin(r.z) * l, s.at.y + (1 - Math.cos(r.z)) * l, s.at.z); }
     }
-    for (const [id] of st.fires) { const s = this.sets.get(id); if (!s) continue; if (this.every(`ember${id}`, t, 0.16)) this.air.glow(s.at.x, s.at.y + 0.5, s.at.z, "#ff9a3c", { up: 1.7, spread: 0.35, fall: -0.4, life: 1, size: 0.018 }); if (this.every(`fire${id}`, t, 0.55)) this.air.smoke(s.at.x, s.at.y + 0.85, s.at.z, false, "#d9d2c8"); }
+    for (const [id, s] of this.sets) { if (st.positions.get(id)?.light !== "fire") continue; if (this.every(`ember${id}`, t, 0.16)) this.air.glow(s.at.x, s.at.y + 0.5, s.at.z, "#ff9a3c", { up: 1.7, spread: 0.35, fall: -0.4, life: 1, size: 0.018 }); if (this.every(`fire${id}`, t, 0.55)) this.air.smoke(s.at.x, s.at.y + 0.85, s.at.z, false, "#d9d2c8"); }
     if (!indoors) for (const [id, g] of this.homes) {
       for (const q of g.userData.turns as { o: THREE.Object3D; axis: "x" | "z"; speed: number }[]) q.o.rotation[q.axis] += q.speed * dt * (q.axis === "z" ? 0.4 + wind : 1);
       const vents = g.userData.vents as { at: THREE.Vector3; big: boolean }[]; if (!vents.length || Math.hypot(g.position.x - look.x, g.position.z - look.z) > 21) continue;
@@ -416,11 +453,18 @@ export class Diorama {
   private smudge(indoors: boolean) {
     const topo = indoors ? undefined : this.st.runtime.engine.world.topography, at = new THREE.Vector3(), slope = new THREE.Vector3(0, 1, 0), e = 0.2;
     this.smudges.begin();
-    for (const [list, size] of [[this.people, 1.25], [this.beasts, 1]] as const) for (const o of list.values()) {
-      const p = o.group.position; if (Math.abs(p.x - this.hero.x) > 20 || Math.abs(p.z - this.hero.z) > 18 || topo && depthInto(topo, p.x, p.z) > 0) continue;
-      const y = topo ? surfaceHeight(topo, p.x, p.z) : 0, up = Math.max(0, p.y - y); if (up > 2.4) continue;
-      if (topo) slope.set(surfaceHeight(topo, p.x - e, p.z) - surfaceHeight(topo, p.x + e, p.z), e * 2, surfaceHeight(topo, p.x, p.z - e) - surfaceHeight(topo, p.x, p.z + e)).normalize();
-      this.smudges.put(at.set(p.x, y + 0.02, p.z), slope, (o instanceof Person ? o.tall / 1.75 : (o.group.userData.spread ?? 0.5)) * size * (1 + up * 0.35), 0.85 / (1 + up * 2.2));
+    for (const [list, size] of [[this.people, 1.25], [this.beasts, 1]] as const) for (const [id, o] of list) {
+      const p = o.group.position, ground = this.glides.get(id)?.ground;
+      if (Math.abs(p.x - this.hero.x) > 20 || Math.abs(p.z - this.hero.z) > 18 || (ground?.wet ?? 0) > 0) continue;
+      const y = ground?.y ?? 0, up = Math.max(0, p.y - y); if (up > 2.4) continue;
+      if (topo && ground) ground.slope ??= new THREE.Vector3(surfaceHeight(topo, p.x - e, p.z) - surfaceHeight(topo, p.x + e, p.z), e * 2, surfaceHeight(topo, p.x, p.z - e) - surfaceHeight(topo, p.x, p.z + e)).normalize();
+      this.smudges.put(at.set(p.x, y + (indoors ? 0.05 : 0.02), p.z), ground?.slope ?? slope, (o instanceof Person ? o.tall / 1.75 : (o.group.userData.spread ?? 0.5)) * size * (1 + up * 0.35), 0.85 / (1 + up * 2.2));
+    }
+    if (this.room) for (const { q, group } of this.room.stands) {
+      if (!group.visible || q.wall || q.d < 1 || /^(rug|clutter|mat|prayer|door|ladder)$/.test(q.kind)) continue;
+      const p = group.position;
+      if (Math.abs(p.x - this.hero.x) > 20 || Math.abs(p.z - this.hero.z) > 18) continue;
+      this.smudges.put(at.set(p.x, 0.052, p.z), slope, q.w + 1, 0.86, q.d + 1);
     }
     this.smudges.end();
   }
@@ -454,31 +498,54 @@ export class Diorama {
     this.hidden += ((this.covered ? 1 : 0) - this.hidden) * (1 - Math.exp(-dt * 9));
     return this.hidden;
   }
-  /** Fewer pixels on a machine that cannot keep up, and back when it can. */
+  /** A lower grade on a machine that cannot keep up. Never back up: a change of smoothing stops the picture for a third of a second. */
   private adapt(dt: number) {
     if (document.hidden) return;
-    this.slow = this.slow * 0.96 + (dt > 0.022 ? 1 : 0) * 0.04;
-    this.calm = this.slow < 0.12 ? this.calm + dt : 0;
-    // Loading is slow on any machine, so a drop is not for good; one that recurs is.
-    if (this.slow > 0.8 && this.share > 0.6) { if (this.raised) this.most = this.share * 0.9; this.share = Math.max(0.6, this.share * 0.87); this.slow = 0.3; }
-    else if (this.calm > 4 && this.share < this.most * 0.99) { this.share = Math.min(this.most, this.share * 1.12); this.raised = true; this.calm = 0; }
+    this.open = this.opened < 1 ? 0 : this.open + dt;
+    // Loading is slow on any machine and says nothing of the picture's cost.
+    if (this.open < 5) { this.slow = 0; return; }
+    this.slow = this.slow * 0.992 + (dt > 0.022 ? 1 : 0) * 0.008;
+    if (this.slow < 0.45 || this.grade === GRADES.length - 1) return;
+    this.grade++; this.slow = 0;
+    try { localStorage.setItem(GRADE_KEY, `${this.grade}@${today()}`); } catch { /* Private browsing: found again next time. */ }
   }
   private fit() {
-    const box = this.scene.game.canvas.parentElement!, key = `${box.clientWidth}x${box.clientHeight}@${this.share}`;
+    const box = this.scene.game.canvas.parentElement!, key = `${box.clientWidth}x${box.clientHeight}@${this.grade}`, [samples, share] = GRADES[this.grade];
     if (key === this.size || !box.clientWidth) return;
     this.size = key;
-    this.renderer.setPixelRatio(this.share * Math.min(2, window.devicePixelRatio || 1, Math.sqrt(PIXELS / (box.clientWidth * box.clientHeight))));
+    this.lens.smooth(samples);
+    this.renderer.setPixelRatio(share * Math.min(2, window.devicePixelRatio || 1, Math.sqrt(PIXELS / (box.clientWidth * box.clientHeight))));
     this.renderer.setSize(box.clientWidth, box.clientHeight, false);
     this.lens.resize(this.canvas.width, this.canvas.height);
   }
-  private reset(world: ReturnType<WorldScene["stage"]>["runtime"]["engine"]["world"]) {
-    this.model = world;
+  private clearWorld() {
+    this.builder?.return();
     this.builder = undefined;
-    this.opened = 0;
-    for (const map of [this.people, this.beasts, this.sets, this.homes, this.movers, this.mounts] as unknown as Map<unknown, { group?: THREE.Object3D }>[]) {
-      for (const x of map.values()) this.world.remove(x.group ?? (x as THREE.Object3D));
+    this.lastRoom?.group.removeFromParent();
+    this.lastRoom = undefined;
+    for (const who of this.people.values()) who.dispose();
+    for (const { team } of this.movers.values()) for (const { who } of team) who.group.removeFromParent();
+    for (const map of [this.people, this.beasts, this.sets, this.movers, this.mounts]) {
+      for (const { group } of map.values()) group.removeFromParent();
       map.clear();
     }
+    for (const g of this.homes.values()) g.removeFromParent();
+    this.homes.clear();
+    for (const c of this.chunks.values()) disposeChunk(c.group);
+    this.chunks.clear();
+    for (const item of this.items.values()) for (const { geo, mat } of item.model) {
+      geo.dispose();
+      if (mat instanceof THREE.MeshStandardMaterial) mat.map?.dispose();
+      mat.dispose();
+    }
+    this.items.clear();
+    this.sprites.clear();
+    this.missing.clear();
+    this.feet.clear();
+    this.beats.clear();
+    this.went.clear();
+    this.worked.revision = -1;
+    this.worked.by.clear();
     this.glides.clear();
     this.air.clear();
     this.life.clear();
@@ -486,28 +553,42 @@ export class Diorama {
     this.finds.clear();
     this.prints.clear();
     this.walls.clear();
+  }
+  private reset(world: ReturnType<WorldScene["stage"]>["runtime"]["engine"]["world"]) {
+    this.clearWorld();
+    this.model = world;
+    this.opened = 0;
     for (const e of world.enclosures) for (const p of e.parts ?? []) {
       const key = `${Math.floor(p.x / CHUNK)},${Math.floor(p.y / CHUNK)}`, list = this.walls.get(key);
       if (list) list.push(p); else this.walls.set(key, [p]);
     }
-    for (const c of this.chunks.values()) this.drop(c);
-    this.chunks.clear();
     this.rig.cut();
     waterTint(world.pack.setting?.environment?.ecology ?? "");
   }
-  private drop(c: Chunk) {
-    this.world.remove(c.group);
-    c.group.traverse((o) => {
-      if (o instanceof THREE.InstancedMesh) o.dispose();
-      else if (o instanceof THREE.Mesh && (o.name === "ground" || o.name === "water")) o.geometry.dispose();
-    });
-  }
+  /** How far off ground is in the picture. */
+  private lit = 0;
   private span = { l: 0, r: 0, t: 0, b: 0, reach: 0 };
   private builder?: Generator<void, void>;
   /** 0 until the ground about the player is laid, then the scene opens. */
   private opened = 0;
   /** The scene has been playable once; after that only the model's own ground matters. */
   private begun = false;
+  private warm = false;
+  private compiling = 0;
+  private warming = this.prepare();
+  /** The paints and shaders a walk will want: first met on the way, each is a dropped frame. */
+  private *prepare(): Generator<void, void> {
+    yield* layPavings();
+    for (const t of Object.values(pavings())) { this.renderer.initTexture(t); yield; }
+    const done = () => { if (!--this.compiling && !this.off.length) this.closeRenderer(); };
+    for (const o of stock()) {
+      const pending = this.lens.ready(o, this.world);
+      this.compiling++;
+      void pending.then(done, (error) => { done(); console.error("Diorama shader preload failed:", error); });
+      yield;
+    }
+    for (const by = performance.now() + 3000; this.compiling && performance.now() < by;) yield;
+  }
   /** Chunks and buildings are made nearest first, a few milliseconds of them a frame. */
   private build(ms: number) {
     const until = performance.now() + ms;
@@ -533,7 +614,7 @@ export class Diorama {
     return this.st.season + (this.worked.by.get(key) ?? "");
   }
   private nextChunk() {
-    const { l, r, t, b } = this.span, cam = this.rig.look;
+    const { l, r, t, b } = this.span, look = this.rig.look, cam = { x: look.x + (this.st.walk?.vx ?? 0) * 0.7, z: look.z + (this.st.walk?.vy ?? 0) * 0.7 };
     let best: { key: string; cx: number; cz: number; d: number } | undefined;
     for (let cz = Math.floor(t / CHUNK); cz <= Math.floor(b / CHUNK); cz++) for (let cx = Math.floor(l / CHUNK); cx <= Math.floor(r / CHUNK); cx++) {
       const key = `${cx},${cz}`, have = this.chunks.get(key);
@@ -546,21 +627,26 @@ export class Diorama {
   /** How far off the nearest unlaid ground is. */
   private gap() { return this.room ? 99 : (this.nextChunk()?.d ?? 99); }
   private *layChunk({ key, cx, cz }: { key: string; cx: number; cz: number }) {
-    const st = this.st, e = st.runtime.engine, w = e.world, stamp = this.stamp(key), near = patch(w.topography!, cx, cz);
+    const st = this.st, e = st.runtime.engine, w = e.world, stamp = this.stamp(key), near = yield* patch(w.topography!, cx, cz);
     const stood = new Set(e.state.objects.flatMap((o) => (o.pos.space === "outside" && !o.carriedBy ? [0, 1].map((d) => `${Math.floor(o.pos.x)},${Math.floor(o.pos.y) + d}`) : [])));
     const garden: Garden = { taken: (x, z) => stood.has(`${x},${z}`), sample: w.topography!, season: st.season, year: w.pack.setting?.year ?? 1500, sprite: this.pixels, decoration: (x, z) => w.decoration(x, z), stone: looseStone, tile: (x, z) => e.state.tiles?.[`${x},${z}`] as never };
-    const group = yield* buildGround(near, cx, cz, st.season), rest = yield* dress(near, cx, cz, garden, group), wall = this.walls.get(key);
-    yield* buildCliffs(near, cx, cz, st.season, group, w.pack.setting);
-    const beach = new Press();
-    yield* buildStreets(near, cx, cz, CHUNK, (x, z) => surfaceHeight(near, x, z, true), beach, group, !!w.pack.setting && tramStyle(w.pack.setting).electric);
-    yield* strew(near, cx, cz, beach);
-    beach.flush(group);
-    if (wall) { const press = new Press(); for (const p of wall) wallPiece(press, p, elevation(w.topography!, p.x + 0.5, p.y + 0.5)); press.flush(group); }
-    for (const r of rest) { yield; const m = this.model3d(r.sprite); m.position.set(r.x, surfaceHeight(near, r.x, r.z), r.z); group.add(m); }
-    const old = this.chunks.get(key);
-    if (old) this.drop(old);
-    this.world.add(group);
-    this.chunks.set(key, { group, stamp });
+    const group = yield* buildGround(near, cx, cz, st.season);
+    try {
+      const rest = yield* dress(near, cx, cz, garden, group), wall = this.walls.get(key);
+      yield* buildCliffs(near, cx, cz, st.season, group, w.pack.setting);
+      const beach = new Press();
+      yield* buildStreets(near, cx, cz, CHUNK, (x, z) => surfaceHeight(near, x, z, true), beach, group, !!w.pack.setting && tramStyle(w.pack.setting).electric);
+      yield* strew(near, cx, cz, beach);
+      beach.flush(group);
+      if (wall) { const press = new Press(); for (const p of wall) wallPiece(press, p, elevation(w.topography!, p.x + 0.5, p.y + 0.5)); press.flush(group); }
+      for (const r of rest) { yield; const m = this.model3d(r.sprite); m.position.set(r.x, surfaceHeight(near, r.x, r.z), r.z); group.add(m); }
+      const old = this.chunks.get(key);
+      if (old) disposeChunk(old.group);
+      this.world.add(group);
+      this.chunks.set(key, { group, stamp });
+    } finally {
+      if (!group.parent) disposeChunk(group);
+    }
   }
   private nextHome() {
     const w = this.st.runtime.engine.world, look = this.rig.look;
@@ -576,6 +662,7 @@ export class Diorama {
   private *raise({ b }: { b: Place }) {
     const topo = this.st.runtime.engine.world.topography, g = yield* house(b);
     g.position.y = topo ? elevation(topo, b.x + b.w / 2, b.y + b.h + 0.4) : 0;
+    for (const p of g.userData.lamps as THREE.Vector3[]) p.add(g.position);
     g.userData.tall = new THREE.Box3().setFromObject(g).max.y - g.position.y;
     this.homes.set(b.id, g);
     this.world.add(g);
@@ -591,9 +678,12 @@ export class Diorama {
     const cam = this.rig.look, across = tall * this.lens.camera.aspect * 0.64 + 5;
     const { x: i, y: c } = shared.uView.value, up = tall * 1.15 + 3, down = tall * 0.65 + 4, xs: number[] = [], zs: number[] = [];
     for (const u of [-across, across]) for (const v of [-up, down]) { xs.push(cam.x + u * c + v * i); zs.push(cam.z + v * c - u * i); }
-    this.span = { l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...zs), b: Math.max(...zs), reach: across + 6 };
+    // Two seconds further the way they are going, so that ground is there before it is seen.
+    const vx = this.st.walk?.vx ?? 0, vz = this.st.walk?.vy ?? 0;
+    this.lit = across - 2;
+    this.span = { l: Math.min(...xs) + Math.min(0, vx * 2), r: Math.max(...xs) + Math.max(0, vx * 2), t: Math.min(...zs) + Math.min(0, vz * 2), b: Math.max(...zs) + Math.max(0, vz * 2), reach: across + 6 };
     if (this.tick % 30) return;
-    for (const [key, c] of this.chunks) { const [cx, cz] = key.split(",").map(Number); if (Math.hypot((cx + 0.5) * CHUNK - cam.x, (cz + 0.5) * CHUNK - cam.z) > across + CHUNK * 3) { this.drop(c); this.chunks.delete(key); } }
+    for (const [key, c] of this.chunks) { const [cx, cz] = key.split(",").map(Number); if (Math.hypot((cx + 0.5) * CHUNK - cam.x, (cz + 0.5) * CHUNK - cam.z) > across + CHUNK * 3) { disposeChunk(c.group); this.chunks.delete(key); } }
     for (const [id, g] of this.homes) if (g.position.distanceTo(cam) > this.span.reach * 1.5 + 24) { this.world.remove(g); this.homes.delete(id); }
   }
   private model3d(sprite: string, model = thing(sprite, this.pixels(sprite))) {
@@ -615,49 +705,63 @@ export class Diorama {
     if (at.z > 1 || Math.abs(at.x) > 1 || Math.abs(at.y) > 1) return undefined;
     return { x: (at.x * 0.5 + 0.5) * this.canvas.clientWidth, y: (0.5 - at.y * 0.5) * this.canvas.clientHeight };
   };
+  private takeOver() {
+    const holder = this.scene.game.canvas.parentElement!;
+    this.scene.projector = this.headOf;
+    // A drag begun on a house moves the camera before picking can choose the house.
+    const stopSteering = this.steer(holder), stopPicking = this.listen(holder);
+    this.handBack = () => {
+      stopSteering();
+      stopPicking();
+      this.handBack = undefined;
+      this.scene.projector = undefined;
+      this.scene.bearing = 0;
+      this.st.hover(undefined, 0, 0);
+      this.pan.set(0, 0);
+    };
+  }
   /** Hands the picture back to the 2D scene wherever there is no model yet: underground, aboard ship, at the wheel. */
   private stepAside() {
     const e = this.st.runtime.engine, me = e.state.player, space = me.pos.space, called = (space !== "outside" && !e.interiorOf?.(space)) || !!me.drivingVehicle || !!me.riding?.cycle || (space === "outside" && !e.world.topography);
     if (called !== this.called) { this.called = called; this.calledAt = performance.now(); this.scene.setOffstage(!called); }
     // The scene paints its ground afresh, so the model stays up until there is some, but not for long: they are already at the wheel.
-    const away = called && (this.away || !this.begun || this.scene.game.canvas.dataset.terrainPlayable === "true" || performance.now() - this.calledAt > 900);
-    if (away !== this.away) {
-      this.away = away;
-      this.scene.projector = away ? undefined : this.headOf;
-      this.canvas.style.visibility = this.marks.layer.style.visibility = away ? "hidden" : "";
+    const away = called && (this.canvas.hidden || !this.begun || this.scene.game.canvas.dataset.terrainPlayable === "true" || performance.now() - this.calledAt > 900);
+    if (away !== this.canvas.hidden) {
+      if (away) { this.enter(undefined); this.handBack?.(); } else this.takeOver();
+      this.canvas.hidden = this.marks.layer.hidden = away;
+      delete this.canvas.dataset.presented;
       this.scene.game.canvas.style.opacity = away ? "" : "0";
       this.rig.cut();
     }
-    return away;
+    return called;
   }
-  /** Cars, carts, boats and trains, which the scene keeps apart from its entities. */
-  private traffic(dt: number) {
-    if (this.tick % 8 === 0) {
-      const seen = new Set<Phaser.GameObjects.Image>();
-      if (!this.room) for (const o of this.scene.children.list as Phaser.GameObjects.Image[]) if (o.visible && o.type === "Image" && MOVER.test(drawnAs(o))) seen.add(o);
-      for (const image of this.st.entities.values()) seen.delete(image);
-      for (const [image, m] of this.movers) if (!seen.has(image)) { this.world.remove(m.group, ...m.team.map((t) => t.who.group)); this.movers.delete(image); }
-      for (const image of seen) if (!this.movers.has(image)) {
-        const name = drawnAs(image), m = mover(name, image.flipX);
-        if (!m) continue;
+  private vehicle(id: string, name: string, x: number, z: number, flip = false) {
+    let v = this.movers.get(id);
+    if (!v || v.name !== name || v.flip !== flip) {
+      const m = mover(name, flip);
+      if (!m) return;
+      if (!v || m.key !== v.m.key) {
+        if (v) this.world.remove(v.group, ...v.team.map((t) => t.who.group));
         const group = this.model3d("", m.model), team = (m.team ?? []).map((t, i) => ({ who: creature(t.species, t.art, i * 7 + 3), ahead: t.ahead, side: t.side }));
-        this.movers.set(image, { group, name, m, team, fresh: true });
         this.world.add(group, ...team.map((t) => t.who.group));
-      }
+        this.movers.set(id, v = { group, name, m, team, fresh: true, x, z, flip, seen: this.tick });
+      } else { v.name = name; v.m = m; v.flip = flip; }
     }
+    v.x = x;
+    v.z = z;
+    v.seen = this.tick;
+  }
+  private traffic(dt: number) {
+    if (!this.room) for (const v of this.st.vehicles) this.vehicle(v.id, v.frame, v.x, v.y, v.flip);
     const topo = this.st.runtime.engine.world.topography, p = new THREE.Vector3();
-    for (const [image, v] of this.movers) {
-      if (!image.frame) continue;
-      const name = drawnAs(image);
-      if (name !== v.name) { v.name = name; const m = mover(name, image.flipX); if (m?.key === v.m.key) v.m = m; }
+    for (const [id, v] of this.movers) {
+      if (v.seen !== this.tick) { this.world.remove(v.group, ...v.team.map((t) => t.who.group)); this.movers.delete(id); continue; }
       const m = v.m, g = v.group;
-      // `spot` puts feet at the front of their tile; these are drawn about their middles.
-      this.spot({ x: image.x + m.dx, y: image.y + m.dy + 6.7 }, 0, p);
+      p.set(v.x, topo ? surfaceHeight(topo, v.x, v.z) : 0, v.z);
       const float = !!m.afloat && !!topo, sway = performance.now() / 1000 + p.x, size = m.key.startsWith("ship") ? 0.4 : 1;
       p.y = float ? elevation(topo, p.x, p.z) - WATERLINE + Math.sin(sway * 1.1) * 0.035 : p.y + m.up;
       g.rotation.z = float ? Math.sin(sway * 0.8) * 0.035 * size : 0;
       g.rotation.x = float ? Math.sin(sway * 1.3 + 1) * 0.02 * size : 0;
-      g.visible = image.visible;
       g.position.copy(p);
       g.rotation.y += Math.atan2(Math.sin(m.yaw - g.rotation.y), Math.cos(m.yaw - g.rotation.y)) * (v.fresh ? 1 : 0.25);
       v.fresh = false;
@@ -667,39 +771,38 @@ export class Diorama {
       }
     }
   }
-  /** Builds the room the player is in, and takes it down when they leave. */
+  /** Keep one fitted room while its house is nearby. Its layout belongs to the engine. */
   private enter(space: string | undefined) {
-    if (this.room?.space === space) return;
-    if (this.room) { this.world.remove(this.room.group); this.room = undefined; }
-    const layout = space && this.st.runtime.engine.interiorOf?.(space);
+    const last = this.lastRoom, layout = space ? this.st.runtime.engine.interiorOf(space) : undefined;
+    if (this.room?.layout === layout) {
+      if (!layout && last && !this.homes.has(last.space)) {
+        last.group.removeFromParent();
+        this.lastRoom = undefined;
+      }
+      return;
+    }
     this.rig.cut();
-    if (!space || !layout) return;
-    this.room = { ...buildRoom(layout), space };
-    this.world.add(this.room.group);
-  }
-  /** Furniture lies as the engine left it: shoved, lifted, broken, lit. */
-  private tidy(t: number) {
-    const r = this.room;
-    if (!r) return;
-    const st = this.st, objects = new Map(st.runtime.engine.state.objects.filter((o) => o.pos.space === r.space).map((o) => [o.id, o]));
-    for (const s of r.stands) {
-      const o = objects.get(`${r.space}-room-${s.q.id}`), f = r.layout.furniture.find((q) => q.propId === s.q.id);
-      const gone = s.hugs !== undefined && r.sides[s.hugs].up < 0.5; s.group.visible = !gone;
-      if (s.q.kind === "window") for (const c of s.group.children) if (c.name === "beam" || c.name === "pane") c.visible = !r.now || r.now < 0 || s.q.room === r.now || this.pan.length() > 0;
-      if (f) { s.group.visible = !gone && !!o && !o.carriedBy && !o.broken; if (o) stand(s, o.pos.x, o.pos.y); s.group.rotation.x = o?.tipped ? 1.4 : 0; s.group.rotation.z = (o?.lean ?? 0) * 0.16; }
-      const lit = o ? !!o.open || (s.q.on && o.open === undefined) : s.q.on;
-      if (s.fire) { s.fire.visible = lit; s.fire.scale.set(1 + Math.sin(t * 11 + s.q.id) * 0.1, 1 + Math.sin(t * 14 + s.q.id) * 0.16, 1); }
-      s.group.userData.lit = s.q.kind === "window" ? false : lit;
+    this.renderer.shadowMap.needsUpdate = true;
+    if (!space || !layout) {
+      if (last) last.group.visible = false;
+    } else if (last?.layout === layout) {
+      last.group.visible = true;
+      sink(last, shared.uView.value, 0);
+    } else {
+      last?.group.removeFromParent();
+      this.lastRoom = { ...buildRoom(layout), space };
+      this.world.add(this.lastRoom.group);
     }
   }
   /** Everything set down in the world, placed where the scene has it. */
   private furnish(t: number) {
-    const st = this.st, p = new THREE.Vector3(), own = this.room && `${this.room.space}-`;
-    for (const [id, image] of st.entities) {
-      if (own && id.startsWith(own)) continue;
-      if (id === "player" || st.humans.has(id) || st.fauna.has(id)) continue;
-      const frame = String(image.frame?.name ?? ""), name = frame.replace(/-[fm]\d+$/, "");
-      if (!image.visible || !name || name === "__BASE" || name === "__DEFAULT" || name === "door-open" || /door-open|^bank-|^human-/.test(name) || id.endsWith(":wall")) continue;
+    const st = this.st, topo = !this.room && st.runtime.engine.world.topography, own = this.room && `${this.room.space}-`;
+    for (const [id, pos] of st.positions) {
+      if (pos.space !== st.runtime.engine.state.player.pos.space || (own && id.startsWith(own)) || st.humans.has(id)) continue;
+      if (pos.vehicle) { this.vehicle(id, pos.vehicle, pos.x + 0.5, pos.y + 0.5, pos.flip); continue; }
+      if (!pos.frame) continue;
+      const frame = pos.frame, name = frame.replace(/-[fm]\d+$/, "");
+      if (!name || /door-open|^bank-|^human-/.test(name) || id.endsWith(":wall")) continue;
       let set = this.sets.get(id);
       if (!set || set.name !== name) {
         if (performance.now() > this.budget) { if (set) set.seen = this.tick; continue; }
@@ -708,40 +811,49 @@ export class Diorama {
         set = { group, name, x: NaN, y: NaN, light: group.userData.light, seen: 0, tall: (this.pixels(name)?.h ?? 0) / 20, at: new THREE.Vector3(), rock: { x: 0, z: 0, vx: 0, vz: 0 }, flames: group.children.filter((m) => { const g = m as THREE.Mesh; if (!(g.material instanceof THREE.MeshBasicMaterial)) return false; g.geometry.computeBoundingBox(); g.userData.foot = g.geometry.boundingBox!.min.y; return true; }), hangs: /wallsign|shop-sign|lantern|bell$|hanging|wind-?chime/.test(name), firm: /well|statue|fountain|kiln|oven|anvil|altar|stone|rock|obelisk|stele|tomb|grave|monument|pillar|bed|wall/.test(name) };
         this.sets.set(id, set);
         this.world.add(group);
-        if (st.fires.has(id) && !set.light) { set.light = new THREE.Vector3(0, 0.7, 0); const f = this.model3d("", flame(0.17, 0.5)); f.position.y = 0.45; f.name = "flame"; group.add(f); }
-        if (st.lamps.has(id) && !set.light) set.light = new THREE.Vector3(0, 1.2, 0);
+        if (pos.light === "fire" && !set.light) {
+          set.light = new THREE.Vector3(0, 0.7, 0);
+          const parts = flame(0.17, 0.5), f = this.model3d("", parts);
+          f.position.y = 0.45; f.name = "flame"; group.add(f);
+          group.addEventListener("removed", () => parts.forEach((p) => p.geo.dispose()));
+        }
+        if (pos.light === "lamp" && !set.light) set.light = new THREE.Vector3(0, 1.2, 0);
       }
       set.seen = this.tick;
-      if (set.x !== image.x || set.y !== image.y) {
-        set.x = image.x; set.y = image.y;
-        const arc = (image.getData("arcLift") as number) || 0;
-        this.spot(image, arc, p);
-        set.at.set(p.x, p.y + arc / 16, p.z);
+      let x = pos.x + 0.5, z = pos.y + 0.5;
+      const step = pos.step;
+      if (step?.from && this.last < step.at + step.ms) {
+        const left = 1 - Math.max(0, (this.last - step.at) / step.ms);
+        x += (step.from.x - pos.x) * left; z += (step.from.y - pos.y) * left;
+      }
+      if (set.x !== x || set.y !== z) {
+        set.x = x; set.y = z;
+        set.at.set(x, topo ? surfaceHeight(topo, x, z) : 0, z);
         set.group.position.copy(set.at);
-        set.group.scale.setScalar(Math.abs(image.scaleX) < 0.9 ? 0.6 : 1);
+        set.group.scale.setScalar(pos.small ? 0.6 : 1);
         // Things people set square stay square; the rest lie as they were put down.
         set.group.rotation.y = /jar|pot-|sack|barrel|basket|bucket|stone|log|hay|stool|gourd|jug|amphora|flask|bale|rock|tub|onggi|zir|olla|bowl|sheaf|stick|branch|news|tree/.test(name) ? ((seedOf(id) % 100) / 100 - 0.5) * 0.6 : 0;
       }
       if (set.flames.length) {
-        const lit = st.fires.has(id) || frame !== name || !BURNS.test(name);
+        const lit = pos.light === "fire" || frame !== name || !BURNS.test(name);
         for (const f of set.flames) { f.visible = lit; const s = 1 + Math.sin(t * 14 + set.y + f.id) * 0.13; f.scale.y = s; f.position.y = f.userData.foot * (1 - s); }
       }
     }
     for (const [id, s] of this.sets) if (s.seen !== this.tick) { this.world.remove(s.group); this.sets.delete(id); }
   }
   /** Moves the people and animals to where the scene has them, in the pose it chose. */
-  private cast(t: number, dt: number) {
-    const st = this.st, e = st.runtime.engine, p = new THREE.Vector3(), me = e.state.player;
+  private cast(t: number, dt: number, player: StagePosition) {
+    const st = this.st, e = st.runtime.engine, p = new THREE.Vector3();
     for (const id of ["player", ...[...st.humans.keys()].filter((k) => k !== "player")]) {
-      const image = st.entities.get(id), pose = st.posed?.get(id);
-      if (!image || !pose || !image.visible) continue;
+      const pose = st.posed?.get(id), pos = id === "player" ? player : st.position(id);
+      if (!pose || pos?.space !== e.state.player.pos.space) continue;
       let who = this.people.get(id);
       if (!who || (who.look !== pose.appearance && lookKey(who.look) !== lookKey(pose.appearance))) {
         if (who && who.seen !== this.tick - 1) { this.world.remove(who.group); who.dispose(); who = undefined; }
         if (!who || performance.now() < this.budget) {
           if (performance.now() > this.budget && id !== "player") continue;
           if (who) { this.world.remove(who.group); who.dispose(); }
-          who = new Person(pose.appearance, pose.age, id);
+          who = new Person(pose.appearance, pose.age, id, 0.66);
           this.people.set(id, who);
           this.world.add(who.group);
         }
@@ -749,17 +861,20 @@ export class Diorama {
       who.seen = this.tick;
       who.fit = this.room ? INDOORS : 1;
       if (who.infant) who.infant.mood = (e.state.baby?.with === id ? e.state.baby.mood : pose.appearance.wearing.infantMood) ?? "asleep";
-      const arc = (image.getData("arcLift") as number) || 0, key = (image.getData("heldSprite") as string | null) ?? st.held.get(id) ?? (/^(stick|blind)$/.test(pose.appearance.hurt ?? "") ? "icon:walking-cane" : undefined), held = key ? this.held(key) : undefined;
-      const way = this.travel(id, image, arc, this.last, dt, p);
-      let lift = arc / 16;
-      if (id === "player" && me.perch) { const at = me.perch.at ?? me.pos; p.x = at.x + 0.5; p.z = at.y + 0.55; lift += me.perch.rise / 16; }
-      const topo = !this.room && e.world.topography;
-      if (topo && !arc && !(id === "player" && me.perch)) {
+      const arc = pos.arc ?? 0, key = pose.prop ?? st.held.get(id) ?? (/^(stick|blind)$/.test(pose.appearance.hurt ?? "") ? "icon:walking-cane" : undefined), held = key ? this.held(key) : undefined;
+      const way = id === "player" ? this.glides.get(id)! : this.travel(id, pos, dt, p);
+      if (id === "player") p.copy(this.hero);
+      else p.y += pos.lift ?? 0;
+      let lift = arc;
+      const topo = !this.room && e.world.topography, wet = way.ground?.wet ?? 0;
+      if (topo && (wet > 0 || pose.aboard) && !arc && !pos.lift && pos.wall === undefined) {
         // Feet find the bed when wading, and the surface when swimming or aboard.
-        const wet = depthInto(topo, p.x, p.z), level = elevation(topo, p.x, p.z) - WATERLINE;
-        if (wet > 0 && !topo(Math.floor(p.x), Math.floor(p.z))?.bridge) p.y = image.getData("aboard") ? level + 0.1 : /swim|tread|surface/.test(pose.pose) ? level - 0.95 : Math.max(p.y, level - 0.5);
-        else if (wet > 0) p.y = level + WATERLINE;
+        const level = elevation(topo, p.x, p.z) - WATERLINE;
+        if (pose.aboard) p.y = level + (pose.aboard === "ferry" ? 1.21 : pose.aboard === "merchant" ? 0.72 : 0.1);
+        else if (!topo(Math.floor(p.x), Math.floor(p.z))?.bridge) p.y = /swim|tread|surface/.test(pose.pose) ? level - 0.95 : Math.max(p.y, level - 0.5);
+        else p.y = level + WATERLINE;
       }
+      if (pos.vehicle) this.vehicle("ride:" + id, pos.vehicle, p.x, p.z, pos.flip);
       const ride = st.humans.get(id)?.riding;
       if (ride && !ride.cycle) {
         let mount = this.mounts.get(id);
@@ -769,16 +884,15 @@ export class Diorama {
       } else if (this.mounts.has(id)) { this.world.remove(this.mounts.get(id)!.group); this.mounts.delete(id); }
       const bed = st.pillows.get(id);
       if (bed) { who.sleep(bed.x / 16 + 0.5, bed.y / 16 + (bed.upright ? 0.4 : 0.9), t); continue; }
-      who.update(ride && !ride.cycle ? { ...pose, pose: "ride" } : pose, p.x, p.y, p.z, lift, t, dt, held?.bearing === "arms", id !== "player" && Math.hypot(p.x - this.hero.x, p.z - this.hero.z) < 3.4 ? this.hero : undefined, ride ? undefined : way, arc ? (image.getData("arc") as { progress?: number } | undefined)?.progress ?? 0.5 : 0);
+      who.update(ride && !ride.cycle ? { ...pose, pose: "ride" } : pose, p.x, p.y, p.z, lift, t, dt, held?.bearing === "arms", id !== "player" && Math.hypot(p.x - this.hero.x, p.z - this.hero.z) < 3.4 ? this.hero : undefined, ride ? undefined : way, arc ? pos.flight ?? 0.5 : 0);
       if (who.sliding) this.scuff(p, way, t);
       this.carry(who, key, held);
       if (who.landed) this.stroke(id, who);
-      this.tread(id, who.foot, who.group.position.clone().setY(p.y), who.heading, { run: who.pace > 7.5, air: arc > 1.5, t });
+      this.tread(id, who.foot, p, who.heading, { run: who.pace > 7.5, air: arc > 1.5 / 16, t });
     }
     for (const [id, who] of this.people) if (who.seen !== this.tick) { this.world.remove(who.group); who.dispose(); this.people.delete(id); this.glides.delete(id); const m = this.mounts.get(id); if (m) { this.world.remove(m.group); this.mounts.delete(id); } }
     for (const [id, f] of st.fauna) {
-      const image = st.entities.get(id);
-      if (!image?.visible) continue;
+      if (f.space !== e.state.player.pos.space) continue;
       let beast = this.beasts.get(id);
       if (!beast) {
         if (performance.now() > this.budget) continue;
@@ -787,13 +901,12 @@ export class Diorama {
         this.world.add(beast.group);
       }
       beast.seen = this.tick;
-      const rise = (image.getData("rise") as number) || 0, state = (image.getData("act") as string) ?? f.state;
-      this.travel(id, image, rise, this.last, dt, p);
-      const wet = !this.room && e.world.topography ? depthInto(e.world.topography, p.x, p.z) : 0;
-      if (wet > 0.15 && rise < 2) p.y = elevation(e.world.topography!, p.x, p.z) - WATERLINE;
+      const rise = f.lift ?? 0, state = f.act ?? f.state;
+      const wet = this.travel(id, f, dt, p).ground?.wet ?? 0;
+      if (wet > 0.15 && rise < 0.125) p.y = elevation(e.world.topography!, p.x, p.z) - WATERLINE;
       const near = Math.hypot(p.x - this.hero.x, p.z - this.hero.z), tame = /dog$|^cat$|horse|pony|foal/.test(f.species);
       // Sprites keep low so they stay over their cell; a model has room to climb.
-      beast.update({ x: p.x, y: p.y, z: p.z, facing: f.facing, state, scale: f.scale * (this.room ? INDOORS : 1), t, dt, up: (rise / 16) * (rise > 8 ? 2.1 : 1), gaze: near < (tame ? 3.4 : 5) && (tame || image.getData("watching")) ? this.hero : undefined, tame });
+      beast.update({ x: p.x, y: p.y, z: p.z, facing: f.facing, state, scale: f.scale * (this.room ? INDOORS : 1), t, dt, up: rise * (rise > 0.5 ? 2.1 : 1), gaze: near < (tame ? 3.4 : 5) && (tame || f.watching) ? this.hero : undefined, tame });
       const pace = this.feet.get(id), moved = pace ? Math.hypot(p.x - pace.x, p.z - pace.z) : 1;
       if (!pace || moved > 0.34 * f.scale) { this.tread(id, (pace?.foot ?? 0) + 1, p, pace ? Math.atan2(p.x - pace.x, p.z - pace.z) : 0, { run: false, air: false, paw: true, t }); this.feet.set(id, { foot: (pace?.foot ?? 0) + 1, up: false, x: p.x, z: p.z }); }
     }
@@ -833,11 +946,18 @@ export class Diorama {
   private ray = new THREE.Raycaster();
   /** The ground under a point of the canvas. */
   private ground(x: number, y: number, out = new THREE.Vector3()) {
-    const el = this.canvas, topo = this.st.runtime.engine.world.topography;
+    const el = this.canvas, e = this.st.runtime.engine, topo = e.world.topography, pos = e.state.player.pos;
     this.ray.setFromCamera(new THREE.Vector2((x / el.clientWidth) * 2 - 1, 1 - (y / el.clientHeight) * 2), this.lens.camera);
     const { origin, direction } = this.ray.ray;
-    let high = this.hero.y;
-    for (let i = 0; i < 6; i++) { out.copy(origin).addScaledVector(direction, (high - origin.y) / direction.y); if (this.room || !topo) break; high = elevation(topo, out.x, out.z); }
+    const raised = !this.room && (e.onWall() || e.stairAt(pos.x, pos.y));
+    let high = this.room ? 0 : this.hero.y;
+    for (let i = 0; i < 6; i++) {
+      out.copy(origin).addScaledVector(direction, (high - origin.y) / direction.y);
+      if (this.room || !topo) break;
+      const next = elevation(topo, out.x, out.z) + (raised ? this.walkway(Math.floor(out.x), Math.floor(out.z)) : 0);
+      if (Math.abs(next - high) < 0.0001) break;
+      high = next;
+    }
     return out;
   }
   /** Whatever is drawn under a point: someone, something, or a building. */
@@ -879,14 +999,13 @@ export class Diorama {
     holder.addEventListener("mousedown", press, true);
     holder.addEventListener("mousemove", hover);
     holder.addEventListener("mouseleave", leave);
-    this.off.push(() => { input.transformPointer = plain; holder.removeEventListener("mousedown", press, true); holder.removeEventListener("mousemove", hover); holder.removeEventListener("mouseleave", leave); this.scene.game.canvas.style.cursor = ""; });
+    return () => { input.transformPointer = plain; holder.removeEventListener("mousedown", press, true); holder.removeEventListener("mousemove", hover); holder.removeEventListener("mouseleave", leave); this.scene.game.canvas.style.cursor = ""; };
   }
   private stood = new THREE.Vector3(); private lamp = new THREE.Vector3();
   /** Eases the camera round, and home again once the player walks on. */
   private swing(dt: number, walking: boolean) {
     this.stood.copy(this.hero);
     if (this.spin && performance.now() - this.spun > 260) this.yaw += this.spin * dt * 2.3;
-    this.scene.bearing = this.away ? 0 : (((this.rig.yaw / EIGHTH) % 8) + 8) % 8;
     if (this.dragging || (this.free && !walking)) return;
     const home = Math.exp(-dt * (this.free ? 3.2 : 7));
     this.pan.multiplyScalar(home); if (this.pan.length() < 0.01) this.pan.set(0, 0);
@@ -898,15 +1017,15 @@ export class Diorama {
   private steer(holder: HTMLElement) {
     const canvas = this.scene.game.canvas, typing = () => { const a = document.activeElement as HTMLElement | null; return !!a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable); }, way = (e: KeyboardEvent) => (e.code === "KeyZ" ? 1 : e.code === "KeyC" ? -1 : 0);
     const down = (e: KeyboardEvent) => {
-      if (e.repeat || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || this.away || this.scene.stage().blocked || typing() || document.querySelector('[data-modal="true"], [data-world-input-blocked="true"]')) return;
+      if (e.repeat || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || this.scene.stage().blocked || typing() || document.querySelector('[data-modal="true"], [data-world-input-blocked="true"]')) return;
       if (e.code === "KeyV") this.onFree?.();
       if (!way(e)) return;
       this.spin = way(e); this.spun = performance.now(); this.turn(this.spin);
     };
-    const up = (e: KeyboardEvent) => { if (way(e) !== this.spin || !this.spin) return; if (performance.now() - this.spun > 260) this.turn(0); this.spin = 0; }, lost = () => { this.spin = 0; this.dragging = false; };
+    const up = (e: KeyboardEvent) => { if (way(e) !== this.spin || !this.spin) return; if (performance.now() - this.spun > 260) this.turn(0); this.spin = 0; }, lost = () => { this.spin = 0; this.dragging = false; from = undefined; };
     let from: MouseEvent | undefined, moved = false, sent = false;
     const press = (e: MouseEvent) => {
-      if (sent || !this.free || this.away || e.target !== canvas || e.button > 1 || e.metaKey || e.ctrlKey) return;
+      if (sent || !this.free || e.target !== canvas || e.button > 1 || e.metaKey || e.ctrlKey) return;
       const st = this.scene.stage(); if (st.blocked || st.aiming || st.phone) return;
       from = e; moved = false; e.stopImmediatePropagation(); e.preventDefault();
     };
@@ -928,83 +1047,159 @@ export class Diorama {
       sent = true; canvas.dispatchEvent(new MouseEvent("mousedown", was)); sent = false;
       canvas.dispatchEvent(new MouseEvent("mouseup", e));
     };
-    const wheel = (e: WheelEvent) => { if (!this.free || this.away || e.target !== canvas || this.scene.stage().blocked) return; e.preventDefault(); e.stopImmediatePropagation(); const now = 24.5 / this.st.runtime.zoom ** 0.92; this.wide = Math.max(4.5 / now, Math.min(44 / now, this.wide * Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * (e.ctrlKey ? 0.012 : 0.0035)))); };
+    const wheel = (e: WheelEvent) => { if (!this.free || e.target !== canvas || this.scene.stage().blocked) return; e.preventDefault(); e.stopImmediatePropagation(); const now = 24.5 / this.st.runtime.zoom ** 0.92; this.wide = Math.max(4.5 / now, Math.min(44 / now, this.wide * Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * (e.ctrlKey ? 0.012 : 0.0035)))); };
     window.addEventListener("keydown", down); window.addEventListener("keyup", up); window.addEventListener("blur", lost);
     holder.addEventListener("mousedown", press, true); window.addEventListener("mousemove", drag, true); window.addEventListener("mouseup", drop, true); holder.addEventListener("wheel", wheel, { capture: true, passive: false });
-    this.off.push(() => { window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); window.removeEventListener("blur", lost); holder.removeEventListener("mousedown", press, true); window.removeEventListener("mousemove", drag, true); window.removeEventListener("mouseup", drop, true); holder.removeEventListener("wheel", wheel, true); });
+    return () => { lost(); window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); window.removeEventListener("blur", lost); holder.removeEventListener("mousedown", press, true); window.removeEventListener("mousemove", drag, true); window.removeEventListener("mouseup", drop, true); holder.removeEventListener("wheel", wheel, true); };
   }
   /** Tells the shaders where the nearest flames are. */
-  private lamplight(t: number, indoors: boolean) {
-    const st = this.st, hour = (((st.runtime.displayClock() / 3600) % 24) + 24) % 24, dark = indoors ? 1 : hourLight(hour, st.weather).dark, look = this.rig.look;
+  private lamplight(t: number, indoors: boolean, l: Hour) {
+    const st = this.st, dark = indoors ? 1 : l.dark, look = this.rig.look;
+    let key: { p: THREE.Vector3; window: boolean; rank: number; yaw: number } | undefined;
     for (const m of lampLit) m.emissiveIntensity = dark * 1.15;
     lampGlass().emissiveIntensity = 0.15 + dark * 3;
     const at: { p: THREE.Vector3; d: number; k: number }[] = [];
-    for (const [id, s] of this.sets) if (s.light) { const fire = st.fires.has(id), p = s.light.clone().add(s.group.position); if (fire || dark > 0.05) at.push({ p, d: p.distanceTo(look), k: fire ? 0.35 + dark : dark }); }
-    if (this.room) { const day = 1 - hourLight(hour, st.weather).dark; windowGlass().emissiveIntensity = 0.12 + day * 1.7; sunbeam().opacity = day * 0.24; sunpool().opacity = day * 0.8; for (const s of this.room.stands) if (s.light && s.group.visible && (s.group.userData.lit || (s.q.kind === "window" && day > 0.2))) { const p = s.light.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), s.group.rotation.y).add(s.group.position), w = s.q.kind === "window"; at.push({ p, d: p.distanceTo(look) + (w ? 6 : 0), k: w ? 0.2 * day : 0.72 - 0.42 * day }); } }
-    if (dark > 0.05 && !indoors) for (const [id, g] of this.homes) { if (st.hearthLit(id)) { const p = g.position.clone().add(g.userData.front as THREE.Vector3); at.push({ p, d: p.distanceTo(look) + 2, k: dark * 0.62 }); } }
+    for (const [id, s] of this.sets) if (s.light) { const fire = st.positions.get(id)?.light === "fire", p = s.light.clone().add(s.group.position); if (fire || dark > 0.05) at.push({ p, d: p.distanceTo(look), k: fire ? 0.35 + dark : dark }); }
+    if (this.room) {
+      const day = 1 - l.dark, direct = day * (1 - Math.min(1, l.grey * 1.4));
+      windowGlass().emissive.set("#698fea").lerp(CREAM, day);
+      windowGlass().emissiveIntensity = 0.19 + day * 1.55;
+      sunbeam().uniforms.strength.value = direct;
+      windows.fill(0);
+      let offset = 0;
+      for (const s of this.room.stands) if (s.light && s.lit) {
+        const p = s.light.clone().applyQuaternion(s.group.quaternion).add(s.group.position);
+        const window = s.q.kind === "window", hearth = s.fire && (s.q.kind === "fixture" || BURNS.test(s.q.kind) || s.q.kind === "irori");
+        const rank = window ? 0.1 + day * (2 + Math.min(2, s.q.w) * 0.2) : hearth ? 1.4 : 1;
+        const yaw = s.group.rotation.y;
+        if (!key || rank > key.rank) key = { p, window, rank, yaw };
+        if (window && offset < windows.length) {
+          const a = s.group.position, half = s.opening!;
+          windows[offset++] = a.x; windows[offset++] = a.z;
+          windows[offset++] = Math.cos(yaw) * half; windows[offset++] = -Math.sin(yaw) * half;
+        }
+        at.push({ p, d: p.distanceTo(look) + (window ? 2 : 0), k: window ? -0.34 * day - 0.06 : (s.q.kind === "fixture" ? 0.38 : 0.62) - 0.22 * day });
+      }
+    }
+    if (dark > 0.05 && !indoors) for (const [id, g] of this.homes) {
+      for (const p of g.userData.lamps as THREE.Vector3[]) {
+        const d = p.distanceTo(look);
+        if (d < this.rig.focus * 0.7 + 6) at.push({ p, d, k: dark * 0.51 });
+      }
+      if (st.hearthLit(id)) { const p = g.position.clone().add(g.userData.front as THREE.Vector3); at.push({ p, d: p.distanceTo(look) + 2, k: dark * 0.62 }); }
+    }
     at.sort((a, b) => a.d - b.d);
     const lit = Math.min(LAMPS, at.length);
     lampUniforms.uLamps.value = lit;
-    for (let i = 0; i < lit; i++) lampUniforms.uLamp.value[i].set(at[i].p.x, at[i].p.y, at[i].p.z, at[i].k * (4.6 + Math.sin(t * 9 + i * 2) * 0.35 + Math.sin(t * 23 + i) * 0.2));
+    for (let i = 0; i < lit; i++) lampUniforms.uLamp.value[i].set(at[i].p.x, at[i].p.y, at[i].p.z, at[i].k < 0 ? at[i].k * 4.6 : at[i].k * (4.6 + Math.sin(t * 9 + i * 2) * 0.35 + Math.sin(t * 23 + i) * 0.2));
+    return key;
   }
   private point(t: number) {
     const st = this.st, e = st.runtime.engine, s = (x: number, z: number) => new THREE.Vector3(x, e.world.topography && e.state.player.pos.space === "outside" ? surfaceHeight(e.world.topography, x, z) : 0, z);
-    this.marks.ground("target", st.target && s(st.target.x + 0.5, st.target.y + 0.5), 0.4, t);
+    const centre = ({ x, y }: { x: number; y: number }) => {
+      const up = !this.room && e.world.topography && this.walkway(x, y);
+      return up ? new THREE.Vector3(x + 0.5, elevation(e.world.topography!, x + 0.5, y + 0.5) + up, y + 0.5) : s(x + 0.5, y + 0.5);
+    };
+    const action = st.aim ?? st.missed ?? st.destination, w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+    this.marks.action(action && centre(action), st.aim ? st.aim.creature ? "creature" : "aim" : st.missed ? "miss" : "walk", this.hero, this.lens.camera, w, h);
+    this.marks.ground("target", !action && st.target ? centre(st.target) : undefined, 0.4, t);
     const chosen = st.runtime.selected, who = chosen ? this.people.get(chosen) : undefined, set = chosen ? this.sets.get(chosen) : undefined, beast = chosen ? this.beasts.get(chosen) : undefined, on = who?.group ?? set?.group ?? beast?.group;
     this.marks.ground("picked", on?.position, who ? 0.42 : 0.6, t);
-    this.marks.guide(st.guide && s(st.guide.x / 16, st.guide.y / 16).add(new THREE.Vector3(0, 1.6, 0)), t);
+    this.marks.guide(st.guide && centre(st.guide), t, this.lens.camera, w, h);
     this.marks.traders(st.traders.flatMap((q) => { const w = this.people.get(q.id); return w ? [w.group.position.clone().add(new THREE.Vector3(0, w.tall + 0.62, 0))] : q.door ? [s(q.door.x + 0.5, q.door.y + 0.6).add(new THREE.Vector3(0, 2.1, 0))] : []; }), t);
     const names: { id: string; text: string; tone: string; at: THREE.Vector3 }[] = [];
     for (const [id, w] of this.people) { const kin = st.relations.get(id), role = st.cast.get(id); if (id !== "player" && (kin || role || id === chosen)) names.push({ id, text: kin ?? e.inspect(id)?.name ?? "", tone: role ?? "plain", at: w.group.position.clone().add(new THREE.Vector3(0, w.tall + 0.36, 0)) }); }
     for (const l of st.moods.lines) { const w = this.people.get(l.who); if (w) names.push({ id: `say:${l.who}`, text: l.text, tone: "say", at: w.group.position.clone().add(new THREE.Vector3(0, w.tall + 0.55, 0)) }); }
-    this.marks.labels(names, this.lens.camera, this.canvas.clientWidth, this.canvas.clientHeight);
+    this.marks.labels(names, this.lens.camera, w, h);
   }
-  private relight(tall: number, indoors: boolean) {
-    const st = this.st, hour = (((st.runtime.displayClock() / 3600) % 24) + 24) % 24, l = hourLight(hour, st.weather), look = this.rig.look;
-    // A room keeps a warm light of its own: full by day, and low by night, when its lamps take over.
-    const day = 1 - l.dark;
+  private relight(tall: number, indoors: boolean, l: Hour, t: number) {
+    const look = this.rig.look, day = 1 - l.dark, key = this.lamplight(t, indoors, l);
+    const room = this.room?.layout.rooms[this.room.now ?? -1];
+    let from = l.from;
+    keyLight.w = 0;
     this.sun.color.copy(l.sun);
     this.fill.color.copy(l.sky);
     this.fill.groundColor.copy(l.ground);
-    if (indoors) { this.sun.color.set("#ff9f52").lerp(CREAM, 0.3 + day * 0.7); this.fill.color.set("#7c6ea8").lerp(PALE, day); this.fill.groundColor.set("#6b4630"); }
-    this.sun.intensity = indoors ? 1.5 + day * 1.4 : l.power;
-    this.sun.shadow.intensity = indoors ? 0.8 : 0.9 - Math.min(0.62, l.grey * 0.85);
-    this.fill.intensity = indoors ? 0.72 + day * 0.32 : l.fill * (1 - day * 0.18 + l.grey * 0.7);
+    this.sun.intensity = l.power * (1 - l.dark * 0.16);
+    this.fill.intensity = l.fill * (1 - day * 0.18 + l.grey * 0.6);
+    if (indoors) {
+      this.fill.color.set("#889cdd").lerp(PALE, day * 0.43);
+      this.fill.groundColor.set("#936757");
+      this.fill.intensity = 0.66 + day * 0.38;
+      this.sun.color.set("#86adff").lerp(CREAM, day);
+      this.sun.intensity = 0.48 + day * 0.6;
+      if (key) {
+        // Aim into the room, independent of the camera or the player's steps.
+        const x = key.p.x - (room ? room.x + 1 + room.w / 2 : look.x), z = key.p.z - (room ? room.y + 1 + room.d / 2 : look.z);
+        from = key.window ? this.lamp.set(0.41, 0.55, -1).applyAxisAngle(UP, key.yaw).normalize()
+          : this.lamp.set(x, Math.max(1.6, Math.hypot(x, z) * 0.69), z).normalize();
+        Object.assign(keyLight, { x: key.p.x, y: key.p.y, z: key.p.z, w: key.window ? -0.043 : 0.125 });
+        this.sun.intensity = key.window ? 1.17 + day * (3.62 - l.grey * 1.4) : 3.35 - day * 0.95;
+        if (!key.window) this.sun.color.set("#ffb16a");
+        else this.sun.color.lerp(l.sun, day * 0.45);
+      }
+    }
+    this.sun.intensity *= this.light.sun;
+    this.fill.intensity *= this.light.fill;
+    this.sun.shadow.intensity = Math.min(1, this.light.shadow * (indoors ? 0.9 : 0.94 - Math.min(0.62, l.grey * 0.85)));
     const bare = this.world.background as THREE.Color, topo = this.st.runtime.engine.world.topography, under = !indoors && topo?.(Math.floor(this.hero.x), Math.floor(this.hero.z));
     // Beyond what is built lies the colour of the country, not a hole.
-    if (under) bare.setRGB(...turfColour(under, st.season)).multiplyScalar(0.5 + day); else bare.set(indoors ? "#0d090e" : "#3b4a3a");
-    this.world.environment = indoors ? this.shine.in : this.shine.out;
-    this.world.environmentIntensity = indoors ? 0.16 + day * 0.15 : 0.28 + 0.32 * day;
+    if (under) bare.setRGB(...turfColour(under, this.st.season)).multiplyScalar(0.5 + day); else bare.set(indoors ? "#191b2b" : "#3b4a3a");
+    this.world.environment = (indoors ? this.shine.in : this.shine.out).texture;
+    this.world.environmentIntensity = indoors ? 0.105 + day * 0.15 : 0.2 + 0.34 * day;
     this.world.environmentRotation.y = indoors ? 0 : Math.atan2(l.from.z, l.from.x);
+    const tint = indoors ? this.sun.color : l.sky;
+    reflection.r = 0.62 + tint.r * 0.38;
+    reflection.g = 0.62 + tint.g * 0.38;
+    reflection.b = 0.62 + tint.b * 0.38;
     // Clouds go over at a walk. Under a grey sky there are no pools of sun to see.
     const drift = (this.last / 1000) * 0.03;
-    Object.assign(pools, { x: drift, y: drift * 0.55, z: indoors ? 0 : (0.4 + 0.42 * day) * (1 - Math.min(1, l.grey * 1.5)), w: indoors ? 0 : 0.5 * day * (1 - Math.min(1, l.grey * 1.6)) });
+    Object.assign(pools, { x: drift, y: drift * 0.55, z: indoors ? 0 : (0.16 + 0.33 * day) * (1 - Math.min(1, l.grey * 1.5)), w: indoors ? (key?.window ? (0.63 + day * 0.37) * Math.max(0, 1 - l.grey * 1.4) : 0) : 0.26 * day * (1 - Math.min(1, l.grey * 1.6)) });
     shared.uDay.value = 1 - l.dark * 0.85;
-    this.lens.exposure = indoors ? 1.36 - day * 0.3 : l.exposure; this.lens.bloomFrom = indoors ? 1.05 : 0.78;
-    this.lens.vibrance = indoors ? 0.06 : 0.2;
+    this.lens.exposure = this.light.exposure * (indoors ? 1.42 - day * 0.28 : l.exposure * (1.05 + l.dark * 0.08));
+    this.lens.interior = indoors;
+    this.lens.bloomFrom = indoors ? 1.05 : 0.88;
+    this.lens.vibrance = this.light.grade * (indoors ? 0.035 : 0.055 - l.grey * 0.22 - l.dark * 0.09);
     // Cool light from behind, so roofs, crowns and shoulders stand clear of what is below them.
     this.back.intensity = indoors ? 0.35 : 0.3 + day * 0.45;
     const { x: vx, y: vz } = shared.uView.value, side = l.from.x * vz - l.from.z * vx;
     this.back.position.set(look.x - vx * 30 - vz * side * 14, look.y + 13, look.z - vz * 30 + vx * side * 14); this.back.target.position.copy(look);
-    this.lens.side = side; this.lens.leak = indoors ? 0.5 : 1;
-    this.lens.night = indoors ? 0 : l.dark;
-    if (indoors) { this.lens.cool.setRGB(0.95, 0.95, 1.06); this.lens.warm.setRGB(1.06, 1, 0.95); } else { this.lens.cool.copy(l.cool); this.lens.warm.copy(l.warm); }
+    this.lens.side = side; this.lens.leak = indoors ? 0 : 0.78 * (1 - l.grey);
+    this.lens.night = indoors ? l.dark * (key && !key.window ? 0.65 : 0.93) : l.dark;
+    if (indoors) {
+      this.lens.cool.setRGB(0.84 - 0.12 * l.dark, 0.94, 1.24 + 0.18 * l.dark);
+      this.lens.warm.setRGB(1.055, 1, 0.95);
+    } else {
+      this.lens.cool.copy(l.cool);
+      this.lens.warm.copy(l.warm);
+    }
+    this.lens.cool.lerp(WHITE, 1 - this.light.grade);
+    this.lens.warm.lerp(WHITE, 1 - this.light.grade);
     const reach = Math.max(14, tall * 1.5), cam = this.sun.shadow.camera, texel = (reach * 2) / this.sun.shadow.mapSize.x;
     // Moved in whole texels, or every shadow edge crawls as you walk.
     const x = Math.round((look.x - shared.uView.value.x * tall * 0.2) / texel) * texel, z = Math.round((look.z - shared.uView.value.y * tall * 0.2) / texel) * texel;
     this.sun.target.position.set(x, look.y, z);
-    this.sun.position.set(x, look.y, z).addScaledVector(indoors ? this.lamp.set(l.from.x * 0.4, 1.3, 0.42).normalize() : l.from, 60);
+    this.sun.position.set(x, look.y, z).addScaledVector(from, 60);
     if (cam.right !== reach) {
       Object.assign(cam, { left: -reach, right: reach, top: reach, bottom: -reach, near: 10, far: 120 });
       cam.updateProjectionMatrix();
     }
   }
   dispose() {
+    if (!this.off.length) return;
+    this.warming.return();
+    this.clearWorld();
     for (const f of this.off.splice(0)) f();
-    for (const c of this.chunks.values()) this.drop(c);
+    this.sun.shadow.dispose();
+    this.shine.in.dispose();
+    this.shine.out.dispose();
+    // Three polls each pending shader through renderer.properties, which dispose() empties.
+    if (!this.compiling) this.closeRenderer();
+  }
+  private closeRenderer() {
     this.lens.dispose();
     this.renderer.dispose();
-    this.renderer.forceContextLoss();
+    if (!this.renderer.getContext().isContextLost()) this.renderer.forceContextLoss();
   }
 }
 const drawable = (i: unknown) => i instanceof HTMLImageElement || i instanceof HTMLCanvasElement || i instanceof ImageBitmap;

@@ -45,7 +45,7 @@ export function waterMaterial() {
     s.vertexShader = s.vertexShader.replace("#include <common>", `#include <common>\nattribute vec4 shore, current; varying vec4 vShore, vFlow; varying vec3 vWorld; uniform float uTime; ${surfGlsl}`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
         vShore = shore; vFlow = current;
-        if (shore.y > 0.01 && shore.x > 0.0) { float q = fract(phase(shore.x, bulge(position.xz))) * WAVE; transformed.y += shore.y * smoothstep(6.6, 3.2, shore.x) * smoothstep(0.0, 0.7, shore.x) * uSurf * 0.36 * smoothstep(0.0, 0.3, q) * exp(-q * 1.15); }
+        if (shore.y > 0.01 && shore.x > 0.0) { float q = fract(phase(shore.x, bulge(position.xz))) * WAVE; transformed.y += shore.y * (1.0 - smoothstep(3.2, 6.6, shore.x)) * smoothstep(0.0, 0.7, shore.x) * uSurf * 0.36 * smoothstep(0.0, 0.3, q) * exp(-q * 1.15); }
         vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
       uniform float uTime, uSnow, uShelf, uRain, uDay; uniform vec3 uShallow, uMid, uDeep, uFreshA, uFreshB, uFreshC; uniform sampler2D tRipple, tFroth; varying vec4 vShore, vFlow; varying vec3 vWorld;
@@ -69,20 +69,20 @@ export function waterMaterial() {
         c += (pale * 0.7 + 0.16) * smoothstep(0.1, 0.62, net) * mix(0.3, 0.05, far) * (1.0 - silt * 0.7) * (0.35 + 0.65 * uDay);
         float clear = mix(0.58, 0.96, smoothstep(0.0, 0.5, far));
         // Threads of light drawn out along a current.
-        if (pace > 0.05) { vec2 f = flow / pace; float cross2 = dot(g, vec2(-f.y, f.x)), down = dot(g, f), thread = 0.0; for (int i = 0; i < 5; i++) thread += texture2D(tFroth, (g + f * ((float(i) - 2.0) * 0.55 - uTime * 0.85 * pace)) * 0.16 + blot2 * 0.05).b; thread *= 0.2; float fleck = texture2D(tFroth, vec2(cross2 * 0.5, down * 0.13 - uTime * 0.12 * pace)).b; c = mix(c, pale * 1.05 + 0.05, (smoothstep(0.46, 0.8, thread) * 0.3 + smoothstep(0.72, 0.95, fleck) * 0.12) * min(1.0, pace)); c *= 1.0 - 0.12 * smoothstep(0.5, 0.36, thread) * min(1.0, pace); }
+        if (pace > 0.05) { vec2 f = flow / pace; float cross2 = dot(g, vec2(-f.y, f.x)), down = dot(g, f), thread = 0.0; for (int i = 0; i < 5; i++) thread += texture2D(tFroth, (g + f * ((float(i) - 2.0) * 0.55 - uTime * 0.85 * pace)) * 0.16 + blot2 * 0.05).b; thread *= 0.2; float fleck = texture2D(tFroth, vec2(cross2 * 0.5, down * 0.13 - uTime * 0.12 * pace)).b; c = mix(c, pale * 1.05 + 0.05, (smoothstep(0.46, 0.8, thread) * 0.3 + smoothstep(0.72, 0.95, fleck) * 0.12) * min(1.0, pace)); c *= 1.0 - 0.12 * (1.0 - smoothstep(0.36, 0.5, thread)) * min(1.0, pace); }
         wFoam = 0.0; float thick = 1.0;
         if (sea > 0.02 && d < 7.5) {
-          float b = bulge(g), ph = phase(max(d, 0.0), b), n = floor(ph), q = fract(ph) * WAVE, up = smoothstep(6.4, 3.0, d) * sea;
+          float b = bulge(g), ph = phase(max(d, 0.0), b), n = floor(ph), q = fract(ph) * WAVE, up = (1.0 - smoothstep(3.0, 6.4, d)) * sea;
           // Blurred along the way the wave runs, which draws the pattern out into streaks whatever the coast does.
           float comb = 0.0, fine = 0.0; for (int i = 0; i < 5; i++) { vec2 o = g + out2 * (float(i) - 2.0) * 0.26; comb += texture2D(tFroth, o * 0.13 + n * 0.17).b; fine += texture2D(tFroth, o * 0.42 + n * 0.31).b; } comb *= 0.2; fine *= 0.2; comb = (comb - 0.5) * 1.5 + 0.5; fine = (fine - 0.5) * 1.8 + 0.5;
           float lace = texture2D(tFroth, g * 0.47 + n * 0.23 + (vec2(fine, comb) - 0.5) * 0.12).r;
-          float wide = mix(0.35, 1.75, smoothstep(5.2, 1.4, d)) * (0.72 + 0.5 * sh(vec3(n, 1.0, 2.0))) * uSurf, body = smoothstep(0.0, 0.06, q) * (1.0 - smoothstep(wide * 0.3, wide, q + (comb - 0.5) * 1.5 + (fine - 0.5) * 0.9));
+          float wide = mix(0.35, 1.75, (1.0 - smoothstep(1.4, 5.2, d))) * (0.72 + 0.5 * sh(vec3(n, 1.0, 2.0))) * uSurf, body = smoothstep(0.0, 0.06, q) * (1.0 - smoothstep(wide * 0.3, wide, q + (comb - 0.5) * 1.5 + (fine - 0.5) * 0.9));
           float roll = body * smoothstep(0.12, 0.6, up);
           // The water draws up dark in front of a wave, and a net of old foam trails behind.
           c *= 1.0 - 0.2 * up * smoothstep(WAVE - 0.7, WAVE - 0.05, q);
-          roll = max(roll, smoothstep(0.5, 0.95, lace) * smoothstep(wide + 1.5, wide * 0.6, q) * smoothstep(0.4, 0.7, comb) * up * 0.34);
+          roll = max(roll, smoothstep(0.5, 0.95, lace) * (1.0 - smoothstep(wide * 0.6, wide + 1.5, q)) * smoothstep(0.4, 0.7, comb) * up * 0.34);
           float peak = 0.36 * up * uSurf * exp(-q * 1.15); wTilt.xz += out2 * (q < 0.3 ? -peak * 2.2 : peak * 0.9);
-          thick = 0.3 + 0.7 * smoothstep(0.3, 1.0, fine * 0.8 + comb * 0.3 + smoothstep(0.3, 0.0, q) * 0.42 - q * 0.1);
+          thick = 0.3 + 0.7 * smoothstep(0.3, 1.0, fine * 0.8 + comb * 0.3 + (1.0 - smoothstep(0.0, 0.3, q)) * 0.42 - q * 0.1);
           wFoam = roll;
           if (d < 0.75) {
             // The last of it runs up the sand as a thin sheet with a bright hem, and slides back.
@@ -97,16 +97,16 @@ export function waterMaterial() {
         } else if (sea < 0.98) {
           // The second line fades where the two banks meet, or a stream is full of rings.
           float lap = sin(uTime * 0.8 + blot * 14.0) * 0.03;
-          wFoam = (smoothstep(0.09, 0.03, d + lap) * 0.62 + smoothstep(0.045, 0.0, abs(d - 0.42 + lap * 2.0 + (blot2 - 0.5) * 0.34)) * 0.3 * smoothstep(0.45, 0.85, length(vShore.zw))) * (1.0 - ice) * (1.0 - sea);
+          wFoam = ((1.0 - smoothstep(0.03, 0.09, d + lap)) * 0.62 + (1.0 - smoothstep(0.0, 0.045, abs(d - 0.42 + lap * 2.0 + (blot2 - 0.5) * 0.34))) * 0.3 * smoothstep(0.45, 0.85, length(vShore.zw))) * (1.0 - ice) * (1.0 - sea);
           if (d < -0.02) discard;
         }
         // Rings from whatever is moving in it.
         vec2 su = stirUv(g); if (su.x > 0.0 && su.x < 1.0 && su.y > 0.0 && su.y < 1.0) { float e = 1.0 / 256.0, h = texture2D(tRing, su).r; vec2 k = vec2(texture2D(tRing, su + vec2(e, 0.0)).r - texture2D(tRing, su - vec2(e, 0.0)).r, texture2D(tRing, su + vec2(0.0, e)).r - texture2D(tRing, su - vec2(0.0, e)).r);
           wTilt.xz -= k * 7.0; c = mix(c, pale + 0.22, clamp(max(h, 0.0) * 5.5 + length(k) * 2.2, 0.0, 0.5)); c *= 1.0 - clamp(-h * 2.4, 0.0, 0.2); wFoam = max(wFoam, smoothstep(0.1, 0.26, h) * 0.75); }
-        if (uRain > 0.02) for (int i = 0; i < 2; i++) { vec2 p = g * 1.7 + float(i) * 5.3, at = floor(p); float w = sh(vec3(at, float(i))), age = fract(uTime * 1.1 + w * 7.0), who = sh(vec3(at, floor(uTime * 1.1 + w * 7.0) + 0.5)); vec2 o = fract(p) - 0.3 - 0.4 * vec2(who, fract(who * 17.0)); float l = length(o), ring = smoothstep(0.045, 0.0, abs(l - age * 0.36)) * (1.0 - age) * step(who, uRain); c += ring * 0.2 * (1.0 - far * 0.5); }
+        if (uRain > 0.02) for (int i = 0; i < 2; i++) { vec2 p = g * 1.7 + float(i) * 5.3, at = floor(p); float w = sh(vec3(at, float(i))), age = fract(uTime * 1.1 + w * 7.0), who = sh(vec3(at, floor(uTime * 1.1 + w * 7.0) + 0.5)); vec2 o = fract(p) - 0.3 - 0.4 * vec2(who, fract(who * 17.0)); float l = length(o), ring = (1.0 - smoothstep(0.0, 0.045, abs(l - age * 0.36))) * (1.0 - age) * step(who, uRain); c += ring * 0.2 * (1.0 - far * 0.5); }
         // A few four-pointed glints, each lit for a moment.
         { vec2 p = g * 0.8, at = floor(p); float w = sh(vec3(at, 4.0)), lit = pow(max(0.0, sin(uTime * (0.7 + w * 0.6) + w * 60.0)), 40.0) * step(0.6, w) * smoothstep(0.4, 1.2, d) * uDay * (1.0 - ice) * (1.0 - uRain); vec2 o = abs(fract(p) - 0.2 - 0.6 * vec2(fract(w * 13.0), fract(w * 29.0))); float s = 0.3 * (0.4 + 0.6 * lit);
-          wGlint = lit * (smoothstep(s, 0.0, o.x) * smoothstep(0.018, 0.0, o.y) + smoothstep(s, 0.0, o.y) * smoothstep(0.018, 0.0, o.x) + smoothstep(0.05, 0.0, length(o))) * (1.0 - wFoam); }
+          wGlint = lit * ((1.0 - smoothstep(0.0, s, o.x)) * (1.0 - smoothstep(0.0, 0.018, o.y)) + (1.0 - smoothstep(0.0, s, o.y)) * (1.0 - smoothstep(0.0, 0.018, o.x)) + (1.0 - smoothstep(0.0, 0.05, length(o)))) * (1.0 - wFoam); }
         // Duckweed on still, rich water.
         if (vFlow.w > 0.01) { float weed = smoothstep(0.6, 0.64, blot2 * 0.7 + blot * 0.42 + (texture2D(tFroth, g * 0.9).r - 0.4) * 0.12) * vFlow.w * (1.0 - min(1.0, pace * 2.0)); c = mix(c, vec3(0.2, 0.36, 0.07) * (0.75 + 0.6 * texture2D(tFroth, g * 1.3).r), weed); clear = max(clear, weed); wGlint *= 1.0 - weed; }
         vec3 foam = mix(vec3(0.3, 0.56, 0.64), vec3(0.76, 0.82, 0.81), thick);

@@ -177,7 +177,6 @@ export class Watercraft {
     variation = 0,
   ) {
     this.crewSeat=undefined;
-    person.setData("aboard",!!mode && mode!=="swimming");
     this.hull.forEach(im=>im.setVisible(false));
     if (mode === "boat" && craft) {
       this.image?.setVisible(false);

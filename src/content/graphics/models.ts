@@ -1,3 +1,4 @@
+import { cellHash } from "../../core/noise";
 import boats from "./boats.generated.json" with { type: "json" };
 import worksites from "./worksites.json" with { type: "json" };
 import type modelsJson from "./models.generated.json";
@@ -114,6 +115,11 @@ export function walkableRoof(frame: string) {
   return !!m && m.roofMaterial === "earth" && !m.serviceStyle &&
     !/^(precinct|religious-meso|meso-ballcourt)-/.test(frame) &&
     (!frame.startsWith("worksite-") || /caravanserai|store-sahel|earth-fishing-house/.test(frame));
+}
+
+export function roofWashing({ sprite, x, y }: { sprite: string; x: number; y: number }) {
+  if (!/-(hut|cottage|row|shop|house|inn|wide)(-|$)/.test(sprite) || cellHash(x, y, 5) >= 0.4) return false;
+  return buildingModels[sprite]?.roofMaterial === "flat" || walkableRoof(sprite);
 }
 
 /** Street looks drawn for one business, by family name. */

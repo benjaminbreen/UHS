@@ -682,7 +682,7 @@ type Backing = {
 
 /** A repaint being spent a few milliseconds a frame. */
 type Rebuild = Backing & { steps: Generator<void> };
-/** Milliseconds a frame may spend repainting the map. */
+/** Milliseconds a frame may spend on the map. The corner map, once up, takes less when the game has left less. */
 const MAP_BUDGET_MS = 4;
 export function Minimap({
   runtime,
@@ -708,6 +708,7 @@ export function Minimap({
   const ref = useRef<HTMLCanvasElement>(null);
   const backing = useRef<Backing | undefined>(undefined);
   const job = useRef<Rebuild | undefined>(undefined);
+  const schedule = useRef<() => void>(() => {});
   const redraw = useRef<() => void>(() => {});
   /** Animal groups on the map this draw, for the hover label. */
   const pins = useRef<{ x: number; y: number; text: string }[]>([]);
@@ -727,19 +728,21 @@ export function Minimap({
   // Redrawn every ten minutes of the day, and when the weather turns.
   const skyKey = sky ? `${Math.floor(sky.hour * 6)}:${sky.weather?.condition}:${sky.dull.toFixed(2)}` : "";
   const weather = sky?.weather?.condition === "light-clouds" ? (sky.wash.alpha < 0.15 ? "clouds" : undefined) : sky?.weather?.condition;
-  // Spends the frame's map budget on a deferred rebuild. The old map stays on
-  // screen until the new one is finished, which is a beat later at most.
   useEffect(() => {
-    let raf = requestAnimationFrame(function pump() {
-      raf = requestAnimationFrame(pump);
+    let next = 0;
+    // While the large map covers play, paint between frames even at low frame rates.
+    schedule.current = () => {
+      next = large ? window.setTimeout(pump, 0) : requestAnimationFrame(pump);
+    };
+    function pump(began = performance.now()) {
       const building = job.current;
       if (!building) return;
       timed("minimap rebuild", () => {
-        const start = performance.now();
+        const start = performance.now(), budget = backing.current && !large ? Math.max(1.5, Math.min(MAP_BUDGET_MS, 11 - (start - began))) : MAP_BUDGET_MS;
         let step = building.steps.next();
-        while (!step.done && performance.now() - start < MAP_BUDGET_MS)
+        while (!step.done && performance.now() - start < budget)
           step = building.steps.next();
-        if (!step.done) return;
+        if (!step.done) return schedule.current();
         const previous = backing.current?.canvas;
         backing.current = building;
         if (previous && previous !== building.canvas) releaseCanvas(previous);
@@ -751,13 +754,14 @@ export function Minimap({
           );
         redraw.current();
       });
-    });
+    }
     return () => {
-      cancelAnimationFrame(raf);
+      if (large) clearTimeout(next);
+      else cancelAnimationFrame(next);
       if (job.current) { releaseCanvas(job.current.canvas); job.current = undefined; }
       if (backing.current) { releaseCanvas(backing.current.canvas); backing.current = undefined; }
     };
-  }, []);
+  }, [large]);
   useEffect(() => {
     const canvas = ref.current!;
     const draw = () => {
@@ -798,6 +802,7 @@ export function Minimap({
       };
       if (stale || shifted) {
         if (job.current) releaseCanvas(job.current.canvas);
+        else schedule.current();
         const background = surface();
         // The small map sits on its own sample grid, so the next one can reuse it.
         const block = (PX * extent) / size;

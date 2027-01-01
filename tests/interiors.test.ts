@@ -12,7 +12,7 @@ import { aarti, passageOn } from "../src/content/interiors/scripture";
 import { buildInterior, ROOM_ORIGIN, roomAt } from "../src/world/interior";
 import { resolveSetting, theaterViewerSetting } from "../src/content/geography/resolve";
 import { THEATER_VIEWER_PRESETS } from "../src/content/interiors/performances";
-import { planRoom, roomMask, type Shape } from "../src/render/interiors/room";
+import { planRoom, roomMask, wornTiles, workResidue, type Shape } from "../src/render/interiors/room";
 import { LETTERS, SPRITES } from "../src/render/interiors/sprites";
 import { ALTARS } from "../src/render/interiors/altars";
 import { FITS } from "../src/render/interiors/fits";
@@ -661,6 +661,7 @@ describe("interior profiles", () => {
       { name: "Trader's shop", site: { lon: 12.5, lat: 41.9, year: 100 }, stock: "general", counter: "taberna" },
       { name: "Tea Broker's shop", site: { lon: 135.8, lat: 35, year: 1750 }, stock: "tea", counter: "platform" },
       { name: "Silk Mercer's shop", site: { lon: 29, lat: 41, year: 1650 }, stock: "cloth", counter: "platform" },
+      { name: "Shopkeeper's shop", site: { lon: 77.2, lat: 28.6, year: 1900 }, stock: "general", counter: "glazed" },
       { name: "Grocer's shop", site: { lon: -0.1, lat: 51.5, year: 1900 }, stock: "grocery", counter: "glazed" },
     ];
     for (const { name, site, stock, counter } of shops)
@@ -670,9 +671,48 @@ describe("interior profiles", () => {
           const room = buildInterior({ id: `t-shop-${n}`, name, access: "public", claim: "landscape" } as Place, { ...site, settlement: "city" }, { fortune });
           expect(roomAt(room, room.entry.x, room.entry.y), where).toBe(room.rooms[0]);
           expect(room.plan.rooms[0].styles, where).toMatchObject({ stock, shopcounter: counter });
+          expect(room.props.some(q => !q.room && q.kind === "stock"), where).toBe(true);
           expect(room.work[0], where).toMatchObject({ kind: "shopcounter", facing: 2 });
           expect(room.beds.length, where).toBeGreaterThan(0);
         }
+  });
+
+  it("keeps a worn, walkable working edge with the tools and supplies of the trade", () => {
+    for (const [name, bench, kind, supply, lon, lat, year] of [
+      ["Dyer's shop", undefined, "vat", "basin", 135.7, 35, 1350],
+      ["Textile workshop", "wash-tub", "vat", "bolts", 77.2, 28.6, 1600],
+      ["Potter's shop", undefined, "throw", "claybin", 44.4, 33.3, 1000],
+      ["Bakehouse", "oven", "fixture", "sacks", -0.1, 51.5, 1380],
+    ] as const) for (const fortune of [0.1, 0.9]) {
+      const place = { id: `shop-${name}-${fortune}`, name, access: "public", claim: "landscape" } as Place;
+      const b = buildInterior(place, { lon, lat, year, settlement: "city" }, { bench, fortune });
+      const shop = b.props.filter(q => !q.room), tool = shop.find(q => q.kind === kind)!;
+      const x = tool.x + ROOM_ORIGIN, y = tool.y + ROOM_ORIGIN;
+      expect(b.benchCell, name).toEqual({ x, y });
+      expect(b.walk.has(`${x},${y + tool.d}`), name).toBe(true);
+      expect(shop.some(q => q.kind === supply), name).toBe(true);
+      expect(workResidue(b.plan.rooms[0], tool), name).toBeDefined();
+      expect(wornTiles(b.params, b.props, b.plan.mask)[(tool.y + tool.d) * b.plan.w + tool.x], name).toBeGreaterThan(0);
+      if (kind === "vat") {
+        expect(b.furniture.find(f => f.propId === tool.id), name).toMatchObject({ def: "room-vat", size: [2, 1] });
+        const rack = shop.find(q => q.kind === "potrack")!;
+        expect(rack.seed, name).toBe(tool.seed);
+        expect(Math.abs(rack.x - tool.x), name).toBeLessThanOrEqual(1);
+        for (const q of [rack, tool]) for (let i = 0; i < q.w; i++)
+          expect(b.walk.has(`${q.x + i + ROOM_ORIGIN},${q.y + q.d + ROOM_ORIGIN}`), name).toBe(true);
+      }
+      const lane = b.plan.entrance[0], room = b.plan.rooms[0], left = lane - room.entrance!;
+      const island = shop.find(q => q.kind === "display" && q.x > left && q.x + q.w < left + room.w);
+      if (kind === "vat" || kind === "throw") expect(island, name).toBeDefined();
+      if (island) {
+        expect(island.x < lane, name).toBe(tool.x > lane);
+        expect(b.furniture.find(f => f.propId === island.id)?.def).toBe("room-goods");
+        for (let i = 0; i < island.w; i++)
+          expect(b.walk.has(`${island.x + i + ROOM_ORIGIN},${island.y + 1 + ROOM_ORIGIN}`), name).toBe(true);
+        expect(shop.some(q => q.kind === (room.seating === "floor" ? "cushions" : "stool") &&
+          Math.abs(q.y - island.y) + Math.max(0, island.x - q.x, q.x - island.x - island.w + 1) === 1), name).toBe(true);
+      }
+    }
   });
 
   it("opens a house kept for eating or drinking as a serving room, seats and patrons", () => {
@@ -725,6 +765,19 @@ describe("interior profiles", () => {
       expect(e.indoorUse(learner.id, learner.pos)?.propId).toBe(use?.propId);
       expect(learner.pos).not.toEqual(master.pos);
       expect(room.walk.has(learner.pos.x + "," + learner.pos.y)).toBe(true);
+    }
+  });
+
+  it("pairs a window table with the household's seating", () => {
+    for (const [id, lon, lat, year, kind, seat] of [
+      ["h-a", 4.9, 52.4, 1790, "desk", "stool"], ["h-k", 135.7, 35, 1350, "lowtable", "cushions"],
+    ] as const) {
+      const home = buildInterior({ id, name: "House", access: "household", claim: "landscape" } as Place,
+        { lon, lat, year, settlement: "city" }, { fortune: 0.55 });
+      const props = home.props.filter(q => !q.room);
+      const table = props.find(q => q.kind === kind)!;
+      expect(props.some(q => q.kind === "window" && Math.hypot(q.x - table.x, q.y - table.y) < 4)).toBe(true);
+      expect(props.some(q => q.kind === seat && q.y === table.y + 1 && q.x >= table.x && q.x < table.x + table.w)).toBe(true);
     }
   });
 

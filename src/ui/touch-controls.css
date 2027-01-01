@@ -118,6 +118,7 @@
 /* The New interface leaves both lower corners to the thumbs. */
 @media (min-width: 1025px) and (pointer: coarse) {
   :root:root:root .app[data-interface="new"] .round-map { left: 24px; top: 20px; bottom: auto; width: 132px; height: 132px; }
+  .app[data-interface="new"] .corner-actions button { min-width: 44px; height: 44px; }
   :root:root:root .app[data-interface="new"] .hud-top { left: 184px; }
   :root:root:root .app[data-interface="new"] .desktop-bottom-bar { right: 50%; transform: translateX(50%); }
   :root:root:root .app[data-interface="new"]:not(.sidebar-hidden) .desktop-bottom-bar { right: calc(50% + (var(--panel-w) + var(--panel-gap)) / 2); }

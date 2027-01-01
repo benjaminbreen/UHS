@@ -64,9 +64,9 @@ import { createEnvironment, localEcology } from "./environment";
 import { ecologyProfiles } from "../../content/ecology/profiles";
 import { floraRegion, speciesAt } from "../../content/ecology/flora";
 import { rockAt } from "../../content/geography/rock";
-import { populateHouseholds, newWildernessBlocks, addWildResources } from "./population";
+import { populateHouseholds, newWildernessBlocks, addWildResources, resourceSpots } from "./population";
 import { addBoulders } from "./boulders";
-import { forgetFaunaBlock, prepareWildlife, spawnFauna } from "./fauna";
+import { forgetFaunaBlock, prepareWildlife, scoutFauna, spawnFauna } from "./fauna";
 import { faunaAt, faunaProfile } from "../../content/fauna";
 import type { FaunaGroup } from "../../core/fauna";
 import {
@@ -4042,6 +4042,12 @@ export function createSettlementWorld(
         addWildResources(world, seed, blocks, regional?.settingAt);
         addBoulders(world, seed, blocks);
       }
+    },
+    *scout(x, y) {
+      if (pack.setting?.situation) return;
+      for (const block of newWildernessBlocks(new Set(wildernessBlocks), x, y))
+        for (const { px, py } of resourceSpots(seed, block)) { world.blocked(px, py, "outside"); yield; }
+      yield* scoutFauna(world, seed, x, y);
     },
     fauna: (x, y, unchanged = !decorationEdit) => {
       if (pack.setting?.situation) return [...keptFauna];

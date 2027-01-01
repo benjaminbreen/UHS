@@ -2,8 +2,11 @@ import type Phaser from "phaser";
 import { projectedHands } from "./characters/doll/draw";
 import type { Actor } from "../core/types";
 import art from "../content/graphics/conveyances.generated.json" with { type: "json" };
-import { vehicleAt, type Vehicle } from "../world/v3/conveyances";
+import { vehicleAt, type Vehicle, type VehicleAt } from "../world/v3/conveyances";
 import { SHADOW_CONTACT_HEX, SHADOW_HEX } from "./shadow-style";
+
+/** Centre of a moving vehicle, in tile units before projection. */
+export type VehicleFrame = { id: string; frame: string; x: number; y: number; flip?: boolean };
 
 type Art = { size: [number, number]; anchor: [number, number]; crew: Record<string, [number, number, number, string, boolean][]> };
 const models = art as unknown as Record<string, Art>;
@@ -18,8 +21,7 @@ export function ploughStep(work: Actor["plough"], clock: number) {
   return work.step - Math.min(1, Math.max(0, 1 - (clock - work.at) / 6));
 }
 
-export function vehiclePose(v: Vehicle, clock: number, step?: number): VehiclePose {
-  const at = vehicleAt(v, clock, step);
+export function vehiclePose(v: Vehicle, at: VehicleAt): VehiclePose {
   const angle = at.heading, lead = v.rowLength ? 17 : 0;
   const y = at.y * 16 + 12 - Math.cos(angle) * lead * 0.5;
   return { x: at.x * 16 + 8 + Math.sin(angle) * lead, y, facing: at.facing, depth: y + 2 };
@@ -28,11 +30,14 @@ export function vehiclePose(v: Vehicle, clock: number, step?: number): VehiclePo
 /** A crew place in world pixels for the vehicle's current facing: where the
  * person's feet go, whether they sit, and how near the viewer they are. */
 export function crewPlace(v: Vehicle, pose: VehiclePose, place: number) {
-  const slot = models[v.model]?.crew[String(pose.facing)]?.[place];
+  const crew = models[v.model]?.crew;
+  const slot = crew?.[pose.facing]?.[place];
   if (!slot) return undefined;
   const [dx, dy, near, posture] = slot;
   const role: "guide-plough" | "drive-cart" | "sit-seat" | "idle" = posture === "walk" ? "guide-plough" : posture === "sit" ? (place === 0 ? "drive-cart" : "sit-seat") : "idle";
-  return { x: pose.x + dx, y: pose.y + dy + (posture === "sit" ? 10 : 3), role, depth: pose.depth - near * 0.01 };
+  // Depth a quarter turn away gives the lateral offset without the sprite's skew.
+  const side = crew[(pose.facing + 6) % 8][place][2];
+  return { x: pose.x + dx, y: pose.y + dy + (posture === "sit" ? 10 : 3), role, depth: pose.depth - near * 0.01, tileDX: side / 16, tileDY: -near / 16 };
 }
 
 export function crewFrame(role: string, along: number, moving: boolean) {
@@ -57,7 +62,7 @@ export class VehicleLayer {
   update(vehicles: Vehicle[], progress: (v: Vehicle) => number | undefined, stock: (v: Vehicle, index: number) => string | undefined, clock: number, view: Phaser.Geom.Rectangle, tint: number,
     /** Ground height at a world pixel, as the scene lifts its people. */
     lift: (x: number, y: number) => number, cast: readonly number[], opacity: number, shadows: boolean,
-    cartClock: (id: string, clock: number) => number, operator: (v: Vehicle) => Actor | undefined) {
+    cartClock: (id: string, clock: number) => number, operator: (v: Vehicle) => Actor | undefined, stage?: VehicleFrame[]) {
     const seen = new Set<string>();
     for (const v of vehicles) {
       const spec = models[v.model];
@@ -65,8 +70,12 @@ export class VehicleLayer {
       const step = progress(v);
       const t = cartClock(v.id, clock);
       const at = vehicleAt(v, t, step);
-      const pose = vehiclePose(v, t, step);
+      const pose = vehiclePose(v, at);
       if (pose.x < view.x - 120 || pose.x > view.right + 120 || pose.y < view.y - 60 || pose.y > view.bottom + 160) continue;
+      if (stage) {
+        stage.push({ id: v.id, frame: `vv-${v.model}-walk-${at.facing}-0-back`, x: at.x + 0.5, y: at.y + 0.5 });
+        continue;
+      }
       seen.add(v.id);
       // A stride's worth of ground to the eight frames: longer at the trot.
       const stride = v.gait === "trot" ? 2 : 1.4;

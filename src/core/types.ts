@@ -1178,6 +1178,8 @@ export interface WorldModel {
   elevation?(x: number, y: number): number;
   moisture?(x: number, y: number): number;
   activate?(x: number, y: number): void;
+  /** Works out, a spot at a time, the ground that `activate` and `fauna` will ask about there. */
+  scout?(x: number, y: number): Generator<void, void>;
   /** Animal groups for the districts round (x, y); ids repeat, the engine keeps the first. */
   fauna?(x: number, y: number, unchangedTerrain?: boolean): import("./fauna").FaunaGroup[];
   /** Let a 64-cell block spawn its wild groups again after the engine has

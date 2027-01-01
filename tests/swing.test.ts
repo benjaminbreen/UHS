@@ -199,6 +199,26 @@ it("gives the pitchfork a jab and the rake a pulling stroke", () => {
   runtime.dispose();
 });
 
+it("keeps a throw past a door from hitting or alarming the resident inside", () => {
+  const engine = createSession("roman", "quiet-door");
+  const resident = engine.state.actors.find((a) => a.kind === "human")!;
+  ground(engine);
+  const door = { space: "outside", x: 3, y: 0 };
+  Object.assign(resident, { pos: door, age: 10, offRoutine: false });
+  engine.state.actors.push(resident);
+  engine.world.itinerary = () => ({ start: 0, period: 1440, segments: [
+    { from: 0, to: 1440, pos: door, activity: "rest", label: "At home" },
+  ] });
+  prop(engine, "stick", 0, 0, true);
+  expect(engine.hitClass(3, 0, "outside").hit).not.toBe("creature");
+  const runtime = new Runtime(engine, { cacheTerrain: false });
+  runtime.throwHeld(1, 0, false, undefined, { x: 3, y: 0 });
+  expect(engine.lastThrow?.to).toMatchObject({ x: 3, y: 0 });
+  expect(resident.terror).toBeUndefined();
+  expect(resident.offRoutine).toBeFalsy();
+  runtime.dispose();
+});
+
 it("casts a thrown spear after its release pose", () => {
   const engine = createSession("roman", "spear-cast");
   ground(engine);

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode, type Ref } from "react";
 import { gameAudio } from "../audio/director";
 import { formatHistoricalYear } from "../core/calendar";
 import { shownAs } from "../core/economy";
@@ -65,11 +65,13 @@ function Good({ runtime, good }: { runtime: Runtime; good: string }) {
 export function EveningLedger({
   runtime,
   evening,
+  panelRef,
   onClose,
   onYears,
 }: {
   runtime: Runtime;
   evening: Evening;
+  panelRef?: Ref<HTMLElement>;
   onClose: () => void;
   /** Let the years pass; `true` runs them to the end of the life. */
   onYears?: (toEnd: boolean) => void;
@@ -281,6 +283,7 @@ export function EveningLedger({
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || !["Enter", " ", "Escape"].includes(e.key)) return;
+      if (panelRef && e.key !== "Escape" && !e.repeat && e.target instanceof HTMLButtonElement) return;
       e.preventDefault();
       e.stopPropagation();
       if (e.repeat) return;
@@ -294,12 +297,13 @@ export function EveningLedger({
     };
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
-  }, [resting, shown, rows.length, onClose]);
+  }, [resting, shown, rows.length, onClose, panelRef]);
 
   const dayOfSeason = (evening.day % 28) + 1;
   const year = setting?.year ?? engine.world.pack.year;
   return (
-    <div
+    <section
+      ref={panelRef}
       className="evening"
       role="dialog"
       aria-modal="true"
@@ -359,7 +363,7 @@ export function EveningLedger({
           {Number.isInteger(year) ? ` · ${formatHistoricalYear(year)}` : ""}
         </div>
         <h2>Night falls on {setting?.location ?? engine.world.pack.name}</h2>
-        <ol className="evening-rows">
+        <ol className="evening-rows" tabIndex={panelRef ? 0 : undefined}>
           {rows.map((row, i) => (
             <li key={row.label} className={i < shown ? "in" : ""}>
               <span className="ledger-label">{row.label}</span>
@@ -375,6 +379,7 @@ export function EveningLedger({
             </>
           )}
           <button
+            autoFocus={!!(panelRef && inn)}
             className={`evening-sleep ${shown >= rows.length ? "ready" : ""}`}
             onClick={() => (shown < rows.length ? setShown(rows.length) : onClose())}
           >
@@ -383,6 +388,6 @@ export function EveningLedger({
         </div>
       </div>
       )}
-    </div>
+    </section>
   );
 }

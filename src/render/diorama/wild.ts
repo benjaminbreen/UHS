@@ -119,5 +119,11 @@ export class Wild {
     this.bees.instanceMatrix.needsUpdate = this.bees.instanceColor!.needsUpdate = true;
   }
   clear() { for (const o of [...this.flock, ...this.small, ...this.sky]) this.world.remove(o.who.group); this.flock = []; this.small = []; this.sky = []; this.bees.count = 0; for (const o of this.at) o.on = false; }
-  dispose() { this.clear(); this.world.remove(this.bees); this.bees.dispose(); }
+  dispose() {
+    this.clear();
+    this.world.remove(this.bees);
+    this.bees.dispose();
+    this.bees.geometry.dispose();
+    (this.bees.material as THREE.Material).dispose();
+  }
 }

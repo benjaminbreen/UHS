@@ -302,7 +302,7 @@ function laidOut(profile: InteriorProfile, c: RoomChoice, s: number): Building {
   const childRoom = bedrooms.find(b => b.kind === "kids") ?? bedrooms.find(b => b.kind === "shared") ?? bedrooms.find(b => b.role === "sleep") ?? bedrooms.find(b => b.role === "hall") ?? bedrooms[0];
   const quirkRoom = (quirk?.id === "pet-shop" || quirk?.id === "music-shop")
     ? boxes[0]
-    : (boxes.find((b) => !b.secret && (b.role === "hall" || b.role === "entry")) ?? boxes[0]);
+    : (boxes.find((b) => !b.secret && (b.t ?? profile.rooms?.[b.i])?.program !== "shop" && (b.role === "hall" || b.role === "entry")) ?? boxes[0]);
   for (const [ri, b] of boxes.entries()) {
     const openings: [number, number][] = [], ports: [number, number][] = [];
     for (const dw of doorways) {
@@ -346,7 +346,7 @@ function laidOut(profile: InteriorProfile, c: RoomChoice, s: number): Building {
     if (b === entry) params.entrance = entrance - b.x;
     if (!b.secret && !profile.uses && !profile.observance) params = varyRoomPalette(params, b.role, c.seed + ri * 47);
     if (!b.secret && b === quirkRoom) applyQuirk(params, quirk, true);
-    else if (!b.secret && quirk && b.role !== "store") applyQuirk(params, quirk, false);
+    else if (!b.secret && quirk && b.role !== "store" && params.program !== "shop") applyQuirk(params, quirk, false);
     rooms.push(params);
     if (b.secret) {
       for (const [k, sp] of b.secret.props.entries()) {

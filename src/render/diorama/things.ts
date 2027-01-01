@@ -14,9 +14,10 @@ import { plump, revolve, symmetry } from "./solids";
 export type Model = { geo: THREE.BufferGeometry; mat: THREE.Material; /** Where a flame or bulb sits. */ light?: THREE.Vector3 }[];
 const PX = 1 / 16;
 let solid: THREE.Material | undefined, fabric: THREE.Material | undefined, glow: THREE.MeshStandardMaterial | undefined;
-const resin = () => (solid ??= clay({ vertex: true, gloss: true }));
+const resin = () => (solid ??= clay({ vertex: true, gloss: true })), stuffed = () => (fabric ??= clay({ vertex: true, gloss: true, woven: true, double: true }));
 /** Shared by every lamp glass; the hour sets how hard it shines. */
 export const lampGlass = () => (glow ??= new THREE.MeshStandardMaterial({ color: "#ffd9a0", emissive: "#ffab4a", emissiveIntensity: 0.2, roughness: 0.4 }));
+export const thingMats = [resin, stuffed, lampGlass];
 const made = new Map<string, Model>();
 const one = (parts: THREE.BufferGeometry[]): Model => [{ geo: join(parts), mat: resin() }];
 const TURNED = /jar|jug|pot(-|$)|barrel|taru|amphora|basket|bucket|tub|churn|vase|urn|olla|onggi|pithos|crock|drum|keg|cask|planter|hay|rick|straw|stone-lantern|mortar|cauldron|brazier|milestone|bollard|hive|oven|tannur|kiln|dung|midden|zir|bin(-|$)|cone|flask|vessel|column|obelisk|stupa|samovar|fountain|bell/;
@@ -30,7 +31,7 @@ function look(n: string, tones: THREE.Color[], c: THREE.Color, hue: THREE.Color,
 export function finish(m: Maker, borne = false): Model {
   const cloth = borne || m.out.some((g) => g.attributes.weave);
   if (cloth) plain(m.out);
-  const out: Model = m.out.length ? [{ geo: join(m.out), mat: borne ? dressed() : cloth ? (fabric ??= clay({ vertex: true, gloss: true, woven: true, double: true })) : resin(), light: m.light }] : [];
+  const out: Model = m.out.length ? [{ geo: join(m.out), mat: borne ? dressed() : cloth ? stuffed() : resin(), light: m.light }] : [];
   if (m.lit.length) out.push({ geo: join(m.lit), mat: lampGlass(), light: m.light });
   for (const [[x, y, z], s] of m.fires) for (const f of flame(0.2 * s, 0.62 * s)) out.push({ geo: f.geo.clone().translate(x, y - 0.14 * (1 - s) - 0.1, z), mat: f.mat });
   return out;

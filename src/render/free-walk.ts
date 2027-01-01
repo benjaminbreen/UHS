@@ -46,9 +46,12 @@ export class FreeWalk {
     const pace = Math.hypot(wx, wy), running = Math.max(pace, this.speed) > 8, k = 1 - Math.exp(-dt * (pace ? (running ? 11 : 20) : running ? 13 : 24));
     this.vx += (wx - this.vx) * k; this.vy += (wy - this.vy) * k;
     if (!pace && this.speed < 0.05) this.vx = this.vy = 0;
-    const shut: Way[] = [], distance = this.speed * dt;
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && this.near(tx + dx, ty + dy, GIRTH + distance) && !open(dx, dy)) shut.push([tx + dx, ty + dy]);
-    const beats = Math.max(1, Math.ceil(distance / 0.08)), h = dt / beats;
+    if (!this.vx && !this.vy) return {};
+    // Rounding a corner can turn either axis into sideways motion.
+    const reach = GIRTH + dt * (Math.abs(this.vx) + Math.abs(this.vy));
+    const shut: Way[] = [];
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && this.near(tx + dx, ty + dy, reach) && !open(dx, dy)) shut.push([tx + dx, ty + dy]);
+    const beats = Math.max(1, Math.ceil((this.speed * dt) / 0.08)), h = dt / beats;
     let leanX = false, leanY = false;
     for (let i = 0; i < beats; i++) {
       const mx = this.vx * h, my = this.vy * h;

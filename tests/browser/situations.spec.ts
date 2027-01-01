@@ -42,6 +42,7 @@ test("World Weaver gets a typed local match once and carries the scene into Toda
   await page.getByRole("button", { name: /^Return to my start/ }).click();
   await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });
   await expect(page.locator(".descent-side")).toBeHidden({ timeout: 60000 });
+  await page.getByRole("button", { name: "Today", exact: true }).click();
   await expect(page.locator(".today-scene")).toContainText(hook);
   await expect(page.getByRole("button", { name: "Read your opening story" })).toBeVisible();
   await expect(page.locator(".opening-choices button")).toHaveCount(2);
@@ -107,6 +108,7 @@ test("World Weaver rerolls the same request and shares the selected life without
   await page.getByRole("button", { name: "Begin", exact: true }).click();
   await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });
   await expect(page.locator(".descent-side")).toBeHidden({ timeout: 60000 });
+  await page.getByRole("button", { name: "Today", exact: true }).click();
   await expect(page.locator(".today-scene")).toContainText(hooks[1]);
   await expect(page.locator(".situation-status")).toContainText("IN ORBIT");
   await expect(page.locator(".region-section, .location-weather .sky, .today-work, .today-goals li")).toHaveCount(0);
@@ -200,7 +202,7 @@ test("task views browse the day without moving the player or opening game shortc
   await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });
   await expect(page.locator(".game-container canvas")).toHaveAttribute("data-ready", "true", { timeout: 40000 });
   expect(await page.evaluate(() => (window as any).__uhs.engine.world.pack.setting.year)).toBe(100);
-  await page.getByRole("tab", { name: "Today", exact: true }).click();
+  await page.getByRole("button", { name: "Today", exact: true }).click();
   await page.locator(".today-work .work-card-head").click();
   await page.getByRole("button", { name: "About today's work", exact: true }).click();
   const task = page.locator(".tasks");
@@ -334,7 +336,9 @@ test("running impacts hurt and fatal fire offers a new world", async ({ page }) 
   const death = page.getByRole("alertdialog", { name: / has died$/ });
   await expect(death).toBeVisible();
   await expect(death).toContainText("burns");
-  await expect(page.getByRole("status", { name: "Health 0 of 100", exact: true })).toBeVisible();
+  const hearts = page.locator(".corner-bar .corner-hearts");
+  await expect(hearts).toBeVisible();
+  await expect(hearts).toHaveAttribute("aria-label", "Health 0 of 100");
   await page.screenshot({ path: "artifacts/hazard-death-desktop.png", animations: "disabled" });
   const ended = await page.evaluate(() => {
     const r = (window as any).__uhs;
@@ -416,7 +420,7 @@ test("refusing to leave during dialogue ends talk and produces a real threat", a
 
 test("sidebar previews link to the world without moving or selecting, and empty inventory offers a next step", async ({ page }) => {
   page.setDefaultTimeout(15000);
-  await page.goto("/?start=A%20Roman%20baker%20in%20Ostia%2C%20100%20CE&seed=ui-sidebar-polish");
+  await page.goto("/?start=A%20Roman%20baker%20in%20Ostia%2C%20100%20CE&seed=ui-sidebar-polish&ui=classic");
   await page.locator("#opening-prompt").fill("A Roman baker in Ostia, 100 CE");
   await page.getByRole("button", { name: "Begin", exact: true }).click();
   await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });
@@ -636,6 +640,7 @@ test("Kochi fishing lesson causal chain stays isolated behind modals, stacks Set
   await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });
   await expect(page.locator(".game-container canvas")).toHaveAttribute("data-ready", "true", { timeout: 120000 });
   await expect(page.locator(".plot-card")).toBeHidden();
+  await page.getByRole("button", { name: "Open the side panel", exact: true }).click();
 
   const ids = await page.evaluate(() => {
     const r = (window as any).__uhs, e = r.engine, s = e.state;

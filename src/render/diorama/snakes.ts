@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { ball, Build, join, part, sweep, tube } from "./clay";
+import { ball, Build, join, part, skinned, sweep, tube } from "./clay";
 import { coat, huesOf, shares, V, YAW, type Creature, type Doing } from "./quads";
 
 const JOINTS = 14, HEAD = JOINTS, TONGUE = JOINTS + 1, HOOD = JOINTS + 2;
@@ -25,7 +25,7 @@ export class Snake implements Creature {
   constructor(readonly species: string, key: string, private seed: number) {
     let m = moulds.get(key); if (!m) moulds.set(key, (m = snake(species, key))); this.m = m;
     for (let i = 1; i < JOINTS; i++) { this.bones[i].position.z = -m.seg; this.bones[i - 1].add(this.bones[i]); } this.bones[0].add(this.bones[HEAD], this.bones[HOOD]); this.bones[HEAD].add(this.bones[TONGUE]);
-    const mesh = new THREE.SkinnedMesh(m.geo, coat()); mesh.add(this.bones[0]); mesh.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton(this.bones)); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; this.group.add(mesh);
+    this.group.add(skinned(m.geo, coat(), this.bones));
   }
   update({ x, y, z, t, dt, scale, state, facing }: Doing) {
     if (Number.isNaN(this.at.x)) this.at.set(x, y, z); const dx = x - this.at.x, dz = z - this.at.z, step = Math.hypot(dx, dz), v = dt > 0 && step < 2 ? step / dt : 0, b = this.bones, { seg } = this.m, s = this.seed; this.speed += (v - this.speed) * (1 - Math.exp(-dt * 8)); this.at.set(x, y, z); this.go += step * 6 + dt * 0.4;

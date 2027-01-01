@@ -221,7 +221,7 @@ export const furnitureAbout: Record<string, string> = {
   "room-fridge": "An electric refrigerator.",
   "room-cooker": "A cooker with rings on top and an oven below.",
   "room-sink": "Fitted kitchen cupboards with a sink and a tap.",
-  "room-potrack": "A rack where new pots dry before firing.",
+  "room-potrack": "A wooden drying rack for fresh pottery or dyed cloth.",
   "room-firewood": "Firewood, split and stacked to dry.",
   "room-broom": "A besom broom leaning by the wall.",
   "room-bolts": "Rolled bolts of woven cloth stacked ready for cutting or sale.",

@@ -43,6 +43,7 @@ export type ComputerModel = {
   name: string;
   description: string;
   shell: ComputerShell;
+  dyes?: string[];
   /** Phosphor or paper colour for the text shells; the window dressing for a desk. */
   look: "green" | "amber" | "white" | "blue" | "mono" | "bevel" | "gloss" | "flat"
     /** Typewriters: capitals only and the line hidden under the roller; visible writing; electric; one that can lift a mistake off. */
@@ -174,11 +175,11 @@ export const computerModels: readonly ComputerModel[] = [
   { site: "limekiln", from: -1000, name: "Lime kiln and brick clamp", shell: "craftkiln", look: "lime",
     description: "A stone-shaft kiln or stacked clamp firing limestone into quicklime or clay bricks to hard red clinker by steady draft control." },
 
-  { site: "dyevat", from: -2000, name: "Dye vat and copper", shell: "vat", look: "dye",
+  { site: "dyevat", from: -2000, name: "Dye vat and copper", shell: "vat", look: "dye", dyes: ["#42577f", "#a04130", "#506d83"],
     description: "A deep heated vat of indigo, madder or woad liquor. Hold the bath warm, dip the cloth cleanly and lift to oxidize in open air." },
-  { site: "dyevat", from: 600, where: [CN, JP, KR], name: "Indigo dye vat", shell: "vat", look: "dye",
+  { site: "dyevat", from: 600, where: [CN, JP, KR], name: "Indigo dye vat", shell: "vat", look: "dye", dyes: ["#2d447a"],
     description: "Sunken earthenware dye vats set in clay beds warmed by charcoal ash, steeping silk and hemp in fermented sukumo indigo." },
-  { site: "dyevat", from: 1500, where: [MX, LATAM], name: "Cochineal and indigo dye vat", shell: "vat", look: "dye",
+  { site: "dyevat", from: 1500, where: [MX, LATAM], name: "Cochineal and indigo dye vat", shell: "vat", look: "dye", dyes: ["#972b48", "#2d447a"],
     description: "Brick-set dye vats simmering crushed cochineal crimson and fermented indigo for fine woven wool and cotton." },
 
   { site: "tanpit", from: -1500, name: "Fullery and tannery pit", shell: "vat", look: "tan",

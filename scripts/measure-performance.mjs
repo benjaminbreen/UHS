@@ -1,5 +1,6 @@
 import { chromium, devices, webkit } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { captureView, waitVisualSettle } from "./capture/lib.ts";
 const base = process.env.PERF_URL ?? "http://127.0.0.1:4173";
 const label = process.argv[2] ?? "current";
 const frameCount = Number(process.env.PERF_FRAMES ?? 360);
@@ -10,6 +11,7 @@ const firstStepOnly = process.env.PERF_FIRST_STEP === "1";
 const safari = process.env.PERF_BROWSER === "webkit";
 const cpuRate = Number(process.env.PERF_CPU ?? 1);
 const walkSeconds = Number(process.env.PERF_WALK ?? 0);
+const visits = Number(process.env.PERF_VISITS ?? 0);
 if (safari && (process.env.PERF_MEMORY === "1" || process.env.PERF_PROFILE || cpuRate > 1))
   throw Error("PERF_MEMORY, PERF_PROFILE and PERF_CPU need Chrome; drop PERF_BROWSER=webkit.");
 
@@ -42,6 +44,91 @@ async function walkSample(page, seconds) {
   });
   await page.evaluate(() => window.__vitals.profile(false));
   return { seconds, cells, start, end: await where(), idle, walk };
+}
+
+/** Kyoto, seed review. Cross x = -64 in both directions and go home through the same door. */
+async function revisit(page, memory, profiler) {
+  const start = await page.evaluate(() => {
+    const { player, places, clock } = window.historySim.observe();
+    const home = places.find(p => p.owner === "player" && p.entrance && p.entrance.x === player.home?.x && p.entrance.y === player.home.y);
+    if (player.pos.x !== -66 || player.pos.y !== 55 || player.pos.space !== "outside" || !home)
+      throw Error("PERF_VISITS expects the Kyoto dyer, seed review, at (-66, 55) outside the workshop");
+    return { ...player.pos, home: home.id, door: home.entrance, clock };
+  });
+  const run = (commands) => page.evaluate(async (commands) => {
+    const sim = window.historySim, steps = [];
+    for (const command of commands) {
+      const start = performance.now();
+      const { revision, player } = sim.observe();
+      const observed = performance.now();
+      const result = sim.act({ actionId: "visits-" + revision, expectedRevision: revision, command });
+      const sent = performance.now();
+      if (result.status !== "completed") throw Error(JSON.stringify([command, result.reason]));
+      for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame);
+      const settled = performance.now(), at = sim.observe().player.pos;
+      steps.push({ observe: observed - start + (performance.now() - settled), act: sent - observed });
+      if (command.type === "move" && at.space === player.pos.space &&
+          (at.x !== player.pos.x + command.dx || at.y !== player.pos.y + command.dy))
+        throw Error("Fixed route obstructed at " + JSON.stringify({ at, clock: sim.observe().clock }));
+    }
+    return steps;
+  }, commands);
+  const route = Array.from({ length: 16 }, (_, i) => ({ type: "move", dx: i % 8 < 4 ? 1 : -1, dy: 0 }));
+  const samples = [];
+  const record = async (phase, space) => {
+    await waitVisualSettle(page);
+    const sample = await page.evaluate(() => {
+      const info = document.querySelector(".diorama-canvas:not([hidden])")?.rendererInfo;
+      const rendered = document.querySelector(".diorama-canvas:not([hidden])")?.dataset.space;
+      return { pos: window.historySim.observe().player.pos, rendered, gpu: info?.memory, render: info?.render, heap: performance.memory?.usedJSHeapSize };
+    });
+    if ((sample.rendered && sample.rendered !== space) || sample.pos.space !== space || (space === "outside" && (sample.pos.x !== start.door.x || sample.pos.y !== start.door.y)))
+      throw Error("Unexpected position in " + phase + ": " + JSON.stringify(sample.pos));
+    samples.push({ phase, ...sample });
+  };
+  let inside;
+  const visit = async (i) => {
+    await run([{ type: "interact", target: start.home, action: "enter" }]);
+    await record("room-" + i, start.home);
+    if (i === 0) inside = await profile("inside", () => page.waitForTimeout(3000));
+    await run([{ type: "move", dx: 0, dy: 1 }]);
+    await record("street-" + i, "outside");
+  };
+  memory?.phase("warmup");
+  // Let the morning crowd pass before starting either renderer's walk.
+  const startAt = 7 * 3600 + 600;
+  if (start.clock > startAt) throw Error("PERF_VISITS missed the 07:10 start");
+  if (start.clock < startAt) await run([{ type: "wait", seconds: startAt - start.clock }]);
+  // The row beside the workshops has stalls and animals. Walk in the street.
+  await run([{ type: "move", dx: 0, dy: 1 }, ...route]);
+  const profile = async (phase, action) => {
+    memory?.phase(phase);
+    await page.evaluate(() => { window.__vitals.profile(true); window.__vitals.resetFrames(); });
+    const steps = await action();
+    return { ...await page.evaluate(() => window.__vitals.frames()), steps };
+  };
+  await profiler?.send("Profiler.start");
+  const walk = await profile("route", () => run([...route, ...route, ...route]));
+  if (profiler) {
+    const { profile } = await profiler.send("Profiler.stop");
+    mkdirSync("artifacts/performance", { recursive: true });
+    writeFileSync(`artifacts/performance/${label}-route.cpuprofile`, JSON.stringify(profile));
+  }
+  await visit(0);
+  const rooms = await profile("visits", async () => {
+    for (let i = 1; i <= visits; i++) {
+      await visit(i);
+      if (i % 5) continue;
+      await page.locator(".face").click();
+      await page.locator(".character").click();
+      await page.locator(".modal-character").waitFor();
+      await page.keyboard.press("Escape");
+      await page.locator(".modal-character").waitFor({ state: "hidden" });
+      await page.keyboard.press("Escape");
+    }
+  });
+  await page.evaluate(() => window.__vitals.profile(false));
+  return { start, walk, inside, rooms, samples };
 }
 
 async function sampleMemory(page) {
@@ -204,7 +291,7 @@ try {
       const selectors = {
         portraitMs: ".arrival-details.is-ready, .descent-who p",
         engineMs: ".arrival-enter:not([disabled]), .descent-enter:not([disabled])",
-        playableMs: '.game-container canvas[data-terrain-playable="true"]',
+        playableMs: '.game-container canvas[data-ready][data-terrain-playable="true"]',
       };
       const observer = new MutationObserver(() => {
         for (const [stage, selector] of Object.entries(selectors))
@@ -225,7 +312,7 @@ try {
     }
     await page.getByRole("button", { name: /Enter life/ }).click({ timeout: 120000 });
     const canvas = page.locator(
-      '.game-container canvas[data-terrain-ready="true"]',
+      '.game-container canvas[data-ready="true"][data-terrain-ready="true"]',
     );
     const [readyMs, entryMs] = firstStepOnly ? [] : await Promise.all([
       canvas.waitFor({ timeout: 90000 }).then(() => Date.now() - selection),
@@ -256,30 +343,30 @@ try {
       }
       if (!step) throw Error("No arrow key moved the player.");
       mkdirSync("artifacts/performance", { recursive: true });
+      await waitVisualSettle(page);
       await page.screenshot({ path: `artifacts/performance/${label}.png` });
       const edges = !mobile && step.mapId && await (await page.waitForFunction((key) => {
         const counts = window.edgeCounts[key];
         return counts && counts.ready === counts.total && counts;
       }, step.seed + "/" + step.mapId, { timeout: 120000 })).jsonValue();
-      reports.push({ world, from: first, ...step, edges, startupStages: await page.evaluate(() => window.startupStages), errors, memory: await memory?.stop() });
+      reports.push({ world, view: await page.evaluate(captureView), from: first, ...step, edges, startupStages: await page.evaluate(() => window.startupStages), errors, memory: await memory?.stop() });
       if (errors.length) throw Error(errors.join("\n"));
       await page.close();
       continue;
     }
-    // An indoor start streams no terrain, so the count is absent rather than zero.
-    await page.waitForFunction(() => {
-      const pending = document.querySelector(".game-container canvas")?.dataset.terrainPending;
-      return !pending || pending === "0";
-    }, null, { timeout: 90000 });
+    await waitVisualSettle(page);
+    const visibleMs = Date.now() - selection;
+    const view = await page.evaluate(captureView);
     if (memory) {
       memory.phase("idle");
       await page.waitForTimeout(Number(process.env.PERF_IDLE_MS ?? 30000));
     }
-    memory?.phase("movement");
     const profiler = process.env.PERF_PROFILE
       ? await page.context().newCDPSession(page)
       : undefined;
     await profiler?.send("Profiler.enable");
+    const revisitSample = visits ? await revisit(page, memory, profiler) : undefined;
+    memory?.phase("movement");
     await profiler?.send("Profiler.start");
     const sample = await page.evaluate(async (frameCount) => {
       const frames = [],
@@ -365,7 +452,7 @@ try {
     }, frameCount);
     const walk = walkSeconds ? await walkSample(page, walkSeconds) : undefined;
     // Not `canvas`: after a walk the terrain is streaming again and no longer "ready".
-    const metrics = await page.locator(".game-container canvas").evaluate((c) => ({ ...c.dataset }));
+    const metrics = await page.locator(".game-container canvas[data-ready]").evaluate((c) => ({ ...c.dataset }));
     mkdirSync("artifacts/performance", { recursive: true });
     if (profiler) {
       const { profile } = await profiler.send("Profiler.stop");
@@ -390,11 +477,14 @@ try {
       world,
       shellMs,
       readyMs,
+      visibleMs,
+      view,
       entryMs,
       startupStages,
       startupTasks,
       sample,
       walk,
+      revisits: revisitSample,
       vitals: await page.evaluate(() => window.__vitals?.now().counts),
       metrics,
       minimaps,
