@@ -1919,6 +1919,13 @@ export class WorldScene extends Phaser.Scene {
   ) {
     this.tweens.killTweensOf(im);
     const isPlayer = im === this.entities.get("player");
+    const walk = isPlayer ? this.walk : undefined;
+    const still = tx === im.x && ty === im.y;
+    if (walk) {
+      const x = walk.x * 16, y = walk.y * 16 + 8;
+      im.setPosition(x, y - this.lift(x, y));
+      if (still) { tx = im.x; ty = im.y; }
+    }
     if (isPlayer) {
       // The engine has already moved the player, so the take-off cell is the
       // one the sprite is still drawn in.
@@ -1929,6 +1936,8 @@ export class WorldScene extends Phaser.Scene {
     const short = after === "roll" ? 9 : after === "stumble" ? 6 : 0;
     const ex = tx - ((tx - im.x) / travel) * short,
       ey = ty - ((ty - im.y) / travel) * short + (after === "hang" ? 11 : 0);
+    const to = this.runtime.engine.state.player.pos;
+    const fly = walk?.launch(still ? walk.x : to.x + 0.5 + (ex - tx) / 16, still ? walk.y : to.y + 0.5 + (ey - ty) / 16, arc.duration);
     const carry = after === "splash" ? 0 : poseTiming(after) * (after === "hang" ? 4 : 3);
     let trailAt = 0;
     const flight = this.tweens.add({
@@ -1937,10 +1946,13 @@ export class WorldScene extends Phaser.Scene {
       y: ey,
       duration: arc.duration,
       ease: "Linear",
-      onUpdate: (tween: Phaser.Tweens.Tween) => {
+      onUpdate: (tween: Phaser.Tweens.Tween, _target, key) => {
+        // Phaser calls this for each axis before updating the tween's own progress.
+        if (key !== "y") return;
         // Sine, not a parabola, flattened on top so a jump hangs at its apex.
         // The apex sits at 58% of the flight, so it comes down faster than it went up.
-        const p = tween.progress, q = p < 0.58 ? p / 1.16 : 0.5 + (p - 0.58) / 0.84;
+        const p = tween.data[0].progress, q = p < 0.58 ? p / 1.16 : 0.5 + (p - 0.58) / 0.84;
+        fly?.(p);
         const rise = arc.height * Math.sin(Math.PI * q) ** 0.7;
         im.y -= rise;
         im.setData("arcLift", rise);
@@ -1956,6 +1968,10 @@ export class WorldScene extends Phaser.Scene {
       onComplete: () => {
         im.setPosition(ex, ey);
         im.setData("arcLift", 0);
+        if (walk && this.walk === walk) {
+          if (after !== "land") this.walk = undefined;
+          else if (!this.direction().some(Boolean)) walk.vx = walk.vy = 0;
+        }
         if (after === "hang") {
           im.setScale(1, 1);
           // Dangle for two frames, then up over the edge.
@@ -2022,6 +2038,7 @@ export class WorldScene extends Phaser.Scene {
       },
     });
     im.setData("arc", flight);
+    if (walk) flight.forward(0);
   }
   /** At a run, a rock or a pot is cleared without a key press. */
   private vault(dx: number, dy: number, time: number) {
@@ -8556,6 +8573,7 @@ export class WorldScene extends Phaser.Scene {
   private dropRoom() {
     const v = this.roomView;
     if (!v) return;
+    this.pillows.clear();
     v.image.destroy();
     for (const im of [...v.cutouts.values(), ...v.light]) im.destroy();
     for (const k of [v.key, v.sheet.key, ...["light", "add", "glow"].map((k) => `${v.key}-${k}`)]) releaseTexture(this, k);
@@ -9679,7 +9697,7 @@ export class WorldScene extends Phaser.Scene {
           this.nextInput = time + this.motionDuration + this.afterHold();
         }
         this.lastTick = time;
-      } else if (this.stroll(time, delta)) {
+      } else if (this.stroll(time, this.game.loop.rawDelta)) {
         this.pendingDirection = undefined;
       } else if (time >= this.nextInput && !this.inFlight() && (this.jumpStarted === undefined || this.chargingAtRun())) {
         const held = this.direction();
@@ -9922,7 +9940,8 @@ export class WorldScene extends Phaser.Scene {
         const moving = id === "player" && this.walk ? this.walk.speed > 0.35 || pushing : (!deck?.moving && (at ? at.moving : this.tweens.isTweening(im) || striding)) || pushing;
         const action =
           id === "player" ? this.runtime.characterAction : undefined;
-        const elapsed = action ? performance.now() - action.at : Infinity;
+        const progress = action?.arc && action.serial === this.arcSerial ? this.airProgress(im) : -1;
+        const elapsed = action?.arc && progress >= 0 ? progress * action.arc.duration : action ? performance.now() - action.at : Infinity;
         const winding =
           id === "player" && !!this.runtime.charge && !this.runtime.chargeSwung;
         // A jump is spread over its own arc, so the apex frame is drawn at
@@ -11702,15 +11721,17 @@ export class WorldScene extends Phaser.Scene {
   private walkShut = { key: "", at: 0, by: new Map<string, boolean>(), refused: "", until: 0, leanAt: 0 };
   /**
    * The model stands wherever the player steers it, not only on tiles. The engine still takes a step for every tile
-   * crossed, and for every push at something shut. False when a step is what is wanted: in the air, on a route, aboard.
+   * crossed, and for every push at something shut. The jump tween carries the walker while airborne.
    */
   private stroll(time: number, delta: number) {
     const engine = this.runtime.engine, p = engine.state.player, held = this.direction().some(Boolean);
-    if (!this.offstage || p.dead || p.perch || p.riding || p.drivingVehicle || p.boat || p.guidingPlough || p.drivingCart || p.seated || engine.onWall() || this.inFlight() || (this.runtime.running && !held)) {
+    if (!this.offstage || p.dead || p.perch || p.riding || p.drivingVehicle || p.boat || p.guidingPlough || p.drivingCart || p.seated || engine.onWall() || (this.runtime.running && !held)) {
       this.walk = undefined;
       return false;
     }
-    const { x: tx, y: ty, space } = p.pos, ready = time >= this.nextInput, dt = Math.min(0.05, delta / 1000);
+    if (this.inFlight()) return true;
+    const { x: tx, y: ty, space } = p.pos, ready = time >= this.nextInput;
+    const dt = Math.min(100, delta, ready ? time - this.nextInput : delta) / 1000;
     if (this.walk && Math.max(Math.abs(this.walk.x - tx - 0.5), Math.abs(this.walk.y - ty - 0.5)) > 1.2) this.walk = undefined;
     // Something has carried them off: a slide, a fall, a door. The steps show that, until it is over.
     if (!this.walk && !ready) return true;
@@ -11735,12 +11756,13 @@ export class WorldScene extends Phaser.Scene {
     };
     const { cross, lean } = walk.advance(dt, wx, wy, tx, ty, open), way = cross ?? lean;
     if (!lean) shut.leanAt = 0; else shut.leanAt ||= time;
-    // A run at a fence goes straight over; otherwise a brush against something is not yet a push.
-    if (!ready || !way || (!cross && !this.shiftHeld && time - shut.leanAt < 70)) return true;
+    // A fence or ditch is a vault, not a push that needs a sustained press.
+    if (!ready || !way || (!cross && !this.shiftHeld && time - shut.leanAt < 70 && !engine.fenceAhead(...way) && !engine.ditchAhead(...way))) return true;
     const [dx, dy] = way;
     if (this.teeter(dx, dy, time)) walk.refuse(dx, dy, tx, ty);
     else {
       this.step(dx, dy, time);
+      if (this.inFlight()) return true;
       const at = engine.state.player.pos;
       if (at.space !== space || Math.max(Math.abs(at.x - tx - dx), Math.abs(at.y - ty - dy)) > 0 && (at.x !== tx || at.y !== ty)) { this.walk = undefined; return true; }
       if (at.x === tx && at.y === ty) walk.refuse(dx, dy, tx, ty);

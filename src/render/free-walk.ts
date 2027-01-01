@@ -30,18 +30,30 @@ export class FreeWalk {
   constructor(public x: number, public y: number) {}
   get speed() { return Math.hypot(this.vx, this.vy); }
 
+  /** Follow the jump tween from the exact takeoff point, keeping its velocity into the next stride. */
+  launch(x: number, y: number, ms: number) {
+    const fromX = this.x, fromY = this.y, dx = x - fromX, dy = y - fromY;
+    this.vx = dx * 1000 / ms; this.vy = dy * 1000 / ms;
+    return (progress: number) => {
+      this.x = fromX + dx * progress;
+      this.y = fromY + dy * progress;
+    };
+  }
+
   /** `open` says whether the tile that way from (`tx`, `ty`), the engine's own, can be walked onto. */
   advance(dt: number, wx: number, wy: number, tx: number, ty: number, open: (dx: number, dy: number) => boolean): { cross?: Way; lean?: Way } {
     this.wx = wx; this.wy = wy;
     const pace = Math.hypot(wx, wy), running = Math.max(pace, this.speed) > 8, k = 1 - Math.exp(-dt * (pace ? (running ? 11 : 20) : running ? 13 : 24));
     this.vx += (wx - this.vx) * k; this.vy += (wy - this.vy) * k;
     if (!pace && this.speed < 0.05) this.vx = this.vy = 0;
-    const shut: Way[] = [];
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && this.near(tx + dx, ty + dy, 0.75) && !open(dx, dy)) shut.push([tx + dx, ty + dy]);
-    const beats = Math.max(1, Math.ceil((this.speed * dt) / 0.08)), h = dt / beats;
+    const shut: Way[] = [], distance = this.speed * dt;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && this.near(tx + dx, ty + dy, GIRTH + distance) && !open(dx, dy)) shut.push([tx + dx, ty + dy]);
+    const beats = Math.max(1, Math.ceil(distance / 0.08)), h = dt / beats;
     let leanX = false, leanY = false;
     for (let i = 0; i < beats; i++) {
       const mx = this.vx * h, my = this.vy * h;
+      // Only the eight neighbours have been checked before the engine takes its step.
+      if (Math.max(Math.abs(this.x + mx - tx - 0.5), Math.abs(this.y + my - ty - 0.5)) > 1.5 - GIRTH) break;
       if (mx && !this.fits(this.x + mx, this.y, shut)) { leanX = this.round(mx, true, ty, shut, open) || leanX; } else this.x += mx;
       if (my && !this.fits(this.x, this.y + my, shut)) { leanY = this.round(my, false, tx, shut, open) || leanY; } else this.y += my;
     }

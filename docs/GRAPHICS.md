@@ -99,7 +99,10 @@ On foot, the player moves freely in the 3D view and not from tile to tile
 (`FreeWalk` in `src/render/free-walk.ts`, driven by `WorldScene.stroll`). The
 engine still takes one step for each tile crossed and one for each push at
 something shut, so doors, shoves, falls and time work as they do in pixels.
-Jumps, climbs, mounts and tapped routes are still steps, which `Glide` smooths.
+On foot a jump carries the walker from the exact takeoff point to the landing
+on the same tween that sets the height and pose. A held direction carries the
+stride through a clean landing. `Glide` smooths tile steps such as tapped
+routes and mounted travel.
 
 | File | Builds |
 |---|---|
@@ -131,7 +134,7 @@ Jumps, climbs, mounts and tapped routes are still steps, which `Glide` smooths.
 | `held.ts` | What people carry. `ITEMS` has a model for each item by its icon id, tinted with that item's own two colours, and says how it is borne (`Bearing`); `heldLoad` does the same for a prop on the move |
 | `infant.ts`, `aids.ts` | A carried baby, its four moods and its tears; crutch, wheelchair and trolley, and how each injury changes a person's movement |
 | `glide.ts` | Where people and animals are between tiles. The scene shares each step's start and length (`steps` in `stage()`), and `Glide` carries them through it with a little weight; the sprites' own tweens start a frame late and round to pixels |
-| `people.ts`, `moves.ts`, `tools.ts` | People moving: joints, springs, skids, what trails after them, and what they carry kept upright as they go; `MOVES`, a movement for every pose, with `go` for all travel on foot by real speed, `LEAPS` and `TOUCHES` for jumps and landings; and what each job puts in the hand |
+| `people.ts`, `moves.ts`, `tools.ts` | People moving: joints, springs, skids, what trails after them, and what they carry kept upright as they go; `MOVES`, a movement for every pose, with `go` for travel on foot, strides measured by distance on the ground, `LEAPS` and `TOUCHES` for jumps and landings; and what each job puts in the hand |
 | `beasts.ts`, `quads.ts`, `birds.ts`, `snakes.ts` | Animals: `plans` and `BIRDS` give each species its build, `coatRoles` its breed's colours |
 | `wild.ts`, `finds.ts`, `stirs.ts` | Birds, squirrels, frogs, lizards and bees; what hangs in a tree; and what is shaken loose by a bump or a blow |
 | `movers.ts` | What a vehicle's frame name shows and where. `motors.ts` has cars, `coaches.ts` trams and trains, `ships.ts` ships and boats; carts, cabs and cycles are its own. Measurements come from the sprites' own scripts |

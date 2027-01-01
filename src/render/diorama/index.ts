@@ -206,7 +206,7 @@ export class Diorama {
 
   private frame() {
     this.st = this.scene.stage();
-    const st = this.st, rt = st.runtime, e = rt.engine, now = performance.now(), dt = Math.min(0.1, (now - this.last) / 1000);
+    const st = this.st, rt = st.runtime, e = rt.engine, now = performance.now(), dt = Math.min(0.1, this.scene.game.loop.rawDelta / 1000);
     this.last = now;
     this.fit();
     const player = st.entities.get("player");

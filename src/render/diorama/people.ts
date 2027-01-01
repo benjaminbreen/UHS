@@ -156,20 +156,21 @@ export class Person {
   /** `gaze` is someone worth turning the head to; `way` how they are carried there; `flight` 0 to 1 through a jump. */
   update(p: PosedFigure, x: number, y: number, z: number, lift: number, t: number, dt: number, laden: boolean, gaze?: THREE.Vector3, way?: Glide, flight = 0) {
     if (Number.isNaN(this.at.x)) { this.at.set(x, y, z); this.yaw = ((4 - p.facing) * Math.PI) / 4; this.high = lift; }
-    const step = Math.hypot(x - this.at.x, z - this.at.z), v = dt > 0 && step < 3 ? step / dt : 0, before = this.speed, facing = ((4 - p.facing) * Math.PI) / 4, plain = this.robed || laden || (this.age ?? 30) > 62;
+    const step = Math.hypot(x - this.at.x, z - this.at.z), before = this.speed, facing = ((4 - p.facing) * Math.PI) / 4, plain = this.robed || laden || (this.age ?? 30) > 62;
+    const vx = way?.vx ?? (dt > 0 ? (x - this.at.x) / dt : 0), vz = way?.vz ?? (dt > 0 ? (z - this.at.z) / dt : 0);
+    const v = step < 3 ? Math.hypot(vx, vz) : 0, up = flight > 0 || lift > 0.12;
     this.speed += (v - this.speed) * (1 - Math.exp(-dt * (way ? 40 : 12)));
     this.push += ((dt > 0 ? (this.speed - before) / dt : 0) - this.push) * (1 - Math.exp(-dt * 16));
-    const vx = way?.vx ?? (dt > 0 ? (x - this.at.x) / dt : 0), vz = way?.vz ?? (dt > 0 ? (z - this.at.z) / dt : 0), up = lift > 0.12;
     if (way && !up && ON_FOOT.test(p.pose)) this.heels(way, facing, t);
     if (this.slide && (up || t > this.slide.at + this.slide.long)) this.slide = undefined;
-    if (!up) this.stride += (cadence(this.speed) * Math.PI * 2 * dt * Math.min(1, this.speed / 0.6)) / Math.sqrt(this.size);
+    if (!up && !this.aloft && step < 3) this.stride += (cadence(this.speed) * Math.PI * 2 * step) / (Math.max(0.6, this.speed) * Math.sqrt(this.size));
     this.at.set(x, y, z);
     this.foot = Math.floor(this.stride / Math.PI);
     this.heading = this.yaw;
     const rise = dt > 0 ? (lift - this.high) / dt : 0; this.high = lift; this.climb += (rise - this.climb) * (1 - Math.exp(-dt * 25));
     const m = this.moment(p, t, lift, laden, flight), free = ON_FOOT.test(p.pose) || REST_POSE.test(p.pose), hurt = this.look.hurt, want = posed((free && hurt && SITS[hurt]) || p.pose, m, this.want), n = this.now, rate = this.rate, calm = !/walk|run/.test(p.pose) && this.speed < 0.4, going = (ON_FOOT.test(p.pose) || /^(wade|push|pull|guide-plough|carry|bear)$/.test(p.pose)) && this.speed > 0.3;
     if (p.pose === "jump" && up) { this.leap ??= chooseLeap(this.speed, ++this.leaps, this.seed, this.lastLeap, plain); this.lastLeap = this.leap; for (const k of keys) if (!FACE.has(k)) want[k] = 0; LEAPS[this.leap](want, m); this.peak = Math.max(this.peak, lift); }
-    if (this.touch) { const { long, act } = TOUCHES[this.touch.how], u = (t - this.touch.at) / long; if (u >= 1 || up || !ON_FOOT.test(p.pose)) this.touch = undefined; else act(want, u, t); }
+    if (this.touch) { const { long, act } = TOUCHES[this.touch.how], u = (t - this.touch.at) / long; if (u >= 1 || up || !ON_FOOT.test(p.pose) || (this.touch.how !== "skip" && v > 0.5)) this.touch = undefined; else act(want, u, t); }
     this.clutch(want, laden, t, dt);
     if (calm && REST_POSE.test(p.pose) && !laden) fidget(want, m);
     if (laden && !STRIKE.test(p.pose) && !want.pitch) { want.alx = want.arx = -1.05; want.alz = -0.08; want.arz = 0.08; want.el = want.er = -0.75; want.aly = -0.12; want.ary = 0.12; want.lean -= 0.06; }

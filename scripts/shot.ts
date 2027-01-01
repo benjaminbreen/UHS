@@ -81,7 +81,7 @@ const log = (msg: string) => (playMode ? console.error(msg) : console.log(msg));
 async function waitVisualSettle(page: Page, timeout = shotTimeout) {
   await page.waitForFunction(
     () => {
-      const canvas = document.querySelector<HTMLCanvasElement>(".game-container canvas");
+      const canvas = document.querySelector<HTMLCanvasElement>(".game-container canvas[data-ready]");
       if (!canvas || canvas.dataset.ready !== "true") return false;
       if (canvas.dataset.terrainReady !== "true") return false;
       if (canvas.dataset.terrainPending && canvas.dataset.terrainPending !== "0") return false;

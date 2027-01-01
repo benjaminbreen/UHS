@@ -153,6 +153,24 @@ describe("diorama view", () => {
     expect(Math.sin(p.heading)).toBeLessThan(-0.95);
     finite(p.group); p.dispose();
   });
+  it("keeps pace over uneven frames and stops counting strides when the feet stop", () => {
+    const p = new Person(look(), 30, "player"), g = new Glide(), walk = new FreeWalk(0.5, 0.5);
+    const pose = { appearance: p.look, pose: "walk", facing: 2, frame: 0, mood: "neutral" } as const;
+    let t = 0;
+    const frame = (dt: number) => {
+      t += dt;
+      g.place(walk, 0, 0, t * 1000, dt);
+      p.update(pose, g.x, 0, g.z, 0, t, dt, false, undefined, g);
+    };
+    walk.vx = walk.wx = 7;
+    for (let i = 0; i < 30; i++) { walk.x += 7 / 60; frame(i % 2 ? 1 / 40 : 1 / 120); }
+    expect(p.pace).toBeCloseTo(7);
+    const foot = p.foot;
+    walk.vx = walk.wx = 0;
+    for (let i = 0; i < 20; i++) frame(i % 2 ? 1 / 30 : 1 / 60);
+    expect(p.foot).toBe(foot);
+    p.dispose();
+  });
   it("jumps and lands in different ways, never the same leap twice running", () => {
     const m: Moment = { t: 1, u: 0, n: 0, since: 0, stride: 0, speed: 6, seed: 2.3, climb: 0, lift: 1, push: 0, slide: 0, veer: 0, flight: 0.45, old: false, child: false, robed: false, mood: "neutral", laden: false };
     const told = Object.values(LEAPS).map((leap) => { const s = still(); leap(s, m); return keys.map((k) => { expect(Number.isFinite(s[k])).toBe(true); return s[k].toFixed(2); }).join(); });
@@ -455,6 +473,29 @@ describe("walking freely between tiles", () => {
   it("covers the same ground at any frame rate", () => {
     const at = [30, 60, 120].map((hz) => go(field, [2, 2], [7, 0], 1, hz).walk.x);
     expect(Math.max(...at) - Math.min(...at)).toBeLessThan(0.15);
+  });
+  it("checks the full distance of a long frame before crossing into a wall", () => {
+    const walk = new FreeWalk(2.15, 2.5);
+    walk.vx = 12;
+    const { cross, lean } = walk.advance(0.1, 12, 0, 2, 2, (dx) => dx !== 1);
+    expect(cross).toBeUndefined();
+    expect(lean).toEqual([1, 0]);
+    expect(walk.x).toBeLessThanOrEqual(2.7);
+  });
+  it("takes off between tiles and keeps moving through a vault and its landing", () => {
+    const walk = new FreeWalk(11.68, 4.37), g = new Glide();
+    g.place(walk, 10.5, 4.58, 0, 0);
+    const fly = walk.launch(14.5, 4.5, 450);
+    for (const t of [16, 39, 70, 225, 430, 450]) {
+      const before = g.x;
+      fly(t / 450);
+      g.place(walk, 10.5, 4.58, t, 1 / 60);
+      expect(g.x).toBeGreaterThan(before);
+      expect(g.x).toBeCloseTo(11.68 + 2.82 * t / 450);
+      expect(g.z).toBeCloseTo(4.45 + 0.13 * t / 450);
+    }
+    walk.advance(1 / 60, 7, 0, 14, 4, () => true);
+    expect(walk.x).toBeGreaterThan(14.6);
   });
   it("takes one step for each tile, and a slanting one on the slant", () => {
     expect(go(field, [2, 2], [7, 0], 0.8).steps.every((s) => s === "1,0")).toBe(true);
