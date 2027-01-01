@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { captureErrors, waitVisualSettle } from "../../scripts/capture/lib";
+import type { CharacterFrameRequest } from "../../src/render/characters/worker";
 
 test("New keeps one map and yields hidden actions to the world across style changes", async ({ page }) => {
   const healthy = captureErrors(page);
@@ -197,6 +198,7 @@ test("character workers preserve the synchronous sprite pixels", async ({ page }
   await page.goto("/character-lab");
   const result = await page.evaluate(async () => {
     const { drawCharacterG } = await import("/src/render/characters/doll/draw.ts" as string);
+    const { dollStyle } = await import("/src/render/characters/doll/hybrid.ts" as string);
     const { originalAppearance, generateAppearance } = await import("/src/core/character.ts" as string);
     const { loadCarriedArt, portableProps, iconCarriedArt } = await import("/src/render/characters/props.ts" as string);
     const { drawGarmentIcon, GARMENT_ICON } = await import("/src/render/garment-icons.ts" as string);
@@ -216,7 +218,7 @@ test("character workers preserve the synchronous sprite pixels", async ({ page }
       { a: generateAppearance("worker-pixels", 2, 30, { sex: "female" }), pose: "carry", frame: 1, prop: sack && { ...sack, kind: "head" } },
       { a: generateAppearance("worker-pixels", 3, 5), pose: "breathe", frame: 3, prop: sack && { ...sack, kind: "back" } },
       { a: { ...originalAppearance, headSize: "large" }, pose: "draw", frame: 2, prop: bow },
-    ];
+    ] satisfies { a: CharacterFrameRequest["appearance"]; pose: CharacterFrameRequest["pose"]; frame: number; prop?: unknown }[];
     let frames = 0;
     try {
       for (const id of ["morning", "midday", "night"])
@@ -236,7 +238,10 @@ test("character workers preserve the synchronous sprite pixels", async ({ page }
             const actual = await new Promise<Uint8ClampedArray>((resolve, reject) => {
               worker.onmessage = (event) => event.data.error ? reject(Error(event.data.error)) : resolve(event.data.pixels);
               worker.onerror = (event) => reject(Error(event.message));
-              worker.postMessage({ signature: String(frames), appearance: sample.a, direction: 2, facing, pose: sample.pose, frame: sample.frame, prop, light });
+              worker.postMessage({
+                signature: String(frames), appearance: sample.a, direction: 2, facing, pose: sample.pose, frame: sample.frame, prop, light,
+                style: dollStyle, expression: "neutral", gaze: 0,
+              } satisfies CharacterFrameRequest);
             });
             if (actual.length !== expected.length || actual.some((value, i) => value !== expected[i]))
               return { frames, mismatch: `${id}:${index}:${facing}` };
