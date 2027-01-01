@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { coatRoles } from "../../content/fauna";
-import { ball, Build, clay, cone, join, part, ring, sweep, tube, type Station } from "./clay";
+import { ball, Build, clay, cone, join, part, ring, skinned, sweep, tube, type Station } from "./clay";
 import { warmed } from "./cloth";
 import { hash, noise, toy } from "./pixels";
 
@@ -161,15 +161,16 @@ export type Doing = { x: number; y: number; z: number; facing: string; state: st
 
 export class Quad implements Creature {
   readonly group = new THREE.Group();
-  private bones: THREE.Bone[]; private mesh: THREE.SkinnedMesh; private m: Mould;
-  private now = none(); private rate = none(); private feet: Hoof[] = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, z: 0, tip: 0 }));
+  private bones: THREE.Bone[]; private m: Mould;
+  private now = none(); private rate = none(); private want = none(); private feet: Hoof[] = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, z: 0, tip: 0 }));
   private at = V(NaN, 0, 0); private yaw = NaN; private speed = 0; private stride = 0; private pace = 0; private since = 0; private was = ""; private leant = 0;
   seen = 0;
   constructor(readonly species: string, key: string, private seed: number) {
     let m = moulds.get(key); if (!m) moulds.set(key, (m = quadruped(species, key))); this.m = m;
     this.bones = m.rest.map(() => new THREE.Bone());
     m.rest.forEach(([x, y, z, p], i) => { const q = p < 0 ? [0, 0, 0] : m.rest[p]; this.bones[i].position.set(x - q[0], y - q[1], z - q[2]); if (p >= 0) this.bones[p].add(this.bones[i]); });
-    this.mesh = new THREE.SkinnedMesh(m.geo, coat()); this.mesh.add(this.bones[ROOT]); this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(this.bones)); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.group.add(this.mesh); this.group.userData.spread = m.plan.l * 1.25;
+    this.group.add(skinned(m.geo, coat(), this.bones));
+    this.group.userData.spread = m.plan.l * 1.25;
   }
   update(o: Doing) {
     const { x, y, z, t, dt, scale } = o, { plan: p } = this.m, n = this.now;
@@ -181,9 +182,10 @@ export class Quad implements Creature {
     this.leant += (Math.max(-0.2, Math.min(0.2, off * Math.min(1, this.speed / 4) * 0.4)) - this.leant) * (1 - Math.exp(-dt * 8));
     if (o.state !== this.was) { this.was = o.state; this.since = t; }
     // Bigger beasts take their time over everything.
-    const slow = 1 / Math.sqrt(Math.max(0.3, p.h)), legs = this.m.thigh + this.m.shin, brisk = this.speed / (Math.sqrt(legs) * 2.2 * scale), want = none(), hoof: Hoof[] = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, z: 0, tip: 0 })), go = Math.min(1, this.speed / 0.5);
+    const slow = 1 / Math.sqrt(Math.max(0.3, p.h)), legs = this.m.thigh + this.m.shin, brisk = this.speed / (Math.sqrt(legs) * 2.2 * scale), want = this.want, hoof: Hoof[] = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, z: 0, tip: 0 })), go = Math.min(1, this.speed / 0.5);
     this.pace += ((brisk < 0.55 ? 0 : brisk < 1.5 ? 1 : 2) - this.pace) * (1 - Math.exp(-dt * 7));
     const cycle = legs * (1.5 + this.pace * (p.gait === "hop" || p.gait === "roo" ? 1.6 : 1.25)); this.stride += step / scale / cycle;
+    for (const k of PARTS) want[k] = 0;
     this.pose(want, hoof, o, go, slow, t);
     const h = Math.min(0.02, dt / Math.max(1, Math.ceil(dt / 0.02))), beats = Math.max(1, Math.ceil(dt / 0.02)), stiff = go > 0.3 ? 260 : 90 * slow * slow, damp = 2 * Math.sqrt(stiff) * 0.62;
     for (let i = 0; i < beats; i++) for (const k of PARTS) { const f = k === "ear" || k === "earSide" || k === "lids" || k === "jaw" ? 4 : k === "swish" || k === "curl" ? 1.5 : 1; this.rate[k] += ((want[k] - n[k]) * stiff * f - this.rate[k] * damp * Math.sqrt(f)) * h; n[k] += this.rate[k] * h; }
@@ -259,7 +261,7 @@ export class Quad implements Creature {
     const flop = p.ear === "flop"; for (const [i, s] of [[EAR_L, 1], [EAR_R, -1]]) p.trunk ? b[i].rotation.set(0, s * -n.ear * 0.9, 0) : b[i].rotation.set(-n.ear * 0.8, 0, s * ((flop ? n.ear * 0.25 : -Math.max(0, n.ear) * 0.25) + (s > 0 ? n.earSide : n.earSide * 0.4) * 0.5));
     b[LIDS].scale.y = n.lids > 0.25 ? Math.min(1, n.lids) : 0.001; b[LIDS].scale.x = b[LIDS].scale.z = n.lids > 0.25 ? 1 : 0.001;
     for (let i = 0; i < 4; i++) { b[TAIL + i].rotation.set(i ? n.lift * 0.35 + n.coil * 0.25 : n.lift * 0.9 - n.pitch * 0.4, p.tail === "thick" || p.tail === "cat" || p.tail === "bush" ? n.swish * 0.32 + n.coil * 0.3 * i * 0.5 : 0, p.tail === "thick" || p.tail === "cat" || p.tail === "bush" ? 0 : n.swish * (0.3 + i * 0.1)); b[TRUNK + i].rotation.x = -n.trunk * (0.2 + i * 0.1); }
-    _p.setFromEuler(b[ROOT].rotation); const chest = _w.copy(_p).multiply(b[CHEST].quaternion).clone(), root = _p.clone(), mid = V(0, rest[CHEST][1] - rest[ROOT][1], rest[CHEST][2] - rest[ROOT][2]).applyQuaternion(root).add(b[ROOT].position);
+    const root = b[ROOT].quaternion, chest = _p.multiplyQuaternions(root, b[CHEST].quaternion), mid = V(0, rest[CHEST][1] - rest[ROOT][1], rest[CHEST][2] - rest[ROOT][2]).applyQuaternion(root).add(b[ROOT].position);
     for (let i = 0; i < 4; i++) { const hind = i > 1, B = LEGS + i * 3, from = hind ? rest[ROOT] : rest[CHEST]; this.leg(B, _a.set(rest[B][0] - from[0], rest[B][1] - from[1], rest[B][2] - from[2]).applyQuaternion(hind ? root : chest).add(hind ? b[ROOT].position : mid), hind ? root : chest, this.feet[i], hind, i % 2 ? -1 : 1); }
   }
   /** Knees point forward and hocks back. */
@@ -268,6 +270,6 @@ export class Quad implements Creature {
     way.normalize(); _x.crossVectors(_y.set(side * 0.05, 0.2, 1), way).normalize();
     const lift = Math.acos(Math.max(-1, Math.min(1, (A * A + d * d - C * C) / (2 * A * d)))), knee = Math.PI - Math.acos(Math.max(-1, Math.min(1, (A * A + C * C - d * d) / (2 * A * C))));
     _y.copy(way).applyAxisAngle(_x, -lift * bend).negate(); _z.crossVectors(_x, _y); _w.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
-    b[B].quaternion.copy(turn).invert().multiply(_w); b[B + 1].rotation.x = knee * bend; _w.multiply(_q.setFromAxisAngle(SIDE, knee * bend)).invert(); b[B + 2].quaternion.copy(_w).multiply(_q.setFromEuler(_e.set(f.tip, 0, 0)));
+    b[B].quaternion.multiplyQuaternions(_q.copy(turn).invert(), _w); b[B + 1].rotation.x = knee * bend; _w.multiply(_q.setFromAxisAngle(SIDE, knee * bend)).invert(); b[B + 2].quaternion.multiplyQuaternions(_w, _q.setFromEuler(_e.set(f.tip, 0, 0)));
   }
 }

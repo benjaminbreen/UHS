@@ -30,6 +30,7 @@ export function buildingWear(
     forge?: number[];
     /** Grass grows at the wall foot on bare ground; a paved street has none. */
     weeds?: boolean;
+    washing?: boolean;
     door?: number[];
   },
 ) {
@@ -37,7 +38,7 @@ export function buildingWear(
   const moss = Math.round((damp[options.climate ?? ""] ?? 0.5) * options.neglect * 4);
   const dry = options.climate === "arid" || options.climate === "mediterranean";
   const growth = options.weeds ? Math.round((0.35 + options.neglect * 0.5) * 4) : 0;
-  const key = `wear:${frame}:${moss}:${options.forge ? 1 : 0}:${growth}:${dry ? 1 : 0}`;
+  const key = `wear:${frame}:${moss}:${options.forge ? 1 : 0}:${growth}:${dry ? 1 : 0}:${options.washing ? 1 : 0}`;
   if (scene.textures.exists(key)) return key;
   const f = scene.textures.getFrame(texture, frame);
   if (!f) return undefined;
@@ -153,6 +154,31 @@ export function buildingWear(
     const [dx, dy, dw] = options.forge;
     smudge(dx + dw / 2, dy - 7, Math.ceil(dw / 2) + 1, 8, 170);
     for (const [x, y] of options.smoke) smudge(x, y + 2, 4, 14, 190);
+  }
+  if (options.washing) {
+    // Only a level run of parapet, with space above it in the atlas.
+    const edge = [68, 44, 41, 255], peg = [163, 100, 52, 255];
+    for (let x = footRight - 31; x >= footLeft + 2; x--) {
+      const y = tops[x];
+      if (y < 13 || y > h * 0.31 || tops.subarray(x, x + 28).some(t => Math.abs(t - y) > 2) ||
+          options.smoke.some(([cx]) => cx > x - 3 && cx < x + 30)) continue;
+      for (const u of [x, x + 27]) for (let j = -12; j <= 2; j++) {
+        put(u, y + j, edge); put(u + 1, y + j, peg);
+      }
+      for (let i = 1; i < 27; i++) {
+        const top = y - 11 + Math.round(2 * Math.sin(i * Math.PI / 27));
+        put(x + i, top, edge);
+        const k = Math.floor((i - 1) / 9), u = (i - 1) % 9;
+        if (u < 1 || u > 7) continue;
+        const hem = [7, 5, 8][k], dye = [[184, 69, 45], [250, 219, 160], [53, 106, 131]][k];
+        for (let j = 1; j <= hem; j++) {
+          const c = j === hem - 1 ? [251, 205, 134] : dye;
+          const shade = u === 7 || u === 3 || j === hem ? 0.68 : 1;
+          put(x + i, top + j, [...c.map(v => Math.round(v * shade)), 255]);
+        }
+      }
+      break;
+    }
   }
   ctx.putImageData(out, 0, 0);
   tex.refresh();

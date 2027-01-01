@@ -7,10 +7,17 @@ const DEPTH = `uniform sampler2D tDepth; uniform vec2 uRange;
 const AO = `${DEPTH} varying vec2 uv0; uniform vec2 uTan; uniform vec2 uPixel;
   vec3 pos(vec2 p) { float z = dist(p); return vec3((p * 2.0 - 1.0) * uTan * z, -z); }
   void main() {
-    if (texture2D(tDepth, uv0).r > 0.9999) { gl_FragColor = vec4(1.0, uRange.y, 0.0, 1.0); return; }
     // Half-size pixels sit between two depth texels; without settling on one, flat ground comes out in bands.
     // The nearest of the four, or a thin joint between tiles is caught by some and missed by others.
-    vec2 at = (floor(uv0 / uPixel - 0.49) + 0.5) * uPixel, best = at; for (int i = 1; i < 4; i++) { vec2 q = at + vec2(float(i - 2 * (i / 2)), float(i / 2)) * uPixel; if (dist(q) < dist(best)) best = q; } at = best;
+    vec2 at = (floor(uv0 / uPixel - 0.49) + 0.5) * uPixel, best = at;
+    float z = texture2D(tDepth, at).r;
+    for (int i = 1; i < 4; i++) {
+      vec2 q = at + vec2(float(i - 2 * (i / 2)), float(i / 2)) * uPixel;
+      float d = texture2D(tDepth, q).r;
+      if (d < z) { best = q; z = d; }
+    }
+    if (z > 0.9999) { gl_FragColor = vec4(1.0, uRange.y, 0.0, 1.0); return; }
+    at = best;
     vec3 p = pos(at);
     vec3 dx1 = pos(at + vec2(uPixel.x, 0.0)) - p, dx2 = p - pos(at - vec2(uPixel.x, 0.0));
     vec3 dy1 = pos(at + vec2(0.0, uPixel.y)) - p, dy2 = p - pos(at - vec2(0.0, uPixel.y));
@@ -37,6 +44,13 @@ const PREP = `${DEPTH} uniform sampler2D tMap, tShade; uniform float uFocus, uSo
     gl_FragColor = vec4(min(c, vec3(12.0)), coc); }`;
 const BOKEH = `uniform sampler2D tMap; uniform vec2 uPixel; uniform float uRadius; varying vec2 uv0;
   void main() { vec4 c = texture2D(tMap, uv0); vec3 sum = c.rgb; float w = 1.0, far = c.a;
+    // Skip the disk over the sharp plane, except near a defocused silhouette.
+    if (c.a <= 0.04) {
+      vec2 d = uRadius * uPixel * 0.55;
+      float edge = max(max(texture2D(tMap, uv0 + d).a, texture2D(tMap, uv0 - d).a),
+                       max(texture2D(tMap, uv0 + vec2(d.x, -d.y)).a, texture2D(tMap, uv0 + vec2(-d.x, d.y)).a));
+      if (edge <= 0.04) { gl_FragColor = c; return; }
+    }
     for (int i = 1; i < 34; i++) { float r = sqrt(float(i) / 34.0), a = float(i) * 2.3999632; vec4 s = texture2D(tMap, uv0 + vec2(cos(a), sin(a)) * r * uRadius * uPixel);
       float k = smoothstep(r - 0.22, r + 0.1, s.a); k *= 1.0 + dot(s.rgb, vec3(0.33)) * 0.35; sum += s.rgb * k; w += k; far = max(far, s.a * step(r, s.a) * 0.75); }
     gl_FragColor = vec4(sum / w, max(c.a, far)); }`;
@@ -49,8 +63,12 @@ const FINISH = `uniform sampler2D tMap, tSoft, tGlow; uniform float uSide, uLeak
     vec3 c = mix(sharp.rgb, soft.rgb, smoothstep(0.04, 0.4, soft.a));
     c += texture2D(tGlow, uv0).rgb * (0.55 + uNight * 0.5); c = neutral(c * uExposure);
     float l = dot(c, vec3(0.3, 0.59, 0.11)), s = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
-    c = mix(vec3(l), c, 1.0 + uVibrance * (1.0 - s * 0.7)); c = mix(c, vec3(l) * vec3(0.62, 0.84, 1.55) + c * vec3(0.1, 0.04, 0.0), uNight * 0.5 * (1.0 - smoothstep(0.1, 0.5, l))); c *= mix(uCool, uWarm, smoothstep(0.08, 0.7, l));
-    c = pow(max(c, 0.0), vec3(1.0 / 2.2)); c = pow(c, vec3(1.02)); c = mix(c, c * c * (3.0 - 2.0 * c), 0.34);
+    c = mix(vec3(l), c, 1.0 + uVibrance * (1.0 - s * 0.7));
+    // Keep the amber within a lantern's pool as moonlit surfaces go blue.
+    float moon = uNight * (1.0 - smoothstep(0.11, 0.52, l)) * (1.0 - smoothstep(0.06, 0.32, c.r - c.b));
+    c = mix(c, l * vec3(0.32, 0.72, 1.49), moon * 0.62);
+    c *= mix(uCool, uWarm, smoothstep(0.08, 0.7, l));
+    c = pow(max(c, 0.0), vec3(1.02 / 2.2)); c = mix(c, c * c * (3.0 - 2.0 * c), 0.45);
     // Daylight falling in over the far corner, where the sun is kept.
     c += uWarm * vec3(0.085, 0.052, 0.018) * pow(max(0.0, uv0.y - abs(uv0.x - step(0.0, uSide)) * 0.7), 2.6) * (1.0 - uNight) * uLeak;
     vec2 v = uv0 - 0.5; c *= 1.0 - uVignette * dot(v, v) * 1.8;
@@ -92,10 +110,10 @@ export class Lens {
   constructor(private renderer: THREE.WebGLRenderer) {
     this.tri.frustumCulled = false;
     this.scene.add(this.tri);
-    const target = (type: THREE.TextureDataType = THREE.HalfFloatType, format: THREE.PixelFormat = THREE.RGBAFormat) => new THREE.WebGLRenderTarget(4, 4, { type, format, depthBuffer: false });
+    const target = (format: THREE.PixelFormat = THREE.RGBAFormat) => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, format, depthBuffer: false });
     this.main = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 2 });
     this.main.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
-    this.rt = { shadeA: target(), shadeB: target(), prep: target(), soft: target(), glowA: target(), glowB: target() };
+    this.rt = { shadeA: target(THREE.RGFormat), shadeB: target(THREE.RGFormat), prep: target(), soft: target(), glowA: target(), glowB: target() };
     const mat = (fragmentShader: string, names: string[]) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false, uniforms: Object.fromEntries(names.map((n) => [n, { value: null }])) });
     this.mats = {
       ao: mat(AO, ["tDepth", "uRange", "uTan", "uPixel"]), aoBlur: mat(AO_BLUR, ["tMap", "uStep"]), prep: mat(PREP, ["tMap", "tShade", "tDepth", "uRange", "uFocus", "uSoft", "uShade", "uShadeTint"]),

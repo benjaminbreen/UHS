@@ -350,7 +350,7 @@ export function buildInterior(place: Place, site: InteriorSite, o: { childReside
   const fixtures = of(["fixture", "anvil", "throw"]).flatMap(stands);
   const fire = of(FIRES).flatMap(stands);
   // A stool is turned to the table or the fire it stands at; anything with a back faces the room.
-  const boards = of(["table", "lowtable", "desk", "counter", ...FIRES]);
+  const boards = of(["table", "lowtable", "desk", "counter", "display", ...FIRES]);
   const toward = (p: Point) => {
     const hit = (dx: number, dy: number) => boards.some((b) => p.x + dx - ROOM_ORIGIN >= b.x && p.x + dx - ROOM_ORIGIN < b.x + b.w && p.y + dy - ROOM_ORIGIN >= b.y && p.y + dy - ROOM_ORIGIN < b.y + Math.max(1, b.d));
     return hit(1, 0) ? 1 : hit(-1, 0) ? 3 : hit(0, -1) ? 0 : 2;

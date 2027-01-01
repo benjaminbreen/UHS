@@ -107,7 +107,9 @@ outdoor material there, or the first one met on a walk drops a frame. When the p
 pixels the model stays up until the 2D ground is ready.
 
 An outdoor chunk owns its ground textures and joined meshes. A room owns
-its joined furniture and walls. Removing either releases these resources,
+its joined furniture and walls. On leaving, the last room stays hidden until
+its house leaves the scene, the layout changes on re-entry or another room
+takes its place. Removing a room or chunk releases its resources,
 leaving shared moulds and paints available. Switching worlds cancels unfinished
 chunks. Switching styles also releases the view's render targets and WebGL
 context after any pending shader compilation finishes.
@@ -159,9 +161,11 @@ Jumps, climbs, mounts and tapped routes are still steps, which `Glide` smooths.
 
 No 3D asset is stored. Buildings are modelled in code from the catalogue entry
 (`buildingModel`: family, wall, roof, storeys, plot), never from the sprite. The
-sprite and the model are separate drawings of one building, so a change to one
-does not reach the other. A new family is built by the first row it matches in
-`HUTS`, `HALLS`, `WORKSITES` or `MONUMENTS`, else as a house from `TRADITIONS`;
+sprite and the model share the building’s site and the choice to hang washing
+on a flat roof (`roofWashing`). Each draws it where it fits. Terraces reserve
+space for stairwells, tanks and vents before placing awnings and pottery.
+A new family is built by the first row it matches in `HUTS`, `HALLS`,
+`WORKSITES`, `MONUMENTS` or `BAZAARS`, else as a house from `TRADITIONS`;
 add a row when the result is wrong for its place or date. Anything slow goes in
 `Works.later`, so a palace is built over several frames.
 
@@ -176,9 +180,12 @@ The view draws at most `PIXELS` pixels. A machine that falls behind goes down
 `GRADES`, edge smoothing first and then sharpness, and stays there for the day.
 People out of doors and in rooms are made at two thirds of a portrait's sides
 (`coarser` in `clay.ts`).
-Ground is drawn paler and less saturated than what stands on it. Hour and
+Ground is drawn paler and less saturated than what stands on it. Brick varies
+by whole courses and individual bricks. On irregular paving, patches of stone
+at two scales break up the repeat in both colour and relief. Hour and
 weather set the sun, sky fill, colour of reflections and the balance of cool
-shadows and warm highlights. Cloud softens the light and reduces saturation.
+shadows and warm highlights. At night the grade deepens blues outside warm
+pools of light. Cloud softens the light and reduces saturation.
 Turning off tilt shift skips the lens blur and feeds the sharp picture to bloom.
 
 Z and C turn the camera an eighth of the way round, or steadily while held. V,

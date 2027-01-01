@@ -496,17 +496,31 @@ const covers = (o: WorldObject, x: number, y: number) => {
     ? Math.abs(o.pos.x - x) <= span[0] && Math.abs(o.pos.y - y) <= span[1]
     : o.pos.x === x && o.pos.y === y;
 };
-function indexObstacle(cells: Map<string, WorldObject[]>, o: WorldObject) {
-  if (o.kind !== "gate" && o.kind !== "door" && !o.prop) return;
-  const [sx, sy] = (o.prop && propDefs[o.prop]?.span) || [0, 0];
-  const [w, h] = o.size ?? [sx + 1, sy + 1];
-  for (let dy = o.size ? 0 : -sy; dy < h; dy++)
-    for (let dx = o.size ? 0 : -sx; dx < w; dx++) {
-      const key = `${o.pos.space}:${o.pos.x + dx},${o.pos.y + dy}`;
-      const here = cells.get(key);
-      if (here) here.push(o);
-      else cells.set(key, [o]);
-    }
+function indexObjects(objects: WorldObject[]) {
+  const cells = new Map<string, WorldObject[]>(), byId = new Map<string, WorldObject>();
+  const slings: WorldObject[] = [], lighterLandings: WorldObject[] = [], quayCounters: WorldObject[] = [], resources: WorldObject[] = [];
+  const rows = [];
+  for (const o of objects) {
+    if (!byId.has(o.id)) byId.set(o.id, o);
+    if (o.freight) slings.push(o);
+    if (o.lighterage) lighterLandings.push(o);
+    if (o.quayStock) quayCounters.push(o);
+    if (o.resource) resources.push(o);
+    const solid = o.kind === "gate" || o.kind === "door" || !!o.prop;
+    rows.push({ o, id: o.id, kind: o.kind, prop: o.prop, solid, x: o.pos.x, y: o.pos.y, space: o.pos.space,
+      w: o.size?.[0], h: o.size?.[1], freight: o.freight, lighterage: o.lighterage, quayStock: o.quayStock, resource: o.resource });
+    if (!solid) continue;
+    const [sx, sy] = (o.prop && propDefs[o.prop]?.span) || [0, 0];
+    const [w, h] = o.size ?? [sx + 1, sy + 1];
+    for (let dy = o.size ? 0 : -sy; dy < h; dy++)
+      for (let dx = o.size ? 0 : -sx; dx < w; dx++) {
+        const key = `${o.pos.space}:${o.pos.x + dx},${o.pos.y + dy}`;
+        const here = cells.get(key);
+        if (here) here.push(o);
+        else cells.set(key, [o]);
+      }
+  }
+  return { cells, byId, rows, resources, slings, lighterLandings, quayCounters };
 }
 export const nearestCell = (o: WorldObject, at: Position): Position =>
   o.size
@@ -3937,6 +3951,18 @@ export class Engine {
     events.push(this.event(text, "social", a.pos, interaction));
     if (events.length > 4) events.shift();
   }
+  private objectIndex = indexObjects([]);
+  private indexedObjects() {
+    // Objects can be moved, resized or replaced in place. Open and broken flags are read live.
+    const objects = this.state.objects, { rows } = this.objectIndex;
+    if (rows.length !== objects.length || rows.some((r, i) => {
+      const o = objects[i];
+      return o !== r.o || o.id !== r.id || o.kind !== r.kind || o.prop !== r.prop ||
+        o.freight !== r.freight || o.lighterage !== r.lighterage || o.quayStock !== r.quayStock || o.resource !== r.resource ||
+        (r.solid && (o.pos.x !== r.x || o.pos.y !== r.y || o.pos.space !== r.space || o.size?.[0] !== r.w || o.size?.[1] !== r.h));
+    })) this.objectIndex = indexObjects(objects);
+    return this.objectIndex;
+  }
   private tickObstacles?: Map<string, typeof this.state.objects>;
   private actorsAt?: Map<string, Actor[]>;
   private actorCell?: Map<string, string>;
@@ -3949,7 +3975,6 @@ export class Engine {
     if (job === "prepare" || job === "bank") return (this.loads ??= carryKit(this.world.pack)).tool;
     if (job === "water") return (this.loads ??= carryKit(this.world.pack)).vessel;
   }
-  private resourceObjects?: WorldObject[];
   private terrainCollision = new Map<string, boolean>();
   private folkHost: FolkHost = {
     state: undefined as never,
@@ -12764,8 +12789,7 @@ export class Engine {
     );
     // A room's first collision check can place its furniture.
     if (this.tickObstacles || (start.space !== "outside" && !this.interiors.has(start.space))) return yield* search;
-    const cells = new Map<string, WorldObject[]>();
-    for (const o of this.state.objects) if (o.pos.space === start.space) indexObstacle(cells, o);
+    const { cells } = this.indexedObjects();
     while (true) {
       // Rendering and simulation between slices must see their own obstacles.
       this.tickObstacles = cells;
@@ -21207,18 +21231,9 @@ export class Engine {
     for (const [id, block] of this.blockedSince)
       if (!this.playerOn(block.pos)) this.blockedSince.delete(id);
     this.failedWatchRoutes.clear();
-    this.tickObstacles = new Map();
-    this.objectsById = new Map();
-    this.resourceObjects = [];
-    const slings:WorldObject[]=[], lighterLandings:WorldObject[]=[], quayCounters:WorldObject[]=[];
-    for (const o of this.state.objects) {
-      if(o.freight)slings.push(o);
-      if(o.lighterage)lighterLandings.push(o);
-      if(o.quayStock)quayCounters.push(o);
-      if (!this.objectsById.has(o.id)) this.objectsById.set(o.id, o);
-      if (o.resource) this.resourceObjects.push(o);
-      indexObstacle(this.tickObstacles, o);
-    }
+    const { cells, byId, resources, slings, lighterLandings, quayCounters } = this.indexedObjects();
+    this.tickObstacles = cells;
+    this.objectsById = byId;
     this.householdsById = new Map();
     for (const h of this.state.households ?? [])
       if (!this.householdsById.has(h.id)) this.householdsById.set(h.id, h);
@@ -21407,7 +21422,7 @@ export class Engine {
       }
       if (this.world.pack.setting?.environment) {
         const season = seasonAt(this.world.pack.setting.season, next);
-        for (const o of this.resourceObjects) refreshResource(o, next, season);
+        for (const o of resources) refreshResource(o, next, season);
       }
       this.world.outing?.tick(next);
       this.walkAway(next);
@@ -21767,7 +21782,6 @@ export class Engine {
     this.actorsById = undefined;
     this.objectsById = undefined;
     this.householdsById = undefined;
-    this.resourceObjects = undefined;
     if (this.world.pack.setting && seasonAt(this.world.pack.setting.season, this.state.clock) !== this.objectSeason)
       this.syncSeason();
     if (player.pos.space !== this.lastIndoorSpace) {

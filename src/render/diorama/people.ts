@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { CharacterAppearance } from "../../core/character";
 import type { PosedFigure } from "../characters/world";
 import { frameCount, poseTiming } from "../characters/poses";
-import { coarser, dressed, shared } from "./clay";
+import { coarser, dressed, shared, skinned } from "./clay";
 import { ARM_L, ARM_R, BROW_L, BROW_R, CAPE, CAPE_END, CAPE_MID, CHEST, EYES, figure, FOOT_L, FOOT_R, FULL, GLEE, HAIR, HAND_L, HAND_R, HAT, HEAD, HEM, HIPS, LEG_L, LEG_R, MAW, MOUTH, PALM_L, PALM_R, REST, SHIN_L, SHIN_R } from "./figure";
 import { ail, aidFor, SITS, type Aid } from "./aids";
 import type { Glide } from "./glide";
@@ -80,13 +80,8 @@ export class Person {
       this.bones[i].position.set(x - from[0], y - from[1], z - from[2]);
       if (p >= 0) this.bones[p].add(this.bones[i]);
     });
-    this.mesh = new THREE.SkinnedMesh(geo, dressed());
-    this.mesh.add(this.bones[HIPS]);
-    this.mesh.updateMatrixWorld(true);
-    this.mesh.bind(new THREE.Skeleton(this.bones));
+    this.mesh = skinned(geo, dressed(), this.bones);
     this.bones[HEAD].scale.setScalar(BIG); this.bones[HEAD].position.y += 0.03;
-    this.mesh.castShadow = this.mesh.receiveShadow = true;
-    this.mesh.frustumCulled = false;
     this.mesh.scale.setScalar(scale);
     this.group.add(this.mesh);
     this.hand.position.set(-0.006, -0.05, 0.03);
@@ -180,10 +175,13 @@ export class Person {
     if (gaze && calm && !want.pitch) { const to = Math.atan2(gaze.x - x, gaze.z - z) - this.yaw, off = Math.atan2(Math.sin(to), Math.cos(to)); if (Math.abs(off) < 1.9) { want.look = Math.max(-0.95, Math.min(0.95, off)); want.twist += want.look * 0.16; want.brow += 0.25; want.smile = Math.max(want.smile, p.mood === "concerned" || p.mood === "serious" ? -0.1 : 0.55); } }
     // Stiff enough to keep time, loose enough to swing past and settle.
     const strike = STRIKE.test(p.pose) || p.pose === "kick", stiff = strike ? 1500 : going || up || this.touch ? 1900 : 240, damp = 2 * Math.sqrt(stiff) * (strike ? 0.85 : going || up || this.touch ? 0.86 : 0.58), beats = Math.max(1, Math.ceil(dt / 0.01)), h = dt / beats;
-    for (let i = 0; i < beats; i++) {
-      for (const k of SPRUNG) { const f = FEET.has(k) ? 2.2 : 1; rate[k] += ((want[k] - n[k]) * stiff * f - rate[k] * damp * Math.sqrt(f) * (f > 1 ? 1.5 : 1)) * h; n[k] += rate[k] * h; }
-      this.giveRate += (-this.give * 320 - this.giveRate * 17) * h; this.give += this.giveRate * h;
+    for (const k of SPRUNG) {
+      const f = FEET.has(k) ? 2.2 : 1, aim = want[k];
+      let at = n[k], v = rate[k];
+      for (let i = 0; i < beats; i++) { v += ((aim - at) * stiff * f - v * damp * Math.sqrt(f) * (f > 1 ? 1.5 : 1)) * h; at += v * h; }
+      n[k] = at; rate[k] = v;
     }
+    for (let i = 0; i < beats; i++) { this.giveRate += (-this.give * 320 - this.giveRate * 17) * h; this.give += this.giveRate * h; }
     // A sprung foot must not go through the floor.
     n.fly = Math.max(-0.004, n.fly); n.fry = Math.max(-0.004, n.fry);
     const quick = 1 - Math.exp(-dt * 20); for (const k of FACE) n[k] += (want[k] - n[k]) * quick;
@@ -258,7 +256,7 @@ export class Person {
     for (const [i, x, z, s2] of [[ARM_L, n.alx, n.alz, 1], [ARM_R, n.arx, n.arz, -1]]) { const up = Math.max(0, -Math.cos(z) * Math.cos(x)); b[i].scale.y = 1 + 0.6 * up; b[i].position.x = s2 * (REST[ARM_L][0] + 0.11 * up); }
     b[HAND_L].rotation.x = Math.min(0.05, n.el); b[HAND_R].rotation.x = Math.min(0.05, n.er);
     b[PALM_L].rotation.x = n.wl; b[PALM_R].rotation.x = n.wr;
-    _hip.setFromEuler(b[HIPS].rotation);
+    _hip.copy(b[HIPS].quaternion);
     this.leg(LEG_L, SHIN_L, FOOT_L, 1, n.flx, n.fly, n.flz, n.flp); this.leg(LEG_R, SHIN_R, FOOT_R, -1, n.frx, n.fry, n.frz, n.frp);
   }
   private leg(thigh: number, shin: number, foot: number, side: number, x: number, y: number, z: number, tip: number) {
@@ -268,10 +266,10 @@ export class Person {
     const lift = Math.acos(Math.min(1, (THIGH * THIGH + d * d - SHIN * SHIN) / (2 * THIGH * d))), knee = Math.PI - Math.acos(Math.max(-1, Math.min(1, (THIGH * THIGH + SHIN * SHIN - d * d) / (2 * THIGH * SHIN))));
     _y.copy(way).applyAxisAngle(_x, -lift).negate(); _z.crossVectors(_x, _y);
     _w.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
-    b[thigh].quaternion.copy(_hip).invert().multiply(_w);
+    b[thigh].quaternion.multiplyQuaternions(_q.copy(_hip).invert(), _w);
     b[shin].rotation.x = knee;
     _w.multiply(_q.setFromAxisAngle(SIDE, knee)).invert();
-    b[foot].quaternion.copy(_w).multiply(_q.setFromEuler(_e.set(tip, side * 0.1, 0)));
+    b[foot].quaternion.multiplyQuaternions(_w, _q.setFromEuler(_e.set(tip, side * 0.1, 0)));
   }
   /** Hats, hair, hems and capes lag behind, fly up in a fall and settle late. */
   private dangle(dt: number, push: number, spin: number, t: number) {
@@ -281,6 +279,7 @@ export class Person {
       swing(this.hat, Math.max(0, n.hat) + Math.max(0, -fall) * 0.012, 420, 17, h); swing(this.brim, -go * 0.021 - kick * 0.006 + held * 0.5 + this.rate.lean * -0.03 + fall * 0.018, 230, 11, h);
       swing(this.hair, go * 0.045 + kick * 0.01 - this.rate.nod * 0.03 - fall * 0.05 - n.lean * 0.35 + breeze, 110, 8, h); swing(this.lock, side * 0.05, 110, 8, h);
       swing(this.hem, go * 0.034 + kick * 0.008 - n.lean * 0.12 - held * 0.3 + breeze, 130, 8, h); swing(this.hemSide, side * 0.03 + this.rate.hx * 0.7, 130, 7, h);
+      if (!this.look.wearing.cloak) continue;
       // The top of a cloak is dragged back by the air; each part below follows the one above it, late.
       swing(this.cape, 0.04 + go * 0.105 + kick * 0.012 - fall * 0.1 - n.lean * 0.3 - held * 0.7 + breeze * 2, 70, 7, h);
       swing(this.capeMid, this.cape.go * -0.05 - this.cape.at * 0.2 - fall * 0.05, 90, 6, h); swing(this.capeEnd, this.capeMid.go * -0.06 - this.cape.at * 0.12 - fall * 0.06, 110, 6, h); swing(this.capeSide, side * 0.055 + this.rate.hx * 0.6, 60, 6, h);
@@ -292,6 +291,7 @@ export class Person {
     b[HAT].position.y = REST[HAT][1] - REST[HEAD][1] + Math.max(0, this.hat.at); b[HAT].position.x = -this.hat.at * 0.45; b[HAT].position.z = REST[HAT][2] - REST[HEAD][2] + this.hat.at * 0.25 + Math.max(0, this.brim.at) * 0.08; b[HAT].rotation.set(Math.max(-0.34, Math.min(0.42, this.brim.at)) + this.hat.at * 0.9, 0, this.hat.at * 0.8 - this.lock.at * 0.18);
     b[HAIR].rotation.set(Math.max(-0.3, Math.min(1.1, this.hair.at)), 0, Math.max(-0.7, Math.min(0.7, this.lock.at)));
     b[HEM].rotation.set(Math.max(-0.35, Math.min(0.62, this.hem.at + wave(1.4) * 0.35)), 0, Math.max(-0.4, Math.min(0.4, this.hemSide.at)));
+    if (!this.look.wearing.cloak) return;
     b[CAPE].rotation.set(Math.max(-0.06, Math.min(1.35, this.cape.at + wave(0) * 0.4)), 0, Math.max(-0.5, Math.min(0.5, this.capeSide.at)));
     b[CAPE_MID].rotation.set(Math.max(-0.7, Math.min(0.6, this.capeMid.at + wave(1.5))), 0, Math.max(-0.35, Math.min(0.35, this.capeSide.at * 0.5 + wave(0.7) * 0.2)));
     b[CAPE_END].rotation.set(Math.max(-0.8, Math.min(0.7, this.capeEnd.at + wave(3) * 1.35)), 0, Math.max(-0.35, Math.min(0.35, this.capeSide.at * 0.5 + wave(2.2) * 0.3)));

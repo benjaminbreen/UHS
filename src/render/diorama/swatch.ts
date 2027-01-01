@@ -92,19 +92,23 @@ const FLOORS = {
   tatami: [4, 1.0, `float y = uv.y * 4.0, row = floor(y), x = uv.x * 2.0 + mod(row, 2.0) * 0.5, id = hash(vec2(mod(floor(x), 2.0), row), 691.0); vec2 f = vec2(fract(x), fract(y)); float edge = min(f.y, 1.0 - f.y), end = min(f.x, 1.0 - f.x) * 2.0, cloth = 1.0 - smoothstep(0.026, 0.034, edge), rib = sin(uv.x * 6.2831853 * 84.0) * 0.5 + 0.5, straw = wn2(uv, vec2(18.0, 190.0), 692.0);
     rgb = mix(vec3(0.95 + (id - 0.5) * 0.06 + (rib - 0.5) * 0.03 + (straw - 0.5) * 0.06), vec3(0.6, 0.62, 0.5), cloth) * mix(0.74, 1.0, smoothstep(0.004, 0.014, min(edge, end))); h = 0.5 + cloth * 0.2 + rib * 0.06;`],
   weave: [2, 1.2, `vec2 p = uv * 24.0, i = floor(p), f = fract(p) - 0.5; float over = mod(i.x + i.y, 2.0), a = over > 0.5 ? f.y : f.x, id = hash(i, 701.0), round = sqrt(max(0.0, 1.0 - a * a * 3.4)); rgb = vec3(0.86 + round * 0.1 + (id - 0.5) * 0.07); h = round * 0.6;`],
-  earth: [6, 1.6, `float big = wn(uv, 5.0, 711.0), mid = wn(uv, 15.0, 712.0), fine = wn(uv, 90.0, 713.0), crack = (1.0 - smoothstep(0.0, 0.02, cells(uv + (mid - 0.5) * 0.05, 7.0, 714.0, 0.9).x)) * smoothstep(0.55, 0.75, big); rgb = vec3(0.92 + (big - 0.5) * 0.1 + (mid - 0.5) * 0.07 + (fine - 0.5) * 0.04 - crack * 0.12) * vec3(1.0, 0.99, 0.97); h = big * 0.4 + mid * 0.3 + fine * 0.08 - crack * 0.3;`],
+  earth: [6, 1.6, `float big = wn(uv, 5.0, 711.0), mid = wn(uv, 15.0, 712.0), fine = wn(uv, 90.0, 713.0), crack = (1.0 - smoothstep(0.0, 0.02, cells(uv + (mid - 0.5) * 0.05, 7.0, 714.0, 0.9).x)) * smoothstep(0.55, 0.75, big);
+    float dust = smoothstep(0.29, 0.71, big + 0.2 * (mid - 0.5)), grit = smoothstep(0.71, 0.92, fine) * dust;
+    float sweep = wn2(uv + 0.016 * big, vec2(12.0, 140.0), 716.0);
+    rgb = mix(vec3(0.84, 0.795, 0.765), vec3(0.99, 0.975, 0.93), dust) + (mid - 0.5) * 0.096 + (sweep - 0.5) * 0.05 + grit * 0.085 - crack * 0.14;
+    h = big * 0.39 + mid * 0.27 + sweep * 0.05 + grit * 0.16 - crack * 0.25;`],
   lime: [6, 0.9, `float big = wn(uv, 4.0, 721.0), mid = wn(uv, 13.0, 722.0), sweep = sin((uv.y * 9.0 + wn(uv, 4.0, 723.0) * 3.0) * 6.2831853) * 0.5 + 0.5; rgb = vec3(0.95 + (big - 0.5) * 0.06 + (mid - 0.5) * 0.04 + (sweep - 0.5) * 0.02); h = big * 0.4 + sweep * 0.12;`],
   rushes: [5, 1.15, `float top = 0.0, tone = 0.5, bed = wn(uv, 4.0, 737.0), dust = wn(uv, 31.0, 738.0);
     for (int q = 0; q < 2; q++) { float n = 14.0 + float(q) * 9.0; vec2 p = uv * n, i = floor(p);
       for (int v = -1; v <= 1; v++) for (int u = -1; u <= 1; u++) {
         vec2 c = i + vec2(float(u), float(v)), w = mod(c, n), d = p - c - vec2(hash(w, 731.0), hash(w, 732.0));
-        float a = hash(w, 733.0 + float(q)) * 3.14159, l = abs(d.x * cos(a) + d.y * sin(a)), s = abs(d.y * cos(a) - d.x * sin(a));
+        float a = wn((w + 0.5) / n, 4.0, 739.0) * 4.0 + (hash(w, 733.0 + float(q)) - 0.5) * 1.45, l = abs(d.x * cos(a) + d.y * sin(a)), s = abs(d.y * cos(a) - d.x * sin(a));
         float k = (1.0 - smoothstep(0.02, 0.09, s)) * (1.0 - smoothstep(0.51, 0.84, l));
         if (k > top) { top = k; tone = hash(w, 736.0); }
       }
     }
-    float reed = top * (0.2 + 0.8 * smoothstep(0.3, 0.73, bed));
-    rgb = vec3(0.84 + (bed - 0.5) * 0.1 + (dust - 0.5) * 0.055 + reed * (0.04 + tone * 0.08)) * vec3(1.0, 0.99, 0.96); h = bed * 0.3 + dust * 0.13 + reed * 0.19;`],
+    float reed = top * smoothstep(0.23, 0.74, bed + (dust - 0.5) * 0.18);
+    rgb = vec3(0.82 + (bed - 0.5) * 0.16 + (dust - 0.5) * 0.08) * vec3(1.0, 0.97, 0.92) + reed * vec3(0.22, 0.2, 0.14) * (0.32 + tone); h = bed * 0.32 + dust * 0.11 + reed * 0.14;`],
   wool: [2, 0.8, `float pile = wn(uv, 120.0, 741.0), soft = wn(uv, 9.0, 742.0); rgb = vec3(0.95 + (pile - 0.5) * 0.09 + (soft - 0.5) * 0.04); h = pile;`],
   brick: [4, 1.8, `float y = uv.y * 16.0, row = floor(y), x = uv.x * 8.0 + mod(row, 2.0) * 0.5, id = hash(vec2(mod(floor(x), 8.0), row), 751.0), wear = wn(uv, 30.0, 752.0); vec2 f = vec2(fract(x), fract(y)), e = min(f, 1.0 - f) * vec2(0.5, 0.25); float seam = smoothstep(0.006, 0.022, min(e.x, e.y)); rgb = mix(vec3(0.84, 0.8, 0.76), vec3(0.94 + (id - 0.5) * 0.14 + (wear - 0.5) * 0.06), seam); h = seam * 0.6;`],
   hexes: [3, 0.6, `vec2 p = uv * vec2(4.0, 2.0); p.y *= 1.0; vec2 a = fract(p) - 0.5, b = fract(p + 0.5) - 0.5, q = dot(a * vec2(1.0, 1.7), a * vec2(1.0, 1.7)) < dot(b * vec2(1.0, 1.7), b * vec2(1.0, 1.7)) ? a : b; q = abs(q); float d = max(q.x * 1.0, q.x * 0.5 + q.y * 0.9); rgb = d < 0.14 ? vec3(0.62, 0.12, 0.08) : d < 0.24 ? vec3(0.9, 0.42, 0.12) : d < 0.35 ? vec3(0.36, 0.16, 0.1) : d < 0.42 ? vec3(0.9, 0.42, 0.12) : vec3(0.5, 0.1, 0.08); rgb *= 0.94 + wn(uv, 110.0, 761.0) * 0.12; h = 0.5;`],
@@ -118,9 +122,11 @@ export function floorSwatch(k: Floor) {
 }
 /** Sawn boards, lime plaster and woven wool: near-white, to be laid over a piece's own colour. */
 const paintSurfaces = () => ({
-  wood: swatch(`float y = uv.y + (wn(uv, 4.0, 71.0) - 0.5) * 0.05, ring = sin((y * 11.0 + wn(uv, 3.0, 72.0) * 5.0) * 6.2831853) * 0.5 + 0.5, fibre = wn(vec2(uv.x * 0.0625, y), 128.0, 73.0); vec2 q = uv - vec2(0.31, 0.63); float knot = exp(-(q.x * q.x * 90.0 + q.y * q.y * 900.0)), k = 0.79 + ring * 0.1 + (fibre - 0.5) * 0.2 - knot * 0.15;
+  wood: swatch(`float y = uv.y + (wn(uv, 4.0, 71.0) - 0.5) * 0.05, ring = sin((y * 11.0 + wn(uv, 3.0, 72.0) * 5.0) * 6.2831853) * 0.5 + 0.5, fibre = wn2(vec2(uv.x, y), vec2(8.0, 128.0), 73.0); vec2 q = uv - vec2(0.31, 0.63); float knot = exp(-(q.x * q.x * 90.0 + q.y * q.y * 900.0)), k = 0.8 + ring * 0.105 + (fibre - 0.5) * 0.265 - knot * (0.19 + 0.115 * sin(knot * 24.0));
     rgb = k * vec3(1.02, 0.98, 0.92); h = 0.4 + ring * 0.25 + fibre * 0.3 - knot * 0.4;`, 1.6),
-  plaster: swatch(`float big = wn(uv, 5.0, 81.0), mid = wn(uv, 14.0, 82.0), fine = wn(uv, 60.0, 83.0), k = 0.86 + big * 0.12 + (mid - 0.5) * 0.1 + (fine - 0.5) * 0.05; rgb = k * vec3(1.0, 0.99, 0.965); h = big * 0.3 + mid * 0.5 + fine * 0.2;`, 1.8),
+  plaster: swatch(`float big = wn(uv, 5.0, 81.0), mid = wn(uv, 14.0, 82.0), fine = wn(uv, 60.0, 83.0), lime = smoothstep(0.48, 0.55, mid + 0.15 * (fine - 0.5)), pits = smoothstep(0.75, 0.95, fine) * (1.0 - lime);
+    rgb = vec3(1.0, 0.99, 0.965) * (0.89 + (big - 0.5) * 0.16 + lime * 0.052 + (fine - 0.5) * 0.07 - pits * 0.13);
+    h = big * 0.3 + mid * 0.31 + lime * 0.08 + fine * 0.15 - pits * 0.21;`, 1.8),
   wool: swatch(`vec2 p = uv * 72.0, i = floor(p), f = fract(p) - 0.5; float over = mod(i.x + i.y, 2.0); h = over > 0.5 ? 1.0 - f.y * f.y * 4.0 : 1.0 - f.x * f.x * 4.0; rgb = vec3(0.74 + h * 0.22 + (hash(i, 91.0) - 0.5) * 0.12);`, 1.4),
 });
 /** Combed straw: long strands lying down the roof. */

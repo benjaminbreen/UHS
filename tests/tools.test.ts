@@ -413,6 +413,9 @@ it("lights a stick at a fire, and the torch sets a tree burning down to a stump"
   ];
   const light = { type: "interact" as const, target: "hearth", action: "light" as const };
   expect(engine.validate(light)).toBeUndefined();
+  const runtime = new Runtime(engine, { cacheTerrain: false });
+  expect(runtime.verbs().alternate?.command).toEqual(light);
+  runtime.dispose();
   engine.execute(light);
   expect(p.heldItem).toBe("torch");
   expect(p.inventory.stick).toBe(0);

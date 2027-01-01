@@ -332,6 +332,19 @@ export function turned(profile: [number, number][], round = 16) {
   const up = profile[0][1] > profile[profile.length - 1][1] ? [...profile].reverse() : profile;
   return new THREE.LatheGeometry(up.map(([r, y]) => new THREE.Vector2(r, y)), sides(round, 8));
 }
+export function skinned(geo: THREE.BufferGeometry, material: THREE.Material, bones: THREE.Bone[]) {
+  const mesh = new THREE.SkinnedMesh(geo, material);
+  mesh.add(bones[0]);
+  mesh.updateMatrixWorld(true);
+  mesh.bind(new THREE.Skeleton(bones), mesh.matrixWorld);
+  mesh.castShadow = mesh.receiveShadow = true;
+  // Leave room for moving limbs without skinning every vertex on the CPU for a first-frame bound.
+  if (!geo.boundingSphere) geo.computeBoundingSphere();
+  mesh.boundingSphere = geo.boundingSphere!.clone();
+  mesh.boundingSphere.radius *= 2;
+  return mesh;
+}
+
 /** Parts hung on bones: each corner follows one, or shares itself between a few. */
 export class Build {
   parts: THREE.BufferGeometry[] = [];

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { carpetColor, dryingCloth, shopFixture, vatDye, type Kind, type Prop, type RoomParams } from "../interiors/room";
 import { oven, tannur } from "./craft";
 import { block, coarser, part } from "./clay";
-import { sheet } from "./cloth";
+import { against, sheet, strand } from "./cloth";
 import { CENTRES } from "./centres";
 import { candle, dye as C, Maker, STUFF as S, type P3, type Tint } from "./maker";
 import { hash, toy } from "./pixels";
@@ -25,22 +25,35 @@ const leg = (m: Maker, h: number, c: Tint, at: P3, r = 0.055) => m.lathe([[r * 0
 const four = (w: number, d: number, f: (x: number, z: number) => void) => { for (const x of [-1, 1]) for (const z of [-1, 1]) f((x * w) / 2, (z * d) / 2); };
 /** A top with a rounded nose, over a frame. */
 const top = (m: Maker, w: number, d: number, y: number, c: THREE.Color, apron?: THREE.Color) => { m.boards(w, d, Math.max(2, Math.round(d / 0.24)), c, y, { along: true, thick: 0.075 }); m.box(w + 0.05, 0.045, d + 0.05, C(c).multiplyScalar(0.9), [0, y - 0.045, 0], { round: 0.4, gloss: 0.45 }); if (apron) for (const s of [-1, 1]) { m.box(w * 0.86, 0.12, 0.04, apron, [0, y - 0.12, s * d * 0.42]); m.box(0.04, 0.12, d * 0.8, apron, [s * w * 0.44, y - 0.12, 0]); } };
+function runner(m: Piece, w: number, d: number, h: number, [x, y, z]: P3, base: Tint, edge: Tint) {
+  const c = C(base), border = against(c, C(edge)), ink = c.clone().lerp(border, 0.46);
+  const kind = pick(["diamond", "roundel", "plaid"] as const, m.seed), repeats = Math.max(2, Math.round(w / 0.24));
+  m.weave(() => {
+    m.out.push(sheet(10, 4, (u, v, out) => out.set(x + (u - 0.5) * w, y + 0.01 + 0.004 * Math.sin(u * 16), z + (v - 1) * d),
+      (u) => u === 0.1 || u === 0.9 ? border : c, { gloss: 0.05, weave: { kind, u: repeats, v: Math.max(2, Math.round(d / 0.24)), ink } }));
+    if (h > 0) m.cloth(w, h, [x, y + 0.012, z - 0.01], c, { kind, u: repeats, v: Math.max(1, Math.round(h / 0.24)), ink }, border);
+  });
+}
+const binding = new THREE.BoxGeometry();
 /** Everyday things along a shelf: jars, folded cloth, books, plates on edge, a basket. */
 function wares(m: Piece, x0: number, x1: number, y: number, z: number, seed: number, room = 0.34, of = "any") {
   let x = x0; const r = (i: number) => hash(seed, i, 9);
   if (of === "oven" || of === "tannur" || of === "metate" || of === "steamer") {
-    for (let i = 0; x + 0.32 <= x1; i++, x += 0.39) {
-      if (room > 0.3 && i > 0 && r(i + 3) < 0.4) continue;
-      const crust = pick(["#be712a", "#e2a34a", "#ac5623", "#d78e3b"], seed + i), cx = x + 0.16, cz = z + (r(i) - 0.5) * 0.09;
+    if (x1 - x0 < 0.26) return;
+    const n = Math.max(1, Math.floor((x1 - x0) / 0.35)), step = (x1 - x0) / n;
+    for (let i = 0; i < n; i++) {
+      if (room > 0.3 && i > 0 && r(i + 3) < 0.34) continue;
+      const crust = pick(["#c97825", "#e6a74a", "#ae5421", "#d78e3b"], seed + i), cx = x0 + (i + 0.5) * step, cz = z + (r(i) - 0.5) * 0.05;
       if (of === "steamer") {
         m.drum(0.15, 0.078, S.pale, [cx, y, cz]);
         for (let j = 0; j < 3; j++) m.ball(0.062, S.cloth, [cx + Math.cos(j * 2.1) * 0.08, y + 0.1, cz + Math.sin(j * 2.1) * 0.08], 0.1);
       } else if (of !== "oven") {
         for (let j = 0; j < 2 + Math.floor(r(7 + i) * 3); j++) m.ball([0.15, 0.024, 0.135], j % 2 ? "#e7ba74" : "#d09a5c", [cx + 0.01 * j, y + 0.022 + j * 0.034, cz], 0.06);
-      } else if (r(i + 9) < 0.44) {
-        m.ball([0.145, 0.093, 0.13], crust, [cx, y + 0.077, cz], 0.17);
-        for (const angle of [0.5, 2.07]) m.ball([0.018, 0.01, 0.095], "#f7d696", [cx, y + 0.165, cz], 0.06, [0, angle, 0]);
-      } else m.loaf([cx, y, cz], 1.05 + r(i + 4) * 0.21, crust);
+      } else {
+        const from = m.out.length, size = Math.min(step * 3.8, 1.22 + r(i + 4) * 0.34);
+        m.loaf([0, 0, 0], size, crust, "#ffe1a4", r(i + 9) < 0.44);
+        for (const g of m.out.slice(from)) g.rotateY((r(i + 1) - 0.5) * 0.92).translate(cx, y, cz);
+      }
     }
     return;
   }
@@ -90,13 +103,27 @@ function wares(m: Piece, x0: number, x1: number, y: number, z: number, seed: num
     else if (t < 0.56) {
       const n = 2 + Math.floor(r(i + 9) * 3), w = Math.min(0.38, left), colors = of === "leather" ? ["#904627", "#683d26", "#ba8056"] : CLOTH;
       for (let k = 0; k < n && k * 0.072 < room - 0.07; k++) {
-        const cx = x + w / 2 + 0.015 * (k % 2), cy = y + 0.036 + k * 0.072, cz = z + r(i * 7 + k) * 0.035;
-        m.box(w, 0.074, 0.3, C(pick(colors, seed + i)).multiplyScalar(0.74 + 0.2 * k), [cx, cy, cz], { round: 0.45, gloss: 0.05 });
-        if (k % 2 === 0) m.box(0.027, 0.077, 0.304, S.cloth, [cx - w * 0.29, cy, cz], { round: 0.15, gloss: 0.06 });
+        const cx = x + w / 2 + 0.015 * (k % 2), cy = y + 0.036 + k * 0.072, cz = z + r(i * 7 + k) * 0.033;
+        const tint = C(pick(colors, seed + i)).multiplyScalar(0.77 + 0.18 * k), turn = (r(i * 13 + k) - 0.5) * 0.14;
+        m.box(w, 0.074, 0.3, tint.clone().multiplyScalar(0.5), [cx, cy, cz], { round: 0.46, gloss: 0.05, top: tint, rot: [0, turn, 0] });
+        if (k % 2 === 0) for (const s of [-1, 1])
+          m.out.push(part(binding, S.cloth, [cx + s * w * 0.32, cy, cz - s * w * 0.32 * Math.sin(turn)], [0, turn, 0], [0.018, 0.078, 0.305], 0.06));
       }
       x += w + 0.04;
     }
-    else if (t < 0.78) { const n = Math.min(3 + Math.floor(r(i + 5) * 5), Math.floor(left / 0.05)); for (let k = 0; k < n; k++) { const h = Math.min(room * 0.86, 0.2 + r(i * 9 + k) * 0.1); m.box(0.044, h, 0.19, pick(BOOKS, Math.floor(r(i * 7 + k) * 7)), [x + 0.022, y + h / 2, z], { round: 0.14, gloss: 0.3, rot: [0, 0, k === n - 1 && n < 6 ? -0.18 : 0] }).box(0.046, 0.014, 0.195, S.brass, [x + 0.022, y + h * 0.74, z], { gloss: 0.8 }); x += 0.047; } x += 0.05; }
+    else if (t < 0.78) {
+      const n = Math.min(3 + Math.floor(r(i + 5) * 5), Math.floor(left / 0.065));
+      for (let k = 0; k < n; k++) {
+        const h = Math.min(room * 0.86, 0.22 + r(i * 9 + k) * 0.11), start = m.out.length, tint = pick(BOOKS, Math.floor(r(i * 7 + k) * 7));
+        m.box(0.059, h, 0.193, tint, [0, h / 2, 0], { round: 0.16, gloss: 0.36 });
+        m.out.push(part(binding, "#f3deb2", [0, h, -0.005], [0, 0, 0], [0.042, 0.005, 0.155], 0.07));
+        for (const at of [0.16, 0.77]) m.out.push(part(binding, S.brass, [0, h * at, 0.096], [0, 0, 0], [0.049, 0.017, 0.006], 0.85));
+        const lean = k === n - 1 && x + 0.12 < x1 ? -0.16 : 0;
+        for (const g of m.out.slice(start)) g.rotateZ(lean).translate(x + 0.031, y, z);
+        x += 0.064;
+      }
+      x += 0.06;
+    }
     else if (t < 0.86) { m.basket(0.12, Math.min(0.16, room * 0.6), "#c99a55", [x + 0.12, y, z], FRUIT); x += 0.27; }
     else { const h = 0.16 + r(i + 3) * 0.1; m.lathe([[0, 0], [0.05, 0], [0.052, h * 0.6], [0.02, h * 0.8], [0.02, h], [0.028, h + 0.012], [0, h + 0.012]], pick(["#3f7a4a", "#8a4a24", "#a9cbdc", "#c98a2c", "#5a3a6a"], i + seed), [x + 0.06, y, z], 1, 0.98, undefined, 12); x += 0.135; }
     if (r(i + 60) < 0.18) x += 0.09;
@@ -141,9 +168,7 @@ const shelves: Build = (m, { q, p, w, d, style, wood, dark, pale, fine }) => {
     else {
       top(m, W, 0.69, y - 0.04, pale, wood);
       four(W * 0.85, 0.5, (x, z) => m.box(0.085, y - 0.06, 0.085, dark, [x, (y - 0.06) / 2, z]));
-      const base = cloth ? pick(CLOTH, q.seed) : S.cloth;
-      m.weave(() => m.box(W * 0.62, 0.018, 0.69, base, [-W * 0.1, y, 0.03], { gloss: 0.05 })
-        .cloth(W * 0.62, 0.22, [-W * 0.1, y + 0.012, 0.36], base, { kind: "stripes", u: 9, v: 1, ink: dark }, cloth ? S.straw : "#964a32"));
+      runner(m, W * 0.69, 0.71, 0.235, [-W * 0.08, y, 0.37], cloth ? pick(CLOTH, q.seed) : S.cloth, cloth ? S.straw : "#964a32");
     }
     if (stock === "general" || stock === "grocery" || stock === "grain") {
       for (let i = 0; i < 3; i++) {
@@ -152,12 +177,15 @@ const shelves: Build = (m, { q, p, w, d, style, wood, dark, pale, fine }) => {
         else m.crate(W * 0.28, 0.18, 0.51, wood, [x, y, 0], [tint, C(tint).multiplyScalar(0.76)]);
       }
     } else {
-      if (cloth) for (let i = 0; i < 4; i++) {
-        const x = -W * 0.44 + i * 0.18, h = 0.32 + 0.29 * m.r(i);
-        m.drum(0.083, h, pick(CLOTH, q.seed + i), [x, y, -0.08], { gloss: 0.06 }).drum(0.032, 0.012, S.cloth, [x, y + h, -0.08]).drum(0.085, 0.035, S.straw, [x, y + 0.16, -0.08]);
+      const step = ground ? 0 : 0.125;
+      if (step) m.box(W * 0.96, step, 0.34, wood, [0, y + step / 2, -0.16], { round: 0.16, top: pale });
+      if (cloth) for (let i = 0; i < Math.floor(W * 0.42 / 0.2); i++) {
+        const x = -W * 0.46 + 0.1 + i * 0.2, h = 0.33 + 0.29 * m.r(i), c = pick(CLOTH, q.seed + i);
+        m.drum(0.097, h, c, [x, y + step, -0.14], { gloss: 0.06, top: C(c).multiplyScalar(1.3) }).drum(0.032, 0.024, S.pale, [x, y + step + h, -0.14])
+          .drum(0.099, 0.035, S.straw, [x, y + step + h * 0.57, -0.14]);
       }
-      wares(m, cloth ? -W * 0.05 : -W * 0.46, W * 0.46, y + 0.01, -0.14, q.seed, 0.42, stock);
-      wares(m, -W * 0.45, W * 0.46, y + 0.01, 0.17, q.seed + 7, 0.24, stock);
+      wares(m, cloth ? -W * 0.03 : -W * 0.46, W * 0.46, y + step, -0.15, q.seed, 0.42, stock);
+      wares(m, -W * 0.45, W * 0.46, y + 0.01, 0.18, q.seed + 7, 0.24, stock);
     }
     return;
   }
@@ -171,6 +199,20 @@ const shelves: Build = (m, { q, p, w, d, style, wood, dark, pale, fine }) => {
   const hutch = style === "hutch" || q.kind === "dresser" || cabinet, y0 = hutch ? 0.86 : 0.06;
   if (hutch) { m.box(W, 0.8, D + 0.1, wood, [0, 0.42, 0.05], { round: 0.03, gloss: 0.45 }).box(W + 0.07, 0.06, D + 0.18, pale, [0, 0.85, 0.05], { round: 0.35, gloss: 0.55 }); const k = Math.max(2, Math.round(W / 0.5)); for (let i = 0; i < k; i++) { const x = -W / 2 + ((i + 0.5) * W) / k; m.box(W / k - 0.07, 0.42, 0.03, pale, [x, 0.29, D / 2 + 0.1], { round: 0.08 }).box(W / k - 0.17, 0.3, 0.035, wood, [x, 0.29, D / 2 + 0.104], { round: 0.08 }).box(W / k - 0.07, 0.16, 0.03, pale, [x, 0.66, D / 2 + 0.1], { round: 0.14 }).ball(0.026, S.brass, [x, 0.66, D / 2 + 0.13], 0.95).ball(0.024, S.brass, [x + (i % 2 ? -1 : 1) * (W / k) * 0.32, 0.32, D / 2 + 0.13], 0.95); } }
   const rows = cabinet ? 1 : hutch ? 2 : n; for (let i = 0; i <= rows; i++) { const y = y0 + ((h - y0 - 0.04) * i) / rows; m.box(W, 0.05, D, pale, [0, y, 0], { round: 0.25, gloss: 0.45 }); if (i === rows) break; const gap = (h - y0) / rows - 0.06; if (of === "cloth" && i % 2 === 0) { for (let k = 0; k < Math.floor((W - 0.1) / 0.19); k++) m.drum(0.075, D * 0.86, pick(CLOTH, Math.floor(k / 3) + i + q.seed), [-W / 2 + 0.13 + k * 0.19, y + 0.1, 0], { rot: [Math.PI / 2, 0, 0], gloss: 0.05 }).ring(0.05, 0.19, "#b29b79", [-W / 2 + 0.13 + k * 0.19, y + 0.1, D * 0.43], [0, 0, 0], 0.05); } else if (q.kind === "scrolls") for (let k = 0; k < Math.round(W / 0.12); k++) { const t = hash(q.seed, k + i * 20, 3); if (t < 0.82) m.drum(0.042, D * 0.8, t < 0.2 ? "#e2cfa0" : "#f3e8cc", [-W / 2 + 0.1 + k * 0.12, y + 0.07 + (k % 2) * 0.07, 0], { rot: [Math.PI / 2, 0, 0], gloss: 0.08 }).drum(0.014, D * 0.94, "#7a3f26", [-W / 2 + 0.1 + k * 0.12, y + 0.07 + (k % 2) * 0.07, 0], { rot: [Math.PI / 2, 0, 0] }); } else if ((q.kind === "plates" || (hutch && !cabinet)) && i % 2 === (hutch ? 1 : 0)) for (let k = 0; k < Math.round(W / 0.25); k++) { const x = -W / 2 + 0.15 + k * 0.25; m.drum(0.105, 0.018, fine > 1 ? "#f8f4ea" : pick(POTS, k + q.seed), [x, y + 0.135, -D * 0.22], { rot: [Math.PI / 2 - 0.2, 0, 0], gloss: 0.9 }).ring(0.072, 0.09, "#2f62a4", [x, y + 0.138, -D * 0.22 + 0.012], [-0.2, 0, 0], 0.9); } else if (w > 1.5) { wares(m, -W / 2 + 0.06, -0.04, y + 0.025, 0.02, q.seed + i * 13, gap, of); wares(m, 0.05, W / 2 - 0.05, y + 0.025, 0.02, q.seed + i * 13 + 5, gap, of); } else wares(m, -W / 2 + 0.06, W / 2 - 0.05, y + 0.025, 0.02, q.seed + i * 13, gap, of); }
+  if (!cabinet && q.kind === "stock" && W >= 1.5) {
+    const y = h + 0.06;
+    if (of === "cloth" || of === "leather") {
+      for (let i = 0; i < 3; i++) {
+        const c = pick(CLOTH, q.seed + i), z = i === 2 ? 0 : (i - 0.5) * 0.23, l = W * (0.78 - 0.06 * i), cy = y + (i === 2 ? 0.31 : 0.115);
+        m.drum(0.116, l, c, [-0.05, cy, z], { rot: [0, 0, Math.PI / 2], gloss: 0.08 });
+        for (const s of [-1, 1]) m.drum(0.118, 0.045, S.rope, [s * l * 0.34 - 0.05, cy, z], { rot: [0, 0, Math.PI / 2] });
+      }
+    } else {
+      m.jar(0.17, pick(POTS, q.seed + 1), [W * 0.33, y, 0], "jug", 0.62);
+      if (p.styles?.stock === "bread") m.sack(0.2, S.rope, [-W * 0.32, y, 0]).sack(0.15, S.pale, [-W * 0.1, y, 0.04], S.cloth);
+      else wares(m, -W * 0.44, W * 0.12, y, 0.02, q.seed + 70, 0.31, of);
+    }
+  }
   if (cabinet) {
     m.basket(0.24, 0.17, S.pale, [-W * 0.29, h + 0.06, 0]);
     m.jar(0.12, S.clay, [W * 0.33, h + 0.06, 0], "jug", 0.68);
@@ -194,7 +236,18 @@ const fireplace: Build = (m, { q, w, style, wood, p, fine }) => {
   m.rod([W / 2 + 0.06, 0, 0.5], [W / 2 + 0.03, 0.72, 0.36], 0.014, S.iron, 0.7);
 };
 const seats: Build = (m, { q, w, style, wood, dark, acc, acc2, pale }) => {
-  if (q.kind === "stool") { if (style === "chair") return chair(m, 0, 0, hash(q.seed, 3, 1) * 0.7 - 0.35, wood, acc); m.lathe([[0.23, 0], [0.26, 0.03], [0.24, 0.07], [0, 0.07]], wood, [0, 0.38, 0], 1, 0.45, pale).ball([0.2, 0.05, 0.2], acc, [0, 0.46, 0], 0.05); for (let i = 0; i < 3; i++) m.rod([Math.cos(i * 2.1) * 0.13, 0.4, Math.sin(i * 2.1) * 0.13], [Math.cos(i * 2.1) * 0.21, 0, Math.sin(i * 2.1) * 0.21], 0.032, dark, 0.35, 1.25); m.ring(0.17, 0.1, dark, [0, 0.16, 0], undefined, 0.3); return; }
+  if (q.kind === "stool") {
+    if (style === "chair") return chair(m, 0, 0, hash(q.seed, 3, 1) * 0.7 - 0.35, wood, acc);
+    m.lathe([[0.21, 0], [0.29, 0.035], [0.29, 0.066], [0.265, 0.077], [0, 0.077]], dark, [0, 0.36, 0], 1, 0.41, pale);
+    m.lathe([[0.23, 0], [0.253, 0.04], [0.234, 0.076], [0.165, 0.09], [0.04, 0.082], [0, 0.062]], C(acc).multiplyScalar(0.62), [0, 0.43, 0], 1, 0.05, acc)
+      .drum(0.255, 0.017, S.rope, [0, 0.462, 0], { gloss: 0.08 }).drum(0.03, 0.02, S.brass, [0, 0.5, 0], { sides: 8, gloss: 0.65 });
+    for (let i = 0; i < 3; i++) {
+      const x = Math.cos(i * 2.094 + m.r(0)), z = Math.sin(i * 2.094 + m.r(0));
+      m.rod([x * 0.14, 0.4, z * 0.14], [x * 0.226, 0, z * 0.226], 0.034, dark, 0.35, 1.28);
+    }
+    m.ring(0.188, 0.105, wood, [0, 0.165, 0], undefined, 0.3);
+    return;
+  }
   const W = w * 0.96;
   if (/^(sofa|divan|armchair|settle)$/.test(q.kind)) {
     const modern = style === "modern", soft = q.kind !== "settle", c = soft ? acc : wood;
@@ -212,7 +265,7 @@ const tables: Build = (m, k) => {
   const { q, w, d, style, item, wood, dark, pale, acc, acc2, fine } = k, W = w * 0.94, D = d * 0.9, low = q.kind === "lowtable" || style === "low", y = low ? 0.33 : 0.73;
   if (/lute|guitar|piano|globe|birdcage|fishtank|terrarium|samovar|easel|fan|dog|herb/.test(item)) return quirk(m, k);
   if (style === "round" || (!style && w <= 1.2 && d <= 1.2 && !low && q.kind === "table")) { const r = Math.min(W, D) * 0.5; m.lathe([[0.26, 0], [0.24, 0.05], [0.08, 0.1], [0.07, 0.3], [0.11, 0.42], [0.07, 0.56], [0.13, y - 0.03]], dark, [0, 0, 0], 1, 0.4).lathe([[r, 0], [r + 0.02, 0.03], [r, 0.06], [0, 0.06]], wood, [0, y - 0.05, 0], 1, 0.5, pale, 30).weave(() => m.lathe([[r * 1.03, -0.16], [r * 1.02, -0.02], [r * 0.99, 0.025], [0, 0.025]], fine ? "#fbf5e6" : acc, [0, y, 0], 1, 0.03, undefined, 26).lathe([[r * 0.62, 0], [0, 0]], acc2, [0, y + 0.03, 0], 1, 0.03)); }
-  else { top(m, W, D, y, pale, low ? undefined : wood); four(W * 0.88, D * 0.8, (x, z) => (low ? m.box(0.09, y - 0.05, 0.09, dark, [x, (y - 0.05) / 2, z], { round: 0.2 }) : style === "trestle" || style === "plain" ? m.rod([x, y - 0.08, z * 0.5], [x, 0, z], 0.04, dark) : leg(m, y - 0.08, dark, [x, 0, z]))); if (style === "trestle") for (const s of [-1, 1]) m.box(0.07, 0.07, D * 0.8, dark, [s * W * 0.44, 0.22, 0]); if (q.kind === "table" && !low) m.weave(() => m.box(W * 0.3, 0.02, D + 0.06, acc, [0, y + 0.045, 0], { gloss: 0.03 }).box(W * 0.24, 0.022, D + 0.065, "#f3d489", [0, y + 0.046, 0], { gloss: 0.03 }).box(W * 0.2, 0.024, D + 0.07, acc, [0, y + 0.047, 0], { gloss: 0.03 })); }
+  else { top(m, W, D, y, pale, low ? undefined : wood); four(W * 0.88, D * 0.8, (x, z) => (low ? m.box(0.09, y - 0.05, 0.09, dark, [x, (y - 0.05) / 2, z], { round: 0.2 }) : style === "trestle" || style === "plain" ? m.rod([x, y - 0.08, z * 0.5], [x, 0, z], 0.04, dark) : leg(m, y - 0.08, dark, [x, 0, z]))); if (style === "trestle") for (const s of [-1, 1]) m.box(0.07, 0.07, D * 0.8, dark, [s * W * 0.44, 0.22, 0]); if (q.kind === "table" && !low) runner(m, W * 0.36, D + 0.06, 0.27, [0, y + 0.04, D / 2 + 0.035], acc, "#f3d489"); }
   const Y = y + 0.05;
   if (q.kind === "desk") { m.box(0.3, 0.03, 0.22, "#f6f0de", [-W * 0.16, Y, 0.06], { rot: [0, 0.1, 0] }).box(0.28, 0.034, 0.2, "#fffaf0", [-W * 0.12, Y + 0.02, 0.05], { rot: [0, -0.08, 0] }); for (let i = 0; i < 5; i++) m.box(0.2, 0.006, 0.012, S.soot, [-W * 0.12, Y + 0.04, -0.01 + i * 0.03], { rot: [0, -0.08, 0] }); m.drum(0.045, 0.06, "#2b2a34", [W * 0.14, Y - 0.01, -0.08], { gloss: 0.8 }).rod([W * 0.14, Y + 0.03, -0.08], [W * 0.2, Y + 0.24, -0.12], 0.008, "#f6f2e6").ball([0.02, 0.07, 0.01], "#ffffff", [W * 0.2, Y + 0.22, -0.12]); wares(m, W * 0.24, W * 0.46, Y - 0.01, -0.06, q.seed, 0.26, "books"); candle(m, [-W * 0.4, Y, -0.1], 0.18); m.lathe([[0.07, 0], [0.08, 0.02], [0.03, 0.03]], S.brass, [-W * 0.4, Y - 0.01, -0.1], 1, 0.9); if (W > 1.1) for (const s of [-1, 1]) m.box(W * 0.22, 0.5, D * 0.8, wood, [s * W * 0.36, 0.38, 0], { round: 0.04 }).box(W * 0.18, 0.13, 0.03, pale, [s * W * 0.36, 0.52, D * 0.41]).box(W * 0.18, 0.2, 0.03, pale, [s * W * 0.36, 0.3, D * 0.41]).ball(0.022, S.brass, [s * W * 0.36, 0.52, D * 0.43], 0.9).ball(0.022, S.brass, [s * W * 0.36, 0.32, D * 0.43], 0.9); return; }
   if (q.kind === "fixture") {
@@ -270,32 +323,52 @@ const counters: Build = (m, { q, p, w, d, style, wood, dark, pale, acc, fine }) 
     }
     return;
   } else {
-    m.box(W, 0.88, D, wood, [0, 0.45, 0], { round: 0.02, gloss: 0.4 }).box(W + 0.08, 0.07, D + 0.14, q.kind === "bar" ? C(dark).multiplyScalar(0.9) : pale, [0, 0.92, 0], { round: 0.35, gloss: 0.7 }).box(W + 0.02, 0.09, D + 0.05, dark, [0, 0.05, 0], { round: 0.1 });
-    const n = Math.max(2, Math.round(W / 0.52)); for (let i = 0; i < n; i++) { const x = -W / 2 + ((i + 0.5) * W) / n; if (glass) continue; m.box(W / n - 0.07, 0.62, 0.03, tile ? "#e9e2d2" : pale, [x, 0.48, D / 2], { round: 0.06 }).box(W / n - 0.18, 0.5, 0.036, tile ? acc : wood, [x, 0.48, D / 2 + 0.004], { round: 0.08, gloss: 0.5 }); } if (glass) { m.box(W * 0.96, 0.5, 0.03, C(dark).multiplyScalar(0.6), [0, 0.56, D / 2 - 0.03], { gloss: 0 }); wares(m, -W * 0.46, W * 0.46, 0.34, D / 2 - 0.02, q.seed, 0.3, stock); wares(m, -W * 0.46, W * 0.46, 0.62, D / 2 - 0.02, q.seed + 4, 0.24, stock); m.box(W * 0.96, 0.025, 0.2, S.brass, [0, 0.61, D / 2 - 0.04], { gloss: 0.9 }).pane(W * 0.96, 0.56, [0, 0.58, D / 2 + 0.05], 0.012); }
+    m.box(W, 0.88, D, wood, [0, 0.45, 0], { round: 0.02, gloss: 0.4 })
+      .box(W + 0.02, 0.09, D + 0.05, dark, [0, 0.05, 0], { round: 0.1 })
+      .box(W + 0.12, 0.052, D + 0.15, dark, [0, 0.862, 0], { round: 0.32 });
+    m.boards(W + 0.1, D + 0.14, 3, q.kind === "bar" ? dark : pale, 0.92, { thick: 0.07, along: true });
+    const n = Math.max(2, Math.round(W / 0.74));
+    if (!glass) for (let i = 0; i < n; i++) {
+      const x = ((i + 0.5) / n - 0.5) * W;
+      m.box(W / n - 0.07, 0.62, 0.04, tile ? "#e9e2d2" : C(wood).lerp(pale, 0.52), [x, 0.47, D / 2], { round: 0.25 })
+        .box(W / n - 0.16, 0.52, 0.04, tile ? acc : dark, [x, 0.47, D / 2 + 0.012], { round: 0.2, top: wood });
+      if (W / n > 0.54) m.box(0.182, 0.182, 0.036, tile ? pale : wood, [x, 0.47, D / 2 + 0.039], { rot: [0, 0, Math.PI / 4], round: 0.3 })
+        .drum(0.036, 0.018, fine ? S.brass : pale, [x, 0.47, D / 2 + 0.062], { rot: [Math.PI / 2, 0, 0], gloss: 0.87, sides: 8 });
+    }
+    if (glass) { m.box(W * 0.96, 0.5, 0.03, C(dark).multiplyScalar(0.6), [0, 0.56, D / 2 - 0.03], { gloss: 0 }); wares(m, -W * 0.46, W * 0.46, 0.34, D / 2 - 0.02, q.seed, 0.3, stock); wares(m, -W * 0.46, W * 0.46, 0.62, D / 2 - 0.02, q.seed + 4, 0.24, stock); m.box(W * 0.96, 0.025, 0.2, S.brass, [0, 0.61, D / 2 - 0.04], { gloss: 0.9 }).pane(W * 0.96, 0.56, [0, 0.58, D / 2 + 0.05], 0.012); }
   }
   if (q.kind === "bar") { m.rod([-W / 2 + 0.1, 0.16, D / 2 + 0.16], [W / 2 - 0.1, 0.16, D / 2 + 0.16], 0.026, S.brass, 0.95); wares(m, -W * 0.44, -W * 0.1, Y, -0.06, q.seed, 0.3, "bottles"); if (/tabula|cards|domino|chohan/.test(style)) { m.box(0.44, 0.03, 0.34, "#3f7a52", [W * 0.12, Y + 0.01, 0.02]); for (let i = 0; i < 8; i++) m.box(0.05, 0.012, 0.075, i % 3 ? "#fffaf0" : "#c8362c", [W * 0.12 - 0.14 + (i % 4) * 0.09, Y + 0.032, -0.05 + Math.floor(i / 4) * 0.13], { rot: [0, i, 0] }); } else for (let i = 0; i < 3; i++) m.drum(0.045, 0.1, /tea|chai|sake/.test(style) ? "#f1ead8" : S.steel, [W * 0.06 + i * 0.14, Y - 0.01, 0.08 - (i % 2) * 0.1], { gloss: 0.8, taper: 1.12 }); m.barrel(0.15, 0.3, wood, [W * 0.38, Y, -0.04]).rod([W * 0.38, Y + 0.08, 0.1], [W * 0.38, Y + 0.06, 0.2], 0.018, S.brass, 0.9); return; }
   if (p.styles?.stock === "bread") {
-    const x = -W * 0.235;
-    m.box(W * 0.41, 0.047, 0.57, S.pale, [x, Y + 0.023, 0], { round: 0.35, gloss: 0.13 });
-    m.ball([0.24, 0.009, 0.15], "#ebd7ac", [x, Y + 0.049, 0.04], 0.03, [0, 0.25, 0]);
+    const x = -W * 0.235, board = Math.min(1.17, W * 0.39);
+    m.box(board, 0.047, 0.57, S.pale, [x, Y + 0.023, 0], { round: 0.35, gloss: 0.13, top: "#e8ba77" });
+    m.ball([0.28, 0.009, 0.15], "#ebd7ac", [x, Y + 0.049, 0.04], 0.03, [0, 0.25, 0]);
+    for (let i = 0; i < 7; i++) m.drum(0.019 + m.r(i + 10) * 0.025, 0.006, S.cloth, [x + board * (m.r(i) - 0.5) * 0.87, Y + 0.046, m.r(i + 7) * 0.21], { sides: 6 });
+    if (W >= 3.5) m.jar(0.157, S.clay, [-W * 0.443, Y, -0.124], "jug", 0.71);
     for (let k = 0; k < 3; k++) m.ball([0.09, 0.063, 0.079], "#f4e4bd", [x + (k - 1) * 0.176, Y + 0.099, k % 2 ? -0.02 : 0.1], 0.04);
     m.rod([x - 0.28, Y + 0.09, -0.12], [x + 0.28, Y + 0.09, -0.21], 0.021, dark)
       .rod([x - 0.18, Y + 0.09, -0.136], [x + 0.18, Y + 0.09, -0.194], 0.047, wood);
-    if (W > 2.1) m.jar(0.163, "#99512f", [0.02, Y, -0.1], "bowl").ball([0.119, 0.053, 0.119], S.cloth, [0.02, Y + 0.075, -0.1], 0.03);
-    wares(m, 0.22, W * 0.46, Y, 0.04, q.seed, 0.28, stock);
+    if (W > 2.1) m.jar(0.19, "#99512f", [0.02, Y, -0.1], "bowl").ball([0.154, 0.067, 0.154], S.cloth, [0.02, Y + 0.1, -0.1], 0.03)
+      .rod([0.02, Y + 0.12, -0.1], [0.167, Y + 0.32, -0.22], 0.014, wood, 0.25, 1.4);
+    runner(m, W * 0.34, D + 0.04, low ? 0 : 0.32, [W * 0.258, Y, D / 2 + (low ? 0 : 0.077)], S.cloth, "#ae4c39");
+    if (W > 2.5) wares(m, 0.28, W * 0.46, Y + 0.01, -0.167, q.seed + 13, 0.36, stock);
+    wares(m, 0.22, W * 0.46, Y + 0.01, W > 2.5 ? 0.182 : 0, q.seed, 0.28, stock);
     return;
   }
   if (stock === "cloth" || stock === "leather") {
-    const c = stock === "cloth" ? pick(CLOTH, q.seed) : "#a86238", z = D / 2 + (low ? 0 : 0.07);
-    m.weave(() => {
-      m.box(0.53, 0.024, D, c, [0, Y + 0.012, z - D / 2], { gloss: 0.07 });
-      if (style !== "ground") m.cloth(0.53, Math.min(Y * 0.84, 0.5), [0, Y + 0.02, z - 0.01], c, { kind: "diamond", u: 4, v: 3, ink: dark }, S.straw);
-      for (const x of [-0.217, 0.217]) m.box(0.024, 0.009, D, S.straw, [x, Y + 0.024, z - D / 2], { gloss: 0.08 });
-    });
-    m.rod([-0.23, Y + 0.083, -0.14], [0.23, Y + 0.083, -0.14], 0.066, c, 0.04);
+    const c = stock === "cloth" ? p.vatDyes?.length ? vatDye(p, q.seed)[3] : pick(CLOTH, q.seed) : "#a86238";
+    const z = D / 2 + (low ? 0.008 : 0.077), width = Math.min(W * 0.3, 0.74);
+    runner(m, width, D, style === "ground" ? 0 : Math.min(Y * 0.84, 0.5), [0, Y, z], c, S.straw);
+    m.rod([-width * 0.5, Y + 0.092, -0.14], [width * 0.5, Y + 0.092, -0.14], 0.086, c, 0.04)
+      .rod([-width * 0.58, Y + 0.092, -0.14], [width * 0.58, Y + 0.092, -0.14], 0.035, S.pale);
+    if (W > 2.6) for (let i = 0; i < 3; i++) {
+      const cx = -0.49 - i * 0.158, tint = pick(CLOTH, q.seed + i + 2);
+      m.drum(0.076, 0.222, pale, [cx, Y, -0.045], { sides: 12 })
+        .drum(0.081, 0.16, tint, [cx, Y + 0.031, -0.045], { gloss: 0.08 })
+        .drum(0.03, 0.028, dark, [cx, Y + 0.222, -0.045]);
+    }
   } else m.box(0.2, 0.03, 0.15, "#f6f0de", [-W * 0.08, Y + 0.012, 0.1], { rot: [0, 0.3, 0] });
   m.box(0.26, 0.05, 0.2, S.oak, [-W * 0.32, Y + 0.01, 0.06]).rod([-W * 0.32, Y, 0.06], [-W * 0.32, Y + 0.34, 0.06], 0.014, S.brass, 0.9).box(0.34, 0.018, 0.018, S.brass, [-W * 0.32, Y + 0.34, 0.06], { gloss: 0.9 }); for (const s of [-1, 1]) m.jar(0.075, S.brass, [-W * 0.32 + s * 0.16, Y + 0.12, 0.06], "bowl", 0.9).rod([-W * 0.32 + s * 0.16, Y + 0.34, 0.06], [-W * 0.32 + s * 0.16, Y + 0.17, 0.06], 0.004, S.brass);
-  wares(m, 0.31, W * 0.46, Y, -0.04, q.seed + 3, 0.37, stock);
+  wares(m, W > 2.6 ? 0.43 : 0.31, W * 0.46, Y, -0.04, q.seed + 3, 0.37, stock);
 };
 const windowed: Build = (m, { q, p, wood, dark, pale, acc, fine }) => {
   m.wall = true; const s = p.windowStyle, w = Math.max(0.74, Math.min(q.w * 0.8, 1.5)), y = 1.42, h = 0.92, frame = s === "shoji" ? dark : fine ? C("#f4ecd8") : wood;
@@ -372,7 +445,28 @@ export const FURNITURE: Record<Kind, Build> = {
   claybin: (m, { w, wood }) => { m.crate(Math.min(1, w * 0.9), 0.46, 0.66, wood).heap([0, 0.36, 0], 0.34, 0.17, 11, ["#b5846a", "#a5745c", "#c0917a"], 0.2); },
   basin: (m, { fine }) => { m.legs(0.5, 0.62, 0.44, S.dark, 0.06).box(0.62, 0.05, 0.54, S.oak, [0, 0.64, 0]).lathe([[0.1, 0], [0.2, 0.08], [0.27, 0.15], [0.24, 0.15], [0.14, 0.07]], fine ? "#f8f4ea" : S.copper, [0, 0.66, 0], 1, 0.9).drum(0.22, 0.012, "#6c9188", [0, 0.77, 0], { gloss: 1 }).jar(0.13, fine ? "#f8f4ea" : S.copper, [0, 0.02, 0.05], "jug", 0.9).box(0.24, 0.3, 0.03, "#fffaf0", [0.2, 0.46, 0.28], { gloss: 0.03, round: 0.4 }); },
   font: (m) => { m.lathe([[0.3, 0], [0.3, 0.1], [0.14, 0.2], [0.13, 0.6], [0.34, 0.74], [0.38, 0.92], [0.32, 0.92], [0.2, 0.8]], "#e2dac8", [0, 0, 0], 1, 0.3, undefined, 8).drum(0.3, 0.02, S.water, [0, 0.86, 0], { gloss: 1 }); },
-  plant: (m, { q, fine }) => { m.lathe([[0, 0], [0.17, 0], [0.24, 0.3], [0.27, 0.32], [0.27, 0.38], [0.21, 0.38]], fine ? "#2f62a4" : S.clay, [0, 0, 0], 1, fine ? 0.9 : 0.25).drum(0.2, 0.02, "#4a3222", [0, 0.34, 0], { gloss: 0 }); if (q.seed % 2) { m.rod([0, 0.34, 0], [0.02, 0.7, 0], 0.03, "#7a5a38").bush([0, 0.98, 0], [0.36, 0.38, 0.34], "#1d6b34", "#7cc850", 110); if (q.seed % 3 === 0) m.heap([0, 0.96, 0], 0.3, 0.055, 8, ["#f39a2c"], 0.8); } else for (let i = 0; i < 11; i++) { const a = i * 2.4, h = 0.5 + m.r(i) * 0.4; let p: P3 = [0, 0.36, 0]; for (let k = 1; k <= 4; k++) { const t = k / 4, n: P3 = [Math.cos(a) * t * t * 0.42, 0.36 + h * Math.sin(t * 1.9) * 0.9, Math.sin(a) * t * t * 0.42]; m.box(0.13 * (1.15 - t * 0.8), 0.02, 0.28, k % 2 ? "#3f8f43" : "#57ab4c", [(p[0] + n[0]) / 2, (p[1] + n[1]) / 2, (p[2] + n[2]) / 2], { rot: [Math.atan2(p[1] - n[1], Math.hypot(n[0] - p[0], n[2] - p[2]) + 0.01), Math.PI / 2 - a, 0], round: 0.45, gloss: 0.5 }); p = n; } } },
+  plant: (m, { q, fine }) => {
+    const pot = fine ? pick(["#315893", "#377a6d", "#90372a"], q.seed) : S.clay;
+    m.lathe([[0, 0], [0.17, 0], [0.19, 0.04], [0.18, 0.07], [0.28, 0.27], [0.28, 0.34], [0.24, 0.39], [0.265, 0.42], [0.265, 0.46], [0.21, 0.46], [0.21, 0.4]], C(pot).multiplyScalar(0.55), [0, 0, 0], 1, fine ? 0.85 : 0.26, pot)
+      .drum(0.215, 0.02, "#4a3222", [0, 0.41, 0], { gloss: 0 })
+      .drum(0.283, 0.046, fine ? "#e7cf9c" : "#813f28", [0, 0.28, 0], { gloss: 0.55 });
+    if (q.seed % 2) {
+      m.rod([0, 0.41, 0], [0.02, 0.78, 0], 0.03, "#7a5a38").bush([0, 1.04, 0], [0.36, 0.38, 0.34], "#1d6b34", "#7cc850", 110);
+      if (q.seed % 3 === 0) m.heap([0, 1.02, 0], 0.3, 0.055, 8, ["#f39a2c"], 0.8);
+      return;
+    }
+    for (let i = 0; i < 13; i++) {
+      const a = i * 2.4 + m.r(20), x = Math.cos(a), z = Math.sin(a), h = 0.33 + i * 0.04 + m.r(i) * 0.18, reach = 0.5 - 0.025 * i;
+      const green = C(pick(["#29644a", "#477b33", "#629336"], q.seed + i));
+      m.out.push(strand(8, 6, (t, l) => {
+        const r = reach * t ** 1.6, bend = 2.5 - i * 0.064, rise = h * bend * Math.cos(t * bend);
+        l.p.set(x * r, 0.413 + h * Math.sin(t * bend), z * r);
+        l.o.set(-x * rise, reach * 1.6 * t ** 0.6, -z * rise);
+        l.w = 0.005 + 0.122 * Math.sin(t * Math.PI) ** 1.4;
+        l.h = 0.002 + 0.26 * l.w;
+      }, (t, top) => green.clone().lerp(C("#b9ce50"), 0.26 * t * Math.max(0, top)).multiplyScalar(0.56 + 0.43 * t + top * 0.18), { gloss: 0.34 }));
+    }
+  },
   lamp: (m, { style, acc, fine }) => { if (/electric|modern/.test(style)) { m.lathe([[0.17, 0], [0.16, 0.04], [0.025, 0.08], [0.022, 1.25]], fine ? S.brass : S.iron, [0, 0, 0], 1, 0.85).glow(new THREE.CylinderGeometry(0.15, 0.25, 0.3, 20, 1, true), [0, 1.38, 0]).ring(0.25, 0.04, acc, [0, 1.23, 0], undefined, 0.3).ring(0.15, 0.05, acc, [0, 1.53, 0], undefined, 0.3); return; } m.lathe([[0.18, 0], [0.16, 0.05], [0.04, 0.1], [0.035, 0.5], [0.06, 0.56], [0.035, 0.62], [0.035, 0.84], [0.13, 0.9], [0.13, 0.94], [0, 0.93]], S.brass, [0, 0, 0], 1, 0.95).lathe([[0, 0], [0.09, 0], [0.13, 0.06], [0.1, 0.1], [0.03, 0.11]], S.brass, [0, 0.94, 0], 1, 0.95).fire([0.11, 0.98, 0], 0.22); m.light = new THREE.Vector3(0, 1.3, 0); },
   lantern: (m) => { m.lathe([[0.17, 0], [0.15, 0.04], [0.03, 0.08], [0.028, 0.9]], S.dark).box(0.3, 0.04, 0.3, S.dark, [0, 0.92, 0]).glow(block(0.24, 0.36, 0.24, 0.1), [0, 1.13, 0]).box(0.32, 0.04, 0.32, S.dark, [0, 1.34, 0]); four(0.27, 0.27, (x, z) => m.box(0.03, 0.4, 0.03, S.dark, [x, 1.13, z])); for (const a of [0, 1]) for (const s of [-1, 1]) m.box(a ? 0.012 : 0.25, a ? 0.36 : 0.012, 0.012, S.dark, [0, 1.13, s * 0.125]); m.ring(0.06, 0.18, S.iron, [0, 1.4, 0], [0, 0, 0]); },
   tapers: (m, { w }) => { const n = Math.max(3, Math.round(w * 4)); m.box(w * 0.8, 0.06, 0.34, S.iron, [0, 0.7, 0], { gloss: 0.6 }); for (const s of [-1, 1]) m.rod([s * w * 0.34, 0, 0], [s * w * 0.34, 0.7, 0], 0.025, S.iron, 0.6); for (let i = 0; i < n; i++) candle(m, [-w * 0.36 + (i * w * 0.72) / (n - 1), 0.73, (i % 2) * 0.16 - 0.08], 0.12 + m.r(i) * 0.12); },
@@ -386,10 +480,35 @@ export const FURNITURE: Record<Kind, Build> = {
       m.out.push(part(fringe, cream, [x, 0.019, sign * (D / 2 + 0.04)], [0, m.r(i + 10) * 0.4 - 0.2, 0], [0.033, 1, 0.1 + m.r(i) * 0.04], 0.02));
     }
   }); },
-  cushions: (m, { style, acc, acc2, w }) => m.weave(() => { if (/hide|boughs|petate/.test(style)) { m.ball([0.42, 0.06, 0.34], /boughs/.test(style) ? "#5f8a45" : /petate/.test(style) ? "#dcc88e" : "#b98a5c", [0, 0.04, 0], 0.03); return; } for (let i = 0; i < Math.max(1, Math.round(w)); i++) { const x = -w / 2 + 0.5 + i; m.box(0.62, 0.14, 0.6, i % 2 ? acc2 : acc, [x, 0.08, 0], { round: 0.48, gloss: 0.04, rot: [0, (m.r(i) - 0.5) * 0.4, 0] }).box(0.36, 0.145, 0.35, "#f3d489", [x, 0.082, 0], { round: 0.48, gloss: 0.04, rot: [0, (m.r(i) - 0.5) * 0.4, 0] }).ball([0.03, 0.02, 0.03], acc, [x, 0.158, 0]); } }),
+  cushions: (m, { style, acc, acc2, w }) => m.weave(() => {
+    if (/hide|boughs|petate/.test(style)) { m.ball([0.42, 0.06, 0.34], /boughs/.test(style) ? "#5f8a45" : /petate/.test(style) ? "#dcc88e" : "#b98a5c", [0, 0.04, 0], 0.03); return; }
+    for (let i = 0; i < Math.max(1, Math.round(w)); i++) {
+      const x = -w / 2 + 0.5 + i, c = i % 2 ? acc2 : acc, ink = against(c, C("#f3d489")), turn = (m.r(i) - 0.5) * 0.46;
+      m.box(0.67, 0.122, 0.63, c, [x, 0.07, 0], { round: 0.48, gloss: 0.04, rot: [0, turn, 0] });
+      m.out.push(sheet(10, 10, (u, v, out) => {
+        const tuft = Math.exp(-83 * ((u - 0.5) ** 2 + (v - 0.5) ** 2));
+        out.set((u - 0.5) * 0.65, 0.102 + 0.088 * Math.sin(u * Math.PI) * Math.sin(v * Math.PI) - 0.05 * tuft, (v - 0.5) * 0.61);
+      }, (u, v) => u === 0.1 || u === 0.9 || v === 0.1 || v === 0.9 ? ink : c, { gloss: 0.04, weave: { kind: "roundel", u: 1, v: 1, ink } }).rotateY(turn).translate(x, 0, 0));
+      m.drum(0.027, 0.022, ink, [x, 0.14, 0], { sides: 9, gloss: 0.1 });
+    }
+  }),
   prayer: (m, { acc, style }) => m.weave(() => { m.box(0.7, 0.03, 1.1, style === "reed" ? "#dcc88e" : acc, [0, 0.016, 0], { gloss: 0.02 }).box(0.56, 0.034, 0.94, C(acc).multiplyScalar(0.6), [0, 0.017, 0], { gloss: 0.02 }).box(0.42, 0.038, 0.56, "#f1dfb4", [0, 0.018, 0.12], { gloss: 0.02 }).ball([0.21, 0.02, 0.2], "#f1dfb4", [0, 0.02, -0.17], 0.02).ball([0.05, 0.03, 0.09], acc, [0, 0.03, -0.1], 0.02); for (const s of [-1, 1]) for (let i = 0; i < 9; i++) m.rod([-0.32 + i * 0.08, 0.015, s * 0.55], [-0.32 + i * 0.08, 0.01, s * 0.63], 0.01, "#efe2c2"); }),
   screen: (m, { w, style, dark, acc, fine }) => { const n = Math.max(3, Math.round(w * 1.8)); for (let i = 0; i < n; i++) { const a = (i % 2 ? 1 : -1) * 0.42, x = -w / 2 + ((i + 0.5) * w) / n, k = m.out.length, pw = (w / n) * 1.04; m.box(pw, 1.5, 0.045, dark, [0, 0.78, 0], { round: 0.1, gloss: 0.6 }).box(pw - 0.08, 1.38, 0.055, style === "privacy" ? "#dfe9ee" : fine ? "#e9cf86" : "#f3e6c4", [0, 0.8, 0], { round: 0.03, gloss: 0.12 }); if (style !== "privacy") { m.rod([-pw * 0.2, 0.2, 0.034], [pw * 0.1, 0.9 + (i % 3) * 0.2, 0.034], 0.014, "#6d4a34"); for (let j = 0; j < 6; j++) m.ball([0.04, 0.034, 0.012], j % 3 ? "#f2a0b5" : acc, [-pw * 0.15 + j * pw * 0.07, 0.5 + j * 0.12, 0.04]); } for (const g of m.out.slice(k)) g.rotateY(a).translate(x, 0, 0); } },
-  tapestry: (m, { w, acc, acc2, wood }) => { m.wall = true; const W = Math.min(w * 0.86, 1.8), H = 1.3; m.rod([-W / 2 - 0.12, 2.08, 0.07], [W / 2 + 0.12, 2.08, 0.07], 0.028, wood); for (const s of [-1, 1]) m.ball(0.045, S.brass, [s * (W / 2 + 0.13), 2.08, 0.07], 0.9); m.weave(() => { m.box(W, H, 0.03, acc, [0, 1.4, 0.05], { gloss: 0.03, round: 0.1 }).box(W - 0.12, H - 0.12, 0.034, "#f1dfb4", [0, 1.4, 0.05], { gloss: 0.03 }).box(W - 0.2, H - 0.2, 0.038, C(acc).multiplyScalar(0.7), [0, 1.4, 0.05], { gloss: 0.03 }); const k = Math.max(1, Math.round(W / 0.6)); for (let i = 0; i < k; i++) for (let j = 0; j < 2; j++) { const x = -W / 2 + ((i + 0.5) * W) / k, y = 1.12 + j * 0.56; m.box(0.3, 0.3, 0.042, acc2, [x, y, 0.05], { rot: [0, 0, 0.785], gloss: 0.03 }).box(0.19, 0.19, 0.046, "#f3d489", [x, y, 0.05], { rot: [0, 0, 0.785], gloss: 0.03 }).box(0.08, 0.08, 0.05, acc, [x, y, 0.05], { rot: [0, 0, 0.785], gloss: 0.03 }); } for (let i = 0; i < Math.round(W / 0.07); i++) m.rod([-W / 2 + 0.03 + i * 0.07, 0.76, 0.05], [-W / 2 + 0.03 + i * 0.07, 0.66, 0.05], 0.012, "#f3d489"); }); },
+  tapestry: (m, { q, w, acc, acc2, wood }) => {
+    m.wall = true;
+    const W = Math.min(w * 0.86, 1.8), ink = against(acc, C("#e5be72"));
+    m.rod([-W / 2 - 0.12, 2.08, 0.07], [W / 2 + 0.12, 2.08, 0.07], 0.028, wood);
+    for (const s of [-1, 1]) m.ball(0.045, S.brass, [s * (W / 2 + 0.13), 2.08, 0.07], 0.9);
+    m.weave(() => {
+      const n = Math.max(1, Math.round(W / 0.68)), motif = pick(["diamond", "floral", "roundel"] as const, q.seed);
+      m.cloth(W, 1.36, [0, 2.08, 0.06], acc, { kind: motif, u: n, v: 2, ink }, ink);
+      for (const s of [-1, 1]) m.rod([s * W * 0.46, 2.08, 0.075], [s * W * 0.46, 0.91, 0.099], 0.018, ink, 0.07);
+      for (let i = 0; i < W / 0.075; i++) {
+        const x = -W / 2 + 0.03 + i * 0.075;
+        m.rod([x, 0.72, 0.08], [x, 0.62 + m.r(i) * 0.04, 0.08], 0.012, i % 3 ? ink : acc2, 0.07);
+      }
+    });
+  },
   frame: (m, { q, w, style, wood }) => { m.wall = true; if (style === "scroll") { m.rod([-0.26, 2.1, 0.05], [0.26, 2.1, 0.05], 0.022, S.dark).box(0.44, 1.2, 0.02, "#7a8f6a", [0, 1.5, 0.04]).box(0.36, 0.86, 0.024, "#f6efdc", [0, 1.5, 0.04], { gloss: 0.04 }).rod([-0.28, 0.89, 0.05], [0.28, 0.89, 0.05], 0.03, S.dark); m.ball([0.14, 0.18, 0.012], "#8f9a9a", [-0.03, 1.36, 0.055]).ball([0.1, 0.12, 0.013], "#6f7a7a", [0.08, 1.3, 0.056]).ball([0.05, 0.05, 0.01], "#d8362c", [0.08, 1.76, 0.055]); return; } picture(m, Math.min(0.72, w * 0.6), style === "miniature" ? 0.4 : 0.54, 1.5, q.seed, wood); },
   map: (m, { w, wood }) => { m.wall = true; const W = Math.min(1.3, w * 0.8); m.rod([-W / 2 - 0.08, 1.92, 0.05], [W / 2 + 0.08, 1.92, 0.05], 0.028, wood).rod([-W / 2 - 0.08, 1.12, 0.05], [W / 2 + 0.08, 1.12, 0.05], 0.028, wood).box(W, 0.8, 0.02, "#efdcae", [0, 1.52, 0.04], { gloss: 0.05 }).ball([W * 0.22, 0.2, 0.012], "#b9c98a", [-W * 0.2, 1.56, 0.055], 0.05).ball([W * 0.16, 0.26, 0.012], "#d9b87a", [W * 0.2, 1.5, 0.055], 0.05).ball([W * 0.1, 0.1, 0.013], "#b9c98a", [W * 0.06, 1.34, 0.055], 0.05); for (let i = 0; i < 5; i++) m.box(0.05, 0.01, 0.012, "#c8362c", [-W * 0.2 + i * W * 0.08, 1.5 + Math.sin(i) * 0.05, 0.066]); m.ring(0.07, 0.16, "#8a5a30", [W * 0.36, 1.74, 0.056], [0, 0, 0], 0.1); },
   pegs: (m, { q, w, wood }) => { m.wall = true; const n = Math.max(3, Math.round(w * 3)); m.box(w * 0.84, 0.1, 0.06, wood, [0, 1.75, 0.03], { round: 0.25, gloss: 0.45 }); for (let i = 0; i < n; i++) { const x = -w * 0.38 + (i * w * 0.76) / (n - 1), c = pick(CLOTH, q.seed + i * 2); m.rod([x, 1.75, 0.05], [x, 1.78, 0.15], 0.016, S.dark); if (i % 3 === 0) m.lathe([[0.2, 0], [0.18, 0.02], [0.1, 0.04], [0.09, 0.13], [0, 0.15]], "#c99a55", [x, 1.62, 0.12], 1, 0.08).ring(0.098, 0.12, c, [x, 1.67, 0.12]); else if (i % 3 === 1) m.box(0.26, 0.6, 0.1, c, [x, 1.44, 0.1], { round: 0.42, gloss: 0.04 }).box(0.1, 0.42, 0.08, C(c).multiplyScalar(0.86), [x - 0.15, 1.5, 0.09], { round: 0.42, gloss: 0.04, rot: [0, 0, -0.1] }).box(0.1, 0.42, 0.08, C(c).multiplyScalar(0.86), [x + 0.15, 1.5, 0.09], { round: 0.42, gloss: 0.04, rot: [0, 0, 0.1] }); else m.ball([0.11, 0.14, 0.07], "#8a5a34", [x, 1.52, 0.11], 0.3).rod([x - 0.06, 1.62, 0.11], [x, 1.76, 0.12], 0.012, "#5b3a22").rod([x + 0.06, 1.62, 0.11], [x, 1.76, 0.12], 0.012, "#5b3a22"); } },
@@ -520,7 +639,7 @@ export const FURNITURE: Record<Kind, Build> = {
 export function furnish(q: Prop, p: RoomParams): Piece {
   const wood = toy(p.wood, 1.28, 1.02), acc = toy(p.accent, 1.4, 1.12), m = new Piece(q.seed % 9973), item = q.item ?? "";
   const k: Ctx = { q, p, w: Math.max(0.6, q.w), d: Math.max(0.6, q.d), style: p.styles?.[q.kind] ?? "", item, wood, dark: C(wood).multiplyScalar(0.6), pale: C(wood).lerp(C("#ffe6b8"), 0.3), acc, acc2: C(acc).offsetHSL(0.42, 0, 0.06), fine: p.finish ?? 1 };
-  if (["stock", "display", "shopcounter", "shelf", "bolts", "sacks", "firewood", "clutter"].includes(q.kind)) coarser(0.58, () => FURNITURE[q.kind](m, k));
+  if (["stock", "display", "shopcounter", "shelf", "bolts", "sacks", "firewood", "clutter", "table", "lowtable"].includes(q.kind)) coarser(0.58, () => FURNITURE[q.kind](m, k));
   else FURNITURE[q.kind](m, k);
   if (q.wall) m.wall = true;
   return m;

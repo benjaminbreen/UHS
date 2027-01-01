@@ -694,6 +694,17 @@ describe("interior profiles", () => {
       expect(workResidue(b.plan.rooms[0], tool), name).toBeDefined();
       expect(wornTiles(b.params, b.props, b.plan.mask)[(tool.y + tool.d) * b.plan.w + tool.x], name).toBeGreaterThan(0);
       if (kind === "vat") expect(b.furniture.find(f => f.propId === tool.id)?.def).toBe("room-vat");
+      const lane = b.plan.entrance[0], room = b.plan.rooms[0], left = lane - room.entrance!;
+      const island = shop.find(q => q.kind === "display" && q.x > left && q.x + q.w < left + room.w);
+      if (kind === "vat" || kind === "throw") expect(island, name).toBeDefined();
+      if (island) {
+        expect(island.x < lane, name).toBe(tool.x > lane);
+        expect(b.furniture.find(f => f.propId === island.id)?.def).toBe("room-goods");
+        for (let i = 0; i < island.w; i++)
+          expect(b.walk.has(`${island.x + i + ROOM_ORIGIN},${island.y + 1 + ROOM_ORIGIN}`), name).toBe(true);
+        expect(shop.some(q => q.kind === (room.seating === "floor" ? "cushions" : "stool") &&
+          Math.abs(q.y - island.y) + Math.max(0, island.x - q.x, q.x - island.x - island.w + 1) === 1), name).toBe(true);
+      }
     }
   });
 
@@ -747,6 +758,19 @@ describe("interior profiles", () => {
       expect(e.indoorUse(learner.id, learner.pos)?.propId).toBe(use?.propId);
       expect(learner.pos).not.toEqual(master.pos);
       expect(room.walk.has(learner.pos.x + "," + learner.pos.y)).toBe(true);
+    }
+  });
+
+  it("pairs a window table with the household's seating", () => {
+    for (const [id, lon, lat, year, kind, seat] of [
+      ["h-a", 4.9, 52.4, 1790, "desk", "stool"], ["h-k", 135.7, 35, 1350, "lowtable", "cushions"],
+    ] as const) {
+      const home = buildInterior({ id, name: "House", access: "household", claim: "landscape" } as Place,
+        { lon, lat, year, settlement: "city" }, { fortune: 0.55 });
+      const props = home.props.filter(q => !q.room);
+      const table = props.find(q => q.kind === kind)!;
+      expect(props.some(q => q.kind === "window" && Math.hypot(q.x - table.x, q.y - table.y) < 4)).toBe(true);
+      expect(props.some(q => q.kind === seat && q.y === table.y + 1 && q.x >= table.x && q.x < table.x + table.w)).toBe(true);
     }
   });
 

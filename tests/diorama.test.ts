@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { armours, bags, beardStyles, beltStyles, earOrnaments, faceMarks, footwear, garments, hairdresses, hairOrnaments, hairStyles, headLoads, headwear, leggings, makeups, masks, motifs, neckStyles, neckwear, shields, sidearms, silhouettes, trimPatterns, type CharacterAppearance, type HurtLook } from "../src/core/character";
 import type { TopographyCell } from "../src/core/topography";
 import type { Place } from "../src/core/types";
-import { buildingModels } from "../src/content/graphics/models";
+import { buildingModels, roofWashing } from "../src/content/graphics/models";
 import { faunaStates } from "../src/core/fauna";
 import { faunaProfiles } from "../src/content/fauna";
 import { creature } from "../src/render/diorama/beasts";
@@ -59,6 +59,12 @@ const finite = (o: THREE.Object3D | THREE.BufferGeometry) => {
   if (o instanceof THREE.BufferGeometry) check(o);
   else o.traverse((m) => { if (m instanceof THREE.Mesh) check(m.geometry); });
 };
+function checkBounds(group: THREE.Group) {
+  const mesh = group.getObjectByProperty("isSkinnedMesh", true) as THREE.SkinnedMesh, at = new THREE.Vector3();
+  group.updateMatrixWorld(true);
+  for (let i = 0; i < mesh.geometry.attributes.position.count; i += 211)
+    if (!mesh.frustumCulled || !mesh.boundingSphere?.containsPoint(mesh.getVertexPosition(i, at))) throw Error(`Pose outside culling bound at vertex ${i}`);
+}
 const look = (wearing: Partial<CharacterAppearance["wearing"]> = {}, rest: Partial<CharacterAppearance> = {}): CharacterAppearance => ({
   height: 0, build: 0, skin: "#b57a50", hairColor: "#2a1c18", hair: "cropped", beard: "none", ...rest,
   wearing: { garment: "tunic", color: "#a03a2a", lowerColor: "#4a3a2a", trim: "#e0b050", cloak: false, cloakColor: "#333333", headwear: "none", necklace: false, earrings: false, ...wearing },
@@ -119,7 +125,10 @@ describe("diorama view", () => {
   });
   it("poses people without breaking the skeleton", () => {
     const p = new Person(look(), 30, "x");
-    for (const pose of poses) for (let i = 0; i < 4; i++) p.update({ appearance: p.look, pose, frame: i, facing: i * 2, mood: "neutral" as never }, i * 0.2, 0, 0, 0, i, 1 / 30, i > 1);
+    for (const pose of poses) for (let i = 0; i < 4; i++) {
+      p.update({ appearance: p.look, pose, frame: i, facing: i * 2, mood: "neutral" as never }, i * 0.2, 0, 0, 0, i, 1 / 30, i > 1);
+      if (i === 3) checkBounds(p.group);
+    }
     p.group.traverse((o) => { for (const v of [...o.position.toArray(), o.rotation.x, o.rotation.y, o.rotation.z]) expect(Number.isFinite(v)).toBe(true); });
     p.dispose();
   });
@@ -201,7 +210,7 @@ describe("diorama view", () => {
   it("builds every species and moves it soundly through everything it does", () => {
     for (const { id } of faunaProfiles) {
       const c = creature(id, id, 3), box = new THREE.Box3(), v = new THREE.Vector3(); finite(c.group);
-      let x = 0, t = 0; for (const state of faunaStates) for (let i = 0; i < 6; i++) { const v0 = /flee|chase|flight/.test(state) ? 6 : /wander|trot|stalk/.test(state) ? 1.2 : 0; t += 1 / 30; x += v0 / 30; c.update({ x, y: 0, z: 0, facing: "east", state, scale: 1, t, dt: 1 / 30, up: state === "flight" ? 1.5 : 0, gaze: i % 2 ? new THREE.Vector3(x + 1, 0, 1) : undefined }); }
+      let x = 0, t = 0; for (const state of faunaStates) for (let i = 0; i < 6; i++) { const v0 = /flee|chase|flight/.test(state) ? 6 : /wander|trot|stalk/.test(state) ? 1.2 : 0; t += 1 / 30; x += v0 / 30; c.update({ x, y: 0, z: 0, facing: "east", state, scale: 1, t, dt: 1 / 30, up: state === "flight" ? 1.5 : 0, gaze: i % 2 ? new THREE.Vector3(x + 1, 0, 1) : undefined }); if (i === 5) checkBounds(c.group); }
       c.group.updateMatrixWorld(true); c.group.traverse((o) => { if (o instanceof THREE.Bone) { o.getWorldPosition(v); if (![v.x, v.y, v.z].every(Number.isFinite)) throw Error(`${id}: ${o.id} is lost`); box.expandByPoint(v); } });
       expect(box.max.y - box.min.y, id).toBeLessThan(6); expect(box.min.y, id).toBeGreaterThan(-1.6);
     }
@@ -264,7 +273,13 @@ describe("diorama view", () => {
     const rack = layout.furniture.find(f => f.def === "room-potrack")!;
     const q = layout.props[rack.propId];
     expect(furnish(q, layout.plan.rooms[q.room ?? 0]).wool.length).toBeGreaterThan(0);
-    finite(buildRoom(layout).group);
+    const room = buildRoom(layout);
+    finite(room.group);
+    const counter = room.stands.find(s => s.q.kind === "shopcounter")!;
+    const woven = counter.group.children.find(m => m instanceof THREE.Mesh && m.geometry.attributes.weave) as THREE.Mesh;
+    const { weave, fab, position } = woven.geometry.attributes;
+    expect(fab.count).toBe(position.count);
+    expect(Array.from(weave.array).some((k, i) => i % 3 === 0 && k > 0)).toBe(true);
   });
   it("furnishes a room with every kind of piece", () => {
     const kinds: Kind[] = ["door", "window", "hearth", "shelf", "tapestry", "pegs", "plates", "map", "shrine", "horns", "dresser", "loom", "spinwheel", "basket", "bolts", "vat", "counter", "jars", "crate", "sacks", "throw", "claybin", "potrack", "desk", "scrolls", "firewood", "broom", "bed", "mat", "boxbed", "chest", "table", "stool", "lowtable", "cushions", "divan", "plant", "lamp", "lantern", "rug", "cat", "nestbox", "roost", "stall", "manger", "firepit", "irori", "brazier", "stove", "pole", "ladder", "quern", "hides", "coolamon", "screen", "fountain", "pack", "armchair", "sofa", "radio", "range", "icebox", "tv", "fridge", "cooker", "sink", "clock", "elevator", "clutter", "frame", "bar", "casks", "bench", "settle", "tankards", "tally", "ledge", "pool", "slab", "basin", "altar", "pew", "prayer", "font", "stock", "shopcounter", "fixture", "anvil", "machine", "furnace", "tapers", "display", "well"];
@@ -595,6 +610,19 @@ describe("diorama view", () => {
       for (let i = 0; i <= 8; i++) for (let j = 0; j <= 4; j++) { ray.set(new THREE.Vector3(p.x + 0.35 + (i / 8) * (p.w - 0.7), 40, p.y + 0.35 + (j / 4) * (p.h - 0.7)), down); const y = ray.intersectObjects(meshes, false)[0]?.point.y ?? 0; expect(y, `${frame} at ${i},${j}`).toBeGreaterThan(1.6); }
     }
   });
+  it("keeps the washing on its own roof when neighbours share a building kit", () => {
+    const p = plot("mod-bazaar-2-urban-cottage");
+    const rags = (x: number) => {
+      const g = raised({ ...p, x, entrance: { ...p.entrance, x: p.entrance.x + x - p.x } });
+      let count = 0;
+      g.traverse(o => { if (o instanceof THREE.Mesh) count += o.geometry.attributes.loose?.count ?? 0; });
+      return count;
+    };
+    const sites = Array.from({ length: 30 }, (_, x) => ({ ...p, x }));
+    const wet = sites.find(roofWashing)!, dry = sites.find(s => !roofWashing(s))!;
+    expect(rags(wet.x)).toBeGreaterThan(rags(dry.x));
+    expect(roofWashing({ ...wet, sprite: "house-cottage-thatch-0" })).toBe(false);
+  });
   it("models the railway-age street houses of South Asia", () => {
     for (const look of ["canara", "chawl", "bazaar", "calcutta", "thinnai", "saracenic"]) for (const form of ["row", "tall"]) {
       const frame = Object.keys(buildingModels).find((k) => k.startsWith(`mod-${look}-1-urban-${form}`))!, p = plot(frame), g = raised(p), box = new THREE.Box3().setFromObject(g);
@@ -629,6 +657,15 @@ describe("walking freely between tiles", () => {
     const { walk } = go(field, [2, 2], [5, 2], 1);
     expect((walk.y - 2.5) / (walk.x - 2.5)).toBeCloseTo(0.4, 2);
     expect(walk.x).toBeGreaterThan(7);
+  });
+  it("only asks the engine about tiles a shoulder could meet this frame", () => {
+    const walk = new FreeWalk(2.5, 2.5), open = vi.fn(() => true);
+    walk.advance(1 / 60, 0, 0, 2, 2, open);
+    walk.advance(1 / 60, 6, 0, 2, 2, open);
+    expect(open).not.toHaveBeenCalled();
+    walk.x = 2.69;
+    walk.advance(1 / 60, 6, 0, 2, 2, open);
+    expect(open.mock.calls).toEqual([[1, 0]]);
   });
   it("covers the same ground at any frame rate", () => {
     const at = [30, 60, 120].map((hz) => go(field, [2, 2], [7, 0], 1, hz).walk.x);

@@ -225,7 +225,30 @@ function groundMaterial(splat: THREE.Texture, laid?: { slots: THREE.Texture; lay
         c = mix(c, uSoil * earthy * (0.92 + row * 0.2), w.a); bump = mix(bump, normalize(earthN + vec3(0.0, cos(vWorld.z * 12.566) * 0.75, 0.0)), w.a);
         ${laid ? `{ vec2 p = g * 0.25, dx = dFdx(p), dy = dFdy(p); if (w.g > 0.0) { vec4 slot = texture2D(tSlots, vPlot); vec4 paved = vec4(0.0); vec3 rise = vec3(0.0); float all = 1e-4;
           // Where two pavings meet, stone interlocks with stone.
-          for (int i = 0; i < 4; i++) if (slot[i] > 0.02) { vec4 n = textureGrad(tPaveN, vec3(p, uLayers[i]), dx, dy); float k = slot[i] * smoothstep(0.3, 0.62, slot[i] + (n.a - 0.5) * 0.24); paved += textureGrad(tPave, vec3(p, uLayers[i]), dx, dy) * k; rise += (n.xyz * 2.0 - 1.0) * k; all += k; }
+          for (int i = 0; i < 4; i++) if (slot[i] > 0.02) {
+            float layer = uLayers[i], tint = 1.0;
+            vec3 uv = vec3(p, layer);
+            if (layer == ${PAVINGS.indexOf("brick")}.0) {
+              // Shift whole courses along the mortar. Keep the derivatives from before the shift.
+              float row = floor(g.y * 4.0);
+              uv.x += floor(sh(vec3(row, 7.0, 9.0)) * 8.0) * 0.125;
+              tint += (sh(vec3(floor(g.x * 2.0 + mod(row, 2.0) * 0.5), row, 29.0)) - 0.5) * 0.22;
+            }
+            vec4 n = textureGrad(tPaveN, uv, dx, dy), color = textureGrad(tPave, uv, dx, dy);
+            if (layer == ${PAVINGS.indexOf("macadam")}.0 || layer == ${PAVINGS.indexOf("cobble")}.0 || layer == ${PAVINGS.indexOf("basalt")}.0 || layer == ${PAVINGS.indexOf("ballast")}.0) {
+              float stoneMix = smoothstep(0.41, 0.59, fr2.b * 0.7 + fr1.r * 0.3);
+              uv.xy = p * 1.27 + vec2(0.47, 0.23);
+              n = mix(n, textureGrad(tPaveN, uv, dx * 1.27, dy * 1.27), stoneMix);
+              color = mix(color, textureGrad(tPave, uv, dx * 1.27, dy * 1.27), stoneMix);
+              if (layer == ${PAVINGS.indexOf("macadam")}.0) {
+                float dust = smoothstep(0.36, 0.68, fr1.b * 0.45 + fr2.g * 0.55);
+                n.xy = mix(n.xy, vec2(0.5), dust * 0.84);
+                color.rgb = mix(color.rgb, vDirt * earthy, dust * 0.36);
+              }
+            }
+            float k = slot[i] * smoothstep(0.3, 0.62, slot[i] + (n.a - 0.5) * 0.24);
+            paved += color * vec4(vec3(tint), 1.0) * k; rise += (n.xyz * 2.0 - 1.0) * k; all += k;
+          }
           paved = all > 0.01 ? paved / all : vec4(vDirt * earthy, 0.86); paved.rgb *= mix(vec3(0.87, 0.83, 0.8), vec3(1.05, 1.02, 0.98), smoothstep(0.28, 0.68, fr1.b * 0.6 + fr2.b * 0.4)); { float kerb = 1.0 - smoothstep(0.56, 0.92, lay.g + fuzz * 0.6); paved.rgb = mix(paved.rgb, vDirt * earthy, kerb * 0.62); } c = mix(c, paved.rgb, w.g); bump = mix(bump, normalize(rise / all + vec3(0.0, 0.0, 0.001)), w.g); gRough = mix(gRough, paved.a, w.g); } }` : ""}
         c *= 1.0 - 0.3 * (1.0 - smoothstep(0.35, 0.7, slope.y));
         // The ground is a stage: paler and quieter than whatever stands on it.

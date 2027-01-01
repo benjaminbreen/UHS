@@ -1,6 +1,6 @@
 import { besideTeam, deliveryAt, vehicleAt } from "../world/v3/conveyances";
 import { loadVoxelItems, voxelIcon, voxelItemsReady } from "./voxel-items";
-import { shopArt, walkableRoof, waterborneFrames } from "../content/graphics/models";
+import { roofWashing, shopArt, walkableRoof, waterborneFrames } from "../content/graphics/models";
 import { socialLabels } from "../core/bonds";
 import { shownStock } from "../core/economy";
 import { keepsShop } from "../core/shop";
@@ -2214,7 +2214,9 @@ export class WorldScene extends Phaser.Scene {
   /** Corner brackets on the cell F or E would act on. */
   private drawTarget(time: number) {
     const engine = this.runtime.engine;
-    if (time - this.targetChecked > 120) {
+    const still = this.gaits.get("player")?.still;
+    const settled = still !== undefined && time - still > 250;
+    if (settled && (!this.targetShown || time - this.targetChecked > 120)) {
       this.targetChecked = time;
       const p = engine.state.player;
       const cell = engine.facingCell();
@@ -2263,9 +2265,6 @@ export class WorldScene extends Phaser.Scene {
           : { ...cell, at: time }
         : undefined;
     }
-    // Only once the player stands: walking, it would chase every tile.
-    const still = this.gaits.get("player")?.still;
-    const settled = still !== undefined && time - still > 250;
     this.targetShown = settled;
     // A clicked walk marks where it ends until the player arrives.
     const route = this.runtime.route;
@@ -7122,6 +7121,7 @@ export class WorldScene extends Phaser.Scene {
             const wear = buildingWear(this, image.texture.key, image.frame.name, {
               climate: w.pack.setting?.climate,
               neglect: 1 - (b.condition ?? 0.7),
+              washing: roofWashing(b),
               smoke: model.smoke ?? [],
               forge: /smith|forge/i.test(b.name) ? model.door : undefined,
               weeds,

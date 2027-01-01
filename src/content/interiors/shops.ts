@@ -11,7 +11,7 @@ import { FITS } from "../../render/interiors/fits";
  */
 type ShopKind = { id: string; label: string; match: RegExp; fixture?: Kind[]; goods?: string[]; serves?: true };
 export const shopKinds: ShopKind[] = [
-  { id: "bread", label: "Bakehouse", match: /bak|bread|oven|pastr|confection|donut/, fixture: ["fixture", "sacks", "basket"], goods: ["bread"] },
+  { id: "bread", label: "Bakehouse", match: /bak|bread|oven|pastr|confection|donut/, fixture: ["fixture", "sacks", "basket", "jars"], goods: ["bread"] },
   { id: "meat", label: "Butcher's shop", match: /butch|meat|slaughter|poulter|flesh/, fixture: ["fixture", "basin"], goods: ["meat"] },
   { id: "fish", label: "Fish stall", match: /fish/, fixture: ["basket", "basin"], goods: ["fish"] },
   { id: "tools", label: "Smithy", match: /smith|iron|forge|farrier|cutler|nail|armou?r/, fixture: ["fixture", "anvil", "firewood", "crate"], goods: ["ironwork"] },
@@ -165,7 +165,7 @@ export function shopFor(home: InteriorProfile, kind: ShopKind, site: { lon: numb
   if (known) return known;
   const furnish: Kind[] = FITS[stock] ? [] : [...(kind.fixture ?? [])];
   if (tool && !furnish.includes(tool)) furnish.unshift(tool);
-  if (tool === "vat") furnish.splice(1, 0, "basin", "potrack");
+  if (tool === "vat") furnish.splice(1, 0, "basin", "potrack", "jars");
   if (wood) furnish.push("firewood");
   const mat = form === "platform" && ["cloth", "tea", "general", "books", "fine"].includes(stock);
   if (mat || (home.furnish.includes("rug") && !tool && !kind.fixture?.includes("fixture") && !furnish.includes("throw"))) furnish.push("rug");
@@ -175,6 +175,7 @@ export function shopFor(home: InteriorProfile, kind: ShopKind, site: { lon: numb
   if (clock) furnish.push("clock");
   furnish.push(...Array<"frame">(FITS[stock]?.hung.length ?? 1).fill("frame"));
   if (!FITS[stock]) furnish.push(home.furnish.includes("lantern") ? "lantern" : "lamp");
+  if (!FITS[stock]) furnish.push("broom");
   furnish.push("plant", "chest");
   const shop: RoomTemplate = {
     id: "shop",
@@ -189,7 +190,8 @@ export function shopFor(home: InteriorProfile, kind: ShopKind, site: { lon: numb
     ...(glazed ? { windowStyle: "glazed" as const } : {}),
     furnish,
     styles: { stock, shopcounter: form, ...(mat && !home.styles?.rug ? { rug: "reed" } : {}), ...(fixture ? { fixture } : {}), ...(tool === "vat" ? { vat: "dyevat" } : {}), ...(figure ? { effigy: figure } : {}) },
-    clutter: stock === "cloth" ? ["cloth", "yarn"] : stock === "pots" ? ["shards"] : stock === "bread" ? ["grain"] : [],
+    clutter: stock === "cloth" ? ["cloth", "yarn", "cup"] : stock === "pots" ? ["shards", "bowl"] :
+      stock === "bread" ? ["grain", "bowl", "cloth"] : stock === "books" ? ["book", "paper"] : [],
   };
   const rooms = (home.rooms ?? [{ id: "home", label: home.label, role: "hall" as const, size: home.size, shapes: home.shapes }])
     .map((r) => {

@@ -1578,8 +1578,7 @@ export function planRoom(p: RoomParams): Prop[] {
           place("machine", mw, md, (cx, cy) => (cx === x && cy === y ? 1 : -1), false, true);
   } else if (p.program === "shop") {
     // As shops were fitted: stock along the back wall, broken where a window lets the light in; a long
-    // counter across the room two rows before it, the keeper's walk between and a flap at one end; the
-    // floor in front left open for customers, anything set out on it against the side walls.
+    // counter across the room two rows before it, the keeper's walk between and a flap at one end.
     const lit = new Set([...windows.map((q) => q.x), ...elevators.map((q) => q.x)]);
     // A doorway keeps the floor before it clear, not the wall beside it.
     const through = new Set([...(p.openings ?? []).map(([x, y]) => `${x},${y}`), ...elevators.map((q) => `${q.x},${q.y}`)]);
@@ -1616,18 +1615,41 @@ export function planRoom(p: RoomParams): Prop[] {
     const fixture = shopFixture(p.styles);
     const lane = p.entrance ?? Math.floor(w / 2);
     for (let y = row + 1; y < d; y++) clear(lane, y);
+    let workbench: Prop | undefined;
     for (const k of ["fixture", "throw", "vat", "loom"] as const) if (has(k)) {
       const pw = k === "fixture" ? 2 : RULES[k]!.w, pd = k === "loom" ? 2 : 1;
       const tool = place(k, pw, pd, (x, y) => {
         if (y <= row || !inside(x, y + pd)) return -10;
         return walls(x, y, pw, pd) * 2 - Math.abs(y - row - 2) * 0.7;
       }, k === "throw" || fixture === "oven" || fixture === "tannur");
-      if (tool) for (let x = tool.x; x < tool.x + pw; x++) clear(x, tool.y + pd);
+      if (tool) {
+        workbench ??= tool;
+        for (let x = tool.x; x < tool.x + pw; x++) clear(x, tool.y + pd);
+      }
     }
     if (has("effigy")) place("effigy", 1, 1, (x, y) => (y >= d - 2 && Math.abs(x - lane) >= 2 && Math.abs(x - lane) <= 3 ? 1 + y * 0.1 : -1), false, true);
+    const stock = p.styles.stock, fit = FITS[stock ?? ""];
+    let island: Prop | undefined;
+    if (stock && !fit && !teller && stock !== "apothecary" && w >= 10 && d >= 7) {
+      // Lay out finished goods across the aisle from the work, with a clear browsing edge.
+      island = place("display", 2, 1, (x, y) => {
+        if (y < row + 2 || y > d - 3 || x < 1 || x + 2 >= w || (x < lane + 2 && x + 2 >= lane)) return -1;
+        if (workbench && (x < lane) === (workbench.x < lane)) return -1;
+        for (let j = y - 1; j <= y + 1; j++) for (let i = x - 1; i <= x + 2; i++) if (occ[j][i] === 1) return -1;
+        return 4 - Math.abs(y - (row + d) / 2) * 0.6 - Math.abs(x + 1 - (x < lane ? lane / 2 : (w + lane) / 2)) * 0.5;
+      }, false, true);
+      if (island) {
+        const t = island;
+        place(p.seating === "floor" ? "cushions" : "stool", 1, 1, (x, y) => {
+          if (y === t.y - 1 && y > row + 1 && x >= t.x && x < t.x + t.w) return 2;
+          return y === t.y && x === (t.x < lane ? t.x - 1 : t.x + t.w) ? 1 : -1;
+        }, false, true);
+        for (let y = t.y - 1; y <= t.y + 1; y++) for (let x = t.x - 1; x <= t.x + t.w; x++) clear(x, y);
+      }
+    }
     // An apothecary shows its globes in the window, not on the floor.
-    if (p.styles.stock !== "apothecary")
-      for (let n = 0; n < (FITS[p.styles.stock ?? ""]?.floor.length ?? 2); n++) {
+    if (stock !== "apothecary")
+      for (let n = island ? 1 : 0; n < (fit?.floor.length ?? 2); n++) {
         // By the door first, then back toward the counter, a clear row between.
         const t = place("display", 2, 1, (x, y) => (y <= row + 1 || y > d - 2 || (x !== 0 && x + 2 !== w) || Math.abs(x + 1 - lane) < 3 ? -1 : 1 + y), false, true);
         if (!t) break;
@@ -1851,7 +1873,7 @@ export function planRoom(p: RoomParams): Prop[] {
       for (const [sx, sy] of seats.slice(0, maxSeats)) place("stool", 1, 1, (x, y) => (x === sx && y === sy ? 1 : -1), false, true);
     }
   } else if (p.seating === "chair" && (p.role === "entry" || p.role === "hall")) {
-    // A room to sit in, not to eat in: a settle in pre-modern homes (not beside a modern sofa), a warm central rug, and a desk in a better house.
+    // A settle and a central rug where the household eats in another room.
     if (!has("sofa")) {
       const sw = w >= 9 ? 3 : 2;
       const setScore = (pw: number) => (x: number, y: number) => ((x === 0 || x + pw === w) && y > (top[x] ?? 0) ? 2 - Math.abs(y - d / 2) * 0.2 : -1);
@@ -1863,10 +1885,6 @@ export function planRoom(p: RoomParams): Prop[] {
       let rugOk = true;
       for (let yy = ry; yy < ry + rd; yy++) for (let xx = rx; xx < rx + rw; xx++) if (!inside(xx, yy) || mask[yy * w + xx] === 2) rugOk = false;
       if (rugOk) props.unshift({ id: -1, kind: "rug", x: rx, y: ry, w: rw, d: rd, wall: false, on: false, seed: Math.floor(r() * 1e9) });
-    }
-    if (p.finish > 0 && (!has("tv") || p.role === "hall")) {
-      const desk = place("desk", 2, 1, (x, y) => (y === top[x] && top[x + 1] === y ? 3 - Math.abs(x + 1 - (win + 0.5)) * 0.4 : -1), true, true);
-      if (desk) place("stool", 1, 1, (x, y) => (y === desk.y + 1 && x === desk.x ? 1 : -1), false, true);
     }
   } else if (has("lowtable") || (p.seating === "floor" && p.dines !== false && (p.role === "hall" || p.role === "entry") && w >= 8 && d >= 7)) {
     const bigLow = w >= 10 && d >= 8;
@@ -1912,6 +1930,26 @@ export function planRoom(p: RoomParams): Prop[] {
   const want = area * (FULL[p.role ?? "hall"] ?? 0.12) * (p.shape === "courtyard" ? 0.4 : 1) * [0.75, 1, 1.15][p.finish];
   const count = new Map<Kind, number>();
   const filled = () => props.reduce((a, q) => a + (q.wall || FLOORED.includes(q.kind) ? 0 : q.w * Math.max(1, q.d)), 0);
+  if (!p.program && p.shape !== "courtyard" && (!p.role || p.role === "hall" || p.role === "entry" || p.role === "work")) {
+    const study = p.seating === "chair" && p.dines === false && p.finish > 0 && (!has("tv") || p.role === "hall");
+    const reading = p.clutter.some(k => k === "book" || k === "books" || k === "letters");
+    const sewing = p.clutter.includes("yarn") || p.clutter.includes("cloth");
+    if ((study || (windows.length && area >= 64 && filled() < area * 0.18)) && !props.some(q => q.kind === "desk")) {
+      const kind = study || reading ? "desk" : sewing ? "basket" : p.seating === "floor" && !table ? "lowtable" : undefined;
+      if (kind) {
+        const width = kind === "basket" ? 1 : 2;
+        const side = place(kind, width, 1, (x, y) => {
+          if (!fits(x, y + 1, width, 1)) return -1;
+          return 4 + underWindow(x, y, width);
+        }, kind === "desk", true);
+        if (side) {
+          place(p.seating === "floor" ? "cushions" : "stool", 1, 1, (x, y) =>
+            y === side.y + 1 && x >= side.x && x < side.x + width ? 1 : -1, false, true);
+          if (kind === "lowtable") table = side;
+        }
+      }
+    }
+  }
   for (let i = 0, misses = 0; list.length && misses < list.length && (i < list.length || filled() < want); i++) {
     const k = list[i % list.length];
     if (i >= list.length && ((count.get(k) ?? 0) >= 2 || ONCE.includes(k))) {
@@ -2015,7 +2053,7 @@ export function planRoom(p: RoomParams): Prop[] {
     for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) occ[court.y + j][court.x + i] = 1;
   }
   if (d >= 4 && has("rug") && !props.some((q) => q.kind === "rug")) {
-    const t = table ?? props.find(q => q.kind === "shopcounter");
+    const t = table ?? props.find(q => q.kind === "display" && q.x > 0 && q.x + q.w < w) ?? props.find(q => q.kind === "shopcounter");
     if (t) {
       const margin = t.kind === "shopcounter" ? 0 : 1;
       const x0 = Math.max(0, t.x - margin), y0 = Math.max(0, t.y - margin), x1 = Math.min(w, t.x + t.w + margin), y1 = Math.min(d, t.y + t.d + 1);
@@ -2070,7 +2108,7 @@ export function planRoom(p: RoomParams): Prop[] {
       letters: ["desk", "table", "armchair"], "tea-set": ["table", "lowtable", "hearth"], chess: ["table", "lowtable", "armchair"],
       shards: ["throw", "potrack"], flowers: ["table", "lowtable", "window"], paper: ["desk", "counter", "radio"],
     };
-    return props.find((q) => (want[item] ?? []).includes(q.kind));
+    return props.find((q) => (want[item] ?? []).includes(q.kind)) ?? props.find(q => q.kind === "display");
   };
   // Nothing is kept that cannot be got at: a small piece shut in by others on every side comes out.
   for (const q of props.filter((q) => q.w * Math.max(1, q.d) === 1 && shutIn(q))) {

@@ -96,6 +96,9 @@ tests.
   and the light layers are redrawn over it 30 times a second, 12 on a phone.
   A room whose props animate themselves (a sleeper, a plant, a cat, a
   television) is repainted 8 times a second.
+- **Obstacles** share one cell and object index across steps and tap routes.
+  `Engine.indexedObjects` checks the object list, positions, footprints and
+  memberships before reuse. Open and broken flags are read from the objects.
 - **The interface renders after the game's frame.** `App` hears the runtime in
   the task after an emit, so a step's frame carries the scene's work and not
   React's as well. On a 3D walk it hears four or five times a second, not at
@@ -106,6 +109,9 @@ tests.
   land that people and animals will soon ask about. It only fills caches whose
   answers never change, so how far it gets changes nothing that happens.
   Residents' routes are not like that: they advance by fixed slices per tick.
+  People and animals use bounds that cover their animated poses for view
+  and shadow culling. The lens stores ambient occlusion and depth in two
+  half-resolution channels and skips the blur kernel in focused areas.
 - **Drawing** covers the viewport plus a margin, not the observation radius.
   Drawing never activates simulation content.
 - **NPC step timing.** `src/render/entity-presentation.ts` staggers NPC steps

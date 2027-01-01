@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { Place } from "../../core/types";
-import { buildingModel } from "../../content/graphics/models";
+import { buildingModel, roofWashing } from "../../content/graphics/models";
 import { raise, type Site } from "./assemble";
 import { BAZAARS } from "./bazaars";
 import { HALLS } from "./halls";
@@ -35,11 +35,11 @@ export function siteOf(place: Pick<Place, "sprite" | "w" | "h" | "x" | "y"> & { 
 export function* house(place: Pick<Place, "sprite" | "w" | "h" | "x" | "y"> & { entrance?: { x: number; y: number } }): Generator<void, THREE.Group> {
   const { site, facing, base } = siteOf(place), special = [HUTS, HALLS, WORKSITES, MONUMENTS, BAZAARS].flatMap((list) => list.find(([q]) => q.test(base)) ?? [])[1] as ((w: Works, t: Site) => void) | undefined,
     // Neighbours cut from one sprite are painted and fitted out differently.
-    own = special ? 0 : Math.floor(hash(place.x, place.y, 5) * 3), key = `${base}:${site.W}x${site.D}:${site.door.toFixed(1)}:${own}`;
+    washing = roofWashing(place), own = special ? 0 : Math.floor(hash(place.x, place.y, 5) * 3), key = `${base}:${site.W}x${site.D}:${site.door.toFixed(1)}:${own}:${+washing}`;
   let kit = kits.get(key);
   if (!kit) {
     yield;
-    const w = new Works((seedOf(base) + own * 2741) % 9973);
+    const w = new Works((seedOf(base) + own * 2741) % 9973, washing);
     if (special) special(w, site); else raise(w, styleFor(site, w), site);
     yield;
     kit = { ...yield* w.build(), users: 0 };

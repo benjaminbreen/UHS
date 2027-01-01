@@ -83,7 +83,7 @@ export class Works {
   private sheets = new Map<Finish, Sheet>(); private trims: THREE.BufferGeometry[] = []; private lit: THREE.BufferGeometry[] = []; private rags: THREE.BufferGeometry[] = []; private wheels: { at: THREE.Vector3; axis: "x" | "z"; speed: number; own: Works }[] = []; private vents: Kit["vents"] = []; private dark: THREE.BufferGeometry[] = [];
   readonly lamps: THREE.Vector3[] = [];
   private jobs: (() => void)[] = [];
-  constructor(readonly seed: number) {}
+  constructor(readonly seed: number, readonly washing = false) {}
   /** Work that can wait for `build`, which does it a piece at a time: a palace in one go would hold up a frame. */
   later(job: () => void) { this.jobs.push(job); }
   r(n: number, m = 0) { return hash(n, m, this.seed); }

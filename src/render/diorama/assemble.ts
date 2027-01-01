@@ -3,6 +3,8 @@ import { ball, cone, part, ring, tube } from "./clay";
 import { block, C, dim, Face, v, walling, type Finish, type Works } from "./kit";
 import { boulders, dooryard, flowerbox } from "./dooryard";
 import { awning, chimney, door3, framing, window3, type DoorStyle, type Joinery, type WindowStyle } from "./openings";
+import { Maker } from "./maker";
+import { sheet } from "./cloth";
 import { dome, roof, type RoofStyle } from "./roofs";
 
 /** The ground a building has, its front toward +z and the middle of the plot at the origin. */
@@ -42,18 +44,70 @@ export function terrace(w: Works, b: Box, y: number, r: Flat, wall: [Finish, str
   };
   rail(xm, b.z1 - T / 2 + 0.02, W + 0.04, true); rail(xm, b.z0 + T / 2 - 0.02, W + 0.04, true); rail(b.x0 + T / 2 - 0.02, zm, D - T, false); rail(b.x1 - T / 2 + 0.02, zm, D - T, false);
   if (r.beams) for (let i = 0, n = Math.max(3, Math.round(W / 0.62)); i < n; i++) { const x = b.x0 + ((i + 0.5) / n) * W; w.rod(v(x, y - 0.16, b.z1 - 0.1), v(x, y - 0.17, b.z1 + 0.3), 0.062, r.beams, { sides: 8, top: dim(r.beams, 1.3) }); }
-  const spot = (n: number) => [xm + (w.r(n, 81) - 0.5) * (W - 1.5), zm + (w.r(n, 82) - 0.5) * (D - 1.3)] as const;
-  for (const [n, k] of (r.clutter ?? []).entries()) {
-    const [x, z] = spot(n + 3);
+  if (!r.clutter?.length) return;
+  const room = { x0: b.x0 + W * 0.12, x1: b.x0 + W * 0.52, z0: b.z0 + 0.1, z1: b.z0 + D * 0.62 };
+  const occupied: Box[] = [];
+  const reserve = (x: number, z: number, a: number, d: number) => occupied.push({ x0: x - a, x1: x + a, z0: z - d, z1: z + d });
+  for (const k of r.clutter) {
+    if (k === "room") occupied.push({ ...room, z1: room.z1 + 0.45 });
+    if (k === "hatch") reserve(b.x0 + 0.8, b.z0 + 0.8, 0.5, 0.48);
+    if (k === "dome") reserve(xm, zm - D * 0.1, Math.min(W, D) * 0.28, Math.min(W, D) * 0.28);
+    if (k === "tank" || k === "windcatcher") reserve(b.x1 - 0.9, b.z0 + 0.9, 0.62, 0.62);
+  }
+  const spot = (a: number, d: number, n: number) => {
+    const dx = W / 2 - a - 0.24, dz = D / 2 - d - 0.24;
+    if (dx < 0 || dz < 0) return;
+    for (let i = 0; i < 10; i++) {
+      const x = xm + dx * (i < 4 ? (i % 2 ? -1 : 1) : w.r(n + i, 81) * 2 - 1), z = zm + dz * (i < 4 ? (i < 2 ? -1 : 1) : w.r(n + i, 82) * 2 - 1);
+      if (occupied.some(q => x + a > q.x0 && x - a < q.x1 && z + d > q.z0 && z - d < q.z1)) continue;
+      reserve(x, z, a, d);
+      return { x, z };
+    }
+  };
+  const sw = Math.min(2.1, W * 0.34), sd = Math.min(1.6, D * 0.5);
+  const line = w.washing && spot(1.05, 0.22, 15);
+  if (line) {
+    const { x, z } = line, sag = (t: number) => y + 1.47 - 0.16 * Math.sin(t * Math.PI);
+    for (const u of [-1, 1]) w.rod(v(x + u, y, z), v(x + u, y + 1.54, z), 0.034, wood, { sides: 6 });
+    for (let i = 0; i < 6; i++) w.rod(v(x - 1 + i / 3, sag(i / 6), z), v(x - 1 + (i + 1) / 3, sag((i + 1) / 6), z), 0.014, "#a67e50", { sides: 4 });
+    for (const [i, dye] of ["#be4933", "#f6deae", "#386e8a"].entries()) {
+      const h = [0.77, 0.53, 0.86][i], dyeAt = (u: number, t: number) => dim(t === 0.875 ? "#f9d294" : dye, 0.89 + 0.11 * Math.cos(u * 13));
+      const cloth = sheet(7, 8, (u, t, p) => {
+        const k = (i + 0.08 + u * 0.84) / 3;
+        p.set(x - 1 + 2 * k, sag(k) - t * h, z + t * (0.06 + 0.04 * Math.cos(13 * u)));
+      }, dyeAt).deleteAttribute("weave").deleteAttribute("ink");
+      w.cloth(cloth, (px, py) => (sag((px + 1 - x) / 2) - py) / h);
+    }
+  }
+  const shade = !line && r.clutter.includes("awning") && spot(sw / 2 + 0.07, sd / 2 + 0.09, 25);
+  for (const [n, k] of r.clutter.entries()) {
+    const at = k === "awning" ? shade : k === "pots" ? spot(0.47, 0.43, 35) : k === "plant" ? spot(0.78, 0.28, 45) : k === "vent" ? spot(0.37, 0.31, 55) : { x: xm + (w.r(n, 81) - 0.5) * (W - 1.5), z: zm };
+    if (!at) continue;
+    const { x, z } = at;
     if (k === "hatch") { w.box(0.9, 0.5, 0.8, b.x0 + 0.8, y + 0.24, b.z0 + 0.8, dim(tone, 0.8), { top: tone }); w.box(0.62, 0.06, 0.52, b.x0 + 0.8, y + 0.52, b.z0 + 0.8, wood); }
     else if (k === "ladder") { for (const s of [-0.2, 0.2]) w.rod(v(x + s, y - 0.1, b.z1 + 0.65), v(x + s, y + 0.75, b.z1 - 0.12), 0.035, wood, { sides: 6 }); for (let i = 0; i < 3; i++) w.rod(v(x - 0.2, y + 0.1 + i * 0.22, b.z1 + 0.46 - i * 0.2), v(x + 0.2, y + 0.1 + i * 0.22, b.z1 + 0.46 - i * 0.2), 0.026, wood, { sides: 6 }); }
-    else if (k === "pots") for (let i = 0; i < 4; i++) { const px = x + (i % 2) * 0.4, pz = z + (i >> 1) * 0.36, c = ["#b5653a", "#9a5230", "#c98452"][i % 3]; w.add(part(ball(12, 9), c, [px, y + 0.17, pz], [0, 0, 0], [0.15, 0.18, 0.15], 0.35, dim(c, 1.25)), part(ring(0.24, 12), dim(c, 1.15), [px, y + 0.35, pz], [Math.PI / 2, 0, 0], 0.075, 0.35)); }
-    else if (k === "awning") { const sw = Math.min(2.4, W * 0.5), sd = Math.min(1.7, D * 0.6), cs = [["#c9503a", "#f2e2c0"], ["#3f7f9a", "#f1e6cc"], ["#d8a13c", "#f5ead0"]][w.seed % 3]; for (const sx of [-1, 1]) for (const sz of [-1, 1]) w.rod(v(x + (sx * sw) / 2, y, z + (sz * sd) / 2), v(x + (sx * sw) / 2, y + (sz > 0 ? 1.1 : 1.4), z + (sz * sd) / 2), 0.03, wood, { sides: 6 }); for (let i = 0; i < 7; i++) w.add(part(block(sw / 7, 0.035, sd + 0.26, 0.2), cs[i % 2], [x - sw / 2 + ((i + 0.5) / 7) * sw, y + 1.26 - Math.sin(((i + 0.5) / 7) * Math.PI) * 0.09, z], [0.18, 0, 0], 1, 0.1)); }
+    else if (k === "pots") {
+      const m = new Maker(w.seed);
+      m.jar(0.22, "#b65d37", [x - 0.21, y, z - 0.16]).jar(0.17, "#db9257", [x + 0.19, y, z - 0.1], "jug");
+      m.jar(0.16, w.pick(["#447578", "#74432c", "#be683e"], 76), [x - 0.04, y, z + 0.22], "pot");
+      w.add(...m.out);
+    }
+    else if (k === "awning") {
+      const cs = w.pick([["#c9503a", "#f2e2c0"], ["#3f7f9a", "#f1e6cc"], ["#d8a13c", "#f5ead0"]], 78);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) w.rod(v(x + sx * sw / 2, y, z + sz * sd / 2), v(x + sx * sw / 2, y + (sz > 0 ? 1.1 : 1.4), z + sz * sd / 2), 0.03, wood, { sides: 6 });
+      for (let i = 0; i < 7; i++) {
+        const g = sheet(2, 4, (u, t, p) => {
+          const k = (i + u) / 7;
+          p.set(x + (k - 0.5) * sw, y + 1.4 - 0.3 * t - 0.13 * Math.sin(k * Math.PI) - 0.06 * Math.sin(t * Math.PI), z + (t - 0.5) * sd);
+        }, C(cs[i % 2])).deleteAttribute("weave").deleteAttribute("ink");
+        w.add(g);
+      }
+    }
     else if (k === "windcatcher") { const tx = b.x1 - 0.8, tz = b.z0 + 0.8; w.box(0.95, 2.3, 0.95, tx, y + 1.1, tz, dim(wall[1], 0.88), { top: wall[1], round: 0.06 }); for (const s of [-1, 1]) for (let i = -1; i <= 1; i++) { w.box(0.15, 0.95, 0.05, tx + i * 0.25, y + 1.65, tz + s * 0.475, "#2a2024"); w.box(0.05, 0.95, 0.15, tx + s * 0.475, y + 1.65, tz + i * 0.25, "#2a2024"); } w.box(1.12, 0.12, 1.12, tx, y + 2.3, tz, C(wall[1]).lerp(C("#fff"), 0.15)); w.rod(v(tx - 0.7, y + 1.4, tz), v(tx + 0.7, y + 1.4, tz), 0.035, wood, { sides: 6 }); }
     else if (k === "dome") dome(w, xm, y - 0.05, zm - D * 0.1, Math.min(W, D) * 0.27, Math.min(W, D) * 0.27, { finish: "plaster", tones: [tone, C(tone).lerp(C("#ffffff"), 0.2).getStyle()], line: (t) => Math.sqrt(Math.max(0, 1 - t * t)) });
     else if (k === "tank") { const tx = b.x1 - 0.9, tz = b.z0 + 0.9; for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) w.rod(v(tx + sx * 0.34, y, tz + sz * 0.34), v(tx + sx * 0.3, y + 0.7, tz + sz * 0.3), 0.04, "#4a4442", { sides: 6 }); w.add(part(tube(0.94, 1, 16), "#7a5236", [tx, y + 1.15, tz], [0, 0, 0], [0.5, 0.95, 0.5], 0.2, "#a5764e"), part(cone(16), "#5a4a42", [tx, y + 1.8, tz], [0, 0, 0], [0.58, 0.4, 0.58], 0.2)); for (const q of [0.85, 1.15, 1.45]) w.add(part(ring(0.05, 18), "#3a3432", [tx, y + q, tz], [Math.PI / 2, 0, 0], 0.51, 0.4)); }
-    else if (k === "room") { const g = { x0: b.x0 + W * 0.12, x1: b.x0 + W * 0.52, z0: b.z0 + 0.1, z1: b.z0 + D * 0.62 }, f = faces(g, y, y + 1.6); for (const q of Object.values(f)) walling(w, q, wall[0], wall[1], { foot: false }); door3(w, f.front, f.front.long / 2, y + 0.02, "open", { frame: wood }, { W: 0.7, H: 1.3 }); terrace(w, g, y + 1.6, { edge: r.edge === "cornice" ? "plain" : r.edge, tone: r.tone, tall: 0.24 }, wall, wood); }
-    else if (k === "plant") for (let i = 0; i < 3; i++) { w.box(0.42, 0.3, 0.42, x + i * 0.52, y + 0.15, z, "#9a5b3a"); w.add(part(ball(10, 8), ["#3f8a45", "#5aa64c", "#2f7a42"][i], [x + i * 0.52, y + 0.5, z], [0, 0, 0], [0.27, 0.3, 0.27], 0.3, "#8fd05c")); }
+    else if (k === "room") { const g = room, f = faces(g, y, y + 1.6); for (const q of Object.values(f)) walling(w, q, wall[0], wall[1], { foot: false }); door3(w, f.front, f.front.long / 2, y + 0.02, "open", { frame: wood }, { W: 0.7, H: 1.3 }); terrace(w, g, y + 1.6, { edge: r.edge === "cornice" ? "plain" : r.edge, tone: r.tone, tall: 0.24 }, wall, wood); }
+    else if (k === "plant") for (let i = 0; i < 3; i++) { w.box(0.42, 0.3, 0.42, x + (i - 1) * 0.52, y + 0.15, z, "#9a5b3a"); w.add(part(ball(10, 8), ["#3f8a45", "#5aa64c", "#2f7a42"][i], [x + (i - 1) * 0.52, y + 0.5, z], [0, 0, 0], [0.27, 0.3, 0.27], 0.3, "#8fd05c")); }
     else { w.box(0.66, 0.42, 0.5, x, y + 0.22, z, "#a9aeb2", { top: "#d6dadd" }); w.add(part(ring(0.12, 14), "#5a6066", [x, y + 0.22, z + 0.26], [0, 0, 0], 0.16, 0.4)); }
   }
 }

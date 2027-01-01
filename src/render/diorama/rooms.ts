@@ -4,7 +4,7 @@ import { shopFixture, wearAt, workResidue, wornTiles, type Prop, type RoomParams
 import { block, clay, join, part } from "./clay";
 import { furnish, type Piece } from "./furnish";
 import { dye, Maker } from "./maker";
-import { sheet, WEAVES } from "./cloth";
+import { plain as weave, sheet, STUFFS, WEAVES } from "./cloth";
 import { floorSwatch, surfaces, walls, type Floor, type Swatch } from "./swatch";
 import { hash, noise, toy } from "./pixels";
 import { flame, lampGlass, type Model } from "./things";
@@ -62,7 +62,7 @@ function skin(k: Skin) {
   let m = skins.get(k);
   if (!m) {
     const s = surfaces(), of: Record<Skin, () => [Swatch, number, number, number?]> = { plaster: () => [s.plaster, 0.23, 0.27], wood: () => [s.wood, 0.46, 0.26], wool: () => [s.wool, 0.8, 0.7], brick: () => [walls.brick(), 0.62, 0.9], ashlar: () => [walls.ashlar(), 0.42, 0.9], mud: () => [walls.mud(), 0.32, 0.8], reed: () => [walls.reed(), 0.55, 0.9], cloth: () => [walls.cloth(), 0.4, 0.5] }, [d, scale, bump, boards] = of[k]();
-    skins.set(k, (m = clay({ vertex: true, gloss: true, snow: false, detail: { map: d.map, relief: d.relief, scale, bump, boards } })));
+    skins.set(k, (m = clay({ vertex: true, gloss: true, snow: false, woven: k === "wool", double: k === "wool", detail: { map: d.map, relief: d.relief, scale, bump, boards } })));
   }
   return m;
 }
@@ -221,6 +221,7 @@ export function buildRoom(layout: InteriorLayout): Room {
         const i = Math.round(Math.min(u, 1 - u) * 28), j = Math.round(Math.min(v, 1 - v) * 14);
         return !i || !j ? hem : i === 2 || i === 4 || (j === 2 && i > 4 && i % 2) ? stripe : yarn;
       }, { gloss: 0.03 });
+      weave([mat], STUFFS.wool);
       lay([mat], skin("wool"));
     }
   }
@@ -255,7 +256,10 @@ export function sink(room: Room, view: THREE.Vector2, dt: number) {
 function dressed(f: Piece, q: Prop) {
   const g = new THREE.Group(), add = (parts: Parts, m: THREE.Material, name = "", shadow = true) => { const k = new THREE.Mesh(join(parts), m); k.castShadow = shadow; k.receiveShadow = true; k.name = name; g.add(k); return k; };
   if (f.out.length) add(f.out, mat());
-  if (f.wool.length) add(f.wool, skin("wool"), "", !/rug|prayer/.test(q.kind));
+  if (f.wool.length) {
+    weave(f.wool, STUFFS.wool);
+    add(f.wool, skin("wool"), "", !/rug|prayer/.test(q.kind));
+  }
   if (q.kind === "window") { add([shaft()], sunbeam(), "beam", false); const m = new THREE.Mesh(puddle(), sunpool()); m.name = "beam"; m.renderOrder = 2; g.add(m); }
   if (f.shutters.length) add(f.shutters, mat(), "shutters").visible = !q.on;
   if (f.panes.length) add(f.panes.map(plain), /window|tv/.test(q.kind) ? windowGlass() : clearGlass(), "pane", false);

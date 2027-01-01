@@ -45,9 +45,17 @@ export class Maker {
   flowers(at: P3, r: number, n: number, dyes: Tint[]) { for (let i = 0; i < n; i++) { const a = i * 2.4, k = Math.sqrt((i + 0.5) / n); this.ball([0.07, 0.05, 0.07], dyes[i % dyes.length], [at[0] + Math.cos(a) * k * r, at[1] + r * 0.62 * Math.sqrt(1 - k * k * 0.8), at[2] + Math.sin(a) * k * r], 0.35); } return this; }
   /** A mound of round things. */
   heap(at: P3, r: number, size: number, n: number, dyes: Tint[], gloss = 0.5) { for (let i = 0; i < n; i++) { const a = i * 2.4, k = Math.sqrt((i + 0.4) / n); this.ball(size * (0.85 + this.r(i) * 0.3), dyes[Math.floor(this.r(i + 7) * dyes.length)], [at[0] + Math.cos(a) * k * r, at[1] + (1 - k * k) * r * 0.7 + size * 0.5, at[2] + Math.sin(a) * k * r], gloss); } return this; }
-  loaf([x, y, z]: P3, s = 1, crust: Tint = "#d9964a", crumb: Tint = "#f3cf96") {
-    this.ball([0.125 * s, 0.062 * s, 0.082 * s], crust, [x, y + 0.056 * s, z], 0.22);
-    for (let i = -1; i <= 1; i++) this.ball([0.013 * s, 0.01 * s, 0.05 * s], crumb, [x + i * 0.062 * s, y + (0.112 - Math.abs(i) * 0.01) * s, z], 0.1, [0, 0.45, -i * 0.22]);
+  loaf([x, y, z]: P3, s = 1, crust: Tint = "#d9964a", crumb: Tint = "#f3cf96", round = false) {
+    const a = s * 0.125, b = s * (round ? 0.089 : 0.068), d = s * (round ? 0.122 : 0.092);
+    this.out.push(part(ball(16, 10), C(crust).multiplyScalar(0.38), [x, y + b * 0.88, z], [0, 0, 0], [a, b, d], 0.14, C(crust).lerp(C("#ffcc70"), 0.22)));
+    for (const i of round ? [-1, 1] : [-1, 0, 1]) {
+      const t = round ? 0.56 + i * Math.PI / 4 : 0.45, sin = Math.sin(t), cos = Math.cos(t);
+      this.out.push(sheet(2, 6, (u, v, out) => {
+        const w = (u - 0.5) * 0.28 * Math.sin(v * Math.PI), l = (v - 0.5) * (round ? 1.52 : 1.12);
+        const dx = w * cos + l * sin + (round ? 0 : i * 0.44), dz = l * cos - w * sin;
+        out.set(x + a * dx, y + b * (0.88 + Math.sqrt(1 - dx * dx - dz * dz) + (u === 0.5 ? 0.035 : -0.05)), z + d * dz);
+      }, (u) => u === 0.5 ? C(crumb) : C(crust), { gloss: 0.06 }));
+    }
     return this;
   }
   jar(s: number, c: Tint, at: P3 = [0, 0, 0], shape: "jar" | "jug" | "bowl" | "amphora" | "bottle" | "pot" = "jar", gloss = 0.5) {

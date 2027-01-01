@@ -462,11 +462,7 @@ export function townWorkContext(
   const town = resolveCharacterContext(s, undefined, localRequirements).livelihoods.filter((l) => !known.has(l.id));
   return { ...own, livelihoods: [...own.livelihoods, ...town] };
 }
-export function resolveCharacterContext(
-  s: WorldSetting,
-  community = communityFor(s),
-  localRequirements?: ReadonlySet<string>,
-): CharacterContext {
+export function characterProfile(s: WorldSetting, community = communityFor(s)) {
   const candidates = communityProfiles
     .filter((p) => matchesCharacterScope(p.scope, s, community))
     .sort((a, b) => b.priority - a.priority || a.id.localeCompare(b.id));
@@ -478,9 +474,6 @@ export function resolveCharacterContext(
       `Ambiguous character profiles: ${candidates[0].id}, ${candidates[1].id}`,
     );
   const profile = candidates[0] ?? fallbackProfile;
-  const appearance =
-    appearanceKits.find((p) => p.id === profile.appearance) ??
-    fallbackAppearance;
   const scopedNames = (s.namingRevision ? richerNameKits : nameKits).filter((p) =>
     matchesCharacterScope(p.scope, s, community),
   );
@@ -494,7 +487,17 @@ export function resolveCharacterContext(
     throw Error(
       `Ambiguous name kits: ${scopedNames[0].id}, ${scopedNames[1].id}`,
     );
-  const names = scopedNames[0];
+  return { profile, community, names: scopedNames[0] };
+}
+export function resolveCharacterContext(
+  s: WorldSetting,
+  community = communityFor(s),
+  localRequirements?: ReadonlySet<string>,
+): CharacterContext {
+  const { profile, names } = characterProfile(s, community);
+  const appearance =
+    appearanceKits.find((p) => p.id === profile.appearance) ??
+    fallbackAppearance;
   // A hand-written kit is the most specific answer; a community's own
   // traditions beat the region's; the region table is the fallback.
   const profileTraditions = inEra(profile.nameTraditions ?? [], s.year);

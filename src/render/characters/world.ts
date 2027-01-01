@@ -265,6 +265,16 @@ export class WorldCharacters {
     if (this.cache.size > this.limit) this.prune();
     return entry;
   }
+  private touch(signature: string) {
+    const entry = this.cache.get(signature);
+    if (entry && entry.used !== this.scene.time.now) {
+      entry.used = this.scene.time.now;
+      // Keep eviction order in the map rather than sorting every time a frame arrives.
+      this.cache.delete(signature);
+      this.cache.set(signature, entry);
+    }
+    return entry;
+  }
   frame(
     actor: Pick<
       Actor,
@@ -324,9 +334,8 @@ export class WorldCharacters {
     const gaze = lookToward ?? (resolved.sidelong && (actor.facing ?? actor.direction * 2) === 4 ? -1 : 0);
     const signatureFor = (pose: CharacterPose, frame: number) => `${resolved.signature}:${gaze}:${mood ?? ""}:${actor.facing === undefined ? actor.direction : `f${actor.facing}`}:${pose}:${frame}:${art?.sprite ?? ""}:${this.light}:${turn}:${condition}:${dollStyle}`;
     const signature = signatureFor(pose, frame);
-    const cached = this.cache.get(signature);
+    const cached = this.touch(signature);
     if (cached && this.wanted.get(actor.id) === signature) {
-      cached.used = this.scene.time.now;
       this.lastFrames.set(actor.id, signature);
       return cached.key;
     }
@@ -370,20 +379,13 @@ export class WorldCharacters {
           this.pending.set(key, { request: { ...request, ...next, signature: key }, prop: art, used: this.scene.time.now, ahead, player: actor.id === "player" });
       }
       this.pump();
-      let entry = this.cache.get(signature);
-      if (entry) this.lastFrames.set(actor.id, signature);
-      else {
+      if (!cached && actor.id !== "player") {
         const previous = this.lastFrames.get(actor.id);
-        if (previous?.startsWith(`${resolved.signature}:`))
-          entry = this.cache.get(previous);
-      }
-      if (actor.id !== "player" || this.cache.has(signature)) {
-        if (entry) entry.used = this.scene.time.now;
-        return entry?.key;
+        return previous?.startsWith(`${resolved.signature}:`) ? this.touch(previous)?.key : undefined;
       }
     }
     // An uncached player pose must show immediately while its next frames warm.
-    let entry = this.cache.get(signature);
+    let entry = cached;
     if (!entry) {
       let c: HTMLCanvasElement;
       let ctx: CanvasRenderingContext2D;
@@ -429,7 +431,6 @@ export class WorldCharacters {
         : this.install(signature, c);
     }
     this.lastFrames.set(actor.id, signature);
-    entry.used = this.scene.time.now;
     return entry.key;
   }
   shadow(key: string, phase: LightingId) {
@@ -455,16 +456,14 @@ export class WorldCharacters {
         this.wanted.delete(id);
       }
     const pinned = new Set([...this.lastFrames.values(), ...this.playerFrames]);
-    const entries = [...this.cache].sort((a, b) => a[1].used - b[1].used);
-    for (const [signature, entry] of entries)
-      if (!pinned.has(signature) &&
-        (this.scene.time.now - entry.used > 60000 || this.cache.size > this.limit)) {
-        releaseTexture(this.scene, entry.key);
-        for (const key of entry.shadows.values())
-          releaseTexture(this.scene, key);
-        this.cache.delete(signature);
-        this.frameSignatures.delete(entry.key);
-      }
+    for (const [signature, entry] of this.cache) {
+      if (this.cache.size <= this.limit && this.scene.time.now - entry.used <= 60000) break;
+      if (pinned.has(signature)) continue;
+      releaseTexture(this.scene, entry.key);
+      for (const key of entry.shadows.values()) releaseTexture(this.scene, key);
+      this.cache.delete(signature);
+      this.frameSignatures.delete(entry.key);
+    }
   }
   destroy() {
     this.disposed = true;

@@ -664,6 +664,28 @@ it("preserves planned market pitches and furniture while keeping optional stores
   expect(workStore.inventory.grain).toBe(7);
 });
 
+it("sets a shop’s own wares against a wide walk without taking the door, crossing or through path", () => {
+  const match = resolveSetting("A dyer in Kyoto, 1350");
+  if (!("setting" in match)) throw new Error("missing dyer setting");
+  const street = (width: number, wide = true) => withProps({
+    generatorVersion: 3, pack: { ...packs.roman, year: 1350, setting: match.setting },
+    settlements: [], initialActors: [], initialObjects: [], activate: () => {},
+    places: [{ id: "shop", name: "Dyer's workshop", shopKind: "cloth", owner: "player",
+      sprite: "period-machiya-shop", claim: "landscape", access: "public", x: 0, y: 0, w: width, h: 3, entrance: { x: 3, y: 3 } }],
+    spawn: { x: 3, y: 3, space: "outside" }, terrain: () => "paving", blocked: () => false, protectedCell: () => true,
+    topography: (x: number, y: number) => ({ height: 0, surface: "grass", crossing: x < 2,
+      pavement: y === 3 || wide && y === 4 ? "footway" : "lane" }),
+  } as unknown as WorldModel, "shopfront");
+  const goods = (world: WorldModel) => world.initialObjects.filter(o => !o.prop?.startsWith("wallsign-"));
+  const narrow = street(7);
+  narrow.activate!(0, 0);
+  expect(goods(narrow).map(o => [o.prop, o.pos.x, o.pos.y])).toEqual([["tradeGoods", 5, 3], ["glazed", 6, 3]]);
+  expect(goods(street(7, false))).toEqual([]);
+  const broad = street(10);
+  broad.activate!(0, 0);
+  expect(goods(broad).map(o => o.sprite)).toEqual(["study-propb-market-display-1"]);
+});
+
 it("keeps European yard kit out of other regions", () => {
   const kit = (culture: string, year: number, lat = 0, lon = 0) => {
     const all = Object.values(

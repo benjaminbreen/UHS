@@ -538,6 +538,38 @@ it("walks around a passerby who steps onto a tapped route", () => {
   runtime.dispose();
 });
 
+it("routes around changed footprints, replacement objects and closed gates between advances", () => {
+  const e = hazardField("route-obstacles");
+  e.world.blocked = (_, y) => y !== 0;
+  const pass = () => e.findRoute(e.state.player.pos, { x: 4, y: 0 }, "sheep").status;
+  e.state.objects.push({ id: "rock", kind: "monument", prop: "boulder", name: "Rock", sprite: "", inventory: {},
+    pos: { x: 2, y: -1, space: "outside" }, size: [1, 1] });
+  const rock = e.state.objects[0];
+  e.advance(2);
+  expect(pass()).toBe("found");
+  rock.size![1] = 2;
+  expect(pass()).toBe("unreachable");
+  rock.broken = true;
+  expect(pass()).toBe("found");
+  e.state.objects[0] = { ...rock, broken: false };
+  expect(pass()).toBe("unreachable");
+  const o = e.state.objects[0];
+  o.pos.space = "inside";
+  expect(pass()).toBe("found");
+  o.pos.space = "outside";
+  o.pos.y = 0;
+  delete o.prop;
+  expect(pass()).toBe("found");
+  o.kind = "gate";
+  expect(pass()).toBe("unreachable");
+  o.open = true;
+  expect(pass()).toBe("found");
+  o.open = false;
+  o.pos.x = 6;
+  e.advance(2);
+  expect(pass()).toBe("found");
+});
+
 it("slices a tapped route, replaces it on the next tap and cancels it on manual movement", () => {
   const engine = hazardField("tap-walk");
   engine.state.manifest.simulation = 2;

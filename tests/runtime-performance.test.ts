@@ -40,6 +40,14 @@ it("reuses visibility for presentation changes and isolates public observations"
   runtime.dispose();
 });
 
+it("does not offer a fill command for every object with empty hands", () => {
+  const runtime = new Runtime(createSession("roman", "empty-hands"), { cacheTerrain: false });
+  const validate = vi.spyOn(runtime.engine, "validate");
+  runtime.verbs();
+  expect(validate.mock.calls.some(([c]) => c.type === "interact" && c.action === "fill")).toBe(false);
+  runtime.dispose();
+});
+
 it("does not start a tile worker until terrain is requested", () => {
   const worker = vi.fn(function () {
     return { terminate: vi.fn() };

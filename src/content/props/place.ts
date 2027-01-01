@@ -226,13 +226,12 @@ export function withProps(world: WorldModel, seed: string, state = propState()):
   const actorsAt = new Set<string>();
   const actorById = new Map<string, (typeof world.initialActors)[number]>();
   const doorsAt = new Set<string>();
-  const occupied = (p: Position, ignore?: string, prop?: string, sprite?: string) => {
+  const occupied = (p: Position, ignore?: string, prop?: string, sprite?: string, frontY?: number) => {
     const footprint = prop ? propVisualCells(prop, p, sprite) : [p];
     for (const q of footprint) {
-      // A prop may stand in front of a wall and cover it, but its base may not
-      // share a row with the wall, where the two are drawn through each other.
+      // Only a planned frontage may overlap the three pixels of step below a facade.
       if (p.space === "outside" && (roofCells.has(at({ ...q, space: p.space })) ||
-        (q.y >= p.y && buildingCells.has(at({ ...q, space: p.space })))))
+        (q.y >= p.y && q.y !== frontY && buildingCells.has(at({ ...q, space: p.space })))))
         return true;
       if (
         (visualAt.get(at({ ...q, space: p.space })) ?? []).some(
@@ -919,6 +918,22 @@ export function withProps(world: WorldModel, seed: string, state = propState()):
     }
     placeSettlementDetails(world, seed, {
       free: (p, prop) => usable(p, undefined, prop),
+      stamp,
+      front: (p, prop, doorY) => {
+        if (occupied(p, undefined, prop, undefined, doorY) || onCliff(p, prop) || onPlatform(p, prop)) return false;
+        // Only the wall side of a wide footway can hold goods. Keep a walk past the whole display.
+        return propVisualCells(prop, p).filter(q => q.y === p.y).every(({ x, y }) => {
+          const q = { x, y, space: "outside" };
+          if (reserved.has(at(q)) || doorsAt.has(at(q)) || actorsAt.has(at(q)) ||
+              world.blocked(x, y, q.space) || world.blocked(x, y + 1, q.space) ||
+              objectsAt.get(at({ ...q, y: y + 1 }))?.some(o => propDefs[o.prop ?? ""]?.solid)) return false;
+          const c = world.topography?.(x, y);
+          if (c?.lane || c?.track || c?.wharf || c?.loadingBay || c?.crossing || c?.field || c?.pathArt?.length) return false;
+          if (c?.pavement !== "footway") return !world.protectedCell?.(x, y) && !publicGround(q);
+          const walk = world.topography?.(x, y + 1);
+          return y === doorY && walk?.pavement === "footway" && !walk.lane && !walk.track && !walk.crossing;
+        });
+      },
       add: (o) => {
         world.initialObjects.push(o);
         index(o);

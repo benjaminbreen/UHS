@@ -2419,17 +2419,19 @@ export class Runtime {
     };
     const light = [
       ...this.engine.state.objects
-        .filter((o) => o.pos.space === p.pos.space && isFlameSource(o, this.engine.state.clock))
+        .filter((o) => isFlameSource(o, this.engine.state.clock) && distance(o.pos, p.pos) <= 1.5)
         .map((o) => ({ type: "interact" as const, target: o.id, action: "light" as const })),
       ...(this.engine.state.fires ?? [])
-        .filter((f) => (f.space ?? "outside") === p.pos.space)
+        .filter((f) => (f.space ?? "outside") === p.pos.space && Math.max(Math.abs(f.x - p.pos.x), Math.abs(f.y - p.pos.y)) <= 1)
         .map((f) => ({ type: "interact" as const, target: Engine.tileTarget(f.x, f.y), action: "light" as const })),
       buildCamp,
     ].find((command) => !this.engine.validate(command));
     const douse = { ...burn, action: "douse" as const };
-    const fill = [
-      { type: "interact" as const, target: Engine.tileTarget(facing.x, facing.y), action: "fill" as const },
-      ...this.engine.state.objects.map((o) => ({ type: "interact" as const, target: o.id, action: "fill" as const })),
+    const fill = p.held && [
+      { ...burn, action: "fill" as const },
+      ...this.engine.state.objects
+        .filter((o) => propDefs[o.prop ?? ""]?.drink && distance(o.pos, p.pos) <= 1.5)
+        .map((o) => ({ type: "interact" as const, target: o.id, action: "fill" as const })),
     ].find((command) => !this.engine.validate(command));
     const hive = this.engine.hiveInReach();
     const farm = this.fieldVerb();

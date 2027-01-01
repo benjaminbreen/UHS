@@ -111,7 +111,8 @@ export class Diorama {
   /** The 2D scene is wanted, whether or not it is ready to be shown. */
   private called = false;
   private calledAt = 0;
-  private room?: Room & { space: string };
+  private lastRoom?: Room & { space: string };
+  private get room() { return this.lastRoom?.group.visible ? this.lastRoom : undefined; }
   private tick = 0;
   private budget = 0;
   /** Tilt-shift, from the player's own setting. */
@@ -207,17 +208,18 @@ export class Diorama {
       : undefined;
     return walkHeight(wall, frame);
   }
-  private glides = new Map<string, Glide>();
+  private glides = new Map<string, Glide & { ground?: { x: number; z: number; clock: number; revision: number; y: number; wet: number; slope?: THREE.Vector3 } }>();
   /** Where a figure is, carried smoothly from step to step. */
   private travel(id: string, pos: StagePosition, dt: number, out: THREE.Vector3) {
     let g = this.glides.get(id);
     if (!g || g.space !== pos.space) this.glides.set(id, (g = new Glide(pos.space)));
     if (id === "player" && this.st.walk) g.place(this.st.walk, this.last, dt);
     else g.follow(pos, this.last, dt, this.people.get(id)?.grip);
-    const topo = pos.space === "outside" && this.st.runtime.engine.world.topography;
-    if (topo && pos.wall !== undefined)
-      out.set(g.x, elevation(topo, g.x, g.z) + this.walkway(pos.x, pos.y, pos.wall), g.z);
-    else out.set(g.x, topo ? surfaceHeight(topo, g.x, g.z) : 0, g.z);
+    const { world, state } = this.st.runtime.engine, topo = pos.space === "outside" && world.topography;
+    const { x, z, ground } = g, { clock, revision } = state;
+    if (topo && (!ground || ground.x !== x || ground.z !== z || ground.clock !== clock || ground.revision !== revision))
+      g.ground = { x, z, clock, revision, y: surfaceHeight(topo, x, z), wet: depthInto(topo, x, z) };
+    out.set(x, topo && pos.wall !== undefined ? elevation(topo, x, z) + this.walkway(pos.x, pos.y, pos.wall) : g.ground?.y ?? 0, z);
     return g;
   }
 
@@ -311,7 +313,7 @@ export class Diorama {
     this.lens.blur = this.blur ? (this.room ? 0.55 : 1) : 0;
     mark("model atmosphere");
     this.fade(dt);
-    this.renderer.shadowMap.needsUpdate = this.tick % 2 === 0 || !this.sun.shadow.map;
+    this.renderer.shadowMap.needsUpdate ||= this.tick % 2 === 0 || !this.sun.shadow.map;
     this.renderer.info.reset();
     this.lens.render(this.world, this.rig.focus, this.light.shade);
     mark("model render submit");
@@ -451,11 +453,12 @@ export class Diorama {
   private smudge(indoors: boolean) {
     const topo = indoors ? undefined : this.st.runtime.engine.world.topography, at = new THREE.Vector3(), slope = new THREE.Vector3(0, 1, 0), e = 0.2;
     this.smudges.begin();
-    for (const [list, size] of [[this.people, 1.25], [this.beasts, 1]] as const) for (const o of list.values()) {
-      const p = o.group.position; if (Math.abs(p.x - this.hero.x) > 20 || Math.abs(p.z - this.hero.z) > 18 || topo && depthInto(topo, p.x, p.z) > 0) continue;
-      const y = topo ? surfaceHeight(topo, p.x, p.z) : 0, up = Math.max(0, p.y - y); if (up > 2.4) continue;
-      if (topo) slope.set(surfaceHeight(topo, p.x - e, p.z) - surfaceHeight(topo, p.x + e, p.z), e * 2, surfaceHeight(topo, p.x, p.z - e) - surfaceHeight(topo, p.x, p.z + e)).normalize();
-      this.smudges.put(at.set(p.x, y + 0.02, p.z), slope, (o instanceof Person ? o.tall / 1.75 : (o.group.userData.spread ?? 0.5)) * size * (1 + up * 0.35), 0.85 / (1 + up * 2.2));
+    for (const [list, size] of [[this.people, 1.25], [this.beasts, 1]] as const) for (const [id, o] of list) {
+      const p = o.group.position, ground = this.glides.get(id)?.ground;
+      if (Math.abs(p.x - this.hero.x) > 20 || Math.abs(p.z - this.hero.z) > 18 || (ground?.wet ?? 0) > 0) continue;
+      const y = ground?.y ?? 0, up = Math.max(0, p.y - y); if (up > 2.4) continue;
+      if (topo && ground) ground.slope ??= new THREE.Vector3(surfaceHeight(topo, p.x - e, p.z) - surfaceHeight(topo, p.x + e, p.z), e * 2, surfaceHeight(topo, p.x, p.z - e) - surfaceHeight(topo, p.x, p.z + e)).normalize();
+      this.smudges.put(at.set(p.x, y + 0.02, p.z), ground?.slope ?? slope, (o instanceof Person ? o.tall / 1.75 : (o.group.userData.spread ?? 0.5)) * size * (1 + up * 0.35), 0.85 / (1 + up * 2.2));
     }
     if (this.room) for (const { q, group } of this.room.stands) {
       if (!group.visible || q.wall || q.d < 1 || /^(rug|clutter|mat|prayer|door|ladder)$/.test(q.kind)) continue;
@@ -518,7 +521,8 @@ export class Diorama {
   private clearWorld() {
     this.builder?.return();
     this.builder = undefined;
-    this.enter(undefined);
+    this.lastRoom?.group.removeFromParent();
+    this.lastRoom = undefined;
     for (const who of this.people.values()) who.dispose();
     for (const { team } of this.movers.values()) for (const { who } of team) who.group.removeFromParent();
     for (const map of [this.people, this.beasts, this.sets, this.movers, this.mounts]) {
@@ -767,15 +771,28 @@ export class Diorama {
       }
     }
   }
-  /** Builds the room the player is in, and takes it down when they leave. */
+  /** Keep one fitted room while its house is nearby. Its layout belongs to the engine. */
   private enter(space: string | undefined) {
-    if (this.room?.space === space) return;
-    if (this.room) { this.world.remove(this.room.group); this.room = undefined; }
-    const layout = space && this.st.runtime.engine.interiorOf?.(space);
+    const last = this.lastRoom, layout = space ? this.st.runtime.engine.interiorOf(space) : undefined;
+    if (this.room?.layout === layout) {
+      if (!layout && last && !this.homes.has(last.space)) {
+        last.group.removeFromParent();
+        this.lastRoom = undefined;
+      }
+      return;
+    }
     this.rig.cut();
-    if (!space || !layout) return;
-    this.room = { ...buildRoom(layout), space };
-    this.world.add(this.room.group);
+    this.renderer.shadowMap.needsUpdate = true;
+    if (!space || !layout) {
+      if (last) last.group.visible = false;
+    } else if (last?.layout === layout) {
+      last.group.visible = true;
+      sink(last, shared.uView.value, 0);
+    } else {
+      last?.group.removeFromParent();
+      this.lastRoom = { ...buildRoom(layout), space };
+      this.world.add(this.lastRoom.group);
+    }
   }
   /** Everything set down in the world, placed where the scene has it. */
   private furnish(t: number) {
@@ -849,13 +866,13 @@ export class Diorama {
       if (id === "player") p.copy(this.hero);
       else p.y += pos.lift ?? 0;
       let lift = arc;
-      const topo = !this.room && e.world.topography;
-      if (topo && !arc && !pos.lift && pos.wall === undefined) {
+      const topo = !this.room && e.world.topography, wet = way.ground?.wet ?? 0;
+      if (topo && (wet > 0 || pose.aboard) && !arc && !pos.lift && pos.wall === undefined) {
         // Feet find the bed when wading, and the surface when swimming or aboard.
-        const wet = depthInto(topo, p.x, p.z), level = elevation(topo, p.x, p.z) - WATERLINE;
+        const level = elevation(topo, p.x, p.z) - WATERLINE;
         if (pose.aboard) p.y = level + (pose.aboard === "ferry" ? 1.21 : pose.aboard === "merchant" ? 0.72 : 0.1);
-        else if (wet > 0 && !topo(Math.floor(p.x), Math.floor(p.z))?.bridge) p.y = /swim|tread|surface/.test(pose.pose) ? level - 0.95 : Math.max(p.y, level - 0.5);
-        else if (wet > 0) p.y = level + WATERLINE;
+        else if (!topo(Math.floor(p.x), Math.floor(p.z))?.bridge) p.y = /swim|tread|surface/.test(pose.pose) ? level - 0.95 : Math.max(p.y, level - 0.5);
+        else p.y = level + WATERLINE;
       }
       if (pos.vehicle) this.vehicle("ride:" + id, pos.vehicle, p.x, p.z, pos.flip);
       const ride = st.humans.get(id)?.riding;
@@ -871,7 +888,7 @@ export class Diorama {
       if (who.sliding) this.scuff(p, way, t);
       this.carry(who, key, held);
       if (who.landed) this.stroke(id, who);
-      this.tread(id, who.foot, who.group.position.clone().setY(p.y), who.heading, { run: who.pace > 7.5, air: arc > 1.5 / 16, t });
+      this.tread(id, who.foot, p, who.heading, { run: who.pace > 7.5, air: arc > 1.5 / 16, t });
     }
     for (const [id, who] of this.people) if (who.seen !== this.tick) { this.world.remove(who.group); who.dispose(); this.people.delete(id); this.glides.delete(id); const m = this.mounts.get(id); if (m) { this.world.remove(m.group); this.mounts.delete(id); } }
     for (const [id, f] of st.fauna) {
@@ -885,8 +902,7 @@ export class Diorama {
       }
       beast.seen = this.tick;
       const rise = f.lift ?? 0, state = f.act ?? f.state;
-      this.travel(id, f, dt, p);
-      const wet = !this.room && e.world.topography ? depthInto(e.world.topography, p.x, p.z) : 0;
+      const wet = this.travel(id, f, dt, p).ground?.wet ?? 0;
       if (wet > 0.15 && rise < 0.125) p.y = elevation(e.world.topography!, p.x, p.z) - WATERLINE;
       const near = Math.hypot(p.x - this.hero.x, p.z - this.hero.z), tame = /dog$|^cat$|horse|pony|foal/.test(f.species);
       // Sprites keep low so they stay over their cell; a model has room to climb.
@@ -1096,12 +1112,12 @@ export class Diorama {
     this.sun.color.copy(l.sun);
     this.fill.color.copy(l.sky);
     this.fill.groundColor.copy(l.ground);
-    this.sun.intensity = l.power;
+    this.sun.intensity = l.power * (1 - l.dark * 0.16);
     this.fill.intensity = l.fill * (1 - day * 0.18 + l.grey * 0.6);
     if (indoors) {
       this.fill.color.set("#9899be").lerp(PALE, day * 0.62);
       this.fill.groundColor.set("#a27963");
-      this.fill.intensity = 0.82 + day * 0.43;
+      this.fill.intensity = 0.78 + day * 0.36;
       this.sun.color.set("#b9cbff").lerp(CREAM, day);
       this.sun.intensity = 0.48 + day * 0.6;
       if (key) {
@@ -1116,12 +1132,12 @@ export class Diorama {
     }
     this.sun.intensity *= this.light.sun;
     this.fill.intensity *= this.light.fill;
-    this.sun.shadow.intensity = Math.min(1, this.light.shadow * (indoors ? 0.84 : 0.9 - Math.min(0.62, l.grey * 0.85)));
+    this.sun.shadow.intensity = Math.min(1, this.light.shadow * (indoors ? 0.9 : 0.94 - Math.min(0.62, l.grey * 0.85)));
     const bare = this.world.background as THREE.Color, topo = this.st.runtime.engine.world.topography, under = !indoors && topo?.(Math.floor(this.hero.x), Math.floor(this.hero.z));
     // Beyond what is built lies the colour of the country, not a hole.
     if (under) bare.setRGB(...turfColour(under, this.st.season)).multiplyScalar(0.5 + day); else bare.set(indoors ? "#0d090e" : "#3b4a3a");
     this.world.environment = (indoors ? this.shine.in : this.shine.out).texture;
-    this.world.environmentIntensity = indoors ? 0.16 + day * 0.15 : 0.28 + 0.32 * day;
+    this.world.environmentIntensity = indoors ? 0.15 + day * 0.12 : 0.2 + 0.34 * day;
     this.world.environmentRotation.y = indoors ? 0 : Math.atan2(l.from.z, l.from.x);
     const tint = indoors ? this.sun.color : l.sky;
     reflection.r = 0.62 + tint.r * 0.38;
@@ -1141,7 +1157,7 @@ export class Diorama {
     this.lens.side = side; this.lens.leak = indoors ? 0 : 0.78 * (1 - l.grey);
     this.lens.night = indoors ? 0 : l.dark;
     if (indoors) {
-      this.lens.cool.setRGB(0.91, 0.96, 1.12);
+      this.lens.cool.setRGB(0.9, 0.95, 1.16);
       this.lens.warm.setRGB(1.055, 1, 0.95);
     } else {
       this.lens.cool.copy(l.cool);
