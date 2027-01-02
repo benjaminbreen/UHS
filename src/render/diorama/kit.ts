@@ -131,10 +131,17 @@ export class Face {
 }
 /** Plain walling, darkening into the ground and under the eaves. `head` gives the top where it is not level. */
 export function walling(w: Works, f: Face, finish: Finish, c: THREE.ColorRepresentation, o: { head?: (u: number) => number; foot?: boolean; eave?: boolean; cols?: number } = {}) {
-  const s = w.sheet(finish), col = C(c), H = f.y1 - f.y0, rows = [0, ...(o.foot ?? f.y0 < 0.3 ? [0.4] : []), ...(o.eave ?? true ? [H - 0.45] : []), H].filter((y, i, a) => y >= 0 && y <= H && (!i || y > a[i - 1] + 0.02)), cols = o.cols ?? (o.head ? 8 : 1), dark = (y: number) => ((o.foot ?? f.y0 < 0.3) && y < 0.01 ? 0.62 : 1) * ((o.eave ?? true) && y > H - 0.01 ? 0.7 : 1);
+  const s = w.sheet(finish), col = C(c), H = f.y1 - f.y0, cols = o.cols ?? (o.head ? 8 : 1);
+  const foot = o.foot ?? f.y0 < 0.3, eave = o.eave ?? true, rows = [0];
+  if (foot && H > 0.44) rows.push(Math.min(0.4, H * 0.45));
+  if (eave && H > 0.5) rows.push(Math.max(H - 0.45, H * 0.55));
+  rows.push(H);
+  const dark = (y: number) => (foot && y === 0 ? 0.62 : 1) * (eave && y === H ? 0.7 : 1);
+  // Keep courses continuous across bays and storeys, with different cuts on neighbouring houses.
+  const cut = w.r(371) * SPAN[finish] + f.a.dot(f.t);
   for (let i = 0; i < cols; i++) {
     const u0 = (i / cols) * f.long, u1 = ((i + 1) / cols) * f.long;
-    for (let j = 0; j < rows.length - 1; j++) { const a = rows[j], b = rows[j + 1]; s.quad([f.at(u0, f.y0 + a), f.at(u1, f.y0 + a), f.at(u1, f.y0 + b), f.at(u0, f.y0 + b)], col, [[u0, f.y0 + a], [u1, f.y0 + a], [u1, f.y0 + b], [u0, f.y0 + b]], [dark(a), dark(a), dark(b), dark(b)], f.n); }
-    if (o.head) { const h0 = o.head(u0), h1 = o.head(u1); if (h0 > f.y1 + 0.001 || h1 > f.y1 + 0.001) s.quad([f.at(u0, f.y1), f.at(u1, f.y1), f.at(u1, Math.max(f.y1, h1)), f.at(u0, Math.max(f.y1, h0))], col, [[u0, f.y1], [u1, f.y1], [u1, h1], [u0, h0]], [0.92, 0.92, 0.78, 0.78], f.n); }
+    for (let j = 0; j < rows.length - 1; j++) { const a = rows[j], b = rows[j + 1]; s.quad([f.at(u0, f.y0 + a), f.at(u1, f.y0 + a), f.at(u1, f.y0 + b), f.at(u0, f.y0 + b)], col, [[cut + u0, f.y0 + a], [cut + u1, f.y0 + a], [cut + u1, f.y0 + b], [cut + u0, f.y0 + b]], [dark(a), dark(a), dark(b), dark(b)], f.n); }
+    if (o.head) { const h0 = o.head(u0), h1 = o.head(u1); if (h0 > f.y1 + 0.001 || h1 > f.y1 + 0.001) s.quad([f.at(u0, f.y1), f.at(u1, f.y1), f.at(u1, Math.max(f.y1, h1)), f.at(u0, Math.max(f.y1, h0))], col, [[cut + u0, f.y1], [cut + u1, f.y1], [cut + u1, h1], [cut + u0, h0]], [0.92, 0.92, 0.78, 0.78], f.n); }
   }
 }

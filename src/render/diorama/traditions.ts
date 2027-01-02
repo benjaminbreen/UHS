@@ -27,9 +27,21 @@ const TRADITIONS: [RegExp, Tweak][] = [
   [/^house-cottage-thatch/, ({ w, s }) => ({ roof: pitched(s, { pitch: 1.2, over: 0.42, thick: 0.44, bow: 0.2 }), brow: 0.42, storey: 2.85, ...(s.wall === "mud" ? { wall: "plaster", tone: w.pick(["#f1e3c4", "#ecd9b2", "#f5ecd8"], 3), frame: { brace: "corner", bay: 1.5, hewn: true } } : { corner: "quoin" }) })],
   [/^house-cottage-timber|^study-timber|^hall-moot|^europe-service|^house-early-timber/, ({ t, w, s }) => ({ wall: "plaster", tone: w.pick(["#efe0c0", "#ead5a8", "#f1e6cc"], 3), frame: { brace: w.pick(["corner", "corner", "cross"] as const, 5), mid: true, hewn: true, bay: 1.35 }, roof: pitched(s, { bow: 0.16, pitch: 0.98, over: 0.4 }), storey: 2.7, jetty: 0.26, wings: true, porch: t.role ? undefined : "gable", dormers: w.r(4) > 0.55 ? 1 : 0 })],
   [/^house-longhouse/, ({ s }) => ({ wall: "mud", tone: "#d2b07c", frame: { brace: "none", bay: 1.45, hewn: true }, roof: pitched(s, { pitch: 1.2, over: 0.5, thick: 0.44, form: "hip", bow: 0.2 }), brow: 0.42, storey: 2.85, win: "slit", stack: undefined, box: undefined })],
+  [/^house-(cottage|longhouse)|^house-rural|^europe-service/, ({ t, w, s }) => {
+    const early = (t.year ?? 1750) < 1550, plain = t.wealth === 0 || /hut|store|barn|cottage/.test(t.use ?? "");
+    const open = early && ((t.year ?? 0) < 1350 || plain || w.r(54) < 0.7);
+    return {
+      storey: (plain ? 2.4 : 2.67) + w.r(44) * 0.28,
+      door: open || plain ? "plank" : "cottage", win: open ? "mullion" : s.win,
+      box: early || plain ? undefined : s.box, lamp: !early && !plain,
+      stack: early && (plain || (t.year ?? 0) < 1350) ? undefined : s.stack,
+      dormers: early || plain ? undefined : s.dormers, porch: plain || early ? undefined : s.porch,
+      joint: open ? { frame: s.wood, leaf: w.pick(["#936842", "#6b4932", "#895334"], 24) } : s.joint,
+    };
+  }],
   [/^house-med|^casa|^house-roman|^roman|^religious-mission|^worksite-farm-fattoria/, ({ w }) => ({ win: "shutter", joint: { frame: "#e9dcc0", leaf: w.pick(SHUT, 7), stone: "#dccba6" }, door: "arched", stack: ["plaster", 1], lamp: true, shop: ["#c8743a", "#f3e6c8"], plinth: "#b7a588" })],
   [/^house-med/, ({ w, s }) => ({ corner: s.wall === "rubble" ? "quoin" : undefined, box: "#e2574a", wings: true, porch: w.r(8) > 0.6 ? "gable" : undefined })],
-  [/^house-roman|^roman/, ({ t, w, s }) => ({ lower: t.storeys < 2 ? undefined : ["plaster", "#a63c28"], string: "#e9dcc0", roof: pitched(s, { pitch: 0.46, over: 0.44, cover: "barrel", tones: TERRACOTTA }), win: "slit", winW: 0.62, winH: 0.7, joint: { frame: "#7a4a30", leaf: "#8a4a2c", stone: "#e2d5b8" }, door: "double", doorW: 1.05, porch: /colonnade|hall|wide/.test(t.role) ? "arcade" : w.r(9) > 0.6 ? "canopy" : undefined, stack: undefined })],
+  [/^house-roman|^roman/, ({ t, w, s }) => ({ lower: t.storeys < 2 ? undefined : ["plaster", "#a63c28"], string: "#e9dcc0", roof: pitched(s, { pitch: 0.46, over: 0.44, cover: "barrel", tones: TERRACOTTA }), win: "slit", winW: 0.62, winH: 0.7, joint: { frame: "#7a4a30", leaf: w.pick(["#91432b", "#563520", "#b87042"], 73), stone: "#e2d5b8", transom: "timber" }, door: t.wealth === 0 ? "plank" : "double", doorW: 1.05, lamp: false, porch: /colonnade|hall|wide/.test(t.role) ? "arcade" : w.r(9) > 0.6 ? "canopy" : undefined, stack: undefined })],
   [/^casa-(mexico|puebla|oaxaca|andes|lima|caribe|brasil|bahay|castilla|andalucia)/, ({ t, w, s }) => ({ roof: pitched(s, { pitch: 0.42, over: 0.4, cover: "barrel" }), balcony: t.storeys > 1 ? "iron" : undefined, door: "arched", string: "#efe2c6", tone: w.pick(["#f3ede0", "#e9a94e", "#cf6a4a", "#6fa0a8", "#f0dcae", "#d98a6a"], 12), wall: "plaster", joint: { frame: "#6b4630", leaf: "#7d5236", stone: "#d6bd92" }, corner: undefined })],
   [/^casa-(portugal|lusa|brasil)/, ({ w }) => ({ tone: "#f6f2e8", joint: { frame: "#f1e8d4", leaf: w.pick(["#2f5f8a", "#c79a2e", "#3a7a56"], 7), stone: "#d9b04a" }, corner: "pilaster", stone: "#e0b850" })],
   [/^casa-puebla/, () => ({ wall: "brick", tone: "#c0573a", string: "#f2ead8", joint: { frame: "#f2ead8", leaf: "#2f6f8a", stone: "#f2ead8" } })],
@@ -57,11 +69,25 @@ const TRADITIONS: [RegExp, Tweak][] = [
   [/^orthodox-house-rus/, ({ s }) => ({ wall: "logs", tone: "#9a6a42", wood: "#8a5a36", corner: undefined, joint: { frame: "#f4ead2", leaf: "#3d7f9a", stone: "#f4ead2" }, win: "shutter", roof: pitched(s, { cover: "shingle", tones: SHINGLE, pitch: 1.1, barge: "#f0e2c2", ornament: "horns" }), door: "plank", porch: "canopy", stack: ["brick", 1], box: "#e0503f", plinth: "#9a9184" })],
   [/^orthodox-house-byz/, ({ t, s }) => ({ wall: "rubble", tone: "#cdb48c", string: "#b4523a", win: "arch", joint: { frame: "#7a4a30", stone: "#b9583c" }, door: "arched", roof: pitched(s, { cover: "barrel", pitch: 0.48 }), balcony: t.storeys > 1 ? "wood" : undefined })],
   [/^eastasian|^modern-(machiya|nagaya)|^period-machiya|^theatre-kabuki|^hall-sento|^study-courtyard/, () => ({ win: "paper", winW: 1.0, winH: 1.0, gap: 1.45, door: "paper", doorW: 1.2, wood: "#6a3f2a", corner: "post", joint: { frame: "#6a3f2a", leaf: "#7a4a30", stone: "#b3ada0" }, plinth: "#a9a498", stack: undefined, lamp: true, shop: ["#9a2f2a", "#e9d9b8"], frame: { brace: "none", bay: 1.45 } })],
-  [/north-chinese/, () => ({ wall: "brick", tone: "#868d8f", wood: "#96483a", joint: { frame: "#96483a", leaf: "#2f6a5a", stone: "#b9b5aa" }, frame: undefined, door: "double" })], [/south-chinese|early-chinese/, ({ s }) => ({ tone: "#f5f1e6", wood: "#5a3a2a", lower: undefined, roof: pitched(s, { flick: 0.44, sag: 0.2, ornament: "chiwen" }) })], [/yunnan/, () => ({ wall: "mud", tone: "#c99a62", upper: ["planks", "#8a5c3a"] })],
-  [/korean/, ({ t, s }) => ({ tone: "#f7f1e2", wood: "#8a5a3a", joint: { frame: "#7a5034", stone: "#b9b3a6" }, plinth: "#b5aea0", roof: pitched(s, { flick: 0.36, sag: 0.2, form: t.W > 6 ? "irimoya" : "gable" }), veranda: t.D > 2.6 && t.W > 5 ? 0.6 : undefined })],
+  [/north-chinese/, ({ t, w }) => ({
+    wall: "brick", tone: w.pick(["#797d7d", "#a19d94", "#949895"], 5), wood: "#96483a",
+    joint: { frame: "#763827", leaf: w.pick(["#843c29", "#396956", "#643625", "#9b2921"], 9), stone: "#8e8171", transom: "timber" },
+    frame: undefined, door: t.wealth === 0 ? "plank" : "double", low: t.wealth === 0 ? "slats" : "paper",
+  })], [/south-chinese|early-chinese/, ({ s }) => ({ tone: "#f5f1e6", wood: "#5a3a2a", lower: undefined, roof: pitched(s, { flick: 0.44, sag: 0.2, ornament: "chiwen" }) })], [/yunnan/, () => ({ wall: "mud", tone: "#c99a62", upper: ["planks", "#8a5c3a"] })],
+  [/korean/, ({ t, s, w }) => {
+    const straw = t.wealth === 0 && /farm|widow|kitchen|cottage/.test(t.use ?? "");
+    return { tone: straw ? "#d9bc8f" : "#f7f1e2", wood: "#8a5a3a", joint: { frame: "#7a5034", stone: "#b9b3a6" }, plinth: "#b5aea0",
+      roof: straw ? pitched(s, { cover: "thatch", tones: STRAW, form: "hip", thick: 0.34, pitch: 0.82, flick: 0.03, sag: 0.03, over: 0.45, rafters: false })
+        : pitched(s, { flick: 0.25 + w.r(64) * 0.13, sag: 0.2, form: t.W > 6 ? "irimoya" : "gable" }),
+      veranda: t.D > 2.6 && t.W > 5 ? 0.6 : undefined };
+  }],
   [/japanese|machiya|nagaya|sento|kabuki|noh/, ({ t, w, s }) => {
     const hall = /sento|noh|kabuki|grand/.test(t.family) || (t.wealth ?? 0) > 1, workshop = /store|artisan|shop/.test(t.use ?? t.role);
-    const humble = t.wealth === 0, shingle = !hall && !/row/.test(t.family) && w.r(15) < (humble ? 0.84 : 0.24);
+    const humble = t.wealth === 0, early = (t.year ?? 1800) < 1600;
+    const hida = Math.abs((t.lon ?? 0) - 137.25) < 0.36 && Math.abs((t.lat ?? 0) - 36.15) < 0.32;
+    const shingle = !hall && (hida || w.r(15) < (early ? 0.78 : humble ? 0.58 : /row/.test(t.family) ? 0.08 : 0.19));
+    const lattice = workshop || /merchant/.test(t.use ?? "") || /row/.test(t.family) || w.r(44) > 0.46;
+    const loft = !hall && t.storeys === 2 && !early && w.r(22) < 0.56;
     const wood = w.pick(humble ? ["#714529", "#91603c", "#784a32"] : ["#65361f", "#773722", "#503027", "#503628"], 36);
     const plaster = w.pick(["#f8eacd", "#eac59c", "#f2d9ac", "#f6efdc"], 3);
     const tile = w.pick([KAWARA, ["#364658", "#50677b", "#8296a1"], ["#3f3e48", "#6f6973", "#8c8892"]], 24);
@@ -70,8 +96,8 @@ const TRADITIONS: [RegExp, Tweak][] = [
       wall: "plaster", tone: plaster, lower: w.r(14) < (humble ? 0.62 : 0.37) ? ["planks", w.pick(["#905733", "#ad774b", "#78513a"], 42)] : ["plaster", plaster],
       wood, joint: { frame: wood, leaf: w.pick(["#864523", "#a06239", "#6f4937"], 34), stone: "#a8a296" },
       storey: (hall ? 2.87 : humble ? 2.24 : 2.45) + w.r(43) * 0.29, win: t.storeys > 1 ? "slats" : "paper",
-      low: w.r(44) < 0.33 || hall ? "paper" : "slats", doorW: hall ? 1.62 : workshop ? 1.36 : 1.04 + 0.16 * w.r(29),
-      doorH: hall ? 1.98 : 1.8, cloth: dye, shop: [dye, "#f4dfb0"],
+      loft: loft ? 1.47 : undefined, low: hall ? "paper" : lattice && !early ? "koshi" : "slats", doorW: hall ? 1.62 : workshop ? 1.36 : 1.04 + 0.16 * w.r(29),
+      doorH: hall ? 1.98 : 1.8, cloth: workshop || hall || /merchant|shop/.test(t.use ?? "") || w.r(55) < 0.21 ? dye : undefined, shop: [dye, "#f4dfb0"],
       roof: shingle
         ? pitched(s, { cover: "shingle", tones: w.pick([SHINGLE, ["#735745", "#a07955", "#bd986d"], ["#796355", "#a6937d", "#756859"]], 22),
           pitch: 0.55 + w.r(20) * 0.29, over: 0.36, verge: 0.19, sag: 0.02, flick: 0, rafters: true, wood, form: /farm/.test(t.use ?? "") ? "hip" : "gable" })
@@ -80,17 +106,108 @@ const TRADITIONS: [RegExp, Tweak][] = [
     };
   }],
   [/^westasian|^house-mud|^africa-house-(sahel|swahili|hidmo)|^meso-(terrace|calmecac|telpoch)|^andes-house-moche|^southasian-(house|service|courtyard)-(early|sultanate|north|rajput|deccan)|^mod-(cairo|tehran)/, () => ({ roof: level({ edge: "plain", beams: "#7a5434", clutter: ["hatch", "pots", "awning"] }), win: "slit", door: "plank", wood: "#7a5434", stack: undefined, corner: undefined, plinth: false, gap: 1.7, batter: true, shop: ["#b9482f", "#f0dfb8"], joint: { frame: "#7a5434", leaf: "#6a7f5a", stone: "#d8c49a" } })],
-  [/maghrebi/, () => ({ tone: "#f7f3e8", roof: level({ edge: "crenel", clutter: ["hatch", "plant", "pots"] }), door: "horseshoe", win: "mashrabiya", low: "slit", joint: { frame: "#5a7f5a", leaf: "#2f7a68", stone: "#d9b26a" } })], [/-nile|^house-mudbrick-egypt/, () => ({ wall: "mud", tone: "#cf9f66", string: "#f1e6cc", roof: level({ edge: "plain", beams: "#7a5434", clutter: ["ladder", "awning", "pots"] }) })],
-  [/levantine/, () => ({ wall: "ashlar", tone: "#e0cba0", roof: level({ edge: "plain", clutter: ["dome", "pots", "plant"] }), win: "arch", winH: 0.9, door: "arched" })], [/iranian|^mod-tehran/, () => ({ wall: "mud", tone: "#d3a872", roof: level({ edge: "plain", clutter: ["windcatcher", "dome", "hatch"] }), door: "portal", win: "arch", winH: 0.85, joint: { frame: "#6a4a34", leaf: "#2f7f8f", stone: "#4f9fae" } })], [/arabian/, () => ({ wall: "mud", tone: "#c98e5a", string: "#f8f2e4", roof: level({ edge: "stepped", tone: "#f8f2e4", clutter: ["hatch", "pots"] }), win: "arch", winH: 0.8, joint: { frame: "#f8f2e4", leaf: "#7a5434", stone: "#f8f2e4" } })],
+  [/maghrebi/, () => ({ tone: "#f7f3e8", roof: level({ edge: "crenel", clutter: ["hatch", "plant", "pots"] }), door: "horseshoe", win: "mashrabiya", low: "slit", joint: { frame: "#5a7f5a", leaf: "#2f7a68", stone: "#d9b26a" } })], [/-nile|^house-mudbrick-egypt/, ({ t, w }) => {
+    const medieval = (t.year ?? 1400) >= 1000 && !t.family.startsWith("house-mudbrick");
+    const town = /courtyard|village-house/.test(t.family + (t.use ?? ""));
+    const lime = w.pick(["#f5dfb4", "#efd09f", "#e5c797"], 47), wood = w.pick(["#683721", "#713d29", "#523223"], 21);
+    return {
+      wall: medieval && town ? "plaster" : "mud", tone: w.pick(["#cf9556", "#dba877", "#edc593", "#c9956d"], 30),
+      string: lime, wood, stone: "#cba374", cornice: medieval ? lime : undefined,
+      door: medieval ? "arched" : "open", doorW: town ? 1.18 : 0.98,
+      joint: { frame: wood, leaf: w.pick(["#32666b", "#87482f", "#664533"], 7), stone: lime,
+        band: medieval && (t.year ?? 1400) >= 1300 && town ? "#92553c" : undefined },
+      win: medieval ? town ? "mashrabiya" : "slats" : "slit", low: t.storeys > 1 ? "slats" : undefined,
+      winW: town ? 0.92 : 0.71, winH: town ? 1.11 : 0.74, gap: town ? 1.92 : 2.22,
+      roof: level({ edge: "rounded", beams: town ? undefined : wood, tall: 0.29 + w.r(24) * 0.18, tone: lime,
+        clutter: medieval && town && t.W > 7 && t.D >= 4 && w.r(9) < 0.6 ? ["room", "shade", "water"] : ["shade", "water"] }),
+    };
+  }],
+  [/levantine/, () => ({ wall: "ashlar", tone: "#e0cba0", roof: level({ edge: "plain", clutter: ["dome", "pots", "plant"] }), win: "arch", winH: 0.9, door: "arched" })], [/iranian|^mod-tehran/, ({ t, w }) => {
+    const early = (t.year ?? 1700) < 700, grand = (t.wealth ?? 0) >= 2;
+    const desert = Math.abs((t.lon ?? 54) - 54.4) < 2.5 && Math.abs((t.lat ?? 32) - 31.9) < 2;
+    const tower = (t.year ?? 1700) >= 1200 && t.W >= 4 && t.D >= 3 && t.wealth !== 0 && w.r(59) < (desert ? 0.8 : 0.16);
+    return { wall: "mud", tone: w.pick(["#e1bb86", "#c38d5a", "#dcaa73"], 51),
+      roof: level({ edge: "rounded", clutter: tower ? ["windcatcher", "pots"] : grand && !early ? ["dome", "pots"] : ["hatch", "awning"] }),
+      door: early || t.wealth === 0 ? "plank" : grand ? "portal" : "arched", win: early || !grand ? "slit" : "arch", winH: 0.85,
+      joint: { frame: "#6a4a34", leaf: early ? "#845131" : w.pick(["#3b817a", "#87502b", "#754334"], 66), stone: grand && !early ? "#4f9fae" : "#daa66e" } };
+  }], [/arabian/, () => ({ wall: "mud", tone: "#c98e5a", string: "#f8f2e4", roof: level({ edge: "stepped", tone: "#f8f2e4", clutter: ["hatch", "pots"] }), win: "arch", winH: 0.8, joint: { frame: "#f8f2e4", leaf: "#7a5434", stone: "#f8f2e4" } })],
   [/^house-mudbrick-pueblo/, () => ({ wall: "mud", tone: "#c98c5c", roof: level({ edge: "rounded", beams: "#6b4a32", clutter: ["ladder", "room", "pots"] }), joint: { frame: "#4f9aa8", leaf: "#4f9aa8", stone: "#c98c5c" } })], [/^house-mudbrick-(catal|ob)|^house-mudbrick-\d/, () => ({ wall: "plaster", tone: "#ece0c6", roof: level({ edge: "rounded", tall: 0.16, clutter: ["ladder", "hatch", "pots", "awning"] }), low: "none" })], [/^house-mudbrick-indus/, () => ({ wall: "brick", tone: "#bf6f48", roof: level({ edge: "plain", clutter: ["awning", "pots", "hatch"] }) })],
-  [/africa-house-sahel/, () => ({ wall: "mud", tone: "#c48a56", roof: level({ edge: "rounded", beams: "#6b4a32", clutter: ["room", "pots"] }), corner: undefined, door: "plank", pins: true, joint: { frame: "#5a3c28", leaf: "#6b4a32", stone: "#a9713f" } })], [/africa-house-swahili/, () => ({ wall: "plaster", tone: "#f3ecdc", roof: level({ edge: "crenel", clutter: ["awning", "plant"] }), door: "double", joint: { frame: "#5a3c28", leaf: "#5a3a26", stone: "#d9c9a6" }, win: "arch", winH: 0.8 })], [/hidmo/, () => ({ wall: "rubble", tone: "#b59b7a", string: "#6b4a34", roof: level({ edge: "plain", beams: "#5f4230", clutter: ["hatch"] }) })],
+  [/africa-house-sahel/, () => ({ wall: "mud", tone: "#c48a56", roof: level({ edge: "rounded", beams: "#6b4a32", clutter: ["room", "pots"] }), corner: undefined, door: "plank", pins: true, joint: { frame: "#5a3c28", leaf: "#6b4a32", stone: "#a9713f" } })], [/africa-house-swahili/, ({ t, w }) => ({
+    wall: "plaster", tone: w.pick(["#e8d8be", "#f2ebdb", "#d6c4ae"], 45), roof: level({ edge: "plain", clutter: ["awning"] }),
+    door: "double", doorW: t.wealth === 0 ? 1 : 1.25, storey: 2.45 + 0.24 * w.r(47),
+    joint: { frame: "#57341e", leaf: w.pick(["#653622", "#945539", "#673b26"], 4), stone: "#845135", transom: t.wealth === 0 ? "timber" : "carved" },
+    win: "slats", winH: 0.93, balcony: t.storeys > 1 ? "wood" : undefined,
+  })], [/hidmo/, () => ({ wall: "rubble", tone: "#b59b7a", string: "#6b4a34", roof: level({ edge: "plain", beams: "#5f4230", clutter: ["hatch"] }) })],
   [/africa-house-kongo/, ({ s }) => ({ wall: "reed", tone: "#c9a766", corner: "post", wood: "#7a5836", win: "none", door: "plank", stack: undefined, roof: pitched(s, { cover: "palm", tones: PALM, pitch: 0.95, over: 0.55 }) })], [/africa-house-kay/, ({ w, s }) => ({ wall: "boards", tone: w.pick(["#5fa8b4", "#e0a040", "#d9685a", "#7fb06a"], 3), wood: "#f0e6cc", corner: "post", win: "shutter", joint: { frame: "#f4ecd8", leaf: "#c9483a", stone: "#d9cbb0" }, veranda: 0.7, stack: undefined, roof: pitched(s, { pitch: 1.15 }) })],
-  [/^southasian/, ({ w }) => ({ tone: w.pick(["#efe2c4", "#e6b483", "#d9c9a4"], 3), roof: level({ edge: "crenel", clutter: ["hatch", "pots", "awning"] }), door: "ogee", win: "jali", winW: 0.84, winH: 1.05, joint: { frame: "#6a3f2a", leaf: "#7a4a2f", stone: "#cf8a5c" }, string: "#d9a071", lamp: true })], [/rajput/, () => ({ wall: "ashlar", tone: "#dca372", string: "#f3e6cc" })], [/deccan|sultanate/, () => ({ wall: "rubble", tone: "#a8937c", joint: { frame: "#5a3c2c", leaf: "#6a4630", stone: "#c9b08a" } })],
-  [/bengali/, ({ s }) => ({ wall: "brick", tone: "#bb5f42", roof: pitched(s, { cover: "barrel", form: "hip", pitch: 0.8, flick: -0.34, over: 0.5 }), string: "#d98a62" })], [/^southasian-(house|service|monsoon)-malabar/, ({ t, s }) => ({ wall: "plaster", tone: "#f6f0e2", roof: pitched(s, { cover: "barrel", form: "hip", pitch: 0.9, over: 0.74, tones: PANTILE, rafters: true, flick: 0 }), win: "slats", door: "double", veranda: t.D > 2.6 ? 0.8 : undefined, joint: { frame: "#6a4028", leaf: "#6a4028", stone: "#d8c8a8" } })],
-  [/^meso-(jacal|service)/, ({ w, s }) => ({ wall: w.r(3) > 0.45 ? "reed" : "mud", tone: w.r(3) > 0.45 ? "#c2a268" : "#e8dcc2", roof: pitched(s, { cover: "thatch", tones: REED, form: "hip", pitch: 1.24, over: 0.5, thick: 0.32 }), win: "none", door: "curtain", cloth: w.pick(["#c94f3a", "#2f8f8a", "#d9a03a"], 4), stack: undefined, plinth: "#c9bda4", corner: "post", wood: "#7f5c3c" })], [/^meso-(terrace|calmecac|telpoch)/, () => ({ wall: "plaster", tone: "#f4ead4", lower: ["plaster", "#b5402c"], string: "#f4ead4", roof: level({ edge: "stepped", tone: "#f4ead4", clutter: ["pots"] }), door: "curtain", cloth: "#2f8a8a", win: "none", porch: "arcade", stone: "#c9472f", plinth: "#e6d8ba" })],
+  [/^southasian/, ({ t, w }) => {
+    const early = /early-north/.test(t.family) || (t.year ?? 1700) < 1200;
+    const rural = /farm|cottage|granary/.test(t.use ?? ""), grand = (t.wealth ?? 0) >= 2;
+    const carved = !early && !rural && (grand || t.wealth === 1 && w.r(52) > 0.28);
+    const sandstone = w.pick(/deccan|sultanate/.test(t.family) ? ["#bb9873", "#d8cdb5"] : ["#b55c42", "#cb8060", "#ecbd87"], 22);
+    const wood = w.pick(["#5a3927", "#743c28", "#523535"], 12);
+    const paint = w.pick(["#375e63", "#913a2c", "#305784", "#a76b2f", "#497563"], 72);
+    const tones = /rajput/.test(t.family) ? ["#dc9c70", "#edbf8e", "#e9d4a4"] : ["#f0dfbe", "#e5be8f", "#f4e8cd", "#ebd4b0"];
+    return {
+      wall: rural ? "mud" : /deccan|sultanate/.test(t.family) ? "rubble" : /rajput/.test(t.family) ? "ashlar" : "plaster",
+      tone: w.pick(rural ? ["#d3aa76", "#b98253", "#dbb790"] : tones, 3), wood, stone: sandstone,
+      joint: { frame: wood, leaf: rural || early ? wood : paint, stone: sandstone, hood: carved, transom: "timber" },
+      roof: level({ edge: carved && grand ? "balustrade" : rural ? "rounded" : "plain",
+        tone: carved ? "#f6ded0" : undefined, beams: rural ? wood : undefined, tall: rural ? 0.21 : 0.38,
+        clutter: rural ? ["pots"] : grand && t.W > 4 && t.D > 3 ? ["room", "awning", "pots"] : w.r(83) < 0.5 ? ["hatch", "pots"] : ["awning"] }),
+      door: early ? "open" : rural ? "plank" : carved ? "ogee" : "double", doorW: carved ? 1.17 : 0.98,
+      win: carved ? "jali" : rural ? "slit" : "slats", low: carved && t.storeys > 1 ? "slats" : undefined,
+      storey: (grand ? 2.65 : rural ? 2.18 : 2.39) + 0.21 * w.r(37),
+      winW: carved ? 0.93 : 0.74, winH: carved ? 1.04 : 0.88, gap: carved ? 1.48 : 1.7,
+      string: carved ? sandstone : undefined, cornice: carved ? sandstone : undefined,
+      lamp: !early && grand, shop: [paint, "#ffdfa4"],
+    };
+  }],
+  [/^southasian-.*bengali/, ({ t, w, s }) => {
+    const reed = t.wealth === 0 || /farmhouse/.test(t.use ?? "");
+    return {
+      wall: reed ? "reed" : "brick", tone: w.pick(reed ? ["#d5bc83", "#b98c5a"] : ["#ba6546", "#9c4837", "#cc7956"], 38),
+      roof: pitched(s, { cover: reed ? "thatch" : "barrel", tones: reed ? REED : TERRACOTTA, form: "hip", pitch: reed ? 1.15 : 0.84,
+        flick: -0.31, over: 0.51, bow: -0.13 }), string: "#df9e6b", cornice: undefined, veranda: t.D > 3.1 && !reed ? 0.7 : undefined,
+    };
+  }],
+  [/^southasian-.*malabar/, ({ t, s }) => ({ wall: "plaster", tone: "#f6f0e2", roof: pitched(s, { cover: "barrel", form: "hip", pitch: 0.9, over: 0.74, tones: PANTILE, rafters: true, flick: 0 }), win: "slats", door: "double", veranda: t.D > 2.6 ? 0.8 : undefined, joint: { frame: "#6a4028", leaf: "#6a4028", stone: "#d8c8a8", transom: "timber" }, cornice: undefined })],
+  [/^meso-(jacal|service)/, ({ t, w, s }) => {
+    const nahua = /nahua/.test(t.family), reed = t.wealth === 0 && w.r(3) > 0.4;
+    const wood = w.pick(["#81533a", "#794630", "#674630"], 31);
+    return {
+      wall: reed ? "reed" : "mud", tone: reed ? "#c7a771" : w.pick(["#ecd7af", "#dfb580", "#f2e5c5"], 7),
+      roof: pitched(s, { cover: "thatch", tones: nahua ? ["#d1ad62", "#f1cf86", "#af8443"] : REED, form: "hip",
+        pitch: nahua ? 0.84 + 0.22 * w.r(3) : 1.24, over: nahua ? 0.36 : 0.5, thick: 0.29 }),
+      storey: 2.25 + w.r(55) * 0.24, win: "none", door: nahua ? "mat" : "curtain",
+      cloth: w.pick(["#b74a31", "#33796a", "#a4452d"], 4), stack: undefined, plinth: "#b5a080",
+      corner: "post", wood, joint: { frame: wood }, frame: nahua ? { brace: "none", bay: 1.6 } : undefined,
+    };
+  }], [/^meso-(terrace|calmecac|telpoch)/, ({ t, w }) => {
+    const hall = !t.family.startsWith("meso-terrace"), paint = w.pick(["#b5402c", "#ab472b", "#ad5938"], 5);
+    return { wall: "plaster", tone: "#f4ead4", lower: hall ? ["plaster", paint] : undefined, string: paint,
+      roof: level({ edge: hall ? "stepped" : "plain", tone: "#f4ead4", beams: hall ? undefined : "#735036", clutter: ["pots"] }),
+      door: hall ? "curtain" : "mat", cloth: "#2f8a8a", win: "none", porch: hall ? "arcade" : undefined,
+      shop: undefined, stone: paint, plinth: "#a59884", joint: { frame: hall ? "#c9472f" : "#734434" } };
+  }],
+  [/^meso-(temazcal|service-nahua)/, ({ t }) => t.family.startsWith("meso-temazcal") || t.use === "sweat-bath" ? {
+    wall: "mud", tone: "#c7a780", stone: "#756058", plinth: "#806963", corner: undefined, frame: undefined,
+    storey: 1.84, win: "none", door: "open", doorH: 1.35, doorW: 0.85, joint: { frame: "#875f48" },
+    roof: level({ edge: "rounded", tall: 0.13, tone: "#cca774", beams: "#8a5a3c" }),
+  } : {}],
   [/^seasia/, ({ t, w, s }) => ({ wall: "planks", tone: w.pick(["#a4724a", "#8f6240", "#b5875a"], 3), stilts: 1.05, veranda: t.D > 2.6 ? 0.75 : undefined, wood: "#7d5636", corner: "post", win: "shutter", joint: { frame: "#6b4830", leaf: "#8f6844", stone: "#8f6844" }, door: "plank", stack: undefined, plinth: false, roof: pitched(s, { cover: "palm", tones: PALM, pitch: 1.2, over: 0.6, sag: 0.16, flick: 0.14 }) })],
   [/seasia-house-(thai|khmer|burmese)/, ({ s }) => ({ roof: pitched(s, { cover: "palm", tones: PALM, pitch: 1.42, sag: 0.24, flick: 0.2, barge: "#9a5a30", ornament: "horns" }) })], [/seasia-house-javanese/, ({ s }) => ({ stilts: undefined, plinth: "#a59c8c", veranda: 0.8, roof: pitched(s, { form: "hip", pitch: 0.95, sag: 0.4, over: 0.6 }), wood: "#6a4028" })], [/seasia-house-vietnamese/, ({ s }) => ({ stilts: undefined, plinth: "#b0a694", wall: "reed", tone: "#c2a56e", roof: pitched(s, { cover: "thatch", tones: REED, pitch: 0.95 }) })], [/seasia-house-filipino/, ({ s }) => ({ wall: "reed", tone: "#cdb070", roof: pitched(s, { cover: "palm", form: "hip", pitch: 1.24, sag: 0.05, flick: 0 }), win: "slats" })],
-  [/^andes-house/, ({ w, s }) => ({ wall: "rubble", tone: "#a59a8c", roof: pitched(s, { cover: "thatch", tones: ["#b99a52", "#d2b66c", "#93783f"], pitch: 1.24, over: 0.36, thick: 0.36 }), win: "slit", door: "curtain", cloth: w.pick(["#c2392f", "#d98a2c", "#4a5fa8"], 5), stack: undefined, plinth: "#8f867a", corner: undefined, joint: { frame: "#8f867a", stone: "#b3a898" } })], [/andes-house-cusco/, () => ({ wall: "ashlar", tone: "#a9a196", batter: true })], [/andes-house-moche/, () => ({ wall: "mud", tone: "#d3a46a", string: "#b5402c", roof: level({ edge: "stepped", tone: "#e6c890", clutter: ["awning", "pots"] }) })],
+  [/^andes-house/, ({ w, s }) => ({ wall: "rubble", tone: "#a59a8c", roof: pitched(s, { cover: "thatch", tones: ["#b99a52", "#d2b66c", "#93783f"], pitch: 1.24, over: 0.36, thick: 0.36 }), win: "slit", door: "curtain", cloth: w.pick(["#c2392f", "#d98a2c", "#4a5fa8"], 5), stack: undefined, plinth: "#8f867a", corner: undefined, joint: { frame: "#8f867a", stone: "#b3a898" } })], [/^andes-house-(cusco|andean-highland)/, ({ t, w, s }) => {
+    const heartland = Math.abs((t.lon ?? 0) + 71.97) < 1.6 && Math.abs((t.lat ?? 0) + 13.52) < 1.45;
+    if (!t.family.includes("cusco") && !(heartland && (t.year ?? 0) >= 1200 && (t.year ?? 0) < 1572)) return {};
+    const dressed = (t.wealth ?? 0) > 0;
+    return {
+      wall: dressed ? "ashlar" : "rubble", tone: w.pick(["#aca999", "#998d82", "#818387"], 4), batter: true,
+      joint: { frame: "#6a6059", stone: w.pick(["#d5c4a8", "#ccc1b2", "#b99c7a"], 14) },
+      roof: pitched(s, { cover: "thatch", tones: ["#ac8050", "#d4a56a", "#825739"], pitch: 1.37 + 0.14 * w.r(31), over: 0.25, thick: 0.32, verge: 0.22 }),
+      storey: 2.57 + 0.2 * w.r(21), win: "trapezoid", winW: 0.57, winH: 0.72, gap: 2.7,
+      door: "trapezoid", doorW: 1.17, doorH: 1.78, plinth: "#766f65", stone: "#a1998a",
+    };
+  }], [/andes-house-moche/, () => ({ wall: "mud", tone: "#d3a46a", string: "#b5402c", roof: level({ edge: "stepped", tone: "#e6c890", clutter: ["awning", "pots"] }) })],
   [/^pacific-house-polynesian/, ({ s }) => ({ wall: "reed", tone: "#c4a262", roof: pitched(s, { cover: "palm", tones: PALM, form: "hip", pitch: 1.16, over: 0.62 }), win: "none", door: "open", plinth: "#8f8a84", wood: "#8a6240", corner: "post", stack: undefined })],
   [/^turf-house|^house-pit/, ({ s }) => ({ homely: true, wall: "turf", tone: "#7f7748", roof: pitched(s, { cover: "turf", tones: TURF, pitch: 0.92, over: 0.26, thick: 0.4, bow: 0.16 }), brow: 0.5, win: "slit", door: "cottage", doorW: 0.94, stack: undefined, storey: 2.1, wings: true, box: undefined, corner: undefined, plinth: "#8b8578", doorH: 1.6, joint: { frame: "#6b4a32", leaf: "#7d5a3c" } })],
   [/^mod-|^modern-(?!immeuble|townhouse|hotel|atelier|brickshop|gruender|machiya|nagaya|ginza|institute|works|opera|station-t|sawtooth)|^candidate/, ({ t, w }) => ({ win: "plate", winW: 1.05, winH: 1.05, gap: 1.42, joint: { frame: "#e9ebe8", leaf: "#4a5a66", stone: "#cfcdc6" }, door: "glass", doorW: 1.2, stack: undefined, corner: undefined, plinth: "#8f8f8a", shop: [w.pick(["#c9372f", "#2f6f9f", "#2f8a5a", "#e09a2c"], 8), "#f6f2e8"], roof: level({ edge: "plain", tall: 0.32, clutter: t.storeys > 2 ? ["vent", "tank"] : ["vent"] }), string: t.storeys > 2 ? "#d6d3ca" : undefined })],

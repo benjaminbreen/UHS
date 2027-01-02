@@ -633,6 +633,39 @@ describe("diorama view", () => {
     };
     expect(grave(10)).toBeGreaterThan(grave(2) + 0.2);
   });
+  it("keeps distinct fittings for repeated bamboo benches within three shared meshes", () => {
+    const bench = (i: number) => thing("study-propb-bench-2", undefined, `kyoto:bench-${i}`)[0].geo;
+    const meshes = new Set(Array.from({ length: 36 }, (_, i) => bench(i)));
+    expect(meshes.size).toBe(3);
+    expect(bench(8)).toBe(bench(8));
+    const widths = Array.from(meshes, geo => { geo.computeBoundingBox(); return geo.boundingBox!.max.x - geo.boundingBox!.min.x; });
+    expect(new Set(widths).size).toBe(3);
+  });
+  it("sets a tipped jar down on its lowest point, including handles and rims", () => {
+    for (const family of ["olla", "amphora", "storage-jar", "onggi"]) {
+      const [{ geo }] = thing(`study-propb-${family}-0-fallen`, undefined, "cart");
+      geo.computeBoundingBox();
+      expect(geo.boundingBox!.min.y, family).toBeCloseTo(0, 5);
+    }
+  });
+  it("keeps a low wash basin and cistern separate from framed draw wells", () => {
+    const height = (name: string) => {
+      const [{ geo }] = thing(`study-propb-${name}`, undefined);
+      finite(geo);
+      geo.computeBoundingBox();
+      return geo.boundingBox!.max.y;
+    };
+    for (const kind of ["indus", "roman", "maya", "arid", "venice", "timber", "japan", "rahat", "han", "westasia", "windlass", "pump"]) {
+      const [{ geo }] = thing(`nature-well-${kind}`, undefined);
+      finite(geo);
+      geo.computeBoundingBox();
+      const low = ["indus", "roman", "maya", "arid", "venice", "timber"].includes(kind);
+      expect(geo.boundingBox!.max.y < 1, kind).toBe(low);
+    }
+    expect(height("well-2")).toBeLessThan(1);
+    expect(height("well-1")).toBeLessThan(height("well-0"));
+    expect(height("framed-well-1")).toBeGreaterThan(height("well-0"));
+  });
   it("lays out pitches by trade and size, with ground mats where the market uses them", () => {
     const pitch = (kit: string, n: number) => {
       const model = thing(`study-propb-pitch-${kit}-${n}`, undefined);
@@ -648,6 +681,8 @@ describe("diorama view", () => {
     const bread = pitch("roman", 3), amphorae = pitch("roman", 0);
     expect(bread.height).toBeLessThan(amphorae.height);
     expect(bread.count).not.toBe(amphorae.count);
+    expect(pitch("tianguis", 18).height).toBeLessThan(pitch("tianguis", 15).height);
+    expect(pitch("tianguis", 9).count).not.toBe(pitch("tianguis", 0).count);
   });
   it("sinks a kerbed road below its footway and lays the kerb face up", () => {
     const stroke: StreetStroke = { a: [8, -20], b: [8, 40], radius: 2, walk: 2, material: "asphalt", footway: "concrete" };
@@ -895,7 +930,7 @@ describe("diorama view", () => {
     expect(lines.every((v) => Math.abs(v - 13) < 0.85 || Math.abs(v - 9.43) < 0.35)).toBe(true);
   });
   const plot = (sprite: string, entrance?: [number, number]) => { const [w, h] = buildingModels[sprite].footprint, [ex, ey] = entrance ?? buildingModels[sprite].entrance; return { sprite, x: 40, y: 20, w, h, entrance: { x: 40 + ex, y: 20 + ey } }; };
-  const raised = (p: ReturnType<typeof plot>) => { const g = house(p); for (;;) { const s = g.next(); if (s.done) return s.value; } };
+  const raised = (p: ReturnType<typeof plot>, setting?: Parameters<typeof house>[1]) => { const g = house(p, setting); for (;;) { const s = g.next(); if (s.done) return s.value; } };
   it("models every family of building, inside its plot and at a size people fit", () => {
     const seen = new Set<string>();
     for (const frame of Object.keys(buildingModels)) {
@@ -913,6 +948,27 @@ describe("diorama view", () => {
     }
     expect(seen.size).toBeGreaterThan(200);
   }, 60_000);
+  it("keeps the same plot in its own period and region when switching worlds", () => {
+    const p = plot("eastasian-house-japanese-small-1");
+    const kyoto = { year: 1350, lat: 35.01, lon: 135.77, seed: "town" };
+    const mesh = (setting: typeof kyoto) => raised(p, setting).children[0] as THREE.Mesh;
+    const early = mesh(kyoto), late = mesh({ ...kyoto, year: 1800 });
+    expect(early.geometry).not.toBe(late.geometry);
+    expect(early.geometry).not.toBe(mesh({ ...kyoto, lat: 36.15, lon: 137.25 }).geometry);
+    expect(early.geometry).toBe(mesh(kyoto).geometry);
+    expect(siteOf(p, kyoto).site).toMatchObject({ year: 1350, lat: 35.01, lon: 135.77 });
+    const count = (year: number) => raised(p, { ...kyoto, year }).children.map(o => (o as THREE.Mesh).geometry?.attributes.position.count);
+    expect(count(1350)).not.toEqual(count(1800));
+  });
+  it("spaces paired stacks on opposite hips of the Paris shop roof", () => {
+    const p = plot("euro-haussmann-1-urban-shop");
+    for (let i = 0; i < 6; i++) {
+      const g = raised({ ...p, x: p.x + i * p.w, entrance: { ...p.entrance, x: p.entrance.x + i * p.w } }, { year: 1880, seed: "review" });
+      const vents = g.userData.vents as { at: THREE.Vector3 }[];
+      expect(vents).toHaveLength(2);
+      expect(vents[0].at.x * vents[1].at.x).toBeLessThan(0);
+    }
+  });
   it("varies the roofline and split curtains across a row of Kyoto houses while reusing their meshes", () => {
     const home = plot("eastasian-house-japanese-small-1");
     expect(siteOf(home).site.use).toBe("artisan-household");

@@ -580,6 +580,21 @@ describe("interactive props", () => {
     expect(old.state.objects.some((o) => o.prop)).toBe(false);
     expect(restoreSession(old.snapshot()).hash()).toBe(old.hash());
   });
+  it("uses local storage instead of Mediterranean pithoi in distant households", () => {
+    const cases = [
+      ["mesoamerican", 1450, 19.4, -99, "olla"],
+      ["andean", 1450, -13.5, -72, "urpu"],
+      ["east-asian", 1350, 35, 135.8, "taru"],
+      ["european", 1750, 51.5, -0.12, "stonewareCrock"],
+    ] as const;
+    for (const [culture, year, lat, lon, store] of cases) {
+      const setting = { culture, year, lat, lon, settlement: "city" } as WorldSetting;
+      const { household } = propKit({ ...packs.roman, year, setting }).contexts;
+      expect(household, culture).toContain(store);
+      expect(household, culture).not.toContain("vat");
+    }
+    expect(propKit(packs.roman).contexts.household).toContain("vat");
+  });
   it("uses shared context kits with dated and regional differences, without modern containers in early settings", () => {
     expect(propKit(packs.neolithic).contexts.household).not.toContain(
       "plastic",

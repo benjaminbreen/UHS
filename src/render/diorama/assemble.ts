@@ -8,15 +8,15 @@ import { sheet } from "./cloth";
 import { dome, roof, type RoofStyle } from "./roofs";
 
 /** The ground a building has, its front toward +z and the middle of the plot at the origin. */
-export type Site = { W: number; D: number; /** Where along the front the way in is. */ door: number; storeys: number; /** row, shop, tall, hall and so on, where the town asked for one. */ role: string; use?: string; wealth?: number; family: string; wall: string; roofing: string; label: string };
-export type Flat = { edge: "plain" | "crenel" | "stepped" | "cornice" | "balustrade" | "rounded"; tone?: string; beams?: string; tall?: number; clutter?: ("hatch" | "windcatcher" | "awning" | "pots" | "dome" | "tank" | "ladder" | "room" | "plant" | "vent")[] };
+export type Site = { year?: number; lat?: number; lon?: number; W: number; D: number; /** Where along the front the way in is. */ door: number; storeys: number; /** row, shop, tall, hall and so on, where the town asked for one. */ role: string; use?: string; wealth?: number; family: string; wall: string; roofing: string; label: string };
+export type Flat = { edge: "plain" | "crenel" | "stepped" | "cornice" | "balustrade" | "rounded"; tone?: string; beams?: string; tall?: number; clutter?: ("hatch" | "windcatcher" | "awning" | "shade" | "water" | "pots" | "dome" | "tank" | "ladder" | "room" | "plant" | "vent")[] };
 export type Style = {
   wall: Finish; tone: string; /** A different ground floor, or a different upper one. */ lower?: [Finish, string]; upper?: [Finish, string];
   stone: string; wood: string; plinth?: string | false; corner?: "quoin" | "post" | "pilaster"; cornice?: string; string?: string;
   frame?: { brace?: "corner" | "cross" | "herring" | "none"; bay?: number; mid?: boolean; hewn?: boolean };
   /** A country house: field stones along its foot, and what its people keep against the walls. */
   homely?: boolean;
-  roof: RoofStyle | Flat; /** How high thatch is cut over the door, and half as high over windows. */ brow?: number; storey?: number; jetty?: number; batter?: boolean;
+  roof: RoofStyle | Flat; /** How high thatch is cut over the door, and half as high over windows. */ brow?: number; storey?: number; loft?: number; jetty?: number; batter?: boolean;
   win: WindowStyle; low?: WindowStyle; winW?: number; winH?: number; gap?: number; joint: Joinery; box?: string;
   door: DoorStyle; doorW?: number; doorH?: number; cloth?: string; lamp?: boolean;
   porch?: "gable" | "canopy" | "portico" | "arcade"; veranda?: number; balcony?: "iron" | "wood" | "stone"; dormers?: number; stack?: ["brick" | "stone" | "plaster" | "mud", number]; wings?: boolean; stilts?: number; shop?: [string, string]; gable?: "step" | "bell" | "neck"; /** Mud buttresses with rounded heads, and the poles left in the wall to climb by. */ pins?: boolean; /** A stepped crown over the door, ribbed in this colour. */ fin?: string; paint?: string[];
@@ -79,9 +79,9 @@ export function terrace(w: Works, b: Box, y: number, r: Flat, wall: [Finish, str
       w.cloth(cloth, (px, py) => (sag((px + 1 - x) / 2) - py) / h);
     }
   }
-  const shade = !line && r.clutter.includes("awning") && spot(sw / 2 + 0.07, sd / 2 + 0.09, 25);
+  const shade = !line && (r.clutter.includes("awning") || r.clutter.includes("shade")) && spot(sw / 2 + 0.07, sd / 2 + 0.09, 25);
   for (const [n, k] of r.clutter.entries()) {
-    const at = k === "awning" ? shade : k === "pots" ? spot(0.47, 0.43, 35) : k === "plant" ? spot(0.78, 0.28, 45) : k === "vent" ? spot(0.37, 0.31, 55) : { x: xm + (w.r(n, 81) - 0.5) * (W - 1.5), z: zm };
+    const at = k === "awning" || k === "shade" ? shade : k === "pots" || k === "water" ? spot(0.47, 0.43, 35) : k === "plant" ? spot(0.78, 0.28, 45) : k === "vent" ? spot(0.37, 0.31, 55) : { x: xm + (w.r(n, 81) - 0.5) * (W - 1.5), z: zm };
     if (!at) continue;
     const { x, z } = at;
     if (k === "hatch") { w.box(0.9, 0.5, 0.8, b.x0 + 0.8, y + 0.24, b.z0 + 0.8, dim(tone, 0.8), { top: tone }); w.box(0.62, 0.06, 0.52, b.x0 + 0.8, y + 0.52, b.z0 + 0.8, wood); }
@@ -91,6 +91,28 @@ export function terrace(w: Works, b: Box, y: number, r: Flat, wall: [Finish, str
       m.jar(0.22, "#b65d37", [x - 0.21, y, z - 0.16]).jar(0.17, "#db9257", [x + 0.19, y, z - 0.1], "jug");
       m.jar(0.16, w.pick(["#447578", "#74432c", "#be683e"], 76), [x - 0.04, y, z + 0.22], "pot");
       w.add(...m.out);
+    }
+    else if (k === "water") {
+      const m = new Maker(w.seed);
+      m.jar(0.205, "#d2985d", [x - 0.21, y, z - 0.12], "jar", 0.12, "zir");
+      m.jar(0.141, w.pick(["#af5438", "#358084", "#b76c39"], 76), [x + 0.2, y, z - 0.17], "jug");
+      m.basket(0.18, 0.136, "#ca9d5a", [x + 0.11, y, z + 0.19]);
+      w.add(...m.out);
+    }
+    else if (k === "shade") {
+      const post = (e: number, q: number) => v(x + e * sw / 2, y + 1.14 - 0.14 * q, z + q * sd / 2);
+      for (const e of [-1, 1]) {
+        for (const q of [-1, 1]) w.rod(post(e, q).setY(y), post(e, q), 0.047, wood, { sides: 7 });
+        w.rod(post(e, -1.09), post(e, 1.09), 0.039, wood, { sides: 6 });
+        w.rod(post(-1.08, e), post(1.08, e), 0.041, wood, { sides: 6 });
+      }
+      const rush = w.pick(["#e5be73", "#daad6b", "#d7b17f"], 63);
+      for (let i = 0; i < 15; i++) {
+        const t = (i - 7) / 7;
+        w.rod(post(t, -1.08).add(v(0, 0.065, 0)), post(t, 1.04 + w.r(71, i) * 0.1).add(v(0, 0.065, 0)),
+          sw / 26, dim(rush, 0.74 + w.r(72, i) * 0.26), { sides: 6 });
+      }
+      for (const q of [-0.82, 0.82]) w.rod(post(-1.08, q).add(v(0, 0.135, 0)), post(1.08, q).add(v(0, 0.135, 0)), 0.021, wood);
     }
     else if (k === "awning") {
       const cs = w.pick([["#c9503a", "#f2e2c0"], ["#3f7f9a", "#f1e6cc"], ["#d8a13c", "#f5ead0"]], 78);
@@ -116,18 +138,22 @@ export function mass(w: Works, s: Style, b0: Box, o: { storeys: number; door?: n
   let b = b0, y = o.y ?? 0; const n = o.storeys, r = o.roof === undefined ? s.roof : o.roof, H = s.storey ?? (n === 1 ? 2.5 : 2.2), gabled = r && !flat(r) && (r.form ?? "gable") !== "hip" && r.form !== "irimoya" && r.form !== "shed" ? r : undefined, W = b.x1 - b.x0, start = y;
   if (s.homely && !o.quiet && y < 0.4) { const q = faces(grow(b, 0.02), y, y + 0.3), du = o.door === undefined ? undefined : Math.min(W - 0.75, Math.max(0.75, o.door - b.x0)); for (const [side, f] of Object.entries(q)) if (side !== "back") w.later(() => boulders(w, f, start, s.plinth || s.stone, side === "front" && du !== undefined ? [du - 0.66, du + 0.7] : undefined)); }
   else if (s.plinth !== false && !o.quiet && y < 0.4) { const p = grow(b, 0.09), c = s.plinth ?? s.stone, h = 0.3; for (const f of Object.values(faces(p, y - 0.1, y + h))) walling(w, f, "rubble", c, { eave: false }); w.box(p.x1 - p.x0 + 0.04, 0.08, p.z1 - p.z0 + 0.04, (p.x0 + p.x1) / 2, y + h, (p.z0 + p.z1) / 2, dim(c, 0.9), { top: c }); }
-  const shop = o.role && /shop|stall|inn/.test(o.role) && s.shop;
+  const use = o.role ?? "";
+  const shop = o.door !== undefined && /\b(shop|stall|inn|merchant-house|weaving-workshop|market-pavilion)\b/.test(use) && s.shop;
   for (let i = 0; i < n; i++) {
-    const h = i ? H * 0.9 : H, [fin, tone] = i === 0 && s.lower ? s.lower : i === n - 1 && i && s.upper ? s.upper : [s.wall, s.tone], top = i === n - 1;
+    const top = i === n - 1, h = !i ? H : top && s.loft ? s.loft : H * 0.9;
+    const [fin, tone] = i === 0 && s.lower ? s.lower : top && i && s.upper ? s.upper : [s.wall, s.tone];
     if (i && s.jetty) { const was = b; b = { ...b, z1: b.z1 + s.jetty, z0: b.z0, x0: b.x0 - s.jetty * 0.4, x1: b.x1 + s.jetty * 0.4 }; w.box(b.x1 - b.x0 + 0.06, 0.2, 0.2, (b.x0 + b.x1) / 2, y + 0.02, b.z1 - 0.04, dim(s.wood, 0.9), { top: s.wood }); for (let k = 0, m = Math.round(W / 0.62); k <= m; k++) w.box(0.12, 0.14, s.jetty + 0.24, was.x0 + (k / m) * W, y - 0.1, was.z1 + s.jetty / 2, dim(s.wood, 0.8)); }
     const at = y, bay = b, f = faces(b, y, y + h), head = (side: string) => { if (!top || !gabled) return undefined; const along = gabled.form === "front" ? "front back" : "left right"; if (!along.includes(side)) return undefined; const half = (gabled.form === "front" ? bay.x1 - bay.x0 : bay.z1 - bay.z0) / 2; return (u: number) => at + h + (gabled.pitch * half + (gabled.bow ?? 0) * 0.85) * (1 - Math.abs(u / half - 1)); };
     for (const [side, q] of Object.entries(f)) w.later(() => {
       const y = at, b = bay, up = head(side), wide = q.long, front = side === "front", hasDoor = front && i === 0 && o.door !== undefined, du = hasDoor ? Math.min(wide - 0.75, Math.max(0.75, o.door! - b.x0)) : -9;
       walling(w, q, fin, tone, { head: up, foot: i === 0, eave: true });
       const framed = s.frame && !(i === 0 && s.lower);
-      const gap = s.gap ?? 1.5, ww = s.winW ?? 0.72, wh = Math.min(h - 0.8, s.winH ?? 0.95), k = Math.max(side === "front" ? 1 : 0, Math.floor((wide - 0.55) / gap)), style = i === 0 && s.low ? s.low : s.win, spans: [number, number][] = hasDoor ? [[du - 0.7, du + 0.7]] : [];
+      const gap = s.gap ?? 1.5, win = s.winW ?? 0.72, wh = Math.min(h - 0.8, s.winH ?? 0.95), style = i === 0 && s.low ? s.low : s.win;
+      const jamb = (s.doorW ?? 0.96) / 2 + (s.door === "portal" || s.porch === "gable" ? 0.44 : 0.22);
+      const spans: [number, number][] = hasDoor ? [[du - jamb, du + jamb]] : [];
       const open = !o.blind?.includes(side as "front");
-      if (hasDoor && s.door === "paper" && s.cloth) {
+      if (hasDoor && s.door === "paper" && (s.cloth || s.low === "koshi")) {
         // Timber kickboards protect the plaster; the floor of the projecting bays ends in a narrow deck.
         const x = (b.x0 + b.x1) / 2, back = b.z1, trim = dim(s.wood, 1.26);
         w.box(wide, 0.113, 0.15, x, y + h - 0.24, back + 0.07, s.wood, { top: trim });
@@ -144,18 +170,60 @@ export function mass(w: Works, s: Style, b0: Box, o: { storeys: number; door?: n
       }
       if (front && i === 0 && shop && wide > 2.4) {
         // A shop: a wide counter under a cloth, beside the door.
-        const left = du - 0.75 - 0.25 > wide - du - 1, a = left ? 0.3 : du + 0.75, z = left ? du - 0.75 : wide - 0.3, sw = Math.min(3.2, z - a), su = left ? z - sw / 2 : a + sw / 2;
-        if (sw > 0.9) { spans.push([su - sw / 2, su + sw / 2]); w.add(q.pin(part(block(sw, 1.05, 0.06, 0.04), "#2a2024", [0, 1.28, 0.0]), su, y)); for (let c = 0, m = Math.round(sw / 0.34); c < m; c++) { const cc = ["#d9583a", "#e8b23c", "#5a9a52", "#c98a4e", "#8a4f7a", "#e9dcc0"][(c * 3 + w.seed) % 6]; w.add(q.pin(part(ball(9, 7), cc, [-sw / 2 + ((c + 0.5) / m) * sw, 0.98, 0.2], [0, 0, 0], [0.13, 0.11, 0.12], 0.35), su, y), q.pin(part(block(0.24, 0.24, 0.12, 0.2), ["#8a5a3a", "#b98a58", "#6a7f8a"][c % 3], [-sw / 2 + ((c + 0.5) / m) * sw, 1.42, 0.04]), su, y)); } w.add(q.pin(part(block(sw + 0.16, 0.12, 0.46, 0.2), dim(s.wood, 0.9), [0, 0.82, 0.18], [0, 0, 0], 1, 0.2, s.wood), su, y), q.pin(part(block(sw, 0.72, 0.1, 0.06), dim(s.wood, 0.72), [0, 0.4, 0.08], [0, 0, 0], 1, 0.15, dim(s.wood, 0.92)), su, y)); for (const e of [-1, 1]) w.add(q.pin(part(block(0.12, h - 0.25, 0.14, 0.14), s.wood, [(e * sw) / 2, (h - 0.25) / 2, 0.05]), su, y)); awning(w, q, su, y + h - 0.14, sw + 0.3, 0.95, ...s.shop!); }
+        const left = du > wide / 2, a = left ? 0.3 : du + jamb, z = left ? du - jamb : wide - 0.3, sw = Math.min(3.2, z - a), su = left ? z - sw / 2 : a + sw / 2;
+        if (sw > 0.9) {
+          spans.push([su - sw / 2, su + sw / 2]);
+          const goods = new Maker(w.seed), textile = /weaving/.test(use) || !/inn/.test(use) && w.r(83) < 0.48;
+          const [colour, cream] = shop;
+          goods.box(sw, 1.05, 0.06, "#2a2024", [0, 1.28, 0])
+            .box(sw, 0.72, 0.1, dim(s.wood, 0.72), [0, 0.4, 0.08], { top: s.wood })
+            .box(sw + 0.16, 0.12, 0.46, dim(s.wood, 0.88), [0, 0.82, 0.18], { top: s.wood })
+            .box(sw, 0.07, 0.3, s.wood, [0, 1.34, 0.14]);
+          for (const e of [-1, 1]) goods.box(0.12, h - 0.25, 0.14, s.wood, [e * sw / 2, (h - 0.25) / 2, 0.05]);
+          const goodsTones = [colour, "#bb6e38", cream, "#376777", "#935175"];
+          for (let c = 0, m = Math.max(1, Math.floor(sw / 0.44)); c < m; c++) {
+            const x = sw * ((c + 0.5) / m - 0.5), tint = w.pick(goodsTones, 85 + c);
+            if (textile) {
+              for (let j = 0, k = c % 2 ? 3 : 2; j < k; j++)
+                goods.box(0.391, 0.094, 0.31, goodsTones[(c + w.seed + j) % goodsTones.length], [x, 0.93 + j * 0.094, 0.21], { round: 0.4 });
+              goods.drum(0.117, 0.35, tint, [x, 1.5, 0.14], { rot: [0, 0, 1.57], sides: 9 });
+            } else {
+              goods.jar(0.16, w.pick(["#944a31", "#be773d", "#714939"], 72 + c), [x, 0.88, 0.208], c % 2 ? "jar" : "bowl");
+              goods.jar(0.115, tint, [x, 1.38, 0.14], c % 2 ? "pot" : "bottle");
+            }
+          }
+          for (const g of goods.out) w.add(q.pin(g, su, y));
+          awning(w, q, su, y + h - 0.14, sw + 0.3, 0.95, colour, cream);
+        }
       }
-      if (framed) framing(w, q, s.wood, { ...s.frame, head: up, skip: spans, glazed: open && style !== "none" && wide > 1.3 ? Array.from({ length: k }, (_, c): [number, number] => { const u = ((c + 0.5) / k) * wide; return [u - ww / 2 - 0.12, u + ww / 2 + 0.12]; }) : undefined });
-      if (hasDoor) door3(w, q, du, y + (i ? 0 : 0.02), s.door, s.joint, { W: s.doorW, H: Math.min(h - 0.2, s.doorH ?? 1.72), step: s.stone, lamp: s.lamp, cloth: s.cloth });
-      if (open && k && style !== "none" && wide > 1.3) for (let c = 0; c < k; c++) {
-        const u = ((c + 0.5) / k) * wide; if (spans.some(([a, z]) => u + ww / 2 + 0.12 > a && u - ww / 2 - 0.12 < z) || (side === "back" && c % 2)) continue;
+      // Fit each run of windows beside the opening. A centred grid discarded both bays on narrow houses.
+      const panes: { u: number; ww: number }[] = [];
+      if (open && style !== "none" && wide > 1.3) {
+        const edge = s.corner === "quoin" ? 0.34 : 0.16;
+        const bay = (a: number, b: number) => {
+          const run = b - a, folded = style === "cottage" || style === "shutter";
+          const count = Math.max(1, Math.floor((run + 0.15) / gap));
+          const ww = Math.min(win, (run / count - 0.29) / (folded ? 2 : 1));
+          if (ww < Math.min(win * 0.62, 0.48)) return;
+          for (let j = 0; j < count; j++) panes.push({ u: a + (j + 0.5) * run / count, ww });
+        };
+        if (hasDoor) {
+          let start = edge;
+          for (const [a, b] of spans.sort((a, b) => a[0] - b[0])) { bay(start, a); start = Math.max(start, b); }
+          bay(start, wide - edge);
+        } else {
+          const count = Math.max(front ? 1 : 0, Math.floor((wide - 0.55) / gap));
+          for (let j = 0; j < count; j++) if (side !== "back" || !(j % 2)) panes.push({ u: (j + 0.5) * wide / count, ww: win });
+        }
+      }
+      if (framed) framing(w, q, s.wood, { ...s.frame, head: up, skip: spans, glazed: panes.map(({ u, ww }) => [u - ww / 2 - 0.12, u + ww / 2 + 0.12]) });
+      if (hasDoor) door3(w, q, du, y + 0.02, s.door, s.joint, { W: s.doorW, H: Math.min(h - 0.2, s.doorH ?? 1.72), step: s.stone, lamp: s.lamp, cloth: s.cloth });
+      for (const [c, { u, ww }] of panes.entries()) {
         window3(w, q, u, y + (i ? 0.52 : 0.62) * (h / 2.2), ww, wh, style, s.joint, c + i * 9 + side.length * 31);
         if (s.box && front && (c + i + w.seed) % 2 === 0) flowerbox(w, q, u, y + (i ? 0.52 : 0.62) * (h / 2.2), ww, s.box, c + i * 7);
         if (s.balcony && front && i && c % 2 === (w.seed & 1)) { const by = y + 0.3, bw = ww + 0.62; w.add(q.pin(part(block(bw, 0.1, 0.5, 0.16), s.balcony === "wood" ? s.wood : s.stone, [0, 0, 0.27]), u, by)); for (let e = 0; e <= 7; e++) w.add(q.pin(part(tube(1, 1, 6), s.balcony === "iron" ? "#25262b" : s.balcony === "wood" ? s.wood : s.stone, [-bw / 2 + 0.04 + (e / 7) * (bw - 0.08), 0.25, 0.49], [0, 0, 0], [s.balcony === "stone" ? 0.04 : 0.017, 0.46, s.balcony === "stone" ? 0.04 : 0.017], 0.4), u, by)); w.add(q.pin(part(block(bw, 0.05, 0.06, 0.2), s.balcony === "iron" ? "#25262b" : s.balcony === "wood" ? s.wood : s.stone, [0, 0.49, 0.49]), u, by)); }
       }
-      if (up && up(wide / 2) - y - h > 1.5 && open && style !== "none") window3(w, q, wide / 2, y + h + 0.32, Math.min(0.6, ww), 0.66, style === "paper" || style === "slats" ? style : s.win === "lancet" ? "lancet" : "casement", s.joint, 77);
+      if (up && up(wide / 2) - y - h > 1.5 && open && style !== "none") window3(w, q, wide / 2, y + h + 0.32, Math.min(0.6, win), 0.66, style === "paper" || style === "slats" || style === "slit" || style === "trapezoid" || style === "mullion" ? style : style === "koshi" ? "slats" : s.win === "lancet" ? "lancet" : "casement", s.joint, 77);
     });
     if (s.corner === "quoin") quoins(w, b, y + (i ? 0 : 0.3), y + h, s.stone); else if (s.corner) for (const x of [b.x0, b.x1]) for (const z of [b.z0, b.z1]) w.box(0.24, h, 0.24, x, y + h / 2, z, dim(s.corner === "post" ? s.wood : s.stone, 0.86), { top: s.corner === "post" ? s.wood : s.stone, round: 0.1 });
     y += h;
@@ -188,7 +256,7 @@ export function raise(w: Works, s: Style, t: Site) {
   if (s.stilts) { for (let i = 0, k = Math.max(2, Math.round(W / 1.5)); i <= k; i++) for (const z of [main.z0 + 0.16, (main.z0 + main.z1) / 2, t.D / 2 - m - 0.12]) { const x = -W / 2 + 0.16 + (i / k) * (W - 0.32); w.box(0.42, 0.14, 0.42, x, 0.05, z, "#9d968a", { top: "#c4bcae" }); w.rod(v(x, 0, z), v(x, y0, z), 0.1, dim(s.wood, 0.92), { top: s.wood }); } w.box(W + 0.24, 0.16, D + 0.06, 0, y0 - 0.06, t.D / 2 - m - D / 2, dim(s.wood, 0.72), { top: dim(s.wood, 1.12) }); const f = new Face(v(-W / 2, 0, t.D / 2 - m), v(W / 2, 0, t.D / 2 - m), 0, 1); for (let i = 0, k = Math.ceil(y0 / 0.26); i < k; i++) w.add(f.pin(part(block(1.05, 0.09, 0.3, 0.2), dim(s.wood, 0.95), [0, y0 - (i + 1) * (y0 / k) + 0.05, 0.14 + i * 0.26], [0, 0, 0], 1, 0.2, dim(s.wood, 1.25)), t.door + W / 2, 0)); }
   const wide = s.wings && W > 8.4, frontForm = !flat(r) && r.form !== "hip" && r.form !== "irimoya" && ((/row|tall/.test(t.role) && t.W < 6.4 && !!s.gable) || (s.gable && t.W < 7.5));
   const roofs: RoofStyle | Flat = frontForm && !flat(r) ? { ...r, form: "front", verge: -0.05, pitch: Math.min(r.pitch, 3 / (W / 2)) } : r;
-  const top = mass(w, s, main, { storeys: n, door: t.door, y: y0, roof: roofs, role: t.role });
+  const top = mass(w, s, main, { storeys: n, door: t.door, y: y0, roof: roofs, role: `${t.role} ${t.use ?? ""}` });
   if (frontForm && !flat(r)) show(w, s, main, top.y, Math.min(r.pitch, 3 / (W / 2)) * (W / 2));
   if (wide && !flat(r)) {
     // Cross wings, gable to the street, break a long front.
@@ -204,7 +272,18 @@ export function raise(w: Works, s: Style, t: Site) {
   } else if (s.porch === "canopy") { w.box(1.7, 0.1, 0.9, dx, y0 + 2.02, zf + 0.42, dim(s.wood, 0.86), { top: s.wood, rot: [0.16, 0, 0] }); for (const e of [-1, 1]) w.beam(v(dx + e * 0.7, y0 + 1.5, zf), v(dx + e * 0.7, y0 + 1.96, zf + 0.62), 0.08, 0.08, s.wood, v(1, 0, 0)); }
   else if (s.porch === "portico" || s.porch === "arcade") { const pw = s.porch === "arcade" ? W : Math.min(3.4, W * 0.6), k = Math.max(2, Math.round(pw / 1.25)), h = (s.storey ?? 2.12) - 0.1, d = 0.75, x0 = s.porch === "arcade" ? -W / 2 : dx - pw / 2; for (let i = 0; i <= k; i++) { const x = x0 + (i / k) * pw; w.rod(v(x, 0.1, zf + d), v(x, h, zf + d), 0.13, dim(s.stone, 0.94), { end: 0.11, sides: 14, top: s.stone }); w.box(0.36, 0.13, 0.36, x, h + 0.03, zf + d, s.stone); w.box(0.36, 0.14, 0.36, x, 0.09, zf + d, s.stone); } w.box(pw + 0.5, 0.26, d + 0.36, x0 + pw / 2, h + 0.2, zf + d / 2, dim(s.stone, 0.86), { top: s.stone }); if (s.porch === "portico") { const sh = new THREE.Shape(); sh.moveTo(-pw / 2 - 0.25, 0); sh.lineTo(pw / 2 + 0.25, 0); sh.lineTo(0, pw * 0.24); const g = new THREE.ExtrudeGeometry(sh, { depth: d + 0.3, bevelEnabled: false }); g.deleteAttribute("uv"); w.add(part(g, dim(s.stone, 0.88), [x0 + pw / 2, h + 0.33, zf - 0.04], [0, 0, 0], 1, 0.15, s.stone)); } }
   if (s.veranda) { const y = y0 + (s.stilts ? 0.02 : 0.24), z1 = t.D / 2 - m + 0.05, h = (s.storey ?? 2.12) * 0.82; w.box(W + 0.1, 0.13, s.veranda + 0.1, 0, y - 0.02, zf + s.veranda / 2, dim(s.wood, 0.86), { top: dim(s.wood, 1.2) }); for (let i = 0, k = Math.max(2, Math.round(W / 1.55)); i <= k; i++) { const x = -W / 2 + 0.1 + (i / k) * (W - 0.2); w.rod(v(x, y - 0.24, z1 - 0.1), v(x, y0 + h, z1 - 0.1), 0.085, dim(s.wood, 0.95), { top: s.wood }); } if (!flat(r)) roof(w, { x0: -W / 2, x1: W / 2, z0: zf, z1: z1 - 0.12, y: y0 + h }, { ...r, form: "shed", pitch: 0.42, over: 0.3, ornament: undefined, flick: 0, sag: 0, thick: (r.thick ?? 0.3) * 0.6 }); }
-  if (s.stack && !flat(r) && top.ridge) for (let i = 0; i < Math.min(s.stack[1], W > 5 ? 2 : 1); i++) { const e = i ? -1 : w.seed & 1 ? 1 : -1, z = (main.z0 + main.z1) / 2; const deepRoof = r.cover === "thatch" ? (r.thick ?? 0.3) * 1.5 + 0.12 : 0; if (frontForm) chimney(w, e * (W / 2 - 0.5), top.y + 0.2, z - 0.4, top.ridge - top.y + 0.25, s.stack[0]); else chimney(w, e * (W / 2 - (s.homely ? 0.95 : 0.72)), top.ridge - 1, z, 1.55 + deepRoof, s.stack[0], { pots: s.stack[0] === "brick" ? 2 : 1 }); }
+  if (s.stack && !flat(r) && top.ridge) {
+    const count = Math.min(s.stack[1], W > 5 ? 2 : 1), z = (main.z0 + main.z1) / 2;
+    const deepRoof = r.cover === "thatch" ? (r.thick ?? 0.3) * 1.5 + 0.12 : 0;
+    // At a hip the slate falls away below the ridge. Carry the stack down to
+    // the wall plate there and put paired flues on opposite ends of the roof.
+    const base = r.form === "hip" || r.form === "irimoya" || r.form === "shed" ? top.y : top.ridge - 1;
+    for (let i = 0; i < count; i++) {
+      const e = (w.seed + i) & 1 ? 1 : -1;
+      if (frontForm) chimney(w, e * (W / 2 - 0.5), top.y, z - 0.4, top.ridge - top.y + 0.45, s.stack[0]);
+      else chimney(w, e * (W / 2 - (s.homely ? 0.95 : 0.72)), base, z, top.ridge - base + 0.55 + deepRoof, s.stack[0], { pots: s.stack[0] === "brick" ? 2 : 1 });
+    }
+  }
   if (s.dormers && !flat(r) && r.form !== "front" && !frontForm) { const k = Math.max(1, Math.floor(W / 3)), run = (main.z1 - main.z0) / 2; for (let i = 0; i < k; i++) { const x = -W / 2 + ((i + 0.5) / k) * W, q = 0.34, y = top.y + r.pitch * run * q, z = main.z1 - run * q + 0.12, dw = 0.95, dh = 0.8; const f = new Face(v(x - dw / 2, 0, z), v(x + dw / 2, 0, z), y - 0.12, y + dh); walling(w, f, s.wall === "brick" || s.wall === "ashlar" ? "plaster" : s.wall, s.tone, { foot: false }); for (const e of [-1, 1]) walling(w, e > 0 ? new Face(v(x + dw / 2, 0, z), v(x + dw / 2, 0, z - 1), y - 0.12, y + dh) : new Face(v(x - dw / 2, 0, z - 1), v(x - dw / 2, 0, z), y - 0.12, y + dh), "plaster", s.tone, { foot: false }); window3(w, f, dw / 2, y + 0.08, 0.6, 0.62, s.win === "sash" ? "sash" : "casement", s.joint, i + 60); roof(w, { x0: x - dw / 2, x1: x + dw / 2, z0: z - 1.1, z1: z, y: y + dh }, { ...r, form: "front", over: 0.14, verge: 0.16, pitch: 0.8, thick: (r.thick ?? 0.3) * 0.5, ornament: undefined, rafters: false, sag: 0, flick: 0 }); } }
   if (s.fin) { const x = Math.min(W / 2 - 1.2, Math.max(1.2 - W / 2, dx)), y = top.y; for (const [i, k] of [2.3, 1.6, 0.9].entries()) w.box(k, 0.36, 0.3, x, y + 0.6 + i * 0.34, zf - 0.02, dim(s.tone, 0.88), { top: "#fbf6ea", round: 0.08 }); for (const i of [-1, 0, 1]) w.box(0.12, i ? 1.1 : 1.8, 0.14, x + i * 0.32, y - 0.1 + (i ? 0.55 : 0.9), zf + 0.14, s.fin, { round: 0.2 }); }
   if (s.pins) { const f = new Face(v(main.x0, 0, main.z1), v(main.x1, 0, main.z1), 0, top.y), k = Math.max(3, Math.round(W / 1.5)); for (let i = 0; i <= k; i++) { const u = (i / k) * W; if (Math.abs(u - (t.door + W / 2)) < 0.72) continue; w.add(f.pin(part(tube(0.52, 1, 10), dim(s.tone, 0.84), [0, (top.y + 0.55) / 2, 0.02], [0, 0, 0], [0.25, top.y + 0.55, 0.2], 0.08, s.tone), u, 0), f.pin(part(ball(9, 7), s.tone, [0, top.y + 0.6, 0.02], [0, 0, 0], [0.14, 0.2, 0.14], 0.08), u, 0)); } for (let j = 0; j < 2; j++) for (let i = 0; i < k; i++) { const u = ((i + 0.5) / k) * W; w.rod(f.at(u - 0.3, top.y - 0.34 - j * 0.5, 0), f.at(u - 0.3, top.y - 0.34 - j * 0.5, 0.34), 0.035, s.wood, { sides: 6 }); } }

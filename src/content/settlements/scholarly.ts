@@ -305,7 +305,7 @@ export const SCHOLAR_COMPLEXES: Record<ScholarComplexId, ScholarComplexSpec> = {
     keeperRole: "Tlamatini (Master Sage)",
     scholarRoles: ["Tlamatini Sage", "Sky-Watcher", "Tlacuilo Scribe", "Calmecac Novice"],
     courtProps: [
-      { prop: "amphoraStack", label: "Pigment & copal jars" },
+      { prop: "olla", label: "Jar for pigment and copal" },
       { prop: "flowerTub", label: "Marigold stone planter" },
       { prop: "bench", label: "Plastered courtyard bench" },
     ],
@@ -338,7 +338,7 @@ export const SCHOLAR_COMPLEXES: Record<ScholarComplexId, ScholarComplexSpec> = {
     courtProps: [
       { prop: "zir", label: "Cool clay water jar" },
       { prop: "bench", label: "Earthen shaded study bench" },
-      { prop: "amphoraStack", label: "Leather manuscript chests" },
+      { prop: "strappedChest", label: "Strapped manuscript chest" },
     ],
     evidence: {
       status: "inferred",

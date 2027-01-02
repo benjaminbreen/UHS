@@ -111,6 +111,8 @@ export type Prop = {
   broken?: boolean;
   /** Smashed to pieces, knocked flat, or rocked to one side. */
   wrecked?: boolean;
+  /** Actual storage vessel selected for this room by the world. */
+  containerFamily?: string;
   /** Drawn from an entity's atlas frame rather than the room painter. */
   external?: boolean;
   /** Lifted or carried out of the room: omit without painting broken remains. */

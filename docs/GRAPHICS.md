@@ -204,10 +204,21 @@ and gems shift hue with viewing angle. The animated lab passes its own
 clock into `inStudio`, which restores the world's lighting and clock
 after drawing. Static portraits use a fixed time.
 
-The building style receives the building's use and wealth tier. Japanese
-street houses use those and a stable seed to choose roof covering, plaster,
-timber, screens, entrance width and shop curtains. The building cache keeps
-the resulting variations distinct.
+House styles use the plot's function and wealth, the world year and the
+regional setting at the entrance. The mesh cache distinguishes date, location,
+plot dimensions, doorway, washing and fittings. A world seed and plot position
+select one of three sets of fittings for each ordinary house. Front windows
+fit into the spans left on either side of the entrance. Wall textures keep
+their courses across bays and storeys. The horizontal offset varies by house.
+
+[Kyoto's town houses](https://kyoto-machisen.jp/machiya-vision/2020/?lang=ja)
+inform the timber screens and shop fronts. The [Inka building
+tradition](https://smarthistory.org/inka-intro2/) informs the tapered
+openings around Cusco. The profiles of earlier shelters in the
+[Culiacán basin](https://www.unm.edu/~dap/nwm/archaic.html) are conjectural.
+The date cutoffs, roof frequencies and individual decorations are modelling
+choices. A surviving later building can suggest a construction technique
+without establishing its prevalence in an earlier century.
 
 Local moisture and lushness determine where grass turns to straw in dry
 seasons. Rain-fed habitats green up in summer. Brick varies by course and

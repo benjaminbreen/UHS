@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { carpetColor, dryingCloth, shopFixture, vatDye, type Kind, type Prop, type RoomParams } from "../interiors/room";
-import { oven, tannur } from "./craft";
+import { oven, riceBales, tannur, vessel } from "./craft";
 import { block, coarser, part } from "./clay";
 import { against, folded, pleats, sheet, strand, type Weave } from "./cloth";
 import { CENTRES } from "./centres";
@@ -518,12 +518,21 @@ export const FURNITURE: Record<Kind, Build> = {
     }
     for (let i = 0; i < Math.round(w); i++) {
       const x = (i + 0.5) - w / 2, z = -0.14 * d, s = 0.24 + m.r(i) * 0.05, cx = x - sign * 0.16;
-      const shape = !textile && m.r(i + 7) < 0.31 ? "amphora" : "jar";
-      m.jar(s, textile && i % 2 ? "#38746e" : i % 2 ? S.clay : color, [cx, y, z], shape, 0.7);
-      if (textile) for (const h of [1.16, 1.29]) m.ring(s * (h > 1.2 ? 0.85 : 0.92), 0.049, S.rope, [cx, y + s * h, z]);
-      if (shape === "jar" && m.r(6 + i) > 0.36) m.lathe([[s * 0.63, 0], [s * 0.62, 0.022], [0.04, 0.065], [0.045, 0.1], [0, 0.11]], S.pale, [cx, y + s * 1.73, z]);
+      const family = q.containerFamily, place: P3 = [cx, y, z];
+      if (family === "taru") m.barrel(s * 1.14, s * 1.76, S.pale, place, "#b18b51", true);
+      else if (family) {
+        const tone = family === "onggi" ? pick(["#72422d", "#492924"], q.seed + i)
+          : family === "trade-jar" ? pick(["#396851", "#815033", "#ead7aa"], q.seed + i)
+          : family === "stoneware-crock" ? "#e1ceac" : pick(["#c86638", "#b84928", "#d29259"], q.seed + i);
+        vessel(m, family, tone, place, s * 1.09);
+      } else {
+        const med = p.era && p.era.lon >= -8 && p.era.lon <= 37 && p.era.lat >= 30 && p.era.lat <= 46 && p.era.year < 700 && p.era.year >= -1700;
+        const shape = !textile && med && m.r(i + 7) < 0.5 ? "amphora" : "jar";
+        m.jar(s, textile && i % 2 ? "#38746e" : i % 2 ? S.clay : color, place, shape, 0.56, "", shape === "jar" && m.r(6 + i) > 0.36 ? S.pale : undefined);
+      }
       const px = x + sign * 0.24;
-      m.jar(0.195, textile ? "#905335" : pick(POTS, q.seed + 2), [px, y, 0.16], textile ? "pot" : "jug", 0.62);
+      const little = family && !textile ? "bowl" : textile ? "pot" : "jug";
+      m.jar(0.195, textile || family ? "#905335" : pick(POTS, q.seed + 2), [px, y, 0.16], little, 0.52);
       if (textile) m.drum(0.135, 0.02, vatDye(p, q.seed)[2], [px, y + 0.19, 0.16], { gloss: 0.7 }).rod([px, y + 0.18, 0.16], [px + 0.14, y + 0.46, 0.06], 0.013, S.oak);
     }
   },
@@ -727,10 +736,15 @@ export const FURNITURE: Record<Kind, Build> = {
     } else m.ring(0.306, 0.067, "#b77f41", [0, 0.29, 0], [0, 0.26, 0], 0.1);
   },
   sacks: (m, { q, w, p }) => {
+    if (q.containerFamily === "rice-bale") return riceBales(m, m.r(4) < 0.35);
+    if (q.containerFamily === "taru") {
+      for (let i = 0; i < Math.round(w); i++) m.barrel(0.375, 0.628, S.pale, [i + 0.5 - w / 2, 0, 0], "#a88451", true);
+      return;
+    }
     const flour = p.styles?.stock === "bread", n = Math.max(2, Math.round(w * 2)), open = q.seed % n;
     for (let i = 0; i < n; i++) {
       const s = i === open ? 0.242 : 0.25 + m.r(i + 7) * 0.05, x = (i + 0.5) * w / n - w / 2, z = i === open ? 0.14 : -0.12;
-      m.sack(s, pick(["#d6b579", "#e1cea0", "#bc965d"], q.seed + i), [x, 0, z], i === open ? flour ? "#faf1d9" : "#eaba63" : undefined);
+      m.sack(s, pick(["#d6b579", "#e1cea0", "#bc965d"], q.seed + i), [x, 0, z], i === open ? flour ? "#faf1d9" : "#eaba63" : undefined, q.containerFamily === "andean-sack" ? "#b63132" : undefined);
       if (i !== open) continue;
       m.jar(0.077, S.pale, [x, 0.423, z], "bowl").rod([x, 0.435, z], [x + 0.15, 0.61, z - 0.11], 0.018, S.oak);
       m.heap([x * 0.68, 0.016, z + 0.255], 0.076, 0.018, 11, [flour ? "#f3e5c8" : "#eabe67"], 0.1);

@@ -231,7 +231,7 @@ export const GOV_COMPLEXES: Record<GovComplexId, GovComplexSpec> = {
     primaryStation: "govassembly",
     secondaryStation: "govarchive",
     courtProps: [
-      { prop: "amphoraStack", label: "Tribute cacao and grain vessels" },
+      { prop: "olla", label: "Tribute jar for cacao and grain" },
       { prop: "bench", label: "Carved stone plaza dais" },
       { prop: "flowerTub", label: "Marigold ceremonial planter" },
     ],

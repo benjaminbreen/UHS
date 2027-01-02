@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { ball, block, cone, part, ring, tube, turned } from "./clay";
-import { sheet, type Weave } from "./cloth";
+import { sheet, strand, type Weave } from "./cloth";
 import { foliage } from "./leaves";
 import { hash } from "./pixels";
 
@@ -72,7 +72,8 @@ export class Maker {
   bush(at: P3, r: P3, low: Tint = "#1d6b34", high: Tint = "#7cc850", n = 90) { this.out.push(...foliage(new THREE.Vector3(...at), r, 0.2, C(low), C(high), this.seed + n, n)); return this; }
   flowers(at: P3, r: number, n: number, dyes: Tint[]) { for (let i = 0; i < n; i++) { const a = i * 2.4, k = Math.sqrt((i + 0.5) / n); this.ball([0.07, 0.05, 0.07], dyes[i % dyes.length], [at[0] + Math.cos(a) * k * r, at[1] + r * 0.62 * Math.sqrt(1 - k * k * 0.8), at[2] + Math.sin(a) * k * r], 0.35); } return this; }
   /** A mound of round things. */
-  heap(at: P3, r: number, size: number, n: number, dyes: Tint[], gloss = 0.5) { for (let i = 0; i < n; i++) { const a = i * 2.4, k = Math.sqrt((i + 0.4) / n); this.ball(size * (0.85 + this.r(i) * 0.3), dyes[Math.floor(this.r(i + 7) * dyes.length)], [at[0] + Math.cos(a) * k * r, at[1] + (1 - k * k) * r * 0.7 + size * 0.5, at[2] + Math.sin(a) * k * r], gloss); } return this; }
+  heap(at: P3, r: number, size: number, n: number, dyes: Tint[], gloss = 0.5) { for (let i = 0; i < n; i++) { const a = i * 2.4, k = Math.sqrt((i + 0.4) / n); const q = size * (0.85 + this.r(i) * 0.3), c = C(dyes[Math.floor(this.r(i + 7) * dyes.length)]);
+    this.out.push(part(ball(8, 5), c.clone().multiplyScalar(0.57), [at[0] + Math.cos(a) * k * r, at[1] + (1 - k * k) * r * 0.7 + size * 0.5, at[2] + Math.sin(a) * k * r], [0, i, 0], [q, q * (0.91 + 0.24 * this.r(91 + i)), q], gloss, c.multiplyScalar(1.32))); } return this; }
   loaf([x, y, z]: P3, s = 1, crust: Tint = "#d9964a", crumb: Tint = "#f3cf96", round = false) {
     const a = s * 0.125, b = s * (round ? 0.089 : 0.068), d = s * (round ? 0.122 : 0.092);
     this.out.push(part(ball(16, 10), C(crust).multiplyScalar(0.38), [x, y + b * 0.88, z], [0, 0, 0], [a, b, d], 0.14, C(crust).lerp(C("#ffcc70"), 0.22)));
@@ -86,16 +87,131 @@ export class Maker {
     }
     return this;
   }
-  jar(s: number, c: Tint, at: P3 = [0, 0, 0], shape: "jar" | "jug" | "bowl" | "amphora" | "bottle" | "pot" = "jar", gloss = 0.5) {
-    const p: Record<string, [number, number][]> = { jar: [[0, 0], [0.5, 0], [0.98, 0.7], [0.92, 1.2], [0.5, 1.56], [0.58, 1.72], [0.46, 1.74], [0.36, 1.5]], jug: [[0, 0], [0.5, 0], [0.82, 0.5], [0.72, 1], [0.34, 1.4], [0.42, 1.72], [0.32, 1.72], [0.24, 1.4]], bowl: [[0, 0], [0.36, 0], [0.42, 0.08], [1, 0.62], [0.92, 0.62], [0.3, 0.14], [0, 0.12]], amphora: [[0, 0], [0.12, 0], [0.7, 1], [0.74, 1.5], [0.3, 2.05], [0.24, 2.5], [0.34, 2.6], [0.2, 2.6]], bottle: [[0, 0], [0.4, 0], [0.42, 0.9], [0.14, 1.3], [0.14, 1.7], [0.19, 1.74], [0, 1.74]], pot: [[0, 0], [0.6, 0], [1, 0.4], [1, 0.8], [0.78, 1.06], [0.9, 1.16], [0.8, 1.16], [0.66, 1]] };
-    this.lathe(p[shape], C(c).multiplyScalar(0.84), at, s, gloss, C(c).multiplyScalar(1.08));
-    // Slip-painted bands round the belly, dark between two pale lines.
-    const belly = { jar: 1.12, jug: 0.86, pot: 0.72, amphora: 1.5 }[shape as string], painted = C(c).getHSL({ h: 0, s: 0, l: 0 }).l > 0.4 ? "#4a2433" : "#f3dcae", line = painted === "#f3dcae" ? "#4a2433" : "#f3dcae";
-    if (belly && s > 0.12 && this.r(91) < 0.75) { const at2 = (p[shape] as [number, number][]), wide = (y: number) => { let i = 0; while (i < at2.length - 2 && y > at2[i + 1][1]) i++; const [r0, y0] = at2[i], [r1, y1] = at2[i + 1]; return r0 + (r1 - r0) * Math.min(1, Math.max(0, (y - y0) / (y1 - y0 || 1))); }, y = belly, h = 0.2;
-      this.out.push(part(turned([[wide(y - h) * 1.012, y - h], [wide(y) * 1.012, y], [wide(y + h * 0.4) * 1.012, y + h * 0.4]], 24), painted, at, [0, 0, 0], s, gloss)); for (const q of [y - h, y + h * 0.4]) this.ring(s * wide(q) * 1.01, 0.028, line, [at[0], at[1] + s * q, at[2]], undefined, gloss); }
-    if (shape === "jug") this.ring(s * 0.34, 0.24, c, [at[0] + s * 0.62, at[1] + s * 1.1, at[2]], [0, 0, 0], gloss);
-    if (shape === "amphora") for (const q of [-1, 1]) this.ring(s * 0.3, 0.2, c, [at[0] + q * s * 0.34, at[1] + s * 2.1, at[2]], [0, 0, 0], gloss);
-    if (shape === "pot" || shape === "jar") this.out.push(part(tube(1, 1, 16), STUFF.soot, [at[0], at[1] + s * (shape === "pot" ? 0.94 : 1.56), at[2]], [0, 0, 0], [s * (shape === "pot" ? 0.62 : 0.38), 0.01, s * (shape === "pot" ? 0.62 : 0.38)], 0));
+  /** The belly, mouth and lining share a lathe. Rings of slip and the painted
+   * strokes follow its actual profile, even on a differently thrown pot. */
+  jar(s: number, c: Tint, at: P3 = [0, 0, 0], shape: "jar" | "jug" | "bowl" | "amphora" | "bottle" | "pot" = "jar", gloss = 0.5, family = "", lid?: Tint) {
+    const [x, y, z] = at, roll = this.r(91 + Math.round(x * 57 + y * 23 + z * 89));
+    const shoulder = 0.84 + roll * 0.31, neck = 0.46 + this.r(190 + Math.round(x * 45)) * 0.18;
+    type Profile = [number, number][];
+    let p: Profile;
+    let ears = 0, lower = 0, upper = 0, span = 0.25, stand = 0;
+    const grips = (n: number, lo: number, hi: number, bow: number) => { ears = n; lower = lo; upper = hi; span = bow; };
+    switch (family) {
+      case "urpu":
+        p = [[0, 0], [0.12, 0], [0.74, 0.61], [0.94, 1], [0.93, 1.33], [0.81, 1.59], [0.58, 1.77], [0.27, 1.92], [0.24, 2.3], [0.32, 2.48], [0.47, 2.57]];
+        grips(2, 0.67, 1.22, 0.27); stand = 0.43; break;
+      case "canaanite-jar":
+        p = [[0, 0], [0.12, 0], [0.5, 0.44], [0.72, 1.34], [0.78, 1.86], [0.32, 2.13], [0.22, 2.18], [0.24, 2.29]];
+        grips(2, 1.4, 1.84, 0.26); stand = 0.35; break;
+      case "egyptian-jar":
+        p = [[0, 0], [0.15, 0], [0.45, 0.3], [0.64, 0.87], [0.73, 1.44], [0.72, 1.68], [0.59, 1.98], [0.32, 2.18], [0.33, 2.3]];
+        stand = 0.41; break;
+      case "majiayao-jar":
+        p = [[0, 0], [0.38, 0], [0.83, 0.45], [1, 0.83], [0.98, 1.11], [0.81, 1.39], [0.46, 1.56], [0.43, 1.72], [0.49, 1.83]];
+        grips(2, 0.55, 0.89, 0.23); break;
+      case "onggi":
+        p = [[0, 0], [0.56, 0], [0.69, 0.12], [0.9, 0.68], [1, 1.22], [0.97, 1.55], [0.87, 1.8], [0.67, 2.02], [0.69, 2.11]];
+        break;
+      case "trade-jar":
+        p = [[0, 0], [0.57, 0], [0.62, 0.23], [0.91, 1.02], [0.96, 1.58], [0.89, 1.78], [0.41, 2.03], [0.43, 2.15]];
+        grips(4, 1.68, 1.94, 0.17); break;
+      case "stoneware-crock":
+        p = [[0, 0], [0.82, 0], [0.91, 0.08], [0.94, 1.2], [0.87, 1.33], [0.79, 1.36], [0.84, 1.45]];
+        grips(2, 0.99, 1.25, 0.19); break;
+      case "olla":
+        p = [[0, 0], [0.43, 0], [0.8, 0.17], [0.98, 0.46], [1, 0.73], [0.9, 0.97], [0.57, 1.22], [0.55, 1.33], [0.69, 1.44]];
+        grips(2, 0.82, 1.09, 0.18); break;
+      case "zir":
+        p = [[0, 0], [0.18, 0], [0.78, 0.8], [0.97, 1.45], [0.9, 1.82], [0.64, 2], [0.67, 2.1]];
+        stand = 0.43; break;
+      case "pithos":
+        p = [[0, 0], [0.45, 0], [0.72, 0.54], [0.95, 1.27], [1, 1.66], [0.95, 2], [0.65, 2.3], [0.69, 2.42]];
+        grips(4, 1.78, 2.16, 0.23); break;
+      default:
+        if (shape === "jug") {
+          p = [[0, 0], [0.42, 0], [0.7, 0.19], [0.82, 0.47], [0.77, 0.87], [0.57, shoulder + 0.18], [0.32, 1.38], [0.34, 1.64], [0.44, 1.72]];
+          grips(1, 0.76, 1.55, 0.39);
+        } else if (shape === "amphora") {
+          p = [[0, 0], [0.11, 0], [0.22, 0.29], [0.68, 1.06], [0.78, 1.46], [0.69, 1.73], [0.32, 2], [0.24, 2.13], [0.25, 2.47], [0.35, 2.6]];
+          grips(2, 1.79, 2.4, 0.28);
+        } else if (shape === "bowl") p = [[0, 0], [0.36, 0], [0.42, 0.08], [0.75, 0.22], [0.94, 0.48], [1, 0.62]];
+        else if (shape === "bottle") p = [[0, 0], [0.4, 0], [0.42, 0.89], [0.34, 1.11], [0.14, 1.3], [0.14, 1.67], [0.19, 1.74]];
+        else if (shape === "pot") p = [[0, 0], [0.56, 0], [0.9, 0.17], [1, 0.49], [0.97, 0.78], [0.76, 0.99], [0.81, 1.09], [0.88, 1.16]];
+        else p = [[0, 0], [0.49, 0], [0.72, 0.19], [0.95, 0.6], [0.99, shoulder], [0.87, 1.32], [neck - 0.07, 1.55], [neck, 1.74]];
+    }
+    const [mouth, height] = p[p.length - 1], bowl = shape === "bowl", sides = s < 0.13 ? 12 : s > 0.26 ? 24 : 16;
+    const colour = C(c).multiplyScalar(0.9 + 0.18 * roll), ink = C(family === "porcelain" || family === "stoneware-crock" ? "#21478b" : "#422533");
+    const pale = C("#f6dfab"), pattern = colour.getHSL({ h: 0, s: 0, l: 0 }).l > 0.32 ? ink : pale;
+    const radius = (h: number) => {
+      let i = 1;
+      while (i < p.length - 1 && p[i][1] < h) i++;
+      const [a, lo] = p[i - 1], [b, hi] = p[i];
+      return a + (b - a) * Math.min(1, Math.max(0, (h - lo) / (hi - lo || 1)));
+    };
+    const lip = Math.min(0.077, mouth * 0.27);
+    const inner: Profile = bowl ? [[0.93, 0.63], [0.78, 0.36], [0.42, 0.16], [0, 0.13]]
+      : [[mouth - lip, height + 0.014], [mouth - lip * 1.4, height - 0.061], [radius(height - 0.17) - lip, height - 0.17], [0, height - 0.21]];
+    const profile: Profile = [...p, ...inner];
+    const clay = part(turned(profile, sides), colour, at, [0, 0, 0], s, gloss);
+    const { color, position } = clay.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const j = i % profile.length, v = profile[j][1] / height;
+      const shade = j < p.length ? 0.51 + v * 0.72 : bowl ? 0.58 + v * 0.61 : [1.17, 0.52, 0.085, 0.032][j - p.length];
+      const foot = family === "trade-jar" && j < 3, scorch = family === "olla" || family === "earthen-pot";
+      const k = shade * (scorch ? 0.81 + 0.24 * Math.sin(3 * (position.getX(i) - x) / s + 4 * v) : 1);
+      const dye = foot ? C("#d3a575") : colour;
+      color.setXYZ(i, dye.r * k, dye.g * k, dye.b * k);
+    }
+    this.out.push(clay);
+    const band = (h: number, width: number, dye: Tint, lift = 0.009) => {
+      const bottom = h - width * 0.5, top = h + width * 0.5;
+      const points: Profile = [[radius(bottom), bottom], ...p.filter(([, q]) => q > bottom && q < top), [radius(top), top]];
+      this.lathe(points.map(([r, q]) => [r + lift, q]), dye, at, s, gloss, undefined, sides);
+    };
+    if (family === "urpu" || family === "majiayao-jar") {
+      const spiral = family === "majiayao-jar", centre = spiral ? 1.16 : 1.27;
+      for (const v of [-1, 1]) band(centre + v * 0.311, 0.063, ink);
+      if (!spiral) {
+        band(2.24, 0.37, "#9d3830");
+        this.drum(s * 0.1, s * 0.17, colour, [x, y + 1.7 * s, z + 0.68 * s], { rot: [1.12, 0, 0], sides: 7 });
+      }
+      // Ribbons of paint on the shoulder, in local angle and height.
+      for (let i = 0; i < (spiral ? 7 : 9); i++) {
+        const mark = sheet(spiral ? 22 : 8, 1, (u, v, out) => {
+          const t = u * Math.PI * (spiral ? 3.24 : 2), k = (spiral ? 0.032 + u * 0.209 : 0.2 / (Math.abs(Math.cos(t)) + Math.abs(Math.sin(t)))) + (v - 0.5) * 0.079;
+          const az = i * Math.PI * 2 / (spiral ? 7 : 9) + Math.cos(t) * k * 1.37, h = centre + Math.sin(t) * k, r = radius(h) + 0.022;
+          out.set(x + Math.sin(az) * r * s, y + h * s, z + Math.cos(az) * r * s);
+        }, spiral ? ink : pale, { gloss });
+        this.out.push(mark.deleteAttribute("ink").deleteAttribute("weave"));
+      }
+    } else if (family === "pithos") {
+      for (const h of [0.6, 1.27, 1.65]) band(h, 0.085, colour.clone().multiplyScalar(1.27), 0.032);
+    } else if (family === "onggi" || family === "trade-jar") {
+      for (const h of [1.41, 1.52]) band(h, 0.046, colour.clone().multiplyScalar(1.72), 0.016);
+    } else if (family === "porcelain" || family === "stoneware-crock" || family === "andean") {
+      const trim = family === "andean" ? ink : C("#254793");
+      band(height * 0.64, height * 0.112, trim);
+      for (const h of [0.52, 0.95]) band(height * h, height * 0.033, trim);
+    } else if (!family.match(/olla|canaanite|egyptian|zir|cooking|metal|earthen/) && roll < 0.71 && s >= 0.11 && shape !== "bottle") {
+      band(height * 0.69, height * 0.104, pattern);
+      band(height * 0.78, height * 0.036, pattern === ink ? pale : ink);
+    }
+    if (stand) this.lathe([[stand, 0], [stand + 0.042, 0.094], [stand, 0.18], [stand - 0.074, 0.18], [stand - 0.11, 0]], STUFF.rope, at, s, 0.15, STUFF.pale, 14);
+    for (let i = 0; i < ears; i++) {
+      const az = Math.PI / 2 + Math.PI * 2 * i / ears, a = radius(lower), b = radius(upper);
+      const loop = strand(9, 6, (t, l) => {
+        const rad = (a + (b - a) * t + span * Math.sin(t * Math.PI) - 0.035) * s;
+        l.p.set(x + Math.sin(az) * rad, y + s * (lower + (upper - lower) * t), z + Math.cos(az) * rad);
+        l.o.set(-Math.cos(az), 0, Math.sin(az)); l.w = s * 0.071; l.h = s * (family === "urpu" ? 0.135 : 0.087);
+      }, colour, { gloss });
+      this.out.push(loop.deleteAttribute("ink").deleteAttribute("weave"));
+    }
+    if (lid) {
+      const cap: Profile = family === "onggi" ? [[1.16, 0], [1.05, 0.22], [0.68, 0.4], [0.61, 0.46], [0.54, 0.46], [0.49, 0.37], [0, 0.37]]
+        : family === "egyptian-jar" ? [[1.06, -0.04], [1, 0.34], [0.25, 1.1], [0, 1.16]]
+        : [[1.12, 0], [1.08, 0.14], [0.29, 0.29], [0.23, 0.43], [0, 0.43]];
+      this.lathe(cap, lid, [x, y + s * (height - 0.016), z], s * mouth, gloss, C(lid).multiplyScalar(1.25), sides);
+    }
     return this;
   }
   /** Cloth hung over an edge, facing the front, in soft folds with a border at its foot. */
@@ -110,14 +226,24 @@ export class Maker {
       sheet(16, 1, (u, v, out) => hang(u, 0.89 + v * 0.11, out, 0.008), C(edge), { gloss: 0.1, weave: { kind: "diamond", u: Math.round(w * 9), v: 1, ink: C(c).multiplyScalar(0.7) } }));
     return this;
   }
-  sack(s: number, c: Tint, [x, y, z]: P3 = [0, 0, 0], open?: Tint) {
+  sack(s: number, c: Tint, [x, y, z]: P3 = [0, 0, 0], open?: Tint, stripe?: Tint) {
     const seam = C(c).multiplyScalar(0.66), fold = C(c).multiplyScalar(1.12);
-    this.lathe([[0, 0], [0.76, 0], [0.98, 0.23], [0.99, 0.6], [0.9, 1.06], [0.86, 1.14], [0.89, 1.19], [0.75, 1.46]], seam, [x, y, z], [s, s, s * 0.9], 0.04, c, 14);
+    const lean = this.r(24 + Math.round(x * 38 + y * 17)) - 0.5;
+    const cloth = sheet(28, 10, (u, v, out) => {
+      const a = u * 2 * Math.PI, pleat = Math.sin(a * 8 + 2 * v + 3 * lean);
+      const r = s * (0.75 + 0.247 * Math.sin(Math.PI * v) ** 0.58 + pleat * (0.024 + 0.05 * (1 - v) ** 4));
+      out.set(x + Math.sin(a) * r + lean * s * Math.sin(Math.PI * v) * 0.21, y + 1.46 * s * (1 - v), z + r * 0.9 * Math.cos(a));
+    }, (u, v) => {
+      const t = Math.abs(u - Math.round(u)), band = Math.abs(t - 0.147) < 0.025 || Math.abs(t - 0.356) < 0.025;
+      return C(band && stripe ? stripe : c).multiplyScalar((1.15 - v * v * 0.56) * (0.94 + 0.16 * Math.sin(16 * Math.PI * u + 2 * v + 3 * lean)));
+    }, { closed: true, gloss: 0.04 });
+    this.out.push(cloth.deleteAttribute("ink").deleteAttribute("weave"));
+    this.drum(0.735 * s, s * 0.04, seam, [x, y, z], { sides: 12, gloss: 0.04 });
     if (open) {
-      this.lathe([[0.73, 1.4], [0.83, 1.49], [0.83, 1.63], [0.77, 1.72], [0.65, 1.72], [0.6, 1.4]], c, [x, y, z], [s, s, s * 0.9], 0.05, fold, 14)
+      this.lathe([[0.81, 1.39], [0.83, 1.49], [0.83, 1.63], [0.77, 1.72], [0.65, 1.72], [0.6, 1.4]], c, [x, y, z], [s, s, s * 0.9], 0.05, fold, 14)
         .ball([s * 0.69, s * 0.25, s * 0.62], open, [x, y + s * 1.56, z], 0.07);
     } else {
-      this.lathe([[0.76, 1.45], [0.56, 1.63], [0.2, 1.78], [0.36, 2.04], [0.31, 2.1], [0.07, 1.85]], c, [x, y, z], s, 0.04, fold, 11)
+      this.lathe([[0.81, 1.408], [0.76, 1.471], [0.56, 1.63], [0.2, 1.78], [0.36, 2.04], [0.31, 2.1], [0.07, 1.85]], c, [x, y, z], [s, s, s * 0.9], 0.04, fold, 14)
         .ring(s * 0.24, 0.31, STUFF.dark, [x, y + s * 1.78, z], undefined, 0.09);
       if (s > 0.17) this.rod([x, y + 1.8 * s, z + 0.21 * s], [x + s * 0.34, y + 1.5 * s, z + 0.64 * s], s * 0.044, STUFF.rope);
     }
@@ -125,18 +251,45 @@ export class Maker {
   }
   basket(r: number, h: number, c: Tint, [x, y, z]: P3 = [0, 0, 0], fill?: Tint[]) {
     // A plaited shell, doubled back over the lip. The reed alternates over and under the stakes.
-    const wall = sheet(24, 8, (u, v, out) => {
-      const turn = u * Math.PI * 2, plait = Math.cos(turn * 12) * Math.cos(v * Math.PI * 8);
-      const rad = r * (0.97 - 0.25 * v ** 1.5 + plait * 0.033);
+    const flare = 0.13 + this.r(9 + Math.round(x * 22)) * 0.24, dyed = this.r(33) < 0.52;
+    const wall = sheet(28, 10, (u, v, out) => {
+      const turn = u * Math.PI * 2, plait = Math.cos(turn * 7) * Math.cos(v * Math.PI * 5);
+      const rad = r * (0.97 - flare * v ** 1.5 + plait * 0.037);
       out.set(x + Math.sin(turn) * rad, y + h * (1 - v), z + Math.cos(turn) * rad);
-    }, (u, v) => C(c).multiplyScalar(1 - 0.4 * v + 0.18 * Math.cos(24 * u * Math.PI) * Math.cos(v * 8 * Math.PI)), { closed: true, gloss: 0.12 });
+    }, (u, v) => {
+      const braid = Math.cos(u * 14 * Math.PI) * Math.cos(v * 5 * Math.PI);
+      const band = Math.abs(v - 0.5 - braid * 0.09) < 0.078;
+      return C(c).lerp(C("#722b23"), dyed && band ? 0.72 : 0).multiplyScalar(1.03 - 0.42 * v + 0.28 * braid + 0.11 * Math.cos(10 * Math.PI * v));
+    }, { closed: true, gloss: 0.12 });
     this.out.push(wall.deleteAttribute("weave").deleteAttribute("ink"));
     this.lathe([[0.94, 0.87], [1.03, 0.92], [1.03, 0.99], [0.96, 1.04], [0.88, 1], [0.81, 0.67], [0, 0.64]], C(c).multiplyScalar(0.28), [x, y, z], [r, h, r], 0.1, C(c).multiplyScalar(1.18));
     if (fill) this.heap([x, y + h * 0.72, z], r * 0.7, r * 0.3, 9, fill);
     return this;
   }
   crate(w: number, h: number, d: number, c: Tint, at: P3 = [0, 0, 0], open?: Tint[]) { const [x, y, z] = at, e = C(c).multiplyScalar(0.72); this.box(w, h, d, C(c).multiplyScalar(0.9), [x, y + h / 2, z], { round: 0.04, top: c }); for (const a of [-1, 1]) for (const b of [-1, 1]) this.box(0.07, h * 1.02, 0.07, e, [x + a * (w / 2 - 0.02), y + h / 2, z + b * (d / 2 - 0.02)]); for (const s of [0.12, 0.5, 0.88]) for (const b of [-1, 1]) this.box(w * 1.02, h * 0.2, 0.03, C(c).multiplyScalar(1.02 + s * 0.1), [x, y + h * s, z + b * (d / 2 + 0.004)], { round: 0.2 }); if (open) this.box(w * 0.86, 0.02, d * 0.86, STUFF.soot, [x, y + h + 0.004, z], { gloss: 0 }).heap([x, y + h - 0.04, z], Math.min(w, d) * 0.4, Math.min(w, d) * 0.15, 11, open); return this; }
-  barrel(r: number, h: number, c: Tint, at: P3 = [0, 0, 0], hoop: Tint = STUFF.iron) { this.lathe([[0, 0], [r * 0.8, 0], [r, h * 0.5], [r * 0.8, h], [r * 0.72, h], [r * 0.7, h - 0.04], [0, h - 0.04]], C(c).multiplyScalar(0.84), at, 1, 0.3, C(c).multiplyScalar(1.1)); for (const k of [0.1, 0.32, 0.68, 0.9]) this.ring(r * (1.012 - 0.72 * (k - 0.5) ** 2), 0.05, hoop, [at[0], at[1] + h * k, at[2]], undefined, 0.75); return this; }
+  /** Coopered staves, a recessed head and hoops that sit flush on the curve. */
+  barrel(r: number, h: number, c: Tint, [x, y, z]: P3 = [0, 0, 0], hoop: Tint = STUFF.iron, taru = false, open = false) {
+    const stops = taru ? 3 : 6, n = 12 + 2 * Math.floor(3 * this.r(8)), edge = taru ? 1 : 0.808;
+    const radius = (v: number) => r * (taru ? 1 - 0.145 * v : 1 - 0.192 * (2 * v - 1) ** 2);
+    for (let i = 0; i < n; i++) {
+      const shade = C(c).multiplyScalar(0.85 + 0.31 * this.r(i + 12));
+      const plank = sheet(2, stops, (u, v, out) => {
+        const a = Math.PI * 2 * (i + u) / n, w = radius(v) * (u === 0.5 ? 1.012 : 0.991);
+        out.set(x + w * Math.sin(a), y + h * (1 - v), z + w * Math.cos(a));
+      }, (u, v) => shade.clone().multiplyScalar((1 - v * 0.3) * (u === 0.5 ? 1.09 : 0.82)), { gloss: 0.22 });
+      this.out.push(plank.deleteAttribute("ink").deleteAttribute("weave"));
+    }
+    this.lathe([[edge * 0.898, 0.55], [edge * 0.988, 0.98], [edge, 1], [edge - 0.088, 1], [edge - 0.088, open ? 0.62 : 0.946], [0, open ? 0.59 : 0.946]], C(c).multiplyScalar(open ? 0.06 : 0.81), [x, y, z], [r, h, r], 0.16, C(c).multiplyScalar(1.26), 2 * n);
+    for (const v of taru ? [0.14, 0.22, 0.77, 0.85] : [0.079, 0.318, 0.682, 0.92]) {
+      const h0 = taru ? 0.032 : 0.028;
+      this.lathe([[-h0, 0], [-h0, 0.022], [h0, 0.022], [h0, 0]].map(([k, l]) => [radius(v - k) + (l + 0.008) * r, h * (1 - v + k)]), hoop, [x, y, z], 1, taru ? 0.1 : 0.68, C(hoop).multiplyScalar(1.54), 20);
+    }
+    if (!open) for (const a of [-1, 1]) {
+      this.box(r * edge * 1.205, 0.008, r * 0.023, STUFF.dark, [x, y + h * 0.947, z + a * r * 0.326], {round:0});
+      if (taru) this.box(r * 1.44, h * 0.082, r * 0.137, STUFF.pale, [x, y + h * 0.998, z + a * r * 0.379]);
+    }
+    return this;
+  }
   wheel(r: number, at: P3, n = 10, c: Tint = STUFF.oak, turn = 0) { this.ring(r * 0.96, 0.08, STUFF.iron, at, [0, turn, 0], 0.5).ring(r * 0.86, 0.13, c, at, [0, turn, 0], 0.3); const x = Math.cos(turn), z = -Math.sin(turn); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, q = (k: number): P3 => [at[0] + Math.cos(a) * r * k * x, at[1] + Math.sin(a) * r * k, at[2] + Math.cos(a) * r * k * z]; this.rod(q(0.1), q(0.86), r * 0.055 + 0.008, c); } this.ball([0.07, 0.07, 0.07], STUFF.dark, at); return this; }
   /** Bricks or stones laid round a ring. */
   kerb(r: number, n: number, w: number, h: number, c: Tint, at: P3 = [0, 0, 0]) { for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; this.box(((Math.PI * 2 * r) / n) * 0.94, h, w, C(c).multiplyScalar(0.86 + this.r(i) * 0.26), [at[0] + Math.cos(a) * r, at[1] + h / 2, at[2] + Math.sin(a) * r], { rot: [0, -a + Math.PI / 2, 0], round: 0.34, gloss: 0.15 }); } return this; }

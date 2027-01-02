@@ -5171,11 +5171,18 @@ export class Engine {
       indoorStore.pos = { x: room.store.x, y: room.store.y, space };
     }
     // A room met again, from a save or a second engine, keeps the furniture it has.
-    if (!this.state.objects.some((o) => o.id.startsWith(`${space}-room-`)))
-      for (const f of room.furniture) {
+    const furniturePrefix = `${space}-room-`;
+    const installed = this.state.objects.filter(o => o.id.startsWith(furniturePrefix));
+    if (installed.length) {
+      for (const o of installed) {
+        const q = room.props[Number(o.id.slice(furniturePrefix.length))];
+        if (q && o.prop && !o.prop.startsWith("room-")) q.containerFamily = propDefs[o.prop]?.family;
+      }
+    } else for (const f of room.furniture) {
         const key = regionalContainer(s,f.def,random(this.state.manifest.seed,"room-container",space,f.propId)) ?? f.def;
         const def = propDefs[key];
         const q = room.props[f.propId];
+        if (q && key !== f.def) q.containerFamily = def.family;
         const rp = room.plan.rooms[q?.room ?? 0] ?? room.params;
         const init = initialRoomPropState(key, q, room, this.state.clock, this.state.manifest.seed, (id) => !!this.item(id), this.complex.rain());
         this.state.objects.push({

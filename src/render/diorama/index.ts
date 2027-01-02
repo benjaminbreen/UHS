@@ -619,7 +619,7 @@ export class Diorama {
       yield* strew(near, cx, cz, beach);
       beach.flush(group);
       if (wall) { const press = new Press(); for (const p of wall) wallPiece(press, p, elevation(w.topography!, p.x + 0.5, p.y + 0.5)); press.flush(group); }
-      for (const r of rest) { yield; const m = this.model3d(r.sprite); m.position.set(r.x, surfaceHeight(near, r.x, r.z), r.z); group.add(m); }
+      for (const r of rest) { yield; const m = this.model3d(r.sprite, `${r.x},${r.z}`); m.position.set(r.x, surfaceHeight(near, r.x, r.z), r.z); group.add(m); }
       const old = this.chunks.get(key);
       if (old) disposeChunk(old.group);
       this.world.add(group);
@@ -640,7 +640,10 @@ export class Diorama {
     return best;
   }
   private *raise({ b }: { b: Place }) {
-    const topo = this.st.runtime.engine.world.topography, g = yield* house(b);
+    const e = this.st.runtime.engine, { pack, topography: topo, geography } = e.world;
+    const local = geography?.packAt(b.entrance.x, b.entrance.y)?.setting ?? pack.setting;
+    const setting = { year: pack.year, lat: local?.lat, lon: local?.lon, seed: e.state.manifest.seed };
+    const g = yield* house(b, setting);
     g.position.y = topo ? elevation(topo, b.x + b.w / 2, b.y + b.h + 0.4) : 0;
     for (const p of g.userData.lamps as THREE.Vector3[]) p.add(g.position);
     g.userData.tall = new THREE.Box3().setFromObject(g).max.y - g.position.y;
@@ -648,7 +651,7 @@ export class Diorama {
     this.world.add(g);
     // Dressed once it stands, since the greenery feels for its walls.
     if (!topo) return;
-    const { site } = siteOf(b), c = topo(Math.floor(b.x + b.w / 2), b.y + b.h) ?? topo(b.x, b.y), turf = turfColour(c, this.st.season), at = new THREE.Vector3(); g.updateMatrixWorld(true);
+    const { site } = siteOf(b, setting), c = topo(Math.floor(b.x + b.w / 2), b.y + b.h) ?? topo(b.x, b.y), turf = turfColour(c, this.st.season), at = new THREE.Vector3(); g.updateMatrixWorld(true);
     const green = yield* garland(g, { ecology: c?.habitat?.ecology ?? "", season: this.st.season, year: this.st.runtime.engine.world.pack.year, seed: seedOf(b.id) % 9973, W: site.W, D: site.D, door: site.door, storeys: site.storeys, roofing: site.roofing, turf: new THREE.Color(turf[0], turf[1] * 1.05, turf[2] * 0.95),
       ground: (x, z) => { g.localToWorld(at.set(x, 0, z)); const lie = layAt(topo, at.x, at.z), cell = topo(Math.floor(at.x), Math.floor(at.z)); return !cell || cell.surface === "water" ? undefined : { y: surfaceHeight(topo, at.x, at.z) - g.position.y, soft: lie[1] < 0.5 }; } });
     if (this.homes.get(b.id) === g) g.add(green);
@@ -666,8 +669,8 @@ export class Diorama {
     for (const [key, c] of this.chunks) { const [cx, cz] = key.split(",").map(Number); if (Math.hypot((cx + 0.5) * CHUNK - cam.x, (cz + 0.5) * CHUNK - cam.z) > across + CHUNK * 3) { disposeChunk(c.group); this.chunks.delete(key); } }
     for (const [id, g] of this.homes) if (g.position.distanceTo(cam) > this.span.reach * 1.5 + 24) { this.world.remove(g); this.homes.delete(id); }
   }
-  private model3d(sprite: string) {
-    return modelGroup(thing(sprite, this.pixels(sprite)));
+  private model3d(sprite: string, id: string) {
+    return modelGroup(thing(sprite, this.pixels(sprite), `${this.st.runtime.engine.state.manifest.seed}:${id}`));
   }
   /** `WorldScene.headOf`, in this picture. */
   private headOf = (id: string) => {
@@ -785,7 +788,7 @@ export class Diorama {
       if (!set || set.name !== name) {
         if (performance.now() > this.budget) { if (set) set.seen = this.tick; continue; }
         if (set) this.world.remove(set.group);
-        const group = this.model3d(name);
+        const group = this.model3d(name, id);
         set = { group, name, x: NaN, y: NaN, light: group.userData.light, seen: 0, tall: (this.pixels(name)?.h ?? 0) / 20, at: new THREE.Vector3(), rock: { x: 0, z: 0, vx: 0, vz: 0 }, flames: group.children.filter((m) => { const g = m as THREE.Mesh; if (!(g.material instanceof THREE.MeshBasicMaterial)) return false; g.geometry.computeBoundingBox(); g.userData.foot = g.geometry.boundingBox!.min.y; return true; }), hangs: /wallsign|shop-sign|lantern|bell$|hanging|wind-?chime/.test(name), firm: /well|statue|fountain|kiln|oven|anvil|altar|stone|rock|obelisk|stele|tomb|grave|monument|pillar|bed|wall/.test(name) };
         this.sets.set(id, set);
         this.world.add(group);

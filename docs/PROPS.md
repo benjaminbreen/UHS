@@ -215,6 +215,21 @@ and place. Where the plan is bulk storage (a grain-sack pile, a crate stack,
 a vat, a barrel) the grain bin, hamper, taru, Andean sack and cloth bale come
 as their large fixed versions; elsewhere they are the small portable ones.
 
+Room jars and sacks receive the storage family selected for the actual
+object. When a saved interior loads, the renderer recovers that family from
+the object. Household kits reserve the pithos model for settled parts of
+the Mediterranean and adjoining areas. Repeated 3D props such as benches
+and work tables use the object ID and world seed to share up to three models
+per sprite. A moved object keeps its finish.
+
+The painted profiles draw on the Met's [Majiayao jar](https://www.metmuseum.org/art/collection/search/44422)
+and [Inka urpu](https://www.metmuseum.org/art/collection/search/313287).
+The models interpret the shape and ornament. Well geometry follows the
+dated choices in `content/props/wells.ts`, including the [brick lining at
+Mohenjo-daro](https://www.harappa.com/indus6/wellindus76.html). The
+[tsukubai](https://projects.mcah.columbia.edu/jaanus/record/tsukubai)
+variant has a low stone basin and bamboo spout.
+
 ### Market stalls
 
 A seller arrives carrying a bundle, unpacks wares onto the trestle, sells from the counter inventory and packs the unsold stock when leaving. An unused pitch shows its tied cover.

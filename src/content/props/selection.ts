@@ -142,8 +142,12 @@ export function propKit(pack: Pack): PropKit {
   if (pottery) {
     contexts.household.push("pot", "jar", "bowl");
     contexts.yard.push("jug", "pot", "flask");
-    // A sunken vat is a settled household's year of storage, not a camp's.
-    if (year >= -3999 && pack.setting?.settlement !== "camp")
+    // This sprite is a pithos. The regional stores below cover sacks, tubs,
+    // baskets, grain bins, ollas and urpus outside its main range.
+    const inlandSea = !pack.setting || (pack.setting.lon >= -10 && pack.setting.lon <= 50
+      && pack.setting.lat >= 25 && pack.setting.lat <= 46);
+    if (inlandSea && ["european", "north-african-west-asian"].includes(culture)
+        && year >= -3999 && year < 1900 && pack.setting?.settlement !== "camp")
       contexts.household.push("vat");
     contexts.work.push("grinder");
     if (year >= -6999) contexts.water = ["well"];
