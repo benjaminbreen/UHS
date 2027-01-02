@@ -206,10 +206,32 @@ after drawing. Static portraits use a fixed time.
 
 House styles use the plot's function and wealth, the world year and the
 regional setting at the entrance. The mesh cache distinguishes date, location,
-plot dimensions, doorway, washing and fittings. A world seed and plot position
-select one of three sets of fittings for each ordinary house. Front windows
+plot dimensions, doorway, washing, fittings and displayed wares. A world
+seed and plot position select one of three sets of fittings for each
+ordinary house, including courtyard houses. Their main terrace carries
+the laundry and roof furniture. The [Beijing courtyard](https://english.beijing.gov.cn/specials/beijingmagazine/list/202405/P020240528601298485240.pdf#page=23)
+uses a lower street wall with a roofed entrance. Front windows
 fit into the spans left on either side of the entrance. Wall textures keep
 their courses across bays and storeys. The horizontal offset varies by house.
+
+The counter reads the place's `shopKind` when one is assigned. A store
+that serves several trades under the same sprite also uses its place name
+to choose cargo or equipment. Those names are part of its mesh key.
+The [Glodok street fronts](https://ejournal2.undip.ac.id/index.php/jadu/article/download/16338/9167#page=4)
+and [Singapore shophouses](https://www.ura.gov.sg/conservation/conservation-resources/understanding-the-shophouse/)
+inform the recessed walks, tile borders, shutters and later plasterwork.
+The three shophouse looks follow the settlement's street types, so a
+surviving earlier building keeps its earlier roof.
+
+The roof kit distinguishes [Roman tile courses](https://www.londonmuseum.org.uk/collections/v/object-286418/roof-tile-tegula/),
+[stone-weighted boards](https://www.aisf.or.jp/~jaanus/deta/i/ishiokiitabuki.htm)
+and the steep slate and shallow metal slopes of a
+[Paris mansard](https://pcilab-new.huma-num.fr/fiche-d-inventaire/fiche/463-les-savoir-faire-du-couvreur-zingueur-parisien).
+Dormers sit on the steep pitch. Workshop yards and landmarks use
+regional models, including [Andean store rows](https://haubooks.org/wp-content/uploads/2019/12/Murra-Reciprocity-and-Redistribution-in-Andean-Civilizations.pdf#page=76),
+[a Sogdian sanctuary](https://sogdians.si.edu/sidebars/the-city-of-panjikent-and-sogdian-town-planning/)
+and [Sahelian earth towers](https://whc.unesco.org/uploads/activities/documents/activity-21-20.pdf#page=41).
+The plans and small objects in these scenes are interpretations.
 
 [Kyoto's town houses](https://kyoto-machisen.jp/machiya-vision/2020/?lang=ja)
 inform the timber screens and shop fronts. The [Inka building

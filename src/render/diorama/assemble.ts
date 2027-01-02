@@ -8,7 +8,7 @@ import { sheet } from "./cloth";
 import { dome, roof, type RoofStyle } from "./roofs";
 
 /** The ground a building has, its front toward +z and the middle of the plot at the origin. */
-export type Site = { year?: number; lat?: number; lon?: number; W: number; D: number; /** Where along the front the way in is. */ door: number; storeys: number; /** row, shop, tall, hall and so on, where the town asked for one. */ role: string; use?: string; wealth?: number; family: string; wall: string; roofing: string; label: string };
+export type Site = { year?: number; lat?: number; lon?: number; W: number; D: number; /** Where along the front the way in is. */ door: number; storeys: number; /** row, shop, tall, hall and so on, where the town asked for one. */ role: string; use?: string; wares?: "bread" | "meat" | "cloth" | "tools" | "books" | "fish" | "grocery" | "vessels"; wealth?: number; family: string; wall: string; roofing: string; label: string };
 export type Flat = { edge: "plain" | "crenel" | "stepped" | "cornice" | "balustrade" | "rounded"; tone?: string; beams?: string; tall?: number; clutter?: ("hatch" | "windcatcher" | "awning" | "shade" | "water" | "pots" | "dome" | "tank" | "ladder" | "room" | "plant" | "vent")[] };
 export type Style = {
   wall: Finish; tone: string; /** A different ground floor, or a different upper one. */ lower?: [Finish, string]; upper?: [Finish, string];
@@ -19,6 +19,7 @@ export type Style = {
   roof: RoofStyle | Flat; /** How high thatch is cut over the door, and half as high over windows. */ brow?: number; storey?: number; loft?: number; jetty?: number; batter?: boolean;
   win: WindowStyle; low?: WindowStyle; winW?: number; winH?: number; gap?: number; joint: Joinery; box?: string;
   door: DoorStyle; doorW?: number; doorH?: number; cloth?: string; lamp?: boolean;
+  walkway?: "timber" | "stucco" | "deco";
   porch?: "gable" | "canopy" | "portico" | "arcade"; veranda?: number; balcony?: "iron" | "wood" | "stone"; dormers?: number; stack?: ["brick" | "stone" | "plaster" | "mud", number]; wings?: boolean; stilts?: number; shop?: [string, string]; gable?: "step" | "bell" | "neck"; /** Mud buttresses with rounded heads, and the poles left in the wall to climb by. */ pins?: boolean; /** A stepped crown over the door, ribbed in this colour. */ fin?: string; paint?: string[];
 };
 const flat = (r: RoofStyle | Flat): r is Flat => "edge" in r;
@@ -58,7 +59,9 @@ export function terrace(w: Works, b: Box, y: number, r: Flat, wall: [Finish, str
     const dx = W / 2 - a - 0.24, dz = D / 2 - d - 0.24;
     if (dx < 0 || dz < 0) return;
     for (let i = 0; i < 10; i++) {
-      const x = xm + dx * (i < 4 ? (i % 2 ? -1 : 1) : w.r(n + i, 81) * 2 - 1), z = zm + dz * (i < 4 ? (i < 2 ? -1 : 1) : w.r(n + i, 82) * 2 - 1);
+      const corner = (i + Math.floor(w.r(n, 83) * 4)) % 4;
+      const x = xm + dx * (i < 4 ? (corner % 2 ? -1 : 1) : w.r(n + i, 81) * 2 - 1);
+      const z = zm + dz * (i < 4 ? (corner < 2 ? -1 : 1) : w.r(n + i, 82) * 2 - 1);
       if (occupied.some(q => x + a > q.x0 && x - a < q.x1 && z + d > q.z0 && z - d < q.z1)) continue;
       reserve(x, z, a, d);
       return { x, z };
@@ -85,7 +88,13 @@ export function terrace(w: Works, b: Box, y: number, r: Flat, wall: [Finish, str
     if (!at) continue;
     const { x, z } = at;
     if (k === "hatch") { w.box(0.9, 0.5, 0.8, b.x0 + 0.8, y + 0.24, b.z0 + 0.8, dim(tone, 0.8), { top: tone }); w.box(0.62, 0.06, 0.52, b.x0 + 0.8, y + 0.52, b.z0 + 0.8, wood); }
-    else if (k === "ladder") { for (const s of [-0.2, 0.2]) w.rod(v(x + s, y - 0.1, b.z1 + 0.65), v(x + s, y + 0.75, b.z1 - 0.12), 0.035, wood, { sides: 6 }); for (let i = 0; i < 3; i++) w.rod(v(x - 0.2, y + 0.1 + i * 0.22, b.z1 + 0.46 - i * 0.2), v(x + 0.2, y + 0.1 + i * 0.22, b.z1 + 0.46 - i * 0.2), 0.026, wood, { sides: 6 }); }
+    else if (k === "ladder") {
+      // Lean against the parapet from ground level, clear of the centre doorway.
+      const u = xm + (w.r(79) < 0.5 ? -1 : 1) * Math.max(0, W / 2 - 0.67);
+      const point = (e: number, h: number) => v(u + e * 0.21, h, b.z1 + 0.78 - 0.69 * h / Math.max(y, 0.3));
+      for (const e of [-1, 1]) w.rod(point(e, 0), point(e, y + 0.87), 0.044, wood, { sides: 7 });
+      for (let h = 0.25; h < y + 0.56; h += 0.28) w.rod(point(-1, h), point(1, h), 0.031, wood, { sides: 6 });
+    }
     else if (k === "pots") {
       const m = new Maker(w.seed);
       m.jar(0.22, "#b65d37", [x - 0.21, y, z - 0.16]).jar(0.17, "#db9257", [x + 0.19, y, z - 0.1], "jug");
@@ -129,17 +138,27 @@ export function terrace(w: Works, b: Box, y: number, r: Flat, wall: [Finish, str
     else if (k === "dome") dome(w, xm, y - 0.05, zm - D * 0.1, Math.min(W, D) * 0.27, Math.min(W, D) * 0.27, { finish: "plaster", tones: [tone, C(tone).lerp(C("#ffffff"), 0.2).getStyle()], line: (t) => Math.sqrt(Math.max(0, 1 - t * t)) });
     else if (k === "tank") { const tx = b.x1 - 0.9, tz = b.z0 + 0.9; for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) w.rod(v(tx + sx * 0.34, y, tz + sz * 0.34), v(tx + sx * 0.3, y + 0.7, tz + sz * 0.3), 0.04, "#4a4442", { sides: 6 }); w.add(part(tube(0.94, 1, 16), "#7a5236", [tx, y + 1.15, tz], [0, 0, 0], [0.5, 0.95, 0.5], 0.2, "#a5764e"), part(cone(16), "#5a4a42", [tx, y + 1.8, tz], [0, 0, 0], [0.58, 0.4, 0.58], 0.2)); for (const q of [0.85, 1.15, 1.45]) w.add(part(ring(0.05, 18), "#3a3432", [tx, y + q, tz], [Math.PI / 2, 0, 0], 0.51, 0.4)); }
     else if (k === "room") { const g = room, f = faces(g, y, y + 1.6); for (const q of Object.values(f)) walling(w, q, wall[0], wall[1], { foot: false }); door3(w, f.front, f.front.long / 2, y + 0.02, "open", { frame: wood }, { W: 0.7, H: 1.3 }); terrace(w, g, y + 1.6, { edge: r.edge === "cornice" ? "plain" : r.edge, tone: r.tone, tall: 0.24 }, wall, wood); }
-    else if (k === "plant") for (let i = 0; i < 3; i++) { w.box(0.42, 0.3, 0.42, x + (i - 1) * 0.52, y + 0.15, z, "#9a5b3a"); w.add(part(ball(10, 8), ["#3f8a45", "#5aa64c", "#2f7a42"][i], [x + (i - 1) * 0.52, y + 0.5, z], [0, 0, 0], [0.27, 0.3, 0.27], 0.3, "#8fd05c")); }
+    else if (k === "plant") {
+      const m = new Maker(w.seed);
+      for (let i = 0; i < 3; i++) {
+        const u = x + (i - 1) * 0.52;
+        m.jar(0.178, ["#a6593b", "#507676", "#b17140"][i], [u, y, z], "pot")
+          .bush([u, y + 0.41, z], [0.24, 0.22 + w.r(i, 34) * 0.16, 0.23], "#3b743e", "#9cb84a", 17);
+      }
+      w.add(...m.out);
+    }
     else { w.box(0.66, 0.42, 0.5, x, y + 0.22, z, "#a9aeb2", { top: "#d6dadd" }); w.add(part(ring(0.12, 14), "#5a6066", [x, y + 0.22, z + 0.26], [0, 0, 0], 0.16, 0.4)); }
   }
 }
 /** One block of building: walls, floors, openings and roof. */
-export function mass(w: Works, s: Style, b0: Box, o: { storeys: number; door?: number; y?: number; roof?: RoofStyle | Flat | false; blind?: ("front" | "back" | "left" | "right")[]; role?: string; quiet?: boolean }) {
-  let b = b0, y = o.y ?? 0; const n = o.storeys, r = o.roof === undefined ? s.roof : o.roof, H = s.storey ?? (n === 1 ? 2.5 : 2.2), gabled = r && !flat(r) && (r.form ?? "gable") !== "hip" && r.form !== "irimoya" && r.form !== "shed" ? r : undefined, W = b.x1 - b.x0, start = y;
+export function mass(w: Works, s: Style, b0: Box, o: { storeys: number; door?: number; y?: number; roof?: RoofStyle | Flat | false; blind?: ("front" | "back" | "left" | "right")[]; role?: string; wares?: Site["wares"]; quiet?: boolean }) {
+  const setback = s.walkway && o.door !== undefined ? Math.min(1, (b0.z1 - b0.z0) * 0.29) : 0;
+  if (setback) walkway(w, s, b0.x1 - b0.x0, o.door!, b0.z1, setback);
+  let b = setback ? { ...b0, z1: b0.z1 - setback } : b0, y = o.y ?? 0; const n = o.storeys, r = o.roof === undefined ? s.roof : o.roof, H = s.storey ?? (n === 1 ? 2.5 : 2.2), gabled = r && !flat(r) && (r.form ?? "gable") !== "hip" && r.form !== "irimoya" && r.form !== "shed" ? r : undefined, W = b.x1 - b.x0, start = y;
   if (s.homely && !o.quiet && y < 0.4) { const q = faces(grow(b, 0.02), y, y + 0.3), du = o.door === undefined ? undefined : Math.min(W - 0.75, Math.max(0.75, o.door - b.x0)); for (const [side, f] of Object.entries(q)) if (side !== "back") w.later(() => boulders(w, f, start, s.plinth || s.stone, side === "front" && du !== undefined ? [du - 0.66, du + 0.7] : undefined)); }
   else if (s.plinth !== false && !o.quiet && y < 0.4) { const p = grow(b, 0.09), c = s.plinth ?? s.stone, h = 0.3; for (const f of Object.values(faces(p, y - 0.1, y + h))) walling(w, f, "rubble", c, { eave: false }); w.box(p.x1 - p.x0 + 0.04, 0.08, p.z1 - p.z0 + 0.04, (p.x0 + p.x1) / 2, y + h, (p.z0 + p.z1) / 2, dim(c, 0.9), { top: c }); }
   const use = o.role ?? "";
-  const shop = o.door !== undefined && /\b(shop|stall|inn|merchant-house|weaving-workshop|market-pavilion)\b/.test(use) && s.shop;
+  const shop = o.door !== undefined && (o.wares || /\b(shop|stall|inn|merchant-house|weaving-workshop|market-pavilion)\b/.test(use)) && s.shop;
   for (let i = 0; i < n; i++) {
     const top = i === n - 1, h = !i ? H : top && s.loft ? s.loft : H * 0.9;
     const [fin, tone] = i === 0 && s.lower ? s.lower : top && i && s.upper ? s.upper : [s.wall, s.tone];
@@ -173,7 +192,8 @@ export function mass(w: Works, s: Style, b0: Box, o: { storeys: number; door?: n
         const left = du > wide / 2, a = left ? 0.3 : du + jamb, z = left ? du - jamb : wide - 0.3, sw = Math.min(3.2, z - a), su = left ? z - sw / 2 : a + sw / 2;
         if (sw > 0.9) {
           spans.push([su - sw / 2, su + sw / 2]);
-          const goods = new Maker(w.seed), textile = /weaving/.test(use) || !/inn/.test(use) && w.r(83) < 0.48;
+          const goods = new Maker(w.seed);
+          const stock = o.wares ?? (/weaving/.test(use) || !/inn/.test(use) && w.r(83) < 0.48 ? "cloth" : "vessels");
           const [colour, cream] = shop;
           goods.box(sw, 1.05, 0.06, "#2a2024", [0, 1.28, 0])
             .box(sw, 0.72, 0.1, dim(s.wood, 0.72), [0, 0.4, 0.08], { top: s.wood })
@@ -183,7 +203,33 @@ export function mass(w: Works, s: Style, b0: Box, o: { storeys: number; door?: n
           const goodsTones = [colour, "#bb6e38", cream, "#376777", "#935175"];
           for (let c = 0, m = Math.max(1, Math.floor(sw / 0.44)); c < m; c++) {
             const x = sw * ((c + 0.5) / m - 0.5), tint = w.pick(goodsTones, 85 + c);
-            if (textile) {
+            if (stock === "bread") {
+              goods.loaf([x, 0.88, 0.21], 1.4, "#c57b31", "#fbd898", c % 2 === 0);
+              goods.loaf([x, 1.375, 0.14], 1.17);
+            } else if (stock === "grocery") {
+              const fruit = [["#8caa40", "#e3c543"], ["#b7462d", "#d97633"], ["#75516f", "#9f5775"]];
+              goods.basket(0.185, 0.146, "#cea062", [x, 0.88, 0.22], fruit[c % 3]);
+              goods.jar(0.12, tint, [x, 1.38, 0.14], "pot");
+            } else if (stock === "meat") {
+              goods.box(0.389, 0.07, 0.317, "#c18449", [x, 0.91, 0.203], { top: "#daaa6b" });
+              goods.ball([0.154, 0.077, 0.128], "#f2cfad", [x, 1.003, 0.207]);
+              goods.ball([0.13, 0.073, 0.11], "#a84638", [x + 0.016, 1.026, 0.228]);
+            } else if (stock === "fish") {
+              goods.box(0.4, 0.045, 0.32, "#bf925d", [x, 0.9, 0.2]);
+              for (const dz of [-0.07, 0.07]) {
+                goods.ball([0.138, 0.063, 0.061], "#96b4c2", [x - 0.035, 0.98, 0.21 + dz], 0.74);
+                goods.box(0.09, 0.092, 0.026, "#638593", [x + 0.114, 0.983, 0.21 + dz], { rot: [0, 0, 0.78] });
+              }
+            } else if (stock === "tools") {
+              goods.rod([x - 0.08, 0.89, 0.22], [x + 0.025, 1.27, 0.14], 0.033, "#c28247");
+              goods.box(0.257, 0.11, 0.13, "#596272", [x + 0.026, 1.245, 0.14], { gloss: 0.73, top: "#b8c3cc", rot: [0, 0, -0.27] });
+            } else if (stock === "books") {
+              for (let j = 0; j < 3; j++) {
+                const by = 0.938 + 0.111 * j;
+                goods.box(0.37, 0.108, 0.282, goodsTones[(c + j) % 5], [x, by, 0.195]);
+                goods.box(0.337, 0.066, 0.027, "#ead4aa", [x, by, 0.331]);
+              }
+            } else if (stock === "cloth") {
               for (let j = 0, k = c % 2 ? 3 : 2; j < k; j++)
                 goods.box(0.391, 0.094, 0.31, goodsTones[(c + w.seed + j) % goodsTones.length], [x, 0.93 + j * 0.094, 0.21], { round: 0.4 });
               goods.drum(0.117, 0.35, tint, [x, 1.5, 0.14], { rot: [0, 0, 1.57], sides: 9 });
@@ -193,7 +239,21 @@ export function mass(w: Works, s: Style, b0: Box, o: { storeys: number; door?: n
             }
           }
           for (const g of goods.out) w.add(q.pin(g, su, y));
-          awning(w, q, su, y + h - 0.14, sw + 0.3, 0.95, colour, cream);
+          if (s.door === "paper") {
+            // A low pent roof shelters the open counter beneath the timber upper floor.
+            const canopy = sw + 0.27;
+            for (let j = 0, n = Math.ceil(canopy / 0.24); j < n; j++) {
+              const u = su + ((j + 0.5) / n - 0.5) * canopy;
+              w.add(q.pin(part(block(canopy / n - 0.007, 0.078, 0.87), dim(s.wood, 0.83 + 0.33 * w.r(j, 89)),
+                [0, 0, 0.39], [0.3, 0, 0]), u, y + h - 0.32));
+            }
+            for (const e of [-1, 1]) {
+              const u = su + e * (sw / 2 - 0.09);
+              w.beam(q.at(u, y + h - 0.75, 0.04), q.at(u, y + h - 0.41, 0.61), 0.075, 0.095, s.wood, v(1, 0, 0));
+            }
+          } else if (!s.walkway && s.porch !== "arcade") {
+            awning(w, q, su, y + h - 0.14, sw + 0.3, 0.95, colour, cream);
+          }
         }
       }
       // Fit each run of windows beside the opening. A centred grid discarded both bays on narrow houses.
@@ -227,6 +287,7 @@ export function mass(w: Works, s: Style, b0: Box, o: { storeys: number; door?: n
     });
     if (s.corner === "quoin") quoins(w, b, y + (i ? 0 : 0.3), y + h, s.stone); else if (s.corner) for (const x of [b.x0, b.x1]) for (const z of [b.z0, b.z1]) w.box(0.24, h, 0.24, x, y + h / 2, z, dim(s.corner === "post" ? s.wood : s.stone, 0.86), { top: s.corner === "post" ? s.wood : s.stone, round: 0.1 });
     y += h;
+    if (!i && setback) b = b0;
     if (!top && s.string) band(w, b, y, 0.12, 0.07, s.string);
   }
   if (s.cornice) band(w, b, y - 0.08, 0.17, 0.13, s.cornice);
@@ -250,13 +311,44 @@ function show(w: Works, s: Style, b: Box, y: number, rise: number) {
     const f = new Face(v(xm - W / 2, 0, z + 0.15), v(xm + W / 2, 0, z + 0.15), y, y + H); window3(w, f, W / 2, y + 0.34, 0.62, 0.8, s.win, s.joint, 44); w.add(part(ball(10, 8), s.stone, [xm, y + H + 0.16, z], [0, 0, 0], 0.16, 0.2)); w.beam(v(xm, y + H * 0.66, z), v(xm, y + H * 0.66, z + 0.62), 0.1, 0.12, "#5a4030", v(0, 1, 0));
   }
 }
+/** The covered street is under the upper storey. Keep the way in clear even on an asymmetric lot. */
+function walkway(w: Works, s: Style, width: number, door: number, z: number, depth: number) {
+  const timber = s.walkway === "timber", late = s.walkway === "stucco", h = s.storey ?? 2.34;
+  const stone = s.stone, paint = s.wood, trim = timber ? paint : stone, tile = w.pick(["#a85638", "#407671", "#ad6a3b"], 37);
+  w.box(width, 0.14, depth + 0.26, 0, 0.03, z - depth / 2, dim(tile, 0.6), { top: tile });
+  w.box(width, 0.035, 0.24, 0, 0.106, z - 0.25, stone);
+  w.box(width, 0.19, depth + 0.24, 0, h - 0.04, z - depth / 2, dim(trim, 0.7), { top: stone });
+  w.box(width + 0.04, 0.085, 0.22, 0, h + 0.054, z + 0.045, timber ? stone : paint);
+  for (let i = 0, n = Math.ceil(width / 0.38); i < n; i++) {
+    const x = ((i + 0.5) / n - 0.5) * width;
+    w.box(0.148, 0.018, 0.148, x, 0.128, z - 0.25, i % 2 ? paint : tile, { rot: [0, Math.PI / 4, 0] });
+    if (late) w.box(0.13, 0.112, 0.14, x, h - 0.15, z + 0.03, stone);
+  }
+  const bays = Math.max(1, Math.round(width / 2.04));
+  for (let i = 0; i <= bays; i++) {
+    const x = (i / bays - 0.5) * (width - 0.32);
+    if (i && i < bays && Math.abs(x - door) < 0.75) continue;
+    w.box(0.34, 0.46, 0.34, x, 0.33, z, dim(paint, 0.79), { top: paint });
+    w.box(0.37, 0.09, 0.37, x, 0.59, z, stone);
+    const a = timber ? 0.164 : 0.24;
+    w.box(a, h - 0.76, a, x, h / 2 + 0.23, z, trim, { round: 0.06 });
+    w.box(0.36, 0.155, 0.36, x, h - 0.21, z, trim, { top: paint });
+    if (!timber) w.box(0.12, h - 1.06, 0.026, x, h / 2 + 0.235, z + 0.12, late ? s.tone : paint);
+    for (const e of [-1, 1]) {
+      if (e < 0 && !i || e > 0 && i === bays) continue;
+      if (timber) w.beam(v(x, h - 0.63, z), v(x + e * 0.51, h - 0.11, z), 0.093, 0.13, paint, v(0, 0, 1));
+      if (late) w.box(0.28, 0.16, 0.23, x + e * 0.2, h - 0.23, z, stone, { rot: [0, 0, e * 0.49] });
+    }
+  }
+}
+
 /** A house or shop of the ordinary kind, from its style. */
 export function raise(w: Works, s: Style, t: Site) {
   const m = 0.16, r = s.roof, W = t.W - m * 2, D = t.D - m * 2, deep = !flat(r) && D > 4.9 ? Math.min(4.6, D * 0.68) : D, y0 = s.stilts ?? 0, main: Box = { x0: -W / 2, x1: W / 2, z1: t.D / 2 - m - (s.veranda ?? 0), z0: t.D / 2 - m - Math.max(1.7, deep) }, n = t.storeys;
   if (s.stilts) { for (let i = 0, k = Math.max(2, Math.round(W / 1.5)); i <= k; i++) for (const z of [main.z0 + 0.16, (main.z0 + main.z1) / 2, t.D / 2 - m - 0.12]) { const x = -W / 2 + 0.16 + (i / k) * (W - 0.32); w.box(0.42, 0.14, 0.42, x, 0.05, z, "#9d968a", { top: "#c4bcae" }); w.rod(v(x, 0, z), v(x, y0, z), 0.1, dim(s.wood, 0.92), { top: s.wood }); } w.box(W + 0.24, 0.16, D + 0.06, 0, y0 - 0.06, t.D / 2 - m - D / 2, dim(s.wood, 0.72), { top: dim(s.wood, 1.12) }); const f = new Face(v(-W / 2, 0, t.D / 2 - m), v(W / 2, 0, t.D / 2 - m), 0, 1); for (let i = 0, k = Math.ceil(y0 / 0.26); i < k; i++) w.add(f.pin(part(block(1.05, 0.09, 0.3, 0.2), dim(s.wood, 0.95), [0, y0 - (i + 1) * (y0 / k) + 0.05, 0.14 + i * 0.26], [0, 0, 0], 1, 0.2, dim(s.wood, 1.25)), t.door + W / 2, 0)); }
   const wide = s.wings && W > 8.4, frontForm = !flat(r) && r.form !== "hip" && r.form !== "irimoya" && ((/row|tall/.test(t.role) && t.W < 6.4 && !!s.gable) || (s.gable && t.W < 7.5));
   const roofs: RoofStyle | Flat = frontForm && !flat(r) ? { ...r, form: "front", verge: -0.05, pitch: Math.min(r.pitch, 3 / (W / 2)) } : r;
-  const top = mass(w, s, main, { storeys: n, door: t.door, y: y0, roof: roofs, role: `${t.role} ${t.use ?? ""}` });
+  const top = mass(w, s, main, { storeys: n, door: t.door, y: y0, roof: roofs, wares: t.wares, role: `${t.role} ${t.use ?? ""}` });
   if (frontForm && !flat(r)) show(w, s, main, top.y, Math.min(r.pitch, 3 / (W / 2)) * (W / 2));
   if (wide && !flat(r)) {
     // Cross wings, gable to the street, break a long front.
@@ -270,8 +362,8 @@ export function raise(w: Works, s: Style, t: Site) {
     for (const e of [-1, 1]) { w.box(0.26, ph, d + 0.1, dx + (e * (pw - 0.26)) / 2, ph / 2, zf + d / 2, dim(s.stone, 0.76), { top: dim(s.stone, 0.95), round: 0.08 }); for (let i = 0; i < 5; i++) w.box(0.32, ph / 5 - 0.03, 0.2, dx + (e * (pw - 0.26)) / 2, ((i + 0.5) / 5) * ph, zf + d + 0.02, dim(s.stone, 0.84 + (i % 2) * 0.1), { top: s.stone }); }
     roof(w, { x0: dx - pw / 2, x1: dx + pw / 2, z0: zf - 0.2, z1: zf + d, y: ph }, { ...r, form: "front", over: 0.24, verge: 0.22, pitch: Math.max(0.9, r.pitch), ornament: undefined, rafters: false, thick: (r.thick ?? 0.3) * 0.7, sag: 0 }); w.box(pw * 0.66, 0.62, 0.1, dx, ph + 0.24, zf + d - 0.02, dim(s.tone, 0.8), { top: s.tone, round: 0.05 });
   } else if (s.porch === "canopy") { w.box(1.7, 0.1, 0.9, dx, y0 + 2.02, zf + 0.42, dim(s.wood, 0.86), { top: s.wood, rot: [0.16, 0, 0] }); for (const e of [-1, 1]) w.beam(v(dx + e * 0.7, y0 + 1.5, zf), v(dx + e * 0.7, y0 + 1.96, zf + 0.62), 0.08, 0.08, s.wood, v(1, 0, 0)); }
-  else if (s.porch === "portico" || s.porch === "arcade") { const pw = s.porch === "arcade" ? W : Math.min(3.4, W * 0.6), k = Math.max(2, Math.round(pw / 1.25)), h = (s.storey ?? 2.12) - 0.1, d = 0.75, x0 = s.porch === "arcade" ? -W / 2 : dx - pw / 2; for (let i = 0; i <= k; i++) { const x = x0 + (i / k) * pw; w.rod(v(x, 0.1, zf + d), v(x, h, zf + d), 0.13, dim(s.stone, 0.94), { end: 0.11, sides: 14, top: s.stone }); w.box(0.36, 0.13, 0.36, x, h + 0.03, zf + d, s.stone); w.box(0.36, 0.14, 0.36, x, 0.09, zf + d, s.stone); } w.box(pw + 0.5, 0.26, d + 0.36, x0 + pw / 2, h + 0.2, zf + d / 2, dim(s.stone, 0.86), { top: s.stone }); if (s.porch === "portico") { const sh = new THREE.Shape(); sh.moveTo(-pw / 2 - 0.25, 0); sh.lineTo(pw / 2 + 0.25, 0); sh.lineTo(0, pw * 0.24); const g = new THREE.ExtrudeGeometry(sh, { depth: d + 0.3, bevelEnabled: false }); g.deleteAttribute("uv"); w.add(part(g, dim(s.stone, 0.88), [x0 + pw / 2, h + 0.33, zf - 0.04], [0, 0, 0], 1, 0.15, s.stone)); } }
-  if (s.veranda) { const y = y0 + (s.stilts ? 0.02 : 0.24), z1 = t.D / 2 - m + 0.05, h = (s.storey ?? 2.12) * 0.82; w.box(W + 0.1, 0.13, s.veranda + 0.1, 0, y - 0.02, zf + s.veranda / 2, dim(s.wood, 0.86), { top: dim(s.wood, 1.2) }); for (let i = 0, k = Math.max(2, Math.round(W / 1.55)); i <= k; i++) { const x = -W / 2 + 0.1 + (i / k) * (W - 0.2); w.rod(v(x, y - 0.24, z1 - 0.1), v(x, y0 + h, z1 - 0.1), 0.085, dim(s.wood, 0.95), { top: s.wood }); } if (!flat(r)) roof(w, { x0: -W / 2, x1: W / 2, z0: zf, z1: z1 - 0.12, y: y0 + h }, { ...r, form: "shed", pitch: 0.42, over: 0.3, ornament: undefined, flick: 0, sag: 0, thick: (r.thick ?? 0.3) * 0.6 }); }
+  else if (s.porch === "portico" || s.porch === "arcade") { const pw = s.porch === "arcade" ? W : Math.min(3.4, W * 0.6), k = Math.max(2, Math.round(pw / 1.25)), h = (s.storey ?? 2.12) - 0.1, d = 0.75, x0 = s.porch === "arcade" ? -W / 2 : dx - pw / 2; for (let i = 0; i <= k; i++) { const x = x0 + (i / k) * pw; if (i && i < k && Math.abs(x - dx) < (s.doorW ?? 0.96) / 2 + 0.16) continue; w.rod(v(x, 0.1, zf + d), v(x, h, zf + d), 0.13, dim(s.stone, 0.94), { end: 0.11, sides: 14, top: s.stone }); w.box(0.36, 0.13, 0.36, x, h + 0.03, zf + d, s.stone); w.box(0.36, 0.14, 0.36, x, 0.09, zf + d, s.stone); } w.box(pw + 0.5, 0.26, d + 0.36, x0 + pw / 2, h + 0.2, zf + d / 2, dim(s.stone, 0.86), { top: s.stone }); if (s.porch === "portico") { const sh = new THREE.Shape(); sh.moveTo(-pw / 2 - 0.25, 0); sh.lineTo(pw / 2 + 0.25, 0); sh.lineTo(0, pw * 0.24); const g = new THREE.ExtrudeGeometry(sh, { depth: d + 0.3, bevelEnabled: false }); g.deleteAttribute("uv"); w.add(part(g, dim(s.stone, 0.88), [x0 + pw / 2, h + 0.33, zf - 0.04], [0, 0, 0], 1, 0.15, s.stone)); } }
+  if (s.veranda) { const y = y0 + (s.stilts ? 0.02 : 0.24), z1 = t.D / 2 - m + 0.05, h = (s.storey ?? 2.12) * 0.82; w.box(W + 0.1, 0.13, s.veranda + 0.1, 0, y - 0.02, zf + s.veranda / 2, dim(s.wood, 0.86), { top: dim(s.wood, 1.2) }); for (let i = 0, k = Math.max(2, Math.round(W / 1.55)); i <= k; i++) { const x = -W / 2 + 0.1 + (i / k) * (W - 0.2); if (i && i < k && Math.abs(x - dx) < (s.doorW ?? 0.96) / 2 + 0.12) continue; w.rod(v(x, y - 0.24, z1 - 0.1), v(x, y0 + h, z1 - 0.1), 0.085, dim(s.wood, 0.95), { top: s.wood }); } if (!flat(r)) roof(w, { x0: -W / 2, x1: W / 2, z0: zf, z1: z1 - 0.12, y: y0 + h }, { ...r, form: "shed", pitch: 0.42, over: 0.3, ornament: undefined, flick: 0, sag: 0, thick: (r.thick ?? 0.3) * 0.6 }); }
   if (s.stack && !flat(r) && top.ridge) {
     const count = Math.min(s.stack[1], W > 5 ? 2 : 1), z = (main.z0 + main.z1) / 2;
     const deepRoof = r.cover === "thatch" ? (r.thick ?? 0.3) * 1.5 + 0.12 : 0;
@@ -284,7 +376,7 @@ export function raise(w: Works, s: Style, t: Site) {
       else chimney(w, e * (W / 2 - (s.homely ? 0.95 : 0.72)), base, z, top.ridge - base + 0.55 + deepRoof, s.stack[0], { pots: s.stack[0] === "brick" ? 2 : 1 });
     }
   }
-  if (s.dormers && !flat(r) && r.form !== "front" && !frontForm) { const k = Math.max(1, Math.floor(W / 3)), run = (main.z1 - main.z0) / 2; for (let i = 0; i < k; i++) { const x = -W / 2 + ((i + 0.5) / k) * W, q = 0.34, y = top.y + r.pitch * run * q, z = main.z1 - run * q + 0.12, dw = 0.95, dh = 0.8; const f = new Face(v(x - dw / 2, 0, z), v(x + dw / 2, 0, z), y - 0.12, y + dh); walling(w, f, s.wall === "brick" || s.wall === "ashlar" ? "plaster" : s.wall, s.tone, { foot: false }); for (const e of [-1, 1]) walling(w, e > 0 ? new Face(v(x + dw / 2, 0, z), v(x + dw / 2, 0, z - 1), y - 0.12, y + dh) : new Face(v(x - dw / 2, 0, z - 1), v(x - dw / 2, 0, z), y - 0.12, y + dh), "plaster", s.tone, { foot: false }); window3(w, f, dw / 2, y + 0.08, 0.6, 0.62, s.win === "sash" ? "sash" : "casement", s.joint, i + 60); roof(w, { x0: x - dw / 2, x1: x + dw / 2, z0: z - 1.1, z1: z, y: y + dh }, { ...r, form: "front", over: 0.14, verge: 0.16, pitch: 0.8, thick: (r.thick ?? 0.3) * 0.5, ornament: undefined, rafters: false, sag: 0, flick: 0 }); } }
+  if (s.dormers && !flat(r) && r.form !== "front" && !frontForm) { const k = Math.max(1, Math.floor(W / 3)), run = (main.z1 - main.z0) / 2; for (let i = 0; i < k; i++) { const x = -W / 2 + ((i + 0.5) / k) * W, q = 0.34, y = top.y + r.pitch * run * q, z = main.z1 - run * q * (r.detail === "mansard" ? 1 / 1.8 : 1) + 0.12, dw = 0.95, dh = 0.8; const f = new Face(v(x - dw / 2, 0, z), v(x + dw / 2, 0, z), y - 0.12, y + dh); walling(w, f, s.wall === "brick" || s.wall === "ashlar" ? "plaster" : s.wall, s.tone, { foot: false }); for (const e of [-1, 1]) walling(w, e > 0 ? new Face(v(x + dw / 2, 0, z), v(x + dw / 2, 0, z - 1), y - 0.12, y + dh) : new Face(v(x - dw / 2, 0, z - 1), v(x - dw / 2, 0, z), y - 0.12, y + dh), "plaster", s.tone, { foot: false }); window3(w, f, dw / 2, y + 0.08, 0.6, 0.62, s.win === "sash" ? "sash" : "casement", s.joint, i + 60); roof(w, { x0: x - dw / 2, x1: x + dw / 2, z0: z - 1.1, z1: z, y: y + dh }, { ...r, form: "front", over: 0.14, verge: 0.16, pitch: 0.8, thick: (r.thick ?? 0.3) * 0.5, ornament: undefined, rafters: false, sag: 0, flick: 0 }); } }
   if (s.fin) { const x = Math.min(W / 2 - 1.2, Math.max(1.2 - W / 2, dx)), y = top.y; for (const [i, k] of [2.3, 1.6, 0.9].entries()) w.box(k, 0.36, 0.3, x, y + 0.6 + i * 0.34, zf - 0.02, dim(s.tone, 0.88), { top: "#fbf6ea", round: 0.08 }); for (const i of [-1, 0, 1]) w.box(0.12, i ? 1.1 : 1.8, 0.14, x + i * 0.32, y - 0.1 + (i ? 0.55 : 0.9), zf + 0.14, s.fin, { round: 0.2 }); }
   if (s.pins) { const f = new Face(v(main.x0, 0, main.z1), v(main.x1, 0, main.z1), 0, top.y), k = Math.max(3, Math.round(W / 1.5)); for (let i = 0; i <= k; i++) { const u = (i / k) * W; if (Math.abs(u - (t.door + W / 2)) < 0.72) continue; w.add(f.pin(part(tube(0.52, 1, 10), dim(s.tone, 0.84), [0, (top.y + 0.55) / 2, 0.02], [0, 0, 0], [0.25, top.y + 0.55, 0.2], 0.08, s.tone), u, 0), f.pin(part(ball(9, 7), s.tone, [0, top.y + 0.6, 0.02], [0, 0, 0], [0.14, 0.2, 0.14], 0.08), u, 0)); } for (let j = 0; j < 2; j++) for (let i = 0; i < k; i++) { const u = ((i + 0.5) / k) * W; w.rod(f.at(u - 0.3, top.y - 0.34 - j * 0.5, 0), f.at(u - 0.3, top.y - 0.34 - j * 0.5, 0.34), 0.035, s.wood, { sides: 6 }); } }
   if (s.homely && !s.stilts) { const f = new Face(v(main.x0, 0, main.z1), v(main.x1, 0, main.z1), 0, 2); dooryard(w, f, dx - main.x0, y0 + (s.storey ?? 2.5) - (n > 1 ? 0.3 : 0.16)); }

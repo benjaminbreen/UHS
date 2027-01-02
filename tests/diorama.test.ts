@@ -8,6 +8,8 @@ import { buildingModels, roofWashing } from "../src/content/graphics/models";
 import { faunaStates } from "../src/core/fauna";
 import { faunaProfiles } from "../src/content/fauna";
 import { creature } from "../src/render/diorama/beasts";
+import { Works } from "../src/render/diorama/kit";
+import { styleFor } from "../src/render/diorama/traditions";
 import { house, siteOf } from "../src/render/diorama/buildings";
 import { buildCliffs } from "../src/render/diorama/cliffs";
 import { strew } from "../src/render/diorama/shores";
@@ -959,6 +961,54 @@ describe("diorama view", () => {
     expect(siteOf(p, kyoto).site).toMatchObject({ year: 1350, lat: 35.01, lon: 135.77 });
     const count = (year: number) => raised(p, { ...kyoto, year }).children.map(o => (o as THREE.Mesh).geometry?.attributes.position.count);
     expect(count(1350)).not.toEqual(count(1800));
+  });
+  it("gives the town's three generations of shophouses different rooflines and shaded walks", () => {
+    const straits = (sprite: string, year: number) => styleFor(siteOf(plot(sprite), { year }).site, new Works(57));
+    const old = straits("mod-shophouse-0-urban-shop", 1880), late = straits("mod-shophouse-late-0-urban-shop", 1905);
+    const deco = straits("mod-shophouse-deco-0-urban-shop", 1935);
+    expect(old).toMatchObject({ walkway: "timber", roof: { cover: "barrel", rafters: true }, door: "double" });
+    expect(late).toMatchObject({ walkway: "stucco", roof: { cover: "barrel", rafters: false } });
+    expect(deco).toMatchObject({ walkway: "deco", roof: { edge: "cornice", clutter: [] } });
+    expect(straits("mod-shophouse-0-urban-shop", 1935).walkway).toBe("timber");
+  });
+  it("stocks a shop by its actual trade, sharing meshes only for matching displays", () => {
+    const p = plot("mod-shophouse-0-urban-shop");
+    const counter = (shopKind: string) => {
+      const place = { ...p, shopKind }, g = raised(place, { year: 1880 });
+      finite(g);
+      return g.children.map(mesh => (mesh as THREE.Mesh).geometry);
+    };
+    const bakery = counter("bread"), draper = counter("cloth");
+    expect(bakery[0]).toBe(counter("bread")[0]);
+    const counts = (meshes: THREE.BufferGeometry[]) => meshes.map(g => g.attributes.position.count);
+    expect(counts(bakery)).not.toEqual(counts(draper));
+    expect(counter("tea")[0]).toBe(counter("pots")[0]);
+    for (const kind of ["meat", "tools", "books", "fish", "grocery"]) expect(counts(counter(kind))).not.toEqual(counts(draper));
+  });
+  it("keeps regional yard names and selects workshop cargo without moving the entrance", () => {
+    const yard = plot("yard-stable-east");
+    expect(siteOf(yard).site.family).toBe("yard-stable-east");
+    expect(siteOf({ ...yard, entrance: undefined }).facing).toBe("south");
+    const east = (sprite: string) => siteOf({ ...plot(sprite), entrance: undefined });
+    expect(east("yard-stable-east-east")).toMatchObject({ facing: "east", base: "yard-stable-east" });
+    expect(east("yard-granary-qullqa-east")).toMatchObject({ facing: "east", base: "yard-granary-qullqa" });
+    const store = plot("worksite-store-andes");
+    const wool = { ...store, name: "Weavers' yard" }, grain = { ...store, name: "Grain store" };
+    const a = raised(wool), b = raised(grain);
+    expect(a.userData.front.equals(b.userData.front)).toBe(true);
+    expect((a.children[0] as THREE.Mesh).geometry).not.toBe((b.children[0] as THREE.Mesh).geometry);
+  });
+  it("varies courtyard houses along a street and keeps the street gate fixed to its plot", () => {
+    const p = plot("eastasian-courtyard-north-chinese-medium-1", [2, 8]);
+    const meshes = new Set<THREE.BufferGeometry>();
+    for (let i = 0; i < 12; i++) {
+      const x = p.x + i * p.w, q = { ...p, x, entrance: { x: x + 2, y: p.y + p.h } };
+      const g = raised(q, { year: 1600, seed: "gates" });
+      expect(g.userData.front.x).toBeCloseTo(2.5 - p.w / 2);
+      meshes.add((g.children[0] as THREE.Mesh).geometry);
+    }
+    expect(meshes.size).toBeGreaterThan(1);
+    expect(meshes.size).toBeLessThanOrEqual(3);
   });
   it("spaces paired stacks on opposite hips of the Paris shop roof", () => {
     const p = plot("euro-haussmann-1-urban-shop");

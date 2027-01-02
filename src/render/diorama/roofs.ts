@@ -9,6 +9,7 @@ export type RoofStyle = {
   /** Rise over run, and how far the eaves and the gable ends stand out. */
   pitch: number; over: number; verge?: number;
   form?: "gable" | "front" | "hip" | "irimoya" | "shed";
+  detail?: "weighted" | "roman" | "mansard";
   /** How far the slope hangs in the middle, and how far its corners lift. */
   sag?: number; flick?: number;
   ridge?: string; wood?: string; rafters?: boolean; barge?: string; ornament?: "chiwen" | "cross" | "finial" | "horns";
@@ -27,6 +28,11 @@ class Slope {
   constructor(readonly o: THREE.Vector3, readonly t: THREE.Vector3, readonly L: number, readonly up: THREE.Vector3, readonly li = 0, readonly ri = 0, readonly cap = 1, readonly sag = 0, readonly flick = 0, /** Lifts or sinks it, by s and q. */ readonly warp?: (s: number, q: number) => number) { this.n = t.clone().cross(up).normalize(); this.long = up.length(); }
   left(q: number) { return this.li * Math.min(Math.max(0, q), this.cap); }
   right(q: number) { return this.L - this.ri * Math.min(Math.max(0, q), this.cap); }
+  /** Up-slope cut at a hip. Above an irimoya hip the roof continues to the gable. */
+  end(s: number) {
+    return Math.min(1, this.li && s < this.li * this.cap ? Math.max(0, s) / this.li : 1,
+      this.ri && this.L - s < this.ri * this.cap ? Math.max(0, this.L - s) / this.ri : 1);
+  }
   at(s: number, q: number, h = 0) {
     const p = this.o.clone().addScaledVector(this.t, s).addScaledVector(this.up, q).addScaledVector(this.n, h), e = Math.abs((2 * s) / this.L - 1);
     p.y += -this.sag * Math.sin(Math.PI * Math.min(1, Math.max(0, q))) + this.flick * (1 - Math.min(1, Math.max(0, q))) ** 2.6 * (0.16 + 0.84 * e ** 3.2) + (this.warp?.(s, Math.min(1, Math.max(0, q))) ?? 0);
@@ -55,42 +61,108 @@ const shade = (w: Works, tones: THREE.Color[], s: number, q: number, i: number, 
   return tones[low].clone().lerp(tones[Math.ceil(tone)], tone - low).multiplyScalar(0.9 + hash(i * 7, j, w.seed + 1) * 0.17 + q * 0.06);
 };
 
-function slabs(w: Works, S: Slope, tones: THREE.Color[], o: { wide: number; deep: number; thick: number; rag: number; gloss: number }) {
-  const k = new Chips(), rows = Math.max(2, Math.round(S.long / o.deep));
+/** Cleft timber takes a long split along the grain. Slate is laid to a much closer gauge. */
+function slabs(w: Works, S: Slope, tones: THREE.Color[], o: { wide: number; deep: number; thick: number; rag: number; gloss: number; timber?: boolean }) {
+  const k = new Chips(), rows = Math.max(2, Math.round(S.long / o.deep)), variation = o.timber ? 0.48 : 0.13;
   for (let j = 0; j < rows; j++) {
-    const q0 = j / rows - (j ? 0 : 0.02), q1 = Math.min(1, (j + 1.3) / rows), l = S.left((q0 + q1) / 2) - 0.02, r = S.right((q0 + q1) / 2) + 0.02;
-    for (let s = l - hash(j, 3, w.seed) * o.wide * 0.8, i = 0; s < r; i++) {
-      const wide = o.wide * (0.78 + hash(i, j, w.seed + 5) * 0.46), a = Math.max(l, s + 0.006), b = Math.min(r, s + wide - 0.006);
-      s += wide;
-      if (b - a < 0.05) continue;
-      const drop = (hash(i, j, w.seed + 9) - 0.5) * o.rag, lift = o.thick * (1.58 + hash(i, j, w.seed + 11) * 0.45), top = q0 + drop / S.long, bev = 0.045 / S.long, c = shade(w, tones, s, q0, i, j);
-      const A = S.at(a, top, lift), B = S.at(b, top, lift), D = S.at(a, q1, o.thick * 0.3), E = S.at(b, q1, o.thick * 0.3), A2 = S.at(a + 0.012, top + bev, lift + 0.006), B2 = S.at(b - 0.012, top + bev, lift + 0.006);
-      k.face([A2, B2, E, D], c, [1.06, 1.06, 0.78, 0.78], o.gloss);
-      k.face([A, B, B2, A2], c, [1.18, 1.18, 1.26, 1.26], o.gloss);
-      k.face([S.at(a, top, lift - o.thick), S.at(b, top, lift - o.thick), B, A], c, [0.42, 0.42, 0.8, 0.8], o.gloss);
-      k.face([S.at(a, q1, -o.thick * 0.6), S.at(a, top, lift - o.thick), A, D], c, [0.4, 0.4, 0.7, 0.6], o.gloss);
-      k.face([S.at(b, top, lift - o.thick), S.at(b, q1, -o.thick * 0.6), E, B], c, [0.4, 0.4, 0.6, 0.7], o.gloss);
+    const q0 = j / rows, q1 = Math.min(1, (j + 1.27) / rows), l = S.left(q0), r = S.right(q0);
+    // Offset the joints by half a tile. Pull the last cut into the preceding tile.
+    for (let s = l, i = 0; s < r; i++) {
+      const wide = o.wide * (1 + variation * (w.r(i + 153, j) - 0.5)) * (!i && j % 2 ? 0.5 : 1);
+      const a = s, b = s + wide + 0.09 >= r ? r : s + wide;
+      s = b;
+      const lift = o.thick * (1.52 + w.r(119 + i, j) * 0.36), c = shade(w, tones, s, q0, i, j);
+      const q = q0 + ((w.r(i + 207, j) - 0.5) * o.rag - (j ? 0 : 0.033)) / S.long;
+      const bevel = Math.min(0.032 / S.long, 0.25 / rows);
+      const clip = (x: number) => Math.min(S.right(q1), Math.max(S.left(q1), x));
+      const A = S.at(a, q, lift), B = S.at(b, q, lift);
+      const D = S.at(clip(a), q1, o.thick * 0.36), E = S.at(clip(b), q1, o.thick * 0.36);
+      const A2 = S.at(a, q + bevel, lift + 0.006), B2 = S.at(b, q + bevel, lift + 0.006);
+      if (o.timber) {
+        const u = 0.18 + w.r(i + 42, j) * 0.57, M = A2.clone().lerp(B2, u), N = D.clone().lerp(E, u + 0.05).addScaledVector(S.n, 0.012);
+        k.face([A2, M, N, D], c, [0.91, 1.17, 0.87, 0.62], o.gloss);
+        k.face([M, B2, E, N], c, [1.02, 0.94, 0.59, 0.76], o.gloss);
+      } else k.face([A2, B2, E, D], c, [1.14, 0.94, 0.62, 0.78], o.gloss);
+      k.face([A, B, B2, A2], c, [1.08, 1.04, 1.18, 1.26], o.gloss);
+      k.face([S.at(a, q, -0.006), S.at(b, q, -0.006), B, A], c, [0.3, 0.31, 0.77, 0.83], o.gloss);
+      // Exposed sides at the verge. Interior boards butt up to their neighbours.
+      if (a === l) k.face([S.at(clip(a), q1, 0), S.at(a, q, 0), A, D], c, [0.4, 0.4, 0.7, 0.6], o.gloss);
+      if (b === r) k.face([S.at(b, q, 0), S.at(clip(b), q1, 0), E, B], c, [0.4, 0.4, 0.6, 0.7], o.gloss);
     }
   }
   k.to(w);
 }
-function barrels(w: Works, S: Slope, tones: THREE.Color[], o: { gap: number; r: number; step: number; ends?: boolean; gloss: number }) {
-  const k = new Chips(), n = Math.max(2, Math.round((S.L - 0.06) / o.gap)), gap = S.L / n, seg = 5, across = S.t, dark = tones[0].clone().multiplyScalar(0.5);
+
+/** Ishioki-itabuki. Stones press the split boards down against transverse battens. */
+function weights(w: Works, S: Slope) {
+  const k = new Chips(), rows = Math.max(1, Math.round(S.long / 0.94));
+  for (let j = 0; j < rows; j++) {
+    const q = (0.35 + j) / rows, l = S.left(q) + 0.05, r = S.right(q) - 0.05;
+    if (r - l < 0.56) continue;
+    w.rod(S.at(l, q, 0.063), S.at(r, q, 0.063), 0.041, "#927249", { sides: 6 });
+    const count = Math.max(1, Math.round((r - l) / (0.93 + w.r(j, 63) * 0.36)));
+    for (let i = 0; i < count; i++) {
+      const s = l + (r - l) * (i + 0.37 + w.r(i, j + 201) * 0.26) / count;
+      const span = 0.14 + 0.084 * w.r(i, j + 88), h = 0.12 + 0.064 * w.r(i, j + 11);
+      const c = C(w.pick(["#9d9486", "#73706b", "#817d76", "#70675c"], j * 17 + i));
+      const base: THREE.Vector3[] = [], crown: THREE.Vector3[] = [];
+      for (let z = 0; z < 6; z++) {
+        const a = (z + w.r(i, j)) * Math.PI / 3, radius = span * (0.79 + w.r(7 * i + z, j) * 0.33);
+        const x = radius * Math.cos(a), y = radius * 0.71 * Math.sin(a);
+        base.push(S.at(s + x, q + (y + 0.064) / S.long, 0.043));
+        crown.push(S.at(s + x * 0.69, q + (y * 0.61 + 0.064) / S.long, h + x * 0.09));
+      }
+      for (let z = 0; z < 6; z++) {
+        const next = (z + 1) % 6;
+        k.face([base[z], base[next], crown[next], crown[z]], c, [0.46, 0.44, 1, 1], 0.12);
+      }
+      k.face(crown, c, [1, 0.94, 0.93, 1.08, 1.11, 1.08], 0.18);
+    }
+  }
+  k.to(w);
+}
+/** Flat Roman tegulae with separate imbrices, or a deeper channel between overlapping half-rounds. */
+function barrels(w: Works, S: Slope, tones: THREE.Color[], o: { gap: number; r: number; step: number; ends?: boolean; roman?: boolean; gloss: number }) {
+  const k = new Chips(), n = Math.max(2, Math.round((S.L - 0.06) / o.gap)), gap = S.L / n, seg = 4, across = S.t;
+  const rows = Math.max(1, Math.round(S.long / o.step)), over = Math.min(0.05, 0.046 / S.long);
   for (let i = 0; i <= n; i++) {
-    const s = Math.min(S.L - 0.02, Math.max(0.02, i * gap)), top = Math.min(1, S.li && s < S.li * S.cap ? s / S.li : 1, S.ri && S.L - s < S.ri * S.cap ? (S.L - s) / S.ri : 1);
-    if (i < n) { const e = s + gap, m = s + gap / 2, cut = (x: number) => Math.min(1, S.li && x < S.li * S.cap ? Math.max(0, x) / S.li : 1, S.ri && S.L - x < S.ri * S.cap ? Math.max(0, S.L - x) / S.ri : 1), tl = cut(s), tr = cut(e), tm = Math.max(tl, tr), pans = Math.max(1, Math.round((S.long * tm) / (o.step * 1.6))); for (let j = 0; j < pans; j++) { const a = (j / pans) * tm, b = ((j + 1) / pans) * tm, c = shade(w, tones, m, a, i + 90, j).multiplyScalar(0.62), h = 0.035; k.face([S.at(s, Math.min(a, tl), h), S.at(e, Math.min(a, tr), h), S.at(e, Math.min(b, tr), 0.005), S.at(s, Math.min(b, tl), 0.005)], c, [0.9, 0.9, 0.66, 0.66], o.gloss); k.face([S.at(s, a, -0.02), S.at(e, a, -0.02), S.at(e, a, h), S.at(s, a, h)], dark, [0.6, 0.6, 1, 1], 0.1); } }
+    const s = Math.min(S.L - 0.02, Math.max(0.02, i * gap)), top = S.end(s);
+    if (i < n) {
+      const e = Math.min(S.L, (i + 1) * gap), right = S.end(e);
+      for (let j = 0; j < rows && j / rows < Math.max(top, right); j++) {
+        const a = j ? j / rows : -over, b = (j + 1.1) / rows;
+        const c = shade(w, tones, s + gap / 2, a, i + 90, j);
+        const left = Math.min(a, top), end = Math.min(a, right), h = 0.04;
+        const A = S.at(s, left, h), B = S.at(e, end, h);
+        const D = S.at(s, Math.min(b, top), 0.009), E = S.at(e, Math.min(b, right), 0.009);
+        if (o.roman) k.face([A, B, E, D], c, [1.07, 0.93, 0.61, 0.73], o.gloss);
+        else {
+          const M = A.clone().lerp(B, 0.5).addScaledVector(S.n, -0.025), N = D.clone().lerp(E, 0.5).addScaledVector(S.n, -0.01);
+          k.face([A, M, N, D], c, [0.54, 0.87, 0.55, 0.37], o.gloss);
+          k.face([M, B, E, N], c, [0.88, 0.53, 0.35, 0.52], o.gloss);
+        }
+        if (o.roman || !j) k.face([S.at(s, left, -0.026), S.at(e, end, -0.026), B, A], c, [0.29, 0.29, 0.79, 0.79], 0.1);
+      }
+    }
     if (top < 0.06) continue;
-    const rows = Math.max(1, Math.round((S.long * top) / o.step));
-    for (let j = 0; j < rows; j++) {
-      const q0 = (j / rows) * top - (j ? 0 : 0.012), q1 = Math.min(top, ((j + 1.12) / rows) * top), c = shade(w, tones, s, q0, i, j), r0 = o.r * 1.12, r1 = o.r * 0.9, h0 = 0.045, h1 = 0.012, ring0: THREE.Vector3[] = [], ring1: THREE.Vector3[] = [], nn: THREE.Vector3[] = [];
+    for (let j = 0; j < rows && j / rows + 0.026 < top; j++) {
+      const q0 = j ? j / rows : -over, q1 = Math.min(top, (j + 1.15) / rows), c = shade(w, tones, s, q0, i, j);
+      const r0 = o.r * (1.08 + w.r(i, j + 210) * 0.07), r1 = o.r * 0.88, h0 = 0.042, h1 = 0.012;
+      const ring0: THREE.Vector3[] = [], ring1: THREE.Vector3[] = [], nn: THREE.Vector3[] = [];
       for (let a = 0; a <= seg; a++) { const t = (a / seg) * Math.PI, x = -Math.cos(t), y = Math.sin(t); ring0.push(S.at(s + x * r0, q0, h0 + y * r0 * 1.05)); ring1.push(S.at(s + x * r1, q1, h1 + y * r1 * 1.05)); nn.push(across.clone().multiplyScalar(x).addScaledVector(S.n, y + 0.12).normalize()); }
       for (let a = 0; a < seg; a++) { const lit = (z: number) => 0.8 + 0.34 * Math.sin((z / seg) * Math.PI); k.face([ring0[a], ring0[a + 1], ring1[a + 1], ring1[a]], c, [lit(a) * 1.08, lit(a + 1) * 1.08, lit(a + 1) * 0.84, lit(a) * 0.84], o.gloss, [nn[a], nn[a + 1], nn[a + 1], nn[a]]); }
-      k.face([S.at(s, q0, 0), ...ring0], c, [0.45, ...ring0.map(() => j ? 0.62 : 0.8)], 0.1);
+      if (j || o.ends) k.face(ring0, c, [0.45, 0.52, 0.66, 0.52, 0.45], 0.1);
+      else {
+        // A thin bright cut edge around the shaded hollow, visible at street level.
+        const inside = ring0.map(p => S.at(s, q0, h0).lerp(p, 0.69));
+        for (let z = 0; z < seg; z++) k.face([ring0[z], ring0[z + 1], inside[z + 1], inside[z]], c, [1.2, 1.2, 0.74, 0.74]);
+        k.face(inside, c, [0.2, 0.12, 0.09, 0.12, 0.2], 0.04);
+      }
     }
-    if (o.ends && top > 0.5) {
+    if (o.ends && top > 0.06) {
       // Fired end caps: a rolled bead, a recess and a central boss cast in the same clay.
-      const p = S.at(s, 0, 0.05), out = S.up.clone().setY(0).normalize().negate(), r = o.r * 1.26;
-      const face = tones[tones.length - 1], N = 10;
+      const p = S.at(s, -over, 0.074), out = S.up.clone().setY(0).normalize().negate(), r = o.r * 1.34;
+      const face = tones[tones.length - 1], N = 8;
       const edge = (j: number, rad: number, z: number) => {
         const a = j * Math.PI * 2 / N;
         const q = p.clone().addScaledVector(across, r * rad * Math.cos(a)).addScaledVector(out, z);
@@ -101,7 +173,7 @@ function barrels(w: Works, S: Slope, tones: THREE.Color[], o: { gap: number; r: 
         const a = edge(j, 1, 0.042), b = edge(j + 1, 1, 0.042), c = edge(j, 0.66, 0.033), d = edge(j + 1, 0.66, 0.033);
         k.face([edge(j, 1, -0.012), edge(j + 1, 1, -0.012), b, a], face, [0.5, 0.5, 0.94, 0.94]);
         k.face([a, b, d, c], face, [1.11, 1.11, 0.81, 0.81], 0.38);
-        k.face([c, d, edge(j, 0, 0.055)], face, [0.24, 0.24, 1.28], 0.38);
+        k.face([c, d, edge(j, 0, 0.055)], face, [0.26, 0.26, j % 2 ? 1.65 : 0.96], 0.38);
       }
     }
   }
@@ -167,24 +239,71 @@ function leaves(w: Works, S: Slope, tones: THREE.Color[], T: number) {
   }
   k.to(w);
 }
+/** Fold each standing seam out of the same sheet. Cut the two corners independently at hips. */
 function sheets(w: Works, S: Slope, tones: THREE.Color[], gap: number, r: number, gloss: number) {
-  const k = new Chips(), n = Math.max(2, Math.round(S.L / gap));
-  for (let i = 0; i < n; i++) { const s0 = (i / n) * S.L, s1 = ((i + 1) / n) * S.L, m = (s0 + s1) / 2, top = Math.min(1, S.li && m < S.li ? m / S.li : 1, S.ri && S.L - m < S.ri ? (S.L - m) / S.ri : 1), c = shade(w, tones, m, 0.5, i, 1); for (let j = 0; j < 3; j++) { const a = (j / 3) * top, b = ((j + 1) / 3) * top; k.face([S.at(s0, a, 0.03), S.at(s1, a, 0.03), S.at(s1, b, 0.03), S.at(s0, b, 0.03)], c, [0.94, 0.94, 1.04, 1.04], gloss); } w.rod(S.at(s0, 0, 0.04), S.at(s0, top, 0.04), r, c.clone().multiplyScalar(1.1), { sides: 6, gloss }); }
+  const k = new Chips(), n = Math.max(2, Math.round(S.L / gap)), width = S.L / n;
+  const lip = Math.min(width * 0.24, r), corrugated = gap < 0.3;
+  for (let i = 0; i < n; i++) {
+    const s = width * i, c = shade(w, tones, s, 0.5, i, 1);
+    const fold = (x: number, h: number, light: number) => ({
+      a: S.at(s + x, 0, 0.025 + h), b: S.at(s + x, S.end(s + x), 0.025 + h), light,
+    });
+    const line = [fold(0, 0, 0.7), fold(lip, r, 1.24), fold(lip * 1.7, r, 1.12),
+      fold(lip * 2.7, 0, 0.74), fold(width * 0.8, corrugated ? -0.01 : 0.008, 1.02), fold(width, 0, 0.7)];
+    for (let j = 1; j < line.length; j++) {
+      const a = line[j - 1], b = line[j];
+      if (a.a.distanceToSquared(a.b) < 1e-10) k.face([a.a, b.a, b.b], c, [a.light, b.light, b.light * 1.07], gloss);
+      else if (b.a.distanceToSquared(b.b) < 1e-10) k.face([a.a, b.a, a.b], c, [a.light, b.light, a.light * 1.07], gloss);
+      else k.face([a.a, b.a, b.b, a.b], c, [a.light, b.light, b.light * 1.07, a.light * 1.07], gloss);
+    }
+  }
   k.to(w);
 }
+// Keep the wall and ridge heights of the authored hip. Dormers sit on the 1.8x lower pitch.
+const breakAt = 0.42, lowerPitch = 1.8;
 function lay(w: Works, S: Slope, r: RoofStyle) {
+  if (r.detail === "mansard" && r.form === "hip") {
+    const up = S.up.clone().multiplyScalar(breakAt).setY(S.up.y * breakAt * lowerPitch), l = S.li * breakAt, h = S.ri * breakAt;
+    const upper = new Slope(S.o.clone().addScaledVector(S.t, l).add(up), S.t, S.L - l - h, S.up.clone().sub(up), S.li - l, S.ri - h);
+    lay(w, new Slope(S.o, S.t, S.L, up, l, h), { ...r, detail: undefined, cover: "slab", tones: ["#364258", "#45536a", "#596881"] });
+    lay(w, upper, { ...r, detail: undefined });
+    w.beam(upper.at(0, 0, 0.046), upper.at(upper.L, 0, 0.046), 0.16, 0.09, r.tones[r.tones.length - 1], v(0, 1, 0));
+    return;
+  }
   const tones = r.tones.map(C);
   // Boarding under the tiles, or daylight shows between them.
   if (r.cover !== "thatch" && r.cover !== "turf") { const k = new Chips(), c = tones[0].clone().multiplyScalar(0.42), n = 5, m = 6; for (let j = 0; j < n; j++) for (let i = 0; i < m; i++) { const p = (a: number, b: number) => { const q = b / n, l = S.left(q), e = S.right(q); return S.at(l + (e - l) * (a / m), q, -0.005); }; k.face([p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1)], c, [1, 1, 1, 1], 0.05); } k.to(w); }
-  if (r.cover === "slab") slabs(w, S, tones, { wide: 0.46, deep: 0.36, thick: 0.05, rag: 0.05, gloss: 0.42 });
-  else if (r.cover === "shingle") slabs(w, S, tones, { wide: 0.26, deep: 0.27, thick: 0.032, rag: 0.052, gloss: 0.12 });
-  else if (r.cover === "barrel") barrels(w, S, tones, { gap: 0.29, r: 0.098, step: 0.42, gloss: 0.3 });
+  if (r.cover === "slab") slabs(w, S, tones, { wide: 0.32 + 0.07 * w.r(463), deep: 0.32, thick: 0.03, rag: 0.018, gloss: 0.42 });
+  else if (r.cover === "shingle") {
+    const weighted = r.detail === "weighted" && S.long > 0.95;
+    slabs(w, S, tones, { wide: weighted ? 0.32 : 0.245, deep: weighted ? 0.62 : 0.34 + 0.08 * w.r(410), thick: 0.032, rag: 0.048, gloss: 0.12, timber: true });
+    if (weighted) weights(w, S);
+  } else if (r.cover === "barrel") barrels(w, S, tones, r.detail === "roman"
+    ? { gap: 0.44, r: 0.079, step: 0.53, gloss: 0.24, roman: true }
+    : { gap: 0.295 + 0.033 * w.r(12), r: 0.099, step: 0.43 + 0.075 * w.r(13), gloss: 0.3 });
   else if (r.cover === "east") barrels(w, S, tones, { gap: 0.27, r: 0.066, step: 0.5, ends: true, gloss: 0.42 });
   else if (r.cover === "thatch") thatched(w, S, tones, r.thick ?? 0.3);
   else if (r.cover === "turf") thatched(w, S, tones, r.thick ?? 0.34, "turf", 1);
   else if (r.cover === "palm") leaves(w, S, tones, r.thick ?? 0.2);
   else sheets(w, S, tones, r.cover === "lead" ? 0.55 : 0.2, r.cover === "lead" ? 0.035 : 0.05, r.cover === "lead" ? 0.4 : 0.5);
 }
+/** Thick fired stop to the ridge with an inset, pressed roundel. */
+function ridgeTile(w: Works, p: THREE.Vector3, out: THREE.Vector3, c: THREE.Color, high: THREE.Color) {
+  const k = new Chips(), across = v(out.z, 0, -out.x);
+  const at = (x: number, y: number, z: number) => p.clone().addScaledVector(across, x).addScaledVector(out, z).add(v(0, y, 0));
+  const rim = [[-0.28, 0.05], [0.28, 0.05], [0.27, 0.16], [0.18, 0.33], [0.09, 0.406], [-0.09, 0.406], [-0.18, 0.33], [-0.27, 0.16]];
+  for (let i = 0; i < rim.length; i++) {
+    const [x, y] = rim[i], [u, h] = rim[(i + 1) % rim.length];
+    const a = at(x, y, 0.081), b = at(u, h, 0.081);
+    k.face([a, at(x, y, -0.08), at(u, h, -0.08), b], c, [1.09, 0.8, 0.8, 1.09]);
+    k.face([a, b, at(0, 0.22, 0.088)], c, [1, 1, 0.46]);
+    const dot = (j: number) => at(Math.cos(j * Math.PI / 4) * 0.097, 0.218 + Math.sin(j * Math.PI / 4) * 0.097, 0.091);
+    k.face([dot(i), dot(i + 1), at(0, 0.218, 0.133)], high, [0.64, 0.67, i % 2 ? 1.48 : 1.04], 0.44);
+  }
+  k.face(rim.map(([x, y]) => at(x, y, -0.08)).reverse(), c, rim.map(() => 0.84));
+  k.to(w);
+}
+
 /** What closes the line where two slopes meet. `bend` is how far that line has sunk or lifted, 0 to 1 along it. */
 function ridge(w: Works, a: THREE.Vector3, b: THREE.Vector3, r: RoofStyle, hip = false, bend: (t: number) => number = () => 0) {
   const l = a.distanceTo(b), c = C(r.cover === "lead" ? r.tones[0] : r.ridge ?? r.tones[0]), d = b.clone().sub(a).normalize(), lift = v(0, 1, 0), on = (t: number) => a.clone().lerp(b, t).add(v(0, bend(Math.min(1, Math.max(0, t))), 0));
@@ -222,10 +341,23 @@ function ridge(w: Works, a: THREE.Vector3, b: THREE.Vector3, r: RoofStyle, hip =
       }
     }
     w.rod(a.clone().addScaledVector(lift, h * 1.1), b.clone().addScaledVector(lift, h * 1.1), 0.085, c, { sides: 10, gloss: 0.4 });
-    if (!hip) for (const [p, s] of [[a, -1], [b, 1]] as const) { const q = p.clone().addScaledVector(lift, h * 1.3); if (r.ornament === "chiwen") { w.rod(q, q.clone().addScaledVector(d, s * 0.06).addScaledVector(lift, 0.26), 0.11, c, { end: 0.07 }); w.rod(q.clone().addScaledVector(lift, 0.24), q.clone().addScaledVector(d, -s * 0.16).addScaledVector(lift, 0.42), 0.075, c, { end: 0.02 }); } else w.add(part(ball(10, 8), c, [q.x, q.y + 0.03, q.z], [0, 0, 0], [0.13, 0.17, 0.13], 0.4)); }
+    if (!hip) for (const [p, s] of [[a, -1], [b, 1]] as const) {
+      const q = p.clone().addScaledVector(lift, h * 1.3);
+      if (r.ornament === "chiwen") {
+        const joint = q.clone().addScaledVector(d, s * 0.06).addScaledVector(lift, 0.26);
+        w.rod(q, joint, 0.11, c, { end: 0.07 });
+        w.rod(joint, q.clone().addScaledVector(d, -s * 0.16).addScaledVector(lift, 0.42), 0.075, c, { end: 0.02 });
+      } else if (l > 0.4) ridgeTile(w, p, d.clone().multiplyScalar(s), c, C(r.tones[r.tones.length - 1]));
+    }
     return;
   }
-  const step = r.cover === "barrel" ? 0.36 : 0.44, n = Math.max(1, Math.round(l / step)), fat = r.cover === "barrel" ? 0.125 : r.cover === "metal" || r.cover === "lead" ? 0.07 : 0.1;
+  if (r.cover === "lead" || r.cover === "metal") {
+    const p = a.clone().addScaledVector(lift, 0.047), q = b.clone().addScaledVector(lift, 0.047);
+    w.beam(p, q, hip ? 0.19 : 0.23, 0.096, c, lift, { gloss: 0.42, round: 0 });
+    w.rod(p.addScaledVector(lift, 0.049), q.addScaledVector(lift, 0.049), 0.036, dim(c, 1.16), { sides: 6, gloss: 0.48 });
+    return;
+  }
+  const step = r.cover === "barrel" ? 0.36 : 0.44, n = Math.max(1, Math.round(l / step)), fat = r.cover === "barrel" ? 0.125 : 0.1;
   for (let i = 0; i < n; i++) { const p = on(i / n).addScaledVector(lift, 0.07), q = on(Math.min(1, (i + 1.08) / n)).addScaledVector(lift, 0.05); w.rod(p, q, fat * 1.08, c.clone().multiplyScalar(0.86 + hash(i, 2, w.seed) * 0.26), { end: fat * 0.94, sides: 10, gloss: 0.32 }); }
 }
 /** A pitched roof over a rectangle whose walls stop at `y`. Returns the height of the ridge. */
@@ -249,9 +381,37 @@ export function roof(w: Works, b0: { x0: number; x1: number; z0: number; z1: num
   if (hipped) {
     if (straw && cap === 1) for (const [p, t] of [[e0, 0], [e1, 1]] as const) w.later(() => hood(w, p.clone().add(v(t ? 0.12 : -0.12, tip + T / Math.cos(Math.atan(r.pitch)), 0)), r.pitch, r.tones.map(C)));
     const ends: [THREE.Vector3, THREE.Vector3, THREE.Vector3][] = [[v(b.x1 + over, eave, b.z1 + over), v(0, 0, -1), v(-hipRun, top - eave, 0)], [v(b.x0 - over, eave, b.z0 - over), v(0, 0, 1), v(hipRun, top - eave, 0)]];
-    for (const [o, t, up] of ends) w.later(() => lay(w, new Slope(o, t, D + over * 2, up.clone().multiplyScalar(cap), run * cap, run * cap, 1, sag * cap, flick, bow ? (_s, q) => tip * q : undefined), r));
-    for (const [cx, cz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const foot = v(cx > 0 ? b.x1 + over : b.x0 - over, eave + flick, cz > 0 ? b.z1 + over : b.z0 - over), head = v(foot.x - cx * hipRun * cap, eave + (top - eave) * cap - (cap < 1 ? sag * 0.9 : 0), foot.z - cz * run * cap); let last = foot; if (straw) { const out = v(cx, 0, cz).normalize(); w.later(() => roll(w, [-0.03, 0.15, 0.35, 0.55, 0.75, 0.97].map((t) => foot.clone().lerp(head, t).add(v(0, tip * t + T * 0.92 + (t < 0 ? -0.05 : 0), 0)).addScaledVector(out, T * 0.4)), Math.min(0.17, 0.07 + T * 0.22), r.tones.map(C), { ends: [true, false], bind: 0.7 })); continue; } for (let i = 1; i <= 5; i++) { const t = i / 5, p = foot.clone().lerp(head, t); p.y = eave + (head.y - eave) * t - sag * Math.sin(Math.PI * t) * 0.8 + flick * (1 - t) ** 2.6; ridge(w, last, p, r, true); last = p; } }
-    if (cap < 1) for (const s of [-1, 1]) { const x = (s > 0 ? e1.x : e0.x) - s * 0.12, y = eave + (top - eave) * cap - sag * 0.8, z = run * (1 - cap); const f = new Face(v(x, 0, zm + s * z), v(x, 0, zm - s * z), y - 0.1, y); walling(w, f, "plaster", wall?.tone ?? "#efe6d2", { head: (u) => y + (top - y) * (1 - Math.abs((2 * u) / f.long - 1)), foot: false, eave: false }); for (const k of [-1, 1]) w.beam(v(x + s * 0.1, y, zm + k * (z + 0.05)), v(x + s * 0.1, top + 0.04, zm), 0.09, 0.14, wood); }
+    // The short sides of a half-hip meet the long side part way up its curve.
+    // Match that elevation rather than putting a full-height gable under the falling tiles.
+    const long = slope(0);
+    const seam = (q: number) => long.at(hipRun * q, q).y;
+    for (const [o, t, up] of ends) w.later(() => {
+      const bend = (s: number, q: number) => {
+        const e = Math.abs(s / run - 1), curved = flick * (1 - q) ** 2.6 * (0.16 + 0.84 * e ** 3.2);
+        const corner = flick * (1 - q) ** 2.6 * (0.16 + 0.84 * (1 - cap * q) ** 3.2);
+        return seam(q * cap) - eave - up.y * q * cap + curved - corner;
+      };
+      const shape = cap < 1 || flick ? bend : bow ? (_s: number, q: number) => tip * q : undefined;
+      lay(w, new Slope(o, t, D + over * 2, up.clone().multiplyScalar(cap), run * cap, run * cap, 1, cap < 1 || flick ? 0 : sag, 0, shape), r);
+    });
+    for (const [cx, cz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const foot = v(cx > 0 ? b.x1 + over : b.x0 - over, eave + flick, cz > 0 ? b.z1 + over : b.z0 - over);
+      const head = v(foot.x - cx * hipRun * cap, eave + (top - eave) * cap - (cap < 1 ? sag * 0.9 : 0), foot.z - cz * run * cap);
+      if (straw) {
+        const out = v(cx, 0, cz).normalize();
+        w.later(() => roll(w, [-0.03, 0.15, 0.35, 0.55, 0.75, 0.97].map((t) => foot.clone().lerp(head, t).add(v(0, tip * t + T * 0.92 + (t < 0 ? -0.05 : 0), 0)).addScaledVector(out, T * 0.4)), Math.min(0.17, 0.07 + T * 0.22), r.tones.map(C), { ends: [true, false], bind: 0.7 }));
+        continue;
+      }
+      let last = foot;
+      const cuts = r.detail === "mansard" ? [breakAt, 1] : flick || sag || bow ? [0.2, 0.4, 0.6, 0.8, 1] : [1];
+      for (const t of cuts) {
+        const p = foot.clone().lerp(head, t);
+        p.y = t === breakAt ? eave + (top - eave) * t * lowerPitch : seam(t * cap);
+        ridge(w, last, p, r, true);
+        last = p;
+      }
+    }
+    if (cap < 1) for (const s of [-1, 1]) { const x = (s > 0 ? e1.x : e0.x) - s * 0.12, y = seam(cap), z = run * (1 - cap); const f = new Face(v(x, 0, zm + s * z), v(x, 0, zm - s * z), y - 0.1, y); walling(w, f, "plaster", wall?.tone ?? "#efe6d2", { head: (u) => y + (top - y) * (1 - Math.abs((2 * u) / f.long - 1)), foot: false, eave: false }); for (const k of [-1, 1]) w.beam(v(x + s * 0.1, y, zm + k * (z + 0.05)), v(x + s * 0.1, top + 0.04, zm), 0.09, 0.14, wood); }
   } else {
     // Boards or a stone lip up the gable ends.
     const c = r.barge ?? (r.cover === "lead" ? r.tones[r.tones.length - 1] : wood);
@@ -265,9 +425,24 @@ export function roof(w: Works, b0: { x0: number; x1: number; z0: number; z1: num
   if (r.ornament === "finial" || r.ornament === "cross") for (const p of [e0, e1]) { w.rod(p.clone().add(v(0, 0.05, 0)), p.clone().add(v(0, 0.55, 0)), 0.035, r.ridge ?? "#c9a24a", { gloss: 0.6 }); if (r.ornament === "cross") w.rod(p.clone().add(v(-0.13, 0.4, 0)), p.clone().add(v(0.13, 0.4, 0)), 0.03, r.ridge ?? "#c9a24a", { gloss: 0.6 }); else w.add(part(ball(9, 7), r.ridge ?? "#c9a24a", [p.x, p.y + 0.36, p.z], [0, 0, 0], 0.08, 0.6)); }
   // Under the eaves: shade, and the ends of the rafters.
   const under = new Chips(), dark = dim(wood, 0.36), drop = r.cover === "thatch" ? 0.02 : 0.05;
-  for (const i of [0, 1]) { const o = starts[i].clone().add(v(0, -drop, 0)), t = side.clone().multiplyScalar(i ? -len : len), q = (over + 0.06) / run, up = ups[i].clone().multiplyScalar(q).add(v(0, -sag * Math.sin(Math.PI * q), 0)), nip = t.clone().normalize().multiplyScalar(hipRun * q); under.face([o.clone().add(up).add(nip), o.clone().add(up).add(t).sub(nip), o.clone().add(t), o], dark, [0.6, 0.6, 1, 1], 0.05); }
+  for (const i of [0, 1]) {
+    const S = slope(i), q = Math.min(1, (over + 0.06) / run), n = flick || r.brows ? Math.max(6, Math.round(len / 0.55)) : 1;
+    const at = (u: number, j: number) => S.at(S.left(j) + (S.right(j) - S.left(j)) * u, j).add(v(0, -drop, 0));
+    for (let j = 0; j < n; j++) {
+      const u = j / n, e = (j + 1) / n, A = at(u, 0), B = at(e, 0);
+      under.face([at(u, q), at(e, q), B, A], dark, [0.6, 0.6, 1, 1], 0.05);
+      if (!straw && r.cover !== "palm" && r.cover !== "turf") {
+        const c = C(r.cover === "lead" || r.cover === "metal" ? r.tones[0] : wood);
+        under.face([A, B, B.clone().add(v(0, 0.08, 0)), A.clone().add(v(0, 0.08, 0))], c, [0.67, 0.67, 1, 1]);
+      }
+    }
+    if (r.rafters) for (let k = 0, count = Math.max(2, Math.round(len / 0.5)); k <= count; k++) {
+      const u = (0.1 + (k / count) * (len - 0.2)) / len;
+      const f = at(u, 0.045 / run).add(v(0, -0.055, 0)), g = at(u, q).add(v(0, -0.055, 0));
+      w.beam(f, g, 0.088, 0.096, wood, v(0, 1, 0), { round: 0 });
+    }
+  }
   under.to(w);
-  if (r.rafters) for (const i of [0, 1]) for (let k = 0, n = Math.max(2, Math.round(len / 0.5)); k <= n; k++) { const f = starts[i].clone().addScaledVector(side, (i ? -1 : 1) * (0.1 + (k / n) * (len - 0.2))).add(v(0, -0.13 + flick * 0.12, 0)), g = f.clone().addScaledVector(ups[i], (over + 0.12) / run); g.y -= sag * Math.sin((Math.PI * (over + 0.12)) / run); w.beam(f.addScaledVector(ups[i], 0.05 / run), g, 0.08, 0.09, wood); }
   return top + 0.2;
 }
 /** A round roof: a cone, a dome or anything between, by its outline from the eave (0) to the top (1). */
