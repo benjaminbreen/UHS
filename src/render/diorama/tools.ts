@@ -66,19 +66,33 @@ function saw(m: Maker) {
     .box(0.034, 0.061, 0.12, WOOD, [0, -0.068, 0], { round: 0.35 })
     .drum(0.011, 0.041, brass, [0, -0.068, 0], { rot: [0, 0, 1.57], gloss: 0.92 });
 }
-function ledger(m: Maker) {
-  m.box(0.244, 0.018, 0.182, DARK, [-0.057, -0.038, 0.02], { round: 0.14 })
-    .box(0.221, 0.012, 0.166, bone, [-0.056, -0.026, 0.02], { round: 0.04, gloss: 0.15 });
+const writingItems = ["clay-tablet", "wax-tablet", "ink-brush", "pen", "pen-and-ink"] as const;
+type WritingTool = typeof writingItems[number] | "reed";
+export function writingTool(bag?: Partial<Record<string, number>>, year = 1500, culture?: string): WritingTool {
+  const owned = writingItems.find(item => (bag?.[item] ?? 0) > 0);
+  if (owned) return owned;
+  if (year >= 1930) return "pen";
+  if (culture === "east-asian") return "ink-brush";
+  return year >= 600 && culture === "european" ? "pen-and-ink" : "reed";
+}
+
+function ledger(m: Maker, tool?: WritingTool) {
+  const clay = tool === "clay-tablet", wax = tool === "wax-tablet";
+
+  m.box(0.244, 0.018, 0.182, clay ? "#a66243" : DARK, [-0.057, -0.038, 0.02], { round: 0.14 })
+    .box(0.221, 0.012, 0.166, clay ? "#c98964" : wax ? "#8a482f" : bone, [-0.056, -0.026, 0.02], { round: 0.04, gloss: 0.15 });
   for (let i = 0; i < 7; i++) {
     const z = -0.04 + 0.02 * i;
     m.box(0.06 + m.r(i) * 0.04, 0.002, 0.005, "#735245", [-0.094, -0.019, z]).box(0.032, 0.002, 0.005, "#996548", [0.018, -0.019, z]);
   }
   for (const g of m.out) g.translate(0, 0.038, 0).rotateX(-0.38);
 }
-function quill(m: Maker) {
-  m.rod([0, -0.12, 0], [0, 0.124, 0], 0.006, bone, 0.2, 0.65)
-    .rod([0, 0.124, 0], [0, 0.154, 0], 0.006, iron, 0.52, 0.05);
-  for (const side of [-1, 1]) for (let i = 0; i < 10; i++) {
+function quill(m: Maker, tool: WritingTool) {
+  const brush = tool === "ink-brush", pen = tool === "pen";
+  m.rod([0, brush ? -0.17 : -0.12, 0], [0, 0.124, 0], brush ? 0.012 : 0.008, pen ? "#1b3651" : brush ? WOOD : bone, 0.2, 0.75)
+    .rod([0, 0.124, 0], [0, 0.154, 0], brush ? 0.013 : 0.006, brush ? "#1e1515" : iron, 0.52, 0.05);
+  if (pen || brush) m.ring(0.009, 0.28, brass, [0, 0.104, 0]);
+  if (tool === "pen-and-ink") for (const side of [-1, 1]) for (let i = 0; i < 10; i++) {
     const t = i / 10, w = Math.sin(Math.PI * (t * 0.84 + 0.1));
     m.rod([0, -0.044 - t * 0.12, 0], [0.023 * side * w, -0.085 - t * 0.12, 0.015 * w], 0.008, i % 3 ? "#fff5df" : "#c4bfa4", 0.12, 0.61);
   }
@@ -128,8 +142,7 @@ const TOOLS: Record<string, Tool[]> = {
   "work-sweep": [shaped("through", broom)],
   "work-pound": [{ sit: "upright", make: () => [stick(0.03, 0.8, [0, -0.14, 0]), part(ball(12, 9), DARK, [0, -0.52, 0], [0, 0, 0], [0.055, 0.09, 0.055], 0.3), part(ball(12, 9), DARK, [0, 0.24, 0], [0, 0, 0], [0.05, 0.08, 0.05], 0.3)] }],
   "work-scrape": [{ sit: "between", make: () => [part(block(0.52, 0.05, 0.02, 0.2), STEEL, [0, -0.03, 0.02], [0.4, 0, 0], 1, 0.95), stick(0.024, 0.11, [-0.29, 0, 0], [0, 0, Math.PI / 2], DARK), stick(0.024, 0.11, [0.29, 0, 0], [0, 0, Math.PI / 2], DARK)] }],
-  "work-write": [shaped("page", ledger), shaped("quill", quill)],
-  "work-check": [shaped("page", ledger)],
+
   "work-pour": [{ sit: "right", make: () => [part(turned([[0, 0], [0.055, 0.01], [0.085, 0.08], [0.07, 0.15], [0.036, 0.19], [0.05, 0.22]], 16), "#a4623f", [0, -0.16, 0.06], [0, 0, 0], 1, 0.6), part(ring(0.22, 12), "#8d5030", [0, -0.05, 0.13], [0, Math.PI / 2, 0], 0.045, 0.5)] }, { sit: "left", make: () => [part(turned([[0, 0], [0.045, 0.01], [0.055, 0.08], [0.05, 0.08], [0.04, 0.02], [0, 0.015]], 14), "#8a5a34", [0, -0.09, 0.03], [0, 0, 0], 1, 0.4)] }],
   "work-throw": [{ sit: "upright", make: () => [part(turned([[0, -0.1], [0.09, -0.09], [0.12, 0], [0.08, 0.08], [0.1, 0.12], [0.085, 0.12], [0.065, 0.07], [0, 0]], 18), "#b5764c", [0, -0.03, 0.02], [0, 0, 0], 1, 0.75), part(tube(1, 1, 20), "#8f8578", [0, -0.16, 0.02], [0, 0, 0], [0.17, 0.03, 0.17], 0.3)] }],
   "work-rinse": [{ sit: "between", make: () => cloth("#d6ccb6") }], "work-hang": [{ sit: "between", make: () => cloth("#96493c") }], "work-scrub": [{ sit: "between", make: () => cloth("#6b87a0") }],
@@ -151,9 +164,16 @@ function cloth(c: string) {
 const made = new Map<string, { sit: Sit; geo: THREE.BufferGeometry }[]>();
 const stuffed = (parts: THREE.BufferGeometry[]) => { plain(parts); return join(parts); };
 /** What a job needs in hand, where whoever does it is not already holding it. */
-export function toolsFor(pose: string) {
-  const list = TOOLS[pose]; if (!list) return undefined;
-  let m = made.get(pose);
-  if (!m) made.set(pose, (m = list.map((t) => ({ sit: t.sit, geo: stuffed(t.make()) }))));
+export function toolsFor(pose: string, writing?: WritingTool, held?: string) {
+  // Checking a piece of pottery does not call for a ledger.
+  const read = pose === "work-check" && /^icon:(book|ledger|papers|scroll|papyrus)$/.test(held ?? "");
+  const write = pose === "work-write", key = write ? pose + ":" + (writing ?? "reed") : pose;
+  if (!write && !read && !TOOLS[pose]) return undefined;
+  let m = made.get(key);
+  if (!m) {
+    const list = write ? [shaped("page", m => ledger(m, writing)), shaped("quill", m => quill(m, writing ?? "reed"))]
+      : read ? [shaped("page", ledger)] : TOOLS[pose];
+    made.set(key, (m = list.map((t) => ({ sit: t.sit, geo: stuffed(t.make()) }))));
+  }
   return m.map((t) => { const mesh = new THREE.Mesh(t.geo, dressed()); mesh.name = `tool:${pose}:${t.sit}`; mesh.castShadow = true; return { sit: t.sit, mesh }; });
 }

@@ -39,10 +39,8 @@ import { releaseTerrainWorker } from "./terrain-worker-owner";
 import { startChronicle, type Chronicle } from "../chronicle/chronicle";
 import type { PreparedSettlement } from "../world/v3/prepared";
 import {
-  clothFor,
-  fibresFor,
+  outfitFor,
   rolesFrom,
-  wardrobeFor,
   groomed,
   type Sex,
 } from "../content/characters/wardrobes";
@@ -268,12 +266,12 @@ export function createSession(
           roles: rolesFrom(engine.state.player.role, origin?.roleLabel),
           community: origin?.community,
         };
-        appearance.wearing = wardrobeFor(wearer, pack, appearance.wearing);
+        const { wearing, cloth, fibres, ornament } = outfitFor(wearer, pack, appearance.wearing);
+        if (ornament) appearance.adornment = { ...appearance.adornment, metal: ornament };
+        appearance.wearing = wearing;
         engine.state.player.appearance = groomed(appearance);
         engine.state.player.worn = wornFromWearing(
-          appearance.wearing,
-          clothFor(wearer, pack, undefined, appearance.wearing.color),
-          fibresFor(wearer, pack),
+          wearing, cloth, fibres(),
           appearance.adornment,
         );
       }
@@ -668,7 +666,7 @@ export class Runtime {
     if (cached?.signature === signature) return cached.value;
     const base = actorAppearance(actor, this.palette());
     const wearer = {
-      id: actor.id,
+      id: `${this.engine.state.manifest.seed}:dress:${actor.id}`,
       age: actor.age,
       sex: wearerSex(actor.origin?.sex, base.physique?.sex),
       standing: actor.origin?.standing,
@@ -677,11 +675,8 @@ export class Runtime {
       roles: rolesFrom(actor.role, actor.origin?.roleLabel),
       community: actor.origin?.community,
     };
-    const wearing = wardrobeFor(wearer, pack, base.wearing);
-    // Without a cloth roll a background figure has no fibre, and every
-    // renderer guessed a different one.
-    const { material, quality } = clothFor(wearer, pack, undefined, wearing.color);
-    const value = groomed({ ...base, wearing: { ...wearing, material, quality } });
+    const { wearing, ornament } = outfitFor(wearer, pack, base.wearing);
+    const value = groomed({ ...base, wearing, ...(ornament && { adornment: { ...base.adornment, metal: ornament } }) });
     this.appearanceDefaults.set(actor.id, { signature, value });
     return value;
   }
@@ -1037,17 +1032,7 @@ export class Runtime {
     const action = command.type === "interact" ? command.action : command.type;
     const target = command.type === "interact" ? this.engine.state.objects.find((o) => o.id === command.target) : undefined;
     const usePose = action === "use-prop" ? useOf(propDefs[target?.prop ?? ""]?.family)?.pose : undefined;
-    const stationNear = action === "work" && this.engine.state.player.pos.space === "outside"
-      ? this.engine.state.objects.find((o) =>
-          o.pos.space === "outside" &&
-          worksiteStationFamily(o.sprite) &&
-          Math.hypot(o.pos.x - this.engine.state.player.pos.x, o.pos.y - this.engine.state.player.pos.y) < 3.5)
-      : undefined;
-    const workFamily = propDefs[target?.prop ?? ""]?.family ?? worksiteStationFamily(target?.sprite ?? stationNear?.sprite);
-    const workPose = action === "work"
-      ? workPoseFor("work", livelihoodOf(this.engine.world.pack, this.engine.state.player)?.activity ?? "", workFamily,
-        this.engine.state.player.origin?.livelihood, this.engine.state.player.heldItem)
-      : undefined;
+    const workPose = action === "work" ? this.poseAtWork(target) : undefined;
     const pose: CharacterPose | undefined = (
       {
         "sow-strip": "stoop",
@@ -1103,6 +1088,14 @@ export class Runtime {
         prop: previousProp,
         target: target?.id,
       };
+  }
+  private poseAtWork(target?: { prop?: string; sprite: string }): CharacterPose {
+    const { state, world } = this.engine, p = state.player;
+    const station = !target && p.pos.space === "outside" ? state.objects.find(o =>
+      o.pos.space === "outside" && worksiteStationFamily(o.sprite) &&
+      Math.hypot(o.pos.x - p.pos.x, o.pos.y - p.pos.y) < 3.5) : undefined;
+    const family = propDefs[target?.prop ?? ""]?.family ?? worksiteStationFamily(target?.sprite ?? station?.sprite);
+    return workPoseFor("work", livelihoodOf(world.pack, p)?.activity ?? "", family, p.origin?.livelihood, p.heldItem) ?? "work";
   }
   private swingPose(thrust = false): CharacterPose {
     const held = heldObject(this.engine.state);
@@ -1721,13 +1714,19 @@ export class Runtime {
     }
     return this.completeDispatch(command, this.actAndPresent(request));
   }
-  private work?: { clock: number };
+  private work?: { clock: number; pose: CharacterPose };
+  private heldWorkPose?: CharacterPose;
+  /** The wind-up while F is down and the stage while simulation yields to the renderer. */
+  get workingPose() {
+    return this.work?.pose ?? (this.workHold === undefined ? undefined : this.heldWorkPose);
+  }
   get workInProgress() {
     return this.work !== undefined;
   }
   private async workStage(request: CommandRequest) {
     const engine = this.engine;
-    const work = this.work = { clock: engine.state.clock };
+    const target = request.command.type === "interact" ? request.command.target : undefined;
+    const work = this.work = { clock: engine.state.clock, pose: this.poseAtWork(engine.state.objects.find(o => o.id === target)) };
     const pack = { ...engine.state.player.inventory }, mark = this.characterSerial;
     try {
       this.emit(false);
@@ -2884,6 +2883,8 @@ export class Runtime {
     if (verb?.kind === "work" && this.openFishing()) return verb;
     if (verb?.kind === "work") {
       this.stop(false);
+      const target = verb.command?.type === "interact" ? verb.command.target : undefined;
+      this.heldWorkPose = this.poseAtWork(this.engine.state.objects.find(o => o.id === target));
       this.workHold = performance.now();
       this.emit();
       return verb;

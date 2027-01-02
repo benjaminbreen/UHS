@@ -30,7 +30,7 @@ import {
   pickBeard,
 } from "../../core/character";
 import { wornFromWearing } from "../../core/wearing";
-import { accessoryFor, clothFor, fibresFor, groomed, rolesFrom, wardrobeFor } from "./wardrobe";
+import { accessoryFor, groomed, outfitFor, rolesFrom } from "./wardrobe";
 import { pickHair } from "../../core/character";
 import type { CharacterPhysique } from "../../core/character";
 
@@ -628,25 +628,19 @@ export function generateCharacter(
     livelihood.rank,
   );
   const wearer = {
-    // Every start's player has the same id, so the seed is what varies their clothes.
-    id: id === "player" ? seed : id, age, sex, livelihood: livelihood.id, rank: livelihood.rank, roles: rolesFrom(requestedRole, role), community, standing,
+    // Both player and settlement ids recur across starts. Keep an outfit stable within its world.
+    id: id === "player" ? seed : `${seed}:dress:${id}`, age, sex, livelihood: livelihood.id, rank: livelihood.rank, roles: rolesFrom(requestedRole, role), community, standing,
   };
-  appearance.wearing = wardrobeFor(wearer, { year: s.year, setting: s }, appearance.wearing);
+  const { wearing, cloth, fibres, ornament } = outfitFor(wearer, { year: s.year, setting: s }, appearance.wearing);
+  appearance.wearing = wearing;
   if (age < 6) appearance.wearing.headwear = "none";
   Object.assign(appearance, groomed(appearance));
-  const cloth = clothFor(
-    wearer,
-    { year: s.year, setting: s },
-    undefined,
-    appearance.wearing.color,
-  );
-  appearance.wearing = { ...appearance.wearing, material: cloth.material, quality: cloth.quality };
   // Ornament follows the cloth. Someone in a worn shift wearing gold was the
   // one thing that made the whole ornament pass read as decoration.
   if (appearance.adornment)
     appearance.adornment = {
       ...appearance.adornment,
-      metal: metalForMeans(
+      metal: ornament ?? metalForMeans(
         context.appearance.adornment?.metals,
         appearance.adornment.metal ?? "gold",
         cloth.quality,
@@ -689,7 +683,7 @@ export function generateCharacter(
     role,
     inventory,
     appearance,
-    worn: wornFromWearing(appearance.wearing, cloth, fibresFor(wearer, { year: s.year, setting: s }), appearance.adornment),
+    worn: wornFromWearing(appearance.wearing, cloth, fibres(), appearance.adornment),
     origin: {
       revision: 1 as const,
       profile: context.profile.id,

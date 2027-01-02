@@ -10,7 +10,10 @@ import { livelihoodOf } from "../src/world/v3/routines";
 import { goodsOf } from "../src/content/economy/goods";
 import { resolveSetting, settingFor } from "../src/content/geography/resolve";
 import { settingSchema } from "../src/content/geography/types";
-import { generateBrowConnection } from "../src/core/character";
+import { composeWearing } from "../src/core/wearing";
+import { wearableItems } from "../src/content/characters/wearables";
+import { dyes, parseCloth } from "../src/content/characters/wardrobe";
+import { generateBrowConnection, walkingStyles } from "../src/core/character";
 import { featuredPlaces, places } from "../src/content/geography/places";
 import type { Actor, Inventory } from "../src/core/types";
 import { createSession, createSettingSession } from "../src/runtime/session";
@@ -921,4 +924,24 @@ describe("a life for everyone you meet", () => {
       }
     }
   });
+});
+
+it("keeps generated cloth, gaits and instruments through equipment resolution and reseeds each town", () => {
+  const setting = settingFor(place("mexico"), 1450);
+  const resident = (seed: string, i: number) => generateCharacter(
+    setting, seed, "musician-" + i, 32, "musician", undefined, undefined, "female",
+  );
+  const town = Array.from({ length: 72 }, (_, i) => resident("market", i));
+  expect(new Set(town.map(a => a.appearance.walkStyle))).toEqual(new Set(walkingStyles));
+  expect(town[0].worn).toEqual(resident("market", 0).worn);
+  expect(town.slice(0, 10).some((a, i) => a.worn.body !== resident("next-town", i).worn.body)).toBe(true);
+  const equipped = town.map(a => {
+    expect(["flute", "drum"]).toContain(a.heldItem);
+    expect(a.inventory[a.heldItem!]).toBeGreaterThan(0);
+    const w = a.appearance.wearing;
+    const look = composeWearing(w, a.worn, id => wearableItems[parseCloth(id)?.base ?? id]);
+    expect(look).toMatchObject({ color: w.color, material: w.material, quality: w.quality, motif: w.motif });
+    return look;
+  });
+  expect(equipped.some(w => w.color === dyes.undyed.hex && w.material === "cotton" && w.quality === 0)).toBe(true);
 });

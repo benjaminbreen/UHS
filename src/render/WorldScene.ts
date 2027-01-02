@@ -6,7 +6,7 @@ import { shownStock } from "../core/economy";
 import { keepsShop } from "../core/shop";
 import { carryKit, parseLoad } from "../content/economy/carrying";
 import { propDefs } from "../content/props/catalog";
-import { portableProps } from "./characters/props";
+import { deliveryItem, portableProps } from "./characters/props";
 import { drawGarmentIcon } from "./garment-icons";
 import { Watercraft, drawBoatGrounding, drawMooring, mooredBoatFrame, boatPosture, boatCraft, boatFrame } from "./watercraft";
 import { FishingGear, type Gear } from "./fishing-gear";
@@ -57,6 +57,7 @@ import { keeperTrade, secondLanguage, signLanguage, signOptions, signPaints, str
 import { drawShopSign, fitWord, SIGN_GLOW, type SignSlot } from "./shop-signs";
 /** Trades for a shopfront the kit did not name. */
 import type { Place } from "../core/types";
+import { capabilitiesFor } from "../content/characters/resolve";
 import type { WorldSetting } from "../content/geography/types";
 import { aerialStates, type FaunaGroup, type FaunaState } from "../core/fauna";
 import { MUD_DRIES, wallowable } from "../core/fauna-sim";
@@ -127,7 +128,7 @@ import { WorldCharacters } from "./characters/world";
 import { entityInView, npcMotion } from "./entity-presentation";
 import { FaunaMotion } from "./fauna-motion";
 import { spriteShadow } from "./characters/shadow";
-import { fieldPose, frameCount, heldFrame, poseTiming, workPoseFor, worksiteStationFamily, type CharacterPose } from "./characters/poses";
+import { activityPose, fieldPose, frameCount, heldFrame, instrumentPose, poseTiming, practicePose, workPoseFor, worksiteStationFamily, type CharacterPose } from "./characters/poses";
 import type { Actor, Stats } from "../core/types";
 import { statsOf } from "../core/stats";
 import { waterStyle } from "./water-style";
@@ -858,6 +859,8 @@ export class WorldScene extends Phaser.Scene {
     string,
     { image: Phaser.GameObjects.Image; phase: number; baseX: number }
   >();
+  private scriptSetting?: WorldSetting;
+  private hasWriting = true;
   private ambient = new Map<string, Ambient>();
   private workObjects = new Map<string, { id: string; x: number; y: number; family: string }>();
   private workBeats = new Map<string, string>();
@@ -7881,12 +7884,15 @@ export class WorldScene extends Phaser.Scene {
     // real object in the hand wins.
     const fieldLoad = e.fieldLoad(e.state.workday?.field?.job);
     for (const a of [e.state.player, ...e.state.actors]) {
-      const held = (a.deliveryLoad ? (e.world.anchorage?.()?.cargo==="grain" ? "prop:sack@hand" : carryKit(e.world.pack).bundle) : a.heldItem) ?? (a.id === "player" && (a.basket || e.state.workday?.patch && e.state.economy?.work?.stage === 1) ? e.gatheringBasket() : a.id === "player" ? fieldLoad : undefined);
+      const shipment = a.deliveryLoad && e.state.objects.find((o) => o.lighterage?.store === a.deliveryLoad)?.lighterage;
+      const held = a.deliveryLoad ? (shipment && deliveryItem(shipment)) || carryKit(e.world.pack).bundle
+        : a.heldItem ?? (a.id === "player" && (a.basket || e.state.workday?.patch && e.state.economy?.work?.stage === 1)
+          ? e.gatheringBasket() : a.id === "player" ? fieldLoad : undefined);
       if (!held) continue;
       const load = parseLoad(held);
       const sprite = load && portableProps.find(p => p.id === load.prop)?.sprite.replace(/-0$/, `-${load.variant}`);
       this.heldSprites.set(a.id, sprite ? `${sprite}${a.basket && load?.prop === "basket" ? `+${a.basket.item}+${a.basket.count >= 4 ? 2 : 1}` : ""}@${load!.style}` : `icon:${held}`);
-      if (load || /^(wood|basket|vessel|bundle|grain|water)$/.test(held)) this.loadWeights.set(a.id, 1);
+      if (load || a.deliveryLoad || /^(wood|basket|vessel|bundle|grain|water|amphora)$/.test(held)) this.loadWeights.set(a.id, 1);
     }
     for (const object of e.state.objects)
       if (object.carriedBy) {
@@ -10035,7 +10041,9 @@ export class WorldScene extends Phaser.Scene {
         const work = id !== "player" && at && !moving && !this.options.freeze
           ? this.workMotion(id, at, time, human.origin?.livelihood, human.heldItem) : undefined;
         const use = (id !== "player" || human.activity === "Sitting and listening" || !!this.runtime.engine.state.player.seated?.from) && !moving && wetPos && wetPos.space !== "outside" ? this.runtime.engine.indoorUse?.(id, wetPos) : undefined;
-        const pair = !moving && !active && !winding && !landed && !stunt && !seat && !use ? this.together(id, at, time) : undefined;
+        const task = moving || this.options.freeze ? undefined : id === "player" ? this.runtime.workingPose
+          : !at && use?.role !== "bed" ? activityPose(human.activity, human.heldItem, human.origin?.livelihood) : undefined;
+        const pair = !moving && !active && !winding && !landed && !stunt && !seat && !use && (this.runtime.engine.conversing === id || !task && !work?.pose.startsWith("play-")) ? this.together(id, at, time) : undefined;
         const romp = pair && "romp" in pair ? (pair.romp as { x: number; y: number }) : undefined;
         this.standApart(id, im, romp ? undefined : pair?.im, moving);
         this.romp(im, romp, moving);
@@ -10050,6 +10058,7 @@ export class WorldScene extends Phaser.Scene {
         else if (human.errand?.pose && human.pos.x === human.errand.to.x && human.pos.y === human.errand.to.y) pose = human.errand.pose;
         else if (pair) pose = pair.pose;
         else if (at) pose = work?.pose ?? this.ambientPose(id, at, time);
+        else if (task) pose = task;
         else if (use) pose = use.role === "bed" ? "idle" : this.indoorPose(use, human.activity, wetPos!.space, id, time);
         else if (wetPos && wetPos.space !== "outside" && /cooking|making (breakfast|lunch|supper|dinner)|fixing (breakfast|lunch|a snack)|checking the kitchen pot/i.test(human.activity)) pose = "work-stir";
         else if (wetPos && wetPos.space !== "outside" && /pouring drinks|drawing fresh drinks|checking the bath water/i.test(human.activity)) pose = "work-pour";
@@ -10062,10 +10071,23 @@ export class WorldScene extends Phaser.Scene {
         else if (wetPos && wetPos.space !== "outside" && /sweeping|washing up|wiping down/i.test(human.activity)) pose = "work-scrub";
         else if (wetPos && wetPos.space !== "outside" && /tidying|putting things|checking on|looking in|getting a drink|straightening the shelves|sorting the stock|checking the (stock|casks)/i.test(human.activity)) pose = "work-sort";
         else if (wetPos && wetPos.space !== "outside" && /reading|homework|drawing|accounts|papers|computer|studying|browsing|examining|checking the ledger|minding the (bar|counter)/i.test(human.activity)) pose = "work-check";
-        else if (wetPos && wetPos.space !== "outside" && /playing the (piano|guitar|lute)/i.test(human.activity)) pose = "work-weave";
+        else if (wetPos && wetPos.space !== "outside" && /playing the (piano|guitar)/i.test(human.activity)) pose = "work-weave";
         else if (/rest|sleep/i.test(human.activity)) pose = "sit";
         else if (/gathering|working/i.test(human.activity)) pose = "work";
         else if (/eating|having (breakfast|lunch|dinner)/i.test(human.activity)) pose = "give";
+        // Practise a handheld instrument at rest. Walking, talking and actions take priority.
+        if (id === "player" && pose === "idle" && !seat && !this.options.freeze && heldSprite?.startsWith("icon:") &&
+            !this.modalOpen && !this.runtime.held && !this.runtime.engine.conversing && !this.runtime.visit && !this.runtime.charge && !this.runtime.aiming &&
+            !this.runtime.engine.state.player.seated && !this.runtime.engine.state.player.riding && !this.dialogueThinking())
+          pose = instrumentPose(heldSprite.slice(5)) ?? pose;
+        // "Keeping the record" includes oral accounts and tallies.
+        if ((pose === "work-write" || pose === "work-check") && boatSetting) {
+          if (this.scriptSetting !== boatSetting) {
+            this.scriptSetting = boatSetting;
+            this.hasWriting = capabilitiesFor(boatSetting).has("writing");
+          }
+          if (!this.hasWriting) pose = "work-sort";
+        }
         // Breathing has no blink frame: the player stays plain idle for idle's blink.
         if (id === "player" && pose === "idle" && this.poseFrame(id, "idle", time) !== 3) pose = "breathe";
         if (moving && water > 0.025 && !active && !winding) pose = "wade";
@@ -10112,6 +10134,16 @@ export class WorldScene extends Phaser.Scene {
         const sick = (free ? this.showSymptoms(id, human.direction, im, moving, asleep, time) : undefined) ?? smoking ?? this.nursing(id, time);
         const sickPose = sick && !moving && !cued && !asleep && (pose === "idle" || pose === "breathe") ? sick : undefined;
         if (sickPose) pose = sickPose.pose;
+        let seatedPlaying: "sit" | "sit-seat" | undefined;
+        const sitting = this.offstage && (pose === "sit" || pose === "sit-seat") && !seat;
+        if (id !== "player" && free && !moving && !cued && !asleep && !pair && !sick &&
+            (sitting || (!use && pose === "idle")) && heldSprite?.startsWith("icon:") && this.runtime.engine.conversing !== id) {
+          const play = practicePose(heldSprite.slice(5), human.origin?.livelihood ?? "", human.activity, time, this.poseOffset(id));
+          if (play) {
+            if (pose === "sit" || pose === "sit-seat") seatedPlaying = pose;
+            pose = play;
+          }
+        }
         const npcGesture = id !== "player" && !moving && !cued && !asleep && pose === "idle" && !this.options.freeze
           ? this.idleGesture(id, time, !!heldSprite, !!human.appearance?.wearing.headwear && human.appearance.wearing.headwear !== "none", loadWeight,
             () => statsOf(this.runtime.engine.state.manifest.seed, human), feels)
@@ -10380,6 +10412,10 @@ export class WorldScene extends Phaser.Scene {
           asleep || body ? undefined : this.feeling(id, human),
           pair?.im && !asleep && !body && !hurting ? Math.sign(pair.im.x - im.x) : undefined,
         );
+        if (seatedPlaying) {
+          const model = this.characters.posed.get(id);
+          if (model?.pose.startsWith("play-")) model.seatedPlaying = seatedPlaying;
+        }
         // What is drawn, for playtests and browser specs to read.
         im.setData("pose", `${body ? "hurt" : (hurting?.pose ?? pose)}:${asleep ? 3 : body ? 1 : (hurting?.frame ?? index)}`);
         // A hit-stop holds the figures too, not only what is tweened.
@@ -11039,7 +11075,7 @@ export class WorldScene extends Phaser.Scene {
     const age = (time + offset) % cycle;
     const round = Math.floor((time + offset) / cycle);
     // Outdoor craft yards alternate naturally between two authentic gestures across rounds.
-    const altPose = rawSite ? STATION_ALTERNATE[rawSite.family] : undefined;
+    const altPose = rawSite && !pose.startsWith("play-") ? STATION_ALTERNATE[rawSite.family] : undefined;
     if (altPose && round % 3 === 1) pose = altPose;
     const site = this.workSite(at, pose) ?? rawSite;
     const field = site?.family === "crop" && !site.id && this.runtime.engine.state.tiles?.[`${site.x},${site.y}`]?.tended;

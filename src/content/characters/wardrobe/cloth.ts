@@ -15,6 +15,8 @@ export const materials = [
   "hide",
   "fur",
   "barkcloth",
+  "agave",
+  "camelid",
   "felt",
   "wool",
   "linen",

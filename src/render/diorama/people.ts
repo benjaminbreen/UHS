@@ -9,9 +9,9 @@ import { ail, aidFor, SITS, type Aid } from "./aids";
 import type { Glide } from "./glide";
 import type { Bearing } from "./held";
 import { Infant } from "./infant";
-import { walkOf, cadence, chooseLeap, chooseTouch, fidget, keys, LEAPS, posed, still, TOUCHES, type Key, type Leap, type Moment, type Touch } from "./moves";
+import { walkOf, cadence, chooseLeap, chooseTouch, fidget, keys, LEAPS, posed, sitLegs, still, TOUCHES, type Key, type Leap, type Moment, type Touch } from "./moves";
 import { seedOf } from "./pixels";
-import { reachFor, toolsFor } from "./tools";
+import { reachFor, toolsFor, type writingTool } from "./tools";
 
 const THIGH = 0.175, SHIN = 0.15;
 /** Heads are modelled large and worn at this: about two and a half to the height. */
@@ -75,6 +75,7 @@ export class Person {
   get sliding() { return !!this.slide; }
   /** The pose whose stroke has just come down, for whoever is watching to take. */
   landed = "";
+  writing?: ReturnType<typeof writingTool>;
   private tools: { sit: string; mesh: THREE.Mesh }[] = [];
   seen = 0;
   held?: { key: string; mesh: THREE.Object3D; bearing: Bearing };
@@ -122,11 +123,13 @@ export class Person {
   }
   private equip(pose: string) {
     for (const o of this.tools) o.mesh.removeFromParent();
-    // The playing poses use a shared, two-handed mount for the same instrument.
-    const playing = (pose === "play-strum" && this.held?.key === "icon:lute") ||
-      (pose === "play-flute" && this.held?.key === "icon:flute") || (pose === "play-drum" && this.held?.key === "icon:drum");
-    if (this.held) this.held.mesh.visible = !playing;
-    this.tools = ((!this.held || playing) && toolsFor(pose)) || [];
+    // Switch from the carried version to the open book, working broom or
+    // instrument in use. Put a personal accessory away while using both hands.
+    // A physical world object in the player's arms still takes priority.
+    const key = this.held?.key;
+    const working = key?.startsWith("icon:") && (pose.startsWith("work-") || pose.startsWith("play-") || pose === "cense");
+    this.tools = ((!key || working) && toolsFor(pose, this.writing, key)) || [];
+    if (this.held) this.held.mesh.visible = !this.tools.length;
     for (const { sit, mesh } of this.tools) {
       if (sit === "right" || sit === "left" || sit === "hung") {
         mesh.position.set(sit === "left" ? 0.006 : -0.006, -0.05, 0.03);
@@ -225,7 +228,7 @@ export class Person {
       // A load or a long skirt shortens a step. Settle into a common rhythm at a sprint.
       const carrying = laden || this.held?.bearing === "arms" || this.held?.bearing === "head";
       const strideRate = this.walk.tempo * (carrying ? 1.06 : 1) * (this.robed ? 1.05 : 1);
-      const mix = this.look.hurt ? 0 : Math.max(0.25, Math.min(1, (10 - this.speed) / 7));
+      const mix = this.look.hurt ? 0 : Math.max(0.25, Math.min(1, (14 - this.speed) / 6));
       this.stride += (cadence(this.speed) * (1 + (strideRate - 1) * mix) * Math.PI * 2 * step) / (Math.max(0.6, this.speed) * Math.sqrt(this.size));
     }
     this.at.set(x, y, z);
@@ -235,6 +238,7 @@ export class Person {
     const m = this.moment(p, t, lift, laden, flight), free = ON_FOOT.test(p.pose) || REST_POSE.test(p.pose), hurt = this.look.hurt, want = posed((free && hurt && SITS[hurt]) || p.pose, m, this.want), n = this.now, rate = this.rate, calm = !/walk|run/.test(p.pose) && this.speed < 0.4, going = (ON_FOOT.test(p.pose) || /^(wade|push|pull|guide-plough|carry|bear)$/.test(p.pose)) && this.speed > 0.3;
     if (p.pose === "jump" && up) { this.leap ??= chooseLeap(this.speed, ++this.leaps, this.seed, this.lastLeap, plain); this.lastLeap = this.leap; for (const k of keys) if (!FACE.has(k)) want[k] = 0; LEAPS[this.leap](want, m); this.peak = Math.max(this.peak, lift); }
     if (this.touch) { const { long, act } = TOUCHES[this.touch.how], u = (t - this.touch.at) / long; if (u >= 1 || up || !ON_FOOT.test(p.pose) || (this.touch.how !== "skip" && v > 0.5)) this.touch = undefined; else act(want, u, t); }
+    if (p.seatedPlaying) sitLegs(want, p.seatedPlaying);
     this.clutch(want, laden, t, dt);
     if (calm && !laden && (p.pose === "idle" || p.pose === "breathe") && !hurt && !this.infant && !this.held) {
       switch (this.look.posture) {

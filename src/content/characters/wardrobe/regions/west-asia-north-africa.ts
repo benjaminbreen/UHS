@@ -35,6 +35,22 @@ const herdersOnly = (k: GarmentKit): GarmentKit =>
 
 export const westAsiaNorthAfrica: readonly GarmentKit[] = [
   {
+    id: "nile-late-antique",
+    label: "Late antique Nile · linen and tapestry bands",
+    scope: { years: [300, 700], bounds: [29, 23, 33.1, 31.6] },
+    garment: [{ value: "tunic", sex: ["male"], weight: 5 }, { value: "long-tunic", weight: 6 }],
+    sleeves: [{ value: "long", weight: 4 }, { value: "short", weight: 4 }, { value: "none", weight: 2 }],
+    headwear: [{ value: "none", weight: 6 }, { value: "veil", sex: ["female"], weight: 3 }, { value: "band" }],
+    belt: [{ value: "cord", weight: 3 }, { value: "none", weight: 5 }, { value: "sash", weight: 2 }],
+    over: [{ value: "none", weight: 7 }, { value: "mantle", weight: 3 }],
+    material: [{ value: "linen", weight: 7 }, { value: "wool", weight: 3 }],
+    leggings: [{ value: "none", weight: 7 }, { value: "wrapped" }],
+    dye: [{ value: "undyed", weight: 6 }, { value: "greige", weight: 2 }, { value: "bleached", weight: 2 }, { value: "madder" }],
+    motif: [{ value: "clavi", weight: 5 }, { value: "band", weight: 2 }, { value: "plain", weight: 3 }],
+    trim: [{ value: "indigo", weight: 4 }, { value: "madder", weight: 4 }, { value: "walnut", weight: 3 }],
+    trimPattern: [{ value: "meander", weight: 3 }, { value: "diamond", weight: 2 }, { value: "none", weight: 4 }],
+  },
+  {
     id: "egypt-linen",
     label: "Egypt · white linen and bare heads",
     scope: { years: [-3100, -332], bounds: [24, 21, 36, 32] },

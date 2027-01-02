@@ -2,6 +2,7 @@ import type {
   aprons,
   bags,
   neckwear,
+  OrnamentMetal,
   trimPatterns,
   hairOrnaments,
   hatTrims,
@@ -105,6 +106,7 @@ export type GarmentKit = {
    * per slot like everything else, so a kit can change the dyes and inherit
    * the silhouettes. */
   material?: readonly Option<Material>[];
+  ornament?: readonly Option<OrnamentMetal>[];
   dye?: readonly Option<DyeId>[];
   /** The trim's dye where it was set rather than chosen: a regiment's facings. */
   trim?: readonly Option<DyeId>[];
@@ -167,6 +169,7 @@ export const wardrobeSlots = [
   "belt",
   "over",
   "material",
+  "ornament",
   "dye",
   "trim",
   "motif",
@@ -207,6 +210,8 @@ export const wardrobeSlots = [
  * generated before origins existed still gets dressed. */
 export type Wearer = {
   id: string;
+  /** The cut already chosen for this outfit, when buying its cloth. */
+  garment?: Garment;
   sex?: Sex;
   age?: number;
   standing?: "free" | "unfree";

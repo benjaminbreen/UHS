@@ -18,6 +18,8 @@ export function materialWord(
   year: number,
   pick: (list: readonly string[]) => string,
 ): string {
+  if (material === "agave") return "maguey-fibre";
+  if (material === "camelid") return "camelid-fibre";
   if (material === "synthetic")
     return pick(syntheticWords.find(([until]) => year < until)![1]);
   // A tanned skin is leather once there are tanneries selling it as such.

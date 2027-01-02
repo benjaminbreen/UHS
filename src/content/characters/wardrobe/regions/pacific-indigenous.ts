@@ -163,7 +163,7 @@ export const indigenousAmerican: readonly GarmentKit[] = [
     ],
     leggings: [{ value: "wrapped", weight: 7 }, { value: "none", weight: 2 }],
     headwear: [{ value: "none", weight: 6 }, { value: "plume", weight: 3, sex: ["male"] }, { value: "band", weight: 2 }],
-    footwear: [{ value: "shoes" }],
+    footwear: [{ value: "moccasins" }],
     over: [{ value: "cloak", weight: 5 }, { value: "none", weight: 4 }],
     material: [{ value: "hide" }],
     motif: [{ value: "band", weight: 6 }, { value: "plain", weight: 2 }],
@@ -257,6 +257,7 @@ export const australiaPacific: readonly GarmentKit[] = [
     // the wrapped lavalava and pareu, the man's loincloth, flowers and combs
     // in the hair, oiled and tattooed skin the ornament.
     id: "polynesia-east",
+    trimPattern: [{ value: "diamond", weight: 3 }, { value: "step", weight: 2 }, { value: "none", weight: 4 }],
     label: "Polynesia · tapa and the wrapped cloth",
     scope: { years: [-1000, 1830], cultures: ["australian-pacific"], bounds: [-180, -48, -120, 30] },
     material: [{ value: "barkcloth", weight: 8 }],
@@ -269,6 +270,7 @@ export const australiaPacific: readonly GarmentKit[] = [
     // the wrapped lavalava and pareu, the man's loincloth, flowers and combs
     // in the hair, oiled and tattooed skin the ornament.
     id: "polynesia-west",
+    trimPattern: [{ value: "diamond", weight: 4 }, { value: "dots", weight: 2 }, { value: "none", weight: 3 }],
     label: "Polynesia · tapa and the wrapped cloth",
     scope: { years: [-1000, 1830], cultures: ["australian-pacific"], bounds: [155, -48, 180, 30] },
     material: [{ value: "barkcloth", weight: 8 }],

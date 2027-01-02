@@ -82,17 +82,17 @@ const palettes: Record<CultureId, Palette> = {
     costly: ["goldthread"],
   },
   mesoamerican: {
-    fibres: ["cotton", "barkcloth", "jute"],
+    fibres: ["cotton", "barkcloth", "agave"],
     skins: ["hide"],
     rich: ["cotton"],
     plain: ["undyed", "greige", "ochre", "clay", "bark", "umber"],
-    fine: ["indigo", "logwood", "weld"],
-    costly: ["cochineal", "tyrian"],
+    fine: ["indigo", "logwood", "achiote"],
+    costly: ["cochineal"],
   },
   andean: {
-    fibres: ["wool", "cotton"],
+    fibres: ["camelid", "cotton"],
     skins: ["hide"],
-    rich: ["wool", "cotton"],
+    rich: ["camelid", "cotton"],
     plain: ["undyed", "greige", "ochre", "umber", "clay", "bark"],
     fine: ["indigo", "weld", "walnut"],
     costly: ["cochineal", "vermilion"],
@@ -165,7 +165,8 @@ function kit(
     ],
     dye: [
       ...opts(p.plain, 6),
-      ...opts(p.fine ?? [], era === "early" ? 1 : 3, ["common", "wealthy"]),
+      ...opts(p.fine ?? [], era === "early" ? 1 : 5, ["common", "wealthy"]),
+      ...(era === "settled" ? opts(p.fine ?? [], 5, ["wealthy"]) : []),
       // Tyrian purple and gold thread are not what money buys in 2009.
       ...(era === "early" || bought
         ? []

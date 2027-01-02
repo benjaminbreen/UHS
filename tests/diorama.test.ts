@@ -28,6 +28,8 @@ import { Glide } from "../src/render/diorama/glide";
 import type { StagePosition } from "../src/render/WorldScene";
 import { walkOf, chooseLeap, chooseTouch, keys, LEAPS, posed, still, TOUCHES, type Leap, type Moment } from "../src/render/diorama/moves";
 import { Person } from "../src/render/diorama/people";
+import { writingTool } from "../src/render/diorama/tools";
+import { STUFFS, stuffOf, WEAVES } from "../src/render/diorama/cloth";
 import { ARM_L, LEG_L, EYES, PALM_L } from "../src/render/diorama/figure";
 import { cover } from "../src/render/diorama/cover";
 import { plantMould, snowed } from "../src/render/diorama/flora";
@@ -40,14 +42,18 @@ import { buildRoom, sink, updateStand } from "../src/render/diorama/rooms";
 import { Detail, Lens, Rig } from "../src/render/diorama/lens";
 import { guideEdge } from "../src/render/diorama/marks";
 import { thing } from "../src/render/diorama/things";
-import { heldItem, heldLoad } from "../src/render/diorama/held";
+import { carry, heldFor, heldItem, heldLoad } from "../src/render/diorama/held";
 import { garland } from "../src/render/diorama/garland";
 import { hourLight } from "../src/render/diorama/sky";
 import { pools, reflection } from "../src/render/diorama/sun";
 import { itemColors } from "../src/render/item-art";
-import { portableProps } from "../src/render/characters/props";
+import { deliveryItem, portableProps } from "../src/render/characters/props";
 import { defaultLiveGraphicsSettings, DISPLAY_SETTINGS_KEY, storedDisplaySettings } from "../src/render/live-graphics";
-import { poses } from "../src/render/characters/poses";
+import { activityPose, instrumentPose, poses, practicePose, workPoseFor } from "../src/render/characters/poses";
+import { generateCharacter } from "../src/content/characters/generate";
+import { personalItem } from "../src/core/livelihood";
+import { places } from "../src/content/geography/places";
+import { settingFor } from "../src/content/geography/resolve";
 import { buildInterior, type InteriorLayout } from "../src/world/interior";
 import { furnish } from "../src/render/diorama/furnish";
 import type { Kind, Prop, RoomParams } from "../src/render/interiors/room";
@@ -97,6 +103,65 @@ describe("diorama view", () => {
     }
     expect(heldLoad("study-propb-basket-0", undefined, () => [])!.bearing).toBe("hang");
     expect(heldLoad("study-propb-basket-0+bread+2", "head", () => [])!.bearing).toBe("head");
+  });
+  it("performs the generated musician's part indoors and outdoors without duplicating the instrument", () => {
+    const setting = settingFor(places.find(p => p.id === "london")!, 1750);
+    const actor = generateCharacter(setting, "theatre", "performer", 32, "musician");
+    const id = personalItem({ ...actor, inventory: { ...actor.inventory, fan: 1 } });
+    expect(id).toBe(actor.heldItem);
+    const pose = instrumentPose(id)!;
+    expect(pose).toBeDefined();
+    expect(activityPose("At work", id, actor.origin.livelihood)).toBe(pose);
+    expect(practicePose(id, actor.origin.livelihood, "At home", 200, 500)).toBe(pose);
+    expect(practicePose(id, actor.origin.livelihood, "At home", 8000, 500)).toBeUndefined();
+    expect(practicePose(id, "musician", "Sleeping", 200, 500)).toBeUndefined();
+    expect(practicePose(id, "scribe", "At home", 200, 500)).toBeUndefined();
+    expect(activityPose("Playing and telling", id)).toBe(pose);
+    expect(workPoseFor("work", "Playing and telling", "", actor.origin.livelihood, id)).toBe(pose);
+    expect(activityPose("Listening to the music", id)).toBeUndefined();
+    expect(activityPose("Playing and telling")).toBe("talk");
+    expect(activityPose("Playing the lute")).toBe("play-strum");
+    expect(workPoseFor("visit", "In the square", "", "griot", "lute")).toBe("play-strum");
+    const p = new Person(actor.appearance, 32, "performer"), key = "icon:" + id, held = heldFor(key, () => undefined)!;
+    carry(p, key, held);
+    const hand = new THREE.Box3();
+    for (let i = 0; i < 60; i++) {
+      p.update({ appearance: p.look, pose, frame: Math.floor(i / 5) % 4, facing: 4, mood: "neutral" }, 0, 0, 0, 0, i / 30, 1 / 30, held.bearing === "arms");
+      hand.expandByPoint(p.hand.getWorldPosition(new THREE.Vector3()));
+    }
+    expect(p.held!.mesh.visible).toBe(false);
+    expect(hand.getSize(new THREE.Vector3()).length()).toBeGreaterThan(0.025);
+    p.dispose();
+  });
+  it("opens a carried ledger to write and puts the pen away on leaving", () => {
+    expect(writingTool({ "clay-tablet": 1 }, -800)).toBe("clay-tablet");
+    expect(writingTool({}, 1350, "east-asian")).toBe("ink-brush");
+    expect(writingTool({}, 1990)).toBe("pen");
+    const p = new Person(look(), 33, "clerk");
+    const pose = activityPose("Writing in the register", "ledger")!;
+    expect(pose).toBe("work-write");
+    expect(activityPose("Copying sutras and debating in the vihara")).toBe(pose);
+    carry(p, "icon:ledger", heldItem("ledger"));
+    const path = new THREE.Box3();
+    for (let i = 0; i < 40; i++) {
+      p.update({ appearance: p.look, pose, frame: Math.floor(i / 6) % 4, facing: 4, mood: "neutral" }, 0, 0, 0, 0, i / 30, 1 / 30, false);
+      path.expandByPoint(p.group.getObjectByName("tool:work-write:quill")!.position);
+    }
+    expect(p.held!.mesh.visible).toBe(false);
+    expect(path.getSize(new THREE.Vector3()).x).toBeGreaterThan(0.08);
+    p.update({ appearance: p.look, pose: "walk", frame: 0, facing: 4, mood: "neutral" }, 0, 0, 0, 0, 1.5, 1 / 30, false);
+    expect(p.held!.mesh.visible).toBe(true);
+    expect(p.group.getObjectByName("tool:work-write:quill")).toBeUndefined();
+    p.dispose();
+  });
+  it("carries the named port cargo and picked-up amphora in both arms", () => {
+    const item = deliveryItem({ cargo: "wine", visual: "bale", label: "wine amphora" });
+    expect(item).toBe("amphora");
+    expect(deliveryItem({ cargo: "wine", visual: "bale", label: "wine cask" })).toBe("barrel");
+    const model = heldFor("icon:" + item, () => undefined);
+    expect(model?.bearing).toBe("arms");
+    const prop = portableProps.find(p => p.id === "amphora")!;
+    expect(heldFor(prop.sprite, () => undefined)).toBe(model);
   });
   it("distinguishes trade tools sharing a pixel icon and packs the actual basket contents", () => {
     for (const [id, bearing] of [["khipu", "hang"], ["spindle", "fist"], ["lota", "palm"], ["clay-tablet", "palm"], ["stone-knife", "tool"], ["ink-brush", "fist"]]) {
@@ -168,6 +233,23 @@ describe("diorama view", () => {
       if (i === 3) checkBounds(p.group);
     }
     p.group.traverse((o) => { for (const v of [...o.position.toArray(), o.rotation.x, o.rotation.y, o.rotation.z]) expect(Number.isFinite(v)).toBe(true); });
+    p.dispose();
+  });
+  it("keeps silk, stitched leather, metal and polished stone in one skinned draw", () => {
+    expect(stuffOf("camelid")).toBe(STUFFS.wool);
+    expect(stuffOf("agave")).toBe(STUFFS.plain);
+    const p = new Person(look({ garment: "dress", material: "silk", motif: "plain", quality: 2, necklace: true, neckStyle: "pendant", belt: "leather" }), 30, "x");
+    const actors = p.group.getObjectsByProperty("isSkinnedMesh", true) as THREE.SkinnedMesh[];
+    expect(actors).toHaveLength(1);
+    const { weave, fab } = actors[0].geometry.attributes;
+    const surfaces = new Set<number>(), patterns = new Set<number>();
+    for (let i = 0; i < fab.count; i++) {
+      surfaces.add(Math.floor(fab.getX(i) + 0.01));
+      patterns.add(weave.getX(i));
+    }
+    for (const code of [STUFFS.silk, STUFFS.hide, -4, -5]) expect(surfaces.has(code)).toBe(true);
+    expect(patterns.has(WEAVES.indexOf("saddle"))).toBe(true);
+    expect(patterns.has(WEAVES.indexOf("roundel"))).toBe(false);
     p.dispose();
   });
   it("keeps family and individual face proportions stable through a change of clothes", () => {
@@ -258,16 +340,18 @@ describe("diorama view", () => {
     expect(walkOf(look({}, { posture: "stooped" }), 72).lift).toBeLessThan(walkOf(look(), 30).lift);
   });
   it("changes the stride cadence while covering the same ground", () => {
-    function travel(walkStyle: "brisk" | "loping") {
+    function travel(walkStyle: "brisk" | "loping", speed: number) {
       const p = new Person(look({}, { walkStyle, faceSeed: "same" }), 30, "walker");
-      for (let i = 0; i < 180; i++) p.update({ appearance: p.look, pose: "walk", facing: 2, frame: 0, mood: "neutral" }, i / 24, 0, 0, 0, i / 60, 1 / 60, false);
+      for (let i = 0; i < 180; i++) p.update({ appearance: p.look, pose: "walk", facing: 2, frame: 0, mood: "neutral" }, i * speed / 60, 0, 0, 0, i / 60, 1 / 60, false);
       const { foot, pace } = p;
       finite(p.group); p.dispose();
       return { foot, pace };
     }
-    const brisk = travel("brisk"), loping = travel("loping");
-    expect(brisk.pace).toBeCloseTo(loping.pace);
-    expect(brisk.foot).toBeGreaterThan(loping.foot);
+    for (const speed of [20 / 18, 2.5, 1000 / 140]) {
+      const brisk = travel("brisk", speed), loping = travel("loping", speed);
+      expect(brisk.pace).toBeCloseTo(loping.pace);
+      expect(brisk.foot).toBeGreaterThan(loping.foot);
+    }
   });
   it("fits sleeves and stance to two bodies of the same nominal build", () => {
     function skeleton(mass: number) {

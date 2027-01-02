@@ -77,7 +77,12 @@ export function harvestResource(a: Actor, o: WorldObject, clock: number) {
 const arms = ["rifle", "spear", "halberd", "glaive", "musket", "bow", "macuahuitl", "crossbow", "sling"];
 /** What someone goes about with in hand when not carrying a load: a stick, a
  * fan, the tool of a calling, and a guard's weapon. */
-export function personalItem(a: Actor) {
+export function personalItem(a: Pick<Actor, "inventory" | "origin">) {
+  // A musician's fan, beads or walking stick should not displace their actual instrument.
+  if (/^(musician|storyteller|griot|entertainer)$/.test(a.origin?.livelihood ?? "")) {
+    const instrument = ["lute", "drum", "flute"].find(id => (a.inventory[id] ?? 0) > 0);
+    if (instrument) return instrument;
+  }
   const armed = ["warrior", "young-warrior", "soldier", "guerrilla", "town-watchman", "gate-keeper", "retainer"].includes(a.origin?.livelihood ?? "");
   return [...callingItems, ...(armed ? arms : [])].find((id) => (a.inventory[id] ?? 0) > 0);
 }

@@ -66,7 +66,7 @@ export class CharacterStudio {
       else if (playing) step(dt);
       else for (let i = 0; i < 8; i++) step(1 / 60);
       this.room.draw();
-    });
+    }, this.clock);
   }
 
   private unseat() {

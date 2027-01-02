@@ -44,9 +44,12 @@ const coats = (id: string, label: string, scope: GarmentKit["scope"], dyes: [Dye
 /** The line soldier's coat with facings and crossbelts, under the hat of the decade. */
 const line = (id: string, years: readonly [number, number], hats: [Headwear, number][]): GarmentKit => ({
   id: `line-${id}`, label: `The line soldier, ${years[0]} to ${years[1]}`, scope: { years, cultures: ["european"] }, priority: 4.5,
-  garment: [u("coat")], motif: [u("regimental")], belt: [u("none")], leggings: [u(years[0] < 1800 ? "hose" : "trousers")], footwear: [u(years[0] < 1800 ? "shoes" : "boots")],
+  material: [u("wool")], garment: [u("coat")], motif: [u("regimental")], belt: [u("none")], leggings: [u(years[0] < 1800 ? "hose" : "trousers")], footwear: [u(years[0] < 1800 ? "shoes" : "boots")],
   headwear: [...hats.map(([h, w]) => u(h, w)), { value: "bearskin", weight: 1, roles: ["grenadier"], ages: ["youth", "adult"] }],
 });
+// The former rectangular overlap gave towns on the English side of the
+// Channel the narrower French date range, including London rounded to 51.5°.
+const southEngland = [[-5.8, 50.08, 0.8, 51.6], [0.8, 50.92, 1.5, 51.6]] as const;
 const TAIWAN = [119.3, 21.8, 122.1, 25.4] as const, HONG_KONG = [113.8, 22.15, 114.45, 22.6] as const;
 const TURKEY = [26, 36.5, 41.6, 42.2] as const, TURKEY_NE = [41.6, 36, 43.5, 41.1] as const;
 const bare = { footwear: [g("none" as const)] };
@@ -253,8 +256,8 @@ export const guards: readonly GarmentKit[] = [
   }),
   // Coat colours of the standing armies before khaki, officers included.
   coats("britain", "The British red coat", { years: [1660, 1870], bounds: [-11, 49.5, 2, 61] }, [["kermes", 3], ["madder", 2]], ["indigo", "weld", "chrome", "greige"]),
-  coats("france-white", "French grey-white", { years: [1660, 1789], bounds: [-5, 42, 8, 51.5] }, [["bleached", 3], ["greige", 2]], ["indigo", "madder"]),
-  coats("france-blue", "French blue after the Revolution", { years: [1789, 1870], bounds: [-5, 42, 8, 51.5] }, [["indigo", 3], ["woad", 2]], ["madder"]),
+  coats("france-white", "French grey-white", { years: [1660, 1789], bounds: [-5, 42, 8, 51.5], except: southEngland }, [["bleached", 3], ["greige", 2]], ["indigo", "madder"]),
+  coats("france-blue", "French blue after the Revolution", { years: [1789, 1870], bounds: [-5, 42, 8, 51.5], except: southEngland }, [["indigo", 3], ["woad", 2]], ["madder"]),
   coats("prussia", "Prussian blue", { years: [1660, 1870], bounds: [6, 50, 23, 56] }, [["indigo", 3], ["woad", 1]], ["madder", "weld"]),
   coats("austria", "Habsburg white", { years: [1700, 1870], bounds: [9, 44, 27, 50], cultures: ["european"] }, [["bleached", 3], ["white", 1]], ["madder", "indigo", "chrome"]),
   coats("russia", "Russian green", { years: [1700, 1870], bounds: [27, 45, 60, 65], cultures: ["european"] }, [["chrome", 3]], ["madder"]),

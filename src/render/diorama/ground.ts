@@ -241,7 +241,7 @@ function groundMaterial(splat: THREE.Texture, laid?: { slots: THREE.Texture; lay
               // Shift whole courses along the mortar. Keep the derivatives from before the shift.
               float row = floor(g.y * 4.0);
               uv.x += floor(sh(vec3(row, 7.0, 9.0)) * 8.0) * 0.125;
-              tint += (sh(vec3(floor(g.x * 2.0 + mod(row, 2.0) * 0.5), row, 29.0)) - 0.5) * 0.22;
+              tint += (sh(vec3(floor(g.x * 2.0 + mod(row, 2.0) * 0.5), row, 29.0)) - 0.5) * 0.1;
             }
             vec4 n = textureGrad(tPaveN, uv, dx, dy), color = textureGrad(tPave, uv, dx, dy);
             if (layer == ${PAVINGS.indexOf("macadam")}.0 || layer == ${PAVINGS.indexOf("cobble")}.0 || layer == ${PAVINGS.indexOf("basalt")}.0 || layer == ${PAVINGS.indexOf("ballast")}.0) {

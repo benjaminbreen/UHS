@@ -13,6 +13,36 @@ import type { GarmentKit } from "../types";
  */
 export const innerEurasia: readonly GarmentKit[] = [
   {
+    // Panjikent paintings and the surviving child's cotton kaftan from Sanjar-Shah.
+    // The dotted borders stand in for woven roundels. Pattern also occurs on servants.
+    // https://sogdians.si.edu/sidebars/sogdian-fashion/
+    id: "sogdian-kaftan",
+    label: "Sogdiana · belted kaftans and patterned tunics",
+    scope: { years: [500, 801], cultures: ["inner-eurasian"], bounds: [63.1, 38, 69.7, 41.3] },
+    garment: [{ value: "coat", weight: 6 }, { value: "coat", weight: 6, means: ["wealthy"] },
+      { value: "tunic", weight: 5, sex: ["male"] }, { value: "long-tunic", weight: 4 },
+      { value: "long-tunic", weight: 5, sex: ["female"] }, { value: "open-robe", weight: 7, sex: ["male"], livelihoods: ["herder", "soldier", "caravaneer"] }],
+    cut: [{ value: "fitted", garments: ["coat", "open-robe"], sex: ["male"] },
+      { value: "straight", garments: ["tunic", "long-tunic"] }, { value: "full", sex: ["female"] }],
+    front: [{ value: "cross", garments: ["coat"] }, { value: "open", garments: ["open-robe"] },
+      { value: "closed", garments: ["tunic", "long-tunic"] }],
+    sleeves: [{ value: "long" }],
+    belt: [{ value: "leather", weight: 6 }, { value: "sash", weight: 4, garments: ["tunic", "long-tunic"] }],
+    leggings: [{ value: "trousers" }],
+    footwear: [{ value: "boots", weight: 6 }, { value: "shoes", weight: 5, garments: ["tunic", "long-tunic"] }],
+    headwear: [{ value: "none", weight: 7 }, { value: "cap", weight: 4 }, { value: "band", weight: 2 }, { value: "fillet", weight: 2, means: ["wealthy"] }],
+    over: [{ value: "none" }],
+    wrist: [{ value: "bangles", weight: 4, garments: ["coat"] }, { value: "none", weight: 3 }],
+    material: [{ value: "cotton", weight: 6 }, { value: "wool", weight: 5 }, { value: "silk", weight: 3, means: ["common"] },
+      { value: "silk", weight: 14, means: ["wealthy"] }],
+    dye: [{ value: "madder", weight: 5 }, { value: "indigo", weight: 4 }, { value: "pomegranate", weight: 3 },
+      { value: "undyed", weight: 2 }, { value: "lac", weight: 4, means: ["wealthy"] }],
+    trim: [{ value: "bleached", weight: 4 }, { value: "madder", weight: 2 }, { value: "goldthread", weight: 4, means: ["wealthy"] }],
+    motif: [{ value: "placket", weight: 5, garments: ["tunic", "long-tunic"] }, { value: "band", weight: 5 },
+      { value: "floral", weight: 4 }, { value: "plain", weight: 2 }],
+    trimPattern: [{ value: "dots", weight: 6 }, { value: "diamond", weight: 3 }, { value: "strip", weight: 2 }],
+  },
+  {
     id: "ie-early",
     label: "Inner Eurasia · riding dress",
     scope: { years: [-1500, 600], cultures: ["inner-eurasian"] },

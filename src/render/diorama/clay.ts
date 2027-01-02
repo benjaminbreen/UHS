@@ -64,27 +64,60 @@ export type Wild = keyof typeof WILD;
 /** How much ink a pattern lays at a place: the first number is which, in the order of WEAVES. It melts to a tint where it is too small to draw. */
 const WEAVE = `
   float ln(float d, float w, float e) { return 1.0 - smoothstep(w - e, w + e, abs(d)); }
-  float woven(vec3 k) { int n = int(k.x + 0.5); if (n == 0) return 0.0; vec2 q = k.yz, i = floor(q), f = fract(q), c = f - 0.5, a = abs(c); float e = clamp(max(fwidth(q.x), fwidth(q.y)), 0.004, 0.5), m = 0.0;
-    if (n == 1) m = ln(c.y, 0.2, e) + ln(a.y - 0.36, 0.035, e);
+  uniform float uTime;
+  // Coverage of the main yarn and a contrasting thread, respectively.
+  vec2 woven(int n, vec2 q, float e) {
+    vec2 i = floor(q), f = fract(q), c = f - 0.5, a = abs(c);
+    float m = 0.0, thread = 0.0;
+    if (n == 1) { m = ln(c.y, 0.158, e) + ln(a.y - 0.365, 0.041, e); thread = ln(a.y - 0.239, 0.026, e); }
     else if (n == 2) m = ln(c.x, 0.17, e);
-    else if (n == 3) m = 0.5 * ln(c.x, 0.2, e) + 0.5 * ln(c.y, 0.2, e) + 0.35 * ln(a.x - 0.4, 0.03, e) + 0.35 * ln(a.y - 0.4, 0.03, e);
+    else if (n == 3) { m = 0.52 * (ln(c.x, 0.183, e) + ln(c.y, 0.183, e)); thread = 0.68 * ln(min(abs(a.x - 0.34), abs(a.y - 0.34)), 0.026, e); }
     else if (n == 4) m = 1.0 - smoothstep(0.25 - e, 0.25 + e, length(c));
-    else if (n == 5) { float d = a.x + a.y; m = ln(d - 0.4, 0.055, e) + 1.0 - smoothstep(0.17 - e, 0.17 + e, d); }
-    else if (n == 6) m = ln(fract(f.y + a.x + 0.25) - 0.5, 0.2, e);
+    else if (n == 5) { float d = a.x + a.y; m = ln(d - 0.4, 0.06, e) + ln(d, 0.195, e); thread = ln(d, 0.086, e) + ln(1.0 - d, 0.14, e); }
+    else if (n == 6) { float v = fract(f.y + a.x + 0.25) - 0.5; m = ln(v, 0.205, e); thread = ln(v, 0.052, e); }
     else if (n == 7) { vec2 g = f * vec2(6.0, 5.0), j = floor(g); float r = j.y; m = r < 0.5 || r > 3.5 ? 1.0 : 0.0; if (r > 0.5 && r < 3.5) m = j.x < 0.5 || (r > 2.5 && j.x < 4.5 && j.x > 0.5) || (j.x > 1.5 && j.x < 2.5 && r > 1.5) ? 1.0 : 0.0; m *= 0.95; if (r > 0.5 && r < 1.5) m = j.x < 0.5 ? 1.0 : 0.0; }
     else if (n == 8) m = step(floor(a.x * 8.0) / 4.0, 1.0 - abs(floor(f.y * 5.0) - 2.0) / 2.5 - 0.12);
     else if (n == 9) m = (1.0 - smoothstep(0.075 - e, 0.075 + e, abs(a.x - a.y))) * step(max(a.x, a.y), 0.38);
     else if (n == 10) { float w = mod(i.x + i.y, 2.0); m = w < 0.5 ? step(0.5, fract(f.y * 3.0)) : ln(c.x, 0.14, e) + ln(a.x - 0.4, 0.06, e); }
     else if (n == 11) { float d = min(min(length(c - vec2(-0.16, 0.04)) - 0.17, length(c - vec2(0.17, 0.05)) - 0.15), length(c - vec2(0.0, -0.1)) - 0.18); m = ln(d, 0.045, e); }
-    else if (n == 12) { vec2 z = c + vec2(mod(i.y, 2.0) * 0.5 - 0.25, 0.0); z.x = fract(z.x + 0.5) - 0.5; float t = atan(z.y, z.x), r = length(z); m = (1.0 - smoothstep(0.0, e * 1.5, r - 0.2 - 0.08 * cos(t * 5.0))) * smoothstep(0.05, 0.08 + e, r); }
-    else if (n == 13) { float r = length(c), t = atan(c.y, c.x); m = ln(r - 0.36, 0.045, e) + (1.0 - smoothstep(0.0, e * 1.5, r - 0.15 - 0.08 * cos(t * 4.0))) + (1.0 - smoothstep(0.09 - e, 0.09 + e, length(a - 0.5))); }
+    else if (n == 12) {
+      vec2 z = vec2(fract(q.x + mod(i.y, 2.0) * 0.5 + 0.25) - 0.5, c.y);
+      float r = length(z), petal = cos(atan(z.y, z.x + 1e-6) * 5.0);
+      m = ln(r, 0.252 + 0.095 * petal, e);
+      thread = ln(r, 0.083, e) + 0.73 * ln(length(vec2(abs(z.x) - 0.407, (abs(z.y) - 0.32) * 0.64)), 0.052, e);
+    }
+    else if (n == 13) {
+      float r = length(c), petal = cos(atan(c.y, c.x + 1e-6) * 6.0);
+      m = ln(r - 0.359, 0.035, e) + ln(r, 0.173 + 0.077 * petal, e) + ln(length(a - 0.5), 0.088, e);
+      thread = ln(r, 0.064, e) + ln(r - 0.273, 0.022, e) + ln(abs(a.x - a.y) + abs(a.x + a.y - 0.705), 0.082, e);
+    }
     else if (n == 14) m = 0.35 * smoothstep(0.1, 0.5, a.x);
     else if (n == 15) { vec2 z = vec2(fract(q.x + mod(i.y, 2.0) * 0.5) - 0.5, c.y); m = smoothstep(0.2, 0.42, length(z)); }
     else if (n == 16) { vec2 z = vec2(fract(q.x + mod(i.y, 2.0) * 0.5) - 0.5, f.y); m = smoothstep(0.62, 0.95, z.y + z.x * z.x * 1.5) * 0.85; }
-    else if (n == 17) { float r = length(q - vec2(2.0, 1.5)); m = 0.5 + 0.5 * sin(atan(q.y - 1.5, q.x - 2.0) * 3.0 + r * 5.0); }
-    return mix(clamp(m, 0.0, 1.0), 0.34, smoothstep(0.32, 0.5, e)); }
-  /** Four samples to a pixel: a stepped key or a zigzag has no soft edge of its own. */
-  float inked(vec3 k) { if (k.x < 0.5) return 0.0; vec2 x = dFdx(k.yz) * 0.25, y = dFdy(k.yz) * 0.25; return 0.25 * (woven(vec3(k.x, k.yz + x + y)) + woven(vec3(k.x, k.yz + x - y)) + woven(vec3(k.x, k.yz - x + y)) + woven(vec3(k.x, k.yz - x - y))); }
+    else if (n == 17) { float r = length(q - vec2(2.0, 1.5)); m = 0.5 + 0.5 * sin(atan(q.y - 1.5, q.x - 2.0 + 1e-6) * 3.0 + r * 5.0); }
+    // Twin rows of saddle stitching, along a strap or across a pocket.
+    else if (n == 18 || n == 19) {
+      vec2 z = n == 18 ? a : a.yx;
+      m = ln(z.x - (n == 18 ? 0.145 : 0.323), n == 18 ? 0.021 : 0.057, e) * ln(z.y, 0.315, e);
+    }
+    return clamp(vec2(m, thread), 0.0, 1.0);
+  }
+  vec2 inked(vec3 k, vec2 x, vec2 y) {
+    int n = int(k.x + 0.5);
+    if (n == 0) return vec2(0.0);
+    vec2 span = abs(x) + abs(y);
+    float size = n == 1 ? span.y : n == 2 ? span.x : max(span.x, span.y);
+    vec2 average = vec2(n >= 18 ? 0.042 : n == 4 || n == 12 ? 0.21 : n == 9 ? 0.16 : 0.34, 0.0);
+    if (size >= 0.52) return average;
+    float e = max(0.004, size * 0.56);
+    vec2 paint;
+    // Only the square-ended stepped designs require extra samples.
+    if (n >= 7 && n <= 10) {
+      vec2 d = (x + y) * 0.25, g = (x - y) * 0.25;
+      paint = (woven(n, k.yz + d, e) + woven(n, k.yz - d, e) + woven(n, k.yz + g, e) + woven(n, k.yz - g, e)) * 0.25;
+    } else paint = woven(n, k.yz, e);
+    return mix(paint, average, smoothstep(0.21, 0.52, size));
+  }
   float speck(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
   float fuzz(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(speck(i), speck(i + vec3(1, 0, 0)), f.x), mix(speck(i + vec3(0, 1, 0)), speck(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(speck(i + vec3(0, 0, 1)), speck(i + vec3(1, 0, 1)), f.x), mix(speck(i + vec3(0, 1, 1)), speck(i + vec3(1, 1, 1)), f.x), f.y), f.z); }`;
 export const lampUniforms = { uLamp: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4()) }, uLamps: { value: 0 } };
@@ -193,17 +226,36 @@ export function clay(o: Opt = {}) {
       .replace("#include <common>", `#include <common>\n${lampGlsl}\nuniform float uSnow; uniform float uWet; uniform float uDay; uniform vec4 uHeroNdc; uniform vec3 uHero; uniform vec2 uView; uniform vec4 uRoom; varying vec3 vWorld; varying vec3 vUp;${o.gloss ? "varying float vGloss;" : ""}${o.woven ? `varying vec3 vWeave; varying vec3 vInk; varying vec3 vRest; varying float vFab; ${WEAVE}` : ""}${o.detail ? "uniform sampler2D tDetail, tDetailN;" : ""}${o.carved || o.wild || o.coursed ? CARVE : ""}${o.wild ? `${WILD_TOOLS} vec3 wild(vec3 p) { ${WILD[o.wild.rock]} }` : ""}${o.coursed ? "varying vec3 vBond;" : ""}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         ${o.woven ? `float stuff = floor(vFab + 0.01), soil = clamp((vFab - stuff) / 0.9, 0.0, 1.0), ply = 0.0, grade = length(fwidth(vRest));
+        vec2 stitch = inked(vWeave, dFdx(vWeave.yz), dFdy(vWeave.yz));
+        float nearCloth = 1.0 - smoothstep(0.006, 0.021, grade);
         if (stuff > 0.5) {
-          // Uneven dye first, then the yarn: slubs in linen, nap on wool, creases in hide. Too small to draw, they melt away.
-          float dye = fuzz(vRest * 6.0) * 0.6 + fuzz(vRest * 15.0 + 7.0) * 0.4 - 0.5, near = 1.0 - smoothstep(0.004, 0.014, grade);
-          ply = stuff < 1.5 ? (fuzz(vRest * vec3(16.0, 120.0, 16.0)) + fuzz(vRest * vec3(120.0, 14.0, 120.0)) - 1.0) * near : stuff < 2.5 ? (fuzz(vRest * 52.0) + fuzz(vRest * 95.0) - 1.0) * near : stuff < 3.5 ? 0.0 : (abs(fuzz(vRest * 19.0) - 0.5) + abs(fuzz(vRest * 41.0) - 0.5) - 0.5) * 1.3 * near;
-          float ink = inked(vWeave) * (0.98 + ply * 0.4);
+          // Bind-space grain follows the garment. The distant mesh skips the fine yarn entirely.
+          float dye = fuzz(vRest * 6.0) - 0.5;
+          if (nearCloth > 0.0) {
+            if (stuff < 1.5) {
+              vec2 yarn = vec2(vRest.x + 0.73 * vRest.z, vRest.y);
+              vec2 slub = sin(yarn * 387.0 + 1.45 * dye);
+              ply = (slub.x + slub.y + 0.36 * slub.x * slub.y) * 0.18 * (1.0 - smoothstep(0.004, 0.012, grade));
+            } else if (stuff < 2.5) {
+              ply = (fuzz(vRest * 47.0) + fuzz(vRest * 88.0) - 1.0) * nearCloth;
+            } else if (stuff > 3.5) {
+              vec3 leather = vRest * vec3(19.0, 29.0, 17.0);
+              float crease = abs(fuzz(leather + dye) - 0.5);
+              ply = (smoothstep(0.0, 0.12, crease) * 0.43 - 0.31 + fuzz(leather * 2.6) - 0.5) * nearCloth;
+            }
+          }
+          float ink = stitch.x * (0.98 + ply * 0.35);
+          vec3 thread = mix(diffuseColor.rgb + vec3(0.18, 0.10, 0.038), vec3(1.0, 0.73, 0.36), 0.45);
           diffuseColor.rgb = mix(diffuseColor.rgb, vInk, clamp(ink, 0.0, 1.0));
-          diffuseColor.rgb *= 1.0 + dye * (stuff > 3.5 ? 0.42 : 0.2) + ply * (stuff > 3.5 ? 0.3 : stuff > 1.5 ? 0.22 : 0.17);
-          // Worn clothes carry the road at the hem and the work in patches.
-          float dirt = soil * clamp((1.0 - smoothstep(0.05, 0.4, vRest.y)) * 0.75 + smoothstep(0.58, 0.78, fuzz(vRest * 4.3 + 3.0)) * 0.5, 0.0, 0.85);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19, 0.135, 0.085) * (0.6 + 0.6 * dot(diffuseColor.rgb, vec3(0.33))), dirt * 0.62);
-        } else diffuseColor.rgb = mix(diffuseColor.rgb, vInk, inked(vWeave));
+          diffuseColor.rgb = mix(diffuseColor.rgb, thread, stitch.y);
+          diffuseColor.rgb *= 1.0 + dye * (stuff > 3.5 ? 0.37 : 0.15) + ply * (stuff > 3.5 ? 0.48 : 0.27);
+          // A little raised relief along the thread and the ridges of the embroidery.
+          ply += nearCloth * dot(stitch, vec2(0.28, 0.4));
+          if (soil > 0.001) {
+            float dirt = soil * clamp((1.0 - smoothstep(0.05, 0.4, vRest.y)) * 0.75 + smoothstep(0.58, 0.78, fuzz(vRest * 4.3 + 3.0)) * 0.5, 0.0, 0.85);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19, 0.135, 0.085) * (0.6 + 0.6 * dot(diffuseColor.rgb, vec3(0.33))), dirt * 0.62);
+          }
+        } else diffuseColor.rgb = mix(diffuseColor.rgb, vInk, stitch.x);
         diffuseColor.rgb = max(vec3(0.0), diffuseColor.rgb);` : ""}
         ${o.carved ? `vec3 grain = vec3(${o.carved.grain.map((v) => v.toFixed(3)).join(", ")}); vec4 cut = carve(vWorld / grain); float joint = smoothstep(0.012, ${(0.075 + (o.carved.soft ?? 0)).toFixed(3)}, cut.x), brow = smoothstep(0.02, 0.42, cut.x);
           diffuseColor.rgb *= mix(vec3(0.2, 0.13, 0.15), vec3(1.0), joint) * (0.8 + cut.y * 0.4) * mix(vec3(0.74, 0.66, 0.66), vec3(1.1, 1.05, 1.0), brow);` : ""}
@@ -215,7 +267,7 @@ export function clay(o: Opt = {}) {
         ${o.worn ? "{ vec2 p = vWorld.xz * 6.0, i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec4 q = fract(sin(vec4(dot(i, vec2(12.99, 78.23)), dot(i + vec2(1.0, 0.0), vec2(12.99, 78.23)), dot(i + vec2(0.0, 1.0), vec2(12.99, 78.23)), dot(i + 1.0, vec2(12.99, 78.23)))) * 43758.5); if (mix(mix(q.x, q.y, f.x), mix(q.z, q.w, f.x), f.y) > 0.86) discard; }" : ""}
         ${snow ? `{ float drift = smoothstep(0.45, 0.8, normalize(vUp).y + (sin(vWorld.x * 3.1) * sin(vWorld.z * 2.7)) * 0.08) * uSnow; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6, 0.67, 0.78), drift); }` : ""}`)
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
-        ${o.gloss ? `roughnessFactor = mix(0.86, 0.14, vGloss);${o.woven ? " if (stuff > 0.5) roughnessFactor = stuff < 2.5 ? 0.97 : stuff < 3.5 ? 0.44 : 0.66;" : ""}` : "roughnessFactor *= 1.0 - uWet * 0.35 * smoothstep(0.3, 0.9, vUp.y);"}`)
+        ${o.gloss ? `roughnessFactor = mix(0.86, 0.14, vGloss);${o.woven ? " if (stuff > 0.5) roughnessFactor = stuff < 2.5 ? 0.94 - 0.15 * stitch.x : stuff < 3.5 ? 0.41 - 0.1 * stitch.y : clamp(0.59 - ply * 0.27 + soil * 0.11, 0.42, 0.86);" : ""}` : "roughnessFactor *= 1.0 - uWet * 0.35 * smoothstep(0.3, 0.9, vUp.y);"}`)
       .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>
         ${o.woven ? "{ float metal = smoothstep(0.88, 0.93, vGloss) * (1.0 - smoothstep(0.965, 0.99, vGloss)); metalnessFactor = metal * 0.68; roughnessFactor = mix(roughnessFactor, 0.31, metal); }" : ""}`)
       .replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>
@@ -230,12 +282,33 @@ export function clay(o: Opt = {}) {
         if (uLamps > 0) totalEmissiveRadiance += lamplight(vWorld, normal, diffuseColor.rgb);
         ${o.thin ? "totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.90, 0.66) * (0.032 + 0.084 * smoothstep(0.0, 0.9, normalize(vUp).y)) * uDay;" : ""}
         ${o.woven ? `{
-          float face = saturate(dot(normalize(vNormal), normalize(vViewPosition)));
+          vec3 eye = normalize(vViewPosition);
+          float face = saturate(dot(normal, eye));
           float light = 0.39 + 0.61 * uDay;
           if (stuff > 0.5) {
             float nap = pow(1.0 - face, stuff < 2.5 ? 1.7 : 2.6) * (stuff < 1.5 ? 0.2 : stuff < 2.5 ? 0.4 : stuff < 3.5 ? 0.5 : 0.1);
             totalEmissiveRadiance += diffuseColor.rgb * (nap + 0.08) * light;
-          } else if (stuff < -3.5) totalEmissiveRadiance += diffuseColor.rgb * 0.28 * light;
+            if (stuff > 2.5 && stuff < 3.5) {
+              // Silk's broad highlight follows the wearer and catches raised brocade.
+              float fold = dot(normal, vec3(0.92, -0.27, 0.17)) + 0.11 * eye.x;
+              float satin = 1.0 - smoothstep(0.03, 0.37, abs(fold));
+              totalEmissiveRadiance += (diffuseColor.rgb * 0.19 + vec3(0.042, 0.037, 0.065)) * satin * (0.75 + 0.55 * stitch.x) * light;
+            }
+            totalEmissiveRadiance += vec3(0.23, 0.13, 0.045) * stitch.y * light;
+          } else if (stuff < -3.5) {
+            // A broad reflection and a smaller glint. Fade the sharp lobe on subpixel beads.
+            vec3 ray = reflect(-eye, normal);
+            float drift = 0.11 * sin(0.94 * uTime + vRest.x * 2.1 + vRest.y * 3.4);
+            float spot = dot(ray, normalize(vec3(-0.51 + drift, 0.62 - drift, 0.63)));
+            float gleam = smoothstep(0.7, 1.0, spot) * 0.25 + smoothstep(0.9, 1.0, spot) * nearCloth;
+            float stripe = 1.0 - smoothstep(0.0, 0.44, abs(ray.y + ray.x * 0.3 - 0.27 + drift));
+            if (stuff < -4.5) {
+              vec3 colour = 0.5 + 0.5 * cos(vec3(0.0, 2.095, 4.19) + face * 5.6 + ray.x * 1.7 + drift);
+              totalEmissiveRadiance += (diffuseColor.rgb * (0.31 + stripe * 0.53) + colour * (0.05 + 0.17 * (1.0 - face)) + vec3(0.94, 1.0, 1.0) * gleam) * light;
+            } else {
+              totalEmissiveRadiance += (diffuseColor.rgb * (0.16 + 0.38 * stripe) + mix(vec3(1.0), diffuseColor.rgb, 0.4) * gleam) * light;
+            }
+          }
           else if (stuff < -2.5) totalEmissiveRadiance += diffuseColor.rgb * (0.21 + 0.58 * uDay);
           else if (stuff < -1.5) totalEmissiveRadiance += diffuseColor.rgb * 0.09 * light;
           else if (stuff < -0.5) {

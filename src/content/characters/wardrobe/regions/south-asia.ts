@@ -3,14 +3,56 @@ import type { GarmentKit } from "../types";
 /**
  * South Asia. The through-line is unstitched cloth: a length wound round the
  * lower body and a second over the upper, with stitched garments arriving
- * late, unevenly, and from the north. So `sarong` carries the lower body in
- * every band, and a sari is drawn as `wrap` over `sarong` rather than as a
- * dress — the pallu over one shoulder is what the silhouette has to say.
- *
- * Status shows as the quantity and covering of cloth, not as cut: a labourer
- * wears the same form as a landowner, shorter and with less of it.
+ * unevenly. The broad bands use `sarong` for the lower drape and `wrap`
+ * for the upper. Northern tailored ensembles pair the jama with trousers.
  */
 export const southAsia: readonly GarmentKit[] = [
+  {
+    // Portraits inform the formal silhouettes and contrasts. The mix with everyday
+    // wound cloth and the weights by occupation are reconstructions.
+    // https://www.metmuseum.org/art/collection/search/448215
+    // https://www.clevelandart.org/art/1945.170
+    // https://www.clevelandart.org/art/2013.325
+    id: "delhi-jama",
+    label: "Delhi and Agra · jama, patka and wrapped cotton",
+    scope: { years: [1526, 1800], cultures: ["south-asian"], bounds: [74, 25, 80, 30.8] },
+    garment: [
+      { value: "long-tunic", weight: 4 },
+      { value: "open-robe", weight: 14, means: ["wealthy"] },
+      { value: "open-robe", weight: 6, means: ["common"], sex: ["male"] },
+      { value: "wrap", weight: 9, sex: ["female"] },
+      { value: "tunic", weight: 3, means: ["poor", "common"] },
+      { value: "tunic", weight: 8, means: ["poor", "common"], livelihoods: ["farmer", "farm-hand", "farm-labourer", "dyer", "weaver", "potter", "porter"] },
+      { value: "none", weight: 5, means: ["poor"], sex: ["male"] },
+    ],
+    leggings: [
+      { value: "trousers", weight: 6, garments: ["open-robe", "long-tunic", "tunic"] },
+      { value: "wide", weight: 3, garments: ["long-tunic", "tunic"] },
+      { value: "sarong", weight: 9, garments: ["wrap", "none", "tunic"] },
+    ],
+    front: [{ value: "cross", garments: ["open-robe"] }, { value: "closed", garments: ["long-tunic", "tunic", "wrap", "none"] }],
+    cut: [{ value: "full", garments: ["open-robe"] }, { value: "straight", garments: ["long-tunic", "tunic", "wrap", "none"] }],
+    sleeves: [{ value: "long", weight: 6 }, { value: "short", weight: 7, garments: ["tunic"] }],
+    belt: [{ value: "sash", garments: ["open-robe", "long-tunic"] }, { value: "none", garments: ["wrap", "none", "tunic"] }],
+    headwear: [
+      { value: "none", weight: 4 }, { value: "veil", weight: 6, sex: ["female"] },
+      { value: "turban", weight: 14, sex: ["male"], means: ["wealthy"] },
+      { value: "turban", weight: 7, sex: ["male"], means: ["common"] },
+      { value: "wrap", weight: 7, sex: ["male"], means: ["poor", "common"] },
+      { value: "band", weight: 3, sex: ["male"], means: ["poor"] },
+    ],
+    footwear: [{ value: "none", weight: 6, means: ["poor"] }, { value: "sandals", weight: 3 }, { value: "slippers", weight: 6, means: ["wealthy"] }],
+    over: [{ value: "none", weight: 5 }, { value: "shoulder-cloth", weight: 3, sex: ["male"] }],
+    material: [{ value: "cotton", weight: 8 }, { value: "silk", weight: 7, means: ["wealthy"] }],
+    dye: [{ value: "bleached", weight: 5 }, { value: "bleached", weight: 5, garments: ["open-robe"] },
+      { value: "undyed", weight: 4, means: ["poor"] }, { value: "madder", weight: 3 }, { value: "indigo", weight: 3 },
+      { value: "turmeric", weight: 2 }, { value: "lac", weight: 3, means: ["wealthy"] }, { value: "saffron", means: ["wealthy"] }],
+    motif: [{ value: "plain", weight: 6 }, { value: "placket", weight: 4, garments: ["long-tunic", "tunic"] },
+      { value: "band", weight: 4, garments: ["wrap", "open-robe"] }, { value: "stripes", weight: 2, garments: ["wrap"] },
+      { value: "floral", weight: 6, means: ["wealthy"] }],
+    trimPattern: [{ value: "none", weight: 6 }, { value: "dots", weight: 3 }, { value: "diamond", weight: 3, means: ["common", "wealthy"] }],
+    trim: [{ value: "lac", weight: 3 }, { value: "indigo", weight: 3 }, { value: "turmeric", weight: 2 }, { value: "goldthread", weight: 4, means: ["wealthy"] }],
+  },
   {
     id: "sa-early",
     label: "South Asia · unstitched cloth",

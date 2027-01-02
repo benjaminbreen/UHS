@@ -232,16 +232,50 @@ const WORKSITE_POSE: Record<string, CharacterPose> = {
   "worksite-fish-mat": "work-sort",
 };
 
+/** Match the instrument in hand. Someone listening, carrying a case or telling a story has no imaginary instrument. */
+export function instrumentPose(held?: string) {
+  return held === "lute" ? "play-strum" : held === "drum" ? "play-drum" : held === "flute" ? "play-flute" : undefined;
+}
+
+const playsForWork = (trade: string) => /^(musician|storyteller|griot|entertainer|performer)$/.test(trade);
+
+/** Some performers have no performance station on their itinerary. Let them
+ * practise between engagements in short phrases, offset separately per person. */
+export function practicePose(held: string | undefined, trade: string, activity: string, time: number, offset: number) {
+  const pose = instrumentPose(held);
+  if (!pose || !playsForWork(trade) || !/^(at home|idle|waiting|in the street|at the market)$/i.test(activity)) return;
+  const phrase = frameCount(pose) * poseTiming(pose);
+  const cycle = 12000 + offset % 4000;
+  if ((time + offset) % cycle < phrase * Math.ceil(4800 / phrase)) return pose;
+}
+
+/** Indoor jobs are visits to a room on the itinerary. Inside, the actor's activity
+ * describes the actual task, even when the room only offers a seat or a table. */
+export function activityPose(label: string, held?: string, trade = ""): CharacterPose | undefined {
+  if (/^(at work|working|working late|on duty|on the night shift|tuning[^:]*)(:|$)/i.test(label)) {
+    if (playsForWork(trade)) return instrumentPose(held);
+    if (/^(scribe|clerk|notary|bank-clerk|civil-servant)$/.test(trade)) return "work-write";
+  }
+  if (/^(writing\b|keeping the record|copying (manuscripts|sutras)|doing homework|drawing at the table)/i.test(label)) return "work-write";
+  if (/^sweeping\b/i.test(label)) return "work-sweep";
+  if (/^playing and telling/i.test(label)) return instrumentPose(held) ?? "talk";
+  if (/^playing the (lute|flute|hand drum|drum)\b/i.test(label)) return /lute/i.test(label) ? "play-strum" : /flute/i.test(label) ? "play-flute" : "play-drum";
+  return undefined;
+}
+
 /** A small set of physical verbs shared by trades in every era. */
 export function workPoseFor(activity: string, label: string, family = "", trade = "", held = ""): CharacterPose | undefined {
   const task = label.toLowerCase();
-  const play = ({ lute: "play-strum", drum: "play-drum", flute: "play-flute" } as const)[held];
-  // A musician plays wherever the day stands them, not only at work.
-  if (play && (trade === "musician" || trade === "storyteller") && /^(work|play|visit|warm)$/.test(activity)) return play;
+  const play = instrumentPose(held);
+  if (play && playsForWork(trade) && /^(work|play|visit|warm)$/.test(activity)) return play;
   if (activity === "work" && family && WORKSITE_POSE[family]) {
     if (family === "worksite-charcoal-yard" && trade === "sawyer") return "work-saw";
     if (family === "worksite-carpenter-bench" && /^(cooper|wheelwright)$/.test(trade)) return "work-chisel";
     return WORKSITE_POSE[family];
+  }
+  if (activity === "work") {
+    const taskPose = activityPose(label, held, trade);
+    if (taskPose) return taskPose;
   }
   if (activity === "work" && trade) {
     if (trade === "storyteller") return "talk";

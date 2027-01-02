@@ -7,16 +7,17 @@ import { Person } from "./people";
 type View = "bust" | "full";
 
 /** The world's hour, weather, walls and camera live in uniforms every material reads. The studio borrows them for one drawing. */
-export function inStudio(draw: () => void) {
-  const { uDay, uSnow, uWet, uRoom, uView } = shared, { uLamps } = lampUniforms;
-  const was = [uDay.value, uSnow.value, uWet.value, uLamps.value], room = uRoom.value.clone(), view = uView.value.clone();
-  [uDay.value, uSnow.value, uWet.value, uLamps.value] = [1, 0, 0, 0];
+export function inStudio(draw: () => void, elapsed = 0) {
+  const { uDay, uSnow, uWet, uRoom, uView, uTime } = shared, { uLamps } = lampUniforms;
+  const was = [uDay.value, uSnow.value, uWet.value, uLamps.value, uTime.value], room = uRoom.value.clone(), view = uView.value.clone();
+  [uDay.value, uSnow.value, uWet.value, uLamps.value, uTime.value] = [1, 0, 0, 0, elapsed];
   uRoom.value.set(-1e5, -1e5, 1e5, 1e5);
   uView.value.set(0, 1);
-  draw();
-  [uDay.value, uSnow.value, uWet.value, uLamps.value] = was;
-  uRoom.value.copy(room);
-  uView.value.copy(view);
+  try { draw(); } finally {
+    [uDay.value, uSnow.value, uWet.value, uLamps.value, uTime.value] = was;
+    uRoom.value.copy(room);
+    uView.value.copy(view);
+  }
 }
 
 /** A plain lit room for one person at a time, for the interface. */
@@ -149,7 +150,7 @@ export class Sitter {
     // A spring just loose enough to swing past and come back.
     this.speed += ((this.goal - this.hour) * 44 - this.speed * 9.2) * dt;
     this.hour += this.speed * dt;
-    inStudio(() => { this.pose(dt); this.studio.draw(); });
+    inStudio(() => { this.pose(dt); this.studio.draw(); }, this.t);
   };
   private leave() {
     if (!this.who) return;

@@ -40,6 +40,34 @@ const neckties = (bow: number): readonly Option<"none" | "neckerchief" | "neckti
 
 export const europe: readonly GarmentKit[] = [
   {
+    // Doublet and breeches. The shirt is also the exposed working layer.
+    id: "western-doublet",
+    label: "Western Europe · fitted doublet, breeches and linen",
+    scope: { years: [1560, 1665], cultures: ["european"], bounds: [-6.5, 43, 10.5, 56] },
+    garment: [
+      { value: "coat", weight: 5, sex: ["male"] }, { value: "shirt", weight: 4, sex: ["male"], means: ["poor", "common"] },
+      { value: "skirt", sex: ["female"], means: ["poor", "common"], weight: 4 },
+      { value: "dress", sex: ["female"], weight: 5 }, { value: "gown", sex: ["female"], means: ["wealthy"], weight: 6 },
+    ],
+    cut: [{ value: "fitted", garments: ["coat", "dress", "gown"] }, { value: "full", garments: ["shirt"] }],
+    front: [{ value: "closed" }],
+    leggings: [{ value: "breeches", weight: 6, sex: ["male"] }, { value: "hose", weight: 2 }],
+    sleeves: [{ value: "long", weight: 7 }, { value: "short", garments: ["shirt"], means: ["poor", "common"] }],
+    material: [
+      { value: "linen", garments: ["shirt"], weight: 8 }, { value: "wool", weight: 6, garments: ["coat", "dress", "gown", "skirt"] },
+      { value: "linen", weight: 2, garments: ["dress", "skirt"] }, { value: "silk", weight: 5, means: ["wealthy"], garments: ["coat", "gown", "dress"] },
+    ],
+    motif: [{ value: "placket", weight: 5, garments: ["coat", "shirt"] }, { value: "stitch", weight: 3, garments: ["dress", "coat", "gown"] },
+      { value: "floral", means: ["wealthy"], weight: 2, garments: ["gown", "dress"] }, { value: "plain", weight: 4 }],
+    trimPattern: [{ value: "none", weight: 5 }, { value: "cross-stitch", weight: 2 }, { value: "diamond", weight: 4, means: ["wealthy"] }],
+    wrist: [{ value: "ruffles", means: ["wealthy"], share: 0.45, garments: ["coat", "dress", "gown"] }],
+    dye: [
+      { value: "undyed", weight: 3 }, { value: "bleached", garments: ["shirt"], weight: 7 }, { value: "walnut", weight: 3 },
+      { value: "woad", weight: 5 }, { value: "madder", weight: 4 }, { value: "weld", weight: 2 },
+      { value: "soot", weight: 5, means: ["wealthy"] }, { value: "kermes", weight: 3, means: ["wealthy"] },
+    ],
+  },
+  {
     id: "eu-wimple",
     label: "Europe · the wimple of married women",
     scope: { years: [1150, 1350], cultures: ["european"] },
@@ -234,6 +262,13 @@ export const europe: readonly GarmentKit[] = [
     leggings: [{ value: "breeches", weight: 9, sex: ["male"] }, { value: "trousers", weight: 1, sex: ["male"], means: ["poor"] }],
     footwear: [{ value: "shoes", weight: 7 }, { value: "boots", weight: 1, sex: ["male"] }, { value: "clogs", weight: 2, means: ["poor"] }, { value: "none", weight: 1, means: ["poor"] }],
     wrist: [{ value: "cuffs", sex: ["male"], garments: ["coat"] }],
+    material: [
+      { value: "linen", sex: ["male"], garments: ["shirt"], weight: 9 },
+      { value: "cotton", sex: ["male"], garments: ["shirt"], weight: 2 },
+      { value: "wool", sex: ["male"], garments: ["coat"], weight: 8 },
+      { value: "silk", sex: ["male"], garments: ["coat"], means: ["wealthy"], weight: 4 },
+      { value: "linen", sex: ["male"], garments: ["coat"], weight: 1 },
+    ],
     // Broadcloth in sober dyes for most; the rich in blues, scarlet and plum.
     dye: [
       { value: "indigo", weight: 4, sex: ["male"], means: ["wealthy", "elite"], garments: ["coat"] },
@@ -260,6 +295,12 @@ export const europe: readonly GarmentKit[] = [
   {
     // Side hoops under an open gown, the petticoat and stomacher showing; lace falling from the elbow.
     id: "eu-18c-gown",
+    material: [
+      { value: "wool", sex: ["female"], garments: ["dress", "skirt", "gown"], weight: 5 },
+      { value: "linen", sex: ["female"], garments: ["dress", "skirt"], weight: 4 },
+      { value: "cotton", sex: ["female"], garments: ["dress", "skirt", "gown"], weight: 3 },
+      { value: "silk", sex: ["female"], garments: ["gown", "dress"], means: ["wealthy"], weight: 8 },
+    ],
     label: "Europe · side hoops and the open gown",
     scope: { years: [1720, 1785], cultures: ["european"] },
     priority: 1,

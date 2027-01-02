@@ -180,11 +180,13 @@ function palette(key: string, id: string): number[][][] {
 function fibre(material: Material | undefined, a: number, u: number) {
   const n = (a * 7 + u * 13 + ((a * u) % 5)) % 11;
   switch (material) {
+    case "camelid":
     case "wool":
     case "felt":
       return n === 0 ? -1 : n === 6 ? 1 : 0;
     case "linen":
     case "hemp":
+    case "agave":
     case "jute":
     case "ramie":
       return u % 3 === 0 ? -1 : 0;

@@ -17,6 +17,34 @@ const forHerders = (k: GarmentKit): GarmentKit =>
 
 export const westCentralAfrica: readonly GarmentKit[] = [
   {
+    id: "sahel-cotton",
+    label: "Western Sahel · cotton strips and indigo",
+    scope: { years: [1200, 1900], cultures: ["west-central-african"], bounds: [-13.8, 12, 1.2, 17.6] },
+    material: [{ value: "cotton", weight: 9 }, { value: "silk", means: ["wealthy"], weight: 1 }],
+    garment: [{ value: "wrap", weight: 4, sex: ["female"] }, { value: "long-tunic", weight: 4 }, { value: "tunic", weight: 2 },
+      { value: "robe", sex: ["male"], weight: 5 }, { value: "open-robe", sex: ["male"], means: ["wealthy"], weight: 4 }],
+    leggings: [{ value: "sarong", sex: ["female"] }, { value: "wide", sex: ["male"] }],
+    headwear: [{ value: "cap", weight: 4, sex: ["male"] }, { value: "wrap", weight: 6 }, { value: "none", weight: 2 }],
+    over: [{ value: "shoulder-cloth", weight: 3 }, { value: "none", weight: 7 }],
+    dye: [{ value: "indigo", weight: 8 }, { value: "undyed", weight: 5 }, { value: "soot", weight: 2 }, { value: "ochre", weight: 3 }, { value: "bark", weight: 2 }],
+    motif: [{ value: "stripes", weight: 5 }, { value: "band", weight: 3 }, { value: "plain", weight: 4 }],
+    trimPattern: [{ value: "strip", weight: 5 }, { value: "diamond", weight: 3 }, { value: "none", weight: 3 }],
+  },
+  {
+    // Reserve the elaborate embroidered neck opening for a fraction of robes.
+    id: "nupe-yoruba-gown",
+    label: "Lower Niger · wide embroidered robes",
+    scope: { years: [1800, 1950], cultures: ["west-central-african"], bounds: [2.6, 6.3, 6.8, 9.7] },
+    garment: [{ value: "robe", sex: ["male"], means: ["wealthy"], share: 0.65 }],
+    headwear: [{ value: "cap", garments: ["robe"], sex: ["male"] }],
+    cut: [{ value: "full", garments: ["robe"] }],
+    sleeves: [{ value: "loose", garments: ["robe"] }],
+    leggings: [{ value: "wide", garments: ["robe"] }],
+    motif: [{ value: "yoke", weight: 6, garments: ["robe"], means: ["wealthy"] }, { value: "placket", weight: 3, garments: ["robe"] }],
+    material: [{ value: "cotton", garments: ["robe"] }],
+    trimPattern: [{ value: "diamond", weight: 3, garments: ["robe"] }, { value: "strip", weight: 4, garments: ["robe"] }],
+  },
+  {
     id: "wca-early",
     label: "West & Central Africa · raffia and the wrapper",
     scope: { years: [-1000000, 1100], cultures: ["west-central-african"] },
@@ -206,6 +234,16 @@ export const westCentralAfrica: readonly GarmentKit[] = [
  * it is pigment.
  */
 export const eastSouthernAfrica: readonly GarmentKit[] = [
+  {
+    id: "coastal-kanga",
+    label: "Swahili coast · printed cotton wraps",
+    scope: { years: [1890, 10001], cultures: ["east-southern-african"], bounds: [38.5, -11.7, 41.5, -2] },
+    garment: [{ value: "wrap", sex: ["female"], share: 0.53 }],
+    material: [{ value: "cotton", garments: ["wrap"], sex: ["female"] }],
+    motif: [{ value: "floral", garments: ["wrap"], sex: ["female"], weight: 5 }, { value: "yoke", garments: ["wrap"], sex: ["female"], weight: 2 }],
+    trimPattern: [{ value: "dots", weight: 3, garments: ["wrap"] }, { value: "diamond", weight: 4, garments: ["wrap"] }],
+    headwear: [{ value: "headscarf", sex: ["female"], garments: ["wrap"], weight: 3 }, { value: "none", sex: ["female"], garments: ["wrap"] }],
+  },
   {
     id: "esa-early",
     label: "East & Southern Africa · the draped rectangle",

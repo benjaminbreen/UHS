@@ -28,6 +28,7 @@ import { house, siteOf } from "./buildings";
 import { lampLit } from "./kit";
 import { Marks } from "./marks";
 import { mover, type Mover as Ride } from "./movers";
+import { writingTool } from "./tools";
 import { Person } from "./people";
 import { dress, Press, type Garden } from "./plants";
 import { seedOf } from "./pixels";
@@ -865,6 +866,7 @@ export class Diorama {
       } else if (this.mounts.has(id)) { this.world.remove(this.mounts.get(id)!.group); this.mounts.delete(id); }
       const bed = st.pillows.get(id);
       if (bed) { who.sleep(bed.x / 16 + 0.5, bed.y / 16 + (bed.upright ? 0.4 : 0.9), t); continue; }
+      if (pose.pose === "work-write") who.writing = writingTool(st.humans.get(id)?.inventory, e.world.pack.year, e.world.pack.setting?.culture);
       carry(who, key, held);
       who.update(ride && !ride.cycle ? { ...pose, pose: "ride" } : pose, p.x, p.y, p.z, lift, t, dt, held?.bearing === "arms", id !== "player" && Math.hypot(p.x - this.hero.x, p.z - this.hero.z) < 3.4 ? this.hero : undefined, ride ? undefined : way, arc ? pos.flight ?? 0.5 : 0);
       if (who.sliding) this.scuff(p, way, t);

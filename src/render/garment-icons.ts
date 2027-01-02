@@ -175,11 +175,13 @@ function texture(
   row: number,
 ): "light" | "shade" | undefined {
   switch (material) {
+    case "camelid":
     case "wool":
     case "felt":
       return (column * 7 + row * 5) % 7 === 0 ? "shade" : undefined;
     case "linen":
     case "hemp":
+    case "agave":
     case "jute":
     case "ramie":
       return row % 4 === 0 ? "shade" : undefined;

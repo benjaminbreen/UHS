@@ -1,5 +1,20 @@
 import type { GarmentKit } from "../types";
 
+const japan = {
+  cultures: ["east-asian"], bounds: [128, 30, 146, 46],
+  except: [[124, 34.2, 129.6, 43.5], [128, 42.3, 139.5, 46]],
+} as const;
+const outdoor = ["farmer", "farm-hand", "farm-labourer", "fisher", "boatman", "porter"] as const;
+const handwork = [...outdoor, "weaver", "dyer", "carpenter", "potter", "blacksmith", "spinner"] as const;
+const bast: GarmentKit["material"] = [
+  { value: "hemp", weight: 7 }, { value: "ramie", weight: 3 },
+  { value: "silk", weight: 18, means: ["wealthy"] },
+];
+const japanDyes: GarmentKit["dye"] = [
+  { value: "indigo", weight: 5 }, { value: "undyed", weight: 4 }, { value: "ash", weight: 2 },
+  { value: "bark", weight: 2 }, { value: "kariyasu", weight: 2 }, { value: "safflower", weight: 2 },
+  { value: "murasaki", weight: 5, means: ["wealthy"] }, { value: "bleached", weight: 3, means: ["wealthy"] },
+];
 /**
  * East Asia. The constant is a cross-collar robe wrapped left over right and
  * held with a sash — shenyi, hanfu, kimono, hanbok, ao dai's ancestors — so
@@ -14,23 +29,77 @@ export const eastAsia: readonly GarmentKit[] = [
   {
     id: "japan-kosode",
     label: "Japan · kosode, obi and sandals",
-    scope: { years: [1500, 1900], cultures: ["east-asian"], bounds: [130, 30, 146, 46] },
-    garment: [{ value: "open-robe", weight: 7 }, { value: "tunic", weight: 2, livelihoods: ["farmer", "fisher"] }],
+    scope: { ...japan, years: [1580, 1900] },
+    // Small stencilled repeats and larger pictorial designs share a palette, but read differently at play scale.
+    // https://www.metmuseum.org/art/collection/search/61835
+    dye: japanDyes,
+    material: bast,
+    motif: [
+      { value: "plain", weight: 5 }, { value: "band", weight: 2 }, { value: "plaid", weight: 3 },
+      { value: "stripes", weight: 3 }, { value: "floral", weight: 5, means: ["common", "wealthy"], sex: ["female"] },
+      { value: "floral", weight: 3, means: ["wealthy"] },
+    ],
+    trimPattern: [{ value: "dots", weight: 4 }, { value: "diamond", weight: 3 }, { value: "none", weight: 5 }],
+    trim: [{ value: "bleached", weight: 3 }, { value: "safflower", weight: 2 }, { value: "kuchinashi" }, { value: "goldthread", means: ["wealthy"] }],
+    garment: [{ value: "open-robe", weight: 7 }, { value: "tunic", weight: 5, livelihoods: handwork }],
     front: [{ value: "cross" }],
     sleeves: [{ value: "loose", weight: 7, garments: ["open-robe"] }, { value: "long", weight: 2 }],
     cut: [{ value: "straight" }],
-    leggings: [{ value: "none", weight: 6 }, { value: "wide", weight: 2, sex: ["male"] }],
+    leggings: [
+      { value: "none", weight: 6, garments: ["open-robe"] },
+      { value: "wide", weight: 2, sex: ["male"], garments: ["open-robe"] },
+      { value: "wrapped", weight: 5, garments: ["tunic"] }, { value: "wide", weight: 2, garments: ["tunic"] },
+    ],
     belt: [{ value: "obi", garments: ["open-robe"] }, { value: "sash", garments: ["tunic"] }],
-    headwear: [{ value: "none", weight: 8 }, { value: "conical", weight: 3, livelihoods: ["farmer", "fisher"] }],
+    headwear: [{ value: "none", weight: 8 }, { value: "conical", weight: 8, livelihoods: outdoor }, { value: "band", weight: 4, livelihoods: handwork }],
     footwear: [{ value: "sandals", weight: 8 }, { value: "none", weight: 1, means: ["poor"] }],
     over: [{ value: "none" }],
     accessory: [{ value: "fan", weight: 8, roles: ["geisha"] }, { value: "fan", weight: 1, means: ["wealthy"], ages: ["adult", "elder"] },
       { value: "walking-cane", weight: 1, ages: ["elder"] }, { value: "none", weight: 4 }],
   },
   {
+    // Cotton reached more households via coastal shipping in the later seventeenth century.
+    // https://www.metmuseum.org/press/exhibitions/2022/kimono-style
+    id: "japan-cotton",
+    label: "Edo Japan · cotton work clothes and fine silk",
+    scope: { ...japan, years: [1670, 1900] },
+    material: [{ value: "cotton", weight: 14 }, { value: "cotton", weight: 6, livelihoods: handwork }, ...bast],
+  },
+  {
+    // Ippen's scroll records crowds and travellers. The weights below express plausible alternatives.
+    // https://emuseum.nich.go.jp/detail?content_base_id=100156&content_part_id=0&content_pict_id=0&langId=en&webView=
+    // https://www.gov-online.go.jp/pdf/hlj/20200901/20200901all.pdf#page=6
+    id: "japan-medieval",
+    label: "Kamakura and Muromachi Japan · small-sleeved robes and hakama",
+    scope: { ...japan, years: [1185, 1580] },
+    garment: [
+      { value: "open-robe", weight: 6 }, { value: "long-tunic", weight: 3, sex: ["male"] },
+      { value: "tunic", weight: 9, livelihoods: handwork }, { value: "tunic", weight: 3, means: ["poor"] },
+    ],
+    front: [{ value: "cross" }], cut: [{ value: "straight" }],
+    sleeves: [{ value: "long", weight: 6 }, { value: "short", weight: 4, garments: ["tunic"] },
+      { value: "loose", weight: 5, means: ["wealthy"], garments: ["open-robe"] }],
+    leggings: [
+      { value: "none", weight: 5, garments: ["open-robe"] },
+      { value: "wide", weight: 8, sex: ["male"] },
+      { value: "wide", weight: 3, garments: ["tunic", "long-tunic"] },
+      { value: "wrapped", weight: 4, garments: ["tunic"], livelihoods: outdoor },
+    ],
+    belt: [{ value: "sash", weight: 6 }, { value: "cord", weight: 3, means: ["poor"] }],
+    headwear: [{ value: "none", weight: 6 }, { value: "conical", weight: 8, livelihoods: outdoor },
+      { value: "band", weight: 4, livelihoods: handwork }, { value: "kerchief", weight: 2, sex: ["female"], livelihoods: handwork }],
+    over: [{ value: "none" }],
+    footwear: [{ value: "sandals", weight: 7 }, { value: "none", weight: 3, means: ["poor"] }],
+    material: bast, dye: japanDyes,
+    motif: [{ value: "plain", weight: 7 }, { value: "band", weight: 3 }, { value: "stitch", weight: 2 },
+      { value: "floral", weight: 5, means: ["wealthy"] }],
+    trimPattern: [{ value: "none", weight: 5 }, { value: "diamond", weight: 2 }, { value: "dots", weight: 3, means: ["common", "wealthy"] }],
+  },
+  {
     id: "japan-early",
-    label: "Japan · bare heads and straw hats before the kosode",
-    scope: { years: [300, 1500], cultures: ["east-asian"], bounds: [130, 30, 146, 46] },
+    label: "Early Japan · bare heads and straw hats",
+    scope: { ...japan, years: [300, 1185] },
+    material: bast,
     // The continent's cloth cap was court dress here; working people went bareheaded or under straw.
     headwear: [{ value: "none", weight: 8 }, { value: "conical", weight: 3, livelihoods: ["farmer", "fisher"] }],
   },
@@ -278,7 +347,7 @@ export const eastAsia: readonly GarmentKit[] = [
     // Formal dress of the samurai and those who served the shogunate: the winged kataginu over a kimono, with hakama.
     id: "japan-kamishimo",
     label: "Edo Japan · the kamishimo",
-    scope: { years: [1600, 1868], bounds: [130, 30, 146, 46] },
+    scope: { ...japan, years: [1600, 1868] },
     priority: 4.6,
     // Formal dress on duty; about the town, a plain kimono and hakama.
     over: [{ value: "kataginu", weight: 2, roles: ["samurai"], sex: ["male"], ages: ["youth", "adult", "elder"] },

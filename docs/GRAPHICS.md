@@ -196,6 +196,14 @@ loads in the world and the character lab. Tools spanning two hands are
 positioned by the grip, and carried instruments move to the playing pose
 when the music starts.
 
+The standing figure, bust and world render the same clothing surface.
+Fibre and finish travel in the existing skinned mesh. The cloth shader in
+`clay.ts` shades weave, stitched borders, silk folds and grained hide in
+the unposed coordinates of the garment. Metal catches narrow highlights
+and gems shift hue with viewing angle. The animated lab passes its own
+clock into `inStudio`, which restores the world's lighting and clock
+after drawing. Static portraits use a fixed time.
+
 The building style receives the building's use and wealth tier. Japanese
 street houses use those and a stable seed to choose roof covering, plaster,
 timber, screens, entrance width and shop curtains. The building cache keeps

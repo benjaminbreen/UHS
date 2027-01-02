@@ -34,6 +34,7 @@ import type { CharacterFrameRequest, CharacterFrameResponse } from "./worker";
 export type PosedFigure = {
   appearance: CharacterAppearance;
   pose: CharacterPose;
+  seatedPlaying?: "sit" | "sit-seat";
   frame: number;
   /** Eight-way, clockwise from north. */
   facing: number;

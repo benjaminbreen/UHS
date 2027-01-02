@@ -12,6 +12,32 @@ import type { GarmentKit } from "../types";
  */
 export const southeastAsia: readonly GarmentKit[] = [
   {
+    // The lower cloth slot covers both open wrappers and sewn sarungs. Upper
+    // prints and borders echo the cotton wrappers and shoulder cloths in the Met.
+    // https://www.metmuseum.org/art/collection/search/307905
+    // https://www.metmuseum.org/art/collection/search/307893
+    // https://www.roots.gov.sg/-/media/Roots/Images/resources/muse/issues/016-bemuse-v4-issue2-a-different-light.pdf#page=7
+    id: "java-batik",
+    label: "Java · kain, shoulder cloths and kebaya",
+    scope: { years: [1800, 1910], cultures: ["southeast-asian"], bounds: [105, -9, 114.8, -5.7] },
+    garment: [{ value: "tunic", weight: 4 }, { value: "tunic", weight: 5, sex: ["female"], means: ["common", "wealthy"] },
+      { value: "wrap", weight: 5, sex: ["female"] }, { value: "shirt", weight: 6, sex: ["male"] },
+      { value: "none", weight: 6, sex: ["male"], means: ["poor"] }],
+    front: [{ value: "open", garments: ["tunic"] }, { value: "closed", garments: ["wrap", "shirt", "none"] }],
+    sleeves: [{ value: "long", weight: 6 }, { value: "short", weight: 8, livelihoods: ["farmer", "farm-hand", "fisher", "boatman", "porter"] }],
+    belt: [{ value: "none", weight: 6 }, { value: "sash", weight: 4, sex: ["male"] }],
+    leggings: [{ value: "sarong" }],
+    over: [{ value: "shoulder-cloth", weight: 4, sex: ["female"] }, { value: "none", weight: 5 }],
+    headwear: [{ value: "none", weight: 6 }, { value: "wrap", weight: 8, sex: ["male"] },
+      { value: "conical", weight: 12, livelihoods: ["farmer", "farm-hand", "farm-labourer", "fisher", "boatman"] }],
+    footwear: [{ value: "none", weight: 6 }, { value: "sandals", weight: 3 }, { value: "slippers", weight: 6, means: ["wealthy"] }],
+    material: [{ value: "cotton" }],
+    dye: [{ value: "indigo", weight: 5 }, { value: "morinda", weight: 4 }, { value: "bark", weight: 3 }, { value: "bleached", weight: 5 }],
+    motif: [{ value: "plain", weight: 5 }, { value: "stitch", weight: 3, garments: ["tunic"] },
+      { value: "floral", weight: 6, garments: ["tunic", "wrap"] }, { value: "band", weight: 3 }, { value: "plaid", weight: 2, garments: ["shirt"] }],
+    trimPattern: [{ value: "dots", weight: 4 }, { value: "diamond", weight: 3 }, { value: "none", weight: 4 }],
+  },
+  {
     id: "sea-early",
     label: "Southeast Asia · the wound cloth",
     scope: { years: [-2000, 1400], cultures: ["southeast-asian"] },

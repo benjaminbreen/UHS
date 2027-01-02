@@ -86,9 +86,13 @@ export function composeWearing(
   // The body garment's cloth, carried out of the item id so the drawing and
   // the item's name describe the same thing.
   const body = worn.body ? parseCloth(worn.body) : undefined;
-  return body
-    ? { ...out, material: body.cloth.material, quality: body.cloth.quality }
-    : out;
+  if (body) return { ...out, material: body.cloth.material, quality: body.cloth.quality };
+  // Ordinary undyed cotton has no suffix. Only restore the generated textile
+  // when the matching garment is actually equipped.
+  if (base.material === "cotton" && !base.quality && base.color === dyes.undyed.hex &&
+      out.garment === base.garment && worn.body === `garment-${base.garment}`)
+    return { ...out, material: base.material, quality: base.quality };
+  return out;
 }
 
 /** Worn slots equivalent to an authored `wearing` record: saves made before

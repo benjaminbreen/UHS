@@ -107,7 +107,49 @@ Individual features use the person's face seed. The rig places shoulders
 and legs from the same measurements as the body, so a change in physique
 also moves sleeve seams, grips and the resting position of the feet.
 
+During ordinary travel the walk keeps its own cadence until the actor
+approaches a run. At work the renderer reads the job, the station and the
+current activity. Copying manuscripts, keeping written records and playing
+music can take place indoors even when the itinerary calls the visit a rest.
+A ledger gives way to the page and writing implement. An owned tablet, brush
+or pen takes precedence over the local default. Without writing, the worker
+sorts the records. A wine amphora uses both hands. Grain and casks retain
+their own shapes and grips.
+
+Performers with an instrument can also practise in short phrases during
+idle time at home or in the street. A seated performer stays on the chair
+or floor cushion while the arms play. A free player on foot can practise
+by standing still holding a lute, flute
+or drum. Walking, conversation and explicit actions take precedence. Hold F
+at a work station to repeat the work gesture while time advances.
+
 ## Wardrobe
+
+`outfitFor` matches a dated set of kits once and resolves the body cut before
+selecting fibres, dyes and accessories. Each layer respects the same wearer,
+garment and share restrictions. A second colour favours contrast with the
+body dye within the available local choices. Explicit facings and uniform
+colours keep priority. Ordinary undyed cotton has a short inventory ID.
+The equipped figure recovers its material from the matching generated garment.
+
+The world seed and resident ID together key the wardrobe. A fresh world can
+dress a recurring household ID differently. Existing saved outfits remain
+equipped. The lab uses the same models and can show unrestricted combinations.
+
+### Evidence and interpretation
+
+The records below inform the cuts, materials and finishes. The generator
+uses shared garment shapes. It approximates the combinations and frequency
+of dress by occupation and means. The date bands indicate where a rule
+applies in the game. They do not date an invention or a universal change of dress.
+
+- Central Mexico uses maguey fibre and cotton, informed by [spinning implements from Chiconautla](https://www.amnh.org/research/anthropology/curatorial-research/meso-american-archaeology/projects/3-chiconautla) and [Mexica clothing](https://www.fcas.mx/wp-content/uploads/2017/10/Aztec-Women-and-Goddesses.pdf#page=19). The earlier dry northern kit is a conjectural mix of plant fibre, skins and cord, with bone, shell or dark stone ornaments.
+- The Andean kit draws on [an Inca tunic](https://www.metmuseum.org/art/collection/search/751901) and [a mantle pin](https://www.metmuseum.org/art/collection/search/126673). The shared shapes approximate a belted dress, mantle and rectangular tunic. The bands are simplified geometric designs.
+- [A late antique tunic](https://www.metmuseum.org/art/collection/search/447842) informs the Nile bands. [African textiles](https://www.metmuseum.org/exhibitions/listings/2008/african-textiles), [a Nupe or Yoruba gown](https://www.metmuseum.org/art/collection/search/768382) and the [British Museum’s kanga examples](https://artsandculture.google.com/story/social-fabric-african-textiles-today-the-british-museum/twWxNsyPc0L4Iw) inform the regional strips, neck embroidery and printed borders.
+- [A doublet](https://www.metmuseum.org/art/collection/search/81558) and [a British suit](https://www.metmuseum.org/art/collection/search/159500) inform European tailoring. The game approximates the doublet with a fitted coat.
+- The [Ippen scroll](https://emuseum.nich.go.jp/detail?content_base_id=100156&langId=en), [Mughal sash](https://www.metmuseum.org/art/collection/search/448215), [Sogdian dress](https://sogdians.si.edu/sidebars/sogdian-fashion/) and [Javanese batik](https://www.metmuseum.org/art/collection/search/307905) inform the dated Japanese, north Indian, Sogdian and Javanese kits. [Siapo](https://collections.tepapa.govt.nz/object/151595) informs the treatment of barkcloth.
+
+### Kit resolution
 
 `wardrobeFor` (`src/content/characters/wardrobe/index.ts`) dresses a person
 from their region, date, livelihood and means (`meansOf`). It draws from:

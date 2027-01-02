@@ -1,4 +1,4 @@
-import type { CharacterAppearance } from "../../../core/character";
+import type { CharacterAppearance, OrnamentMetal } from "../../../core/character";
 import type { WorldSetting } from "../../geography/types";
 import { random } from "../../../core/random";
 import { matchesCharacterScope } from "../resolve";
@@ -121,6 +121,7 @@ const FINE_FIBRES: readonly Material[] = [
   "cotton",
   "linen",
   "ramie",
+  "camelid",
   "wool",
 ];
 function weighted<T>(
@@ -139,18 +140,27 @@ function shared(share: Option<unknown>["share"], w: Wearer) {
   const roll = random(w.id, "wardrobe-share");
   return typeof share === "number" ? roll < share : roll >= share[0] && roll < share[1];
 }
-function pick<T>(
-  options: readonly Option<T>[],
-  w: Wearer,
-  band: ReturnType<typeof ageBandOf>,
-  key: string,
-): T | undefined {
-  const usable = options.filter((o) => fits(o, w, band) && shared(o.share, w));
-  if (!usable.length) return undefined;
-  const total = usable.reduce((n, o) => n + (o.weight ?? 1), 0);
-  let roll = random(w.id, "wardrobe-v3", key) * total;
-  for (const o of usable) if ((roll -= o.weight ?? 1) < 0) return o.value;
-  return usable[usable.length - 1].value;
+function eligible(o: Option<unknown>, w: Wearer, band: ReturnType<typeof ageBandOf>, garment = w.garment) {
+  return fits(o, w, band) && shared(o.share, w) && (!o.garments || !!garment && o.garments.includes(garment));
+}
+
+/** Choose an edge or a second bolt from the same eligible dyes. At village
+ * scale a dark-light change is easier to read than two browns of equal value. */
+const pigments = Object.fromEntries(Object.entries(dyes).map(([id, { hex }]) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return [id, { r, g, b, light: (r * 3 + g * 6 + b) / 10, chroma: Math.max(r, g, b) - Math.min(r, g, b) }];
+})) as Record<DyeId, { r: number; g: number; b: number; light: number; chroma: number }>;
+
+function accent(palette: readonly Option<DyeId>[], id: string, key: string, ground?: DyeId, avoid?: DyeId) {
+  if (!ground || !palette.length) return weighted(palette, id, key);
+  const a = pigments[ground];
+  const choices = palette.map((o) => {
+    const b = pigments[o.value];
+    const contrast = Math.abs(a.light - b.light) + 0.35 * Math.max(Math.abs(a.r - b.r), Math.abs(a.g - b.g), Math.abs(a.b - b.b));
+    const weight = (o.weight ?? 1) * (0.08 + (contrast / 90) ** 2) * (1 + b.chroma / 95);
+    return { value: o.value, weight: weight * (avoid === o.value ? 0.1 : 1) };
+  });
+  return weighted(choices, id, key);
 }
 /** Kits covering this place and date, narrowest first. */
 export function kitsFor(
@@ -200,11 +210,14 @@ export function clothFor(
   part?: string,
 ): Cloth {
   const kits = forWearer(kitsFor(place.setting, place.year, pool, wearer.community), wearer);
+  return clothFromKits(wearer, kits, drawn, part);
+}
+function clothFromKits(wearer: Wearer, kits: readonly GarmentKit[], drawn?: string, part?: string): Cloth {
   const band = ageBandOf(wearer.age);
   const w = { ...wearer, sex: sexOf(wearer), means: meansOf(wearer) };
   const r = random(w.id, "cloth-quality");
   const quality =
-    w.means === "wealthy"
+    w.means === "wealthy" || w.means === "elite"
       ? r < 0.18
         ? 3
         : r < 0.5
@@ -228,12 +241,12 @@ export function clothFor(
   // Fine work went onto good cloth: nobody spends a season on undyed hemp.
   // So a garment that came out rare or unique draws its fibre and its colour
   // from what money could reach, whoever ended up wearing it.
-  const buyer = { ...w, means: quality >= 2 ? ("wealthy" as const) : w.means };
+  const buyer = { ...w, means: quality >= 2 && w.means !== "elite" ? ("wealthy" as const) : w.means };
   const dyeOptions = slotOptions<DyeId>(kits, "dye", (x) =>
-    fits(x, buyer, band),
+    eligible(x, buyer, band),
   );
   const fibreOptions = slotOptions<Material>(kits, "material", (x) =>
-    fits(x, buyer, band),
+    eligible(x, buyer, band),
   );
   // Work worth naming went onto cloth worth the work: a season's weaving does
   // not end up undyed, and a masterpiece is not jute.
@@ -274,9 +287,12 @@ export function fibresFor(
   wearer: Wearer,
   place: { year: number; setting?: WorldSetting },
 ): Partial<Record<"head" | "legs" | "over", Material>> {
+  return fibresFromKits(wearer, forWearer(kitsFor(place.setting, place.year, garmentKits, wearer.community), wearer));
+}
+function fibresFromKits(wearer: Wearer, kits: readonly GarmentKit[]) {
   const out: Partial<Record<"head" | "legs" | "over", Material>> = {};
   for (const part of ["head", "legs", "over"] as const) {
-    const m = clothFor(wearer, place, garmentKits, undefined, part).material;
+    const m = clothFromKits(wearer, kits, undefined, part).material;
     if (m !== "hide" && m !== "fur") out[part] = m;
   }
   return out;
@@ -310,24 +326,39 @@ export function wardrobeFor(
   pool: readonly GarmentKit[] = garmentKits,
 ): CharacterAppearance["wearing"] {
   const kits = forWearer(kitsFor(place.setting, place.year, pool, wearer.community), wearer);
+  return dressFromKits(wearer, place.year, base, kits);
+}
+
+/** Resolve the expensive place and date match once for every layer. A body
+ * cut can constrain the fibre. Natural skins also constrain the drawn dye. */
+export function outfitFor(wearer: Wearer, place: { year: number; setting?: WorldSetting }, base: CharacterAppearance["wearing"]) {
+  const kits = forWearer(kitsFor(place.setting, place.year, garmentKits, wearer.community), wearer);
+  const wearing = dressFromKits(wearer, place.year, base, kits);
+  const dressed = { ...wearer, garment: wearing.garment };
+  const cloth = clothFromKits(dressed, kits, wearing.color);
+  wearing.material = cloth.material;
+  wearing.quality = cloth.quality;
+  if (cloth.material === "hide" || cloth.material === "fur") wearing.color = dyes[cloth.dye].hex;
+  const w = { ...dressed, sex: sexOf(wearer), means: meansOf(wearer) };
+  const ornaments = slotOptions<OrnamentMetal>(kits, "ornament", o => eligible(o, w, ageBandOf(w.age)));
+  return { wearing, cloth, ornament: weighted(ornaments, w.id, "ornament"), fibres: () => fibresFromKits(dressed, kits) };
+}
+
+function dressFromKits(wearer: Wearer, year: number, base: CharacterAppearance["wearing"], kits: readonly GarmentKit[]): CharacterAppearance["wearing"] {
   const band = ageBandOf(wearer.age);
   const w = { ...wearer, sex: sexOf(wearer), means: meansOf(wearer) };
   const chosen: Partial<Record<WardrobeSlot, unknown>> = {};
-  for (const slot of wardrobeSlots)
-    for (const kit of kits) {
-      const options = kit[slot];
-      if (!options?.length) continue;
-      const value = pick((options as readonly Option<unknown>[]).filter((o) => !o.garments || o.garments.includes((chosen.garment ?? base.garment) as typeof base.garment)), w, band, slot);
-      if (value !== undefined) {
-        chosen[slot] = value;
-        break;
-      }
-    }
+  for (const slot of wardrobeSlots) {
+    if (slot === "material" || slot === "ornament" || slot === "accessory") continue;
+    const cut = (chosen.garment ?? base.garment) as typeof base.garment;
+    const options = slotOptions<unknown>(kits, slot, (o) => eligible(o, w, band, cut));
+    if (options.length) chosen[slot] = weighted(options, w.id, slot);
+  }
   const garment =
     (chosen.garment as CharacterAppearance["wearing"]["garment"]) ??
     base.garment;
   const dye = chosen.dye as DyeId | undefined;
-  const palette = slotOptions<DyeId>(kits, "dye", (o) => fits(o, w, band) && (!o.garments || o.garments.includes(garment)) && o.value !== dye);
+  const palette = slotOptions<DyeId>(kits, "dye", (o) => eligible(o, w, band, garment)).filter((o) => o.value !== dye);
   const leggings = skirted(
     garment,
     (chosen.leggings as CharacterAppearance["wearing"]["leggings"]) ?? "none",
@@ -337,14 +368,14 @@ export function wardrobeFor(
   // stays one colour to the hem, so what shows below it does too.
   const long = ["robe", "open-robe", "dress", "long-tunic", "gown"].includes(garment);
   const separateLower = (leggings !== "none" && !long) || ["tee", "shirt", "skirt", "coat", "none", "loincloth", "poncho"].includes(garment);
-  const lower = separateLower ? weighted(palette, w.id, "dye-lower") : dye;
-  // Trim on the lower cloth's colour would vanish against it.
-  const trim = (chosen.trim as DyeId | undefined) ?? weighted(palette.filter((o) => o.value !== lower), w.id, "dye-trim");
+  const lower = separateLower ? accent(palette, w.id, "dye-lower", dye) ?? dye : dye;
+  const trim = (chosen.trim as DyeId | undefined) ?? accent(palette, w.id, "dye-trim", dye, lower) ?? dye;
   const tailored = garment === "coat" || garment === "shirt";
   const headwear = (chosen.headwear as typeof base.headwear) ?? base.headwear;
   const straw = headwear === "conical" || (headwear === "brimmed" &&
-    (place.year < 1500 || ["farmer", "herder", "fisher"].includes(w.livelihood ?? "")));
-  const head = weighted(palette, w.id, "dye-head") ?? lower;
+    (year < 1500 || ["farmer", "herder", "fisher"].includes(w.livelihood ?? "")));
+  const head = (random(w.id, "repeat-binding") < 0.38 ? trim : undefined) ?? accent(palette, w.id, "dye-head", dye) ?? lower;
+  const outer = accent(palette, w.id, "dye-over", dye) ?? lower;
   // Sacrificing with the head covered was the toga itself drawn up.
   const headColor = headwear === "veil" && (chosen.drape === "toga" || chosen.drape === "praetexta") ? "#ebe3cc"
     : headwear === "fez" || headwear === "phrygian" ? dyes.madder.hex
@@ -376,7 +407,7 @@ export function wardrobeFor(
     ...(dye ? { color: dyes[dye].hex } : {}),
     ...(lower ? { lowerColor: dyes[lower].hex } : {}),
     ...(trim ? { trim: dyes[trim].hex } : {}),
-    ...(chosen.overColor ? { cloakColor: chosen.overColor as string } : lower ? { cloakColor: dyes[lower].hex } : {}),
+    ...(chosen.overColor ? { cloakColor: chosen.overColor as string } : outer ? { cloakColor: dyes[outer].hex } : {}),
     garment,
     cut: (chosen.cut as typeof base.cut) ?? (["coat", "dress", "gown"].includes(garment) ? "fitted" : "straight"),
     front: (chosen.front as typeof base.front) ?? (garment === "open-robe" || garment === "coat" ? "open" : "closed"),
@@ -395,7 +426,7 @@ export function wardrobeFor(
     hem:
       garment === "wrap"
         ? "slanted"
-        : place.year >= 1915 && (garment === "dress" || (garment === "skirt" && leggings !== "sarong"))
+        : year >= 1915 && (garment === "dress" || (garment === "skirt" && leggings !== "sarong"))
           ? "calf"
         : random(w.id, "wardrobe-v3", "hem") < 0.34
           ? "split"
@@ -460,7 +491,7 @@ export function wardrobeFor(
 export function accessoryFor(wearer: Wearer, place: { year: number; setting?: WorldSetting }, garment: CharacterAppearance["wearing"]["garment"]) {
   const w = { ...wearer, sex: sexOf(wearer), means: meansOf(wearer) }, band = ageBandOf(wearer.age);
   const options = slotOptions<Accessory>(forWearer(kitsFor(place.setting, place.year, undefined, wearer.community), wearer), "accessory",
-    (o) => fits(o, w, band) && (!o.garments || o.garments.includes(garment)));
+    (o) => eligible(o, w, band, garment));
   const selected = weighted(options, w.id, "accessory");
   return selected === "none" ? undefined : selected;
 }

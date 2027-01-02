@@ -312,6 +312,7 @@ export function heldLoad(sprite: string, style: string | undefined, model: () =>
   let held: Held | undefined;
   // The second hoe in the props is the one with a wooden blade, for people without metal.
   if (tool) held = heldItem(name.includes("digging-stick") ? "digging-stick" : /hoe-1/.test(name) ? "wooden-hoe" : tool);
+  else if (/^study-propb?-amphora-\d+$/.test(name) && !worn) held = heldItem("amphora");
   else if (/basket/.test(name)) {
     const m = new Maker(seedOf(name) % 997), y = worn ? 0 : -0.33, r = worn ? 0.17 : 0.125, h = worn ? 0.17 : 0.12;
     wicker(m, r, h, tone("#b98f55"), y);

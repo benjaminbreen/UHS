@@ -126,7 +126,9 @@ const skid = (s: Stance, m: Moment, k: number) => {
 };
 /** Getting about on foot at whatever speed they are really going, from a stroll to a sprint, with the heels in at the end of it. */
 const go: Move = (s, m) => {
-  const run = part01(m.speed, 2.5, 5.2), ease = part01(m.speed, 0.2, 1.3);
+  // Keyboard walking crosses a tile in 140 ms, or 7.14 tiles/s. Keep the
+  // person's step and stance at that pace, then blend through the sprint ramp.
+  const run = part01(m.speed, 6.7, 9.8), ease = part01(m.speed, 0.08, 0.84);
   if (ease < 1) idle(s, m);
   if (ease > 0) {
     const at = scratch; Object.assign(at, s, { hx: 0, hy: 0, hz: 0, hop: 0, twist: 0, tilt: 0, cock: 0, nod: 0, lean: 0 });
@@ -219,7 +221,19 @@ const listen: Move = (s, m) => { idle(s, m); s.cock += 0.09 * sin(m.t * 0.4 + m.
 const hugged = (s: Stance) => { arms(s, 0.85, -0.12, 2.05, 0.85); s.lean = 0.24; s.nod = 0.22; };
 /** A tune's worth of sway, one foot keeping time. */
 const beat = (s: Stance, m: Moment, rate: number) => { const q = m.t * rate + m.seed; s.hx = sin(q) * 0.028; s.tilt = -sin(q) * 0.07; s.cock = sin(q) * 0.13; s.nod = abs(sin(q)) * 0.09; s.hy = -abs(sin(q)) * 0.014; stand(s, 0.04, 0.03); foot(s, "l", 0.05, 0, 0.09, -max(0, sin(q * 2)) * 0.5); face(s, { smile: 0.7, glee: sin(m.t * 0.35 + m.seed) > 0.4 ? 1 : 0 }); };
-const seated = (s: Stance, m: Moment) => { const breath = sin(m.t * 1.9 + m.seed); s.hy = 0.035; foot(s, "l", 0.03, 0.17, 0.19); foot(s, "r", 0.03, 0.17, 0.19); s.lean = 0.03 + breath * 0.014; arms(s, 0.42, 0.06, 0.75, 0.15); };
+/** Keep the feet and hips on the cushion or chair during an upper-body action. */
+export function sitLegs(s: Stance, seat: "sit" | "sit-seat") {
+  if (seat === "sit") {
+    s.hy = -0.28;
+    foot(s, "l", 0.1, 0.02, 0.2, -0.35);
+    foot(s, "r", 0.03, 0.02, 0.27, -0.45);
+  } else {
+    s.hy = 0.035;
+    foot(s, "l", 0.03, 0.17, 0.19);
+    foot(s, "r", 0.03, 0.17, 0.19);
+  }
+}
+const seated = (s: Stance, m: Moment) => { const breath = sin(m.t * 1.9 + m.seed); sitLegs(s, "sit-seat"); s.lean = 0.03 + breath * 0.014; arms(s, 0.42, 0.06, 0.75, 0.15); };
 const astride = (s: Stance) => { s.hy = 0.04; foot(s, "l", 0.15, 0.13, 0.05, -0.2); foot(s, "r", 0.15, 0.13, 0.05, -0.2); };
 const flat = (s: Stance, face01: number, m: Moment) => { s.pitch = face01 * 1.52; const w = via(m.since, 0, 1, 0.5, 0); arms(s, face01 > 0 ? 2.1 : 0.3, face01 > 0 ? 0.6 : 1.2 - w * 0.3, 0.7); foot(s, "l", 0.09, 0, 0); foot(s, "r", 0.05, 0, face01 > 0 ? 0 : 0.05); s.cock = 0.4; face(s, { lids: 1, smile: -0.5, maw: w * 0.7 }); };
 const strokes = (s: Stance, m: Moment, rate: number) => { const q = m.t * rate + m.seed; for (const [side, off] of [["l", 0], ["r", PI]] as const) { const a = q + off; arm(s, side, 1.7 + cos(a) * 1.35, 0.32 + max(0, sin(a)) * 0.4, 0.5 + max(0, -sin(a)) * 0.6); } foot(s, "l", 0.03, 0.05 + sin(q * 2) * 0.06, -0.05, 1.1); foot(s, "r", 0.03, 0.05 - sin(q * 2) * 0.06, -0.05, 1.1); s.twist = sin(q) * 0.32; };
@@ -348,7 +362,7 @@ const MOVES: Record<CharacterPose, Move> = {
   sag: (s, m) => { const k = part01(m.since, 0, 0.7); s.lean = 0.42 * k; s.nod = 0.42 * k; s.hy = -0.055 * k; arms(s, 0.45 * k, -0.02, 0.05); s.hx = sin(m.t * 1.6) * 0.012; stand(s, -0.005); face(s, { cross: -0.9, smile: -0.8, lids: 0.45, brow: -0.2 }); },
   abashed: (s, m) => { idle(s, m); arm(s, "r", 2.15, 0.28, 2.05 + sin(m.t * 13) * 0.08, 0.1); s.cock = -0.2; s.nod = 0.2; s.look = 0.3; foot(s, "l", 0, 0, 0.05 + sin(m.t * 3) * 0.02, 0.35); face(s, { brow: 0.6, smile: 0.35, gaze: 0.9, cross: -0.6 }); },
 
-  sit: (s, m) => { const breath = sin(m.t * 1.9 + m.seed); s.hy = -0.28; foot(s, "l", 0.1, 0.02, 0.2, -0.35); foot(s, "r", 0.03, 0.02, 0.27, -0.45); s.lean = 0.06 + breath * 0.014; if (m.seed % 1 > 0.5) { arms(s, -0.42, 0.34, 0.05); s.lean = -0.13; } else { arm(s, "l", 0.62, 0.1, 0.55, 0.1); arm(s, "r", 0.7, 0.02, 0.7, 0.3); } s.look = sin(m.t * 0.33 + m.seed) * 0.35; const q = (m.t * 0.11 + m.seed) % 1; s.flp += swell(q, 0, 0.3) * sin(m.t * 6) * 0.25; },
+  sit: (s, m) => { const breath = sin(m.t * 1.9 + m.seed); sitLegs(s, "sit"); s.lean = 0.06 + breath * 0.014; if (m.seed % 1 > 0.5) { arms(s, -0.42, 0.34, 0.05); s.lean = -0.13; } else { arm(s, "l", 0.62, 0.1, 0.55, 0.1); arm(s, "r", 0.7, 0.02, 0.7, 0.3); } s.look = sin(m.t * 0.33 + m.seed) * 0.35; const q = (m.t * 0.11 + m.seed) % 1; s.flp += swell(q, 0, 0.3) * sin(m.t * 6) * 0.25; },
   "sit-seat": (s, m) => { seated(s, m); const q = (m.t * 0.09 + m.seed * 1.7) % 1; s.look = sin(m.t * 0.31 + m.seed) * 0.35; if (q < 0.25) { const k = swell(q, 0, 0.25); s.flz += sin(m.t * 5) * 0.05 * k; s.frz -= sin(m.t * 5) * 0.05 * k; } else if (q > 0.6 && q < 0.8) { const k = swell(q, 0.6, 0.8); arm(s, "r", 1.35 * k + 0.4, 0, 1.4 * k + 0.75, 0.3); s.nod = 0.08 * k; } },
   "drive-cart": (s, m) => { seated(s, m); const jog = sin(m.t * 6.3); arms(s, 0.85 + jog * 0.03, 0.05, 0.6, 0.12); s.hy += abs(jog) * 0.008; s.tilt = sin(m.t * 2.3) * 0.03; },
   ride: (s, m) => { astride(s); const bob = abs(sin(m.stride * 0.8)); arms(s, 0.85, 0.05, 0.65, 0.15); s.hy += bob * min(1, m.speed / 3) * 0.035; s.lean = 0.05 + min(0.24, m.speed * 0.025); s.nod = -s.lean * 0.5; },

@@ -354,6 +354,8 @@ it("finishes a held work stage as one command while yielding between frames", as
   try {
     const revision = engine.state.revision;
     expect(runtime.pressSwing()?.kind).toBe("work");
+    const pose = runtime.workingPose;
+    expect(pose).toBeDefined();
     runtime.workHold = performance.now() - WORK_STAGE_MS;
     runtime.tick();
     const complete = new Promise<void>((resolve) => {
@@ -367,7 +369,9 @@ it("finishes a held work stage as one command while yielding between frames", as
     expect(engine.state.revision).toBe(revision);
     expect(runtime.command({ type: "wait", seconds: 60 })).toBeUndefined();
     runtime.releaseCharge();
+    expect(runtime.workingPose).toBe(pose);
     await complete;
+    expect(runtime.workingPose).toBeUndefined();
     expect(frames).toBeGreaterThan(1);
     expect(engine.state.log.map((entry) => entry.command)).toEqual([command]);
     expect(runtime.workHold).toBeUndefined();

@@ -10,14 +10,27 @@ type V = THREE.Vector3;
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), PI = Math.PI;
 export const CROWN = v3(0, 1.18, 0), SKULL = v3(0.372, 0.345, 0.352);
 const GOLD = new THREE.Color("#ffbc43"), INK = new THREE.Color("#1a1118");
-const CLOTH = 0.16, SKIN = FRAYLESS.skin, HAIR_GLOSS = FRAYLESS.hair, METAL = FRAYLESS.metal;
+const CLOTH = 0.16, SKIN = FRAYLESS.skin, HAIR_GLOSS = FRAYLESS.hair, METAL = FRAYLESS.metal, GEM = FRAYLESS.gem;
 const ball = (w: number, h: number) => sphere(Math.max(6, Math.round(w * 0.78)), Math.max(4, Math.round(h * 0.76)));
 const bump = (x: number, at: number, wide: number) => Math.exp(-(((x - at) / wide) ** 2));
 export const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** A direction from the middle of the head: `az` 0 is the face, `el` is up. */
 const toward = (az: number, el: number) => v3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
 const skull = (d: V, lift: number, out: V) => out.copy(d).multiply(SKULL).multiplyScalar(lift).add(CROWN);
-const metals: Record<string, string> = { gold: "#ffc14d", silver: "#d3ddea", copper: "#e58447", bone: "#fff1cb", shell: "#ffdcd0", jet: "#2a2430" };
+export const metals: Record<string, string> = { gold: "#ffc14d", silver: "#d3ddea", copper: "#e58447", bone: "#fff1cb", shell: "#ffdcd0", jet: "#2a2430" };
+/** Subtly rounded facets keep the silhouette legible on a small polished stone. */
+const jewel = new THREE.OctahedronGeometry(1, 1);
+const polish = jewel.attributes.normal.clone();
+jewel.computeVertexNormals();
+for (let i = 0; i < polish.count; i++) {
+  const q = v3().fromBufferAttribute(jewel.attributes.normal, i).lerp(v3().fromBufferAttribute(polish, i), 0.46).normalize();
+  jewel.attributes.normal.setXYZ(i, q.x, q.y, q.z);
+}
+export function stone(colour: THREE.Color | string, at: [number, number, number], size: [number, number, number]) {
+  const c = new THREE.Color(colour);
+  return part(jewel, lit(c, 1.35), at, [0.17, 0.31, 0], size, GEM, lit(c, 0.75));
+}
+export const finish = (a: CharacterAppearance) => a.adornment?.metal === "bone" ? 0.33 : a.adornment?.metal === "shell" || a.adornment?.metal === "jet" ? GEM : METAL;
 /** Bends from the head into the hair's own bone between two heights. */
 const bending = (upper: number, lower: number, from: number, to: number) => (_x: number, y: number): [number, number][] => { const k = Math.min(1, Math.max(0, (from - y) / (from - to))); return [[upper, 1 - k], [lower, k]]; };
 /** The sheen on hair: its own colour, brighter and warmer. */
@@ -153,11 +166,11 @@ export function face(b: Build, B: HeadBones, a: CharacterAppearance, hair: THREE
 }
 function ornament(b: Build, B: HeadBones, a: CharacterAppearance, s: number) {
   const k = a.adornment?.ears && a.adornment.ears !== "none" ? a.adornment.ears : a.wearing.earrings ? "drop" : "none", c = new THREE.Color(metals[a.adornment?.metal ?? "gold"]), x = s * 0.402, y = 1.052, z = 0.008;
-  if (k === "stud") b.add(B.HEAD, part(ball(8, 7), c, [x, y, z], [0, 0, 0], 0.026, METAL));
-  if (k === "hoop") b.add(B.HAIR, part(ring(0.205, 18), c, [x, y - 0.045, z], [0, PI / 2 - s * 0.6, 0], 0.052, METAL));
-  if (k === "drop") { b.add(B.HAIR, part(ball(8, 7), c, [x, y, z], [0, 0, 0], 0.017, METAL)); b.add(B.HAIR, part(ball(10, 8), blend(c, "#08bdb2", 0.88), [x + s * 0.006, y - 0.052, z], [0, 0, 0], [0.027, 0.039, 0.025], 0.8)); b.add(B.HAIR, part(ball(7, 6), c, [x + s * 0.006, y - 0.092, z], [0, 0, 0], 0.012, METAL)); }
-  if (k === "spool") { b.add(B.HEAD, part(tube(1, 1, 16), c, [x + s * 0.012, y + 0.01, z], [0, 0, PI / 2], [0.05, 0.034, 0.05], METAL)); b.add(B.HEAD, part(ball(12, 6), blend(c, "#2f9c96", 0.6), [x + s * 0.03, y + 0.01, z], [0, 0, PI / 2], [0.03, 0.01, 0.03], 1)); }
-  if (k === "cuff") b.add(B.HEAD, part(ring(0.24, 14), c, [s * 0.408, 1.17, -0.01], [0.3, 0, 0], [0.03, 0.03, 0.05], METAL));
+  if (k === "stud") b.add(B.HEAD, part(ball(8, 7), c, [x, y, z], [0, 0, 0], 0.026, finish(a)));
+  if (k === "hoop") b.add(B.HAIR, part(ring(0.205, 18), c, [x, y - 0.045, z], [0, PI / 2 - s * 0.6, 0], 0.052, finish(a)));
+  if (k === "drop") { b.add(B.HAIR, part(ball(8, 7), c, [x, y, z], [0, 0, 0], 0.017, finish(a))); b.add(B.HAIR, stone(a.adornment?.metal === "shell" ? c : blend(c, "#08bdb2", 0.93), [x + s * 0.006, y - 0.052, z], [0.033, 0.041, 0.028])); b.add(B.HAIR, part(ball(7, 6), c, [x + s * 0.006, y - 0.092, z], [0, 0, 0], 0.012, finish(a))); }
+  if (k === "spool") { b.add(B.HEAD, part(tube(1, 1, 16), c, [x + s * 0.012, y + 0.01, z], [0, 0, PI / 2], [0.05, 0.034, 0.05], finish(a))); b.add(B.HEAD, part(ball(12, 6), blend(c, "#2f9c96", 0.6), [x + s * 0.03, y + 0.01, z], [0, 0, PI / 2], [0.03, 0.01, 0.03], GEM)); }
+  if (k === "cuff") b.add(B.HEAD, part(ring(0.24, 14), c, [s * 0.408, 1.17, -0.01], [0.3, 0, 0], [0.03, 0.03, 0.05], finish(a)));
 }
 /** Eye colours are given as painted in a dark pixel; in the round they need more light and more colour to be told apart. */
 function irisOf(hex = "#3a2418") { const c = new THREE.Color(hex), q = c.getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace); const cool = q.h > 0.2 && q.h < 0.75; return c.setHSL(q.h, cool ? Math.min(0.55, q.s * 1.5) : Math.min(0.46, q.s * 0.95), q.l < 0.2 ? q.l * 1.05 : Math.min(0.46, q.l * (cool ? 1.3 : 1.12)), THREE.SRGBColorSpace); }
@@ -174,8 +187,8 @@ function wounds(b: Build, B: HeadBones, a: CharacterAppearance, base: THREE.Colo
 /** Paint, ink and scars, drawn as raised strokes. */
 function marks(put: ReturnType<typeof setter>, B: HeadBones, a: CharacterAppearance, skin: THREE.Color) {
   const q = a.adornment, k = q?.marks ?? "none", metal = new THREE.Color(metals[q?.metal ?? "gold"]);
-  if (q?.nose === "stud") put(B.HEAD, ball(7, 6), 0.115, -0.18, 0.018, metal, [0.011, 0.011, 0.008], METAL);
-  if (q?.nose === "ring" || q?.nose === "septum") put(B.HEAD, ring(0.2, 14), q.nose === "ring" ? 0.09 : 0, -0.235, 0.04, metal, [0.026, 0.026, 0.026], METAL);
+  if (q?.nose === "stud") put(B.HEAD, ball(7, 6), 0.115, -0.18, 0.018, metal, [0.011, 0.011, 0.008], finish(a));
+  if (q?.nose === "ring" || q?.nose === "septum") put(B.HEAD, ring(0.2, 14), q.nose === "ring" ? 0.09 : 0, -0.235, 0.04, metal, [0.026, 0.026, 0.026], finish(a));
   if (q?.nose === "pin") put(B.HEAD, tube(1, 1, 7), 0, -0.2, 0.034, "#f1e4c8", [0.01, 0.15, 0.01], 0.5, PI / 2);
   if (q?.lip === "labret" || q?.lip === "plate") put(B.HEAD, ball(12, 8), 0, -0.52, 0.012, q.lip === "plate" ? "#b9683a" : metal, q.lip === "plate" ? [0.06, 0.02, 0.05] : [0.016, 0.018, 0.02], 0.7);
   if (k === "none" || k === "kohl") return;
@@ -326,11 +339,11 @@ function trinkets(b: Build, B: HeadBones, a: CharacterAppearance, tie: THREE.Col
     const s = k === "pins" ? (i ? 1.14 : 0.81) : (i - 3) * 0.36, at = (r: number): [number, number, number] => [Math.sin(s) * r, 1.406 + Math.cos(s) * r, -0.14];
     b.add(H, part(tube(1, 0.5, 7), GOLD, at(0.219), [0, 0, -s], [0.013, 0.38, 0.013], METAL));
     b.add(H, part(ball(8, 6), GOLD, at(0.383), [0, 0, -s], [0.031, 0.018, 0.031], METAL));
-    b.add(H, part(ball(9, 7), i % 2 ? "#a91129" : "#f6e2b4", at(0.421), [0, 0, -s], [0.035, 0.041, 0.035], 0.68, i % 2 ? "#ed3643" : "#fff6db"));
+    b.add(H, part(ball(9, 7), i % 2 ? "#a91129" : "#f6e2b4", at(0.421), [0, 0, -s], [0.035, 0.041, 0.035], GEM, i % 2 ? "#ed3643" : "#fff6db"));
   }
   if (k === "net") b.add(H, sheet(18, 8, (u, v, out) => skull(toward(PI + (u - 0.5) * 2.4, 0.9 - v * 1.4), 1.14, out), lit(tie, 0.9), { gloss: 0.3, weave: { kind: "diamond", u: 8, v: 7, ink: GOLD } }));
   if (k === "feather") for (const s of [0, 1]) b.add(H, part(ball(9, 9), s ? tie : "#f7efe0", [0.03 + s * 0.05, 1.66, -0.25], [-0.25, 0, -0.1 - s * 0.24], [0.035, 0.22, 0.012], 0.3));
-  if (k === "diadem") { b.add(H, part(ring(0.055, 30), GOLD, [0, 1.36, 0], [PI / 2 - 0.1, 0, 0], [0.35, 0.33, 0.6], METAL)); b.add(H, part(ball(10, 8), "#d2283c", [0, 1.37, 0.345], [0, 0, 0], [0.026, 0.034, 0.018], 1)); }
+  if (k === "diadem") { b.add(H, part(ring(0.055, 30), GOLD, [0, 1.36, 0], [PI / 2 - 0.1, 0, 0], [0.35, 0.33, 0.6], METAL)); b.add(H, stone("#d2283c", [0, 1.37, 0.345], [0.035, 0.043, 0.023])); }
 }
 
 export function beard(b: Build, B: HeadBones, a: CharacterAppearance, c: THREE.Color) {
@@ -385,16 +398,16 @@ export function headgear(b: Build, B: HeadBones, a: CharacterAppearance, seed: n
     case "flat-cap": case "ball-cap": { const flat = kind === "flat-cap"; h(sheet(28, 8, (u, v, out) => { const az = u * PI * 2 - PI, d = toward(az, PI / 2 - v * 1.12); skull(d, 1.145 + (flat ? 0.09 * Math.sin(v * PI) * (0.6 + 0.4 * Math.cos(az)) : 0), out); if (flat) { out.y += 0.012; out.z += 0.05 * (1 - v); } }, (u) => lit(c, 0.92 + 0.12 * Math.abs(Math.cos(u * PI * 6))), { gloss: CLOTH, closed: true, weave: flat ? { kind: "plaid", u: 14, v: 5, ink: lit(c, 0.72) } : undefined })); h(part(ball(20, 8), flat ? lit(c, 0.9) : trim, [0, flat ? 1.37 : 1.4, flat ? 0.4 : 0.42], [flat ? 0.2 : 0.02, 0, 0], [0.24, 0.022, flat ? 0.11 : 0.145], 0.25)); h(part(ball(9, 6), c, [0, flat ? 1.59 : 1.585, flat ? 0.05 : 0], [0, 0, 0], [0.03, 0.02, 0.03], 0.2)); break; }
     case "turban": case "dastar": { const n = kind === "dastar" ? 7 : 6, big = kind === "dastar" ? 1.08 : 1, pale = lit(c, 1.12), deep = lit(c, 0.82);
       // Cloth wound round and round, each turn crossing the last at the front.
-      for (let i = 0; i < n; i++) { const lean = (i % 2 ? 1 : -1) * (0.2 - i * 0.012), t = i / (n - 1), r = (0.405 - t * 0.13) * big, y = Y + 0.085 + i * 0.056; h(strand(26, 8, (s, l) => { const az = (s * 2 + 1) * PI; l.p.set(Math.sin(az) * r, y + Math.sin(az) * r * lean + Math.cos(az) * 0.045 * (1 - t), Math.cos(az) * r * 0.97 - 0.02); l.o.set(Math.sin(az), 0.55 + t * 0.6, Math.cos(az)).normalize(); l.w = 0.078; l.h = 0.052; }, (_s, top) => blend(deep, i % 2 ? pale : c, 0.35 + 0.65 * Math.max(0, top)), { gloss: CLOTH, closed: true })); }
+      for (let i = 0; i < n; i++) { const lean = (i % 2 ? 1 : -1) * (0.2 - i * 0.012), t = i / (n - 1), r = (0.405 - t * 0.13) * big, y = Y + 0.085 + i * 0.056; h(strand(26, 8, (s, l) => { const az = (s * 2 + 1) * PI; l.p.set(Math.sin(az) * r, y + Math.sin(az) * r * lean + Math.cos(az) * 0.045 * (1 - t), Math.cos(az) * r * 0.97 - 0.02); l.o.set(Math.sin(az), 0.55 + t * 0.6, Math.cos(az)).normalize(); l.w = 0.078; l.h = 0.052; }, (_s, top) => blend(deep, i % 2 ? pale : c, 0.23 + 0.77 * Math.max(0, top)), { gloss: CLOTH, closed: true, weave: fine && i === 0 ? band(2, 22) : undefined })); }
       h(part(ball(18, 10), c, [0, Y + 0.37, -0.02], [0, 0, 0], [0.23 * big, 0.12, 0.22 * big], CLOTH, pale)); if (kind === "turban") h(part(ball(12, 8), trim, [0, Y + 0.455, -0.02], [0, 0, 0], [0.085, 0.06, 0.085], 0.25));
-      if (fine || kind === "turban") { h(part(ball(12, 9), GOLD, [0, Y + 0.14, 0.425 * big], [0, 0, 0], [0.05, 0.058, 0.022], METAL)); h(part(ball(10, 8), "#1f9d94", [0, Y + 0.14, 0.443 * big], [0, 0, 0], [0.03, 0.037, 0.02], 1)); }
+      if (fine || kind === "turban") { h(part(ball(12, 9), GOLD, [0, Y + 0.14, 0.448 * big], [0, 0, 0], [0.057, 0.067, 0.022], METAL)); h(stone("#049a98", [0, Y + 0.14, 0.468 * big], [0.041, 0.049, 0.028])); }
       b.add(HAIR, sheet(5, 6, (u, v, out) => out.set((u - 0.5) * (0.12 + v * 0.07) + 0.06, Y - v * 0.42, -0.38 - Math.sin(v * 2) * 0.05 + 0.02 * Math.cos(u * PI * 3)), c, { gloss: CLOTH, weave: { kind: "bars", u: 1, v: 1, ink: trim } })); break; }
     case "hood": drape(c, { low: 0.2, wide: 1.1, open: 1.02, edge: trim }); h(strand(8, 10, (t, l) => { l.p.set(0, 1.43 - t * 0.08 - t * t * 0.2, -0.2 - t * 0.27); l.o.set(0, 1, -0.4 - t).normalize(); l.w = 0.24 * (1 - t) ** 0.7 + 0.03; l.h = 0.11 * (1 - t) ** 0.7 + 0.028; }, c, { gloss: CLOTH })); break;
     case "wrap": h(sheet(28, 9, (u, v, out) => { const az = u * PI * 2 - PI; skull(toward(az, PI / 2 - v * (1.02 + 0.24 * (1 - Math.cos(az)) / 2)), 1.12 + 0.07 * (1 - v) ** 2 + 0.02 * Math.abs(Math.sin(v * 9 + az * 0.7)), out); }, (u, v) => lit(c, 0.88 + 0.22 * Math.abs(Math.sin(v * 9 + (u * PI * 2 - PI) * 0.7))), { gloss: CLOTH, closed: true })); for (const s of [-1, 1]) h(strand(20, 7, (t, l) => { const az = (t - 0.5) * PI * 1.9; skull(toward(az, 0.47 + s * 0.13 * Math.cos(az * 0.9)), 1.15, l.p); l.o.copy(l.p).sub(CROWN).normalize(); l.w = 0.062; l.h = 0.035; }, s > 0 ? lit(c, 1.1) : trim, { gloss: CLOTH, weave: s > 0 ? undefined : band(2, 14) })); h(part(ball(10, 8), c, [0, 1.25, -0.42], [0, 0, 0], [0.075, 0.06, 0.05], CLOTH)); for (const s of [-1, 1]) b.add(HAIR, part(ball(9, 7), c, [s * 0.05, 1.12, -0.43], [0.1, 0, s * 0.3], [0.034, 0.11, 0.014], CLOTH)); break;
     case "headscarf": drape(c, { low: 0.16, wide: 1, open: 1.0, edge: trim, pattern: { kind: hash(seed, 11) > 0.5 ? "dots" : "floral", u: 16, v: 8, ink: against(c, trim) } }); h(part(ball(10, 8), lit(c, 0.92), [0, 0.835, 0.27], [0, 0, 0], [0.055, 0.045, 0.045], CLOTH)); for (const s of [-1, 1]) b.add(HEAD, part(ball(9, 7), c, [s * 0.05, 0.755, 0.285], [-0.2, 0, s * 0.38], [0.034, 0.085, 0.018], CLOTH)); break;
     case "veil": drape(c, { low: 0.52, wide: 1.28, open: 0.94, edge: fine ? GOLD : trim }); h(sheet(26, 1, (u, v, out) => skull(toward((u - 0.5) * 2.1, 0.72 - v * 0.13), 1.13, out), fine ? GOLD : trim, { gloss: fine ? 0.8 : 0.3, weave: band(12) })); break;
     case "wig": { const white = new THREE.Color("#f2ebde"); h(sheet(26, 8, (u, v, out) => { const az = u * PI * 2 - PI; skull(toward(az, PI / 2 - v * 1.25), 1.12 + 0.012 * Math.cos(az * 14), out); }, (u) => lit(white, 0.92 + 0.08 * Math.cos(u * PI * 28)), { gloss: 0.15, closed: true })); for (const s of [-1, 1]) for (let i = 0; i < 3; i++) for (let k = 0; k < 2; k++) h(part(tube(1, 1, 12), white, [s * (0.395 - k * 0.02), 1.24 - i * 0.1, 0.1 - k * 0.15], [PI / 2, 0, 0], [0.056, 0.13, 0.05], 0.15)); b.add(HAIR, part(ball(10, 9), white, [0, 0.98, -0.4], [0, 0, 0], [0.075, 0.17, 0.06], 0.15)); b.add(HAIR, part(ball(12, 7), "#2a2230", [0, 1.12, -0.41], [0, 0, 0], [0.13, 0.045, 0.04], 0.4)); break; }
-    case "official-cap": crown(0.29, 0.37, Y + 0.09, 0.2, "#2a2532", 0.45); h(part(turned([[0.21, 0], [0.205, 0.13], [0.15, 0.17], [0, 0.175]], 22), "#2a2532", [0, Y + 0.25, -0.13], [-0.12, 0, 0], 1, 0.45, "#443c50")); for (const s of [-1, 1]) h(part(ball(16, 8), "#322c3c", [s * 0.52, Y + 0.17, -0.18], [0, 0, s * 0.05], [0.2, 0.052, 0.014], 0.5)); h(part(ball(10, 8), GOLD, [0, Y + 0.18, 0.345], [0, 0, 0], [0.036, 0.042, 0.018], METAL)); h(part(ball(8, 7), "#2fae8c", [0, Y + 0.18, 0.36], [0, 0, 0], [0.02, 0.026, 0.014], 1)); h(part(ring(0.05, 26), GOLD, [0, Y + 0.115, -0.035], [PI / 2 - 0.2, 0, 0], [0.368, 0.368, 0.4], METAL)); break;
+    case "official-cap": crown(0.29, 0.37, Y + 0.09, 0.2, "#2a2532", 0.45); h(part(turned([[0.21, 0], [0.205, 0.13], [0.15, 0.17], [0, 0.175]], 22), "#2a2532", [0, Y + 0.25, -0.13], [-0.12, 0, 0], 1, 0.45, "#443c50")); for (const s of [-1, 1]) h(part(ball(16, 8), "#322c3c", [s * 0.52, Y + 0.17, -0.18], [0, 0, s * 0.05], [0.2, 0.052, 0.014], 0.5)); h(part(ball(10, 8), GOLD, [0, Y + 0.18, 0.345], [0, 0, 0], [0.036, 0.042, 0.018], METAL)); h(stone("#2fae8c", [0, Y + 0.18, 0.36], [0.025, 0.03, 0.017])); h(part(ring(0.05, 26), GOLD, [0, Y + 0.115, -0.035], [PI / 2 - 0.2, 0, 0], [0.368, 0.368, 0.4], METAL)); break;
     case "kerchief": case "bonnet": drape(c, { low: 0.02, wide: 0.86, open: 1.02, edge: kind === "bonnet" ? new THREE.Color("#fffaf0") : trim, pattern: { kind: "dots", u: 20, v: 9, ink: against(c, dyed("#fff4e0")) } }); h(part(ball(10, 7), c, [0, 0.845, 0.26], [0, 0, 0], [0.05, 0.04, 0.04], CLOTH)); for (const s of [-1, 1]) h(part(ball(10, 7), c, [s * 0.075, 0.81, 0.29], [0, 0, s * -0.5], [0.062, 0.03, 0.022], CLOTH)); if (kind === "bonnet") h(sheet(26, 3, (u, v, out) => { const t = -2.1 + u * 4.2; out.set(Math.sin(t) * (0.36 + v * 0.1), 1.24 + Math.cos(t) * (0.34 + v * 0.09), 0.16 + v * 0.24 + 0.012 * Math.cos(t * 16) * v); }, (_u, v) => lit(c, 0.9 + v * 0.15), { gloss: CLOTH })); break;
     case "skullcap": h(sheet(30, 8, (u, v, out) => skull(toward(u * PI * 2 - PI, PI / 2 - v * 0.98), 1.125, out), c, { gloss: 0.2, closed: true, weave: { kind: "roundel", u: 10, v: 3, ink: against(c, trim) } })); h(sheet(30, 2, (u, v, out) => skull(toward(u * PI * 2 - PI, 0.64 - v * 0.17), 1.142, out), trim, { gloss: 0.25, closed: true, weave: band(22) })); h(part(ball(9, 7), trim, [0, 1.575, 0], [0, 0, 0], [0.032, 0.022, 0.032], 0.4)); break;
     case "nemes": { const blue = dyed("#2a55b0"); drape(dyed("#efc044"), { low: 0.24, wide: 1.08, open: 0.98, edge: GOLD, pattern: { kind: "stripes", u: 1, v: 11, ink: blue } }); h(sheet(26, 2, (u, v, out) => skull(toward((u - 0.5) * 2.2, 0.66 - v * 0.17), 1.14, out), GOLD, { gloss: METAL })); h(strand(6, 6, (t, l) => { l.p.set(0, 1.36 + t * 0.17, 0.375 + Math.sin(t * PI) * 0.055); l.o.set(0, 0.2, 1); l.w = 0.022 + 0.024 * Math.sin(t * PI); l.h = 0.018; }, GOLD, { gloss: METAL })); break; }

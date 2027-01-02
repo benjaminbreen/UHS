@@ -4,6 +4,7 @@ import {
   accessoryFor,
   kitsFor,
   meansOf,
+  outfitFor,
   wardrobeFor,
   clothFor,
   clothId,
@@ -157,6 +158,41 @@ it("brings the jama and the turban to Mughal-era South Asia", () => {
   expect(share(poor, (w) => w.footwear === "none")).toBeGreaterThan(0.2);
   // The turban is the period's one near-universal.
   expect(share(rich, (w) => w.headwear === "wrap")).toBeGreaterThan(0.4);
+});
+
+it("distinguishes Kyoto field clothes, town kosode and the spread of cotton", () => {
+  const kyoto: [number, number] = [135.77, 35.01];
+  const workers = crowd("east-asian", 1420, { sex: "female", livelihood: "farmer", means: "poor" }, 80, kyoto);
+  const town = crowd("east-asian", 1750, { sex: "female", means: "common" }, 80, kyoto);
+  expect(workers.some(w => w.garment === "tunic" && w.headwear === "conical")).toBe(true);
+  expect(workers.every(w => w.leggings !== "hose" && w.belt !== "obi")).toBe(true);
+  expect(town.some(w => w.garment === "open-robe" && w.belt === "obi" && w.motif === "floral")).toBe(true);
+  const fibres = (year: number) => Array.from({ length: 64 }, (_, i) =>
+    clothFor({ id: `kyoto-${i}`, means: "poor" }, { year, setting: place("east-asian", year, ...kyoto) }).material);
+  expect(fibres(1420).every(m => m === "hemp" || m === "ramie")).toBe(true);
+  expect(fibres(1750)).toContain("cotton");
+});
+
+it("pairs Delhi jamas with patkas and trousers while keeping wrapped work dress", () => {
+  const delhi: [number, number] = [77.2, 28.6];
+  const men = crowd("south-asian", 1620, { sex: "male", means: "wealthy" }, 80, delhi);
+  const women = crowd("south-asian", 1620, { sex: "female", means: "common" }, 80, delhi);
+  const workers = crowd("south-asian", 1620, { sex: "male", livelihood: "porter", means: "poor" }, 80, delhi);
+  const jamas = men.filter(w => w.garment === "open-robe");
+  expect(jamas.some(w => w.headwear === "turban")).toBe(true);
+  expect(jamas.every(w => w.leggings === "trousers" && w.belt === "sash" && w.front === "cross")).toBe(true);
+  expect(women.every(w => w.headwear !== "turban" && w.headwear !== "wrap")).toBe(true);
+  expect(women.some(w => w.garment === "wrap" && w.leggings === "sarong")).toBe(true);
+  expect(workers.some(w => w.garment === "tunic" && w.footwear === "none")).toBe(true);
+});
+
+it("keeps Sogdian coats belted over boots and Java jackets over cotton wrappers", () => {
+  const coats = crowd("inner-eurasian", 700, { sex: "male", means: "common" }, 80, [66.97, 39.65]).filter(w => w.garment === "coat");
+  expect(coats.some(w => w.trimPattern === "dots")).toBe(true);
+  expect(coats.every(w => w.belt === "leather" && w.footwear === "boots")).toBe(true);
+  const java = crowd("southeast-asian", 1870, { sex: "female", means: "common" }, 80, [110.4, -7.8]);
+  expect(java.some(w => w.garment === "tunic" && w.shoulderCloth)).toBe(true);
+  expect(java.every(w => w.leggings === "sarong")).toBe(true);
 });
 
 it("keeps the sarong in Southeast Asia after the shirt arrives", () => {
@@ -745,4 +781,62 @@ it("dresses soldiers by the army of the place", () => {
   expect(ids("east-asian", 114.17, 22.3, 1960)).not.toContain("uniform-pla");
   expect(ids("east-asian", 116.4, 39.9, 1960)).toContain("uniform-pla");
   expect(ids("european", 37.6, 55.75, 1940)).toContain("uniform-red-army");
+});
+
+it("keeps unavailable dyes and fibres out of both the visible layers and the items", () => {
+  const kit: GarmentKit = {
+    id: "test-weaver", label: "Weaver", scope: { years: [1000, 1800] },
+    garment: [{ value: "shirt" }],
+    material: [{ value: "hemp" }, { value: "silk", garments: ["robe"] }, { value: "felt", share: 0 }],
+    dye: [{ value: "madder" }, { value: "woad" }, { value: "indigo", garments: ["robe"] }, { value: "bleached", share: 0 }],
+  };
+  const palette = [dyes.madder.hex, dyes.woad.hex];
+  for (let i = 0; i < 40; i++) {
+    const who = { id: "weaver-" + i, age: 28 };
+    const w = wardrobeFor(who, { year: 1500 }, base, [kit]);
+    for (const color of [w.color, w.lowerColor, w.trim, w.cloakColor]) expect(palette).toContain(color);
+    expect(w.trim).not.toBe(w.color);
+    const cloth = clothFor({ ...who, garment: w.garment }, { year: 1500 }, [kit]);
+    expect(cloth.material).toBe("hemp");
+    expect(palette).toContain(dyes[cloth.dye].hex);
+  }
+});
+
+it("distinguishes arid northern Mexico, the Mexica highlands and the Andes before contact", () => {
+  const fibres = (culture: string, year: number, lon: number, lat: number) =>
+    new Set(Array.from({ length: 80 }, (_, i) => clothFor({ id: "fibre-" + i, means: "common" },
+      { year, setting: place(culture, year, lon, lat) }).material));
+  const north = { year: -4328, setting: place("mesoamerican", -4328, -107.4, 24.8) };
+  for (let i = 0; i < 30; i++) {
+    const { ornament } = outfitFor({ id: "gatherer-" + i }, north, base);
+    expect(["shell", "bone", "jet"]).toContain(ornament);
+  }
+  expect(fibres("mesoamerican", -4328, -107.4, 24.8)).toEqual(new Set(["agave", "hide"]));
+  expect(fibres("mesoamerican", 1450, -99, 19.4)).toEqual(new Set(["agave", "cotton"]));
+  expect(fibres("andean", 1450, -72, -13.5)).toEqual(new Set(["camelid", "cotton"]));
+  const women = crowd("mesoamerican", 1450, { sex: "female" }, 50, [-99, 19.4]);
+  expect(women.every(w => w.leggings === "sarong" && ["tunic", "long-tunic"].includes(w.garment))).toBe(true);
+});
+
+it("uses local cloth and finishes within the relevant time and place", () => {
+  const nile = crowd("north-african-west-asian", 430, {}, 80, [31, 29]);
+  expect(share(nile, w => w.motif === "clavi")).toBeGreaterThan(0.25);
+  const sahel = crowd("west-central-african", 1500, {}, 80, [-3, 16.7]);
+  expect(share(sahel, w => w.trimPattern === "strip")).toBeGreaterThan(0.2);
+  const london = crowd("european", 1620, { sex: "male", means: "wealthy" }, 50, [0, 51.5]);
+  expect(share(london, w => w.garment === "coat" && w.leggings === "breeches")).toBeGreaterThan(0.5);
+  const kanga = (year: number) => kitsFor(place("east-southern-african", year, 39.2, -6.2), year)
+    .some(k => k.id === "coastal-kanga");
+  expect(kanga(1880)).toBe(false);
+  expect(kanga(1900)).toBe(true);
+});
+
+it("keeps London and French coats distinct at the actual settlement grid coordinates", () => {
+  const soldier = { sex: "male", livelihood: "soldier" };
+  const british = crowd("european", 1750, soldier, 28, [-0.09375, 51.46875]);
+  const french = crowd("european", 1750, soldier, 28, [2.35, 48.85]);
+  expect(british.every(w => w.motif === "regimental" && (w.color === dyes.madder.hex || w.color === dyes.kermes.hex))).toBe(true);
+  expect(french.every(w => (w.color === dyes.bleached.hex || w.color === dyes.greige.hex))).toBe(true);
+  expect(clothFor({ id: "guard", ...soldier, sex: "male", age: 23, garment: "coat" },
+    { year: 1750, setting: place("european", 1750, -0.09375, 51.46875) }).material).toBe("wool");
 });

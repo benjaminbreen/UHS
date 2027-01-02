@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { sides as fewer } from "./clay";
 
 /** Patterns the `woven` material draws, by number. */
-export const WEAVES = ["none", "stripes", "bars", "plaid", "dots", "diamond", "chevron", "meander", "step", "cross-stitch", "strip", "cloud", "floral", "roundel", "rib", "mail", "scale", "swirl"] as const;
+export const WEAVES = ["none", "stripes", "bars", "plaid", "dots", "diamond", "chevron", "meander", "step", "cross-stitch", "strip", "cloud", "floral", "roundel", "rib", "mail", "scale", "swirl", "saddle", "seam"] as const;
 /** `u` repeats round and `v` along. */
 export type Weave = { kind: (typeof WEAVES)[number]; u: number; v: number; ink: THREE.Color };
 type Paint = THREE.Color | ((u: number, v: number) => THREE.Color);
@@ -60,7 +60,7 @@ export function dyed(hex: string | undefined, or = "#e8c068") {
 export const STUFFS = { bare: 0, plain: 1, wool: 2, silk: 3, hide: 4 } as const;
 /** Relative ease of folding, shared by the cut of the hem and its response to motion. */
 export const drapeOf = (material?: string) => [1, 1, 0.77, 1.18, 0.54][stuffOf(material)];
-export const stuffOf = (material = "") => /silk|satin|brocade|velvet/.test(material) ? STUFFS.silk : /wool|felt|fur/.test(material) ? STUFFS.wool : /hide|leather/.test(material) ? STUFFS.hide : STUFFS.plain;
+export const stuffOf = (material = "") => /silk|satin|brocade|velvet/.test(material) ? STUFFS.silk : /wool|felt|fur|camelid/.test(material) ? STUFFS.wool : /hide|leather/.test(material) ? STUFFS.hide : STUFFS.plain;
 export const lit = (c: THREE.Color, k: number) => c.clone().multiplyScalar(k);
 export const blend = (a: THREE.Color, b: THREE.Color | string, k: number) => a.clone().lerp(b instanceof THREE.Color ? b : _k.set(b), k);
 const _k = new THREE.Color();
@@ -85,13 +85,13 @@ export function plain(parts: THREE.BufferGeometry[], cloth?: number, soil = 0) {
     const like = (k: number) => Math.abs(shine - k) < 0.004;
     const own = cloth === undefined ? (g.attributes.weave ? STUFFS.plain : STUFFS.bare)
       : shine <= 0.255 ? cloth : like(FRAYLESS.hide) ? STUFFS.hide : like(FRAYLESS.silk) ? STUFFS.silk
-      : like(FRAYLESS.skin) ? -1 : like(FRAYLESS.hair) ? -2 : like(FRAYLESS.glint) ? -3 : like(FRAYLESS.metal) ? -4 : STUFFS.bare;
+      : like(FRAYLESS.skin) ? -1 : like(FRAYLESS.hair) ? -2 : like(FRAYLESS.glint) ? -3 : like(FRAYLESS.metal) ? -4 : like(FRAYLESS.gem) ? -5 : STUFFS.bare;
     for (const k of ["weave", "ink"]) if (!g.attributes[k]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * 3), 3));
     if (!g.attributes.fab) g.setAttribute("fab", new THREE.BufferAttribute(new Float32Array(n).fill(own + (own > 0 ? soil * 0.9 : 0)), 1));
   }
 }
 /** Finishes carried through the single skinned draw. Negative fabric codes skip the yarn and soil. */
-export const FRAYLESS = { hide: 0.5, silk: 0.4, skin: 0.365, hair: 0.425, glint: 0.995, metal: 0.95 };
+export const FRAYLESS = { hide: 0.5, silk: 0.4, skin: 0.365, hair: 0.425, glint: 0.995, metal: 0.95, gem: 0.855 };
 
 /**
  * How cloth gathered to `n` folds stands round a waist or a neck: 1 on a ridge, -1 at the bottom of a fold. Some

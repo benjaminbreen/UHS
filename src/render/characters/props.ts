@@ -1,5 +1,6 @@
 import atlas from "../generated/props.json" with { type: "json" };
 import natureAtlas from "../generated/nature-atlas.json" with { type: "json" };
+import type { WorldObject } from "../../core/types";
 import { propDefs } from "../../content/props/catalog";
 import propsB from "../generated/props-b.json" with { type: "json" };
 import { artStamp } from "../scene-assets";
@@ -131,6 +132,17 @@ export const portableProps = Object.entries(propDefs)
         ? `made:room:${id === "room-chair" ? "stool:chair" : `${id.slice(5)}:`}:1:7a5030:9a3832:0`
         : d.sprite ?? `study-prop${redrawnFamilies.has(d.family) ? "b" : ""}-${d.family}-0`,
   }));
+
+/** The landing stores the name of the cargo unit. Its "bale" and "sack"
+ * visual flags describe the pile on the dock, not every load in a porter's arms. */
+export function deliveryItem(load: Pick<NonNullable<WorldObject["lighterage"]>, "cargo" | "label" | "visual"> | undefined) {
+  if (!load) return undefined;
+  if (/\bamphora$/i.test(load.label ?? "")) return "amphora";
+  if (/\b(cask|pipe|hogshead)$/i.test(load.label ?? "")) return "barrel";
+  if (load.cargo === "wood") return "wood";
+  if (load.cargo === "grain" || load.visual === "sack") return "prop:sack@hand";
+  return undefined;
+}
 
 /** An inventory item in the hand, drawn from the icon art rather than the
  * prop atlas: the things a person picks up have no prop sprite, and the icon
