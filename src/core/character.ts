@@ -589,6 +589,9 @@ export function generateInjuryScar(seed: string, index: number | string, age: nu
 export const hairlines = ["low", "average", "high", "widows-peak"] as const;
 export const faceDetails = ["clear", "freckles", "lines", "weathered"] as const;
 export const bodyShapes = ["straight", "tapered", "rounded"] as const;
+/** Preferred walking rhythm. Speed, terrain, injuries and loads still govern movement. */
+export const walkingStyles = ["easy", "brisk", "measured", "springy", "grounded", "loping"] as const;
+export type WalkingStyle = (typeof walkingStyles)[number];
 export const postures = [
   "upright",
   "relaxed",
@@ -1003,6 +1006,7 @@ export type CharacterAppearance = {
   headSize?: (typeof headSizes)[number];
   bodyShape?: (typeof bodyShapes)[number];
   posture?: (typeof postures)[number];
+  walkStyle?: WalkingStyle;
   height: -2 | -1 | 0 | 1 | 2;
   build: -2 | -1 | 0 | 1 | 2;
   /** Not yet grown: a toddler under six, a teenager still narrow in the shoulder. Absent for children of six to
@@ -1243,6 +1247,7 @@ export function generateAppearance(
               "attentive",
             ] as const
           )[n("posture", 6)],
+    walkStyle: walkingStyles[n("walking-style", walkingStyles.length)],
     height: heightForAge(seed, index, age),
     growth: growthForAge(age),
     ...bodyFromPhysique(physique, age, n("body-shape", 3) / 3),

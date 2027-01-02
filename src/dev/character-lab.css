@@ -183,6 +183,22 @@
   z-index: 1;
   flex-shrink: 0;
 }
+.cl-studio {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  background: radial-gradient(ellipse 16% 4% at 50% 89%, #24172663, transparent),
+    radial-gradient(ellipse at 45% 36%, #fff4d22e, #26192f66);
+}
+.cl-studio canvas {
+  height: 100%;
+  image-rendering: auto;
+}
+.cl-studio + .cl-preview-label {
+  color: #fff7e6;
+  text-shadow: 0 1px 3px #241728;
+}
 .cl-ground-line {
   position: absolute;
   bottom: 96px;

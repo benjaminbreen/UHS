@@ -190,7 +190,16 @@ softens the top and bottom of the picture in the final colour pass.
 
 Player geometry has portrait detail. Other people use 78% of the segments
 on rounded parts. Clothing takes its dyes, weave and ornament from the
-outfit. Its folds and trim follow the body and its pose.
+outfit. `drapeOf` sets the depth and spacing of folds and how the hem and
+cloak respond to a turn or a stop. `heldFor` and `carry` resolve the same
+loads in the world and the character lab. Tools spanning two hands are
+positioned by the grip, and carried instruments move to the playing pose
+when the music starts.
+
+The building style receives the building's use and wealth tier. Japanese
+street houses use those and a stable seed to choose roof covering, plaster,
+timber, screens, entrance width and shop curtains. The building cache keeps
+the resulting variations distinct.
 
 Local moisture and lushness determine where grass turns to straw in dry
 seasons. Rain-fed habitats green up in summer. Brick varies by course and

@@ -12,6 +12,18 @@ import props from "../../content/graphics/props.json" with { type: "json" };
 import { plump, revolve, symmetry } from "./solids";
 
 export type Model = { geo: THREE.BufferGeometry; mat: THREE.Material; /** Where a flame or bulb sits. */ light?: THREE.Vector3 }[];
+/** Place a fresh instance of a model, sharing the geometry and materials. */
+export function modelGroup(model: Model) {
+  const group = new THREE.Group();
+  for (const part of model) {
+    const mesh = new THREE.Mesh(part.geo, part.mat);
+    mesh.castShadow = !(part.mat instanceof THREE.MeshBasicMaterial);
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    if (part.light) group.userData.light = part.light;
+  }
+  return group;
+}
 const PX = 1 / 16;
 let solid: THREE.Material | undefined, fabric: THREE.Material | undefined, glow: THREE.MeshStandardMaterial | undefined;
 const resin = () => (solid ??= clay({ vertex: true, gloss: true })), stuffed = () => (fabric ??= clay({ vertex: true, gloss: true, woven: true, double: true }));

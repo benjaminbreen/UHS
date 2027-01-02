@@ -1,3 +1,4 @@
+import type { CharacterAppearance, WalkingStyle } from "../../core/character";
 import type { CharacterPose } from "../characters/poses";
 import type { RestingExpression } from "../../core/persona";
 import { hash } from "./pixels";
@@ -16,6 +17,7 @@ export type Moment = {
   since: number;
   /** Radians of walking, half a turn to a footfall. */
   stride: number; speed: number; seed: number;
+  walk?: ReturnType<typeof walkOf>;
   /** Rising or falling, units a second. */
   climb: number; lift: number;
   /** Gathering speed, or losing it: units a second each second. */
@@ -55,6 +57,34 @@ const idle: Move = (s, m) => {
   arm(s, "l", -0.03 + breath * 0.02, out + breath * 0.015, m.old ? 0.5 : 0.24); arm(s, "r", -0.03 - breath * 0.02, out + breath * 0.015, m.old ? 0.5 : 0.24);
   foot(s, "l", 0.012 + (m.seed % 0.7) * 0.02, 0, slow > 0 ? 0 : 0.02); foot(s, "r", 0.012, 0, slow > 0 ? 0.02 : 0);
 };
+/** At equal ground speed, shorter steps come more often. Contact is the
+ * fraction of a cycle each sole spends on the ground. */
+const walks = {
+  easy:     { tempo: 1,    contact: 0.58, lift: 1,    sway: 1,    swing: 1,    spring: 1,    lean: 0 },
+  brisk:    { tempo: 1.14, contact: 0.55, lift: 1.12, sway: 0.57, swing: 1.18, spring: 0.84, lean: 0.062 },
+  measured: { tempo: 0.94, contact: 0.62, lift: 0.8,  sway: 0.78, swing: 0.66, spring: 0.65, lean: -0.035 },
+  springy:  { tempo: 1.07, contact: 0.51, lift: 1.32, sway: 0.92, swing: 1.08, spring: 1.61, lean: 0.02 },
+  grounded: { tempo: 1.06, contact: 0.65, lift: 0.76, sway: 1.44, swing: 0.76, spring: 0.57, lean: 0.025 },
+  loping:   { tempo: 0.86, contact: 0.54, lift: 1.09, sway: 1.32, swing: 1.19, spring: 1.15, lean: 0.04 },
+} satisfies Record<WalkingStyle, Record<string, number>>;
+
+/** A person's preferred gait, independent of job, clothing, or who drew them. */
+export function walkOf(a: CharacterAppearance, age: number) {
+  const style = walks[a.walkStyle ?? "easy"], mass = ((a.physique?.mass ?? 50) - 50) / 100;
+  const strength = ((a.physique?.strength ?? 50) - 50) / 100;
+  const stoop = a.posture === "stooped", upright = a.posture === "upright";
+  const ageEase = Math.max(0, Math.min(1, (age - 55) / 35));
+  return {
+    tempo: style.tempo * (1 + (stoop ? 0.06 : 0) + ageEase * 0.05),
+    contact: style.contact + 0.025 * mass + ageEase * 0.025,
+    lift: style.lift * (1 + 0.12 * strength - 0.22 * ageEase),
+    sway: style.sway * (1 + 0.21 * mass + (a.posture === "relaxed" ? 0.16 : 0)),
+    swing: style.swing * (1 + 0.13 * strength - 0.25 * ageEase),
+    spring: style.spring * (1 - 0.24 * mass - 0.24 * ageEase),
+    lean: style.lean + (stoop ? 0.16 : upright ? -0.047 : a.posture === "attentive" ? 0.04 : 0) + 0.06 * ageEase,
+  };
+}
+
 /** One foot through a stride. `p` is 0 as it lands and `duty` as it leaves the ground. */
 const tread = (p: number, duty: number, reach: number, high: number, kick: number): [number, number, number] => {
   if (p < duty) { const q = p / duty; return [via(q, 0.72, 0, 1, 0.022), reach * (1 - q * 2), via(q, 0, -0.42, 0.2, 0, 0.62, 0, 1, 0.8)]; }
@@ -64,18 +94,27 @@ const gait = (s: Stance, m: Moment, reach: number, high: number, kick: number, w
 /** Strides a second at a speed. Short legs at these speeds would blur; past a walk each stride simply carries further. */
 export const cadence = (speed: number) => via(speed, 0, 0.9, 1.6, 1.5, 3, 2.05, 7, 2.75, 12, 3.3, 16, 3.7);
 const amble: Move = (s, m) => {
-  const merry = m.mood === "smile" ? 1 : m.mood === "serious" ? -0.4 : m.mood === "concerned" ? -0.7 : 0.2, kid = m.child ? 1 : 0, own = 0.85 + (m.seed % 1) * 0.35, a = cos(m.stride), late = cos(m.stride - 0.4), duty = 0.58, up = -cos((m.stride - PI * duty * 0.6) * 2);
-  gait(s, m, m.old ? 0.1 : 0.17 + kid * 0.02, (m.old ? 0.035 : 0.075) + kid * 0.035 + merry * 0.012, 0.02, m.old ? 0.035 : 0.004, duty);
-  s.hy = -0.022 + up * (0.018 + kid * 0.012 + merry * 0.006); s.hop = max(0, up) * (kid * 0.035); s.hx = sin(m.stride) * 0.018; s.tilt = sin(m.stride) * 0.06 * own; s.twist = -late * 0.18 * own; s.cock = -sin(m.stride) * 0.03;
-  s.lean = m.old ? 0.27 : 0.07 - merry * 0.02; s.nod = (m.old ? -0.2 : -0.04 + merry * -0.03) - up * 0.03;
-  const swing = (m.old ? 0.28 : 0.62 + merry * 0.12) * own; arm(s, "l", -late * swing + 0.05, 0.13, 0.32 + max(0, -late) * 0.4); arm(s, "r", late * swing + 0.05, 0.13, 0.32 + max(0, late) * 0.4);
-  if (m.old) arm(s, "r", 0.55 + a * 0.1, 0.14, 0.9);
+  const walk = m.walk ?? walks.easy, kid = m.child ? 1 : 0;
+  const merry = m.mood === "smile" ? 1 : m.mood === "serious" ? -0.4 : m.mood === "concerned" ? -0.7 : 0.2;
+  const own = 0.9 + (m.seed % 1) * 0.2, duty = walk.contact + (m.laden ? 0.035 : 0);
+  const late = cos(m.stride - 0.42), up = -cos((m.stride - PI * duty * 0.6) * 2);
+  const support = sin(m.stride) * walk.sway, spring = walk.spring * (m.laden ? 0.55 : 1);
+  const reach = (0.165 + kid * 0.012) * duty / (0.58 * walk.tempo);
+  gait(s, m, reach, (0.074 + kid * 0.032 + merry * 0.012) * walk.lift, 0.02, 0.006 + (walk.sway - 1) * 0.022, duty);
+  s.hy = -0.023 + up * (0.018 + kid * 0.01 + merry * 0.005) * spring;
+  s.hop = max(0, up) * (kid * 0.028 + max(0, spring - 1) * 0.021);
+  s.hx = support * 0.023; s.tilt = support * 0.06 * own;
+  s.twist = -late * 0.18 * own * walk.swing; s.cock = -support * 0.033;
+  s.lean = 0.07 + walk.lean - merry * 0.02; s.nod = -s.lean * 0.55 - merry * 0.03 - up * 0.033 * spring;
+  const swing = (0.58 + merry * 0.11) * own * walk.swing, bend = 0.3 + (walk.tempo - 1) * 0.8;
+  arm(s, "l", -late * swing + 0.05, 0.13, bend + max(0, -late) * 0.4);
+  arm(s, "r", late * swing + 0.05, 0.13, bend + max(0, late) * 0.4);
 };
 /** A jog, opening into a sprint as `fast` goes to 1. */
 const bound = (s: Stance, m: Moment, fast: number) => {
-  const mix = (jog: number, sprint: number) => jog + (sprint - jog) * fast, duty = mix(0.42, 0.29), own = 0.9 + (m.seed % 1) * 0.2, late = cos(m.stride - 0.3), up = -cos((m.stride - PI * duty) * 2), air = max(0, up) ** 1.3;
+  const mix = (jog: number, sprint: number) => jog + (sprint - jog) * fast, duty = mix(0.42, 0.29), own = (0.9 + (m.seed % 1) * 0.2) * (0.65 + 0.35 * (m.walk?.swing ?? 1)), late = cos(m.stride - 0.3), up = -cos((m.stride - PI * duty) * 2), air = max(0, up) ** 1.3;
   gait(s, m, mix(0.19, 0.245), mix(0.11, 0.15), mix(0.09, 0.17), mix(0.004, -0.012), duty);
-  s.hy = mix(-0.035, -0.05) + up * mix(0.022, 0.026); s.hop = air * mix(0.045, 0.085) * (m.robed ? 0.7 : 1); s.hx = sin(m.stride) * 0.012; s.tilt = sin(m.stride) * mix(0.06, 0.045) * own; s.twist = -late * mix(0.22, 0.34) * own;
+  s.hy = mix(-0.035, -0.05) + up * mix(0.022, 0.026); s.hop = air * mix(0.045, 0.085) * (m.robed ? 0.7 : 1) * (0.6 + 0.4 * (m.walk?.spring ?? 1)); s.hx = sin(m.stride) * 0.012; s.tilt = sin(m.stride) * mix(0.06, 0.045) * own; s.twist = -late * mix(0.22, 0.34) * own;
   s.lean = mix(0.13, 0.36); s.nod = mix(-0.08, -0.22) - up * 0.04; s.cock = -sin(m.stride) * 0.025;
   const swing = mix(0.82, 1.3) * own, bend = mix(1.05, 1.5); arm(s, "l", -late * swing + mix(0.08, 0.2), mix(0.17, 0.24), bend - late * 0.32, 0.2); arm(s, "r", late * swing + mix(0.08, 0.2), mix(0.17, 0.24), bend + late * 0.32, 0.2);
   face(s, { cross: 0.35 * fast, maw: 0.12 + fast * 0.26, smile: m.child ? 0.8 : max(s.smile, 0.15) });
@@ -246,7 +285,7 @@ const MOVES: Record<CharacterPose, Move> = {
   "work-sort": work((s, m) => { const k = via(m.u, 0, -1, 0.45, 1, 0.6, 1, 1, -1); arm(s, "r", 0.82 + swell(m.u, 0, 0.5) * 0.2, 0.1 + max(0, -k) * 0.45, 0.75, 0.3); arm(s, "l", 0.8 + swell(m.u, 0.5, 1) * 0.2, 0.1 + max(0, k) * 0.45, 0.75, 0.3); s.look = k * 0.3; s.twist = k * 0.1; s.nod = 0.2; s.lean = 0.24; }),
   "work-check": work((s, m) => { arm(s, "l", 0.75, 0, 1.15, 0.35); arm(s, "r", 0.85 + sin(m.t * 3) * 0.05, 0.02, 1.15, 0.35); s.nod = m.n % 3 === 1 ? -0.12 : 0.24; s.look = m.n % 3 === 1 ? 0.4 : 0; s.brow = 0.3; s.lean = 0.05; }),
   "work-hammer": work((s, m) => { const tap = m.n % 4 === 3, k = via(m.u, 0, 0.1, 0.36, 1.06, 0.44, 1, 0.52, -0.12, 0.62, 0.16, 0.74, 0, 1, 0.1) * (tap ? 0.35 : 1); arm(s, "r", 0.85 + k * 1.55, 0.1 + max(0, k) * 0.16, 0.45 + max(0, k) * 0.95); arm(s, "l", 0.8, -0.06, 0.6, 0.3); s.lean = 0.28 - k * 0.24; s.twist = -k * 0.26; s.hy = -swell(m.u, 0.46, 0.7) * 0.025; s.nod = 0.06; face(s, { cross: 0.7, lids: swell(m.u, 0.46, 0.64) * 0.8, maw: swell(m.u, 0.46, 0.7) * 0.25 }); }),
-  "work-saw": work((s, m) => { const k = sin(m.u * TAU); arm(s, "r", 0.65 + k * 0.42, 0.06, 0.75 - k * 0.6); arm(s, "l", 0.75, 0.02, 0.3, 0.2); s.lean = 0.52 + k * 0.09; s.twist = k * 0.22; s.hz = k * 0.025; s.nod = -0.12; foot(s, "l", 0.05, 0.1, 0.16); foot(s, "r", 0.05, 0, -0.12); s.cross = 0.4; }),
+  "work-saw": work((s, m) => { const k = sin(m.u * TAU); arm(s, "r", 0.65 + k * 0.42, 0.06, 0.75 - k * 0.6, 0.18, -0.29 - k * 0.27); arm(s, "l", 0.75, 0.02, 0.3, 0.2); s.lean = 0.52 + k * 0.09; s.twist = k * 0.22; s.hz = k * 0.025; s.nod = -0.12; foot(s, "l", 0.05, 0.1, 0.16); foot(s, "r", 0.05, 0, -0.12); s.cross = 0.4; }),
   "work-sweep": work((s, m) => { const k = sin(m.u * TAU), side = floor(m.n / 3) % 2 ? 1 : -1; arm(s, "r", 0.85 + k * 0.12, 0.08, 1.0, 0.3 + k * 0.2 * side); arm(s, "l", 0.62 + k * 0.12, -0.02 + k * 0.3 * side, 0.5, 0.35); s.twist = k * 0.42 * side; s.lean = 0.28; s.hx = k * 0.025 * side; s.nod = 0.08; foot(s, "l", 0.03, max(0, k) * 0.02, 0.06 + k * 0.03); foot(s, "r", 0.03, 0, -0.06); }),
   "work-write": work((s, m) => { const think = m.n % 5 === 4 ? swell(m.u, 0, 1) : 0; arm(s, "l", 0.72, -0.02, 1.35, 0.45); arm(s, "r", 0.92 + think * 0.45, 0, 1.2 + think * 0.85 + sin(m.t * 17) * 0.035 * (1 - think), 0.42 + sin(m.t * 5) * 0.09 * (1 - think)); s.nod = 0.26 - think * 0.5; s.cock = think * 0.18; s.gaze = think * 0.6; s.brow = think * 0.7; s.lean = 0.08; }, 14),
   "work-pour": work((s, m) => { const k = via(m.u, 0, 0, 0.3, 1, 0.75, 1, 1, 0); arm(s, "r", 1.05 + k * 0.6, 0.1, 0.95 - k * 0.15, 0.4, -k * 1.0); arm(s, "l", 0.72, -0.04, 0.95, 0.35); s.cock = k * 0.13; s.lean = 0.08 + k * 0.05; s.nod = 0.14; s.lids = 0.15; }),

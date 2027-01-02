@@ -6,7 +6,12 @@ import { ball, block, part, turned } from "./clay";
 import { blend, dyed, FRAYLESS, lit, sheet, strand, STUFFS, type Weave } from "./cloth";
 import { Maker, type P3, type Tint } from "./maker";
 import { seedOf } from "./pixels";
-import { finish, type Model } from "./things";
+import { finish, modelGroup, thing, type Model } from "./things";
+import type { Person } from "./people";
+import type { Pixels } from "./pixels";
+import { makeDrum, makeFlute, makeLute } from "./tools";
+import { bloom } from "./flora";
+import { paddle } from "./leaves";
 
 /**
  * How a thing is borne. All but `tool` stay level however the arm swings: upright through the `fist`, on the open
@@ -15,7 +20,7 @@ import { finish, type Model } from "./things";
 export type Bearing = "fist" | "palm" | "hang" | "tool" | "arms" | "head" | "back" | "yoke";
 type Hue = THREE.Color;
 type Make = (m: Maker, a: Hue, b: Hue, id: string) => void;
-const PI = Math.PI, METAL = 0.95, HIDE = FRAYLESS.hide, UP = new THREE.Vector3(0, 1, 0), C = (c: Tint) => new THREE.Color(c);
+const PI = Math.PI, METAL = 0.95, HIDE = FRAYLESS.hide, C = (c: Tint) => new THREE.Color(c);
 const WOOD = C("#8d6038"), DARK = C("#5c3b24"), IRON = C("#5b5d63"), STEEL = C("#a4a9b0"), BRASS = C("#b48c3e"), LEATHER = C("#6b4329"), CORD = C("#b89c6c"), LINEN = C("#d6c9ab"), LEAF = C("#58793a"), HUSK = C("#c3a561");
 
 // Pieces most of them share. Handles run up +y from the grip; flat blades lie in the y-z plane.
@@ -27,8 +32,8 @@ const flat = (m: Maker, line: [number, number, number][], thick: number, c: Hue,
 const bent = (m: Maker, pts: P3[], r: number, c: Hue, gloss = 0.3, tip = 1, weave?: Weave) => { const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), side = new THREE.Vector3(0.31, 0.2, 0.93).normalize(); m.out.push(strand(pts.length * 5, 7, (t, l) => { curve.getPoint(t, l.p); l.o.copy(side); l.w = l.h = r * (1 + (tip - 1) * t); }, c, { gloss, weave })); };
 /** A leaf from a point, leaning `tilt` out toward `az`. */
 const leaf = (m: Maker, at: P3, long: number, wide: number, c: Hue, az: number, tilt: number) => {
-  const way = new THREE.Vector3(Math.sin(tilt) * Math.sin(az), Math.cos(tilt), Math.sin(tilt) * Math.cos(az)), e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, way).multiply(new THREE.Quaternion().setFromAxisAngle(UP, az)));
-  m.out.push(part(ball(8, 7), lit(c, 0.78), [at[0] + way.x * long / 2, at[1] + way.y * long / 2, at[2] + way.z * long / 2], [e.x, e.y, e.z], [wide, long / 2, wide * 0.26], 0.3, lit(c, 1.12)));
+  const g = paddle(long, wide * 2, 0.25, lit(c, 0.58), lit(c, 1.1), 0.54, 0.23);
+  m.out.push(g.rotateX(tilt - 0.16).rotateY(az).translate(...at));
 };
 const tie = (m: Maker, y: number, r: number, c: Hue = CORD) => { m.ring(r, 0.22, c, [0, y, 0], [PI / 2, 0, 0], 0.2).ring(r, 0.22, lit(c, 0.86), [0, y - 0.014, 0], [PI / 2, 0, 0], 0.2); };
 const haft = (m: Maker, low: number, high: number, r = 0.017, c: Hue = WOOD) => { m.rod([0, low, 0], [0, high, 0], r, c, 0.32, 0.92); };
@@ -58,7 +63,38 @@ const hoops = (m: Maker, r: number, ys: number[], taper: (y: number) => number, 
 const staved = (m: Maker, r: number, h: number, c: Hue, y: number) => { for (let i = 0; i < 12; i++) { const a = (i / 12) * PI * 2; m.out.push(part(block(r * 0.5, h, 0.018, 0.2), lit(c, 0.86 + m.r(i) * 0.24), [Math.sin(a) * r * 0.94, y + h / 2, Math.cos(a) * r * 0.94], [0.1, a, 0], 1, 0.28)); } m.drum(r * 0.9, 0.012, lit(c, 0.7), [0, y + 0.01, 0]); };
 const handled = (m: Maker, r: number, y: number, c: Hue, fat = 0.05) => { m.out.push(part(new THREE.TorusGeometry(1, fat, 7, 18, PI), c, [0, y, 0], [0, PI / 2, 0], [r, -y, r], 0.3)); };
 const pail = (m: Maker, c: Hue, y = -0.34, x = 0) => { const n = m.out.length; staved(m, 0.1, 0.17, c, y); hoops(m, 0.1, [y + 0.035, y + 0.13], () => 1.03); m.drum(0.082, 0.006, "#58717a", [0, y + 0.145, 0], { gloss: 0.6 }); handled(m, 0.1, y + 0.17, IRON, 0.045); if (x) for (const g of m.out.slice(n)) g.translate(x, 0, 0); };
-const wicker = (m: Maker, r: number, h: number, c: Hue, y: number) => { m.out.push(sheet(28, 6, (u, v, out) => { const az = u * PI * 2 - PI, k = r * (0.78 + 0.22 * Math.sin((1 - v) * PI * 0.5)); out.set(Math.sin(az) * k, y + h * (1 - v), Math.cos(az) * k); }, c, { gloss: 0.18, closed: true, weave: { kind: "strip", u: 13, v: 5, ink: lit(c, 0.6) } })); m.drum(r * 0.92, 0.01, lit(c, 0.42), [0, y + h * 0.72, 0]).ring(r, 0.09, lit(c, 0.84), [0, y + h, 0], [PI / 2, 0, 0], 0.18).ring(r * 0.79, 0.08, lit(c, 0.7), [0, y + 0.008, 0], [PI / 2, 0, 0], 0.18); };
+const wicker = (m: Maker, r: number, h: number, c: Hue, y: number) => {
+  m.basket(r, h, c, [0, y, 0]);
+  // Reed bindings and a band of dyed plait running over the stakes.
+  m.out.push(sheet(32, 4, (u, v, p) => {
+    const a = u * PI * 2, height = 0.62 - v * 0.22, w = r * (1.01 - 0.25 * (1 - height) ** 1.5);
+    p.set(Math.sin(a) * w, y + h * height, Math.cos(a) * w);
+  }, blend(c, "#983d20", 0.68), { closed: true, gloss: 0.14, weave: { kind: "diamond", u: 14, v: 1, ink: blend(c, LINEN, 0.74) } }));
+  m.ring(r * 0.74, 0.05, lit(c, 0.68), [0, y + 0.006, 0]);
+  m.drum(r * 0.72, 0.012, lit(c, 0.74), [0, y, 0]);
+};
+function packBasket(m: Maker, goods: string, fill: string, r: number, y: number) {
+  const icon = itemIconFor(goods) ?? goods, pair = itemColors[icon];
+  if (!pair) return;
+  const a = tone(pair[0]), b = tone(pair[1]), full = fill !== "1";
+  if (/bread/.test(icon)) {
+    for (let i = 0; i < (full ? 3 : 1); i++) {
+      const start = m.out.length;
+      m.loaf([0, 0, 0], r * (i === 2 ? 3.8 : 4.25), a, b, i === 2);
+      for (const g of m.out.slice(start)) g.rotateZ((i - 1) * 0.27).rotateY(1.34).translate((i === 2 || !full ? 0 : i ? 0.38 : -0.38) * r, y + (i === 2 ? 0.13 : -0.17) * r, 0);
+    }
+  } else if (/greens|spinach|lettuce|herbs/.test(icon)) {
+    for (let i = 0; i < (full ? 17 : 8); i++) leaf(m, [0, y - r * 0.23, 0], r * (0.72 + m.r(i) * 0.38), r * 0.21, blend(a, b, m.r(i)), i * 2.4, 0.4 + m.r(i + 43) * 0.95);
+  } else {
+    const small = /berries|nuts|seeds|grain/.test(icon), count = (small ? 18 : 6) * (full ? 2 : 1);
+    for (let i = 0; i < count; i++) {
+      const az = i * 2.4, k = Math.sqrt((i + 0.4) / count), size = r * (small ? 0.154 : 0.276);
+      const x = Math.cos(az) * k * r * 0.71, z = Math.sin(az) * k * r * 0.71, h = y + r * ((full ? 0.33 : 0.16) * (1 - k * k) - 0.08);
+      m.out.push(part(ball(9, 6), lit(a, 0.5 + m.r(i) * 0.23), [x, h, z], [0, az, 0.12], [size, size * 0.92, size], 0.35, lit(a, 1.18)));
+      if (i % 3 === 0) leaf(m, [x, h + size * 0.78, z], r * 0.33, r * 0.085, blend(LEAF, b, 0.33), az, 1.06);
+    }
+  }
+}
 const fletched = (m: Maker, x: number, z: number, low: number, high: number, head: Hue) => { m.rod([x, low, z], [x, high, z], 0.0065, WOOD, 0.3).cone(0.015, 0.045, head, [x, high, z], { sides: 4, gloss: METAL }); for (const a of [0, 2.1, 4.2]) m.box(0.003, 0.075, 0.022, LINEN, [x + Math.sin(a) * 0.013, low + 0.05, z + Math.cos(a) * 0.013], { rot: [0, a, 0] }); };
 const page = (m: Maker, w: number, h: number, t: number, c: Hue, at: P3, clasp?: Hue) => { m.box(w, h, t, lit(c, 0.9), at, { gloss: HIDE, round: 0.12, top: c }).box(w * 0.94, h * 0.93, t * 0.7, "#e3d8bd", [at[0] + w * 0.045, at[1], at[2]], { round: 0.05, gloss: 0.1 }); for (const y of [-0.3, 0, 0.3]) m.box(0.014, 0.012, t * 1.12, lit(c, 0.7), [at[0] - w / 2, at[1] + y * h, at[2]], { gloss: HIDE }); if (clasp) m.box(0.016, 0.03, t * 1.1, clasp, [at[0] + w / 2, at[1], at[2]], { gloss: METAL }); };
 const slab = (m: Maker, w: number, h: number, t: number, c: Hue, face: Tint, y = 0) => { m.box(w, h, t, c, [0, y + h / 2, 0], { round: 0.25, gloss: 0.55 }).box(w * 0.8, h * 0.42, 0.004, face, [0, y + h * 0.7, t / 2], { gloss: 0.8 }); };
@@ -82,14 +118,39 @@ const fish = (m: Maker, a: Hue, b: Hue, top = -0.05, s = 1) => {
 };
 const greens: Make = (m, a, b) => { for (let i = 0; i < 13; i++) leaf(m, [0, 0, 0], 0.17 + m.r(i) * 0.09, 0.034 + m.r(i + 9) * 0.014, blend(a, i % 3 ? LEAF : b, 0.22), i * 2.4, 0.12 + 0.55 * Math.sqrt(i / 13)); for (let i = 0; i < 6; i++) m.rod([0, 0.02, 0], [Math.cos(i * 1.05) * 0.03, -0.11, Math.sin(i * 1.05) * 0.03], 0.007, blend(a, "#cdd6a0", 0.5)); tie(m, 0, 0.026); };
 const herbs: Make = (m, a, b) => { for (let i = 0; i < 9; i++) { const az = i * 2.4, tilt = 0.08 + 0.42 * Math.sqrt(i / 9), h = 0.2 + m.r(i) * 0.06, x = Math.sin(tilt) * Math.cos(az), z = Math.sin(tilt) * Math.sin(az); m.rod([x * -0.09, -0.1, z * -0.09], [x * h, Math.cos(tilt) * h, z * h], 0.0045, LEAF); for (let j = 0; j < 5; j++) leaf(m, [x * h * (0.4 + j * 0.13), h * Math.cos(tilt) * (0.4 + j * 0.13), z * h * (0.4 + j * 0.13)], 0.05, 0.013, blend(a, LEAF, 0.25), az + j * 2.6, 0.9); if (i % 2) m.ball(0.012, b, [x * h, Math.cos(tilt) * h + 0.01, z * h], 0.2); } tie(m, 0, 0.02); };
-const flowers: Make = (m, a, b) => { for (let i = 0; i < 9; i++) { const az = i * 2.4, tilt = 0.08 + 0.5 * Math.sqrt(i / 9), h = 0.2 + m.r(i) * 0.07, at: P3 = [Math.sin(tilt) * Math.cos(az) * h, Math.cos(tilt) * h, Math.sin(tilt) * Math.sin(az) * h]; m.rod([-at[0] * 0.45, -0.11, -at[2] * 0.45], at, 0.005, LEAF); for (let j = 0; j < 6; j++) leaf(m, at, 0.034, 0.011, a, j * 1.05, 1.25); m.ball([0.014, 0.009, 0.014], b, [at[0], at[1] + 0.006, at[2]], 0.15); if (i % 2) leaf(m, [at[0] * 0.4, at[1] * 0.4, at[2] * 0.4], 0.09, 0.015, LEAF, az, 0.8); } tie(m, 0, 0.02); };
+const flowers: Make = (m, a, b, id) => {
+  const sun = id === "sunflowers", pods = id === "poppy-pods", n = sun ? 4 : 8;
+  for (let i = 0; i < n; i++) {
+    const az = i * 2.4, r = Math.sqrt((i + 0.12) / n) * 0.124, h = 0.29 - r * 0.68 + 0.05 * m.r(i);
+    const at: P3 = [Math.cos(az) * r, h, Math.sin(az) * r];
+    m.rod([-at[0] * 0.34, -0.09, -at[2] * 0.34], at, 0.005, LEAF);
+    if (pods) m.ball([0.02, 0.028, 0.02], a, at, 0.21).drum(0.021, 0.006, b, [at[0], h + 0.025, at[2]]);
+    else {
+      const flower = bloom(new THREE.Vector3(), sun ? 0.062 : 0.038, a, b, sun ? 12 : 7, id === "saffron" ? 0.72 : 0.29);
+      for (const g of flower) m.out.push(g.rotateX(0.53).rotateY(PI / 2 - az).translate(...at));
+    }
+    leaf(m, [at[0] * 0.4, h * 0.4, at[2] * 0.4], 0.104, 0.024, LEAF, PI / 2 - az, 0.82);
+  }
+  tie(m, 0, 0.022);
+};
 const roots = (long: number, fat: number): Make => (m, a, b) => { for (let i = 0; i < 3; i++) { const x = (i - 1) * fat * 1.35, z = i === 1 ? fat * 0.7 : 0, tilt = (i - 1) * 0.16, r = fat * (0.9 + m.r(i) * 0.25); m.out.push(part(turned([[0, -long], [r * 0.22, -long * 0.82], [r * 0.7, -long * 0.42], [r, -r * 0.8], [r * 0.72, -0.004], [0, 0]], 14), lit(a, 0.86), [x, -0.02, z], [0, 0, tilt], 1, 0.3, lit(a, 1.1))); for (let j = 0; j < 3; j++) leaf(m, [x * 0.6, -0.02, z * 0.6], 0.15 + m.r(i * 3 + j) * 0.06, 0.017, blend(b, LEAF, 0.6), j * 2.1 + i, 0.24); } tie(m, 0.012, 0.024); };
 const pods = (long: number, fat: number): Make => (m, a, b) => { for (let i = 0; i < 9; i++) { const az = i * 2.4, k = Math.sqrt(i / 9), x = Math.cos(az) * 0.05 * k, z = Math.sin(az) * 0.05 * k, y = -0.03 - (i % 3) * 0.035; bent(m, [[x * 0.3, y, z * 0.3], [x, y - long * 0.5, z], [x * 1.5, y - long, z * 1.5]], fat, lit(a, 0.86 + m.r(i) * 0.3), 0.55, 0.35); m.ball([fat, fat * 0.8, fat], b, [x * 0.3, y, z * 0.3], 0.3); } m.rod([0, 0.05, 0], [0, -0.09, 0], 0.006, CORD, 0.1); };
 const fruit = (r: P3, stem = true, gloss = 0.6): Make => (m, a, b) => { ([[-1, 0, 0.35], [1, 0, 0.3], [0.05, 0, -0.75], [0, 1.25, 0]] as P3[]).forEach(([x, y, z], i) => { const at: P3 = [x * r[0] * 0.95, r[1] + y * r[1], z * r[2]]; m.ball(r, lit(a, 0.9 + m.r(i) * 0.2), at, gloss, [m.r(i + 4) * 0.4, i, 0]); if (stem) { for (let j = 0; j < 4; j++) leaf(m, [at[0], at[1] + r[1] * 0.9, at[2]], r[0] * 0.7, r[0] * 0.18, b, j * 1.57, 1.35); m.rod([at[0], at[1] + r[1] * 0.9, at[2]], [at[0], at[1] + r[1] * 1.25, at[2]], 0.005, b); } }); };
 const gourd = (r: number, h: number): Make => (m, a, b) => { for (let i = 0; i < 9; i++) { const az = (i / 9) * PI * 2; m.ball([r * 0.5, h, r * 0.5], lit(a, i % 2 ? 0.92 : 1.04), [Math.cos(az) * r * 0.56, h, Math.sin(az) * r * 0.56], 0.45); } bent(m, [[0, h * 1.85, 0], [0.01, h * 2.15, 0], [0.04, h * 2.3, 0.01]], 0.013, b, 0.2, 0.7); };
 const head: Make = (m, a, b) => { m.ball([0.085, 0.08, 0.085], blend(a, "#dfe6b8", 0.35), [0, 0.085, 0], 0.3); for (let i = 0; i < 9; i++) { const az = i * 2.4, out = i < 4 ? 0.35 : 0.75; leaf(m, [Math.sin(az) * 0.035, 0.012, Math.cos(az) * 0.035], 0.15 - out * 0.02, 0.062, i % 4 ? a : b, az, out); } };
 const bulbs: Make = (m, a, b) => { for (let i = 0; i < 5; i++) { const az = i * 2.5, x = Math.cos(az) * 0.045, z = Math.sin(az) * 0.045, y = -0.1 - i * 0.045; m.lathe([[0, -0.036], [0.028, -0.026], [0.04, 0], [0.028, 0.026], [0.008, 0.045], [0.006, 0.08]], lit(a, 0.9), [x, y, z], 1, 0.4, lit(a, 1.12), 12); m.rod([x, y + 0.07, z], [0, y + 0.13, 0], 0.005, b); } bent(m, [[0, 0.02, 0], [0.008, -0.1, 0], [-0.006, -0.2, 0]], 0.011, HUSK, 0.1); };
-const vessel = (shape: "jar" | "jug" | "amphora" | "pot" | "bottle", s: number, gloss = 0.4): Make => (m, a) => void m.jar(s, a, [0, 0, 0], shape, gloss);
+const vessel = (shape: "jar" | "jug" | "amphora" | "pot" | "bottle", s: number, gloss = 0.4): Make => (m, a, b) => {
+  m.jar(s, a, [0, 0, 0], shape, gloss);
+  const neck = shape === "amphora" ? 2.58 : shape === "pot" ? 1.15 : 1.71;
+  const w = shape === "amphora" ? 0.32 : shape === "pot" ? 0.875 : shape === "jar" ? 0.56 : 0.4;
+  m.ring(s * w, 0.072, b, [0, neck * s, 0], undefined, gloss);
+  if (shape === "pot") return;
+  const [y, r, slope] = shape === "amphora" ? [1.42, 0.74, 0.08] : shape === "jar" ? [1.13, 0.94, -0.12] : [0.91, 0.75, -0.2];
+  m.out.push(sheet(32, 3, (u, v, p) => {
+    const a = u * PI * 2, h = y - v * 0.29, radius = s * (r + (h - y) * slope + 0.018);
+    p.set(Math.sin(a) * radius, h * s, Math.cos(a) * radius);
+  }, b, { closed: true, gloss, weave: { kind: shape === "amphora" ? "meander" : "chevron", u: 10, v: 1, ink: blend(a, LINEN, 0.64) } }));
+};
 const spill = (grain: number): Make => (m, a) => pouch(m, 0.082, LINEN, a, grain);
 const spice: Make = (m, a, b) => { bowl(m, 0.1, WOOD, 0.3); m.cone(0.074, 0.06, a, [0, 0.036, 0], { sides: 18, gloss: 0.1, top: blend(a, b, 0.2) }); };
 const drink = (c: Tint): Make => (m, a, b) => { m.lathe([[0, 0], [0.62, 0], [0.8, 0.5], [0.86, 1.3], [0.78, 1.3], [0.7, 0.4], [0, 0.3]], a, [0, 0, 0], 0.062, 0.5, lit(a, 1.12), 20); liquid(m, 0.05, 0.07, c); m.ring(0.054, 0.07, b, [0, 0.066, 0], [PI / 2, 0, 0], 0.5); };
@@ -101,7 +162,7 @@ const flats: Make = (m, a, b) => { for (let i = 0; i < 4; i++) m.ball([0.11 - i 
 const joint: Make = (m, a, b) => { m.rod([0, -0.07, 0], [0, 0.16, 0], 0.014, "#e2d8c0", 0.4).ball(0.02, "#e2d8c0", [0.012, -0.075, 0], 0.4).ball(0.02, "#e2d8c0", [-0.012, -0.075, 0], 0.4).ball([0.062, 0.095, 0.056], a, [0, 0.13, 0], 0.55).ball([0.05, 0.022, 0.045], blend(a, b, 0.6), [0, 0.215, 0], 0.4); };
 const eggs: Make = (m, a) => { bowl(m, 0.105, HUSK, 0.15); for (let i = 0; i < 5; i++) m.ball([0.029, 0.037, 0.029], lit(a, 0.94 + m.r(i) * 0.1), [Math.cos(i * 1.26) * 0.046 * (i ? 1 : 0), 0.066 + (i ? 0 : 0.016), Math.sin(i * 1.26) * 0.046 * (i ? 1 : 0)], 0.4, [0.3, i, 0.2]); };
 const cupped = (r: P3, n: number, gloss = 0.5): Make => (m, a, b) => { bowl(m, 0.09, WOOD, 0.3); for (let i = 0; i < n; i++) { const az = i * 2.4, k = Math.sqrt((i + 0.3) / n); m.ball(r, lit(i % 4 ? a : b, 0.86 + m.r(i) * 0.3), [Math.cos(az) * k * 0.064, 0.048 + 0.03 * (1 - k * k), Math.sin(az) * k * 0.064], gloss, [m.r(i + 9), az, 0]); } };
-const stones = (sharp = false): Make => (m, a, b, id) => { if (sharp) for (const [x, y, k] of [[0, 0, 1], [0.055, -0.012, 0.6]]) { const g = new THREE.OctahedronGeometry(1, 0).toNonIndexed(); g.computeVertexNormals(); m.out.push(part(g, a, [x, 0.07 + y, 0], [0.3, 0.7, 0.35], [0.034 * k, 0.085 * k, 0.05 * k], 0.86, blend(a, b, 0.5))); } else { const ore = /ore/.test(id); lump(m, 0.075, a, [0, 0.05, 0], 1, ore ? b : undefined); if (ore || /salt|resin|lime/.test(id)) lump(m, 0.04, blend(a, b, 0.2), [0.075, 0.026, 0.03], 4, ore ? b : undefined); } };
+const stones = (sharp = false): Make => (m, a, b, id) => { if (sharp) for (const [x, y, k] of [[0, 0, 1], [0.055, -0.012, 0.6]]) { const g = new THREE.OctahedronGeometry(1, 0); g.computeVertexNormals(); m.out.push(part(g, a, [x, 0.07 + y, 0], [0.3, 0.7, 0.35], [0.034 * k, 0.085 * k, 0.05 * k], 0.86, blend(a, b, 0.5))); } else { const ore = /ore/.test(id); lump(m, 0.075, a, [0, 0.05, 0], 1, ore ? b : undefined); if (ore || /salt|resin|lime/.test(id)) lump(m, 0.04, blend(a, b, 0.2), [0.075, 0.026, 0.03], 4, ore ? b : undefined); } };
 const clods: Make = (m, a, b) => { ([[0, 0.045, 0, 0.062], [0.058, 0.03, 0.03, 0.042], [-0.055, 0.03, 0.02, 0.046], [0.01, 0.09, 0.01, 0.04]] as const).forEach(([x, y, z, r], i) => m.ball([r, r * 0.8, r], lit(i % 2 ? a : blend(a, b, 0.3), 0.92 + m.r(i) * 0.16), [x, y, z], 0.14)); };
 const skein = (fat: boolean): Make => (m, a, b) => { for (let i = 0; i < 5; i++) { const w = (i - 2) * 0.017; for (const q of [-1, 1]) bent(m, [[w, 0.06, 0], [w + 0.03 * q, 0, 0.012 * q], [w * 0.5 - 0.02 * q, -0.1, 0.012 * q], [w + 0.034 * q, -0.2, 0], [w, -0.25, 0]], fat ? 0.019 : 0.012, lit(a, 0.88 + m.r(i + q + 2) * 0.24), 0.1, 1, { kind: "rib", u: 1, v: 12, ink: lit(a, 0.72) }); } m.ring(0.045, 0.3, b, [0, 0.0, 0], [PI / 2, 0, 0], 0.15); };
 const fleece: Make = (m, a) => { for (let i = 0; i < 16; i++) { const az = i * 2.4, y = 1 - (i + 0.5) / 8, k = Math.sqrt(1 - y * y); const n = m.out.length; m.ball(0.045, lit(a, 0.92 + m.r(i) * 0.14), [Math.cos(az) * k * 0.07, 0.085 + y * 0.052, Math.sin(az) * k * 0.07], 0.05); const g = m.out[n]; g.setAttribute("fab", new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(STUFFS.wool), 1)); } };
@@ -135,7 +196,9 @@ const ITEMS: [RegExp, Bearing, Make][] = [
   [/^(paper-umbrella)$/, "fist", (m, a, b) => canopy(m, blend(a, LINEN, 0.2), b, 12, 0.11)], [/^umbrella$/, "fist", (m, a, b) => canopy(m, a, blend(a, b, 0.3), 8, 0.17)], [/^(walking-cane|cane)$/, "fist", (m, a, b) => { haft(m, -0.42, 0.04, 0.013, a); m.out.push(part(new THREE.TorusGeometry(0.03, 0.0135, 7, 12, PI), a, [0, 0.036, 0.03], [0, PI / 2, 0], 1, 0.45)); m.ring(0.0135, 0.3, b, [0, -0.02, 0], [PI / 2, 0, 0], METAL); }], [/^sweep-brush$/, "fist", (m, a) => { haft(m, -0.3, 0.42, 0.014); for (let i = 0; i < 14; i++) { const az = i * 2.4, k = Math.sqrt(i / 14); m.rod([Math.cos(az) * 0.016 * k, -0.24, Math.sin(az) * 0.016 * k], [Math.cos(az) * 0.075 * k, -0.42, Math.sin(az) * 0.05 * k], 0.008, lit(a, 0.8 + m.r(i) * 0.3), 0.1); } tie(m, -0.27, 0.026); }], [/^paddle$/, "fist", (m, a) => { haft(m, -0.3, 0.42, 0.015, a); flat(m, [[-0.26, 0, 0.018], [-0.34, 0, 0.05], [-0.5, 0, 0.056], [-0.56, 0, 0.02]], 0.01, a, 0.4); m.rod([0, 0.42, -0.04], [0, 0.42, 0.04], 0.013, a); }],
   [/^fan$/, "fist", (m, a, b) => { m.rod([0, -0.07, 0], [0, 0.05, 0], 0.01, DARK).out.push(sheet(26, 2, (u, v, out) => { const az = (u - 0.5) * 2.7, r = 0.045 + v * 0.15; out.set(Math.sin(az) * r, 0.03 + Math.cos(az) * r, 0.007 * Math.cos(u * PI * 26)); }, (_u, v) => (v > 0.8 ? b : a), { gloss: 0.2, weave: { kind: "floral", u: 7, v: 2, ink: b } })); }], [/^balloons$/, "fist", (m, a, b) => { balloon(m, a, [0, 0.76, 0]); balloon(m, b, [0.15, 0.62, 0.05]); balloon(m, "#4c7f96", [-0.15, 0.64, 0.02]); }], [/^haw-pole$/, "fist", (m, a) => { haft(m, -0.2, 0.42, 0.013); for (let i = 0; i < 6; i++) { const az = i * 1.05; for (let j = 0; j < 4; j++) m.ball(0.0165, a, [Math.cos(az) * (0.055 + j * 0.03), 0.3 + j * 0.028, Math.sin(az) * (0.055 + j * 0.03)], 0.8); } m.drum(0.05, 0.15, HUSK, [0, 0.24, 0], { gloss: 0.1 }); }],
   [/^(water-pole|yoke)$/, "yoke", yoke(shifted((m) => pail(m, WOOD, -0.52)))], [/^carrying-pole$/, "yoke", yoke(shifted((m) => { wicker(m, 0.14, 0.13, HUSK, -0.49); m.ball([0.12, 0.06, 0.12], LEAF, [0, -0.37, 0], 0.2); }))],
-  [/^hand-bell$/, "tool", (m, _a, b) => { m.rod([0, -0.05, 0], [0, 0.06, 0], 0.015, DARK).lathe([[0.012, 0], [0.026, 0.012], [0.034, 0.06], [0.056, 0.1], [0.046, 0.1], [0, 0.03]], blend(BRASS, b, 0.15), [0, 0.055, 0], 1, METAL).ball(0.013, IRON, [0, 0.155, 0], METAL); }], [/^clappers$/, "tool", (m, a) => { for (const z of [-1, 1]) m.box(0.032, 0.21, 0.02, a, [0, 0.07, z * 0.017], { rot: [z * 0.09, 0, 0], gloss: 0.45 }); tie(m, 0, 0.026); }], [/^drum$/, "arms", (m, a, b) => { m.drum(0.13, 0.17, a, [0, 0, 0], { gloss: 0.35 }).drum(0.134, 0.016, "#e5dabd", [0, 0.166, 0], { gloss: 0.3 }).ring(0.133, 0.07, b, [0, 0.16, 0]).ring(0.133, 0.07, b, [0, 0.012, 0]); for (let i = 0; i < 12; i++) { const p = (k: number) => (k / 12) * PI * 2; m.rod([Math.cos(p(i)) * 0.134, 0.156, Math.sin(p(i)) * 0.134], [Math.cos(p(i + 0.5)) * 0.134, 0.016, Math.sin(p(i + 0.5)) * 0.134], 0.0045, CORD, 0.1).rod([Math.cos(p(i + 0.5)) * 0.134, 0.016, Math.sin(p(i + 0.5)) * 0.134], [Math.cos(p(i + 1)) * 0.134, 0.156, Math.sin(p(i + 1)) * 0.134], 0.0045, CORD, 0.1); } }], [/^flute$/, "tool", (m, a) => { m.rod([0, -0.14, 0], [0, 0.24, 0], 0.0145, a, 0.5); for (let i = 0; i < 5; i++) m.ball(0.006, DARK, [0.013, 0.02 + i * 0.036, 0], 0.1); for (const y of [-0.1, 0.2]) tie(m, y, 0.015, C("#7a2f26")); }], [/^lute$/, "tool", (m, a, b) => { m.ball([0.05, 0.13, 0.1], lit(a, 0.8), [-0.016, 0.03, 0], 0.55).ball([0.02, 0.125, 0.096], blend(a, "#e3c890", 0.6), [0.022, 0.03, 0], 0.5).box(0.022, 0.26, 0.03, DARK, [0.026, 0.25, 0]).ball([0.006, 0.026, 0.026], DARK, [0.041, 0.045, 0], 0.1); for (let i = 0; i < 4; i++) m.rod([0.044, -0.05, -0.0105 + i * 0.007], [0.042, 0.37, -0.0105 + i * 0.007], 0.0018, b); m.box(0.02, 0.09, 0.042, DARK, [0.01, 0.4, 0], { rot: [0, 0, 0.5] }); }],
+  [/^hand-bell$/, "tool", (m, _a, b) => { m.rod([0, -0.05, 0], [0, 0.06, 0], 0.015, DARK).lathe([[0.012, 0], [0.026, 0.012], [0.034, 0.06], [0.056, 0.1], [0.046, 0.1], [0, 0.03]], blend(BRASS, b, 0.15), [0, 0.055, 0], 1, METAL).ball(0.013, IRON, [0, 0.155, 0], METAL); }], [/^clappers$/, "tool", (m, a) => { for (const z of [-1, 1]) m.box(0.032, 0.21, 0.02, a, [0, 0.07, z * 0.017], { rot: [z * 0.09, 0, 0], gloss: 0.45 }); tie(m, 0, 0.026); }], [/^drum$/, "arms", makeDrum],
+  [/^flute$/, "tool", (m) => { makeFlute(m); for (const g of m.out) g.rotateX(-PI / 2); }],
+  [/^lute$/, "tool", (m) => { makeLute(m); for (const g of m.out) g.translate(-0.254, 0, -0.044).rotateZ(PI / 2); }],
   [/^(ring)$/, "palm", (m) => { m.ring(0.03, 0.17, BRASS, [0, 0.034, 0], [0, 0.4, 0], METAL).ball(0.014, "#7c2a30", [0, 0.07, 0], 0.85); }], [/^coin$/, "palm", (m, a) => { for (let i = 0; i < 7; i++) m.drum(0.026, 0.0065, lit(blend(a, BRASS, 0.5), 0.9 + m.r(i) * 0.2), [i < 5 ? m.r(i) * 0.006 : 0.05, i < 5 ? i * 0.0075 : (i - 5) * 0.0075, i < 5 ? 0 : 0.012], { gloss: METAL }); }], [/^(beads|necklace)$/, "hang", string], [/^earrings$/, "palm", (m) => { for (const x of [-0.03, 0.03]) m.ring(0.024, 0.14, BRASS, [x, 0.026, 0], [0, 0.4, 0], METAL).ball(0.009, "#3f7d78", [x, 0.006, 0.01], 0.8); }], [/^shell$/, "palm", (m, a, b) => { for (let i = 0; i < 9; i++) leaf(m, [0, 0.008, -0.03], 0.1, 0.017, i % 2 ? a : blend(a, b, 0.35), 0, 0), m.out[m.out.length - 1].rotateZ((i - 4) * 0.24).rotateX(0.7); }], [/^feathers$/, "fist", (m, a, b) => { for (let i = 0; i < 5; i++) { const t = (i - 2) * 0.22; m.rod([0, -0.07, 0], [Math.sin(t) * 0.24, Math.cos(t) * 0.24, 0], 0.0035, LINEN); flat(m, [[0.03, 0, 0.01], [0.12, 0, 0.022], [0.22, 0, 0.018], [0.27, 0, 0.002]], 0.004, i % 2 ? a : blend(a, b, 0.4), 0.3); m.out[m.out.length - 1].rotateY(PI / 2).rotateZ(-t); } }],
   [/^hawk$/, "fist", (m, a, b) => { m.ball([0.05, 0.095, 0.058], a, [0, 0.13, 0], 0.2, [0.2, 0, 0]).ball([0.04, 0.07, 0.02], blend(b, LINEN, 0.5), [0, 0.13, 0.045], 0.2, [0.2, 0, 0]).ball(0.038, LEATHER, [0, 0.235, 0.026], HIDE).cone(0.012, 0.03, "#c99a3c", [0, 0.23, 0.066], { rot: [PI / 2 + 0.5, 0, 0] }).ball(0.012, "#7a2f26", [0, 0.28, 0.02], 0.3); for (const x of [-1, 1]) m.ball([0.016, 0.09, 0.044], lit(a, 0.8), [x * 0.046, 0.12, -0.012], 0.2, [0.32, 0, 0]).rod([x * 0.018, 0.05, 0.01], [x * 0.018, 0.02, 0.014], 0.008, "#c99a3c"); m.box(0.05, 0.13, 0.012, lit(a, 0.76), [0, 0.01, -0.05], { rot: [0.35, 0, 0] }); }], [/^hound$/, "hang", (m) => { bent(m, [[0, 0.02, 0], [0.06, -0.08, 0], [0, -0.17, 0], [-0.05, -0.08, 0], [0.01, 0.01, 0.01]], 0.0075, LEATHER, HIDE); m.ring(0.034, 0.2, LEATHER, [0, -0.2, 0], [0, 0.3, 0], HIDE); }], [/^lizard$/, "hang", (m, a, b) => { bent(m, [[0, 0.03, 0], [0.012, -0.07, 0.01], [-0.008, -0.15, 0]], 0.009, a, 0.45, 1.9); m.ball([0.03, 0.06, 0.02], a, [-0.004, -0.2, 0], 0.45).ball([0.02, 0.032, 0.016], b, [0, -0.275, 0.004], 0.45); for (const x of [-1, 1]) for (const y of [-0.17, -0.235]) m.rod([x * 0.02, y, 0], [x * 0.055, y - 0.02, 0.012], 0.006, a); }],
   [/^(book|ledger)$/, "palm", (m, a, b, id) => { page(m, 0.15, 0.2, 0.05, id === "ledger" ? blend(a, LEATHER, 0.3) : a, [0, 0.1, 0], b); for (const g of m.out) g.rotateX(-0.32); }], [/^newspaper$/, "palm", (m) => { for (let i = 0; i < 3; i++) m.box(0.19, 0.23, 0.009, lit(LINEN, 1.06 - i * 0.07), [i * 0.004, 0.115, -i * 0.011], { gloss: 0.1, round: 0.05 }); m.box(0.16, 0.026, 0.004, "#35312c", [0, 0.2, 0.006], { gloss: 0.1 }).box(0.075, 0.06, 0.004, "#77726a", [-0.042, 0.14, 0.006], { gloss: 0.1 }); for (let i = 0; i < 9; i++) m.box(i < 4 ? 0.07 : 0.15, 0.005, 0.004, "#8a8478", [i < 4 ? 0.043 : 0, 0.165 - i * 0.017, 0.006], { gloss: 0.1 }); for (const g of m.out) g.rotateX(-0.3); }], [/^papyrus$/, "palm", (m, a) => { m.drum(0.024, 0.24, a, [0, 0.026, 0], { rot: [0, 0, PI / 2], gloss: 0.15 }).drum(0.017, 0.25, lit(a, 0.7), [0, 0.026, 0], { rot: [0, 0, PI / 2], gloss: 0.1 }).ring(0.026, 0.16, "#7a2f26", [0, 0.026, 0], [0, PI / 2, 0], 0.3).ball(0.012, "#7a2f26", [0, 0.045, 0.02], 0.6); }],
@@ -162,6 +225,48 @@ const CLOTHES: [RegExp, Bearing, Make][] = [
   [/shoe|boot|sandal|clog|slipper/, "palm", (m, a) => { shoe(m, -0.045, blend(a, LEATHER, 0.5)); shoe(m, 0.045, blend(a, LEATHER, 0.5)); }], [/helmet/, "palm", (m) => { m.lathe([[0.125, 0], [0.13, 0.03], [0.118, 0.085], [0.07, 0.14], [0, 0.155]], STEEL, [0, 0, 0], 1, METAL).ring(0.128, 0.06, BRASS, [0, 0.012, 0], [PI / 2, 0, 0], METAL); }], [/hat|cap|beret|bonnet|bearskin|turban|wrap_head|fez|^(band|hood|brimmed|conical|fedora|boater|cloche|pillbox|bowler|plume|wig|crown|nemes|mian|tricorne|bicorne|gat|capotain|dastar|shako|kanmuri|visor)$/, "palm", (m, a, b, id) => { if (/hat|brimmed|conical|fedora|boater|bowler|gat|capotain|tricorne|bicorne/.test(id)) m.lathe([[0.16, 0], [0.165, 0.008], [0.085, 0.022], [0.08, 0.09], [0.04, 0.115], [0, 0.118]], a, [0, 0, 0], 1, 0.15, lit(a, 1.08), 26); else m.ball([0.11, 0.09, 0.11], a, [0, 0.03, 0], 0.1); m.ring(/hat|brimmed|conical|fedora|boater|bowler|gat|capotain|tricorne|bicorne/.test(id) ? 0.083 : 0.108, 0.1, b, [0, 0.034, 0], [PI / 2, 0, 0], 0.2); }],
   [/necklace/, "hang", string], [/earrings/, "palm", ITEMS.find(([k]) => k.test("earrings"))![2]], [/belt|cord|sash|leather/, "hang", (m, a, b) => { bent(m, [[-0.02, 0.03, 0], [-0.045, -0.14, 0], [-0.02, -0.28, 0.01]], 0.017, a, 0.2); bent(m, [[0.02, 0.03, 0], [0.04, -0.11, 0], [0.03, -0.22, 0.01]], 0.017, lit(a, 0.9), 0.2); m.ring(0.022, 0.24, b, [-0.02, -0.29, 0.01], [0, 0, 0], METAL); }], [/./, "arms", (m, a, b) => folded(m, a, b)],
 ];
+/** The pixel view shares icons among several objects. Keep their actual identities in the hand. */
+const SPECIAL: Record<string, [Bearing, Make]> = {
+  khipu: ["hang", (m) => {
+    bent(m, [[-0.17, -0.04, 0], [0, 0, 0], [0.17, -0.04, 0]], 0.011, CORD);
+    const colours = [LINEN, C("#ad3c26"), C("#c99535"), C("#4b7474"), DARK];
+    for (let i = 0; i < 13; i++) {
+      const x = (i - 6) * 0.026, y = -1.6 * x * x, l = 0.19 + 0.15 * m.r(i), c = colours[Math.floor(i / 2) % colours.length];
+      m.rod([x, y, 0], [x, y - l, 0], 0.0055, c, 0.14);
+      for (let j = 0; j < 1 + i % 4; j++) m.out.push(part(ball(7, 5), lit(c, 0.8), [x, y - l + 0.035 + j * 0.033, 0], [0, 0, 0.3], [0.011, 0.013, 0.011], 0.14, c));
+    }
+  }],
+  lota: ["palm", (m) => {
+    m.lathe([[0, 0], [0.047, 0.002], [0.086, 0.044], [0.095, 0.076], [0.086, 0.11], [0.054, 0.133], [0.051, 0.154], [0.068, 0.161], [0.059, 0.166], [0.045, 0.15], [0, 0.114]], lit(BRASS, 0.55), [0, 0, 0], 1, 0.91, C("#ffdb87"), 28);
+    hoops(m, 0.095, [0.066, 0.081], () => 0.99, BRASS); liquid(m, 0.043, 0.132, "#392821");
+  }],
+  "stone-knife": ["tool", (m) => {
+    haft(m, -0.094, 0.085, 0.021);
+    flat(m, [[0.058, 0, 0.019], [0.102, 0, 0.039], [0.193, -0.003, 0.026], [0.274, 0.014, 0.001]], 0.013, C("#5d5657"), 0.58);
+    for (let i = 0; i < 5; i++) m.box(0.026, 0.016, 0.042, i % 2 ? "#83766c" : "#554f4e", [0, 0.105 + i * 0.022, 0], { rot: [0.55, 0, 0], round: 0.31 });
+    bound(m, 0.034, 0.088, 0.024, CORD);
+  }],
+  knife: ["tool", blade(0.265, 0.024)],
+  "ink-brush": ["fist", (m) => {
+    haft(m, -0.13, 0.155, 0.012); tie(m, 0.146, 0.013, DARK);
+    m.lathe([[0.011, 0], [0.016, 0.027], [0.009, 0.052], [0, 0.071]], LINEN, [0, 0.154, 0], 1, 0.12, C("#191326"));
+  }],
+  spindle: ["fist", (m) => {
+    haft(m, -0.23, 0.155, 0.01);
+    m.lathe([[0.014, 0], [0.06, 0.015], [0.06, 0.029], [0.028, 0.043], [0, 0.045]], DARK, [0, -0.19, 0], 1, 0.21, C("#ce8651"));
+    for (let i = 0; i < 9; i++) m.ring(0.021 + 0.011 * Math.sin(i / 8 * PI), 0.25, LINEN, [0, -0.14 + i * 0.011, 0], [1.5 + m.r(i) * 0.17, 0, 0], 0.13);
+  }],
+  "clay-tablet": ["palm", (m) => {
+    m.box(0.174, 0.039, 0.14, "#bd825b", [0, 0.019, 0], { round: 0.38, top: "#dda57a" });
+    for (let i = 0; i < 18; i++) m.cone(0.0065, 0.018, "#965d45", [(i % 6 - 2.5) * 0.022, 0.037, (Math.floor(i / 6) - 1) * 0.03], { rot: [PI / 2, i * 0.41, 0], sides: 3 });
+  }],
+  "wax-tablet": ["palm", (m) => {
+    m.box(0.17, 0.018, 0.22, WOOD, [0, 0.012, 0]).box(0.145, 0.008, 0.197, "#57433c", [0, 0.02, 0]);
+    m.rod([-0.072, 0.032, -0.08], [0.065, 0.032, 0.073], 0.007, LINEN, 0.44, 0.36);
+  }],
+  shot: ["palm", cupped([0.021, 0.021, 0.021], 9, 0.8)],
+  waders: ["arms", (m, a, b) => { folded(m, a, b, 2); shoe(m, -0.054, DARK); shoe(m, 0.054, DARK); for (const g of m.out.slice(-8)) g.translate(0, 0.095, 0); }],
+};
 const IMPLEMENT = /^(wooden-hoe|axe|pick|spade|shovel|scythe|rake|pitchfork|digging-stick)$/;
 /** Small things are made a little large, to be read from where the camera stands. */
 const SCALE: Partial<Record<Bearing, number>> = { palm: 1.22, hang: 1.28, tool: 1.15, arms: 1.1 };
@@ -171,8 +276,8 @@ const tone = (hex: string) => { const c = dyed(hex), q = c.getHSL({ h: 0, s: 0, 
 /** An item in the hand, by its id: `bread`, or `garment-tunic~wool.madder.1`. */
 export function heldItem(id: string): Held | undefined {
   if (made.has(id)) return made.get(id);
-  const cloth = parseCloth(id), base = cloth?.base ?? id, worn = garmentIconFor(base), icon = worn ?? itemIconFor(base) ?? base, pair = itemColors[icon] ?? (IMPLEMENT.test(icon) ? ["#8d6038", "#5c3b24"] : undefined);
-  const row = worn ? CLOTHES.find(([k]) => k.test(icon)) : pair && ITEMS.find(([k]) => k.test(icon));
+  const cloth = parseCloth(id), base = cloth?.base ?? id, worn = garmentIconFor(base), icon = worn ?? (IMPLEMENT.test(base) ? base : itemIconFor(base) ?? base), special = Object.hasOwn(SPECIAL, base) ? SPECIAL[base] : undefined, pair = itemColors[icon] ?? (special || IMPLEMENT.test(icon) ? ["#8d6038", "#5c3b24"] : undefined);
+  const row = special ? [undefined, ...special] as const : worn ? CLOTHES.find(([k]) => k.test(icon)) : pair && ITEMS.find(([k]) => k.test(icon));
   let held: Held | undefined;
   if (row) {
     const m = new Maker(seedOf(id) % 997), a = tone(worn ? dyes[cloth?.cloth.dye ?? "undyed"].hex : pair[0]), b = worn ? against(a) : tone(pair[1]);
@@ -183,18 +288,37 @@ export function heldItem(id: string): Held | undefined {
   return held;
 }
 const against = (a: Hue) => (a.getHSL({ h: 0, s: 0, l: 0 }).l > 0.4 ? blend(a, DARK, 0.6) : blend(a, LINEN, 0.6));
+/** Resolve and mount the same object in the character lab and in the world. */
+export function heldFor(key: string, art: (sprite: string) => Pixels | undefined) {
+  const [name, style] = key.split("@");
+  if (name.startsWith("icon:")) return heldItem(name.slice(5));
+  const sprite = name.split("+")[0];
+  return heldLoad(name, style, () => thing(sprite, art(sprite)));
+}
+
+export function carry(who: Person, key: string | undefined, held: Held | undefined) {
+  if (who.held?.key === (held && key)) return;
+  if (!held) return who.take();
+  const mesh = modelGroup(held.model);
+  mesh.scale.setScalar(held.scale ?? 1);
+  who.take(key, mesh, held.bearing);
+}
+
 /** A prop on the move, by its sprite: a tool is gripped, a pail or basket slung, the rest in the arms at a size that fits there. */
 export function heldLoad(sprite: string, style: string | undefined, model: () => Model): Held | undefined {
   const key = `${sprite}@${style ?? ""}`;
   if (made.has(key)) return made.get(key);
-  const [name, goods] = sprite.split("+"), tool = /(?:^|-)(hoe|sickle|spear|stick|axe|pick|spade|shovel|scythe|rake|pitchfork|digging-stick)(?:-|$)/.exec(name)?.[1], worn = style === "head" || style === "back" ? style : undefined;
+  const [name, goods, fill] = sprite.split("+"), tool = /(?:^|-)(hoe|sickle|spear|stick|axe|pick|spade|shovel|scythe|rake|pitchfork|digging-stick)(?:-|$)/.exec(name)?.[1], worn = style === "head" || style === "back" ? style : undefined;
   let held: Held | undefined;
   // The second hoe in the props is the one with a wooden blade, for people without metal.
   if (tool) held = heldItem(name.includes("digging-stick") ? "digging-stick" : /hoe-1/.test(name) ? "wooden-hoe" : tool);
   else if (/basket/.test(name)) {
-    const m = new Maker(seedOf(name) % 997), y = worn ? 0 : -0.33, r = worn ? 0.17 : 0.125, h = worn ? 0.17 : 0.12, pair = goods && itemColors[itemIconFor(goods) ?? goods];
-    wicker(m, r, h, tone("#b98f55"), y); if (!worn) handled(m, 0.118, y + h, tone("#8d6a3c"), 0.07);
-    if (pair) for (let i = 0; i < 15; i++) { const az = i * 2.4, k = Math.sqrt((i + 0.4) / 15); m.ball(r * 0.24, lit(tone(pair[i % 4 ? 0 : 1]), 0.88 + m.r(i) * 0.24), [Math.cos(az) * k * r * 0.74, y + h * (0.86 + 0.28 * (1 - k * k)), Math.sin(az) * k * r * 0.74], 0.35); }
+    const m = new Maker(seedOf(name) % 997), y = worn ? 0 : -0.33, r = worn ? 0.17 : 0.125, h = worn ? 0.17 : 0.12;
+    wicker(m, r, h, tone("#b98f55"), y);
+    if (!worn) handled(m, 0.118, y + h, tone("#8d6a3c"), 0.07);
+    else if (worn === "head") m.ring(r * 0.64, 0.19, "#a75038", [0, -0.012, 0]);
+    else for (const side of [-1, 1]) bent(m, [[side * 0.08, h, 0.14], [side * 0.16, h + 0.17, 0.26], [side * 0.18, h + 0.19, 0.34], [side * 0.2, 0.04, 0.41], [side * 0.11, 0.02, 0.11]], 0.018, LEATHER, HIDE);
+    if (goods) packBasket(m, goods, fill, r, y + h);
     held = { model: finish(m, true), bearing: worn ?? "hang", scale: worn ? 1 : 1.2 };
   } else if (/bucket/.test(name) && !worn) held = heldItem("water-pail");
   else {

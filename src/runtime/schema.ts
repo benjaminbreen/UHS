@@ -66,6 +66,7 @@ import {
   headSizes,
   bodyShapes,
   postures,
+  walkingStyles,
   sleeveStyles,
   hemStyles,
   wearSlots,
@@ -316,6 +317,7 @@ export const characterAppearanceSchema = z.object({
   headSize: z.enum(headSizes).optional(),
   bodyShape: z.enum(bodyShapes).optional(),
   posture: z.enum(postures).optional(),
+  walkStyle: z.enum(walkingStyles).optional(),
   height: z.union([
     z.literal(-2),
     z.literal(-1),

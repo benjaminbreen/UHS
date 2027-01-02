@@ -58,6 +58,8 @@ export function dyed(hex: string | undefined, or = "#e8c068") {
 }
 /** What a surface is made of, for the `woven` material: nothing that frays, a plain weave, wool, silk, hide. */
 export const STUFFS = { bare: 0, plain: 1, wool: 2, silk: 3, hide: 4 } as const;
+/** Relative ease of folding, shared by the cut of the hem and its response to motion. */
+export const drapeOf = (material?: string) => [1, 1, 0.77, 1.18, 0.54][stuffOf(material)];
 export const stuffOf = (material = "") => /silk|satin|brocade|velvet/.test(material) ? STUFFS.silk : /wool|felt|fur/.test(material) ? STUFFS.wool : /hide|leather/.test(material) ? STUFFS.hide : STUFFS.plain;
 export const lit = (c: THREE.Color, k: number) => c.clone().multiplyScalar(k);
 export const blend = (a: THREE.Color, b: THREE.Color | string, k: number) => a.clone().lerp(b instanceof THREE.Color ? b : _k.set(b), k);

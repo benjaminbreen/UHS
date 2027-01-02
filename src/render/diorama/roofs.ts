@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { ball, part, ring, tube } from "./clay";
+import { ball, part, ring } from "./clay";
 import { C, dim, Face, v, walling, type Finish, type Works } from "./kit";
 import { hash, noise } from "./pixels";
 
@@ -87,7 +87,23 @@ function barrels(w: Works, S: Slope, tones: THREE.Color[], o: { gap: number; r: 
       for (let a = 0; a < seg; a++) { const lit = (z: number) => 0.8 + 0.34 * Math.sin((z / seg) * Math.PI); k.face([ring0[a], ring0[a + 1], ring1[a + 1], ring1[a]], c, [lit(a) * 1.08, lit(a + 1) * 1.08, lit(a + 1) * 0.84, lit(a) * 0.84], o.gloss, [nn[a], nn[a + 1], nn[a + 1], nn[a]]); }
       k.face([S.at(s, q0, 0), ...ring0], c, [0.45, ...ring0.map(() => j ? 0.62 : 0.8)], 0.1);
     }
-    if (o.ends && top > 0.5) { const p = S.at(s, 0, 0.05), g = part(tube(1, 1, 12), tones[tones.length - 1].clone().multiplyScalar(1.1), [0, 0, 0], [Math.PI / 2, 0, 0], [o.r * 1.25, 0.05, o.r * 1.25], 0.35); w.add(g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(v(0, 0, 1), S.up.clone().setY(0).normalize().negate())).translate(p.x, p.y, p.z)); }
+    if (o.ends && top > 0.5) {
+      // Fired end caps: a rolled bead, a recess and a central boss cast in the same clay.
+      const p = S.at(s, 0, 0.05), out = S.up.clone().setY(0).normalize().negate(), r = o.r * 1.26;
+      const face = tones[tones.length - 1], N = 10;
+      const edge = (j: number, rad: number, z: number) => {
+        const a = j * Math.PI * 2 / N;
+        const q = p.clone().addScaledVector(across, r * rad * Math.cos(a)).addScaledVector(out, z);
+        q.y += r * rad * Math.sin(a);
+        return q;
+      };
+      for (let j = 0; j < N; j++) {
+        const a = edge(j, 1, 0.042), b = edge(j + 1, 1, 0.042), c = edge(j, 0.66, 0.033), d = edge(j + 1, 0.66, 0.033);
+        k.face([edge(j, 1, -0.012), edge(j + 1, 1, -0.012), b, a], face, [0.5, 0.5, 0.94, 0.94]);
+        k.face([a, b, d, c], face, [1.11, 1.11, 0.81, 0.81], 0.38);
+        k.face([c, d, edge(j, 0, 0.055)], face, [0.24, 0.24, 1.28], 0.38);
+      }
+    }
   }
   k.to(w);
 }
@@ -182,8 +198,28 @@ function ridge(w: Works, a: THREE.Vector3, b: THREE.Vector3, r: RoofStyle, hip =
     const crest = (k: number) => on(k).add(v(0, top + 0.12, 0)).addScaledVector(d, (k - 0.5) * 0.3); roll(w, Array.from({ length: 9 }, (_, i) => crest(i / 8)), Math.min(0.2, 0.09 + t * 0.26), tones);
     return;
   }
+  if (r.cover === "shingle" && !hip) {
+    const n = Math.max(1, Math.round(l / 1.2));
+    for (let i = 0; i < n; i++) {
+      const p = on(i / n).addScaledVector(lift, 0.068), q = on((i + 1) / n).addScaledVector(lift, 0.068);
+      w.beam(p, q, 0.29, 0.098, dim(c, 1.28 + w.r(i, 92) * 0.23), lift);
+      for (const end of [0.12, 0.88]) {
+        const peg = p.clone().lerp(q, end);
+        w.rod(peg, peg.clone().addScaledVector(lift, 0.071), 0.029, dim(c, 0.57), { sides: 6 });
+      }
+    }
+    return;
+  }
   if (r.cover === "east") {
     const h = hip ? 0.1 : 0.2; w.beam(a.clone().addScaledVector(lift, h * 0.4), b.clone().addScaledVector(lift, h * 0.4), h * 1.5, hip ? 0.16 : 0.2, c.clone().multiplyScalar(0.82), lift);
+    if (!hip) {
+      const high = C(r.tones[r.tones.length - 1]);
+      w.beam(a.clone().addScaledVector(lift, h * 0.64), b.clone().addScaledVector(lift, h * 0.64), 0.34, 0.042, high, lift);
+      for (let i = 1, n = Math.ceil(l / 0.56); i < n; i++) {
+        const joint = on(i / n).addScaledVector(lift, h * 1.1);
+        w.rod(joint.clone().addScaledVector(d, -0.018), joint.clone().addScaledVector(d, 0.018), 0.095, high, { sides: 10, gloss: 0.45 });
+      }
+    }
     w.rod(a.clone().addScaledVector(lift, h * 1.1), b.clone().addScaledVector(lift, h * 1.1), 0.085, c, { sides: 10, gloss: 0.4 });
     if (!hip) for (const [p, s] of [[a, -1], [b, 1]] as const) { const q = p.clone().addScaledVector(lift, h * 1.3); if (r.ornament === "chiwen") { w.rod(q, q.clone().addScaledVector(d, s * 0.06).addScaledVector(lift, 0.26), 0.11, c, { end: 0.07 }); w.rod(q.clone().addScaledVector(lift, 0.24), q.clone().addScaledVector(d, -s * 0.16).addScaledVector(lift, 0.42), 0.075, c, { end: 0.02 }); } else w.add(part(ball(10, 8), c, [q.x, q.y + 0.03, q.z], [0, 0, 0], [0.13, 0.17, 0.13], 0.4)); }
     return;

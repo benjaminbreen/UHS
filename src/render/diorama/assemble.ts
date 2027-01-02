@@ -8,7 +8,7 @@ import { sheet } from "./cloth";
 import { dome, roof, type RoofStyle } from "./roofs";
 
 /** The ground a building has, its front toward +z and the middle of the plot at the origin. */
-export type Site = { W: number; D: number; /** Where along the front the way in is. */ door: number; storeys: number; /** row, shop, tall, hall and so on, where the town asked for one. */ role: string; family: string; wall: string; roofing: string; label: string };
+export type Site = { W: number; D: number; /** Where along the front the way in is. */ door: number; storeys: number; /** row, shop, tall, hall and so on, where the town asked for one. */ role: string; use?: string; wealth?: number; family: string; wall: string; roofing: string; label: string };
 export type Flat = { edge: "plain" | "crenel" | "stepped" | "cornice" | "balustrade" | "rounded"; tone?: string; beams?: string; tall?: number; clutter?: ("hatch" | "windcatcher" | "awning" | "pots" | "dome" | "tank" | "ladder" | "room" | "plant" | "vent")[] };
 export type Style = {
   wall: Finish; tone: string; /** A different ground floor, or a different upper one. */ lower?: [Finish, string]; upper?: [Finish, string];
@@ -127,6 +127,21 @@ export function mass(w: Works, s: Style, b0: Box, o: { storeys: number; door?: n
       const framed = s.frame && !(i === 0 && s.lower);
       const gap = s.gap ?? 1.5, ww = s.winW ?? 0.72, wh = Math.min(h - 0.8, s.winH ?? 0.95), k = Math.max(side === "front" ? 1 : 0, Math.floor((wide - 0.55) / gap)), style = i === 0 && s.low ? s.low : s.win, spans: [number, number][] = hasDoor ? [[du - 0.7, du + 0.7]] : [];
       const open = !o.blind?.includes(side as "front");
+      if (hasDoor && s.door === "paper" && s.cloth) {
+        // Timber kickboards protect the plaster; the floor of the projecting bays ends in a narrow deck.
+        const x = (b.x0 + b.x1) / 2, back = b.z1, trim = dim(s.wood, 1.26);
+        w.box(wide, 0.113, 0.15, x, y + h - 0.24, back + 0.07, s.wood, { top: trim });
+        for (const [l, r] of [[0.11, du - (s.doorW ?? 1.2) / 2 - 0.09], [du + (s.doorW ?? 1.2) / 2 + 0.09, wide - 0.11]]) {
+          const length = r - l, centre = b.x0 + (l + r) / 2;
+          if (length < 0.26) continue;
+          for (let j = 0; j < 3; j++) w.box(length, 0.095, 0.078, centre, y + 0.386 + j * 0.102, back + 0.044, dim(s.wood, 1.05 + w.r(j, 27) * 0.59), { top: trim });
+          if (length < 0.9 || w.r(48) < 0.28 || shop) continue;
+          const count = Math.round(length / 0.24);
+          for (let j = 0; j < count; j++) w.box(length / count - 0.009, 0.072, 0.49, b.x0 + l + (j + 0.5) * length / count, y + 0.301, back + 0.26, dim(s.wood, 0.91 + w.r(j, 82) * 0.27), { top: trim });
+          w.box(length, 0.09, 0.08, centre, y + 0.225, back + 0.42, s.wood);
+          for (const x of [l + 0.12, r - 0.12]) w.box(0.098, 0.21, 0.095, b.x0 + x, y + 0.105, back + 0.4, s.wood);
+        }
+      }
       if (front && i === 0 && shop && wide > 2.4) {
         // A shop: a wide counter under a cloth, beside the door.
         const left = du - 0.75 - 0.25 > wide - du - 1, a = left ? 0.3 : du + 0.75, z = left ? du - 0.75 : wide - 0.3, sw = Math.min(3.2, z - a), su = left ? z - sw / 2 : a + sw / 2;

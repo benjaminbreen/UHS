@@ -59,7 +59,26 @@ const TRADITIONS: [RegExp, Tweak][] = [
   [/^eastasian|^modern-(machiya|nagaya)|^period-machiya|^theatre-kabuki|^hall-sento|^study-courtyard/, () => ({ win: "paper", winW: 1.0, winH: 1.0, gap: 1.45, door: "paper", doorW: 1.2, wood: "#6a3f2a", corner: "post", joint: { frame: "#6a3f2a", leaf: "#7a4a30", stone: "#b3ada0" }, plinth: "#a9a498", stack: undefined, lamp: true, shop: ["#9a2f2a", "#e9d9b8"], frame: { brace: "none", bay: 1.45 } })],
   [/north-chinese/, () => ({ wall: "brick", tone: "#868d8f", wood: "#96483a", joint: { frame: "#96483a", leaf: "#2f6a5a", stone: "#b9b5aa" }, frame: undefined, door: "double" })], [/south-chinese|early-chinese/, ({ s }) => ({ tone: "#f5f1e6", wood: "#5a3a2a", lower: undefined, roof: pitched(s, { flick: 0.44, sag: 0.2, ornament: "chiwen" }) })], [/yunnan/, () => ({ wall: "mud", tone: "#c99a62", upper: ["planks", "#8a5c3a"] })],
   [/korean/, ({ t, s }) => ({ tone: "#f7f1e2", wood: "#8a5a3a", joint: { frame: "#7a5034", stone: "#b9b3a6" }, plinth: "#b5aea0", roof: pitched(s, { flick: 0.36, sag: 0.2, form: t.W > 6 ? "irimoya" : "gable" }), veranda: t.D > 2.6 && t.W > 5 ? 0.6 : undefined })],
-  [/japanese|machiya|nagaya|sento|kabuki|noh/, ({ t, w, s }) => ({ wall: "plaster", tone: w.pick(["#efe4cc", "#e6d5b4", "#f4eee0"], 3), lower: ["planks", "#6b4a34"], wood: "#54382a", joint: { frame: "#4a3226", leaf: "#5a3c2a", stone: "#a8a296" }, win: t.storeys > 1 ? "slats" : "paper", low: "slats", cloth: w.pick(["#27476d", "#7a2f3a", "#4a5a3a", "#8a5a2c"], 9), ...(w.r(14) > 0.62 && !/sento|noh|kabuki/.test(t.family) ? { lower: ["plaster", "#e9d9b8"] as [Finish, string] } : {}), roof: w.r(15) > 0.66 && !/sento|noh|kabuki|grand|row/.test(t.family) ? pitched(s, { cover: "shingle", tones: ["#8f8272", "#a39584", "#7d7162"], pitch: 0.46, over: 0.5, sag: 0, flick: 0 }) : pitched(s, { cover: "east", tones: KAWARA, pitch: 0.6, flick: 0.1, sag: 0.05, form: /sento|noh|kabuki/.test(t.family) ? "irimoya" : "gable" }) })],
+  [/japanese|machiya|nagaya|sento|kabuki|noh/, ({ t, w, s }) => {
+    const hall = /sento|noh|kabuki|grand/.test(t.family) || (t.wealth ?? 0) > 1, workshop = /store|artisan|shop/.test(t.use ?? t.role);
+    const humble = t.wealth === 0, shingle = !hall && !/row/.test(t.family) && w.r(15) < (humble ? 0.84 : 0.24);
+    const wood = w.pick(humble ? ["#714529", "#91603c", "#784a32"] : ["#65361f", "#773722", "#503027", "#503628"], 36);
+    const plaster = w.pick(["#f8eacd", "#eac59c", "#f2d9ac", "#f6efdc"], 3);
+    const tile = w.pick([KAWARA, ["#364658", "#50677b", "#8296a1"], ["#3f3e48", "#6f6973", "#8c8892"]], 24);
+    const dye = w.pick(["#184c7a", "#b33338", "#1a6b67", "#bf6929", "#723961"], 9);
+    return {
+      wall: "plaster", tone: plaster, lower: w.r(14) < (humble ? 0.62 : 0.37) ? ["planks", w.pick(["#905733", "#ad774b", "#78513a"], 42)] : ["plaster", plaster],
+      wood, joint: { frame: wood, leaf: w.pick(["#864523", "#a06239", "#6f4937"], 34), stone: "#a8a296" },
+      storey: (hall ? 2.87 : humble ? 2.24 : 2.45) + w.r(43) * 0.29, win: t.storeys > 1 ? "slats" : "paper",
+      low: w.r(44) < 0.33 || hall ? "paper" : "slats", doorW: hall ? 1.62 : workshop ? 1.36 : 1.04 + 0.16 * w.r(29),
+      doorH: hall ? 1.98 : 1.8, cloth: dye, shop: [dye, "#f4dfb0"],
+      roof: shingle
+        ? pitched(s, { cover: "shingle", tones: w.pick([SHINGLE, ["#735745", "#a07955", "#bd986d"], ["#796355", "#a6937d", "#756859"]], 22),
+          pitch: 0.55 + w.r(20) * 0.29, over: 0.36, verge: 0.19, sag: 0.02, flick: 0, rafters: true, wood, form: /farm/.test(t.use ?? "") ? "hip" : "gable" })
+        : pitched(s, { cover: "east", tones: tile, pitch: 0.54 + w.r(21) * 0.26, flick: hall ? 0.34 : 0.11 + 0.1 * w.r(13),
+          over: hall ? 0.62 : 0.4, verge: 0.23, sag: 0.06 + 0.065 * w.r(23), wood, rafters: true, form: hall || t.W >= 5 && w.r(20) < 0.38 ? "irimoya" : workshop && t.W < 5 && w.r(27) < 0.65 ? "front" : "gable" }),
+    };
+  }],
   [/^westasian|^house-mud|^africa-house-(sahel|swahili|hidmo)|^meso-(terrace|calmecac|telpoch)|^andes-house-moche|^southasian-(house|service|courtyard)-(early|sultanate|north|rajput|deccan)|^mod-(cairo|tehran)/, () => ({ roof: level({ edge: "plain", beams: "#7a5434", clutter: ["hatch", "pots", "awning"] }), win: "slit", door: "plank", wood: "#7a5434", stack: undefined, corner: undefined, plinth: false, gap: 1.7, batter: true, shop: ["#b9482f", "#f0dfb8"], joint: { frame: "#7a5434", leaf: "#6a7f5a", stone: "#d8c49a" } })],
   [/maghrebi/, () => ({ tone: "#f7f3e8", roof: level({ edge: "crenel", clutter: ["hatch", "plant", "pots"] }), door: "horseshoe", win: "mashrabiya", low: "slit", joint: { frame: "#5a7f5a", leaf: "#2f7a68", stone: "#d9b26a" } })], [/-nile|^house-mudbrick-egypt/, () => ({ wall: "mud", tone: "#cf9f66", string: "#f1e6cc", roof: level({ edge: "plain", beams: "#7a5434", clutter: ["ladder", "awning", "pots"] }) })],
   [/levantine/, () => ({ wall: "ashlar", tone: "#e0cba0", roof: level({ edge: "plain", clutter: ["dome", "pots", "plant"] }), win: "arch", winH: 0.9, door: "arched" })], [/iranian|^mod-tehran/, () => ({ wall: "mud", tone: "#d3a872", roof: level({ edge: "plain", clutter: ["windcatcher", "dome", "hatch"] }), door: "portal", win: "arch", winH: 0.85, joint: { frame: "#6a4a34", leaf: "#2f7f8f", stone: "#4f9fae" } })], [/arabian/, () => ({ wall: "mud", tone: "#c98e5a", string: "#f8f2e4", roof: level({ edge: "stepped", tone: "#f8f2e4", clutter: ["hatch", "pots"] }), win: "arch", winH: 0.8, joint: { frame: "#f8f2e4", leaf: "#7a5434", stone: "#f8f2e4" } })],
@@ -89,6 +108,11 @@ export function styleFor(t: Site, w: Works): Style {
   const [, wall, tones] = WALLS.find(([q]) => q.test(t.wall))!, roofing = ROOFS.find(([q]) => q.test(t.roofing))![1];
   let s: Style = { wall, tone: w.pick(tones, 1), stone: "#cbbd9e", wood: "#6d4a32", roof: roofing, win: "casement", joint: { frame: "#6d4a32", leaf: "#7a4f32", stone: "#d6c8a8" }, door: "plank" };
   for (const [q, f] of TRADITIONS) if (q.test(t.family)) s = { ...s, ...f({ t, w, s }) };
+  // Small variations in construction keep rows of identical plots from sharing a single roofline.
+  if (t.storeys === 1 && !s.storey && !s.stilts && !s.porch && !s.veranda && !s.homely) {
+    s.storey = 2.38 + 0.31 * w.r(89) + 0.09 * Math.min(2, t.wealth ?? 0);
+    if (!("edge" in s.roof)) s.roof = { ...s.roof, pitch: s.roof.pitch * (0.93 + 0.14 * w.r(91)) };
+  }
   return s;
 }
 export { STRAW, REED, PALM, TURF, SLATE, TERRACOTTA, PANTILE, GIWA, KAWARA, SHINGLE };

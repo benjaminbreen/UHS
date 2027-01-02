@@ -7,7 +7,7 @@ import { Person } from "./people";
 type View = "bust" | "full";
 
 /** The world's hour, weather, walls and camera live in uniforms every material reads. The studio borrows them for one drawing. */
-function inStudio(draw: () => void) {
+export function inStudio(draw: () => void) {
   const { uDay, uSnow, uWet, uRoom, uView } = shared, { uLamps } = lampUniforms;
   const was = [uDay.value, uSnow.value, uWet.value, uLamps.value], room = uRoom.value.clone(), view = uView.value.clone();
   [uDay.value, uSnow.value, uWet.value, uLamps.value] = [1, 0, 0, 0];
@@ -20,7 +20,7 @@ function inStudio(draw: () => void) {
 }
 
 /** A plain lit room for one person at a time, for the interface. */
-class Studio {
+export class Studio {
   readonly renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
   readonly camera = new THREE.PerspectiveCamera(20, 1, 0.1, 30);
   readonly scene = new THREE.Scene();

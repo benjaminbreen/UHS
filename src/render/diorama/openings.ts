@@ -1,7 +1,8 @@
 import * as THREE from "three";
-import { ball, cone, part, ring, tube, type Paint } from "./clay";
+import { ball, cone, part, ring, tube, turned, type Paint } from "./clay";
 import { block, C, dim, v, type Face, type Works } from "./kit";
 import { canopy } from "./maker";
+import { sheet } from "./cloth";
 
 export type WindowStyle = "casement" | "cottage" | "sash" | "shutter" | "arch" | "lancet" | "rose" | "paper" | "slats" | "mashrabiya" | "jali" | "slit" | "plate" | "ribbon" | "round" | "none";
 export type DoorStyle = "plank" | "cottage" | "arched" | "panel" | "double" | "paper" | "curtain" | "hide" | "portal" | "bronze" | "glass" | "horseshoe" | "ogee" | "open";
@@ -85,13 +86,47 @@ export function window3(w: Works, f: Face, u: number, y: number, W: number, H: n
     const nx = Math.max(1, Math.round(W / (style === "ribbon" ? 0.62 : 0.95))); for (let i = 1; i < nx; i++) bar(0.04, H, -W / 2 + (i / nx) * W, H / 2); if (style === "plate" && H > 1) bar(W, 0.04, 0, H * 0.78); sill(j.stone ?? j.frame, 0.05);
   }
 }
+/** Split curtains suspended on a bamboo rod. The resist-dyed marks and hem are part of the moving cloth. */
+function noren(w: Works, f: Face, u: number, y: number, W: number, dye: string) {
+  const n = w.pick([2, 3, 3, 4], 64), width = (W + 0.08) / n, fall = w.pick([0.44, 0.58, 0.74], 65), motif = w.r(66);
+  const dark = C(dye), cream = C("#ffe6a9"), on = (g: THREE.BufferGeometry) => {
+    g.deleteAttribute("weave").deleteAttribute("ink");
+    w.cloth(f.pin(g, u, y, 0.19), (_, py) => Math.max(0, (y - py) / fall));
+  };
+  w.rod(f.at(u - W / 2 - 0.2, y, 0.19), f.at(u + W / 2 + 0.2, y, 0.19), 0.032, "#a66a38", { sides: 7 });
+  for (let i = 0; i < n; i++) {
+    const h = fall * (0.97 + w.r(67, i) * 0.06), tilt = (w.r(68, i) - 0.5) * 0.08;
+    const drape = (a: number, b: number, p: THREE.Vector3) => {
+      const wave = Math.sin(a * 6.28 + i * 1.4);
+      p.set((i + 0.5 - n / 2 + (a - 0.5) * 0.96) * width + tilt * b, -h * b + b * 0.02 * wave, 0.03 * wave + b * b * 0.065);
+    };
+    on(sheet(8, 12, drape, (a, b) => (b === 11 / 12 ? cream : dark).clone().multiplyScalar(0.76 + 0.28 * b + 0.21 * Math.cos(a * 6.28 + i * 1.4)), { gloss: 0.1 }));
+    const size = Math.min(0.13, width * 0.35, fall * 0.25);
+    on(sheet(24, 1, (a, b, p) => {
+      const angle = a * Math.PI * 2, x = Math.cos(angle), z = Math.sin(angle);
+      const r = size * (b ? motif > 0.65 ? 0.53 : 0.15 : 1) * (motif < 0.33 ? 1 / (Math.abs(x) + Math.abs(z)) : motif < 0.65 ? 0.78 + 0.22 * Math.cos(6 * angle) : 0.88);
+      drape(0.5 + r * x / width, 0.46 + r * z / h, p);
+      p.z += 0.012;
+    }, cream));
+  }
+}
 /** A way in, with its step. */
 export function door3(w: Works, f: Face, u: number, y: number, style: DoorStyle, j: Joinery, o: { W?: number; H?: number; step?: Paint; lamp?: boolean; cloth?: string } = {}) {
   const W = o.W ?? 0.96, H = o.H ?? 1.78, put = (g: THREE.BufferGeometry, out = 0) => w.add(f.pin(g, u, y, out)), leaf = j.leaf ?? "#7a4b2b", bar = (bw: number, bh: number, x: number, h: number, z = 0.05, d = 0.07, c: Paint = j.frame, rot = 0) => put(part(block(bw, bh, d, 0.2), c, [x, h, z], [0, 0, rot], 1, 0.22)), iron = "#2f2b2c";
   const boards = (bw: number, bh: (x: number) => number, x0 = 0, z = 0.03) => { const n = Math.max(3, Math.round(bw / 0.19)); for (let i = 0; i < n; i++) { const x = x0 - bw / 2 + ((i + 0.5) / n) * bw, h = bh(x); put(part(block((bw / n) * 0.94, h, 0.07, 0.12), dim(leaf as THREE.ColorRepresentation, 0.66 + w.r(i, 41) * 0.2), [x, h / 2, z], [0, 0, 0], 1, 0.18, dim(leaf as THREE.ColorRepresentation, 1 + w.r(i, 42) * 0.12))); } };
   const step = o.step ?? j.stone; if (step) put(part(block(W + 0.36, 0.13, 0.36, 0.24), dim(step as THREE.ColorRepresentation, 0.6), [0, 0.0, 0.2], [0, 0, 0], 1, 0.12, dim(step as THREE.ColorRepresentation, 0.86)));
   if (style === "plank" || style === "hide" || style === "curtain") {
-    if (style === "plank") { boards(W, () => H); for (const q of [0.22, 0.76]) { bar(W * 0.84, 0.055, -W * 0.05, H * q, 0.075, 0.03, iron); } put(part(ring(0.24, 12), iron, [W * 0.32, H * 0.48, 0.1], [0, 0, 0], 0.055, 0.5)); }
+    if (style === "plank") {
+      boards(W, () => H);
+      const hand = w.r(43) > 0.5 ? 1 : -1;
+      for (const q of [0.24, 0.77]) {
+        bar(W * 0.72, 0.074, -hand * W * 0.145, H * q, 0.076, 0.03, iron);
+        for (const d of [-0.41, -0.07, 0.17]) put(part(tube(1, 1, 7), "#ba9860", [hand * W * d, H * q, 0.094], [Math.PI / 2, 0, 0], [0.02, 0.014, 0.02], 0.6));
+      }
+      const x = hand * W * 0.32;
+      bar(0.095, 0.095, x, H * 0.532, 0.082, 0.026, iron, Math.PI / 4);
+      put(part(ring(0.24, 12), "#9b7750", [x, H * 0.5, 0.114], [0.1, 0, 0], 0.062, 0.56));
+    }
     else { put(part(block(W, H, 0.05, 0.05), NIGHT, [0, H / 2, 0.0])); const c = C(o.cloth ?? "#a8462f"), n = style === "hide" ? 2 : 5; for (let i = 0; i < n; i++) { const l = style === "hide" ? H * 0.94 : H * 0.52, x = -W / 2 + ((i + 0.5) / n) * W; put(part(block((W / n) * 0.96, l, 0.04, 0.2), c.clone().multiplyScalar(0.72 + (i % 2) * 0.12), [x, H - l / 2, 0.06 + (i % 2) * 0.02], [0.05, (i % 2 ? 1 : -1) * 0.14, 0], 1, 0.1, c)); } }
     bar(0.13, H + 0.12, -W / 2 - 0.065, H / 2 + 0.04); bar(0.13, H + 0.12, W / 2 + 0.065, H / 2 + 0.04); bar(W + 0.42, 0.16, 0, H + 0.1, 0.06, 0.12);
   } else if (style === "cottage") {
@@ -109,12 +144,37 @@ export function door3(w: Works, f: Face, u: number, y: number, style: DoorStyle,
     w.glass(f.pin(part(block(W, 0.26, 0.03, 0.05), GLASS, [0, H + 0.17, 0.03], [0, 0, 0], 1, 0.8), u, y), true); for (let i = -2; i <= 2; i++) bar(0.024, 0.26, i * W * 0.2, H + 0.17, 0.05, 0.03);
     const s = j.stone ?? j.frame; for (const k of [-1, 1]) put(part(block(0.17, H + 0.34, 0.16, 0.1), s, [k * (W / 2 + 0.1), H / 2 + 0.17, 0.06], [0, 0, 0], 1, 0.18)); put(part(block(W + 0.56, 0.15, 0.3, 0.16), s, [0, H + 0.4, 0.1], [0, 0, 0], 1, 0.18)); put(part(block(W + 0.4, 0.08, 0.2, 0.16), s, [0, H + 0.29, 0.07], [0, 0, 0], 1, 0.18));
   } else if (style === "paper") {
-    w.glass(f.pin(part(block(W, H, 0.03, 0.04), "#f3e8cf", [0, H / 2, 0.01], [0, 0, 0], 1, 0.12, "#fff8e6"), u, y), true); for (let i = 0; i <= 6; i++) bar(i === 3 ? 0.07 : 0.022, H, -W / 2 + (i / 6) * W, H / 2, 0.036, 0.03); for (let i = 1; i < 7; i++) bar(W, 0.022, 0, (i / 7) * H, 0.036, 0.03); bar(W, H * 0.24, 0, H * 0.12, 0.034, 0.03, leaf); bar(0.11, H + 0.1, -W / 2 - 0.05, H / 2); bar(0.11, H + 0.1, W / 2 + 0.05, H / 2); bar(W + 0.3, 0.13, 0, H + 0.07, 0.06, 0.1);
-    if (o.cloth) for (let i = 0; i < 4; i++) put(part(block((W / 4) * 0.95, 0.5, 0.03, 0.2), dim(o.cloth, 0.82), [-W / 2 + ((i + 0.5) / 4) * W, H - 0.28, 0.13], [0.06, (i % 2 ? 1 : -1) * 0.1, 0], 1, 0.1, o.cloth));
+    const slats = w.r(39) < 0.29, nx = slats ? 12 : w.r(40) > 0.5 ? 6 : 8, ny = slats ? 3 : 7, base = slats ? 0.31 : 0.21;
+    w.glass(f.pin(part(block(W, H, 0.03, 0.04), slats ? "#47322c" : "#ddbf89", [0, H / 2, 0.01], [0, 0, 0], 1, 0.12, slats ? "#98684b" : "#fff4d9"), u, y), true);
+    for (let i = 0; i <= nx; i++) bar(i * 2 === nx ? 0.067 : slats ? 0.034 : 0.021, H, -W / 2 + (i / nx) * W, H / 2, 0.042, 0.03);
+    for (let i = 1; i < ny; i++) bar(W, 0.024, 0, i * H / ny, 0.042, 0.03);
+    for (const e of [-1, 1]) {
+      const x = e * (W / 2 + 0.055);
+      bar(0.11, H + 0.1, x, H / 2);
+      bar(W * 0.48, H * base, e * W * 0.25, H * base / 2, 0.058, 0.03, leaf);
+      bar(0.054, 0.16, e * 0.078, H * 0.44, 0.065, 0.035, iron);
+      bar(0.019, 0.1, e * 0.078, H * 0.44, 0.086, 0.01, "#be8d50");
+    }
+    bar(W, 0.057, 0, H * base, 0.067);
+    bar(W + 0.38, 0.14, 0, H + 0.06, 0.07, 0.16);
+    bar(W + 0.46, 0.047, 0, H + 0.14, 0.09, 0.21, leaf);
+    if (o.cloth) noren(w, f, u, y + H, W, o.cloth);
   } else if (style === "bronze") { put(part(block(W, H, 0.08, 0.05), "#6d5a34", [0, H / 2, 0.03], [0, 0, 0], 1, 0.6, "#a58a4c")); for (let i = 0; i < 4; i++) for (const s of [-1, 1]) put(part(block(W * 0.36, H * 0.17, 0.05, 0.12), "#8a7340", [s * W * 0.23, H * (0.15 + i * 0.235), 0.075], [0, 0, 0], 1, 0.6)); for (const s of [-1, 1]) put(part(block(0.2, H + 0.1, 0.2, 0.1), j.stone ?? j.frame, [s * (W / 2 + 0.12), H / 2, 0.06], [0, 0, 0], 1, 0.18)); put(part(block(W + 0.7, 0.2, 0.3, 0.12), j.stone ?? j.frame, [0, H + 0.13, 0.08], [0, 0, 0], 1, 0.18)); }
   else if (style === "glass") { w.glass(f.pin(part(block(W, H, 0.03, 0.03), "#5f93ae", [0, H / 2, 0.02], [0, 0, 0], 1, 0.9, "#a9d3e4"), u, y), true); for (const x of [-W / 2, 0, W / 2]) bar(0.05, H, x, H / 2); bar(W + 0.06, 0.06, 0, H); bar(0.03, 0.3, 0.09, H * 0.48, 0.09, 0.03, "#e6e6e2"); }
   else { put(part(block(W, H, 0.05, 0.04), NIGHT, [0, H / 2, -0.01])); bar(0.14, H + 0.1, -W / 2 - 0.05, H / 2); bar(0.14, H + 0.1, W / 2 + 0.05, H / 2); bar(W + 0.5, 0.16, 0, H + 0.08, 0.06, 0.13); }
-  if (o.lamp) {
+  if (o.lamp && style === "paper") {
+    const side = u < f.long / 2 ? 1 : -1, x = side * (W / 2 + 0.35), h = H - 0.31, z = 0.33;
+    w.lamps.push(f.at(u + x, y + h, z));
+    bar(0.065, 0.07, x, h + 0.33, 0.215, 0.43);
+    bar(0.02, 0.16, x, h + 0.25, z, 0.02, iron);
+    const red = w.r(63) > 0.5;
+    const g = turned([[0.085, -0.215], [0.134, -0.16], [0.147, -0.09], [0.15, 0], [0.147, 0.09], [0.134, 0.16], [0.085, 0.215]], 14);
+    w.glass(f.pin(part(g, red ? "#bb321f" : "#e9a645", [x, h, z], [0, 0, 0], 1, 0.13, red ? "#ff7944" : "#ffebad"), u, y), true);
+    for (const e of [-1, 1]) {
+      put(part(tube(1, 1, 12), iron, [x, h + e * 0.216, z], [0, 0, 0], [0.096, 0.043, 0.096]));
+      put(part(tube(1, 1, 14), "#884027", [x, h + e * 0.124, z], [0, 0, 0], [0.145, 0.018, 0.145]));
+    }
+  } else if (o.lamp) {
     const x = W / 2 + 0.42, h = H * 0.86;
     w.lamps.push(f.at(u + x, y + h + 0.04, 0.32));
     put(part(block(0.04, 0.04, 0.24, 0.2), iron, [x, h + 0.2, 0.12])); put(part(block(0.15, 0.05, 0.15, 0.2), iron, [x, h + 0.16, 0.22])); put(part(cone(4), iron, [x, h + 0.23, 0.22], [0, 0.78, 0], [0.12, 0.12, 0.12], 0.4)); w.glass(f.pin(part(block(0.12, 0.17, 0.12, 0.1), "#ffcf7a", [x, h + 0.04, 0.22], [0, 0, 0], 1, 0.6), u, y), true);

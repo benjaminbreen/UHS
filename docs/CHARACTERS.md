@@ -94,6 +94,19 @@ Scopes AND across fields, OR within lists, and use half-open year ranges.
 Palette and frequency weights are art direction, not demographic estimates.
 Community never determines personality or skill.
 
+## Build and movement in 3D
+
+`generateAppearance` draws `walkStyle` on a separate seed. The six walks
+are easy, brisk, measured, springy, grounded and loping. Two people walking
+the same route at the same speed can take different numbers of steps.
+Posture, age, mass and strength affect the motion. A long robe or a load
+shortens a step. The simulation still sets the distance travelled.
+
+The head and body share a family seed where the character has a lineage.
+Individual features use the person's face seed. The rig places shoulders
+and legs from the same measurements as the body, so a change in physique
+also moves sleeve seams, grips and the resting position of the feet.
+
 ## Wardrobe
 
 `wardrobeFor` (`src/content/characters/wardrobe/index.ts`) dresses a person
@@ -469,8 +482,11 @@ scope rules as name kits, with wide era floors so every date lands somewhere.
 
 - **Labs.** `/character-lab` (or ⌘3 / Ctrl+3 in game) edits any appearance,
   generates seeded crowds, steps frames, exports PNG and JSON, and can apply an
-  appearance to an actor. Its free combinations are visual studies, not
-  attested dress. `/portrait-lab` is the bust's lab.
+  appearance to an actor. **Show 3D** opens a live preview of the game rig.
+  Choose **walk** and change **3D walk** to compare gaits. Choose empty
+  hands to see the tools supplied by a work pose. The animation sheet and
+  crowd stay in pixels. Free outfit combinations are visual studies.
+  `/portrait-lab` is the bust's lab.
 - **Review sheets.** `npm run capture:characters -- <preset>`. A wrong name
   lists them all. Useful ones:
   - `likeness` shows the same dressed residents from four angles, with jacket,

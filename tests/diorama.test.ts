@@ -1,7 +1,7 @@
 import { FreeWalk } from "../src/render/free-walk";
 import { describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
-import { armours, bags, beardStyles, beltStyles, earOrnaments, faceMarks, footwear, garments, hairdresses, hairOrnaments, hairStyles, headLoads, headwear, leggings, makeups, masks, motifs, neckStyles, neckwear, shields, sidearms, silhouettes, trimPatterns, type CharacterAppearance, type HurtLook } from "../src/core/character";
+import { generateAppearance, walkingStyles, armours, bags, beardStyles, beltStyles, earOrnaments, faceMarks, footwear, garments, hairdresses, hairOrnaments, hairStyles, headLoads, headwear, leggings, makeups, masks, motifs, neckStyles, neckwear, shields, sidearms, silhouettes, trimPatterns, type CharacterAppearance, type HurtLook } from "../src/core/character";
 import type { TopographyCell } from "../src/core/topography";
 import type { Place } from "../src/core/types";
 import { buildingModels, roofWashing } from "../src/content/graphics/models";
@@ -26,8 +26,9 @@ import { buildStreets, KERB } from "../src/render/diorama/streets";
 import { walkHeight, wallPiece } from "../src/render/diorama/walls";
 import { Glide } from "../src/render/diorama/glide";
 import type { StagePosition } from "../src/render/WorldScene";
-import { chooseLeap, chooseTouch, keys, LEAPS, posed, still, TOUCHES, type Leap, type Moment } from "../src/render/diorama/moves";
+import { walkOf, chooseLeap, chooseTouch, keys, LEAPS, posed, still, TOUCHES, type Leap, type Moment } from "../src/render/diorama/moves";
 import { Person } from "../src/render/diorama/people";
+import { ARM_L, LEG_L, EYES, PALM_L } from "../src/render/diorama/figure";
 import { cover } from "../src/render/diorama/cover";
 import { plantMould, snowed } from "../src/render/diorama/flora";
 import { reliefOf } from "../src/render/diorama/relief";
@@ -97,6 +98,42 @@ describe("diorama view", () => {
     expect(heldLoad("study-propb-basket-0", undefined, () => [])!.bearing).toBe("hang");
     expect(heldLoad("study-propb-basket-0+bread+2", "head", () => [])!.bearing).toBe("head");
   });
+  it("distinguishes trade tools sharing a pixel icon and packs the actual basket contents", () => {
+    for (const [id, bearing] of [["khipu", "hang"], ["spindle", "fist"], ["lota", "palm"], ["clay-tablet", "palm"], ["stone-knife", "tool"], ["ink-brush", "fist"]]) {
+      const item = heldItem(id)!;
+      expect(item.bearing, id).toBe(bearing);
+      for (const m of item.model) finite(m.geo);
+    }
+    const basket = (goods: string) => heldLoad("study-propb-open-basket-0+" + goods, undefined, () => [])!.model[0].geo;
+    expect(basket("bread+2").attributes.position.count).toBeGreaterThan(basket("bread+1").attributes.position.count);
+    expect(basket("greens+2").attributes.position.count).not.toBe(basket("fruit+2").attributes.position.count);
+  });
+  it("keeps both grips on the broom through its sweep and clears it on taking a load", () => {
+    const person = new Person(look(), 30, "worker");
+    const body = person.group.getObjectByProperty("isSkinnedMesh", true) as THREE.SkinnedMesh;
+    const left = body.skeleton.bones[PALM_L];
+    for (let i = 0; i < 50; i++) {
+      person.update({ appearance: person.look, pose: "work-sweep", frame: Math.floor(i / 5) % 4, facing: 3, mood: "neutral" }, 0, 0, 0, 0, i / 30, 1 / 30, false);
+      person.group.updateMatrixWorld(true);
+      const broom = person.group.getObjectByName("tool:work-sweep:through")!;
+      const rightAt = broom.worldToLocal(person.hand.getWorldPosition(new THREE.Vector3()));
+      const leftAt = broom.worldToLocal(left.localToWorld(new THREE.Vector3(0.006, -0.05, 0.03)));
+      expect(rightAt.length()).toBeLessThan(0.02);
+      expect(Math.hypot(leftAt.x, leftAt.y)).toBeLessThan(0.03);
+      expect(leftAt.z).toBeGreaterThan(0.1);
+    }
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.26), new THREE.MeshBasicMaterial());
+    person.take("crate", box, "arms");
+    expect(person.group.getObjectByName("tool:work-sweep:through")).toBeUndefined();
+    for (let i = 0; i < 20; i++) person.update({ appearance: person.look, pose: "walk", frame: i % 4, facing: 4, mood: "neutral" }, 0, 0, i / 15, 0, i / 30, 1 / 30, true);
+    for (const p of [person.hand.getWorldPosition(new THREE.Vector3()), left.localToWorld(new THREE.Vector3(0.006, -0.05, 0.03))]) {
+      const grip = box.worldToLocal(p);
+      expect(Math.abs(grip.x)).toBeCloseTo(0.13, 1);
+      expect(grip.y).toBeLessThan(-0.03);
+      expect(Math.abs(grip.z)).toBeLessThan(0.13);
+    }
+    box.geometry.dispose(); box.material.dispose(); person.dispose();
+  });
   it("keeps what is carried upright as the arm swings, and lets a blow swing it", () => {
     const p = new Person(look(), 30, "x"), up = () => new THREE.Vector3(0, 1, 0).applyQuaternion(p.held!.mesh.getWorldQuaternion(new THREE.Quaternion())).y, go = (pose: string) => { for (let i = 0; i < 40; i++) p.update({ appearance: p.look, pose: pose as never, frame: 1, facing: 4, mood: "neutral" as never }, i * 0.05, 0, 0, 0, i / 30, 1 / 30, false); p.group.updateMatrixWorld(true); };
     p.take("spear", new THREE.Mesh(new THREE.BoxGeometry()), "fist");
@@ -132,6 +169,20 @@ describe("diorama view", () => {
     }
     p.group.traverse((o) => { for (const v of [...o.position.toArray(), o.rotation.x, o.rotation.y, o.rotation.z]) expect(Number.isFinite(v)).toBe(true); });
     p.dispose();
+  });
+  it("keeps family and individual face proportions stable through a change of clothes", () => {
+    const eyes = (lineage: string, faceSeed: string, colour: string) => {
+      const p = new Person(look({ color: colour }, { lineage, faceSeed }), 30, "x");
+      const { position, skinIndex } = (p.group.getObjectByProperty("isSkinnedMesh", true) as THREE.SkinnedMesh).geometry.attributes;
+      const points = [];
+      for (let i = 0; i < position.count; i++) if (skinIndex.getX(i) === EYES) points.push(position.getX(i), position.getY(i));
+      p.dispose();
+      return points;
+    };
+    const first = eyes("one", "a", "#996633");
+    expect(eyes("one", "a", "#663399")).toEqual(first);
+    expect(eyes("one", "b", "#996633")).not.toEqual(first);
+    expect(eyes("two", "a", "#996633")).not.toEqual(first);
   });
   it("frames the chosen head shape and hat without changing the person's standing height for a hat", () => {
     const small = new Person(look({}, { headSize: "small", head: "round" }), 30, "x");
@@ -197,6 +248,43 @@ describe("diorama view", () => {
     expect(slid).toBeGreaterThan(8); expect(slid).toBeLessThan(40);
     expect(Math.sin(p.heading)).toBeLessThan(-0.95);
     finite(p.group); p.dispose();
+  });
+  it("gives a person a repeatable stride and adapts it to age and carriage", () => {
+    const styles = () => Array.from({ length: 128 }, (_, i) => generateAppearance("market", i).walkStyle);
+    const cast = styles();
+    expect(cast).toEqual(styles());
+    expect(new Set(cast)).toEqual(new Set(walkingStyles));
+    expect(walkOf(look(), 30)).toEqual(walkOf(look({}, { walkStyle: "easy" }), 30));
+    expect(walkOf(look({}, { posture: "stooped" }), 72).lift).toBeLessThan(walkOf(look(), 30).lift);
+  });
+  it("changes the stride cadence while covering the same ground", () => {
+    function travel(walkStyle: "brisk" | "loping") {
+      const p = new Person(look({}, { walkStyle, faceSeed: "same" }), 30, "walker");
+      for (let i = 0; i < 180; i++) p.update({ appearance: p.look, pose: "walk", facing: 2, frame: 0, mood: "neutral" }, i / 24, 0, 0, 0, i / 60, 1 / 60, false);
+      const { foot, pace } = p;
+      finite(p.group); p.dispose();
+      return { foot, pace };
+    }
+    const brisk = travel("brisk"), loping = travel("loping");
+    expect(brisk.pace).toBeCloseTo(loping.pace);
+    expect(brisk.foot).toBeGreaterThan(loping.foot);
+  });
+  it("fits sleeves and stance to two bodies of the same nominal build", () => {
+    function skeleton(mass: number) {
+      const p = new Person(look({}, { faceSeed: "same", posture: "hands-together", physique: { mass, strength: 50, sex: "unspecified" } }), 32, "walker");
+      const bones = (p.group.getObjectByProperty("isSkinnedMesh", true) as THREE.SkinnedMesh).skeleton.bones;
+      const dims = { shoulder: bones[ARM_L].position.x, hip: bones[LEG_L].position.x };
+      p.portrait = "still";
+      for (let i = 0; i < 45; i++) p.update({ appearance: p.look, pose: "idle", facing: 4, frame: 0, mood: "neutral" }, 0, 0, 0, 0, i / 60, 1 / 60, false);
+      const right = p.hand.getWorldPosition(new THREE.Vector3());
+      const left = bones[PALM_L].localToWorld(new THREE.Vector3(0.006, -0.05, 0.03));
+      expect(left.distanceTo(right)).toBeCloseTo(0.10, 1);
+      p.dispose();
+      return dims;
+    }
+    const lean = skeleton(12), broad = skeleton(88);
+    expect(broad.shoulder).toBeGreaterThan(lean.shoulder);
+    expect(broad.hip).toBeGreaterThan(lean.hip);
   });
   it("keeps pace over uneven frames and stops counting strides when the feet stop", () => {
     const p = new Person(look(), 30, "player"), g = new Glide(), walk = new FreeWalk(0.5, 0.5);
@@ -741,6 +829,22 @@ describe("diorama view", () => {
     }
     expect(seen.size).toBeGreaterThan(200);
   }, 60_000);
+  it("varies the roofline and split curtains across a row of Kyoto houses while reusing their meshes", () => {
+    const home = plot("eastasian-house-japanese-small-1");
+    expect(siteOf(home).site.use).toBe("artisan-household");
+    const roofs = new Set<string>(), curtains = new Set<THREE.BufferGeometry>();
+    for (let i = 0; i < 15; i++) {
+      const x = home.x + i * home.w, g = raised({ ...home, x, entrance: { x: x + 2, y: home.entrance.y } });
+      const box = new THREE.Box3().setFromObject(g);
+      roofs.add(box.max.y.toFixed(3));
+      g.traverse((mesh) => {
+        if (mesh instanceof THREE.Mesh && mesh.geometry.attributes.loose) curtains.add(mesh.geometry);
+      });
+    }
+    expect(roofs.size).toBeGreaterThan(1);
+    expect(curtains.size).toBeGreaterThan(1);
+    expect(curtains.size).toBeLessThanOrEqual(3);
+  });
   it("roofs a village without a gap, at a cost a street of them can bear", () => {
     const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0);
     for (const frame of ["house-cottage-thatch-0", "house-cottage-timber-0", "house-longhouse-0", "house-early-stone-0", "house-early-timber-0", "turf-house-norse-turf-small-0", "andes-house-cusco-small-0"]) {

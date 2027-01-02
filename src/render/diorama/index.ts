@@ -13,7 +13,7 @@ import { surfUniforms, waterTint, waterUniforms } from "./water";
 import { Stir, type Mover } from "./stir";
 import { Finds } from "./finds";
 import { garland } from "./garland";
-import { heldItem, heldLoad, type Held } from "./held";
+import { carry, heldFor, type Held } from "./held";
 import { Glide } from "./glide";
 import { Life } from "./life";
 import { Prints, Smudges } from "./prints";
@@ -34,7 +34,7 @@ import { seedOf } from "./pixels";
 import { hourLight, type Hour } from "./sky";
 import { buildRoom, INDOORS, sink, updateStand, sunbeam, windowGlass, type Room } from "./rooms";
 import { plump } from "./solids";
-import { flame, lampGlass, thing } from "./things";
+import { flame, lampGlass, modelGroup, thing } from "./things";
 import { chips, jolt, labour, sheds } from "./stirs";
 import { buildStreets } from "./streets";
 import { tramStyle } from "../../content/settlements/streets/trams";
@@ -665,10 +665,8 @@ export class Diorama {
     for (const [key, c] of this.chunks) { const [cx, cz] = key.split(",").map(Number); if (Math.hypot((cx + 0.5) * CHUNK - cam.x, (cz + 0.5) * CHUNK - cam.z) > across + CHUNK * 3) { disposeChunk(c.group); this.chunks.delete(key); } }
     for (const [id, g] of this.homes) if (g.position.distanceTo(cam) > this.span.reach * 1.5 + 24) { this.world.remove(g); this.homes.delete(id); }
   }
-  private model3d(sprite: string, model = thing(sprite, this.pixels(sprite))) {
-    const g = new THREE.Group();
-    for (const part of model) { const m = new THREE.Mesh(part.geo, part.mat); m.castShadow = !(part.mat instanceof THREE.MeshBasicMaterial); m.receiveShadow = true; g.add(m); if (part.light) g.userData.light = part.light; }
-    return g;
+  private model3d(sprite: string) {
+    return modelGroup(thing(sprite, this.pixels(sprite)));
   }
   /** `WorldScene.headOf`, in this picture. */
   private headOf = (id: string) => {
@@ -721,7 +719,7 @@ export class Diorama {
       if (!m) return;
       if (!v || m.key !== v.m.key) {
         if (v) this.world.remove(v.group, ...v.team.map((t) => t.who.group));
-        const group = this.model3d("", m.model), team = (m.team ?? []).map((t, i) => ({ who: creature(t.species, t.art, i * 7 + 3), ahead: t.ahead, side: t.side }));
+        const group = modelGroup(m.model), team = (m.team ?? []).map((t, i) => ({ who: creature(t.species, t.art, i * 7 + 3), ahead: t.ahead, side: t.side }));
         this.world.add(group, ...team.map((t) => t.who.group));
         this.movers.set(id, v = { group, name, m, team, fresh: true, x, z, flip, seen: this.tick });
       } else { v.name = name; v.m = m; v.flip = flip; }
@@ -792,7 +790,7 @@ export class Diorama {
         this.world.add(group);
         if (pos.light === "fire" && !set.light) {
           set.light = new THREE.Vector3(0, 0.7, 0);
-          const parts = flame(0.17, 0.5), f = this.model3d("", parts);
+          const parts = flame(0.17, 0.5), f = modelGroup(parts);
           f.position.y = 0.45; f.name = "flame"; group.add(f);
           group.addEventListener("removed", () => parts.forEach((p) => p.geo.dispose()));
         }
@@ -867,9 +865,9 @@ export class Diorama {
       } else if (this.mounts.has(id)) { this.world.remove(this.mounts.get(id)!.group); this.mounts.delete(id); }
       const bed = st.pillows.get(id);
       if (bed) { who.sleep(bed.x / 16 + 0.5, bed.y / 16 + (bed.upright ? 0.4 : 0.9), t); continue; }
+      carry(who, key, held);
       who.update(ride && !ride.cycle ? { ...pose, pose: "ride" } : pose, p.x, p.y, p.z, lift, t, dt, held?.bearing === "arms", id !== "player" && Math.hypot(p.x - this.hero.x, p.z - this.hero.z) < 3.4 ? this.hero : undefined, ride ? undefined : way, arc ? pos.flight ?? 0.5 : 0);
       if (who.sliding) this.scuff(p, way, t);
-      this.carry(who, key, held);
       if (who.landed) this.stroke(id, who);
       this.tread(id, who.foot, p, who.heading, { run: who.pace > 7.5, air: arc > 1.5 / 16, t });
     }
@@ -897,8 +895,7 @@ export class Diorama {
   }
   /** What they hold, as a model: an item by its id, or a prop by its sprite. Puffed up from its picture if there is neither. */
   private held(key: string): Held | undefined {
-    const [name, style] = key.split("@");
-    const own = name.startsWith("icon:") ? heldItem(name.slice(5)) : heldLoad(name, style, () => thing(name.split("+")[0], this.pixels(name.split("+")[0])));
+    const own = heldFor(key, (sprite) => this.pixels(sprite));
     if (own || this.items.has(key)) return own ?? this.items.get(key);
     const art = this.st.carried(key) as unknown as { image: HTMLCanvasElement; width: number; height: number } | undefined;
     if (!art) return undefined;
@@ -907,13 +904,6 @@ export class Diorama {
     const flat: Held = { model: [{ geo, mat: new THREE.MeshStandardMaterial({ map: paintedMap(pixels), roughness: 0.8 }) }], bearing: "fist", scale: 0.7 };
     this.items.set(key, flat);
     return flat;
-  }
-  private carry(who: Person, key: string | undefined, held: Held | undefined) {
-    if (who.held?.key === (held && key)) return;
-    if (!held) return who.take();
-    const mesh = this.model3d("", held.model);
-    mesh.scale.setScalar(held.scale ?? 1);
-    who.take(key, mesh, held.bearing);
   }
   /** The scene's own fades become an iris closing on the player. */
   private fade(dt: number) {

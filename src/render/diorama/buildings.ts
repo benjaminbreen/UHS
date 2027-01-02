@@ -24,12 +24,12 @@ function trim(limit: number) {
 const TURNS: Record<string, number> = { south: 0, east: Math.PI / 2, north: Math.PI, west: -Math.PI / 2 };
 /** The street a building faces, and its plot seen from there. */
 export function siteOf(place: Pick<Place, "sprite" | "w" | "h" | "x" | "y"> & { entrance?: { x: number; y: number } }) {
-  const m = buildingModel(place.sprite) as unknown as { wall: string; roofMaterial: string; stories?: number; label: string; height: number }, e = place.entrance,
+  const m = buildingModel(place.sprite) as unknown as { wall: string; roofMaterial: string; stories?: number; buildingFunction?: string; wealthTier?: number; label: string; height: number }, e = place.entrance,
     // One side of a court stands as it is drawn. The town sometimes moves an entrance to another side of the plot than its sprite faces; people use the entrance.
     facing = /^precinct/.test(place.sprite) ? "south" : !e ? place.sprite.match(/-(north|east|west)$/)?.[1] ?? "south" : e.y >= place.y + place.h ? "south" : e.y < place.y ? "north" : e.x >= place.x + place.w ? "east" : e.x < place.x ? "west" : "south", side = facing === "east" || facing === "west", base = /^precinct/.test(place.sprite) ? place.sprite : place.sprite.replace(/-(north|east|west)$/, "");
   const ex = e ? e.x + 0.5 - place.x - place.w / 2 : 0, ez = e ? e.y + 0.5 - place.y - place.h / 2 : 0, door = facing === "south" ? ex : facing === "north" ? -ex : facing === "east" ? -ez : ez, role = base.match(/-(row|shop|wide|tall|cottage|hut|stall|inn|hall|colonnade|midrise|office)(-|$)/)?.[1] ?? "";
   const W = side ? place.h : place.w, D = side ? place.w : place.h, storeys = m.stories ?? Math.max(1, Math.min(4, Math.round((m.height - 14) / 40)));
-  return { site: { W, D, door: Math.min(W / 2 - 0.7, Math.max(0.7 - W / 2, door)), storeys, role, family: base, wall: m.wall, roofing: m.roofMaterial, label: m.label } satisfies Site, facing, base };
+  return { site: { W, D, door: Math.min(W / 2 - 0.7, Math.max(0.7 - W / 2, door)), storeys, role, use: m.buildingFunction, wealth: m.wealthTier, family: base, wall: m.wall, roofing: m.roofMaterial, label: m.label } satisfies Site, facing, base };
 }
 /** A building's model, turned to its street, its origin at the middle of its plot. */
 export function* house(place: Pick<Place, "sprite" | "w" | "h" | "x" | "y"> & { entrance?: { x: number; y: number } }): Generator<void, THREE.Group> {

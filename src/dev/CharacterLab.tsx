@@ -1,3 +1,4 @@
+import type { CharacterStudio } from "./CharacterStudio";
 import { CharacterVillage } from "./CharacterVillage";
 import { facingView } from "../core/facing";
 import { characterShadow } from "../render/characters/shadow";
@@ -8,6 +9,7 @@ import {
   jawShapes,
   bodyShapes,
   postures,
+  walkingStyles,
   sleeveStyles,
   hemStyles,
   faceFromTraits,
@@ -89,6 +91,7 @@ export function CharacterLab({
     [direction, setDirection] = useState(4),
     [playing, setPlaying] = useState(true),
     [frame, setFrame] = useState(0);
+  const [model, setModel] = useState(false);
   const [prop, setProp] = useState("study-prop-stick-0"),
     [props, setProps] = useState(new Map<string, CarriedArt>()),
     [message, setMessage] = useState("");
@@ -98,6 +101,21 @@ export function CharacterLab({
     [locked, setLocked] = useState(false);
   const [lighting, setLighting] = useState<LightingId>("midday");
   const shadowCanvas = useRef<HTMLCanvasElement>(null);
+  const stage = useRef<HTMLDivElement>(null), studio = useRef<CharacterStudio | null>(null);
+  useEffect(() => {
+    if (!model) return;
+    let active = true;
+    void import("./CharacterStudio").then(({ CharacterStudio }) => {
+      if (active && stage.current) studio.current = new CharacterStudio(stage.current);
+    }).catch((error) => {
+      if (active) { setMessage(String(error)); setModel(false); }
+    });
+    return () => {
+      active = false;
+      studio.current?.dispose();
+      studio.current = null;
+    };
+  }, [model]);
   const hero = useRef<HTMLCanvasElement>(null),
     sheet = useRef<HTMLCanvasElement>(null),
     gallery = useRef<HTMLCanvasElement>(null),
@@ -143,6 +161,10 @@ export function CharacterLab({
       const f = playing
         ? Math.floor(time / poseTiming(pose)) % frameCount(pose)
         : frame;
+      studio.current?.draw(
+        { appearance, age: previewAge, pose, frame: f, facing: direction, prop, mood: "neutral" },
+        props.get(prop), zoom, time, playing,
+      );
       if (last !== f) {
         last = f;
         const art = props.get(prop);
@@ -218,6 +240,9 @@ export function CharacterLab({
     props,
     count,
     displayVariants,
+    model,
+    previewAge,
+    zoom,
     lighting,
   ]);
   const change = <K extends keyof CharacterAppearance>(
@@ -434,6 +459,12 @@ export function CharacterLab({
             (v) => change("posture", v as CharacterAppearance["posture"]),
           )}
           {select(
+            "3D walk",
+            appearance.walkStyle ?? "easy",
+            walkingStyles,
+            (v) => change("walkStyle", v as CharacterAppearance["walkStyle"]),
+          )}
+          {select(
             "Physique profile",
             appearance.physique?.sex ?? "unspecified",
             ["unspecified", "male", "female"],
@@ -444,6 +475,23 @@ export function CharacterLab({
                 sex: v as "male" | "female" | "unspecified",
               }),
           )}
+          <label>
+            Body mass
+            <input
+              aria-label="Body mass"
+              type="range"
+              min="0"
+              max="100"
+              value={appearance.physique?.mass ?? 50 + 21 * appearance.build}
+              onChange={(e) =>
+                change("physique", {
+                  sex: appearance.physique?.sex ?? "unspecified",
+                  strength: appearance.physique?.strength ?? 50,
+                  mass: Number(e.target.value),
+                })
+              }
+            />
+          </label>
           <label>
             Strength (appearance trait)
             <input
@@ -598,9 +646,13 @@ export function CharacterLab({
                   ? "Your character"
                   : `Variant ${String(selected + 1).padStart(2, "0")}`}
               </h2>
-              <span>1 source pixel = 1 world pixel</span>
+              <button type="button" aria-pressed={model} onClick={() => {
+                if (!model && prop === "study-prop-stick-0") setProp("");
+                setModel((on) => !on);
+              }}>{model ? "Show pixels" : "Show 3D"}</button>
             </div>
             <div className="cl-preview" style={{ backgroundColor: background }}>
+              {model ? <div className="cl-studio" ref={stage} /> : <>
               <canvas
                 className="cl-shadow"
                 ref={shadowCanvas}
@@ -624,6 +676,7 @@ export function CharacterLab({
                   height: 80 * zoom,
                 }}
               />
+              </>}
               <span className="cl-preview-label">
                 {pose} · {FACING_NAMES[direction]} · {zoom}×
               </span>
@@ -643,7 +696,7 @@ export function CharacterLab({
               >
                 Step frame
               </button>
-              {select(
+              {!model && select(
                 "Lighting",
                 lighting,
                 lightingPresets.map((p) => p.id),

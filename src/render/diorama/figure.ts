@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { CharacterAppearance } from "../../core/character";
 import { ball as sphere, block, Build, join, part, ring, tube, turned } from "./clay";
-import { against, along, blend, dyed, folded, FRAYLESS, lit, outline, plain, pleats, sheet, strand, stuffOf, warmed, type Weave, type WEAVES } from "./cloth";
+import { against, along, blend, drapeOf, dyed, folded, FRAYLESS, lit, outline, plain, pleats, sheet, strand, stuffOf, warmed, type Weave, type WEAVES } from "./cloth";
 import { beard, face, hair, headgear, masked, smooth } from "./heads";
 import { hash, seedOf, toy } from "./pixels";
 
@@ -30,10 +30,21 @@ export const FULL = new Set(["long-tunic", "robe", "dress", "open-robe", "gown",
 const bump = (x: number, at: number, wide: number) => Math.exp(-(((x - at) / wide) ** 2));
 
 export function figure(a: CharacterAppearance, age: number | undefined, id: string) {
-  const b = new Build(), w = a.wearing, years = age ?? 30, seed = seedOf(id), g = w.garment, woman = a.physique?.sex === "female", child = age !== undefined && age < 13, teen = a.growth === "teen";
+  const b = new Build(), w = a.wearing, years = age ?? 30, seed = seedOf(a.faceSeed ?? id), g = w.garment, woman = a.physique?.sex === "female", child = age !== undefined && age < 13, teen = a.growth === "teen";
   const skin = toy(a.skin, 0.93, 1.035), hairs = toy(w.hairDye ?? a.hairColor, 0.95, 1.06), body = dyed(w.color), lower = dyed(w.lowerColor ?? w.color), trim = dyed(w.trim), inner = dyed(w.innerColor, "#ddd2ba");
-  const fine = (w.quality ?? 0) > 0, mass = (a.physique?.mass ?? 45) / 100, silk = /silk|satin|brocade|velvet/.test(w.material ?? ""), cloth = CLOTH, rich = (w.quality ?? 0) > 1, poor = (w.quality ?? 0) < 0, piping = rich ? GOLD : lit(against(body, trim), 1.12), pipe = rich ? METAL : 0.25;
-  const bareTop = g === "none" || g === "loincloth", long = FULL.has(g), strapless = g === "wrap" && (w.sleeves ?? "none") === "none", wide = 1 + (a.build ?? 0) * 0.071 + (mass - 0.5) * 0.14, deep = 0.87 + (mass - 0.5) * 0.22, legs = w.leggings ?? "none";
+  const fine = (w.quality ?? 0) > 0, mass = (a.physique?.mass ?? (50 + 21 * (a.build ?? 0))) / 100, silk = /silk|satin|brocade|velvet/.test(w.material ?? ""), cloth = CLOTH, rich = (w.quality ?? 0) > 1, poor = (w.quality ?? 0) < 0, piping = rich ? GOLD : lit(against(body, trim), 1.12), pipe = rich ? METAL : 0.25;
+  const bareTop = g === "none" || g === "loincloth", long = FULL.has(g), strapless = g === "wrap" && (w.sleeves ?? "none") === "none", legs = w.leggings ?? "none";
+  // Keep cloth, limbs and joints on the same frame. Shoulder breadth, rib cage
+  // and hips vary independently even between people in the same build category.
+  const kin = a.lineage ? seedOf(a.lineage) : seed;
+  const developed = child ? 0.35 : teen ? 0.65 : 1;
+  const muscle = ((a.physique?.strength ?? 50) - 50) / 50 * developed;
+  const breadth = ((a.build ?? 0) * 0.079 + (mass - 0.5) * 0.185) * developed;
+  const wide = 1 + breadth + (hash(kin, 29) - 0.5) * 0.09 - (teen ? 0.075 : 0);
+  const deep = 0.875 + ((mass - 0.5) * 0.2 + (hash(seed, 80) - 0.5) * 0.08) * developed;
+  const limbSize = 1 + 0.48 * breadth + 0.09 * muscle;
+  const hip = (hash(kin, 73) - 0.5) * 0.028 + (a.bodyShape === "rounded" ? 0.018 : 0) - (teen ? 0.009 : 0);
+  const stance = Math.max(0.87, 1 + (wide - 1) * 0.67 + hip * 2.1);
   const pattern = (w.trimPattern && w.trimPattern !== "none" ? w.trimPattern : undefined) as (typeof WEAVES)[number] | undefined, band = (u: number, v = 1): Weave | undefined => pattern && { kind: pattern, u, v, ink: blend(against(trim, rich ? GOLD : body), trim, poor ? 0.28 : 0.06) };
   const over = blend(against(body, trim), body, 0.09), motif: Weave | undefined = ({ stripes: { kind: "stripes", u: 1, v: 4, ink: over }, plaid: { kind: "plaid", u: 10, v: 4, ink: over }, floral: { kind: "floral", u: 11, v: 4, ink: over }, "tie-dye": { kind: "swirl", u: 4, v: 3, ink: over }, stitch: { kind: "cross-stitch", u: 14, v: 5, ink: over } } as Record<string, Weave>)[w.motif ?? ""] ?? (fine && silk ? { kind: "roundel", u: 11, v: 4, ink: blend(body, rich ? GOLD : lit(body, 1.5), 0.42) } : undefined);
   const B = { HEAD, EYES, BROW_L, BROW_R, MOUTH, MAW, GLEE, HAT, HAIR };
@@ -43,9 +54,13 @@ export function figure(a: CharacterAppearance, age: number | undefined, id: stri
   // The trunk, as a surface everything else can be laid on.
   const taper = a.bodyShape === "tapered", round = a.bodyShape === "rounded";
   const cut = bareTop ? 0 : w.cut === "fitted" ? -0.018 : w.cut === "full" ? 0.021 : 0;
-  const middle = (woman ? 0.19 : 0.203) + (round ? 0.019 : taper ? -0.009 : 0) + cut;
-  const shoulder = taper ? 0.025 : round ? -0.008 : 0, belly = Math.max(0, mass - 0.5) * 0.13 + (round ? 0.016 : 0);
-  const girth = outline([[0.36, 0.19], [0.44, 0.212 + cut * 0.4], [0.53, middle], [0.62, 0.108 + middle * 0.5], [0.72, 0.222 + shoulder * 0.7], [0.79, 0.212 + shoulder], [0.845, 0.168 + shoulder], [0.885, 0.108], [0.91, 0.088]]);
+  const middle = (woman ? 0.19 : 0.203) + (round ? 0.023 : taper ? -0.017 : 0) + cut + 0.014 * (mass - 0.5);
+  const shoulder = (taper ? 0.029 : round ? -0.009 : 0) + 0.016 * muscle + (hash(seed, 28) - 0.5) * 0.024;
+  const offset = Math.min(0.074, Math.max(-0.038, (wide - 1) * 0.2 + shoulder * 0.82 + Math.max(0, middle - 0.21) * 0.34));
+  const belly = developed * (Math.max(0, mass - 0.48) * (taper ? 0.071 : 0.15) + (round ? 0.019 : 0));
+  const girth = outline([[0.36, 0.19 + hip], [0.44, 0.212 + hip + cut * 0.4], [0.53, middle],
+    [0.62, 0.105 + middle * 0.5], [0.72, 0.222 + shoulder * 0.67], [0.79, 0.212 + shoulder],
+    [0.845, 0.168 + shoulder * 0.85], [0.885, 0.108], [0.91, 0.088]]);
   const torso = (az: number, y: number, lift: number, out: V) => { const front = Math.max(0, Math.cos(az)), r = girth(y) * wide + lift; return out.set(Math.sin(az) * r, y, (Math.cos(az) * r + front * ((woman && !child ? 0.022 * bump(y, 0.72, 0.065) : 0.006 * bump(y, 0.73, 0.08)) + belly * bump(y, 0.57, 0.11))) * deep); };
   const sit = (_x: number, y: number): [number, number][] => { const t = Math.min(1, Math.max(0, (y - 0.42) / 0.16)); return [[HIPS, 1 - t], [CHEST, t]]; };
   const wrapped = (bone: number, y0: number, y1: number, lift: number, colour: THREE.Color, o: { gloss?: number; weave?: Weave; blend?: typeof sit; from?: number; to?: number } = {}) => { const from = o.from ?? -PI, to = o.to ?? PI, all = to - from > 6.2; b.add(bone, sheet(all ? 30 : 16, Math.max(1, Math.round((y0 - y1) / 0.05)), (u, v, out) => torso(from + u * (to - from), y0 + (y1 - y0) * v, lift, out), colour, { gloss: o.gloss ?? cloth, weave: o.weave, closed: all }), o.blend ?? sit); };
@@ -70,6 +85,15 @@ export function figure(a: CharacterAppearance, age: number | undefined, id: stri
   } else if (open) {
     wrapped(CHEST, 0.89, 0.46, 0.021, w.waistcoat && w.waistcoat !== "none" && w.waistcoat !== "jacket" ? dyed(w.vestColor ?? w.trim) : inner, { from: -0.36, to: 0.36, weave: w.waistcoat === "figured" ? { kind: "roundel", u: 3, v: 6, ink: GOLD } : undefined });
     for (const s of [-1, 1]) strap(CHEST, [[s * PI * 0.99, 0.888], [s * 1.7, 0.888], [s * 0.72, 0.866], [s * 0.4, 0.74], [s * 0.3, 0.6], [s * 0.36, 0.44]], 0.036, 0.019, g === "suit" ? lit(body, 0.8) : g === "coat" && !pattern ? lit(body, 0.78) : trim, { lift: 0.018, weave: band(1, 14), steps: 18, taper: 0.35 });
+    // A folded facing has a narrow shadow at the roll and a notch where it meets the collar.
+    if (g === "suit" || (g === "coat" && w.waistcoat && w.waistcoat !== "none")) for (const s of [-1, 1]) {
+      const facing = g === "suit" ? body : blend(body, trim, 0.36);
+      for (const collar of [false, true]) b.add(CHEST, sheet(4, 5, (u, v, out) => {
+        const y = collar ? 0.88 - v * (0.07 + 0.018 * u) : 0.811 - 0.21 * v - 0.046 * u * (1 - v);
+        const radius = collar ? 0.46 + 0.26 * (1 - v) + u * 0.39 : 0.46 - 0.21 * v + u * (0.48 - 0.44 * v);
+        torso(s * radius, y, 0.037 + 0.013 * Math.sin(PI * u) + (collar ? 0.007 : 0), out);
+      }, (u) => lit(facing, 0.74 + 0.48 * Math.sin(PI * u) + 0.15 * u), { gloss: silk ? 0.36 : 0.18 }));
+    }
     if (g === "coat" || g === "suit" || w.waistcoat && w.waistcoat !== "none") for (let i = 0; i < 4; i++) { const p = torso(0, 0.5 + i * 0.075, 0.028, v3()); b.add(CHEST, part(ball(8, 6), GOLD, p.toArray(), [0, 0, 0], [0.0165, 0.0165, 0.01], METAL)); }
   } else if (!bareTop && !strapless) {
     b.add(CHEST, strand(22, 5, (t, l) => { const az = t * PI * 2; l.p.set(Math.sin(az) * 0.112, 0.893 - 0.018 * Math.max(0, Math.cos(az)), Math.cos(az) * 0.104 * deep + 0.006); l.o.set(Math.sin(az), 0.5, Math.cos(az)).normalize(); l.w = 0.018; l.h = 0.013; }, pattern || !poor ? trim : lit(body, 0.84), { gloss: 0.25, closed: true, weave: band(1, 22) }));
@@ -96,13 +120,21 @@ export function figure(a: CharacterAppearance, age: number | undefined, id: stri
 
   // Below the waist.
   const hoop = w.silhouette && w.silhouette !== "none" && w.silhouette !== "empire", swathed = !!w.drape && w.drape !== "none", covered = legs !== "none";
+  const drape = drapeOf(w.material);
   let hem = 0;
+  const outer: { at?: (az: number, y: number, out: V, lift: number) => V; blend?: ReturnType<typeof skirtBlend> } = {};
   const lay = (o: { hem: number; flare: number; colour: THREE.Color; top?: number; folds?: number; deep?: number; gap?: number; lift?: number; weave?: Weave; edge?: number; plain?: boolean; follow?: number; second?: number }) => {
-    const y0 = o.top ?? 0.545, folds = o.folds ?? 10, amp = o.deep ?? 0.05, lift = o.lift ?? 0, at0 = girth(y0) * wide, waist = girth(0.46) * wide, bustle = w.silhouette === "bustle" ? 0.13 : 0, side = w.silhouette === "pannier" ? 0.16 : 0, pleat = pleats(folds, seed + (o.second ?? 0) * 7), cols = Math.min(64, folds * 5 + 4);
+    const y0 = o.top ?? 0.545, folds = Math.max(5, Math.round((o.folds ?? 10) * Math.sqrt(drape))), amp = (o.deep ?? 0.05) * drape, lift = o.lift ?? 0, at0 = girth(y0) * wide, waist = girth(0.46) * wide, bustle = w.silhouette === "bustle" ? 0.13 : 0, side = w.silhouette === "pannier" ? 0.16 : 0, pleat = pleats(folds, seed + (o.second ?? 0) * 7), cols = Math.min(64, folds * 5 + 4);
     const at = (az: number, y: number, out: V, more = 0) => {
       const t = Math.min(1, Math.max(0, (y0 - y) / (y0 - o.hem))), k = Math.min(1, t * 3), r0 = at0 + (waist - at0) * k, s = Math.max(0, t - 0.22) / 0.78, bell = hoop ? Math.sin(Math.min(1, t * 1.15) * PI / 2) : s ** 0.86;
       const r = r0 + ((o.flare + cut * 1.35) * wide - waist) * bell, h = pleat(az), f = h * amp * 1.15 * t ** 1.1 * r, z = Math.cos(az), front = Math.max(0, z);
-      return out.set(Math.sin(az) * (r + lift + more + f + side * bump(t, 0.35, 0.4)), y - 0.012 * t * h + (w.hem === "slanted" ? (1 + Math.sin(az)) * 0.043 * t * t : 0), z * (r + lift + more + f + bustle * bump(t, 0.3, 0.3) * Math.max(0, -z)) * (deep + 0.04 * t) + front * belly * bump(y, 0.52, 0.09)); };
+      // A fitted waist can be narrower than a bent knee. Leave room for the
+      // leading leg even when the wearer is thin and the cloth is cut close.
+      const ease = smooth(0.46, 0.26, y);
+      const radius = r + Math.max(0, (o.hem >= 0.18 ? 0.294 : 0.264) * stance - r) * ease;
+      const depth = r * (deep + 0.04 * t);
+      const clearance = Math.max(0, (o.hem >= 0.18 ? 0.27 : 0.242) * limbSize - depth) * ease;
+      return out.set(Math.sin(az) * (radius + lift + more + f + side * bump(t, 0.35, 0.4)), y - 0.012 * t * h + (w.hem === "slanted" ? (1 + Math.sin(az)) * 0.043 * t * t : 0), z * (depth + clearance + (lift + more + f + bustle * bump(t, 0.3, 0.3) * Math.max(0, -z)) * (deep + 0.04 * t)) + front * belly * bump(y, 0.52, 0.09)); };
     const gapAt = (v: number) => (o.gap ?? 0) * v ** 1.1, span = (u: number, v: number) => { const q = gapAt(v); return o.gap ? q + u * (PI * 2 - q * 2) : u * PI * 2 - PI; }, follow = o.follow ?? 0.72, bl = skirtBlend(0.5, o.hem, follow), edge = o.edge ?? (pattern ? 0.078 : poor ? 0.024 : long ? 0.056 : 0.034);
     const banded = !!pattern || !poor && !o.second, hemmed = banded ? against(o.colour, trim) : lit(o.colour, 0.82);
     const shade = (az: number, v: number) => lit(folded(o.colour, pleat(az), 0.34 + 0.84 * Math.min(1, v * 1.6)), 1 - 0.22 * bump(v, 0.08, 0.12) - 0.13 * smooth(0.68, 1, v));
@@ -113,10 +145,22 @@ export function figure(a: CharacterAppearance, age: number | undefined, id: stri
       const y1 = o.hem + edge; b.add(HIPS, sheet(cols, 1, (u, v, out) => { const y = y1 + (o.hem - 0.004 - y1) * v; at(span(u, (y0 - y) / (y0 - o.hem)), y, out, 0.005); }, (u) => folded(hemmed, pleat(span(u, 1)), 0.85), { gloss: 0.25, closed: !o.gap, weave: band(Math.round(o.flare * 62), Math.max(1, Math.round(edge / 0.07))) }), bl);
       for (const y of rich ? [y1, o.hem + 0.002] : [o.hem + 0.002]) b.add(HIPS, strand(cols, 5, (t, l) => { const v = (y0 - y) / (y0 - o.hem); at(span(t, v), y, l.p, 0.004); l.o.copy(l.p).setY(0).normalize(); l.w = l.h = rich ? 0.01 : 0.007; }, (t) => folded(rich ? piping : lit(hemmed, 0.86), pleat(span(t, 1)), 0.7), { gloss: pipe, closed: !o.gap }), bl);
       if (o.gap) for (const s of [-1, 1]) b.add(HIPS, strand(10, 5, (t, l) => { at(s * gapAt(t), y0 + (o.hem - y0) * t, l.p, 0.006); l.o.copy(l.p).setY(0).normalize(); l.w = 0.02; l.h = 0.009; }, hemmed, { gloss: 0.25, weave: band(1, 14) }), bl);
-      else if (crossed && !o.second) b.add(HIPS, strand(10, 5, (t, l) => { at(-0.46 + 0.3 * t, y0 + (o.hem - y0) * t, l.p, 0.006); l.o.copy(l.p).setY(0).normalize(); l.w = 0.02; l.h = 0.009; }, hemmed, { gloss: 0.25, weave: band(1, 14) }), bl);
+      else if ((crossed || g === "wrap") && !o.second) {
+        // The upper layer picks up at the waist and rolls over its selvage. Sample
+        // the same pleats and bone weights as the skirt, right down to the border.
+        const seam = (v: number) => -0.52 + (g === "wrap" ? 0.82 : 0.36) * v + 0.065 * Math.sin(v * PI);
+        b.add(HIPS, sheet(7, 10, (u, v, out) => {
+          const az = seam(v) + u * 0.72;
+          at(az, y0 + (o.hem - y0) * v, out, (0.015 + 0.006 * Math.sin(u * 2 * PI)) * (1 - u));
+        }, (u, v) => lit(shade(seam(v) + u * 0.72, v), 1 + 0.11 * (1 - u)), { gloss: cloth, weave: o.weave && { ...o.weave, u: 1 } }), bl);
+        b.add(HIPS, strand(12, 6, (t, l) => {
+          at(seam(t), y0 + (o.hem - y0) * t, l.p, 0.016); l.o.copy(l.p).setY(0).normalize();
+          l.w = poor ? 0.009 : 0.019; l.h = 0.008;
+        }, hemmed, { gloss: 0.25, weave: band(1, 9) }), bl);
+      }
       if (w.motif === "clavi" || w.motif === "laticlave") for (const s of [-1, 1]) b.add(HIPS, strand(8, 5, (t, l) => { at(s * 0.42, y0 + (y1 - y0) * t, l.p, 0.005); l.o.copy(l.p).setY(0).normalize(); l.w = w.motif === "laticlave" ? 0.034 : 0.019; l.h = 0.006; }, new THREE.Color("#7a1f52"), { gloss: cloth }), bl);
     }
-    return { at, bl, y0 };
+    if (!o.second) { outer.at = at; outer.blend = bl; }
   };
   const calf = w.hem === "calf" ? 0.1 : 0;
   if (long || swathed) {
@@ -125,7 +169,7 @@ export function figure(a: CharacterAppearance, age: number | undefined, id: stri
     if (open || w.hem === "split" && g !== "gown" && g !== "dress") { lay({ hem: hem + 0.03, flare: spec[1] * 0.88, colour: covered ? lower : inner, folds: 7, deep: 0.03, plain: true, second: 1 }); lay({ hem, flare: spec[1], colour: body, folds: spec[2], deep: spec[3], gap: 0.55, weave: motif, lift: 0.012 }); }
     else {
       // The shift under it shows at the hem of anyone who can afford two layers.
-      if (!poor && !hoop && g !== "wrap" && hem > 0.05) lay({ hem: hem - 0.024, flare: spec[1] * 0.965, colour: inner, top: 0.34, folds: spec[2], deep: spec[3], plain: true, second: 2 });
+      if (!poor && !hoop && g !== "wrap" && hem > 0.05) lay({ hem: hem - 0.024, flare: spec[1], colour: inner, top: hem + 0.065, lift: -0.024, folds: spec[2], deep: spec[3], plain: true, second: 2 });
       lay({ hem, flare: hoop ? (w.silhouette === "bustle" ? 0.42 : 0.52) : spec[1], colour: body, folds: spec[2], deep: spec[3], weave: motif && { ...motif, u: motif.u + 3, v: motif.v } });
     }
   } else if (g === "tunic" || g === "skirt" || g === "loincloth" || g === "coat" || g === "poncho" && !covered || !covered) {
@@ -140,16 +184,32 @@ export function figure(a: CharacterAppearance, age: number | undefined, id: stri
     const hide = belt === "leather" || belt === "wide", tone = hide ? new THREE.Color("#5f3a22") : belt === "cord" ? dyed("#e2c58d") : w.drape === "toga" ? body : against(body, trim), tallness = { obi: 0.085, wide: 0.055, sash: 0.05, leather: 0.036, cord: 0.016 }[belt as string] ?? 0.04;
     const lap = (y: number, h: number, lift: number, c: THREE.Color, weave?: Weave) => b.add(CHEST, strand(24, 6, (t, l) => { const az = t * PI * 2 - PI; torso(az, y, lift, l.p); l.o.set(Math.sin(az), 0, Math.cos(az)); l.w = h; l.h = 0.02; }, c, { gloss: hide ? LEATHER : silk ? 0.4 : 0.22, closed: true, weave }), sit);
     if (belt === "sash") { lap(0.565, 0.032, 0.012, tone); lap(0.525, 0.034, 0.016, lit(tone, 0.88)); const p = torso(0.32, 0.545, 0.036, v3()); b.add(CHEST, part(ball(12, 9), lit(tone, 1.08), p.toArray(), [0.2, 0.3, 0.5], [0.05, 0.042, 0.034], 0.25)); hang(0.075, long ? 0.27 : 0.2, tone, 0.029, band(1, 5)); hang(0.03, long ? 0.21 : 0.15, lit(tone, 0.86), 0.026); }
-    else if (belt === "obi") { lap(0.585, tallness, 0.014, tone, { kind: pattern ?? "roundel", u: 1, v: 14, ink: against(tone, GOLD) }); lap(0.585, 0.013, 0.034, piping); const z = -0.2 * wide * deep - 0.055; for (const s of [-1, 1]) b.add(CHEST, part(ball(12, 9), lit(tone, 1.04), [s * 0.085, 0.63, z], [0, 0, s * 0.35], [0.095, 0.062, 0.045], 0.3)); b.add(CHEST, part(ball(10, 8), lit(tone, 0.82), [0, 0.625, z - 0.02], [0, 0, 0], [0.034, 0.045, 0.04], 0.3)); }
+    else if (belt === "obi") {
+      lap(0.585, tallness, 0.014, tone, { kind: pattern ?? "roundel", u: 1, v: 14, ink: against(tone, GOLD) });
+      lap(0.585, 0.013, 0.034, piping);
+      const z = torso(PI, 0.61, 0.046, v3()).z;
+      // Loops of a single folded ribbon, with a pinched centre and a shaded lining.
+      for (const s of [-1, 1]) b.add(CHEST, sheet(16, 6, (u, v, out) => {
+        const spread = Math.sin(PI * u), t = v * 2 - 1;
+        out.set(s * (0.014 + 0.158 * spread + 0.014 * t), 0.599 + 0.039 * spread + t * (0.029 + 0.037 * spread),
+          z - 0.021 - 0.038 * Math.sin(2 * PI * u) + 0.01 * Math.cos(2 * PI * t));
+      }, (u, v) => v === 0 || v === 1 ? piping : lit(tone, 0.81 + 0.32 * Math.sin(2 * PI * u)), { gloss: 0.24, closed: true, weave: band(6, 2) }));
+      b.add(CHEST, part(block(0.072, 0.102, 0.074, 0.23), tone, [0, 0.604, z - 0.04], [0, 0, 0.12], 1, 0.24));
+    }
     else if (belt === "cord") { lap(0.555, tallness, 0.01, tone); lap(0.53, tallness * 0.9, 0.012, lit(tone, 0.85)); hang(0.05, 0.2, tone, 0.011, undefined, true); hang(0.085, 0.15, tone, 0.011, undefined, true); }
     else { lap(0.55, tallness, 0.012, tone); if (belt === "wide") for (let i = 0; i < 12; i++) if (i) b.add(CHEST, part(ball(7, 5), GOLD, torso((i / 12) * PI * 2, 0.55, 0.036, v3()).toArray(), [0, 0, 0], 0.0145, METAL)); const p = torso(0, 0.55, 0.034, v3()); b.add(CHEST, part(ring(0.2, 14), GOLD, p.toArray(), [0, 0, PI / 4], [0.029, 0.029, 0.04], METAL)); b.add(CHEST, part(block(0.036, 0.008, 0.012, 0.4), GOLD, p.toArray(), [0, 0, 0], 1, METAL)); hang(0.055, 0.13, tone, 0.021); }
   }
   if (w.apron && w.apron !== "none") {
     const leather = w.apron === "leather", c = leather ? new THREE.Color("#9a6238") : w.apron === "overalls" ? lower : new THREE.Color("#ddd3bd"), ink = w.apron === "striped" ? dyed("#4a6fae") : against(c, trim), stripe: Weave | undefined = w.apron === "striped" ? { kind: "bars", u: 9, v: 1, ink } : undefined;
-    const low = Math.max(0.15, hem + 0.076), wd = long ? 0.34 : 0.314, sitOnSkirt = skirtBlend(0.5, low, 0.66), gloss = leather ? LEATHER : CLOTH;
+    const low = Math.max(0.15, hem + 0.076), wd = long ? 0.34 : 0.314, sitOnSkirt = outer.blend ?? skirtBlend(0.5, low, 0.66), gloss = leather ? LEATHER : CLOTH;
     const fold = (u: number, v: number) => Math.cos(u * 24 + 1.2 * v) * (0.58 + 0.38 * Math.sin(11 * u + 1.2)) * (leather ? 0.32 : 1);
     const apron = (u: number, v: number, out: V, lift = 0) => {
       const h = fold(u, v), az = (u - 0.5) * (1.98 - 0.38 * v), y = 0.521 + (low - 0.521) * v + (0.014 * h + 0.036 * (u - 0.5) ** 2) * v;
+      if (outer.at) {
+        // The apron rides on the outer folds, including the wrap's raised seam.
+        outer.at(az, y, out, (crossed || strapless ? 0.041 : 0.028) + (0.005 + 0.007 * v) * h + lift);
+        return;
+      }
       const r = (0.219 + (wd - 0.219) * v ** 1.18) * wide + 0.018 + (0.006 + 0.013 * v) * h + lift;
       out.set(Math.sin(az) * r, y, Math.cos(az) * r * deep + belly * bump(y, 0.52, 0.1));
     };
@@ -203,7 +263,7 @@ export function figure(a: CharacterAppearance, age: number | undefined, id: stri
     wrapped(CHEST, 0.865, 0.47, 0.022, c, { gloss: k === "quilted" ? CLOTH : k === "cuirass" ? METAL : 0.75, weave: plate }); b.add(CHEST, part(ring(0.13, 26), k === "quilted" ? trim : GOLD, [0, 0.872, 0], [PI / 2 - 0.05, 0, 0], [0.145 * wide, 0.13, 0.16], METAL));
     if (k === "cuirass") { for (const s of [-1, 1]) { b.add(CHEST, part(ball(14, 10), c, torso(s * 0.42, 0.735, 0.006, v3()).toArray(), [0, s * 0.4, 0], [0.085, 0.058, 0.032], METAL)); strap(CHEST, [[s * 0.3, 0.82], [s * 0.8, 0.875], [s * 1.7, 0.888], [s * 2.6, 0.84]], 0.034, 0.018, lit(c, 0.92), { lift: 0.026, gloss: METAL, steps: 8 }); } for (let i = 0; i < 2; i++) for (const s of [-1, 1]) b.add(CHEST, part(ball(10, 8), c, torso(s * 0.17, 0.635 - i * 0.065, 0.014, v3()).toArray(), [0, 0, 0], [0.036, 0.03, 0.018], METAL)); }
     if (k !== "mail" && k !== "quilted") for (let i = 0; i < 16; i++) { const az = ((i + 0.5) / 16) * PI * 2, x = Math.sin(az), z = Math.cos(az); b.add(HIPS, part(block(0.062, 0.17, 0.016, 0.35), k === "lamellar" ? c : i % 2 ? "#8a4a28" : "#a35a30", [x * 0.262 * wide, 0.395, z * 0.262 * wide * deep], [-0.2 * z, az, 0], 1, LEATHER), skirtBlend(0.5, 0.29, 0.55)); if (k === "cuirass") b.add(HIPS, part(ball(7, 5), GOLD, [x * 0.292 * wide, 0.33, z * 0.292 * wide * deep], [0, 0, 0], 0.0135, METAL), skirtBlend(0.5, 0.29, 0.55)); }
-    if (k !== "mail") for (const [s, arm] of [[1, ARM_L], [-1, ARM_R]]) for (let i = 0; i < 2; i++) b.add(arm, part(ball(14, 9), i ? lit(c, 0.85) : c, [s * (0.215 + i * 0.018), 0.79 - i * 0.042, 0], [0, 0, s * -0.55], [0.1 - i * 0.006, 0.05, 0.1], k === "quilted" ? CLOTH : METAL));
+    if (k !== "mail") for (const [s, arm] of [[1, ARM_L], [-1, ARM_R]]) for (let i = 0; i < 2; i++) b.add(arm, part(ball(14, 9), i ? lit(c, 0.85) : c, [s * (0.215 + offset + i * 0.018), 0.79 - i * 0.042, 0], [0, 0, s * -0.55], [0.1 - i * 0.006, 0.05, 0.1], k === "quilted" ? CLOTH : METAL));
   }
 
   // What they carry about them.
@@ -233,7 +293,8 @@ export function figure(a: CharacterAppearance, age: number | undefined, id: stri
   const sleeves = bareTop || strapless || (w.sleeves ?? "none") === "none" ? 0 : w.sleeves === "short" ? 1 : w.sleeves === "loose" || g === "open-robe" && !child || g === "gown" ? 3 : 2, guard = w.wrist ?? "none";
   for (const [s, arm, hand, palm, leg, shin, sock] of [[1, ARM_L, HAND_L, PALM_L, LEG_L, SHIN_L, FOOT_L], [-1, ARM_R, HAND_R, PALM_R, LEG_R, SHIN_R, FOOT_R]]) {
     const gone = hurt === "empty-sleeve" && s > 0, peg = hurt === "peg" && s > 0;
-    const line = along([v3(s * 0.155 * wide, 0.836, 0), v3(s * (0.216 + shoulder) * wide, 0.775, 0), v3(s * (0.25 + (wide - 1) * 0.13), 0.65, 0), v3(s * 0.272, 0.51, 0.002)]), fold = bending(arm, hand, 0.68, 0.6), limb = (from: number, to: number, r: (t: number) => number, c: THREE.Color | ((t: number) => THREE.Color), o: { gloss?: number; weave?: Weave; steps?: number; drop?: number } = {}) => b.add(arm, strand(o.steps ?? 8, 10, (t, l) => { line(from + (to - from) * t, l.p); l.o.set(0, 0, 1); l.w = r(t) * (1 + (wide - 1) * 0.5 * (1 - t)); l.h = l.w * (1 + (o.drop ?? 0) * t); }, c, { gloss: o.gloss ?? cloth, weave: o.weave, closed: true }), fold);
+    const firstArm = b.parts.length;
+    const line = along([v3(s * 0.147, 0.836, 0), v3(s * 0.216, 0.775, 0), v3(s * 0.25, 0.65, 0), v3(s * 0.272, 0.51, 0.002)]), fold = bending(arm, hand, 0.68, 0.6), limb = (from: number, to: number, r: (t: number) => number, c: THREE.Color | ((t: number) => THREE.Color), o: { gloss?: number; weave?: Weave; steps?: number; drop?: number } = {}) => b.add(arm, strand(o.steps ?? 8, 10, (t, l) => { line(from + (to - from) * t, l.p); l.o.set(0, 0, 1); l.w = r(t) * (1 + (limbSize - 1) * (1 - t * 0.84)); l.h = l.w * (1 + (o.drop ?? 0) * t); }, c, { gloss: o.gloss ?? cloth, weave: o.weave, closed: true }), fold);
     if (sleeves < 2) limb(0, gone ? 0.56 : 1, (t) => (0.071 - t * 0.012 + 0.006 * bump(t, 0.25, 0.2)) * (gone ? Math.sqrt(Math.max(0, 1 - t ** 8)) : 1), skin, { gloss: SKIN });
     if (sleeves === 1) { limb(-0.02, 0.44, (t) => 0.082 + 0.018 * t, (t) => lit(body, 1.02 - 0.1 * t), { weave: motif && { ...motif, u: 4, v: 1.5 } }); limb(0.38, 0.45, () => 0.099, pattern || !poor ? trim : lit(body, 0.82), { gloss: 0.25, steps: 2, weave: band(11) }); }
     if (sleeves > 1) {
@@ -250,17 +311,30 @@ export function figure(a: CharacterAppearance, age: number | undefined, id: stri
     if (hurt === "arm" && s > 0) { limb(0.2, 0.44, (t) => 0.099 + 0.004 * Math.cos(t * 19), linen, { steps: 9, gloss: CLOTH }); b.add(arm, part(ball(9, 6), blood, [0.318, 0.728, 0.03], [0, 0.9, 0.3], [0.024, 0.03, 0.012], CLOTH)); }
     if (hurt === "sling" && s > 0) limb(0.44, 0.99, (t) => (sleeves === 3 ? 0.142 : 0.104) + 0.022 * Math.sin(t * PI), (t) => lit(linen, 0.94 + 0.08 * Math.cos(t * 14)), { steps: 9, gloss: CLOTH, drop: 0.12 });
     if (hurt === "leper" || hurt === "hand" && s < 0) { b.add(palm, part(ball(14, 10), linen, [s * 0.281, 0.448, 0.004], [0, 0, s * 0.1], [0.075, 0.083, 0.08], CLOTH)); for (let i = 0; i < 3; i++) b.add(palm, part(ring(0.16, 16), lit(linen, i % 2 ? 0.9 : 1), [s * 0.28, 0.42 + i * 0.034, 0.004], [PI / 2 + (i - 1) * 0.3, 0, s * 0.1], [0.07, 0.074, 0.1], CLOTH)); }
-    else if (!gone) { b.add(palm, part(ball(14, 10), skin, [s * 0.281, 0.455, 0.004], [0, 0, s * 0.1], [0.066, 0.076, 0.07], SKIN)); b.add(palm, part(ball(9, 7), skin, [s * 0.246, 0.468, 0.06], [0.5, 0, s * 0.3], [0.026, 0.046, 0.027], SKIN)); for (let i = -1; i <= 1; i++) b.add(palm, part(ball(8, 6), blend(skin, "#c8543a", 0.06), [s * 0.285, 0.402, i * 0.036 + 0.004], [0, 0, 0], [0.036, 0.03, 0.022], SKIN)); }
+    else if (!gone) {
+      // Four curled fingertips, the short one slightly inset. Keep the grip
+      // against the same palm joint for tools, handles and a carried baby.
+      b.add(palm, part(ball(14, 10), skin, [s * 0.28, 0.46, 0.002], [0, 0, s * 0.1], [0.056, 0.068, 0.071], SKIN));
+      const blush = blend(skin, "#bb4e37", 0.095);
+      for (let i = 0; i < 4; i++) {
+        const z = 0.052 - i * 0.032, y = 0.419 + (i === 3 ? 0.011 : i === 1 ? -0.004 : 0);
+        b.add(palm, part(ball(8, 6), blush, [s * 0.293, y, z], [-0.06, 0, -s * 0.54], [0.033, 0.042, 0.019], SKIN));
+      }
+      b.add(palm, part(ball(9, 7), skin, [s * 0.244, 0.459, 0.058], [0.58, 0, s * 0.21], [0.027, 0.048, 0.026], SKIN));
+    }
+    for (let i = firstArm; i < b.parts.length; i++) b.parts[i].translate(s * offset, 0, 0);
 
-    const loose = legs === "wide" || legs === "sarong", x = s * 0.098 * wide, bl = bending(leg, shin, 0.27, 0.185), shoe = w.footwear ?? "none", boots = shoe === "boots", bareLeg = legs === "none" || legs === "sarong" && long;
-    const pants = legs === "jeans" ? dyed("#3f63a0") : lower, tubeLeg = (y0: number, y1: number, r: (t: number) => number, c: THREE.Color | ((u: number, v: number) => THREE.Color), o: { gloss?: number; weave?: Weave } = {}) => b.add(leg, sheet(14, 7, (u, v, out) => { const az = u * PI * 2, q = r(v); out.set(x + Math.sin(az) * q, y0 + (y1 - y0) * v, Math.cos(az) * q); }, c, { gloss: o.gloss ?? CLOTH, closed: true, weave: o.weave }), bl);
+    const loose = legs === "wide" || legs === "sarong", x = s * 0.098 * stance, bl = bending(leg, shin, 0.27, 0.185), shoe = w.footwear ?? "none", boots = shoe === "boots", bareLeg = legs === "none" || legs === "sarong" && long;
+    const pants = legs === "jeans" ? dyed("#3f63a0") : lower, tubeLeg = (y0: number, y1: number, r: (t: number) => number, c: THREE.Color | ((u: number, v: number) => THREE.Color), o: { gloss?: number; weave?: Weave } = {}) => b.add(leg, sheet(14, 7, (u, v, out) => { const az = u * PI * 2, y = y0 + (y1 - y0) * v;
+      const muscleTone = 1 + (limbSize - 1) * smooth(0.065, 0.3, y) - (g === "tunic" ? 0.12 * smooth(0.16, 0.28, y) : 0);
+      const q = r(v) * muscleTone * (1 + 0.074 * bump(y, 0.17, 0.036) - 0.052 * bump(y, 0.222, 0.02)); out.set(x + Math.sin(az) * q, y0 + (y1 - y0) * v, Math.cos(az) * q); }, c, { gloss: o.gloss ?? CLOTH, closed: true, weave: o.weave }), bl);
     tubeLeg(0.36, peg ? 0.2 : 0.06, (t) => 0.078 - 0.018 * t, bareLeg || legs === "shorts" || legs === "breeches" ? (legs === "breeches" ? new THREE.Color("#f7f0e2") : skin) : pants, { gloss: bareLeg ? SKIN : CLOTH, weave: legs === "fishnet" ? { kind: "diamond", u: 5, v: 9, ink: new THREE.Color("#2a2430") } : undefined });
     if (!bareLeg && legs !== "hose" && legs !== "fishnet") {
       const end = peg || legs === "shorts" ? 0.22 : legs === "breeches" ? 0.185 : loose ? 0.1 : boots ? 0.17 : 0.075, r = (t: number) => (loose ? 0.1 + 0.05 * Math.sin(t * 2.5) - 0.012 * t : legs === "breeches" ? 0.092 + 0.02 * Math.sin(t * 3) : 0.09 - 0.006 * t);
       tubeLeg(0.4, end, r, (u, v) => folded(pants, Math.cos(u * PI * 10 + v * 3) * 0.7 + 0.5 * Math.cos(v * 26) * bump(v, 0.7, 0.3), 0.6)); if (legs !== "wrapped") b.add(shin, part(ring(0.16, 16), loose || legs === "breeches" ? trim : lit(pants, 0.8), [x, end + 0.006, 0], [PI / 2, 0, 0], [r(1) * 1.0, r(1) * 1.0, 0.11], 0.25));
       if (legs === "wrapped" && !peg) b.add(leg, strand(34, 5, (t, l) => { const az = t * PI * 9; l.p.set(x + Math.sin(az) * 0.082, 0.27 - t * 0.19, Math.cos(az) * 0.082); l.o.set(Math.sin(az), 0, Math.cos(az)); l.w = 0.0135; l.h = 0.01; }, blend(pants, "#f0e0bc", 0.6), { gloss: CLOTH }), bl);
     }
-    const wood = new THREE.Color("#c79a5c"), leather = { sandals: "#a5713e", clogs: "#dbad66", geta: "#c79a5c", paduka: "#b98a52", sneakers: "#f6f4ee", moccasins: "#c08a50" }[shoe as string] ?? "#6a3f28", upper = shoe === "slippers" ? trim : new THREE.Color(leather), sole = lit(upper, 0.5), fx = s * 0.1 * wide, bareFoot = /^(none|sandals|geta|paduka)$/.test(shoe), toe = shoe === "slippers" ? 0.04 : 0;
+    const wood = new THREE.Color("#c79a5c"), leather = { sandals: "#a5713e", clogs: "#dbad66", geta: "#c79a5c", paduka: "#b98a52", sneakers: "#f6f4ee", moccasins: "#c08a50" }[shoe as string] ?? "#6a3f28", upper = shoe === "slippers" ? trim : new THREE.Color(leather), sole = lit(upper, 0.5), fx = s * 0.1 * stance, bareFoot = /^(none|sandals|geta|paduka)$/.test(shoe), toe = shoe === "slippers" ? 0.04 : 0;
     const foot = (g2: THREE.BufferGeometry, c: THREE.Color | string, at: [number, number, number], size: number | [number, number, number], gloss: number, turn: [number, number, number] = [0, 0, 0]) => peg || b.add(sock, part(g2, c, [fx + at[0], at[1], at[2]], [turn[0], s * 0.12 + turn[1], turn[2]], size, gloss));
     if (bareFoot) { foot(ball(14, 9), skin, [0, 0.058, 0.04], [0.074, 0.05, 0.125], SKIN); for (let i = 0; i < 3; i++) foot(ball(7, 5), skin, [(i - 1) * 0.034, 0.043, 0.155], [0.022, 0.022, 0.024], SKIN); }
     else { foot(ball(16, 10), upper, [0, 0.066, 0.045], [0.09, 0.062, 0.142 + toe * 0.4], shoe === "moccasins" ? 0.2 : LEATHER); if (toe) foot(ball(9, 7), upper, [0, 0.092, 0.195], [0.03, 0.036, 0.034], 0.35); }
@@ -283,6 +357,7 @@ export function figure(a: CharacterAppearance, age: number | undefined, id: stri
     else { b.add(HEAD, sheet(28, 5, (u, v, out) => { const az = u * PI * 2, r = 0.16 + 0.15 * (1 - v) ** 0.7; out.set(Math.sin(az) * r, y + 0.19 - v * 0.17, Math.cos(az) * r); }, dyed("#d2a35a"), { gloss: 0.15, closed: true, weave: { kind: "strip", u: 20, v: 5, ink: dyed("#a8752f") } })); for (let i = 0; i < 12; i++) { const t = i * 2.4, r = Math.sqrt(i / 12) * 0.22; b.add(HEAD, part(ball(10, 8), [dyed("#e05a2c"), dyed("#e8a93a"), dyed("#8fb53c")][i % 3], [Math.sin(t) * r, y + 0.2 + (1 - i / 12) * 0.06, Math.cos(t) * r], [0, 0, 0], 0.074, 0.7)); } }
   }
   plain(b.parts, stuffOf(w.material), poor ? 0.85 : fine ? 0 : 0.3); warmed(b.parts, 0, 0.8);
-  const scale = (child ? 0.62 + Math.min(12, age!) * 0.018 : teen ? 0.9 : 1) * (1.265 + (a.height ?? 0) * 0.045 + (woman ? -0.02 : 0.02)) * (0.985 + hash(seed, 3) * 0.03);
-  return { geo: join(b.parts), scale, skin, hair: hairs };
+  const stature = 1.265 + (child ? -0.08 : (a.height ?? 0) * 0.081) + (woman ? -0.02 : 0.02);
+  const scale = (child ? 0.62 + Math.max(0, Math.min(12, years)) * 0.018 : teen ? 0.9 : 1) * stature * (0.974 + hash(seed, 3) * 0.052);
+  return { geo: join(b.parts), scale, skin, hair: hairs, offset, stance };
 }
