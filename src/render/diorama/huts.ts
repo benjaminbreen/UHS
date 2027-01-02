@@ -16,13 +16,13 @@ function drum(w: Works, R: number, h: number, finish: Finish, tone: string, flat
 const brow = (R: number, x = 0, W = 1.2) => { const z = Math.sqrt(Math.max(0.01, R * R - x * x)) - 0.05; return new Face(v(x - W / 2, 0, z), v(x + W / 2, 0, z), 0, 2); };
 const crossed = (w: Works, R: number, y: number, H: number, n: number, c: string, out = 0.3, flat = 1) => { for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + w.r(i, 3) * 0.2; w.rod(v(Math.cos(a) * R, y, Math.sin(a) * R * flat), v(-Math.cos(a) * out, y + H * (1 + out * 0.5), -Math.sin(a) * out * flat), 0.035, c, { sides: 5, end: 0.022 }); } };
 function rondavel(w: Works, t: Site, o: { wall: Finish; tone: string; bands?: [number, number, string][]; h?: number; pitch?: number; over?: number; posts?: boolean; courses?: number; top?: string; tones?: string[]; plinth?: string; door?: "plank" | "curtain" | "open"; cloth?: string }) {
-  const R = Math.min(t.W, t.D * 1.2) / 2 - 0.62, flat = Math.min(1, (t.D / 2 - 0.5) / R), h = o.h ?? 1.95, over = o.over ?? 0.5, H = (o.pitch ?? 0.98) * R + 0.2;
+  const R = Math.min(t.W, t.D * 1.2) / 2 - 0.62, flat = Math.min(1, (t.D / 2 - 0.5) / R), h = o.h ?? 1.88 + w.r(22) * 0.16, over = o.over ?? 0.5, H = (o.pitch ?? 0.98) * R * (0.92 + w.r(23) * 0.16) + 0.2;
   if (o.plinth) { w.add(part(tube(1, 1.03, 34), dim(o.plinth, 0.8), [0, 0.1, 0], [0, 0, 0], [R + 0.28, 0.26, (R + 0.28) * flat], 0.12, o.plinth)); }
   drum(w, R, h, o.wall, o.tone, flat, o.bands ?? []);
   door3(w, brow(R * flat + 0.02), 0.6, 0.12, o.door ?? "plank", { frame: WOOD, leaf: "#8a6242" }, { W: 0.86, H: 1.55, cloth: o.cloth });
   if (o.posts) for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2 + 0.22; if (Math.abs(Math.sin(a) - 1) < 0.05) continue; w.rod(v(Math.cos(a) * (R + over - 0.12), 0, Math.sin(a) * (R + over - 0.12) * flat), v(Math.cos(a) * (R + over - 0.12), h - 0.1, Math.sin(a) * (R + over - 0.12) * flat), 0.055, WOOD, { sides: 7 }); }
   // Steep and full, falling in courses, with a tight knot of straw at the peak.
-  dome(w, 0, h - 0.2, 0, R + over, H + 0.35, { finish: "thatch", tones: o.tones ?? STRAWS, line: (q) => (1 - q) ** 0.94 + 0.035, flat, rows: 22, courses: o.courses ?? 5, lip: 0.34 });
+  dome(w, 0, h - 0.2, 0, R + over, H + 0.35, { finish: "thatch", tones: o.tones ?? STRAWS, line: (q) => (1 - q) ** 0.94 + 0.035, flat, rows: 22, courses: o.courses ?? (w.r(26) > 0.55 ? 5 : 4), lip: 0.34 });
   const top = h + H + 0.1; w.add(part(ball(12, 9), STRAW[2], [0, top, 0], [0, 0, 0], [0.24, 0.26, 0.24], 0.1, STRAW[1])); w.rod(v(0, top, 0), v(0, top + 0.42, 0), 0.05, o.top ?? WOOD, { end: 0.02 }); for (const y of [top - 0.12, top + 0.1]) w.add(part(ring(0.2, 12), "#7a5a34", [0, y, 0], [Math.PI / 2, 0, 0], 0.2, 0.1));
 }
 /** A felt tent on a lattice: low wall, shallow crown, ropes and a painted door. */
@@ -37,11 +37,51 @@ function ger(w: Works, t: Site, o: { felt: string; trim: string; door: string; b
 }
 /** Hides or bark laid over a cone of poles whose ends stand out at the top. */
 function cone3(w: Works, t: Site, o: { finish: Finish; tones: string[]; bands?: string[]; h?: number; poles?: number; door?: string }) {
-  const R = Math.min(t.W, t.D) / 2 - 0.2, H = o.h ?? R * 2.05, s = w.sheet(o.finish), rows = 9, n = 28;
-  s.net(n, rows, (i, j) => { const q = j / rows, a = -(i / n) * Math.PI * 2, r = R * (1 - q * 0.93) * (1 + Math.cos(a * 9) * 0.018), band = o.bands && (j < 1 ? o.bands[0] : j > rows - 2 ? o.bands[1] ?? o.bands[0] : undefined); return { p: v(Math.cos(a) * r, H * q, Math.sin(a) * r), uv: [(i / n) * R * 6.28 * (1 - q * 0.5), q * H], c: C(band ?? o.tones[(i >> 2) % o.tones.length]).multiplyScalar((j ? 1 : 0.7) * (0.94 + q * 0.1)) }; });
-  crossed(w, R * 0.08, H * 0.98, H * 0.2, o.poles ?? 9, WOOD, R * 0.24);
-  const f = new Face(v(-0.5, 0, R * 0.93), v(0.5, 0, R * 0.93), 0, 1.4), lean = Math.atan2(R * 0.93, H); w.add(f.pin(part(new THREE.CircleGeometry(1, 3, Math.PI / 2 + 0).toNonIndexed(), "#1c1a22", [0, 0.5, 0], [0, 0, 0], [0.42, 0.95, 1]).rotateX(-lean), 0.5, 0.03, 0.04)); for (const e of [-1, 1]) w.add(f.pin(part(block(0.34, 1.35, 0.04, 0.3), o.door ?? dim(o.tones[0], 0.8), [e * 0.4, 0.62, 0.05], [0, 0, e * 0.27], 1, 0.1).rotateX(-lean), 0.5, 0.03, 0.05));
-  if (o.bands) for (let i = 0; i < 7; i++) { const a = 0.35 + (i / 7) * 5.6, q = 0.36; w.add(part(ball(9, 6), o.bands[i % o.bands.length], [Math.sin(a) * R * (1 - q * 0.93) * 1.01, H * q, Math.cos(a) * R * (1 - q * 0.93) * 1.01], [0, a, 0], [0.16, 0.16, 0.03], 0.1)); }
+  const R = Math.min(t.W, t.D) / 2 - 0.2, H = (o.h ?? R * 2.05) * (0.94 + w.r(92) * 0.12), s = w.sheet(o.finish);
+  const rows = 12, n = 56, door = Math.min(0.48, R * 0.41), head = Math.min(H * 0.5, 1.35), gap = Math.asin(door / R);
+  const angle = Math.atan2(t.door, t.D / 2), warm = w.r(96) * 0.2, tones = o.tones.map(c => dim(c, 0.91 + warm));
+  const hem = (q: number) => gap * Math.max(0, 1 - (q * H / head) ** 2.5);
+  const point = (u: number, q: number, edge = 0) => {
+    const a = angle + hem(q) + u * (Math.PI * 2 - 2 * hem(q)), crease = Math.cos(u * Math.PI * 28);
+    const r = R * (1 - q * 0.93) * (1 + crease * 0.024) - 0.048 * Math.sin(q * Math.PI) + edge;
+    return v(Math.sin(a) * r, H * q, Math.cos(a) * r);
+  };
+  const at = (j: number) => j <= 5 ? j * head / (5 * H) : head / H + (j - 5) / (rows - 5) * (1 - head / H);
+  s.net(n, rows, (i, j) => {
+    const q = at(j), band = o.bands && (j === 0 ? o.bands[0] : j > rows - 2 ? o.bands[1] : undefined);
+    const p = point(i / n, q), fold = i % 4 === 0 ? 0.83 : 1, foot = j === 0 ? 0.54 : j === 1 ? 0.87 : 1;
+    return { p, uv: [(i / n) * R * 4.2, q * H], c: (band ? C(band) : tones[((i % n) >> 2) % tones.length].clone()).multiplyScalar(fold * foot * (1 + 0.08 * q)) };
+  });
+  // A recessed opening between the two rolled edges, laced shut above the entrance.
+  s.net(4, 5, (i, j) => {
+    const q = at(j), p = point(1, q).lerp(point(0, q), i / 4);
+    p.x -= Math.sin(angle) * 0.16 * Math.sin(i * Math.PI / 4);
+    p.z -= Math.cos(angle) * 0.16 * Math.sin(i * Math.PI / 4);
+    return { p, uv: [i / 4, q * H], c: C("#241b1d").lerp(C("#75422c"), (1 - j / 5) * Math.sin(i * Math.PI / 4)) };
+  });
+  for (const e of [0, 1]) {
+    const c = tones[e % tones.length];
+    s.net(4, 5, (i, j) => {
+      const a = i * Math.PI / 4, b = Math.sin(a);
+      const p = point(e + (i / 4 - e) * (0.05 - j * 0.005), at(j), 0.02 + 0.08 * b);
+      return { p, uv: [0.08 * i, at(j) * H], c: c.clone().multiplyScalar((0.68 + 0.53 * b) * (j ? 1 : 0.65)) };
+    });
+  }
+  for (let j = 5; j < rows; j++) {
+    const q = at(j);
+    w.rod(point(0, q, 0.01), point(0, at(j + 1), 0.01), 0.023, "#6c4632", { sides: 5 });
+    w.rod(point(0.988, q, 0.024), point(0.012, q, 0.024), 0.016, "#e0bf8e", { sides: 5 });
+  }
+  for (let i = 1; i < 11; i++) {
+    const p = point((i + w.r(i, 98) * 0.4) / 11, 0, 0.035), k = 0.075 + w.r(i, 99) * 0.068;
+    w.add(part(ball(7, 5), "#827368", [p.x, k * 0.34, p.z], [0.14, i * 2.4, 0.12], [k, k * 0.68, k * 1.36], 0.13, "#ad9782"));
+  }
+  crossed(w, R * 0.08, H * 0.98, H * 0.16, o.poles ?? 8, WOOD, R * 0.2);
+  w.add(part(ring(0.22, 12), "#6f432c", [0, H, 0], [Math.PI / 2, 0, 0], R * 0.079, 0.18));
+  if (o.bands) for (let i = 0; i < 7; i++) {
+    const u = (i + 0.5) / 7, p = point(u, 0.36, 0.018);
+    w.add(part(ball(9, 6), o.bands[i % o.bands.length], p.toArray(), [-Math.atan2(R, H), angle + u * Math.PI * 2, 0], [0.16, 0.16, 0.035], 0.1));
+  }
 }
 /** Cloth slung low on poles and staked out with ropes. */
 function awninged(w: Works, t: Site, tones: string[], tall: number, open = true) {
@@ -60,6 +100,49 @@ function barrel(w: Works, t: Site, o: { finish: Finish; tones: string[]; h: numb
   if (o.vents) for (let i = 0, n = Math.max(1, Math.round(W / 3.2)); i < n; i++) { const x = ((i + 0.5) / n - 0.5) * W; w.box(0.6, 0.06, 0.5, x, o.h + 0.02, 0, "#2a2024"); w.box(0.66, 0.05, 0.6, x, o.h + 0.2, 0.05, WOOD, { rot: [0.3, 0, 0] }); }
   door3(w, new Face(v(t.door - 0.6, 0, D / 2 - 0.02), v(t.door + 0.6, 0, D / 2 - 0.02), 0, 2), 0.6, 0.02, o.door ?? "plank", { frame: WOOD, leaf: "#8a6242" }, { W: 0.9, H: Math.min(1.5, o.h * 0.8) });
 }
+/** Bent poles with a projecting hood over the opening. The fibre bindings follow the pitch of each house. */
+function shelter(w: Works, t: Site) {
+  const R = Math.min(t.W, t.D) / 2 - 0.22, bark = /algon|bark/.test(t.family), mat = /khoi|fulani/.test(t.family);
+  const H = R * ((bark ? 1.01 : 0.91) + 0.105 * w.r(51)), finish = bark ? "planks" : mat ? "reed" : "thatch";
+  const tones = bark ? ["#b59a78", "#a08463", "#c4aa86"] : mat ? ["#c9ab6e", "#b8985a", "#d6bb82"] :
+    w.pick([["#d7b574", "#b58f51", "#f0d089"], ["#c8ad6b", "#a58546", "#e3c785"], ["#c9ae71", "#ae9054", "#ccbb84"]], 2);
+  const courses = mat || bark ? 0 : w.r(54) < 0.5 ? 3 : 4;
+  dome(w, 0, 0, 0, R, H, { finish, tones, line: round, rows: 16, courses });
+  const lash = "#77462b", reed = "#c19058";
+  for (const q of courses ? [(1.42 / courses), (courses - 0.59) / courses] : [0.28, 0.62]) {
+    const r = R * round(q) + (courses ? 0.075 : 0.03);
+    w.add(part(ring(0.029 / r, 36), lash, [0, H * q, 0], [Math.PI / 2, 0, 0], r, 0.1, reed));
+  }
+  if (courses) {
+    w.add(part(ball(12, 6), tones[1], [0, H, 0], [0, 0, 0], [0.225, 0.12, 0.225], 0.12, tones[2]));
+    for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3;
+      w.rod(v(0, H, 0), v(Math.cos(a) * 0.13, H + 0.16 + 0.07 * w.r(i), Math.sin(a) * 0.13), 0.055, tones[0], { sides: 5, end: 0.027 });
+    }
+    w.add(part(ring(0.18, 12), lash, [0, H + 0.105, 0], [Math.PI / 2, 0, 0], 0.126, 0.16));
+  }
+  const angle = Math.atan2(t.door, t.D / 2), front = R + 0.14, rise = Math.min(0.59, H * 0.31), width = Math.min(0.5, R * 0.38);
+  const point = (x: number, y: number, z: number) => v(x * Math.cos(angle) + z * Math.sin(angle), y, z * Math.cos(angle) - x * Math.sin(angle));
+  const s = w.sheet(finish), arch = (i: number, d: number) => {
+    const a = Math.PI * Math.min(1, Math.max(0, (i - 1) / 10)), x = width * Math.cos(a), y = i === 0 || i === 12 ? 0 : rise + width * Math.sin(a);
+    return point(x, y, front - d);
+  };
+  // The arched reed tunnel runs back into the thatch. Its inside falls away in warm shade.
+  s.net(12, 3, (i, j) => ({
+    p: arch(i, [0, 0.075, 0.32, R * 0.69][j]), uv: [0.21 * i, j * 0.27],
+    c: dim(tones[i % 3], [0.8, 1.1, 0.95, 0.42][j]),
+  }), true);
+  s.net(10, 4, (i, j) => {
+    const p = arch(i + 1, 0.052);
+    p.y *= j / 4;
+    return { p, uv: [i / 10, j / 4], c: C("#221722").lerp(C("#a46239"), (1 - j / 4) ** 3 * 0.88) };
+  }, true);
+  for (let i = 0; i < 12; i++) w.rod(arch(i, 0), arch(i + 1, 0), 0.046, i % 2 ? reed : "#ac743d", { sides: 7 });
+  for (const x of [-width, width]) for (const y of [0.075, rise, rise + 0.055]) {
+    const p = point(x, y, front);
+    w.add(part(ring(0.25, 9), y === rise ? lash : "#e3bf88", p.toArray(), [Math.PI / 2, 0, 0], 0.057, 0.09));
+  }
+}
 type Hut = (w: Works, t: Site) => void;
 /** Dwellings that are round, tented or otherwise all roof. First match wins. */
 export const HUTS: [RegExp, Hut][] = [
@@ -73,7 +156,7 @@ export const HUTS: [RegExp, Hut][] = [
   [/pastoral-tent-(sami|nenets|evenki|plains)|camp-cone|house-tent/, (w, t) => cone3(w, t, /plains/.test(t.family) ? { finish: "cloth", tones: ["#f3e6ca", "#ecdcba"], bands: ["#b5402c", "#2f5f8a", "#d9a03a"], poles: 13, h: 3.6 } : /evenki/.test(t.family) ? { finish: "planks", tones: ["#d9cbb0", "#c4b394"], h: 3 } : /sami/.test(t.family) ? { finish: "cloth", tones: ["#cdbb9a", "#bca985"], h: 2.8 } : { finish: "cloth", tones: ["#b79a74", "#a68964", "#c4a983"], h: 3.1 })],
   [/pastoral-tent-tuareg|camp-(leather|goat|canvas)/, (w, t) => awninged(w, t, /canvas/.test(t.family) ? ["#efe6d2", "#e4d8be"] : /goat/.test(t.family) ? ["#3a3230", "#4a403c"] : ["#a9643a", "#b8744a", "#9a5630"], 1.75)],
   [/black-tent/, (w, t) => awninged(w, t, /tibet/.test(t.family) ? ["#2f2a2c", "#3a3436"] : ["#3a302c", "#46382f", "#efe2c4", "#3a302c"], 1.95)],
-  [/pastoral-tent-fulani|camp-(dome|brush)|house-dome|forager-shelter-(san|khoi|great|algon|aboriginal|forager)/, (w, t) => { const R = Math.min(t.W, t.D) / 2 - 0.2, bark = /algon|bark/.test(t.family), mat = /khoi|fulani/.test(t.family); dome(w, 0, 0, 0, R, R * (bark ? 1.05 : 0.95), { finish: bark ? "planks" : mat ? "reed" : "thatch", tones: bark ? ["#b59a78", "#a08463", "#c4aa86"] : mat ? ["#c9ab6e", "#b8985a", "#d6bb82"] : ["#a99a5e", "#8f8a4e", "#b8a86c"], line: round, rows: 10 }); crossed(w, R * 1.01, 0, R * 0.9, 9, WOOD, 0); for (const q of [0.3, 0.62]) w.add(part(ring(0.018, 32), WOOD, [0, R * q, 0], [Math.PI / 2, 0, 0], R * round(q) + 0.04, 0.1)); w.add(brow(R * 0.99).pin(part(ball(14, 9), "#1c1a22", [0, 0.32, 0], [0, 0, 0], [0.42, 0.55, 0.12]), 0.6, 0)); }],
+  [/pastoral-tent-fulani|camp-(dome|brush)|house-dome|forager-shelter-(san|khoi|great|algon|aboriginal|forager)/, shelter],
   [/inuit-snow/, (w, t) => { const R = Math.min(t.W, t.D) / 2 - 0.25; for (let j = 0; j < 7; j++) { const q0 = j / 7, r = R * round(q0 + 0.05), n = Math.max(5, Math.round((r * 6.28) / 0.46)); for (let i = 0; i < n; i++) { const a = ((i + (j % 2) * 0.5) / n) * Math.PI * 2; w.box((r * 6.28) / n * 0.97, R / 6.2, 0.2, Math.sin(a) * r, R * (q0 + 0.07), Math.cos(a) * r, "#a9c4dc", { top: "#eef6fd", rot: [-(q0 * 1.1), a, 0], round: 0.3 }); } } w.add(part(ball(16, 10), "#c4d8ea", [0, 0, 0], [0, 0, 0], [R * 0.96, R * 0.98, R * 0.96], 0.2, "#f1f8ff")); for (let i = 0; i < 3; i++) w.add(part(ring(0.2, 18), i % 2 ? "#d3e3f1" : "#c4d8ea", [0, 0.26, R * 0.92 + i * 0.22], [0, 0, 0], [0.5, 0.56, 0.6], 0.25, "#f1f8ff")); w.add(part(ball(12, 8), "#22303f", [0, 0.2, R + 0.44], [0, 0, 0], [0.38, 0.42, 0.06])); }],
   [/inuit-sod|house-pit|enkang/, (w, t) => { const R = t.W / 2 - 0.3, k = (t.D / 2 - 0.25) / R, dung = /enkang/.test(t.family); dome(w, 0, 0, 0, R, dung ? 1.55 : 1.5, { finish: "mud", tones: dung ? ["#a98058", "#9a7250", "#b98f66"] : TURF, line: (q) => (1 - q ** 3.2) ** 0.5, flat: k, rows: 10 }); door3(w, brow(R * k * 0.98), 0.6, 0, dung ? "open" : "hide", { frame: WOOD }, { W: 0.76, H: 1.15, cloth: "#7a5a40" }); if (!dung) for (const x of [-0.72, 0.72]) w.add(part(ball(9, 7), "#8d877a", [x, 0.2, R * k * 0.95], [0, 0, 0], [0.26, 0.3, 0.22], 0.12, "#b0a99a")); else for (let i = 0; i < 9; i++) w.rod(v(Math.cos(i * 0.7) * R, 0, Math.sin(i * 0.7) * R * k), v(Math.cos(i * 0.7) * R * 0.98, 0.9, Math.sin(i * 0.7) * R * k * 0.98), 0.03, WOOD, { sides: 5 }); }],
   [/iroquoian/, (w, t) => barrel(w, t, { finish: "planks", tones: ["#a98a66", "#98795a", "#b99a76"], h: 2.5, hoops: "#7a5a3c", vents: true })],

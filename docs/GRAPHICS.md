@@ -135,9 +135,9 @@ routes and mounted travel.
 | `shores.ts` | Shells, weed, shingle and sea ice along the water, by climate |
 | `swatch.ts` | Turf, earth, setts, stone, straw, boards, plaster and wool, painted by the GPU at start |
 | `leaves.ts`, `flora.ts` | Leaf and bough shapes, and `SPECIES`: a form for every plant the world names |
-| `cover.ts` | What grows between those plants, by ecology and colourway |
+| `cover.ts` | Wildflowers from the gathering system's species and bloom locations, plus understory by ecology, moisture, season and shade |
 | `streets.ts`, `pavings.ts` | Roads: how deep a carriageway is sunk, kerbs, quay walls, gutters, paint, lids, tram and railway track, wires, platforms; and `BODIES`, a surface for every `StreetMaterial` |
-| `garland.ts` | Creepers, moss, pots and wall-foot flowers on any building, by ecology, season and year. It finds the walls and roof with rays |
+| `garland.ts` | Creepers, moss, pots and wall-foot flowers by ecology, season and year. Ray tests locate the walls and roof. Only turf roofs flower. |
 | `plants.ts`, `walls.ts` | Planting a chunk: verges of grass and stones where turf meets a path, beds of tall grass, crops, bridges, fences; town walls, towers, gates and stairs by material |
 | `stir.ts`, `prints.ts` | A patch round the player that is walked through: ripples and bent grass (two small GPU simulations), footprints, and the soft dark under everyone's feet |
 | `life.ts` | Butterflies, fish, crabs, fireflies, dragonflies and mist. Like `wild.ts`, decoration only: nothing here is simulated or can be met |
@@ -145,10 +145,10 @@ routes and mounted travel.
 | `traditions.ts` | `TRADITIONS`: how each region and date builds, matched on the family name. Later rows override earlier ones |
 | `assemble.ts`, `roofs.ts`, `openings.ts`, `kit.ts` | What those styles are made with: storeys, wings and porches; roofs laid tile by tile, thatch by the bundle, with a sagging `bow` and `brows` cut over doors; windows, doors, chimneys and framing (`hewn` for whole-tree oak); blocks, posts and wall finishes |
 | `dooryard.ts` | What a `homely` style adds: field stones along the foot of the walls, flower boxes, and the firewood, butts, benches and hives kept against them |
-| `huts.ts`, `halls.ts`, `monuments.ts`, `worksites.ts` | Builders for what is not a house: tents and round huts, public halls and theatres, temples and churches, workshops, farms, stations and factories |
+| `huts.ts`, `halls.ts`, `monuments.ts`, `worksites.ts` | Tents with hide panels, bound thatch and round huts, public halls and theatres, temples and churches, workshops, farms, stations and factories |
 | `bazaars.ts` | The South Asian street houses of `scripts/art/front_bazaar.py` |
 | `rooms.ts`, `furnish.ts`, `centres.ts` | Interiors, from `interiorOf`: walls by `wallPattern`, floors by `floorPattern`; `CENTRES`, what stands at the head of a room for each style in `ALTARS`; and `FURNITURE`, a builder for every `Kind`, styled by `RoomParams.styles` |
-| `figure.ts`, `heads.ts` | A person's model from `CharacterAppearance`: body, clothes, wraps and bandages; face, eyes in their own colour, hair, beard, headwear, scars and face marks. Eyes are small and matt, with no highlight: keep faces plain enough for any life the game tells |
+| `figure.ts`, `heads.ts` | A person's model from `CharacterAppearance`: body, clothes, wraps and bandages; face, eyes in their own colour, hair, beard, headwear, scars and face marks. Head and jaw shapes, hairlines, eye size and posture follow the person. Skin, hair, eye glints and metal have distinct finishes in the same skinned mesh |
 | `cloth.ts` | What people are made with: `sheet` for folded cloth, `strand` for straps and locks of hair, `dyed` for wardrobe colours, `pleats` and `folded` for how cloth hangs, and `WEAVES`, the patterns the `woven` material draws. `plain` tells the shader what each part is made of (`STUFFS`: linen, wool, silk, hide) and how soiled |
 | `held.ts` | What people carry. `ITEMS` has a model for each item by its icon id, tinted with that item's own two colours, and says how it is borne (`Bearing`); `heldLoad` does the same for a prop on the move |
 | `infant.ts`, `aids.ts` | A carried baby, its four moods and its tears; crutch, wheelchair and trolley, and how each injury changes a person's movement |
@@ -157,10 +157,10 @@ routes and mounted travel.
 | `beasts.ts`, `quads.ts`, `birds.ts`, `snakes.ts` | Animals: `plans` and `BIRDS` give each species its build, `coatRoles` its breed's colours |
 | `wild.ts`, `finds.ts`, `stirs.ts` | Birds, squirrels, frogs, lizards and bees; what hangs in a tree; and what is shaken loose by a bump or a blow |
 | `movers.ts` | What a vehicle's frame name shows and where. `motors.ts` has cars, `coaches.ts` trams and trains, `ships.ts` ships and boats; carts, cabs and cycles are its own. Measurements come from the sprites' own scripts |
-| `things.ts` | Props, by sprite: `CIVIC` (`civic.ts`) for streets and squares, `CRAFT` (`craft.ts`) for yards, trades and shrines, `statues.ts` for statuary. The variant's name in `props.json` picks the design. A prop with no row is turned or padded from its outline (`solids.ts`) |
-| `maker.ts` | `Maker`, the pieces props and furniture are put together from |
+| `things.ts` | Props, by sprite: `CIVIC` (`civic.ts`) for streets and squares, `CRAFT` (`craft.ts`) for yards, trades and shrines, `statues.ts` for statuary. The variant's name in `props.json` picks the design. Markets use the regional pitch and trade to choose awnings and goods. Burial grounds use their regional markers, including earth barrows and stacked stone cairns. A prop with no row is turned or padded from its outline (`solids.ts`) |
+| `maker.ts` | `Maker` assembles props and furniture. `flame` in `things.ts` batches the animated fire and sparks. |
 | `clay.ts`, `air.ts`, `marks.ts` | The shared material, weather and dust, name tags |
-| `sky.ts`, `sun.ts` | Light by the hour and weather, exposed for sunlit ground so shade stays dark; and drifting pools of sun, leaf flecks and shadows that soften with height, patched into three's own light chunks so every lit material has them |
+| `sky.ts`, `sun.ts` | Light by the hour and weather, exposed for sunlit ground so shade stays dark; and, under broken cloud, drifting pools of sun and leaf flecks; shadows that soften with height, patched into three's own light chunks so every lit material has them |
 
 Buildings are modelled in code from the catalogue entry
 (`buildingModel`: family, wall, roof, storeys, plot), never from the sprite. The
@@ -179,17 +179,27 @@ its own sound. `MOVES` is typed by `CharacterPose`, so a new pose will not
 compile without a movement. `WorldScene.stage()` also passes what was bumped
 into, what people feel and say, and each animal's height off the ground.
 
-The view draws at most `PIXELS` pixels. A machine that falls behind goes down
-`GRADES`, edge smoothing first and then sharpness, and stays there for the day.
-People out of doors and in rooms are made at two thirds of a portrait's sides
-(`coarser` in `clay.ts`).
-Ground is drawn paler and less saturated than what stands on it. Brick varies
-by whole courses and individual bricks. On irregular paving, patches of stone
-at two scales break up the repeat in both colour and relief. Hour and
-weather set the sun, sky fill, colour of reflections and the balance of cool
-shadows and warm highlights. At night the grade deepens blues outside warm
-pools of light. Cloud softens the light and reduces saturation.
-Turning off tilt shift skips the lens blur and feeds the sharp picture to bloom.
+Settings → Display → 3D quality selects the drawing budget in `lens.ts`. Auto starts
+with a 2.1 million pixel cap and four samples per pixel. Sustained frames above
+40 ms switch to Balanced (same pixel cap, two samples, no bloom), then
+Performance (1.3 million pixels, two samples, no screen-space contact
+shade). Steady frames below 35 ms bring detail back. The game saves only
+the player's choice. High fixes four samples and allows up to 3.7 million
+pixels. All modes respect the device resolution up to 2×. Tilt-shift
+softens the top and bottom of the picture in the final colour pass.
+
+Player geometry has portrait detail. Other people use 78% of the segments
+on rounded parts. Clothing takes its dyes, weave and ornament from the
+outfit. Its folds and trim follow the body and its pose.
+
+Local moisture and lushness determine where grass turns to straw in dry
+seasons. Rain-fed habitats green up in summer. Brick varies by course and
+by brick. Irregular paving mixes two scales of stone in colour and relief.
+Hour and weather set sun, sky fill, reflections and the balance between
+shadows and highlights. The sun crosses the front of the scene near noon.
+Broken cloud casts drifting pools of light. Twilight deepens gradually
+to indigo. The colour of local sources such as hearths survives the night
+grade.
 
 Z and C turn the camera an eighth of the way round, or steadily while held. V,
 or Free camera in Settings, lets it go: drag to move it, scroll to zoom,

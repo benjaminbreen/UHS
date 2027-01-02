@@ -29,19 +29,31 @@ class Studio {
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     const sun = new THREE.DirectionalLight("#fff0d8", 2.5), back = new THREE.DirectionalLight("#9cc4ff", 1.6);
-    sun.position.set(-2.5, 4, 4);
+    sun.position.set(-3.3, 5.4, 3.7);
+    sun.target.position.y = 1;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    sun.castShadow = true;
+    Object.assign(sun.shadow.camera, { left: -1.5, right: 1.5, top: 1.5, bottom: -1.5, near: 3, far: 10 });
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.normalBias = 0.006;
+    sun.shadow.radius = 3;
+    sun.shadow.intensity = 0.65;
     back.position.set(3, 3, -4);
     this.scene.environment = this.environment.texture;
     this.scene.environmentIntensity = 0.55;
-    this.scene.add(sun, back, new THREE.HemisphereLight("#fff6e6", "#7a5a4a", 0.7));
+    this.scene.add(sun, sun.target, back, new THREE.HemisphereLight("#fff6e6", "#7a5a4a", 0.7));
   }
-  aim(tall: number, view: View) {
-    if (view === "bust") this.camera.position.set(0, tall * 0.76, 3.9);
-    else this.camera.position.set(0, tall * 0.7, tall * 3.1);
-    this.camera.lookAt(0, tall * (view === "bust" ? 0.71 : 0.505), 0);
+  aim(who: Person, view: View) {
+    const top = who.dressedHeight, tall = who.tall, hat = top - tall;
+    const centre = view === "bust" ? tall * 0.72 + hat * 0.44 : top * 0.51;
+    const span = view === "bust" ? tall * 0.74 + hat * 1.12 : top * 1.13;
+    this.camera.position.set(0, centre + tall * (view === "bust" ? 0.055 : 0.19), span / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))));
+    this.camera.lookAt(0, centre, 0);
   }
   draw() { this.renderer.render(this.scene, this.camera); }
   dispose() {
+    for (const child of this.scene.children) if (child instanceof THREE.DirectionalLight) child.dispose();
     this.environment.dispose();
     this.renderer.dispose();
     // Browsers allow only so many live contexts, and the game holds several.
@@ -65,12 +77,13 @@ export function bust(appearance: CharacterAppearance, age: number | undefined, i
       window.clearTimeout(closing);
       room ??= new Studio();
       const s = room, who = new Person(appearance, age, id), canvas = document.createElement("canvas");
+      who.portrait = "still";
       s.renderer.setSize(size, size, false);
       inStudio(() => {
         // Half a second of standing still settles the hair and cloth.
         for (let i = 0; i < 30; i++) who.update({ appearance, pose: "idle", frame: 0, facing: facingAt(5.45), age, mood: "neutral" }, 0, 0, 0, 0, i / 60, 1 / 60, false);
         s.scene.add(who.group);
-        s.aim(who.tall, "bust");
+        s.aim(who, "bust");
         s.draw();
       });
       canvas.width = canvas.height = size;
@@ -111,8 +124,9 @@ export class Sitter {
     this.leave();
     this.look = look;
     this.who = new Person(look.appearance, look.age, id);
+    this.who.portrait = this.still ? "still" : "moving";
     this.studio.scene.add(this.who.group);
-    this.studio.aim(this.who.tall, "full");
+    this.studio.aim(this.who, "full");
     if (!this.still) this.hour = this.goal + 1;
     this.settle();
   }

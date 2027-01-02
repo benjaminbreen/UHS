@@ -1,54 +1,74 @@
 import * as THREE from "three";
-import { ball, part, tube } from "./clay";
+import { ball, part } from "./clay";
 import { bodyColour, bounds, hash, lum, palette, toy, type Pixels } from "./pixels";
 
 /** One palm leaf: a rib that arches over, hung with a comb of narrow leaflets down each side. */
 export function frond(turn: number, rise: number, long: number, dark: THREE.Color, light: THREE.Color) {
-  const out: THREE.BufferGeometry[] = [], n = 12, at = v3(0, 0, 0), up = v3(0, 1, 0), m = new THREE.Matrix4();
+  const out: THREE.BufferGeometry[] = [], small = long < 1.1, n = small ? 8 : 12, at = v3(0, 0, 0), up = v3(0, 1, 0), m = new THREE.Matrix4();
+  const mid = dark.clone().lerp(light, 0.58), width = small ? 0.016 : 0.032;
+  const rib = new THREE.CylinderGeometry(width * 0.24, width, 1, 4, n, true), axis = rib.attributes.position;
+  // One tapered rib follows the same curve as the leaflets, meeting every pair.
+  const row = (i: number, along: THREE.Vector3) => {
+    const base = (n - i) * 5;
+    for (let j = base; j < base + 5; j++) {
+      const r = axis.getX(j);
+      axis.setXYZ(j, at.x + r * along.y, at.y - r * along.x, axis.getZ(j));
+    }
+  };
   for (let i = 0; i < n; i++) {
-    const s = i / (n - 1), angle = rise - s * s * 1.75 - s * 0.35, along = v3(Math.cos(angle), Math.sin(angle), 0), size = 0.2 + 0.52 * Math.sin(Math.PI * Math.min(1, 0.16 + s * 0.8));
+    const s = i / (n - 1), angle = rise - s * s * (small ? 1.18 : 1.75) - s * 0.35, along = v3(Math.cos(angle), Math.sin(angle), 0), size = 0.2 + 0.52 * Math.sin(Math.PI * Math.min(1, 0.16 + s * 0.8));
+    if (!i) row(0, along);
     at.addScaledVector(along, long / n);
+    row(i + 1, along);
     for (const side of i === n - 1 ? [0] : [-1, 1]) {
       const dir = along.clone().multiplyScalar(side ? 0.62 : 1).add(v3(0, side ? -0.34 - s * 0.3 : -0.2, side)).normalize(), face = up.clone().addScaledVector(dir, -dir.y).normalize();
-      out.push(blade(0, 0, size, 0.105, 0.14, 0, dark.clone().lerp(light, 0.1 + s * 0.2), dark.clone().lerp(light, 0.55 + s * 0.4), 0.5, 3).applyMatrix4(m.makeBasis(dir.clone().cross(face), dir, face).setPosition(at)));
+      out.push(blade(0, 0, size * (small ? 0.39 : 1), small ? 0.072 : 0.105, small ? 0.05 : 0.14, 0, dark.clone().lerp(light, 0.13 + s * 0.34), dark.clone().lerp(light, 0.47 + s * 0.45), 0.28, small ? 2 : 3).applyMatrix4(m.makeBasis(dir.clone().cross(face), dir, face).setPosition(at)));
     }
   }
-  const rib = part(tube(0.35, 1, 6), light.clone().lerp(new THREE.Color("#c9b35a"), 0.4), [0, 0.32, 0], [0, 0, 0], [0.035, 0.64, 0.035], 0.4).rotateZ(rise - Math.PI / 2);
-  return [...out, rib].map((g) => g.rotateY(turn));
+  rib.computeVertexNormals();
+  out.push(part(rib, mid, [0, 0, 0], [0, 0, 0], 1, 0.26));
+  return out.map((g) => g.rotateY(turn));
 }
 /** Points spread evenly over a ball. */
 export function spread(n: number, i: number) {
   const y = 1 - ((i + 0.5) / n) * 2, r = Math.sqrt(1 - y * y), a = i * 2.3999632;
   return new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
 }
-/** Pointed leaves laid over a ball like shingles, deep blue-green beneath and sunlit on top. The first part is the heart, which casts the shadow. */
+/** A rounded mass for shadow, with curled sprays of leaves over the surface. */
 export function foliage(centre: THREE.Vector3, r: [number, number, number], leaf: number, dark: THREE.Color, light: THREE.Color, seed: number, count = 0, droop = 0.25) {
-  // Few big plates, each catching the light its own way, read as leaves from here; many small ones read as fur.
-  if (!count) leaf *= 1.26;
-  const n = count || Math.min(520, Math.round(((r[0] * r[1] + r[0] * r[2] + r[1] * r[2]) * 9.2) / (leaf * leaf)));
+  const n = count || Math.min(440, Math.round(((r[0] * r[1] + r[0] * r[2] + r[1] * r[2]) * 6.8) / (leaf * leaf)));
   const pos: number[] = [], nor: number[] = [], colour: number[] = [], gloss: number[] = [], index: number[] = [], c = new THREE.Color(), size = v3(...r);
-  const deep = dark.clone().multiplyScalar(0.55).lerp(new THREE.Color("#06303a"), 0.3), glow = light.clone().lerp(new THREE.Color("#eaff8a"), 0.07);
+  const deep = dark.clone().multiplyScalar(0.7).lerp(new THREE.Color("#3c4331"), 0.22), glow = light.clone().lerp(new THREE.Color("#f4d77c"), 0.075);
+  const p = v3(0, 0, 0), m = v3(0, 0, 0);
   for (let i = 0; i < n; i++) {
     const d = spread(n, i);
     if (d.y < -0.8) continue;
-    const j = hash(i, seed, 1), q = hash(i, seed, 2), lift = 0.96 + hash(i, seed, 3) * 0.1, at = d.clone().multiply(size).multiplyScalar(lift).add(centre), down = v3(0, -1, 0).addScaledVector(d, d.y);
+    const spray = Math.sin(d.x * 6 + d.y * 4 + seed) * Math.cos(d.z * 7 - d.y * 3);
+    const j = hash(i, seed, 1), q = hash(i, seed, 2), lift = 0.97 + spray * 0.096 + hash(i, seed, 3) * 0.12;
+    const at = d.clone().multiply(size).multiplyScalar(lift).add(centre), down = v3(0, -1, 0).addScaledVector(d, d.y);
     // At the crown there is no downhill, so leaves there fan out as a rosette.
     if (down.length() < 0.28) down.set(Math.cos(i * 2.4), 0, Math.sin(i * 2.4)).addScaledVector(d, -d.dot(down));
     down.normalize().applyAxisAngle(d, (j - 0.5) * 1.3);
-    const side = v3(0, 0, 0).crossVectors(d, down).normalize(), len = leaf * (0.95 + j * 0.45), wide = len * (0.35 + q * 0.08), tint = (hash(i, seed, 4) - 0.5) * 0.26, turn = (hash(i, seed, 5) - 0.5) * 0.5, base = pos.length / 3, sky = d.y * 0.5 + 0.5, hue = (q - 0.5) * 0.3;
-    const put = (along: number, across: number, up: number, t: number) => {
-      const p = at.clone().addScaledVector(down, along * len).addScaledVector(side, across * wide).addScaledVector(d, up * len);
+    const side = v3(0, 0, 0).crossVectors(d, down).normalize(), len = leaf * (0.87 + j * 0.55), wide = len * (0.34 + q * 0.16);
+    const turn = (hash(i, seed, 5) - 0.5) * 0.55, base = pos.length / 3;
+    const tone = 0.36 + d.y * 0.32 + spray * 0.09 + (q - 0.5) * 0.16;
+    const put = (along: number, across: number, up: number, tint: number) => {
+      p.copy(at).addScaledVector(down, along * len).addScaledVector(side, across * wide).addScaledVector(d, up * len);
       pos.push(p.x, p.y, p.z);
-      const m = d.clone().addScaledVector(side, across * 0.62 + turn).addScaledVector(down, (along - 0.35) * 0.7 + turn * 0.6).normalize();
+      m.copy(d).addScaledVector(side, across * 0.44 + turn).addScaledVector(down, (along - 0.35) * 0.54);
+      m.y += 0.32; m.normalize();
       nor.push(m.x, m.y, m.z);
-      const k = Math.min(1, Math.max(0, sky * 0.94 + t * 0.34 - 0.26 + hue * 0.6 + tint));
-      c.copy(deep).lerp(dark, Math.min(1, k * 2)).lerp(k > 0.5 ? glow : dark, Math.max(0, k * 2 - 1));
+      const k = Math.min(1, Math.max(0, tone + tint));
+      c.copy(deep).lerp(dark, Math.min(1, k * 2.8)).lerp(glow, Math.max(0, (k - 0.36) / 0.64));
       colour.push(c.r, c.g, c.b);
-      gloss.push(0.24 + t * 0.26);
+      gloss.push(0.26 + tint * 0.36);
     };
-    const tip = 0.3 - droop * 0.5;
-    put(-0.12, 0, 0.02, 0); put(0.2, -0.86, 0.1, 0.35); put(0.2, 0, 0.17, 0.3); put(0.2, 0.86, 0.1, 0.35); put(0.55, -0.8, 0.08 + tip * 0.4, 0.7); put(0.55, 0, 0.16 + tip * 0.4, 0.62); put(0.55, 0.8, 0.08 + tip * 0.4, 0.7); put(1, 0, tip, 1);
-    index.push(...[0, 1, 2, 0, 2, 3, 1, 4, 5, 1, 5, 2, 2, 5, 6, 2, 6, 3, 4, 7, 5, 5, 7, 6].map((k) => base + k));
+    const tip = 0.36 - droop * 0.44 + turn * 0.28;
+    put(-0.16, 0, 0, -0.16);
+    put(0.19, -0.74, 0.08, 0); put(0.19, 0, 0.16, 0.13); put(0.19, 0.74, 0.08, -0.015);
+    put(0.56, -0.84, 0.06 + tip * 0.52, 0.075); put(0.63, 0, 0.16 + tip * 0.54, 0.21); put(0.56, 0.84, 0.06 + tip * 0.52, 0.04);
+    put(1, turn * 0.7, tip, 0.18);
+    for (const k of [0, 1, 2, 0, 2, 3, 1, 4, 5, 1, 5, 2, 2, 5, 6, 2, 6, 3, 4, 7, 5, 5, 7, 6]) index.push(base + k);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
@@ -56,7 +76,7 @@ export function foliage(centre: THREE.Vector3, r: [number, number, number], leaf
   g.setAttribute("color", new THREE.Float32BufferAttribute(colour, 3));
   g.setAttribute("gloss", new THREE.Float32BufferAttribute(gloss, 1));
   g.setIndex(index);
-  const heart = part(ball(14, 10), deep, centre.toArray(), [0, 0, 0], [r[0] * 0.95, r[1] * 0.93, r[2] * 0.95], 0, dark.clone().multiplyScalar(0.8));
+  const heart = part(ball(14, 10), deep, centre.toArray(), [0, 0, 0], [r[0] * 0.95, r[1] * 0.93, r[2] * 0.95], 0, dark.clone().lerp(light, 0.24));
   heart.userData.heart = true;
   return [heart, g];
 }
@@ -95,13 +115,17 @@ export function clump(n: number, h: number, w: number, spreadBy: number, lean: n
   });
 }
 export function trunk(h: number, r: number, bark: THREE.Color, lean = 0) {
-  const g = new THREE.CylinderGeometry(r * 0.62, r, h, 9, 5), p = g.attributes.position;
+  const g = part(new THREE.CylinderGeometry(r * 0.62, r, h, 18, 8), bark, [0, h / 2, 0], [0, 0, 0], 1, 0.16);
+  const p = g.attributes.position, c = g.attributes.color;
   for (let i = 0; i < p.count; i++) {
-    const y = p.getY(i) + h / 2, t = y / h, a = Math.atan2(p.getZ(i), p.getX(i)), flare = 1 + Math.max(0, 0.24 - t) ** 2 * 13 * (1 + 0.6 * Math.cos(a * 5));
+    const y = p.getY(i), t = y / h, a = Math.atan2(p.getZ(i), p.getX(i)), ridge = Math.cos(5 * a + 0.67 * Math.sin(t * 6.3));
+    const grain = ridge * 0.12 + Math.sin(a * 8 - t * 1.9) * 0.085, tone = (0.57 + 0.5 * Math.sin(Math.PI * t)) * (1 + grain);
+    c.setXYZ(i, bark.r * tone, bark.g * tone, bark.b * tone);
+    const flare = 1 + grain * 0.27 + Math.max(0, 0.32 - t) ** 2 * 6.8 * (1 + 0.62 * ridge);
     p.setXYZ(i, p.getX(i) * flare + Math.sin(t * 2.2) * lean, y, p.getZ(i) * flare);
   }
   g.computeVertexNormals();
-  return part(g, bark.clone().multiplyScalar(0.72), [0, 0, 0], [0, 0, 0], 1, 0.15, bark.clone().multiplyScalar(1.12));
+  return g;
 }
 export const greens = (p: Pixels | undefined, dark: string, light: string): [THREE.Color, THREE.Color] => {
   if (!p) return [new THREE.Color(dark), new THREE.Color(light)];
@@ -111,7 +135,7 @@ export const greens = (p: Pixels | undefined, dark: string, light: string): [THR
   if (green.length > 1 && sum(green) > sum(leafy) * 0.35) leafy.splice(0, leafy.length, ...green);
   if (leafy.length < 2) return [new THREE.Color(dark), new THREE.Color(light)];
   const lo = leafy[Math.floor(leafy.length * 0.2)].c, hi = leafy[Math.floor(leafy.length * 0.8)].c;
-  return [toy(lo, 1.25, 0.82), toy(hi, 1.22, 1.02)];
+  return [toy(lo, 0.92, 0.96), toy(hi, 0.94, 0.98)];
 };
 export const barkOf = (p?: Pixels) => {
   if (!p) return new THREE.Color("#7a5334");

@@ -23,9 +23,11 @@ export type LitterPalette = "none" | "woodland" | "grassland" | "mixed";
 export type FrameCap = 30 | 60;
 /** `diorama` draws the same world as a lit 3D model. */
 export type VisualStyle = "pixel" | "diorama";
+export type DioramaQuality = "auto" | "high" | "balanced" | "performance";
 
 export type LiveGraphicsSettings = {
   visualStyle: VisualStyle;
+  dioramaQuality: DioramaQuality;
   /** The diorama's camera can be dragged about, instead of keeping to the player. */
   freeCamera: boolean;
   frameCap: FrameCap;
@@ -194,6 +196,7 @@ export const PALETTE_PRESETS: PalettePreset[] = [
 ];
 
 export const defaultLiveGraphicsSettings: LiveGraphicsSettings = {
+  dioramaQuality: "auto",
   visualStyle: "pixel",
   freeCamera: false,
   frameCap: 60,
@@ -276,6 +279,7 @@ export const STORED_DISPLAY_NUMBERS = [
 export function storedDisplaySettings() {
   const settings = {
     visualStyle: defaultLiveGraphicsSettings.visualStyle,
+    dioramaQuality: defaultLiveGraphicsSettings.dioramaQuality,
     freeCamera: defaultLiveGraphicsSettings.freeCamera,
     occlusion: defaultLiveGraphicsSettings.occlusion,
     softGround: defaultLiveGraphicsSettings.softGround,
@@ -303,6 +307,8 @@ export function storedDisplaySettings() {
     for (const key of ["occlusion", "tiltShift", "roundPixels", "softGround", "freeCamera"] as const)
       if (typeof stored?.[key] === "boolean") settings[key] = stored[key];
     if (stored?.visualStyle === "diorama") settings.visualStyle = "diorama";
+    if (stored?.dioramaQuality === "high" || stored?.dioramaQuality === "balanced" || stored?.dioramaQuality === "performance")
+      settings.dioramaQuality = stored.dioramaQuality;
     // Saved bloom, haze and pop values give way to the new defaults once when the version is bumped.
     const currentVersion = (stored?.paletteV ?? 0) >= PALETTE_DEFAULT_VERSION;
     if (typeof stored?.paletteGrade === "boolean" && currentVersion)

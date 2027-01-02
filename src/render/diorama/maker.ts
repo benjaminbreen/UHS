@@ -24,6 +24,24 @@ export const rod = (out: THREE.BufferGeometry[], a: P3, b: P3, r: number, c: Tin
   const v = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, v.clone().normalize()));
   out.push(part(tube(taper, 1, 9), c, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], [e.x, e.y, e.z], [r, v.length(), r], gloss));
 };
+/** Canvas in sewn widths, dipping between the rails, with a piped scallop below each seam. */
+export function canopy(w: number, d: number, fall: number, a: Tint, b: Tint) {
+  const n = Math.max(5, 1 + 2 * Math.round((w / 0.31 - 1) / 2)), edge = C(a).lerp(C(b), 0.25), cord = C("#edbc62");
+  return Array.from({ length: n }, (_, i) => {
+    const dye = C(i % 2 ? b : a);
+    const g = sheet(6, 10, (u, v, p) => {
+      const q = Math.min(1, v * 2), hem = Math.max(0, v * 2 - 1), wave = Math.sin(Math.PI * u);
+      p.set(w * ((i + u) / n - 0.5), -fall * q - Math.sin(Math.PI * q) * d * (0.08 + 0.023 * wave) - hem * (0.11 + 0.085 * wave),
+        d * q + hem * (0.025 + 0.03 * wave));
+    }, (u, v) => {
+      const trim = v === 0.4 || v >= 0.8, c = v === 0.9 ? cord : trim ? edge : dye;
+      return c.clone().multiplyScalar((0.9 + 0.14 * Math.sin(Math.PI * u)) * (v === 0 ? 0.68 : v === 0.5 ? 1.11 : 1));
+    }, { gloss: 0.09 });
+    g.deleteAttribute("weave"); g.deleteAttribute("ink");
+    return g;
+  });
+}
+
 /** Builds one thing out of simple turned, planed and cast pieces. */
 export class Maker {
   out: THREE.BufferGeometry[] = [];
@@ -46,8 +64,10 @@ export class Maker {
   boards(w: number, d: number, n: number, c: Tint, y: number, o: { thick?: number; along?: boolean; at?: [number, number]; rot?: P3 } = {}) { for (let i = 0; i < n; i++) { const k = (i + 0.5) / n - 0.5, t = C(c).multiplyScalar(0.9 + this.r(i + 40) * 0.2); this.box(o.along ? w : (w / n) * 0.97, o.thick ?? 0.07, o.along ? (d / n) * 0.97 : d, t, [(o.at?.[0] ?? 0) + (o.along ? 0 : k * w), y, (o.at?.[1] ?? 0) + (o.along ? k * d : 0)], { round: 0.14, rot: o.rot }); } return this; }
   /** Tiled, thatched or cloth slopes meeting at a ridge along x. */
   gable(w: number, d: number, y: number, rise: number, c: Tint, o: { rows?: number; straw?: boolean; at?: [number, number] } = {}) { const n = o.rows ?? 4, run = d / 2, a = Math.atan2(rise, run), l = Math.hypot(rise, run) / n; for (const s of [-1, 1]) for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; this.box(w, o.straw ? 0.14 : 0.075, l * 1.16, C(c).multiplyScalar(0.88 + (i % 2) * 0.1 + this.r(i) * 0.06), [o.at?.[0] ?? 0, y + rise * t, (o.at?.[1] ?? 0) + s * run * (1 - t)], { rot: [s * a, 0, 0], round: 0.3, gloss: o.straw ? 0.04 : 0.25 }); } this.rod([-w / 2 + (o.at?.[0] ?? 0), y + rise + 0.03, o.at?.[1] ?? 0], [w / 2 + (o.at?.[0] ?? 0), y + rise + 0.03, o.at?.[1] ?? 0], o.straw ? 0.11 : 0.06, C(c).multiplyScalar(0.8)); return this; }
-  /** A striped canopy sloping toward the front, with a scalloped edge. */
-  awning(w: number, d: number, back: number, front: number, a: Tint, b: Tint, z = 0) { const n = Math.max(4, Math.round(w / 0.26)), l = Math.hypot(d, back - front), tip = Math.atan2(back - front, d); for (let i = 0; i < n; i++) { const x = ((i + 0.5) / n - 0.5) * w, c = i % 2 ? b : a; this.box((w / n) * 1.01, 0.05, l, c, [x, (back + front) / 2, z], { rot: [tip, 0, 0], gloss: 0.08 }).ball([(w / n) * 0.5, 0.1, 0.03], c, [x, front - 0.04, z + d / 2 + 0.01], 0.08); } return this; }
+  awning(w: number, d: number, back: number, front: number, a: Tint, b: Tint, z = 0) {
+    for (const g of canopy(w, d, back - front, a, b)) this.out.push(g.translate(0, back, z - d / 2));
+    return this;
+  }
   parasol(r: number, y: number, a: Tint, b: Tint, at: [number, number] = [0, 0]) { this.rod([at[0], 0, at[1]], [at[0], y + r * 0.42, at[1]], 0.035, STUFF.pale); const n = 8, pos: number[] = []; for (let i = 0; i < n; i++) { pos.length = 0; const g = new THREE.BufferGeometry(), S = 4, ix: number[] = [], up = (t: number, k: number) => { const q = ((i + k) / n) * Math.PI * 2, sag = 1 - 0.07 * Math.sin(k * Math.PI) * t; return [Math.cos(q) * r * t * sag, r * 0.42 * (1 - t ** 1.7) - 0.02 * Math.sin(k * Math.PI) * t, Math.sin(q) * r * t * sag]; }; for (let u = 0; u <= S; u++) for (let k = 0; k <= 4; k++) pos.push(...up(u / S, k / 4)); for (let u = 0; u < S; u++) for (let k = 0; k < 4; k++) { const p = u * 5 + k; ix.push(p, p + 1, p + 5, p + 5, p + 1, p + 6, p, p + 5, p + 1, p + 5, p + 6, p + 1); } g.setAttribute("position", new THREE.Float32BufferAttribute(pos.slice(), 3)); g.setIndex(ix.filter((_, q) => q % 12 < 6)); g.computeVertexNormals(); this.out.push(part(g, i % 2 ? b : a, [at[0], y, at[1]], [0, 0, 0], 1, 0.1)); } this.ball(0.06, STUFF.brass, [at[0], y + r * 0.45, at[1]], 0.8); return this; }
   bush(at: P3, r: P3, low: Tint = "#1d6b34", high: Tint = "#7cc850", n = 90) { this.out.push(...foliage(new THREE.Vector3(...at), r, 0.2, C(low), C(high), this.seed + n, n)); return this; }
   flowers(at: P3, r: number, n: number, dyes: Tint[]) { for (let i = 0; i < n; i++) { const a = i * 2.4, k = Math.sqrt((i + 0.5) / n); this.ball([0.07, 0.05, 0.07], dyes[i % dyes.length], [at[0] + Math.cos(a) * k * r, at[1] + r * 0.62 * Math.sqrt(1 - k * k * 0.8), at[2] + Math.sin(a) * k * r], 0.35); } return this; }
@@ -103,7 +123,18 @@ export class Maker {
     }
     return this;
   }
-  basket(r: number, h: number, c: Tint, at: P3 = [0, 0, 0], fill?: Tint[]) { this.lathe([[0, 0], [r * 0.74, 0], [r * 0.9, h * 0.5], [r, h], [r * 0.9, h], [r * 0.8, h * 0.5]], C(c).multiplyScalar(0.8), at, 1, 0.1, c); for (const k of [0.25, 0.55, 0.96]) this.ring(r * (0.77 + 0.24 * k), 0.09, C(c).multiplyScalar(k > 0.9 ? 1.12 : 0.76), [at[0], at[1] + h * k, at[2]], undefined, 0.1); this.lathe([[0, 0], [r * 0.84, 0]], C(c).multiplyScalar(0.5), [at[0], at[1] + h * 0.7, at[2]], 1, 0); if (fill) this.heap([at[0], at[1] + h * 0.72, at[2]], r * 0.7, r * 0.3, 9, fill); return this; }
+  basket(r: number, h: number, c: Tint, [x, y, z]: P3 = [0, 0, 0], fill?: Tint[]) {
+    // A plaited shell, doubled back over the lip. The reed alternates over and under the stakes.
+    const wall = sheet(24, 8, (u, v, out) => {
+      const turn = u * Math.PI * 2, plait = Math.cos(turn * 12) * Math.cos(v * Math.PI * 8);
+      const rad = r * (0.97 - 0.25 * v ** 1.5 + plait * 0.033);
+      out.set(x + Math.sin(turn) * rad, y + h * (1 - v), z + Math.cos(turn) * rad);
+    }, (u, v) => C(c).multiplyScalar(1 - 0.4 * v + 0.18 * Math.cos(24 * u * Math.PI) * Math.cos(v * 8 * Math.PI)), { closed: true, gloss: 0.12 });
+    this.out.push(wall.deleteAttribute("weave").deleteAttribute("ink"));
+    this.lathe([[0.94, 0.87], [1.03, 0.92], [1.03, 0.99], [0.96, 1.04], [0.88, 1], [0.81, 0.67], [0, 0.64]], C(c).multiplyScalar(0.28), [x, y, z], [r, h, r], 0.1, C(c).multiplyScalar(1.18));
+    if (fill) this.heap([x, y + h * 0.72, z], r * 0.7, r * 0.3, 9, fill);
+    return this;
+  }
   crate(w: number, h: number, d: number, c: Tint, at: P3 = [0, 0, 0], open?: Tint[]) { const [x, y, z] = at, e = C(c).multiplyScalar(0.72); this.box(w, h, d, C(c).multiplyScalar(0.9), [x, y + h / 2, z], { round: 0.04, top: c }); for (const a of [-1, 1]) for (const b of [-1, 1]) this.box(0.07, h * 1.02, 0.07, e, [x + a * (w / 2 - 0.02), y + h / 2, z + b * (d / 2 - 0.02)]); for (const s of [0.12, 0.5, 0.88]) for (const b of [-1, 1]) this.box(w * 1.02, h * 0.2, 0.03, C(c).multiplyScalar(1.02 + s * 0.1), [x, y + h * s, z + b * (d / 2 + 0.004)], { round: 0.2 }); if (open) this.box(w * 0.86, 0.02, d * 0.86, STUFF.soot, [x, y + h + 0.004, z], { gloss: 0 }).heap([x, y + h - 0.04, z], Math.min(w, d) * 0.4, Math.min(w, d) * 0.15, 11, open); return this; }
   barrel(r: number, h: number, c: Tint, at: P3 = [0, 0, 0], hoop: Tint = STUFF.iron) { this.lathe([[0, 0], [r * 0.8, 0], [r, h * 0.5], [r * 0.8, h], [r * 0.72, h], [r * 0.7, h - 0.04], [0, h - 0.04]], C(c).multiplyScalar(0.84), at, 1, 0.3, C(c).multiplyScalar(1.1)); for (const k of [0.1, 0.32, 0.68, 0.9]) this.ring(r * (1.012 - 0.72 * (k - 0.5) ** 2), 0.05, hoop, [at[0], at[1] + h * k, at[2]], undefined, 0.75); return this; }
   wheel(r: number, at: P3, n = 10, c: Tint = STUFF.oak, turn = 0) { this.ring(r * 0.96, 0.08, STUFF.iron, at, [0, turn, 0], 0.5).ring(r * 0.86, 0.13, c, at, [0, turn, 0], 0.3); const x = Math.cos(turn), z = -Math.sin(turn); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, q = (k: number): P3 => [at[0] + Math.cos(a) * r * k * x, at[1] + Math.sin(a) * r * k, at[2] + Math.cos(a) * r * k * z]; this.rod(q(0.1), q(0.86), r * 0.055 + 0.008, c); } this.ball([0.07, 0.07, 0.07], STUFF.dark, at); return this; }

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { BloomLook } from "../../content/ecology/flora";
 import { ball, part, ring, tube } from "./clay";
 import { barkOf, blade, clump, foliage, frond, greens, paddle, rock, spread, trunk, v3 } from "./leaves";
 import { bodyColour, hash, palette, seedOf, toy, type Pixels } from "./pixels";
@@ -36,13 +37,55 @@ function pillar(h: number, r: number, ribs: number, low: THREE.Color, high: THRE
   g.setIndex(index); g.computeVertexNormals();
   return g;
 }
-export const bloom = (at: THREE.Vector3, r: number, petal: THREE.ColorRepresentation, heart: THREE.ColorRepresentation, n = 5, face = 0.35): Parts => [
-  ...Array.from({ length: n }, (_, k) => part(ball(9, 6), petal, [Math.cos((k * 6.2832) / n) * r * 0.62, Math.sin(face) * r * 0.3, Math.sin((k * 6.2832) / n) * r * 0.62], [0, 0, 0], [r * 0.5, r * 0.13, r * 0.5], 0.5).translate(at.x, at.y, at.z)), part(ball(7, 5), heart, [at.x, at.y + r * 0.2, at.z], [0, 0, 0], [r * 0.2, r * 0.34, r * 0.2], 0.5)];
+/** The petals share one cupped surface, a darker throat and translucent tips. */
+export function bloom(at: THREE.Vector3, r: number, petal: THREE.ColorRepresentation, heart: THREE.ColorRepresentation, n = 5, cup = 0.35): Parts {
+  const pos: number[] = [], col: number[] = [], idx: number[] = [], paint = C(petal), rim = paint.clone().lerp(C("#fff7db"), 0.24), throat = paint.clone().multiplyScalar(0.42);
+  for (let i = 0; i < n; i++) {
+    const a = i * Math.PI * 2 / n, x = Math.cos(a), z = Math.sin(a), w = 2.65 / n, k = pos.length / 3;
+    const point = (u: number, v: number, h: number, c: THREE.Color) => {
+      pos.push(r * (x * u + z * v * w), r * (h + u * u * cup), r * (z * u - x * v * w));
+      col.push(c.r, c.g, c.b);
+    };
+    point(0.04, 0, 0, throat);
+    point(0.52, -0.7, 0.12, paint); point(0.52, 0, 0.03, paint); point(0.52, 0.7, 0.12, paint);
+    point(0.84, -0.66, 0.04, rim); point(1, 0, -0.055, paint); point(0.84, 0.66, 0.04, rim);
+    idx.push(k, k + 1, k + 2, k, k + 2, k + 3, k + 1, k + 4, k + 2, k + 2, k + 4, k + 5, k + 2, k + 5, k + 6, k + 2, k + 6, k + 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute("gloss", new THREE.BufferAttribute(new Float32Array(n * 7).fill(0.26), 1));
+  g.setIndex(idx); g.computeVertexNormals();
+  return [g.translate(at.x, at.y, at.z), part(ball(7, 5), heart, [at.x, at.y + r * 0.15, at.z], [0, 0, 0], [r * 0.28, r * 0.22, r * 0.28], 0.32)];
+}
+export function wildflower({ habit, petal, centre, size }: BloomLook, seed: number) {
+  const h = (habit === "mat" ? 0.14 : habit === "spike" ? 0.55 : 0.38) * (1 + size * 0.24), low = C("#36502b"), high = C("#94b452");
+  const out = clump(6, h * 0.48, 0.075, 0.046, 0.15, low, high, seed, 0.23);
+  const top = v3(0.05, h, 0);
+  if (habit !== "mat") out.push(limb(v3(0, 0, 0), top, 0.016, 0.01, low, 5));
+  if (habit === "head") out.push(...bloom(top, 0.14 + size * 0.024, petal, centre, 6 + seed % 4));
+  if (habit === "spike") for (let i = 0; i < 10; i++) {
+    const a = i * 2.4, s = 0.062 - i * 0.003;
+    out.push(part(ball(6, 4), petal, [0.05 + Math.sin(a) * s * 0.68, h - (9 - i) * h * 0.035, Math.cos(a) * s * 0.68], [0.7, a, 0], [s * 0.68, s, s * 0.72], 0.25, centre));
+  }
+  if (habit === "bell") for (const side of [-1, 1]) {
+    const tip = v3(0.05 + side * 0.14, h * (0.86 + side * 0.12), 0);
+    out.push(limb(top.clone().multiplyScalar(0.86 + side * 0.12), tip, 0.011, 0.008, low, 5),
+      ...bloom(v3(0, 0, 0), 0.074, petal, centre, 5, 1.2).map((g) => g.rotateZ(-side * 2.38).translate(tip.x, tip.y, 0)));
+  }
+  if (habit === "mat" || habit === "umbel") for (let i = 0; i < 5; i++) {
+    const a = i * 2.4, flat = habit === "mat", q = (flat ? 0.21 : 0.13) * Math.sqrt(i / 4);
+    const tip = v3(Math.cos(a) * q + (flat ? 0 : top.x), h * (1 - q * 0.75), Math.sin(a) * q);
+    if (i || flat) out.push(limb(top.clone().multiplyScalar(flat ? 0 : 0.7), tip, 0.009, 0.006, low, 5));
+    out.push(...bloom(tip, flat ? 0.085 : 0.064, petal, centre));
+  }
+  return out;
+}
 /** Broad glossy leaves with a rib, in a low whorl: the big-leaved undergrowth of the tropics. */
 function paddles(n: number, long: number, wide: number, up: number, low: THREE.Color, high: THREE.Color, y = 0, bend = 0.5, seed = 0): Parts {
   return Array.from({ length: n }, (_, i) => paddle(long * (0.8 + hash(i, seed, 3) * 0.35), wide, bend, low, high).rotateX(up * (0.55 + (i / n) * 0.8)).rotateY(i * 2.39996 + hash(i, seed) * 0.4).translate(0, y, 0));
 }
-type Make = (p: Pixels | undefined, seed: number, name: string) => Parts;
+type Make = (p: Pixels | undefined, seed: number, name: string, variant: number) => Parts;
 /** Leaves flung out level on a few boughs: thorn trees, umbrella pines and cedars of Lebanon. */
 const parasol = (o: { h: number; r: number; dark: string; light: string; bark: string; discs: number; thick: number; stem: number; leaf?: number; own?: boolean; /** All at one level, as if browsed or storm-cut. */ flat?: boolean }): Make => (p, seed) => {
   const [d, l] = o.own ? greens(p, o.dark, o.light) : [C(o.dark), C(o.light)], bark = C(o.bark), fork = v3(0.1, o.h * o.stem, 0), out: Parts = [];
@@ -90,14 +133,15 @@ const heads = (o: { h: number; forks: number; bark: string; stem: number; low: s
 const tree = {
   broad(name: string, p: Pixels | undefined, seed: number) {
     const [dark, light] = greens(p, "#1a5a34", "#74bd3c"), bark = barkOf(p), W = Math.min(5.2, Math.max(2.6, (p?.w ?? 96) / 16)) * 0.74, H = Math.min(7.6, Math.max(3.2, (p?.h ?? 104) / 16)) * 0.76, slim = /ginkgo|poplar|birch|aspen|beech|elm|alder|willow/.test(name);
-    const base = H * 0.44, out = [trunk(H * 0.72, 0.1 + W * 0.034, bark)], lobes: [number, number, number, number][] = slim
+    const lean = (hash(seed, 3) - 0.5) * 0.38, base = H * 0.44, out = [trunk(H * 0.76, 0.1 + W * 0.034, bark, lean)], lobes: [number, number, number, number][] = slim
       ? [[0, 0.98, 0, 0.22], [0.2, 0.74, 0.1, 0.25], [-0.21, 0.7, 0.05, 0.25], [0.04, 0.6, -0.2, 0.24], [0.02, 0.48, 0.2, 0.26], [0.22, 0.36, -0.06, 0.22], [-0.2, 0.34, -0.08, 0.22]]
       : [[0, 0.78, 0, 0.33], [0.29, 0.56, 0.08, 0.25], [-0.3, 0.54, 0.05, 0.26], [0.06, 0.5, 0.3, 0.25], [-0.06, 0.58, -0.28, 0.26], [0.22, 0.32, 0.24, 0.2], [-0.24, 0.32, 0.22, 0.2], [0.27, 0.34, -0.2, 0.2], [-0.26, 0.34, -0.2, 0.2]];
     for (const [i, [x, y, z, r]] of lobes.entries()) {
-      const k = r * W * (0.95 + hash(i, seed, 3) * 0.16);
-      out.push(...foliage(v3(x * W, base + y * (H - base), z * W), [k, k * 0.88, k], 0.34 + W * 0.035, dark, light, seed + i));
+      const k = r * W * (0.88 + hash(i, seed, 3) * 0.26), dx = (hash(i, seed, 4) - 0.5) * 0.09;
+      const at = v3((x + dx) * W + lean, base + (y + dx) * (H - base), z * W);
+      out.push(...foliage(at, [k, k * 0.88, k], 0.24 + W * 0.039, dark, light.clone().lerp(dark, 0.28 * (1 - y)), seed + i));
+      if (i > 0 && i < 5) out.push(limb(v3(lean, H * 0.37, 0), at, 0.12, 0.045, bark));
     }
-    for (const [x, z] of [[0.24, 0.12], [-0.25, 0.08], [0.04, -0.24]]) { const l = Math.hypot(x * W, H * 0.2, z * W); out.push(part(tube(0.6, 1, 7), bark, [0, l / 2, 0], [0, 0, 0], [0.09, l, 0.09], 0.15).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(v3(0, 1, 0), v3(x * W, H * 0.2, z * W).normalize())).translate(0, H * 0.38, 0)); }
     if (/fruit|apple|orange|citrus|plum|peach|persimmon|mulberry|fig|pomegranate/.test(name)) {
       const f = new THREE.Color(/orange|citrus|persimmon/.test(name) ? "#f58a1f" : "#e33b2e");
       for (let i = 0; i < 18; i++) { const d = spread(18, i); if (d.y > -0.6) out.push(part(ball(10, 8), f, [d.x * W * 0.5, base + (H - base) * 0.55 + d.y * (H - base) * 0.44, d.z * W * 0.5], [0, 0, 0], 0.13, 0.9)); }
@@ -139,7 +183,15 @@ const SPECIES: [RegExp, Make, Kind?][] = [
     const tall = /ceiba/.test(name), low = /ombu/.test(name), bark = C(tall ? "#a7a08c" : "#8b7762"), [d, l] = greens(p, "#174f27", "#6fae3a"), H = tall ? 6.4 : low ? 3.4 : 4.3, out: Parts = [], W = tall ? 2.1 : 2.5;
     for (let i = 0; i < 9; i++) { const a = i * 2.39996, r = i ? W * (0.45 + 0.28 * hash(i, seed)) : 0, k = W * (0.4 + hash(i, seed, 3) * 0.1); out.push(...foliage(v3(Math.cos(a) * r, H * (i ? 0.86 + 0.1 * hash(i, seed, 2) : 1.04), Math.sin(a) * r), [k, k * 0.7, k], 0.42, d, l, seed + i)); }
     const stem = [trunk(H * 0.9, low ? 0.6 : 0.42, bark)];
-    for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.2832 + 0.3; stem.push(limb(v3(Math.cos(a) * (tall ? 0.95 : 0.7), -0.05, Math.sin(a) * (tall ? 0.95 : 0.7)), v3(Math.cos(a) * 0.2, tall ? 1.7 : 0.9, Math.sin(a) * 0.2), 0.16, 0.12, bark)); }
+    for (let i = 0; i < 6; i++) {
+      const a = i * 1.0472 + hash(i, seed, 11) * 0.4, reach = (tall ? 1.28 : 0.92) * (0.76 + hash(i, seed, 10) * 0.38);
+      const root = part(new THREE.CylinderGeometry(0.55, 1, 1, 8, 5), bark.clone().multiplyScalar(0.54), [0, 0.45, 0], [0, 0, 0], [0.19, 1.1, 1], 0.16, bark), p = root.attributes.position;
+      for (let j = 0; j < p.count; j++) {
+        const t = (p.getY(j) + 0.1) / 1.1;
+        p.setXYZ(j, p.getX(j), p.getY(j) * (tall ? 1.84 : 1.16), 0.19 + (p.getZ(j) + 1) * (0.05 + reach * 0.42 * (1 - t) ** 2));
+      }
+      root.computeVertexNormals(); stem.push(root.rotateY(a));
+    }
     if (/banyan|fig/.test(name)) for (let i = 0; i < 12; i++) { const a = i * 2.39996 + 0.5, r = 0.75 + hash(i, seed, 5) * 1.35, x = Math.cos(a) * r, z = Math.sin(a) * r; stem.push(limb(v3(x, -0.05, z), v3(x * 0.92, H * 0.8, z * 0.92), 0.075 + hash(i, seed, 6) * 0.05, 0.04, bark, 6)); }
     return [...out.slice(0, 1), ...stem, ...out.slice(1)];
   }],
@@ -225,20 +277,46 @@ const SPECIES: [RegExp, Make, Kind?][] = [
   [/grass-tree/, (_p, seed) => { const tip = v3(0.06, 1.25, 0), out: Parts = [trunk(1.3, 0.2, C("#33291f"), 0.06), limb(tip, v3(0.1, 3.1, 0), 0.05, 0.035, C("#9b7a48"), 6), part(tube(0.8, 1, 8), "#c9a86a", [0.1, 2.75, 0], [0, 0, 0], [0.075, 0.9, 0.075], 0.2)]; for (let i = 0; i < 130; i++) out.push(blade(0, 0, 1.15 + hash(i, seed) * 0.25, 0.035, 0.75, 0, C("#2f6238"), C("#a5c667"), 0.35, 4).rotateX(0.2 + (i / 130) * 1.25).rotateY(i * 2.39996).translate(tip.x, tip.y, tip.z)); return out; }],
   [/agave|maguey/, (_p, seed) => rosette(v3(0, 0.03, 0), 26, 0.86 + hash(seed, 1) * 0.2, 0.24, 0.12, C("#5b8f80"), C("#c3dccb"), 0.35, 0.1), "solid"],
   [/cactus|euphorbia/, (_p, seed) => [pillar(0.62, 0.34, 13, C("#2d6b41"), C("#93c26c")), pillar(0.4, 0.22, 11, C("#2d6b41"), C("#93c26c")).translate(0.46, 0, 0.14), ...bloom(v3(0, 0.6, 0), 0.12, seed % 2 ? "#ff6fa5" : "#ffd34d", "#fff3c4", 7)], "solid"],
-  [/woodland-fern|bracken/, (_p, seed) => { const out: Parts = []; for (let i = 0; i < 9; i++) out.push(...frond(i * 2.39996 + hash(i, seed), 1.05 - (i / 9) * 0.35, 0.78 + hash(i, seed, 2) * 0.2, C("#1f6a30"), C("#96d455")).map((g) => g.scale(1, 1, 0.62))); return out; }],
+  [/woodland-fern|bracken/, (_p, seed) => {
+    const out: Parts = [], n = 6 + seed % 3;
+    for (let i = 0; i < n; i++) {
+      const t = i / n;
+      out.push(...frond(i * 2.39996 + hash(i, seed) * 0.35, 1.45 - t * 0.82, 0.58 + hash(i, seed, 2) * 0.3, C("#30502c"), C("#aabd58").lerp(C("#75974e"), t)));
+    }
+    return out;
+  }],
   [/tropical-ginger/, (_p, seed) => [...paddles(9, 0.86, 0.36, 0.7, C("#0f5a35"), C("#5fbf57"), 0.02, 0.45, seed), ...(seed % 3 ? [0, 1, 2].flatMap((i) => { const a = i * 2.2 + seed, at = v3(Math.cos(a) * 0.24, 0.5 + i * 0.07, Math.sin(a) * 0.24); return [...bloom(at, 0.17, seed % 2 ? "#ff8a78" : "#ffb0c0", "#ffd84a"), part(tube(0.5, 1, 6), "#ffd84a", [at.x, at.y + 0.11, at.z], [0.25, 0, 0.2], [0.016, 0.16, 0.016], 0.4)]; }) : [limb(v3(0, 0, 0), v3(0.03, 0.72, 0), 0.03, 0.03, C("#4d8a3a"), 6), ...rosette(v3(0.03, 0.7, 0), 16, 0.2, 0.08, 0.1, C("#a81f2c"), C("#ff6a4a"), 0.6, 0.02)])]],
-  [/understory-sedge|bunchgrass/, (_p, seed, name) => { const dry = /dry/.test(name), out: Parts = clump(34, dry ? 0.78 : 0.7, 0.045, 0.16, dry ? 0.5 : 0.62, C(dry ? "#8a6a2a" : "#2d6a35"), C(dry ? "#f0d98a" : "#a9cf62"), seed, 0.3, 4); if (dry) for (let i = 0; i < 9; i++) { const a = i * 0.7, x = Math.cos(a) * 0.26, z = Math.sin(a) * 0.26; out.push(blade(x, z, 0.95 + hash(i, seed) * 0.2, 0.02, 0.3, 1.57 - a, C("#a8843a"), C("#ecd79a"), 0.2, 3), part(ball(6, 5), "#f7e6b0", [x * 1.55, 0.95 + hash(i, seed) * 0.14, z * 1.55], [0, 0, 0.3], [0.03, 0.1, 0.03], 0.2)); } return out; }, "blade"],
   [/sagebrush|lavender/, (_p, seed) => [...[[0, 0.26, 0, 0.36], [0.3, 0.19, 0.12, 0.25], [-0.26, 0.2, 0.16, 0.26], [0.04, 0.18, -0.28, 0.24]].flatMap(([x, y, z, k], i) => foliage(v3(x, y, z), [k, k * 0.8, k], 0.12, C("#7f9387"), C("#c9d3bc"), seed + i, Math.round(k * 210))), ...Array.from({ length: 16 }, (_, i) => blade(Math.cos(i * 2.4) * 0.24, Math.sin(i * 2.4) * 0.24, 0.66 + hash(i, seed) * 0.16, 0.035, 0.12, i, C("#7d8f7a"), C(seed % 2 ? "#e6d98a" : "#b9a0dc"), 0.2, 2))]],
   [/flowering-heath|low-heath/, (_p, seed, name) => { const out = foliage(v3(0, 0.16, 0), [0.52, 0.24, 0.52], 0.13, C("#2c5538"), C("#7fa457"), seed, 190); if (/flowering/.test(name)) for (let i = 0; i < 46; i++) { const d = spread(46, i); if (d.y > 0.05) out.push(part(ball(6, 5), i % 3 ? "#c768bd" : "#eaa9dd", [d.x * 0.54, 0.17 + d.y * 0.27, d.z * 0.54], [0, 0, 0], [0.036, 0.05, 0.036], 0.3)); } else for (let i = 0; i < 12; i++) { const d = spread(12, i); if (d.y > 0) out.push(part(ball(6, 5), "#c23a45", [d.x * 0.5, 0.18 + d.y * 0.24, d.z * 0.5], [0, 0, 0], 0.034, 0.8)); } return out; }],
-  [/dry-(thorn-)?scrub/, (_p, seed) => { const out: Parts = [], bark = C("#8b7355"); for (let i = 0; i < 9; i++) { const a = i * 2.39996, tip = v3(Math.cos(a) * 0.5, 0.5 + hash(i, seed) * 0.35, Math.sin(a) * 0.5); out.push(limb(v3(0, 0, 0), tip, 0.03, 0.012, bark, 5), ...foliage(tip, [0.24, 0.16, 0.24], 0.13, C("#5f6b34"), C("#c1bd78"), seed + i, 34)); } out.push(...foliage(v3(0, 0.36, 0), [0.34, 0.24, 0.34], 0.13, C("#5f6b34"), C("#b3b06c"), seed + 40, 70)); return [out[1], ...out.filter((_, i) => i !== 1)]; }],
-  [/grass-tuft|tussock|nature-grass|sedge/, (_p, seed, name) => {
-    const dry = /dry/.test(name), low = new THREE.Color(dry ? "#6b5418" : "#083a26"), high = new THREE.Color(dry ? "#f3de7c" : "#83d957"), parts: THREE.BufferGeometry[] = [];
-    // Upright and close, so neighbouring tufts close up into one stand.
-    for (let i = 0; i < 30; i++) {
-      const a = i * 2.3999632, r = Math.sqrt((i + 0.5) / 30) * 0.44, j = hash(i, seed, 7), g = blade(Math.cos(a) * r, Math.sin(a) * r, 0.62 + j * 0.42, 0.105 + hash(i, seed, 8) * 0.035, 0.1 + r * 0.42 + j * 0.1, Math.PI / 2 - a + (j - 0.5) * 1.6, low, high, 0.42, 3, 1.7);
-      const n = g.attributes.normal, y = g.attributes.position;
-      for (let k = 0; k < n.count; k++) { const t = Math.min(1, y.getY(k) / 0.75), v = v3(n.getX(k) * 0.75, 0.25 + t * 0.95, n.getZ(k) * 0.75).normalize(); n.setXYZ(k, v.x, v.y, v.z); }
-      parts.push(g);
+  [/dry-(thorn-)?scrub/, (_p, seed, name) => {
+    const out: Parts = [], bark = C("#8b7355"), low = C("#5f6636"), high = C("#bcba7a");
+    const size = /small/.test(name) ? 0.55 : /medium/.test(name) ? 0.78 : 1;
+    for (let i = 0; i < 6 + seed % 3; i++) {
+      const a = i * 2.4, reach = 0.32 + 0.26 * hash(i, seed, 1), k = 0.17 + 0.11 * hash(i, seed, 2);
+      const tip = v3(Math.cos(a) * reach, 0.32 + hash(i, seed) * 0.45, Math.sin(a) * reach);
+      out.push(limb(v3(0, 0, 0), tip, 0.027, 0.012, bark, 5), ...foliage(tip, [k, k * 0.7, k], 0.12, low, high, seed + i, 32));
+    }
+    out.push(...foliage(v3(0, 0.34, 0), [0.34, 0.24, 0.34], 0.13, low, high, seed + 40, 70));
+    return out.map((g) => g.scale(size, size, size));
+  }],
+  [/grass-tuft|tussock|nature-grass|sedge|bunchgrass/, (_p, seed, name, variant) => {
+    // Low grazed clumps, a few upright stalks, then the fans drooping as seed sets.
+    const dry = /dry/.test(name), bunch = /bunchgrass|sedge/.test(name), low = C(dry ? "#71512b" : "#34502d");
+    const form = variant % 3, high = C((dry ? ["#ccb775", "#f0d492", "#dba567"] : ["#93b45c", "#b9c962", "#a2bb66"])[form]);
+    const parts: Parts = [], n = (bunch ? 21 : 13) + seed % 6;
+    const height = [0.45, 0.86, 0.68][form] * (bunch ? 1.18 : 1);
+    for (let i = 0; i < n; i++) {
+      const a = i * 2.39996 + hash(i, seed, 1) * 0.33, t = Math.sqrt((i + 0.5) / n), j = hash(i, seed, 7);
+      const r = t * (form === 1 ? 0.15 : 0.23), h = height * (0.87 + j * 0.44 - t * 0.32);
+      const lean = (0.05 + t * 0.31 + j * 0.1) * [1, 0.78, 1.26][form], tip = high.clone().lerp(low, hash(i, seed, 5) * 0.4);
+      parts.push(blade(Math.cos(a) * r, Math.sin(a) * r, h, 0.056 + hash(i, seed, 8) * 0.05, lean, Math.PI / 2 - a + (j - 0.5) * 1.26, low, tip, 0.25, 3, 1.22));
+    }
+    const heads = form === 0 || (!dry && form !== 1) ? 0 : (form === 1 ? 4 : 2) + (bunch ? 2 : 0);
+    for (let i = 0; i < heads; i++) {
+      const a = i * 2.4, h = height * (1.12 + 0.25 * hash(i, seed)), bend = (form === 1 ? 0.17 : 0.4) + hash(i, seed, 3) * 0.18;
+      const x = Math.cos(a), z = Math.sin(a), knee = v3(x * bend * 0.29, h * 0.62, z * bend * 0.29), tip = v3(x * bend, h, z * bend);
+      const tilt = Math.atan2(bend * 0.71, h * 0.38), plume = part(ball(5, 4), dry ? "#b77938" : "#b49e51", [0, 0, 0], [0, 0, 0], [0.034, 0.114, 0.034], 0.18, "#fae4b2");
+      parts.push(limb(v3(0, 0, 0), knee, 0.013, 0.011, high, 4), limb(knee, tip, 0.011, 0.009, high, 4), plume.rotateZ(-tilt).rotateY(-a).translate(tip.x, tip.y, tip.z));
     }
     return parts;
   }, "blade"],
@@ -247,7 +325,22 @@ const SPECIES: [RegExp, Make, Kind?][] = [
 /** The model for a plant or stone the 2D world names by its sprite. */
 export function plantMould(name: string, p: Pixels | undefined, variant: number, tone?: THREE.Color): { parts: Parts; mat: Kind } | undefined {
   const seed = (seedOf(name) + variant * 977) % 100000;
-  if (!/-bare$|dead|snag|stump|logs?$|rock|boulder/.test(name)) for (const [q, make, kind] of SPECIES) if (q.test(name)) return { parts: make(p, seed, name), mat: kind ?? "leaf" };
+  if (!/-bare$|dead|snag|stump|logs?$|rock|boulder/.test(name)) for (const [q, make, kind] of SPECIES) if (q.test(name)) return { parts: make(p, seed, name, variant), mat: kind ?? "leaf" };
+  // The game replaces a cut plant with its remains. Handle these before the general "nature-" tree rule.
+  if (name === "nature-stubble") return { parts: clump(17, 0.17, 0.05, 0.31, 0.06, C("#796037"), C("#dfcb81"), seed, 0.16, 2), mat: "blade" };
+  if (name === "nature-cut-stems" || name === "nature-cut-thorns") {
+    const dry = name.endsWith("thorns");
+    return { parts: Array.from({ length: 7 }, (_, i) => {
+      const a = i * 2.4, h = 0.12 + hash(i, seed) * 0.14;
+      return part(tube(0.72, 1, 5), dry ? "#785744" : "#5c6537", [0, h * 0.5, 0], [0, 0, 0], [0.035, h, 0.035], 0.13, dry ? "#c5a273" : "#afb46a")
+        .rotateX(i * 0.12).rotateY(a).translate(0.15 * Math.sin(a), 0, 0.15 * Math.cos(a));
+    }), mat: "solid" };
+  }
+  if (name === "nature-furrow") return { parts: [-1, 0, 1].map((i) => part(ball(10, 6), "#71432f", [i * 0.27, 0, 0], [0, 0, 0], [0.17, 0.11, 0.45], 0.12, "#ab754c")), mat: "solid" };
+  if (name === "nature-rubble") return { parts: Array.from({ length: 5 }, (_, i) => {
+    const a = i * 2.4, size = 0.09 + hash(i, seed) * 0.09;
+    return rock(seed + i, tone ?? C("#a79e8a")).scale(size, size, size).translate(Math.sin(a) * 0.24, size * 0.24, Math.cos(a) * 0.24);
+  }), mat: "solid" };
   if (/reed|cattail|papyrus|bulrush|cane$|cane-bare/.test(name)) return { parts: [...clump(12, 1.5, 0.1, 0.34, 0.24, C(/bare/.test(name) ? "#8f6c34" : "#3f7a35"), C(/bare/.test(name) ? "#e6cd8c" : "#b5cc5a"), seed), ...[0, 1, 2].map((i) => part(tube(), "#7a4a22", [Math.cos(i * 2.1) * 0.16, 1.35 + i * 0.1, Math.sin(i * 2.1) * 0.16], [0, 0, 0], [0.045, 0.26, 0.045], 0.3))], mat: "crop" };
   if (/fern|bracken|greens|roots|herb|nettle|seedling|sprout|grazing|clover/.test(name)) {
     const [d, l] = greens(p, "#1d6b30", "#79c04a");
@@ -293,8 +386,8 @@ export function flowers(seed: number, p?: Pixels) {
   const vivid = p && palette(p).map((o) => o.c).find((c) => Math.max(...c) - Math.min(...c) > 70 && c[1] < Math.max(c[0], c[2])), petal = vivid ? toy(vivid, 1.2, 1.1) : new THREE.Color(PETALS[seed % PETALS.length]);
   return [0, 1, 2].flatMap((i) => {
     const x = Math.cos(i * 2.2 + seed) * 0.2, z = Math.sin(i * 2.2 + seed) * 0.2, h = 0.26 + hash(i, seed) * 0.16;
-    return [part(tube(1, 1, 5), "#3f8f3a", [x, h / 2, z], [0, 0, 0], [0.018, h, 0.018], 0.2), blade(x, z, h * 0.7, 0.09, 0.5, i, new THREE.Color("#2f7a36"), new THREE.Color("#79c04a")),
-      ...Array.from({ length: 5 }, (_, k) => part(ball(7, 5), petal, [x + Math.cos(k * 1.257) * 0.066, h, z + Math.sin(k * 1.257) * 0.066], [0, 0, 0], [0.054, 0.026, 0.054], 0.35)), part(ball(7, 5), "#ffb52e", [x, h + 0.018, z], [0, 0, 0], [0.036, 0.03, 0.036], 0.5)];
+    return [limb(v3(x, 0, z), v3(x, h, z), 0.018, 0.012, C("#437639"), 5), blade(x, z, h * 0.7, 0.09, 0.35, i, C("#3e652e"), C("#87aa4e")),
+      ...bloom(v3(x, h, z), 0.12, petal, "#ffb52e")];
   });
 }
 const SNOW = C("#b9c8e0");

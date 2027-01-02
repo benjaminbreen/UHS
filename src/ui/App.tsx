@@ -1180,6 +1180,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
     scene?.applyLiveGraphics(patch);
     if (
       patch.visualStyle !== undefined ||
+      patch.dioramaQuality !== undefined ||
       patch.freeCamera !== undefined ||
       patch.occlusion !== undefined ||
       patch.softGround !== undefined ||
@@ -1193,6 +1194,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
         const payload: Record<string, unknown> = {
           paletteV: PALETTE_DEFAULT_VERSION,
           visualStyle: next.visualStyle,
+          dioramaQuality: next.dioramaQuality,
           freeCamera: next.freeCamera,
           occlusion: next.occlusion,
           softGround: next.softGround,
@@ -1206,7 +1208,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
       } catch {}
   };
   const diorama = liveGraphics.visualStyle === "diorama";
-  const dioramaView = useRef<{ blur: boolean; free: boolean; turn(way: number): void; dispose(): void } | undefined>(undefined);
+  const dioramaView = useRef<import("../render/diorama").Diorama | undefined>(undefined);
   useEffect(() => {
     const g = game.current;
     shrinkCaches(landShare(diorama));
@@ -1223,6 +1225,7 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
         try { dioramaView.current = mountDiorama(g.scene.getScene("world") as WorldScene, () => updateLiveGraphics({ visualStyle: "pixel" }), () => updateLiveGraphics({ freeCamera: !liveGraphicsRef.current.freeCamera })); }
         catch (error) { fail(error); return; }
         dioramaView.current.blur = liveGraphicsRef.current.tiltShift;
+        dioramaView.current.quality = liveGraphicsRef.current.dioramaQuality;
         dioramaView.current.free = liveGraphicsRef.current.freeCamera;
       };
       mount();
@@ -1239,8 +1242,9 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
   useEffect(() => {
     if (!dioramaView.current) return;
     dioramaView.current.blur = liveGraphics.tiltShift;
+    dioramaView.current.quality = liveGraphics.dioramaQuality;
     dioramaView.current.free = liveGraphics.freeCamera;
-  }, [liveGraphics.tiltShift, liveGraphics.freeCamera]);
+  }, [liveGraphics.tiltShift, liveGraphics.freeCamera, liveGraphics.dioramaQuality]);
   // The model fills the window; the panel is a button away. The New interface keeps it as it was left.
   useEffect(() => {
     if (!phone) setSidebar(newUi ? panelOpen() : !diorama);
@@ -4437,6 +4441,24 @@ export function App({ runtime, onReady, active = true }: { runtime: Runtime; wri
                       {INTERFACES.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
                     </select>
                   </div>}
+                  {diorama && (
+                    <label className="settings-row">
+                      <span>
+                        3D quality
+                        <small>Auto adjusts detail as you play. The other settings stay fixed.</small>
+                      </span>
+                      <select
+                        aria-label="3D quality"
+                        value={liveGraphics.dioramaQuality}
+                        onChange={(e) => updateLiveGraphics({ dioramaQuality: e.target.value as LiveGraphicsSettings["dioramaQuality"] })}
+                      >
+                        <option value="auto">Auto</option>
+                        <option value="high">High</option>
+                        <option value="balanced">Balanced</option>
+                        <option value="performance">Performance</option>
+                      </select>
+                    </label>
+                  )}
                   {diorama && !phone && (
                     <label className="settings-row diorama-control">
                       <span>

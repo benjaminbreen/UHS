@@ -33,9 +33,9 @@ export function siteOf(place: Pick<Place, "sprite" | "w" | "h" | "x" | "y"> & { 
 }
 /** A building's model, turned to its street, its origin at the middle of its plot. */
 export function* house(place: Pick<Place, "sprite" | "w" | "h" | "x" | "y"> & { entrance?: { x: number; y: number } }): Generator<void, THREE.Group> {
-  const { site, facing, base } = siteOf(place), special = [HUTS, HALLS, WORKSITES, MONUMENTS, BAZAARS].flatMap((list) => list.find(([q]) => q.test(base)) ?? [])[1] as ((w: Works, t: Site) => void) | undefined,
+  const { site, facing, base } = siteOf(place), hut = HUTS.find(([q]) => q.test(base))?.[1], special = hut ?? [HALLS, WORKSITES, MONUMENTS, BAZAARS].flatMap((list) => list.find(([q]) => q.test(base)) ?? [])[1] as ((w: Works, t: Site) => void) | undefined,
     // Neighbours cut from one sprite are painted and fitted out differently.
-    washing = roofWashing(place), own = special ? 0 : Math.floor(hash(place.x, place.y, 5) * 3), key = `${base}:${site.W}x${site.D}:${site.door.toFixed(1)}:${own}:${+washing}`;
+    washing = roofWashing(place), own = special && !hut ? 0 : Math.floor(hash(place.x, place.y, 5) * 3), key = `${base}:${site.W}x${site.D}:${site.door.toFixed(1)}:${own}:${+washing}`;
   let kit = kits.get(key);
   if (!kit) {
     yield;

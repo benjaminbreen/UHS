@@ -111,7 +111,10 @@ tests.
   Residents' routes are not like that: they advance by fixed slices per tick.
   People and animals use bounds that cover their animated poses for view
   and shadow culling. The lens stores ambient occlusion and depth in two
-  half-resolution channels and skips the blur kernel in focused areas.
+  half-resolution channels. One final pass applies contact shade, tilt-shift,
+  bloom from a quarter-size mip chain and colour. Auto drops bloom before
+  reducing resolution and restores detail after steady frames. A 30 Hz cap
+  alone never reduces quality.
 - **Drawing** covers the viewport plus a margin, not the observation radius.
   Drawing never activates simulation content.
 - **NPC step timing.** `src/render/entity-presentation.ts` staggers NPC steps

@@ -52,7 +52,12 @@ const SCAPES: Partial<Record<string, Partial<Sward>>> = {
 const mix3 = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const swards = new Map<string, Required<Sward>>();
 export function swardOf(c: TopographyCell | undefined, season: string) {
-  const eco = c?.habitat?.ecology ?? c?.biome ?? "", id = `${eco}:${c?.habitat?.colorway}:${c?.surface}:${season}:${c?.landscape?.kind}`;
+  const h = c?.habitat, eco = h?.ecology ?? c?.biome ?? "";
+  // Cured grasses last until the rains. Keep wet banks green and cache a finite set of mixes.
+  const dry = h?.rainSeasonBlooms ? (season === "summer" ? 0 : season === "autumn" ? 0.32 : 1)
+    : h?.dry ? (season === "summer" ? 1 : season === "autumn" ? 0.78 : 0.23) : 0;
+  const straw = Math.round(12 * dry * (1 - Math.min(1, (h?.wet ?? 0) * 1.5)) * (1 - 0.48 * (h?.lushness ?? 0)));
+  const id = `${eco}:${h?.colorway}:${c?.surface}:${season}:${c?.landscape?.kind}:${straw}`;
   let s = swards.get(id);
   if (!s) {
     s = { dune: 0, crack: 0, litter: 0, ...(SWARDS[eco] ?? SWARDS.default), ...REGIONS[c?.habitat?.colorway ?? ""] } as Required<Sward>;
@@ -64,7 +69,11 @@ export function swardOf(c: TopographyCell | undefined, season: string) {
     if (eco !== "desert") {
       if (season === "autumn") { shift([0.5, 0.4, 0.1], /tropical|savanna/.test(eco) ? 0.05 : 0.28); if (/temperate|boreal/.test(eco)) s.litter = Math.max(s.litter, 0.55); }
       if (season === "winter") shift([0.5, 0.48, 0.24], /tropical|savanna/.test(eco) ? 0 : 0.35);
-      if (season === "spring") shift([0.15, 0.36, 0.06], 0.28);
+      if (season === "spring" && !straw) shift([0.2, 0.36, 0.087], 0.19);
+      if (straw) {
+        s.turf = mix3(s.turf, [0.43, 0.335, 0.13], straw / 13);
+        s.patch = mix3(s.patch, [0.58, 0.39, 0.185], straw / 12);
+      }
     }
     swards.set(id, s);
   }
@@ -186,21 +195,21 @@ function groundMaterial(splat: THREE.Texture, laid?: { slots: THREE.Texture; lay
         // Broad soft patches under a fine nap: a lawn is smooth from here, and never one green.
         vec4 fr1 = texture2D(tFroth, g * 0.026 + 0.3), fr2 = texture2D(tFroth, g * 0.071 + 0.6);
         float drift1 = fr1.b, wisp = texture2D(tTurf, g * 0.16).g, bald = smoothstep(0.4, 0.66, drift1 * 0.62 + fr2.b * 0.42) * vLie.y;
-        vec3 turf = mix(vColor, vUnder, bald) * (0.62 + 0.5 * wisp) * (0.82 + 0.34 * fr2.b) * 1.04;
+        vec3 turf = mix(vColor, vUnder, bald) * (0.70 + 0.38 * wisp) * (0.87 + 0.26 * fr2.b);
         // Deeper and cooler in the hollows of its own nap, flecked with blades that catch the light.
-        { float fleck = texture2D(tTurf, g * 0.47 + 0.3).g, l = dot(turf, vec3(0.3, 0.59, 0.11)); turf = mix(vec3(l), turf, 0.9) * mix(vec3(0.66, 0.8, 0.76), vec3(0.98, 0.99, 0.92), smoothstep(0.3, 0.7, fr1.b * 0.55 + fr2.b * 0.45)) * (0.7 + 0.52 * fleck); }
-        vec3 bump = texture2D(tTurfN, g * 0.3).xyz * 2.0 - 1.0; bump.xy *= 0.62;
+        { float fleck = texture2D(tTurf, g * 0.47 + 0.3).g, l = dot(turf, vec3(0.3, 0.59, 0.11)); turf = mix(vec3(l), turf, 0.84) * mix(vec3(0.83, 0.82, 0.84), vec3(1.09, 1.015, 0.91), smoothstep(0.3, 0.7, fr1.b * 0.55 + fr2.b * 0.45)) * (0.78 + 0.39 * fleck); }
+        vec3 bump = texture2D(tTurfN, g * 0.3).xyz * 2.0 - 1.0; bump.xy *= 0.45;
         vec3 c = turf; gRough = 0.88;
         if (vLie.x > 0.01 && w.b < 0.99) { float s = dune(g); c *= mix(vec3(1.0), mix(vec3(0.74, 0.72, 0.66), vec3(1.07, 1.06, 1.03), s), vLie.x); }
         if (vLie.z > 0.01) { float crack = smoothstep(0.62, 0.95, texture2D(tFroth, g * 0.085 + (fr2.b - 0.5) * 0.06).r) * vLie.z; c *= 1.0 - crack * 0.42; bump.xy *= 1.0 + crack; }
         // Leaves, each in its own cell of ground and turned its own way.
-        if (vLie.w > 0.01) for (int q = 0; q < 2; q++) { vec2 p = g * (3.1 + float(q) * 1.3) + float(q) * 4.7, at = floor(p); float who = sh(vec3(at, 11.0 + float(q))); if (who > vLie.w * (0.4 + 0.9 * fr2.b)) continue; float spin = who * 97.0; vec2 o = mat2(cos(spin), sin(spin), -sin(spin), cos(spin)) * (fract(p) - 0.5 - 0.3 * (vec2(sh(vec3(at, 2.0)), sh(vec3(at, 3.0))) - 0.5)); float leaf = (1.0 - smoothstep(-0.03, 0.02, length(o * vec2(1.0, 2.1 + 3.0 * abs(o.x))) - 0.2)), hue = sh(vec3(at, 5.0)); c = mix(c, mix(vec3(0.3, 0.13, 0.045), vec3(0.62, 0.36, 0.09), hue) * (0.8 + 0.5 * (1.0 - smoothstep(0.0, 0.03, abs(o.y)))), leaf * (1.0 - w.r) * 0.9); }
+        if (vLie.w > 0.01) for (int q = 0; q < 2; q++) { vec2 p = g * (3.1 + float(q) * 1.3) + float(q) * 4.7, at = floor(p); float who = sh(vec3(at, 11.0 + float(q))); if (who > vLie.w * (0.4 + 0.9 * fr2.b)) continue; float spin = who * 97.0; vec2 o = mat2(cos(spin), sin(spin), -sin(spin), cos(spin)) * (fract(p) - 0.5 - 0.3 * (vec2(sh(vec3(at, 2.0)), sh(vec3(at, 3.0))) - 0.5)); float leaf = (1.0 - smoothstep(-0.08, 0.075, length(o * vec2(1.0, 2.1 + 3.0 * abs(o.x))) - 0.2)), hue = sh(vec3(at, 5.0)); c = mix(c, mix(vec3(0.3, 0.13, 0.045), vec3(0.62, 0.36, 0.09), hue) * (0.8 + 0.5 * (1.0 - smoothstep(0.0, 0.03, abs(o.y)))), leaf * (1.0 - w.r) * (0.38 + 0.38 * smoothstep(0.42, 0.68, drift1))); }
         // Standing water in rich low ground.
         if (vLie.w < -0.01) { float pool = smoothstep(0.62, 0.66, drift1 * 0.5 + fr2.b * 0.55 - (1.0 + vLie.w) * 0.1) * (1.0 - w.r) * (1.0 - w.g), brim = smoothstep(0.56, 0.62, drift1 * 0.5 + fr2.b * 0.55 - (1.0 + vLie.w) * 0.1); c = mix(c, vec3(0.1, 0.085, 0.045), (brim - pool) * 0.6 * (1.0 - w.r)); c = mix(c, vec3(0.045, 0.1, 0.095), pool); gRough = mix(gRough, 0.06, pool); bump = mix(bump, vec3(0.0, 0.0, 1.0), pool); }
         vec3 earthy = texture2D(tEarth, g * 0.14).rgb; vec3 earthN = texture2D(tEarthN, g * 0.14).xyz * 2.0 - 1.0;
         // Turf stands a little proud of a path: a darker lip, then the worn edge catching light.
         float lip = smoothstep(0.24, 0.46, lay.r + fuzz) * (1.0 - w.r);
-        c *= 1.0 - lip * vec3(0.5, 0.4, 0.46);
+        c *= 1.0 - lip * vec3(0.32, 0.29, 0.34);
         float inner = 1.0 - smoothstep(0.5, 0.86, lay.r + fuzz);
         // Trodden middles pale, damp edges darken, and a few wheel-worn streaks between.
         earthy *= (0.74 + 0.36 * texture2D(tEarth, g * 0.047 + 0.2).r) * (0.76 + 0.34 * texture2D(tEarth, g * 0.41 + 0.6).r);
@@ -220,7 +229,7 @@ function groundMaterial(splat: THREE.Texture, laid?: { slots: THREE.Texture; lay
           }
           c *= 1.0 - soak * vec3(0.4, 0.37, 0.31); gRough = mix(gRough, 0.2, soak * w.b);
         }
-        c = mix(c, vDirt * earthy * (vec3(1.12) - inner * vec3(0.34, 0.42, 0.46)), w.r); bump = mix(bump, normalize(earthN * vec3(1.5, 1.5, 1.0) + vec3(texture2D(tEarthN, g * 0.41 + 0.6).xy * 1.2 - 0.6, 0.0)), w.r);
+        c = mix(c, vDirt * earthy * (vec3(1.11) - inner * vec3(0.25, 0.3, 0.31)), w.r); bump = mix(bump, normalize(earthN * vec3(1.12, 1.12, 1.0) + vec3(texture2D(tEarthN, g * 0.41 + 0.6).xy * 1.2 - 0.6, 0.0)), w.r);
         float row = lay.a > 0.02 ? sin(vWorld.z * 12.566) : 0.0;
         c = mix(c, uSoil * earthy * (0.92 + row * 0.2), w.a); bump = mix(bump, normalize(earthN + vec3(0.0, cos(vWorld.z * 12.566) * 0.75, 0.0)), w.a);
         ${laid ? `{ vec2 p = g * 0.25, dx = dFdx(p), dy = dFdy(p); if (w.g > 0.0) { vec4 slot = texture2D(tSlots, vPlot); vec4 paved = vec4(0.0); vec3 rise = vec3(0.0); float all = 1e-4;
@@ -252,7 +261,7 @@ function groundMaterial(splat: THREE.Texture, laid?: { slots: THREE.Texture; lay
           paved = all > 0.01 ? paved / all : vec4(vDirt * earthy, 0.86); paved.rgb *= mix(vec3(0.87, 0.83, 0.8), vec3(1.05, 1.02, 0.98), smoothstep(0.28, 0.68, fr1.b * 0.6 + fr2.b * 0.4)); { float kerb = 1.0 - smoothstep(0.56, 0.92, lay.g + fuzz * 0.6); paved.rgb = mix(paved.rgb, vDirt * earthy, kerb * 0.62); } c = mix(c, paved.rgb, w.g); bump = mix(bump, normalize(rise / all + vec3(0.0, 0.0, 0.001)), w.g); gRough = mix(gRough, paved.a, w.g); } }` : ""}
         c *= 1.0 - 0.3 * (1.0 - smoothstep(0.35, 0.7, slope.y));
         // The ground is a stage: paler and quieter than whatever stands on it.
-        c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.9) * vec3(1.26, 1.2, 1.06);
+        c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.91) * vec3(1.22, 1.16, 1.09);
         float lying = max(uSnow, clamp(-vStrand.y, 0.0, 1.0)), drift = lying * smoothstep(0.5, 0.9, slope.y) * smoothstep(0.1, 0.6, lying + fuzz);
 // Snow lies in long soft drifts, blue where they turn from the light, with a glint here and there.
         if (drift > 0.0) { float crest = dune(g * 1.15 + 7.0), deep = fr1.b * 0.5 + fr2.b * 0.5; vec3 laid = mix(vec3(0.27, 0.355, 0.62), vec3(0.6, 0.655, 0.745), clamp(0.1 + crest * 0.6 + deep * 0.5, 0.0, 1.0)); float full = drift * (1.0 - w.r * 0.2) * (1.0 - smoothstep(-0.7, -0.1, vStrand.x + (1.0 - max(vStrand.y, 0.0)) * -0.6)); c = mix(c, laid, full); bump = mix(bump, normalize(vec3((texture2D(tTurfN, g * 0.05).xy * 2.0 - 1.0) * 0.5 + (fr2.rg - 0.5) * 0.12, 1.0)), full); gRough = mix(gRough, 0.62, full);

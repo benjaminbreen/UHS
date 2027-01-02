@@ -82,7 +82,7 @@ const WEAVE = `
     else if (n == 15) { vec2 z = vec2(fract(q.x + mod(i.y, 2.0) * 0.5) - 0.5, c.y); m = smoothstep(0.2, 0.42, length(z)); }
     else if (n == 16) { vec2 z = vec2(fract(q.x + mod(i.y, 2.0) * 0.5) - 0.5, f.y); m = smoothstep(0.62, 0.95, z.y + z.x * z.x * 1.5) * 0.85; }
     else if (n == 17) { float r = length(q - vec2(2.0, 1.5)); m = 0.5 + 0.5 * sin(atan(q.y - 1.5, q.x - 2.0) * 3.0 + r * 5.0); }
-    return mix(clamp(m, 0.0, 1.0), 0.4, smoothstep(0.22, 0.5, e)); }
+    return mix(clamp(m, 0.0, 1.0), 0.34, smoothstep(0.32, 0.5, e)); }
   /** Four samples to a pixel: a stepped key or a zigzag has no soft edge of its own. */
   float inked(vec3 k) { if (k.x < 0.5) return 0.0; vec2 x = dFdx(k.yz) * 0.25, y = dFdy(k.yz) * 0.25; return 0.25 * (woven(vec3(k.x, k.yz + x + y)) + woven(vec3(k.x, k.yz + x - y)) + woven(vec3(k.x, k.yz - x + y)) + woven(vec3(k.x, k.yz - x - y))); }
   float speck(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
@@ -197,13 +197,14 @@ export function clay(o: Opt = {}) {
           // Uneven dye first, then the yarn: slubs in linen, nap on wool, creases in hide. Too small to draw, they melt away.
           float dye = fuzz(vRest * 6.0) * 0.6 + fuzz(vRest * 15.0 + 7.0) * 0.4 - 0.5, near = 1.0 - smoothstep(0.004, 0.014, grade);
           ply = stuff < 1.5 ? (fuzz(vRest * vec3(16.0, 120.0, 16.0)) + fuzz(vRest * vec3(120.0, 14.0, 120.0)) - 1.0) * near : stuff < 2.5 ? (fuzz(vRest * 52.0) + fuzz(vRest * 95.0) - 1.0) * near : stuff < 3.5 ? 0.0 : (abs(fuzz(vRest * 19.0) - 0.5) + abs(fuzz(vRest * 41.0) - 0.5) - 0.5) * 1.3 * near;
-          float ink = inked(vWeave) * (0.86 + ply * 0.5);
+          float ink = inked(vWeave) * (0.98 + ply * 0.4);
           diffuseColor.rgb = mix(diffuseColor.rgb, vInk, clamp(ink, 0.0, 1.0));
           diffuseColor.rgb *= 1.0 + dye * (stuff > 3.5 ? 0.42 : 0.2) + ply * (stuff > 3.5 ? 0.3 : stuff > 1.5 ? 0.22 : 0.17);
           // Worn clothes carry the road at the hem and the work in patches.
           float dirt = soil * clamp((1.0 - smoothstep(0.05, 0.4, vRest.y)) * 0.75 + smoothstep(0.58, 0.78, fuzz(vRest * 4.3 + 3.0)) * 0.5, 0.0, 0.85);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19, 0.135, 0.085) * (0.6 + 0.6 * dot(diffuseColor.rgb, vec3(0.33))), dirt * 0.62);
-        } else diffuseColor.rgb = mix(diffuseColor.rgb, vInk, inked(vWeave));` : ""}
+        } else diffuseColor.rgb = mix(diffuseColor.rgb, vInk, inked(vWeave));
+        diffuseColor.rgb = max(vec3(0.0), diffuseColor.rgb);` : ""}
         ${o.carved ? `vec3 grain = vec3(${o.carved.grain.map((v) => v.toFixed(3)).join(", ")}); vec4 cut = carve(vWorld / grain); float joint = smoothstep(0.012, ${(0.075 + (o.carved.soft ?? 0)).toFixed(3)}, cut.x), brow = smoothstep(0.02, 0.42, cut.x);
           diffuseColor.rgb *= mix(vec3(0.2, 0.13, 0.15), vec3(1.0), joint) * (0.8 + cut.y * 0.4) * mix(vec3(0.74, 0.66, 0.66), vec3(1.1, 1.05, 1.0), brow);` : ""}
         ${o.wild ? `vec3 rough = wild(vWorld); float worn = smoothstep(0.55, 0.95, normalize(vUp).y) * ${o.wild.rock === "basalt" ? "0.3" : "0.8"}; rough.y = mix(rough.y, 0.96, worn); diffuseColor.rgb = mix(diffuseColor.rgb, ${rgb(o.wild.second)} * (0.4 + 0.6 * diffuseColor.r / max(diffuseColor.r, 0.35)), rough.z) * mix(vec3(0.3, 0.2, 0.24), vec3(1.0), smoothstep(0.1, 0.9, rough.y)) * (0.35 + 0.65 * rough.y);` : ""}
@@ -216,7 +217,7 @@ export function clay(o: Opt = {}) {
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
         ${o.gloss ? `roughnessFactor = mix(0.86, 0.14, vGloss);${o.woven ? " if (stuff > 0.5) roughnessFactor = stuff < 2.5 ? 0.97 : stuff < 3.5 ? 0.44 : 0.66;" : ""}` : "roughnessFactor *= 1.0 - uWet * 0.35 * smoothstep(0.3, 0.9, vUp.y);"}`)
       .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>
-        ${o.woven ? "{ float metal = smoothstep(0.88, 0.93, vGloss) * (1.0 - smoothstep(0.965, 0.99, vGloss)); metalnessFactor = metal * 0.82; roughnessFactor = mix(roughnessFactor, 0.36, metal); }" : ""}`)
+        ${o.woven ? "{ float metal = smoothstep(0.88, 0.93, vGloss) * (1.0 - smoothstep(0.965, 0.99, vGloss)); metalnessFactor = metal * 0.68; roughnessFactor = mix(roughnessFactor, 0.31, metal); }" : ""}`)
       .replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>
         ${o.woven ? "material.specularColor *= stuff < 0.5 ? 0.8 : stuff < 2.5 ? 0.12 : stuff < 3.5 ? 1.0 : 0.55;" : ""}`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
@@ -227,8 +228,22 @@ export function clay(o: Opt = {}) {
         ${o.detail ? `{ vec3 b = texture2D(tDetailN, duv).xyz * 2.0 - 1.0; vec3 t1 = face.y > 0.6 || face.z > face.x ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0), t2 = face.y > 0.6 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0); normal = normalize(normal + (viewMatrix * vec4(t1 * b.x + t2 * b.y, 0.0)).xyz * ${(o.detail.bump ?? 0.6).toFixed(2)}); }` : ""}`)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
         if (uLamps > 0) totalEmissiveRadiance += lamplight(vWorld, normal, diffuseColor.rgb);
-        ${o.thin ? "totalEmissiveRadiance += diffuseColor.rgb * diffuseColor.rgb * (0.1 + 0.2 * smoothstep(0.0, 0.9, normalize(vUp).y)) * uDay;" : ""}
-        ${o.woven ? "if (stuff > 0.5) { float graze = 1.0 - saturate(abs(dot(normalize(vNormal), normalize(vViewPosition)))); totalEmissiveRadiance += diffuseColor.rgb * pow(graze, stuff < 2.5 ? 1.7 : 2.6) * (stuff < 1.5 ? 0.2 : stuff < 2.5 ? 0.4 : stuff < 3.5 ? 0.5 : 0.1) * (0.3 + 0.7 * uDay); }" : ""}
+        ${o.thin ? "totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.90, 0.66) * (0.032 + 0.084 * smoothstep(0.0, 0.9, normalize(vUp).y)) * uDay;" : ""}
+        ${o.woven ? `{
+          float face = saturate(dot(normalize(vNormal), normalize(vViewPosition)));
+          float light = 0.39 + 0.61 * uDay;
+          if (stuff > 0.5) {
+            float nap = pow(1.0 - face, stuff < 2.5 ? 1.7 : 2.6) * (stuff < 1.5 ? 0.2 : stuff < 2.5 ? 0.4 : stuff < 3.5 ? 0.5 : 0.1);
+            totalEmissiveRadiance += diffuseColor.rgb * (nap + 0.08) * light;
+          } else if (stuff < -3.5) totalEmissiveRadiance += diffuseColor.rgb * 0.28 * light;
+          else if (stuff < -2.5) totalEmissiveRadiance += diffuseColor.rgb * (0.21 + 0.58 * uDay);
+          else if (stuff < -1.5) totalEmissiveRadiance += diffuseColor.rgb * 0.09 * light;
+          else if (stuff < -0.5) {
+            // Warm bounce under a brim. Retain the skin's own hue as the sun moves.
+            vec3 bounce = diffuseColor.rgb * vec3(1.0, 0.90, 0.85) + sqrt(max(diffuseColor.rgb, vec3(0.0))) * 0.28;
+            totalEmissiveRadiance += bounce * (0.095 + 0.17 * face) * (0.49 + 0.51 * uDay);
+          }
+        }` : ""}
         ${o.rim ? `${o.woven ? "if (stuff <= 0.5) " : ""}` + "{ float edge = 1.0 - saturate(dot(normalize(vNormal), normalize(vViewPosition))); float high = 0.55 + 0.45 * normalize(vUp).y; float pale = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)); totalEmissiveRadiance += (diffuseColor.rgb * 0.3 + vec3(0.1, 0.13, 0.17) * uDay * high * smoothstep(0.0, 0.3, pale)) * pow(edge, 2.8); }" : ""}`)
       .replace("#include <opaque_fragment>", `{ float away = max(max(uRoom.x - vWorld.x, vWorld.x - uRoom.z), max(uRoom.y - vWorld.z, vWorld.z - uRoom.w)); outgoingLight *= 1.0 - 0.88 * smoothstep(0.1, 1.3, away); }
         #include <opaque_fragment>`)

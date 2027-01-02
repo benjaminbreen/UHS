@@ -54,7 +54,7 @@ export function outline(points: [y: number, r: number][]) {
 export function dyed(hex: string | undefined, or = "#e8c068") {
   const c = new THREE.Color(hex ?? or), q = { h: 0, s: 0, l: 0 };
   c.getHSL(q, THREE.SRGBColorSpace);
-  return c.setHSL(q.h, Math.min(0.68, q.s * 0.96), q.l > 0.74 ? Math.min(0.84, q.l) : 0.11 + q.l * 0.84, THREE.SRGBColorSpace);
+  return c.setHSL(q.h, Math.min(1, q.s * 1.13), 0.075 + q.l * 0.86, THREE.SRGBColorSpace);
 }
 /** What a surface is made of, for the `woven` material: nothing that frays, a plain weave, wool, silk, hide. */
 export const STUFFS = { bare: 0, plain: 1, wool: 2, silk: 3, hide: 4 } as const;
@@ -80,13 +80,16 @@ export function warmed(parts: THREE.BufferGeometry[], low: number, high: number)
 export function plain(parts: THREE.BufferGeometry[], cloth?: number, soil = 0) {
   for (const g of parts) {
     const n = g.attributes.position.count, shine = g.attributes.gloss?.getX(0) ?? 0;
-    const like = (k: number) => Math.abs(shine - k) < 0.004, own = cloth === undefined ? (g.attributes.weave ? STUFFS.plain : STUFFS.bare) : shine <= 0.255 ? cloth : like(FRAYLESS.hide) ? STUFFS.hide : like(FRAYLESS.silk) ? STUFFS.silk : STUFFS.bare;
+    const like = (k: number) => Math.abs(shine - k) < 0.004;
+    const own = cloth === undefined ? (g.attributes.weave ? STUFFS.plain : STUFFS.bare)
+      : shine <= 0.255 ? cloth : like(FRAYLESS.hide) ? STUFFS.hide : like(FRAYLESS.silk) ? STUFFS.silk
+      : like(FRAYLESS.skin) ? -1 : like(FRAYLESS.hair) ? -2 : like(FRAYLESS.glint) ? -3 : like(FRAYLESS.metal) ? -4 : STUFFS.bare;
     for (const k of ["weave", "ink"]) if (!g.attributes[k]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-    if (!g.attributes.fab) g.setAttribute("fab", new THREE.BufferAttribute(new Float32Array(n).fill(own + (own ? soil * 0.9 : 0)), 1));
+    if (!g.attributes.fab) g.setAttribute("fab", new THREE.BufferAttribute(new Float32Array(n).fill(own + (own > 0 ? soil * 0.9 : 0)), 1));
   }
 }
-/** The shine that marks a part as leather or as silk, whatever the rest of the outfit is. */
-export const FRAYLESS = { hide: 0.5, silk: 0.4 };
+/** Finishes carried through the single skinned draw. Negative fabric codes skip the yarn and soil. */
+export const FRAYLESS = { hide: 0.5, silk: 0.4, skin: 0.365, hair: 0.425, glint: 0.995, metal: 0.95 };
 
 /**
  * How cloth gathered to `n` folds stands round a waist or a neck: 1 on a ridge, -1 at the bottom of a fold. Some

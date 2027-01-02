@@ -84,9 +84,9 @@ export function* garland(home: THREE.Object3D, s: Setting): Generator<void, THRE
     yield;
   }
 
-  // An old roof grows its own garden.
-  if (/thatch|turf|straw|reed|shingle|wood|bark|slate|stone/.test(s.roofing) && !modern) {
-    const soft = /thatch|turf|straw|reed/.test(s.roofing), n = Math.round(lush * (soft ? 12 : 5) * (0.4 + r(5)));
+  // Turf can flower. Only damp old tiles and boards collect moss.
+  if (!modern && (/turf/.test(s.roofing) || (lush > 0.65 && /shingle|wood|slate|stone/.test(s.roofing)))) {
+    const soft = /turf/.test(s.roofing), n = Math.round(lush * (soft ? 10 : 2) * (0.4 + r(5)));
     for (let i = 0; i < n; i++) {
       if (i % 2) yield;
       const h = feel(v3((r(600 + i) - 0.5) * (s.W - 0.6), 14, s.D / 2 - r(620 + i) ** 1.4 * s.D * 0.75), v3(0, -1, 0));

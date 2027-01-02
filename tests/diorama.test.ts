@@ -13,7 +13,7 @@ import { buildCliffs } from "../src/render/diorama/cliffs";
 import { strew } from "../src/render/diorama/shores";
 import { masonry, type EdgeStyle } from "../src/content/settlements/terraces";
 import type { WorldSetting } from "../src/content/geography/types";
-import { buildGround, depthInto, disposeChunk, elevation, surfaceHeight, swardOf, TIER, WATERLINE } from "../src/render/diorama/ground";
+import { CHUNK, buildGround, depthInto, disposeChunk, elevation, surfaceHeight, swardOf, TIER, WATERLINE } from "../src/render/diorama/ground";
 import props from "../src/content/graphics/props.json" with { type: "json" };
 import type { StreetStroke } from "../src/world/v3/street-geometry";
 import { MOTORS, shell } from "../src/render/diorama/motors";
@@ -31,11 +31,12 @@ import { Person } from "../src/render/diorama/people";
 import { cover } from "../src/render/diorama/cover";
 import { plantMould, snowed } from "../src/render/diorama/flora";
 import { reliefOf } from "../src/render/diorama/relief";
-import { Press } from "../src/render/diorama/plants";
+import { dress, Press } from "../src/render/diorama/plants";
+import { bloomsAt } from "../src/content/ecology/blooms";
 import { CENTRES } from "../src/render/diorama/centres";
 import { ALTARS } from "../src/render/interiors/altars";
 import { buildRoom, sink, updateStand } from "../src/render/diorama/rooms";
-import { Lens, Rig } from "../src/render/diorama/lens";
+import { Detail, Lens, Rig } from "../src/render/diorama/lens";
 import { guideEdge } from "../src/render/diorama/marks";
 import { thing } from "../src/render/diorama/things";
 import { heldItem, heldLoad } from "../src/render/diorama/held";
@@ -44,7 +45,7 @@ import { hourLight } from "../src/render/diorama/sky";
 import { pools, reflection } from "../src/render/diorama/sun";
 import { itemColors } from "../src/render/item-art";
 import { portableProps } from "../src/render/characters/props";
-import { defaultLiveGraphicsSettings } from "../src/render/live-graphics";
+import { defaultLiveGraphicsSettings, DISPLAY_SETTINGS_KEY, storedDisplaySettings } from "../src/render/live-graphics";
 import { poses } from "../src/render/characters/poses";
 import { buildInterior, type InteriorLayout } from "../src/world/interior";
 import { furnish } from "../src/render/diorama/furnish";
@@ -131,6 +132,15 @@ describe("diorama view", () => {
     }
     p.group.traverse((o) => { for (const v of [...o.position.toArray(), o.rotation.x, o.rotation.y, o.rotation.z]) expect(Number.isFinite(v)).toBe(true); });
     p.dispose();
+  });
+  it("frames the chosen head shape and hat without changing the person's standing height for a hat", () => {
+    const small = new Person(look({}, { headSize: "small", head: "round" }), 30, "x");
+    const large = new Person(look({}, { headSize: "large", head: "long" }), 30, "x");
+    const hatted = new Person(look({ headwear: "top-hat" }, { headSize: "large", head: "long" }), 30, "x");
+    expect(large.tall).toBeGreaterThan(small.tall);
+    expect(hatted.tall).toBe(large.tall);
+    expect(hatted.dressedHeight).toBeGreaterThan(large.dressedHeight);
+    small.dispose(); large.dispose(); hatted.dispose();
   });
   it("makes someone in the street from half the triangles, to the same size", () => {
     const size = (grain: number) => { const p = new Person(look(), 30, "x", grain), g = (p.group.getObjectByProperty("isSkinnedMesh", true) as THREE.SkinnedMesh).geometry; g.computeBoundingBox(); return { faces: g.index!.count / 3, box: g.boundingBox!.getSize(new THREE.Vector3()) }; };
@@ -442,6 +452,31 @@ describe("diorama view", () => {
     }
     expect(plain.length, plain.join(" ")).toBeLessThan(30);
   });
+  it("distinguishes the earth and stone graves in a burial ground", () => {
+    const grave = (variant: number) => {
+      const [{ geo }] = thing(`study-propb-grave-mound-${variant}`, undefined);
+      finite(geo);
+      geo.computeBoundingBox();
+      return geo.boundingBox!.max.y;
+    };
+    expect(grave(10)).toBeGreaterThan(grave(2) + 0.2);
+  });
+  it("lays out pitches by trade and size, with ground mats where the market uses them", () => {
+    const pitch = (kit: string, n: number) => {
+      const model = thing(`study-propb-pitch-${kit}-${n}`, undefined);
+      expect(model).toHaveLength(1);
+      const { geo } = model[0];
+      finite(geo);
+      geo.computeBoundingBox();
+      return { height: geo.boundingBox!.max.y, count: geo.attributes.position.count };
+    };
+    expect(pitch("tianguis", 0).height).toBeLessThan(0.6);
+    expect(pitch("andean", 0).height).toBeLessThan(0.6);
+    expect(pitch("tianguis", 2).height).toBeGreaterThan(1.5);
+    const bread = pitch("roman", 3), amphorae = pitch("roman", 0);
+    expect(bread.height).toBeLessThan(amphorae.height);
+    expect(bread.count).not.toBe(amphorae.count);
+  });
   it("sinks a kerbed road below its footway and lays the kerb face up", () => {
     const stroke: StreetStroke = { a: [8, -20], b: [8, 40], radius: 2, walk: 2, material: "asphalt", footway: "concrete" };
     const cell = (x: number): TopographyCell => { const d = Math.abs(x + 0.5 - 8); return d < 4 ? { height: 0, surface: "gravel", feature: "paving", streetMaterial: d < 2 ? "asphalt" : "concrete", pavement: d < 2 ? undefined : "footway", streetGeometry: { strokes: [stroke], edge: false } } : { height: 0, surface: "grass" }; };
@@ -483,20 +518,69 @@ describe("diorama view", () => {
     expect(group.children.length).toBeGreaterThan(2);
     finite(group);
   });
-  it("skips a draw and sends the sharp image to bloom when tilt shift is off", () => {
+  it("restores explicit 3D choices and ignores old automatic downgrades", () => {
+    const read = (quality: string | undefined) => {
+      vi.stubGlobal("localStorage", { getItem: (key: string) => key === DISPLAY_SETTINGS_KEY
+        ? JSON.stringify({ dioramaQuality: quality }) : `4@${Math.floor(Date.now() / 864e5)}` });
+      return storedDisplaySettings().dioramaQuality;
+    };
+    try {
+      for (const quality of ["high", "balanced", "performance", "auto"]) expect(read(quality)).toBe(quality);
+      expect(read(undefined)).toBe("auto");
+      expect(read("broken")).toBe("auto");
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it("keeps edges smooth at 30 Hz, trims effects under sustained load and recovers", () => {
+    const detail = new Detail();
+    const frames = (n: number, dt: number, playing = true) => { for (let i = 0; i < n; i++) detail.frame(dt, playing); };
+    const full = detail.current;
+    frames(300, 0.08, false);
+    frames(600, 1 / 30);
+    frames(120, 0.4);
+    expect(detail.current).toBe(full);
+    frames(49, 0.05);
+    expect(detail.current).toMatchObject({ samples: 2, pixels: full.pixels, bloom: false });
+    frames(50, 0.05);
+    expect(detail.current.pixels).toBeLessThan(full.pixels);
+    expect(detail.current.samples).toBeGreaterThan(0);
+    frames(1200, 1 / 60);
+    expect(detail.current).toBe(full);
+    detail.quality = "high";
+    frames(500, 0.06);
+    expect(detail.current.pixels).toBeGreaterThan(full.pixels);
+    detail.quality = "auto";
+    expect(detail.current).toBe(full);
+  });
+  it("finishes tilt shift in the colour pass and skips unused bloom and shade passes", () => {
     const render = vi.fn(), lens = new Lens({ render, setRenderTarget: vi.fn() } as unknown as THREE.WebGLRenderer);
     const draw = (blur: number) => {
       render.mockClear();
       lens.blur = blur;
-      lens.render(new THREE.Scene(), 8, 1);
+      lens.resize(800, 600);
+      lens.render(new THREE.Scene(), 1);
       const final = render.mock.lastCall![0].children[0].material.uniforms;
-      expect(final.tSoft.value === final.tMap.value).toBe(!blur);
+      expect(final.uSoft.value).toBe(blur);
+      expect(!!final.tGlow.value).toBe(lens.detail.current.bloom);
+      expect(!!final.tShade.value).toBe(lens.detail.current.shade);
       return render.mock.calls.length;
     };
     const sharp = draw(0);
-    expect(draw(1)).toBe(sharp + 1);
-    expect(draw(0)).toBe(sharp);
+    expect(draw(1)).toBe(sharp);
+    lens.detail.quality = "balanced";
+    expect(draw(1)).toBe(sharp - 1);
+    lens.detail.quality = "performance";
+    expect(draw(1)).toBe(2);
     lens.dispose();
+  });
+  it("keeps wet banks green while open grass cures before the rains", () => {
+    const ground = (wet: number, season: string) => swardOf({ height: 0, surface: "grass", habitat: {
+      ecology: "tropical-woodland", colorway: "monsoon", rainSeasonBlooms: true, season, kind: "open", wet, cover: 0, exposed: 0, murk: 0,
+    } }, season).turf;
+    const [r, g] = ground(0.05, "spring");
+    expect(r).toBeGreaterThan(g);
+    expect(ground(0.9, "spring")[0]).toBeLessThan(r);
+    expect(ground(0.05, "summer")[0]).toBeLessThan(r);
+    expect(ground(0.05, "spring")[0]).toBe(r);
   });
   it("lights the hours so shade is shade and night can still be played in", () => {
     const clear = { condition: "clear", rain: 0 } as never, wet = { condition: "rain", rain: 0.8 } as never;
@@ -572,6 +656,36 @@ describe("diorama view", () => {
     winter.parts.forEach(finite);
     expect(winter.parts.length).not.toBe(leafy.parts.length);
     snowed(winter.parts).forEach(finite);
+  });
+  it("varies the grass silhouette and leaves cut stems close to the ground", () => {
+    const height = (name: string, variant: number) => {
+      const bounds = new THREE.Box3();
+      for (const g of plantMould(name, undefined, variant)!.parts) {
+        g.computeBoundingBox();
+        bounds.union(g.boundingBox!);
+      }
+      return bounds.max.y;
+    };
+    for (const name of ["dry-grass-tuft", "nature-understory-dry-bunchgrass"]) {
+      const heights = [0, 1, 2].map((v) => height(name, v));
+      expect(Math.max(...heights)).toBeGreaterThan(2 * Math.min(...heights));
+    }
+    for (const name of ["nature-stubble", "nature-cut-stems", "nature-cut-thorns", "nature-rubble", "nature-furrow"]) expect(height(name, 0)).toBeLessThan(0.3);
+  });
+  it("grows the gatherable wildflower colonies through a monsoon season, until cut", () => {
+    const sample = (season: string) => (): TopographyCell => ({ height: 0, surface: "grass", habitat: { ecology: "tropical-woodland", kind: "meadow", wet: 0.34, cover: 0.1, exposed: 0, lushness: 0.8, rainSeasonBlooms: true, season } });
+    const grow = (season: string, cut = false) => {
+      const near = sample(season), group = new THREE.Group();
+      for (const _ of dress(near, 0, 0, { sample: near, season, year: -4328, sprite: () => undefined, decoration: () => undefined, stone: () => new THREE.Color(), taken: () => false, tile: () => ({ cut }) }, group)) void _;
+      finite(group);
+      return group.children.flatMap((m) => m instanceof THREE.InstancedMesh && m.name.startsWith("press:wildflower:") ? Array<string>(m.count).fill(m.name.slice("press:wildflower:".length)) : []).sort();
+    };
+    const expected: string[] = [], summer = sample("summer");
+    for (let z = 0; z < CHUNK; z++) for (let x = 0; x < CHUNK; x++) for (const spot of bloomsAt(summer, x, z, 0, 0, 0)) expected.push(spot.kind);
+    expect(expected.length).toBeGreaterThan(0);
+    expect(grow("spring")).toEqual([]);
+    expect(grow("summer")).toEqual(expected.sort());
+    expect(grow("summer", true)).toEqual([]);
   });
   it("lays different ground and undergrowth in every kind of country", () => {
     const seen = new Set<string>();

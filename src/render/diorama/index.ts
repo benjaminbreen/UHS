@@ -45,13 +45,6 @@ import { Wild } from "./wild";
 const RISE = 20;
 /** Fires that people light and let go out. */
 const BURNS = /brazier|hearth|council-fire|long-fire|fire-basket|oven|stove|tannur|oil-drum/;
-/** The most pixels drawn: past this a sharper picture costs more than it shows. */
-const PIXELS = 2.1e6;
-/** Samples to an edge and share of the pixels, dearest first. Smoothing goes before sharpness: it costs a third of the frame. */
-const GRADES = [[2, 1], [0, 1], [0, 0.87], [0, 0.75], [0, 0.65]] as const;
-/** The grade this machine settled at and the day it did, so that it is found once and not on every visit. */
-const GRADE_KEY = "uhs-diorama-grade", today = () => Math.floor(Date.now() / 864e5);
-const kept = () => { try { const [g, d] = (localStorage.getItem(GRADE_KEY) ?? "").split("@").map(Number); return d === today() && GRADES[g] ? g : 0; } catch { return 0; } };
 const UP = new THREE.Vector3(0, 1, 0), WHITE = new THREE.Color(), CREAM = new THREE.Color("#ffefd7"), PALE = new THREE.Color("#fff3e6");
 /** An eighth of a turn: steering goes eight ways, so the camera rests on eighths. */
 const EIGHTH = Math.PI / 4;
@@ -82,12 +75,8 @@ export class Diorama {
   private hero = new THREE.Vector3(); private scuffed = 0;
   private last = performance.now();
   private size = "";
-  /** How much of the full sharpness this machine has earned, and is drawn at now. */
-  private grade = kept();
+  set quality(mode: import("../live-graphics").DioramaQuality) { this.lens.detail.quality = mode; }
   private light = { sun: 1, fill: 1, exposure: 1, shadow: 1, shade: 1, grade: 1 };
-  /** Seconds since the scene opened. */
-  private open = 0;
-  private slow = 0;
   private off: (() => void)[] = [];
   private people = new Map<string, Person>();
   private beasts = new Map<string, Creature>();
@@ -142,9 +131,9 @@ export class Diorama {
     this.world.background = new THREE.Color("#8fc3e8");
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2560, 2560);
-    this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = 0.035;
-    this.sun.shadow.radius = 3.4;
+    this.sun.shadow.bias = -0.00019;
+    this.sun.shadow.normalBias = 0.023;
+    this.sun.shadow.radius = 2.4;
     this.world.add(this.sun, this.sun.target, this.fill, this.back, this.back.target);
     this.off.push(paintWith(this.renderer));
     this.air = new Air(this.world);
@@ -315,12 +304,12 @@ export class Diorama {
     this.fade(dt);
     this.renderer.shadowMap.needsUpdate ||= this.tick % 2 === 0 || !this.sun.shadow.map;
     this.renderer.info.reset();
-    this.lens.render(this.world, this.rig.focus, this.light.shade);
+    this.lens.render(this.world, this.light.shade);
     mark("model render submit");
     if (this.canvas.dataset.space !== player.space) this.canvas.dataset.space = player.space;
     const presented = this.begun && this.lens.wipe === 1 && (indoors || !this.builder);
     if (presented !== (this.canvas.dataset.presented === "true")) this.canvas.dataset.presented = String(presented);
-    this.adapt(dt);
+    this.lens.detail.frame(this.scene.game.loop.rawDelta / 1000, !document.hidden && this.begun && this.lens.wipe === 1);
     const left = 10 - (performance.now() - this.scene.frameBegan);
     if (left > 1 && playable) this.scene.foresee(Math.min(3, left));
   }
@@ -498,24 +487,14 @@ export class Diorama {
     this.hidden += ((this.covered ? 1 : 0) - this.hidden) * (1 - Math.exp(-dt * 9));
     return this.hidden;
   }
-  /** A lower grade on a machine that cannot keep up. Never back up: a change of smoothing stops the picture for a third of a second. */
-  private adapt(dt: number) {
-    if (document.hidden) return;
-    this.open = this.opened < 1 ? 0 : this.open + dt;
-    // Loading is slow on any machine and says nothing of the picture's cost.
-    if (this.open < 5) { this.slow = 0; return; }
-    this.slow = this.slow * 0.992 + (dt > 0.022 ? 1 : 0) * 0.008;
-    if (this.slow < 0.45 || this.grade === GRADES.length - 1) return;
-    this.grade++; this.slow = 0;
-    try { localStorage.setItem(GRADE_KEY, `${this.grade}@${today()}`); } catch { /* Private browsing: found again next time. */ }
-  }
   private fit() {
-    const box = this.scene.game.canvas.parentElement!, key = `${box.clientWidth}x${box.clientHeight}@${this.grade}`, [samples, share] = GRADES[this.grade];
-    if (key === this.size || !box.clientWidth) return;
+    const box = this.scene.game.canvas.parentElement!, { samples, pixels } = this.lens.detail.current;
+    const w = box.clientWidth, h = box.clientHeight, ratio = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(pixels / (w * h)));
+    const key = `${w}x${h}@${ratio}/${samples}/${pixels}`;
+    if (key === this.size || !w || !h) return;
     this.size = key;
-    this.lens.smooth(samples);
-    this.renderer.setPixelRatio(share * Math.min(2, window.devicePixelRatio || 1, Math.sqrt(PIXELS / (box.clientWidth * box.clientHeight))));
-    this.renderer.setSize(box.clientWidth, box.clientHeight, false);
+    this.canvas.dataset.samples = String(samples);
+    this.renderer.setDrawingBufferSize(w, h, ratio);
     this.lens.resize(this.canvas.width, this.canvas.height);
   }
   private clearWorld() {
@@ -833,6 +812,10 @@ export class Diorama {
         set.group.scale.setScalar(pos.small ? 0.6 : 1);
         // Things people set square stay square; the rest lie as they were put down.
         set.group.rotation.y = /jar|pot-|sack|barrel|basket|bucket|stone|log|hay|stool|gourd|jug|amphora|flask|bale|rock|tub|onggi|zir|olla|bowl|sheaf|stick|branch|news|tree/.test(name) ? ((seedOf(id) % 100) / 100 - 0.5) * 0.6 : 0;
+        if (/grave-mound-(2|10)$/.test(name)) {
+          set.group.rotation.y = (seedOf(id) % 64) * 0.098;
+          set.group.scale.y *= 0.84 + (seedOf(id) % 30) * 0.01;
+        }
       }
       if (set.flames.length) {
         const lit = pos.light === "fire" || frame !== name || !BURNS.test(name);
@@ -853,7 +836,7 @@ export class Diorama {
         if (!who || performance.now() < this.budget) {
           if (performance.now() > this.budget && id !== "player") continue;
           if (who) { this.world.remove(who.group); who.dispose(); }
-          who = new Person(pose.appearance, pose.age, id, 0.66);
+          who = new Person(pose.appearance, pose.age, id, id === "player" ? 1 : 0.78);
           this.people.set(id, who);
           this.world.add(who.group);
         }
@@ -1120,8 +1103,8 @@ export class Diorama {
     this.sun.color.copy(l.sun);
     this.fill.color.copy(l.sky);
     this.fill.groundColor.copy(l.ground);
-    this.sun.intensity = l.power * (1 - l.dark * 0.16);
-    this.fill.intensity = l.fill * (1 - day * 0.18 + l.grey * 0.6);
+    this.sun.intensity = l.power;
+    this.fill.intensity = l.fill;
     if (indoors) {
       this.fill.color.set("#889cdd").lerp(PALE, day * 0.43);
       this.fill.groundColor.set("#936757");
@@ -1146,28 +1129,29 @@ export class Diorama {
     // Beyond what is built lies the colour of the country, not a hole.
     if (under) bare.setRGB(...turfColour(under, this.st.season)).multiplyScalar(0.5 + day); else bare.set(indoors ? "#191b2b" : "#3b4a3a");
     this.world.environment = (indoors ? this.shine.in : this.shine.out).texture;
-    this.world.environmentIntensity = indoors ? 0.105 + day * 0.15 : 0.2 + 0.34 * day;
+    this.world.environmentIntensity = indoors ? 0.105 + day * 0.15 : 0.125 + day * 0.235 + l.grey * 0.08;
     this.world.environmentRotation.y = indoors ? 0 : Math.atan2(l.from.z, l.from.x);
     const tint = indoors ? this.sun.color : l.sky;
     reflection.r = 0.62 + tint.r * 0.38;
     reflection.g = 0.62 + tint.g * 0.38;
     reflection.b = 0.62 + tint.b * 0.38;
-    // Clouds go over at a walk. Under a grey sky there are no pools of sun to see.
-    const drift = (this.last / 1000) * 0.03;
-    Object.assign(pools, { x: drift, y: drift * 0.55, z: indoors ? 0 : (0.16 + 0.33 * day) * (1 - Math.min(1, l.grey * 1.5)), w: indoors ? (key?.window ? (0.63 + day * 0.37) * Math.max(0, 1 - l.grey * 1.4) : 0) : 0.26 * day * (1 - Math.min(1, l.grey * 1.6)) });
+    // Clouds go over at a walk. There are pools of sun to see only under broken cloud: not under a grey sky, nor a clear one.
+    const drift = (this.last / 1000) * 0.03, broken = Math.min(1, l.grey * 8);
+    Object.assign(pools, { x: drift, y: drift * 0.55, z: indoors ? 0 : (0.035 + 0.34 * day) * broken * (1 - Math.min(1, l.grey * 1.5)), w: indoors ? (key?.window ? (0.63 + day * 0.37) * Math.max(0, 1 - l.grey * 1.4) : 0) : 0.15 * day * broken * (1 - Math.min(1, l.grey * 1.6)) });
     shared.uDay.value = 1 - l.dark * 0.85;
-    this.lens.exposure = this.light.exposure * (indoors ? 1.42 - day * 0.28 : l.exposure * (1.05 + l.dark * 0.08));
+    this.lens.exposure = this.light.exposure * (indoors ? 1.42 - day * 0.28 : l.exposure);
     this.lens.interior = indoors;
-    this.lens.bloomFrom = indoors ? 1.05 : 0.88;
-    this.lens.vibrance = this.light.grade * (indoors ? 0.035 : 0.055 - l.grey * 0.22 - l.dark * 0.09);
+    this.lens.bloomFrom = indoors ? 1.05 : 0.99;
+    this.lens.vibrance = this.light.grade * (indoors ? 0.01 : 0.035 - l.grey * 0.13 - l.dark * 0.065);
     // Cool light from behind, so roofs, crowns and shoulders stand clear of what is below them.
-    this.back.intensity = indoors ? 0.35 : 0.3 + day * 0.45;
+    this.back.color.set(indoors ? "#f4d6bd" : "#d0aeea").lerp(PALE, indoors ? 0 : day * 0.74);
+    this.back.intensity = indoors ? 0.35 : 0.21 + day * 0.57;
     const { x: vx, y: vz } = shared.uView.value, side = l.from.x * vz - l.from.z * vx;
     this.back.position.set(look.x - vx * 30 - vz * side * 14, look.y + 13, look.z - vz * 30 + vx * side * 14); this.back.target.position.copy(look);
     this.lens.side = side; this.lens.leak = indoors ? 0 : 0.78 * (1 - l.grey);
-    this.lens.night = indoors ? l.dark * (key && !key.window ? 0.65 : 0.93) : l.dark;
+    this.lens.night = indoors ? l.dark * (key && !key.window ? 0.23 : 0.57) : l.dark;
     if (indoors) {
-      this.lens.cool.setRGB(0.84 - 0.12 * l.dark, 0.94, 1.24 + 0.18 * l.dark);
+      this.lens.cool.setRGB(0.94, 0.92, 1.06 + 0.06 * l.dark);
       this.lens.warm.setRGB(1.055, 1, 0.95);
     } else {
       this.lens.cool.copy(l.cool);

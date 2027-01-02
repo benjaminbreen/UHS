@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { ball, cone, part, ring, tube, type Paint } from "./clay";
 import { block, C, dim, v, type Face, type Works } from "./kit";
+import { canopy } from "./maker";
 
 export type WindowStyle = "casement" | "cottage" | "sash" | "shutter" | "arch" | "lancet" | "rose" | "paper" | "slats" | "mashrabiya" | "jali" | "slit" | "plate" | "ribbon" | "round" | "none";
 export type DoorStyle = "plank" | "cottage" | "arched" | "panel" | "double" | "paper" | "curtain" | "hide" | "portal" | "bronze" | "glass" | "horseshoe" | "ogee" | "open";
@@ -135,8 +136,9 @@ export function chimney(w: Works, x: number, y: number, z: number, H: number, ki
 }
 /** Cloth stretched over a shop front, striped, with a scalloped hem. */
 export function awning(w: Works, f: Face, u: number, y: number, W: number, D: number, a: string, b: string) {
-  const n = Math.max(4, Math.round(W / 0.3)), fall = 0.42;
-  for (let i = 0; i < n; i++) { const c = C(i % 2 ? a : b), x = -W / 2 + ((i + 0.5) / n) * W, l = Math.hypot(D, fall), t = Math.atan2(fall, D); const edge = f.at(u, y).dot(f.n), loose = (px: number, _y: number, pz: number) => ((px * f.n.x + pz * f.n.z - edge) / D) ** 2 * 0.8; w.cloth(f.pin(part(block(W / n, 0.045, l, 0.2), c.clone().multiplyScalar(0.8), [x, -fall / 2, D / 2], [t, 0, 0], 1, 0.12, c), u, y), loose); w.cloth(f.pin(part(tube(1, 1, 12), c, [x, -fall - 0.05, D], [Math.PI / 2, 0, 0], [W / n / 2, 0.04, 0.12], 0.12), u, y), loose); }
+  const fall = 0.42;
+  for (const g of canopy(W, D, fall, a, b)) w.cloth(f.pin(g, u, y), (_, py) => Math.max(0, y - fall - py) * 3);
+  w.rod(f.at(u - W / 2 - 0.04, y - fall - 0.03, D - 0.04), f.at(u + W / 2 + 0.04, y - fall - 0.03, D - 0.04), 0.035, "#68412d", { sides: 7 });
   for (const s of [-1, 1]) w.rod(f.at(u + (s * W) / 2, y - 0.75, 0.02), f.at(u + (s * W) / 2, y - fall, D), 0.022, "#5a4636", { sides: 6 });
 }
 /** Oak framing pegged over a panel wall. */

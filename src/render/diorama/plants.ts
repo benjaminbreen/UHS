@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { TopographyCell, TopographySample } from "../../core/topography";
 import { ball, block, clay, join, part, tube } from "./clay";
 import { walls } from "./swatch";
-import { cover } from "./cover";
+import { cover, flowering } from "./cover";
 import { looseStone } from "./crags";
 import { plantMould, SHEDS, snowed } from "./flora";
 import { CHUNK, elevation, layAt, surfaceHeight, turfColour } from "./ground";
@@ -115,16 +115,19 @@ export function* dress(near: TopographySample, cx: number, cz: number, g: Garden
       if (!c) continue;
       const flat = relief.level(x, z), clear = (px: number, pz: number) => flat || !relief.rocky(x + px, z + pz);
       const r = (k: number) => hash(x, z, k), d = g.decoration(x, z), y = (dx: number, dz: number) => surfaceHeight(near, x + dx, z + dz);
-      if (d && !(/grass-tuft|fungi|low-|flower/.test(d.sprite) && !clear(0.5, 0.5))) {
-        const tuft = /grass-tuft/.test(d.sprite), px = 0.5 + (tuft ? (r(1) - 0.5) * 0.4 : (r(1) - 0.5) * 0.16), pz = 0.5 + (tuft ? (r(2) - 0.5) * 0.4 : 0.08);
-        const name = g.season === "autumn" || g.season === "spring" || g.season === "winter" ? seasonal(d.sprite, g, !/tropical|desert|savanna/.test(c.habitat?.ecology ?? "")) : d.sprite, variant = Math.floor(r(3) * 3), size = tuft ? 0.8 + r(4) * 0.35 : 0.9 + r(4) * 0.22;
+      const f = c.field, worked = g.tile(x, z), tuft = !!d && /grass-tuft/.test(d.sprite);
+      const uncut = !worked?.cut && !worked?.dug && !worked?.stage;
+      if (d?.sprite === "flowers") {
+        if (uncut) flowering(press, near, relief, x, z, c, true);
+      } else if (d && !(/grass-tuft|fungi|low-|flower/.test(d.sprite) && !clear(0.5, 0.5))) {
+        const px = 0.5 + (tuft ? (r(1) - 0.5) * 0.4 : (r(1) - 0.5) * 0.16), pz = 0.5 + (tuft ? (r(2) - 0.5) * 0.4 : 0.08);
+        const name = g.season === "autumn" || g.season === "spring" || g.season === "winter" ? seasonal(d.sprite, g, !/tropical|desert|savanna/.test(c.habitat?.ecology ?? "")) : d.sprite, variant = Math.floor(r(3) * 3), size = tuft ? (0.54 + r(4) * 0.52) * (0.78 + (c.habitat?.lushness ?? 0.6) * 0.33) : 0.9 + r(4) * 0.22;
         const turf = tuft ? turfColour(c, g.season) : undefined;
-        const white = c.surface === "snow" && !/reed|cattail|tuft/.test(name), stone = c.rock && /^rock$|nature-(rock|boulder|stone|outcrop|pebble)|boulder/.test(name) ? c.rock : undefined;
+        const white = c.surface === "snow" && !/reed|cattail|tuft/.test(name), stone = c.rock && /^rock$|nature-(rock|rubble|boulder|stone|outcrop|pebble)|boulder/.test(name) ? c.rock : undefined;
         const ok = press.put(`${name}:${variant}:${stone ?? ""}:${white}`, () => { const m = plantMould(name, g.sprite(name) ?? g.sprite(d.sprite), variant, stone && g.stone(stone)); return m && white ? { ...m, parts: snowed(m.parts) } : m; }, place(x + px, y(px, pz) - 0.03, z + pz, r(5) * 6.28, size),
           turf ? new THREE.Color(0.75 + turf[0] * 0.55, 0.72 + turf[1] * 0.46, 0.8 + turf[2] * 0.5) : new THREE.Color().setScalar(0.92 + r(6) * 0.16));
         if (!ok) rest.push({ sprite: d.sprite, id: d.id, x: x + 0.5, z: z + 0.55 });
       }
-      const f = c.field, worked = g.tile(x, z);
       if (f && !f.ditch && !f.unplanted && !(worked?.cut || worked?.dug || worked?.picked)) {
         const stage = f.stage as string, key = `crop:${f.crop}:${stage}`;
         const n = cropCount.get(key) ?? cropMould(f.crop, stage)?.n ?? 0;
@@ -136,15 +139,16 @@ export function* dress(near: TopographySample, cx: number, cz: number, g: Garden
         }
       }
       if (f?.fence) for (const [bit, dx, dz, along] of EDGES) if (f.fence & bit) boundary(press, f.boundary && f.boundary !== "bund" && f.boundary !== "ditch" ? f.boundary : f.enclosure ?? "fence", x + dx, y(Math.min(0.98, Math.max(0.02, dx)), Math.min(0.98, Math.max(0.02, dz))), z + dz, along, r);
-      if (!f && !d && (c.surface === "grass" || c.surface === "damp" || c.surface === "dry") && !c.feature && !c.pavement && !c.bridge && !(c.groundWear && c.groundWear > 0.35)) {
+      const free = !d && uncut && !g.taken(x, z);
+      if (!f && uncut && (free || tuft)) flowering(press, near, relief, x, z, c, false);
+      if (!f && free && (c.surface === "grass" || c.surface === "damp" || c.surface === "dry") && !c.feature && !c.pavement && !c.bridge && !(c.groundWear && c.groundWear > 0.35)) {
         const turf = turfColour(c, g.season), bare = c.pathArt?.length;
-        for (let i = 0; i < 2; i++) if (r(60 + i) < (bare ? 0.08 : 0.26)) {
+        for (let i = 0; i < 2; i++) if (r(60 + i) < (bare ? 0.035 : 0.065 + (c.habitat?.lushness ?? 0.65) * 0.18)) {
           const px = r(62 + i), pz = r(64 + i);
           if (!clear(px, pz)) continue;
           press.put("sprig", sprig, place(x + px, y(px, pz) - 0.02, z + pz, r(66 + i) * 6, 0.75 + r(68 + i) * 0.6), new THREE.Color(turf[0] * 1.02, turf[1] * 1.05, turf[2]));
         }
       }
-      const free = !d && !worked?.dug && !g.taken(x, z);
       if (free) cover(press, near, relief, x, z, c, g.season);
       if (g.season !== "winter" || c.surface !== "snow") { verge(press, near, x, z, c, g.season, y); if (free) meadow(press, near, x, z, c, g.season, y); }
       if (c.bridge || c.pier) deck(press, near, x, z, c, r);
@@ -191,14 +195,16 @@ function verge(press: Press, near: TopographySample, x: number, z: number, c: To
 /** Open grass left to grow comes up in beds, thick enough to wade through. */
 function meadow(press: Press, near: TopographySample, x: number, z: number, c: TopographyCell, season: string, y: (dx: number, dz: number) => number) {
   if (c.surface !== "grass" && c.surface !== "damp" || c.field || c.pathArt?.length || (c.tended ?? 0) + (c.groundWear ?? 0) > 0.3 || c.ramp || /desert|tundra/.test(c.habitat?.ecology ?? "")) return;
+  const h = c.habitat, growth = h?.lushness ?? 0.65, shade = h?.grove ?? h?.cover ?? 0;
   const bed = noise(x * 0.17, z * 0.17, 71) * 0.7 + noise(x * 0.42, z * 0.42, 72) * 0.3;
-  if (bed < 0.56) return;
-  const turf = turfColour(c, season), tint = new THREE.Color(turf[0] * 0.72, turf[1] * 0.86, turf[2] * 0.66), thick = Math.min(1, (bed - 0.56) * 9);
+  const thick = Math.min(1, (bed - 0.69 + growth * 0.15 - shade * 0.13) * 7);
+  if (thick <= 0) return;
+  const turf = turfColour(c, season), tint = new THREE.Color(turf[0] * 0.92, turf[1] * 0.95, turf[2] * 0.89);
   for (let i = 0; i < 5; i++) {
     const px = hash(x, z, 73 + i), pz = hash(x, z, 79 + i), k = Math.floor(hash(x, z, 85 + i) * 3);
-    if (hash(x, z, 88 + i) > 0.45 + thick * 0.55 || reliefOf(near).rocky(x + px, z + pz)) continue;
+    if (hash(x, z, 88 + i) > 0.15 + thick * 0.8 || reliefOf(near).rocky(x + px, z + pz)) continue;
     const l = layAt(near, x + px, z + pz); if (l[0] + l[1] + l[2] + l[3] > 0.3) continue;
-    press.put(`meadow${k}`, tuft(11, 0.44, 0.095, 0.2, 0.22, k + 11, 0.4), place(x + px, y(px, pz) - 0.03, z + pz, hash(x, z, 91 + i) * 6.3, 0.72 + thick * 0.24 + hash(x, z, 94 + i) * 0.26), tint.clone().multiplyScalar(0.9 + hash(x, z, 97 + i) * 0.24));
+    press.put(`meadow${k}`, tuft(11, 0.44, 0.095, 0.2, 0.22, k + 11, 0.4), place(x + px, y(px, pz) - 0.03, z + pz, hash(x, z, 91 + i) * 6.3, 0.42 + thick * 0.32 + growth * 0.19 + hash(x, z, 94 + i) * 0.26), tint.clone().multiplyScalar(0.9 + hash(x, z, 97 + i) * 0.24));
   }
 }
 /** Short turf, lit as the ground is so it reads as texture and not as weeds. */

@@ -1,12 +1,12 @@
 import * as THREE from "three";
-import { ball, block, clay, dressed, join, part, tube, turned } from "./clay";
+import { ball, block, clay, dressed, join, part, shared, tube, turned } from "./clay";
 import { plantMould } from "./flora";
 import { fenceParts, mat as plantMat } from "./plants";
 import { bleed, bodyColour, bounds, unline, lum, painted, paintTexture, palette, reliefTexture, seedOf, toy, type Pixels } from "./pixels";
 import { CIVIC, type Look } from "./civic";
 import { plain } from "./cloth";
 import { CRAFT } from "./craft";
-import { Maker } from "./maker";
+import { Maker, STUFF as S, dye, type P3 } from "./maker";
 import { mover } from "./movers";
 import props from "../../content/graphics/props.json" with { type: "json" };
 import { plump, revolve, symmetry } from "./solids";
@@ -61,7 +61,7 @@ function make(n: string, art: Pixels | undefined): Model {
   const plant = !/study-prop|furniture|planter|lot-/.test(n) && plantMould(n, art, 0);
   if (plant) return [{ geo: join(plant.parts), mat: plantMat(plant.mat) }];
   if (/^gate|^fence/.test(n)) return one(fenceParts().parts.concat(/gate/.test(n) ? [part(block(0.1, 0.1, 0.9, 0.3), "#b87d44", [0, 0.5, 0.05], [0.6, 0, Math.PI / 2])] : []));
-  const known = made3d(n, look(n, tones, c, vivid, W, H));
+  const o = look(n, tones, c, vivid, W, H), known = made3d(n, o);
   if (known) return known;
   if (/framed-well|roofed-well|town-well|(^|-)well(-|$)/.test(n)) {
     const roofed = /framed|roof/.test(n), out = [part(turned([[0.5, 0], [0.62, 0.02], [0.6, 0.56], [0.64, 0.6], [0.62, 0.7], [0.46, 0.7], [0.44, 0.1], [0, 0.1]], 22), "#a8a39a", [0, 0, 0], [0, 0, 0], 1, 0.2, "#d2ccbf"), part(tube(1, 1, 18), "#2f7fae", [0, 0.42, 0], [0, 0, 0], [0.45, 0.02, 0.45], 1)];
@@ -72,7 +72,7 @@ function make(n: string, art: Pixels | undefined): Model {
     return one(out);
   }
   if (/flower-tub|flowerbed|window-box/.test(n)) { const m = new Maker(seed), clay = !/Oak/.test(n); m.lathe([[0, 0], [0.26, 0], [0.34, 0.3], [0.38, 0.44], [0.32, 0.44]], clay ? "#c2703f" : wood, [0, 0, 0], 1, 0.3).bush([0, 0.56, 0], [0.36, 0.26, 0.36], "#1d6b34", "#7cc850", 90).flowers([0, 0.58, 0], 0.32, 13, ["#ff5a5f", "#ffd23d", "#ffffff"]); return finish(m); }
-  if (/pitch|market-|stall|counter|booth/.test(n)) return one(stall(W, tones, vivid, seed, H > 1.7 || /pitch/.test(n)));
+  if (/pitch|market-|stall|counter|booth/.test(n)) return finish(stall(new Maker(seed), o));
   if (/(^|-)branch(-|$)/.test(n)) { const m = new Maker(seed), bark = "#8a5d38"; m.rod([-0.5, 0.06, 0], [0.04, 0.06, 0.04], 0.06, bark).rod([0, 0.06, 0.04], [0.5, 0.07, -0.08], 0.05, bark, 0.2, 0.7).rod([0.05, 0.06, 0.03], [0.32, 0.1, 0.24], 0.03, bark).rod([-0.2, 0.06, 0.02], [-0.06, 0.1, -0.22], 0.026, bark).ball([0.09, 0.015, 0.05], "#6fae45", [0.34, 0.12, 0.26]).ball([0.085, 0.015, 0.045], "#8cc255", [0.5, 0.1, 0]); return finish(m); }
   if (/fire|hearth|campfire|bonfire|stove|forge/.test(n) && H < 2.2) { const m = new Maker(seed); m.kerb(0.42, 9, 0.17, 0.17, "#a59d90"); for (let i = 0; i < 4; i++) m.rod([Math.cos(i * 1.57) * 0.3, 0.05, Math.sin(i * 1.57) * 0.3], [0, 0.26, 0], 0.055, "#6d4326"); return finish(m.fire([0, 0.06, 0])); }
   if (!art) return one([part(block(0.5, 0.5, 0.5, 0.2), c, [0, 0.25, 0])]);
@@ -81,25 +81,101 @@ function make(n: string, art: Pixels | undefined): Model {
   const thick = /wallsign|signpost|board|notice|banner|flag|screen|drying|net|rail|line|torii|square-focus|arch/.test(n) ? 0.2 : Math.min(0.9, Math.max(0.16, Math.min(W, H) * 0.55)), g = plump(art, PX * 0.92, thick, /wallsign|board|sign/.test(n) ? 1.6 : Math.max(2.5, Math.min(W, H) * 5));
   return g ? [{ geo: g.translate(0, up, 0), mat: clay({ map, normal, rough: 0.55 }) }] : one([part(ball(8, 6), c, [0, 0.1, 0], [0, 0, 0], 0.12)]);
 }
+/** Three curling tongues and sparks share one draw. Lift is local to each fire, including hearths with several fires. */
+let ember: THREE.MeshBasicMaterial | undefined;
 export function flame(r: number, h: number): Model {
-  const g = turned([[0, 0], [r * 0.8, h * 0.12], [r, h * 0.3], [r * 0.62, h * 0.62], [r * 0.2, h * 0.88], [0, h]], 12).translate(0, 0.14, 0), core = turned([[0, 0], [r * 0.45, h * 0.12], [r * 0.5, h * 0.25], [r * 0.2, h * 0.5], [0, h * 0.62]], 10).translate(0, 0.16, 0);
-  return [{ geo: g, mat: fire("#ff7412", 1.7, 0.86) }, { geo: core, mat: fire("#ffcf3a", 2.6, 1) }];
-}
-const fires = new Map<string, THREE.MeshBasicMaterial>();
-function fire(c: string, k: number, opacity: number) {
-  let m = fires.get(c);
-  if (!m) { fires.set(c, (m = new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), transparent: opacity < 1, opacity, depthWrite: opacity === 1 }))); }
-  return m;
-}
-function stall(W: number, tones: THREE.Color[], vivid: THREE.Color, seed: number, roofed: boolean) {
-  const w = Math.min(2.4, Math.max(1.35, W * 0.95)), out = [part(block(w, 0.12, 0.8, 0.2), "#c48a4c", [0, 0.68, 0], [0, 0, 0], 1, 0.3, "#dba262"), part(block(w - 0.1, 0.56, 0.06, 0.2), vivid, [0, 0.38, 0.35], [0, 0, 0], 1, 0.15)];
-  for (const x of [-1, 1]) for (const z of [-1, 1]) out.push(part(block(0.1, roofed ? (z > 0 ? 1.7 : 2) : 0.66, 0.1, 0.3), "#8a5930", [x * (w / 2 - 0.07), roofed ? (z > 0 ? 0.85 : 1) : 0.33, z * 0.34]));
-  if (roofed) { const n = Math.round(w / 0.3), pale = new THREE.Color("#fff4dc"); for (let i = 0; i < n; i++) { const x = -w / 2 - 0.1 + ((i + 0.5) / n) * (w + 0.2), c = i % 2 ? pale : vivid, bw = (w + 0.2) / n; out.push(part(block(bw * 1.02, 0.06, 1.12, 0.2), c, [x, 1.93, 0.05], [0.3, 0, 0], 1, 0.12), part(ball(10, 6), c, [x, 1.74, 0.58], [0, 0, 0], [bw * 0.5, 0.12, 0.035], 0.12)); } }
-  const goods = tones.length > 1 ? tones : [vivid];
-  for (let i = 0, n = Math.round(w * 2.4); i < n; i++) {
-    const x = -w / 2 + 0.24 + (i / Math.max(1, n - 1)) * (w - 0.48), c = goods[(i + seed) % goods.length];
-    if ((i + seed) % 3) { out.push(part(turned([[0, 0], [0.13, 0], [0.18, 0.12], [0.16, 0.12], [0, 0.07]], 14), "#c89a55", [x, 0.74, 0.12], [0, 0, 0], 1, 0.15)); for (let k = 0; k < 6; k++) out.push(part(ball(8, 6), c, [x + Math.cos(k * 1.05) * 0.085 * (k ? 1 : 0), 0.86 + (k ? 0 : 0.05), 0.12 + Math.sin(k * 1.05) * 0.085 * (k ? 1 : 0)], [0, 0, 0], 0.066, 0.7)); }
-    else out.push(part(turned([[0, 0], [0.08, 0], [0.12, 0.12], [0.06, 0.24], [0.08, 0.28], [0, 0.28]], 14), c, [x, 0.74, -0.12], [0, 0, 0], 1, 0.75));
+  if (!ember) {
+    ember = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false });
+    ember.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = shared.uTime;
+      shader.vertexShader = "uniform float uTime; attribute vec3 lift;\n" + shader.vertexShader.replace("#include <begin_vertex>", [
+        "#include <begin_vertex>",
+        "float t = uTime + modelMatrix[3].x * .19 + modelMatrix[3].z * .23;",
+        "float p = lift.y + 7. * t - lift.x * 5.;",
+        "float rise = lift.z * lift.x;",
+        "transformed.xz += vec2(sin(p), cos(p * .76)) * rise * .14;",
+        "transformed.y += rise * .12 * sin(p * 1.4);",
+        "if (lift.x < 0.) {",
+        "  float f = fract(t * 1.17 + lift.y);",
+        "  transformed.y += f * lift.z;",
+        "  vColor.a *= 1. - smoothstep(.56, 1., f);",
+        "}",
+      ].join("\n"));
+    };
   }
-  return out;
+  const parts: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 6; i++) {
+    const spark = i > 2, height = i === 0 ? 1 : i === 1 ? 0.56 : 0.73, sign = i % 2 ? -1 : 1;
+    const g = spark ? ball(6, 5).clone().scale(r * 0.068, r * 0.11, r * 0.068).translate(r * Math.cos(i * 2.4), 0.14 + h * 0.38, r * Math.sin(i * 2.4))
+      : turned([[0, 0], [0.84, 0.08], [1, 0.24], [0.82, 0.43], [0.49, 0.63], [0.26, 0.82], [0, 1]], 10);
+    const p = g.attributes.position, col = new THREE.BufferAttribute(new Float32Array(p.count * 4), 4), lift = new THREE.BufferAttribute(new Float32Array(p.count * 3), 3);
+    for (let j = 0; j < p.count; j++) {
+      const q = spark ? 0.23 : p.getY(j), size = r * (i ? 0.49 : 0.68);
+      if (!spark) p.setXYZ(j, p.getX(j) * size + r * sign * ((i ? 0.6 : 0) + Math.sin(q * 5) * 0.24), 0.14 + q * height * h, p.getZ(j) * size + r * (i ? 0.21 : -0.13));
+      col.setXYZW(j, 2.8, 1.52 * (1 - q) ** 2.4 + 0.04, 0.18 * (1 - q) ** 4, spark ? 1 : 0.96 - 0.72 * q ** 3);
+      lift.setXYZ(j, spark ? -0.65 : q * q, i * 2.37, spark ? h : height * h);
+    }
+    parts.push(g.setAttribute("color", col).setAttribute("lift", lift));
+  }
+  return [{ geo: join(parts), mat: ember }];
+}
+/** Match the mats, trestles and shades in scripts/art/props_b/pitches.py. */
+function stall(m: Maker, o: Look) {
+  const kit = /-pitch-([a-z]+)-/.exec(o.n)?.[1], form = kit ? o.i % 3 : 1, trade = o.v.split(" · ")[0];
+  const w = kit ? [1.55, 2.05, 2.4][form] : Math.min(2.4, Math.max(1.35, o.W * 0.95));
+  const mat = kit === "tianguis" || (kit === "andean" && form < 2) || (form === 0 && /souk|bazaar|westafrica/.test(kit ?? ""));
+  const cloth = kit === "andean" ? "#bd3650" : kit === "tianguis" ? "#deb762" : kit === "eastasia" ? "#294873" : kit === "roman" ? "#b04730" : o.hue;
+  const trim = "#f4cb70", y = mat ? 0.045 : kit === "souk" || kit === "bazaar" && form === 1 ? 0.36 : form === 0 ? 0.55 : 0.75;
+  if (mat) {
+    m.box(w, y, 0.96, cloth, [0, y / 2, 0], { gloss: 0.06 });
+    for (const side of [-1, 1]) for (const dz of [0.36, 0.43]) m.box(w, 0.008, 0.044, dz > 0.4 ? "#783539" : S.cloth, [0, y, side * dz]);
+  } else {
+    if (kit === "roman" && form === 2) m.box(w - 0.1, y - 0.06, 0.74, "#dbbd92", [0, (y - 0.06) / 2, 0]);
+    else m.legs(w, y, 0.76, S.dark);
+    m.boards(w, 0.86, 4, S.pale, y - 0.04, { along: true, thick: 0.08 });
+    if (form) m.cloth(w - 0.14, y * 0.72, [0, y, 0.44], cloth, { kind: kit === "eastasia" ? "roundel" : "step", u: 6, v: 2, ink: dye(cloth).multiplyScalar(0.66) }, trim);
+  }
+  const parasol = kit === "eastasia" && form === 0 || kit === "westafrica" && form === 1;
+  if (parasol) m.parasol(0.87, 1.67, cloth, S.cloth, [-w * 0.18, -0.35]);
+  else if (kit ? form : o.H > 1.7) {
+    const booth = form === 2 && (kit === "eastasia" || kit === "medieval"), palm = (kit === "tianguis" || kit === "westafrica") && form === 2;
+    const h = mat ? 1.59 : 1.84, fall = booth || palm ? 0 : 0.2;
+    for (const d of [-1, 1]) {
+      const top = h - (d === 1 ? fall : 0), z = d * 0.33 - 0.1;
+      for (const x of [-1, 1]) m.rod([x * (w / 2 - 0.08), y, z], [x * (w / 2 - 0.08), top, z], 0.043, S.dark);
+      m.rod([-w / 2, top - 0.03, z], [w / 2, top - 0.03, z], 0.035, S.oak);
+    }
+    if (booth || palm) m.gable(w + 0.18, 1.02, h - 0.08, palm ? 0.22 : 0.32, palm ? "#b0994f" : kit === "eastasia" ? "#596175" : S.oak, { straw: palm, at: [0, -0.1] });
+    else m.awning(w + 0.18, 0.84, h, h - fall, kit === "tianguis" ? S.cloth : cloth, S.cloth, -0.1);
+  }
+  const count = Math.max(2, Math.floor(w / 0.53));
+  for (let i = 0; i < count; i++) {
+    const x = (i - (count - 1) / 2) * 0.53, z = 0.1 + m.r(i) * 0.09, at: P3 = [x, y, z];
+    if (/cloth|rugs|silk|mantas|leather/.test(trade)) {
+      const colors = trade === "leather" ? [S.dark, S.pale, "#823e2a"] : ["#be3945", "#235590", "#e6ad38", "#397e6e"];
+      for (let j = 0; j <= 2 + (i % 2); j++) m.box(0.44, 0.093, 0.43, colors[(j + i) % colors.length], [x, y + 0.045 + j * 0.092, z], { round: 0.4, rot: [0, m.r(j + i) * 0.14, 0], gloss: trade === "silk" ? 0.58 : 0.13 });
+    } else if (/amphorae|pottery|jugs|brass|porcelain|ironware|calabashes/.test(trade)) {
+      const c = trade === "brass" ? S.brass : trade === "ironware" ? S.iron : trade === "porcelain" ? "#e8eef8" : trade === "calabashes" ? "#e2b351" : [S.clay, "#9d472d", "#e0a260"][i % 3];
+      const shape = trade === "amphorae" ? "amphora" : trade === "jugs" ? "jug" : /ironware|calabashes/.test(trade) ? "bowl" : i % 2 ? "pot" : "jar";
+      m.jar(0.19 + m.r(i) * 0.04, c, at, shape, /porcelain|brass|ironware/.test(trade) ? 0.85 : 0.28);
+    } else if (/grain|spices|tea|salt|rice|cacao|shea/.test(trade)) {
+      const c = trade === "spices" ? ["#ba3922", "#f2ae2d", "#974130", "#bba34b"][i] : trade === "tea" ? "#627247" : trade === "cacao" ? "#714033" : trade === "grain" ? "#d6a251" : "#ebdfbc";
+      m.jar(0.245, S.clay, at, "bowl").cone(0.21, 0.19 + 0.08 * m.r(i), c, [x, y + 0.14, z], { top: dye(c).multiplyScalar(1.25), gloss: 0.06 });
+    } else if (trade === "bread") m.loaf(at, 1.59, S.ochre, S.cloth, i % 2 === 0);
+    else if (trade === "cheese") m.drum(0.22, 0.18 + m.r(i) * 0.08, "#d68d32", at, { top: trim });
+    else if (trade === "fish") {
+      for (const k of [-1, 1]) m.ball([0.08, 0.062, 0.22], i % 2 ? "#91b4b6" : "#6497ad", [x + k * 0.105, y + 0.066, z], 0.84)
+        .cone(0.08, 0.15, "#466983", [x + k * 0.105, y + 0.066, z - 0.23], { sides: 3, rot: [Math.PI / 2, 0, 0] });
+    } else if (trade === "lanterns") m.ball([0.18, 0.24, 0.18], S.red, [x, y + 0.24, z]).drum(0.09, 0.5, S.iron, at, { top: trim });
+    else if (trade === "fowl") m.ball([0.16, 0.17, 0.22], i % 2 ? S.pale : S.cloth, [x, y + 0.18, z]).ball(0.092, S.pale, [x, y + 0.34, z + 0.13]).ball(0.046, S.red, [x, y + 0.43, z + 0.13]);
+    else {
+      const long = /maize|greens|yams|coca|chiles|feathers/.test(trade), c = trade === "maize" ? S.ochre : trade === "feathers" ? S.verdigris : /chiles|kola/.test(trade) ? S.red : /greens|coca/.test(trade) ? S.leaf : trade === "obsidian" ? S.soot : /potatoes|yams/.test(trade) ? S.pale : o.tones[i] ?? cloth;
+      m.basket(0.235, 0.18, "#bc9054", at);
+      for (let j = 0; j < 7; j++) {
+        const a = j * Math.PI / 3, r = j ? 0.126 : 0, b = long ? 0.17 : 0.085;
+        m.out.push(part(ball(8, 6), dye(c).multiplyScalar(0.78 + m.r(j) * 0.41), [x + Math.cos(a) * r, y + 0.12 + b + (j ? 0 : 0.06), z + Math.sin(a) * r], [Math.sin(a) * 0.33, 0, -Math.cos(a) * 0.33], [0.073, b, 0.073], 0.32));
+      }
+    }
+  }
+  return m;
 }

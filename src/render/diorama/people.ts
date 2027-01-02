@@ -30,6 +30,7 @@ const _q = new THREE.Quaternion(), _hip = new THREE.Quaternion(), _w = new THREE
 
 export class Person {
   readonly group = new THREE.Group();
+  portrait?: "still" | "moving";
   private bones: THREE.Bone[] = [];
   private mesh: THREE.SkinnedMesh;
   private now = still(); private rate = still(); private want = still();
@@ -56,6 +57,12 @@ export class Person {
   /** Indoors people stand a little smaller, to suit the furniture. */
   fit = 1;
   get tall() { return this.height * this.fit; }
+  /** Room for the hair or headdress in a portrait. Geometry is in the unscaled bind pose. */
+  get dressedHeight() {
+    const g = this.mesh.geometry;
+    if (!g.boundingBox) g.computeBoundingBox();
+    return Math.max(this.tall, this.fit * this.size * (0.89 + (g.boundingBox!.max.y - REST[HEAD][1]) * this.bones[HEAD].scale.y));
+  }
   /** How fast they are going, units a second. */
   get pace() { return this.speed; }
   /** How well their feet hold: under 1 they slide on the way they were going. */
@@ -81,12 +88,15 @@ export class Person {
       if (p >= 0) this.bones[p].add(this.bones[i]);
     });
     this.mesh = skinned(geo, dressed(), this.bones);
-    this.bones[HEAD].scale.setScalar(BIG); this.bones[HEAD].position.y += 0.03;
+    const head = BIG * (look.headSize === "large" ? 1.056 : look.headSize === "small" ? 0.946 : 1);
+    const width = look.head === "broad" ? 1.087 : look.head === "long" ? 0.889 : look.head === "oval" ? 0.935 : 1;
+    const height = look.head === "long" ? 1.068 : look.head === "round" || look.head === "broad" ? 0.956 : 1;
+    this.bones[HEAD].scale.set(width * head, height * head, head); this.bones[HEAD].position.y += 0.03;
     this.mesh.scale.setScalar(scale);
     this.group.add(this.mesh);
     this.hand.position.set(-0.006, -0.05, 0.03);
     this.bones[PALM_R].add(this.hand);
-    this.height = 1.415 * scale;
+    this.height = (0.89 + 0.665 * height * head) * scale;
     if (look.wearing.infant) { this.infant = new Infant(look, skin, hair, this.seed * 7); (this.infant.rolls ? this.mesh : this.bones[CHEST]).add(this.infant.group); }
     this.aid = aidFor(look.hurt);
     if (this.aid) this.mesh.add(this.aid.mesh);
@@ -168,7 +178,17 @@ export class Person {
     if (p.pose === "jump" && up) { this.leap ??= chooseLeap(this.speed, ++this.leaps, this.seed, this.lastLeap, plain); this.lastLeap = this.leap; for (const k of keys) if (!FACE.has(k)) want[k] = 0; LEAPS[this.leap](want, m); this.peak = Math.max(this.peak, lift); }
     if (this.touch) { const { long, act } = TOUCHES[this.touch.how], u = (t - this.touch.at) / long; if (u >= 1 || up || !ON_FOOT.test(p.pose) || (this.touch.how !== "skip" && v > 0.5)) this.touch = undefined; else act(want, u, t); }
     this.clutch(want, laden, t, dt);
-    if (calm && REST_POSE.test(p.pose) && !laden) fidget(want, m);
+    if (calm && !laden && (p.pose === "idle" || p.pose === "breathe") && !hurt && !this.infant && !this.held) {
+      switch (this.look.posture) {
+        case "stooped": want.lean = Math.max(want.lean, 0.23); want.nod += 0.055; break;
+        case "relaxed": want.hx += 0.024; want.tilt -= 0.085; want.flz += 0.07; break;
+        case "attentive": want.lean += 0.095; want.cock += 0.065; want.brow += 0.23; break;
+        case "upright": want.lean = -0.024; want.nod = 0.005; break;
+        case "hand-on-hip": want.arx = 0.75; want.arz = -0.75; want.ary = 0.77; want.er = -1.3; want.tilt += 0.065; break;
+        case "hands-together": want.alx = want.arx = -0.57; want.alz = -0.12; want.arz = 0.12; want.aly = -0.97; want.ary = 0.97; want.el = want.er = -1.1; break;
+      }
+    }
+    if (calm && REST_POSE.test(p.pose) && !laden && !this.portrait) fidget(want, m);
     if (laden && !STRIKE.test(p.pose) && !want.pitch) { want.alx = want.arx = -1.05; want.alz = -0.08; want.arz = 0.08; want.el = want.er = -0.75; want.aly = -0.12; want.ary = 0.12; want.lean -= 0.06; }
     if (free && this.infant && !laden) this.nurse(want);
     if (this.held && !laden && free) this.bear(want);
@@ -217,7 +237,7 @@ export class Person {
     if (this.aid) { this.aid.mesh.visible = free; for (const w of this.aid.wheels) w.rotation.x += (this.speed * dt) / (w.userData.r * this.size); if (hurt === "crutch") this.aid.mesh.rotation.set(-0.06 - Math.sin(this.stride) * 0.34 * Math.min(1, this.speed / 2.5), 0, -0.07); }
     this.dangle(dt, dt > 0 ? (this.speed - before) / dt : 0, spun / Math.max(dt, 0.001), t);
     for (const o of this.tools) if (o.sit !== "right" && o.sit !== "left" && o.sit !== "chest") this.span(o, t, dt);
-    const b = this.bones, blink = (t * 0.27 + this.seed) % 1 < 0.035 || (t * 0.27 + this.seed * 1.7) % 4 < 0.03 ? 1 : 0, glee = n.glee > 0.5 ? 1 : 0, shut = Math.max(blink, Math.min(1, n.lids));
+    const b = this.bones, blink = (t * 0.27 + this.seed) % 1 < 0.035 || (t * 0.27 + this.seed * 1.7) % 4 < 0.03 ? 1 : 0, glee = n.glee > 0.5 ? 1 : 0, shut = this.portrait === "still" ? 0 : Math.max(blink, Math.min(1, n.lids));
     b[EYES].scale.set(1, glee ? 0.001 : Math.max(0.14, 1 - shut * 0.86) * (1 + Math.max(0, n.brow - 0.6) * 0.18), 1); b[EYES].position.x = REST[EYES][0] + n.gaze * 0.016;
     b[GLEE].scale.setScalar(glee || 0.001);
     for (const [i, s] of [[BROW_L, 1], [BROW_R, -1]]) { b[i].position.y = REST[i][1] - REST[HEAD][1] + n.brow * 0.026 - Math.max(0, n.cross) * 0.02; b[i].rotation.z = s * n.cross * 0.42; }
@@ -250,7 +270,7 @@ export class Person {
     b[HIPS].rotation.set(n.lean * 0.3, n.twist * -0.35, n.tilt);
     b[CHEST].rotation.set(n.lean * 0.7, n.twist * 1.1, -n.tilt * 0.75);
     // Heads lean back from the camera, whichever way they face, so it sees a face and not a crown.
-    const facing = this.yaw + n.twist * 0.75 + n.look - Math.atan2(shared.uView.value.x, shared.uView.value.y), front = Math.cos(facing), back = lying ? 0 : front > 0 ? 0.36 : 0.1;
+    const facing = this.yaw + n.twist * 0.75 + n.look - Math.atan2(shared.uView.value.x, shared.uView.value.y), front = Math.cos(facing), back = lying ? 0 : this.portrait ? 0.055 : front > 0 ? 0.41 : 0.1;
     b[HEAD].rotation.set(n.nod * 0.8 - n.lean * 0.6 - back * front, n.look - n.twist * 0.6, n.cock - n.tilt * 0.2 - (lying ? 0 : 0.2) * Math.sin(facing));
     b[ARM_L].rotation.set(n.alx, n.aly, n.alz); b[ARM_R].rotation.set(n.arx, n.ary, n.arz);
     // Short arms and big heads: a hand going up reaches further than it should, and wider.

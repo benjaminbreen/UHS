@@ -1,4 +1,45 @@
 import * as THREE from "three";
+import type { DioramaQuality } from "../live-graphics";
+
+// Keep silhouettes smooth on every tier. Only the player's explicit choice is saved.
+const tiers = {
+  high: { pixels: 3.7e6, samples: 4, shade: true, bloom: true },
+  auto: { pixels: 2.1e6, samples: 4, shade: true, bloom: true },
+  balanced: { pixels: 2.1e6, samples: 2, shade: true, bloom: false },
+  performance: { pixels: 1.3e6, samples: 2, shade: false, bloom: false },
+};
+const automatic = [tiers.auto, tiers.balanced, tiers.performance];
+
+export class Detail {
+  private level = 0;
+  private slow = 0;
+  private fast = 0;
+  private patience = 6;
+  private warm = 0;
+  private mode: DioramaQuality = "auto";
+  set quality(mode: DioramaQuality) {
+    if (mode === this.mode) return;
+    this.mode = mode;
+    this.level = this.slow = this.fast = this.warm = 0;
+    this.patience = 6;
+  }
+  get current() { return this.mode === "auto" ? automatic[this.level] : tiers[this.mode]; }
+  frame(seconds: number, playing: boolean) {
+    if (this.mode !== "auto") return;
+    if (!playing) { this.warm = this.slow = this.fast = 0; return; }
+    if (seconds <= 0 || seconds > 0.24) return;
+    if (this.warm < 4) { this.warm += seconds; return; }
+    // A steady 30 Hz is healthy. A single hitch while streaming costs one vote.
+    this.slow = seconds > 0.04 ? this.slow + 1 : Math.max(0, this.slow - 2);
+    this.fast = seconds < 0.035 ? this.fast + seconds : Math.max(0, this.fast - 0.15);
+    if (this.slow >= 48 && this.level < automatic.length - 1) this.level++;
+    else if (this.fast >= this.patience && this.level > 0) {
+      this.level--;
+      this.patience = Math.min(60, this.patience * 2);
+    } else return;
+    this.slow = this.fast = 0;
+  }
+}
 
 const VERT = "varying vec2 uv0; void main() { uv0 = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }";
 const DEPTH = `uniform sampler2D tDepth; uniform vec2 uRange;
@@ -35,44 +76,58 @@ const AO_BLUR = `uniform sampler2D tMap; uniform vec2 uStep; varying vec2 uv0;
   void main() { vec2 c = texture2D(tMap, uv0).rg; float s = c.r, w = 1.0;
     for (int i = -3; i <= 3; i++) { if (i == 0) continue; vec2 t = texture2D(tMap, uv0 + uStep * float(i)).rg; float k = exp(-float(i * i) * 0.12) * step(abs(t.g - c.g), 0.35); s += t.r * k; w += k; }
     gl_FragColor = vec4(s / w, c.g, 0.0, 1.0); }`;
-/** Colour with the shade laid in, and the circle of confusion in alpha. */
-const PREP = `${DEPTH} uniform sampler2D tMap, tShade; uniform float uFocus, uSoft, uShade, uInterior; uniform vec3 uShadeTint; varying vec2 uv0;
-  void main() { vec3 c = texture2D(tMap, uv0).rgb; float z = dist(uv0), ao = mix(1.0, texture2D(tShade, uv0).r, uShade);
-    // Light bounced about in a corner takes the colour of its walls, so shade deepens a colour and does not grey it.
-    float peak = max(c.r, max(c.g, c.b)); vec3 own = c / max(peak, 1e-4); c *= mix(uShadeTint * (0.35 + 0.65 * own), vec3(1.0), pow(vec3(ao), 1.5 - own * 0.7));
-    if (uInterior > 0.0 && z > 0.999 * uRange.y) {
+const BRIGHT = `uniform sampler2D tMap; uniform float uFrom; uniform vec2 uPixel; varying vec2 uv0;
+  vec3 highlight(vec2 uv) {
+    vec3 c = texture2D(tMap, uv).rgb;
+    // A single invalid HDR sample would contaminate an entire mip chain.
+    if (any(isnan(c)) || any(isinf(c))) return vec3(0.0);
+    float l = dot(c, vec3(0.25, 0.65, 0.1));
+    return c * clamp((l - uFrom) / max(l, 0.01), 0.0, 1.0) * min(1.0, 4.0 / max(l, 0.01));
+  }
+  void main() {
+    vec2 d = uPixel, e = vec2(d.x, -d.y);
+    gl_FragColor = vec4(0.25 * (highlight(uv0+d) + highlight(uv0-d) + highlight(uv0+e) + highlight(uv0-e)), 1.0);
+  }`;
+const FINISH = `uniform sampler2D tMap, tShade, tDepth, tGlow; uniform float uSide, uLeak, uNight, uExposure, uVibrance, uVignette, uWipe, uFlash;
+  uniform float uSoft, uShade, uGlow, uInterior; uniform vec2 uCentre; uniform float uAspect; uniform vec3 uCool, uWarm; varying vec2 uv0;
+  void main() {
+    vec2 q = uv0 - 0.5;
+    // The focal band passes through the subject even on a slope or in a conversation.
+    float blur = uSoft * smoothstep(0.21, 0.54, abs(uv0.y - clamp(uCentre.y, 0.43, 0.57)) + q.x*q.x*0.11);
+    vec3 c = texture2D(tMap, uv0).rgb;
+    if (blur > 0.015) {
+      vec2 radius = 0.0062 * blur * vec2(1.0 / uAspect, 1.0);
+      vec2 v = vec2(1.0, 0.0);
+      for (int i = 0; i < 12; i++) {
+        v = mat2(-0.73737, 0.67549, -0.67549, -0.73737) * v;
+        c += texture2D(tMap, uv0 + radius * v * sqrt((float(i) + 0.5) / 12.0)).rgb;
+      }
+      c /= 13.0;
+    }
+    if (uShade > 0.0) {
+      float contact = uShade * (1.0 - texture2D(tShade, uv0).r) * (1.0 - 0.82 * blur);
+      c *= 1.0 - contact * vec3(0.78, 0.85, 0.81);
+    }
+    if (uInterior > 0.0 && texture2D(tDepth, uv0).r >= 1.0) {
       vec2 a = (uv0 - vec2(0.5, 0.64)) * vec2(1.12, 0.75);
       c *= 0.24 + 3.7 * exp(-dot(a, a) * 5.3);
     }
-    float d = (z - uFocus) / uFocus, coc = (d < 0.0 ? smoothstep(0.1, 0.46, -d) * 0.8 : smoothstep(0.1, 0.5, d)) * uSoft;
-    gl_FragColor = vec4(min(c, vec3(12.0)), coc); }`;
-const BOKEH = `uniform sampler2D tMap; uniform vec2 uPixel; uniform float uRadius; varying vec2 uv0;
-  void main() { vec4 c = texture2D(tMap, uv0); vec3 sum = c.rgb; float w = 1.0, far = c.a;
-    // Skip the disk over the sharp plane, except near a defocused silhouette.
-    if (c.a <= 0.04) {
-      vec2 d = uRadius * uPixel * 0.55;
-      float edge = max(max(texture2D(tMap, uv0 + d).a, texture2D(tMap, uv0 - d).a),
-                       max(texture2D(tMap, uv0 + vec2(d.x, -d.y)).a, texture2D(tMap, uv0 + vec2(-d.x, d.y)).a));
-      if (edge <= 0.04) { gl_FragColor = c; return; }
-    }
-    for (int i = 1; i < 34; i++) { float r = sqrt(float(i) / 34.0), a = float(i) * 2.3999632; vec4 s = texture2D(tMap, uv0 + vec2(cos(a), sin(a)) * r * uRadius * uPixel);
-      float k = smoothstep(r - 0.22, r + 0.1, s.a); k *= 1.0 + dot(s.rgb, vec3(0.33)) * 0.35; sum += s.rgb * k; w += k; far = max(far, s.a * step(r, s.a) * 0.75); }
-    gl_FragColor = vec4(sum / w, max(c.a, far)); }`;
-const BRIGHT = `uniform sampler2D tMap; uniform float uFrom; varying vec2 uv0; void main() { vec3 c = texture2D(tMap, uv0).rgb; float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(uFrom, uFrom * 2.4, l), 1.0); }`;
-const GAUSS = `uniform sampler2D tMap; uniform vec2 uStep; varying vec2 uv0; void main() { vec3 s = vec3(0.0); float w = 0.0; for (int i = -6; i <= 6; i++) { float k = exp(-float(i * i) * 0.085); s += texture2D(tMap, uv0 + uStep * float(i)).rgb * k; w += k; } gl_FragColor = vec4(s / w, 1.0); }`;
-const FINISH = `uniform sampler2D tMap, tSoft, tGlow; uniform float uSide, uLeak, uNight, uExposure, uVibrance, uVignette, uWipe, uFlash; uniform vec2 uCentre; uniform float uAspect; uniform vec3 uCool, uWarm; varying vec2 uv0;
-  // Khronos neutral: holds a paint's own hue until it is truly bright.
-  vec3 neutral(vec3 c) { float x = min(c.r, min(c.g, c.b)), o = x < 0.08 ? x - 6.25 * x * x : 0.04; c -= o; float p = max(c.r, max(c.g, c.b)); if (p < 0.76) return c; float d = 0.24, q = 1.0 - d * d / (p + d - 0.76); c *= q / p; float g = 1.0 - 1.0 / (0.15 * (p - q) + 1.0); return mix(c, vec3(q), g); }
-  void main() { vec4 sharp = texture2D(tMap, uv0); vec4 soft = texture2D(tSoft, uv0);
-    vec3 c = mix(sharp.rgb, soft.rgb, smoothstep(0.04, 0.4, soft.a));
-    c += texture2D(tGlow, uv0).rgb * (0.55 + uNight * 0.5); c = neutral(c * uExposure);
-    float l = dot(c, vec3(0.3, 0.59, 0.11)), s = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
-    c = mix(vec3(l), c, 1.0 + uVibrance * (1.0 - s * 0.7));
-    // Keep the amber within a lantern's pool as moonlit surfaces go blue.
-    float moon = uNight * (1.0 - smoothstep(0.11, 0.52, l)) * (1.0 - smoothstep(0.06, 0.32, c.r - c.b));
-    c = mix(c, l * vec3(0.32, 0.72, 1.49), moon * 0.62);
-    c *= mix(uCool, uWarm, smoothstep(0.08, 0.7, l));
-    c = pow(max(c, 0.0), vec3(1.02 / 2.2)); c = mix(c, c * c * (3.0 - 2.0 * c), 0.45);
+    if (uGlow > 0.0) c += mix(textureLod(tGlow, uv0, 0.8).rgb, textureLod(tGlow, uv0, 2.5).rgb, 0.6) * (0.38 + 0.25 * uNight);
+    c *= uExposure;
+    float l = dot(c, vec3(0.24, 0.65, 0.11));
+    // Preserve firelight and the lights on skin. Let local colour recede into violet in the distance from a lamp.
+    float moon = uNight * (1.0 - smoothstep(0.045, 0.26, c.r - c.b)) * (1.0 - smoothstep(0.15, 0.6, l));
+    c = mix(vec3(l), c, 1.0 + uVibrance);
+    c *= mix(uCool, uWarm, smoothstep(0.075, 0.64, l));
+    c = mix(c, vec3(0.55, 0.65, 1.62) * l, 0.46 * moon);
+    // Keep a little colour in deep shadow and roll off bright paint without clipping individual channels.
+    c = pow(max(c, 0.0), vec3(1.09)) * 1.08;
+    float peak = max(c.r, max(c.g, c.b)), hot = max(0.0, peak - 0.76);
+    c *= (0.76 + 0.24 * hot / (0.24 + hot)) / max(peak, 0.76);
+    c = mix(c, vec3(1.0), 0.20 * smoothstep(1.6, 5.0, peak));
+    c += (vec3(0.0028, 0.0015, 0.005) + moon * vec3(0.002, 0.002, 0.013)) * (1.0 - smoothstep(0.0, 0.34, l));
+    c = pow(c, vec3(1.0 / 2.2));
+    c = mix(c, c * c * (3.0 - 2.0 * c), 0.18);
     // Daylight falling in over the far corner, where the sun is kept.
     c += uWarm * vec3(0.085, 0.052, 0.018) * pow(max(0.0, uv0.y - abs(uv0.x - step(0.0, uSide)) * 0.7), 2.6) * (1.0 - uNight) * uLeak;
     vec2 v = uv0 - 0.5; c *= 1.0 - uVignette * dot(v, v) * 1.8;
@@ -110,34 +165,34 @@ export class Lens {
   private tri = new THREE.Mesh(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)));
   private flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private main: THREE.WebGLRenderTarget;
-  private rt: Record<"shadeA" | "shadeB" | "prep" | "soft" | "glowA" | "glowB", THREE.WebGLRenderTarget>;
+  private rt: Record<"shadeA" | "shadeB" | "glow", THREE.WebGLRenderTarget>;
+  readonly detail = new Detail();
   private mats: Record<string, THREE.ShaderMaterial>;
   constructor(private renderer: THREE.WebGLRenderer) {
     this.tri.frustumCulled = false;
     this.scene.add(this.tri);
     const target = (format: THREE.PixelFormat = THREE.RGBAFormat) => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, format, depthBuffer: false });
-    this.main = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 2 });
+    this.main = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
     this.main.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
-    this.rt = { shadeA: target(THREE.RGFormat), shadeB: target(THREE.RGFormat), prep: target(), soft: target(), glowA: target(), glowB: target() };
+    this.rt = { shadeA: target(THREE.RGFormat), shadeB: target(THREE.RGFormat), glow: target() };
+    this.rt.glow.texture.generateMipmaps = true;
+    this.rt.glow.texture.minFilter = THREE.LinearMipmapLinearFilter;
     const mat = (fragmentShader: string, names: string[]) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false, uniforms: Object.fromEntries(names.map((n) => [n, { value: null }])) });
     this.mats = {
-      ao: mat(AO, ["tDepth", "uRange", "uTan", "uPixel"]), aoBlur: mat(AO_BLUR, ["tMap", "uStep"]), prep: mat(PREP, ["tMap", "tShade", "tDepth", "uRange", "uFocus", "uSoft", "uShade", "uInterior", "uShadeTint"]),
-      bokeh: mat(BOKEH, ["tMap", "uPixel", "uRadius"]), bright: mat(BRIGHT, ["tMap", "uFrom"]), gauss: mat(GAUSS, ["tMap", "uStep"]),
-      finish: mat(FINISH, ["tMap", "tSoft", "tGlow", "uSide", "uLeak", "uNight", "uExposure", "uVibrance", "uVignette", "uWipe", "uFlash", "uCentre", "uAspect", "uCool", "uWarm"]),
+      ao: mat(AO, ["tDepth", "uRange", "uTan", "uPixel"]), aoBlur: mat(AO_BLUR, ["tMap", "uStep"]),
+      bright: mat(BRIGHT, ["tMap", "uFrom", "uPixel"]),
+      finish: mat(FINISH, ["tMap", "tShade", "tDepth", "tGlow", "uShade", "uSoft", "uInterior", "uGlow", "uSide", "uLeak", "uNight", "uExposure", "uVibrance", "uVignette", "uWipe", "uFlash", "uCentre", "uAspect", "uCool", "uWarm"]),
     };
   }
-  /** How many samples smooth each edge: the dearest thing in the picture. */
-  smooth(samples: number) {
-    if (this.main.samples === samples) return;
-    this.main.samples = samples;
-    this.main.dispose();
-  }
   resize(w: number, h: number) {
-    const half = [Math.ceil(w / 2), Math.ceil(h / 2)] as const, small = [Math.ceil(w / 6), Math.ceil(h / 6)] as const;
+    const { samples, shade, bloom } = this.detail.current;
+    if (this.main.samples !== samples) {
+      this.main.samples = samples;
+      this.main.dispose();
+    }
     this.main.setSize(w, h);
-    this.rt.prep.setSize(w, h);
-    for (const k of ["shadeA", "shadeB", "soft"] as const) this.rt[k].setSize(...half);
-    for (const k of ["glowA", "glowB"] as const) this.rt[k].setSize(...small);
+    for (const k of ["shadeA", "shadeB"] as const) this.rt[k].setSize(shade ? Math.ceil(w / 2) : 1, shade ? Math.ceil(h / 2) : 1);
+    this.rt.glow.setSize(bloom ? Math.ceil(w / 4) : 1, bloom ? Math.ceil(h / 4) : 1);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -154,22 +209,24 @@ export class Lens {
     this.renderer.setRenderTarget(to);
     this.renderer.render(this.scene, this.flat);
   }
-  render(scene: THREE.Scene, focus: number, shade: number) {
+  render(scene: THREE.Scene, shade: number) {
     const { main, rt, camera } = this, w = main.width, h = main.height;
+    const detail = this.detail.current;
+    if (!detail.shade) shade = 0;
+    main.resolveDepthBuffer = shade > 0 || this.interior;
     this.renderer.setRenderTarget(main);
     this.renderer.render(scene, camera);
-    const uRange = new THREE.Vector2(camera.near, camera.far), t = Math.tan((camera.fov * Math.PI) / 360), hw = rt.shadeA.width, hh = rt.shadeA.height;
-    this.pass("ao", rt.shadeA, { tDepth: main.depthTexture, uRange, uTan: new THREE.Vector2(t * camera.aspect, t), uPixel: new THREE.Vector2(1 / w, 1 / h) });
-    this.pass("aoBlur", rt.shadeB, { tMap: rt.shadeA.texture, uStep: new THREE.Vector2(1 / hw, 0) });
-    this.pass("aoBlur", rt.shadeA, { tMap: rt.shadeB.texture, uStep: new THREE.Vector2(0, 1 / hh) });
-    this.pass("prep", rt.prep, { tMap: main.texture, tShade: rt.shadeA.texture, tDepth: main.depthTexture, uRange, uFocus: focus, uSoft: this.blur, uShade: shade, uInterior: +this.interior, uShadeTint: new THREE.Color(0.3, 0.19, 0.27) });
-    if (this.blur > 0) this.pass("bokeh", rt.soft, { tMap: rt.prep.texture, uPixel: new THREE.Vector2(1 / w, 1 / h), uRadius: h * 0.0105 });
-    const tSoft = this.blur > 0 ? rt.soft.texture : rt.prep.texture;
-    this.pass("bright", rt.glowB, { tMap: tSoft, uFrom: this.bloomFrom / this.exposure });
-    const gw = rt.glowA.width, gh = rt.glowA.height;
-    this.pass("gauss", rt.glowA, { tMap: rt.glowB.texture, uStep: new THREE.Vector2(1.3 / gw, 0) });
-    this.pass("gauss", rt.glowB, { tMap: rt.glowA.texture, uStep: new THREE.Vector2(0, 1.3 / gh) });
-    this.pass("finish", null, { tMap: rt.prep.texture, tSoft, tGlow: rt.glowB.texture, uSide: this.side, uLeak: this.leak, uNight: this.night, uExposure: this.exposure, uVibrance: this.vibrance, uVignette: 0.44, uWipe: this.wipe, uFlash: this.flash, uCentre: this.centre, uAspect: camera.aspect, uCool: this.cool, uWarm: this.warm });
+    const uPixel = new THREE.Vector2(1 / w, 1 / h);
+    if (shade > 0) {
+      const uRange = new THREE.Vector2(camera.near, camera.far), t = Math.tan((camera.fov * Math.PI) / 360);
+      this.pass("ao", rt.shadeA, { tDepth: main.depthTexture, uRange, uTan: new THREE.Vector2(t * camera.aspect, t), uPixel });
+      this.pass("aoBlur", rt.shadeB, { tMap: rt.shadeA.texture, uStep: new THREE.Vector2(1 / rt.shadeA.width, 0) });
+      this.pass("aoBlur", rt.shadeA, { tMap: rt.shadeB.texture, uStep: new THREE.Vector2(0, 1 / rt.shadeA.height) });
+    }
+    if (detail.bloom) this.pass("bright", rt.glow, { tMap: main.texture, uFrom: this.bloomFrom / this.exposure, uPixel });
+    this.pass("finish", null, { tMap: main.texture, tShade: shade ? rt.shadeA.texture : null, tDepth: this.interior ? main.depthTexture : null, tGlow: detail.bloom ? rt.glow.texture : null,
+      uSoft: this.blur, uShade: shade, uGlow: +detail.bloom, uInterior: +this.interior, uSide: this.side, uLeak: this.leak, uNight: this.night, uExposure: this.exposure, uVibrance: this.vibrance,
+      uVignette: 0.31, uWipe: this.wipe, uFlash: this.flash, uCentre: this.centre, uAspect: camera.aspect, uCool: this.cool, uWarm: this.warm });
   }
   dispose() {
     this.tri.geometry.dispose();

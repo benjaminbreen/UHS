@@ -49,17 +49,21 @@ class Chips {
   }
 }
 /** Tones in loose drifts, so a roof looks mended rather than speckled. */
-const shade = (w: Works, tones: THREE.Color[], s: number, q: number, i: number, j: number) => { const d = noise(s * 0.55 + w.seed, q * 2.2, 3) * 0.62 + hash(i, j, w.seed) * 0.5; return tones[Math.min(tones.length - 1, Math.floor(d * tones.length))].clone().multiplyScalar(0.86 + hash(i * 7, j, w.seed + 1) * 0.26); };
+const shade = (w: Works, tones: THREE.Color[], s: number, q: number, i: number, j: number) => {
+  const d = noise(s * 0.55 + w.seed, q * 2.2, 3) * 0.86 + hash(i, j, w.seed) * 0.26 - 0.06;
+  const tone = Math.max(0, Math.min(tones.length - 1, d * (tones.length - 1))), low = Math.floor(tone);
+  return tones[low].clone().lerp(tones[Math.ceil(tone)], tone - low).multiplyScalar(0.9 + hash(i * 7, j, w.seed + 1) * 0.17 + q * 0.06);
+};
 
 function slabs(w: Works, S: Slope, tones: THREE.Color[], o: { wide: number; deep: number; thick: number; rag: number; gloss: number }) {
   const k = new Chips(), rows = Math.max(2, Math.round(S.long / o.deep));
   for (let j = 0; j < rows; j++) {
     const q0 = j / rows - (j ? 0 : 0.02), q1 = Math.min(1, (j + 1.3) / rows), l = S.left((q0 + q1) / 2) - 0.02, r = S.right((q0 + q1) / 2) + 0.02;
     for (let s = l - hash(j, 3, w.seed) * o.wide * 0.8, i = 0; s < r; i++) {
-      const wide = o.wide * (0.78 + hash(i, j, w.seed + 5) * 0.46), a = Math.max(l, s + 0.012), b = Math.min(r, s + wide - 0.012);
+      const wide = o.wide * (0.78 + hash(i, j, w.seed + 5) * 0.46), a = Math.max(l, s + 0.006), b = Math.min(r, s + wide - 0.006);
       s += wide;
       if (b - a < 0.05) continue;
-      const drop = (hash(i, j, w.seed + 9) - 0.5) * o.rag, lift = o.thick * (1.5 + hash(i, j, w.seed + 11) * 0.8), top = q0 + drop / S.long, bev = 0.045 / S.long, c = shade(w, tones, s, q0, i, j);
+      const drop = (hash(i, j, w.seed + 9) - 0.5) * o.rag, lift = o.thick * (1.58 + hash(i, j, w.seed + 11) * 0.45), top = q0 + drop / S.long, bev = 0.045 / S.long, c = shade(w, tones, s, q0, i, j);
       const A = S.at(a, top, lift), B = S.at(b, top, lift), D = S.at(a, q1, o.thick * 0.3), E = S.at(b, q1, o.thick * 0.3), A2 = S.at(a + 0.012, top + bev, lift + 0.006), B2 = S.at(b - 0.012, top + bev, lift + 0.006);
       k.face([A2, B2, E, D], c, [1.06, 1.06, 0.78, 0.78], o.gloss);
       k.face([A, B, B2, A2], c, [1.18, 1.18, 1.26, 1.26], o.gloss);
@@ -156,7 +160,7 @@ function lay(w: Works, S: Slope, r: RoofStyle) {
   // Boarding under the tiles, or daylight shows between them.
   if (r.cover !== "thatch" && r.cover !== "turf") { const k = new Chips(), c = tones[0].clone().multiplyScalar(0.42), n = 5, m = 6; for (let j = 0; j < n; j++) for (let i = 0; i < m; i++) { const p = (a: number, b: number) => { const q = b / n, l = S.left(q), e = S.right(q); return S.at(l + (e - l) * (a / m), q, -0.005); }; k.face([p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1)], c, [1, 1, 1, 1], 0.05); } k.to(w); }
   if (r.cover === "slab") slabs(w, S, tones, { wide: 0.46, deep: 0.36, thick: 0.05, rag: 0.05, gloss: 0.42 });
-  else if (r.cover === "shingle") slabs(w, S, tones, { wide: 0.26, deep: 0.27, thick: 0.032, rag: 0.09, gloss: 0.12 });
+  else if (r.cover === "shingle") slabs(w, S, tones, { wide: 0.26, deep: 0.27, thick: 0.032, rag: 0.052, gloss: 0.12 });
   else if (r.cover === "barrel") barrels(w, S, tones, { gap: 0.29, r: 0.098, step: 0.42, gloss: 0.3 });
   else if (r.cover === "east") barrels(w, S, tones, { gap: 0.27, r: 0.066, step: 0.5, ends: true, gloss: 0.42 });
   else if (r.cover === "thatch") thatched(w, S, tones, r.thick ?? 0.3);
@@ -231,11 +235,18 @@ export function roof(w: Works, b0: { x0: number; x1: number; z0: number; z1: num
 }
 /** A round roof: a cone, a dome or anything between, by its outline from the eave (0) to the top (1). */
 export function dome(w: Works, x: number, y: number, z: number, R: number, H: number, o: { finish: Finish; tones: string[]; line: (t: number) => number; flat?: number; rows?: number; courses?: number; lip?: number }) {
-  const s = w.sheet(o.finish), tones = o.tones.map(C), rows = o.rows ?? 14, cols = 34, lip = o.lip ?? 0;
+  const s = w.sheet(o.finish), tones = o.tones.map(C), courses = o.courses ?? 0, rows = courses ? 4 * courses : o.rows ?? 14, cols = courses ? 60 : 34, lip = o.lip ?? 0;
   s.net(cols, rows + (lip ? 2 : 0), (i, j) => {
-    const a = -(i / cols) * Math.PI * 2, k = lip ? Math.max(0, j - 2) : j, t = k / rows, under = lip && j < 2, swell = o.courses ? 0.05 * (1 - ((t * o.courses) % 1)) : 0, r = R * (o.line(t) + (t < 0.99 ? swell : 0)) - (under ? (j ? 0.0 : lip * 0.9) : 0), h = y + H * t - (under ? (j ? lip * 0.7 : lip * 0.75) : 0), lump = o.finish === "thatch" || o.finish === "mud" || o.finish === "cloth" ? (noise(Math.cos(a) * 3 + w.seed, Math.sin(a) * 3 + t * 5, 8) - 0.5) * 0.05 * R : 0;
-    const fresh = noise(Math.cos(a) * 2 + w.seed, Math.sin(a) * 2 + t * 4, 5), step = o.courses && ((t * o.courses) % 1) > 0.9 ? 0.74 : 1, c = tones[0].clone().lerp(tones[1 % tones.length], fresh).lerp(tones[2 % tones.length], Math.max(0, fresh - 0.6)).multiplyScalar((under ? (j ? 0.62 : 0.36) : 1) * step);
-    return { p: v(x + Math.cos(a) * (r + lump * (1 - t)), h, z + Math.sin(a) * (r + lump * (1 - t)) * (o.flat ?? 1)), uv: [(i / cols) * Math.PI * 2 * R * 0.72, t * Math.hypot(R, H)], c };
+    const a = -(i / cols) * Math.PI * 2, k = lip ? Math.max(0, j - 2) : j, under = lip && j < 2, u = Math.cos(a), v0 = Math.sin(a);
+    const course = Math.floor(k / 4), edge = k % 4, bundle = hash(Math.floor((i % cols) / 3), course, w.seed);
+    // The lower edge of each layer overhangs the dark seam on the layer underneath.
+    const t = !courses || k === rows ? k / rows : Math.max(0, (course + [0, -0.02, 0.28, 0.74][edge] + (bundle - 0.5) * 0.07) / courses);
+    const swell = courses && k !== rows ? [0, 0.105, 0.073, 0.024][edge] * (0.76 + bundle * 0.46) : 0;
+    const lump = /^(thatch|mud|cloth)$/.test(o.finish) ? (noise(u * 3 + w.seed, v0 * 3 + t * 5, 8) - 0.5) * 0.05 * R : 0;
+    const r = R * o.line(t) + lump * (1 - t) + swell - (under && !j ? lip * 0.9 : 0), h = y + H * t - (under ? (j ? lip * 0.7 : lip * 0.75) : 0);
+    const fresh = noise(u * 2 + w.seed, v0 * 2 + t * 4, 5), step = courses && k !== rows ? [0.52, 1.14, 1, 0.82][edge] * (0.9 + bundle * 0.2) : 1;
+    const c = tones[0].clone().lerp(tones[1 % tones.length], fresh).lerp(tones[2 % tones.length], Math.max(0, fresh - 0.6)).multiplyScalar(under ? (j ? 0.62 : 0.36) : step);
+    return { p: v(x + u * r, h, z + v0 * r * (o.flat ?? 1)), uv: [(i / cols) * Math.PI * 2 * R * 0.72, t * Math.hypot(R, H)], c };
   });
 }
 export { ring };
